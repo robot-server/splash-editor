@@ -8,7 +8,10 @@
 ```
 python3 recipe.py --design 내설계.json --check     재기만 한다
 python3 recipe.py --design 내설계.json out.scx     재고, 모두 통과하면 맵을 만든다
+python3 recipe.py --design 내설계.json --land 땅.scx   재지 않고 지형과 유닛만 놓는다. 거절된 설계를 눈으로 볼 때
 python3 balance.py --design 내설계.json --log      난이도를 자세히 본다
+python3 recipe.py --form                          설계 파일의 칸을 모두 본다
+python3 recipe.py --list-terrain "Space Platform"  지형 이름과 걷기·짓기·두대드 수를 본다
 ```
 
 설계를 안 주면 무엇을 정해야 하는지 알려 주고 멈춘다. 기준에 못 미치면 까닭과 고칠 곳을 알려 주고 맵을 내놓지 않는다.
@@ -72,9 +75,13 @@ Marine Special Forces 는 아직 읽지 않았다.
 **4. 땅(`land`).** `wall` 은 걸어 넘지 못하는 지형, `floor` 는 길. 방마다 `floor` 로 바닥을 달리한다. `wall_marks` 는 벽 위 무늬
 `[지형, 길에서 떨어진 칸, 드문 정도]`, `road_marks` 는 길 위 얼룩 `[지형, 드문 정도]`, `paint` 는 원하는 자리에 칠하기.
 방향: 높은 땅을 벽으로(Desert, Badlands, Twilight, Ice 의 High 지형) / 물이나 우주를 벽으로 / 용암을 벽으로.
-지형 이름은 `splash-cli terrain types 맵 --install 폴더` 가 알려 준다. 렌더를 꼭 본다.
-- 방 바닥으로 쓰면 가장자리에 절벽이 생겨 길이 끊기는 지형이 있다. Ice 타일셋의 Outpost 와 Ice 가 그렇다. "길이 끊겼습니다"가 나오면 바닥부터 바꿔 본다.
-- 이름에 Rocky, Crags 가 붙은 지형에는 건물을 못 놓는다. 건물에서 떨어진 자리에 `paint` 로 얼룩만 넣는다.
+지형마다 쓸 수 있는 자리는 아래 "타일셋별 바닥" 표에 있다. `--land` 로 만든 맵을 `splash-cli render` 로 꼭 본다.
+- `wall_marks` 의 거리가 짧으면 길에서 벽 위로 걸어 올라갈 수 있다. 아래 표의 둘째·셋째 칸(이어지는 바닥)은 11칸부터 끊긴다.
+  넷째 칸(절벽)은 3~7칸부터 된다. Space Platform 의 Low Platform 은 8픽셀짜리 틈까지 없애려면 9칸, 넉넉히 11칸이다.
+  Jungle 의 Ruins, Desert 의 Crags, Twilight 의 Flagstones, 물이 벽인 Ice 의 Grass·Moguls·Rocky Snow 는 13칸에서도 이어졌다.
+  벽 위 무늬로 쓰지 말거나 지형을 보고 거리를 더 준다.
+- `doodads` 는 적은 수만큼 놓되 자리가 없으면 덜 놓고 알려 준다. 두대드는 밑이 한 가지 지형이어야 해서, 얼룩이 많거나 벽 지형에 두대드가
+  없으면(Space, Magma) 자리가 모자란다. `wall_marks` 에 두대드가 있는 지형을 넓게 깔면 늘어난다.
 - 벽이 물이면 방 둘레에 걸을 수 있는 물가가 두세 칸 더 생긴다. 방 사이를 그만큼 더 띄운다.
 
 **5. 본진(`home`).** `yards` 는 사람마다 10×7 마당의 왼쪽 위, `start` 부대 자리, `heal` 회복 자리, `exchange`·`elite` 비콘, `raid_spots`
@@ -97,7 +104,172 @@ Marine Special Forces 는 아직 읽지 않았다.
 
 **10. 글과 이름.** 아래 "글" 표의 칸을 상황에 맞춰 새로 쓴다.
 
-**11. 재기.** `--check` 를 돌리고, 거절되면 적힌 대로 고친다. 통과하면 렌더를 보고 두 예시와 나란히 놓아 구도가 다른지 확인한다.
+**11. 재기.** 먼저 `--land` 로 지형을 보고, `--check` 를 돌려 거절되면 적힌 칸을 고친다. "막힙니다"가 나오면 그 건물의 `bursts` 나 거기 나오는
+적의 `hit`·`hp` 를 낮추고, "무너집니다"가 나오면 그 건물들에 `gap`(14~16)을 주거나 무리를 한 번 더 넣는다. 통과하면 렌더를 보고 두 예시와 나란히 놓아 구도가 다른지 확인한다.
+
+## 설계 파일의 칸
+
+자리는 `rooms[]` 처럼 적었다. `[]` 는 목록의 한 줄, `{}` 는 이름을 붙인 칸이다. 꼴이 "무리"인 것은 `{"foes 의 이름": 수}` 다.
+자리와 거리는 타일, 시간은 게임을 빠름(Fastest)으로 할 때의 초다. `names` 와 `texts` 는 "글" 표에 있다.
+
+| 칸 | 꼴 | | 뜻 |
+|---|---|---|---|
+| `concept` | 글 | 꼭 | 어떤 상황인지 한 문장 |
+| `players` | 정수 | 꼭 | 사람 수 1~5 |
+| `unit` | 글 |  | 키우는 유닛. 기본 마린 |
+| `size` | 자리 | 꼭 | [가로, 세로] 타일. 64·96·128·192·256 |
+| `start_ore` | 수 | 꼭 | 시작 미네랄. 한 기 값 넘게 |
+| `exchange` | 목록 | 꼭 | [[점수, 미네랄], …] 작은 점수부터 |
+| `final` | 글 | 꼭 | 마지막 건물의 id |
+| `foe_limit` | 정수 |  | 적이 이만큼 있으면 stream 과 raids 가 쉰다. 기본 700 |
+| `difficulty` | 표 |  | {"minutes": [짧게, 길게]} 한 판 길이 기준을 바꿀 때만 |
+| `land.tileset` | 글 | 꼭 | 타일셋 이름 |
+| `land.wall` | 글 | 꼭 | 벽이 되는 지형. 맵 전체를 이것으로 채우고 시작한다 |
+| `land.floor` | 글 | 꼭 | 길과 방의 바닥 |
+| `land.seed` | 정수 |  | 길가 물결과 얼룩을 바꾸는 번호 |
+| `land.doodads` | 정수 |  | 바위와 풀 수. 기본은 90칸에 하나 |
+| `land.wall_marks` | 목록 |  | [[지형, 길에서 떨어진 칸, 드문 정도 -1~1], …] 벽 위 무늬 |
+| `land.road_marks` | 목록 |  | [[지형, 드문 정도 -1~1], …] 길 위 얼룩 |
+| `land.paint` | 목록 |  | [[지형, {"at", "r"} 나 {"points"}], …] 정한 자리에 칠한다. 맨 나중에 그린다 |
+| `rooms[].id` | 글 | 꼭 | 방 이름. 첫 방은 home |
+| `rooms[].at` | 자리 |  | 가운데 자리. r 과 함께 |
+| `rooms[].r` | 자리 |  | [가로, 세로] 반지름 |
+| `rooms[].corner` | 수 |  | 모서리. 2 는 타원, 클수록 네모. 기본 2.6 |
+| `rooms[].points` | 목록 |  | at·r 대신 쓰는 꼭짓점 목록 |
+| `rooms[].from` | 글 |  | 길로 이을 앞 방. home 말고는 꼭 적는다 |
+| `rooms[].via` | 목록 |  | 길이 지나갈 자리들 |
+| `rooms[].width` | 수 |  | 길 폭(타일). 기본 7 |
+| `rooms[].lock` | 목록 |  | 이 건물들을 다 부숴야 방으로 가는 길이 열린다 |
+| `rooms[].floor` | 글 |  | 방 바닥 지형 |
+| `home.yards` | 목록 | 꼭 | 사람마다 10×7 마당의 왼쪽 위 |
+| `home.start` | 자리 | 꼭 | 시작 부대 자리 |
+| `home.heal` | 자리 | 꼭 | 회복 자리 |
+| `home.exchange` | 자리 | 꼭 | 점수를 돈으로 바꾸는 비콘 |
+| `home.elite` | 자리 | 꼭 | 영웅 만드는 비콘 |
+| `home.raid_spots` | 목록 |  | raids 의 적이 나타날 자리들 |
+| `mail.at` | 자리 | 꼭 | 돈 보내는 방의 가운데. 본진과 벽으로 떨어뜨린다 |
+| `mail.r` | 자리 | 꼭 | 반지름. 가로는 사람 수×2+2 넘게, 세로는 6 넘게 |
+| `mail.corner` | 수 |  | 모서리 |
+| `mail.floor` | 글 |  | 바닥 지형 |
+| `mail.amount` | 수 | 꼭 | 한 번에 보내는 미네랄 |
+| `warp.at` | 자리 | 꼭 | 지름길 들어가는 자리(본진 안) |
+| `warp.to` | 자리 | 꼭 | 나오는 자리 |
+| `warp.after` | 글 | 꼭 | 이 건물을 부수면 열린다 |
+| `hero.start` | 정수 | 꼭 | 시작할 때 몇 기. 1~6 |
+| `hero.hp` | 수 | 꼭 | 마린 기준 체력 |
+| `hero.armor` | 수 |  | 시작 방어. 기본 0 |
+| `hero.hit` | 수 | 꼭 | 시작할 때 한 방 피해(3단계가 이미 든 값) |
+| `hero.bonus` | 수 | 꼭 | 공업 한 단계에 느는 피해 |
+| `hero.price` | 수 | 꼭 | 한 기 값 |
+| `hero.seconds` | 수 | 꼭 | 뽑는 초 |
+| `hero.cap` | 정수 | 꼭 | 인구로 뽑을 수 있는 수 |
+| `healer.price` | 수 | 꼭 | 치료 유닛 값 |
+| `healer.seconds` | 수 | 꼭 | 치료 유닛 뽑는 초 |
+| `elite.price` | 수 | 꼭 | 영웅으로 바꾸는 값 |
+| `elite.hp` | 수 | 꼭 | 키우는 유닛 체력의 몇 배(배수) |
+| `elite.hit` | 수 | 꼭 | 키우는 유닛 초당 피해의 몇 배(배수) |
+| `elite.armor` | 수 |  | 시작 방어 |
+| `upgrade.first` | 수 | 꼭 | 첫 단계 값 |
+| `upgrade.step` | 수 | 꼭 | 단계마다 오르는 값 |
+| `upgrade.seconds` | 수 |  | 연구 초. 기본 0(바로) |
+| `special.price` | 수 | 꼭 | 사거리 업, 스팀팩 같은 한 번짜리 연구 값. 기본 0 |
+| `special.seconds` | 수 | 꼭 | 그 연구 초. 기본 20 |
+| `foes{}.unit` | 글 | 꼭 | 영문 유닛 이름. 적마다 다른 유닛 |
+| `foes{}.name` | 글 | 꼭 | 맵에 보이는 이름 |
+| `foes{}.hp` | 수 | 꼭 | 체력 |
+| `foes{}.armor` | 수 | 꼭 | 방어 |
+| `foes{}.hit` | 수 | 꼭 | 한 방 피해. 0단계 방업일 때 |
+| `nests[].id` | 글 | 꼭 | 건물 이름표 |
+| `nests[].room` | 글 | 꼭 | 있는 방 |
+| `nests[].unit` | 글 | 꼭 | 영문 건물 이름. 값이 다르면 종류도 달라야 한다 |
+| `nests[].at` | 자리 | 꼭 | 가운데 자리 |
+| `nests[].hp` | 수 | 꼭 | 체력 |
+| `nests[].armor` | 수 | 꼭 | 방어 |
+| `nests[].score` | 수 | 꼭 | 부수면 모두가 받는 점수 |
+| `nests[].bursts` | 목록 | 꼭 | 부순 자리에서 차례로 쏟아지는 무리들. 앉은 사람 한 명 몫 |
+| `nests[].gap` | 수 |  | 그 무리들 사이 초. 기본 9. 늘리면 진행이 느려진다 |
+| `nests[].stream` | 표 |  | 본진으로 계속 보내는 적 |
+| `nests[].stream.foes` | 무리 | 꼭 | 한 번에 보내는 무리. 한 명 몫 |
+| `nests[].stream.every` | 수 | 꼭 | 몇 초마다 |
+| `nests[].stream.first` | 수 |  | 시작하고 몇 초 뒤부터. 첫 건물에만 쓴다 |
+| `nests[].stream.after` | 글 |  | 이 건물이 부서지면 시작. 첫 건물 말고는 꼭 적는다 |
+| `posts[]` | 목록 |  | [적 이름, x, y] 차례. 처음부터 서 있는 적 한 기씩 |
+| `raids[].seconds` | 수 | 꼭 | 시작하고 몇 초 뒤 |
+| `raids[].foes` | 무리 | 꼭 | 본진에 나타나는 무리. 한 명 몫 |
+| `traps[].at` | 자리 | 꼭 | 밟으면 적이 나오는 자리 |
+| `traps[].size` | 수 |  | 그 자리의 한 변(타일). 기본 6 |
+| `traps[].foes` | 무리 | 꼭 | 나오는 무리. 한 명 몫 |
+| `boss.foe` | 글 | 꼭 | 보스로 쓸 적 이름. 다른 곳에는 쓰지 않는다 |
+| `boss.at` | 자리 | 꼭 | 나오는 자리. 마지막 방 안 |
+| `boss.count` | 정수 |  | 몇 기. 사람 수와 상관없다. 기본 1 |
+| `boss.shield` | 수 |  | 보호막. 프로토스 유닛만 |
+| `boss.stream` | 표 |  | 보스가 살아 있는 동안 나오는 무리. foes 와 every |
+| `boss.stream.foes` | 무리 | 꼭 | 한 번에 나오는 무리. 한 명 몫 |
+| `boss.stream.every` | 수 | 꼭 | 몇 초마다 |
+
+`posts` 는 한 줄이 `["적 이름", x, y]` 다. `_` 로 시작하는 칸은 읽지 않으니 메모로 쓴다.
+**유닛 종류마다 체력과 방어가 하나뿐이다.** 값이 다른 건물은 `unit` 도 달라야 한다. 같은 `unit` 을 두 번 쓰려면 `hp` 와 `armor` 를 똑같이 적는다.
+
+## 타일셋별 바닥
+
+지형을 하나씩 깔아 걷기와 짓기를 잰 것이다. "이어짐"은 가운데 칸을 깔았을 때 바닥과 걸어서 이어지는가다.
+
+| 타일셋 | 건물을 놓을 바닥 | 이어지지만 못 짓는 바닥(얼룩으로만) | 가장자리가 절벽이라 안 이어짐(벽 위 무늬, 벽) | 못 걷는 지형(벽) |
+|---|---|---|---|---|
+| Badlands | Dirt, Mud, Grass, Asphalt | Rocky Ground | High Dirt, High Grass, Structure | Water |
+| Space Platform | Platform, Dark Platform, Plating | Solar Array | Low Platform, Rusty Pit, High Platform, High Plating, Elevated Catwalk | Space |
+| Installation | 없음 | Floor, Plating | Substructure, Roof, Substructure Plating, Substructure Panels | Bottomless Pit |
+| Ashworld | Dirt | Lava, Shale, Broken Rock | High Dirt, High Lava, High Shale | Magma |
+| Jungle | Dirt, Mud, Jungle | Rocky Ground, Ruins | Raised Jungle, Temple, High Dirt, High Jungle, High Ruins, High Raised Jungle, High Temple | Water |
+| Desert | Dirt, Dried Mud, Sand Dunes | Rocky Ground, Crags | Sandy Sunken Pit, Compound, High Dirt, High Sand Dunes, High Crags, High Sandy Sunken Pit, High Compound | Tar |
+| Ice | Snow, Moguls, Dirt, Grass | Rocky Snow | Ice, Outpost, High Snow, High Dirt, High Grass, High Outpost | Water, High Water |
+| Twilight | Dirt, Mud, Crushed Rock, Flagstones | Crevices | Sunken Ground, Basilica, High Dirt, High Crushed Rock, High Flagstones, High Sunken Ground, High Basilica | Water |
+
+바닥 기준은 Space Platform 은 Platform, Ice 는 Snow, 나머지는 Dirt 다. High 가 붙은 지형끼리는 서로 이어진다.
+**Installation 은 쓸 수 없다.** 지을 수 있는 바닥이 하나도 없다. 실내 느낌은 Space Platform 의 Plating 으로 낸다.
+
+## 쓸 건물과 적
+
+영문 이름을 그대로 적는다. 괄호 안은 자리(타일)다. 부술 건물은 무적이 아닌 것이면 모두 된다.
+- 저그: Nydus Canal(2×2), Spawning Pool·Hydralisk Den·Evolution Chamber·Queen's Nest·Ultralisk Cavern(3×2), Defiler Mound(4×2), Spire·Greater
+  Spire(2×2), Hatchery·Lair·Hive(4×3) 앞에 `Zerg ` 를 붙인다. Zerg Cerebrate(3×2), Overmind Cocoon(3×2), Infested Command Center(4×3),
+  Zerg Overmind (With Shell)(5×3), Mature Crysalis(2×2)
+- 프로토스: Shield Battery·Forge·Cybernetics Core·Citadel of Adun·Robotics Facility·Robotics Support Bay·Observatory·Templar Archives·Fleet
+  Beacon·Arbiter Tribunal(3×2), Gateway·Stargate·Nexus(4×3), Temple(7×3) 앞에 `Protoss ` 를 붙인다. Stasis Cell/Prison(4×3), Xel'Naga Temple(5×4)
+- 테란: Bunker·Armory·Academy(3×2), Machine Shop·Control Tower·Comsat Station·Covert Ops·Physics Lab·Nuclear Silo(2×2), Factory·Starport·Science
+  Facility·Command Center(4×3) 앞에 `Terran ` 을 붙인다. Power Generator(4×3), Ion Cannon(3×2), Norad II (Crashed)(3×2), Psi Disrupter(5×3)
+- 못 쓰는 것: Khaydarin Crystal Formation(원래 무적), 키우는 유닛 쪽 건물(마린이면 Barracks, Engineering Bay, Academy).
+  터렛·성큰·포토캐논처럼 쏘는 것은 건물(`nests`)이 아니라 `posts` 에 쓴다.
+
+적은 잡을 때 오르는 점수가 유닛마다 정해져 있다(맵이 못 바꾼다). 점수가 곧 돈이라 `stream` 에 점수가 큰 유닛을 섞으면 돈이 는다.
+
+| 하는 일 | 저그 | 프로토스 | 테란 |
+|---|---|---|---|
+| 떼로 나오는 약한 적 | Zerg Zergling 50 | Protoss Zealot 200 | Terran Marine 100, Terran Firebat 200 |
+| 멀리서 쏘는 적 | Zerg Hydralisk 350 | Protoss Dragoon 500 | Terran Ghost 350, Terran Vulture 150, Terran Goliath 400 |
+| 가운데부터 나오는 센 떼 | Devouring One (Zergling) 100 | Fenix (Zealot) 400 | Jim Raynor (Vulture) 300, Gui Montag (Firebat) 400 |
+| 뒤쪽의 센 사격 | Hunter Killer (Hydralisk) 500 | Fenix (Dragoon) 1000 | Alan Schezar (Goliath) 800, Samir Duran (Ghost) 700 |
+| 크고 단단한 적 | Zerg Ultralisk 1300 | Protoss Archon 1400 | Terran Siege Tank (Tank Mode) 700 |
+| 보스 | Torrasque (Ultralisk) 2600 | Tassadar/Zeratul (Archon) 2800 | Edmund Duke (Tank Mode) 1400 |
+| 서 있는 적(`posts`) | Zerg Sunken Colony 240 | Protoss Photon Cannon 300(파일런은 저절로) | |
+
+키우는 유닛과 겹치면 다른 유닛으로 저절로 바뀐다(`data/units.json` 의 `swap`, 짝을 이미 쓰면 `spare_foes`). 벌처와 `Jim Raynor (Vulture)` 도 그렇다.
+
+## 단계별 시작 수치
+
+두 예시가 기준을 통과한 값이다. 여기서 시작해 모의를 보며 고친다. 무리는 한 명 몫이다.
+
+| 때 | 건물 hp / armor / score | 적 hp / armor / hit | stream 한 번 | bursts 한 번 |
+|---|---|---|---|---|
+| 첫 1~2채 | 1500~3000 / 2 / 3000~3500 | 40~110 / 0~1 / 8~18 | 약한 적 3~6 + 쏘는 적 1~2, 10~11초 | 약한 적 5~14 |
+| 3~5채 | 4000~6000 / 3~4 / 5000~8000 | 100~170 / 2~3 / 16~24 | 약한 적 4~6 + 쏘는 적 1~2 | 약한 적 12~24 나 쏘는 적 6~8 |
+| 6~9채 | 7000~10000 / 5~6 / 8000~12000 | 290~780 / 6~8 / 30~60 | 쏘는 적 3~4 + 약한 적 3~6 | 센 떼 12~18 이나 센 사격 5~7 |
+| 10~14채 | 12000~16000 / 8~10 / 15000~20000 | 500~1500 / 8~10 / 40~90 | 센 사격 3~5 + 센 떼 5~6 | 센 떼 28, 센 사격 8~10, 큰 적 3 |
+| 마지막 2채 | 20000, 40000 / 12 / 30000, 45000~50000 | 2700~5300 / 12~14 / 60~110 | 센 사격 3~6 + 큰 적 1 | 센 사격 12~20, 큰 적 4~6 |
+| 보스 | 한 기 11만~14만 / 18~20 / 270~330 | | 센 사격 4 + 센 떼 6, 12~13초 | |
+
+사람 쪽: 시작 3~4기, 체력 80~100, 피해 14~16(+2), 값 150~200, 인구 36~40. 치료 55~60. 영웅 1000~1200에 체력 5~6배·피해 3배.
+업글 90~100에서 18~20씩. 시작 미네랄 500~600. 환전은 1000점에 140~150.
 
 ## 거절 기준과 근거
 
@@ -105,9 +277,11 @@ Marine Special Forces 는 아직 읽지 않았다.
 |---|---|---|
 | 혼자 "섞어 하기" | 5판 중 3판 넘게 이김, 15~60분(`difficulty.minutes` 로 바꿈) | 혼자서도 끝까지 되어야 한다. 원본이 30분대 이상 |
 | 모두 앉았을 때 | 5판 중 3판 넘게 이김 | |
+| 단계 사이 시간 | 한 채에서 다음 채까지 5분 안, 잇달아 여섯 채가 3.3분보다 오래 | 막히면 지루하고, 몰아서 무너지면 부순 맛이 없다. 한 채에 무리 두 번과 뒷정리로 40초는 든다. 이긴 판들의 가운데 값으로 보고, `--unit` 으로 바꾼 판은 알려 주기만 한다 |
 | 무조건 돌격, 뽑기만, 업글만 | 5판 중 2판 이하 | 한 가지만 되풀이해서는 못 이긴다. 질 수도 있다 |
 | 본진에서 오래 모으기 | 1.25배 넘게 오래 걸리거나 못 이김 | 기다리기만 하는 것이 답이면 밀 까닭이 없다 |
 | 업글·치료·영웅 하나씩 빼기 | 이기는 판이 줄거나 4% 넘게 오래 걸림 | 고를 것마다 쓸모가 있어야 한다 |
+| 값 | 같은 유닛에 다른 체력·방어, 같은 무기에 다른 피해가 없음. 만든 맵을 다시 읽어 체력·방어·피해·값·배치가 설계와 같음 | 유닛마다 한 칸뿐이라 다르게 적으면 한쪽이 사라진다 |
 | 길 | 모든 건물·비콘·보스까지 이어짐, 문을 막으면 돌아갈 수 없음, 잇지 않은 방은 떨어져 있음 | |
 | 자리 | 건물·유닛 밑이 모두 걷는 땅이고 건물 밑은 지을 수 있는 땅, 겹침 없음. 자리가 사람마다 같은 본진을 쓴다 | |
 | 진행 | 적을 보내는 건물이 끝까지 이어짐, 막는 건물이 문 안쪽에 없음, 전멸하면 패배 | 멈춰 서는 판이 없어야 한다 |
@@ -190,10 +364,13 @@ boss, nests, players, mail_amount. 유저끼리 쓰는 말로 짧게, 할 일만
 ## 확인한 것과 못 한 것
 
 확인한 것(예시 설계 둘 모두):
-- 모의: 혼자 섞어 하기 29분 / 20분, 솜씨를 0.5로 낮춰도 이긴다. 2~5인도 이긴다. 무조건 돌격·뽑기만·업글만은 한 판도 못 이긴다.
+- 모의: 혼자 섞어 하기 27분 / 19분, 모두 앉으면 28분(4인) / 18분(3인). 무조건 돌격·뽑기만·업글만은 한 판도 못 이긴다.
+  솜씨를 0.5로 낮추면 첫째 예시는 혼자 5판 중 3판, 둘째는 모두 이긴다. 둘이 해도 모두 이긴다.
+  둘째 예시는 짧은 편이라 15분 기준에 가깝다. 더 길게 하려면 건물을 더한다.
+- 저장한 맵을 다시 읽어 체력·방어·피해·값·배치가 설계와 같다.
 - 유닛 일곱 가지를 두 설계에 바꿔 끼워 모두 난이도 기준 안에 든다.
 - 배운 맵과 글·배치·로케이션이 하나도 안 겹친다(기본 소리 경로 하나 빼고). 두 예시끼리도 배치와 로케이션이 안 겹친다. 글은 유닛 이름과
-  로케이션 이름만, 트리거는 골격이라 같은 것이 33개다.
+  로케이션 이름만, 트리거는 골격이라 같은 것이 24개다.
 - 버튼 검사에서 없앨 것이 없다. 유닛을 바꾼 맵과 더 얹은 맵도 같다.
 - 트리거를 해석기로 끝까지 돌림: 누가 앉아도 이김, 전멸하면 짐, 중간에 나감, 막힌 길, 지름길, 숨은 적, 돈 보내기, 보스.
 - 원본의 핵심 표와 대조: 두 예시 모두 표의 "골격" 칸과 같다. 둘째 예시는 옆방이 달린 줄기라 양쪽 순서를 고를 수 있지만, 문이 막혀 있어 앞에서부터 뚫고 간다.

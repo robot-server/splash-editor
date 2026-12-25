@@ -24,6 +24,8 @@ STYLES = {                       # 이름: (사는 것, 갈 때를 고르는 법
     "영웅 없이": ("hero level armor healer", "ready"),
 }
 MINUTES = (15, 60)               # 혼자서 섞어 하기가 끝나는 시간의 범위
+STALL = 5                        # 건물 하나를 부수고 다음 하나까지 가장 오래 걸려도 되는 분
+RUSH = (6, 3.3)                  # 잇달아 여섯 채가 이보다 짧은 분에 무너지면 안 된다. 한 채에 무리 두 번과 뒷정리로 40초는 든다
 
 
 def rough(plan):
@@ -456,14 +458,45 @@ def play(plan, far, players, style, skill, tries):
     return len(won) / tries, mean([g.t for g in won or games]) / 60, text, games
 
 
+def pace(plan, games):
+    """이긴 판들에서 건물과 건물 사이 시간을 본다. (막힌 곳, 한꺼번에 무너진 곳) 을 글로 돌려준다."""
+    won = [g for g in games if g.result == "승"]
+    if not won:
+        return []
+    out, stalls, rushes = [], [], []
+    for g in won:
+        steps = [("시작", 0), *g.broken.items(), ("보스", g.t)]
+        stalls.append(max(((b[1] - a[1]) / 60, a[0], b[0]) for a, b in zip(steps, steps[1:])))
+        falls = list(g.broken.items())
+        n = RUSH[0] - 1
+        rushes.append(min(((falls[i + n][1] - falls[i][1]) / 60, i, [k for k, _t in falls[i:i + n + 1]]) for i in range(len(falls) - n)))
+    slow, before, after = sorted(stalls)[len(won) // 2]
+    if slow > STALL:
+        what = "boss 의 hp·count·shield 를 낮추세요" if after == "보스" else (
+            f"건물 {after} 의 bursts 나 그 앞을 지키는 posts·traps 를 줄이거나, 그 전 건물들의 score 를 올려 돈이 먼저 모이게 하세요")
+        out.append(f"{before} 다음 {after} 까지 {slow:.1f}분 막힙니다({STALL}분 안으로). {what}.")
+    fast, _i, names = sorted(rushes)[len(won) // 2]
+    if fast < RUSH[1]:
+        out.append(f"건물 {RUSH[0]}채({', '.join(names)})가 {fast:.1f}분 만에 무너집니다({RUSH[1]}분 넘게). "
+                   f"이 건물들의 bursts 를 늘리거나 hp 를 올리고, 앞 건물의 score 를 줄이세요.")
+    return out
+
+
 def gate(plan, far, tries=5):
     """난이도가 범위 안인지 본다. 어긋나면 고칠 방향을 적어 거절한다."""
-    want, lines, full = plan.d["difficulty"], [], plan.d["players"]
+    want, lines, paces, full = plan.d["difficulty"], [], [], plan.d["players"]
     low, high = want.get("minutes", MINUTES)
 
     def test(style, players=1, skill=.8):
-        rate, minutes, text, _g = play(plan, far, players, style, skill, tries)
+        rate, minutes, text, games = play(plan, far, players, style, skill, tries)
         lines.append(text)
+        if style == "섞어 하기" and rate >= .6:
+            found = pace(plan, games)
+            # 진행 빠르기는 설계에 적힌 유닛으로 맞춘다. 유닛을 바꾼 판은 알려 주기만 한다
+            if plan.switched:
+                lines.extend("  알림: " + f for f in found)
+            else:
+                paces.extend(f"{players}인: {f}" for f in found)
         return rate, minutes
 
     def need(ok, why):
@@ -475,6 +508,7 @@ def gate(plan, far, tries=5):
     need(minutes <= high, f"너무 오래 걸립니다({minutes:.0f}분, {high}분 안으로). 뒤쪽 건물의 score 를 올리거나 적의 hp 를 낮추세요.")
     if full > 1:
         need(test("섞어 하기", full)[0] >= .6, f"{full}명이 모이면 깨지 못합니다. 좁은 방에 적이 몰리는 건물의 bursts 를 줄이세요.")
+    need(not paces, "진행이 고르지 않습니다. " + " ".join(paces))
     need(test("무조건 돌격")[0] <= .4, "생각 없이 밀기만 해도 이깁니다. 쏟아지는 적을 늘리거나 시작 미네랄을 줄이세요.")
     need(test("뽑기만")[0] <= .4, "업글도 영웅도 없이 뽑기만 해도 이깁니다. 뒤쪽 적의 hit·armor 를 올리거나 hero.cap 을 줄이세요.")
     need(test("업글만")[0] <= .4, "처음 부대에 업글만 해도 이깁니다. 쏟아지는 수를 늘리거나 업글 값(step)을 올리세요.")

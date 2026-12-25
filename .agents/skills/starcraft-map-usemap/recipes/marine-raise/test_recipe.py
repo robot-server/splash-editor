@@ -385,7 +385,7 @@ class Refused(unittest.TestCase):
         self.refuse("돈벌이가 끊깁니다", lambda d: d["nests"][8 - 1].pop("stream") and d["nests"][9].update(stream={**d["nests"][9]["stream"], "after": "mouth2"}))
         self.refuse("첫 건물이 처음부터", lambda d: d["nests"][0].pop("stream"))
         self.refuse("보상과 위험이 함께", lambda d: d["nests"][3].update(bursts=[]))
-        self.refuse("보스와 같은 적이", lambda d: d["raids"].append({"seconds": 300, "foes": {"boss": 1}}))
+        self.refuse("최종 보스", lambda d: d["raids"].append({"seconds": 300, "foes": {"boss": 1}}))
         self.refuse("약한 몇 기로", lambda d: d["hero"].update(start=20))
         self.refuse("끝없이 오릅니다", lambda d: d["upgrade"].update(first=10, step=400))
         self.refuse("모르는 항목", lambda d: d.update(income=50))
@@ -399,6 +399,40 @@ class Refused(unittest.TestCase):
         self.refuse("mouth1 과 건물 bend1 이 같은", lambda d: d["nests"][5].update(unit="Zerg Nydus Canal", hp=1500))
         self.refuse("같은 무기를 쓰는데", lambda d: d["foes"].update(a={**d["foes"]["ling"], "unit": "Tassadar (Templar)"}, b={**d["foes"]["ultra"], "unit": "Aldaris (Templar)"}))
         self.refuse("원래 무적", lambda d: d["nests"][5].update(unit="Khaydarin Crystal Formation") or d["names"].update({"Khaydarin Crystal Formation": "수정"}))
+
+    def test_form(self):
+        """형식이 틀리면 고칠 칸을 가리킨다."""
+        self.refuse(r"nests\[3\]\(den2\)\.hp 이 없습니다", lambda d: d["nests"][3].pop("hp"))
+        self.refuse(r"traps\[0\]\.sice 은 모르는 칸", lambda d: d["traps"][0].update(sice=3))
+        self.refuse(r"nests\[0\]\(mouth1\)\.stream\.every 은 수 꼴", lambda d: d["nests"][0]["stream"].update(every="10"))
+        self.refuse(r"posts\[0\] 은 ", lambda d: d["posts"].__setitem__(0, [92, 105, "sunken"]))
+
+    def test_notes_list_every_field(self):
+        """NOTES 의 형식 표에 칸이 빠지지 않는다."""
+        with open(os.path.join(recipe.HERE, "NOTES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        for line in recipe.form.table():
+            self.assertTrue("`" + line.split("\t")[0] + "`" in notes, line)
+
+    def test_pace(self):
+        """한 곳에서 오래 막히거나 여러 채가 한꺼번에 무너지면 알린다."""
+        import balance
+        plan = recipe.Plan(STATS, DESERT)
+        ids = [n["id"] for n in plan.nests]
+
+        class Fake:
+            result = "승"
+
+            def __init__(self, steps):
+                self.t, self.broken = 0, {}
+                for key, minutes in zip(ids, steps):
+                    self.t += minutes * 60
+                    self.broken[key] = self.t
+                self.t += 60
+        even = [1.2] * 16
+        self.assertEqual(balance.pace(plan, [Fake(even)] * 3), [])
+        self.assertRegex(balance.pace(plan, [Fake(even[:7] + [11] + even[8:])] * 3)[0], f"{ids[6]} 다음 {ids[7]} 까지 11.0분")
+        self.assertRegex(balance.pace(plan, [Fake(even[:5] + [.5] * 7 + even[12:])] * 3)[0], "6채.*2.5분 만에")
 
     def test_words(self):
         self.refuse("글이 비었습니다", lambda d: d["texts"].update(start=""))
@@ -421,7 +455,7 @@ class Refused(unittest.TestCase):
 
     def test_too_easy(self):
         for path in (DESERT, HARBOR):
-            self.gate("너무 빨리 끝납니다|밀기만 해도|뽑기만 해도", lambda d: (every(d, "hit", lambda v: 1), every(d, "hp", lambda v: max(1, v // 5))), path)
+            self.gate("진행이 고르지 않습니다|너무 빨리 끝납니다|밀기만 해도|뽑기만 해도", lambda d: (every(d, "hit", lambda v: 1), every(d, "hp", lambda v: max(1, v // 5))), path)
 
     def test_useless_choice(self):
         self.gate("영웅 없이도|오래 걸립니다|영웅", lambda d: d["elite"].update(price=60000, hp=1, hit=1), HARBOR)
@@ -465,6 +499,19 @@ class Units(unittest.TestCase):
                     if row["id"]:
                         self.assertNotIn("마린", plan.briefing() + plan.triggers())
 
+    def test_same_race(self):
+        """적과 건물이 모두 테란인 설계도 테란 유닛으로 바꿀 수 있다. 짝이 겹치면 남는 유닛으로 간다."""
+        def terran(d):
+            for key, unit in zip(("ling", "hydra", "fast", "hunter", "ultra", "sunken"),
+                                 ("Terran Firebat", "Terran Ghost", "Terran Vulture", "Jim Raynor (Vulture)", "Alan Schezar (Goliath)", "Terran Goliath")):
+                d["foes"][key]["unit"] = unit
+            d["nests"][0].update(unit="Terran Factory")
+            d["names"]["Terran Factory"] = "팩토리"
+        for word in ("마린", "벌처", "골리앗"):
+            with self.subTest(unit=word):
+                plan = recipe.Plan(STATS, spoiled(DESERT, terran), word)
+                self.assertEqual(len({f["unit"] for f in plan.foes.values()}), len(plan.foes))
+
     def test_refused(self):
         for word in ("시즈 탱크", "럴커", "다크 템플러", "레이스", "SCV", "없는유닛"):
             with self.subTest(word=word), self.assertRaises(recipe.RecipeError):
@@ -503,6 +550,15 @@ class Built(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.dir.cleanup()
+
+    def test_land_only(self):
+        """거절되는 설계도 --land 로는 지형을 볼 수 있고, 걸리는 것을 함께 알려 준다."""
+        plan = recipe.Plan(STATS, spoiled(DESERT, lambda d: d["nests"][5].update(unit="Zerg Nydus Canal")), loose=True)
+        out = os.path.join(self.dir.name, "land.scx")
+        found, doodads = recipe.sketch(plan, out)
+        self.assertRegex(" ".join(found), "값이 다릅니다")
+        self.assertEqual(doodads, plan.d["land"]["doodads"])
+        self.assertTrue(os.path.exists(out))
 
     def test_saved_values(self):
         """저장한 맵의 체력·방어·피해·값·배치가 설계와 같다. 하나만 달라도 찾아낸다."""

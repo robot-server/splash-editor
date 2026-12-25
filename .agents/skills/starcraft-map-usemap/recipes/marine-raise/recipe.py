@@ -22,6 +22,7 @@ from collections import deque
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
+import form      # noqa: E402
 import scmap     # noqa: E402
 import terrain   # noqa: E402
 
@@ -116,7 +117,7 @@ def merge(design, extra):
 class Plan:
     """설계와 옵션으로 맵 내용을 정한다. 게임 파일은 stats 로만 받는다."""
 
-    def __init__(self, stats, design, unit=None, extra=None, extra_triggers=None):
+    def __init__(self, stats, design, unit=None, extra=None, extra_triggers=None, loose=False):
         self.stats, self.roster = stats, roster()
         self.ids = {s["name"]: int(i) for i, s in stats.items()}
         design = load(design) if isinstance(design, str) else design
@@ -131,6 +132,9 @@ class Plan:
         unknown = [k for k in d if k not in (*NEEDS, *OPTIONAL) and not k.startswith("_")]
         if missing or unknown:
             raise RecipeError("설계에 " + ", ".join([f"{k} 항목이 없습니다" for k in missing] + [f"모르는 항목 {k} 가 있습니다" for k in unknown]))
+        bad = form.wrong(d)
+        if bad:
+            raise RecipeError(f"설계에 고칠 칸이 {len(bad)}개 있습니다. 칸의 뜻은 --form 으로 봅니다.\n  " + "\n  ".join(bad[:12]))
         self.d = d
         self.seats = range(1, d["players"] + 1)
         self.size, self.rooms = d["size"], {r["id"]: r for r in d["rooms"]}
@@ -148,7 +152,13 @@ class Plan:
         names = {k: v for k, v in d["names"].items() if not (self.switched and k in ("hero", "elite", "healer"))}
         self.names_ = {"hero": self.hero["label"], "elite": self.hero["elite_label"], "healer": self.hero["healer_label"], **names}
         import rules
-        rules.structure(self)
+        self.refused = ""
+        try:
+            rules.structure(self)
+        except RecipeError as e:
+            if not loose:
+                raise
+            self.refused = str(e)
 
     # --- 유닛 ---
 
@@ -669,6 +679,10 @@ def fill_tables(sections, plan):
     for i in h["free"]:
         for p in range(seats):
             ptex[p * 44 + i] = ptex[528 + p * 44 + i] = 1
+    fill_units(table, plan)
+
+
+def fill_units(table, plan):
     table["UNIT"][:] = b"".join(
         struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16, 3 if unit in (101, 214) else 7,
                     owner - 1, 100, 100, 100, 0, 0, 16 * safe, 0, 0)
@@ -694,17 +708,22 @@ def dress(cli, plan):
         """길 한가운데와 싸움터를 비켜난 바닥인가."""
         return min(terrain.near((x, y), line) for line in lines) > 2.6 and all(terrain.depth(r, x, y) < 2.5 for r in plan.d["rooms"])
     rows = []
-    for _ in range(want * 40):
+    # 두대드는 밑이 모두 같은 지형이어야 놓인다. 얼룩이 많으면 경계 타일이 맵의 반을 넘어 자리가 드물다.
+    # 아무 데나 찔러 보면 있는 자리도 놓치므로 모든 칸을 한 번씩 섞어서 본다
+    spots = [(x, y) for x in range(1, w - 1) for y in range(1, h - 1)]
+    rng.shuffle(spots)
+    for x, y in spots:
         if len(rows) >= want:
             break
-        x, y = rng.randrange(1, w - 7), rng.randrange(1, h - 7)
         kind, solid = kinds.get(grid[y][x] >> 4), not tiles[grid[y][x]][1]
         choice = pool.get((kind, True), []) + (pool.get((kind, False), []) if solid or kind != land["floor"] and kind == land["wall"] else [])
         if not choice or not solid and kind != land["wall"] and not beside(x + 1, y + 1):
             continue
-        d = rng.choice(choice)
-        cells = {(x + i, y + j) for i in range(d["w"]) for j in range(d["h"])}
-        if cells & used or any(b >= h or a >= w or kinds.get(grid[b][a] >> 4) != kind for a, b in cells):
+        for d in rng.sample(choice, min(4, len(choice))):
+            cells = {(x + i, y + j) for i in range(d["w"]) for j in range(d["h"])}
+            if not cells & used and all(b < h and a < w and kinds.get(grid[b][a] >> 4) == kind for a, b in cells):
+                break
+        else:
             continue
         rows.append(f"doodad {x * 32 + d['w'] * 16} {y * 32 + d['h'] * 16} {d['id']} 0 1")
         used |= {(a + i, b + j) for a, b in cells for i in (-1, 0, 1) for j in (-1, 0, 1)}
@@ -766,6 +785,61 @@ def reread(plan, path):
     if sorted(placed) != sorted((x, y, n) for n, x, y, *_ in plan.units()):
         out.append("놓인 유닛이 다르다")
     return out
+
+
+def terrains(name):
+    """지형마다 빈 맵을 하나씩 채워 보고 잰다."""
+    if name not in terrain.TILESETS:
+        raise RecipeError(f"타일셋은 {', '.join(terrain.TILESETS)} 가운데서 고르세요.")
+    number, out = terrain.TILESETS.index(name), ["지형\t걷기\t짓기\t두대드 종류"]
+    with tempfile.TemporaryDirectory() as temp:
+        def blank(ground):
+            return scmap.new_map(os.path.join(temp, "blank.scx"), 64, 64, number, ground, melee=False, install=install())
+        cli = blank(next(iter(dict.fromkeys(scmap.group_terrain_name(number).values()))))
+        kinds, tiles = list(cli.terrain_types()), scmap.tileset_tiles(cli, number)
+        doodads = [d["kind"] for d in cli.doodad_catalogue() if d["w"] * d["h"] <= 30]
+        for kind in kinds:
+            cells = [tiles[t] for row in blank(kind).tiles(20, 20, 20, 20) for t in row]
+            walk, dig = (sum(bool(c[i]) for c in cells) / len(cells) for i in (1, 2))
+            out.append("\t".join((kind, *("예" if v > .98 else "아니오" if v < .02 else f"{v:.0%}만" for v in (walk, dig)), str(doodads.count(kind)))))
+    return out
+
+
+def sketch(plan, out):
+    """재지 않고 지형과 유닛만 놓은 맵을 남긴다. 거절된 설계를 눈으로 볼 때 쓴다. 걸린 것들을 글로 돌려준다."""
+    import rules
+    work, found = os.path.abspath(out) + ".making.scx", [plan.refused] if plan.refused else []
+    try:
+        cli = scmap.new_map(work, *plan.size, plan.tileset, plan.d["land"]["wall"], melee=False, install=install())
+        try:
+            terrain.draw(cli, plan.d)
+        except ValueError as e:
+            raise RecipeError(str(e))
+        scmap.scatter_tile_variants(cli, plan.tileset, random.Random(5), .5)
+        doodads = 0
+        for step in (lambda: rules.ground(cli, plan), lambda: rules.walks(cli, plan, doodads)):
+            try:
+                step()
+            except (RecipeError, KeyError) as e:
+                found.append(str(e))
+            doodads = doodads or dress(cli, plan)
+        chk = work + ".chk"
+        cli.run("chk", work, chk)
+        with open(chk, "rb") as f:
+            sections = read_sections(f.read())
+        fill_units({name: body for name, body in sections}, plan)
+        with open(chk, "wb") as f:
+            for name, body in sections:
+                f.write(name.encode("latin1") + struct.pack("<i", len(body)) + body)
+        os.unlink(work)
+        cli.run("roundtrip", chk, work)
+        os.unlink(chk)
+        os.replace(work, out)
+        return found, doodads
+    finally:
+        for path in (work, work + ".chk"):
+            if os.path.exists(path):
+                os.unlink(path)
 
 
 def make_land(plan, path):
@@ -838,25 +912,41 @@ def main():
     p.add_argument("--unit", help="키우는 유닛을 바꾼다 (기본은 설계에 적힌 유닛)")
     p.add_argument("--extra", help="설계 목록에 더할 것과 locations, units, unit_names, triggers 를 적은 JSON")
     p.add_argument("--extra-triggers", help="맨 뒤에 붙일 트리거 글 파일")
+    p.add_argument("--land", action="store_true", help="재지 않고 지형과 유닛만 놓은 맵을 out 에 남긴다. 거절된 설계를 눈으로 볼 때 쓴다")
     p.add_argument("--check", action="store_true", help="맵을 만들지 않고 설계만 잰다")
     p.add_argument("--list-units", action="store_true", help="고를 수 있는 유닛을 보여 준다")
     p.add_argument("--show-state", action="store_true", help="쓰고 있는 스위치와 로케이션을 보여 준다")
+    p.add_argument("--form", action="store_true", help="설계 파일의 칸을 모두 보여 준다")
+    p.add_argument("--list-terrain", metavar="타일셋", help="그 타일셋의 지형 이름과, 걸을 수 있는지, 지을 수 있는지, 두대드 수를 보여 준다")
     args = p.parse_args()
+    if args.form:
+        print("\n".join(form.table()))
+        return
+    if args.list_terrain:
+        print("\n".join(terrains(args.list_terrain)))
+        return
     if args.list_units:
         for row in roster()["heroes"]:
             print(row["id"], row["label"], "영웅: " + row["elite_label"], "치료: " + row["healer_label"], sep="\t")
         return
     if not args.design:
         raise RecipeError(ASK)
-    plan = Plan(unit_table(), args.design, args.unit, args.extra, args.extra_triggers)
+    plan = Plan(unit_table(), args.design, args.unit, args.extra, args.extra_triggers, loose=args.land)
     if args.show_state:
         print(plan.state())
         return
     if not args.check and (not args.out or not args.out.lower().endswith(".scx")):
         raise RecipeError("만들 맵의 경로를 .scx 로 적어 주세요.")
+    if args.land:
+        found, doodads = sketch(plan, args.out)
+        print(f"지형과 유닛만 놓았습니다(놀 수 없는 맵): {args.out}\n바위와 풀 {doodads}개")
+        print("\n".join("고칠 것: " + f for f in found) or "지형에서 걸리는 것은 없습니다. 난이도는 아직 재지 않았습니다.")
+        return
     with tempfile.TemporaryDirectory() as temp:
         found = build(plan, os.path.join(temp, "check.scx") if args.check else args.out)
     print(f"{plan.names_['hero']} 키우기, 건물 {len(plan.nests)}채, 방 {len(plan.rooms)}곳" + ("" if args.check else f" → {args.out}"))
+    asked = plan.d["land"].get("doodads")
+    print(f"바위와 풀 {found['doodads']}개" + (f" (적은 것은 {asked}개, 더 놓을 자리가 없음)" if asked and asked > found["doodads"] else ""))
     print("본진에서 건물까지(타일):", ", ".join(f"{n['id']} {found['far'][n['id']]:.0f}" for n in plan.nests))
     for row in found["games"]:
         print(row)
