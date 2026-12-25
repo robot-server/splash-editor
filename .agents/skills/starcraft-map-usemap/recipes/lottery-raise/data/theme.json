@@ -1,0 +1,59 @@
+{
+  "_": "화면에 보이는 글과 캐릭터 명단. {이름} 자리에는 값이 들어가고, {이름:을} 처럼 적으면 받침에 맞춰 조사가 붙는다.",
+  "title": "뽑은 {noun} 키우기",
+  "description": "{noun:을} 뽑고, 같은 별끼리 합치고, 함께 {boss:을} 잡으세요. 1~{players}인 협동.",
+  "noun": "캐릭터",
+  "currency": "미네랄",
+  "forces": {"players": "모험단", "foes": "몬스터"},
+  "characters": [
+    {"name": "소총수", "stars": 1, "unit": "Terran Marine", "note": "멀리서 빠르게 쏩니다."},
+    {"name": "검투사", "stars": 1, "unit": "Protoss Zealot", "note": "앞에서 맞아 주는 튼튼한 근접 전사입니다."},
+    {"name": "폭주족", "stars": 1, "unit": "Terran Vulture", "note": "가장 빠르고 작은 적에게 강합니다."},
+    {"name": "화염병", "stars": 2, "unit": "Terran Firebat", "note": "붙어 있는 적을 한꺼번에 태웁니다."},
+    {"name": "포격수", "stars": 2, "unit": "Protoss Dragoon", "note": "큰 적에게 강한 포를 쏩니다."},
+    {"name": "쌍권총", "stars": 2, "unit": "Terran Goliath", "note": "어떤 적에게나 고르게 강합니다."},
+    {"name": "저격수", "stars": 3, "unit": "Terran Ghost", "note": "사거리가 길고 작은 적을 한 방에 잡습니다."},
+    {"name": "폭풍술사", "stars": 3, "unit": "Tassadar (Templar)", "note": "사이오닉 스톰으로 뭉친 적을 쓸어버립니다."},
+    {"name": "중전차", "stars": 3, "unit": "Terran Siege Tank (Tank Mode)", "note": "{boss} 같은 큰 적을 부수는 대포입니다."},
+    {"name": "빛의 화신", "stars": 4, "unit": "Protoss Archon", "note": "둘레의 적을 모두 태우는 전설입니다!"}
+  ],
+  "lanes": {"infantry": "보병", "vehicle": "기계", "psi": "기사", "claw": "발톱", "spine": "가시"},
+  "names": {
+    "helper": "뽑기 도우미",
+    "mob1": "모래 들개", "mob2": "가시 뱀", "mob3": "바위 코뿔소",
+    "guard1": "들개 대장", "guard2": "독사 여왕", "guard3": "사막의 추방자",
+    "boss": "대지의 폭군", "bomber": "자폭 벌레",
+    "lab": "{lane} 공격 강화소", "annex": "강화소 부속 건물"
+  },
+  "zones": ["들개 언덕", "가시 늪", "바위산", "폭군의 투기장"],
+  "holes": ["북쪽", "동쪽", "남쪽"],
+  "objectives": "1. 도우미를 뽑기 발판에 올리면 {noun:을} 뽑습니다 ({price} {currency}).\n2. 남쪽 발판으로 사냥터에 가서 {currency:을} 법니다.\n3. 같은 별 둘을 합치기 발판에 올리면 별이 하나 오릅니다.\n4. 마을 아래 강화소에서 계열마다 공격력을 올립니다.\n5. 수문장 셋을 쓰러뜨리고 {boss:을} {lives}번 잡으면 이깁니다.",
+  "briefing": [
+    "사막 한가운데 뽑기 마을에 오신 것을 환영합니다.",
+    "이 마을에서는 {noun:을} 뽑아 함께 싸웁니다. 별이 많을수록 강합니다.",
+    "운이 나빠도 괜찮습니다. 같은 별 둘을 합치면 반드시 한 단계 위가 나옵니다.",
+    "사냥터의 수문장 셋을 차례로 쓰러뜨리면 {boss:이} 있는 섬이 열립니다.",
+    "자, 첫 {noun:을} 뽑으러 갑시다!"
+  ],
+  "texts": {
+    "intro": "\\x03도우미\\x02를 바로 앞 발판에 올려 첫 {noun:을} 뽑아 보세요. {start_draws}번 뽑을 {currency:이} 있습니다.",
+    "got": "{stars} {name}\\x02 등장! {note}",
+    "merged": "합치기 성공! {stars} {name}\\x02 등장! {note}",
+    "news": "\\x04{seat}번 자리\\x02에서 {stars} {name}\\x02 등장! 모두 축하해 주세요!",
+    "pity": "\\x11{pity}번째 뽑기 보장!\\x02 별 셋 이상이 나옵니다.",
+    "poor": "{currency:이} 모자랍니다. 뽑기 \\x11{price}\\x02, 고급 뽑기 \\x11{premium_price}\\x02.",
+    "full": "{noun} 자리 {slots}칸이 찼습니다. 같은 별 둘을 \\x03합치기 발판\\x02에 올려 자리를 비우세요.",
+    "merge_hint": "\\x03합치기 발판\\x02: 별 수가 같은 {noun} 둘을 올리면 한 단계 위가 나옵니다.",
+    "demoted": "\\x07{name:이} 쓰러졌습니다.\\x02 별 하나 낮은 {noun:으로} 마을에 돌아옵니다.",
+    "fallen": "\\x07{name:이} 쓰러졌습니다.\\x02",
+    "closed": "\\x07아직 닫혀 있습니다.\\x02 {guard:을} 먼저 쓰러뜨리세요.",
+    "open": "\\x11{guard:을} 쓰러뜨렸습니다!\\x02 모두에게 {reward} {currency}. \\x03{zone}\\x02 발판이 열렸습니다.",
+    "boss_wake": "\\x07{boss:이} 깨어났습니다!\\x02 언덕 뒤로 돌며 싸우세요.",
+    "boss_again": "\\x07{boss:이} 다시 일어섭니다!\\x02 앞으로 {left}번 더 쓰러뜨리세요. 공격이 더 잦아집니다.",
+    "bomb_warn": "\\x07{hole} 구덩이가 들썩입니다!\\x02 {bomber:이} 나오면 멀리서 쏘세요.",
+    "wipe_warn": "\\x07모두 쓰러졌습니다!\\x02 {price} {currency:을} 가진 사람이 없으면 곧 집니다.",
+    "win": "\\x11{boss:을} 물리쳤습니다! 모두의 승리입니다!",
+    "lose": "\\x07싸울 {noun:도} 뽑을 {currency:도} 남지 않았습니다.",
+    "board": "모은 별"
+  }
+}

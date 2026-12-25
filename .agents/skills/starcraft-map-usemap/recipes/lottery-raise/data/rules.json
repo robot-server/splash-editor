@@ -1,0 +1,43 @@
+{
+  "_": "수치와 유닛. 글은 theme.json 에 있다. 뜻과 고르는 까닭은 NOTES.md 의 '수치' 절을 본다.",
+  "players": 4,
+  "slots": 8,
+  "draw": {"price": 100, "premium_price": 400, "start_draws": 3, "pity": 10},
+  "odds": {
+    "_": "별 1~4 가 나올 몫. 합은 128",
+    "draw": [72, 38, 14, 4],
+    "premium": [0, 62, 50, 16],
+    "pity": [0, 0, 108, 20]
+  },
+  "grades": [
+    {"hp": 110, "dps": 11},
+    {"hp": 240, "dps": 26},
+    {"hp": 540, "dps": 62},
+    {"hp": 1300, "dps": 160}
+  ],
+  "melee_hp": 1.5,
+  "upgrade": {"levels": 6, "bonus": 0.2, "price": 100, "step": 50, "seconds": 8},
+  "income": {"ore_per_50_kills_score": 3, "allowance": 12, "allowance_seconds": 15},
+  "enemies": {
+    "mob1": {"unit": "Zerg Zergling", "hp": 60, "damage": 4},
+    "mob2": {"unit": "Zerg Hydralisk", "hp": 400, "damage": 11},
+    "mob3": {"unit": "Zerg Ultralisk", "hp": 2200, "damage": 34},
+    "guard1": {"unit": "Devouring One (Zergling)", "hp": 3000, "damage": 10, "reward": 150},
+    "guard2": {"unit": "Hunter Killer (Hydralisk)", "hp": 12000, "damage": 45, "reward": 300},
+    "guard3": {"unit": "Infested Duran", "hp": 36000, "damage": 120, "reward": 500},
+    "boss": {"unit": "Torrasque (Ultralisk)", "hp": 83000, "damage": 180},
+    "bomber": {"unit": "Infested Terran", "hp": 160, "damage": 220}
+  },
+  "zones": [
+    {"mob": "mob1", "guard": "guard1", "keep": [10, 16, 21, 26], "every": 1.6},
+    {"mob": "mob2", "guard": "guard2", "keep": [9, 14, 19, 24], "every": 3.2},
+    {"mob": "mob3", "guard": "guard3", "keep": [6, 10, 14, 18], "every": 7.0}
+  ],
+  "boss": {
+    "hp_percent": [27, 58, 88, 100],
+    "bomb_seconds": [24, 19, 15],
+    "adds_seconds": [40, 32, 25],
+    "adds_role": "mob1",
+    "adds": 4
+  }
+}
