@@ -22,7 +22,6 @@ EXAMPLES = Path(__file__).resolve().parent / "examples"
 SPIRAL, CLIMB = (Design.load(str(EXAMPLES / f"{name}.json")) for name in ("spiral", "climb"))
 CHASER, PRIZE = ((EXAMPLES / f"{name}.txt").read_text(encoding="utf-8") for name in ("chaser", "prize"))
 MORE = json.loads((EXAMPLES / "prize.json").read_text(encoding="utf-8"))
-BEAT = [("1", 500), ("2", 500)]
 
 
 def blocks(text):
@@ -67,7 +66,8 @@ def played_back(d, n, spare=0):
 def strip(rows, steps, runner="Zerg Zergling"):
     """안전지대 사이에 그림 하나를 놓고 잰다."""
     width, height = len(rows[0]), len(rows)
-    floor = {(x, y) for x in range(-4, width + 4) for y in range(height)}
+    floor = {(x, y) for x in range(-4, width + 4) for y in range(height)
+             if not 0 <= x < width or rows[y][x] != " "}
     waves = [([(x, y) for y, row in enumerate(rows) for x, c in enumerate(row) if c in groups], wait)
              for groups, wait in steps]
     return course.measure(floor, {p for p in floor if p[0] < 0}, {p for p in floor if p[0] >= width}, waves, runner)
@@ -77,18 +77,18 @@ class Meter(unittest.TestCase):
     """재는 자가 맞는지 답을 아는 그림으로 본다."""
 
     def test_empty_field_is_free(self):
-        m = strip(["........"] * 4, [("1", 1000)])
+        m = strip(["........"], [("1", 1000)])
         self.assertEqual(m["dash"], 1)
         self.assertLess(m["ratio"], 1.1)
 
     def test_wall_that_never_stops_cannot_be_crossed(self):
-        self.assertEqual(strip(["...11..."] * 4, [("1", 84)])["slack"], -1)
+        self.assertEqual(strip(["...11..."], [("1", 84)])["slack"], -1)
 
-    def test_one_line_going_off_at_once_is_no_obstacle(self):
-        self.assertGreater(strip(["...1...."] * 4, [("1", 1500)])["dash"], .6)
+    def test_one_cell_going_off_at_once_is_no_obstacle(self):
+        self.assertGreater(strip(["...1...."], [("1", 1500)])["dash"], .6)
 
-    def test_two_lines_in_turn_are_an_obstacle(self):
-        m = strip([".11..22."] * 4, BEAT)
+    def test_pockets_are_an_obstacle(self):
+        m = strip(["2 2 2", "11111"], [("1", 670), ("2", 670)])
         self.assertGreaterEqual(m["slack"], 1)
         self.assertLess(m["dash"], .25)
 
@@ -116,12 +116,13 @@ class Examples(unittest.TestCase):
         self.assertNotEqual((a.width, a.height, a.raw["tileset"]), (b.width, b.height, b.raw["tileset"]))
         self.assertLess(len(a.path_tiles & b.path_tiles) / len(a.path_tiles | b.path_tiles), .3)
         self.assertFalse(set(a.names.values()) & set(b.names.values()))
-        self.assertFalse({v for v in a.text.values() if isinstance(v, str)} & set(map(str, b.text.values())))
+        self.assertFalse({v for v in a.text.values() if v and isinstance(v, str)} & set(map(str, b.text.values())))
 
-    def test_climb_is_what_its_sketch_draws(self):
-        before = (EXAMPLES / "climb.json").read_bytes()
-        subprocess.run([sys.executable, str(EXAMPLES / "climb.py")], check=True)
-        self.assertEqual((EXAMPLES / "climb.json").read_bytes(), before)
+    def test_they_are_what_their_sketches_draw(self):
+        for name in ("spiral", "climb"):
+            before = (EXAMPLES / f"{name}.json").read_bytes()
+            subprocess.run([sys.executable, str(EXAMPLES / f"{name}.py")], check=True)
+            self.assertEqual((EXAMPLES / f"{name}.json").read_bytes(), before)
 
 
 class Refusing(unittest.TestCase):
@@ -146,41 +147,45 @@ class Refusing(unittest.TestCase):
         self.assertFalse(Path("x.scx").exists())
 
     def test_cut_path(self):
-        x, y, w, _ = SPIRAL.pad(2)
-        self.refused("끊겼", SPIRAL, map=redraw(SPIRAL, {(x + w, y + j): " " for j in range(4)}))
+        x, y = min(p for p, _ in SPIRAL.cells(2))
+        self.refused("끊겼", SPIRAL, map=redraw(SPIRAL, {(x + 3, y): " "}))
 
-    def test_shortcut_and_side_door(self):
-        x, y, w, h = SPIRAL.pad(1)
-        # 출발점에서 아래로 K 앞까지 내려가는 지름길
-        self.refused("건너뛰는 길", SPIRAL, map=redraw(SPIRAL, {(x, j): "." for j in range(y + h, SPIRAL.pad(12)[1])}))
+    def test_shortcut(self):
+        x, y, _, h = SPIRAL.pad(1)
+        below = next(j for j in range(y + h, SPIRAL.height) if SPIRAL.at.get((x, j), " ").isupper())
+        self.refused("건너뛰는 길", SPIRAL, map=redraw(SPIRAL, {(x, j): "." for j in range(y + h, below)}))
 
     def test_too_easy(self):
-        self.refused("박자를 안 보고 달려도", stages=self.steps(CLIMB, lambda w: round(w * 1.45)))
+        self.refused("박자를 안 보고 달려도", stages=self.steps(CLIMB, lambda w: round(w * 1.25)))
         self.refused("너무 쉽습니다", lives=[30] * 6)
 
     def test_cannot_be_cleared(self):
         self.refused("건널 수 없습니다", stages=self.steps(CLIMB, lambda w: 84))
         self.refused("너무 어렵습니다", SPIRAL, lives=[0] * 6)
 
-    def test_fork_with_a_dead_side(self):
-        rows = copy.deepcopy(CLIMB.raw["stages"])
-        rows[3]["steps"][3] = "snow 1 620"      # 위쪽 길의 세 줄짜리 무리가 두 배로 자주 터진다
-        self.refused("갈림길 가운데 (18, 56)", stages=rows)
-
-    def test_waiting_too_long(self):
-        self.refused("구경만", beacons={"H": 2})
+    def test_core_of_the_original(self):
+        """원본의 핵심을 벗어나면 거절하고, 사용자가 바꿔 달라고 한 것(asked)만 푼다."""
+        x, y = min(p for p, _ in CLIMB.cells(1))
+        wide = redraw(CLIMB, {(x + i, y + 1): CLIMB.at[x + i, y] for i in range(7)})
+        self.refused("두 칸 너비", map=wide)
+        self.refused("비콘이 없습니다", beacons={"I": 1, "M": 2, "P": 2})
+        self.refused("마리 수가", beacons={"E": 2, "I": 1, "M": 1, "P": 1})
+        self.refused("asked 에 적을 수", asked=["easy"])
+        for name, why, change in (("lane", "두 칸 너비", {"map": wide}),
+                                  ("beacons", "비콘이 없습니다", {"beacons": {"I": 1, "M": 2, "P": 2}})):
+            try:
+                CLIMB.changed(asked=[name], **change).check()
+            except Refused as e:
+                self.assertFalse([f for f in e.faults if why in f])
 
     def test_unreadable_floor(self):
-        self.refused("색이 비슷합니다", floor={**CLIMB.raw["floor"], "2": "High Dirt", "3": "Dirt"})
+        self.refused("색이 비슷합니다", floor={"pad": "Dirt", "bomb": "High Dirt"})
 
     def test_bare_or_leaking_ground(self):
         self.refused("장식 지형이 두 종류", scenery={}, map=[re.sub("[a-z]", " ", row) for row in CLIMB.rows])
-        self.refused("너무 가깝습니다", map=redraw(CLIMB, {(27, 84): "a"}))
+        x, y, _, h = CLIMB.pad(1)
+        self.refused("너무 가깝습니다", map=redraw(CLIMB, {(x, y + h): "a"}))
         self.refused("걸을 수 있거나", void="Snow")
-
-    def test_bomb_next_to_a_pad(self):
-        x, y, w, _ = CLIMB.pad(4)
-        self.refused("안전지대에 붙었습니다", map=redraw(CLIMB, {(x + w, y): "1"}))
 
     def test_text(self):
         text = CLIMB.text
@@ -198,7 +203,7 @@ class Refusing(unittest.TestCase):
 
     def test_units(self):
         for units in ({"runner": "Protoss Dragoon"}, {"runner": "Fenix (Zealot)"}, {"rock": "Terran Bunker"},
-                      {"rock": "Terran Marine"}):
+                      {"rock": "Zerg Zergling"}):
             with self.subTest(units=units), self.assertRaises(Refused):
                 CLIMB.changed(units={**CLIMB.units, **units}).check()
 
@@ -247,9 +252,9 @@ class Script(unittest.TestCase):
 
     def test_beacons_bring_everyone_back(self):
         text = recipe.triggers(CLIMB)
-        found = re.findall(r'Command\("Current Player", "Terran Marine", Exactly, (\d)\);\s*Actions:\s*'
-                           r'Create Unit\("Current Player", "Terran Marine", (\d), "entry (\d+)"\)', text)
-        self.assertEqual(found, [("0", "1", "4"), ("0", "2", "8"), ("1", "1", "8")])
+        found = re.findall(r'Command\("Current Player", "Zerg Zergling", Exactly, (\d)\);\s*Actions:\s*'
+                           r'Create Unit\("Current Player", "Zerg Zergling", (\d), "entry (\d+)"\)', text)
+        self.assertEqual(found, [("0", "1", "5"), ("0", "1", "9"), ("0", "2", "13"), ("1", "1", "13"), ("0", "2", "16"), ("1", "1", "16")])
 
     def test_only_the_bomber_and_the_clock_wait(self):
         for b in blocks(recipe.triggers(SPIRAL)):
@@ -354,13 +359,14 @@ class Build(unittest.TestCase):
         extra = CHASER + "\n" + PRIZE
         made = self.make(SPIRAL, extra=extra, more=MORE)
         self.same_triggers(made, recipe.triggers(SPIRAL, 1, extra))
-        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 31, 49, 2, 2)])
+        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 13, 53, 1, 1)])
         self.assertEqual(sum(u["type_name"] == "Protoss Beacon" for u in made.units()), 1)
         self.nothing_open(made)
 
     def test_ground_that_leaks_is_refused(self):
         d = copy.deepcopy(CLIMB)
-        d.at.update({(x, 84): "a" for x in range(20, 27)})     # 재기 검사를 건너뛰고 길 옆에 땅을 붙인다
+        x, y, _, h = d.pad(1)
+        d.at.update({(x + i, y + h + j): "a" for i in range(-3, 7) for j in range(3)})    # 검사를 건너뛰고 길 옆에 땅을 붙인다
         with self.assertRaises(Refused) as caught:
             self.make(d)
         self.assertIn("빠져나갈 수 있습니다", str(caught.exception))

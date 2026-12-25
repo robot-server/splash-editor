@@ -410,15 +410,22 @@ class Design:
             if shared := said(other) & said(self.raw):
                 self.faults.append(f"예시 {file.stem} 의 글이 그대로 있습니다: {sorted(shared)[0]!r} 등 {len(shared)}개. 새로 쓰세요")
 
+    def lag(self) -> float:
+        """저글링보다 몇 배 느린가. 시간 기준은 저글링으로 잰 것이라 느린 유닛에게는 그만큼 늘려 준다."""
+        return max(1, course.RUNNERS["Zerg Zergling"][0] / course.RUNNERS[self.units["runner"]][0])
+
     def check_shape(self) -> None:
         bad = self.faults.append
+        if self.units["runner"] not in course.RUNNERS:
+            return
+        shortest, longest, period = LIMITS["wait"][0], round(LIMITS["wait"][1] * self.lag()), round(LIMITS["period"] * self.lag())
         seen = {}
         for n in self.steps:
             for _, _, wait in self.steps[n]:
-                if not LIMITS["wait"][0] <= wait <= LIMITS["wait"][1]:
-                    bad(f"스테이지 {n}: 기다리는 시간 {wait}ms 는 {LIMITS['wait'][0]}~{LIMITS['wait'][1]}ms 를 벗어납니다")
-            if sum(w for _, _, w in self.steps[n]) > LIMITS["period"]:
-                bad(f"스테이지 {n}: 한 바퀴가 {LIMITS['period']}ms 를 넘습니다. 보고 외우기에 너무 깁니다")
+                if not shortest <= wait <= longest:
+                    bad(f"스테이지 {n}: 기다리는 시간 {wait}ms 는 {shortest}~{longest}ms 를 벗어납니다")
+            if sum(w for _, _, w in self.steps[n]) > period:
+                bad(f"스테이지 {n}: 한 바퀴가 {period}ms 를 넘습니다. 보고 외우기에 너무 깁니다")
             when = {}
             for group in {c for _, c in self.cells(n)}:
                 when.setdefault(tuple(group in g for _, g, _ in self.steps[n]), []).append(group)
@@ -465,7 +472,7 @@ class Design:
             if m["dash"] > top:
                 bad(f"스테이지 {n}: 박자를 안 보고 달려도 {m['dash']:.0%} 가 삽니다 ({top:.0%} 이하). "
                     "주머니나 꺾인 곳을 더하거나 기다리는 시간을 바꾸세요")
-            if m["cross_ms"] > LIMITS["cross_ms"]:
+            if m["cross_ms"] > LIMITS["cross_ms"] * self.lag():
                 bad(f"스테이지 {n}: 건너는 데 {m['cross_ms'] / 1000:.0f}초까지 걸립니다. 길을 줄이거나 박자를 당기세요")
             for miss, chance in course.survive(*self.course(n), runner, m["slack"], MISSES).items():
                 lived[miss].append(chance)
