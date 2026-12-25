@@ -1,5 +1,5 @@
 {
- "_설명": "heroes 는 키울 수 있는 유닛이다. 설계에 적은 체력·공격력·값은 마린 기준이고, size 배만큼 크고 비싸고 적게 나오게 바꿔 넣는다. tough 는 붙어서 싸우는 유닛이 받는 체력 덤, speed 는 타일/초. kit 은 함께 놓는 건물이고 healer 가 뽑는 순간 부대를 고치는 유닛이다. free 는 원래 쓰는 기술이라 처음부터 열어 두는 것이다(치료, 마인, 버로우). 막으면 영웅까지 못 쓴다. swap 은 키우는 유닛과 적의 종족이 겹칠 때 적을 바꾸는 표다.",
+ "_설명": "heroes 는 키울 수 있는 유닛이다. 설계에 적은 체력·공격력·값은 마린 기준이고, size 배만큼 크고 비싸고 적게 나오게 바꿔 넣는다. tough 는 붙어서 싸우는 유닛이 받는 체력 덤, speed 는 타일/초. kit 은 함께 놓는 건물이고 healer 가 뽑는 순간 부대를 고치는 유닛이다. free 는 원래 쓰는 기술이라 처음부터 열어 두는 것이다(치료, 마인, 버로우). 막으면 영웅까지 못 쓴다. swap 은 키우는 유닛과 적의 종족이 겹칠 때 적을 바꾸는 표다. 짝을 이미 쓰고 있으면 spare_foes, spare_nests 에서 차례로 고른다.",
  "heroes": [
   {"id": 0,  "label": "마린", "race": "terran", "elite": 20, "elite_label": "짐 레이너", "size": 1, "tough": 1, "speed": 3.0,
    "producer": "Terran Barracks", "forge": "Terran Engineering Bay", "weapon": 7, "armor": 0, "kit": ["Terran Academy"],
@@ -32,6 +32,10 @@
   {"ids": [7, 9, 11, 34, 41, 45, 46, 63, 64, 67, 69, 71, 84], "names": ["SCV", "메딕", "프로브", "드론", "하이 템플러", "디파일러", "퀸"], "why": "일반 공격으로 싸우는 유닛이 아닙니다"}
  ],
  "supply": {"terran": "Terran Supply Depot", "protoss": "Protoss Pylon", "zerg": "Zerg Overlord"},
+ "spare_foes": [["Zerg Hydralisk", "히드라"], ["Protoss Dragoon", "드라군"], ["Devouring One (Zergling)", "디바우링 원"], ["Fenix (Dragoon)", "정예 드라군"],
+  ["Hunter Killer (Hydralisk)", "헌터 킬러"], ["Fenix (Zealot)", "정예 질럿"], ["Zerg Ultralisk", "울트라"], ["Protoss Archon", "아콘"], ["Alan Schezar (Goliath)", "정예 골리앗"]],
+ "spare_nests": [["Infested Command Center", "감염된 커맨드"], ["Zerg Cerebrate", "정신체"], ["Protoss Robotics Support Bay", "서포트 베이"], ["Stasis Cell/Prison", "정지장 감옥"],
+  ["Power Generator", "발전기"], ["Terran Science Facility", "연구소"], ["Psi Disrupter", "교란기"], ["Mature Crysalis", "번데기"]],
  "swap": {
   "Zerg Zergling": ["Protoss Zealot", "질럿"], "Zerg Hydralisk": ["Protoss Dragoon", "드라군"], "Zerg Ultralisk": ["Protoss Archon", "아콘"],
   "Devouring One (Zergling)": ["Fenix (Zealot)", "광전사 피닉스"], "Hunter Killer (Hydralisk)": ["Fenix (Dragoon)", "드라군 피닉스"],
@@ -41,6 +45,7 @@
   "Tassadar/Zeratul (Archon)": ["Torrasque (Ultralisk)", "토라스크"], "Protoss Photon Cannon": ["Zerg Sunken Colony", "성큰"],
   "Terran Marine": ["Zerg Zergling", "저글링"], "Terran Goliath": ["Zerg Hydralisk", "히드라"], "Terran Vulture": ["Zerg Ultralisk", "울트라"],
   "Jim Raynor (Marine)": ["Devouring One (Zergling)", "디바우링 원"], "Alan Schezar (Goliath)": ["Hunter Killer (Hydralisk)", "헌터 킬러"],
+  "Jim Raynor (Vulture)": ["Hunter Killer (Hydralisk)", "헌터 킬러"],
   "Samir Duran (Ghost)": ["Torrasque (Ultralisk)", "토라스크"],
   "Zerg Hatchery": ["Protoss Gateway", "게이트웨이"], "Zerg Lair": ["Protoss Stargate", "스타게이트"], "Zerg Hive": ["Protoss Nexus", "넥서스"],
   "Zerg Spawning Pool": ["Protoss Forge", "포지"], "Zerg Hydralisk Den": ["Protoss Cybernetics Core", "코어"],

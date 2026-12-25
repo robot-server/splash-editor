@@ -75,6 +75,7 @@ def structure(plan):
         need(sum(g.values()) * d["players"] <= 250, f"한 번에 나오는 적이 너무 많습니다(모두 앉으면 {sum(g.values()) * d['players']}기): {g}. 250기 아래로 줄이세요.")
     units = [f["unit"] for f in plan.foes.values()]
     need(len(set(units)) == len(units), "적 두 종류가 같은 유닛을 씁니다. 능력치는 유닛마다 하나뿐입니다.")
+    one_body(plan)
     # 잠긴 길과 끝
     locks = [r for r in d["rooms"] if r.get("lock")]
     need(locks, "막아 둔 길이 하나는 있어야 합니다. 건물을 부수면 열리는 길을 rooms 의 lock 에 적으세요.")
@@ -113,6 +114,24 @@ def structure(plan):
     for name, value in (("hero", plan.hero), *plan.foes.items()):
         need(0 < value["hp"] < 8_000_000 and value.get("raw", 1) < 65535, f"{name} 의 값이 게임에 들어가지 않습니다.")
     words(plan)
+
+
+def one_body(plan):
+    """게임은 능력치를 유닛 종류마다, 피해를 무기마다 하나만 둔다. 다르게 적은 것이 있으면 뒤의 값이 앞을 덮으므로 거절한다."""
+    body, gun = {}, {}
+    rows = [(f"foes.{k}", f["unit"], f["hp"], f["armor"]) for k, f in plan.foes.items()] + [(f"건물 {n['id']}", n["unit"], n["hp"], n["armor"]) for n in plan.nests]
+    for where, unit, hp, armor in rows:
+        first = body.setdefault(unit, (where, hp, armor))
+        need(first[1:] == (hp, armor), f"{first[0]} 과 {where} 이 같은 {unit} 인데 값이 다릅니다(hp {first[1]}·armor {first[2]} / hp {hp}·armor {armor}). "
+             f"체력과 방어는 유닛 종류마다 하나뿐이라 한쪽 값만 맵에 들어갑니다. {where} 의 unit 을 다른 것으로 바꾸거나 값을 같게 하세요.")
+        need(not plan.stats[str(plan.number(unit))]["invincible"], f"{where} 의 {unit} 은 원래 무적이라 부술 수 없습니다. unit 을 바꾸세요.")
+    ours = {plan.name(plan.hero[k]) for k in ("id", "elite", "healer")} | {plan.hero["producer"], plan.hero["forge"], *plan.hero["kit"]}
+    both = sorted(ours & set(body))
+    need(not both, f"{', '.join(both)} 은 사람 쪽 유닛·건물이라 {', '.join(body[u][0] for u in both)} 에 쓸 수 없습니다. unit 을 바꾸세요.")
+    for k, f in plan.foes.items():
+        for g in plan.guns(f["id"]):
+            other = gun.setdefault(g, (k, f["raw"]))
+            need(other[1] == f["raw"], f"foes.{other[0]} 과 foes.{k} 이 같은 무기를 쓰는데 hit 이 다릅니다. 피해는 무기마다 하나뿐입니다. 한쪽 unit 을 바꾸거나 hit 을 같게 하세요.")
 
 
 def words(plan):

@@ -140,6 +140,7 @@ class Plan:
         self.home = d["home"]
         self.hero = self.scaled(self.find(unit or d["unit"]))
         self.switched = bool(unit) and self.find(unit)["id"] != self.find(d["unit"])["id"]
+        self.taken, self.moved = set(), {}          # 유닛을 바꾸느라 새로 쓴 적 / 건물 → 바뀐 건물
         self.foes = {k: self.foe(k, dict(v)) for k, v in d["foes"].items()}
         self.nests = [self.nest(dict(n)) for n in d["nests"]]
         self.order = {n["id"]: i for i, n in enumerate(self.nests)}
@@ -211,10 +212,15 @@ class Plan:
         def clash(unit):
             return self.number(unit) in ours or self.guns(self.number(unit)) & guns
         if clash(foe["unit"]):
-            unit, label = self.roster["swap"].get(foe["unit"], (None, None))
-            if not unit or clash(unit):
-                raise RecipeError(f"적 {foe['name']} 을 {self.hero['label']} 과 함께 쓸 수 없습니다. 능력치가 섞이니 다른 유닛으로 바꾸세요.")
-            foe.update(unit=unit, name=label)
+            # 짝이 있으면 짝으로, 짝을 이미 쓰고 있으면 남는 유닛으로. 능력치와 무기가 다른 적과 섞이지 않는 것만 고른다
+            others = {f["unit"] for k, f in self.d["foes"].items() if k != key} | self.taken
+            busy = {g for u in others for g in self.guns(self.number(u))}
+            pairs = [p for p in (self.roster["swap"].get(foe["unit"]), *self.roster["spare_foes"]) if p]
+            found = next((p for p in pairs if not clash(p[0]) and p[0] not in others and not self.guns(self.number(p[0])) & busy), None)
+            if not found:
+                raise RecipeError(f"적 {foe['name']}(foes.{key}) 을 {self.hero['label']} 과 함께 쓸 수 없고 바꿀 유닛도 남지 않았습니다. foes.{key}.unit 을 다른 종족 유닛으로 바꾸세요.")
+            foe.update(unit=found[0], name=found[1])
+            self.taken.add(found[0])
         foe["id"] = n = self.number(foe["unit"])
         if not self.gun(n):
             raise RecipeError(f"땅을 공격하지 못하는 적입니다: {foe['name']}")
@@ -229,8 +235,14 @@ class Plan:
     def nest(self, nest):
         ours = {self.hero["producer"], self.hero["forge"], *self.hero["kit"], self.roster["supply"][self.hero["race"]]}
         nest["label"] = self.d["names"].get(nest["unit"], "")
-        if nest["unit"] in ours and nest["unit"] in self.roster["swap"]:
-            nest["unit"], nest["label"] = self.roster["swap"][nest["unit"]]
+        if nest["unit"] in ours:
+            if nest["unit"] not in self.moved:          # 같은 건물은 같은 것으로 바뀐다. 이미 쓰는 건물과는 겹치지 않게 고른다
+                others = {n["unit"] for n in self.d["nests"]} | {f["unit"] for f in self.foes.values()} | {p[0] for p in self.moved.values()} | ours
+                pairs = [p for p in (self.roster["swap"].get(nest["unit"]), *self.roster["spare_nests"]) if p and p[0] not in others]
+                if not pairs:
+                    raise RecipeError(f"건물 {nest['id']} 의 {nest['unit']} 은 {self.hero['label']} 쪽 건물과 겹치고 바꿀 건물도 남지 않았습니다. nests 의 unit 을 바꾸세요.")
+                self.moved[nest["unit"]] = pairs[0]
+            nest["unit"], nest["label"] = self.moved[nest["unit"]]
         self.number(nest["unit"])
         return nest
 
@@ -707,6 +719,55 @@ def dress(cli, plan):
     return count
 
 
+def reread(plan, path):
+    """만든 맵을 다시 읽어 설계에 적은 값과 견준다. 다른 것을 글로 돌려준다.
+
+    능력치는 유닛 종류마다 한 칸뿐이라, 표에 적는 쪽이 아니라 건물과 적 하나하나에서 거꾸로 찾아본다.
+    """
+    cli, chk = scmap.Cli(path, install()), path + ".read.chk"
+    cli.run("chk", path, chk)
+    with open(chk, "rb") as f:
+        table = {name: bytes(body) for name, body in read_sections(f.read())}
+    os.unlink(chk)
+    unix, out, h, e = table["UNIx"], [], plan.hero, plan.d["elite"]
+
+    def same(who, what, want, kind, at):
+        got = struct.unpack_from(kind, unix, at)[0] // (256 if what == "hp" else 1)
+        if got != want:
+            out.append(f"{who} 의 {what} 이 설계는 {want}, 맵은 {got}")
+
+    def body(who, n, hp, armor, shield=None):
+        if unix[n]:
+            out.append(f"{who} 가 게임 기본값을 쓴다")
+        same(who, "hp", hp, "<I", 228 + n * 4)
+        same(who, "armor", armor, "<B", 228 * 7 + n)
+        if shield is not None:
+            same(who, "shield", shield, "<H", 228 * 5 + n * 2)
+    for n in plan.nests:
+        body(f"건물 {n['id']}", plan.number(n["unit"]), n["hp"], n["armor"])
+    for key, f in plan.foes.items():
+        body(f"적 {key}", f["id"], f["hp"], f["armor"], plan.boss.get("shield", 0) if key == plan.boss["foe"] else 0)
+        for g in plan.guns(f["id"]):
+            same(f"적 {key}", "hit", f["raw"], "<H", 228 * 16 + g * 2)
+    body("키우는 유닛", h["id"], h["hp"], h["base_armor"])
+    body("영웅", h["elite"], round(h["hp"] * e["hp"]), e.get("armor", 0))
+    for who, n, price in (("키우는 유닛", h["id"], h["price"]), ("치료 유닛", h["healer"], plan.d["healer"]["price"])):
+        same(who, "price", price, "<H", 228 * 10 + n * 2)
+    slow = plan.gun(h["elite"])["ground_cooldown"] / plan.gun(h["id"])["ground_cooldown"]
+    for who, n, times in (("키우는 유닛", h["id"], 1), ("영웅", h["elite"], e["hit"] * slow)):
+        for g in plan.guns(n):
+            hit, more = (struct.unpack_from("<H", unix, 228 * 16 + shift + g * 2)[0] for shift in (0, 260))
+            if abs(hit + more * START_LEVEL - h["hit"] * times) > 1:
+                out.append(f"{who} 의 시작 피해가 설계는 {h['hit'] * times:.0f}, 맵은 {hit + more * START_LEVEL}")
+    levels = {table["PUPx"][(p * 61 + i) + shift] for p in range(len(plan.seats)) for i in (h["weapon"], h["armor"]) for shift in (0, 732)}
+    if levels != {TOP_LEVEL, START_LEVEL}:
+        out.append(f"공·방업 단계가 {sorted(levels)}")
+    placed = [struct.unpack_from("<IHHH", table["UNIT"], i)[1:] for i in range(0, len(table["UNIT"]), 36)]
+    if sorted(placed) != sorted((x, y, n) for n, x, y, *_ in plan.units()):
+        out.append("놓인 유닛이 다르다")
+    return out
+
+
 def make_land(plan, path):
     """지형과 로케이션만 있는 맵을 만들고 잰 값을 돌려준다."""
     import rules
@@ -760,6 +821,9 @@ def build(plan, out, gate=True):
         if gate:
             found["games"] = balance.gate(plan, found["far"])
         furnish(plan, work)
+        wrong = reread(plan, work)
+        if wrong:
+            raise RecipeError("만든 맵을 다시 읽으니 설계와 다릅니다. 골격의 잘못입니다: " + "; ".join(wrong[:6]))
         os.replace(work, out)
         return found
     finally:

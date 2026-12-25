@@ -393,6 +393,13 @@ class Refused(unittest.TestCase):
         self.refuse("돈 보내는 곳", lambda d: d.pop("mail"))
         self.refuse("같은 유닛을 씁니다", lambda d: d["foes"]["fast"].update(unit="Zerg Zergling"))
 
+    def test_one_body_per_unit(self):
+        """능력치는 유닛 종류마다 하나뿐이다. 다르게 적으면 한쪽이 조용히 사라지므로 거절한다."""
+        self.refuse("mouth1 과 건물 bend1 이 같은", lambda d: d["nests"][5].update(unit="Zerg Nydus Canal"))
+        self.refuse("mouth1 과 건물 bend1 이 같은", lambda d: d["nests"][5].update(unit="Zerg Nydus Canal", hp=1500))
+        self.refuse("같은 무기를 쓰는데", lambda d: d["foes"].update(a={**d["foes"]["ling"], "unit": "Tassadar (Templar)"}, b={**d["foes"]["ultra"], "unit": "Aldaris (Templar)"}))
+        self.refuse("원래 무적", lambda d: d["nests"][5].update(unit="Khaydarin Crystal Formation") or d["names"].update({"Khaydarin Crystal Formation": "수정"}))
+
     def test_words(self):
         self.refuse("글이 비었습니다", lambda d: d["texts"].update(start=""))
         self.refuse("조사는", lambda d: d["texts"].update(victory="${boss}을(를) 잡았습니다"))
@@ -485,15 +492,27 @@ class Built(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.dir, cls.paths = tempfile.TemporaryDirectory(), []
+        cls.dir, cls.paths, cls.plans = tempfile.TemporaryDirectory(), [], []
         for i, (path, unit) in enumerate(((DESERT, "질럿"), (HARBOR, "히드라"))):
             out = os.path.join(cls.dir.name, f"{i}.scx")
-            recipe.build(recipe.Plan(STATS, marked(path, unit)), out, gate=False)
+            plan = recipe.Plan(STATS, marked(path, unit))
+            recipe.build(plan, out, gate=False)
             cls.paths.append(out)
+            cls.plans.append(plan)
 
     @classmethod
     def tearDownClass(cls):
         cls.dir.cleanup()
+
+    def test_saved_values(self):
+        """저장한 맵의 체력·방어·피해·값·배치가 설계와 같다. 하나만 달라도 찾아낸다."""
+        for path, plan in zip(self.paths, self.plans):
+            self.assertEqual(recipe.reread(plan, path), [])
+            for change in (lambda p: p.nests[0].update(hp=p.nests[0]["hp"] + 1), lambda p: p.nests[-1].update(armor=1),
+                           lambda p: next(iter(p.foes.values())).update(raw=999), lambda p: p.hero.update(hit=p.hero["hit"] * 2)):
+                other = copy.deepcopy(plan)
+                change(other)
+                self.assertTrue(recipe.reread(other, path))
 
     def test_roundtrip(self):
         for path in self.paths:
