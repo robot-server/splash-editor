@@ -335,6 +335,39 @@ class Refuse(unittest.TestCase):
         self.no(lambda d: d["shop"][0].update(unit="Terran Wraith"), "나는 유닛")
         self.no(lambda d: d["foes"]["g1"].update(unit="Protoss Observer"), "")
 
+    def test_silent_loss(self):
+        """적은 값이 말없이 버려지거나 덮이는 자리가 없다."""
+        self.no(lambda d: d["rounds"][4].update(hp=9999), "모르는 칸")
+        self.no(lambda d: d["rounds"][4]["foes"].update(g5={"count": 1, "hp": 9}), "rounds[5번째].foes.g5")
+        self.no(lambda d: d["foes"]["g2"].update(unit=d["foes"]["g1"]["unit"], hp=1500), "같은 유닛")
+        self.no(lambda d: d["shop"].append({**d["shop"][0], "price": 10}), "같은 이름")
+        self.no(lambda d: d["foes"].update(marine={"unit": "Zerg Drone", "hp": 5}), "같은 이름")
+        self.no(lambda d: d["rules"].pop("stack_limit"), "rules.stack_limit")
+        with open(EXAMPLES[0], encoding="utf-8") as f:
+            text = f.read().replace('"foes": {', '"foes": {"g1": {"unit": "Zerg Zergling", "hp": 1500},', 1)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            with self.assertRaises(CliError) as e:
+                design.load(f.name)
+        self.assertIn("두 번", str(e.exception))
+
+    def test_all_groups_shown(self):
+        """잘못이 여러 묶음에 있으면 한 번에 다 알린다."""
+        with self.assertRaises(CliError) as e:
+            load(lambda d: (d["shop"][0].update(unit="Terran Wraith"), d["rounds"][3]["foes"].pop("a4"), d["text"].update(won="")))
+        for group in ("[shop]", "[rounds]", "[text]"):
+            self.assertIn(group, str(e.exception))
+
+    def test_format_table(self):
+        """NOTES.md 의 형식 표와 글 칸 표가 코드와 같다."""
+        with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        for key, shape, must, what in design.FORMAT:
+            self.assertIn(f"| `{key}` | {shape} | {must} | {what} |", notes)
+        for key in design.TEXTS:
+            self.assertRegex(notes, rf"`{key}`|`ticket\*`|`lucky_\*`")
+
     def judged(self, change, which=0, runs=4):
         des = load(change, which)
         return "\n".join(balance.judge(des, *balance.measure(des, runs)))
@@ -354,12 +387,12 @@ class Refuse(unittest.TestCase):
 
 @unittest.skipUnless(READY and MAPS, "--maps 를 붙이면 맵까지 만들어 본다")
 class Maps(unittest.TestCase):
-    def make(self, des, *extra, runs=0):
+    def make(self, des, *extra, runs=0, keep=False):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         path = os.path.join(self.tmp.name, "m.scx")
         des.land["dress"]["area"] = 0                          # 장식은 느리고 규칙과 상관없다
-        return _build.build(des, path, *extra, runs=runs, quiet=True), path
+        return _build.build(des, path, *extra, runs=runs, quiet=True, keep=keep), path
 
     def chk(self, cli):
         path = cli.path + ".chk"
@@ -377,8 +410,24 @@ class Maps(unittest.TestCase):
         self.assertIn("길이", str(e.exception))
         self.assertEqual(os.listdir(self.tmp.name), [])
 
+    def test_keep_rejected(self):
+        """거절돼도 원하면 땅을 볼 맵을 남기되, 이름에 불합격이라고 적는다."""
+        des = load()
+        des.land["arena"]["way"][0][0] = 60
+        with self.assertRaises(CliError):
+            self.make(des, keep=True)
+        self.assertEqual(os.listdir(self.tmp.name), ["m-불합격.scx"])
+
     def test_nobody_can_train(self):
+        """생산은 막혔고, 저장한 맵의 수치가 설계와 하나라도 다르면 잡아낸다."""
         cli, _ = self.make(load())
+        for change, word in ((lambda d: d["foes"]["g7"].update(hp=941), "foes.g7.hp"), (lambda d: d["foes"]["g7"].update(armor=9), "foes.g7.armor"),
+                             (lambda d: d["shop"][0].update(dps=50), "shop.marine.dps"), (lambda d: d["shop"][2].update(air_dps=70), "air_dps"),
+                             (lambda d: d["rules"]["upgrade"].update(ore=81), "upgrade.ore"), (lambda d: d["rules"]["upgrade"].update(levels=99), "levels"),
+                             (lambda d: d["rules"].update(stim_uses=9), "stim_uses"), (lambda d: d["shop"][1].update(price=81), "트리거"),
+                             (lambda d: d["rounds"][6].update(ore=61), "트리거")):
+            other = load(change)
+            self.assertIn(word, "\n".join(_build.compare(other, cli, core.triggers(other))))
         raw = self.chk(cli)
         at = raw.index(b"PUNI")
         self.assertFalse(any(raw[at + 8:at + 8 + 5700]))

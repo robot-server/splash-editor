@@ -62,6 +62,108 @@ scmscx `kxg9tqtR` 의 트리거를 읽고 적었다.
 8. `text`: 글은 모두 새로 쓴다. 코드에는 화면에 나오는 글이 없다.
 9. `recipe.py` 로 만들고 눈으로 본다: 언덕이 벌판이 아닌지, 구역이 네모 칸뿐이 아닌지, 비콘과 견본이 겹치지 않는지.
 
+## 설계 파일 형식
+
+`recipe.py --format` 으로도 볼 수 있다. "꼭" 이 아닌 칸은 빼도 된다. 여기 없는 칸을 적으면 거절한다. `[]` 는 여러 개를 늘어놓고, `*` 는 스스로 짓는 이름이다.
+좌표는 타일이고 소수를 쓸 수 있다. 네모는 [왼, 위, 오른, 아래], 칠하기는 [["지형", [네모, ...]], ...] 이다. 시간은 Fastest 에서 잰 초다.
+
+| 칸 | 꼴 | 꼭 | 단위와 뜻 |
+| --- | --- | --- | --- |
+| `concept.line` | 글 | 꼭 | 컨셉 한 문장. 맵에는 안 나온다 |
+| `concept.choices` | 글들 | 꼭 | 플레이어가 계속 하는 고민 2~3개 |
+| `land.size` | 수 둘 | 꼭 | 맵의 가로, 세로 타일. 64·96·128·192·256 |
+| `land.tileset` | 정수 | 꼭 | 타일셋 번호 0~7. 아래 "바닥" 표 |
+| `land.base` | 글 | 꼭 | 맨 처음 온통 까는 지형. 못 걷는 것이 좋다 |
+| `land.ground` | 칠하기 | - | 맵 전체에 칠할 것. 맵 타일 |
+| `land.arena.size` | 수 둘 | 꼭 | 구역 한 칸의 가로, 세로 타일 |
+| `land.arena.paint` | 칠하기 | 꼭 | 구역 안 지형. 구역 타일 |
+| `land.arena.way` | 좌표들 | 꼭 | 적이 도는 길이 꺾이는 곳. 차례로 돌고 끝에서 처음으로 간다 |
+| `land.arena.mouths` | 정수들 | 꼭 | 적이 나오는 곳. way 의 몇 번째인지(0부터) |
+| `land.arena.stand` | 네모들 | 꼭 | 유닛이 설 자리. land.py --fit 이 채운다. 처음에는 [] 로 둔다 |
+| `land.arena.in` | 네모 | 꼭 | 산 유닛이 나오는 곳. 언덕 위 |
+| `land.arena.zone` | 네모 | 꼭 | 쌓인 적을 세는 곳. 길을 다 덮고 남의 구역과 안 겹친다 |
+| `land.arena.yard` | 좌표들 | 꼭 | 강화 건물의 가운데. 건물 종류 수만큼, 포지가 있으면 파일런 몫 하나 더 |
+| `land.arena.reveal` | 좌표들 | 꼭 | 시야를 밝힐 곳. 한 곳이 둘레 10칸쯤 |
+| `land.arenas[].at` | 수 둘 | 꼭 | 사람마다 구역의 왼쪽 위. 맵 타일. 적은 수가 곧 사람 수(1~7) |
+| `land.arenas[].flip` | 참거짓 | - | 좌우를 뒤집는다 |
+| `land.shop.size` | 수 둘 | 꼭 | 상점 한 곳의 가로, 세로 타일 |
+| `land.shop.paint` | 칠하기 | 꼭 | 상점 안 지형. 상점 타일 |
+| `land.shop.pads.shop` | 좌표들 | 꼭 | 파는 유닛 비콘. shop 차례대로 |
+| `land.shop.pads.trade` | 좌표들 | 꼭 | 교환 비콘. trade 차례대로 |
+| `land.shop.pads.vendor` | 좌표들 | 꼭 | 교환권 파는 비콘. vendor 차례대로 |
+| `land.shop.home` | 수 둘 | 꼭 | runner 가 서는 곳 |
+| `land.shop.desk` | 수 둘 | 꼭 | broker 가 서는 곳 |
+| `land.shop.wait_small` | 수 둘 | 꼭 | 작은 교환권이 나오는 곳 |
+| `land.shop.wait_big` | 수 둘 | 꼭 | 큰 교환권이 나오는 곳 |
+| `land.shop.reveal` | 좌표들 | 꼭 | 시야를 밝힐 곳 |
+| `land.shops[].at` | 수 둘 | 꼭 | 상점의 왼쪽 위. 맵 타일 |
+| `land.shops[].flip` | 참거짓 | - | 좌우를 뒤집는다 |
+| `land.shops[].people` | 정수들 | 꼭 | 이 상점을 쓰는 사람 번호 |
+| `land.dress.area` | 정수 | 꼭 | 장식이 덮을 타일 수. 0 이면 없음 |
+| `land.dress.seed` | 정수 | 꼭 | 장식 자리를 뽑는 씨앗 |
+| `crew.runner` | 유닛 | 꼭 | 비콘에 올려 유닛을 사는 유닛 |
+| `crew.broker` | 유닛 | 꼭 | 비콘에 올려 교환권을 사는 유닛 |
+| `crew.small` | 유닛 | 꼭 | 작은 교환권 |
+| `crew.big` | 유닛 | 꼭 | 큰 교환권 |
+| `shop[].id` | 글 | 꼭 | 역할 이름. 맵 안에서 하나뿐이어야 한다 |
+| `shop[].unit` | 유닛 | 꼭 | 유닛 이름 |
+| `shop[].price` | 정수 | 꼭 | 미네랄 |
+| `shop[].dps` | 수 | 꼭 | 시작 때 1초 피해. 한 마리를 칠 때 |
+| `shop[].air_dps` | 수 | - | 공중을 칠 때. 안 적으면 dps 와 같다 |
+| `shop[].until` | 정수 | - | 이 라운드까지만 판다 |
+| `shop[].late.round` | 정수 | - | 이 라운드부터 값이 바뀐다 |
+| `shop[].late.price` | 정수 | - | 바뀐 값 |
+| `heroes[].id` | 글 | 꼭 | 역할 이름 |
+| `heroes[].unit` | 유닛 | 꼭 | 유닛 이름 |
+| `heroes[].dps` | 수 | 꼭 | 시작 때 1초 피해 |
+| `heroes[].air_dps` | 수 | - | 공중을 칠 때 |
+| `trade[].ticket` | 글 | 꼭 | 낼 교환권. small 이나 big |
+| `trade[].hero` | 글 | - | 받을 영웅의 id. hero 와 ore 가운데 하나만 |
+| `trade[].count` | 정수 | - | 영웅 몇 기. hero 를 적으면 꼭 |
+| `trade[].ore` | 정수 | - | 받을 미네랄 |
+| `trade[].need` | 정수 | - | 교환권 몇 장. 안 적으면 1 |
+| `trade[].bonus` | 정수 | - | 덤. 영웅이면 몇 기(안 적으면 1), 미네랄이면 얼마(꼭) |
+| `vendor[].ticket` | 글 | 꼭 | 파는 교환권. small 이나 big |
+| `vendor[].price` | 정수 | 꼭 | 미네랄 |
+| `rules.stack_limit` | 정수 | 꼭 | 내 구역에 이만큼 쌓이면 진다. 마리 |
+| `rules.warn_at` | 정수들 | 꼭 | 경고할 마리 수. 작은 것부터 |
+| `rules.tough_armor` | 정수 | 꼭 | 방어력이 이만큼이면 안내문에 단단하다고 적는다 |
+| `rules.prep_seconds` | 수 | 꼭 | 첫 라운드까지. 30~90초 |
+| `rules.final_seconds` | 수 | 꼭 | 마지막 라운드 뒤 남은 적을 잡을 시간. 초 |
+| `rules.spawn_gap_seconds` | 수 | 꼭 | 적이 나오는 간격. 초. 0.5~1.5 |
+| `rules.round.spawn_seconds` | 수 | 꼭 | 라운드에서 적이 나오는 동안. 초 |
+| `rules.round.seconds` | 수 | 꼭 | 라운드 하나의 길이. 초 |
+| `rules.round.ore` | 정수 | 꼭 | 라운드가 열릴 때 받는 미네랄 |
+| `rules.start_ore` | 정수 | 꼭 | 시작 미네랄 |
+| `rules.kills[].every` | 정수 | 꼭 | 몇 킬마다 |
+| `rules.kills[].upto` | 정수 | - | 이 킬 수까지만 |
+| `rules.kills[].ore` | 정수 | - | 받을 미네랄 |
+| `rules.kills[].ticket` | 글 | - | 받을 교환권. small 이나 big |
+| `rules.luck_switches` | 정수 | 꼭 | 덤 확률. 1 이면 1/2, 2 면 1/4, 3 이면 1/8 |
+| `rules.upgrade.ore` | 정수 | 꼭 | 강화 한 번의 미네랄. 늘 같다 |
+| `rules.upgrade.percent` | 수 | 꼭 | 강화 한 번에 느는 피해. 시작 피해의 % |
+| `rules.upgrade.levels` | 정수 | 꼭 | 가장 높은 단계. 3단계에서 시작한다 |
+| `rules.stim_uses` | 정수 | 꼭 | 스팀팩을 몇 번 쓸 수 있는지. 스팀팩이 있는 유닛의 체력이 된다 |
+| `foes.*.unit` | 유닛 | 꼭 | 적의 유닛 이름. 한 유닛은 한 번만 |
+| `foes.*.hp` | 정수 | 꼭 | 체력. 유닛마다 하나라 라운드마다 다르게 못 준다 |
+| `foes.*.armor` | 정수 | - | 방어력 0~255. 안 적으면 0 |
+| `rounds[].foes.*` | 정수 | 꼭 | 적 이름과 한 번에 나올 마리 수. 체력은 여기 못 적는다 |
+| `rounds[].spawn_seconds` | 수 | - | rules.round 대신 쓸 값 |
+| `rounds[].seconds` | 수 | - | rules.round 대신 쓸 값 |
+| `rounds[].ore` | 정수 | - | rules.round 대신 쓸 값 |
+| `rounds[].boss` | 글 | - | 다 나온 뒤 한 마리 나올 적 |
+| `rounds[].boss_ore` | 정수 | - | 보스를 잡으면 받는 미네랄. boss 를 적으면 꼭 |
+| `text.names.*` | 글 | 꼭 | 역할과 적, 교환권, 비콘, 강화 건물의 이름 |
+| `text.words.*` | 글 | 꼭 | 크기, 피해 형태처럼 안내문에 끼우는 말 |
+
+`text` 의 나머지 칸은 "글 칸" 표에 있다. 모두 꼭 적고, 한 줄 글이거나 줄마다 나눈 목록이다.
+`text.names` 에는 `crew`·`shop`·`heroes`·`foes` 의 모든 역할, `pad_shop`·`pad_trade`·`pad_cash`·`pad_vendor`, 강화 건물 넷의 이름을 적는다.
+`text.words` 에는 `small`·`medium`·`large`(크기), `air`·`tough`, `normal`·`concussive`·`explosive`(피해 형태), `air_yes`·`air_no`, `wave` 를 적는다.
+
+**유닛 능력치는 맵 전체에서 종류마다 하나뿐이다.** 같은 유닛을 두 곳에 쓰거나, 라운드마다 체력을 다르게 적거나, 같은 이름을 두 번 적으면 거절한다.
+뒤 라운드에서 더 센 저글링이 필요하면 `Devouring One (Zergling)` 처럼 영웅 유닛을 다른 적으로 쓴다.
+저장한 맵은 다시 읽어 체력·방어력·화력·강화 값·생산 금지와 모든 트리거의 수를 설계와 견준다. 하나라도 다르면 맵을 내보내지 않는다.
+
 ## 기댈 자료
 
 빈칸에서 지어내지 말고 여기서 골라 바꾼다. 그대로 옮기지는 않는다. 구도, 단계 흐름, 글 가운데 적어도 둘은 예시와 달라야 한다.
@@ -88,6 +190,56 @@ scmscx `kxg9tqtR` 의 트리거를 읽고 적었다.
 - `paint` 가 길·언덕·물가를 칠하고 절벽은 저절로 생긴다. `flip` 은 좌우를 뒤집는다. `dress` 는 빈 땅에 장식을 놓는다
   (`area` 는 장식이 덮을 칸 수. 128x96 에 420, 192x128 에 620). `--fit` 은 설 자리를 찾는다.
 - 지형은 바탕, 길, 언덕, 언덕 위 무늬, 길가 무늬 순서로 칠한다.
+
+### 바닥
+
+지형마다 64x64 로 깔아서 잰 값이다. 괄호는 높이다. 유닛은 높이가 다른 땅 사이의 절벽을 못 넘는다.
+
+| 타일셋 | 건물을 지을 수 있다 | 걷기만 된다 | 길을 막는다 |
+| --- | --- | --- | --- |
+| 0 Badlands | Dirt(0), Mud(0), High Dirt(2), Grass(0), High Grass(2), Asphalt(0) | Structure(2), Rocky Ground(0) | Water(0) |
+| 1 Space Platform | Low Platform(0), Platform(1), Dark Platform(1), Plating(1), High Platform(2), High Plating(2), Elevated Catwalk(2) | Rusty Pit(0), Solar Array(1) | Space(0) |
+| 2 Installation | **없음** | Substructure(0), Floor(1), Roof(0), Substructure Plating(0), Plating(1), Substructure Panels(0) | Bottomless Pit(0) |
+| 3 Ash World | Dirt(0), High Dirt(2) | Lava(0), Shale(0), Broken Rock(0), High Lava(2), High Shale(2) | Magma(0) |
+| 4 Jungle | Dirt(0), Mud(0), Jungle(0), Raised Jungle(1), High Dirt(1), High Jungle(1), High Raised Jungle(2) | Rocky Ground(0), Ruins(0), Temple(1), High Ruins(1), High Temple(2) | Water(0) |
+| 5 Desert | Dirt(0), Dried Mud(0), Sand Dunes(0), Sandy Sunken Pit(1), High Dirt(1), High Sand Dunes(1), High Sandy Sunken Pit(2) | Rocky Ground(0), Crags(0), Compound(1), High Crags(1), High Compound(2) | Tar(0) |
+| 6 Ice | Snow(0), Moguls(0), Dirt(0), Grass(0), High Snow(1), High Dirt(1), High Grass(1) | Ice(0), Rocky Snow(0), Outpost(1), High Outpost(2) | Water(0), High Water(1) |
+| 7 Twilight | Dirt(0), Mud(0), Crushed Rock(0), Flagstones(0), Sunken Ground(0), High Dirt(1), High Crushed Rock(1), High Flagstones(1), High Sunken Ground(0) | Crevices(0), Basilica(1), High Basilica(2) | Water(0) |
+
+- 2번 Installation 은 건물을 지을 바닥이 없어 이 레시피에 못 쓴다. 강화 건물을 놓을 수 없다.
+- `yard` 는 "지을 수 있다" 칸의 지형 위에 둔다. 비콘과 길은 걷기만 되는 바닥도 된다.
+- `base` 는 막는 지형으로 고르고 구역과 상점을 서로 띄운다(예시는 붓 자리로 6~9칸). Ice 의 `Ice` 는 걸을 수 있으니 `Water` 를 쓴다.
+- 장식은 레시피가 고른다. 길과 설 자리, 상점에는 온전히 걸을 수 있는 것만 놓고 서로 한 칸씩 띄운다. 따로 띄울 거리를 정하지 않아도 된다.
+
+### 쓸 만한 유닛
+
+파는 유닛과 영웅. 사거리는 타일이고, 길까지 3.5~7칸이라 5칸이 안 되면 거의 못 쓴다.
+
+| 강화 건물 | 유닛 (사거리) |
+| --- | --- |
+| Terran Engineering Bay | 하나씩, 공중도: Terran Marine, Jim Raynor (Marine) (5), Terran Ghost (7), Sarah Kerrigan·Samir Duran·Alexei Stukov (Ghost), Infested Duran (6) |
+| Terran Armory | 지상만: Terran Vulture, Jim Raynor (Vulture) (5). 공중도: Terran Goliath (6, 공중 8), Alan Schezar (Goliath) (5, 공중 8). 넓게, 지상만: Terran Siege Tank·Edmund Duke (Tank Mode) (12) |
+| Zerg Evolution Chamber | 공중도: Zerg Hydralisk, Hunter Killer (Hydralisk) (5). 넓게, 지상만: Zerg Lurker (6) |
+| Protoss Forge | 공중도: Protoss Dragoon, Fenix (Dragoon) (6). 포지에는 파일런 자리도 있어야 한다 |
+
+- 사거리가 짧아 못 쓴다: 파이어뱃, 저글링, 울트라, 질럿, 아칸. 언덕에서 길까지 안 닿는다.
+- 거절한다: 나는 유닛(남의 구역으로 간다), 리버·캐리어·메딕처럼 공격력 강화가 없는 유닛, 늘 숨는 유닛, `Tassadar (Templar)` 와 `Aldaris (Templar)` 를 함께(같은 무기).
+
+적으로 쓸 유닛. 진동 피해는 작은 유닛에, 폭발 피해는 큰 유닛에 세다.
+
+- 지상 작은 것: 저글링, 마린, 파이어뱃, 고스트, 메딕, SCV, 질럿, 하템과 그 영웅. 중간: 벌처, 히드라, 디파일러, 러커. 큰 것: 골리앗, 탱크, 울트라, 드라군, 리버, 아칸, 다크아칸.
+- 공중 작은 것: 뮤탈. 중간: 퀸, 커세어. 큰 것: 오버로드, 레이스, 드랍쉽, 베슬, 발키리, 배틀, 스카웃, 셔틀, 캐리어, 가디언, 디바우러.
+- 거절한다: 스커지·감염된 테란(터진다), 브루들링(죽는다), 옵저버·다크템플러(숨는다), 아비터(둘레를 숨긴다), 시즈 모드 탱크(못 움직인다).
+- 적은 싸우지 않고 돌기만 해서 공격력을 적는 칸이 없다.
+
+적의 시작값. 그대로 두지 말고 `balance.py --suggest` 로 맞춘다.
+
+| 라운드 | 체력 | 방어력 |
+| --- | --- | --- |
+| 1~3 | 25~80 | 0 |
+| 4~8 | 130~1600 | 0~15 |
+| 9~14 | 1400~5600 | 0~60 |
+| 15~끝 | 물량 2000~11000, 단단한 적 10000~25000 | 0~160 |
 
 ### 라운드의 흐름
 
@@ -148,8 +300,14 @@ scmscx `kxg9tqtR` 의 트리거를 읽고 적었다.
 
 - 가장 좋은 계열 60% 이상, 계열마다 25% 이상, 계열만 맞춰 대충 하는 사람 3~75%(절반은 3라운드 넘게 버팀).
 - 유닛 하나만 사기, 강화만 하기, 아무거나 사기는 15% 이하. 아무도 안 고르는 품목이 있으면 거절.
+- 라운드는 나오는 시간 15~90초, 전체 40~130초, 쉬는 시간 5~40초. 라운드는 시계로 넘어가서 한 곳에 멈추지 않는다.
 - 땅: 길이 이어지고 양옆 24픽셀 이상, 언덕·길·상점·남의 구역이 서로 끊김, 구역 넓이 차이 7% 이내,
   바닥 말고 지형 4종 이상, 건물과 비콘 자리가 온전함.
+
+거절 글은 설계의 묶음(`land`, `shop`, `rounds` ...)마다 모아서 고칠 칸을 가리킨다. 난이도가 틀려도 땅까지 재서 함께 알린다.
+`--keep-rejected` 를 붙이면 거절돼도 땅을 볼 수 있게 이름에 `-불합격` 을 붙인 맵을 남긴다. 놀이에는 쓰지 않는다.
+
+막히는 라운드가 있으면 그 라운드 적의 `foes.*.hp` 를 낮추거나 `spawn_seconds` 를 줄인다. 공중에 막히면 `air_dps` 를 올린다.
 
 못 넣은 것: 유닛이 몸을 돌리는 시간과 겹쳐 쏘는 몫(한데 묶어 0.6~0.85), 적끼리 부딪쳐 느려짐, 스팀팩.
 
@@ -194,7 +352,7 @@ scmscx `kxg9tqtR` 의 트리거를 읽고 적었다.
 
 ## 확인한 것과 못 한 것
 
-- `test_recipe.py --maps` 19개: 결제, 교환, 보상, 처음부터 끝까지, 진 사람 뒤처리, 글 표시, 망친 설계 거절, 더 얹기.
+- `test_recipe.py --maps` 23개: 저장한 맵과 설계 견주기, 결제, 교환, 보상, 처음부터 끝까지, 진 사람 뒤처리, 글 표시, 망친 설계 거절, 더 얹기.
 - 예시 두 맵의 모의(12판씩). 구역이 서로 떨어져 있어 한 사람씩 재고, 여럿은 그 결과를 섞어 뽑았다(잘하는 사람과 대충 하는 사람 반반).
 
 | | 사막 | 유적 |

@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import _build  # noqa: E402
-from design import CliError, add_options, load  # noqa: E402
+from design import FORMAT, CliError, add_options, load  # noqa: E402
 
 ASK = """설계가 없어 만들지 않습니다. 이 레시피에는 정해진 맵이 없습니다. 먼저 아래를 정해 설계 파일로 적으세요.
 
@@ -22,7 +22,7 @@ ASK = """설계가 없어 만들지 않습니다. 이 레시피에는 정해진 
   5. 쌓임 한도, 돈과 교환권이 들어오는 속도
   6. 제목, 이름, 안내문
 
-정하는 차례와 고를 수 있는 폭은 NOTES.md 의 "새 맵을 설계하는 순서" 에 있습니다.
+정하는 차례와 고를 수 있는 폭은 NOTES.md 의 "새 맵을 설계하는 순서" 에, 적는 칸은 `recipe.py --format` 에 있습니다.
 examples/ 는 적는 법을 보는 곳입니다. 베껴서 조금 고치지 말고 새로 설계하세요."""
 
 
@@ -32,13 +32,18 @@ def main():
     add_options(ap)
     ap.add_argument("--extra-triggers", action="append", default=[], metavar="글.txt", help="레시피 트리거 뒤에 붙일 트리거")
     ap.add_argument("--extra-map", action="append", default=[], metavar="더.json", help="더 놓을 로케이션과 유닛")
+    ap.add_argument("--keep-rejected", action="store_true", help="거절돼도 땅을 볼 수 있게 '-불합격' 을 붙인 맵을 남긴다")
+    ap.add_argument("--format", action="store_true", help="설계 파일에 적는 칸을 모두 보여 준다")
     args = ap.parse_args()
+    if args.format:
+        print("\n".join(" | ".join(row) for row in FORMAT))
+        return
     if not args.design:
         sys.exit(ASK)
     if not args.out or not args.out.lower().endswith(".scx"):
         ap.error("만들 맵의 이름(.scx)이 필요합니다")
     try:
-        _build.build(load(args.design, args.unit, args.set), args.out, args.extra_triggers, args.extra_map)
+        _build.build(load(args.design, args.unit, args.set), args.out, args.extra_triggers, args.extra_map, keep=args.keep_rejected)
     except (CliError, KeyError, OSError, ValueError) as e:
         sys.exit(f"설계에 {e} 이(가) 없습니다" if isinstance(e, KeyError) else str(e))
     print(f"만들었습니다: {args.out}  (라운드트립 일치)")

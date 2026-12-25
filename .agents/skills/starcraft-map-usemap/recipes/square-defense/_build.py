@@ -8,25 +8,31 @@ import struct
 import balance
 import core
 import land
-from design import CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
+from design import FPS, CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
 
 
-def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, quiet=False):
-    """runs: 난이도를 재는 판 수. 0 이면 재지 않는다(같은 설계를 이미 잰 테스트에서만 쓴다)."""
-    say = (lambda *a: None) if quiet else print
+def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, quiet=False, keep=False):
+    """runs: 난이도를 재는 판 수. 0 이면 재지 않는다(같은 설계를 이미 잰 테스트에서만 쓴다).
+    keep: 거절돼도 칠한 땅을 볼 수 있게 이름에 '불합격' 을 붙여 남긴다."""
+    say, bad = (lambda *a: None) if quiet else print, []
     if runs:
         tab, got = balance.measure(des, runs)
-        if bad := balance.judge(des, tab, got):
-            raise CliError(refuse(bad))
+        bad = balance.judge(des, tab, got)
         top = max(v[0] for k, v in got.items() if k.startswith("계열 "))
         say(f"난이도(모의 {runs}판): 잘하는 사람 {top:.0%}, 대충 하는 사람 {got['계열만 맞춰 대충 함'][0]:.0%}")
     size, tmp = des.land["size"], f"{path}.{os.getpid()}" + os.path.splitext(path)[1]
     try:
         cli = scmap.new_map(tmp, *size, des.land["tileset"], terrain=des.land["base"], melee=False)
         land.paint(des, cli)
-        land.dress(des, cli)
-        bad, note = land.survey(des, cli)
+        if not bad or keep:
+            land.dress(des, cli)
+        faults, note = land.survey(des, cli)               # 난이도가 틀려도 땅까지 재서 한 번에 알린다
+        bad += faults
         if bad:
+            if keep:
+                look = "-불합격".join(os.path.splitext(path))
+                os.replace(tmp, look)
+                raise CliError(f"{refuse(bad)}\n땅만 칠한 맵을 {look} 에 남겼습니다. 눈으로 볼 때만 쓰고 놀이에는 쓰지 마세요")
             raise CliError(refuse(bad))
         say(f"땅: 길 한 바퀴 {note['loop']:.0f}칸, 설 자리 {note['seats']}곳, 지형 {note['kinds']}종")
         furnish(des, cli)
@@ -41,6 +47,9 @@ def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, qui
         tables(des, cli)
         if not cli.roundtrip():
             raise CliError("저장본을 다시 열어 저장하니 달라졌습니다. 맵을 내보내지 않습니다")
+        if bad := compare(des, cli, text):
+            raise CliError("설계와 저장한 맵의 수치가 다릅니다. 맵을 내보내지 않습니다.\n" + "\n".join(f"  - {b}" for b in bad))
+        say(f"저장한 맵을 다시 읽어 견줌: 적 {len(des.foes)}종, 무기 {len(des.weapons())}개, 트리거 {len(text)}개의 수치가 설계와 같음")
         os.replace(tmp, path)
         cli.path = path
         return cli
@@ -153,6 +162,93 @@ def tables(des, cli):
     finally:
         if os.path.exists(chk):
             os.unlink(chk)
+
+
+# --- 저장한 맵과 견주기 -----------------------------------------------------
+
+def sections(cli):
+    """저장한 맵의 CHK 구역. 같은 이름이 여럿이면 게임처럼 나중 것을 쓴다."""
+    chk = cli.path + ".chk"
+    try:
+        cli.run("chk", cli.path, chk)
+        with open(chk, "rb") as f:
+            raw = f.read()
+    finally:
+        if os.path.exists(chk):
+            os.unlink(chk)
+    out, pos = {}, 0
+    while pos + 8 <= len(raw):
+        tag, size = struct.unpack_from("<4si", raw, pos)
+        out[tag] = raw[pos + 8:pos + 8 + size]
+        pos += 8 + size
+    return out
+
+
+def numbers(text):
+    """트리거 글에서 따옴표 밖의 수를 차례대로."""
+    return [[int(n) for n in re.findall(r"-?\b\d+\b", re.sub(r'"[^"]*"', "", t))] for t in re.split(r"(?m)^\s*(?=Trigger\()", text)[1:]]
+
+
+def compare(des, cli, text) -> list[str]:
+    """저장한 맵을 다시 읽어 설계에 적은 수치와 다른 곳을 낸다. 유닛 능력치는 맵 전체에서 종류마다 하나뿐이라,
+    두 곳에서 다르게 적으면 나중 값만 남고 모의와 맵이 달라진다."""
+    bad, got = [], sections(cli)
+    say = lambda key, want, have: bad.append(f"{key}: 설계는 {want} 인데 저장한 맵에는 {have} 입니다")
+    for tag, count in ((b"UNIx", 130), (b"UNIS", 100)):
+        if tag not in got:
+            continue
+        d, n = got[tag], 228
+        stock, hp = d[:n], struct.unpack_from(f"<{n}I", d, n)
+        shields, armor = struct.unpack_from(f"<{n}H", d, n * 5), d[n * 7:n * 8]
+        base = struct.unpack_from(f"<{count}H", d, n * 16)
+        bonus = struct.unpack_from(f"<{count}H", d, n * 16 + count * 2)
+        for role, f in des.foes.items():
+            u = des.stats[f["unit"]]["id"]
+            for key, want, have in (("hp", f["hp"], hp[u] / 256), ("armor", f.get("armor", 0), armor[u]), ("shields", 0, shields[u])):
+                if stock[u] or want != have:
+                    say(f"foes.{role}.{key}", want, "게임 기본값" if stock[u] else have)
+        for role, g in des.guns.items():
+            part = "shop" if role in des.shop else "heroes"
+            if SKILLS.get(g["unit"]) == STIM:
+                u, want = des.stats[g["unit"]]["id"], des.rules["stim_uses"] * 10 + 10
+                if stock[u] or hp[u] != want * 256:
+                    say(f"rules.stim_uses ({part}.{role})", f"체력 {want}", hp[u] / 256)
+            for air in (False, True):
+                w = des.gun(role, air)
+                if not w or w["weapon"] >= count:
+                    continue
+                want = g.get("air_dps") or g["dps"] if air else g["dps"]
+                per, i = w["hits"] * FPS / w["cooldown"], w["weapon"]          # 피해 1 이 초당 얼마인지. 반올림한 몫만큼은 봐준다
+                have = (base[i] + START_LEVEL * bonus[i]) * per
+                if abs(have - want) > per:
+                    say(f"{part}.{role}.{'air_dps' if air else 'dps'}", want, round(have, 1))
+                step = des.rules["upgrade"]["percent"] / 100 * want
+                if abs(bonus[i] * per - step) > per:
+                    say(f"rules.upgrade.percent ({part}.{role})", f"한 번에 {step:.1f}", round(bonus[i] * per, 1))
+    d, up, open_ = got[b"UPGx"], des.rules["upgrade"], des.upgrades()
+    cost = [struct.unpack_from("<61H", d, 62 + 122 * i) for i in range(6)]     # 값, 값이 느는 폭, 가스, 폭, 시간, 폭
+    d = got[b"PUPx"]
+    top, start, stock = d[61 * 24:61 * 25], d[61 * 25:61 * 26], d[61 * 26:]
+    for n in open_:
+        if (cost[0][n], cost[1][n], cost[2][n]) != (up["ore"], 0, 0) or got[b"UPGx"][n]:
+            say(f"rules.upgrade.ore (업그레이드 {n}번)", up["ore"], cost[0][n])
+        if (start[n], top[n]) != (START_LEVEL, up["levels"]):
+            say(f"rules.upgrade.levels (업그레이드 {n}번)", (START_LEVEL, up["levels"]), (start[n], top[n]))
+    for n in range(61):
+        for p in range(des.people):
+            lo, hi = (start[n], top[n]) if stock[p * 61 + n] else (d[61 * 12 + p * 61 + n], d[p * 61 + n])
+            if (hi > lo) != (n in open_):
+                say(f"업그레이드 {n}번 ({p + 1}번 사람)", "열림" if n in open_ else "닫힘", f"{lo}~{hi}단계")
+    if any(got[b"PUNI"][:228 * 13]):
+        bad.append("생산: 모두 막아야 하는데 열린 유닛이 있습니다")
+    want, have = numbers(scmap.TRIGGER_SEP.join(text)), numbers(cli.trigger_text())
+    if len(want) != len(have):
+        say("트리거 수", len(want), len(have))
+    wrong = [i for i, (a, b) in enumerate(zip(want, have), 1) if a != b]
+    if wrong:
+        i = wrong[0]
+        say(f"트리거 {len(wrong)}개의 수치(첫째는 {i}번째)", want[i - 1], have[i - 1])
+    return bad
 
 
 # --- 더 얹기 -------------------------------------------------------------
