@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""자체 검사. python3 test_recipe.py  (SPLASH_CLI, SC_INSTALL 이 있어야 한다)
+
+진행은 트리거 글을 한 바퀴씩 풀어 보는 작은 해석기로 본다. 게임을 돌리는 것이 아니다.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import recipe  # noqa: E402
+
+DATA = os.path.join(recipe.HERE, "data")
+COURSE = recipe.load_json(os.path.join(DATA, "course.json"))
+THEME = recipe.load_json(os.path.join(DATA, "theme.json"))
+STATS = recipe.unit_stats()
+SLOTS = {"phase": "slotA", "stage": "slotB", "retry": "slotC"}
+
+
+def args_of(line):
+    name, inside = re.match(r"\s*([^(]+)\((.*)\);\s*$", line).groups()
+    parts = re.findall(r'"(?:[^"\\]|\\.)*"|[^,]+', inside)
+    return name.strip(), [p.strip().strip('"') for p in parts if p.strip()]
+
+
+def parse(text):
+    out = []
+    for block in text.split(recipe.scmap.TRIGGER_SEP):
+        who, rest = re.match(r"Trigger\((.*?)\)\{\n(.*)\}$", block, re.S).groups()
+        cond, act = rest.split("\nActions:\n")
+        out.append((re.findall(r'"([^"]+)"', who),
+                    [args_of(l) for l in cond.splitlines()[1:] if l.strip()],
+                    [args_of(l) for l in act.splitlines() if l.strip()]))
+    return out
+
+
+class Sim:
+    def __init__(self, course, humans):
+        self.t = parse(recipe.triggers(course, THEME, SLOTS))
+        self.humans = [f"Player {i}" for i in humans]
+        self.units, self.deaths, self.sw = {}, {}, {}
+        self.ore, self.log, self.end, self.cycle = {}, [], {}, 0
+        self.spent = set()
+
+    def count(self, p, unit):
+        return sum(n for (q, u), n in self.units.items()
+                   if q == p and unit in ("Any unit", u))
+
+    def ok(self, me, c):
+        name, a = c
+        cmp = lambda have, how, n: {"Exactly": have == int(n), "At least": have >= int(n),
+                                    "At most": have <= int(n)}[how]
+        who = me if a and a[0] == "Current Player" else a[0] if a else None
+        if name == "Always":
+            return True
+        if name == "Elapsed Time":
+            return cmp(self.cycle * 2, *a)
+        if name == "Deaths":
+            return cmp(self.deaths.get(a[1], 0), a[2], a[3])
+        if name == "Command":
+            return cmp(self.count(who, a[1]), a[2], a[3])
+        if name == "Switch":
+            return self.sw.get(a[0], False) == (a[1] == "set")
+        raise AssertionError(name)
+
+    def act(self, me, name, a):
+        who = me if a and a[0] == "Current Player" else a[0] if a else None
+        if name == "Create Unit":
+            self.units[who, a[1]] = self.units.get((who, a[1]), 0) + int(a[2])
+        elif name == "Remove Unit":
+            self.units = {k: v for k, v in self.units.items() if k[0] != who}
+        elif name == "Set Deaths":
+            old = self.deaths.get(a[1], 0)
+            self.deaths[a[1]] = {"Set To": int(a[3]), "Add": old + int(a[3]),
+                                 "Subtract": max(0, old - int(a[3]))}[a[2]]
+        elif name == "Set Switch":
+            self.sw[a[0]] = {"set": True, "clear": False}.get(a[1], self.cycle % 2 == 0)
+        elif name == "Set Resources":
+            self.ore[who] = self.ore.get(who, 0) + int(a[2])
+        elif name == "Display Text Message":
+            self.log.append((self.cycle, me, a[-1]))
+        elif name in ("Victory", "Defeat"):
+            self.end[me] = name
+
+    def step(self):
+        self.cycle += 1
+        for p in self.humans + [recipe.SYSTEM]:
+            for i, (owners, conds, acts) in enumerate(self.t):
+                if p in owners and (i, p) not in self.spent and all(self.ok(p, c) for c in conds):
+                    for name, a in acts:
+                        self.act(p, name, a)
+                    if acts[-1][0] != "Preserve Trigger":
+                        self.spent.add((i, p))
+
+    def until_fight(self):
+        for _ in range(60):
+            self.step()
+            if self.end or self.count(recipe.SYSTEM, "Any unit"):
+                break
+        self.step(), self.step(), self.step()
+        return self.deaths[SLOTS["stage"]]
+
+    def kill(self, who):
+        self.units = {k: v for k, v in self.units.items() if k[0] not in who}
+
+
+class Flow(unittest.TestCase):
+    def test_win_every_stage(self):
+        me = COURSE["roles"]["player"]["unit"]
+        for humans in ([1], [3], [1, 2, 3, 4]):
+            s = Sim(COURSE, humans)
+            for n, stage in enumerate(COURSE["stages"], 1):
+                self.assertEqual(s.until_fight(), n)
+                want = sum(f["count"] * (1 if f.get("shared") else len(humans))
+                           for f in stage["foes"])
+                self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), want, (humans, n))
+                for p in s.humans:
+                    self.assertEqual(s.count(p, me), 1)
+                    self.assertEqual(s.ore.get(p, 0), (n - 1) * COURSE["reward"])
+                # 하나가 죽어도 끝나지 않고 다음 단계에서 돌아온다
+                s.kill(s.humans[1:])
+                s.step()
+                self.assertFalse(s.end)
+                s.kill([recipe.SYSTEM])
+            for _ in range(5):
+                s.step()
+            self.assertEqual(s.end, {p: "Victory" for p in s.humans})
+
+    def test_wipe_uses_retries_then_loses(self):
+        s = Sim(COURSE, [1, 2])
+        for left in reversed(range(COURSE["retries"] + 1)):
+            self.assertEqual(s.until_fight(), 1)
+            self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), 4)   # 남은 적이 쌓이지 않는다
+            s.kill(s.humans)
+        for _ in range(5):
+            s.step()
+        self.assertEqual(s.end, {p: "Defeat" for p in s.humans})
+        self.assertFalse(s.ore)
+
+    def test_simultaneous_death_counts_as_clear(self):
+        s = Sim(COURSE, [1])
+        s.until_fight()
+        s.kill(s.humans + [recipe.SYSTEM])
+        self.assertEqual(s.until_fight(), 2)
+
+    def test_messages_do_not_repeat(self):
+        s = Sim(COURSE, [1])
+        s.until_fight()
+        for _ in range(50):
+            s.step()
+        self.assertEqual(len(s.log), len({t for _, _, t in s.log}))
+
+
+class Units(unittest.TestCase):
+    def swap(self, *pairs):
+        return recipe.resolve(recipe.apply_units(COURSE, list(pairs)), STATS)
+
+    def test_blocked(self):
+        for pair in ("slow=Zerg Mutalisk", "slow=Terran Bunker", "slow=Zerg Lurker",
+                     "slow=Protoss Dark Templar", "slow=Terran Medic", "slow=Zerg Zergling",
+                     "slow=Terran Siege Tank (Siege Mode)", "player=Protoss Dragoon",
+                     "slow=없는 유닛", "nobody=Terran Marine"):
+            with self.subTest(pair), self.assertRaises(ValueError):
+                self.swap(pair)
+
+    def test_allowed(self):
+        self.swap("player=Terran Marine", "shooter=Protoss Dragoon", "heavy=Protoss Archon")
+
+
+class Built(unittest.TestCase):
+    """기본 맵과, 모든 역할과 글을 바꾼 맵을 만들어 옛 값이 남는지 센다."""
+    SWAP = ["player=Terran Marine", "slow=Terran Firebat", "swarm=Zerg Broodling",
+            "shooter=Protoss Dragoon", "heavy=Protoss Archon", "boss=Edmund Duke (Tank Mode)"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.base = os.path.join(cls.dir.name, "base.scx")
+        cls.alt = os.path.join(cls.dir.name, "alt.scx")
+        def mark(v):
+            if isinstance(v, str):
+                return "ALT" + "".join(re.findall(r"\{\w+\}", v))
+            if isinstance(v, dict):
+                return {k: mark(x) for k, x in v.items()}
+            return [mark(x) for x in v]
+        recipe.build(cls.base, COURSE, THEME, STATS)
+        recipe.build(cls.alt, recipe.apply_units(COURSE, cls.SWAP), mark(THEME), STATS)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def text(self, path):
+        """트리거·브리핑을 풀어 쓴 글과 문자열 표 전체."""
+        inst, out = recipe.scmap.find_install(), ""
+        for kind in ("trigger", "briefing"):
+            txt = path + f".{kind}.txt"
+            subprocess.run([recipe.scmap.find_cli(), kind, "show", path, txt, "--install", inst],
+                           capture_output=True, check=True)
+            with open(txt, encoding="utf-8") as f:
+                out += f.read()
+        table = subprocess.run([recipe.scmap.find_cli(), "string", "list", path],
+                               capture_output=True, text=True, check=True).stdout
+        # 번호가 붙은 줄만 맵의 문자열이다. 마지막 줄은 CLI 가 찍는 합계다.
+        return out + "\n".join(l for l in table.splitlines() if re.match(r"\s*\d+\s", l))
+
+    def test_roundtrip(self):
+        for path in (self.base, self.alt):
+            r = subprocess.run([recipe.scmap.find_cli(), "roundtrip", path], capture_output=True)
+            self.assertEqual(r.returncode, 0)
+
+    def test_buildings_stand_apart(self):
+        for path in (self.base, self.alt):
+            out = subprocess.run([recipe.scmap.find_cli(), "unit", "list", path,
+                                  "--limit", "9999"], capture_output=True, text=True).stdout
+            spots = re.findall(r"^\s*\d+\s+(\d+),\s*(\d+)\s+P.*\[무적\]", out, re.M)
+            self.assertEqual(len(spots), 2 * COURSE["players"])
+            self.assertEqual(len(set(spots)), len(spots))
+
+    def test_nothing_old_left(self):
+        base, alt = self.text(self.base), self.text(self.alt)
+        old = {r: COURSE["roles"][r]["unit"] for r in (p.split("=")[0] for p in self.SWAP)}
+        for role, name in old.items():
+            self.assertGreater(base.count(name), 0, role)
+            self.assertEqual(alt.count(name), 0, role)
+        self.assertRegex(base, "[가-힣]")
+        self.assertIsNone(re.search("[가-힣]", alt))
+
+
+if __name__ == "__main__":
+    unittest.main()
