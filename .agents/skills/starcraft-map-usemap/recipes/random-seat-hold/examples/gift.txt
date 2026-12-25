@@ -1,0 +1,10 @@
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Deaths("Player 8", "Terran Barracks", Exactly, 4);
+	Deaths("Player 8", "Terran Academy", Exactly, 5);
+	Deaths("Current Player", "Zerg Hydralisk Den", At least, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 100, ore);
+	Display Text Message(Always Display, "\x03절반 왔습니다!\x02 보너스 +100원");
+}

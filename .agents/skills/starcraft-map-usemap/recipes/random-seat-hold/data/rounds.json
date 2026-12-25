@@ -1,0 +1,15 @@
+{
+ "_설명": "라운드 목록. 한 줄 더하면 한 판 늘어난다. main 은 큰길, side 는 샛길이고 역할마다 마릿수를 적는다. 사람이 한 명 늘 때마다 rules.json 의 head_scale 만큼 늘어난다.",
+ "rounds": [
+  {"main": {"swarm": 40}, "side": {}},
+  {"main": {"swarm": 45}, "side": {"swarm": 14}},
+  {"main": {"swarm": 26, "flyer": 2}, "side": {"swarm": 8, "flyer": 2}},
+  {"main": {"swarm": 14, "brute": 4}, "side": {"swarm": 12}},
+  {"main": {"swarm": 150}, "side": {"swarm": 50}},
+  {"main": {"swarm": 28, "flyer": 3}, "side": {"swarm": 10, "flyer": 4}},
+  {"main": {"swarm": 16, "brute": 7}, "side": {"swarm": 16}},
+  {"main": {"swarm": 260}, "side": {"swarm": 70}},
+  {"main": {"swarm": 40, "brute": 3, "flyer": 3}, "side": {"swarm": 18, "flyer": 6}},
+  {"main": {"swarm": 60, "brute": 3, "boss": 1}, "side": {"swarm": 34}}
+ ]
+}

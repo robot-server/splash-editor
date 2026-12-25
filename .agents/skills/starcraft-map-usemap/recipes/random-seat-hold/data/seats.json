@@ -1,0 +1,21 @@
+{
+ "_설명": "자리 넷. 수는 [0레벨 수, 레벨마다 더하는 수] 이고 소수는 버린다. merc 는 빈자리를 메우는 용병, help 는 지원군 한 번에 오는 수. 부대(kits)는 자리마다 2~3개까지.",
+ "seats": [
+  {"id": "front",
+   "kits": [{"id": "burn", "units": {"flame": [11, 2]}},
+            {"id": "wall", "units": {"guard": [6, 1.5]}}],
+   "merc": {"flame": [2, 1], "guard": [1, 0.5]}, "help": {"flame": 5}},
+  {"id": "battery",
+   "kits": [{"id": "siege", "units": {"gun": [5, 1.25]}},
+            {"id": "aa", "units": {"walker": [6, 1.75]}}],
+   "merc": {"gun_set": [1, 0.5], "walker": [1, 0.5]}, "help": {"walker": 3}},
+  {"id": "aid",
+   "kits": [{"id": "shield", "units": {"ship": [4, 1], "medic": [3, 0.75], "rifle": [2, 0.5]}},
+            {"id": "heal", "units": {"medic": [6, 1.25], "rifle": [3, 0.75]}}],
+   "merc": {"medic": [2, 0.75], "rifle": [2, 0.75]}, "help": {"medic": 2, "rifle": 4}},
+  {"id": "side",
+   "kits": [{"id": "ride", "units": {"bike": [7, 1.5]}},
+            {"id": "shoot", "units": {"rifle": [8, 2], "medic": [1, 0.5]}}],
+   "merc": {"rifle": [3, 1], "flame": [2, 0.75]}, "help": {"rifle": 6}}
+ ]
+}
