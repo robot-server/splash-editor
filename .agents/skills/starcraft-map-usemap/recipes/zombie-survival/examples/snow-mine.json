@@ -1,6 +1,6 @@
 {
  "title": "{흰색}얼어붙은 광산 마을",
- "description": "눈 덮인 광산 마을에 네 명이 흩어져 있습니다. 긴 밤을 버티고 30분 뒤 호수 섬에서 헬기를 타세요. (1~4인 협동)",
+ "description": "눈 덮인 광산 마을에 네 명이 흩어져 있습니다. 긴 밤을 버티고 45분 뒤 호수 섬에서 헬기를 타세요. (1~4인 협동)",
  "concept": "밤이 더 긴 눈 덮인 광산 마을에서, 네 귀퉁이에 흩어진 광부들이 호수 둑길을 오가며 버틴다.",
  "dilemmas": [
   "낮이 짧다. 가까운 마을만 뒤질까, 둑길로 호수를 건너 남의 마을 물자까지 가져올까.",
@@ -53,7 +53,7 @@
  },
  "players": 4,
  "sight": 28,
- "chase": 6,
+ "chase": 9,
  "units": {
   "hero": "Terran Ghost",
   "shopper": "Terran Civilian",
@@ -61,7 +61,7 @@
   "rescue": "Terran Valkyrie",
   "cash": "Mineral Cluster Type 1",
   "ammo": "Zerg Vespene Gas Sac Type 1",
-  "food": "Terran Vespene Gas Tank Type 2",
+  "food": "Uraj Crystal",
   "heal": "Psi Emitter",
   "cure": "Data Disc",
   "guard": "Terran Marine",
@@ -178,17 +178,17 @@
   "barricade": {
    "hp": 300,
    "cost": 60,
-   "build": 6
+   "build": 9
   },
   "mine": {
    "hp": 20
   }
  },
  "clock": {
-  "total": 1780,
-  "day": 80,
-  "night": 120,
-  "soon": 120
+  "timer": 45,
+  "day": 120,
+  "night": 190,
+  "soon": 3
  },
  "start": {
   "money": 200,
@@ -197,8 +197,8 @@
   "ammo_warn": 20,
   "food_warn": 100
  },
- "hunger": 0.6,
- "absent_loot": 0.13,
+ "hunger": 0.9,
+ "absent_loot": 0.16,
  "pickups": {
   "cash": [
    70,
@@ -220,25 +220,25 @@
   ]
  },
  "infection": {
-  "contact": 5,
-  "time": 90,
-  "warn": 30
+  "contact": 7,
+  "time": 130,
+  "warn": 45
  },
  "stipend": {
   "amount": 150,
   "max": 5,
-  "every": 100
+  "every": 150
  },
  "upgrade": {
   "weapon": 700,
   "armor": 600,
   "levels": 10,
-  "seconds": 4
+  "seconds": 6
  },
  "revive": {
   "cost": 600,
   "food": 300,
-  "grace": 40
+  "grace": 60
  },
  "shop": {
   "lobby": [
@@ -326,7 +326,7 @@
     "give": {
      "stipend": 1
     },
-    "bought": "{노랑}광산 월급이 올랐습니다. 100초마다 150원씩 더 나옵니다."
+    "bought": "{노랑}광산 월급이 올랐습니다. 2분 30초마다 150원씩 더 나옵니다."
    },
    {
     "key": "mine",
@@ -393,7 +393,7 @@
   ],
   [
    2,
-   34
+   41
   ],
   [
    2,
@@ -438,9 +438,9 @@
     22
    ],
    "items": {
-    "cash": 8,
-    "ammo": 8,
-    "food": 16,
+    "cash": 6,
+    "ammo": 6,
+    "food": 14,
     "heal": 1
    },
    "recruits": {
@@ -456,9 +456,9 @@
     28
    ],
    "items": {
-    "cash": 8,
-    "ammo": 9,
-    "food": 14,
+    "cash": 6,
+    "ammo": 6,
+    "food": 12,
     "heal": 1,
     "cure": 1
    },
@@ -475,9 +475,9 @@
     30
    ],
    "items": {
-    "cash": 8,
-    "ammo": 8,
-    "food": 16,
+    "cash": 6,
+    "ammo": 6,
+    "food": 14,
     "heal": 1
    },
    "recruits": {
@@ -493,9 +493,9 @@
     56
    ],
    "items": {
-    "cash": 5,
-    "ammo": 6,
-    "food": 9,
+    "cash": 4,
+    "ammo": 4,
+    "food": 8,
     "heal": 1,
     "cure": 1
    },
@@ -512,9 +512,9 @@
     86
    ],
    "items": {
-    "cash": 7,
-    "ammo": 8,
-    "food": 13,
+    "cash": 5,
+    "ammo": 6,
+    "food": 11,
     "heal": 1
    },
    "recruits": {
@@ -531,9 +531,9 @@
     40
    ],
    "items": {
-    "cash": 5,
-    "ammo": 6,
-    "food": 9,
+    "cash": 4,
+    "ammo": 4,
+    "food": 8,
     "heal": 1,
     "cure": 1
    },
@@ -550,9 +550,9 @@
     78
    ],
    "items": {
-    "cash": 4,
-    "ammo": 6,
-    "food": 6,
+    "cash": 3,
+    "ammo": 4,
+    "food": 5,
     "heal": 1,
     "cure": 1
    }
@@ -566,9 +566,9 @@
     68
    ],
    "items": {
-    "cash": 5,
-    "ammo": 6,
-    "food": 9,
+    "cash": 4,
+    "ammo": 4,
+    "food": 8,
     "heal": 1
    }
   },
@@ -581,9 +581,9 @@
     108
    ],
    "items": {
-    "cash": 8,
-    "ammo": 8,
-    "food": 16,
+    "cash": 6,
+    "ammo": 6,
+    "food": 14,
     "heal": 1
    },
    "recruits": {
@@ -599,9 +599,9 @@
     102
    ],
    "items": {
-    "cash": 8,
-    "ammo": 9,
-    "food": 14,
+    "cash": 6,
+    "ammo": 6,
+    "food": 12,
     "heal": 1,
     "cure": 1
    },
@@ -619,9 +619,9 @@
     128
    ],
    "items": {
-    "cash": 8,
-    "ammo": 8,
-    "food": 16,
+    "cash": 6,
+    "ammo": 6,
+    "food": 14,
     "heal": 1
    },
    "recruits": {
@@ -637,9 +637,9 @@
     127
    ],
    "items": {
-    "cash": 6,
-    "ammo": 8,
-    "food": 10,
+    "cash": 4,
+    "ammo": 6,
+    "food": 8,
     "heal": 1,
     "cure": 1
    },
@@ -656,8 +656,8 @@
     86
    ],
    "items": {
-    "cash": 7,
-    "ammo": 8,
+    "cash": 5,
+    "ammo": 6,
     "food": 2,
     "heal": 1,
     "cure": 2
@@ -679,8 +679,8 @@
     120
    ],
    "items": {
-    "cash": 7,
-    "ammo": 8,
+    "cash": 5,
+    "ammo": 6,
     "food": 2,
     "heal": 1,
     "cure": 2
@@ -725,7 +725,7 @@
     90
    ],
    "pack": {
-    "every": 5,
+    "every": 7,
     "cap": 9,
     "foes": {
      "crawler": 2
@@ -761,7 +761,7 @@
     124
    ],
    "pack": {
-    "every": 8,
+    "every": 12,
     "cap": 8,
     "foes": {
      "wolf": 1,
@@ -1021,27 +1021,27 @@
  },
  "nights": [
   {
-   "cap": 14,
-   "every": 9,
+   "cap": 8,
+   "every": 13,
    "pack": {
-    "crawler": 5
+    "crawler": 3
    },
    "warn": "{노랑}기는 좀비가 먼저 옵니다. 멀리서 쏘면 안 물립니다."
   },
   {
-   "cap": 19,
-   "every": 9,
+   "cap": 13,
+   "every": 13,
    "pack": {
-    "crawler": 5,
+    "crawler": 4,
     "miner": 2
    }
   },
   {
-   "cap": 24,
-   "every": 8,
+   "cap": 20,
+   "every": 12,
    "pack": {
     "crawler": 5,
-    "miner": 2
+    "miner": 3
    },
    "special": {
     "wolf": 6
@@ -1049,29 +1049,30 @@
    "warn": "{노랑}늑대 울음소리가 들립니다. 빠르니까 등을 보이지 마세요."
   },
   {
-   "cap": 29,
-   "every": 8,
+   "cap": 28,
+   "every": 12,
    "pack": {
-    "crawler": 5,
-    "miner": 3
+    "crawler": 6,
+    "miner": 4
    }
   },
   {
-   "cap": 34,
-   "every": 8,
+   "cap": 36,
+   "every": 12,
    "pack": {
-    "crawler": 5,
-    "miner": 3,
+    "crawler": 7,
+    "miner": 5,
     "spitter": 2
    }
   },
   {
-   "cap": 37,
-   "every": 7,
+   "cap": 44,
+   "every": 10,
    "pack": {
-    "crawler": 5,
-    "miner": 3,
-    "wolf": 2
+    "crawler": 8,
+    "miner": 6,
+    "wolf": 2,
+    "spitter": 1
    },
    "special": {
     "giant": 1
@@ -1079,35 +1080,36 @@
    "warn": "{빨강}거인이 옵니다. 소총은 잘 안 들으니 골리앗과 함께 잡으세요."
   },
   {
-   "cap": 43,
-   "every": 7,
+   "cap": 52,
+   "every": 10,
    "pack": {
-    "crawler": 7,
-    "miner": 3,
-    "spitter": 2
+    "crawler": 9,
+    "miner": 6,
+    "wolf": 1,
+    "spitter": 3
    }
   },
   {
-   "cap": 48,
-   "every": 7,
+   "cap": 58,
+   "every": 10,
    "pack": {
-    "crawler": 7,
-    "miner": 5,
-    "wolf": 2,
-    "spitter": 2
+    "crawler": 10,
+    "miner": 8,
+    "wolf": 3,
+    "spitter": 3
    },
    "special": {
     "wolf": 8
    }
   },
   {
-   "cap": 53,
-   "every": 6,
+   "cap": 64,
+   "every": 9,
    "pack": {
-    "crawler": 7,
-    "miner": 5,
-    "wolf": 2,
-    "spitter": 2
+    "crawler": 12,
+    "miner": 9,
+    "wolf": 4,
+    "spitter": 4
    },
    "special": {
     "giant": 1,
@@ -1167,12 +1169,12 @@
   "infected": "갱도에서 나온 것들"
  },
  "leaderboard": "남은 고기",
- "objectives": "{노랑}30분 동안 살아남아 호수 가운데 섬에서 헬기를 타세요.|{기본}네 명 중 한 명만 타도 함께 이깁니다.|미네랄로 물건을 사고, 가스만큼 총을 쏩니다. 한 마리 잡으면 가스 1이 듭니다.|{빨강}순위표 숫자가 먹을 것입니다. 0이 되면 굶어 죽습니다.",
+ "objectives": "{노랑}45분 동안 살아남아 호수 가운데 섬에서 헬기를 타세요.|{기본}네 명 중 한 명만 타도 함께 이깁니다.|미네랄로 물건을 사고, 가스만큼 총을 쏩니다. 한 마리 잡으면 가스 1이 듭니다.|{빨강}순위표 숫자가 먹을 것입니다. 0이 되면 굶어 죽습니다.",
  "briefing": [
-  "{흰색}갱도에서 좀비가 올라왔습니다.|{기본}헬기는 30분 뒤 호수 가운데 섬에 옵니다.",
+  "{흰색}갱도에서 좀비가 올라왔습니다.|{기본}헬기는 45분 뒤 호수 가운데 섬에 옵니다.",
   "네 명이 마을 네 귀퉁이에서 시작합니다.|금덩이, 탄창, 말린 고기는 다가가면 줍습니다.|창고와 탄약통은 A로 찍어 부수면 물건이 나옵니다.",
   "여기는 밤이 낮보다 깁니다.|해가 뜨면 바깥의 좀비는 다 죽습니다. 갱도 안은 그대로입니다.",
-  "좀비에게 오래 물리면 감염됩니다.|90초 안에 해독제를 구하세요. 가게에서도 팝니다.",
+  "좀비에게 오래 물리면 감염됩니다.|130초 안에 해독제를 구하세요. 가게에서도 팝니다.",
   "화면 오른쪽 위 가게에 점원이 있습니다.|비콘에 올리면 사고, 죽었을 때는 맨 아래 비콘에 올리면 살아납니다.",
   "소총은 큰 좀비에게 약합니다.|길에서 만나는 동료를 데리고 다니세요."
  ],
@@ -1186,8 +1188,8 @@
  "messages": {
   "prices": "{흰색}가게 값{기본}  고기 200, 탄창 200, 붕대 300, 해독제 350|월급 인상 500, 폭약 60, 채굴 로봇 400, 부활 600 (처음은 그냥 됩니다)",
   "start": "{흰색}가까운 마을부터 뒤지세요. 해가 금방 집니다.|{기본}가게는 지도 오른쪽 위입니다. 점원과 총 건물을 부대로 지정해 두세요.",
-  "day": "{초록}해가 떴습니다. 바깥 좀비가 다 죽었습니다. 낮은 80초입니다.",
-  "night": "{빨강}{밤}번째 밤. 2분만 버티세요.",
+  "day": "{초록}해가 떴습니다. 바깥 좀비가 다 죽었습니다. 낮은 2분입니다.",
+  "night": "{빨강}{밤}번째 밤. 3분 10초만 버티세요.",
   "got_cash": "{연두}금덩이를 팔아 {수}원을 받았습니다.",
   "got_ammo": "{연두}탄창에 {수}발이 들어 있습니다.",
   "got_food": "{연두}말린 고기 +{수}",

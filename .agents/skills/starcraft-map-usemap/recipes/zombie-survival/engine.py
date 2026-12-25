@@ -12,9 +12,10 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
 import scmap  # noqa: E402
 
-TIMER_UNIT = 0.672          # Countdown 한 단위의 실제 초 (Fastest)
-CYCLES = 12                 # 하이퍼 트리거에서 1초에 도는 트리거 횟수 (약 2프레임)
-FRAME = 0.042
+# 설계의 "초" 는 모두 화면 시계(Countdown Timer)의 초다. 시계가 늘 보이므로 글도 이 숫자로 적어야 맞는다.
+CLOCK = 0.672               # 시계 1초가 실제로 걸리는 초 (Fastest). 시계는 실제보다 빨리 준다
+CYCLES = 8                  # 시계 1초(16프레임)에 도는 트리거 횟수. 하이퍼 트리거는 2프레임마다 한 바퀴다
+FRAMES = 16                 # 시계 1초의 프레임 수. 건설·업그레이드 시간에 쓴다
 ALLY, FOE, NEUTRAL = "Player 7", "Player 8", "Player 12"
 BEACON = "Terran Beacon"
 GHOST = "Protoss Arbiter"   # 맵에 없는 유닛. 로케이션을 다른 로케이션 가운데로 옮길 때 쓴다.
@@ -71,8 +72,9 @@ def cycles(seconds):
     return max(1, round(seconds * CYCLES))
 
 
-def timer(seconds):
-    return max(0, round(seconds / TIMER_UNIT))
+def total(d):
+    """판의 길이. 시계의 초로."""
+    return d["clock"]["timer"] * 60
 
 
 def sw(name, on):
@@ -186,7 +188,7 @@ class Script:
             self.add(h, [], [f'Create Unit("{ME}", "{self.u["hero"]}", 1, "home {i}")',
                              f'Create Unit("{ME}", "{self.u["shopper"]}", 1, "lobby")',
                              f'Give Units to Player("{ALLY}", "{ME}", "{self.u["upgrader"]}", All, "desk {i}")',
-                             f'Center View("home {i}")'], keep=False, note=f"start {i}")
+                             f'Center View("home {i}")', 'Minimap Ping("rescue")'], keep=False, note=f"start {i}")
         for who, foe in ((ALLY, "Ally"), (FOE, "Enemy")):
             self.add(who, [], [f'Set Alliance Status("{h}", {foe})' for h in H]
                      + [f'Set Alliance Status("{FOE if who == ALLY else ALLY}", Enemy)'], keep=False)
@@ -398,8 +400,8 @@ class Script:
                         if self.d["nights"][n - 1].get("warn") else [])], keep=False, note=f"night {n}")
         self.add(H, [fresh, self.is_(FOE, "mode", "Exactly", DAY)], [self.say("day"), self.play("day")], note="day")
         soon = self.d["clock"]["soon"]
-        self.add(H, ["Elapsed Time(At least, 10)", f"Countdown Timer(At most, {timer(soon)})"],
-                 [self.say("rescue_soon", 분=soon // 60), self.play("rescue"), 'Minimap Ping("rescue")'],
+        self.add(H, ["Elapsed Time(At least, 10)", f"Countdown Timer(At most, {round(soon * 60)})"],
+                 [self.say("rescue_soon", 분=soon), self.play("rescue"), 'Minimap Ping("rescue")'],
                  keep=False, note="rescue soon")
         self.add(H, [self.is_(FOE, "ship", "Exactly", 1)],
                  [self.say("rescue"), self.play("rescue"), 'Minimap Ping("rescue")'], keep=False, note="rescue")
@@ -418,7 +420,7 @@ class Script:
         c = self.d["clock"]
         going = "Countdown Timer(At least, 1)"
         self.add(FOE, [], [self.put(FOE, "news", "Set To", 0), self.put(FOE, "tick", "Add", 1)])
-        self.add(FOE, [], [f'Set Countdown Timer(Set To, {timer(c["total"])})', self.put(FOE, "mode", "Set To", DAY),
+        self.add(FOE, [], [f'Set Countdown Timer(Set To, {round(total(self.d))})', self.put(FOE, "mode", "Set To", DAY),
                            self.put(FOE, "news", "Set To", 1), self.put(FOE, "tick", "Set To", 0)], keep=False, note="first day")
         dusk = [self.is_(FOE, "mode", "Exactly", DAY), self.is_(FOE, "tick", "At least", cycles(c["day"])), going]
         dawn = [self.is_(FOE, "mode", "Exactly", NIGHT), self.is_(FOE, "tick", "At least", cycles(c["night"])), going]
@@ -429,8 +431,7 @@ class Script:
                              self.put(FOE, "night", "Add", 1), self.put(FOE, "first", "Set To", 1),
                              self.put(FOE, "wait", "Set To", 9999)], note="dusk")
         self.add(FOE, ["Elapsed Time(At least, 10)", "Countdown Timer(At most, 0)"],
-                 [self.put(FOE, "ship", "Set To", 1), f'Create Unit("{ALLY}", "{BEACON}", 1, "rescue")',
-                  f'Create Unit("{ALLY}", "{self.u["rescue"]}", 1, "rescue")'], keep=False, note="ship")
+                 [self.put(FOE, "ship", "Set To", 1), f'Create Unit("{ALLY}", "{self.u["rescue"]}", 1, "rescue")'], keep=False, note="ship")
 
     def hordes(self):
         """밤마다 가장자리에서 떼가 나와 사람을 찾아간다.

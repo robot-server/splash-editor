@@ -21,6 +21,7 @@ from collections import Counter
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import engine  # noqa: E402
+import form  # noqa: E402
 import quality  # noqa: E402
 import recipe  # noqa: E402
 
@@ -188,7 +189,7 @@ class World:
                     t[3] = t[2]
                     for a in t[1]:
                         self.act(who, *a)
-        step = 1 / engine.CYCLES / engine.TIMER_UNIT
+        step = 1 / engine.CYCLES
         self.clock += step
         self.timer = max(0, self.timer - step)
 
@@ -241,8 +242,15 @@ class Form(unittest.TestCase):
             ("고민 없음", ("dilemmas",), ["하나"], "dilemmas"),
             ("동료 없음", ("recruits",), [], "동료"),
             ("부활이 공짜", ("revive", "cost"), 0, "부활"),
-            ("너무 짧은 판", ("clock", "total"), 500, "25~50분"),
-            ("낮에 오는 구조대", ("clock", "total"), 2030, "낮에 옵니다"),
+            ("너무 짧은 판", ("clock", "timer"), 15, "35~75분"),
+            ("낮에 오는 구조대", ("clock", "day"), 270, "낮에 옵니다"),
+            ("딱 떨어지지 않는 시계", ("clock", "timer"), 59, "5의 배수"),
+            ("시계와 다른 글", ("description",), "좀비를 피해 40분을 버티세요. 1~6인 협동.", "40분 는 설계의 어느 시간과도"),
+            ("시계와 다른 구조 알림", ("messages", "rescue_soon"), "2분 뒤 구조선이 옵니다. 시계 {분}:00", "2분"),
+            ("시계와 다른 안내", ("messages", "night"), "{밤}번째 밤입니다. 90초를 버티세요.", "90초"),
+            ("판 길이를 안 적은 목표", ("objectives",), "광장에서 구조선을 타세요.", "60분이 없습니다"),
+            ("색이 같은 물건", ("units", "food"), "Zerg Vespene Gas Sac Type 1", "초록색입니다"),
+            ("같은 유닛에 값 두 번", ("settings",), [{"unit": "Hero", "name": "x", "hp": 1}], "두 번 적었습니다"),
             ("한쪽에서만 오는 떼", ("gates",), [[3, 3 + i] for i in range(8)], "네 방향"),
             ("구석의 구조 자리", ("rescue",), [6, 6], "가운데"),
             ("값표에 빠진 값", ("messages", "prices"), "식량 250", "값표를 꼭"),
@@ -252,6 +260,8 @@ class Form(unittest.TestCase):
         for name, path, value, why in cases:
             d = design()
             edit(d, path, value)
+            if name == "같은 유닛에 값 두 번":
+                d["settings"][0]["unit"] = d["units"]["hero"]
             with self.subTest(name), self.assertRaisesRegex(SystemExit, why):
                 quality.check_form(d)
 
@@ -264,6 +274,37 @@ class Form(unittest.TestCase):
         d["nights"].reverse()
         with self.assertRaisesRegex(SystemExit, "갈수록"):
             quality.check_form(d)
+
+    def test_blank_and_unknown_cells_come_together(self):
+        d = design()
+        del d["hunger"], d["infection"]["warn"]
+        d["clock"]["total"], d["players"] = 3000, "여섯"
+        d["boxes"][0]["drops"] = {"food": 1}
+        said = "\n".join(form.check(d))
+        for word in ("hunger 가 없습니다", "infection.warn", "clock.total 는 모르는 칸", "players", "boxes[0].drops"):
+            self.assertIn(word, said)
+
+    def test_every_fault_is_told_at_once(self):
+        d = design()
+        d["messages"]["dead"], d["clock"]["timer"], d["rescue"] = "", 59, [6, 6]
+        with self.assertRaises(SystemExit) as e:
+            quality.check_form(d)
+        for word in ("글이 비었습니다", "5의 배수", "가운데", "[잰 것]"):
+            self.assertIn(word, str(e.exception))
+
+    def test_copy_of_an_example_is_refused(self):
+        for turn in (lambda r: r, lambda r: [x[::-1] for x in r], lambda r: r[::-1]):
+            d = design()
+            d["_path"], d["map"]["rows"] = "/tmp/other.json", turn(d["map"]["rows"])
+            rep = quality.Report()
+            quality.check_fresh(d, rep)
+            said = " ".join(rep.bad.get("예시", ()))
+            self.assertRegex(said, "지형이 예시 old-town")
+            self.assertRegex(said, "똑같은 문장")
+
+    def test_format_page_matches_the_table(self):
+        with open(os.path.join(HERE, "FORMAT.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), form.table(), "python3 form.py > FORMAT.md 로 다시 쓰세요")
 
     def test_no_design_shows_the_guide(self):
         with self.assertRaisesRegex(SystemExit, "정해진 맵을 만들지 않습니다"):
@@ -316,7 +357,7 @@ class Words(unittest.TestCase):
         self.assertLess(same, 0.5 * 64 * 64)
 
 
-SHORT = dict(clock__day=8, clock__night=8, clock__total=60, clock__soon=20)
+SHORT = dict(clock__day=8, clock__night=8, clock__timer=1, clock__soon=0.5)
 
 
 class Flow(unittest.TestCase):
@@ -332,7 +373,8 @@ class Flow(unittest.TestCase):
         self.assertEqual([w.money["Player 1", k] for k in ("ore", "gas")], [s["money"], s["ammo"]])
         self.assertEqual(len(w.find("Player 1", w.u["upgrader"])), 1)
         self.assertEqual(w.friend["Player 1", P8], "Enemy")
-        w.run(20)
+        self.assertAlmostEqual(w.timer, 60 * w.d["clock"]["timer"], delta=2)
+        w.run(40)
         self.assertEqual(w.heard("prices", "Player 1"), 1, "비콘에는 글자가 없으니 값표를 알려 준다")
 
     def test_empty_slots_take_goods_away(self):
@@ -461,9 +503,9 @@ class Flow(unittest.TestCase):
     def test_night_grows_with_people_and_dawn_clears(self):
         seen = []
         for people in (1, 3):
-            w = self.world(people=people, **{**SHORT, "clock.night": 60, "clock.total": 300})
+            w = self.world(people=people, **{**SHORT, "clock.night": 90, "clock.timer": 5})
             self.assertEqual(w.foes(), 0, "첫 낮은 안전하다")
-            w.run(8 + 58)
+            w.run(8 + 88)
             seen.append(w.foes())
             w.place(P8, w.d["foes"][0], "den 0")
             w.run(3)
@@ -479,6 +521,7 @@ class Flow(unittest.TestCase):
             w = self.world(path, people=2, **SHORT)
             self.assertTrue(w.run(70, lambda: w.value("ship", P8)))
             w.run(0.3)
+            self.assertAlmostEqual(w.clock, 60, delta=2, msg="화면 시계가 0이 되면 온다")
             self.assertEqual(w.heard("rescue_soon", "Player 1"), 1)
             self.assertEqual(len(w.find("Player 7", w.u["rescue"], "rescue")), 1)
             w.drop(w.find("Player 2", w.u["hero"]))
@@ -503,7 +546,7 @@ class Flow(unittest.TestCase):
     def test_extra_triggers(self):
         with open(os.path.join(EX, "extra-bonus.txt"), encoding="utf-8") as f:
             extra = f.read()
-        w = self.world(MINE, extra=extra, **{**SHORT, "clock.total": 200})
+        w = self.world(MINE, extra=extra, **{**SHORT, "clock.timer": 4})
         start = w.money["Player 1", "ore"]
         self.assertFalse(w.run(45, lambda: w.money["Player 1", "ore"] > start), "셋째 밤이 지나기 전에는 안 준다")
         self.assertTrue(w.run(8, lambda: w.money["Player 1", "ore"] == start + 500))
@@ -534,8 +577,8 @@ class Maps(unittest.TestCase):
             json.dump(d, f, ensure_ascii=False)
         return path
 
-    def refused(self, why, path, *more):
-        code, said = self.make(path, *more, "--check")
+    def refused(self, why, path, *more, games="12"):
+        code, said = self.make(path, *more, "--check", games=games)
         self.assertNotEqual(code, 0, said)
         self.assertRegex(said, why)
 
@@ -544,6 +587,22 @@ class Maps(unittest.TestCase):
             d["props"], d["boxes"] = [], [x for x in d["boxes"] if not 50 < x["at"][0] < 74]   # 건물 자리 탓에 거절되지 않게
             d["map"]["rows"] = [r[:30] + "##" + r[32:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
         self.refused("걸어갈 수 없습니다", self.spoil(wall))
+
+    def test_rejection_shows_numbers_and_keeps_the_land(self):
+        def bad(d):
+            d["areas"][0]["items"]["cash"], d["props"][0]["at"] = 400, d["rescue"]
+        path = self.spoil(bad)
+        code, said = self.make(path, "--keep-rejected", games="6")
+        self.assertNotEqual(code, 0)
+        for word in (r"\[물자\]", r"\[자리\]", r"\[잰 것\]", "모의 익숙한 사람", "막힌 땅"):
+            self.assertRegex(said, word)
+        self.assertEqual([f for f in os.listdir(self.tmp.name) if f.endswith(".scx")], ["made.쓰지마세요.scx"])
+
+    def test_narrow_road(self):
+        def thin(d):
+            d["props"], d["boxes"] = [], [x for x in d["boxes"] if not 50 < x["at"][0] < 74]
+            d["map"]["rows"] = [r[:30] + ("##" if not 22 <= i <= 25 else r[30:32]) + r[32:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
+        self.refused("타일보다 좁습니다", self.spoil(thin), games="6")
 
     def test_empty_field(self):
         def field(d):
@@ -568,6 +627,12 @@ class Maps(unittest.TestCase):
     def test_more_on_top(self):
         code, said = self.make(MINE, "--add", os.path.join(EX, "extra-hire.json"), "--extra-triggers", os.path.join(EX, "extra-bonus.txt"), games="30")
         self.assertEqual(code, 0, said)
+        c = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx"))
+        d = recipe.load(MINE, [os.path.join(EX, "extra-hire.json")])
+        quality.check_saved(d, c)                          # 저장본의 시계와 체력을 다시 읽어 견준다
+        d["clock"]["timer"], d["stats"]["hero"]["hp"] = 50, 1
+        with self.assertRaisesRegex(SystemExit, "화면 시계가(.|\n)*체력"):
+            quality.check_saved(d, c)
 
 
 if __name__ == "__main__":

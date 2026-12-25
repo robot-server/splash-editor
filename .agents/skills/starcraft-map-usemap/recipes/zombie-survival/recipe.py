@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import engine  # noqa: E402
 import quality  # noqa: E402
-from engine import ALLY, BEACON, FOE, FRAME, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
+from engine import ALLY, BEACON, FOE, FRAMES, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
 
 Cli, CliError = scmap.Cli, scmap.CliError
 
@@ -89,7 +89,7 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
     folder = os.path.dirname(os.path.abspath(path))
     for name in adds:
         merge(d, read(name))
-    for pair in settings:                          # clock.total=2100 처럼 숫자 하나를 바꾼다
+    for pair in settings:                          # clock.timer=50 처럼 숫자 하나를 바꾼다
         where, _, value = pair.partition("=")
         *up, last = where.split(".")
         spot = d
@@ -114,8 +114,9 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
     if isinstance(rows, str):
         with open(os.path.join(folder, rows), encoding="utf-8") as f:
             d["map"]["rows"] = [r.rstrip("\n") for r in f if r.strip() and not r.startswith(";")]
-    for key in ("props", "dens", "boxes", "locations", "extra_units"):
+    for key in ("props", "dens", "boxes", "locations", "extra_units", "settings"):
         d.setdefault(key, [])
+    d["_path"] = os.path.realpath(path)
     return d
 
 
@@ -206,8 +207,8 @@ class Builder:
     def buttons(self):
         """생산·업그레이드·기술을 모두 막고, 이 맵의 유닛이 정말 쓰는 것만 연다.
 
-        트리거의 Create Unit 은 생산을 막아도 된다. 공개된 유즈맵 41장 가운데 16장이
-        자기 플레이어에게 막아 둔 유닛을 트리거로 만든다.
+        트리거의 Create Unit 은 생산을 막아도 된다. OpenBW 의 trigger_create_unit 은 스타에디트에서
+        놓을 수 있는 유닛인지만 보고, 플레이어의 생산 금지는 보지 않는다.
         """
         c, d, people = self.c, self.d, ",".join(str(i) for i in range(1, self.d["players"] + 1))
         mine = quality.player_units(d)
@@ -219,7 +220,7 @@ class Builder:
         for key, n in UPGRADES.items():
             c.edit("upgrade", "set", c.path, str(n), "--default-costs", "off", "--start-level", "3",
                    "--max-level", str(3 + up["levels"]), "--minerals", str(up[key]), "--mineral-factor", "0",
-                   "--gas", "0", "--gas-factor", "0", "--time", str(round(up["seconds"] / FRAME)), "--time-factor", "0")
+                   "--gas", "0", "--gas-factor", "0", "--time", str(round(up["seconds"] * FRAMES)), "--time-factor", "0")
         techs = {t for u in mine for t in FREE.get(u, []) + LEARN.get(u, [])}
         for n in range(44):
             on = people if n in techs else "none"
@@ -239,7 +240,7 @@ class Builder:
     def define(self, unit, name, st, open_):
         self.c.edit("unitdef", "set", self.c.path, unit, "--default", "off", "--name", name, "--hp", str(st["hp"]),
                     "--shields", "0", "--armor", str(st.get("armor", 0)), "--minerals", str(st.get("cost", 0)), "--gas", "0",
-                    "--build-time", str(max(1, round(st.get("build", 1) / FRAME))), "--uses-default", "none", "--buildable", open_)
+                    "--build-time", str(max(1, round(st.get("build", 1) * FRAMES))), "--uses-default", "none", "--buildable", open_)
 
     # -- 배치 --------------------------------------------------------
     def put(self, unit, at, owner):
@@ -261,6 +262,8 @@ class Builder:
         self.raw("Start Location", d["shop"]["lobby"], 7)
         self.raw("Start Location", d["gates"][0], 8)
         self.put(BEACON, d["shop"]["revive"], 7)
+        self.put(BEACON, d["rescue"], 7)                         # 구조 자리는 처음부터 보이게 둔다. 시야도 늘 밝혀 둔다
+        self.raw("Map Revealer", d["rescue"], 7)
         for item in d["shop"]["items"]:
             self.put(BEACON, item["at"], 7)
         self.signs()
@@ -347,15 +350,32 @@ class Builder:
 def parser():
     ap = argparse.ArgumentParser(description="설계 파일로 좀비 생존 맵을 만든다")
     ap.add_argument("out", nargs="?")
-    ap.add_argument("--design", metavar="설계.json", help="맵의 설계 (NOTES.md 의 순서대로 쓴다)")
+    ap.add_argument("--design", metavar="설계.json", help="맵의 설계 (NOTES.md 의 순서대로, FORMAT.md 의 칸으로 쓴다)")
     ap.add_argument("--check", action="store_true", help="맵은 만들지 않고 설계의 품질만 잰다")
+    ap.add_argument("--keep-rejected", action="store_true", help="거절돼도 지형을 볼 수 있게 '쓰지마세요' 가 붙은 맵을 남긴다")
     ap.add_argument("--add", action="append", default=[], metavar="파일", help="설계 위에 얹을 JSON (목록은 뒤에 붙는다)")
     ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일", help="골격 뒤에 붙일 트리거 글")
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="역할의 유닛 바꾸기")
-    ap.add_argument("--set", action="append", default=[], metavar="칸=숫자", help="숫자 하나 바꾸기 (예: clock.total=2100)")
+    ap.add_argument("--set", action="append", default=[], metavar="칸=숫자", help="숫자 하나 바꾸기 (예: clock.timer=50)")
     ap.add_argument("--horde", type=float, default=1, help="떼의 크기 배수 (0.8 쉬움, 1.2 어려움)")
     ap.add_argument("--triggers", metavar="파일", help="트리거 글과 변수 표를 따로 남길 파일")
     return ap
+
+
+def keep_rejected(b, path):
+    """거절된 설계의 지형과 자리를 눈으로 보게 남긴다. 놀 수 있는 맵이 아니다."""
+    d = b.d
+    b.c.set_map_name("쓰지 마세요 (검사에 떨어진 맵)", "지형을 보려고 남긴 파일입니다. 규칙이 들어 있지 않습니다.")
+    for i, at in enumerate(d["starts"], 1):
+        b.raw("Start Location", at, i)
+    for x in [*d["boxes"], *d["props"]]:
+        b.raw(x["unit"], x["at"], 12)
+    for at in d["gates"]:
+        b.raw(d["units"][d["foes"][0]], at, 8)
+    b.raw(BEACON, d["rescue"], 7)
+    b.c.run("roundtrip", b.c.path)
+    os.replace(b.c.path, path)
+    print(f"거절된 지형을 남겼습니다: {path} (자리를 눈으로 보는 용도입니다)")
 
 
 def main(argv=None):
@@ -365,18 +385,26 @@ def main(argv=None):
     if not args.out and not args.check:
         raise SystemExit("만들 맵의 이름을 적으세요. 품질만 재려면 --check 를 붙입니다.")
     d = load(args.design, args.add, args.unit, args.horde, args.set)
-    quality.check_form(d)
+    rep = quality.Report()                                         # 어긋난 것을 끝까지 모아 한 번에 알려 준다
+    quality.check_form(d, rep)
     out = args.out or os.path.join(os.environ.get("TMPDIR", "/tmp"), f"zombie-check-{os.getpid()}.scx")
     part = os.path.splitext(out)[0] + ".part.scx"                  # 다 통과해야 진짜 이름으로 바꾼다
     try:
         b = Builder(part, d)
         quality.raw_stats(b.c)
-        quality.check_units(d, b.stats)
+        quality.check_units(d, b.stats, rep)
+        quality.check_sounds(d, b.c, rep)
         b.terrain()
-        plan, report = quality.check_map(d, b)
-        report += quality.check_play(d, b.stats)
+        try:
+            plan, _notes = quality.check_map(d, b, rep)
+            quality.check_play(d, b.stats, rep)
+            rep.finish()
+        except quality.Bad:
+            if args.keep_rejected:
+                keep_rejected(b, os.path.splitext(out)[0] + ".쓰지마세요.scx")
+            raise
         d["_count"] = collections.Counter(role for role, _at in plan)
-        for line in report:
+        for line in rep.notes:
             print("  " + line)
         if args.check:
             return
@@ -396,6 +424,7 @@ def main(argv=None):
                 f.write(text)
             with open(args.triggers + ".vars", "w", encoding="utf-8") as f:
                 f.write("".join(f"{k}\t{v}\n" for k, v in maker.var.items()) + "빈 칸\t" + ", ".join(maker.free) + "\n")
+        quality.check_saved(d, b.c)
         if not b.c.roundtrip():
             raise SystemExit("저장본을 다시 열었더니 달라졌습니다.")
         info = b.c.info()

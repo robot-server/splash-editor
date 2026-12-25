@@ -2,6 +2,7 @@
 """지형 밑그림을 그리는 손. 타일을 하나하나 적지 않고 길·물가·언덕을 도형으로 그린다.
 
     python3 sketch.py types 7                 타일셋 7 의 지형 번호, 걸을 수 있는지, 높이
+    python3 sketch.py edge 7 2 5              바닥 2 와 벽(물) 5 를 맞댔을 때 밑그림 몇 칸을 그려야 몇 타일을 걷는지
     python3 sketch.py look 설계.json [첫줄 끝줄]  걸을 수 있는 자리를 글자로 본다 (좌표 찾기)
 
 밑그림 스크립트는 이렇게 쓴다. 예는 examples/old-town-sketch.py 와 snow-mine-sketch.py 다.
@@ -77,6 +78,35 @@ def types(tileset):
               + ("" if not prop or prop[2] else "   (건물을 못 짓고 물자도 안 놓인다)"))
 
 
+def edge(tileset, floor, wall):
+    """벽 속에 너비 1~7칸짜리 길을 내고 실제로 걸을 수 있는 타일 수를 잰다.
+
+    order 에서 벽을 나중에 칠할 때와 땅을 나중에 칠할 때가 크게 다르다.
+    """
+    import quality
+    import recipe
+    print("밑그림에 그린 너비(칸)     " + "".join(f"{n:>4}" for n in range(1, 8)) + "     (한 칸은 2타일)")
+    for order, label in (("#", "벽이 나중"), ("#.", "땅이 나중")):
+        for way in ("세로", "가로", "비스듬"):
+            got = []
+            for n in range(1, 8):
+                g = Sketch(48, 64, "#")
+                for i in range(-64, 128):
+                    for k in range(n):
+                        g.dot(*{"세로": (20 + k, i), "가로": (i, 30 + k), "비스듬": (i, i + k)}[way], ".")
+                d = {"units": {"upgrader": "Terran Engineering Bay"}, "boxes": [], "props": [], "shop": {"desks": []},
+                     "map": {"tileset": tileset, "size": [96, 128], "ground": floor, "legend": {"#": wall, ".": floor}, "order": order,
+                             "rows": ["".join(r) for r in g.rows]}}
+                with tempfile.TemporaryDirectory() as tmp:
+                    b = recipe.Builder(os.path.join(tmp, "t.scx"), d)
+                    b.terrain()
+                    land = quality.Ground(d, b)
+                ends = {"세로": ((40 + n, 40), (40 + n, 90)), "가로": ((20, 60 + n), (76, 60 + n)), "비스듬": ((30, 30 + n), (64, 64 + n))}[way]
+                got.append(quality.road_widths(land, ends[0], [("길", ends[1])], top=16).get("길", (0,))[0])
+            print(f"{label}, {way:<4}  걷는 너비" + "".join(f"{v:>4}" for v in got) + "     타일")
+    print("16 은 16타일이 넘거나, 길이 아예 덮여 벽 위가 이어진 것이다. 후자라면 더 넓게 그린다. 모두 16 이면 이 지형은 벽이 못 된다.")
+
+
 def look(path, first=0, last=None):
     import quality
     import recipe
@@ -95,6 +125,8 @@ def look(path, first=0, last=None):
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "types":
         types(int(sys.argv[2]))
+    elif len(sys.argv) == 5 and sys.argv[1] == "edge":
+        edge(*map(int, sys.argv[2:]))
     elif len(sys.argv) >= 3 and sys.argv[1] == "look":
         look(*sys.argv[2:5])
     else:

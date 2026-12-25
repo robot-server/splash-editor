@@ -1,6 +1,6 @@
 {
  "title": "{노랑}해 지기 전에",
- "description": "좀비가 퍼진 도시에서 낮에 물자를 모으고 밤을 버티세요. 40분 뒤 구조선이 옵니다. (1~6인 협동)",
+ "description": "좀비가 퍼진 도시에서 낮에 물자를 모으고 밤을 버티세요. 60분 뒤 구조선이 옵니다. (1~6인 협동)",
  "concept": "해가 떠 있을 때 도시를 뒤져 물자를 모으고, 밤마다 몰려오는 좀비를 버티며 구조선을 기다린다.",
  "dilemmas": [
   "돈을 지원금에 먼저 넣을까, 당장 먹을 식량과 탄약을 살까. 지원금은 뒤로 갈수록 이득이지만 오늘 밤이 힘들어진다.",
@@ -51,7 +51,7 @@
  },
  "players": 6,
  "sight": 24,
- "chase": 5,
+ "chase": 7,
  "units": {
   "hero": "Jim Raynor (Marine)",
   "shopper": "Terran Civilian",
@@ -59,9 +59,9 @@
   "rescue": "Terran Dropship",
   "cash": "Mineral Cluster Type 2",
   "ammo": "Terran Vespene Gas Tank Type 1",
-  "food": "Protoss Vespene Gas Orb Type 1",
-  "heal": "Khaydarin Crystal",
-  "cure": "Young Chrysalis",
+  "food": "Uraj Crystal",
+  "heal": "Khalis Crystal",
+  "cure": "Data Disc",
   "police": "Terran Marine",
   "firefighter": "Terran Firebat",
   "nurse": "Terran Medic",
@@ -170,7 +170,7 @@
   "barricade": {
    "hp": 400,
    "cost": 100,
-   "build": 8
+   "build": 12
   },
   "turret": {
    "hp": 150,
@@ -181,10 +181,10 @@
   }
  },
  "clock": {
-  "total": 2380,
-  "day": 100,
-  "night": 100,
-  "soon": 120
+  "timer": 60,
+  "day": 155,
+  "night": 150,
+  "soon": 3
  },
  "start": {
   "money": 300,
@@ -193,7 +193,7 @@
   "ammo_warn": 15,
   "food_warn": 120
  },
- "hunger": 0.55,
+ "hunger": 0.8,
  "absent_loot": 0.18,
  "pickups": {
   "cash": [
@@ -216,25 +216,25 @@
   ]
  },
  "infection": {
-  "contact": 4,
-  "time": 120,
-  "warn": 45
+  "contact": 6,
+  "time": 180,
+  "warn": 60
  },
  "stipend": {
   "amount": 80,
   "max": 8,
-  "every": 120
+  "every": 180
  },
  "upgrade": {
   "weapon": 1200,
   "armor": 1000,
   "levels": 8,
-  "seconds": 5
+  "seconds": 7
  },
  "revive": {
   "cost": 800,
   "food": 400,
-  "grace": 30
+  "grace": 45
  },
  "shop": {
   "lobby": [
@@ -330,7 +330,7 @@
     "give": {
      "stipend": 1
     },
-    "bought": "{노랑}지원금이 한 단계 올랐습니다. 2분마다 80원씩 더 받습니다."
+    "bought": "{노랑}지원금이 한 단계 올랐습니다. 3분마다 80원씩 더 받습니다."
    },
    {
     "key": "mine",
@@ -746,7 +746,7 @@
     124
    ],
    "pack": {
-    "every": 6,
+    "every": 9,
     "cap": 10,
     "foes": {
      "dog": 2
@@ -782,7 +782,7 @@
     126
    ],
    "pack": {
-    "every": 7,
+    "every": 10,
     "cap": 9,
     "foes": {
      "walker": 1,
@@ -1139,7 +1139,7 @@
  "nights": [
   {
    "cap": 7,
-   "every": 9,
+   "every": 13,
    "pack": {
     "walker": 2
    },
@@ -1147,7 +1147,7 @@
   },
   {
    "cap": 10,
-   "every": 9,
+   "every": 13,
    "pack": {
     "walker": 2,
     "dog": 1
@@ -1155,7 +1155,7 @@
   },
   {
    "cap": 13,
-   "every": 8,
+   "every": 12,
    "pack": {
     "walker": 2,
     "dog": 2
@@ -1167,7 +1167,7 @@
   },
   {
    "cap": 15,
-   "every": 8,
+   "every": 12,
    "pack": {
     "walker": 3,
     "spitter": 1
@@ -1175,7 +1175,7 @@
   },
   {
    "cap": 19,
-   "every": 8,
+   "every": 12,
    "pack": {
     "walker": 3,
     "dog": 2,
@@ -1184,7 +1184,7 @@
   },
   {
    "cap": 22,
-   "every": 7,
+   "every": 10,
    "pack": {
     "walker": 3,
     "dog": 1,
@@ -1197,7 +1197,7 @@
   },
   {
    "cap": 25,
-   "every": 7,
+   "every": 10,
    "pack": {
     "walker": 5,
     "dog": 2,
@@ -1206,7 +1206,7 @@
   },
   {
    "cap": 28,
-   "every": 7,
+   "every": 10,
    "pack": {
     "walker": 4,
     "dog": 2,
@@ -1218,7 +1218,7 @@
   },
   {
    "cap": 31,
-   "every": 7,
+   "every": 10,
    "pack": {
     "walker": 4,
     "dog": 3,
@@ -1230,7 +1230,7 @@
   },
   {
    "cap": 34,
-   "every": 6,
+   "every": 9,
    "pack": {
     "walker": 5,
     "dog": 3,
@@ -1242,7 +1242,7 @@
   },
   {
    "cap": 37,
-   "every": 6,
+   "every": 9,
    "pack": {
     "walker": 6,
     "dog": 3,
@@ -1254,7 +1254,7 @@
   },
   {
    "cap": 40,
-   "every": 6,
+   "every": 9,
    "pack": {
     "walker": 6,
     "dog": 4,
@@ -1318,13 +1318,13 @@
   "infected": "좀비"
  },
  "leaderboard": "남은 식량",
- "objectives": "{노랑}40분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 돈, 가스는 탄약, 순위표 점수는 식량입니다.|물건에 다가가면 줍습니다. 금고·자판기·무기 상자는 A로 찍어 부수면 물건이 나옵니다.|좀비를 하나 잡을 때마다 탄약이 1 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다.",
+ "objectives": "{노랑}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 돈, 가스는 탄약, 순위표 점수는 식량입니다.|물건에 다가가면 줍습니다. 금고·자판기·무기 상자는 A로 찍어 부수면 물건이 나옵니다.|좀비를 하나 잡을 때마다 탄약이 1 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다.",
  "briefing": [
-  "{노랑}도시에 좀비가 퍼졌습니다.|{기본}40분 뒤 가운데 광장으로 구조선이 옵니다.",
+  "{노랑}도시에 좀비가 퍼졌습니다.|{기본}60분 뒤 가운데 광장으로 구조선이 옵니다.",
   "각자 탈출자 한 명으로 시작합니다.|바닥에 있는 돈, 탄약, 식량은 다가가면 줍습니다.",
   "좀비를 잡을 때마다 탄약이 줄어듭니다.|식량은 가만히 있어도 줄고, 다 떨어지면 죽습니다.",
   "낮에는 길에 좀비가 없습니다. 이때 물자를 모으세요.|밤에는 사방에서 좀비가 찾아옵니다.",
-  "좀비가 오래 붙어 있으면 감염됩니다.|2분 안에 치료제를 못 구하면 죽습니다.",
+  "좀비가 오래 붙어 있으면 감염됩니다.|3분 안에 치료제를 못 구하면 죽습니다.",
   "심부름꾼을 비콘에 올리면 물건을 삽니다.|죽으면 심부름꾼을 부활 비콘에 올리세요. 첫 번째는 공짜입니다."
  ],
  "settings": [
