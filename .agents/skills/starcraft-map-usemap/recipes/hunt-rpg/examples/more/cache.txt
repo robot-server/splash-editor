@@ -1,0 +1,12 @@
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5"){
+Conditions:
+	Deaths("Player 8", "{phase}", Exactly, 1);
+	Deaths("Player 8", "{free 1}", Exactly, 0);
+	Bring("Current Player", "Men", "cache", At least, 1);
+
+Actions:
+	Set Deaths("Player 8", "{free 1}", Set To, 1);
+	Set Resources("Current Player", Add, 1, ore);
+	Remove Unit("Player 7", "Uraj Crystal");
+	Display Text Message(Always Display, "\x07숨은 수정을 찾았습니다. \x04강화 한 번을 더 받습니다.");
+}

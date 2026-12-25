@@ -1,0 +1,144 @@
+{
+  "concept": "채굴선이 얼어붙은 강 가운데 섬에 추락했다. 강 건너 프로토스 요새에서 배터리 다섯 개를 빼앗아야 산다.",
+  "worries": ["어느 여울을 먼저 건널까", "캐논을 하나씩 부술까, 파일런을 노려 한꺼번에 끌까", "공격과 방어 가운데 무엇을 먼저 올릴까"],
+  "players": 5,
+  "size": [128, 128],
+  "terrain": {
+    "tileset": 6, "base": "Snow", "seed": 5,
+    "layers": [
+      {"paint": "Water", "rough": 1.4, "clear": 2, "shapes": [{"ring": [64, 63, 29, 4]}]},
+      {"paint": "Water", "patches": 0.2, "grain": [0.07, 0.2], "clear": 3},
+      {"paint": "High Snow", "rough": 2, "on": ["Snow"], "clear": 2, "edge": 3, "shapes": [
+        {"line": [[47, 33], [42, 4]], "wide": 4}, {"line": [[81, 33], [87, 4]], "wide": 4},
+        {"line": [[33, 50], [4, 42]], "wide": 4}, {"line": [[33, 77], [4, 87]], "wide": 4},
+        {"line": [[95, 50], [124, 40]], "wide": 4}, {"line": [[95, 77], [124, 88]], "wide": 4},
+        {"line": [[48, 92], [40, 124]], "wide": 4}, {"line": [[80, 92], [89, 124]], "wide": 4}]},
+      {"paint": "Dirt", "rough": 2, "on": ["Snow"], "edge": 3, "shapes": [{"roads": 2.6, "bend": 4}, {"ship": 15}]},
+      {"paint": "Grass", "patches": 0.42, "grain": [0.2, 0.5], "on": ["Dirt"], "edge": 1},
+      {"paint": "Ice", "patches": 0.46, "grain": [0.12, 0.4], "on": ["Snow"], "edge": 4, "clear": 3},
+      {"paint": "Moguls", "patches": 0.42, "grain": [0.15, 0.45], "on": ["Snow"], "edge": 4},
+      {"paint": "Rocky Snow", "patches": 0.4, "grain": [0.2, 0.6], "on": ["Snow"], "edge": 3, "clear": 2}
+    ]
+  },
+  "ship": {
+    "unit": "Norad II (Crashed)", "flying": "Arcturus Mengsk (Battlecruiser)", "at": [64, 62], "radius": 18,
+    "from": [122, 60], "start": [64, 67], "evolve": [58, 67], "upgrade": [70, 67], "store": [64, 57],
+    "chooser": "Terran Civilian", "choose_seconds": 45,
+    "posts": {"unit": "Terran Supply Depot", "least": 3, "name": "보급고"},
+    "guards": [
+      {"unit": "Terran Supply Depot", "hp": 400, "armor": 2, "at": [[50, 56], [50, 70], [78, 56], [78, 70], [58, 49], [70, 49], [56, 77], [72, 77]]},
+      {"unit": "Terran Siege Tank (Tank Mode)", "hp": 220, "armor": 1, "damage": 26, "at": [[48, 63], [80, 63], [64, 47], [64, 78]]}
+    ]
+  },
+  "growth": {"point_every": 1800, "points": 20, "evolve": [6000, 24000], "attack": 14, "armor": 14},
+  "crowd": [1, 1.5, 1.9, 2.3, 2.6],
+  "raid": {"first": 300, "every": 210},
+  "foes": {
+    "blade": {"unit": "Protoss Zealot", "hp": 120, "shields": 40, "armor": 1, "damage": 14},
+    "walker": {"unit": "Protoss Dragoon", "hp": 180, "shields": 60, "armor": 1, "damage": 34},
+    "spirit": {"unit": "Protoss Archon", "hp": 120, "shields": 480, "armor": 2, "damage": 50}
+  },
+  "buildings": {
+    "Protoss Gateway": {"hp": 1100, "shields": 300, "armor": 2},
+    "Protoss Nexus": {"hp": 1800, "shields": 600, "armor": 3},
+    "Protoss Pylon": {"hp": 300, "shields": 150, "armor": 1},
+    "Protoss Photon Cannon": {"hp": 280, "shields": 120, "armor": 1, "damage": 62},
+    "Protoss Cybernetics Core": {"hp": 600, "shields": 200, "armor": 1},
+    "Protoss Assimilator": {"hp": 500, "shields": 200, "armor": 1}
+  },
+  "bases": [
+    {"id": "ford_w", "at": [18, 64], "radius": 9, "nest": "Protoss Gateway", "raid": 300,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 1]], "spawn": [{"foe": "blade", "cap": 3, "every": 9}]},
+    {"id": "ford_s", "at": [64, 112], "radius": 10, "nest": "Protoss Gateway", "raid": 510,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2], ["Protoss Assimilator", 1]], "spawn": [{"foe": "blade", "cap": 7, "every": 8}]},
+    {"id": "ford_e", "at": [110, 64], "radius": 9, "nest": "Protoss Gateway", "raid": 1100,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2]], "spawn": [{"foe": "blade", "cap": 2, "every": 16}, {"foe": "walker", "cap": 3, "every": 17}]},
+    {"id": "north", "at": [64, 17], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [65, 11]], ["Protoss Photon Cannon", 9, [64, 12]]], "spawn": [{"foe": "blade", "cap": 6, "every": 10}, {"foe": "walker", "cap": 2, "every": 18}]},
+    {"id": "nw", "at": [22, 20], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [16, 15]], ["Protoss Photon Cannon", 9, [17, 16]]], "spawn": [{"foe": "walker", "cap": 5, "every": 16}]},
+    {"id": "sw", "at": [22, 108], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [16, 112]], ["Protoss Photon Cannon", 9, [17, 111]]], "spawn": [{"foe": "blade", "cap": 4, "every": 12}, {"foe": "walker", "cap": 4, "every": 16}]},
+    {"id": "ne", "at": [106, 20], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [112, 15]], ["Protoss Photon Cannon", 9, [111, 16]]], "spawn": [{"foe": "walker", "cap": 3, "every": 18}, {"foe": "spirit", "cap": 1, "every": 50}]},
+    {"id": "se", "at": [106, 108], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [112, 115]], ["Protoss Photon Cannon", 9, [112, 115]]], "spawn": [{"foe": "spirit", "cap": 3, "every": 45}]}
+  ],
+  "disk": {"unit": "Khaydarin Crystal"},
+  "disks": [{"at": [64, 8], "base": "north"}, {"at": [13, 12], "base": "nw"}, {"at": [13, 116], "base": "sw"}, {"at": [115, 12], "base": "ne"}, {"at": [115, 116], "base": "se"}],
+  "classes": [
+    {"id": "claw", "pad": [54, 60], "lab": [54, 53], "stages": [
+      {"unit": "Zerg Zergling", "hp": 760, "armor": 1, "damage": 16, "bonus": 1},
+      {"unit": "Devouring One (Zergling)", "hp": 1000, "armor": 3, "damage": 28, "bonus": 3},
+      {"unit": "Torrasque (Ultralisk)", "hp": 1900, "armor": 4, "damage": 85, "bonus": 6}]},
+    {"id": "gun", "pad": [59, 74], "lab": [51, 63], "stages": [
+      {"unit": "Terran Marine", "hp": 560, "armor": 0, "damage": 26, "bonus": 1},
+      {"unit": "Jim Raynor (Marine)", "hp": 850, "armor": 2, "damage": 40, "bonus": 3},
+      {"unit": "Samir Duran (Ghost)", "hp": 1500, "armor": 4, "damage": 190, "bonus": 13}]},
+    {"id": "sniper", "pad": [69, 74], "lab": [77, 63], "stages": [
+      {"unit": "Terran Ghost", "hp": 400, "armor": 0, "damage": 52, "bonus": 4},
+      {"unit": "Sarah Kerrigan (Ghost)", "hp": 800, "armor": 1, "damage": 110, "bonus": 8},
+      {"unit": "Alexei Stukov (Ghost)", "hp": 1400, "armor": 3, "damage": 200, "bonus": 14}]},
+    {"id": "rider", "pad": [74, 60], "lab": [74, 53], "stages": [
+      {"unit": "Terran Vulture", "hp": 450, "armor": 0, "damage": 58, "bonus": 4},
+      {"unit": "Jim Raynor (Vulture)", "hp": 900, "armor": 2, "damage": 110, "bonus": 8},
+      {"unit": "Alan Schezar (Goliath)", "hp": 1700, "armor": 4, "damage": 100, "bonus": 7}]},
+    {"id": "medic", "pad": [70, 62], "lab": [71, 82], "support": {"xp": 16, "stages": [1]}, "stages": [
+      {"unit": "Terran Medic", "hp": 450, "armor": 1},
+      {"unit": "Terran Firebat", "hp": 1000, "armor": 3, "damage": 58, "bonus": 4},
+      {"unit": "Gui Montag (Firebat)", "hp": 1800, "armor": 5, "damage": 130, "bonus": 8}]},
+    {"id": "bat", "pad": [58, 62], "lab": [57, 82], "stages": [
+      {"unit": "Zerg Mutalisk", "hp": 420, "armor": 0, "damage": 34, "bonus": 3},
+      {"unit": "Kukulza (Mutalisk)", "hp": 850, "armor": 2, "damage": 70, "bonus": 6},
+      {"unit": "Kukulza (Guardian)", "hp": 1500, "armor": 4, "damage": 130, "bonus": 10}]}
+  ],
+  "text": {
+    "title": "\u0004얼음강 \u000F탈출",
+    "description": "섬에 추락한 채굴선을 고쳐라\n배터리 {disks}개를 빼앗으면 승리\n1~5인 협동",
+    "forces": {"people": "채굴단", "foes": "프로토스"},
+    "names": {"ship": "채굴선", "chooser": "광부", "lab": "연구소", "disk": "배터리", "Protoss Gateway": "게이트웨이", "Protoss Nexus": "넥서스",
+              "Protoss Pylon": "파일런", "Protoss Photon Cannon": "캐논", "Protoss Cybernetics Core": "코어", "Protoss Assimilator": "어시밀레이터",
+              "Terran Supply Depot": "보급고", "Terran Siege Tank (Tank Mode)": "수비 탱크"},
+    "classes": {
+      "claw": {"name": "야수", "hint": "발이 빠르고 마지막에 토라스크가 됩니다. 붙어서 싸우세요."},
+      "gun": {"name": "총병", "hint": "질럿이 붙기 전에 쏘세요. 드라군은 하나씩 상대하세요."},
+      "sniper": {"name": "저격수", "hint": "사거리가 가장 깁니다. 큰 적과 건물에는 약합니다."},
+      "rider": {"name": "오토바이", "hint": "가장 빠릅니다. 쏘고 빠지기를 되풀이하세요."},
+      "medic": {"name": "구급대원", "hint": "처음에는 섬에 남으세요. 경험치가 저절로 오르고 진화하면 불을 뿜습니다."},
+      "bat": {"name": "비행사", "hint": "강을 넘어 다닙니다. 캐논과 드라군을 조심하고, 배터리는 못 집습니다."}
+    },
+    "bases": {
+      "ford_w": {"name": "서쪽 여울", "hint": "질럿만 나옵니다. 첫 사냥은 여기서 하세요."},
+      "ford_s": {"name": "남쪽 여울", "hint": "질럿이 더 많습니다. 뒤로 빠지며 싸우세요."},
+      "ford_e": {"name": "동쪽 여울", "hint": "드라군이 섞여 있습니다. 진화하고 오면 편합니다."},
+      "north": {"name": "북쪽 요새", "hint": "배터리가 있습니다. 파일런을 부수면 둘레 캐논이 꺼집니다."},
+      "nw": {"name": "북서쪽 요새", "hint": "배터리가 있습니다. 드라군이 지킵니다. 방어를 올리고 오세요."},
+      "sw": {"name": "남서쪽 요새", "hint": "배터리가 있습니다. 질럿을 먼저 끌어내 잡으세요."},
+      "ne": {"name": "북동쪽 요새", "hint": "배터리가 있습니다. 아콘이 나옵니다."},
+      "se": {"name": "남동쪽 요새", "hint": "배터리가 있습니다. 아콘만 나오는 가장 센 곳입니다."}
+    },
+    "board": "\u000F점수",
+    "briefing": [
+      "채굴선이 얼음강 섬에 추락했습니다.\n배터리 {disks}개를 프로토스가 가져갔습니다.",
+      "여울을 건너 프로토스를 잡으세요.\n점수 {every}점마다 강화 한 번, {evolve}점에 진화합니다.",
+      "섬에 돌아오면 체력이 찹니다.\n한 번 죽으면 끝이니 무리하지 마세요."
+    ],
+    "intro": "\u000F비콘에 올라가 직업을 고르세요. \u0004먼저 고른 사람이 임자입니다.\n{seconds}초 안에 안 고르면 알아서 정해집니다.",
+    "goal_choose": "직업을 고르세요\n{classes}",
+    "picked": "\u000F{name}\u0004 선택! {hint}",
+    "first": "\u000F사냥 시작! \u0004쉬운 곳은 {easy}입니다.\n체력이 줄면 섬으로 돌아오세요.",
+    "goal": "배터리 {disks}개를 빼앗으면 승리\n- 배터리는 넥서스가 있는 요새마다 하나씩 있습니다. 올라가면 채굴선으로 보내집니다.\n- 점수 {every}점마다 강화 한 번 (채굴선 오른쪽 아래)\n- 점수 {evolve}점에 진화\n- 게이트웨이나 넥서스를 부수면 그곳은 끝입니다.\n- 다시 살아나지 않습니다.",
+    "upgrade": "\u0004연구소가 열렸습니다. 이 자리를 벗어나면 닫힙니다.\n공격과 방어를 골라 올리세요.",
+    "point": "\u000F강화 한 번 더! \u0004({count}/{points}) 섬에 돌아가 올리세요.",
+    "evolved": "\u000F{name|으로} 진화했습니다!",
+    "enter": "\u0004여기는 {name}. 나오는 적: {foe}\n{hint}",
+    "nest_down": "\u000F{name} {nest} 파괴! 적이 더 안 나옵니다.",
+    "disk": "\u000F배터리 {done}/{disks} \u0004확보. 이제 {left}개만 더 찾으세요.",
+    "raid": "\u0008프로토스가 강을 건너 섬으로 옵니다.",
+    "wings": "\u0004땅에 남은 사람이 없습니다. 이제 비행사도 배터리를 집을 수 있습니다.",
+    "helper": "\u0004{post|이} {least}개 넘게 서 있는 동안 1초에 {xp}점씩 받습니다.",
+    "out": "\u0008쓰러졌습니다. 동료가 배터리를 다 모으면 같이 이깁니다.",
+    "won": "\u000F채굴선이 떠오릅니다. 승리!",
+    "lost": "\u0008아무도 남지 않았습니다. 진화하기 전에는 요새에 가지 마세요."
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "cache", "box": [30, 34, 33, 37]}],
+  "units": [{"unit": "Uraj Crystal", "at": [31, 35], "owner": 7, "invincible": true}]
+}
