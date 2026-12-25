@@ -1,0 +1,20 @@
+{
+  "_": "examples/desert.json 위에 얹는 예. 캐릭터 하나, 구역 하나, 회복 샘 하나를 더한다. --extra 로 준다. 회복 샘의 트리거는 desert-more.txt 에 있다.",
+  "design": {
+    "characters+": [{"name": "번개 비행사", "stars": 3, "unit": "Tom Kazansky (Wraith)", "note": "날아다니고 숨을 수 있습니다. 하늘도 때립니다.", "hp": 0.85}],
+    "ground+": [
+      {"on": "Dirt", "blobs": [[99, 86, 11, 6]]},
+      {"on": "Dirt", "path": [[80, 81], [90, 85], [99, 86]], "width": 9},
+      {"on": "Dried Mud", "blobs": [[99, 87, 6, 3]]}
+    ],
+    "enemies": {"well": {"unit": "Zerg Queen's Nest", "hp": 45000, "armor": 60}},
+    "names": {"well": "도적 우물"},
+    "regions+": [
+      {"before": "wasps", "id": "oasis", "name": "숨은 오아시스", "zone": [88, 79, 24, 14], "target": {"role": "well", "at": [105, 86]},
+       "groups": [{"at": [92, 85], "mobs": {"bandit": 8, "eye": 1}}, {"at": [99, 86], "mobs": {"rhino": 3, "bandit": 4}}],
+       "home": [103, 83], "bonus": {"gold": 15000}}
+    ]
+  },
+  "locations": {"spring": [42, 42, 4, 4]},
+  "units": [{"unit": "Khaydarin Crystal Formation", "x": 44, "y": 40}]
+}

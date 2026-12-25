@@ -1,0 +1,175 @@
+{
+  "concept": "랜덤으로 뽑은 용병을 키워서, 갈래길로 이어진 사막을 밀고 들어가 도적 두목을 잡는다.",
+  "choices": ["약한 용병 둘을 합쳐 볼까, 머릿수를 지킬까", "미네랄을 업그레이드에 쓸까, 뽑기권에 쓸까", "한 무리만 더 잡을까, 죽기 전에 돌아가 회복하고 환전할까"],
+  "title": "사막 용병 키우기",
+  "description": "랜덤으로 뽑은 용병을 키워 도적 두목을 잡으세요! ({players}인용)",
+  "noun": "용병", "currency": "미네랄", "gold": "골드",
+  "forces": {"players": "용병단", "foes": "도적단"},
+  "players": 6,
+
+  "map": {"size": [128, 96], "tileset": "Desert", "void": "Tar", "seed": 11, "decor": {"density": 1.0, "void": 0.2}},
+  "ground": [
+    {"on": "Dirt", "blobs": [[107, 48, 18, 11], [101, 60, 8, 5], [114, 29, 14, 13]]},
+    {"on": "Dirt", "path": [[92, 48], [80, 50], [70, 46]], "width": 10},
+    {"on": "Dirt", "blobs": [[69, 46, 13, 11], [66, 18, 15, 10], [70, 78, 15, 10], [40, 70, 14, 12], [35, 22, 14, 12], [15, 46, 11, 15]]},
+    {"on": "Dirt", "path": [[70, 40], [76, 30], [68, 20]], "width": 9},
+    {"on": "Dirt", "path": [[66, 50], [60, 62], [68, 76]], "width": 9},
+    {"on": "Dirt", "path": [[60, 80], [50, 82], [40, 72]], "width": 9},
+    {"on": "Dirt", "path": [[56, 18], [48, 12], [36, 20]], "width": 9},
+    {"on": "Dirt", "path": [[30, 26], [20, 31], [16, 42]], "width": 11},
+    {"on": "Dirt", "path": [[34, 66], [22, 66], [16, 52]], "width": 9},
+    {"on": "Dirt", "path": [[38, 28], [44, 44], [40, 62]], "width": 8},
+    {"on": "Dirt", "blobs": [[116, 70, 10, 5]]},
+    {"on": "Dried Mud", "blobs": [[106, 50, 11, 6], [66, 17, 9, 5], [38, 74, 8, 5], [82, 50, 5, 4], [44, 44, 4, 6]]},
+    {"on": "Sand Dunes", "blobs": [[68, 47, 7, 5], [74, 80, 7, 4], [31, 20, 7, 6], [15, 40, 6, 5], [61, 62, 4, 4], [116, 70, 6, 3]]},
+    {"on": "Rocky Ground", "blobs": [[60, 14, 5, 3], [78, 72, 5, 4], [46, 66, 4, 4], [40, 28, 5, 4], [8, 58, 4, 4], [94, 56, 4, 3], [76, 30, 4, 4], [54, 72, 4, 3], [22, 66, 4, 3]]},
+    {"on": "Tar", "blobs": [[62, 41, 3, 2.5], [73, 14, 3, 2], [64, 85, 3, 2], [32, 77, 3, 2.5], [29, 13, 3, 2]]}
+  ],
+
+  "base": {
+    "places": {
+      "camp": [88, 18, 40, 46], "front": [82, 47, 5, 5],
+      "arrive": [104, 48, 4, 4], "heal": [97, 46, 5, 4], "aside": [108, 54, 4, 3],
+      "bank": [113, 44, 4, 3], "buy": [116, 50, 4, 3], "merge": [101, 54, 4, 3], "jump": [95, 52, 4, 3],
+      "gift1": [98, 41, 2, 2], "gift2": [101, 40, 2, 2], "gift3": [104, 40, 2, 2], "gift4": [107, 40, 2, 2], "gift5": [110, 40, 2, 2], "gift6": [113, 40, 2, 2],
+      "tickets": [109, 68, 5, 4], "draw": [119, 68, 4, 3]
+    },
+    "shops": [[104, 21], [115, 21], [104, 26], [115, 26], [104, 31], [115, 31]], "shop_size": [11, 5],
+    "guards": [{"unit": "Protoss Photon Cannon", "at": [93, 44], "damage": 150}, {"unit": "Protoss Pylon", "at": [96, 43]},
+               {"unit": "Protoss Photon Cannon", "at": [92, 54], "damage": 150}, {"unit": "Protoss Pylon", "at": [93, 51]}]
+  },
+
+  "start": {"draw": 2, "ore": 0},
+  "tickets": {"draw": "Terran Civilian", "rare": "Scantid (Desert Critter)"},
+  "odds": {
+    "draw": [{"w": 64, "stars": 1}, {"w": 50, "stars": 2}, {"w": 8, "give": "rare", "n": 1}, {"w": 6, "give": "draw", "n": 2}],
+    "rare": [{"w": 24, "stars": 2}, {"w": 92, "stars": 3}, {"w": 12, "stars": 4}]
+  },
+  "unique_from": 3,
+  "merge": {
+    "2": {"win": [{"w": 76, "stars": 2}], "lose": [{"w": 40, "stars": 1}, {"w": 12, "give": "draw", "n": 1}]},
+    "3": {"win": [{"w": 52, "stars": 2}, {"w": 20, "stars": 3}], "lose": [{"w": 40, "stars": 1}, {"w": 16, "give": "draw", "n": 1}]},
+    "4": {"win": [{"w": 64, "stars": 3}, {"w": 8, "give": "rare", "n": 1}], "lose": [{"w": 40, "stars": 2}, {"w": 16, "give": "draw", "n": 2}]},
+    "5": {"win": [{"w": 48, "stars": 3}, {"w": 18, "stars": 4}], "lose": [{"w": 44, "stars": 2}, {"w": 18, "give": "draw", "n": 2}]},
+    "6": {"win": [{"w": 68, "stars": 4}], "lose": [{"w": 24, "stars": 2}, {"w": 36, "give": "rare", "n": 1}]},
+    "7": {"win": [{"w": 72, "stars": 4}], "lose": [{"w": 28, "stars": 3}, {"w": 28, "give": "rare", "n": 1}]},
+    "8": {"win": [{"w": 80, "stars": 4}], "lose": [{"w": 48, "give": "rare", "n": 2}]}
+  },
+
+  "grades": [
+    {"hp": 500, "dps": 60, "armor": 0, "color": "\\x02"},
+    {"hp": 850, "dps": 100, "armor": 2, "color": "\\x03"},
+    {"hp": 1500, "dps": 180, "armor": 5, "color": "\\x11"},
+    {"hp": 2700, "dps": 330, "armor": 10, "color": "\\x08"}
+  ],
+  "melee_hp": 1.5,
+  "characters": [
+    {"name": "소총수", "stars": 1, "unit": "Terran Marine", "note": "멀리서 쏩니다. 공중도 때립니다."},
+    {"name": "칼잡이", "stars": 1, "unit": "Protoss Zealot", "note": "튼튼합니다. 앞에 세우세요."},
+    {"name": "오토바이", "stars": 1, "unit": "Terran Vulture", "note": "빠르고 마인을 심습니다. 큰 적에게는 약합니다."},
+    {"name": "불꽃병", "stars": 1, "unit": "Terran Firebat", "note": "붙어서 여러 마리를 태웁니다. 큰 적에게는 약합니다."},
+    {"name": "쌍권총", "stars": 2, "unit": "Terran Goliath", "note": "땅도 하늘도 잘 때립니다."},
+    {"name": "거미 로봇", "stars": 2, "unit": "Protoss Dragoon", "note": "큰 적을 잘 잡습니다. 공중도 때립니다."},
+    {"name": "하늘 정찰병", "stars": 2, "unit": "Terran Wraith", "note": "날아다니고 숨을 수 있습니다. 몸은 약합니다.", "hp": 0.8},
+    {"name": "저격수", "stars": 2, "unit": "Terran Ghost", "note": "멀리서 쏘고 숨을 수 있습니다."},
+    {"name": "대포차", "stars": 2, "unit": "Terran Siege Tank (Tank Mode)", "note": "큰 적을 아주 잘 잡습니다. 공중은 못 때립니다.", "power": 1.2},
+    {"name": "불사신", "stars": 3, "unit": "Fenix (Zealot)", "note": "기지 밖에서 실드가 계속 찹니다.", "skill": {"type": "shield", "every": 20}},
+    {"name": "대장장이", "stars": 3, "unit": "Alan Schezar (Goliath)", "note": "환전할 때 미네랄을 1.5배로 받습니다.", "skill": {"type": "greed", "percent": 150}},
+    {"name": "폭풍술사", "stars": 3, "unit": "Tassadar (Templar)", "note": "사이오닉 스톰을 씁니다. 마나가 빨리 찹니다.", "skill": {"type": "energy", "every": 30, "percent": 100}},
+    {"name": "조련사", "stars": 3, "unit": "Sarah Kerrigan (Ghost)", "note": "기지 밖에서 사냥개를 부릅니다.", "power": 0.9,
+     "skill": {"type": "summon", "unit": "Zerg Drone", "name": "사냥개", "count": 1, "every": 15, "cap": 3, "hp": 500, "damage": 60, "armor": 5}},
+    {"name": "하늘 요새", "stars": 4, "unit": "Terran Battlecruiser", "note": "날아다니고 야마토 포를 쏩니다."},
+    {"name": "번개 거인", "stars": 4, "unit": "Protoss Archon", "note": "옆에 있는 적까지 같이 때립니다."},
+    {"name": "대포왕", "stars": 4, "unit": "Edmund Duke (Tank Mode)", "note": "큰 적을 제일 잘 잡습니다. 공중은 못 때립니다."}
+  ],
+  "lanes": {"infantry": "보병", "vehicle": "메카닉", "ship": "공중", "ground": "토스"},
+
+  "upgrade": {"price": 10, "step": 3, "seconds": 3, "levels": 32, "bonus": 0.092},
+  "bank": {"gold": 1000, "ore": 100, "bulk": [10000, 1100]},
+  "prices": {"draw": 1000, "jump": 100, "gift": 500},
+  "rewards": [
+    {"when": {"kills": ["puppy", 60]}, "give": {"draw": 1}, "why": "{puppy} 60마리"},
+    {"when": {"kills": ["puppy", 300]}, "give": {"draw": 1}, "why": "{puppy} 300마리"},
+    {"when": {"all_kills": 800}, "give": {"rare": 1}, "why": "모두 800마리"},
+    {"when": {"gold": 20000}, "give": {"rare": 1}, "why": "{gold} 20000 모으기"},
+    {"when": {"ore": 1500}, "give": {"draw": 2}, "why": "{currency} 1500 모으기"}
+  ],
+
+  "hp_percent": [10, 21, 38, 58, 78, 98],
+  "enemies": {
+    "puppy": {"unit": "Zerg Zergling", "hp": 700, "damage": 13},
+    "dog": {"unit": "Devouring One (Zergling)", "hp": 1500, "damage": 28, "armor": 8},
+    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 2700, "damage": 46, "armor": 18},
+    "cobra": {"unit": "Zerg Hydralisk", "hp": 1400, "damage": 42, "armor": 12},
+    "bandit": {"unit": "Jim Raynor (Marine)", "hp": 3800, "damage": 80, "armor": 42},
+    "wasp": {"unit": "Zerg Mutalisk", "hp": 5500, "damage": 200, "armor": 220},
+    "rhino": {"unit": "Zerg Ultralisk", "hp": 9500, "damage": 170, "armor": 150},
+    "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 770, "armor": 250},
+    "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 70},
+    "eye": {"unit": "Zerg Spore Colony", "hp": 7000, "damage": 90, "armor": 30},
+    "pit": {"unit": "Zerg Creep Colony", "hp": 27000, "armor": 25},
+    "hole": {"unit": "Zerg Hydralisk Den", "hp": 44800, "armor": 58},
+    "kennel": {"unit": "Zerg Spawning Pool", "hp": 18400, "armor": 12},
+    "eggs": {"unit": "Zerg Defiler Mound", "hp": 29600, "armor": 60},
+    "store": {"unit": "Infested Command Center", "hp": 42100, "armor": 56},
+    "hive": {"unit": "Zerg Greater Spire", "hp": 83000, "armor": 190},
+    "cage": {"unit": "Zerg Ultralisk Cavern", "hp": 60000, "armor": 165}
+  },
+  "regions": [
+    {"id": "dogs", "name": "들개 언덕", "zone": [56, 34, 28, 26], "target": {"role": "kennel", "at": [61, 48]},
+     "groups": [{"at": [76, 51], "mobs": {"dog": 6}}, {"at": [71, 41], "mobs": {"dog": 8}}, {"at": [66, 52], "mobs": {"dog": 10}}],
+     "nests": [{"role": "pit", "mob": "puppy", "at": [72, 54], "out": [78, 48], "every": 6, "count": 4, "cap": 24, "march": true}],
+     "bonus": {"gold": 5000, "draw": 1}},
+    {"id": "snakes", "name": "독사 구덩이", "zone": [50, 6, 34, 24], "target": {"role": "eggs", "at": [59, 20]},
+     "groups": [{"at": [75, 28], "mobs": {"dog": 7}}, {"at": [70, 21], "mobs": {"snake": 10}}, {"at": [64, 13], "mobs": {"snake": 14, "dog": 6, "eye": 1}}],
+     "home": [79, 20], "jump": [73, 24], "bonus": {"gold": 12000}},
+    {"id": "store", "name": "도적 창고", "zone": [54, 66, 34, 24], "target": {"role": "store", "at": [78, 79]},
+     "groups": [{"at": [61, 63], "mobs": {"snake": 10}}, {"at": [68, 73], "mobs": {"bandit": 10, "tower": 1}}, {"at": [72, 79], "mobs": {"bandit": 11, "eye": 1}}],
+     "nests": [{"role": "hole", "mob": "cobra", "at": [59, 77], "out": [63, 74], "every": 10, "count": 3, "cap": 15}],
+     "ambush": {"at": [62, 68, 12, 5], "from": [77, 73], "mobs": {"bandit": 6}},
+     "home": [82, 80], "jump": [66, 76], "bonus": {"gold": 15000, "draw": 1}},
+    {"id": "wasps", "name": "말벌 절벽", "zone": [20, 6, 32, 32], "target": {"role": "hive", "at": [27, 18]},
+     "groups": [{"at": [49, 13], "mobs": {"snake": 15, "bandit": 5}}, {"at": [40, 17], "mobs": {"wasp": 10}}, {"at": [34, 21], "mobs": {"wasp": 8, "bandit": 14, "tower": 2, "eye": 1}}],
+     "home": [44, 24], "jump": [41, 22], "bonus": {"gold": 25000}},
+    {"id": "rhinos", "name": "코뿔소 골짜기", "zone": [26, 58, 30, 28], "target": {"role": "cage", "at": [35, 71]},
+     "groups": [{"at": [50, 81], "mobs": {"bandit": 18, "tower": 2}}, {"at": [43, 74], "mobs": {"rhino": 4}}, {"at": [39, 64], "mobs": {"rhino": 6, "bandit": 8, "eye": 1}}],
+     "ambush": {"at": [40, 74, 10, 8], "from": [48, 68], "mobs": {"rhino": 2}},
+     "home": [49, 72], "jump": [44, 79], "bonus": {"gold": 25000, "rare": 1}},
+    {"id": "chief", "name": "두목의 요새", "zone": [3, 30, 26, 36], "target": {"role": "chief", "at": [12, 47]},
+     "groups": [{"at": [21, 32], "mobs": {"wasp": 14, "bandit": 10}}, {"at": [24, 65], "mobs": {"rhino": 8, "bandit": 10}}, {"at": [16, 39], "mobs": {"rhino": 5, "tower": 3, "eye": 1}}, {"at": [17, 55], "mobs": {"rhino": 10, "tower": 3, "eye": 1}}],
+     "home": [21, 47]}
+  ],
+
+  "names": {
+    "draw_ticket": "뽑기권", "rare_ticket": "고급 뽑기권",
+    "pad_draw": "뽑기", "pad_merge": "합치기", "pad_bank": "환전 ({bank_gold} {gold} = {bank_ore} {currency})", "pad_buy": "{draw_ticket} 사기 ({draw_price})",
+    "pad_jump": "순간이동 ({jump_price})", "pad_home": "기지로 돌아가기", "healer": "여기서 회복", "weapon_shop": "업그레이드", "annex": "업그레이드에 필요한 건물",
+    "puppy": "새끼 들개", "dog": "들개", "snake": "독사", "cobra": "코브라", "bandit": "도적", "wasp": "말벌", "rhino": "코뿔소", "chief": "도적 두목",
+    "tower": "가시탑", "eye": "감시탑", "pit": "들개 구덩이", "hole": "코브라 구덩이", "kennel": "들개 굴", "eggs": "독사 알집", "store": "도적 창고", "hive": "말벌집", "cage": "코뿔소 우리"
+  },
+  "objectives": "{draw_ticket:을} 뽑기 비콘에 올리면 {noun:이} 랜덤으로 나옵니다.\n적을 잡으면 {gold:이} 쌓입니다. 기지에서 {currency:으로} 바꿔 업그레이드하세요.\n둘을 합치면 더 좋은 {noun:이} 나올 수도, 꽝일 수도 있습니다.\n죽은 {noun:은} 돌아오지 않습니다. 위험하면 기지로 돌아와 회복하세요.\n{goals}곳을 모두 부수면 이깁니다.",
+  "briefing": [
+    "랜덤으로 뽑은 {noun:을} 키워서 도적 두목을 잡는 맵입니다.",
+    "{draw_ticket} {start}장으로 시작합니다. 뭐가 나올지는 운입니다.",
+    "처음에는 기지 앞에서 새끼 들개를 잡아 {gold:을} 모으세요.",
+    "한 번 죽은 {noun:은} 다시 안 나옵니다. 아껴 쓰세요!"
+  ],
+  "texts": {
+    "intro": "\\x03{draw_ticket:을}\\x02 옆에 있는 비콘에 올리세요. {noun:이} 랜덤으로 나옵니다.",
+    "got": "{stars} {name}\\x02 ({lane}) 등장! {note}",
+    "news": "\\x04{seat}번\\x02 님이 {stars} {name:을}\\x02 뽑았습니다!",
+    "gift": "\\x11대박!\\x02 {ticket:이} {n}장 나왔습니다.",
+    "win_merge": "\\x11합치기 성공!\\x02", "lose_merge": "\\x07합치기 실패...\\x02",
+    "merge_hint": "합치기: \\x03둘\\x02을 올려야 합니다. 꽝이 나올 수도 있습니다.",
+    "bank_poor": "{gold:이} 부족합니다. {bank_gold}부터 바꿀 수 있습니다.",
+    "buy_done": "{draw_ticket:을} 샀습니다. 뽑기 비콘에 올리세요.", "buy_poor": "{currency:이} 부족합니다 ({price} 필요).",
+    "jump_done": "\\x03{region:으로}\\x02 순간이동했습니다. 적이 바로 옆에 있습니다!", "jump_poor": "{currency:이} 부족합니다 ({price} 필요).",
+    "gift_done": "{seat}번 님에게 {amount} {currency:을} 보냈습니다.",
+    "revive": "\\x07전부 죽었습니다.\\x02 {draw_ticket} 한 장을 드립니다. 이번이 마지막입니다!",
+    "out": "\\x07전부 죽었습니다.\\x02 남은 사람들을 응원해 주세요.",
+    "ambush": "\\x07매복입니다!\\x02 {region}에 숨어 있던 적이 나옵니다.",
+    "clear": "\\x11{target:을} 부쉈습니다!\\x02 전원 {bonus}", "left": "남은 곳: \\x03{left}\\x02",
+    "win": "\\x11도적 두목을 잡았습니다! 승리!", "lose": "\\x07모두 쓰러졌습니다. 패배...",
+    "reward": "\\x11보상!\\x02 {why} 달성: {prize}", "board": "골드"
+  }
+}

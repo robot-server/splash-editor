@@ -1,8 +1,0 @@
-{
-  "_": "더 얹기 예 2의 자리: 돈을 내고 바로 체력을 채우는 비콘. healer.txt 와 함께 쓴다.",
-  "locations": {"clinic": [79, 38, 3, 3]},
-  "units": [
-    {"unit": "Protoss Beacon", "x": 80.5, "y": 39.5, "invincible": false},
-    {"unit": "Terran Medic", "x": 83, "y": 39.5}
-  ]
-}
