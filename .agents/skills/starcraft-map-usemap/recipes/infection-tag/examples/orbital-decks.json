@@ -1,0 +1,137 @@
+{
+  "concept": "우주에 떠 있는 정거장 갑판 아홉 곳. 가운데 광장을 갑판이 고리처럼 둘러싸고, 맞은편 끝끼리는 순간이동기로 바로 이어진다.",
+  "size": [96, 64],
+  "ground": {
+    "tileset": 1,
+    "wall": 2,
+    "floor": 3,
+    "mat": 4,
+    "patches": [
+      {"rect": [44, 28, 8, 8], "terrain": 4},
+      {"rect": [66, 5, 10, 3], "terrain": 4},
+      {"rect": [12, 51, 12, 4], "terrain": 4},
+      {"rect": [8, 6, 8, 3], "terrain": 11}
+    ],
+    "block": "6000"
+  },
+  "rooms": [
+    {"name": "중앙 광장", "rects": [[42, 21, 12, 22], [34, 27, 28, 10]]},
+    {"name": "관측 갑판", "rects": [[30, 4, 26, 9]], "cut": 3},
+    {"name": "하역장", "rects": [[38, 50, 23, 9]], "cut": 3, "floor": 4},
+    {"name": "통신실", "rects": [[4, 4, 19, 8], [4, 12, 9, 6]]},
+    {"name": "온실", "rects": [[5, 24, 11, 17], [16, 31, 9, 10]], "floor": 11},
+    {"name": "화물 갑판", "rects": [[5, 48, 23, 11]], "cut": 3},
+    {"name": "정비 갑판", "rects": [[63, 4, 27, 7], [80, 11, 10, 6]]},
+    {"name": "선원 숙소", "rects": [[69, 24, 20, 8], [78, 32, 11, 8]]},
+    {"name": "탈출선 부두", "rects": [[74, 46, 8, 14], [82, 52, 8, 8]], "floor": 11}
+  ],
+  "doors": [
+    {"a": {"at": [48, 19], "wall": "N"}, "b": {"at": [40, 14], "wall": "S"}},
+    {"a": {"at": [46, 44], "wall": "S"}, "b": {"at": [56, 48], "wall": "N"}},
+    {"a": {"at": [32, 30], "wall": "W"}, "b": {"at": [26, 37], "wall": "E"}},
+    {"a": {"at": [63, 34], "wall": "E"}, "b": {"at": [67, 27], "wall": "W"}},
+    {"a": {"at": [28, 8], "wall": "W"}, "b": {"at": [24, 6], "wall": "E"}},
+    {"a": {"at": [57, 8], "wall": "E"}, "b": {"at": [61, 8], "wall": "W"}},
+    {"a": {"at": [8, 19], "wall": "S"}, "b": {"at": [12, 22], "wall": "N"}},
+    {"a": {"at": [21, 42], "wall": "S"}, "b": {"at": [14, 46], "wall": "N"}},
+    {"a": {"at": [29, 54], "wall": "E"}, "b": {"at": [36, 53], "wall": "W"}},
+    {"a": {"at": [62, 54], "wall": "E"}, "b": {"at": [72, 56], "wall": "W"}},
+    {"a": {"at": [78, 44], "wall": "N"}, "b": {"at": [83, 41], "wall": "S"}},
+    {"a": {"at": [74, 22], "wall": "N"}, "b": {"at": [85, 18], "wall": "S"}},
+    {"a": {"at": [2, 8], "wall": "W", "say": "순간이동기를 타고 통신실로 왔습니다."}, "b": {"at": [91, 56], "wall": "E", "say": "순간이동기를 타고 탈출선 부두로 왔습니다."}},
+    {"a": {"at": [91, 7], "wall": "E", "say": "순간이동기를 타고 정비 갑판으로 왔습니다."}, "b": {"at": [3, 53], "wall": "W", "say": "순간이동기를 타고 화물 갑판으로 왔습니다."}}
+  ],
+  "starts": [[44, 30], [48, 30], [52, 30], [44, 35], [48, 35], [52, 35]],
+  "nest": [12, 55],
+  "scenery": [
+    {"unit": "Terran Starport", "at": [88, 5], "name": "멈춘 격납기"},
+    {"unit": "Protoss Pylon", "at": [5, 25], "name": "인공 태양"},
+    {"unit": "Terran Comsat Station", "at": [20, 4], "name": "통신 장비"},
+    {"unit": "Terran Supply Depot", "at": [12, 49], "name": "화물 상자"},
+    {"unit": "Protoss Shield Battery", "at": [82, 25], "name": "충전기"}
+  ],
+  "runner": {"unit": "Terran Marine", "name": "승무원", "hp": 600, "damage": 70},
+  "forms": [
+    {"unit": "Infested Kerrigan (Infested Terran)", "name": "기생된 승무원", "catches": 0, "hp": 3400, "damage": 110, "say": ""},
+    {"unit": "Protoss Zealot", "name": "딱딱해진 숙주", "catches": 2, "hp": 5000, "damage": 110, "say": "{노랑}둘을 잡아 몸이 딱딱해졌습니다! {기본}총에 더 오래 버팁니다."},
+    {"unit": "Fenix (Zealot)", "name": "완성된 숙주", "catches": 3, "hp": 4600, "damage": 90, "say": "{노랑}셋을 잡아 다 자랐습니다! {기본}이제 승무원보다 훨씬 빠릅니다."}
+  ],
+  "blockers": [
+    {"unit": "Protoss Dragoon", "name": "멈춘 경비 로봇", "hp": 1900, "armor": 20},
+    {"unit": "Zerg Ultralisk", "name": "얼어붙은 괴수", "hp": 2500, "armor": 30}
+  ],
+  "numbers": {"scatter": 20, "survive": 330},
+  "alone_upto": 2,
+  "alone": [
+    {"at": 0, "form": 0},
+    {"at": 230, "form": 1}
+  ],
+  "hunter": {"remember": 1, "wander": 9, "clue": 4},
+  "text": {
+    "title": "{연두}우주 정거장 기생 술래잡기",
+    "description": "승무원 한 명 몸에 기생체가 들어 있습니다. 구조선이 올 때까지 닿지 말고 도망치세요. 1~6인.",
+    "crew": "승무원",
+    "infected": "숙주",
+    "leaderboard": "남은 승무원",
+    "objectives": "{초록}승무원{기본}: 구조선이 올 때까지 숙주에게 닿지 마세요. 남은 시간은 위에 나옵니다.|갑판 가장자리의 출입구로 들어가면 다른 갑판으로 넘어갑니다. 숙주도 똑같이 넘어옵니다.|경비 로봇과 괴수는 곁에 있으면 움직일 수 있습니다. 출입구 앞에 세워 숙주를 막으세요.|숙주를 총으로 쏴서 모두 죽이면 그 자리에서 이깁니다.||{빨강}숙주{기본}: 구조선이 오기 전에 승무원을 모두 숙주로 만드세요.|{진화1}명을 잡으면 단단해지고, {진화2}명을 잡으면 빨라집니다.",
+    "briefing": [
+      "승무원 몸에 기생체가 숨어 있습니다. {준비초}초 뒤에 한 명이 숙주로 변합니다.",
+      "숙주가 되기 전에 갑판 곳곳으로 흩어지세요. 혼자 하면 컴퓨터가 숙주를 맡습니다.",
+      "숙주에게 닿은 사람은 바로 숙주가 됩니다. 구조선은 그 뒤 {버틸초}초가 지나야 옵니다.",
+      "출입구 옆에 로봇이나 괴수가 있으면 앞에 세워 두고 달아나세요."
+    ],
+    "messages": {
+      "start": "{연두}{준비초}초 뒤 한 명이 숙주로 변합니다. {기본}멀리 흩어지세요.",
+      "hide": "갑판 가장자리의 출입구로 들어가면 다른 갑판으로 넘어갑니다.",
+      "go": "{빨강}숙주가 나타났습니다! {기본}구조선이 올 때까지 {버틸초}초 버티세요.",
+      "picked": "{빨강}당신이 첫 숙주입니다. {기본}승무원을 쫓아가 닿으세요. 모두 잡으면 이깁니다.",
+      "caught": "{빨강}숙주가 됐습니다! {기본}이제 승무원을 쫓으세요.",
+      "got": "{초록}승무원을 잡았습니다!",
+      "borrow": "곁에 있으면 이 유닛을 움직일 수 있습니다. {노랑}출입구 앞에 세워 두면 숙주가 못 지나갑니다.",
+      "left": "{연두}승무원이 {수}명 남았습니다.",
+      "last_one": "{빨강}마지막 승무원 한 명!",
+      "minute": "{연두}구조선이 1분 뒤에 옵니다.",
+      "zombie_dead": "{빨강}죽었습니다. {기본}이번 판이 끝날 때까지 지켜보세요.",
+      "more": "{빨강}컴퓨터 숙주가 또 나타났습니다! {기본}이번 것은 더 단단합니다.",
+      "win_time": "{초록}구조선이 왔습니다. 끝까지 살아남았습니다!",
+      "win_kill": "{초록}숙주를 모두 없앴습니다. 승무원 승리!",
+      "win_infected": "{초록}승무원을 모두 잡았습니다. 숙주 승리!",
+      "lose_time": "{빨강}구조선이 떠났습니다. 승무원을 놓쳤습니다.",
+      "lose_alone": "{빨강}숙주가 됐습니다. 구조선을 못 탔습니다.",
+      "lose_dead": "{빨강}죽은 뒤에 끝나서 졌습니다."
+    }
+  },
+  "sounds": {
+    "door": ["sound\\Bullet\\pshield.wav", 400],
+    "caught": ["sound\\Zerg\\Ultra\\ZUlRdy00.wav", 2000],
+    "got": ["sound\\Misc\\PRescue.wav", 1500],
+    "evolve": ["sound\\Zerg\\Zergling\\ZZeRdy00.wav", 1500],
+    "go": ["sound\\Misc\\Transmission.wav", 800],
+    "win": ["sound\\Misc\\TRescue.wav", 2000],
+    "lose": ["sound\\Zerg\\Bldg\\ZNyWht00.wav", 2000]
+  },
+  "props": [
+    {"unit": "Protoss Dragoon", "at": [49, 21]},
+    {"unit": "Zerg Ultralisk", "at": [39, 12]},
+    {"unit": "Protoss Dragoon", "at": [45, 42]},
+    {"unit": "Protoss Dragoon", "at": [34, 31]},
+    {"unit": "Protoss Dragoon", "at": [23, 38]},
+    {"unit": "Zerg Ultralisk", "at": [61, 33]},
+    {"unit": "Protoss Dragoon", "at": [30, 9]},
+    {"unit": "Protoss Dragoon", "at": [22, 5]},
+    {"unit": "Protoss Dragoon", "at": [55, 5]},
+    {"unit": "Zerg Ultralisk", "at": [9, 17]},
+    {"unit": "Protoss Dragoon", "at": [13, 24]},
+    {"unit": "Protoss Dragoon", "at": [20, 40]},
+    {"unit": "Protoss Dragoon", "at": [27, 55]},
+    {"unit": "Zerg Ultralisk", "at": [39, 52]},
+    {"unit": "Protoss Dragoon", "at": [59, 53]},
+    {"unit": "Protoss Dragoon", "at": [79, 46]},
+    {"unit": "Protoss Dragoon", "at": [82, 39]},
+    {"unit": "Zerg Ultralisk", "at": [73, 24]},
+    {"unit": "Protoss Dragoon", "at": [4, 9]},
+    {"unit": "Protoss Dragoon", "at": [89, 55]},
+    {"unit": "Protoss Dragoon", "at": [89, 6]},
+    {"unit": "Zerg Ultralisk", "at": [5, 54]}
+  ]
+}

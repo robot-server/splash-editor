@@ -1,17 +1,30 @@
 {
   "concept": "불 꺼진 지하 연구소. 방마다 문이 셋 넘게 나 있어 어디로든 새지만 어디서든 들이닥친다.",
   "size": [64, 64],
-  "ground": {"tileset": 2, "wall": 6, "floor": 3, "mat": 5, "block": "1b40", "patches": [{"rect": [49, 24, 6, 8], "terrain": 5}, {"rect": [8, 24, 20, 4], "terrain": 5}, {"rect": [30, 46, 8, 8], "terrain": 5}]},
+  "ground": {
+    "tileset": 2,
+    "wall": 6,
+    "floor": 3,
+    "mat": 5,
+    "block": "1b40",
+    "patches": [
+      {"rect": [48, 26, 6, 6], "terrain": 5},
+      {"rect": [10, 25, 18, 3], "terrain": 5},
+      {"rect": [31, 46, 6, 8], "terrain": 5},
+      {"rect": [51, 8, 4, 5], "terrain": 5},
+      {"rect": [30, 8, 4, 5], "terrain": 5}
+    ]
+  },
   "rooms": [
-    {"name": "창고", "rects": [[5, 5, 14, 11]]},
+    {"name": "창고", "rects": [[5, 5, 14, 7], [5, 12, 9, 4]]},
     {"name": "회의실", "rects": [[26, 5, 12, 11]]},
-    {"name": "발전실", "rects": [[45, 5, 13, 11]]},
+    {"name": "발전실", "rects": [[45, 5, 13, 11]], "cut": 3},
     {"name": "중앙 복도", "rects": [[5, 23, 30, 7], [27, 30, 8, 6]]},
-    {"name": "표본실", "rects": [[43, 23, 15, 12]]},
+    {"name": "표본실", "rects": [[43, 23, 15, 12]], "cut": 2},
     {"name": "숙소", "rects": [[5, 37, 14, 8]]},
-    {"name": "식당", "rects": [[27, 43, 14, 14]]},
+    {"name": "식당", "rects": [[27, 43, 14, 14]], "cut": 2},
     {"name": "전산실", "rects": [[5, 52, 15, 7]]},
-    {"name": "격납고", "rects": [[48, 43, 11, 15]]}
+    {"name": "격납고", "rects": [[48, 43, 11, 15]], "cut": 2}
   ],
   "doors": [
     {"a": {"at": [12, 17], "wall": "S"}, "b": {"at": [12, 21], "wall": "N"}},
@@ -26,23 +39,16 @@
     {"a": {"at": [31, 37], "wall": "S"}, "b": {"at": [31, 41], "wall": "N"}},
     {"a": {"at": [42, 50], "wall": "E"}, "b": {"at": [46, 50], "wall": "W"}},
     {"a": {"at": [53, 36], "wall": "S"}, "b": {"at": [53, 41], "wall": "N"}},
-    {"a": {"at": [20, 41], "wall": "E"}, "b": {"at": [25, 46], "wall": "W"}},
-    {
-      "a": {"at": [3, 10], "wall": "W", "say": "비상 통로를 지나 창고로 왔습니다."},
-      "b": {"at": [3, 55], "wall": "W", "say": "비상 통로를 지나 전산실로 왔습니다."}
-    },
-    {
-      "a": {"at": [59, 10], "wall": "E", "say": "비상 통로를 지나 발전실로 왔습니다."},
-      "b": {"at": [60, 50], "wall": "E", "say": "비상 통로를 지나 격납고로 왔습니다."}
-    }
+    {"a": {"at": [3, 10], "wall": "W", "say": "비상 통로를 지나 창고로 왔습니다."}, "b": {"at": [3, 55], "wall": "W", "say": "비상 통로를 지나 전산실로 왔습니다."}},
+    {"a": {"at": [59, 10], "wall": "E", "say": "비상 통로를 지나 발전실로 왔습니다."}, "b": {"at": [60, 50], "wall": "E", "say": "비상 통로를 지나 격납고로 왔습니다."}}
   ],
   "starts": [[14, 26], [16, 26], [18, 26], [20, 26], [22, 26], [24, 26]],
   "nest": [34, 53],
   "scenery": [
-    {"unit": "Terran Supply Depot", "at": [9, 9], "name": "보급품 더미"},
-    {"unit": "Terran Physics Lab", "at": [47, 32], "name": "표본 배양기"},
-    {"unit": "Terran Comsat Station", "at": [15, 54], "name": "서버"},
-    {"unit": "Terran Armory", "at": [38, 45], "name": "주방 설비"}
+    {"unit": "Terran Supply Depot", "at": [9, 6], "name": "보급품 더미"},
+    {"unit": "Terran Physics Lab", "at": [47, 34], "name": "표본 배양기"},
+    {"unit": "Terran Comsat Station", "at": [15, 53], "name": "서버"},
+    {"unit": "Terran Armory", "at": [38, 44], "name": "주방 설비"}
   ],
   "runner": {"unit": "Terran Marine", "name": "연구소 경비", "hp": 800, "damage": 90},
   "forms": [
@@ -55,18 +61,11 @@
       "damage": 150,
       "say": "{노랑}두 명을 감염시켜 변이했습니다! {기본}막아 둔 유닛을 훨씬 빨리 부숩니다."
     },
-    {
-      "unit": "Zerg Zergling",
-      "name": "질주 변이체",
-      "catches": 4,
-      "hp": 5500,
-      "damage": 90,
-      "say": "{노랑}네 명을 감염시켜 질주 변이체가 됐습니다! {기본}이제 대원보다 빠릅니다."
-    }
+    {"unit": "Zerg Zergling", "name": "질주 변이체", "catches": 4, "hp": 5500, "damage": 90, "say": "{노랑}네 명을 감염시켜 질주 변이체가 됐습니다! {기본}이제 대원보다 빠릅니다."}
   ],
   "blockers": [
-    {"unit": "Terran Siege Tank (Tank Mode)", "name": "고장 난 전차", "hp": 1500, "armor": 40},
-    {"unit": "Terran Goliath", "name": "정비용 골리앗", "hp": 1200, "armor": 20}
+    {"unit": "Terran Siege Tank (Tank Mode)", "name": "고장 난 전차", "hp": 2000, "armor": 35},
+    {"unit": "Terran Goliath", "name": "정비용 골리앗", "hp": 1550, "armor": 20}
   ],
   "props": [
     {"unit": "Terran Goliath", "at": [13, 15]},
@@ -86,13 +85,15 @@
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [48, 49]},
     {"unit": "Terran Goliath", "at": [52, 34]},
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [18, 42]},
-    {"unit": "Terran Siege Tank (Tank Mode)", "at": [27, 45]},
     {"unit": "Terran Goliath", "at": [5, 9]},
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [58, 49]}
   ],
   "numbers": {"scatter": 25, "survive": 300},
-  "alone": [{"at": 0, "form": 0}, {"at": 230, "form": 1}],
-  "hunter": {"remember": 0.5, "wander": 10, "clue": 6},
+  "alone": [
+    {"at": 0, "form": 0},
+    {"at": 235, "form": 1}
+  ],
+  "hunter": {"remember": 0.5, "wander": 10, "clue": 7},
   "text": {
     "title": "{빨강}지하 연구소 감염 술래잡기",
     "description": "한 명이 감염자로 바뀝니다. 닿으면 나도 감염됩니다. 시간이 끝날 때까지 도망치세요. 1~6인.",

@@ -2,7 +2,7 @@
 """설계의 난이도를 재는 모의. 게임이 아니라 근사다.
 
     python3 simulate.py 설계.json                 # 기준과 견준 결과
-    python3 simulate.py 설계.json --games 120     # 더 많이 돌려 본다
+    python3 simulate.py 설계.json --games 400     # 더 많이 돌려 본다
 
 지형을 실제로 만들어 걷는 칸을 얻고, 타일 한 칸을 단위로 대원과 술래를 움직인다. 규칙은 recipe.py 의
 트리거와 같게 적었다: 문은 나오는 칸으로 옮기고, 막은 유닛은 문 앞 한 칸을 막고, 컴퓨터 술래는 같은 방에서
@@ -23,8 +23,11 @@ SKILL = {                                          # 알아채는 데 걸리는 
     "서투름": (1.3, 0.40, 0.25, 0.25), "보통": (0.7, 0.18, 0.60, 0.55), "잘함": (0.35, 0.04, 0.90, 0.85)}
 ONE_WAY = ["숨기만", "막기만", "쏘기만", "도망만"]
 # 기준. 근거는 NOTES.md '최소 품질'
-BAND = {"서투름": (0.04, 0.45), "보통": (0.22, 0.72), "잘함": (0.55, 0.97)}
-ONE_WAY_MAX, CREW_BAND, QUIET_MAX = 0.25, (0.15, 0.85), 80
+BAND = {"서투름": (0.0, 0.45), "보통": (0.22, 0.72), "잘함": (0.55, 0.97)}
+ONE_WAY_MAX, CREW_BAND, QUIET_MAX = 0.25, (0.15, 0.85), 90
+GAMES = 160
+LASTS = 40                                         # 서투른 사람도 이만큼은 버티다 잡혀야 한다(초)
+FIRST, EARLY, EARLY_MAX = (8, 150), 30, 0.7        # 여럿일 때 첫 감염이 나는 때, 처음에 몰리는 비율
 SEED = 20
 
 
@@ -81,6 +84,14 @@ class World:
                                   key=lambda t: self.leads(t, room, key[1]))
         return self.posts[key]
 
+    def nearest(self, at, goal):
+        """겹친 칸들 가운데 goal 에 가장 가까운 칸. 트리거에서 뒤에 적은 명령이 이기는 것과 같다."""
+        order = {c: n for n, c in enumerate(self.D.hop[goal])}
+        x, y = at
+        here = [c for c, (a, b, w, h) in enumerate(self.D.cells) if a - 1 <= x <= a + w and b - 1 <= y <= b + h
+                and self.D.room_of[c] == self.room[at]]
+        return min([self.cell[at], *here], key=order.get)
+
     def dist(self, goal):
         """같은 방 안에서 goal 까지 몇 타일인지. 한 번 셈한 것은 남겨 둔다."""
         D, got = self.D, self.memo.get(goal)
@@ -122,7 +133,7 @@ class Body:
 
 class Runner(Body):
     def __init__(self, W, at, how, rng):
-        super().__init__(at, recipe.RUNNERS[W.D.runner["unit"]])
+        super().__init__(at, recipe.RUNNERS[W.D.runner["unit"]][0])
         self.how, self.alive, self.notice, self.exit = how, True, 0.0, None
         self.came, self.wary = None, 0.0          # 방금 지나온 문과, 아직 뒤를 조심하는 시간
         self.job = None                            # 막으러 가는 중: (유닛, 문)
@@ -141,6 +152,7 @@ class Zombie(Body):
         self.hp = W.D.forms[form]["hp"]
         self.goal, self.mem, self.think, self.clue, self.stuck = W.cell[at], 0.0, 99.0, 0, None
         self.aim, self.look, self.lead = at, 0.0, True
+        self.been = {}                             # 사람 술래가 방마다 마지막으로 들른 때
 
     def grow(self, W):
         forms = W.D.forms
@@ -156,13 +168,14 @@ class Game:
         self.W, self.rng, D = W, rng, W.D
         cells = list(W.near)
         # 흩어지는 시간 동안 아무 방에나 가 있다고 본다. 걸어서 갈 수 있는 거리만 고른다.
-        reach = D.n["scatter"] * recipe.RUNNERS[D.runner["unit"]] * TILE_SPEED * 0.7
+        reach = D.n["scatter"] * recipe.RUNNERS[D.runner["unit"]][0] * TILE_SPEED * 0.7
         self.runners = []
         for p in range(people):
             home = tuple(D.d["starts"][p])
             far = [t for t in cells if gap(t, home) < reach]
             self.runners.append(Runner(W, rng.choice(far), how[p % len(how)], rng))
         self.zombies, self.t, self.quiet, self.longest = [], 0.0, 0.0, 0.0
+        self.caught = []                           # 감염이 일어난 때
         self.blocks = [[tuple(p["at"]), next(b for b in D.blockers if b["unit"] == p["unit"])] for p in D.d["props"]]
         self.hp = [b["hp"] for _at, b in self.blocks]
         self.shut = {}                             # 막힌 문 -> 막은 유닛 번호
@@ -178,7 +191,7 @@ class Game:
         W, D, end = self.W, self.W.D, self.W.D.n["survive"]
         waves = D.d["alone"]
         while self.t < end:
-            if self.helped and self.waves < len(waves) and self.t >= waves[self.waves]["at"]:
+            if self.helped and self.waves < len(waves) and (self.t >= waves[self.waves]["at"] or self.solo and not self.zombies):
                 self.zombies.append(Zombie(W, tuple(D.d["nest"]), waves[self.waves]["form"]))
                 self.zombies[-1].lead = not self.waves     # 뒤에 나온 술래는 꽁무니를 쫓지 않고 다른 길로 돈다
                 self.waves += 1
@@ -245,6 +258,13 @@ class Game:
         z.mem -= STEP
         if z.mem > 0 and prey:
             z.goal = W.cell[min(prey, key=lambda r: gap(r.at, z.at)).at]
+        elif z.human:                              # 사람 술래는 쉬지 않고, 가장 오래 안 들른 옆 방으로 간다
+            room = W.room[z.at]
+            z.been[room] = self.t
+            if W.room[D.middle(z.goal)] == room:
+                near = {W.D.room_of[D.sides[i ^ 1]["cell"]] for i in W.of_room[room]}
+                pick = min(near, key=lambda r: (z.been.get(r, -1), rng.random()))
+                z.goal = D.room_of.index(pick)
         else:
             z.think += STEP * (4 if gap(z.at, D.middle(z.goal)) < 1.5 and not z.human else 1)
             if z.think >= ai["wander"]:
@@ -252,7 +272,7 @@ class Game:
                 z.goal = rng.randrange(16) % len(D.cells)
                 if z.clue >= ai["clue"] and prey:
                     z.goal, z.clue = W.cell[rng.choice(prey).at], 0
-        c = W.cell[z.at]
+        c = W.nearest(z.at, z.goal)
         nxt = D.hop[z.goal][c]
         side = D.links[c].get(nxt) if c != z.goal else None
         z.stuck = self.walk(z, D.middle(nxt) if side is None else D.sides[side]["in"])
@@ -270,11 +290,13 @@ class Game:
         r.wary -= STEP
         foes = [z for z in self.zombies if W.room[z.at] == room and z.stuck not in self.shut]
         jammed = [z for z in self.zombies if W.room[z.at] == room and z.stuck in self.shut]
-        gun = lambda z: setattr(z, "hp", z.hp - D.runner["damage"] * STEP / recipe.shot_seconds())
+        far = recipe.RUNNERS[D.runner["unit"]][2]
+        gun = lambda z: setattr(z, "hp", z.hp - max(1, D.runner["damage"] - D.forms[z.form].get("armor", 0))
+                                * STEP / recipe.shot_seconds(D.runner["unit"]))
         if r.how == "숨기만":
             return
         if r.how == "쏘기만":
-            shot = [z for z in foes + jammed if gap(z.at, r.at) <= 4.5]
+            shot = [z for z in foes + jammed if gap(z.at, r.at) <= far + 0.5]
             return gun(shot[0]) if shot else None
         if foes:
             r.notice += STEP
@@ -299,7 +321,7 @@ class Game:
                 return self.flee(r, room, jammed)
             if not r.brave:
                 return self.go(r, W.post(room, self.shut))
-            if gap(z.at, r.at) > 4:
+            if gap(z.at, r.at) > far:
                 self.go(r, D.sides[z.stuck]["mouth"])
             else:
                 gun(z)
@@ -380,6 +402,7 @@ class Game:
             for z in self.zombies:
                 if self.W.room[z.at] == self.W.room[r.at] and gap(z.at, r.at) <= 1.2 and z.hp > 0 and z.stuck not in self.shut:
                     r.alive = False
+                    self.caught.append(self.t)
                     if not self.solo:
                         z.catches += 1
                         z.grow(self.W)
@@ -393,53 +416,68 @@ def measure(W, how, people, games, seed=SEED):
     for _ in range(games):
         g = Game(W, how, people, rng)
         what, t = g.play()
-        out.append((what, t, sum(r.alive for r in g.runners), g.longest))
+        out.append({"끝": what, "초": t, "남음": sum(r.alive for r in g.runners), "조용": g.longest, "감염": g.caught})
     return out
 
 
 def rate(rows):
-    return sum(w != "감염" for w, *_ in rows) / len(rows)
+    return sum(r["끝"] != "감염" for r in rows) / len(rows)
 
 
-def judge(D, grid, games=100):
-    """기준과 견준 글과, 기준에 못 미친 까닭."""
+def judge(D, grid, games=GAMES):
+    """기준과 견준 글과, 기준에 못 미친 문제 (종류, 설계의 칸, 까닭과 고칠 방향)."""
     W, bad, line = World(D, grid), [], ["[1인] 버틴 비율"]
-    everyone = []
+    say = lambda where, why: bad.append(("난이도", where, why))
+    last = len(D.d["alone"]) - 1
+    calm = {}
     for how, (low, high) in BAND.items():
         rows = measure(W, [how], 1, games)
-        everyone += rows
+        calm[f"혼자 '{how}'"] = statistics.mean(r["조용"] for r in rows)
         got = rate(rows)
-        kills = sum(w == "처치" for w, *_ in rows) / len(rows)
+        kills = sum(r["끝"] == "처치" for r in rows) / len(rows)
         line.append(f"  {how} {got:.0%} (기준 {low:.0%}~{high:.0%}, 술래를 모두 잡은 판 {kills:.0%}, "
-                    f"잡힌 때 가운뎃값 {statistics.median([t for w, t, *_ in rows if w == '감염'] or [0]):.0f}초)")
+                    f"잡힌 때 가운뎃값 {statistics.median([r['초'] for r in rows if r['끝'] == '감염'] or [0]):.0f}초)")
+        fell = statistics.median([r["초"] for r in rows if r["끝"] == "감염"] or [999])
+        if how == "서투름" and fell < LASTS:
+            say("nest", f"혼자 할 때 '서투름' 이 {fell:.0f}초 만에 잡힙니다(기준 {LASTS}초 이상). 놀아 보기도 전에 끝나니 nest 를 starts 에서 멀리 두고 문을 늘리세요.")
         if got < low:
-            bad.append(f"혼자 할 때 '{how}' 이 {got:.0%} 만 버팁니다. 너무 어렵습니다. 막는 유닛을 늘리거나 체력을 올리고, "
-                       "빠른 컴퓨터 술래(alone)를 늦추거나 hunter.clue 를 키우세요.")
+            say("blockers[].hp, props", f"혼자 할 때 '{how}' 이 {got:.0%} 만 버팁니다. 너무 어렵습니다. 막는 유닛의 hp 를 올리거나 props 를 늘리고, "
+                f"alone[{last}].at 을 늦추거나 hunter.clue 를 키우세요. 방마다 문이 셋은 되는지도 보세요.")
         if got > high:
-            bad.append(f"혼자 할 때 '{how}' 이 {got:.0%} 나 버팁니다. 너무 쉽습니다. 빠른 컴퓨터 술래(alone)를 앞당기거나 "
-                       "hunter.clue 를 줄이고, 막는 유닛의 체력이나 수를 줄이세요.")
+            say(f"alone[{last}].at", f"혼자 할 때 '{how}' 이 {got:.0%} 나 버팁니다. 너무 쉽습니다. alone[{last}].at 을 앞당기거나 "
+                "hunter.clue 를 줄이고, blockers[].hp 나 props 수를 줄이세요.")
     line.append("[1인] 한 가지만 되풀이할 때")
     for how in ONE_WAY:
         got = rate(measure(W, [how], 1, games))
         line.append(f"  {how} {got:.0%} (기준 {ONE_WAY_MAX:.0%} 이하)")
         if got > ONE_WAY_MAX:
-            fix = {"숨기만": "hunter.clue 를 줄여 숨은 곳을 더 자주 뒤지게 하세요", "막기만": "막는 유닛의 체력이나 한 방에 있는 수를 줄이세요",
-                   "쏘기만": "술래 체력을 올리거나 대원 피해를 줄이세요", "도망만": "빠른 컴퓨터 술래(alone)를 앞당기세요"}[how]
-            bad.append(f"'{how}' 되풀이해도 {got:.0%} 이깁니다. {fix}.")
+            where, fix = {"숨기만": ("hunter.clue", "줄여 숨은 곳을 더 자주 뒤지게 하세요"), "막기만": ("blockers[].hp", "줄이거나 한 방의 props 수를 줄이세요"),
+                          "쏘기만": ("forms[].hp", "올리거나 runner.damage 를 줄이세요"),
+                          "도망만": (f"alone[{last}].at", "앞당기거나 hunter.remember 를 키우세요")}[how]
+            say(where, f"'{how}' 되풀이해도 {got:.0%} 이깁니다. {where} 을 {fix}.")
     line.append("[여럿] 대원이 이긴 판")
-    for people in (2, 4, 6):
-        rows = measure(W, ["보통", "잘함", "서투름"], people, games)
-        everyone += rows
-        got = rate(rows)
-        line.append(f"  {people}명 {got:.0%} (기준 {CREW_BAND[0]:.0%}~{CREW_BAND[1]:.0%}), 남은 대원 평균 {statistics.mean(n for _w, _t, n, _q in rows):.1f}명")
+    for people in range(2, len(D.d["starts"]) + 1):
+        rows = measure(W, ["보통", "잘함", "서투름"], people, games // 2)
+        calm[f"{people}명"] = statistics.mean(r["조용"] for r in rows)
+        got, times = rate(rows), [t for r in rows for t in r["감염"]]
+        first = statistics.median([r["감염"][0] if r["감염"] else D.n["survive"] for r in rows])
+        early = sum(t < EARLY for t in times) / max(1, len(times))
+        line.append(f"  {people}명 {got:.0%} (기준 {CREW_BAND[0]:.0%}~{CREW_BAND[1]:.0%}), 남은 대원 평균 {statistics.mean(r['남음'] for r in rows):.1f}명, "
+                    f"첫 감염 {first:.0f}초" + (f" (기준 {FIRST[0]}~{FIRST[1]}초)" if people > 3 else ""))
         if got < CREW_BAND[0]:
-            bad.append(f"{people}명일 때 대원이 {got:.0%} 만 이깁니다. 진화에 드는 수를 늘리거나 막는 유닛을 더하세요.")
+            say("forms[].catches", f"{people}명일 때 대원이 {got:.0%} 만 이깁니다. forms[].catches 를 늘리거나 props 를 더하세요.")
         if got > CREW_BAND[1]:
-            bad.append(f"{people}명일 때 대원이 {got:.0%} 나 이깁니다. 버티는 시간을 늘리거나 술래 체력을 올리세요.")
-    quiet = statistics.mean(q for *_, q in everyone)
-    line.append(f"가장 오래 아무도 안 만난 시간 평균 {quiet:.0f}초 (기준 {QUIET_MAX}초 이하)")
-    if quiet > QUIET_MAX:
-        bad.append(f"쫓기지 않는 시간이 평균 {quiet:.0f}초나 이어집니다. 방 수를 줄이거나 hunter.clue 를 줄이세요.")
+            say("numbers.survive", f"{people}명일 때 대원이 {got:.0%} 나 이깁니다. numbers.survive 를 늘리거나 forms[].hp 를 올리고 forms[].catches 를 줄이세요.")
+        if first < FIRST[0]:
+            say("numbers.scatter", f"{people}명일 때 첫 감염이 {first:.0f}초 만에 납니다. 흩어지기 전에 잡힙니다. numbers.scatter 를 늘리거나 starts 근처 문을 늘리세요.")
+        if people > 3 and first > FIRST[1]:          # 셋까지는 첫 감염이 거의 끝이다
+            say("rooms", f"{people}명일 때 첫 감염이 {first:.0f}초에야 납니다. 술래가 할 일이 없습니다. 방 수나 맵 크기를 줄이세요.")
+        if people >= 4 and early > EARLY_MAX:
+            say("numbers.scatter", f"{people}명일 때 감염의 {early:.0%} 가 처음 {EARLY}초에 몰립니다. 뒤가 비니 numbers.scatter 를 늘리거나 방을 떨어뜨리세요.")
+    who = max(calm, key=calm.get)
+    line.append(f"아무도 안 만나고 지나가는 가장 긴 시간: {who} 평균 {calm[who]:.0f}초 (기준 {QUIET_MAX}초 이하)")
+    if calm[who] > QUIET_MAX:
+        say("hunter.clue", f"{who}일 때 쫓기지 않는 시간이 평균 {calm[who]:.0f}초나 이어집니다. hunter.clue 를 줄이거나 방 수를 줄이세요.")
     return "\n".join(line), bad
 
 
@@ -449,14 +487,14 @@ def main():
     import tempfile
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("design")
-    ap.add_argument("--games", type=int, default=100)
+    ap.add_argument("--games", type=int, default=GAMES)
     args = ap.parse_args()
     D = recipe.Design(recipe.read(args.design))
     with tempfile.TemporaryDirectory() as tmp:
         b = recipe.Builder(os.path.join(tmp, "w.scx"), D)
         b.terrain()
         report, bad = judge(D, b.walk(), args.games)
-    print(report, *bad, sep="\n")
+    print(report, recipe.grouped(bad), sep="\n")
     sys.exit(bool(bad))
 
 

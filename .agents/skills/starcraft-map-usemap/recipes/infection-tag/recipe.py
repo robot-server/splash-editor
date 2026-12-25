@@ -3,7 +3,8 @@
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py --design 설계.json out.scx [옵션]
-    python3 recipe.py --design 설계.json --check      # 맵을 내보내지 않고 검사만
+    python3 recipe.py --design 설계.json --check               # 맵을 내보내지 않고 검사만
+    python3 recipe.py --design 설계.json out.scx --keep-refused  # 거절돼도 눈으로 볼 맵을 남긴다
 
 골격에 있는 것: 감염·진화·순간이동 문·빌려서 막는 유닛·혼자일 때 컴퓨터 술래를 움직이는 트리거와 검사.
 설계에서 오는 것: 지형, 방과 문의 자리, 유닛, 수치, 글. 무엇을 어떤 차례로 정하는지는 NOTES.md 에 있다.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import difflib
 import json
 import os
 import re
@@ -50,8 +52,8 @@ for _h, _row in enumerate((("Protoss Interceptor", "Nuclear Missile", "Lurker Eg
                            ("Protoss Scout", "Protoss Shuttle", "Protoss Observer", "Protoss Corsair", "Protoss Carrier"))):
     VAR.update({f"{k}{_h}": u for k, u in zip(HUNTER, _row)})
 
-# 고를 수 있는 유닛. 이동 속도(픽셀/프레임)는 널리 알려진 값이고 맵이 바꿀 수 없다.
-RUNNERS = {"Terran Marine": 4.0}
+# 고를 수 있는 유닛. 이동 속도(픽셀/프레임)는 널리 알려진 값이고 맵이 바꿀 수 없다. 대원은 (속도, 한 발 프레임, 사거리 타일).
+RUNNERS = {"Terran Marine": (4.0, 15, 4), "Jim Raynor (Marine)": (4.0, 15, 5), "Terran Ghost": (4.0, 22, 7)}
 ZOMBIES = {"Protoss Zealot": 4.0, "Infested Kerrigan (Infested Terran)": 4.0, "Zerg Zergling": 5.49, "Fenix (Zealot)": 6.0}
 BLOCKERS = {"Terran Siege Tank (Tank Mode)": 4.0, "Terran Goliath": 4.57, "Terran Vulture": 6.4, "Protoss Dragoon": 5.0,
             "Zerg Ultralisk": 5.12}
@@ -60,15 +62,92 @@ WHY = {
     "forms": "붙어서 때리고 한 칸짜리 문을 지나는 유닛이어야 한다. 사거리가 있으면 닿기 전에 멈춰 선다",
     "blockers": "한 칸짜리 문 앞을 몸으로 막을 만큼 커야 한다",
 }
-TEXT = {
-    "": ["title", "description", "crew", "infected", "leaderboard", "objectives", "briefing", "messages"],
-    "messages": ["start", "hide", "go", "picked", "caught", "got", "borrow", "left", "last_one", "minute", "zombie_dead",
-                 "more", "win_time", "win_kill", "win_infected", "lose_time", "lose_alone", "lose_dead"],
+SIZES = (64, 96, 128, 192, 256)        # docs/limits.md 의 표준 크기
+PLACES = 254                           # 새 로케이션을 만들 수 있는 수. Anywhere 는 뺀다
+
+# 설계 파일의 모양. 이름 뒤 ? 는 빼도 되는 칸이다. NOTES.md '설계 파일 형식' 표와 같아야 한다(테스트가 본다).
+DOOR = {"at": "자리", "wall": "방향", "say?": "글"}
+MESSAGES = ["start", "hide", "go", "picked", "caught", "got", "borrow", "left", "last_one", "minute", "zombie_dead",
+            "more", "win_time", "win_kill", "win_infected", "lose_time", "lose_alone", "lose_dead"]
+SOUNDS = ["door", "caught", "got", "evolve", "go", "win", "lose"]
+SHAPE = {
+    "concept": "글", "size": "자리",
+    "ground": {"tileset": "정수", "wall": "정수", "floor": "정수", "mat": "정수", "block?": "글",
+               "patches?": [{"rect": "네모", "terrain": "정수"}]},
+    "rooms": [{"name": "글", "rects": ["네모"], "cut?": "정수", "floor?": "정수"}],
+    "doors": [{"a": DOOR, "b": DOOR}],
+    "starts": ["자리"], "nest": "자리",
+    "scenery?": [{"unit": "글", "at": "자리", "name": "글"}],
+    "runner": {"unit": "글", "name": "글", "hp": "수", "damage": "수", "armor?": "수"},
+    "forms": [{"unit": "글", "name": "글", "catches": "정수", "hp": "수", "damage": "수", "armor?": "수", "say?": "글"}],
+    "blockers": [{"unit": "글", "name": "글", "hp": "수", "armor": "수"}],
+    "props": [{"unit": "글", "at": "자리"}],
+    "numbers": {"scatter": "수", "survive": "수"},
+    "alone": [{"at": "수", "form": "정수"}], "alone_upto": "정수",
+    "hunter": {"remember": "수", "wander": "수", "clue": "정수"},
+    "text": {"title": "글", "description": "글", "crew": "글", "infected": "글", "leaderboard": "글", "objectives": "글",
+             "briefing": ["글"], "messages": {k: "글" for k in MESSAGES}},
+    "sounds": {k: "소리" for k in SOUNDS},
 }
 
 
 class Refused(Exception):
-    """설계가 기준에 못 미친다. 까닭을 모아 한꺼번에 알려 준다."""
+    """설계가 기준에 못 미친다. 문제는 (종류, 설계의 칸, 까닭과 고칠 방향) 이고 종류별로 묶어 한꺼번에 알려 준다."""
+
+    def __init__(self, bad):
+        self.bad = [("설계", "", bad)] if isinstance(bad, str) else list(bad)
+        super().__init__(bad if isinstance(bad, str) else grouped(self.bad))
+
+
+def grouped(bad):
+    kinds, out = list(dict.fromkeys(kind for kind, _w, _m in bad)), []
+    for kind in kinds:
+        rows = [(where, why) for k, where, why in bad if k == kind]
+        out.append(f"[{kind}] {len(rows)}가지")
+        out += [f"  {where}: {why}" if where else f"  {why}" for where, why in rows]
+    return "\n".join(out)
+
+
+def number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def whole(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+KINDS = {
+    "글": ("글", lambda v: isinstance(v, str)), "정수": ("정수", whole), "수": ("숫자", number),
+    "자리": ("[정수, 정수]", lambda v: isinstance(v, list) and len(v) == 2 and all(map(whole, v))),
+    "네모": ("[왼쪽, 위, 너비, 높이]", lambda v: isinstance(v, list) and len(v) == 4 and all(map(whole, v)) and min(v[2:]) > 0),
+    "방향": ('"N", "S", "W", "E" 중 하나', lambda v: v in ("N", "S", "W", "E")),
+    "소리": ('["소리 경로", 밀리초]', lambda v: isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and whole(v[1])),
+}
+
+
+def shape_problems(data, shape=SHAPE, path=""):
+    """빠진 칸, 모르는 칸, 꼴이 다른 값. 모르는 칸을 말없이 버리면 고친 줄 알고 넘어간다."""
+    bad, name = [], path.lstrip(".") or "설계"
+    if isinstance(shape, str):
+        want, ok = KINDS[shape]
+        return [] if ok(data) else [("형식", name, f"{want} 이어야 합니다(지금 {json.dumps(data, ensure_ascii=False)[:40]}).")]
+    if isinstance(shape, list):
+        if not isinstance(data, list) or (not data and not name.endswith("patches")):
+            return [("형식", name, "한 줄 이상 있는 목록이어야 합니다.")]
+        return [x for i, row in enumerate(data) for x in shape_problems(row, shape[0], f"{path}[{i}]")]
+    if not isinstance(data, dict):
+        return [("형식", name, "{칸: 값} 꼴이어야 합니다.")]
+    known = {k.rstrip("?"): k for k in shape}
+    for key in data:
+        if key not in known:
+            near = difflib.get_close_matches(key, known, 1)
+            bad.append(("형식", f"{path}.{key}".lstrip("."), "모르는 칸입니다. " + (f"'{near[0]}' 을 잘못 적었나요?" if near else f"쓸 수 있는 칸: {', '.join(known)}")))
+    for key, raw in known.items():
+        if key in data:
+            bad += shape_problems(data[key], shape[raw], f"{path}.{key}")
+        elif not raw.endswith("?"):
+            bad.append(("형식", f"{path}.{key}".lstrip("."), "빠졌습니다. NOTES.md '설계 파일 형식' 을 보세요."))
+    return bad
 
 
 # ------------------------------------------------------------------ 글
@@ -89,7 +168,7 @@ def rich(text, **values):
     text = re.sub(r"\{(%s)\}" % "|".join(COLORS), lambda m: "\\x%02X" % COLORS[m.group(1)], text)
     left = re.search(r"\{[^}]*\}", text)
     if left:
-        raise Refused(f"글에 채우지 못한 자리가 있습니다: {left.group()} ({text})")
+        raise Refused(f"채우지 못한 자리가 있습니다: {left.group()}")
     return "\\x02" + text
 
 
@@ -159,99 +238,221 @@ class Design:
         return x + w // 2, y + h // 2
 
 
-def plan_problems(D):
-    """맵을 만들기 전에 알 수 있는 문제. 기준값의 근거는 NOTES.md '최소 품질' 에 있다."""
-    d, n, bad = D.d, D.n, []
-    say = bad.append
-    for key in TEXT[""]:
-        if not d["text"].get(key):
-            say(f"글이 비었습니다: text.{key}")
-    for key in TEXT["messages"]:
-        if not d["text"].get("messages", {}).get(key):
-            say(f"글이 비었습니다: text.messages.{key}")
-    if len(d["starts"]) != len(HUMANS):
-        say(f"시작 자리는 {len(HUMANS)}곳이어야 합니다(지금 {len(d['starts'])}곳).")
-    if D.runner["unit"] not in RUNNERS:
-        say(f"대원으로 {D.runner['unit']} 은 쓸 수 없습니다. {WHY['runner']}. 쓸 수 있는 유닛: {', '.join(RUNNERS)}")
-    for f in D.forms:
-        if f["unit"] not in ZOMBIES:
-            say(f"술래로 {f['unit']} 은 쓸 수 없습니다. {WHY['forms']}. 쓸 수 있는 유닛: {', '.join(ZOMBIES)}")
-    for b in D.blockers:
-        if b["unit"] not in BLOCKERS:
-            say(f"막는 유닛으로 {b['unit']} 은 쓸 수 없습니다. {WHY['blockers']}. 쓸 수 있는 유닛: {', '.join(BLOCKERS)}")
-    if bad:
-        return bad
-    if not 2 <= len(D.forms) <= FORMS or D.forms[0]["catches"] or any(
-            a["catches"] >= b["catches"] for a, b in zip(D.forms, D.forms[1:])):
-        say(f"진화는 2~{FORMS}단계이고, 잡은 수가 0에서 시작해 점점 커져야 합니다.")
-    if len({f["unit"] for f in D.forms}) != len(D.forms):
-        say("단계마다 다른 유닛이어야 커진 것이 눈에 보입니다.")
-    speed = [ZOMBIES[f["unit"]] for f in D.forms]
-    if speed[0] != RUNNERS[D.runner["unit"]]:
-        say("첫 단계 술래는 대원과 속도가 같아야 합니다. 빠르면 도망칠 수 없고, 느리면 잡을 수 없습니다.")
-    if any(a > b for a, b in zip(speed, speed[1:])) or speed[-1] <= speed[0]:
-        say("진화할수록 느려지면 안 되고, 마지막 단계는 처음보다 빨라야 합니다.")
+    def places(self):
+        """이 설계가 쓰는 로케이션 수. Builder.locations 와 같아야 한다."""
+        return 2 * len(self.d["starts"]) + 3 + 2 * len(self.cells) + 4 * len(self.sides)
+
+    def values(self):
+        """글에 채워 넣을 수 있는 자리."""
+        return {"준비초": self.n["scatter"], "버틸초": self.n["survive"],
+                **{f"진화{i}": f["catches"] for i, f in enumerate(self.forms) if i}}
+
+
+def text_problems(D):
+    """빈 글, 못 채운 자리, 화면에 내면 안 되는 말투."""
+    bad, t = [], D.d["text"]
+    rows = [(f"text.{k}", v) for k, v in t.items() if isinstance(v, str)]
+    rows += [(f"text.briefing[{i}]", v) for i, v in enumerate(t["briefing"])]
+    rows += [(f"text.messages.{k}", v) for k, v in t["messages"].items()]
+    rows += [(f"forms[{i}].say", f.get("say", "")) for i, f in enumerate(D.forms) if i]
+    rows += [("runner.name", D.runner["name"])]
+    for key in ("forms", "blockers", "scenery", "rooms"):
+        rows += [(f"{key}[{i}].name", x["name"]) for i, x in enumerate(D.d.get(key, []))]
+    rows += [(f"doors[{s['door']}].{s['end']}.say", s["say"]) for s in D.sides if s["say"] is not None]
+    for where, text in rows:
+        if not plain(text).strip():
+            bad.append(("글", where, "비었습니다. 언제 나오는 글인지 NOTES.md '글 칸' 을 보고 채우세요."))
+            continue
+        try:
+            rich(text, **D.values(), **({"수": 1} if where.endswith(".left") else {}))
+        except Refused as e:
+            bad.append(("글", where, f"{e} 쓸 수 있는 자리는 {{{'}, {'.join(D.values())}}} 이고 {{수}} 는 text.messages.left 에만 씁니다."))
+        if re.search(r"[을를이가은는와과으로]\([을를이가은는와과으로]\)", text):
+            bad.append(("글", where, "조사를 괄호로 적었습니다. 받침에 맞게 고르거나 조사가 필요 없게 쓰세요."))
+    if "{수}" not in t["messages"]["left"]:
+        bad.append(("글", "text.messages.left", "남은 대원 수 {수} 가 없습니다."))
+    return bad
+
+
+def unit_problems(D):
+    bad = []
+    say = lambda where, why: bad.append(("유닛", where, why))
+    for where, spec, table, why in [("runner", D.runner, RUNNERS, "runner"),
+                                    *[(f"forms[{i}]", f, ZOMBIES, "forms") for i, f in enumerate(D.forms)],
+                                    *[(f"blockers[{i}]", b, BLOCKERS, "blockers") for i, b in enumerate(D.blockers)]]:
+        if spec["unit"] not in table:
+            say(where + ".unit", f"{spec['unit']} 은 쓸 수 없습니다. {WHY[why]}. 쓸 수 있는 유닛: {', '.join(table)}")
+        if not 1 <= spec["hp"] <= 60000 or not 0 <= spec.get("armor", 0) <= 255 or not 0 <= spec.get("damage", 1) <= 60000:
+            say(where, "hp 는 1~60000, armor 는 0~255, damage 는 0~60000 이어야 맵에 그대로 저장됩니다.")
+    # 능력치와 이름은 맵 전체에서 유닛 종류마다 하나뿐이다. 두 번 적으면 마지막 값만 남아 모의와 달라진다.
+    seen = {}
+    for where, unit, row in [("runner", D.runner["unit"], None), *[(f"forms[{i}]", f["unit"], None) for i, f in enumerate(D.forms)],
+                             *[(f"blockers[{i}]", b["unit"], None) for i, b in enumerate(D.blockers)],
+                             *[(f"scenery[{i}]", s["unit"], s["name"]) for i, s in enumerate(D.d.get("scenery", []))]]:
+        if unit in seen and (row is None or seen[unit][1] != row):
+            say(where + ".unit", f"{unit} 은 {seen[unit][0]} 에도 있습니다. 체력·피해·이름은 유닛 종류마다 하나뿐이라 마지막 값만 남습니다. 다른 유닛을 쓰세요.")
+        seen.setdefault(unit, (where, row))
+    catches = [f["catches"] for f in D.forms]
+    if not 2 <= len(D.forms) <= FORMS:
+        say("forms", f"진화는 2~{FORMS}단계여야 합니다(지금 {len(D.forms)}단계).")
+    if catches[0] != 0 or any(a >= b for a, b in zip(catches, catches[1:])) or catches[-1] > 4:
+        say("forms[].catches", f"잡은 수는 0에서 시작해 점점 커지고 4를 넘지 않아야 합니다(지금 {catches}). 대원이 5명이라 더 크면 볼 일이 없습니다.")
+    if all(f["unit"] in ZOMBIES for f in D.forms) and D.runner["unit"] in RUNNERS:
+        speed = [ZOMBIES[f["unit"]] for f in D.forms]
+        if speed[0] != RUNNERS[D.runner["unit"]][0]:
+            say("forms[0].unit", "첫 단계 술래는 대원과 속도가 같아야 합니다. 빠르면 도망칠 수 없고, 느리면 잡을 수 없습니다.")
+        if any(a > b for a, b in zip(speed, speed[1:])) or speed[-1] <= speed[0]:
+            say("forms[].unit", "진화할수록 느려지면 안 되고, 마지막 단계는 처음보다 빨라야 합니다(Zerg Zergling, Fenix (Zealot)).")
+        for i, f in enumerate(D.forms):
+            alone = f["hp"] / max(1, D.runner["damage"] - f.get("armor", 0)) * shot_seconds(D.runner["unit"])
+            if not 15 <= alone <= 90:
+                say(f"forms[{i}].hp", f"혼자 쏴서 잡는 데 {alone:.0f}초 걸립니다. 15~90초가 되게 forms[{i}].hp 나 runner.damage 를 고치세요.")
+            for j, b in enumerate(D.blockers):
+                hold = hold_seconds(f, b)
+                if not 1.5 <= hold <= 20:
+                    say(f"blockers[{j}].hp", f"{f['name']} 를 {hold:.1f}초 막습니다. 1.5~20초여야 막을 까닭도 있고 뚫리기도 합니다. "
+                        f"blockers[{j}].hp·armor 나 forms[{i}].damage 를 고치세요.")
+    return bad
+
+
+def number_problems(D):
+    bad, n, waves = [], D.n, D.d["alone"]
+    say = lambda where, why: bad.append(("수치", where, why))
     for key, low, high, why in (
             ("survive", 180, 480, "짧으면 감염이 퍼지기 전에 끝나고, 길면 늘어집니다"),
             ("scatter", 15, 45, "짧으면 흩어지기 전에 잡히고, 길면 할 일 없이 기다립니다")):
         if not low <= n[key] <= high:
-            say(f"numbers.{key} 는 {low}~{high}초여야 합니다(지금 {n[key]}). {why}.")
-    for f in D.forms:
-        alone = f["hp"] / (D.runner["damage"] / shot_seconds())
-        if not 15 <= alone <= 90:
-            say(f"{f['unit']} 을 혼자 쏴서 잡는 데 {alone:.0f}초 걸립니다. 15~90초가 되게 체력이나 대원 피해를 고치세요.")
-    for b in D.blockers:
-        for f in D.forms:
-            hold = hold_seconds(f, b)
-            if not 1.5 <= hold <= 20:
-                say(f"{b['unit']} 이 {f['unit']} 을 {hold:.1f}초 막습니다. 1.5~20초여야 막을 까닭도 있고 뚫리기도 합니다.")
-    for k, s in enumerate(D.sides):
-        if s["cell"] is None:
-            say(f"{s['door']}번 문 {s['end']} 쪽 앞 {s['mouth']} 이 어느 방에도 들지 않습니다. 벽 방향(wall)과 자리를 확인하세요.")
-    if bad:
-        return bad
-    rooms = range(len(d["rooms"]))
-    if not 6 <= len(d["rooms"]) <= 16:
-        say(f"방은 6~16곳이어야 합니다(지금 {len(d['rooms'])}곳).")
-    if len(D.cells) > 16:
-        say(f"방을 이루는 네모는 모두 16개까지입니다(지금 {len(D.cells)}개).")
-    for r in rooms:
-        if len(D.exits(r)) < 2:
-            say(f"'{d['rooms'][r]['name']}' 은 나가는 문이 하나뿐입니다. 쫓기면 반드시 잡히니 문을 더하세요.")
-    lost = [c for c in range(len(D.cells)) if len(D.hop[c]) < len(D.cells)]
-    if lost:
-        say("문으로 모든 방이 이어지지 않습니다. 끊긴 방: " + ", ".join(sorted({d["rooms"][D.room_of[c]]["name"] for c in lost})))
-    if len(d["doors"]) < len(d["rooms"]) + 1:
-        say(f"문이 {len(d['doors'])}개뿐이라 빙 돌아 달아날 길이 모자랍니다. 방 수보다 하나 이상 많게 하세요.")
-    armed = {D.room_of[c] for b in d["props"] if (c := D.cell_at(b["at"])) is not None}
-    if len(armed) * 2 < len(d["rooms"]):
-        say(f"막을 유닛이 있는 방이 {len(armed)}곳뿐입니다. 방의 절반은 되어야 달아나다 막을 수 있습니다.")
-    names = {b["unit"] for b in D.blockers}
-    for p in d["props"]:
-        if p["unit"] not in names:
-            say(f"props 의 {p['unit']} 이 blockers 에 없습니다.")
-        if D.cell_at(p["at"]) is None:
-            say(f"{p['unit']} {p['at']} 이 방 밖에 있습니다.")
-    waves = d["alone"]
-    if not waves or waves[0]["at"] or sorted(w["form"] for w in waves) != sorted({w["form"] for w in waves}) \
-            or max(w["form"] for w in waves) >= len(D.forms):
-        say("alone(혼자일 때 컴퓨터 술래)은 0초에 하나로 시작하고, 진화 단계마다 하나씩만 나올 수 있습니다.")
-    elif d["alone_upto"] not in (1, 2):
-        say("alone_upto 는 1이나 2여야 합니다. 컴퓨터 술래는 대원 하나만 쫓을 수 있습니다.")
-    elif waves[-1]["at"] > n["survive"] * 0.8:
-        say("마지막 컴퓨터 술래가 너무 늦게 나옵니다. 버티는 시간의 80% 안에 나오게 하세요.")
-    room = D.cell_at(d["nest"])
-    if room is None:
-        say("nest(컴퓨터 술래가 나오는 곳)가 방 밖에 있습니다.")
+            say(f"numbers.{key}", f"{low}~{high}초여야 합니다(지금 {n[key]}). {why}.")
+    for key, low, high in (("remember", 0, 6), ("wander", 4, 20), ("clue", 1, 12)):
+        if not low <= D.d["hunter"][key] <= high:
+            say(f"hunter.{key}", f"{low}~{high} 이어야 합니다(지금 {D.d['hunter'][key]}).")
+    order = [w["form"] for w in waves]
+    if waves[0]["at"] != 0 or any(a["at"] >= b["at"] for a, b in zip(waves, waves[1:])):
+        say("alone", "컴퓨터 술래는 0초에 하나로 시작하고 뒤로 갈수록 늦게 나와야 합니다.")
+    if len(set(order)) != len(order) or not all(0 <= f < len(D.forms) for f in order):
+        say("alone[].form", f"0~{len(D.forms) - 1} 이고 단계마다 하나씩만 나올 수 있습니다. 유닛 종류가 같으면 따로 시킬 수 없습니다.")
+    elif D.forms[0]["unit"] in ZOMBIES and ZOMBIES.get(D.forms[order[0]]["unit"]) != ZOMBIES[D.forms[0]["unit"]]:
+        say("alone[0].form", "처음 나오는 컴퓨터 술래는 대원과 속도가 같은 단계여야 합니다.")
+    if waves[-1]["at"] > n["survive"] * 0.8:
+        say(f"alone[{len(waves) - 1}].at", "마지막 컴퓨터 술래가 너무 늦습니다. numbers.survive 의 80% 안에 나오게 하세요.")
+    if D.d["alone_upto"] not in (1, 2):
+        say("alone_upto", "1이나 2여야 합니다. 컴퓨터 술래는 대원 하나만 쫓을 수 있습니다.")
     return bad
+
+
+def layout_problems(D):
+    d, bad, names = D.d, [], [r["name"] for r in D.d["rooms"]]
+    say = lambda where, why: bad.append(("방과 문", where, why))
+    if any(v not in SIZES for v in D.size):
+        say("size", f"가로와 세로는 {', '.join(map(str, SIZES))} 중에서 고릅니다(지금 {D.size}). 다른 크기는 안 열리는 곳이 있습니다.")
+    if len(d["starts"]) != len(HUMANS):
+        say("starts", f"{len(HUMANS)}곳이어야 합니다(지금 {len(d['starts'])}곳).")
+    if not 6 <= len(names) <= 16 or len(D.cells) > 16:
+        say("rooms", f"방은 6~16곳, 방을 이루는 네모는 모두 16개까지입니다(지금 {len(names)}곳, {len(D.cells)}개).")
+    if D.places() > PLACES:
+        say("doors", f"로케이션이 {D.places()}개라 {PLACES}개를 넘습니다. 문 한 쌍에 여덟 개를 씁니다. 문을 줄이세요.")
+    w, h = D.size
+    for r, room in enumerate(d["rooms"]):
+        for i, (x, y, p, q) in enumerate(room["rects"]):
+            if x < 3 or y < 3 or x + p > w - 3 or y + q > h - 3:
+                say(f"rooms[{r}].rects[{i}]", f"'{room['name']}' 이 맵 가장자리에 너무 붙었습니다. 문이 들어갈 세 칸을 비우세요.")
+        if not 0 <= room.get("cut", 0) <= 4:
+            say(f"rooms[{r}].cut", "모서리를 깎는 크기는 0~4 입니다.")
+    for i, s in enumerate(D.sides):
+        where = f"doors[{s['door']}].{s['end']}"
+        if s["cell"] is None:
+            say(where, f"문 앞 {list(s['mouth'])} 이 어느 방에도 들지 않습니다. at 은 벽 쪽으로 방 네모에서 두 칸 떨어진 칸입니다. wall 방향도 확인하세요.")
+        elif D.cell_at(s["in"]) is not None or D.cell_at(s["out"]) is not None:
+            say(where, "문이 방 안에 있습니다. at 을 벽 쪽으로 옮겨 방 네모에서 두 칸 떨어지게 하세요.")
+        for j, o in enumerate(D.sides[:i]):
+            if max(abs(s["in"][0] - o["in"][0]), abs(s["in"][1] - o["in"][1])) < 4:
+                say(where, f"doors[{o['door']}].{o['end']} 과 너무 가깝습니다. 네 칸 이상 떼세요. 벽 조각이 서로 문을 덮습니다.")
+    if D.cell_at(d["nest"]) is None:
+        say("nest", "컴퓨터 술래가 나오는 곳이 방 밖에 있습니다.")
+    for i, at in enumerate(d["starts"]):
+        if D.cell_at(at) is None:
+            say(f"starts[{i}]", "방 밖에 있습니다.")
+    mine = {b["unit"] for b in D.blockers}
+    for i, p in enumerate(d["props"]):
+        if p["unit"] not in mine:
+            say(f"props[{i}].unit", f"{p['unit']} 이 blockers 에 없습니다.")
+        if D.cell_at(p["at"]) is None:
+            say(f"props[{i}].at", f"{p['at']} 이 방 밖에 있습니다.")
+    if any(s["cell"] is None for s in D.sides):
+        return bad                                 # 길을 따질 수 없다
+    for r, name in enumerate(names):
+        if len(D.exits(r)) < 2:
+            say(f"rooms[{r}]", f"'{name}' 은 나가는 문이 하나뿐입니다. 쫓기면 반드시 잡히니 doors 에 문을 더하세요.")
+    lost = sorted({names[D.room_of[c]] for c in range(len(D.cells)) if len(D.hop[c]) < len(D.cells)})
+    if lost:
+        say("doors", "문으로 모든 방이 이어지지 않습니다. 서로 끊긴 방: " + ", ".join(lost))
+    if len(d["doors"]) < len(names) + 1:
+        say("doors", f"문이 {len(d['doors'])}쌍뿐이라 빙 돌아 달아날 길이 모자랍니다. 방 수보다 하나 이상 많게 하세요.")
+    armed = {D.room_of[c] for b in d["props"] if (c := D.cell_at(b["at"])) is not None}
+    if len(armed) * 2 < len(names):
+        say("props", f"막을 유닛이 있는 방이 {len(armed)}곳뿐입니다. 방의 절반은 되어야 달아나다 막을 수 있습니다.")
+    # 네모난 빈 방만 늘어놓은 지형을 거른다. 잴 수 있는 것만 재고 나머지는 렌더를 보고 정한다.
+    plainly = [r for r, room in enumerate(d["rooms"]) if len(room["rects"]) == 1 and not room.get("cut")]
+    if len(plainly) * 2 > len(names):
+        say("rooms", f"그냥 네모난 방이 {len(plainly)}곳입니다. 절반 이하가 되게 rects 를 둘 이상 잇거나 cut 으로 모서리를 깎으세요.")
+    dressed = {D.room_of[c] for s in d.get("scenery", []) if (c := D.cell_at(s["at"])) is not None}
+    for p in d["ground"].get("patches", []):
+        x, y, a, b = p["rect"]
+        dressed |= {D.room_of[c] for c in range(len(D.cells)) if D.cell_at((x + a // 2, y + b // 2)) == c}
+    bare = [name for r, name in enumerate(names) if r not in dressed and "floor" not in d["rooms"][r]]
+    if len(bare) * 3 > len(names):
+        say("ground.patches", f"바닥 무늬도 건물도 없는 방이 {len(bare)}곳입니다({', '.join(bare)}). 3분의 1 이하가 되게 patches 나 scenery 를 더하거나 rooms[].floor 를 바꾸세요.")
+    return bad
+
+
+def plan_problems(D):
+    """맵을 만들기 전에 알 수 있는 문제. 기준값의 근거는 NOTES.md '최소 품질' 에 있다."""
+    return layout_problems(D) + unit_problems(D) + number_problems(D) + text_problems(D)
+
+
+def copy_problems(D, path):
+    """예시를 조금 고친 설계를 거른다. 뒤집거나 돌리거나 옮긴 방도 같은 것으로 센다."""
+    bad, here = [], os.path.join(HERE, "examples")
+    for name in sorted(os.listdir(here)):
+        if not name.endswith(".json") or os.path.realpath(path) == os.path.realpath(os.path.join(here, name)):
+            continue
+        E = Design(read(os.path.join(here, name)))
+        w, h = E.size
+        best = 0
+        for turn in range(8):
+            votes = collections.Counter()
+            for x, y, p, q in E.cells:
+                if turn & 1:
+                    x = w - x - p
+                if turn & 2:
+                    y = h - y - q
+                if turn & 4:
+                    x, y, p, q = y, x, q, p
+                near = {(a - x + i, b - y + j) for a, b, c, d in D.cells if abs(c - p) <= 1 and abs(d - q) <= 1 for i in (-1, 0, 1) for j in (-1, 0, 1)}
+                votes.update(near)
+            best = max(best, max(votes.values(), default=0))
+        if best * 3 > len(D.cells):
+            bad.append(("베낌", "rooms", f"방 네모 {len(D.cells)}개 중 {best}개가 examples/{name} 과 같은 자리 모양입니다(뒤집은 것 포함). 3분의 1 이하가 되게 구도를 새로 짜세요."))
+        mine, theirs = lines(D.d["text"]), set(lines(E.d["text"]))
+        same = sum(t in theirs for t in mine)
+        if same * 5 > len(mine):
+            bad.append(("베낌", "text", f"글 {len(mine)}줄 중 {same}줄이 examples/{name} 과 같습니다. 5분의 1 이하가 되게 컨셉에 맞춰 새로 쓰세요."))
+        spec = lambda X: {(x["unit"], x["hp"], x.get("damage")) for x in [X.runner, *X.forms, *X.blockers]}
+        if len(spec(D) & spec(E)) * 2 > len(spec(D)):
+            bad.append(("베낌", "forms, blockers", f"유닛 {len(spec(D))}종 중 {len(spec(D) & spec(E))}종의 수치가 examples/{name} 과 같습니다. 절반 이하가 되게 이 맵에 맞춰 정하세요."))
+    return bad
+
+
+def lines(text):
+    return [v for v in text.values() if isinstance(v, str)] + text["briefing"] + list(text["messages"].values())
 
 
 FPS = 1 / 0.042
 
 
-def shot_seconds():
-    """마린이 한 발 쏘는 데 걸리는 시간. 15프레임."""
-    return 15 / FPS
+def shot_seconds(unit):
+    """대원이 한 발 쏘는 데 걸리는 시간."""
+    return RUNNERS[unit][1] / FPS
 
 
 # 한 대 때리는 데 걸리는 프레임. 질럿과 페닉스는 22프레임에 두 대를 때린다.
@@ -317,8 +518,7 @@ class Script:
     def __init__(self, D):
         self.D, self.t = D, D.d["text"]
         self.run, self.forms = D.runner["unit"], [f["unit"] for f in D.forms]
-        self.values = {"준비초": D.n["scatter"], "버틸초": D.n["survive"],
-                       **{f"진화{i}": f["catches"] for i, f in enumerate(D.forms) if i}}
+        self.values = D.values()
         self.out = []
 
     def say(self, key, **more):
@@ -500,9 +700,12 @@ class Script:
         # 혼자면 컴퓨터가 술래를 맡는다. 사람이 alone_upto 명까지면 뒤쪽 컴퓨터 술래가 나와 거든다.
         self.add(FOE, [self.phase(PLAY), is_(FOE, "people", "At least", 2)], [put(FOE, "waves", "Set To", 1)], keep=False)
         for k, w in enumerate(waves):
-            self.add(FOE, [self.phase(PLAY), is_(FOE, "people", "At most", self.D.d["alone_upto"] if k else 1), is_(FOE, "waves", "Exactly", k), f"Elapsed Time(At least, {head + timer(w['at'])})"],
-                     [put(FOE, "waves", "Set To", k + 1), f'Create Unit("{FOE}", "{self.forms[w["form"]]}", 1, "nest")',
-                      put(FOE, f"think{w['form']}", "Set To", cycles(99))], keep=False)
+            come = [put(FOE, "waves", "Set To", k + 1), f'Create Unit("{FOE}", "{self.forms[w["form"]]}", 1, "nest")',
+                    put(FOE, f"think{w['form']}", "Set To", cycles(99))]
+            due = [self.phase(PLAY), is_(FOE, "waves", "Exactly", k)]
+            self.add(FOE, [*due, is_(FOE, "people", "At most", self.D.d["alone_upto"] if k else 1), f"Elapsed Time(At least, {head + timer(w['at'])})"], come, keep=False)
+            if k:                                 # 혼자서 앞의 술래를 쏴 잡았으면 기다리지 않고 다음 술래가 나온다
+                self.add(FOE, [*due, is_(FOE, "people", "Exactly", 1), is_(FOE, "foes", "Exactly", 0)], come, keep=False)
         # 남은 대원과 술래를 바퀴마다 다시 센다. 뽑은 뒤에 세야 알림의 수가 맞는다.
         self.add(FOE, [], [put(FOE, "crew", "Set To", 0), put(FOE, "foes", "Set To", 0)])
         for h in HUMANS:
@@ -553,8 +756,9 @@ class Script:
             self.add(FOE, pick, [put(FOE, v("think"), "Set To", 0)])
             # 갈 방이 정해지면 지금 있는 칸마다 다음 문으로 보낸다. 같은 방에서는 대원에게 곧장 간다.
             for t in cells:
+                # 칸이 겹치는 자리에서는 뒤에 적은 명령이 이긴다. 목적지에 가까운 칸을 뒤에 두어야 제자리에 서지 않는다.
                 hops = []
-                for c, nxt in D.hop[t].items():
+                for c, nxt in reversed(D.hop[t].items()):
                     side = D.links[c].get(nxt) if c != t else None
                     hops.append(order(f, f"cell {c}", f"spot {nxt}" if side is None else f"door {side}"))
                 self.add(FOE, [*alive, due, free, is_(FOE, v("goal"), "Exactly", t + 1)], hops)
@@ -577,7 +781,7 @@ class Builder:
         self.D, self.t = D, D.d["text"]
         self.c = Cli(out)
         self.w, self.h = D.size
-        self.ground = D.d["ground"]
+        self.ground, self.samples, self.spread = D.d["ground"], {}, {}
         self.blank(self.c, self.ground["wall"])
         self.stats = {v["name"]: v for v in json.loads(self.c.run("unit-stats", self.c.install, "--json")).values()}
 
@@ -586,34 +790,116 @@ class Builder:
 
     def terrain(self):
         """벽으로 덮인 맵에 방을 파고, 문마다 한 칸 너비 두 칸 깊이의 홈을 만든다."""
-        g = self.ground
-        strokes = lambda rects, kind: [(x, y, kind, 1) for a, b, w, h in rects for y in range(b, b + h)
-                                       for x in range(a - a % 2, a + w, 2) if (x // 2 + y) % 2 == 0]
-        self.c.isom_batch(strokes(self.D.cells, g["floor"]))
+        g, D = self.ground, self.D
+        for c, rect in enumerate(D.cells):
+            room = D.d["rooms"][D.room_of[c]]
+            floor = room.get("floor", g["floor"])
+            self.c.isom_batch(self.strokes(self.fitted(rect, floor), floor, self.corners(c, room.get("cut", 0))))
         for p in g.get("patches", []):
-            self.c.isom_batch(strokes([p["rect"]], p["terrain"]))
-        # 문: 바닥 두 칸을 못 걷는 벽 조각(block)이 ㄷ자로 두른다. 문은 다른 바닥(mat)이라 눈에 띈다.
+            self.c.isom_batch(self.strokes(p["rect"], p["terrain"]))
+        # 벽 조각은 만들 때마다 달라져 문 앞까지 번지기도 한다. 문 앞 세 칸 너비는 걸을 수 있을 때까지 바닥으로 튼다.
+        grid = scmap.walk_grid(self.c, g["tileset"], 0, 0, self.w, self.h)
+        mine = {t for c in range(len(D.cells)) for t in self.reach(grid, D.middle(c))}
         mat = self.sample(g["mat"])
         block = int(g["block"], 16) if g.get("block") else self.sample(g["wall"])
-        for s in self.D.sides:
+        new = {}
+        for s in D.sides:
+            (dx, dy), (x, y) = s["wall"], s["mouth"]
+            floor = self.sample(D.d["rooms"][D.room_of[s["cell"]]].get("floor", g["floor"]))
+            for deep in range(4):
+                shut = [t for wide in (-1, 0, 1) if not self.open(grid, t := (x - dx * deep + dy * wide, y - dy * deep + dx * wide))]
+                new.update(dict.fromkeys(shut, floor))
+                if deep and not shut:
+                    break
+        # 튼 바닥 옆이 걸을 수 있는 벽 지형이면 그리로 샌다. 방이 아니던 칸은 막는 조각으로 바꾼다.
+        near = {(x + a, y + b) for x, y in new for a in (-1, 0, 1) for b in (-1, 0, 1)} - set(new) - mine
+        for x, y in near:
+            if 0 <= x < self.w and 0 <= y < self.h and any(any(grid[my][x * 4:x * 4 + 4]) for my in range(y * 4, y * 4 + 4)):
+                new[x, y] = block
+        # 문: 바닥 두 칸을 못 걷는 벽 조각(block)이 ㄷ자로 두른다. 문은 다른 바닥(mat)이라 눈에 띈다.
+        for s in D.sides:
             (dx, dy), (x, y) = s["wall"], s["in"]
             for deep in (-1, 0, 1):               # 나오는 칸, 들어가는 칸, 그 뒤 벽
                 for wide in (-1, 0, 1):
-                    tx, ty = x + dx * deep + dy * wide, y + dy * deep + dx * wide
-                    if 0 <= tx < self.w and 0 <= ty < self.h:
-                        self.c.paste_tiles(tx, ty, [[mat if wide == 0 and deep <= 0 else block]])
+                    new[x + dx * deep + dy * wide, y + dy * deep + dx * wide] = mat if wide == 0 and deep <= 0 else block
+        for (x, y), tile in new.items():
+            if 0 <= x < self.w and 0 <= y < self.h:
+                self.c.paste_tiles(x, y, [[tile]])
+
+    def fitted(self, rect, floor):
+        """칠한 네모보다 바닥이 번지는 만큼 미리 뺀다. 벽과 바닥 짝마다 다르므로 한 번 칠해 보고 잰다."""
+        if floor not in self.spread:
+            with tempfile.TemporaryDirectory() as tmp:
+                c = Cli(os.path.join(tmp, "one.scx"))
+                self.blank(c, self.ground["wall"])
+                w, h, spots = 14, 11, [(8, 8), (38, 8), (8, 38), (38, 38)]
+                for x, y in spots:                 # 벽 조각이 그때그때 달라 네 번 칠해 가장 많이 번진 것을 쓴다
+                    c.isom_batch(self.strokes((x, y, w, h), floor))
+                grid = scmap.walk_grid(c, self.ground["tileset"], 0, 0, 64, 64)
+
+            def far(at, step):                     # 가운데에서 그 방향으로 몇 타일까지 걸어가는지
+                n = 0
+                while n < 20 and all(grid[my][mx] for my in range(at[1] * 4 + 1, at[1] * 4 + 3) for mx in range(at[0] * 4 + 1, at[0] * 4 + 3)):
+                    at, n = (at[0] + step[0], at[1] + step[1]), n + 1
+                return n - 1
+            mid = lambda v: sorted(v)[len(v) // 2]
+            four = [(mid([far((x + 7, y + k), (-1, 0)) for k in range(3, 8)]) - 7, mid([far((x + k, y + 5), (0, -1)) for k in range(4, 10)]) - 5,
+                     mid([far((x + 7, y + k), (1, 0)) for k in range(3, 8)]) - (w - 8), mid([far((x + k, y + 5), (0, 1)) for k in range(4, 10)]) - (h - 6))
+                    for x, y in spots]
+            self.spread[floor] = [max(0, min(3, max(side))) for side in zip(*four)]
+        (x, y, w, h), (left, top, right, low) = rect, self.spread[floor]
+        return x + left, y + top, max(2, w - left - right), max(2, h - top - low)
+
+    def corners(self, cell, cut):
+        """깎을 모서리. 같은 방의 다른 네모와 맞닿은 모서리는 깎지 않는다."""
+        if not cut:
+            return []
+        x, y, w, h = self.D.cells[cell]
+        near = [r for c, r in enumerate(self.D.cells) if c != cell and self.D.room_of[c] == self.D.room_of[cell]]
+        return [(a, b, cut) for a in (x, x + w - 1) for b in (y, y + h - 1)
+                if not any(u - 2 <= a < u + p + 2 and v - 2 <= b < v + q + 2 for u, v, p, q in near)]
+
+    @staticmethod
+    def strokes(rect, kind, corners=()):
+        a, b, w, h = rect
+        return [(x, y, kind, 1) for y in range(b, b + h) for x in range(a - a % 2, a + w, 2)
+                if (x // 2 + y) % 2 == 0 and not any(abs(x - u) / 2 + abs(y - v) < cut for u, v, cut in corners)]
+
+    @staticmethod
+    def open(grid, t):
+        return all(all(grid[my][t[0] * 4:t[0] * 4 + 4]) for my in range(t[1] * 4, t[1] * 4 + 4))
 
     def sample(self, terrain):
         """그 지형으로 깐 땅의 타일 하나."""
-        with tempfile.TemporaryDirectory() as tmp:
-            c = Cli(os.path.join(tmp, "one.scx"))
-            self.blank(c, terrain)
-            return c.tiles(10, 10, 1, 1)[0][0]
+        if terrain not in self.samples:
+            with tempfile.TemporaryDirectory() as tmp:
+                c = Cli(os.path.join(tmp, "one.scx"))
+                self.blank(c, terrain)
+                self.samples[terrain] = c.tiles(10, 10, 1, 1)[0][0]
+        return self.samples[terrain]
+
+    def settle(self, grid):
+        """움직이는 유닛의 자리가 벽 조각에 걸리면 두 칸 안에서 옮긴다. 벽 조각은 만들 때마다 달라진다."""
+        D, taken, moved = self.D, {t for s in self.D.sides for t in (s["in"], s["out"], s["mouth"])}, 0
+        for unit, spots in [(D.runner["unit"], [D.d["starts"]]), *[(p["unit"], p) for p in D.d["props"]]]:
+            for box, key in ([(spots[0], i) for i in range(len(spots[0]))] if isinstance(spots, list) else [(spots, "at")]):
+                x, y = box[key]
+                cell = D.cell_at((x, y))
+                inside = self.reach(grid, D.middle(cell)) if cell is not None else {}
+                wide = 2 if self.stats[unit]["place_w"] > 1 else 1
+                near = sorted(((x + a, y + b) for a in range(-2, 3) for b in range(-2, 3)), key=lambda t: abs(t[0] - x) + abs(t[1] - y))
+                good = next((t for t in near if all((q := (t[0] - k, t[1])) in inside and q not in taken and self.open(grid, q)
+                                                    for k in range(wide))), None)
+                if good:
+                    moved += list(good) != [x, y]
+                    box[key] = list(good)
+                    taken |= {(good[0] - k, good[1]) for k in range(wide)}
+        return moved
 
     def put(self, unit, at, owner):
         spot = self.c.nearest_legal(unit, at[0], at[1], self.w, self.h)
         if spot != tuple(at):
-            raise Refused(f"{unit} 을 {tuple(at)} 에 놓을 수 없습니다. 가까운 빈 자리는 {spot} 입니다.")
+            raise Refused([("지형", f"{unit} {list(at)}", f"놓을 수 없습니다. 가까운 빈 자리는 {spot} 입니다.")])
         st = self.stats[unit]
         self.c.place(unit, at[0], at[1], owner, 16 if st["place_w"] % 2 else 0, 16 if st["place_h"] % 2 else 0)
 
@@ -714,46 +1000,101 @@ class Builder:
                 if q not in seen and ok(*q):
                     seen.add(q)
                     queue.append(q)
-        return collections.Counter((x // 4, y // 4) for x, y in seen)
+        got = collections.Counter((x // 4, y // 4) for x, y in seen)
+        got.fine = seen
+        return got
+
+    def islands(self, fine):
+        """방 안에 떠 있는 못 걷는 덩어리와 그 크기(타일). 마린이 지날 틈이 없으면 벽에 붙은 것으로 본다."""
+        body = {(x, y) for x, y in fine if all((x + a, y + b) in fine for a in (-1, 0, 1) for b in (-1, 0, 1))}
+        if not body:
+            return []
+        x0, x1 = min(x for x, _y in body) - 1, max(x for x, _y in body) + 1
+        y0, y1 = min(y for _x, y in body) - 1, max(y for _x, y in body) + 1
+        left, out = {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)} - body, []
+        while left:
+            queue = [left.pop()]
+            box, edge = [*queue[0], *queue[0]], False
+            while queue:
+                x, y = queue.pop()
+                box = [min(box[0], x), min(box[1], y), max(box[2], x), max(box[3], y)]
+                edge = edge or x in (x0, x1) or y in (y0, y1)
+                for q in ((x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                    if q in left:
+                        left.remove(q)
+                        queue.append(q)
+            if not edge:                           # 몸 너비만큼 부풀린 것을 도로 뺀다
+                out.append(((box[0] + box[2]) // 8, (box[1] + box[3]) // 8, (max(box[2] - box[0], box[3] - box[1]) - 1) / 4))
+        return out
 
     def ground_problems(self, grid):
         """지형을 실제로 만들어 봐야 아는 문제."""
         D, bad = self.D, []
+        say = lambda where, why: bad.append(("지형", where, why))
+        room = lambda c: f"rooms[{D.room_of[c]}]"
         name = lambda c: D.d["rooms"][D.room_of[c]]["name"]
-        inside = []
-        for c in range(len(D.cells)):
-            got = self.reach(grid, D.middle(c))
-            inside.append(got)
+        inside = [self.reach(grid, D.middle(c)) for c in range(len(D.cells))]
+        for c, got in enumerate(inside):
             if len(got) < 20:
-                bad.append(f"'{name(c)}' 한가운데 {D.middle(c)} 가 막혔습니다. 벽 사이가 좁거나 건물이 있습니다.")
+                say(room(c), f"'{name(c)}' 한가운데 {D.middle(c)} 가 막혔습니다. 네모가 좁거나, 건물(scenery)이나 못 걷는 무늬(patches)가 있습니다.")
         for a in range(len(D.cells)):
             for b in range(a):
-                joined = D.middle(b) in inside[a]
-                same = D.room_of[a] == D.room_of[b]
+                joined, same = D.middle(b) in inside[a], D.room_of[a] == D.room_of[b]
                 if same and not joined:
-                    bad.append(f"'{name(a)}' 의 네모 둘이 이어지지 않습니다. 서로 세 칸 이상 맞닿게 하세요.")
+                    say(room(a), f"'{name(a)}' 의 네모 둘이 이어지지 않습니다. 서로 네 칸 이상 맞닿게 하세요.")
                 if joined and not same:
-                    bad.append(f"'{name(a)}' 와 '{name(b)}' 사이 벽이 뚫렸습니다. 네 칸 이상 떼세요.")
+                    say(room(a), f"'{name(b)}' 와 사이 벽이 뚫렸습니다. 여섯 칸 이상 떼거나, 방을 끊는 ground.wall 을 고르세요.")
         for i, s in enumerate(D.sides):
-            here = f"{s['door']}번 문 {s['end']} 쪽('{name(s['cell'])}')"
+            here = f"doors[{s['door']}].{s['end']}"
             if s["mouth"] not in inside[s["cell"]]:
-                bad.append(f"{here} 앞 {s['mouth']} 까지 걸어갈 수 없습니다.")
+                say(here, f"'{name(s['cell'])}' 에서 문 앞 {list(s['mouth'])} 까지 걸어갈 수 없습니다. 깎인 모서리나 건물에서 떨어지게 옮기세요.")
                 continue
             nook = self.reach(grid, s["out"], [s["mouth"]])
             if s["in"] not in nook:
-                bad.append(f"{here} 안쪽 {s['in']} 까지 걸어갈 수 없습니다.")
+                say(here, f"문 안쪽 {list(s['in'])} 까지 걸어갈 수 없습니다. ground.mat 이 걸을 수 있는 바닥인지 보세요.")
             elif len(nook) > 4:
-                bad.append(f"{here} 를 막아도 옆으로 샙니다. 방 안쪽이나 바깥쪽으로 한 칸 옮기세요.")
+                say(here, "문 앞을 막아도 옆으로 샙니다. ground.block 이 못 걷는 조각인지 보고, 문을 한 칸 옮기세요.")
+        seen = set()
+        for c, got in enumerate(inside):
+            for x, y, size in self.islands(got.fine) if D.room_of[c] not in seen else ():
+                if size >= 2:
+                    say(room(c), f"'{name(c)}' 의 ({x}, {y}) 에 빙빙 돌 수 있는 {size:.1f}칸짜리 장애물이 있습니다. 속도가 같은 술래는 못 잡으니 벽에 붙이거나 없애세요.")
+            seen.add(D.room_of[c])
         walkable = sum(map(sum, grid)) / (self.w * self.h * 16)
         if walkable < 0.34:
-            bad.append(f"걸을 수 있는 땅이 {walkable:.0%} 입니다. 34% 아래면 게임이 튕길 수 있습니다. 방을 키우거나 맵을 줄이세요.")
-        floor = sum(w * h for _x, _y, w, h in D.cells)
-        if floor < 0.25 * self.w * self.h:
-            bad.append(f"방이 맵의 {floor / self.w / self.h:.0%} 뿐입니다. 25% 이상이 되게 하세요.")
-        for p in D.d["props"]:
+            say("ground.wall", f"걸을 수 있는 땅이 {walkable:.0%} 입니다. 34% 아래면 게임이 튕길 수 있습니다. 방을 키우거나 맵을 줄이거나, 걸을 수 있는 벽 지형을 고르세요.")
+        floor = sum(w * h for _x, _y, w, h in D.cells) / self.w / self.h
+        if floor < 0.25:
+            say("rooms", f"방이 맵의 {floor:.0%} 뿐입니다. 25% 이상이 되게 방을 키우거나 size 를 줄이세요.")
+        for i, p in enumerate(D.d["props"]):
             if D.cell_at(p["at"]) is not None and tuple(p["at"]) not in inside[D.cell_at(p["at"])]:
-                bad.append(f"{p['unit']} {p['at']} 에 걸어갈 수 없습니다.")
+                say(f"props[{i}].at", f"{p['unit']} {p['at']} 에 걸어갈 수 없습니다. 벽에서 한 칸 더 떼세요.")
         return bad
+
+    def sound_problems(self):
+        """설치본에 없는 소리는 게임에서 조용히 안 난다."""
+        bad = []
+        for key, (path, _ms) in self.D.d["sounds"].items():
+            if path.lower().startswith("staredit"):
+                bad.append(("소리", f"sounds.{key}", "맵에 따로 넣는 소리입니다. 스타에 원래 있는 sound\\... 경로를 쓰세요."))
+            elif "있음" not in self.c.run("has-asset", self.c.install, path):
+                bad.append(("소리", f"sounds.{key}", f"설치본에 {path} 가 없습니다."))
+        return bad
+
+    def keep(self, out):
+        """거절된 설계의 지형과 유닛을 볼 수 있게 남긴다. 트리거는 넣지 않는다."""
+        path = re.sub(r"(\.sc[mx])?$", "-거절됨.scx", out, count=1)
+        self.c.set_map_name("거절된 설계 (하지 마세요)", "지형과 배치를 눈으로 보려고 남긴 맵입니다.")
+        for s in self.D.d.get("scenery", []):
+            self.c.stamp_footprint(s["unit"], *s["at"])
+        for unit, at, owner in [*[(self.D.runner["unit"], a, i + 1) for i, a in enumerate(self.D.d["starts"][:6])],
+                                *[(x["unit"], x["at"], 7) for x in [*self.D.d["props"], *self.D.d.get("scenery", [])]]]:
+            try:
+                self.c.place(unit, *at, owner)
+            except CliError:
+                pass
+        shutil.copyfile(self.c.path, path)
+        return path
 
     # -- 트리거와 마무리 -------------------------------------------------
     def script(self, extra=()):
@@ -800,21 +1141,78 @@ class Builder:
             self.c.run("roundtrip", chk, new)
             shutil.copyfile(new, self.c.path)
 
+    def saved_problems(self):
+        """저장한 맵을 다시 읽어 설계와 견준다. 수치가 조용히 바뀐 맵을 내보내지 않는다."""
+        D, bad = self.D, []
+        with tempfile.TemporaryDirectory() as tmp:
+            chk = os.path.join(tmp, "a.chk")
+            self.c.run("chk", self.c.path, chk)
+            raw = open(chk, "rb").read()
+        part, pos = {}, 0
+        while pos + 8 <= len(raw):
+            size = struct.unpack_from("<i", raw, pos + 4)[0]
+            part[raw[pos:pos + 4]] = raw[pos + 8:pos + 8 + size]
+            pos += 8 + size
+        same = lambda where, want, got: want == got or bad.append(("저장", where, f"설계는 {want} 인데 맵에는 {got} 입니다."))
+        same("size", tuple(D.size), struct.unpack_from("<HH", part[b"DIM "]))
+        ids = {v["name"]: int(k) for k, v in json.loads(self.c.run("unit-stats", self.c.install, "--json")).items()}
+        x = part[b"UNIx"]
+        for where, spec in [("runner", D.runner), *[(f"forms[{i}]", f) for i, f in enumerate(D.forms)],
+                            *[(f"blockers[{i}]", b) for i, b in enumerate(D.blockers)]]:
+            u = ids[spec["unit"]]
+            same(where + ".hp", round(spec["hp"] * 256), struct.unpack_from("<I", x, 228 + 4 * u)[0])
+            same(where + ".armor", spec.get("armor", 0), x[228 + 912 + 456 + u])
+            same(where + " 기본값", 0, x[u])
+            if "damage" in spec:
+                same(where + ".damage", spec["damage"], struct.unpack_from("<H", x, 3648 + 2 * self.stats[spec["unit"]]["ground_weapon"])[0])
+        got = collections.Counter()
+        for k in range(0, len(part[b"UNIT"]), 36):
+            px, py, kind = struct.unpack_from("<HHH", part[b"UNIT"], k + 4)
+            got[kind, px // 32, py // 32, part[b"UNIT"][k + 16] + 1] += 1
+        for where, unit, at, owner in [*[(f"starts[{i}]", D.runner["unit"], a, i + 1) for i, a in enumerate(D.d["starts"])],
+                                       *[(f"props[{i}]", p["unit"], p["at"], 7) for i, p in enumerate(D.d["props"])],
+                                       *[(f"scenery[{i}]", s["unit"], s["at"], 7) for i, s in enumerate(D.d.get("scenery", []))]]:
+            same(where, 1, got[ids[unit], *at, owner])
+        boxes = {struct.unpack_from("<4I", part[b"MRGN"], k) for k in range(0, len(part[b"MRGN"]), 20)}
+        for s in D.sides:
+            for key in ("in", "out", "mouth"):
+                a, b = s[key]
+                same(f"doors[{s['door']}].{s['end']} 로케이션({key})", True, (a * 32, b * 32, a * 32 + 32, b * 32 + 32) in boxes)
+        clocks = {int(v) for v in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", self.c.trigger_text())}
+        same("numbers.scatter, survive", {timer(D.n["scatter"]), timer(D.n["survive"])}, clocks)
+        return bad
+
 
 # ------------------------------------------------------------------ 옵션
 
 def read(path):
+    """설계를 읽는다. 같은 칸을 두 번 적으면 JSON 은 말없이 마지막 값만 남기므로 거절한다."""
+    twice = []
+
+    def once(pairs):
+        count = collections.Counter(k for k, _v in pairs)
+        twice.extend(k for k, n in count.items() if n > 1)
+        return dict(pairs)
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        try:
+            data = json.load(f, object_pairs_hook=once)
+        except json.JSONDecodeError as e:
+            raise Refused([("형식", os.path.basename(path), f"JSON 이 아닙니다. {e.lineno}번째 줄 {e.colno}번째 글자를 보세요({e.msg}).")]) from e
+    if twice:
+        raise Refused([("형식", k, "같은 칸을 두 번 적었습니다. 앞의 값은 사라지니 하나만 남기세요.") for k in twice])
+    return data
 
 
 def configure(args):
     data = read(args.design)
+    if args.text:
+        data["text"] = read(args.text)
+    bad = shape_problems(data)
+    if bad:
+        raise Refused(bad)
     for key in ("survive", "scatter"):
         if getattr(args, key) is not None:
             data["numbers"][key] = getattr(args, key)
-    if args.text:
-        data["text"] = read(args.text)
     for pair in args.unit or []:
         role, _, unit = pair.partition("=")
         spots = {"runner": data["runner"], **{f"form{i}": f for i, f in enumerate(data["forms"])},
@@ -834,6 +1232,7 @@ def parser():
     ap.add_argument("out", nargs="?")
     ap.add_argument("--design", help="설계 JSON. 쓰는 법은 NOTES.md '새 맵을 설계하는 순서'")
     ap.add_argument("--check", action="store_true", help="맵을 내보내지 않고 검사만 한다")
+    ap.add_argument("--keep-refused", action="store_true", help="거절돼도 눈으로 볼 맵을 '<이름>-거절됨.scx' 로 남긴다")
     ap.add_argument("--survive", type=int, help="버티는 시간(실제 초)")
     ap.add_argument("--scatter", type=int, help="첫 술래가 정해지기 전 흩어지는 시간(초)")
     ap.add_argument("--unit", action="append", metavar="역할=유닛", help="runner, form0.., blocker0.. 의 유닛 바꾸기")
@@ -861,33 +1260,37 @@ def make(args):
         raise Refused(GUIDE)
     if not args.out and not args.check:
         raise Refused("내보낼 맵 경로를 적거나 --check 를 쓰세요.")
-    try:
-        D = configure(args)
-    except KeyError as e:
-        raise Refused(f"설계에 {e} 칸이 없습니다. NOTES.md '새 맵을 설계하는 순서' 를 보세요.") from e
-    bad = plan_problems(D)
-    if bad:
-        raise Refused("\n".join(bad))
+    D = configure(args)
+    bad = plan_problems(D) + copy_problems(D, args.design)
+    # 문이 방에 붙지 않았으면 지형을 만들 수 없다. 아니면 지형까지 만들어 문제를 한꺼번에 알려 준다.
+    if any(s["cell"] is None for s in D.sides) or any(v not in SIZES for v in D.size):
+        raise Refused(bad)
     with tempfile.TemporaryDirectory() as tmp:
         b = Builder(os.path.join(tmp, "map.scx"), D)
         b.terrain()
         grid = b.walk()
-        bad = b.ground_problems(grid)
+        moved = b.settle(grid)
+        bad += b.ground_problems(grid) + b.sound_problems()
+        if not {kind for kind, _w, _m in bad} & {"지형", "방과 문", "유닛"}:
+            import simulate
+            report, worse = simulate.judge(D, grid)
+            print(report)
+            bad += worse
         if bad:
-            raise Refused("\n".join(bad))
-        for step in (b.settings, b.abilities, b.objects, b.locations):
-            step()
-        import simulate
-        report, bad = simulate.judge(D, grid)
-        print(report)
-        if bad:
-            raise Refused("\n".join(bad))
+            if args.keep_refused and args.out:
+                raise Refused([*bad, ("남긴 맵", b.keep(args.out), "눈으로 보기만 하세요. 놀이가 되지 않습니다.")])
+            raise Refused(bad)
         if args.check:
             return print("설계가 기준을 모두 넘었습니다.")
+        for step in (b.settings, b.abilities, b.objects, b.locations):
+            step()
         for path in args.extra_objects:
             b.extra(path)
         text = b.script(args.extra_triggers)
         b.damage()
+        bad = b.saved_problems()
+        if bad:
+            raise Refused(bad)
         if args.dump_triggers:
             with open(args.dump_triggers, "w", encoding="utf-8") as f:
                 f.write(text)
@@ -896,7 +1299,7 @@ def make(args):
         info = b.c.info()
         shutil.copyfile(b.c.path, args.out)
     print(f"{args.out}: {info['width']}x{info['height']}, 트리거 {info['triggers']}개, 유닛 {info['units']}개, "
-          f"방 {len(D.d['rooms'])}곳, 문 {len(D.d['doors'])}쌍")
+          f"방 {len(D.d['rooms'])}곳, 문 {len(D.d['doors'])}쌍, 벽 조각을 피해 옮긴 유닛 {moved}개")
 
 
 def main(argv=None):
