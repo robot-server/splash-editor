@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""대진 모의: 만들 맵의 트리거 글을 그대로 읽어 돌리며 진행이 멈추지 않는지 센다.
+
+    python3 bracket.py 설계.json [--games 4] [--case 이탈] [--people 5]
+
+게임 엔진이 아니다. 싸움은 정해진 솜씨에 따라 양쪽 유닛이 줄어드는 것으로 대신한다.
+부대끼리의 균형은 fight.py 가 본다.
+"""
+from __future__ import annotations
+
+import argparse
+import random
+import re
+import statistics
+
+import engine
+from layout import Bracket, scmap
+
+SECOND = scmap.GAME_TIME_UNIT            # 게임 시간 1 이 실제로 몇 초인가 (가장 빠름)
+CALL = re.compile(r"^\t([A-Z][^(\n]*)\((.*)\);$", re.M)
+ARGS = re.compile(r'"(?:[^"\\]|\\.)*"|[^,]+')
+SKIP = {"Set Alliance Status", "Center View", "Set Mission Objectives", "Order", "Leaderboard Computer Players",
+        "Leader Board Points", "Modify Unit Energy", "Set Invincibility", "Preserve Trigger"}
+
+
+def parse(text: str) -> list[dict]:
+    rows = []
+    for block in text.split(scmap.TRIGGER_SEP):
+        owners = [int(n) for n in re.findall(r'"Player (\d+)"', block[:block.index("{")])]
+        head, body = block.split("Actions:")
+        when, do = ([(n, [a.strip().strip('"') for a in ARGS.findall(args)]) for n, args in CALL.findall(part)]
+                    for part in (head, body))
+        if do and do[0][0] == "Wait":
+            continue                                    # 하이퍼 트리거
+        rows.append({"owners": owners, "when": when, "do": [d for d in do if d[0] not in SKIP],
+                     "keep": any(n == "Preserve Trigger" for n, _ in do)})
+    return rows
+
+
+class Rules:
+    """트리거를 플레이어마다 추려 둔다. 상태(단계와 경기 상태)별로 다시 추린 목록은 돌면서 쌓인다."""
+
+    def __init__(self, design: dict, units: dict, extra: str = ""):
+        self.design = design
+        self.b = Bracket(design["seats"])
+        self.rows = parse(engine.Script(design, units).text(extra))
+        state = ["main"] + [f"st{n}" for n in range(1, self.b.final + 1)]
+        self.keys = [(int(o.split()[1]), u) for o, u in (engine.HOST_VARS[v] for v in state)]
+        self.mine = {p: [self.split(i, p) for i, r in enumerate(self.rows) if p in r["owners"]]
+                     for p in [*range(1, self.b.people + 1), 8]}
+        self.cache = {}
+
+    def split(self, i, me):
+        """죽음 수 조건은 (열쇠, 아래, 위) 로 미리 풀어 둔다. 거의 모든 시간이 여기에 든다."""
+        state, deaths, rest = [], [], []
+        for name, a in self.rows[i]["when"]:
+            if name == "Deaths":
+                n, who = int(a[3]), me if a[0] == engine.ME else int(a[0].split()[-1])
+                lo, hi = {"At least": (n, 1 << 30), "At most": (0, n), "Exactly": (n, n)}[a[2]]
+                (state if (who, a[1]) in self.keys else deaths).append(((who, a[1]), lo, hi))
+            elif name != "Always":
+                rest.append((name, a))
+        return i, state, deaths, rest
+
+    def todo(self, me, now):
+        key = me, now
+        if key not in self.cache:
+            at = dict(zip(self.keys, now))
+            self.cache[key] = [r for r in self.mine[me] if all(lo <= at[k] <= hi for k, lo, hi in r[1])]
+        return self.cache[key]
+
+
+class Game:
+    """skill: 자리마다의 솜씨. leave: {자리: 나가는 때(게임 시간)}. fight: 싸우는 꼴. step: 한 바퀴의 게임 시간."""
+
+    def __init__(self, rules: Rules, seats, seed=0, skill=None, leave=None, cpu=None, fight="normal", step=.25):
+        self.r, self.b, self.rng, self.step = rules, rules.b, random.Random(seed), step
+        self.seats, self.present = set(seats), set(seats)
+        self.skill = dict.fromkeys(seats, 1.0) | (skill or {})
+        self.cpu = cpu if cpu is not None else [.4, 1.2, 1.8][3 - self.b.rounds:]
+        self.leave, self.fight = leave or {}, fight
+        self.deaths, self.score, self.army, self.marks = {}, {}, {}, {}
+        self.time, self.result, self.done, self.said = 0.0, {}, set(), []
+        self.matches, self.draws, self.problems = 0, 0, []
+        self.busy, self.since, self.longest = {p: 0.0 for p in seats}, 0.0, 0.0
+
+    def who(self, word, me):
+        return me if word == engine.ME else int(word.split()[-1])
+
+    @staticmethod
+    def compare(v, how, n):
+        n = int(n)
+        return v >= n if how == "At least" else v <= n if how == "At most" else v == n
+
+    def holds(self, me, name, a):
+        if name == "Command":
+            p = self.who(a[0], me)
+            return self.compare(sum(n for (q, u, _), n in self.army.items() if q == p and u == a[1]), a[2], a[3])
+        if name == "Score":
+            return self.compare(self.score.get(self.who(a[0], me), 0), a[2], a[3])
+        if name == "Elapsed Time":
+            return self.compare(int(self.time), *a)
+        raise AssertionError(f"모르는 조건 {name}")
+
+    def cut(self, p, unit, place, most):
+        for key in [k for k in self.army if k[0] == p and (place is None or k[2] == place) and unit in ("Men", "Any unit", k[1])]:
+            gone = min(most, self.army[key])
+            most -= gone
+            self.army[key] -= gone
+            if not self.army[key]:
+                del self.army[key]
+
+    def act(self, me, name, a):
+        if name == "Set Deaths":
+            key, n = (self.who(a[0], me), a[1]), int(a[3])
+            old = self.deaths.get(key, 0)
+            self.deaths[key] = n if a[2] == "Set To" else old + n if a[2] == "Add" else max(0, old - n)
+            return
+        if name == "Display Text Message":
+            self.said.append((self.time, me, a[1]))
+            return
+        p = self.who(a[0], me) if a else me
+        place = next((x for x in a if x.startswith("arena")), None)
+        n = int(place.split()[1]) if place else None
+        if name == "Set Score":
+            self.score[p] = int(a[2]) + (self.score.get(p, 0) if a[1] == "Add" else 0)
+        elif name == "Create Unit":
+            if a[3].startswith("mark"):
+                self.marks[p, a[3]] = a[1]
+            elif p != 12:
+                where = n if place else a[3]
+                self.army[p, a[1], where] = self.army.get((p, a[1], where), 0) + int(a[2])
+        elif name == "Move Unit":
+            for key in [k for k in self.army if k[0] == p and k[2] == a[3]]:
+                self.army[p, key[1], n] = self.army.pop(key)
+        elif name in ("Kill Unit At Location", "Remove Unit At Location"):
+            if a[3].startswith(("out", "mark")):
+                return
+            self.cut(p, a[1], n if place else a[3], 10 ** 6 if a[2] == "All" else int(a[2]))
+        elif name == "Kill Unit":
+            self.cut(p, a[1], None, 10 ** 6)
+        elif name in ("Victory", "Defeat"):
+            self.result[me] = name
+        else:
+            raise AssertionError(f"모르는 액션 {name}")
+
+    def host(self, name):
+        owner, unit = engine.HOST_VARS[name]
+        return self.deaths.get((int(owner.split()[1]), unit), 0)
+
+    def state(self):
+        return tuple(self.deaths.get(k, 0) for k in self.r.keys)
+
+    def turn(self, me):
+        deaths, now = self.deaths, self.state()
+        todo, at = self.r.todo(me, now), 0
+        while at < len(todo):
+            i, _, needs, rest = todo[at]
+            at += 1
+            for key, lo, hi in needs:
+                if not lo <= deaths.get(key, 0) <= hi:
+                    break
+            else:
+                if (me, i) in self.done or not all(self.holds(me, *c) for c in rest):
+                    continue
+                row = self.r.rows[i]
+                for call in row["do"]:
+                    self.act(me, *call)
+                if not row["keep"]:
+                    self.done.add((me, i))
+                if me == 8 and self.state() != now:     # 상태를 바꾸는 것은 P8 뿐이다
+                    now = self.state()
+                    todo = self.r.todo(me, now)
+                    at = next((j for j, r in enumerate(todo) if r[0] > i), len(todo))
+
+    def battle(self):
+        for n in range(1, self.b.final + 1):
+            if self.host(f"st{n}") != engine.FIGHT:
+                continue
+            sides = sorted({k[0] for k in self.army if k[2] == n})
+            for p in sides:
+                if p in self.busy:
+                    self.busy[p] += self.step
+            if self.fight == "both":                    # 양쪽이 같은 순간에 전멸한다
+                for k in [k for k in self.army if k[2] == n]:
+                    del self.army[k]
+            if len(sides) != 2 or self.fight != "normal":
+                continue
+            power = {p: (self.cpu[self.b.round_of(n) - 1] if p == 8 else self.skill[p])
+                     * sum(v for k, v in self.army.items() if k[0] == p and k[2] == n) ** .5 for p in sides}
+            for p, q in (sides, sides[::-1]):
+                for k in [k for k in self.army if k[0] == p and k[2] == n]:
+                    if self.rng.random() < .06 * self.step * power[q]:
+                        self.army[k] -= 1
+                        if not self.army[k]:
+                            del self.army[k]
+
+    def watch(self, before):
+        now = self.state()
+        if now == before:
+            self.longest = max(self.longest, self.time - self.since)
+            return
+        self.since = self.time
+        for n in range(1, self.b.final + 1):
+            if now[n] == engine.FIGHT and before[n] == engine.ENTER:
+                self.matches += 1
+                owners = {k[0] for k in self.army if k[2] == n}
+                if len(owners) != 2 and self.present == self.seats:
+                    self.problems.append(f"경기 {n} 에 {sorted(owners)} 만 있다")
+            self.draws += now[n] == engine.DRAW and before[n] != engine.DRAW
+
+    def run(self, limit=12000.0):
+        while self.time < limit and self.present - set(self.result):
+            for p, when in self.leave.items():
+                if self.time >= when:
+                    self.present.discard(p)
+            before = self.state()
+            for p in sorted(self.present - set(self.result)):
+                self.turn(p)
+            self.turn(8)
+            self.watch(before)
+            self.battle()
+            self.time += self.step
+        return self
+
+    @property
+    def minutes(self):
+        return self.time * SECOND / 60
+
+
+def away(rng, seats, stay):
+    """stay 명만 남기고 나머지가 아무 때나 나간다."""
+    return {p: rng.uniform(1, 500) for p in rng.sample(seats, max(0, len(seats) - stay))}
+
+
+CASES = {
+    "보통": lambda rng, seats: {},
+    "이탈": lambda rng, seats: {"leave": away(rng, seats, rng.randint(1, max(1, len(seats) - 1)))},
+    "혼자 남음": lambda rng, seats: {"leave": away(rng, seats, 1)},
+    "모두 숨기": lambda rng, seats: {"fight": "hide"},
+    "동시 전멸": lambda rng, seats: {"fight": "both"},
+    "컴퓨터 압승": lambda rng, seats: {"cpu": [40, 40, 40]},
+}
+
+
+def play(rules, case, people, g, **kw) -> Game:
+    rng = random.Random(people * 1000 + g)
+    seats = sorted(rng.sample(range(1, rules.b.people + 1), people))
+    skill = {p: rng.uniform(.85, 1.2) for p in seats}
+    return Game(rules, seats, seed=g, **{"skill": skill} | CASES[case](rng, seats) | kw).run()
+
+
+def main():
+    import recipe
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("design")
+    ap.add_argument("--games", type=int, default=3, help="인원마다 돌릴 판 수")
+    ap.add_argument("--case", action="append", choices=CASES)
+    ap.add_argument("--people", type=int, action="append")
+    args = ap.parse_args()
+    design, units = recipe.load(args.design)
+    rules = Rules(design, units)
+    print("꼴  인원  끝난 판  멈춤  한 판(분)  대회  경기  재경기  상태가 안 바뀐 최장(초)  직접 싸운 시간  승자 수")
+    for case in args.case or CASES:
+        for people in args.people or range(1, rules.b.people + 1):
+            rows = [play(rules, case, people, g) for g in range(args.games)]
+            ok = [g for g in rows if g.present <= set(g.result) and not g.problems]
+            mean = lambda f: statistics.mean(f(g) for g in rows)
+            print(f"{case}  {people}   {len(ok):4}   {len(rows) - len(ok):4}   {mean(lambda g: g.minutes):7.1f}"
+                  f"   {mean(lambda g: g.host('cup')):5.1f}  {mean(lambda g: g.matches):5.1f}  {mean(lambda g: g.draws):4.1f}"
+                  f"   {max(g.longest for g in rows) * SECOND:8.0f}"
+                  f"   {mean(lambda g: statistics.mean(g.busy.values()) / g.time) * 100:7.0f}%"
+                  f"   {mean(lambda g: list(g.result.values()).count('Victory')):6.2f}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
