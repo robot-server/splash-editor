@@ -1,0 +1,359 @@
+"""설계의 지형 파일이 쓰는 붓(Kit)과, 다 그린 맵을 재는 자(measure).
+
+설계의 지형 파일은 `paint(kit)` 하나만 가진다. 좌표와 모양은 그 파일과 design.json 에 있다.
+"""
+from __future__ import annotations
+
+import collections
+import importlib.util
+import json
+import math
+import os
+import random
+
+import _design  # noqa: F401  스킬의 scripts 폴더를 먼저 연다
+import scmap
+from _design import CliError, path_length
+
+TILESETS = {"Badlands": 0, "Space": 1, "Ashworld": 3, "Jungle": 4, "Desert": 5, "Ice": 6, "Twilight": 7}
+MINI = 4                                # 타일 하나는 걷기 칸 4x4
+
+
+def to_path(path, x, y):
+    """점에서 닫힌 길까지의 거리 (타일)."""
+    best = 1e9
+    for (ax, ay), (bx, by) in zip(path, path[1:] + path[:1]):
+        dx, dy = bx - ax, by - ay
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
+    return best
+
+
+def inside(poly, x, y):
+    """점이 다각형 안에 있는가."""
+    hit = False
+    for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            hit = not hit
+    return hit
+
+
+def in_box(b, x, y, pad=0):
+    return b[0] - pad <= x < b[2] + pad and b[1] - pad <= y < b[3] + pad
+
+
+class Kit:
+    """지형 파일에 넘기는 붓. where(x, y) 가 참인 칸을 칠한다."""
+
+    def __init__(self, d, cli, tileset):
+        self.d, self.cli, self.tileset = d, cli, tileset
+        self.w, self.h = d.map["size"]
+        self.rng = random.Random(d.map.get("seed", 1))
+        self.names = {k.lower(): v for k, v in cli.terrain_types().items()}
+        self.path = [tuple(p) for p in d.zone["path"]]
+        self.strokes = []
+
+    def terrain(self, name):
+        if name.lower() not in self.names:
+            raise CliError(f"이 타일셋에 없는 지형 {name}. 있는 것: {', '.join(self.names)}")
+        return self.names[name.lower()]
+
+    def map(self, name, where):
+        """맵 좌표로 칠한다."""
+        n = self.terrain(name)
+        self.strokes += [(x, y, n, 1) for y in range(self.h) for x in range(0, self.w, 2) if where(x + 1, y + .5)]
+
+    def zone(self, name, where, down=0):
+        """구역 좌표로 칠한다. 모든 구역에 뒤집어 가며 똑같이 칠한다. down 은 화면 아래로 밀 칸 수다."""
+        n, (zw, zh) = self.terrain(name), self.d.zone["size"]
+        for z in self.d.zones:
+            f, (ox, oy) = z.get("flip", ""), z["at"]
+            for y in range(oy, oy + zh):
+                for x in range(ox + ox % 2, ox + zw, 2):
+                    lx, ly = x + 1 - ox, y + .5 - oy - down      # 붓은 두 칸 폭이라 가운데가 x + 1 이다
+                    if where(zw - lx if "h" in f else lx, zh - ly if "v" in f else ly):
+                        self.strokes.append((x, y, n, 1))
+
+    def lane(self, name, width, down=0):
+        """적이 도는 길을 따라 칠한다.
+
+        절벽은 화면 위쪽보다 아래쪽을 더 두껍게 먹는 타일셋이 있다. 길이 위로 쏠려 막히면 down 으로 내린다.
+        """
+        self.zone(name, lambda x, y: to_path(self.path, x, y) <= width / 2, down)
+
+    def in_zone(self, x, y, pad=0):
+        zw, zh = self.d.zone["size"]
+        return any(in_box((z["at"][0], z["at"][1], z["at"][0] + zw, z["at"][1] + zh), x, y, pad) for z in self.d.zones)
+
+    def flush(self):
+        """모아 둔 붓질을 맵에 놓는다. 앞에 칠한 것 위에 뒤에 칠한 것이 얹힌다."""
+        self.cli.isom_batch(self.strokes)
+        self.strokes = []
+        # CLI 는 같은 붓질에도 그림 변종을 매번 새로 뽑고, 절벽은 변종마다 걸을 수 있는 칸이 다르다.
+        # 설계의 seed 로 다시 뽑아 같은 설계에서 늘 같은 맵이 나오게 한다.
+        kinds = {}
+        for t in sorted(scmap.tileset_tiles(self.cli, self.tileset)):
+            kinds.setdefault(t >> 4, []).append(t)
+        self.cli.paste_tiles(0, 0, [[self.rng.choice(kinds.get(t >> 4) or [t]) for t in row]
+                                    for row in self.cli.tiles(0, 0, self.w, self.h)])
+
+    def floor(self, name, boxes):
+        """평평한 바닥 그림을 상자 모양 그대로 깐다. 비콘과 조합 자리를 눈에 띄게 할 때 쓴다."""
+        tiles, names = scmap.tileset_tiles(self.cli, self.tileset), scmap.group_terrain_name(self.tileset)
+        pool = [t for t, p in tiles.items() if names.get(t >> 4, "").lower() == name.lower()
+                and p[4] == 0xffff and t % 16 < 14]
+        if not pool:
+            raise CliError(f"{name} 에는 평평한 바닥 그림이 없습니다")
+        for x0, y0, x1, y1 in boxes:
+            x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1)
+            # 절벽을 덮으면 그 자리로 길이 뚫린다. 다 걸을 수 있는 칸에만 깐다.
+            old = self.cli.tiles(x0, y0, x1 - x0, y1 - y0)
+            self.cli.paste_tiles(x0, y0, [[self.rng.choice(pool) if tiles.get(t, (0,) * 5)[4] == 0xffff else t
+                                           for t in row] for row in old])
+
+    def pads(self, zone_floor, merge_floor, common_floor):
+        """비콘 밑과 조합 자리, 광장의 비콘 밑에 다른 바닥을 깐다."""
+        d, b = self.d, self.d.zone_boxes()
+        spots = [k for k in b if k.startswith(("draw", "shop", "pick", "sell", "gate"))]
+        self.floor(zone_floor, [d.box(p, b[k]) for p in d.humans for k in spots])
+        self.floor(merge_floor, [d.box(p, b["merge"]) for p in d.humans])
+        self.floor(common_floor, [*d.common["gifts"], *d.common["modes"]])
+
+    def decorate(self, share=.05):
+        """길과 비콘을 피해 맵의 share 만큼 두대드를 흩고, 같은 그림이 되풀이되지 않게 섞는다.
+
+        걷기를 안 막는 두대드만 쓰고, 밑에 깔린 지형과 같은 갈래만 놓는다. 걷기 경계에 가까운 자리를
+        먼저 채운다. 실제 유즈맵의 두대드도 경계에 몰려 있다.
+        """
+        d, rng = self.d, self.rng
+        stock, names = doodads(self.tileset), scmap.group_terrain_name(self.tileset)
+        rows = self.cli.tiles(0, 0, self.w, self.h)
+        table = scmap.tileset_tiles(self.cli, self.tileset)
+        full = [[table.get(t, (0,) * 5)[4] == 0xffff for t in row] for row in rows]
+        busy = [d.box(p, b) for p in d.humans for k, b in d.zone_boxes().items() if k != "arena"]
+        busy += list(d.common_boxes().values())
+        taken = {(x, y) for b in busy for y in range(math.floor(b[1]) - 1, math.ceil(b[3]) + 1)
+                 for x in range(math.floor(b[0]) - 1, math.ceil(b[2]) + 1)}
+        # 길 가운데는 비워 둔다. 걷기를 안 막아도 적이 그림에 가린다.
+        for p in d.humans:
+            taken |= {(int(x) + i, int(y) + j) for x, y in lane_points(d, p, 1) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        near = lambda x, y: any(not full[j][i] for j in range(max(0, y - 2), min(self.h, y + 3))
+                                for i in range(max(0, x - 2), min(self.w, x + 3)))
+        spots = [(x, y) for y in range(self.h) for x in range(0, self.w, 2) if full[y][x]]
+        rng.shuffle(spots)
+        spots.sort(key=lambda s: not near(*s))
+        spots = [s for i, s in enumerate(spots) if i % 2 == 0]
+        want, used = share * self.w * self.h, 0
+        for x, y in spots:
+            kind = names.get(rows[y][x] >> 4)
+            if used >= want or not stock.get(kind):
+                continue
+            cells = [(x + i, y + j, t) for i, j, t in rng.choice(stock[kind])]
+            if all(0 <= i < self.w and 0 <= j < self.h and (i, j) not in taken and full[j][i]
+                   and names.get(rows[j][i] >> 4) == kind for i, j, _ in cells):
+                for i, j, t in cells:
+                    rows[j][i] = t
+                taken |= {(i, j) for i, j, _ in cells}
+                used += len(cells)
+        self.cli.paste_tiles(0, 0, rows)
+        scmap.scatter_tile_variants(self.cli, self.tileset, rng)
+        # 절벽 그림을 섞다 보면 걸어 오르는 비탈 그림이 끼어든다. 걷기가 달라진 칸은 되돌린다.
+        now = self.cli.tiles(0, 0, self.w, self.h)
+        same = lambda a, b: a == b or table.get(a) is not None and table.get(a) == table.get(b)
+        self.cli.paste_tiles(0, 0, [[b if same(a, b) else a for a, b in zip(p, q)] for p, q in zip(rows, now)])
+
+
+def doodads(tileset):
+    """걷기를 안 막는 작은 두대드의 타일. CLI 로 하나씩 놓으면 0.5초씩 걸려 미리 재 두었다."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "doodads.json")
+    with open(path, encoding="utf-8") as f:
+        return json.load(f).get(scmap._TS_NAMES[tileset], {})
+
+
+def paint(d, path):
+    """설계의 지형 파일을 돌려 맵 파일을 만든다."""
+    ts = TILESETS.get(d.map["tileset"])
+    if ts is None:
+        raise CliError(f"모르는 타일셋 {d.map['tileset']}. {', '.join(TILESETS)} 가운데 고르세요")
+    cli = scmap.new_map(path, *d.map["size"], ts, terrain=d.map["base"], melee=False)
+    file = os.path.join(d.folder, d.map["terrain"])
+    if not os.path.exists(file):
+        raise CliError(f"지형 파일 {file} 이 없습니다. paint(kit) 를 적은 파이썬 파일을 만드세요")
+    spec = importlib.util.spec_from_file_location("design_terrain", file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    kit = Kit(d, cli, ts)
+    mod.paint(kit)
+    if kit.strokes:
+        kit.flush()
+    return cli
+
+
+# --- 재기 ---
+
+class Ground:
+    """다 그린 맵의 걷기 격자와, 모의에 넘길 자리."""
+
+    def __init__(self, d, cli):
+        self.d, self.tileset = d, TILESETS[d.map["tileset"]]
+        self.w, self.h = d.map["size"]
+        self.rows = cli.tiles(0, 0, self.w, self.h)
+        table = scmap.tileset_tiles(cli, self.tileset)
+        self.elev = [[table.get(t, (0,))[0] for t in row] for row in self.rows]
+        self.grid = scmap.walk_grid(cli, self.tileset, 0, 0, self.w, self.h)
+        self.doodad_tiles = sum(t >> 4 >= 1024 for row in self.rows for t in row)
+
+    def walk(self, x, y):
+        mx, my = int(x * MINI), int(y * MINI)
+        return 0 <= my < len(self.grid) and 0 <= mx < len(self.grid[0]) and self.grid[my][mx]
+
+    def fits(self, x, y, r=1):
+        """몸집이 있는 유닛이 (x, y) 에 설 수 있는가. r 은 걷기 칸(8픽셀) 단위 반지름."""
+        return all(self.walk(x + i / MINI, y + j / MINI) for i in range(-r, r + 1) for j in range(-r, r + 1))
+
+    def flood(self, x, y):
+        """그 자리에서 걸어갈 수 있는 걷기 칸."""
+        start = scmap.nearest_walkable(self.grid, int(x * MINI), int(y * MINI), 4)
+        if start is None:
+            return set()
+        seen, todo = {start}, collections.deque([start])
+        while todo:
+            cx, cy = todo.popleft()
+            for n in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                if n not in seen and 0 <= n[1] < len(self.grid) and 0 <= n[0] < len(self.grid[0]) and self.grid[n[1]][n[0]]:
+                    seen.add(n); todo.append(n)
+        return seen
+
+
+def center(b):
+    return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+
+
+def cell(p):
+    return int(p[0] * MINI), int(p[1] * MINI)
+
+
+def lane_points(d, p, step=.5):
+    """길 가운데 선 위의 점. 모의와 검사가 함께 쓴다."""
+    pts, out = [d.place(p, *q) for q in d.zone["path"]], []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+        n = max(1, round(math.hypot(bx - ax, by - ay) / step))
+        out += [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(n)]
+    return out
+
+
+def stands(d, g, p, home):
+    """방어 유닛이 설 수 있는 칸을 길이 많이 닿는 차례로 (타일 좌표)."""
+    boxes, lane = d.zone_boxes(), lane_points(d, p, 1)
+    busy = [d.box(p, b) for k, b in boxes.items() if k in ("merge", "core", "gate", "sell", "draw")
+            or k.startswith(("pick", "shop"))]
+    x0, y0, x1, y1 = map(int, d.box(p, boxes["arena"]))
+    out = []
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            c = (x + .5, y + .5)
+            if cell(c) in home and g.fits(*c) and not any(in_box(b, *c) for b in busy):
+                out.append((sum(math.dist(c, q) <= 6 for q in lane), c))
+    out.sort(key=lambda s: -s[0])
+    return [c for _, c in out]
+
+
+def reach(d, spots, p, tiles):
+    """앞쪽 자리 16곳에서 사거리 tiles 로 길이 얼마나 덮이는가 (0~1)."""
+    lane, front = lane_points(d, p, 1), spots[:16]
+    return sum(math.dist(s, q) <= tiles + .4 for s in front for q in lane) / max(1, len(front)) / len(lane)
+
+
+# 기준값. 근거는 NOTES.md 의 "검사 기준값" 에 있다.
+MIN_STANDS, MIN_LANE, MAX_UNFAIR = 40, 70, {4: .25, 6: .12, 8: .12}
+MIN_COVER = {4: .035, 6: .10}
+MIN_GROUPS, MAX_BLACK, MIN_DOODADS, MAX_STRAIGHT = 6, .02, .015, .6
+
+
+def measure(d, cli):
+    """맵을 재서 (자리마다의 방어 칸, 잘못 목록, 잰 값) 을 돌려준다."""
+    g, bad, note = Ground(d, cli), [], {}
+    boxes, spots, covers = d.zone_boxes(), [], []
+    common = d.common_boxes()
+    plaza = g.flood(*center(common["arrive"]))
+    for k, b in common.items():
+        if k != "arrive" and cell(center(b)) not in plaza:
+            bad.append(f"광장에서 common.{k} 로 걸어갈 수 없습니다. 지형 파일에서 길을 잇거나 자리를 옮기세요")
+    if not all(g.fits(*center(b), r=2) for k, b in common.items() if k.startswith(("gift", "mode"))):
+        bad.append("광장의 비콘 가운데 설 수 없는 자리가 있습니다")
+    ring = [(x, y) for x in range(int(common["boss"][0]) - 3, int(common["boss"][2]) + 4)
+            for y in range(int(common["boss"][1]) - 3, int(common["boss"][3]) + 4)]
+    if sum(cell((x, y)) in plaza for x, y in ring) < len(ring) * .7:
+        bad.append("보스 둘레가 좁아 유닛이 둘러서지 못합니다. 둘레 3칸을 걷는 바닥으로 비우세요")
+    length = path_length(d.zone["path"])
+    if length < MIN_LANE:
+        bad.append(f"길 한 바퀴가 {length:.0f}칸입니다. {MIN_LANE}칸 이상으로 늘려야 쌓인 적이 보이고 자리 고민이 생깁니다")
+
+    for p in d.humans:
+        who = f"{p}번 구역"
+        pts = lane_points(d, p, .25)
+        stuck = next((q for q in pts if not g.fits(*q, r=2)), None)
+        if stuck:
+            bad.append(f"{who}: 길이 ({stuck[0]:.0f}, {stuck[1]:.0f}) 에서 막혔거나 좁습니다. 적이 멈춰 섭니다. "
+                       "path 를 옮기거나 지형 파일의 lane 폭을 넓히세요")
+        home = g.flood(*center(d.box(p, boxes["home"])))
+        if any(cell(q) in home for q in pts):
+            bad.append(f"{who}: 단에서 길로 걸어 내려갈 수 있습니다. 방어 유닛이 길을 막습니다. 절벽이나 물로 완전히 끊으세요")
+        if home & plaza:
+            bad.append(f"{who}: 단에서 광장으로 걸어 나갈 수 있습니다. 사이를 막으세요")
+        for k, b in boxes.items():
+            if k in ("arena", "core") or k[0] == "c" and k[1:].isdigit():
+                continue
+            if cell(center(d.box(p, b))) not in home or not g.fits(*center(d.box(p, b)), r=2):
+                bad.append(f"{who}: {k} 자리로 걸어갈 수 없습니다. 단 안의 빈 바닥으로 옮기세요")
+        high = [g.elev[int(y)][int(x)] for x, y in map(lambda k: center(d.box(p, boxes[k])), ("home", "merge", "out"))]
+        low = [g.elev[int(y)][int(x)] for x, y in pts]
+        if min(high) < max(low):
+            bad.append(f"{who}: 단이 길보다 낮습니다. 낮은 곳에서는 위가 안 보이고 빗나갑니다. 단을 같은 높이나 더 높게 하세요")
+        s = stands(d, g, p, home)
+        spots.append(s)
+        if len(s) < MIN_STANDS:
+            bad.append(f"{who}: 유닛이 설 칸이 {len(s)}개입니다. {MIN_STANDS}개 이상 되게 단을 넓히세요")
+        covers.append({t: reach(d, s, p, t) for t in (4, 6, 8)} if s else {4: 0, 6: 0, 8: 0})
+        for t, least in MIN_COVER.items():
+            if covers[-1][t] < least:
+                bad.append(f"{who}: 사거리 {t}칸 유닛이 길의 {covers[-1][t]:.0%}만 칩니다 ({least:.0%} 이상 필요). "
+                           "길을 단 쪽으로 붙이거나 사이의 절벽·물을 얇게 하세요")
+    for t in (4, 6, 8):
+        got = [c[t] for c in covers]
+        if max(got) and (max(got) - min(got)) / max(got) > MAX_UNFAIR[t]:
+            bad.append(f"사거리 {t}칸으로 덮는 길이 구역마다 {min(got):.0%}~{max(got):.0%} 로 다릅니다. "
+                       "뒤집은 구역의 path 나 단 모양을 맞추세요")
+    note["cover"], note["stands"], note["lane"] = covers, [len(s) for s in spots], length
+    bad += looks(g, note)
+    return spots, bad, note
+
+
+def looks(g, note):
+    """빈 벌판이나 네모 칸만으로 된 지형을 거른다."""
+    bad, total = [], g.w * g.h
+    groups = collections.Counter(t >> 5 for row in g.rows for t in row if t >> 4 < 1024 and t >> 4)
+    many = sum(n / total >= .01 for n in groups.values())
+    black = sum(t >> 4 == 0 for row in g.rows for t in row) / total
+    # 걷기 경계 가운데, 여덟 칸 넘게 곧게 이어지는 가로·세로 변의 몫
+    straight = edge = 0
+    for grid in (g.grid, list(map(list, zip(*g.grid)))):
+        for a, b in zip(grid, grid[1:]):
+            run = 0
+            for x in range(len(a) + 1):
+                if x < len(a) and a[x] != b[x]:
+                    run += 1
+                    continue
+                edge += run
+                straight += run if run >= 8 * MINI else 0
+                run = 0
+    note.update(groups=many, black=black, doodads=g.doodad_tiles / total, straight=straight / max(1, edge))
+    if many < MIN_GROUPS:
+        bad.append(f"바닥 그림이 {many}가지뿐입니다. {MIN_GROUPS}가지 이상 되게 지형을 더 섞으세요")
+    if black > MAX_BLACK:
+        bad.append(f"검은 칸이 {black:.0%} 입니다. 바탕 지형으로 채우세요")
+    if note["doodads"] < MIN_DOODADS:
+        bad.append(f"두대드가 맵의 {note['doodads']:.1%} 뿐이라 휑합니다. kit.decorate 를 부르거나 tiles 를 늘리세요")
+    if note["straight"] > MAX_STRAIGHT:
+        bad.append(f"벽의 {note['straight']:.0%} 가 곧은 가로·세로 선입니다. 네모 칸처럼 보이니 모서리를 깎거나 ISOM 지형으로 그리세요")
+    return bad
