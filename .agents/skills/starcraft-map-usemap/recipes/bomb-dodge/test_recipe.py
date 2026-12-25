@@ -203,7 +203,8 @@ class Options(unittest.TestCase):
         self.assertIsNone(re.search("[가-힣]", text))
 
     def test_bad_choices_are_refused(self):
-        for bad in ("runner=Protoss Dragoon", "wall=Terran Bunker", "wall=Zerg Zergling", "boss=Zerg Drone"):
+        for bad in ("runner=Protoss Dragoon", "runner=Hunter Killer (Hydralisk)", "runner=Fenix (Zealot)",
+                    "wall=Terran Bunker", "wall=Zerg Zergling", "boss=Zerg Drone"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 recipe.set_units(dict(UNITS), [bad])
         for bad in ("13=x2", "1=100", "1=x0", "1"):
