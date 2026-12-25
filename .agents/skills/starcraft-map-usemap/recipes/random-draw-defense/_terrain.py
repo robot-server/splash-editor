@@ -85,6 +85,20 @@ class Kit:
         zw, zh = self.d.zone["size"]
         return any(in_box((z["at"][0], z["at"][1], z["at"][0] + zw, z["at"][1] + zh), x, y, pad) for z in self.d.zones)
 
+    def outside(self, name, room_pad=1, zone_pad=0, wave=1.2):
+        """방과 구역이 아닌 곳을 모두 칠한다. 방끼리 걸어서 못 오가게 물이나 우주를 두를 때 쓴다.
+
+        방의 둘레는 wave 칸만큼 물결져서 네모로 보이지 않는다.
+        """
+        rooms = list(self.d.common["rooms"].values())
+
+        def where(x, y):
+            if self.in_zone(x, y, zone_pad):
+                return False
+            sway = room_pad + wave * (math.sin(x / 2.3 + y / 3.7) + math.sin(y / 2.9 - x / 5.1)) / 2
+            return not any(in_box(b, x, y, sway) for b in rooms)
+        self.map(name, where)
+
     def flush(self):
         """모아 둔 붓질을 맵에 놓는다. 앞에 칠한 것 위에 뒤에 칠한 것이 얹힌다."""
         self.cli.isom_batch(self.strokes)
@@ -112,12 +126,11 @@ class Kit:
                                            for t in row] for row in old])
 
     def pads(self, zone_floor, merge_floor, common_floor):
-        """비콘 밑과 조합 자리, 광장의 비콘 밑에 다른 바닥을 깐다."""
-        d, b = self.d, self.d.zone_boxes()
-        spots = [k for k in b if k.startswith(("draw", "shop", "pick", "sell", "gate"))]
-        self.floor(zone_floor, [d.box(p, b[k]) for p in d.humans for k in spots])
-        self.floor(merge_floor, [d.box(p, b["merge"]) for p in d.humans])
-        self.floor(common_floor, [*d.common["gifts"], *d.common["modes"]])
+        """구역의 비콘 밑, 조합 방, 방마다 있는 비콘 밑에 다른 바닥을 깐다."""
+        d, c = self.d, self.d.common_boxes()
+        self.floor(zone_floor, [d.box(p, d.zone_boxes()["hold"]) for p in d.humans])
+        self.floor(merge_floor, [c["mix"], c["arrive"]])
+        self.floor(common_floor, [b for k, b in c.items() if k.startswith(("draw", "shop", "pick", "exit", "gift", "send", "mode"))])
 
     def decorate(self, share=.05):
         """길과 비콘을 피해 맵의 share 만큼 두대드를 흩고, 같은 그림이 되풀이되지 않게 섞는다.
@@ -245,8 +258,7 @@ def lane_points(d, p, step=.5):
 def stands(d, g, p, home):
     """방어 유닛이 설 수 있는 칸을 길이 많이 닿는 차례로 (타일 좌표)."""
     boxes, lane = d.zone_boxes(), lane_points(d, p, 1)
-    busy = [d.box(p, b) for k, b in boxes.items() if k in ("merge", "core", "gate", "sell", "draw")
-            or k.startswith(("pick", "shop"))]
+    busy = [d.box(p, b) for k, b in boxes.items() if k in ("hold", "core", "house", "pylon") or k.startswith("need")]
     x0, y0, x1, y1 = map(int, d.box(p, boxes["arena"]))
     out = []
     for y in range(y0, y1):
@@ -275,12 +287,21 @@ def measure(d, cli):
     g, bad, note = Ground(d, cli), [], {}
     boxes, spots, covers = d.zone_boxes(), [], []
     common = d.common_boxes()
-    plaza = g.flood(*center(common["arrive"]))
-    for k, b in common.items():
-        if k != "arrive" and cell(center(b)) not in plaza:
-            bad.append(f"광장에서 common.{k} 로 걸어갈 수 없습니다. 지형 파일에서 길을 잇거나 자리를 옮기세요")
-    if not all(g.fits(*center(b), r=2) for k, b in common.items() if k.startswith(("gift", "mode"))):
-        bad.append("광장의 비콘 가운데 설 수 없는 자리가 있습니다")
+    # 방 안은 이어지고, 방 밖으로는 못 나가야 한다. 나갈 수 있으면 유닛이 남의 길가까지 걸어간다.
+    floors = {}
+    for room, box in d.common["rooms"].items():
+        inside_ = [(k, b) for k, b in common.items() if k.rstrip("0123456789") in _design.ROOMS[room]]
+        floors[room] = g.flood(*center(inside_[0][1]))
+        for k, b in inside_[1:]:
+            if cell(center(b)) not in floors[room]:
+                bad.append(f"{room} 방의 {inside_[0][0]} 에서 {k} 로 걸어갈 수 없습니다. 지형 파일에서 길을 잇거나 자리를 옮기세요")
+        tight = [k for k, b in inside_ if not g.fits(*center(b), r=2)]
+        if tight:
+            bad.append(f"{room} 방의 {', '.join(tight)} 에 유닛이 설 수 없습니다. 방 가장자리에서 안쪽으로 옮기거나 kit.outside 의 room_pad 를 키우세요")
+        out = next((c for c in floors[room] if not in_box(box, c[0] / MINI, c[1] / MINI, 4)), None)
+        if out:
+            bad.append(f"{room} 방에서 ({out[0] // MINI}, {out[1] // MINI}) 까지 걸어 나갈 수 있습니다. 물·우주·절벽으로 둘러막으세요")
+    plaza = set().union(*floors.values())
     ring = [(x, y) for x in range(int(common["boss"][0]) - 3, int(common["boss"][2]) + 4)
             for y in range(int(common["boss"][1]) - 3, int(common["boss"][3]) + 4)]
     if sum(cell((x, y)) in plaza for x, y in ring) < len(ring) * .7:
@@ -296,17 +317,23 @@ def measure(d, cli):
         if stuck:
             bad.append(f"{who}: 길이 ({stuck[0]:.0f}, {stuck[1]:.0f}) 에서 막혔거나 좁습니다. 적이 멈춰 섭니다. "
                        "path 를 옮기거나 지형 파일의 lane 폭을 넓히세요")
-        home = g.flood(*center(d.box(p, boxes["home"])))
+        home = g.flood(*center(d.box(p, boxes["hold"])))
         if any(cell(q) in home for q in pts):
             bad.append(f"{who}: 단에서 길로 걸어 내려갈 수 있습니다. 방어 유닛이 길을 막습니다. 절벽이나 물로 완전히 끊으세요")
         if home & plaza:
-            bad.append(f"{who}: 단에서 광장으로 걸어 나갈 수 있습니다. 사이를 막으세요")
+            bad.append(f"{who}: 단에서 함께 쓰는 방으로 걸어 나갈 수 있습니다. 사이를 막으세요")
         for k, b in boxes.items():
-            if k in ("arena", "core") or k[0] == "c" and k[1:].isdigit():
+            if k == "arena" or k[0] == "c" and k[1:].isdigit():
+                continue
+            if k in ("core", "house", "pylon") or k.startswith("need"):
+                b0 = d.box(p, b)
+                if not all(g.walk(x + .5, y + .5) for y in range(math.floor(b0[1]), math.ceil(b0[3]))
+                           for x in range(math.floor(b0[0]), math.ceil(b0[2]))):
+                    bad.append(f"{who}: 건물 자리 {k} 에 절벽이나 물이 걸칩니다. 단 안쪽으로 옮기세요")
                 continue
             if cell(center(d.box(p, b))) not in home or not g.fits(*center(d.box(p, b)), r=2):
                 bad.append(f"{who}: {k} 자리로 걸어갈 수 없습니다. 단 안의 빈 바닥으로 옮기세요")
-        high = [g.elev[int(y)][int(x)] for x, y in map(lambda k: center(d.box(p, boxes[k])), ("home", "merge", "out"))]
+        high = [g.elev[int(y)][int(x)] for x, y in map(lambda k: center(d.box(p, boxes[k])), ("hold", "out"))]
         low = [g.elev[int(y)][int(x)] for x, y in pts]
         if min(high) < max(low):
             bad.append(f"{who}: 단이 길보다 낮습니다. 낮은 곳에서는 위가 안 보이고 빗나갑니다. 단을 같은 높이나 더 높게 하세요")
@@ -327,6 +354,16 @@ def measure(d, cli):
     note["cover"], note["stands"], note["lane"] = covers, [len(s) for s in spots], length
     bad += looks(g, note)
     return spots, bad, note
+
+
+def placed(cli):
+    """다 놓은 맵에서 절벽이나 물에 걸친 유닛과 건물."""
+    info, bad = cli.info(), []
+    for u in cli.units():
+        name, at = u["type_name"], (u["x"] // 32, u["y"] // 32)
+        if name != "Start Location" and cli.nearest_legal(name, *at, info["width"], info["height"]) != at:
+            bad.append(f"{name} {at}: 절벽이나 물에 걸칩니다. 한 칸 더 안쪽으로 옮기세요")
+    return bad
 
 
 def looks(g, note):
@@ -353,7 +390,7 @@ def looks(g, note):
     if black > MAX_BLACK:
         bad.append(f"검은 칸이 {black:.0%} 입니다. 바탕 지형으로 채우세요")
     if note["doodads"] < MIN_DOODADS:
-        bad.append(f"두대드가 맵의 {note['doodads']:.1%} 뿐이라 휑합니다. kit.decorate 를 부르거나 tiles 를 늘리세요")
+        bad.append(f"두대드가 맵의 {note['doodads']:.1%} 뿐이라 휑합니다. kit.decorate 를 부르거나 share 를 늘리세요")
     if note["straight"] > MAX_STRAIGHT:
         bad.append(f"벽의 {note['straight']:.0%} 가 곧은 가로·세로 선입니다. 네모 칸처럼 보이니 모서리를 깎거나 ISOM 지형으로 그리세요")
     return bad

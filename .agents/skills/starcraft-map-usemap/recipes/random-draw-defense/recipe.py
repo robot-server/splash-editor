@@ -36,7 +36,7 @@ def make(d, out, extra=((), None), say=lambda s: None):
         spots, bad, note = _terrain.measure(d, cli)
         say(f"지형: 바닥 {note['groups']}가지, 두대드 {note['doodads']:.1%}, 곧은 벽 {note['straight']:.0%}, "
             f"길 {note['lane']:.0f}칸, 설 자리 {min(note['stands'])}칸")
-        refuse("지형", bad)
+        refuse("지형", bad + _terrain.placed(cli))
         say(f"모의 (한 판 약 {_design.minutes(d):.0f}분):")
         bad, note = balance.judge(d, spots, say)
         refuse("난이도", bad)

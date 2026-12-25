@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import _design  # noqa: F401  스킬의 scripts 폴더를 먼저 연다
 import scmap
-from _design import (BURROW, ENEMY, STIM, SYSTEM, V_ALIVE, V_BOSS, V_GAP, V_MODE, V_NEW, V_OUT, V_OVER,  # noqa: F401
-                     V_QUEUE, V_ROUND, CliError)
+from _design import (BUTTONS, ENEMY, MINE, SPIDER, STIM, SYSTEM, V_ALIVE, V_BOSS, V_GAP, V_MIX, V_MODE, V_NEW, V_OUT,
+                     V_OVER, V_QUEUE, V_ROUND, V_SELL, CliError)
 
 ME = "Current Player"
+MIX_WAIT = 10                           # 조합 방에 이만큼 머물러도 안 합쳐지면 돌려보낸다 (바퀴)
+
+
+def LOCATED(key):
+    """구역 안의 자리 가운데 로케이션이 필요한 것."""
+    return key in ("arena", "hold", "out") or key[0] == "c" and key[1:].isdigit()
 
 
 def trig(owners, conds, acts, once=False):
@@ -67,7 +73,8 @@ def triggers(d) -> list[str]:
         f'Leader Board Points("{d.say("leaderboard")}", Custom)',
         *(f'Display Text Message(Always Display, "{d.fill(s)}")' for s in d.text["messages"]["start"]),
         *([say("stim", names=d.join(x for x in d.defenders if d.stims(x)))] if STIM in d.open_techs() else []),
-        say("choose", names=d.text["list_join"].join(m["name"] for m in d.modes)),
+        *([say("mine", names=d.join(d.miners()))] if SPIDER in d.open_techs() else []),
+        say("choose", names=d.text["list_join"].join(m["name"] for m in d.modes)), 'Center View("desk")',
     ], once=True))
     bits = len(d.draw["slots"]).bit_length() - 1
     out.append(trig(humans, ["Always()"],
@@ -89,10 +96,7 @@ def triggers(d) -> list[str]:
                         [remove(SYSTEM, d.pads["mode"], "All", f"mode{i}")], once=True))
     for i, m in enumerate(d.modes, 1):
         out.append(trig(humans, [var(SYSTEM, V_MODE, "Exactly", i)],
-                        [ore("Set To", m["ore"]), say("mode", name=m["name"], ore=m["ore"])], once=True))
-    for p in d.humans:
-        out.append(trig(f"Player {p}", [var(SYSTEM, V_MODE, "At least", 1)],
-                        [move(boss, "Anywhere", loc(p, "home")), say("home")], once=True))
+                        [ore("Set To", m["ore"]), say("mode", name=m["name"], ore=m["ore"]), say("home")], once=True))
 
     # 3. 라운드 시계. V_ROUND 는 (라운드 + 1) 이다. 1 은 준비 시간이다.
     for n, _ in enumerate(rounds, 1):
@@ -118,17 +122,19 @@ def triggers(d) -> list[str]:
             acts.append(say("next", **show(rounds[n])))
         out.append(trig(humans, [here(n + 1), playing], acts, once=True))
     for k in r["kill_rewards"]:
-        gifts = [f'Create Unit("{ME}", "{unit[g]}", {n}, "@out@")' for g, n in k["give"].items() if g != "ore"]
+        gifts = [f'Create Unit("{ME}", "{unit[g]}", {n}, "{"spare" if g == "commander" else "@out@"}")'
+                 for g, n in k["give"].items() if g != "ore"]
         text = d.text["reward_join"].join(
             d.text["reward_ore"].format(ore=n) if g == "ore" else d.text["reward_unit"].format(name=d.name(g), n=n)
             for g, n in k["give"].items())
-        for p in d.humans if gifts else (0,):
+        for p in d.humans if any("@out@" in g for g in gifts) else (0,):
             out.append(trig(f"Player {p}" if p else humans, [f'Kill("{ME}", "Men", At least, {k["kills"]})', playing],
                             [g.replace("@out@", loc(p, "out")) for g in gifts]
                             + ([ore("Add", k["give"]["ore"])] if "ore" in k["give"] else [])
                             + [say("reward", kills=k["kills"], reward=text)], once=True))
 
     for p in d.humans:
+        out += room_triggers(d, p, unit, say)
         out += zone_triggers(d, p, unit, say, here, playing)
     out += boss_triggers(d, humans, say)
     out += gift_triggers(d, humans, say)
@@ -141,25 +147,16 @@ def triggers(d) -> list[str]:
     return out
 
 
-def zone_triggers(d, p, unit, say, here, playing):
-    """한 사람 구역에서 일어나는 일."""
-    r, boss, core = d.rules, d.commander, d.unit_of("core")
-    who, L, out = f"Player {p}", lambda key: loc(p, key), []
-    foes = lambda how, n: bring(ENEMY, "Men", L("arena"), how, n)
-    # 6. 한 번에 한 마리씩 간격을 두고 내보낸다. 난이도는 체력 비율(프리셋)로 준다.
-    for n, x in enumerate(d.rounds, 1):
-        for i, _ in enumerate(d.modes, 1):
-            out.append(trig(who, [here(n + 1), playing, var(SYSTEM, V_MODE, "Exactly", i),
-                                  var(ME, V_QUEUE, "At least", 1), var(ME, V_GAP, "Exactly", 0)],
-                            [f'Create Unit with Properties("{ENEMY}", "{x["unit"]}", 1, "{L("c0")}", {i})',
-                             put(ME, V_QUEUE, "Subtract", 1), put(ME, V_GAP, "Set To", r["spawn_gap_cycles"])]))
-
-    # 7. 뽑기·사기·고르기·팔기. 조종 유닛을 돌려보내므로 한 번 밟으면 한 번만 값이 나간다.
-    on = lambda pad: bring(ME, boss, L(pad), "At least", 1)
-    back = lambda pad: move(boss, L(pad), L("home"))
+def room_triggers(d, p, unit, say):
+    """한 사람이 함께 쓰는 방에서 하는 일. 뽑은 것과 고른 것이 자기 구역으로 가야 해서 사람마다 따로 둔다."""
+    boss, who, out = d.commander, f"Player {p}", []
+    on = lambda pad: bring(ME, boss, pad, "At least", 1)
+    back = lambda pad: move(boss, pad, "desk")
     rich = lambda n: f'Accumulate("{ME}", At least, {n}, ore)'
     poor = lambda n: f'Accumulate("{ME}", At most, {n - 1}, ore)'
-    make = lambda role, n=1: f'Create Unit("{ME}", "{unit[role]}", {n}, "{L("out")}")'
+    make = lambda role, n=1, at=loc(p, "out"): f'Create Unit("{ME}", "{unit[role]}", {n}, "{at}")'
+    # 6. 뽑기 방. 방의 조종 유닛은 비콘을 밟고 제자리로 돌아온다. 한 번 밟으면 한 번만 값이 나간다.
+    # 뽑은 것은 조종 유닛까지 모두 구역으로 간다. 거기서는 조합 재료다.
     c = d.draw["cost"]
     for i, role in enumerate(d.draw["slots"]):
         bits = [f'Switch("Switch{b + 1}", {"set" if i >> b & 1 else "not set"})'
@@ -167,33 +164,63 @@ def zone_triggers(d, p, unit, say, here, playing):
         out.append(trig(who, [on("draw"), rich(c), *bits],
                         [back("draw"), ore("Subtract", c), make(role), say("drawn", name=d.name(role))]))
     out.append(trig(who, [on("draw"), poor(c)], [back("draw"), say("broke", cost=c)]))
-    for i, s in enumerate(d.zone["shops"]):
+    # 사 온 조종 유닛은 고르기 방으로 간다. 거기서 원하는 유닛으로 바꾸거나 재료로 구역에 보낸다.
+    for i, s in enumerate(d.common["shops"]):
         pad, c = f"shop{i}", s["cost"]
-        out.append(trig(who, [on(pad), rich(c)], [back(pad), ore("Subtract", c), *(make(k, n) for k, n in s["give"].items()),
-                        say("bought", what=d.text["list_join"].join(f"{d.name(k)} {n}" for k, n in s["give"].items()))]))
+        out.append(trig(who, [on(pad), rich(c)],
+                        [back(pad), ore("Subtract", c),
+                         *(make(k, n, "spare" if k == "commander" else loc(p, "out")) for k, n in s["give"].items()),
+                         say("bought", what=d.text["list_join"].join(f"{d.name(k)} {n}" for k, n in s["give"].items()))]))
         out.append(trig(who, [on(pad), poor(c)], [back(pad), say("broke", cost=c)]))
-    # 고르기는 조종 유닛 하나를 쓴다. 하나 남은 것까지 쓰면 뽑을 손이 없어져 놀이가 멈춘다.
-    for i, x in enumerate(d.zone["picks"]):
-        pad = f"pick{i}"
-        out.append(trig(who, [on(pad), bring(ME, boss, "Anywhere", "At least", 2)],
-                        [remove(ME, boss, 1, L(pad)), back(pad), make(x["role"]), say("picked", name=d.name(x["role"]))]))
-        out.append(trig(who, [on(pad), bring(ME, boss, "Anywhere", "Exactly", 1)], [back(pad), say("last_one")]))
-    for role, spec in [*d.materials.items(), *d.defenders.items()]:
-        out.append(trig(who, [bring(ME, unit[role], L("sell"), "At least", 1)],
-                        [remove(ME, unit[role], 1, L("sell")), ore("Add", spec["refund"]),
+    # 7. 고르기 방
+    for i, x in enumerate(d.common["picks"]):
+        out.append(trig(who, [on(f"pick{i}")],
+                        [remove(ME, boss, 1, f"pick{i}"), make(x["role"]), say("picked", name=d.name(x["role"]))]))
+    # 8. 버튼. 버튼 건물에서 뽑은 유닛은 나오는 순간 없어지고, 구역 가운데 비콘에 있던 유닛에게 일이 일어난다.
+    hold = loc(p, "hold")
+    for k, to in (("mix", "mix"), ("trade", "trade"), ("boss", "arrive")):
+        out.append(trig(who, [bring(ME, d.button(k), "Anywhere", "At least", 1)],
+                        [f'Remove Unit("{ME}", "{d.button(k)}")', move("Men", hold, to)]))
+    out.append(trig(who, [bring(ME, d.button("sell"), "Anywhere", "At least", 1)],
+                    [f'Remove Unit("{ME}", "{d.button("sell")}")', put(ME, V_SELL, "Set To", 1)]))
+    # 한 번에 하나, 약한 것부터 판다. 섞어 올려도 조합한 유닛이 먼저 팔리지 않는다.
+    goods = [("commander", d.roles["commander"]), *d.materials.items(),
+             *sorted(d.defenders.items(), key=lambda x: x[1]["power"])]
+    for role, spec in goods:
+        out.append(trig(who, [var(ME, V_SELL, "At least", 1), bring(ME, unit[role], hold, "At least", 1)],
+                        [put(ME, V_SELL, "Set To", 0), remove(ME, unit[role], 1, hold), ore("Add", spec["refund"]),
                          say("sold", name=d.name(role), refund=spec["refund"])]))
-    out.append(trig(who, [on("sell")], [back("sell")]))
-    # 8. 조합. 재료마다 정확한 수와 발판 위 전체 수를 함께 봐서 엉뚱한 유닛을 먹지 않는다.
+    out.append(trig(who, [var(ME, V_SELL, "At least", 1)], [put(ME, V_SELL, "Set To", 0)]))
+    # 조합 방. 재료마다 정확한 수와 방 안의 전체 수를 함께 봐서 엉뚱한 유닛을 먹지 않는다.
     for m in d.merges:
-        k = m["needs"].get("commander", 0)
-        base = ([bring(ME, unit[x], L("merge"), "Exactly", v) for x, v in m["needs"].items()]
-                + [bring(ME, "Men", L("merge"), "Exactly", sum(m["needs"].values()))])
-        if k:
-            out.append(trig(who, base + [bring(ME, boss, "Anywhere", "Exactly", k)], [back("merge"), say("last_one")]))
-        out.append(trig(who, base + ([bring(ME, boss, "Anywhere", "At least", k + 1)] if k else []),
-                        [remove(ME, "Men", "All", L("merge")), make(m["result"]), say("merged", name=d.name(m["result"]))]))
-    # 광장으로 가는 비콘
-    out.append(trig(who, [bring(ME, "Men", L("gate"), "At least", 1)], [move("Men", L("gate"), "arrive")]))
+        out.append(trig(who, [bring(ME, unit[x], "mix", "Exactly", v) for x, v in m["needs"].items()]
+                        + [bring(ME, "Men", "mix", "Exactly", sum(m["needs"].values()))],
+                        [remove(ME, "Men", "All", "mix"), make(m["result"]), put(ME, V_MIX, "Set To", 0),
+                         say("merged", name=d.name(m["result"]))]))
+    out.append(trig(who, [bring(ME, "Men", "mix", "At least", 1)], [put(ME, V_MIX, "Add", 1)]))
+    out.append(trig(who, [var(ME, V_MIX, "At least", MIX_WAIT)],
+                    [put(ME, V_MIX, "Set To", 0), move("Men", "mix", loc(p, "out")), say("not_merged")]))
+    # 보스 방에서 돌아오기
+    out.append(trig(who, [bring(ME, "Men", "exit", "At least", 1)], [move("Men", "exit", loc(p, "out"))]))
+    return out
+
+
+def zone_triggers(d, p, unit, say, here, playing):
+    """한 사람 구역에서 일어나는 일."""
+    r, core = d.rules, d.unit_of("core")
+    who, L, out = f"Player {p}", lambda key: loc(p, key), []
+    foes = lambda how, n: bring(ENEMY, "Men", L("arena"), how, n)
+    # 한 번에 한 마리씩 간격을 두고 내보낸다. 난이도는 체력 비율(프리셋)로 준다.
+    for n, x in enumerate(d.rounds, 1):
+        for i, _ in enumerate(d.modes, 1):
+            out.append(trig(who, [here(n + 1), playing, var(SYSTEM, V_MODE, "Exactly", i),
+                                  var(ME, V_QUEUE, "At least", 1), var(ME, V_GAP, "Exactly", 0)],
+                            [f'Create Unit with Properties("{ENEMY}", "{x["unit"]}", 1, "{L("c0")}", {i})',
+                             put(ME, V_QUEUE, "Subtract", 1), put(ME, V_GAP, "Set To", r["spawn_gap_cycles"])]))
+    # 마인은 터뜨리지 않는다. 심으면 없어지면서 길의 적을 그만큼 데려간다.
+    if SPIDER in d.open_techs():
+        out.append(trig(who, [bring(ME, MINE, L("arena"), "At least", 1)],
+                        [remove(ME, MINE, 1, L("arena")), remove(ENEMY, "Men", r["mine_kills"], L("arena"))]))
 
     # 9. 쌓인 수: 점수판, 경고, 탈락. 본진이 부서지면 그 사람 유닛이 모두 사라지고 남은 사람은 계속한다.
     step = 5
@@ -250,22 +277,23 @@ def boss_triggers(d, humans, say):
 
 
 def gift_triggers(d, humans, say):
-    """자기 비콘에 올리면 집으로 돌아가고, 남의 비콘에 올리면 그 사람에게 준다."""
+    """남 돕기. 뽑기 방의 비콘은 돈을 보내고, 선물 방의 비콘은 유닛을 넘긴다."""
     out, boss, n = [], d.commander, d.rules["gift_ore"]
     core = d.unit_of("core")
     for p in d.humans:
-        who, pad = f"Player {p}", f"gift{p}"
+        who, pad, purse = f"Player {p}", f"gift{p}", f"send{p}"
         others = [h for h in humans if h != who]
+        # 선물 방의 자기 비콘에 있는 것은 자기 구역으로 간다. 남이 준 것도 주인이 바뀐 다음 바퀴에 이렇게 온다.
         out.append(trig(who, [bring(who, "Men", pad, "At least", 1)], [move("Men", pad, loc(p, "out"))]))
+        out.append(trig(who, [bring(who, boss, purse, "At least", 1)], [move(boss, purse, "desk")]))
         if not others:
             continue
         there = bring(who, core, "Anywhere", "At least", 1)
-        # 조종 유닛은 미네랄을 보내고 돌아온다. 다른 유닛은 주인이 바뀐다.
-        out.append(trig(others, [bring(ME, boss, pad, "At least", 1), there, f'Accumulate("{ME}", At least, {n}, ore)'],
-                        [move(boss, pad, "arrive"), ore("Subtract", n), ore("Add", n, who), say("gift_sent", to=p, ore=n)]))
-        out.append(trig(others, [bring(ME, boss, pad, "At least", 1), there, f'Accumulate("{ME}", At most, {n - 1}, ore)'],
-                        [move(boss, pad, "arrive"), say("broke", cost=n)]))
-        out.append(trig(others, [bring(ME, boss, pad, "Exactly", 0), bring(ME, "Men", pad, "At least", 1), there],
+        out.append(trig(others, [bring(ME, boss, purse, "At least", 1), there, f'Accumulate("{ME}", At least, {n}, ore)'],
+                        [move(boss, purse, "desk"), ore("Subtract", n), ore("Add", n, who), say("gift_sent", to=p, ore=n)]))
+        out.append(trig(others, [bring(ME, boss, purse, "At least", 1), there, f'Accumulate("{ME}", At most, {n - 1}, ore)'],
+                        [move(boss, purse, "desk"), say("broke", cost=n)]))
+        out.append(trig(others, [bring(ME, "Men", pad, "At least", 1), there],
                         [f'Give Units to Player("{ME}", "{who}", "Men", All, "{pad}")', say("gift_got", to=p)]))
     return out
 
@@ -278,4 +306,6 @@ def objectives(d):
         lines.append(t["recipe_line"].format(needs=needs, result=d.name(m["result"])))
     if STIM in d.open_techs():
         lines += ["", d.fill(t["objective_stim"], names=d.join(x for x in d.defenders if d.stims(x)))]
+    if SPIDER in d.open_techs():
+        lines += ["", d.fill(t["objective_mine"], names=d.join(d.miners()))]
     return "\r\n".join(lines)

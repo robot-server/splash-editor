@@ -1,53 +1,94 @@
 #!/usr/bin/env python3
 """random-draw-defense 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 돈다.
 
-트리거 글을 그대로 읽어 돌리는 작은 해석기로 결제·추첨·조합·승패를 확인한다.
+    python3 test_recipe.py                    # 전부
+    python3 test_recipe.py RuleTest           # 규칙만 (맵을 만들지 않는다)
+
+트리거 글을 그대로 읽어 돌리는 작은 해석기로 뽑기·버튼·조합·보스·승패를 확인한다.
 게임 엔진이 아니다. 유닛이 걷고 부딪치고 쏘는 것은 흉내 내지 않는다.
 """
-import argparse
 import collections
-import copy
 import json
 import os
 import random
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import _design  # noqa: E402
 import _build  # noqa: E402
+import _terrain  # noqa: E402
+import _triggers  # noqa: E402
+import balance  # noqa: E402
+from _design import CliError  # noqa: E402
 
 READY = bool(os.environ.get("SPLASH_CLI") and os.environ.get("SC_INSTALL"))
+EXAMPLES = ("space-ring", "ruins-bend")
+FIRST = EXAMPLES[0]
 
 
-def config(*argv):
-    ap = argparse.ArgumentParser()
-    _build.add_options(ap)
-    return _build.load(ap.parse_args(list(argv)))
+def path_of(name):
+    return os.path.join(HERE, "examples", name, "design.json")
+
+
+NEW_NAMES = {"Terran Wraith": "레이스", "Tom Kazansky (Wraith)": "영웅 레이스",
+             "Ursadon (Ice World Critter)": "우르사돈", "Terran Civilian": "민간인",
+             "Bengalaas (Jungle Critter)": "벵갈라스", "Infested Duran": "감염된 듀란", "Zerg Mutalisk": "뮤탈리스크"}
+
+
+def changed(name, change, *swaps):
+    """예시 설계를 고친 것. change 는 설계 데이터를 받아 고친다."""
+    data = _design.read_json(path_of(name))
+    change(data)
+    return _design.make(data, os.path.dirname(path_of(name)), swaps)
+
+
+def design(name=FIRST, *swaps):
+    """예시 설계에서 유닛을 바꾼 것. 새 유닛을 부르는 이름은 글에 적어 둔다."""
+    return changed(name, lambda x: x["text"]["unit_names"].update(NEW_NAMES if swaps else {}), *swaps)
+
+
+def quick(name=FIRST, *swaps):
+    """규칙만 볼 때 쓰는 판. 라운드마다 넷씩만, 간격 없이 나온다."""
+    d = design(name, *swaps)
+    d.rules["spawn_gap_cycles"] = 1
+    for r in d.rounds:
+        r["count"] = 4
+    return d
+
+
+def example(d, name):
+    p = os.path.join(HERE, "examples", "extras", name)
+    return _build.load_extra(d, p + ".txt", p + ".json")
 
 
 class World:
     """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다."""
 
-    def __init__(self, cfg, seated=(1,), seed=0, extra=()):
-        self.rng = random.Random(seed)
+    def __init__(self, d, seated=(1,), seed=0, extra=()):
+        self.d, self.rng, self.seated = d, random.Random(seed), seated
         self.units = collections.Counter()      # (주인, 유닛, 자리) → 수
         self.deaths, self.ore, self.score = collections.Counter(), collections.Counter(), {}
-        self.kills = collections.Counter()
+        self.kills, self.hp, self.shield = collections.Counter(), {}, {}
         self.switch, self.timer = {}, 0
         self.said, self.ended = collections.defaultdict(list), {}
         self.players = [f"Player {p}" for p in (*seated, 7, 8)]
-        self.boss = cfg.roles["commander"]["unit"]
-        self.trigs = []
-        for i, t in enumerate([*_build.triggers(cfg), *extra]):
+        self.boss = d.commander
+        trigs = []
+        for t in [*_triggers.triggers(d), *extra]:
             head, conds, acts = re.fullmatch(
                 r"Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", t, re.S).groups()
-            self.trigs.append((i, re.findall(r'"([^"]+)"', head), self._calls(conds), self._calls(acts)))
-        self.mine = {me: [t[2:] for t in self.trigs if me in t[1]] for me in self.players}
+            trigs.append((re.findall(r'"([^"]+)"', head), self._calls(conds), self._calls(acts)))
+        self.mine = {me: [t[1:] for t in trigs if me in t[0]] for me in self.players}
         for p in seated:
-            self.units[f"Player {p}", self.boss, f"P{p} home"] = 1
+            self.units[f"Player {p}", self.boss, "desk"] = 1
+            self.units[f"Player {p}", d.unit_of("core"), f"P{p} core"] = 1
 
     @staticmethod
     def _calls(text):
@@ -57,13 +98,17 @@ class World:
                                re.findall(r'"[^"]*"|[^,]+', args) if a.strip()]))
         return out
 
-    def count(self, who, unit, where):
-        n = 0
-        for (o, u, at), k in self.units.items():
-            here = where in ("Anywhere", at) or (where.endswith("arena") and at.split()[0] == where.split()[0])
-            if o == who and here and unit in ("Men", "Any unit", u):
-                n += k
-        return n
+    @staticmethod
+    def here(at, where):
+        return where in ("Anywhere", at) or where.endswith("arena") and at.split()[0] == where.split()[0]
+
+    def kind(self, u, unit):
+        men = u == _design.MINE or u in self.d.stats and self.d.stats[u]["id"] < 106     # 건물은 106번부터다
+        return u == unit or unit == "Any unit" or unit == "Men" and men
+
+    def count(self, who, unit, where="Anywhere"):
+        return sum(k for (o, u, at), k in self.units.items()
+                   if k and o == who and self.kind(u, unit) and self.here(at, where))
 
     @staticmethod
     def cmp(have, how, n):
@@ -87,29 +132,46 @@ class World:
             return self.switch.get(a[0], False) == (a[1] == "set")
         raise AssertionError(f"모르는 조건 {name}")
 
-    def take(self, who, unit, where, limit=None):
-        got = 0
+    def take(self, who, unit, where="Anywhere", limit=None):
+        """유닛을 집어 (유닛, 수) 로 돌려준다."""
+        got = collections.Counter()
         for key in list(self.units):
             o, u, at = key
-            here = at == where or (where.endswith("arena") and at.split()[0] == where.split()[0])
-            if o == who and here and unit in ("Men", "Any unit", u):
-                n = self.units[key] if limit is None else min(self.units[key], limit - got)
-                self.units[key] -= n; got += n
+            if self.units[key] and o == who and self.kind(u, unit) and self.here(at, where):
+                n = self.units[key] if limit is None else min(self.units[key], limit - sum(got.values()))
+                self.units[key] -= n; got[u] += n
         return got
+
+    def put(self, who, got, where):
+        for u, n in got.items():
+            self.units[who, u, where] += n
+
+    IGNORED = {"Order", "Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points", "Wait",
+               "Preserve Trigger", "Center View", "Minimap Ping", "Set Alliance Status", "Run AI Script", "Comment"}
 
     def act(self, me, name, a):
         a = [me if x == "Current Player" else x for x in a]
-        put = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
-        if name == "Create Unit":
+        calc = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
+        some = lambda n: None if n == "All" else int(n)
+        if name in ("Create Unit", "Create Unit with Properties"):
             self.units[a[0], a[1], a[3]] += int(a[2])
         elif name == "Move Unit":
-            self.units[a[0], a[1], a[4]] += self.take(a[0], a[1], a[3])
+            self.put(a[0], self.take(a[0], a[1], a[3], some(a[2])), a[4])
         elif name == "Remove Unit At Location":
-            self.take(a[0], a[1], a[3], None if a[2] == "All" else int(a[2]))
+            self.take(a[0], a[1], a[3], some(a[2]))
+        elif name in ("Remove Unit", "Kill Unit"):
+            self.take(a[0], a[1])
+        elif name == "Give Units to Player":
+            self.put(a[1], self.take(a[0], a[2], a[4], some(a[3])), a[4])
+        elif name == "Modify Unit Hit Points":
+            assert self.count(a[0], a[1], a[4]), f"체력을 고칠 {a[1]} 이 아직 없다"
+            self.hp[a[1]] = int(a[2])
+        elif name == "Set Invincibility":
+            self.shield[a[0], a[1]] = a[3] == "enabled"
         elif name == "Set Resources":
-            self.ore[a[0]] = put(self.ore[a[0]], a[1], a[2])
+            self.ore[a[0]] = calc(self.ore[a[0]], a[1], a[2])
         elif name == "Set Deaths":
-            self.deaths[a[0], a[1]] = put(self.deaths[a[0], a[1]], a[2], a[3])
+            self.deaths[a[0], a[1]] = calc(self.deaths[a[0], a[1]], a[2], a[3])
         elif name == "Set Countdown Timer":
             self.timer = int(a[1])
         elif name == "Set Score":
@@ -120,219 +182,389 @@ class World:
             self.said[me].append(a[1])
         elif name in ("Victory", "Defeat"):
             self.ended[me] = name
+        elif name not in self.IGNORED:
+            raise AssertionError(f"모르는 동작 {name}")
 
     def cycle(self, n=1):
         for _ in range(n):
             for me in self.players:
-                done = []
-                for t in self.mine[me]:
+                done = set()
+                for i, (conds, acts) in enumerate(self.mine[me]):
                     if me in self.ended:
                         break
-                    conds, acts = t
                     if all(self.cond(me, *c) for c in conds):
                         for c in acts:
                             self.act(me, *c)
                         if not any(c[0] == "Preserve Trigger" for c in acts):
-                            done.append(t)
+                            done.add(i)
                 if done:
-                    self.mine[me] = [t for t in self.mine[me] if not any(t is x for x in done)]
+                    self.mine[me] = [t for i, t in enumerate(self.mine[me]) if i not in done]
 
-    def run_round(self, kill=()):
-        """카운트다운을 0 으로 두고 라운드 하나를 연다. kill 에 적은 사람의 길만 바로 비운다."""
+    # -- 사람이 하는 일 --
+    def start(self, mode=1):
+        self.cycle()
+        self.step(self.seated[0], f"mode{mode}"); self.cycle(2)
+        self.put(f"Player {self.seated[0]}", self.take(f"Player {self.seated[0]}", self.boss, f"mode{mode}"), "desk")
+        return self
+
+    @property
+    def round(self):
+        return self.deaths["Player 8", _design.V_ROUND] - 1
+
+    def next_round(self, kill=None, bosses=True):
+        """카운트다운을 0 으로 두고 라운드 하나를 연다. kill 에 적은 사람의 길만 비운다."""
         self.timer = 0
-        for _ in range(300):
+        for _ in range(8):
             self.cycle()
-            for p in kill:
-                self.kills[f"Player {p}"] += self.take("Player 7", "Men", f"P{p} arena")
+            for p in self.seated if kill is None else kill:
+                self.kills[f"Player {p}"] += sum(self.take("Player 7", "Men", f"P{p} arena").values())
+            if bosses:
+                for b in self.d.bosses:
+                    for x in (b.get("guard"), b):
+                        if x and not self.shield.get(("Player 7", x["unit"])) and self.hp.get(x["unit"]):
+                            self.take("Player 7", x["unit"])
 
-    def step(self, p, pad, unit=None):
+    def step(self, p, pad, unit=None, at="desk"):
         """유닛 하나를 자리로 걸어 보낸다."""
         who, unit = f"Player {p}", unit or self.boss
-        at = next(k for k, n in self.units.items() if n and k[0] == who and k[1] == unit)
-        self.units[at] -= 1
-        self.units[who, unit, f"P{p} {pad}"] += 1
+        assert self.units[who, unit, at], f"{at} 에 {unit} 이 없다"
+        self.units[who, unit, at] -= 1
+        self.units[who, unit, pad] += 1
+
+    def press(self, p, button):
+        """버튼 건물에서 유닛 하나가 나왔다."""
+        self.units[f"Player {p}", self.d.button(button), f"P{p} house"] += 1
+        self.cycle(3)
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
-class RecipeTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.cfg = config()
+class RuleTest(unittest.TestCase):
+    """원본의 핵심 규칙이 트리거에 그대로 있는가. 예시 설계 둘에서 모두 본다."""
 
-    def world(self, **kw):
-        w = World(self.cfg, **kw)
-        w.cycle()
-        return w
+    @staticmethod
+    def both():
+        return map(quick, EXAMPLES)
 
     def test_draw_pays_once_and_hits_every_slot(self):
-        w, seen = self.world(), collections.Counter()
-        unit = {d["unit"]: r for r, d in self.cfg.roles["defenders"].items()}
-        for _ in range(400):
-            w.ore["Player 1"] = 25
-            before = w.units.copy()
-            w.step(1, "draw"); w.cycle(5)
-            self.assertEqual(w.ore["Player 1"], 25 - self.cfg.rules["draw_cost"])
-            new = [k[1] for k in w.units if k[1] in unit and w.units[k] > before[k]]
-            self.assertEqual(len(new), 1)
-            seen[unit[new[0]]] += 1
-        self.assertEqual(set(seen), set(self.cfg.roles["draw_slots"]))
-        for role, n in collections.Counter(self.cfg.roles["draw_slots"]).items():
-            self.assertAlmostEqual(seen[role] / 400, n / 8, delta=.08)
+        for d in self.both():
+            w, seen, cost = World(d, seated=(1, 2)).start(), collections.Counter(), d.draw["cost"]
+            role = {u: r for r, u in d.owned().items()}
+            for _ in range(320):
+                w.ore["Player 1"] = cost * 2 + 5
+                w.step(1, "draw"); w.cycle(3)
+                self.assertEqual(w.ore["Player 1"], cost + 5)
+                got = w.take("Player 1", "Men", "P1 out")
+                self.assertEqual(sum(got.values()), 1)
+                seen[role[next(u for u in got if got[u])]] += 1
+                self.assertEqual(w.count("Player 1", w.boss, "desk"), 1)      # 뽑는 손은 늘 남는다
+            for r, n in collections.Counter(d.draw["slots"]).items():
+                self.assertAlmostEqual(seen[r] / 320, n / len(d.draw["slots"]), delta=.08)
+            self.assertEqual(set(seen), set(d.draw["slots"]))
+            self.assertEqual(w.count("Player 2", "Men"), 1)
 
     def test_draw_without_money_only_bounces(self):
-        w = self.world()
-        w.ore["Player 1"] = self.cfg.rules["draw_cost"] - 1
-        w.step(1, "draw"); w.cycle(3)
-        self.assertEqual(w.ore["Player 1"], self.cfg.rules["draw_cost"] - 1)
-        self.assertEqual(w.count("Player 1", w.boss, "P1 home"), 1)
-        self.assertEqual(w.count("Player 1", "Men", "Anywhere"), 1)
+        for d in self.both():
+            w = World(d).start()
+            w.ore["Player 1"] = d.draw["cost"] - 1
+            w.step(1, "draw"); w.cycle(3)
+            self.assertEqual((w.ore["Player 1"], w.count("Player 1", w.boss, "desk"), w.count("Player 1", "Men")),
+                             (d.draw["cost"] - 1, 1, 1))
 
-    def test_pick_and_sell(self):
-        w = self.world()
-        for i, role in enumerate(self.cfg.roles["direct_picks"]):
-            d = self.cfg.roles["defenders"][role]
-            w.ore["Player 1"] = 50
-            w.step(1, f"pick{i}"); w.cycle(3)
-            self.assertEqual(w.count("Player 1", d["unit"], "P1 out"), 1)
-            w.step(1, "sell", d["unit"]); w.cycle(3)
-            self.assertEqual(w.count("Player 1", d["unit"], "Anywhere"), 0)
-            self.assertEqual(w.ore["Player 1"], 50 - self.cfg.rules["pick_cost"] + d["refund"])
+    def test_shop_then_pick(self):
+        """사 온 조종 유닛은 고르기 방으로 가고, 거기서 원하는 유닛이 되어 구역에 나온다."""
+        for d in self.both():
+            for i, s in enumerate(d.common["shops"]):
+                w = World(d).start()
+                w.ore["Player 1"] = s["cost"]
+                w.step(1, f"shop{i}"); w.cycle(3)
+                self.assertEqual((w.ore["Player 1"], w.count("Player 1", w.boss, "spare")), (0, s["give"]["commander"]))
+            for i, x in enumerate(d.common["picks"]):
+                w = World(d).start()
+                w.units["Player 1", w.boss, "spare"] = 2
+                w.step(1, f"pick{i}", at="spare"); w.cycle(3)
+                self.assertEqual(w.count("Player 1", d.owned()[x["role"]], "P1 out"), 1, x)
+                self.assertEqual(w.count("Player 1", w.boss, "spare"), 1)
+
+    def test_sell_button_takes_one_and_the_weakest(self):
+        for d in self.both():
+            w, o = World(d).start(), d.owned()
+            for r in ("a1", "e1"):
+                w.units["Player 1", o[r], "P1 hold"] = 1
+            w.ore["Player 1"] = 0
+            w.press(1, "sell")
+            self.assertEqual((w.count("Player 1", o["a1"]), w.count("Player 1", o["e1"])), (0, 1))
+            self.assertEqual(w.ore["Player 1"], d.defenders["a1"]["refund"])
+            w.take("Player 1", o["e1"]); w.press(1, "sell")       # 빈 비콘에 눌러도 아무 일이 없다
+            self.assertEqual(w.ore["Player 1"], d.defenders["a1"]["refund"])
+            self.assertEqual(w.count("Player 1", d.button("sell")), 0)
 
     def test_every_merge_exact_only(self):
-        unit = {r: d["unit"] for r, d in self.cfg.roles["defenders"].items()}
-        for m in self.cfg.roles["merges"]:
-            for extra in (0, 1):
-                w = self.world()
-                for k, n in m["needs"].items():
-                    w.units["Player 1", unit[k], "P1 merge"] = n
-                if extra:
-                    w.units["Player 1", w.boss, "P1 home"] = 0
-                    w.units["Player 1", w.boss, "P1 merge"] = 1
-                w.cycle(2)
-                self.assertEqual(w.count("Player 1", unit[m["result"]], "P1 out"), 1 - extra, m)
-                self.assertEqual(w.count("Player 1", "Men", "P1 merge"), extra * (sum(m["needs"].values()) + 1))
+        for d in self.both():
+            o = d.owned()
+            for m in d.merges:
+                for more in (0, 1):
+                    w = World(d, seated=(1, 2)).start()
+                    for k, n in m["needs"].items():
+                        w.units["Player 1", o[k], "P1 hold"] = n
+                        w.units["Player 2", o[k], "mix"] = 1          # 남의 재료가 섞여 있어도 상관없다
+                    w.units["Player 1", w.boss, "P1 hold"] += more
+                    total = w.count("Player 1", "Men", "P1 hold")
+                    w.press(1, "mix")
+                    done = w.count("Player 1", o[m["result"]], "P1 out")
+                    self.assertEqual(done, 1 - more, m)
+                    if more:
+                        self.assertEqual(w.count("Player 1", "Men", "mix"), total)
+                        w.cycle(_triggers.MIX_WAIT + 2)               # 안 맞으면 구역으로 돌려보낸다
+                        self.assertEqual(w.count("Player 1", "Men", "P1 out"), total)
 
-    def test_win_only_after_last_round_is_cleared(self):
-        w = self.world(seated=(1, 3))
-        n = len(self.cfg.rules["rounds"])
-        for i in range(1, n + 1):
-            w.run_round(kill=(1, 3))
-            self.assertEqual(w.deaths["Player 8", _build.V_ROUND], i)
-            self.assertEqual(w.ended, {"Player 1": "Victory", "Player 3": "Victory"} if i == n else {})
-        total = sum(r["count"] for r in self.cfg.rules["rounds"])
-        self.assertEqual(w.kills["Player 1"], total)
-        want = (self.cfg.rules["start_ore"] + self.cfg.rules["round_income"] * (n - 1)
-                + sum(k["ore"] for k in self.cfg.rules["kill_rewards"] if k["kills"] <= total))
-        self.assertEqual(w.ore["Player 1"], want)
-        # 빈 자리에는 적이 나오지 않는다
-        self.assertEqual(w.count("Player 7", "Men", "P2 arena"), 0)
+    def test_gifts(self):
+        for d in self.both():
+            w, o, n = World(d, seated=(1, 2)).start(), d.owned(), d.rules["gift_ore"]
+            w.ore["Player 1"], w.ore["Player 2"] = n, 0
+            w.step(1, "send2"); w.cycle(2)
+            self.assertEqual((w.ore["Player 1"], w.ore["Player 2"], w.count("Player 1", w.boss, "desk")), (0, n, 1))
+            w.units["Player 1", o["b1"], "P1 hold"] = 1
+            w.press(1, "trade")
+            self.assertEqual(w.count("Player 1", o["b1"], "trade"), 1)
+            w.step(1, "gift2", o["b1"], "trade"); w.cycle(3)
+            self.assertEqual((w.count("Player 1", o["b1"]), w.count("Player 2", o["b1"], "P2 out")), (0, 1))
+            w.units["Player 1", o["b1"], "trade"] = 1                 # 빈 자리에는 못 준다
+            w.step(1, "gift3", o["b1"], "trade"); w.cycle(3)
+            self.assertEqual(w.count("Player 1", o["b1"], "gift3"), 1)
+            w.step(1, "gift1", o["b1"], "gift3"); w.cycle(3)
+            self.assertEqual(w.count("Player 1", o["b1"], "P1 out"), 1)
 
-    def test_pileup_loses_only_that_player(self):
-        w = self.world(seated=(1, 2))
-        for _ in range(4):
-            w.run_round(kill=(2,))
-        self.assertEqual(w.ended, {"Player 1": "Defeat"})
-        self.assertEqual(w.count("Player 7", "Men", "P1 arena"), 0)
+    def test_mine_takes_enemies(self):
+        for d in self.both():
+            w = World(d).start()
+            w.timer = 0; w.cycle(8)
+            before = w.count("Player 7", "Men", "P1 arena")
+            w.units["Player 1", _design.MINE, "P1 hold"] = 1
+            w.cycle()
+            self.assertEqual(w.count("Player 7", "Men", "P1 arena"), before - d.rules["mine_kills"])
+            self.assertEqual(w.count("Player 1", _design.MINE), 0)
 
-    def test_timeout_with_enemy_left_loses(self):
-        w = self.world()
-        n = len(self.cfg.rules["rounds"])
-        for i in range(1, n + 1):
-            w.run_round(kill=() if i == n else (1,))
-        self.assertEqual(w.ended, {})
-        w.timer = 0; w.cycle()
-        self.assertEqual(w.ended, {"Player 1": "Defeat"})
+    def test_win_when_the_last_clock_runs_out(self):
+        for d in self.both():
+            seats = (1, d.players)
+            w = World(d, seated=seats).start()
+            n = len(d.rounds)
+            for i in range(1, n + 1):
+                w.next_round()
+                self.assertEqual((w.round, w.ended), (i, {}))
+            self.assertEqual(w.kills["Player 1"], 4 * n)
+            want = (d.modes[0]["ore"] + sum(r["ore"] for r in d.rounds) + sum(b["ore"] for b in d.bosses)
+                    + sum(k["give"].get("ore", 0) for k in d.rules["kill_rewards"] if k["kills"] <= 4 * n))
+            self.assertEqual(w.ore["Player 1"], want)
+            self.assertEqual(w.count("Player 7", "Men", "P2 arena"), 0)          # 빈 자리에는 적이 안 나온다
+            w.timer = 0; w.cycle(2)
+            self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in seats})
 
-    def test_bad_values_are_refused(self):
-        for bad, word in (("t1a=Fenix (Zealot)", "사거리"), ("r3=Zerg Mutalisk", "나는"),
-                          ("r3=Protoss Dark Templar", "숨어"), ("t1b=Terran Marine", "같은 유닛"),
-                          ("zz=Terran Marine", "모르는 역할"), ("t1a=Protoss Reaver", "무기"),
-                          ("t3a=Terran Siege Tank (Siege Mode)", "걸어"), ("t3a=Siege Tank Turret (Tank Mode)", "걸어"),
-                          ("t2a=Protoss Scarab", "걸어")):
-            with self.subTest(bad), self.assertRaisesRegex(_build.CliError, word):
-                config("--unit", bad)
+    def test_mode_is_the_middle_one_if_nobody_chooses(self):
+        for d in self.both():
+            w = World(d)
+            w.cycle(); w.timer = 0; w.cycle(2)
+            middle = (len(d.modes) + 1) // 2
+            self.assertEqual(w.deaths["Player 8", _design.V_MODE], middle)
+            self.assertEqual(w.ore["Player 1"], d.modes[middle - 1]["ore"])
+
+    def test_pileup_drops_one_and_the_rest_go_on(self):
+        for d in self.both():
+            w = World(d, seated=(1, 2)).start()
+            for _ in range(2):
+                w.next_round()
+            w.units["Player 7", d.rounds[0]["unit"], "P1 c0"] += d.rules["lane_limit"]
+            w.cycle(3)
+            self.assertEqual(w.count("Player 1", "Any unit"), 0)
+            self.assertEqual(w.count("Player 7", "Men", "P1 arena"), 0)
+            self.assertEqual(w.ended, {})
+            w.next_round()
+            self.assertEqual(w.count("Player 7", "Men", "P1 arena"), 0)          # 탈락한 길에는 더 안 나온다
+            w.units["Player 7", d.rounds[0]["unit"], "P2 c0"] += d.rules["lane_limit"]
+            w.cycle(3)
+            self.assertEqual(w.ended, {"Player 1": "Defeat", "Player 2": "Defeat"})
+
+    def test_boss_deadline_and_guard(self):
+        for d in self.both():
+            for seats in ((1,), tuple(d.humans)):
+                w = World(d, seated=seats).start(mode=len(d.modes))
+                for b in d.bosses:
+                    while w.round < b["from"]:
+                        w.next_round(bosses=False)
+                    self.assertEqual(w.count("Player 7", b["unit"], "boss"), 1)
+                    self.assertEqual(w.hp[b["unit"]], round(100 * len(seats) / d.players))   # 사람 수에 맞춘 체력
+                    if "guard" in b:
+                        self.assertTrue(w.shield["Player 7", b["unit"]])
+                        w.take("Player 7", b["guard"]["unit"]); w.cycle(2)
+                        self.assertFalse(w.shield["Player 7", b["unit"]])
+                    ore = w.ore["Player 1"]
+                    w.take("Player 7", b["unit"]); w.cycle(2)
+                    self.assertEqual(w.ore["Player 1"], ore + b["ore"])
+                    self.assertEqual(w.ended, {})
+            w = World(d).start()
+            while w.round < d.bosses[0]["until"] - 1:
+                w.next_round(bosses=False)
+            self.assertEqual(w.ended, {})
+            w.next_round(bosses=False)
+            self.assertEqual(w.ended, {"Player 1": "Defeat"})
+
+    def test_boss_button_and_exit(self):
+        for d in self.both():
+            w, unit = World(d).start(), d.owned()["b1"]
+            w.units["Player 1", unit, "P1 hold"] = 2
+            w.press(1, "boss")
+            self.assertEqual(w.count("Player 1", unit, "arrive"), 2)
+            w.step(1, "exit", unit, "arrive"); w.cycle(2)
+            self.assertEqual(w.count("Player 1", unit, "P1 out"), 1)
 
 
-    def test_techs_follow_the_units(self):
-        """유닛을 바꾸면 여는 기술과 스팀팩 안내도 따라 바뀐다."""
-        none = ("--unit", "t1a=Hunter Killer (Hydralisk)", "--unit", "t3b=Fenix (Dragoon)")
-        for argv, want in (((), {_build.STIM}), (none, set()),
-                           (("--unit", "t2a=Sarah Kerrigan (Ghost)"), {_build.STIM, _build.LOCKDOWN}),
-                           (("--unit", "t2a=Sarah Kerrigan (Ghost)", "--unit", "r1=Terran Medic", "--unit",
-                             "r8=Zerg Drone"), {_build.STIM}),
-                           ((*none, "--unit", "t2b=Zerg Lurker"), {_build.BURROW})):
-            with self.subTest(argv):
-                cfg = config(*argv)
-                self.assertEqual(cfg.open_techs(), want)
-                shown = "\n".join(_build.triggers(cfg))
-                self.assertEqual("스팀팩" in shown, _build.STIM in want)
-                if _build.STIM in want:
-                    self.assertIn(cfg.stim_names(), shown)
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class RefuseTest(unittest.TestCase):
+    """망친 설계를 거절하는가. 까닭도 함께 나와야 한다."""
 
+    def test_no_design_stops_and_tells_what_to_decide(self):
+        r = subprocess.run([sys.executable, os.path.join(HERE, "recipe.py"), "x.scx"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        for key in _design.NEEDED:
+            self.assertIn(key, r.stderr)
+        self.assertFalse(os.path.exists("x.scx"))
 
-def example(cfg, name):
-    path = os.path.join(_build.HERE, "examples", name)
-    return _build.load_extra(cfg, path + ".txt", path + ".json")
+    def test_bad_units(self):
+        for bad, word in (("a1=Fenix (Zealot)", "사거리"), ("r3=Zerg Mutalisk", "나는"),
+                          ("r3=Protoss Dark Templar", "숨어"), ("a2=Terran Marine", "같은 유닛"),
+                          ("zz=Terran Marine", "모르는 역할"), ("a1=Protoss Reaver", "무기"),
+                          ("c1=Terran Siege Tank (Siege Mode)", "걸어"), ("commander=Zerg Mutalisk", "비콘을 벗어나"),
+                          ("a4=Protoss Scout", "버튼"), ("btn_house=Terran Barracks", "버튼으로 쓸 건물")):
+            with self.subTest(bad), self.assertRaisesRegex(CliError, word):
+                design(FIRST, bad)
+
+    def test_designs_that_lose_the_core(self):
+        def drop(x, *keys):
+            for k in keys[:-1]:
+                x = x[k]
+            x[keys[-1]] = []
+        cases = {
+            "보스가 없습니다": lambda x: drop(x, "bosses"),
+            "조종 유닛을 파는 비콘이 없습니다": lambda x: drop(x, "common", "shops"),
+            "조종 유닛이나 재료가 하나도 없습니다": lambda x: x["draw"].update(slots=["a1", "a2", "a3", "a4"] * 2),
+            "합치면 손해": lambda x: x["roles"]["defenders"]["e1"].update(power=300),
+            "재료가 똑같은 조합": lambda x: x["merges"][1].update(needs=dict(x["merges"][0]["needs"])),
+            "인구": lambda x: x["roles"]["buttons"].update(pylons=5),
+            "전기": lambda x: x["zone"]["boxes"].update(pylon=[29, 28, 31, 30]),
+            "방 .* 밖에 있습니다": lambda x: x["common"].update(mix=[60, 60, 68, 65]),
+            "분입니다": lambda x: x["rules"].update(round_time=200),
+            "글에 '을\\(를\\)'": lambda x: x["text"]["messages"].update(drawn="{name}을(를) 뽑았습니다"),
+            "비었거나 빠진 글": lambda x: x["text"]["messages"].update(boss=""),
+        }
+        for word, change in cases.items():
+            with self.subTest(word), self.assertRaisesRegex(CliError, word):
+                changed(FIRST, change)
+
+    def spoiled_terrain(self, tmp, old, new):
+        shutil.copytree(os.path.dirname(path_of(FIRST)), os.path.join(tmp, "x"))
+        file = os.path.join(tmp, "x", "terrain.py")
+        with open(file, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(old, text)
+        with open(file, "w", encoding="utf-8") as f:
+            f.write(text.replace(old, new))
+        d = _design.design(os.path.join(tmp, "x", "design.json"))
+        return "\n".join(_terrain.measure(d, _terrain.paint(d, os.path.join(tmp, "t.scx")))[1])
+
+    def test_broken_terrain(self):
+        lane = '    kit.lane("Low Platform", 2)\n'
+        for old, new, word in (
+                (lane, lane + '    kit.zone("Platform", lambda x, y: abs(x - 23) < 4 and y < 14)\n', "길이 .* 막혔거나 좁습니다"),
+                (lane, "", "단에서 길로 걸어 내려갈 수 있습니다"),
+                ('    kit.lane(', '    kit.map("Platform", lambda x, y: abs(y - 37) < 4 and 30 < x < 60)\n    kit.lane(',
+                 "draw 방에서 .* 걸어 나갈 수 있습니다"),
+                ("    kit.decorate()", "", "휑합니다")):
+            with self.subTest(word), tempfile.TemporaryDirectory() as tmp:
+                self.assertRegex(self.spoiled_terrain(tmp, old, new), word)
+
+    def test_building_on_the_cliff(self):
+        """단 끝에 걸친 건물. 걸을 수는 있어도 지을 수 없는 칸이다."""
+        d = changed(FIRST, lambda x: x["zone"]["boxes"].update(needs=[[13, 24, 16, 26], [13, 21, 16, 23]]))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertRegex("\n".join(_terrain.placed(_build.build(d, os.path.join(tmp, "m.scx")))), "걸칩니다")
+
+    def test_too_easy_and_impossible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = design()
+            spots = _terrain.measure(d, _terrain.paint(d, os.path.join(tmp, "t.scx")))[0]
+        for times, word in ((.5, "질 일이 없습니다"), (6, "밖에 못 깹니다")):
+            d = design()
+            for x in (*d.rounds, *d.bosses, *(b["guard"] for b in d.bosses if "guard" in b)):
+                x["hp"] = int(x["hp"] * times)
+            with self.subTest(times):
+                self.assertRegex("\n".join(balance.judge(d, spots)[0]), word)
+        # 유닛 하나만 유난히 세면 고를 까닭이 없다
+        d = design()
+        d.defenders["a4"]["power"] *= 3
+        self.assertRegex("\n".join(balance.judge(d, spots)[0]), "같은 단계의 으뜸")
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
 class ExtraTest(unittest.TestCase):
     """골격 위에 얹어도 기본 진행이 그대로인가."""
 
-    def finish(self, cfg, extra=()):
-        w = World(cfg, extra=extra)
-        w.cycle()
-        for i in range(1, len(cfg.rules["rounds"]) + 1):
+    def finish(self, d, extra=()):
+        w = World(d, extra=extra).start()
+        for i in range(1, len(d.rounds) + 1):
             self.assertEqual(w.ended, {}, i)
-            w.run_round(kill=(1,))
+            w.next_round()
+        w.timer = 0; w.cycle(2)
         self.assertEqual(w.ended, {"Player 1": "Victory"})
         return w
 
-    def test_one_more_round_row(self):
-        cfg = config()
-        cfg.rules["rounds"].insert(9, {"id": "r11", "unit": "Zerg Drone", "count": 15, "hp": 1200})
-        _build.check(cfg)
-        base = self.finish(config())
-        more = self.finish(cfg)
-        self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 15)
-        self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + cfg.rules["round_income"])
+    def test_one_more_round_and_boss(self):
+        d = quick()
+        base = self.finish(quick())
+        d.rounds.append({"id": "r41", "unit": "Ursadon (Ice World Critter)", "count": 4, "hp": 7000, "ore": 80})
+        d.text["unit_names"]["Ursadon (Ice World Critter)"] = "우르사돈"
+        _design.check(d)
+        more = self.finish(d)
+        self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 4)
+        self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + 80)
 
-    def test_bonus_boss_pays_once(self):
-        cfg = config()
-        base, more = self.finish(cfg), self.finish(cfg, example(cfg, "bonus-boss")[0])
-        self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + 40)
-        self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 1)
+    def test_bonus_enemy_pays_once(self):
+        for name in EXAMPLES:
+            d = quick(name)
+            base, more = self.finish(d), self.finish(d, example(d, "bonus-enemy")[0])
+            self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + 40)
+            self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 1)
 
-    def test_tier2_shop(self):
-        cfg = config()
-        w = World(cfg, extra=example(cfg, "tier2-shop")[0])
-        w.cycle()
+    def test_hero_shop(self):
+        d = quick()
+        extra = example(d, "hero-shop")[0]
+        w = World(d, extra=extra).start()
         for ore, left, got in ((45, 5, 1), (39, 39, 1)):
             w.ore["Player 1"] = ore
-            w.step(1, "shop2"); w.cycle(3)
-            self.assertEqual((w.ore["Player 1"], w.count("Player 1", cfg.unit_of("t2c"), "P1 out")), (left, got))
-        self.finish(cfg, example(cfg, "tier2-shop")[0])
+            w.units["Player 1", w.boss, "spare"] = 1
+            w.step(1, "hero", at="spare"); w.cycle(3)
+            self.assertEqual((w.ore["Player 1"], w.count("Player 1", d.unit_of("b1"), "P1 out")), (left, got))
+        self.finish(d, extra)
 
     def test_clashing_extras_are_refused(self):
-        cfg = config()
+        d = design()
         with tempfile.TemporaryDirectory() as tmp:
             for body, word in (({"locations": [{"name": "P1 out", "box": [0, 0, 1, 1]}]}, "이미 있는"),
-                               ({"unit_settings": [{"unit": cfg.unit_of("r1"), "hp": 5}]}, "이미 씁니다"),
+                               ({"unit_settings": [{"unit": d.unit_of("r1"), "hp": 5}]}, "이미 씁니다"),
                                ({"sprites": []}, "모르는 항목")):
                 path = os.path.join(tmp, "x.json")
                 with open(path, "w", encoding="utf-8") as f:
                     json.dump(body, f)
-                with self.assertRaisesRegex(_build.CliError, word):
-                    _build.load_extra(cfg, None, path)
+                with self.assertRaisesRegex(CliError, word):
+                    _build.load_extra(d, None, path)
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
 class MapTest(unittest.TestCase):
     """맵을 실제로 만들어 다시 읽는다."""
 
-    def make(self, tmp, cfg, extra=((), None)):
+    def make(self, tmp, d, extra=((), None)):
         out = os.path.join(tmp, "m.scx")
-        cli = _build.build(cfg, out, extra)
+        cli = _build.build(d, out, extra)
         self.assertTrue(cli.roundtrip())
         chk = os.path.join(tmp, "m.chk")
         cli.run("chk", out, chk)
@@ -343,17 +575,16 @@ class MapTest(unittest.TestCase):
             sections[tag.decode("latin1")] = raw[pos + 8:pos + 8 + size]
             pos += 8 + size
         text = cli.trigger_text()
-        self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_build.triggers(cfg)) + len(extra[0]))
-        self.assertLessEqual({"PUNI", "PUPx", "PTEx"}, set(sections))   # 옛 판본용 UPGR·PTEC 는 없어도 된다
-        for tag, (off, total) in _build.LOCKED.items():
-            if tag not in sections:
-                continue
-            want, n = bytearray(b"\0" * off + b"\1" * (total - off)), _build.TECHS.get(tag, 0)
-            for t in cfg.open_techs() if n else ():
-                for p in range(4):          # 사람 칸에서만 쓸 수 있고 연구가 끝나 있다
-                    want[p * n + t] = want[12 * n + p * n + t] = 1
-                    want[26 * n + p * n + t] = 0
-            self.assertEqual(sections[tag], bytes(want), tag)
+        self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_triggers.triggers(d)) + len(extra[0]))
+        self.assertLessEqual({"PUNI", "PUPx", "PTEx"}, set(sections))
+        # 사람 칸에서 버튼 넷만 뽑을 수 있고, 업그레이드는 모두 막혀 있다
+        self.assertFalse(any(sections["PUPx"][:61 * 26]))
+        puni, presses = sections["PUNI"], {d.stats[d.button(k)]["id"] for k in _design.BUTTONS}
+        for p in range(d.players):
+            self.assertEqual({u for u in range(228) if puni[p * 228 + u]}, presses)
+            self.assertEqual({u for u in range(228) if not puni[13 * 228 + p * 228 + u]}, presses)
+            tech = {t for t in range(44) if sections["PTEx"][p * 44 + t]}
+            self.assertEqual(tech, d.open_techs())
         return cli, sections, text
 
     @staticmethod
@@ -363,55 +594,58 @@ class MapTest(unittest.TestCase):
         n = struct.unpack_from("<" + f, t)[0]
         return {t[o:].split(b"\0")[0].decode("utf-8") for o in struct.unpack_from(f"<{n}{f}", t, w)}
 
-    def test_every_korean_word_comes_from_theme(self):
-        """테마의 모든 글에 표시를 붙이면, 표시 없는 한글이 맵에 하나도 없어야 한다."""
+    def test_every_korean_word_comes_from_the_design(self):
+        """설계의 모든 글에 표시를 붙이면, 표시 없는 한글이 맵에 하나도 없어야 한다."""
         def mark(x):
             if isinstance(x, str):
                 return "§" + x if x else x
             return {k: mark(v) for k, v in x.items()} if isinstance(x, dict) else [mark(v) for v in x]
-        cfg = config()
-        cfg.theme = mark(cfg.theme)
+        d = design("ruins-bend")
+        d.text = mark(d.text)
+        for m in d.modes:
+            m["name"] = "§" + m["name"]
         with tempfile.TemporaryDirectory() as tmp:
-            _, sections, _ = self.make(tmp, cfg)
-            lines = [ln for s in self.strings(sections) for ln in s.splitlines() if re.search("[가-힣]", ln)]
-            self.assertGreater(len(lines), 60)
-            self.assertEqual([ln for ln in lines if "§" not in ln], [])
-            self.assertEqual([ln for ln in lines if "{" in ln], [])
+            _, sections, _ = self.make(tmp, d)
+        lines = [ln for s in self.strings(sections) for ln in s.splitlines() if re.search("[가-힣]", ln)]
+        self.assertGreater(len(lines), 80)
+        self.assertEqual([ln for ln in lines if "§" not in ln], [])
+        self.assertEqual([ln for ln in lines if "{" in ln], [])
 
-    def test_swapped_map_leaves_nothing_behind(self):
-        cfg0 = config()
-        cfg = config("--unit", "t1c=Sarah Kerrigan (Ghost)", "--unit", "r3=Zerg Drone")
-        cfg.theme = copy.deepcopy(cfg.theme)
-        cfg.theme["title"] = "바꾼 제목"
+    def test_swapped_map_with_extras_leaves_nothing_behind(self):
+        old = design()
+        d = design(FIRST, "a3=Terran Wraith", "b3=Tom Kazansky (Wraith)", "r14=Protoss Dark Archon",
+                   "r25=Ursadon (Ice World Critter)", "r31=Terran Marine", "r1=Bengalaas (Jungle Critter)", "a1=Jim Raynor (Marine)",
+                   "r4=Infested Duran", "commander=Terran Civilian")
+        d.text["title"] = "바꾼 제목"
+        a, b = example(d, "bonus-enemy"), example(d, "hero-shop")
         with tempfile.TemporaryDirectory() as tmp:
-            cli, sections, text = self.make(tmp, cfg)
-            for old in ("Terran Vulture", "Terran Firebat"):
-                self.assertNotIn(f'"{old}"', text)
-            everything = "\n".join(self.strings(sections))
-            for old in (cfg0.name("t1c"), cfg0.name("r3"), cfg0.theme["title"]):
-                self.assertNotIn(old, everything)
-            for new in ("바꾼 제목", "영웅 고스트", "드론"):
-                self.assertIn(new, everything)
-            self.assertNotIn("Terran Vulture", cli.run("unit", "list", cli.path))
-            unix = sections["UNIx"]
-            for r, times in (("t1a", 3), ("t3b", 5)):       # 체력이 곧 스팀팩 횟수다
-                u = cfg.stats[cfg.unit_of(r)]["id"]
-                self.assertEqual(struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256, 10 * (times + 1))
-            for r in cfg.roles["defenders"]:
-                w = cfg.weapon(r)
-                self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)
-            drone = cfg.stats["Zerg Drone"]["id"]
-            self.assertEqual(unix[drone], 0)          # 기본값 끔
-            self.assertEqual(struct.unpack_from("<I", unix, 228 + drone * 4)[0] / 256, cfg.rules["rounds"][2]["hp"])
+            cli, sections, text = self.make(tmp, d, (a[0] + b[0], {k: a[1][k] + b[1][k] for k in a[1]}))
+            placed = cli.run("unit", "list", cli.path)
+            self.assertIn("hero", cli.run("location", "list", cli.path))
+        everything = "\n".join(self.strings(sections))
+        for unit in ("Terran Vulture", "Jim Raynor (Vulture)", "Terran SCV"):
+            self.assertNotIn(f'"{unit}"', text)
+            self.assertNotIn(unit, placed)
+        self.assertNotIn(_design.MINE, text)                 # 벌처가 없으면 마인도 없다
+        for word in (old.name("a3"), old.text["title"], "마인"):
+            self.assertNotIn(word, everything)
+        for word in ("바꾼 제목", "영웅 레이스", "우르사돈"):
+            self.assertIn(word, everything)
+        unix = sections["UNIx"]
+        for r in d.defenders:
+            w = d.weapon(r)
+            self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)
+        stim = d.stats[d.unit_of("a1")]["id"]                # 체력이 곧 스팀팩 횟수다
+        self.assertEqual(struct.unpack_from("<I", unix, 228 + stim * 4)[0] / 256, 10 * (d.stims("a1") + 1))
 
-    def test_map_with_extras(self):
-        cfg = config()
-        a, b = example(cfg, "bonus-boss"), example(cfg, "tier2-shop")
-        objects = {k: a[1][k] + b[1][k] for k in a[1]}
+    def test_same_design_same_map(self):
+        d, rows = design("ruins-bend"), []
         with tempfile.TemporaryDirectory() as tmp:
-            cli, _, text = self.make(tmp, cfg, (a[0] + b[0], objects))
-            self.assertIn('"P4 shop2"', text)
-            self.assertIn("P4 shop2", cli.run("location", "list", cli.path))
+            for i in range(2):
+                cli = _terrain.paint(d, os.path.join(tmp, f"{i}.scx"))
+                rows.append(cli.tiles(0, 0, *d.map["size"]))
+        self.assertEqual(rows[0], rows[1])
+
 
 if __name__ == "__main__":
     unittest.main()

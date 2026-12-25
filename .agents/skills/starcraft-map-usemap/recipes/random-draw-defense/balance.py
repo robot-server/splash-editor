@@ -60,6 +60,7 @@ class Field:
         self.recipe = {m["result"]: m["needs"] for m in d.merges}
         self.recipes = [(list(m["needs"].items()), m["result"]) for m in d.merges]
         self.extra = [k for k in d.owned() if k not in d.defenders]
+        self.miners = set(d.miners())
         self.worths = {}
 
     def seen(self, p, slot, reach):
@@ -108,7 +109,8 @@ class Player:
     def __init__(self, f, seat, rng, policy, ore, single=None):
         d = f.d
         self.f, self.seat, self.rng, self.policy, self.single = f, seat, rng, policy, single
-        self.have = collections.Counter({"commander": d.rules["start_commanders"]})
+        # 구역에 있는 것. 고르기 방에서 기다리는 조종 유닛은 spare 로 따로 센다.
+        self.have, self.spare, self.mines = collections.Counter(), 0, 0
         self.ore, self.kills, self.paid, self.alive = ore, 0, 0, True
         self.enemies, self.merged, self.picked = [], collections.Counter(), collections.Counter()
         self.spent, self.earned, self.log = 0, ore, []
@@ -118,45 +120,60 @@ class Player:
         if self.policy == "idle":
             return
         d, cost = self.f.d, self.f.d.draw["cost"]
-        shop = min((s for s in d.zone["shops"] if s["give"].get("commander")),
+        shop = min((s for s in d.common["shops"] if s["give"].get("commander")),
                    key=lambda s: s["cost"] / s["give"]["commander"])
         if self.policy == "pickone":
             while True:
-                if self.have["commander"] > 1:
+                if self.spare:
                     self._pick(self.single)
                 elif self.ore >= shop["cost"]:
                     self._buy(shop)
                 else:
                     return
         if self.policy in ("auto", "nomerge"):
-            picks = [x["role"] for x in d.zone["picks"] if x["role"] in d.defenders]
+            picks = [x["role"] for x in d.common["picks"] if x["role"] in d.defenders]
             while True:
                 able = [m for m in self.f.recipes if self._able(m)] if self.policy == "auto" else []
                 if able:
                     self._merge(self.rng.choice(able))
                 elif self.ore >= cost:
                     self._draw()
-                elif self.policy == "nomerge" and self.have["commander"] > 2:
+                elif self.spare:
                     self._pick(self.rng.choice(picks))
                 else:
                     return
         self._think(n, cost, shop)
 
     def _able(self, m):
-        return all(self.have[k] >= v + (k == "commander") for k, v in m[0])
+        return all(self.have[k] >= v for k, v in m[0])
+
+    def _gain(self, role, n=1):
+        self.have[role] += n
+        if role in self.f.miners:
+            self.mines += n * _design.MINES
 
     def _merge(self, m):
-        self.have.subtract(dict(m[0])); self.have[m[1]] += 1; self.merged[m[1]] += 1
+        self.have.subtract(dict(m[0])); self._gain(m[1]); self.merged[m[1]] += 1
 
     def _draw(self):
         self.ore -= self.f.d.draw["cost"]; self.spent += self.f.d.draw["cost"]
-        self.have[self.rng.choice(self.f.d.draw["slots"])] += 1
+        self._gain(self.rng.choice(self.f.d.draw["slots"]))
 
     def _pick(self, role):
-        self.have["commander"] -= 1; self.have[role] += 1; self.picked[role] += 1
+        self.spare -= 1; self._gain(role); self.picked[role] += 1
 
     def _buy(self, s):
-        self.ore -= s["cost"]; self.spent += s["cost"]; self.have.update(s["give"])
+        self.ore -= s["cost"]; self.spent += s["cost"]
+        self._receive(s["give"])
+
+    def _receive(self, give):
+        for k, n in give.items():
+            if k == "ore":
+                self.ore += n; self.earned += n
+            elif k == "commander":
+                self.spare += n
+            else:
+                self._gain(k, n)
 
     def _plan(self, role, left, need, new=False):
         """role 하나를 만드는 데 이미 있는 것은 left 에서 덜고, 모자란 뽑기 거리를 need 에 적는다."""
@@ -176,12 +193,11 @@ class Player:
         w = f.worth(n)
         if self.policy == "oneline":
             w = {k: v if k not in f.guns or f.guns[k]["type"] == self.single else 0.0 for k, v in w.items()}
-        picks = {x["role"] for x in f.d.zone["picks"]}
+        picks = {x["role"] for x in f.d.common["picks"]}
         for _ in range(300):
             goals = []
             for role in f.recipe:
                 left, need = +self.have, collections.Counter()
-                left["commander"] -= 1                       # 하나는 늘 남긴다
                 before = sum(w[k] * v for k, v in left.items())
                 self._plan(role, left, need, new=True)
                 gain = w[role] - before + sum(w[k] * v for k, v in left.items() if v > 0)
@@ -196,13 +212,12 @@ class Player:
                 self._merge(step)
                 continue
             lucky = sum(s in need for s in slots) / len(slots)
-            exact = [k for k in need if k in picks and k != "commander"]
-            spare = self.have["commander"] - 1 - need["commander"]
-            if exact and (spare > 0 or lucky < .3 and self.have["commander"] > 1):
+            exact = [k for k in need if k in picks]
+            if exact and self.spare:
                 self._pick(max(exact, key=lambda k: need[k]))
-            elif lucky < .3 and (exact or need["commander"] > self.have["commander"] - 1) and self.ore >= shop["cost"]:
+            elif lucky < .3 and exact and self.ore >= shop["cost"]:
                 self._buy(shop)
-            elif spare > 3 and not exact:
+            elif self.spare > 3 and not exact:
                 # 뽑기로만 나오는 것을 기다리는 동안 남는 조종 유닛은 지금 가장 센 것으로 바꾼다
                 self._pick(max(picks & set(f.guns), key=w.get))
             elif self.ore >= cost:
@@ -213,7 +228,7 @@ class Player:
     def _make(self, role):
         """재료가 다 있는 조합을 밑에서부터 한다."""
         for k, v in self.f.recipe[role].items():
-            while self.have[k] < v + (k == "commander"):
+            while self.have[k] < v:
                 self._make(k)
         self._merge((list(self.f.recipe[role].items()), role))
 
@@ -264,6 +279,10 @@ class Player:
             while queue and now >= spawn:
                 foes.append([hp, now, spd, size, armor])
                 queue -= 1; spawn += rules["spawn_gap_cycles"] * CYCLE
+            # 쌓이기 시작하면 마인으로 덜어 낸다
+            if self.mines and len(foes) >= rules["lane_limit"] * .6:
+                self.mines -= 1
+                del foes[:rules["mine_kills"]]
             peak = max(peak, len(foes))
             if len(foes) >= rules["lane_limit"]:
                 self.alive = False
@@ -290,11 +309,7 @@ class Player:
                 foes[:] = [e for e in foes if e[0] > 0]
             now += STEP
         while self.paid < len(rules["kill_rewards"]) and self.kills >= rules["kill_rewards"][self.paid]["kills"]:
-            for k, v in rules["kill_rewards"][self.paid]["give"].items():
-                if k == "ore":
-                    self.ore += v; self.earned += v
-                else:
-                    self.have[k] += v
+            self._receive(rules["kill_rewards"][self.paid]["give"])
             self.paid += 1
         self.log.append((peak, len(foes), empty / FPS, +self.have))
         return self.alive
@@ -445,7 +460,7 @@ def judge(d, spots, say=lambda s: None):
         if won > normal - GAP:
             bad.append(f"{DAMAGE[kind]} 유닛만 모아도 {names[top]} 를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
                        "적 크기를 구간마다 확 바꾸거나 그 유닛들의 power 를 낮추세요")
-    singles = [x["role"] for x in d.zone["picks"] if x["role"] in d.defenders]
+    singles = [x["role"] for x in d.common["picks"] if x["role"] in d.defenders]
     for policy, single in [("nomerge", None), ("noboss", None), ("idle", None), *(("pickone", s) for s in singles)]:
         won, _, _ = rate(POLICIES[policy] + (f" ({d.name(single)})" if single else "") + f", {names[0]}",
                          runs=1 if policy == "idle" else 3, policy=policy, single=single, mode=0, eff=.8)

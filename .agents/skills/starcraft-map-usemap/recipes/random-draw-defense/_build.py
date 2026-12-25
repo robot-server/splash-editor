@@ -7,8 +7,8 @@ import struct
 
 import _terrain
 import scmap  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
-from _design import (BURROW, CliError, LOCKDOWN, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
-from _triggers import loc, objectives, triggers
+from _design import (BURROW, BUTTONS, CliError, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
+from _triggers import LOCATED, loc, objectives, triggers
 
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}
 
@@ -41,7 +41,7 @@ def load_extra(d, triggers_path, objects_path):
                 raise CliError(f"추가 트리거는 Trigger( 로 시작해야 합니다: {t[:40]!r}")
             for p in d.humans if "@P@" in t else (0,):
                 trigs.append(fill_roles(d, t.replace("@P@", str(p))))
-    names = {loc(p, k) for p in d.humans for k in d.zone_boxes()} | set(d.common_boxes())
+    names = {loc(p, k) for p in d.humans for k in d.zone_boxes() if LOCATED(k)} | set(d.common_boxes())
     locations = []
     for x in objects["locations"]:
         # zone_box 는 구역 좌표라 사람마다 하나씩, box 는 맵 좌표라 하나만 생긴다.
@@ -100,30 +100,36 @@ def finish(d, cli, extra_trigs, objects):
     for p in d.humans:
         at = {}
         for k, b in boxes.items():
-            area(loc(p, k), d.box(p, b))
             at[k] = mid(d.box(p, b))
-        put("Start Location", at["home"], p)
+            if LOCATED(k):
+                area(loc(p, k), d.box(p, b))
+        put("Start Location", at["hold"], p)
         put(d.unit_of("core"), at["core"], p)
-        for i in range(d.rules["start_commanders"]):
-            x, y = mid(common["arrive"])
-            put(d.commander, (x + p - (d.players + 1) / 2, y + i), p)
+        put(d.pads["hold"], at["hold"], 12)
+        # 버튼 건물. 파일런은 한자리에 겹쳐 놓는다. 인구 때문에 버튼이 막히면 팔기도 조합도 못 한다.
+        for _ in range(d.roles["buttons"]["pylons"]):
+            put(PYLON, at["pylon"], p)
+        put(d.button("house"), at["house"], p)
+        for i, unit in enumerate(d.button_needs()):
+            put(unit, at[f"need{i}"], p)
+        # 뽑기 방의 조종 유닛. 이것은 쓰이지 않고 늘 그 방에 남아 비콘을 밟는다.
+        x, y = mid(common["desk"])
+        put(d.commander, (x + (p - (d.players + 1) / 2) * 1.2, y), p)
         # 방어 유닛을 놓기 전에도 자기 길이 다 보이게 한다.
         for x, y in spread(zw, zh, 9):
             put("Map Revealer", d.place(p, x, y), p)
-        for k in boxes:
-            kind = "move" if k == "gate" else re.sub(r"\d+$", "", k)
-            if kind in d.pads:
-                put(d.pads[kind], at[k], 12)
-        for i, x in enumerate(d.zone["picks"]):          # 골라 뽑기 견본
-            sx, sy = d.place(p, *x["sample"])
-            put(d.owned()[x["role"]], (sx, sy), 12)
         put(d.pads["move"], mid(common[f"gift{p}"]), p)
-    # 광장은 모두에게 보인다
-    xs = [v for b in common.values() for v in (b[0], b[2])]
-    ys = [v for b in common.values() for v in (b[1], b[3])]
-    for x, y in spread(max(xs) - min(xs), max(ys) - min(ys), 9):
-        for p in d.humans:
-            put("Map Revealer", (min(xs) + x, min(ys) + y), p)
+        put(d.pads["move"], mid(common[f"send{p}"]), p)
+        # 함께 쓰는 방은 모두에게 보인다
+        for x0, y0, x1, y1 in d.common["rooms"].values():
+            for x, y in spread(x1 - x0, y1 - y0, 10):
+                put("Map Revealer", (x0 + x, y0 + y), p)
+    for k, b in common.items():
+        kind = {"exit": "move"}.get(k, re.sub(r"\d+$", "", k))
+        if kind in ("draw", "shop", "pick", "move"):
+            put(d.pads[kind], mid(b), 12)
+    for x in d.common["picks"]:                          # 고르기 견본
+        put(d.owned()[x["role"]], x["sample"], 12)
     for i in range(1, len(d.modes) + 1):
         put(d.pads["mode"], mid(common[f"mode{i}"]), 8)
     for i, p in enumerate((7, 8)):
@@ -135,6 +141,12 @@ def finish(d, cli, extra_trigs, objects):
                  "--hp", str(hp if enemy else st["hp"]), "--shields", str(0 if enemy else st["shields"]),
                  "--armor", str(armor), "--build-time", str(st["build_time"]),
                  "--minerals", str(st["minerals"]), "--gas", str(st["gas"]), "--name", d.name(role))
+    # 버튼은 값도 시간도 들지 않는다.
+    for k in BUTTONS:
+        st = d.stats[d.button(k)]
+        cli.edit("unitdef", "set", path, d.button(k), "--default", "off", "--hp", str(st["hp"]),
+                 "--shields", str(st["shields"]), "--armor", str(st["armor"]), "--build-time", "1",
+                 "--minerals", "0", "--gas", "0", "--name", d.name(f"btn_{k}"))
     for kind, unit in d.pads.items():
         cli.edit("unitdef", "set", path, unit, "--name", d.name(f"pad_{kind}"))
     for i, m in enumerate(d.modes, 1):
@@ -155,7 +167,8 @@ def finish(d, cli, extra_trigs, objects):
     cli.apply_briefing(scmap.briefing_text([d.fill(s) for s in d.text["briefing"]], d.fill(d.text["objectives"][0]),
                                            portraits=[(d.commander, 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
-    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(d.weapon, d.defenders)}, d.open_techs(), d.players)
+    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(d.weapon, d.defenders)}, d.open_techs(), d.players,
+              [d.stats[d.button(k)]["id"] for k in BUTTONS])
 
 
 def spread(w, h, gap):
@@ -180,7 +193,7 @@ def unit_settings(d):
     return list(rows.values())
 
 
-# 업그레이드와 생산은 하나도 쓰지 않는다. 유닛은 모두 트리거가 만든다. 기술은 막아 놓고
+# 업그레이드는 하나도 쓰지 않는다. 유닛은 트리거가 만들고, 생산은 버튼 네 개만 연다. 기술은 막아 놓고
 # open_techs 만 사람 칸에서 연다.
 # 구역마다 (0 으로 비울 앞 바이트 수, 전체 크기). 뒤에 남는 것은 "기본값을 따른다" 표시라
 # 1 로 채운다. 플레이어 칸과 맵 기본값 칸이 모두 0 이라 어느 쪽을 봐도 막혀 있다.
@@ -194,7 +207,7 @@ LOCKED = {
 TECHS = {"PTEC": 24, "PTEx": 44}
 
 
-def locked(tag, techs=(), humans=0) -> bytes:
+def locked(tag, techs=(), humans=0, makes=()) -> bytes:
     """막아 놓은 구역 하나. techs 는 사람에게만 쓸 수 있고 연구도 끝난 것으로 적는다.
 
     영웅은 쓸 수 있게만 열어도 되지만, 그러면 같은 기술의 보통 유닛에 회색 버튼이 남는다.
@@ -207,10 +220,13 @@ def locked(tag, techs=(), humans=0) -> bytes:
             if t < n:
                 out[p * n + t] = out[(12 + p) * n + t] = 1      # 쓸 수 있음, 연구 끝남
                 out[off + p * n + t] = 0                        # 기본값을 따르지 않음
+    for unit in makes if tag == "PUNI" else ():
+        for p in range(humans):
+            out[p * 228 + unit], out[off + p * 228 + unit] = 1, 0
     return bytes(out)
 
 
-def patch_chk(cli, damage: dict[int, int], techs, humans):
+def patch_chk(cli, damage: dict[int, int], techs, humans, makes=()):
     """CLI 에 명령이 없거나 일부만 고치는 칸을 CHK 바이트로 고친다.
 
     무기 피해(UNIx·UNIS)는 정하는 명령이 없고, `tech set` 은 플레이어 칸만 고쳐 맵 기본값에
@@ -233,7 +249,7 @@ def patch_chk(cli, damage: dict[int, int], techs, humans):
             if tag in LOCKED:
                 if size != LOCKED[tag][1]:
                     raise CliError(f"{tag} 크기가 {size} 입니다 ({LOCKED[tag][1]} 이어야 합니다)")
-                raw[pos + 8:pos + 8 + size] = locked(tag, techs, humans)
+                raw[pos + 8:pos + 8 + size] = locked(tag, techs, humans, makes)
             seen.add(tag)
             pos += 8 + size
         if not {"UNIx", "PUNI", "PUPx", "PTEx"} <= seen:
