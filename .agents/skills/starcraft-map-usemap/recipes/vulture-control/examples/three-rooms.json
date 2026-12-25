@@ -1,0 +1,122 @@
+{
+  "concept": "계곡에 갇혔다. 방 셋을 차례로 뚫어야 나갈 수 있는데, 방마다 모양이 달라 싸우는 법이 바뀐다.",
+  "dilemmas": [
+    "속업은 비싸서 두 단계를 참고 모아야 한다. 그동안 공업과 방업 없이 버틸 수 있을까.",
+    "마린 부대를 버틸 방업과, 두꺼운 몬태그를 빨리 잡을 공업 가운데 무엇부터 살까.",
+    "가운데 바위를 어느 쪽으로 돌까. 잘못 돌면 반대편에서 오는 적과 마주친다."
+  ],
+  "size": [96, 96],
+  "tileset": 5,
+  "players": 3,
+  "retries": 2,
+  "prep_seconds": 18,
+  "reward": 3,
+  "upgrades": {
+    "speed": {"price": 5},
+    "attack": {"price": 2, "step": 1, "max": 4},
+    "armor": {"price": 2, "step": 1, "max": 4}
+  },
+  "roles": {
+    "player": {"unit": "Terran Vulture", "stats": {"hp": 70, "shields": 0, "armor": 0}},
+    "burner": {"unit": "Terran Firebat"},
+    "dog": {"unit": "Zerg Broodling", "stats": {"hp": 26, "shields": 0, "armor": 0}},
+    "gunner": {"unit": "Terran Marine", "stats": {"hp": 48, "shields": 0, "armor": 0}},
+    "bomb": {"unit": "Infested Terran", "stats": {"hp": 40, "shields": 0, "armor": 0}},
+    "guard": {"unit": "Gui Montag (Firebat)", "stats": {"hp": 170, "shields": 0, "armor": 14}},
+    "chief": {"unit": "Tassadar/Zeratul (Archon)", "stats": {"hp": 95, "shields": 0, "armor": 14}}
+  },
+  "places": {
+    "start": [30, 68, 8, 6],
+    "ravine_far": [9, 43, 8, 6],
+    "ravine_near": [30, 44, 8, 6],
+    "ravine_low": [8, 64, 6, 6],
+    "basin": [65, 70, 8, 6],
+    "basin_left": [48, 55, 6, 8],
+    "basin_right": [84, 55, 6, 8],
+    "basin_top": [65, 41, 8, 6],
+    "ridge": [10, 16, 8, 6],
+    "ridge_end": [78, 16, 8, 6],
+    "ridge_upper": [44, 10, 8, 4],
+    "ridge_lower": [44, 24, 8, 4]
+  },
+  "shops": {
+    "at": [[8, 84], [41, 84], [74, 84]],
+    "size": [14, 10],
+    "attack": [3, 6],
+    "facility": [10, 6],
+    "speed": [7, 3]
+  },
+  "terrain": [
+    {"draw": "poly", "points": [[8, 39], [28, 38], [43, 47], [42, 73], [34, 80], [18, 79], [5, 69], [4, 48]], "with": "floor"},
+    {"draw": "line", "points": [[12, 46], [9, 58], [16, 71], [34, 71], [37, 58], [33, 47], [13, 45]], "width": 4, "with": "path"},
+    {"draw": "poly", "points": [[14, 53], [25, 50], [28, 53], [17, 58]], "with": "wall"},
+    {"draw": "poly", "points": [[20, 65], [30, 59], [32, 62], [23, 68]], "with": "wall"},
+
+    {"draw": "oval", "at": [69, 59], "size": [24, 21], "with": "floor"},
+    {"draw": "oval", "at": [69, 59], "size": [17, 14.5], "with": "path"},
+    {"draw": "oval", "at": [69, 59], "size": [13, 10.5], "with": "floor"},
+    {"draw": "poly", "points": [[69, 52], [75, 56], [76, 62], [70, 66], [63, 63], [62, 56]], "with": "wall"},
+
+    {"draw": "oval", "at": [24, 19], "size": [20, 14.5], "with": "floor"},
+    {"draw": "oval", "at": [72, 19], "size": [20, 14.5], "with": "floor"},
+    {"draw": "line", "points": [[20, 11], [48, 12], [76, 11]], "width": 8, "with": "floor"},
+    {"draw": "line", "points": [[20, 27], [48, 26], [76, 27]], "width": 8, "with": "floor"},
+    {"draw": "line", "points": [[14, 19], [24, 12], [72, 12], [82, 19], [72, 26], [24, 26], [14, 19]], "width": 3.5, "with": "path"},
+    {"draw": "oval", "at": [25, 19], "size": [3.6, 2.8], "with": "wall"},
+    {"draw": "oval", "at": [71, 19], "size": [3.6, 2.8], "with": "wall"},
+
+    {"draw": "oval", "at": [34, 71], "size": [4.5, 3.5], "with": "pad"},
+    {"draw": "oval", "at": [69, 73], "size": [4.5, 3.5], "with": "pad"},
+    {"draw": "oval", "at": [14, 19], "size": [4.5, 3.5], "with": "pad"},
+    {"draw": "oval", "at": [82, 19], "size": [4.5, 3.5], "with": "pad"},
+    {"draw": "oval", "at": [13, 46], "size": [4, 3], "with": "pad"},
+    {"draw": "oval", "at": [69, 44], "size": [5, 3.5], "with": "pad"},
+    {"draw": "oval", "at": [51, 59], "size": [3.5, 4.5], "with": "pad"},
+    {"draw": "oval", "at": [87, 59], "size": [3.5, 4.5], "with": "pad"},
+    {"draw": "rect", "box": [8, 84, 14, 10], "with": "path"},
+    {"draw": "rect", "box": [41, 84, 14, 10], "with": "path"},
+    {"draw": "rect", "box": [74, 84, 14, 10], "with": "path"}
+  ],
+  "stages": [
+    {"title": "골짜기 1 - 파이어뱃", "tip": "불은 가까이서만 닿습니다. 쏘고 물러나세요.",
+     "foes": [{"role": "burner", "count": 3, "at": "ravine_far"}]},
+    {"title": "골짜기 2 - 앞뒤에서", "tip": "빠른 놈들이 양쪽에서 옵니다. 바위를 끼고 도세요.",
+     "foes": [{"role": "dog", "count": 3, "at": "ravine_far"}, {"role": "dog", "count": 3, "at": "ravine_near"}]},
+    {"title": "골짜기 3 - 첫 마린", "tip": "뒤에서 마린이 쏩니다. 파이어뱃을 떼어 놓고 마린부터 잡으세요.",
+     "foes": [{"role": "burner", "count": 2, "at": "ravine_far"}, {"role": "gunner", "count": 3, "at": "ravine_low"}]},
+    {"title": "분지 1 - 자폭병", "tip": "속업이 없으면 따라잡힙니다. 가운데 바위를 끼고 돌면서 쏘세요.", "start": "basin",
+     "foes": [{"role": "bomb", "count": 3, "at": "basin_left"}, {"role": "bomb", "count": 3, "at": "basin_right"}]},
+    {"title": "분지 2 - 마린 부대", "tip": "총알을 다 피할 수는 없습니다. 방업이 듣습니다.", "start": "basin",
+     "foes": [{"role": "gunner", "count": 4, "at": "basin_top"}, {"role": "gunner", "count": 1, "at": "basin_left"},
+              {"role": "gunner", "count": 2, "at": "basin_right", "shared": true}]},
+    {"title": "분지 3 - 몬태그", "tip": "두껍습니다. 늦으면 마린이 계속 오니 공업으로 빨리 끝내세요.", "start": "basin",
+     "foes": [{"role": "guard", "count": 1, "at": "basin_top"}],
+     "late": {"every_seconds": 16, "foes": [{"role": "gunner", "count": 2, "at": "basin_left"}]}},
+    {"title": "능선 1 - 떼와 자폭병", "tip": "떼를 피하다 자폭병에게 붙지 마세요. 위아래 길로 크게 도세요.", "start": "ridge",
+     "foes": [{"role": "dog", "count": 8, "at": "ridge_upper"}, {"role": "bomb", "count": 3, "at": "ridge_lower"}]},
+    {"title": "능선 2 - 마린 벽", "tip": "제일 많이 맞는 단계입니다. 방업을 올려 두세요.", "start": "ridge",
+     "foes": [{"role": "gunner", "count": 7, "at": "ridge_end"}, {"role": "burner", "count": 3, "at": "ridge_lower"},
+              {"role": "gunner", "count": 2, "at": "ridge_upper", "shared": true}]},
+    {"title": "출구 - 아칸", "tip": "붙으면 두 방에 죽습니다. 공업이 모자라면 마린이 계속 늘어납니다.", "start": "ridge",
+     "foes": [{"role": "chief", "count": 1, "at": "ridge_end", "shared": true}, {"role": "dog", "count": 2, "at": "ridge_upper"}],
+     "late": {"every_seconds": 14, "foes": [{"role": "gunner", "count": 2, "at": "ridge_lower"}]}}
+  ],
+  "text": {
+    "title": "\u0004계곡 탈출 컨트롤",
+    "description": "1~{players}인 협동. 벌처 한 대로 방 셋을 뚫고 나가세요.\n모은 미네랄로 무엇부터 올릴지 직접 고릅니다.",
+    "forces": {"players": "\u0004탈출조", "foes": "\u0007추격대"},
+    "objectives": "\u0004방 셋, 모두 {stages}단계를 깨면 탈출합니다.\u0002\n\n- 단계를 깰 때마다 미네랄 {reward}을 받습니다.\n- 강화는 맵 맨 아래 건물에서 합니다. 공업과 방업은 올릴수록 비싸집니다.\n- 속업은 머신샵에서 미네랄 5입니다. 자폭병이 나오기 전에 사 두세요.\n- 모두 죽으면 그 단계를 다시 합니다. {retries}번까지 됩니다.",
+    "briefing": [
+      "벌처 한 대씩 몰고 계곡을 빠져나가는 맵입니다.",
+      "맞고 버티는 맵이 아닙니다.\n쏘고, 물러나고, 다시 쏘세요. 바위를 끼고 돌면 덜 맞습니다.",
+      "미네랄은 {reward}씩만 나옵니다.\n비싼 속업을 모을지, 공업이나 방업을 바로 살지 정하세요."
+    ],
+    "intro": "\u0004첫 번째 방입니다. \u0002왼쪽 위에서 적이 내려옵니다.",
+    "cleared": "\u0003깼습니다! \u0002미네랄 {reward}을 받았습니다. 살지 모을지 고르세요.",
+    "late": "\u0007시간을 끌어서 마린이 더 왔습니다.",
+    "retry": "\u0007전멸했습니다. \u0002이 단계를 다시 합니다. 남은 기회: \u0011{left}번",
+    "failed": "\u0007기회를 다 썼습니다. 탈출에 실패했습니다.",
+    "victory": "\u0003출구를 뚫었습니다. 탈출 성공!",
+    "stage_line": "\u0011[{number}/{stages}] {title}\u0002\n{tip}"
+  }
+}
