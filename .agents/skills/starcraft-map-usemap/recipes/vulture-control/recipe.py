@@ -4,7 +4,8 @@
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py out.scx
     python3 recipe.py out.scx --unit shooter="Terran Marine" --theme my-theme.json
-    python3 recipe.py --check-balance --unit heavy="Protoss Dragoon"
+    python3 recipe.py --check-balance --unit heavy="Protoss Archon"
+    python3 recipe.py out.scx --extra-triggers examples/bonus.txt
 
 유닛·수·능력치는 data/course.json, 보이는 글은 data/theme.json 에 있다.
 설계 까닭과 옵션 표는 NOTES.md 에 있다.
@@ -15,6 +16,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -28,7 +30,9 @@ SYSTEM = "Player 8"          # 적을 부리고 단계를 넘기는 컴퓨터
 SIZE = 64
 ARENA = (5, 4, 54, 40)       # 타일 x, y, 너비, 높이
 CORNER = 6                   # 구석을 깎는 깊이. 구석에 몰려 갇히지 않게 한다
-PILLARS = [(17, 14, 4, 3), (43, 14, 4, 3), (17, 31, 4, 3), (43, 31, 4, 3)]
+PILLARS = [(20, 15), (43, 15), (20, 32), (43, 32)]   # 마름모 기둥의 가운데
+PILLAR_ROWS = (1, 2, 3, 2, 1)                        # 줄마다 가운데에서 뻗는 칸 수
+CENTRE, RING = (32, 23), (9, 7)                      # 가운데 원의 중심과 반지름
 START = (27, 34, 10, 5)
 SPAWNS = {"north": (26, 6, 12, 6), "west": (7, 16, 8, 13), "east": (49, 16, 8, 13)}
 BAYS = [(3 + 15 * i, 48, 13, 11) for i in range(4)]
@@ -38,7 +42,9 @@ CHASE = (0, 0, 2, 2)         # 쫓을 사람을 따라다니는 로케이션. �
 RESET, READY = 1, 2
 SETTLE = 2                   # 적을 만든 뒤 세기 시작할 때까지 두는 바퀴 수
 WON, LOST = 200, 201
-SW_CLEARED, SW_RETRY = 1, 2
+SW_CLEARED, SW_RETRY = 1, 2            # 7번부터는 비어 있다. 얹는 트리거가 쓴다
+SLOTS = ("phase", "stage", "retry", "clock")
+FREE = ("free1", "free2", "free3", "free4")
 SW_PICK = {2: (3,), 3: (4,), 4: (5, 6)}   # 뒤 사람이 표적을 가져갈 확률을 가른다
 
 # 공격 강화 번호 -> 그것을 연구하는 건물
@@ -107,7 +113,10 @@ def check_course(course: dict, theme: dict) -> None:
     for stage in course["stages"]:
         if stage["id"] not in theme["stages"]:
             raise ValueError(f"테마에 단계 글이 없습니다: {stage['id']}")
-        for foe in stage["foes"]:
+        late = stage.get("late")
+        if late and not (late["every"] >= 1 and late["foes"]):
+            raise ValueError(f"단계 {stage['id']}: late 에는 every(1 이상)와 foes 가 있어야 합니다")
+        for foe in stage["foes"] + (late["foes"] if late else []):
             if foe["role"] not in course["roles"] or foe["role"] == "player":
                 raise ValueError(f"단계 {stage['id']}: 모르는 적 역할 {foe['role']}")
             if foe["at"] not in SPAWNS:
@@ -171,6 +180,17 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
     at = lambda n: var("phase", "Exactly", n)
     out = []
 
+    def arrive(when, foes):
+        """사람마다 만드는 적과, 인원과 상관없이 한 번만 만드는 적(shared)."""
+        made = []
+        for owners, group in ((people, [f for f in foes if not f.get("shared")]),
+                              ([SYSTEM], [f for f in foes if f.get("shared")])):
+            if group:
+                made.append(trig(owners, when, [
+                    f'Create Unit("{SYSTEM}", "{roles[f["role"]]["unit"]}", '
+                    f'{f["count"]}, "{f["at"]}")' for f in group]))
+        return made
+
     # 처음 한 번
     for p in people:
         out.append(trig([p], ["Always()"],
@@ -197,13 +217,12 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
         text = theme["stages"][stage["id"]]
         out.append(trig(people, [at(READY + 1), var("stage", "Exactly", n)],
                         [say(theme["stage_line"], number=n, **text)]))
-        mine = [f for f in stage["foes"] if not f.get("shared")]
-        both = [f for f in stage["foes"] if f.get("shared")]
-        for owners, foes in ((people, mine), ([SYSTEM], both)):
-            if foes:
-                out.append(trig(owners, [at(spawn), var("stage", "Exactly", n)],
-                                [f'Create Unit("{SYSTEM}", "{roles[f["role"]]["unit"]}", '
-                                 f'{f["count"]}, "{f["at"]}")' for f in foes]))
+        here = var("stage", "Exactly", n)
+        out += arrive([at(spawn), here], stage["foes"])
+        if stage.get("late"):
+            tick = [at(fight), here, var("clock", "Exactly", stage["late"]["every"])]
+            out.append(trig(people, tick, [say(theme["late"])]))
+            out += arrive(tick, stage["late"]["foes"])
 
     # 표적 고르기. 뒤 사람이 앞사람의 명령을 덮으므로 스위치로 확률을 나눈다.
     for i, p in enumerate(people, 1):
@@ -220,7 +239,15 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
                     [f'Set Switch("Switch {s}", randomize)'
                      for group in SW_PICK.values() for s in group]))
     out.append(trig(sys_, [at(READY)],
-                    [f'Set Switch("Switch {s}", clear)' for s in (SW_CLEARED, SW_RETRY)]))
+                    [f'Set Switch("Switch {s}", clear)' for s in (SW_CLEARED, SW_RETRY)]
+                    + [put("clock", "Set To", 0)]))
+    # 증원 시계. 증원을 부른 바퀴에 0 으로 돌리고 싸우는 동안 하나씩 올린다.
+    for n, stage in enumerate(course["stages"], 1):
+        if stage.get("late"):
+            out.append(trig(sys_, [var("stage", "Exactly", n),
+                                   var("clock", "At least", stage["late"]["every"])],
+                            [put("clock", "Set To", 0)]))
+    out.append(trig(sys_, [at(fight)], [put("clock", "Add", 1)]))
     # 박자는 판정보다 먼저 올린다. 판정이 RESET 을 적은 바퀴에 곧바로 READY 로 넘어가면
     # 사람 트리거가 RESET 을 한 번도 못 보기 때문이다.
     out.append(trig(sys_, [var("phase", "At least", READY), var("phase", "At most", fight - 1)],
@@ -243,6 +270,58 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
                     [put("retry", "Set To", course["retries"]), put("stage", "Set To", 1),
                      put("phase", "Set To", RESET)], keep=False))
     return scmap.TRIGGER_SEP.join(out)
+
+
+def fill_extra(text: str, course: dict, slots: dict) -> str:
+    """얹는 트리거 글의 {{이름}} 을 이 맵의 실제 값으로 바꾼다. 이름은 NOTES 에 있다."""
+    spawn = course["prep_cycles"] + 1
+    known = dict(slots, system=SYSTEM, RESET=RESET, READY=READY, SPAWN=spawn,
+                 FIGHT=spawn + SETTLE, WON=WON, LOST=LOST, CLEARED=f"Switch {SW_CLEARED}",
+                 RETRY=f"Switch {SW_RETRY}", last_stage=len(course["stages"]),
+                 people=",".join(f'"Player {i}"' for i in range(1, course["players"] + 1)))
+    known.update({"unit:" + role: spec["unit"] for role, spec in course["roles"].items()})
+
+    def swap(m):
+        if m[1] not in known:
+            raise ValueError(f"얹는 트리거에 모르는 자리표가 있습니다: {m[0]}")
+        return str(known[m[1]])
+
+    return re.sub(r"\{\{([^{}]+)\}\}", swap, text)
+
+
+def parse_extra(triggers=(), locations=(), units=()) -> dict:
+    """명령줄 값을 build 가 받는 꼴로 바꾼다."""
+    extra = {"triggers": [], "locations": [], "units": []}
+    for path in triggers:
+        with open(path, encoding="utf-8") as f:
+            extra["triggers"].append(f.read().strip())
+    for text in locations:
+        m = re.fullmatch(r"(.+)=(\d+),(\d+),(\d+),(\d+)", text)
+        if not m:
+            raise ValueError(f"--extra-location 은 이름=x,y,너비,높이 (타일) 꼴입니다: {text}")
+        extra["locations"].append((m[1], tuple(map(int, m.groups()[1:]))))
+    for text in units:
+        m = re.fullmatch(r"(.+)@(\d+),(\d+),(\d+)", text)
+        if not m:
+            raise ValueError(f"--extra-unit 은 유닛@x,y,주인번호 (타일) 꼴입니다: {text}")
+        extra["units"].append((m[1], *map(int, m.groups()[1:])))
+    return extra
+
+
+def check_extra(extra: dict, stats: dict) -> None:
+    names = {row["name"] for row in stats.values()}
+    ours = {"arena", "start", "chase", *SPAWNS}
+    for name, (x, y, w, h) in extra["locations"]:
+        if name in ours:
+            raise ValueError(f"레시피가 쓰는 로케이션 이름입니다: {name}")
+        if w < 1 or h < 1 or x + w > SIZE or y + h > SIZE:
+            raise ValueError(f"로케이션이 맵({SIZE}x{SIZE}) 밖으로 나갑니다: {name}")
+    for unit, _, _, owner in extra["units"]:
+        if unit not in names:
+            raise ValueError(f"모르는 유닛입니다: {unit}")
+        if owner == 8:
+            raise ValueError("8번(적) 유닛은 미리 놓을 수 없습니다. 적이 0 이 되어야 단계가 "
+                             "끝나므로 영영 못 깹니다. course.json 의 단계에 넣으세요")
 
 
 def briefing(course: dict, theme: dict) -> str:
@@ -272,11 +351,26 @@ def lay_terrain(cli, tileset: int) -> None:
         for row in (y + i, y + h - 1 - i):
             for col in (x, x + w - cut):
                 pal.fill(cli, "wall", col, row, cut, 1)
-    for px, py, pw, ph in PILLARS:
-        pal.fill(cli, "rim", px - 1, py - 1, pw + 2, ph + 2)
-        pal.fill(cli, "wall", px, py, pw, ph)
-    for box in (START, *SPAWNS.values()):
-        pal.fill(cli, "pad", *box)
+    # 적이 나오는 곳과 시작 자리에서 가운데로 이어지는 길, 그리고 가운데 원
+    cx, cy = CENTRE
+    pal.fill(cli, "path", SPAWNS["west"][0], cy - 1, SPAWNS["east"][0] - SPAWNS["west"][0], 3)
+    pal.fill(cli, "path", cx - 1, SPAWNS["north"][1], 3, START[1] - SPAWNS["north"][1])
+    for scale, role in ((1, "path"), (.72, "floor"), (.3, "pad")):
+        for dy in range(-RING[1], RING[1] + 1):
+            inside = scale ** 2 - (dy / RING[1]) ** 2
+            if inside >= 0:
+                half = round(RING[0] * inside ** .5)
+                pal.fill(cli, role, cx - half, cy + dy, 2 * half + 1, 1)
+    for px, py in PILLARS:
+        for role, grow in (("rim", 1), ("wall", 0)):
+            rows = [(k - 2, half) for k, half in enumerate(PILLAR_ROWS)]
+            if grow:
+                rows = [(-3, 0)] + rows + [(3, 0)]
+            for dy, half in rows:
+                pal.fill(cli, role, px - half - grow, py + dy, 2 * (half + grow), 1)
+    for x, y, w, h in (START, *SPAWNS.values()):   # 모서리를 한 칸씩 깎은 발판
+        pal.fill(cli, "pad", x + 1, y, w - 2, h)
+        pal.fill(cli, "pad", x, y + 1, w, h - 2)
     for box in BAYS:
         scmap.room(cli, pal, *box, role="path")
 
@@ -312,8 +406,10 @@ def tiles_to_px(box) -> list[str]:
     return [str(v * 32) for v in (x, y, x + w, y + h)]
 
 
-def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
+def build(out: str, course: dict, theme: dict, stats: dict, extra: dict | None = None) -> dict:
     check_course(course, theme)
+    extra = extra or parse_extra()
+    check_extra(extra, stats)
     ids = resolve(course, stats)
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
@@ -329,7 +425,7 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
             cli.edit("force", "set", tmp, str(f), "--name", theme["forces"][key])
 
         for name, box in (("arena", ARENA), ("start", START), ("chase", CHASE),
-                          *SPAWNS.items()):
+                          *SPAWNS.items(), *extra["locations"]):
             cli.edit("location", "add", tmp, *tiles_to_px(box), "--name", name)
 
         # 능력치. 하나라도 정한 유닛은 기본값이 꺼지므로 나머지 칸도 설치본 값으로 채운다.
@@ -374,10 +470,19 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
             cli.edit("unit", "set", tmp, str(i), "--invincible", "on")
         scmap.reveal_rect(cli, n, *ARENA)
 
+        for unit, x, y, owner in extra["units"]:
+            cli.place(unit, x, y, owner=owner)
+
+        # 죽은 수를 변수로 쓰는 칸은 이 맵에서 태어날 수 있는 유닛을 피해 고른다.
         made = {spec["unit"] for spec in roles.values()} | {lab, FACILITY, SHOP}
+        made |= {unit for unit, *_ in extra["units"]}
+        written = set(re.findall(r'"([^"]+)"', "\n".join(extra["triggers"])))
+        made |= written & {row["name"] for row in stats.values()}
         pool = scmap.MapResources(in_play=made)
-        slots = {key: pool.counter(key) for key in ("phase", "stage", "retry")}
-        cli.apply_triggers(triggers(course, theme, slots))
+        slots = {key: pool.counter(key) for key in SLOTS + FREE}
+        parts = [triggers(course, theme, slots)]
+        parts += [fill_extra(text, course, slots) for text in extra["triggers"]]
+        cli.apply_triggers(scmap.TRIGGER_SEP.join(parts))
         cli.apply_briefing(briefing(course, theme))
         os.replace(tmp, out)
     finally:
@@ -386,12 +491,12 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
     return ids
 
 
-def balance_rows(course: dict, stats: dict) -> list[dict]:
+def survey(course: dict, stats: dict, **kw) -> dict:
     centre = lambda b: ((b[0] + b[2] / 2) * 32, (b[1] + b[3] / 2) * 32)
     x, y, w, h = ARENA
-    return balance.report(stats, course, resolve(course, stats),
-                          ((x + 1) * 32, (y + 1) * 32, (x + w - 1) * 32, (y + h - 1) * 32),
-                          centre(START), {k: centre(b) for k, b in SPAWNS.items()})
+    geo = (((x + 1) * 32, (y + 1) * 32, (x + w - 1) * 32, (y + h - 1) * 32),
+           centre(START), {k: centre(b) for k, b in SPAWNS.items()})
+    return balance.survey(stats, course, resolve(course, stats), geo, **kw)
 
 
 def apply_units(course: dict, pairs: list[str]) -> dict:
@@ -415,8 +520,15 @@ def main(argv=None) -> int:
                     help="보이는 글 파일")
     ap.add_argument("--players", type=int, help="사람 자리 수 (1~4)")
     ap.add_argument("--retries", type=int, help="재도전 횟수")
+    ap.add_argument("--player-hp", type=int, help="조종 유닛 체력. 쉽게 하려면 올린다")
+    ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일",
+                    help="레시피 트리거 뒤에 붙일 트리거 글. 여러 번 줄 수 있다")
+    ap.add_argument("--extra-location", action="append", default=[], metavar="이름=x,y,너비,높이")
+    ap.add_argument("--extra-unit", action="append", default=[], metavar="유닛@x,y,주인번호")
     ap.add_argument("--check-balance", action="store_true",
-                    help="단계마다 깰 수 있는지 셈해 보인다 (수십 초)")
+                    help="깰 수 있는지, 강화를 고르는 것이 결과를 바꾸는지 셈한다")
+    ap.add_argument("--skill", default="보통", choices=list(balance.SKILLS),
+                    help="--check-balance 에서 볼 솜씨")
     args = ap.parse_args(argv)
     if not args.out and not args.check_balance:
         ap.error("만들 맵이나 --check-balance 가 필요합니다")
@@ -427,17 +539,23 @@ def main(argv=None) -> int:
         if args.retries is not None:
             course["retries"] = args.retries
         stats = unit_stats()
+        if args.player_hp is not None:
+            role = course["roles"]["player"]
+            row = stats[str(resolve(course, stats)["player"])]
+            role["stats"] = dict({"shields": row["shields"], "armor": row["armor"]},
+                                 **(role["stats"] or {}), hp=args.player_hp)
+        extra = parse_extra(args.extra_triggers, args.extra_location, args.extra_unit)
         if args.check_balance:
-            rows = balance_rows(course, stats)
-            print(balance.table(rows))
-            if balance.too_hard(rows):
-                print("너무 어려움: " + ", ".join(balance.too_hard(rows)))
+            found = survey(course, stats, skill=args.skill)
+            print(balance.table(found, course))
+            for line in balance.problems(found) or ["걸리는 것 없음"]:
+                print("→ " + line)
         if args.out:
-            build(args.out, course, load_json(args.theme), stats)
+            build(args.out, course, load_json(args.theme), stats, extra)
             print(f"만들었습니다: {args.out}")
             if args.unit and not args.check_balance:
                 print("유닛을 바꿨습니다. --check-balance 로 깰 수 있는지 보세요.")
-    except (ValueError, KeyError, CliError) as e:
+    except (ValueError, KeyError, OSError, CliError) as e:
         print(f"실패: {e}", file=sys.stderr)
         return 1
     return 0

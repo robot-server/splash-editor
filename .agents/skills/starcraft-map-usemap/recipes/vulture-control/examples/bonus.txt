@@ -1,0 +1,10 @@
+Trigger({{people}}){
+Conditions:
+	Deaths("{{system}}", "{{phase}}", Exactly, {{RESET}});
+	Deaths("{{system}}", "{{stage}}", Exactly, 4);
+	Switch("{{CLEARED}}", set);
+
+Actions:
+	Set Resources("Current Player", Add, 1, ore);
+	Display Text Message(Always Display, "\x033단계 보너스! \x02미네랄 1을 더 받았습니다.");
+}

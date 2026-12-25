@@ -3,6 +3,7 @@
 
 진행은 트리거 글을 한 바퀴씩 풀어 보는 작은 해석기로 본다. 게임을 돌리는 것이 아니다.
 """
+import copy
 import os
 import re
 import struct
@@ -19,7 +20,8 @@ DATA = os.path.join(recipe.HERE, "data")
 COURSE = recipe.load_json(os.path.join(DATA, "course.json"))
 THEME = recipe.load_json(os.path.join(DATA, "theme.json"))
 STATS = recipe.unit_stats()
-SLOTS = {"phase": "slotA", "stage": "slotB", "retry": "slotC"}
+SLOTS = {k: "slot-" + k for k in recipe.SLOTS + recipe.FREE}
+EXAMPLES = os.path.join(recipe.HERE, "examples")
 
 
 def args_of(line):
@@ -40,8 +42,11 @@ def parse(text):
 
 
 class Sim:
-    def __init__(self, course, humans):
-        self.t = parse(recipe.triggers(course, THEME, SLOTS))
+    def __init__(self, course, humans, theme=THEME, extra=()):
+        self.t = parse(recipe.scmap.TRIGGER_SEP.join(
+            [recipe.triggers(course, theme, SLOTS)]
+            + [recipe.fill_extra(x, course, SLOTS) for x in extra]))
+        self.inside = set()                 # (플레이어, 로케이션)
         self.humans = [f"Player {i}" for i in humans]
         self.units, self.deaths, self.sw = {}, {}, {}
         self.ore, self.log, self.end, self.cycle = {}, [], {}, 0
@@ -61,7 +66,11 @@ class Sim:
         if name == "Elapsed Time":
             return cmp(self.cycle * 2, *a)
         if name == "Deaths":
-            return cmp(self.deaths.get(a[1], 0), a[2], a[3])
+            return cmp(self.deaths.get((who, a[1]), 0), a[2], a[3])
+        if name == "Bring":
+            return cmp(int((who, a[2]) in self.inside), a[3], a[4])
+        if name == "Accumulate":
+            return cmp(self.ore.get(who, 0), a[1], a[2])
         if name == "Command":
             return cmp(self.count(who, a[1]), a[2], a[3])
         if name == "Switch":
@@ -75,13 +84,13 @@ class Sim:
         elif name == "Remove Unit":
             self.units = {k: v for k, v in self.units.items() if k[0] != who}
         elif name == "Set Deaths":
-            old = self.deaths.get(a[1], 0)
-            self.deaths[a[1]] = {"Set To": int(a[3]), "Add": old + int(a[3]),
+            old = self.deaths.get((who, a[1]), 0)
+            self.deaths[who, a[1]] = {"Set To": int(a[3]), "Add": old + int(a[3]),
                                  "Subtract": max(0, old - int(a[3]))}[a[2]]
         elif name == "Set Switch":
             self.sw[a[0]] = {"set": True, "clear": False}.get(a[1], self.cycle % 2 == 0)
         elif name == "Set Resources":
-            self.ore[who] = self.ore.get(who, 0) + int(a[2])
+            self.ore[who] = self.ore.get(who, 0) + int(a[2]) * (-1 if a[1] == "Subtract" else 1)
         elif name == "Display Text Message":
             self.log.append((self.cycle, me, a[-1]))
         elif name in ("Victory", "Defeat"):
@@ -103,7 +112,7 @@ class Sim:
             if self.end or self.count(recipe.SYSTEM, "Any unit"):
                 break
         self.step(), self.step(), self.step()
-        return self.deaths[SLOTS["stage"]]
+        return self.deaths[recipe.SYSTEM, SLOTS["stage"]]
 
     def kill(self, who):
         self.units = {k: v for k, v in self.units.items() if k[0] not in who}
@@ -156,6 +165,91 @@ class Flow(unittest.TestCase):
         self.assertEqual(len(s.log), len({t for _, _, t in s.log}))
 
 
+    def test_late_foes_keep_coming(self):
+        n = next(i for i, x in enumerate(COURSE["stages"]) if x.get("late"))
+        late = COURSE["stages"][n]["late"]
+        course = dict(COURSE, stages=[COURSE["stages"][n], COURSE["stages"][0]])
+        s = Sim(course, [1, 2])
+        s.until_fight()
+        first = s.count(recipe.SYSTEM, "Any unit")
+        for wave in (1, 2, 3):
+            for _ in range(late["every"]):
+                s.step()
+            more = sum(f["count"] * (1 if f.get("shared") else 2) for f in late["foes"])
+            self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), first + wave * more)
+        # 다음 단계로 시계가 넘어가지 않는다
+        s.kill([recipe.SYSTEM])
+        self.assertEqual(s.until_fight(), 2)
+        before = s.count(recipe.SYSTEM, "Any unit")
+        for _ in range(40):
+            s.step()
+        self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), before)
+
+
+def read(name):
+    with open(os.path.join(EXAMPLES, name), encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def longer():
+    """보스 앞에 단계 하나를 더한 구성과 글."""
+    course, theme = copy.deepcopy(COURSE), copy.deepcopy(THEME)
+    course["stages"].insert(-1, {"id": "extra", "foes": [
+        {"role": "heavy", "count": 2, "at": "north"}]})
+    theme["stages"]["extra"] = {"title": "두 마리", "tip": "하나씩 잡으세요."}
+    return course, theme
+
+
+class Extra(unittest.TestCase):
+    """단계를 더하거나 트리거를 얹어도 기본 진행이 그대로인지."""
+
+    def play(self, course, theme, extra):
+        s, trace = Sim(course, [1, 2], theme, extra), []
+        for _ in course["stages"]:
+            trace.append((s.until_fight(), s.count(recipe.SYSTEM, "Any unit")))
+            s.kill([recipe.SYSTEM])
+        for _ in range(5):
+            s.step()
+        return s, trace
+
+    def test_same_flow(self):
+        for course, theme in ((COURSE, THEME), longer()):
+            plain, a = self.play(course, theme, [])
+            added, b = self.play(course, theme, [read("bonus.txt"), read("heal.txt")])
+            self.assertEqual(a, b)
+            self.assertEqual([n for n, _ in a], list(range(1, len(course["stages"]) + 1)))
+            self.assertEqual(plain.end, added.end)
+            self.assertEqual(set(plain.end.values()), {"Victory"})
+            self.assertEqual(added.ore["Player 1"], plain.ore["Player 1"] + 1)   # 보너스 한 번
+
+    def test_heal_once_per_stage(self):
+        s = Sim(COURSE, [1], THEME, [read("heal.txt")])
+        s.until_fight()
+        s.ore["Player 1"] = 5
+        s.inside = {("Player 1", "heal")}
+        for want in (4, 3):
+            for _ in range(5):
+                s.step()
+            self.assertEqual(s.ore["Player 1"], want)
+            s.kill([recipe.SYSTEM])
+            s.until_fight()
+            s.ore["Player 1"] -= COURSE["reward"]
+
+    def test_bad_extras(self):
+        with self.assertRaises(ValueError):
+            recipe.fill_extra("{{nothing}}", COURSE, SLOTS)
+        for bad in (dict(locations=["arena=1,1,2,2"]), dict(locations=["x=60,1,9,2"]),
+                    dict(units=["Zerg Zergling@10,10,8"]), dict(units=["없음@1,1,1"])):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                recipe.check_extra(recipe.parse_extra(**bad), STATS)
+
+
+class Balance(unittest.TestCase):
+    def test_choices_matter(self):
+        found = recipe.survey(COURSE, STATS, seeds=10)
+        self.assertEqual(recipe.balance.problems(found), [], found["clear"])
+
+
 class Units(unittest.TestCase):
     def swap(self, *pairs):
         return recipe.resolve(recipe.apply_units(COURSE, list(pairs)), STATS)
@@ -189,8 +283,12 @@ class Built(unittest.TestCase):
                 return {k: mark(x) for k, x in v.items()}
             return [mark(x) for x in v]
         cls.swapped = recipe.apply_units(COURSE, cls.SWAP)
+        cls.more = os.path.join(cls.dir.name, "more.scx")
+        extra = recipe.parse_extra([os.path.join(EXAMPLES, n) for n in ("bonus.txt", "heal.txt")],
+                                   ["heal=30,22,4,4"], ["Terran Beacon@32,24,12"])
         with ThreadPoolExecutor() as pool:
-            for job in [pool.submit(recipe.build, cls.base, COURSE, THEME, STATS),
+            for job in [pool.submit(recipe.build, cls.more, *longer(), STATS, extra),
+                        pool.submit(recipe.build, cls.base, COURSE, THEME, STATS),
                         pool.submit(recipe.build, cls.alt, cls.swapped, mark(THEME), STATS)]:
                 job.result()
 
@@ -213,7 +311,7 @@ class Built(unittest.TestCase):
         return out + "\n".join(l for l in table.splitlines() if re.match(r"\s*\d+\s", l))
 
     def test_roundtrip(self):
-        for path in (self.base, self.alt):
+        for path in (self.base, self.alt, self.more):
             r = subprocess.run([recipe.scmap.find_cli(), "roundtrip", path], capture_output=True)
             self.assertEqual(r.returncode, 0)
 
@@ -241,7 +339,8 @@ class Built(unittest.TestCase):
 
     def test_only_used_buttons_are_open(self):
         """막은 뒤 쓰는 것만 열렸는지. 모든 플레이어가 기본값을 따르는 것까지 본다."""
-        for path, course, count in ((self.base, COURSE, 3), (self.alt, self.swapped, 2)):
+        for path, course, count in ((self.base, COURSE, 3), (self.alt, self.swapped, 2),
+                                    (self.more, longer()[0], 3)):
             c = self.chunks(path)
             want = recipe.open_upgrades(course, recipe.resolve(course, STATS), STATS)
             self.assertEqual(len(want), count)

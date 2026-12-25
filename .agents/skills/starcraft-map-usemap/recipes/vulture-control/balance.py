@@ -1,8 +1,8 @@
-"""단계가 깰 수 있는 구성인지 숫자로 따진다.
+"""단계가 깰 수 있는 구성인지, 고르는 것이 결과를 바꾸는지 숫자로 따진다.
 
-게임을 돌리는 것이 아니라 근사다. 한 대가 벽만 있는 네모 안에서 쏘고 빠지는 단순한
-규칙으로 움직인다고 놓고, 적은 똑바로 쫓아온다고 본다. 기둥·시야·투사체 비행·저그
-체력 회복은 넣지 않았다. 능력치는 설치본(units.dat·weapons.dat)에서 읽는다.
+게임을 돌리는 것이 아니라 근사다. 기둥이 없는 네모 안에서, 사람은 몇 프레임마다 한 번씩
+판단해 쏘거나 빠지고, 적은 똑바로 쫓아온다고 본다. 시야·투사체 비행·저그 체력 회복·게임의
+길찾기는 넣지 않았다. 능력치는 설치본(units.dat·weapons.dat)에서 읽는다.
 """
 from __future__ import annotations
 
@@ -74,145 +74,253 @@ def hit(attacker: dict, target: dict) -> None:
             target["hp"] -= max(.5, damage(attacker, target) * (raw - soak) / raw)
 
 
-def shots_to_kill(attacker: dict, target: dict) -> int:
-    t, n = dict(target), 0
-    while t["hp"] > 0:
-        hit(attacker, t)
-        n += 1
-    return n
+# 솜씨: (한 번 쏠 때 멈춰 있는 프레임, 다시 판단하기까지 걸리는 프레임)
+SKILLS = {"잘함": (4, 4), "보통": (8, 8), "서툶": (12, 14)}
+CYCLE = 31                # 트리거가 한 바퀴 도는 프레임
+NOTICE = 256              # 적이 가까운 사람을 스스로 무는 거리(픽셀)
+FPS = 23.8
 
 
-def duel(me: dict, foes: list[tuple[dict, tuple[float, float]]], box, start,
-         pause: int, seed: int, limit: int = 24 * 60 * 8) -> tuple[bool, float, int]:
-    """이겼는가, 남은 체력, 걸린 프레임. pause 는 한 번 쏠 때 멈춰 있는 프레임."""
-    rng = random.Random(seed)
+def heading(me: dict, foes: list[dict], box) -> float:
+    """적과 벽에서 가장 멀어지는 쪽. 24방향 가운데 고른다."""
     x0, y0, x1, y1 = box
-    me = dict(me, x=start[0], y=start[1])
-    foes = [dict(f, x=x + rng.uniform(-90, 90), y=y + rng.uniform(-70, 70), wait=0)
-            for f, (x, y) in foes]
-    ready = still = 0
+    best, angle = None, 0.
+    for k in range(24):
+        t = k * math.pi / 12
+        cx, cy, score = math.cos(t) * me["speed"], math.sin(t) * me["speed"], 0.
+        for look in (12, 40):
+            px, py = me["x"] + cx * look, me["y"] + cy * look
+            out = max(x0 - px, px - x1, y0 - py, py - y1, 0)
+            px, py = min(max(px, x0), x1), min(max(py, y0), y1)
+            close = min(math.hypot(f["x"] - px, f["y"] - py) - f["r"] - me["r"]
+                        - f["speed"] * look * .6 for f in foes)
+            # 사거리 밖으로 너무 달아나면 다시 돌아오느라 못 쏜다.
+            score += min(close, me["range"] + 60) - out * 1.5
+        if best is None or score > best:
+            best, angle = score, t
+    return angle
+
+
+def fight(team: list[dict], foes: list, late, box, start, skill, stand: bool, seed: int,
+          limit: int = int(FPS * 300)) -> tuple[bool, float, int]:
+    """(이겼는가, 남은 체력의 평균 비율, 걸린 프레임).
+
+    foes 는 (능력치, 나오는 자리) 목록, late 는 (주기 프레임, foes 꼴 목록) 이거나 None.
+    stand 면 빠지지 않고 제자리에서 쏘기만 한다.
+    """
+    rng = random.Random(seed)
+    pause, react = skill
+    x0, y0, x1, y1 = box
+
+    def spawn(group):
+        return [dict(f, x=x + rng.uniform(-90, 90), y=y + rng.uniform(-70, 70), wait=0,
+                     prey=rng.randrange(len(team))) for f, (x, y) in group]
+
+    team = [dict(m, x=start[0] + 40 * i, y=start[1], full=m["hp"], ready=0, still=0, go=None,
+                 think=rng.randrange(react) + 1) for i, m in enumerate(team)]
+    foes = spawn(foes)
     for frame in range(limit):
-        gap = lambda f, x=None, y=None: math.hypot(
-            f["x"] - (me["x"] if x is None else x),
-            f["y"] - (me["y"] if y is None else y)) - f["r"] - me["r"]
-        near = min(foes, key=gap)
-        if still > 0:
-            still -= 1
-        elif frame >= ready and gap(near) <= me["range"]:
-            hit(me, near)
-            foes = [f for f in foes if f["hp"] > 0]
+        alive = [m for m in team if m["hp"] > 0]
+        if late and frame and frame % late[0] == 0:
+            foes += spawn(late[1])
+        if frame % CYCLE == 0:
+            for f in foes:
+                f["prey"] = rng.randrange(len(team))
+        for me in alive:
             if not foes:
-                return True, me["hp"], frame
-            ready, still = frame + me["cd"], pause
-        else:
-            # 적이 멀면 다가가고, 아니면 앞으로 12프레임 뒤가 가장 안전한 쪽으로 뺀다.
-            keep = max((f["range"] for f in foes), default=0)
-            if gap(near) > me["range"] - 4 and frame + 6 >= ready:
-                a = math.atan2(near["y"] - me["y"], near["x"] - me["x"])
-            else:
-                best, a = None, 0.
-                for k in range(24):
-                    t = k * math.pi / 12
-                    score = 0.
-                    for look in (12, 40):
-                        px = me["x"] + math.cos(t) * me["speed"] * look
-                        py = me["y"] + math.sin(t) * me["speed"] * look
-                        out = max(x0 - px, px - x1, y0 - py, py - y1, 0)
-                        px, py = min(max(px, x0), x1), min(max(py, y0), y1)
-                        close = min(gap(f, px, py) - f["speed"] * look * .6 for f in foes)
-                        # 사거리 밖으로 너무 달아나면 다시 돌아오느라 못 쏜다.
-                        score += min(close, me["range"] + 60) - out * 1.5
-                    if best is None or score > best:
-                        best, a = score, t
-            me["x"] = min(max(me["x"] + math.cos(a) * me["speed"], x0), x1)
-            me["y"] = min(max(me["y"] + math.sin(a) * me["speed"], y0), y1)
+                break
+            if me["still"] > 0:
+                me["still"] -= 1
+                continue
+            # 사람은 기계처럼 일정하지 않다. 흔들지 않으면 증원과 박자가 맞는 우연이 생긴다.
+            think = frame >= me["think"]
+            if think:
+                me["think"] = frame + rng.randint(react // 2, react + react // 2)
+            if think or me["go"] in ("shot", "attack"):
+                near = min(foes, key=lambda f: math.hypot(f["x"] - me["x"], f["y"] - me["y"])
+                           - f["r"])
+                gap = math.hypot(near["x"] - me["x"], near["y"] - me["y"]) - near["r"] - me["r"]
+                # 공격 명령을 내려 두면 사거리에 닿는 대로 저절로 쏜다. 늦는 것은 다시
+                # 공격을 누르는 때와 달아나는 방향을 고치는 때다.
+                if stand or me["go"] == "attack" or (think and me["go"] != "shot"
+                                                     and frame + 4 >= me["ready"]):
+                    if frame >= me["ready"] and gap <= me["range"]:
+                        hit(me, near)
+                        foes = [f for f in foes if f["hp"] > 0]
+                        me["ready"], me["go"] = frame + me["cd"], "shot"
+                        me["still"] = rng.randint(pause // 2, pause + pause // 2)
+                    elif gap > me["range"] and not stand:
+                        me["go"] = "attack"
+                        dist = gap + near["r"] + me["r"]
+                        me["x"] += (near["x"] - me["x"]) / dist * me["speed"]
+                        me["y"] += (near["y"] - me["y"]) / dist * me["speed"]
+                    continue
+                me["go"] = heading(me, foes, box)
+            if isinstance(me["go"], float):
+                me["x"] = min(max(me["x"] + math.cos(me["go"]) * me["speed"], x0), x1)
+                me["y"] = min(max(me["y"] + math.sin(me["go"]) * me["speed"], y0), y1)
         for f in foes:
-            if f["wait"] > 0:
-                f["wait"] -= 1
-            d = gap(f)
-            if d <= f["range"]:
+            f["wait"] = max(0, f["wait"] - 1)
+            alive = [m for m in alive if m["hp"] > 0]
+            if not alive:
+                break
+            me = min(alive, key=lambda m: math.hypot(m["x"] - f["x"], m["y"] - f["y"]))
+            dist = math.hypot(me["x"] - f["x"], me["y"] - f["y"])
+            if dist > NOTICE and team[f["prey"]]["hp"] > 0:
+                me = team[f["prey"]]
+                dist = math.hypot(me["x"] - f["x"], me["y"] - f["y"])
+            if dist - f["r"] - me["r"] <= f["range"]:
                 if f["wait"] <= 0:
                     hit(f, me)
                     f["wait"] = f["cd"]
                     if f["suicide"]:
                         f["hp"] = 0
             elif f["wait"] <= max(0, f["cd"] - 8):   # 쏘고 나서 잠깐 멈췄다 쫓는다
-                dist = math.hypot(me["x"] - f["x"], me["y"] - f["y"]) or 1
                 f["x"] += (me["x"] - f["x"]) / dist * f["speed"]
                 f["y"] += (me["y"] - f["y"]) / dist * f["speed"]
         for i, f in enumerate(foes):               # 서로 겹치지 않게 민다
             for g in foes[i + 1:]:
                 dx, dy = f["x"] - g["x"], f["y"] - g["y"]
-                d = math.hypot(dx, dy) or 1
-                over = f["r"] + g["r"] - d
-                if over > 0:
-                    f["x"] += dx / d * over / 2; f["y"] += dy / d * over / 2
-                    g["x"] -= dx / d * over / 2; g["y"] -= dy / d * over / 2
+                over = f["r"] + g["r"]
+                if abs(dx) < over and abs(dy) < over:
+                    d = math.hypot(dx, dy) or 1
+                    if d < over:
+                        px, py = dx / d * (over - d) / 2, dy / d * (over - d) / 2
+                        f["x"] += px; f["y"] += py
+                        g["x"] -= px; g["y"] -= py
         foes = [f for f in foes if f["hp"] > 0]
-        if me["hp"] <= 0:
-            return False, 0., frame
+        left = [max(m["hp"], 0) / m["full"] for m in team]
         if not foes:
-            return True, me["hp"], frame
-    return False, me["hp"], limit
+            return True, sum(left) / len(left), frame
+        if not any(left):
+            return False, 0., frame
+    return False, 0., limit
 
 
-def _stage_row(job) -> dict:
-    stats, course, ids, box, start, spots, n, seeds, pauses = job
+# --- 강화를 어떻게 고르느냐에 따라 견주기 ---
+
+def _run(job) -> tuple[float, float, float]:
+    """(이긴 비율, 이긴 판의 남은 체력 비율, 이긴 판의 초)"""
+    stats, course, ids, geo, n, (quick, atk, arm), skill, stand, people, seeds = job
+    box, start, spots = geo
     roles, stage = course["roles"], course["stages"][n]
-    row = {"stage": n + 1, "id": stage["id"]}
-    # 단계마다 강화 하나 값을 받는다. 속도 강화가 있으면 그것부터 산다고 본다.
-    fast = n > 0 and stats[str(ids["player"])]["flingy"] == VULTURE_FLINGY
-    for label, up, quick in (("none", 0, False),
-                             ("weapon", min(n - fast, course["upgrade_max"]), fast)):
-        me = fighter(stats, ids["player"], roles["player"]["stats"], up, 0, quick)
-        foes = []
-        for foe in stage["foes"]:
-            f = fighter(stats, ids[foe["role"]], roles[foe["role"]]["stats"])
-            foes += [(f, spots[foe["at"]])] * foe["count"]
-        unknown = {f["name"] for f in [me] + [f for f, _ in foes] if f["speed"] is None}
-        if unknown:
-            row["unknown"] = sorted(unknown)
-            break
-        row["shots_" + label] = sum(shots_to_kill(me, f) for f, _ in foes)
-        for pause in pauses:
-            runs = [duel(me, foes, box, start, pause, s) for s in range(seeds)]
-            wins = [r for r in runs if r[0]]
-            row[f"{label}_{pause}"] = (
-                len(wins), seeds,
-                round(sum(r[1] for r in wins) / len(wins)) if wins else 0,
-                round(sum(r[2] for r in wins) / len(wins) / 23.8) if wins else 0)
-    return row
+    me = fighter(stats, ids["player"], roles["player"]["stats"], atk, arm, bool(quick))
+
+    def group(foes):
+        return [(fighter(stats, ids[f["role"]], roles[f["role"]]["stats"]), spots[f["at"]])
+                for f in foes for _ in range(f["count"] * (1 if f.get("shared") else people))]
+
+    late = stage.get("late")
+    late = (late["every"] * CYCLE, group(late["foes"])) if late else None
+    runs = [fight([me] * people, group(stage["foes"]), late, box, start, SKILLS[skill], stand, s)
+            for s in range(seeds)]
+    wins = [r for r in runs if r[0]]
+    k = len(wins) or 1
+    return len(wins) / seeds, sum(r[1] for r in wins) / k, sum(r[2] for r in wins) / k / FPS
 
 
-def report(stats: dict, course: dict, ids: dict, box, start, spots,
-           seeds: int = 20, pauses=(4, 8, 12)) -> list[dict]:
-    """단계마다 한 사람 몫을 놓고 겨룬다. 강화는 "안 함" 과 "속도 먼저, 나머지는 공격" 을 본다.
+def clear_rate(wins: list[float], retries: int) -> float:
+    """단계마다 이길 확률로, 재도전까지 써서 끝까지 갈 확률."""
+    state = {retries: 1.}
+    for p in wins:
+        after: dict[int, float] = {}
+        for left, chance in state.items():
+            for k in range(left, -1, -1):
+                after[k] = after.get(k, 0.) + chance * p
+                chance *= 1 - p
+        state = after
+    return sum(state.values())
 
-    단계끼리 이어지는 것이 없어 프로세스 몇 개로 나눠 돌린다.
+
+def survey(stats: dict, course: dict, ids: dict, geo, skill: str = "보통",
+           seeds: int = 20) -> dict:
+    """단계마다 가능한 강화 조합을 모두 겨루고, 고르는 방법끼리 견준다.
+
+    단계를 깰 때마다 강화 하나를 산다고 본다.
     """
-    jobs = [(stats, course, ids, box, start, spots, n, seeds, pauses)
-            for n in range(len(course["stages"]))]
-    with multiprocessing.get_context("spawn").Pool(min(4, os.cpu_count() or 1)) as pool:
-        return pool.map(_stage_row, jobs, chunksize=1)
+    used = {"player"} | {f["role"] for s in course["stages"]
+                         for f in s["foes"] + (s.get("late") or {"foes": []})["foes"]}
+    unknown = sorted(stats[str(ids[r])]["name"] for r in used
+                     if fighter(stats, ids[r])["speed"] is None)
+    if unknown:
+        return {"unknown": unknown}
+    count, top = len(course["stages"]), course["upgrade_max"]
+    fast = stats[str(ids["player"])]["flingy"] == VULTURE_FLINGY
+
+    def moves(u):
+        out = [(1, u[1], u[2])] if fast and not u[0] else []
+        out += [(u[0], u[1] + 1, u[2])] if u[1] < top else []
+        out += [(u[0], u[1], u[2] + 1)] if u[2] < top else []
+        return out or [u]
+
+    def path(order):
+        u, out = (0, 0, 0), []
+        for _ in range(count):
+            out.append(u)
+            u = next((m for want in order for m in moves(u) if m[want] > u[want]), u)
+        return out
+
+    layers = [{(0, 0, 0)}]
+    while len(layers) < count:
+        layers.append({m for u in layers[-1] for m in moves(u)})
+    plans = {"공업 몰기": path((0, 1, 2)), "방업 몰기": path((0, 2, 1))}
+    # 가만히 서서 쏘기는 강화를 어떻게 해도 이기면 안 된다. 가장 센 두 길로 본다.
+    keys = [(n, u, False, 1) for n, layer in enumerate(layers) for u in sorted(layer)]
+    keys += [(n, u, True, 1) for p in plans.values() for n, u in enumerate(p)]
+    keys = list(dict.fromkeys(keys))
+    with multiprocessing.get_context("spawn").Pool(min(6, os.cpu_count() or 1)) as pool:
+        def play(keys):
+            jobs = [(stats, course, ids, geo, n, u, skill, stand, people, seeds)
+                    for n, u, stand, people in keys]
+            return dict(zip(keys, pool.map(_run, jobs, chunksize=1)))
+        done = play(keys)
+        # 단계마다 이길 확률의 곱이 가장 큰 길
+        best = {(0, 0, 0): (1., [(0, 0, 0)])}
+        for n in range(count - 1):
+            step: dict = {}
+            for u, (p, way) in best.items():
+                q = p * max(done[n, u, False, 1][0], 1e-3)
+                for m in moves(u):
+                    if m not in step or step[m][0] < q:
+                        step[m] = (q, way + [m])
+            best = step
+        plans["잘 고름"] = max(((p * done[count - 1, u, False, 1][0], w)
+                              for u, (p, w) in best.items()), key=lambda x: x[0])[1]
+        team = [k for k in (2, 4) if k <= course["players"]]
+        done.update(play([(n, u, False, k) for k in team for n, u in enumerate(plans["잘 고름"])]))
+    rate = lambda p, stand=False, k=1: clear_rate(
+        [done[n, u, stand, k][0] for n, u in enumerate(p)], course["retries"])
+    result = {name: rate(p) for name, p in plans.items()}
+    result["서서 쏘기"] = max(rate(plans[k], True) for k in ("공업 몰기", "방업 몰기"))
+    for k in team:
+        result[f"{k}명"] = rate(plans["잘 고름"], False, k)
+    return {"grid": [{u: done[n, u, False, 1] for u in sorted(layer)}
+                     for n, layer in enumerate(layers)], "way": plans["잘 고름"], "clear": result}
 
 
-def table(rows: list[dict]) -> str:
-    lines = ["단계 | 맞혀야 할 수(강화 없음→속도·공격) | 승 (멈춤 4·8·12프레임) 강화 없음 | 속도·공격 | "
-             "남은 체력 | 걸린 초"]
-    for r in rows:
-        if "unknown" in r:
-            lines.append(f"{r['stage']} {r['id']} | 속도를 모르는 유닛이 있어 셈하지 못함: "
-                         + ", ".join(r["unknown"]))
-            continue
-        cells = lambda label: "·".join(f"{r[k][0]}/{r[k][1]}" for k in r
-                                       if k.startswith(label + "_"))
-        mid = r["weapon_8"]
-        lines.append(f"{r['stage']} {r['id']} | {r['shots_none']}→{r['shots_weapon']} | "
-                     f"{cells('none')} | {cells('weapon')} | {mid[2]} | {mid[3]}")
+def problems(found: dict) -> list[str]:
+    """고쳐야 할 구성을 말로 적는다."""
+    if "unknown" in found:
+        return ["속도를 모르는 유닛이 있어 셈하지 못함: " + ", ".join(found["unknown"])]
+    c, out = found["clear"], []
+    if c["잘 고름"] < .5:
+        out.append("너무 어려움: 강화를 잘 골라도 절반을 못 깬다")
+    if c["서서 쏘기"] > .1:
+        out.append("너무 쉬움: 가만히 서서 쏘기만 해도 깬다")
+    if max(c["공업 몰기"], c["방업 몰기"]) > c["잘 고름"] - .15:
+        out.append("고를 것이 없음: 한쪽에만 몰아도 잘 고른 것과 비슷하다")
+    return out
+
+
+def table(found: dict, course: dict) -> str:
+    if "unknown" in found:
+        return ""
+    name = lambda u: ("속" if u[0] else "") + f"공{u[1]}방{u[2]}"
+    lines = ["단계마다 강화 조합별 승률 (남은 체력, 초)"]
+    for n, (stage, row) in enumerate(zip(course["stages"], found["grid"])):
+        lines.append(f"{n + 1} {stage['id']}: " + "  ".join(
+            f"{name(u)}={v[0]:.0%}" + (f"({v[1]:.0%},{v[2]:.0f}초)" if v[0] else "")
+            for u, v in row.items()))
+    lines.append("잘 고른 길: " + " → ".join(name(u) for u in found["way"]))
+    lines.append("끝까지 깰 확률: " + ", ".join(f"{k} {v:.0%}" for k, v in found["clear"].items()))
     return "\n".join(lines)
-
-
-def too_hard(rows: list[dict]) -> list[str]:
-    """속도와 공격을 올리고 보통 솜씨(멈춤 8프레임)로 절반도 못 이기는 단계."""
-    return [f"{r['stage']} {r['id']}" for r in rows
-            if "unknown" not in r and r["weapon_8"][0] * 2 < r["weapon_8"][1]]
