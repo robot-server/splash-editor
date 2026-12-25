@@ -1,6 +1,6 @@
 Trigger("{players}"){
 Conditions:
-	Switch("Switch8", set);
+	Switch("Switch13", set);
 	Bring("Current Player", "{runner}", "prize", At least, 1);
 
 Actions:

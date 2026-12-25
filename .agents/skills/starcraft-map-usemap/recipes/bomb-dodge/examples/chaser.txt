@@ -12,8 +12,8 @@ Conditions:
 	Switch("Switch8", set);
 
 Actions:
-	Create Unit("Player 7", "Zerg Ultralisk", 1, "entry 7");
-	Order("Player 7", "Zerg Ultralisk", "entry 7", "entry 8", attack);
+	Create Unit("Player 7", "Protoss Zealot", 1, "entry 7");
+	Order("Player 7", "Protoss Zealot", "entry 7", "entry 8", attack);
 	Comment("chaser starts");
 }
 
@@ -22,7 +22,7 @@ Conditions:
 	Switch("Switch8", set);
 
 Actions:
-	Display Text Message(Always Display, "울트라가 쫓아옵니다! 폭탄 쪽으로 끌고 가면 죽습니다.");
+	Display Text Message(Always Display, "질럿이 쫓아옵니다! 폭탄 길로 끌고 가면 죽습니다.");
 	Comment("chaser message");
 }
 
@@ -31,6 +31,6 @@ Conditions:
 	Switch("Switch9", set);
 
 Actions:
-	Kill Unit("Player 7", "Zerg Ultralisk");
+	Kill Unit("Player 7", "Protoss Zealot");
 	Comment("chaser ends");
 }
