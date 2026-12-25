@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "reroll", "x": 53, "y": 49, "w": 3, "h": 3}],
+  "units": [{"unit": "Protoss Shield Battery", "x": 55, "y": 53, "owner": 7, "invincible": true}]
+}

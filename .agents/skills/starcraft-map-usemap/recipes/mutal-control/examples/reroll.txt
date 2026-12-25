@@ -1,0 +1,13 @@
+Trigger({{people}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{REVEAL}});
+	Deaths({{tier}}, Exactly, {{tier:storm}});
+	Deaths("Current Player", "Khaydarin Crystal Formation", Exactly, 0);
+	Bring("Current Player", {{unit:anchor}}, "reroll", At least, 1);
+
+Actions:
+	Set Deaths("Current Player", "Khaydarin Crystal Formation", Set To, 1);
+	Set Deaths({{phase}}, Set To, {{DRAW}});
+	Display Text Message(Always Display, "\x11집결병이 바늘을 다시 돌립니다. 이 판에 한 번뿐입니다.");
+	Preserve Trigger();
+}
