@@ -192,6 +192,37 @@ class Refuse(unittest.TestCase):
         self.assertIn("모르는 값", self.broken(lambda d: d.update(squad_growth=2)))
         self.assertIn("boss_from", self.broken(lambda d: d.update(boss_from=30)))
 
+    def test_values_that_would_be_lost(self):
+        """조용히 버려질 칸과, 저장된 맵이 설계와 다른 값을 잡는다."""
+        self.assertIn("levels.rifles: 모르는 칸 hp", self.broken(lambda d: d["levels"][0].update(hp=90)))
+        self.assertIn("roles.tank.stats: 모르는 칸 damage", self.broken(lambda d: d["roles"]["tank"]["stats"].update(damage=90)))
+        real = recipe.set_units
+
+        def twice(cli, draft, game, ids, *rest):
+            real(cli, draft, game, ids, *rest)
+            cli.edit("unitdef", "set", draft, str(ids["tank"]), "--hp", "321")
+        recipe.set_units = twice
+        try:
+            self.assertIn("roles.tank 의 hp: 설계 700, 맵 321", self.broken(lambda d: d.update(players=1)))
+        finally:
+            recipe.set_units = real
+
+    def test_problems_come_together(self):
+        got = self.broken(lambda d: d["roles"]["rifle"].update(unit="Terran Medic"), text=lambda t: t.pop("won"))
+        self.assertIn("위협이 되지", got)
+        self.assertIn("글 칸 won", got)
+
+    def test_keep_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, real = os.path.join(tmp, "x.scx"), check.land
+            check.land = lambda *a: [("땅", "고치기")]
+            try:
+                with self.assertRaises(recipe.Refused):
+                    recipe.build(out, FIRST, STATS, quick=True, changes={"players": 1}, keep=True)
+            finally:
+                check.land = real
+            self.assertEqual(os.listdir(tmp), ["x-REJECTED.scx"])
+
     def test_words(self):
         self.assertIn("won", self.broken(text=lambda t: t.pop("won")))
         self.assertIn("번역투", self.broken(text=lambda t: t.update(won="당신은 승리하였습니다")))

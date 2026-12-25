@@ -43,6 +43,18 @@ def design(game: dict, spots) -> list[tuple[str, str]]:
     if out:
         return out
     roles = game["roles"]
+    # 모르는 칸을 조용히 넘기면 적은 대로 되지 않은 맵이 나온다. 능력치는 맵 전체에서 유닛마다 하나뿐이다.
+    for where, item, fine in [("gift", game["gift"], {"weight"})] + [(f"roles.{r}", s, {"unit", "stats", "chase"}) for r, s in roles.items()] + [
+            (f"roles.{r}.stats", s.get("stats", {}), {"hp", "shields", "armor"}) for r, s in roles.items()] + [
+            (f"levels.{x['id']}", x, {"id", "weight", "foes"}) for x in game["levels"]] + [
+            (f"bosses.{x['id']}", x, {"id", "role", "at", "weight", "gimmick", "guards"}) for x in game["bosses"]]:
+        for key in sorted(set(item) - fine):
+            need(False, f"{where}: 모르는 칸 {key}", f"쓸 수 있는 칸: {', '.join(sorted(fine))}. 체력·방패·방어력은 roles 의 stats 에만 적습니다. "
+                 "번호마다 다르게 줄 수 없으니 다른 유닛으로 역할을 하나 더 만드세요")
+    for r, s in roles.items():
+        for key, value in s.get("stats", {}).items():
+            need(isinstance(value, int) and (key != "hp" or value >= 1) and 0 <= value <= (255 if key == "armor" else 9999),
+                 f"roles.{r}.stats.{key} = {value}", "정수로 적으세요. hp 는 1~9999, shields 는 0~9999, armor 는 0~255")
     need("wing" in roles, "roles 에 wing 이 없습니다", "조종할 유닛을 wing 역할로 적으세요")
     need(game["boss_from"] < game["goal"], "boss_from 이 goal 보다 작지 않습니다", "끝의 몇 단계는 보스만 나와야 고비가 생깁니다")
     need(game["lives_cap"] > game["lives"], "lives_cap 이 lives 보다 크지 않습니다", "처음부터 보스만 나오게 됩니다")
@@ -125,7 +137,7 @@ def land(grid, ground, reach: float) -> list[tuple[str, str]]:
                        if b < h and a < w]
         part = sum(grid[b][a] for a, b in boxes[name]) / len(boxes[name])
         if part < .8:
-            out.append((f"자리 {name} 의 {100 * part:.0f}%만 땅입니다", "땅 유닛이 나올 자리가 모자랍니다. 자리를 안쪽으로 옮기거나 땅을 넓히세요"))
+            out.append((f"SPOTS 의 자리 {name} 의 {100 * part:.0f}%만 땅입니다", "땅 유닛이 나올 자리가 모자랍니다. 자리를 안쪽으로 옮기거나 땅을 넓히세요"))
         d = math.hypot(x - ground.start[0], y - ground.start[1])
         if d < reach + 4:
             out.append((f"자리 {name} 이 편대가 나오는 곳에서 {d:.0f}타일입니다", f"나오자마자 맞습니다. {reach + 4:.0f}타일 넘게 떼세요"))
@@ -169,12 +181,13 @@ def odds(plan: dict, rows: dict) -> list[tuple[str, str]]:
     """rows 는 balance.table 의 결과."""
     out = []
     names = [e[0] for e in balance.encounters(plan)]
+    field = {x["id"]: f"{kind}.{x['id']}" for kind in ("levels", "bosses") for x in plan[kind]}      # 고칠 칸
     best = lambda hand, name: max(c[0] for c in rows[hand][name])
     for i, name in enumerate(names):
         if best("skilled", name) < .6:
-            out.append((f"{name}: 잘하는 손도 {100 * best('skilled', name):.0f}%만 이깁니다", "못 깨는 번호입니다. 적 수를 줄이거나, 뭉쳐 나오지 않게 자리를 나누거나, 기믹을 늦추세요"))
+            out.append((f"{field[name]}: 잘하는 손도 {100 * best('skilled', name):.0f}%만 이깁니다", "못 깨는 번호입니다. 적 수를 줄이거나, 뭉쳐 나오지 않게 자리를 나누거나, 기믹을 늦추세요"))
         if i >= len(plan["levels"]) // 3 and rows["standing"][name][0][0] > .7:    # 앞쪽 번호는 쉬워도 된다
-            out.append((f"{name}: 어택땅만 찍어도 {100 * rows['standing'][name][0][0]:.0f}% 이깁니다", "조종할 까닭이 없는 번호입니다. 적을 늘리세요"))
+            out.append((f"{field[name]}: 어택땅만 찍어도 {100 * rows['standing'][name][0][0]:.0f}% 이깁니다", "조종할 까닭이 없는 번호입니다. 적을 늘리세요"))
     got = {h: balance.summary(plan, rows[h]) for h in rows}
     for hand, low, high, small, big in (
             ("standing", 0, .03, "", "가만히 있어도 깨집니다. 적을 늘리세요"),
@@ -196,9 +209,12 @@ def odds(plan: dict, rows: dict) -> list[tuple[str, str]]:
     early, late = (sum(rows["average"][x][0][0] for x in part) / third for part in (names[:third], names[n - third:n]))
     if early < late + .05:
         out.append((f"앞 번호({100 * early:.0f}%)가 뒤 번호({100 * late:.0f}%)보다 쉽지 않습니다", "번호가 클수록 어려워야 숫자를 보고 긴장합니다. 적을 옮기거나 차례를 바꾸세요"))
+    quick = [x for x in names if rows["skilled"][x][0][1] < 10]
+    if quick:
+        out.append((f"10초도 안 돼 끝나는 번호: {', '.join(field[x] for x in quick)}", "숫자가 멈추고 싸움까지 기다린 시간보다 짧습니다. foes 의 수를 늘리세요"))
     slow = [x for x in names if rows["skilled"][x][0][1] > 110]
     if slow:
-        out.append((f"한 번 싸우는 데 110초가 넘는 번호: {', '.join(slow)}", "체력이 너무 많거나 쫓아가기 어렵습니다. 적의 체력이나 수를 줄이세요"))
+        out.append((f"한 번 싸우는 데 110초가 넘는 번호: {', '.join(field[x] for x in slow)}", "체력이 너무 많거나 쫓아가기 어렵습니다. 적의 체력이나 수를 줄이세요"))
     if not 8 <= got["skilled"]["minutes"] <= 60:
         out.append((f"끝까지 {got['skilled']['minutes']:.0f}분 걸립니다", "8~60분이 되게 goal 이나 적 수를 바꾸세요"))
     return out

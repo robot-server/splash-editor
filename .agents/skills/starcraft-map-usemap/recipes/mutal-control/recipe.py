@@ -14,6 +14,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,16 @@ def refuse(title: str, found) -> None:
         raise Refused(title, found)
 
 
+def refuse_all(*groups) -> None:
+    """(제목, 문제) 묶음을 한꺼번에 알린다. 한 가지를 고친 뒤에야 다음 문제가 보이는 일이 없게 한다."""
+    groups = [g for g in groups if g[1]]
+    if groups:
+        rest = "".join("\n" + str(Refused(*g)) for g in groups[1:])
+        first = Refused(*groups[0])
+        first.args = (str(first) + rest,)
+        raise first
+
+
 def unit_stats() -> dict:
     proc = subprocess.run([scmap.find_cli(), "unit-stats", scmap.find_install(), "--json"],
                           capture_output=True, stdin=subprocess.DEVNULL)
@@ -132,7 +143,7 @@ def _weapon_upgrade(row: dict, stats: dict) -> int:
     return row["ground_dmg_upgrade"] if row["ground_weapon"] != 130 else row["air_dmg_upgrade"]
 
 
-def resolve(game: dict, stats: dict) -> dict[str, int]:
+def resolve(game: dict, stats: dict) -> tuple[dict[str, int], list]:
     """역할마다 유닛 번호를 찾고, 놀이가 깨지는 유닛을 까닭과 함께 막는다."""
     by_name = {row["name"]: int(n) for n, row in stats.items()}
     ids, bad = {}, []
@@ -149,8 +160,7 @@ def resolve(game: dict, stats: dict) -> dict[str, int]:
             bad.append((f"{role} 과 {other} 이 같은 유닛({name})입니다", "이름과 능력치가 유닛 종류마다 하나라 나눌 수 없습니다"))
         ids[role] = by_name[name]
         spec["fixed"] = name in TURRETS
-    refuse("유닛을 쓸 수 없습니다.", bad)
-    return ids
+    return ids, bad
 
 
 def abilities(game: dict, ids: dict, stats: dict) -> dict:
@@ -168,7 +178,7 @@ def abilities(game: dict, ids: dict, stats: dict) -> dict:
 
 # --- 설계 읽기 ---
 
-def read_design(path: str, stats: dict, changes: dict | None = None):
+def read_design(path: str, stats: dict, changes: dict | None = None, extra_text: dict | None = None):
     """(설계, 땅, 글 자료, 유닛 번호). 꼴이 틀리면 까닭을 모아 거절한다."""
     game = load(path)
     for key, value in (changes or {}).items():
@@ -181,9 +191,13 @@ def read_design(path: str, stats: dict, changes: dict | None = None):
             game[key] = value
     here = os.path.dirname(os.path.abspath(path))
     ground = kit.Ground(os.path.join(here, game.get("ground", "ground.py")), max(1, min(int(game.get("players", 1)), 6)))
-    refuse("설계가 골격에 맞지 않습니다.", check.design(game, ground.spots))
-    ids = resolve(game, stats)
     text = load(os.path.join(here, game.get("text", "text.json")))
+    text["extra"] = {**text.get("extra", {}), **(extra_text or {})}
+    wrong = check.design(game, ground.spots)
+    whole = all(game.get(k) for k in ("roles", "levels", "bosses"))     # 목록이 있어야 글을 맞춰 볼 수 있다
+    ids, units = ({}, []) if wrong else resolve(game, stats)
+    refuse_all(("설계가 골격에 맞지 않습니다. (design.json)", wrong), ("유닛을 쓸 수 없습니다. (design.json 의 roles)", units),
+               ("글이 모자랍니다. (text.json, 칸 설명은 --slots)", words.problems(text, game) if whole else []))
     return game, ground, text, ids
 
 
@@ -235,15 +249,13 @@ def check_extra_objects(extra: dict, taken, ground) -> None:
 
 
 def build(out: str, design: str, stats: dict, extra_triggers="", extra_objects=None, changes=None,
-          extra_text=None, seeds=5, quick=False) -> dict:
+          extra_text=None, seeds=5, quick=False, keep=False) -> dict:
     """맵을 만든다. 설계가 기준에 못 미치면 Refused 를 던지고 아무것도 남기지 않는다.
 
-    quick 은 테스트용이다. 승산만 건너뛴다."""
+    quick 은 테스트용이다. 승산만 건너뛴다. keep 이면 거절된 지형을 볼 수 있게 `이름-REJECTED.scx` 로 남긴다."""
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
-    game, ground, text_data, ids = read_design(design, stats, changes)
-    text_data["extra"] = {**text_data.get("extra", {}), **(extra_text or {})}
-    refuse("글이 모자랍니다. 칸 설명은 --slots 로 볼 수 있습니다.", words.problems(text_data, game))
+    game, ground, text_data, ids = read_design(design, stats, changes, extra_text)
     text = words.Text(text_data, game)
     where, more = locations(game, ground), extra_objects or {}
     check_extra_objects(more, where, ground)
@@ -257,12 +269,20 @@ def build(out: str, design: str, stats: dict, extra_triggers="", extra_objects=N
         cli = scmap.new_map(draft, *ground.size, ground.tileset, terrain=ground.base, melee=False)
         grid = kit.paint(cli, scmap, ground)
         plan = make_plan(game, ground, grid, ids, stats)
+        sizes = {v["name"]: (v["place_w"], v["place_h"]) for v in stats.values()}
+        row = [(name, *sizes[name]) for name in (rules.NEST, *skill["labs"])]
         reach = max(u["air"]["range"] for r, u in plan["units"].items() if r != "wing" and u["air"]) / 32
-        refuse("지형이 기준에 못 미칩니다.", check.land(grid, ground, reach))
-        refuse("진행이 끝나지 않습니다.", check.flow(logic, plan))
-        if not quick:
-            refuse("승산이 기준에서 벗어났습니다. 자세한 표는 --check-balance 로 봅니다.",
-                   check.verdict(plan, seeds))
+        land = check.land(grid, ground, reach) + flat_home(cli, ground, sum(w for _n, w, _h in row), max(h for _n, _w, h in row))
+        flow = check.flow(logic, plan)      # 땅이 틀리면 적이 못 걸어 승산은 재나 마나다
+        odds = [] if quick or land else check.verdict(plan, seeds)
+        try:
+            refuse_all(("지형이 기준에 못 미칩니다. (ground.py)", land), ("진행이 끝나지 않습니다. (얹은 트리거)", flow),
+                       ("승산이 기준에서 벗어났습니다. 자세한 표는 --check-balance 로 봅니다. (design.json)", odds))
+        except Refused:
+            if keep:
+                cli.set_map_name("REJECTED", "REJECTED")
+                os.replace(draft, out[:-4] + "-REJECTED.scx")
+            raise
 
         cli.set_map_name(text("title"), text("description").replace("\n", "\r\n"))
         race = RACES.get(stats[str(ids["wing"])]["staredit_group"] & 7, "zerg")
@@ -279,9 +299,6 @@ def build(out: str, design: str, stats: dict, extra_triggers="", extra_objects=N
             ox, oy = ground.origin(p if p <= n else 1)
             cli.place("Start Location", ox + ground.home[0] + 5 + max(0, p - 6), oy + ground.home[1] + 1, owner=p, check=False)
         fixed = len(cli.units())            # 여기부터 놓는 건물은 모두 무적이다
-        sizes = {v["name"]: (v["place_w"], v["place_h"]) for v in stats.values()}
-        row = [(name, *sizes[name]) for name in (rules.NEST, *skill["labs"])]
-        flat_home(cli, ground, sum(w for _n, w, _h in row), max(h for _n, _w, h in row))
         for p in range(1, n + 1):
             ox, oy = ground.origin(p)
             left, top = (ox + ground.home[0]) * 32, (oy + ground.home[1]) * 32
@@ -308,12 +325,38 @@ def build(out: str, design: str, stats: dict, extra_triggers="", extra_objects=N
         cli.apply_briefing(words.briefing(text, roles["wing"]["unit"]))
         if not cli.roundtrip():
             raise CliError("다시 저장했더니 CHK 가 달라졌습니다")
+        refuse("저장된 맵의 값이 설계와 다릅니다.", saved_values(cli, game, ids, stats, skill))
         os.replace(draft, out)
     return {"notes": skill["notes"], "plan": plan}
 
 
-def flat_home(cli, ground, wide: int, tall: int) -> None:
-    """건물 줄이 놓일 땅이 평평한가. 아니면 놓을 수 있는 자리를 알려 주고 거절한다."""
+def saved_values(cli, game, ids, stats, skill) -> list[tuple[str, str]]:
+    """맵을 다시 읽어 능력치와 업그레이드가 설계와 같은지 견준다. 모의는 설계 값으로 셌으니 다르면 승산이 거짓이 된다."""
+    out = []
+
+    def number(got, label):
+        return int(re.search(rf"^\s*{label}\s*: *(\d+)", got, re.M).group(1))
+    for role, spec in game["roles"].items():
+        got = cli.run("unitdef", "get", cli.path, str(ids[role]))
+        own = spec.get("stats", {})
+        if re.search(r"기본값\s*: 예", got):
+            if own:
+                out.append((f"roles.{role}.stats 가 맵에 들어가지 않았습니다", "같은 유닛을 다른 곳에서 되돌리는지 보세요"))
+            continue
+        for key, label in (("hp", "체력"), ("shields", "방패"), ("armor", "방어력")):
+            want, have = own.get(key, stats[str(ids[role])][key]), number(got, label)
+            if want != have:
+                out.append((f"roles.{role} 의 {key}: 설계 {want}, 맵 {have}", "유닛 능력치는 종류마다 하나입니다. 같은 유닛에 값을 두 번 적었는지 보세요"))
+    for up in skill["research"]:
+        got = cli.run("upgrade", "get", cli.path, str(up))
+        top = int(re.search(r"최대 (\d+)", got).group(1))
+        if (top, number(got, "미네랄")) != (game["upgrade_max"], 1):
+            out.append((f"upgrade_max: 설계 {game['upgrade_max']}, 맵 {top}", "업그레이드를 다른 곳에서 고치는지 보세요"))
+    return out
+
+
+def flat_home(cli, ground, wide: int, tall: int) -> list[tuple[str, str]]:
+    """건물 줄이 놓일 땅이 평평한가. 아니면 놓을 수 있는 자리를 알려 준다."""
     ox, oy = ground.origin(1)
 
     def fits(x, y):
@@ -323,8 +366,9 @@ def flat_home(cli, ground, wide: int, tall: int) -> None:
     if not fits(hx, hy):
         near = sorted((math.dist((x, y), (hx, hy)), x, y) for y in range(ground.h - tall) for x in range(ground.w - wide) if fits(x, y))
         spots = ", ".join(f"({x}, {y})" for _d, x, y in near[:3])
-        raise Refused(f"HOME {ground.home} 에 건물 줄({wide}x{tall}타일)을 놓을 수 없습니다.",
-                      [("지을 수 없는 땅이 섞였습니다", f"HOME 을 {spots} 쪽으로 옮기세요" if spots else "HOME 둘레의 땅을 넓히세요")])
+        return [(f"HOME {ground.home} 에 건물 줄({wide}x{tall}타일)을 놓을 수 없습니다. 지을 수 없는 땅이 섞였습니다",
+                 f"HOME 을 {spots} 쪽으로 옮기세요" if spots else "HOME 둘레의 땅을 넓히세요. 못 짓는 바닥은 NOTES.md 의 타일셋 표에 있습니다")]
+    return []
 
 
 def set_units(cli, draft, game, ids, stats, text, skill) -> None:
@@ -381,6 +425,7 @@ def main(argv=None) -> int:
     ap.add_argument("--extra-objects", help="싸움터마다 더 놓을 로케이션·유닛 (JSON)")
     ap.add_argument("--extra-text", help="얹는 트리거가 {{text:이름}} 으로 부를 글 (JSON)")
     ap.add_argument("--check-balance", action="store_true", help="조종 실력별 승산표를 보여 준다")
+    ap.add_argument("--keep-rejected", action="store_true", help="거절돼도 지형을 눈으로 보게 이름-REJECTED.scx 로 남긴다. 쓰면 안 되는 맵이다")
     ap.add_argument("--seeds", type=int, default=5, help="승산을 셀 때 한 칸에 되풀이할 판 수")
     args = ap.parse_args(argv)
     if args.slots:
@@ -411,7 +456,8 @@ def main(argv=None) -> int:
                 with open(args.extra_triggers, encoding="utf-8") as f:
                     extra = f.read()
             made = build(args.out, args.design, stats, extra, load(args.extra_objects) if args.extra_objects else None,
-                         changes, load(args.extra_text) if args.extra_text else None, args.seeds)
+                         changes, load(args.extra_text) if args.extra_text else None, args.seeds,
+                         keep=args.keep_rejected)
             print(f"만들었습니다: {args.out}")
             print("\n".join(made["notes"]))
     except (ValueError, KeyError, OSError, CliError) as e:
