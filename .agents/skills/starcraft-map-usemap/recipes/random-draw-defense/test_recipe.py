@@ -246,9 +246,28 @@ class RecipeTest(unittest.TestCase):
     def test_bad_values_are_refused(self):
         for bad, word in (("t1a=Fenix (Zealot)", "사거리"), ("r3=Zerg Mutalisk", "나는"),
                           ("r3=Protoss Dark Templar", "숨어"), ("t1b=Terran Marine", "같은 유닛"),
-                          ("zz=Terran Marine", "모르는 역할"), ("t1a=Protoss Reaver", "무기")):
+                          ("zz=Terran Marine", "모르는 역할"), ("t1a=Protoss Reaver", "무기"),
+                          ("t3a=Terran Siege Tank (Siege Mode)", "걸어"), ("t3a=Siege Tank Turret (Tank Mode)", "걸어"),
+                          ("t2a=Protoss Scarab", "걸어")):
             with self.subTest(bad), self.assertRaisesRegex(_build.CliError, word):
                 config("--unit", bad)
+
+
+    def test_techs_follow_the_units(self):
+        """유닛을 바꾸면 여는 기술과 스팀팩 안내도 따라 바뀐다."""
+        none = ("--unit", "t1a=Hunter Killer (Hydralisk)", "--unit", "t3b=Fenix (Dragoon)")
+        for argv, want in (((), {_build.STIM}), (none, set()),
+                           (("--unit", "t2a=Sarah Kerrigan (Ghost)"), {_build.STIM, _build.LOCKDOWN}),
+                           (("--unit", "t2a=Sarah Kerrigan (Ghost)", "--unit", "r1=Terran Medic", "--unit",
+                             "r8=Zerg Drone"), {_build.STIM}),
+                           ((*none, "--unit", "t2b=Zerg Lurker"), {_build.BURROW})):
+            with self.subTest(argv):
+                cfg = config(*argv)
+                self.assertEqual(cfg.open_techs(), want)
+                shown = "\n".join(_build.triggers(cfg))
+                self.assertEqual("스팀팩" in shown, _build.STIM in want)
+                if _build.STIM in want:
+                    self.assertIn(cfg.stim_names(), shown)
 
 
 def example(cfg, name):
@@ -327,8 +346,14 @@ class MapTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_build.triggers(cfg)) + len(extra[0]))
         self.assertLessEqual({"PUNI", "PUPx", "PTEx"}, set(sections))   # 옛 판본용 UPGR·PTEC 는 없어도 된다
         for tag, (off, total) in _build.LOCKED.items():
-            if tag in sections:
-                self.assertEqual(sections[tag], b"\0" * off + b"\1" * (total - off), tag)
+            if tag not in sections:
+                continue
+            want, n = bytearray(b"\0" * off + b"\1" * (total - off)), _build.TECHS.get(tag, 0)
+            for t in cfg.open_techs() if n else ():
+                for p in range(4):          # 사람 칸에서만 쓸 수 있고 연구가 끝나 있다
+                    want[p * n + t] = want[12 * n + p * n + t] = 1
+                    want[26 * n + p * n + t] = 0
+            self.assertEqual(sections[tag], bytes(want), tag)
         return cli, sections, text
 
     @staticmethod
@@ -369,6 +394,9 @@ class MapTest(unittest.TestCase):
                 self.assertIn(new, everything)
             self.assertNotIn("Terran Vulture", cli.run("unit", "list", cli.path))
             unix = sections["UNIx"]
+            for r, times in (("t1a", 3), ("t3b", 5)):       # 체력이 곧 스팀팩 횟수다
+                u = cfg.stats[cfg.unit_of(r)]["id"]
+                self.assertEqual(struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256, 10 * (times + 1))
             for r in cfg.roles["defenders"]:
                 w = cfg.weapon(r)
                 self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)

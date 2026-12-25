@@ -82,6 +82,7 @@ class Player:
 
     def __init__(self, cfg, rng, policy, single=None):
         self.cfg, self.rng, self.policy = cfg, rng, policy
+        self.left = collections.defaultdict(list)     # 역할 → 유닛마다 [남은 스팀팩, 끝나는 때]
         self.single = single or cfg.roles["direct_picks"][0]
         self.order = list(cfg.roles["defenders"])
         self.index = {r: i for i, r in enumerate(self.order)}
@@ -128,6 +129,14 @@ class Player:
 
     def _do(self, needs, result):
         self.have.subtract(needs); self.have[result] += 1; self.merged[result] += 1
+
+    def bodies(self, role):
+        """그 역할의 유닛들. 재료로 쓸 때는 스팀팩을 많이 쓴 것부터 없앤다."""
+        rows = self.left[role]
+        rows.sort(key=lambda x: -x[0])
+        del rows[self.have[role]:]
+        rows += [[self.cfg.stims(role), 0.0] for _ in range(self.have[role] - len(rows))]
+        return rows
 
     def _rarest(self):
         return min(self.cfg.roles["direct_picks"], key=lambda k: self.have[k])
@@ -197,7 +206,12 @@ def role_worth(cfg, n):
     return out
 
 
-def simulate(cfg, seed, policy, single=None):
+def use_stim(how, boss, n):
+    """지금 스팀팩을 쓸 때인가. hold 는 보스거나 적이 다섯 넘게 쌓였을 때만 쓴다."""
+    return how == "now" or how == "hold" and (boss or n >= 5)
+
+
+def simulate(cfg, seed, policy, single=None, stim="no"):
     rng = random.Random(seed)
     rules, stats = cfg.rules, cfg.stats
     side = (_build.LANE_FAR - _build.LANE_CENTER) * 32
@@ -206,7 +220,7 @@ def simulate(cfg, seed, policy, single=None):
                 (lane_xy(d, side) for d in range(0, int(side * 4), 8))] for s in slots()}
     order = slots()
     enemies, guns, log = [], [], []
-    kills, paid = 0, 0
+    kills, paid, stims = 0, 0, 0
     now = 0.0
 
     def arm():
@@ -216,9 +230,9 @@ def simulate(cfg, seed, policy, single=None):
         # 사거리가 짧은 것부터 앞줄에 세운다
         for role in sorted((r for r in p.have if p.have[r] > 0), key=lambda r: cfg.weapon(r)["range"]):
             w = cfg.weapon(role)
-            for _ in range(p.have[role]):
+            for body in p.bodies(role):
                 s = order[min(i, len(order) - 1)]
-                guns.append({**w, "slot": i, "d": dist[s], "ready": old.get(i, 0.0)})
+                guns.append({**w, "body": body, "slot": i, "d": dist[s], "ready": old.get(i, 0.0)})
                 i += 1
 
     p.spend(); arm()
@@ -242,7 +256,7 @@ def simulate(cfg, seed, policy, single=None):
                 peak = max(peak, len(enemies))
                 if len(enemies) >= rules["lane_limit"]:
                     log.append((n, peak, dealt, len(enemies), dict(p.have), p.ore))
-                    return {"won": False, "round": n, "log": log, "player": p, "kills": kills}
+                    return {"won": False, "round": n, "log": log, "player": p, "kills": kills, "stims": stims}
             if enemies:
                 spots = [int(((now - e["at"]) * e["spd"]) % (side * 4)) // 8 for e in enemies]
                 for g in guns:
@@ -257,7 +271,12 @@ def simulate(cfg, seed, policy, single=None):
                     if best is not None:
                         h = hit(g, best, best["armor"])
                         dealt += min(h, best["hp"]); best["hp"] -= h
-                        g["ready"] = now + g["cooldown"] / EFFICIENCY
+                        body, wait = g["body"], g["cooldown"]
+                        if body[0] and body[1] <= now and use_stim(stim, rd.get("boss"), len(enemies)):
+                            body[0] -= 1; body[1] = now + _build.STIM_FRAMES; stims += 1
+                        if body[1] > now:
+                            wait = max(5, wait // 2)
+                        g["ready"] = now + wait / EFFICIENCY
                 alive = [e for e in enemies if e["hp"] > 0]
                 if len(alive) != len(enemies):
                     kills += len(enemies) - len(alive); enemies = alive
@@ -269,7 +288,7 @@ def simulate(cfg, seed, policy, single=None):
                 break
             now += 2
         log.append((n, peak, dealt, len(enemies), {k: v for k, v in p.have.items() if v}, p.ore))
-    return {"won": not enemies, "round": len(rules["rounds"]), "log": log, "player": p, "kills": kills}
+    return {"won": not enemies, "round": len(rules["rounds"]), "log": log, "player": p, "kills": kills, "stims": stims}
 
 
 def _one(job):
@@ -280,8 +299,8 @@ def _one(job):
 
 
 def run_all(cfg, plans, runs, workers=6):
-    """plans: [(이름표, 방법, 한 종류, 화력 효율)]. 판끼리 독립이라 한꺼번에 나눠 돌린다."""
-    jobs = [(key, eff, cfg, seed, policy, single) for key, policy, single, eff in plans
+    """plans: [(이름표, 방법, 한 종류, 화력 효율, 스팀팩)]. 판끼리 독립이라 한꺼번에 나눠 돌린다."""
+    jobs = [(key, eff, cfg, seed, policy, single, stim) for key, policy, single, eff, stim in plans
             for seed in range(1 if policy == "idle" else runs)]
     out = collections.defaultdict(list)
     with concurrent.futures.ProcessPoolExecutor(workers) as pool:
@@ -306,15 +325,17 @@ def report(cfg, runs):
     plans = []
     for policy in POLICIES:
         for single in cfg.roles["direct_picks"] if policy == "pickone" else (None,):
-            plans.append(((policy, single, .8), policy, single, .8))
-    plans += [((p, None, e), p, None, e) for e in (.6, .5, .4) for p in ("think", "auto")]
+            plans.append(((policy, single, .8, "hold"), policy, single, .8, "hold"))
+    plans += [((p, None, e, "hold"), p, None, e, "hold") for e in (.6, .5, .4) for p in ("think", "auto")]
+    if any(map(cfg.stims, cfg.roles["defenders"])):
+        plans += [(("think", None, e, "no"), "think", None, e, "no") for e in (.6, .5, .4)]
     res = run_all(cfg, plans, runs)
-    out = {"think": res["think", None, .8]}
+    out = {"think": res["think", None, .8, "hold"]}
     print("\n방법마다 완주한 판 (진 판은 라운드별)")
-    for (policy, single, eff), rows in res.items():
+    for (policy, single, eff, stim), rows in res.items():
         won = sum(r["won"] for r in rows)
         fell = dict(sorted(collections.Counter(r["round"] for r in rows if not r["won"]).items()))
-        label = POLICIES[policy] + (f" ({single})" if single else "")
+        label = POLICIES[policy] + (f" ({single})" if single else "") + (", 스팀팩 안 씀" if stim == "no" else "")
         print(f"  화력 {eff:.0%} {label:24} {won:4}/{len(rows)}  {fell}")
     print("\n라운드별 (think, 중앙값)")
     print(f"  {'':4}{'총 체력':>9}{'누적 수입':>9}{'가한 피해':>10}{'최대 수':>7}{'남은 적':>7}")

@@ -51,6 +51,14 @@ DAMAGE_FACTOR = {1: {1: .5, 2: .75, 3: 1.0}, 2: {1: 1.0, 2: .5, 3: .25}}
 
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}
 
+# 사람에게 열어 줄 기술. 나머지는 모두 막는다. 막은 기술과 까닭은 NOTES.md 에 있다.
+# 방어 유닛은 무적이고 회복이 없어서 체력이 곧 남은 스팀팩 횟수다. 한 번에 10 이 깎이고 10 이하면 못 쓴다.
+STIM, LOCKDOWN, BURROW = 0, 1, 11
+STIM_COST, STIM_FRAMES, STIMS = 10, 37 * 8, 3
+STIM_UNITS = {"Terran Marine", "Jim Raynor (Marine)", "Terran Firebat", "Gui Montag (Firebat)"}
+LOCKDOWN_HEROES = {"Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran"}
+BURROW_UNITS = {"Zerg Lurker"}
+
 
 class Config:
     def __init__(self, roles, rules, theme, stats):
@@ -87,6 +95,25 @@ class Config:
             hp[self.stats[r["unit"]]["size"]] += r["count"] * r["hp"]
         return sum(self.dps(role, s) * n for s, n in hp.items()) / sum(hp.values())
 
+    def stims(self, role):
+        """스팀팩을 몇 번 쓸 수 있는가. 못 쓰는 유닛이면 0."""
+        d = self.roles["defenders"][role]
+        return d.get("stims", STIMS) if d["unit"] in STIM_UNITS else 0
+
+    def open_techs(self):
+        """지금 유닛 구성에서 쓸모가 있어 사람에게 여는 기술."""
+        units = {d["unit"] for d in self.roles["defenders"].values()}
+        out = set()
+        if any(map(self.stims, self.roles["defenders"])):
+            out.add(STIM)
+        # 락다운은 기계 적에게만 듣는다.
+        if units & LOCKDOWN_HEROES and any(self.stats[r["unit"]]["mechanical"] for r in self.rules["rounds"]):
+            out.add(LOCKDOWN)
+        # 러커는 버로우해야만 공격한다.
+        if units & BURROW_UNITS:
+            out.add(BURROW)
+        return out
+
     def role_cost(self):
         """역할 하나에 들어가는 1등급 수 × 뽑기 값."""
         merges = {m["result"]: m["needs"] for m in self.roles["merges"]}
@@ -116,6 +143,9 @@ class Config:
         """피해 형태가 kind(1 폭발형, 2 진동형)인 방어 유닛 이름."""
         return self.theme["list_join"].join(
             self.name(r) for r in self.roles["defenders"] if self.weapon(r)["type"] == kind)
+
+    def stim_names(self):
+        return self.theme["list_join"].join(self.name(r) for r in self.roles["defenders"] if self.stims(r))
 
     def text(self, s, **kw):
         base = {k: self.rules[k] for k in ("draw_cost", "pick_cost")}
@@ -230,6 +260,15 @@ def _unit_name(cfg, text):
     raise CliError(f"모르는 유닛 '{text}'. `splash-cli unit-stats` 의 이름이나 번호를 씁니다.")
 
 
+# 포탑만 있는 유닛, 시즈 모드, 저절로 죽는 것. 어느 역할에 넣어도 비콘이나 길에서 제구실을 못 한다.
+NOT_WALKING = {
+    "Siege Tank Turret (Tank Mode)", "Siege Tank Turret (Siege Mode)", "Alan Schezar Turret", "Goliath Turret",
+    "Edmund Duke Turret (Tank Mode)", "Edmund Duke Turret (Siege Mode)",
+    "Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)",
+    "Spider Mine", "Protoss Scarab", "Zerg Broodling", "Zerg Larva", "Zerg Egg",
+}
+
+
 def check(cfg: Config):
     """바꾸면 놀이가 깨지는 값을 맵을 만들기 전에 막는다."""
     bad = []
@@ -247,8 +286,8 @@ def check(cfg: Config):
         owner[unit] = role
         if unit in scmap.CRASHING_UNITS:
             bad.append(f"{role}: {unit} - 놓으면 게임이 튕깁니다")
-        if cfg.stats[unit]["id"] >= 106 or cfg.stats[unit]["speed"] <= 0:
-            bad.append(f"{role}: {unit} - 움직이는 유닛이 아닙니다")
+        if cfg.stats[unit]["id"] >= 106 or cfg.stats[unit]["speed"] <= 0 or unit in NOT_WALKING:
+            bad.append(f"{role}: {unit} - 혼자 걸어 다니는 유닛이 아닙니다")
     if bad:
         raise CliError("; ".join(bad))
 
@@ -266,6 +305,8 @@ def check(cfg: Config):
         if w["weapon"] in weapons:
             bad.append(f"{r}, {weapons[w['weapon']]}: 무기가 같습니다. 피해를 따로 줄 수 없습니다")
         weapons[w["weapon"]] = r
+        if not 0 <= defs[r].get("stims", STIMS) <= 100:
+            bad.append(f"{r}: stims 는 0~100 입니다")
         if w["damage"] > 65535:
             bad.append(f"{r}: 한 발의 피해가 65535 를 넘습니다. power 를 낮추세요")
     for r in rounds:
@@ -274,9 +315,6 @@ def check(cfg: Config):
             bad.append(f"{r['id']}: 나는 적은 고리 길을 벗어나고 공중 무기가 없는 역할이 못 칩니다")
         if st["permanent_cloak"] or "Dark Templar" in r["unit"]:
             bad.append(f"{r['id']}: {r['unit']} - 늘 숨어 있어 아무도 못 칩니다")
-        if r["unit"] in ("Zerg Broodling", "Spider Mine", "Vulture Spider Mine", "Zerg Larva", "Zerg Egg",
-                         "Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)"):
-            bad.append(f"{r['id']}: {r['unit']} - 저절로 죽거나 걷지 못합니다")
         if not 1 <= r["hp"] <= 9999 or r["count"] < 1:
             bad.append(f"{r['id']}: 체력은 1~9999, 수는 1 이상입니다")
         # 여덟 바퀴가 카운트다운 1단위쯤이다. 라운드의 절반 안에 다 나와야 한다.
@@ -360,6 +398,7 @@ def triggers(cfg: Config) -> list[str]:
         "Leaderboard Computer Players(disabled)",
         f'Leader Board Points("{cfg.say("leaderboard")}", Custom)',
         *(f'Display Text Message(Always Display, "{cfg.text(s)}")' for s in cfg.theme["messages"]["start"]),
+        *([say("stim", names=cfg.stim_names())] if STIM in cfg.open_techs() else []),
     ], once=True))
     # 2. 추첨 스위치는 사람마다 자기 차례 맨 앞에서 새로 굴린다.
     out.append(trig(humans, ["Always()"],
@@ -467,6 +506,8 @@ def objectives(cfg):
     for m in cfg.roles["merges"]:
         needs = th["recipe_join"].join(th["recipe_need"].format(name=cfg.name(k), n=v) for k, v in m["needs"].items())
         lines.append(th["recipe_line"].format(needs=needs, result=cfg.name(m["result"])))
+    if STIM in cfg.open_techs():
+        lines += ["", cfg.text(th["objective_stim"], names=cfg.stim_names())]
     return "\r\n".join(lines)
 
 
@@ -533,9 +574,9 @@ def build(cfg: Config, path: str, extra=((), None)):
 
     for role, unit, hp, armor in unit_settings(cfg):
         st = cfg.stats[unit]
-        enemy = hp is not None
+        enemy = role not in cfg.roles and role not in cfg.roles["defenders"]
         cli.edit("unitdef", "set", path, unit, "--default", "off",
-                 "--hp", str(hp if enemy else st["hp"]), "--shields", str(0 if enemy else st["shields"]),
+                 "--hp", str(st["hp"] if hp is None else hp), "--shields", str(0 if enemy else st["shields"]),
                  "--armor", str(armor), "--build-time", str(st["build_time"]),
                  "--minerals", str(st["minerals"]), "--gas", str(st["gas"]), "--name", cfg.name(role))
     for pad, unit in PADS.items():
@@ -557,19 +598,22 @@ def build(cfg: Config, path: str, extra=((), None)):
                                            cfg.text(cfg.theme["objectives"][0]),
                                            portraits=[(cfg.roles["commander"]["unit"], 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
-    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(cfg.weapon, cfg.roles["defenders"])})
+    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(cfg.weapon, cfg.roles["defenders"])},
+              cfg.open_techs())
     return cli
 
 
 def unit_settings(cfg):
     yield "commander", cfg.roles["commander"]["unit"], None, 0
     for role, d in cfg.roles["defenders"].items():
-        yield role, d["unit"], None, cfg.stats[d["unit"]]["armor"]
+        n = cfg.stims(role)
+        yield role, d["unit"], STIM_COST * (n + 1) if n else None, cfg.stats[d["unit"]]["armor"]
     for r in cfg.rules["rounds"]:
         yield r["id"], r["unit"], r["hp"], r.get("armor", 0)
 
 
-# 이 맵은 업그레이드·기술·생산을 하나도 쓰지 않는다. 유닛은 모두 트리거가 만든다.
+# 업그레이드와 생산은 하나도 쓰지 않는다. 유닛은 모두 트리거가 만든다. 기술은 막아 놓고
+# open_techs 만 사람 칸에서 연다.
 # 구역마다 (0 으로 비울 앞 바이트 수, 전체 크기). 뒤에 남는 것은 "기본값을 따른다" 표시라
 # 1 로 채운다. 플레이어 칸과 맵 기본값 칸이 모두 0 이라 어느 쪽을 봐도 막혀 있다.
 LOCKED = {
@@ -581,7 +625,26 @@ LOCKED = {
 }
 
 
-def patch_chk(cli, damage: dict[int, int]):
+TECHS = {"PTEC": 24, "PTEx": 44}
+
+
+def locked(tag, techs=()) -> bytes:
+    """막아 놓은 구역 하나. techs 는 사람에게만 쓸 수 있고 연구도 끝난 것으로 적는다.
+
+    영웅은 쓸 수 있게만 열어도 되지만, 그러면 같은 기술의 보통 유닛에 회색 버튼이 남는다.
+    """
+    off, total = LOCKED[tag]
+    out = bytearray(b"\0" * off + b"\1" * (total - off))
+    n = TECHS.get(tag, 0)
+    for t in techs:
+        for p in range(HUMANS):
+            if t < n:
+                out[p * n + t] = out[(12 + p) * n + t] = 1      # 쓸 수 있음, 연구 끝남
+                out[off + p * n + t] = 0                        # 기본값을 따르지 않음
+    return bytes(out)
+
+
+def patch_chk(cli, damage: dict[int, int], techs):
     """CLI 에 명령이 없거나 일부만 고치는 칸을 CHK 바이트로 고친다.
 
     무기 피해(UNIx·UNIS)는 정하는 명령이 없고, `tech set` 은 플레이어 칸만 고쳐 맵 기본값에
@@ -602,10 +665,9 @@ def patch_chk(cli, damage: dict[int, int]):
                     if w < UNIX_WEAPONS[tag]:
                         struct.pack_into("<H", raw, base + w * 2, dmg)
             if tag in LOCKED:
-                off, total = LOCKED[tag]
-                if size != total:
-                    raise CliError(f"{tag} 크기가 {size} 입니다 ({total} 이어야 합니다)")
-                raw[pos + 8:pos + 8 + size] = b"\0" * off + b"\1" * (total - off)
+                if size != LOCKED[tag][1]:
+                    raise CliError(f"{tag} 크기가 {size} 입니다 ({LOCKED[tag][1]} 이어야 합니다)")
+                raw[pos + 8:pos + 8 + size] = locked(tag, techs)
             seen.add(tag)
             pos += 8 + size
         if not {"UNIx", "PUNI", "PUPx", "PTEx"} <= seen:
