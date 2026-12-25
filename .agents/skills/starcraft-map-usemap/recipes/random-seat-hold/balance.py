@@ -434,11 +434,15 @@ def judge(design, grid, faults, games=4):
     words = {"solo": "혼자, 정답 세트", "party": f"{n}명, 정답 세트", "random": "아무거나 고르기"}
     result = {who: game(rows) for who, rows in loss.items()}
     # 방마다 한 세트만 되풀이. 다른 방에서는 정답을 쓴 것으로 친다
+    alone = [[] for _ in stages]
     for h, hall in enumerate(design.halls, 1):
         for sid in hall["sets"]:
             if "random" in design.sets[sid]:
                 continue
             rows = [[one(f, i, [sid] * n, SKILL["party"], s).loss for s in (1, 2)] if design.stages[i]["hall"] == h else loss["party"][i] for i in stages]
+            for i in stages:
+                if design.stages[i]["hall"] == h:
+                    alone[i].append(f"{sid} {sum(rows[i]) / len(rows[i]):.2f}")
             result[f"{h}:{sid}"], words[f"{h}:{sid}"] = game(rows), f"{h}번 방에서 늘 {design.set_text(sid)}"
     # 한 단계의 정답을 그 방 끝까지 되풀이
     stale = []
@@ -447,7 +451,7 @@ def judge(design, grid, faults, games=4):
         if others:
             stale.append([one(f, i, design.stages[j]["answer"], SKILL["party"], 1).loss for j in others[:3]])
     lines += [f"| {words[k]} | {w * 100:.0f}% | {m:.2f} |" for k, (w, m) in result.items()]
-    lines += ["", "단계마다(정답 세트, 여럿)", "| 단계 | 깎이는 라이프 (혼자 / 여럿 / 아무거나) | 싸움 시간 | 자리마다 잡는 몫 |", "|---|---|---|---|"]
+    lines += ["", "단계마다(정답 세트, 여럿)", "| 단계 | 깎이는 라이프 (혼자 / 여럿 / 아무거나) | 싸움 시간 | 자리마다 잡는 몫 | 한 세트만 쓰면 |", "|---|---|---|---|---|"]
     mean, share, times = lambda r: sum(r) / len(r), [0] * n, []
     for i in stages:
         runs = answer["party"][i]
@@ -455,7 +459,7 @@ def judge(design, grid, faults, games=4):
         share = [a + b for a, b in zip(share, kills)]
         times.append(mean([x.seconds for x in runs + answer["solo"][i]]))
         lines.append(f"| {i + 1} | {mean(loss['solo'][i]):.2f} / {mean(loss['party'][i]):.2f} / {mean(loss['random'][i]):.2f} | {times[-1]:.0f}초 | "
-                     + " ".join(f"{x * 100 // max(1, sum(kills))}%" for x in kills) + " |")
+                     + " ".join(f"{x * 100 // max(1, sum(kills))}%" for x in kills) + " | " + ", ".join(alone[i]) + " |")
     r = design.rules
     minutes = [(r["lobby"] * share_ + sum(times) + (len(design.stages) - 1) * (r["rest"] + r["prep"] * share_) + r["prep_first"] * share_) / 60 for share_ in (.4, 1)]
     lines += ["", f"한 판 {minutes[0]:.0f}~{minutes[1]:.0f}분(준비를 빨리 끝낼 때와 시간을 다 쓸 때). 자리 전체 몫 " + " ".join(f"{x * 100 // max(1, sum(share))}%" for x in share)]
@@ -498,7 +502,7 @@ def judge(design, grid, faults, games=4):
     return {"table": table, "result": result}
 
 
-def find(field, i, games=3, skill=.6):
+def find(field, i, games=4, skill=SKILL["solo"]):
     """i 단계를 막는 세트 조합을 모두 견준다."""
     d = field.d
     sets = [s for s in d.halls[d.stages[i]["hall"] - 1]["sets"] if "random" not in d.sets[s]]
@@ -520,8 +524,8 @@ def main():
     p.add_argument("--modes", action="store_true")
     p.add_argument("--games", type=int, default=4)
     a = p.parse_args()
+    import recipe                                                # recipe 가 scmap 을 찾아 놓으므로 먼저
     import ground
-    import recipe
     design, faults = P.Design(a.design, recipe.unit_table()), P.Faults()
     with tempfile.TemporaryDirectory() as tmp:
         cli, trims = ground.build(design, os.path.join(tmp, "t.scx"), recipe.install())

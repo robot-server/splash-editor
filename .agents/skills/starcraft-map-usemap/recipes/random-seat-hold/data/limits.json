@@ -21,7 +21,7 @@
  "single_win": 0.35,
  "stale_gain": 1.25,
  "seat_share": 0.05,
- "fight_seconds": [12, 110],
+ "fight_seconds": [15, 130],
  "stage_ratio": 5,
  "game_minutes": [8, 30]
 }

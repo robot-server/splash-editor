@@ -130,7 +130,7 @@ def dress(cli, design, g):
         if d["w"] * d["h"] <= 30:
             pool.setdefault(d["kind"], []).append((d, bool(walk.get(d["id"], {}).get("walk"))))
     open_cells = reach_cells(cli, design)
-    used = {(int(x) + a, int(y) + b) for _u, x, y, _o in fixtures(design) for a in range(-2, 3) for b in range(-2, 3)}
+    used = {(int(x) + a, int(y) + b) for _n, x, y, r in fixtures(design) for a in range(-int(r) - 2, int(r) + 3) for b in range(-int(r) - 2, int(r) + 3)}
     rows, want, near = [], g.trim.get("count", 80), g.trim.get("near")
     for _ in range(want * 80):
         if len(rows) >= want:
@@ -165,6 +165,7 @@ def fixtures(design):
     out += [(f"places.host.{k}", *v, 1) for k, v in p["host"].items()] + [(f"places.board.{i}", *v, .5) for i, v in enumerate(p["board"], 1)]
     for i, hall in enumerate(design.halls, 1):
         out += [(f"halls.{i}.start", *hall["start"], .5)] + [(f"halls.{i}.beacons.{j}", *b, 1) for j, b in enumerate(hall["beacons"], 1)]
+        out += [(f"halls.{i}.shows.{j}", *b, 1.8) for j, b in enumerate(hall["shows"], 1)]
     return out
 
 

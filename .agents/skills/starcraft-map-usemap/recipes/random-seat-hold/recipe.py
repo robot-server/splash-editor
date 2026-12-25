@@ -266,7 +266,7 @@ class Maker:
         lobby = [isd(FOE, PHASE, LOBBY)]
         for i, w in enumerate(d.place["walls"], 1):
             add(FOE, lobby + [atl(FOE, MODE, 2 if w["keep"] == "easy" else 3)], [f'Remove Unit At Location("{LIFE}", "{wall}", All, "wall{i}")'], keep=False)
-        add(FOE, lobby + [isd(FOE, MODE, 3)], [f'Modify Unit Hit Points("{LIFE}", "{core}", {r["hard_life"]}, All, "core")'], keep=False)
+        add(FOE, lobby + [isd(FOE, MODE, 3)], [f'Modify Unit Hit Points("{LIFE}", "{core}", {r["hard_life"]}, 0, "core")'], keep=False)
         add(FOE, lobby + [atl(FOE, MODE, 1)], [f'Remove Unit At Location("{NEUTRAL}", "Any unit", All, "{m}")' for m in MODES] + [setd(FOE, PHASE, NEW)], keep=False)
         # 새 단계: 자리 수만큼의 몫을 있는 사람에게 돌아가며 나눈다
         new = isd(FOE, PHASE, NEW)
@@ -401,7 +401,7 @@ def fill_tables(sections, maker):
         struct.pack_into("<HH", unix, 228 * 10 + unit * 2, 0, 0)
         struct.pack_into("<H", unix, 228 * 12 + unit * 2, 0)
         if hit is not None and gun != P.NONE:
-            struct.pack_into("<HH", unix, 228 * 16 + gun * 2, hit, hit)
+            struct.pack_into("<H", unix, 228 * 16 + gun * 2, hit)
             struct.pack_into("<H", unix, 228 * 16 + 260 + gun * 2, 0)
     # 생산·업그레이드는 모두 막는다. 트리거가 만드는 유닛은 여기에 막히지 않는다(NOTES.md)
     puni = table["PUNI"]
