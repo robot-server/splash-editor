@@ -16,16 +16,21 @@ import tempfile
 import missions
 from missions import placed
 
-# 타일셋마다: 못 걷는 바탕, 섬 바닥, 얹어도 걷기를 막지 않는 바닥, 새 맵의 초기 지형
+# 타일셋마다: 이름, 못 걷는 바탕, 섬 바닥(건물을 지을 수 있다), 얹는 바닥 {이름: (건물을 지을 수 있나, 색)}.
+# 바탕 위에 하나씩 깔고 타일 속성을 읽어 정했다. 얹는 바닥은 모두 걸을 수 있고 가장자리도 길을 막지 않는다.
 SETS = {
-    0: ("Badlands", "Water", "Dirt", ("Grass", "Mud", "Rocky Ground", "Asphalt")),
-    1: ("Space", "Space", "Platform", ("Plating", "Solar Array", "Rusty Pit", "Low Platform", "Dark Platform")),
-    3: ("Ash", "Magma", "Dirt", ("Shale", "Broken Rock", "Lava")),
-    4: ("Jungle", "Water", "Dirt", ("Jungle", "Mud", "Rocky Ground", "Ruins")),
-    5: ("Desert", "Tar", "Dirt", ("Sand Dunes", "Rocky Ground", "Dried Mud", "Crags")),
-    6: ("Ice", "Water", "Snow", ("Dirt", "Ice", "Moguls", "Rocky Snow")),
-    7: ("Twilight", "Water", "Dirt", ("Crushed Rock", "Mud", "Flagstones", "Crevices")),
+    0: ("Badlands", "Water", "Dirt", {"Grass": (1, "누런 풀"), "Mud": (1, "검은 진흙"), "Asphalt": (1, "검은 포장"), "Rocky Ground": (0, "잔돌")}),
+    1: ("Space", "Space", "Platform", {"Plating": (1, "밝은 철판"), "Dark Platform": (1, "짙은 철판"), "Solar Array": (0, "검은 격자")}),
+    3: ("Ash", "Magma", "Dirt", {"Shale": (0, "푸른 회색 자갈"), "Broken Rock": (0, "붉은 자갈"), "Lava": (0, "붉게 갈라진 땅")}),
+    4: ("Jungle", "Water", "Dirt", {"Jungle": (1, "짙은 풀"), "Mud": (1, "검은 진흙"), "Ruins": (0, "밝은 돌바닥"), "Rocky Ground": (0, "잔돌")}),
+    5: ("Desert", "Tar", "Dirt", {"Sand Dunes": (1, "노란 모래"), "Dried Mud": (1, "짙은 흙"), "Crags": (0, "붉은 자갈"), "Rocky Ground": (0, "잔돌")}),
+    6: ("Ice", "Water", "Snow", {"Dirt": (1, "맨흙"), "Grass": (1, "풀. 둘레에 맨흙이 깔린다"), "Moguls": (1, "눈 물결"), "Rocky Snow": (0, "잔돌")}),
+    7: ("Twilight", "Water", "Dirt", {"Crushed Rock": (1, "회색 자갈"), "Mud": (1, "검은 진흙"), "Flagstones": (1, "검푸른 돌바닥"), "Crevices": (0, "갈라진 틈")}),
 }
+# 섬 바닥에 얹으면 가장자리가 길을 막아 쓰지 않는 것
+RIMS = {0: "High Dirt, High Grass, Structure", 1: "Low Platform, Rusty Pit, High Platform, High Plating, Elevated Catwalk", 3: "High Dirt, High Lava, High Shale",
+        4: "Raised Jungle, Temple, High 로 시작하는 것", 5: "Sandy Sunken Pit, Compound, High 로 시작하는 것", 6: "Ice, Outpost, High 로 시작하는 것",
+        7: "Sunken Ground, Basilica, High 로 시작하는 것"}
 SIZES = (64, 96, 128, 192, 256)
 
 
@@ -78,10 +83,12 @@ def places(d: dict):
     yield "room", d["room"]
 
 
-def buildings(spot: dict) -> list:
-    """건물이 서는 2x2 자리의 왼쪽 위. 지을 수 있는 바닥이어야 한다."""
-    out = [p for k in ("guns", "nests") for p, _ in placed(spot.get(k, []))]
-    return out + [p for k in ("build",) for p in spot.get(k, [])]
+def buildings(spot: dict, d: dict) -> list[tuple]:
+    """건물이 서는 자리 (x, y, 너비, 높이). 지을 수 있는 바닥이어야 한다."""
+    if "kind" not in spot:
+        return [(*at, *missions.FOOT[name]) for name, _p, at in missions.halls(d) if at]
+    key = {"raid": "guns", "recall": "nests"}.get(spot.get("kind"))
+    return [(*p, 2, 2) for p, _ in placed(spot[key])] if key else []
 
 
 def paint(cli, d: dict) -> None:
@@ -93,7 +100,7 @@ def paint(cli, d: dict) -> None:
     for name, spot in places(d):
         ox, oy = spot["at"]
         cw, ch = spot["size"]
-        solid = buildings(spot)
+        solid = buildings(spot, d)
         soft = spot.get("ground", d["map"]["ground"])
         for x in range(max(0, ox), min(w, ox + cw)):
             for y in range(max(1, oy), min(h, oy + ch)):
@@ -103,10 +110,13 @@ def paint(cli, d: dict) -> None:
                 if not core(spot["land"], lx, ly, v):
                     continue
                 strokes.setdefault(ground, []).append((x, y, ids[ground], 1))
-                if inside(spot["land"], lx, ly) < 2.6 or any(abs(lx - a - 1) < 5 and abs(ly - b - 1) < 3.5 for a, b in solid):
-                    continue                 # 물가와 건물 둘레는 맨바닥으로 둔다
+                if inside(spot["land"], lx, ly) < 2.6:
+                    continue                 # 물가는 맨바닥으로 둔다
+                firm = any(abs(lx - a - aw / 2) < aw / 2 + 5 and abs(ly - b - bh / 2) < bh / 2 + 3 for a, b, aw, bh in solid)
                 level = wave(x * .55 + 9, y * .8, seed + 1)
                 for i, (terrain, low) in enumerate(soft):
+                    if firm and not _soft[terrain][0]:
+                        continue             # 건물 둘레에는 지을 수 있는 바닥만
                     if (level if i % 2 == 0 else -level) > low:
                         strokes.setdefault(terrain, []).append((x, y, ids[terrain], 1))
                         break
@@ -203,30 +213,44 @@ def check(cli, scmap, d: dict) -> list[str]:
     label = islands([list(row) for row in scmap.walk_grid(cli, tileset, 0, 0, w, h)])
     props, tiles = scmap.tileset_tiles(cli, tileset), cli.tiles(0, 0, w, h)
     bad, owner = [], {}
+    path = {n: n if n == "room" else f"missions[{n}]" for n, _ in places(d)}
 
     def at(o, p):
         return label[int((o[1] + p[1]) * 4 + 2)][int((o[0] + p[0]) * 4 + 2)]
     for name, spot in places(d):
         ox, oy = spot["at"]
-        for bx, by in buildings(spot):
-            if not all(props[tiles[oy + by + j][ox + bx + i]][2] for i in (0, 1) for j in (0, 1)):
-                bad.append(f"{name}: ({bx}, {by}) 에는 건물을 지을 수 없습니다. 섬 안쪽으로 3타일쯤 옮기거나 land 를 넓히세요")
+        for bx, by, bw, bh in buildings(spot, d):
+            if not all(props[tiles[oy + by + j][ox + bx + i]][2] for i in range(bw) for j in range(bh)):
+                bad.append(f"{path[name]}: 건물 자리 ({bx}, {by}) 에는 건물을 지을 수 없습니다. 섬 안쪽으로 3타일쯤 옮기거나 land 를 넓히세요")
+        for key, half in [("start", (2, 1))] + [(k, (1, 1)) for k in ("den", "gates")] if spot.get("kind") not in (None, "ace", "raid") else []:
+            for px, py in placed(spot[key]) and [p for p, _ in placed(spot[key])] if isinstance(spot.get(key, [0])[0], list) else [spot[key]] if key in spot else []:
+                wet = [1 for i in range(-half[0], half[0] + 1) for j in (-1, 0, 1) if not at(spot["at"], (px + i, py + j))]
+                if wet:
+                    bad.append(f"{path[name]}.{key}: ({px}, {py}) 둘레 {half[0] * 2 + 1}x3 타일 가운데 {len(wet)}타일이 물입니다. 유닛이 여럿 나오는 곳이니 물가에서 3타일 넘게 안쪽으로 옮기세요")
         joined, solid = spots(spot)
         home = at(spot["at"], joined[0]) if joined else 0
         for p in joined:
             if not at(spot["at"], p) or at(spot["at"], p) != home:
-                bad.append(f"{name}: {p[:2]} 이 물 위거나 시작 자리와 끊겼습니다. land 에 길 도형 [\"r\", 3, ...] 을 놓아 이으세요")
+                bad.append(f"{path[name]}.land: {p[:2]} 이 물 위거나 시작 자리와 끊겼습니다. land 에 길 도형 [\"r\", 3, ...] 을 놓아 이으세요")
         for p in solid:
             if not at(spot["at"], p):
-                bad.append(f"{name}: {p[:2]} 이 물 위입니다. 자리를 옮기거나 그 밑에 땅을 놓으세요")
+                bad.append(f"{path[name]}.land: {p[:2]} 이 물 위입니다. 자리를 옮기거나 그 밑에 땅을 놓으세요")
         here = {label[y][x] for y in range(oy * 4, min(h, oy + spot["size"][1]) * 4) for x in range(ox * 4, min(w, ox + spot["size"][0]) * 4)} - {0}
         for lab in here:
             if owner.setdefault(lab, name) != name:
-                bad.append(f"{name} 과 {owner[lab]} 이 땅으로 이어졌습니다. 두 섬의 at 을 3타일 넘게 띄우세요")
+                bad.append(f"{path[name]}.at: {owner[lab]} 과 땅으로 이어졌습니다. 땅 도형끼리 7타일 넘게 띄우세요(해안이 양쪽으로 3타일쯤 번집니다)")
+        if spot.get("kind") == "towers":
+            (ax, ay), (bx, by) = spot["route"]
+            line = [(ax + (bx - ax) * i / 12, ay + (by - ay) * i / 12) for i in range(13)]
+            near = [(x, y) for x in range(ox, ox + spot["size"][0]) for y in range(oy, oy + spot["size"][1])
+                    if label[y * 4 + 2][x * 4 + 2] and min(math.hypot(x - ox - a, y - oy - b) for a, b in line) < 6]
+            free = sum(bool(props[tiles[y][x]][2]) for x, y in near) / max(1, len(near))
+            if free < .6:
+                bad.append(f"missions[{name}].ground: 길 둘레 땅에서 터렛을 지을 수 있는 곳이 {free:.0%} 뿐입니다(60% 이상). 지을 수 없는 바닥을 빼거나 문턱을 올리세요(--tilesets)")
         if spot.get("kind") == "recall":
             rooms = [at(spot["at"], (p[0] + 2, p[1] + 2)) for p, _ in placed(spot["nests"])] + [home]
             if len(set(rooms)) != len(rooms):
-                bad.append(f"{name}: 방끼리 걸어서 이어집니다. 리콜 없이도 풀리니 물로 갈라 놓으세요")
+                bad.append(f"{path[name]}.land: 방끼리 걸어서 이어집니다. 리콜 없이도 풀리니 물로 갈라 놓으세요")
     return bad + looks(scmap, d, tiles, label)
 
 
@@ -235,6 +259,7 @@ def looks(scmap, d: dict, tiles, label) -> list[str]:
     bad, name = [], scmap.group_terrain_name(d["map"]["tileset"])
     ground = SETS[d["map"]["tileset"]][2]
     for who, spot in places(d):
+        path = who if who == "room" else f"missions[{who}]"
         (ox, oy), (cw, ch) = spot["at"], spot["size"]
         land = [(x, y) for y in range(oy, oy + ch) for x in range(ox, ox + cw) if label[y * 4 + 2][x * 4 + 2]]
         if not land:
@@ -242,8 +267,8 @@ def looks(scmap, d: dict, tiles, label) -> list[str]:
         xs, ys = [p[0] for p in land], [p[1] for p in land]
         full = len(land) / ((max(xs) - min(xs) + 1) * (max(ys) - min(ys) + 1))
         if full > .93:
-            bad.append(f"{who}: 섬이 네모에 가깝습니다(둘레 상자의 {full:.0%}). land 를 타원과 길 두세 개로 나눠 그리세요")
+            bad.append(f"{path}.land: 섬이 네모에 가깝습니다(둘레 상자의 {full:.0%}). land 를 타원과 길 두세 개로 나눠 그리세요")
         soft = sum(name.get(tiles[y][x] >> 4) != ground for x, y in land) / len(land)
         if len(land) > 300 and soft < .12:
-            bad.append(f"{who}: 바닥이 한 가지뿐입니다(다른 바닥 {soft:.0%}). ground 의 문턱을 낮추거나 바닥을 더하세요")
+            bad.append(f"{path}.ground: 바닥이 한 가지뿐입니다(다른 바닥 {soft:.0%}). ground 의 문턱을 낮추거나 바닥을 더하세요")
     return bad

@@ -31,7 +31,7 @@ SPEC = {
         "numbers": {"quiet": (18, 80, "가시가 쉬는 바퀴"), "up": (8, 40, "가시가 나와 있는 바퀴"), "spikes": (2, 12, "한 번에 나오는 가시 수")}},
     "chase": {
         "what": "다가가면 달아나는 빠른 적 하나를 몰아서 잡는다",
-        "trick": "달아날 곳을 미리 막거나 구석으로 몬다. 따라만 가면 못 잡는다",
+        "trick": "혼자 붙으면 총에 맞아 죽는다. 다 같이 붙어 지나갈 때 때린다. 요령이 쉬워 앞쪽 몸풀기로만 쓴다",
         "roles": {"hero": ({"flyer": False, "min_ground_damage": 1}, "빠른 지상 유닛"),
                   "target": ({"flyer": False, "min_ground_range": 96}, "달아나며 쏘는 적")},
         "spots": {"den": (1, "적이 처음 있는 곳"), "runs": (4, "달아날 곳. 4~8")},
@@ -116,9 +116,20 @@ SPEC = {
         "spots": {"gates": (1, "적이 나오는 곳. 1~4")},
         "numbers": {"total": (5, 80, "모두 떨굴 수"), "alive": (1, 10, "동시에 떠 있는 수")}},
 }
+# 종류마다 어렵고 쉬움을 바꾸는 칸, 걸리는 시간을 바꾸는 칸. 거절할 때 어디를 고칠지 알려 준다.
+KNOBS = {
+    "barrage": ("guns, period, stats 의 hero.hp", "target_hp"), "bait": ("spikes, up, stats 의 hero.hp", "eggs 의 수, quiet"),
+    "chase": ("target_hp, squad, stats 의 hero.hp", "target_hp, near"), "unseen": ("count, squad, stats 의 hero.hp", "foe_hp, count"),
+    "bomber": ("drop, near, squad, stats 의 hero.hp", "boss_hp"), "kite": ("count, waves, land(크게 돌 고리), stats 의 hero.hp", "count, waves"),
+    "raid": ("relief 의 count, target_hp, squad, stats 의 hero.hp", "target_hp, guns 의 수"), "storm": ("count, squad, odds", "count, stats 의 foe.hp"),
+    "minelay": ("count, stats 의 foe.hp", "count"), "towers": ("guards, strike, stats 의 터렛 hp", "boss_hp"),
+    "brood": ("count, wave, shield, stats 의 hero.hp", "boss_hp, cap"), "recall": ("count, warn, target_hp", "target_hp, gap"),
+    "ace": ("alive, stats 의 hero.hp", "total"),
+}
 # 과제에 꼭 필요한 기술과 생산. 방마다 사람이 지어 두는 건물은 room.build 에 놓는다.
 TECHS = {"storm": (19,), "minelay": (3,), "recall": (21,), "unseen": (34,), "brood": (32,)}
 BUILDINGS = {"towers": "Terran Engineering Bay", "raid": "Zerg Greater Spire"}
+FOOT = {"Terran Engineering Bay": (4, 3), "Zerg Greater Spire": (2, 2)}
 MORPHS = ("Zerg Guardian", "Zerg Devourer")
 LURKER, LURKER_EGG, COCOON = "Zerg Lurker", "Lurker Egg", "Mutalisk Cocoon"
 MINE, TURRET = "Spider Mine", "Terran Missile Turret"
@@ -246,8 +257,10 @@ class Mission:
         self.tick(self.follow(SYSTEM, "target", "near"), *r.shuffle(3))
         close = f'Bring("{TEAM}", "{self.u["hero"]}", "{self.at("near")}", At least, 1)'
         for k in range(8):
-            r.sys(self.F + [r.is_("m1", 0), close, *r.pick(3, k)],
-                  [self.order("target", "near", f"run{k % len(m['runs']) + 1}", "move"), r.set_("m1", 999)])
+            for step in (0, 1):              # 이미 그 자리에 있으면 다음 자리로 간다
+                run = f"run{(k + step) % len(m['runs']) + 1}"
+                r.sys(self.F + [r.is_("m1", 0), close, *r.pick(3, k), f'Bring("{SYSTEM}", "{self.u["target"]}", "{self.at(run)}", At most, 0)'],
+                      [self.order("target", "near", run, "move"), r.set_("m1", 999)])
         r.by_party(self.F + [r.is_("m1", 999)], m["flee"], lambda c: [r.set_("m1", c)])
         r.sys(self.F + [r.is_("m1", 0)], [self.order("target", "near", "near", "patrol"), r.set_("m1", 4)])
         return [self.few("target")]
@@ -377,6 +390,13 @@ class Mission:
             r.sys(self.F + size + [r.var("m1", "At least", total)], [r.set_("m3", 1)])
         self.rush(12)
         return [self.few("foe"), r.is_("m3", 1), r.is_("m2", 0)]
+
+
+def halls(d: dict) -> list[tuple[str, int, list]]:
+    """기술 방에 미리 짓는 요구 건물: (건물, 주인, 자리). 자리가 모자라면 None 이다."""
+    need = dict.fromkeys(BUILDINGS[m["kind"]] for m in d["missions"] if m["kind"] in BUILDINGS and (m["kind"] != "raid" or m.get("morph")))
+    slots = iter(d["room"].get("build", []))
+    return [(name, p, next(slots, None)) for name in need for p in range(1, d["players"] + 1)]
 
 
 def placed(spots) -> list[tuple[list, int]]:

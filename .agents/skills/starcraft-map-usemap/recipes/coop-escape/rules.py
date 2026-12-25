@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import math
 import re
 
 SYSTEM, PROPS, TEAM, ME = "Player 8", "Player 7", "Force 1", "Current Player"
@@ -51,6 +52,16 @@ def scale(value, players: int) -> list[int]:
         return [int(value)] * players
     low, high = value
     return [round(low + (high - low) * i / max(1, players - 1)) for i in range(players)]
+
+
+def squad(mission: dict, players: int) -> list[int]:
+    """한 사람이 받는 유닛 수. [혼자, 모두] 면 적이 느는 만큼 합도 늘게 나눠 받고, 절반 넘게 모이면 모두일 때와 같다."""
+    value = mission.get("squad", 1)
+    if isinstance(value, int):
+        return [value] * players
+    alone, all_ = value
+    grow = (all_ * players - alone) / max(1, players - 1)
+    return [max(all_, math.ceil((alone + grow * i) / (i + 1))) if i == 0 or (i + 1) * 2 <= players else all_ for i in range(players)]
 
 
 class Rules:
@@ -110,7 +121,7 @@ class Rules:
 
     def by_party(self, conds, value, make, add=None, **kw):
         """사람 수마다 다른 수를 쓰는 트리거. 같은 수는 한 트리거로 묶는다. add 가 없으면 P8 이 돈다."""
-        counts, p = self.scale(value), 1
+        counts, p = value if isinstance(value, tuple) else self.scale(value), 1
         while p <= len(counts):
             q = p
             while q < len(counts) and counts[q] == counts[p - 1]:
@@ -179,7 +190,7 @@ class Rules:
         """섬에 들어설 때 사람마다 유닛을 받고 할 일을 듣는다."""
         hero, start = m["units"]["hero"], f"s{n} start"
         here = [self.is_("phase", SPAWN), self.is_("stage", n)]
-        self.by_party(here, m.get("squad", 1), lambda c: [f'Create Unit("{ME}", "{hero}", {c}, "{start}")'], self.people_)
+        self.by_party(here, tuple(squad(m, len(self.people))), lambda c: [f'Create Unit("{ME}", "{hero}", {c}, "{start}")'], self.people_)
         self.people_(here, [f'Set Score("{ME}", Set To, 0, Kills)',
                       self.text("stage", mission=m, number=n), self.wav("enter"), f'Center View("{start}")'])
 
