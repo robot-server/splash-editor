@@ -1,0 +1,43 @@
+{
+  "_": "역할마다 쓸 수 있는 유닛과 한국어 이름. 여기 없는 유닛은 why 의 까닭으로 막는다.",
+  "allowed": {
+    "runner":  {"Zerg Zergling": "저글링", "Protoss Dragoon": "드라군", "Terran Goliath": "골리앗", "Devouring One (Zergling)": "데버링 원"},
+    "crew":    {"Terran Civilian": "시민", "Protoss High Templar": "하이템플러", "Terran Medic": "메딕"},
+    "kiter":   {"Terran Vulture": "벌처", "Jim Raynor (Vulture)": "짐 레이너", "Protoss Dragoon": "드라군", "Fenix (Dragoon)": "피닉스"},
+    "sneak":   {"Terran Ghost": "고스트", "Sarah Kerrigan (Ghost)": "케리건", "Samir Duran (Ghost)": "듀란"},
+    "holder":  {"Terran Marine": "마린", "Terran Firebat": "파이어뱃", "Terran Goliath": "골리앗", "Protoss Dragoon": "드라군"},
+    "bait":    {"Devouring One (Zergling)": "데버링 원", "Terran Vulture": "벌처", "Jim Raynor (Vulture)": "짐 레이너"},
+    "caster":  {"Zerg Defiler": "디파일러", "Unclean One (Defiler)": "언클린 원"},
+    "gunner":  {"Zerg Hydralisk": "히드라", "Hunter Killer (Hydralisk)": "헌터 킬러"},
+    "ferry":   {"Protoss Shuttle": "셔틀", "Terran Dropship": "드랍십"},
+    "brute":   {"Protoss Zealot": "질럿", "Terran Firebat": "파이어뱃"},
+    "swarm":   {"Zerg Zergling": "저글링", "Protoss Zealot": "질럿"},
+    "beast":   {"Zerg Ultralisk": "울트라리스크", "Torrasque (Ultralisk)": "토라스크"},
+    "guard":   {"Zerg Sunken Colony": "성큰"},
+    "sensor":  {"Zerg Spore Colony": "스포어"},
+    "battery": {"Protoss Photon Cannon": "포토캐논"},
+    "marker":  {"Zerg Scourge": "스커지"},
+    "guide":   {"Protoss Corsair": "커세어", "Protoss Scout": "스카웃", "Terran Wraith": "레이스"},
+    "radio":   {"Jim Raynor (Marine)": "짐 레이너", "Terran Medic": "메딕"}
+  },
+  "why": {
+    "runner": "마인·건설 같은 버튼이 없고 표시가 뜬 뒤 1.2초 안에 옆 칸으로 옮길 만큼 빨라야 합니다",
+    "crew": "공격하지 않고 수송선에 한 칸으로 타는 유닛이어야 합니다",
+    "kiter": "적보다 빠르고 멀리서 쏘는 땅 유닛이어야 합니다",
+    "sneak": "스스로 클로킹하는 땅 유닛은 고스트류뿐입니다",
+    "holder": "마법 없이 혼자 싸우는 땅 유닛이어야 합니다",
+    "bait": "쫓아오는 적보다 빠른 땅 유닛이어야 합니다",
+    "caster": "다크스웜과 컨슘을 쓰는 유닛은 디파일러류뿐입니다",
+    "gunner": "컨슘할 수 있는 저그 지상 유닛이면서 스웜 안에서 밖을 쏠 수 있어야 합니다",
+    "ferry": "땅 유닛을 태우는 수송선이어야 합니다. 오버로드는 업그레이드가 있어야 태웁니다",
+    "brute": "붙어서 때리는 땅 유닛이고 kiter 보다 느려야 합니다",
+    "swarm": "작고 빨리 달려드는 땅 유닛이어야 합니다",
+    "beast": "한 마리만 와도 무서운 큰 근접 유닛이고 bait 보다 느려야 합니다",
+    "guard": "움직이지 않고 땅만 때리며, 클로킹은 못 보는 건물이 성큰뿐입니다",
+    "sensor": "클로킹을 보면서 땅은 못 때리고, 수송선도 쏘는 건물이어야 합니다",
+    "battery": "땅을 멀리서 때리고 다크스웜에 막히는 건물이어야 합니다",
+    "marker": "죽을 때 터지는 모습이 분명한 작은 공중 유닛이 스커지입니다",
+    "guide": "발판 위에 떠서 잘 보이는 공중 유닛이어야 합니다",
+    "radio": "버튼이 없는 땅 유닛이어야 합니다"
+  }
+}

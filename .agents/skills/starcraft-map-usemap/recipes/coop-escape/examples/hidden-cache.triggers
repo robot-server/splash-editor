@@ -1,0 +1,25 @@
+//-----------------------------------------------------------------//
+// 선착장 안쪽에 무전병을 데려가면 보급 +2. 모두 합쳐 한 번만 준다.
+// 자리(cache)와 눈에 띄는 유닛은 hidden-cache.json 에 있다. 빈 칸 spare1 로 한 번만 돌게 잠근다.
+
+Trigger({{people}}){
+Conditions:
+	Deaths({{spare1}}, Exactly, 0);
+	Deaths({{phase}}, Exactly, {{FIGHT}});
+	Bring("Current Player", {{unit:radio}}, "cache", At least, 1);
+
+Actions:
+	Set Deaths({{spare1}}, Set To, 1);
+	Set Deaths({{supply}}, Add, 2);
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+Trigger({{people}}){
+Conditions:
+	Deaths({{spare1}}, Exactly, 1);
+
+Actions:
+	Display Text Message(Always Display, "숨겨 둔 보급을 찾았습니다. 보급 +2");
+}
