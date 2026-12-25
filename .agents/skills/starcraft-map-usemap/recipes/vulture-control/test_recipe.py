@@ -282,6 +282,11 @@ class Units(unittest.TestCase):
             self.assertEqual({built_in[u] for u in opened}, placed, row["name"])
         self.assertGreater(seen, 10)
 
+    def test_hero_vulture_gets_speed(self):
+        course = recipe.apply_units(COURSE, ["player=Jim Raynor (Vulture)"])
+        opened = recipe.open_upgrades(course, recipe.resolve(course, STATS), STATS)
+        self.assertIn(recipe.THRUSTERS, opened)
+
     def test_short_course_opens_only_affordable_levels(self):
         for stages, want in ((8, 5), (3, 2), (2, 1)):
             course = dict(COURSE, stages=COURSE["stages"][:stages])

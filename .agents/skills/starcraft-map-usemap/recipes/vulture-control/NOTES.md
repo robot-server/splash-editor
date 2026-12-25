@@ -79,9 +79,9 @@ python3 test_recipe.py                 # 자체 검사 (약 35초). 뒤에 Flow,
 
 강화값은 이 맵에 맞게 단계마다 받는 미네랄 하나로 정했다. 단계 수가 적어 끝까지 살 수 없는 만큼은
 열지 않는다. 과학 시설은 강화 2단계부터 필요해서 놓았고 최대가 1단계면 빠진다. 머신샵은 벌처일 때만
-공장 없이 혼자 둔다. 영웅 벌처는 속업이 듣는다는 근거를 찾지 못해 머신샵과 속업을 뺀다
-([BWAPI 표](https://raw.githubusercontent.com/bwapi/bwapi/main/bwapi/BWAPILIB/Source/UpgradeType.cpp)에는
-일반 벌처만 있다).
+공장 없이 혼자 둔다. 레이너 벌처도 속업이 들으므로 똑같이 놓는다
+([OpenBW](https://github.com/OpenBW/openbw/blob/master/bwgame.h) 의 `update_unit_speed_upgrades`).
+BWAPI 의 쓰는 유닛 표에는 일반 벌처만 있지만, 그 표는 속도 계산이 아니라 안내 자료다.
 
 ## 승산
 

@@ -21,8 +21,8 @@ OVERLORD = "42"
 MULT = {1: (.5, .75, 1.), 2: (1., .5, .25), 3: (1., 1., 1.), 4: (1., 1., 1.)}
 RADIUS = {0: 14, 1: 9, 2: 14, 3: 18}   # 덩치별 대략의 반지름(픽셀)
 THRUSTER = 1.5
-# 속업이 듣는 유닛. 영웅 벌처는 BWAPI 의 쓰는 유닛 표에 없어서 넣지 않는다.
-SPEED_UNITS = {"Terran Vulture"}
+# 속업이 듣는 유닛. OpenBW 의 update_unit_speed_upgrades 가 둘을 함께 다룬다.
+SPEED_UNITS = {"Terran Vulture", "Jim Raynor (Vulture)"}
 
 
 def name_is_cloaked(name: str) -> bool:
