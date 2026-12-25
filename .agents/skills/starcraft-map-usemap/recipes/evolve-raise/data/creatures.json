@@ -1,0 +1,30 @@
+{
+  "prey": [
+    {"id": "plankton", "unit": "Scantid (Desert)", "hp": 6, "armor": 0,
+     "count": [12, 24, 36, 48], "every": 2.0,
+     "spots": [[24, 80], [66, 87], [40, 76], [72, 80], [31, 86], [56, 76], [32, 80], [64, 81]]},
+    {"id": "tadpole", "unit": "Zerg Broodling", "hp": 30, "armor": 0, "damage": 3,
+     "count": [6, 12, 18, 24], "every": 4.0,
+     "spots": [[24, 52], [62, 50], [36, 50], [72, 51], [42, 57], [55, 58]]},
+    {"id": "grub", "unit": "Zerg Defiler", "hp": 300, "armor": 0,
+     "count": [2, 4, 6, 8], "every": 20,
+     "spots": [[18, 20], [78, 20], [32, 14], [64, 14]]}
+  ],
+  "hunters": [
+    {"id": "pincer", "unit": "Zerg Drone", "hp": 80, "shields": 0, "armor": 0, "damage": 12,
+     "count": [1, 1, 2, 2], "every": 45,
+     "route": [[70, 65], [80, 76], [64, 73], [48, 72], [32, 73], [16, 76], [26, 65], [36, 58], [60, 58]]},
+    {"id": "viper", "unit": "Hunter Killer (Hydralisk)", "hp": 400, "shields": 0, "armor": 0, "damage": 18,
+     "count": [1, 1, 2, 2], "every": 50,
+     "route": [[30, 48], [48, 41], [68, 50], [48, 58]]},
+    {"id": "bat", "unit": "Zerg Mutalisk", "hp": 180, "shields": 0, "armor": 0, "damage": 12,
+     "count": [1, 1, 2, 2], "every": 50,
+     "route": [[20, 50], [48, 56], [76, 48], [48, 34]]},
+    {"id": "centipede", "unit": "Warbringer (Reaver)", "hp": 900, "shields": 0, "armor": 2, "damage": 150,
+     "count": [2, 2, 3, 3], "every": 80,
+     "route": [[24, 18], [38, 25], [60, 26], [74, 18]]}
+  ],
+  "boss": {"id": "king", "unit": "Tassadar/Zeratul (Archon)", "hp": 24000, "armor": 12, "damage": 90,
+           "percent": [32, 62, 75, 92], "den": [48, 10],
+           "route": [[60, 14], [78, 22], [80, 36], [70, 50], [70, 65], [60, 74], [48, 82]]}
+}

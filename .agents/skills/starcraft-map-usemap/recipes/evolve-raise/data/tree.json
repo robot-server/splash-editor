@@ -1,0 +1,21 @@
+[
+  {"id": "cell", "unit": "Zerg Hydralisk", "stage": 1, "hides": true, "hp": 12, "shields": 0, "armor": 0, "damage": 4},
+
+  {"id": "lizard", "unit": "Zerg Zergling", "stage": 2, "hides": true, "gives": 3, "limit": 6, "needs": {"cell": 4}, "food": 6,
+   "pad": [38, 85], "hp": 45, "shields": 0, "armor": 0, "damage": 6},
+  {"id": "spider", "unit": "Protoss Dragoon", "stage": 2, "gives": 1, "limit": 2, "needs": {"cell": 4}, "food": 6,
+   "pad": [58, 85], "hp": 90, "shields": 40, "armor": 0, "damage": 26},
+
+  {"id": "wolf", "unit": "Devouring One (Zergling)", "stage": 3, "gives": 3, "limit": 6, "needs": {"lizard": 3}, "food": 30,
+   "pad": [24, 45], "hp": 130, "shields": 0, "armor": 1, "damage": 22},
+  {"id": "rhino", "unit": "Zerg Ultralisk", "stage": 3, "gives": 1, "limit": 2, "needs": {"lizard": 3}, "food": 40,
+   "pad": [36, 44], "hp": 900, "shields": 0, "armor": 3, "damage": 40},
+  {"id": "venom", "unit": "Fenix (Dragoon)", "stage": 3, "gives": 1, "limit": 2, "needs": {"spider": 1}, "food": 35,
+   "pad": [60, 44], "hp": 240, "shields": 120, "armor": 1, "damage": 70},
+  {"id": "jelly", "unit": "Protoss Archon", "stage": 3, "gives": 1, "limit": 2, "needs": {"spider": 1}, "food": 35,
+   "pad": [71, 45], "hp": 60, "shields": 400, "armor": 0, "damage": 45},
+
+  {"id": "mammoth", "unit": "Torrasque (Ultralisk)", "stage": 4, "gives": 1, "limit": 3, "food": 150,
+   "needs_two": {"wolf": 3, "rhino": 1, "venom": 1, "jelly": 1},
+   "pad": [48, 25], "hp": 3200, "shields": 0, "armor": 5, "damage": 150}
+]
