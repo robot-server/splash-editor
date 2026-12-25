@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import os
 import re
@@ -17,6 +19,7 @@ import unittest
 import quality
 import recipe
 import scmap
+import spec
 
 ME = "Current Player"
 STATS = recipe.unit_stats()
@@ -448,16 +451,56 @@ class Designs(unittest.TestCase):
         d = recipe.apply_units(load(), list(units))
         if change:
             change(d)
+        spec.check_format(d)
         ground = recipe.load_land(d, os.path.join(EXAMPLES, "swamp"))
         if land:
             old = ground.land
             ground.land = lambda x, y: land(x, y, old)
         with self.assertRaises(ValueError) as c:
-            recipe.check_design(d, STATS)
-            quality.check_ground(d, ground)
-            if play:
-                quality.check_play(d, ground, STATS)
+            quality.inspect(d, "", STATS, play, ground)
         self.assertRegex(str(c.exception), words)
+        return str(c.exception)
+
+    def test_format(self):
+        """빠진 칸, 모르는 칸, 틀린 종류를 한 번에 알려 준다."""
+        d = load()
+        d["wild"][0]["hp"] = 99
+        d["cell"]["clones"] = "5"
+        del d["lines"][0]["stages"][1]["damage"]
+        with self.assertRaises(spec.Faults) as c:
+            spec.check_format(d)
+        for words in ("wild[0].hp: 야생에는 능력치를 따로", "cell.clones: 1~50", "lines[0].stages[1].damage: 빠졌습니다"):
+            self.assertIn(words, str(c.exception))
+
+    def test_notes_have_the_format(self):
+        with open(os.path.join(recipe.HERE, "NOTES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        self.assertIn(spec.table(), notes, "python3 spec.py 로 표를 다시 뽑아 NOTES.md 에 넣으세요")
+        for void, rims, build, walk in recipe.terrain.FLOORS.values():
+            for name in (void, *rims, *build, *walk):
+                self.assertIn(name, notes)
+
+    def test_every_fault_at_once(self):
+        """규칙, 유닛, 글, 지형이 함께 틀려도 하나가 다른 것을 가리지 않는다."""
+        def broken(d):
+            d["prices"]["breed"], d["theme"]["win"], d["spring"] = 90, "", [50, 45]
+            d["boss"]["unit"] = "Zerg Ultralisk"
+        text = self.refuse("고칠 것이", broken)
+        for words in ("[규칙]", "[유닛]", "[글]", "[지형]", "prices:", "boss.unit", "theme.win", "spring:"):
+            self.assertIn(words, text)
+
+    def test_one_body_for_one_unit(self):
+        """유닛 능력치는 종류마다, 피해는 무기마다 맵에 하나뿐이다."""
+        self.refuse(r"boss\.unit.*이미 씁니다.*hp 260/11000", lambda d: d["boss"].update(unit="Zerg Ultralisk"))
+        self.refuse(r"boss\.guards.*이미 씁니다", lambda d: d["boss"]["guards"].update(unit="Zerg Zergling"))
+        self.refuse("같은 무기", lambda d: (d["boss"].update(unit="Tassadar (Templar)"),
+                                       d["boss"]["guards"].update(unit="Aldaris (Templar)")))
+        self.refuse("게임 기본 피해", lambda d: d["plankton"].update(unit="Hunter Killer (Hydralisk)"))
+        self.refuse("죽음 수에 값을", lambda d: d["boss"]["guards"].update(unit="Protoss Photon Cannon"))
+
+    def test_uneven_pace(self):
+        self.refuse(r"prices\.evolve\[1\].*걸립니다", lambda d: (d["prices"].update(evolve=[22, 400], fuse=401),
+                                                          d["boss"].update(hp=6000)), play=True)
 
     def test_nothing_without_a_design(self):
         self.assertEqual(recipe.main(["x.scx"]), 2)
@@ -512,7 +555,7 @@ class Designs(unittest.TestCase):
             self.refuse(why, units=[pair])
 
     def test_bad_words(self):
-        self.refuse("빈 글.*win", lambda d: d["theme"].update(win=""))
+        self.refuse("theme.win: 빈 글", lambda d: d["theme"].update(win=""))
         self.refuse("모르는 칸", lambda d: d["theme"].update(win="{bosss|을} 잡았습니다"))
         self.refuse("너무 깁니다", lambda d: d["theme"].update(win="가" * 300))
         self.refuse("괄호", lambda d: d["theme"].update(win="왕을(를) 잡았습니다"))
@@ -563,6 +606,26 @@ class Maps(unittest.TestCase):
             self.assertIn(word, text)
         self.assertNotIn("Protoss Dragoon", text)
         self.assertTrue(cli.roundtrip())
+        # 저장한 맵의 수치가 설계와 다르면 알아챈다
+        self.assertGreater(recipe.check_saved(cli, d, STATS), 100)
+        cli.edit("unitdef", "set", cli.path, str(STATS["Fenix (Zealot)"]["id"]), "--hp", "999")
+        with self.assertRaisesRegex(ValueError, r"lines\[1\]\.stages\[1\]\.hp: 설계는"):
+            recipe.check_saved(cli, d, STATS)
+
+    def test_look_at_a_refused_design(self):
+        """거절된 설계도 지형은 볼 수 있다. 진짜 맵은 안 나온다."""
+        path, out = os.path.join(self.dir.name, "d.json"), os.path.join(self.dir.name, "m.scx")
+        d = load()
+        d["terrain"], d["boss"]["unit"] = os.path.join(EXAMPLES, "swamp", "land.py"), "Zerg Ultralisk"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(recipe.main(["--design", path, out, "--look", out]), 1)
+        self.assertFalse(os.path.exists(out))
+        cli = scmap.Cli(out[:-4] + ".DO-NOT-USE.scx")
+        self.assertIn("DO-NOT-USE", said.getvalue())
+        self.assertGreater(len(cli.units()), 50)
+        self.assertNotIn("Set Deaths", cli.trigger_text())
 
 
 if __name__ == "__main__":

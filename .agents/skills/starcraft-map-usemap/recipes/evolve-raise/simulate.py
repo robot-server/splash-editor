@@ -391,8 +391,13 @@ class Game:
 def play(design, ground, stats, plans, games, lines=None, seed=0):
     runs = [Game(design, ground, stats, plans, seed + i, lines).run() for i in range(games)]
     won = [r for r in runs if r["end"] == "win"]
-    times = [r["time"] / 60 for r in (won or runs)]
-    return {"win": len(won) / games, "lose": sum(r["end"] == "lose" for r in runs) / games,
+    times, top = [r["time"] / 60 for r in (won or runs)], len(recipe.forms(design)) // len(design["lines"])
+    steps = []                                 # 새끼가 될 때까지, 단계마다, 마지막 단계에서 끝까지 걸린 시간
+    for r in won or runs:
+        marks = [0, *(r["log"].get(s, r["time"]) for s in range(1, top + 1)), r["time"]]
+        steps.append([(b - a) / 60 for a, b in zip(marks, marks[1:])])
+    return {"steps": [statistics.median(s) for s in zip(*steps)],
+            "win": len(won) / games, "lose": sum(r["end"] == "lose" for r in runs) / games,
             "late": sum(r["end"] == "late" for r in runs) / games, "minutes": statistics.median(times),
             "gap": statistics.median(r["gap"] for r in runs), "falls": statistics.mean(r["falls"] for r in runs),
             "first": statistics.median([r["log"].get(1, LIMIT) for r in runs]) / 60}

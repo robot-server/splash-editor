@@ -16,6 +16,19 @@ import random
 import scmap
 
 
+# 타일셋마다: 못 걷는 바닥, 물가에 닿는 땅, 건물을 지을 수 있는 바닥, 걷기만 되는 바닥. 하나씩 칠해 놓고 타일 속성을 읽어 확인했다.
+# 높은 땅(High ...)은 절벽이 생기고 바닥에 따라 길이 끊기기도 해서 뺐다. 2번 Installation 은 지을 수 있는 바닥이 없어 대기실을 못 만든다.
+FLOORS = {
+    0: ("Water", ("Dirt",), ("Dirt", "Mud", "Grass", "Asphalt"), ("Rocky Ground",)),
+    1: ("Space", ("Platform",), ("Platform", "Dark Platform", "Plating"), ("Solar Array",)),
+    3: ("Magma", ("Dirt",), ("Dirt",), ("Lava", "Shale", "Broken Rock")),
+    4: ("Water", ("Dirt",), ("Dirt", "Mud", "Jungle"), ("Rocky Ground", "Ruins")),
+    5: ("Tar", ("Dirt",), ("Dirt", "Dried Mud", "Sand Dunes"), ("Rocky Ground", "Crags")),
+    6: ("Water", ("Snow", "Dirt"), ("Snow", "Moguls", "Dirt", "Grass"), ("Ice", "Rocky Snow")),
+    7: ("Water", ("Dirt",), ("Dirt", "Mud", "Crushed Rock", "Flagstones", "Sunken Ground"), ("Crevices",)),
+}
+
+
 def wave(x: float, y: float, seed: float = 0) -> float:
     """해안선을 흔드는 값. -1 에서 1 사이."""
     return (1.2 * math.sin(x * .41 + y * .23 + seed) + math.sin(y * .61 - x * .19 + 2 * seed)

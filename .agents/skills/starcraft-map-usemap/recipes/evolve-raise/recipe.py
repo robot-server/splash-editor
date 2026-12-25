@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
 sys.path.insert(0, HERE)
 import scmap  # noqa: E402
+import spec  # noqa: E402
 import terrain  # noqa: E402
 from scmap import CliError  # noqa: E402
 
@@ -63,6 +64,7 @@ NATIVE_TECH = {"Sarah Kerrigan (Ghost)": (1, 10), "Samir Duran (Ghost)": (1, 10)
                "Hunter Killer (Hydralisk)": (11,), "Torrasque (Ultralisk)": (11,), "Devouring One (Zergling)": (11,)}
 
 LOOPS = 12                                    # 하이퍼 트리거가 1초에 도는 바퀴 수 (Fastest, 2프레임마다)
+ROWS = 23                                     # 야생의 줄 수와 단계 수를 더해 이만큼까지. 줄마다 죽음 수 칸을 하나 쓴다
 BEAT = 48                                     # 되풀이하는 일(치료, 배회)은 이 바퀴 안에서 나눠 한다
 ENDING = 5 * LOOPS                            # 승패 글을 읽을 시간
 CHOOSE_SECONDS = 60                           # 이만큼 안 고르면 첫 자리로 정한다
@@ -193,7 +195,7 @@ def load_land(design: dict, where: str):
     spec.loader.exec_module(mod)
     lost = [k for k in ("TILESET", "SIZE", "VOID", "RIM", "land", "floor") if not hasattr(mod, k)]
     if lost:
-        raise ValueError(f"지형 파일에 없습니다: {', '.join(lost)}")
+        raise ValueError(f"{design['terrain']}: 지형 파일에 없습니다: {', '.join(lost)}. NOTES.md 의 '지형 파일' 표를 보세요")
     return mod
 
 
@@ -204,10 +206,8 @@ def forms(design: dict) -> dict[str, dict]:
     out = {}
     for k, line in enumerate(design["lines"], 1):
         steps = line["stages"] + ([line["fuse"]] if line.get("fuse") else [])
-        for s, spec in enumerate(steps):
-            if spec["id"] in out:
-                raise ValueError(f"id 가 겹칩니다: {spec['id']}")
-            out[spec["id"]] = {**spec, "line": k, "stage": s, "fused": s == len(line["stages"])}
+        for s, form in enumerate(steps):
+            out[form["id"]] = {**form, "line": k, "stage": s, "fused": s == len(line["stages"])}
     return out
 
 
@@ -215,13 +215,13 @@ def stage_count(design: dict) -> int:
     return len(design["lines"][0]["stages"])
 
 
-def body(stats: dict, spec: dict) -> str:
-    return trigger_name(find_unit(stats, spec["unit"])["name"])
+def body(stats: dict, form: dict) -> str:
+    return trigger_name(find_unit(stats, form["unit"])["name"])
 
 
-def family(stats: dict, spec: dict) -> tuple[int, int]:
+def family(stats: dict, form: dict) -> tuple[int, int]:
     """이 유닛의 방어 업그레이드와 공격 업그레이드 번호."""
-    row = find_unit(stats, spec["unit"])
+    row = find_unit(stats, form["unit"])
     by_id = {r["id"]: r for r in stats.values()}
     gun = row if row["ground_weapon"] < 130 else by_id.get(row["subunit1"], row)
     return row["armor_upgrade"], gun["ground_dmg_upgrade"]
@@ -247,7 +247,7 @@ TEXT_LIMIT = 260                              # 한 번에 띄우는 글자 수.
 
 
 def check_theme(design: dict) -> None:
-    theme, lost = design["theme"], []
+    theme, lost, bad = design["theme"], [], spec.Faults()
     for key in THEME:
         value = theme
         for part in key.split("."):
@@ -255,7 +255,7 @@ def check_theme(design: dict) -> None:
         if not isinstance(value, str) or (not value.strip() and key != "need_join"):
             lost.append(key)
         elif len(value) > TEXT_LIMIT:
-            raise ValueError(f"글이 너무 깁니다: {key} ({len(value)}자, {TEXT_LIMIT}자까지)")
+            bad.add("글", f"theme.{key}", f"글이 너무 깁니다 ({len(value)}자, {TEXT_LIMIT}자까지)")
     want = ["cell", "splitting", "split", "plankton", "messenger", "boss", "nest", "hive", "sign", "evolve1", "breed",
             *forms(design), *(["evolve2"] if stage_count(design) > 2 else []),
             *(["fuse"] if design["lines"][0].get("fuse") else []), *(["guard"] if design["boss"].get("guards") else [])]
@@ -264,135 +264,188 @@ def check_theme(design: dict) -> None:
     lost += [f"events.{r['say']}" for r in design["wild"] if r.get("say") and not theme.get("events", {}).get(r["say"])]
     if not theme.get("briefing"):
         lost.append("briefing")
-    if lost:
-        raise ValueError("설계의 theme 에 빈 글이 있습니다: " + ", ".join(lost))
+    for key in lost:
+        bad.add("글", f"theme.{key}", "빈 글입니다. NOTES.md 의 '글 칸' 표를 보고 쓰세요")
     known = {*text_values(design), "zones", "zone", "line", "name", "food", "seat", "needs", "count"}
-    for text in every_text(theme):
+    for key, text in every_text(theme, "theme"):
         for word, mark in re.findall(r"\{([^{}|]*)\|?([^{}]*)\}", text):
             if word not in known or mark not in ("", *"이가을를은는과와로"):
-                raise ValueError(f"글에 모르는 칸이 있습니다: {{{word}{'|' + mark if mark else ''}}} ({text[:20]}...). "
-                                 "조사는 이 가 을 를 은 는 과 와 로 가운데 하나입니다")
+                bad.add("글", key, f"모르는 칸이 있습니다: {{{word}{'|' + mark if mark else ''}}}. "
+                        "조사는 이 가 을 를 은 는 과 와 로 가운데 하나입니다")
         if re.search(r"[을를이가은는과와]\([을를이가은는과와]\)", text):
-            raise ValueError(f"조사를 괄호로 쓰지 않습니다. {{name|을}} 처럼 적으세요: {text[:30]}")
+            bad.add("글", key, "조사를 괄호로 쓰지 않습니다. {name|을} 처럼 적으세요")
+    bad.stop()
 
 
-def every_text(value) -> list[str]:
+def every_text(value, path: str) -> list[tuple[str, str]]:
     if isinstance(value, str):
-        return [value]
-    return [t for v in (value.values() if isinstance(value, dict) else value) for t in every_text(v)]
+        return [(path, value)]
+    inner = value.items() if isinstance(value, dict) else enumerate(value)
+    return [t for k, v in inner for t in every_text(v, f"{path}.{k}" if isinstance(value, dict) else f"{path}[{k}]")]
 
 
 def check_design(design: dict, stats: dict) -> None:
-    """설계가 이 놀이의 규칙을 지키는지 본다. 어긋나면 까닭과 고칠 방향을 알려 주고 멈춘다."""
-    need = ("concept", "seats", "terrain", "zones", "cell", "plankton", "lines", "prices", "wild", "boss", "gate",
-            "spring", "backstage", "theme")
-    lost = [k for k in need if k not in design]
-    if lost:
-        raise ValueError("설계에 없는 칸: " + ", ".join(lost) + ". NOTES.md 의 '새 맵을 설계하는 순서' 를 보세요")
+    """설계가 이 놀이의 규칙을 지키는지 본다. 고칠 칸과 까닭을 모두 모아 알려 주고 멈춘다."""
+    spec.check_format(design)
+    spec.gather(lambda: check_rules(design), lambda: check_units(design, stats), lambda: check_theme(design))
+
+
+def check_rules(design: dict) -> None:
+    bad = spec.Faults()
+    no = lambda where, why: bad.add("규칙", where, why)
     seats, lines, zones = design["seats"], design["lines"], {z["id"]: z for z in design["zones"]}
-    if not 1 <= seats <= 6:
-        raise ValueError("seats 는 1~6 입니다. 7번과 8번 자리는 건물과 야생이 씁니다")
     if not 4 <= len(lines) <= 12:
-        raise ValueError(f"진화 갈래가 {len(lines)}개입니다. 4~12개로 하세요. 적으면 무엇을 먹을지 고를 것이 없습니다")
+        no("lines", f"진화 갈래가 {len(lines)}개입니다. 4~12개로 하세요. 적으면 무엇을 먹을지 고를 것이 없습니다")
     counts = {len(ln["stages"]) for ln in lines}
     if counts - {2, 3} or len(counts) > 1:
-        raise ValueError("모든 갈래의 단계 수를 2 나 3 으로 똑같이 하세요. 다르면 어떤 갈래에서는 진화 버튼이 쓸모없습니다")
-    if len({bool(ln.get("fuse")) for ln in lines}) > 1:
-        raise ValueError("조합(fuse)은 모든 갈래에 넣거나 모두 빼세요. 섞이면 조합 버튼이 쓸모없는 갈래가 생깁니다")
+        no("lines[].stages", f"단계 수가 {sorted(counts)} 입니다. 모든 갈래의 단계 수를 2 나 3 으로 똑같이 하세요. "
+                             "다르면 어떤 갈래에서는 진화 버튼이 쓸모없습니다")
+    fused = {bool(ln.get("fuse")) for ln in lines}
+    if len(fused) > 1:
+        no("lines[].fuse", "모든 갈래에 넣거나 모두 빼세요. 섞이면 조합 버튼이 쓸모없는 갈래가 생깁니다")
+    if True in fused and "fuse" not in design["prices"]:
+        no("prices.fuse", "합치는 값이 없습니다")
+    for i, ln in enumerate(lines):
+        if ln.get("fuse") and (len(ln["fuse"]["needs"]) != len(ln["stages"]) or sum(ln["fuse"]["needs"]) < 2):
+            no(f"lines[{i}].fuse.needs", f"단계마다 하나씩 {len(ln['stages'])}개를 적고, 모두 더해 2마리 넘게 하세요")
+        steps = ln["stages"] + ([ln["fuse"]] if ln.get("fuse") else [])
+        for k, (low, high) in enumerate(zip(steps, steps[1:])):
+            if high["hp"] <= low["hp"] or high["food"] <= low["food"]:
+                no(f"lines[{i}] 의 {high['id']}", f"{low['id']} 보다 hp 와 food 가 커야 합니다. 커질수록 세지고 잡는 보람도 큽니다")
+    for a, b in (("in", "back"), ("out", "arrive")):
+        if max(abs(p - q) for p, q in zip(design["gate"][a], design["gate"][b])) < 5:
+            no(f"gate.{b}", f"gate.{a} 와 너무 가깝습니다. 나오자마자 다시 들어가지 않게 4타일 넘게 떨어뜨리세요")
     if len(births(design)) < 2:
-        raise ValueError("태어날 곳(zones 의 births)이 2곳 이상이어야 고를 수 있습니다")
-    for z in design["zones"]:
-        if len(z.get("dens", [])) != 2:
-            raise ValueError(f"{z['id']}: dens 는 2곳입니다. 한쪽에 사람이 지키고 서 있으면 다른 쪽에서 나옵니다")
+        no("zones[].births", "태어날 곳이 2곳 이상이어야 고를 수 있습니다")
+    for i, z in enumerate(design["zones"]):
         if z.get("births") and not (0 < z.get("line", 0) <= len(lines)):
-            raise ValueError(f"{z['id']}: line 에 이곳에서 태어나면 될 갈래의 번호를 적으세요")
-    known = forms(design)
-    for row in design["wild"]:
+            no(f"zones[{i}].line", f"{z['id']} 에서 태어나 아무 동물도 못 먹으면 될 갈래의 번호를 1~{len(lines)} 로 적으세요")
+    known, early, scary, ids = forms(design), set(), set(), []
+    for i, row in enumerate(design["wild"]):
+        at, ok = f"wild[{i}]", True
         if row["form"] not in known:
-            raise ValueError(f"야생에 진화 갈래에 없는 동물이 있습니다: {row['form']}. 먹은 것이 되는 놀이라 갈래에 있는 것만 삽니다")
+            no(f"{at}.form", f"진화 갈래에 없는 동물입니다: {row['form']}. 먹은 것이 되는 놀이라 갈래에 있는 것만 삽니다: {', '.join(known)}")
+            ok = False
         if row["zone"] not in zones:
-            raise ValueError(f"없는 구역입니다: {row['zone']}")
-        if len(row["count"]) != seats or min(row["count"]) < 0 or max(row["count"]) < 1:
-            raise ValueError(f"{wild_id(row)}: count 는 1~{seats}인일 때 마릿수 {seats}개입니다")
+            no(f"{at}.zone", f"없는 구역입니다: {row['zone']}. 있는 구역: {', '.join(zones)}")
+        if len(row["count"]) != seats or max(row["count"]) < 1:
+            no(f"{at}.count", f"1~{seats}명일 때의 마릿수 {seats}개를 적고 하나는 1 이상이어야 합니다")
         when = row.get("from", "start")
-        if when != "start" and not (isinstance(when, dict) and set(when) in ({"stage"}, {"seconds"})):
-            raise ValueError(f'{wild_id(row)}: from 은 "start", {{"stage": 단계}}, {{"seconds": 초}} 가운데 하나입니다')
-    ids = [wild_id(r) for r in design["wild"]]
-    if len(set(ids)) != len(ids):
-        raise ValueError("같은 구역에 같은 동물을 두 줄로 적었습니다")
-    early = {known[r["form"]]["line"] for r in design["wild"]
-             if r.get("from", "start") == "start" and known[r["form"]]["stage"] == 0}
-    if len(early) < len(lines):
-        lost = [lines[k]["stages"][0]["id"] for k in range(len(lines)) if k + 1 not in early]
-        raise ValueError(f"처음부터 나오는 새끼가 없어 고를 수 없는 갈래: {', '.join(lost)}. wild 에 넣으세요")
-    scary = {r["zone"] for r in design["wild"]
-             if r.get("from", "start") == "start" and known[r["form"]]["stage"] and min(r["count"])}
+        if when != "start" and when.get("stage", 1) > stage_count(design):
+            no(f"{at}.from", f"stage 는 {stage_count(design)} 까지입니다 (합친 우두머리는 세지 않습니다)")
+        if ok and when == "start":
+            if known[row["form"]]["stage"] == 0:
+                early.add(known[row["form"]]["line"])
+            elif min(row["count"]):
+                scary.add(row["zone"])
+        if wild_id(row) in ids:
+            no(at, f"같은 구역에 같은 동물이 또 있습니다: {wild_id(row)}. 한 줄로 합치세요")
+        ids.append(wild_id(row))
+    if lost := [ln["stages"][0]["id"] for k, ln in enumerate(lines, 1) if k not in early]:
+        no("wild", f"처음부터 나오는 새끼가 없어 고를 수 없는 갈래: {', '.join(lost)}. from 이 없는 줄을 넣으세요")
     if calm := [z["id"] for z in births(design) if z["id"] not in scary]:
-        raise ValueError(f"태어나는 구역에 처음부터 나보다 센 동물이 없습니다: {', '.join(calm)}. 피해 다니다 역전하는 것이 이 놀이의 "
-                         "핵심입니다. wild 에 두 번째 단계 동물을 인원마다 한 마리 넘게 넣으세요")
+        no("wild", f"태어나는 구역에 처음부터 나보다 센 동물이 없습니다: {', '.join(calm)}. 피해 다니다 역전하는 것이 이 놀이의 "
+                   "핵심입니다. 두 번째 단계 동물을 인원마다 한 마리 넘게 넣으세요")
     if not any(r.get("from", "start") != "start" for r in design["wild"]):
-        raise ValueError("나중에 나오는 센 동물이 없습니다. from 에 stage 나 seconds 를 적은 줄을 넣어 긴장을 올리세요")
+        no("wild[].from", "나중에 나오는 센 동물이 없습니다. from 에 stage 나 seconds 를 적은 줄을 넣어 긴장을 올리세요")
     if design["cell"]["clones"] < 3:
-        raise ValueError("복제는 3번 이상이어야 합니다. 적으면 약한 세포로 숨어 다니는 때가 없습니다")
+        no("cell.clones", "복제는 3번 이상이어야 합니다. 적으면 약한 세포로 숨어 다니는 때가 없습니다")
     back = design["backstage"]
     for key, n in (("choices", len(births(design))), ("messengers", seats), ("revives", seats), ("labs", seats)):
-        if len(back.get(key, [])) != n:
-            raise ValueError(f"backstage.{key} 는 {n}곳이어야 합니다")
-    if len(design["boss"]["percent"]) != seats:
-        raise ValueError(f"boss.percent 는 1~{seats}인일 때 체력 비율 {seats}개입니다")
+        if len(back[key]) != n:
+            no(f"backstage.{key}", f"{n}곳이어야 합니다 (지금 {len(back[key])}곳)")
+    for path, values in (("boss.percent", design["boss"]["percent"]), ("plankton.count", design["plankton"]["count"])):
+        if len(values) != seats:
+            no(path, f"1~{seats}명일 때의 값 {seats}개를 적으세요 (지금 {len(values)}개)")
     prices = design["prices"]
-    if len(prices["evolve"]) != stage_count(design) - 1:
-        raise ValueError(f"prices.evolve 는 {stage_count(design) - 1}개입니다 (단계마다 하나)")
-    if not (design["cell"]["clone_food"] < prices["breed"] < prices["evolve"][0] < prices["evolve"][-1] + 1):
-        raise ValueError("값은 복제 < 번식 < 진화 차례로 비싸야 늘릴지 키울지 고민이 됩니다")
-    check_units(design, stats)
-    check_theme(design)
+    if len(prices["evolve"]) != max(counts) - 1:
+        no("prices.evolve", f"{max(counts) - 1}개입니다 (단계 사이마다 하나)")
+    if not (design["cell"]["clone_food"] < prices["breed"] < prices["evolve"][0] <= prices["evolve"][-1]):
+        no("prices", "값은 복제(cell.clone_food) < 번식(breed) < 진화(evolve) 차례로 비싸야 늘릴지 키울지 고민이 됩니다")
+    if len(ids) > ROWS - stage_count(design):
+        no("wild", f"{len(ids)}줄은 너무 많습니다. 값을 적어 둘 칸이 모자라니 {ROWS - stage_count(design)}줄까지로 줄이세요")
+    bad.stop()
+
+
+def roles(design: dict) -> list[tuple[str, dict]]:
+    """능력치를 적는 것 전부: (설계의 칸, 능력치). 한 종류의 능력치는 맵에 하나뿐이라 야생은 따로 없다."""
+    out = [("cell", {**design["cell"], "unit": CELL, "id": "cell"}), ("plankton", {**design["plankton"], "id": "plankton"})]
+    for i, line in enumerate(design["lines"]):
+        out += [(f"lines[{i}].stages[{k}]", s) for k, s in enumerate(line["stages"])]
+        out += [(f"lines[{i}].fuse", line["fuse"])] if line.get("fuse") else []
+    out.append(("boss", {**design["boss"], "id": "boss"}))
+    return out + ([("boss.guards", {**design["boss"]["guards"], "id": "guard"})] if design["boss"].get("guards") else [])
+
+
+def misfit(stats: dict, rid: str, row: dict, form: dict) -> str | None:
+    """이 자리에 쓸 수 없는 유닛이면 까닭."""
+    name, gun = row["name"], gun_of(stats, row)
+    building = bool(row["staredit_group"] & 0x10) or row["speed"] == 0
+    if name in scmap.CRASHING_UNITS or row["invincible"]:
+        return "놓을 수 없는 유닛입니다"
+    if rid != "guard" and (building or name.endswith("(Siege Mode)")):
+        return "움직이지 못합니다"
+    if name in {CELL, SPLIT, "Lurker Egg", EYE, MESSENGER, LARVA, HIVE, *LAB_PLAN, "Protoss Pylon",
+                *(b for v in BUTTONS.values() for b in v)}:
+        return "이 맵이 다른 일에 쓰는 유닛입니다"
+    if name in SLOTS:
+        return "이 맵이 이 유닛의 죽음 수에 값을 적어 둡니다. 죽으면 규칙이 어긋납니다"
+    if row["permanent_cloak"] or "Dark Templar" in name:
+        return "숨어 있어서 상대가 때리지 못합니다"
+    if name in ("Infested Terran", "Zerg Infested Terran", "Zerg Scourge"):
+        return "한 번 공격하면 사라집니다"
+    if name in REAVERS:
+        return "스캐럽을 만들 버튼이 없습니다"
+    if name == "Zerg Broodling":
+        return "수명이 있어 저절로 죽을 수 있습니다"
+    if rid != "plankton" and gun is None:
+        return "지상을 때리는 무기가 없습니다"
+    if row["flyer"]:
+        return "지상만 때리는 동물이 손을 못 대서 안전하게 혼자 다 잡습니다"
+    if row["destroy_score"] < 1:
+        return "킬 점수가 없어 누가 잡았는지 알 수 없습니다"
+    if "food" in form and rid != "plankton" and family(stats, form) not in FAMILIES:
+        return "공격과 방어 업그레이드를 둘 다 받지 않습니다. 먹이를 쓸 데가 줄어듭니다"
+    return None
 
 
 def check_units(design: dict, stats: dict) -> None:
-    """놀이가 깨지는 유닛을 까닭과 함께 막는다."""
-    users, guns = {find_unit(stats, CELL)["id"]: "세포"}, {gun_of(stats, find_unit(stats, CELL)): "세포"}
-    known, boss = forms(design), {**design["boss"], "id": "boss"}
-    guard = [{**boss["guards"], "id": "guard"}] if boss.get("guards") else []
-    for spec in [{**design["plankton"], "id": "plankton"}, *known.values(), boss, *guard]:
-        rid, row = spec["id"], find_unit(stats, spec["unit"])
-        name, gun, air, why = row["name"], gun_of(stats, row), gun_of(stats, row, "air"), None
-        building = bool(row["staredit_group"] & 0x10) or row["speed"] == 0
-        if name in scmap.CRASHING_UNITS or row["invincible"]:
-            why = "놓을 수 없는 유닛입니다"
-        elif rid != "guard" and (building or name.endswith("(Siege Mode)")):
-            why = "움직이지 못합니다"
-        elif name in {SPLIT, "Lurker Egg", EYE, MESSENGER, LARVA, *(b for v in BUTTONS.values() for b in v)}:
-            why = "이 맵이 다른 일에 쓰는 유닛입니다"
-        elif row["permanent_cloak"] or "Dark Templar" in name:
-            why = "숨어 있어서 상대가 때리지 못합니다"
-        elif name in ("Infested Terran", "Zerg Scourge"):
-            why = "한 번 공격하면 사라집니다"
-        elif name in REAVERS:
-            why = "스캐럽을 만들 버튼이 없습니다"
-        elif rid in known and name == "Zerg Broodling":
-            why = "수명이 있어 저절로 죽을 수 있습니다"
-        elif rid != "plankton" and gun is None:
-            why = "지상을 때리는 무기가 없습니다"
-        elif row["flyer"]:
-            why = "지상만 때리는 동물이 손을 못 대서 안전하게 혼자 다 잡습니다"
-        elif row["destroy_score"] < 1:
-            why = "킬 점수가 없어 누가 잡았는지 알 수 없습니다"
-        elif row["id"] in users:
-            why = f"{users[row['id']]} 역할이 이미 씁니다. 이름과 체력이 종류마다 하나입니다"
-        elif "damage" in spec and gun in guns:
-            why = f"{guns[gun]} 역할과 같은 무기를 씁니다. 피해가 무기마다 하나입니다"
-        elif rid in known and family(stats, spec) not in FAMILIES:
-            why = "공격과 방어 업그레이드를 둘 다 받지 않습니다. 먹이를 쓸 데가 줄어듭니다"
+    """놀이가 깨지는 유닛을 까닭과 함께 막는다. 같은 유닛이나 무기를 두 번 쓰면 마지막에 적은 값만 맵에 남으므로 막는다."""
+    bad, users, guns, fit = spec.Faults(), {}, {}, {}
+    for path, form in roles(design):
+        no = lambda why: bad.add("유닛", f"{path}.unit ({form['id']})", f"{form['unit']}: {why}")
+        try:
+            row = find_unit(stats, form["unit"])
+        except ValueError:
+            no("없는 이름입니다. NOTES.md 의 유닛 표나 splash-cli unit types 에서 고르세요")
+            continue
+        why = None if path == "cell" else misfit(stats, form["id"], row, form)
+        gun = gun_of(stats, row)
         if why:
-            raise ValueError(f"{rid}: 쓸 수 없는 유닛입니다: {name}. {why}")
-        users[row["id"]] = rid
-        if "damage" in spec:
-            guns[gun] = guns[air] = rid
+            no(why)
+        elif row["id"] in users:
+            other, first = users[row["id"]]
+            diff = [f"{k} {first.get(k, 0)}/{form.get(k, 0)}" for k in ("hp", "armor", "damage", "bonus")
+                    if first.get(k, 0) != form.get(k, 0)]
+            no(f"{other} 이 이미 씁니다. 이름과 능력치가 종류마다 맵에 하나뿐입니다"
+               + (f" (다르게 적은 것: {', '.join(diff)})" if diff else "") + ". 다른 유닛을 고르세요")
+        elif gun is not None and gun in guns:
+            no(f"{guns[gun]} 과 같은 무기를 씁니다. 피해가 무기마다 하나뿐입니다. 다른 유닛을 고르세요")
+        elif gun is not None and "damage" not in form:
+            bad.add("유닛", f"{path}.damage", f"{form['unit']} 은 무기가 있습니다. 안 적으면 게임 기본 피해가 들어갑니다")
+        elif gun is None and "damage" in form:
+            bad.add("유닛", f"{path}.damage", f"{form['unit']} 은 무기가 없습니다. 이 칸을 빼세요")
+        else:
+            fit[form["id"]] = form
+        users.setdefault(row["id"], (path, form))
+        if gun is not None:
+            guns.setdefault(gun, path)
     for k, line in enumerate(design["lines"]):
-        if len({family(stats, f) for f in known.values() if f["line"] == k + 1}) > 1:
-            raise ValueError(f"{line['stages'][0]['id']} 갈래: 유닛들이 받는 업그레이드가 다릅니다. "
-                             "진화하면 산 업그레이드가 소용없어지니 같은 계열로 고르세요")
+        steps = [s for s in line["stages"] + ([line["fuse"]] if line.get("fuse") else []) if s["id"] in fit]
+        if len({family(stats, s) for s in steps}) > 1:
+            bad.add("유닛", f"lines[{k}]", "유닛들이 받는 업그레이드가 다릅니다. 진화하면 산 업그레이드가 소용없어지니 같은 계열로 고르세요: "
+                    + ", ".join(f"{s['id']} {FAMILIES[family(stats, s)]}" for s in steps))
+    bad.stop()
 
 
 # --- 트리거 ---
@@ -698,20 +751,33 @@ def briefing(design: dict) -> str:
 
 # --- 조립 ---
 
+def chunk(raw: bytes, name: bytes) -> int:
+    """CHK 에서 이 구역의 내용이 시작하는 곳."""
+    at = 0
+    while raw[at:at + 4] != name:
+        at += 8 + struct.unpack_from("<I", raw, at + 4)[0]
+    return at + 8
+
+
+def read_chk(cli) -> bytes:
+    path = cli.path + ".chk"
+    try:
+        cli.run("chk", cli.path, path)
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+
+
 def set_damage(cli, damage: dict[int, tuple[int, int]]) -> None:
     """UNIx 의 무기 피해와 업그레이드마다 오르는 피해를 적는다. CLI 에 이 명령이 없어 CHK 를 고친다."""
-    chk, packed = cli.path + ".chk", cli.path + ".dmg.scx"
+    chk, packed, raw = cli.path + ".chk", cli.path + ".dmg.scx", bytearray(read_chk(cli))
+    base = chunk(raw, b"UNIx") + 228 * 16     # 유닛 228 종의 능력치 다음이 무기 피해, 그다음이 오르는 피해다
+    for weapon, (amount, bonus) in damage.items():
+        struct.pack_into("<H", raw, base + 2 * weapon, amount)
+        struct.pack_into("<H", raw, base + 260 + 2 * weapon, bonus)
     try:
-        cli.run("chk", cli.path, chk)
-        with open(chk, "rb") as f:
-            raw = bytearray(f.read())
-        at = 0
-        while raw[at:at + 4] != b"UNIx":
-            at += 8 + struct.unpack_from("<I", raw, at + 4)[0]
-        base = at + 8 + 228 * 16              # 유닛 228 종의 능력치 다음이 무기 피해, 그다음이 오르는 피해다
-        for weapon, (amount, bonus) in damage.items():
-            struct.pack_into("<H", raw, base + 2 * weapon, amount)
-            struct.pack_into("<H", raw, base + 260 + 2 * weapon, bonus)
         with open(chk, "wb") as f:
             f.write(raw)
         cli.run("roundtrip", chk, packed)
@@ -722,50 +788,87 @@ def set_damage(cli, damage: dict[int, tuple[int, int]]) -> None:
                 os.unlink(path)
 
 
+def button_prices(design: dict) -> list[tuple[str, str, int]]:
+    """쓰는 버튼의 (설계의 칸, 유닛, 값)."""
+    prices = design["prices"]
+    out = [("cell.clone_food", SPLIT, design["cell"]["clone_food"]), ("prices.breed", BUTTONS["breed"][0], prices["breed"])]
+    out += [(f"prices.evolve[{k}]", u, n) for k, (u, n) in enumerate(zip(BUTTONS["evolve"], prices["evolve"]))]
+    return out + ([("prices.fuse", BUTTONS["fuse"][0], prices["fuse"])] if design["lines"][0].get("fuse") else [])
+
+
 def set_units(cli, design: dict, stats: dict) -> None:
-    names, cell, prices, damage = design["theme"]["names"], design["cell"], design["prices"], {}
+    names, cell, prices, damage, done = design["theme"]["names"], design["cell"], design["prices"], {}, {}
 
     def put(unit, name, hp, armor=0, minerals=0, seconds=1, build=False, weapon=None):
         row = find_unit(stats, unit)
+        if row["id"] in done:                 # 유닛 능력치는 맵에 종류마다 하나다. 두 번 적으면 앞의 값이 사라진다
+            raise ValueError(f"{unit}: {done[row['id']]} 과 {name} 이 같은 유닛의 능력치를 두 번 적었습니다")
+        done[row["id"]] = name
         cli.edit("unitdef", "set", cli.path, str(row["id"]), "--default", "off", "--hp", str(hp),
                  "--shields", "0", "--armor", str(armor), "--minerals", str(minerals), "--gas", "0",
                  "--build-time", str(max(1, round(seconds * 15))), "--buildable", "all" if build else "none",
                  "--uses-default", "none", "--name", name)
         for kind in ("ground", "air") if weapon else ():
             gun = gun_of(stats, row, kind)
-            if gun is not None:
+            if gun is not None and (kind == "ground" or gun not in damage):
                 damage[gun] = weapon
 
-    def beast(spec, key):
-        put(spec["unit"], names[key], spec["hp"], spec.get("armor", 0),
-            weapon=(spec["damage"], spec.get("bonus", 0)) if "damage" in spec else None)
-
-    beast({**cell, "unit": CELL}, "cell")
-    put(SPLIT, names["split"], 125, minerals=cell["clone_food"], seconds=cell["clone_seconds"], build=True)
+    for path, form in roles(design):
+        put(form["unit"], names[form["id"]], form["hp"], form.get("armor", 0),
+            weapon=(form["damage"], form.get("bonus", 0)) if "damage" in form else None)
+    price = {u: n for _, u, n in button_prices(design)}
+    put(SPLIT, names["split"], 125, minerals=price[SPLIT], seconds=cell["clone_seconds"], build=True)
     put("Lurker Egg", names["splitting"], 200, 10)
-    for fid, spec in forms(design).items():
-        beast(spec, fid)
-    beast(design["plankton"], "plankton")
-    beast(design["boss"], "boss")
-    if design["boss"].get("guards"):
-        beast(design["boss"]["guards"], "guard")
     for k, unit in enumerate(BUTTONS["evolve"]):
-        used = k < stage_count(design) - 1
-        put(unit, names.get(f"evolve{k + 1}", "-") if used else names["evolve1"], 100,
-            minerals=prices["evolve"][k] if used else 0, build=used)
+        put(unit, names[f"evolve{k + 1}"] if unit in price else names["evolve1"], 100,
+            minerals=price.get(unit, 0), build=unit in price)
     put(BUTTONS["breed"][0], names["breed"], 100, minerals=prices["breed"], build=True)
-    fuse = bool(design["lines"][0].get("fuse"))
-    put(BUTTONS["fuse"][0], names["fuse"] if fuse else names["breed"], 100, minerals=prices.get("fuse", 0), build=fuse)
+    fuse = BUTTONS["fuse"][0]
+    put(fuse, names["fuse"] if fuse in price else names["breed"], 100, minerals=price.get(fuse, 0), build=fuse in price)
     for unit in (LARVA, EYE, "Protoss Interceptor", "Zerg Drone", "Zerg Zergling", "Zerg Scourge", "Zerg Queen",
                  "Zerg Mutalisk", "Zerg Defiler", "Zerg Ultralisk", "Zerg Infested Terran"):
         row = stats.get(unit)                  # 하이브의 애벌레와 캐리어에서 버튼이 안 뜨게 한다
-        if row and body(stats, {"unit": unit}) not in {body(stats, f) for f in forms(design).values()}:
+        if row and row["id"] not in done:
             cli.edit("unitdef", "set", cli.path, str(row["id"]), "--buildable", "none", "--uses-default", "none")
     for unit, key in ((MESSENGER, "messenger"), (HIVE, "hive"), (EYE, "nest"), ("Terran Beacon", "sign"),
                       ("Protoss Stargate", "hive")):
         cli.edit("unitdef", "set", cli.path, str(find_unit(stats, unit)["id"]), "--name", names[key])
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     set_damage(cli, damage)
+
+
+def check_saved(cli, design: dict, stats: dict) -> int:
+    """저장한 맵을 다시 읽어 설계에 적은 수치와 견준다. 모의는 설계로 하므로 다르면 난이도가 틀린다. 견준 값의 수를 돌려준다."""
+    raw, bad, seen = read_chk(cli), spec.Faults(), 0
+    u, g, p = chunk(raw, b"UNIx"), chunk(raw, b"UPGx"), chunk(raw, b"PUPx")
+    word = lambda at, i: struct.unpack_from("<H", raw, at + 2 * i)[0]
+
+    def same(path, want, got):
+        nonlocal seen
+        seen += 1
+        if want != got:
+            bad.add("저장된 맵이 설계와 다름", path, f"설계는 {want}, 맵은 {got}")
+
+    for path, form in roles(design):
+        row = find_unit(stats, form["unit"])
+        n = row["id"]
+        same(f"{path} 의 게임 기본값 쓰기", 0, raw[u + n])
+        same(f"{path}.hp", form["hp"] * 256, struct.unpack_from("<I", raw, u + 228 + 4 * n)[0])
+        same(f"{path} 의 보호막", 0, word(u + 228 * 5, n))
+        same(f"{path}.armor", form.get("armor", 0), raw[u + 228 * 7 + n])
+        if "damage" in form:
+            same(f"{path}.damage", form["damage"], word(u + 228 * 16, gun_of(stats, row)))
+            same(f"{path}.bonus", form.get("bonus", 0), word(u + 228 * 16 + 260, gun_of(stats, row)))
+    for path, unit, cost in button_prices(design):
+        same(path, cost, word(u + 228 * 10, find_unit(stats, unit)["id"]))
+    same("cell.clone_seconds", round(design["cell"]["clone_seconds"] * 15), word(u + 228 * 8, find_unit(stats, SPLIT)["id"]))
+    prices = design["prices"]
+    for up in used_upgrades(design, stats):
+        same(f"prices.upgrade ({up}번)", prices["upgrade"], word(g + 62, up))
+        same(f"prices.upgrade_step ({up}번)", prices["upgrade_step"], word(g + 62 + 122, up))
+        same(f"prices.upgrade_levels ({up}번)", START_LEVEL + prices["upgrade_levels"], raw[p + 61 * 24 + up])
+    bad.stop()
+    return seen
 
 
 def used_upgrades(design: dict, stats: dict) -> set[int]:
@@ -884,7 +987,10 @@ def add_extras(cli, extras: dict, stats: dict) -> None:
         x, y, w, h = loc["box"]
         cli.edit("location", "add", cli.path, *(str(v * 32) for v in (x, y, x + w, y + h)), "--name", loc["name"])
     for u in extras.get("units", []):
-        cli.place(find_unit(stats, u["unit"])["name"], *u["at"], owner=u.get("owner", 12), check=False)
+        name = find_unit(stats, u["unit"])["name"]
+        if name in SLOTS:
+            raise ValueError(f"--extra-objects 의 {u['unit']}: 이 맵이 이 유닛의 죽음 수에 값을 적어 둡니다. 다른 유닛을 쓰세요")
+        cli.place(name, *u["at"], owner=u.get("owner", 12), check=False)
 
 
 def extra_triggers(paths: list[str], design: dict, stats: dict) -> list[str]:
@@ -904,11 +1010,7 @@ def extra_triggers(paths: list[str], design: dict, stats: dict) -> list[str]:
 def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), more_objects=(), play: bool = True) -> Slots:
     """설계를 검사하고 맵을 만든다. 하나라도 어긋나면 맵을 내보내지 않는다."""
     import quality
-    check_design(design, stats)
-    land = load_land(design, where)
-    quality.check_ground(design, land)
-    if play:
-        quality.check_play(design, land, stats)
+    land = quality.inspect(design, where, stats, play)[0]
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
     tmp, slots, theme, seats = out + ".part.scx", Slots(), design["theme"], design["seats"]
@@ -930,11 +1032,39 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, design, stats)]))
         cli.apply_briefing(briefing(design))
         quality.check_walk(cli, design, land)
+        check_saved(cli, design, stats)
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
     return slots
+
+
+def sketch(out: str, design: dict, where: str, stats: dict) -> tuple[str, list[str]]:
+    """거절된 설계의 지형과 배치만 담은 맵. 눈으로 보고 고치라고 남긴다. 트리거가 없어 놀 수 없고, 이름에도 적는다."""
+    out, lost = re.sub(r"(\.scx)?$", ".DO-NOT-USE.scx", out, count=1, flags=re.I), []
+    tmp, land = out + ".part.scx", load_land(design, where)
+    known, floor = {f for row in terrain.FLOORS[land.TILESET][2:] for f in row}, land.floor
+    land.floor = lambda x, y: floor(x, y) if floor(x, y) in known else land.RIM
+
+    def attempt(what, step):
+        try:
+            step()
+        except (ValueError, KeyError, IndexError, TypeError, CliError) as e:
+            lost.append(f"{what}: {type(e).__name__} {e}")
+
+    try:
+        cli = scmap.new_map(tmp, *land.SIZE, land.TILESET, terrain=land.VOID, melee=False)
+        terrain.paint(cli, land)
+        attempt("풀과 돌", lambda: terrain.decorate(cli, land, [b[1:] for b in boxes(design) if " " in b[0] or b[0] == "spring"]))
+        attempt("로케이션", lambda: add_locations(cli, design))
+        attempt("유닛 배치", lambda: place_units(cli, design, land, stats))
+        cli.set_map_name("쓰지 마세요: 검사에 걸린 설계", "지형과 배치만 보려고 남긴 맵입니다. 트리거가 없어 놀 수 없습니다.")
+        os.replace(tmp, out)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return out, lost
 
 
 def apply_units(design: dict, pairs: list[str]) -> dict:
@@ -967,6 +1097,7 @@ def main(argv=None) -> int:
     ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일")
     ap.add_argument("--extra-objects", action="append", default=[], metavar="파일")
     ap.add_argument("--check", action="store_true", help="맵은 만들지 않고 설계만 검사한다")
+    ap.add_argument("--look", metavar="맵", help="설계가 거절돼도 지형과 배치만 담은 맵을 남긴다. 이름에 DO-NOT-USE 가 붙는다")
     args = ap.parse_args(argv)
     if not args.design:
         print(ASK, file=sys.stderr)
@@ -978,16 +1109,18 @@ def main(argv=None) -> int:
         design, stats = apply_units(design, args.unit), unit_stats()
         if args.check or not args.out:
             import quality
-            check_design(design, stats)
-            land = load_land(design, where)
-            quality.check_ground(design, land)
-            for line in quality.check_play(design, land, stats):
-                print(line)
+            print("\n".join(quality.inspect(design, where, stats)[1]))
             print("설계 검사를 통과했습니다")
             return 0
         build(args.out, design, where, stats, args.extra_triggers, args.extra_objects)
     except (ValueError, KeyError, OSError, CliError) as e:
         print(f"실패: {e if not isinstance(e, KeyError) else f'설계에 없는 칸 {e}'}", file=sys.stderr)
+        if args.look:
+            try:
+                path, lost = sketch(args.look, design, where, stats)
+                print(f"지형만 담은 맵을 남겼습니다 (놀 수 없음): {path}", *(f"  못 그린 것 - {t}" for t in lost), sep="\n", file=sys.stderr)
+            except (ValueError, KeyError, OSError, CliError, NameError) as why:
+                print(f"지형도 그리지 못했습니다: {why}", file=sys.stderr)
         return 1
     print(f"만들었습니다: {args.out}")
     return 0
