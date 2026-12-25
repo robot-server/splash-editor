@@ -1,0 +1,121 @@
+{
+ "concept": "내 벙커 하나를 지키면서 남의 벙커를 노려야 하는데, 손에 쥔 유닛은 랜덤이다.",
+ "dilemmas": [
+  "유닛을 가운데로 보내면 킬이 쌓이지만 내 벙커가 빈다. 한 집을 치면 그 집 유닛만 상대하지만 끝내면 적이 하나 준다.",
+  "상대와 안 맞는 유닛이면 리셋할까. 지금 있는 유닛이 다 죽고, 새 유닛이 더 나을지도 모른다.",
+  "뽑은 영웅을 바로 앞세워 킬을 벌까, 재료가 모일 때까지 본진에 아껴 둘까."
+ ],
+ "players": {"humans": 5, "computers": 3},
+ "map": {
+  "size": [128, 128], "tileset": 4, "base": "Water", "floor": "Jungle",
+  "layers": ["Dirt", "Mud", "Jungle", "Ruins"],
+  "field": [34, 1, 93, 94], "center": [82, 48, 14],
+  "rooms": [[56, 22], [82, 11], [108, 22], [119, 48], [108, 74], [82, 85], [56, 74], [45, 48]],
+  "booths": {"attack": [17, 112], "hero": [60, 114], "shop": [98, 114]},
+  "yard": [1, 14, 15, 62],
+  "ground": [
+   {"shape": "ellipse", "at": [82, 48], "size": [15, 15], "terrain": "Dirt", "rough": 1.6},
+   {"each": "room", "shape": "path", "points": [[0, 0], [0.4, 3], [1, 0]], "width": 10, "terrain": "Dirt", "rough": 0.7},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [8, 7.5], "terrain": "Dirt", "rough": 0.5},
+   {"each": "room", "shape": "ellipse", "at": [0.02, 0], "size": [4.5, 4.5], "terrain": "Mud"},
+   {"each": "room", "shape": "ellipse", "at": [0.62, -2], "size": [5, 4], "terrain": "Jungle", "rough": 0.9},
+   {"shape": "ring", "at": [82, 48], "size": [10.5, 10.5], "width": 5, "terrain": "Mud", "rough": 0.6},
+   {"shape": "ellipse", "at": [82, 48], "size": [5, 5], "terrain": "Ruins"}
+  ]
+ },
+ "rules": {
+  "goal": 3000,
+  "spawn": {"seconds": 1.3, "cap": 30},
+  "tickets": {"every": 50, "bonus_every": 500, "bonus": 1},
+  "buy": {"price": 300},
+  "draw": {"weights": [8, 5, 3]},
+  "upgrade": {"levels": 20, "ore": 45, "step": 15},
+  "computer": {"think": 35}
+ },
+ "units": {
+  "portrait": "칼잡이",
+  "squads": {
+   "근접": {"unit": "Protoss Zealot", "name": "질럿", "hp": 135, "armor": 1, "damage": 8},
+   "질주": {"unit": "Zerg Zergling", "name": "저글링", "hp": 130, "armor": 0, "damage": 8},
+   "연사": {"unit": "Terran Marine", "name": "마린", "hp": 120, "armor": 0, "damage": 11},
+   "저격": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 115, "armor": 0, "damage": 14},
+   "화염": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 120, "armor": 1, "damage": 7},
+   "대공": {"unit": "Terran Goliath", "name": "골리앗", "hp": 110, "armor": 1, "damage": 13},
+   "포격": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 125, "armor": 1, "damage": 22},
+   "기동": {"unit": "Terran Vulture", "name": "벌처", "hp": 115, "armor": 0, "damage": 28}
+  },
+  "heroes": {
+   "일꾼": {"tier": 1, "unit": "Protoss Probe", "name": "황금 프로브", "note": "미네랄을 캡니다. 파일런과 캐논도 짓습니다", "hp": 600, "armor": 5, "damage": 18, "bonus": 0},
+   "이빨": {"tier": 1, "unit": "Devouring One (Zergling)", "name": "정예 저글링", "note": "빠르고 많이 때립니다", "hp": 900, "armor": 4, "damage": 16, "bonus": 2},
+   "사수": {"tier": 1, "unit": "Jim Raynor (Marine)", "name": "정예 마린", "note": "멀리서 쏩니다. 스팀팩을 쓸 수 있습니다", "hp": 650, "armor": 3, "damage": 20, "bonus": 2},
+   "불꽃": {"tier": 1, "unit": "Gui Montag (Firebat)", "name": "정예 파이어뱃", "note": "작은 유닛 여럿을 한 번에 태웁니다", "hp": 850, "armor": 4, "damage": 13, "bonus": 2},
+   "칼잡이": {"tier": 1, "unit": "Fenix (Zealot)", "name": "정예 질럿", "note": "튼튼해서 앞에 세우기 좋습니다", "hp": 1200, "armor": 5, "damage": 17, "bonus": 2},
+   "가시": {"tier": 2, "unit": "Hunter Killer (Hydralisk)", "name": "히드라 대장", "note": "큰 유닛을 잘 잡습니다. 버로우로 숨을 수 있습니다", "hp": 1300, "armor": 5, "damage": 37, "bonus": 4},
+   "대포": {"tier": 2, "unit": "Fenix (Dragoon)", "name": "드라군 대장", "note": "체력이 높고 큰 유닛에 셉니다", "hp": 1900, "armor": 7, "damage": 51, "bonus": 5},
+   "기관포": {"tier": 2, "unit": "Alan Schezar (Goliath)", "name": "골리앗 대장", "note": "공중 영웅을 잘 잡습니다", "hp": 1700, "armor": 7, "damage": 36, "bonus": 4},
+   "정찰기": {"tier": 2, "unit": "Mojo (Scout)", "name": "스카웃 대장", "note": "날아다녀서 근접 유닛에게 안 맞습니다", "hp": 1100, "armor": 5, "damage": 39, "bonus": 4},
+   "폭풍": {"tier": 3, "unit": "Protoss Archon", "name": "아콘", "note": "뭉친 유닛을 한꺼번에 녹입니다", "hp": 2300, "armor": 8, "damage": 57, "bonus": 6},
+   "공성": {"tier": 3, "unit": "Edmund Duke (Tank Mode)", "name": "시즈 탱크", "note": "시즈 모드로 멀리서 벙커를 부숩니다", "hp": 1800, "armor": 8, "damage": 126, "bonus": 12},
+   "뮤탈": {"tier": 3, "unit": "Kukulza (Mutalisk)", "name": "뮤탈 대장", "note": "빠르게 날아 벙커만 노리기 좋습니다", "hp": 1900, "armor": 7, "damage": 78, "bonus": 8},
+   "거수": {"tier": 3, "draw": false, "unit": "Torrasque (Ultralisk)", "name": "울트라 왕", "note": "체력이 가장 높고 빠릅니다", "hp": 5200, "armor": 11, "damage": 78, "bonus": 8},
+   "함선": {"tier": 3, "draw": false, "unit": "Hyperion (Battlecruiser)", "name": "배틀크루저", "note": "야마토로 벙커를 한 번에 크게 깎습니다", "hp": 5000, "armor": 11, "damage": 102, "bonus": 10},
+   "합체": {"tier": 3, "draw": false, "unit": "Tassadar/Zeratul (Archon)", "name": "하이 아콘", "note": "이 맵에서 가장 셉니다", "hp": 6500, "armor": 12, "damage": 138, "bonus": 14}
+  },
+  "merges": [
+   {"from": {"이빨": 1, "사수": 1, "불꽃": 1, "칼잡이": 1}, "to": "거수"},
+   {"from": {"기관포": 1, "공성": 1, "정찰기": 1}, "to": "함선"},
+   {"from": {"폭풍": 2}, "to": "합체"},
+   {"from": {"가시": 2}, "to": "뮤탈"}
+  ],
+  "specials": [
+   {"kills": 700, "hero": "공성"}, {"kills": 1400, "hero": "거수"}
+  ],
+  "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 40000, "armor": 30},
+  "chooser": {"unit": "Terran Civilian", "name": "시민"},
+  "depot": {"patches": 4, "ore": 5000},
+  "build": [
+   {"unit": "Protoss Pylon", "name": "파일런", "ore": 50, "hp": 400, "armor": 3},
+   {"unit": "Protoss Photon Cannon", "name": "캐논", "ore": 100, "hp": 900, "armor": 6, "damage": 60, "bonus": 0}
+  ]
+ },
+ "text": {
+  "title": "\u0004호수 랜덤 블러드\u0002",
+  "description": "랜덤 유닛으로 싸우고 영웅을 뽑으세요. 먼저 {goal}킬 하거나 끝까지 남으면 승리! 1~5인용",
+  "people": "플레이어", "computers": "컴퓨터",
+  "board": "{goal}킬 하면 승리",
+  "objectives": "\u0004승리\u0002\n먼저 {goal}킬, 또는 마지막까지 살아남기\n\n\u0006패배\u0002\n내 {core}가 부서지면 탈락\n\n\u0004영웅\u0002\n{every}킬마다 시민 하나 ({bonus}킬마다 하나 더)\n시민을 비콘에 올리면 랜덤 영웅\n\n\u0004영웅 조합 (다 모으면 자동)\u0002\n{recipes}",
+  "recipe": "{parts} = {to}", "part": "{name} {count}",
+  "briefing": [
+   "유닛 한 종류가 랜덤으로 정해지고 {core}에서 계속 나옵니다.",
+   "내 {core}가 부서지면 탈락합니다. 남의 벙커를 부수면 그 사람이 탈락합니다.",
+   "{every}킬마다 시민이 나옵니다. 영웅 비콘에 올리면 랜덤으로 영웅을 뽑습니다.",
+   "유닛이 마음에 안 들면 리셋 비콘에서 바꾸세요. 있던 유닛은 다 죽습니다.",
+   "먼저 {goal}킬 하거나 혼자 남으면 이깁니다. 빈자리가 있어도 컴퓨터와 할 수 있습니다."
+  ],
+  "intro": "\u0004내 {core}를 지키세요!\u0002 유닛은 계속 나옵니다. 왼쪽 아래 비콘에 시민을 올리면 공격할 곳을 고릅니다.",
+  "new_squad": "이번 유닛: \u0004{name}",
+  "ticket": "\u0004{kills}킬!\u0002 시민 {count}명 지급. 영웅 비콘에 올리세요.",
+  "drawn": "\u0004[{rank}] {name}\u0002 : {note}",
+  "special": "\u0011{kills}킬 선물!\u0002 {name} 등장. 맵 가운데에 있습니다.",
+  "merged": "\u0011조합 성공! {name}",
+  "no_money": "\u0006미네랄이 부족합니다\u0002 ({price} 필요). 프로브로 캘 수 있습니다.",
+  "bought": "시민 1명을 샀습니다. 영웅 비콘에 올리세요.",
+  "out_me": "\u0006내 {core}가 부서졌습니다. 탈락!\u0002 다음에는 영웅 하나쯤 본진에 남겨 두세요.",
+  "out_other": "\u0004{player}번 자리 탈락!",
+  "won": "\u0011{goal}킬! 승리!",
+  "won_last": "\u0011모두 탈락! 끝까지 살아남았습니다. 승리!",
+  "lost": "\u0006다른 사람이 먼저 {goal}킬 했습니다.\u0002 킬이 앞선 사람의 벙커부터 노려 보세요.",
+  "pad_attack": "이 방 공격", "pad_center": "가운데로 모이기", "pad_draw": "영웅 뽑기",
+  "pad_reset": "유닛 리셋 (있던 유닛은 다 죽음)", "pad_buy": "시민 사기 (미네랄 {price})",
+  "ranks": ["B급", "A급", "S급"],
+  "tips": [
+   "팁: 시민이 비콘에 서 있는 동안 기본 유닛이 계속 그 방으로 갑니다. 직접 조종하려면 비콘에서 내리세요.",
+   "팁: 비콘 옆에 서 있는 유닛을 보면 누가 무슨 유닛인지 알 수 있습니다.",
+   "팁: 리셋은 공짜지만 있던 유닛이 다 죽습니다. 영웅은 안 죽습니다.",
+   "팁: 프로브로 미네랄을 캐서 업그레이드하세요. 업그레이드 건물은 맵 왼쪽에 있습니다.",
+   "팁: 조합 재료는 F10 임무 목표에서 볼 수 있습니다. 다 모으면 저절로 합쳐집니다.",
+   "팁: 기본 유닛으로는 벙커가 잘 안 부서집니다. 영웅과 함께 가세요."
+  ],
+  "unit_names": {"Terran Ghost": "고스트", "Zerg Ultralisk": "울트라", "Terran SCV": "SCV", "Zerg Drone": "드론", "Terran Siege Tank (Tank Mode)": "탱크", "Jim Raynor (Vulture)": "정예 벌처"}
+ }
+}

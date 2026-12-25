@@ -1,394 +1,397 @@
 #!/usr/bin/env python3
-"""규칙의 균형을 숫자로 가늠하는 모의 대전.
+"""설계의 균형을 숫자로 가늠하는 모의 대전. recipe.py 가 맵을 내보내기 전에 부른다.
 
-    python3 simulate.py                 # 자리·뽑기 운·따라잡기
-    python3 simulate.py --plans         # 한 가지 방법만 되풀이할 때와 골라 할 때의 승률
-    python3 simulate.py --squads        # 기본 유닛 종류끼리의 힘 비교
+    python3 simulate.py --design my-design.json                # 검사에 쓰는 것 전부
+    python3 simulate.py --design my-design.json --games 60 --plans "때를 봄,늘 가운데"
 
-게임 엔진이 아니다. 실제 유닛의 피해 유형·덩치·연사·사거리·속도를 쓰지만 길찾기,
-유닛끼리의 막힘, 업그레이드, 사람의 조작은 어림이다. 절대값보다 값을 바꿨을 때
-어느 쪽으로 움직이는지를 보는 데 쓴다.
+게임 엔진이 아니다. 방과 가운데를 점으로 보고, 같은 점에 있는 적끼리 싸운다. 피해 유형·덩치·
+연사·방어는 실제 규칙대로 셈하지만 길찾기, 사람의 손놀림, 기술, 업그레이드, 미네랄은 넣지 않았다.
+절대값보다 값을 바꿨을 때 어느 쪽으로 움직이는지를 보는 데 쓴다.
 """
 from __future__ import annotations
 
 import argparse
-import collections
 import json
 import math
-import os
 import random
 import statistics
 
-HERE = os.path.dirname(os.path.realpath(__file__))
-STEP = 0.5                    # 초
+STEP = 2.0                    # 한 번에 셈하는 초
 FRAMES = 23.81                # Fastest 의 1초
-CYCLE = 2 / FRAMES            # 하이퍼 트리거가 있을 때 트리거 한 바퀴
-CLOCK = 0.672                 # Countdown Timer 1 의 실제 초
-SIGHT = 256.0
-CROWD = 5                     # 한 유닛을 한꺼번에 때릴 수 있는 근접 유닛 수
-CAMPS = [(608, 608), (2464, 608), (2464, 2464), (608, 2464)]
-CENTER = (1536, 1536)
-PLAZA = 160                   # 광장 로케이션의 반 너비
+GAMES = 100                   # 혼자 하는 판 수. 이만큼이면 승률이 5% 안팎으로 흔들린다
+LIMIT = 100 * 60              # 이 시간이 지나도 안 끝나면 안 끝나는 판으로 본다
+FACTOR = {0: (1, 1, 1, 1), 1: (0, .5, .75, 1.0), 2: (0, 1.0, .5, .25), 3: (0, 1, 1, 1), 4: (0, 1, 1, 1)}
+# 걷는 유닛의 속도(프레임당 픽셀, 속업이 끝난 값). 표에 없으면 4 로 어림한다
+SPEED = {"Zergling": 8.0, "Hydralisk": 5.5, "Dragoon": 5.0, "Ultralisk": 7.0, "Zealot": 6.0, "Goliath": 4.6}
 
-# 유닛: 피해 유형(1 폭발, 2 진동, 3 일반), 덩치(1 소, 2 중, 3 대), 연사(프레임), 사거리,
-# 속도(프레임당 픽셀), 한 번에 때리는 횟수, 곁에 있는 유닛에게 번지는 수
-KINDS = {
-    "Protoss Zealot": (3, 1, 22, 15, 4.0, 2, 0),
-    "Zerg Zergling": (3, 1, 8, 15, 5.5, 1, 0),
-    "Terran Marine": (3, 1, 15, 128, 4.0, 1, 0),
-    "Zerg Hydralisk": (1, 2, 15, 128, 3.7, 1, 0),
-    "Terran Firebat": (2, 1, 22, 32, 4.0, 2, 2),
-    "Terran Vulture": (2, 2, 30, 160, 6.4, 1, 0),
-    "Devouring One (Zergling)": (3, 1, 8, 15, 8.0, 1, 0),
-    "Jim Raynor (Marine)": (3, 1, 15, 160, 4.0, 1, 0),
-    "Gui Montag (Firebat)": (2, 1, 22, 32, 4.0, 2, 2),
-    "Fenix (Zealot)": (3, 1, 22, 15, 6.0, 2, 0),
-    "Hunter Killer (Hydralisk)": (1, 2, 15, 160, 5.5, 1, 0),
-    "Protoss Archon": (3, 3, 20, 64, 4.9, 1, 3),
-    "Torrasque (Ultralisk)": (3, 3, 15, 25, 7.6, 1, 0),
-    "Fenix (Dragoon)": (1, 3, 22, 192, 5.0, 1, 0),
-    "Tassadar/Zeratul (Archon)": (3, 3, 20, 64, 4.9, 1, 3),
-    "Zerg Sunken Colony": (1, 3, 32, 224, 0.0, 1, 0),
+# 한 사람이 되풀이하는 방법. go 는 기본 유닛과 영웅을 어디로 보낼지 정한다.
+PLANS = {
+    "늘 가운데": dict(go="center"),
+    "늘 옆집": dict(go="neighbor"),
+    "늘 본진": dict(go="home"),
+    "컴퓨터처럼 아무 데나": dict(go="random"),
+    "때를 봄": dict(go="judge"),
+    "때를 보고 유닛도 바꿈": dict(go="judge", reset=True),
+    "때를 보지만 영웅은 아낌": dict(go="judge", keep=True),
 }
-FACTOR = {1: (0, .5, .75, 1.0), 2: (0, 1.0, .5, .25), 3: (0, 1.0, 1.0, 1.0)}
+DULL = ("늘 가운데", "늘 옆집", "늘 본진")
+
+
+class Kind:
+    """역할 하나의 능력치."""
+
+    def __init__(self, role, spec, row, turret, level):
+        gun = row if row["ground_weapon"] < 130 else turret
+        flak = row if row["air_weapon"] < 130 else turret
+        self.role, self.hp = role, float(spec["hp"])
+        self.armor = spec["armor"] + level
+        self.damage = spec["damage"] + level * spec.get("bonus", 1)
+        self.type, self.size = gun["ground_dmg_type"], row["size"]
+        self.rate = gun["ground_hits"] * FRAMES / max(1, gun["ground_cooldown"])
+        self.melee = gun["ground_range"] < 60
+        self.splash = 2 if gun.get("splash_outer", 0) > 0 else 0
+        self.flyer, self.antiair = row["flyer"], flak["air_weapon"] < 130
+        self.busy = .6 if self.melee else .85          # 다가가거나 표적을 바꾸느라 못 때리는 시간
+        # 움직임 표가 1 인 유닛은 걸음 그림이 속도를 정해서 표에 값이 없다
+        pace = row["speed"] / 256 if row["speed"] > 1 else next((v for k, v in SPEED.items() if k in spec["unit"]), 4)
+        self.speed = pace * FRAMES / 32
+        self.hero = "tier" in spec
+        self.tier = spec.get("tier", 0)
+
+    def versus(self, other) -> float:
+        """이 상대를 때릴 때의 초당 피해."""
+        if other.flyer and not self.antiair:
+            return 0.0
+        return self.rate * self.busy * max(.5, (self.damage - other.armor) * FACTOR[self.type][other.size])
 
 
 class Unit:
-    __slots__ = ("team", "x", "y", "hp", "spec", "cool", "target", "crowd", "goal", "out")
+    __slots__ = ("team", "kind", "hp", "node", "to", "eta", "goal")
 
-    def __init__(self, team, x, y, spec, goal):
-        self.team, self.x, self.y, self.spec, self.goal = team, x, y, spec, goal
-        self.hp, self.cool, self.target, self.crowd = spec["hp"], 0.0, None, 0
-        self.out = goal == CENTER            # 싸우러 나갔는가
-
-
-# 한 자리가 되풀이하는 방법.
-#   army    0 이면 나오는 대로 내보내고, n 이면 본진에 n 마리 모일 때마다 나간다
-#   judge   광장에 있는 적보다 세졌을 때만 나간다
-#   draw    영웅을 뽑는다        merge  조합한다
-#   keep    조합할 짝이 있을 만한 영웅은 진영에 남긴다
-#   mood    시계가 0 이 될 때마다 꽉 채워 나갈지 그냥 보낼지 반반으로 정한다 (컴퓨터)
-#   scout   나머지를 모으는 동안 둘은 광장에 보내 미네랄을 번다
-#   counter 광장에 많은 적에게 약한 종류면 유닛을 바꾼다
-PLANS = {
-    "유닛만 보내고 영웅은 안 뽑음": dict(),
-    "나오는 대로 보냄": dict(draw=True, merge=True),
-    "늘 5마리 모아서 나감": dict(army=5, draw=True, merge=True),
-    "늘 꽉 채워서 나감": dict(army=99, draw=True, merge=True),
-    "늘 꽉 채우고 조합은 안 함": dict(army=99, draw=True),
-    "둘은 벌고 나머지는 때를 봄": dict(judge=True, draw=True, merge=True, scout=True),
-    "때를 보되 짝 없는 영웅은 남김": dict(judge=True, draw=True, merge=True, scout=True, keep=True),
-    "때를 보고 유닛도 상대에 맞춰 바꿈": dict(judge=True, draw=True, merge=True, scout=True, counter=True),
-}
-BASIC = dict(mood=True, draw=True, merge=True)      # 컴퓨터가 하는 방법
+    def __init__(self, team, kind, node, goal):
+        self.team, self.kind, self.node, self.goal = team, kind, node, goal
+        self.hp, self.to, self.eta = kind.hp, None, 0.0
 
 
-def specs(units: dict) -> dict:
-    """역할마다 모의에 쓸 값. 표에 없는 유닛은 어림할 수 없으므로 알린다."""
-    out = {}
-    for part in ("squads", "heroes"):
-        for role, u in units[part].items():
-            if u["unit"] not in KINDS:
-                raise SystemExit(f"{u['unit']} 의 움직임 값이 simulate.py 의 KINDS 에 없습니다.")
-            kind, size, cool, reach, speed, hits, splash = KINDS[u["unit"]]
-            out[role] = dict(u, role=role, power=u["damage"] * hits / cool, kind=kind, size=size, cool=cool / FRAMES,
-                             reach=reach + 24.0, speed=speed * FRAMES, hits=hits, splash=splash,
-                             hero=part == "heroes", melee=reach < 60)
-    kind, _, cool, reach, *_ = KINDS["Zerg Sunken Colony"]
-    out["tower"] = {"damage": units["tower"]["damage"], "kind": kind, "cool": cool / FRAMES,
-                    "reach": reach + 24.0, "speed": 0.0, "hits": 1, "splash": 0, "hero": False,
-                    "melee": False, "hp": 1e9, "armor": 0, "size": 3, "role": "tower"}
-    out["merges"] = units["merges"]
-    return out
+class World:
+    """판마다 바뀌지 않는 것."""
+
+    def __init__(self, design, stats, walks):
+        units, self.rules = design["units"], design["rules"]
+        by_name = {row["name"]: row for row in stats.values()}
+        self.kinds = {}
+        for part in ("squads", "heroes"):
+            for role, spec in units[part].items():
+                row = by_name[spec["unit"]]
+                self.kinds[role] = Kind(role, spec, row, stats.get(str(row["subunit1"]), row), 3)
+        self.squads = [self.kinds[r] for r in units["squads"]]
+        self.pools = [[self.kinds[r] for r, h in units["heroes"].items() if h["tier"] == t and h.get("draw", True)]
+                      for t in range(1, len(self.rules["draw"]["weights"]) + 1)]
+        self.merges = [(m["from"], self.kinds[m["to"]]) for m in units["merges"]]
+        self.specials = sorted((s["kills"], self.kinds[s["hero"]]) for s in units["specials"])
+        self.core = units["core"]
+        self.walks = walks
+        self.humans = design["players"]["humans"]
+        self.computers = design["players"]["computers"]
+        self.vs = {(a, b): a.versus(b) for a in self.kinds.values() for b in self.kinds.values()}
+        # 벙커는 큰 건물이다. 방어를 뺀 피해가 그대로 들어간다
+        self.siege = {k: k.rate * k.busy * max(.5, (k.damage - self.core["armor"]) * FACTOR[k.type][3])
+                      for k in self.kinds.values()}
+
+
+    def direct(self, a, b) -> bool:
+        """가운데를 거치지 않고 가는 편이 확실히 빠른지."""
+        return not a or not b or self.walks[a, b] < .85 * (self.walks[a, 0] + self.walks[0, b])
 
 
 class Game:
-    def __init__(self, rules, spec, seed, plans=None, force=None, computers=(), limit=2400):
-        self.r, self.s, self.rng = rules, spec, random.Random(seed)
-        self.computers = set(computers)      # 컴퓨터가 채운 자리
-        self.plan = [{**{"army": 0, "judge": False, "draw": False, "merge": False, "keep": False,
-                         "counter": False, "scout": False, "mood": False}, **(plans or {}).get(p, BASIC)} for p in range(4)]
-        self.force, self.limit = force or {}, limit
-        self.squads = [k for k, v in spec.items()
-                       if k not in ("tower", "merges") and not v["hero"]]
-        self.price = {s["do"]: s["price"] for s in rules["shop"]}
-        self.tiers = [[k for k, v in spec.items() if k != "merges" and v["hero"]
-                       and v["tier"] == t + 1 and v.get("draw", True)]
-                      for t in range(len(rules["draw"]["weights"]))]
-        self.units, self.towers = [], []
-        self.kills, self.gold = [0] * 4, [rules["gold"]["start"]] * 4
-        self.dry, self.steps, self.clock = [0] * 4, [0] * 4, [0.0] * 4
-        self.type = [None] * 4
-        self.draws = [[] for _ in range(4)]
-        self.rolls = [[] for _ in range(4)]
-        self.merged, self.half, self.wait = [0] * 4, None, [False] * 4
-        for t, (x, y) in enumerate(CAMPS):
-            sx, sy = (1 if x < 1536 else -1), (1 if y < 1536 else -1)
-            for dx, dy in ((256, -32), (-32, 256)):
-                self.towers.append(Unit(t, x + sx * dx, y + sy * dy, spec["tower"], None))
+    """nodes: 0 은 가운데, k 는 k번 방. teams 는 뛰는 자리 번호, plans 는 자리마다의 방법."""
 
-    def spawn(self, team, role):
-        x, y = CAMPS[team]
-        near = 1 if x < 1536 else -1, 1 if y < 1536 else -1
-        plan, home = self.plan[team], (x + near[0] * 200, y + near[1] * 200)
-        spec = self.s[role]
-        stay = self.wait[team] or plan["army"] or plan["judge"] or (plan["keep"] and self.partner(role))
-        self.units.append(Unit(team, x + self.rng.uniform(-60, 60), y + self.rng.uniform(-60, 60),
-                               spec, home if stay else CENTER))
+    def __init__(self, world, seed, teams, plans=None, force=None):
+        self.w, self.rng = world, random.Random(seed)
+        self.teams = list(teams)
+        self.on = {t: True for t in teams}
+        self.plan = {t: {"go": "random", **(plans or {}).get(t, {})} for t in teams}
+        self.type = {t: (force or {}).get(t) or self.rng.choice(world.squads) for t in teams}
+        self.core = {t: float(world.core["hp"]) for t in teams}
+        self.kills = {t: 0 for t in teams}
+        self.steps, self.made = {t: 0 for t in teams}, {t: 0 for t in teams}
+        self.special = {t: 0 for t in teams}
+        self.clock = {t: 0.0 for t in teams}
+        self.think = {t: self.rng.uniform(0, world.rules["computer"]["think"]) for t in teams}
+        self.aim = {t: 0 for t in teams}
+        self.luck = {t: [] for t in teams}
+        self.units, self.now, self.half, self.outs = [], 0.0, None, []
+        self.reset_at = {t: 0.0 for t in teams}
 
-    def partner(self, role):
-        return any(role in m["from"] for m in self.s["merges"])
-
-    def draw(self, team):
-        weights = self.r["draw"]["weights"]
-        tier = self.rng.choices(range(len(weights)), weights)[0]
-        if tier == 0 and self.dry[team] >= self.r["draw"]["pity_after"]:
-            tier = 1
-        self.dry[team] = self.dry[team] + 1 if tier == 0 else 0
-        self.draws[team].append(tier)
-        self.spawn(team, self.rng.choice(self.tiers[tier]))
-
-    def behind(self, team):
-        """선두보다 뒤처진 정도. 0 이면 도움이 없고 2 가 끝이다."""
-        if team in self.computers and not self.r["computer"]["catch_up"]:
-            return 0
-        step, gap = self.r["gold"]["kill_step"], self.r["catch_up"]["gap"]
-        return min(2, (max(self.kills) // step - self.kills[team] // step) // gap)
-
-    def merge(self, team):
-        have = collections.defaultdict(list)
-        for u in self.units:
-            if u.team == team and u.spec["hero"]:
-                have[u.spec["role"]].append(u)
-        for m in self.s["merges"]:
-            if all(len(have[k]) >= n for k, n in m["from"].items()):
-                gone = {id(u) for k, n in m["from"].items() for u in have[k][:n]}
-                self.units = [u for u in self.units if id(u) not in gone]
-                self.merged[team] += 1
-                self.spawn(team, m["to"])
-                return
-
-    def lead(self, team):
-        """모아 둔 유닛을 언제 내보낼지, 유닛 종류를 바꿀지 정한다."""
+    def spawn(self, team, kind, node=None):
         plan = self.plan[team]
-        mine = [u for u in self.units if u.team == team and not u.out]
-        power = lambda group: sum(u.hp * u.spec["power"] for u in group) ** .5
-        kept = [u for u in mine if plan["keep"] and u.spec["hero"] and self.partner(u.spec["role"])]
-        # 짝을 기다리는 영웅도 둘이 넘으면 함께 나간다
-        ready = mine if len(kept) > 2 else [u for u in mine if u not in kept]
-        foes = [u for u in self.units if u.team != team
-                and abs(u.x - 1536) < 420 and abs(u.y - 1536) < 420]
-        if plan["judge"]:
-            # 셋이 서로 싸워 약해졌을 때를 노린다
-            go = len(ready) >= 4 and power(ready) > power(foes) \
-                or len(mine) >= self.r["squad"]["camp_cap"]
-        elif plan["mood"]:
-            go = not self.wait[team] or len(mine) >= self.r["squad"]["camp_cap"]
-        else:
-            go = len(mine) >= min(plan["army"], self.r["squad"]["camp_cap"])
-        if go:
-            for u in ready:
-                u.goal, u.out = CENTER, True
-        elif plan["scout"] and sum(u.team == team and u.out for u in self.units) < 2:
-            for u in [u for u in ready if not u.spec["hero"]][:2]:
-                u.goal, u.out = CENTER, True
-        if plan["counter"] and foes and self.gold[team] >= self.price["reroll"] + self.price["draw"]:
-            kind, small = self.s[self.type[team]]["kind"], sum(u.spec["size"] == 1 for u in foes)
-            if kind == 1 and small * 3 > len(foes) * 2 or kind == 2 and small * 3 < len(foes):
-                self.gold[team] -= self.price["reroll"]
-                self.roll(team)
+        goal = team if kind.hero and plan.get("keep") else self.aim[team]
+        self.units.append(Unit(team, kind, team if node is None else node, goal))
 
-    def roll(self, team):
-        self.type[team] = self.force.get(team) or self.rng.choice(
-            [k for k in self.squads if k != self.type[team]])
-        self.rolls[team].append(self.type[team])
+    def choose(self, team, here):
+        """갈 곳을 다시 고른다."""
+        plan, alive = self.plan[team], [t for t in self.teams if self.on[t] and t != team]
+        go = plan["go"]
+        if go == "center" or not alive:
+            return 0
+        if go == "home":
+            return team
+        if go == "neighbor":
+            order = sorted(alive, key=lambda t: (t - team) % 100)
+            return order[0]
+        if go == "random":
+            k = self.rng.randrange(16)
+            return k if self.on.get(k) else 0
+        # judge: 내 방이 위험하면 돌아오고, 이길 만하면 약한 집을 치고, 아니면 가운데서 싸운다
+        def force(units, node=None, mine=False):
+            return sum(u.hp * u.kind.damage * u.kind.rate for u in units
+                       if (node is None or u.node == node) and (u.team == team) == mine)
+        ours = force(self.units, mine=True)
+        if force(here.get(team, ())) > .1 * ours + 1:
+            return team
+        siege = sum(self.w.siege[u.kind] for u in self.units if u.team == team)
+        targets = []
+        for t in alive:
+            guard = sum(u.hp * u.kind.damage * u.kind.rate for u in here.get(t, ()) if u.team != team)
+            if ours > 2.0 * guard and siege * 60 > self.core[t]:
+                targets.append((self.core[t], t))
+        if targets:
+            return min(targets)[1]
+        middle = force(here.get(0, ()))
+        return 0 if ours > middle else team
 
-    def hurt(self, by, foe, share=1.0):
-        a, b = by.spec, foe.spec
-        foe.hp -= max(0.5, a["damage"] - b["armor"]) * FACTOR[a["kind"]][b["size"]] * a["hits"] * share
-        if foe.hp <= 0 and foe.crowd >= 0:
-            foe.crowd = -1
-            self.kills[by.team] += 1
-            if b["hero"]:
-                back = self.r["refund"]
-                self.gold[foe.team] += back[min(b["tier"], len(back)) - 1]
+    def step(self):
+        w, rng = self.w, self.rng
+        self.now += STEP
+        here: dict[int, list] = {}
+        for u in self.units:
+            if u.to is not None:
+                u.eta -= STEP
+                if u.eta <= 0:
+                    u.node, u.to = u.to, None
+            if u.to is None:
+                here.setdefault(u.node, []).append(u)
+        # 나오고, 뽑고, 갈 곳을 고른다
+        count = {t: 0 for t in self.teams}
+        own: dict[int, dict] = {t: {} for t in self.teams}
+        for u in self.units:
+            count[u.team] += 1
+            if u.kind.hero:
+                own[u.team][u.kind.role] = own[u.team].get(u.kind.role, 0) + 1
+        spawn, tickets = w.rules["spawn"], w.rules["tickets"]
+        for t in self.teams:
+            if not self.on[t]:
+                continue
+            self.clock[t] += STEP
+            while self.clock[t] >= spawn["seconds"]:
+                self.clock[t] -= spawn["seconds"]
+                if count[t] < spawn["cap"]:
+                    self.spawn(t, self.type[t])
+                    count[t] += 1
+            while self.kills[t] >= (self.steps[t] + 1) * tickets["every"]:
+                self.steps[t] += 1
+                extra = self.steps[t] * tickets["every"] % tickets["bonus_every"] == 0
+                for _ in range(1 + (tickets["bonus"] if extra else 0)):
+                    tier = rng.choices(range(len(w.pools)), w.rules["draw"]["weights"])[0]
+                    self.luck[t].append(tier)
+                    self.spawn(t, rng.choice(w.pools[tier]))
+            while self.special[t] < len(w.specials) and self.kills[t] >= w.specials[self.special[t]][0]:
+                self.spawn(t, w.specials[self.special[t]][1], 0)
+                self.special[t] += 1
+            for need, to in w.merges:
+                if all(own[t].get(r, 0) >= n for r, n in need.items()):
+                    for r, n in need.items():
+                        own[t][r] -= n
+                        for u in [u for u in self.units if u.team == t and u.kind.role == r][:n]:
+                            u.hp = 0
+                    self.made[t] += 1
+                    self.spawn(t, to)
+            self.think[t] += STEP
+            if self.think[t] >= (w.rules["computer"]["think"] if self.plan[t]["go"] == "random" else 10):
+                self.think[t] = 0.0
+                self.aim[t] = self.choose(t, here)
+                for u in self.units:
+                    if u.team == t and not (u.kind.hero and self.plan[t].get("keep") and self.aim[t] != t):
+                        u.goal = self.aim[t]
+                if self.plan[t].get("reset") and self.now - self.reset_at[t] > 60:
+                    self.maybe_reset(t)
+        # 싸운다
+        for node, units in here.items():
+            sides: dict[int, list] = {}
+            for u in units:
+                if u.hp > 0:
+                    sides.setdefault(u.team, []).append(u)
+            host = node if self.on.get(node) else None
+            if len(sides) < 2 and (host is None or not sides or host in sides):
+                continue
+            pools = {t: [u for s, us in sides.items() if s != t for u in us] for t in sides}
+            for t, us in sides.items():
+                foes = pools[t]
+                # 상대가 적으면 남는 손이 벙커를 때린다
+                spare = us if not foes else us[3 * len(foes):]
+                if host is not None and host != t and spare:
+                    self.core[host] -= STEP * sum(w.siege[u.kind] for u in spare)
+                    if self.core[host] <= 0 and self.on[host]:
+                        self.fall(host)
+                for u in us:
+                    if not foes:
+                        break
+                    left = STEP
+                    for _ in range(4):              # 남는 시간은 다음 표적에 쓴다
+                        v = foes[int(rng.random() * len(foes))]
+                        rate = w.vs[u.kind, v.kind]
+                        if v.hp <= 0 or not rate:
+                            continue
+                        use = min(left, v.hp / rate)
+                        v.hp -= use * rate
+                        left -= use
+                        if v.hp <= .01:
+                            v.hp = 0
+                            self.kills[t] += 1
+                        for _ in range(u.kind.splash):
+                            x = foes[int(rng.random() * len(foes))]
+                            if x.hp > 0 and x is not v:
+                                x.hp -= .5 * use * w.vs[u.kind, x.kind]
+                                if x.hp <= 0:
+                                    x.hp = 0
+                                    self.kills[t] += 1
+                        if left <= .05:
+                            break
+        self.units = [u for u in self.units if u.hp > 0 and self.on[u.team]]
+        # 적이 없으면 갈 길을 간다
+        busy = {}
+        for u in self.units:
+            if u.to is None:
+                busy.setdefault(u.node, set()).add(u.team)
+        for u in self.units:
+            leaves = len(busy.get(u.node, ())) < 2 or self.plan[u.team]["go"] == "judge"    # 사람은 싸우다가도 뺀다
+            if u.to is None and u.node != u.goal and leaves:
+                u.to = u.goal if w.direct(u.node, u.goal) else 0
+                u.eta = w.walks[u.node, u.to] / u.kind.speed
+        if self.half is None and max(self.kills.values()) * 2 >= w.rules["goal"]:
+            self.half = dict(self.kills)
+
+    def maybe_reset(self, t):
+        """지금 나와 있는 적에게 잘 듣는 유닛이 따로 있으면 바꾼다."""
+        foes = [u.kind for u in self.units if u.team != t and not u.kind.hero]
+        if not foes:
+            return
+        score = lambda k: statistics.fmean(self.w.vs[k, f] / f.hp - self.w.vs[f, k] / k.hp for f in foes)
+        table = sorted(self.w.squads, key=score)
+        if table.index(self.type[t]) < len(table) / 3:
+            for u in self.units:
+                if u.team == t and not u.kind.hero:
+                    u.hp = 0
+            self.type[t] = self.rng.choice(self.w.squads)
+            self.reset_at[t] = self.now
+
+    def fall(self, team):
+        self.on[team] = False
+        self.outs.append((team, self.now))
+        for u in self.units:
+            if u.team == team:
+                u.hp = 0
 
     def run(self):
-        r, t = self.r, 0.0
-        wave = r["wave_clock"] * CLOCK
-        next_wave, tick = 0.0, 0
-        goal = r["goal_kills"]
-        plaza = max(1, round(r["plaza"]["cycles"] * CYCLE / STEP))
-        while t < self.limit:
-            if t >= next_wave:
-                next_wave += wave
-                for p in range(4):
-                    self.roll(p)
-                    self.wait[p] = self.plan[p]["mood"] and self.rng.random() < .5
-                    if t:
-                        pay = r["computer" if p in self.computers else "gold"]["wave"]
-                        self.gold[p] += pay + r["catch_up"]["gold"][self.behind(p)]
-            size = collections.Counter(u.team for u in self.units)
-            home = collections.Counter(u.team for u in self.units if not u.out)
-            for p in range(4):
-                bonus = r["catch_up"]["speed"][self.behind(p)]
-                self.clock[p] += STEP / CYCLE * (2 + bonus) / 2
-                if self.clock[p] >= r["squad"]["cycles"] and size[p] < r["squad"]["cap"] \
-                        and home[p] < r["squad"]["camp_cap"]:
-                    self.clock[p] = 0
-                    for _ in range(r["squad"]["size"]):
-                        self.spawn(p, self.type[p])
-                if tick % plaza == 0 and any(
-                        u.team == p and abs(u.x - 1536) < PLAZA and abs(u.y - 1536) < PLAZA
-                        for u in self.units):
-                    self.gold[p] += r["plaza"]["pay"]
-                got = self.kills[p] // r["gold"]["kill_step"]
-                self.gold[p] += (got - self.steps[p]) * r["gold"]["per_step"]
-                self.steps[p] = got
-                if self.plan[p]["draw"] and self.gold[p] >= self.price["draw"]:
-                    self.gold[p] -= self.price["draw"]
-                    self.draw(p)
-                if tick % 4 == 0:
-                    if self.plan[p]["merge"]:
-                        self.merge(p)
-                    if self.plan[p]["army"] or self.plan[p]["judge"] or self.plan[p]["keep"] \
-                            or self.plan[p]["mood"]:
-                        self.lead(p)
-            self.move(tick)
-            t, tick = t + STEP, tick + 1
-            if self.half is None and max(self.kills) * 2 >= goal:
-                self.half = list(self.kills)
-            if max(self.kills) >= goal:
-                break
-        best = max(range(4), key=lambda p: (self.kills[p], self.rng.random()))
-        value = (1, 3, 9, 27)
-        return {"win": best, "time": t, "kills": self.kills, "half": self.half,
-                "draws": [len(d) for d in self.draws], "merged": self.merged,
-                "luck": [statistics.fmean(value[x] for x in d) if d else 0 for d in self.draws],
-                "rolls": self.rolls}
-
-    def move(self, tick):
-        units = self.units
-        teams = [[u for u in units if u.team == p] for p in range(4)]
-        foes = [[u for q in range(4) if q != p for u in teams[q]] for p in range(4)]
-        for u in units:
-            u.crowd = max(u.crowd, 0)
-        for i, u in enumerate(units + self.towers):
-            spec = u.spec
-            foe = u.target
-            if foe is None or foe.hp <= 0 or (i + tick) % 4 == 0:
-                best, foe = SIGHT * SIGHT, None
-                ux, uy = u.x, u.y
-                for v in foes[u.team]:
-                    dx, dy = v.x - ux, v.y - uy
-                    d = dx * dx + dy * dy
-                    if d < best and v.hp > 0 and not (spec["melee"] and v.crowd >= CROWD):
-                        best, foe = d, v
-                u.target = foe
-            u.cool -= STEP
-            reach = STEP * spec["speed"]
-            if foe is None:
-                if reach:
-                    dx, dy = u.goal[0] - u.x, u.goal[1] - u.y
-                    d = math.hypot(dx, dy)
-                    if d > 90:
-                        u.x += dx / d * min(reach, d)
-                        u.y += dy / d * min(reach, d)
-                u.cool = max(u.cool, 0.0)
-                continue
-            dx, dy = foe.x - u.x, foe.y - u.y
-            d = math.hypot(dx, dy)
-            if d > spec["reach"]:
-                go = min(reach, d - spec["reach"] * .9)
-                u.x += dx / d * go
-                u.y += dy / d * go
-                u.cool = max(u.cool, 0.0)
-                continue
-            if spec["melee"]:
-                foe.crowd += 1
-            while u.cool <= 0 and foe.hp > 0:
-                self.hurt(u, foe)
-                left = spec["splash"]
-                if left:
-                    for v in foes[u.team]:
-                        if v is not foe and v.hp > 0 and abs(v.x - foe.x) < 28 and abs(v.y - foe.y) < 28:
-                            self.hurt(u, v, .5)
-                            left -= 1
-                            if not left:
-                                break
-                u.cool += spec["cool"]
-            u.cool = max(u.cool, 0.0) if foe.hp <= 0 else u.cool
-        self.units = [u for u in self.units if u.hp > 0]
+        goal = self.w.rules["goal"]
+        while self.now < LIMIT:
+            self.step()
+            alive = [t for t in self.teams if self.on[t]]
+            top = max(alive, key=lambda t: self.kills[t]) if alive else None
+            if len(alive) <= 1 or self.kills[top] >= goal:
+                return top
+        return None
 
 
-def load(name):
-    with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
-        return json.load(f)
+def play(world, plan, games, solo=True, seed=0, force=None):
+    """자리를 돌아가며 한 사람이 plan 대로 하고 나머지는 컴퓨터처럼 한다."""
+    seats = world.humans + world.computers
+    wins, minutes, outs, stuck, results = 0, [], 0, 0, []
+    for g in range(games):
+        me = g % world.humans + 1
+        teams = [me, *range(world.humans + 1, seats + 1)] if solo else list(range(1, seats + 1))
+        game = Game(world, seed + g, teams, {me: plan}, {me: force} if force else None)
+        winner = game.run()
+        wins += winner == me
+        stuck += winner is None
+        outs += not game.on[me]
+        minutes.append(game.now / 60)
+        results.append((game, winner, me))
+    return wins / games, minutes, outs / games, stuck, results
 
 
-def play(rules, units, games, start=0, **kw):
-    spec = specs(units)
-    return [Game(rules, spec, start + i, **kw).run() for i in range(games)]
+def judge(design, stats, walks, games=GAMES) -> dict:
+    """맵을 내보내도 되는지 잰다. 걸린 까닭은 why, 알려 줄 숫자는 lines 에 담는다."""
+    world, why, lines = World(design, stats, walks), [], []
+    wise, minutes, outs, stuck, results = play(world, PLANS["때를 봄"], games)
+    lines.append(f"혼자 (컴퓨터 {world.computers}): 때를 보며 싸우면 {wise:.0%} 이김, 탈락 {outs:.0%}, "
+                 f"한 판 중앙 {statistics.median(minutes):.0f}분")
+    if stuck:
+        why.append(f"{games}판 중 {stuck}판이 {LIMIT // 60}분이 지나도 안 끝납니다. 목표 킬을 낮추거나 "
+                   "영웅의 피해를 올리세요")
+    mid = statistics.median(minutes)
+    if not 15 <= mid <= 60:
+        why.append(f"한 판이 {mid:.0f}분입니다 (15~60분). 목표 킬이나 유닛이 나오는 간격을 바꾸세요")
+    if wise < .28:
+        why.append(f"혼자서 잘해도 {wise:.0%} 밖에 못 이깁니다 (28% 이상). 컴퓨터를 줄이거나 벙커 체력을 올리세요")
+    if wise > .9:
+        why.append(f"혼자서 {wise:.0%} 이겨 질 일이 없습니다 (90% 이하). 컴퓨터를 늘리거나 생각하는 간격을 줄이세요")
+    few = max(10, games * 3 // 10)
+    for name in DULL:
+        rate, *_ = play(world, PLANS[name], games if name == DULL[0] else few)
+        lines.append(f"  '{name}' 만 되풀이: {rate:.0%}")
+        if rate > .85 * wise + (.04 if name == DULL[0] else .1):
+            why.append(f"'{name}' 만 되풀이해도 {rate:.0%} 이깁니다 (때를 보면 {wise:.0%}). 그 방법에 대가가 없습니다")
+    _, minutes, _, stuck, results = play(world, {"go": "random"}, few, solo=False, seed=500)
+    fell = statistics.fmean(len(g.outs) for g, *_ in results)
+    lines.append(f"다 찼을 때 ({world.humans + world.computers}자리): 한 판 중앙 {statistics.median(minutes):.0f}분, "
+                 f"탈락 평균 {fell:.1f}명, 조합 한 사람 평균 "
+                 f"{statistics.fmean(v for g, *_ in results for v in g.made.values()):.1f}번")
+    if stuck:
+        why.append("자리가 다 차면 끝나지 않는 판이 있습니다. 목표 킬을 낮추세요")
+    if not fell:
+        why.append("벙커가 한 번도 부서지지 않아 지킬 까닭이 없습니다. 벙커 체력이나 방어를 낮추거나 센 영웅을 넣으세요")
+    # 기본 유닛끼리의 힘. 킬을 상대 평균과 견준다
+    share = {}
+    each = max(3, few // len(world.squads))
+    for kind in world.squads:
+        *_, results = play(world, {"go": "center"}, 4 * each, solo=False, seed=900, force=kind)
+        share[kind.role] = statistics.median(
+            g.kills[me] / max(1, statistics.fmean(v for t, v in g.kills.items() if t != me)) for g, _, me in results)
+    mean = statistics.fmean(share.values())
+    share = {r: v / mean for r, v in share.items()}
+    lines.append("기본 유닛의 킬 (평균 1.0): " + ", ".join(f"{r} {v:.2f}" for r, v in share.items()))
+    bad = [f"{r} {v:.2f}" for r, v in share.items() if not .6 <= v <= 1.6]
+    if bad:
+        why.append("기본 유닛의 힘이 너무 다릅니다 (0.6~1.6): " + ", ".join(bad) + ". 체력이나 피해를 고치세요")
+    return {"why": why, "lines": lines}
 
 
-def squad_power(rules, units, games):
-    """한 사람만 한 종류로 고정하고 나머지는 무작위일 때, 킬 / 상대 평균 킬."""
-    out, plain = {}, {p: {} for p in range(4)}
-    for role in units["squads"]:
-        got = play(rules, units, games, force={0: role}, plans=plain)
-        out[role] = statistics.fmean(g["kills"][0] for g in got) / statistics.fmean(
-            k for g in got for k in g["kills"][1:])
-    return out
-
-
-def pct(hit, of):
-    return f"{100 * hit / max(1, of):.0f}%"
-
-
-def report(rules, units, games):
-    got = play(rules, units, games)
-    n = len(got)
-    times = sorted(g["time"] / 60 for g in got)
-    print(f"{n}판  목표 {rules['goal_kills']}킬")
-    print(f"걸린 시간(분)  중앙 {times[n // 2]:.1f}  10~90% {times[n // 10]:.1f}~{times[-n // 10]:.1f}")
-    print("자리별 승률   ", "  ".join(f"P{p + 1} {pct(sum(g['win'] == p for g in got), n)}"
-                                   for p in range(4)))
-    for label, key in (("영웅 뽑기 운 순위별 승률", "luck"), ("절반 때 순위별 승률", "half")):
-        rank = [0] * 4
-        for g in got:
-            rank[sorted(range(4), key=lambda p: -g[key][p]).index(g["win"])] += 1
-        print(label, " ", "  ".join(f"{i + 1}위 {pct(v, n)}" for i, v in enumerate(rank)))
-    last = statistics.fmean(min(g["kills"]) / max(g["kills"]) for g in got)
-    print(f"꼴찌 킬 / 1등 킬  평균 {last:.2f}")
-    print(f"한 사람이 뽑는 영웅  평균 {statistics.fmean(d for g in got for d in g['draws']):.1f}"
-          f"   조합  평균 {statistics.fmean(m for g in got for m in g['merged']):.1f}")
-    return got
-
-
-def plans(rules, units, games, only=None):
-    """P1 만 방법을 바꾸고 나머지 셋은 컴퓨터일 때의 승률."""
-    for name, plan in PLANS.items():
-        if only and name not in only:
-            continue
-        got = play(rules, units, games, start=10 ** 6, plans={0: plan}, computers=(1, 2, 3))
-        print(f"{pct(sum(g['win'] == 0 for g in got), games):>4}  {name}"
-              f"  (조합 {statistics.fmean(g['merged'][0] for g in got):.1f}번)", flush=True)
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--games", type=int, default=100)
-    ap.add_argument("--squads", action="store_true", help="기본 유닛 종류끼리의 힘을 견준다")
-    ap.add_argument("--plans", action="store_true", help="방법마다의 승률을 견준다")
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--design", required=True)
+    ap.add_argument("--games", type=int, default=GAMES)
+    ap.add_argument("--plans", help="쉼표로 나눈 방법. 주면 이 방법들의 승률만 낸다: " + ", ".join(PLANS))
     args = ap.parse_args()
-    rules, units = load("rules.json"), load("units.json")
-    if args.squads:
-        for role, power in squad_power(rules, units, args.games).items():
-            print(f"{role}  {units['squads'][role]['unit']:<18} {power:.2f}")
-    elif args.plans:
-        plans(rules, units, args.games)
-    else:
-        report(rules, units, args.games)
+    import recipe
+    design, stats = recipe.load_json(args.design), recipe.unit_stats()
+    recipe.check(design, stats)
+    walks = recipe.sketch(design).walks()
+    if math.inf in walks.values():
+        raise SystemExit("ground 의 그림에서 방과 가운데가 이어져 있지 않습니다")
+    if not args.plans:
+        got = judge(design, stats, walks, args.games)
+        print("\n".join(got["lines"] + ["걸림: " + w for w in got["why"]]))
+        return
+    world = World(design, stats, walks)
+    for name in args.plans.split(","):
+        rate, minutes, outs, stuck, results = play(world, PLANS[name.strip()], args.games)
+        luck = statistics.fmean(sum(g.luck[me]) / max(1, len(g.luck[me])) for g, _, me in results)
+        half = [(g, w) for g, w, _ in results if g.half]
+        lead = sum(max(g.half, key=g.half.get) == w for g, w in half)
+        print(f"{rate:4.0%}  {name}  탈락 {outs:.0%}  중앙 {statistics.median(minutes):.0f}분  "
+              f"뽑기 {luck:.2f}  절반 때 1등이 그대로 이김 {lead}/{len(half)}  안 끝남 {stuck}", flush=True)
 
 
 if __name__ == "__main__":
