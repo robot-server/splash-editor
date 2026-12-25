@@ -229,6 +229,12 @@ def check(cli, design, trims, faults):
         return grid
     if tuple(int(v * 4) for v in middle(p["gate"])) not in home:
         faults.add("길", "places.lane", f"적이 나오는 곳에서 라이프까지 길이 이어지지 않습니다. 지형 파일({design.map['terrain']})에서 places.lane 을 따라 한 바닥으로 칠하고, 그 위에 물이나 높은 땅을 덧칠하지 않았는지 보세요")
+    # 건물은 지을 수 없는 땅에 놓이면 게임이 치워 버릴 수 있다
+    each, wide = scmap.tileset_tiles(cli, design.tileset), design.stats[str(design.units["core"]["id"])]
+    left, top = round(p["core"][0] - wide["place_w"] / 2), round(p["core"][1] - wide["place_h"] / 2)
+    under = cli.tiles(left, top, wide["place_w"], wide["place_h"])
+    if not all(each.get(v, (0,) * 5)[2] for row in under for v in row):
+        faults.add("좁은 곳", "places.core", "라이프 건물이 지을 수 없는 땅에 걸쳤습니다. 그 아래는 지형 파일에서 '건물은 못 짓는 땅' 이 아닌 바닥으로 칠하세요 (--list-floors)")
     tiles = lambda box: [(x, y) for x in range(int(box[0] * 4), int(box[2] * 4)) for y in range(int(box[1] * 4), int(box[3] * 4))]
     boxes = design.locations()
     for name in ["gate", "camp"] + [f"seat{k}" for k in range(1, design.n + 1)]:

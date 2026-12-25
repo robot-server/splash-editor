@@ -507,7 +507,7 @@ class Design:
 
     def say(self, text, /, **extra):
         text = self.theme[text] if isinstance(self.theme.get(text), str) else text
-        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "hard_life": self.rules["hard_life"], **extra}
+        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "normal_life": self.rules["normal_life"], "hard_life": self.rules["hard_life"], **extra}
 
         def fill(m):
             word, tail = m[1], m[2] or ""

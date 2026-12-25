@@ -46,7 +46,8 @@
   ["rules.prep_first", "정수", 45, 120, false, "첫 단계 준비 시간(초)"],
   ["rules.prep", "정수", 30, 100, false, "둘째 단계부터의 준비 시간(초)"],
   ["rules.rest", "정수", 3, 10, false, "다 막고 다음 단계까지(초)"],
-  ["rules.hard_life", "정수", 25, 75, false, "어려움에서 라이프 건물의 체력(%)"],
+  ["rules.normal_life", "정수", 70, 90, false, "보통에서 라이프 건물의 체력(%). 쉬움은 100"],
+  ["rules.hard_life", "정수", 25, 65, false, "어려움에서 라이프 건물의 체력(%)"],
   ["theme.*", "글", 1, 600, false, "맵에 보이는 글. 칸은 NOTES.md 의 '글' 절"],
   ["theme.players", "글들", 6, 6, false, "1~6번 플레이어를 부르는 말"],
   ["theme.briefing", "글들", 2, 5, false, "브리핑에 차례로 나올 문장"]
@@ -71,7 +72,7 @@
   "start": "들어오자마자. 무슨 맵인지",
   "host": "방장에게만. 난이도 비콘과 시작 비콘을 쓰는 법",
   "easy": "쉬움이 골라졌을 때 무엇이 달라지는지",
-  "normal": "보통이 골라졌을 때",
+  "normal": "보통이 골라졌을 때. ${normal_life}",
   "hard": "어려움이 골라졌을 때. ${hard_life}",
   "stage": "단계가 시작될 때. ${stage} ${foes}",
   "last": "마지막 단계 머리말. ${stage} ${foes}",

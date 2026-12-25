@@ -328,7 +328,7 @@ class Hosts(Triggers):
         """난이도마다 바리케이드와 라이프가 다르다. 안 고르면 보통이다."""
         d = self.short()
         walls = {k: sum(len(w["at"]) for w in d.place["walls"] if w["keep"] == k) for k in ("easy", "normal")}
-        want = {"easy": (sum(walls.values()), 100), "normal": (walls["normal"], 100), "hard": (0, d.rules["hard_life"]), None: (walls["normal"], 100)}
+        want = {"easy": (sum(walls.values()), 100), "normal": (walls["normal"], d.rules["normal_life"]), "hard": (0, d.rules["hard_life"]), None: (walls["normal"], d.rules["normal_life"])}
         for mode, (left, life) in want.items():
             g = Game(d, [2, 3], mode=mode)
             g.run(limit=14)
@@ -450,7 +450,7 @@ class Change(Triggers):
     def test_blocked(self):
         for group in P.CATALOG["blocked"]:
             for unit in group["ids"][:3]:
-                with self.assertRaisesRegex(P.RecipeError, "쓸 수 없는"):
+                with self.assertRaisesRegex(P.RecipeError, "쓸 수 없"):
                     self.design(cast={"marine": unit})
 
     def test_no_eud(self):
@@ -468,7 +468,7 @@ class Change(Triggers):
         folder = os.path.join(recipe.HERE, "examples")
         for name in sorted(glob.glob(os.path.join(folder, "more-*.json"))):
             more = P.load(name)
-            d = P.Design(FIRST, STATS, add=[more])
+            d = P.Design(FIRST, STATS, add=[name])
             self.assertEqual(d.faults.text(), "", name)
             self.assertEqual(len(d.stages), len(P.load(FIRST)["stages"]) + len(more.get("stages", [])))
             self.assertEqual(Game(d, [1]).run().result, {1: "Victory"})

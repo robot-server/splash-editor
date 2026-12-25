@@ -18,6 +18,7 @@ def draw(g):
     for seat in g.seats:
         g.paint("Broken Rock", g.blob(seat["at"], 4, 3.6, .4))
     g.paint("Broken Rock", g.blob(p["core"], 5, 4, .4))
+    g.paint("Dirt", g.blob(p["core"], 3, 2.5))
     g.paint("Lava", g.blob([p["gate"][0] + 6, p["gate"][1] + 4], 5, 3.5))
     g.paint("Shale", g.grow(halls[0], -2.5))
     g.paint("Broken Rock", g.grow(halls[1], -2.5))

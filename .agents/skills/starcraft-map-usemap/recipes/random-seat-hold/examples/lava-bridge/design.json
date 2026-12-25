@@ -13,7 +13,7 @@
    {"at": [47.3, 86], "size": [8, 8], "name": "넷째 칸", "note": "여기까지 온 덩치부터 잡으세요."},
    {"at": [46.6, 104], "size": [8, 7], "name": "라이프 앞", "note": "마지막입니다. 한 마리도 흘리지 마세요."}
   ],
-  "walls": [{"keep": "easy", "at": [[43, 39.5], [44.5, 39.5], [46, 39.5], [47.5, 39.5]]}, {"keep": "normal", "at": [[45, 94], [46.5, 94], [48, 94], [49.5, 94]]}],
+  "walls": [{"keep": "easy", "at": [[44, 43], [45.5, 43], [47, 43], [48.5, 43]]}, {"keep": "normal", "at": [[45, 94], [46.5, 94], [48, 94], [49.5, 94]]}],
   "camp": [9, 81, 21, 87],
   "board": [[88, 18], [88, 21], [91, 18], [91, 21], [85, 24]],
   "host": {"start": [81, 22], "easy": [76, 19], "normal": [80, 18], "hard": [84, 19], "go": [76, 24]}
@@ -35,7 +35,7 @@
  "units": {
   "picker": {"id": 89, "name": "고르는 짐승", "hp": 60, "armor": 0},
   "captain": {"id": 90, "name": "방장", "hp": 60, "armor": 0},
-  "core": {"id": 146, "name": "마지막 성큰", "hp": 1800, "armor": 200, "hit": 90},
+  "core": {"id": 146, "name": "마지막 성큰", "hp": 2400, "armor": 200, "hit": 90},
   "wall": {"id": 36, "name": "막아 둔 알", "hp": 260, "armor": 1},
   "ling": {"id": 37, "hp": 35, "armor": 0, "hit": 5},
   "zeal": {"id": 65, "name": "성난 질럿", "hp": 70, "shields": 30, "armor": 1, "hit": 7},
@@ -68,17 +68,17 @@
   "chest2": {"random": ["blaze", "steel", "needle", "wheel"], "note": "골리앗과 벌처면 꽝"}
  },
  "stages": [
-  {"hall": 1, "waves": [["ling", 30, 7]], "gap": 1.3, "answer": ["torch", "torch", "torch", "claw", "claw"], "tip": "저글링만 옵니다. 비콘과 다리를 눈에 익히세요."},
-  {"hall": 1, "waves": [["ling", 24, 7], ["zeal", 11, 5]], "gap": 2, "answer": ["torch", "torch", "torch", "torch", "wheel"], "tip": "질럿은 저글링보다 훨씬 아픕니다."},
-  {"hall": 1, "waves": [["goon", 19, 5], ["ling", 22, 5]], "gap": 1.5, "answer": ["torch", "wheel", "wheel", "wheel", "wheel"], "tip": "드라군이 먼저 와서 멀리서 쏩니다."},
+  {"hall": 1, "waves": [["ling", 30, 7]], "gap": 1.3, "answer": ["torch", "torch", "torch", "torch", "claw"], "tip": "저글링만 옵니다. 비콘과 다리를 눈에 익히세요."},
+  {"hall": 1, "waves": [["ling", 26, 7], ["zeal", 8, 5]], "gap": 2, "answer": ["torch", "torch", "torch", "torch", "wheel"], "tip": "질럿은 저글링보다 훨씬 아픕니다."},
+  {"hall": 1, "waves": [["goon", 17, 5], ["ling", 20, 5]], "gap": 1.5, "answer": ["claw", "wheel", "wheel", "wheel", "wheel"], "tip": "드라군이 먼저 와서 멀리서 쏩니다."},
   {"hall": 1, "waves": [["ling", 12, 3], ["giant", 12, 3]], "gap": 1.4, "answer": ["spit", "wheel", "wheel", "wheel", "wheel"], "tip": "아콘은 한꺼번에 여럿을 때립니다. 뭉쳐 있지 마세요."},
   {"hall": 2, "waves": [["ling", 40, 13]], "gap": 1.4, "answer": ["needle", "needle", "blaze", "blaze", "blaze"], "tip": "숫자가 확 늘어납니다."},
   {"hall": 2, "waves": [["ling", 20, 5], ["giant", 9, 4]], "gap": 1.8, "answer": ["steel", "steel", "blaze", "blaze", "beast"], "tip": "아콘이 더 많이 옵니다."},
   {
    "hall": 2,
-   "waves": [["goon", 12, 4], ["ling", 36, 6], ["zeal", 20, 4]],
+   "waves": [["goon", 12, 4], ["ling", 34, 6], ["zeal", 18, 4]],
    "gap": 1.3,
-   "answer": ["needle", "blaze", "blaze", "blaze", "beast"],
+   "answer": ["needle", "blaze", "blaze", "blaze", "blaze"],
    "tip": "드라군이 길을 열고 질럿이 몰려옵니다."
   },
   {
@@ -96,7 +96,7 @@
    "tip": "드라군이 먼저, 아콘은 맨 뒤에 옵니다. 끝까지 자리를 지키세요."
   }
  ],
- "rules": {"lobby": 20, "prep_first": 80, "prep": 55, "rest": 5, "hard_life": 45},
+ "rules": {"lobby": 20, "prep_first": 80, "prep": 55, "rest": 5, "normal_life": 75, "hard_life": 40},
  "theme": {
   "title": "\u0007용암 다리\u0002 ${ling} 막기 (자리 랜덤)",
   "description": "부대는 내가 고르고 자리는 운! 다리 위에 한 줄로 서서 ${stages}단계를 버팁니다. 1~5인.",
@@ -116,8 +116,8 @@
   "name_mark": "내 칸 표시",
   "start": "\\x11용암 다리입니다.\\x02 방장이 난이도를 정하면 시작합니다.",
   "host": "\\x03난이도를 정해 주세요.\\x02 푯말 아래 비콘에 올라가면 됩니다. '바로 시작'은 모두 고른 뒤에 쓰세요.",
-  "easy": "쉽게 갑니다. 알 두 줄이 길을 늦춰 줍니다.",
-  "normal": "보통입니다. 알은 넷째 칸 뒤에만 있습니다.",
+  "easy": "쉽게 갑니다. 알 두 줄이 길을 늦추고 ${core} 체력도 가득합니다.",
+  "normal": "보통입니다. 알은 넷째 칸 뒤에만 있고 ${core} 체력은 ${normal_life}%입니다.",
   "hard": "\\x07어렵게 갑니다.\\x02 알이 없고 ${core} 체력도 ${hard_life}%로 시작합니다.",
   "stage": "\\x03[${stage}단계]\\x02 이번에 오는 적: ${foes}",
   "last": "\\x07[${stage}단계 - 끝]\\x02 이번에 오는 적: ${foes}",
