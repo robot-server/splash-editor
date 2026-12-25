@@ -44,7 +44,9 @@ SW_PICK = {2: (3,), 3: (4,), 4: (5, 6)}   # 뒤 사람이 표적을 가져갈 �
 # 공격 강화 번호 -> 그것을 연구하는 건물
 LABS = {8: "Terran Armory", 7: "Terran Engineering Bay"}
 FACILITY = "Terran Science Facility"      # 둘째 단계부터 필요하다
+SHOP = "Terran Machine Shop"              # 속도 강화. 공장 없이 혼자 놓아도 연구한다
 THRUSTERS = 17
+SPEED_UNITS = {"Terran Vulture", "Jim Raynor (Vulture)"}   # 그 강화를 받는 유닛
 
 
 # --- 자료 ---
@@ -136,9 +138,14 @@ def trig(owners, conditions: list[str], actions: list[str], keep: bool = True) -
             + "\nActions:\n" + "".join(f"\t{a};\n" for a in body) + "}")
 
 
-def values(course: dict) -> dict:
+def has_speed(course: dict) -> bool:
+    return course["roles"]["player"]["unit"] in SPEED_UNITS
+
+
+def values(course: dict, theme: dict) -> dict:
     """모든 글에서 쓸 수 있는 자리표."""
-    return {"reward": course["reward"], "stages": len(course["stages"]),
+    return {"upgrades": theme["upgrades"]["with_speed" if has_speed(course) else "plain"],
+            "reward": course["reward"], "stages": len(course["stages"]),
             "players": course["players"]}
 
 
@@ -150,7 +157,7 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
     spawn = course["prep_cycles"] + 1
     fight = spawn + SETTLE
     last = len(course["stages"])
-    reward, fixed = course["reward"], values(course)
+    reward, fixed = course["reward"], values(course, theme)
 
     def var(name, how, n):
         return f'Deaths("{SYSTEM}", "{slots[name]}", {how}, {n})'
@@ -240,12 +247,12 @@ def triggers(course: dict, theme: dict, slots: dict) -> str:
 
 def briefing(course: dict, theme: dict) -> str:
     who = 'Briefing("All players"){\n'
-    goal = esc(theme["objectives"].format(**values(course)))
+    goal = esc(theme["objectives"].format(**values(course, theme)))
     out = [f'{who}\tMission Objectives("{goal}");\n}}']
     body = [f'\tShow Portrait("{course["roles"]["player"]["unit"]}", 0);\n']
     for line in theme["briefing"]:
         # 글자 수만큼 읽을 시간을 준다. 글보다 조금 길게 쉬어 다음 글과 겹치지 않는다.
-        line = line.format(**values(course))
+        line = line.format(**values(course, theme))
         ms = 3000 + 90 * len(line)
         body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
     out.append(who + "".join(body) + "}")
@@ -289,7 +296,7 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
     try:
         cli = scmap.new_map(tmp, SIZE, SIZE, course["tileset"], melee=False)
         lay_terrain(cli, course["tileset"])
-        cli.set_map_name(theme["title"], theme["description"].format(**values(course)).replace("\n", "\r\n"))
+        cli.set_map_name(theme["title"], theme["description"].format(**values(course, theme)).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [8], "terran", "zerg")
         for f, key in ((1, "players"), (2, "foes")):
             cli.edit("force", "set", tmp, str(f), "--name", theme["forces"][key])
@@ -314,12 +321,15 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
         cli.edit("unitdef", "sync-weapons", tmp, cli.install)
 
         gun = balance.weapon(stats, ids["player"])
-        for up in (gun["ground_dmg_upgrade"], stats[str(ids["player"])]["armor_upgrade"]):
+        levels = {gun["ground_dmg_upgrade"]: course["upgrade_max"],
+                  stats[str(ids["player"])]["armor_upgrade"]: course["upgrade_max"]}
+        if has_speed(course):
+            levels[THRUSTERS] = 1
+        for up, top in levels.items():
             cli.edit("upgrade", "set", tmp, str(up), "--default-costs", "off",
                      "--minerals", str(course["reward"]), "--mineral-factor", "0",
                      "--gas", "0", "--gas-factor", "0", "--time", "60", "--time-factor", "0",
-                     "--max-level", str(course["upgrade_max"]), "--start-level", "0")
-        cli.edit("upgrade", "set", tmp, str(THRUSTERS), "--max-level", "1", "--start-level", "1")
+                     "--max-level", str(top), "--start-level", "0")
         cli.edit("tech", "set", tmp, "3", "--available", "none", "--researched", "none",
                  "--uses-default", "none")      # 마인을 깔면 거리 싸움이 사라진다
 
@@ -331,14 +341,17 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
         for p, (x, y, w, h) in enumerate(BAYS[:n], 1):
             # place() 는 지을 수 있는 가까운 자리로 옮긴다. 먼저 깐 건물 바닥에 둘째가 끌려가
             # 겹치므로 바닥만 깔고 자리는 그대로 쓴다.
-            for name, bx in ((lab, x + 3), (FACILITY, x + 9)):
-                cli.stamp_footprint(name, bx, y + 5)
-                cli.place(name, bx, y + 5, owner=p, check=False)
+            spots = [(lab, x + 3, y + 4), (FACILITY, x + 9, y + 4)]
+            if has_speed(course):
+                spots.append((SHOP, x + 6, y + 8))
+            for name, bx, by in spots:
+                cli.stamp_footprint(name, bx, by)
+                cli.place(name, bx, by, owner=p, check=False)
         for i in range(first, len(cli.units())):
             cli.edit("unit", "set", tmp, str(i), "--invincible", "on")
         scmap.reveal_rect(cli, n, *ARENA)
 
-        made = {spec["unit"] for spec in roles.values()} | {lab, FACILITY}
+        made = {spec["unit"] for spec in roles.values()} | {lab, FACILITY, SHOP}
         pool = scmap.MapResources(in_play=made)
         slots = {key: pool.counter(key) for key in ("phase", "stage", "retry")}
         cli.apply_triggers(triggers(course, theme, slots))

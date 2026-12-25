@@ -160,9 +160,11 @@ def _stage_row(job) -> dict:
     stats, course, ids, box, start, spots, n, seeds, pauses = job
     roles, stage = course["roles"], course["stages"][n]
     row = {"stage": n + 1, "id": stage["id"]}
-    points = n * course["reward"]
-    for label, up in (("none", 0), ("weapon", min(points, course["upgrade_max"]))):
-        me = fighter(stats, ids["player"], roles["player"]["stats"], up, 0, True)
+    # 단계마다 강화 하나 값을 받는다. 속도 강화가 있으면 그것부터 산다고 본다.
+    fast = n > 0 and stats[str(ids["player"])]["flingy"] == VULTURE_FLINGY
+    for label, up, quick in (("none", 0, False),
+                             ("weapon", min(n - fast, course["upgrade_max"]), fast)):
+        me = fighter(stats, ids["player"], roles["player"]["stats"], up, 0, quick)
         foes = []
         for foe in stage["foes"]:
             f = fighter(stats, ids[foe["role"]], roles[foe["role"]]["stats"])
@@ -184,7 +186,7 @@ def _stage_row(job) -> dict:
 
 def report(stats: dict, course: dict, ids: dict, box, start, spots,
            seeds: int = 20, pauses=(4, 8, 12)) -> list[dict]:
-    """단계마다 한 사람 몫을 놓고 겨룬다. 강화는 "안 함" 과 "모두 공격" 둘을 본다.
+    """단계마다 한 사람 몫을 놓고 겨룬다. 강화는 "안 함" 과 "속도 먼저, 나머지는 공격" 을 본다.
 
     단계끼리 이어지는 것이 없어 프로세스 몇 개로 나눠 돌린다.
     """
@@ -195,7 +197,7 @@ def report(stats: dict, course: dict, ids: dict, box, start, spots,
 
 
 def table(rows: list[dict]) -> str:
-    lines = ["단계 | 맞혀야 할 수(강화 없음→공격 몰기) | 승 (멈춤 4·8·12프레임) 강화 없음 | 공격 몰기 | "
+    lines = ["단계 | 맞혀야 할 수(강화 없음→속도·공격) | 승 (멈춤 4·8·12프레임) 강화 없음 | 속도·공격 | "
              "남은 체력 | 걸린 초"]
     for r in rows:
         if "unknown" in r:
@@ -211,6 +213,6 @@ def table(rows: list[dict]) -> str:
 
 
 def too_hard(rows: list[dict]) -> list[str]:
-    """공격만 올리고 보통 솜씨(멈춤 8프레임)로 절반도 못 이기는 단계."""
+    """속도와 공격을 올리고 보통 솜씨(멈춤 8프레임)로 절반도 못 이기는 단계."""
     return [f"{r['stage']} {r['id']}" for r in rows
             if "unknown" not in r and r["weapon_8"][0] * 2 < r["weapon_8"][1]]

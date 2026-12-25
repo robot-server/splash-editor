@@ -213,12 +213,20 @@ class Built(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
 
     def test_buildings_stand_apart(self):
-        for path in (self.base, self.alt):
+        for path, each in ((self.base, 3), (self.alt, 2)):
             out = subprocess.run([recipe.scmap.find_cli(), "unit", "list", path,
                                   "--limit", "9999"], capture_output=True, text=True).stdout
             spots = re.findall(r"^\s*\d+\s+(\d+),\s*(\d+)\s+P.*\[무적\]", out, re.M)
-            self.assertEqual(len(spots), 2 * COURSE["players"])
+            self.assertEqual(len(spots), each * COURSE["players"])
+            # 속도 강화를 받는 유닛일 때만 머신샵이 있다
+            self.assertEqual(out.count(recipe.SHOP), COURSE["players"] if each == 3 else 0)
             self.assertEqual(len(set(spots)), len(spots))
+
+    def test_speed_can_be_bought(self):
+        out = subprocess.run([recipe.scmap.find_cli(), "upgrade", "get", self.base,
+                              str(recipe.THRUSTERS)], capture_output=True, text=True).stdout
+        self.assertRegex(out, rf"미네랄\s*: {COURSE['reward']} ")
+        self.assertRegex(out, r"시작 0, 최대 1\b")
 
     def test_nothing_old_left(self):
         base, alt = self.text(self.base), self.text(self.alt)
