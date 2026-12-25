@@ -258,9 +258,35 @@ class Units(unittest.TestCase):
         for pair in ("slow=Zerg Mutalisk", "slow=Terran Bunker", "slow=Zerg Lurker",
                      "slow=Protoss Dark Templar", "slow=Terran Medic", "slow=Zerg Zergling",
                      "slow=Terran Siege Tank (Siege Mode)", "player=Protoss Dragoon",
-                     "slow=없는 유닛", "nobody=Terran Marine"):
+                     "player=Infested Duran", "slow=없는 유닛", "nobody=Terran Marine"):
             with self.subTest(pair), self.assertRaises(ValueError):
                 self.swap(pair)
+
+    def test_every_button_is_useful(self):
+        """고를 수 있는 조종 유닛마다: 여는 강화는 올릴 건물이 있고 그 유닛에 듣는다."""
+        built_in = {0: "Terran Engineering Bay", 7: "Terran Engineering Bay",
+                    1: "Terran Armory", 8: "Terran Armory", recipe.THRUSTERS: recipe.SHOP}
+        seen = 0
+        for uid, row in STATS.items():
+            course = recipe.apply_units(COURSE, ["player=" + row["name"]])
+            try:
+                ids = recipe.resolve(course, STATS)
+            except ValueError:
+                continue
+            seen += 1
+            gun = recipe.balance.weapon(STATS, int(uid))
+            placed = {recipe.LABS[gun["ground_dmg_upgrade"]]}
+            placed |= {recipe.SHOP} if recipe.has_speed(course) else set()
+            self.assertGreater(gun["ground_bonus"], 0, row["name"])
+            opened = recipe.open_upgrades(course, ids, STATS)
+            self.assertEqual({built_in[u] for u in opened}, placed, row["name"])
+        self.assertGreater(seen, 10)
+
+    def test_short_course_opens_only_affordable_levels(self):
+        for stages, want in ((8, 5), (3, 2), (2, 1)):
+            course = dict(COURSE, stages=COURSE["stages"][:stages])
+            opened = recipe.open_upgrades(course, recipe.resolve(course, STATS), STATS)
+            self.assertEqual(max(opened.values()), want)
 
     def test_allowed(self):
         self.swap("player=Terran Marine", "shooter=Protoss Dragoon", "heavy=Protoss Archon")
@@ -347,7 +373,7 @@ class Built(unittest.TestCase):
             up = c[b"PUPx"]
             self.assertEqual({i: n for i, n in enumerate(up[24 * 61:25 * 61]) if n}, want)
             self.assertEqual(set(up[26 * 61:]), {1})
-            for i in want:                      # 비용은 이 맵이 정한 값이다
+            for i in want:                      # 강화값은 단계마다 받는 미네랄로 살 수 있어야 한다
                 self.assertEqual(c[b"UPGx"][i], 0)
             tech, units = c[b"PTEx"], c[b"PUNI"]
             self.assertFalse(any(tech[:24 * 44]) or any(tech[26 * 44:]))

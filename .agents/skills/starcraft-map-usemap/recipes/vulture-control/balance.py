@@ -20,7 +20,9 @@ SPEED_X = {78: 4.84, 73: 4.84, 74: 4.84, 77: 4.84, 75: 5.50, 15: 6.37, 8: 4.32,
 OVERLORD = "42"
 MULT = {1: (.5, .75, 1.), 2: (1., .5, .25), 3: (1., 1., 1.), 4: (1., 1., 1.)}
 RADIUS = {0: 14, 1: 9, 2: 14, 3: 18}   # 덩치별 대략의 반지름(픽셀)
-VULTURE_FLINGY, THRUSTER = 88, 1.5
+THRUSTER = 1.5
+# 속업이 듣는 유닛. 영웅 벌처는 BWAPI 의 쓰는 유닛 표에 없어서 넣지 않는다.
+SPEED_UNITS = {"Terran Vulture"}
 
 
 def name_is_cloaked(name: str) -> bool:
@@ -47,7 +49,7 @@ def fighter(stats: dict, unit_id: int, custom: dict | None = None,
         speed = SPEED_X[row["flingy"]] * stats[OVERLORD]["speed"] / 256
     else:
         speed = None
-    if speed and thrusters and row["flingy"] == VULTURE_FLINGY:
+    if speed and thrusters and row["name"] in SPEED_UNITS:
         speed *= THRUSTER
     return {"name": row["name"], "speed": speed, "r": RADIUS[row["size"]],
             "size": max(row["size"], 1), "hp": custom.get("hp", row["hp"]),
@@ -245,7 +247,7 @@ def survey(stats: dict, course: dict, ids: dict, geo, skill: str = "보통",
     if unknown:
         return {"unknown": unknown}
     count, top = len(course["stages"]), course["upgrade_max"]
-    fast = stats[str(ids["player"])]["flingy"] == VULTURE_FLINGY
+    fast = stats[str(ids["player"])]["name"] in SPEED_UNITS
 
     def moves(u):
         out = [(1, u[1], u[2])] if fast and not u[0] else []

@@ -52,7 +52,6 @@ LABS = {8: "Terran Armory", 7: "Terran Engineering Bay"}
 FACILITY = "Terran Science Facility"      # 둘째 단계부터 필요하다
 SHOP = "Terran Machine Shop"              # 속도 강화. 공장 없이 혼자 놓아도 연구한다
 THRUSTERS = 17
-SPEED_UNITS = {"Terran Vulture", "Jim Raynor (Vulture)"}   # 그 강화를 받는 유닛
 
 
 # --- 자료 ---
@@ -95,6 +94,8 @@ def resolve(course: dict, stats: dict) -> dict[str, int]:
             why = "지상을 때리는 무기가 없습니다"
         elif role == "player" and gun["ground_dmg_upgrade"] not in LABS:
             why = "정비소에서 강화할 수 있는 테란 보병·차량 무기가 아닙니다"
+        elif role == "player" and row["armor_upgrade"] not in (0, 1):
+            why = "방업을 올릴 건물이 정비소에 없습니다"
         elif role == "player" and name == "Infested Terran":
             why = "한 번 공격하면 사라집니다"
         if why:
@@ -148,7 +149,7 @@ def trig(owners, conditions: list[str], actions: list[str], keep: bool = True) -
 
 
 def has_speed(course: dict) -> bool:
-    return course["roles"]["player"]["unit"] in SPEED_UNITS
+    return course["roles"]["player"]["unit"] in balance.SPEED_UNITS
 
 
 def values(course: dict, theme: dict) -> dict:
@@ -283,6 +284,9 @@ def fill_extra(text: str, course: dict, slots: dict) -> str:
 
     def swap(m):
         if m[1] not in known:
+            if m[1] in FREE:
+                raise ValueError(f"{m[0]} 로 쓸 빈 칸이 없습니다. 이 유닛 구성에서는 "
+                                 f"{sum(k in known for k in FREE)}개만 남습니다. 스위치를 쓰세요")
             raise ValueError(f"얹는 트리거에 모르는 자리표가 있습니다: {m[0]}")
         return str(known[m[1]])
 
@@ -391,9 +395,14 @@ def lock_everything(cli) -> None:
                  "--uses-default", "none")
 
 
+def top_level(course: dict) -> int:
+    """올릴 수 있는 끝. 단계가 적어 다 살 수 없는 만큼은 열지 않는다."""
+    return min(course["upgrade_max"], max(1, len(course["stages"]) - 1))
+
+
 def open_upgrades(course: dict, ids: dict, stats: dict) -> dict[int, int]:
     """조종 유닛이 쓰는 업그레이드 번호 -> 최대 단계. 이것만 연다."""
-    top = course["upgrade_max"]
+    top = top_level(course)
     levels = {balance.weapon(stats, ids["player"])["ground_dmg_upgrade"]: top,
               stats[str(ids["player"])]["armor_upgrade"]: top}
     if has_speed(course):
@@ -459,7 +468,7 @@ def build(out: str, course: dict, theme: dict, stats: dict, extra: dict | None =
             # place() 는 지을 수 있는 가까운 자리로 옮긴다. 먼저 깐 건물 바닥에 둘째가 끌려가
             # 겹치므로 바닥만 깔고 자리는 그대로 쓴다.
             spots = [(lab, x + 3, y + 4)]
-            if course["upgrade_max"] > 1:
+            if top_level(course) > 1:
                 spots.append((FACILITY, x + 9, y + 4))
             if has_speed(course):
                 spots.append((SHOP, x + 6, y + 8))
@@ -479,7 +488,12 @@ def build(out: str, course: dict, theme: dict, stats: dict, extra: dict | None =
         written = set(re.findall(r'"([^"]+)"', "\n".join(extra["triggers"])))
         made |= written & {row["name"] for row in stats.values()}
         pool = scmap.MapResources(in_play=made)
-        slots = {key: pool.counter(key) for key in SLOTS + FREE}
+        slots = {key: pool.counter(key) for key in SLOTS}
+        for key in FREE:                        # 유닛에 따라 남는 칸이 넷보다 적을 수 있다
+            try:
+                slots[key] = pool.counter(key)
+            except CliError:
+                break
         parts = [triggers(course, theme, slots)]
         parts += [fill_extra(text, course, slots) for text in extra["triggers"]]
         cli.apply_triggers(scmap.TRIGGER_SEP.join(parts))
