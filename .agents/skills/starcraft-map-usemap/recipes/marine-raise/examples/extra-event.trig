@@ -1,0 +1,8 @@
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Switch("Switch 9", set);
+
+Actions:
+	Create Unit("Current Player", "Jim Raynor (Marine)", 1, "arrive");
+	Display Text Message(Always Display, "울트라 동굴에 갇혀 있던 짐 레이너가 본진으로 왔습니다.");
+}

@@ -1,8 +1,0 @@
-{
- "locations": {"shop": [37, 74, 41, 77]},
- "units": [["Zerg Beacon", 39, 75.5, 12]],
- "names": {"Zerg Beacon": "짐 레이너 사기 (800원)"},
- "triggers": [
-  "Trigger(\"Player 1\", \"Player 2\", \"Player 3\", \"Player 4\"){\nConditions:\n\tBring(\"Current Player\", \"Men\", \"shop\", At least, 1);\n\tAccumulate(\"Current Player\", At least, 800, ore);\n\nActions:\n\tSet Resources(\"Current Player\", Subtract, 800, ore);\n\tCreate Unit(\"Current Player\", \"Jim Raynor (Marine)\", 1, \"arrive\");\n\tMove Unit(\"Current Player\", \"Men\", All, \"shop\", \"arrive\");\n\tDisplay Text Message(Always Display, \"짐 레이너를 샀습니다.\");\n\tPreserve Trigger();\n}"
- ]
-}

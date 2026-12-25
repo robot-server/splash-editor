@@ -1,0 +1,267 @@
+"""설계가 지켜야 할 것. 어긋나면 까닭과 고칠 곳을 적어 거절한다. 기준값의 근거는 NOTES.md 에 있다.
+
+structure 는 설계만 보고, ground 와 walks 는 그려진 땅을 본다. 난이도는 balance.py 가 본다.
+"""
+import math
+import re
+from collections import deque
+
+import recipe
+import scmap
+import terrain
+
+ROOMS, NESTS, FIRST = 5, 8, 40            # 본진을 뺀 방 수, 부술 건물 수, 첫 건물까지 거리의 끝
+TEXTS = ("title", "description", "objectives", "briefing", "forces", "board", "start", "tips", "broken", "broken_final",
+         "locked", "elite_made", "defeat", "victory")
+NAMES = ("exchange_pad", "elite_pad", "heal_pad")
+FLOOR = (.18, .65)                        # 걷는 땅의 비율
+
+
+def fail(why):
+    raise recipe.RecipeError(why)
+
+
+def need(ok, why):
+    if not ok:
+        fail(why)
+
+
+def structure(plan):
+    d, rooms, nests = plan.d, plan.rooms, plan.nests
+    w, h = plan.size
+    need(1 <= d["players"] <= 5, "players 는 1~5 입니다.")
+    need(all(v in (64, 96, 128, 192, 256) for v in (w, h)), "맵 크기는 64, 96, 128, 192, 256 가운데서 고르세요.")
+    # 방과 길
+    need(len(rooms) == len(d["rooms"]), "방 id 가 겹칩니다.")
+    seen, under = [], {}
+    for r in d["rooms"]:
+        need(r["id"] == "home" and not seen and not r.get("from") or r.get("from") in seen,
+             f"방 {r['id']} 의 from 이 앞에 나온 방이 아닙니다. 첫 방은 home 이고, 나머지는 앞 방에서 이어야 합니다.")
+        x0, y0, x1, y1 = terrain.box(r)
+        need(x0 >= 0 and y0 >= 0 and x1 <= w and y1 <= h, f"방 {r['id']} 이 맵 밖으로 나갑니다.")
+        seen.append(r["id"])
+        under[r["id"]] = [r["id"], *under.get(r.get("from"), [])]
+    need(len(rooms) - 1 >= ROOMS, f"본진 말고 방이 {ROOMS}곳 이상 있어야 전선이 옮겨 가는 맛이 납니다. 방을 늘리세요.")
+    areas = [math.prod((b - a) for a, b in zip(terrain.box(r)[:2], terrain.box(r)[2:])) for r in d["rooms"][1:]]
+    need(max(areas) >= 1.3 * min(areas), "방 크기가 모두 같습니다. 넓은 방과 좁은 방을 섞으세요.")
+    # 건물
+    ids = [n["id"] for n in nests]
+    need(len(set(ids)) == len(ids), "건물 id 가 겹칩니다.")
+    need(NESTS <= len(nests) <= 32, f"부술 건물은 {NESTS}~32채입니다. 지금 {len(nests)}채입니다.")
+    for n in nests:
+        need(n.get("room") in rooms, f"건물 {n['id']} 의 room 이 없는 방입니다.")
+        need(terrain.depth(rooms[n["room"]], *n["at"]) >= 3, f"건물 {n['id']} 가 방 {n['room']} 밖이거나 벽에 붙었습니다. 벽에서 3타일 넘게 띄우세요.")
+        need(n["label"], f"names 에 {n['unit']} 이름이 없습니다.")
+        need(n["score"] > 0 and n["bursts"] and all(n["bursts"]),
+             f"건물 {n['id']} 를 부숴도 점수나 쏟아지는 적이 없습니다. 부술 때마다 보상과 위험이 함께 있어야 합니다.")
+        need(all(math.dist(n["at"], m["at"]) >= 7 for m in nests if m is not n), f"건물 {n['id']} 가 다른 건물과 7타일보다 가깝습니다.")
+    streams = [n for n in nests if n.get("stream")]
+    need(streams and nests[0] is streams[0] and not nests[0]["stream"].get("after"),
+         "첫 건물이 처음부터 적을 보내야 합니다(stream, after 없이). 그 적이 돈벌이입니다.")
+    need(len(streams) >= 3, "적을 계속 보내는 건물이 세 채는 있어야 뒤로 갈수록 압박이 커집니다. stream 을 더 넣으세요.")
+    for n in streams[1:]:
+        need(n["stream"].get("after") in ids, f"건물 {n['id']} 의 stream 에 after(어느 건물이 부서지면 시작하는지)가 없습니다.")
+        need(n["stream"]["after"] != n["id"], f"건물 {n['id']} 의 stream 이 자기 자신을 기다립니다.")
+    waits = {n["stream"].get("after") for n in streams}
+    for n in streams:
+        need(n["id"] == d["final"] or n["id"] in waits,
+             f"건물 {n['id']} 가 부서지면 적을 보내는 건물이 없어 돈벌이가 끊깁니다. 다음 건물의 stream 에 after: {n['id']} 를 적으세요.")
+    need(any(n["id"] == d["final"] for n in streams), "마지막 건물도 적을 보내야(stream) 막판에 돈이 모자란 사람이 멈춰 서지 않습니다.")
+    groups = [g for n in nests for g in n["bursts"]] + [n["stream"]["foes"] for n in streams] + [r["foes"] for r in d["raids"]] + [t["foes"] for t in d["traps"]]
+    groups += [d["boss"]["stream"]["foes"]] if d["boss"].get("stream") else []
+    unknown = {k for g in groups for k in g} | {p[0] for p in d["posts"]} | {d["boss"]["foe"]}
+    need(unknown <= set(plan.foes), f"foes 에 없는 적입니다: {', '.join(sorted(unknown - set(plan.foes)))}")
+    for g in groups:
+        need(sum(g.values()) * d["players"] <= 250, f"한 번에 나오는 적이 너무 많습니다(모두 앉으면 {sum(g.values()) * d['players']}기): {g}. 250기 아래로 줄이세요.")
+    units = [f["unit"] for f in plan.foes.values()]
+    need(len(set(units)) == len(units), "적 두 종류가 같은 유닛을 씁니다. 능력치는 유닛마다 하나뿐입니다.")
+    # 잠긴 길과 끝
+    locks = [r for r in d["rooms"] if r.get("lock")]
+    need(locks, "막아 둔 길이 하나는 있어야 합니다. 건물을 부수면 열리는 길을 rooms 의 lock 에 적으세요.")
+    for r in locks:
+        need(set(r["lock"]) <= set(ids), f"방 {r['id']} 의 lock 에 없는 건물이 있습니다.")
+        behind = [n["id"] for n in nests if r["id"] in under[n["room"]]]
+        need(not set(r["lock"]) & set(behind), f"방 {r['id']} 앞을 막는 건물이 그 길 안쪽에 있어 영영 안 열립니다.")
+        plan.lock(r)
+    need(d["final"] in ids, "final 이 없는 건물입니다.")
+    home = under[nests[plan.order[d["final"]]]["room"]]
+    need(any(rooms[r].get("lock") for r in home), "마지막 건물로 가는 길에 lock 이 없습니다. 다른 건물을 건너뛰고 바로 끝낼 수 있습니다.")
+    need(all(d["boss"]["foe"] not in g for g in groups) and all(p[0] != d["boss"]["foe"] for p in d["posts"]),
+         "최종 보스와 같은 적이 다른 곳에도 나옵니다. 보스를 잡았는지 셀 수 없으니 다른 유닛을 쓰세요.")
+    need(terrain.depth(rooms[nests[plan.order[d["final"]]]["room"]], *d["boss"]["at"]) >= 2, "보스 자리가 마지막 건물이 있는 방 밖입니다.")
+    if d["boss"].get("shield"):
+        need(plan.stats[str(plan.foes[d["boss"]["foe"]]["id"])]["shields"] > 0, "보스의 보호막은 원래 보호막이 있는 유닛(프로토스)에만 줄 수 있습니다.")
+    # 본진
+    need(len(d["home"]["yards"]) >= d["players"], "home.yards 가 사람 수보다 적습니다.")
+    need(not d["raids"] or d["home"].get("raid_spots"), "raids 가 있으면 home.raid_spots 에 나타날 자리를 적으세요.")
+    if d["warp"]:
+        need(d["warp"]["after"] in ids, "warp.after 가 없는 건물입니다.")
+    if d["players"] > 1:
+        need(d["mail"], "둘 이상이 하는 맵은 돈 보내는 곳(mail)이 있어야 합니다. 부대를 잃은 사람을 도울 방법입니다.")
+        need(terrain.box(d["mail"])[2] - terrain.box(d["mail"])[0] >= 4 * d["players"] + 3 and min(d["mail"]["r"]) >= 6,
+             "돈 보내는 방(mail.r)이 좁습니다. 사람 수만큼 비콘이 한 줄로 들어가야 합니다.")
+    elif d["mail"]:
+        fail("혼자 하는 맵에는 mail 이 필요 없습니다.")
+    # 값
+    u, rates = d["upgrade"], [ore / points for points, ore in d["exchange"]]
+    need(u["first"] >= 3 * u["step"] > 0 and u["first"] + 252 * u["step"] <= 65535,
+         "upgrade 는 step 이 1 이상, first 가 step 의 3배 이상, first + 252×step 이 65535 이하여야 합니다. 오를수록 비싸지고 끝없이 오릅니다.")
+    need(d["exchange"] == sorted(d["exchange"]) and max(rates) <= 2 * min(rates), "exchange 는 작은 점수부터 적고, 비율은 두 배 넘게 벌어지지 않게 하세요.")
+    need(d["elite"]["price"] > d["hero"]["price"], "영웅으로 바꾸는 값이 새로 한 기 뽑는 값보다 싸면 아무도 새로 뽑지 않습니다.")
+    need(d["start_ore"] >= plan.hero["price"], "시작 미네랄로 한 기도 못 뽑습니다.")
+    need(1 <= d["hero"]["start"] <= 6, "시작 부대는 1~6기입니다. 약한 몇 기로 시작하는 놀이입니다.")
+    for name, value in (("hero", plan.hero), *plan.foes.items()):
+        need(0 < value["hp"] < 8_000_000 and value.get("raw", 1) < 65535, f"{name} 의 값이 게임에 들어가지 않습니다.")
+    words(plan)
+
+
+def words(plan):
+    d = plan.d
+    t, names = d["texts"], d["names"]
+    want = TEXTS + (("mailed", "wiped") if d["mail"] else ()) + (("warp_open",) if d["warp"] else ())
+    empty = [k for k in want if not t.get(k)] + [k for k in NAMES + (("mailbox", "courier") if d["mail"] else ()) + (("warp",) if d["warp"] else ())
+                                                 if not names.get(k)]
+    need(not empty, "글이 비었습니다: " + ", ".join(empty))
+    need(len(t["forces"]) == 2 and t["forces"][0] != t["forces"][1], "forces 는 사람 편과 적 편 이름 두 개입니다.")
+    # 유닛을 바꾸면 적의 이름도 바뀐다. 키울 수 있는 유닛 이름은 어느 것도 글에 바로 적지 않는다
+    labels = {r["label"] for r in plan.roster["heroes"]} | {plan.find(d["unit"])["healer_label"]}
+    heroes = {word for r in plan.roster["heroes"] for word in (r["label"], r["elite_label"].split()[-1])}
+    for key in NAMES:
+        need(not any(word in names[key] for word in heroes), f"names.{key} 에 유닛 이름이 들어 있습니다. 유닛을 바꾸면 틀리니 하는 일로 적으세요: {names[key]}")
+    flat = [v for v in t.values() if isinstance(v, str)] + t["briefing"] + [tip["text"] for tip in t["tips"]]
+    for text in flat:
+        need(not re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로", text), f"조사는 ${{hero를}} 처럼 붙여 적으세요: {text[:30]}")
+        need(not re.search(r"\$\{\w+\}(을|를|이|가|은|는|으로|로)(?=[ ,.!?]|$)", text), f"조사는 ${{hero를}} 처럼 괄호 안에 적어야 받침에 맞게 바뀝니다: {text[:30]}")
+        for label in labels:
+            need(label not in text, f"글에 '{label}' 이 그대로 있습니다. 유닛을 바꾸면 틀리니 자리표시(${{hero}}, ${{healer}})로 적으세요: {text[:30]}")
+        need(all(len(line) <= 90 for line in text.split("\n")), f"한 줄이 너무 깁니다(90자 아래로): {text[:30]}")
+        plan.say(text, nest="", score=0, inside="")
+    guide = " ".join([t["start"], t["objectives"], *t["briefing"], *(tip["text"] for tip in t["tips"])])
+    for word, what in (("exchange_pad", "점수를 돈으로 바꾸는 비콘"), ("healer", "치료 유닛"), ("elite_pad", "영웅으로 바꾸는 비콘"), ("heal_pad", "회복 자리")):
+        need("${" + word in guide, f"안내문 어디에도 {what}(${{{word}}}) 이야기가 없습니다. start, tips, objectives 가운데 한 곳에 적으세요.")
+
+
+# --- 그려진 땅 ---
+
+def ground(cli, plan):
+    """건물과 유닛 밑이 모두 걸을 수 있는 땅인지, 건물끼리 겹치지 않는지 본다."""
+    w, h = plan.size
+    tiles, grid, taken, out = scmap.tileset_tiles(cli, plan.tileset), cli.tiles(0, 0, w, h), {}, []
+    for unit, x, y, owner, _safe in plan.units():
+        s = plan.stats[str(unit)]
+        if unit in (101, 214) or s["flyer"]:
+            continue
+        a0, b0, big = (x - s["place_w"] * 16) // 32, (y - s["place_h"] * 16) // 32, s["place_w"] * s["place_h"] > 1
+        for a in range(a0, a0 + s["place_w"]):
+            for b in range(b0, b0 + s["place_h"]):
+                if not (0 <= a < w and 0 <= b < h) or not tiles[grid[b][a]][1]:
+                    out.append(f"{s['name']} ({a},{b}) 밑이 벽")
+                elif big and not tiles[grid[b][a]][2]:
+                    out.append(f"{s['name']} ({a},{b}) 밑이 건물을 못 짓는 지형")
+                # 인구 건물은 한자리에 겹쳐 놓는다. 자리를 아끼려는 것이다
+                elif big and taken.setdefault((a, b), (unit, x, y)) != (unit, x, y):
+                    out.append(f"{s['name']} ({a},{b}) 겹침")
+    places = plan.locations()
+    for name, (x0, y0, x1, y1) in places.items():
+        if name.startswith(("back-", "arrive", "raid", "trap", "warp-out", "nest-", "heal", "boss")):
+            bad = [(a, b) for a in range(x0 // 32, (x1 + 31) // 32) for b in range(y0 // 32, (y1 + 31) // 32)
+                   if not (a < w and b < h and tiles[grid[b][a]][1])]
+            if len(bad) > ((x1 - x0) // 32) * ((y1 - y0) // 32) * .15:
+                out.append(f"로케이션 {name} {bad[0]} 이 벽 위")
+    need(not out, "놓을 수 없는 자리가 있습니다: " + ", ".join(sorted(set(out))[:8]) + ". 벽이나 울퉁불퉁한 지형(Rocky 가 붙은 것 등)에서 떼거나 서로 띄우세요.")
+
+
+def flood(open_, start):
+    far, todo, w, h = {start: 0}, deque([start]), len(open_[0]), len(open_)
+    while todo:
+        x, y = todo.popleft()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < w and 0 <= n[1] < h and open_[n[1]][n[0]] and n not in far:
+                far[n] = far[x, y] + 1
+                todo.append(n)
+    return far
+
+
+def walks(cli, plan, doodads):
+    """본진에서 건물까지, 건물에서 건물까지 걷는 길이를 재면서 길과 벽을 확인한다."""
+    d, (w, h) = plan.d, plan.size
+    grid = scmap.walk_grid(cli, plan.tileset, 0, 0, w, h)
+    # 유닛 몸집이 지나갈 폭이 있는 칸만 길로 본다. 반 타일 눈금이다
+    wide = [[all(0 <= 2 * y + b < h * 4 and 0 <= 2 * x + a < w * 4 and grid[2 * y + b][2 * x + a] for a in (-3, 0, 3) for b in (-3, 0, 3))
+             for x in range(w * 2)] for y in range(h * 2)]
+
+    def cell(at):
+        x, y = round(at[0] * 2), round(at[1] * 2)
+        return min(((a, b) for a in range(x - 4, x + 5) for b in range(y - 4, y + 5) if 0 <= a < w * 2 and 0 <= b < h * 2 and wide[b][a]),
+                   key=lambda c: math.dist(c, (x, y)), default=(x, y))
+    home, far, gaps = flood(wide, cell(d["home"]["heal"])), {}, {}
+    goals = {n["id"]: cell(n["at"]) for n in plan.nests}
+    for name, at in {**goals, "보스 자리": cell(d["boss"]["at"]), "환전 비콘": cell(d["home"]["exchange"]), "영웅 비콘": cell(d["home"]["elite"]),
+                     **({"지름길 비콘": cell(d["warp"]["at"]), "지름길 끝": cell(d["warp"]["to"])} if d["warp"] else {}),
+                     **{f"숨은 적 자리 {i}": cell(t["at"]) for i, t in enumerate(d["traps"], 1)}}.items():
+        need(at in home, f"본진에서 {name} 까지 길이 끊겼습니다. 그 방으로 가는 길(from, via, width)을 고치세요.")
+        far[name] = home[at] / 2
+    first = far[plan.nests[0]["id"]]
+    need(first <= FIRST, f"첫 건물이 너무 멉니다({first:.0f}타일). {FIRST}타일 안에 두어야 처음부터 싸움이 납니다.")
+    # 잠긴 길: 상자를 막으면 그 뒤로 못 가야 한다
+    boxes = plan.locations()
+    for r in d["rooms"]:
+        if r.get("lock"):
+            x0, y0, x1, y1 = (v / 16 for v in boxes[f"lock-{r['id']}"])
+            shut = [[ok and not (x0 <= x <= x1 and y0 <= y <= y1) for x, ok in enumerate(row)] for y, row in enumerate(wide)]
+            reach, inside = flood(shut, cell(d["home"]["heal"])), [n for n in plan.nests if n["room"] == r["id"]]
+            need(all(goals[n["id"]] not in reach for n in inside) and cell(terrain.middle(r)) not in reach,
+                 f"방 {r['id']} 앞을 막아도 돌아서 들어갈 수 있습니다. 길을 좁히거나 옆길을 없애세요.")
+            need(cell(terrain.middle({"at": [(boxes[f'back-{r["id"]}'][0] + boxes[f'back-{r["id"]}'][2]) / 64,
+                                             (boxes[f'back-{r["id"]}'][1] + boxes[f'back-{r["id"]}'][3]) / 64], "r": [1, 1]})) in reach,
+                 f"방 {r['id']} 앞에서 밀려나는 자리가 막힌 곳 안입니다. 길을 길게 하세요.")
+    if d["mail"]:
+        need(cell(d["mail"]["at"]) not in home, "돈 보내는 방이 본진과 이어졌습니다. 벽으로 떼어 놓으세요.")
+    shortcuts(plan, wide)
+    for name, at in goals.items():
+        reach = flood(wide, at)
+        for other, to in goals.items():
+            gaps[name, other] = reach[to] / 2
+    # 땅의 생김새
+    tiles, names = cli.tiles(0, 0, w, h), scmap.group_terrain_name(plan.tileset)
+    count = {}
+    for row in tiles:
+        for t in row:
+            count[names.get(t >> 4)] = count.get(names.get(t >> 4), 0) + 1
+    kinds = [k for k, n in count.items() if k and n >= w * h * .015]
+    share = len(home) / (w * h * 4)         # 벽 위도 걷는 땅이라, 본진에서 갈 수 있는 땅만 센다
+    need(FLOOR[0] <= share <= FLOOR[1], f"걷는 땅이 {share:.0%} 입니다. {FLOOR[0]:.0%}~{FLOOR[1]:.0%} 라야 방과 길이 또렷합니다.")
+    need(len(kinds) >= 4, f"눈에 띄는 지형이 {len(kinds)}가지뿐입니다({', '.join(kinds)}). 방 바닥(floor)과 road_marks, wall_marks 로 4가지는 쓰세요.")
+    need(doodads >= w * h / 250, f"바위나 풀이 {doodads}개뿐입니다. land.doodads 를 늘리거나 두대드가 있는 지형을 쓰세요.")
+    return {"far": far | {("gap", a, b): v for (a, b), v in gaps.items()}, "share": share, "kinds": kinds, "doodads": doodads}
+
+
+def shortcuts(plan, wide):
+    """from 으로 잇지 않은 두 방이 벽 없이 이어지면 거절한다. 순서를 건너뛰고 갈 수 있게 된다."""
+    w, h, owner, todo = len(wide[0]), len(wide), {}, deque()
+    for r in plan.d["rooms"]:
+        x0, y0, x1, y1 = terrain.box(r)
+        for y in range(max(0, int(y0 * 2)), min(h, int(y1 * 2) + 1)):
+            for x in range(max(0, int(x0 * 2)), min(w, int(x1 * 2) + 1)):
+                if wide[y][x] and terrain.depth(r, x / 2, y / 2) >= 0 and (x, y) not in owner:
+                    owner[x, y] = r["id"]
+                    todo.append((x, y))
+    linked = {frozenset((r["from"], r["id"])) for r in plan.d["rooms"] if r.get("from")}
+    # 길은 두 방이 함께 쓰는 땅이다. 먼저 칠해 두면 방 둘레만 번진다
+    lines = [(a, b, terrain.walk_line(line, .5), wide_) for a, b, line, wide_ in terrain.roads(plan.d["rooms"])]
+    for a, b, line, _wide in lines:
+        for i, (x, y) in enumerate(line):
+            c = (round(x * 2), round(y * 2))
+            if 0 <= c[0] < w and 0 <= c[1] < h and wide[c[1]][c[0]] and c not in owner:
+                owner[c] = a if i < len(line) / 2 else b
+                todo.append(c)
+    while todo:
+        x, y = todo.popleft()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if not (0 <= n[0] < w and 0 <= n[1] < h and wide[n[1]][n[0]]):
+                continue
+            if n not in owner:
+                owner[n] = owner[x, y]
+                todo.append(n)
+            elif owner[n] != owner[x, y] and frozenset((owner[n], owner[x, y])) not in linked:
+                fail(f"방 {owner[x, y]} 와 {owner[n]} 사이가 뚫려 순서를 건너뛸 수 있습니다({n[0] // 2},{n[1] // 2} 근처). 두 방을 더 띄우거나 길을 돌리세요.")
