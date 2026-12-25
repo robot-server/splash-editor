@@ -4,7 +4,8 @@
  "terrain": {
   "seed": 8,
   "pond_level": 0.15,
-  "accent_level": 0.25, "decor_share": 0.09,
+  "accent_level": 0.25,
+  "decor_share": 0.09,
   "kinds": {"base": "Dirt", "cliff": "High Dirt", "crown": "High Shale", "pond": "Magma", "accents": ["Shale", "Broken Rock"]},
   "clearings": {
    "hall": {"x": 22, "y": 11, "r": 6, "stretch": 2.4},
@@ -39,17 +40,17 @@
    "start": 10,
    "ore": 200,
    "tiers": {
-    "base": {"unit": 0, "hp": 70, "shields": 0, "armor": 0, "damage": 10, "price": 55, "cap": 30},
-    "veteran": {"unit": 1, "hp": 150, "shields": 0, "armor": 1, "damage": 34, "price": 200, "cap": 10},
-    "hero": {"unit": 20, "hp": 550, "shields": 0, "armor": 3, "damage": 48, "price": 400, "medals": 2, "cap": 3}
+    "base": {"unit": 0, "hp": 70, "shields": 0, "armor": 0, "damage": 10, "price": 55, "cap": 45},
+    "veteran": {"unit": 1, "hp": 160, "shields": 0, "armor": 1, "damage": 34, "price": 160, "cap": 14},
+    "hero": {"unit": 20, "hp": 400, "shields": 0, "armor": 3, "damage": 36, "price": 450, "medals": 2, "cap": 2}
    }
   },
   "blade": {
    "start": 5,
    "ore": 200,
    "tiers": {
-    "base": {"unit": 65, "hp": 90, "shields": 60, "armor": 1, "damage": 11, "price": 100, "cap": 20},
-    "veteran": {"unit": 68, "hp": 30, "shields": 400, "armor": 0, "damage": 35, "price": 420, "cap": 5},
+    "base": {"unit": 65, "hp": 90, "shields": 60, "armor": 1, "damage": 11, "price": 88, "cap": 28},
+    "veteran": {"unit": 68, "hp": 30, "shields": 360, "armor": 0, "damage": 35, "price": 420, "cap": 14},
     "hero": {"unit": 77, "hp": 400, "shields": 300, "armor": 3, "damage": 32, "price": 450, "medals": 2, "cap": 3}
    }
   },
@@ -57,17 +58,17 @@
    "start": 18,
    "ore": 200,
    "tiers": {
-    "base": {"unit": 37, "hp": 52, "shields": 0, "armor": 0, "damage": 7, "price": 50, "cap": 60, "pack": 2},
-    "veteran": {"unit": 39, "hp": 520, "shields": 0, "armor": 2, "damage": 30, "price": 340, "cap": 8},
-    "hero": {"unit": 51, "hp": 900, "shields": 0, "armor": 3, "damage": 70, "price": 600, "medals": 3, "cap": 2}
+    "base": {"unit": 37, "hp": 55, "shields": 0, "armor": 0, "damage": 7, "price": 50, "cap": 70, "pack": 2},
+    "veteran": {"unit": 39, "hp": 500, "shields": 0, "armor": 2, "damage": 30, "price": 330, "cap": 14},
+    "hero": {"unit": 51, "hp": 900, "shields": 0, "armor": 3, "damage": 70, "price": 550, "medals": 3, "cap": 3}
    }
   },
   "rider": {
    "start": 6,
    "ore": 200,
    "tiers": {
-    "base": {"unit": 2, "hp": 140, "shields": 0, "armor": 1, "damage": 30, "price": 90, "cap": 18},
-    "veteran": {"unit": 5, "hp": 280, "shields": 0, "armor": 2, "damage": 56, "price": 300, "cap": 8},
+    "base": {"unit": 2, "hp": 140, "shields": 0, "armor": 1, "damage": 30, "price": 90, "cap": 28},
+    "veteran": {"unit": 5, "hp": 270, "shields": 0, "armor": 2, "damage": 56, "price": 320, "cap": 14},
     "hero": {"unit": 19, "hp": 600, "shields": 0, "armor": 3, "damage": 65, "price": 400, "medals": 2, "cap": 3}
    }
   },
@@ -75,12 +76,17 @@
    "start": 8,
    "ore": 200,
    "tiers": {
-    "base": {"unit": 38, "hp": 95, "shields": 0, "armor": 0, "damage": 13, "price": 80, "cap": 24},
-    "veteran": {"unit": 53, "hp": 240, "shields": 0, "armor": 2, "damage": 28, "price": 260, "cap": 8},
-    "hero": {"unit": 104, "hp": 450, "shields": 0, "armor": 3, "damage": 48, "price": 250, "medals": 1, "cap": 5}
+    "base": {"unit": 38, "hp": 106, "shields": 0, "armor": 0, "damage": 14, "price": 75, "cap": 35},
+    "veteran": {"unit": 53, "hp": 250, "shields": 0, "armor": 2, "damage": 28, "price": 215, "cap": 14},
+    "hero": {"unit": 104, "hp": 500, "shields": 0, "armor": 3, "damage": 48, "price": 250, "medals": 1, "cap": 5}
    }
   }
  },
+ "shop": [
+  {"id": "base", "tier": "base", "pad": "Zerg Beacon", "show": "Data Disc"},
+  {"id": "veteran", "tier": "veteran", "pad": "Protoss Beacon", "show": "Khaydarin Crystal"},
+  {"id": "hero", "tier": "hero", "pad": "Protoss Flag Beacon", "show": "Young Chrysalis"}
+ ],
  "enemies": {
   "swarm": {"unit": 54, "hp": 50, "shields": 0, "armor": 0, "damage": 5, "bounty": 10},
   "burner": {"unit": 32, "hp": 90, "shields": 0, "armor": 1, "damage": 10, "bounty": 18},
@@ -88,39 +94,34 @@
   "stalker": {"unit": 66, "hp": 120, "shields": 80, "armor": 1, "damage": 18, "bounty": 34},
   "brute": {"unit": 48, "hp": 600, "shields": 0, "armor": 3, "damage": 28, "bounty": 91},
   "torch": {"unit": 10, "hp": 400, "shields": 0, "armor": 2, "damage": 18, "bounty": 117},
-  "captain": {"unit": 17, "hp": 500, "shields": 0, "armor": 3, "damage": 30, "bounty": 130},
   "champion": {"unit": 78, "hp": 400, "shields": 400, "armor": 3, "damage": 40, "bounty": 195},
   "tower": {"unit": 146, "hp": 350, "shields": 0, "armor": 2, "damage": 28, "bounty": 39},
   "boss": {"unit": 76, "hp": 1500, "shields": 2000, "armor": 4, "damage": 60, "bounty": 0}
  },
  "cores": {"camp": {"unit": 200, "hp": 600, "shields": 0, "armor": 1}, "fort": {"unit": 151, "hp": 2000, "shields": 0, "armor": 2}},
  "camps": [
-  {"spot": "camp1", "reward": 250, "garrison": {"swarm": 10}},
-  {"spot": "camp2", "reward": 300, "garrison": {"swarm": 10, "burner": 3, "tower": 1}},
-  {"spot": "camp3", "reward": 350, "garrison": {"burner": 5, "gunner": 4}},
-  {"spot": "camp4", "reward": 350, "garrison": {"swarm": 18, "torch": 1}},
-  {"spot": "camp5", "reward": 400, "garrison": {"stalker": 6, "gunner": 3, "tower": 2}},
-  {"spot": "camp6", "reward": 400, "garrison": {"brute": 2, "burner": 5, "swarm": 10}},
-  {"spot": "camp7", "reward": 450, "garrison": {"stalker": 7, "gunner": 5, "captain": 1}},
-  {"spot": "camp8", "reward": 450, "garrison": {"brute": 3, "champion": 1, "stalker": 5, "tower": 2}},
-  {"spot": "fort", "reward": 0, "garrison": {"boss": 1, "champion": 2, "brute": 2, "stalker": 6, "gunner": 6, "tower": 3}}
+  {"spot": "camp1", "reward": {"ore": 250}, "garrison": {"swarm": 10}},
+  {"spot": "camp2", "reward": {"ore": 300, "medals": 1}, "garrison": {"swarm": 8, "burner": 4, "tower": 1}},
+  {"spot": "camp3", "reward": {"ore": 100, "medals": 2}, "garrison": {"burner": 9}},
+  {"spot": "camp4", "reward": {"ore": 500}, "garrison": {"swarm": 32}},
+  {"spot": "camp5", "reward": {"ore": 100, "medals": 2}, "garrison": {"stalker": 9, "tower": 2}},
+  {"spot": "camp6", "reward": {"ore": 600}, "garrison": {"brute": 5, "swarm": 4}},
+  {"spot": "camp7", "reward": {"ore": 150, "medals": 3}, "garrison": {"torch": 4, "burner": 11}},
+  {"spot": "camp8", "reward": {"ore": 700}, "garrison": {"stalker": 13, "champion": 2, "tower": 2}},
+  {"spot": "fort", "reward": {}, "garrison": {"boss": 1, "champion": 1, "brute": 1, "stalker": 5, "gunner": 4, "tower": 3}}
  ],
- "rules": {"per_extra_player": 0.95, "medals_per_camp": 1, "enemy_hp_percent": 100, "rally_room": 24, "choose_beats": 36, "buy_beats": 12},
+ "rules": {"per_extra_player": 0.95, "enemy_hp_percent": 100, "rally_room": 24, "choose_beats": 36, "buy_beats": 12},
+ "open_tech": [0],
  "places": {
-  "choice_pads": [[12, 10], [17, 10], [22, 10], [27, 10], [32, 10]],
+  "choice_row": {"x": 22, "y": 10, "span": 28, "gap": 5},
   "choice_show": [0, -2],
   "messengers": [[16, 15], [20, 15], [24, 15], [28, 15]],
-  "shop_pads": [[9, 57], [16, 56], [23, 57]],
+  "shop_row": {"x": 16, "y": 57, "span": 14, "gap": 7},
   "shop_show": [0, -2],
   "shop_door": [16, 60],
   "rally": [14, 10]
  },
- "markers": {
-  "choice_pad": "Terran Beacon",
-  "shop_pads": ["Zerg Beacon", "Protoss Beacon", "Protoss Flag Beacon"],
-  "shop_show": ["Data Disc", "Khaydarin Crystal", "Young Chrysalis"],
-  "rally": "Terran Flag Beacon"
- },
+ "markers": {"choice_pad": "Terran Beacon", "rally": "Terran Flag Beacon"},
  "counters": {
   "choice": "Kakaru (Twilight Critter)",
   "dwell": "Ragnasaur (Ashworld Critter)",

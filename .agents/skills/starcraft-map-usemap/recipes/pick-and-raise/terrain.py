@@ -59,6 +59,15 @@ def openness(design: dict):
     return f
 
 
+def pad_spots(design: dict, row: str, count: int) -> list[tuple[float, float]]:
+    """발판 `count` 개를 한 줄로 고르게 늘어놓은 타일 좌표. 목록이 늘면 간격이 좁아진다."""
+    r = design["places"][row]
+    gap = min(r["gap"], r["span"] / max(1, count - 1))
+    if gap < 4:
+        raise ValueError(f"{row} 에는 발판을 {int(r['span'] // 4) + 1}개까지 놓을 수 있습니다 (지금 {count}개).")
+    return [(r["x"] + (i - (count - 1) / 2) * gap, r["y"]) for i in range(count)]
+
+
 def paint(cli, design: dict) -> None:
     t = design["terrain"]
     w, h = design["map"]["width"], design["map"]["height"]
@@ -71,7 +80,8 @@ def paint(cli, design: dict) -> None:
     which = Noise(t["seed"] + 4, 17)
     top = Noise(t["seed"] + 5, 8)
 
-    pads = design["places"]["choice_pads"] + design["places"]["shop_pads"]
+    pads = pad_spots(design, "choice_row", len(design["lineages"])) \
+        + pad_spots(design, "shop_row", len(design["shop"]))
 
     def near_middle(x, y):
         """건물과 발판이 설 빈터 한복판은 지을 수 있는 맨바닥으로 둔다."""
@@ -261,7 +271,9 @@ def _fits(grid, n):
 
 def route_faults(grid, design: dict) -> list[str]:
     """가장 작은 유닛에게 샛길이 없고, 가장 큰 유닛에게도 길이 이어지는지 본다."""
-    small = [f for f in _route_faults(_fits(grid, 2), design) if f.endswith("이어졌다")]
+    added = design.get("added", ())       # 나중에 더한 진영은 돌아가는 길이 있어도 된다
+    small = [f for f in _route_faults(_fits(grid, 2), design) if f.endswith("이어졌다")
+             and not any(n in f.replace("–", " ").split() for n in added)]
     large = [f for f in _route_faults(_fits(grid, 5), design) if f.endswith("끊겼다")]
     return small + large
 

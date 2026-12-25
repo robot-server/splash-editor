@@ -1,0 +1,18 @@
+{
+ "design": {
+  "lineages": {
+   "tool": {
+    "start": 9,
+    "ore": 200,
+    "tiers": {
+     "base": {"unit": 7, "hp": 120, "shields": 0, "armor": 1, "damage": 13, "price": 62, "cap": 40},
+     "veteran": {"unit": 23, "hp": 280, "shields": 0, "armor": 2, "damage": 60, "price": 290, "cap": 14},
+     "hero": {"unit": 100, "hp": 480, "shields": 0, "armor": 3, "damage": 60, "price": 400, "medals": 2, "cap": 3}
+    }
+   }
+  }
+ },
+ "theme": {
+  "lineages": {"tool": {"name": "{base} 부대", "pitch": "붙어서 싸우고 값이 싸다. 정예는 뒤에서 멀리 쏜다."}}
+ }
+}

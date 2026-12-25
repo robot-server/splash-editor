@@ -1,56 +1,74 @@
 {
- "title": "골라 키우는 협곡 원정대",
- "description": "다섯 부대 가운데 하나를 골라 키우면서 협곡의 적 진영 아홉 곳을 모두 무너뜨리세요. 혼자서도, 넷까지 함께도 할 수 있습니다.",
- "forces": ["원정대", "협곡의 적"],
- "units": {},
- "messenger": "전령",
+ "title": "하나만 골라 요새까지",
+ "description": "부대 하나를 골라 키워서 적 진영 아홉 곳을 다 부수세요. 돈은 적을 잡아야만 나옵니다. 1~4인용.",
+ "forces": ["플레이어", "적"],
+ "messenger": "시민",
+ "unit_names": {
+  "Terran Marine": "마린", "Terran Ghost": "고스트", "Terran Vulture": "벌처", "Terran Goliath": "골리앗",
+  "Terran Siege Tank (Tank Mode)": "탱크", "Terran SCV": "SCV", "Gui Montag (Firebat)": "영웅 파뱃",
+  "Sarah Kerrigan (Ghost)": "영웅 고스트", "Alan Schezar (Goliath)": "영웅 골리앗", "Jim Raynor (Vulture)": "레이너 벌처",
+  "Jim Raynor (Marine)": "레이너", "Edmund Duke (Tank Mode)": "영웅 탱크", "Terran Firebat": "파뱃",
+  "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라", "Zerg Ultralisk": "울트라", "Zerg Drone": "드론",
+  "Torrasque (Ultralisk)": "토라스크", "Infested Kerrigan (Infested Terran)": "케리건",
+  "Hunter Killer (Hydralisk)": "헌터 킬러", "Devouring One (Zergling)": "빨간 저글링", "Protoss Probe": "프로브",
+  "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss Archon": "아칸",
+  "Tassadar/Zeratul (Archon)": "영웅 아칸", "Fenix (Zealot)": "피닉스 질럿", "Fenix (Dragoon)": "피닉스 드라군",
+  "Tassadar (Templar)": "태사다르", "Samir Duran (Ghost)": "듀란", "Alexei Stukov (Ghost)": "스투코프",
+  "Infested Duran": "감염된 듀란", "Zerg Sunken Colony": "성큰"
+ },
  "lineages": {
-  "foot":  {"name": "총잡이 부대", "pitch": "멀리서 쏘고 값이 싸다. 몸이 약하니 뒤에서 뭉쳐 쏜다.",
-            "base": "신참 총잡이", "veteran": "매눈 사수", "hero": "백전노장"},
-  "blade": {"name": "검객단", "pitch": "앞에서 버티는 칼잡이. 수는 적어도 한 명 한 명이 단단하다.",
-            "base": "떠돌이 검객", "veteran": "번개 술사", "hero": "검객 단장"},
-  "beast": {"name": "짐승 떼", "pitch": "수로 덮친다. 한 번에 두 마리씩 늘고, 우두머리는 비싼 만큼 무섭다.",
-            "base": "어린 이빨", "veteran": "엄니 거수", "hero": "짐승 여왕"},
-  "rider": {"name": "질풍대", "pitch": "발이 가장 빠르다. 치고 빠지기를 할 줄 알면 아주 세다.",
-            "base": "질풍 기수", "veteran": "쇳덩이 전차", "hero": "질풍 대장"},
-  "fang":  {"name": "가시 사냥꾼", "pitch": "큰 적을 잘 잡는다. 영웅이 싸서 훈장 하나로 한 명씩 부른다.",
-            "base": "가시 사냥개", "veteran": "큰가시 추적자", "hero": "그늘 저격수"}
+  "foot":  {"name": "{base} 부대", "pitch": "멀리서 쏘고 값이 싸다. 대신 잘 죽는다."},
+  "blade": {"name": "{base} 부대", "pitch": "튼튼하다. 대신 비싸서 수가 적다."},
+  "beast": {"name": "{base} 부대", "pitch": "떼로 몰려가 싸운다. 불 쓰는 적한테 잘 죽는다."},
+  "rider": {"name": "{base} 부대", "pitch": "제일 빠르고 작은 적을 잘 잡는다. 큰 적한테 약하다."},
+  "fang":  {"name": "{base} 부대", "pitch": "큰 적을 잘 잡는다. 떼로 붙는 적한테 약하다."}
  },
- "enemies": {
-  "swarm": "재투성이 졸개", "burner": "불 뿜는 광부", "gunner": "쌍발 포수", "stalker": "외눈 추적자",
-  "brute": "돌가죽 거수", "torch": "화염 두목", "captain": "포수 대장", "champion": "협곡 투사",
-  "tower": "가시탑", "boss": "잿불 군주"
- },
- "cores": {"camp": "진영의 심장", "fort": "요새의 심장"},
+ "plain_pitch": "{base}로 싸운다. 정예는 {veteran}, 영웅은 {hero}.",
+ "enemies": {"boss": "최종 보스"},
+ "cores": {"camp": "적 발전기", "fort": "요새 심장"},
  "camps": {
-  "camp1": "들머리 초소", "camp2": "갈림목", "camp3": "그을린 못가", "camp4": "졸개 소굴",
-  "camp5": "외눈 망루", "camp6": "거수 우리", "camp7": "포수 진지", "camp8": "투사의 뜰", "fort": "군주의 요새"
+  "camp1": "입구", "camp2": "갈림길", "camp3": "왼쪽 1진영", "camp4": "오른쪽 1진영",
+  "camp5": "왼쪽 2진영", "camp6": "오른쪽 2진영", "camp7": "왼쪽 3진영", "camp8": "오른쪽 3진영", "fort": "요새"
  },
  "places": {
-  "hall": "부대 고르는 방", "shop": "모집소", "base": "원정대 야영지", "rally": "집결지",
-  "choice_pad": "부대 고르기", "shop_pads": ["기본 병사 모집", "정예 모집", "영웅 부르기"],
-  "shop_show": ["기본 병사 표지", "정예 표지", "영웅 표지"], "rally_flag": "집결 깃발", "all": "협곡 전체"
+  "all": "맵 전체", "hall": "부대 고르는 곳", "shop": "상점", "shop_door": "상점 앞", "base": "본진", "rally": "유닛 나오는 곳",
+  "choice_pad": "부대 고르기", "rally_flag": "새 유닛이 나오는 깃발", "flag": "{camp} 깃발"
+ },
+ "shop": {"base": "기본 유닛 뽑기", "veteran": "정예 유닛 뽑기", "hero": "영웅 뽑기"},
+ "words": {"ore": "미네랄 {n}", "medals": "훈장 {n}개", "base": "기본 유닛 {n}기", "veteran": "정예 유닛 {n}기",
+           "hero": "영웅 {n}기", "none": "없음", "join": ", "},
+ "tips": {
+  "horde": "떼로 몰려옵니다. 우리 수가 적으면 둘러싸여 죽습니다.",
+  "flame": "불 공격입니다. 작은 유닛이 뭉쳐 있으면 한꺼번에 죽습니다.",
+  "shell": "큰 유닛이 많이 아픕니다. 작은 유닛은 피해를 절반만 받습니다.",
+  "armor": "체력도 방어력도 높습니다. 병력을 모아서 치세요."
  },
  "briefing": [
-  "협곡에 불길이 솟은 뒤로 마을로 내려오는 길이 모두 끊겼습니다. 적은 길목마다 진영을 세우고 우리를 기다립니다.",
-  "여러분은 처음에 부대 하나를 고릅니다. 고른 부대가 끝까지 함께 갑니다.",
-  "진영을 무너뜨릴수록 부대가 커지고, 훈장이 모이면 영웅이 찾아옵니다.",
-  "갈림목부터는 길이 둘로 나뉩니다. 어느 쪽부터 칠지는 여러분이 정하세요. 마지막은 군주의 요새입니다."
+  "적이 진영 아홉 곳을 차지하고 있습니다. 전부 부수면 이깁니다.",
+  "시작하면 부대를 하나 고릅니다. 끝날 때까지 그 부대만 뽑을 수 있습니다.",
+  "돈은 적을 잡고 진영을 부숴야만 나옵니다. 가만히 기다려도 늘지 않으니 유닛을 아끼세요.",
+  "갈림길에서 왼쪽은 훈장, 오른쪽은 미네랄을 많이 줍니다. 훈장이 있어야 영웅을 뽑습니다."
  ],
- "objectives": "적 진영 아홉 곳을 모두 무너뜨리면 승리합니다.\n모두의 병력이 바닥나고 다시 뽑을 돈도 없으면 패배합니다.\n\n모집: 전령을 모집소 발판 위에 세워 두면 계속 뽑습니다.\n미네랄: 적을 잡으면 모두가 함께 받습니다.\n가스 칸의 숫자는 훈장입니다. 진영 하나에 {medals_per_camp}개씩 받고, 영웅을 부를 때 씁니다.\n치료: 야영지와 빼앗은 진영에 들어가면 체력이 가득 찹니다.",
+ "objectives": "적 진영 아홉 곳을 모두 부수면 승리\n모두 유닛이 죽고 유닛 뽑을 돈도 없으면 패배\n\n유닛 뽑기: 상점 비콘에 시민을 세워 두세요. 서 있는 동안 계속 뽑습니다.\n가스 자리에 있는 숫자가 훈장입니다. 영웅 뽑을 때 씁니다.\n본진이나 부순 진영에 들어가면 체력이 다 찹니다.",
  "messages": {
-  "welcome": ["<4>전령을 발판 위에 세우면 부대 설명이 나옵니다.", "<3>그대로 3초쯤 서 있으면 그 부대로 정해집니다. <2>마음에 안 들면 내려오세요."],
-  "offer": ["<3>{name}", "<4>{pitch}", "<2>{base} {start}기로 시작합니다. 영웅은 훈장 {hero_medals}개가 듭니다."],
-  "chosen": ["<7>{name|을} 골랐습니다! <4>병력은 야영지에, 전령은 모집소에 있습니다.", "<2>첫 목표는 동쪽 <3>{first_camp}<2>입니다."],
-  "price": "<3>{unit} <4>{pack}기 = 미네랄 {price}  <2>(최대 {cap}기) 서 있으면 계속 모집합니다.",
-  "price_hero": "<3>{unit} <4>1기 = 미네랄 {price} + 훈장 {medals}개  <2>(최대 {cap}기)",
-  "capped": "<6>{unit|은} 더 부를 수 없습니다. 최대 {cap}기입니다.",
-  "crowded": "<6>집결지가 꽉 찼습니다. 병력을 먼저 옮겨 주세요.",
-  "cleared": ["<7>{camp|을} 무너뜨렸습니다! <4>모두 미네랄 {reward}, 훈장 {medals}개를 받습니다.", "<2>새 병력은 이제 이곳으로 옵니다. 이 안에 들어오면 체력이 가득 찹니다."],
-  "fort_down": "<7>{camp|이} 무너졌습니다!",
-  "stragglers": "<3>진영은 모두 무너졌습니다. 남은 적이 집결지로 몰려옵니다!",
-  "victory": "<7>협곡이 조용해졌습니다. 원정대의 승리입니다!",
-  "defeat": "<6>원정대가 모두 쓰러졌습니다."
+  "welcome": ["<4>시민을 비콘에 올리면 어떤 부대인지 나옵니다.", "<3>3초 동안 서 있으면 그 부대로 정해집니다. <2>싫으면 내려오세요."],
+  "offer": ["<3>{name}", "<4>{pitch}", "<2>{base} {start}기로 시작. 정예 {veteran}, 영웅 {hero} (훈장 {hero_medals}개)"],
+  "chosen": ["<7>{name} 선택! <4>유닛은 본진에, 시민은 상점에 있습니다."],
+  "next": "<3>다음 {camp}: <4>{foes}  <2>보상 {prize}",
+  "last": "<3>마지막 {camp}: <4>{foes}",
+  "tip": "<2>  {tip}",
+  "price": "<3>{unit} {pack}기 <4>미네랄 {price}  <2>(최대 {cap}기)",
+  "price_medals": "<3>{unit} {pack}기 <4>미네랄 {price}, 훈장 {medals}개  <2>(최대 {cap}기)",
+  "price_heal": "<3>모든 유닛 체력 채우기 <4>미네랄 {price}",
+  "bought_hero": "<7>{unit} 등장!",
+  "bought_heal": "<7>체력을 모두 채웠습니다.",
+  "capped": "<6>{unit|은} {cap}기까지만 뽑을 수 있습니다.",
+  "crowded": "<6>유닛 나오는 곳이 꽉 찼습니다. 유닛을 옮겨 주세요.",
+  "cleared": ["<7>{camp} 격파! <4>보상: {prize}", "<2>이제 새 유닛이 여기서 나옵니다. 들어오면 체력도 찹니다."],
+  "fort_down": "<7>{camp} 격파!",
+  "stragglers": "<3>진영은 다 부쉈습니다. 남은 적이 몰려옵니다!",
+  "victory": "<7>승리! 적을 모두 잡았습니다.",
+  "defeat": ["<6>졌습니다. 유닛도 없고 새로 뽑을 돈도 없습니다.", "<4>다음에는 진영에 어떤 적이 있는지 보고 뽑아 보세요."]
  },
- "leaderboard": "<4>처치한 적"
+ "leaderboard": "<4>잡은 적"
 }

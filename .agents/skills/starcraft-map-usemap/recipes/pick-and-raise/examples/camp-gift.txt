@@ -1,0 +1,18 @@
+// 오른쪽 1진영을 깨면 모두 미네랄 300을 더 받는다.
+Trigger({{humans}}){
+Conditions:
+	{{cleared:camp4}};
+Actions:
+	Set Resources("Current Player", Add, 300, ore);
+	Display Text Message(Always Display, "\x07보너스! \x04미네랄 300을 더 받았습니다.");
+	Play WAV("sound\\Misc\\Button.wav", 300);
+}
+
+// 대신 갈림길에서 {{name:gunner}} 셋이 나와 새 유닛이 나오는 곳을 친다.
+Trigger("{{enemy}}"){
+Conditions:
+	{{cleared:camp4}};
+Actions:
+	Create Unit("{{enemy}}", "{{unit:gunner}}", 3, "{{zone:camp2}}");
+	Order("{{enemy}}", "{{unit:gunner}}", "{{zone:camp2}}", "{{zone:rally}}", attack);
+}

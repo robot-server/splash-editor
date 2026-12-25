@@ -96,6 +96,10 @@ class Game:
         elif name == "set resources":
             for kind in (("ore", "gas") if a[3] == "ore and gas" else (a[3],)):
                 self.change(self.res, (self.who(a[0], me), kind), a[1], a[2])
+        elif name == "order":
+            x, y = mid(a[3])
+            for u in self.find(self.who(a[0], me), a[1], a[2]):
+                u.update(x=x, y=y)
         elif name == "set switch":
             self.sw.add(a[0])
         elif name == "create unit":
@@ -119,7 +123,7 @@ class Game:
         elif name in ("victory", "defeat"):
             self.over[me] = name
         elif name not in ("wait", "preserve trigger", "center view", "minimap ping", "play wav", "set mission objectives",
-                          "set alliance status", "run ai script", "leader board kills", "order",
+                          "set alliance status", "run ai script", "leader board kills",
                           "modify unit hit points", "modify unit shield points"):
             raise AssertionError(f"모르는 동작 {name}")
 
@@ -143,7 +147,7 @@ class Game:
 
 
 class Built:
-    def __init__(self, theme=None, units=(), **kw):
+    def __init__(self, theme=None, units=(), extras=(), triggers="", **kw):
         self.dir = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.dir.name, "map.scx")
         path = None
@@ -151,10 +155,21 @@ class Built:
             path = os.path.join(self.dir.name, "theme.json")
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(theme, f, ensure_ascii=False)
-        self.design, self.theme = recipe.prepare(path, units, **kw)
+        files = []
+        for no, extra in enumerate(extras):
+            files.append(os.path.join(self.dir.name, f"extra{no}.json"))
+            with open(files[-1], "w", encoding="utf-8") as f:
+                json.dump(extra, f, ensure_ascii=False)
+        texts = []
+        if triggers:
+            texts = [os.path.join(self.dir.name, "extra.txt")]
+            with open(texts[0], "w", encoding="utf-8") as f:
+                f.write(triggers)
+        self.design, self.theme = recipe.prepare(path, units, extras=files, trigger_files=texts, **kw)
         got = recipe.build(self.path, self.design, self.theme, quiet=True)
         self.cli, self.stats, self.items = got["cli"], got["stats"], got["board"].items
-        self.text = self.cli.trigger_text()
+        # 되읽은 트리거는 이 유닛만 유닛 표와 다른 이름으로 적는다.
+        self.text = self.cli.trigger_text().replace("Edmund Duke (Siege Tank)", "Edmund Duke (Tank Mode)")
         self.zones = {}
         for line in self.cli.run("location", "list", self.path).splitlines():
             m = re.match(r"\s*\d+\s+\((-?\d+), (-?\d+)\) - \((-?\d+), (-?\d+)\)\s+\S+\s+(.+)$", line)
@@ -178,6 +193,19 @@ class Built:
     def pick(self, g, p, k):
         self.stand(g, p, "pick:" + k)
         g.tick(self.design["rules"]["choose_beats"] + 2)
+
+
+def strings(m):
+    """맵에 든 글 전부. STRx 와 STR 을 모두 본다."""
+    raw = os.path.join(m.dir.name, "strings.chk")
+    m.cli.run("chk", m.path, raw)
+    with open(raw, "rb") as f:
+        box = {bytes(n): bytes(b) for n, b in recipe.chk_read(f.read())}
+    out = []
+    for key, size in ((b"STRx", 4), (b"STR ", 2)):
+        if key in box:
+            out += [t.decode("utf-8", "replace") for t in box[key].split(b"\0")]
+    return out
 
 
 def setUpModule():
@@ -216,10 +244,10 @@ class Flow(unittest.TestCase):
                     g.kill(foes)
                     g.tick(40)
                     earned = sum(n * M.design["enemies"][r]["bounty"] for r, n in c["garrison"].items())
-                    self.assertEqual(g.res[1, "ore"] - before[1, "ore"], earned + c["reward"])
+                    self.assertEqual(g.res[1, "ore"] - before[1, "ore"], earned + c["reward"].get("ore", 0))
+                    self.assertEqual(g.res.get((1, "gas"), 0) - before.get((1, "gas"), 0),
+                                     c["reward"].get("medals", 0))
                     self.assertEqual(1 in g.over, no == len(M.design["camps"]))
-                    if c["spot"] != "fort":
-                        self.assertEqual(g.res.get((1, "gas"), 0), no)
                 self.assertEqual(g.over[1], "victory")
 
     def test_every_tier_can_be_bought_by_every_lineage(self):
@@ -296,8 +324,8 @@ class Flow(unittest.TestCase):
                     self.assertEqual(len(foes), 1 + sum(want.values()), c["spot"])
                     before = dict(g.res)
                     g.kill(foes)
-                    g.tick(90)
-                    pay = c["reward"] + sum(v * balance.bounty(M.design, r, n) for r, v in want.items())
+                    g.tick(130)                   # 보상은 한 박자에 한 마리씩 정산한다
+                    pay = c["reward"].get("ore", 0) + sum(v * balance.bounty(M.design, r, n) for r, v in want.items())
                     self.assertEqual({g.res[p, "ore"] - before[p, "ore"] for p in team}, {pay})
                 self.assertEqual(g.over, {p: "victory" for p in team})
 
@@ -338,7 +366,10 @@ class Saved(unittest.TestCase):
             self.assertEqual(int.from_bytes(ux[1140 + u * 2:1142 + u * 2], "little"), s["shields"])
             at = 3648 + gun * 2
             self.assertEqual(int.from_bytes(ux[at:at + 2], "little"), s["damage"], role)
-        self.assertFalse(any(box[b"PTEx"]), "기술은 모두 막는다")
+        self.assertFalse(any(box[b"PUNI"]) or any(box[b"PUPx"]), "생산과 업그레이드는 모두 막는다")
+        tech = box[b"PTEx"]
+        opened = {i % 44 for i in range(44 * 24) if tech[i]}
+        self.assertEqual(opened, {0}, "마린이 쓰는 스팀팩만 연다")
 
     def test_same_seed_makes_the_same_map(self):
         """CLI 는 타일 변형을 매번 다르게 뽑는다. 레시피가 씨앗으로 다시 정해야 한다."""
@@ -395,39 +426,27 @@ class Cast(unittest.TestCase):
         self.assertAlmostEqual(dps(old), want, delta=.06)
         self.assertEqual((old["hp"], old["shields"]), (hull, 0))
 
-    def test_variant_leaves_no_old_unit_or_word(self):
-        """유닛 둘과 글을 바꾼 맵에 옛 유닛과 옛 글이 하나도 남지 않는다."""
-        def change(v, path=""):
+    def test_all_words_come_from_the_theme(self):
+        """테마의 모든 글에 표시를 붙이면, 맵에 표시 없는 한글이 하나도 없어야 한다."""
+        def change(v):
             if isinstance(v, dict):
-                return {k: change(x, f"{path}.{k}") for k, x in v.items() if k != "units"}
+                return {k: change(x) for k, x in v.items()}
             if isinstance(v, list):
-                return [change(x, f"{path}{i}") for i, x in enumerate(v)]
-            return "새글" + path.replace("_", "") + "".join(re.findall(r"\{\w+(?:\|\S)?\}|<\d>", v))
-        words = change(recipe.load("theme.json"))
+                return [change(x) for x in v]
+            return "※" + v
+        words = recipe.load("theme.json")
+        words = {k: change(v) for k, v in words.items() if k not in ("units", "forces")}
+        words["forces"] = ["※가", "※나"]
         v = Built(words, ["foot.base=Terran SCV", "swarm=Zerg Drone"])
         with v.dir:
             game = v.game([1])
             game.tick(5)
             v.pick(game, 1, "foot")
             self.assertEqual(len(game.find(1, "Terran SCV")), v.design["lineages"]["foot"]["start"])
-            raw = os.path.join(v.dir.name, "x.chk")
-            v.cli.run("chk", v.path, raw)
-            with open(raw, "rb") as f:
-                body = f.read()
-            old = set()
-
-            def words_of(x):
-                if isinstance(x, dict):
-                    for y in x.values():
-                        words_of(y)
-                elif isinstance(x, list):
-                    for y in x:
-                        words_of(y)
-                else:
-                    old.update(w for w in re.split(r"[{}<>|\n.:!?]", x) if len(re.findall("[가-힣]", w)) >= 3)
-            words_of(recipe.load("theme.json"))
-            left = [w for w in old if w.strip().encode() in body]
+            left = [t for t in strings(v) if re.search("[가-힣]", t) and "※" not in t]
             self.assertEqual(left, [])
+            old = {words["unit_names"][n] for n in ("Terran Marine", "Devouring One (Zergling)")}
+            self.assertEqual([t for t in strings(v) if any(o in t for o in old)], [], "바꾼 유닛의 옛 이름")
             for gone in ("Terran Marine", "Devouring One (Zergling)"):
                 self.assertNotIn(gone, v.text)
                 self.assertNotIn(gone, [v.stats[str(i[0])]["name"] for i in v.items])
@@ -439,6 +458,111 @@ class Cast(unittest.TestCase):
 
     def test_josa(self):
         self.assertEqual(recipe.fill("{a|을} {b|을} {a|은}", a="검객단", b="질풍대"), "검객단을 질풍대를 검객단은")
+
+
+class Extra(unittest.TestCase):
+    """골격 위에 더 얹기. 더한 것이 돌아가고, 원래 진행은 그대로여야 한다."""
+
+    def finish(self, m, g, skip=()):
+        """남은 진영을 모두 깨서 승리까지 가는지 본다."""
+        for c in m.design["camps"]:
+            if c["spot"] not in skip:
+                g.kill(g.find(5, "Any unit", m.names[c["spot"]]))
+                g.tick(40)
+        g.kill(g.find(5, "Any unit"))
+        g.tick(5)
+        self.assertEqual(g.over, {1: "victory"})
+
+    def test_one_more_lineage_from_the_example(self):
+        with open(os.path.join(HERE, "examples", "new-lineage.json"), encoding="utf-8") as f:
+            m = Built(extras=[json.load(f)])
+        with m.dir:
+            for k in ("tool", "foot"):
+                g = m.game([1])
+                g.tick(30)
+                m.pick(g, 1, k)
+                self.assertEqual(len(g.find(1, m.unit(k + ".base"))), m.design["lineages"][k]["start"])
+                for t in ALL:
+                    g.res[1, "ore"], g.res[1, "gas"] = 1000, 5
+                    have = len(g.find(1, m.unit(f"{k}.{t}")))
+                    m.stand(g, 1, "shop:" + t)
+                    g.tick(15)
+                    self.assertGreater(len(g.find(1, m.unit(f"{k}.{t}"))), have)
+                self.finish(m, g)
+
+    def test_example_event_on_top(self):
+        with open(os.path.join(HERE, "examples", "camp-gift.txt"), encoding="utf-8") as f:
+            m = Built(triggers=f.read())
+        with m.dir:
+            g = m.game([1])
+            g.tick(30)
+            m.pick(g, 1, "blade")
+            for spot, bonus in (("camp1", 0), ("camp2", 0), ("camp4", 300)):
+                camp = next(c for c in m.design["camps"] if c["spot"] == spot)
+                before = g.res[1, "ore"]
+                g.kill(g.find(5, "Any unit", m.names[spot]))
+                g.tick(40)
+                earned = sum(n * m.design["enemies"][r]["bounty"] for r, n in camp["garrison"].items())
+                self.assertEqual(g.res[1, "ore"] - before, earned + camp["reward"]["ore"] + bonus)
+            self.assertEqual(len(g.find(5, m.unit("gunner"), m.names["rally"])), 3)
+            self.finish(m, g, skip=("camp1", "camp2", "camp4"))
+
+    def test_lists_grow_by_one_line(self):
+        """진영, 상점 물건, 유닛 보상, 로케이션, 유닛을 한꺼번에 더한다."""
+        m = Built(extras=[{
+            "design": {
+                "terrain": {"clearings": {"camp9": {"x": 118, "y": 11, "r": 5, "stretch": 1.2}},
+                            "roads": [{"between": ["camp8", "camp9"], "half": 3.5,
+                                       "points": [[108, 33], [114, 21], [118, 11]]}]},
+                "camps": [{"spot": "camp9", "reward": {"ore": 50, "units": {"base": 3}},
+                           "garrison": {"gunner": 3}}],
+                "shop": [{"id": "mend", "heal": True, "price": 100}]},
+            "theme": {"camps": {"camp9": "뒷마당"}, "shop": {"mend": "체력 채우기"}},
+            "locations": {"보물 자리": {"at": "camp9", "dx": 0, "dy": 0, "size": [3, 3]}},
+            "units": [{"unit": "Uraj Crystal", "at": "base", "dx": 4, "dy": -3}]}])
+        with m.dir:
+            self.assertIn("보물 자리", m.zones)
+            g = m.game([1])
+            g.tick(30)
+            self.assertEqual(len(g.find(5, m.unit("gunner"), "뒷마당")), 3)
+            m.pick(g, 1, "rider")
+            have = len(g.find(1, m.unit("rider.base")))
+            g.kill(g.find(5, "Any unit", "뒷마당"))
+            g.tick(40)
+            self.assertEqual(len(g.find(1, m.unit("rider.base"))), have + 3)
+            g.res[1, "ore"] = 250
+            m.stand(g, 1, "shop:mend")
+            g.tick(60)
+            self.assertEqual(g.res[1, "ore"], 150, "한 번 오를 때 한 번만 산다")
+            m.stand(g, 1, "door")
+            self.finish(m, g, skip=("camp9",))
+
+    def test_mistakes_are_named(self):
+        for extra, why in (({"design": {"shop": [{"id": "x", "heal": True, "price": 1}]}}, "이름이 테마에 없습니다"),
+                           ({"design": {"camps": [{"spot": "camp9", "reward": {}, "garrison": {}}]},
+                             "theme": {"camps": {"camp9": "가"}}}, "자리"),
+                           ({"wrong": 1}, "쓸 수 없는 칸"),
+                           ({"triggers": ['Trigger("Player 1"){{{zone:nowhere}}}']}, "모르는 말")):
+            with self.subTest(why), self.assertRaisesRegex(CliError, why):
+                design, theme = recipe.add_extra(recipe.load("design.json"), recipe.load("theme.json"), extra)
+                recipe.check_lists(design, theme)
+                recipe.extra_triggers(design, theme, M.stats)
+
+
+class Choice(unittest.TestCase):
+    """컨셉 검사: 생각 없이 하면 지고, 다음 적을 보고 고르면 이긴다."""
+
+    def test_one_trick_loses(self):
+        d = M.design
+        for style in ("base", "veteran", "hero+base", "hero+veteran"):
+            rows = balance.table(d, M.stats, balance.teams(d)[1], style, 3)
+            self.assertLess(sum(r["win"] for r in rows) / len(rows), .5, style)
+
+    def test_each_road_pays_differently(self):
+        camps = {c["spot"]: c["reward"] for c in M.design["camps"]}
+        left, right = ("camp3", "camp5", "camp7"), ("camp4", "camp6", "camp8")
+        self.assertGreater(sum(camps[c].get("medals", 0) for c in left), sum(camps[c].get("medals", 0) for c in right))
+        self.assertGreater(sum(camps[c]["ore"] for c in right), sum(camps[c]["ore"] for c in left))
 
 
 if __name__ == "__main__":
