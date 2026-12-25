@@ -1,51 +1,66 @@
 #!/usr/bin/env python3
 """square-defense 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 돈다.
 
-트리거 글을 그대로 읽어 돌리는 작은 해석기로 결제·보상·탈락·승리를 확인한다.
-게임 엔진이 아니다. 유닛이 걷고 쏘는 것은 흉내 내지 않는다.
+    python3 test_recipe.py            # 땅을 칠하지 않는 검사 (1분 안쪽)
+    python3 test_recipe.py --maps     # 맵까지 만들어 본다 (몇 분)
+
+트리거 글을 그대로 읽어 돌리는 작은 해석기로 결제·보상·탈락·승리를 확인한다. 게임 엔진이 아니다.
+유닛이 걷고 쏘는 것은 흉내 내지 않는다.
 """
-import argparse
 import collections
-import concurrent.futures
 import json
 import os
 import random
 import re
-import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
 import _build  # noqa: E402
-import layout  # noqa: E402
-import recipe  # noqa: E402,F401  (명령줄 진입점이 불러와지는지도 본다)
+import balance  # noqa: E402
+import core  # noqa: E402
+import design  # noqa: E402
+import land  # noqa: E402
+from design import CliError, scmap  # noqa: E402
 
 READY = bool(os.environ.get("SPLASH_CLI") and os.environ.get("SC_INSTALL"))
+MAPS = "--maps" in sys.argv
+EXAMPLES = [os.path.join(HERE, "examples", f) for f in sorted(os.listdir(os.path.join(HERE, "examples"))) if f.endswith(".json")]
 
 
-def config(*argv):
-    ap = argparse.ArgumentParser()
-    _build.add_options(ap)
-    return _build.load(ap.parse_args(list(argv)))
+def load(change=None, which=0, units=(), sets=()):
+    """예시 설계를 메모리에서 고쳐 읽는다."""
+    data = design.read(EXAMPLES[which])
+    if change:
+        change(data)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+        f.flush()
+        return design.load(f.name, units, sets)
 
 
 class World:
     """플레이어 차례로, 위에서 아래로 트리거를 돌린다. 앉은 사람과 컴퓨터만 돈다."""
 
-    def __init__(self, cfg, seated=(1,), seed=0):
-        self.cfg, self.rng, self.seated = cfg, random.Random(seed), seated
-        self.runner = cfg.roles["runner"]["unit"]
-        self.units = collections.Counter({(f"Player {p}", self.runner, f"{p}-home"): 1 for p in range(1, 5)})
-        self.deaths, self.ore, self.score = collections.Counter(), collections.Counter(), collections.Counter()
+    def __init__(self, des, seated=(1,), seed=0):
+        self.des, self.rng, self.seated, self.V = des, random.Random(seed), seated, core.slots(des)
+        self.units = collections.Counter()
+        for c, s in enumerate(des.land["shops"], 1):
+            for p in s["people"]:
+                self.units[f"Player {p}", des.crew["runner"], f"S{c}-home"] = 1
+                self.units[f"Player {p}", des.crew["broker"], f"S{c}-desk"] = 1
+                for b in des.buildings():
+                    self.units[f"Player {p}", b, "yard"] = 1
+        self.deaths, self.ore, self.kills = collections.Counter(), collections.Counter(), collections.Counter()
         self.switch, self.timer, self.elapsed = {}, 0, 0
         self.said, self.ended, self.spent = collections.defaultdict(list), {}, set()
-        self.players = [f"Player {p}" for p in (*seated, 5, 6, 7, 8)]
-        self.V = _build.slots(cfg)
+        self.players = [f"Player {p}" for p in (*seated, 8)]
         self.trigs = []
-        for i, t in enumerate(_build.triggers(cfg)):
-            head, conds, acts = re.fullmatch(
-                r"Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", t, re.S).groups()
+        for i, t in enumerate(core.triggers(des)):
+            head, conds, acts = re.fullmatch(r"\s*Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}\s*", t, re.S).groups()
             acts = self.calls(acts)
             if acts[0][0] != "Wait":
                 self.trigs.append((i, re.findall(r'"([^"]+)"', head), self.calls(conds), acts))
@@ -56,26 +71,28 @@ class World:
                 for name, args in re.findall(r"^\t([\w ]+)\((.*?)\);$", text, re.S | re.M)]
 
     def count(self, who, unit, where=None):
-        return sum(n for (o, u, at), n in self.units.items()
-                   if o == who and unit in ("Any unit", u) and where in (None, at))
+        return sum(n for (o, u, at), n in self.units.items() if o == who and unit in ("Any unit", u) and self.inside(where, at))
+
+    @staticmethod
+    def inside(where, at):
+        return where in (None, "Anywhere", at) or (where.endswith("-zone") and at.startswith(where[:2]) and "way" in at)
 
     def cond(self, me, name, a):
         a = [me if x == "Current Player" else x for x in a]
-        have = {"Always": lambda: None, "Bring": lambda: self.count(*a[:3]), "Command": lambda: self.count(*a[:2]),
-                "Accumulate": lambda: self.ore[a[0]], "Deaths": lambda: self.deaths[a[0], a[1]],
-                "Countdown Timer": lambda: self.timer, "Elapsed Time": lambda: self.elapsed,
-                "Switch": lambda: self.switch.get(a[0], False)}[name]()
         if name == "Always":
             return True
         if name == "Switch":
-            return have == (a[1] == "set")
+            return self.switch.get(a[0], False) == (a[1] == "set")
+        have = {"Bring": lambda: self.count(*a[:3]), "Command": lambda: self.count(*a[:2]), "Accumulate": lambda: self.ore[a[0]],
+                "Deaths": lambda: self.deaths[a[0], a[1]], "Kill": lambda: self.kills[a[0], a[1]],
+                "Countdown Timer": lambda: self.timer, "Elapsed Time": lambda: self.elapsed}[name]()
         how, n = (a[1], a[2]) if name == "Accumulate" else a[-2:]
         return {"At least": have >= int(n), "At most": have <= int(n), "Exactly": have == int(n)}[how]
 
     def take(self, who, unit, where=None, limit=None):
         got = 0
         for key in list(self.units):
-            if key[0] == who and unit in ("Any unit", key[1]) and where in (None, key[2]):
+            if key[0] == who and unit in ("Any unit", key[1]) and self.inside(where, key[2]):
                 n = self.units[key] if limit is None else min(self.units[key], limit - got)
                 self.units[key] -= n; got += n
         return got
@@ -90,19 +107,17 @@ class World:
         elif name == "Remove Unit":
             self.take(a[0], a[1])
         elif name == "Remove Unit At Location":
-            self.take(a[0], a[1], a[3], int(a[2]))
+            self.take(a[0], a[1], a[3], None if a[2] == "All" else int(a[2]))
         elif name == "Set Resources":
             self.ore[a[0]] = put(self.ore[a[0]], a[1], a[2])
         elif name == "Set Deaths":
             self.deaths[a[0], a[1]] = put(self.deaths[a[0], a[1]], a[2], a[3])
-        elif name == "Set Score":
-            self.score[a[0]] = put(self.score[a[0]], a[1], a[2])
         elif name == "Set Countdown Timer":
             self.timer = int(a[1])
         elif name == "Set Switch":
             self.switch[a[0]] = self.rng.random() < .5
         elif name == "Display Text Message":
-            self.said[me].append(a[1])
+            self.said[me].append(a[-1])
         elif name in ("Victory", "Defeat"):
             self.ended[me] = name
 
@@ -118,266 +133,275 @@ class World:
                         if acts[-1][0] != "Preserve Trigger":
                             self.spent.add((i, me))
 
-    def start(self):
-        self.cycle(); self.elapsed = 5; self.cycle()
-        return self
-
-    def var(self, who, key):
-        return self.deaths[who, self.V[key]]
-
-    def kill(self, p, keep=()):
-        """사람 p 의 길에 있는 적을 죽인다. 죽음 수가 오르고 유닛은 사라진다."""
-        foe = f"Player {p + 4}"
-        for key in list(self.units):
-            if key[0] == foe and self.units[key] and key[1] not in keep:
-                self.deaths[foe, key[1]] += self.units[key]; self.units[key] = 0
-
-    def round(self, kill=(), keep=()):
-        """시계를 0 으로 두고 라운드 하나를 연다. 다 나올 때까지 돌린다."""
-        self.timer = 0
-        for _ in range(500):
+    def seconds(self, s):
+        for _ in range(round(s / design.PASS)):
+            self.elapsed += design.PASS
+            self.timer = max(0, self.timer - design.PASS / design.TIMER)
             self.cycle()
-            for p in kill:
-                self.kill(p, keep)
-            if self.ended.keys() >= {f"Player {p}" for p in self.seated}:
-                return
-            if not self.var("Player 8", "left") and not self.var("Player 8", "gap"):
-                break
-        self.cycle(20)
 
-    def step(self, p, pad, unit=None):
-        who, unit = f"Player {p}", unit or self.runner
-        at = next(k for k, n in self.units.items() if n and k[:2] == (who, unit))
-        self.units[at] -= 1; self.units[who, unit, f"{p}-{pad}"] += 1
-        self.cycle(2)
+    def go(self, kind, i, p=1):
+        """사는 유닛을 i번째 비콘에 올린다."""
+        c = next(c for c, s in enumerate(self.des.land["shops"], 1) if p in s["people"])
+        role = {"shop": "runner", "vendor": "broker"}.get(kind) or self.des.trade[i - 1]["ticket"]
+        unit = self.des.crew[role]
+        self.take(f"Player {p}", unit, None, 1)
+        self.units[f"Player {p}", unit, f"S{c}-{kind}{i}"] += 1
+        self.cycle()
+
+    def foes(self, p=1):
+        return self.count("Player 8", "Any unit", f"{p}-zone")
+
+    def clear(self, p=1):
+        for key in list(self.units):
+            if key[0] == "Player 8" and key[2].startswith(f"{p}-"):
+                self.kills[f"Player {p}", key[1]] += self.units[key]
+                self.kills[f"Player {p}", "Men"] += self.units[key]
+                self.units[key] = 0
 
 
-@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
 class Rules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.cfg = config()
+        cls.all = [load(which=i) for i in range(len(EXAMPLES))]
 
-    def world(self, *seated, **kw):
-        return World(self.cfg, seated or (1,), **kw).start()
+    def test_buy_and_poor(self):
+        for des in self.all:
+            for i, (role, d) in enumerate(des.shop.items(), 1):
+                w = World(des); w.cycle(2)
+                before = w.ore["Player 1"]
+                w.go("shop", i)
+                self.assertEqual(w.ore["Player 1"], before - d["price"], role)
+                self.assertEqual(w.count("Player 1", d["unit"], "1-in"), 1, role)
+                w.ore["Player 1"] = d["price"] - 1
+                w.go("shop", i)
+                self.assertEqual(w.ore["Player 1"], d["price"] - 1)
+                self.assertEqual(w.count("Player 1", d["unit"]), 1, "돈이 모자라면 안 사진다")
+                self.assertEqual(w.count("Player 1", des.crew["runner"]), 1, "사는 유닛은 늘 돌아온다")
 
-    def test_shop_charges_once_and_respects_money_and_cap(self):
-        w = self.world(2)
-        for i, d in enumerate(self.cfg.shop.values(), 1):
-            w.ore["Player 2"] = d["price"]
-            w.step(2, f"shop{i}")
-            self.assertEqual((w.ore["Player 2"], w.count("Player 2", d["unit"], "2-enlist")), (0, 1))
-            self.assertEqual(w.count("Player 2", w.runner, "2-home"), 1)
-            w.step(2, f"shop{i}")                           # 돈이 없으면 아무 일도 없다
-            self.assertEqual(w.count("Player 2", d["unit"]), 1)
-        w.ore["Player 2"] = 99999
-        for _ in range(self.cfg.rules["unit_cap"]):
-            w.step(2, "shop1")
-        self.assertEqual(w.var("Player 2", "owned"), self.cfg.rules["unit_cap"])
-        self.assertEqual(sum(w.count("Player 2", d["unit"]) for d in self.cfg.shop.values()), self.cfg.rules["unit_cap"])
+    def test_first_unit_picks_building(self):
+        for des in self.all:
+            for i, role in enumerate(des.shop, 1):
+                w = World(des); w.cycle(2); w.go("shop", i); w.cycle(2)
+                left = [b for b in des.buildings() if w.count("Player 1", b)]
+                self.assertEqual(left, [des.building(role)], role)
 
-    def test_retire_refunds_and_frees_a_slot(self):
-        w = self.world()
-        role, d = next(iter(self.cfg.shop.items()))
-        w.ore["Player 1"] = d["price"]
-        w.step(1, "shop1"); w.step(1, "retire", d["unit"])
-        self.assertEqual((w.ore["Player 1"], w.count("Player 1", d["unit"]), w.var("Player 1", "owned")),
-                         (self.cfg.refund(role), 0, 0))
-        self.assertLess(self.cfg.refund(role), d["price"])
-
-    def test_luck_once_per_round_and_every_outcome(self):
-        luck, seen = self.cfg.rules["luck"], collections.Counter()
-        w = self.world()
-        for _ in range(400):
-            w.deaths["Player 1", w.V["luck"]] = 0
-            w.ore["Player 1"], before = luck["price"], w.count("Player 1", self.cfg.roles["elite"]["unit"])
-            w.step(1, "luck")
-            got = "elite" if w.count("Player 1", self.cfg.roles["elite"]["unit"]) > before else w.ore["Player 1"]
-            seen[got] += 1
-            held = w.ore["Player 1"] = luck["price"]
-            w.step(1, "luck")                               # 같은 라운드의 두 번째는 막힌다
-            self.assertEqual(w.ore["Player 1"], held)
-        self.assertEqual(set(seen), set(luck["outcomes"]))
-        for gift, n in collections.Counter(luck["outcomes"]).items():
-            self.assertAlmostEqual(seen[gift] / 400, n / 8, delta=.09)
-
-    def test_interest_and_round_pay(self):
-        it, pay = self.cfg.rules["interest"], self.cfg.rules["round_ore"]
-        for have in (0, 99, 100, 250, 5000):
-            w = self.world()
-            w.ore["Player 1"] = have
-            w.timer = 0; w.cycle(3)
-            self.assertEqual(w.ore["Player 1"], have + pay + min(it["max"], have // it["per"] * it["ore"]))
-
-    def test_kill_pays_owner_only(self):
-        w = self.world(1, 3)
-        w.round(kill=(3,))
-        foe, n = self.cfg.rules["rounds"][0][0]
-        gain = w.ore["Player 3"] - w.ore["Player 1"]
-        w.cycle(20)
-        self.assertEqual(w.ore["Player 3"] - w.ore["Player 1"], n * self.cfg.rules["foes"][foe]["ore"])
-        self.assertGreater(gain, 0)
-        self.assertEqual((w.score["Player 3"], w.score["Player 1"]), (0, n))
-
-    def test_empty_seats_get_no_foes(self):
-        w = self.world(3)
-        w.round()
-        self.assertGreater(w.count("Player 7", "Any unit"), 0)
-        for p in (1, 2, 4):
-            self.assertEqual(w.count(f"Player {p + 4}", "Any unit") + w.count(f"Player {p}", "Any unit"), 0)
-
-    def test_every_round_spawns_what_the_table_says(self):
-        for seated in ((1,), (1, 2, 3, 4)):
-            w, last = self.world(*seated), len(self.cfg.rules["rounds"])
-            for n, wave in enumerate(self.cfg.rules["rounds"], 1):
-                got = collections.Counter()
-                w.timer = 0
-                for _ in range(500):
-                    before = {p: w.units.copy() for p in seated}
+    def test_trades(self):
+        for des in self.all:
+            lucky = set()
+            for i, t in enumerate(des.trade, 1):
+                for seed in range(24):
+                    w = World(des, seed=seed); w.cycle(2)
+                    need, before = t.get("need", 1), w.ore["Player 1"]
+                    unit = des.crew[t["ticket"]]
+                    if need > 1:                               # 모자라면 그대로 둔다
+                        w.units["Player 1", unit, f"S1-trade{i}"] = need - 1
+                        w.cycle()
+                        self.assertEqual(w.count("Player 1", unit), need - 1)
+                        self.assertEqual(w.ore["Player 1"], before)
+                        w.take("Player 1", unit)
+                    w.units["Player 1", unit, f"S1-trade{i}"] = need
                     w.cycle()
-                    for p in seated:
-                        for foe, _c in wave:
-                            u = self.cfg.rules["foes"][foe]["unit"]
-                            got[p, foe] += w.count(f"Player {p + 4}", u) - sum(
-                                k for (o, x, _a), k in before[p].items() if o == f"Player {p + 4}" and x == u)
-                    for p in seated:
-                        w.kill(p)
-                    if not w.var("Player 8", "left") and not w.var("Player 8", "gap"):
-                        break
-                self.assertEqual(got, {(p, f): c for p in seated for f, c in wave}, n)
-            w.cycle(5)
-            self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in seated}, last)
+                    self.assertEqual(w.count("Player 1", unit), 0)
+                    got = w.ore["Player 1"] - before if "ore" in t else w.count("Player 1", des.heroes[t["hero"]]["unit"])
+                    base, extra = (t["ore"], t["bonus"]) if "ore" in t else (t["count"], t.get("bonus", 1))
+                    self.assertIn(got, (base, base + extra))
+                    lucky.add(got > base)
+            self.assertEqual(lucky, {False, True})
 
-    def test_stack_limit_knocks_out_only_that_player(self):
-        w = self.world(1, 2)
-        w.round(kill=(2,)); w.round(kill=(2,))
+    def test_vendor(self):
+        des = self.all[0]
+        for i, v in enumerate(des.vendor, 1):
+            w = World(des); w.cycle(2)
+            w.ore["Player 1"] = v["price"]
+            w.go("vendor", i)
+            self.assertEqual((w.ore["Player 1"], w.count("Player 1", des.crew[v["ticket"]])), (0, 1))
+
+    def test_kill_rewards(self):
+        for des in self.all:
+            w = World(des); w.cycle(2)
+            before = w.ore["Player 1"]
+            w.kills["Player 1", "Men"] = 10 ** 6
+            w.cycle(2)
+            gifts = des.rewards().values()
+            self.assertEqual(w.ore["Player 1"] - before, sum(g for g, _ in gifts))
+            for t in ("small", "big"):
+                self.assertEqual(w.count("Player 1", des.crew[t]), sum(ts.count(t) for _, ts in gifts))
+
+    def test_whole_game(self):
+        """잡으면 끝까지 가서 이기고, 안 잡으면 쌓여서 지고, 마지막에 남기면 진다."""
+        for des in self.all:
+            last = len(des.rounds)
+            w = World(des, seated=(1, 2)); w.cycle(1)
+            w.seconds(des.rules["prep_seconds"] + 1)
+            came = 0
+            for n in range(1, last + 1):
+                self.assertEqual(w.deaths["Player 8", w.V["round"]], n)
+                while w.deaths["Player 8", w.V["round"]] == n and not w.ended:    # 다 쌓이기 전에 나눠 잡는다
+                    w.seconds(7)
+                    came += w.foes(1)
+                    w.clear(1); w.clear(2)
+            w.cycle(3)
+            self.assertEqual(w.ended, {"Player 1": "Victory", "Player 2": "Victory"})
+            self.assertEqual(came, sum(des.total(n) + ("boss" in des.round(n)) for n in range(1, last + 1)))
+            alone = World(des); alone.cycle(1)                       # 혼자, 아무것도 안 함
+            alone.seconds(des.rules["prep_seconds"] + sum(des.round(n)["seconds"] for n in range(1, 5)))
+            self.assertEqual(alone.ended.get("Player 1"), "Defeat")
+            late = World(des); late.cycle(1)
+            late.deaths["Player 8", late.V["round"]] = last
+            late.elapsed, late.timer = 99, 0
+            late.units["Player 8", "Zerg Zergling", "1-way0"] = 1
+            late.cycle(3)
+            self.assertEqual(late.ended.get("Player 1"), "Defeat")
+
+    def test_one_falls_other_plays_on(self):
+        des = self.all[0]
+        w = World(des, seated=(1, 2)); w.cycle(1); w.seconds(4)
+        w.units["Player 8", "Zerg Zergling", "1-way0"] = des.rules["stack_limit"]
+        w.cycle(3)
         self.assertEqual(w.ended, {"Player 1": "Defeat"})
-        self.assertEqual(w.count("Player 5", "Any unit"), 0)
-        for _ in self.cfg.rules["rounds"][2:]:
-            w.round(kill=(2,))
-        w.cycle(5)
-        self.assertEqual(w.ended["Player 2"], "Victory")
+        self.assertEqual(w.foes(1), 0)
+        w.seconds(des.rules["prep_seconds"] + 5)
+        self.assertEqual(w.foes(1), 0, "진 사람 자리에는 더 안 나온다")
+        self.assertGreater(w.foes(2), 0)
 
-    def test_boss_left_alive_loses_even_in_the_last_round(self):
-        rounds, foes = self.cfg.rules["rounds"], self.cfg.rules["foes"]
-        for n in range(1, len(rounds) + 1):
-            if not (boss := self.cfg.boss_of(n)):
-                continue
-            w = self.world(1, 2)
-            for _ in rounds[:n - 1]:
-                w.round(kill=(1, 2))
-            w.round(kill=(1,)); w.kill(2, keep=(foes[boss]["unit"],)); w.cycle(3)
-            self.assertNotIn("Player 2", w.ended)
-            w.timer = 0; w.cycle(3)
-            self.assertEqual(w.ended["Player 2"], "Defeat")
-            self.assertEqual(w.ended.get("Player 1"), "Victory" if n == len(rounds) else None)
+    def test_every_text_comes_from_design(self):
+        """모든 글에 표시를 붙이면 맵 안의 한글 글에 표시가 빠진 것이 없어야 한다."""
+        def mark(v):
+            return {k: mark(x) for k, x in v.items()} if isinstance(v, dict) else [mark(x) for x in v] if isinstance(v, list) else "◆" + v
+        for i in range(len(EXAMPLES)):
+            des = load(lambda d: d.update(text=mark(d["text"])), i)
+            for s in re.findall(r'"([^"]*)"', "\n".join(core.triggers(des))):
+                if re.search("[가-힣]", s):
+                    for line in s.split("\\r\\n"):
+                        self.assertIn("◆", line, s)
 
-    def test_no_eud_and_owner_of_waits(self):
-        for t in _build.triggers(self.cfg):
-            self.assertNotRegex(t, r"Memory|EUD|0x")
-            if "Wait(" in t:
-                self.assertTrue(t.startswith('Trigger("Player 8")'))
+    def test_no_raw_particles(self):
+        for des in self.all:
+            text = "\n".join(core.triggers(des))
+            self.assertNotRegex(text, r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|와\(과\)|[{}]\w+[}]")
 
-    def test_bad_swaps_are_refused(self):
-        for item in ("rifle=Terran Firebat", "rifle=Terran Medic", "cannon=Protoss Carrier", "cannon=Terran Ghost",
-                     "small1=Protoss Dark Templar", "runner=Zerg Overlord", "small1=Terran Bunker", "nobody=Terran Marine"):
-            with self.assertRaises(_build.CliError, msg=item):
-                config("--unit", item)
+    def test_buttons(self):
+        """여는 업그레이드는 파는 유닛이 쓰는 것뿐이고, 유닛을 바꾸면 따라 바뀐다."""
+        self.assertEqual(self.all[0].upgrades(), [7, 8, 11])
+        self.assertEqual(self.all[1].upgrades(), [8, 11, 13])
+        des = load(lambda d: d["foes"]["g10"].update(unit="Tassadar (Templar)"), units=["ghost=Protoss Dragoon"])
+        self.assertIn(13, des.upgrades())
+        self.assertIn("Protoss Forge", des.buildings())
 
-
-def read_chk(cli, path):
-    with tempfile.TemporaryDirectory() as d:
-        out = os.path.join(d, "m.chk")
-        cli.run("chk", path, out)
-        with open(out, "rb") as f:
-            raw = f.read()
-    sec, pos = {}, 0
-    while pos + 8 <= len(raw):
-        tag, n = struct.unpack_from("<4si", raw, pos)
-        sec[tag.decode("latin1")] = raw[pos + 8:pos + 8 + n]; pos += 8 + n
-    return sec
+    def test_one_more_round_and_item(self):
+        """목록에 하나 더하면 코드를 고치지 않아도 들어간다."""
+        old, new = load(which=1), load(grow, 1)
+        self.assertEqual(len(new.rounds), len(old.rounds) + 1)
+        self.assertIn("Terran Engineering Bay", new.buildings())
+        w = World(new); w.cycle(2); w.go("shop", len(new.shop)); w.cycle(2)
+        self.assertEqual(w.count("Player 1", "Sarah Kerrigan (Ghost)", "1-in"), 1)
+        self.assertEqual([b for b in new.buildings() if w.count("Player 1", b)], ["Terran Engineering Bay"])
 
 
-def strings_of(cli, path):
-    sec = read_chk(cli, path)
-    return b"\n".join(v for k, v in sec.items() if k.startswith("STR")).decode("utf-8", "replace")
+def grow(d):
+    """둘째 예시에 라운드 하나와 상점 품목 하나를 더한다."""
+    d["foes"] |= {"extra": {"unit": "Infested Duran", "hp": 260}, "extra_air": {"unit": "Artanis (Scout)", "hp": 260}}
+    d["text"]["names"] |= {"extra": "듀란", "extra_air": "정예 스카웃 편대", "ghost": "케리건"}
+    d["rounds"].insert(5, {"foes": {"extra": 1, "extra_air": 1}})
+    d["shop"].append({"id": "ghost", "unit": "Sarah Kerrigan (Ghost)", "price": 90, "dps": 75})
+    d["land"]["shop"]["pads"]["shop"].append([32, 24.5])
+    d["land"]["arena"]["yard"].append([59.5, 51])
 
 
-@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
-class Map(unittest.TestCase):
-    """맵을 두 장 만든다: 기본, 그리고 글과 유닛을 바꾼 것."""
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
+class Refuse(unittest.TestCase):
+    """최소 품질에 못 미치는 설계는 까닭을 말하고 거절한다."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.dir = tempfile.TemporaryDirectory()
-        cls.cfg = config()
-        with open(os.path.join(_build.DATA, "theme.json"), encoding="utf-8") as f:
-            theme = json.load(f)
-        theme["title"], theme["forces"] = "바뀐 제목", ["가팀", "나팀"]
-        theme["names"] = {k: f"새이름{i}" for i, k in enumerate(theme["names"])}
-        cls.theme = os.path.join(cls.dir.name, "t.json")
-        with open(cls.theme, "w", encoding="utf-8") as f:
-            json.dump(theme, f, ensure_ascii=False)
-        cls.other = config("--theme", cls.theme, "--unit", "cannon=Protoss Dragoon", "--unit", "walker=Terran Vulture",
-                           "--unit", "large1=Protoss Reaver", "--unit", "rifle=Zerg Hydralisk", "--unit", "medium1=Zerg Lurker")
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:      # CLI 를 부르는 시간이 거의 다라 나란히 만든다
-            cls.a, cls.b = pool.map(lambda x: _build.build(x[0], os.path.join(cls.dir.name, x[1])),
-                                    [(cls.cfg, "a.scx"), (cls.other, "b.scx")])
+    def no(self, change, word, which=0):
+        with self.assertRaises(CliError) as e:
+            load(change, which)
+        self.assertIn(word, str(e.exception))
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.dir.cleanup()
+    def test_core_of_the_game(self):
+        self.no(lambda d: d.pop("concept"), "concept")
+        self.no(lambda d: d["rounds"][3]["foes"].pop("a4"), "지상 적과 나는 적")
+        self.no(lambda d: d.update(rounds=d["rounds"][:8]), "라운드")
+        self.no(lambda d: d["rules"].update(kills=[{"every": 50, "ore": 20}]), "교환권")
+        self.no(lambda d: d["rules"].update(stack_limit=400), "1250")
 
-    def test_roundtrip(self):
-        self.assertTrue(self.a.roundtrip() and self.b.roundtrip())
+    def test_texts(self):
+        self.no(lambda d: d["text"].update(won=""), "비어")
+        self.no(lambda d: d["text"].update(poor="돈이 없습니다"), "{price}")
+        self.no(lambda d: d["text"].update(goal=["{limt}마리"]), "못 씁니다")
 
-    def test_hill_is_flat_and_cut_off_from_the_road(self):
-        cli, sc = self.a, layout.scmap
-        props, tiles = sc.tileset_tiles(cli, layout.TILESET), cli.tiles(0, 0, layout.WIDTH, layout.HEIGHT)
-        grid = sc.walk_grid(cli, layout.TILESET, 0, 0, layout.WIDTH, layout.HEIGHT)
-        near = lambda p, xy: sc.nearest_walkable(grid, *(int(v * 4) for v in layout.spot(p, *xy)), 3)
-        road = [near(1, layout.WAY[0])]
-        for p in range(1, 5):
-            for l, t, r, b in layout.HILL:
-                for x in range(l, r):
-                    for y in range(t, b):
-                        X, Y = layout.spot(p, x + .5, y + .5)
-                        tile = props[tiles[int(Y)][int(X)]]
-                        self.assertTrue(tile[4] == 0xFFFF and tile[0] >= 1, (p, x, y))
-            way = [near(p, q) for q in layout.WAY]
-            self.assertTrue(all(sc.walk_reachable(grid, way[0], q) for q in way))
-            self.assertTrue(sc.walk_reachable(grid, near(p, (18, 13)), near(p, (14, 28))))
-            self.assertTrue(sc.walk_reachable(grid, near(p, (18, 13)), near(p, (40, 15))))
-            for spot in ((18, 13), (59, 13)):               # 언덕과 가게는 길로 이어지지 않는다
-                self.assertFalse(sc.walk_reachable(grid, way[0], near(p, spot)))
-            self.assertFalse(sc.walk_reachable(grid, near(p, (18, 13)), near(p, (59, 13))))
-            if p > 1:
-                self.assertFalse(sc.walk_reachable(grid, road[0], way[0]))
+    def test_units(self):
+        self.no(lambda d: d["shop"][0].update(unit="Terran Medic"), "")
+        self.no(lambda d: d["shop"][0].update(unit="Terran Wraith"), "나는 유닛")
+        self.no(lambda d: d["foes"]["g1"].update(unit="Protoss Observer"), "")
 
-    def test_weapons_and_health(self):
-        for cfg, cli in ((self.cfg, self.a), (self.other, self.b)):
-            u = read_chk(cli, cli.path)["UNIx"]
-            hp = lambda unit: struct.unpack_from("<I", u, 228 + cfg.stats[unit]["id"] * 4)[0] / 256
-            for f in cfg.rules["foes"].values():
-                self.assertEqual(hp(f["unit"]), f["hp"])
-            for w, pair in _build.weapon_table(cfg).items():
-                base = 228 * 16
-                self.assertEqual((struct.unpack_from("<H", u, base + w * 2)[0],
-                                  struct.unpack_from("<H", u, base + 260 + w * 2)[0]), pair)
+    def judged(self, change, which=0, runs=4):
+        des = load(change, which)
+        return "\n".join(balance.judge(des, *balance.measure(des, runs)))
 
-    def test_swap_leaves_nothing_behind(self):
-        text, trig = strings_of(self.b, self.b.path), self.b.trigger_text()
-        for name in self.cfg.theme["names"].values():
-            self.assertEqual(text.count(name), 0, name)
-        units = lambda c: {d["unit"] for d in (*c.guns.values(), *c.rules["foes"].values())}
-        gone = units(self.cfg) - units(self.other)
-        self.assertGreaterEqual(len(gone), 3)
-        for unit in gone:
-            self.assertEqual(trig.count(f'"{unit}"'), 0, unit)
-            self.assertEqual(sum(u.get("type") == unit or u.get("name") == unit for u in self.b.units()), 0, unit)
-        for d in self.other.shop.values():
-            self.assertGreater(trig.count(f'"{d["unit"]}"'), 0)
+    def test_too_easy_and_too_hard(self):
+        def scale(k):
+            def change(d):
+                for f in d["foes"].values():
+                    f["hp"] = max(1, round(f["hp"] * k))
+            return change
+        self.assertIn("되풀이해도", self.judged(scale(.03)))
+        self.assertIn("깹니다", self.judged(scale(6)))
+
+    def test_useless_item(self):
+        self.assertIn("한 번도 고르지 않는", self.judged(lambda d: d["shop"][3].update(price=2000), runs=2))
+
+
+@unittest.skipUnless(READY and MAPS, "--maps 를 붙이면 맵까지 만들어 본다")
+class Maps(unittest.TestCase):
+    def make(self, des, *extra, runs=0):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        path = os.path.join(self.tmp.name, "m.scx")
+        des.land["dress"]["area"] = 0                          # 장식은 느리고 규칙과 상관없다
+        return _build.build(des, path, *extra, runs=runs, quiet=True), path
+
+    def chk(self, cli):
+        path = cli.path + ".chk"
+        cli.run("chk", cli.path, path)
+        with open(path, "rb") as f:
+            return f.read()
+
+    def test_broken_land(self):
+        """길을 물로 끊으면 거절하고 파일을 남기지 않는다."""
+        des = load()
+        des.land["arena"]["paint"][0][1] = [r for r in des.land["arena"]["paint"][0][1][:1]]
+        des.land["arena"]["paint"][3][1] = [[5, 5, 43, 5]]
+        with self.assertRaises(CliError) as e:
+            self.make(des)
+        self.assertIn("길이", str(e.exception))
+        self.assertEqual(os.listdir(self.tmp.name), [])
+
+    def test_nobody_can_train(self):
+        cli, _ = self.make(load())
+        raw = self.chk(cli)
+        at = raw.index(b"PUNI")
+        self.assertFalse(any(raw[at + 8:at + 8 + 5700]))
+
+    def test_grown_map_and_extra_triggers(self):
+        """라운드와 품목을 하나씩 더한 맵, 추가 트리거와 로케이션을 얹은 맵이 만들어지고 원래 트리거는 그대로다."""
+        self.make(load(grow, 1))
+        des = load(which=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            more, box = os.path.join(tmp, "a.txt"), os.path.join(tmp, "a.json")
+            with open(more, "w", encoding="utf-8") as f:
+                f.write('Trigger("Player 1","Player 2","Player 3","Player 4","Player 5"){\nConditions:\n'
+                        '\tDeaths("Player 8", "@round", At least, 5);\n\tBring("Current Player", "@runner", "secret", At least, 1);\nActions:\n'
+                        '\tSet Resources("Current Player", Add, 100, ore);\n\tDisplay Text Message(Always Display, "숨은 돈 100원!");\n}\n')
+            with open(box, "w", encoding="utf-8") as f:
+                json.dump({"locations": [{"name": "secret", "box": [78, 110, 80, 112]}]}, f)
+            cli, path = self.make(des, [more], [box])
+            self.assertTrue(cli.roundtrip())
+            out = path + ".txt"
+            subprocess.run([os.environ["SPLASH_CLI"], "trigger", "show", path, out, "--install", os.environ["SC_INSTALL"]], check=True, capture_output=True)
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read().count("\nTrigger(") + 1, len(core.triggers(des)) + 1)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(argv=[a for a in sys.argv if a != "--maps"])
