@@ -14,8 +14,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
@@ -37,17 +37,30 @@ NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파�
 그다음: python3 recipe.py --design 설계.json --check"""
 
 
+FORM, CARDS, TEXTS, PLAN = "설계 형식", "조합: cards", "글: theme", "구도: map, arenas, rooms, board, markers"
+HARD, FLOW, GROUND = "난이도: cards, cpu_size, goal, solo_cups", "진행과 길이: goal, max_cups, seconds", "지형: terrain, arenas[].look, rooms"
+
+
 class Refused(ValueError):
     """설계가 최소 품질에 못 미친다."""
 
-    def __init__(self, reasons: list[str]):
-        super().__init__("\n".join(f"  - {r}" for r in reasons))
-        self.reasons = reasons
+    def __init__(self, groups: dict[str, list[str]]):
+        self.groups = {k: v for k, v in groups.items() if v}
+        super().__init__("\n".join(f"[{k}] {len(v)}건\n" + "\n".join(f"  - {r}" for r in v) for k, v in self.groups.items()))
+
+
+def no_twins(pairs: list) -> dict:
+    """같은 칸을 두 번 적으면 JSON 은 말없이 마지막 값만 남긴다. 그러지 않게 알린다."""
+    keys = [k for k, _ in pairs]
+    twins = sorted({k for k in keys if keys.count(k) > 1})
+    if twins:
+        raise Refused({FORM: [f"같은 자리에 {k} 를 두 번 적었습니다. 하나만 남기세요(나머지 값은 사라집니다)" for k in twins]})
+    return dict(pairs)
 
 
 def load_json(path: str):
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=no_twins)
 
 
 def examples() -> dict:
@@ -65,17 +78,27 @@ def load(path: str) -> tuple[dict, dict]:
     return design, units
 
 
-def examine(design: dict, units: dict, extra: str = "", games: int = 8) -> dict:
-    """맵을 만들기 전에 잴 수 있는 것을 모두 잰다. 어긋나면 Refused."""
-    bad = quality.shape(design)
-    if not bad:
-        bad = quality.cards(design, units) + quality.texts(design) + quality.plan(design)
-    if bad:
+def examine(design: dict, units: dict, extra: str = "", games: int = 8, ground: str | None = None) -> dict:
+    """잴 수 있는 것을 모두 재고, 어긋난 것을 종류별로 한꺼번에 알린다(Refused).
+
+    ground 를 주면 거기에 지형을 깔아 땅까지 잰다. 한 종류가 어긋나도 나머지는 계속 잰다.
+    """
+    form = quality.shape(design)
+    if form:                                     # 칸이 비면 다른 것을 잴 수 없다
+        raise Refused({FORM: form})
+    bad, report = {CARDS: quality.cards(design, units), TEXTS: quality.texts(design)}, {}
+    unknown = quality.looks(design)
+    bad[PLAN] = unknown + quality.plan(design)
+    if ground and not unknown:
+        bad[GROUND] = lay(ground, design)
+    if not bad[CARDS]:
+        bad[HARD], report = quality.balance(design, units, games)
+        if not bad[TEXTS]:
+            bad[FLOW], more = quality.flow(design, units, extra)
+            report |= more
+    if any(bad.values()):
         raise Refused(bad)
-    (one, report), (two, more) = quality.balance(design, units, games), quality.flow(design, units, extra)
-    if one + two:
-        raise Refused(one + two)
-    return report | more
+    return report
 
 
 # --- 조립 ---
@@ -93,11 +116,8 @@ def lay(path: str, design: dict) -> list[str]:
     return bad
 
 
-def make_base(path: str, design: dict) -> None:
-    """지형, 로케이션, 처음 놓는 유닛. 지형이 기준에 못 미치면 Refused."""
-    bad = lay(path, design)
-    if bad:
-        raise Refused(bad)
+def furnish(path: str, design: dict) -> None:
+    """lay 로 깐 지형 위에 로케이션과 처음 놓는 유닛을 둔다."""
     cli = scmap.Cli(path)
     for name, box in layout.boxes(design).items():
         cli.edit("location", "add", path, *(str(round(v * 32)) for v in box), "--name", name)
@@ -129,18 +149,22 @@ def seen_units(design: dict) -> list[str]:
     return sorted({u for c in design["cards"] for side in (c["left"], c["right"], *c.get("cpu", {}).values()) for u in side})
 
 
-def set_tools(cli, design: dict, units: dict) -> None:
-    """나오는 유닛이 쓰는 기술과 업그레이드만 처음부터 끝내 두고, 나머지 기술·업그레이드·생산은 막는다.
+def tool_tables(design: dict, units: dict) -> dict[bytes, bytes]:
+    """나오는 유닛이 쓰는 기술과 업그레이드만 처음부터 끝내 두고, 나머지 기술·업그레이드·생산은 막는 표.
 
-    CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값은 고치지 못한다. 그래서 표를 통째로 적는다.
     플레이어 12칸과 맵 기본값을 모두 같은 값으로 둔다.
     """
     kinds = [units["fighters"][u] for u in seen_units(design)]
     techs = bytes(any(n in k["tech"] for k in kinds) for n in range(44))
     ups = bytes(any(n in k["upgrade"] for k in kinds) for n in range(61))
-    tables = {b"PTEx": techs * 12 + techs * 12 + techs * 2 + bytes(44 * 12),       # 가능, 끝남, 기본값
-              b"PUPx": ups * 12 + ups * 12 + ups * 2 + bytes(61 * 12),             # 최대, 시작, 기본값
-              b"PUNI": bytes(228 * 12 + 228 + 228 * 12)}                           # 아무것도 못 만든다
+    return {b"PTEx": techs * 12 + techs * 12 + techs * 2 + bytes(44 * 12),       # 가능, 끝남, 기본값
+            b"PUPx": ups * 12 + ups * 12 + ups * 2 + bytes(61 * 12),             # 최대, 시작, 기본값
+            b"PUNI": bytes(228 * 12 + 228 + 228 * 12)}                           # 아무것도 못 만든다
+
+
+def set_tools(cli, tables: dict[bytes, bytes]) -> None:
+    """CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값은 고치지 못한다. 그래서 표를 통째로 적는다."""
+    tables = dict(tables)
     chk, packed = cli.path + ".chk", cli.path + ".tools.scx"
     try:
         cli.run("chk", cli.path, chk)
@@ -199,30 +223,43 @@ def add_extra(cli, extra: dict) -> None:
 
 
 def build(out: str, design: dict, units: dict, *, extra: dict | None = None, extra_triggers: str = "",
-          base: str | None = None, checked: bool = False) -> dict:
-    """checked 는 examine 을 이미 거친 설계를 다시 만들 때, base 는 make_base 로 만든 바탕을 다시 쓸 때."""
+          checked: bool = False, keep_refused: bool = False) -> dict:
+    """checked 는 examine 을 이미 거친 설계를 다시 만들 때. keep_refused 면 거절돼도 지형만 깐 맵을 남긴다."""
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
-    report = {} if checked else examine(design, units, extra_triggers)
-    script, theme, tmp = engine.Script(design, units), design["theme"], out + ".part.scx"
+    tmp, theme, report = out + ".part.scx", design["theme"], {}
     try:
-        if base:
-            shutil.copy(base, tmp)
-        else:
-            make_base(tmp, design)
+        try:
+            if not checked:
+                report = examine(design, units, extra_triggers, ground=tmp)
+            elif bad := lay(tmp, design):
+                raise Refused({GROUND: bad})
+        except Refused:
+            if keep_refused and os.path.exists(tmp):
+                os.replace(tmp, refused_name(out))
+            raise
+        script, tables = engine.Script(design, units), tool_tables(design, units)
+        furnish(tmp, design)
         cli = scmap.Cli(tmp)
         cli.set_map_name(theme["title"], theme["description"].format(**script.fill))
         set_players(cli, design)
         set_names(cli, design, units)
-        set_tools(cli, design, units)
+        set_tools(cli, tables)
         add_extra(cli, extra or {})
         cli.apply_triggers(script.text(extra_triggers))
         cli.apply_briefing(briefing(theme, script.fill, next(iter(design["cards"][0]["left"]))))
+        wrong = quality.readback(cli, design, units, tables, script.out)
+        if wrong:
+            raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong))
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
     return report | {"triggers": len(script.out) + 3}
+
+
+def refused_name(out: str) -> str:
+    return out[:-4] + "-거절됨.scx"
 
 
 def show(report: dict) -> None:
@@ -231,7 +268,8 @@ def show(report: dict) -> None:
         print("조합마다 왼쪽 승률:", " ".join(f"{100 * r['even']:.0f}%" for r in cards))
         print("손 쓰는 쪽 승률:", " ".join(f"{100 * r['hand']:.0f}%" for r in cards))
         print(f"혼자 목표 달성: 손을 쓰면 {100 * skilled:.0f}%, 반쯤 쓰면 {100 * half:.0f}%, 어택땅만 하면 {100 * plain:.0f}%")
-        print("한 판:", ", ".join(f"{p}명 {m:.0f}분" for p, m in report["minutes"].items()))
+        print("한 판(가장 오래 기다린 시간):", ", ".join(
+            f"{p}명 {m:.0f}분({report['waits'][p]:.0f}초)" for p, m in report["minutes"].items()))
 
 
 def main(argv=None) -> int:
@@ -239,8 +277,9 @@ def main(argv=None) -> int:
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일 (JSON)")
     ap.add_argument("--similar", action="store_true", help="예시와 비슷해도 만든다 (사용자가 예시를 조금 고쳐 달라고 했을 때만)")
-    ap.add_argument("--check", action="store_true", help="맵을 만들지 않고 재기만 한다 (지형은 만들어 봐야 잰다)")
-    ap.add_argument("--terrain-only", action="store_true", help="지형만 깔아 구도를 본다. 걸리는 것이 있어도 맵을 남긴다")
+    ap.add_argument("--check", action="store_true", help="맵을 만들지 않고 재기만 한다")
+    ap.add_argument("--terrain-only", action="store_true", help="구도와 지형만 재고 지형만 깐 맵을 남긴다")
+    ap.add_argument("--keep-refused", action="store_true", help="거절돼도 지형을 볼 수 있게 '이름-거절됨.scx' 를 남긴다")
     ap.add_argument("--extra", help="더 얹을 로케이션·유닛 파일 (JSON)")
     ap.add_argument("--extra-triggers", help="더 얹을 트리거 파일 (SCMDraft 글 꼴)")
     args = ap.parse_args(argv)
@@ -250,26 +289,33 @@ def main(argv=None) -> int:
     try:
         design, units = load(args.design)
         if args.terrain_only:
-            bad = quality.shape(design) or quality.plan(design)
-            if not bad:
-                bad = lay(args.out, design)
-            print("\n".join(f"  - {b}" for b in bad) or "지형 통과")
-            return int(bool(bad))
-        bad = [] if args.similar else quality.shape(design) or quality.copied(design, examples())
-        if bad:
-            raise Refused(bad)
+            form = quality.shape(design) or quality.looks(design)
+            if form:
+                raise Refused({FORM: form})
+            bad = {PLAN: quality.plan(design), GROUND: lay(args.out, design)}
+            if any(bad.values()):
+                os.replace(args.out, refused_name(args.out))
+                print(f"지형을 고쳐야 합니다. 눈으로 볼 수 있게 남겼습니다(쓰지 마세요): {refused_name(args.out)}\n{Refused(bad)}", file=sys.stderr)
+                return 1
+            print(f"지형 통과: {args.out} (지형만 있는 맵입니다)")
+            return 0
+        if not args.similar and not quality.shape(design) and (same := quality.copied(design, examples())):
+            raise Refused({"예시와 너무 같음": same})
         extra_triggers = ""
         if args.extra_triggers:
             with open(args.extra_triggers, encoding="utf-8") as f:
                 extra_triggers = f.read()
         if args.check:
-            show(examine(design, units, extra_triggers))
+            with tempfile.TemporaryDirectory() as tmp:
+                show(examine(design, units, extra_triggers, ground=os.path.join(tmp, "ground.scx")))
+            print("통과")
             return 0
-        report = build(args.out, design, units, extra=load_json(args.extra) if args.extra else None, extra_triggers=extra_triggers)
+        report = build(args.out, design, units, extra=load_json(args.extra) if args.extra else None, extra_triggers=extra_triggers,
+                       keep_refused=args.keep_refused)
     except Refused as e:
         print(f"설계를 고쳐야 합니다. 맵을 만들지 않았습니다.\n{e}", file=sys.stderr)
         return 1
-    except (ValueError, KeyError, OSError, scmap.CliError) as e:
+    except (ValueError, KeyError, OSError, RuntimeError, scmap.CliError) as e:
         print(f"실패: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     show(report)

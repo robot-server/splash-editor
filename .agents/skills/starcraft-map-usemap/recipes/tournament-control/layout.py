@@ -66,10 +66,12 @@ def pad(n: int, side: int) -> str:
 
 
 def label(name: str) -> str:
-    """검사 결과를 알릴 때 쓰는 우리말 이름."""
+    """검사 결과를 알릴 때 쓰는 우리말 이름과, 설계에서 고칠 칸. 번호는 1부터다."""
+    cell = re.sub(r"^(\w+) (\d+)(?: (\w+))?.*", lambda m: {"room": "rooms", "arena": "arenas", "mark": "board"}.get(m[1], m[1])
+                  + f"[{m[2]}]" + (f".{m[3]}" if m[3] else ""), name)
     for en, ko in (("room", "방"), ("arena", "경기장"), ("mark", "대진표"), ("left", "왼쪽"), ("right", "오른쪽")):
         name = re.sub(rf"\b{en}\b", ko, name)
-    return name
+    return f"{name}({cell})"
 
 
 def rings(design: dict, n: int) -> dict[str, tuple]:

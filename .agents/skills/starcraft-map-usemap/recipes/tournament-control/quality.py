@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 import string
 from collections import Counter, deque
@@ -27,9 +28,29 @@ COMMON = {"goal", "win", "solo_cups", "max_cups", "draws"}
 MARKERS = ("wait", "fight", "won", "lost")
 SECONDS = {"ready": (3, 15), "fight": (40, 180), "overtime": (.6, 4), "result": (2, 8), "rest": (2, 12), "ending": (4, 15)}
 LONGEST_LINE = 45
+# 칸마다 꼭 있어야 하는 것과 있어도 되는 것. 뜻과 단위는 NOTES.md 의 '설계 파일 형식' 에 있다
+FORMS = {
+    "map": ("size tileset", ""),
+    "terrain": ("base path pad", "pad_size order under shapes links"),
+    "terrain.shapes[]": ("type outline box", ""),
+    "arenas[]": ("box left right look", ""),
+    "arenas[].look": ("shape floor", "rim rim_width marks"),
+    "arenas[].look.marks[]": ("type at size", "shape"),
+    "rooms[]": ("box spot", "shape floor"),
+    "board[]": ("left right", ""),
+    "markers": ("wait fight won lost", ""),
+    "cards[]": ("left right", "cpu"),
+    "cards[].cpu": ("", "left right"),
+    "seconds": (" ".join(SECONDS), ""),
+    "units": ("fighters", ""),
+    "units.fighters{}": ("", "tech upgrade speed reach body energy support stealth detector flyer cpu becomes"),
+}
+STATS = {"hp", "shields", "armor", "damage", "weapon", "cooldown", "range"}
 EVEN, HAND = (.10, .90), .60                    # 한쪽 부대의 승률, 손 쓰는 쪽의 승률
 SOLO_SKILLED, SOLO_HALF, SOLO_PLAIN = .75, (.25, .90), .20    # 혼자 목표를 채우는 비율: 손을 쓸 때, 반쯤 쓸 때, 어택땅만
 MINUTES = (6, 50)
+LONGEST_WAIT = 200                              # 떨어진 사람이 다시 싸울 때까지 기다리는 가장 긴 시간(초)
+SOLO_CARD = .25                                 # 조합마다 혼자서 손을 쓰면 첫 단계를 이길 확률
 FIELD = (20, 14)                                # 경기장 네모의 최소 가로와 세로
 APART = (14, 40)                                # 두 자리의 거리
 MOST_ONE_FLOOR = .72                            # 한 경기장에서 민바닥 한 지형이 차지할 수 있는 가장 큰 몫
@@ -39,11 +60,44 @@ ROOM_AREA, PAD_AREA = 40, 24                    # 대기실의 최소 넓이, �
 
 # --- 맵을 만들기 전에 보는 것 ---
 
+def cells(v, path: str):
+    """FORMS 의 자리 하나에 드는 (이름, 값) 들. arenas[].look 은 경기장마다 하나씩 나온다."""
+    head, _, rest = path.partition(".")
+    name = head.rstrip("[]{}")
+    if name not in v:
+        return
+    v = v[name]
+    items = ([(f"{name}[{i}]", x) for i, x in enumerate(v, 1)] if head.endswith("[]")
+             else [(f"{name}.{k}", x) for k, x in v.items()] if head.endswith("{}") else [(name, v)])
+    for label, x in items:
+        if rest:
+            yield from ((f"{label}.{a}", b) for a, b in cells(x, rest))
+        else:
+            yield label, x
+
+
+def forms(d: dict) -> list[str]:
+    """칸 이름이 맞는지. 번호는 1부터 센다."""
+    bad = []
+    for path, (need, may) in FORMS.items():
+        for label, v in cells(d, path):
+            if not isinstance(v, dict):
+                bad.append(f"{label}: {{…}} 꼴이어야 합니다")
+                continue
+            bad += [f"{label}.{k} 이(가) 없습니다" for k in need.split() if k not in v]
+            for k in set(v) - set(need.split()) - set(may.split()):
+                bad.append(f"{label}.{k}: " + (
+                    "이 골격은 유닛 능력치를 바꾸지 않습니다. 능력치는 맵 전체에서 유닛 종류마다 하나뿐이라 조합마다 다르게 할 수 없습니다. "
+                    "세기는 cards 의 수로 맞추세요" if k in STATS else "모르는 칸입니다. 철자를 보세요"))
+    return bad
+
+
 def shape(d: dict) -> list[str]:
     """빠진 항목과 원본의 핵심에서 벗어난 항목."""
     bad = [f"설계에 {k} 이(가) 없습니다. NOTES.md 의 '새 맵을 설계하는 순서' 를 보세요" for k in sorted(KEYS - OPTIONAL - set(d))]
     bad += [f"모르는 항목 {k}: 이 놀이의 규칙에 없는 것입니다. 규칙을 더하려면 --extra-triggers 로 얹으세요"
             for k in sorted(set(d) - KEYS)]
+    bad = bad or forms(d)
     if bad:
         return bad
     if d["seats"] not in (4, 8):
@@ -55,11 +109,8 @@ def shape(d: dict) -> list[str]:
             bad.append(f"{key} 는 {count}개여야 합니다({d['seats']}자리 대진의 {what}). 지금 {len(d[key])}개")
     if len(d["choices"]) < 2:
         bad.append("choices 에 플레이어가 계속 하는 고민을 두 가지 이상 적어 주세요")
-    if set(d["seconds"]) != set(SECONDS):
-        bad.append(f"seconds 에는 {', '.join(SECONDS)} 을 적어 주세요")
-    else:
-        bad += [f"seconds.{k} 는 {lo}~{hi}초 안이어야 합니다. 지금 {d['seconds'][k]}"
-                for k, (lo, hi) in SECONDS.items() if not lo <= d["seconds"][k] <= hi]
+    bad += [f"seconds.{k} 는 {lo}~{hi}초 안이어야 합니다. 지금 {d['seconds'][k]}"
+            for k, (lo, hi) in SECONDS.items() if not lo <= d["seconds"][k] <= hi]
     if d["win_points"] < 1 or d["goal"] % d["win_points"]:
         bad.append("goal 은 win_points 로 나누어떨어져야 합니다")
     if not 2 <= d["draw_limit"] <= 5:
@@ -156,23 +207,29 @@ def texts(d: dict) -> list[str]:
     return bad
 
 
-def plan(d: dict) -> list[str]:
-    """구도: 겹치거나 맵 밖으로 나간 것, 좌우 조건이 다른 것."""
+def looks(d: dict) -> list[str]:
+    """그릴 수 있는 설계인지: 맵 크기, 지형 이름, 모양 이름."""
     bad, (w, h) = [], d["map"]["size"]
     if w not in (64, 96, 128, 192, 256) or h not in (64, 96, 128, 192, 256):
         bad.append("맵 크기는 64, 96, 128, 192, 256 가운데서 고르세요")
-    if len(d["markers"]) != 4 or set(d["markers"]) != set(MARKERS) or len(set(d["markers"].values())) != 4:
-        bad.append(f"markers 에는 서로 다른 유닛 넷({', '.join(MARKERS)})을 적어 주세요")
-    land = d["terrain"]
-    bad += [f"terrain.{k} 이(가) 없습니다. 지형 이름을 적어 주세요" for k in ("base", "path", "pad") if k not in land]
-    for n, a in enumerate(d["arenas"], 1):
-        look = a.get("look", {})
-        if "floor" not in look or look.get("shape") not in layout.OUTLINES:
-            bad.append(f"경기장 {n} 의 look 에 floor(바닥 지형)와 shape({', '.join(layout.OUTLINES)} 가운데 하나)을 적어 주세요")
-    if bad:
-        return bad
+    shapes = [(f"arenas[{n}].look.shape", a["look"]["shape"]) for n, a in enumerate(d["arenas"], 1)]
+    shapes += [(f"arenas[{n}].look.marks[{i}].shape", m.get("shape", "oval")) for n, a in enumerate(d["arenas"], 1)
+               for i, m in enumerate(a["look"].get("marks", []), 1)]
+    shapes += [(f"rooms[{n}].shape", r.get("shape", "round")) for n, r in enumerate(d["rooms"], 1)]
+    shapes += [(f"terrain.shapes[{n}].outline", s["outline"]) for n, s in enumerate(d["terrain"].get("shapes", []), 1)]
+    bad += [f"{at}: {s} 모양이 없습니다. {', '.join(layout.OUTLINES)} 가운데서 고르세요" for at, s in shapes if s not in layout.OUTLINES]
+    if d["map"]["tileset"] not in range(8):
+        return bad + ["map.tileset 은 0~7 입니다"]
     known = known_terrain(d["map"]["tileset"])
-    bad += [f"이 타일셋에 {t} 지형이 없습니다. 쓸 수 있는 것: {', '.join(sorted(known))}" for t in layout.used_types(d) if known and t not in known]
+    return bad + [f"map.tileset {d['map']['tileset']} 에 {t} 지형이 없습니다. 쓸 수 있는 것: {', '.join(sorted(known))}"
+                  for t in layout.used_types(d) if known and t not in known]
+
+
+def plan(d: dict) -> list[str]:
+    """구도: 겹치거나 맵 밖으로 나간 것, 표시 유닛."""
+    bad, (w, h) = [], d["map"]["size"]
+    if len(set(d["markers"].values())) != 4:
+        bad.append(f"markers 에는 서로 다른 유닛 넷({', '.join(MARKERS)})을 적어 주세요")
     for m in set(d["markers"].values()):
         if any(m in c[s] for c in d["cards"] for s in SIDES):
             bad.append(f"표시 유닛 {m} 이 조합에도 나옵니다. 전멸을 셀 때 섞이므로 다른 유닛을 고르세요")
@@ -195,14 +252,14 @@ def plan(d: dict) -> list[str]:
     for n, a in enumerate(d["arenas"], 1):
         l, t, r, b = a["box"]
         if r - l < FIELD[0] or b - t < FIELD[1]:
-            bad.append(f"경기장 {n} 이 {FIELD[0]}x{FIELD[1]}칸보다 작습니다. 손을 쓸 자리가 없습니다")
+            bad.append(f"{layout.label(layout.field(n))} 이 {FIELD[0]}x{FIELD[1]}칸보다 작습니다. 손을 쓸 자리가 없습니다")
         far = ((a["left"][0] - a["right"][0]) ** 2 + (a["left"][1] - a["right"][1]) ** 2) ** .5
         if not APART[0] <= far <= APART[1]:
-            bad.append(f"경기장 {n} 의 두 자리가 {far:.0f}칸 떨어져 있습니다. {APART[0]}~{APART[1]}칸으로 맞추세요")
+            bad.append(f"{layout.label(layout.field(n))} 의 두 자리가 {far:.0f}칸 떨어져 있습니다. {APART[0]}~{APART[1]}칸으로 맞추세요")
         for name, ring in layout.rings(d, n).items():
             for other, box in solid.items():
                 if other != layout.field(n) and over(ring, box):
-                    bad.append(f"{layout.label(other)} 가 경기장 {n} 바로 옆입니다. 밖으로 나간 유닛을 잡는 띠({layout.RING}칸)를 비워 두세요")
+                    bad.append(f"{layout.label(other)} 가 {layout.label(layout.field(n))} 바로 옆입니다. 밖으로 나간 유닛을 잡는 띠({layout.RING}칸)를 비워 두세요")
     return bad
 
 
@@ -224,6 +281,8 @@ def balance(d: dict, units: dict, games: int = 8) -> tuple[list[str], dict]:
                        f"{strong} 를 줄이거나 {weak} 를 늘리세요")
         if r["hand"] < HAND:
             bad.append(f"{r['card']}번 조합은 손을 써도 {100 * r['hand']:.0f}% 만 이깁니다. 사거리·속도·마법으로 차이를 낼 유닛을 넣으세요")
+        if max(r["solo"][0][0]) < SOLO_CARD:
+            bad.append(f"{r['card']}번 조합은 혼자 하면 어느 쪽을 받아도 첫 단계를 거의 못 이깁니다. cpu_size 의 첫 값을 낮추거나 수를 다시 맞추세요")
     skilled, half, plain = (fight.solo_chance(d, rows, x) for x in (1, .5, 0))
     if skilled < SOLO_SKILLED:
         bad.append(f"혼자서 목표를 채우는 비율이 손을 써도 {100 * skilled:.0f}% 입니다. solo_cups 를 늘리거나 cpu_size 나 goal 을 낮추세요")
@@ -237,7 +296,7 @@ def balance(d: dict, units: dict, games: int = 8) -> tuple[list[str], dict]:
 
 def flow(d: dict, units: dict, extra: str = "") -> tuple[list[str], dict]:
     """1명부터 끝까지 돌려 멈추지 않고 제시간에 끝나는지."""
-    rules, bad, times = bracket.Rules(d, units, extra), [], {}
+    rules, bad, times, waits = bracket.Rules(d, units, extra), [], {}, {}
     people = rules.b.people
     runs = [("보통", p) for p in range(1, people + 1)] + [("이탈", people), ("혼자 남음", 3), ("동시 전멸", 2), ("컴퓨터 압승", 1)]
     for case, p in runs:
@@ -245,10 +304,84 @@ def flow(d: dict, units: dict, extra: str = "") -> tuple[list[str], dict]:
         if not g.present <= set(g.result) or g.problems:
             bad.append(f"{p}명 '{case}' 에서 진행이 멈추거나 상대가 없는 경기가 생깁니다. {g.problems[:1]}")
         if case == "보통":
-            times[p] = g.minutes
+            times[p], waits[p] = g.minutes, g.longest_idle * bracket.SECOND
+            if waits[p] > LONGEST_WAIT:
+                bad.append(f"{p}명이면 진 사람이 {waits[p]:.0f}초까지 기다립니다. seconds.fight 나 부대 크기를 줄이거나 seats 를 4로 하세요")
             if not MINUTES[0] <= g.minutes <= MINUTES[1]:
                 bad.append(f"{p}명이면 한 판이 약 {g.minutes:.0f}분입니다. goal 이나 max_cups 를 고쳐 {MINUTES[0]}~{MINUTES[1]}분으로 맞추세요")
-    return bad, {"minutes": times}
+    return bad, {"minutes": times, "waits": waits}
+
+
+# --- 만든 맵을 다시 읽어 설계와 견주는 것 ---
+
+def armies_of(rows: list[dict], who: int, place) -> set:
+    """맵의 트리거가 그 플레이어에게 만들어 주는 부대들. place 는 로케이션을 고르는 함수."""
+    out = set()
+    for row in rows:
+        made = [(a[1], int(a[2])) for name, a in row["do"] if name == "Create Unit" and place(a[3])]
+        if who in row["owners"] and made:
+            out.add(frozenset(made))
+    return out
+
+
+def sections(cli) -> dict[bytes, bytes]:
+    """맵의 CHK 를 이름 → 바이트로. 같은 이름이 여럿이면 마지막 것."""
+    path, out, at = cli.path + ".read.chk", {}, 0
+    try:
+        cli.run("chk", cli.path, path)
+        with open(path, "rb") as f:
+            raw = f.read()
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+    while at + 8 <= len(raw):
+        size = int.from_bytes(raw[at + 4:at + 8], "little")
+        out[raw[at:at + 4]] = raw[at + 8:at + 8 + size]
+        at += 8 + size
+    return out
+
+
+def readback(cli, d: dict, units: dict, tables: dict, own: list[str]) -> list[str]:
+    """저장된 맵에 설계의 값이 그대로 들어 있는지. 어긋나면 설계가 아니라 골격이나 도구의 잘못이다.
+
+    own 은 골격이 만든 트리거 글들. 사용자가 얹은 트리거는 그 뒤에 있어 여기서 안 본다.
+    """
+    bad, b = [], Bracket(d["seats"])
+    # 트리거: 보낸 글과 맵에서 꺼낸 글
+    plain = lambda t: [x.strip() for x in re.sub(r"\b(en|dis)abled\b", r"\1able", t.replace("\r", "")).replace(" Critter)", ")")
+                       .replace("(Ashworld)", "(Ash World)").split(scmap.TRIGGER_SEP.strip()) if x.strip()]
+    saved = cli.trigger_text()
+    mine, theirs = plain(scmap.TRIGGER_SEP.join(own)), plain(saved)
+    wrong = sum(x != y for x, y in zip(mine, theirs)) + max(0, len(mine) - len(theirs))
+    if wrong:
+        bad.append(f"트리거 {wrong}개가 보낸 것과 다르게 저장됐습니다")
+    # 부대와 점수: 설계의 숫자와 맵의 숫자를 바로 견준다
+    rows = bracket.parse(saved)[:len(own)]
+    army = lambda a, k=1.: frozenset((u, max(1, round(n * k))) for u, n in a.items())
+    want = {army(c[s]) for c in d["cards"] for s in SIDES}
+    for p in range(1, b.people + 1):
+        if armies_of(rows, p, lambda at: at == layout.room(p)) != want:
+            bad.append(f"맵에서 P{p} 가 받는 부대가 cards 와 다릅니다")
+    for n in range(1, b.final + 1):
+        got = armies_of(rows, 8, lambda at: at in (layout.seat(n, 0), layout.seat(n, 1)))
+        if got != {army(layout.cpu_army(c, s, units), d["cpu_size"][b.round_of(n) - 1]) for c in d["cards"] for s in SIDES}:
+            bad.append(f"맵에서 경기 {n} 의 컴퓨터 부대가 cards 와 cpu_size 로 셈한 것과 다릅니다")
+    calls = [(name, a) for row in rows for name, a in row["do"] + row["when"]]
+    if {int(a[2]) for name, a in calls if name == "Set Score" and a[1] == "Add"} != {d["win_points"]}:
+        bad.append("맵에서 이겼을 때 받는 점수가 win_points 와 다릅니다")
+    if max(int(a[3]) for name, a in calls if name == "Score") != d["goal"]:
+        bad.append("맵의 목표 점수가 goal 과 다릅니다")
+    # 로케이션
+    found = {m[5]: tuple(map(int, m.groups()[:4])) for m in re.finditer(
+        r"^\s*\d+\s+\((\d+), (\d+)\) - \((\d+), (\d+)\)\s+\([^)]*\)\s+(.+?)\s*$", cli.run("location", "list", cli.path), re.M)}
+    bad += [f"로케이션 {name} 의 자리가 설계와 다릅니다: {found.get(name)}" for name, box in layout.boxes(d).items()
+            if found.get(name) != tuple(round(v * 32) for v in box)]
+    # 기술·업그레이드·생산 표, 그리고 유닛 능력치를 건드리지 않았는지
+    raw = sections(cli)
+    bad += [f"{k.decode()} 표가 설계의 유닛과 다릅니다" for k, v in tables.items() if raw.get(k) != v]
+    if any(x != 1 for x in raw[b"UNIx"][:228]):
+        bad.append("기본값이 아닌 능력치를 쓰는 유닛이 있습니다. 이 골격은 능력치를 바꾸지 않습니다")
+    return bad
 
 
 # --- 지형을 깔고 나서 보는 것 ---
@@ -292,33 +425,33 @@ def terrain(cli, d: dict) -> list[str]:
         left = claim(layout.field(n), a["left"])
         right = flood(grid, cell(a["right"]))
         if not left or cell(a["right"]) not in left:
-            bad.append(f"경기장 {n}: 왼쪽 자리에서 오른쪽 자리로 걸어갈 수 없습니다")
+            bad.append(f"{layout.label(layout.field(n))}: 왼쪽 자리에서 오른쪽 자리로 걸어갈 수 없습니다")
             continue
         # 같은 거리에서 만나는지, 양쪽 절반의 넓이가 같은지
         near = [sum(1 for c, v in one.items() if v < two.get(c, 1 << 30)) for one, two in ((left, right), (right, left))]
         if abs(near[0] - near[1]) > .06 * sum(near):
-            bad.append(f"경기장 {n}: 왼쪽 자리가 먼저 닿는 땅이 {near[0] / 16:.0f}칸, 오른쪽이 {near[1] / 16:.0f}칸입니다. 좌우를 똑같이 그리세요")
+            bad.append(f"{layout.label(layout.field(n))}: 왼쪽 자리가 먼저 닿는 땅이 {near[0] / 16:.0f}칸, 오른쪽이 {near[1] / 16:.0f}칸입니다. look.marks 를 at 이 작은 쪽으로 옮기거나 size 를 줄이세요")
         if any(not (l - .5 <= x / 4 <= r + .5 and t - .5 <= y / 4 <= b + .5) for x, y in left):
-            bad.append(f"경기장 {n}: 걸을 수 있는 땅이 box 밖으로 나갑니다. box 를 키우거나 땅을 줄이세요")
+            bad.append(f"{layout.label(layout.field(n))}: 걸을 수 있는 땅이 box 밖으로 나갑니다. box 를 키우거나 땅을 줄이세요")
         if len(left) / 16 < .45 * (r - l) * (b - t):
-            bad.append(f"경기장 {n}: 걸을 수 있는 땅이 네모의 {100 * len(left) / 16 / ((r - l) * (b - t)):.0f}% 뿐입니다. 장애물을 줄이세요")
+            bad.append(f"{layout.label(layout.field(n))}: 걸을 수 있는 땅이 네모의 {100 * len(left) / 16 / ((r - l) * (b - t)):.0f}% 뿐입니다. look.marks 의 못 걷는 지형을 줄이세요")
         for side in SIDES:
             x, y = cell(a[side])
             open_ = sum((x + i, y + j) in left for i in range(-14, 14) for j in range(-14, 14))
             if open_ < 28 * 28 * .85:
-                bad.append(f"경기장 {n} 의 {side} 자리 둘레가 막혀 있어 부대가 다 못 섭니다. 7x7칸을 비우세요")
+                bad.append(f"{layout.label(layout.field(n))} 의 {side} 자리 둘레가 막혀 있어 부대가 다 못 섭니다. 7x7칸을 비우세요")
         walked = Counter(name_of.get(tiles[y][x] >> 4) for x, y in {(x // 4, y // 4) for x, y in left})
         plain = max((k for k in walked if k), key=walked.get, default=None)      # 이름 없는 것은 지형 사이를 잇는 조각
         if plain and walked[plain] > MOST_ONE_FLOOR * walked.total():
-            bad.append(f"경기장 {n}: 바닥이 거의 {plain} 한 가지입니다. look 의 rim 이나 marks 로 다른 지형을 섞으세요")
+            bad.append(f"{layout.label(layout.field(n))}: 바닥이 거의 {plain} 한 가지입니다. look 의 rim 이나 marks 로 다른 지형을 섞으세요")
         full += len(left) / 16 > FULL_BOX * (r - l) * (b - t)
     for p, r in enumerate(d["rooms"], 1):
         land = claim(layout.room(p), r["spot"])
         if land and len(land) / 16 < ROOM_AREA:
-            bad.append(f"방 {p}: {len(land) / 16:.0f}칸뿐이라 부대가 다 못 섭니다. {ROOM_AREA}칸 이상으로 넓히세요")
+            bad.append(f"{layout.label(layout.room(p))}: {len(land) / 16:.0f}칸뿐이라 부대가 다 못 섭니다. {ROOM_AREA}칸 이상으로 넓히세요")
         l, t, rr, b = r["box"]
         if any(not (l - .5 <= x / 4 <= rr + .5 and t - .5 <= y / 4 <= b + .5) for x, y in land):
-            bad.append(f"방 {p}: 걸을 수 있는 땅이 box 밖으로 나갑니다. 밖에 선 유닛은 경기장으로 못 옮겨집니다")
+            bad.append(f"{layout.label(layout.room(p))}: 걸을 수 있는 땅이 box 밖으로 나갑니다. 밖에 선 유닛은 경기장으로 못 옮겨집니다")
     for n, slot in enumerate(d["board"], 1):
         for i, side in enumerate(SIDES):
             land = claim(layout.pad(n, i), layout.snap(slot[side]))

@@ -125,7 +125,7 @@ class Refuse(unittest.TestCase):
     def test_examples_pass(self):
         for name in (FOUR, EIGHT):
             d, units = example(name)
-            self.assertEqual(quality.shape(d) + quality.cards(d, units) + quality.texts(d) + quality.plan(d), [])
+            self.assertEqual(quality.shape(d) + quality.cards(d, units) + quality.texts(d) + quality.looks(d) + quality.plan(d), [])
             self.assertEqual(quality.copied(d, recipe.examples()), [])
 
     def test_shape(self):
@@ -135,6 +135,39 @@ class Refuse(unittest.TestCase):
             self.refused(why, quality.shape(self.d | change))
         del self.d["terrain"]
         self.refused("terrain", quality.shape(self.d))
+
+    def test_unknown_and_missing_cells(self):
+        """유닛 능력치를 조합마다 다르게 적는 것을 포함해, 말없이 무시되는 칸이 없다."""
+        for change, why in ((lambda d: d["cards"][1].update(hp={"Terran Marine": 80}), r"cards\[2\].hp: .*종류마다 하나뿐"),
+                            (lambda d: d.update(units={"fighters": {"Terran Marine": {"damage": 9}}}), "Terran Marine.damage: .*종류마다 하나뿐"),
+                            (lambda d: d["arenas"][2]["look"]["marks"][0].pop("size"), r"arenas\[3\].look.marks\[1\].size"),
+                            (lambda d: d["rooms"][0].update(floot="Dirt"), r"rooms\[1\].floot: 모르는"),
+                            (lambda d: d["terrain"].pop("pad"), "terrain.pad")):
+            d = copy.deepcopy(self.d)
+            change(d)
+            with self.subTest(why=why):
+                self.refused(why, quality.shape(d))
+
+    def test_same_cell_twice(self):
+        """JSON 은 같은 칸을 두 번 적으면 마지막 값만 남긴다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "d.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"cards": [{"left": {"Terran Marine": 4, "Terran Marine": 9}}]}')
+            with self.assertRaisesRegex(recipe.Refused, "Terran Marine 를 두 번"):
+                recipe.load(path)
+
+    def test_all_kinds_at_once_and_kept_ground(self):
+        """여러 종류가 함께 어긋나면 한꺼번에 알리고, 달라고 하면 지형만 깐 맵을 남긴다."""
+        self.d["cards"][0]["left"] = {"Terran SCV": 8}
+        self.d["theme"]["messages"]["go"] = ""
+        self.d["arenas"][0]["look"] = {"shape": "box", "floor": "Platform"}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "x.scx")
+            with self.assertRaises(recipe.Refused) as got:
+                recipe.build(out, self.d, self.units, keep_refused=True)
+            self.assertEqual(set(got.exception.groups), {recipe.CARDS, recipe.TEXTS, recipe.GROUND})
+            self.assertEqual(os.listdir(tmp), ["x-거절됨.scx"])
 
     def test_cards(self):
         for left, right, why in (({"Protoss Reaver": 2}, {"Zerg Hydralisk": 8}, "스캐럽"), ({"Terran SCV": 8}, {"Zerg Zergling": 8}, "일꾼"),
@@ -160,11 +193,12 @@ class Refuse(unittest.TestCase):
                             (lambda d: d["board"][0].update(left=[25, 8]), "바로 옆"),
                             (lambda d: d["markers"].update(won="Jim Raynor (Marine)"), "끼어듭니다"),
                             (lambda d: d["markers"].update(won="Protoss Zealot"), "조합에도"),
-                            (lambda d: d["arenas"][0]["look"].update(floor="Grass"), "Grass 지형이 없습니다")):
+                            (lambda d: d["arenas"][0]["look"].update(floor="Grass"), "Grass 지형이 없습니다"),
+                            (lambda d: d["arenas"][0]["look"].update(shape="star"), r"arenas\[1\].look.shape")):
             d = copy.deepcopy(self.d)
             change(d)
             with self.subTest(why=why):
-                self.refused(why, quality.plan(d))
+                self.refused(why, quality.looks(d) + quality.plan(d))
 
     def test_difficulty(self):
         for change, why in (({"cpu_size": [.2, .2], "goal": 60}, "어택땅만 해도"), ({"cpu_size": [3, 3]}, "손을 써도")):
@@ -221,6 +255,23 @@ class Map(unittest.TestCase):
                 found += 1
                 self.assertIn(MARK, text)
         self.assertGreater(found, 80)
+
+    def test_saved_map_matches_design(self):
+        """맵을 다시 읽어 견주는 검사가, 맵과 다른 설계를 알아챈다."""
+        def look(d):
+            script = engine.Script(self.d, self.units)
+            script.text()
+            return quality.readback(self.cli, d, self.units, recipe.tool_tables(d, self.units), script.out)
+
+        self.assertEqual(look(self.d), [])
+        for change, why in ((lambda d: d["cards"][0]["left"].update({"Zerg Zergling": 23}), "P1 가 받는 부대"),
+                            (lambda d: d.update(cpu_size=[1, 1.5]), "경기 3 의 컴퓨터 부대"), (lambda d: d.update(goal=90), "goal"),
+                            (lambda d: d.update(win_points=5), "win_points"), (lambda d: d["rooms"][0].update(box=[1, 2, 16, 14]), "room 1"),
+                            (lambda d: d["cards"][0].update(left={"Terran Ghost": 5}), "PTEx")):
+            d = copy.deepcopy(self.d)
+            change(d)
+            with self.subTest(why=why):
+                self.assertTrue(any(why in x for x in look(d)), look(d))
 
     def test_roundtrip(self):
         self.assertTrue(self.cli.roundtrip())

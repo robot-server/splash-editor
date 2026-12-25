@@ -25,7 +25,9 @@ SKIP = {"Set Alliance Status", "Center View", "Set Mission Objectives", "Order",
 
 def parse(text: str) -> list[dict]:
     rows = []
-    for block in text.split(scmap.TRIGGER_SEP):
+    for block in text.replace("\r", "").split(scmap.TRIGGER_SEP.strip()):
+        if "{" not in block:
+            continue
         owners = [int(n) for n in re.findall(r'"Player (\d+)"', block[:block.index("{")])]
         head, body = block.split("Actions:")
         when, do = ([(n, [a.strip().strip('"') for a in ARGS.findall(args)]) for n, args in CALL.findall(part)]
@@ -83,6 +85,7 @@ class Game:
         self.time, self.result, self.done, self.said = 0.0, {}, set(), []
         self.matches, self.draws, self.problems = 0, 0, []
         self.busy, self.since, self.longest = {p: 0.0 for p in seats}, 0.0, 0.0
+        self.idle, self.longest_idle = dict.fromkeys(seats, 0.0), 0.0        # 마지막으로 싸운 뒤 흐른 시간
 
     def who(self, word, me):
         return me if word == engine.ME else int(word.split()[-1])
@@ -174,6 +177,9 @@ class Game:
                     at = next((j for j, r in enumerate(todo) if r[0] > i), len(todo))
 
     def battle(self):
+        for p in self.present - set(self.result):
+            self.idle[p] += self.step
+            self.longest_idle = max(self.longest_idle, self.idle[p])
         for n in range(1, self.b.final + 1):
             if self.host(f"st{n}") != engine.FIGHT:
                 continue
@@ -181,6 +187,7 @@ class Game:
             for p in sides:
                 if p in self.busy:
                     self.busy[p] += self.step
+                    self.idle[p] = 0.0
             if self.fight == "both":                    # 양쪽이 같은 순간에 전멸한다
                 for k in [k for k in self.army if k[2] == n]:
                     del self.army[k]
