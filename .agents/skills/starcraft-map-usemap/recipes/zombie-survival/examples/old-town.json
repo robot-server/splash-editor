@@ -1,0 +1,1373 @@
+{
+ "title": "{노랑}해 지기 전에",
+ "description": "좀비가 퍼진 도시에서 낮에 물자를 모으고 밤을 버티세요. 40분 뒤 구조선이 옵니다. (1~6인 협동)",
+ "concept": "해가 떠 있을 때 도시를 뒤져 물자를 모으고, 밤마다 몰려오는 좀비를 버티며 구조선을 기다린다.",
+ "dilemmas": [
+  "돈을 지원금에 먼저 넣을까, 당장 먹을 식량과 탄약을 살까. 지원금은 뒤로 갈수록 이득이지만 오늘 밤이 힘들어진다.",
+  "총을 쏠까 도망칠까. 잡을 때마다 탄약이 줄고, 붙으면 감염된다.",
+  "해가 지기 전에 한 동네 더 갈까, 자리를 잡고 밤을 준비할까. 소굴은 물자가 많지만 안에서는 낮에도 좀비가 나온다."
+ ],
+ "map": {
+  "tileset": 7,
+  "size": [
+   128,
+   128
+  ],
+  "ground": 8,
+  "legend": {
+   ",": 2,
+   "~": 5,
+   "=": 11,
+   "#": 16
+  },
+  "order": ",~=#",
+  "rows": "old-town.txt",
+  "street": [
+   0,
+   0,
+   128,
+   96
+  ],
+  "seed": 7,
+  "decor": {
+   "Flagstones": [
+    26,
+    16
+   ],
+   "Crushed Rock": [
+    40,
+    6
+   ],
+   "Dirt": [
+    14,
+    16
+   ],
+   "Basilica": [
+    26,
+    56,
+    "solid"
+   ]
+  }
+ },
+ "players": 6,
+ "sight": 24,
+ "chase": 5,
+ "units": {
+  "hero": "Jim Raynor (Marine)",
+  "shopper": "Terran Civilian",
+  "upgrader": "Terran Engineering Bay",
+  "rescue": "Terran Dropship",
+  "cash": "Mineral Cluster Type 2",
+  "ammo": "Terran Vespene Gas Tank Type 1",
+  "food": "Protoss Vespene Gas Orb Type 1",
+  "heal": "Khaydarin Crystal",
+  "cure": "Young Chrysalis",
+  "police": "Terran Marine",
+  "firefighter": "Terran Firebat",
+  "nurse": "Terran Medic",
+  "hunter": "Samir Duran (Ghost)",
+  "walker": "Protoss Zealot",
+  "dog": "Zerg Zergling",
+  "spitter": "Zerg Hydralisk",
+  "giant": "Zerg Ultralisk",
+  "mutant": "Infested Kerrigan (Infested Terran)",
+  "mine": "Spider Mine",
+  "robot": "Terran SCV",
+  "barricade": "Terran Supply Depot",
+  "turret": "Zerg Lurker"
+ },
+ "names": {
+  "hero": "탈출자",
+  "shopper": "심부름꾼",
+  "upgrader": "장비 업그레이드",
+  "rescue": "구조 드랍십",
+  "cash": "돈뭉치",
+  "ammo": "총알 상자",
+  "food": "통조림",
+  "heal": "구급상자",
+  "cure": "치료제",
+  "police": "경찰",
+  "firefighter": "소방관",
+  "nurse": "메딕",
+  "hunter": "특공대원",
+  "walker": "좀비",
+  "dog": "좀비 개",
+  "spitter": "침 뱉는 좀비",
+  "giant": "거대 좀비",
+  "mutant": "변이 좀비",
+  "mine": "발목 지뢰",
+  "robot": "수리 로봇",
+  "barricade": "철판 바리케이드",
+  "turret": "자동 포탑"
+ },
+ "recruits": [
+  "police",
+  "firefighter",
+  "nurse",
+  "hunter"
+ ],
+ "foes": [
+  "walker",
+  "dog",
+  "spitter",
+  "giant",
+  "mutant"
+ ],
+ "biters": [
+  "walker",
+  "dog",
+  "mutant"
+ ],
+ "final_form": "mutant",
+ "stats": {
+  "hero": {
+   "hp": 150,
+   "armor": 1
+  },
+  "shopper": {
+   "hp": 40
+  },
+  "upgrader": {
+   "hp": 850
+  },
+  "rescue": {
+   "hp": 150
+  },
+  "police": {
+   "hp": 60
+  },
+  "firefighter": {
+   "hp": 80,
+   "armor": 1
+  },
+  "nurse": {
+   "hp": 60
+  },
+  "hunter": {
+   "hp": 110,
+   "armor": 1
+  },
+  "walker": {
+   "hp": 45
+  },
+  "dog": {
+   "hp": 25
+  },
+  "spitter": {
+   "hp": 60
+  },
+  "giant": {
+   "hp": 500,
+   "armor": 2
+  },
+  "mutant": {
+   "hp": 260,
+   "armor": 1
+  },
+  "robot": {
+   "hp": 80
+  },
+  "barricade": {
+   "hp": 400,
+   "cost": 100,
+   "build": 8
+  },
+  "turret": {
+   "hp": 150,
+   "armor": 1
+  },
+  "mine": {
+   "hp": 20
+  }
+ },
+ "clock": {
+  "total": 2380,
+  "day": 100,
+  "night": 100,
+  "soon": 120
+ },
+ "start": {
+  "money": 300,
+  "ammo": 80,
+  "food": 700,
+  "ammo_warn": 15,
+  "food_warn": 120
+ },
+ "hunger": 0.55,
+ "absent_loot": 0.18,
+ "pickups": {
+  "cash": [
+   80,
+   120,
+   160,
+   240
+  ],
+  "ammo": [
+   12,
+   18,
+   24,
+   36
+  ],
+  "food": [
+   30,
+   45,
+   60,
+   85
+  ]
+ },
+ "infection": {
+  "contact": 4,
+  "time": 120,
+  "warn": 45
+ },
+ "stipend": {
+  "amount": 80,
+  "max": 8,
+  "every": 120
+ },
+ "upgrade": {
+  "weapon": 1200,
+  "armor": 1000,
+  "levels": 8,
+  "seconds": 5
+ },
+ "revive": {
+  "cost": 800,
+  "food": 400,
+  "grace": 30
+ },
+ "shop": {
+  "lobby": [
+   106,
+   115
+  ],
+  "revive": [
+   118,
+   119
+  ],
+  "desks": [
+   [
+    93,
+    106
+   ],
+   [
+    98,
+    106
+   ],
+   [
+    103,
+    106
+   ],
+   [
+    108,
+    106
+   ],
+   [
+    113,
+    106
+   ],
+   [
+    118,
+    106
+   ]
+  ],
+  "items": [
+   {
+    "key": "food",
+    "at": [
+     92,
+     111
+    ],
+    "cost": 250,
+    "give": {
+     "food": 180
+    },
+    "bought": "{초록}식량 180을 샀습니다."
+   },
+   {
+    "key": "ammo",
+    "at": [
+     97,
+     111
+    ],
+    "cost": 250,
+    "give": {
+     "ammo": 45
+    },
+    "bought": "{초록}탄약 45발을 샀습니다."
+   },
+   {
+    "key": "heal",
+    "at": [
+     102,
+     111
+    ],
+    "cost": 350,
+    "give": {
+     "heal": 1
+    },
+    "bought": "{초록}치료했습니다. 동료까지 체력이 가득 찼습니다."
+   },
+   {
+    "key": "cure",
+    "at": [
+     107,
+     111
+    ],
+    "cost": 450,
+    "give": {
+     "cure": 1
+    },
+    "bought": "{초록}치료제를 맞았습니다. 감염이 나았습니다."
+   },
+   {
+    "key": "stipend",
+    "at": [
+     112,
+     111
+    ],
+    "cost": 400,
+    "give": {
+     "stipend": 1
+    },
+    "bought": "{노랑}지원금이 한 단계 올랐습니다. 2분마다 80원씩 더 받습니다."
+   },
+   {
+    "key": "mine",
+    "sign": "Psi Emitter",
+    "at": [
+     92,
+     119
+    ],
+    "cost": 80,
+    "give": {
+     "mine": 3
+    },
+    "bought": "{초록}지뢰 3개를 발밑에 깔았습니다."
+   },
+   {
+    "key": "robot",
+    "at": [
+     98,
+     119
+    ],
+    "cost": 500,
+    "limit": 1,
+    "give": {
+     "robot": 1
+    },
+    "bought": "{초록}수리 로봇이 왔습니다. 바리케이드를 지어 골목을 막으세요."
+   },
+   {
+    "key": "turret",
+    "at": [
+     104,
+     119
+    ],
+    "cost": 700,
+    "give": {
+     "turret": 1
+    },
+    "bought": "{초록}자동 포탑이 왔습니다. 버로우(U)해야 쏩니다."
+   }
+  ]
+ },
+ "starts": [
+  [
+   10,
+   14
+  ],
+  [
+   54,
+   12
+  ],
+  [
+   116,
+   30
+  ],
+  [
+   10,
+   70
+  ],
+  [
+   62,
+   82
+  ],
+  [
+   112,
+   70
+  ]
+ ],
+ "rescue": [
+  62,
+  50
+ ],
+ "gates": [
+  [
+   3,
+   27
+  ],
+  [
+   44,
+   3
+  ],
+  [
+   78,
+   6
+  ],
+  [
+   96,
+   3
+  ],
+  [
+   124,
+   3
+  ],
+  [
+   124,
+   31
+  ],
+  [
+   124,
+   46
+  ],
+  [
+   124,
+   68
+  ],
+  [
+   124,
+   90
+  ],
+  [
+   88,
+   92
+  ],
+  [
+   52,
+   92
+  ],
+  [
+   25,
+   90
+  ],
+  [
+   3,
+   76
+  ],
+  [
+   3,
+   50
+  ]
+ ],
+ "areas": [
+  {
+   "name": "공원",
+   "box": [
+    0,
+    0,
+    24,
+    22
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 8,
+    "food": 20,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "북쪽 큰길",
+   "box": [
+    44,
+    8,
+    76,
+    18
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 10,
+    "food": 18,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "nurse": 1,
+    "police": 1
+   }
+  },
+  {
+   "name": "시장",
+   "box": [
+    74,
+    22,
+    108,
+    46
+   ],
+   "items": {
+    "cash": 9,
+    "ammo": 10,
+    "food": 27,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "police": 2
+   }
+  },
+  {
+   "name": "강 건너 주택가",
+   "box": [
+    104,
+    14,
+    128,
+    38
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 8,
+    "food": 16,
+    "heal": 1
+   },
+   "recruits": {
+    "firefighter": 1
+   }
+  },
+  {
+   "name": "서쪽 주택가",
+   "box": [
+    8,
+    24,
+    24,
+    56
+   ],
+   "items": {
+    "cash": 7,
+    "ammo": 10,
+    "food": 21,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "police": 1,
+    "firefighter": 1
+   }
+  },
+  {
+   "name": "강변 창고",
+   "box": [
+    28,
+    16,
+    46,
+    56
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 12,
+    "food": 14,
+    "heal": 1
+   },
+   "recruits": {
+    "hunter": 1
+   }
+  },
+  {
+   "name": "광장",
+   "box": [
+    52,
+    36,
+    78,
+    56
+   ],
+   "items": {
+    "cash": 5,
+    "ammo": 8,
+    "food": 12,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "nurse": 1
+   }
+  },
+  {
+   "name": "병원 앞",
+   "box": [
+    78,
+    46,
+    100,
+    76
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 9,
+    "food": 16,
+    "heal": 3,
+    "cure": 2
+   },
+   "recruits": {
+    "nurse": 2
+   }
+  },
+  {
+   "name": "남서쪽 골목",
+   "box": [
+    0,
+    64,
+    28,
+    80
+   ],
+   "items": {
+    "cash": 7,
+    "ammo": 10,
+    "food": 21,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 2
+   }
+  },
+  {
+   "name": "기차역",
+   "box": [
+    38,
+    72,
+    74,
+    94
+   ],
+   "items": {
+    "cash": 7,
+    "ammo": 10,
+    "food": 20,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "firefighter": 1,
+    "police": 1
+   }
+  },
+  {
+   "name": "공장 지대",
+   "box": [
+    104,
+    54,
+    127,
+    94
+   ],
+   "items": {
+    "cash": 7,
+    "ammo": 14,
+    "food": 15,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1,
+    "firefighter": 1
+   }
+  },
+  {
+   "name": "하수도",
+   "box": [
+    4,
+    106,
+    38,
+    120
+   ],
+   "items": {
+    "cash": 8,
+    "ammo": 10,
+    "food": 4,
+    "heal": 2,
+    "cure": 2
+   },
+   "recruits": {
+    "hunter": 1
+   },
+   "foes": {
+    "dog": 6,
+    "spitter": 2
+   }
+  },
+  {
+   "name": "지하 연구소",
+   "box": [
+    50,
+    104,
+    82,
+    122
+   ],
+   "items": {
+    "cash": 8,
+    "ammo": 10,
+    "food": 3,
+    "heal": 1,
+    "cure": 3
+   },
+   "recruits": {
+    "hunter": 2
+   },
+   "foes": {
+    "walker": 5,
+    "mutant": 1
+   }
+  }
+ ],
+ "dens": [
+  {
+   "name": "하수도",
+   "door": [
+    20,
+    90
+   ],
+   "outside": [
+    21,
+    84
+   ],
+   "inside": [
+    8,
+    110
+   ],
+   "exit": [
+    8,
+    116
+   ],
+   "nest": [
+    33,
+    114
+   ],
+   "box": [
+    0,
+    104,
+    44,
+    124
+   ],
+   "pack": {
+    "every": 6,
+    "cap": 10,
+    "foes": {
+     "dog": 2
+    }
+   }
+  },
+  {
+   "name": "지하 연구소",
+   "door": [
+    108,
+    92
+   ],
+   "outside": [
+    112,
+    88
+   ],
+   "inside": [
+    54,
+    117
+   ],
+   "exit": [
+    54,
+    110
+   ],
+   "nest": [
+    78,
+    116
+   ],
+   "box": [
+    46,
+    100,
+    86,
+    126
+   ],
+   "pack": {
+    "every": 7,
+    "cap": 9,
+    "foes": {
+     "walker": 1,
+     "spitter": 1
+    }
+   }
+  }
+ ],
+ "boxes": [
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    12,
+    4
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    60,
+    8
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    100,
+    34
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    22,
+    52
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    80,
+    70
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Machine Shop",
+   "at": [
+    118,
+    80
+   ],
+   "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    41,
+    3
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    104,
+    28
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    14,
+    62
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    59,
+    76
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    90,
+    90
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    46,
+    40
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Nuclear Silo",
+   "at": [
+    90,
+    8
+   ],
+   "drop": {
+    "ammo": 4
+   }
+  },
+  {
+   "unit": "Terran Nuclear Silo",
+   "at": [
+    36,
+    56
+   ],
+   "drop": {
+    "ammo": 4
+   }
+  },
+  {
+   "unit": "Terran Nuclear Silo",
+   "at": [
+    120,
+    60
+   ],
+   "drop": {
+    "ammo": 4
+   }
+  },
+  {
+   "unit": "Terran Nuclear Silo",
+   "at": [
+    45,
+    83
+   ],
+   "drop": {
+    "ammo": 4
+   }
+  }
+ ],
+ "props": [
+  {
+   "unit": "Terran Barracks",
+   "at": [
+    28,
+    16
+   ]
+  },
+  {
+   "unit": "Terran Barracks",
+   "at": [
+    84,
+    40
+   ]
+  },
+  {
+   "unit": "Terran Academy",
+   "at": [
+    16,
+    40
+   ]
+  },
+  {
+   "unit": "Terran Academy",
+   "at": [
+    112,
+    80
+   ]
+  },
+  {
+   "unit": "Terran Factory",
+   "at": [
+    102,
+    54
+   ]
+  },
+  {
+   "unit": "Terran Factory",
+   "at": [
+    6,
+    30
+   ]
+  },
+  {
+   "unit": "Terran Science Facility",
+   "at": [
+    90,
+    54
+   ]
+  },
+  {
+   "unit": "Terran Science Facility",
+   "at": [
+    48,
+    84
+   ]
+  },
+  {
+   "unit": "Terran Starport",
+   "at": [
+    114,
+    10
+   ]
+  },
+  {
+   "unit": "Terran Armory",
+   "at": [
+    70,
+    26
+   ]
+  },
+  {
+   "unit": "Terran Armory",
+   "at": [
+    22,
+    70
+   ]
+  },
+  {
+   "unit": "Terran Command Center",
+   "at": [
+    60,
+    43
+   ]
+  },
+  {
+   "unit": "Terran Bunker",
+   "at": [
+    74,
+    66
+   ]
+  },
+  {
+   "unit": "Terran Bunker",
+   "at": [
+    36,
+    46
+   ]
+  },
+  {
+   "unit": "Terran Bunker",
+   "at": [
+    92,
+    20
+   ]
+  },
+  {
+   "unit": "Terran Bunker",
+   "at": [
+    18,
+    81
+   ]
+  },
+  {
+   "unit": "Protoss Pylon",
+   "at": [
+    6,
+    8
+   ]
+  },
+  {
+   "unit": "Protoss Pylon",
+   "at": [
+    18,
+    16
+   ]
+  },
+  {
+   "unit": "Protoss Pylon",
+   "at": [
+    70,
+    40
+   ]
+  },
+  {
+   "unit": "Protoss Pylon",
+   "at": [
+    98,
+    74
+   ]
+  },
+  {
+   "unit": "Terran Comsat Station",
+   "at": [
+    120,
+    14
+   ]
+  },
+  {
+   "unit": "Terran Comsat Station",
+   "at": [
+    54,
+    88
+   ]
+  },
+  {
+   "unit": "Terran Comsat Station",
+   "at": [
+    9,
+    61
+   ]
+  }
+ ],
+ "box_names": {
+  "Terran Machine Shop": [
+   "은행 금고",
+   250
+  ],
+  "Terran Control Tower": [
+   "자판기",
+   120
+  ],
+  "Terran Nuclear Silo": [
+   "무기 상자",
+   300
+  ]
+ },
+ "nights": [
+  {
+   "cap": 7,
+   "every": 9,
+   "pack": {
+    "walker": 2
+   },
+   "warn": "{노랑}첫 떼는 작습니다. 탄약을 아끼세요."
+  },
+  {
+   "cap": 10,
+   "every": 9,
+   "pack": {
+    "walker": 2,
+    "dog": 1
+   }
+  },
+  {
+   "cap": 13,
+   "every": 8,
+   "pack": {
+    "walker": 2,
+    "dog": 2
+   },
+   "special": {
+    "dog": 6
+   },
+   "warn": "{노랑}좀비 개가 많습니다. 뛰어서는 못 따돌립니다."
+  },
+  {
+   "cap": 15,
+   "every": 8,
+   "pack": {
+    "walker": 3,
+    "spitter": 1
+   }
+  },
+  {
+   "cap": 19,
+   "every": 8,
+   "pack": {
+    "walker": 3,
+    "dog": 2,
+    "spitter": 1
+   }
+  },
+  {
+   "cap": 22,
+   "every": 7,
+   "pack": {
+    "walker": 3,
+    "dog": 1,
+    "spitter": 1
+   },
+   "special": {
+    "giant": 1
+   },
+   "warn": "{빨강}거대 좀비가 옵니다. 붙지 말고 멀리서 쏘세요."
+  },
+  {
+   "cap": 25,
+   "every": 7,
+   "pack": {
+    "walker": 5,
+    "dog": 2,
+    "spitter": 1
+   }
+  },
+  {
+   "cap": 28,
+   "every": 7,
+   "pack": {
+    "walker": 4,
+    "dog": 2,
+    "spitter": 2
+   },
+   "special": {
+    "mutant": 1
+   }
+  },
+  {
+   "cap": 31,
+   "every": 7,
+   "pack": {
+    "walker": 4,
+    "dog": 3,
+    "spitter": 2
+   },
+   "special": {
+    "dog": 10
+   }
+  },
+  {
+   "cap": 34,
+   "every": 6,
+   "pack": {
+    "walker": 5,
+    "dog": 3,
+    "spitter": 2
+   },
+   "special": {
+    "giant": 1
+   }
+  },
+  {
+   "cap": 37,
+   "every": 6,
+   "pack": {
+    "walker": 6,
+    "dog": 3,
+    "spitter": 2
+   },
+   "special": {
+    "mutant": 2
+   }
+  },
+  {
+   "cap": 40,
+   "every": 6,
+   "pack": {
+    "walker": 6,
+    "dog": 4,
+    "spitter": 3
+   },
+   "special": {
+    "giant": 1,
+    "mutant": 1
+   },
+   "warn": "{빨강}마지막 밤입니다. 해가 뜨기 전에 구조선이 옵니다. 광장 쪽으로 가세요."
+  }
+ ],
+ "sounds": {
+  "pick": [
+   "sound\\Misc\\Button.wav",
+   300
+  ],
+  "medic": [
+   "sound\\Terran\\Medic\\TMdRdy00.wav",
+   1500
+  ],
+  "join": [
+   "sound\\Misc\\TRescue.wav",
+   1500
+  ],
+  "warn": [
+   "sound\\Misc\\Buzz.wav",
+   800
+  ],
+  "sick": [
+   "sound\\Misc\\ZPwrDown.wav",
+   1500
+  ],
+  "dead": [
+   "sound\\Misc\\TPwrDown.wav",
+   2500
+  ],
+  "deny": [
+   "sound\\Misc\\Buzz.wav",
+   600
+  ],
+  "buy": [
+   "sound\\Misc\\Transmission.wav",
+   400
+  ],
+  "night": [
+   "sound\\Zerg\\Advisor\\ZAdUpd02.wav",
+   3000
+  ],
+  "day": [
+   "sound\\Misc\\PRescue.wav",
+   3000
+  ],
+  "rescue": [
+   "sound\\Terran\\Dropship\\TDrRdy00.wav",
+   1500
+  ]
+ },
+ "forces": {
+  "survivors": "도시 사람들",
+  "infected": "좀비"
+ },
+ "leaderboard": "남은 식량",
+ "objectives": "{노랑}40분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 돈, 가스는 탄약, 순위표 점수는 식량입니다.|물건에 다가가면 줍습니다. 금고·자판기·무기 상자는 A로 찍어 부수면 물건이 나옵니다.|좀비를 하나 잡을 때마다 탄약이 1 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다.",
+ "briefing": [
+  "{노랑}도시에 좀비가 퍼졌습니다.|{기본}40분 뒤 가운데 광장으로 구조선이 옵니다.",
+  "각자 탈출자 한 명으로 시작합니다.|바닥에 있는 돈, 탄약, 식량은 다가가면 줍습니다.",
+  "좀비를 잡을 때마다 탄약이 줄어듭니다.|식량은 가만히 있어도 줄고, 다 떨어지면 죽습니다.",
+  "낮에는 길에 좀비가 없습니다. 이때 물자를 모으세요.|밤에는 사방에서 좀비가 찾아옵니다.",
+  "좀비가 오래 붙어 있으면 감염됩니다.|2분 안에 치료제를 못 구하면 죽습니다.",
+  "심부름꾼을 비콘에 올리면 물건을 삽니다.|죽으면 심부름꾼을 부활 비콘에 올리세요. 첫 번째는 공짜입니다."
+ ],
+ "settings": [
+  {
+   "unit": "Psi Emitter",
+   "name": "지뢰 3개",
+   "hp": 100
+  }
+ ],
+ "messages": {
+  "prices": "{노랑}상점 값{기본}  식량 250, 탄약 250, 치료 350, 치료제 450, 지원금 400|지뢰 80, 수리 로봇 500, 자동 포탑 700, 부활 800 (첫 번은 공짜)",
+  "start": "{노랑}낮에는 길이 안전합니다. 돈, 탄약, 식량부터 주우세요.|{기본}상점은 지도 오른쪽 아래에 있습니다. 심부름꾼을 단축키로 지정해 두면 편합니다.",
+  "day": "{초록}날이 밝았습니다. 길에 있던 좀비가 다 죽었습니다.",
+  "night": "{빨강}{밤}번째 밤입니다. 좀비가 몰려옵니다.",
+  "got_cash": "{연두}돈 +{수}",
+  "got_ammo": "{연두}탄약 +{수}",
+  "got_food": "{연두}식량 +{수}",
+  "got_heal": "{초록}구급상자를 썼습니다. 동료까지 체력이 가득 찼습니다.",
+  "got_cure": "{초록}치료제를 맞았습니다. 감염이 나았습니다.",
+  "cure_later": "{회색}치료제입니다. 감염됐을 때 주우러 오세요.",
+  "joined": "{초록}{이름} 합류!",
+  "low_ammo": "{빨강}탄약이 {수}발 밑으로 떨어졌습니다. 사거나 주우세요.",
+  "no_ammo": "{빨강}탄약이 없어 총을 못 쏩니다. 도망치면서 탄약을 구하세요.",
+  "ammo_back": "{초록}탄약을 채웠습니다. 다시 쏩니다.",
+  "low_food": "{빨강}식량이 {수}밖에 없습니다. 다 떨어지면 죽습니다.",
+  "starved": "{빨강}식량이 떨어져 굶어 죽었습니다.",
+  "infected": "{빨강}감염됐습니다! {초}초 안에 치료제를 줍거나 사세요.",
+  "sick_warn": "{빨강}감염으로 죽기까지 {초}초 남았습니다.",
+  "turned": "{빨강}치료가 늦어 변이 좀비가 됐습니다.",
+  "dead": "{빨강}죽었습니다. 심부름꾼을 부활 비콘에 올리세요.",
+  "revived": "{초록}살아났습니다. 식량 {수}도 받았습니다.",
+  "poor": "{회색}돈이 부족합니다. {값}원이 필요합니다.",
+  "no_need": "{회색}지금은 필요 없습니다.",
+  "sold_out": "{회색}더 살 수 없습니다.",
+  "dead_shop": "{회색}먼저 부활하세요.",
+  "stipend": "{노랑}지원금 {수}원이 들어왔습니다.",
+  "den_in": "{빨강}{이름}에 들어왔습니다. 여기는 낮에도 좀비가 나옵니다.",
+  "den_out": "{초록}밖으로 나왔습니다.",
+  "rescue_soon": "{노랑}{분}분 뒤 구조선이 옵니다. 가운데 광장으로 가세요.",
+  "rescue": "{초록}구조선이 왔습니다! 광장 비콘으로 가면 탑니다.",
+  "all_dead": "{빨강}모두 죽었습니다. {초}초 안에 한 명이라도 부활하지 못하면 집니다.",
+  "boarded": "{초록}구조선에 탔습니다. 남은 사람을 기다립니다.",
+  "win": "{초록}탈출했습니다!",
+  "lose": "{빨강}살아남은 사람이 없습니다."
+ }
+}
