@@ -56,7 +56,7 @@ def enemy_stats(stats, unit, role):
         dps *= .7          # 질럿과 리버가 때리지 못한다
     damage = max(1, round(dps * cooldown / FRAMES / hits))
     hp = role["hp"] * (.85 if reach > 64 else 1) * (.6 if stats[str(unit)]["flyer"] else 1)
-    return {"hp": max(1, round(hp)), "damage": damage}
+    return {"hp": max(1, round(hp)), "damage": damage, "armor": role["armor"]}
 
 
 def length(sizes, rules):

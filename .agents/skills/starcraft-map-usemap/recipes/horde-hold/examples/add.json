@@ -1,0 +1,10 @@
+{
+ "_설명": "더 얹는 예: 8웨이브에 중간 보스, 상점에 물건 하나",
+ "bosses": [{"when": 8, "unit": "골리앗", "count": 2, "hp": 900, "dps": 40, "life": 5, "say": "mid"}],
+ "shop": [{"id": "guard", "price": 450, "limit": 3, "do": "units", "unit": "Protoss Dragoon", "count": 5}],
+ "theme": {
+  "names": {"Terran Goliath": "골리앗 형제"},
+  "texts": {"mid": "\\x07중간 보스 골리앗 형제가 옵니다!\\x02 둘이 같이 다닙니다."},
+  "shop": {"guard": {"name": "드라군 5마리", "text": "드라군 ${number}마리가 바로 나옵니다. ${limit}번까지."}}
+ }
+}

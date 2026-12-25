@@ -1,0 +1,8 @@
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Deaths("Player 8", "Dark Swarm", Exactly, 10);
+
+Actions:
+	Set Resources("Current Player", Add, 300, ore);
+	Display Text Message(Always Display, "\x0310웨이브 도착! 미네랄 300원을 드립니다.");
+}

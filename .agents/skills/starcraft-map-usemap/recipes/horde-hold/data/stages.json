@@ -1,0 +1,6 @@
+{
+ "_설명": "보스 목록. 한 줄을 더하면 보스가 하나 늘어난다. when 은 \"고비\"(rules.json 의 crest_every 번째마다, 그리고 마지막)이거나 웨이브 번호다. more_every 는 그만큼 웨이브가 지날 때마다 한 마리씩 는다(고비는 난이도의 boss_more 를 쓴다). unit 을 비우면 --leader 로 고른 보스가 나오고, unit 을 적으면 hp·dps·armor·life 를 따로 줄 수 있다. say 는 테마 texts 에 있는 글의 이름이다.",
+ "bosses": [
+  {"when": "고비", "count": 1}
+ ]
+}
