@@ -1,9 +1,9 @@
 """설계의 맵 그림을 그리는 도구. 좌표를 세어 가며 글자를 찍지 않아도 되게 한다.
 
     s = Sketch(64, 64, "desert", scenery={"a": "Dirt", "b": "High Dirt"})
-    s.pad("A", 8, 40, 6, 6)
-    s.stage("이름", 14, 41, turn(["..11..22..", ...], "right"), ["rock 1 600", "rock 2 600"])
-    s.pad("B", ...)
+    s.start(6, 40, (6, 4))                                  # 출발점의 왼쪽 위와 크기
+    s.go("right", "이름", ["2 2 2", "11111"], ["rock 1 600", "rock 2 600"], (6, 4))      # 폭탄 길과 다음 안전지대
+    s.go("up", "이름", ["12 21", " 121 "], ["rock 1 500", "rock 2 500"], (6, 5), slide=2)
     s.land("a", 40, 20, 12, 8)          # 길을 다 그린 뒤에. 길 가까이는 알아서 비운다
     s.save("내설계.json", concept=..., ...)
 
@@ -52,6 +52,31 @@ class Sketch:
                 if spot in self.at or not (0 <= spot[0] < self.width and 0 <= spot[1] < self.height):
                     raise ValueError(f"{spot} 에 '{c}' 를 그릴 수 없습니다. 이미 '{self.at.get(spot, '맵 밖')}' 입니다")
                 self.at[spot] = c
+
+    def start(self, x: int, y: int, size: tuple[int, int]) -> None:
+        """출발점."""
+        self.last = (x, y, *size)
+        self.pad("A", *self.last)
+
+    def go(self, way: str, name: str, rows: list[str], steps: list[str], size: tuple[int, int],
+           slide: int = 0, enter: int = 0) -> None:
+        """마지막 안전지대에서 way 쪽으로 폭탄 길을 잇고, 그 끝에 크기 size 의 안전지대를 놓는다.
+
+        rows 는 왼쪽에서 오른쪽으로 가는 그림이다. 가운데를 맞춰 붙이고, enter 는 폭탄 길을, slide 는
+        다음 안전지대를 옆으로 민다(오른쪽이나 아래가 +).
+        """
+        rows = turn(rows, way)
+        x, y, w, h = self.last
+        long, tall = len(rows[0]), len(rows)
+        if way in ("left", "right"):
+            at = (x + w if way == "right" else x - long, y + (h - tall) // 2 + enter)
+            to = (at[0] + long if way == "right" else at[0] - size[0], at[1] + (tall - size[1]) // 2 + slide)
+        else:
+            at = (x + (w - long) // 2 + enter, y + h if way == "down" else y - tall)
+            to = (at[0] + (long - size[0]) // 2 + slide, at[1] + tall if way == "down" else at[1] - size[1])
+        self.stage(name, *at, rows, steps)
+        self.last = (*to, *size)
+        self.pad(chr(ord("A") + len(self.stages)), *self.last)
 
     def pad(self, letter: str, x: int, y: int, w: int, h: int) -> None:
         """안전지대."""

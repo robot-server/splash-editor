@@ -192,7 +192,7 @@ def paint(m: Map, d: Design) -> None:
             whole[c, side] = [t for t in range(group * 16, group * 16 + 16) if props.get(t, (0,) * 5)[4] == 0xFFFF]
     for x, y in d.path_tiles:
         c = d.at[x, y]
-        choice = whole["pad" if c.isupper() else c, x % 2]
+        choice = whole["bomb" if c.isdigit() else "pad", x % 2]
         grid[y][x] = rng.choice(choice[:4] * 5 + choice)    # 앞쪽 변종이 무늬가 고르다
     m.cli.paste_tiles(0, 0, grid)
     rooms = []

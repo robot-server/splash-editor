@@ -39,10 +39,13 @@ TEXT = {
 
 # 최소 품질. 근거는 NOTES.md "기준값" 절에 있다.
 LIMITS = {
-    "stages": (8, 20), "wait": (84, 2000), "period": 4500, "gap": 5, "slack": 1, "dash_early": .45, "dash": .25,
-    "turning": .25, "blind": .01, "solo": {100: (.8, 1), 200: (.25, .995), 300: (0, .8)},
-    "together": {200: .2}, "in_turn": {300: .97}, "cross_ms": 15000, "spread": .4, "void": .75, "color": 24,
+    "stages": (15, 20), "wait": (30, 1500), "period": 4500, "gap": 4, "slack": 1, "dash_early": .5, "dash": .45,
+    "tight": (.25, 1 / 3), "blind": .01, "solo": {100: (.8, 1), 200: (.25, .995), 300: (0, .8)},
+    "together": {200: .2}, "in_turn": {300: .97}, "cross_ms": 8000, "spread": .4, "void": .75, "color": 24,
+    "cells": (4, 12), "rest": 1,
 }
+# 원본의 핵심이라 사용자가 바꿔 달라고 할 때만 푸는 기준. 설계의 asked 에 이름을 적는다.
+CORE = ("stages", "lane", "cells", "beacons")
 MISSES = (100, 200, 300)
 
 
@@ -59,9 +62,9 @@ GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 내설�
 이 레시피는 정해진 맵을 만들지 않습니다. 맵마다 아래를 새로 정하세요 (순서와 고를 수 있는 폭은 NOTES.md).
   1. concept, dilemmas   플레이어가 처한 상황 한 문장, 계속 하는 고민 두세 가지
   2. tileset, void       타일셋과, 길이 아닌 곳을 덮을 못 걷는 지형
-  3. map                 맵 그림. 대문자 = 안전지대(A 출발, 마지막 글자 = 도착), . = 안전한 바닥,
-                         숫자 = 함께 터지는 칸 무리, 소문자 = 장식 지형, 빈칸 = 못 가는 곳
-  4. floor, scenery      그림의 글자마다 어떤 지형인지
+  3. map                 맵 그림. 대문자 = 안전지대(A 출발, 마지막 글자 = 도착), 숫자 = 함께 터지는 칸 무리,
+                         . = 폭탄 길 위의 쉼터, 소문자 = 장식 지형, 빈칸 = 못 가는 곳
+  4. floor, scenery      안전지대(pad)와 폭탄 길(bomb)의 바닥, 장식 지형
   5. units               조종 유닛과 폭탄 역할
   6. stages              스테이지마다 이름과 걸음 ("역할 무리들 기다리는ms")
   7. beacons             모두 되살아나는 안전지대와 한 사람이 받는 마리 수. lives 는 사람 수마다 여분 목숨, players 는 최대 사람 수
@@ -79,13 +82,16 @@ class Design:
         need = {"concept", "dilemmas", "tileset", "void", "map", "floor", "scenery", "units", "stages",
                 "beacons", "lives", "players", "text"}
         faults = [f"'{k}' 를 정하지 않았습니다" for k in sorted(need - set(raw))]
-        faults += [f"'{k}' 는 모르는 항목입니다" for k in sorted(set(raw) - need)]
+        faults += [f"'{k}' 는 모르는 항목입니다" for k in sorted(set(raw) - need - {"asked"})]
         if faults:
             raise Refused(faults)
         self.rows = raw["map"]
         self.height, self.width = len(self.rows), max(map(len, self.rows), default=0)
         self.units, self.text, self.players = dict(raw["units"]), raw["text"], raw["players"]
         self.lives = raw["lives"]
+        self.asked = set(raw.get("asked", []))
+        if wrong := self.asked - set(CORE):
+            raise Refused([f"asked 에 적을 수 있는 것은 {', '.join(CORE)} 입니다: {', '.join(sorted(wrong))}"])
         self.faults: list[str] = []
         self.read_map()
         self.read_stages()
@@ -261,6 +267,7 @@ class Design:
         self.check_plain()
         self.check_text()
         self.check_copy()
+        self.check_core()
         self.check_shape()
         if self.faults:         # 숫자를 재려면 여기까지는 맞아야 한다
             raise Refused(self.faults)
@@ -298,7 +305,7 @@ class Design:
         if not {"beacon", "goal"} <= set(self.units):
             bad("units 에 beacon 과 goal 도 적으세요")
         drawn = set(self.at.values())
-        for key, chars in (("floor", {"pad", FLOOR} | {c for c in drawn if c.isdigit()}),
+        for key, chars in (("floor", {"pad", "bomb"}),
                            ("scenery", {c for c in drawn if c.islower()})):
             if set(self.raw[key]) != chars:
                 bad(f"{key} 에 적을 것은 {', '.join(sorted(chars)) or '없음'} 인데 {', '.join(sorted(self.raw[key])) or '없음'} 이 있습니다")
@@ -318,17 +325,38 @@ class Design:
         if self.faults:
             return
         color = scmap._tile_colors(TILESETS.index(name))
-        paint = {c: color[int(grounds[g]["groups"][0])] for c, g in self.raw["floor"].items()}
-        said = set()
+        pad, bomb = (color[int(grounds[self.raw["floor"][c]]["groups"][0])] for c in ("pad", "bomb"))
+        far = sum((x - y) ** 2 for x, y in zip(pad, bomb)) ** .5
+        if far < LIMITS["color"]:
+            bad(f"안전지대({self.raw['floor']['pad']})와 폭탄 길({self.raw['floor']['bomb']})의 바닥 색이 비슷합니다 "
+                f"(차이 {far:.0f}, {LIMITS['color']} 이상). 어디까지 안전한지 안 보이니 다른 지형을 고르세요")
+
+    def check_core(self) -> None:
+        """원본의 핵심에서 벗어난 설계를 막는다. 근거는 NOTES.md "원본의 핵심" 표에 있다."""
+        def bad(name, text):
+            if name not in self.asked:
+                self.faults.append(text + f" 원본의 핵심이라 막습니다. 사용자가 바꿔 달라고 한 것이면 설계에 \"asked\": [\"{name}\"] 를 적으세요")
+
+        low, high = LIMITS["stages"]
+        if not low <= len(self.steps) <= high:
+            bad("stages", f"스테이지가 {len(self.steps)}개입니다. {low}~{high}개로 하세요.")
         for n in self.steps:
-            here = [FLOOR, "pad", *sorted({c for _, c in self.cells(n)})]
-            for i, a in enumerate(here):
-                for b in here[max(2, i + 1):]:
-                    far = sum((x - y) ** 2 for x, y in zip(paint[a], paint[b])) ** .5
-                    if far < LIMITS["color"] and (a, b) not in said:
-                        said.add((a, b))
-                        bad(f"바닥 {a} ({self.raw['floor'][a]}) 와 {b} ({self.raw['floor'][b]}) 의 색이 비슷합니다 "
-                            f"(차이 {far:.0f}, {LIMITS['color']} 이상). 어느 칸이 함께 터지는지 안 보이니 다른 지형을 고르세요")
+            lane = set().union(*self.lanes[n])
+            wide = [p for p in sorted(lane) if {(p[0] + 1, p[1]), (p[0], p[1] + 1), (p[0] + 1, p[1] + 1)} <= lane]
+            if wide:
+                bad("lane", f"스테이지 {n}: 폭탄 길이 {wide[0]} 에서 두 칸 너비입니다. 한 칸 너비로 꺾거나 주머니를 내세요.")
+            count, rest = len(self.cells(n)), len(lane) - len(self.cells(n))
+            if not LIMITS["cells"][0] <= count <= LIMITS["cells"][1] or rest > LIMITS["rest"]:
+                bad("cells", f"스테이지 {n}: 폭탄 칸 {count}개, 쉼터 {rest}개입니다. 폭탄 칸 {LIMITS['cells'][0]}~{LIMITS['cells'][1]}개, "
+                             f"쉼터 {LIMITS['rest']}개까지로 하세요.")
+        ends = [1, *(n for n in self.steps if self.beacon(n)), len(self.steps) + 1]
+        for a, b in zip(ends, ends[1:]):
+            if b - a > LIMITS["gap"]:
+                bad("beacons", f"스테이지 {a}~{b - 1} 사이에 비콘이 없습니다. 죽은 사람이 {b - a}스테이지를 구경만 합니다. "
+                               f"{LIMITS['gap']}스테이지마다 하나는 두세요.")
+        given = [self.beacon(n) for n in self.steps if self.beacon(n)]
+        if given != sorted(given) or max(given, default=0) < 2:
+            bad("beacons", f"비콘이 주는 마리 수가 {given} 입니다. 뒤로 갈수록 늘고, 마지막 쪽은 두 마리 이상이어야 합니다.")
 
     def check_text(self) -> None:
         bad = self.faults.append
@@ -384,16 +412,8 @@ class Design:
 
     def check_shape(self) -> None:
         bad = self.faults.append
-        low, high = LIMITS["stages"]
-        if not low <= len(self.steps) <= high:
-            bad(f"스테이지가 {len(self.steps)}개입니다. {low}~{high}개로 하세요")
-        pads = {p for c in self.letters for p in self.pad_tiles(self.letters.index(c) + 1)}
         seen = {}
         for n in self.steps:
-            for (x, y), _ in self.cells(n):
-                if any((x + a, y + b) in pads for a in (-1, 0, 1) for b in (-1, 0, 1)):
-                    bad(f"스테이지 {n}: 폭탄 칸 ({x}, {y}) 가 안전지대에 붙었습니다. 안전지대에 선 사람도 죽으니 한 칸 띄우세요")
-                    break
             for _, _, wait in self.steps[n]:
                 if not LIMITS["wait"][0] <= wait <= LIMITS["wait"][1]:
                     bad(f"스테이지 {n}: 기다리는 시간 {wait}ms 는 {LIMITS['wait'][0]}~{LIMITS['wait'][1]}ms 를 벗어납니다")
@@ -404,7 +424,7 @@ class Design:
                 when.setdefault(tuple(group in g for _, g, _ in self.steps[n]), []).append(group)
             for groups in when.values():
                 if len(groups) > 1:
-                    bad(f"스테이지 {n}: 무리 {', '.join(sorted(groups))} 가 늘 함께 터집니다. 같은 숫자로 그려야 바닥 색으로 읽힙니다")
+                    bad(f"스테이지 {n}: 무리 {', '.join(sorted(groups))} 가 늘 함께 터집니다. 같은 숫자로 그리세요")
             x0, y0 = min(x for (x, _), _ in self.cells(n)), min(y for (_, y), _ in self.cells(n))
             looks = json.dumps([[[x - x0, y - y0, c] for (x, y), c in self.cells(n)], [s[1:] for s in self.steps[n]]])
             if looks in seen:
@@ -424,11 +444,6 @@ class Design:
                     bad(f"장식 지형 {c} ({ground}) 가 ({x}, {y}) 에서 길에 너무 가깝습니다. 가로 {far_x}칸, 세로 {far_y}칸 "
                         "넘게 띄우세요(sketch.py 의 land 는 알아서 띄웁니다). 기슭이 번져 길과 이어지면 옆으로 빠져나갑니다")
                     break
-        ends = [1, *(n for n in self.steps if self.beacon(n)), len(self.steps) + 1]
-        for a, b in zip(ends, ends[1:]):
-            if b - a > LIMITS["gap"]:
-                bad(f"스테이지 {a}~{b - 1} 사이에 비콘이 없습니다. 죽은 사람이 {b - a}스테이지를 구경만 합니다. "
-                    f"{LIMITS['gap']}스테이지마다 하나는 두세요")
         if len(self.raw["scenery"]) < 2:
             bad("장식 지형이 두 종류는 있어야 합니다. 길 네모만 떠 있는 맵이 됩니다")
 
@@ -441,24 +456,25 @@ class Design:
             if len(self.lanes[n]) > 1:
                 for part in self.lanes[n]:
                     if course.measure(*self.course(n, part), runner)["slack"] < LIMITS["slack"]:
-                        bad(f"스테이지 {n}: 갈림길 가운데 {min(part)} 에서 시작하는 쪽은 여유 있게 건널 수 없습니다. 고르면 손해만 보는 길입니다. 박자를 늦추거나 칸 사이를 넓히세요")
+                        bad(f"스테이지 {n}: 갈림길 가운데 {min(part)} 에서 시작하는 쪽은 여유 있게 건널 수 없습니다. 고르면 손해만 보는 길입니다. 박자를 늦추거나 주머니를 내세요")
             if m["slack"] < LIMITS["slack"]:
                 why = "건널 수 없습니다" if m["slack"] < 0 else "건널 수 있지만 한순간도 어긋나면 안 됩니다"
-                bad(f"스테이지 {n}: {runner} 로는 {why}. 기다리는 시간을 늘리거나(--beat {n}=x1.3) 폭탄 칸 사이를 넓히거나 더 빠른 유닛을 쓰세요")
+                bad(f"스테이지 {n}: {runner} 로는 {why}. 기다리는 시간을 늘리거나(--beat {n}=x1.3) 주머니, 쉼터(.)를 넣거나 더 빠른 유닛을 쓰세요")
                 continue
             top = LIMITS["dash_early" if n <= max(2, len(self.steps) // 5) else "dash"]
             if m["dash"] > top:
                 bad(f"스테이지 {n}: 박자를 안 보고 달려도 {m['dash']:.0%} 가 삽니다 ({top:.0%} 이하). "
-                    "폭탄 줄을 늘리거나 기다리는 시간을 줄이세요. 한 줄이 통째로 터지는 것은 장애물이 못 됩니다")
+                    "주머니나 꺾인 곳을 더하거나 기다리는 시간을 바꾸세요")
             if m["cross_ms"] > LIMITS["cross_ms"]:
                 bad(f"스테이지 {n}: 건너는 데 {m['cross_ms'] / 1000:.0f}초까지 걸립니다. 길을 줄이거나 박자를 당기세요")
             for miss, chance in course.survive(*self.course(n), runner, m["slack"], MISSES).items():
                 lived[miss].append(chance)
         if len(lived[100]) < len(self.steps):
             return {}
-        turning = sum(m["dash"] <= .02 for m in rows.values())
-        if turning < len(rows) * LIMITS["turning"]:
-            bad(f"곧장 달려서는 안 되는 스테이지가 {len(rows)}개 중 {turning}개뿐입니다. 넷 중 하나는 멈추거나 돌아가야 하게 하세요")
+        limit, share = LIMITS["tight"]
+        tight = sum(m["dash"] <= limit for m in rows.values())
+        if tight < len(rows) * share:
+            bad(f"달려서 넷에 셋은 죽는 스테이지가 {len(rows)}개 중 {tight}개뿐입니다. 셋 중 하나는 순서를 외워야 지나가게 하세요")
         beacons = [self.beacon(n) for n in self.steps]
         odds = {}
         for people in range(1, self.players + 1):
