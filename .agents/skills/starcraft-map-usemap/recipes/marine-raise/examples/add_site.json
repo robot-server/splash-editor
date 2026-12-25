@@ -1,0 +1,8 @@
+{
+ "add_sites": [
+  {"id": "queen", "at": [69, 11], "r": 7, "from": ["tunnel"], "building": "extra", "hp": 4000, "armor": 4, "turrets": 1,
+   "guards": {"shooter": 4}, "raid": {"shooter": 2},
+   "bursts": [{"shooter": 8}, {"swarm": 24}],
+   "reward": {"minerals": 400, "elite": 1}}
+ ]
+}
