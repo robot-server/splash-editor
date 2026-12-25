@@ -84,7 +84,7 @@
   ],
   "lanes": {"claw": "발톱", "spine": "가시", "wing": "날개", "ground": "외계"},
 
-  "upgrade": {"price": 8, "step": 4, "seconds": 2, "levels": 34, "bonus": 0.097},
+  "upgrade": {"price": 8, "step": 4, "seconds": 0.4, "levels": 34, "bonus": 0.097},
   "bank": {"gold": 500, "ore": 50, "bulk": [8000, 900]},
   "prices": {"draw": 1000, "jump": 80, "gift": 300},
   "rewards": [

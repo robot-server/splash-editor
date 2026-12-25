@@ -47,7 +47,7 @@ python3 recipe.py --design my.json out.scx
 
 `examples/` 의 두 설계는 보고 배우는 것이다. 복사해서 조금 고치지 말고 빈 파일에서 시작한다.
 
-정할 때마다 아래 "설계할 때 기댈 자료" 에서 구도, 흐름, 식, 글의 예를 고른다.
+칸의 이름과 단위는 아래 "설계 파일 형식" 에 있다. 정할 때마다 "설계할 때 기댈 자료" 에서 구도, 흐름, 식, 글의 예를 고른다.
 
 1. **컨셉.** 한 문장과 고민 두세 가지를 `concept`, `choices` 에 적는다. 누구를 데리고 누구와 싸우는지가 정해지면 유닛과 이름이 따라온다.
 2. **구도.** 기지를 어디에 두고 적진이 어떻게 뻗는지 종이에 그린다. 기지에서 걸어 나가는 하나의 땅이어야 한다. 서로 다른 방향의 예:
@@ -60,8 +60,8 @@ python3 recipe.py --design my.json out.scx
 6. **명단.** 별마다 셋 넘게, 모두 12~20명. 계열을 셋이나 넷으로 섞고, 공중을 때리는 캐릭터와 못 때리는 캐릭터를 나눈다. 별 3부터 능력이나 마법을 준다. 적과 같은 유닛이나 같은 무기를 쓰면 거절된다.
 7. **수치.** 별이 하나 오를 때 체력과 화력이 1.6~2배가 되게 `grades` 를 잡는다. 적은 방어력이 핵심이다. 첫 구역은 0~10, 가운데는 별 2의 피해의 4분의 1쯤, 끝은 별 3의 피해와 비슷하게. 그래야 업그레이드 없이는 못 이긴다.
 8. **글.** `--list-texts` 가 채울 칸을 보여 준다. 짧게, 할 일만 쓴다.
-9. **검사.** `--check` 를 돌리고 나온 까닭대로 고친다. 난이도만 여러 번 볼 때는 `python3 balance.py --design my.json`.
-10. **눈으로 보기.** 맵을 렌더해서 아래를 본다. 수로는 못 잰다.
+9. **검사.** `--check` 를 돌리고 ([땅], [유닛 자리], [난이도] 로 묶어 한꺼번에 나온다) 나온 까닭대로 고친다. 난이도만 여러 번 볼 때는 `python3 balance.py --design my.json`.
+10. **눈으로 보기.** 거절된 설계도 `--keep-rejected` 를 붙이면 땅과 유닛만 있는 `이름-REJECTED.scx` 가 남는다. 놀 수 있는 맵이 아니다. 맵을 렌더해서 아래를 본다. 수로는 못 잰다.
     - 다른 맵과 나란히 놓았을 때 구도가 다른가
     - 비콘이 서로 떨어져 있고 어느 것인지 알아볼 수 있는가
     - 빈 벌판이나 한 가지 바닥만 이어지는 곳이 없는가
@@ -73,12 +73,91 @@ python3 recipe.py --design my.json out.scx
 | 걸어갈 수 없다 | `path` 의 `width` 를 늘리거나 땅을 겹친다 |
 | 걸을 수 없는 땅이 몇 % | 자리를 땅 가운데로 옮긴다 |
 | 잘해도 못 이긴다 | 막힌 구역의 `armor` 를 먼저 낮춘다. 사람이 적을 때만 그러면 `hp_percent` |
-| 사냥만 하는 때가 길다 | 앞 구역과 그 구역의 `armor` 차이를 줄인다 |
+| 몇 번째 구역에서 몇 분 막힌다 | 그 구역 무리의 `damage` 를 먼저 낮춘다. 별 1·2 가 두세 대에 죽으면 아무도 못 나선다. 안 풀리면 `armor`, 그다음 앞 구역 `bonus.gold`. 목표 건물의 `armor` 는 낮춰도 잘 안 풀렸다 |
+| 구역을 몇 초 만에 지나간다 | 무리를 늘리거나 앞 구역과 합친다 |
+| 저장한 맵이 설계와 다르다 | 나온 이름의 유닛이나 무기를 다른 곳에서도 쓰는지 본다 |
 | 뽑기만 해도 이긴다 | 뒤 구역의 `armor` 나 `prices.draw` 를 올린다 |
 | 업글만 해도 이긴다 | 공짜 뽑기권(`bonus`, `rewards`)을 줄이고 뒤 구역의 수를 늘린다 |
 | 너무 짧다 / 길다 | 적의 `hp` |
 | 무기 계열이 늘었는데 부를 이름이 없다 | `lanes` 에 이름을 적고, 건물이 늘어 자리가 모자라면 `shop_size` 를 키운다 |
 | 벽이 일직선이다 | 그 자리에 작은 `blobs` 를 하나 겹쳐 굽힌다 |
+
+## 설계 파일 형식
+
+JSON 하나다. 표에 "뺄 수 있음" 이 없으면 꼭 적는다. 자리는 모두 타일이고 `[x, y]` 는 점, `[x, y, 너비, 높이]` 는 네모의 왼쪽 위와 크기다. `_` 로 시작하는 칸은 메모라 무시한다. 모르는 칸이 있으면 거절한다.
+
+### 컨셉과 글
+
+| 칸 | 뜻과 값 |
+|---|---|
+| `concept`, `choices` | 한 문장, 고민 목록(둘 이상). 맵에는 안 들어가고 설계의 기준이 된다 |
+| `title`, `description`, `objectives` | 맵 이름, 대기실 설명, 임무 창 |
+| `briefing` | 글 목록. 시작 전 화면에 차례로 나온다 |
+| `noun`, `currency`, `gold` | 캐릭터, 미네랄, 골드를 부르는 말. 글 속 `{noun}` 등에 들어간다 |
+| `forces` | `{"players": 우리 편 이름, "foes": 적 이름}` |
+| `texts` | 게임 중 글 22칸. `--list-texts` 가 칸과 나오는 때, 쓸 수 있는 `{낱말}` 을 보여 준다 |
+| `names` | 비콘·건물 이름 11칸(`draw_ticket`, `rare_ticket`, `pad_draw`, `pad_merge`, `pad_bank`, `pad_buy`, `pad_jump`, `pad_home`, `healer`, `weapon_shop`, `annex`)과 `enemies` 의 역할마다 하나 |
+| `lanes` | 명단이 쓰는 계열마다 이름. 계열은 `infantry` `vehicle` `ship` `ground` `air` `claw` `spine` `wing` |
+
+### 땅과 기지
+
+| 칸 | 뜻과 값 |
+|---|---|
+| `map.size` | `[너비, 높이]`. 64, 96, 128, 192, 256 중에서. 128 안팎이 알맞다 |
+| `map.tileset` | Badlands, Space, Installation, Ashworld, Jungle, Desert, Ice, Twilight |
+| `map.void` | 맨 밑에 깔 지형. 못 걷는 것으로 한다 |
+| `map.seed` | 정수. 가장자리의 물결과 장식 자리가 바뀐다. 뺄 수 있음(1) |
+| `map.decor` | `{"density": 배수, "void": 0~1}`. 땅의 장식 양, 못 걷는 곳에 장식을 남길 몫. 뺄 수 있음(1.0, 0.25) |
+| `ground` | 칠하는 순서대로 적은 목록. `{"on": 지형, "blobs": [[가운데 x, y, 가로 반지름, 세로 반지름], ...]}` 이거나 `{"on": 지형, "path": [[x, y], ...], "width": 타일}`. `width` 는 뺄 수 있음(7) |
+| `base.places` | 이름마다 네모 하나. 아래 표 |
+| `base.shops`, `base.shop_size` | 사람마다 작업장의 왼쪽 위 점, 한 칸의 `[너비, 높이]`. 계열 넷이면 11x5, 다섯부터 11x10 |
+| `base.guards` | `{"unit", "at": [x, y], "damage"}` 목록. 무적이다. 같은 유닛은 `damage` 가 같아야 한다. 뺄 수 있음 |
+
+`base.places`: `camp` 기지 전체(능력이 쉬는 곳), `arrive` 캐릭터가 나오는 곳, `heal` 회복, `bank` 환전, `buy` 뽑기권 사기, `merge` 합치기, `jump` 순간이동, `aside` 비콘을 쓴 뒤 옮겨지는 곳, `gift1`~`gift6` 그 자리 사람에게 돈 주기(1인이면 없어도 됨), `front` 소굴 졸개가 오는 기지 앞, `tickets` 뽑기권이 생기는 곳, `draw` 뽑기 비콘.
+
+### 뽑기와 돈
+
+| 칸 | 뜻과 값 |
+|---|---|
+| `players` | 자리 수 1~6 |
+| `start` | `{"draw": 장, "rare": 장, "ore": 미네랄, "gold": 골드}`. 뽑기권이 하나는 있어야 한다. 나머지는 뺄 수 있음 |
+| `tickets` | `{"draw": 유닛, "rare": 유닛}`. 걸어 다니고 싸우지 않는 유닛(짐승, Terran Civilian) |
+| `odds.draw`, `odds.rare` | `{"w": 몫, "stars": 별}` 이나 `{"w": 몫, "give": "draw" 또는 "rare", "n": 장}`. `w` 의 합은 128 |
+| `merge` | 별 합계 `"2"` 부터 최고 별의 두 배까지. `{"win": [...], "lose": [...]}`. 줄의 꼴은 `odds` 와 같고 둘을 더한 `w` 가 128 |
+| `unique_from` | 이 별부터 팀에서 같은 캐릭터가 안 나온다. 0 이면 끈다 |
+| `bank` | `gold` 를 내면 `ore` 를 받는다. `bulk` 는 많을 때 한꺼번에 바꾸는 `[골드, 미네랄]`. `bulk` 는 뺄 수 있음 |
+| `prices` | `draw` 뽑기권, `jump` 순간이동, `gift` 한 번에 보내는 양. 모두 미네랄 |
+| `upgrade` | `price` 첫 단계 값, `step` 단계마다 더하는 값, `seconds` 한 단계 시간(초), `levels` 1~255, `bonus` 한 단계에 오르는 피해의 몫(0.09 = 9%) |
+| `rewards` | `{"when": 하나, "give": {"draw", "rare", "gold", "ore"}, "why": 글}`. `when` 은 `{"kills": [역할, 수]}`, `{"all_kills": 수}`, `{"gold": 가진 골드}`, `{"ore": 가진 미네랄}` 중 하나. 사람마다 한 번 |
+
+### 캐릭터와 적
+
+| 칸 | 뜻과 값 |
+|---|---|
+| `grades` | 별 1부터 한 줄씩, 셋 이상. `hp` 체력, `dps` 초당 피해, `armor` 방어, `color` 이름 색(`"\\x03"`, 뺄 수 있음) |
+| `melee_hp` | 붙어서 때리는 캐릭터의 체력 배수. 1.4~1.6 |
+| `characters` | `name`, `stars`, `unit`, `note` 소개. `hp` 와 `power` 는 배수(뺄 수 있음, 1), `armor` 는 더하는 값(뺄 수 있음, 0), `skill` 은 뺄 수 있음 |
+| `skill` | `{"type": "summon", "unit", "name", "count" 한 번에, "every" 초, "cap" 최대 수, "hp", "damage", "armor"}` / `{"type": "shield", "every"}` / `{"type": "energy", "every", "percent" 채우는 %}` / `{"type": "greed", "percent" 환전 %}`. greed 는 한 명만. 소환물의 `armor` 는 뺄 수 있음 |
+| `hp_percent` | 1인부터 사람 수만큼, 적의 체력 %. 5~100, 뒤로 갈수록 커야 한다 |
+| `enemies` | 역할 이름마다 `{"unit", "hp" 6인 기준 체력(83886 까지), "damage" 한 대 피해, "armor" 0~255}`. 안 때리는 건물은 `damage` 를 안 적는다. `armor` 는 뺄 수 있음(0) |
+
+수치는 **역할마다 하나**다. 구역마다 다른 체력을 적는 칸은 없다. 세기가 다른 적이 필요하면 유닛이 다른 역할을 하나 더 만든다. 유닛 능력치와 무기 피해가 맵 전체에서 종류마다 하나뿐이기 때문이다.
+
+### 구역
+
+`regions` 는 3~12개. 가까운 것부터 적는다.
+
+| 칸 | 뜻과 값 |
+|---|---|
+| `id`, `name` | 영어 이름, 화면에 나오는 이름 |
+| `zone` | 구역의 네모. 목표가 안에 있어야 한다 |
+| `target` | `{"role", "at"}`. 건물이거나 맵에 하나뿐인 움직이는 보스 |
+| `groups` | `{"at", "mobs": {역할: 마리}}` 목록. 앞에 적은 무리부터 만난다 |
+| `nests` | `{"role" 소굴 건물, "mob" 나오는 적, "at", "out" 나오는 점, "every" 초, "count" 한 번에, "cap" 최대 수, "march" 기지로 쳐들어가는지}`. 맵에 하나는 있어야 한다. 나오는 적은 `groups` 에 못 넣는다. 구역마다는 뺄 수 있음 |
+| `ambush` | `{"at" 밟으면 걸리는 네모, "from" 나오는 점, "mobs"}`. 한 번만. 뺄 수 있음 |
+| `home` | 기지로 돌아가는 비콘의 점. 뺄 수 있음 |
+| `jump` | 순간이동으로 떨어지는 점. 두 구역에는 있어야 한다 |
+| `bonus` | 목표를 부수면 모두가 받는 것. `rewards` 의 `give` 와 같다. 뺄 수 있음 |
 
 ## 설계할 때 기댈 자료
 
@@ -118,6 +197,72 @@ python3 recipe.py --design my.json out.scx
 - 장식: `map.decor` 의 `density` 0.8~1.2, `void` 0.1~0.3. 길과 비콘 자리는 알아서 비켜 간다.
 - 타일셋마다 이름이 다르다. Desert 는 Tar·Dirt·Dried Mud·Sand Dunes, Ice 는 Water·Snow, Jungle 은 Water·Dirt·Mud·Jungle 이 기본이다.
 
+### 타일셋마다 바닥
+
+지형 이름만 보고는 지을 수 있는지 알 수 없어서 타일을 읽어 쟀다. 작업장(`shops`)과 적 건물, 경비가 설 곳에는 "짓는 바닥" 만 쓴다.
+
+| 타일셋 | 짓는 바닥 | 걷기만 되는 바닥 | 못 걷는 것 |
+|---|---|---|---|
+| Badlands | Dirt, Mud, Grass, Asphalt, High Dirt, High Grass | Rocky Ground, Structure | Water |
+| Space | Low Platform, Platform, Dark Platform, Plating, High Platform, High Plating, Elevated Catwalk | Rusty Pit, Solar Array | Space |
+| Installation | 없음. 이 놀이에는 못 쓴다 | Substructure, Floor, Roof, Substructure Plating, Plating, Substructure Panels | Bottomless Pit |
+| Ashworld | Dirt, High Dirt | Lava, Shale, Broken Rock, High Lava, High Shale | Magma |
+| Jungle | Dirt, Mud, Jungle, Raised Jungle, High Dirt, High Jungle, High Raised Jungle | Rocky Ground, Ruins, Temple, High Ruins, High Temple | Water |
+| Desert | Dirt, Dried Mud, Sand Dunes, Sandy Sunken Pit, High Dirt, High Sand Dunes, High Sandy Sunken Pit | Rocky Ground, Crags, Compound, High Crags, High Compound | Tar |
+| Ice | Snow, Moguls, Dirt, Grass, High Snow, High Dirt, High Grass | Ice, Rocky Snow, Outpost, High Outpost | Water, High Water |
+| Twilight | Dirt, Mud, Crushed Rock, Flagstones, Sunken Ground, High Dirt, High Crushed Rock, High Flagstones, High Sunken Ground | Crevices, Basilica, High Basilica | Water |
+
+- 두 지형이 만나는 칸은 못 짓는 칸이 섞인다. 건물 둘레 2타일은 한 지형으로 칠한다.
+- 높이가 다른 바닥끼리는 걸어서 못 넘는다. 계단이나 다리는 골격이 만들지 않는다. 높은 땅은 막는 것으로만 쓴다.
+- 길을 막는 장식은 비콘, 목표, 무리, 소굴, 경비 자리에서 2타일 떨어뜨리고 장식끼리도 3타일 띄운다. 골격이 알아서 한다.
+
+### 쓸 만한 유닛
+
+캐릭터로 쓸 수 있는 것 전부다. `=` 로 묶은 것은 무기가 같아 하나만 쓸 수 있다. 하늘도 때리는 것에 ↑, 나는 것에 ✈ 를 붙였다.
+
+| 계열(`lanes`) | 유닛 |
+|---|---|
+| infantry | Terran Marine↑, Jim Raynor (Marine)↑, Terran Firebat, Gui Montag (Firebat), Terran Ghost↑, Sarah Kerrigan (Ghost)↑, Samir Duran (Ghost)↑, Alexei Stukov (Ghost)↑, Infested Duran↑ |
+| vehicle | Terran Vulture, Jim Raynor (Vulture), Terran Goliath↑, Alan Schezar (Goliath)↑, Terran Siege Tank (Tank Mode), Edmund Duke (Tank Mode) |
+| ship | Terran Wraith✈↑, Tom Kazansky (Wraith)✈↑, Terran Battlecruiser✈↑, Hyperion (Battlecruiser)✈↑, Norad II (Battlecruiser)✈↑ = Arcturus Mengsk (Battlecruiser) = Gerard DuGalle (BattleCruiser) |
+| ground | Protoss Zealot, Fenix (Zealot), Protoss Dragoon↑, Fenix (Dragoon)↑, Protoss Archon↑, Tassadar/Zeratul (Archon)↑, Tassadar (Templar) = Aldaris (Templar) |
+| air | Protoss Scout✈↑, Mojo (Scout)✈↑, Artanis (Scout)✈↑, Protoss Arbiter✈↑, Danimoth (Arbiter)✈↑ |
+| claw | Zerg Zergling, Devouring One (Zergling), Zerg Ultralisk, Torrasque (Ultralisk), Infested Kerrigan (Infested Terran) |
+| spine | Zerg Hydralisk↑, Hunter Killer (Hydralisk)↑ |
+| wing | Zerg Mutalisk✈↑, Kukulza (Mutalisk)✈↑, Zerg Guardian✈, Kukulza (Guardian)✈ |
+
+캐릭터로 못 쓰는 것:
+
+| 유닛 | 까닭 |
+|---|---|
+| Valkyrie, Corsair, Raszagal, Devourer, Scourge | 땅을 못 때려 목표를 못 부순다 |
+| Dark Templar, Zeratul, Observer | 늘 숨어 있다 |
+| Lurker / Broodling / Infested Terran | 버로우해야 때린다 / 저절로 사라진다 / 한 번 때리면 사라진다 |
+| Carrier, Gantrithor, Reaver, Warbringer | 인터셉터와 스캐럽 값이 따로 든다 |
+| High Templar, Dark Archon, Defiler, Queen, Medic, Science Vessel 과 그 영웅, 수송선 | 그냥 두면 아무것도 못 때린다 |
+| SCV, Drone, Probe | 업그레이드를 안 받는다. 소환물이나 적으로는 쓸 수 있다 |
+
+- 적으로는 위 표의 유닛에 땅을 못 때리는 것과 일꾼까지, 그리고 건물을 쓴다. 명단과 유닛도 무기도 겹치면 안 된다. 그래서 플레이어와 적의 종족을 다르게 잡으면 쉽다.
+- 쏘는 건물: Zerg Sunken Colony, Zerg Spore Colony, Terran Missile Turret, Protoss Photon Cannon.
+- 탐지기: Zerg Spore Colony, Terran Missile Turret, Protoss Photon Cannon. 숨을 수 있는 캐릭터(Wraith, Ghost, Infested Kerrigan 등)가 있으면 둘째 구역부터 하나씩 넣는다.
+- 명단이 쓰는 계열의 업그레이드 건물은 작업장에 선다. 그 건물은 적 목표로 못 쓴다.
+- 시즈 탱크는 시즈 모드가 따로 있는 유닛이다. 골격이 같은 체력과 비례하는 피해를 적어 준다. 시즈 모드인 동안은 겹침을 세는 데서 빠진다.
+
+### 단계마다 적의 시작값
+
+6인 기준(`hp_percent` 100%)이다. 여기서 시작해 모의를 보며 고친다.
+
+| 때 | 체력 | 한 대 피해 | 방어 |
+|---|---|---|---|
+| 소굴 졸개 | 700~1500 | 13~42 | 0~12 |
+| 처음 무리 | 1500~2200 | 14~28 | 8 |
+| 중간 | 2700~3800 | 26~80 | 18~42 |
+| 고비 | 6200~10800 | 170~200 | 65~230 |
+| 끝 | 8400~15600 | 170~230 | 110~230 |
+| 마지막 보스 | 83000 | 700~770 | 210~250 |
+| 탑 | 7000~14900 | 90~200 | 30~70 |
+| 목표 건물 | 처음 18000~29000, 중간 30000~52000, 뒤 60000~83000 | | 12 → 60 → 190 |
+
 ### 처음부터 끝까지의 흐름
 
 원본은 기지 가까이에 체력 200, 방어 0 인 졸개만 두고, 직선 거리 60타일쯤부터 방어 5 안팎의 정예와 방어 70 짜리 방어탑을 섞는다. 70~80타일에서 방어 40 의 공중 적과 방어 15~20 의 큰 적이 나오고, 가장 깊은 곳에 방어 255 의 보스가 있다. 방어탑이 128개나 되어 길목마다 멈추게 된다.
@@ -129,7 +274,7 @@ python3 recipe.py --design my.json out.scx
 | 고비 (12~26분) | 공중 적, 덩치 큰 적 | 공중을 때리는 캐릭터와 앞에서 맞을 캐릭터가 둘 다 필요하다 | 무리 30~55, 탑 2, 큰 적 매복 2~3 |
 | 끝 (27분 뒤) | 앞에 나온 적이 한꺼번에, 보스 | 별 4와 끝까지 올린 업그레이드가 필요하다 | 무리 60~65, 보스 체력 83000 |
 
-구역마다 새로운 것은 하나만 넣는다. 보상은 골드 5000 에서 시작해 30000 까지 올리고, 뽑기권은 두 구역에 하나쯤 끼운다.
+구역마다 새로운 것은 하나만 넣는다. 보상은 골드 5000~9000 에서 시작해 30000 까지 올리고, 뽑기권은 두 구역에 하나쯤 끼운다.
 
 ### 수치가 맞물리는 식
 
@@ -138,14 +283,14 @@ python3 recipe.py --design my.json out.scx
 | 별마다의 힘 | 한 칸에 1.6~2배. 예: 체력 500 → 850 → 1500 → 2700, 초당 피해 60 → 100 → 180 → 330 |
 | 업그레이드 뒤 피해 | 처음 피해 × (1 + `bonus` × 단계). 0.09 × 32단계면 약 3.9배 |
 | 실제로 들어가는 피해 | 피해 − 적의 `armor`. 0 아래면 0.5 만 들어간다. 그래서 `armor` 가 문 역할을 한다 |
-| 적의 `armor` | 첫 구역 0~12, 중간 18~58, 고비 65~220, 끝 110~250. 255 를 넘길 수 없다 |
+| 적의 `armor` | 첫 구역 0~12, 중간 18~58, 고비 65~230, 끝 110~250. 255 를 넘길 수 없다 |
 | 빨리 때리는 유닛 | 한 대가 약해서 `armor` 에 더 크게 막힌다. `power` 를 올리거나 별 1에만 둔다 |
-| 업그레이드 하나를 끝까지 | 단계 × `price` + `step` × 단계 × (단계 − 1) ÷ 2. 예: 10, 3, 32단계면 1808 |
+| 업그레이드 하나를 끝까지 | 단계 × `price` + `step` × 단계 × (단계 − 1) ÷ 2. 예: 20, 2, 32단계면 1632 |
 | 첫 구역에서 버는 돈 | 소굴이 1분에 내는 수 × 한 마리 골드 ÷ (`gold` ÷ `ore`). 예: 40마리 × 50 ÷ 10 = 1분에 200 미네랄 |
 | 뽑기권 값 | 첫 구역에서 5분쯤 버는 돈. 업그레이드 하나를 끝까지 올리는 값의 40~55% |
 | 뽑기 확률 | 별 1 이 50~58%, 별 2 가 31~39%. 나머지는 별 3이나 뽑기권 |
 | 합치기 성공 | 50~75%. 꽝에도 뽑기권을 섞어 빈손이 되지 않게 한다 |
-| 적의 체력과 사람 수 | 1인 10%, 2인 21%, 3인 38%, 4인 53~58%, 5인 78%, 6인 98% |
+| 적의 체력과 사람 수 | 1인 9~10%, 2인 21%, 3인 38%, 4인 53~58%, 5인 78%, 6인 98% |
 
 ### 글
 
@@ -168,6 +313,8 @@ python3 recipe.py --design my.json out.scx
 | 뽑기 방이 본 땅에 붙어 뽑기권이 걸어 나간다 | 섬을 더 멀리 띄운다. Ice 는 해안이 부푼다 |
 | 기지의 벙커가 비어 있어 아무것도 안 쏜다 | 혼자 쏘는 유닛이나 건물을 쓴다. 토스 건물은 곁에 Pylon 을 둔다 |
 | 목표가 안 부서지거나 모의와 게임이 어긋난다 | `armor` 가 255 를 넘으면 게임에서 255 로 잘린다. 체력은 83886 이 끝이다 |
+| 한 구역에서 12분 막히고 나머지는 2~3분에 끝난다 | 막힌 구역 무리의 `damage` 를 46 에서 26 으로 낮추고 앞 보상을 늘리니 풀렸다 |
+| 시즈 모드로 바꾸면 체력 850 이 150 이 된다 | 골격이 짝 유닛에도 같은 수치를 적는다. 버튼으로 다른 유닛이 되는 것은 늘 의심한다 |
 | 업그레이드만 끝까지 올려도 이긴다 | 공짜 뽑기권을 줄이고 뒤 구역의 무리를 늘린다 |
 | 숨을 수 있는 캐릭터 하나가 다 깬다 | 둘째 구역부터 탐지기를 둔다 |
 | 뽑기권 유닛이 싸우거나 마법을 쓴다 | 짐승이나 민간인처럼 아무것도 못 하는 유닛으로 한다 |
@@ -186,7 +333,10 @@ python3 recipe.py --design my.json out.scx
 | 한 가지만 되풀이. 돌격, 사냥, 뽑기, 업그레이드, 합치기 | 이김 25% 이하 | 고민할 것이 남아 있어야 한다 |
 | 한 판 길이 | 20~70분 | 원본처럼 업그레이드를 쌓을 시간이 필요하고, 한자리에서 끝나야 한다 |
 | 첫 구역 | 12분 안 | 초반에 막히면 나간다 |
-| 구역과 구역 사이 | 20분 안 | 사냥만 하는 때를 줄인다 |
+| 구역과 구역 사이 | 가장 긴 것이 12분 안이고 한 판의 40% 안 | 전체 시간만 보면 한 곳에서 오래 막히고 나머지를 휙 지나가는 맵을 못 거른다 |
+| 가장 빨리 끝난 구역 | 1분 이상 | 놓은 적이 쓸모없어진다 |
+| 업그레이드 시간 | 한 계열을 끝까지 120초 안 | 모의는 돈만 있으면 바로 오르는 것으로 셈한다 |
+| 저장한 맵 | 다시 읽은 체력, 실드, 방어, 피해, 업그레이드, 유닛 자리가 설계와 같다 | 한 종류를 두 곳에서 다르게 쓰면 마지막 값만 남는다 |
 | 땅 | 기지에서 모든 자리까지 가장 큰 유닛이 걸어간다. 뽑기 방은 막혀 있다 | 못 가는 목표가 있으면 못 이긴다 |
 | 구도 | 가장 먼 목표가 가장 가까운 것의 1.8배 넘게 멀다 | 나갈수록 깊어지는 느낌 |
 | 바닥 | 걷는 땅 25~85%, 지형 세 가지 이상, 일직선 벽 26타일 이하, 벽에서 15타일 넘는 벌판 없음 | 빈 벌판과 네모 칸을 막는다 |
@@ -309,14 +459,15 @@ python3 recipe.py --design examples/desert.json --extra examples/desert-more.jso
 
 | | 사막 | 눈섬 |
 |---|---|---|
-| 잘하는 1 / 3 / 6인 | 100 / 100 / 100% (29 / 34 / 21분) | 100 / 100 / 100% (28 / 24 / 22분) |
-| 서툰 1 / 6인 | 88 / 50% | 75 / 62% |
+| 잘하는 1 / 3 / 6인 | 100 / 100 / 100% (25 / 21 / 21분) | 100 / 100 / 100% (28 / 24 / 22분) |
+| 서툰 1 / 6인 | 81 / 56% | 75 / 62% |
 | 운이 가장 나쁜 1인 | 69% | 75% |
-| 돌격 / 사냥 / 뽑기 / 업글 / 합치기만 | 0 / 0 / 6 / 19 / 0% | 0 / 0 / 0 / 19 / 0% |
+| 돌격 / 사냥 / 뽑기 / 업글 / 합치기만 | 6 / 0 / 12 / 19 / 0% | 0 / 0 / 0 / 19 / 0% |
+| 다시 읽은 맵이 설계와 다른 수치 | 0 | 0 |
 | 원본과 똑같은 유닛 자리, 트리거, 로케이션 | 0, 0, 0 | 0, 0, 0 |
 | 없앨 버튼 | 0 | 0 |
 
-- 두 맵끼리는 유닛 자리 390개 중 1개, 로케이션 0개, 트리거 430개 중 38개가 같다. 같은 트리거는 규칙 부분이다. 렌더도 하나는 갈래길, 하나는 고리로 다르다.
+- 두 맵끼리는 유닛 자리 390개 중 1개, 로케이션 0개, 트리거 430개 중 37개가 같다. 같은 트리거는 규칙 부분이다. 렌더도 하나는 갈래길, 하나는 고리로 다르다.
 - 트리거를 해석해 돌려서 뽑기, 합치기, 환전, 뽑기권 사기, 주기, 순간이동, 능력, 소굴, 매복, 보상, 부활 한 번, 승리, 패배를 확인했다(`test_recipe.py`).
 - 명단을 바꾼 설계 네 벌과 더 얹은 맵에서도 없앨 버튼이 0개다.
 - 길이 끊긴 땅, 밋밋한 땅, 너무 쉬운 설계, 못 깨는 설계, 핵심에서 벗어난 설계가 거절된다.

@@ -577,6 +577,8 @@ class Design:
         up = p["upgrade"]
         if not 1 <= up["levels"] <= 255:
             raise RecipeError("upgrade.levels 는 1~255 입니다")
+        if not 0 < up["seconds"] * up["levels"] <= 120:     # 모의는 돈만 있으면 바로 오르는 것으로 셈한다
+            raise RecipeError(f"upgrade.seconds: 한 계열을 끝까지 올리는 데 {up['seconds'] * up['levels']:.0f}초 걸립니다. 120초 안쪽으로 줄이세요")
         for r in p["rewards"]:
             if len(r.get("when", {})) != 1 or next(iter(r["when"])) not in ("kills", "all_kills", "gold", "ore") or not r.get("why"):
                 raise RecipeError(f"rewards 한 줄은 when(kills, all_kills, gold, ore 중 하나), give, why 입니다: {r}")
@@ -1190,6 +1192,7 @@ def reread(cli, design: Design, placed: list[tuple]) -> list[str]:
     for n in design.upgrades():
         cost = [struct.unpack_from("<H", s[b"UPGx"], 62 + (61 * i + n) * 2)[0] for i in (0, 1)]
         same(f"upgrade {n}", "price, step", [up["price"], up["step"]], cost)
+        same(f"upgrade {n}", "seconds", round(up["seconds"] * 15), struct.unpack_from("<H", s[b"UPGx"], 62 + (61 * 4 + n) * 2)[0])
         same(f"upgrade {n}", "levels", up["levels"], pup[2 * 12 * 61 + n])
     got = [struct.unpack_from("<IHHHHHHBBBB", s[b"UNIT"], i) for i in range(0, len(s[b"UNIT"]), 36)]
     same("유닛 배치", "수와 자리", sorted(r[:4] for r in placed), sorted((g[3], g[1], g[2], g[7] + 1) for g in got))
@@ -1243,7 +1246,7 @@ def set_tables(cli, design: Design) -> None:
         args = ["--start-level", level, "--max-level", level]
         if n in wanted:
             args = ["--default-costs", "off", "--minerals", up["price"], "--mineral-factor", up["step"], "--gas", 0, "--gas-factor", 0,
-                    "--time", up["seconds"], "--time-factor", 0, "--start-level", 0, "--max-level", up["levels"]]
+                    "--time", round(up["seconds"] * 15), "--time-factor", 0, "--start-level", 0, "--max-level", up["levels"]]
         cli.edit("upgrade", "set", cli.path, str(n), *map(str, args))
     for n in range(44):
         on = "all" if set(TECHS.get(n, ())) & cast and n not in SHUT_TECHS else "none"

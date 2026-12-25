@@ -245,6 +245,20 @@ class Rules(unittest.TestCase):
             with self.subTest(kw), self.assertRaises(recipe.RecipeError):
                 design(**kw)
 
+    def test_notes_cover_every_field(self):
+        """NOTES 의 형식 표에 설계의 칸이 모두 있다."""
+        with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
+            part = f.read().split("## 설계 파일 형식")[1].split("## 설계할 때 기댈 자료")[0]
+        words = set(re.findall(r"\w+", part))
+        need = {*recipe.TOP, *recipe.BASE_PLACES, *recipe.NAMES, *recipe.SKILLS, *(x for v in recipe.SKILLS.values() for x in v),
+                *(lane for lane, *_ in recipe.LANES.values())}
+        for path in (DESERT, SNOW):
+            plan = recipe.load(path)
+            for row in (plan["map"], plan["base"], plan["upgrade"], plan["bank"], plan["prices"], *plan["ground"], *plan["characters"],
+                        *plan["enemies"].values(), *plan["regions"], *plan["grades"], *plan["rewards"]):
+                need |= set(row)
+        self.assertEqual(sorted(need - words), [])
+
     def test_all_reasons_at_once(self):
         with self.assertRaises(recipe.RecipeError) as e:
             design(change={"characters.0.unit": "Protoss Corsair", "enemies.chief.hp": 90000, "enemies.dog.armor": 300})

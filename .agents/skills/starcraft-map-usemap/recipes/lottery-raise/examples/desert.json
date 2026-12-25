@@ -84,7 +84,7 @@
   ],
   "lanes": {"infantry": "보병", "vehicle": "메카닉", "ship": "공중", "ground": "토스"},
 
-  "upgrade": {"price": 10, "step": 3, "seconds": 3, "levels": 32, "bonus": 0.092},
+  "upgrade": {"price": 20, "step": 2, "seconds": 0.4, "levels": 32, "bonus": 0.092},
   "bank": {"gold": 1000, "ore": 100, "bulk": [10000, 1100]},
   "prices": {"draw": 1000, "jump": 100, "gift": 500},
   "rewards": [
@@ -102,7 +102,7 @@
     "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 2700, "damage": 26, "armor": 18},
     "cobra": {"unit": "Zerg Hydralisk", "hp": 1400, "damage": 42, "armor": 12},
     "bandit": {"unit": "Jim Raynor (Marine)", "hp": 3800, "damage": 80, "armor": 42},
-    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 200, "armor": 220},
+    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 200, "armor": 230},
     "rhino": {"unit": "Zerg Ultralisk", "hp": 10800, "damage": 170, "armor": 150},
     "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 770, "armor": 250},
     "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 70},
