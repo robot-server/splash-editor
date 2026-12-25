@@ -69,16 +69,28 @@ GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 설계.j
 
 
 class Rejected(ValueError):
-    """기준에 못 미치는 설계. 까닭을 모두 모아 알린다."""
+    """기준에 못 미치는 설계. 까닭을 종류별로 모두 모아 알린다. reasons 는 목록이나 {종류: 목록}."""
 
     def __init__(self, reasons):
-        self.reasons = list(reasons)
-        super().__init__("이 설계로는 맵을 만들지 않습니다.\n" + "\n".join(f"  - {r}" for r in self.reasons))
+        groups = reasons if isinstance(reasons, dict) else {"": list(reasons)}
+        self.reasons = [r for rows in groups.values() for r in rows]
+        lines = ["이 설계로는 맵을 만들지 않습니다."]
+        for name, rows in groups.items():
+            lines += [f"[{name}]"] * bool(name and rows) + [f"  - {r}" for r in dict.fromkeys(rows)]
+        super().__init__("\n".join(lines))
 
 
 def load(path: str) -> dict:
+    def once(pairs):
+        # JSON 은 같은 이름을 두 번 적으면 말없이 뒤의 것만 남긴다
+        names = [k for k, _ in pairs]
+        twice = sorted({k for k in names if names.count(k) > 1})
+        if twice:
+            raise ValueError(f"{os.path.basename(path)}: 같은 칸을 두 번 적었습니다: {', '.join(twice)}. 능력치는 맵 전체에서 "
+                             "유닛 종류마다 하나뿐이라 뒤에 적은 값만 남습니다. 하나로 합치거나 다른 유닛을 쓰세요")
+        return dict(pairs)
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=once)
 
 
 def known_units() -> dict:
@@ -254,6 +266,24 @@ def parts(design: dict, stats: dict) -> list[str]:
             bad.append(f"{where}: hp 는 1~9999, armor 는 0~50 입니다")
     if bad:
         return bad
+    # 배·강화 건물처럼 원래 값을 쓰는 것이 겹치면 그 값이 설계 값을 덮어쓴다
+    ship, plain = design["ship"], {}
+    for key in ("unit", "flying", "chooser"):
+        plain[ship[key]] = f"ship.{key}"
+    plain[design["disk"]["unit"]] = "disk.unit"
+    for c in design["classes"]:
+        plain[c.get("beacon", "Terran Beacon")] = f"classes {c['id']}.beacon"
+        try:
+            labs = labs_of(stats, c)
+        except (ValueError, KeyError):
+            continue
+        for lab in labs:
+            plain[lab] = f"classes {c['id']} 의 강화 건물"
+    for name, where in plain.items():
+        if name not in stats:
+            bad.append(f"{where}: {name} 은 없는 유닛입니다")
+        elif name in seen:
+            bad.append(f"{seen[name]} 과 {where} 이 같은 유닛({name})입니다. 능력치는 종류마다 하나뿐이니 한쪽을 다른 것으로 바꾸세요")
     for c in design["classes"]:
         if len({stats[s["unit"]]["flyer"] for s in c["stages"]}) > 1:
             bad.append(f"직업 {c['id']}: 지상과 공중이 섞였습니다. 공중은 디스크를 못 집으니 한쪽으로 맞추세요")
@@ -318,10 +348,15 @@ def parts(design: dict, stats: dict) -> list[str]:
 
 
 def check(design: dict, stats: dict) -> None:
-    for test in (lambda: shape(design), lambda: core(design, stats), lambda: parts(design, stats)):
-        bad = test()
-        if bad:
-            raise Rejected(bad)
+    bad = shape(design)
+    if bad:
+        raise Rejected({"빠진 칸과 모르는 칸": bad})
+    names = [(where, s["unit"]) for where, s in fighters(design) if s["unit"] not in stats]
+    if names:
+        raise Rejected({"유닛": [f"{where}.unit: {name} 은 없는 유닛입니다. NOTES.md 의 유닛 표에서 고르세요" for where, name in names]})
+    found = {"원본의 핵심": core(design, stats), "유닛과 수치": parts(design, stats)}
+    if any(found.values()):
+        raise Rejected(found)
 
 
 def swap(design: dict, pairs: list[str]) -> None:

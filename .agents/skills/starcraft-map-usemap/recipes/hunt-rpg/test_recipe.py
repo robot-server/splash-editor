@@ -439,6 +439,32 @@ class Reject(unittest.TestCase):
         self.assertEqual(rules.fill("{a|이} {b|이} {a|으로} {c|으로}", a="질럿", b="히드라", c="저글링들"),
                          "질럿이 히드라가 질럿으로 저글링들로")
 
+    def test_one_unit_has_one_set_of_numbers(self):
+        self.bad(lambda d: d["ship"].update(flying="Norad II (Battlecruiser)"), "ship.flying")
+        self.bad(lambda d: d["buildings"].update({"Protoss Forge": {"hp": 500, "armor": 1}}), "강화 건물")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "twice.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"buildings": {"Zerg Lair": {"hp": 1500}, "Zerg Lair": {"hp": 12000}}}')
+            with self.assertRaisesRegex(ValueError, "Zerg Lair"):
+                D.load(path)
+
+    def test_stuck_between_steps(self):
+        run = lambda *minutes: ("이김", 0, type("R", (), {"cls": JUNGLE["classes"], "when": dict(zip(
+            ["진화 1", "진화 2", "진화 3", "디스크 1", "디스크 2", "디스크 3", "디스크 4"], [m * 60 for m in minutes]))}))
+        self.assertEqual(balance.steps(JUNGLE, [run(8, 18, 30, 40, 43, 46, 50)], 1)[0], [])
+        self.assertIn("막힙니다", " ".join(balance.steps(JUNGLE, [run(8, 18, 30, 75, 76, 77, 78)], 1)[0]))
+        self.assertIn("지나갑니다", " ".join(balance.steps(JUNGLE, [run(8, 9, 20, 30, 33, 36, 40)], 1)[0]))
+
+    def test_draft_shows_the_land(self):
+        design = copy.deepcopy(JUNGLE)
+        design["terrain"]["layers"] = []
+        with tempfile.TemporaryDirectory() as folder:
+            out, draft = (os.path.join(folder, n) for n in ("x.scx", "x-쓰지말것.scx"))
+            with self.assertRaises(D.Rejected):
+                recipe.build(out, design, STATS, measured=True, draft=draft)
+            self.assertEqual((os.path.exists(out), os.path.exists(draft)), (False, True))
+
     def judge(self, change, words):
         design = copy.deepcopy(JUNGLE)
         change(design)
@@ -494,7 +520,13 @@ class Maps(unittest.TestCase):
         info = recipe.build(path, copy.deepcopy(design), STATS, more, things, measured=True)
         cli = scmap.Cli(path)
         self.assertIn("통과", cli.run("roundtrip", path))
+        self.assertEqual(recipe.read_back(path, design, STATS), [])
         return cli, info
+
+    def test_read_back_sees_a_changed_number(self):
+        cli, _ = self.make(FROST)
+        cli.edit("unitdef", "set", cli.path, str(STATS["Protoss Nexus"]["id"]), "--hp", "12000")
+        self.assertIn("Protoss Nexus", " ".join(recipe.read_back(cli.path, FROST, STATS)))
 
     def test_every_word_comes_from_the_design(self):
         mark = lambda v: ({k: mark(x) for k, x in v.items()} if isinstance(v, dict)

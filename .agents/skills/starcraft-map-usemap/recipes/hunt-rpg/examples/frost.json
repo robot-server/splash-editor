@@ -74,11 +74,11 @@
     {"id": "gun", "pad": [59, 74], "lab": [51, 63], "stages": [
       {"unit": "Terran Marine", "hp": 560, "armor": 0, "damage": 26, "bonus": 1},
       {"unit": "Jim Raynor (Marine)", "hp": 850, "armor": 2, "damage": 40, "bonus": 3},
-      {"unit": "Samir Duran (Ghost)", "hp": 1500, "armor": 4, "damage": 190, "bonus": 13}]},
+      {"unit": "Samir Duran (Ghost)", "hp": 1500, "armor": 4, "damage": 320, "bonus": 15}]},
     {"id": "sniper", "pad": [69, 74], "lab": [77, 63], "stages": [
       {"unit": "Terran Ghost", "hp": 400, "armor": 0, "damage": 52, "bonus": 4},
       {"unit": "Sarah Kerrigan (Ghost)", "hp": 800, "armor": 1, "damage": 110, "bonus": 8},
-      {"unit": "Alexei Stukov (Ghost)", "hp": 1400, "armor": 3, "damage": 200, "bonus": 14}]},
+      {"unit": "Alexei Stukov (Ghost)", "hp": 1400, "armor": 3, "damage": 340, "bonus": 16}]},
     {"id": "rider", "pad": [74, 60], "lab": [74, 53], "stages": [
       {"unit": "Terran Vulture", "hp": 450, "armor": 0, "damage": 58, "bonus": 4},
       {"unit": "Jim Raynor (Vulture)", "hp": 900, "armor": 2, "damage": 110, "bonus": 8},

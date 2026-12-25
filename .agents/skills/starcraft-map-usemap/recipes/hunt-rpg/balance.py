@@ -24,7 +24,8 @@ SPEED = {"Zerg Zergling": 5.5, "Zerg Hydralisk": 3.7, "Zerg Ultralisk": 5.1, "Pr
 FACTOR = {0: (1, 1, 1), 1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1), 4: (1, 1, 1)}      # 폭발·진동·일반
 LIMIT = 150 * 60              # 이만큼 지나도 안 끝나면 못 깬 것으로 친다
 # 기준. 근거는 NOTES.md 의 "최소 품질" 에 있다
-PASS = {"win": .75, "minutes": (15, 75), "rush": .25, "slower": 1.15}
+PASS = {"win": .75, "minutes": (15, 75), "rush": .25, "slower": 1.15,
+        "step": (3, 25), "stuck": 40}      # 단계 사이의 보통 시간, 한 판이라도 넘으면 안 되는 시간
 
 
 class Fighter:
@@ -379,6 +380,8 @@ class Run:
             else:
                 base, raze = self.pick()
                 self.visit(base, .38, raze)
+            for k in range(1, 1 + max(self.stage(i) for i in range(self.n))):
+                self.when.setdefault(f"진화 {k}", self.t)
             if any(self.alive):
                 self.home(base)
             self.log.append((round(self.t / 60, 1), base.id, [round(x) for x in self.xp],
@@ -414,6 +417,38 @@ def cost(rows):
     return sum(r[1] for r in rows) / max(.5, sum(r[0] == "이김" for r in rows))
 
 
+def steps(design, rows, heads):
+    """진화와 디스크 사이의 시간. 한 곳에서 오래 막히거나 휙 지나가면 알린다. (문제, 숫자 줄)"""
+    bad, table = [], {}
+    low, high = PASS["step"]
+    names = [f"진화 {k}" for k in range(1, len(design["growth"]["evolve"]) + 1)]
+    names += [f"디스크 {k}" for k in range(1, len(design["disks"]) + 1)]
+    slow = {}
+    for how, _, run in rows:
+        if how != "이김":
+            continue
+        marks = sorted((t, names.index(k), k) for k, t in run.when.items())
+        before = 0.0
+        for t, _, name in marks:
+            gap = (t - before) / 60
+            table.setdefault(name, []).append(gap)
+            if gap > PASS["stuck"]:
+                slow.setdefault(name, []).append(f"{run.cls[0]['id']} {gap:.0f}분")
+            before = t
+    middle = {k: statistics.median(table[k]) for k in names if k in table}
+    for name, gap in middle.items():
+        fix = ("growth.evolve 의 그 점수를" if name.startswith("진화")
+               else "디스크 기지의 spawn.cap 과 buildings 의 hp·damage 를")
+        if gap > high:
+            bad.append(f"{heads}인: '{name}' 까지 보통 {gap:.0f}분 막힙니다(기준 {high}분). {fix} 낮추세요")
+        elif name.startswith("진화") and gap < low:
+            bad.append(f"{heads}인: '{name}' 까지 {gap:.0f}분 만에 지나갑니다(기준 {low}분). {fix} 올리세요")
+    for name, who in slow.items():
+        bad.append(f"{heads}인: '{name}' 앞에서 {', '.join(who)} 막힙니다(한 판이라도 {PASS['stuck']}분을 넘으면 안 됩니다). 그 직업의 그 무렵 "
+                   "단계(classes[].stages)의 damage·bonus 를 올리세요. 진동형 무기는 건물에 4분의 1만 들어갑니다")
+    return bad, f"{heads}인 단계 사이(분): " + ", ".join(f"{k} {v:.0f}" for k, v in middle.items())
+
+
 def judge(design, stats) -> tuple[list[str], list[str]]:
     """(문제, 숫자 줄). 문제가 하나라도 있으면 맵을 내보내지 않는다."""
     bad, lines, kinds = [], [], len(design["classes"])
@@ -427,20 +462,24 @@ def judge(design, stats) -> tuple[list[str], list[str]]:
         if rate(rows) < PASS["win"]:
             bad.append(f"{heads}인이 {len(rows)}판 중 {round(rate(rows) * len(rows))}판만 이깁니다"
                        + (f"(못 이긴 직업: {', '.join(lost)})" if heads == 1 else "")
-                       + ". 적의 피해나 수(spawn.cap)를 줄이거나 직업의 체력·피해를 올리세요")
+                       + ". foes 의 damage 나 bases[].spawn[].cap 을 줄이거나 그 직업 stages 의 hp·damage 를 올리세요")
         elif pace(rows) < low:
-            bad.append(f"{heads}인이 {pace(rows):.0f}분 만에 끝납니다. {low}분은 넘게, 적과 건물의 체력이나 진화 점수를 올리세요")
+            bad.append(f"{heads}인이 {pace(rows):.0f}분 만에 끝납니다. {low}분은 넘게, foes·buildings 의 hp 나 growth.evolve 를 올리세요")
         elif pace(rows) > high:
-            bad.append(f"{heads}인이 {pace(rows):.0f}분 걸립니다. {high}분 안에 끝나게 진화 점수나 건물 체력을 낮추세요")
+            bad.append(f"{heads}인이 {pace(rows):.0f}분 걸립니다. {high}분 안에 끝나게 growth.evolve 나 buildings 의 hp 를 낮추세요")
+        if rate(rows) >= PASS["win"]:
+            more, line = steps(design, rows, heads)
+            bad += more
+            lines.append(line)
     tries = min(4, kinds)
     rows = [r for h in {1, design["players"]} for r in series(design, stats, h, "돌격", tries)]
     lines.append(f"물러나지 않고 디스크부터: 이김 {sum(r[0] == '이김' for r in rows)}/{len(rows)}")
     if rate(rows) > PASS["rush"]:
-        bad.append("물러나지 않고 디스크부터 쳐도 이깁니다. 디스크 기지의 적이나 포탑을 세게 하세요")
-    for plan, advice in (("공격만", "적의 피해를 올려 방어도 필요하게 하세요"),
-                         ("방어만", "적과 건물의 체력을 올려 공격도 필요하게 하세요"),
-                         ("강화없이", "강화 한 번의 몫(bonus)이나 진화 점수를 올리세요"),
-                         ("배만", "습격을 줄이세요")):
+        bad.append("물러나지 않고 디스크부터 쳐도 이깁니다. 디스크 기지의 spawn.cap 이나 buildings 의 damage 를 올리세요")
+    for plan, advice in (("공격만", "foes 의 damage 를 올리거나 stages 의 bonus 를 줄이세요"),
+                         ("방어만", "foes·buildings 의 hp 나 stages 의 bonus 를 올리세요"),
+                         ("강화없이", "stages 의 bonus 나 growth.evolve 를 올리세요"),
+                         ("배만", "raid.every 를 늘리거나 bases[].raid 를 줄이세요")):
         rows = [r for h in {1, min(2, design["players"])} for r in series(design, stats, h, plan, kinds)]
         same = [r for h in {1, min(2, design["players"])} for r in mine[h]]
         slow = cost(rows) / cost(same)

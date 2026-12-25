@@ -69,7 +69,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
     boxes["arrive"] = box(ship["from"], 4)
     for c in design["classes"]:
         yard.reserve(c["pad"][0] - 1, c["pad"][1] - 1, 3, 3)
-    spot = attempt("배", lambda: yard.near(ship["unit"], terrain.spiral(ship["at"], 3)))
+    spot = attempt("ship.at", lambda: yard.near(ship["unit"], terrain.spiral(ship["at"], 3)))
     if spot:
         boxes["wreck"] = (spot[0] - 48, spot[1] - 48, spot[0] + 48, spot[1] + 48)
     labs = {}
@@ -80,7 +80,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
             if any(n in D.POWERED for n in names):
                 put.append(("Protoss Pylon", *yard.near("Protoss Pylon", terrain.spiral(c["lab"], 5))))
             labs[c["id"]] = put
-        attempt(f"직업 {c['id']}", place)
+        attempt(f"classes {c['id']}.lab {c['lab']}", place)
         x, y = c["pad"]
         away = math.atan2(y - ship["at"][1], x - ship["at"][0])
         look = (x + round(2.2 * math.cos(away)), y + round(2.2 * math.sin(away)))
@@ -99,7 +99,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
     for g in ship["guards"]:
         for at in g["at"]:
             if D.fixed(stats, g["unit"]):
-                spot = attempt("수비대", lambda: yard.near(g["unit"], terrain.spiral(at, 3)))
+                spot = attempt(f"ship.guards {at}", lambda: yard.near(g["unit"], terrain.spiral(at, 3)))
                 if spot:
                     units.append((g["unit"], *spot, SHIP, False))
             else:
@@ -133,7 +133,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
                     if design["buildings"][name].get("damage") or name in D.DETECT:
                         guns.append((b["id"], name, x, y, least or 1))
             return put
-        put = attempt(f"기지 {b['id']}", settle_base) or []
+        put = attempt(f"bases {b['id']}.buildings", settle_base) or []
         units += [(n, x, y, FOE, False) for n, x, y in put]
     if bad:
         raise Rejected(bad)
@@ -143,13 +143,13 @@ def layout(design: dict, stats: dict, cli) -> dict:
     full = terrain.reach_map(grid, start, yard.blocks, BODY)
     area = terrain.reach_map(grid, start, ours, BODY)
     for n, d in enumerate(design["disks"], 1):
-        spot = attempt(f"디스크 {n}", lambda: terrain.settle(area, d["at"], 2, 4))
+        spot = attempt(f"disks[{n - 1}].at", lambda: terrain.settle(area, d["at"], 2, 4))
         if spot:
             boxes[f"disk {n}"] = boxes[f"air {n}"] = box(spot, 2)
             high_flags[f"disk {n}"] = rules.AIRLESS
             units.append((design["disk"]["unit"], *centre(spot), KEEP, True))
     for b in design["bases"]:
-        spot = attempt(f"기지 {b['id']} 에서 적이 나올 자리(배까지 걸어 나올 길이 있는 곳)",
+        spot = attempt(f"bases {b['id']}.at: 적이 나올 자리(배까지 걸어 나올 길이 있는 곳). terrain 의 막는 층이 길을 끊었는지 보세요",
                        lambda: terrain.settle(full, (b["at"][0], b["at"][1] + 4), 3, b["radius"]))
         if spot:
             boxes[f"spawn {b['id']}"] = box(spot, 4)
@@ -207,7 +207,7 @@ def dash(design: dict, stats: dict, plan: dict) -> list[str]:
             left = max(0, h.hp + h.sh)
             if left > 0:
                 bad.append(f"디스크 {n}: {c['id']} 직업이 처음 몸으로 달려가도 체력이 {left * 100 / whole:.0f}% 남습니다. "
-                           "디스크 둘레에 때리는 건물을 더 놓거나 피해를 올리세요")
+                           "bases[].buildings 의 포탑을 길이 닿는 쪽(셋째 칸 좌표)으로 옮기거나 더 놓거나, buildings 의 damage 를 올리세요")
     return bad
 
 
@@ -227,6 +227,37 @@ def watched(design: dict, stats: dict, plan: dict) -> list[str]:
 
 # --- CHK ---
 
+def sections(raw: bytes) -> dict[bytes, int]:
+    """CHK 구역 이름 -> 내용이 시작하는 자리."""
+    at, where = 0, {}
+    while at + 8 <= len(raw):
+        where[bytes(raw[at:at + 4])] = at + 8
+        at += 8 + struct.unpack_from("<I", raw, at + 4)[0]
+    return where
+
+
+def read_back(path: str, design: dict, stats: dict) -> list[str]:
+    """만든 맵을 다시 읽어 설계와 다른 능력치를 적는다. 모의는 설계 값으로 재므로 다르면 모의가 헛것이다."""
+    with tempfile.TemporaryDirectory() as folder:
+        chk = os.path.join(folder, "a.chk")
+        scmap.Cli(path).run("chk", path, chk)
+        with open(chk, "rb") as f:
+            raw = f.read()
+    bad, pos = [], sections(raw)[b"UNIx"]
+    short = lambda at: struct.unpack_from("<H", raw, pos + at)[0]
+    for where, spec in D.fighters(design):
+        name, n, up = spec["unit"], stats[spec["unit"]]["id"], spec.get("bonus", 0)
+        shield = spec.get("shields", 0)
+        have = {"기본값 사용": raw[pos + n], "hp + shields": struct.unpack_from("<I", raw, pos + 228 + 4 * n)[0] / 256 + short(228 * 5 + 2 * n),
+                "armor": raw[pos + 228 * 7 + n]}
+        want = {"기본값 사용": 0, "hp + shields": spec["hp"] + shield, "armor": spec["armor"]}
+        for w in D.weapons(stats, name):
+            have["damage"], want["damage"] = short(228 * 16 + 2 * w) + START_LEVEL * up, spec["damage"]
+            have["bonus"], want["bonus"] = short(228 * 16 + 260 + 2 * w), up
+            bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("damage", "bonus") if have[k] != want[k]]
+        bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("기본값 사용", "hp + shields", "armor") if have[k] != want[k]]
+    return bad
+
 def techs(design: dict) -> set[int]:
     """여는 기술: 나오는 유닛이 연구 없이 쓰는 것."""
     return {t for c in design["classes"] for s in c["stages"] for t in D.FREE_TECH.get(s["unit"], [])}
@@ -243,11 +274,7 @@ def patch(cli, design: dict, stats: dict, damage: dict) -> None:
         cli.run("chk", cli.path, chk)
         with open(chk, "rb") as f:
             raw = bytearray(f.read())
-        at, where = 0, {}
-        while at + 8 <= len(raw):
-            size = struct.unpack_from("<I", raw, at + 4)[0]
-            where[bytes(raw[at:at + 4])] = at + 8
-            at += 8 + size
+        where = sections(raw)
         pos = where[b"PUNI"]
         raw[pos:pos + 2964] = bytes(2964)
         raw[pos + 2964:pos + 2964 + 2736] = b"\1" * 2736
@@ -323,27 +350,42 @@ def set_units(cli, design: dict, stats: dict) -> None:
 # --- 조립 ---
 
 def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_objects: dict | None = None,
-          measured: bool = False, say=lambda line: None) -> dict:
-    """설계를 재고 맵을 만든다. measured 는 난이도를 이미 잰 설계일 때만 켠다."""
+          measured: bool = False, say=lambda line: None, draft: str | None = None) -> dict:
+    """설계를 재고 맵을 만든다. measured 는 난이도를 이미 잰 설계일 때만 켠다.
+
+    draft 를 주면 자리나 지형이나 난이도로 거절될 때 지형만 그 경로에 남긴다. 놀 수 있는 맵이 아니다.
+    """
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
     extra = extra_objects or {}
     D.check(design, stats)
+    found = {}
     if not measured:
-        bad, lines = balance.judge(design, stats)
+        found["난이도"], lines = balance.judge(design, stats)
         for line in lines:
             say(line)
-        if bad:
-            raise Rejected(bad)
     tmp, n, ship = out + ".part.scx", design["players"], design["ship"]
     try:
         (wide, high), ground = design["size"], design["terrain"]
         cli = scmap.new_map(tmp, wide, high, ground["tileset"], terrain=ground["base"], melee=False)
         terrain.draw(cli, design)
-        plan = layout(design, stats, cli)
-        bad = terrain.looks(design, cli, plan["area"], plan["busy"])
-        if bad:
-            raise Rejected(bad)
+        # 한 가지에서 걸려도 나머지를 마저 재어 한 번에 알린다
+        try:
+            plan = layout(design, stats, cli)
+        except Rejected as e:
+            plan, found["자리"] = None, e.reasons
+        area = plan["area"] if plan else terrain.reach_map(scmap.walk_grid(cli, ground["tileset"], 0, 0, wide, high), tuple(ship["start"]), (), BODY)
+        busy = plan["busy"] if plan else {(x, y) for b in design["bases"] for x in range(b["at"][0] - 3, b["at"][0] + 4)
+                                          for y in range(b["at"][1] - 3, b["at"][1] + 4)}
+        found["지형"] = terrain.looks(design, cli, area, busy) if area else ["terrain: 시작 자리(ship.start)에 설 수 없습니다"]
+        if any(found.values()):
+            if draft:
+                cli.set_map_name("쓰면 안 되는 맵 (지형만)", "설계가 거절됐습니다. 지형을 보는 용도입니다")
+                sx, sy = ship["start"]
+                put = plan["units"] if plan else [(b["nest"], b["at"][0] * 32, b["at"][1] * 32, FOE, False) for b in design["bases"]]
+                terrain.paste(cli, [f"unit {x} {y} {stats[u]['id']} {p - 1} 100 100 100 0 0 0 -1 nydus" for u, x, y, p, _ in put])
+                os.replace(tmp, draft)
+            raise Rejected(found)
         terrain.decorate(cli, design, plan["busy"], want=ground.get("doodads", 500))
         base, text = rules.common(design), design["text"]
         cli.set_map_name(fill(text["title"], **base), fill(text["description"], **base).replace("\n", "\r\n"))
@@ -367,6 +409,9 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         slot = rules.slots(design, taken)
         cli.apply_triggers(rules.triggers(design, stats, slot, extra_triggers, taken))
         cli.apply_briefing(rules.briefing(design))
+        bad = read_back(tmp, design, stats)
+        if bad:
+            raise Rejected({"저장한 맵이 설계와 다름": bad})
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
@@ -383,6 +428,7 @@ def main(argv=None) -> int:
     ap.add_argument("--extra-triggers", help="골격 트리거 뒤에 붙일 트리거 글 파일")
     ap.add_argument("--extra-objects", help="더할 로케이션과 유닛 (NOTES.md 의 '더 얹을 때')")
     ap.add_argument("--check", action="store_true", help="기준에 맞는지 재기만 하고 맵은 만들지 않는다")
+    ap.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 '<이름>-쓰지말것.scx' 를 남긴다")
     ap.add_argument("--show-names", action="store_true", help="추가 트리거에서 쓸 값 이름과 빈 칸을 보인다")
     args = ap.parse_args(argv)
     if not args.design:
@@ -413,7 +459,15 @@ def main(argv=None) -> int:
             return 0
         if not args.out:
             ap.error("만들 맵 경로가 필요합니다")
-        build(args.out, design, stats, extra, things, say=print)
+        draft = re.sub(r"\.scx$", "-쓰지말것.scx", args.out) if args.draft else None
+        if draft and os.path.exists(draft):
+            os.unlink(draft)
+        try:
+            build(args.out, design, stats, extra, things, say=print, draft=draft)
+        except Rejected:
+            if draft and os.path.exists(draft):
+                print(f"지형만 남겼습니다(쓰면 안 되는 맵): {draft}", file=sys.stderr)
+            raise
     except (ValueError, KeyError, CliError) as e:
         print(f"실패: {e if not isinstance(e, KeyError) else f'설계에 {e} 가 없습니다'}", file=sys.stderr)
         return 1

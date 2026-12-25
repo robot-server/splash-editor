@@ -253,10 +253,10 @@ def looks(design, cli, area, busy):
     total, bad = wide * high, []
     real = [k for k, n in count.items() if k and n >= total * .015]
     if len(real) < 4:
-        bad.append(f"지형 종류가 {len(real)}가지뿐입니다. 바닥 무늬나 막는 땅을 더해 4가지 이상으로 하세요")
+        bad.append(f"terrain.layers: 지형 종류가 {len(real)}가지뿐입니다. 바닥 무늬나 막는 땅을 더해 4가지 이상으로 하세요")
     walked = len({(x // 4, y // 4) for x, y in area})
     if not .22 <= walked / total <= .85:
-        bad.append(f"걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 22~85% 로 맞추세요")
+        bad.append(f"terrain.layers: 걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 22~85% 로 맞추세요")
     # 어디를 봐도 똑같은 바닥만 보이는 곳: 지형 경계나 건물에서 가장 먼 칸
     far = [[None] * wide for _ in range(high)]
     line = deque()
@@ -275,7 +275,7 @@ def looks(design, cli, area, busy):
                 line.append((x + i, y + j))
     worst = max((far[y][x] or 0, (x, y)) for x, y in {(x // 4, y // 4) for x, y in area})
     if worst[0] > 11:
-        bad.append(f"{worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 기지를 더하세요")
+        bad.append(f"terrain.layers: {worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 기지를 더하세요")
     return bad
 
 
