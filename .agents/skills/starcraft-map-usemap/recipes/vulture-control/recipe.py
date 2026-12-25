@@ -135,6 +135,24 @@ def values(d: dict) -> dict:
     return {"reward": d["reward"], "stages": len(d["stages"]), "players": d["players"]}
 
 
+# 숫자는 끝자리 읽는 소리로 조사를 고른다. 받침 있음: 0(영·십·백·천·만) 1 3 6 7 8, 그 가운데 ㄹ 받침: 1 7 8
+JOSA = {j: pair for pair in (("을", "를"), ("이", "가"), ("은", "는"), ("과", "와"), ("으로", "로")) for j in pair}
+
+
+def josa(text: str) -> str:
+    """숫자 바로 뒤의 조사를 소리에 맞춘다. 사이에 낀 색 글자는 그대로 둔다. "1이나" 처럼 이어지는 말은 안 건드린다."""
+    def pick(m):
+        with_, without = JOSA[m[3]]
+        closed = m[1] in ("036" if with_ == "으로" else "013678")
+        return m[1] + m[2] + (with_ if closed else without)
+    return re.sub(r"(\d)([\x01-\x1f]*)(으로|[을를이가은는과와로])(?![가-힣])", pick, text)
+
+
+def fill(text: str, **kw) -> str:
+    """자리표에 값을 넣고 숫자 뒤 조사를 맞춘다. 맵에 들어가는 글은 모두 여기를 지난다."""
+    return josa(text.format(**kw))
+
+
 # --- 트리거 ---
 
 def triggers(d: dict, slots: dict) -> str:
@@ -150,7 +168,7 @@ def triggers(d: dict, slots: dict) -> str:
         return f'Set Deaths("{SYSTEM}", "{slots[name]}", {how}, {n})'
 
     def say(line, **kw):
-        return f'Display Text Message(Always Display, "{esc(line.format(**{**fixed, **kw}))}")'
+        return f'Display Text Message(Always Display, "{esc(fill(line, **{**fixed, **kw}))}")'
 
     at = lambda n: var("phase", "Exactly", n)
     out = []
@@ -160,7 +178,7 @@ def triggers(d: dict, slots: dict) -> str:
         out.append(trig([p], ["Always()"],
                         [f'Set Alliance Status("{q}", Allied Victory)' for q in people if q != p]
                         + ['Run AI Script("+Vi7")',
-                           f'Set Mission Objectives("{esc(text["objectives"].format(**fixed))}")',
+                           f'Set Mission Objectives("{esc(fill(text["objectives"], **fixed))}")',
                            say(text["intro"])], keep=False))
 
     # 사람 쪽. 실제로 들어온 사람의 트리거만 돌므로 빈자리는 따로 치우지 않아도 된다.
@@ -178,7 +196,8 @@ def triggers(d: dict, slots: dict) -> str:
                         [f'Move Unit("Current Player", "{plan.FACILITY}", All, "arena", "shop{i}")']))
     for n, stage in enumerate(d["stages"], 1):
         out.append(trig(people, [at(SPAWN), var("stage", "Exactly", n)],
-                        [say(text["stage_line"], number=n, title=stage["title"], tip=stage["tip"])]))
+                        [say(text["stage_line"], number=n, title=fill(stage["title"], **fixed),
+                             tip=fill(stage["tip"], **fixed))]))
     out.append(trig(people, [at(WON)], [say(text["victory"]), "Victory()"], keep=False))
     out.append(trig(people, [at(LOST)], [say(text["failed"]), "Defeat()"], keep=False))
 
@@ -270,12 +289,12 @@ def check_extra(extra: dict, d: dict, stats: dict) -> None:
 
 def briefing(d: dict) -> str:
     who = 'Briefing("All players"){\n'
-    goal = esc(d["text"]["objectives"].format(**values(d)))
+    goal = esc(fill(d["text"]["objectives"], **values(d)))
     out = [f'{who}\tMission Objectives("{goal}");\n}}']
     body = [f'\tShow Portrait("{d["roles"]["player"]["unit"]}", 0);\n']
     for line in d["text"]["briefing"]:
         # 글자 수만큼 읽을 시간을 준다. 글보다 조금 길게 쉬어 다음 글과 겹치지 않는다.
-        line = line.format(**values(d))
+        line = fill(line, **values(d))
         ms = 3000 + 90 * len(line)
         body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
     out.append(who + "".join(body) + "}")
@@ -445,10 +464,11 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None) -> dict:
         cli = scmap.new_map(tmp, *d["size"], d["tileset"], melee=False)
         lock_everything(cli)                    # 맵이 작을 때 먼저 한다. 수백 번 쓰기 때문이다
         lay_terrain(cli, d, grid)
-        cli.set_map_name(text["title"], text["description"].format(**values(d)).replace("\n", "\r\n"))
+        cli.set_map_name(fill(text["title"], **values(d)),
+                         fill(text["description"], **values(d)).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [8], "terran", "zerg")
         for f, key in ((1, "players"), (2, "foes")):
-            cli.edit("force", "set", tmp, str(f), "--name", text["forces"][key])
+            cli.edit("force", "set", tmp, str(f), "--name", fill(text["forces"][key], **values(d)))
         for name, box in (("arena", region), *rooms(d).items(),
                           *extra["locations"]):
             cli.edit("location", "add", tmp, *tiles_to_px(box), "--name", name)
@@ -463,7 +483,7 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None) -> dict:
                                  ("build_time", "--build-time")):
                     args += [opt, str(row[key])]
             if role in text.get("unit_names", {}):
-                args += ["--name", text["unit_names"][role]]
+                args += ["--name", fill(text["unit_names"][role], **values(d))]
             if args:
                 cli.edit("unitdef", "set", tmp, str(ids[role]), *args)
         cli.edit("unitdef", "sync-weapons", tmp, cli.install)

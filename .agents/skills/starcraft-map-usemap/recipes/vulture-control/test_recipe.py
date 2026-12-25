@@ -407,6 +407,34 @@ class Balance(unittest.TestCase):
         self.assertEqual(balance.rate([(1.,)], 2), 0.)                               # 도중에 멈췄다
 
 
+class Josa(unittest.TestCase):
+    """숫자 뒤 조사가 읽는 소리에 맞는지."""
+    # 수: (을/를, 이/가, 은/는, 과/와, 으로/로)
+    CLOSED, RIEUL, OPEN = ("을", "이", "은", "과", "으로"), ("을", "이", "은", "과", "로"), ("를", "가", "는", "와", "로")
+    WANT = {0: CLOSED, 1: RIEUL, 2: OPEN, 3: CLOSED, 4: OPEN, 5: OPEN, 6: CLOSED, 7: RIEUL, 8: RIEUL, 9: OPEN,
+            10: CLOSED, 100: CLOSED, 1000: CLOSED, 10000: CLOSED,
+            11: RIEUL, 12: OPEN, 20: CLOSED, 102: OPEN, 1500: CLOSED, 2008: RIEUL}
+
+    def test_after_numbers(self):
+        for n, want in self.WANT.items():
+            for k, right in enumerate(want):
+                for wrote in {self.CLOSED[k], self.OPEN[k]}:         # 어느 쪽으로 적어도 맞는 쪽이 나온다
+                    self.assertEqual(recipe.fill("미네랄 {reward}" + wrote + " 받아", reward=n), f"미네랄 {n}{right} 받아")
+
+    def test_what_is_left_alone(self):
+        for text in ("1이나 2", "3단계를 깨면", "2이다", "벌처를 2대로", "1~4인", "적은 5마리"):
+            self.assertEqual(recipe.josa(text), text)
+        self.assertEqual(recipe.josa("\x042\x02을."), "\x042\x02를.")
+
+    def test_every_line_of_the_map(self):
+        """미네랄이 1이든 2든 트리거와 브리핑 어디에도 틀린 조사가 없다."""
+        for d in (FIELD, CANYON):
+            for reward in (1, 2):
+                d = dict(copy.deepcopy(d), reward=reward)
+                for text in (recipe.triggers(d, SLOTS), recipe.briefing(d)):
+                    self.assertIsNone(re.search(r"2(을|이|은|과|으로)(?![가-힣])|1(를|가|는|와|으로)(?![가-힣])", text))
+
+
 class Units(unittest.TestCase):
     def swap(self, **units):
         d = copy.deepcopy(FIELD)
