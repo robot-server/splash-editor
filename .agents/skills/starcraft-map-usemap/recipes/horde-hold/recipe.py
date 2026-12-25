@@ -7,10 +7,12 @@
 SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다.
 """
 import argparse
+import collections
 import contextlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -46,13 +48,39 @@ FIELDS = {"concept", "worries", "difficulty", "foe", "hordes", "stages", "money"
           "land", "text"}
 
 
+# 설계의 숫자 칸: (가장 작은 값, 가장 큰 값, 빼면 쓰는 값. None 이면 꼭 적는다)
+DEFENCE = {"hp": (1, 60000, None), "armor": (0, 100, 0)}
+PRICE = {"minerals": (0, 60000, None), "seconds": (1, 2500, None)}
+GUN = {"damage": (1, 60000, None), "bonus": (0, 60000, None)}
+MONEY = {"start": (0, 100000, None), "per_kill": (0, 1000, None), "first_wait": (0, 300, None)}
+STAGE = {"waves": (1, 20, None), "next_when": (0, 1.5, None), "boss": (0, 60, 0), "escort": (0, 60, 0)}
+FOE_ROLE = {"hp": (1, 60000, None), "dps": (.1, 60000, None), "armor": (0, 100, 0)}
+UPGRADE = {"levels": (1, 3, None), "minerals": (0, 60000, None), "more": (0, 60000, None), "seconds": (1, 2500, None)}
+LAND = {"size", "tileset", "front", "seed", "bases", "nests", "features", "dress"}
+WHOLE = {"hp", "armor", "minerals", "damage", "bonus", "waves", "boss", "escort", "levels", "more", "start", "per_kill"}
+
+
 class RecipeError(Exception):
     pass
 
 
+def once(pairs):
+    """같은 이름을 두 번 적으면 JSON 은 마지막 값만 남긴다. 조용히 바뀌지 않게 거절한다."""
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise RecipeError(f"설계에 '{key}' 를 두 번 적었습니다. 유닛의 능력치는 맵에 종류마다 하나뿐이라 마지막 값만 남습니다. 하나만 적으세요.")
+        out[key] = value
+    return out
+
+
 def load(name):
-    with open(name if os.path.isabs(name) else os.path.join(HERE, "data", name), encoding="utf-8") as f:
-        return json.load(f)
+    path = name if os.path.isabs(name) else os.path.join(HERE, "data", name)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f, object_pairs_hook=once)
+    except json.JSONDecodeError as e:
+        raise RecipeError(f"{os.path.basename(path)} 를 읽지 못했습니다: {e.lineno}번째 줄 {e.colno}번째 글자 근처의 문법을 보세요.") from None
 
 
 def particle(word, pair):
@@ -95,12 +123,93 @@ class Plan:
         for name in extra:
             with open(name, encoding="utf-8") as f:
                 self.more_triggers.append(f.read().strip())
+        self._format()
         self.kit, self.upgrades, self.text = d["kit"], d["upgrades"], d["text"]
         self.level = level or d["difficulty"]
+        self.hordes = d["hordes"] if hordes is None else hordes
+        if not isinstance(self.hordes, int) or not HORDE_RANGE[0] <= self.hordes <= HORDE_RANGE[1]:
+            raise RecipeError(f"hordes(부대 수)는 {HORDE_RANGE[0]}~{HORDE_RANGE[1]} 이어야 합니다.")
+        self.stages = d["stages"]
         if self.level not in balance.TARGET:
             raise RecipeError("difficulty 는 " + ", ".join(balance.TARGET) + " 가운데 하나입니다.")
-        self._texts()
-        self.roles = {}
+        self.roles, self.land = {}, None
+        self._all(self._texts, self._stages, self._land, lambda: self._foes(unit, boss, escort))
+        self.seats = range(1, self.land.seats + 1)
+        self.sites = self.measured = None
+        self._all(self._kit, self._check)
+        self.set_strength(1.0)
+
+    def _all(self, *steps):
+        """서로 상관없는 검사를 모두 돌려, 한 문제가 다른 문제를 가리지 않게 한꺼번에 알린다."""
+        faults = []
+        for step in steps:
+            try:
+                step()
+            except RecipeError as e:
+                faults.append(str(e))
+        if len(faults) > 1:
+            raise RecipeError("고칠 곳이 여럿입니다.\n- " + "\n- ".join(faults))
+        if faults:
+            raise RecipeError(faults[0])
+
+    def _format(self):
+        """칸의 이름과 숫자의 폭을 본다. 어느 칸인지 모두 모아 알린다."""
+        d, faults = self.design, []
+
+        def numbers(where, row, spec, others=()):
+            if not isinstance(row, dict):
+                faults.append(f"{where}: 이름과 값의 묶음이어야 합니다")
+                return
+            faults.extend(f"{where}.{k}: 모르는 칸입니다" for k in row if k not in spec and k not in others)
+            for key, (low, high, usual) in spec.items():
+                value = row.get(key, usual)
+                if value is None:
+                    faults.append(f"{where}.{key}: 빠졌습니다({low}~{high})")
+                elif isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high \
+                        or key in WHOLE and value != int(value):
+                    faults.append(f"{where}.{key}: {low}~{high} 의 {'정수' if key in WHOLE else '수'}여야 합니다(지금 {value})")
+        for role, row in d["foe"].items():
+            if role not in ("main", "boss", "escort"):
+                faults.append(f"foe.{role}: 모르는 역할입니다(main, boss, escort)")
+            numbers(f"foe.{role}", row, FOE_ROLE, ("unit", "label"))
+        for i, row in enumerate(d["stages"], 1):
+            numbers(f"stages 의 {i}번째", row, STAGE, ("size", "say"))
+            size = row.get("size")
+            if not isinstance(size, list) or len(size) != 2 or not all(isinstance(v, (int, float)) and v > 0 for v in size):
+                faults.append(f"stages 의 {i}번째.size: [첫 무리, 마지막 무리] 의 크기 비율 두 개여야 합니다")
+        numbers("money", d["money"], MONEY)
+        tank = "Terran Siege Tank (Tank Mode)"
+        for name, row in d["kit"].items():
+            fights = name in self.rules["fighters"]
+            made = fights or name in self.rules["support"] or name in ("Terran SCV", "Terran Bunker", "Terran Machine Shop")
+            numbers(f"kit.{name}", row, {**DEFENCE, **(PRICE if made else {}), **(GUN if fights else {})}, ("siege",) if name == tank else ())
+            siege = row.get("siege", [1, 0]) if name != tank else row.get("siege")
+            if not isinstance(siege, list) or len(siege) != 2 or not all(isinstance(v, int) and 0 <= v <= 60000 for v in siege):
+                faults.append(f"kit.{name}.siege: [시즈모드 피해, 업그레이드당 늘어나는 피해] 두 정수여야 합니다")
+        for key, row in d["upgrades"].items():
+            numbers(f"upgrades.{key}", row, UPGRADE)
+        faults += [f"base.{k}: 모르는 칸입니다" for k in d["base"] if k not in ("buildings", "start")]
+        faults += [f"base.{k}: 빠졌습니다" for k in ("buildings", "start") if k not in d["base"]]
+        faults += [f"base.start.{n}: kit 에 없는 유닛이거나 0~30 의 정수가 아닙니다" for n, count in d["base"].get("start", {}).items()
+                   if n not in d["kit"] or not isinstance(count, int) or not 0 <= count <= 30]
+        for i, row in enumerate(d["base"].get("buildings", []), 1):
+            if not isinstance(row, list) or len(row) != 3 or row[0] not in self.ids or not all(isinstance(v, (int, float)) for v in row[1:]):
+                faults.append(f"base.buildings 의 {i}번째: [건물 영문 이름, 옆, 앞] 이어야 합니다(지금 {row})")
+        faults += [f"land.{k}: 모르는 칸입니다" for k in d["land"] if k not in LAND]
+        faults += [f"land.{k}: 빠졌습니다" for k in LAND - {"seed", "dress"} if k not in d["land"]]
+        if faults:
+            raise RecipeError("설계의 칸을 고치세요. 칸의 뜻은 NOTES.md 의 '설계 파일 형식' 에 있습니다.\n- " + "\n- ".join(faults))
+
+    def _land(self):
+        try:
+            self.land = land.Land(self.design["land"])
+        except land.LandError as e:
+            raise RecipeError("land: " + str(e)) from None
+        except (KeyError, TypeError, ValueError) as e:
+            raise RecipeError(f"land 의 꼴이 다릅니다({type(e).__name__}: {e}). bases·nests 는 [x, y] 의 목록, features 는 kind·line·width 입니다.") from None
+
+    def _foes(self, unit, boss, escort):
+        d = self.design
         for role, word in (("main", unit), ("boss", boss), ("escort", escort)):
             spec = d["foe"].get(role)
             if spec is None:
@@ -112,24 +221,9 @@ class Plan:
             row = self.find(word or spec["unit"])
             label = spec.get("label") if not word else None
             self.roles[role] = {**spec, "id": row.get("twin", row["id"]), "label": label or row["label"], "speed": row["speed"]}
-        if stats[str(self.roles["main"]["id"])]["flyer"]:
+        if self.stats[str(self.roles["main"]["id"])]["flyer"]:
             raise RecipeError(f"떼(main)는 걸어오는 유닛이어야 합니다. {self.roles['main']['label']}처럼 나는 유닛은 boss 나 escort 로 쓰세요. "
                               "떼가 모두 날면 땅만 쏘는 유닛과 벙커 앞 싸움이 쓸모없어집니다.")
-        self.hordes = d["hordes"] if hordes is None else hordes
-        if not HORDE_RANGE[0] <= self.hordes <= HORDE_RANGE[1]:
-            raise RecipeError(f"부대 수는 {HORDE_RANGE[0]}~{HORDE_RANGE[1]} 이어야 합니다.")
-        self.stages = d["stages"]
-        self._stages()
-        try:
-            self.land = land.Land(d["land"])
-        except land.LandError as e:
-            raise RecipeError(str(e)) from None
-        self.seats = range(1, self.land.seats + 1)
-        self.sites = self.measured = None
-        self._kit()
-        self._check()
-        self.strength = 1.0
-        self.set_strength(1.0)
 
     def set_strength(self, value):
         """적의 세기. balance.tune 이 난이도에 맞는 값을 찾아 넣는다."""
@@ -261,14 +355,8 @@ class Plan:
 
     def _check(self):
         """함께 쓸 수 없는 것을 맵을 만들기 전에 거른다."""
-        mine = {self.ids[n] for n in self.kit}
-        guns = {}
-        for role in self.roles.values():
-            gun = waves.weapon_of(self.stats, role["id"])[0]
-            if role["id"] in mine or guns.setdefault(gun, role["id"]) != role["id"]:
-                raise RecipeError(f"{role['label']} 의 유닛이나 무기가 다른 역할과 겹쳐 능력치를 따로 줄 수 없습니다. 다른 유닛을 고르세요.")
-        if len({r["id"] for r in self.roles.values()}) < len(self.roles):
-            raise RecipeError("main, boss, escort 는 서로 다른 유닛이어야 합니다.")
+        self.set_strength(1.0)
+        self.definitions()
         big = max(w["size"] * waves.HORDE_SIZE + w["boss"] + w["escort"] for w in self.waves)
         if (big + max(self.caps)) * self.land.seats > UNIT_LIMIT:
             raise RecipeError(f"{self.land.seats}명이 다 하면 적이 한꺼번에 {(big + max(self.caps)) * self.land.seats}마리까지 "
@@ -470,12 +558,12 @@ class Plan:
             add(FOE, [f'Deaths("Player {p}", "{HERE_NOW}", At least, 1)'],
                 [f'Set Deaths("{FOE}", "{HEADS}", Add, 1)', f'Set Deaths("Player {p}", "{HERE_NOW}", Subtract, 1)'], keep=True)
         # 컴퓨터: 남은 적이 정해진 수 아래로 줄면 다음 무리를 부른다. 기준은 남아 있는 사람 수에 맞춘다
-        first = 1
-        for s, cap in enumerate(self.caps):
-            last = first + sum(w["stage"] == s for w in self.waves) - 1
+        first = 0
+        for s, cap in enumerate(self.caps):        # 지금 나와 있는 무리의 단계를 따른다. 새 단계의 기준은 새 단계 무리가 나온 뒤부터다
+            last = max(first, 1) + sum(w["stage"] == s for w in self.waves) - 1
             for n in seats:
                 add(FOE, [f'Elapsed Time(At least, {scmap.game_ticks(self.design["money"]["first_wait"])})',
-                          wave_is("At least", first - 1), wave_is("At most", last - 1),
+                          wave_is("At least", first), wave_is("At most", min(last, count - 1)),
                           f'Deaths("{FOE}", "{HEADS}", Exactly, {n})', f'Command("{FOE}", "Men", At most, {cap * n})']
                     + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in seats],
                     [f'Set Deaths("{FOE}", "{GO}", Set To, 1)'], keep=True)
@@ -541,22 +629,24 @@ class Plan:
 
     def definitions(self):
         """유닛 번호 → 능력치와 무기 값."""
-        out = {}
+        out, owner = {}, {}
+
+        def put(who, number, row, weapons):
+            """유닛(포탑)과 무기의 값은 맵 전체에서 종류마다 하나뿐이다. 둘이 함께 쓰면 나중 값만 남으므로 거절한다."""
+            parts, guns = self.guns(number)
+            for kind, i in [("유닛", i) for i in parts] + [("무기", g) for g in guns]:
+                if owner.setdefault((kind, i), who) != who:
+                    raise RecipeError(f"{owner[kind, i]} 와 {who} 가 같은 {kind}({i}번)을 써서 능력치를 따로 줄 수 없습니다. "
+                                      "둘 가운데 하나를 다른 유닛으로 바꾸세요.")
+            for i in parts:
+                out[i] = {"shields": 0, "minerals": 0, "seconds": 1, "armor": 0, **row,
+                          "weapons": dict.fromkeys(guns, weapons) if weapons else {}}
         for name, d in self.kit.items():
-            parts, guns = self.guns(self.ids[name])
-            row = {"shields": 0, "minerals": 0, "seconds": 1, "armor": 0, **d}
-            for i in parts:
-                out[i] = {**row, "weapons": {g: (d["damage"], d["bonus"]) for g in guns} if "damage" in d else {}}
-        if "Terran Siege Tank (Tank Mode)" in self.kit:      # 시즈모드는 따로 된 유닛이라 같은 체력을 주고 포만 바꾼다
-            d = self.kit["Terran Siege Tank (Tank Mode)"]
-            parts, guns = self.guns(30)
-            for i in parts:
-                out[i] = {**out[5], "weapons": {g: tuple(d["siege"]) for g in guns}}
-        for r in self.roles.values():
-            parts, guns = self.guns(r["id"])
-            for i in parts:
-                out[i] = {"hp": r["hp"], "shields": 0, "armor": r["armor"], "minerals": 0, "seconds": 1,
-                          "weapons": {g: (r["damage"], 0) for g in guns}}
+            put(f"kit.{name}", self.ids[name], d, (d["damage"], d["bonus"]) if "damage" in d else None)
+            if "siege" in d:            # 시즈모드는 따로 된 유닛이라 같은 체력을 주고 포만 바꾼다
+                put(f"kit.{name}.siege", 30, d, tuple(d["siege"]))
+        for name, r in self.roles.items():
+            put(f"foe.{name}({r['label']})", r["id"], {"hp": r["hp"], "armor": r["armor"]}, (r["damage"], 0))
         return out
 
     def open_units(self):
@@ -616,6 +706,63 @@ def fill_tables(sections, plan):
         for n, (unit, x, y, owner) in enumerate(plan.units()))
 
 
+def compare(plan, path):
+    """저장한 맵을 다시 읽어 설계의 수치와 견준다. 다르면 거절한다.
+
+    넣을 때 쓴 표가 아니라 설계의 칸에서 곧바로 기댓값을 셈한다. 그래야 넣는 쪽의 실수도 드러난다.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        chk = os.path.join(folder, "back.chk")
+        subprocess.run([scmap.find_cli(), "chk", path, chk], check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        with open(chk, "rb") as f:
+            table = dict((name, bytes(body)) for name, body in read_sections(f.read()))
+    unix, upgx, wrong = table["UNIx"], table["UPGx"], []
+
+    def same(where, want, got):
+        if want != got:
+            wrong.append(f"{where}: 설계 {want}, 맵 {got}")
+
+    def word(body, at):
+        return struct.unpack_from("<H", body, at)[0]
+
+    def unit(where, number, row, damage=None):
+        same(where + " 기본값 쓰기", 0, unix[number])
+        same(where + ".hp", row["hp"], struct.unpack_from("<I", unix, 228 + number * 4)[0] / 256)
+        same(where + ".armor", row.get("armor", 0), unix[228 * 7 + number])
+        same(where + ".minerals", row.get("minerals", 0), word(unix, 228 * 10 + number * 2))
+        same(where + ".seconds", round(row.get("seconds", 1) * waves.FRAMES), word(unix, 228 * 8 + number * 2))
+        for gun in plan.guns(number)[1] if damage else ():
+            same(f"{where}.damage(무기 {gun})", tuple(damage), (word(unix, 228 * 16 + gun * 2), word(unix, 228 * 16 + 260 + gun * 2)))
+    d = plan.design
+    for name, row in d["kit"].items():
+        unit(f"kit.{name}", plan.ids[name], row, (row["damage"], row["bonus"]) if "damage" in row else None)
+        if "siege" in row:
+            unit(f"kit.{name}.siege", 30, row, row["siege"])
+    for name, role in plan.roles.items():
+        unit(f"foe.{name}", role["id"], waves.enemy_stats(plan.stats, role["id"], plan._role_base(role), plan.strength),
+             (role["damage"], 0))
+    for i in range(61):
+        row = d["upgrades"].get(str(i))
+        same(f"upgrades.{i}.levels", row["levels"] if row else 0, table["PUPx"][61 * 24 + i])
+        if row:
+            got = [word(upgx, 62 + column * 122 + i * 2) for column in (0, 1, 4)]
+            same(f"upgrades.{i} 값과 시간", [row["minerals"], row["more"], round(row["seconds"] * waves.FRAMES)], got)
+    same("열린 생산", sorted(plan.ids[n] for n in plan.open_units()), [i for i in range(228) if table["PUNI"][228 * 12 + i]])
+    same("열린 기술", sorted(plan.techs), [i for i in range(44) if table["PTEx"][44 * 24 + i]])
+    want = collections.Counter()
+    for seat in plan.seats:
+        want.update((plan.ids[n], seat) for n, _s, _a in d["base"]["buildings"])
+        want.update({(plan.ids[n], seat): count for n, count in d["base"]["start"].items() if count})
+        want[214, seat] += 1
+    want[214, 8] += 1
+    want.update((plan.ids[n], owner) for n, _x, _y, owner in plan.more_units)
+    body = table["UNIT"]
+    got = collections.Counter((word(body, at + 8), body[at + 16] + 1) for at in range(0, len(body), 36))
+    same("놓은 유닛", sorted(want.items()), sorted(got.items()))
+    if wrong:
+        raise RecipeError("저장한 맵이 설계와 다릅니다. 맵을 남기지 않습니다.\n- " + "\n- ".join(wrong))
+
+
 # --- 만들기 ---
 
 @contextlib.contextmanager
@@ -654,6 +801,23 @@ def shape_land(plan, work):
     return cli
 
 
+def sketch(plan, out):
+    """거절된 설계의 땅만 그려 눈으로 볼 수 있게 남긴다. 하는 맵이 아니므로 이름에 적는다. (경로, 땅의 문제)"""
+    path, fault = os.path.splitext(os.path.abspath(out))[0] + "-NOT-PLAYABLE.scx", None
+    work = path + ".making.scx"
+    try:
+        with fixed_tiles(plan.land.seed):
+            shape_land(plan, work)
+    except RecipeError as e:
+        fault = str(e)
+    try:
+        shutil.move(work, path)
+    finally:
+        if os.path.exists(work):
+            os.unlink(work)
+    return path, fault
+
+
 def build(plan, out):
     """맵을 만든다. 자리와 잰 값은 plan.sites, plan.measured 에 남는다."""
     work = os.path.abspath(out) + ".making.scx"
@@ -683,6 +847,7 @@ def build(plan, out):
         cli.run("roundtrip", chk, work)
         cli.apply_triggers(plan.triggers())
         cli.apply_briefing(plan.briefing())
+        compare(plan, work)
         os.replace(work, out)
     finally:
         for path in (work, chk):
@@ -701,6 +866,7 @@ def main():
     p.add_argument("--level", help="난이도만 바꿔 본다: " + ", ".join(balance.TARGET))
     p.add_argument("--add", action="append", default=[], help="단계·글·유닛·로케이션·트리거를 더 얹는 JSON (여러 번 가능)")
     p.add_argument("--extra-triggers", action="append", default=[], help="맨 뒤에 붙일 트리거 글 파일 (여러 번 가능)")
+    p.add_argument("--draft", action="store_true", help="거절돼도 땅만 그린 맵을 <이름>-NOT-PLAYABLE.scx 로 남긴다")
     p.add_argument("--check", action="store_true", help="맵을 만들지 않고 설계와 난이도만 잰다")
     p.add_argument("--tune", metavar="새설계.json", help="우리 유닛과 업그레이드의 값을 난이도에 맞게 옮겨 새 설계로 적는다")
     p.add_argument("--list-units", action="store_true", help="고를 수 있는 적을 보여 준다")
@@ -736,11 +902,18 @@ def main():
                 json.dump(plan.design, f, ensure_ascii=False, indent=1)
         report = balance.judge(plan)
     except balance.TooWeak as e:
-        raise RecipeError(str(e)) from None
+        text = str(e)
+        if args.out and args.draft:          # 난이도 문제가 땅의 문제를 가리지 않게 함께 알린다
+            path, fault = sketch(plan, args.out)
+            text += (f"\n땅도 고치세요: {fault}" if fault else "\n땅은 괜찮습니다.") + f"\n땅만 그린 맵: {path}"
+        raise RecipeError(text) from None
     print(report["text"])
     if args.check or not args.out:
         return
-    build(plan, args.out)
+    try:
+        build(plan, args.out)
+    except RecipeError as e:
+        raise RecipeError(f"{e}\n땅만 그린 맵: {sketch(plan, args.out)[0]}" if args.draft else str(e)) from None
     m = plan.measured
     print(f"땅: 적이 걸어오는 거리 {m['lengths']}타일, 바닥이 아닌 땅 {m['decor']:.0%}, 가장 큰 빈 네모 {m['empty']}타일")
     if plan.idle:

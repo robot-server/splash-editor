@@ -16,6 +16,7 @@ TARGET = {"쉬움": "서툶", "보통": "보통", "어려움": "능숙"}     # �
 MARGIN = .9                 # 겨우 버티는 세기에서 이만큼 낮춘다
 FACTOR = {1: {1: .5, 2: .75, 3: 1}, 2: {1: 1, 2: .5, 3: .25}, 3: {1: 1, 2: 1, 3: 1}}   # 피해 형식별 크기 배율
 LONGEST = 3600
+QUICK, SLOW, LONG_STAGE = 5, 75, .4     # 무리 사이의 가장 짧은 초와 긴 초, 한 단계가 차지해도 되는 몫
 
 
 class TooWeak(Exception):
@@ -223,6 +224,7 @@ class Sim:
 
     def run(self):
         plan, number, clock, quiet, dull = self.plan, 0, 0, 0, 0
+        calls = []            # 무리가 나온 시각
         while clock < LONGEST:
             clock += 1
             alive = [x for x in self.lanes if x.alive]
@@ -231,11 +233,12 @@ class Sim:
             left = sum(g[1] for x in self.lanes for g in x.foes)
             waiting = any(x.queue for x in self.lanes)
             if number == len(plan.waves) and not waiting and left < 1:
-                return {"won": True, "wave": number, "clock": clock, "dull": dull}
+                return {"won": True, "wave": number, "clock": clock, "dull": dull, "calls": calls}
             if number < len(plan.waves) and not waiting and clock > plan.design["money"]["first_wait"] \
-                    and left <= plan.caps[plan.waves[number]["stage"]] * len(self.lanes):
+                    and left <= plan.caps[plan.waves[max(0, number - 1)]["stage"]] * len(self.lanes):
                 w = plan.waves[number]
                 number += 1
+                calls.append(clock)
                 for i, x in enumerate(self.lanes):
                     x.queue += w["size"]
                     for role in ("boss", "escort"):
@@ -282,11 +285,11 @@ def settle(plan):
     solo, full = limit(plan, [who]), limit(plan, [who] * seats, seeds=(1,))
     best = min(solo, full)
     if best <= .03:
-        raise TooWeak("적을 가장 약하게 해도 버티지 못합니다. 돈(money.start, per_kill)을 늘리거나 우리 유닛 값을 낮추세요.")
+        raise TooWeak("적을 가장 약하게 해도 버티지 못합니다. money.start, money.per_kill 을 늘리거나 kit 의 minerals 를 낮추세요.")
     if max(solo, full) >= 39:
-        raise TooWeak("적을 40배로 해도 버팁니다. 돈을 줄이거나 부대 수를 늘리세요.")
+        raise TooWeak("적을 40배로 해도 버팁니다. money 나 kit 의 hp·damage 를 줄이거나 hordes 를 늘리세요.")
     if max(solo, full) > best * 1.9:
-        raise TooWeak(f"혼자일 때와 {seats}명일 때의 난이도가 너무 다릅니다(버티는 세기 {solo:.2f} 대 {full:.2f}). next_when 을 바꿔 보세요.")
+        raise TooWeak(f"혼자일 때와 {seats}명일 때의 난이도가 너무 다릅니다(버티는 세기 {solo:.2f} 대 {full:.2f}). stages 의 next_when 을 바꿔 보세요.")
     plan.set_strength(best * MARGIN)
     return solo, best * MARGIN
 
@@ -335,6 +338,25 @@ def tune(plan, rounds=10):
     return {k: (before[k], after[k]) for k in before if before[k] != after[k]}
 
 
+def pace(plan, run):
+    """무리 사이와 단계의 시간이 고른지 본다."""
+    out, calls = [], run["calls"]
+    if len(calls) < len(plan.waves):
+        return out
+    for i, gap in enumerate(b - a for a, b in zip(calls, calls[1:])):
+        stage = plan.waves[i]["stage"] + 1
+        if gap < QUICK:
+            out.append(f"무리 {i + 1}번 다음이 {gap}초 만에 옵니다. stages 의 {stage}번째.next_when 을 줄이세요.")
+        elif gap > SLOW:
+            out.append(f"무리 {i + 1}번에서 {gap}초 동안 막힙니다. stages 의 {stage}번째.size, boss, escort 를 줄이거나 next_when 을 올리세요.")
+    ends = calls[1:] + [run["clock"]]
+    for s, stage in enumerate(plan.stages, 1):
+        spent = sum(b - a for a, b, w in zip(calls, ends, plan.waves) if w["stage"] == s - 1)
+        if spent > run["clock"] * LONG_STAGE:
+            out.append(f"stages 의 {s}번째가 한 판의 {spent / run['clock']:.0%} 를 차지합니다. waves 를 줄이거나 단계를 나누세요.")
+    return out
+
+
 def judge(plan):
     """난이도를 맞추고 최소 품질을 잰다. 어긋나면 TooWeak."""
     who, seats = TARGET[plan.level], plan.land.seats
@@ -346,15 +368,15 @@ def judge(plan):
         only, without = found[name]
         rows.append((labels[name], only, without))
         if only >= ALONE:
-            faults.append(f"{labels[name]}만 뽑아도 이깁니다(버티는 세기가 맞춘 값의 {only:.2f}배). 값을 올리거나 피해를 낮추고, "
-                          "그 유닛이 약한 적을 대장이나 호위로 넣으세요.")
+            faults.append(f"{labels[name]}만 뽑아도 이깁니다(버티는 세기가 맞춘 값의 {only:.2f}배). kit.{name}.minerals 를 올리거나 damage 를 낮추고, "
+                          "그 유닛이 약한 적을 foe.boss 나 foe.escort 로 넣으세요(foe.boss.armor 를 올려도 됩니다).")
         if without > USELESS:
-            faults.append(f"{labels[name]}{'은' if (ord(labels[name][-1]) - 0xAC00) % 28 else '는'} 안 뽑는 쪽이 더 잘 버팁니다({without:.2f}배). 값을 내리거나 힘을 키우세요.")
+            faults.append(f"{labels[name]}{'은' if (ord(labels[name][-1]) - 0xAC00) % 28 else '는'} 안 뽑는 쪽이 더 잘 버팁니다({without:.2f}배). kit.{name}.minerals 를 내리거나 hp·damage 를 키우세요.")
     if plan.upgrades and plain > USELESS:
-        faults.append(f"업그레이드를 안 하는 쪽이 더 잘 버팁니다({plain:.2f}배). 값을 내리거나 kit 의 bonus 를 키우세요.")
+        faults.append(f"업그레이드를 안 하는 쪽이 더 잘 버팁니다({plain:.2f}배). upgrades 의 minerals 를 내리거나 kit 의 bonus 를 키우세요.")
     lazy = Sim(plan, strength, [who], {"nothing": True}).run()
     if lazy["won"] or lazy["wave"] > len(plan.waves) * .6:
-        faults.append(f"가만히 있어도 무리 {lazy['wave']}번까지 버팁니다. 처음 병력이나 건물 체력을 줄이세요.")
+        faults.append(f"가만히 있어도 무리 {lazy['wave']}번까지 버팁니다. base.start 의 병력이나 kit 의 건물 hp 를 줄이세요.")
     table, runs = [], {}
     for skill in SKILL:
         for n in sorted({1, 2, seats}):
@@ -371,11 +393,12 @@ def judge(plan):
     if not 7 <= minutes <= 35:
         faults.append(f"한 판이 {minutes:.0f}분입니다. 7~35분이 되게 부대 수와 무리 수를 고치세요.")
     if one["dull"] > 45:
-        faults.append(f"할 일 없이 {one['dull']}초를 기다리는 때가 있습니다. next_when 을 올리거나 적이 나오는 곳을 당기세요.")
+        faults.append(f"할 일 없이 {one['dull']}초를 기다리는 때가 있습니다. stages 의 next_when 을 올리거나 land.nests 를 당기세요.")
+    faults += pace(plan, one)
     below = list(SKILL)[max(0, list(SKILL).index(who) - 1)]        # 한 단계 서툰 사람도 앞부분은 놀 수 있어야 한다
     early = min(g["wave"] for g in runs[below, 1])
     if early < len(plan.waves) * .25:
-        faults.append(f"{below}인 사람은 무리 {early}번째에 집니다. 앞 단계를 더 작게 시작하세요.")
+        faults.append(f"{below}인 사람은 무리 {early}번째에 집니다. 앞쪽 stages 의 size·next_when 을 줄이세요.")
     text = [f"난이도 {plan.level}: 적의 세기 {strength:.2f} (적 체력 {plan.roles['main']['hp']}, 한 대 {plan.roles['main']['damage']} / "
             f"대장 체력 {plan.roles['boss']['hp']}, 한 대 {plan.roles['boss']['damage']}), 한 판 약 {minutes:.0f}분, 가장 긴 빈 시간 {one['dull']}초",
             *table, "  한 가지만 뽑을 때 버티는 세기(1보다 작으면 진다): " + ", ".join(f"{a} {b:.2f}" for a, b, _c in rows),

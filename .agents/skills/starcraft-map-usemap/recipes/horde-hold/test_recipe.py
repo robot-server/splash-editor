@@ -175,7 +175,7 @@ class Flow(unittest.TestCase):
         for seats in ([2], [1, 4, 5]):
             g = Game(plan, seats, lambda s, t: .3).run()
             for number, left in g.calls:
-                self.assertLessEqual(left, plan.caps[plan.waves[number - 1]["stage"]] * len(seats))
+                self.assertLessEqual(left, plan.caps[plan.waves[max(0, number - 2)]["stage"]] * len(seats))
             self.assertEqual([n for n, _left in g.calls], list(range(1, len(plan.waves) + 1)))
         g = Game(plan, [1, 2], lambda s, t: 0).run()
         self.assertLessEqual(len(g.calls), 2)
@@ -296,7 +296,7 @@ class BadDesigns(unittest.TestCase):
         self.refuse("40배|이깁니다", lambda d: [k.update(hp=k["hp"] * 40, damage=k.get("damage", 0) * 40) for k in d["kit"].values()
                                           if "damage" in k])
         self.refuse("버티지 못합니다|집니다", lambda d: (d["money"].update(per_kill=0, start=0), d["base"]["start"].update({"Terran Marine": 0}),
-                                               [k.update(minerals=k.get("minerals", 0) * 40) for k in d["kit"].values()]))
+                                               [k.update(minerals=k["minerals"] * 40) for k in d["kit"].values() if "minerals" in k]))
 
     def test_one_unit_wins(self):
         self.refuse("골리앗만 뽑아도", lambda d: d["kit"]["Terran Goliath"].update(minerals=12))
@@ -326,6 +326,67 @@ class BadDesigns(unittest.TestCase):
         self.refuse("한꺼번에", lambda d: d.update(hordes=600))
 
 
+    def test_every_wrong_cell_is_told(self):
+        """어느 칸이 틀렸는지 모두 한꺼번에 알린다."""
+        def change(d):
+            d["kit"]["Terran Marine"].update(hp=0, armour=1)
+            del d["foe"]["boss"]["dps"]
+            d["stages"][2]["size"] = 3
+        with self.assertRaises(recipe.RecipeError) as e:
+            make(PONDS, change)
+        for cell in ("kit.Terran Marine.hp", "kit.Terran Marine.armour", "foe.boss.dps", "3번째.size"):
+            self.assertIn(cell, str(e.exception))
+
+        def two(d):
+            d["text"]["victory"] = ""
+            d["land"]["bases"][2] = [53, 30]
+        with self.assertRaises(recipe.RecipeError) as e:
+            make(PONDS, two)
+        self.assertRegex(str(e.exception), r"(?s)victory.*land")
+
+    def test_written_twice(self):
+        """같은 건물에 체력을 두 번 적으면 마지막 값만 남으므로 거절한다."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "twice.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"kit": {"Terran Barracks": {"hp": 1500}, "Terran Barracks": {"hp": 12000}}}')
+            with self.assertRaisesRegex(recipe.RecipeError, "Terran Barracks"):
+                recipe.load(path)
+
+    def test_shared_unit_or_weapon(self):
+        """떼·대장·호위·우리 편이 같은 유닛이나 무기를 쓰면 값이 덮이므로 거절한다."""
+        self.refuse("같은 유닛", lambda d: d["foe"]["boss"].update(unit=d["foe"]["main"]["unit"]))
+        self.refuse("같은 유닛", lambda d: d["foe"]["escort"].update(unit=d["foe"]["boss"]["unit"]))
+        plan, real = make(), recipe.Plan.guns
+        marine = plan.ids["Terran Marine"]
+        gun = STATS[str(marine)]["ground_weapon"]
+        try:            # 하늘 무기만 우리 마린과 겹치는 적이 있다고 치자
+            recipe.Plan.guns = lambda self, n: (real(self, n)[0], real(self, n)[1] | ({gun} if n == self.roles["escort"]["id"] else set()))
+            with self.assertRaisesRegex(recipe.RecipeError, "같은 무기"):
+                make()
+        finally:
+            recipe.Plan.guns = real
+
+    def test_pace(self):
+        """무리가 겹쳐 쏟아지거나 한 단계에 오래 머물면 알린다."""
+        plan = make()
+        n = len(plan.waves)
+        even = [20 * i for i in range(n)]
+        self.assertEqual(balance.pace(plan, {"calls": even, "clock": 20 * n}), [])
+        self.assertIn("next_when 을 줄이세요", balance.pace(plan, {"calls": [0, 1] + even[2:], "clock": 20 * n})[0])
+        late = even[:-3] + [t + 200 for t in even[-3:]]
+        self.assertTrue(any("막힙니다" in f for f in balance.pace(plan, {"calls": late, "clock": 20 * n + 200})))
+
+    def test_draft_of_refused_land(self):
+        def wall(d):
+            d["land"]["features"].append({"kind": "언덕", "line": [[0, 44], [128, 44]], "width": 12})
+        with tempfile.TemporaryDirectory() as folder:
+            path, fault = recipe.sketch(make(PONDS, wall), os.path.join(folder, "x.scx"))
+            self.assertTrue(path.endswith("x-NOT-PLAYABLE.scx") and os.path.exists(path))
+            self.assertRegex(fault, "걸어갈 수 없습니다|막혔습니다")
+            self.assertEqual(len(os.listdir(folder)), 1)
+
+
 class Built(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -349,6 +410,28 @@ class Built(unittest.TestCase):
     def test_roundtrip(self):
         for _plan, path in self.made.values():
             self.assertIn("CHK 바이트 일치 : 예", self.cli("roundtrip", path))
+
+    def test_map_is_read_back(self):
+        """저장된 맵의 수치가 설계와 다르면 거절하고 맵을 남기지 않는다."""
+        for plan, path in self.made.values():
+            recipe.compare(plan, path)
+
+        def wrong(name, offset, size):
+            def fill(sections, plan):
+                real(sections, plan)
+                body = dict((n, b) for n, b in sections)["UNIx"]
+                body[offset + plan.ids[name] * size] ^= 1
+            return fill
+        real, out = recipe.fill_tables, os.path.join(self.dir.name, "wrong.scx")
+        try:
+            for name, offset, size, cell in (("Terran Barracks", 229, 4, "kit.Terran Barracks.hp"),
+                                             ("Terran Goliath", 228 * 7, 1, "kit.Terran Goliath.armor")):
+                recipe.fill_tables = wrong(name, offset, size)
+                with self.assertRaisesRegex(recipe.RecipeError, re.escape(cell)):
+                    recipe.build(make(PONDS), out)
+                self.assertFalse(os.path.exists(out))
+        finally:
+            recipe.fill_tables = real
 
     def test_same_design_same_map_other_seed_other_land(self):
         def seed(d):
