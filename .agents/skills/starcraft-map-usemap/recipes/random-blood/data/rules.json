@@ -1,13 +1,18 @@
 {
  "tileset": 4,
  "goal_kills": 300,
- "squad": {"size": 2, "cycles": 60, "cap": 26},
+ "squad": {"size": 2, "cycles": 60, "cap": 26, "camp_cap": 12},
  "wave_clock": 90,
- "gold": {"start": 20, "wave": 15, "kill_step": 10, "per_step": 5},
- "prices": {"hero": 20, "reroll": 10},
- "pity_after": 2,
- "merge": 2,
+ "gold": {"start": 20, "wave": 0, "kill_step": 10, "per_step": 5},
+ "plaza": {"cycles": 30, "pay": 2},
+ "shop": [
+  {"id": "hero", "price": 20, "do": "draw"},
+  {"id": "reroll", "price": 10, "do": "reroll"},
+  {"id": "merge", "price": 0, "do": "merge"},
+  {"id": "rally", "price": 0, "do": "rally"}
+ ],
+ "draw": {"weights": [12, 3, 1], "pity_after": 2},
  "refund": [5, 10, 20],
  "catch_up": {"gap": 3, "speed": [0, 1, 1], "gold": [0, 0, 5]},
- "computer": {"wave": 5, "catch_up": true}
+ "computer": {"wave": 0, "catch_up": true}
 }

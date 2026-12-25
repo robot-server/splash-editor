@@ -42,6 +42,37 @@ def blocks(text):
     return out
 
 
+MORE = copy.deepcopy(UNITS)         # 영웅 하나와 조합식 하나를 더한 목록
+MORE["heroes"]["혼합3"] = {"tier": 3, "draw": False, "unit": "Infested Kerrigan (Infested Terran)",
+                         "hp": 2400, "armor": 3, "damage": 60}
+MORE["merges"].insert(0, {"from": {"돌격2": 1, "사격2": 1}, "to": "혼합3"})
+EXTRA = recipe.load_json(os.path.join(HERE, "examples", "rhino.json"))
+with open(os.path.join(HERE, "examples", "rhino.txt"), encoding="utf-8") as f:
+    EXTRA_TRIGGERS = f.read()
+
+
+def marked(value):
+    """테마의 모든 글에 표시를 붙인다."""
+    if isinstance(value, dict):
+        return {k: marked(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [marked(v) for v in value]
+    return "ZQ" + value
+
+
+def sections(cli, folder):
+    path = os.path.join(folder, "a.chk")
+    cli.run("chk", cli.path, path)
+    with open(path, "rb") as f:
+        raw = f.read()
+    out, at = {}, 0
+    while at + 8 <= len(raw):
+        size = struct.unpack_from("<I", raw, at + 4)[0]
+        out[raw[at:at + 4]] = raw[at + 8:at + 8 + size]
+        at += 8 + size
+    return out
+
+
 class Rules(unittest.TestCase):
     def setUp(self):
         self.text = recipe.triggers(RULES, UNITS, THEME)
@@ -63,7 +94,7 @@ class Rules(unittest.TestCase):
         slots = list(recipe.SLOTS.values())
         self.assertEqual(len(slots), len(set(slots)))
         live = {s["unit"] for s in recipe.fighters(UNITS).values()}
-        live |= {UNITS["tower"]["unit"], UNITS["chooser"]["unit"], *recipe.BEACONS.values()}
+        live |= {UNITS["tower"]["unit"], UNITS["chooser"]["unit"], *recipe.BEACONS}
         self.assertFalse(live & set(slots))
 
     def test_wait_only_on_clock(self):
@@ -78,12 +109,12 @@ class Rules(unittest.TestCase):
             mine = []
             for who, cond, act in self.blocks:
                 act = [a for a in act if "Set Alliance Status" not in a]
-                clock = who == [recipe.CLOCK] and not any("Give Units" in a for a in act)
+                clock = who == [recipe.CLOCK] and "camp 4" not in repr(act)
                 if set(who) <= {man, machine} and act and not clock:
                     mine.append((who, cond, act))
             text = re.sub(rf"{man}\b", "MAN", re.sub(rf"{machine}\b", "COM", repr(mine)))
-            text = re.sub(rf"(진영|가게|나오는 곳) {i}", r"\1 N", text)
-            seen.append(re.sub(rf'"{i} (\w+)"', r'"N \1"', text))
+            text = re.sub(rf"(camp|spawn|shop|pad) {i}\b", r"\1 N", text)
+            seen.append(text)
         self.assertGreater(len(seen[0]), 1000)
         self.assertEqual(len(set(seen)), 1)
 
@@ -107,31 +138,46 @@ class Rules(unittest.TestCase):
             self.assertEqual(who, [f"Player {i}" for i in range(1, 5)])
 
     def test_draw_odds(self):
-        """64 가지 스위치 값에서 등급과 계열의 비를 실제 조건으로 센다."""
-        count = {}
-        tier_rules = [(c, a) for _, c, a in self.blocks
-                      if any(x.startswith('Set Deaths("Current Player", "%s"' % recipe.SLOTS["tier"])
-                             for x in a) and any("Switch" in x for x in c)]
-        for value in range(64):
-            on = {s for i, s in enumerate(recipe.DRAW_BITS) if value >> i & 1}
-            tier = 1
-            for cond, act in tier_rules:
-                want = [re.match(r'Switch\("Switch (\d+)", (set|not set)\)', c) for c in cond]
-                if all((int(m[1]) in on) == (m[2] == "set") for m in want if m):
-                    tier = int(re.search(r"Set To, (\d)", " ".join(act))[1])
-            line = value >> 4
-            count[tier, line] = count.get((tier, line), 0) + 1
-        for line in range(3):
-            self.assertEqual([count[t, line] for t in (1, 2, 3)], [12, 3, 1])
+        """16 가지 스위치 값에서 등급의 비를 실제 조건으로 센다."""
+        count = [0] * len(RULES["draw"]["weights"])
+        for _, cond, act in self.blocks:
+            tier = re.search(r'"%s", Set To, (\d)' % recipe.SLOTS["tier"], " ".join(act))
+            if tier and any("Switch" in c for c in cond):
+                self.assertEqual(sum("Switch" in c for c in cond), 4)
+                count[int(tier[1]) - 1] += 1
+        self.assertEqual(count, RULES["draw"]["weights"])
+
+    def test_one_more_line_adds_one_more(self):
+        """목록에 한 줄 더하면 그만큼만 늘고 나머지 트리거는 그대로다."""
+        now = recipe.triggers(RULES, MORE, THEME)
+        old, new = (set(x.split(scmap.TRIGGER_SEP)) for x in (self.text, now))
+        added = [x for x in new - old if "Infested Kerrigan" not in x]
+        self.assertTrue(new - old)
+        # 새 조합식이 들어간 목표 글만 더 바뀐다
+        self.assertTrue(all("Set Mission Objectives" in x for x in added), added)
+        rules = copy.deepcopy(RULES)
+        rules["shop"] += [{"id": "heal", "price": 15, "do": "heal"},
+                          {"id": "units", "price": 10, "do": "units", "role": "연사", "count": 3}]
+        recipe.check(rules, UNITS)
+        self.assertIn('"pad 4 heal"', recipe.triggers(rules, UNITS, THEME))
+        self.assertEqual(len({b for _, b, _ in recipe.pads(rules)}), 6)
 
     def test_texts_have_no_leftover_placeholders(self):
         whole = self.text + recipe.briefing(RULES, UNITS, THEME)
         self.assertFalse(re.findall(r"\{\w+\}", whole))
 
-    def test_bad_rules(self):
-        for key, value in (("goal_kills", 305), ("goal_kills", 10), ("merge", 1)):
-            with self.assertRaises(ValueError):
-                recipe.check_rules({**RULES, key: value})
+    def test_bad_lists(self):
+        for key, value in (("goal_kills", 305), ("goal_kills", 10), ("shop", []),
+                           ("draw", {"weights": [12, 3], "pity_after": 2})):
+            with self.subTest(key), self.assertRaises(ValueError):
+                recipe.check({**RULES, key: value}, UNITS)
+        for merge in ({"from": {"돌격1": 1}, "to": "돌격2"}, {"from": {"없음": 2}, "to": "돌격2"}):
+            with self.subTest(merge), self.assertRaises(ValueError):
+                recipe.check(RULES, {**UNITS, "merges": [merge]})
+        lonely = copy.deepcopy(MORE)
+        lonely["merges"].pop(0)
+        with self.assertRaisesRegex(ValueError, "얻을 길"):
+            recipe.check(RULES, lonely)
 
 
 class Ground(unittest.TestCase):
@@ -176,7 +222,7 @@ class Units(unittest.TestCase):
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
 class Build(unittest.TestCase):
-    """유닛 하나와 글을 모두 바꿔 한 번만 만들고, 앞 이름과 글이 남는지 센다."""
+    """유닛 둘을 바꾸고 모든 글에 표시를 붙여 만든 뒤, 표시 없는 글과 앞 유닛이 남는지 센다."""
 
     @classmethod
     def setUpClass(cls):
@@ -185,13 +231,7 @@ class Build(unittest.TestCase):
         cls.stats = recipe.unit_stats()
         cls.units = recipe.apply_units(UNITS, ["연사=Terran Ghost", "chooser=Terran SCV"])
 
-        def swap(v):
-            if isinstance(v, dict):
-                return {k: swap(x) for k, x in v.items()}
-            if isinstance(v, list):
-                return [swap(x) for x in v]
-            return "NEW " + re.sub(r"[가-힣★]+", "Q", v)
-        cls.theme = swap(THEME)
+        cls.theme = marked(THEME)
         cls.ids = recipe.build(cls.path, RULES, cls.units, cls.theme, cls.stats)
         cls.cli = scmap.Cli(cls.path)
         cls.text = cls.cli.trigger_text()
@@ -207,24 +247,35 @@ class Build(unittest.TestCase):
         for old in ("Terran Marine", "Terran Civilian"):
             self.assertNotIn(f'"{old}"', self.text)
         self.assertIn('"Terran Ghost"', self.text)
-        shown = re.findall(r'(?:Display Text Message\(Always Display, |Objectives\()"([^"]*)"', self.text)
-        self.assertTrue(shown)
-        self.assertFalse([s for s in shown if re.search("[가-힣]", s)])
+
+    def test_every_text_comes_from_theme(self):
+        found = 0
+        for name, body in sections(self.cli, self.dir.name).items():
+            if name not in (b"STR ", b"STRx"):
+                continue
+            for raw in body.split(b"\0"):
+                text = raw.decode("utf-8", "ignore")
+                if re.search("[가-힣]", text):
+                    found += 1
+                    self.assertIn("ZQ", text)
+        self.assertGreater(found, 40)
 
     def test_stats_follow_unit(self):
         got = self.cli.run("unitdef", "get", self.path, "1")
         self.assertRegex(got, rf"체력\s+: {UNITS['squads']['연사']['hp']} ")
-        self.assertIn("NEW Q", got)
-        chk = os.path.join(self.dir.name, "a.chk")
-        self.cli.run("chk", self.path, chk)
-        with open(chk, "rb") as f:
-            raw = f.read()
-        at = raw.index(b"UNIx")
-        self.assertEqual(struct.unpack_from("<I", raw, at + 4)[0], 228 * 16 + 130 * 4)
+        chk = sections(self.cli, self.dir.name)
+        self.assertEqual(len(chk[b"UNIx"]), 228 * 16 + 130 * 4)
         for role, spec in {**recipe.fighters(self.units), "tower": self.units["tower"]}.items():
             gun = recipe.gun_of(self.stats, self.ids[role])
-            self.assertEqual(struct.unpack_from("<H", raw, at + 8 + 228 * 16 + 2 * gun)[0],
+            self.assertEqual(struct.unpack_from("<H", chk[b"UNIx"], 228 * 16 + 2 * gun)[0],
                              spec["damage"], role)
+
+    def test_nothing_to_press_in_vain(self):
+        """연구소도 생산 건물도 없으므로 생산·업그레이드·기술은 모두 막혀 있다."""
+        chk = sections(self.cli, self.dir.name)
+        for name, kinds, parts in ((b"PUNI", 228, 13), (b"PUPx", 61, 26), (b"PTEx", 44, 26)):
+            self.assertEqual(len(chk[name]), kinds * (parts + 12))
+            self.assertFalse(any(chk[name][:kinds * parts]), name)
 
     def test_seats_are_even_and_shops_apart(self):
         """네 진영에서 광장까지 걷는 거리가 같고, 가게에는 걸어서 못 간다."""
@@ -235,11 +286,37 @@ class Build(unittest.TestCase):
             far = flood(grid, cell(recipe.CAMP, k))
             steps.append(far[recipe.MID * 4, recipe.MID * 4])
             shop = flood(grid, cell(recipe.HOME, k))
-            for spot in recipe.PADS.values():
+            for spot in [p[2] for p in recipe.pads(RULES)]:
                 self.assertIn(cell(spot, k), shop)
             for j in range(recipe.SEATS):
                 self.assertNotIn(cell(recipe.HOME, j), far)
         self.assertLessEqual(max(steps) - min(steps), 4)     # 미니타일 넷 = 한 칸
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
+class Extended(unittest.TestCase):
+    """영웅·조합식 하나와 중립 사건을 얹어도 기본 진행이 그대로인지 본다."""
+
+    def test_base_is_untouched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "more.scx")
+            recipe.build(path, RULES, MORE, THEME, recipe.unit_stats(), EXTRA, EXTRA_TRIGGERS)
+            cli = scmap.Cli(path)
+            self.assertTrue(cli.roundtrip())
+            made = blocks(cli.trigger_text())
+        base = blocks(recipe.triggers(RULES, MORE, THEME))
+        more = blocks(EXTRA_TRIGGERS)
+        self.assertEqual(len(made), len(base) + len(more))
+        shape = lambda rows: [(who, len(c), [a.split("(")[0] for a in act]) for who, c, act in rows]
+        self.assertEqual(shape(made[:len(base)]), shape(base))
+        self.assertEqual(shape(made[len(base):]), shape(more))
+
+    def test_clashes_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bad.scx")
+            for extra, why in (({"units": [], "unit": []}, "모르는 항목"),):
+                with self.assertRaisesRegex(ValueError, why):
+                    recipe.build(path, RULES, UNITS, THEME, {}, extra)
 
 
 def flood(grid, start):

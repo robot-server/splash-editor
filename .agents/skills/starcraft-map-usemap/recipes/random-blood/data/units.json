@@ -8,16 +8,25 @@
   "기동": {"unit": "Terran Vulture", "hp": 60, "armor": 0, "damage": 17}
  },
  "heroes": {
-  "돌격1": {"unit": "Devouring One (Zergling)", "hp": 700, "armor": 1, "damage": 14},
-  "사격1": {"unit": "Jim Raynor (Marine)", "hp": 390, "armor": 1, "damage": 14},
-  "폭발1": {"unit": "Gui Montag (Firebat)", "hp": 560, "armor": 1, "damage": 13},
-  "돌격2": {"unit": "Fenix (Zealot)", "hp": 1050, "armor": 2, "damage": 24},
-  "사격2": {"unit": "Hunter Killer (Hydralisk)", "hp": 650, "armor": 2, "damage": 26},
-  "폭발2": {"unit": "Protoss Archon", "hp": 950, "armor": 2, "damage": 26},
-  "돌격3": {"unit": "Torrasque (Ultralisk)", "hp": 1700, "armor": 3, "damage": 45},
-  "사격3": {"unit": "Fenix (Dragoon)", "hp": 1150, "armor": 3, "damage": 50},
-  "폭발3": {"unit": "Tassadar/Zeratul (Archon)", "hp": 1750, "armor": 3, "damage": 40}
+  "돌격1": {"tier": 1, "unit": "Devouring One (Zergling)", "hp": 700, "armor": 1, "damage": 14},
+  "사격1": {"tier": 1, "unit": "Jim Raynor (Marine)", "hp": 390, "armor": 1, "damage": 14},
+  "폭발1": {"tier": 1, "unit": "Gui Montag (Firebat)", "hp": 560, "armor": 1, "damage": 13},
+  "돌격2": {"tier": 2, "unit": "Fenix (Zealot)", "hp": 1500, "armor": 2, "damage": 32},
+  "사격2": {"tier": 2, "unit": "Hunter Killer (Hydralisk)", "hp": 920, "armor": 2, "damage": 34},
+  "폭발2": {"tier": 2, "unit": "Protoss Archon", "hp": 1320, "armor": 2, "damage": 32},
+  "돌격3": {"tier": 3, "unit": "Torrasque (Ultralisk)", "hp": 3000, "armor": 3, "damage": 60},
+  "사격3": {"tier": 3, "unit": "Fenix (Dragoon)", "hp": 2000, "armor": 3, "damage": 69},
+  "폭발3": {"tier": 3, "unit": "Tassadar/Zeratul (Archon)", "hp": 2900, "armor": 3, "damage": 53}
  },
+ "merges": [
+  {"from": {"돌격1": 2}, "to": "돌격2"},
+  {"from": {"사격1": 2}, "to": "사격2"},
+  {"from": {"폭발1": 2}, "to": "폭발2"},
+  {"from": {"돌격2": 2}, "to": "돌격3"},
+  {"from": {"사격2": 2}, "to": "사격3"},
+  {"from": {"폭발2": 2}, "to": "폭발3"}
+ ],
  "tower": {"unit": "Zerg Sunken Colony", "damage": 60},
- "chooser": {"unit": "Terran Civilian"}
+ "chooser": {"unit": "Terran Civilian"},
+ "portrait": "돌격2"
 }
