@@ -1,0 +1,38 @@
+// 더 얹기 예 2: 마을 오른쪽 비콘에 캐릭터를 올리면 30 을 내고 어디에 있든 자기 캐릭터 모두의 체력을 채운다.
+// 사람마다 따로 세야 하므로 비어 있는 죽음 수를 쓴다. 한 번 쓰면 비콘에서 나와야 다시 쓸 수 있다.
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Bring("Current Player", "Men", "clinic", At least, 1);
+	Accumulate("Current Player", At least, 30, ore);
+	Deaths("Current Player", "Terran Missile Turret", Exactly, 0);
+
+Actions:
+	Set Deaths("Current Player", "Terran Missile Turret", Set To, 1);
+	Set Resources("Current Player", Subtract, 30, ore);
+	Modify Unit Hit Points("Current Player", "Men", 100, 0, "Anywhere");
+	Display Text Message(Always Display, "체력을 다 채웠습니다!");
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Bring("Current Player", "Men", "clinic", Exactly, 0);
+
+Actions:
+	Set Deaths("Current Player", "Terran Missile Turret", Set To, 0);
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+// 둘째 단계를 깬 순간(셋째 단계로 바뀌면) 한 번만 모두에게 돈을 준다
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Deaths("Player 8", "${stage}", At least, 3);
+
+Actions:
+	Set Resources("Current Player", Add, 200, ore);
+	Display Text Message(Always Display, "절반 왔습니다! 200 보너스!");
+}

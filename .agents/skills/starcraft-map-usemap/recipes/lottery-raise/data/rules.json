@@ -1,7 +1,8 @@
 {
-  "_": "수치와 유닛. 글은 theme.json 에 있다. 뜻과 고르는 까닭은 NOTES.md 의 '수치' 절을 본다.",
+  "_": "수치와 유닛. 글은 theme.json 에 있다. 뜻과 고르는 까닭은 NOTES.md 를 본다.",
   "players": 4,
   "slots": 8,
+  "clock": {"minutes": 14, "hurry_seconds": 90},
   "draw": {"price": 100, "premium_price": 400, "start_draws": 3, "pity": 10},
   "odds": {
     "_": "별 1~4 가 나올 몫. 합은 128",
@@ -11,33 +12,32 @@
   },
   "grades": [
     {"hp": 110, "dps": 11},
-    {"hp": 240, "dps": 26},
-    {"hp": 540, "dps": 62},
-    {"hp": 1300, "dps": 160}
+    {"hp": 225, "dps": 23},
+    {"hp": 460, "dps": 48},
+    {"hp": 1000, "dps": 105}
   ],
   "melee_hp": 1.5,
-  "upgrade": {"levels": 6, "bonus": 0.2, "price": 100, "step": 50, "seconds": 8},
+  "upgrade": {"levels": 6, "bonus": 0.3, "price": 80, "step": 30, "seconds": 8},
   "income": {"ore_per_50_kills_score": 3, "allowance": 12, "allowance_seconds": 15},
   "enemies": {
     "mob1": {"unit": "Zerg Zergling", "hp": 60, "damage": 4},
     "mob2": {"unit": "Zerg Hydralisk", "hp": 400, "damage": 11},
     "mob3": {"unit": "Zerg Ultralisk", "hp": 2200, "damage": 34},
-    "guard1": {"unit": "Devouring One (Zergling)", "hp": 3000, "damage": 10, "reward": 150},
-    "guard2": {"unit": "Hunter Killer (Hydralisk)", "hp": 12000, "damage": 45, "reward": 300},
-    "guard3": {"unit": "Infested Duran", "hp": 36000, "damage": 120, "reward": 500},
+    "guard1": {"unit": "Devouring One (Zergling)", "hp": 4000, "damage": 10},
+    "guard2": {"unit": "Hunter Killer (Hydralisk)", "hp": 15000, "damage": 45},
+    "guard3": {"unit": "Infested Duran", "hp": 40000, "damage": 120},
     "boss": {"unit": "Torrasque (Ultralisk)", "hp": 83000, "damage": 180},
     "bomber": {"unit": "Infested Terran", "hp": 160, "damage": 220}
   },
-  "zones": [
-    {"mob": "mob1", "guard": "guard1", "keep": [10, 16, 21, 26], "every": 1.6},
-    {"mob": "mob2", "guard": "guard2", "keep": [9, 14, 19, 24], "every": 3.2},
-    {"mob": "mob3", "guard": "guard3", "keep": [6, 10, 14, 18], "every": 7.0}
-  ],
-  "boss": {
-    "hp_percent": [27, 58, 88, 100],
-    "bomb_seconds": [24, 19, 15],
-    "adds_seconds": [40, 32, 25],
-    "adds_role": "mob1",
-    "adds": 4
-  }
+  "stages": [
+    {"id": "hills", "site": 1, "mob": "mob1", "keep": [10, 16, 21, 26], "every": 1.6,
+     "chief": "guard1", "count": [1, 2, 3, 4], "hp_percent": [70, 80, 90, 100], "reward": 150, "minutes": 6},
+    {"id": "swamp", "site": 2, "mob": "mob2", "keep": [9, 14, 19, 24], "every": 3.2,
+     "chief": "guard2", "count": [1, 2, 3, 4], "hp_percent": [70, 80, 90, 100], "reward": 300, "minutes": 6},
+    {"id": "rocks", "site": 3, "mob": "mob3", "keep": [6, 10, 14, 18], "every": 7.0,
+     "chief": "guard3", "count": [1, 2, 3, 4], "hp_percent": [70, 80, 90, 100], "reward": 500, "minutes": 8},
+    {"id": "arena", "site": 4,
+     "chief": "boss", "count": [1, 1, 2, 2], "hp_percent": [32, 72, 60, 90], "lives": 3,
+     "bomb_seconds": [24, 19, 15], "adds_seconds": [40, 32, 25], "adds": "mob1", "adds_count": 4}
+  ]
 }
