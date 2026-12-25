@@ -253,7 +253,7 @@ def check(cfg: Config):
         raise CliError("; ".join(bad))
 
     if cfg.stats[roles["commander"]["unit"]]["flyer"]:
-        bad.append("commander: 나는 유닛은 단 밖으로 나가 표식을 벗어납니다")
+        bad.append("commander: 나는 유닛은 단 밖으로 나가 비콘을 벗어납니다")
     weapons = {}
     for r in defs:
         w, st = cfg.weapon(r), cfg.stats[defs[r]["unit"]]
@@ -285,7 +285,7 @@ def check(cfg: Config):
     if len(roles["draw_slots"]) != 8 or any(s not in defs for s in roles["draw_slots"]):
         bad.append("draw_slots 는 있는 역할 8칸이어야 합니다 (스위치 셋 = 여덟 갈래)")
     if len(roles["direct_picks"]) != 3 or any(s not in defs for s in roles["direct_picks"]):
-        bad.append("direct_picks 는 있는 역할 3개여야 합니다 (골라 뽑기 표식이 셋)")
+        bad.append("direct_picks 는 있는 역할 3개여야 합니다 (골라 뽑기 비콘이 셋)")
     needs = [collections.Counter(m["needs"]) for m in roles["merges"]]
     for m, n in zip(roles["merges"], needs):
         if m["result"] not in defs or any(k not in defs for k in n):
@@ -409,7 +409,7 @@ def triggers(cfg: Config) -> list[str]:
                              f'Set Deaths("{me}", "{V_QUEUE}", Subtract, 1)',
                              f'Set Deaths("{me}", "{V_GAP}", Set To, {rules["spawn_gap_cycles"]})']))
 
-        # 7. 뽑기. 지휘관을 돌려보내므로 한 번 밟으면 한 번만 값이 나간다.
+        # 7. 뽑기. 조종 유닛을 돌려보내므로 한 번 밟으면 한 번만 값이 나간다.
         on = lambda pad: f'Bring("{me}", "{boss}", "{L(pad)}", At least, 1)'
         back = lambda pad: f'Move Unit("{me}", "{boss}", All, "{L(pad)}", "{L("home")}")'
         rich = lambda n: f'Accumulate("{me}", At least, {n}, ore)'
