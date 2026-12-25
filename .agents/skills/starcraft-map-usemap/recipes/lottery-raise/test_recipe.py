@@ -437,6 +437,20 @@ class Ground(unittest.TestCase):
     def test_wrong_terrain(self):
         self.refuse({"ground.0.on": "Snow"}, "지형이 없습니다")
 
+    def test_pieces_in_notes(self):
+        """NOTES 의 땅 조각은 그대로 칠해지고, 언덕은 못 올라가는 땅이 된다."""
+        with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
+            pieces = json.loads(re.search(r"```json\n(.*?)```", f.read(), re.S)[1])
+        plan = {"map": {"size": [128, 96], "tileset": "Jungle", "void": "Water"}, "base": {"places": {}, "shops": []}, "regions": [],
+                "ground": [{"on": "Dirt", "blobs": [[48, 48, 34, 26], [92, 60, 20, 24]]}, *pieces]}
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = scmap.new_map(os.path.join(tmp, "x.scx"), 128, 96, ground.TILESETS.index("Jungle"), terrain="Water", melee=False)
+            ground.paint(cli, plan)
+            field = ground.Field(cli, plan)
+        road = field.flood(field.middle((90, 70, 4, 4)))
+        self.assertIn(field.middle((94, 42, 4, 4)), road)
+        self.assertNotIn(field.middle((46, 46, 4, 4)), road)
+
     def test_too_easy(self):
         self.refuse({f"enemies.{r}.{k}": v for r in ("dog", "snake", "bandit", "wasp", "rhino", "chief") for k, v in (("armor", 0), ("damage", 5), ("hp", 300))},
                     "해도")
