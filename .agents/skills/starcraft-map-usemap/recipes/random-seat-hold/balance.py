@@ -1,160 +1,228 @@
-"""싸움 모의: python3 balance.py [표 이름 ...] [--games N] [--seed N]
+"""싸움 모의와 난이도 검사.
 
-표 이름: skill(인원과 솜씨), lazy(한 가지만 되풀이), hole(자리 하나가 빌 때), combos(라운드마다 부대 조합 견주기),
-solo(혼자일 때 부대 견주기), cast(유닛을 바꿨을 때).
-StarCraft 를 돌리는 것이 아니라 units.dat 의 사거리·주기·피해 형식으로 흉내 낸 어림값이다.
-한 판(라운드)의 결과를 캐시해, 같은 싸움은 다시 돌리지 않는다. 표 하나는 1분 안팎이다.
+    python3 balance.py 설계.json                     recipe.py 와 같은 난이도 표
+    python3 balance.py 설계.json --find 3 [--all]     3단계를 잘 막는 세트 조합을 찾는다(정답을 정할 때)
+    python3 balance.py 설계.json --modes              쉬움·보통·어려움을 견준다
+
+StarCraft 를 돌리는 것이 아니라 units.dat 의 사거리·공격 주기·피해 꼴·범위 피해로 흉내 낸 어림값이다.
+단계가 끝나면 부대를 모두 거두므로 단계끼리는 따로 돌리고, 라이프가 깎인 양만 더한다.
+한 칸은 16픽셀, 한 걸음은 6프레임이다.
 """
 import argparse
-import functools
-import json
+import heapq
+import itertools
 import math
-import random
-import subprocess
-import sys
 import os
+import random
+import sys
+import tempfile
 
 import plan as P
-import terrain
 
-STEP = 6                        # 한 걸음의 프레임 수
-SIZES = {1: 9, 2: 13, 3: 16}    # 크기마다 몸 반지름(픽셀)
+STEP = 6
 MULT = {1: {1: .5, 2: .75, 3: 1}, 2: {1: 1, 2: .5, 3: .25}, 3: {1: 1, 2: 1, 3: 1}, 4: {1: 1, 2: 1, 3: 1}, 0: {1: 1, 2: 1, 3: 1}}
-SKILL = {"서툶": {"smart": .35, "spend": .6, "micro": .3},
-         "보통": {"smart": .8, "spend": .85, "micro": .65},
-         "능숙": {"smart": 1, "spend": 1, "micro": 1}}
+WIDE = {2, 19, 3, 17, 5, 23, 66, 78, 68, 76, 103, 39, 48}       # 두 칸을 차지하는 유닛
+LURKER, TEMPLAR, MEDIC = 103, 67, 34
+SKILL = {"solo": .45, "party": .8, "careless": .25}              # 부대를 다루는 솜씨. 혼자면 자리마다 손이 덜 간다
+AROUND = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+CAP = 1.5                                                        # 라이프를 이만큼 잃으면 더 보지 않는다
 
 
 class Unit:
-    __slots__ = ("role", "x", "y", "hp", "sh", "armor", "size", "r", "speed", "fly", "reach", "low", "cool", "dmg", "kind",
-                 "air", "ground", "splash", "ready", "home", "path", "goal", "target", "energy", "organic", "lane", "side", "hits", "flip", "beat")
+    __slots__ = ("key", "id", "x", "y", "s", "hp", "top", "sh", "armor", "size", "speed", "go", "reach", "low", "cool", "dmg", "kind", "hits",
+                 "splash", "ready", "target", "energy", "organic", "seat", "beat", "home", "idle", "hidden", "still", "gun")
 
 
-@functools.lru_cache(None)
-def stat_table():
-    out = subprocess.run([os.environ["SPLASH_CLI"], "unit-stats", os.environ["SC_INSTALL"], "--json"],
-                         capture_output=True, stdin=subprocess.DEVNULL, check=True)
-    return json.loads(out.stdout)
+class Field:
+    """지형을 모의에 쓸 칸으로 바꿔 둔 것. 설계마다 한 번 만든다."""
 
+    def __init__(self, design, grid):
+        self.d, self.w, self.h = design, design.w * 2, design.h * 2
+        w, h = self.w, self.h
+        self.walk = [all(grid[y * 2 + b][x * 2 + a] for a in (0, 1) for b in (0, 1)) and 0 < x < w - 2 and 0 < y < h - 2 for y in range(h) for x in range(w)]
+        core, p = design.units["core"], design.place
+        size = design.stats[str(core["id"])]
+        cw, ch = size["place_w"] * 2, size["place_h"] * 2
+        cx, cy = int(p["core"][0] * 2 - cw / 2), int(p["core"][1] * 2 - ch / 2)
+        self.core_cells = [(x, y) for x in range(cx, cx + cw) for y in range(cy, cy + ch)]
+        self.core_at, self.core_r = (cx + cw / 2, cy + ch / 2), min(cw, ch) / 2
+        # 라이프까지의 거리
+        far, todo = [1e9] * (w * h), []
+        for x, y in self.core_cells:
+            far[y * w + x] = 0
+            todo.append((0, x, y))
+        while todo:
+            n, x, y = heapq.heappop(todo)
+            if n > far[y * w + x]:
+                continue
+            for a, b in AROUND:
+                i, m = (y + b) * w + x + a, n + (1.4 if a and b else 1)
+                if m < far[i] and self.walk[i] and (not (a and b) or self.walk[y * w + x + a] and self.walk[(y + b) * w + x]):
+                    far[i] = m
+                    heapq.heappush(todo, (m, x + a, y + b))
+        self.far = far
+        # 자리마다 돌아다닐 수 있는 칸
+        zones, self.region = design.zones(), []
+        for k, seat in enumerate(design.seats, 1):
+            blocks = [zones[f"front{k}"], zones[f"back{k}"]]
+            shut = lambda x, y: any(z[0] * 2 <= x < z[2] * 2 and z[1] * 2 <= y < z[3] * 2 for z in blocks)
+            start = (int(seat["at"][0] * 2), int(seat["at"][1] * 2))
+            seen, line = {start}, [start]
+            for x, y in line:
+                for a, b in AROUND[:4]:
+                    q = (x + a, y + b)
+                    if q not in seen and self.walk[q[1] * w + q[0]] and not shut(*q):
+                        seen.add(q)
+                        line.append(q)
+            self.region.append(seen)
+        g = p["gate"]
+        self.gate = [(x, y) for x in range(int(g[0] * 2), int(g[2] * 2)) for y in range(int(g[1] * 2), int(g[3] * 2)) if self.walk[y * w + x] and far[y * w + x] < 1e9]
+        self.kinds = {k: self.spec(k, u["id"]) for k, u in design.units.items() if k not in ("picker", "captain")}
+        for k, u in design.units.items():
+            if u["id"] in P.SIEGE:
+                self.kinds[k + "+"] = {**self.spec(k, P.SIEGE[u["id"]]), "dmg": round(u["hit"] * 7 / 3), "low": 64, "speed": 0}
 
-@functools.lru_cache(None)
-def spec(cast, role):
-    rules, base = RULES[0], role.replace("_set", "")
-    s, b, d = cast.stats[str(cast.id(role))], cast.body(role), rules["stats"][base]
-    return dict(role=base, hp=d["hp"], sh=d.get("shields", 0), armor=d["armor"], size=s["size"], r=SIZES[s["size"]],
-                speed=cast.rows[base]["speed"], fly=s["flyer"], organic=s["organic"], reach=b["ground_range"], cool=b["ground_cooldown"] or 30,
-                dmg=(cast.damage(role, rules) or b["ground_damage"]), kind=b["ground_dmg_type"], ground=b["ground_weapon"] != P.NONE,
-                air=b["air_weapon"] != P.NONE, airdmg=b["air_damage"] * b["air_hits"], airreach=b["air_range"], airkind=b["air_dmg_type"], aircool=b["air_cooldown"] if "air_cooldown" in b else 22,
-                hits=max(1, b["ground_hits"] * b["ground_dmg_factor"]),
-                splash=(b["splash_inner"], b["splash_medium"], b["splash_outer"]), low=64 if role in ("gun", "gun_set") else 0)
-
-
-RULES = [P.load("rules.json")]
+    def spec(self, key, unit):
+        d, u = self.d, self.d.units[key]
+        s, b = d.stats[str(unit)], d.body(unit)
+        return dict(key=key, id=unit, hp=u["hp"], sh=u.get("shields", 0), armor=u["armor"], size=s["size"] or 3, organic=s["organic"],
+                    speed=P.CATALOG["units"][str(u["id"])].get("speed", 0), reach=b["ground_range"], cool=b["ground_cooldown"] or 30, dmg=u.get("hit", 0),
+                    kind=b["ground_dmg_type"], hits=max(1, b["ground_hits"] * b["ground_dmg_factor"]), gun=b["ground_weapon"] != P.NONE,
+                    splash=(b["splash_inner"], b["splash_medium"], b["splash_outer"]), low=0, s=2 if u["id"] in WIDE else 1)
 
 
 class Fight:
-    """라운드 하나. seats 는 자리마다 (역할별 수, 조작 솜씨)."""
+    """한 단계. picks 는 자리 1부터 차례로 놓이는 세트."""
 
-    def __init__(self, cast, foes, seats, seed):
-        self.cast, self.rng, self.left = cast, random.Random(seed), {"main": [], "side": []}
-        self.time, self.leaks, self.rules = 0, {}, RULES[0]
-        self.foes, self.ours, self.mines = [], [], []
-        for lane, group in foes.items():
-            rows = [r for r in ("swarm", "flyer", "brute", "boss") for _ in range(group.get(r, 0))]
-            batch = self.rules["batch"]
-            swarm = [r for r in rows if r == "swarm"]
-            rest = [r for r in rows if r != "swarm"]
-            waves = [swarm[i:i + batch] for i in range(0, len(swarm), batch)] or [[]]
-            for i, r in enumerate(rest):
-                waves[min(i * len(waves) // max(1, len(rest)), len(waves) - 1)].append(r)
-            self.left[lane] = waves
-        for k, (group, micro) in enumerate(seats):
-            for role, n in group.items():
-                for _ in range(n):
-                    self.add(role, k, micro)
+    def __init__(self, field, stage, picks, skill, seed, mode="normal"):
+        self.f, self.rng, self.skill = field, random.Random(seed), skill
+        self.w, self.occ = field.w, [None if ok else 1 for ok in field.walk]
+        self.foes, self.ours, self.mines, self.time, self.hurt_core = [], [], [], 0, 0.0
+        self.kills, self.life = [0] * len(picks), field.d.units["core"]["hp"]
+        for x, y in field.core_cells:
+            self.occ[y * self.w + x] = 1
+        self.core = self.make("core", 0, 0)
+        self.core.x, self.core.y = field.core_at
+        for wall in field.d.place["walls"]:
+            if mode == "easy" or mode == "normal" and wall["keep"] == "normal":
+                for x, y in wall["at"]:
+                    u = self.make("wall", int(x * 2), int(y * 2))
+                    u.s, u.seat = 2, None
+                    if self.free(u, u.x, u.y):
+                        self.put(u)
+                        self.ours.append(u)
+        for k, sid in enumerate(picks):
+            self.troop(k, field.d.group(sid))
+        self.waves = [(key, size) for key, size, times in stage["waves"] for _ in range(times)]
+        self.gap, self.next = stage["gap"] * P.FRAMES, 0
 
-    def make(self, role, x, y):
-        u, s = Unit(), spec(self.cast, role)
-        u.role, u.x, u.y, u.hp, u.sh, u.armor, u.size, u.r = s["role"], x, y, s["hp"], s["sh"], s["armor"], s["size"], s["r"]
-        u.speed, u.fly, u.organic, u.reach, u.low = s["speed"], s["fly"], s["organic"], s["reach"], s["low"]
-        u.cool, u.dmg, u.kind, u.ground, u.air, u.splash, u.hits = s["cool"], s["dmg"], s["kind"], s["ground"], s["air"], s["splash"], s["hits"]
-        u.ready, u.target, u.energy, u.path, u.goal, u.home, u.lane, u.side = self.rng.randrange(20), None, 0, None, 1, None, 0, 0
-        u.flip, u.beat = self.rng.choice((1, -1)), self.rng.randrange(8)
+    def make(self, key, x, y):
+        s, u = self.f.kinds[key], Unit()
+        for name in ("key", "id", "hp", "sh", "armor", "size", "speed", "reach", "low", "cool", "dmg", "kind", "hits", "splash", "organic", "s", "gun"):
+            setattr(u, name, s[name])
+        u.x, u.y, u.top, u.go, u.ready, u.target, u.energy = x, y, s["hp"], 0, self.rng.randrange(12), None, 0
+        u.seat, u.beat, u.home, u.idle, u.hidden, u.still = None, self.rng.randrange(6), (x, y), 0, False, False
         return u
 
-    def add(self, role, k, micro):
-        px, py = terrain.POSTS[k]
-        for _ in range(60):
-            a, d = self.rng.uniform(0, 6.28), self.rng.uniform(0, 1) ** .5 * 130
-            u = self.make(role, px * 32 + math.cos(a) * d, py * 32 + math.sin(a) * d)
-            if u.fly or not any(math.hypot(u.x - v.x, u.y - v.y) < u.r + v.r for v in self.ours):
+    # --- 칸 ---
+
+    def free(self, u, x, y):
+        occ, i = self.occ, y * self.w + x
+        if u.s == 1:
+            return occ[i] is None or occ[i] is u
+        for j in (i, i + 1, i + self.w, i + self.w + 1):
+            if occ[j] is not None and occ[j] is not u:
+                return False
+        return True
+
+    def put(self, u, new=None):
+        i = u.y * self.w + u.x
+        for j in (i,) if u.s == 1 else (i, i + 1, i + self.w, i + self.w + 1):
+            self.occ[j] = None
+        if new:
+            u.x, u.y = new
+        i = u.y * self.w + u.x
+        for j in (i,) if u.s == 1 else (i, i + 1, i + self.w, i + self.w + 1):
+            self.occ[j] = u
+
+    def drop(self, u):
+        i = u.y * self.w + u.x
+        for j in (i,) if u.s == 1 else (i, i + 1, i + self.w, i + self.w + 1):
+            if self.occ[j] is u:
+                self.occ[j] = None
+
+    def troop(self, k, group):
+        """부대를 자리에 세운다. 솜씨가 좋으면 몸빵이 앞, 총과 포가 뒤에 선다."""
+        d, region = self.f.d, self.f.region[k]
+        (fx, fy), (dx, dy) = d.lane_point(d.arc(*d.seats[k]["at"])[0])
+        front = min(3.0, d.reach(k + 1) - 1)
+        for key, n in group.items():
+            for _ in range(n):
+                u = self.make(key, 0, 0)
+                u.seat = k
+                melee = u.gun and u.reach < 48
+                want = -front if melee else front * .8 if u.id in P.SIEGE or u.id in (MEDIC, TEMPLAR) else 0
+                careful = self.rng.random() < self.skill + .15
+                want = want if careful else self.rng.uniform(-front, front)
+                side = self.rng.uniform(-1, 1) * d.place["width"] * .35
+                tx, ty = (fx + dx * want - dy * side) * 2, (fy + dy * want + dx * side) * 2
+                best = min((c for c in region if (c[0], c[1]) and self.free(u, *c)), key=lambda c: abs(c[0] - tx) + abs(c[1] - ty), default=None)
+                if best is None:
+                    continue
+                u.x, u.y = u.home = best
+                self.put(u)
+                if u.id in P.SIEGE and careful:
+                    v = self.f.kinds[key + "+"]
+                    u.reach, u.low, u.cool, u.dmg, u.splash, u.kind, u.still = v["reach"], v["low"], v["cool"], v["dmg"], v["splash"], v["kind"], True
+                    u.ready += round((1 - self.skill) * 100)
+                elif u.id == LURKER:
+                    u.hidden = u.still = True
+                    u.ready += round((1 - self.skill) * 100)
+                elif u.id in (MEDIC, TEMPLAR):
+                    u.energy = 200
+                elif u.id in (2, 19):
+                    self.mines += [((fx - dx * self.rng.uniform(1, 5)) * 2 + self.rng.uniform(-6, 6), (fy - dy * self.rng.uniform(1, 5)) * 2 + self.rng.uniform(-6, 6), k)
+                                   for _i in range(round(3 * self.skill))]
+                elif u.id in (0, 20, 32, 10) and self.skill > .4:       # 스팀팩
+                    u.cool, u.hp = round(u.cool * (1 - .4 * self.skill)), u.hp - 10
+                self.ours.append(u)
+
+    # --- 한 걸음 ---
+
+    @staticmethod
+    def gap_to(u, v):
+        """몸 끝에서 끝까지의 픽셀."""
+        a, b = u.s / 2, v.s / 2
+        return max(0, math.hypot(u.x + a - v.x - b, u.y + a - v.y - b) - a - b) * 16
+
+    def gap_core(self, u):
+        return max(0, math.hypot(u.x + u.s / 2 - self.core.x, u.y + u.s / 2 - self.core.y) - u.s / 2 - self.f.core_r) * 16
+
+    def walk(self, u, tx=None, ty=None, region=None):
+        """목표 쪽(없으면 라이프 쪽)으로 speed 만큼 간다. 막히면 옆으로 비킨다."""
+        u.go += u.speed * STEP / 16
+        far, w, moved = self.f.far, self.w, False
+        while u.go >= 1:
+            x, y = u.x, u.y
+            best, low = None, (abs(x - tx) + abs(y - ty) if tx is not None else far[y * w + x]) + .6
+            for a, b in AROUND:
+                nx, ny = x + a, y + b
+                if tx is not None:
+                    n = abs(nx - tx) + abs(ny - ty)
+                else:
+                    n = far[ny * w + nx]
+                n += self.rng.random() * .5
+                if n < low and self.free(u, nx, ny) and (region is None or (nx, ny) in region):
+                    best, low = (nx, ny), n
+            if best is None:
+                u.go = min(u.go, 1)
                 break
-        u.home, u.lane, u.side = (px * 32, py * 32), k, micro
-        if role == "gun":                    # 시즈 모드: 조작이 서툴면 늦게 편다
-            s = spec(self.cast, "gun_set")
-            u.reach, u.cool, u.dmg, u.kind, u.splash, u.low = s["reach"], s["cool"], s["dmg"], s["kind"], s["splash"], 64
-            u.ready += round((1 - micro) * 240)
-        if role in ("medic", "ship"):
-            u.energy = 200 if role == "medic" else 100 + 100 * micro    # 서툴면 마나를 다 못 쓴다
-        if role == "bike":
-            for i in range(round(3 * micro)):
-                self.mines.append([px * 32 + self.rng.uniform(90, 260), py * 32 + self.rng.uniform(-110, 110)])
-        if role == "rifle" and micro > .5:   # 스팀팩
-            u.cool, u.hp, u.speed = round(u.cool * (1 - .42 * micro)), u.hp - 10, u.speed * 1.4
-        self.ours.append(u)
+            u.go -= 1.4 if best[0] != x and best[1] != y else 1
+            self.put(u, best)
+            moved = True
+        return moved
 
-    def spawn(self):
-        for lane, waves in self.left.items():
-            nest = terrain.NESTS[lane]
-            if not waves or sum(1 for f in self.foes if f.goal == 1 and f.path is terrain.ROADS[lane]
-                                and math.hypot(f.x - nest[0] * 32, f.y - nest[1] * 32) < 130) > 2:
-                continue
-            for role in waves.pop(0):
-                u = self.make(role, nest[0] * 32 + self.rng.uniform(-90, 90), nest[1] * 32 + self.rng.uniform(-90, 90))
-                u.path, u.side = terrain.ROADS[lane], self.rng.uniform(-110, 110)
-                self.foes.append(u)
-
-    def grid(self):
-        cells = {}
-        for u in self.foes + self.ours:
-            if not u.fly:
-                cells.setdefault((int(u.x) >> 5, int(u.y) >> 5), []).append(u)
-        return cells
-
-    def move(self, u, tx, ty):
-        d = math.hypot(tx - u.x, ty - u.y)
-        if d < 2:
-            return
-        go = min(d, u.speed * STEP)
-        a = math.atan2(ty - u.y, tx - u.x)
-        if u.fly:
-            u.x, u.y = u.x + math.cos(a) * go, u.y + math.sin(a) * go
-            return
-        flip, r = u.flip, u.r - 3
-        for turn in (0, .7 * flip, -.7 * flip, 1.4 * flip, -1.4 * flip):
-            nx, ny = u.x + math.cos(a + turn) * go, u.y + math.sin(a + turn) * go
-            cx, cy, ok = int(nx) >> 5, int(ny) >> 5, True
-            for gx in (cx - 1, cx, cx + 1):
-                for gy in (cy - 1, cy, cy + 1):
-                    for v in self.cells.get((gx, gy), ()):
-                        gap, vx, vy = r + v.r, v.x - nx, v.y - ny
-                        if -gap < vx < gap and -gap < vy < gap and v is not u and v.hp > 0 \
-                                and vx * vx + vy * vy < (v.x - u.x) ** 2 + (v.y - u.y) ** 2:
-                            ok = False
-                            break
-                    if not ok:
-                        break
-                if not ok:
-                    break
-            if ok and WALK(cx, cy):
-                old = (int(u.x) >> 5, int(u.y) >> 5)
-                u.x, u.y = nx, ny
-                if old != (cx, cy):
-                    self.cells[old].remove(u)
-                    self.cells.setdefault((cx, cy), []).append(u)
-                return
-
-    def hurt(self, v, dmg, kind, hits=1):
+    def hurt(self, v, dmg, kind, hits):
         for _ in range(hits):
             if v.sh > 0:
                 cut = min(v.sh, dmg)
@@ -164,297 +232,330 @@ class Fight:
             v.hp -= max(.5, (dmg - v.armor) * MULT[kind][v.size])
 
     def strike(self, u, v, mates):
-        if v.fly and u.role != "flyer":
-            s = spec(self.cast, u.role)
-            u.ready = s["aircool"]
-            return self.hurt(v, s["airdmg"], s["airkind"])
-        u.ready = u.cool
+        u.ready += u.cool
+        if u.id == LURKER:                       # 가시가 한 줄로 뻗는다
+            dx, dy = v.x - u.x, v.y - u.y
+            size = math.hypot(dx, dy) or 1
+            dx, dy, far = dx / size, dy / size, u.reach / 16 + 1
+            for m in mates:
+                a, b = m.x - u.x, m.y - u.y
+                if 0 <= a * dx + b * dy <= far and abs(a * dy - b * dx) < 1.3:
+                    self.hurt(m, u.dmg, u.kind, 1)
+            return
         self.hurt(v, u.dmg, u.kind, u.hits)
         inner, mid, outer = u.splash
         if outer:
-            for w in mates:
-                if w is not v and not w.fly and abs(w.x - v.x) < outer + 9 and abs(w.y - v.y) < outer + 9:
-                    d = math.hypot(w.x - v.x, w.y - v.y) - w.r
+            r = outer / 16 + 1
+            for m in mates:
+                if m is not v and abs(m.x - v.x) < r and abs(m.y - v.y) < r:
+                    d = (math.hypot(m.x - v.x, m.y - v.y) - .5) * 16
                     if d < outer:
-                        self.hurt(w, u.dmg * (1 if d < inner else .5 if d < mid else .25), u.kind, u.hits)
+                        self.hurt(m, u.dmg * (1 if d < inner else .5 if d < mid else .25), u.kind, u.hits)
 
-    def pick(self, u, others, see):
-        best, x, y, air, ground, low = None, u.x, u.y, u.air, u.ground, u.low
-        far = see + u.r + 16
-        near = far * far
+    @staticmethod
+    def near(u, others, see, low=0):
+        best, x, y = None, u.x, u.y
+        far = see / 16 + 1.5
+        top, low = far * far, (low / 16) ** 2
         for v in others:
             dx = v.x - x
             if dx > far or dx < -far:
                 continue
             dy = v.y - y
-            d = dx * dx + dy * dy
-            if d < near and v.hp > 0 and (air if v.fly else ground) and (not low or d >= (low + v.r + u.r) ** 2):
-                best, near = v, d
+            n = dx * dx + dy * dy
+            if n < top and n >= low and v.hp > 0:
+                best, top = v, n
         return best
 
+    def spawn(self):
+        key, size = self.waves[self.next]
+        self.next += 1
+        cells = self.f.gate[:]
+        self.rng.shuffle(cells)
+        u = self.make(key, *cells[0])
+        for c in cells:
+            u.x, u.y = c
+            if self.free(u, *c):
+                self.put(u)
+                self.foes.append(u)
+                size -= 1
+                if not size:
+                    return
+                u = self.make(key, 0, 0)
+
+    def bite(self, u):
+        """라이프를 때린다."""
+        u.ready += u.cool
+        self.hurt_core += max(.5, (u.dmg - self.core.armor) * MULT[u.kind][3]) * u.hits
+
     def run(self):
-        beat, rush, limit = 0, self.rules["rush_after"] * P.FRAMES, (self.rules["rush_after"] + 40) * P.FRAMES
+        beat, limit, due = 0, (P.LIMITS["fight_seconds"][1] + 40) * P.FRAMES, 0
+        core = self.core
         while self.time < limit:
-            if beat % 4 == 0:
+            if self.next < len(self.waves) and self.time >= due:
                 self.spawn()
-            self.cells = self.grid()
+                due += self.gap
+            armed = [u for u in self.ours if u.gun and not u.hidden or u.id == MEDIC]
+            plain = [u for u in self.ours if not u.hidden]
             for f in self.foes:
-                f.ready -= STEP
-                if f.target is None or f.target.hp <= 0 or beat % 8 == f.beat:
-                    f.target = self.pick(f, self.ours, max(170, f.reach))
-                v = f.target if self.time < rush else None
-                if v and math.hypot(v.x - f.x, v.y - f.y) - v.r - f.r <= f.reach + 6:
+                f.ready = max(f.ready - STEP, -STEP)
+                if f.target is None or f.target.hp <= 0 or beat % 6 == f.beat:
+                    f.target = self.near(f, armed, max(170, f.reach + 32)) or self.near(f, plain, 60)
+                    if f.idle > 3:                   # 길이 막혔다. 앞의 것부터 부순다
+                        f.target = self.near(f, plain, max(40, f.reach)) or f.target
+                v = f.target
+                if v and self.gap_to(f, v) <= f.reach + 10:
+                    f.idle = 0
                     if f.ready <= 0:
                         self.strike(f, v, self.ours)
                     continue
-                if v:
-                    self.move(f, v.x, v.y)
+                if self.gap_core(f) <= f.reach + 10:
+                    if f.ready <= 0:
+                        self.bite(f)
                     continue
-                gx, gy = terrain.CORE if f.fly else f.path[f.goal]
-                off = 0 if f.goal == len(f.path) - 1 else f.side
-                if math.hypot(gx * 32 - f.x, gy * 32 + off - f.y) < 60:
-                    f.goal = min(f.goal + 1, len(f.path) - 1)
-                self.move(f, gx * 32, gy * 32 + off)
-                if math.hypot(terrain.CORE[0] * 32 - f.x, terrain.CORE[1] * 32 - f.y) < 100:
-                    f.hp = 0
-                    self.leaks[f.role] = self.leaks.get(f.role, 0) + 1
+                f.idle = 0 if (self.walk(f, v.x, v.y) if v and f.idle < 4 else self.walk(f)) else f.idle + 1
             for u in self.ours:
-                u.ready -= STEP
-                if u.role in ("medic", "ship"):
-                    self.help(u)
+                if not u.gun and u.id not in (MEDIC, TEMPLAR):
                     continue
-                if u.target is None or u.target.hp <= 0 or beat % 8 == u.beat:
-                    u.target = self.pick(u, self.foes, u.reach if u.low else max(u.reach + 40, 190 + 200 * u.side))
+                u.ready = max(u.ready - STEP, -STEP)
+                if u.id == MEDIC:
+                    self.heal(u)
+                    continue
+                if u.id == TEMPLAR:
+                    self.storm(u)
+                    continue
+                if u.target is None or u.target.hp <= 0 or beat % 6 == u.beat:
+                    u.target = self.near(u, self.foes, u.reach if u.still else max(u.reach + 40, 120 + 200 * self.skill), u.low)
                 v = u.target
-                if not v:
-                    if not u.low and u.home and math.hypot(u.x - u.home[0], u.y - u.home[1]) > 140:
-                        self.move(u, *u.home)
-                    continue
-                if math.hypot(v.x - u.x, v.y - u.y) - v.r - u.r <= u.reach + 6:
+                if v and self.gap_to(u, v) <= u.reach + 10:
                     if u.ready <= 0:
                         self.strike(u, v, self.foes)
-                elif not u.low and math.hypot(v.x - u.home[0], v.y - u.home[1]) < 230 + 330 * u.side:
-                    self.move(u, v.x, v.y)
+                        self.count(u)
+                elif not u.still and u.speed:
+                    if v:
+                        self.walk(u, v.x, v.y, self.f.region[u.seat])
+                    elif abs(u.x - u.home[0]) + abs(u.y - u.home[1]) > 3:
+                        self.walk(u, *u.home, self.f.region[u.seat])
             for m in self.mines[:]:
-                if any(not f.fly and abs(f.x - m[0]) < 80 and abs(f.y - m[1]) < 80 for f in self.foes):
+                if any(abs(f.x - m[0]) < 3 and abs(f.y - m[1]) < 3 for f in self.foes):
                     self.mines.remove(m)
                     for f in self.foes:
-                        d = math.hypot(f.x - m[0], f.y - m[1])
-                        if d < 100 and not f.fly:
-                            self.hurt(f, 125 * (1 if d < 50 else .5 if d < 75 else .25), 1)
-            self.foes = [f for f in self.foes if f.hp > 0]
-            self.ours = [u for u in self.ours if u.hp > 0]
+                        d = math.hypot(f.x - m[0], f.y - m[1]) * 16
+                        if d < 100:
+                            self.hurt(f, 125 * (1 if d < 50 else .5 if d < 75 else .25), 1, 1)
+                            self.kills[m[2]] += f.hp <= 0
+            if core.gun and self.hurt_core < self.life:
+                core.ready -= STEP
+                if core.ready <= 0:
+                    v = self.near(core, self.foes, core.reach)
+                    if v:
+                        self.strike(core, v, self.foes)
+            for side in (self.foes, self.ours):
+                if any(u.hp <= 0 for u in side):
+                    for u in side:
+                        if u.hp <= 0:
+                            self.drop(u)
+                    side[:] = [u for u in side if u.hp > 0]
             self.time += STEP
             beat += 1
-            if not self.foes and not any(self.left.values()):
+            if not self.foes and self.next >= len(self.waves) or self.hurt_core > self.life * CAP:
                 break
-        for f in self.foes:                     # 시간이 다 되도록 남은 적은 샌 것으로 친다
-            self.leaks[f.role] = self.leaks.get(f.role, 0) + 1
+        self.loss = min(CAP, self.hurt_core / self.life) if not self.foes else CAP
+        self.seconds = self.time / P.FRAMES
         return self
 
-    def help(self, u):
-        if u.role == "medic":
-            if u.energy < 1:
-                return
-            hurt = [v for v in self.ours if v.organic and v is not u and v.hp < spec(self.cast, v.role)["hp"] - 4
-                    and abs(v.x - u.x) < 300 and abs(v.y - u.y) < 300]
-            if not hurt:
-                return
-            v = min(hurt, key=lambda v: math.hypot(v.x - u.x, v.y - u.y))
-            if math.hypot(v.x - u.x, v.y - u.y) < 60:
-                v.hp = min(spec(self.cast, v.role)["hp"], v.hp + .78 * STEP)
-                u.energy -= .39 * STEP
-            else:
-                self.move(u, v.x, v.y)
-        elif u.energy >= 75 and u.ready <= 0 and self.foes:
-            big = [f for f in self.foes if f.role in ("brute", "boss") and f.hp > 200 and abs(f.x - u.x) < 420]
-            pack = big or [f for f in self.foes if not f.fly and abs(f.x - u.x) < 380 and abs(f.y - u.y) < 300]
-            tank = [v for v in self.ours if v.lane == 0 and not v.fly and v.sh < 50]
-            if u.energy >= 100 and tank and not big:
-                v = min(tank, key=lambda v: v.hp)
-                v.sh, u.energy, u.ready = v.sh + 250, u.energy - 100, 60
-            elif pack and (big or len(pack) > 7):
-                u.energy, u.ready = u.energy - 75, 60
-                v = max(pack, key=lambda f: f.hp)
-                v.hp -= 230             # 이레디에이트 250 가운데 일부는 헛쓴다
-                for w in self.foes:
-                    if w is not v and w.organic and math.hypot(w.x - v.x, w.y - v.y) < 45:
-                        w.hp -= 60
+    def count(self, u):
+        if u.splash[2] or u.id == LURKER:
+            self.kills[u.seat] += sum(f.hp <= 0 and not f.idle == -9 for f in self.foes)
+            for f in self.foes:
+                if f.hp <= 0:
+                    f.idle = -9
+        elif u.target.hp <= 0 and u.target.idle != -9:
+            u.target.idle = -9
+            self.kills[u.seat] += 1
+
+    def heal(self, u):
+        if u.energy < 1:
+            return
+        hurt = [v for v in self.ours if v.organic and v is not u and v.hp < v.top - 4 and v.seat == u.seat]
+        if not hurt:
+            return
+        v = min(hurt, key=lambda v: abs(v.x - u.x) + abs(v.y - u.y))
+        if abs(v.x - u.x) + abs(v.y - u.y) <= 4:
+            v.hp, u.energy = min(v.top, v.hp + .78 * STEP), u.energy - .39 * STEP
+        else:
+            self.walk(u, v.x, v.y, self.f.region[u.seat])
+
+    def storm(self, u):
+        if u.energy < 75 or u.ready > 0:
+            return
+        pack = [f for f in self.foes if abs(f.x - u.x) < 18 and abs(f.y - u.y) < 18]
+        if len(pack) < 8:
+            return
+        v = max(self.rng.sample(pack, min(5, len(pack))), key=lambda v: sum(abs(f.x - v.x) < 3 and abs(f.y - v.y) < 3 for f in pack))
+        u.energy, u.ready = u.energy - 75, 40 + 90 * (1 - self.skill)
+        for f in pack:
+            if abs(f.x - v.x) <= 3 and abs(f.y - v.y) <= 3:
+                self.hurt(f, 112 * (.45 + .4 * self.skill), 4, 1)
+                self.kills[u.seat] += f.hp <= 0 and f.idle != -9
+                f.idle = -9 if f.hp <= 0 else f.idle
 
 
-@functools.lru_cache(None)
-def WALK(x, y):
-    return terrain.field(x + .5, y + .5) > -.3
+# --- 표와 검사 ---
+
+def one(field, i, picks, skill, seed, mode="normal"):
+    """i 단계를 이 세트들로 한 번. 어느 자리에 설지는 씨앗이 뽑는다."""
+    d, rng = field.d, random.Random(seed * 1000 + i)
+    order = [d.outcomes(s)[rng.randrange(len(d.outcomes(s)))] for s in picks]
+    rng.shuffle(order)
+    return Fight(field, d.stages[i], order, skill, seed * 77 + i, mode).run()
 
 
-def foes_of(row, heads, rules):
-    return {lane: {r: P.scaled(r, n, heads, rules) for r, n in row.get(lane, {}).items()} for lane in ("main", "side")}
+def game(rows, life=1.0, tries=4000):
+    """단계마다 잰 피해에서 하나씩 뽑아 한 판을 이길 확률과 평균 피해."""
+    rng = random.Random(5)
+    wins = sum(sum(rng.choice(r) for r in rows) < life for _ in range(tries)) / tries
+    return wins, sum(sum(r) / len(r) for r in rows)
 
 
-def merge(a, b, times=1):
-    out = dict(a)
-    for k, n in b.items():
-        out[k] = out.get(k, 0) + n * times
-    return out
+def judge(design, grid, faults, games=4):
+    """난이도 검사. 기준에 어긋나면 faults 에 모은다."""
+    f, L, n = Field(design, grid), P.LIMITS, design.n
+    stages, seeds = range(len(design.stages)), range(1, games + 1)
+    answer = {who: [[one(f, i, design.stages[i]["answer"], SKILL[who], s) for s in seeds] for i in stages] for who in ("solo", "party")}
+    loss = {who: [[x.loss for x in r] for r in rows] for who, rows in answer.items()}
+    halls = [design.halls[st["hall"] - 1]["sets"] for st in design.stages]
+
+    def anything(i, seed):
+        rng = random.Random(seed * 31 + i)
+        return [rng.choice(halls[i]) for _ in range(n)]
+    loss["random"] = [[one(f, i, anything(i, s), SKILL["careless"], s).loss for s in seeds] for i in stages]
+    lines = ["한 판 전체(보통 난이도, 라이프가 1.00 보다 많이 깎이면 진다)", "| 방법 | 이길 확률 | 깎이는 라이프 |", "|---|---|---|"]
+    words = {"solo": "혼자, 정답 세트", "party": f"{n}명, 정답 세트", "random": "아무거나 고르기"}
+    result = {who: game(rows) for who, rows in loss.items()}
+    # 방마다 한 세트만 되풀이. 다른 방에서는 정답을 쓴 것으로 친다
+    for h, hall in enumerate(design.halls, 1):
+        for sid in hall["sets"]:
+            if "random" in design.sets[sid]:
+                continue
+            rows = [[one(f, i, [sid] * n, SKILL["party"], s).loss for s in (1, 2)] if design.stages[i]["hall"] == h else loss["party"][i] for i in stages]
+            result[f"{h}:{sid}"], words[f"{h}:{sid}"] = game(rows), f"{h}번 방에서 늘 {design.set_text(sid)}"
+    # 한 단계의 정답을 그 방 끝까지 되풀이
+    stale = []
+    for i in stages:
+        others = [j for j in stages if j != i and design.stages[j]["hall"] == design.stages[i]["hall"] and sorted(design.stages[j]["answer"]) != sorted(design.stages[i]["answer"])]
+        if others:
+            stale.append([one(f, i, design.stages[j]["answer"], SKILL["party"], 1).loss for j in others[:3]])
+    lines += [f"| {words[k]} | {w * 100:.0f}% | {m:.2f} |" for k, (w, m) in result.items()]
+    lines += ["", "단계마다(정답 세트, 여럿)", "| 단계 | 깎이는 라이프 (혼자 / 여럿 / 아무거나) | 싸움 시간 | 자리마다 잡는 몫 |", "|---|---|---|---|"]
+    mean, share, times = lambda r: sum(r) / len(r), [0] * n, []
+    for i in stages:
+        runs = answer["party"][i]
+        kills = [sum(x.kills[k] for x in runs) for k in range(n)]
+        share = [a + b for a, b in zip(share, kills)]
+        times.append(mean([x.seconds for x in runs + answer["solo"][i]]))
+        lines.append(f"| {i + 1} | {mean(loss['solo'][i]):.2f} / {mean(loss['party'][i]):.2f} / {mean(loss['random'][i]):.2f} | {times[-1]:.0f}초 | "
+                     + " ".join(f"{x * 100 // max(1, sum(kills))}%" for x in kills) + " |")
+    r = design.rules
+    minutes = [(r["lobby"] * share_ + sum(times) + (len(design.stages) - 1) * (r["rest"] + r["prep"] * share_) + r["prep_first"] * share_) / 60 for share_ in (.4, 1)]
+    lines += ["", f"한 판 {minutes[0]:.0f}~{minutes[1]:.0f}분(준비를 빨리 끝낼 때와 시간을 다 쓸 때). 자리 전체 몫 " + " ".join(f"{x * 100 // max(1, sum(share))}%" for x in share)]
+    table = "\n".join(lines)
+
+    worst = lambda who: "가장 많이 깎이는 단계는 " + ", ".join(f"{i + 1}단계({mean(loss[who][i]):.2f})" for i in sorted(stages, key=lambda i: -mean(loss[who][i]))[:3])
+    for who, name in (("solo", "혼자"), ("party", f"{n}명이")):
+        win, total = result[who]
+        if win < L["good_win"] or total > L["good_loss"][1]:
+            faults.add("너무 어려움", "stages", f"{name} 정답 세트를 써도 이길 확률이 {win * 100:.0f}%, 라이프가 {total:.2f} 깎입니다. {worst(who)}. "
+                       "그 단계의 waves 수를 줄이거나, balance.py --find 로 answer 를 다시 찾거나, 그 세트의 유닛 수를 늘리세요. 고르게 어려우면 units.core.hp 를 올리세요")
+        elif total < L["good_loss"][0]:
+            faults.add("너무 쉬움", "stages", f"{name} 정답 세트를 쓰면 라이프가 {total:.2f} 밖에 안 깎입니다({L['good_loss'][0]} 넘게). 뒤 단계의 waves 를 늘리거나 units.core.hp 를 낮추세요")
+    if result["random"][0] > L["random_win"]:
+        faults.add("너무 쉬움", "stages", f"아무거나 골라도 이길 확률이 {result['random'][0] * 100:.0f}%입니다({L['random_win'] * 100:.0f}% 밑으로). 적을 늘리거나, 단계마다 통하는 세트가 갈리게 적의 종류를 바꾸세요")
+    for key, (win, _m) in result.items():
+        if ":" in key and win > L["single_win"]:
+            h, sid = key.split(":", 1)
+            faults.add("한 세트로 됨", f"sets.{sid}", f"{h}번 방에서 이 세트만 골라도 이길 확률이 {win * 100:.0f}%입니다({L['single_win'] * 100:.0f}% 밑으로). 유닛 수를 줄이거나, 이 세트가 약한 적(탱크에는 울트라, 근접에는 총 쏘는 적)을 그 방의 단계에 넣으세요")
+    if stale:
+        old, new = sum(mean(s) for s in stale), sum(mean(loss["party"][i]) for i in stages if any(j != i and design.stages[j]["hall"] == design.stages[i]["hall"] and sorted(design.stages[j]["answer"]) != sorted(design.stages[i]["answer"]) for j in stages))
+        if old < max(.1, new) * L["stale_gain"]:
+            faults.add("한 세트로 됨", "stages.*.answer", f"다른 단계의 정답을 그대로 써도 비슷하게 막습니다(깎이는 라이프 {old:.2f}, 제 정답 {new:.2f}). 단계마다 적의 종류를 더 다르게 하세요")
+    else:
+        faults.add("한 세트로 됨", "stages.*.answer", "모든 단계의 정답이 같습니다. 적을 보고 고를 까닭이 없습니다")
+    for k in range(n):
+        if share[k] < sum(share) * L["seat_share"]:
+            faults.add("노는 자리", f"places.seats.{k + 1}", f"이 자리가 잡는 적이 {share[k] * 100 / max(1, sum(share)):.0f}%뿐입니다({L['seat_share'] * 100:.0f}% 넘게). 묶음 간격(gap)을 줄이거나 한 묶음을 키우면 뒤 자리까지 적이 옵니다. 자리를 줄여도 됩니다")
+    lo, hi = L["fight_seconds"]
+    for i, t in enumerate(times, 1):
+        if not lo <= t <= hi:
+            faults.add("시간", f"stages.{i}", f"싸움이 {t:.0f}초입니다({lo}~{hi}초). " + ("waves 의 묶음 수를 늘리세요" if t < lo else "waves 의 묶음 수나 gap 을 줄이세요"))
+    if max(times) > min(times) * L["stage_ratio"]:
+        faults.add("시간", "stages", f"가장 긴 단계({times.index(max(times)) + 1}단계 {max(times):.0f}초)가 가장 짧은 단계({times.index(min(times)) + 1}단계 {min(times):.0f}초)의 {max(times) / min(times):.1f}배입니다. {L['stage_ratio']}배 밑으로 맞추세요")
+    if minutes[1] < L["game_minutes"][0] or minutes[0] > L["game_minutes"][1]:
+        faults.add("시간", "stages", f"한 판이 {minutes[0]:.0f}~{minutes[1]:.0f}분입니다. {L['game_minutes'][0]}~{L['game_minutes'][1]}분에 들어오게 단계 수나 준비 시간을 고치세요")
+    if faults:
+        faults.table = table
+        print(table, file=sys.stderr)
+    return {"table": table, "result": result}
 
 
-class Game:
-    """사람이 고르고 사는 것까지 넣은 한 판 전체."""
-
-    def __init__(self, cast, heads, skill, seed, policy="smart", rounds=None, hole=None):
-        self.cast, self.heads, self.skill, self.rng = cast, heads, SKILL[skill], random.Random(seed)
-        self.luck = random.Random(seed + 7777)      # 자리와 싸움은 방법이 달라도 같은 씨앗으로 견준다
-        self.policy, self.rules, self.seats = policy, RULES[0], P.load("seats.json")["seats"]
-        self.rounds, self.hole, self.name = cast.fit(rounds or P.load("rounds.json")["rounds"]), hole, skill
-        self.life, self.level, self.log, self.end = self.rules["life"], [0] * 4, [], None
-
-    def units(self, group, level):
-        return {r: P.amount(p, level) for r, p in group.items() if P.amount(p, level)}
-
-    def choose(self, k, row):
-        """이번 적에 맞는 부대. 서툰 사람은 가끔 아무거나 고른다."""
-        if self.policy.startswith("kit"):
-            return int(self.policy[3])
-        if self.policy == "worst":
-            return 1 - self.best(k, row)
-        if self.policy == "right":
-            return self.best(k, row)
-        if self.rng.random() > self.skill["smart"]:
-            return self.rng.randrange(2)
-        return self.best(k, row)
-
-    @staticmethod
-    def best(k, row):
-        air, big = row["main"].get("flyer", 0) + row["side"].get("flyer", 0), row["main"].get("brute", 0) + 4 * row["main"].get("boss", 0)
-        return {0: int(big >= 3), 1: int(air >= 3), 2: int(not (big >= 3 and air < 3)), 3: int(air >= 3)}[k]
-
-    def play(self):
-        r, money, last = self.rules, [self.rules["start_minerals"]] * self.heads, [None] * self.heads
-        for i, row in enumerate(self.rounds, 1):
-            while True:
-                draw = self.luck.sample(range(4), 4)
-                if all(draw[p] != last[p] for p in range(self.heads)):
-                    break
-            last = draw[:self.heads]
-            seats, grow = [None] * 4, []
-            for k in range(4):
-                if k not in last:
-                    seats[k] = (self.units(self.seats[k]["merc"], self.level[k]), 0)
-                    if i in r["merc_growth"]:
-                        grow.append(k)
-            hard = i >= len(self.rounds) - 1 or row["main"].get("swarm", 0) >= 150 or row["main"].get("brute", 0) >= 5
-            for p, k in enumerate(last):
-                kit = self.seats[k]["kits"][self.choose(k, row)]
-                group, budget = self.units(kit["units"], self.level[k]), money[p] * self.skill["spend"]
-                price = (r["level_prices"] + [1e9])[self.level[k]]
-                want = {"help": "help", "save": "none", "level": "level"}.get(self.policy, "both")
-                if want in ("both", "level") and budget >= price and not (hard and want == "both" and i > len(self.rounds) - 2):
-                    money[p], budget = money[p] - price, budget - price
-                    grow.append(k)
-                n = 0 if want in ("level", "none") else min(r["help_limit"], int(budget // r["help_price"]))
-                if want == "both" and not hard:
-                    n = 0
-                money[p] -= n * r["help_price"]
-                seats[k] = (merge(group, self.seats[k]["help"], n), self.skill["micro"])
-            if self.hole is not None:
-                seats[self.hole] = ({}, 0)
-            f = Fight(self.cast, foes_of(row, self.heads, r), seats, self.luck.randrange(1 << 30)).run()
-            lost = sum(r["leak"][k] * n for k, n in f.leaks.items())
-            self.life -= lost
-            self.log.append((lost, round(f.time / P.FRAMES), sum(self.level)))
-            if self.life <= 0 and self.end is None:     # 진 뒤에도 끝까지 돌려 얼마나 잃는지 잰다
-                self.end = i
-            for k in grow:
-                self.level[k] = min(P.LEVELS - 1, self.level[k] + 1)
-            for p in range(self.heads):
-                money[p] += r["income"] + r["income_step"] * i + (r["clean_bonus"] if not lost else 0)
-        return self
-
-
-def report(title, games):
-    n, count = len(games[0].log), len(games)
-    lost = [round(sum(g.log[i][0] for g in games) / count) for i in range(n)]
-    whole = [sum(row[0] for row in g.log) for g in games]
-    mean = sum(whole) / count
-    error = (sum((v - mean) ** 2 for v in whole) / max(1, count - 1) / count) ** .5
-    print(f"{title:<22} 이긴 판 {sum(g.end is None for g in games)}/{count}  열 라운드에 잃는 라이프 {mean:3.0f}±{error:.0f}"
-          f"  끝난 라운드 {sum(g.end or n for g in games) / count:4.1f}  라운드별 {lost}"
-          f"  싸움 {sum(t for g in games for _l, t, _v in g.log) / n / count:.0f}초", flush=True)
-
-
-def combos(cast, rounds, heads, seeds):
-    """라운드마다 부대 조합 열여섯 가지를 견준다. 강화는 그 라운드쯤의 평균으로 둔다."""
-    rows, seats, rules = cast.fit(P.load("rounds.json")["rounds"]), P.load("seats.json")["seats"], RULES[0]
-    for i in rounds:
-        level, lost = min(4, round((i - 1) * .33)), {}
-        for bits in range(16):
-            group = [({r: P.amount(p, level) for r, p in s["kits"][bits >> k & 1]["units"].items() if P.amount(p, level)}, .65)
-                     for k, s in enumerate(seats)]
-            runs = [Fight(cast, foes_of(rows[i - 1], heads, rules), group, 100 * i + n).run() for n in range(seeds)]
-            lost[bits] = sum(rules["leak"][r] * n for f in runs for r, n in f.leaks.items()) / seeds
-        side = [[sum(v for b, v in lost.items() if b >> k & 1 == j) / 8 for j in (0, 1)] for k in range(4)]
-        top = min(lost, key=lost.get)
-        print(f"{i}라운드 강화{level}  자리마다 부대1/부대2 일 때 새는 수: " + "  ".join(f"{s['id']} {a:.0f}/{b:.0f}" for s, (a, b) in zip(seats, side))
-              + f"  가장 좋은 조합 {[(top >> k & 1) + 1 for k in range(4)]} {lost[top]:.0f}, 가장 나쁜 조합 {max(lost.values()):.0f}", flush=True)
-
-
-def solo(cast, rounds, seeds):
-    """혼자일 때 그 자리에서 부대를 바꾸면 새는 수가 얼마나 달라지는가. 나머지는 용병이다."""
-    rows, seats, rules = cast.fit(P.load("rounds.json")["rounds"]), P.load("seats.json")["seats"], RULES[0]
-    pick = lambda group, level: {r: P.amount(p, level) for r, p in group.items() if P.amount(p, level)}
-    for i in rounds:
-        level, cells = min(4, round((i - 1) * .33)), []
-        for k, s in enumerate(seats):
-            lost = []
-            for kit in s["kits"]:
-                group = [(pick(kit["units"], level), .65) if q == k else (pick(t["merc"], level), 0) for q, t in enumerate(seats)]
-                runs = [Fight(cast, foes_of(rows[i - 1], 1, rules), group, 100 * i + n).run() for n in range(seeds)]
-                lost.append(sum(rules["leak"][r] * n for f in runs for r, n in f.leaks.items()) / seeds)
-            cells.append(f"{s['id']} " + "/".join(f"{v:.0f}" for v in lost))
-        print(f"{i}라운드 강화{level}  혼자 그 자리에서 부대1/부대2 일 때 새는 수: " + "  ".join(cells), flush=True)
+def find(field, i, games=3, skill=.6):
+    """i 단계를 막는 세트 조합을 모두 견준다."""
+    d = field.d
+    sets = [s for s in d.halls[d.stages[i]["hall"] - 1]["sets"] if "random" not in d.sets[s]]
+    rows = []
+    for picks in itertools.combinations_with_replacement(sets, d.n):
+        first = one(field, i, picks, skill, 1).loss
+        if len(rows) > 8 and first > sorted(rows)[7][0] + .5:       # 한 번에 크게 뚫린 조합은 더 보지 않는다
+            rows.append((first, picks))
+            continue
+        rows.append((sum([first] + [one(field, i, picks, skill, s).loss for s in range(2, games + 1)]) / games, picks))
+    return sorted(rows)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("tables", nargs="*", default=["skill"])
+    p.add_argument("design")
+    p.add_argument("--find", type=int, action="append", default=[], metavar="단계")
+    p.add_argument("--all", action="store_true", help="--find 에서 모든 조합을 보여 준다")
+    p.add_argument("--modes", action="store_true")
     p.add_argument("--games", type=int, default=4)
-    p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--heads", type=int, nargs="*", default=[1, 2, 4])
-    p.add_argument("--skill", nargs="*", default=list(SKILL))
-    p.add_argument("--rounds", type=int, nargs="*", default=list(range(1, 11)), help="combos 표에서 볼 라운드")
-    p.add_argument("--only", nargs="*", help="lazy 표는 kit0 kit1 level help save worst smart right, cast 표는 swarm=38 꼴, hole 표는 front battery aid side 가운데 볼 것만")
     a = p.parse_args()
-    cast, seeds = P.Cast(stat_table()), range(a.seed, a.seed + a.games)
-    for table in a.tables:
-        if table == "skill":
-            for heads in a.heads:
-                for skill in a.skill:
-                    report(f"{heads}인 {skill}", [Game(cast, heads, skill, s).play() for s in seeds])
-        elif table == "lazy":
-            for policy, text in (("kit0", "늘 첫 부대"), ("kit1", "늘 둘째 부대"), ("level", "강화만"), ("help", "지원군만"), ("save", "돈을 안 씀"), ("worst", "거꾸로 고름"), ("smart", "보통 사람"), ("right", "늘 맞춰 고름")):
-                for heads in a.heads if not a.only or policy in a.only else ():
-                    report(f"{heads}인 {text}", [Game(cast, heads, "보통", s, policy).play() for s in seeds])
-        elif table == "solo":
-            solo(cast, a.rounds, a.games)
-        elif table == "combos":
-            for heads in a.heads:
-                combos(cast, a.rounds, heads, a.games)
-        elif table == "hole":
-            for k, text in enumerate(("앞줄", "포대", "치료", "샛길")):
-                for heads in a.heads if not a.only or ("front", "battery", "aid", "side")[k] in a.only else ():
-                    report(f"{heads}인 {text} 없음", [Game(cast, heads, "보통", s, hole=k).play() for s in seeds])
-        elif table == "cast":
-            for role, row in P.load("units.json")["roles"].items():
-                for choice in row["choices"][1:]:
-                    if role in ("commander", "core") or a.only and f"{role}={choice[0]}" not in a.only:
-                        continue
-                    try:
-                        other = P.Cast(stat_table(), {role: choice[0]})
-                    except P.RecipeError as e:
-                        print(role, choice, e)
-                        continue
-                    report(f"{role}={choice[1]}({choice[0]})", [Game(other, 2, "보통", s).play() for s in seeds])
+    import ground
+    import recipe
+    design, faults = P.Design(a.design, recipe.unit_table()), P.Faults()
+    with tempfile.TemporaryDirectory() as tmp:
+        cli, trims = ground.build(design, os.path.join(tmp, "t.scx"), recipe.install())
+        grid = ground.check(cli, design, trims, faults)
+    faults.rows += design.faults.rows
+    if faults:
+        print("먼저 고칠 것(모의는 그대로 돌립니다)\n" + faults.text(), file=sys.stderr)
+    field = Field(design, grid)
+    for i in a.find:
+        rows = find(field, i - 1)
+        print(f"{i}단계: {design.foe_text(design.stages[i - 1])}")
+        for loss, picks in rows if a.all else rows[:6] + rows[-2:]:
+            print(f"  {loss:.2f}  {json_list(picks)}")
+        sets = sorted({s for _l, p in rows for s in p})
+        print("  한 세트만: " + ", ".join(f"{s} {next(l for l, p in rows if set(p) == {s}):.2f}" for s in sets))
+    if a.modes:
+        for mode, life in (("easy", 1), ("normal", 1), ("hard", design.rules["hard_life"] / 100)):
+            for who in ("solo", "party"):
+                win, loss = game([[one(field, i, st["answer"], SKILL[who], s, mode).loss for s in range(1, a.games + 1)] for i, st in enumerate(design.stages)], life)
+                print(f"{mode:7} {who:6} 이길 확률 {win * 100:.0f}%  깎이는 라이프 {loss:.2f} (버티는 양 {life:.2f})")
+    if not a.find and not a.modes:
+        bad = P.Faults()
+        report = judge(design, grid, bad, a.games)
+        if not bad:
+            print(report["table"])
+        print(bad.text() or "난이도 검사를 모두 통과했습니다.")
+
+
+def json_list(picks):
+    return "[" + ", ".join(f'"{p}"' for p in picks) + "]"
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except P.RecipeError as e:
+        sys.exit(f"오류: {e}")

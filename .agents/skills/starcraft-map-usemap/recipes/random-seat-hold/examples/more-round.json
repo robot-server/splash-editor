@@ -1,5 +1,0 @@
-{
- "_설명": "라운드 하나와 보스 전 안내를 더하는 예. before 는 몇 라운드 앞에 넣을지다.",
- "rounds": [{"before": 10, "main": {"swarm": 60}, "side": {"swarm": 60, "brute": 2}, "say": "side_rush"}],
- "theme": {"texts": {"side_rush": "\\x07이번에는 샛길로 많이 옵니다!\\x02"}}
-}
