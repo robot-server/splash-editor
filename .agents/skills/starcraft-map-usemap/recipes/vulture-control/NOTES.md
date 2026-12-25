@@ -27,6 +27,7 @@ python3 test_recipe.py                 # 자체 검사 (약 35초). 뒤에 Flow,
 | "히드라 말고 드라군이 쏘게" | `--unit shooter="Protoss Dragoon"` |
 | "마린으로 하게 해 줘" | `--unit player="Terran Marine"` 만으로는 못 깬다. 아래 "유닛 바꾸기"를 본다 |
 | "둘이서 하는 맵으로" | `--players 2` |
+| "마인도 쓰게 해 줘" | 일부러 막았다. 여는 법은 아래 "유닛 바꾸기"에 있다 |
 | "너무 어려워" | `--player-hp 200 --retries 5` (서툰 사람도 99%) |
 | "너무 쉬워" | `--player-hp 50 --retries 0` (잘하는 사람이 62%) |
 | "단계를 늘려 줘", "보스 하나 더" | `data/course.json` 을 복사해 `stages` 에 한 줄 더하고 `--course` 로 준다. 새 `id` 의 글을 테마 `stages` 에도 넣는다 |
@@ -162,6 +163,20 @@ python3 recipe.py out.scx --extra-triggers examples/heal.txt \
 이 맵은 조종 유닛이 적보다 빠르다는 데 기대고 있다. 마린은 적보다 느려서 체력을 500 으로 올려도
 0% 다. 느린 유닛으로 하려면 `course.json` 을 새로 짠다. 자폭 단계를 빼고, 적을 느린 것으로 바꾸고,
 수를 줄인 다음 `--check-balance` 로 맞춘다. 글도 함께 고친다.
+
+**레이너 벌처**(`--unit player="Jim Raynor (Vulture)"`)는 원래 능력치가 세서 그대로면 100% 깬다.
+`--player-hp 50` 을 함께 주면 79% 다(보통 솜씨, 8판씩). 다만 이때는 방업만 올려도 똑같이 79% 라 공업과
+방업을 고르는 재미가 없다. 그 재미까지 살리려면 `course.json` 의 적 수치를 다시 맞춰야 한다.
+
+**스파이더 마인은 일부러 막았다.** 영웅은 연구하지 않아도 기술을 쓰지만, 사용 불가로 막으면 못 쓴다.
+마인으로 적을 터뜨리면 쏘고 빠질 까닭이 없어지고, 마인을 넣은 승산은 재 보지 않았다. 다른 영웅의
+시즈 모드·스팀팩·락다운도 같은 까닭으로 막혀 있다. 마인을 쓰게 해 달라고 하면 맵을 만든 뒤 연다.
+
+```bash
+"$SPLASH_CLI" tech set out.scx 3 --available all --researched all --in-place
+```
+
+그러면 `--check-balance` 의 숫자는 맞지 않으니 게임에서 난이도를 봐야 한다.
 
 막는 유닛과 까닭:
 

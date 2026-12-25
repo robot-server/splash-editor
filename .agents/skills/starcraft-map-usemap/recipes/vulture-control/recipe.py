@@ -384,6 +384,7 @@ def lock_everything(cli) -> None:
 
     생산을 막아도 트리거의 Create Unit 은 된다. 사람 쪽 생산을 막아 두고 그 유닛을
     트리거로 만드는 유즈맵이 여럿이다.
+    영웅은 기술을 연구하지 않아도 쓰지만 여기서 막으면 못 쓴다. 마인도 일부러 막는다.
     """
     for up in range(61):
         cli.edit("upgrade", "set", cli.path, str(up), "--max-level", "0", "--start-level", "0")
