@@ -41,6 +41,7 @@ SLOTS = {
     "survivor": ("나만 남았을 때", "다른 사람이 다 떨어져 이겼다는 것", 60, ()),
     "defeat": ("목숨을 다 썼을 때", "졌다는 것", 60, ()),
 }
+ENGLISH = re.compile(r"[A-Z][A-Za-z/ ]+ \([A-Z][A-Za-z ]*\)|\b(Terran|Zerg|Protoss) [A-Z][a-z]+")     # 데이터 이름 그대로인 유닛
 GROUPS = ("levels", "bosses", "unit_names", "extra")
 STIFF = {r"[가-힣]\((을|를|이|가|은|는|와|과|로|으로)\)": "조사를 괄호로 적었습니다. {wing:을/를} 처럼 적으세요",
          r"당신|하십시오|시겠습니까|되어집니다|에 의해": "번역투입니다. 스타 하는 사람이 하는 말로 바꾸세요"}
@@ -66,13 +67,18 @@ def plain(text: str) -> str:
     return "".join(c for c in text if c == "\n" or ord(c) >= 32)
 
 
+def nicknames() -> dict[str, str]:
+    """유닛의 영어 이름 → 유저가 부르는 이름."""
+    with open(os.path.join(HERE, "data", "unit-names.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 class Text:
     """설계의 글을 꺼내고 자리표를 채운다. 맵에 보이는 글은 모두 여기를 지난다."""
 
     def __init__(self, data: dict, game: dict):
         self.data, self.game = data, game
-        with open(os.path.join(HERE, "data", "unit-names.json"), encoding="utf-8") as f:
-            nick = json.load(f)
+        nick = nicknames()
         self.fixed = {r: data.get("unit_names", {}).get(r) or nick.get(s["unit"]) or s["unit"]
                       for r, s in game["roles"].items()}
         self.fixed |= {"goal": game["goal"], "players": game["players"], "squad": game["squad"], "lives": game["lives"],
@@ -106,6 +112,9 @@ def problems(data: dict, game: dict) -> list[tuple[str, str]]:
     """빠진 칸, 빈 글, 너무 긴 글, 모르는 칸, 딱딱한 말. (무엇이, 어떻게) 의 목록."""
     out = []
     known = set(SLOTS) | set(GROUPS) | {"briefing"}
+    nick, own = nicknames(), data.get("unit_names", {})
+    out += [(f"roles.{r}: {s.get('unit')} 을 부르는 이름을 모릅니다", f"text.json 의 unit_names 에 \"{r}\": \"부르는 이름\" 을 적으세요. 안 적으면 영어 이름이 화면에 나옵니다")
+            for r, s in game["roles"].items() if not str(own.get(r) or nick.get(s.get("unit"), "")).strip()]
     out += [(f"글에 모르는 칸 {k}", "text.json 에서 지우거나 이름을 고치세요") for k in sorted(set(data) - known)]
     for key, (when, what, _most, _more) in SLOTS.items():
         if not str(data.get(key, "")).strip():
@@ -132,6 +141,8 @@ def problems(data: dict, game: dict) -> list[tuple[str, str]]:
         bare = plain(line)
         if len(bare) > most:
             out.append((f"글 {where} 이 {len(bare)}자입니다", f"{most}자 안으로 줄이세요. 싸우면서 읽을 수 있어야 합니다"))
+        if ENGLISH.search(bare):
+            out.append((f"글 {where}: 영어 유닛 이름 {ENGLISH.search(bare).group()!r}", "유저가 부르는 이름으로 적으세요"))
         out += [(f"글 {where}: {bare[:30]!r}", how) for rule, how in STIFF.items() if re.search(rule, bare)]
     return out
 

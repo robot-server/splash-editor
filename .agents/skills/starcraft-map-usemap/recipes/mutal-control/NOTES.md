@@ -117,7 +117,7 @@
 작은 장식은 저절로 놓인다. 걷기를 막지 않는 것만 쓰고, 건물 줄에서 1타일, 자리와 `START` 둘레 5x5 는 비운다.
 
 `text.json` 은 `--slots` 가 알려 주는 칸을 모두 채운다. `levels.<id>` 와 `bosses.<id>` 는 `{"title", "tip"}`, `briefing` 은 글 2~5개다.
-`unit_names.<역할>` 은 빼도 된다.
+`unit_names.<역할>` 은 `data/unit-names.json` 에 부르는 이름이 있으면 빼도 된다. 없는 유닛은 적으라고 거절한다.
 
 ## 타일셋마다의 바닥
 

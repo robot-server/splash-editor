@@ -229,6 +229,17 @@ class Refuse(unittest.TestCase):
         self.assertIn("조사를 괄호로", self.broken(text=lambda t: t.update(won="보스을(를) 잡음")))
         self.assertIn("모르는 자리표", self.broken(text=lambda t: t.update(won="{boss}")))
 
+    def test_unit_names_are_what_players_say(self):
+        """이름을 모르는 유닛은 적으라고 알려 주고, 데이터의 영어 이름이 글에 남으면 거절한다."""
+        real = words.nicknames
+        words.nicknames = lambda: {k: v for k, v in real().items() if "Duke" not in k}
+        try:
+            self.assertIn("roles.tank: Edmund Duke (Tank Mode) 을 부르는 이름을 모릅니다", self.broken())
+        finally:
+            words.nicknames = real
+        self.assertIn("영어 유닛 이름", self.broken(text=lambda t: t.update(won="Edmund Duke (Tank Mode) 처치!")))
+        self.assertIn("영어 유닛 이름", self.broken(text=lambda t: t.update(unit_names={"rifle": "Terran Marine"})))
+
     def test_units(self):
         for role, unit, why in (("wing", "Protoss Interceptor", "딸린 유닛"), ("wing", "Zerg Guardian", "공중을 못"),
                                 ("wing", "Terran Marine", "날지 못"), ("rifle", "Terran Medic", "위협이 되지"),
@@ -315,6 +326,8 @@ class Maps(unittest.TestCase):
     def test_two_designs_do_not_look_alike(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = self.make(tmp, "a.scx"), self.make(tmp, "b.scx", SECOND)
+            for cli in (a, b):              # 맵에 든 글 전부에 영어 유닛 이름이 없다
+                self.assertNotRegex(cli.run("string", "list", cli.path), words.ENGLISH)
             spots = [{(u["type_name"], u["x"], u["y"]) for u in c.units() if u["type_name"] != "Map Revealer"} for c in (a, b)]
             self.assertEqual(spots[0] & spots[1], set())
 
