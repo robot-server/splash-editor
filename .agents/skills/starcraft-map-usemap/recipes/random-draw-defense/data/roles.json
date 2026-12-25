@@ -9,7 +9,7 @@
     "t2c": {"unit": "Terran Goliath",                   "tier": 2, "power": 48.7, "refund": 12},
     "t3a": {"unit": "Terran Siege Tank (Tank Mode)",    "tier": 3, "power": 149.6, "refund": 24},
     "t3b": {"unit": "Jim Raynor (Marine)",              "tier": 3, "power": 127.0, "refund": 24},
-    "t4":  {"unit": "Alan Schezar (Goliath)",           "tier": 4, "power": 346.3, "refund": 48}
+    "t4":  {"unit": "Alan Schezar (Goliath)",           "tier": 4, "power": 480, "refund": 48}
   },
   "draw_slots": ["t1a", "t1a", "t1b", "t1b", "t1c", "t1c", "t1c", "t2a"],
   "direct_picks": ["t1a", "t1b", "t1c"],

@@ -1,0 +1,17 @@
+{
+  "locations": [
+    {"name": "P1 shop2", "box": [19, 17, 22, 19]},
+    {"name": "P2 shop2", "box": [51, 17, 54, 19]},
+    {"name": "P3 shop2", "box": [19, 49, 22, 51]},
+    {"name": "P4 shop2", "box": [51, 49, 54, 51]}
+  ],
+  "units": [
+    {"unit": "Terran Flag Beacon", "x": 20.5, "y": 18, "owner": 12},
+    {"unit": "Terran Flag Beacon", "x": 52.5, "y": 18, "owner": 12},
+    {"unit": "Terran Flag Beacon", "x": 20.5, "y": 50, "owner": 12},
+    {"unit": "Terran Flag Beacon", "x": 52.5, "y": 50, "owner": 12}
+  ],
+  "unit_settings": [
+    {"unit": "Terran Flag Beacon", "name": "2등급 구매 (40)"}
+  ]
+}

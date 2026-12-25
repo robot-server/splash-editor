@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import collections
+import functools
 import json
 import os
 import random
+import re
 import struct
 import sys
 
@@ -95,12 +97,31 @@ class Config:
             return self.rules["draw_cost"]
         return {r: cost(r) for r in self.roles["defenders"]}
 
+    def unit_of(self, role):
+        if role == "commander":
+            return self.roles["commander"]["unit"]
+        if role in self.roles["defenders"]:
+            return self.roles["defenders"][role]["unit"]
+        return next((r["unit"] for r in self.rules["rounds"] if r["id"] == role), None)
+
     def name(self, role):
-        return self.text(self.theme["names"][role])
+        """역할 이름을 따로 적었으면 그것, 아니면 유닛을 부르는 이름, 그것도 없으면 영문 이름."""
+        names, unit = self.theme["names"], self.unit_of(role)
+        return self.text(names[role] if role in names else self.theme["unit_names"].get(unit, unit))
+
+    def size(self, role):
+        return self.theme["sizes"][self.stats[self.unit_of(role)]["size"] - 1]
+
+    def strong(self, kind):
+        """피해 형태가 kind(1 폭발형, 2 진동형)인 방어 유닛 이름."""
+        return self.theme["list_join"].join(
+            self.name(r) for r in self.roles["defenders"] if self.weapon(r)["type"] == kind)
 
     def text(self, s, **kw):
         base = {k: self.rules[k] for k in ("draw_cost", "pick_cost")}
         base.update(limit=self.rules["lane_limit"], rounds=len(self.rules["rounds"]))
+        if "{commander}" in s:
+            base["commander"] = self.name("commander")
         return s.format(**{**base, **kw})
 
     def say(self, key, **kw):
@@ -117,13 +138,67 @@ def add_options(ap):
                     help="역할의 유닛만 바꾼다. 여러 번 쓸 수 있다 (예: t1a=\"Terran Firebat\", r3=\"Zerg Drone\")")
 
 
+def add_extra_options(ap):
+    ap.add_argument("--extra-triggers", metavar="파일",
+                    help="레시피 트리거 뒤에 붙일 트리거 글. @P@ 는 플레이어 1~4, @역할@ 은 그 역할의 유닛으로 바뀐다")
+    ap.add_argument("--extra-objects", metavar="파일",
+                    help="더할 로케이션·유닛·유닛 설정을 적은 JSON (NOTES.md 의 '더 얹을 때')")
+
+
+def load_extra(cfg, triggers_path, objects_path):
+    """얹을 것을 읽어 (트리거 목록, 물건) 으로 돌려준다. 겹치거나 비면 여기서 막는다."""
+    objects = {"locations": [], "units": [], "unit_settings": []}
+    if objects_path:
+        with open(objects_path, encoding="utf-8") as f:
+            given = json.load(f)
+        if set(given) - set(objects):
+            raise CliError(f"모르는 항목: {', '.join(set(given) - set(objects))}")
+        objects.update(given)
+    trigs = []
+    if triggers_path:
+        with open(triggers_path, encoding="utf-8") as f:
+            parts = [t.strip() for t in re.split(r"^//-+//\s*$", f.read(), flags=re.M)]
+        for t in filter(None, parts):
+            if not t.startswith("Trigger("):
+                raise CliError(f"추가 트리거는 Trigger( 로 시작해야 합니다: {t[:40]!r}")
+            for p in range(1, HUMANS + 1) if "@P@" in t else (0,):
+                trigs.append(_fill(cfg, t.replace("@P@", str(p))))
+    names = {loc(p, k) for p in range(1, HUMANS + 1) for k in BOXES}
+    for x in objects["locations"]:
+        if x["name"] in names:
+            raise CliError(f"이미 있는 로케이션 이름입니다: {x['name']}")
+        names.add(x["name"])
+    used = {cfg.unit_of(r) for r in ["commander", *cfg.roles["defenders"], *(r["id"] for r in cfg.rules["rounds"])]}
+    for x in objects["units"] + objects["unit_settings"]:
+        x["unit"] = _unit_name(cfg, _fill(cfg, x["unit"]))
+    for x in objects["unit_settings"]:
+        if x["unit"] in used:
+            raise CliError(f"{x['unit']} 설정은 레시피가 이미 씁니다. roles.json 이나 rounds.json 에서 바꾸세요")
+    return trigs, objects
+
+
+def _fill(cfg, text):
+    def unit(m):
+        u = cfg.unit_of(m.group(1))
+        if u is None:
+            raise CliError(f"모르는 역할 {m.group()}")
+        return u
+    return re.sub(r"@(\w+)@", unit, text)
+
+
+@functools.lru_cache(maxsize=1)
+def unit_stats():
+    """설치본의 units.dat·weapons.dat. 읽는 데 몇 초 걸릴 수 있어 한 번만 읽는다."""
+    cli = scmap.Cli("")
+    return json.loads(cli.run("unit-stats", cli.install, "--json"))
+
+
 def load(args) -> Config:
     def read(path):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     roles, rules, theme = read(args.roles), read(args.rounds), read(args.theme)
-    cli = scmap.Cli("")
-    cfg = Config(roles, rules, theme, json.loads(cli.run("unit-stats", cli.install, "--json")))
+    cfg = Config(roles, rules, theme, unit_stats())
     for item in args.unit:
         role, sep, unit = item.partition("=")
         if not sep:
@@ -167,13 +242,13 @@ def check(cfg: Config):
         if unit not in cfg.stats:
             bad.append(f"{role}: 모르는 유닛 {unit}"); continue
         if unit in owner:
-            bad.append(f"{role} 과(와) {owner[unit]} 이(가) 같은 유닛 {unit} 을(를) 씁니다. "
+            bad.append(f"{role}, {owner[unit]}: 같은 유닛 {unit}. "
                        "이름·체력·피해가 유닛 종류마다 하나라 섞입니다")
         owner[unit] = role
         if unit in scmap.CRASHING_UNITS:
-            bad.append(f"{role}: {unit} 은(는) 놓으면 게임이 튕깁니다")
+            bad.append(f"{role}: {unit} - 놓으면 게임이 튕깁니다")
         if cfg.stats[unit]["id"] >= 106 or cfg.stats[unit]["speed"] <= 0:
-            bad.append(f"{role}: {unit} 은(는) 움직이는 유닛이 아닙니다")
+            bad.append(f"{role}: {unit} - 움직이는 유닛이 아닙니다")
     if bad:
         raise CliError("; ".join(bad))
 
@@ -183,13 +258,13 @@ def check(cfg: Config):
     for r in defs:
         w, st = cfg.weapon(r), cfg.stats[defs[r]["unit"]]
         if w["weapon"] >= 130:
-            bad.append(f"{r}: {w['name']} 은(는) 지상 무기가 없습니다"); continue
+            bad.append(f"{r}: {w['name']} - 지상 무기가 없습니다"); continue
         if w["range"] < 128:
             bad.append(f"{r}: {w['name']} 의 사거리 {w['range']/32:.1f}칸으로는 단에서 길에 닿지 않습니다 (4칸 필요)")
         if st["flyer"]:
-            bad.append(f"{r}: {w['name']} 은(는) 날아서 남의 판으로 갈 수 있습니다")
+            bad.append(f"{r}: {w['name']} - 날아서 남의 판으로 갈 수 있습니다")
         if w["weapon"] in weapons:
-            bad.append(f"{r} 과(와) {weapons[w['weapon']]} 이(가) 같은 무기를 씁니다. 피해를 따로 줄 수 없습니다")
+            bad.append(f"{r}, {weapons[w['weapon']]}: 무기가 같습니다. 피해를 따로 줄 수 없습니다")
         weapons[w["weapon"]] = r
         if w["damage"] > 65535:
             bad.append(f"{r}: 한 발의 피해가 65535 를 넘습니다. power 를 낮추세요")
@@ -198,10 +273,10 @@ def check(cfg: Config):
         if st["flyer"]:
             bad.append(f"{r['id']}: 나는 적은 고리 길을 벗어나고 공중 무기가 없는 역할이 못 칩니다")
         if st["permanent_cloak"] or "Dark Templar" in r["unit"]:
-            bad.append(f"{r['id']}: {r['unit']} 은(는) 늘 숨어 있어 아무도 못 칩니다")
+            bad.append(f"{r['id']}: {r['unit']} - 늘 숨어 있어 아무도 못 칩니다")
         if r["unit"] in ("Zerg Broodling", "Spider Mine", "Vulture Spider Mine", "Zerg Larva", "Zerg Egg",
                          "Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)"):
-            bad.append(f"{r['id']}: {r['unit']} 은(는) 저절로 죽거나 걷지 못합니다")
+            bad.append(f"{r['id']}: {r['unit']} - 저절로 죽거나 걷지 못합니다")
         if not 1 <= r["hp"] <= 9999 or r["count"] < 1:
             bad.append(f"{r['id']}: 체력은 1~9999, 수는 1 이상입니다")
         # 여덟 바퀴가 카운트다운 1단위쯤이다. 라운드의 절반 안에 다 나와야 한다.
@@ -223,13 +298,14 @@ def check(cfg: Config):
         for m in roles["merges"]:
             before = sum(cfg.power(k) * v for k, v in m["needs"].items())
             if cfg.power(m["result"]) < before:
-                bad.append(f"조합 {m['result']} 의 화력 {cfg.power(m['result']):.0f} 이(가) 재료의 합 "
-                           f"{before:.0f} 보다 약합니다. power 를 올리세요")
+                bad.append(f"조합 {m['result']} 의 화력 {cfg.power(m['result']):.0f} < 재료의 합 "
+                           f"{before:.0f}. power 를 올리세요")
     if not 0 < max(rules["warn_at"]) < rules["lane_limit"]:
         bad.append("warn_at 은 lane_limit 보다 작아야 합니다")
-    for role, _ in pieces:
-        if role not in cfg.theme["names"]:
-            bad.append(f"theme 의 names 에 {role} 이(가) 없습니다")
+    for s in _strings(cfg.theme):
+        hit = re.search(r"을\(를\)|를\(을\)|이\(가\)|가\(이\)|은\(는\)|는\(은\)|과\(와\)|와\(과\)|\(으\)로", s)
+        if hit:
+            bad.append(f"theme 의 글에 '{hit.group()}' 가 그대로 나옵니다: {s!r}")
     if '"' in "".join(_strings(cfg.theme)):
         bad.append('theme 의 글에는 큰따옴표를 쓸 수 없습니다')
     if bad:
@@ -311,8 +387,11 @@ def triggers(cfg: Config) -> list[str]:
             acts.append(ore("Add", rules["round_income"]))
         if last:
             acts.append(f'Set Deaths("{me}", "{V_LAST}", Set To, 1)')
-        acts.append(say("last_round" if last else "first_round" if n == 1 else "round", n=n,
-                        name=cfg.name(r["id"]), count=r["count"], income=rules["round_income"]))
+        show = lambda x: {"name": cfg.name(x["id"]), "count": x["count"], "size": cfg.size(x["id"])}
+        acts.append(say("last_round" if last else "first_round" if n == 1 else "boss_round" if r.get("boss") else "round",
+                        n=n, income=rules["round_income"], **show(r)))
+        if not last:
+            acts.append(say("next", **show(rounds[n])))
         out.append(trig(humans, [f'Deaths("{SYSTEM}", "{V_ROUND}", Exactly, {n})'], acts, once=True))
     for k in rules["kill_rewards"]:
         out.append(trig(humans, [f'Kill("{me}", "Men", At least, {k["kills"]})'],
@@ -383,10 +462,11 @@ def triggers(cfg: Config) -> list[str]:
 
 
 def objectives(cfg):
-    lines = [cfg.text(s) for s in cfg.theme["objectives"]]
+    th = cfg.theme
+    lines = [cfg.text(x, strong_small=cfg.strong(2), strong_large=cfg.strong(1)) for x in th["objectives"]]
     for m in cfg.roles["merges"]:
-        needs = " + ".join(f"{cfg.name(k)} x{v}" for k, v in m["needs"].items())
-        lines.append(cfg.theme["recipe_line"].format(needs=needs, result=cfg.name(m["result"])))
+        needs = th["recipe_join"].join(th["recipe_need"].format(name=cfg.name(k), n=v) for k, v in m["needs"].items())
+        lines.append(th["recipe_line"].format(needs=needs, result=cfg.name(m["result"])))
     return "\r\n".join(lines)
 
 
@@ -415,7 +495,8 @@ def origin(p):
     return ((p - 1) % 2 * ARENA, (p - 1) // 2 * ARENA)
 
 
-def build(cfg: Config, path: str):
+def build(cfg: Config, path: str, extra=((), None)):
+    extra_trigs, objects = extra[0], extra[1] or {"locations": [], "units": [], "unit_settings": []}
     cli = scmap.new_map(path, ARENA * 2, ARENA * 2, TILESET, melee=False)
     cli.paste_tiles(0, 0, terrain_rows(cli))
     scmap.setup_usemap_players(cli, HUMANS, [7, 8], "terran", "zerg")
@@ -459,20 +540,24 @@ def build(cfg: Config, path: str):
                  "--minerals", str(st["minerals"]), "--gas", str(st["gas"]), "--name", cfg.name(role))
     for pad, unit in PADS.items():
         cli.edit("unitdef", "set", path, unit, "--name", cfg.name(f"pad_{pad}"))
-    # 단에서 쓰는 기술은 없다. 전차 변신이나 지뢰로 조합을 건너뛰지 못하게 모두 막는다.
-    for t in range(44):
-        try:
-            cli.edit("tech", "set", path, str(t), "--uses-default", "none",
-                     "--available", "none", "--researched", "none")
-        except CliError:
-            break
+    # 얹은 것. 로케이션은 타일 단위 상자, 유닛은 타일 좌표다.
+    for x in objects["locations"]:
+        cli.edit("location", "add", path, *(str(px(v)) for v in x["box"]), "--name", x["name"])
+    for x in objects["units"]:
+        put(x["unit"], x["x"], x["y"], x["owner"])
+    for x in objects["unit_settings"]:
+        st = cfg.stats[x["unit"]]
+        cli.edit("unitdef", "set", path, x["unit"], "--default", "off", "--hp", str(x.get("hp", st["hp"])),
+                 "--shields", str(x.get("shields", 0)), "--armor", str(x.get("armor", st["armor"])),
+                 "--build-time", str(st["build_time"]), "--minerals", str(st["minerals"]),
+                 "--gas", str(st["gas"]), *(("--name", x["name"]) if "name" in x else ()))
 
-    cli.apply_triggers(scmap.TRIGGER_SEP.join(triggers(cfg)))
+    cli.apply_triggers(scmap.TRIGGER_SEP.join([*triggers(cfg), *extra_trigs]))
     cli.apply_briefing(scmap.briefing_text([cfg.text(s) for s in cfg.theme["briefing"]],
                                            cfg.text(cfg.theme["objectives"][0]),
                                            portraits=[(cfg.roles["commander"]["unit"], 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
-    set_weapon_damage(cli, {w["weapon"]: w["damage"] for w in map(cfg.weapon, cfg.roles["defenders"])})
+    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(cfg.weapon, cfg.roles["defenders"])})
     return cli
 
 
@@ -484,23 +569,47 @@ def unit_settings(cfg):
         yield r["id"], r["unit"], r["hp"], r.get("armor", 0)
 
 
-def set_weapon_damage(cli, damage: dict[int, int]):
-    """UNIx·UNIS 의 무기 피해 칸을 고친다. CLI 에 이 칸을 정하는 명령이 없다."""
+# 이 맵은 업그레이드·기술·생산을 하나도 쓰지 않는다. 유닛은 모두 트리거가 만든다.
+# 구역마다 (0 으로 비울 앞 바이트 수, 전체 크기). 뒤에 남는 것은 "기본값을 따른다" 표시라
+# 1 로 채운다. 플레이어 칸과 맵 기본값 칸이 모두 0 이라 어느 쪽을 봐도 막혀 있다.
+LOCKED = {
+    "PUNI": (228 * 13, 228 * 25),              # 생산: 플레이어 12 + 기본값, 표시 12
+    "UPGR": (46 * 26, 46 * 38),                # 업그레이드: 최대·시작 단계
+    "PUPx": (61 * 26, 61 * 38),
+    "PTEC": (24 * 26, 24 * 38),                # 기술: 사용 가능·연구 완료
+    "PTEx": (44 * 26, 44 * 38),
+}
+
+
+def patch_chk(cli, damage: dict[int, int]):
+    """CLI 에 명령이 없거나 일부만 고치는 칸을 CHK 바이트로 고친다.
+
+    무기 피해(UNIx·UNIS)는 정하는 명령이 없고, `tech set` 은 플레이어 칸만 고쳐 맵 기본값에
+    "이미 연구됨" 이 남는다.
+    """
     chk = cli.path + ".chk"
     try:
         cli.run("chk", cli.path, chk)
         with open(chk, "rb") as f:
             raw = bytearray(f.read())
-        pos = 0
+        pos, seen = 0, set()
         while pos + 8 <= len(raw):
             tag, size = struct.unpack_from("<4si", raw, pos)
-            count = UNIX_WEAPONS.get(tag.decode("latin1"))
-            if count:
+            tag = tag.decode("latin1")
+            if tag in UNIX_WEAPONS:
                 base = pos + 8 + 228 * 16          # 기본값·체력·방패·방어·값·이름 칸 다음
                 for w, dmg in damage.items():
-                    if w < count:
+                    if w < UNIX_WEAPONS[tag]:
                         struct.pack_into("<H", raw, base + w * 2, dmg)
+            if tag in LOCKED:
+                off, total = LOCKED[tag]
+                if size != total:
+                    raise CliError(f"{tag} 크기가 {size} 입니다 ({total} 이어야 합니다)")
+                raw[pos + 8:pos + 8 + size] = b"\0" * off + b"\1" * (total - off)
+            seen.add(tag)
             pos += 8 + size
+        if not {"UNIx", "PUNI", "PUPx", "PTEx"} <= seen:
+            raise CliError("맵에 UNIx·PUNI·PUPx·PTEx 가 다 있지 않습니다")
         with open(chk, "wb") as f:
             f.write(raw)
         out = cli.path + ".tmp" + os.path.splitext(cli.path)[1]

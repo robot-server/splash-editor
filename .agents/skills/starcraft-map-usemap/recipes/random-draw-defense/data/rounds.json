@@ -15,11 +15,11 @@
     {"id": "r2",  "unit": "Zerg Zergling",         "count": 14, "hp": 110},
     {"id": "r3",  "unit": "Terran Firebat",        "count": 14, "hp": 180},
     {"id": "r4",  "unit": "Protoss Zealot",        "count": 14, "hp": 260},
-    {"id": "r5",  "unit": "Zerg Ultralisk",        "count": 1,  "hp": 1600, "boss": true},
-    {"id": "r6",  "unit": "Protoss High Templar",  "count": 14, "hp": 360},
-    {"id": "r7",  "unit": "Zerg Defiler",          "count": 16, "hp": 520},
-    {"id": "r8",  "unit": "Protoss Probe",         "count": 16, "hp": 680},
-    {"id": "r9",  "unit": "Protoss Archon",        "count": 14, "hp": 1000},
-    {"id": "r10", "unit": "Torrasque (Ultralisk)", "count": 1,  "hp": 4200, "boss": true}
+    {"id": "r5",  "unit": "Zerg Ultralisk",        "count": 1,  "hp": 2400, "boss": true},
+    {"id": "r6",  "unit": "Protoss High Templar",  "count": 14, "hp": 540},
+    {"id": "r7",  "unit": "Zerg Defiler",          "count": 16, "hp": 780},
+    {"id": "r8",  "unit": "Protoss Probe",         "count": 16, "hp": 1000},
+    {"id": "r9",  "unit": "Protoss Archon",        "count": 14, "hp": 1500},
+    {"id": "r10", "unit": "Torrasque (Ultralisk)", "count": 1,  "hp": 7500, "boss": true}
   ]
 }

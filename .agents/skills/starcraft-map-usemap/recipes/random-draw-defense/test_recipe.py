@@ -31,7 +31,7 @@ def config(*argv):
 class World:
     """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다."""
 
-    def __init__(self, cfg, seated=(1,), seed=0):
+    def __init__(self, cfg, seated=(1,), seed=0, extra=()):
         self.rng = random.Random(seed)
         self.units = collections.Counter()      # (주인, 유닛, 자리) → 수
         self.deaths, self.ore, self.score = collections.Counter(), collections.Counter(), {}
@@ -39,13 +39,13 @@ class World:
         self.switch, self.timer = {}, 0
         self.said, self.ended = collections.defaultdict(list), {}
         self.players = [f"Player {p}" for p in (*seated, 7, 8)]
-        self.spent = set()
         self.boss = cfg.roles["commander"]["unit"]
         self.trigs = []
-        for i, t in enumerate(_build.triggers(cfg)):
+        for i, t in enumerate([*_build.triggers(cfg), *extra]):
             head, conds, acts = re.fullmatch(
                 r"Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", t, re.S).groups()
             self.trigs.append((i, re.findall(r'"([^"]+)"', head), self._calls(conds), self._calls(acts)))
+        self.mine = {me: [t[2:] for t in self.trigs if me in t[1]] for me in self.players}
         for p in seated:
             self.units[f"Player {p}", self.boss, f"P{p} home"] = 1
 
@@ -124,14 +124,18 @@ class World:
     def cycle(self, n=1):
         for _ in range(n):
             for me in self.players:
-                for i, owners, conds, acts in self.trigs:
-                    if me in self.ended or me not in owners or (i, me) in self.spent:
-                        continue
+                done = []
+                for t in self.mine[me]:
+                    if me in self.ended:
+                        break
+                    conds, acts = t
                     if all(self.cond(me, *c) for c in conds):
                         for c in acts:
                             self.act(me, *c)
                         if not any(c[0] == "Preserve Trigger" for c in acts):
-                            self.spent.add((i, me))
+                            done.append(t)
+                if done:
+                    self.mine[me] = [t for t in self.mine[me] if not any(t is x for x in done)]
 
     def run_round(self, kill=()):
         """카운트다운을 0 으로 두고 라운드 하나를 연다. kill 에 적은 사람의 길만 바로 비운다."""
@@ -246,46 +250,140 @@ class RecipeTest(unittest.TestCase):
             with self.subTest(bad), self.assertRaisesRegex(_build.CliError, word):
                 config("--unit", bad)
 
-    def test_swapped_map_leaves_nothing_behind(self):
-        """유닛 둘과 글을 바꿔 실제로 만들고, 옛 유닛과 옛 글이 남지 않았는지 센다."""
-        theme = copy.deepcopy(self.cfg.theme)
-        theme["title"], theme["names"]["t1a"], theme["names"]["r3"] = "바꾼 제목", "바꾼 사수", "바꾼 적"
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "theme.json")
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(theme, f, ensure_ascii=False)
-            cfg = config("--theme", path, "--unit", "t1a=Sarah Kerrigan (Ghost)", "--unit", "r3=Zerg Drone")
-            out = os.path.join(tmp, "swap.scx")
-            cli = _build.build(cfg, out)
-            self.assertTrue(cli.roundtrip())
-            text = cli.trigger_text()
-            self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_build.triggers(cfg)))
-            for old in ("Terran Marine", "Terran Firebat"):
-                self.assertNotIn(f'"{old}"', text)
-            self.assertIn('"Zerg Drone"', text)
-            everything = text + cli.run("string", "list", out, "--limit", "2000") + cli.run("info", out)
-            for old in (self.cfg.theme["names"]["t1a"], self.cfg.theme["names"]["r3"], self.cfg.theme["title"]):
-                self.assertNotIn(old, everything)
-            for new in ("바꾼 제목", "바꾼 사수", "바꾼 적"):
-                self.assertIn(new, everything)
-            self.assertNotIn("Terran Marine", cli.run("unit", "list", out))
-            chk = os.path.join(tmp, "x.chk")
-            cli.run("chk", out, chk)
-            with open(chk, "rb") as f:
-                raw, pos = f.read(), 0
-            while pos + 8 <= len(raw):
-                tag, size = struct.unpack_from("<4si", raw, pos)
-                if tag == b"UNIx":
-                    for r in cfg.roles["defenders"]:
-                        w = cfg.weapon(r)
-                        got = struct.unpack_from("<H", raw, pos + 8 + 3648 + w["weapon"] * 2)[0]
-                        self.assertEqual(got, w["damage"], r)
-                    drone = cfg.stats["Zerg Drone"]["id"]
-                    self.assertEqual(raw[pos + 8 + drone], 0)          # 기본값 끔
-                    hp = struct.unpack_from("<I", raw, pos + 8 + 228 + drone * 4)[0] / 256
-                    self.assertEqual(hp, cfg.rules["rounds"][2]["hp"])
-                pos += 8 + size
 
+def example(cfg, name):
+    path = os.path.join(_build.HERE, "examples", name)
+    return _build.load_extra(cfg, path + ".txt", path + ".json")
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class ExtraTest(unittest.TestCase):
+    """골격 위에 얹어도 기본 진행이 그대로인가."""
+
+    def finish(self, cfg, extra=()):
+        w = World(cfg, extra=extra)
+        w.cycle()
+        for i in range(1, len(cfg.rules["rounds"]) + 1):
+            self.assertEqual(w.ended, {}, i)
+            w.run_round(kill=(1,))
+        self.assertEqual(w.ended, {"Player 1": "Victory"})
+        return w
+
+    def test_one_more_round_row(self):
+        cfg = config()
+        cfg.rules["rounds"].insert(9, {"id": "r11", "unit": "Zerg Drone", "count": 15, "hp": 1200})
+        _build.check(cfg)
+        base = self.finish(config())
+        more = self.finish(cfg)
+        self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 15)
+        self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + cfg.rules["round_income"])
+
+    def test_bonus_boss_pays_once(self):
+        cfg = config()
+        base, more = self.finish(cfg), self.finish(cfg, example(cfg, "bonus-boss")[0])
+        self.assertEqual(more.ore["Player 1"], base.ore["Player 1"] + 40)
+        self.assertEqual(more.kills["Player 1"], base.kills["Player 1"] + 1)
+
+    def test_tier2_shop(self):
+        cfg = config()
+        w = World(cfg, extra=example(cfg, "tier2-shop")[0])
+        w.cycle()
+        for ore, left, got in ((45, 5, 1), (39, 39, 1)):
+            w.ore["Player 1"] = ore
+            w.step(1, "shop2"); w.cycle(3)
+            self.assertEqual((w.ore["Player 1"], w.count("Player 1", cfg.unit_of("t2c"), "P1 out")), (left, got))
+        self.finish(cfg, example(cfg, "tier2-shop")[0])
+
+    def test_clashing_extras_are_refused(self):
+        cfg = config()
+        with tempfile.TemporaryDirectory() as tmp:
+            for body, word in (({"locations": [{"name": "P1 out", "box": [0, 0, 1, 1]}]}, "이미 있는"),
+                               ({"unit_settings": [{"unit": cfg.unit_of("r1"), "hp": 5}]}, "이미 씁니다"),
+                               ({"sprites": []}, "모르는 항목")):
+                path = os.path.join(tmp, "x.json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(body, f)
+                with self.assertRaisesRegex(_build.CliError, word):
+                    _build.load_extra(cfg, None, path)
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class MapTest(unittest.TestCase):
+    """맵을 실제로 만들어 다시 읽는다."""
+
+    def make(self, tmp, cfg, extra=((), None)):
+        out = os.path.join(tmp, "m.scx")
+        cli = _build.build(cfg, out, extra)
+        self.assertTrue(cli.roundtrip())
+        chk = os.path.join(tmp, "m.chk")
+        cli.run("chk", out, chk)
+        with open(chk, "rb") as f:
+            raw, pos, sections = f.read(), 0, {}
+        while pos + 8 <= len(raw):
+            tag, size = struct.unpack_from("<4si", raw, pos)
+            sections[tag.decode("latin1")] = raw[pos + 8:pos + 8 + size]
+            pos += 8 + size
+        text = cli.trigger_text()
+        self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_build.triggers(cfg)) + len(extra[0]))
+        self.assertLessEqual({"PUNI", "PUPx", "PTEx"}, set(sections))   # 옛 판본용 UPGR·PTEC 는 없어도 된다
+        for tag, (off, total) in _build.LOCKED.items():
+            if tag in sections:
+                self.assertEqual(sections[tag], b"\0" * off + b"\1" * (total - off), tag)
+        return cli, sections, text
+
+    @staticmethod
+    def strings(sections):
+        t = sections.get("STRx") or sections["STR "]
+        f, w = ("I", 4) if "STRx" in sections else ("H", 2)
+        n = struct.unpack_from("<" + f, t)[0]
+        return {t[o:].split(b"\0")[0].decode("utf-8") for o in struct.unpack_from(f"<{n}{f}", t, w)}
+
+    def test_every_korean_word_comes_from_theme(self):
+        """테마의 모든 글에 표시를 붙이면, 표시 없는 한글이 맵에 하나도 없어야 한다."""
+        def mark(x):
+            if isinstance(x, str):
+                return "§" + x if x else x
+            return {k: mark(v) for k, v in x.items()} if isinstance(x, dict) else [mark(v) for v in x]
+        cfg = config()
+        cfg.theme = mark(cfg.theme)
+        with tempfile.TemporaryDirectory() as tmp:
+            _, sections, _ = self.make(tmp, cfg)
+            lines = [ln for s in self.strings(sections) for ln in s.splitlines() if re.search("[가-힣]", ln)]
+            self.assertGreater(len(lines), 60)
+            self.assertEqual([ln for ln in lines if "§" not in ln], [])
+            self.assertEqual([ln for ln in lines if "{" in ln], [])
+
+    def test_swapped_map_leaves_nothing_behind(self):
+        cfg0 = config()
+        cfg = config("--unit", "t1c=Sarah Kerrigan (Ghost)", "--unit", "r3=Zerg Drone")
+        cfg.theme = copy.deepcopy(cfg.theme)
+        cfg.theme["title"] = "바꾼 제목"
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, sections, text = self.make(tmp, cfg)
+            for old in ("Terran Vulture", "Terran Firebat"):
+                self.assertNotIn(f'"{old}"', text)
+            everything = "\n".join(self.strings(sections))
+            for old in (cfg0.name("t1c"), cfg0.name("r3"), cfg0.theme["title"]):
+                self.assertNotIn(old, everything)
+            for new in ("바꾼 제목", "영웅 고스트", "드론"):
+                self.assertIn(new, everything)
+            self.assertNotIn("Terran Vulture", cli.run("unit", "list", cli.path))
+            unix = sections["UNIx"]
+            for r in cfg.roles["defenders"]:
+                w = cfg.weapon(r)
+                self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)
+            drone = cfg.stats["Zerg Drone"]["id"]
+            self.assertEqual(unix[drone], 0)          # 기본값 끔
+            self.assertEqual(struct.unpack_from("<I", unix, 228 + drone * 4)[0] / 256, cfg.rules["rounds"][2]["hp"])
+
+    def test_map_with_extras(self):
+        cfg = config()
+        a, b = example(cfg, "bonus-boss"), example(cfg, "tier2-shop")
+        objects = {k: a[1][k] + b[1][k] for k in a[1]}
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, _, text = self.make(tmp, cfg, (a[0] + b[0], objects))
+            self.assertIn('"P4 shop2"', text)
+            self.assertIn("P4 shop2", cli.run("location", "list", cli.path))
 
 if __name__ == "__main__":
     unittest.main()

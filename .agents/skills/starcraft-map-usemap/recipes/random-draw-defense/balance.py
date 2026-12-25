@@ -23,7 +23,7 @@ import _build
 FRAMES_PER_SECOND = 1000 / 42          # Fastest
 FRAMES_PER_TIMER = 0.672 * FRAMES_PER_SECOND   # Countdown 1단위
 FRAMES_PER_CYCLE = 2                   # 하이퍼 트리거 한 바퀴
-EFFICIENCY = 0.8
+EFFICIENCY = 0.8                       # report 는 0.4~0.8 을 함께 견준다
 RADII = 12                             # 사거리는 가장자리끼리 잰다. 작게 잡는다
 
 # 픽셀/프레임. 표에 없는 걷는 유닛은 4.0 으로 두고 결과에 표시한다.
@@ -67,58 +67,141 @@ def slots():
     return [((x - c0) * 32, (y - c0) * 32) for x, y in cells if x <= hi and y <= hi]
 
 
-class Player:
-    """사람 한 명의 판단. policy 는 smart / draw / nomerge / idle."""
+POLICIES = {
+    "think": "다음 적을 보고 고름",
+    "auto": "랜덤 뽑기, 되는 조합은 무조건",
+    "nomerge": "랜덤 뽑기만",
+    "pickone": "골라 뽑기로 한 종류만",
+    "picktree": "골라 뽑기만으로 조합",
+    "idle": "아무것도 안 함",
+}
 
-    def __init__(self, cfg, rng, policy):
+
+class Player:
+    """사람 한 명의 판단. think 만 앞으로 나올 적의 크기와 방어력을 본다."""
+
+    def __init__(self, cfg, rng, policy, single=None):
         self.cfg, self.rng, self.policy = cfg, rng, policy
+        self.single = single or cfg.roles["direct_picks"][0]
+        self.order = list(cfg.roles["defenders"])
+        self.index = {r: i for i, r in enumerate(self.order)}
+        self.recipes = [([(self.index[k], v) for k, v in m["needs"].items()], self.index[m["result"]], m["result"])
+                        for m in cfg.roles["merges"]]
         self.have = collections.Counter()
         self.ore = cfg.rules["start_ore"]
         self.spent = self.earned = 0
         self.merged = collections.Counter()
+        self.round = 1
 
     def spend(self):
-        c, r = self.cfg, self.cfg.rules
+        r = self.cfg.rules
         if self.policy == "idle":
             return
+        if self.policy == "think":
+            return self._think()
         while True:
-            if self.policy != "nomerge" and self._merge():
+            if self.policy in ("auto", "picktree") and self._merge_any():
                 continue
-            if self.policy == "smart" and self.ore >= r["pick_cost"]:
-                want = self._missing_one()
-                if want:
-                    self._pay(r["pick_cost"]); self.have[want] += 1
-                    continue
-            if self.ore >= r["draw_cost"]:
-                self._pay(r["draw_cost"])
-                self.have[self.rng.choice(c.roles["draw_slots"])] += 1
-                continue
-            return
+            if self.policy in ("pickone", "picktree"):
+                if self.ore < r["pick_cost"]:
+                    return
+                self._pay(r["pick_cost"])
+                self.have[self.single if self.policy == "pickone" else self._rarest()] += 1
+            elif self.ore >= r["draw_cost"]:
+                self._draw()
+            else:
+                return
 
     def _pay(self, n):
         self.ore -= n; self.spent += n
 
-    def _merge(self):
+    def _draw(self):
+        self._pay(self.cfg.rules["draw_cost"])
+        self.have[self.rng.choice(self.cfg.roles["draw_slots"])] += 1
+
+    def _merge_any(self):
         for m in reversed(self.cfg.roles["merges"]):
             if all(self.have[k] >= v for k, v in m["needs"].items()):
-                self.have.subtract(m["needs"]); self.have[m["result"]] += 1
-                self.merged[m["result"]] += 1
+                self._do(m["needs"], m["result"])
                 return True
         return False
 
-    def _missing_one(self):
-        for m in self.cfg.roles["merges"]:
-            lack = {k: v - self.have[k] for k, v in m["needs"].items() if self.have[k] < v}
-            if sum(lack.values()) == 1 and next(iter(lack)) in self.cfg.roles["direct_picks"]:
-                return next(iter(lack))
-        return None
+    def _do(self, needs, result):
+        self.have.subtract(needs); self.have[result] += 1; self.merged[result] += 1
+
+    def _rarest(self):
+        return min(self.cfg.roles["direct_picks"], key=lambda k: self.have[k])
+
+    # -- 앞을 보는 판단 --
+    def _think(self):
+        worth = role_worth(self.cfg, self.round)
+        memo = {}
+
+        def best(state):
+            """이 유닛들로 만들 수 있는 가장 센 구성과 그 값."""
+            if state not in memo:
+                top, plan = sum(w * n for w, n in zip(worth, state)), ()
+                for needs, result, name in self.recipes:
+                    if all(state[k] >= v for k, v in needs):
+                        nxt = list(state)
+                        for k, v in needs:
+                            nxt[k] -= v
+                        nxt[result] += 1
+                        v, p = best(tuple(nxt))
+                        if v > top + 1e-9:
+                            top, plan = v, ((needs, name),) + p
+                memo[state] = top, plan
+            return memo[state]
+
+        r, roles = self.cfg.rules, self.cfg.roles
+        while self.ore >= r["draw_cost"]:
+            state = tuple(self.have[k] for k in self.order)
+            now = best(state)[0]
+            gain = lambda k: best(tuple(n + (k == o) for n, o in zip(state, self.order)))[0] - now
+            lucky = sum(map(gain, roles["draw_slots"])) / len(roles["draw_slots"]) / r["draw_cost"]
+            pick = max(roles["direct_picks"], key=gain)
+            if self.ore >= r["pick_cost"] and gain(pick) / r["pick_cost"] > lucky:
+                self._pay(r["pick_cost"]); self.have[pick] += 1
+            else:
+                self._draw()
+        for needs, name in best(tuple(self.have[k] for k in self.order))[1]:
+            self._do({self.order[k]: v for k, v in needs}, name)
 
 
-def simulate(cfg, seed, policy):
+_COVER = {}
+
+
+def cover(weapon_range):
+    """판 가장자리에 선 유닛의 사거리 안에 길이 얼마나 들어오는가 (0~1)."""
+    if weapon_range not in _COVER:
+        side = (_build.LANE_FAR - _build.LANE_CENTER) * 32
+        lane = [lane_xy(d, side) for d in range(0, side * 4, 16)]
+        spots = slots()[:16]
+        _COVER[weapon_range] = sum(math.hypot(s[0] - x, s[1] - y) <= weapon_range + RADII
+                                   for s in spots for x, y in lane) / len(spots) / len(lane)
+    return _COVER[weapon_range]
+
+
+def role_worth(cfg, n):
+    """n 라운드와 다음 라운드의 적에게 역할 하나가 내는 화력 x 길을 덮는 몫."""
+    rounds = cfg.rules["rounds"][n - 1:n + 1]
+    out = []
+    for role in cfg.roles["defenders"]:
+        w, total, mass = cfg.weapon(role), 0.0, 0
+        for r in rounds:
+            hp = r["count"] * r["hp"]
+            shot = hit(w, cfg.stats[r["unit"]], r.get("armor", 0))
+            # 체력보다 큰 한 발은 남는 만큼 버려진다
+            total += min(shot, r["hp"]) / w["cooldown"] * hp; mass += hp
+        out.append(total / mass * cover(w["range"]))
+    return out
+
+
+def simulate(cfg, seed, policy, single=None):
     rng = random.Random(seed)
     rules, stats = cfg.rules, cfg.stats
     side = (_build.LANE_FAR - _build.LANE_CENTER) * 32
-    p = Player(cfg, rng, policy)
+    p = Player(cfg, rng, policy, single)
     dist = {s: [math.hypot(s[0] - x, s[1] - y) for x, y in
                 (lane_xy(d, side) for d in range(0, int(side * 4), 8))] for s in slots()}
     order = slots()
@@ -141,6 +224,7 @@ def simulate(cfg, seed, policy):
     p.spend(); arm()
     now += rules["prep_time"] * FRAMES_PER_TIMER
     for n, rd in enumerate(rules["rounds"], 1):
+        p.round = n
         if n > 1:
             p.ore += rules["round_income"]; p.earned += rules["round_income"]
         p.spend(); arm()
@@ -189,16 +273,21 @@ def simulate(cfg, seed, policy):
 
 
 def _one(job):
-    return simulate(*job)
+    global EFFICIENCY
+    key, efficiency, *args = job
+    EFFICIENCY = efficiency
+    return key, simulate(*args)
 
 
-def run_many(cfg, policy, runs, workers=4):
-    """판마다 씨앗이 달라 서로 독립이다. 프로세스 넷으로 나눠 돌린다."""
-    jobs = [(cfg, seed, policy) for seed in range(runs)]
-    if runs < 8:
-        return [_one(j) for j in jobs]
+def run_all(cfg, plans, runs, workers=6):
+    """plans: [(이름표, 방법, 한 종류, 화력 효율)]. 판끼리 독립이라 한꺼번에 나눠 돌린다."""
+    jobs = [(key, eff, cfg, seed, policy, single) for key, policy, single, eff in plans
+            for seed in range(1 if policy == "idle" else runs)]
+    out = collections.defaultdict(list)
     with concurrent.futures.ProcessPoolExecutor(workers) as pool:
-        return list(pool.map(_one, jobs, chunksize=4))
+        for key, res in pool.map(_one, jobs, chunksize=4):
+            out[key].append(res)
+    return out
 
 
 def report(cfg, runs):
@@ -214,26 +303,31 @@ def report(cfg, runs):
     if guess:
         print("  ! 속도를 4.0 으로 어림한 적:", ", ".join(guess))
 
-    out = {}
-    for policy, label in (("smart", "지정 뽑기+조합"), ("draw", "뽑기+조합"),
-                          ("nomerge", "조합 안 함"), ("idle", "아무것도 안 함")):
-        res = run_many(cfg, policy, runs if policy != "idle" else 1)
-        out[policy] = res
-        won = sum(r["won"] for r in res)
-        fell = collections.Counter(r["round"] for r in res if not r["won"])
-        print(f"\n{label}: {won}/{len(res)} 완주, 진 라운드 {dict(sorted(fell.items()))}")
-    print("\n라운드별 (지정 뽑기+조합, 중앙값)")
+    plans = []
+    for policy in POLICIES:
+        for single in cfg.roles["direct_picks"] if policy == "pickone" else (None,):
+            plans.append(((policy, single, .8), policy, single, .8))
+    plans += [((p, None, e), p, None, e) for e in (.6, .5, .4) for p in ("think", "auto")]
+    res = run_all(cfg, plans, runs)
+    out = {"think": res["think", None, .8]}
+    print("\n방법마다 완주한 판 (진 판은 라운드별)")
+    for (policy, single, eff), rows in res.items():
+        won = sum(r["won"] for r in rows)
+        fell = dict(sorted(collections.Counter(r["round"] for r in rows if not r["won"]).items()))
+        label = POLICIES[policy] + (f" ({single})" if single else "")
+        print(f"  화력 {eff:.0%} {label:24} {won:4}/{len(rows)}  {fell}")
+    print("\n라운드별 (think, 중앙값)")
     print(f"  {'':4}{'총 체력':>9}{'누적 수입':>9}{'가한 피해':>10}{'최대 수':>7}{'남은 적':>7}")
     income = rules["start_ore"]
     for n, rd in enumerate(rules["rounds"], 1):
         if n > 1:
             income += rules["round_income"]
-        rows = [r["log"][n - 1] for r in out["smart"] if len(r["log"]) >= n]
+        rows = [r["log"][n - 1] for r in out["think"] if len(r["log"]) >= n]
         if not rows:
             break
         med = lambda i: statistics.median(x[i] for x in rows)
         print(f"  {rd['id']:4}{rd['count']*rd['hp']:9}{income:9}{med(2):10.0f}{med(1):7.0f}{med(3):7.0f}")
-    pl = [r["player"] for r in out["smart"]]
+    pl = [r["player"] for r in out["think"]]
     print("  수입 중앙값:", rules["start_ore"] + statistics.median(x.earned for x in pl),
           " 지출 중앙값:", statistics.median(x.spent for x in pl),
           " 마지막 등급 만든 판:", sum(x.merged[cfg.roles['merges'][-1]['result']] > 0 for x in pl), "/", len(pl))

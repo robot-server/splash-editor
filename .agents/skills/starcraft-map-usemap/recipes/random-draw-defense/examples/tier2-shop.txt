@@ -1,0 +1,25 @@
+Trigger("Player @P@"){
+Conditions:
+	Bring("Current Player", "@commander@", "P@P@ shop2", At least, 1);
+	Accumulate("Current Player", At least, 40, ore);
+
+Actions:
+	Move Unit("Current Player", "@commander@", All, "P@P@ shop2", "P@P@ home");
+	Set Resources("Current Player", Subtract, 40, ore);
+	Create Unit("Current Player", "@t2c@", 1, "P@P@ out");
+	Display Text Message(Always Display, "2등급 유닛을 샀습니다.");
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player @P@"){
+Conditions:
+	Bring("Current Player", "@commander@", "P@P@ shop2", At least, 1);
+	Accumulate("Current Player", At most, 39, ore);
+
+Actions:
+	Move Unit("Current Player", "@commander@", All, "P@P@ shop2", "P@P@ home");
+	Display Text Message(Always Display, "미네랄이 부족합니다. (40 필요)");
+	Preserve Trigger();
+}
