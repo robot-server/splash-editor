@@ -35,14 +35,14 @@
  "units": {
   "portrait": "칼잡이",
   "squads": {
-   "근접": {"unit": "Protoss Zealot", "name": "질럿", "hp": 135, "armor": 1, "damage": 8},
-   "질주": {"unit": "Zerg Zergling", "name": "저글링", "hp": 130, "armor": 0, "damage": 8},
-   "연사": {"unit": "Terran Marine", "name": "마린", "hp": 120, "armor": 0, "damage": 11},
-   "저격": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 115, "armor": 0, "damage": 14},
-   "화염": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 120, "armor": 1, "damage": 7},
-   "대공": {"unit": "Terran Goliath", "name": "골리앗", "hp": 110, "armor": 1, "damage": 13},
-   "포격": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 125, "armor": 1, "damage": 22},
-   "기동": {"unit": "Terran Vulture", "name": "벌처", "hp": 115, "armor": 0, "damage": 28}
+   "근접": {"unit": "Protoss Zealot", "name": "질럿", "hp": 126, "armor": 1, "damage": 7},
+   "질주": {"unit": "Zerg Zergling", "name": "저글링", "hp": 88, "armor": 0, "damage": 6},
+   "연사": {"unit": "Terran Marine", "name": "마린", "hp": 142, "armor": 0, "damage": 12},
+   "저격": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 116, "armor": 0, "damage": 14},
+   "화염": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 135, "armor": 1, "damage": 8},
+   "대공": {"unit": "Terran Goliath", "name": "골리앗", "hp": 110, "armor": 1, "damage": 14},
+   "포격": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 149, "armor": 1, "damage": 24},
+   "기동": {"unit": "Terran Vulture", "name": "벌처", "hp": 108, "armor": 0, "damage": 25}
   },
   "heroes": {
    "일꾼": {"tier": 1, "unit": "Protoss Probe", "name": "황금 프로브", "note": "미네랄을 캡니다. 파일런과 캐논도 짓습니다", "hp": 600, "armor": 5, "damage": 18, "bonus": 0},

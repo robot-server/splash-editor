@@ -5,31 +5,34 @@
   "벙커가 약해서 영웅 둘이면 부서진다. 영웅을 공격에 다 쓸까, 하나는 집에 남길까.",
   "공성 탱크와 가디언은 벙커를 잘 부수지만 킬은 잘 못 번다. 합치면 배틀크루저가 된다."
  ],
- "players": {"humans": 4, "computers": 2},
+ "players": {"humans": 3, "computers": 3},
  "map": {
   "size": [128, 128], "tileset": 6, "base": "Water", "floor": "Snow",
   "layers": ["Snow", "Dirt", "Moguls", "Grass", "Rocky Snow"],
   "field": [0, 0, 92, 102], "center": [46, 51, 10],
-  "rooms": [[79, 70], [46, 91], [13, 32], [46, 11], [79, 32], [13, 70]],
+  "rooms": [[79, 70], [46, 11], [13, 32], [46, 91], [79, 32], [13, 70]],
   "booths": {"attack": [116, 16], "hero": [118, 42], "shop": [117, 62]},
   "yard": [6, 110, 90, 16],
   "ground": [
-   {"shape": "ring", "at": [46, 51], "size": [24, 24], "width": 9, "terrain": "Snow", "rough": 0.5},
-   {"shape": "ellipse", "at": [46, 51], "size": [8, 8], "terrain": "Snow"},
-   {"shape": "path", "points": [[46, 51], [57, 70]], "width": 9, "terrain": "Dirt"},
-   {"shape": "path", "points": [[46, 51], [57, 32]], "width": 9, "terrain": "Dirt"},
-   {"shape": "path", "points": [[46, 51], [24, 51]], "width": 9, "terrain": "Dirt"},
-   {"each": "room", "shape": "path", "points": [[0, 0], [0.42, 0]], "width": 9, "terrain": "Snow", "rough": 0.4},
-   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [8, 8], "terrain": "Snow", "rough": 0.4},
-   {"each": "room", "shape": "ellipse", "at": [0.04, 0], "size": [5, 5], "terrain": "Grass", "rough": 0.4},
-   {"each": "room", "shape": "ellipse", "at": [0.38, 0], "size": [4.5, 4.5], "terrain": "Moguls", "rough": 0.8},
-   {"shape": "ellipse", "at": [46, 51], "size": [5, 5], "terrain": "Rocky Snow"}
+   {"shape": "ring", "at": [46, 51], "size": [25, 25], "width": 5, "terrain": "Snow", "rough": 0.4},
+   {"shape": "ellipse", "at": [72, 51], "size": [9, 9], "terrain": null},
+   {"shape": "ellipse", "at": [32, 74], "size": [9, 8.5], "terrain": null},
+   {"shape": "ellipse", "at": [32, 28], "size": [9, 8.5], "terrain": null},
+   {"shape": "ellipse", "at": [46, 51], "size": [6.5, 6.5], "terrain": "Snow"},
+   {"shape": "path", "points": [[46, 51], [58, 72]], "width": 5, "terrain": "Dirt"},
+   {"shape": "path", "points": [[46, 51], [58, 30]], "width": 5, "terrain": "Dirt"},
+   {"shape": "path", "points": [[46, 51], [22, 51]], "width": 5, "terrain": "Dirt"},
+   {"each": "room", "shape": "path", "points": [[0, 0], [0.4, 0]], "width": 5, "terrain": "Snow", "rough": 0.3},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [7.5, 7], "terrain": "Snow", "rough": 0.4},
+   {"each": "room", "shape": "ellipse", "at": [0.03, 0], "size": [4.5, 4.5], "terrain": "Grass", "rough": 0.3},
+   {"each": "room", "shape": "ellipse", "at": [0.38, 0], "size": [3, 3], "terrain": "Moguls", "rough": 0.6},
+   {"shape": "ellipse", "at": [46, 51], "size": [4, 4], "terrain": "Rocky Snow"}
   ]
  },
  "rules": {
-  "goal": 2400,
-  "spawn": {"seconds": 1.7, "cap": 24},
-  "tickets": {"every": 60, "bonus_every": 600, "bonus": 2},
+  "goal": 2200,
+  "spawn": {"seconds": 1.5, "cap": 24},
+  "tickets": {"every": 50, "bonus_every": 500, "bonus": 2},
   "buy": {"price": 400},
   "draw": {"weights": [9, 5, 2]},
   "upgrade": {"levels": 15, "ore": 60, "step": 20},
@@ -38,13 +41,13 @@
  "units": {
   "portrait": "마인",
   "squads": {
-   "덩치": {"unit": "Zerg Ultralisk", "name": "울트라", "hp": 185, "armor": 2, "damage": 11},
-   "포신": {"unit": "Terran Siege Tank (Tank Mode)", "name": "탱크", "hp": 120, "armor": 1, "damage": 34},
-   "번개": {"unit": "Protoss Archon", "name": "아콘", "hp": 125, "armor": 1, "damage": 14},
-   "침": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 125, "armor": 0, "damage": 16},
-   "소총": {"unit": "Terran Marine", "name": "마린", "hp": 125, "armor": 0, "damage": 13},
-   "불길": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 135, "armor": 1, "damage": 8},
-   "쌍포": {"unit": "Terran Goliath", "name": "골리앗", "hp": 130, "armor": 1, "damage": 18}
+   "덩치": {"unit": "Zerg Ultralisk", "name": "울트라", "hp": 129, "armor": 2, "damage": 9},
+   "포신": {"unit": "Terran Siege Tank (Tank Mode)", "name": "탱크", "hp": 137, "armor": 1, "damage": 40},
+   "번개": {"unit": "Protoss Archon", "name": "아콘", "hp": 108, "armor": 1, "damage": 11},
+   "침": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 100, "armor": 0, "damage": 14},
+   "소총": {"unit": "Terran Marine", "name": "마린", "hp": 152, "armor": 0, "damage": 14},
+   "불길": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 176, "armor": 1, "damage": 11},
+   "쌍포": {"unit": "Terran Goliath", "name": "골리앗", "hp": 122, "armor": 1, "damage": 17}
   },
   "heroes": {
    "광부": {"tier": 1, "unit": "Terran SCV", "name": "특급 SCV", "note": "미네랄을 캐고 터렛을 짓습니다", "hp": 800, "armor": 4, "damage": 20, "bonus": 0},
@@ -68,9 +71,9 @@
    {"from": {"광부": 3}, "to": "공성"}
   ],
   "specials": [
-   {"kills": 600, "hero": "폭풍"}, {"kills": 1200, "hero": "공성"}, {"kills": 1800, "hero": "여왕벌"}
+   {"kills": 550, "hero": "폭풍"}, {"kills": 1100, "hero": "공성"}, {"kills": 1650, "hero": "여왕벌"}
   ],
-  "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 22000, "armor": 26},
+  "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 30000, "armor": 26},
   "chooser": {"unit": "Terran Civilian", "name": "시민"},
   "depot": {"patches": 5, "ore": 3000},
   "build": [
@@ -79,7 +82,7 @@
  },
  "text": {
   "title": "\u001f두 집 한 다리 블러드\u0002",
-  "description": "옆집과 다리를 나눠 쓰는 랜덤 유닛 난투. {goal}킬을 먼저 채우거나 혼자 남으면 이깁니다. 1~4인",
+  "description": "옆집과 다리를 나눠 쓰는 랜덤 유닛 난투. {goal}킬을 먼저 채우거나 혼자 남으면 이깁니다. 1~3인",
   "people": "참가자", "computers": "컴퓨터 상대",
   "board": "먼저 {goal}킬",
   "objectives": "\u001f이기려면\u0002\n{goal}킬을 가장 먼저 채우거나, 다른 벙커가 전부 부서질 때까지 버티세요.\n\n\u0006이러면 집니다\u0002\n내 {core} 파괴\n\n\u001f영웅 얻기\u0002\n{every}킬 = 시민 1명, {bonus}킬마다 2명 더\n시민을 영웅 비콘 위로 옮기면 뽑기 시작\n\n\u001f합치기 (재료가 다 있으면 바로)\u0002\n{recipes}",
@@ -89,7 +92,7 @@
    "다리는 두 집에 하나뿐입니다. 가운데로 가려면 옆집 앞을 지나야 합니다.",
    "{core}가 약한 맵입니다. 센 영웅 둘이면 부서지니 집을 오래 비우지 마세요.",
    "{every}킬마다 받는 시민으로 영웅을 뽑으세요. 정해진 영웅을 모으면 더 센 영웅으로 합쳐집니다.",
-   "{goal}킬을 먼저 채우거나 마지막까지 남으면 승리입니다. 혼자 와도 컴퓨터 둘과 싸울 수 있습니다."
+   "{goal}킬을 먼저 채우거나 마지막까지 남으면 승리입니다. 혼자 와도 컴퓨터 셋과 싸울 수 있습니다."
   ],
   "intro": "\u001f옆집에서 {core}를 지키세요!\u0002 맵 오른쪽 위에 있는 시민을 비콘에 올리면 부대가 그 방향으로 싸우러 갑니다.",
   "new_squad": "\u001f{name}\u0002 부대를 받았습니다.",
