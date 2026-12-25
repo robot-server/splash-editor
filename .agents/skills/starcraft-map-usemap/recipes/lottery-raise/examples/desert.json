@@ -95,15 +95,15 @@
     {"when": {"ore": 1500}, "give": {"draw": 2}, "why": "{currency} 1500 모으기"}
   ],
 
-  "hp_percent": [10, 21, 38, 58, 78, 98],
+  "hp_percent": [9, 21, 38, 58, 78, 98],
   "enemies": {
     "puppy": {"unit": "Zerg Zergling", "hp": 700, "damage": 13},
     "dog": {"unit": "Devouring One (Zergling)", "hp": 1500, "damage": 28, "armor": 8},
-    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 2700, "damage": 46, "armor": 18},
+    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 2700, "damage": 26, "armor": 18},
     "cobra": {"unit": "Zerg Hydralisk", "hp": 1400, "damage": 42, "armor": 12},
     "bandit": {"unit": "Jim Raynor (Marine)", "hp": 3800, "damage": 80, "armor": 42},
-    "wasp": {"unit": "Zerg Mutalisk", "hp": 5500, "damage": 200, "armor": 220},
-    "rhino": {"unit": "Zerg Ultralisk", "hp": 9500, "damage": 170, "armor": 150},
+    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 200, "armor": 220},
+    "rhino": {"unit": "Zerg Ultralisk", "hp": 10800, "damage": 170, "armor": 150},
     "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 770, "armor": 250},
     "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 70},
     "eye": {"unit": "Zerg Spore Colony", "hp": 7000, "damage": 90, "armor": 30},
@@ -119,7 +119,7 @@
     {"id": "dogs", "name": "들개 언덕", "zone": [56, 34, 28, 26], "target": {"role": "kennel", "at": [61, 48]},
      "groups": [{"at": [76, 51], "mobs": {"dog": 6}}, {"at": [71, 41], "mobs": {"dog": 8}}, {"at": [66, 52], "mobs": {"dog": 10}}],
      "nests": [{"role": "pit", "mob": "puppy", "at": [72, 54], "out": [78, 48], "every": 6, "count": 4, "cap": 24, "march": true}],
-     "bonus": {"gold": 5000, "draw": 1}},
+     "bonus": {"gold": 9000, "draw": 1}},
     {"id": "snakes", "name": "독사 구덩이", "zone": [50, 6, 34, 24], "target": {"role": "eggs", "at": [59, 20]},
      "groups": [{"at": [75, 28], "mobs": {"dog": 7}}, {"at": [70, 21], "mobs": {"snake": 10}}, {"at": [64, 13], "mobs": {"snake": 14, "dog": 6, "eye": 1}}],
      "home": [79, 20], "jump": [73, 24], "bonus": {"gold": 12000}},

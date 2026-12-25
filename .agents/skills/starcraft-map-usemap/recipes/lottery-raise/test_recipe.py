@@ -232,6 +232,9 @@ class Rules(unittest.TestCase):
                 ({"regions": base["regions"][:2]}, "3~12"), ({"regions.0.locked": True}, "모르는 항목"),
                 ({"base.guards": [{"unit": "Terran Bunker", "at": [93, 44]}]}, "혼자 쏘지"),
                 ({"base.guards": [{"unit": "Protoss Photon Cannon", "at": [93, 44], "damage": 9}]}, "Pylon"),
+                ({"base.guards.2.damage": 999}, "damage 가 150 과 999"),
+                ({"enemies.cage.unit": "Terran Science Facility"}, "업그레이드 건물"), ({"characters.15.armor": 400}, "0~255"),
+                ({"characters.8.unit": "Terran Siege Tank (Siege Mode)"}, "혼자 움직이지"), ({"characters.0.hp": 900}, "체력이"),
                 ({"hp_percent": [100, 80, 60, 40, 20, 10]}, "커져야"), ({"rewards.0.when": {"luck": 1}}, "rewards")):
             with self.subTest(change), self.assertRaises(recipe.RecipeError) as e:
                 design(change=change)
@@ -241,6 +244,12 @@ class Rules(unittest.TestCase):
                    {"extras": [{"design": {"plaeyrs": 2}}]}, {"players": 9}):
             with self.subTest(kw), self.assertRaises(recipe.RecipeError):
                 design(**kw)
+
+    def test_all_reasons_at_once(self):
+        with self.assertRaises(recipe.RecipeError) as e:
+            design(change={"characters.0.unit": "Protoss Corsair", "enemies.chief.hp": 90000, "enemies.dog.armor": 300})
+        for why in ("땅을 때리지", "83886", "0~255"):
+            self.assertIn(why, str(e.exception))
 
     def test_unknown_word_in_text(self):
         with self.assertRaises(recipe.RecipeError):
@@ -455,6 +464,23 @@ class Ground(unittest.TestCase):
         self.refuse({f"enemies.{r}.{k}": v for r in ("dog", "snake", "bandit", "wasp", "rhino", "chief") for k, v in (("armor", 0), ("damage", 5), ("hp", 300))},
                     "해도")
 
+    def test_stuck_in_one_region(self):
+        self.refuse({"enemies.snake.damage": 60, "regions.0.bonus.gold": 1000}, "막힙니다")
+
+    def test_reasons_by_kind_and_kept_map(self):
+        """땅과 난이도의 문제를 한꺼번에 알리고, 눈으로 볼 맵을 남긴다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            keep = os.path.join(tmp, "x-REJECTED.scx")
+            with self.assertRaises(recipe.RecipeError) as e, contextlib.redirect_stdout(io.StringIO()):
+                recipe.build(os.path.join(tmp, "x.scx"), design(change={
+                    "ground.12": {"on": "Dirt", "blobs": [[116, 70, 3, 2]]}, "ground.13": {"on": "Dirt", "blobs": [[116, 70, 3, 2]]},
+                    "ground.11": {"on": "Dirt", "blobs": [[116, 70, 3, 2]]},
+                    **{f"enemies.{r}.armor": 0 for r in ("dog", "snake", "bandit", "wasp", "rhino", "chief")}}), games=4, keep=keep)
+            self.assertEqual(os.listdir(tmp), ["x-REJECTED.scx"])
+            self.assertGreater(len(scmap.Cli(keep).units()), 300)
+        self.assertIn("[땅", str(e.exception))
+        self.assertIn("[난이도", str(e.exception))
+
     def test_too_hard(self):
         self.refuse({f"enemies.{r}.{k}": v for r in ("dog", "snake") for k, v in (("armor", 200), ("damage", 900))}, "잘해도")
 
@@ -514,6 +540,19 @@ class Build(unittest.TestCase):
             g = k["guns"]["ground"]
             self.assertRegex(guns, rf"(?m)\b{g['weapon']}\b.*\b{g['damage']}\b")
         self.assertEqual(len(cli.trigger_text().split('Trigger("')) - 1, recipe.Script(d).build().count('Trigger("'))
+
+    def test_saved_map_is_read_back(self):
+        """두 역할이 한 유닛을 나눠 쓰면 마지막 값만 남는다. 앞의 검사를 피해 가도 저장한 맵과 견줄 때 걸린다."""
+        d = design()
+        cli = self.make(d)
+        placed = [(u["type"], 0, 0, 0) for u in cli.units()]
+        self.assertEqual([x for x in recipe.reread(cli, d, placed) if "유닛 배치" not in x], [])
+        for unit in ("Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)"):       # 버튼으로 바뀌는 짝
+            row = next(r for r in recipe.numbers(d) if r["unit"] == unit)
+            self.assertGreater(row["hp"], 800)
+        d.foes["dog"] = {**d.foes["dog"], "unit": d.foes["puppy"]["unit"], "hp": 12000}
+        why = "\n".join(recipe.reread(cli, d, placed))
+        self.assertIn("enemies.dog: 설계의 체력", why)
 
     def test_other_cast_and_more(self):
         """유닛을 바꾸고 사람을 줄이고 더 얹어도 만들어진다."""

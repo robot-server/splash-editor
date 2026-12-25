@@ -403,10 +403,15 @@ def trial(design, far, people, games, skill="good", luck="normal", seed=0) -> di
     runs = [Sim(design, far, people, skill, luck, seed + i).run() for i in range(games)]
     won = [r for r in runs if r["how"] == "win"]
     share = lambda how: sum(r["how"] == how for r in runs) / games
+    gaps = [[b - a for a, b in zip([0, *r["marks"]], r["marks"])] for r in won]
+    slow = collections.Counter(g.index(max(g)) for g in gaps).most_common(1)
+    fast = collections.Counter(g.index(min(g)) for g in gaps).most_common(1)
+    middle = lambda values: statistics.median(values) if won else math.nan
     return {"win": share("win"), "wipe": share("wipe"), "time": share("time"),
             "minutes": statistics.median(r["t"] for r in won) / 60 if won else math.nan,
             "first": statistics.median(r["marks"][0] if r["marks"] else LIMIT for r in runs) / 60,
-            "gap": statistics.median(max(b - a for a, b in zip([0, *r["marks"]], r["marks"])) for r in won) / 60 if won else math.nan,
+            "gap": middle([max(g) / 60 for g in gaps]), "share": middle([max(g) / r["t"] for g, r in zip(gaps, won)]),
+            "rush": middle([min(g) / 60 for g in gaps]), "slow": slow[0][0] + 1 if slow else 0, "fast": fast[0][0] + 1 if fast else 0,
             "marks": [statistics.median(r["marks"][i] for r in won) / 60 for i in range(len(design.regions))] if won else [],
             "reach": statistics.median(len(r["marks"]) for r in runs), "falls": statistics.median(r["falls"] for r in runs),
             "level": statistics.median(r["level"] for r in runs), "stars": statistics.median(r["stars"] for r in runs)}
@@ -419,7 +424,7 @@ def line(x, people, skill, luck="normal") -> str:
 
 
 # 최소 품질의 기준. 근거는 NOTES.md 에 있다.
-RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 20}
+RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 12, "share": .4, "rush": 1}
 
 
 def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
@@ -442,8 +447,11 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
             bad.append(f"{people}인 한 판이 {x['minutes']:.0f}분입니다. {RULE['shortest']}~{RULE['longest']}분에 맞추세요. {way}")
         if x["first"] > RULE["first"]:
             bad.append(f"{people}인이 첫 구역을 끝내는 데 {x['first']:.0f}분 걸립니다. {RULE['first']}분 안쪽이 되게 첫 구역을 약하게 하세요")
-        if x["gap"] > RULE["gap"]:
-            bad.append(f"{people}인이 다음 구역까지 {x['gap']:.0f}분 동안 사냥만 하는 때가 있습니다. 두 구역 사이의 세기 차이를 {RULE['gap']}분 안쪽으로 줄이세요")
+        if x["gap"] > RULE["gap"] or x["share"] > RULE["share"]:
+            bad.append(f"{people}인이 {x['slow']}번째로 끝내는 구역에서 {x['gap']:.0f}분 막힙니다(한 판의 {x['share']:.0%}). {RULE['gap']}분, "
+                       f"{RULE['share']:.0%} 안쪽으로 줄이세요. 그 구역 무리의 damage 를 먼저 낮추고, 안 풀리면 armor 를 낮추거나 앞 구역 bonus 를 올리세요")
+        if x["rush"] < RULE["rush"]:
+            bad.append(f"{people}인이 {x['fast']}번째 구역을 {x['rush'] * 60:.0f}초 만에 지나갑니다. {RULE['rush']}분은 걸리게 무리를 늘리거나 앞 구역과 합치세요")
     for people in {1, design.people}:
         x = run(people, "poor")
         if x["win"] < RULE["poor"]:
