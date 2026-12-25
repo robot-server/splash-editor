@@ -3,6 +3,8 @@
 64x64칸 레인을 왼쪽 위, 오른쪽 위, 왼쪽 아래에 똑같이 놓고, 오른쪽 아래 큰 섬을 코인을 놓는 뜰로 쓴다.
 섬과 강은 ISOM 으로 그리고 벽만 타일로 찍는다. 벽이 한 칸이라 가운데 방에서 길 두 줄이 모두 가깝다.
 """
+from brush import Land
+
 LANE = 64
 CORNERS = [(0, 0), (64, 0), (0, 64)]
 PLATE = (32, 31, 24, 20)               # 벽을 세우는 유적 바닥: 가운데 x, y 와 반쪽 가로·세로
@@ -16,34 +18,19 @@ MAZE = [(13, 16, 51, 16), (51, 16, 51, 46), (13, 46, 51, 46), (13, 16, 13, 42), 
         (21, 24, 43, 24), (43, 24, 43, 38), (21, 24, 21, 38), (21, 38, 43, 38), (24, 38, 24, 42)]   # 가운데 방
 
 
-def within(x, y, shapes, less=0):
-    return any(((x - a) / max(.1, rx - less)) ** 2 + ((y - b) / max(.1, ry - less * .6)) ** 2 <= 1 for a, b, rx, ry in shapes)
-
-
 def draw(cli, design):
-    wide, high = design.wide, design.high
-    spots = [(x, y) for y in range(high + 1) for x in range(0, wide + 1, 2) if (x // 2 + y) % 2 == 0]
-    lanes = [(x, y, x % LANE, y % LANE) for x, y in spots if (x // LANE * LANE, y // LANE * LANE) in CORNERS]
+    land = Land(cli, design)
+    lanes = [(x, y, x % LANE, y % LANE) for x, y in land.spots if (x // LANE * LANE, y // LANE * LANE) in CORNERS]
     cx, cy, rx, ry = PLATE
 
     def plate(u, v, less):
         a, b = abs(u - cx), abs(v - cy)
         return a <= rx - less and b <= ry - less / 2 and a / 2 + b <= rx / 2 + ry - 8 - less * .7
-    layers = [
-        ("Dirt", [(x, y) for x, y in spots if within(x, y, BANK) or within(x, y, FAR)]),
-        ("Jungle", [(x, y) for x, y in spots if within(x, y, BANK, 5) or within(x, y, FAR, 3)]),
-        ("Dirt", [(x, y) for x, y, u, v in lanes if plate(u, v, 0)]),
-        ("Jungle", [(x, y) for x, y, u, v in lanes if plate(u, v, 3)]),
-        ("Ruins", [(x, y) for x, y, u, v in lanes if 15 <= u <= 49 and 18 <= v <= 44]),
-        ("Jungle", [(x, y) for x, y, u, v in lanes if abs(u - 32) <= 4 and abs(v - 31) <= 2]),      # 유닛이 나오는 가운데 방
-        ("Ruins", [(x, y) for x, y in spots if within(x, y, RUINS)]),
-    ]
-    kinds = cli.terrain_types()
-    cli.isom_batch([(x, y, kinds[name], 1) for name, cells in layers for x, y in cells])
-    grid = [list(row) for row in cli.tiles(0, 0, wide, high)]
-    for ox, oy in CORNERS:
-        for x0, y0, x1, y1 in MAZE:
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1):
-                    grid[oy + y][ox + x] = WALLS[(x + y * 2) % len(WALLS)]
-    cli.paste_tiles(0, 0, grid)
+    land.paint("Dirt", land.ovals(BANK) + land.ovals(FAR))
+    land.paint("Jungle", land.ovals(BANK, 5) + land.ovals(FAR, 3))
+    land.paint("Dirt", [(x, y) for x, y, u, v in lanes if plate(u, v, 0)])
+    land.paint("Jungle", [(x, y) for x, y, u, v in lanes if plate(u, v, 3)])
+    land.paint("Ruins", [(x, y) for x, y, u, v in lanes if 15 <= u <= 49 and 18 <= v <= 44])
+    land.paint("Jungle", [(x, y) for x, y, u, v in lanes if abs(u - 32) <= 4 and abs(v - 31) <= 2])      # 유닛이 나오는 가운데 방
+    land.paint("Ruins", land.ovals(RUINS))
+    land.walls(WALLS, MAZE, CORNERS)

@@ -179,7 +179,8 @@ class Field:
             for cy in range(math.floor(y), math.ceil(y + high)):
                 for cx in range(math.floor(x), math.ceil(x + wide)):
                     if not (0 <= cx < self.wide and 0 <= cy < self.high) or not self.grid[cy * 4 + 1][cx * 4 + 1]:
-                        self.faults.append(f"업그레이드 건물({number})이 ({cx}, {cy}) 의 못 걷는 땅에 걸립니다. yard 를 옮기세요")
+                        self.faults.append(f"업그레이드 건물({number})이 ({cx}, {cy}) 의 못 걷는 땅에 걸립니다. "
+                                           f"lanes[].yard 를 옮기거나 자리를 넓히세요. 지금 유닛은 업그레이드 계열이 {len(design.labs)}가지라 레인마다 건물이 그만큼 늘어섭니다")
                         return
 
     def look(self):
@@ -214,6 +215,8 @@ def scatter(cli, field, want, keep, seed=4, biggest=16):
             continue
         rows.append(f"doodad {x * 32 + d['w'] * 16} {y * 32 + d['h'] * 16} {d['id']} 0 1")
         used |= cells
+    if not rows:
+        return 0
     with tempfile.NamedTemporaryFile("w", suffix=".objects") as f:
         f.write(f"splash-objects 1\n{field.wide} {field.high}\n" + "\n".join(rows) + "\n")
         f.flush()

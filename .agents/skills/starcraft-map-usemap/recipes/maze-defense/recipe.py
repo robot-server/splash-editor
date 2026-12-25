@@ -2,11 +2,13 @@
 
     python3 recipe.py                                     무엇을 정해야 하는지 보여 준다
     python3 recipe.py --design 내설계/design.json out.scx  최소 품질을 확인하고 맵을 만든다
-        [--swap 이름=유닛]... [--extra 더할것.json] [--extra-triggers 더할트리거.txt] [--check] [--list-units]
+        [--swap 이름=유닛]... [--extra 더할것.json] [--extra-triggers 더할트리거.txt] [--check] [--preview] [--list-units]
+    python3 recipe.py --format                            설계 파일의 칸을 모두 보여 준다
 
 SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다. 설계하는 순서는 NOTES.md 에 있다.
 """
 import argparse
+import copy
 import importlib.util
 import json
 import math
@@ -21,12 +23,15 @@ ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
 import scmap     # noqa: E402
 import field     # noqa: E402
+import form      # noqa: E402
+from form import TILESETS     # noqa: E402
 
 FRAMES = 1000 / 42            # Fastest 1초의 프레임 수
 CYCLE = 2 / FRAMES            # 하이퍼 트리거를 깔았을 때 트리거가 한 바퀴 도는 초
 MASTER = "Player 8"           # 난이도 시계와 하이퍼 트리거. 네 번째 레인의 적도 맡는다
+PACE = {"step": 2.5, "foe": (20, 240)}     # 가장 긴 단계 / 가장 짧은 단계, 한 종류의 적이 나오는 시간(초)
 CROWD = 12                    # 나온 자리에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠지기 때문이다
-TILESETS = ["Badlands", "Space", "Installation", "Ashworld", "Jungle", "Desert", "Ice", "Twilight"]
+SPOILED = "못쓰는맵"            # 거절된 설계를 눈으로 보려고 남기는 맵의 이름 앞에 붙인다
 
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 유닛만 고른다.
 HERE_NOW = "Dark Swarm"                   # 사람: 자리에 사람이 있으면 1 이상
@@ -84,17 +89,31 @@ NAMES = {"coin": "코인으로 쓰는 유닛", "starter": "시작 발판에 올�
 
 
 class RecipeError(Exception):
-    pass
+    """설계를 받을 수 없는 까닭. groups 는 {종류: [까닭]} 이다."""
+
+    def __init__(self, message="", groups=None):
+        self.groups = {k: v for k, v in (groups or {}).items() if v}
+        if self.groups:
+            count = sum(map(len, self.groups.values()))
+            message = f"설계를 고쳐야 합니다({count}군데)." + "".join(
+                f"\n\n[{kind}]\n- " + "\n- ".join(dict.fromkeys(rows)) for kind, rows in self.groups.items())
+        super().__init__(message)
 
 
-def load(path):
+def load(path, wrong=None):
+    """JSON 을 읽는다. 두 번 적은 칸은 wrong 에 모으고, wrong 이 없으면 바로 거절한다."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        out, twice = form.read(path)
     except OSError as e:
         raise RecipeError(f"파일을 열 수 없습니다: {e.filename}")
     except ValueError as e:
-        raise RecipeError(f"{path}: JSON 이 아닙니다. {e}")
+        raise RecipeError(str(e))
+    rows = [f"{os.path.basename(path)}: '{key}' 칸을 같은 묶음에 두 번 적었습니다. 하나만 남기세요. 그대로 두면 앞의 값은 버려집니다" for key in twice]
+    if rows and wrong is None:
+        raise RecipeError(groups={"형식": rows})
+    if wrong is not None:
+        wrong += rows
+    return out
 
 
 def particle(word, pair):
@@ -123,23 +142,29 @@ def cycles(seconds):
     return max(1, round(seconds / CYCLE))
 
 
-def need(row, keys, where):
-    for key in keys:
-        if key not in row:
-            raise RecipeError(f"설계의 {where} 에 {key} 가 없습니다. 무엇을 적는지는 NOTES.md 의 '새 맵을 설계하는 순서'를 보세요.")
-
-
 class Design:
     """설계 한 벌. 꼴이 맞는지 보고, 유닛 이름을 게임 번호로 바꾸고, 트리거와 배치를 짠다."""
 
-    def __init__(self, stats, source, swap=None, extra_triggers="", extra=None):
+    def __init__(self, stats, source, swap=None, extra_triggers="", extra=None, strict=True):
+        """strict 가 거짓이면 놀이의 뼈대나 글이 모자라도 땅까지는 그릴 수 있게 problems 에 모아 두기만 한다."""
         self.stats, self.home = stats, HERE
+        wrong = []
         if isinstance(source, str):
             self.home = os.path.dirname(os.path.abspath(source))
-            source = load(source)
-        need(source, ("text", "map", "lanes", "hall", "coin", "units", "upgrade", "economy", "stages", "plan"), "맨 위")
-        if isinstance(source["text"], str):
-            source = {**source, "text": load(os.path.join(self.home, source["text"]))}
+            source = load(source, wrong)
+        rows = form.check(source)
+        if isinstance(source, dict) and isinstance(source.get("text"), str):
+            source = {**source, "text": load(os.path.join(self.home, source["text"]), wrong)}
+        if isinstance(source, dict) and "text" in source:
+            if isinstance(source["text"], dict):
+                for path, known, words in (("text", TEXT, source["text"]), ("text.names", NAMES, source["text"].get("names", {}))):
+                    rows += [(f"{path}.{key}", f"모르는 칸이라 쓰이지 않습니다.{form.near(key, known)}") for key in words
+                             if key not in known and key != "names" and not key.startswith("_")]
+            else:
+                rows.append(("text", "{칸: 글} 이거나 그것을 담은 파일 이름이어야 합니다"))
+        wrong += [f"{at}: {why}" for at, why in rows]
+        if wrong:
+            raise RecipeError(groups={"형식": wrong})
         self.data, self.extra_triggers = source, extra_triggers
         self.extra = {"locations": {}, "units": []}
         for more in (source.get("extra", {}), extra or {}):
@@ -147,24 +172,17 @@ class Design:
             self.extra["units"] += more.get("units", [])
         self.roster = load(os.path.join(HERE, "data", "units.json"))
         m = source["map"]
-        need(m, ("size", "tileset", "base", "draw"), "map")
         self.wide, self.high = m["size"]
-        if m["tileset"] not in TILESETS:
-            raise RecipeError(f"모르는 타일셋입니다: {m['tileset']}. {', '.join(TILESETS)} 가운데 하나를 적어 주세요.")
         self.tileset = TILESETS.index(m["tileset"])
-        self.lanes, self.hall, self.pads = source["lanes"], source["hall"], source["hall"].get("pads", [])
-        need(self.hall, ("coins", "start", "pads"), "hall")
-        if not 1 <= len(self.lanes) <= 4:
-            raise RecipeError("레인은 1~4개여야 합니다. 레인마다 적 플레이어를 하나씩 두어 잡은 수를 정확히 세기 때문입니다.")
-        for i, lane in enumerate(self.lanes, 1):
-            need(lane, ("spawn", "exit", "court", "yard"), f"lanes {i}번째")
+        self.lanes, self.hall, self.pads = source["lanes"], source["hall"], source["hall"]["pads"]
         self.seats = range(1, len(self.lanes) + 1)
         self.eco, self.up, self.text = source["economy"], source["upgrade"], source["text"]
-        need(self.eco, ("start_coins", "kills_per_coin", "minerals_per_coin", "lives", "ready"), "economy")
-        need(self.up, ("minerals", "more", "start", "top"), "upgrade")
-        self._cast(swap or {})
-        self._steps()
-        self._shape()
+        self.problems = {"유닛": self._cast(swap or {})}
+        if self.problems["유닛"]:
+            raise RecipeError(groups=self.problems)
+        self.problems = {"뼈대": self._steps() + self._shape(), "글": self._letters()}
+        if strict and any(self.problems.values()):
+            raise RecipeError(groups=self.problems)
 
     # --- 유닛 ---
 
@@ -200,43 +218,59 @@ class Design:
                 "splash": s["splash_medium"] / 32}
 
     def _cast(self, swap):
-        """이름표(id) → 유닛. guns 는 쏘는 유닛, foes 는 적이다. swap 으로 바꾸면 힘이 비슷하게 값을 다시 푼다."""
-        d, self.guns, self.foes = self.data, {}, {}
-        known = set(d["units"]) | {s.get("id") for s in d["stages"]} | {"coin", "caster"}
+        """이름표(id) → 유닛. guns 는 쏘는 유닛, foes 는 적이다. swap 으로 바꾸면 힘이 비슷하게 값을 다시 푼다. 까닭들을 돌려준다."""
+        d, wrong, cells, self.guns, self.foes, self.caster = self.data, [], {}, {}, {}, None
+        known = set(d["units"]) | {s["id"] for s in d["stages"]} | {"coin", "caster"}
         for key in swap:
             if key not in known:
-                raise RecipeError(f"--swap: 설계에 없는 이름입니다: {key}. 쓸 수 있는 이름: {', '.join(sorted(known))}")
+                wrong.append(f"--swap: 설계에 없는 이름입니다: {key}. 쓸 수 있는 이름: {', '.join(sorted(known))}")
+
+        def pick(at, key, word, group):
+            try:
+                cells[at] = self.find(swap.get(key, word), group)
+                return cells[at]
+            except RecipeError as e:
+                wrong.append(f"{'--swap ' + key if key in swap else at}: {e}")
         for key, u in d["units"].items():
-            need(u, ("unit", "coins", "damage", "plus"), f"units.{key}")
-            row = self.find(swap.get(key, u["unit"]), "guns")
-            gun = {**row, **self.weapon(row["id"]), "coins": u["coins"], "damage": u["damage"], "plus": u["plus"]}
-            if gun["lab"] not in LABS:
-                raise RecipeError(f"units.{key}: {row['label']} 의 공격 업그레이드 건물을 모릅니다.")
-            self.guns[key] = gun
+            if key in ("coin", "caster", "minerals", "lives"):
+                wrong.append(f"units.{key}: 레시피가 쓰는 이름입니다. 다른 이름표를 지으세요")
+            row = pick(f"units.{key}.unit", key, u["unit"], "guns")
+            if row:
+                self.guns[key] = {**row, **self.weapon(row["id"]), "coins": u["coins"], "damage": u["damage"], "plus": u["plus"]}
+                if self.guns[key]["lab"] not in LABS:
+                    wrong.append(f"units.{key}.unit: {row['label']} 의 공격 업그레이드 건물을 모릅니다")
+        names = set()
         for i, s in enumerate(d["stages"], 1):
-            need(s, ("id", "foe", "hp", "armor", "steps", "seconds", "gap", "news"), f"stages {i}번째")
-            row = self.find(swap.get(s["id"], s["foe"]), "foes")
-            if s["id"] in self.foes:
-                raise RecipeError(f"stages: 이름표가 겹칩니다: {s['id']}")
-            self.foes[s["id"]] = {**row, "hp": s["hp"], "armor": s["armor"], "size": self.stats[str(row["id"])]["size"]}
-        self._refit(swap)
-        self.caster = None
+            row = pick(f"stages[{i}].foe", s["id"], s["foe"], "foes")
+            if s["id"] in names or s["id"] in d["units"] or s["id"] in ("coin", "caster"):
+                wrong.append(f"stages[{i}].id: 이미 쓴 이름표입니다: {s['id']}. 다른 이름을 적으세요. 같은 적을 더 단단하게 하려면 줄을 "
+                             "나누지 말고 steps 에 숫자를 더하세요")
+            elif row:
+                self.foes[s["id"]] = {**row, "hp": s["hp"], "armor": s["armor"], "size": self.stats[str(row["id"])]["size"]}
+            names.add(s["id"])
         if "caster" in d:
-            need(d["caster"], ("unit", "coins", "storm", "energy"), "caster")
-            self.caster = {**d["caster"], **self.find(swap.get("caster", d["caster"]["unit"]), "casters")}
-        self.coin = self.find(swap.get("coin", d["coin"]), "coins")
-        used = {g["id"]: k for k, g in self.guns.items()}
-        for key, row in [*self.foes.items(), ("coin", self.coin)] + ([("caster", self.caster)] if self.caster else []):
-            if row["id"] in used:
-                raise RecipeError(f"{row['label']}: {used[row['id']]} 와 {key} 에 함께 쓸 수 없습니다. 체력과 이름은 유닛 "
-                                  "종류마다 하나뿐입니다. 한쪽을 다른 유닛으로 바꾸세요.")
-            used[row["id"]] = key
-        mine = {w: g["label"] for g in self.guns.values() for w in self.weapons(g["id"])}
-        for f in self.foes.values():
-            for w in self.weapons(f["id"]) & set(mine):
-                raise RecipeError(f"{f['label']}: {mine[w]} 와 무기가 같아 함께 쓸 수 없습니다.")
-        self.starter = next(r for r in self.roster["coins"] if r["id"] not in used)
+            row = pick("caster.unit", "caster", d["caster"]["unit"], "casters")
+            self.caster = {**d["caster"], **row} if row else None
+        self.coin = pick("coin", "coin", d["coin"], "coins")
+        used, armed = {}, {}
+        for at, row in cells.items():
+            first = used.setdefault(row["id"], at)
+            if first != at:
+                more = ". 같은 적을 더 단단하게 하려면 한 줄에 두고 steps 에 숫자를 더하세요" if first[:6] == at[:6] == "stages" else ""
+                wrong.append(f"{at}: '{row['label']}' 유닛은 {first} 에서 이미 씁니다. 함께 쓸 수 없습니다. 체력·방어력·이름은 유닛 종류마다 "
+                             f"하나뿐이라 마지막 값만 남습니다. 한쪽을 다른 유닛으로 바꾸세요{more}")
+                continue
+            for w in self.weapons(row["id"]):
+                other = armed.setdefault(w, at)
+                if other != at and "units" in (at[:5], other[:5]):
+                    wrong.append(f"{at}: '{row['label']}' 유닛은 {other} 의 '{cells[other]['label']}' 유닛과 무기가 같아 함께 쓸 수 없습니다. 피해는 "
+                                 "무기마다 하나뿐입니다. 한쪽을 다른 유닛으로 바꾸세요")
+        if wrong:
+            return wrong
+        self._refit(swap)
+        self.starter = next(r for r in self.roster["coins"] if r["id"] not in used and not self.weapons(r["id"]) & set(armed))
         self.labs = [n for n in LABS if n in {g["lab"] for g in self.guns.values()}]
+        return wrong
 
     def _refit(self, swap):
         """바꾼 유닛의 힘을 맞춘다: 유닛은 이 설계의 적들에게 주는 피해가, 적은 터 앞을 지나는 동안 버티는 정도가 같게."""
@@ -259,78 +293,103 @@ class Design:
                 old = self.weapon(was["id"])
                 k = (g["cooldown"] / old["cooldown"] * mean(old["type"], before) / mean(g["type"], before)
                      * (was["range"] / g["range"]) ** .5 * (1 if bool(old["splash"]) == bool(g["splash"]) else .5 if g["splash"] else 2))
-                g["damage"], g["plus"] = max(1, round(g["damage"] * k)), max(1, round(g["plus"] * k))
+                # 자주 쏘는 유닛은 한 발을 줄이는 대신 값을 올린다. 한 발이 약해지면 방어력을 못 뚫어 역할이 사라진다
+                coins = min(12, max(g["coins"], round(g["coins"] / k)))
+                k *= coins / g["coins"]
+                self.pads = [{**p, "prizes": [[key, max(1, round(z[1] * g["coins"] / coins))] if z and z[0] == key else z for z in p["prizes"]]}
+                             if p["gives"] == "draw" else p for p in self.pads]
+                g["coins"], g["damage"], g["plus"] = coins, max(1, round(g["damage"] * k)), max(1, round(g["plus"] * k))
+
+    def baked(self):
+        """바꾼 유닛과 다시 푼 값을 설계에 옮겨 적은 것. balance.py --tune 이 여기서 시작한다."""
+        d = copy.deepcopy(self.data)
+        for key, g in self.guns.items():
+            d["units"][key].update(unit=g["label"], coins=g["coins"], damage=g["damage"], plus=g["plus"])
+        for s in d["stages"]:
+            s.update(foe=self.foes[s["id"]]["label"], hp=self.foes[s["id"]]["hp"])
+        d["coin"], d["hall"]["pads"] = self.coin["label"], copy.deepcopy(self.pads)
+        if self.caster:
+            d["caster"]["unit"] = self.caster["label"]
+        return d
 
     def hit(self, gun, level, foe):
         """한 발이 이 적에게 주는 피해."""
         return max(.5, (gun["damage"] + gun["plus"] * level - foe["armor"]) * SIZE_FACTOR[gun["type"]][foe["size"] - 1])
 
     def _steps(self):
-        """단계 목록: (적 이름표, 체력 %, 초, 나오는 간격)."""
-        self.steps = []
-        for s in self.data["stages"]:
-            if not s["steps"] or any(not 1 <= hp <= 100 for hp in s["steps"]) or s["steps"] != sorted(s["steps"]):
-                raise RecipeError(f"stages.{s['id']}: steps 는 1~100 사이의 체력(%)을 작은 것부터 적습니다.")
+        """단계 목록: (적 이름표, 체력 %, 초, 나오는 간격). 까닭들을 돌려준다."""
+        self.steps, wrong = [], []
+        for i, s in enumerate(self.data["stages"], 1):
+            if any(not isinstance(hp, int) or not 1 <= hp <= 100 for hp in s["steps"]) or s["steps"] != sorted(s["steps"]):
+                wrong.append(f"stages[{i}].steps: 1~100 사이의 체력(%)을 작은 것부터 적어야 합니다. 지금: {s['steps']}")
             self.steps += [(s["id"], hp, s["seconds"], s["gap"]) for hp in s["steps"]]
         self.slots = {hp: i for i, hp in enumerate(sorted({s[1] for s in self.steps}), 3)}   # 1, 2번은 산 유닛이 쓴다
         if len(self.slots) > 62:
-            raise RecipeError("체력 단계는 62가지까지 쓸 수 있습니다.")
+            wrong.append("stages[].steps: 서로 다른 체력(%)은 62가지까지 쓸 수 있습니다")
+        return wrong
 
     # --- 원본의 핵심과 꼴 ---
 
     def _shape(self):
-        """이 놀이의 뼈대가 빠졌거나 글이 비었으면 까닭을 모두 모아 알린다."""
-        wrong, gives = [], [p.get("gives") for p in self.pads]
+        """이 놀이의 뼈대에서 벗어난 까닭들."""
+        wrong, gives = [], [p["gives"] for p in self.pads]
         for kind, why in (("unit", "코인으로 유닛을 사는 것"), ("minerals", "코인을 미네랄로 바꿔 업그레이드하는 것"),
                           ("lives", "코인으로 라이프를 사는 것"), ("draw", "코인을 걸고 뽑는 것")):
             if kind not in gives:
-                wrong.append(f"hall.pads 에 {kind} 발판이 없습니다. {why}은 이 놀이의 핵심입니다")
+                wrong.append(f"hall.pads: gives 가 {kind} 인 발판이 없습니다. {why}은 이 놀이의 핵심입니다")
         for i, p in enumerate(self.pads, 1):
-            kind = p.get("gives")
-            try:
-                need(p, {"unit": ("at", "unit"), "minerals": ("at", "coins"), "lives": ("at", "coins", "amount", "stock"),
-                         "energy": ("at", "coins"), "draw": ("at", "coins", "prizes")}[kind], f"hall.pads {i}번째")
-            except KeyError:
-                raise RecipeError(f"hall.pads {i}번째: gives 는 unit, minerals, lives, energy, draw 가운데 하나입니다.")
+            kind = p["gives"]
             if kind == "unit" and p["unit"] != "caster" and p["unit"] not in self.guns:
-                raise RecipeError(f"hall.pads {i}번째: units 에 없는 이름표입니다: {p['unit']}")
+                wrong.append(f"hall.pads[{i}].unit: units 에 없는 이름표입니다: {p['unit']}.{form.near(p['unit'], self.guns)}")
             if (kind == "energy" or p.get("unit") == "caster") and not self.caster:
-                raise RecipeError(f"hall.pads {i}번째: caster 가 설계에 없습니다.")
+                wrong.append(f"hall.pads[{i}]: caster 가 설계에 없습니다. caster 를 적거나 이 발판을 빼세요")
             if kind == "draw":
                 if len(p["prizes"]) not in (2, 4, 8, 16):
-                    raise RecipeError(f"hall.pads {i}번째: prizes 는 2, 4, 8, 16칸 가운데 하나여야 합니다. 한 칸의 확률이 모두 같습니다.")
+                    wrong.append(f"hall.pads[{i}].prizes: 2, 4, 8, 16칸 가운데 하나여야 합니다. 지금 {len(p['prizes'])}칸. 한 칸의 확률이 모두 같습니다")
                 for prize in p["prizes"]:
-                    if prize and (len(prize) != 2 or prize[0] not in {"minerals", "lives", *self.guns}):
-                        raise RecipeError(f"hall.pads {i}번째: 상품은 [이름표, 수], [\"minerals\", 수], [\"lives\", 수], [](꽝) 로 적습니다: {prize}")
+                    if prize and (not isinstance(prize, list) or len(prize) != 2 or prize[0] not in {"minerals", "lives", *self.guns}
+                                  or not isinstance(prize[1], int) or prize[1] < 1):
+                        wrong.append(f"hall.pads[{i}].prizes: 상품은 [이름표, 수], [\"minerals\", 수], [\"lives\", 수], [](꽝) 로 적습니다. 지금: {prize}")
+                    elif prize and prize[0] in self.guns and prize[1] > CROWD:
+                        wrong.append(f"hall.pads[{i}].prizes: 유닛은 한 번에 {CROWD}기까지만 줄 수 있습니다. 지금: {prize}")
         if gives.count("draw") > len(DRAW_SIGNS):
-            wrong.append(f"뽑기 발판은 {len(DRAW_SIGNS)}개까지입니다")
-        sold = {p["unit"] for p in self.pads if p.get("gives") == "unit"}
-        for key in set(self.guns) - sold:
-            wrong.append(f"units.{key} 를 파는 발판이 없습니다")
+            wrong.append(f"hall.pads: 뽑기 발판은 {len(DRAW_SIGNS)}개까지입니다")
+        sold = {p["unit"] for p in self.pads if p["gives"] == "unit"}
+        for key in self.guns:
+            if key not in sold:
+                wrong.append(f"units.{key}: 파는 발판이 hall.pads 에 없습니다. 발판을 더하거나 이 유닛을 빼세요")
         if self.caster and ("caster" not in sold or "energy" not in gives):
-            wrong.append("caster 를 쓰려면 파는 발판과 마나를 채우는 발판(energy)이 모두 있어야 합니다")
+            wrong.append("caster: 파는 발판(unit: caster)과 마나를 채우는 발판(gives: energy)이 hall.pads 에 모두 있어야 합니다")
         if len(self.labs) < 2:
-            wrong.append("공격 업그레이드가 한 갈래뿐입니다. 어느 계열을 키울지 고르는 것이 이 놀이의 핵심이니 다른 계열의 유닛을 넣으세요")
+            wrong.append("units: 공격 업그레이드가 한 갈래뿐입니다. 어느 계열을 키울지 고르는 것이 이 놀이의 핵심이니 다른 계열의 유닛을 넣으세요")
         if len(self.data["stages"]) < 3 or len(self.steps) < 8:
-            wrong.append("적은 3종류, 단계는 모두 8개가 넘어야 합니다. 같은 적이 점점 단단해지다가 다음 적으로 바뀌는 것이 긴장이 오르는 방식입니다")
+            wrong.append(f"stages: 적은 3종류, 단계(steps 의 숫자)는 모두 8개가 넘어야 합니다. 지금 {len(self.data['stages'])}종류 {len(self.steps)}단계. "
+                         "같은 적이 점점 단단해지다가 다음 적으로 바뀌는 것이 긴장이 오르는 방식입니다")
         minutes = sum(s[2] for s in self.steps) / 60
         if not 6 <= minutes <= 16:
-            wrong.append(f"단계가 모두 {minutes:.1f}분입니다. 원본은 약 9분이고 6~16분 안이어야 합니다. seconds 나 단계 수를 고치세요")
-        if not 5 <= self.eco["kills_per_coin"] <= 30:
-            wrong.append("kills_per_coin 은 5~30 이어야 합니다(원본 15). 너무 적으면 코인이 쏟아지고 너무 많으면 살 것이 없습니다")
-        if self.up["start"] < 3:
-            wrong.append("upgrade.start 는 3 이상이어야 합니다. 1·2단계에서 시작하면 다음 단계에 다른 건물이 필요해 버튼이 막힙니다")
-        if not self.up["start"] + 10 <= self.up["top"] <= 255:
-            wrong.append("upgrade.top 은 start 보다 10 이상 크고 255 이하여야 합니다. 업그레이드가 일찍 끝나면 코인을 쓸 곳이 없어집니다")
-        if not 30 <= self.eco["ready"] <= 180:
-            wrong.append("economy.ready(준비 시간)는 30~180초여야 합니다")
-        need(self.data["plan"], ("guns", "upgrade"), "plan")
+            wrong.append(f"stages[].seconds: 단계가 모두 {minutes:.1f}분입니다. 원본은 약 9분이고 6~16분 안이어야 합니다. seconds 나 단계 수를 고치세요")
+        wrong += self._pace()
+        if self.up["top"] < self.up["start"] + 10:
+            wrong.append("upgrade.top: start 보다 10 이상 커야 합니다. 업그레이드가 일찍 끝나면 코인을 쓸 곳이 없어집니다")
         for key in self.data["plan"]["guns"]:
             if key not in self.guns:
-                raise RecipeError(f"plan.guns: units 에 없는 이름표입니다: {key}")
-        wrong += self._letters()
-        if wrong:
-            raise RecipeError("설계를 고쳐야 합니다:\n- " + "\n- ".join(wrong))
+                wrong.append(f"plan.guns.{key}: units 에 없는 이름표입니다.{form.near(key, self.guns)}")
+        if not self.data["plan"]["guns"]:
+            wrong.append("plan.guns: 비었습니다. 어떤 유닛을 섞는 것이 뜻한 방법인지 적으세요")
+        return wrong
+
+    def _pace(self):
+        """단계 사이의 시간. 한 적만 오래 붙들고 다른 적은 휙 지나가면 긴장이 오르내리지 않는다."""
+        wrong = []
+        rows = [(i, s["seconds"] * len(s["steps"]), s) for i, s in enumerate(self.data["stages"], 1)]
+        long, short = max(r[2]["seconds"] for r in rows), min(r[2]["seconds"] for r in rows)
+        if long > PACE["step"] * short:
+            wrong.append(f"stages[].seconds: 한 단계가 {short}초인 곳과 {long}초인 곳이 있습니다. 가장 긴 단계가 가장 짧은 단계의 {PACE['step']}배를 넘지 않게 하세요")
+        for i, total, s in rows:
+            if not PACE["foe"][0] <= total <= PACE["foe"][1]:
+                wrong.append(f"stages[{i}]: {s['id']} 가 모두 {total:.0f}초 나옵니다(seconds x steps 의 개수). {PACE['foe'][0]}~{PACE['foe'][1]}초여야 합니다. "
+                             + ("무엇으로 잡는지 알아보기도 전에 지나가니 늘리세요" if total < PACE["foe"][0] else "같은 적만 오래 나와 지루하니 줄이거나 적을 하나 더 넣으세요"))
+        return wrong
 
     def _letters(self):
         wrong = []
@@ -757,14 +816,18 @@ def artist(d):
 
 
 def draw(d, work):
-    """땅을 그리고 잰다. 잰 것이 못 쓸 땅이면 까닭을 알리고 멈춘다."""
+    """땅을 그리고 잰다. (cli, 땅)을 돌려준다. 못 쓸 까닭은 땅의 faults 에 있다."""
     os.environ["SPLASH_SEED"] = str(d.data["map"].get("seed", 1))       # 같은 설계는 늘 같은 땅이 되게 한다
-    cli = scmap.new_map(work, d.wide, d.high, d.tileset, d.data["map"]["base"], melee=False, install=install())
+    kinds = scmap.terrain_types_table(d.tileset)
+    base = d.data["map"]["base"]
+    if kinds and base not in kinds:
+        raise RecipeError(groups={"지형": [f"map.base: {d.data['map']['tileset']} 에 없는 바닥입니다: {base}. {', '.join(sorted(kinds))} 가운데 하나를 적으세요"]})
+    cli = scmap.new_map(work, d.wide, d.high, d.tileset, base, melee=False, install=install())
     artist(d).draw(cli, d)
     cli._tile_grid = None
     land = field.Field(cli, d)
     if land.faults:
-        raise RecipeError("지형을 고쳐야 합니다:\n- " + "\n- ".join(land.faults))
+        return cli, land
     keep = {c for part in (*land.courts, *land.roads) for c in part}
     spots = [d.hall["coins"], d.hall["start"]] + [p["at"] for p in d.pads]
     keep |= {(x, y) for x in range(round(min(a for a, _b in spots)) - 5, round(max(a for a, _b in spots)) + 6)
@@ -773,30 +836,77 @@ def draw(d, work):
         keep |= {(int(x) + a, int(y) + b) for a in range(-1, int(wide) + 1) for b in range(-1, int(high) + 1)}
     if field.scatter(cli, land, d.data["map"].get("doodads", 100), keep):
         land = field.Field(cli, d)
-        if land.faults:
-            raise RecipeError("두대드를 놓은 뒤 지형이 달라졌습니다:\n- " + "\n- ".join(land.faults))
+        land.faults = ["map.doodads: 나무와 바위를 놓은 뒤 달라졌습니다. " + w for w in land.faults]
     return cli, land
 
 
-def build(d, out, check=True):
-    """맵을 만든다. check 이면 최소 품질에 못 미치는 설계를 까닭과 함께 거절하고 맵을 남기지 않는다."""
-    import balance
-    work = os.path.abspath(out) + f".making{os.getpid()}.scx"
+def compare(d, sections):
+    """저장된 맵을 설계와 견준다. 설계의 칸마다 맵에서 다시 읽은 값이 다르면 말로 돌려준다."""
+    table, wrong = dict((name, bytes(body)) for name, body in sections), []
+
+    def word(name, at, size=2):
+        return int.from_bytes(table[name][at:at + size], "little")
+
+    def same(at, want, got):
+        if want != got:
+            wrong.append(f"{at}: 설계는 {want} 인데 저장된 맵에는 {got} 입니다")
+    arms = 228 * 16
+    for key, g in d.guns.items():
+        for w in d.weapons(g["id"]):
+            same(f"units.{key}.damage", g["damage"], word("UNIx", arms + w * 2))
+            same(f"units.{key}.plus", g["plus"], word("UNIx", arms + 260 + w * 2))
+        for i in d.parts(g["id"]):
+            same(f"units.{key} 의 사용자 설정", 0, table["UNIx"][i])
+    for i, s in enumerate(d.data["stages"], 1):
+        f = d.foes[s["id"]]
+        same(f"stages[{i}].hp", f["hp"], word("UNIx", 228 + f["id"] * 4, 4) / 256)
+        same(f"stages[{i}].armor", f["armor"], table["UNIx"][228 * 7 + f["id"]])
+        same(f"stages[{i}] 의 사용자 설정", 0, table["UNIx"][f["id"]])
+        for hp in s["steps"]:
+            same(f"stages[{i}].steps {hp}%", hp, table["UPRP"][(d.slots[hp] - 1) * 20 + 5])
+    if d.caster:
+        same("caster.storm", d.caster["storm"], word("UNIx", arms + STORM_WEAPON * 2))
+        same("caster.energy", d.caster["energy"], word("TECx", 44 + 44 * 6 + STORM * 2))
+    for lab in d.labs:
+        same("upgrade.minerals", d.up["minerals"], word("UPGx", 62 + lab * 2))
+        same("upgrade.more", d.up["more"], word("UPGx", 62 + 122 + lab * 2))
+        same("upgrade.top", d.up["top"], table["PUPx"][61 * 24 + lab])
+        same("upgrade.start", d.up["start"], table["PUPx"][61 * 25 + lab])
+    row = [struct.unpack_from("<4xHHH", table["UNIT"], at) + (table["UNIT"][at + 16] + 1,) for at in range(0, len(table["UNIT"]), 36)]
+    same("배치", sorted((x, y, n, owner) for n, x, y, owner, _s in d.units()), sorted(row))
+    boxes = {struct.unpack_from("<4I", table["MRGN"], at) for at in range(0, len(table["MRGN"]) - 19, 20)}
+    for name, box in d.locations().items():
+        if tuple(box) not in boxes:
+            wrong.append(f"로케이션 {name}: 설계의 자리 {box} 가 저장된 맵에 없습니다")
+    # 트리거의 단계 시계: 단계마다 다음 단계까지의 시간
+    clocks = [struct.unpack_from("<I", table["TRIG"], t + 320 + a * 32 + 12)[0] for t in range(0, len(table["TRIG"]) - 2399, 2400)
+              for a in range(64) if table["TRIG"][t + 320 + a * 32 + 26] == 14]
+    for want in {scmap.game_ticks(s[2]) for s in d.steps} | {scmap.game_ticks(d.eco["ready"])}:
+        if want not in clocks:
+            wrong.append(f"stages[].seconds·economy.ready: 저장된 맵에 {want} 틱짜리 타이머가 없습니다")
+    return wrong
+
+
+def saved(cli, path):
+    """저장된 맵의 섹션을 다시 읽는다."""
+    chk = path + ".saved.chk"
+    try:
+        cli.run("chk", path, chk)
+        with open(chk, "rb") as f:
+            return read_sections(f.read())
+    finally:
+        if os.path.exists(chk):
+            os.unlink(chk)
+
+
+def place(d, cli, work):
+    """땅만 있는 맵에 자리, 이름, 능력치, 배치를 넣는다."""
     chk = work + ".chk"
     try:
-        cli, land = draw(d, work)
-        report, wrong = balance.judge(d, land) if check else ({}, [])
-        if wrong:
-            raise RecipeError("최소 품질에 못 미칩니다:\n- " + "\n- ".join(wrong))
-        cli.set_map_name(d.fill(d.text["title"]), d.fill(d.text["description"]))
         scmap.setup_usemap_players(cli, len(d.lanes), sorted({p + 4 for p in d.seats} | {8}), "terran", "zerg")
-        for number, name in enumerate(d.text["forces"], 1):
-            cli.edit("force", "set", work, str(number), "--name", d.fill(name), "--random-allies", "off")
         for name, (x0, y0, x1, y1) in d.locations().items():
             cli.edit("location", "add", work, str(x0), str(y0), str(x1), str(y1), "--name", name)
         cli.edit("unitdef", "sync-weapons", work, install())
-        for name, shown in d.names().items():
-            cli.edit("unitdef", "set", work, name, "--name", shown)
         cli.run("chk", work, chk)
         with open(chk, "rb") as f:
             sections = read_sections(f.read())
@@ -806,18 +916,64 @@ def build(d, out, check=True):
                 f.write(name.encode("latin1") + struct.pack("<i", len(body)) + body)
         os.unlink(work)
         cli.run("roundtrip", chk, work)
+    finally:
+        if os.path.exists(chk):
+            os.unlink(chk)
+
+
+def preview(d, out):
+    """거절된 설계의 땅과 배치만 담은 맵을 남긴다. 트리거가 없어 놀 수 없고, 파일 이름과 제목에 못 쓰는 맵이라고 적는다."""
+    folder, name = os.path.split(os.path.abspath(out))
+    path = os.path.join(folder, f"{SPOILED}-{name}")
+    work = path + f".making{os.getpid()}.scx"
+    try:
+        cli, _land = draw(d, work)
+        cli.set_map_name(SPOILED, "검사를 통과하지 못한 설계입니다. 지형을 눈으로 보는 데만 쓰세요.")
+        place(d, cli, work)
+        os.replace(work, path)
+        return path
+    finally:
+        if os.path.exists(work):
+            os.unlink(work)
+
+
+def build(d, out, check=True):
+    """맵을 만든다. check 이면 최소 품질에 못 미치는 설계를 까닭과 함께 거절하고 맵을 남기지 않는다."""
+    import balance
+    work = os.path.abspath(out) + f".making{os.getpid()}.scx"
+    try:
+        cli, land = draw(d, work)
+        report, wrong = balance.judge(d, land) if check else ({}, {"지형": land.faults})
+        if any(wrong.values()):
+            raise RecipeError(groups=wrong)
+        cli.set_map_name(d.fill(d.text["title"]), d.fill(d.text["description"]))
+        place(d, cli, work)
+        for number, name in enumerate(d.text["forces"], 1):
+            cli.edit("force", "set", work, str(number), "--name", d.fill(name), "--random-allies", "off")
+        for name, shown in d.names().items():
+            cli.edit("unitdef", "set", work, name, "--name", shown)
         cli.apply_triggers(d.triggers())
         cli.apply_briefing(d.briefing())
+        wrong = compare(d, saved(cli, work))
+        if wrong:
+            raise RecipeError(groups={"저장된 맵": wrong})
         os.replace(work, out)
         return land, report
     finally:
-        for path in (work, chk):
-            if os.path.exists(path):
-                os.unlink(path)
+        if os.path.exists(work):
+            os.unlink(work)
+
+
+def letters():
+    """글 칸의 표. --format 과 NOTES.md 가 함께 쓴다."""
+    rows = ["| 칸 | 길이 | 언제 보이고 무엇을 알리나 |", "|---|---|---|"]
+    rows += [f"| `{key}` | {width}자 x {lines}줄 | {when} |" for key, (when, width, lines) in TEXT.items()]
+    rows += [f"| `names.{key}` | 짧게 | {what} |" for key, what in NAMES.items()]
+    return "\n".join(rows)
 
 
 ASK = """설계 파일(--design)이 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다. 아래를 정해 설계를 적어 주세요.
-NOTES.md 의 '새 맵을 설계하는 순서'에 고를 폭과 확인하는 법이 있습니다.
+NOTES.md 의 '새 맵을 설계하는 순서'에 고를 폭과 확인하는 법이, --format 에 설계 파일의 모든 칸이 있습니다.
 
  1. 컨셉: 어디에서 무엇을 막는가, 제목, 말투
  2. 구도: 맵 크기, 타일셋, 레인 수(1~4), 레인·뜰·건물을 어디에 두는가
@@ -836,8 +992,13 @@ def main():
     p.add_argument("--extra", help="더할 로케이션과 유닛을 적은 JSON")
     p.add_argument("--extra-triggers", help="레시피 트리거 뒤에 붙일 트리거 글")
     p.add_argument("--check", action="store_true", help="맵을 만들지 않고 최소 품질만 확인한다")
+    p.add_argument("--preview", action="store_true", help=f"거절돼도 땅과 배치를 볼 수 있게 '{SPOILED}-' 을 앞에 붙인 맵을 남긴다")
+    p.add_argument("--format", action="store_true", help="설계 파일의 칸을 모두 보여 준다")
     p.add_argument("--list-units", action="store_true", help="고를 수 있는 유닛을 보여 준다")
     args = p.parse_args()
+    if args.format:
+        print(form.table(), "글 (text)", letters(), sep="\n\n")
+        return
     if args.list_units:
         stats = unit_table()
         for group, what in (("guns", "사는 유닛 (units)"), ("casters", "스톰 유닛 (caster)"), ("foes", "적 (stages 의 foe)"), ("coins", "코인 (coin)")):
@@ -847,7 +1008,7 @@ def main():
         return
     if not args.design:
         raise SystemExit(ASK)
-    if not args.check and not (args.out or "").lower().endswith(".scx"):
+    if (args.preview or not args.check) and not (args.out or "").lower().endswith(".scx"):
         raise RecipeError("만들 맵의 경로를 .scx 로 적어 주세요.")
     if any("=" not in s for s in args.swap):
         raise RecipeError("--swap 은 이름=유닛 으로 적어 주세요. 예: --swap rifle=히드라")
@@ -856,20 +1017,38 @@ def main():
         with open(args.extra_triggers, encoding="utf-8") as f:
             more = f.read()
     d = Design(unit_table(), args.design, dict(s.split("=", 1) for s in args.swap), more,
-               load(args.extra) if args.extra else None)
-    if args.check:
-        import balance
-        import tempfile
-        with tempfile.TemporaryDirectory() as folder:
-            _cli, land = draw(d, os.path.join(folder, "t.scx"))
-        report, wrong = balance.judge(d, land)
-        print("\n".join(report["lines"]))
-        if wrong:
-            raise RecipeError("최소 품질에 못 미칩니다:\n- " + "\n- ".join(wrong))
-        return
-    _land, report = build(d, args.out)
-    print("\n".join(report["lines"]))
-    print("→", args.out)
+               load(args.extra) if args.extra else None, strict=False)
+    wrong = dict(d.problems)
+    try:
+        if args.check or any(wrong.values()):
+            # 뼈대와 글이 모자라도 땅과 난이도까지 한꺼번에 본다. 하나를 고칠 때마다 다음 까닭이 나오면 끝이 안 보인다
+            report, more_wrong = inspect(d)
+            print("\n".join(report["lines"]))
+            wrong.update(more_wrong)
+            if any(wrong.values()):
+                raise RecipeError(groups=wrong)
+        if not args.check:
+            _land, report = build(d, args.out)
+            print("\n".join(report["lines"]))
+            print("→", args.out)
+    except RecipeError:
+        if args.preview:
+            print("거절된 설계의 땅과 배치만 남겼습니다. 배포하지 마세요 →", preview(d, args.out))
+        raise
+
+
+def inspect(d):
+    """맵을 남기지 않고 땅과 난이도를 잰다. (보고, {종류: [까닭]})"""
+    import balance
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        _cli, land = draw(d, os.path.join(folder, "t.scx"))
+        if any(d.problems.values()):
+            try:
+                return balance.judge(d, land)
+            except (RecipeError, KeyError, StopIteration, ZeroDivisionError, ValueError):
+                return {"lines": []}, {"지형": land.faults, "난이도": ["아직 재지 못했습니다. 위의 것을 먼저 고치세요"]}
+        return balance.judge(d, land)
 
 
 if __name__ == "__main__":

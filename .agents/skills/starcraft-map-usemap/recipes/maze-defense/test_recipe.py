@@ -17,6 +17,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import recipe     # noqa: E402
 import balance    # noqa: E402
+import form       # noqa: E402
 
 MARK = "◆"
 HANGUL = re.compile("[가-힣]")
@@ -366,8 +367,8 @@ class Shape(unittest.TestCase):
     def test_core(self):
         for kind in ("minerals", "lives", "draw"):
             self.refused(lambda s: s["hall"].update(pads=[p for p in s["hall"]["pads"] if p["gives"] != kind]), kind)
-        self.refused(lambda s: s["stages"].__delitem__(slice(2, None)), "3종류")
-        self.refused(lambda s: [x.update(seconds=5) for x in s["stages"]], "분입니다")
+        self.refused(lambda s: s["stages"].__delitem__(slice(2, None)), "stages: 3~8개")
+        self.refused(lambda s: [x.update(seconds=10) for x in s["stages"]], "분입니다")
         self.refused(lambda s: s["upgrade"].update(top=8), "upgrade.top")
         self.refused(lambda s: s["upgrade"].update(start=0), "upgrade.start")
         self.refused(lambda s: s["economy"].update(kills_per_coin=60), "kills_per_coin")
@@ -379,6 +380,55 @@ class Shape(unittest.TestCase):
             s["hall"]["pads"].append({"at": [1, 1], "gives": "draw", "coins": 1, "prizes": [[], []]})
             s["plan"]["guns"] = {first: 1}
         self.refused(one_family, "한 갈래")
+
+    def test_form(self):
+        """없는 칸, 모르는 칸, 두 번 적은 칸, 표준이 아닌 크기를 칸 이름과 함께 거절한다."""
+        for change, word in (
+                (lambda s: s["economy"].pop("lives"), "economy.lives: 빠졌습니다"),
+                (lambda s: s["stages"][1].update(armour=3), "stages[2].armour: 모르는 칸이라 쓰이지 않습니다. 'armor'"),
+                (lambda s: s["text"].update(titel="x"), "text.titel"),
+                (lambda s: s["map"].update(size=[100, 128]), "표준 크기가 아닙니다"),
+                (lambda s: s["map"].update(tileset="Snow"), "map.tileset"),
+                (lambda s: next(iter(s["units"].values())).update(damage="6"), "정수를 적어야 합니다"),
+                (lambda s: s["hall"]["pads"][0].update(coins=3), "hall.pads[1].coins")):
+            self.refused(change, word)
+        s = source()
+        s["_메모"] = "밑줄로 시작하는 칸은 메모로 본다"
+        recipe.Design(STATS, s)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "design.json")
+            text = json.dumps(source(), ensure_ascii=False)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace('"lives": ', '"lives": 1, "lives": ', 1))
+            with self.assertRaises(recipe.RecipeError) as e:
+                recipe.Design(STATS, path)
+            self.assertIn("'lives' 칸을 같은 묶음에 두 번", str(e.exception))
+
+    def test_same_foe_twice(self):
+        """능력치는 유닛 종류마다 하나뿐이다. 같은 적을 두 줄에 적으면 마지막 값만 남으므로 거절한다."""
+        self.refused(lambda s: s["stages"][2].update(foe=s["stages"][0]["foe"]), "stages[3].foe")
+        self.refused(lambda s: s["stages"][2].update(id=s["stages"][0]["id"]), "stages[3].id")
+
+    def test_pace(self):
+        """한 단계만 아주 길거나, 한 적이 휙 지나가면 거절한다."""
+        self.refused(lambda s: (s["stages"][0].update(seconds=15), s["stages"][1].update(seconds=45)), "가장 긴 단계")
+        self.refused(lambda s: s["stages"][1].update(seconds=15, steps=[100]), "stages[2]")
+
+    def test_all_kinds_at_once(self):
+        """뼈대와 글이 함께 틀리면 함께 알린다. 하나가 다른 것을 가리지 않는다."""
+        s = source()
+        s["plan"]["guns"] = {"없는것": 1}
+        s["text"]["start"] = ""
+        with self.assertRaises(recipe.RecipeError) as e:
+            recipe.Design(STATS, s)
+        self.assertEqual(set(e.exception.groups), {"뼈대", "글"})
+
+    def test_notes_table(self):
+        """NOTES.md 의 형식 표가 검사에 쓰는 표와 같다."""
+        with open(os.path.join(recipe.HERE, "NOTES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        for table in (form.table(), recipe.letters()):
+            self.assertTrue(table in notes, "python3 recipe.py --format 의 표를 NOTES.md 에 다시 붙이세요")
 
     def test_words(self):
         self.refused(lambda s: s["text"].update(start=""), "text.start")
@@ -524,7 +574,7 @@ class Land(unittest.TestCase):
     def judge(self, change=lambda s: None, name=NAMES[0], **more):
         s = source(name)
         change(s)
-        return balance.judge(recipe.Design(STATS, s, **more), self.lands[name])[1]
+        return [w for rows in balance.judge(recipe.Design(STATS, s, **more), self.lands[name])[1].values() for w in rows]
 
     def test_examples_pass(self):
         for name in NAMES:
@@ -560,9 +610,28 @@ class Land(unittest.TestCase):
                     "good = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(good)\n"
                     "def draw(cli, d):\n    good.draw(cli, d)\n    kinds = cli.terrain_types()\n" + body)
         s["map"]["draw"] = path
-        with self.assertRaises(recipe.RecipeError) as e:
-            recipe.draw(recipe.Design(STATS, s), os.path.join(self.work.name, "bad.scx"))
-        self.assertIn(word, str(e.exception))
+        d = recipe.Design(STATS, s)
+        _cli, land = recipe.draw(d, os.path.join(self.work.name, "bad.scx"))
+        wrong = balance.judge(d, land)[1]
+        self.assertTrue(any(word in w for w in wrong["지형"]), wrong["지형"])
+        return d, wrong
+
+    def test_all_at_once(self):
+        """길이 끊긴 레인이 있어도 다른 레인으로 난이도를 재고 뜰의 값도 함께 알린다."""
+        s = source("snow-canyon")
+        for x in s["stages"]:
+            x["hp"] *= 3
+        next(p for p in s["hall"]["pads"] if p["gives"] == "draw")["prizes"] = [["minerals", 900]] * 8
+        d = recipe.Design(STATS, s)
+        land = copy.copy(self.lands["snow-canyon"])
+        land.faults, land.lines = ["1번 레인: 끊김"], [[], *land.lines[1:]]
+        wrong = balance.judge(d, land)[1]
+        self.assertTrue(all(wrong[k] for k in ("지형", "뜰", "난이도")), wrong)
+
+    def test_pointed(self):
+        """난이도를 거절할 때는 고칠 칸을 앞에 적는다."""
+        for w in self.judge(lambda s: [x.update(hp=x["hp"] * 3) for x in s["stages"]]):
+            self.assertRegex(w, r"^(\(|map\.|stages|units|caster|economy|hall|upgrade)")
 
     def test_cut_road(self):
         self.spoiled("    cli.isom_batch([(x, y, kinds['High Snow'], 1) for x in range(36, 46, 2) for y in range(22, 27) if (x // 2 + y) % 2 == 0])\n",
@@ -607,6 +676,29 @@ class Built(unittest.TestCase):
             texts = [t.decode("utf-8", "ignore") for t in (sections.get("STRx") or sections["STR "]).split(b"\0")]
             self.assertGreater(sum(MARK in t for t in texts), 40)
             self.assertEqual([y for t in texts for y in unmarked(t)], [])
+
+    def test_same_as_design(self):
+        """저장된 맵을 다시 읽어 설계와 견준다. 한 값만 달라도 알아챈다."""
+        for d, _path, sections in self.maps.values():
+            self.assertEqual(recipe.compare(d, list(sections.items())), [])
+            foe, gun = next(iter(d.foes.values())), next(iter(d.guns.values()))
+            weapon = next(iter(d.weapons(gun["id"])))
+            for name, at in (("UNIx", 228 + foe["id"] * 4 + 1), ("UNIx", 228 * 7 + foe["id"]), ("UNIx", 228 * 16 + weapon * 2),
+                             ("UPGx", 62 + d.labs[0] * 2), ("PUPx", 61 * 25 + d.labs[0]), ("UNIT", 4), ("UPRP", 2 * 20 + 5)):
+                body = bytearray(sections[name])
+                body[at] ^= 1
+                self.assertTrue(recipe.compare(d, list({**sections, name: body}.items())), (name, at))
+
+    def test_preview(self):
+        """거절된 설계는 원하면 땅만 볼 수 있게 남긴다. 못 쓰는 맵이라고 이름에 적고, 트리거는 넣지 않는다."""
+        s = source("snow-canyon")
+        s["text"]["start"] = ""
+        d = recipe.Design(STATS, s, strict=False)
+        path = recipe.preview(d, os.path.join(self.work.name, "p.scx"))
+        self.assertTrue(os.path.basename(path).startswith(recipe.SPOILED))
+        self.assertFalse(os.path.exists(os.path.join(self.work.name, "p.scx")))
+        sections = {k: bytes(v) for k, v in recipe.saved(recipe.scmap.Cli(path), path)}
+        self.assertEqual((len(sections["TRIG"]), len(sections["UNIT"]) // 36), (0, len(d.units())))
 
     def test_tables(self):
         for d, _path, s in self.maps.values():
