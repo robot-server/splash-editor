@@ -1,7 +1,7 @@
 Trigger("Player 8"){
 Conditions:
 	Deaths("Player 8", "{var:phase}", Exactly, 1);
-	Countdown Timer(At most, {timer:150});
+	Countdown Timer(At most, {clock:3:30});
 
 Actions:
 	Create Unit("Player 7", "{unit:blocker0}", 1, "late blocker");
@@ -13,7 +13,7 @@ Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
 Conditions:
 	Deaths("Player 8", "{var:phase}", Exactly, 1);
 	Deaths("Current Player", "{var:role}", Exactly, 1);
-	Countdown Timer(At most, {timer:150});
+	Countdown Timer(At most, {clock:3:30});
 
 Actions:
 	Display Text Message(Always Display, "\x02\x03시작한 곳에 막을 유닛이 하나 더 왔습니다.");

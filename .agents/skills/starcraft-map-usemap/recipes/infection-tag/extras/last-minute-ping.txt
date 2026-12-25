@@ -2,7 +2,7 @@ Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
 Conditions:
 	Deaths("Player 8", "{var:phase}", Exactly, 1);
 	Deaths("Current Player", "{var:role}", Exactly, 2);
-	Countdown Timer(At most, {timer:60});
+	Countdown Timer(At most, {clock:1:00});
 
 Actions:
 	Minimap Ping("body 1");

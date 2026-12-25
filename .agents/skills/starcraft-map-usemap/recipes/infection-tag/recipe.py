@@ -82,7 +82,7 @@ SHAPE = {
     "forms": [{"unit": "글", "name": "글", "catches": "정수", "hp": "수", "damage": "수", "armor?": "수", "say?": "글"}],
     "blockers": [{"unit": "글", "name": "글", "hp": "수", "armor": "수"}],
     "props": [{"unit": "글", "at": "자리"}],
-    "numbers": {"scatter": "수", "survive": "수"},
+    "numbers": {"scatter": "시계", "survive": "시계"},
     "alone": [{"at": "수", "form": "정수"}], "alone_upto": "정수",
     "hunter": {"remember": "수", "wander": "수", "clue": "정수"},
     "text": {"title": "글", "description": "글", "crew": "글", "infected": "글", "leaderboard": "글", "objectives": "글",
@@ -121,8 +121,30 @@ KINDS = {
     "자리": ("[정수, 정수]", lambda v: isinstance(v, list) and len(v) == 2 and all(map(whole, v))),
     "네모": ("[왼쪽, 위, 너비, 높이]", lambda v: isinstance(v, list) and len(v) == 4 and all(map(whole, v)) and min(v[2:]) > 0),
     "방향": ('"N", "S", "W", "E" 중 하나', lambda v: v in ("N", "S", "W", "E")),
+    "시계": ('화면 시계 그대로 "분:초" (예: "7:30")', lambda v: isinstance(v, str) and bool(re.fullmatch(r"\d{1,2}:[0-5]\d", v))),
     "소리": ('["소리 경로", 밀리초]', lambda v: isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and whole(v[1])),
 }
+
+
+def ticks(clock):
+    """화면 시계 "7:30" 을 타이머 숫자 450 으로. 타이머 한 단위는 실제 0.672초라 시계는 실제보다 빨리 준다."""
+    m, s = clock.split(":")
+    return int(m) * 60 + int(s)
+
+
+def shown(n):
+    """타이머 숫자를 글에 적는 꼴로. 시계와 같은 숫자라야 플레이어가 헷갈리지 않는다."""
+    m, s = divmod(n, 60)
+    return " ".join([f"{m}분"] * (m > 0) + [f"{s}초"] * (s > 0 or not m))
+
+
+def told_times(text):
+    """글에 적힌 시간을 모두 타이머 숫자로."""
+    text = re.sub(r"\\x[0-9A-Fa-f]{2}|<[0-9A-Fa-f]{2}>", " ", text)
+    out = [ticks(v) for v in re.findall(r"\d{1,2}:[0-5]\d", text)]
+    for m, s, only in re.findall(r"(\d+)\s*분(?:\s*(\d+)\s*초)?|(\d+)\s*초", text):
+        out.append(int(only) if only else int(m) * 60 + int(s or 0))
+    return out
 
 
 def shape_problems(data, shape=SHAPE, path=""):
@@ -180,7 +202,8 @@ class Design:
     def __init__(self, data):
         self.d = data
         self.size = data["size"]
-        self.n = data["numbers"]
+        self.clock = {k: ticks(v) for k, v in data["numbers"].items()}   # 화면 시계의 숫자
+        self.n = {k: v * TIMER_UNIT for k, v in self.clock.items()}      # 실제로 걸리는 초
         self.runner, self.forms, self.blockers = data["runner"], data["forms"], data["blockers"]
         self.cells, self.room_of = [], []            # 칸(로케이션 하나)과 그 칸이 속한 방
         for r, room in enumerate(data["rooms"]):
@@ -244,7 +267,7 @@ class Design:
 
     def values(self):
         """글에 채워 넣을 수 있는 자리."""
-        return {"준비초": self.n["scatter"], "버틸초": self.n["survive"],
+        return {"준비시간": shown(self.clock["scatter"]), "버틸시간": shown(self.clock["survive"]),
                 **{f"진화{i}": f["catches"] for i, f in enumerate(self.forms) if i}}
 
 
@@ -267,6 +290,14 @@ def text_problems(D):
             rich(text, **D.values(), **({"수": 1} if where.endswith(".left") else {}))
         except Refused as e:
             bad.append(("글", where, f"{e} 쓸 수 있는 자리는 {{{'}, {'.join(D.values())}}} 이고 {{수}} 는 text.messages.left 에만 씁니다."))
+        allow = {"text.messages.start": {D.clock["scatter"]}, "text.messages.go": {D.clock["survive"]},
+                 "text.messages.minute": {60}}.get(where, {*D.clock.values(), 60})
+        for told in told_times(plain(text, **D.values())):
+            if told not in allow:
+                bad.append(("시계", where, f"글에는 {shown(told)} 인데 화면 시계는 {', '.join(map(shown, sorted(allow)))} 입니다. "
+                            "숫자를 직접 적지 말고 {준비시간}, {버틸시간} 을 쓰세요."))
+        if re.search(r"\{(준비시간|버틸시간)\}(이|가|을|를|은|는|과|와|으로|로)", text):
+            bad.append(("글", where, "시간은 '분' 이나 '초' 로 끝나 조사가 달라집니다. '{버틸시간} 동안', '{준비시간} 뒤' 처럼 쓰세요."))
         if re.search(r"[을를이가은는와과으로]\([을를이가은는와과으로]\)", text):
             bad.append(("글", where, "조사를 괄호로 적었습니다. 받침에 맞게 고르거나 조사가 필요 없게 쓰세요."))
     if "{수}" not in t["messages"]["left"]:
@@ -322,7 +353,11 @@ def number_problems(D):
             ("survive", 180, 480, "짧으면 감염이 퍼지기 전에 끝나고, 길면 늘어집니다"),
             ("scatter", 15, 45, "짧으면 흩어지기 전에 잡히고, 길면 할 일 없이 기다립니다")):
         if not low <= n[key] <= high:
-            say(f"numbers.{key}", f"{low}~{high}초여야 합니다(지금 {n[key]}). {why}.")
+            say(f"numbers.{key}", f"실제 {low}~{high}초, 시계로 {shown(timer(low))}~{shown(timer(high))} 여야 합니다(지금 실제 {n[key]:.0f}초). {why}.")
+    for key, step in (("scatter", 5), ("survive", 30)):
+        if D.clock[key] % step:
+            bad.append(("시계", f"numbers.{key}", f"시계는 {step}초 단위로 딱 떨어지게 시작합니다(지금 {shown(D.clock[key])}). 예: "
+                        + ('"0:40"' if key == "scatter" else '"7:30"')))
     for key, low, high in (("remember", 0, 6), ("wander", 4, 20), ("clue", 1, 12)):
         if not low <= D.d["hunter"][key] <= high:
             say(f"hunter.{key}", f"{low}~{high} 이어야 합니다(지금 {D.d['hunter'][key]}).")
@@ -481,7 +516,7 @@ def trig(who, conds, acts, keep=True):
 
 def tokens(text, D):
     """더 얹는 트리거 속 이름표를 바꾼다: {unit:runner} {unit:form0} {unit:blocker0} 유닛, {var:phase} 변수 칸,
-    {cycles:5} 5초의 바퀴 수, {timer:60} 60초의 타이머 숫자."""
+    {cycles:5} 5초의 바퀴 수, {clock:1:00} 화면 시계가 1:00 일 때의 타이머 숫자."""
     units = {"runner": D.runner["unit"], **{f"form{i}": f["unit"] for i, f in enumerate(D.forms)},
              **{f"blocker{i}": b["unit"] for i, b in enumerate(D.blockers)}}
 
@@ -489,13 +524,13 @@ def tokens(text, D):
         kind, key = m.groups()
         if kind == "cycles":
             return str(cycles(float(key)))
-        if kind == "timer":
-            return str(timer(float(key)))
+        if kind == "clock":
+            return str(ticks(key))
         table = units if kind == "unit" else VAR
         if key not in table:
             raise SystemExit(f"더 얹는 트리거에 모르는 이름표가 있습니다: {m.group()}")
         return table[key]
-    return re.sub(r"\{(unit|var|cycles|timer):([^}]*)\}", one, text)
+    return re.sub(r"\{(unit|var|cycles|clock):([^}]*)\}", one, text)
 
 
 def is_(who, var, how, n):
@@ -564,7 +599,7 @@ class Script:
             put(ME, "here", "Set To", 1), put(FOE, "people", "Add", 1), put(ME, "role", "Set To", 1),
             put(ME, "seen", "Set To", 99), *[f'Set Alliance Status("{h}", Ally)' for h in [*HUMANS, PROPS]],
             f'Set Alliance Status("{FOE}", Enemy)', f'Set Resources("{ME}", Set To, 0, ore)',
-            f'Set Resources("{ME}", Set To, 0, gas)', f'Set Countdown Timer(Set To, {timer(self.D.n["scatter"])})',
+            f'Set Resources("{ME}", Set To, 0, gas)', f'Set Countdown Timer(Set To, {self.D.clock["scatter"]})',
             f'Set Mission Objectives("{rich(self.t["objectives"], **self.values)}")',
             f'Leader Board Control("{plain(self.t["leaderboard"])}", "{self.run}")',
             "Leaderboard Computer Players(disabled)", self.say("start")], keep=False)
@@ -662,7 +697,7 @@ class Script:
             self.add(HUMANS, [self.phase(PLAY), is_(FOE, "people", "At least", 2), is_(FOE, "draw", "Exactly", 0),
                               is_(FOE, "crew", "Exactly", n), is_(ME, "seen", "At least", n + 1), is_(ME, "fresh", "Exactly", 0)],
                      [put(ME, "seen", "Set To", n), self.say(key, **more)])
-        self.add(HUMANS, [self.phase(PLAY), f"Countdown Timer(At most, {timer(60)})", "Countdown Timer(At least, 1)"],
+        self.add(HUMANS, [self.phase(PLAY), "Countdown Timer(At most, 60)", "Countdown Timer(At least, 1)"],
                  [self.say("minute"), self.play("go")], keep=False)
         for k in range(1, len(self.D.d["alone"])):
             self.add(HUMANS, [self.phase(PLAY), is_(FOE, "waves", "At least", k + 1)], [self.say("more"), self.play("go")], keep=False)
@@ -683,7 +718,7 @@ class Script:
 
     # -- 진행 (P8) ----------------------------------------------------
     def clock(self):
-        head = timer(self.D.n["scatter"])
+        head = self.D.clock["scatter"]
         settled = [self.phase(PLAY), f"Elapsed Time(At least, {head + 3})", is_(FOE, "draw", "Exactly", 0)]
         waves = self.D.d["alone"]
         self.add(FOE, [*settled, is_(FOE, "crew", "Exactly", 0)], [put(FOE, "phase", "Set To", INFECTED_WON), "Pause Timer()"], keep=False)
@@ -694,7 +729,7 @@ class Script:
         self.add(FOE, [self.phase(PREP), f"Elapsed Time(At least, {head})", is_(FOE, "people", "At least", 2)],
                  [put(FOE, "draw", "Set To", 1)], keep=False)
         self.add(FOE, [self.phase(PREP), f"Elapsed Time(At least, {head})"],
-                 [put(FOE, "phase", "Set To", PLAY), f'Set Countdown Timer(Set To, {timer(self.D.n["survive"])})'], keep=False)
+                 [put(FOE, "phase", "Set To", PLAY), f'Set Countdown Timer(Set To, {self.D.clock["survive"]})'], keep=False)
         # 첫 술래: 스위치 셋으로 한 명을 뽑아 서 있던 자리에서 바꾼다. 빈 자리면 다음 바퀴에 다시 뽑는다.
         waiting = [self.phase(PLAY), is_(FOE, "draw", "At least", 1)]
         self.add(FOE, waiting, [f'Set Switch("draw {b}", randomize)' for b in range(3)])
@@ -1201,8 +1236,14 @@ class Builder:
             for key in ("in", "out", "mouth"):
                 a, b = s[key]
                 same(f"doors[{s['door']}].{s['end']} 로케이션({key})", True, (a * 32, b * 32, a * 32 + 32, b * 32 + 32) in boxes)
-        clocks = {int(v) for v in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", self.c.trigger_text())}
-        same("numbers.scatter, survive", {timer(D.n["scatter"]), timer(D.n["survive"])}, clocks)
+        text = self.c.trigger_text()
+        same("numbers.scatter, survive", set(D.clock.values()), {int(v) for v in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)})
+        for block in text.split("Trigger(")[1:]:       # 시계를 보거나 맞추는 트리거가 말하는 시간은 그 시계와 같아야 한다
+            clocks = {int(v) for v in re.findall(r"Countdown Timer\((?:Set To|At most), (\d+)\)", block)} - {0}
+            for line in re.findall(r"^\s*Display Text Message\((.*)\);", block, re.M) if clocks else ():
+                for t in told_times(line):
+                    if t not in clocks:
+                        bad.append(("시계", "저장한 트리거", f"글에는 {shown(t)} 인데 시계는 {', '.join(map(shown, sorted(clocks)))} 입니다: {line[:80]}"))
         return bad
 
 
@@ -1230,12 +1271,12 @@ def configure(args):
     data = read(args.design)
     if args.text:
         data["text"] = read(args.text)
+    for key in ("survive", "scatter"):
+        if getattr(args, key) is not None and isinstance(data.get("numbers"), dict):
+            data["numbers"][key] = getattr(args, key)
     bad = shape_problems(data)
     if bad:
         raise Refused(bad)
-    for key in ("survive", "scatter"):
-        if getattr(args, key) is not None:
-            data["numbers"][key] = getattr(args, key)
     for pair in args.unit or []:
         role, _, unit = pair.partition("=")
         spots = {"runner": data["runner"], **{f"form{i}": f for i, f in enumerate(data["forms"])},
@@ -1256,8 +1297,8 @@ def parser():
     ap.add_argument("--design", help="설계 JSON. 쓰는 법은 NOTES.md '새 맵을 설계하는 순서'")
     ap.add_argument("--check", action="store_true", help="맵을 내보내지 않고 검사만 한다")
     ap.add_argument("--keep-refused", action="store_true", help="거절돼도 눈으로 볼 맵을 '<이름>-거절됨.scx' 로 남긴다")
-    ap.add_argument("--survive", type=int, help="버티는 시간(실제 초)")
-    ap.add_argument("--scatter", type=int, help="첫 술래가 정해지기 전 흩어지는 시간(초)")
+    ap.add_argument("--survive", metavar="분:초", help="버티는 시간. 화면 시계 그대로 7:30 처럼")
+    ap.add_argument("--scatter", metavar="분:초", help="첫 술래가 정해지기 전 흩어지는 시간. 0:40 처럼")
     ap.add_argument("--unit", action="append", metavar="역할=유닛", help="runner, form0.., blocker0.. 의 유닛 바꾸기")
     ap.add_argument("--text", help="설계의 text 대신 쓸 JSON")
     ap.add_argument("--extra-triggers", action="append", default=[], help="맨 뒤에 붙일 트리거 글 파일. 여러 번 쓴다")
@@ -1322,7 +1363,8 @@ def make(args):
         info = b.c.info()
         shutil.copyfile(b.c.path, args.out)
     print(f"{args.out}: {info['width']}x{info['height']}, 트리거 {info['triggers']}개, 유닛 {info['units']}개, "
-          f"방 {len(D.d['rooms'])}곳, 문 {len(D.d['doors'])}쌍, 벽 조각을 피해 옮긴 유닛 {moved}개")
+          f"방 {len(D.d['rooms'])}곳, 문 {len(D.d['doors'])}쌍, "
+          f"시계 {D.d['numbers']['scatter']} 뒤 {D.d['numbers']['survive']} (실제 {D.n['scatter']:.0f}초, {D.n['survive']:.0f}초), 벽 조각을 피해 옮긴 유닛 {moved}개")
 
 
 def main(argv=None):

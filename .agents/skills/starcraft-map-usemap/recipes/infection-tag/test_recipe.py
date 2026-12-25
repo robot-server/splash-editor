@@ -416,6 +416,20 @@ class Flow(unittest.TestCase):
                     same = w.var(a, "role") == w.var(b, "role")
                     self.assertEqual(w.ally[a, b], "Ally" if same else "Enemy", (a, b))
 
+    def test_clock_matches_text(self):
+        """글이 나온 순간의 화면 시계가 글에 적힌 시간이다."""
+        for path in DESIGNS:
+            w, D = World(1, path), recipe.Design(recipe.read(path))
+            w.cycle()
+            self.assertAlmostEqual(w.timer, D.clock["scatter"], delta=0.5)
+            w.begin()
+            self.assertAlmostEqual(w.timer, D.clock["survive"], delta=1.5)
+            w.deaths["Player 1", recipe.VAR["safe"]] = 10 ** 6
+            self.assertTrue(w.run(D.n["survive"], lambda: w.heard("Player 1", "minute")))
+            self.assertAlmostEqual(w.timer, 60, delta=0.5)
+            told = {k: recipe.told_times(recipe.plain(D.d["text"]["messages"][k], **D.values())) for k in ("start", "go", "minute")}
+            self.assertEqual(told, {"start": [D.clock["scatter"]], "go": [D.clock["survive"]], "minute": [60]})
+
     def test_left_count_and_dropped_player(self):
         w = World(4, seed=1).begin()
         for k, p in enumerate(w.people):
@@ -453,12 +467,12 @@ class Flow(unittest.TestCase):
         for k, p in enumerate(w.people):
             w.go(w.empty(k), p)
         count = len(w.find(P7, w.blocks[0]))
-        w.timer = 155 / recipe.TIMER_UNIT
+        w.timer = 214
         w.run(1)
         self.assertEqual(len(w.find(P7, w.blocks[0])), count)
         w.run(6)
         self.assertEqual(len(w.find(P7, w.blocks[0])), count + 1)
-        w.timer = 59 / recipe.TIMER_UNIT
+        w.timer = 59
         w.run(0.5)
         self.assertEqual([sum("미니맵" in s for q, s in w.said if q == p) for p in w.people], [int(w.var(p, "role") == 2) for p in w.people])
 
@@ -536,17 +550,17 @@ class Refuse(unittest.TestCase):
 
     def test_shape(self):
         self.assertTold("numbers.survive", lambda d: d["numbers"].pop("survive"))
-        self.assertTold("numbers.surviv", lambda d: d["numbers"].update(surviv=300))
+        self.assertTold("numbers.surviv", lambda d: d["numbers"].update(surviv="7:30"))
         self.assertTold("rooms[2].rects[0]", lambda d: d["rooms"][2].update(rects=[[1, 2, 3]]))
         self.assertTold("runner.hp", lambda d: d["runner"].update(hp="800"))
         self.assertTold("text.messages.go", lambda d: d["text"]["messages"].pop("go"))
-        self.assertIn("'survive'", recipe.grouped(self.told(lambda d: d["numbers"].update(surviv=300))))
+        self.assertIn("'survive'", recipe.grouped(self.told(lambda d: d["numbers"].update(surviv="7:30"))))
 
     def test_same_key_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "d.json")
             with open(LAB, encoding="utf-8") as f, open(path, "w", encoding="utf-8") as out:
-                out.write(f.read().replace('"scatter": 25,', '"scatter": 25, "scatter": 40,'))
+                out.write(f.read().replace('"scatter": "0:40",', '"scatter": "0:40", "scatter": "0:50",'))
             with self.assertRaisesRegex(recipe.Refused, "scatter: 같은 칸을 두 번"):
                 recipe.read(path)
 
@@ -562,7 +576,7 @@ class Refuse(unittest.TestCase):
         self.assertTold("forms[].unit", lambda d: d["forms"][2].update(unit="Fenix (Zealot)") or d["forms"].reverse())
         self.assertTold("forms[0].hp", lambda d: d["forms"][0].update(hp=60000))
         self.assertTold("blockers[0].hp", lambda d: d["blockers"][0].update(hp=50))
-        self.assertTold("numbers.survive", lambda d: d["numbers"].update(survive=60))
+        self.assertTold("numbers.survive", lambda d: d["numbers"].update(survive="1:30"))
         self.assertTold("alone[].form", lambda d: d["alone"][1].update(form=0))
         self.assertTold("rooms[0]", lambda d: d.update(doors=[x for i, x in enumerate(d["doors"]) if i not in (1, 12)]))
         self.assertTold("doors", lambda d: d.update(doors=[x for i, x in enumerate(d["doors"]) if i not in (0, 1, 12)]))   # 길이 끊긴다
@@ -573,6 +587,19 @@ class Refuse(unittest.TestCase):
         self.assertTold("text.messages.go", lambda d: d["text"]["messages"].update(go="{빨강} "))
         self.assertTold("text.messages.go", lambda d: d["text"]["messages"].update(go="{없는자리}초"))
         self.assertTold("text.messages.got", lambda d: d["text"]["messages"].update(got="대원을(를) 잡았습니다"))
+
+    def test_clock_and_text_disagree(self):
+        """글의 시간이 화면 시계와 다르거나 시계가 어중간한 값에서 시작하면 거절한다."""
+        say = lambda key, text: lambda d: d["text"]["messages"].update({key: text})
+        for where, change in (("text.messages.go", say("go", "300초 동안 버티세요.")), ("text.messages.go", say("go", "5분 버티세요.")),
+                              ("text.messages.start", say("start", "25초 뒤 시작합니다.")), ("text.messages.minute", say("minute", "2분 남았습니다.")),
+                              ("text.messages.hide", say("hide", "5:00 까지 숨으세요.")), ("text.messages.go", say("go", "{버틸시간}가 남았습니다.")),
+                              ("text.briefing[0]", lambda d: d["text"]["briefing"].__setitem__(0, "{준비시간} 뒤, 그리고 7분을 버티세요.")),
+                              ("numbers.survive", lambda d: d["numbers"].update(survive="7:26")), ("numbers.scatter", lambda d: d["numbers"].update(scatter="0:37")),
+                              ("numbers.survive", lambda d: d["numbers"].update(survive=450))):
+            self.assertTold(where, change)
+        for text in ("7분 30초 버티세요.", "7:30 버티세요.", "450초 버티세요."):    # 시계와 같은 시간이면 된다
+            self.assertEqual(self.told(say("go", text)), [])
 
     def test_copied_examples(self):
         """예시를 뒤집거나 옮기거나 숫자만 조금 고친 설계는 거절한다."""
@@ -644,6 +671,16 @@ class Maps(unittest.TestCase):
         self.assertIn("late blocker", text)
         self.assertIn("Terran Vulture", text)
         self.assertNotIn("Terran Goliath", text)
+
+    def test_added_trigger_with_wrong_clock_is_refused(self):
+        with open(os.path.join(EXTRAS, "last-minute-ping.txt"), encoding="utf-8") as f:
+            text = f.read().replace("{clock:1:00}", "{clock:1:30}")
+        path = os.path.join(self.dir.name, "x.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        with self.assertRaisesRegex(recipe.Refused, "글에는 1분 인데 시계는 1분 30초"):
+            self.make(recipe.read(LAB), "--extra-triggers", path)
+        self.assertFalse(os.path.exists(self.out))
 
     def test_broken_ground_is_refused_and_kept_to_look_at(self):
         data = recipe.read(LAB)
