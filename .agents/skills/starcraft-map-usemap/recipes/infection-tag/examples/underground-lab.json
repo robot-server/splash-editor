@@ -65,7 +65,7 @@
   ],
   "blockers": [
     {"unit": "Terran Siege Tank (Tank Mode)", "name": "고장 난 전차", "hp": 2000, "armor": 35},
-    {"unit": "Terran Goliath", "name": "정비용 골리앗", "hp": 1550, "armor": 20}
+    {"unit": "Terran Goliath", "name": "정비용 골리앗", "hp": 1800, "armor": 20}
   ],
   "props": [
     {"unit": "Terran Goliath", "at": [13, 15]},
@@ -91,9 +91,9 @@
   "numbers": {"scatter": 25, "survive": 300},
   "alone": [
     {"at": 0, "form": 0},
-    {"at": 235, "form": 1}
+    {"at": 240, "form": 1}
   ],
-  "hunter": {"remember": 0.5, "wander": 10, "clue": 8},
+  "hunter": {"remember": 0.5, "wander": 11, "clue": 8},
   "text": {
     "title": "{빨강}지하 연구소 감염 술래잡기",
     "description": "한 명이 감염자로 바뀝니다. 닿으면 나도 감염됩니다. 시간이 끝날 때까지 도망치세요. 1~6인.",
