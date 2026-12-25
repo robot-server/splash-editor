@@ -334,10 +334,12 @@ class Files(Fixture):
             recipe.read_back(d, chk)
             d.foes["biter"]["hp"] += 1
             d.foes["brute"]["damage"] += 1
+            d.rules["price"] += 1
             with self.assertRaises(RecipeError) as e:
                 recipe.read_back(d, chk)
         self.assertIn("Devouring One (Zergling) 의 hp", str(e.exception))
         self.assertIn("Infested Duran 의 damage", str(e.exception))
+        self.assertIn("buy 버튼", str(e.exception))
 
     def test_draft(self):
         """거절된 설계도 눈으로 볼 맵은 남길 수 있고, 이름에 거절됨이 적힌다."""

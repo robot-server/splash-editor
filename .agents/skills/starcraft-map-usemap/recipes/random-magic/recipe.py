@@ -175,6 +175,14 @@ def read_back(d, chk):
         gun = next((d.stats[str(i)] for i in d.parts(unit) if d.stats[str(i)]["ground_weapon"] != 130), None)
         if gun and "damage" not in given and struct.unpack_from("<H", unix, 228 * 16 + gun["ground_weapon"] * 2)[0] != gun["ground_damage"]:
             bad.append(f"{unit} 의 damage: 게임 기본값 {gun['ground_damage']} 이어야 하는데 맵은 다릅니다")
+    for name, (unit, _key, _need) in d.buttons.items():
+        n = d.ids[unit]
+        price, real = d.rules["price"] if name == "buy" else 0, struct.unpack_from("<H", unix, 228 * 10 + n * 2)[0]
+        frames, wait = max(1, round(d.rules["press_time"] * FRAMES)), struct.unpack_from("<H", unix, 228 * 8 + n * 2)[0]
+        if real != price:
+            bad.append(f"{name} 버튼({unit})의 값: 설계 {price}, 맵 {real}")
+        if wait != frames:
+            bad.append(f"{name} 버튼({unit})의 시간(프레임): 설계 {frames}, 맵 {wait}")
     if bad:
         raise RecipeError("저장된 맵의 수치가 설계와 다릅니다.\n" + "\n".join("  - " + b for b in bad))
 
