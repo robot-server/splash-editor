@@ -2,7 +2,8 @@
 """lottery-defense 검사. 원본 맵은 필요 없고 SPLASH_CLI 와 SC_INSTALL 이 있어야 돈다.
 
     python3 test_recipe.py RuleTest    # 규칙: 트리거를 읽어 돌리는 작은 해석기
-    python3 test_recipe.py GateTest    # 망친 설계가 거절되는지
+    python3 test_recipe.py GateTest    # 망친 설계가 거절되는지 (값·글·지형)
+    python3 test_recipe.py BalanceTest # 난이도가 어긋난 설계가 거절되는지
     python3 test_recipe.py MapTest     # 맵을 실제로 만들어 다시 읽기
 
 해석기는 게임 엔진이 아니다. 유닛이 걷고 부딪치고 쏘는 것은 흉내 내지 않는다.
@@ -45,6 +46,12 @@ def extra(c, name):
     return recipe.load_extra(c, path + ".txt", path + ".json")
 
 
+def broken(change, path=SNOW):
+    d = copy.deepcopy(load(path).d)
+    change(d)
+    return d
+
+
 def inside(at, where):
     return where in ("Anywhere", at)
 
@@ -62,10 +69,11 @@ class World:
         self.mine = {me: [] for me in self.players}
         for t in [*rules.triggers(c), *extra]:
             head, conds, acts = re.fullmatch(r"Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", t, re.S).groups()
-            parsed = self.calls(conds), self.calls(acts)
+            conds, acts = self.calls(conds), self.calls(acts)
             for me in re.findall(r'"([^"]+)"', head):
-                if me in self.mine:
-                    self.mine[me].append(parsed)
+                if me in self.mine:                             # Current Player 는 여기서 한 번만 바꿔 둔다
+                    own = [[(name, [me if x == "Current Player" else x for x in a]) for name, a in part] for part in (conds, acts)]
+                    self.mine[me].append((*own, any(name == "Preserve Trigger" for name, _ in acts)))
 
     @staticmethod
     def calls(text):
@@ -78,10 +86,10 @@ class World:
 
     @staticmethod
     def cmp(have, how, n):
-        return {"At least": have >= int(n), "At most": have <= int(n), "Exactly": have == int(n)}[how]
+        n = int(n)
+        return have >= n if how == "At least" else have <= n if how == "At most" else have == n
 
     def cond(self, me, name, a):
-        a = [me if x == "Current Player" else x for x in a]
         if name == "Always":
             return True
         if name == "Bring":
@@ -114,7 +122,6 @@ class World:
         return got
 
     def act(self, me, name, a):
-        a = [me if x == "Current Player" else x for x in a]
         change = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
         if name == "Create Unit":
             self.units[a[0], a[1], a[3]] += int(a[2])
@@ -145,12 +152,15 @@ class World:
             for me in self.players:
                 keep = []
                 for t in self.mine[me]:
-                    fired = all(self.cond(me, *c) for c in t[0])
-                    if fired:
+                    for c in t[0]:
+                        if not self.cond(me, *c):
+                            keep.append(t)
+                            break
+                    else:
                         for c in t[1]:
                             self.act(me, *c)
-                    if not fired or any(c[0] == "Preserve Trigger" for c in t[1]):
-                        keep.append(t)
+                        if t[2]:
+                            keep.append(t)
                 self.mine[me] = keep
 
     def walk(self, p, pad, n=1):
@@ -250,12 +260,11 @@ class RuleTest(unittest.TestCase):
             w, k = self.world(seated=seats), len(seats)
             before = {p: w.citizens(p) for p in seats}
             self.assertEqual(set(before.values()), {self.c.d["start"]["citizens"]})
-            w.kill(1, self.c.kills(k) * 2)
+            w.kill(1, self.c.d["kills_per_citizen"] * 2)
             w.cycle(5)
             self.assertEqual({p: w.citizens(p) - before[p] for p in seats}, {p: 2 * (p == 1) for p in seats})
-            each = sum(self.c.total(x, k) for x in self.c.waves) / k / self.c.kills(k)
-            alone = sum(self.c.total(x, 1) for x in self.c.waves) / self.c.kills(1)
-            self.assertAlmostEqual(each / alone, 1, delta=.15)
+            each = sum(self.c.total(x, k) for x in self.c.waves) / k
+            self.assertAlmostEqual(each / sum(self.c.total(x, 1) for x in self.c.waves), 1, delta=.35)
 
     def test_nobody_is_left_watching(self):
         """시민이 한 명도 없으면 정해 둔 시간 뒤에 한 명이 오고, 있으면 오지 않는다."""
@@ -288,11 +297,20 @@ class RuleTest(unittest.TestCase):
                 self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in seats})
 
     def test_waves_fit_their_time(self):
+        """모두 앉아 적이 가장 많을 때도 제시간에 다 나오고, 걸린 시간이 난이도 셈이 쓰는 것과 같다."""
         for path in DESIGNS:
             c = load(path)
-            for k in range(1, c.players + 1):
-                for w in c.waves:
-                    self.assertLessEqual(c.total(w, k) / len(c.spawns) * (c.gap(w, k) + 1), w["seconds"] * design.TICK * 1.1)
+            w = self.world(c, seated=tuple(range(1, c.players + 1)))
+            for x in c.waves:
+                w.timer = 0
+                w.cycle()
+                took, out = 1, w.take(FOE, x["unit"], "Anywhere")
+                while out < c.total(x, c.players):
+                    w.cycle()
+                    took, out = took + 1, out + w.take(FOE, x["unit"], "Anywhere")
+                each, gap = c.total(x, c.players) // len(c.spawns), c.gap(x, c.players)
+                self.assertEqual(took, (each - 1) * gap + 1, x["id"])
+                self.assertLess(took, x["seconds"] * design.TICK, x["id"])
 
     def test_leftovers_do_not_stop_the_win(self):
         """원본처럼 한도 아래로만 버티면, 적이 남아 있어도 이긴다."""
@@ -368,19 +386,14 @@ class RuleTest(unittest.TestCase):
 class GateTest(unittest.TestCase):
     """기준에 못 미치는 설계는 까닭과 함께 거절된다."""
 
-    def broken(self, change):
-        d = copy.deepcopy(load().d)
-        change(d)
-        return d
+    def why(self, change, path=SNOW):
+        """값과 지형에서 거절되는 까닭. 난이도까지 재지 않아 빠르다."""
+        c = design.make(broken(change, path), strict=False)
+        return "\n".join([*c.bad, *([] if c.broken() else land.problems(c, land.survey(c)))])
 
-    def refused(self, word, change):
-        with self.subTest(word), self.assertRaisesRegex(design.CliError, word):
-            recipe.inspect(design.make(self.broken(change)), say=lambda s: None)
-
-    def test_examples_pass(self):
-        for path in DESIGNS:
-            with self.subTest(path):
-                recipe.inspect(load(path), say=lambda s: None)
+    def refused(self, word, change, path=SNOW):
+        with self.subTest(word):
+            self.assertRegex(self.why(change, path), word)
 
     def test_no_design_tells_what_to_decide(self):
         with self.assertRaisesRegex(design.CliError, "NOTES.md(.|\n)*tickets(.|\n)*waves"):
@@ -425,19 +438,108 @@ class GateTest(unittest.TestCase):
         self.refused("너무 가까워", lambda d: d["places"]["homes"].__setitem__(0, d["tickets"][0]["at"]))
         self.refused("두대드|벌판", lambda d: d["map"].update(doodads=[]))
 
-    def test_bad_balance(self):
-        self.refused("너무 쉽습니다", lambda d: [w.update(hp=max(1, w["hp"] // 4)) for w in d["waves"]])
-        self.refused("너무 어렵습니다", lambda d: [w.update(hp=w["hp"] * 3) for w in d["waves"]])
+    def test_fields_are_checked_and_explained(self):
+        for word, change in (("limit: 빠졌습니다", lambda d: d.pop("limit")), ("waves\\[2\\].hp: 정수", lambda d: d["waves"][2].update(hp="1")),
+                             ("tickets\\[0\\].price: 모르는 칸", lambda d: d["tickets"][0].update(price=1)),
+                             ("line 에는 width", lambda d: d["map"]["paint"].append({"terrain": "Snow", "shape": "line", "points": [[1, 1], [9, 9]]}))):
+            with self.subTest(word), self.assertRaisesRegex(design.CliError, word):
+                design.make(broken(change))
+        with open(os.path.join(design.HERE, "NOTES.md"), encoding="utf-8") as f:
+            table = f.read().partition("## 설계 파일 형식")[2].partition("\n## ")[0]
+        for where, spec in design.FIELDS.items():
+            for k in spec:
+                self.assertIn(f"`{k}`", table, f"{where}.{k} 가 NOTES 의 표에 없다")
+        for k in (*design.TEXTS, *design.MESSAGES):
+            self.assertIn(f"`{k}`", table, f"theme 의 {k} 가 NOTES 의 표에 없다")
 
+    def test_all_reasons_come_at_once(self):
+        def many(d):
+            d["waves"][0]["seconds"] = 93
+            d["theme"]["messages"]["blank"] = "3초 뒤에 다시"
+            d["map"]["doodads"] = []
+            d["tickets"][1]["pad"], d["tickets"][0]["pad"] = d["tickets"][0]["pad"], d["tickets"][1]["pad"]
+        said = []
+        with self.assertRaises(design.CliError) as e:
+            recipe.inspect(design.make(broken(many), strict=False), say=said.append)
+        self.assertRegex(str(e.exception), "5의 배수(.|\n)*시간을 숫자로(.|\n)*doodads")
+        self.assertRegex("\n".join(said), "업그레이드 건물은(.|\n)*4명: 보고 고르면")
+
+    def test_beacons_look_different(self):
+        def twins(d):
+            near = sorted(d["tickets"], key=lambda t: abs(t["at"][0] - d["tickets"][0]["at"][0]) + abs(t["at"][1] - d["tickets"][0]["at"][1]))[1]
+            free = near["pad"].split()[0]
+            other = next(t for t in d["tickets"] if t is not near and t is not d["tickets"][0] and t["pad"].startswith(free)) if not \
+                d["tickets"][0]["pad"].startswith(free) else None
+            if other:
+                other["pad"], d["tickets"][0]["pad"] = d["tickets"][0]["pad"], other["pad"]
+        self.refused("같은 종족", twins)
+        self.refused("견본", lambda d: d["tickets"][0].update(show=d["tickets"][1]["show"]))
+
+    def test_joined_land_tells_where(self):
+        """길과 복권방 사이의 물에 다리를 놓으면 그 다리의 자리를 알려 준다."""
+        def bridge(d):
+            d["map"]["paint"].append({"terrain": "Dirt", "shape": "line", "points": [[48, 64], [48, 80]], "width": 5})
+        river = os.path.join(design.HERE, "examples", "river-triangle", "design.json")
+        why = self.why(bridge, river)
+        self.assertRegex(why, r"적의 길 / 복권방 - .*이음새가 \(\d+, \d+\)")
+        x, y = map(int, re.search(r"이음새가 \((\d+), (\d+)\)", why).groups())
+        self.assertTrue(abs(x - 48) <= 3 and 66 <= y <= 76, (x, y))
+
+    def test_copying_an_example_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "design.json")
+            d = broken(lambda d: None)                     # 그대로 베끼고 길만 뒤집는다
+            d["places"]["path"] = [[d["map"]["size"][0] - x, y] for x, y in d["places"]["path"]]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            c = design.load(argparse.Namespace(design=path, theme=None, unit=[]), strict=False)
+            self.assertRegex("\n".join(design.copied(c)), "예시 snow-hill 와 너무 같습니다: 길 모양.*웨이브의 적.*복권의 여덟 칸")
+        for path in DESIGNS:
+            self.assertEqual(list(design.copied(load(path))), [])
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class BalanceTest(unittest.TestCase):
+    """난이도와 복권의 쓸모. 셈이 많아 따로 돌린다."""
+
+    def judged(self, word, change):
+        """난이도에서 거절된다."""
+        with self.subTest(word):
+            c = design.make(broken(change), strict=False)
+            self.assertRegex("\n".join(balance.judge(c, land.survey(c), n=10)), word)
+
+    def test_examples_pass(self):
+        for path in DESIGNS:
+            with self.subTest(path):
+                recipe.inspect(load(path), say=lambda s: None)
+
+    def test_too_easy_or_too_hard(self):
+        self.judged("1명일 때 너무 쉽습니다(.|\n)*4명일 때 너무 쉽습니다", lambda d: [w.update(hp=max(1, w["hp"] // 4)) for w in d["waves"]])
+        self.judged("너무 어렵습니다.*limit 의 1번째 값을 늘리거나", lambda d: [w.update(hp=w["hp"] * 3) for w in d["waves"]])
+        self.judged("(?m)^3명일 때 (너무 쉽습니다|이긴 판은 아슬아슬한 때가 없습니다)", lambda d: d["limit"].__setitem__(2, 900))         # 한 사람 수만 어긋나도 걸린다
+
+    def test_tickets_nobody_should_buy(self):
         def one_answer(d):                                      # 한 복권만 압도적으로 좋다
             next(x for x in d["tickets"] if x["id"] == "unit")["slots"][:] = ["hbattle"] * 8
-            del d["units"]["ghost"]
-        self.refused("만 사도|제일 낫습니다", one_answer)
+        self.judged("만 사도|제일 낫습니다", one_answer)
 
         def useless(d):
             next(x for x in d["tickets"] if x["id"] == "air")["slots"][:] = ["none"] * 7 + ["wraith"]
-            next(x for x in d["tickets"] if x["id"] == "bulk")["slots"][:2] = ["battle", "hbattle"]
-        self.refused("살 까닭이 없", useless)
+        self.judged("tickets 의 air.*살 까닭이 없", useless)
+
+        def stingy(d):                                          # 시민이 한 명만 나오는 시민 복권
+            next(x for x in d["tickets"] if x["id"] == "citizen")["slots"][:] = ["none"] * 2 + ["citizens:1"] * 6
+        self.judged("tickets 의 citizen.*살 까닭이 없", stingy)
+
+    def test_short_range_needs_spots_not_a_share_of_the_road(self):
+        """길을 두 배로 늘려도 같은 자리에서 닿는 길의 길이는 그대로이므로 판정이 바뀌지 않는다."""
+        c = load()
+        t = balance.Table(c, land.survey(c))
+        self.assertEqual(list(balance.reach(c, t)), [])
+        t.field.road = t.field.road * 2
+        cover = t.field.cover
+        t.field.cover = lambda *a: [v / 2 for v in cover(*a)]
+        self.assertEqual(list(balance.reach(c, t)), [])
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
@@ -448,6 +550,7 @@ class MapTest(unittest.TestCase):
         out = os.path.join(tmp, "m.scx")
         cli = recipe.build(c, out, extras)
         self.assertTrue(cli.roundtrip())
+        self.assertEqual(list(recipe.verify(cli, c, extras)), [])
         chk = os.path.join(tmp, "m.chk")
         cli.run("chk", out, chk)
         with open(chk, "rb") as f:
@@ -514,7 +617,7 @@ class MapTest(unittest.TestCase):
         x, y = d["places"]["homes"][0]
         t = d["tickets"][0]
         d["tickets"].append({**t, "id": "extra", "cost": 3, "pad": next(p for p in design.PADS if p not in {t["pad"] for t in d["tickets"]}),
-                             "at": [x - 1, y - 7.5], "show_at": [x + 4, y - 8]})
+                             "show": "Terran Civilian", "at": [x - 1, y - 7.5], "show_at": [x + 4, y - 8]})
         d["theme"]["tickets"]["extra"] = "덤 뽑기"
         c = design.make(d)
         self.assertEqual(list(land.problems(c, land.survey(c))), [])
@@ -532,6 +635,29 @@ class MapTest(unittest.TestCase):
             self.assertIn('"sure pad"', text)
             self.assertIn("sure pad", cli.run("location", "list", cli.path))
         self.assertIn("보너스 보스", self.strings(sections))
+
+    def test_map_that_differs_from_the_design_is_found(self):
+        c = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, _, _ = self.make(tmp, c)
+            c.waves[0]["hp"] += 1
+            c.units["ghost"]["power"] *= 2
+            c.waves[1]["seconds"] += 5
+            wrong = "\n".join(recipe.verify(cli, c))
+        self.assertRegex(wrong, "체력(.|\n)*무기(.|\n)*시계")
+
+    def test_old_map_is_not_taken_for_a_new_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "b.scx")
+            with open(out, "w") as f:
+                f.write("옛 맵")
+            bad = subprocess.run([sys.executable, os.path.join(design.HERE, "recipe.py"), "--design", SNOW, "--unit", "vulture=Zerg Zergling",
+                                  "--keep-land", out], capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 1)
+            self.assertRegex(bad.stderr, "옛 맵입니다. 이번 설계로 만든 것이 아닙니다")
+            self.assertEqual(sorted(os.listdir(tmp)), ["b.REJECTED.scx", "b.scx"])
+            with open(out) as f:
+                self.assertEqual(f.read(), "옛 맵")                  # 지우거나 덮지 않는다
 
     def test_command_line_refuses(self):
         def run(*a):

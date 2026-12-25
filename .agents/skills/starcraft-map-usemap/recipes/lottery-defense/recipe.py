@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""설계 파일로 복권 디펜스 맵을 만든다. 설계가 기준에 못 미치면 까닭을 알려 주고 맵을 만들지 않는다.
+"""설계 파일로 복권 디펜스 맵을 만든다. 설계가 기준에 못 미치면 까닭을 모두 알려 주고 맵을 만들지 않는다.
 
     export SPLASH_CLI=... SC_INSTALL=...
     python3 recipe.py --design 설계.json out.scx
@@ -8,11 +8,12 @@
 설계를 쓰는 순서와 기준값은 NOTES.md 에 있다. examples/ 는 보고 배우는 예시이지 기본값이 아니다.
 """
 import argparse
-import json
+import collections
 import os
 import re
 import struct
 import sys
+import time
 
 import balance
 import design
@@ -176,12 +177,85 @@ def patch_chk(cli, c):
                 os.unlink(x)
 
 
+def chunks(cli):
+    """저장한 맵의 구역 이름 → 바이트."""
+    path = cli.path + ".read.chk"
+    try:
+        cli.run("chk", cli.path, path)
+        with open(path, "rb") as f:
+            raw = f.read()
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+    out, pos = {}, 0
+    while pos + 8 <= len(raw):
+        tag, size = struct.unpack_from("<4si", raw, pos)
+        out[tag.decode("latin1")] = raw[pos + 8:pos + 8 + size]
+        pos += 8 + size
+    return out
+
+
+def verify(cli, c, extra=((), None)):
+    """저장한 맵을 다시 읽어 설계와 다른 곳을 돌려준다. 적었다고 믿지 않고 맵에 든 값을 본다."""
+    sec, objects, names = chunks(cli), extra[1] or {}, {}
+    plain = lambda s: re.sub(r"[\x00-\x1f]", "", s)              # 색 글자는 명령이 보여 줄 때 빠질 수 있다
+    unix = sec["UNIx"]
+
+    def same(what, have, want):
+        if have != want:
+            yield f"{what}: 맵에는 {have}, 설계에는 {want}"
+    for role in c.roles():
+        i, st = c.stats[c.unit(role)]["id"], c.stats[c.unit(role)]
+        hp, shield, armor = (c.slot(role)["hp"], 0, 0) if role in {w["id"] for w in c.waves} else (st["hp"], st["shields"], st["armor"])
+        yield from same(f"{role} 의 (체력, 방패, 방어)", (struct.unpack_from("<I", unix, 228 + i * 4)[0] // 256,
+                                                  struct.unpack_from("<H", unix, 228 * 5 + i * 2)[0], unix[228 * 7 + i]), (hp, shield, armor))
+        names[c.unit(role)] = c.name(role)
+    names.update({t["pad"]: c.text(c.theme["pad"], ticket=c.ticket_name(t), cost=t["cost"]) for t in c.tickets})
+    for unit, name in names.items():
+        got = re.search(r"표시 이름: (.*) \[맵 이름\]", cli.run("unitdef", "get", cli.path, unit))
+        yield from same(f"{unit} 의 이름", plain(got[1]) if got else None, plain(name))
+    for w, want in c.weapons().items():
+        yield from same(f"무기 {w} 의 (피해, 오르는 값)", tuple(struct.unpack_from("<H", unix, 228 * 16 + (w + k) * 2)[0] for k in (0, 130)), want)
+    for tag, want in buttons(c).items():
+        if tag in sec and sec[tag] != want:
+            yield f"{tag}: 업그레이드·기술·생산 칸이 설계와 다릅니다"
+    # 놓인 것: 종류마다 수
+    have = collections.Counter(struct.unpack_from("<H", sec["UNIT"], at + 8)[0] for at in range(0, len(sec["UNIT"]), 36))
+    want = collections.Counter({"Start Location": c.players + 2})
+    want.update(b for p in range(1, c.players + 1) for b, _, _ in c.yard_spots(p))
+    want.update(x for t in c.tickets for x in (t["pad"], c.show(t)))
+    want.update(x["unit"] for x in objects.get("units", []))
+    for unit, n in want.items():
+        yield from same(f"{unit} 의 수", have[c.stats[unit]["id"]], n)
+    boxes = {**c.boxes(), **{x["name"]: x["box"] for x in objects.get("locations", [])}}
+    spots = {struct.unpack_from("<4I", sec["MRGN"], at) for at in range(0, len(sec["MRGN"]) - 19, 20)}
+    lost = [k for k, box in boxes.items() if tuple(int(px(v)) for v in box) not in spots]
+    if lost:
+        yield f"로케이션이 맵에 없거나 크기가 다릅니다: {', '.join(lost)}"
+    text = cli.trigger_text()
+    yield from same("트리거 수", len(re.findall(r"^Trigger\(", text, re.M)), len(rules.triggers(c)) + len(extra[0]))
+    clocks = [int(x) for x in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)]
+    if collections.Counter([c.d["prep"], *(w["seconds"] for w in c.waves)]) - collections.Counter(clocks):
+        yield "화면 시계: 웨이브의 seconds 와 다른 값이 맵에 있습니다"
+
+
 def inspect(c, say=print):
-    """설계가 최소 품질을 지키는지 잰다. 어긋난 것이 있으면 맵을 만들지 않는다."""
-    ground = land.survey(c)
-    bad = list(land.problems(c, ground)) or balance.judge(c, ground, say=say)
-    if bad:
-        raise CliError("설계가 기준에 못 미칩니다. 맵을 만들지 않았습니다\n" + "\n".join(f"  - {b}" for b in bad))
+    """설계가 최소 품질을 지키는지 잰다. 걸린 것을 값·지형·난이도로 묶어 한꺼번에 알리고, 하나라도 있으면 맵을 만들지 않는다."""
+    bad = {"값과 글 (design.py)": [*c.bad, *(design.copied(c) if getattr(c, "source", None) else ())]}
+    later = []
+    if c.broken():
+        later.append("지형과 난이도는 재지 못했습니다. 위의 유닛·복권·사람 수 문제를 먼저 고치세요")
+    else:
+        say(c.yard_note())
+        ground = land.survey(c)
+        bad["지형 (land.py --show 로 볼 수 있음)"] = list(land.problems(c, ground))
+        if land.playable(c, ground):
+            bad["난이도 (balance.py --tune 이 맞춰 줌)"] = balance.judge(c, ground, say=say)
+        else:
+            later.append("난이도는 재지 못했습니다. 길·유닛 자리·복권방이 제대로 나뉘어야 잴 수 있습니다")
+    if any(bad.values()):
+        raise CliError("설계가 기준에 못 미칩니다. 맵을 만들지 않았습니다\n" + "\n".join(
+            f"[{k}]\n" + "\n".join(f"  - {x}" for x in v) for k, v in bad.items() if v) + "".join(f"\n  * {x}" for x in later))
 
 
 def main():
@@ -191,22 +265,51 @@ def main():
     ap.add_argument("--extra-triggers", metavar="파일",
                     help="레시피 트리거 뒤에 붙일 트리거 글. @P@ 는 플레이어 번호, @ALL@ 은 사람 모두, @역할@ 은 그 역할의 유닛, @DROP@ 은 당첨 유닛이 나오는 로케이션")
     ap.add_argument("--extra-objects", metavar="파일", help="더할 로케이션·유닛·유닛 설정을 적은 JSON")
+    ap.add_argument("--keep-land", action="store_true", help="거절되면 지형만 담은 맵을 <이름>.REJECTED.scx 로 남긴다. 그려 보는 데만 쓴다")
     a = ap.parse_args()
-    c = design.load(a)
-    if not (a.out or "").lower().endswith(".scx"):
+    if a.out and not a.out.lower().endswith(".scx"):
         ap.error("만들 맵 이름을 .scx 로 적으세요 (브루드워 유닛을 씁니다)")
-    extra = load_extra(c, a.extra_triggers, a.extra_objects)
-    inspect(c)
-    tmp = a.out + ".part.scx"
+    c = None
+    try:
+        c = design.load(a, strict=False)
+        if not a.out:
+            ap.error("만들 맵 이름을 적으세요")
+        extra = load_extra(c, a.extra_triggers, a.extra_objects) if not c.broken() else ((), None)
+        inspect(c)
+        make(c, a.out, extra)
+    except CliError as e:
+        raise CliError("\n".join([str(e), *leftovers(a, c)]))
+    print(f"{a.out}: 새로 만들었습니다. 트리거 {len(rules.triggers(c)) + len(extra[0])}개 (얹은 것 {len(extra[0])}개), 저장한 값이 설계와 같습니다")
+
+
+def leftovers(a, c):
+    """거절했을 때 폴더에 남은 것을 새 맵으로 착각하지 않게 알린다."""
+    if a.keep_land and c and a.out:
+        path = os.path.splitext(a.out)[0] + ".REJECTED.scx"
+        try:
+            land.base(c, path)
+            yield f"\n{path}: 지형만 있는 맵입니다. 놀 수 없으니 그려 보는 데만 쓰세요"
+        except CliError as e:
+            yield f"\n지형을 남기지 못했습니다: {e}"
+    if a.out and os.path.exists(a.out):
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(a.out)))
+        yield f"\n주의: {a.out} 는 {when} 에 만든 옛 맵입니다. 이번 설계로 만든 것이 아닙니다"
+
+
+def make(c, out, extra=((), None)):
+    """맵을 만들어 다시 읽어 보고, 이상이 없을 때만 out 에 놓는다."""
+    tmp = out + ".part.scx"
     try:
         cli = build(c, tmp, extra)
         if not cli.roundtrip():
             raise CliError("다시 열어 저장한 CHK 가 달라졌습니다")
-        os.replace(tmp, a.out)
+        wrong = list(verify(cli, c, extra))
+        if wrong:
+            raise design.refuse(wrong, "저장한 맵이 설계와 다릅니다. 맵을 놓지 않았습니다")
+        os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    print(f"{a.out}: 트리거 {len(rules.triggers(c)) + len(extra[0])}개 (얹은 것 {len(extra[0])}개)")
 
 
 if __name__ == "__main__":

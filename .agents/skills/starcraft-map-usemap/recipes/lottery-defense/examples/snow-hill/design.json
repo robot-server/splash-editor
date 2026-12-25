@@ -37,14 +37,14 @@
   "yard_columns": 2
  },
  "units": {
-  "vulture": {"unit": "Terran Vulture", "power": 40},
-  "ghost": {"unit": "Terran Ghost", "power": 48},
-  "goliath": {"unit": "Terran Goliath", "power": 58},
-  "tank": {"unit": "Terran Siege Tank (Tank Mode)", "power": 66},
-  "hmarine": {"unit": "Jim Raynor (Marine)", "power": 135},
-  "hghost": {"unit": "Sarah Kerrigan (Ghost)", "power": 170},
-  "hgoliath": {"unit": "Alan Schezar (Goliath)", "power": 170},
-  "htank": {"unit": "Edmund Duke (Tank Mode)", "power": 210},
+  "vulture": {"unit": "Terran Vulture", "power": 45},
+  "ghost": {"unit": "Terran Ghost", "power": 54},
+  "goliath": {"unit": "Terran Goliath", "power": 62},
+  "tank": {"unit": "Terran Siege Tank (Tank Mode)", "power": 70},
+  "hmarine": {"unit": "Jim Raynor (Marine)", "power": 150},
+  "hghost": {"unit": "Sarah Kerrigan (Ghost)", "power": 185},
+  "hgoliath": {"unit": "Alan Schezar (Goliath)", "power": 185},
+  "htank": {"unit": "Edmund Duke (Tank Mode)", "power": 230},
   "wraith": {"unit": "Tom Kazansky (Wraith)", "power": 290},
   "battle": {"unit": "Terran Battlecruiser", "power": 470},
   "hbattle": {"unit": "Hyperion (Battlecruiser)", "power": 900}
@@ -76,7 +76,7 @@
    "show": "hmarine",
    "show_at": [75, 22],
    "at": [71.5, 22],
-   "slots": ["none", "none", "hmarine", "hmarine", "hghost", "hghost", "hgoliath", "htank"]
+   "slots": ["none", "none", "hmarine", "hghost", "hghost", "hgoliath", "htank", "htank"]
   },
   {
    "id": "bulk",
@@ -85,7 +85,7 @@
    "show": "tank",
    "show_at": [84.5, 10],
    "at": [88.5, 10],
-   "slots": ["none", "none", "none", "vulture*5", "goliath*5", "goliath*5", "tank*5", "tank*5"]
+   "slots": ["none", "none", "none", "vulture*5", "goliath*4", "goliath*4", "tank*4", "tank*5"]
   },
   {
    "id": "citizen",
@@ -109,26 +109,26 @@
  "pity": {"blanks": 3, "citizens": 3},
  "aid": 45,
  "upgrades": {"bonus": 0.1, "cost": 1, "step": 1, "max": 100},
- "kills_per_citizen": [7, 7, 7, 7],
+ "kills_per_citizen": 7,
  "prep": 30,
- "crowd": [1, 2.2, 3.3, 3.7],
- "limit": [120, 200, 270, 330],
+ "crowd": [1.0, 2.3, 3.4, 4.6],
+ "limit": [105, 140, 240, 360],
  "warn": [0.5, 0.8],
  "jackpots": ["hbattle", "citizens:12"],
  "waves": [
-  {"id": "w1", "unit": "Terran SCV", "hp": 770, "count": 90, "seconds": 140},
-  {"id": "w2", "unit": "Zerg Zergling", "hp": 1500, "count": 90, "seconds": 140},
-  {"id": "w3", "unit": "Terran Firebat", "hp": 2700, "count": 90, "seconds": 140},
-  {"id": "w4", "unit": "Zerg Hydralisk", "hp": 4300, "count": 90, "seconds": 140},
-  {"id": "w5", "unit": "Protoss Zealot", "hp": 6200, "count": 90, "seconds": 140},
-  {"id": "w6", "unit": "Protoss Dark Archon", "hp": 8200, "count": 90, "seconds": 140},
-  {"id": "w7", "unit": "Protoss Dragoon", "hp": 10000, "count": 90, "seconds": 140},
+  {"id": "w1", "unit": "Terran SCV", "hp": 330, "count": 90, "seconds": 140},
+  {"id": "w2", "unit": "Zerg Zergling", "hp": 860, "count": 90, "seconds": 140},
+  {"id": "w3", "unit": "Terran Firebat", "hp": 2000, "count": 90, "seconds": 140},
+  {"id": "w4", "unit": "Zerg Hydralisk", "hp": 3700, "count": 90, "seconds": 140},
+  {"id": "w5", "unit": "Protoss Zealot", "hp": 6000, "count": 90, "seconds": 140},
+  {"id": "w6", "unit": "Protoss Dark Archon", "hp": 8500, "count": 90, "seconds": 140},
+  {"id": "w7", "unit": "Protoss Dragoon", "hp": 11000, "count": 90, "seconds": 140},
   {"id": "w8", "unit": "Zerg Defiler", "hp": 13000, "count": 90, "seconds": 140},
-  {"id": "w9", "unit": "Protoss High Templar", "hp": 15000, "count": 90, "seconds": 140},
-  {"id": "w10", "unit": "Protoss Archon", "hp": 17000, "count": 90, "seconds": 140},
-  {"id": "w11", "unit": "Fenix (Zealot)", "hp": 20000, "count": 90, "seconds": 140},
-  {"id": "w12", "unit": "Zerg Ultralisk", "hp": 24000, "count": 90, "seconds": 140},
-  {"id": "w13", "unit": "Torrasque (Ultralisk)", "hp": 28000, "count": 90, "seconds": 140}
+  {"id": "w9", "unit": "Protoss High Templar", "hp": 16000, "count": 90, "seconds": 140},
+  {"id": "w10", "unit": "Protoss Archon", "hp": 20000, "count": 90, "seconds": 140},
+  {"id": "w11", "unit": "Fenix (Zealot)", "hp": 23000, "count": 90, "seconds": 140},
+  {"id": "w12", "unit": "Zerg Ultralisk", "hp": 28000, "count": 90, "seconds": 140},
+  {"id": "w13", "unit": "Torrasque (Ultralisk)", "hp": 32000, "count": 90, "seconds": 140}
  ],
  "theme": "theme.json"
 }

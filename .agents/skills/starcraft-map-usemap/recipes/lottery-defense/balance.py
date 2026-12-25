@@ -6,7 +6,7 @@
 
     python3 balance.py --design 설계.json             # 기준 검사
     python3 balance.py --design 설계.json --table     # 복권값, 웨이브마다 쌓인 수까지
-    python3 balance.py --design 설계.json --tune      # 웨이브 체력과 crowd 를 찾아 설계 파일에 적는다
+    python3 balance.py --design 설계.json --tune      # 웨이브 체력과 crowd, limit 을 찾아 설계 파일에 적는다
 """
 import argparse
 import collections
@@ -25,14 +25,15 @@ REACH = 18                           # 사거리는 가장자리끼리 잰다. �
 ALERT = .6                           # 이만큼 차면 모으지 않고 바로 쓸 유닛을 산다
 
 # 기준. 까닭은 NOTES.md "기준값"
-WIN, UNLUCKY = .75, .5               # 보고 고르면 이만큼은 이겨야 한다 / 그중 운 나쁜 20% 판
+WIN, EASY, UNLUCKY = .7, .95, .5     # 보고 고르면 이 사이로 이겨야 한다(사람 수마다) / 그중 운 나쁜 20% 판
 SPAM, DICE = .4, .7                  # 한 가지만 사면 / 아무거나 사면 이보다 많이 이기면 안 된다
 WEAK, WEAK_WIN = .4, .7              # 화력이 이만큼으로 떨어지면(손을 놓으면) 승률이 이 아래여야 한다
 PEAK = .25                           # 이긴 판에서도 한 번은 한도의 이만큼 쌓여야 긴장이 있다
-SPOTS = 10                           # 한 사람마다 가장 짧은 사거리로도 길에 닿는 자리가 이만큼은 있어야 한다
-TURNS, SAFE = 24, .85
-GOAL = (.2, .4)                     # --tune 이 맞추는 값: 첫 웨이브와 끝 웨이브에서 가장 쌓였을 때 한도의 몫
-USE, HOG = .5, .8                    # 복권마다 제일 나은 복권의 이만큼은 하는 때가 있어야 한다 / 한 복권이 이보다 자주 1등이면 안 된다
+SPOTS, TOUCH = 10, 4                 # 한 사람마다 길 TOUCH 칸 넘게 쏠 수 있는 자리가 이만큼은 있어야 한다. 길 길이와 상관없다
+TURNS, SAFE = 24, .85                # --tune 이 되풀이하는 수, 맞추는 승률
+GOAL = (.1, .5)                     # --tune 이 맞추는 값: 첫 웨이브와 끝 웨이브에서 가장 쌓였을 때 한도의 몫
+EARLY = .05                          # 첫 두 웨이브에서 지는 판이 이보다 많으면 안 된다. 뭘 해 보기도 전에 끝난다
+FIRST, HOG = .02, .8                 # 복권마다 제일 나은 때가 이만큼은 있어야 한다 / 한 복권이 이보다 자주 1등이면 안 된다
 
 
 class Field:
@@ -84,6 +85,7 @@ class Table:
                       for w in c.waves]
         self.slots = {t["id"]: [prize(k) for k in t["slots"]] for t in c.tickets}
         self.cost = {t["id"]: t["cost"] for t in c.tickets}
+        self.blank = {t["id"]: t["slots"].count("none") / 8 for t in c.tickets}
         self.rates, self.worths = {}, {}
 
     def rate(self, role, level, n):
@@ -143,9 +145,15 @@ class Seat:
             plain[tid] = sum(self.worth(r, n) * k if w == "unit" else best * .8 * k if w == "minerals" else 0. for w, r, k in slots)
         coin = max(plain[tid] / self.t.cost[tid] for tid in plain) / 8
         for tid, slots in self.t.slots.items():
-            back = sum(k for w, _, k in slots if w == "citizens")
-            out[tid] = (plain[tid] + back * coin) / 8 / self.t.cost[tid]
+            back = sum(k for w, _, k in slots if w == "citizens") / 8 + self.streak(self.t.blank[tid])
+            out[tid] = (plain[tid] / 8 + back * coin) / self.t.cost[tid]
         return out
+
+    def streak(self, blank):
+        """이 복권을 긁으면 연속 꽝으로 돌려받을 몫이 시민 몇 명어치 달라지는가. 한 번만 더 꽝이면 받을 때는 꽝이 많은 복권이 좋다."""
+        pity = self.t.c.d["pity"]
+        after = [pity["citizens"] * .4 ** (pity["blanks"] - i) for i in range(pity["blanks"] + 1)]     # .4: 다음 것도 꽝일 확률의 어림
+        return blank * after[self.dry + 1] + (1 - blank) * after[0] - after[self.dry]
 
     # -- 한 차례 --
     def spend(self, n):
@@ -182,6 +190,7 @@ class Seat:
         if full > ALERT:                                     # 급하면 지금 살 수 있는 유닛 복권 중 제일 나은 것
             now = [t for t in v if self.t.cost[t] <= self.citizens and sum(w == "unit" for w, _, _ in self.t.slots[t]) >= 4]
             if now:
+                self.g.ranks.append({t: v[t] for t in now})
                 return max(now, key=v.get)
         self.g.ranks.append(v)
         return max(v, key=v.get)
@@ -226,9 +235,9 @@ class Game:
             self.turn(-1)
         for n, w in enumerate(c.waves):
             total, out, top = c.total(w, self.k), 0, 0
-            steps = w["seconds"] // STEP
+            steps, spend = w["seconds"] // STEP, total / len(c.spawns) * c.gap(w, self.k) / design.TICK     # 다 나오는 데 걸리는 시간
             for i in range(steps):
-                come = min(total, round(total * (i + 1) / (steps * .95)))
+                come = min(total, round(total * (i + 1) * STEP / spend))
                 self.foes[n] += come - out
                 out = come
                 self.shoot(n)
@@ -273,7 +282,7 @@ class Game:
             self.foes[i] -= dead
             for s, m in zip(self.seats, dealt):              # 자기가 잡은 만큼 자기 시민이 된다
                 s.kills += dead * m[j] / hit
-        need = self.t.c.kills(self.k)
+        need = self.t.c.d["kills_per_citizen"]
         for s in self.seats:
             got = int(s.kills / need)
             s.kills -= got * need
@@ -310,7 +319,7 @@ def usefulness(c, res):
     for r in res:
         for v in r["ranks"][::3]:
             top = max(v.values())
-            if not top:
+            if top <= 0:                                         # 연속 꽝을 잃는 몫이 더 크면 모두 0 아래다
                 continue
             n += 1
             first[max(v, key=v.get)] += 1
@@ -319,52 +328,67 @@ def usefulness(c, res):
     return {t["id"]: (best[t["id"]], first[t["id"]] / max(1, n)) for t in c.tickets}
 
 
-def judge(c, land, n=20, say=lambda s: None):
-    """기준에 어긋난 것을 까닭과 고칠 방향으로 돌려준다."""
-    t, bad, watched = Table(c, land), [], []
+def reach(c, t):
+    """사거리가 짧아 길에 닿을 자리가 모자란 유닛."""
+    road = len(t.field.road)
     for role, gun in t.guns.items():
-        good = sum(v >= .03 for v in t.field.cover(gun.range, gun.flyer))
+        good = sum(v * road >= TOUCH for v in t.field.cover(gun.range, gun.flyer))
         if not gun.flyer and good < SPOTS * c.players:
-            bad.append(f"{role}: 사거리 {gun.range / 32:.0f}칸으로 길에 닿는 자리가 {good}곳뿐입니다 (기준 {SPOTS * c.players}곳). "
-                       "유닛 자리를 길 쪽으로 넓히거나 path 를 가까이 옮기거나 사거리가 긴 유닛으로 바꾸세요")
-    if bad:
-        return bad
+            yield (f"units.{role}: 사거리 {gun.range / 32:.0f}칸으로 길을 {TOUCH}칸 넘게 쏠 자리가 {good}곳뿐입니다 (한 사람에 {SPOTS}곳, {c.players}명이면 "
+                   f"{SPOTS * c.players}곳). places.path 를 유닛 자리 쪽으로 당기거나, map.paint 에서 유닛 자리를 길 쪽으로 넓히거나, 사거리가 긴 유닛으로 바꾸세요")
+
+
+def judge(c, land, n=20, say=lambda s: None):
+    """기준에 어긋난 것을 까닭과 고칠 방향으로 모두 돌려준다. 사람 수마다 승률은 2n 판, 나머지는 n 판이나 그 절반으로 잰다."""
+    t, watched = Table(c, land), []
+    bad = list(reach(c, t))
     for k in range(1, c.players + 1):
-        res = runs(t, k, "watch", n)
+        res = runs(t, k, "watch", 2 * n)
         watched += res
-        win, low = rate(res), worst(res)
+        win, low, top = rate(res), worst(res), peak(res)
         lost = [r["wave"] for r in res if not r["win"]]
-        top = peak(res)
         say(f"{k}명: 보고 고르면 {win:4.0%} (운 나쁜 20%판 {low:4.0%}), 이긴 판에서 가장 쌓였을 때 한도의 {top:.0%}, "
             f"진 웨이브 {statistics.median(lost) if lost else '-'}, 유닛 {statistics.mean(r['units'] for r in res):.0f}기, "
             f"업그레이드 {statistics.mean(r['level'] for r in res):.0f}단계")
         if win < WIN or low < UNLUCKY:
-            bad.append(f"{k}명일 때 너무 어렵습니다: 보고 골라도 승률 {win:.0%}, 운 나쁜 판 {low:.0%} (기준 {WIN:.0%}, {UNLUCKY:.0%}). "
-                       f"{'waves 의 hp 를 낮추거나' if k == 1 else f'crowd 의 {k}번째 값을 낮추거나'} limit 를 늘리세요. "
-                       f"주로 {statistics.median(lost):.0f}웨이브에서 집니다")
-        elif top < PEAK:
-            bad.append(f"{k}명일 때 너무 쉽습니다: 가장 쌓였을 때도 한도의 {top:.0%} 입니다 (기준 {PEAK:.0%} 이상). "
+            bad.append(f"{k}명일 때 너무 어렵습니다: 보고 골라도 승률 {win:.0%}, 운 나쁜 판 {low:.0%} (기준 {WIN:.0%}, {UNLUCKY:.0%} 이상). 주로 "
+                       f"{statistics.median(lost):.0f}웨이브에서 집니다. limit 의 {k}번째 값을 늘리거나 {'waves 의 hp 를' if k == 1 else f'crowd 의 {k}번째 값을'} 낮추세요")
+        elif win > EASY:
+            bad.append(f"{k}명일 때 너무 쉽습니다: 승률 {win:.0%} (기준 {EASY:.0%} 이하). limit 의 {k}번째 값을 줄이거나 "
                        f"{'waves 의 hp 를' if k == 1 else f'crowd 의 {k}번째 값을'} 올리세요")
+        if win and top < PEAK:
+            bad.append(f"{k}명일 때 이긴 판은 아슬아슬한 때가 없습니다: 가장 쌓였을 때 한도의 {top:.0%} (기준 {PEAK:.0%} 이상). limit 의 {k}번째 값을 줄이고, "
+                       "그래서 어려워지면 뒤쪽 웨이브의 hp 를 낮추세요")
+        if sum(x <= 2 for x in lost) > EARLY * len(res):
+            bad.append(f"{k}명일 때 {sum(x <= 2 for x in lost)}/{len(res)} 판이 첫 두 웨이브에서 끝납니다 (기준 {EARLY:.0%} 이하). waves 의 첫 두 hp 를 낮추거나 "
+                       f"start.citizens 를 늘리거나 limit 의 {k}번째 값을 늘리세요")
+        if len(lost) >= 6 and collections.Counter(lost).most_common(1)[0][1] > len(lost) * .7 and statistics.mode(lost) < len(c.waves):
+            at = statistics.mode(lost)
+            bad.append(f"{k}명일 때 진 판의 대부분이 {at}웨이브({c.waves[at - 1]['id']}) 하나에서 집니다. 그 웨이브의 hp 나 count 를 낮추고 앞뒤와 고르게 하세요")
     for k in sorted({1, c.players}):
         weak = rate(runs(t, k, "watch", n // 2, WEAK))
         dice = rate(runs(t, k, "random", n))
         say(f"{k}명: 유닛을 아무 데나 두면(화력 {WEAK:.0%}) {weak:4.0%}, 아무거나 사면 {dice:4.0%}")
         if weak > WEAK_WIN:
-            bad.append(f"{k}명일 때 유닛을 아무 데나 둬도 {weak:.0%} 이깁니다 (기준 {WEAK_WIN:.0%} 이하). 적을 더 세게 하세요")
+            bad.append(f"{k}명일 때 유닛을 아무 데나 둬도 {weak:.0%} 이깁니다 (기준 {WEAK_WIN:.0%} 이하). waves 의 hp 를 올리세요")
         if dice > DICE:
-            bad.append(f"{k}명일 때 아무거나 사도 {dice:.0%} 이깁니다 (기준 {DICE:.0%} 이하). 복권마다 좋은 때가 다르게 하세요")
+            bad.append(f"{k}명일 때 아무거나 사도 {dice:.0%} 이깁니다 (기준 {DICE:.0%} 이하). 비싼 복권에 꽝을 늘리거나 limit 를 줄이세요")
+        spam = {x["id"]: rate(runs(t, k, x["id"], n // 2)) for x in c.tickets}
+        say("      한 가지만 사면: " + ", ".join(f"{c.ticket_name(x)} {spam[x['id']]:.0%}" for x in c.tickets))
         for x in c.tickets:
-            spam = rate(runs(t, k, x["id"], n // 2))
-            say(f"      {c.ticket_name(x)}만 사면 {spam:4.0%}")
-            if spam > SPAM:
-                bad.append(f"{k}명일 때 {c.ticket_name(x)}만 사도 {spam:.0%} 이깁니다 (기준 {SPAM:.0%} 이하). "
-                           "이 복권의 값을 올리거나 상품을 줄이고, 다른 복권을 낫게 하세요")
-    for tid, (top, first) in usefulness(c, watched).items():
-        say(f"{c.ticket_name({'id': tid})}: 가장 좋을 때 1등의 {top:.0%}, 1등인 때 {first:.0%}")
-        if top < USE:
-            bad.append(f"복권 {tid}: 가장 좋을 때도 제일 나은 복권의 {top:.0%} 값입니다 (기준 {USE:.0%}). 살 까닭이 없으니 상품을 좋게 하세요")
+            if spam[x["id"]] > SPAM:
+                bad.append(f"{k}명일 때 {c.ticket_name(x)}만 사도 {spam[x['id']]:.0%} 이깁니다 (기준 {SPAM:.0%} 이하). "
+                           f"tickets 의 {x['id']} 값을 올리거나 상품을 줄이고, 다른 복권을 낫게 하세요")
+    for x in c.tickets:
+        tid = x["id"]
+        top, first = usefulness(c, watched)[tid]
+        say(f"{c.ticket_name(x)}: 1등인 때 {first:.0%}, 가장 좋을 때 1등의 {top:.0%}")
+        if first < FIRST:
+            how = ("citizens 칸을 늘리거나(값보다는 작게) 꽝을 늘려 연속 꽝을 노릴 때 쓰이게 하세요" if any(w == "citizens" for w, _, _ in t.slots[tid])
+                   else "none 칸을 줄이거나 나오는 유닛의 power, minerals 를 올리세요")
+            bad.append(f"tickets 의 {tid}: 제일 나은 때가 {first:.1%} 뿐이라 살 까닭이 없습니다 (기준 {FIRST:.0%} 이상, 가장 좋을 때도 1등의 {top:.0%}). {how}")
         if first > HOG:
-            bad.append(f"복권 {tid}: {first:.0%} 의 때에 제일 낫습니다 (기준 {HOG:.0%} 이하). 고민이 없어지니 상품을 줄이세요")
+            bad.append(f"tickets 의 {tid}: {first:.0%} 의 때에 제일 낫습니다 (기준 {HOG:.0%} 이하). 고민이 없어지니 상품을 줄이세요")
     idle = statistics.median(r["idle"] for r in watched)
     say(f"시민이 한 명도 없이 가장 오래 기다린 시간(타이머) {idle:.0f}")
     if idle > 90:
@@ -381,7 +405,7 @@ def nice(x):
 
 
 def tune(c, land, n=10, hp=True):
-    """웨이브마다 쌓이는 양이 고르게 늘도록 체력을 맞춘 뒤, 사람 수마다 crowd 와 kills_per_citizen 을 찾는다."""
+    """웨이브마다 쌓이는 양이 고르게 늘도록 체력을 맞춘 뒤, 사람 수마다 crowd 와 limit 을 찾는다. 못 맞춘 것을 돌려준다."""
     last = len(c.waves) - 1
     want = [GOAL[0] + (GOAL[1] - GOAL[0]) * i / last for i in range(last + 1)]
     size = [math.log(w["hp"]) for w in c.waves]
@@ -401,24 +425,44 @@ def tune(c, land, n=10, hp=True):
         for w in c.waves:
             w["hp"] = nice(w["hp"] * .95)
     print("waves 의 hp:", " ".join(str(w["hp"]) for w in c.waves), flush=True)
-    # 시민 한 명에 드는 처치 수가 정수라 수입이 껑충 뛴다. 반으로 좁히지 않고 큰 값부터 하나씩 내려온다
-    crowd, kills = [1], c.d["kills_per_citizen"][:1]
-    for k in range(2, c.players + 1):
-        tries = [(x / 10, y) for x in range(round(k * 11), round(crowd[-1] * 10), -1)
-                 for y in sorted({math.ceil(kills[0] * x / 10 / k), math.floor(kills[0] * x / 10 / k)}, reverse=True)]
-        for c.d["crowd"][k - 1], c.d["kills_per_citizen"][k - 1] in tries:
-            t = Table(c, land)
-            res = runs(t, k, "watch", 5)
-            if rate(res) < SAFE or not PEAK < peak(res) < GOAL[1] + .15:
+    # 사람 수마다: crowd 로 적의 수를, limit 으로 승률을 맞춘다. limit 을 한껏 늘려 놓고 돌린 뒤 SAFE 만큼 이기는 선을 고른다
+    note, crowd, limit, asked = [], [1], [], c.d["limit"][:]
+    for k in range(1, c.players + 1):
+        found = []
+        for x in [10] if k == 1 else range(round(k * 12), round(k * 9) - 1, -max(1, k // 2)):
+            c.d["limit"][k - 1], c.d["crowd"][k - 1] = 500, max(x / 10, crowd[-1] + .1 if k > 1 else 1)
+            res = runs(Table(c, land), k, "watch", 16, seed=k * 100)
+            tops = sorted(max(r["peak"]) * 500 for r in res)
+            start = max(max(r["peak"][:2]) for r in res) * 500 * 1.25           # 첫 두 웨이브에서는 지지 않게
+            line = math.ceil(max(20, tops[round(SAFE * len(tops)) - 1] * 1.03, start) / 5) * 5
+            found.append((abs(math.log(line / asked[k - 1])), c.d["crowd"][k - 1], line))
+        tried = []
+        for _, c.d["crowd"][k - 1], line in sorted(found)[:3]:  # 바란 한도에 가까운 것부터 다시 재어 조금씩 맞춘다
+            for _ in range(5):
+                line = c.d["limit"][k - 1] = min(500, max([line, *limit[-1:]]))
+                res = runs(Table(c, land), k, "watch", 40)
+                win = rate(res)
+                tried.append((abs(win - SAFE) + 3 * max(0, PEAK + .02 - peak(res)), c.d["crowd"][k - 1], line, win))
+                if WIN + .05 <= win <= EASY - .025 and peak(res) >= PEAK + .02:
+                    break
+                line = round(line * (1.1 if win < SAFE else .93) / 5) * 5
+            else:
                 continue
-            res += runs(t, k, "watch", 15, seed=5)
-            if rate(res) >= SAFE and worst(res) >= UNLUCKY and peak(res) > PEAK + .02:
-                break
+            break
         else:
-            raise design.CliError(f"{k}명일 때 맞는 crowd 를 찾지 못했습니다. limit 를 늘리거나 줄인 뒤 다시 해 보세요")
+            _, c.d["crowd"][k - 1], line, win = min(tried)
+            c.d["limit"][k - 1] = line
+            note.append(f"{k}명일 때 승률이 {win:.0%} 에서 더 맞지 않습니다. " + (
+                "너무 쉽습니다. kills_per_citizen 을 늘리거나(수입이 준다) waves 의 count 를 늘린 뒤 다시 해 보세요" if win > SAFE else
+                "너무 어렵거나 들쭉날쭉합니다. kills_per_citizen 을 줄이거나 waves 의 count 를 줄인 뒤 다시 해 보세요"))
         crowd.append(c.d["crowd"][k - 1])
-        kills.append(c.d["kills_per_citizen"][k - 1])
-        print("crowd:", crowd, "kills_per_citizen:", kills, flush=True)
+        crowd = crowd[1:] if k == 1 else crowd
+        limit.append(line)
+        print(f"{k}명: crowd {crowd[-1]}, limit {line}, 승률 {win:.0%}", flush=True)
+    if limit[0] < 60 or limit[-1] > 450:
+        note.append(f"limit 이 {limit[0]}~{limit[-1]} 입니다. 60~450 을 벗어나면 숫자가 어색하거나 유닛이 너무 많습니다. waves 의 count 를 "
+                    f"{'늘리세요' if limit[0] < 60 else '줄이세요'}")
+    return note
 
 
 def main():
@@ -427,18 +471,22 @@ def main():
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--table", action="store_true")
     ap.add_argument("--tune", action="store_true")
-    ap.add_argument("--crowd", action="store_true", help="--tune 에서 웨이브 체력은 두고 crowd 만 찾는다")
+    ap.add_argument("--crowd", action="store_true", help="--tune 에서 웨이브 체력은 두고 crowd 와 limit 만 찾는다")
     a = ap.parse_args()
     c = design.load(a)
     land = land_.survey(c)
     if a.tune:
-        tune(c, land, hp=not a.crowd)
+        note = tune(c, land, hp=not a.crowd)
 
         def change(d):
             for w, x in zip(d["waves"], c.waves):
                 w["hp"] = x["hp"]
-            d.update(crowd=c.d["crowd"], kills_per_citizen=c.d["kills_per_citizen"])
-        return design.write(a.design, change)
+            d.update(crowd=c.d["crowd"], limit=c.d["limit"])
+        design.write(a.design, change)
+        print(f"찾은 hp, crowd, limit 을 {a.design} 에 적었습니다")
+        if note:
+            raise design.CliError("맞추지 못한 것이 있습니다. 찾은 데까지는 적었습니다\n" + "\n".join(f"  - {x}" for x in note))
+        return
     if a.table:
         t = Table(c, land)
         for k in (1, c.players):

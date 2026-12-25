@@ -2,7 +2,9 @@
 """설계에 적힌 도형으로 지형을 칠하고, 길이 이어지고 막을 곳이 막혔는지 잰다.
 
     python3 land.py --design 설계.json                 # 지형만 만들어 검사
-    python3 land.py --design 설계.json --doodads 24    # 놓을 수 있는 두대드를 찾아 설계에 넣을 줄을 찍는다
+    python3 land.py --design 설계.json --show          # 구역을 글자 지도로
+    python3 land.py --design 설계.json --map 지형.scx   # 걸려도 지형만 담은 맵을 남긴다
+    python3 land.py --design 설계.json --doodads 24    # 놓을 수 있는 두대드를 찾아 설계에 적는다
 
 좌표는 타일이다(두대드만 가운데 픽셀). 걷기는 미니타일(타일의 4분의 1)로 잰다.
 """
@@ -133,6 +135,50 @@ class Land:
                  for x in range(round(box[0] * 4), round(box[2] * 4))]
         return sum(cells) / max(1, len(cells))
 
+    def narrow(self, a, b):
+        """a 에서 b 로 가는 가장 넓은 길에서 제일 좁은 곳 (x, y, 폭). 이어지면 안 될 때 어디를 끊을지 알려 준다."""
+        part, w, h = self.at(*a), self.w * 4, self.h * 4
+        room, todo = [[0] * w for _ in range(h)], collections.deque()
+        for y in range(h):
+            for x in range(w):
+                if self.part[y][x] != part:
+                    todo.append((x, y))
+                elif x in (0, w - 1) or y in (0, h - 1):
+                    room[y][x] = 1
+                    todo.append((x, y))
+        while todo:                                            # 벽까지의 거리
+            x, y = todo.popleft()
+            for i, j in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= i < w and 0 <= j < h and self.part[j][i] == part and not room[j][i]:
+                    room[j][i] = room[y][x] + 1
+                    todo.append((i, j))
+        start, goal = ((int(p[0] * 4), int(p[1] * 4)) for p in (a, b))
+
+        def spread(seeds, least, stop=None):
+            """room 이 least 이상인 칸만 밟아 닿는 곳. 칸 → 어디서 왔는지."""
+            came, todo = dict.fromkeys(seeds), collections.deque(seeds)
+            while todo:
+                x, y = todo.popleft()
+                if (x, y) == stop:
+                    break
+                for at in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= at[0] < w and 0 <= at[1] < h and at not in came and room[at[1]][at[0]] >= least:
+                        came[at] = x, y
+                        todo.append(at)
+            return came
+        lo, hi = 1, min(room[start[1]][start[0]], room[goal[1]][goal[0]]) + 1
+        while hi - lo > 1:                                     # 두 곳이 아직 이어지는 가장 넓은 폭
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if goal in spread([start], mid) else (lo, mid)
+        near = spread([start], lo + 1) if room[start[1]][start[0]] > lo else {start: None}
+        back, way = spread(list(near), lo, goal), [goal]        # 넓은 쪽을 벗어난 뒤 다시 넓어질 때까지가 이음새다
+        while back.get(way[-1]):
+            way.append(back[way[-1]])
+        way = way[::-1][1:] or [goal]
+        seam = way[:next((i for i, (x, y) in enumerate(way) if i and room[y][x] > lo), len(way))]
+        x, y = seam[len(seam) // 2]
+        return x / 4, y / 4, lo / 2
+
     def stand(self, part):
         """유닛이 설 수 있는 타일(둘레 반 칸까지 트인 곳)의 가운데."""
         return [(x + .5, y + .5) for y in range(self.h) for x in range(self.w)
@@ -163,8 +209,18 @@ def measure(c, cli):
 
 
 def parts(c, land):
-    """(적의 길, 당첨 유닛 자리, 복권방) 덩어리 번호."""
-    return land.at(*c.places["path"][0]), land.at(*c.places["drops"][0]), land.at(*c.places["homes"][0])
+    """(적의 길, 당첨 유닛 자리, 복권방) 덩어리 번호. 자리 하나를 잘못 찍어도 나머지를 잴 수 있게 가장 많은 쪽을 고른다."""
+    def most(spots):
+        hit = collections.Counter(filter(None, (land.at(*at) for at in spots)))
+        return hit.most_common(1)[0][0] if hit else 0
+    return most(c.places["path"]), most(c.places["drops"]), most(c.places["homes"])
+
+
+def playable(c, land):
+    """길·유닛 자리·복권방이 따로 있고 자리의 수가 맞아 난이도를 잴 수 있는가."""
+    n, pl = c.players, c.places
+    return (len(pl["path"]) >= 4 and len(pl["homes"]) == n and len(pl["drops"]) in (1, n) and all(s["to"] < len(pl["path"]) for s in c.spawns)
+            and 0 not in (found := set(parts(c, land))) and len(found) == 3)
 
 
 def problems(c, land):
@@ -173,32 +229,40 @@ def problems(c, land):
     if len(pl["path"]) < 4:
         yield "places.path: 자리가 4곳은 되어야 한 바퀴 돕니다"
         return
+    short = False
     for key, want in (("homes", (n,)), ("drops", (1, n)), ("yards", (n,))):
         if len(pl[key]) not in want:
-            yield f"places.{key}: {' 또는 '.join(map(str, want))}곳이어야 합니다"
-            return
+            yield f"places.{key}: {' 또는 '.join(map(str, want))}곳이어야 합니다 (지금 {len(pl[key])}곳)"
+            short = True
+    if short:
+        return
     road, arena, shop = parts(c, land)
-    for part, what in ((road, "path 첫 자리"), (arena, "drops 첫 자리"), (shop, "homes 첫 자리")):
+    for part, key in ((road, "path"), (arena, "drops"), (shop, "homes")):
         if not part:
-            yield f"places: {what}가 걸을 수 없는 곳입니다"
+            yield f"places.{key}: 모두 걸을 수 없는 곳에 있습니다. 자리를 옮기거나 그 아래 지형을 넓히세요"
     if not (road and arena and shop):
         return
-    if len({road, arena, shop}) < 3:
-        yield "지형: 적의 길, 유닛 자리, 복권방이 걸어서 서로 이어집니다. 절벽이나 물, 빈 곳으로 끊으세요"
-        return
+    spots = {name: next(at for at in pl[key] if land.at(*at) == part)
+             for name, key, part in (("적의 길", "path", road), ("유닛 자리", "drops", arena), ("복권방", "homes", shop))}
+    joined = [(a, b) for i, a in enumerate(spots) for b in list(spots)[i + 1:] if land.at(*spots[a]) == land.at(*spots[b])]
+    for a, b in joined:
+        x, y, wide = land.narrow(spots[a], spots[b])
+        yield (f"지형: {a} / {b} - 걸어서 서로 이어집니다. 가장 좁은 이음새가 ({x:.0f}, {y:.0f}) 언저리, 폭 {wide:.1f}칸입니다. "
+               "거기 map.paint 를 물·빈 곳·절벽으로 끊거나, 두 도형을 6칸 넘게 떼세요")
     boxes = c.boxes()
     if any(b[0] < 0 or b[1] < 0 or b[2] > c.w or b[3] > c.h for b in boxes.values()):
         yield "places: 맵 밖으로 나가는 자리가 있습니다: " + ", ".join(
             k for k, b in boxes.items() if b[0] < 0 or b[1] < 0 or b[2] > c.w or b[3] > c.h)
-        return
     for i, at in enumerate(pl["path"]):
         if land.at(*at) != road:
             yield f"path {i}번 {at}: 길에서 끊긴 자리입니다"
         nxt = pl["path"][(i + 1) % len(pl["path"])]
         steps = max(1, int(math.dist(at, nxt) * 2))
-        off = sum(land.at(at[0] + (nxt[0] - at[0]) * k / steps, at[1] + (nxt[1] - at[1]) * k / steps) != road for k in range(steps + 1))
-        if off > steps * .15:
-            yield f"path {i}→{(i + 1) % len(pl['path'])}: 곧장 가면 {off / (steps + 1):.0%} 가 길 밖입니다. 굽는 곳에 자리를 더 넣으세요"
+        line = [(at[0] + (nxt[0] - at[0]) * k / steps, at[1] + (nxt[1] - at[1]) * k / steps) for k in range(steps + 1)]
+        out = [p for p in line if land.at(*p) != road]
+        if len(out) > steps * .15:
+            yield (f"path {i}→{(i + 1) % len(pl['path'])}: 곧장 가면 ({out[0][0]:.0f}, {out[0][1]:.0f}) 부터 ({out[-1][0]:.0f}, {out[-1][1]:.0f}) 까지 "
+                   f"{len(out) / (steps + 1):.0%} 가 길 밖입니다. 굽는 곳에 자리를 더 넣거나, 길이 끊겼으면 width 를 늘리세요(세로 띠는 5.6 이상, 길은 7 이상)")
         mine = boxes[f"way {i}"]
         for j in range(i):
             b = boxes[f"way {j}"]
@@ -231,7 +295,7 @@ def problems(c, land):
         yield f"지형: 유닛 자리가 {room:.0f}칸입니다. {n}명이면 {40 * n}칸은 있어야 후반 유닛이 다 섭니다"
     if floor < 15 * n + 12 * len(c.tickets):
         yield f"지형: 복권방이 {floor:.0f}칸입니다. {15 * n + 12 * len(c.tickets)}칸은 있어야 시민이 끼지 않습니다"
-    for p in range(1, n + 1):
+    for p in range(1, 1 if c.broken() else n + 1):
         for b, x, y in c.yard_spots(p):
             if not (2 <= x <= c.w - 2 and 1.5 <= y <= c.h - 1.5) or land.at(x, y) in (0, road, arena, shop):
                 yield f"yards {p}번: {b} 자리 ({x}, {y}) 가 걷는 땅이 아니거나 길·유닛 자리·복권방 안입니다"
@@ -247,6 +311,31 @@ def problems(c, land):
         yield "지형: 테두리가 자로 그은 네모뿐입니다. wobble 을 주거나 둥근 도형을 섞으세요"
     if len(c.map.get("doodads", [])) < c.w * c.h // 512:
         yield f"map.doodads: {c.w * c.h // 512}개 이상 있어야 벌판으로 보이지 않습니다. `land.py --doodads` 로 뽑으세요"
+
+
+def sketch(c, land):
+    """구역을 글자로 그린 지도. 한 글자가 한 타일이다(가로 128 이 넘으면 두 타일)."""
+    road, arena, shop = parts(c, land)
+    step, pl = 2 if c.w > 128 else 1, c.places
+    marks = {}
+    for p in range(1, 1 if c.broken() else c.players + 1):
+        for _, x, y in c.yard_spots(p):
+            marks.update({(i, j): "U" for i in range(int(x - 2), int(x + 2)) for j in range(int(y - 1.5), int(y + 1.5))})
+    for ch, spots in (("D", pl["drops"]), ("H", pl["homes"]), ("B", [t["at"] for t in c.tickets]), ("S", [s["at"] for s in pl["spawns"]])):
+        marks.update({(int(x), int(y)): ch for x, y in spots})
+    marks.update({(int(x), int(y)): str(i % 10) for i, (x, y) in enumerate(pl["path"])})
+    out = ["# 길  O 유닛 자리  $ 복권방  . 그 밖의 걷는 땅  빈칸 못 걷는 곳", "숫자 path  S 굴  D drops  H homes  B 비콘  U 업그레이드 건물"]
+    if len({road, arena, shop}) < 3:
+        out.append("(이어진 구역은 앞의 글자로 나옵니다)")
+    out.append("    " + "".join(f"{x:<10d}" for x in range(0, c.w, 10 * step)))
+    for y in range(0, c.h, step):
+        row = ""
+        for x in range(0, c.w, step):
+            got = next((marks[i, j] for j in range(y, y + step) for i in range(x, x + step) if (i, j) in marks), None)
+            part = land.at(x + step / 2, y + step / 2)
+            row += got or (" " if not part else "#" if part == road else "O" if part == arena else "$" if part == shop else ".")
+        out.append(f"{y:3d} {row}".rstrip())
+    return "\n".join(out)
 
 
 # --- 두대드 자리 찾기 ---
@@ -291,8 +380,13 @@ def main():
     design.add_options(ap)
     ap.add_argument("--doodads", type=int, metavar="개수", help="놀이에 쓰지 않는 땅에 놓을 두대드를 골라 설계 파일에 적는다")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--show", action="store_true", help="구역을 글자 지도로 보여 준다. 어디가 이어지고 끊겼는지 볼 때 쓴다")
+    ap.add_argument("--map", metavar="지형.scx", help="검사에 걸려도 지형만 담은 맵을 남긴다. splash-cli render 로 그려 볼 때 쓴다")
     a = ap.parse_args()
-    c = design.load(a)
+    c = design.load(a, strict=False)
+    if a.map:
+        base(c, a.map)
+        print(f"{a.map}: 지형만 있는 맵입니다. 놀 수 없습니다")
     if a.doodads:
         found = suggest(c, a.doodads, a.seed)
         design.write(a.design, lambda d: d["map"].update(doodads=found))
@@ -300,7 +394,11 @@ def main():
     land = survey(c)
     road, arena, shop = parts(c, land)
     print(f"길 {land.size.get(road, 0):.0f}칸, 유닛 자리 {land.size.get(arena, 0):.0f}칸, 복권방 {land.size.get(shop, 0):.0f}칸")
-    bad = list(problems(c, land))
+    if a.show:
+        print(sketch(c, land))
+    if not c.broken():
+        print(c.yard_note())
+    bad = [f"(값) {b}" for b in c.bad] + list(problems(c, land))
     print("\n".join(f"  - {b}" for b in bad) or "지형 검사 통과")
     raise SystemExit(bool(bad))
 

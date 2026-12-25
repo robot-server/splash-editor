@@ -87,7 +87,7 @@ def _setup(c):
         yield trig(people, [_seated(k)], [put(ME, V_PAY, "Set To", c.d["start"]["citizens"]),
                                           f'Leader Board Control At Location("{c.say("leaderboard", limit=c.d["limit"][k - 1])}", "Men", "Anywhere")',
                                           "Leaderboard Computer Players(enabled)",
-                                          *(f'Display Text Message(Always Display, "{c.text(s, kills=c.kills(k))}")' for s in c.theme["messages"]["start"])],
+                                          *(f'Display Text Message(Always Display, "{c.text(s, kills=c.d["kills_per_citizen"])}")' for s in c.theme["messages"]["start"])],
                    once=True)
     if "Zerg Hive" in c.yard():                 # 하이브가 라바를 낳는다. 뽑을 것이 없으니 치운다
         yield trig(people, [f'Bring("{ME}", "Zerg Larva", "yard", At least, 1)'],
@@ -101,7 +101,7 @@ def _waves(c):
         yield trig(ENEMY, [deaths(SYSTEM, V_ROUND, "Exactly", n - 1), "Countdown Timer(At most, 0)"],
                    [put(SYSTEM, V_ROUND, "Set To", n), f"Set Countdown Timer(Set To, {w['seconds']})", put(ENEMY, V_GAP, "Set To", 0)], once=True)
         opened = deaths(SYSTEM, V_ROUND, "Exactly", n)
-        note = [_show(c, "wave_last" if n == last else "wave", n=n, name=c.name(w["id"]))]
+        note = [_show(c, "wave_last" if n == last else "wave", n=n, name=c.name(w["id"]), clock=c.clock(w))]
         if n < last:
             note.append(_show(c, "next", name=c.name(c.waves[n]["id"])))
         yield trig(people, [opened], [*note, play("alarm")], once=True)
@@ -155,9 +155,8 @@ def _income(c):
     people = humans(c)
     yield trig(people, [f'Score("{ME}", Kills, At least, 1)'],
                [f'Set Score("{ME}", Set To, 0, Kills)', f'Set Resources("{ME}", Add, 1, gas)'])
-    for k in range(1, c.players + 1):
-        yield trig(people, [_seated(k), f'Accumulate("{ME}", At least, {c.kills(k)}, gas)'],
-                   [f'Set Resources("{ME}", Subtract, {c.kills(k)}, gas)', put(ME, V_PAY, "Add", 1)])
+    need = c.d["kills_per_citizen"]
+    yield trig(people, [f'Accumulate("{ME}", At least, {need}, gas)'], [f'Set Resources("{ME}", Subtract, {need}, gas)', put(ME, V_PAY, "Add", 1)])
     # 여럿이면 센 유닛을 먼저 뽑은 사람이 적을 다 잡는다. 시민도 수입도 없는 사람이 구경만 하지 않게 한다
     none = f'Bring("{ME}", "{c.unit("citizen")}", "Anywhere", Exactly, 0)'
     yield trig(people, [none], [put(ME, V_POOR, "Add", 1)])
