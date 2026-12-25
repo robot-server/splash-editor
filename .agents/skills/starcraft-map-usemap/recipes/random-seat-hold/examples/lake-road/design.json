@@ -51,7 +51,7 @@
   "phoenix": {"id": 77, "hp": 180, "shields": 80, "armor": 2, "hit": 18},
   "archon": {"id": 68, "hp": 40, "shields": 350, "armor": 0, "hit": 30},
   "duke": {"id": 23, "hp": 220, "armor": 1, "hit": 45},
-  "goliath": {"id": 17, "name": "골리앗", "hp": 180, "armor": 2, "hit": 18},
+  "goliath": {"id": 17, "name": "골리앗", "hp": 150, "armor": 2, "hit": 17},
   "lurker": {"id": 103, "hp": 125, "armor": 1, "hit": 15},
   "torr": {"id": 48, "hp": 600, "armor": 3, "hit": 40}
  },
