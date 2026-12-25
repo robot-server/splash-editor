@@ -1,0 +1,28 @@
+{
+ "_설명": "테란 쪽 유닛이 어디서 나오고 무엇이 있어야 하는지(게임 규칙). 값은 여기 없고 설계의 kit 에 적는다. slot 은 앞에 서는 차례(작을수록 앞), focus 는 모의에서 먼저 노리는 적",
+ "fighters": {
+  "Terran Marine":  {"label": "마린", "maker": "Terran Barracks", "needs": [], "slot": 1, "focus": "떼"},
+  "Terran Firebat": {"label": "파이어뱃", "maker": "Terran Barracks", "needs": ["Terran Academy"], "slot": 0, "focus": "떼"},
+  "Terran Vulture": {"label": "벌처", "maker": "Terran Factory", "needs": [], "slot": 1, "focus": "떼"},
+  "Terran Goliath": {"label": "골리앗", "maker": "Terran Factory", "needs": ["Terran Armory"], "slot": 0, "focus": "대장"},
+  "Terran Siege Tank (Tank Mode)": {"label": "시즈탱크", "maker": "Terran Factory", "needs": ["Terran Machine Shop"], "slot": 2, "focus": "떼"}
+ },
+ "support": {
+  "Terran Medic": {"label": "메딕", "maker": "Terran Barracks", "needs": ["Terran Academy"]}
+ },
+ "techs": {
+  "0":  {"label": "스팀팩", "for": ["Terran Marine", "Terran Firebat"], "needs": ["Terran Academy"]},
+  "3":  {"label": "스파이더 마인", "for": ["Terran Vulture"], "needs": []},
+  "5":  {"label": "시즈모드", "for": ["Terran Siege Tank (Tank Mode)"], "needs": []},
+  "34": {"label": "치료", "for": ["Terran Medic"], "needs": []}
+ },
+ "upgrades": {
+  "7":  {"label": "보병 공격", "at": "Terran Engineering Bay", "for": ["Terran Marine", "Terran Firebat"], "most": 3},
+  "0":  {"label": "보병 방어", "at": "Terran Engineering Bay", "for": ["Terran Marine", "Terran Firebat"], "most": 3},
+  "8":  {"label": "메카닉 공격", "at": "Terran Armory", "for": ["Terran Vulture", "Terran Goliath", "Terran Siege Tank (Tank Mode)"], "most": 3},
+  "1":  {"label": "메카닉 방어", "at": "Terran Armory", "for": ["Terran Vulture", "Terran Goliath", "Terran Siege Tank (Tank Mode)"], "most": 3},
+  "16": {"label": "마린 사거리", "at": "Terran Academy", "for": ["Terran Marine"], "most": 1},
+  "17": {"label": "벌처 속업", "at": "Terran Machine Shop", "for": ["Terran Vulture"], "most": 1},
+  "54": {"label": "골리앗 대공 사거리", "at": "Terran Machine Shop", "for": ["Terran Goliath"], "most": 1, "needs": ["Terran Armory"], "air": true}
+ }
+}

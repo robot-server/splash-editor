@@ -1,66 +1,56 @@
-"""부대 수를 웨이브로 나누고, 적 유닛의 능력치를 정한다. 맵과 모의가 함께 쓴다."""
-import math
+"""단계 목록을 무리로 펴고, 적 유닛의 능력치를 정한다. 맵과 모의가 함께 쓴다."""
 
 HORDE_SIZE = 12
 FRAMES = 1000 / 42          # Fastest 1초의 프레임 수
 
 
-def wave_sizes(hordes, rules):
-    """웨이브마다 한 산길에 오는 부대 수. 합이 정확히 hordes 다.
+def wave_list(stages, hordes):
+    """단계 목록 → 무리 목록. 한 줄에 오는 부대 수의 합이 정확히 hordes 다.
 
-    조금씩 늘다가 crest_every 번째마다 고비가 오고, 그 다음은 숨을 고르게 줄어든다.
+    size 는 [첫 무리, 마지막 무리] 의 크기 비율이다. 부대 수를 바꿔도 단계의 흐름은 그대로다.
     """
-    scale = hordes / rules["hordes"]
-    average = min(6.5, max(1.8, rules["wave_average"] * scale ** .5))   # 길게 할수록 한 번에 많이 온다
-    growth = rules["growth"] * scale ** .4
-    count = max(5, round(hordes / average))
-    every = rules["crest_every"]
-    weight = []
-    for i in range(1, count + 1):
-        w = 1 + growth * ((i - 1) / (count - 1)) ** rules["growth_power"]
-        weight.append(w * (1.5 if i % every == 0 else .7 if i % every == 1 and i > 1 else 1))
-    total, sizes, used, acc = sum(weight), [], 0, 0.0
-    for w in weight:
-        acc += w * hordes / total
-        size = max(1, round(acc) - used)
-        sizes.append(size)
-        used += size
-    sizes[-1] += hordes - used
-    if min(sizes) < 1:
-        raise ValueError(f"부대 수 {hordes} 는 너무 적습니다.")
-    return sizes
+    rows = []
+    for s, stage in enumerate(stages):
+        first, last = stage["size"]
+        n = stage["waves"]
+        for i in range(n):
+            rows.append({"stage": s, "first": i == 0, "weight": first + (last - first) * i / max(1, n - 1),
+                         "boss": stage.get("boss", 0), "escort": stage.get("escort", 0)})
+    total, used, acc = sum(r["weight"] for r in rows), 0, 0.0
+    for r in rows:
+        acc += r["weight"] * hordes / total
+        r["size"] = max(1, round(acc) - used)
+        used += r["size"]
+    rows[-1]["size"] += hordes - used
+    if min(r["size"] for r in rows) < 1:
+        raise ValueError(f"부대 수 {hordes} 는 무리 {len(rows)}번에 나누기에 너무 적습니다.")
+    return rows
 
 
-def is_crest(number, count, rules):
-    """number 번째(1부터) 웨이브가 고비인가. 마지막은 언제나 고비다."""
-    return number % rules["crest_every"] == 0 or number == count
+def caps(stages, rows):
+    """단계마다 한 줄에 이만큼 남으면 다음 무리가 온다. next_when 은 그 단계 무리 크기에 대한 비율이다."""
+    out = []
+    for s, stage in enumerate(stages):
+        mine = [r["size"] * HORDE_SIZE for r in rows if r["stage"] == s]
+        out.append(round(stage["next_when"] * sum(mine) / len(mine)))
+    return out
 
 
-def weapon_of(stats, unit):
-    """유닛이 땅을 때리는 무기의 (번호, 사거리, 쿨다운, 타격 수, 피해 형식, 튀는 범위)."""
-    s = stats[str(unit)]
-    if s["ground_weapon"] == 130 and s["subunit1"] != 228:
+def weapon_of(stats, unit, air=False):
+    """유닛이 땅(또는 하늘)을 때리는 무기의 (번호, 사거리, 쿨다운, 타격 수, 피해 형식, 튀는 범위)."""
+    key, s = "air" if air else "ground", stats[str(unit)]
+    if s[key + "_weapon"] == 130 and s["subunit1"] != 228:
         s = stats[str(s["subunit1"])]
-    return (s["ground_weapon"], s["ground_range"], s["ground_cooldown"],
-            s["ground_hits"] * s["ground_dmg_factor"], s["ground_dmg_type"], s["splash_outer"])
+    # unit-stats 에는 하늘 공격의 주기가 없다. 이 레시피가 쓰는 유닛은 땅 공격과 주기가 같다
+    return (s[key + "_weapon"], s[key + "_range"], s["ground_cooldown"], s[key + "_hits"] * s[key + "_dmg_factor"],
+            s[key + "_dmg_type"], s["splash_outer"])
 
 
-def enemy_stats(stats, unit, role):
+def enemy_stats(stats, unit, role, strength=1.0):
     """역할의 세기(체력, 초당 피해)를 고른 유닛에 옮긴다: 체력과 한 번 타격의 피해.
 
-    멀리서 쏘는 유닛은 뒤에 선 것까지 한꺼번에 때리므로 사거리만큼 초당 피해를 낮춘다.
+    사거리·속도·공격 주기는 유닛 것을 그대로 쓰므로, 나머지 차이는 strength 를 모의로 맞춰 메운다.
     """
-    _weapon, reach, cooldown, hits, _kind, splash = weapon_of(stats, unit)
-    dps = role["dps"] / (1 + max(0, reach - 32) / 64) / (1.6 if splash else 1)
-    if stats[str(unit)]["flyer"]:
-        dps *= .7          # 질럿과 리버가 때리지 못한다
-    damage = max(1, round(dps * cooldown / FRAMES / hits))
-    hp = role["hp"] * (.85 if reach > 64 else 1) * (.6 if stats[str(unit)]["flyer"] else 1)
-    return {"hp": max(1, round(hp)), "damage": damage, "armor": role["armor"]}
-
-
-def length(sizes, rules):
-    """한 판의 길이(초). 마지막 무리를 잡는 시간은 40초로 본다."""
-    waits = [rules["crest_wait" if is_crest(i, len(sizes), rules) else "wave_wait"]
-             for i in range(1, len(sizes))]
-    return rules["first_wait"] + sum(waits) + 40
+    _weapon, _reach, cooldown, hits, _kind, _splash = weapon_of(stats, unit)
+    damage = max(1, round(role["dps"] * strength ** .6 * cooldown / FRAMES / hits))
+    return {"hp": max(1, round(role["hp"] * strength ** .6)), "damage": damage, "armor": role["armor"]}

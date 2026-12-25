@@ -1,8 +1,0 @@
-{
- "_설명": "상점 목록. 한 줄을 더하면 비콘이 하나 는다(여섯 개까지). 이름과 설명은 테마의 shop 에서 id 로 찾는다. do 는 sweep(내 길의 적을 모두 없앰), life(라이프 amount), call(내 길에 hordes 부대를 더 부르고 미네랄 pay), units(unit 을 count 마리), 또는 트리거 액션 줄의 목록이다. 액션 줄의 ${p} 는 산 사람의 번호로 바뀐다.",
- "items": [
-  {"id": "sweep", "price": 900, "limit": 2, "do": "sweep"},
-  {"id": "life", "price": 500, "limit": 3, "do": "life", "amount": 10},
-  {"id": "call", "price": 0, "limit": 6, "do": "call", "hordes": 3, "pay": 150}
- ]
-}

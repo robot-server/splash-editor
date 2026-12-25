@@ -1,0 +1,82 @@
+{
+ "_설명": "예시 설계 2. 기지 다섯이 오른쪽에 활처럼 휘어 서고, 언덕 둘 사이의 고갯목 세 곳에서 떼가 나온다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
+ "concept": "고갯목 세 곳으로 쏟아지는 질럿 떼를, 활처럼 휘어 선 다섯 기지가 벌처와 탱크로 받아 낸다",
+ "worries": ["벌처로 질럿을 앞에서 끊을까, 뒤에서 탱크로 한꺼번에 쏠까", "뒤에서 쏘는 드라군을 잡을 골리앗을 언제 늘릴까", "업그레이드를 먼저 할까, 벙커를 하나 더 지을까"],
+ "difficulty": "보통",
+ "foe": {
+  "main": {"unit": "질럿", "hp": 110, "dps": 14, "armor": 1},
+  "boss": {"unit": "아콘", "label": "성난 아콘", "hp": 2000, "dps": 45, "armor": 6},
+  "escort": {"unit": "드라군", "hp": 260, "dps": 14, "armor": 1}
+ },
+ "hordes": 160,
+ "stages": [
+  {"waves": 4, "size": [1, 1.5], "next_when": 0.1, "say": "${unit가} 고갯목으로 들어옵니다. 벙커부터 채우세요."},
+  {"waves": 5, "size": [1.4, 2], "next_when": 0.15, "say": "벌처를 뽑아 두세요. 마인도 바로 쓸 수 있습니다."},
+  {"waves": 6, "size": [2, 3], "next_when": 0.2, "escort": 1, "say": "${escort가} 뒤따라옵니다. 멀리서 쏘니 골리앗이나 탱크로 잡으세요."},
+  {"waves": 3, "size": [3, 3], "next_when": 0.2, "boss": 2, "say": "${boss가} 나왔습니다. 골리앗으로 먼저 잡으세요. 남은 부대: ${left}"},
+  {"waves": 7, "size": [5, 8], "next_when": 0.4, "boss": 2, "escort": 14, "say": "여기부터 세 고갯목이 모두 꽉 찹니다. 옆 기지도 봐주세요."},
+  {"waves": 6, "size": [8, 10], "next_when": 0.4, "boss": 5, "escort": 24, "say": "이제 ${left}부대 남았습니다. 끝까지 버티세요!"}
+ ],
+ "money": {"start": 350, "per_kill": 3, "first_wait": 30},
+ "kit": {
+  "Terran Marine": {"hp": 55, "armor": 0, "minerals": 15, "seconds": 4, "damage": 8, "bonus": 2},
+  "Terran Vulture": {"hp": 200, "armor": 1, "minerals": 22, "seconds": 6, "damage": 44, "bonus": 6},
+  "Terran Goliath": {"hp": 220, "armor": 2, "minerals": 100, "seconds": 9, "damage": 36, "bonus": 6},
+  "Terran Siege Tank (Tank Mode)": {"hp": 190, "armor": 1, "minerals": 100, "seconds": 12, "damage": 35, "bonus": 6, "siege": [110, 20]},
+  "Terran SCV": {"hp": 450, "armor": 1, "minerals": 40, "seconds": 8},
+  "Terran Bunker": {"hp": 1300, "armor": 1, "minerals": 100, "seconds": 20},
+  "Terran Machine Shop": {"hp": 900, "minerals": 60, "seconds": 12},
+  "Terran Command Center": {"hp": 2800, "armor": 1},
+  "Terran Barracks": {"hp": 1600, "armor": 1},
+  "Terran Factory": {"hp": 1600, "armor": 1},
+  "Terran Armory": {"hp": 1100, "armor": 1},
+  "Terran Supply Depot": {"hp": 450, "armor": 1}
+ },
+ "upgrades": {
+  "8": {"levels": 1, "minerals": 150, "more": 0, "seconds": 40},
+  "1": {"levels": 1, "minerals": 180, "more": 0, "seconds": 40},
+  "17": {"levels": 1, "minerals": 100, "more": 0, "seconds": 30}
+ },
+ "base": {
+  "buildings": [
+   ["Terran Supply Depot", -6, 0], ["Terran Supply Depot", -4, 0], ["Terran Supply Depot", -2, 0], ["Terran Supply Depot", 0, 0],
+   ["Terran Supply Depot", 2, 0], ["Terran Supply Depot", 4, 0], ["Terran Supply Depot", 6, 0],
+   ["Terran Supply Depot", -7, 4], ["Terran Supply Depot", -7, 7], ["Terran Supply Depot", -7, 10],
+   ["Terran Supply Depot", 7, 4], ["Terran Supply Depot", 7, 7], ["Terran Supply Depot", 7, 10],
+   ["Terran Command Center", -3, 5], ["Terran Barracks", 2, 5],
+   ["Terran Factory", -3, 12], ["Terran Armory", 2, 12],
+   ["Terran Bunker", -3, 18], ["Terran Bunker", 3, 18]
+  ],
+  "start": {"Terran SCV": 3, "Terran Marine": 12}
+ },
+ "land": {
+  "size": [96, 128], "tileset": "desert", "front": "왼쪽", "seed": 9,
+  "bases": [[85, 14], [89, 39], [91, 64], [89, 89], [85, 114]],
+  "nests": [[6, 14], [15, 39], [8, 64], [15, 89], [6, 114]],
+  "features": [
+   {"kind": "언덕", "line": [[36, 30], [34, 45]], "width": 10},
+   {"kind": "언덕", "line": [[34, 83], [36, 98]], "width": 10},
+   {"kind": "못", "line": [[27, 3], [35, 3]], "width": 5},
+   {"kind": "못", "line": [[27, 125], [35, 125]], "width": 5},
+   {"kind": "풀밭", "line": [[52, 4], [58, 38], [60, 64], [58, 90], [52, 124]], "width": 9},
+   {"kind": "풀밭", "line": [[20, 58], [44, 70]], "width": 8}
+  ],
+  "dress": 110
+ },
+ "text": {
+  "title": "고갯목 ${unit} ${hordes}부대",
+  "description": "고갯목 세 곳에서 나오는 ${unit} ${hordes}부대를 함께 막는 맵입니다. 혼자서도 됩니다.",
+  "forces": ["기지 다섯", "고갯목의 적"],
+  "names": {"Terran Supply Depot": "보급 창고", "Terran SCV": "수리공"},
+  "board": "처치한 적",
+  "briefing": ["적은 왼쪽 고갯목 세 곳에서 나옵니다.", "적을 잡아야 돈이 들어옵니다. 다른 수입은 없습니다.", "앞에 온 적을 줄여야 다음 적이 나옵니다. 급하면 천천히 잡아도 됩니다.", "다섯 기지가 모두 무너지면 집니다."],
+  "objectives": "고갯목에서 나오는 ${hordes}부대를 끝까지 막으세요.\n기지 다섯이 모두 무너지면 집니다.",
+  "start": "벙커 두 채에 마린을 넣으세요. 첫 부대가 곧 나옵니다.",
+  "tips": [{"at": 60, "say": "수리공이 벙커를 고치고 새로 지을 수 있습니다."}, {"at": 150, "say": "탱크는 팩토리에 머신샵을 달아야 나옵니다."}, {"at": 260, "say": "돈이 남으면 아머리에서 메카닉 공격을 올리세요."}],
+  "progress": "지금까지 ${done}부대. ${left}부대 남았습니다.",
+  "breach": "기지 안까지 들어왔습니다! 적이 가까운 기지로 한꺼번에 갑니다.",
+  "out": "내 기지는 무너졌습니다. 다른 기지가 버티면 이길 수 있습니다.",
+  "victory": "고갯목이 조용해졌습니다. 이겼습니다!",
+  "defeat": "다섯 기지가 모두 무너졌습니다. 졌습니다."
+ }
+}

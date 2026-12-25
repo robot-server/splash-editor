@@ -1,15 +1,15 @@
-"""네 사람이 길을 하나씩 맡아 떼로 오는 적을 막는 맵을 만든다.
+"""한 줄로 늘어선 기지에서 떼로 오는 적을 버티는 맵을, 설계 파일을 받아 만든다.
 
-    python3 recipe.py out.scx [--unit 히드라] [--leader 울트라] [--hordes 200] [--theme 내글.json]
-                              [--add 더할것.json] [--extra-triggers 더할것.txt]
+    python3 recipe.py --design 설계.json out.scx
+    python3 recipe.py --design 설계.json --check          # 맵을 만들지 않고 난이도만 잰다
 
-SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다. 설계와 수치는 NOTES.md.
+설계에는 컨셉, 구도와 지형, 기지 배치, 단계, 수치, 글이 모두 들어간다. 무엇을 정해야 하는지는 NOTES.md 에 있다.
+SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다.
 """
 import argparse
 import contextlib
 import json
 import os
-import random
 import re
 import struct
 import subprocess
@@ -19,31 +19,31 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
-import place     # noqa: E402
 import scmap     # noqa: E402
-import terrain   # noqa: E402
+import balance   # noqa: E402
+import land      # noqa: E402
 import waves     # noqa: E402
 
-SEATS = range(1, 5)
 FOE = "Player 8"
-HUMANS = ", ".join(f'"Player {p}"' for p in SEATS)
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 유닛만 고른다
 HERE_NOW = "Dark Swarm"        # 플레이어별: 자리에 사람이 있으면 1 이상
-QUEUE = "Disruption Web"       # 플레이어별: 적이 나오는 곳에서 나올 부대 수
-WAVE = "Dark Swarm"            # Player 8: 지금까지 나온 웨이브 번호
-LIFE = "Disruption Web"        # Player 8: 남은 라이프
-DONE = "Scanner Sweep"         # Player 8: 다 막았으면 1
-HEADS = "Nuclear Missile"      # Player 8: 시작한 사람 수
-RESCUED = "Terran Civilian"    # Player 8: 신전이 적을 쓸어 냈으면 1
-ALERT = "Terran Bunker"        # 플레이어별: 길이 뚫렸다고 알린 뒤 쉬는 주기
-STAY = ["Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den",
-        "Zerg Defiler Mound"]                     # 플레이어별: 그 비콘에 머문 주기
-BOUGHT = ["Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport", "Terran Refinery",
-          "Terran Armory"]                        # 플레이어별: 산 횟수
-BEACONS = [196, 195, 194, 199, 198, 197]          # 비콘마다 종류가 달라야 이름을 따로 붙일 수 있다
-ADDABLE = {"bosses", "shop", "theme", "defence", "locations", "units", "triggers"}
-PARTICLES = {"를": ("을", "를"), "가": ("이", "가"), "는": ("은", "는"), "로": ("으로", "로")}
-HORDE_RANGE = (20, 1000)
+QUEUE = "Disruption Web"       # 플레이어별: 그 줄에서 나올 부대 수
+WAVE = "Dark Swarm"            # Player 8: 지금까지 나온 무리 번호
+GO = "Disruption Web"          # Player 8: 다음 무리를 불러도 되면 1
+HEADS = "Nuclear Missile"      # Player 8: 지금 남아 있는 사람 수
+ALERT = "Scanner Sweep"        # Player 8: 뚫렸다고 알린 뒤 쉬는 주기
+SHAKE = "Terran Civilian"      # Player 8: 멈춘 적을 다시 보내기까지 남은 주기
+CORE = ["Terran SCV", "Terran Command Center", "Terran Barracks", "Terran Factory", "Terran Bunker"]
+NEEDED = ["Terran Command Center", "Terran Barracks", "Terran Factory", "Terran Bunker", "Terran Supply Depot"]
+ADDABLE = {"stages", "text", "kit", "locations", "units", "triggers"}
+PARTICLES = {"를": ("을", "를"), "가": ("이", "가"), "는": ("은", "는"), "로": ("으로", "로"), "와": ("과", "와")}
+HORDE_RANGE = (30, 1000)
+UNIT_LIMIT = 1500              # 게임이 한꺼번에 담는 유닛 1700 에서 건물과 우리 편 몫을 뺀 수
+TEXTS = {"title": str, "description": str, "forces": list, "names": dict, "board": str, "briefing": list,
+         "objectives": str, "start": str, "tips": list, "progress": str, "breach": str, "out": str,
+         "victory": str, "defeat": str}
+FIELDS = {"concept", "worries", "difficulty", "foe", "hordes", "stages", "money", "kit", "upgrades", "base",
+          "land", "text"}
 
 
 class RecipeError(Exception):
@@ -78,103 +78,223 @@ def unit_table():
 
 
 class Plan:
-    """옵션과 데이터로 맵 내용을 정한다. 게임 파일은 stats 로만 받는다."""
+    """설계 하나를 읽어 맵 내용을 정한다. 게임 파일은 stats 로만 받는다."""
 
-    def __init__(self, stats, unit="저글링", leader=None, hordes=None, theme=None, add=(), extra=(), level="보통",
-                 seed=1, shape=None, tileset=None):
-        self.stats, self.rules = stats, load("rules.json")
-        for word, table in ((shape, terrain.SHAPES), (tileset, terrain.PALETTES)):
-            if word and word not in table:
-                raise RecipeError(f"{word} 은(는) 없습니다. 고를 수 있는 것: " + ", ".join(table))
-        look = random.Random(f"look-{seed}")
-        picked = look.choice(sorted(terrain.SHAPES)), look.choice(sorted(terrain.PALETTES))
-        self.seed, self.shape, self.tileset = seed, shape or picked[0], tileset or picked[1]
-        self.ground, self.sites = terrain.Ground(f"{seed}-0", self.shape, self.tileset), None
-        if level not in self.rules["levels"]:
-            raise RecipeError("난이도는 " + ", ".join(self.rules["levels"]) + " 가운데 하나입니다.")
-        self.rules.update(self.rules["levels"][level])
-        self.roster, self.theme = load("units.json"), load("theme.json")
-        self.stages, self.shop = load("stages.json")["bosses"], load("shop.json")["items"]
+    def __init__(self, stats, design, unit=None, boss=None, escort=None, hordes=None, level=None, add=(), extra=()):
+        self.stats, self.roster, self.rules = stats, load("units.json"), load("kit.json")
+        self.ids = {s["name"]: int(i) for i, s in stats.items()}
         self.more_units, self.more_places, self.more_triggers = [], {}, []
-        self.hordes = self.rules["hordes"] if hordes is None else hordes
-        if not HORDE_RANGE[0] <= self.hordes <= HORDE_RANGE[1]:
-            raise RecipeError(f"부대 수는 {HORDE_RANGE[0]}~{HORDE_RANGE[1]} 이어야 합니다.")
-        row = self.find(unit)
-        boss = self.find(leader) if leader else self.by_id(row["leader"])
-        self.unit, self.leader = row.get("twin", row["id"]), boss.get("twin", boss["id"])
+        d = json.loads(json.dumps(design))            # 받은 설계는 건드리지 않는다
+        lack, odd = FIELDS - set(d), set(d) - FIELDS - {"_설명"}
+        if lack or odd:
+            raise RecipeError("설계의 항목이 맞지 않습니다." + (f" 빠진 것: {', '.join(sorted(lack))}." if lack else "")
+                              + (f" 모르는 것: {', '.join(sorted(odd))}." if odd else "") + " NOTES.md 의 설계 순서를 보세요.")
+        self.design = d
         for name in add:
             self._add(load(os.path.abspath(name)))
-        if theme:
-            self._override(load(os.path.abspath(theme)))
         for name in extra:
             with open(name, encoding="utf-8") as f:
                 self.more_triggers.append(f.read().strip())
-        self.labels = {k: self.theme["labels"][k] or v
-                       for k, v in (("unit", row["label"]), ("leader", boss["label"]))}
-        self.sizes = waves.wave_sizes(self.hordes, self.rules)
-        power = row.get("power", 1)
-        self.rules["horde"]["dps"] *= power
-        self.rules["horde"]["hp"] *= row.get("tough", 1 + (power - 1) / 3)
-        self.horde_stats = waves.enemy_stats(stats, self.unit, self.rules["horde"])
-        self.bosses = [b for row in self.stages for b in self._boss(row)]
-        self.rules["boss_list"] = self.bosses
+        self.kit, self.upgrades, self.text = d["kit"], d["upgrades"], d["text"]
+        self.level = level or d["difficulty"]
+        if self.level not in balance.TARGET:
+            raise RecipeError("difficulty 는 " + ", ".join(balance.TARGET) + " 가운데 하나입니다.")
+        self._texts()
+        self.roles = {}
+        for role, word in (("main", unit), ("boss", boss), ("escort", escort)):
+            spec = d["foe"].get(role)
+            if spec is None:
+                if role != "escort":
+                    raise RecipeError(f"foe.{role} 가 없습니다.")
+                if any(s.get("escort") for s in d["stages"]):
+                    raise RecipeError("단계에 escort 가 있는데 foe.escort 가 없습니다.")
+                continue
+            row = self.find(word or spec["unit"])
+            label = spec.get("label") if not word else None
+            self.roles[role] = {**spec, "id": row.get("twin", row["id"]), "label": label or row["label"], "speed": row["speed"]}
+        if stats[str(self.roles["main"]["id"])]["flyer"]:
+            raise RecipeError(f"떼(main)는 걸어오는 유닛이어야 합니다. {self.roles['main']['label']}처럼 나는 유닛은 boss 나 escort 로 쓰세요. "
+                              "떼가 모두 날면 땅만 쏘는 유닛과 벙커 앞 싸움이 쓸모없어집니다.")
+        self.hordes = d["hordes"] if hordes is None else hordes
+        if not HORDE_RANGE[0] <= self.hordes <= HORDE_RANGE[1]:
+            raise RecipeError(f"부대 수는 {HORDE_RANGE[0]}~{HORDE_RANGE[1]} 이어야 합니다.")
+        self.stages = d["stages"]
+        self._stages()
+        try:
+            self.land = land.Land(d["land"])
+        except land.LandError as e:
+            raise RecipeError(str(e)) from None
+        self.seats = range(1, self.land.seats + 1)
+        self.sites = self.measured = None
+        self._kit()
         self._check()
+        self.strength = 1.0
+        self.set_strength(1.0)
+
+    def set_strength(self, value):
+        """적의 세기. balance.tune 이 난이도에 맞는 값을 찾아 넣는다."""
+        self.strength = value
+        for role in self.roles.values():
+            role.update(waves.enemy_stats(self.stats, role["id"], {**self._role_base(role)}, value))
+
+    def _role_base(self, role):
+        name = next(k for k, v in self.roles.items() if v is role)
+        spec = self.design["foe"][name]
+        return {"hp": spec["hp"], "dps": spec["dps"], "armor": spec.get("armor", 0)}
+
+    # --- 설계 검사 ---
 
     def _add(self, more):
-        """기본 목록 뒤에 더할 것을 붙인다. 이미 있는 것은 바꾸지 않는다."""
+        """설계 위에 더 얹는다. 단계는 뒤에 붙고, 나머지는 더해진다."""
         if set(more) - ADDABLE - {"_설명"}:
-            raise RecipeError("더할 수 없는 항목입니다: " + ", ".join(set(more) - ADDABLE))
-        self.stages += more.get("bosses", [])
-        self.shop += more.get("shop", [])
-        self.rules["defence"].update(more.get("defence", {}))
+            raise RecipeError("더할 수 없는 항목입니다: " + ", ".join(sorted(set(more) - ADDABLE)))
+        for row in more.get("stages", []):
+            row = dict(row)
+            at = row.pop("at", None)       # 몇 번째 단계 앞에 끼울지. 없으면 맨 뒤
+            self.design["stages"].insert(len(self.design["stages"]) if at is None else at - 1, row)
+        self.design["kit"].update(more.get("kit", {}))
+        for key, value in more.get("text", {}).items():
+            old = self.design["text"].get(key)
+            self.design["text"][key] = {**old, **value} if isinstance(value, dict) else old + value if isinstance(value, list) else value
         self.more_places.update(more.get("locations", {}))
         self.more_units += more.get("units", [])
         self.more_triggers += more.get("triggers", [])
-        self._override(more.get("theme", {}))
 
-    def _boss(self, row):
-        """보스 목록 한 줄을 웨이브마다 나올 보스로 편다."""
-        count = len(self.sizes)
-        own = "unit" in row
-        found = self.find(row["unit"]) if own else None
-        unit = found.get("twin", found["id"]) if own else self.leader
-        role = {**self.rules["boss"], **{k: row[k] for k in ("hp", "dps", "armor") if k in row}}
-        stats = waves.enemy_stats(self.stats, unit, role)
-        if row["when"] == "고비":
-            when = [i for i in range(1, count + 1) if waves.is_crest(i, count, self.rules)]
-        elif isinstance(row["when"], int) and 1 <= row["when"] <= count:
-            when = [row["when"]]
-        else:
-            raise RecipeError(f"보스가 나올 때가 잘못됐습니다: {row['when']} (웨이브는 1~{count})")
-        more = row.get("more_every", self.rules["boss_more"] if row["when"] == "고비" else 0)
-        return [{"wave": i, "unit": unit, "label": found["label"] if own else None, "say": row.get("say"),
-                 "count": row.get("count", 1) + (i // more if more else 0),
-                 "life": row.get("life", self.rules["boss_life"]), **stats} for i in when]
+    def _texts(self):
+        t = self.text
+        for key, kind in TEXTS.items():
+            if not isinstance(t.get(key), kind) or not t[key] and key != "names":
+                raise RecipeError(f"글이 비었거나 꼴이 다릅니다: text.{key}. 언제 나오는 글인지는 NOTES.md 의 글 표에 있습니다.")
+        if set(t) - set(TEXTS):
+            raise RecipeError("모르는 글입니다: " + ", ".join(sorted(set(t) - set(TEXTS))))
+        if len(t["forces"]) != 2 or len(set(t["forces"])) != 2:
+            raise RecipeError("text.forces 는 서로 다른 이름 두 개여야 합니다.")
+        for s in self.design["stages"]:
+            if not s.get("say"):
+                raise RecipeError("단계마다 say(그 단계가 시작될 때 알릴 글)가 있어야 합니다.")
+
+        def walk(v):
+            if isinstance(v, str):
+                yield v
+            elif isinstance(v, (list, dict)):
+                for x in v.values() if isinstance(v, dict) else v:
+                    yield from walk(x)
+        for text in [*walk(t), *(s["say"] for s in self.design["stages"])]:
+            bad = re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|\$\{(unit|boss|escort)\}(이|가|을|를|은|는|와|과|으로|로)(?![가-힣])", text)
+            if bad or not text.strip():
+                raise RecipeError(f"글을 고치세요: '{text[:30]}'. 조사는 괄호 안에 ${{unit를}} 처럼 적으면 받침에 맞게 나옵니다.")
+
+    def _stages(self):
+        if not 3 <= len(self.stages) <= 10:
+            raise RecipeError("단계는 3~10개로 나눕니다. 처음, 중간, 고비, 끝이 달라야 합니다.")
+        for i, s in enumerate(self.stages, 1):
+            if not 1 <= s["waves"] <= 20 or not 0 <= s["next_when"] <= 1.5:
+                raise RecipeError(f"{i}번째 단계: waves 는 1~20, next_when 은 0~1.5 입니다.")
+        if not any(s.get("boss") for s in self.stages[len(self.stages) // 2:]):
+            raise RecipeError("후반 단계에 boss 가 없습니다. 끝까지 같은 적만 오면 뽑을 것을 바꿀 까닭이 없습니다.")
+        try:
+            self.waves = waves.wave_list(self.stages, self.hordes)
+        except ValueError as e:
+            raise RecipeError(str(e)) from None
+        if not 12 <= len(self.waves) <= 60:
+            raise RecipeError(f"무리는 모두 12~60번이어야 합니다(지금 {len(self.waves)}번).")
+        first, last = self.waves[0]["size"], max(w["size"] for w in self.waves)
+        if last < first * 4:
+            raise RecipeError(f"가장 큰 무리({last}부대)가 첫 무리({first}부대)의 4배는 돼야 물량이 느는 것이 보입니다.")
+        self.caps = waves.caps(self.stages, self.waves)
+
+    def _kit(self):
+        """우리 편이 뽑고 짓고 올릴 것. 조건을 채울 길이 없거나 쓸데없는 것은 받지 않는다."""
+        have = {n for n, _s, _a in self.design["base"]["buildings"]}
+        for name in NEEDED:
+            if name not in have:
+                raise RecipeError(f"base.buildings 에 {name} 가 없습니다. 이 놀이의 뼈대입니다.")
+        odd = [n for n in have if self.stats[str(self.ids[n])]["speed"] == 1 or n not in self.kit]
+        if odd:
+            raise RecipeError("건물의 체력을 kit 에 적어 주세요: " + ", ".join(sorted(odd)))
+        self.fighters = [n for n in self.rules["fighters"] if n in self.kit]
+        self.support = [n for n in self.rules["support"] if n in self.kit]
+        extra = set(self.kit) - have - set(self.fighters) - set(self.support) - {"Terran SCV", "Terran Bunker", "Terran Machine Shop"}
+        if extra or "Terran SCV" not in self.kit:
+            raise RecipeError("kit 에 쓸 수 없는 것이 있거나 Terran SCV 가 없습니다: " + ", ".join(sorted(extra)))
+        if len(self.fighters) < 3:
+            raise RecipeError("뽑을 싸움 유닛은 셋 이상이어야 고민이 생깁니다: " + ", ".join(self.rules["fighters"]))
+        open_ = have | {"Terran Machine Shop"} & set(self.kit)
+        makers = {**self.rules["fighters"], **self.rules["support"]}
+        for name in self.fighters + self.support:
+            f = makers[name]
+            lack = [b for b in [f["maker"], *f["needs"]] if b not in open_]
+            if lack:
+                raise RecipeError(f"{f['label']}을 뽑으려면 {', '.join(lack)} 가 있어야 합니다.".replace("Terran ", ""))
+        if "Terran Machine Shop" in self.kit and "Terran Siege Tank (Tank Mode)" not in self.fighters \
+                and not {"17", "54"} & set(self.upgrades):
+            raise RecipeError("Machine Shop 은 시즈탱크나 그 업그레이드를 쓸 때만 엽니다. 지어도 쓸 데가 없습니다.")
+        air = any(self.stats[str(r["id"])]["flyer"] for r in self.roles.values())
+        for key, u in list(self.upgrades.items()):
+            rule = self.rules["upgrades"].get(key)
+            if not rule:
+                raise RecipeError(f"쓸 수 없는 업그레이드입니다: {key}. 고를 수 있는 것: " + ", ".join(
+                    f"{k}({v['label']})" for k, v in self.rules["upgrades"].items()))
+            if rule.get("air") and not air:        # 적을 바꾸면 쓸모가 사라지므로 함께 닫는다
+                del self.upgrades[key]
+                continue
+            if not set(rule["for"]) & set(self.fighters):
+                raise RecipeError(f"{rule['label']} 업그레이드를 쓰는 유닛이 없습니다.")
+            if not {rule["at"], *rule.get("needs", [])} <= open_:
+                raise RecipeError(f"{rule['label']} 업그레이드를 할 건물이 없습니다: {rule['at']}")
+            most = rule["most"] if "Terran Science Facility" in have else 1
+            if not 1 <= u["levels"] <= most:
+                raise RecipeError(f"{rule['label']} 업그레이드는 {most}단계까지입니다. 2단계부터는 Terran Science Facility 가 있어야 합니다.")
+        # 기술은 처음부터 쓸 수 있다. 쓸 유닛이 있고 쓸모가 있을 때만 연다
+        self.techs = {int(k) for k, t in self.rules["techs"].items()
+                      if set(t["for"]) & set(self.fighters + self.support) and set(t["needs"]) <= open_}
+        used = {makers[n]["maker"] for n in self.fighters + self.support} | set(NEEDED)
+        used |= {b for n in self.fighters + self.support for b in makers[n]["needs"]}
+        used |= {self.rules["upgrades"][k]["at"] for k in self.upgrades}
+        if any(u["levels"] > 1 for u in self.upgrades.values()):
+            used.add("Terran Science Facility")
+        self.idle = sorted(have - used)            # 버틸 몸집일 뿐 누를 것이 없는 건물
+        depots = sum(n == "Terran Supply Depot" for n, _s, _a in self.design["base"]["buildings"])
+        self.supply = 10 + 8 * depots
+        if self.supply < 80:
+            raise RecipeError(f"인구가 {self.supply} 뿐입니다. 서플라이를 짓는 버튼은 없으므로 9채 넘게 놓아 80 위로 맞추세요.")
 
     def _check(self):
         """함께 쓸 수 없는 것을 맵을 만들기 전에 거른다."""
-        seen, guns = {}, {self.weapon(self.unit): self.unit}
-        for b in self.bosses:
-            spec = (b["hp"], b["damage"], b["armor"], b["life"])
-            if seen.setdefault(b["unit"], spec) != spec:
-                raise RecipeError(f"{self.name(b['unit'])} 보스의 능력치가 줄마다 다릅니다. 다른 유닛을 고르세요.")
-            if b["unit"] == self.unit or guns.setdefault(self.weapon(b["unit"]), b["unit"]) != b["unit"]:
-                raise RecipeError(f"{self.name(b['unit'])} 는 다른 적과 유닛이나 무기가 같아 능력치를 따로 줄 수 없습니다.")
-        if len(self.shop) > len(BEACONS):
-            raise RecipeError(f"상점 물건은 {len(BEACONS)}개까지입니다.")
-        for item in self.shop:
-            if item["id"] not in self.theme["shop"]:
-                raise RecipeError(f"테마의 shop 에 {item['id']} 의 이름과 설명이 없습니다.")
-            if isinstance(item["do"], str) and item["do"] not in ("sweep", "life", "call", "units"):
-                raise RecipeError(f"상점에서 할 수 없는 일입니다: {item['do']}")
+        mine = {self.ids[n] for n in self.kit}
+        guns = {}
+        for role in self.roles.values():
+            gun = waves.weapon_of(self.stats, role["id"])[0]
+            if role["id"] in mine or guns.setdefault(gun, role["id"]) != role["id"]:
+                raise RecipeError(f"{role['label']} 의 유닛이나 무기가 다른 역할과 겹쳐 능력치를 따로 줄 수 없습니다. 다른 유닛을 고르세요.")
+        if len({r["id"] for r in self.roles.values()}) < len(self.roles):
+            raise RecipeError("main, boss, escort 는 서로 다른 유닛이어야 합니다.")
+        big = max(w["size"] * waves.HORDE_SIZE + w["boss"] + w["escort"] for w in self.waves)
+        if (big + max(self.caps)) * self.land.seats > UNIT_LIMIT:
+            raise RecipeError(f"{self.land.seats}명이 다 하면 적이 한꺼번에 {(big + max(self.caps)) * self.land.seats}마리까지 "
+                              f"쌓입니다(한계 {UNIT_LIMIT}). 부대 수나 next_when 을 줄이거나 무리를 더 잘게 나누세요.")
         clash = set(self.more_places) & set(self.place_names())
         if clash:
             raise RecipeError("이미 쓰는 로케이션 이름입니다: " + ", ".join(sorted(clash)))
 
-    # --- 고르기 ---
+    def copied(self):
+        """다른 예시 설계의 글을 그대로 쓴 칸. 예시는 보고 배우는 것이지 기본값이 아니다."""
+        out = []
+        folder = os.path.join(HERE, "examples")
+        for name in sorted(os.listdir(folder)):
+            if not name.startswith("design-"):
+                continue
+            other = load(os.path.join(folder, name))
+            if other["concept"] == self.design["concept"]:
+                continue                       # 예시 자신을 만드는 중이다
+            theirs = {json.dumps(v, ensure_ascii=False) for v in other["text"].values()} | {s["say"] for s in other["stages"]}
+            out += [k for k, v in self.text.items() if v and json.dumps(v, ensure_ascii=False) in theirs]
+            out += ["say" for s in self.stages if s["say"] in theirs]
+            if other["land"]["features"] == self.design["land"]["features"] or other["land"]["bases"] == self.design["land"]["bases"]:
+                out.append("land")
+        return out
 
-    def by_id(self, number):
-        return next(r for r in self.roster["enemies"] if r["id"] == number)
+    # --- 고르기 ---
 
     def find(self, word):
         """번호, 영문 이름, 한국어 이름(앞부분만 적어도 된다)으로 유닛을 찾는다."""
@@ -195,29 +315,15 @@ class Plan:
     def name(self, number):
         return self.stats[str(number)]["name"]
 
-    def weapon(self, number):
-        return waves.weapon_of(self.stats, number)[0]
-
-    def _override(self, mine):
-        for key, value in mine.items():
-            if key not in self.theme:
-                raise RecipeError(f"테마에 없는 항목입니다: {key}")
-            if type(value) is not type(self.theme[key]):
-                raise RecipeError(f"테마 항목의 꼴이 다릅니다: {key}")
-            if isinstance(value, dict):
-                for name, new in value.items():
-                    old = self.theme[key].get(name)
-                    self.theme[key][name] = {**old, **new} if isinstance(old, dict) else new
-            else:
-                self.theme[key] = value
-        if len(self.theme["forces"]) != 2 or len(set(self.theme["forces"])) != 2:
-            raise RecipeError("forces 는 서로 다른 이름 두 개여야 합니다.")
-
     # --- 글 ---
 
-    def say(self, key, **extra):
-        text = self.theme[key] if key in self.theme else key
-        values = {**self.labels, "hordes": self.hordes, "total": self.hordes * waves.HORDE_SIZE, **extra}
+    def say(self, text, **extra):
+        """글의 자리표시를 채운다."""
+        values = {"unit": self.roles["main"]["label"], "boss": self.roles["boss"]["label"], "hordes": self.hordes,
+                  "total": self.hordes * waves.HORDE_SIZE, "seats": self.land.seats if hasattr(self, "land") else "",
+                  "waves": len(self.waves), **extra}
+        if "escort" in self.roles:
+            values["escort"] = self.roles["escort"]["label"]
 
         def fill(m):
             word = m[1]
@@ -232,85 +338,74 @@ class Plan:
             raise RecipeError("글에는 큰따옴표를 쓸 수 없습니다: " + text[:30])
         return text
 
-    def line(self, key, **extra):
-        """트리거에 넣을 글. 줄바꿈과 색은 이스케이프로 적는다."""
-        return self.say(key, **extra).replace("\n", "\\r\\n")
+    def line(self, text, **extra):
+        """트리거에 넣을 글. 줄바꿈은 이스케이프로 적는다."""
+        return self.say(text, **extra).replace("\n", "\\r\\n")
 
-    def boss_name(self, boss):
-        """보스 이름. 목록에서 따로 고른 보스는 테마 names 에 적은 이름이 먼저다."""
-        own = self.theme["names"].get(self.name(boss["unit"]))
-        return self.say("boss_name", boss=own or boss["label"] or self.labels["leader"])
+    # --- 배치 ---
 
-    def goods(self, item):
-        """상점 물건의 글에 채울 값."""
-        values = {"price": item["price"], "limit": item["limit"], "amount": item.get("amount", ""),
-                  "hordes_more": item.get("hordes", ""), "pay": item.get("pay", ""), "number": item.get("count", "")}
-        text = self.theme["shop"][item["id"]]
-        return {**values, "item": self.say(text["name"], **values), "text": self.say(text["text"], **values)}
+    def buildings(self):
+        return [tuple(b) for b in self.design["base"]["buildings"]]
 
-    def objectives(self):
-        lines = [self.say("shop_line", **self.goods(item)) for item in self.shop]
-        return self.line("objectives", shop="\n".join(lines))
-
-    # --- 자리 ---
+    def troops(self):
+        return [name for name, n in self.design["base"]["start"].items() for _ in range(n)]
 
     def units(self):
-        """미리 놓는 유닛: (번호, 가운데 픽셀 x, y, 주인). settle 로 자리를 찾은 뒤에 부른다."""
-        ids = {s["name"]: int(i) for i, s in self.stats.items()}
-        out, g = [], self.ground
+        """미리 놓는 유닛: (번호, 가운데 픽셀 x, y, 주인). 자리를 찾은 뒤에 부른다."""
+        out = []
 
         def put(number, point, owner):
             out.append((number, round(point[0] * 32), round(point[1] * 32), owner))
-        for seat in SEATS:
+        for seat in self.seats:
             mine = self.sites[seat]
             for name, x, y in mine["buildings"] + mine["troops"]:
-                put(ids[name], (x, y), seat)
-            for point in (g.nest, g.way("upper"), g.way("lower"), g.upper[1], g.lower[1], g.meet,
-                          place.mix(g.meet, terrain.CORE, .7)):
-                put(101, g.spot(point, seat), seat)
-            for slot, point in enumerate(mine["shops"]):
-                put(BEACONS[slot], point, seat)
-            put(214, g.spot(g.meet, seat), seat)
-        x, y = terrain.CORE
-        put(175, (x - .5, y), 12)
-        put(214, (x, 3), 8)
+                put(self.ids[name], (x, y), seat)
+            put(214, self.view(seat), seat)
+        put(214, self.land.nests[len(self.land.nests) // 2], 8)
         for name, x, y, owner in self.more_units:
-            if name not in ids:
+            if name not in self.ids:
                 raise RecipeError(f"더할 유닛의 이름을 모르겠습니다: {name}")
-            put(ids[name], (x, y), owner)
+            put(self.ids[name], (x, y), owner)
         return out
+
+    def view(self, seat):
+        """처음에 화면이 보는 곳: 기지 바로 앞."""
+        return self.land.at(seat, 0, max(a for _n, _s, a in self.buildings()) + 1)
 
     def place_names(self):
         """레시피가 쓰는 로케이션 이름."""
-        per_seat = ["nest", "upper", "lower", "view", "desk", "gate", "lane", "hall"]
-        per_seat += [f"shop{slot + 1}_" for slot in range(len(self.shop))]
-        return ["core"] + [f"{name}{seat}" for seat in SEATS for name in per_seat]
+        return ["hunt"] + [f"{name}{seat}" for seat in self.seats for name in ("nest", "end", "lane", "view")]
 
     def locations(self):
         """로케이션 이름 → 픽셀 상자. 더한 로케이션은 타일로 적는다."""
-        def box(point, half, tall=None):
-            x, y = point
-            tall = half if tall is None else tall
-            limit = terrain.SIZE * 32
-            return tuple(min(limit, max(0, round(v * 32))) for v in (x - half, y - tall, x + half, y + tall))
-        out, g = {"core": box(terrain.CORE, 5, 4)}, self.ground
-        for seat in SEATS:
-            for name, point, half in (("nest", g.nest, 4), ("upper", g.way("upper"), 4), ("lower", g.way("lower"), 4),
-                                      ("view", g.meet, 1), ("gate", place.mix(g.meet, terrain.CORE, .5), 2.5)):
-                out[f"{name}{seat}"] = box(g.spot(point, seat), half)
-            out[f"desk{seat}"] = box(self.sites[seat]["desk"], 1)
-            for slot, point in enumerate(self.sites[seat]["shops"]):
-                out[f"shop{slot + 1}_{seat}"] = box(point, 1.5, 1)
-            out[f"lane{seat}"] = tuple(round(v * 32) for v in g.area(g.zone, seat))
-            out[f"hall{seat}"] = tuple(round(v * 32) for v in g.area(g.hall, seat))
+        ground = self.land
+        limit = ground.width, ground.height
+
+        def box(x0, y0, x1, y1):
+            xs, ys = sorted((x0, x1)), sorted((y0, y1))
+            return tuple(round(min(limit[i % 2], max(0, v)) * 32) for i, v in enumerate((xs[0], ys[0], xs[1], ys[1])))
+        out = {"hunt": box(0, 0, 8, 8)}
+        sides = [ground.side(b) for b in ground.bases]
+        cuts = [0] + [(a + b) / 2 for a, b in zip(sides, sides[1:])] + [limit[0] if ground.front[1] else limit[1]]
+        back = min(a for _n, _s, a in self.buildings())
+        for seat in self.seats:
+            x, y = ground.nests[seat - 1]
+            out[f"nest{seat}"] = box(x - 4.4, y - 4.4, x + 4.4, y + 4.4)
+            a, b = ground.at(seat, -5, back - 2), ground.at(seat, 5, back + 5)
+            out[f"end{seat}"] = box(*a, *b)
+            a, b = cuts[seat - 1], cuts[seat]
+            out[f"lane{seat}"] = box(a, 0, b, limit[1]) if ground.front[1] else box(0, a, limit[0], b)
+            x, y = self.view(seat)
+            out[f"view{seat}"] = box(x - 1, y - 1, x + 1, y + 1)
         out.update({k: tuple(round(v * 32) for v in where) for k, where in self.more_places.items()})
         return out
 
     # --- 트리거 ---
 
     def triggers(self):
-        r, unit = self.rules, self.name(self.unit)
-        out = []
+        seats, count, out = self.seats, len(self.waves), []
+        humans = ", ".join(f'"Player {p}"' for p in seats)
+        main = self.name(self.roles["main"]["id"])
 
         def add(owner, conditions, actions, keep=False):
             owner = owner if owner.startswith('"') else f'"{owner}"'
@@ -320,214 +415,153 @@ class Plan:
             out.append(f"Trigger({owner}){{\nConditions:\n" + "".join(f"\t{c};\n" for c in conditions)
                        + "\nActions:\n" + "".join(f"\t{a};\n" for a in rows) + "}")
 
-        def show(key, **extra):
-            return f'Display Text Message(Always Display, "{self.line(key, **extra)}")'
+        def show(text, **extra):
+            return f'Display Text Message(Always Display, "{self.line(text, **extra)}")'
 
         def wave_is(how, number):
             return f'Deaths("{FOE}", "{WAVE}", {how}, {number})'
 
         # 사람: 자리 표시와 시작
-        add(HUMANS, ["Always()"], [f'Set Deaths("Current Player", "{HERE_NOW}", Set To, 4)'], keep=True)
-        for p in SEATS:
-            others = [q for q in SEATS if q != p]
+        add(humans, ["Always()"], [f'Set Deaths("Current Player", "{HERE_NOW}", Set To, 4)'], keep=True)
+        for p in seats:
+            others = [q for q in seats if q != p]
             add(f"Player {p}", ["Always()"],
                 [f'Set Alliance Status("Player {q}", Allied Victory)' for q in others]
                 + [f'Set Alliance Status("{FOE}", Enemy)']
                 + [f'Run AI Script("+Vi{q - 1}")' for q in others]
                 + [f'Center View("view{p}")',
-                   f'Set Resources("Current Player", Set To, {r["start_minerals"]}, ore)',
-                   f'Set Deaths("{FOE}", "{LIFE}", Add, {r["life"]})',
-                   f'Set Deaths("{FOE}", "{HEADS}", Add, 1)']
-                + [f'Set Score("Player {q}", Add, {r["life"]}, Custom)' for q in SEATS]
-                + [f'Set Mission Objectives("{self.objectives()}")',
+                   f'Set Resources("Current Player", Set To, {self.design["money"]["start"]}, ore)',
+                   f'Set Mission Objectives("{self.line(self.text["objectives"])}")',
                    'Leaderboard Computer Players(disabled)',
-                   f'Leader Board Points("{self.line("board")}", Custom)', show("start")])
+                   f'Leader Board Kills("{self.line(self.text["board"])}", "Men")', show(self.text["start"])])
         # 사람: 끝
-        add(HUMANS, ["Elapsed Time(At least, 5)", f'Deaths("{FOE}", "{LIFE}", At most, 0)'],
-            [show("defeat"), "Defeat()"])
-        add(HUMANS, [f'Deaths("{FOE}", "{DONE}", At least, 1)'], [show("victory"), "Victory()"])
-        # 사람: 잡은 만큼 받는 광물. 큰 단위부터 바꿔 한 번에 127마리까지 처리한다
-        score = self.stats[str(self.unit)]["destroy_score"]
+        add(humans, ["Elapsed Time(At least, 5)"]
+            + [f'Command("Player {p}", "Buildings", At most, 0)' for p in seats], [show(self.text["defeat"]), "Defeat()"])
+        add(humans, [wave_is("Exactly", count), f'Command("{FOE}", "Men", At most, 0)']
+            + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in seats], [show(self.text["victory"]), "Victory()"])
+        # 사람: 잡은 만큼 받는 미네랄. 큰 단위부터 바꿔 한 번에 127마리까지 처리한다
+        score = self.stats[str(self.roles["main"]["id"])]["destroy_score"]
         for bit in range(6, -1, -1):
             n = 1 << bit
-            add(HUMANS, [f'Score("Current Player", Kills, At least, {score * n})'],
+            add(humans, [f'Score("Current Player", Kills, At least, {score * n})'],
                 [f'Set Score("Current Player", Subtract, {score * n}, Kills)',
-                 f'Set Resources("Current Player", Add, {r["bounty"] * n}, ore)'], keep=True)
+                 f'Set Resources("Current Player", Add, {self.design["money"]["per_kill"] * n}, ore)'], keep=True)
+        # 사람: 일꾼과 생산 건물, 벙커를 다 잃으면 탈락한다. 남은 것을 치워야 모두 졌는지 알 수 있다
+        for p in seats:
+            add(f"Player {p}", ["Elapsed Time(At least, 5)"]
+                + [f'Command("Player {p}", "{name}", At most, 0)' for name in CORE],
+                [show(self.text["out"]), f'Kill Unit("Player {p}", "Any unit")', f'Kill Unit("Player {p}", "Buildings")'])
         # 사람: 안내
-        add(HUMANS, ["Elapsed Time(At least, 20)"], [show("tower")])
-        count, sent = len(self.sizes), 0
-        lower = self.lower_from()
-        for i, size in enumerate(self.sizes, 1):
-            sent += size
-            text = [show("wave", wave=i, size=size, count=size * waves.HORDE_SIZE, left=self.hordes - sent)]
-            for b in self.bosses_at(i):
-                text.append(f'Display Text Message(Always Display, "{self.boss_text(b)}")')
-            if self.bosses_at(i + 1):
-                text.append(show("next_boss"))
-            if i == lower:
-                text.append(show("lower"))
-            if i == count:
-                text.append(show("last"))
-            add(HUMANS, [wave_is("Exactly", i)], text)
-        # 사람: 어느 길이 뚫렸는지 알린다. 같은 길은 한동안 다시 알리지 않는다
-        for p in SEATS:
-            add(HUMANS, [f'Bring("{FOE}", "Men", "gate{p}", At least, 1)', f'Deaths("Player {p}", "{ALERT}", Exactly, 0)'],
-                [show("leak", seat=self.theme["seats"][str(self.ground.clocks[p - 1])]), f'Minimap Ping("gate{p}")'], keep=True)
-            add(FOE, [f'Bring("{FOE}", "Men", "gate{p}", At least, 1)', f'Deaths("Player {p}", "{ALERT}", Exactly, 0)'],
-                [f'Set Deaths("Player {p}", "{ALERT}", Set To, 16)'], keep=True)
-            add(FOE, [f'Deaths("Player {p}", "{ALERT}", At least, 1)'],
-                [f'Set Deaths("Player {p}", "{ALERT}", Subtract, 1)'], keep=True)
-        for slot, item in enumerate(self.shop):
-            self.shop_triggers(add, show, slot, item)
-        add(HUMANS, [f'Deaths("{FOE}", "{RESCUED}", At least, 1)'],
-            [show("rescue", rescue=r["rescue_grant"]), 'Minimap Ping("core")',
-             f'Set Resources("Current Player", Add, {r["rescue_grant"]}, ore)'])
+        for tip in self.text["tips"]:
+            add(humans, [f'Elapsed Time(At least, {scmap.game_ticks(tip["at"])})'], [show(tip["say"])])
+        done = 0
+        for i, w in enumerate(self.waves, 1):
+            if w["first"]:
+                add(humans, [wave_is("Exactly", i)], [show(self.stages[w["stage"]]["say"], left=self.hordes - done, done=done)])
+            elif i % 3 == 0:
+                add(humans, [wave_is("Exactly", i)], [show(self.text["progress"], done=done, left=self.hordes - done)])
+            done += w["size"]
+        add(humans, [f'Deaths("{FOE}", "{ALERT}", At least, 11)'], [show(self.text["breach"]), 'Minimap Ping("hunt")'], keep=True)
 
-        # 컴퓨터: 첫 무리까지 기다리는 시간
-        add(FOE, ["Always()"], [f'Set Countdown Timer(Set To, {scmap.game_ticks(r["first_wait"])})',
-                                *(f'Set Alliance Status("Player {p}", Enemy)' for p in SEATS)])
-        # 컴퓨터: 웨이브. 네 길에 똑같이 보내고 빈 길은 바로 아래에서 치운다
-        for i, size in enumerate(self.sizes, 1):
-            crest = waves.is_crest(i, count, r)
-            acts = [f'Set Deaths("{FOE}", "{WAVE}", Set To, {i})',
-                    f'Set Countdown Timer(Set To, {scmap.game_ticks(r["crest_wait" if crest else "wave_wait"])})']
-            for p in SEATS:
-                acts.append(f'Set Deaths("Player {p}", "{QUEUE}", Add, {size})')
-                if i > 1:
-                    acts.append(f'Set Resources("Player {p}", Add, {r["wave_grant"]}, ore)')
-                    acts.append(f'Order("{FOE}", "Men", "nest{p}", "core", attack)')
-                for b in self.bosses_at(i):
-                    acts.append(f'Create Unit("{FOE}", "{self.name(b["unit"])}", {b["count"]}, "nest{p}")')
-            add(FOE, ["Elapsed Time(At least, 3)", "Countdown Timer(At most, 0)", wave_is("Exactly", i - 1)], acts)
-        # 컴퓨터: 사람이 없는 길을 비운다. 도중에 나간 자리도 같다
-        for p in SEATS:
+        # 컴퓨터: 사람 수를 세고 빈 자리를 치운다. 도중에 나간 자리도 같다
+        add(FOE, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in seats])
+        add(FOE, ["Always()"], [f'Set Deaths("{FOE}", "{HEADS}", Set To, 0)'], keep=True)
+        for p in seats:
+            add(FOE, [f'Deaths("Player {p}", "{HERE_NOW}", At least, 1)'],
+                [f'Set Deaths("{FOE}", "{HEADS}", Add, 1)', f'Set Deaths("Player {p}", "{HERE_NOW}", Subtract, 1)'], keep=True)
+        # 컴퓨터: 남은 적이 정해진 수 아래로 줄면 다음 무리를 부른다. 기준은 남아 있는 사람 수에 맞춘다
+        first = 1
+        for s, cap in enumerate(self.caps):
+            last = first + sum(w["stage"] == s for w in self.waves) - 1
+            for n in seats:
+                add(FOE, [f'Elapsed Time(At least, {scmap.game_ticks(self.design["money"]["first_wait"])})',
+                          wave_is("At least", first - 1), wave_is("At most", last - 1),
+                          f'Deaths("{FOE}", "{HEADS}", Exactly, {n})', f'Command("{FOE}", "Men", At most, {cap * n})']
+                    + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in seats],
+                    [f'Set Deaths("{FOE}", "{GO}", Set To, 1)'], keep=True)
+            first = last + 1
+        for i, w in enumerate(self.waves, 1):
+            acts = [f'Set Deaths("{FOE}", "{WAVE}", Set To, {i})', f'Set Deaths("{FOE}", "{GO}", Set To, 0)']
+            for p in seats:
+                acts.append(f'Set Deaths("Player {p}", "{QUEUE}", Add, {w["size"]})')
+                for role in ("boss", "escort"):
+                    if w[role]:
+                        acts.append(f'Create Unit("{FOE}", "{self.name(self.roles[role]["id"])}", {w[role]}, "nest{p}")')
+            add(FOE, [f'Deaths("{FOE}", "{GO}", Exactly, 1)', wave_is("Exactly", i - 1)], acts)
+        for p in seats:
             add(FOE, ["Elapsed Time(At least, 3)", f'Deaths("Player {p}", "{HERE_NOW}", Exactly, 0)'],
                 [f'Set Deaths("Player {p}", "{QUEUE}", Set To, 0)', f'Remove Unit("Player {p}", "Any unit")',
-                 *(f'Remove Unit At Location("{FOE}", "Any unit", All, "{zone}{p}")' for zone in ("lane", "hall"))], keep=True)
-            add(FOE, [f'Deaths("Player {p}", "{HERE_NOW}", At least, 1)'],
-                [f'Set Deaths("Player {p}", "{HERE_NOW}", Subtract, 1)'], keep=True)
-        # 컴퓨터: 적이 나오는 곳에서 한 부대씩 나온다. 두 길은 번갈아 고른다
-        add(FOE, ["Always()"], ['Set Switch("Switch 1", toggle)'], keep=True)
-        for p in SEATS:
-            ready = [f'Deaths("Player {p}", "{QUEUE}", At least, 1)',
-                     f'Bring("{FOE}", "Men", "nest{p}", At most, {r["nest_room"]})',
-                     f'Command("{FOE}", "Men", At most, {r["enemy_limit"]})']
-            ways = [("upper", ['Switch("Switch 1", set)']),
-                    ("upper", ['Switch("Switch 1", not set)', wave_is("At most", lower - 1)]),
-                    ("lower", ['Switch("Switch 1", not set)', wave_is("At least", lower)])]
-            # 앞 트리거가 줄인 대기열을 뒤 트리거가 또 줄이지 않도록 조건이 서로 겹치지 않는다
-            for way, when in ways:
-                add(FOE, ready + when,
-                    [f'Create Unit("{FOE}", "{unit}", {waves.HORDE_SIZE}, "nest{p}")',
-                     f'Set Deaths("Player {p}", "{QUEUE}", Subtract, 1)',
-                     f'Order("{FOE}", "Men", "nest{p}", "{way}{p}", attack)'], keep=True)
-            for way in ("upper", "lower"):
-                add(FOE, [f'Bring("{FOE}", "Men", "{way}{p}", At least, 1)'],
-                    [f'Order("{FOE}", "Men", "{way}{p}", "core", attack)'], keep=True)
-        # 컴퓨터: 신전에 닿은 적은 라이프를 깎고 사라진다
-        lost = {self.name(b["unit"]): b["life"] for b in self.bosses}
-        for kind, n, cost in [(k, 1, v) for k, v in lost.items()] + [(unit, 20, 20), (unit, 5, 5), (unit, 1, 1)]:
-            add(FOE, [f'Bring("{FOE}", "{kind}", "core", At least, {n})'],
-                [f'Kill Unit At Location("{FOE}", "{kind}", {n}, "core")',
-                 f'Set Deaths("{FOE}", "{LIFE}", Subtract, {cost})']
-                + [f'Set Score("Player {p}", Subtract, {cost}, Custom)' for p in SEATS], keep=True)
-        # 컴퓨터: 라이프가 많이 줄면 딱 한 번 적을 모두 쓸어 낸다. 기준은 시작한 사람 수에 맞춘다
-        for n in SEATS:
-            add(FOE, ["Elapsed Time(At least, 5)", f'Deaths("{FOE}", "{HEADS}", Exactly, {n})',
-                      f'Deaths("{FOE}", "{LIFE}", At most, {round(n * r["life"] * r["rescue_at"])})',
-                      f'Deaths("{FOE}", "{LIFE}", At least, 1)'],
-                [f'Kill Unit("{FOE}", "Men")', f'Set Deaths("{FOE}", "{RESCUED}", Set To, 1)'])
-        # 컴퓨터: 마무리. 길에서 멈춘 적이 남아 끝나지 않는 일을 막는다
-        add(FOE, [wave_is("Exactly", count), "Countdown Timer(At most, 0)"],
-            [f'Order("{FOE}", "Men", "Anywhere", "core", attack)',
-             f"Set Countdown Timer(Set To, {scmap.game_ticks(20)})"], keep=True)
-        add(FOE, [wave_is("Exactly", count), f'Command("{FOE}", "Men", At most, 0)']
-            + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in SEATS],
-            [f'Set Deaths("{FOE}", "{DONE}", Set To, 1)'])
+                 f'Remove Unit At Location("{FOE}", "Any unit", All, "nest{p}")'], keep=True)
+        # 컴퓨터: 줄마다 부대가 나와 기지로 걸어간다. 밀린 부대가 많으면 한꺼번에 더 나온다
+        for p in seats:
+            for n in (3, 1):
+                add(FOE, [f'Deaths("Player {p}", "{QUEUE}", At least, {n})', f'Bring("{FOE}", "Men", "nest{p}", At most, 40)',
+                          f'Command("{FOE}", "Men", At most, {UNIT_LIMIT - 36})'],
+                    [f'Create Unit("{FOE}", "{main}", {waves.HORDE_SIZE * n}, "nest{p}")',
+                     f'Set Deaths("Player {p}", "{QUEUE}", Subtract, {n})'], keep=True)
+            add(FOE, [f'Bring("{FOE}", "Men", "nest{p}", At least, 1)'],
+                [f'Order("{FOE}", "Men", "nest{p}", "end{p}", attack)'], keep=True)
+        # 컴퓨터: 하나라도 기지 뒤까지 들어오면 떼 전체가 남은 건물로 몰린다
+        add(FOE, [f'Deaths("{FOE}", "{ALERT}", At least, 1)'], [f'Set Deaths("{FOE}", "{ALERT}", Subtract, 1)'], keep=True)
+        for p in seats:
+            add(FOE, [f'Bring("{FOE}", "Men", "end{p}", At least, 1)', f'Deaths("{FOE}", "{ALERT}", Exactly, 0)'],
+                [f'Set Deaths("{FOE}", "{ALERT}", Set To, 12)'], keep=True)
+        for p in seats:                # 살아 있는 기지 가운데 하나. 뚫린 기지에 건물이 남았으면 그곳이 먼저다
+            add(FOE, [f'Deaths("{FOE}", "{ALERT}", Exactly, 12)', f'Command("Player {p}", "Buildings", At least, 1)'],
+                [f'Move Location("Player {p}", "Buildings", "Anywhere", "hunt")'], keep=True)
+        for p in seats:
+            add(FOE, [f'Deaths("{FOE}", "{ALERT}", Exactly, 12)', f'Bring("{FOE}", "Men", "end{p}", At least, 1)',
+                      f'Bring("Player {p}", "Buildings", "lane{p}", At least, 1)'],
+                [f'Move Location("Player {p}", "Buildings", "Anywhere", "hunt")'], keep=True)
+        add(FOE, [f'Deaths("{FOE}", "{ALERT}", Exactly, 12)'], [f'Order("{FOE}", "Men", "Anywhere", "hunt", attack)'], keep=True)
+        # 컴퓨터: 가끔 모두 다시 보낸다. 길에서 멈춘 적 때문에 다음 무리가 안 오는 일을 막는다
+        add(FOE, [f'Deaths("{FOE}", "{SHAKE}", At least, 1)'], [f'Set Deaths("{FOE}", "{SHAKE}", Subtract, 1)'], keep=True)
+        add(FOE, [f'Deaths("{FOE}", "{SHAKE}", Exactly, 0)', f'Deaths("{FOE}", "{ALERT}", Exactly, 0)'],
+            [f'Order("{FOE}", "Men", "lane{p}", "end{p}", attack)' for p in seats]
+            + [f'Set Deaths("{FOE}", "{SHAKE}", Set To, 24)'], keep=True)
         return scmap.TRIGGER_SEP.join(out + self.more_triggers)
 
-    def shop_triggers(self, add, show, slot, item):
-        """비콘 하나. 올라가면 먼저 알려 주고, 세 주기 머물면 산 뒤 프로브를 비콘 밖으로 옮긴다."""
-        stay, bought, words = STAY[slot], BOUGHT[slot], self.goods(item)
-        for p in SEATS:
-            me, place, now = f"Player {p}", f"shop{slot + 1}_{p}", f'"Player {p}", "{stay}"'
-            here = f'Bring("{me}", "Protoss Probe", "{place}", At least, 1)'
-            leave = [f'Set Deaths({now}, Set To, 0)', f'Move Unit("{me}", "Protoss Probe", All, "{place}", "desk{p}")']
-            add(me, [f'Bring("{me}", "Protoss Probe", "{place}", Exactly, 0)', f'Deaths({now}, At least, 1)'],
-                [f'Set Deaths({now}, Set To, 0)'], keep=True)
-            add(me, [here], [f'Set Deaths({now}, Add, 1)'], keep=True)
-            add(me, [here, f'Deaths({now}, Exactly, 1)'], [show("shop_info", **words)], keep=True)
-            ready = [here, f'Deaths({now}, At least, 4)']
-            add(me, ready + [f'Deaths("{me}", "{bought}", At least, {item["limit"]})'],
-                leave + [show("shop_out", **words)], keep=True)
-            add(me, ready + [f'Accumulate("{me}", At least, {item["price"]}, ore)'],
-                [f'Set Resources("{me}", Subtract, {item["price"]}, ore)', f'Set Deaths("{me}", "{bought}", Add, 1)']
-                + leave + self.effect(item, p) + [show("shop_done", **words)], keep=True)
-            add(me, ready, leave + [show("shop_poor", **words)], keep=True)
-
-    def effect(self, item, p):
-        """산 물건이 하는 일."""
-        do = item["do"]
-        if do == "sweep":
-            return [f'Kill Unit At Location("{FOE}", "Men", All, "lane{p}")']
-        if do == "life":
-            return [f'Set Deaths("{FOE}", "{LIFE}", Add, {item["amount"]})'] + [
-                f'Set Score("Player {q}", Add, {item["amount"]}, Custom)' for q in SEATS]
-        if do == "call":
-            return [f'Set Deaths("Player {p}", "{QUEUE}", Add, {item["hordes"]})',
-                    f'Set Resources("Player {p}", Add, {item["pay"]}, ore)']
-        if do == "units":
-            return [f'Create Unit("Player {p}", "{item["unit"]}", {item["count"]}, "desk{p}")']
-        return [line.replace("${p}", str(p)) for line in do]
-
-    def bosses_at(self, wave):
-        return [b for b in self.bosses if b["wave"] == wave]
-
-    def boss_text(self, boss):
-        key = boss["say"]
-        if key and key not in self.theme["texts"]:
-            raise RecipeError(f"테마의 texts 에 {key} 가 없습니다.")
-        return self.line(self.theme["texts"][key] if key else "boss", boss=self.boss_name(boss), count=boss["count"])
-
-    def lower_from(self):
-        """아랫길로도 오기 시작하는 웨이브."""
-        return max(2, round(len(self.sizes) * self.rules["lower_path_from"]))
-
     def briefing(self):
-        lines = [self.line(text) for text in self.theme["briefing"]]
-        return scmap.briefing_text(lines, self.objectives(), 7000,
-                                   [(self.name(self.unit), 0)])
+        return scmap.briefing_text([self.line(t) for t in self.text["briefing"]], self.line(self.text["objectives"]), 7000,
+                                   [(self.name(self.roles["main"]["id"]), 0)])
 
     # --- 표 ---
 
     def names(self):
         """맵에 보이는 유닛 이름."""
-        out = {k: self.say(v) for k, v in self.theme["names"].items()}
-        out[self.name(self.unit)] = self.labels["unit"]
-        for b in self.bosses:
-            out[self.name(b["unit"])] = self.boss_name(b)
-        for slot, item in enumerate(self.shop):
-            out[self.name(BEACONS[slot])] = self.goods(item)["item"]
+        out = {k: self.say(v) for k, v in self.text["names"].items()}
+        out.update({self.name(r["id"]): r["label"] for r in self.roles.values()})
         return out
+
+    def guns(self, number):
+        """유닛과 포탑이 쓰는 무기 번호."""
+        s = self.stats[str(number)]
+        parts = [number] + ([s["subunit1"]] if s["subunit1"] != 228 else [])
+        return parts, {self.stats[str(i)][k] for i in parts for k in ("ground_weapon", "air_weapon")} - {130}
 
     def definitions(self):
         """유닛 번호 → 능력치와 무기 값."""
-        ids = {s["name"]: int(i) for i, s in self.stats.items()}
         out = {}
-        for name, d in self.rules["defence"].items():
-            out[ids[name]] = {"weapons": {}, **d}
-            if "damage" in d:
-                s = self.stats[str(ids[name])]
-                guns = {s["ground_weapon"], s["air_weapon"]} - {130}
-                out[ids[name]]["weapons"] = {g: (d["damage"], d["bonus"]) for g in guns}
-        for number, d in [(self.unit, self.horde_stats)] + [(b["unit"], b) for b in self.bosses]:
-            s = self.stats[str(number)]
-            parts = [number] + ([s["subunit1"]] if s["subunit1"] != 228 else [])
-            guns = {self.stats[str(i)][k] for i in parts for k in ("ground_weapon", "air_weapon")} - {130}
+        for name, d in self.kit.items():
+            parts, guns = self.guns(self.ids[name])
+            row = {"shields": 0, "minerals": 0, "seconds": 1, "armor": 0, **d}
             for i in parts:
-                out[i] = {"hp": d["hp"], "shields": 0, "armor": d["armor"], "minerals": 0, "seconds": 1,
-                          "weapons": {g: (d["damage"], 0) for g in guns}}
+                out[i] = {**row, "weapons": {g: (d["damage"], d["bonus"]) for g in guns} if "damage" in d else {}}
+        if "Terran Siege Tank (Tank Mode)" in self.kit:      # 시즈모드는 따로 된 유닛이라 같은 체력을 주고 포만 바꾼다
+            d = self.kit["Terran Siege Tank (Tank Mode)"]
+            parts, guns = self.guns(30)
+            for i in parts:
+                out[i] = {**out[5], "weapons": {g: tuple(d["siege"]) for g in guns}}
+        for r in self.roles.values():
+            parts, guns = self.guns(r["id"])
+            for i in parts:
+                out[i] = {"hp": r["hp"], "shields": 0, "armor": r["armor"], "minerals": 0, "seconds": 1,
+                          "weapons": {g: (r["damage"], 0) for g in guns}}
         return out
+
+    def open_units(self):
+        """생산 버튼을 열 유닛과 건물. 나머지는 모두 막는다."""
+        return set(self.fighters + self.support) | {"Terran SCV", "Terran Bunker"} | {"Terran Machine Shop"} & set(self.kit)
 
 
 # --- CHK ---
@@ -542,7 +576,7 @@ def read_sections(blob):
 
 
 def fill_tables(sections, plan):
-    """유닛 배치, 능력치, 생산 목록, 업그레이드를 채운다. 나머지 섹션은 건드리지 않는다."""
+    """유닛 배치, 능력치, 생산 목록, 업그레이드, 기술을 채운다. 나머지 섹션은 건드리지 않는다."""
     table = dict((name, body) for name, body in sections)
     unix, frames = table["UNIx"], waves.FRAMES
     hp_at, sh_at, ar_at, time_at, ore_at, gas_at = 228, 228 * 5, 228 * 7, 228 * 8, 228 * 10, 228 * 12
@@ -558,74 +592,35 @@ def fill_tables(sections, plan):
         for gun, (damage, bonus) in d["weapons"].items():
             struct.pack_into("<H", unix, gun_at + gun * 2, damage)
             struct.pack_into("<H", unix, bonus_at + gun * 2, bonus)
-    ids = {s["name"]: int(i) for i, s in plan.stats.items()}
-    kit = {ids[name] for name in plan.rules["defence"]}
+    kit = {plan.ids[name] for name in plan.open_units()}
     puni = table["PUNI"]
     puni[228 * 12:228 * 13] = bytes(int(i in kit) for i in range(228))
     puni[228 * 13:] = b"\1" * (228 * 12)
-    upgx, pupx, chosen = table["UPGx"], table["PUPx"], plan.rules["upgrades"]
+    upgx, pupx = table["UPGx"], table["PUPx"]
     for i in range(61):
-        d = chosen.get(str(i))
-        pupx[61 * 24 + i], pupx[61 * 25 + i] = int(d is not None), 0
+        d = plan.upgrades.get(str(i))
+        pupx[61 * 24 + i], pupx[61 * 25 + i] = d["levels"] if d else 0, 0
         if d:
             upgx[i] = 0
-            for column, value in enumerate((d["minerals"], 0, 0, 0, round(d["seconds"] * frames), 0)):
+            for column, value in enumerate((d["minerals"], d["more"], 0, 0, round(d["seconds"] * frames), 0)):
                 struct.pack_into("<H", upgx, 62 + column * 122 + i * 2, value)
     pupx[61 * 26:] = b"\1" * (61 * 12)
-    ptex = table["PTEx"]           # 기술은 하나도 쓰지 않으므로 모두 막고, 연구된 것도 지운다
-    ptex[:44 * 26] = bytes(44 * 26)
+    # 여는 기술은 처음부터 연구돼 있으므로 연구 버튼은 뜨지 않는다. 나머지는 모두 막는다
+    ptex = table["PTEx"]
+    for column in range(26):
+        ptex[44 * column:44 * (column + 1)] = bytes(int(i in plan.techs) for i in range(44))
     ptex[44 * 26:] = b"\1" * (44 * 12)
     table["UNIT"][:] = b"".join(
-        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16 * (owner == 12),
-                    3 if unit in (101, 214) else 7, owner - 1, 100, 100, 100, 0, 0, 0,
-                    16 * (owner == 12), 0)      # 16 은 무적. 신전만 켠다
+        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 0, 3 if unit == 214 else 7, owner - 1, 100, 100, 100,
+                    0, 0, 0, 0, 0)
         for n, (unit, x, y, owner) in enumerate(plan.units()))
 
 
-# --- 지형 ---
-
-def dress(cli, plan, want=90):
-    """언덕과 길가에 나무와 바위를 놓는다. 길에는 걸을 수 있는 것만 놓는다."""
-    seed, tileset = f"dress-{plan.seed}", plan.ground.tileset
-    rng = random.Random(seed)
-    kinds, walk = scmap.group_terrain_name(tileset), scmap.doodad_walk_table(tileset)
-    grid = cli.tiles(0, 0, terrain.SIZE, terrain.SIZE)
-    pool = {}
-    for d in cli.doodad_catalogue():
-        high = d["kind"].startswith("High")
-        if d["kind"] != terrain.PALETTES[plan.ground.palette][4] and d["w"] * d["h"] <= 30 and "Wall" not in d["kind"] and "Cliff" not in d["kind"]:
-            if high or walk.get(d["id"], {}).get("walk"):
-                pool.setdefault(d["kind"], []).append(d)
-    used = {(x // 32 + dx, y // 32 + dy) for _u, x, y, _o in plan.units()
-            for dx in range(-3, 4) for dy in range(-3, 4)}
-    rows = []
-    for _ in range(want * 40):
-        if len(rows) >= want:
-            break
-        x, y = rng.randrange(1, terrain.SIZE - 7), rng.randrange(1, terrain.SIZE - 7)
-        kind = kinds.get(grid[y][x] >> 4)
-        if kind not in pool or not kind.startswith("High") and rng.random() > .25:
-            continue
-        d = rng.choice(pool[kind])
-        cells = {(x + i, y + j) for i in range(d["w"]) for j in range(d["h"])}
-        if not kind.startswith("High") and any(
-                min(plan.ground.off_road(*plan.ground.back(c, s)) for s in SEATS) < 3 for c in cells):
-            continue          # 길 한가운데는 비워 둔다
-        if cells & used or any(kinds.get(grid[b][a] >> 4) != kind for a, b in cells):
-            continue
-        rows.append(f"doodad {x * 32 + d['w'] * 16} {y * 32 + d['h'] * 16} {d['id']} 0 1")
-        used |= {(a + i, b + j) for a, b in cells for i in (-1, 0, 1) for j in (-1, 0, 1)}
-    with tempfile.NamedTemporaryFile("w", suffix=".objects") as f:
-        f.write(f"splash-objects 1\n{terrain.SIZE} {terrain.SIZE}\n" + "\n".join(rows) + "\n")
-        f.flush()
-        cli.edit("object", "paste", cli.path, "0", "0", f.name, "--install", cli.install)
-    cli._tile_grid = None
-    return len(rows)
-
+# --- 만들기 ---
 
 @contextlib.contextmanager
 def fixed_tiles(seed):
-    """ISOM 붓이 고르는 바닥 그림도 지형 번호를 따르게 한다. 그래야 같은 번호가 같은 맵이 된다."""
+    """ISOM 붓이 고르는 바닥 그림도 설계를 따르게 한다. 그래야 같은 설계가 같은 맵이 된다."""
     old = os.environ.get("SPLASH_SEED")
     os.environ["SPLASH_SEED"] = str(seed)
     try:
@@ -636,40 +631,41 @@ def fixed_tiles(seed):
             os.environ["SPLASH_SEED"] = old
 
 
-def shape_land(plan, work, tries=30):
-    """놓을 것이 다 들어가고 네 길의 조건이 같은 지형이 나올 때까지 뽑는다. 같은 seed 는 늘 같은 지형이다."""
-    for i in range(tries):
-        plan.ground = g = terrain.Ground(f"{plan.seed}-{i}", plan.shape, plan.tileset)
-        cli = scmap.new_map(work, terrain.SIZE, terrain.SIZE, g.tileset, terrain.PALETTES[g.palette][1],
-                            melee=False, install=install())
-        g.draw(cli)
-        try:
-            plan.sites = place.settle(cli, g, plan.stats, len(plan.shop))
-            scmap.scatter_tile_variants(cli, g.tileset, random.Random(f"tiles-{plan.seed}"), .5)
-            cli._tile_grid = None
-            dress(cli, plan)
-            cli._tile_grid = None
-            # 꾸민 뒤에도 길이 그대로인지 다시 본다
-            size = {s["name"]: (s["place_w"], s["place_h"]) for s in plan.stats.values()}
-            plan.sites["lengths"] = place.road_lengths(g, plan.sites, size, place.open_ground(cli, g))
-            return cli
-        except place.NoRoom as e:
-            why = e
-    raise RecipeError(f"지형을 {tries}번 뽑았지만 맞는 것이 없습니다({why}). --seed 를 바꿔 보세요.")
+def shape_land(plan, work):
+    """땅을 그리고 기지를 앉히고 꾸민 뒤 잰다. 안 맞으면 까닭을 적어 거절한다."""
+    ground = plan.land
+    sizes = {s["name"]: (s["place_w"], s["place_h"]) for s in plan.stats.values()}
+    cli = scmap.new_map(work, ground.width, ground.height, ground.tileset, ground.palette[1], melee=False, install=install())
+    try:
+        ground.draw(cli, land.template_box(plan.buildings(), sizes))
+        plan.sites = land.settle(cli, ground, sizes, plan.buildings(), plan.troops())
+        taken = {(int(x) + i, int(y) + j) for mine in plan.sites.values() for _n, x, y in mine["buildings"] + mine["troops"]
+                 for i in range(-3, 6) for j in range(-3, 4)}
+        rows = land.dress(cli, ground, taken, plan.design["land"].get("dress", 90))
+        if rows:
+            with tempfile.NamedTemporaryFile("w", suffix=".objects") as f:
+                f.write(f"splash-objects 1\n{ground.width} {ground.height}\n" + "\n".join(rows) + "\n")
+                f.flush()
+                cli.edit("object", "paste", cli.path, "0", "0", f.name, "--install", cli.install)
+        cli._tile_grid = None
+        plan.measured = land.inspect(cli, ground, plan.sites, sizes)
+    except land.LandError as e:
+        raise RecipeError(str(e)) from None
+    return cli
 
-
-# --- 만들기 ---
 
 def build(plan, out):
-    """맵을 만든다. 고른 지형과 자리는 plan.ground, plan.sites 에 남는다."""
+    """맵을 만든다. 자리와 잰 값은 plan.sites, plan.measured 에 남는다."""
     work = os.path.abspath(out) + ".making.scx"
     chk = work + ".chk"
     try:
-        with fixed_tiles(plan.seed):
+        with fixed_tiles(plan.land.seed):
             cli = shape_land(plan, work)
-        cli.set_map_name(plan.say("title"), plan.say("description"))
-        scmap.setup_usemap_players(cli, len(SEATS), [8], "protoss", race_of(plan.unit))
-        for number, name in enumerate(plan.theme["forces"], 1):
+        cli.set_map_name(plan.say(plan.text["title"]), plan.say(plan.text["description"]))
+        main = plan.roles["main"]["id"]
+        race = "zerg" if 35 <= main < 60 else "protoss" if 60 <= main < 89 else "terran"
+        scmap.setup_usemap_players(cli, len(plan.seats), [8], "terran", race)
+        for number, name in enumerate(plan.text["forces"], 1):
             cli.edit("force", "set", work, str(number), "--name", plan.say(name), "--random-allies", "off")
         for name, (x0, y0, x1, y1) in plan.locations().items():
             cli.edit("location", "add", work, str(x0), str(y0), str(x1), str(y1), "--name", name)
@@ -694,43 +690,62 @@ def build(plan, out):
                 os.unlink(path)
 
 
-def race_of(unit):
-    return "zerg" if 35 <= unit < 60 else "protoss" if 60 <= unit < 89 else "terran"
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out", nargs="?", help="만들 .scx 경로")
-    p.add_argument("--unit", default="저글링", help="몰려오는 적 (기본 저글링)")
-    p.add_argument("--leader", help="고비에 나오는 보스 (기본은 적마다 정해진 짝)")
-    p.add_argument("--hordes", type=int, help="길 하나에 오는 부대 수, 20~1000 (기본 100)")
-    p.add_argument("--level", default="보통", help="난이도: 쉬움, 보통, 어려움 (기본 보통)")
-    p.add_argument("--seed", type=int, help="지형 번호. 안 주면 만들 때마다 새로 뽑는다")
-    p.add_argument("--shape", help="구도: " + ", ".join(terrain.SHAPES) + " (안 주면 지형 번호가 정한다)")
-    p.add_argument("--tileset", help="타일셋: " + ", ".join(terrain.PALETTES) + " (안 주면 지형 번호가 정한다)")
-    p.add_argument("--theme", help="바꿀 글만 적은 JSON")
-    p.add_argument("--add", action="append", default=[], help="보스·상점·유닛·로케이션·트리거를 더 얹는 JSON (여러 번 가능)")
+    p.add_argument("--design", help="설계 JSON. 맵마다 새로 쓴다")
+    p.add_argument("--unit", help="설계의 적(main)만 바꿔 본다")
+    p.add_argument("--boss", help="설계의 대장만 바꿔 본다")
+    p.add_argument("--escort", help="설계의 호위만 바꿔 본다")
+    p.add_argument("--hordes", type=int, help="한 줄에 오는 부대 수만 바꿔 본다")
+    p.add_argument("--level", help="난이도만 바꿔 본다: " + ", ".join(balance.TARGET))
+    p.add_argument("--add", action="append", default=[], help="단계·글·유닛·로케이션·트리거를 더 얹는 JSON (여러 번 가능)")
     p.add_argument("--extra-triggers", action="append", default=[], help="맨 뒤에 붙일 트리거 글 파일 (여러 번 가능)")
+    p.add_argument("--check", action="store_true", help="맵을 만들지 않고 설계와 난이도만 잰다")
+    p.add_argument("--tune", metavar="새설계.json", help="우리 유닛과 업그레이드의 값을 난이도에 맞게 옮겨 새 설계로 적는다")
     p.add_argument("--list-units", action="store_true", help="고를 수 있는 적을 보여 준다")
     args = p.parse_args()
-    stats = unit_table()
     if args.list_units:
+        stats = unit_table()
         for row in load("units.json")["enemies"]:
             print(row["id"], row["label"], stats[str(row["id"])]["name"], sep="\t")
         return
-    if not args.out or not args.out.lower().endswith(".scx"):
+    if not args.design:
+        raise RecipeError("설계가 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다.\n"
+                          "먼저 정할 것: 컨셉과 고민, 적과 대장, 단계(처음·중간·고비·끝), 구도와 지형, 기지 배치, 돈과 값, 글.\n"
+                          "NOTES.md 의 '새 맵을 설계하는 순서' 를 따라 JSON 을 쓴 뒤 --design 으로 주세요. examples/ 는 베끼지 말고 보고 배웁니다.")
+    if not args.check and not args.tune and (not args.out or not args.out.lower().endswith(".scx")):
         raise RecipeError("만들 맵의 경로를 .scx 로 적어 주세요.")
-    seed = random.SystemRandom().randrange(1, 100000) if args.seed is None else args.seed
-    plan = Plan(stats, args.unit, args.leader, args.hordes, args.theme, args.add, args.extra_triggers, args.level,
-                seed, args.shape, args.tileset)
-    if not args.theme:
-        print("알림: --theme 이 없어 예시 글을 그대로 씁니다. 맵마다 새로 써 주세요.", file=sys.stderr)
+    plan = Plan(unit_table(), load(os.path.abspath(args.design)), args.unit, args.boss, args.escort, args.hordes,
+                args.level, args.add, args.extra_triggers)
+    same = plan.copied()
+    if same:
+        raise RecipeError("예시 설계를 그대로 쓴 칸이 있습니다: " + ", ".join(sorted(set(same))) + ". 컨셉에 맞게 새로 쓰세요.")
+    try:
+        if args.tune:
+            for key, (old, new) in balance.tune(plan).items():
+                label = plan.rules["upgrades"].get(key) or plan.rules["fighters"][key]
+                print(f"값을 옮김: {label['label']} {old} → {new}")
+            foe = plan.design["foe"]
+            for role, word in (("main", args.unit), ("boss", args.boss), ("escort", args.escort)):
+                if word:
+                    foe[role]["unit"] = plan.roles[role]["label"]
+                    foe[role].pop("label", None)
+            plan.design["hordes"], plan.design["difficulty"] = plan.hordes, plan.level
+            with open(args.tune, "w", encoding="utf-8") as f:
+                json.dump(plan.design, f, ensure_ascii=False, indent=1)
+        report = balance.judge(plan)
+    except balance.TooWeak as e:
+        raise RecipeError(str(e)) from None
+    print(report["text"])
+    if args.check or not args.out:
+        return
     build(plan, args.out)
-    minutes = waves.length(plan.sizes, plan.rules) / 60
-    print(f"{plan.labels['unit']} {plan.hordes}부대, 웨이브 {len(plan.sizes)}번, 약 {minutes:.0f}분 → {args.out}")
-    g = plan.ground
-    print(f"지형 --seed {seed} (구도 {g.shape}, 타일셋 {g.palette}), 길 길이(타일):",
-          ", ".join(f"{s}번 {a}/{b}" for s, (a, b) in plan.sites["lengths"].items()))
+    m = plan.measured
+    print(f"땅: 적이 걸어오는 거리 {m['lengths']}타일, 바닥이 아닌 땅 {m['decor']:.0%}, 가장 큰 빈 네모 {m['empty']}타일")
+    if plan.idle:
+        print("몸집으로만 쓰는 건물: " + ", ".join(plan.idle))
+    print(f"{plan.roles['main']['label']} {plan.hordes}부대, 무리 {len(plan.waves)}번 → {args.out}")
 
 
 if __name__ == "__main__":
