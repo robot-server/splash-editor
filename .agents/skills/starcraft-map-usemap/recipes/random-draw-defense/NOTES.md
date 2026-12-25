@@ -91,12 +91,29 @@ python3 recipe.py --design 내설계/design.json out.scx
 | --- | --- |
 | Space | `Platform` / `Low Platform` |
 | Badlands, Jungle, Ashworld, Desert | `High Dirt` / `Dirt` |
-| Desert | `Dirt` / `Sandy Sunken Pit` |
 | Ice | `High Snow` / `Snow` |
 | Twilight | `High Dirt` / `Dirt`, `Dirt` / `Sunken Ground` |
 
 쓰지 않는다: `Asphalt/Dirt`(절벽이 없다), `Structure/Dirt`, `High Dirt/Asphalt`, `High Jungle/Jungle`,
-`High Dirt/Shale`, `High Dirt/Flagstones`(꺾인 모퉁이에서 샌다).
+`High Dirt/Shale`, `High Dirt/Flagstones`(꺾인 모퉁이에서 샌다), Desert `Dirt/Sandy Sunken Pit`(이름과 달리 구덩이
+쪽이 높게 적혀 있어 검사가 거절한다).
+
+바닥마다 할 수 있는 일이다. 설치본의 타일 표에서 뽑았다. **이름으로 짐작하지 않는다.** 버튼 건물과 본진은 지을
+수 있는 바닥에만 놓인다. 비콘과 유닛은 걷는 바닥이면 된다.
+
+| 타일셋 | 걷고 짓는다 | 걷기만 한다 (건물 못 놓음) | 못 걷는다 (막을 때) |
+| --- | --- | --- | --- |
+| Badlands | Dirt, High Dirt, Mud, Grass, High Grass, Asphalt | Rocky Ground, Structure | Water |
+| Space | Platform, High Platform, Low Platform, Plating, High Plating, Dark Platform, Elevated Catwalk | Solar Array, Rusty Pit | Space |
+| Ashworld | Dirt, High Dirt | Lava, High Lava, Shale, High Shale, Broken Rock | Magma |
+| Jungle | Dirt, High Dirt, Mud, Jungle, High Jungle, Raised Jungle, High Raised Jungle | Rocky Ground, Ruins, High Ruins, Temple, High Temple | Water |
+| Desert | Dirt, High Dirt, Dried Mud, Sand Dunes, High Sand Dunes, Sandy Sunken Pit, High Sandy Sunken Pit | Rocky Ground, Crags, High Crags, Compound, High Compound | Tar |
+| Ice | Snow, High Snow, Moguls, Dirt, High Dirt, Grass, High Grass | Ice, Rocky Snow, Outpost, High Outpost | Water, High Water |
+| Twilight | Dirt, High Dirt, Mud, Crushed Rock, Flagstones, Sunken Ground, 그리고 셋의 High | Crevices, Basilica, High Basilica | Water |
+
+Ashworld 의 `Lava` 는 걸을 수 있다. 막으려면 `Magma` 를 쓴다. 절벽 그림의 가장자리 한 칸은 걸을 수 있어도 못
+짓는 곳이 있어 건물은 단 끝에서 한 칸 더 띄운다. 장식은 `kit.decorate()` 가 비콘과 건물에서 1칸, 길 가운데에서
+좌우 1칸을 비우고, 걷기를 막지 않는 것만 놓는다. 손으로 놓지 않는다.
 
 지형 파일은 `paint(kit)` 하나다. `kit.outside(지형)` 방과 구역 밖, `kit.lane(지형, 폭)` 길, `kit.zone(지형, 조건)`
 구역마다 똑같이, `kit.map(지형, 조건)` 맵 좌표, `kit.flush()`, `kit.pads(비콘 밑 바닥 셋)`, `kit.decorate()`.
@@ -108,6 +125,47 @@ python3 recipe.py --design 내설계/design.json out.scx
 - 조합식은 6개 이상, 3단계 이상, 재료 8기 이하. 한 재료가 두 식에 들어가면 고민이 생긴다.
 - `power` 는 작은, 중간, 큰 적에게 주는 초당 피해의 평균이다. 유닛의 공격 주기가 달라도 맞는 피해를 코드가 셈한다.
 - 합친 유닛은 **재료를 다 세워 둔 것의 1.25배 이상** 세야 한다. 단계가 오를 때 2.5~4배가 무난했다.
+
+쓸 만한 방어 유닛이다. 지상 무기가 있고 사거리가 3칸 이상인 것 전부다. 괄호는 사거리(칸), `*` 은 나는 유닛.
+**한 줄에 `=` 로 묶인 것은 무기가 같아 하나만 고른다.**
+
+| 피해 | 센 상대 | 유닛 |
+| --- | --- | --- |
+| 진동형 | 작은 적 | 고스트(7), 케리건(6), 벌처(5), 영웅 벌처(5), 듀란(6), 감염된 듀란(6), 스투코프(6) |
+| 폭발형 | 큰 적 | 탱크(7), 영웅 탱크(7), 히드라(4), 영웅 히드라(5), 드라군(4), 영웅 드라군(4), 아비터*(5), 영웅 아비터*(5) |
+| 일반형 | 가리지 않음 | 마린(4), 영웅 마린(5), 골리앗(6), 영웅 골리앗(5), 레이스*(5), 영웅 레이스*(5), 배틀*(6), 히페리온*(6), 노라드*=멩스크*=듀갈*(6), 가디언*(8), 영웅 가디언*(8), 뮤탈*(3), 영웅 뮤탈*(3), 스카웃*(4), 영웅 스카웃 둘*(4), 태사다르=알다리스(3), 러커(6, 묻혀야 쏜다) |
+
+아비터와 스카웃은 예시의 버튼 유닛이라 방어 유닛과 겹치지 않게 한다. 영문 이름은 `splash-cli unit-stats` 에 있다.
+
+쓸 만한 적이다. 크기가 고민 2번을 만든다.
+
+| 크기 | 유닛 |
+| --- | --- |
+| 작다 | 저글링, 마린, 파이어뱃, 메딕, 고스트, 질럿, 하이템플러, 일꾼 셋, 감염된 테란, 중립 동물 다섯(라이노돈, 벵갈라스, 스캔티드, 라그나사우르, 우르사돈)과 그 영웅들 |
+| 중간 | 벌처, 히드라, 디파일러, 러커와 그 영웅들 |
+| 크다 | 골리앗, 탱크, 울트라, 드라군, 아콘, 다크아콘, 리버와 그 영웅들 |
+
+리버와 디파일러처럼 느린 적은 더 쌓이고, 벌처나 저글링처럼 빠른 적은 사거리 안을 금방 지난다. 보스는 건물이면 된다.
+예시는 성큰, 감옥, 사원, 파일런 같은 것을 썼다. 골격이 변수로 쓰는 테란 건물(아래 "더 얹을 때")은 못 쓴다.
+
+시작값이다. 두 예시에서 난이도 검사를 통과한 값이고, 체력은 `--suggest` 가 다시 맞춘다. 적과 보스의 `armor` 는 0 으로
+시작한다. 방어가 있으면 한 발이 약하고 빠른 유닛만 손해를 본다.
+
+| 단계 | `power` A / B | 한 단계 위까지 |
+| --- | --- | --- |
+| 뽑는 유닛 | 9~24 / 14~46 | 진동형은 낮게, 폭발형은 높게 |
+| 1단계 조합 | 40~105 / 58~190 | 3~4배 |
+| 2단계 | 125~175 / 140~240 | 1.5~3배 |
+| 3단계 | 330~340 / 470~1250 | 2~5배 |
+| 맨 위 | 1400 / 3600 | 3~4배 |
+
+| 때 (전체의 몫) | 적 하나의 체력 A / B | 보스 (붙은 것 포함) A / B |
+| --- | --- | --- |
+| 첫 라운드 | 130 / 150 | |
+| 1/4 | 540 / 510 | 25000 / 61000 |
+| 1/2 | 2100 / 5100 | 140000 / 480000 |
+| 3/4 | 4800 / 15000 | 450000 / 1350000 |
+| 끝 | 8500 / 29000 | 630000 / |
 
 **4. 단계와 수치** (`rules`, `modes`, `rounds`, `bosses`)
 
@@ -142,9 +200,50 @@ python3 balance.py --design 내설계/design.json --suggest
 **6. 만들고 그려서 본다.** 숫자를 통과해도 `preview.py` 로 그려 비콘이 어디 있는지 한눈에 보이는지,
 구도가 앞서 만든 맵과 다른지 본다.
 
+## 설계 파일 형식
+
+`design.json` 하나와 지형 파일 하나다. 좌표와 크기는 모두 **타일**(32픽셀)이고 상자는 `[왼쪽, 위, 오른쪽, 아래]` 다.
+시간의 1 은 화면 카운트다운 1, 실제 0.672초다. 1바퀴는 트리거가 한 번 도는 시간, 12바퀴가 약 1초다. 따로 적지
+않으면 모두 꼭 있어야 한다.
+
+| 칸 | 뜻 | 쓸 수 있는 값 |
+| --- | --- | --- |
+| `players` | 사람 수 | 1~6 |
+| `map.size`, `map.tileset`, `map.base` | 맵 크기, 타일셋, 처음에 깔 바닥 | 64, 96, 128, 192, 256. 이름은 위 바닥 표 |
+| `map.terrain`, `map.seed` | 지형 파일 이름, 그림 섞는 씨 | 설계와 같은 폴더의 `.py`. `seed` 는 빼면 1. `map.race` 는 사람의 종족, 빼면 `terran` |
+| `zones[]` | 사람마다 구역 하나. `at` 은 왼쪽 위, `flip` 은 뒤집기 | x 는 짝수. `flip` 은 `h`, `v`, `hv`, 빼도 된다 |
+| `zone.size` | 구역 크기 | 가로는 짝수 |
+| `zone.path` | 적이 도는 길의 모퉁이. 구역 안 좌표, 끝은 처음으로 이어진다 | 3곳 이상. 첫 점에서 적이 나온다. x 는 홀수가 낫다 |
+| `zone.path_box` | 모퉁이마다 두는 네모의 한 변 | 4쯤 |
+| `zone.boxes` | `hold` 유닛 올리는 비콘, `out` 유닛이 나오는 곳, `core` 본진, `house` 버튼 건물, `pylon`, `needs` 버튼에 필요한 건물들 | `hold` 4x3, `out` 3x2, `core` 2x2 이상. `house` 4x3, `pylon` 2x2, `needs` 하나에 3x2 는 정수로 꼭 맞게 |
+| `common.rooms` | 방 다섯의 상자 | `draw`, `pick`, `mix`, `trade`, `boss` |
+| `common` 뽑기 방 | `desk` 조종 유닛이 서는 곳, `draw`, `shops[]`, `modes[]`, `sends[]` | `shops` 는 `box`, `cost`, `give`. `sends` 는 사람 수만큼, `modes` 는 난이도 수만큼 |
+| `common` 고르기 방 | `spare` 산 조종 유닛이 나오는 곳, `picks[]` | `box`, `role`, `sample`(견본 자리 `[x, y]`). 3개 이상 |
+| `common` 나머지 방 | `mix`. `trade` 와 `gifts[]`. `arrive`, `exit`, `boss`, `guard` | `gifts` 는 사람 수만큼. `guard` 는 먼저 부술 것이 있을 때만 |
+| `pads` | 하는 일마다 비콘 종류 | `draw`, `shop`, `pick`, `hold`, `move`, `mode` 에 비콘 여섯을 하나씩 |
+| `roles.commander`, `core` | 조종 유닛(`unit`, `refund`), 본진(`unit`) | 걷는 유닛, 건물 |
+| `roles.materials` | 조합에만 쓰는 것. 역할 이름은 마음대로 | `unit`, `refund`. 비워도 된다 |
+| `roles.defenders` | 방어 유닛 | `unit`, `power`(초당 피해 평균), `refund`(판 값), `stims`(스팀팩 횟수, 빼면 3) |
+| `roles.buttons` | 버튼 건물과 버튼 넷, 파일런 수 | `house` 는 스타게이트. `sell`, `mix`, `trade`, `boss` 는 커세어, 스카웃, 아비터, 캐리어를 나눠 갖는다. `pylons` 20~26. 본진이 넥서스면 19~25 |
+| `draw` | `cost` 한 번 값, `slots` 나올 역할 | 4, 8, 16칸 |
+| `merges[]` | `result`, `needs`(역할: 수) | 재료 2~8기 |
+| `rules` 시간 | `choose_time` 난이도 고르기, `prep_time` 첫 적까지, `round_time`, `final_time` 마지막 라운드 | 카운트다운 |
+| `rules.spawn_gap_cycles` | 적 하나와 다음 적 사이 | 바퀴. 12쯤 |
+| `rules` 나머지 | `lane_limit`, `warn_at[]`, `gift_ore`, `mine_kills`, `kill_rewards[]` | `mine_kills` 0~5. 보상은 `kills`, `give`(역할이나 `ore`: 수) |
+| `modes[]` | `name`, `hp` 적 체력(%), `ore` 시작 미네랄 | 1~3개, 쉬운 것부터. `hp` 10~100 |
+| `rounds[]` | `id`, `unit`, `count` 한 사람 앞에 나오는 수, `hp`, `ore` 받는 돈, `armor`(빼면 0) | 10~70개. 유닛은 라운드마다 달라야 한다 |
+| `bosses[]` | `id`, `unit`, `hp` 사람이 다 찼을 때의 전체 체력, `from`, `until`, `ore`, `armor`(빼면 0), `guard`(빼도 된다: `id`, `unit`, `hp`) | 앞 보스의 `until` 뒤에 나온다 |
+| `text` | 화면에 나오는 글 | 아래 "글" |
+
+**같은 유닛은 한 번만 적는다.** 체력, 방어, 피해, 이름은 맵 전체에서 유닛 종류마다 하나뿐이라 두 번 적으면 마지막 값만
+남는다. 그래서 라운드끼리, 보스끼리, 방어 유닛끼리 같은 유닛을 쓰면 거절하고, 만든 맵을 다시 읽어 체력, 실드, 방어,
+피해, 스팀팩 횟수와 모든 트리거(적과 수, 돈, 시간, 조합식)를 설계에 적힌 줄과 견준다. 방어 유닛을 적으로도 쓰는 것은
+된다. 방어 유닛은 무적이라 적의 체력을 함께 써도 달라지지 않는다. 스팀팩을 쓰는 유닛만은 안 된다.
+
 ## 검사 기준
 
-`recipe.py` 가 모두 재고, 어긋나면 까닭과 고칠 방향을 알려 주며 맵을 내보내지 않는다.
+`recipe.py` 가 모두 재고, 어긋나면 까닭과 고칠 칸을 종류별로 묶어 한꺼번에 알리며 맵을 내보내지 않는다.
+`--keep-rejected` 를 붙이면 거절된 맵을 이름 끝에 `-쓰면안됨` 을 붙여 남긴다. 지형을 눈으로 볼 때만 쓴다.
 
 | 재는 것 | 기준 | 근거 | 걸리면 |
 | --- | --- | --- | --- |
@@ -162,7 +261,10 @@ python3 balance.py --design 내설계/design.json --suggest
 | 한 가지 피해만 | 생각한 쪽보다 25%p 이상 낮다 | 크기를 볼 까닭 | 적 크기를 묶어 바꾼다 |
 | 유닛마다 쓸모 | 어느 라운드엔가 같은 단계 으뜸의 70% 이상 | 함정 유닛을 막는다 | 그 유닛의 `power` |
 | 조합 | 재료의 1.25배, 안 쓰는 식이 없다 | 합칠 까닭 | 결과의 `power`, 재료 |
-| 적 없는 시간 | 라운드 평균 32초 이하 | 기다리기만 하면 지루하다 | `round_time`, 간격 |
+| 적 없는 시간 | 라운드 평균 32초 이하. 어느 라운드도 절반 넘게 비지 않는다 | 예시는 길어야 9초 | `round_time`, 간격, 그 라운드의 `hp` |
+| 벽 | 서투르게 진 판의 60% 넘게가 한 라운드에 몰리지 않는다 | 예시는 25%, 42% | 그 라운드의 `hp` 를 앞뒤로 나눈다 |
+| 단계 사이 | 새 단계 조합을 얻는 간격이 전체의 45% 이하, 맨 위는 25~80% 사이 | 예시는 맨 위를 40라운드의 17, 30라운드의 11에 얻는다 | `merges` 의 재료, 앞쪽 `ore` |
+| 저장된 값 | 설계와 맵이 똑같다 | 위 "설계 파일 형식" | 같은 유닛을 두 번 적은 곳 |
 
 모의는 셈이다. 효율 0.4 는 서투른 사람, 0.6 은 보통, 0.8 은 잘하는 사람으로 봤다. 유닛끼리 밀리는 것, 스팀팩,
 범위 피해는 넣지 않았다. 기준값은 두 예시를 맞추며 정한 것이고 사람이 해 본 값이 아니다.
@@ -204,6 +306,7 @@ python3 balance.py --design 내설계/design.json --suggest
 | "더 어렵게", "더 짧게" | `modes`, `rounds`, `round_time` 을 고치고 `--suggest` 뒤에 다시 잰다 |
 | "뽑기 확률, 조합식을 바꿔" | `draw.slots` (같은 역할을 여러 칸에 넣으면 확률이 는다), `merges` |
 | "사람 수를 바꿔" | `players` 와 `zones`, `gifts`, `sends` 의 수. 구도를 다시 짠다 |
+| "거절된 맵이라도 보여 줘" | `--keep-rejected` |
 | "마인 빼 줘", "스팀팩 더" | `mine_kills` 0, 유닛의 `stims` |
 | "상점 추가" 처럼 설계에 칸이 없는 것 | 아래 "더 얹을 때" |
 
@@ -303,8 +406,8 @@ python3 recipe.py --design 내설계/design.json out.scx --extra-triggers 글.tx
 
 ## 확인한 것과 못 한 것
 
-- 테스트 25개. 트리거 글을 해석기로 돌려 뽑기 비율, 구매, 고르기, 버튼 넷, 조합식 전부, 되돌리기, 선물, 마인,
-  난이도, 탈락, 보스 기한, 승리를 두 설계에서 봤다. 망친 설계 거절과 유닛 교체, 얹기도 들어 있다.
+- 테스트 29개. 트리거 글을 해석기로 돌려 뽑기 비율, 구매, 고르기, 버튼 넷, 조합식 전부, 되돌리기, 선물, 마인,
+  난이도, 탈락, 보스 기한, 승리를 두 설계에서 봤다. 망친 설계 거절, 저장한 맵 견주기, 유닛 교체, 얹기도 들어 있다.
 - 두 예시와 유닛을 바꾸고 예 둘을 얹은 맵: 열린 버튼은 정한 넷뿐, 소용없는 버튼 0, `roundtrip` 통과,
   `verify_map.py` 에 걸리는 것 없음.
 - 원본과 겹치는 것은 짧은 글 두셋, 하이퍼 트리거 3개뿐이다. 유닛 배치와 로케이션은 0.
