@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""자체 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 1분쯤 걸린다."""
+"""자체 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 기계가 한가하면 1분 남짓 걸린다."""
 from __future__ import annotations
 
 import collections
@@ -24,6 +24,7 @@ def read(name: str) -> str:
 
 
 GAME = recipe.load(os.path.join(recipe.DATA, "map.json"))
+recipe.check_game(GAME)
 THEME = recipe.load(os.path.join(recipe.DATA, "theme.json"))
 STATS = recipe.unit_stats()
 C = rules.COUNTERS
@@ -37,7 +38,8 @@ def game(**change) -> dict:
 
 
 def logic(g: dict, extra="") -> str:
-    return rules.build(g, recipe.Theme(THEME, g), extra)
+    theme = recipe.merge(THEME, recipe.load(os.path.join(recipe.HERE, "examples", "heal-theme.json")))
+    return rules.build(g, recipe.Theme(theme, g), extra)
 
 
 def run(g: dict, extra="", present=(1,), **kw):
@@ -105,8 +107,8 @@ class Flow(unittest.TestCase):
             only = game(tiers=[dict(tier, weight=1)])
             w = run(only, win=1)
             n = len(g["stages"])
-            self.assertEqual(val(w, "squad"), min(g["squad"] + n * tier["squad"], g["squad_max"]))
-            self.assertEqual(val(w, "chances"), min(g["chances"] + n * tier["chances"], g["chances_max"]))
+            for k in rules.GAINS:
+                self.assertEqual(val(w, k), min(g[k] + n * tier.get(k, 0), g[k + "_max"]))
 
     def test_draw_follows_weights(self):
         seen = collections.Counter()
@@ -117,6 +119,46 @@ class Flow(unittest.TestCase):
         total = sum(seen.values())
         for i, part in enumerate(rules.shares([t["weight"] for t in GAME["tiers"]]), 1):
             self.assertAlmostEqual(seen[i] / total, part / 32, delta=.08)
+
+    def test_spin_again(self):
+        """쉬움이 나오면 비콘에 올린다. 한 번 올릴 때 꼭 하나만 쓰고, 없으면 못 쓴다."""
+        for present in ((1,), (1, 3)):
+            g = game(tiers=[dict(GAME["tiers"][0], spins=0)] + GAME["tiers"][1:])
+            wing, total = g["roles"]["wing"]["unit"], 0
+            for seed in range(6):
+                log = []
+
+                def look(w):
+                    phase = val(w, "phase")
+                    if rules.DRAW < phase < rules.REVEAL:       # 바늘이 도는 동안 올려 둔 것은 안 친다
+                        w.units[("Player 1", wing)] = ["spin"] * len(w.units[("Player 1", wing)])
+                    if phase == rules.REVEAL:
+                        log.append(("reveal", val(w, "tier"), val(w, "spins")))
+                    if phase == rules.REVEAL + 20 and val(w, "tier") == 1:
+                        for p in present:
+                            w.units[(f"Player {p}", wing)] = ["spin"] * len(w.units[(f"Player {p}", wing)])
+                    if phase == rules.GO:
+                        log.append(("go", val(w, "tier"), val(w, "spins")))
+                w = run(g, present=present, seed=seed, win=1, watch=look)
+                self.assertEqual(w.ended["Player 1"], "Victory")
+                for a, b in zip(log, log[1:]):
+                    if a[0] == "reveal" and a[1] == 1 and a[2]:
+                        self.assertEqual((b[0], b[2]), ("reveal", a[2] - 1))
+                        total += 1
+                    elif a[0] == "reveal":
+                        self.assertEqual(b, ("go",) + a[1:])
+            self.assertGreater(total, 3)
+
+    def test_late_foes_come(self):
+        late, seen = GAME["late"], collections.Counter()
+        diver = GAME["roles"][late["foe"][0]]["unit"]
+
+        def look(w):
+            if val(w, "phase") == rules.FIGHT and val(w, "stage") == 1:
+                seen[w.count("Player 8", diver)] += 1
+        run(GAME, present=(1, 2), win=1, watch=look,
+            hold=rules.turns(late["after"]) + 2 * rules.turns(late["every"]) + 9)
+        self.assertEqual(sorted(seen), [0, 4, 8, 12])
 
     def test_shares(self):
         for weights in ([1], [3, 3, 2], [1, 1000], [5, 4, 3, 2, 1], [1] * 6):
@@ -163,18 +205,19 @@ class Extend(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "모르는 이름표"):
             logic(GAME, "{{phaze}}")
 
-    def test_reroll_example(self):
-        extra = read("reroll.txt")
-        g, used = game(), 0
-        for seed in range(30):
-            def park(w):                    # 집결병을 내내 다시 뽑기 자리에 세워 둔다
-                w.units[("Player 1", g["roles"]["anchor"]["unit"])] = ["reroll"]
-            w = run(g, extra, seed=seed, win=1, watch=park)
-            self.assertEqual(w.ended["Player 1"], "Victory")
-            times = w.deaths.get(("Player 1", "Khaydarin Crystal Formation"), 0)
-            self.assertLessEqual(times, 1)
-            used += times
-        self.assertGreater(used, 0)
+    def test_heal_example(self):
+        """회복 자리에 내내 서 있어도 한 싸움에 한 번만 낫고, 본래 진행은 그대로다."""
+        extra, g = read("heal.txt"), game()
+
+        def park(w):
+            if val(w, "phase") == rules.FIGHT:
+                key = ("Player 1", g["roles"]["wing"]["unit"])
+                w.units[key] = ["heal"] * len(w.units[key])
+        for seed in range(4):
+            plain, w = run(g, seed=seed), run(g, extra, seed=seed, watch=park)
+            self.assertEqual((plain.now, plain.ended), (w.now, w.ended))
+            fights = sum("단계 시작" in t for _n, _p, t in w.texts)
+            self.assertEqual(sum("체력을 모두" in t for _n, _p, t in w.texts), fights)
 
 
 class Refuse(unittest.TestCase):
@@ -190,7 +233,7 @@ class Refuse(unittest.TestCase):
         for role, unit, why in (("wing", "Terran Marine", "날지"), ("wing", "Zerg Scourge", "사라집니다"),
                                 ("wing", "Protoss Corsair", "땅을 못"), ("wing", "Zerg Guardian", "공중을 못"),
                                 ("rifle", "Terran Firebat", "공중을 못"), ("rifle", "Zerg Hydralisk", "같은 유닛"),
-                                ("rifle", "Terran Missile Turret", ""), ("anchor", "Zerg Overlord", "따라가"),
+                                ("rifle", "Terran Missile Turret", ""), ("anchor", "Zerg Overlord", "따라가"), ("anchor", "Terran SCV", "짓기"),
                                 ("needle", "Terran SCV", "날지"), ("rifle", "없는 유닛", "모르는")):
             with self.assertRaisesRegex(ValueError, why, msg=unit):
                 self.resolve(**{role: unit})
@@ -215,6 +258,11 @@ class Refuse(unittest.TestCase):
             recipe.merge(THEME, {"titel": "x"})
         with self.assertRaisesRegex(ValueError, "모르는 자리표"):
             rules.build(GAME, recipe.Theme(recipe.merge(THEME, {"failed": "{lefft}"}), GAME))
+
+    def test_particles(self):
+        for word, spec, want in (("뮤탈", "을/를", "뮤탈을"), ("스커지", "이/가", "스커지가"), ("뮤탈", "으로/로", "뮤탈로"),
+                                 ("마린", "으로/로", "마린으로"), ("3", "과/와", "3과"), ("Scout", "을/를", "Scout를")):
+            self.assertEqual(format(recipe.Word(word), spec), want)
 
     def test_extra_objects(self):
         with self.assertRaisesRegex(ValueError, "이미 있는"):
@@ -251,26 +299,45 @@ class Maps(unittest.TestCase):
             self.assertNotIn(unit, {u["type_name"] for u in cli.units()})
         self.assertNotIn("Player 9", text)
 
+    def test_all_text_from_theme(self):
+        """테마의 한글을 모두 다른 글자로 바꾸면 맵에 한글이 하나도 없어야 한다."""
+        def plain(v):
+            if isinstance(v, dict):
+                return {k: plain(x) for k, x in v.items()}
+            if isinstance(v, list):
+                return [plain(x) for x in v]
+            return re.sub("[가-힣]", "x", v)
+        cli, _text = self.make_with({"theme": plain(THEME)})
+        shown = cli.run("string", "list", cli.path, "--limit", "99999")
+        self.assertIn("xx xxx", shown)
+        # 한글이 있는 줄 가운데 CLI 가 덧붙인 안내(마지막 요약)는 맵의 글이 아니다
+        left = [line for line in shown.splitlines() if re.match(r"\s*\d+\s", line) and re.search("[가-힣]", line)]
+        self.assertEqual(left, [])
+
+    def make_with(self, files: dict, *args):
+        with tempfile.TemporaryDirectory() as d:
+            for name, data in files.items():
+                path = os.path.join(d, name + ".json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                args += ("--" + name, path)
+            return self.make(*args)
+
     def test_everything_changed(self):
         """유닛·테마·단계·등급·얹은 트리거를 한꺼번에 바꾼 맵."""
-        with tempfile.TemporaryDirectory() as d:
-            g = copy.deepcopy(GAME)
-            g["stages"].append({"id": "extra", "title": "덤", "tip": "하나 더", "field": "isles",
-                                "foes": [["diver", 4, "front"]]})
-            g["tiers"].append({"id": "eye", "name": "태풍", "weight": 1, "scale": 1.6, "squad": 3, "chances": 1})
-            mine = {"title": "별빛 순찰", "unit_names": {"wing": "순찰기"}, "tiers": {"storm": "별똥비"}}
-            for name, data in (("g.json", g), ("t.json", mine)):
-                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-                    json.dump(data, f)
-            here = os.path.join(recipe.HERE, "examples")
-            cli, text = self.make("--map", os.path.join(d, "g.json"), "--theme", os.path.join(d, "t.json"),
-                                  "--unit", "wing=Protoss Scout", "--players", "2",
-                                  "--extra-triggers", os.path.join(here, "reroll.txt"),
-                                  "--extra-objects", os.path.join(here, "reroll.json"))
-        self.assertEqual(text.count(GAME["roles"]["wing"]["unit"]), 0)
-        for old in (THEME["title"], "폭풍", "편대기"):
+        g = copy.deepcopy(GAME)
+        g["stages"].append({"id": "extra", "title": "덤", "tip": "하나 더", "field": "isles",
+                            "foes": [["diver", 4, "front"]]})
+        g["tiers"].append({"id": "hell", "name": "지옥", "weight": 1, "scale": 1.8, "squad": 4, "chances": 1})
+        mine = {"title": "별빛 순찰", "tiers": {"hard": "매운맛"}, "extra": {"heal": "나았다"}}
+        here = os.path.join(recipe.HERE, "examples")
+        cli, text = self.make_with({"map": g, "theme": mine}, "--unit", "wing=Protoss Scout", "--players", "2",
+                                   "--extra-triggers", os.path.join(here, "heal.txt"),
+                                   "--extra-objects", os.path.join(here, "heal.json"))
+        for old in (GAME["roles"]["wing"]["unit"], "뮤탈", "어려움"):
             self.assertEqual(text.count(old), 0, old)
-        self.assertIn("별똥비", text)
+        for new in ("스카웃", "매운맛", "지옥", "나았다"):
+            self.assertIn(new, text)
         w = simulate.play(re.sub("\r", "", text), "Protoss Scout", C, rules.FIGHT, (1, 2), win=1,
                           placed=[("Player 7", g["roles"]["needle"]["unit"], "pad 1")])
         self.assertEqual((set(w.ended.values()), val(w, "stage")), ({"Victory"}, len(g["stages"])))

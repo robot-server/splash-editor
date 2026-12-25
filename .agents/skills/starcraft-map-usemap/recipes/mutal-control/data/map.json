@@ -1,9 +1,12 @@
 {
   "players": 4,
-  "squad": 7,
+  "squad": 5,
   "squad_max": 11,
   "chances": 3,
   "chances_max": 5,
+  "spins": 2,
+  "spins_max": 5,
+  "late": {"after": 45, "every": 15, "foe": ["diver", 2]},
   "intro_time": 12,
   "roles": {
     "wing": {"unit": "Zerg Mutalisk", "stats": null},
@@ -18,18 +21,18 @@
     "boss": {"unit": "Terran Battlecruiser", "stats": null}
   },
   "tiers": [
-    {"id": "calm", "weight": 3, "scale": 0.75, "squad": 0, "chances": 0},
-    {"id": "gust", "weight": 3, "scale": 1.0, "squad": 1, "chances": 0},
-    {"id": "storm", "weight": 2, "scale": 1.35, "squad": 2, "chances": 1}
+    {"id": "easy", "weight": 3, "scale": 0.7, "spins": 1},
+    {"id": "normal", "weight": 3, "scale": 1.0, "squad": 1},
+    {"id": "hard", "weight": 2, "scale": 1.4, "squad": 3, "chances": 1}
   ],
   "stages": [
-    {"id": "patrol", "field": "isles", "foes": [["rifle", 4, "near"], ["rifle", 3, "left"]]},
-    {"id": "divers", "field": "gorge", "foes": [["rifle", 6, "near"], ["diver", 4, "back"]]},
-    {"id": "spit", "field": "lake", "foes": [["spitter", 5, "left"], ["spitter", 5, "right"]]},
-    {"id": "sky", "field": "isles", "foes": [["fighter", 4, "back"], ["rifle", 6, "near"]]},
+    {"id": "patrol", "field": "isles", "foes": [["rifle", 3, "near"], ["rifle", 2, "left"]]},
+    {"id": "divers", "field": "gorge", "foes": [["rifle", 5, "near"], ["diver", 3, "back"]]},
+    {"id": "spit", "field": "lake", "foes": [["spitter", 4, "left"], ["spitter", 4, "right"]]},
+    {"id": "sky", "field": "isles", "foes": [["fighter", 3, "back"], ["rifle", 6, "near"]]},
     {"id": "walkers", "field": "gorge", "foes": [["walker", 4, "left"], ["walker", 3, "right"], ["diver", 3, "back"]]},
     {"id": "pincer", "field": "lake", "foes": [["rifle", 9, "left"], ["rifle", 9, "right"], ["fighter", 2, "near"]]},
-    {"id": "spray", "field": "isles", "foes": [["sprayer", 2, "back"], ["spitter", 5, "near"], ["spitter", 5, "front"]]},
-    {"id": "flagship", "field": "gorge", "foes": [["boss", 1, "back"], ["rifle", 9, "near"], ["diver", 5, "right"], ["walker", 2, "left"]]}
+    {"id": "spray", "field": "isles", "foes": [["sprayer", 1, "back"], ["spitter", 6, "near"], ["spitter", 6, "front"]]},
+    {"id": "flagship", "field": "gorge", "foes": [["boss", 1, "back"], ["rifle", 10, "near"], ["diver", 4, "right"], ["walker", 3, "left"]]}
   ]
 }

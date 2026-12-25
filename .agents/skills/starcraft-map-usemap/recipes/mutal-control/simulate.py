@@ -118,8 +118,8 @@ class World:
 
 
 def play(text: str, wing: str, counters: dict, fight: int, present, seed=0, win=.7, late=False,
-         placed=(), limit=60000, watch=None) -> World:
-    """승산 win 으로 싸움을 가르며 끝까지 돈다. watch(world) 는 바퀴마다 불린다."""
+         placed=(), limit=60000, watch=None, hold=40) -> World:
+    """승산 win 으로 싸움을 가르며 끝까지 돈다. 싸움은 hold 바퀴 걸린다. watch(world) 는 바퀴마다 불린다."""
     w = World(text, present, seed, late, placed)
     dice, since = random.Random(seed + 1), 0
     while len(w.ended) < len(w.present) and w.now < limit:
@@ -127,7 +127,7 @@ def play(text: str, wing: str, counters: dict, fight: int, present, seed=0, win=
         if watch:
             watch(w)
         since = since + 1 if w.deaths.get(("Player 8", counters["phase"]), 0) == fight else 0
-        if since == 40:                     # 싸움이 끝났다고 친다
+        if since == hold:                    # 싸움이 끝났다고 친다
             lost = dice.random() > win
             for key in w.units:
                 if (key[1] == wing) if lost else (key[0] == "Player 8"):

@@ -29,14 +29,22 @@ import terrain  # noqa: E402
 from scmap import CliError  # noqa: E402
 
 DATA = os.path.join(HERE, "data")
-# 발판은 종류마다 이름을 하나씩만 가질 수 있어 등급마다 다른 종류를 쓴다. 그래서 등급은 여섯까지다.
-PADS = ("Terran Beacon", "Protoss Beacon", "Zerg Beacon",
-        "Terran Flag Beacon", "Protoss Flag Beacon", "Zerg Flag Beacon")
+# 발판은 종류마다 이름을 하나씩만 가질 수 있어 등급마다 다른 종류를 쓴다. 그래서 등급은 다섯까지다.
+PADS = ("Terran Beacon", "Protoss Beacon", "Zerg Beacon", "Terran Flag Beacon", "Protoss Flag Beacon")
+SPIN_PAD = "Zerg Flag Beacon"
+# 연구할 건물이 없어 처음부터 넣어 주는 것: 편대 유닛 → (업그레이드 번호들, 바뀐 속도)
+WING_UPGRADES = {"Protoss Scout": ((41, 42), 1707)}
+# 유닛 화면에 뜨는 변태·합체·생산. 할 수 없거나 해도 소용없으니 감춘다.
+MAKES = {"Zerg Mutalisk": ("Zerg Guardian", "Zerg Devourer"), "Zerg Hydralisk": ("Zerg Lurker",),
+         "Protoss High Templar": ("Protoss Archon",), "Protoss Dark Templar": ("Protoss Dark Archon",),
+         "Protoss Reaver": ("Protoss Scarab",)}
+WORKERS = ("Terran SCV", "Zerg Drone", "Protoss Probe")
 PIP = "Khaydarin Crystal"                   # 등급의 순서를 개수로 보여 주는 수정
 RACES = {1: "zerg", 2: "terran", 4: "protoss"}
 STATS = ("hp", "shields", "armor", "minerals", "gas", "build_time")
+STAGE_TEXT = ("title", "tip", "lose")
 NUMBERS = {"players": (1, 4), "squad": (1, 11), "squad_max": (1, 11), "chances": (1, 9),
-           "chances_max": (1, 9), "intro_time": (3, 60)}
+           "chances_max": (1, 9), "spins": (0, 9), "spins_max": (0, 9), "intro_time": (3, 60)}
 
 
 def load(path: str) -> dict:
@@ -58,7 +66,7 @@ def check_game(game: dict) -> None:
     for key, (low, high) in NUMBERS.items():
         if not isinstance(game.get(key), int) or not low <= game[key] <= high:
             raise ValueError(f"{key} 는 {low}~{high} 입니다: {game.get(key)}")
-    for key in ("squad", "chances"):
+    for key in rules.GAINS:
         if game[key] > game[key + "_max"]:
             raise ValueError(f"{key} 가 {key}_max 보다 큽니다")
     if not 1 <= len(game["tiers"]) <= len(PADS):
@@ -70,11 +78,15 @@ def check_game(game: dict) -> None:
         if len(set(ids)) != len(ids):
             raise ValueError(f"{kind} 에 같은 id 가 있습니다")
     for tier in game["tiers"]:
-        tier.setdefault("squad", 0)
-        tier.setdefault("chances", 0)
-        if tier["weight"] < 1 or tier["scale"] <= 0 or min(tier["squad"], tier["chances"]) < 0:
+        for key in rules.GAINS:
+            tier.setdefault(key, 0)
+        if tier["weight"] < 1 or tier["scale"] <= 0 or min(tier[k] for k in rules.GAINS) < 0:
             raise ValueError(f"등급 {tier['id']}: weight 는 1 이상, scale 은 0 보다 커야 하고 보상은 음수가 아니어야 합니다")
     foes = [r for r in game["roles"] if r not in ("wing", "anchor", "needle")]
+    late = game.setdefault("late", None)
+    if late and (late["foe"][0] not in foes or not 1 <= late["foe"][1] <= 10
+                 or late["every"] < 3 or late["after"] < late["every"]):
+        raise ValueError("late 는 적 역할 하나와 1~10기, every 3초 이상, after 는 every 이상이어야 합니다")
     for stage in game["stages"]:
         if stage["field"] not in terrain.FIELDS:
             raise ValueError(f"단계 {stage['id']}: 모르는 싸움터 {stage['field']}. "
@@ -95,7 +107,7 @@ def resolve(game: dict, stats: dict) -> dict[str, int]:
     """역할마다 유닛 번호를 찾고, 놀이가 깨지는 유닛을 까닭과 함께 막는다."""
     by_name = {row["name"]: int(n) for n, row in stats.items()}
     ids: dict[str, int] = {}
-    used = {r for s in game["stages"] for r, _n, _at in s["foes"]}
+    used = {r for s in game["stages"] for r, _n, _at in s["foes"]} | ({game["late"]["foe"][0]} if game.get("late") else set())
     foes = [r for r in game["roles"] if r not in ("wing", "anchor", "needle")]
     for role, spec in game["roles"].items():
         name = spec["unit"]
@@ -125,6 +137,8 @@ def resolve(game: dict, stats: dict) -> dict[str, int]:
         elif role == "anchor":
             if row["flyer"]:
                 why = "날 수 있어 편대를 따라가 버립니다. 멀리 남아 있어야 편대가 뭉칩니다"
+            elif name in WORKERS:
+                why = "건물 짓기 버튼이 뜨는데 이 맵에는 지을 것이 없습니다"
         elif role == "needle":
             if not row["flyer"]:
                 why = "날지 못해 발판 사이를 옮길 때 다른 유닛에 걸립니다"
@@ -148,7 +162,7 @@ def merge(base, top, where="theme"):
     """기본 테마 위에 고른 테마를 얹는다. 없는 칸은 오타로 보고 막는다."""
     out = copy.deepcopy(base)
     for key, value in top.items():
-        free = where in ("theme.stages", "theme.tiers", "theme.unit_names")
+        free = where in ("theme.stages", "theme.tiers", "theme.unit_names", "theme.units", "theme.extra")
         if key not in base and not free:
             raise ValueError(f"{where} 에 모르는 칸이 있습니다: {key}")
         if isinstance(base.get(key), dict):
@@ -158,20 +172,39 @@ def merge(base, top, where="theme"):
     return out
 
 
+class Word(str):
+    """자리표에 들어가는 말. {wing:을/를} 처럼 적으면 받침을 보고 조사를 골라 붙인다."""
+
+    def __format__(self, spec: str) -> str:
+        if "/" not in spec:
+            return str(self)
+        closed, opened = spec.split("/", 1)
+        last = next((c for c in reversed(self) if c.isalnum()), "")
+        tail = (ord(last) - 0xAC00) % 28 if "가" <= last <= "힣" else {
+            "0": 21, "1": 8, "3": 16, "6": 1, "7": 8, "8": 8}.get(last, 0)
+        if closed == "으로" and tail == 8:   # 서울로, 7로
+            tail = 0
+        return str(self) + (closed if tail else opened)
+
+
 class Theme:
-    """테마에서 글을 꺼내고 자리표를 채운다."""
+    """테마에서 글을 꺼내고 자리표를 채운다. 맵에 보이는 글은 모두 여기를 지난다."""
 
     def __init__(self, data: dict, game: dict):
         self.data, self.game = data, game
-        self.fixed = {r: data["unit_names"].get(r) or s["unit"] for r, s in game["roles"].items()}
-        shares = rules.shares([t["weight"] for t in game["tiers"]])
-        odds = ", ".join(f"{self.tier(t)['tier']} {round(s * 100 / sum(shares))}%"
-                         for t, s in zip(game["tiers"], shares))
-        self.fixed |= {"stages": len(game["stages"]), "players": game["players"], "odds": odds,
-                      "squad": game["squad"], "squad_max": game["squad_max"], "chances": game["chances"]}
+        self.fixed = {r: data["unit_names"].get(r) or data["units"].get(s["unit"]) or s["unit"]
+                      for r, s in game["roles"].items()}
+        late = game.get("late")
+        self.fixed |= {"stages": len(game["stages"]), "players": game["players"], "squad": game["squad"],
+                       "squad_max": game["squad_max"], "chances": game["chances"], "spins": game["spins"],
+                       "late_unit": self.fixed[late["foe"][0]] if late else "",
+                       "late_after": late["after"] if late else 0}
+        shares = rules.shares(rules.shares([t["weight"] for t in game["tiers"]]), 100)     # 더하면 꼭 100%
+        self.fixed["odds"] = "\n".join(self("odds_line", chance=s, **self.tier(t))
+                                       for t, s in zip(game["tiers"], shares))
 
     def _fill(self, text: str, where: str, **kw) -> str:
-        table = {**self.fixed, **kw}
+        table = {k: Word(v) for k, v in {**self.fixed, **kw}.items()}
         for _lit, field, _spec, _conv in string.Formatter().parse(text):
             if field is not None and field not in table:
                 raise ValueError(f"테마 {where} 에 모르는 자리표가 있습니다: {{{field}}}. "
@@ -181,18 +214,20 @@ class Theme:
     def __call__(self, key: str, **kw) -> str:
         return self._fill(self.data[key], key, **kw)
 
+    def extra(self) -> dict:
+        """얹는 트리거가 {{text:이름}} 으로 부르는 글."""
+        return {k: self._fill(v, f"extra.{k}") for k, v in self.data["extra"].items()}
+
     def tier(self, tier: dict) -> dict:
-        got = [self._fill(self.data["reward_" + k], "reward_" + k, n=tier[k])
-               for k in ("squad", "chances") if tier[k]]
+        got = [self._fill(self.data["reward_" + k], "reward_" + k, n=tier[k]) for k in rules.GAINS if tier[k]]
         return {"tier": tier.get("name") or self.data["tiers"].get(tier["id"], tier["id"]),
                 "percent": round(tier["scale"] * 100),
                 "reward": ", ".join(got) or self.data["reward_none"]}
 
     def stage(self, stage: dict) -> dict:
-        text = self.data["stages"].get(stage["id"], {})
-        where = f"stages.{stage['id']}"
-        return {"title": self._fill(stage.get("title") or text.get("title", stage["id"]), where),
-                "tip": self._fill(stage.get("tip") or text.get("tip", ""), where)}
+        text = {**self.data["stages"].get(stage["id"], {}), **{k: stage[k] for k in STAGE_TEXT if stage.get(k)}}
+        text.setdefault("title", stage["id"])
+        return {k: self._fill(text.get(k, ""), f"stages.{stage['id']}.{k}") for k in STAGE_TEXT}
 
 
 def briefing(theme: Theme, portrait: str) -> str:
@@ -215,13 +250,14 @@ def pads(count: int) -> list[tuple[int, int, int, int]]:
 
 
 def locations(game: dict) -> dict[str, tuple[int, int, int, int]]:
-    out = {"hub": terrain.HUB_BOX, "rest": terrain.REST, "chase": (0, 0, 2, 2)}
+    out = {"hub": terrain.HUB_BOX, "rest": terrain.REST, "spin": terrain.SPIN, "chase": (0, 0, 2, 2)}
     for i, box in enumerate(pads(len(game["tiers"])), 1):
         out[f"pad {i}"] = box
     for field in dict.fromkeys(s["field"] for s in game["stages"]):
         spec = terrain.FIELDS[field]
         out[f"{field} enter"] = terrain.spot_box(spec["enter"])
-        for spot in dict.fromkeys(at for s in game["stages"] if s["field"] == field for _r, _n, at in s["foes"]):
+        spots = [at for s in game["stages"] if s["field"] == field for _r, _n, at in s["foes"]]
+        for spot in dict.fromkeys((["near"] if game["late"] else []) + spots):
             out[f"{field} {spot}"] = terrain.spot_box(spec["spots"][spot])
     return out
 
@@ -265,7 +301,7 @@ def build(out: str, game: dict, theme_data: dict, stats: dict,
         scmap.setup_usemap_players(cli, n, [7, 8], race, "terran")
         cli.edit("player", "set", draft, "8", "--force", "3")
         for i, key in enumerate(("players", "props", "foes"), 1):
-            cli.edit("force", "set", draft, str(i), "--name", theme_data["forces"][key])
+            cli.edit("force", "set", draft, str(i), "--name", theme._fill(theme_data["forces"][key], f"forces.{key}"))
         for name, (x, y, w, h) in where.items():
             cli.edit("location", "add", draft, *(str(v * 32) for v in (x, y, x + w, y + h)), "--name", name)
 
@@ -282,10 +318,16 @@ def build(out: str, game: dict, theme_data: dict, stats: dict,
                 cli.edit("unitdef", "set", draft, str(ids[role]), *args)
         for pad, tier in zip(PADS, game["tiers"]):
             cli.edit("unitdef", "set", draft, pad, "--name", theme.tier(tier)["tier"])
+        cli.edit("unitdef", "set", draft, SPIN_PAD, "--name", theme("spin_pad"))
         cli.edit("unitdef", "sync-weapons", draft, cli.install)
         for t in range(44):                 # 은폐나 마법이 끼면 조종만으로 겨루는 맵이 아니게 된다
             cli.edit("tech", "set", draft, str(t), "--available", "none", "--researched", "none",
                      "--uses-default", "none")
+        for name in {m for r in ("wing", "anchor") for m in MAKES.get(roles[r]["unit"], ())}:
+            cli.edit("unitdef", "set", draft, name, "--buildable", "none", "--uses-default", "none")
+        for up in WING_UPGRADES.get(roles["wing"]["unit"], ((), 0))[0]:
+            for p in range(1, n + 1):
+                cli.edit("upgrade", "set", draft, str(up), "--start-level", "1", "--max-level", "1", "--player", str(p))
 
         x, y, w, _h = terrain.REST
         for p in range(1, n + 1):
@@ -301,6 +343,8 @@ def build(out: str, game: dict, theme_data: dict, stats: dict,
             cli.place(PADS[i - 1], px + 1, py + 1, owner=7, sub_x=16, sub_y=16, check=False)
             for k in range(i):
                 cli.place(PIP, px + 1, py - 2, owner=7, sub_x=16 + 18 * k - 9 * (i - 1), check=False)
+        x, y, _w, _h = terrain.SPIN
+        cli.place(SPIN_PAD, x + 1, y + 1, owner=7, sub_x=16, sub_y=16, check=False)
         cli.place(roles["needle"]["unit"], spots[0][0] + 1, spots[0][1] + 1, owner=7, check=False)
         for i in range(fixed, len(cli.units())):
             cli.edit("unit", "set", draft, str(i), "--invincible", "on")
@@ -329,6 +373,9 @@ def plan(game: dict, stats: dict) -> dict:
     check_game(game)
     ids = resolve(game, stats)
     units = {r: balance.fighter(stats, ids[r], s.get("stats")) for r, s in game["roles"].items()}
+    speed = WING_UPGRADES.get(units["wing"]["name"], (0, 0))[1]
+    if speed:
+        units["wing"]["speed"] = speed / 256
     used = {"wing"} | {r for s in game["stages"] for r, _n, _at in s["foes"]}
     unknown = sorted(units[r]["name"] for r in used if units[r]["speed"] is None)
     if unknown:
@@ -351,13 +398,15 @@ def main(argv=None) -> int:
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="역할의 유닛을 바꾼다")
     ap.add_argument("--map", default=os.path.join(DATA, "map.json"), help="단계·등급·보상·유닛 파일")
     ap.add_argument("--theme", help="보이는 글 파일. 바꿀 칸만 적어도 된다")
-    for key, text in (("players", "사람 자리 수"), ("squad", "처음 편대 수"), ("chances", "처음 기회 수")):
+    for key, text in (("players", "사람 자리 수"), ("squad", "처음 편대 수"), ("chances", "처음 목숨 수"),
+                      ("spins", "처음 다시 뽑기 수")):
         ap.add_argument("--" + key, type=int, help=text)
     ap.add_argument("--extra-triggers", help="레시피 트리거 뒤에 붙일 트리거 글")
     ap.add_argument("--extra-objects", help="더 놓을 로케이션·유닛 (JSON)")
     ap.add_argument("--check-balance", action="store_true", help="조종 실력별로 깰 수 있는지 셈한다")
     ap.add_argument("--players-in", type=int, default=1, help="셈할 때 들어온 사람 수")
-    ap.add_argument("--seeds", type=int, default=16, help="셈할 때 싸움마다 되풀이할 수")
+    ap.add_argument("--seeds", type=int, default=16, help="셈할 때 되풀이할 판 수")
+    ap.add_argument("--by-stage", action="store_true", help="단계와 등급마다 이긴 비율도 낸다")
     args = ap.parse_args(argv)
     if not args.out and not args.check_balance:
         ap.error("만들 맵이나 --check-balance 가 필요합니다")
@@ -368,7 +417,7 @@ def main(argv=None) -> int:
             if not sep or role not in game["roles"]:
                 raise ValueError(f"--unit 은 역할=유닛 꼴입니다. 역할: {', '.join(game['roles'])}")
             game["roles"][role]["unit"] = unit.strip()
-        for key in ("players", "squad", "chances"):
+        for key in ("players", "squad", "chances", "spins"):
             if getattr(args, key) is not None:
                 game[key] = getattr(args, key)
         stats = unit_stats()
@@ -385,7 +434,7 @@ def main(argv=None) -> int:
             if args.unit and not args.check_balance:
                 print("유닛을 바꿨습니다. --check-balance 로 깰 수 있는지 보세요.")
         if args.check_balance:
-            print(balance.report(plan(game, stats), args.players_in, args.seeds))
+            print(balance.report(plan(game, stats), args.players_in, args.seeds, args.by_stage))
     except (ValueError, KeyError, OSError, CliError) as e:
         print(f"실패: {e}", file=sys.stderr)
         return 1

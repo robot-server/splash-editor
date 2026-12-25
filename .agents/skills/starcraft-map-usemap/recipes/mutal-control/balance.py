@@ -10,8 +10,6 @@
 from __future__ import annotations
 
 import math
-import multiprocessing
-import os
 import random
 
 from rules import scaled
@@ -31,13 +29,21 @@ STEP = 2                                    # 한 번에 넘기는 프레임
 CHASE = 144                                 # 적이 쫓을 곳을 새로 받는 간격(프레임)
 LIMIT = 24 * 60 * 5
 
-# 이름: (쏜 뒤 머무는 프레임, 편대가 퍼진 반지름, 화력을 모으는 비율, 외톨이부터 고르나)
+# 이름: (쏜 뒤 머무는 프레임, 편대 반지름, 퍼지는 무기 앞에서의 반지름, 화력을 모으는 비율,
+#        외톨이부터 고르나, 다치면 쉬러 빠지나)
 SKILLS = {
-    "standing": (10 ** 6, 60, .0, False),   # 공격 명령만 내리고 지켜본다
-    "clumsy": (22, 50, .4, False),
-    "average": (11, 28, .75, False),
-    "skilled": (4, 10, .95, True),
+    "standing": (10 ** 6, 60, 60, .0, False, False),    # 어택땅만 찍고 지켜본다
+    "clumsy": (22, 50, 50, .4, False, False),
+    "average": (11, 28, 110, .75, False, False),
+    "skilled": (4, 10, 110, .95, True, False),
 }
+# 한 가지 버릇만 되풀이하는 손. 보통 실력과 버릇 하나만 다르다.
+HABITS = {
+    "tight": (11, 6, 6, .75, False, False),             # 늘 한 점으로 뭉친다
+    "loose": (11, 110, 110, .75, False, False),           # 늘 넓게 편다
+    "camper": (11, 28, 110, .75, False, True),           # 다치면 멀리 빠져 다 나을 때까지 쉰다
+}
+REGEN = 4 / 256                             # 저그가 한 프레임에 낫는 체력
 
 
 def _gun(stats: dict, row: dict, kind: str) -> dict | None:
@@ -61,7 +67,8 @@ def fighter(stats: dict, unit_id: int, custom: dict | None = None) -> dict:
             "armor": got["armor"], "size": row["size"], "r": RADIUS[row["size"]],
             "speed": speed, "flyer": bool(row["flyer"]), "sight": row["sight"] * 32,
             "ground": _gun(stats, row, "ground"), "air": _gun(stats, row, "air"),
-            "suicide": row["name"] == "Zerg Scourge"}
+            "suicide": row["name"] == "Zerg Scourge",
+            "full": float(got["hp"]), "regen": REGEN if row["regenerates_hp"] else 0.}
 
 
 def _hurt(t: dict, dmg: float, gun: dict) -> None:
@@ -117,13 +124,15 @@ class Squad:
     """한 사람의 편대. 가운데 점이 움직이고 저마다 제자리로 따라붙는다."""
 
     def __init__(self, unit: dict, count: int, at, skill: str, rng: random.Random):
-        self.linger, spread, self.focus, self.pick = SKILLS[skill]
+        self.linger, self.close, self.wide, self.focus, self.pick, self.camp = {**SKILLS, **HABITS}[skill]
+        self.spread = self.close
+        self.resting = False
         self.x, self.y = at
         self.units = []
         for _ in range(count):
-            a, r = rng.uniform(0, 2 * math.pi), spread * math.sqrt(rng.random())
+            a, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random())
             self.units.append(dict(unit, dx=math.cos(a) * r, dy=math.sin(a) * r,
-                                   x=at[0] + math.cos(a) * r, y=at[1] + math.sin(a) * r, wait=0))
+                                   x=at[0], y=at[1], wait=0))
         self.stay, self.target, self.rng = None, None, rng
 
     def choose(self, foes: list[dict], size) -> dict | None:
@@ -152,6 +161,11 @@ class Squad:
         speed = self.units[0]["speed"] * STEP
         for u in self.units:
             u["wait"] -= STEP
+            u["hp"] = min(u["full"], u["hp"] + u["regen"] * STEP)
+        self.spread = self.wide if any(f["air"] and f["air"]["splash"] for f in foes) else self.close
+        if self.camp:
+            health = sum(u["hp"] for u in self.units) / len(self.units) / self.units[0]["full"]
+            self.resting = health < (.95 if self.resting else .6)
         if self.target is None or self.target["hp"] <= 0:
             self.target = self.choose(foes, size)
         t = self.target
@@ -162,14 +176,14 @@ class Squad:
         ready = max(u["wait"] for u in self.units)
         reach = gun["range"] + self.units[0]["r"] + t["r"]
         # 다음 발까지 남은 시간에 갔다 올 수 있는 만큼만 물러난다
-        away = self.stay is not None and self.stay <= 0 and ready > max(0, d - reach) / speed * STEP + 1
+        away = self.resting or self.stay is not None and self.stay <= 0 and ready > max(0, d - reach) / speed * STEP + 1
         if away:
             px = py = 0.
             for f in foes:
                 g = f["air"]
                 if g:
                     fd = math.hypot(self.x - f["x"], self.y - f["y"]) or 1
-                    w = max(0., 420 - fd) / fd
+                    w = max(0., (900 if self.resting else 420) - fd) / fd
                     px += (self.x - f["x"]) * w
                     py += (self.y - f["y"]) * w
             n = math.hypot(px, py) or 1
@@ -186,7 +200,7 @@ class Squad:
         self.x = min(max(self.x, 32), size[0] - 32)
         self.y = min(max(self.y, 32), size[1] - 32)
         for u in self.units:
-            _walk(u, self.x + u["dx"], self.y + u["dy"], speed, grid)
+            _walk(u, self.x + u["dx"] * self.spread, self.y + u["dy"] * self.spread, speed, grid)
             if u["wait"] > 0:
                 continue
             aim = t
@@ -203,8 +217,10 @@ class Squad:
                     self.stay = self.linger
 
 
-def battle(wing: dict, count: int, foes, enter, skill: str, people: int, grid, seed: int):
-    """이겼는가, 살아남은 비율, 걸린 초. foes 는 [(능력, (x, y))] 이고 한 사람 몫이다."""
+def battle(wing: dict, count: int, foes, enter, skill: str, people: int, grid, seed: int, late=None):
+    """이겼는가, 살아남은 비율, 걸린 초. foes 는 [(능력, (x, y))] 이고 한 사람 몫이다.
+
+    late 는 (첫 증원 프레임, 다음 증원까지, [(능력, (x, y))]) 이다."""
     rng = random.Random(seed)
     size = (len(grid[0]) * 8, len(grid) * 8)
     squads = [Squad(wing, count, (enter[0] + rng.uniform(-60, 60), enter[1] + rng.uniform(-40, 40)),
@@ -219,6 +235,9 @@ def battle(wing: dict, count: int, foes, enter, skill: str, people: int, grid, s
         ours = [u for s in squads for u in s.units if u["hp"] > 0]
         if not alive or not ours:
             break
+        if late and frame >= late[0] and (frame - late[0]) % late[1] < STEP:
+            alive += [dict(f, x=x + rng.uniform(-60, 60), y=y + rng.uniform(-60, 60), wait=0, goal=enter)
+                      for _ in range(people) for f, (x, y) in late[2]]
         if frame % CHASE == 0:
             lead = rng.choice([s for s in squads if any(u["hp"] > 0 for u in s.units)])
             for f in alive:
@@ -260,80 +279,78 @@ def _foes(plan: dict, stage: dict, tier: dict) -> list:
             for _ in range(scaled(n, tier["scale"]))]
 
 
-def _cell(job):
-    plan, stage, tier, skill, people, squad, seeds = job
-    runs = [battle(plan["units"]["wing"], squad, _foes(plan, stage, tier),
-                   plan["fields"][stage["field"]]["enter"], skill, people, plan["grid"], s)
-            for s in range(seeds)]
-    wins = [r for r in runs if r[0]]
-    avg = lambda k: sum(r[k] for r in wins) / len(wins) if wins else 0
-    return len(wins) / seeds, avg(1), avg(2)
+def _late(plan: dict, stage: dict):
+    late = plan.get("late")
+    if not late:
+        return None
+    role, count = late["foe"]
+    at = plan["fields"][stage["field"]]["spots"]["near"]
+    return int(late["after"] * 23.8), int(late["every"] * 23.8), [(plan["units"][role], at)] * count
 
 
-def _run(job):
-    """처음부터 끝까지 한 판. (깼는가, 닿은 단계, 쓴 기회, 싸움 수, 초)"""
-    plan, skill, people, seed = job
+def fight(plan: dict, stage: dict, tier: dict, skill: str, people: int, squad: int, seed: int):
+    field = plan["fields"][stage["field"]]
+    return battle(plan["units"]["wing"], squad, _foes(plan, stage, tier), field["enter"], skill,
+                  people, plan["grid"], seed, _late(plan, stage))
+
+
+# 바늘이 멈춘 뒤 다시 뽑을까? (등급 차례 0~, 등급 수, 편대가 다 찼나) -> bool
+CHOICES = {
+    "take": lambda t, n, full: False,                       # 나온 대로 붙는다
+    "dodge": lambda t, n, full: t == n - 1,                 # 센 것이 나오면 늘 피한다
+    "chase": lambda t, n, full: t < n - 1,                  # 늘 센 것만 노린다
+    "weigh": lambda t, n, full: t == n - 1 if full else t == 0,     # 편대를 키울 때는 노리고, 다 차면 피한다
+}
+
+
+def full_run(plan: dict, skill: str, people: int, seed: int, choice="take"):
+    """처음부터 끝까지 한 판. (깼는가, 닿은 단계, 쓴 기회, 싸움 수, 싸운 초, 마지막 편대)"""
     rng = random.Random(seed * 7919 + people)
-    squad, chances, at, fights, secs, used = plan["squad"], plan["chances"], 0, 0, 0., 0
+    tiers, weights = plan["tiers"], [t["weight"] for t in plan["tiers"]]
+    have = {k: plan[k] for k in ("squad", "chances", "spins")}
+    at, fights, secs, used = 0, 0, 0., 0
     while at < len(plan["stages"]):
-        tier = rng.choices(plan["tiers"], [t["weight"] for t in plan["tiers"]])[0]
-        won, _left, took = battle(plan["units"]["wing"], squad, _foes(plan, plan["stages"][at], tier),
-                                  plan["fields"][plan["stages"][at]["field"]]["enter"], skill,
-                                  people, plan["grid"], rng.randrange(1 << 30))
+        t = rng.choices(range(len(tiers)), weights)[0]
+        while have["spins"] and CHOICES[choice](t, len(tiers), have["squad"] >= plan["squad_max"]):
+            t = rng.choices(range(len(tiers)), weights)[0]
+            have["spins"] -= 1
+        won, _left, took = fight(plan, plan["stages"][at], tiers[t], skill, people, have["squad"],
+                                 rng.randrange(1 << 30))
         fights, secs = fights + 1, secs + took
         if won:
-            squad = min(squad + tier["squad"], plan["squad_max"])
-            chances = min(chances + tier["chances"], plan["chances_max"])
+            for k in have:
+                have[k] = min(have[k] + tiers[t][k], plan[k + "_max"])
             at += 1
         else:
-            chances, used = chances - 1, used + 1
-            if chances <= 0:
-                return False, at + 1, used, fights, secs
-    return True, at, used, fights, secs
+            have["chances"], used = have["chances"] - 1, used + 1
+            if have["chances"] <= 0:
+                return False, at + 1, used, fights, secs, have["squad"]
+    return True, at, used, fights, secs, have["squad"]
 
 
-def pool():
-    return multiprocessing.get_context("spawn").Pool(max(1, (os.cpu_count() or 2) - 2))
-
-
-def stage_table(plan: dict, workers, people=1, seeds=8, skills=("standing", "clumsy", "average", "skilled")):
-    """단계·등급·실력마다 (이긴 비율, 남은 편대, 초). 편대 수는 그 단계까지의 평균 증원을 쓴다."""
-    total = sum(t["weight"] for t in plan["tiers"])
-    grow = sum(t["weight"] * t["squad"] for t in plan["tiers"]) / total
-    jobs, keys = [], []
-    for n, stage in enumerate(plan["stages"]):
-        squad = min(plan["squad_max"], int(plan["squad"] + n * grow + .5))
-        for tier in plan["tiers"]:
-            for skill in skills:
-                keys.append((n, tier["id"], skill, squad))
-                jobs.append((plan, stage, tier, skill, people, squad, seeds))
-    return dict(zip(keys, workers.map(_cell, jobs, chunksize=2)))
-
-
-def full_runs(plan: dict, workers, people=1, runs=60, skills=("standing", "clumsy", "average", "skilled")):
-    jobs = [(plan, s, people, i) for s in skills for i in range(runs)]
-    out = workers.map(_run, jobs, chunksize=2)
-    return {s: out[i * runs:(i + 1) * runs] for i, s in enumerate(skills)}
-
-
-NAMES = {"standing": "공격 명령만", "clumsy": "서툼", "average": "보통", "skilled": "능숙"}
-
-
-def report(plan: dict, people: int = 1, seeds: int = 16) -> str:
-    lines = [f"{people}명. 칸은 이긴 비율(남은 편대)"]
-    with pool() as workers:
-        cells = stage_table(plan, workers, people, seeds)
-        lines.append("단계 | 등급 | 편대 | " + " | ".join(NAMES.values()))
-        for n, stage in enumerate(plan["stages"]):
-            for tier in plan["tiers"]:
-                row = [(k, v) for k, v in cells.items() if k[:2] == (n, tier["id"])]
-                lines.append(f"{n + 1} {stage['id']} | {tier['id']} | {row[0][0][3]} | "
-                             + " | ".join(f"{v[0]:.0%} ({v[1]:.0%})" for _k, v in row))
-        lines.append("처음부터 끝까지 | 깬 판 | 쓴 기회 | 싸움 수 | 싸운 분 | 끝난 단계")
-        for skill, runs in full_runs(plan, workers, people, seeds * 4).items():
-            mean = lambda i: sum(r[i] for r in runs) / len(runs)
-            lost = [r[1] for r in runs if not r[0]]
-            where = ", ".join(f"{s}단계 {lost.count(s)}" for s in sorted(set(lost)))
-            lines.append(f"{NAMES[skill]} | {sum(r[0] for r in runs)}/{len(runs)} | {mean(2):.1f} | "
-                         f"{mean(3):.1f} | {mean(4) / 60:.1f} | {where}")
-    return "\n".join(lines)
+def report(plan: dict, people: int, seeds: int, by_stage=False) -> str:
+    """실력·버릇·고르는 방식마다 끝까지 깬 판. 한 프로세스로 돈다."""
+    rows = [f"{people}명, {seeds}판씩. 게임이 아니라 근사다.", "",
+            "손 | 다시 뽑기 | 깬 판 | 잃은 목숨 | 싸운 분 | 마지막 편대 | 끝난 단계"]
+    pairs = [(s, "weigh") for s in SKILLS] + [("average", c) for c in CHOICES if c != "weigh"]
+    pairs += [(h, c) for h in HABITS for c in ("take", "weigh")]
+    for skill, choice in pairs:
+        got = [full_run(plan, skill, people, i, choice) for i in range(seeds)]
+        mean = lambda k: sum(g[k] for g in got) / seeds
+        lost: dict[int, int] = {}
+        for g in got:
+            if not g[0]:
+                lost[g[1]] = lost.get(g[1], 0) + 1
+        rows.append(f"{skill} | {choice} | {sum(g[0] for g in got)}/{seeds} | {mean(2):.1f} | {mean(4) / 60:.1f} | "
+                    f"{mean(5):.1f} | " + ", ".join(f"{k}단계 {n}" for k, n in sorted(lost.items())))
+    if by_stage:
+        gain = sum(t["weight"] * t["squad"] for t in plan["tiers"]) / sum(t["weight"] for t in plan["tiers"])
+        rows += ["", "단계 | 편대 | " + " | ".join(f"{s} ({'·'.join(t['id'] for t in plan['tiers'])})"
+                                                for s in ("clumsy", "average", "skilled"))]
+        for i, stage in enumerate(plan["stages"]):
+            squad = min(plan["squad_max"], round(plan["squad"] + gain * i))
+            cells = ["·".join(str(round(100 * sum(fight(plan, stage, t, s, people, squad, k)[0]
+                                                  for k in range(seeds)) / seeds)) for t in plan["tiers"])
+                     for s in ("clumsy", "average", "skilled")]
+            rows.append(f"{i + 1} {stage['id']} | {squad} | " + " | ".join(cells))
+    return "\n".join(rows)

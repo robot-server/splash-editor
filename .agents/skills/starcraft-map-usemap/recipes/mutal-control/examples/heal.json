@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "heal", "x": 39, "y": 49, "w": 3, "h": 3}],
+  "units": [{"unit": "Protoss Shield Battery", "x": 40, "y": 50, "owner": 7, "invincible": true}]
+}

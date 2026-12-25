@@ -16,10 +16,11 @@ READY, READY_END = 1, 14                    # 편대를 채우는 동안. squad_
 DRAW = 15
 SPIN = [DRAW + 1 + sum(TICKS[:i + 1]) for i in range(len(TICKS))]
 REVEAL = SPIN[-1] + 5
-GO = REVEAL + 34
+GO = REVEAL + 95                            # 이 사이에 다시 뽑을지 고른다. 약 8초
+HURRY = REVEAL + 34                         # 다시 뽑기가 없으면 여기서 바로 넘어간다
 SPAWN = GO + 24
 FIGHT = SPAWN + 6
-CLEARED, FAILED, WON, LOST = 200, 201, 210, 211
+CLEARED, FAILED, WON, LOST = 300, 301, 310, 311
 PHASES = {"READY": READY, "DRAW": DRAW, "REVEAL": REVEAL, "GO": GO, "SPAWN": SPAWN,
           "FIGHT": FIGHT, "CLEARED": CLEARED, "FAILED": FAILED, "WON": WON, "LOST": LOST}
 
@@ -29,7 +30,10 @@ CHASE_SLOT = 18                             # 적이 쫓을 사람을 바꾸는 
 # 값을 담는 칸(Player 8 의 죽은 수). 이 맵에 나올 일이 없는 건물이라 저절로 바뀌지 않는다.
 COUNTERS = {"phase": "Protoss Temple", "stage": "Psi Disrupter", "tier": "Ion Cannon",
             "pos": "Power Generator", "roll": "Overmind Cocoon", "chances": "Stasis Cell/Prison",
-            "squad": "Zerg Overmind", "beat": "Warp Gate"}
+            "squad": "Zerg Overmind", "beat": "Warp Gate", "spins": "Zerg Cerebrate",
+            "again": "Zerg Cerebrate Daggoth", "clock": "Norad II (Crashed Battlecruiser)"}
+GAINS = ("squad", "spins", "chances")       # 등급이 줄 수 있는 보상. 이 차례로 글에 나온다
+TURN = .084                                 # 한 바퀴의 초
 CLICK = "sound\\\\Misc\\\\Button.wav"
 MAX_ACTIONS = 63
 
@@ -55,9 +59,9 @@ def trig(owners, conditions, actions, keep=True) -> str:
             + "\nActions:\n" + "".join(f"\t{a};\n" for a in body) + "}")
 
 
-def shares(weights: list[int]) -> list[int]:
+def shares(weights: list[int], size: int = 1 << ROLL_BITS) -> list[int]:
     """가중치를 추첨 눈 32개로 나눈다. 0 이 아니면 적어도 하나는 받는다."""
-    total, size = sum(weights), 1 << ROLL_BITS
+    total = sum(weights)
     raw = [w * size / total for w in weights]
     out = [max(1, int(r)) for r in raw]
     while sum(out) != size:
@@ -104,6 +108,8 @@ def build(game: dict, say, extra: str = "") -> str:
     add(people, [at(READY)], [f'Move Unit("{every}", "{wing}", All, "Anywhere", "rest")',
                               f'Move Unit("{every}", "{unit["anchor"]}", All, "Anywhere", "rest")',
                               'Center View("hub")'])
+    for n, stage in enumerate(stages, 1):   # 무엇이 나올지 먼저 알아야 다시 뽑을지 고를 수 있다
+        add(people, [at(READY), var("stage", "Exactly", n)], [text("next_line", number=n, **say.stage(stage))])
     # 몇 번째 편대기가 비었는지로 하나씩 채운다. 만든 것이 곧바로 세어지든 다음 바퀴에
     # 세어지든 같은 수가 된다.
     for k in range(1, game["squad_max"] + 1):
@@ -115,6 +121,14 @@ def build(game: dict, say, extra: str = "") -> str:
     for i, tier in enumerate(tiers, 1):
         add(people, [at(REVEAL), var("tier", "Exactly", i)],
             [text("draw_line", **say.tier(tier)), f'Minimap Ping("pad {i}")'])
+    # 다시 뽑기. 바늘이 멈추기 전부터 비콘에 올라가 있던 것은 치지 않는다.
+    add(people, [at(REVEAL)], [f'Move Unit("{every}", "{wing}", All, "spin", "rest")'])
+    for n in range(1, game["spins_max"] + 1):
+        add(people, [at(REVEAL), var("spins", "Exactly", n)], [text("spin_offer", n=n), 'Minimap Ping("spin")'])
+    add(people, [var("phase", "At least", REVEAL + 1), var("phase", "At most", GO - 2),
+                 var("spins", "At least", 1), f'Bring("{every}", "{wing}", "spin", At least, 1)'],
+        [put("again", "Set To", 1)])
+    add(people, [at(DRAW), var("again", "Exactly", 1)], [text("spin_again")])
     for n, stage in enumerate(stages, 1):
         field = stage["field"]
         add(people, [at(GO), var("stage", "Exactly", n)],
@@ -134,6 +148,15 @@ def build(game: dict, say, extra: str = "") -> str:
              f'Order("{SYSTEM}", "Any unit", "Anywhere", "chase", attack)'])
     for i, tier in enumerate(tiers, 1):
         add(people, [at(CLEARED), var("tier", "Exactly", i)], [text("cleared", **say.tier(tier))])
+    late = game["late"]
+    if late:                                # 물 위에서 버티기만 하면 자폭 유닛이 찾아온다
+        role, count = late["foe"]
+        for n, stage in enumerate(stages, 1):
+            add(people, [at(FIGHT), var("clock", "Exactly", turns(late["after"])), var("stage", "Exactly", n)],
+                [f'Create Unit("{SYSTEM}", "{unit[role]}", {count}, "{stage["field"]} near")', text("late")])
+    for n, stage in enumerate(stages, 1):   # 왜 졌는지
+        if say.stage(stage)["lose"]:
+            add(people, [at(FAILED), var("stage", "Exactly", n)], [text("lose_line", **say.stage(stage))])
     for left in range(game["chances_max"]):
         add(people, [at(FAILED), var("chances", "Exactly", left + 1)], [text("failed", left=left)])
     add(people, [at(WON)], [text("victory"), "Victory()"], keep=False)
@@ -142,7 +165,7 @@ def build(game: dict, say, extra: str = "") -> str:
     # --- 진행 ---
     me = [SYSTEM]
     add(me, ["Always()"], [f'Set Switch("Switch {b + 1}", randomize)' for b in range(ROLL_BITS)])
-    add(me, [at(DRAW)], [put("roll", "Set To", 0)])
+    add(me, [at(DRAW)], [put("roll", "Set To", 0), put("again", "Set To", 0)])
     for b in range(ROLL_BITS):
         add(me, [at(DRAW), f'Switch("Switch {b + 1}", set)'], [put("roll", "Add", 1 << b)])
     low, n_tiers = 0, len(tiers)
@@ -161,19 +184,26 @@ def build(game: dict, say, extra: str = "") -> str:
     add(me, [f'Switch("Switch {SW_TICK}", set)'], [f'Set Switch("Switch {SW_TICK}", clear)'])
 
     for i, tier in enumerate(tiers, 1):     # 보상
-        gain = [put(k, "Add", tier[k]) for k in ("squad", "chances") if tier[k]]
+        gain = [put(k, "Add", tier[k]) for k in GAINS if tier[k]]
         if gain:
             add(me, [at(CLEARED), var("tier", "Exactly", i)], gain)
-    for k in ("squad", "chances"):
+    for k in GAINS:
         add(me, [var(k, "At least", game[k + "_max"] + 1)], [put(k, "Set To", game[k + "_max"])])
     add(me, [at(FAILED)], [f'Remove Unit("{SYSTEM}", "Any unit")', put("chances", "Subtract", 1)])
-    add(me, [at(FIGHT)], [put("beat", "Add", 1)])
+    add(me, [at(FIGHT)], [put("beat", "Add", 1), put("clock", "Add", 1)])
+    if late:
+        n = turns(late["after"]) + 1
+        add(me, [var("clock", "At least", n)], [put("clock", "Set To", n - turns(late["every"]))])
     add(me, [var("beat", "At least", CHASE_SLOT * 4 + 1)], [put("beat", "Set To", 1)])
 
     if extra.strip():                       # 얹은 트리거. 넘김보다 앞이라 모든 순간을 본다
-        out.append(fill(extra, game).strip())
+        out.append(fill(extra, game, say).strip())
 
     # --- 넘김. 순서가 뜻이다: 앞 트리거가 적은 값을 뒤 트리거가 같은 바퀴에 또 넘기면 안 된다 ---
+    # 앞의 둘은 하나 모자란 값을 적고, 바로 뒤의 하나 올리기가 그 값을 채운다.
+    add(me, [var("phase", "At least", REVEAL + 1), var("phase", "At most", GO - 2), var("again", "Exactly", 1)],
+        [put("spins", "Subtract", 1), put("phase", "Set To", DRAW - 1)])
+    add(me, [at(HURRY), var("spins", "Exactly", 0)], [put("phase", "Set To", GO - 1)])
     add(me, [var("phase", "At least", READY), var("phase", "At most", FIGHT - 1)], [put("phase", "Add", 1)])
     add(me, [at(CLEARED), var("stage", "At least", len(stages))], [put("phase", "Set To", WON)])
     add(me, [at(CLEARED)], [put("stage", "Add", 1), put("phase", "Set To", READY)])
@@ -181,12 +211,12 @@ def build(game: dict, say, extra: str = "") -> str:
     add(me, [at(FAILED)], [put("phase", "Set To", READY)])
     # 마지막 적과 함께 쓰러진 것은 통과로 친다.
     add(me, [at(FIGHT), f'Command("{SYSTEM}", "Any unit", Exactly, 0)'],
-        [put("phase", "Set To", CLEARED), put("beat", "Set To", 0)])
+        [put("phase", "Set To", CLEARED), put("beat", "Set To", 0), put("clock", "Set To", 0)])
     add(me, [at(FIGHT)] + [f'Command("{p}", "{wing}", Exactly, 0)' for p in people],
-        [put("phase", "Set To", FAILED), put("beat", "Set To", 0)])
+        [put("phase", "Set To", FAILED), put("beat", "Set To", 0), put("clock", "Set To", 0)])
     add(me, [f'Elapsed Time(At least, {game["intro_time"]})'],
         [put("stage", "Set To", 1), put("chances", "Set To", game["chances"]),
-         put("squad", "Set To", game["squad"]), put("phase", "Set To", READY)], keep=False)
+         put("squad", "Set To", game["squad"]), put("spins", "Set To", game["spins"]), put("phase", "Set To", READY)], keep=False)
     hyper = trig(me, ["Always()"], ["Wait(0)"] * 63)
     return SEP.join(out + [hyper] * 3)
 
@@ -195,7 +225,11 @@ def scaled(count: int, scale: float) -> int:
     return max(1, int(count * scale + .5))
 
 
-def names(game: dict) -> dict:
+def turns(seconds: float) -> int:
+    return round(seconds / TURN)
+
+
+def names(game: dict, say=None) -> dict:
     """얹는 트리거 글에서 쓰는 이름표."""
     people = ",".join(f'"Player {i}"' for i in range(1, game["players"] + 1))
     out = {k: f'"{SYSTEM}", "{v}"' for k, v in COUNTERS.items()}
@@ -204,11 +238,13 @@ def names(game: dict) -> dict:
     out.update({"tier:" + t["id"]: str(i) for i, t in enumerate(game["tiers"], 1)})
     out.update({"stage:" + s["id"]: str(i) for i, s in enumerate(game["stages"], 1)})
     out.update(people=people, SYSTEM=f'"{SYSTEM}"')
+    if say:
+        out.update({"text:" + k: f'"{esc(v)}"' for k, v in say.extra().items()})
     return out
 
 
-def fill(extra: str, game: dict) -> str:
-    table = names(game)
+def fill(extra: str, game: dict, say=None) -> str:
+    table = names(game, say)
 
     def one(m):
         if m[1] not in table:
