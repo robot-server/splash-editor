@@ -370,6 +370,9 @@ MERGE_GAIN = 1.25                       # 합친 유닛은 재료를 그냥 세�
 USEFUL, TURNS = .7, 3                   # 유닛마다 한 번은 으뜸의 이만큼은 되어야 하고, 으뜸이 이만큼은 바뀌어야 한다
 DAMAGE = {0: "고정형", 1: "폭발형", 2: "진동형", 3: "일반형", 4: "무시형"}
 MAX_QUIET = 32                          # 적이 없는 시간 (초, 라운드 평균)
+MAX_EMPTY = .5                          # 어느 한 라운드도 이보다 오래 비지 않는다 (라운드 길이의 몫)
+MAX_WALL = .6                           # 진 판이 한 라운드에 이보다 몰리면 거기만 벽이다
+MAX_STEP, TOP = .45, (.25, .8)          # 새 단계 유닛을 처음 얻기까지의 간격, 맨 위 단계를 얻는 때 (전체 라운드의 몫)
 
 
 def useful(f, note):
@@ -392,7 +395,7 @@ def useful(f, note):
         turns[tier] = sum(a != b for a, b in zip(best, best[1:]))
         for r in roles:
             if top[r] < USEFUL:
-                bad.append(f"{d.name(r)}: 가장 잘 맞는 때에도 같은 단계의 으뜸 유닛의 {top[r]:.0%} 밖에 안 됩니다 "
+                bad.append(f"roles.defenders 의 {r}({d.name(r)}): 가장 잘 맞는 때에도 같은 단계의 으뜸 유닛의 {top[r]:.0%} 밖에 안 됩니다 "
                            f"({USEFUL:.0%} 이상 필요). power 를 {math.ceil(USEFUL / top[r] * 10) / 10:.1f}배쯤 올리세요")
     note["으뜸이 바뀐 횟수"] = turns
     # 조합의 이득. 조종 유닛과 재료는 고르기 한 번 값, 곧 뽑기 유닛 하나의 평균으로 친다.
@@ -403,7 +406,7 @@ def useful(f, note):
         cost = sum(n * worth.get(k, one) for k, n in m["needs"].items())
         gain = worth[m["result"]] / cost
         if gain < MERGE_GAIN:
-            bad.append(f"조합 {d.name(m['result'])}: 재료를 그냥 세워 둘 때의 {gain:.2f}배입니다. 합칠 까닭이 없습니다 "
+            bad.append(f"조합 {m['result']}({d.name(m['result'])}): 재료를 그냥 세워 둘 때의 {gain:.2f}배입니다. 합칠 까닭이 없습니다 "
                        f"({MERGE_GAIN}배 이상 필요). power 를 {math.ceil(MERGE_GAIN / gain * 10) / 10:.1f}배쯤 올리세요")
     if turns and max(turns.values()) < TURNS:
         bad.append("어느 단계에서도 가장 좋은 유닛이 거의 안 바뀝니다. 적 크기를 구간마다 다르게 하거나 "
@@ -427,23 +430,23 @@ def judge(d, spots, say=lambda s: None):
 
     def where(fell):
         n, why = fell.most_common(1)[0][0]
-        return (f"{n}라운드의 보스를 기한 안에 못 부숩니다. 보스 hp 를 낮추거나 기한을 늘리세요" if why == "boss" else
-                f"주로 {n}라운드에서 쌓여 집니다. 그 앞 라운드들의 체력을 낮추거나 미네랄을 늘리세요")
+        return (f"{n}라운드의 보스를 기한 안에 못 부숩니다. 그 bosses 의 hp 를 낮추거나 until 을 늘리세요" if why == "boss" else
+                f"주로 {n}라운드에서 쌓여 집니다. rounds 의 {', '.join(x['id'] for x in d.rounds[max(0, n - 3):n])} 의 hp 를 "
+                "낮추거나 그 앞의 ore 를 늘리세요")
 
     bad += useful(f, note)
-    if bad:
-        return bad, note
     names = [m["name"] for m in d.modes]
     easy, _, fell = rate(f"혼자, {names[0]}", mode=0, eff=.6)
     if easy < EASY:
-        return [f"가장 쉬운 난이도도 혼자 {easy:.0%} 밖에 못 깹니다 ({EASY:.0%} 이상 필요). {where(fell)}"], note
+        return [*bad, f"가장 쉬운 난이도도 혼자 {easy:.0%} 밖에 못 깹니다 ({EASY:.0%} 이상 필요). {where(fell)}"], note
     normal, rows, fell = rate(f"혼자, {names[mid]}", mode=mid, eff=.6)
     if normal < NORMAL:
         bad.append(f"{names[mid]} 난이도를 혼자 {normal:.0%} 밖에 못 깹니다 ({NORMAL:.0%} 이상 필요). {where(fell)}")
-    poor, _, _ = rate(f"혼자, {names[top]}, 서투르게", mode=top, eff=.4)
+    poor, _, lost = rate(f"혼자, {names[top]}, 서투르게", mode=top, eff=.4)
     if poor > HARD_MAX:
         bad.append(f"서투르게 해도 {names[top]} 를 {poor:.0%} 깹니다 ({HARD_MAX:.0%} 이하여야 함). 질 일이 없습니다. "
-                   "뒤쪽 라운드 체력이나 보스 체력을 올리거나 미네랄을 줄이세요")
+                   "뒤쪽 rounds 의 hp 나 bosses 의 hp 를 올리거나 ore 를 줄이세요")
+    bad += pace(d, rows, lost, note)
     if bad:
         return bad, note
     hard, _, fell = rate(f"혼자, {names[top]}", mode=top, eff=.8)
@@ -458,7 +461,7 @@ def judge(d, spots, say=lambda s: None):
         won, _, _ = rate(f"{POLICIES['oneline']} ({DAMAGE[kind]}), {names[top]}", runs=6,
                          policy="oneline", single=kind, mode=top, eff=.6)
         if won > normal - GAP:
-            bad.append(f"{DAMAGE[kind]} 유닛만 모아도 {names[top]} 를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
+            bad.append(f"{DAMAGE[kind]} 유닛({', '.join(k for k, g in f.guns.items() if g['type'] == kind)})만 모아도 {names[top]} 를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
                        "적 크기를 구간마다 확 바꾸거나 그 유닛들의 power 를 낮추세요")
     singles = [x["role"] for x in d.common["picks"] if x["role"] in d.defenders]
     for policy, single in [("nomerge", None), ("noboss", None), ("idle", None), *(("pickone", s) for s in singles)]:
@@ -466,7 +469,7 @@ def judge(d, spots, say=lambda s: None):
                          runs=1 if policy == "idle" else 3, policy=policy, single=single, mode=0, eff=.8)
         if won > DUMB:
             bad.append(f"'{POLICIES[policy]}' 만으로 {names[0]} 를 {won:.0%} 깹니다. 한 가지만 되풀이해서는 못 이겨야 합니다. "
-                       "뒤쪽 라운드 체력을 올리거나 조합 유닛의 power 를 더 벌리세요")
+                       "뒤쪽 rounds 의 hp 를 올리거나 조합 유닛의 power 를 더 벌리세요")
     # 고를 것마다 쓸모가 있는가
     made = sum((p.merged for r in rows for p in r["team"]), collections.Counter())
     note["조합 횟수"] = dict(made)
@@ -481,6 +484,35 @@ def judge(d, spots, say=lambda s: None):
                    "round_time 을 줄이거나 spawn_gap_cycles·count 를 늘리세요")
     note["rows"] = rows
     return bad, note
+
+
+def pace(d, rows, lost, note):
+    """한 판 안의 고르기. 어디는 오래 막히고 어디는 휙 지나가지 않는가. rows 는 보통으로 깬 판, lost 는 서투르게 진 판."""
+    bad, total, level = [], len(d.rounds), _design.steps(d)
+    logs = [p.log for r in rows for p in r["team"]]
+    quiet = [statistics.mean(l[i][2] for l in logs if i < len(l)) for i in range(max(map(len, logs)))]
+    clock = [d.rules["final_time" if i == total - 1 else "round_time"] * .672 for i in range(total)]
+    dull = [d.rounds[i]["id"] for i, q in enumerate(quiet) if q > clock[i] * MAX_EMPTY]
+    if dull:
+        bad.append(f"rounds 의 {', '.join(dull)} 는 절반 넘게 적이 없습니다. 휙 지나가니 hp 나 count 를 올리세요")
+    # 단계마다 처음 얻는 라운드의 가운데값. 못 얻은 판은 맨 끝으로 친다.
+    first = [statistics.median(next((i + 1 for i, x in enumerate(l) if any(n > 0 and level[k] >= t for k, n in x[3].items())),
+                                    total + 1) for l in logs) for t in range(1, _design.depth(d) + 1)]
+    note["단계를 처음 얻는 라운드"] = first
+    for t, (a, b) in enumerate(zip([0, *first], first), 1):
+        if b - a > total * MAX_STEP:
+            bad.append(f"{t}단계 조합을 {b:.0f}라운드에야 얻습니다. 앞 단계에서 {b - a:.0f}라운드나 막힙니다. merges 에서 {t}단계의 "
+                       "재료를 줄이거나 그 앞 rounds 의 ore 를 늘리세요")
+    if first and not total * TOP[0] <= first[-1] <= total * TOP[1]:
+        early = first[-1] < total * TOP[0]
+        bad.append(f"맨 위 단계를 {first[-1]:.0f}라운드에 얻습니다. 전체의 {TOP[0]:.0%}~{TOP[1]:.0%} 사이여야 합니다. merges 의 맨 위 재료를 "
+                   + ("늘리거나 앞쪽 ore 를 줄이세요" if early else "줄이거나 ore 를 늘리세요"))
+    if sum(lost.values()) >= 5:
+        (n, why), most = lost.most_common(1)[0]
+        if most / sum(lost.values()) > MAX_WALL:
+            bad.append(f"진 판의 {most / sum(lost.values()):.0%} 가 {n}라운드에 몰립니다. 거기만 벽입니다. "
+                       + ("그 bosses 의 hp 를 낮추세요" if why == "boss" else f"rounds 의 {d.rounds[n - 1]['id']} 의 hp 를 낮추고 앞뒤에 나누세요"))
+    return bad
 
 
 def table(d, rows):

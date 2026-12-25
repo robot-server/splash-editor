@@ -7,6 +7,7 @@
 트리거 글을 그대로 읽어 돌리는 작은 해석기로 뽑기·버튼·조합·보스·승패를 확인한다.
 게임 엔진이 아니다. 유닛이 걷고 부딪치고 쏘는 것은 흉내 내지 않는다.
 """
+import argparse
 import collections
 import json
 import os
@@ -460,6 +461,47 @@ class RefuseTest(unittest.TestCase):
             with self.subTest(word), self.assertRaisesRegex(CliError, word):
                 changed(FIRST, change)
 
+    def test_same_unit_with_two_values(self):
+        def twice(x):
+            x["rounds"][5]["unit"] = x["rounds"][0]["unit"]
+        with self.assertRaisesRegex(CliError, "r6, r1: 같은 유닛"):
+            changed(FIRST, twice)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"a1": {"power": 1}, "a1": {"power": 2}}')
+            with self.assertRaisesRegex(CliError, "두 번 적었습니다: a1"):
+                _design.read_json(path)
+
+    def test_every_kind_of_fault_is_told_at_once(self):
+        """종류가 다른 잘못을 한 번에 알리고, 원하면 지형을 볼 맵을 남긴다."""
+        def spoil(x):
+            x["roles"]["defenders"]["a1"]["unit"] = "Fenix (Zealot)"
+            x["common"]["mix"] = [60, 60, 68, 65]
+            x["rules"]["round_time"] = 200
+            x["text"]["messages"]["boss"] = ""
+        with tempfile.TemporaryDirectory() as tmp:
+            data = _design.read_json(path_of(FIRST)); spoil(data)
+            path = os.path.join(tmp, "design.json")
+            shutil.copy(os.path.join(os.path.dirname(path_of(FIRST)), "terrain.py"), tmp)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(_design.dump(data))
+            r = subprocess.run([sys.executable, os.path.join(HERE, "recipe.py"), "--design", path, "--keep-rejected",
+                                os.path.join(tmp, "x.scx")], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            for title in ("[유닛]", "[배치]", "[규칙과 수치]", "[글]"):
+                self.assertIn(title, r.stderr)
+            self.assertEqual([f for f in os.listdir(tmp) if f.endswith(".scx")], ["x-쓰면안됨.scx"])
+
+    def test_one_wall_and_empty_rounds(self):
+        d = design()
+        log = lambda empty: [(9, 0, 60 if empty and i < 3 else 0, {"b1": 1, "c1": i > 5, "d1": i > 12, "e1": i > 18})
+                             for i in range(len(d.rounds))]
+        rows = lambda empty: [{"team": [argparse.Namespace(log=log(empty))]}]
+        self.assertEqual(balance.pace(d, rows(False), collections.Counter({(5, "pile"): 3, (9, "pile"): 3}), {}), [])
+        self.assertRegex("\n".join(balance.pace(d, rows(True), collections.Counter(), {})), "r1, r2, r3 는 절반 넘게")
+        self.assertRegex("\n".join(balance.pace(d, rows(False), collections.Counter({(7, "pile"): 9}), {})), "거기만 벽")
+
     def spoiled_terrain(self, tmp, old, new):
         shutil.copytree(os.path.dirname(path_of(FIRST)), os.path.join(tmp, "x"))
         file = os.path.join(tmp, "x", "terrain.py")
@@ -566,14 +608,8 @@ class MapTest(unittest.TestCase):
         out = os.path.join(tmp, "m.scx")
         cli = _build.build(d, out, extra)
         self.assertTrue(cli.roundtrip())
-        chk = os.path.join(tmp, "m.chk")
-        cli.run("chk", out, chk)
-        with open(chk, "rb") as f:
-            raw, pos, sections = f.read(), 0, {}
-        while pos + 8 <= len(raw):
-            tag, size = struct.unpack_from("<4si", raw, pos)
-            sections[tag.decode("latin1")] = raw[pos + 8:pos + 8 + size]
-            pos += 8 + size
+        self.assertEqual(_build.differs(d, cli, extra[0]), [])       # 저장된 값이 설계와 같다
+        sections = _build.sections(cli)
         text = cli.trigger_text()
         self.assertEqual(len(re.findall(r"^Trigger\(", text, re.M)), len(_triggers.triggers(d)) + len(extra[0]))
         self.assertLessEqual({"PUNI", "PUPx", "PTEx"}, set(sections))
@@ -637,6 +673,15 @@ class MapTest(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)
         stim = d.stats[d.unit_of("a1")]["id"]                # 체력이 곧 스팀팩 횟수다
         self.assertEqual(struct.unpack_from("<I", unix, 228 + stim * 4)[0] / 256, 10 * (d.stims("a1") + 1))
+
+    def test_saved_value_that_differs_is_caught(self):
+        """같은 유닛에 체력을 다르게 적으면 마지막 값만 남는다. 앞에서 못 거르더라도 다시 읽을 때 걸려야 한다."""
+        d = design()
+        d.rounds[1]["unit"] = d.rounds[0]["unit"]
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = _build.differs(d, _build.build(d, os.path.join(tmp, "m.scx")))
+        self.assertEqual(len(bad), 1)
+        self.assertRegex(bad[0], "rounds 의 r1 .* hp")
 
     def test_same_design_same_map(self):
         d, rows = design("ruins-bend"), []

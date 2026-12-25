@@ -251,10 +251,18 @@ def add_options(ap):
     ap.add_argument("--text", metavar="글.json", help="설계의 text 를 이 파일로 바꾼다")
 
 
+def _once(path, rows):
+    """같은 칸을 두 번 적으면 JSON 은 말없이 마지막 것만 남긴다."""
+    twice = [k for k, n in collections.Counter(k for k, _ in rows).items() if n > 1]
+    if twice:
+        raise CliError(f"{path}: 같은 칸을 두 번 적었습니다: {', '.join(twice)}. 하나를 지우거나 이름을 바꾸세요")
+    return dict(rows)
+
+
 def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            return json.load(f, object_pairs_hook=lambda rows: _once(path, rows))
     except OSError as e:
         raise CliError(f"{path} 를 못 읽습니다: {e.strerror}")
     except json.JSONDecodeError as e:
@@ -333,11 +341,34 @@ def strings(x):
 
 # --- 그림을 그리기 전에 알 수 있는 잘못 ---
 
+class Rejected(CliError):
+    """설계가 거절됐다. 지형이라도 그려 볼 수 있게 설계를 들고 있다."""
+    design = None
+
+
+def report(head, groups):
+    """종류별로 묶은 잘못을 글로. groups 는 [(제목, 고칠 칸, 잘못 목록)]."""
+    return head + "".join(f"\n[{title}] 고칠 칸: {where}\n" + "\n".join(f"- {b}" for b in bad)
+                          for title, where, bad in groups if bad)
+
+
 def check(d: Design):
-    for part in (check_units, check_plan, check_rules, check_text):
-        bad = part(d)
-        if bad:
-            raise CliError("설계를 고쳐야 합니다.\n" + "\n".join(f"- {b}" for b in bad))
+    """종류마다 모두 재서 한꺼번에 알린다. 한 가지에 막혀 다른 잘못이 가려지지 않게 한다."""
+    groups = []
+    for title, where, part in (("유닛", "roles, rounds[].unit, bosses[].unit", check_units),
+                               ("배치", "map, zones, zone, common, pads", check_plan),
+                               ("규칙과 수치", "draw, merges, rules, modes, rounds, bosses", check_rules),
+                               ("글", "text", check_text)):
+        try:
+            groups.append((title, where, part(d)))
+        except (KeyError, IndexError, TypeError) as e:
+            # 앞의 잘못 때문에 못 잰 것이면 앞의 것만 알린다.
+            if not any(bad for *_, bad in groups):
+                raise CliError(f"설계의 {where} 에 빠진 칸이 있거나 없는 이름을 가리킵니다: {e}")
+    if any(bad for *_, bad in groups):
+        e = Rejected(report("설계를 고쳐야 합니다.", groups))
+        e.design = d
+        raise e
 
 
 def check_units(d):
@@ -557,6 +588,9 @@ def check_rules(d):
         bad.append("난이도는 1~3개, hp 는 10~100(%) 입니다")
     elif [m["hp"] for m in d.modes] != sorted({m["hp"] for m in d.modes}):
         bad.append("난이도는 쉬운 것부터 hp 가 커지는 차례로 적습니다")
+    ids = [x["id"] for x in [*rounds, *d.bosses]]
+    if len(set(ids)) < len(ids):
+        bad.append("rounds 와 bosses 의 id 가 겹칩니다. 저마다 다르게 적으세요")
     if not 10 <= len(rounds) <= 70:
         bad.append("라운드는 10~70개입니다")
     cycle = r["spawn_gap_cycles"]

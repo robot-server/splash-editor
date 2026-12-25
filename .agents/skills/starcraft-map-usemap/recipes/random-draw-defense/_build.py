@@ -1,6 +1,7 @@
 """설계 하나를 맵으로 짓는다. 배치, 유닛 설정, 막는 버튼, 얹은 것까지."""
 from __future__ import annotations
 
+import collections
 import os
 import re
 import struct
@@ -10,6 +11,12 @@ import scmap  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
 from _design import (BURROW, BUTTONS, CliError, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
 from _triggers import LOCATED, loc, objectives, triggers
 
+# units.dat 의 이름 → 트리거 글이 쓰는 이름. 맵을 다시 읽어 견줄 때만 쓴다.
+OTHER_NAMES = {
+    "Edmund Duke (Tank Mode)": "Edmund Duke (Siege Tank)", "Raszagal (Corsair)": "Raszagal (Dark Templar)",
+    "Gerard DuGalle (BattleCruiser)": "Gerard DuGalle (Ghost)", "Protoss Dark Templar (Hero)": "Dark Templar (Hero)",
+    "(Ashworld Critter)": "(Ash World)", " Critter)": ")",
+}
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}
 
 
@@ -169,6 +176,61 @@ def finish(d, cli, extra_trigs, objects):
     cli.edit("unitdef", "sync-weapons", path, cli.install)
     patch_chk(cli, {w["weapon"]: w["damage"] for w in map(d.weapon, d.defenders)}, d.open_techs(), d.players,
               [d.stats[d.button(k)]["id"] for k in BUTTONS])
+
+
+def sections(cli):
+    """맵의 CHK 구역. 이름 → 바이트."""
+    chk = cli.path + ".chk"
+    try:
+        cli.run("chk", cli.path, chk)
+        with open(chk, "rb") as f:
+            raw, pos, out = f.read(), 0, {}
+    finally:
+        if os.path.exists(chk):
+            os.unlink(chk)
+    while pos + 8 <= len(raw):
+        tag, size = struct.unpack_from("<4si", raw, pos)
+        out[tag.decode("latin1")] = raw[pos + 8:pos + 8 + size]
+        pos += 8 + size
+    return out
+
+
+def differs(d, cli, extra_trigs=()):
+    """저장된 맵을 다시 읽어 설계와 다른 것을 찾는다.
+
+    유닛 능력치는 맵에서 종류마다 하나뿐이라, 같은 유닛에 값을 다르게 적으면 마지막 것만 남는다.
+    그래서 정리한 표가 아니라 설계에 적힌 줄을 하나씩 견준다.
+    """
+    unix, bad = sections(cli)["UNIx"], []
+
+    def same(where, unit, what, want, got):
+        if want != got:
+            bad.append(f"{where} ({unit}): 설계의 {what} 는 {want} 인데 맵에는 {got} 입니다. 같은 유닛을 다른 값으로 또 적은 곳이 없는지 보세요")
+    guards = [(f"bosses 의 {b['id']}.guard", b["guard"]) for b in d.bosses if "guard" in b]
+    for where, x in [*((f"rounds 의 {r['id']}", r) for r in d.rounds), *((f"bosses 의 {b['id']}", b) for b in d.bosses), *guards]:
+        u = d.stats[x["unit"]]["id"]
+        same(where, x["unit"], "hp", x["hp"], struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256)
+        same(where, x["unit"], "실드", 0, struct.unpack_from("<H", unix, 1140 + u * 2)[0])
+        same(where, x["unit"], "armor", x.get("armor", 0), unix[1596 + u])
+    for role in d.defenders:
+        w, where = d.weapon(role), f"roles.defenders 의 {role}"
+        same(where, w["name"], "한 발 피해", w["damage"], struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0])
+        if d.stims(role):
+            u = d.stats[w["name"]]["id"]
+            same(where, w["name"], "스팀팩 체력", STIM_COST * (d.stims(role) + 1), struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256)
+    # 라운드의 적과 수, 돈, 시간, 조합식은 모두 트리거에 있다.
+    def tidy(text):
+        text = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", lambda m: f"\\x{ord(m.group()):02X}", text)
+        # 트리거 글은 몇몇 유닛을 units.dat 과 다른 이름으로 적는다.
+        for ours, theirs in OTHER_NAMES.items():
+            text = text.replace(ours, theirs)
+        text = text.replace("\\r", "").replace("\\n", " ").replace("\r", "")
+        return collections.Counter(filter(None, (re.sub(r"\s+", " ", t).strip() for t in re.split(r"^//-+//\s*$", text, flags=re.M))))
+    want, got = tidy(scmap.TRIGGER_SEP.join([*triggers(d), *extra_trigs])), tidy(cli.trigger_text())
+    if want != got:
+        first = next(iter((want - got) or (got - want)))
+        bad.append(f"트리거 {(want - got).total()}개가 맵에 다르게 저장됐습니다. 처음 것: {first[:200]}")
+    return bad
 
 
 def spread(w, h, gap):
