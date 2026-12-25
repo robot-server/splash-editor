@@ -1,0 +1,15 @@
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Deaths("Player 8", "{phase}", Exactly, 1);
+	Deaths("Player 8", "{free 1}", Exactly, 0);
+	Bring("Current Player", "Men", "supply", At least, 1);
+
+Actions:
+	Set Deaths("Player 8", "{free 1}", Set To, 1);
+	Set Resources("Player 1", Add, 200, ore);
+	Set Resources("Player 2", Add, 200, ore);
+	Set Resources("Player 3", Add, 200, ore);
+	Set Resources("Player 4", Add, 200, ore);
+	Remove Unit("Player 12", "Terran Supply Depot");
+	Display Text Message(Always Display, "보급품을 찾았습니다! 모두 미네랄 200 을 받았습니다.");
+}

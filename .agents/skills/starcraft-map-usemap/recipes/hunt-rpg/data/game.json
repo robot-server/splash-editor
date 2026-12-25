@@ -1,0 +1,139 @@
+{
+  "tileset": 5,
+  "size": 96,
+  "players": 4,
+  "time_limit": [1680, 1620, 1400, 1300],
+  "lives": [5, 7, 9, 11],
+  "respawn": 8,
+  "ship": {"unit": "Norad II (Crashed)", "at": [48, 76], "hp": 6000, "armor": 0, "heal_wait": 3},
+  "forge": {"unit": "Protoss Forge", "power": "Protoss Pylon"},
+  "start_ore": 0,
+  "bodies": [
+    {"id": "novice", "unit": "Protoss Zealot", "hp": 260, "shields": 60, "armor": 0, "damage": 11, "bonus": 1, "from": [], "price": 0},
+    {"id": "guard", "unit": "Fenix (Zealot)", "hp": 340, "shields": 80, "armor": 2, "damage": 13, "bonus": 1, "from": ["novice"], "price": 400, "pad": "Terran Beacon"},
+    {"id": "gunner", "unit": "Protoss Dragoon", "hp": 220, "shields": 80, "armor": 0, "damage": 36, "bonus": 3, "from": ["novice"], "price": 400, "pad": "Protoss Beacon"},
+    {
+      "id": "storm",
+      "unit": "Protoss Archon",
+      "hp": 360,
+      "shields": 160,
+      "armor": 1,
+      "damage": 26,
+      "bonus": 3,
+      "from": ["guard", "gunner"],
+      "price": 1500,
+      "pad": "Zerg Beacon"
+    },
+    {
+      "id": "cannon",
+      "unit": "Fenix (Dragoon)",
+      "hp": 420,
+      "shields": 160,
+      "armor": 2,
+      "damage": 60,
+      "bonus": 5,
+      "from": ["guard", "gunner"],
+      "price": 1500,
+      "pad": "Terran Flag Beacon"
+    }
+  ],
+  "upgrades": [{"id": 13, "key": "attack", "price": 75, "step": 25, "levels": 12, "seconds": 6}, {"id": 5, "key": "armor", "price": 75, "step": 25, "levels": 12, "seconds": 6}],
+  "foes": {
+    "ling": {"unit": "Zerg Zergling", "hp": 30, "armor": 0, "damage": 6, "pay": 18},
+    "hydra": {"unit": "Zerg Hydralisk", "hp": 70, "armor": 1, "damage": 20, "pay": 44},
+    "ultra": {"unit": "Zerg Ultralisk", "hp": 380, "armor": 7, "damage": 24, "pay": 130},
+    "raider": {"unit": "Devouring One (Zergling)", "hp": 80, "armor": 3, "damage": 12, "pay": 26}
+  },
+  "bosses": {
+    "duran": {"unit": "Infested Duran", "hp": 1100, "armor": 2, "damage": 18, "pay": 250},
+    "killer": {"unit": "Hunter Killer (Hydralisk)", "hp": 1200, "armor": 3, "damage": 18, "pay": 250},
+    "torrasque": {"unit": "Torrasque (Ultralisk)", "hp": 3000, "armor": 8, "damage": 20, "pay": 600},
+    "queen": {"unit": "Infested Kerrigan (Infested Terran)", "hp": 2900, "armor": 5, "damage": 20, "pay": 600}
+  },
+  "boss_hp": [45, 60, 75, 90],
+  "zones": [
+    {
+      "id": "west",
+      "at": [18, 60],
+      "radius": 12.5,
+      "floor": "Dried Mud",
+      "foe": "ling",
+      "pack": 4,
+      "camps": [[21, 65], [20, 54], [12, 62]],
+      "respawn": 30,
+      "boss": "duran",
+      "lair": [11, 55],
+      "part": "Psi Emitter",
+      "reward": {"kind": "heal", "value": 40}
+    },
+    {
+      "id": "east",
+      "at": [78, 60],
+      "radius": 12.5,
+      "floor": "Sand Dunes",
+      "foe": "hydra",
+      "pack": 2,
+      "camps": [[74, 64], [76, 55], [84, 62]],
+      "respawn": 30,
+      "boss": "killer",
+      "lair": [82, 55],
+      "part": "Khaydarin Crystal",
+      "reward": {"kind": "pay", "value": 50}
+    },
+    {
+      "id": "northwest",
+      "at": [21, 20],
+      "radius": 14,
+      "floor": "Rocky Ground",
+      "foe": "ultra",
+      "pack": 1,
+      "camps": [[28, 26], [17, 25], [25, 15]],
+      "respawn": 35,
+      "boss": "torrasque",
+      "lair": [14, 15],
+      "part": "Young Chrysalis",
+      "reward": {"kind": "lives", "value": 3},
+      "wall": {"unit": "Zerg Creep Colony", "at": [34, 37], "hp": 500, "armor": 14}
+    },
+    {
+      "id": "northeast",
+      "at": [74, 22],
+      "radius": 14,
+      "floor": "Crags",
+      "foe": "raider",
+      "pack": 5,
+      "camps": [[68, 26], [80, 27], [73, 15]],
+      "respawn": 30,
+      "boss": "queen",
+      "lair": [83, 16],
+      "part": "Terran Vespene Gas Tank Type 1",
+      "reward": {"kind": "cash", "value": 700},
+      "wall": {"unit": "Zerg Spore Colony", "at": [62, 37], "hp": 900, "armor": 10}
+    }
+  ],
+  "roads": [
+    [[48, 76], [35, 76], [23, 68], [18, 60]],
+    [[48, 76], [61, 76], [73, 67], [78, 60]],
+    [[48, 76], [50, 62], [48, 48]],
+    [[18, 60], [28, 51], [48, 48]],
+    [[78, 60], [68, 50], [48, 48]],
+    [[48, 48], [36, 46], [34, 42], [34, 33], [29, 26], [21, 20]],
+    [[48, 48], [60, 46], [62, 42], [62, 33], [67, 26], [74, 22]]
+  ],
+  "clearings": [{"at": [48, 77], "radius": 12, "floor": "Dirt"}, {"at": [48, 48], "radius": 8, "floor": "Dried Mud"}],
+  "final": {
+    "seconds": 110,
+    "gates": {"west": [34, 75], "north": [50, 62], "east": [62, 75]},
+    "waves": [
+      {"left": 105, "gate": "west", "foe": "ling", "count": 10},
+      {"left": 92, "gate": "east", "foe": "hydra", "count": 5},
+      {"left": 78, "gate": "north", "foe": "raider", "count": 8},
+      {"left": 64, "gate": "west", "foe": "ultra", "count": 2},
+      {"left": 50, "gate": "east", "foe": "hydra", "count": 7},
+      {"left": 36, "gate": "west", "foe": "raider", "count": 8},
+      {"left": 22, "gate": "north", "foe": "ultra", "count": 3}
+    ],
+    "crowd": [1, 1.5, 2, 2.5]
+  },
+  "share": 30
+}

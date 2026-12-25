@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "supply", "box": [46, 46, 51, 50]}],
+  "units": [{"unit": "Terran Supply Depot", "at": [48, 47], "owner": 12, "invincible": true}]
+}
