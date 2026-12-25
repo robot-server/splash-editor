@@ -1,0 +1,232 @@
+{
+  "concept": "폭탄은 쉬지 않고 터지는데, 모두 죽기 전에 다음 비콘까지는 가야 한다.",
+  "dilemmas": [
+    "지금 들어갈까, 박자를 한 번 더 볼까. 덜 보고 가면 그대로 죽는다.",
+    "한 번에 뚫을까, 중간에 멈출까.",
+    "내가 먼저 갈까, 남을 먼저 보낼까. 먼저 간 사람이 닿으면 폭탄이 꺼지지만, 죽으면 비콘까지 구경이다."
+  ],
+  "tileset": "desert",
+  "void": "Tar",
+  "players": 6,
+  "lives": [
+    4,
+    1,
+    0,
+    0,
+    0,
+    0
+  ],
+  "beacons": {
+    "D": 1,
+    "G": 1,
+    "J": 2
+  },
+  "units": {
+    "runner": "Zerg Zergling",
+    "spark": "Zerg Scourge",
+    "wall": "Terran Firebat",
+    "last": "Protoss Zealot",
+    "beacon": "Terran Beacon",
+    "goal": "Zerg Beacon"
+  },
+  "floor": {
+    "pad": "Sand Dunes",
+    ".": "Sand Dunes",
+    "1": "Compound",
+    "2": "Dried Mud",
+    "3": "High Dirt",
+    "4": "Crags"
+  },
+  "scenery": {
+    "a": "Dirt",
+    "b": "High Dirt",
+    "c": "Sand Dunes"
+  },
+  "map": [
+    "              aaaaaaaccccccccccccccccccccccccaaaaaaaaa          ",
+    "aaaaa        aaaaaaaccccccccccccccccccccccccccaaaaaaaaaa     aaa",
+    "aaaaaaaaaaaa  aaaaacccccccccccccccccccccccccccccaaaaaaaa   aaaaa",
+    "aaaaaaaaaaaaa  aaccccccccccccccccccccccccccccccaaaaaaaa  aaaaaaa",
+    "aaaaaaaaaaaaa  aaccccccccccccccccccccccccccaaaaaaaaaaa   aaaaaaa",
+    "aaaaaaaaaaaaa   aaaaacccccccccccccccccccaaaaaaaaaaa     aaaaaaaa",
+    "aaaaaaaaaaaaa     aaaaaaaaaaaaaaaaaaaaaaaaaaaa          aaaaaaaa",
+    "aaaaaaaaaaaa             aaaaaaaaaaaaaaaaa              aaaaaaaa",
+    "aaaaaaaa                                                aaaaaaaa",
+    "aaaaaaaa                                                aaaaabbb",
+    "                                                        aaaabbbb",
+    "                                                        aaaabbbb",
+    "            AAAA..1..2..BBBB...12...CCCC.231231.DDDD    aaaabbbb",
+    "            AAAA..1..2..BBBB...12...CCCC.312312.DDDD    aaaabbbb",
+    "            AAAA..1..2..BBBB...12...CCCC.123123.DDDD    aaaabbbb",
+    "            AAAA..1..2..BBBB...12...CCCC.231231.DDDD    aaaabbbb",
+    "                                                ....    aaaabbbb",
+    "                                                ....    aaaabbbb",
+    "                                                2111    aaaabbbb",
+    "                                                ....    aaaabbbb",
+    "                        MMMMMMMMMMMM            ....    aaaaabbb",
+    "                        MMMMMMMMMMMM      a     1113    aaaaabbb",
+    "                        MMMMMMMMMMMM    aaaa    ....    aaaaaaaa",
+    "                        MMMMMMMMMMMM    aaaa    ....    aaaaaaaa",
+    " aaa        LLLL.111222.MMMMMMMMMMMM    aaaa    EEEE    aaaaaaaa",
+    "aaaaa       LLLL.111222.MMMMMMMMMMMM    aaaa    EEEE    aaaaaaaa",
+    "aaaaaa      LLLL.222111.MMMMMMMMMMMM    aaaa    EEEE     aaaaaaa",
+    "aaaaaa      LLLL.222111.MMMMMMMMMMMM    aaaa    EEEE       aaaaa",
+    "aaaaaa      ....        MMMMMMMMMMMM     aaa    ....         aaa",
+    "aaaaaaa     1111        MMMMMMMMMMMM       a    1122            ",
+    "aaaaaaa     2222        MMMMMMMMMMMM            1122            ",
+    "aaaaaaa     3333        MMMMMMMMMMMM            3344            ",
+    "aaaaaaaa    3333                                3344            ",
+    "aaaaaaaa    2222                                1122            ",
+    "acccaaaa    1111                                1122            ",
+    "ccccaaaa    ....                                ....            ",
+    "ccccaaaa    KKKK                                FFFF            ",
+    "ccccaaaa    KKKK         aaaaaaaaaaaaaaaa       FFFF            ",
+    "ccccaaaa    KKKK      aaaaaaaabbbbbbbbbbaaaa    FFFF            ",
+    "ccccaaaa    KKKK    aaaaaaaaabbbbbbbbbbbaaaa    FFFF            ",
+    "ccccaaaa    ....    aaaaaaaaabbbbbbbbbbbaaaa    ....            ",
+    "ccccaaaa    3333     aaaaaaaaabbbbbbbbbbaaaa    1111            ",
+    "ccccaaaa    2222       aaaaaaaaaaaaaaaaaaaaa    2222            ",
+    "ccccaaaa    1111         aaaaaaaaaaaaaaaaaa     3333            ",
+    "ccccaaaa    1111                                1111            ",
+    "ccccaaaa    2222                                2222            ",
+    "ccccaaaa    3333                                3333            ",
+    "acccaaaa    ....                                ....            ",
+    "aaccaaaa    JJJJ.121212.IIII.211112.HHHH.111111.GGGG            ",
+    "aaaaaaaa    JJJJ.212121.IIII.212212.HHHH.111111.GGGG            ",
+    "aaaaaaaa    JJJJ.121212.IIII.212212.HHHH.222222.GGGG            ",
+    "aaaaaaaa    JJJJ.212121.IIII.211112.HHHH.222222.GGGG            ",
+    "aaaaaaaa                                                  aaaaaa",
+    "aaaaaaa                                                 aaaaaaaa",
+    "  aaaa                                                  aaaaaaaa",
+    "                                                        aaaaaaaa",
+    "                     aaaaaaaaaaa                     aaaaaaaaaaa",
+    "                  aaaaaaaaaaaaaaaaa                 aaaaaaaacccc",
+    "               aaaaaaaaaaaaaaaaaaaaaaaa            aaaaccccccccc",
+    "             aaaaaaaaaaaaaaaaaaaaaaaaaaaa          aaacccccccccc",
+    "            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa         aaacccccccccc",
+    "            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa         aaacccccccccc",
+    "             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa        aaaaccccccccc",
+    "              aaaaaaaaaaaaaaaaaaaaaaaaaaaa         aaaaacccccccc"
+  ],
+  "stages": [
+    {
+      "name": "번갈아 터지는 두 줄",
+      "steps": [
+        "spark 1 252",
+        "spark 1 252",
+        "wall 1 420",
+        "spark 2 252",
+        "spark 2 252",
+        "wall 2 420"
+      ]
+    },
+    {
+      "name": "따로 두 번, 같이 한 번",
+      "steps": [
+        "spark 1 336",
+        "spark 1 336",
+        "wall 12 1008"
+      ]
+    },
+    {
+      "name": "대각선",
+      "steps": [
+        "spark 1 420",
+        "spark 2 420",
+        "spark 3 420"
+      ]
+    },
+    {
+      "name": "빈칸 찾기",
+      "steps": [
+        "spark 1 252",
+        "spark 1 252",
+        "wall 12 252",
+        "wall 13 252"
+      ]
+    },
+    {
+      "name": "네 군데 돌아가며",
+      "steps": [
+        "spark 1 420",
+        "spark 2 420",
+        "spark 3 420",
+        "spark 4 420"
+      ]
+    },
+    {
+      "name": "뒤에서 따라오는 폭탄",
+      "steps": [
+        "spark 1 336",
+        "spark 2 336",
+        "spark 3 336"
+      ]
+    },
+    {
+      "name": "위아래 갈아타기",
+      "steps": [
+        "wall 1 672",
+        "wall 2 672"
+      ]
+    },
+    {
+      "name": "테두리와 가운데",
+      "steps": [
+        "wall 1 672",
+        "last 2 672"
+      ]
+    },
+    {
+      "name": "바둑판",
+      "steps": [
+        "spark 1 588",
+        "wall 2 588"
+      ]
+    },
+    {
+      "name": "안에서 밖으로",
+      "steps": [
+        "spark 1 420",
+        "wall 2 420",
+        "last 3 420"
+      ]
+    },
+    {
+      "name": "밖에서 안으로",
+      "steps": [
+        "spark 1 420",
+        "wall 2 420",
+        "last 3 420"
+      ]
+    },
+    {
+      "name": "네 귀퉁이",
+      "steps": [
+        "wall 1 420",
+        "last 2 420"
+      ]
+    }
+  ],
+  "text": {
+    "title": "폭탄피하기",
+    "description": "폭탄을 피해 가운데까지 가세요.\n한 명만 도착해도 다 같이 이깁니다.",
+    "force_players": "플레이어",
+    "force_bombs": "폭탄",
+    "runner_name": "",
+    "welcome": "{title}\n바닥 색이 같으면 같이 터집니다. 모래 바닥은 안전합니다.\n비콘에 닿으면 죽은 사람도 모두 되살아납니다.",
+    "objectives": "폭탄을 피해 가운데까지 가세요.\n비콘에 닿으면 죽은 사람도 모두 되살아납니다.\n미네랄 = 남은 목숨, 가스 = 지금 스테이지",
+    "stage": "{n}스테이지: {name}",
+    "checkpoint": "비콘 도착! 모두 {bodies}마리로 다시 시작합니다.",
+    "respawn": "목숨 1개를 썼습니다. 다시 가세요!",
+    "out": "죽었습니다. 누가 비콘에 닿으면 되살아납니다.",
+    "win": "도착! 모두 이겼습니다!",
+    "lose": "모두 죽었습니다. 졌습니다.",
+    "briefing": [
+      "폭탄을 피해 가운데까지 가세요.",
+      "바닥 색이 같으면 같이 터집니다. 언제 터지는지 보고 건너세요.",
+      "죽으면 누가 다음 비콘에 닿을 때까지 기다립니다.",
+      "모두 죽으면 집니다. 한 명만 도착해도 다 같이 이깁니다."
+    ],
+    "lives": "사람이 적어서 목숨을 {lives}개 더 받았습니다."
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "concept": "산꼭대기까지 올라가야 하는데, 올라갈수록 길은 좁아지고 폭탄은 빨라진다.",
+  "dilemmas": [
+    "짧은 길로 갈까, 덜 터지는 먼 길로 돌까. 짧은 길은 한 번만 늦어도 죽는다.",
+    "지금 뛸까, 한 번 더 볼까. 순서를 놓치면 멈출 자리가 없다.",
+    "누가 먼저 올라갈까. 앞사람이 닿으면 폭탄이 꺼지지만, 죽으면 비콘까지 기다려야 한다."
+  ],
+  "void": "Water",
+  "floor": {
+    "pad": "High Snow",
+    ".": "Snow",
+    "1": "Ice",
+    "2": "Dirt",
+    "3": "Grass"
+  },
+  "units": {
+    "runner": "Terran Marine",
+    "snow": "Protoss High Templar",
+    "rock": "Protoss Zealot",
+    "beacon": "Protoss Beacon",
+    "goal": "Terran Beacon"
+  },
+  "players": 6,
+  "lives": [
+    4,
+    1,
+    0,
+    0,
+    0,
+    0
+  ],
+  "beacons": {
+    "D": 1,
+    "H": 2
+  },
+  "text": {
+    "title": "눈산 오르기",
+    "description": "산꼭대기까지 올라가세요. 폭탄에 닿으면 바로 죽습니다.\n한 명만 올라가도 모두 승리!",
+    "force_players": "등산대",
+    "force_bombs": "눈사태",
+    "runner_name": "등산대원",
+    "welcome": "{title}\n흰 눈은 안전합니다. 얼음, 흙, 풀은 종류별로 따로 터집니다.\n위쪽 비콘까지 한 명만 가면 죽은 사람도 다 살아납니다.",
+    "objectives": "산꼭대기까지 올라가세요.\n가스에 지금 스테이지, 미네랄에 남은 목숨이 나옵니다.",
+    "lives": "인원이 적으니 목숨 {lives}개를 더 드립니다.",
+    "stage": "{n}번째 길 - {name}",
+    "checkpoint": "쉼터 도착! 한 사람에 {bodies}명씩 다시 출발합니다.",
+    "respawn": "다시 나왔습니다. 남은 목숨을 확인하세요.",
+    "out": "죽었습니다. 동료가 쉼터에 가면 다시 나옵니다.",
+    "win": "꼭대기 도착! 승리!",
+    "lose": "모두 죽었습니다. 패배...",
+    "briefing": [
+      "산꼭대기까지 올라가면 됩니다.",
+      "얼음, 흙, 풀은 저마다 터지는 때가 다릅니다. 잠깐 보고 외우세요.",
+      "갈림길이 두 번 나옵니다. 어느 쪽으로 가도 됩니다.",
+      "살아남은 사람이 쉼터 비콘에 닿으면 모두 다시 나옵니다."
+    ]
+  },
+  "tileset": "ice",
+  "scenery": {
+    "a": "Dirt",
+    "b": "Snow",
+    "c": "Grass"
+  },
+  "map": [
+    "                                                          aaaaaa",
+    "                                                          aaaaaa",
+    "                                                          aaaaaa",
+    "                                                         aaaaaaa",
+    "aaaaa                 LLLLLLLLLLL                        aaaaaaa",
+    "aaaaaaaaa             LLLLLLLLLLL                        aaaaaaa",
+    "aaaaaaaaaaa           LLLLLLLLLLL                        aaaaaaa",
+    "aabaaaaaaaaaa         LLLLLLLLLLL          KKKKKKK       aaaaaaa",
+    "bbbbbbbbbbaaaa        LLLLLLLLLLL.11223311.KKKKKKK       aaaaaaa",
+    "bbbbbbbbbbbaaaaa      LLLLLLLLLLL.11223311.KKKKKKK       aaaaaaa",
+    "bbbbbbbbbbbaaaaa      LLLLLLLLLLL.11223311.KKKKKKK       aaaaaaa",
+    "bbbbbbbbbbbaaaaa      LLLLLLLLLLL          KKKKKKK       aaaaaaa",
+    "bbbbbbbbbbbbaaaa      LLLLLLLLLLL            ....        aaaaaaa",
+    "bbbbbbbbbbbbaaaa                             2211        aaaaaaa",
+    "bbbbbbbbbbbbaaaa                             2211       aaaaaaaa",
+    "bbbbbbbbbbbbaaaa                             3322       aaaaaaaa",
+    "bbbbbbbbbbbbaaaa                             3322       aaaaaaaa",
+    "bbbbbbbbbbbbaaaaaaaaa                        1133       aaaaaaaa",
+    "bbbbbbbbbbbbaaaaaa                           1133       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa                           2211       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa                           2211       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa                           ....       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII        JJJJJ       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII.112233.JJJJJ       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII.112233.JJJJJ       aaaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII.332211.JJJJJ        aaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII.332211.JJJJJ        aaaaaaa",
+    "bbbbbbbbbbbbbbaaaa      IIIIIIIIIIII                     aaaaaaa",
+    "bbbbbbbbbbbbbaaaaa      ...      ...                     aaaaaaa",
+    "bbbbbbbbbbbbbaaaaa      ...      111                     aaaaaaa",
+    "bbbbbbbbbbbbaaaaaa      222      111                      aaaaaa",
+    "bbbbbbaaaaaaaaaaaa      ...      ...                      aaaaaa",
+    "aabbbaaaaaaaaaaaaa      ...      222                      aaaaaa",
+    "aaaaaaaaaaaaaaaaaa      111      222                       aaaaa",
+    "aaaaaaaaaaaaaaaaaa      ...      ...                         aa ",
+    "aaaaaaaaaaaaaaaaaa      ...      111                            ",
+    "aaaaaaaaaaaaaaaaaa      222      111                            ",
+    "aaaaaaaaaaaaaaaaaa      ...      ...                            ",
+    "aaaaaaaaaaaaaaaaaa      ...   HHHHHH          GGGGGGGGG         ",
+    "aaaaaaaaaaaaaaaaaa      111   HHHHHH.11221122.GGGGGGGGG         ",
+    "aaaaaaaaaaaaaaaaaa      ......HHHHHH.11221122.GGGGGGGGG         ",
+    "aaaaaaaaaaaaaaaaaa      ......HHHHHH..........GGGGGGGGG         ",
+    "aaaaaaaaaaaaaaaaaa      ......HHHHHH.22112211.GGGGGGGGG         ",
+    "aaaaaaaaaaaaaa                HHHHHH.22112211.GGGGGGGGG         ",
+    "aaaaaaaaaaa                                   GGGGGGGGG         ",
+    "aaaaaaaaa                                        ......      a  ",
+    "aaaaaaaa                                         333333      aa ",
+    "aaaaaa                                           333333      aaa",
+    "                                                 222222      aaa",
+    "                                                 222222      aaa",
+    "                                                 ......      aaa",
+    "                                                 111111      aaa",
+    "                                                 111111      aaa",
+    "                                                 ......      aaa",
+    "                                                 ......      aaa",
+    "                                                FFFFFFF      aaa",
+    "          DDDDDDDD.111..22..111.EEEEEE          FFFFFFF      aaa",
+    "          DDDDDDDD.111..22..111.EEEEEE.11111111.FFFFFFF      aaa",
+    "          DDDDDDDD              EEEEEE.12222221.FFFFFFF      aaa",
+    "          DDDDDDDD              EEEEEE.12233221.FFFFFFF      aaa",
+    "          DDDDDDDD              EEEEEE.12222221.FFFFFFF      aaa",
+    "          DDDDDDDD.33...33...33.EEEEEE.11111111.FFFFFFF      aaa",
+    "          DDDDDDDD.33...33...33.EEEEEE          FFFFFFF      aa ",
+    "          ......                                                ",
+    "          111222                                                ",
+    "          111222                                                ",
+    "          ......                                                ",
+    "          222111      aaaaaaaa                                  ",
+    "          222111      aaaaaaaa                                  ",
+    "          ......                                                ",
+    "          111222                                      aaaaaa    ",
+    "          111222                                   aaaaaaaaaaa  ",
+    "          ......                              aaaaaaaaaaaaaaaaa ",
+    "          CCCCCC.32132132.BBBBBBBBBBBB       aaaaaaaaaaaaaaaaaaa",
+    "          CCCCCC.32132132.BBBBBBBBBBBB      aaaaaaaaaaaaaaaaaaaa",
+    "          CCCCCC.32132132.BBBBBBBBBBBB      aaaaaaaaaaaaaaaaaaaa",
+    "          CCCCCC.32132132.BBBBBBBBBBBB      aaaaaaaaaaaabbaaaaaa",
+    "          CCCCCC.32132132.BBBBBBBBBBBB      aaaaaaaaaabbbbbaaaaa",
+    "                             ......         aaaaaaaaaabbbbbbbaaa",
+    "                             222222         aaaaaaaaabbbbbbbbbba",
+    "                             222222         aaaaaaaabbbbbbbbbbbb",
+    "                             ......         aaaaaaabbbbbbbbbbbbb",
+    "                             111111       aaaaaaaabbbbbbbbbbbbbb",
+    "            aaaaa            111111       aaaaaaaabbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaaa          ......       aaaaaaabbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaaaa         ......       aaaaaabbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaaaaa       AAAAAAAA       aaaaabbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaaaaaa      AAAAAAAA        aaaabbbbbbbbbbbbbbbb",
+    "aaaccccccaaaaaaaaaaaaa      AAAAAAAA         aaabbbbbbbbbbbbbbbb",
+    "accccccccccccaaaaaaaaa      AAAAAAAA          aaabbbbbbbbbbbbbba",
+    "acccccccccccccaaaaaaaa      AAAAAAAA           aabbbbbbbbbbbbbaa",
+    "acccccccccccccaaaaaaaa      AAAAAAAA             abbbbbbbbbbbaaa",
+    "cccccccccccccccaaaaaaa                             bbbbbbbbaaaaa",
+    "accccccccccccccaaaaaaa                              bbaaaaaaaaaa",
+    "aaccccccccccccaaaaaa                                   aaaaaaaaa",
+    "aaaccccccccccaaaaa                                       aaaaa  "
+  ],
+  "stages": [
+    {
+      "name": "두 줄 넘기",
+      "steps": [
+        "snow 1 600",
+        "snow 1 600",
+        "rock 2 850"
+      ]
+    },
+    {
+      "name": "셋씩 굴러오는 줄",
+      "steps": [
+        "snow 1 550",
+        "snow 2 550",
+        "snow 3 550"
+      ]
+    },
+    {
+      "name": "왼쪽 오른쪽",
+      "steps": [
+        "rock 1 650",
+        "rock 2 650"
+      ]
+    },
+    {
+      "name": "위로 갈까 아래로 갈까",
+      "steps": [
+        "snow 3 620",
+        "rock 12 620",
+        "snow 3 620",
+        "snow 2 620"
+      ]
+    },
+    {
+      "name": "안쪽 바깥쪽",
+      "steps": [
+        "rock 1 600",
+        "rock 2 600",
+        "rock 3 400"
+      ]
+    },
+    {
+      "name": "셋 세고 한꺼번에",
+      "steps": [
+        "snow 1 450",
+        "snow 2 450",
+        "snow 3 450",
+        "rock 123 1150"
+      ]
+    },
+    {
+      "name": "징검다리",
+      "steps": [
+        "rock 1 420",
+        "rock 2 420"
+      ]
+    },
+    {
+      "name": "짧은 길, 먼 길",
+      "steps": [
+        "snow 1 650",
+        "snow 2 650"
+      ]
+    },
+    {
+      "name": "네 토막",
+      "steps": [
+        "rock 1 450",
+        "rock 2 450",
+        "rock 3 450"
+      ]
+    },
+    {
+      "name": "계단",
+      "steps": [
+        "snow 1 500",
+        "snow 2 500",
+        "snow 3 500"
+      ]
+    },
+    {
+      "name": "마지막 좁은 길",
+      "steps": [
+        "rock 1 480",
+        "rock 2 480",
+        "rock 3 480"
+      ]
+    }
+  ]
+}
