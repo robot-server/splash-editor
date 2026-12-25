@@ -16,14 +16,13 @@ import balance
 
 SIZES = (64, 96, 128, 192, 256)
 WALK = ("floor", "path", "pad", "rim")        # 걷는 바닥 네 가지. wall 만 못 걷는다
-CYCLE_SECONDS = balance.CYCLE / balance.FPS
-RESEARCH_SECONDS = 4
-TEXTS = ("title", "description", "objectives", "intro", "cleared", "retry", "failed",
-         "victory", "stage_line")
-LENGTH = {"title": 30, "intro": 80, "cleared": 80, "late": 80, "retry": 80, "failed": 80,
+PLACES = ("start", "foe")                     # 사람이 서는 자리와 적이 나오는 자리. 모든 단계가 함께 쓴다
+PRICE = 1                                     # 강화 한 번의 값. 셋 다 같고 올라가지 않는다
+TEXTS = ("title", "description", "objectives", "intro", "cleared", "failed", "victory", "stage_line")
+LENGTH = {"title": 30, "intro": 80, "cleared": 80, "failed": 80,
           "victory": 80, "description": 160, "objectives": 400}
 COLORS = set("\x02\x03\x04\x05\x06\x07\x0e\x11\n")
-PLACEHOLDERS = {"stages", "players", "retries", "reward"}
+PLACEHOLDERS = {"stages", "players", "reward"}
 
 
 class Rejected(ValueError):
@@ -44,37 +43,37 @@ def load(path: str) -> dict:
 
 
 def prepare(design: dict) -> dict:
-    """빠진 칸을 알려 주고, 초를 트리거 바퀴로, 강화 끝을 살 수 있는 만큼으로 바꾼다."""
+    """빠진 칸과 원본의 핵심을 벗어난 칸을 알려 주고, 강화 끝을 살 수 있는 만큼으로 정한다."""
     d = copy.deepcopy(design)
-    need = ["concept", "dilemmas", "size", "tileset", "players", "retries", "prep_seconds",
-            "reward", "upgrades", "roles", "places", "shops", "terrain", "stages", "text"]
-    missing = [k for k in need if k not in d]
-    if missing:
-        raise Rejected([f"설계에 {', '.join(missing)} 칸이 없습니다. NOTES 의 '새 맵을 설계하는 순서'를 보세요"])
-    d["prep_cycles"] = round(d["prep_seconds"] / CYCLE_SECONDS)
-    for stage in d["stages"]:
-        stage.setdefault("start", "start")
-        stage.setdefault("reward", d["reward"])
-        if stage.get("late"):
-            stage["late"]["every"] = max(1, round(stage["late"]["every_seconds"] / CYCLE_SECONDS))
-    purse = sum(s["reward"] for s in d["stages"][:-1])      # 마지막 단계 보상은 쓸 데가 없다
-    d["shop"] = {}
-    for kind, row in d["upgrades"].items():
-        price, step, top, spent = row["price"], row.get("step", 0), 0, 0
-        limit = 1 if kind == "speed" else row["max"]
-        while top < limit and spent + price + step * top <= purse:
-            spent += price + step * top
-            top += 1
-        d["shop"][kind] = {"price": price, "step": step, "max": top}
+    need = ["concept", "dilemmas", "size", "tileset", "players", "reward", "roles", "places",
+            "shops", "terrain", "stages", "text"]
+    why = [f"설계에 {k} 칸이 없습니다. NOTES 의 '새 맵을 설계하는 순서'를 보세요" for k in need if k not in d]
+    if not why:
+        why = check_core(d)
+    if why:
+        raise Rejected(why)
+    # 마지막 단계 보상은 쓸 데가 없다. 살 수 있는 만큼이 곧 강화의 끝이다.
+    top = d["reward"] * (len(d["stages"]) - 1) // PRICE
+    d["shop"] = {"attack": top, "armor": top}
+    if d["roles"].get("player", {}).get("unit") in balance.SPEED_UNITS:
+        d["shop"]["speed"] = 1
     return d
 
 
-def rewards(d: dict) -> list[int]:
-    return [s["reward"] for s in d["stages"]]
-
-
-def foes_of(stage: dict) -> list[dict]:
-    return stage["foes"] + (stage["late"]["foes"] if stage.get("late") else [])
+def check_core(d: dict) -> list[str]:
+    """배운 맵의 핵심을 벗어난 칸. 이 골격에는 그것을 돌리는 트리거가 없다."""
+    gone = {"retries": "전멸하면 그 자리에서 집니다. 재도전은 없습니다",
+            "prep_seconds": "깨면 바로 다음 적이 나옵니다. 강화는 적이 걸어오는 동안 합니다",
+            "upgrades": "강화는 셋 다 미네랄 1이고 값이 오르지 않습니다. 보상(reward)만 정하세요"}
+    out = [f"{k} 칸은 쓰지 않습니다. {why}" for k, why in gone.items() if k in d]
+    if set(d["places"]) != set(PLACES):
+        out.append("places 는 start 와 foe 둘입니다. 경기장 하나의 양 끝에서 마주 보고 싸웁니다")
+    for n, stage in enumerate(d["stages"], 1):
+        extra = sorted((set(stage) - {"title", "tip", "foes"})
+                       | {k for f in stage["foes"] for k in set(f) - {"role", "count"}})
+        if extra:
+            out.append(f"{n}단계: {', '.join(extra)} 칸은 쓰지 않습니다. 적은 단계마다 정한 수가 한 번에, 한곳에서 나옵니다")
+    return out
 
 
 # --- 지형 ---
@@ -109,7 +108,10 @@ def _inside(op: dict):
                     return True
             return False
         return line
-    raise Rejected([f"terrain: 모르는 그림입니다: {kind} (rect, oval, poly, line)"])
+    if kind == "checker":                       # 경기장 밖을 꾸미는 바둑판 무늬
+        (x, y, w, h), n = op["box"], op["cell"]
+        return lambda px, py: x <= px < x + w and y <= py < y + h and (px - x) // n % 2 == (py - y) // n % 2
+    raise Rejected([f"terrain: 모르는 그림입니다: {kind} (rect, oval, poly, line, checker)"])
 
 
 def paint(d: dict) -> list[list[str]]:
@@ -153,32 +155,41 @@ def centre(box) -> tuple[float, float]:
     return (x + w / 2) * 32, (y + h / 2) * 32
 
 
-def wide(walk) -> set:
-    """두 칸 너비로 지나갈 수 있는 자리. (x, y) 는 2x2 의 왼쪽 위 칸이다."""
-    return {(x, y) for y in range(len(walk) - 1) for x in range(len(walk[0]) - 1)
-            if walk[y][x] and walk[y][x + 1] and walk[y + 1][x] and walk[y + 1][x + 1]}
+def wide(walk, n: int = 2) -> set:
+    """n 칸 너비로 지나갈 수 있는 자리. (x, y) 는 n x n 의 왼쪽 위 칸이다."""
+    h, w = len(walk), len(walk[0])
+    run = [[0] * (w + 1) for _ in range(h + 1)]          # 그 칸을 왼쪽 위로 하는 가장 큰 정사각형
+    for y in range(h - 1, -1, -1):
+        for x in range(w - 1, -1, -1):
+            if walk[y][x]:
+                run[y][x] = 1 + min(run[y + 1][x], run[y][x + 1], run[y + 1][x + 1])
+    return {(x, y) for y in range(h) for x in range(w) if run[y][x] >= n}
 
 
-def flood(cells: set, start) -> dict:
+def flood(cells: set, start, corners: bool = False) -> dict:
+    """start 에서 이어진 칸과 거리. corners 면 모서리로도 이어진 것으로 본다."""
     far, queue = {start: 0}, deque([start])
+    steps = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if (a or b) and (corners or not (a and b))]
     while queue:
         x, y = queue.popleft()
-        for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+        for a, b in steps:
+            c = (x + a, y + b)
             if c in cells and c not in far:
                 far[c] = far[x, y] + 1
                 queue.append(c)
     return far
 
 
+def cell(box) -> tuple[int, int]:
+    x, y = centre(box)
+    return int(x // 32), int(y // 32)
+
+
 def arena(d: dict, grid) -> set:
     """시작 자리에서 걸어갈 수 있는 칸 전부."""
     cells = {(x, y) for y, row in enumerate(grid) for x, r in enumerate(row) if r != "wall"}
-    out: set = set()
-    for name in {s["start"] for s in d["stages"]}:
-        cx, cy = centre(d["places"][name])
-        if (int(cx // 32), int(cy // 32)) in cells:
-            out |= set(flood(cells, (int(cx // 32), int(cy // 32))))
-    return out
+    at = cell(d["places"]["start"])
+    return set(flood(cells, at)) if at in cells else set()
 
 
 def bounds(cells: set) -> tuple[int, int, int, int]:
@@ -191,68 +202,49 @@ def bounds(cells: set) -> tuple[int, int, int, int]:
 def check_rules(d: dict) -> list[str]:
     """숫자와 이름의 앞뒤가 맞는가."""
     out = []
-    if not 1 <= d["players"] <= 4:
-        out.append("players 는 1~4 입니다. 표적을 나누는 트리거가 네 명까지입니다")
+    if not 1 <= d["players"] <= 6:
+        out.append("players 는 1~6 입니다")
     if any(v not in SIZES for v in d["size"]):
         out.append(f"size 는 {SIZES} 가운데서 고릅니다")
     if not 0 <= d["tileset"] <= 7:
         out.append("tileset 은 0~7 입니다")
-    if not 0 <= d["retries"] <= 9:
-        out.append("retries 는 0~9 입니다")
-    if not 8 <= d["prep_seconds"] <= 30:
-        out.append("prep_seconds 는 8~30 입니다. 짧으면 강화를 못 하고 길면 지루합니다")
+    if d["reward"] not in (1, 2):
+        out.append("reward 는 1 이나 2 입니다. 깰 때마다 하나둘씩 고르는 것이 이 놀이의 재미입니다")
     if d.get("skill", "보통") not in balance.SKILLS:
         out.append(f"skill 은 {', '.join(balance.SKILLS)} 가운데 하나입니다")
-    if not 4 <= len(d["stages"]) <= 15:
-        out.append(f"단계는 4~15 개입니다(지금 {len(d['stages'])}). 적으면 강화를 고를 일이 없습니다")
+    if not 7 <= len(d["stages"]) <= 12:
+        out.append(f"단계는 7~12 개입니다(지금 {len(d['stages'])}). 적으면 강화를 고를 일이 없고, "
+                   "많으면 처음부터 다시 할 때 너무 깁니다")
     if not str(d["concept"]).strip() or len(d["dilemmas"]) < 2:
         out.append("concept 한 문장과 dilemmas 두 가지 이상을 먼저 적으세요. 고민할 것이 없으면 재미가 없습니다")
     if "player" not in d["roles"]:
         out.append('roles 에 "player"(조종 유닛)가 없습니다')
-    for kind in ("attack", "armor"):
-        if kind not in d["upgrades"]:
-            out.append(f"upgrades 에 {kind} 가 없습니다. 공업과 방업을 고르는 것이 이 놀이의 뼈대입니다")
-    for kind, row in d["shop"].items():
-        if kind not in balance.KINDS:
-            out.append(f"upgrades: 모르는 강화입니다: {kind}")
-        elif row["price"] < 1 or row["step"] < 0:
-            out.append(f"upgrades.{kind}: price 는 1 이상, step 은 0 이상입니다")
-        elif row["max"] < 1:
-            out.append(f"upgrades.{kind}: 받는 미네랄을 다 모아도 한 번도 못 올립니다. 값을 내리세요")
-    if d["shop"] and min(r["price"] for r in d["shop"].values()) > 0:
-        most = max(r for r in rewards(d)) // min(r["price"] for r in d["shop"].values())
-        if most * RESEARCH_SECONDS > d["prep_seconds"]:
-            out.append(f"한 단계 보상으로 강화를 {most}번 살 수 있는데 prep_seconds 안에 끝나지 않습니다")
-    for stage in d["stages"]:
-        who = f"단계 {stage.get('title', '?')}"
-        if not stage["foes"]:
-            out.append(f"{who}: 적이 없어 싸움이 바로 끝납니다")
-        if stage.get("late") and not stage["late"]["foes"]:
-            out.append(f"{who}: late 에 foes 가 없습니다")
-        for foe in foes_of(stage):
+    crowd = []
+    for n, stage in enumerate(d["stages"], 1):
+        crowd.append(sum(f["count"] for f in stage["foes"]))
+        for foe in stage["foes"]:
             if foe["role"] not in d["roles"] or foe["role"] == "player":
-                out.append(f"{who}: 모르는 적 역할입니다: {foe['role']}")
-            if foe["at"] not in d["places"]:
-                out.append(f"{who}: 모르는 자리입니다: {foe['at']}")
-            if not 1 <= foe["count"] <= 20:
-                out.append(f"{who}: 적 수는 한 줄에 1~20 입니다")
-        if stage["start"] not in d["places"]:
-            out.append(f"{who}: 모르는 시작 자리입니다: {stage['start']}")
-    seen = {json.dumps([s["foes"], s.get("late")], sort_keys=True) for s in d["stages"]}
-    if len(seen) < len(d["stages"]) * .8:
+                out.append(f"{n}단계: 모르는 적 역할입니다: {foe['role']}")
+        if not 1 <= crowd[-1] <= 30 or any(f["count"] < 1 for f in stage["foes"]):
+            out.append(f"{n}단계: 적은 모두 합쳐 1~30 마리입니다. 더 많으면 한곳에 다 나오지 못합니다")
+    if crowd[-1:] != [1]:
+        out.append("마지막 단계는 강한 적 하나와 1대1입니다. 적을 하나만 두세요")
+    if max(crowd[:3], default=0) < 5:
+        out.append("앞의 세 단계 가운데 적이 5마리 넘게 몰려오는 단계가 있어야 합니다. 떼를 피하며 쏘는 것부터 배웁니다")
+    if len({json.dumps(s["foes"], sort_keys=True) for s in d["stages"]}) < len(d["stages"]) * .8:
         out.append("같은 적 구성이 되풀이됩니다. 단계마다 다르게 하세요")
     return out
 
 
 def check_text(d: dict) -> list[str]:
-    out, text, late = [], d["text"], any(s.get("late") for s in d["stages"])
-    rows = [(k, text.get(k, "")) for k in TEXTS + (("late",) if late else ())]
+    out, text = [], d["text"]
+    rows = [(k, text.get(k, "")) for k in TEXTS]
     rows += [(f"forces.{k}", text.get("forces", {}).get(k, "")) for k in ("players", "foes")]
     rows += [(f"briefing[{i}]", v) for i, v in enumerate(text.get("briefing") or [""])]
     rows += [(f"unit_names.{k}", v) for k, v in text.get("unit_names", {}).items()]
     for i, s in enumerate(d["stages"], 1):
         rows += [(f"{i}단계 {k}", s.get(k, "")) for k in ("title", "tip")]
-    may = {"stage_line": {"number", "title", "tip"}, "retry": {"left"}}
+    may = {"stage_line": {"number", "title", "tip"}}
     for key, value in rows:
         plain = "".join(c for c in value if ord(c) >= 32).strip()
         if not plain:
@@ -281,55 +273,60 @@ def check_text(d: dict) -> list[str]:
     return out
 
 
+FAR = 28          # 두 자리 사이 칸 수. 벌처가 자리를 잡고, 걸어오는 동안 강화를 고를 틈이다
+ROOMY = 12        # 어디나 이만큼은 넓어야 떼를 돌아 피한다
+
+
 def check_terrain(d: dict, grid, footprint) -> list[str]:
     """footprint(칸 x, 칸 y, 건물 이름) 은 건물이 덮는 칸을 돌려준다."""
     out, (w, h) = [], d["size"]
     walk = [[r != "wall" for r in row] for row in grid]
     for name, (x, y, bw, bh) in d["places"].items():
-        if x < 0 or y < 0 or bw < 2 or bh < 2 or x + bw > w or y + bh > h:
-            return [f"자리 {name} 가 맵 밖이거나 너무 작습니다"]
-        cx, cy = (int(v // 32) for v in centre((x, y, bw, bh)))
-        if not walk[cy][cx] or (cx, cy) not in wide(walk) | {(a + 1, b + 1) for a, b in wide(walk)}:
-            out.append(f"자리 {name} 의 가운데({cx},{cy})가 벽이거나 비좁아 유닛이 못 나옵니다")
+        if x < 0 or y < 0 or x + bw > w or y + bh > h:
+            return [f"자리 {name} 가 맵 밖입니다"]
+        if bw < 4 or bh < 4 or not all(walk[b][a] for a in range(x, x + bw) for b in range(y, y + bh)):
+            out.append(f"자리 {name} 는 4x4 칸 넘게, 벽이 없는 바닥이어야 합니다. 유닛이 한꺼번에 나옵니다")
     if out:
         return out
-    blocks, region = wide(walk), arena(d, grid)
-
-    def block_at(name):
-        cx, cy = (int(v // 32) for v in centre(d["places"][name]))
-        return next(((cx - a, cy - b) for a in (0, 1) for b in (0, 1) if (cx - a, cy - b) in blocks), None)
-
-    reach = {name: flood(blocks, block_at(name)) for name in {s["start"] for s in d["stages"]}}
-    for n, stage in enumerate(d["stages"], 1):
-        for at in sorted({f["at"] for f in foes_of(stage)}):
-            far = reach[stage["start"]].get(block_at(at))
-            if far is None:
-                out.append(f"{n}단계: {at} 에서 {stage['start']} 까지 두 칸 너비의 길이 없습니다. 적이 못 오면 "
-                           "단계가 안 끝납니다. 길을 잇거나 넓히세요")
-            elif far < 10:
-                out.append(f"{n}단계: {at} 가 {stage['start']} 에서 {far}칸밖에 안 떨어져 나오자마자 맞습니다. "
-                           "10칸 넘게 띄우세요")
-    roomy = {(x + a, y + b) for far in reach.values() for x, y in far for a in (0, 1) for b in (0, 1)}
-    tight = region - roomy                      # 비스듬한 벽 끝에 한두 칸 남는 것은 괜찮다
-    while tight:
-        gap = set(flood(tight, next(iter(tight))))
-        tight -= gap
+    region, a, b = arena(d, grid), cell(d["places"]["start"]), cell(d["places"]["foe"])
+    if b not in region:
+        out.append("start 와 foe 사이에 길이 없습니다. 적이 못 오면 단계가 안 끝납니다. 경기장을 이으세요")
+        return out + _check_shops(d, walk, region, footprint)
+    if math.dist(a, b) < FAR:
+        out.append(f"start 와 foe 가 {math.dist(a, b):.0f}칸 떨어져 있습니다. {FAR}칸 넘게 띄우세요. "
+                   "적이 걸어오는 동안 강화를 고르고 자리를 잡습니다")
+    # 배운 맵의 경기장에는 숨을 곳이 없다. 벽에 기대면 쏘고 빠지는 놀이가 아니라 돌기 놀이가 된다.
+    solid = {(x, y) for y in range(-1, h + 1) for x in range(-1, w + 1)} - region
+    holes = solid - set(flood(solid, (-1, -1), corners=True))
+    if holes:
+        out.append(f"경기장 안에 벽이 있습니다({min(holes)} 근처). 벽을 끼고 돌면 거리 조절이 필요 없어지니 치우세요")
+    blocks = wide(walk, ROOMY)
+    side = lambda c: next(((x, y) for x in range(c[0] - ROOMY + 1, c[0] + 1)
+                           for y in range(c[1] - ROOMY + 1, c[1] + 1) if (x, y) in blocks), None)
+    if not side(a) or not side(b) or side(b) not in flood(blocks, side(a)):
+        out.append(f"경기장에 {ROOMY}칸보다 좁은 목이 있어 떼를 돌아 피할 수 없습니다. 넓히세요")
+    big = wide(walk)
+    loose = region - {(x + i, y + j) for x, y in big for i in (0, 1) for j in (0, 1)}
+    while loose:                                # 비스듬한 벽 끝에 한두 칸 남는 것은 괜찮다
+        gap = set(flood(loose, next(iter(loose))))
+        loose -= gap
         if len(gap) >= 3:
             out.append(f"{min(gap)} 근처에 한 칸짜리 틈이 {len(gap)}칸 이어져 유닛이 낍니다. "
                        "틈을 메우거나 두 칸 넘게 넓히세요")
             break
-    if len(region) < 400:
-        out.append(f"경기장이 {len(region)}칸으로 좁아 빠질 곳이 없습니다. 400칸 넘게 하세요")
+    if len(region) < 900:
+        out.append(f"경기장이 {len(region)}칸으로 좁아 빠질 곳이 없습니다. 900칸 넘게 하세요")
     shut = 1 - sum(map(sum, walk)) / (w * h)
     if shut > .66:
-        out.append(f"못 걷는 칸이 {shut:.0%} 입니다. 66% 를 넘으면 게임이 튕길 수 있으니 줄이세요")
+        out.append(f"못 걷는 칸이 {shut:.0%} 입니다. 66% 를 넘으면 게임이 튕길 수 있으니 줄이세요. "
+                   "경기장 밖에도 바닥 무늬를 그리면 보기에도 좋습니다")
     out += _check_shops(d, walk, region, footprint)
     # 빈 벌판과 네모 칸만 있는 지형을 거른다
-    corners = sum(sum((x + a, y + b) in region for a in (0, 1) for b in (0, 1)) in (1, 3)
+    corners = sum(sum((x + i, y + j) in region for i in (0, 1) for j in (0, 1)) in (1, 3)
                   for x in range(-1, w) for y in range(-1, h))
-    if corners < 40:
-        out.append(f"경기장 윤곽이 너무 밋밋합니다(꺾인 곳 {corners}, 40 이상). 네모만 쓰지 말고 oval, poly, "
-                   "비스듬한 line 이나 기둥을 넣으세요")
+    if corners < 24:
+        out.append(f"경기장 윤곽이 너무 밋밋합니다(꺾인 곳 {corners}, 24 이상). 네모만 쓰지 말고 oval, poly, "
+                   "비스듬한 line 으로 모양을 내세요")
     kinds = {r: sum(grid[y][x] == r for x, y in region) / max(1, len(region)) for r in WALK}
     if sum(v >= .03 for v in kinds.values()) < 3 or max(kinds.values()) > .8:
         out.append("바닥이 거의 한 가지라 빈 벌판처럼 보입니다. 길과 발판을 다른 바닥으로 칠하세요 "
@@ -365,7 +362,7 @@ def _check_shops(d: dict, walk, region: set, footprint) -> list[str]:
 
 
 LABS = {8: "Terran Armory", 7: "Terran Engineering Bay"}     # 공업 번호 -> 연구하는 건물
-FACILITY = "Terran Science Facility"      # 둘째 단계부터 필요하다
+FACILITY = "Terran Science Facility"      # 공업·방업 둘째 단계부터 필요하다
 SHOP = "Terran Machine Shop"              # 속업. 공장 없이 혼자 놓아도 연구한다
 
 
@@ -373,8 +370,7 @@ def buildings(d: dict, i: int) -> list[tuple[str, int, int]]:
     """i 번째 사람에게 놓을 강화 건물과 자리. 쓰는 강화에 필요한 것만 놓는다."""
     (x, y), s = d["shops"]["at"][i], d["shops"]
     out = [(d.get("lab", LABS[8]), x + s["attack"][0], y + s["attack"][1])]
-    if max(d["shop"][k]["max"] for k in ("attack", "armor")) > 1:
-        out.append((FACILITY, x + s["facility"][0], y + s["facility"][1]))
+    out.append((FACILITY, x + s["facility"][0], y + s["facility"][1]))
     if "speed" in d["shop"]:
         out.append((SHOP, x + s["speed"][0], y + s["speed"][1]))
     return out
@@ -387,7 +383,8 @@ def check_fresh(d: dict, folder: str) -> list[str]:
         return out
     lines = lambda v: {re.sub(r"\W", "", x) for x in _strings(v) if len(re.sub(r"\W", "", x)) > 5}
     boxes = lambda v: {tuple(b) for b in v["places"].values()} | {tuple(a) for a in v["shops"]["at"]}
-    foes = lambda v: {json.dumps(s["foes"], sort_keys=True) for s in v["stages"]}
+    foes = lambda v: {str(sorted((v["roles"][f["role"]]["unit"], f["count"]) for f in s["foes"]
+                                 if f["role"] in v["roles"])) for s in v["stages"]}
     ops = lambda v: {json.dumps(o, sort_keys=True) for o in v["terrain"] if isinstance(o, dict)}   # 파이썬 지형은 견주지 않는다
     for name in sorted(os.listdir(folder)):
         if not name.endswith(".json"):

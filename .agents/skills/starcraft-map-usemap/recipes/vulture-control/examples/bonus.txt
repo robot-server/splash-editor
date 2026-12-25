@@ -2,7 +2,6 @@ Trigger({{people}}){
 Conditions:
 	Deaths("{{system}}", "{{phase}}", Exactly, {{RESET}});
 	Deaths("{{system}}", "{{stage}}", Exactly, 4);
-	Switch("{{CLEARED}}", set);
 
 Actions:
 	Set Resources("Current Player", Add, 1, ore);

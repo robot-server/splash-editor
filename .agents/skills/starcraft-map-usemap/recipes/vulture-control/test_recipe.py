@@ -18,7 +18,7 @@ import recipe  # noqa: E402
 from recipe import balance, plan  # noqa: E402
 
 EXAMPLES = os.path.join(recipe.HERE, "examples")
-GATES, ROOMS = (plan.load(os.path.join(EXAMPLES, n)) for n in ("four-gates.json", "three-rooms.json"))
+FIELD, CANYON = (plan.load(os.path.join(EXAMPLES, n)) for n in ("long-field.json", "canyon.json"))
 STATS = recipe.unit_stats()
 SLOTS = {k: "slot-" + k for k in recipe.SLOTS + recipe.FREE}
 
@@ -47,7 +47,7 @@ class Sim:
             + [recipe.fill_extra(x, d, SLOTS) for x in extra]))
         self.inside = set()                 # (플레이어, 로케이션)
         self.humans = [f"Player {i}" for i in humans]
-        self.units, self.deaths, self.sw = {}, {}, {}
+        self.units, self.deaths = {}, {}
         self.ore, self.log, self.end, self.cycle = {}, [], {}, 0
         self.spent, self.where = set(), {}
 
@@ -72,8 +72,6 @@ class Sim:
             return cmp(self.ore.get(who, 0), a[1], a[2])
         if name == "Command":
             return cmp(self.count(who, a[1]), a[2], a[3])
-        if name == "Switch":
-            return self.sw.get(a[0], False) == (a[1] == "set")
         raise AssertionError(name)
 
     def act(self, me, name, a):
@@ -88,8 +86,6 @@ class Sim:
             old = self.deaths.get((who, a[1]), 0)
             self.deaths[who, a[1]] = {"Set To": int(a[3]), "Add": old + int(a[3]),
                                  "Subtract": max(0, old - int(a[3]))}[a[2]]
-        elif name == "Set Switch":
-            self.sw[a[0]] = {"set": True, "clear": False}.get(a[1], self.cycle % 2 == 0)
         elif name == "Set Resources":
             self.ore[who] = self.ore.get(who, 0) + int(a[2]) * (-1 if a[1] == "Subtract" else 1)
         elif name == "Display Text Message":
@@ -119,87 +115,80 @@ class Sim:
         self.units = {k: v for k, v in self.units.items() if k[0] not in who}
 
 
-def crowd(foes, people):
-    return sum(f["count"] * (1 if f.get("shared") else people) for f in foes)
+def crowd(stage):
+    return sum(f["count"] for f in stage["foes"])
 
 
 class Flow(unittest.TestCase):
     def test_win_every_stage(self):
-        for d in (GATES, ROOMS):
+        for d in (FIELD, CANYON):
             me = d["roles"]["player"]["unit"]
             for humans in ([1], [3], [1, 2, 3]):
                 s, purse = Sim(d, humans), 0
                 for n, stage in enumerate(d["stages"], 1):
                     self.assertEqual(s.until_fight(), n)
-                    self.assertEqual(s.count(recipe.SYSTEM, "Any unit"),
-                                     crowd(stage["foes"], len(humans)), (humans, n))
+                    # 적 수는 몇 명이 하든 같다
+                    self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), crowd(stage))
                     for p in s.humans:
                         self.assertEqual(s.count(p, me), 1)
                         self.assertEqual(s.ore.get(p, 0), purse)
-                        self.assertEqual(s.where[p], stage["start"])
+                        self.assertEqual(s.where[p], "start")
                     # 하나가 죽어도 끝나지 않고 다음 단계에서 돌아온다
                     s.kill(s.humans[1:])
                     s.step()
                     self.assertFalse(s.end)
                     s.kill([recipe.SYSTEM])
-                    purse += stage["reward"]
+                    purse += d["reward"]
                 for _ in range(5):
                     s.step()
                 self.assertEqual(s.end, {p: "Victory" for p in s.humans})
 
-    def test_reward_can_differ(self):
-        d = copy.deepcopy(ROOMS)
-        d["stages"][1]["reward"] = 7
-        s, got = Sim(d, [1]), []
-        for _ in range(4):
-            s.until_fight()
-            got.append(s.ore.get("Player 1", 0))
-            s.kill([recipe.SYSTEM])
-        self.assertEqual(got, [0, 3, 10, 13])
+    def test_next_wave_comes_at_once(self):
+        """깬 뒤 다섯 바퀴(약 6초) 안에 다음 적이 나온다."""
+        s = Sim(FIELD, [1])
+        s.until_fight()
+        s.kill([recipe.SYSTEM])
+        before = s.cycle
+        while not s.count(recipe.SYSTEM, "Any unit"):
+            s.step()
+        self.assertLessEqual(s.cycle - before, 5)
 
-    def test_wipe_uses_retries_then_loses(self):
-        for d in (GATES, ROOMS):
-            s = Sim(d, [1, 2])
-            for _ in range(d["retries"] + 1):
-                self.assertEqual(s.until_fight(), 1)
-                self.assertEqual(s.count(recipe.SYSTEM, "Any unit"),
-                                 crowd(d["stages"][0]["foes"], 2))     # 남은 적이 쌓이지 않는다
+    def test_wipe_loses_at_once(self):
+        for d in (FIELD, CANYON):
+            for done in (0, 2):
+                s = Sim(d, [1, 2])
+                for _ in range(done):
+                    s.until_fight()
+                    s.kill([recipe.SYSTEM])
+                s.until_fight()
                 s.kill(s.humans)
-            for _ in range(5):
-                s.step()
-            self.assertEqual(s.end, {p: "Defeat" for p in s.humans})
-            self.assertFalse(s.ore)
+                for _ in range(3):
+                    s.step()
+                self.assertEqual(s.end, {p: "Defeat" for p in s.humans})
 
     def test_simultaneous_death_counts_as_clear(self):
-        s = Sim(GATES, [1])
+        s = Sim(FIELD, [1])
         s.until_fight()
         s.kill(s.humans + [recipe.SYSTEM])
         self.assertEqual(s.until_fight(), 2)
 
     def test_messages_do_not_repeat(self):
-        s = Sim(GATES, [1])
+        s = Sim(FIELD, [1])
         s.until_fight()
         for _ in range(50):
             s.step()
         self.assertEqual(len(s.log), len({t for _, _, t in s.log}))
 
-    def test_late_foes_keep_coming(self):
-        n = next(i for i, x in enumerate(GATES["stages"]) if x.get("late"))
-        late = GATES["stages"][n]["late"]
-        s = Sim(dict(GATES, stages=[GATES["stages"][n], GATES["stages"][0]]), [1, 2])
-        s.until_fight()
-        first = s.count(recipe.SYSTEM, "Any unit")
-        for wave in (1, 2, 3):
-            for _ in range(late["every"]):
-                s.step()
-            self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), first + wave * crowd(late["foes"], 2))
-        # 다음 단계로 시계가 넘어가지 않는다
-        s.kill([recipe.SYSTEM])
-        self.assertEqual(s.until_fight(), 2)
-        before = s.count(recipe.SYSTEM, "Any unit")
-        for _ in range(40):
-            s.step()
-        self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), before)
+    def test_foes_patrol_between_both_ends(self):
+        text = recipe.triggers(FIELD, SLOTS)
+        for a, b in (("foe", "start"), ("start", "foe")):
+            self.assertIn(f'Order("Player 8", "Any unit", "{a}", "{b}", patrol)', text)
+
+    def test_flying_facility_goes_home(self):
+        s = Sim(FIELD, [2])
+        s.inside = {("Player 2", "arena")}
+        s.step()
+        self.assertEqual(s.where["Player 2"], "shop2")
 
 
 def read(name):
@@ -228,7 +217,7 @@ class Extra(unittest.TestCase):
         return s, trace
 
     def test_same_flow(self):
-        for d in (GATES, longer(ROOMS)):
+        for d in (FIELD, longer(CANYON)):
             plain, a = self.play(d, [])
             added, b = self.play(d, [read("bonus.txt"), read("heal.txt")])
             self.assertEqual(a, b)
@@ -238,7 +227,7 @@ class Extra(unittest.TestCase):
             self.assertEqual(added.ore["Player 1"], plain.ore["Player 1"] + 1)   # 보너스 한 번
 
     def test_heal_once_per_stage(self):
-        s = Sim(GATES, [1], [read("heal.txt")])
+        s = Sim(FIELD, [1], [read("heal.txt")])
         s.until_fight()
         s.ore["Player 1"] = 5
         s.inside = {("Player 1", "heal")}
@@ -248,22 +237,22 @@ class Extra(unittest.TestCase):
             self.assertEqual(s.ore["Player 1"], want)
             s.kill([recipe.SYSTEM])
             s.until_fight()
-            s.ore["Player 1"] -= GATES["reward"]
+            s.ore["Player 1"] -= FIELD["reward"]
 
     def test_bad_extras(self):
         with self.assertRaises(ValueError):
-            recipe.fill_extra("{{nothing}}", GATES, SLOTS)
-        for bad in (dict(locations=["arena=1,1,2,2"]), dict(locations=["north=1,1,2,2"]),
-                    dict(locations=["x=60,1,9,2"]),
+            recipe.fill_extra("{{nothing}}", FIELD, SLOTS)
+        for bad in (dict(locations=["arena=1,1,2,2"]), dict(locations=["shop1=1,1,2,2"]),
+                    dict(locations=["x=90,1,9,2"]),
                     dict(units=["Zerg Zergling@10,10,8"]), dict(units=["없음@1,1,1"])):
             with self.subTest(bad), self.assertRaises(ValueError):
-                recipe.check_extra(recipe.parse_extra(**bad), GATES, STATS)
+                recipe.check_extra(recipe.parse_extra(**bad), FIELD, STATS)
 
 
 class Rejects(unittest.TestCase):
     """일부러 망친 설계가 까닭과 함께 거절되는지."""
 
-    def why(self, change, base=ROOMS):
+    def why(self, change, base=CANYON):
         d = copy.deepcopy(base)
         change(d)
         with self.assertRaises(plan.Rejected) as got:
@@ -271,7 +260,7 @@ class Rejects(unittest.TestCase):
         return str(got.exception)
 
     def test_examples_pass(self):
-        for d in (GATES, ROOMS):
+        for d in (FIELD, CANYON):
             recipe.inspect(copy.deepcopy(d), STATS)
 
     def test_no_design_makes_nothing(self):
@@ -279,73 +268,79 @@ class Rejects(unittest.TestCase):
             self.assertEqual(recipe.main(["nothing.scx"]), 2)
         self.assertFalse(os.path.exists("nothing.scx"))
 
-    def test_terrain(self):
-        wall = lambda *box: (lambda d: d["terrain"].append({"draw": "rect", "box": list(box), "with": "wall"}))
-        self.assertIn("길이 없습니다", self.why(wall(4, 60, 40, 2)))              # 길을 끊었다
-        self.assertIn("벽이거나", self.why(wall(10, 43, 6, 6)))                   # 나올 자리를 막았다
-        self.assertIn("경기장과 이어집니다", self.why(lambda d: d["terrain"].append(
-            {"draw": "rect", "box": [14, 70, 4, 16], "with": "floor"})))
-        self.assertIn("못 걷는 칸이", self.why(lambda d: d.update(size=[128, 128])))
+    def test_leaving_the_original_core(self):
+        """배운 맵의 규칙과 구도에서 벗어나면 안 된다."""
+        self.assertIn("재도전은 없습니다", self.why(lambda d: d.update(retries=2)))
+        self.assertIn("바로 다음 적이", self.why(lambda d: d.update(prep_seconds=15)))
+        self.assertIn("값이 오르지 않습니다", self.why(lambda d: d.update(upgrades={"attack": {"price": 3}})))
+        self.assertIn("start 와 foe 둘", self.why(lambda d: d["places"].update(west=[30, 40, 6, 6])))
+        self.assertIn("한곳에서", self.why(lambda d: d["stages"][1]["foes"][0].update(at="west")))
+        self.assertIn("한곳에서", self.why(lambda d: d["stages"][1]["foes"][0].update(shared=True)))
+        self.assertIn("late", self.why(lambda d: d["stages"][1].update(late={"every_seconds": 9})))
+        self.assertIn("reward 는", self.why(lambda d: d.update(reward=5)))
+        self.assertIn("1대1", self.why(lambda d: d["stages"][-1]["foes"][0].update(count=3)))
+        self.assertIn("몰려오는 단계", self.why(lambda d: [s["foes"][0].update(count=2) for s in d["stages"][:3]]))
+        self.assertIn("7~12", self.why(lambda d: d.update(stages=d["stages"][-3:])))
+        pillar = {"draw": "oval", "at": [48, 60], "size": [3, 3], "with": "wall"}
+        self.assertIn("경기장 안에 벽", self.why(lambda d: d["terrain"].append(pillar)))
 
-        def cracks(d):
-            for y in range(13, 26, 2):
-                d["terrain"].append({"draw": "rect", "box": [58, y, 14, 1], "with": "wall"})
-        self.assertIn("한 칸짜리 틈", self.why(cracks))
+    def test_terrain(self):
+        rect = lambda what, *box: (lambda d: d["terrain"].append({"draw": "rect", "box": list(box), "with": what}))
+        self.assertIn("길이 없습니다", self.why(rect("wall", 20, 47, 56, 2)))        # 길을 끊었다
+        self.assertIn("벽이 없는 바닥", self.why(rect("wall", 44, 14, 3, 3)))         # 나올 자리를 막았다
+        self.assertIn("좁은 목", self.why(rect("wall", 20, 45, 34, 4)))
+        self.assertIn("경기장과 이어집니다", self.why(rect("floor", 16, 70, 12, 3)))
+        self.assertIn("못 걷는 칸이", self.why(lambda d: d.update(size=[128, 128])))
+        self.assertIn("한 칸짜리 틈", self.why(rect("floor", 70, 77, 7, 1)))
+        self.assertIn("칸 넘게 띄우세요", self.why(lambda d: d["places"].update(foe=[44, 50, 8, 8])))
+        self.assertIn("겹치거나", self.why(lambda d: d["shops"].update(facility=[4, 3])))
 
         def box(d):
-            d["terrain"] = [{"draw": "rect", "box": [4, 4, 88, 76], "with": "floor"}] + d["terrain"][-3:]
+            d["terrain"] = [{"draw": "rect", "box": [24, 4, 48, 88], "with": "floor"}] + d["terrain"][-4:]
         found = self.why(box)
         self.assertIn("밋밋합니다", found)
         self.assertIn("빈 벌판", found)
 
-        def close(d):
-            d["places"]["ridge_end"] = [12, 20, 8, 6]
-        self.assertIn("나오자마자 맞습니다", self.why(close))
-        self.assertIn("겹치거나", self.why(lambda d: d["shops"].update(facility=[4, 6])))
-
     def test_rules(self):
         self.assertIn("고민할 것이 없으면", self.why(lambda d: d.update(dilemmas=[])))
-        self.assertIn("한 번도 못 올립니다", self.why(lambda d: d["upgrades"]["speed"].update(price=99)))
-        self.assertIn("모르는 자리", self.why(lambda d: d["stages"][0]["foes"][0].update(at="없음")))
-        self.assertIn("되풀이", self.why(lambda d: [s.update(foes=d["stages"][0]["foes"], late=None)
-                                                 for s in d["stages"]]))
-        self.assertIn("속업은", self.why(lambda d: d["roles"]["player"].update(unit="Terran Goliath")))
+        self.assertIn("모르는 적 역할", self.why(lambda d: d["stages"][0]["foes"][0].update(role="없음")))
+        self.assertIn("되풀이", self.why(lambda d: [s.update(foes=d["stages"][0]["foes"])
+                                                 for s in d["stages"][:-1]]))
+        self.assertIn("한곳에 다 나오지", self.why(lambda d: d["stages"][0]["foes"][0].update(count=40)))
         with self.assertRaises(plan.Rejected):
             plan.prepare({"concept": "빈 설계"})
 
     def test_text(self):
         self.assertIn("비었습니다", self.why(lambda d: d["stages"][2].update(tip=" ")))
         self.assertIn("조사를 둘 다", self.why(lambda d: d["text"].update(intro="마린을(를) 잡으세요")))
-        self.assertIn("모르는 자리표", self.why(lambda d: d["text"].update(retry="{lives}번 남음")))
+        self.assertIn("모르는 자리표", self.why(lambda d: d["text"].update(failed="{lives}번 남음")))
         self.assertIn("깁니다", self.why(lambda d: d["text"].update(intro="가" * 200)))
-        self.assertIn("속업이 없는 맵", self.why(lambda d: d["upgrades"].pop("speed")))
+        self.assertIn("속업이 없는 맵", self.why(lambda d: d["roles"]["player"].update(unit="Terran Marine")))
 
     def test_terrain_from_python(self):
         """지형을 파이썬으로 그린 설계도 같은 검사를 거친다."""
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, "land.py"), "w", encoding="utf-8") as f:
-                f.write("def draw(grid, d):\n    for y in range(40, 60):\n"
-                        "        for x in range(10, 80):\n            grid[y][x] = 'floor'\n")
+                f.write("def draw(grid, d):\n    for y in range(10, 60):\n"
+                        "        for x in range(30, 70):\n            grid[y][x] = 'floor'\n")
             found = self.why(lambda d: d.update(terrain="land.py", _path=os.path.join(folder, "mine.json")))
-        self.assertIn("start 의 가운데(34,71)가 벽이거나", found)      # 그린 띠 밖이다
-        self.assertNotIn("basin_top", found)                          # 그린 띠 안이다
-        self.assertIn("three-rooms.json", found)
+        self.assertIn("자리 start 는", found)          # 그린 네모 밖이다
+        self.assertNotIn("자리 foe 는", found)         # 그린 네모 안이다
+        self.assertIn("canyon.json", found)
 
     def test_copied_example(self):
-        found = self.why(lambda d: d.update(_path="/somewhere/mine.json", retries=5))
-        self.assertIn("three-rooms.json", found)
-        self.assertNotIn("four-gates.json", found)       # 두 예시끼리는 닮지 않았다
+        found = self.why(lambda d: d.update(_path="/somewhere/mine.json", players=3))
+        self.assertIn("canyon.json", found)
+        self.assertNotIn("long-field.json", found)       # 두 예시끼리는 닮지 않았다
 
 
 class Balance(unittest.TestCase):
-    def judge(self, change, base=GATES):
-        d = copy.deepcopy(base)
+    def judge(self, change):
+        d = copy.deepcopy(FIELD)
         d["players"] = 1
-        d["stages"] = [d["stages"][i] for i in (1, 3, 4, 5)]     # 짧게 줄여 빨리 본다
         change(d)
         d = plan.prepare(d)
-        with mock.patch.object(plan, "check_rules", return_value=[]):
-            ids, grid = recipe.inspect(d, STATS)
+        ids, grid = recipe.inspect(d, STATS)
         return "\n".join(balance.problems(recipe.measure(d, STATS, ids, grid, 6), d))
 
     def test_too_easy(self):
@@ -359,33 +354,32 @@ class Balance(unittest.TestCase):
             stats={"hp": 12, "shields": 0, "armor": 0})))
 
     def test_foes_that_cannot_be_killed(self):
-        found = self.judge(lambda d: d["roles"]["swarm"].update(
-            stats={"hp": 5000, "shields": 0, "armor": 200}))
-        self.assertIn("너무 어렵습니다", found)
+        self.assertIn("너무 어렵습니다", self.judge(lambda d: d["roles"]["boss"].update(
+            stats={"hp": 5000, "shields": 0, "armor": 200})))
 
-    def test_savings(self):
-        shop = {"speed": {"price": 3, "step": 0, "max": 1}, "attack": {"price": 1, "step": 1, "max": 3},
-                "armor": {"price": 1, "step": 0, "max": 1}}
-        self.assertEqual(balance.greedy(shop, [2, 2, 2, 2], ("speed", "attack", "armor")),
-                         [(0, 0, 0), (0, 0, 0), (1, 1, 0), (1, 2, 0)])
-        self.assertEqual({u for u, _ in balance.purchases(shop, (0, 0, 0), 2)},
-                         {(0, 0, 0), (0, 1, 0), (0, 0, 1), (0, 1, 1)})
-        self.assertAlmostEqual(balance.clear_rate([.5, 1, .5], 0), .25)
-        self.assertAlmostEqual(balance.clear_rate([.5, .5], 1), .5)
+    def test_spending(self):
+        shop = {"speed": 1, "attack": 3, "armor": 3}
+        self.assertEqual(balance.greedy(shop, 1, 5, ("speed", "attack", "armor")),
+                         [(0, 0, 0), (1, 0, 0), (1, 1, 0), (1, 2, 0), (1, 3, 0)])
+        self.assertEqual(balance.spend(shop, (0, 0, 0), 2),
+                         {(1, 1, 0), (1, 0, 1), (0, 1, 1), (0, 2, 0), (0, 0, 2)})
+        self.assertEqual(balance.spend({"attack": 1}, (0, 1, 0), 2), {(0, 1, 0)})     # 다 올렸다
+        self.assertAlmostEqual(balance.rate([(.5,), (.5,)], 2), .25)
+        self.assertEqual(balance.rate([(1.,)], 2), 0.)                               # 도중에 멈췄다
 
 
 class Units(unittest.TestCase):
     def swap(self, **units):
-        d = copy.deepcopy(GATES)
+        d = copy.deepcopy(FIELD)
         for role, name in units.items():
             d["roles"][role]["unit"] = name
         return d, recipe.resolve(d, STATS)
 
     def test_blocked(self):
-        for role, name in (("slow", "Zerg Mutalisk"), ("slow", "Terran Bunker"), ("slow", "Zerg Lurker"),
-                           ("slow", "Protoss Dark Templar"), ("slow", "Terran Medic"),
-                           ("slow", "Zerg Zergling"), ("slow", "Terran Siege Tank (Siege Mode)"),
-                           ("player", "Protoss Dragoon"), ("player", "Infested Duran"), ("slow", "없는 유닛")):
+        for role, name in (("hydra", "Zerg Mutalisk"), ("hydra", "Terran Bunker"), ("hydra", "Zerg Lurker"),
+                           ("hydra", "Terran Medic"), ("hydra", "Infested Terran"),
+                           ("hydra", "Zerg Zergling"), ("hydra", "Terran Siege Tank (Siege Mode)"),
+                           ("player", "Protoss Dragoon"), ("player", "Infested Duran"), ("hydra", "없는 유닛")):
             with self.subTest(name), self.assertRaises(ValueError):
                 self.swap(**{role: name})
 
@@ -402,25 +396,28 @@ class Units(unittest.TestCase):
             seen += 1
             gun = balance.weapon(STATS, int(uid))
             d["lab"] = plan.LABS[gun["ground_dmg_upgrade"]]
-            if row["name"] not in balance.SPEED_UNITS:
-                del d["shop"]["speed"]
+            d = dict(plan.prepare(d), lab=d["lab"])
+            self.assertEqual("speed" in d["shop"], row["name"] in balance.SPEED_UNITS)
             self.assertGreater(gun["ground_bonus"], 0, row["name"])
             placed = {name for name, _, _ in plan.buildings(d, 0)} - {plan.FACILITY}
             self.assertEqual({built_in[u] for u in recipe.open_upgrades(d, ids, STATS)}, placed, row["name"])
         self.assertGreater(seen, 10)
 
     def test_only_affordable_levels(self):
-        for stages, want in ((8, 5), (4, 3), (2, 1)):
-            d = plan.prepare(dict(GATES, stages=GATES["stages"][:stages]))
-            self.assertEqual(d["shop"]["attack"]["max"], want)
-            names = [name for name, _, _ in plan.buildings(d, 0)]
-            self.assertEqual(plan.FACILITY in names, want > 1)
+        self.assertEqual(FIELD["shop"], {"attack": 9, "armor": 9, "speed": 1})
+        self.assertEqual(CANYON["shop"], {"attack": 14, "armor": 14, "speed": 1})
+
+    def test_hidden_foes_can_be_seen(self):
+        """숨은 적을 쓰는 설계는 배운 맵처럼 컴퓨터와 시야를 나눈다."""
+        self.assertIn("Protoss Dark Templar", {r["unit"] for r in FIELD["roles"].values()})
+        self.assertIn('Run AI Script("+Vi7")', recipe.triggers(FIELD, SLOTS))
 
 
 class Built(unittest.TestCase):
     """예시 맵, 단계와 트리거를 더 얹은 맵, 유닛과 글을 모두 바꾼 맵을 만들어 들여다본다."""
-    SWAP = {"player": "Terran Goliath", "slow": "Terran Firebat", "swarm": "Zerg Broodling",
-            "shooter": "Protoss Dragoon", "heavy": "Protoss Archon", "boss": "Edmund Duke (Tank Mode)"}
+    SWAP = {"player": "Terran Goliath", "ling": "Zerg Broodling", "zealot": "Terran Firebat",
+            "marine": "Terran Ghost", "hydra": "Tassadar (Templar)", "tank": "Protoss Archon",
+            "fast": "Zerg Drone", "dark": "Fenix (Zealot)", "boss": "Edmund Duke (Tank Mode)"}
 
     @classmethod
     def setUpClass(cls):
@@ -435,18 +432,17 @@ class Built(unittest.TestCase):
                 return {k: mark(x) for k, x in v.items()}
             return [mark(x) for x in v]
 
-        alt = copy.deepcopy(GATES)
+        alt = copy.deepcopy(FIELD)
         for role, name in cls.SWAP.items():
             alt["roles"][role]["unit"] = name
-        del alt["upgrades"]["speed"]
         alt["text"] = mark(alt["text"])
         for s in alt["stages"]:
             s.update(title="ALT", tip="ALT")
-        cls.designs = {cls.base: GATES, cls.more: longer(ROOMS), cls.alt: plan.prepare(alt)}
-        recipe.build(cls.base, GATES, STATS)
+        cls.designs = {cls.base: FIELD, cls.more: longer(CANYON), cls.alt: plan.prepare(alt)}
+        recipe.build(cls.base, FIELD, STATS)
         recipe.build(cls.more, cls.designs[cls.more], STATS, recipe.parse_extra(
             [os.path.join(EXAMPLES, n) for n in ("bonus.txt", "heal.txt")],
-            ["heal=46,10,4,4"], ["Terran Beacon@48,12,12"]))
+            ["heal=46,30,4,4"], ["Terran Beacon@48,32,12"]))
         with mock.patch.object(plan, "check_text", return_value=[]):
             recipe.build(cls.alt, cls.designs[cls.alt], STATS)
 
@@ -500,24 +496,20 @@ class Built(unittest.TestCase):
         """막은 뒤 쓰는 것만 열렸는지. 모든 플레이어가 기본값을 따르는 것까지 본다."""
         for path, count in ((self.base, 3), (self.more, 3), (self.alt, 2)):
             c, d = self.chunks(path), self.designs[path]
-            rows = recipe.open_upgrades(d, recipe.resolve(d, STATS), STATS)
-            want = {up: row["max"] for up, row in rows.items()}
+            want = recipe.open_upgrades(d, recipe.resolve(d, STATS), STATS)
             self.assertEqual(len(want), count)
             up = c[b"PUPx"]
             self.assertEqual({i: n for i, n in enumerate(up[24 * 61:25 * 61]) if n}, want)
             self.assertEqual(set(up[26 * 61:]), {1})
             for i in want:                      # 강화값은 단계마다 받는 미네랄로 살 수 있어야 한다
                 self.assertEqual(c[b"UPGx"][i], 0)
+                out = subprocess.run([recipe.scmap.find_cli(), "upgrade", "get", path, str(i)],
+                                     capture_output=True, text=True).stdout
+                self.assertRegex(out, r"미네랄\s*: 1 \(\+0/")
+                self.assertRegex(out, r"연구 시간\s*: 0 ")
             tech, units = c[b"PTEx"], c[b"PUNI"]
             self.assertFalse(any(tech[:24 * 44]) or any(tech[26 * 44:]))
             self.assertFalse(any(units[:12 * 228]) or any(units[13 * 228:]))
-
-    def test_speed_can_be_bought(self):
-        for path in (self.base, self.more):
-            out = subprocess.run([recipe.scmap.find_cli(), "upgrade", "get", path,
-                                  str(recipe.THRUSTERS)], capture_output=True, text=True).stdout
-            self.assertRegex(out, rf"미네랄\s*: {self.designs[path]['shop']['speed']['price']} ")
-            self.assertRegex(out, r"시작 0, 최대 1\b")
 
     def test_terrain_is_as_drawn(self):
         """모의가 본 지형과 맵에 깔린 지형이 같은지. 건물 자리만 다를 수 있다."""
@@ -534,7 +526,7 @@ class Built(unittest.TestCase):
 
     def test_nothing_old_left(self):
         base, alt = self.text(self.base), self.text(self.alt)
-        old = {r: GATES["roles"][r]["unit"] for r in self.SWAP}
+        old = {r: FIELD["roles"][r]["unit"] for r in self.SWAP}
         for role, name in old.items():
             self.assertGreater(base.count(name), 0, role)
             self.assertEqual(alt.count(name), 0, role)
