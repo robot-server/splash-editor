@@ -45,18 +45,18 @@
   "flame": {"id": 32, "name": "불꽃 파이어뱃", "hp": 60, "armor": 0, "hit": 8},
   "zealot": {"id": 65, "hp": 110, "shields": 60, "armor": 2, "hit": 9},
   "goon": {"id": 66, "hp": 110, "shields": 80, "armor": 1, "hit": 22},
-  "tank": {"id": 5, "hp": 150, "armor": 1, "hit": 28},
+  "tank": {"id": 5, "hp": 150, "armor": 1, "hit": 24},
   "bike": {"id": 2, "hp": 90, "armor": 0, "hit": 22},
   "raynor": {"id": 20, "hp": 80, "armor": 1, "hit": 14},
   "phoenix": {"id": 77, "hp": 180, "shields": 80, "armor": 2, "hit": 18},
   "archon": {"id": 68, "hp": 40, "shields": 350, "armor": 0, "hit": 30},
-  "duke": {"id": 23, "hp": 220, "armor": 1, "hit": 42},
+  "duke": {"id": 23, "hp": 220, "armor": 1, "hit": 45},
   "goliath": {"id": 17, "name": "골리앗", "hp": 180, "armor": 2, "hit": 18},
   "lurker": {"id": 103, "hp": 125, "armor": 1, "hit": 15},
   "torr": {"id": 48, "hp": 600, "armor": 3, "hit": 40}
  },
  "sets": {
-  "gun": {"units": {"marine": 12, "medic": 3}, "note": "멀리서 쏨. 붙으면 약함"},
+  "gun": {"units": {"marine": 11, "medic": 3}, "note": "멀리서 쏨. 붙으면 약함"},
   "fire": {"units": {"flame": 5, "medic": 2}, "note": "저글링에 강하고 울트라에 약함"},
   "wall": {"units": {"zealot": 7, "goon": 3}, "note": "잘 버팀. 떼를 쓸지는 못함"},
   "siege": {"units": {"tank": 3, "bike": 1}, "note": "뒤에서 세게. 앞이 비면 위험"},
@@ -68,19 +68,19 @@
   "box2": {"random": ["ray", "cannon", "spike", "siege"], "note": "꽝도 있음"}
  },
  "stages": [
-  {"hall": 1, "waves": [["ling", 18, 8]], "gap": 2, "answer": ["fire", "fire", "fire", "gun"], "tip": "저글링뿐입니다. 자리 감을 익히세요."},
-  {"hall": 1, "waves": [["ling", 28, 9]], "gap": 1.8, "answer": ["fire", "fire", "fire", "siege"]},
+  {"hall": 1, "waves": [["ling", 18, 8]], "gap": 2.2, "answer": ["fire", "fire", "gun", "siege"], "tip": "저글링뿐입니다. 자리 감을 익히세요."},
+  {"hall": 1, "waves": [["ling", 28, 9]], "gap": 1.8, "answer": ["fire", "fire", "fire", "fire"]},
   {"hall": 1, "waves": [["ling", 15, 5], ["hydra", 14, 5]], "gap": 2, "answer": ["gun", "gun", "gun", "wall"], "tip": "히드라는 멀리서 쏩니다."},
   {"hall": 1, "waves": [["ling", 18, 5], ["ultra", 4, 5]], "gap": 2, "answer": ["fire", "fire", "wall", "siege"], "tip": "울트라가 섞입니다."},
-  {"hall": 2, "waves": [["ling", 32, 8]], "gap": 1.8, "answer": ["phoenix", "phoenix", "spike", "spike"]},
+  {"hall": 2, "waves": [["ling", 32, 8]], "gap": 1.8, "answer": ["phoenix", "phoenix", "phoenix", "spike"]},
   {"hall": 2, "waves": [["ling", 22, 6], ["bat", 12, 6]], "gap": 2, "answer": ["phoenix", "phoenix", "spike", "spike"], "tip": "파이어뱃은 붙으면 아픕니다. 멀리서 잡으세요."},
   {"hall": 2, "waves": [["ling", 20, 6], ["hydra", 17, 6]], "gap": 2, "answer": ["ray", "ray", "phoenix", "spike"]},
-  {"hall": 2, "waves": [["ling", 22, 5], ["ultra", 6, 4]], "gap": 2, "answer": ["ray", "ray", "phoenix", "phoenix"]},
+  {"hall": 2, "waves": [["ling", 20, 5], ["ultra", 7, 4]], "gap": 2, "answer": ["ray", "cannon", "phoenix", "phoenix"]},
   {
    "hall": 2,
    "waves": [["ling", 24, 7], ["bat", 8, 3], ["hydra", 8, 3], ["ultra", 4, 3]],
-   "gap": 2,
-   "answer": ["ray", "phoenix", "phoenix", "cannon"],
+   "gap": 1.7,
+   "answer": ["ray", "phoenix", "phoenix", "phoenix"],
    "tip": "지금까지 나온 적이 한꺼번에 옵니다."
   }
  ],
