@@ -1,0 +1,10 @@
+Trigger("Player 1"){
+Conditions:
+	Bring("Current Player", "${coin_unit}", "bomb", At least, 6);
+
+Actions:
+	Remove Unit At Location("Current Player", "${coin_unit}", 6, "bomb");
+	Kill Unit("Player 5", "Men");
+	Display Text Message(Always Display, "폭탄! 1번 레인의 적을 모두 잡았습니다.");
+	Preserve Trigger();
+}

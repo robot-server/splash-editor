@@ -1,9 +1,0 @@
-Trigger("Player 1","Player 2","Player 3","Player 4"){
-Conditions:
-	Deaths("Player 8", "Cantina (Unused)", At least, 2);
-	Deaths("Player 8", "Ruins (Unused)", Exactly, 0);
-
-Actions:
-	Set Resources("Current Player", Add, 200, ore);
-	Display Text Message(Always Display, "하나도 안 놓쳤습니다! 보너스 미네랄 200");
-}

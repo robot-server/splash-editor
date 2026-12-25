@@ -1,0 +1,41 @@
+{
+ "map": {"size": [128, 128], "tileset": "Jungle", "base": "Water", "draw": "map.py", "doodads": 110},
+ "lanes": [
+  {"spawn": [11, 44], "exit": [26, 40], "court": [32, 31], "yard": [80, 110]},
+  {"spawn": [75, 44], "exit": [90, 40], "court": [96, 31], "yard": [92, 110]},
+  {"spawn": [11, 108], "exit": [26, 104], "court": [32, 95], "yard": [104, 110]}
+ ],
+ "hall": {
+  "coins": [97, 98], "start": [97, 105], "sign": [0, 2.5],
+  "pads": [
+   {"at": [81, 84],   "gives": "unit", "unit": "spit"},
+   {"at": [89, 84],   "gives": "unit", "unit": "bike"},
+   {"at": [97, 84],   "gives": "unit", "unit": "walker"},
+   {"at": [105, 84],  "gives": "unit", "unit": "hunter"},
+   {"at": [113, 84],  "gives": "unit", "unit": "caster"},
+   {"at": [78, 98],   "gives": "minerals", "coins": 1},
+   {"at": [86, 98],   "gives": "energy", "coins": 3},
+   {"at": [108, 98],  "gives": "lives", "coins": 4, "amount": 3, "stock": 30},
+   {"at": [116, 98],  "gives": "draw", "coins": 6, "prizes": [["spit", 7], ["bike", 7], ["walker", 3], ["hunter", 2], ["minerals", 140], ["lives", 5], [], ["spit", 5]]}
+  ]
+ },
+ "coin": "저글링",
+ "units": {
+  "spit":   {"unit": "히드라",     "coins": 1, "damage": 12, "plus": 3},
+  "bike":   {"unit": "벌처",       "coins": 1, "damage": 20, "plus": 4},
+  "walker": {"unit": "골리앗",     "coins": 2, "damage": 14, "plus": 4},
+  "hunter": {"unit": "헌터 킬러",  "coins": 3, "damage": 30, "plus": 8}
+ },
+ "caster": {"unit": "타사다", "coins": 9, "storm": 200, "energy": 100},
+ "upgrade": {"minerals": 20, "more": 4, "start": 3, "top": 50},
+ "economy": {"start_coins": 10, "kills_per_coin": 12, "minerals_per_coin": 20, "lives": 40, "ready": 75},
+ "stages": [
+  {"id": "scout",  "foe": "프로브",        "hp": 90,   "armor": 0,  "steps": [50, 70, 100], "seconds": 36, "gap": 0.6,  "news": "${scout}: 약하고 빠릅니다. 무엇을 사도 잡습니다."},
+  {"id": "guard",  "foe": "질럿",          "hp": 260,  "armor": 4,  "steps": [60, 80, 100], "seconds": 36, "gap": 0.8,  "news": "${guard}: 작은 적입니다. ${bike가} 잘 잡습니다."},
+  {"id": "cannon", "foe": "드라군",        "hp": 420,  "armor": 12, "steps": [70, 85, 100], "seconds": 36, "gap": 0.8,  "news": "${cannon}: 큰 적입니다. ${spit와} ${hunter가} 잘 잡습니다."},
+  {"id": "horde",  "foe": "디바우링 원",   "hp": 300,  "armor": 2,  "steps": [60, 80, 100], "seconds": 36, "gap": 0.35, "news": "${horde}: 떼로 몰려옵니다! ${bike와} 스톰을 준비하세요."},
+  {"id": "storm",  "foe": "아콘",          "hp": 1100, "armor": 20, "steps": [70, 85, 100], "seconds": 36, "gap": 0.9,  "news": "${storm}: 마지막 적입니다. 크고 단단합니다. ${hunter를} 키우세요."}
+ ],
+ "plan": {"guns": {"walker": 1, "spit": 1}, "upgrade": 0.5, "caster": 25},
+ "text": "text.json"
+}
