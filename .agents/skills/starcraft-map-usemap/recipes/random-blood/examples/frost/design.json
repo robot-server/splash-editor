@@ -12,7 +12,7 @@
   "field": [0, 0, 92, 102], "center": [46, 51, 10],
   "rooms": [[79, 70], [46, 11], [13, 32], [46, 91], [79, 32], [13, 70]],
   "booths": {"attack": [116, 16], "hero": [118, 42], "shop": [117, 62]},
-  "yard": [6, 110, 90, 16],
+  "yard": [28, 111, 36, 14],
   "ground": [
    {"shape": "ring", "at": [46, 51], "size": [25, 25], "width": 5, "terrain": "Snow", "rough": 0.4},
    {"shape": "ellipse", "at": [72, 51], "size": [9, 9], "terrain": null},

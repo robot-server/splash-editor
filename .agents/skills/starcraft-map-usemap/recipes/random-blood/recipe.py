@@ -170,17 +170,30 @@ def lay_terrain(cli, design: dict) -> None:
     cli.isom_batch(strokes)
 
 
-def decorate(cli, design: dict, routes: list[tuple[int, int]]) -> int:
-    """풀과 돌을 흩는다. 방에서 가운데로 가는 가장 짧은 길(routes)과 방, 가운데는 비워 둔다."""
+def decorate(cli, design: dict, land: Ground) -> int:
+    """풀과 돌을 흩는다. 방과 가운데, 방에서 가운데로 가는 가장 짧은 길은 비워 둔다.
+
+    장식은 바탕까지 함께 그려져 있어 두 지형에 걸치면 네모난 조각이 보인다. scmap 은 왼쪽 위 한 칸만
+    보고 고르므로, 한 지형으로만 된 네모를 찾아 그 안에만 놓게 한다.
+    """
     plan = design["map"]
+    names = scmap.group_terrain_name(plan["tileset"])
+    kind = [[names.get(v >> 4) if land.walk[y][x] else None for x, v in enumerate(row)] for y, row in enumerate(land.tiles)]
     fx, fy, fw, fh = plan["field"]
-    rooms = [(fx + fw * i // 3, fy + fh * j // 3, fw // 3, fh // 3) for j in range(3) for i in range(3)]
+    taken, areas = set(), []
+    for w, h in ((9, 8), (6, 5), (4, 3)):
+        for y in range(fy, fy + fh - h + 1):
+            for x in range(fx, fx + fw - w + 1):
+                cells = [(x + i, y + j) for j in range(h) for i in range(w)]
+                if kind[y][x] and all(kind[b][a] == kind[y][x] and (a, b) not in taken for a, b in cells):
+                    taken.update(cells)
+                    areas.append((x, y, w, h))
     clear = [(int(x) - 8, int(y) - 8, 16, 16) for x, y in plan["rooms"]]
     cx, cy, size = plan["center"]
     clear.append((int(cx - size / 2), int(cy - size / 2), int(size), int(size)))
-    clear += [(x - 3, y - 3, 7, 7) for x, y in routes[::3]]
-    return scmap.decorate_rim(cli, plan["tileset"], rooms, random.Random(7), keep_clear=clear,
-                              band=60, density=.25, want_tiles=900)
+    clear += [(x - 3, y - 3, 7, 7) for x, y in land.routes()[::3]]
+    return scmap.decorate_rim(cli, plan["tileset"], areas, random.Random(7), keep_clear=clear,
+                              band=60, density=.25, want_tiles=900, inset=0)
 
 
 class Paths:
@@ -861,7 +874,7 @@ def build(out: str, design: dict, stats: dict, extra: dict | None = None, extra_
                 report = simulate.judge(design, stats, walks, games)
                 wrong += report["why"]
         if not wrong:
-            decorate(cli, design, Ground(cli, design).routes())
+            decorate(cli, design, Ground(cli, design))
             land = Ground(cli, design)
             walks, wrong = land.check()
             mines = {i: land.mine(room, design["units"]["depot"]["patches"])
