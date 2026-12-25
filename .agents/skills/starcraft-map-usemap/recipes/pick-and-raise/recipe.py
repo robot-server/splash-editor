@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""골라 키우기: 부대 하나를 골라 키우면서 적 진영을 모두 무너뜨리는 1~4인 맵.
+"""골라 키우기의 골격: 설계 파일을 받아 맵을 만든다. 정해진 맵은 들어 있지 않다.
 
-    python3 recipe.py out.scx
-    python3 recipe.py out.scx --theme my-theme.json --unit foot.base="Terran SCV"
+    python3 recipe.py --design 설계.json out.scx
+    python3 recipe.py --design 설계.json --check          # 맵은 안 만들고 설계만 잰다
 
-글은 data/theme.json, 지형·수치·배치는 data/design.json 에 있다. 유닛은 모두
-역할(`foot.base`, `swarm` 같은 이름)로 부르므로 역할의 유닛을 바꾸면 배치,
-트리거, 능력치, 이름이 함께 바뀐다. 자세한 것은 NOTES.md.
+여기에 있는 것은 규칙과 그것을 만드는 트리거, 그리고 품질 검사(quality.py)뿐이다. 구도,
+좌표, 유닛, 구역, 수치, 글은 모두 설계에서 온다. 설계하는 순서는 NOTES.md 에 있다.
 """
 from __future__ import annotations
 
@@ -37,14 +36,33 @@ def _repo_root() -> str:
 sys.path.insert(0, os.path.join(_repo_root(), "tools", "mapgen"))
 sys.path.insert(0, HERE)
 import balance   # noqa: E402
+import bw        # noqa: E402
 import scmap     # noqa: E402
 import terrain   # noqa: E402
 from scmap import CliError  # noqa: E402
 
 TILE = 32
 NEUTRAL = 12
-NO_WEAPON = 130
-TIERS = ("base", "veteran", "hero")
+TRIES = 14              # 지형이 샐 때 고쳐 그려 보는 횟수
+BEATS = 12              # 하이퍼 트리거가 1초에 도는 횟수(어림값, 게임에서 재 보지 못했다)
+LOST = 40               # 패배 스위치. 1~20 은 구역이 쓴다
+# 죽음 수를 숫자 칸으로 빌려 쓰는 유닛. 맵에 놓이지 않은 것만 골라 쓴다.
+SPARE = [89, 90, 93, 94, 95, 96, 107, 108, 115, 117, 118, 120, 134, 143, 136, 159, 172, 157, 149, 110, 125, 146,
+         163, 171, 145, 153, 158, 161]
+
+TODO = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
+
+이 레시피는 골격만 갖고 있습니다. 맵마다 아래를 새로 정해 JSON 하나로 적어 주세요.
+  1. concept, dilemmas    컨셉 한 문장과 플레이어가 계속 할 고민 2~3가지
+  2. map, terrain         크기, 타일셋, 구역 자리(clearings)와 길(roads)
+  3. players              사람 수와 종족, 적 1~2편
+  4. yard, places         사람마다 갖는 생산 건물, 비콘과 건물 자리
+  5. roster, heroes       뽑는 유닛(3가지 이상은 처음에 고를 수 있게)과 영웅
+  6. enemies, gates, zones  적, 게이트, 구역 6~12곳
+  7. start, exchange, upgrades, tech, rules  돈과 값
+  8. text                 맵에 보일 모든 글
+NOTES.md 의 "새 맵을 설계하는 순서" 에 고를 수 있는 폭, 치수, 맞물리는 식이 있습니다.
+examples/ 는 칸을 어떻게 적는지 보는 용도입니다. 베껴서 조금 고치지 말고 새로 설계하세요."""
 
 
 # ------------------------------------------------------------------ 글
@@ -73,34 +91,26 @@ def lit(text: str) -> str:
     return text.replace("\n", "\\n")
 
 
-# 테마에서 이름을 마음대로 늘릴 수 있는 칸. 나머지는 정해진 칸만 받아 오타를 잡는다.
-OPEN = {"units", "unit_names", "lineages", "enemies", "camps", "cores", "shop"}
+
+# ---------------------------------------------------------------- 설계 읽기
+
+_KEYS = {"zones": "spot", "roads": "between", "yard": "dx"}
+UNIT_FIELDS = {"unit", "hp", "shields", "armor", "damage", "air_damage", "bonus", "price", "time", "pick", "from",
+               "caster", "owner"}
 
 
-def merge(base, over, path=""):
-    """테마 덮어쓰기. 적지 않은 칸은 기본 테마를 그대로 쓴다."""
-    if isinstance(base, dict) and isinstance(over, dict):
-        out = dict(base)
-        for k, v in over.items():
-            if k not in base and path.split(".")[0] not in OPEN and k not in OPEN:
-                raise CliError(f"테마에 없는 칸입니다: {k}")
-            out[k] = merge(base[k], v, path + k + ".") if k in base and k != "units" else v
-        return out
-    if type(base) is not type(over):
-        raise CliError(f"테마 값의 꼴이 다릅니다: {over!r}")
-    if isinstance(base, list) and len(base) != len(over) and base and isinstance(base[0], str) \
-            and len(over) == 0:
-        raise CliError("빈 목록은 쓸 수 없습니다.")
-    return over
-
-
-# ---------------------------------------------------------------- 더 얹기
-
-_KEYS = {"camps": "spot", "shop": "id", "roads": "between"}
+def load_stats(install=None) -> dict:
+    """설치본의 units.dat. 맵 파일 없이 읽는다."""
+    import subprocess
+    got = subprocess.run([scmap.find_cli(), "unit-stats", install or scmap.find_install(), "--json"],
+                         capture_output=True, stdin=subprocess.DEVNULL)
+    if got.returncode:
+        raise CliError("유닛 자료를 읽지 못했습니다: " + got.stderr.decode("utf-8", "replace").strip())
+    return json.loads(got.stdout)
 
 
 def grow(base, over, key=""):
-    """설계에 더 얹는다. 사전은 합치고, 진영·상점·길 목록은 같은 것이면 바꾸고 아니면 덧붙인다."""
+    """설계에 더 얹는다. 사전은 합치고, 구역·길·생산 건물은 같은 것이면 바꾸고 아니면 덧붙인다."""
     if isinstance(base, dict) and isinstance(over, dict):
         return {**base, **{k: grow(base[k], v, k) if k in base else v for k, v in over.items()}}
     if isinstance(base, list) and isinstance(over, list) and key in _KEYS:
@@ -112,154 +122,127 @@ def grow(base, over, key=""):
     return over
 
 
-def add_extra(design, theme, extra: dict):
-    """`--extra` 파일 하나를 설계와 테마에 합친다."""
-    unknown = set(extra) - {"design", "theme", "locations", "units", "triggers"}
+def add_extra(design, extra: dict):
+    unknown = set(extra) - {"design", "text", "locations", "units", "triggers"}
     if unknown:
         raise CliError(f"--extra 에 쓸 수 없는 칸입니다: {', '.join(sorted(unknown))}")
-    known = {c["spot"] for c in design["camps"]} - set(design.get("added", ()))
+    known = {z["spot"] for z in design["zones"]} - set(design.get("added", ()))
     more = design.setdefault("extra", {"locations": {}, "units": [], "triggers": []})
     design = grow(design, extra.get("design", {}))
-    design["added"] = [c["spot"] for c in design["camps"] if c["spot"] not in known]
+    design["text"] = grow(design["text"], extra.get("text", {}))
+    design["added"] = [z["spot"] for z in design["zones"] if z["spot"] not in known]
     design["extra"] = {"locations": {**more["locations"], **extra.get("locations", {})},
                        "units": more["units"] + extra.get("units", []),
                        "triggers": more["triggers"] + extra.get("triggers", [])}
-    return design, merge(theme, extra.get("theme", {}))
+    return design
 
 
-def check_lists(design, theme):
-    """설계의 목록과 테마의 이름이 서로 맞는지 본다. 하나만 더하고 잊는 실수를 여기서 잡는다."""
-    spots = design["terrain"]["clearings"]
-    for what, have, words in (("부대", design["lineages"], theme["lineages"]),
-                              ("진영", [c["spot"] for c in design["camps"]], theme["camps"]),
-                              ("상점", [s["id"] for s in design["shop"]], theme["shop"])):
-        for k in have:
-            if k not in words:
-                raise CliError(f"{what} '{k}' 의 이름이 테마에 없습니다. theme 에도 한 줄 더해 주세요.")
-        for k in words:
-            if k not in have:
-                raise CliError(f"테마에만 있는 {what}입니다: {k}")
-    for role in theme["enemies"]:
-        if role not in design["enemies"]:
-            raise CliError(f"테마에만 있는 적입니다: {role}")
-    joined = {s for r in design["terrain"]["roads"] for s in r["between"]}
-    for c in design["camps"]:
-        if c["spot"] not in spots or c["spot"] not in joined:
-            raise CliError(f"진영 '{c['spot']}' 의 자리(terrain.clearings)나 길(terrain.roads)이 없습니다.")
-        for role in c["garrison"]:
-            if role not in design["enemies"]:
-                raise CliError(f"진영 '{c['spot']}' 의 적 '{role}' 이 enemies 에 없습니다.")
-        bad = set(c["reward"]) - {"ore", "medals", "units"} | set(c["reward"].get("units", {})) - set(TIERS)
-        if bad:
-            raise CliError(f"진영 '{c['spot']}' 보상에 쓸 수 없는 칸입니다: {', '.join(sorted(bad))}")
-    if len(design["camps"]) > 14:
-        raise CliError("진영은 14곳까지입니다. 승리 트리거 하나에 조건이 16개까지 들어갑니다.")
-    for s in design["shop"]:
-        if ("tier" in s) == bool(s.get("heal")) or s.get("tier", "base") not in TIERS:
-            raise CliError(f"상점 '{s['id']}' 에는 tier(base, veteran, hero)나 heal 가운데 하나를 적어 주세요.")
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        try:
+            return json.load(f)
+        except json.JSONDecodeError as e:
+            raise CliError(f"{path} 를 읽지 못했습니다: {e}")
 
 
-# ---------------------------------------------------------------- 유닛 역할
-
-SELF_MADE = {83: "스캐럽을 채워야 쏜다", 81: "스캐럽을 채워야 쏜다", 82: "인터셉터를 채워야 싸운다",
-             72: "인터셉터를 채워야 싸운다", 40: "태어나서 얼마 뒤 저절로 죽는다",
-             35: "싸우지 않는다", 13: "한 번 터지고 사라진다", 50: "한 번 터지고 사라진다",
-             103: "땅에 숨어야만 쏘는데 이 맵은 버로우를 막는다",
-             30: "모드를 바꾸면 다른 종류가 되어 능력치가 풀린다",
-             25: "모드를 바꾸면 다른 종류가 되어 능력치가 풀린다"}
-
-
-# 건물 없이 유닛이 바로 쓰는 기술과 쓰는 유닛. open_tech 에 적은 것만 연구된 채로 열린다.
-# 0 스팀팩, 1 락다운, 3 마인, 10 클로킹, 15 컨슘, 17 인스네어, 19 스톰
-TECH_USERS = {0: {0, 10, 20, 32}, 1: {1, 16, 99, 100, 104}, 3: {2, 19},
-              10: {1, 16, 51, 99, 100, 104}, 15: {51, 104}, 17: {51}, 19: {51, 79}}
-
-
-def role_table(design: dict) -> dict:
-    """역할 이름 → 수치 칸. 여기 있는 `unit` 을 바꾸면 맵 전체가 따라온다."""
-    out = {}
-    for k, line in design["lineages"].items():
-        for t in TIERS:
-            out[f"{k}.{t}"] = line["tiers"][t]
-    out.update(design["enemies"])
-    return out
+def save_design(design, path):
+    """설계를 읽기 좋게 적는다. 짧은 칸은 한 줄로 둔다."""
+    def lay(x, depth=0):
+        flat = json.dumps(x, ensure_ascii=False)
+        if not isinstance(x, (dict, list)) or not x or depth and len(flat) + depth <= 118:
+            return flat
+        pad, end = " " * (depth + 1), "\n" + " " * depth
+        if isinstance(x, dict):
+            return "{\n" + ",\n".join(f"{pad}{json.dumps(k, ensure_ascii=False)}: {lay(v, depth + 1)}"
+                                     for k, v in x.items()) + end + "}"
+        return "[\n" + ",\n".join(pad + lay(v, depth + 1) for v in x) + end + "]"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(lay(design) + "\n")
 
 
-def unit_word(design, theme, stats, role) -> str:
-    """화면에 보일 유닛 이름. 역할에 붙인 이름이 있으면 그것, 없으면 유닛 이름표에서 찾는다."""
-    line, _, tier = role.partition(".")
-    own = theme["lineages"][line].get(tier) if tier else theme["enemies"].get(role)
-    raw = stats[str(role_table(design)[role]["unit"])]["name"]
-    if not own and raw not in theme["unit_names"]:
-        raise CliError(f"{raw} 의 이름이 테마의 unit_names 에 없습니다. 화면에 보일 이름을 적어 주세요.")
-    return own or theme["unit_names"][raw]
-
-
-def cast_units(design: dict, stats: dict, wanted: dict[str, str]) -> list[str]:
-    """역할의 유닛을 바꾸고, 바뀐 유닛에 맞춰 수치를 다시 맞춘다.
-
-    사거리와 공격 간격은 맵이 못 바꾼다. 그래서 새 유닛이 느리게 때리면 한 방을
-    올리고 빠르게 때리면 내려, 초당 피해가 원래 역할과 같게 한다. 방패가 없는
-    유닛이면 방패 몫을 체력에 더한다.
-    """
-    roles = role_table(design)
-    by_name = {}
+def prepare(path, stats, extras=(), trigger_files=(), units=(), seed=None, players=None) -> dict:
+    """설계 파일(또는 사전)을 읽어 유닛 이름을 번호로 바꾼다."""
+    design = copy.deepcopy(path) if isinstance(path, dict) else read_json(path)
+    need = {"concept", "dilemmas", "map", "players", "terrain", "yard", "places", "roster", "heroes", "upgrades",
+            "tech", "start", "exchange", "enemies", "gates", "zones", "rules", "text"}
+    lack = need - set(design)
+    if lack:
+        raise CliError("설계에 빠진 칸이 있습니다: " + ", ".join(sorted(lack)) + "\n\n" + TODO)
+    for e in extras:
+        design = add_extra(design, e if isinstance(e, dict) else read_json(e))
+    for t in trigger_files:
+        with open(t, encoding="utf-8") as f:
+            design = add_extra(design, {"triggers": [f.read()]})
+    if seed is not None:
+        design["terrain"]["seed"] = seed
+    if players is not None:
+        design["players"]["humans"] = players
+    number = {}
     for k, row in stats.items():
-        by_name.setdefault(row["name"].lower(), int(k))
+        number.setdefault(row["name"], int(k))
+    design["_no"] = number
+
+    def no(name, where):
+        if isinstance(name, int) and str(name) in stats:
+            return name
+        if name not in number:
+            raise CliError(f"{where}: '{name}' 이라는 유닛을 모릅니다. `splash-cli unit types` 로 이름을 확인하세요.")
+        return number[name]
+    for part in ("roster", "heroes", "enemies", "gates"):
+        for k, s in design[part].items():
+            odd = set(s) - UNIT_FIELDS
+            if odd:
+                raise CliError(f"{part}.{k} 에 모르는 칸이 있습니다: {', '.join(sorted(odd))}")
+            s["unit"] = no(s["unit"], f"{part}.{k}")
+            s.setdefault("shields", 0)
+            s.setdefault("damage", 0)
+    for s in design["yard"]:
+        s["unit"] = no(s["unit"], "yard")
+    design["walker"] = no(design.get("walker", "Terran Civilian"), "walker")
+    design["markers"] = {k: no(v, f"markers.{k}") for k, v in design["markers"].items()}
+    for z in design["zones"]:
+        for b in z.get("buildings", []):
+            no(b, f"zones.{z['spot']}")
+    given = sum(stats[str(s["unit"])]["supply_provided"] * s.get("count", 1) for s in design["yard"])
+    design["rules"]["supply"] = given // 2
     notes = []
-    for role, want in wanted.items():
-        if role not in roles:
-            raise CliError(f"'{role}' 이라는 역할은 없습니다. 쓸 수 있는 역할: {', '.join(roles)}")
-        num = int(want) if str(want).isdigit() else by_name.get(str(want).lower())
-        if num is None or str(num) not in stats:
-            raise CliError(f"'{want}' 이라는 유닛을 찾지 못했습니다. `splash-cli unit types` 로 이름을 확인하세요.")
-        row, spec = stats[str(num)], roles[role]
-        why = None
-        gun = balance.facts(stats, num)
-        building = bool(row["staredit_group"] & 0x10) or row["speed"] == 0
-        if num in SELF_MADE:
-            why = SELF_MADE[num]
-        elif row["name"] in scmap.CRASHING_UNITS or not (row["staredit_avail"] & 1) or row["invincible"]:
-            why = "맵에 놓을 수 없거나 게임이 튕기는 유닛이다"
-        elif gun["weapon"] == NO_WEAPON:
-            why = "땅에 있는 적을 때리지 못한다"
-        elif row["flyer"]:
-            why = "절벽과 용암을 날아 넘어 진영 순서를 건너뛰고, 근접 유닛이 때리지 못한다"
-        elif row["permanent_cloak"]:
-            why = "늘 은폐해 있어 탐지기가 없는 이 맵에서는 아무도 때리지 못한다"
-        elif role == "tower" and not building:
-            why = "이 역할은 건물이어야 한다"
-        elif role != "tower" and building:
-            why = "이 역할은 움직이는 유닛이어야 한다"
-        elif num == 162:
-            why = "동력이 없어 쏘지 못한다"
-        if why:
-            raise CliError(f"{role} 에 {row['name']} 은 쓸 수 없습니다: {why}.")
-        old = balance.facts(stats, spec["unit"])
-        if num == spec["unit"]:
-            continue
-        rate = (old["hits"] / old["cooldown"]) / (gun["hits"] / gun["cooldown"])
-        spec["damage"] = max(1, round(spec["damage"] * rate))
-        if not row["shields"] and spec["shields"]:
-            spec["hp"] += spec["shields"]
-            spec["shields"] = 0
-        notes.append(f"{role}: {stats[str(spec['unit'])]['name']} → {row['name']} "
-                     f"(한 방 {spec['damage']}, 체력 {spec['hp']}, 방패 {spec['shields']})")
-        spec["unit"] = num
-    seen, guns = {}, {}
-    fixed = {**{f"core:{k}": v for k, v in design["cores"].items()}}
-    for role, spec in [*roles.items(), *fixed.items()]:
-        u = spec["unit"]
-        if u in seen:
-            raise CliError(f"{role} 과 {seen[u]} 이 같은 유닛({stats[str(u)]['name']})입니다. "
-                           f"능력치와 이름은 유닛 종류마다 하나뿐이라 역할마다 다른 유닛이어야 합니다.")
-        seen[u] = role
-        gun = balance.facts(stats, u)["weapon"]
-        if gun != NO_WEAPON:
-            if gun in guns:
-                raise CliError(f"{role} 과 {guns[gun]} 은 무기를 함께 씁니다. 피해를 따로 정할 수 없습니다.")
-            guns[gun] = role
-    return notes
+    for pair in units:
+        role, _, unit = pair.partition("=")
+        unit, _, shown = unit.partition("=")
+        if not unit:
+            raise CliError("--unit 은 역할=유닛=보일이름 꼴로 적습니다. 예: --unit marine=\"Terran Ghost\"=고스트")
+        got = no(unit.strip(), role)
+        if shown:
+            design["text"]["units"][stats[str(got)]["name"]] = shown.strip()
+        notes.append(recast(design, stats, role.strip(), got))
+    design["_notes"] = notes
+    return design
+
+
+def recast(design, stats, role, unit) -> str:
+    """역할의 유닛을 바꾸고 초당 피해가 같게 한 방을 다시 맞춘다. 방패가 없으면 체력에 더한다."""
+    table = balance.roles(design)
+    if role not in table:
+        raise CliError(f"'{role}' 이라는 역할은 없습니다. 쓸 수 있는 역할: {', '.join(table)}")
+    s, row = table[role], stats[str(unit)]
+    old, new = (balance.gun(stats, u) or balance.gun(stats, u, True) for u in (s["unit"], unit))
+    if s["damage"] and old and new:
+        rate = (old["hits"] / old["cool"]) / (new["hits"] / new["cool"])
+        s["damage"] = max(1, round(s["damage"] * rate))
+        if s.get("bonus"):
+            s["bonus"] = max(1, round(s["bonus"] * rate))
+    if not row["shields"] and s["shields"]:
+        s["hp"], s["shields"] = s["hp"] + s["shields"], 0
+    was, s["unit"] = stats[str(s["unit"])]["name"], unit
+    return f"{role}: {was} → {row['name']} (한 방 {s['damage']}, 체력 {s['hp']}, 방패 {s['shields']})"
+
+
+def unit_word(design, stats, unit) -> str:
+    """화면에 보일 유닛 이름."""
+    raw = stats[str(unit)]["name"]
+    if raw not in design["text"]["units"]:
+        raise CliError(f"{raw} 의 이름이 text.units 에 없습니다. 화면에 보일 이름을 적어 주세요.")
+    return design["text"]["units"][raw]
 
 
 # ------------------------------------------------------------------ CHK
@@ -284,49 +267,68 @@ def unit_record(serial, x, y, unit, owner, row, invincible=False) -> bytes:
                        100, 100, 100, 0, 0, 16 if invincible else 0, 0, 0)
 
 
+
+def openings(design, stats) -> dict:
+    m = balance.Model(design, stats)
+    return bw.openings({s["unit"] for s in design["yard"]}, {s["unit"] for s in design["roster"].values()},
+                       {s["unit"] for s in design["heroes"].values()}, stats, m.gun_ups,
+                       {int(k) for k in design["tech"].get("closed", {})})
+
+
 def write_stats(sections, design, stats):
-    """UNIx 의 체력·방패·방어·피해와 PTEx(기술)를 적는다."""
+    """능력치와 값을 적고, 눌러서 쓸모가 있는 버튼만 연다."""
     box = dict((bytes(n), b) for n, b in sections)
     ux = box[b"UNIx"]
     hp, sh, ar = 228, 228 + 228 * 4, 228 + 228 * 6
-    dmg = 228 + 228 * 4 + 228 * 2 + 228 + 228 * 2 * 4
+    time = ar + 228
+    dmg = time + 228 * 2 * 3 + 228 * 2
     bonus = dmg + 130 * 2
-    for row in stats.values():              # 아무도 안 쓰는 무기도 원래 값으로
-        for gun, d, b in ((row["ground_weapon"], row["ground_damage"], row["ground_bonus"]),
-                          (row["air_weapon"], row["air_damage"], row["air_bonus"])):
-            if gun < 130:
-                struct.pack_into("<H", ux, dmg + gun * 2, d)
-                struct.pack_into("<H", ux, bonus + gun * 2, b)
-    ar_end = ar + 228                       # 뒤로 생산 시간, 미네랄, 가스가 이어진다
-    for k, row in stats.items():
-        for i, v in enumerate((row["build_time"], row["minerals"], row["gas"])):
-            struct.pack_into("<H", ux, ar_end + 228 * 2 * i + int(k) * 2, min(v, 65535))
-    everything = [*role_table(design).values(), *design["cores"].values()]
-    scale = design["rules"]["enemy_hp_percent"] / 100
-    foes = {id(s) for s in design["enemies"].values()}
-    for s in everything:
-        u, k = s["unit"], scale if id(s) in foes else 1
+    put = lambda b, at, v: struct.pack_into("<H", b, at, min(65535, int(v)))
+    for row in stats.values():              # 아무도 안 바꾼 무기는 원래 값으로
+        for g, d, b in ((row["ground_weapon"], row["ground_damage"], row["ground_bonus"]),
+                        (row["air_weapon"], row["air_damage"], row["air_bonus"])):
+            if g < 130:
+                put(ux, dmg + g * 2, d)
+                put(ux, bonus + g * 2, b)
+    for role, s in balance.roles(design).items():
+        u = s["unit"]
         ux[u] = 0
-        struct.pack_into("<I", ux, hp + u * 4, max(1, round(s["hp"] * k)) * 256)
-        struct.pack_into("<H", ux, sh + u * 2, round(s["shields"] * k))
+        struct.pack_into("<I", ux, hp + u * 4, s["hp"] * 256)
+        put(ux, sh + u * 2, s["shields"])
         ux[ar + u] = s["armor"]
-        gun = balance.facts(stats, u)["weapon"]
-        if gun != NO_WEAPON:
-            struct.pack_into("<H", ux, dmg + gun * 2, s["damage"])
-    # 버튼은 모두 막고 open_tech 에 적은 것만 연다. 시즈 모드, 지뢰, 은폐, 버로우가
-    # 있으면 정한 능력치와 다른 유닛이 나오거나 적이 때릴 수 없게 된다. 생산을 막아도
-    # Create Unit 은 된다(그렇게 만든 실제 맵 13장을 확인했다).
-    for name in (b"PTEx", b"PUPx", b"PUNI"):
-        box[name][:] = bytes(len(box[name]))
-    px = box[b"PTEx"]
-    mine = {s["unit"] for line in design["lineages"].values() for s in line["tiers"].values()}
-    for tech in design["open_tech"]:
-        if tech not in TECH_USERS:
-            raise CliError(f"open_tech 에 쓸 수 있는 번호: {', '.join(map(str, TECH_USERS))} (지금 {tech})")
-        if not mine & TECH_USERS[tech]:         # 쓸 유닛이 없으면 버튼도 없다
-            continue
-        for p in range(design["players"]["humans"]):
-            px[p * 44 + tech] = px[528 + p * 44 + tech] = 1
+        put(ux, time + u * 2, s.get("time", 1) * 15)
+        put(ux, time + 456 + u * 2, s.get("price", 0))
+        put(ux, time + 912 + u * 2, 0)
+        for air in (False, True):
+            g = balance.gun(stats, u, air)
+            if g:
+                d, b = balance.damage(stats, s, air)
+                put(ux, dmg + g["id"] * 2, d)
+                put(ux, bonus + g["id"] * 2, b)
+    open_ = openings(design, stats)
+    un, pu, pt, ug, te = (box[k] for k in (b"PUNI", b"PUPx", b"PTEx", b"UPGx", b"TECx"))
+    # 맵 전체 설정은 모두 막고, 사람마다 전체 설정을 따르게 한 뒤, 쓰는 것만 연다.
+    un[2736:2964] = bytes(228)
+    un[2964:] = b"\x01" * (len(un) - 2964)
+    pu[1464:1586] = bytes(122)
+    pu[1586:] = b"\x01" * (len(pu) - 1586)
+    pt[1056:1144] = bytes(88)
+    pt[1144:] = b"\x01" * (len(pt) - 1144)
+    for u in open_["units"]:
+        un[2736 + u] = 1
+    up = design["upgrades"]
+    for i in [*open_["fight"], *open_["extra"]]:
+        s = up["attack"] if 7 <= i <= 14 else up["armor"] if i <= 15 else up["extra"]
+        pu[1464 + i] = (s["levels"] if open_["fight"][i] else 1) if i in open_["fight"] else 1
+        ug[i] = 0
+        for at, v in enumerate((s["price"], s.get("step", 0), 0, 0, s["time"] * 15, 0)):
+            put(ug, 62 + at * 122 + i * 2, v)
+    for t in open_["learn"] | open_["free"]:
+        pt[1056 + t], pt[1100 + t] = 1, 1 if t in open_["free"] else 0
+        if t in open_["learn"]:            # 마나 소모는 게임 값 그대로 둔다
+            te[t] = 0
+            for at, v in enumerate((design["tech"]["price"], 0, design["tech"]["time"] * 15)):
+                put(te, 44 + at * 88 + t * 2, v)
 
 
 # ------------------------------------------------------------------ 배치
@@ -394,137 +396,161 @@ def place_building(board, stats, unit, owner, x, y, reach=6, invincible=False):
     raise CliError(f"({x},{y}) 근처에 {stats[str(unit)]['name']} 을 놓을 자리가 없습니다.")
 
 
-def furnish(cli, design, stats, unit_no) -> tuple[Board, dict]:
-    """발판·표지·전령·적을 모두 놓는다. 돌려주는 것은 로케이션 상자(픽셀)."""
-    spots, spec, mark = design["terrain"]["clearings"], design["places"], design["markers"]
-    humans, foe = design["players"]["humans"], design["players"]["enemy"]
+
+def box_at(x, y, w, h):
+    """타일 가운데와 크기로 픽셀 상자를 만든다."""
+    return int((x - w / 2) * TILE), int((y - h / 2) * TILE), int((x + w / 2) * TILE), int((y + h / 2) * TILE)
+
+
+def furnish(cli, design, stats) -> tuple[Board, dict]:
+    """건물, 비콘, 적을 모두 놓는다. 돌려주는 것은 로케이션 상자(픽셀)."""
+    spots, pl, mark = design["terrain"]["clearings"], design["places"], design["markers"]
+    humans, no = design["players"]["humans"], design["_no"]
     board = Board(cli, design, design["terrain"]["seed"] * 101 + 7)
     zones = {"all": (0, 0, board.w * TILE, board.h * TILE)}
+    for name, s in spots.items():
+        w, h = s["box"] if "box" in s else ((s["r"] + 1) * 2 * s.get("stretch", 1), (s["r"] + 1) * 2)
+        l, t, r, b = box_at(s["x"], s["y"], w, h)
+        zones[name] = (max(0, l), max(0, t), min(board.w * TILE, r), min(board.h * TILE, b))
+    # 생산 건물: 무적이고, 걸어서 갈 수 없는 곳에 사람마다 한 줄씩
+    for p, (x, y) in enumerate(pl["yards"][:humans], 1):
+        for i, s in enumerate(design["yard"]):
+            u = s["unit"]
+            tw, th = building_size(stats, u)
+            px, py = snap(x + s["dx"], y + s["dy"], tw, th)
+            if stats[str(u)]["flyer"]:
+                for _ in range(s.get("count", 1)):
+                    board.put(u, p, px, py, 0, 0, True, solid=False)
+                continue
+            if not (board.buildable(px, py, tw, th) and board.free(px, py, tw * 16, th * 16, 0)):
+                raise CliError(f"{p}번 생산 건물 줄의 {stats[str(u)]['name']} 을 ({x + s['dx']},{y + s['dy']}) 에 지을 수 "
+                               "없습니다. yard 빈터를 넓히거나 places.yards, yard 의 dx·dy 를 고쳐 주세요.")
+            board.put(u, p, px, py, tw * 16, th * 16, True)
+            if i == 0:
+                board.put(no["Start Location"], p, px, py, 0, 0, solid=False)
 
-    def around(name):
-        s = spots[name]
-        rx, ry = (s["r"] + 1) * s.get("stretch", 1), s["r"] + 1
-        return (max(0, int((s["x"] - rx) * TILE)), max(0, int((s["y"] - ry) * TILE)),
-                min(board.w * TILE, int((s["x"] + rx) * TILE)),
-                min(board.h * TILE, int((s["y"] + ry) * TILE)))
-    for name in spots:
-        zones[name] = around(name)
-    # 부대 고르는 방: 발판 하나에 세 단계 유닛을 나란히 세워 둔다.
-    pad = unit_no[mark["choice_pad"]]
-    pw, ph = building_size(stats, pad)
-    dx, dy = spec["choice_show"]
-    row = terrain.pad_spots(design, "choice_row", len(design["lineages"]))
-    side = min(44, (row[1][0] - row[0][0]) * TILE / 3) if len(row) > 1 else 44
-    for (x, y), (k, line) in zip(row, design["lineages"].items()):
-        px, py = place_building(board, stats, pad, NEUTRAL, x, y, 2)
-        zones[f"pick:{k}"] = (px - pw * 16, py - ph * 16, px + pw * 16, py + ph * 16)
-        for i, t in enumerate(TIERS):
-            u = line["tiers"][t]["unit"]
-            half = body_half(stats, u)
-            for down in range(0, 40, 4):         # 벽에 걸치면 발판 쪽으로 내린다
-                ux, uy = px + (i - 1) * side, py + dy * TILE + down
-                if board.clear(ux, uy, half, half) and board.free(ux, uy, half, half, 0):
-                    board.put(u, NEUTRAL, ux, uy, half, half, True)
-                    break
+    def pad(kind, x, y, key):
+        px, py = place_building(board, stats, mark[kind], NEUTRAL, x, y, 2)
+        tw, th = building_size(stats, mark[kind])
+        zones[key] = (px - tw * 16, py - th * 16, px + tw * 16, py + th * 16)
+        return px, py
+
+    def stand(unit, owner, x, y, invincible=False, why=""):
+        half = body_half(stats, unit)
+        for step in range(500):                       # 가까운 곳부터 나선으로 찾는다
+            far, a = step * .5, step * 2.4
+            px, py = x + far * math.cos(a), y + far * math.sin(a)
+            if board.clear(px, py, half, half) and board.free(px, py, half, half, 0):
+                return board.put(unit, owner, px, py, half, half, invincible)
+        raise CliError(f"{stats[str(unit)]['name']} 을 놓을 자리가 없습니다: {why or (int(x / 32), int(y / 32))}")
+    # 고르는 방: 비콘 위쪽에 그 유닛을 세워 둔다.
+    for k, (x, y) in pl["picks"].items():
+        px, py = pad("pick", x, y, "pick:" + k)
+        stand(design["roster"][k]["unit"], NEUTRAL, px, py - 2.2 * TILE, True)
+    for p, (x, y) in enumerate(pl["walkers"][:humans], 1):
+        stand(design["walker"], p, x * TILE + 16, y * TILE + 16)
+    # 본진: 영웅 비콘과 돈 보내는 비콘
+    pad("hero", *pl["hero"], "hero")
+    for p, (x, y) in enumerate(pl["trade"][:humans], 1):
+        if humans > 1:
+            pad("trade", x, y, f"trade:{p}")
+    zones["exit"] = box_at(*pl["yard_exit"], 4, 4)
+    for z in design["zones"]:
+        _garrison(board, zones, design, stats, z)
+    for e in design["players"]["enemies"]:
+        s = spots[[z["spot"] for z in design["zones"] if z["enemy"] == e][-1]]
+        board.put(no["Start Location"], e, s["x"] * TILE + 16, (s["y"] + 4) * TILE, 0, 0, solid=False)
+    # 더 얹은 로케이션과 유닛
+    extra = design.get("extra", {})
+
+    def spot(row):
+        if "at" not in row:
+            return row["x"], row["y"]
+        if row["at"] not in spots:
+            raise CliError(f"'{row['at']}' 이라는 자리가 없습니다. 쓸 수 있는 자리: {', '.join(spots)}")
+        return spots[row["at"]]["x"] + row.get("dx", 0), spots[row["at"]]["y"] + row.get("dy", 0)
+    for name, row in extra.get("locations", {}).items():
+        zones["extra:" + name] = box_at(*spot(row), *row.get("size", [4, 4]))
+    for row in extra.get("units", []):
+        who = NEUTRAL if row.get("owner", "neutral") == "neutral" else row["owner"]
+        if row["unit"] not in no or not isinstance(who, int):
+            raise CliError(f"더할 유닛을 알 수 없습니다: {row}")
+        u, (x, y) = no[row["unit"]], spot(row)
+        for _ in range(row.get("count", 1)):
+            if stats[str(u)]["staredit_group"] & 0x10:
+                place_building(board, stats, u, who, x, y, 6, row.get("invincible", False))
             else:
-                raise CliError(f"{k} 의 {t} 을 전시할 자리가 없습니다.")
-    for p, (x, y) in enumerate(spec["messengers"][:humans], 1):
-        px, py = x * TILE + 16, y * TILE + 16
-        board.put(unit_no["Start Location"], p, px, py, 0, 0, solid=False)
-        board.put(unit_no[design["messenger"]], p, px, py, 10, 10)
-    # 모집소
-    for item, (x, y) in zip(design["shop"], terrain.pad_spots(design, "shop_row", len(design["shop"]))):
-        u = unit_no[item.get("pad", "Zerg Flag Beacon")]
-        px, py = place_building(board, stats, u, NEUTRAL, x, y, 2)
-        tw, th = building_size(stats, u)
-        zones["shop:" + item["id"]] = (px - tw * 16, py - th * 16, px + tw * 16, py + th * 16)
-        board.put(unit_no[item.get("show", "Uraj Crystal")], NEUTRAL, px, py + spec["shop_show"][1] * TILE,
-                  12, 12, True)
-    dx, dy = spec["shop_door"]
-    zones["door"] = ((dx - 3) * TILE, (dy - 1) * TILE, (dx + 3) * TILE, (dy + 1) * TILE)
-    b = spots["base"]
-    rw, rh = spec["rally"]
-    zones["rally"] = tuple(int(v * TILE) for v in (b["x"] - rw / 2, b["y"] - rh / 2,
-                                                   b["x"] + rw / 2, b["y"] + rh / 2))
-    # 적 진영: 심장 하나, 그 둘레에 수비대.
-    flag = unit_no[mark["rally"]]
-    fw, fh = building_size(stats, flag)
-    for camp in design["camps"]:
-        s = spots[camp["spot"]]
-        kind = "fort" if camp["spot"] == "fort" else "camp"
-        place_building(board, stats, design["cores"][kind]["unit"], foe, s["x"], s["y"] - 2)
-        fx, fy = place_building(board, stats, flag, NEUTRAL, s["x"], s["y"] + 3)
-        zones["flag:" + camp["spot"]] = (fx - fw * 16, fy - fh * 16, fx + fw * 16, fy + fh * 16)
-        for role, n in camp["garrison"].items():
-            u = design["enemies"][role]["unit"]
-            for i in range(n):
-                if role == "tower":
-                    # 지을 수 없는 바닥(돌밭)이면 방향을 바꿔 가며 찾는다.
-                    turn = board.rng.uniform(0, 2 * math.pi)
-                    for step in range(36):
-                        a = turn + step * math.pi / 6
-                        far = (.55, .7, .4)[step // 12]
-                        try:
-                            place_building(board, stats, u, foe,
-                                           s["x"] + math.cos(a) * s["r"] * far * s.get("stretch", 1),
-                                           s["y"] + math.sin(a) * s["r"] * far, 2)
-                            break
-                        except CliError:
-                            if step == 35:
-                                raise
-                    continue
-                half = body_half(stats, u)
-                for attempt in range(600):
-                    a = board.rng.uniform(0, 2 * math.pi)
-                    far = board.rng.uniform(.25, .72 if attempt < 300 else .95)
-                    x = (s["x"] + math.cos(a) * far * s["r"] * s.get("stretch", 1)) * TILE
-                    y = (s["y"] + math.sin(a) * far * s["r"]) * TILE
-                    if board.clear(x, y, half, half) and board.free(x, y, half, half):
-                        board.put(u, foe, x, y, half, half)
-                        break
-                else:
-                    raise CliError(f"{camp['spot']} 에 {role} 을 다 놓지 못했습니다.")
-    board.put(unit_no["Start Location"], foe, spots["fort"]["x"] * TILE + 16,
-              (spots["fort"]["y"] + 6) * TILE, 0, 0, solid=False)
-    furnish_extra(board, zones, design, stats, unit_no)
+                stand(u, who, x * TILE, y * TILE, row.get("invincible", False))
     return board, zones
 
 
-def furnish_extra(board, zones, design, stats, unit_no):
-    """`--extra` 로 받은 로케이션과 유닛을 놓는다. 자리는 `at` 빈터에서 dx, dy 타일 떨어진 곳이다."""
-    spots, extra = design["terrain"]["clearings"], design.get("extra", {})
+def _garrison(board, zones, design, stats, z):
+    """구역 하나: 가운데 게이트, 그 옆에 적이 나오는 자리, 둘레에 건물과 수비대."""
+    s, owner, spot = design["terrain"]["clearings"][z["spot"]], z["enemy"], z["spot"]
+    wide = s.get("stretch", 1)
+    gate = design["gates"][z["gate"]]["unit"]
+    gx, gy = place_building(board, stats, gate, owner, s["x"], s["y"])
+    board.items[-1] = (*board.items[-1][:4], False, z.get("gate_hp", 100))
+    for step in range(24):                             # 나오는 자리: 게이트 바로 곁의 빈 상자
+        a = math.pi / 2 + (step + 1) // 2 * (-1) ** step * math.pi / 6
+        far = 4.5 + step // 12
+        px, py = gx + math.cos(a) * far * TILE * 1.15, gy + math.sin(a) * far * TILE
+        if board.clear(px, py, 60, 44) and board.free(px, py, 60, 44):
+            board.used.append((px, py, 60, 44))
+            zones["spawn:" + spot] = (int(px - 64), int(py - 48), int(px + 64), int(py + 48))
+            break
+    else:
+        raise CliError(f"{spot}: 게이트 곁에 적이 나올 자리가 없습니다. 구역의 r 을 키워 주세요.")
 
-    def spot(row):
-        if "at" in row:
-            if row["at"] not in spots:
-                raise CliError(f"'{row['at']}' 이라는 자리가 없습니다. 쓸 수 있는 자리: {', '.join(spots)}")
-            s = spots[row["at"]]
-            return s["x"] + row.get("dx", 0), s["y"] + row.get("dy", 0)
-        return row["x"], row["y"]
-    for name, row in extra.get("locations", {}).items():
-        x, y = spot(row)
-        w, h = row.get("size", [4, 4])
-        zones["extra:" + name] = (int((x - w / 2) * TILE), int((y - h / 2) * TILE),
-                                  int((x + w / 2) * TILE), int((y + h / 2) * TILE))
-    owners = {"enemy": design["players"]["enemy"], "neutral": NEUTRAL}
-    for row in extra.get("units", []):
-        x, y = spot(row)
-        u, who = unit_no.get(row["unit"]), owners.get(row.get("owner", "neutral"), row.get("owner"))
-        if u is None or not isinstance(who, int):
-            raise CliError(f"더할 유닛을 알 수 없습니다: {row}")
-        for _ in range(row.get("count", 1)):
-            if stats[str(u)]["staredit_group"] & 0x10 or stats[str(u)]["place_w"] > 1:
-                place_building(board, stats, u, who, x, y, 6, row.get("invincible", False))
-                continue
-            half = body_half(stats, u)
-            for step in range(400):                   # 가까운 곳부터 나선으로 찾는다
-                far, a = step * .5, step * 2.4
-                px, py = x * TILE + far * math.cos(a), y * TILE + far * math.sin(a)
-                if board.clear(px, py, half, half) and board.free(px, py, half, half):
-                    board.put(u, who, px, py, half, half, row.get("invincible", False))
+    def ring(unit, reach=2):
+        turn = board.rng.uniform(0, 2 * math.pi)
+        for step in range(144):
+            a, far = turn + step * math.pi / 12, (.62, .75, .5, .88, .98, .4)[step // 24]
+            try:
+                return place_building(board, stats, unit, owner, s["x"] + math.cos(a) * s["r"] * far * wide,
+                                      s["y"] + math.sin(a) * s["r"] * far, reach)
+            except CliError:
+                pass
+        raise CliError(f"{spot}: {stats[str(unit)]['name']} 을 놓을 자리가 없습니다. 구역을 넓히거나 건물을 줄여 주세요.")
+    fixed = [design["_no"][b] for b in z.get("buildings", [])]
+    towers = [u for r, n in z["guards"].items() for u in [design["enemies"][r]["unit"]] * n
+              if stats[str(u)]["staredit_group"] & 0x10]
+    pylons = []
+
+    def beside(u):
+        """파일런이 힘을 주는 자리(가로 6, 세로 4 타일 안)에 놓는다."""
+        for x, y in pylons:
+            for k in range(16):
+                a, near = k * math.pi / 8, 1 if k % 2 else .75
+                try:
+                    return place_building(board, stats, u, owner, x / 32 + 4.5 * near * math.cos(a),
+                                          y / 32 + 3 * near * math.sin(a), 1)
+                except CliError:
+                    pass
+        return None
+    # 자리를 많이 먹는 건물부터 놓는다.
+    for u in sorted([*fixed, *towers], key=lambda u: -math.prod(building_size(stats, u))):
+        if u not in bw.POWERED:
+            ring(u)
+            continue
+        while not beside(u):
+            if len(pylons) == 4:
+                raise CliError(f"{spot}: {stats[str(u)]['name']} 을 놓을 자리가 없습니다. 구역의 r 을 키우거나 건물을 줄여 주세요.")
+            pylons.append(ring(bw.PYLON))
+    for role, n in z["guards"].items():
+        u = design["enemies"][role]["unit"]
+        half = body_half(stats, u)
+        for _ in range(0 if stats[str(u)]["staredit_group"] & 0x10 else n):
+            for attempt in range(600):
+                a = board.rng.uniform(0, 2 * math.pi)
+                far = board.rng.uniform(.3, .8 if attempt < 300 else 1)
+                x = (s["x"] + math.cos(a) * far * s["r"] * wide) * TILE
+                y = (s["y"] + math.sin(a) * far * s["r"]) * TILE
+                if board.clear(x, y, half, half) and board.free(x, y, half, half):
+                    board.put(u, owner, x, y, half, half)
                     break
             else:
-                raise CliError(f"{row['unit']} 을 더 놓을 자리가 없습니다: ({x}, {y}) 근처")
+                raise CliError(f"{spot} 에 {role} 을 다 놓지 못했습니다. 구역을 넓히거나 수를 줄여 주세요.")
 
 
 # ---------------------------------------------------------------- 트리거
@@ -543,92 +569,88 @@ def say(text) -> list[str]:
             for t in ([text] if isinstance(text, str) else text)]
 
 
-def zone_names(design, theme) -> dict:
+def zone_names(design) -> dict:
     """로케이션 이름. 트리거는 이 이름으로 자리를 부른다."""
-    pl, out = theme["places"], {"all": theme["places"]["all"]}
-    for z in ("hall", "shop", "base", "rally"):
-        out[z] = pl[z]
-    out["door"] = pl["shop_door"]
-    for no, k in enumerate(design["lineages"], 1):
-        out["pick:" + k] = f"{pl['choice_pad']} {no}"
-    for s in design["shop"]:
-        out["shop:" + s["id"]] = theme["shop"][s["id"]]
-    for c in design["camps"]:
-        out[c["spot"]] = theme["camps"][c["spot"]]
-        out["flag:" + c["spot"]] = fill(pl["flag"], camp=theme["camps"][c["spot"]])
+    tx = design["text"]
+    pl = tx["places"]
+    out = {k: pl[k] for k in ("all", "yard", "hall", "home", "exit", "hero")}
+    for k in design["places"]["picks"]:
+        out["pick:" + k] = fill(pl["pick"], unit=tx["units"][design["_raw"][k]])
+    for p in range(1, design["players"]["humans"] + 1):
+        if design["players"]["humans"] > 1:
+            out[f"trade:{p}"] = fill(pl["trade"], n=p)
+    for z in design["zones"]:
+        out[z["spot"]] = tx["zones"][z["spot"]]
+        out["spawn:" + z["spot"]] = fill(pl["spawn"], zone=tx["zones"][z["spot"]])
     for n in design.get("extra", {}).get("locations", {}):
         out["extra:" + n] = n
     if len(set(out.values())) != len(out):
-        raise CliError("장소 이름이 겹칩니다. 테마의 camps 와 places 를 서로 다르게 적어 주세요.")
+        raise CliError("장소 이름이 겹칩니다. text.zones 와 text.places 를 서로 다르게 적어 주세요.")
     return out
 
 
-def threat(design, stats, camp) -> str | None:
-    """그 진영에서 가장 조심할 점. 유닛을 바꿔도 맞도록 이름이 아니라 능력치에서 고른다."""
-    most, role = max((n * (design["enemies"][r]["hp"] + design["enemies"][r]["shields"]), r)
-                     for r, n in camp["garrison"].items())
-    s, f = design["enemies"][role], balance.facts(stats, design["enemies"][role]["unit"])
-    if camp["garrison"][role] >= 12 and s["hp"] + s["shields"] <= 80:
-        return "horde"
-    if f["kind"] == 2:
-        return "flame"
-    if f["kind"] == 1:
-        return "shell"
-    return "armor" if s["armor"] >= 3 else None
+def counters(design, stats) -> dict:
+    """숫자 칸으로 쓸 유닛. 구역 시계는 그 구역의 적 플레이어 것을 쓴다."""
+    used = {s["unit"] for s in [*balance.roles(design).values(), *design["yard"]]} | {design["walker"]}
+    used |= {design["_no"][b] for z in design["zones"] for b in z.get("buildings", [])}
+    used |= {design["_no"].get(r["unit"]) for r in design.get("extra", {}).get("units", [])}
+    free = [stats[str(u)]["name"] for u in SPARE if u not in used]
+    out = {k: free.pop(0) for k in ("present", "alive", "step", "rest")}
+    for z in design["zones"]:
+        out["clock:" + z["spot"]] = free.pop(0)
+    out["spare"] = free
+    return out
 
 
-def scout(design, theme, stats, spot) -> list[str]:
-    """치기 전에 보여 줄 글: 누가 있고, 무엇을 주고, 무엇을 조심할지."""
-    camp = next(c for c in design["camps"] if c["spot"] == spot)
-    foes = sorted(camp["garrison"], key=lambda r: -camp["garrison"][r] * (
-        design["enemies"][r]["hp"] + design["enemies"][r]["shields"]))
-    if "boss" in foes:                             # 보스가 있으면 먼저 알린다
-        foes.sort(key=lambda r: r != "boss")
-    msg, words = theme["messages"], theme["words"]
-    out = [fill(msg["last" if spot == "fort" else "next"], camp=theme["camps"][spot], prize=prize(theme, camp),
-                foes=words["join"].join(unit_word(design, theme, stats, r) for r in foes))]
-    risk = threat(design, stats, camp)
-    return out + ([fill(msg["tip"], tip=theme["tips"][risk])] if risk and spot != "fort" else [])
+def ahead(design, spot) -> list[str]:
+    """그 구역을 깨면 갈 수 있게 되는 구역."""
+    order = [z["spot"] for z in design["zones"]]
+    near = [b if a == spot else a for a, b in (r["between"] for r in design["terrain"]["roads"]) if spot in (a, b)]
+    return [n for n in order if n in near and (spot == "home" or order.index(n) > order.index(spot))]
 
 
-def prize(theme, camp) -> str:
-    words, gift = theme["words"], camp["reward"]
-    parts = [fill(words[k], n=gift[k]) for k in ("ore", "medals") if gift.get(k)]
-    parts += [fill(words[t], n=n) for t, n in gift.get("units", {}).items()]
-    return words["join"].join(parts) or words["none"]
+def foe_words(design, stats, z) -> str:
+    seen = dict.fromkeys([*z["wave"], *z["guards"]])
+    size = lambda r: design["enemies"][r]["hp"] + design["enemies"][r]["shields"]
+    top = sorted(seen, key=lambda r: -size(r))[:4]
+    return design["text"]["words"]["join"].join(unit_word(design, stats, design["enemies"][r]["unit"]) for r in top)
 
 
-def expand(text, design, theme, stats) -> str:
+def expand(text, design, stats) -> str:
     """더 얹는 트리거의 `{{갈래:이름}}` 을 채운다. 이름이나 유닛을 바꿔도 트리거가 따라온다."""
-    Z, roles = zone_names(design, theme), role_table(design)
-    spots = {c["spot"]: i for i, c in enumerate(design["camps"], 1)}
-    picks = {k: i for i, k in enumerate(design["lineages"], 1)}
-    counter = design["counters"]["choice"]
-    raw = lambda role: stats[str(roles[role]["unit"])]["name"]
-    table = {
+    Z, table, cnt = zone_names(design), balance.roles(design), counters(design, stats)
+    spots = {z["spot"]: i for i, z in enumerate(design["zones"], 1)}
+    mine = design.setdefault("_mine", {})
+
+    def spare(key):
+        if key not in mine:
+            mine[key] = cnt["spare"][len(mine)]
+        return mine[key]
+    kinds = {
         "zone": {**{k.removeprefix("extra:"): v for k, v in Z.items()}, **Z}.get,
-        "unit": lambda k: raw(k) if k in roles else None,
-        "name": lambda k: unit_word(design, theme, stats, k) if k in roles else None,
-        "cleared": lambda k: f'Switch("Switch {spots[k]}", set)' if k in spots else None,
+        "unit": lambda k: stats[str(table[k]["unit"])]["name"] if k in table else None,
+        "name": lambda k: unit_word(design, stats, table[k]["unit"]) if k in table else None,
+        "broken": lambda k: f'Switch("Switch {spots[k]}", set)' if k in spots else None,
         "standing": lambda k: f'Switch("Switch {spots[k]}", not set)' if k in spots else None,
-        "picked": lambda k: f'Deaths("Current Player", "{counter}", Exactly, {picks[k]})' if k in picks else None,
+        "counter": spare,
     }
+    en = design["players"]["enemies"]
     words = {"humans": ",".join(f'"Player {p}"' for p in range(1, design["players"]["humans"] + 1)),
-             "enemy": f"Player {design['players']['enemy']}", "messenger": design["messenger"]}
+             "team": design["text"]["forces"][0], "enemy1": f"Player {en[0]}", "enemy2": f"Player {en[-1]}"}
 
     def put(m):
         kind, _, key = m.group(1).strip().partition(":")
-        got = words.get(kind) if not key else table.get(kind, lambda _: None)(key)
+        got = words.get(kind) if not key else kinds.get(kind, lambda _: None)(key)
         if got is None:
             raise CliError(f"더 얹는 트리거에 모르는 말이 있습니다: {m.group(0)}")
         return got
     return re.sub(r"\{\{([^{}]+)\}\}", put, text)
 
 
-def extra_triggers(design, theme, stats) -> list[str]:
+def extra_triggers(design, stats) -> list[str]:
     out = []
     for text in design.get("extra", {}).get("triggers", []):
-        body = re.sub(r"(?m)^\s*//.*$", "", expand(text, design, theme, stats))
+        body = re.sub(r"(?m)^\s*//.*$", "", expand(text, design, stats))
         blocks = [b.strip() for b in re.split(r"(?m)^(?=\s*Trigger\s*\()", body) if b.strip()]
         if not blocks or any(not b.startswith("Trigger") for b in blocks):
             raise CliError("더 얹는 트리거는 Trigger(...){ ... } 꼴로 적어 주세요.")
@@ -636,236 +658,146 @@ def extra_triggers(design, theme, stats) -> list[str]:
     return out
 
 
-def build_triggers(design, theme, stats) -> list[str]:
-    name = lambda n: stats[str(n)]["name"]
-    msg, rules, cnt = theme["messages"], design["rules"], design["counters"]
-    humans = [f"Player {p}" for p in range(1, design["players"]["humans"] + 1)]
-    foe, me = f"Player {design['players']['enemy']}", "Current Player"
-    herald = design["messenger"]
-    Z = zone_names(design, theme)
-    camps = design["camps"]
+def objectives(design) -> str:
+    return fill(design["text"]["objectives"], trade=design["rules"]["trade"], zones=len(design["zones"]))
+
+
+def build_triggers(design, stats) -> list[str]:
+    raw = lambda u: stats[str(u)]["name"]
+    word = lambda u: unit_word(design, stats, u)
+    tx, cnt, Z, zones = design["text"], counters(design, stats), zone_names(design), design["zones"]
+    msg, me, team = tx["messages"], "Current Player", tx["forces"][0]
+    n_max, enemies = design["players"]["humans"], design["players"]["enemies"]
+    humans = [f"Player {p}" for p in range(1, n_max + 1)]
+    boss, foes = f"Player {enemies[0]}", [f"Player {e}" for e in enemies]
     out = []
+    deaths = lambda who, key, how, n: f'Deaths("{who}", "{cnt[key]}", {how}, {n})'
+    mark = lambda who, key, how, n: f'Set Deaths("{who}", "{cnt[key]}", {how}, {n})'
+    bring = lambda who, unit, zone, how, n: f'Bring("{who}", "{unit}", "{Z[zone]}", {how}, {n})'
+    ore = lambda who, how, n: f'Set Resources("{who}", {how}, {n}, ore)'
+    beep = 'Play WAV("sound\\\\Misc\\\\Button.wav", 300)'
+    rate = design["exchange"]["ore"] / design["exchange"]["score"]
 
-    def deaths(who, key, cmp, n):
-        return f'Deaths("{who}", "{cnt[key]}", {cmp}, {n})'
-
-    def mark(who, key, mod, n):
-        return f'Set Deaths("{who}", "{cnt[key]}", {mod}, {n})'
-
-    def bring(who, unit, zone, cmp, n):
-        return f'Bring("{who}", "{unit}", "{Z[zone]}", {cmp}, {n})'
-
-    def beep(wav="Button"):
-        return f'Play WAV("sound\\\\Misc\\\\{wav}.wav", 300)'
-    done = {c["spot"]: f'Switch("Switch {i}", set)' for i, c in enumerate(camps, 1)}
-    undone = {c["spot"]: f'Switch("Switch {i}", not set)' for i, c in enumerate(camps, 1)}
-    lost = "Switch 20"
-    word = lambda role: unit_word(design, theme, stats, role)
-
-    # --- 사람: 시작
+    # --- 시작
+    first = ahead(design, "home")
     for p, h in enumerate(humans, 1):
         ties = [a for q, o in enumerate(humans, 1) if q != p
-                for a in (f'Set Alliance Status("{o}", Allied Victory)',
-                          f'Run AI Script("+Vi{q - 1}")')]
+                for a in (f'Set Alliance Status("{o}", Allied Victory)', f'Run AI Script("+Vi{q - 1}")')]
         out.append(trig(h, ["Always()"], [
-            f'Set Resources("{h}", Set To, 0, ore and gas)', mark(foe, "present", "Add", 1),
-            *ties, f'Set Mission Objectives("{lit(fill(theme["objectives"], **rules))}")',
+            f'Set Resources("{h}", Set To, 0, ore and gas)', ore(h, "Set To", design["start"]["ore"]),
+            mark(boss, "present", "Add", 1), *ties, f'Set Mission Objectives("{lit(objectives(design))}")',
             f'Center View("{Z["hall"]}")', *say(msg["welcome"])]))
-    # 들어와 있는 동안 맥박을 찍는다. 끊기면 적 쪽 트리거가 빈 자리로 본다.
-    out.append(trig(humans, ["Always()"], [
-        mark(me, "pulse", "Set To", 60),
-        f'Leader Board Kills("{lit(theme["leaderboard"])}", "Any unit")'], True))
+    for f in foes:
+        out.append(trig(f, ["Always()"], [
+            *[f'Set Alliance Status("{o}", Ally)' for o in foes if o != f],
+            *([mark(boss, "alive", "Set To", 6 * BEATS)] if f == boss else []),
+            *[mark(f, "clock:" + z["spot"], "Set To", round(z["every"] * BEATS / 2))
+              for z in zones if f"Player {z['enemy']}" == f]]))
+    out.append(trig(humans, ["Always()"], [f'Leader Board Points("{lit(tx["leaderboard"])}", Kills)'], True))
 
-    def switch_pad(on, no, last):
-        """다른 발판에서 바로 넘어왔으면 머문 박자를 처음부터 다시 센다."""
-        other = ([deaths(me, "pad", "At most", no - 1)],
-                 *([[deaths(me, "pad", "At least", no + 1)]] if no < last else []))
-        for cond in other:
-            out.append(trig(humans, [*on, *cond],
-                            [mark(me, "pad", "Set To", no), mark(me, "dwell", "Set To", 0)], True))
+    # --- 처음 유닛 고르기: 비콘에 올라가면 그 유닛으로 시작한다
+    for k in design["places"]["picks"]:
+        s = design["roster"][k]
+        out.append(trig(humans, [bring(me, raw(design["walker"]), "pick:" + k, "At least", 1)], [
+            f'Create Unit("{me}", "{raw(s["unit"])}", {int(s["pick"])}, "{Z["exit"]}")',
+            f'Remove Unit("{me}", "{raw(design["walker"])}")', f'Center View("{Z["exit"]}")',
+            *say([fill(t, unit=word(s["unit"]), zone=tx["zones"][first[0]]) for t in msg["chosen"]]),
+            *[f'Minimap Ping("{Z[z]}")' for z in first], beep]))
 
-    # --- 사람: 부대 고르기. 발판 위에 머문 박자를 세어 충분하면 정한다.
-    keys = list(design["lineages"])
-    out.append(trig(humans, [deaths(me, "choice", "Exactly", 0),
-                             *[bring(me, herald, "pick:" + k, "At most", 0) for k in keys]],
-                    [mark(me, "dwell", "Set To", 0)], True))
-    for no, k in enumerate(keys, 1):
-        line, own = design["lineages"][k], {t: word(f"{k}.{t}") for t in TIERS}
-        facts = {**own, "name": fill(theme["lineages"][k]["name"], **own), "start": line["start"],
-                 "pitch": fill(theme["lineages"][k]["pitch"], **own),
-                 "hero_medals": line["tiers"]["hero"].get("medals", 0)}
-        on = [deaths(me, "choice", "Exactly", 0), bring(me, herald, "pick:" + k, "At least", 1)]
-        switch_pad(on, no, len(keys))
-        out.append(trig(humans, on, [mark(me, "dwell", "Add", 1)], True))
-        out.append(trig(humans, [*on, deaths(me, "dwell", "Exactly", 1)],
-                        [*say([fill(t, **facts) for t in msg["offer"]]), beep()], True))
-        out.append(trig(humans, [*on, deaths(me, "dwell", "At least", rules["choose_beats"])], [
-            mark(me, "choice", "Set To", no), mark(me, "dwell", "Set To", 0),
-            f'Set Resources("{me}", Set To, {line["ore"]}, ore)',
-            f'Move Unit("{me}", "{herald}", All, "{Z["hall"]}", "{Z["door"]}")',
-            f'Create Unit("{me}", "{name(line["tiers"]["base"]["unit"])}", {line["start"]}, "{Z["base"]}")',
-            f'Center View("{Z["base"]}")', *say([fill(t, **facts) for t in msg["chosen"]]),
-            *say(scout(design, theme, stats, camps[0]["spot"])),
-            f'Minimap Ping("{Z[camps[0]["spot"]]}")', beep()]))
+    # --- 본진: 뽑은 유닛을 내보내고, 고치고, 점수를 돈으로 바꾼다
+    line = [s["unit"] for s in design["roster"].values()]
+    out.append(trig(humans, ["Always()"],
+                    [f'Move Unit("{me}", "{raw(u)}", All, "{Z["yard"]}", "{Z["exit"]}")' for u in line], True))
+    out.append(trig(humans, ["Always()"], [f'Modify Unit Hit Points("{me}", "Men", 100, 0, "{Z["home"]}")',
+                                           f'Modify Unit Shield Points("{me}", "Men", 100, 0, "{Z["home"]}")'], True))
+    back = bring(me, "Men", "home", "At least", 1)
+    score, coin = design["exchange"]["score"], design["exchange"]["ore"]
+    out.append(trig(humans, [back, f'Score("{me}", Kills, At least, {score})'], say(msg["cash"])))
+    for k in (100, 20, 4, 1):
+        out.append(trig(humans, [back, f'Score("{me}", Kills, At least, {score * k})'],
+                        [f'Set Score("{me}", Subtract, {score * k}, Kills)', ore(me, "Add", coin * k)], True))
 
-    # --- 사람: 모집. 발판에 서 있으면 박자마다 하나씩 산다.
-    picked = deaths(me, "choice", "At least", 1)
-    out.append(trig(humans, [picked, *[bring(me, herald, "shop:" + s["id"], "At most", 0) for s in design["shop"]]],
-                    [mark(me, "dwell", "Set To", 0)], True))
-    shop = design["shop"]
-    for no, item in enumerate(shop, 1):
-        # 고를 때 쓴 번호와 겹치지 않게 뒤를 잇는다.
-        here = [picked, bring(me, herald, "shop:" + item["id"], "At least", 1)]
-        switch_pad(here, len(keys) + no, len(keys) + len(shop))
-        out.append(trig(humans, here, [mark(me, "dwell", "Add", 1)], True))
-    beat, stop = rules["buy_beats"], 1000
-    ready = [deaths(me, "dwell", "At least", beat), deaths(me, "dwell", "At most", stop - 1)]
-    for item in shop:
-        at = bring(me, herald, "shop:" + item["id"], "At least", 1)
-        if item.get("heal"):
-            out.append(trig(humans, [picked, at, deaths(me, "dwell", "Exactly", 1)],
-                            say(fill(msg["price_heal"], price=item["price"])), True))
-            out.append(trig(humans, [picked, at, *ready,
-                                     f'Accumulate("{me}", At least, {item["price"]}, ore)'], [
-                mark(me, "dwell", "Set To", stop),      # 한 번 오를 때 한 번만
-                f'Set Resources("{me}", Subtract, {item["price"]}, ore)',
-                f'Modify Unit Hit Points("{me}", "Men", 100, 0, "{Z["all"]}")',
-                f'Modify Unit Shield Points("{me}", "Men", 100, 0, "{Z["all"]}")',
-                *say(msg["bought_heal"]), beep()], True))
-            continue
-        t = item["tier"]
-        for no, k in enumerate(keys, 1):
-            s = design["lineages"][k]["tiers"][t]
-            unit, pack = name(s["unit"]), s.get("pack", 1)
-            facts = {"unit": word(f"{k}.{t}"), "pack": pack, "price": s["price"],
-                     "cap": s["cap"], "medals": s.get("medals", 0)}
-            on = [deaths(me, "choice", "Exactly", no), at]
-            text = msg["price_medals"] if s.get("medals") else msg["price"]
-            out.append(trig(humans, [*on, deaths(me, "dwell", "Exactly", 1)],
-                            say(fill(text, **facts)), True))
-            full = f'Command("{me}", "{unit}", At least, {s["cap"] - pack + 1})'
-            crowd = bring(me, "Men", "rally", "At least", rules["rally_room"])
-            out.append(trig(humans, [*on, *ready, full], [mark(me, "dwell", "Set To", stop),
-                                                          *say(fill(msg["capped"], **facts))], True))
-            out.append(trig(humans, [*on, *ready, crowd], [mark(me, "dwell", "Set To", stop),
-                                                           *say(msg["crowded"])], True))
-            pay = [f'Accumulate("{me}", At least, {s["price"]}, ore)']
-            cost = [f'Set Resources("{me}", Subtract, {s["price"]}, ore)']
-            if s.get("medals"):
-                pay.append(f'Accumulate("{me}", At least, {s["medals"]}, gas)')
-                cost.append(f'Set Resources("{me}", Subtract, {s["medals"]}, gas)')
-            out.append(trig(humans, [*on, *ready, *pay], [
-                mark(me, "dwell", "Set To", 2), *cost,
-                f'Create Unit("{me}", "{unit}", {pack}, "{Z["rally"]}")',
-                *(say(fill(msg["bought_hero"], **facts)) if t == "hero" else []), beep()], True))
-    out.append(trig(humans, [picked, deaths(me, "dwell", "At least", beat),
-                             deaths(me, "dwell", "At most", stop - 1)],
-                    [mark(me, "dwell", "Set To", 2)], True))
+    # --- 영웅: 비콘에 유닛을 올리고 값을 내면 영웅으로 바뀐다. 한 번에 한 명만 가진다.
+    on = bring(me, "Men", "hero", "At least", 1)
+    out.append(trig(humans, [bring(me, "Men", "hero", "At most", 0)], [mark(me, "step", "Set To", 0)], True))
+    out.append(trig(humans, [on], [mark(me, "step", "Add", 1)], True))
+    price = [fill(msg["hero_line"], base=word(balance.roles(design)[h["from"]]["unit"]), hero=word(h["unit"]),
+                  price=h["price"]) for h in design["heroes"].values()]
+    out.append(trig(humans, [on, deaths(me, "step", "Exactly", 1)],
+                    say([*msg["hero_head"], *("\n".join(price[i:i + 4]) for i in range(0, len(price), 4))]), True))
+    owned = {k: f'Command("{me}", "{raw(h["unit"])}", Exactly, 0)' for k, h in design["heroes"].items()}
+    for k, h in design["heroes"].items():
+        base = raw(balance.roles(design)[h["from"]]["unit"])
+        out.append(trig(humans, [
+            bring(me, base, "hero", "At least", 1), deaths(me, "step", "At least", 2 * BEATS),
+            f'Accumulate("{me}", At least, {h["price"]}, ore)',
+            *[c for o, c in owned.items() if h["from"] != "hero." + o]], [
+            f'Remove Unit At Location("{me}", "{base}", 1, "{Z["hero"]}")', ore(me, "Subtract", h["price"]),
+            f'Create Unit("{me}", "{raw(h["unit"])}", 1, "{Z["exit"]}")', mark(me, "step", "Set To", 0),
+            *say(fill(msg["hero_made"], hero=word(h["unit"]))), beep], True))
 
-    # --- 적: 인원수만큼 수비대를 늘린다. 트리거 한 번에 끝난다.
-    for n in range(2, len(humans) + 1):
-        for c in camps:
-            less, more = balance.garrison(design, c, n - 1), balance.garrison(design, c, n)
-            add = [f'Create Unit("{foe}", "{name(design["enemies"][r]["unit"])}", {more[r] - less[r]}, '
-                   f'"{Z[c["spot"]]}")' for r in more if more[r] > less[r]]
-            if add:
-                out.append(trig(foe, ["Elapsed Time(At least, 3)",
-                                      deaths(foe, "present", "At least", n)], add))
-    # --- 적: 쓰러진 적의 값을 모두에게. 여럿이면 한 마리 값을 나눈다.
-    for role, s in design["enemies"].items():
-        if not s["bounty"]:
-            continue
-        for n in range(1, len(humans) + 1):
-            pay = balance.bounty(design, role, n)
-            out.append(trig(foe, [f'Deaths("{foe}", "{name(s["unit"])}", At least, 1)',
-                                  deaths(foe, "present", "Exactly", n)],
-                            [f'Set Deaths("{foe}", "{name(s["unit"])}", Subtract, 1)',
-                             *[f'Set Resources("{h}", Add, {pay}, ore)' for h in humans]], True))
-    # --- 적: 진영이 비면 상을 주고 집결지를 옮긴다.
-    for i, c in enumerate(camps, 1):
-        spot = c["spot"]
-        gift = [f'Set Resources("{h}", Add, {v}, {kind})' for h in humans
-                for v, kind in ((c["reward"].get("ore"), "ore"), (c["reward"].get("medals"), "gas"))
-                if v]
-        move = [] if spot == "fort" else [
-            f'Move Location("Player {NEUTRAL}", "{design["markers"]["rally"]}", "{Z["flag:" + spot]}", '
-            f'"{Z["rally"]}")']
-        out.append(trig(foe, ["Elapsed Time(At least, 10)", undone[spot],
-                              bring(foe, "Any unit", spot, "At most", 0)],
-                        [f'Set Switch("Switch {i}", set)', *gift, *move]))
-        near = [b if a == spot else a for a, b in (r["between"] for r in design["terrain"]["roads"])
-                if spot in (a, b)]
-        order = [x["spot"] for x in camps]
-        ahead = [n for n in near if n in order and order.index(n) > i - 1 and spot != "fort"]
-        facts = {"camp": theme["camps"][spot], "prize": prize(theme, c)}
-        words = [msg["fort_down"]] if spot == "fort" else msg["cleared"]
-        out.append(trig(humans, [done[spot]], [
-            *say([fill(t, **facts) for t in words]), beep(),
-            *[a for n in ahead for a in say(scout(design, theme, stats, n))],
-            *[f'Minimap Ping("{Z[a]}")' for a in ahead]]))
-        for no, k in enumerate(keys, 1):          # 유닛 보상은 고른 부대에 맞춰 준다
-            free = [f'Create Unit("{me}", "{name(design["lineages"][k]["tiers"][t]["unit"])}", {n}, '
-                    f'"{Z["rally"]}")' for t, n in c["reward"].get("units", {}).items()]
-            if free:
-                out.append(trig(humans, [done[spot], deaths(me, "choice", "Exactly", no)], free))
-        out.append(trig(foe, [done[spot], bring(foe, "Any unit", spot, "At most", 0)],
-                        [a for h in humans for a in (
-                            f'Modify Unit Hit Points("{h}", "Men", 100, 0, "{Z[spot]}")',
-                            f'Modify Unit Shield Points("{h}", "Men", 100, 0, "{Z[spot]}")')], True))
-    out.append(trig(foe, [bring(foe, "Any unit", "base", "At most", 0)],
-                    [a for h in humans for a in (
-                        f'Modify Unit Hit Points("{h}", "Men", 100, 0, "{Z["base"]}")',
-                        f'Modify Unit Shield Points("{h}", "Men", 100, 0, "{Z["base"]}")')], True))
+    # --- 돈 보내기
+    out.append(trig(humans, [deaths(me, "rest", "At least", 1)], [mark(me, "rest", "Subtract", 1)], True))
+    have = raw(design["yard"][0]["unit"])
+    give = design["rules"]["trade"]
+    for p, h in enumerate(humans, 1):
+        others = [o for o in humans if o != h]
+        if others:
+            out.append(trig(others, [bring(me, "Men", f"trade:{p}", "At least", 1), deaths(me, "rest", "Exactly", 0),
+                                     f'Accumulate("{me}", At least, {give}, ore)', f'Command("{h}", "{have}", At least, 1)'],
+                            [ore(me, "Subtract", give), ore(h, "Add", give), mark(me, "rest", "Set To", 4 * BEATS),
+                             *say(fill(msg["sent"], n=p, ore=give)), beep], True))
 
-    # --- 승리: 진영 아홉 곳이 비고 적이 하나도 없을 때
-    every = list(done.values())
-    out.append(trig(foe, [*every, f'Command("{foe}", "Any unit", At least, 1)'],
-                    [f'Order("{foe}", "Men", "{Z["all"]}", "{Z["rally"]}", attack)']))
-    out.append(trig(humans, [*every, f'Command("{foe}", "Any unit", At least, 1)'],
-                    say(msg["stragglers"])))
-    out.append(trig(humans, [*every, f'Command("{foe}", "Any unit", At most, 0)'],
+    # --- 구역: 사람이 들어와 있고 게이트가 서 있으면 적이 계속 나와 본진으로 온다
+    for i, z in enumerate(zones, 1):
+        spot, f, gate = z["spot"], f"Player {z['enemy']}", raw(design["gates"][z["gate"]]["unit"])
+        clock, beats = "clock:" + spot, round(z["every"] * BEATS)
+        here, up = bring(team, "Men", spot, "At least", 1), bring(f, gate, spot, "At least", 1)
+        out.append(trig(f, [here, up, deaths(f, clock, "At most", beats)], [mark(f, clock, "Add", 1)], True))
+        for n in range(1, n_max + 1):
+            comes = balance.wave(design, z, n)
+            out.append(trig(f, [here, up, deaths(f, clock, "At least", beats), deaths(boss, "present", "Exactly", n),
+                                bring(f, "Men", spot, "At most", z["limit"] + sum(z["guards"].values()))], [
+                mark(f, clock, "Set To", 0),
+                *[f'Create Unit("{f}", "{raw(design["enemies"][r]["unit"])}", {c}, "{Z["spawn:" + spot]}")'
+                  for r, c in comes.items()],
+                f'Order("{f}", "Men", "{Z["spawn:" + spot]}", "{Z["home"]}", attack)'], True))
+        out.append(trig(f, ["Elapsed Time(At least, 10)", f'Switch("Switch {i}", not set)',
+                            bring(f, gate, spot, "Exactly", 0)],
+                        [f'Set Switch("Switch {i}", set)',
+                         *[f'Set Score("{h}", Add, {z["reward"]}, Kills)' for h in humans if z["reward"]]]))
+        nxt = ahead(design, spot)
+        told = msg["gate_down"] if z["reward"] else msg["gate_down_last"]
+        out.append(trig(humans, [f'Switch("Switch {i}", set)'], [
+            *say([fill(t, zone=tx["zones"][spot], ore=round(z["reward"] * rate)) for t in told]),
+            *[a for s in nxt for a in say(fill(msg["next"], zone=tx["zones"][s], foes=foe_words(
+                design, stats, next(x for x in zones if x["spot"] == s))))],
+            *[f'Minimap Ping("{Z[s]}")' for s in nxt], beep]))
+    out.append(trig(humans, [bring(me, "Men", first[0], "At least", 1)], say(msg["farm"])))
+
+    # --- 승리와 패배
+    every = [f'Switch("Switch {i}", set)' for i in range(1, len(zones) + 1)]
+    out.append(trig(humans, every, say(msg["sweep"])))
+    out.append(trig(humans, ["Elapsed Time(At least, 10)", *[f'Command("{f}", "Any unit", Exactly, 0)' for f in foes]],
                     [*say(msg["victory"]), "Victory()"]))
-
-    # --- 패배: 모두 병력이 없고 기본 병사 한 번 값도 없는 채로 잠시 지났을 때
-    for h in humans:
-        out.append(trig(foe, [deaths(h, "pulse", "At least", 1)],
-                        [mark(h, "pulse", "Subtract", 1), mark(h, "broke", "Set To", 0)], True))
-        out.append(trig(foe, ["Elapsed Time(At least, 10)", deaths(h, "pulse", "At most", 0)],
-                        [mark(h, "broke", "Set To", 1), f'Remove Unit("{h}", "Any unit")'], True))
-        for no, k in enumerate(keys, 1):
-            tiers = design["lineages"][k]["tiers"]
-            out.append(trig(foe, [deaths(h, "choice", "Exactly", no),
-                                  *[f'Command("{h}", "{name(tiers[t]["unit"])}", At most, 0)' for t in TIERS],
-                                  f'Accumulate("{h}", At most, {tiers["base"]["price"] - 1}, ore)'],
-                            [mark(h, "broke", "Set To", 1)], True))
-    out.append(trig(foe, ["Always()"], [mark(foe, "doom", "Add", 1)], True))
-    for h in humans:
-        out.append(trig(foe, [deaths(h, "broke", "Exactly", 0)],
-                        [mark(foe, "doom", "Set To", 0)], True))
-    out.append(trig(foe, [deaths(foe, "doom", "At least", 48)], [f'Set Switch("{lost}", set)']))
-    out.append(trig(humans, [f'Switch("{lost}", set)'], [*say(msg["defeat"]), "Defeat()"]))
-    out += extra_triggers(design, theme, stats)
+    # 우리 편 유닛이 하나라도 있으면(깨어나는 중인 알도) 살아 있는 것이다. 6초 동안 없으면 진다.
+    # 사람 쪽에서 세므로 빈자리에 남은 시민은 안 센다.
+    out.append(trig(boss, [deaths(boss, "alive", "At least", 1)], [mark(boss, "alive", "Subtract", 1)], True))
+    body = [*line, *[h["unit"] for h in design["heroes"].values()], design["walker"],
+            *(bw.EGGS if design["players"]["race"] == "zerg" else ())]
+    for u in dict.fromkeys(body):
+        out.append(trig(humans, [f'Command("{me}", "{raw(u)}", At least, 1)'],
+                        [mark(boss, "alive", "Set To", 6 * BEATS)], True))
+    out.append(trig(boss, ["Elapsed Time(At least, 10)", deaths(boss, "alive", "Exactly", 0)],
+                    [f'Set Switch("Switch {LOST}", set)']))
+    out.append(trig(humans, [f'Switch("Switch {LOST}", set)'], [*say(msg["defeat"]), "Defeat()"]))
+    out += extra_triggers(design, stats)
     # 기다리는 동작이 든 트리거는 적 쪽에만, 맨 뒤에 둔다.
-    out += scmap.hyper_triggers(foe)
+    out += scmap.hyper_triggers(boss)
     return out
 
 
 # ------------------------------------------------------------------ 조립
-
-def rename_units(cli, design, theme, stats, unit_no):
-    pl, mk = theme["places"], design["markers"]
-    names = {unit_no[design["messenger"]]: theme["messenger"],
-             unit_no[mk["choice_pad"]]: pl["choice_pad"], unit_no[mk["rally"]]: pl["rally_flag"]}
-    for s in design["shop"]:
-        for u in (s.get("pad", "Zerg Flag Beacon"), s.get("show", "Uraj Crystal")):
-            if unit_no[u] in names:
-                raise CliError(f"상점 '{s['id']}' 의 발판이나 표지({u})를 다른 곳에서 이미 씁니다.")
-            names[unit_no[u]] = theme["shop"][s["id"]]
-    names.update({s["unit"]: unit_word(design, theme, stats, r) for r, s in role_table(design).items()})
-    names.update({s["unit"]: theme["cores"][r] for r, s in design["cores"].items()})
-    for u, n in names.items():
-        cli.edit("unitdef", "set", cli.path, str(u), "--name", n)
-
 
 def repack(cli, change):
     """CHK 를 꺼내 `change(섹션목록)` 으로 고치고 다시 싼다."""
@@ -885,14 +817,19 @@ def repack(cli, change):
                 os.unlink(p)
 
 
-def build(out: str, design: dict, theme: dict, install: str | None = None, quiet=False) -> dict:
-    """맵을 만든다. 끝까지 성공했을 때만 `out` 을 바꾼다.
-
-    유닛이나 씨앗을 거절할 때 만들다 만 맵이 남거나 옛 맵이 지워지면 안 된다.
-    """
+def build(out: str, design: dict, stats: dict, install=None, quiet=False, check=True) -> dict:
+    """맵을 만든다. 설계 검사를 통과하고 끝까지 성공했을 때만 `out` 을 바꾼다."""
+    import quality
+    design["_raw"] = {k: stats[str(s["unit"])]["name"] for k, s in design["roster"].items()}
+    faults, fit = quality.design_faults(design, stats), False
+    if not faults and check:
+        fit = True
+        faults = quality.play_faults(design, stats, None if quiet else print)
+    if faults:
+        raise CliError("설계가 기준에 못 미쳐 맵을 만들지 않았습니다.\n  - " + "\n  - ".join(faults) + (
+            "\n\n수치만 어긋났으면 python3 tune.py 설계.json 새설계.json 이 맞춰 줍니다." if fit else ""))
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out))) as box:
-        got = _build(os.path.join(box, "map" + (os.path.splitext(out)[1] or ".scx")),
-                     design, theme, install, quiet)
+        got = _build(os.path.join(box, "map" + (os.path.splitext(out)[1] or ".scx")), design, stats, install, quiet)
         os.replace(got["cli"].path, out)
     got["cli"].path = out
     if not quiet:
@@ -900,137 +837,109 @@ def build(out: str, design: dict, theme: dict, install: str | None = None, quiet
     return got
 
 
-def _build(out: str, design: dict, theme: dict, install: str | None, quiet: bool) -> dict:
+def _build(out, design, stats, install, quiet) -> dict:
     tell = (lambda *a: None) if quiet else print
-    w, h = design["map"]["width"], design["map"]["height"]
-    players, ts = design["players"], design["map"]["tileset"]
-    cli = scmap.new_map(out, w, h, ts, terrain=design["terrain"]["kinds"]["base"],
-                        melee=False, install=install)
-    stats = json.loads(cli.run("unit-stats", cli.install, "--json"))
-    unit_no = {}
-    for k, row in stats.items():
-        unit_no.setdefault(row["name"], int(k))
-    check_lists(design, theme)
-    before = {k: line["tiers"]["base"]["unit"] for k, line in design["lineages"].items()}
-    for line in cast_units(design, stats, theme.get("units") or {}):
+    w, h, ts = design["map"]["width"], design["map"]["height"], design["map"]["tileset"]
+    tx, pl = design["text"], design["players"]
+    for line in design["_notes"]:
         tell("  유닛 바꿈", line)
-    for k, line in design["lineages"].items():
-        # 기본 유닛이 바뀌면 예시 설명이 틀린 말이 된다. 새로 써 주지 않았으면 무난한 글로 바꾼다.
-        if line["tiers"]["base"]["unit"] != before[k] and k not in design.get("own_pitch", ()):
-            theme["lineages"][k]["pitch"] = theme["plain_pitch"]
-
-    terrain.paint(cli, design)
-    terrain.settle_variants(cli, design)
-    spots = design["terrain"]["clearings"]
-    keep = [(s["x"] - 3, s["y"] - 4, 7, 10) for n, s in spots.items() if n not in ("hall", "shop")]
-    keep += [(x - 3, y - 5, 6, 7) for x, y in
-             terrain.pad_spots(design, "choice_row", len(design["lineages"]))
-             + terrain.pad_spots(design, "shop_row", len(design["shop"]))]
-    decor = terrain.decorate(cli, design, keep)
-    faults = terrain.route_faults(scmap.walk_grid(cli, ts, 0, 0, w, h), design)
-    if faults:
-        raise CliError("지형의 길이 설계와 다릅니다. terrain.seed 를 바꿔 보세요: " + "; ".join(faults[:4]))
+    # 같은 설계라도 가장자리 모양에 따라 샐 수 있다. 새는 자리만 고쳐 다시 그린다.
+    faults, decor = [], 0
+    for turn in range(TRIES):
+        if os.path.exists(out):
+            os.unlink(out)
+        cli = scmap.new_map(out, w, h, ts, terrain=design["terrain"]["kinds"]["base"], melee=False, install=install)
+        terrain.paint(cli, design)
+        terrain.settle_variants(cli, design)
+        for last in (False, True):
+            grid = scmap.walk_grid(cli, ts, 0, 0, w, h)
+            faults = terrain.route_faults(grid, design)
+            if faults or last:
+                break
+            decor = terrain.decorate(cli, design, terrain.keep_clear(design))
+        if not faults:
+            break
+        terrain.mend(grid, design, faults)
+    else:
+        raise CliError(f"지형을 {TRIES}번 고쳐 그려도 길이 설계와 다릅니다. 샛길이면 그 두 자리나 길을 더 떼어 놓고, "
+                       "끊겼으면 half 를 키우거나 길을 덜 꺾으세요. terrain.seed 를 바꿔도 됩니다.\n  - "
+                       + "\n  - ".join(terrain.fault_words(faults)[:4]))
     cli._tile_grid = None
-    tell(f"  지형 {w}x{h}, 장식 {decor}개, 길 검사 통과")
+    tell(f"  지형 {w}x{h}, 장식 {decor}개, 길 검사 통과({turn}번 고침)")
 
-    scmap.setup_usemap_players(cli, players["humans"], [players["enemy"]],
-                               race=players["human_race"], computer_race=players["enemy_race"])
-    for i, n in enumerate(theme["forces"], 1):
-        cli.edit("force", "set", out, str(i), "--name", n)
-    for i in (3, 4):
-        cli.edit("force", "set", out, str(i), "--name", " ")
-    cli.set_map_name(theme["title"], theme["description"])
+    scmap.setup_usemap_players(cli, pl["humans"], pl["enemies"], race=pl["race"], computer_race=pl["enemy_races"][0])
+    for e, race in zip(pl["enemies"], pl["enemy_races"]):
+        cli.edit("player", "set", out, str(e), "--race", race, "--slot", "computer", "--force", "2")
+    for i in range(1, 5):
+        cli.edit("force", "set", out, str(i), "--name", tx["forces"][i - 1] if i <= 2 else " ")
+    cli.set_map_name(tx["title"], tx["description"])
 
-    board, zones = furnish(cli, design, stats, unit_no)
-    names = zone_names(design, theme)
+    board, zones = furnish(cli, design, stats)
+    names = zone_names(design)
     for z, (l, t, r, b) in zones.items():
         cli.edit("location", "add", out, str(l), str(t), str(r), str(b), "--name", names[z])
 
     def change(sections):
         for sec in sections:
             if bytes(sec[0]) == b"UNIT":
-                sec[1] = bytearray(b"".join(
-                    unit_record(i, x, y, u, o, stats[str(u)], inv)
-                    for i, (u, o, x, y, inv) in enumerate(board.items, 1)))
+                rows = []
+                for i, (u, o, x, y, inv, *more) in enumerate(board.items, 1):
+                    row = bytearray(unit_record(i, x, y, u, o, stats[str(u)], inv))
+                    if more:
+                        row[17] = more[0]             # 체력 %
+                    rows.append(bytes(row))
+                sec[1] = bytearray(b"".join(rows))
         write_stats(sections, design, stats)
     repack(cli, change)
-    rename_units(cli, design, theme, stats, unit_no)
-    blocks = build_triggers(design, theme, stats)
+    used = {s["unit"] for s in balance.roles(design).values()} | {design["walker"]}
+    for u in sorted(used):
+        cli.edit("unitdef", "set", cli.path, str(u), "--name", unit_word(design, stats, u))
+    for key, name in (("pick", tx["places"]["pick_pad"]), ("hero", tx["places"]["hero"]),
+                      ("trade", tx["places"]["trade_pad"])):
+        cli.edit("unitdef", "set", cli.path, str(design["markers"][key]), "--name", name)
+    blocks = build_triggers(design, stats)
     cli.apply_triggers(scmap.TRIGGER_SEP.join(blocks))
-    cli.apply_briefing(scmap.briefing_text(
-        [lit(t) for t in theme["briefing"]], lit(fill(theme["objectives"], **design["rules"])),
-        hold_ms=8000))
+    cli.apply_briefing(scmap.briefing_text([lit(t) for t in tx["briefing"]], lit(objectives(design)), hold_ms=8000))
     tell(f"  유닛 {len(board.items)}, 로케이션 {len(zones) + 1}, 트리거 {len(blocks)}")
     return {"cli": cli, "board": board, "zones": zones, "triggers": blocks, "stats": stats}
 
 
-def load(name: str) -> dict:
-    with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
-        return json.load(f)
-
-
-def prepare(theme_path=None, units=(), players=None, seed=None, enemy_hp=None,
-            extras=(), trigger_files=()):
-    design, theme = load("design.json"), load("theme.json")
-    own = {}
-    for path in extras:
-        with open(path, encoding="utf-8") as f:
-            design, theme = add_extra(design, theme, json.load(f))
-    if theme_path:
-        with open(theme_path, encoding="utf-8") as f:
-            own = json.load(f)
-        theme = merge(theme, own)
-    for path in trigger_files:
-        with open(path, encoding="utf-8") as f:
-            design, theme = add_extra(design, theme, {"triggers": [f.read()]})
-    design["own_pitch"] = [k for k, v in own.get("lineages", {}).items() if "pitch" in v]
-    theme["units"] = dict(theme.get("units") or {})
-    for pair in units:
-        role, _, unit = pair.partition("=")
-        if not unit:
-            raise CliError("--unit 은 역할=유닛 꼴로 적습니다. 예: --unit foot.base=\"Terran SCV\"")
-        theme["units"][role.strip()] = unit.strip()
-    if players is not None:
-        if not 1 <= players <= 4:
-            raise CliError("인원은 1~4명입니다.")
-        design["players"]["humans"] = players
-    if seed is not None:
-        design["terrain"]["seed"] = seed
-    if enemy_hp is not None:
-        if not 20 <= enemy_hp <= 400:
-            raise CliError("적 체력은 20~400% 사이로 적어 주세요.")
-        design["rules"]["enemy_hp_percent"] = enemy_hp
-    return design, theme
-
-
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="부대 하나를 골라 키우는 1~4인 협동 유즈맵")
-    ap.add_argument("out")
-    ap.add_argument("--theme", help="바꿀 글과 유닛만 적은 JSON. 안 적은 것은 data/theme.json 을 쓴다")
-    ap.add_argument("--extra", action="append", default=[], metavar="JSON",
-                    help="골격에 더 얹을 것: 부대, 진영, 상점 물건, 로케이션, 유닛, 트리거 (NOTES.md '더 얹을 때')")
-    ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일",
-                    help="레시피 트리거 뒤에 붙일 트리거 글")
-    ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛")
-    ap.add_argument("--players", type=int, help="사람 자리 수 (1~4, 기본 4)")
-    ap.add_argument("--enemy-hp", type=int, help="적 체력 %% (기본 100). 낮추면 쉬워진다")
-    ap.add_argument("--seed", type=int, help="지형 씨앗. 길이 끊기는 씨앗은 거절한다")
-    ap.add_argument("--install")
-    ap.add_argument("--force", action="store_true", help="있는 파일을 덮어쓴다")
+    ap = argparse.ArgumentParser(description="골라 키우기의 골격. 설계 파일을 받아 맵을 만든다")
+    ap.add_argument("out", nargs="?")
+    ap.add_argument("--design", help="맵 하나의 설계(JSON)")
+    ap.add_argument("--check", action="store_true", help="맵은 만들지 않고 설계만 잰다")
+    ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛=보일이름",
+                    help="역할은 roster·enemies 의 이름, 영웅은 hero.이름, 게이트는 gate.이름")
+    ap.add_argument("--players", type=int, help="사람 수 1~5")
+    ap.add_argument("--seed", type=int, help="지형 가장자리와 장식, 적 자리를 바꾼다. 구도는 설계에서 바꾼다")
+    ap.add_argument("--extra", action="append", default=[], metavar="JSON", help="설계 위에 더 얹을 것")
+    ap.add_argument("--extra-triggers", action="append", default=[], metavar="TXT", help="더 얹을 트리거")
+    ap.add_argument("--install", help="StarCraft 폴더. 없으면 SC_INSTALL")
+    ap.add_argument("--force", action="store_true", help="이미 있는 파일을 덮어쓴다")
     a = ap.parse_args(argv)
-    if os.path.exists(a.out) and not a.force:
-        ap.error("이미 있는 파일입니다 (--force 로 덮어쓰기)")
-    design, theme = prepare(a.theme, a.unit, a.players, a.seed, a.enemy_hp,
-                            a.extra, a.extra_triggers)
-    if not a.theme:
-        print("  알림: 예시 글을 그대로 씁니다. 맵을 새로 만들 때는 --theme 으로 글을 새로 써 주세요.")
-    build(a.out, design, theme, a.install)
+    if not a.design or not (a.out or a.check):
+        print(TODO, file=sys.stderr)
+        return 2
+    if a.out and os.path.exists(a.out) and not a.force and not a.check:
+        print(f"이미 있습니다: {a.out}  덮어쓰려면 --force", file=sys.stderr)
+        return 1
+    try:
+        stats = load_stats(a.install)
+        design = prepare(a.design, stats, a.extra, a.extra_triggers, a.unit, a.seed, a.players)
+        if a.check:
+            import quality
+            design["_raw"] = {k: stats[str(s["unit"])]["name"] for k, s in design["roster"].items()}
+            faults = quality.design_faults(design, stats) or quality.play_faults(design, stats, print)
+            print("\n".join(["고칠 것:", *("  - " + f for f in faults),
+                             "수치만 어긋났으면 python3 tune.py 설계.json 새설계.json 이 맞춰 줍니다."]) if faults else "설계 검사 통과")
+            return 1 if faults else 0
+        build(a.out, design, stats, a.install)
+    except CliError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        return 1
     return 0
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except CliError as e:
-        print(f"오류: {e}", file=sys.stderr)
-        sys.exit(1)
+    sys.exit(main())

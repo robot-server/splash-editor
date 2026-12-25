@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""난이도와 고민거리를 숫자로 본다: 설계 수치로 한 판을 끝까지 싸워 보는 모의기.
+"""설계를 게임 없이 끝까지 굴려 보는 모의기.
 
-    python3 balance.py                          # 혼자, 돈 쓰는 법마다
-    python3 balance.py --players 3 --style think --runs 6
+    python3 balance.py 설계.json                 # 혼자, 고른 유닛과 돈 쓰는 법마다
+    python3 balance.py 설계.json --players 3
 
-게임을 돌리는 것이 아니다. 사거리, 공격 간격, 덩치, 공격 형태는 설치본의
-units.dat 에서, 체력, 방어, 피해, 가격은 design.json 에서 읽어 네 프레임
-간격으로 평면 위에서 싸운다. 모의 플레이어는 누구나 **어택땅만 한다**. 다른 것은
-어느 길로 가고 무엇을 사느냐뿐이다. 다음 적을 보고 고르는 쪽(think)은 이기고,
-한 가지만 하거나 아무거나 사는 쪽은 지기 쉬워야 고민할 것이 있는 맵이다.
+원본의 돈 버는 고리를 그대로 옮겼다: 구역에 들어가면 게이트에서 적이 계속 나온다 → 잡아서
+킬 점수를 모은다 → 본진에 돌아가 돈으로 바꾸고 회복한다 → 유닛, 업그레이드, 영웅을 산다 →
+게이트를 부술 만큼 세지면 부수고 다음 구역으로 간다. 싸움은 반 초 간격으로 무리끼리 셈한다.
+사거리, 덩치, 공격 간격은 units.dat, 체력과 피해는 설계에서 읽는다. 조종은 넣지 않았다.
 """
 from __future__ import annotations
 
@@ -16,371 +15,451 @@ import argparse
 import json
 import math
 import os
-import random
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FRAMES = 4                       # 한 걸음의 프레임 수
+import bw
+
 FPS = 1000 / 42                  # Fastest 한 프레임은 42ms
+STEP = .5                        # 한 걸음(초)
+CAP = 150 * 60                   # 이보다 길어지면 못 깬 것으로 친다
+PULL = 9                         # 한꺼번에 덤비는 수비대의 수
+SCALE = {0: (0, 0, 0, 0), 1: (0, .5, .75, 1), 2: (0, 1, .5, .25), 3: (0, 1, 1, 1), 4: (0, 1, 1, 1)}
+DOUBLE = {65, 77}                # 한 번 휘두를 때 두 번 때린다(그림 스크립트)
+# 걷는 속도(픽셀/프레임). units.dat 에는 비어 있어 널리 알려진 값을 적는다. 없으면 4.5.
+WALK = {37: 5.5, 38: 3.7, 39: 5.1, 43: 6.7, 44: 2.5, 45: 6.7, 46: 4, 65: 4, 66: 5, 67: 3.2, 68: 4.9, 70: 5}
 
-# units.dat 의 속도 칸은 걸어 다니는 유닛에게 비어 있다(그림 스크립트가
-# 정한다). 널리 알려진 값(픽셀/프레임)을 적는다. 표에 없으면 4.
-WALK = {0: 4, 1: 4, 20: 4, 16: 4, 65: 4, 77: 6, 68: 4.9, 76: 4.9, 37: 5.5,
-        54: 8.2, 39: 5.1, 48: 7.7, 51: 4, 2: 6.4, 19: 6.4, 5: 4, 23: 4,
-        3: 4.6, 17: 4.6, 32: 4, 10: 4, 66: 5, 78: 5, 38: 3.7, 53: 5.5,
-        104: 4, 100: 4, 99: 4}
-# 한 번 휘두를 때 두 번 때리는 근접 유닛(그림 스크립트).
-DOUBLE = {65, 77}
-SCALE = {0: (0, 0, 0, 0), 1: (0, .5, .75, 1), 2: (0, 1, .5, .25),
-         3: (0, 1, 1, 1), 4: (0, 1, 1, 1)}
-
-
-def facts(stats: dict, unit: int) -> dict:
-    """그 유닛이 땅을 때릴 때 쓰는 값. 포탑이 따로면 포탑의 무기를 읽는다."""
-    row = stats[str(unit)]
-    gun = row
-    if row["ground_weapon"] == 130 and row["subunit1"] not in (0, 228):
-        gun = stats[str(row["subunit1"])]
-    return {"size": row["size"], "speed": WALK.get(unit, 4) if row["speed"] != 0 else 0,
-            "weapon": gun["ground_weapon"], "range": gun["ground_range"],
-            "cooldown": gun["ground_cooldown"], "kind": gun["ground_dmg_type"],
-            "splash": (gun["splash_inner"], gun["splash_medium"], gun["splash_outer"]),
-            "hits": 2 if unit in DOUBLE else max(1, gun["ground_dmg_factor"])}
-
-
-class Body:
-    __slots__ = ("role", "side", "x", "y", "hp", "sh", "hp0", "sh0", "armor", "damage",
-                 "f", "wait", "melee", "target", "owner", "value")
-
-    def __init__(self, role, side, spec, f, x, y, owner=0, value=0, hp_scale=1.0):
-        self.role, self.side, self.x, self.y = role, side, x, y
-        self.hp = self.hp0 = spec["hp"] * hp_scale
-        self.sh = self.sh0 = spec["shields"] * hp_scale
-        self.armor, self.damage, self.f = spec["armor"], spec.get("damage", 0), f
-        self.wait, self.target, self.owner, self.value = 0, None, owner, value
-        self.melee = f["range"] < 40
-
-
-def hurt(b: Body, amount: float, kind: int):
-    left = amount
-    if b.sh > 0:
-        took = min(b.sh, left)
-        b.sh -= took
-        left -= took
-    if left > 0:
-        b.hp -= max(.5, (left - b.armor) * SCALE[kind][b.f["size"]])
-
-
-def fight(ours: list[Body], theirs: list[Body], rng, limit=2400):
-    """한쪽이 다 쓰러질 때까지. 걸린 초를 돌려준다. 목록은 산 것만 남는다."""
-    step = 0
-    while ours and theirs and step < limit:
-        step += 1
-        crowd: dict[int, int] = {}
-        everyone = ours + theirs
-        rng.shuffle(everyone)
-        for b in everyone:
-            if b.hp <= 0:
-                continue
-            foes = theirs if b.side == 0 else ours
-            t = b.target
-            if t is None or t.hp <= 0 or (step + id(b) // 64) % 6 == 0:
-                best, t = 1e18, None
-                for o in foes:
-                    if o.hp <= 0:
-                        continue
-                    d = (o.x - b.x) ** 2 + (o.y - b.y) ** 2
-                    if not o.damage:
-                        d += 4e6                    # 건물은 맨 나중에
-                    if b.melee and crowd.get(id(o), 0) >= (6 if o.f["size"] < 3 else 9):
-                        d += 2e5                    # 둘러싸인 적은 자리가 없다
-                    if d < best:
-                        best, t = d, o
-                b.target = t
-            if b.wait > 0:
-                b.wait -= FRAMES
-            if t is None:
-                continue
-            dx, dy = t.x - b.x, t.y - b.y
-            dist = math.hypot(dx, dy)
-            reach = b.f["range"] + (24 if t.f["size"] < 3 else 34)
-            if not b.damage:
-                continue
-            if b.melee:
-                crowd[id(t)] = crowd.get(id(t), 0) + 1
-            if dist <= reach:
-                if b.wait <= 0:
-                    b.wait += b.f["cooldown"]
-                    for _ in range(b.f["hits"]):
-                        hurt(t, b.damage, b.f["kind"])
-                    inner, mid, outer = b.f["splash"]
-                    if outer:
-                        for o in foes:
-                            if o is t or o.hp <= 0:
-                                continue
-                            d = math.hypot(o.x - t.x, o.y - t.y) - 10
-                            if d <= outer:
-                                part = 1 if d <= inner else .5 if d <= mid else .25
-                                hurt(o, b.damage * part, b.f["kind"])
-            elif b.f["speed"] and dist > 0:
-                go = min(b.f["speed"] * FRAMES, dist - reach + 1)
-                b.x += dx / dist * go + rng.uniform(-6, 6)
-                b.y += dy / dist * go + rng.uniform(-6, 6)
-        ours[:] = [b for b in ours if b.hp > 0]
-        theirs[:] = [b for b in theirs if b.hp > 0]
-    return step * FRAMES / FPS
-
-
-def garrison(design: dict, camp: dict, players: int) -> dict:
-    """인원수에 맞춘 수비대. 1인 수에 한 사람마다 같은 비율을 더한다."""
-    more = design["rules"]["per_extra_player"]
-    out = {}
-    for role, n in camp["garrison"].items():
-        extra = 0 if role in ("tower", "boss") else round(n * more * (players - 1))
-        out[role] = n + extra
-    return out
-
-
-def bounty(design: dict, role: str, players: int) -> int:
-    """한 마리 값. 적이 늘어난 만큼 나눠 한 사람의 벌이를 비슷하게 둔다."""
-    grown = 1 + design["rules"]["per_extra_player"] * (players - 1)
-    base = design["enemies"][role]["bounty"]
-    return max(1, round(base / grown)) if base else 0
-
-
-def lane_length(design: dict, a: str, b: str) -> float:
-    for r in design["terrain"]["roads"]:
-        if set(r["between"]) == {a, b}:
-            p = r["points"]
-            return sum(math.dist(u, v) for u, v in zip(p, p[1:]))
-    s = design["terrain"]["clearings"]
-    return 1.3 * math.dist((s[a]["x"], s[a]["y"]), (s[b]["x"], s[b]["y"]))
-
-
-def frontier(design: dict, cleared) -> list[str]:
-    """지금 칠 수 있는 진영: 야영지나 이미 깬 진영에서 길 하나로 닿는 곳. 요새는 맨 나중."""
-    seen = {"base", *cleared}
-    todo = {c["spot"] for c in design["camps"]} - set(cleared)
-    near = {b for r in design["terrain"]["roads"] for a, b in (r["between"], r["between"][::-1])
-            if a in seen and b in todo}
-    return [c["spot"] for c in design["camps"] if c["spot"] in near and c["spot"] != "fort"] or \
-        [c["spot"] for c in design["camps"] if c["spot"] in near]
-
-
-# 모의 플레이어가 돈을 쓰는 법. 앞에 적은 것부터 살 수 있는 만큼 산다.
-BUYS = {"base": ("base",), "veteran": ("veteran",), "hero": ("hero",),
-        "hero+base": ("hero", "base"), "hero+veteran": ("hero", "veteran"),
-        "veteran+base": ("veteran", "base"), "base+veteran": ("base", "veteran")}
 STYLES = {
-    "think": "다음 진영을 보고 길과 살 것을 고른다",
-    "mix": "아무 길이나 가고 돈이 생기는 대로 섞어 산다",
-    "base": "기본 병사만 산다", "veteran": "정예만 산다",
-    "hero+base": "영웅과 기본만 산다", "hero+veteran": "영웅과 정예만 산다",
+    "think": "다음 구역의 적에 가장 잘 듣는 것을 산다",
+    "same": "처음 고른 유닛만 더 뽑는다",
+    "cheap": "가장 싼 유닛만 뽑는다",
+    "attack": "공격 업그레이드만 한다",
+    "armor": "방어 업그레이드만 한다",
+    "hero": "영웅 살 돈만 모은다",
+    "rush": "돈을 안 쓰고 게이트부터 친다",
 }
 
 
-class Side:
-    """한 편의 병력과 지갑."""
+def gun(stats, unit, air=False) -> dict | None:
+    """그 유닛의 땅/하늘 무기. 포탑이 따로면 포탑의 무기를 읽는다. 없으면 None."""
+    row, side = stats[str(unit)], "air" if air else "ground"
+    if row["ground_weapon"] == 130 and row["air_weapon"] == 130 and row["subunit1"] not in (0, 228):
+        row = stats[str(row["subunit1"])]
+    if row[side + "_weapon"] == 130:
+        return None
+    return {"id": row[side + "_weapon"], "dmg": row[side + "_damage"], "cool": max(1, row[side + "_cooldown"])
+            if side + "_cooldown" in row else max(1, row["ground_cooldown"] or 22),
+            "range": row[side + "_range"], "kind": row[side + "_dmg_type"], "up": row[side + "_dmg_upgrade"],
+            "hits": 2 if unit in DOUBLE else max(1, row[side + "_dmg_factor"]), "splash": row["splash_outer"]}
 
-    def __init__(self, design, stats, team):
-        self.design, self.team = design, team
-        self.f = [{t: facts(stats, s["unit"]) for t, s in design["lineages"][k]["tiers"].items()}
-                  for k in team]
-        self.ore = [design["lineages"][k]["ore"] for k in team]
-        self.medals = [0] * len(team)
-        self.army: list[tuple[int, str]] = []        # (주인, 단계). 진영마다 체력이 다시 찬다
-        for p, k in enumerate(team):
-            self.army += [(p, "base")] * design["lineages"][k]["start"]
 
-    def copy(self):
-        new = object.__new__(Side)
-        new.design, new.team, new.f = self.design, self.team, self.f
-        new.ore, new.medals, new.army = self.ore[:], self.medals[:], self.army[:]
-        return new
+def damage(stats, spec, air=False) -> tuple[int, int]:
+    """설계의 한 방과 업그레이드 증가량. 하늘 무기가 따로면 원래 비율대로 맞춘다."""
+    g, a = gun(stats, spec["unit"]), gun(stats, spec["unit"], True)
+    d, b = spec.get("damage", 0), spec.get("bonus", 0)
+    if air and g and a and g["id"] != a["id"]:
+        k = a["dmg"] * a["hits"] / max(1, g["dmg"] * g["hits"])
+        return spec.get("air_damage", max(1, round(d * k))), max(1, round(b * k)) if b else 0
+    return d, b
 
-    def tier(self, p, t):
-        return self.design["lineages"][self.team[p]]["tiers"][t]
 
-    def value(self):
-        return sum(self.tier(p, t)["price"] / self.tier(p, t).get("pack", 1) for p, t in self.army)
+def roles(design) -> dict:
+    """역할 이름 → 수치 칸. 뽑는 유닛, 영웅(`hero.이름`), 적, 게이트(`gate.이름`)."""
+    out = dict(design["roster"])
+    out.update({f"hero.{k}": v for k, v in design["heroes"].items()})
+    out.update(design["enemies"])
+    out.update({f"gate.{k}": v for k, v in design["gates"].items()})
+    return out
 
-    def shop(self, p, buy, rng):
+
+def wave(design, zone, players) -> dict:
+    """그 인원일 때 한 번에 나오는 적."""
+    k = 1 + design["rules"].get("per_extra_player", 0) * (players - 1)
+    return {r: max(n, math.floor(n * k + .5)) for r, n in zone["wave"].items()}
+
+
+def route_length(design, spot) -> float:
+    """본진에서 그 구역까지 길을 따라 잰 타일 수."""
+    links = {}
+    for r in design["terrain"]["roads"]:
+        a, b = r["between"]
+        far = sum(math.dist(p, q) for p, q in zip(r["points"], r["points"][1:]))
+        links.setdefault(a, []).append((b, far))
+        links.setdefault(b, []).append((a, far))
+    best, todo = {"home": 0.0}, ["home"]
+    while todo:
+        n = min(todo, key=best.get)
+        todo.remove(n)
+        for m, far in links.get(n, ()):
+            if best[n] + far < best.get(m, 1e9):
+                best[m] = best[n] + far
+                todo.append(m)
+    return best.get(spot, 1e9)
+
+
+class Model:
+    """설계에서 자주 쓰는 값을 미리 뽑아 둔다."""
+
+    def __init__(self, design, stats):
+        self.d, self.stats = design, stats
+        self.mine = {**design["roster"], **{f"hero.{k}": v for k, v in design["heroes"].items()}}
+        self.guns = {k: (gun(stats, v["unit"]), gun(stats, v["unit"], True))
+                     for k, v in {**self.mine, **design["enemies"]}.items()}
+        self.row = {k: stats[str(v["unit"])] for k, v in roles(design).items()}
+        self.far = {z["spot"]: route_length(design, z["spot"]) for z in design["zones"]}
+        built = {s["unit"] for s in design["yard"]}
+        open_ = bw.openings(built, {s["unit"] for s in design["roster"].values()},
+                            {s["unit"] for s in design["heroes"].values()}, stats, self.gun_ups)
+        self.fight = open_["fight"]
+        self.memo = {}
+
+    def gun_ups(self, unit):
+        return {g["up"] for g in (gun(self.stats, unit), gun(self.stats, unit, True)) if g}
+
+    def price(self, key) -> int:
+        s = self.d["roster"][key]
+        if s.get("from"):
+            n = bw.MORPH[s["unit"]][1]
+            return (0 if s["unit"] in bw.FUSED else s["price"]) + n * self.price(s["from"])
+        return s["price"]
+
+    def per_kill(self, key, level, foe) -> float:
+        """우리 유닛 하나가 그 적 하나를 잡는 데 걸리는 초. 못 때리면 무한."""
+        memo = (key, level, foe)
+        if memo in self.memo:
+            return self.memo[memo]
+        spec, row = roles(self.d)[foe], self.row[foe]
+        g = self.guns[key][1 if row["flyer"] else 0]
+        out = math.inf
+        if g:
+            d, b = damage(self.stats, self.mine[key], row["flyer"])
+            out = self._seconds(g, d + b * level, spec["hp"], spec.get("shields", 0), spec["armor"], row["size"])
+        self.memo[memo] = out
+        return out
+
+    @staticmethod
+    def _seconds(g, dmg, hp, shields, armor, size):
+        hit = max(.5, (dmg - armor) * SCALE[g["kind"]][size])
+        swings = math.ceil(shields / max(1, dmg)) + math.ceil(hp / hit)
+        busy = .6 if g["range"] < 40 else .85      # 달려가고 돌아서는 동안은 못 때린다
+        more = min(1.8, 1 + g["splash"] / 60)
+        return swings * g["cool"] / g["hits"] / FPS / busy / more
+
+    def hurts(self, foe, key, armor_level, shield_level=0) -> float:
+        """그 적 하나가 우리 유닛에게 초당 주는 피해."""
+        memo = (foe, key, armor_level, "<")
+        if memo not in self.memo:
+            spec, row = self.d["enemies"][foe], self.row[key]
+            g = self.guns[foe][1 if row["flyer"] else 0]
+            out = 0.0
+            if g:
+                d, _ = damage(self.stats, spec, row["flyer"])
+                hit = max(.5, (d - self.mine[key]["armor"] - armor_level) * SCALE[g["kind"]][row["size"]])
+                out = hit * g["hits"] / g["cool"] * FPS * min(1.6, 1 + g["splash"] / 80) \
+                    * (.55 if g["range"] < 40 else .8)
+            self.memo[memo] = out
+        return self.memo[memo]
+
+
+class Player:
+    def __init__(self, model, pick):
+        self.m, self.pick = model, pick
+        self.units = {pick: float(model.d["roster"][pick]["pick"])}   # 역할 → 마릿수(다친 만큼 소수)
+        self.ore, self.score = model.d["start"]["ore"], 0.0
+        self.up = {}
+        self.bought = {}
+
+    def level(self, key):
+        """그 유닛의 (공격, 방어) 업그레이드 단계"""
+        g = self.m.guns[key][0] or self.m.guns[key][1]
+        return self.up.get(g["up"], 0) if g else 0, self.up.get(self.m.row[key]["armor_upgrade"], 0)
+
+    def bulk(self, key):
+        s = self.m.mine[key]
+        return s["hp"] + s.get("shields", 0)
+
+    def supply(self):
+        return sum(math.ceil(n) * self.m.row[k]["supply"] for k, n in self.units.items())
+
+    def rate(self):
+        return self.m.d["exchange"]["ore"] / self.m.d["exchange"]["score"]
+
+    # ---- 살 것 고르기
+    def force(self, zone) -> float:
+        """그 구역에서 얼마나 센가: 초당 잡는 양 × 버티는 양."""
+        foes = {r: n + zone["guards"].get(r, 0) * .3 for r, n in zone["wave"].items()}
+        foes.update({r: n * .3 for r, n in zone["guards"].items() if r not in foes})
+        gate = "gate." + zone["gate"]
+        kill = hold = 0.0
+        speed = {f: 0.0 for f in foes}
+        ram = 0.0
+        for k, n in self.units.items():
+            a, d = self.level(k)
+            ram += n / self.m.per_kill(k, a, gate)
+            for f in foes:
+                speed[f] += n / self.m.per_kill(k, a, f)
+            pain = sum(c * self.m.hurts(f, k, d) for f, c in foes.items() if self.m.d["enemies"][f].get("damage"))
+            hold += n * self.bulk(k) / max(pain, 1)
+        busy = sum(c / max(speed[f], 1e-4) for f, c in foes.items())
+        kill = 1 / (busy + .25 / max(ram, 1e-5))
+        return kill * hold
+
+    def options(self, style):
+        d, m = self.m.d, self.m
+        out = []
+        roster = {k: s for k, s in d["roster"].items() if not s.get("caster")}
+        if style in ("same", "cheap", "think"):
+            keys = {"same": [self.pick], "cheap": [min(roster, key=lambda k: m.price(k))], "think": list(roster)}
+            for k in keys[style]:
+                if self.supply() + m.row[k]["supply"] * bw.PAIR.get(m.mine[k]["unit"], 1) <= d["rules"]["supply"] * 2:
+                    out.append(("unit", k, m.price(k)))
+        if style in ("attack", "armor", "think"):
+            for i in m.fight:
+                spec = d["upgrades"]["attack" if 7 <= i <= 14 else "armor"]
+                now = self.up.get(i, 0)
+                if (style == "think" or (style == "attack") == (7 <= i <= 14)) and now < spec["levels"] and i != 15:
+                    out.append(("up", i, spec["price"] + spec["step"] * now))
+        if style in ("hero", "think") and not any(k.startswith("hero.") for k in self.units):
+            for k, h in d["heroes"].items():
+                base = h["from"]
+                if base.startswith("hero.") or m.mine[f"hero.{k}"].get("caster"):
+                    continue
+                own = 0 if self.units.get(base, 0) > .5 else m.price(base)
+                out.append(("hero", k, h["price"] + own))
+        return out
+
+    def take(self, kind, what):
+        d = self.m.d
+        if kind == "unit":
+            self.units[what] = self.units.get(what, 0) + bw.PAIR.get(d["roster"][what]["unit"], 1)
+        elif kind == "up":
+            self.up[what] = self.up.get(what, 0) + 1
+        else:
+            base = d["heroes"][what]["from"]
+            if self.units.get(base, 0) > .5:
+                self.units[base] -= 1
+                if self.units[base] <= 1e-6:
+                    del self.units[base]
+            self.units["hero." + what] = 1.0
+
+    def gain(self, kind, what, price, zone, base):
+        """1000원에 얼마나 세지나."""
+        keep = dict(self.units), dict(self.up)
+        self.take(kind, what)
+        out = (self.force(zone) / max(base, 1e-9)) ** .5 - 1
+        self.units, self.up = keep
+        return out / price * 1000
+
+    def shop(self, style, zone):
+        """살 수 있을 때까지 산다. 다음에 살 것의 값을 돌려준다(모을 목표)."""
         while True:
-            for t in (buy or rng.sample(("base", "veteran", "hero"), 3)):
-                s = self.tier(p, t)
-                if (self.ore[p] >= s["price"] and self.medals[p] >= s.get("medals", 0)
-                        and self.army.count((p, t)) < s["cap"]):
-                    self.ore[p] -= s["price"]
-                    self.medals[p] -= s.get("medals", 0)
-                    self.army += [(p, t)] * s.get("pack", 1)
-                    break
-            else:
-                return
-
-    def reward(self, camp):
-        gift = camp["reward"]
-        for p in range(len(self.team)):
-            self.ore[p] += gift.get("ore", 0)
-            self.medals[p] += gift.get("medals", 0)
-            for t, n in gift.get("units", {}).items():
-                self.army += [(p, t)] * n
-
-
-def assault(side: Side, foes: list[Body], rng) -> float:
-    """진영 하나를 어택땅으로 친다. 산 병력만 남고, 잡은 만큼 돈을 받는다."""
-    bodies, turn = [], rng.uniform(0, 6.3)
-    for p, t in side.army:
-        s = side.tier(p, t)
-        b = Body(t, 0, s, side.f[p][t], 0, 0, p)
-        lane = rng.uniform(-70, 70)
-        back = rng.uniform(420, 470 + 6 * len(side.army)) - min(b.f["range"], 160) * -.4
-        b.x = back * math.cos(turn) - lane * math.sin(turn)
-        b.y = back * math.sin(turn) + lane * math.cos(turn)
-        bodies.append(b)
-    before = {}
-    for b in foes:
-        before[b.role] = before.get(b.role, 0) + 1
-    seconds = fight(bodies, foes, rng)
-    for b in foes:
-        before[b.role] -= 1
-        b.sh = b.sh0
-    for role, dead in before.items():
-        if role != "core":
-            for p in range(len(side.team)):
-                side.ore[p] += dead * bounty(side.design, role, len(side.team))
-    side.army = [(b.owner, b.role) for b in bodies]
-    return seconds
-
-
-def defenders(design, stats, camp, n, rng) -> list[Body]:
-    scale, foes = design["rules"]["enemy_hp_percent"] / 100, []
-    for role, count in garrison(design, camp, n).items():
-        f = facts(stats, design["enemies"][role]["unit"])
-        for _ in range(count):
-            a, r = rng.uniform(0, 6.3), rng.uniform(60, 190)
-            foes.append(Body(role, 1, design["enemies"][role], f,
-                             r * math.cos(a), r * math.sin(a), hp_scale=scale))
-    foes.append(Body("core", 1, design["cores"]["fort" if camp["spot"] == "fort" else "camp"],
-                     {"size": 3, "speed": 0, "weapon": 130, "range": 0, "cooldown": 1, "kind": 3,
-                      "splash": (0, 0, 0), "hits": 1}, 0, 0))
-    return foes
-
-
-def plan(side: Side, stats, spots, camps, rng, foes=None):
-    """길과 살 것을 머릿속으로 한 번씩 쳐 보고 가장 덜 잃는 쪽을 고른다."""
-    best = None
-    for spot in spots:
-        for name, buy in BUYS.items():
-            trial = side.copy()
-            for p in range(len(side.team)):
-                trial.shop(p, buy, rng)
-            worth = trial.value() + sum(trial.ore)
-            enemy = [_again(b) for b in foes] if foes else \
-                defenders(side.design, stats, camps[spot], len(side.team), rng)
-            total = sum(b.hp + b.sh for b in enemy)
-            assault(trial, enemy, rng)
-            left = trial.value() + sum(trial.ore) - worth
-            # 못 깨면 크게 깎는다. 비슷하면 훈장을 주는 곳을 먼저 간다.
-            score = left - 3000 * sum(b.hp + b.sh for b in enemy) / total \
-                + 60 * camps[spot]["reward"].get("medals", 0)
-            if best is None or score > best[0]:
-                best = (score, spot, buy)
-    return best[1], best[2]
-
-
-def _again(b: Body) -> Body:
-    new = object.__new__(Body)
-    for k in Body.__slots__:
-        setattr(new, k, getattr(b, k))
-    new.wait, new.target = 0, None
-    return new
-
-
-def play(design: dict, stats: dict, team: list[str], seed: int, style: str = "mix") -> dict:
-    """처음부터 끝까지 한 판. `style` 은 STYLES 의 이름이다."""
-    rng = random.Random(f"{seed}:{style}")
-    n, side = len(team), Side(design, stats, team)
-    camps = {c["spot"]: c for c in design["camps"]}
-    cleared, here, seconds, trace = [], "base", 0.0, []
-    while len(cleared) < len(camps):
-        spots, foes, tries = frontier(design, cleared), None, 0
-        spot = rng.choice(spots)
-        while foes is None or foes:
-            tries += 1
-            buy = BUYS.get(style)
+            opts = self.options(style)
+            if not opts:
+                return math.inf
             if style == "think":
-                spot, buy = plan(side, stats, [spot] if foes else spots, camps, rng, foes)
-            for p in range(n):
-                side.shop(p, buy, rng)
-            if not side.army:
-                return {"won": False, "at": spot, "minutes": seconds / 60, "trace": trace}
-            if foes is None:
-                foes = defenders(design, stats, camps[spot], n, rng)
-            walk = lane_length(design, here, spot) * 32 / 4 / FPS
-            seconds += walk * (1 if tries == 1 else 2) + assault(side, foes, rng) + 15
-        side.reward(camps[spot])
-        cleared.append(spot)
-        trace.append((spot, tries, round(side.value())))
-        here = spot
-    return {"won": True, "at": "", "minutes": seconds / 60, "trace": trace}
+                base = self.force(zone)
+                opts.sort(key=lambda o: -self.gain(*o, zone, base))
+                best = opts[0]
+                if best[2] > self.ore:
+                    near = [o for o in opts[1:4] if o[2] <= self.ore
+                            and self.gain(*o, zone, base) > .55 * self.gain(*best, zone, base)]
+                    if not near:
+                        return best[2]
+                    best = near[0]
+            else:
+                best = min(opts, key=lambda o: o[2])
+                if best[2] > self.ore:
+                    return best[2]
+            self.ore -= best[2]
+            self.take(best[0], best[1])
+            self.bought[best[:2]] = self.bought.get(best[:2], 0) + 1
 
 
-def teams(design) -> dict[int, list[list[str]]]:
-    """재 볼 구성: 혼자, 같은 부대 둘, 서로 다른 셋과 넷."""
-    ks = list(design["lineages"])
-    n = len(ks)
-    return {1: [[k] for k in ks], 2: [[k] * 2 for k in ks],
-            3: [[ks[i], ks[(i + 1) % n], ks[(i + 3) % n]] for i in range(n)],
-            4: [[k for k in ks if k != skip][:4] for skip in ks]}
+def ready(m, crew, z, players) -> bool:
+    """그 구역에 서서 돈을 벌 수 있나: 물결을 제때 잡고, 1분에 체력을 60% 넘게 잃지 않는가."""
+    comes, pool = wave(m.d, z, players), sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+    busy = 0.0
+    for r, n in comes.items():
+        speed = sum(c / m.per_kill(k, p.level(k)[0], r) for p in crew for k, c in p.units.items())
+        busy += n / speed if speed else 0 if not m.d["enemies"][r].get("damage") else math.inf
+    if busy > z["every"] * .8:
+        return False
+    guards = min(PULL, sum(z["guards"].values())) / max(1, sum(z["guards"].values()))
+    hurt = 0.0
+    for p in crew:
+        for k, n in p.units.items():
+            part = n * p.bulk(k) / pool
+            hurt += part * sum((c * busy / z["every"] * .6 + z["guards"].get(r, 0) * guards * .25)
+                               * m.hurts(r, k, p.level(k)[1]) for r, c in {**dict.fromkeys(z["guards"], 0), **comes}.items()
+                               if m.d["enemies"][r].get("damage"))
+    return hurt * 60 < pool * .6
 
 
-def table(design, stats, team_list, style, runs) -> list[dict]:
-    rows = []
-    for team in team_list:
-        got = [play(design, stats, team, r, style) for r in range(runs)]
-        stuck = {}
-        for r in got:
-            if not r["won"]:
-                stuck[r["at"]] = stuck.get(r["at"], 0) + 1
-        rows.append({"team": team, "style": style, "win": sum(r["won"] for r in got) / runs,
-                     "minutes": sum(r["minutes"] for r in got) / runs, "stuck": stuck})
-    return rows
+def frontier(design, cleared):
+    """지금 갈 수 있는 구역. 길로 이어진 앞 구역을 깼어야 한다."""
+    links = {}
+    for r in design["terrain"]["roads"]:
+        a, b = r["between"]
+        links.setdefault(a, set()).add(b)
+        links.setdefault(b, set()).add(a)
+    zones = [z["spot"] for z in design["zones"]]
+    return [z for z in zones if z not in cleared
+            and any(n == "home" or n in cleared for n in links.get(z, ()))]
 
 
-def load_stats():
-    import subprocess
-    cli = os.environ.get("SPLASH_CLI", "splash-cli")
-    install = os.environ.get("SC_INSTALL")
-    if not install:
-        raise SystemExit("SC_INSTALL 에 StarCraft 설치 폴더를 적어 주세요.")
-    return json.loads(subprocess.run([cli, "unit-stats", install, "--json"],
-                                     capture_output=True, check=True).stdout)
+def play(design, stats, team, style="think", model=None) -> dict:
+    """한 판. `team` 은 사람마다 고른 유닛. 돌려주는 것은 이겼는지, 걸린 분, 까닭."""
+    m = model or Model(design, stats)
+    crew = [Player(m, k) for k in team]
+    farm = {}
+    zones = {z["spot"]: z for z in design["zones"]}
+    left = {s: {"guards": dict(z["guards"]), "gate": z.get("gate_hp", 100) / 100,
+                "town": sum(stats[str(design["_no"][b])]["hp"] + stats[str(design["_no"][b])]["shields"]
+                            for b in z.get("buildings", []))} for s, z in zones.items()}
+    cleared, now, trips = [], 0.0, 0
+    marks = []
+    while len(cleared) < len(zones) and now < CAP:
+        spot = min(frontier(design, cleared), key=lambda s: list(zones).index(s))
+        z, here = zones[spot], left[spot]
+        for p in crew:                                   # 본진: 바꾸고, 고치고, 산다
+            p.ore += p.score * p.rate()
+            p.score = 0.0
+            p.units = {k: float(math.ceil(n - 1e-6)) for k, n in p.units.items() if n > 1e-6}
+        goal = [p.shop(style, z) if style != "rush" else math.inf for p in crew]
+        now += 15
+        alive = [p for p in crew if p.units]
+        if not alive:
+            return {"won": False, "min": now / 60, "at": spot, "why": "전멸", "marks": marks, "crew": crew}
+        pace = min(WALK.get(m.mine[k]["unit"], 4.5) for p in alive for k in p.units)
+        now += m.far[spot] * 32 / (pace * FPS) * 1.15
+        trips += 1
+        later = [zones[s] for s in frontier(design, [*cleared, spot])]
+        # 생각하는 플레이어는 다음 구역을 버틸 만할 때까지 이 게이트를 살려 두고 돈을 번다.
+        hold = style == "think" and later and farm.get(spot, 0) < 7 * 60 \
+            and not any(ready(m, alive, x, len(team)) for x in later)
+        got = _stay(design, m, alive, z, here, goal, style, now, len(team), hold)
+        farm[spot] = farm.get(spot, 0) + got["time"]
+        now += got["time"]
+        if got["end"] == "dead":
+            return {"won": False, "min": now / 60, "at": spot, "why": "전멸", "marks": marks, "crew": crew}
+        if got["end"] == "clear":
+            cleared.append(spot)
+            marks.append(round(now / 60, 1))
+            for p in crew:
+                p.score += z["reward"]
+        else:
+            now += m.far[spot] * 32 / (pace * FPS)
+    won = len(cleared) == len(zones)
+    return {"won": won, "min": now / 60, "at": None if won else spot, "why": "" if won else "시간 초과",
+            "marks": marks, "crew": crew, "trips": trips}
+
+
+def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
+    """한 번 나가서 싸우다가 돌아올 때까지."""
+    comes, every, limit = wave(design, z, players), z["every"], z["limit"]
+    foes, clock, t = {}, every * .5, 0.0
+    full = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+    gate = "gate." + z["gate"]
+    ram = here["gate"] / max(1e-9, sum(n / m.per_kill(k, p.level(k)[0], gate) for p in crew for k, n in p.units.items()))
+    # 게이트를 2분 안에 부술 수 있을 때 친다. 그 전에는 나오는 적만 잡아 돈을 번다.
+    strike = style == "rush" or (ram < 120 and not hold)
+    while t < 900 and now + t < CAP:
+        t += STEP
+        if here["gate"] > 0:
+            clock += STEP
+            if clock >= every:
+                clock = 0.0
+                if sum(foes.values()) < limit:
+                    for r, n in comes.items():
+                        foes[r] = foes.get(r, 0) + n
+        # 우리가 때린다: 게이트에서 나온 적 → 수비대 → 게이트 → 건물
+        lines = [foes, here["guards"]]
+        for p in crew:
+            for k, n in p.units.items():
+                a, spare = p.level(k)[0], STEP * n
+                for line in lines:
+                    for r in list(line):
+                        if spare <= 0:
+                            break
+                        need = m.per_kill(k, a, r)
+                        if need == math.inf:
+                            continue
+                        dead = min(line[r], spare / need)
+                        spare -= dead * need
+                        line[r] -= dead
+                        p.score += dead * m.row[r]["destroy_score"]
+                        if line[r] < 1e-6:
+                            del line[r]
+                if spare > 0 and strike:
+                    if here["gate"] > 0:
+                        here["gate"] -= spare / m.per_kill(k, a, gate)
+                        if here["gate"] <= 0:
+                            p.score += m.row[gate]["destroy_score"]
+                    elif here["town"] > 0:
+                        g = m.guns[k][0]
+                        if g:
+                            d, b = damage(m.stats, m.mine[k])
+                            here["town"] -= spare * (d + b * a) * SCALE[g["kind"]][3] * g["hits"] / g["cool"] * FPS
+        # 적이 때린다
+        pull, mad = PULL + 3 * (players - 1), dict(foes)
+        for r, n in here["guards"].items():
+            got = min(n, max(0, pull - sum(mad.values())))
+            if got:
+                mad[r] = mad.get(r, 0) + got
+        body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+        for p in crew:
+            for k, n in list(p.units.items()):
+                part, d = n * p.bulk(k) / body, p.level(k)[1]
+                pain = sum(c * m.hurts(r, k, d) for r, c in mad.items() if m.d["enemies"][r].get("damage"))
+                p.units[k] = n - pain * part * STEP / p.bulk(k)
+                if p.units[k] <= .02:
+                    del p.units[k]
+        body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+        if body <= 0 or not any(p.units for p in crew):
+            return {"end": "dead", "time": t}
+        if here["gate"] <= 0 and here["town"] <= 0 and not here["guards"] and not foes:
+            return {"end": "clear", "time": t}
+        if here["gate"] <= 0 and here["town"] <= 0 and t > 300:
+            return {"end": "home", "time": t}          # 못 때리는 적만 남았다
+        if style == "rush":
+            continue
+        if body < full * .45:
+            return {"end": "home", "time": t}
+        if not strike and all(p.ore + p.score * p.rate() >= g for p, g in zip(crew, goal) if g < math.inf) \
+                and min(goal) < math.inf:
+            return {"end": "home", "time": t}
+    return {"end": "home", "time": t}
+
+
+def survey(design, stats, players=(1,), styles=STYLES, picks=None) -> list[dict]:
+    """고른 유닛 × 돈 쓰는 법마다 한 판씩."""
+    m, out = Model(design, stats), []
+    names = [k for k, s in design["roster"].items() if s.get("pick")]
+    for n in players:
+        teams = [[k] for k in (picks or names)] if n == 1 else \
+            [[names[(i + j) % len(names)] for j in range(n)] for i in range(len(names))]
+        for style in styles:
+            for team in teams:
+                out.append({"players": n, "style": style, "team": "+".join(team), **play(design, stats, team, style, m)})
+    return out
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--design", default=os.path.join(HERE, "data", "design.json"))
-    ap.add_argument("--runs", type=int, default=10)
-    ap.add_argument("--players", type=int, choices=(1, 2, 3, 4), default=1)
-    ap.add_argument("--style", action="append", choices=list(STYLES),
-                    help="돈 쓰는 법. 여러 번 적을 수 있다. 안 적으면 모두")
-    ap.add_argument("--extra", action="append", default=[], help="recipe.py 의 --extra 와 같다")
-    ap.add_argument("--only", help="이 부대가 든 구성만 잰다")
+    import recipe
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("design")
+    ap.add_argument("--players", type=int, action="append")
+    ap.add_argument("--style", action="append", choices=STYLES)
+    ap.add_argument("--extra", action="append", default=[])
     a = ap.parse_args()
-    with open(a.design, encoding="utf-8") as fp:
-        design = json.load(fp)
-    for path in a.extra:
-        import recipe
-        with open(path, encoding="utf-8") as fp:
-            design = recipe.grow(design, json.load(fp).get("design", {}))
-    stats = load_stats()
-    for style in a.style or STYLES:
-        group = [t for t in teams(design)[a.players] if not a.only or a.only in t]
-        rows = table(design, stats, group, style, a.runs)
-        print(f"{a.players}인 {style:<13}{STYLES[style]}: 평균 {sum(r['win'] for r in rows) / len(rows):.0%}",
-              flush=True)
-        for r in rows:
-            print(f"   {'+'.join(r['team']):<24} {r['win']:>4.0%}  막힌 곳 {r['stuck']}", flush=True)
+    stats = recipe.load_stats()
+    design = recipe.prepare(a.design, stats, extras=a.extra)
+    for r in survey(design, stats, a.players or (1,), a.style or STYLES):
+        top = sorted(((k, n) for p in r["crew"] for k, n in p.bought.items()), key=lambda x: -x[1])[:7]
+        print(f"{r['players']}인 {r['style']:7} {r['team']:26} {'이김' if r['won'] else '짐  '} {r['min']:5.0f}분 "
+              f"{r['at'] or ''} {r['why']} {r['marks']}")
+        if r["style"] == "think":
+            print("        산 것:", ", ".join(f"{k[1]}×{n}" for k, n in top))
 
 
 if __name__ == "__main__":
+    os.chdir(os.getcwd())
     main()

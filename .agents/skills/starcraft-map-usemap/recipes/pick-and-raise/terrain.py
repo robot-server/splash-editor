@@ -1,7 +1,8 @@
 """판의 땅을 만든다: 빈터와 길만 남기고 나머지를 절벽과 못 걷는 못으로 채운다.
 
-빈터(원)와 길(꺾은선)을 `data/design.json` 에서 읽는다. 가장자리는 잡음으로
-흐트러뜨려 원이나 네모로 보이지 않게 한다. 붓질은 모두 ISOM 이라 절벽과
+빈터와 길(꺾은선)을 설계에서 읽는다. 빈터는 타원(`r`, `stretch`)이나 네모(`box`)이고,
+길이 하나도 안 닿는 빈터는 사방이 막힌 방이 된다. 가장자리는 잡음으로 흐트러뜨려
+원이나 네모로 보이지 않게 한다. 붓질은 모두 ISOM 이라 절벽과
 물가가 저절로 이어진다.
 """
 from __future__ import annotations
@@ -39,6 +40,20 @@ def _segment(px, py, ax, ay, bx, by):
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
+def edge(s, x, y) -> float:
+    """빈터 가장자리까지의 거리(타일). 안쪽이면 0 이하다."""
+    if "box" in s:
+        dx, dy = abs(x - s["x"]) - s["box"][0] / 2, abs(y - s["y"]) - s["box"][1] / 2
+        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0)
+    return math.hypot((x - s["x"]) / s.get("stretch", 1.0), y - s["y"]) - s["r"]
+
+
+def closed_rooms(design) -> list[str]:
+    """길이 하나도 안 닿는 빈터"""
+    on = {n for r in design["terrain"]["roads"] for n in r["between"]}
+    return [n for n in design["terrain"]["clearings"] if n not in on]
+
+
 def openness(design: dict):
     """(x, y) 가 열린 땅에서 얼마나 떨어졌는지. 0 이하면 열린 땅이다."""
     spots = design["terrain"]["clearings"]
@@ -47,25 +62,42 @@ def openness(design: dict):
     fine = Noise(design["terrain"]["seed"] + 1, 3)
 
     def f(x, y):
-        best = 1e9
+        best, rough = 1e9, 1.0
         for s in spots.values():
-            d = math.hypot((x - s["x"]) / s.get("stretch", 1.0), y - s["y"]) - s["r"]
-            best = min(best, d)
-        for r in roads:
-            pts = r["points"]
+            d = edge(s, x, y)
+            if d < best:
+                best, rough = d, .25 if "box" in s else 1.0    # 건물이 빽빽한 방은 덜 흐트러뜨린다
+        for no, r in enumerate(roads):
+            pts, half = r["points"], r["half"] + design.get("_wide", {}).get(no, 0)
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                best = min(best, _segment(x, y, ax, ay, bx, by) - r["half"])
-        return best + 1.3 * wob(x, y) + 0.6 * fine(x, y)
+                d = _segment(x, y, ax, ay, bx, by) - half
+                if d < best:
+                    best, rough = d, 1.0
+        # 바깥으로는 마음껏 번지되, 안으로는 길이 막히지 않을 만큼만 파고든다.
+        return best + rough * min(.9, 1.3 * wob(x, y) + 0.6 * fine(x, y))
     return f
 
 
-def pad_spots(design: dict, row: str, count: int) -> list[tuple[float, float]]:
-    """발판 `count` 개를 한 줄로 고르게 늘어놓은 타일 좌표. 목록이 늘면 간격이 좁아진다."""
-    r = design["places"][row]
-    gap = min(r["gap"], r["span"] / max(1, count - 1))
-    if gap < 4:
-        raise ValueError(f"{row} 에는 발판을 {int(r['span'] // 4) + 1}개까지 놓을 수 있습니다 (지금 {count}개).")
-    return [(r["x"] + (i - (count - 1) / 2) * gap, r["y"]) for i in range(count)]
+def pads(design: dict) -> list[tuple[float, float]]:
+    """비콘이 놓이는 타일 자리 모두"""
+    pl = design["places"]
+    return [tuple(p) for p in (*pl["picks"].values(), pl["hero"], *pl["trade"])]
+
+
+def keep_clear(design: dict) -> list[tuple[float, float, float, float]]:
+    """장식을 놓지 않을 네모(왼쪽, 위, 너비, 높이): 비콘, 건물 방, 게이트 둘레"""
+    spots = design["terrain"]["clearings"]
+    out = [(x - 3, y - 4, 6, 7) for x, y in pads(design)]
+    x, y = design["places"]["yard_exit"]
+    out.append((x - 3, y - 3, 6, 6))
+    for n, s in spots.items():
+        if "box" in s:
+            out.append((s["x"] - s["box"][0] / 2, s["y"] - s["box"][1] / 2, *s["box"]))
+    for z in design["zones"]:
+        s = spots[z["spot"]]
+        a, b = s["r"] * .75 * s.get("stretch", 1), s["r"] * .75
+        out.append((s["x"] - a, s["y"] - b, a * 2, b * 2))
+    return out
 
 
 def paint(cli, design: dict) -> None:
@@ -80,19 +112,17 @@ def paint(cli, design: dict) -> None:
     which = Noise(t["seed"] + 4, 17)
     top = Noise(t["seed"] + 5, 8)
 
-    pads = pad_spots(design, "choice_row", len(design["lineages"])) \
-        + pad_spots(design, "shop_row", len(design["shop"]))
+    marks, rooms = pads(design), [t["clearings"][n] for n in closed_rooms(design)]
 
     def near_middle(x, y):
         """건물과 발판이 설 빈터 한복판은 지을 수 있는 맨바닥으로 둔다."""
-        return (any(math.hypot(x - s["x"], y - s["y"]) < 5.5 for s in t["clearings"].values())
-                or any(math.hypot(x - a, y - b) < 4.5 for a, b in pads))
+        return (any(edge(s, x, y) < 0 if "box" in s else edge(s, x, y) < -s["r"] * .12
+                    for s in t["clearings"].values())
+                or any(math.hypot(x - a, y - b) < 4.5 for a, b in marks))
 
     def near_room(x, y):
         """닫힌 방 둘레는 절벽으로만 두른다. 못과 절벽이 만나면 턱이 생겨 새기 쉽다."""
-        return any(math.hypot((x - t["clearings"][n]["x"]) / t["clearings"][n].get("stretch", 1),
-                              y - t["clearings"][n]["y"]) < t["clearings"][n]["r"] + 5
-                   for n in ("hall", "shop"))
+        return any(edge(r, x, y) < 5 for r in rooms)
 
     diamonds = [(2 * i, j) for i in range(w // 2 + 1) for j in range(h + 1)
                 if (i + j) % 2 == 0]
@@ -101,6 +131,9 @@ def paint(cli, design: dict) -> None:
         d = gap(x, y)
         # 물가는 절벽보다 얇아서 길 쪽으로 조금 더 다가와도 된다.
         wet = lake(x, y) > t["pond_level"] and not near_room(x, y)
+        for a, b, kind in design.get("_mend", ()):           # 샜던 자리는 한 가지로만 채운다
+            if math.hypot(x - a, y - b) < 7:
+                wet = kind == "pond"
         if d > (1.2 if wet else 2.2):
             if wet:
                 pond.append((x, y, kinds["pond"], 1))
@@ -128,31 +161,38 @@ def settle_variants(cli, design: dict) -> None:
     import scmap
     t, ts = design["terrain"], design["map"]["tileset"]
     w, h = design["map"]["width"], design["map"]["height"]
-    have = {}
-    for tile in scmap.tileset_tiles(cli, ts):
+    have, mask = {}, {}
+    for tile, fact in scmap.tileset_tiles(cli, ts).items():
         have.setdefault(tile >> 4, []).append(tile & 15)
+        mask[tile] = bin(fact[4]).count("1")
     flat = scmap.group_terrain_name(ts)
     grid = cli.tiles(0, 0, w, h)
     for x in range(0, w, 2):
-        order = None
+        cols = [v for v in (x, x + 1) if v < w]
+        runs, run = [], []
+        for y in range(h + 1):
+            if y < h and not all(grid[y][v] >> 4 in flat for v in cols):
+                run.append(y)
+            elif run:
+                runs.append(run)
+                run = []
+        for run in runs:
+            groups = [grid[y][v] >> 4 for y in run for v in cols if grid[y][v] >> 4 not in flat]
+            rng = random.Random(f"{t['seed']}:{x}:{run[0]}")
+            # 걸을 수 있는 칸이 많은 변형은 절벽에 턱을 만들어 유닛이 샌다. 가장 적은 것부터 쓴다.
+            order = sorted(rng.sample(range(16), 16), key=lambda i: sum(mask.get(g << 4 | i, 9) for g in groups))
+            for y in run:
+                for v in cols:
+                    g = grid[y][v] >> 4
+                    if g not in flat and g in have:
+                        grid[y][v] = g << 4 | next(i for i in order if i in have[g])
         for y in range(h):
-            pair = [v for v in (x, x + 1) if v < w]
-            if all(grid[y][v] >> 4 in flat for v in pair):
-                order = None
-            elif order is None:
-                order = random.Random(f"{t['seed']}:{x}:{y}").sample(range(16), 16)
-            for v in pair:
+            for v in cols:
                 g = grid[y][v] >> 4
-                ok = have.get(g)
-                if not ok:
-                    continue
-                if g in flat:
+                if g in flat and g in have:
                     rng = random.Random(f"{t['seed']}:{v}:{y}")
-                    plain = [i for i in ok if i < 8] or ok     # 8번부터는 드문 무늬다
-                    pick = rng.choice(plain if rng.random() < .93 else ok)
-                else:
-                    pick = next(i for i in order if i in ok)
-                grid[y][v] = g << 4 | pick
+                    plain = [i for i in have[g] if i < 8] or have[g]     # 8번부터는 드문 무늬다
+                    grid[y][v] = g << 4 | rng.choice(plain if rng.random() < .93 else have[g])
     cli.paste_tiles(0, 0, grid)
     cli._tile_grid = None
 
@@ -177,7 +217,7 @@ def decorate(cli, design: dict, keep_clear) -> int:
     pool = {}
     for d in cli.doodad_catalogue():
         fact = table.get(d["id"], {})
-        if d["w"] * d["h"] > 16 or not fact.get("tiles"):
+        if d["w"] * d["h"] > 16 or d["h"] >= 5 or not fact.get("tiles"):    # 5칸 높이는 램프와 다리 조각이다
             continue
         if d["kind"] != kinds["cliff"] and not fact.get("walk"):
             continue
@@ -269,44 +309,105 @@ def _fits(grid, n):
     return [[1 if run[y][x] >= n else 0 for x in range(w)] for y in range(h)]
 
 
-def route_faults(grid, design: dict) -> list[str]:
-    """가장 작은 유닛에게 샛길이 없고, 가장 큰 유닛에게도 길이 이어지는지 본다."""
-    added = design.get("added", ())       # 나중에 더한 진영은 돌아가는 길이 있어도 된다
-    small = [f for f in _route_faults(_fits(grid, 2), design) if f.endswith("이어졌다")
-             and not any(n in f.replace("–", " ").split() for n in added)]
-    large = [f for f in _route_faults(_fits(grid, 5), design) if f.endswith("끊겼다")]
-    return small + large
+def route_faults(grid, design: dict) -> list[tuple]:
+    """가장 작은 유닛에게 샛길이 없고, 가장 큰 유닛에게도 길이 이어지는지 본다.
+
+    (막아 본 자리, 빈터, 빈터, "샘" 또는 "끊김") 의 목록이다. 비면 괜찮다.
+    """
+    added = design.get("added", ())       # 나중에 더한 구역은 돌아가는 길이 있어도 된다
+    small = [f for f in _route_faults(_fits(grid, 2), design) if f[3] == "샘" and not {f[0], f[1], f[2]} & set(added)]
+    return small + [f for f in _route_faults(_fits(grid, 5), design) if f[3] == "끊김"]
 
 
-def _route_faults(grid, design: dict) -> list[str]:
-    """실제로 걸을 수 있는 길이 설계도의 길과 같은지 본다.
+def fault_words(faults) -> list[str]:
+    return [f"{a}–{b} " + ("사이에 샛길이 났습니다" if k == "샘" else "길을 큰 유닛이 못 지나갑니다")
+            + (f" ({cut} 을 막았을 때)" if cut else "") for cut, a, b, k in faults]
+
+
+def mend(grid, design: dict, faults) -> None:
+    """샌 자리는 그 둘레를 절벽이나 못 한 가지로 채우고, 좁은 길은 조금 넓히도록 적어 둔다.
+
+    절벽과 못이 맞닿으면 그 사이에 걸을 수 있는 띠가 생긴다. 띠가 이어지면 샌다.
+    """
+    marks, wide = design.setdefault("_mend", []), design.setdefault("_wide", {})
+    far = openness(design)
+    done = 0
+    small = _fits(grid, 2)
+    for cut, a, b, kind in faults:
+        if kind == "샘" and done < 3:
+            path = _path(small, _heart(small, design, a), _heart(small, design, b), _closed(design, cut))
+            if not path:
+                continue
+            x, y = max(((x // 4, y // 4) for x, y in path), key=lambda p: far(*p))
+            near = [k for p, q, k in marks if math.hypot(p - x, q - y) < 7]
+            if any((x, y) == m[:2] for m in marks[len(marks) - done:]):
+                continue
+            marks.append((x, y, "pond" if near and near[-1] == "cliff" else "cliff"))
+            done += 1
+    if not done:
+        pairs = {frozenset(f[1:3]) for f in faults if f[3] == "끊김"}
+        for no, r in enumerate(design["terrain"]["roads"]):
+            if frozenset(r["between"]) in pairs:
+                wide[no] = wide.get(no, 0) + .5
+
+
+def _heart(grid, design, n):
+    s = design["terrain"]["clearings"][n]
+    cx, cy = int(s["x"] * 4) + 2, int(s["y"] * 4) + 2
+    for r in range(16):
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                if max(abs(dx), abs(dy)) == r and grid[cy + dy][cx + dx]:
+                    return cx + dx, cy + dy
+    raise ValueError(f"{n} 가운데에 걸을 자리가 없다")
+
+
+def _closed(design, cut) -> set:
+    """막아 볼 빈터가 차지하는 미니타일"""
+    if not cut or "box" in design["terrain"]["clearings"][cut]:
+        return set()
+    s = design["terrain"]["clearings"][cut]
+    rx, ry = (s["r"] + 3.5) * s.get("stretch", 1) * 4, (s["r"] + 3.5) * 4
+    cx, cy = s["x"] * 4, s["y"] * 4
+    return {(x, y) for y in range(int(cy - ry), int(cy + ry) + 1) for x in range(int(cx - rx), int(cx + rx) + 1)
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1}
+
+
+def _path(grid, start, goal, closed) -> list:
+    """두 미니타일을 잇는 가장 짧은 길. 없으면 빈 목록."""
+    from collections import deque
+    h, w = len(grid), len(grid[0])
+    came, todo = {start: None}, deque([start])
+    while todo:
+        p = todo.popleft()
+        if p == goal:
+            out = []
+            while p:
+                out.append(p)
+                p = came[p]
+            return out
+        for n in ((p[0] + 1, p[1]), (p[0] - 1, p[1]), (p[0], p[1] + 1), (p[0], p[1] - 1)):
+            if 0 <= n[0] < w and 0 <= n[1] < h and n not in came and n not in closed and grid[n[1]][n[0]]:
+                came[n] = p
+                todo.append(n)
+    return []
+
+
+def _route_faults(grid, design: dict) -> list[tuple]:
+    """실제로 걸을 수 있는 길이 설계의 길과 같은지 본다.
 
     빈터를 하나씩 막아 보고, 그때 남은 빈터들이 설계도대로 갈라지는지
-    견준다. 절벽과 못 사이에 난 턱으로 진영을 건너뛰면 여기서 걸린다.
+    견준다. 절벽과 못 사이에 난 턱으로 구역을 건너뛰면 여기서 걸린다.
     `grid` 는 미니타일(타일의 1/4) 격자다.
     """
     spots, roads = design["terrain"]["clearings"], design["terrain"]["roads"]
     names = list(spots)
-
-    def heart(n):
-        cx, cy = spots[n]["x"] * 4 + 2, spots[n]["y"] * 4 + 2
-        for r in range(16):
-            for dx in range(-r, r + 1):
-                for dy in range(-r, r + 1):
-                    if max(abs(dx), abs(dy)) == r and grid[cy + dy][cx + dx]:
-                        return cx + dx, cy + dy
-        raise ValueError(f"{n} 가운데에 걸을 자리가 없다")
-    hearts = {n: heart(n) for n in names}
+    hearts = {n: _heart(grid, design, n) for n in names}
     faults = []
     for cut in [None, *names]:
-        closed = set()
-        if cut:
-            s = spots[cut]
-            rx, ry = (s["r"] + 3.5) * s.get("stretch", 1) * 4, (s["r"] + 3.5) * 4
-            cx, cy = s["x"] * 4, s["y"] * 4
-            closed = {(x, y) for y in range(int(cy - ry), int(cy + ry) + 1)
-                      for x in range(int(cx - rx), int(cx + rx) + 1)
-                      if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1}
+        if cut and "box" in spots[cut]:                 # 막힌 방은 잘라 볼 것도 없다
+            continue
+        closed = _closed(design, cut)
         want = _graph_groups(names, roads, cut)
         have = {}
         for n in want:
@@ -319,6 +420,5 @@ def _route_faults(grid, design: dict) -> list[str]:
         for a in want:
             for b in want:
                 if a < b and (want[a] == want[b]) != (have[a] == have[b]):
-                    word = "끊겼다" if want[a] == want[b] else "샛길로 이어졌다"
-                    faults.append(f"{cut or '그대로'}: {a}–{b} {word}")
+                    faults.append((cut, a, b, "끊김" if want[a] == want[b] else "샘"))
     return faults
