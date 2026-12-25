@@ -15,6 +15,7 @@ from pathlib import Path
 
 import course
 import design
+import lane
 import recipe
 from design import ACTIONS, LOCATIONS, Design, Refused
 from sketch import Sketch, turn
@@ -165,12 +166,13 @@ class Refusing(unittest.TestCase):
         self.refused("건너뛰는 길", SPIRAL, map=redraw(SPIRAL, {(x, j): "." for j in range(y + h, below)}))
 
     def test_too_easy(self):
-        self.refused("박자를 안 보고 달려도", stages=self.steps(CLIMB, lambda w: round(w * 1.25)))
+        self.refused("박자를 안 보고 달려도", SPIRAL, stages=self.steps(SPIRAL, lambda w: round(w * 1.2)))
         self.refused("너무 쉽습니다", lives=[30] * 6)
 
     def test_cannot_be_cleared(self):
         self.refused("건널 수 없습니다", stages=self.steps(CLIMB, lambda w: 84))
         self.refused("너무 어렵습니다", SPIRAL, lives=[0] * 6)
+        SPIRAL.changed(lives=[0] * 6, asked=["hard"]).check()
 
     def test_core_of_the_original(self):
         """원본의 핵심을 벗어나면 거절하고, 사용자가 바꿔 달라고 한 것(asked)만 푼다."""
@@ -179,7 +181,7 @@ class Refusing(unittest.TestCase):
         self.refused("두 칸 너비", map=wide)
         self.refused("비콘이 없습니다", beacons={"I": 1, "M": 2, "P": 2})
         self.refused("마리 수가", beacons={"E": 2, "I": 1, "M": 1, "P": 1})
-        self.refused("asked 에 적을 수", asked=["easy"])
+        self.refused("asked 에 적을 수", asked=["boss"])
         for name, why, change in (("lane", "두 칸 너비", {"map": wide}),
                                   ("beacons", "비콘이 없습니다", {"beacons": {"I": 1, "M": 2, "P": 2}})):
             try:
@@ -189,6 +191,43 @@ class Refusing(unittest.TestCase):
 
     def test_unreadable_floor(self):
         self.refused("색이 비슷합니다", floor={"pad": "Dirt", "bomb": "High Dirt"})
+        for tileset, void, pad, bomb in (("space", "Space", "High Plating", "Low Platform"), ("badlands", "Water", "Structure", "Asphalt")):
+            self.refused("묻힙니다", tileset=tileset, void=void, floor={"pad": pad, "bomb": bomb}, scenery={c: pad for c in CLIMB.raw["scenery"]})
+
+    def test_floor_pairs_in_the_notes_pass(self):
+        notes = (EXAMPLES.parent / "NOTES.md").read_text(encoding="utf-8")
+        table = notes.split("`void` 에 묻혀서")[1].split("색 차이는")[0]
+        for name in design.TILESETS:
+            row = re.search(rf"(?m)^  \| {name} \| (.*?) \|", table)[1]
+            pairs = re.findall(r"([A-Z][A-Za-z ]+) / ([A-Z][A-Za-z ]+) \(\d+, \d+\)", row)
+            self.assertGreaterEqual(len(pairs), 2, name)
+            for pad, bomb in pairs:
+                d = CLIMB.changed(tileset=name, void=design.VOIDS[name][0], floor={"pad": pad, "bomb": bomb}, scenery={"a": pad})
+                d.faults = []
+                d.check_floor()
+                self.assertEqual(d.faults, [], (name, pad, bomb))
+
+    def test_same_lanes_over_and_over(self):
+        """흔한 모양을 뒤집고 돌려 놓아도, 예시의 길을 가져와도 센다."""
+        square = {(0, 0), (1, 0), (2, 0), (2, 1)}
+        for way in lane.WAYS:
+            self.assertEqual(lane.differ(square, {way(x + 5, y - 3) for x, y in square}), 0)
+        self.assertEqual(lane.differ({(0, 0), (1, 0), (2, 0)}, {(0, y) for y in range(7)}), 0)
+        s = Sketch(64, 96, "ice", CLIMB.raw["scenery"])
+        s.start(4, 4, (6, 4))
+        common = [rows.split("/") for rows in list(lane.COMMON.values())[:5]]
+        for i, way in enumerate(["right"] * 4 + ["down"] + ["left"] * 4 + ["down"] + ["right"] * 4 + ["down"] + ["left"] * 3):
+            s.go(way, f"길 {i}", common[i % 5], [f"rock {c} 590" for c in sorted(set("".join(common[i % 5])) - {" "})], (6, 4))
+        self.refused("폭탄 길 18개가 이미 있는 모양", map=s.rows(), stages=s.stages)
+        self.refused("한 맵 안에서 폭탄 길 14개", map=s.rows(), stages=s.stages)
+
+    def test_too_easy_for_a_crowd(self):
+        """혼자는 알맞아도 여럿이면 너무 쉬운 설계를 거절하고, 그래도 잰 표는 준다."""
+        with self.assertRaises(Refused) as caught:
+            CLIMB.changed(stages=self.steps(CLIMB, lambda w: round(w * 1.1))).check()
+        self.assertTrue(any(f.startswith("4명") and "너무 쉽습니다" in f for f in caught.exception.faults))
+        self.assertEqual(sorted(caught.exception.found["odds"]), [1, 2, 3, 4, 5, 6])
+        CLIMB.changed(stages=self.steps(CLIMB, lambda w: round(w * 1.1)), asked=["easy"]).check()
 
     def test_unwalkable_ground(self):
         """못 걷는 지형을 바닥이나 장식에 적으면 그 칸과 쓸 수 있는 지형을 알려 준다."""
@@ -233,6 +272,13 @@ class Refusing(unittest.TestCase):
 
 
 class Drawing(unittest.TestCase):
+    def test_lane_tool_tells_shape_and_beat(self):
+        def run(*args):
+            return subprocess.run([sys.executable, str(EXAMPLES.parent / "lane.py"), *args], capture_output=True, text=True).stdout
+        self.assertIn("흔한 모양입니다: 주머니 건너뛰기", run("2 2 2/11111", "1 2"))
+        self.assertIn("두 칸 너비", run("111/222", "1 2"))
+        self.assertRegex(run("1111  / 2 1  /   122", "1 2"), r"756 +84 +9%")
+
     def test_turn(self):
         self.assertEqual(turn(["12.", "34."], "left"), [".21", ".43"])
         self.assertEqual(turn(["12.", "34."], "down"), ["13", "24", ".."])
@@ -274,6 +320,25 @@ class Script(unittest.TestCase):
             self.assertIn(f'Set Switch("Switch{n - 1}", clear)', hit)
             self.assertIn(f'Set Switch("Switch{n}", set)', hit)
 
+    def test_bombs_are_allies_before_the_first_one(self):
+        """마린이 폭탄을 보고 멈추지 않도록 양쪽이 동맹이 된 다음에 첫 폭탄이 나온다."""
+        found = blocks(recipe.triggers(SPIRAL))
+        always = [b for b in found if re.search(r"Conditions:\s*Always\(\);\s*Actions", b)]
+        self.assertTrue(any(b.startswith('Trigger("Player 8")') and "Ally" in b for b in always))
+        self.assertTrue(any('"Player 6"' in b.split(")")[0] and 'Set Alliance Status("Player 8", Ally)' in b for b in always))
+        [opens] = [b for b in found if 'Set Switch("Switch1", set)' in b]
+        self.assertGreaterEqual(int(re.search(r"Elapsed Time\(At least, (\d+)\)", opens)[1]), 3)
+        for b in found:
+            if 'Create Unit("Current Player", "Zerg Scourge"' in b or 'Create Unit("Player 8"' in b:
+                self.assertIn("Switch(", b)
+
+    def test_prize_sits_at_a_dead_end(self):
+        spot = MORE["locations"][0]
+        x, y = spot["x"], spot["y"]
+        cells = {p for p, _ in SPIRAL.cells(13)}
+        self.assertIn((x, y), cells)
+        self.assertEqual(sum(p in cells or p in SPIRAL.path_tiles for p in design.near4(x, y)), 1)
+
     def test_beacons_bring_everyone_back(self):
         text = recipe.triggers(CLIMB)
         found = re.findall(r'Command\("Current Player", "Zerg Zergling", Exactly, (\d)\);\s*Actions:\s*'
@@ -298,7 +363,7 @@ class Script(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def change(self, d, *args):
-        a = {"unit": [], "beat": [], "lives": None, "players": None}
+        a = {"unit": [], "beat": [], "asked": [], "lives": None, "players": None}
         for key, value in zip(args[::2], args[1::2]):
             a[key] = [value] if isinstance(a[key], list) else value
         return recipe.change(d, type("Args", (), a))
@@ -311,7 +376,7 @@ class Options(unittest.TestCase):
         self.assertNotIn('"Player 3"', recipe.triggers(d))
 
     def test_slower_beat_lets_a_marine_through(self):
-        self.change(SPIRAL, "unit", "runner=Terran Marine", "beat", "all=x1.4").check()
+        self.change(SPIRAL, "unit", "runner=Terran Marine", "beat", "fit").check()
         with self.assertRaises(Refused):
             self.change(SPIRAL, "unit", "runner=Terran Marine").check()
 
@@ -385,7 +450,7 @@ class Build(unittest.TestCase):
         more = MORE | {"units": [{"unit": "Protoss Beacon", "x": x + w / 2, "y": y + h / 2, "owner": 12}]}
         made = self.make(SPIRAL, extra=extra, more=more)
         self.same_triggers(made, recipe.triggers(SPIRAL, 1, extra))
-        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 11, 50, 1, 1)])
+        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", MORE["locations"][0]["x"], MORE["locations"][0]["y"], 1, 1)])
         self.assertEqual(sum(u["type_name"] == "Protoss Beacon" for u in made.units()), 1)
         self.nothing_open(made)
 

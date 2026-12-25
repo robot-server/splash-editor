@@ -22,7 +22,7 @@ import tempfile
 from pathlib import Path
 
 import course
-from design import GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, scmap
+from design import ASKED, GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, scmap
 
 CLOCK, BOMBER = "Player 7", "Player 8"
 # 맵에 나오지 않는 유닛의 죽음 수를 셈에 쓴다.
@@ -385,10 +385,15 @@ def fit(d: Design, units: dict, stages: list) -> None:
         return m, course.survive(*way, runner, m["slack"], (200,))[200] if m["slack"] >= LIMITS["slack"] else -1
 
     new, over = d.changed(units=units), 0.0
+    new.faults = []
+    new.check_plain()
+    if new.faults:
+        raise Refused(new.faults)
+    ratio = new.lag() / d.lag()         # 느려진 만큼의 앞뒤만 살펴본다
     for n in d.steps:
         want, (floor, start, goal, waves) = lived(d.course(n), d.units["runner"])[1], new.course(n)
         tried, best = set(), None
-        for part in range(14, 61):
+        for part in range(round(14 * ratio), round(24 * ratio) + 1):
             waits = tuple(round(wait * part / 20 / course.TICK_MS) * course.TICK_MS for _, wait in waves)
             if waits in tried:
                 continue
@@ -433,7 +438,7 @@ def change(d: Design, a) -> Design:
     if a.lives:
         given = [int(v) for v in a.lives.split(",")]
         lives = given if len(given) > 1 else given * players
-    return d.changed(units=units, stages=stages, players=players, lives=lives)
+    return d.changed(units=units, stages=stages, players=players, lives=lives, asked=sorted({*d.asked, *a.asked}))
 
 
 def report(d: Design, found: dict) -> None:
@@ -442,6 +447,9 @@ def report(d: Design, found: dict) -> None:
     for n, m in found["stages"].items():
         print(f"{n:>5}     {m['slack_ms']:>5}     {m['ratio']:>8.2f}      {m['dash'] * 100:>10.0f}%     "
               f"{m['period_ms']:>10}{'   비콘' if d.beacon(n) else ''}")
+    if not found["odds"]:
+        print("못 건너는 스테이지가 있어 끝까지 깰 확률은 재지 않았습니다")
+        return
     print("끝까지 깰 확률 (한꺼번에 뛰어들 때 ~ 한 명씩 나갈 때)\n사람  여분 목숨  안 보고 달리기만"
           + "".join(f"  {miss}ms 틀림 " for miss in MISSES))
     for people, odds in found["odds"].items():
@@ -457,6 +465,8 @@ def main() -> int:
     p.add_argument("--beat", action="append", default=[], metavar="fit|N=x배|N=ms,ms,…",
                    help="폭탄 박자 (N 대신 all). fit 은 바꾼 조종 유닛에 맞춰 스테이지마다 다시 잡는다")
     p.add_argument("--lives", metavar="N|N,N,…", help="여분 목숨. 하나면 모두 같게, 여럿이면 1명일 때부터 차례로")
+    p.add_argument("--asked", action="append", default=[], metavar="이름",
+                   help="사용자가 직접 바꿔 달라고 한 기준만 푼다: " + ", ".join(ASKED))
     p.add_argument("--players", type=int, metavar="N", help="최대 사람 수 (1~6)")
     p.add_argument("--extra-triggers", action="append", default=[], metavar="파일",
                    help="골격 트리거 뒤에 붙일 트리거 글. {players} {bombs} {runner} 를 쓸 수 있다")
@@ -475,7 +485,13 @@ def main() -> int:
         d = change(Design.load(a.design), a)
         extra = "\n\n".join(Path(f).read_text(encoding="utf-8") for f in a.extra_triggers)
         more = json.loads(Path(a.extra_objects).read_text(encoding="utf-8")) if a.extra_objects else {}
-        report(d, d.check())
+        try:
+            report(d, d.check())
+        except Refused as e:
+            if e.found:
+                report(d, e.found)
+                sys.stdout.flush()
+            raise
         if a.out and not a.check:
             build(d, a.out, a.install, extra, more)
             print(f"만들었습니다: {a.out}")

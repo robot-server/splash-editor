@@ -2,12 +2,12 @@
 
     s = Sketch(64, 64, "desert", scenery={"a": "Dirt", "b": "High Dirt"})
     s.start(6, 40, (6, 4))                                  # 출발점의 왼쪽 위와 크기
-    s.go("right", "이름", ["2 2 2", "11111"], ["rock 1 600", "rock 2 600"], (6, 4))      # 폭탄 길과 다음 안전지대
-    s.go("up", "이름", ["12 21", " 121 "], ["rock 1 500", "rock 2 500"], (6, 5), slide=2)
+    s.go("right", "이름", ["1111  ", " 2 1  ", "   122"], ["rock 1 840", "rock 2 840"], (6, 4))      # 폭탄 길과 다음 안전지대
+    s.go("up", "이름", ["1122"], ["rock 1 590", "rock 2 590"], (6, 5), slide=2)
     s.land("a", 40, 20, 12, 8)          # 길을 다 그린 뒤에. 길 가까이는 알아서 비운다
     s.save("내설계.json", concept=..., ...)
 
-쓰는 법과 구도·폭탄 모양의 본보기는 NOTES.md, 한 장을 통째로 그린 예는 examples/climb.py 에 있다.
+쓰는 법과 구도 본보기, 폭탄 길 짜는 법은 NOTES.md, 한 장을 통째로 그린 예는 examples/climb.py 에 있다.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class Sketch:
            slide: int = 0, enter: int = 0) -> None:
         """마지막 안전지대에서 way 쪽으로 폭탄 길을 잇고, 그 끝에 크기 size 의 안전지대를 놓는다.
 
-        rows 는 왼쪽에서 오른쪽으로 가는 그림이다. 가운데를 맞춰 붙이고, enter 는 폭탄 길을, slide 는
+        rows 는 왼쪽에서 오른쪽으로 가는 그림이다. 첫 열이 앞 안전지대에, 끝 열이 다음 안전지대에 닿는다. 가운데를 맞춰 붙이고, enter 는 폭탄 길을, slide 는
         다음 안전지대를 옆으로 민다(오른쪽이나 아래가 +).
         """
         rows = turn(rows, way)

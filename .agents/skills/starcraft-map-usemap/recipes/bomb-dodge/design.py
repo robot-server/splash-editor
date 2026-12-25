@@ -50,18 +50,20 @@ LIMITS = {
 SINK = dict.fromkeys(TILESETS, 15) | {"installation": 9.5, "ashworld": 9.5}
 # 원본의 핵심이라 사용자가 바꿔 달라고 할 때만 푸는 기준. 설계의 asked 에 이름을 적는다.
 CORE = ("stages", "lane", "cells", "beacons")
+ASKED = CORE + ("easy", "hard")         # easy 는 너무 쉽다는 기준을, hard 는 너무 어렵다는 기준을 푼다
 MISSES = (100, 200, 300)
 
 
 class Refused(ValueError):
     """설계가 기준에 못 미친다. 까닭을 종류별로 모두 담는다. 종류 이름에 설계의 어느 칸을 고칠지 적는다."""
 
-    def __init__(self, faults: list[str] | dict[str, list[str]]):
+    def __init__(self, faults: list[str] | dict[str, list[str]], found: dict | None = None):
         kinds = faults if isinstance(faults, dict) else {"": faults}
         lines = [line for kind, found in kinds.items()
                  for line in (*([f"[{kind}]"] if kind else []), *(f"  - {f}" for f in found))]
         super().__init__("이 설계로는 맵을 만들지 않습니다.\n" + "\n".join(lines))
-        self.faults = [f for found in kinds.values() for f in found]
+        self.faults = [f for group in kinds.values() for f in group]
+        self.found = found or {}        # 거절했어도 그때까지 잰 숫자
 
 
 GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 내설계.json out.scx
@@ -118,8 +120,8 @@ class Design:
         self.units, self.text, self.players = dict(raw["units"]), raw["text"], raw["players"]
         self.lives = raw["lives"]
         self.asked = set(raw.get("asked", []))
-        if wrong := self.asked - set(CORE):
-            raise Refused([f"asked 에 적을 수 있는 것은 {', '.join(CORE)} 입니다: {', '.join(sorted(wrong))}"])
+        if wrong := self.asked - set(ASKED):
+            raise Refused([f"asked 에 적을 수 있는 것은 {', '.join(ASKED)} 입니다: {', '.join(sorted(wrong))}"])
         self.faults: list[str] = []
         self.read_map()
         found = {"맵 그림: map": self.faults} if self.faults else {}
@@ -315,7 +317,7 @@ class Design:
             if self.faults:
                 kinds[kind] = self.faults
         if kinds:
-            raise Refused(kinds)
+            raise Refused(kinds, found)
         return found
 
     def check_plain(self) -> None:
@@ -525,7 +527,7 @@ class Design:
                 why = "건널 수 없습니다" if m["slack"] < 0 else "건널 수 있지만 한순간도 어긋나면 안 됩니다"
                 bad(f"스테이지 {n}: {runner} 로는 {why}. 기다리는 시간을 늘리거나(--beat {n}=x1.3) 주머니, 쉼터(.)를 넣거나 더 빠른 유닛을 쓰세요")
                 continue
-            top = LIMITS["dash_early" if n <= max(2, len(self.steps) // 5) else "dash"]
+            top = LIMITS["dash_early" if "easy" in self.asked or n <= max(2, len(self.steps) // 5) else "dash"]
             if m["dash"] > top:
                 bad(f"스테이지 {n}: 박자를 안 보고 달려도 {m['dash']:.0%} 가 삽니다 ({top:.0%} 이하). "
                     "주머니나 꺾인 곳을 더하거나 기다리는 시간을 바꾸세요")
@@ -534,7 +536,7 @@ class Design:
             for miss, chance in course.survive(*self.course(n), runner, m["slack"], MISSES).items():
                 lived[miss].append(chance)
         if len(lived[100]) < len(self.steps):
-            return {}
+            return {"stages": rows, "odds": {}}
         limit, share = LIMITS["tight"]
         tight = sum(m["dash"] <= limit for m in rows.values())
         if tight < len(rows) * share:
@@ -551,14 +553,14 @@ class Design:
                 bad(f"{people}명이 박자를 안 보고 달리기만 해도 {odds[people]['blind']:.0%} 가 깹니다")
             low, high = LIMITS["low"][people - 1], LIMITS["high"][people - 1]
             worst, best = odds[people]["together"][200], odds[people]["in_turn"][200]
-            if worst < low:
+            if worst < low and "hard" not in self.asked:
                 bad(f"{people}명이 200ms 쯤 틀리며 한꺼번에 뛰어들면 깰 확률이 {worst:.0%} 라 너무 어렵습니다 ({low:.0%} 이상). "
                     "그 사람 수의 lives 나 비콘을 늘리거나, 여유가 84ms 인 스테이지의 박자를 늦추세요")
-            if best > high:
+            if best > high and "easy" not in self.asked:
                 bad(f"{people}명이 200ms 쯤 틀리며 한 명씩 나가면 깰 확률이 {best:.0%} 라 너무 쉽습니다 ({high:.0%} 이하). "
                     + ("그 사람 수의 lives 를 줄이거나, " if self.lives[people - 1] else "")
                     + "여유가 큰 스테이지의 박자를 84ms 씩 당기세요")
-            if people == 1 and odds[1]["together"][100] < LIMITS["solo_100"]:
+            if people == 1 and "hard" not in self.asked and odds[1]["together"][100] < LIMITS["solo_100"]:
                 bad(f"혼자 100ms 쯤 틀릴 때 깰 확률이 {odds[1]['together'][100]:.0%} 입니다 ({LIMITS['solo_100']:.0%} 이상). "
                     "잘하는 사람은 혼자서도 깨야 하니 lives 의 첫 값을 늘리거나 박자를 늦추세요")
         third = max(1, len(rows) // 3)
