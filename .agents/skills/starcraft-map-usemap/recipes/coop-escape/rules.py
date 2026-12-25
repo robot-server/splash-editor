@@ -247,7 +247,7 @@ class Rules:
             move(F + here + gone, [self.set_("phase", DEAD), self.set_("why", 1), self.set_("wait", 49)])
             move([self.is_("phase", HOLD), self.is_("wait", 0)] + here,
                  [self.set_("phase", FIGHT), self.set_("beat", 0), f'Set Invincibility("{TEAM}", "Men", "s{n} zone", disabled)',
-                  f'Set Countdown Timer(Set To, {round(m["limit"] / TICK / CLOCK)})'])
+                  f'Set Countdown Timer(Set To, {m["limit"]})'])
             self.sys([self.is_("phase", HOLD)] + here, [f'Move Unit("{TEAM}", "Men", All, "s{n} zone", "s{n} start")',
                                                               f'Set Invincibility("{TEAM}", "Men", "s{n} zone", enabled)'])
         move(F + ["Countdown Timer(At most, 0)", self.var("beat", "At least", 24)],
@@ -272,6 +272,7 @@ def names(d: dict) -> dict:
         out["stage:" + m["id"]] = str(i)
         out.update({f'unit:{m["id"]}.{r}': f'"{u}"' for r, u in m["units"].items()})
         out[f'at:{m["id"]}'] = f"s{i}"
+    out.update({f"unit:{r}": f'"{u}"' for r, u in d["room"]["units"].items()})
     out.update({"spare" + str(i): f'"{SYSTEM}", "{u}"' for i, u in enumerate(SPARE, 1)})
     out.update(people=",".join(f'"Player {i}"' for i in range(1, d["players"] + 1)), SYSTEM=f'"{SYSTEM}"', TEAM=f'"{TEAM}"')
     return out

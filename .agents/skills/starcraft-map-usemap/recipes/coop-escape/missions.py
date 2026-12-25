@@ -8,9 +8,9 @@ from __future__ import annotations
 from rules import ME, PROPS, SYSTEM, FIGHT, HOLD, SPAWN, TEAM
 
 NEUTRAL = "Player 12"
-# 유닛 조건: 이름은 unit-stats 의 칸. min_ 은 그 값 이상, 나머지는 같아야 한다.
+# 유닛 조건: 이름은 unit-stats 의 칸. not 은 안 되는 유닛, min_ 은 그 값 이상, 나머지는 같아야 한다.
 GROUND, AIR = {"flyer": False}, {"flyer": True}
-SHOOTER = {"flyer": False, "min_ground_range": 96}
+SHOOTER = {"flyer": False, "min_ground_range": 96, "not": ["Zerg Lurker"]}
 # 각 줄: what 무엇을 하는 과제, trick 조작의 핵심, roles 역할→(조건, 설명), spots 자리→(최소 개수, 설명), numbers 이름→(최소, 최대, 설명)
 SPEC = {
     "barrage": {
@@ -33,7 +33,7 @@ SPEC = {
         "what": "다가가면 달아나는 빠른 적 하나를 몰아서 잡는다",
         "trick": "혼자 붙으면 총에 맞아 죽는다. 다 같이 붙어 지나갈 때 때린다. 요령이 쉬워 앞쪽 몸풀기로만 쓴다",
         "roles": {"hero": ({"flyer": False, "min_ground_damage": 1}, "빠른 지상 유닛"),
-                  "target": ({"flyer": False, "min_ground_range": 96}, "달아나며 쏘는 적")},
+                  "target": (SHOOTER, "달아나며 쏘는 적")},
         "spots": {"den": (1, "적이 처음 있는 곳"), "runs": (4, "달아날 곳. 4~8")},
         "numbers": {"flee": (8, 80, "한 번 달아난 뒤 다시 달아나기까지의 바퀴"), "near": (5, 12, "이만큼 다가가면 달아난다(타일)")}},
     "unseen": {

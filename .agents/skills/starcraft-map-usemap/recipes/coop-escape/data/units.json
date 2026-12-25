@@ -138,7 +138,14 @@
   "Map Revealer": "지형이나 판을 망가뜨리는 더미 유닛",
   "Nuclear Missile": "지형이나 판을 망가뜨리는 더미 유닛",
   "Protoss Carrier": "공격이 다른 유닛(인터셉터·스캐럽)에서 나와 채워 주지 않으면 아무것도 못 한다",
-  "Gantrithor (Carrier)": "공격이 다른 유닛(인터셉터·스캐럽)에서 나와 채워 주지 않으면 아무것도 못 한다"
+  "Gantrithor (Carrier)": "공격이 다른 유닛(인터셉터·스캐럽)에서 나와 채워 주지 않으면 아무것도 못 한다",
+  "Protoss Scarab": "혼자 나와 있을 수 없는 탄",
+  "Protoss Interceptor": "혼자 나와 있을 수 없는 탄",
+  "Spider Mine": "마인은 벌처가 깔아야 나온다",
+  "Disruption Web": "유닛이 아니라 마법이다",
+  "Zerg Larva": "해처리 곁이 아니면 죽는다",
+  "Cargo Ship (Unused)": "그림이 없는 미완성 유닛",
+  "Mercenary Gunship (Unused)": "그림이 없는 미완성 유닛"
  },
  "_speed": "모의에 쓰는 걸음(픽셀/프레임). 설치본 표에 속도가 없는 지상 유닛만 적었다. 업그레이드 전 값",
  "speed": {

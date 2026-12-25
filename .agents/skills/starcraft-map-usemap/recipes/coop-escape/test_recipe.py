@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""자체 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 맵 두 개를 만들어 2~3분 걸린다.
+"""자체 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 전부 돌리면 3분쯤 걸린다.
 
-    python3 test_recipe.py Flow Tasks Settings   # 맵을 만들지 않는 것만. 40초쯤
+    python3 test_recipe.py Form Flow Quality    # 맵을 저장하지 않는 것만. 30초쯤
 """
 from __future__ import annotations
 
 import collections
 import copy
+import json
 import os
 import re
 import subprocess
@@ -14,19 +15,23 @@ import sys
 import tempfile
 import unittest
 
-import recipe
 import balance
+import form
+import likeness
+import missions
+import recipe
 import rules
 import simulate
-import terrain
 from recipe import scmap
 
-GAME = recipe.load(os.path.join(recipe.DATA, "stages.json"))
-UNITS = recipe.load(os.path.join(recipe.DATA, "units.json"))
-THEME = recipe.load(os.path.join(recipe.DATA, "theme.json"))
-EX = os.path.join(recipe.HERE, "examples")
+HERE = os.path.dirname(os.path.abspath(__file__))
+EX = os.path.join(HERE, "examples")
+NAMES = ("lava-islands", "ice-islands")
+DESIGNS = {n: form.load(os.path.join(EX, n + ".json")) for n in NAMES}
+LAVA, ICE = (DESIGNS[n] for n in NAMES)
 STATS = recipe.unit_stats()
-IDS = [s["id"] for s in GAME["stages"]]
+BUILDINGS = {n for n, r in STATS.items() if r["id"] > 105}
+ALL = [("보통", "혼자"), ("보통", "모두")]
 
 
 def read(name):
@@ -34,334 +39,354 @@ def read(name):
         return f.read()
 
 
-def game(edit=None):
-    out = copy.deepcopy(GAME)
-    if edit:
-        edit(out)
-    recipe.check_game(out, UNITS)
-    return out
+def changed(d, edit):
+    d = copy.deepcopy(d)
+    edit(d)
+    return d
 
 
-def only(*ids):
-    return game(lambda g: g.update(stages=[s for s in g["stages"] if s["id"] in ids]))
+def pick(d, ident):
+    return next(m for m in d["missions"] if m["id"] == ident)
 
 
-def logic(g, extra="", theme=THEME):
-    return rules.Rules(g, recipe.Theme(theme, g, UNITS)).build(extra)
+def world(d, present=(1,), seed=0, extra="", boxes=None):
+    text = rules.Rules(d, recipe.Say(d)).build(extra)
+    return simulate.World(text, {**recipe.locations(d), **(boxes or {})}, recipe.fixed_units(d), BUILDINGS, present, seed)
 
 
-def fights(w):
-    """섬마다 들어간 횟수"""
-    return collections.Counter(n for _t, n, phase in w.trail if phase == rules.FIGHT)
+def heard(w, who, text):
+    return sum(p == who and s.startswith(rules.esc(text)) for _t, p, s in w.said)
 
 
-def heard(w, key):
-    """그 칸의 글이 화면에 나온 횟수. 섬마다 달라지는 부분은 빼고 견준다."""
-    text = re.sub(r"\{(lost|title|tip|left|number)\}", "\n", THEME[key]).split("\n")[0]
-    text = rules.esc(recipe.Theme(THEME, w.g, UNITS).fill(text, key))
-    return sum(said.startswith(text) for _p, said in w.said)
+def run(*args):
+    return subprocess.run([sys.executable, os.path.join(HERE, "recipe.py"), *args], capture_output=True, text=True)
 
 
-class Flow(unittest.TestCase):
-    """트리거를 바퀴마다 돌려 진행과 승패를 본다."""
-    text = logic(GAME)
+class Form(unittest.TestCase):
+    """설계 파일의 형식과, 거절할 때 고칠 칸을 짚어 주는지."""
 
-    def test_every_party_reaches_the_end(self):
-        for present in ((1,), (3,), (2, 4), (1, 2, 3), (1, 2, 3, 4)):
-            w = simulate.play(self.text, GAME, present, seed=sum(present))
-            self.assertEqual(set(w.ended.values()), {"Victory"}, present)
-            self.assertEqual(len(w.ended), len(present))
-            self.assertEqual(fights(w), {n: 1 for n in range(1, 9)})
-            self.assertEqual((w.var("supply"), w.var("party")), (GAME["supplies"], len(present)))
+    def test_no_design_stops_and_lists_what_to_decide(self):
+        r = run("x.scx")
+        self.assertEqual(r.returncode, 2)
+        for word in ("--design", "missions", "NOTES.md"):
+            self.assertIn(word, r.stderr)
+        self.assertFalse(os.path.exists("x.scx"))
 
-    def test_idle_player_loses_after_the_last_supply(self):
-        w = simulate.play(self.text, GAME, clumsy=lambda w, n: True)
-        self.assertEqual(w.ended, {"Player 1": "Defeat"})
-        self.assertEqual(fights(w), {1: GAME["supplies"] + 1})
-        self.assertEqual(heard(w, "timeout"), GAME["supplies"] + 1)
+    def test_same_key_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "d.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(read("lava-islands.json").replace("{", '{"players": 3,', 1))
+            with self.assertRaisesRegex(ValueError, "players 을 두 번"):
+                form.load(path)
 
-    def test_retry_keeps_the_stage_and_clears_the_field(self):
-        """섬마다 첫 판은 시간을 넘기고 둘째 판에 깬다. 다시 들어갈 때 앞 판의 것이 남지 않아야 한다."""
-        for s in GAME["stages"]:
-            g = only(s["id"])
-            counts = []
+    def test_form_faults_name_the_field(self):
+        first = LAVA["missions"][0]["id"]
+        for edit, words in (
+                (lambda d: d.update(plyers=3), ("plyers", "모르는 칸")),
+                (lambda d: d["missions"][0].update(peroid=3), (f"missions[{first}].peroid", "모르는 칸")),
+                (lambda d: d["missions"][0].pop("period"), (f"missions[{first}].period", "빠졌습니다")),
+                (lambda d: d["missions"][0].update(limit="길게"), (f"missions[{first}].limit", "꼴이 틀립니다")),
+                (lambda d: d["missions"][0].update(kind="race"), (f"missions[{first}].kind", "모르는 과제")),
+                (lambda d: d["stats"].update({"Terran Goliath": {"speed": 3}}), ("stats.Terran Goliath.speed", "모르는 칸"))):
+            found = [b for b in form.check(changed(LAVA, edit)) if words[0] in b and words[1] in b]
+            self.assertTrue(found, words)
 
-            def hook(w):
-                if w.var("phase") == rules.START - 1:
-                    counts.append(sorted((u[0], u[1]) for u in w.units))
-            w = simulate.play(logic(g), g, (1, 2), clumsy=lambda w, n: len(fights(w)) and fights(w)[1] < 2, hook=hook)
-            self.assertEqual((set(w.ended.values()), fights(w)[1]), ({"Victory"}, 2), s["id"])
-            self.assertEqual(w.var("supply"), GAME["supplies"] - 1)
-            self.assertEqual(counts[0], counts[1], s["id"])
+    def test_shape_faults_name_the_field(self):
+        def unit(ident, role, name):
+            return lambda d: pick(d, ident)["units"].update({role: name})
+        kite, storm, tower = (next(m["id"] for m in LAVA["missions"] if m["kind"] == k) for k in ("kite", "storm", "towers"))
+        for edit, words in (
+                (lambda d: d["map"].update(size=[100, 100]), ("map.size", "표준 크기")),
+                (unit(kite, "hero", "Terran Marine"), (f"missions[{kite}].units", "1.3배")),
+                (unit(storm, "hero", "Terran Marine"), (f"missions[{storm}].units.hero", "쓸 수 없습니다")),
+                (unit(tower, "boss", "Protoss Carrier"), (f"missions[{tower}].units.boss", "쓸 수 없습니다")),
+                (lambda d: d.update(missions=d["missions"][:5]), ("missions:", "8~16개")),
+                (lambda d: d["missions"].insert(1, {**copy.deepcopy(d["missions"][0]), "id": "again"}),
+                 ("missions 의 kind", "되풀이")),
+                (lambda d: d["names"].pop("Terran Goliath"), ("names.Terran Goliath", "빠졌습니다")),
+                (lambda d: d["stats"].update({"Zerg Drone": {"hp": 1}}), ("stats.Zerg Drone", "안 나오는")),
+                (lambda d: d["keep_closed"].clear(), (f"missions[{storm}]", "keep_closed")),
+                (lambda d: d["room"]["build"].clear(), ("room.build", "자리")),
+                (lambda d: pick(d, kite)["text"].update(tip=""), (f"missions[{kite}].text.tip", "비었거나")),
+                (lambda d: d["sounds"].update(win="없는소리"), ("sounds.win", "스타에 없습니다")),
+                (lambda d: d["map"].update(ground=[["High Dirt", 0]]), ("map.ground", "이 타일셋"))):
+            bad = recipe.shape(changed(LAVA, edit), STATS)
+            self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
 
-    def test_roster_follows_the_party(self):
-        for size in (1, 2, 3, 4):
-            seen = {}
+    def test_clock_and_text_agree(self):
+        """시계는 딱 떨어지는 값에서 시작하고, 글에는 화면 시계의 숫자만 나온다."""
+        first = LAVA["missions"][0]["id"]
+        bad = recipe.shape(changed(LAVA, lambda d: d["missions"][0].update(limit=357)), STATS)
+        self.assertTrue([b for b in bad if f"missions[{first}].limit" in b and "30 단위" in b], bad)
+        bad = recipe.shape(changed(LAVA, lambda d: d["missions"][0]["text"].update(tip="4분 안에 깨세요.")), STATS)
+        self.assertTrue([b for b in bad if f"missions[{first}].text.tip" in b and "{clock}" in b], bad)
+        d = changed(LAVA, lambda d: (d["missions"][0].update(limit=390), d["missions"][0]["text"].update(tip="시계 {clock} 안에 깨세요.")))
+        text = rules.Rules(d, recipe.Say(d)).build()
+        self.assertIn("시계 6:30 안에", text)
+        self.assertIn("Set Countdown Timer(Set To, 390)", text)
 
-            def hook(w):
-                if w.var("phase") == rules.START - 1:
-                    seen[w.var("stage")] = w
-                    s = GAME["stages"][w.var("stage") - 1]
-                    for role, counts in s["roster"].items():
-                        for p in w.present:
-                            self.assertEqual(len(w.find(p, w.unit[role])), counts[size - 1], (s["id"], role))
-            simulate.play(self.text, GAME, range(1, size + 1), hook=hook)
-            self.assertEqual(len(seen), len(GAME["stages"]))
+    def test_copied_example_is_refused(self):
+        """예시를 베껴 이름과 자리만 바꾼 것, 뒤집은 것, 글만 바꾼 것을 잡는다."""
+        def flip(d):
+            for m in d["missions"]:
+                w = m["size"][0]
+                m["land"] = [self.mirror(s, w) for s in m["land"]]
+        self.assertGreater(len(likeness.judge(LAVA, LAVA, "예시")), 4)
+        found = likeness.compare(changed(LAVA, flip), LAVA)
+        self.assertGreaterEqual(len(found["모양"]), len(LAVA["missions"]) - 1)
+        self.assertEqual(likeness.judge(ICE, LAVA, "예시") + likeness.judge(LAVA, ICE, "예시"), [])
 
-    def radio(self, pad, when, supplies=2, **kw):
-        """무전병을 한 번 발판에 올린다."""
-        g = only("kite")
-        g["supplies"] = supplies
-        did = []
+    def mirror(self, s, w):
+        if s[0] == "-":
+            return ["-", self.mirror(s[1], w)]
+        if s[0] == "o":
+            return ["o", w - s[1], *s[2:]]
+        if s[0] == "b":
+            return ["b", w - s[1] - s[3], *s[2:]]
+        return ["r", s[1], *[w - v if i % 2 == 0 else v for i, v in enumerate(s[2:])]]
 
-        def hook(w):
-            if when(w) and not did:
-                did.append((w.clock, len(w.find("Player 1", w.unit["kiter"]))))
-                w.find("Player 1", w.unit["radio"])[0][2] = pad
-        w = simulate.play(logic(g), g, hook=hook, **kw)
-        return w, did
+    def test_overlapping_islands(self):
+        d = changed(LAVA, lambda d: d["missions"][1].update(at=d["missions"][0]["at"]))
+        self.assertTrue([b for b in recipe.shape(d, STATS) if "겹칩니다" in b and d["missions"][0]["id"] in b])
 
-    def test_radio_buys_units_and_time(self):
-        w, _ = self.radio("time", lambda w: w.var("phase") == rules.FIGHT and w.var("beat") == 30)
-        self.assertEqual((w.var("supply"), heard(w, "time")), (1, 1))
-        g = only("kite")
-        clocks = []
-
-        def lose_one(w):
-            if w.var("phase") == rules.FIGHT and w.var("beat") == 30:
-                w.drop("Player 1", w.unit["kiter"], n=1)
-                w.find("Player 1", w.unit["radio"])[0][2] = "refill"
-            if w.var("phase") == rules.FIGHT and w.var("beat") == 50:
-                clocks.append(len(w.find("Player 1", w.unit["kiter"])))
-        w = simulate.play(logic(g), g, hook=lose_one)
-        self.assertEqual((clocks, w.var("supply"), heard(w, "refill")), ([2], 1, 1))
-
-    def test_radio_refuses_when_broke_or_early(self):
-        w, _ = self.radio("refill", lambda w: w.var("phase") == rules.FIGHT and w.var("beat") == 30, supplies=0)
-        self.assertEqual((w.var("supply"), heard(w, "no_supply"), heard(w, "refill")), (0, 1, 0))
-        w, _ = self.radio("time", lambda w: w.var("phase") == 5)
-        self.assertEqual((w.var("supply"), heard(w, "not_now")), (2, 1))
-
-    def test_crate_pays_once_even_after_a_retry(self):
-        g = only("kite")
-
-        def hook(w):
-            if w.var("phase") == rules.FIGHT and w.var("beat") in (30, 40):
-                w.find("Player 1", w.unit["kiter"])[0][2] = "s1 crate"
-        w = simulate.play(logic(g), g, clumsy=lambda w, n: fights(w)[1] < 2, hook=hook)
-        self.assertEqual((heard(w, "crate"), w.var("supply")), (1, GAME["supplies"] + 1 - 1))
-
-    def test_wiped_out(self):
-        for s in GAME["stages"]:
-            g = only(s["id"])
-            g["supplies"] = 0
-
-            def hook(w):
-                if w.var("phase") == rules.FIGHT and w.var("beat") > 30:
-                    w.drop("Player 1", w.unit[s["key"]])
-            w = simulate.play(logic(g), g, clumsy=lambda w, n: True, hook=hook)
-            self.assertEqual((w.ended["Player 1"], heard(w, "wiped"), heard(w, "timeout")), ("Defeat", 1, 0), s["id"])
-
-    def test_supply_is_capped(self):
-        g = only("bombs", "kite")
-        g["supplies"] = g["supplies_max"]
-
-        def hook(w):
-            if w.var("phase") == rules.FIGHT and w.var("beat") == 5:
-                w.find("Player 1", "Any unit", f"s{w.var('stage')} start")[0][2] = f"s{w.var('stage')} crate"
-        w = simulate.play(logic(g), g, hook=hook)
-        self.assertEqual((w.var("supply"), w.stock["Player 1", "ore"]), (g["supplies_max"],) * 2)
-
-
-class Tasks(unittest.TestCase):
-    """과제마다 다른 규칙."""
-
-    def test_bombs_hit_only_marked_cells(self):
-        s = next(s for s in GAME["stages"] if s["kind"] == "bombs")
-        g = only("bombs")
-        vol = ["".join(v) for v in s["volleys"]]
-        for cell in (1, 12, 27):
-            died = []
-
-            def hook(w):
-                if w.var("phase") == rules.FIGHT:
-                    for u in w.find("Player 1", w.unit["runner"]):
-                        u[2] = f"s1 k{cell}"
-                elif w.var("phase") == rules.FAILED and not died:
-                    died.append(w.var("beat"))
-            simulate.play(logic(g), g, clumsy=lambda w, n: True, hook=hook)
-            first = next(i for i, v in enumerate(vol) if v[cell - 1] == "x")
-            self.assertAlmostEqual(died[0], first * s["period"] + s["warn"] + 1, delta=2)
-
-    def test_bombs_pattern_is_fair_and_not_skippable(self):
-        s = next(s for s in GAME["stages"] if s["kind"] == "bombs")
-        cells = rules.bomb_cells(s)
-        cols, rows, size = len(s["volleys"][0][0]), len(s["volleys"][0]), s["cell"]
-        for v in s["volleys"]:
-            for r in range(rows):
-                for c in range(cols):
-                    near = [v[r + a][c + b] for a, b in ((0, 1), (1, 0), (0, -1), (-1, 0)) if 0 <= r + a < rows and 0 <= c + b < cols]
-                    self.assertTrue(v[r][c] == "." or "." in near, "피할 옆 칸이 없다")
-        speed, turn = balance.SPEED[GAME["roles"]["runner"]["unit"]], s["period"] * len(s["volleys"])
-        for r in range(rows):
-            for wait in range(turn):         # 아무 때나 한 줄로 곧장 달려서는 못 지난다
-                hit = False
-                for t in range(int(cols * size / speed) + 1):
-                    k = t + wait
-                    if k % s["period"] == s["warn"] and s["volleys"][k // s["period"] % len(s["volleys"])][r][min(cols - 1, int(t * speed / size))] == "x":
-                        hit = True
-                self.assertTrue(hit, (r, wait))
-        self.assertEqual(len(cells), cols * rows)
-
-    def test_memory_punishes_only_wrong_pads(self):
-        g = only("memory")
-        done = []
-
-        def hook(w):
-            if w.var("mode") == 3 and w.var("sub") > 40 and w.var("want") and not done:
-                done.append(len(w.find("Player 1", w.unit["crew"])))
-                w.find("Player 1", w.unit["crew"])[0][2] = f"s1 pad{w.var('want') % 4 + 1}"
-        w = simulate.play(logic(g), g, seed=2, hook=hook, clumsy=lambda w, n: not done and w.var("mode") == 3)
-        self.assertEqual((w.ended["Player 1"], heard(w, "wrong"), fights(w)[1]), ("Victory", 1, 1))
-        self.assertEqual(len(w.find("Player 1", w.unit["crew"])), done[0] - 1)
-
-    def test_memory_never_repeats_a_pad(self):
-        g = only("memory")
-        for seed in range(12):
-            seen = set()
-
-            def hook(w):
-                if w.var("mode") == 2:
-                    seen.add(tuple(w.var(m) for m in rules.MEMO))
-            simulate.play(logic(g), g, seed=seed, hook=hook)
-            self.assertEqual(len(seen), 3)
-            for order in seen:
-                self.assertTrue(all(1 <= v <= 4 for v in order), order)
-                self.assertTrue(all(a != b for a, b in zip(order, order[1:])), order)
-
-    def test_lure_trap_kills_the_bait_too(self):
-        g = only("lure")
-        left = []
-
-        def hook(w):
-            if w.var("phase") == rules.FIGHT and w.var(rules.MEMO[0]) > 120 and w.find(rules.SYSTEM, w.unit["beast"]) and not left:
-                w.find("Player 1", w.unit["bait"])[0][2] = "s1 trap1"
-                w.find(rules.SYSTEM, w.unit["beast"])[0][2] = "s1 trap1"
-                left.append(1)
-            elif left and w.var("round") == 1 and len(left) == 1 and not w.var("want"):
-                left.append(len(w.find("Player 1", w.unit["bait"])))
-        simulate.play(logic(g), g, hook=hook, clumsy=lambda w, n: bool(left))
-        self.assertEqual(left, [1, 1])
-
-    def test_hold_needs_every_pad(self):
-        g = only("hold")
-
-        def hook(w):
-            if w.var("phase") == rules.FIGHT:
-                for u in w.find("Player 1", w.unit["holder"]):
-                    u[2] = "s1 pad1" if u[2] != "s1 pad2" else u[2]
-                w.drop(rules.SYSTEM, w.unit["swarm"])
-        w = simulate.play(logic(g), g, hook=hook, clumsy=lambda w, n: True)
-        self.assertEqual((w.ended["Player 1"], w.var("round")), ("Defeat", 0))
-
-    def test_ferry_sinks_in_four_orders(self):
-        g = only("ferry")
-        g["supplies"] = 0
-        orders = set()
-        for seed in range(24):
-            gone = []
-
-            def hook(w):
-                if w.var("phase") == rules.FIGHT and w.var("beat") > 1:
-                    for i in range(1, 6):
-                        if i not in gone and not w.find("Player 1", w.unit["crew"], f"s1 islet{i}"):
-                            gone.append(i)
-            w = simulate.play(logic(g), g, seed=seed, hook=hook, clumsy=lambda w, n: True)
-            self.assertEqual(w.ended["Player 1"], "Defeat")
-            orders.add(tuple(gone))
-        self.assertEqual(orders, {tuple(i + 1 for i in o) for o in rules.ferry_orders(g["stages"][0])})
-
-
-class Settings(unittest.TestCase):
-    def test_bad_settings_are_explained(self):
-        def swap(role, unit):
-            return lambda g: g["roles"][role].update(unit=unit)
-        for edit, word in ((swap("runner", "Zerg Drone"), "쓸 수 없습니다"), (swap("sneak", "Terran Marine"), "클로킹"),
-                           (swap("swarm", "Protoss Zealot"), "능력치"), (lambda g: g.update(retry_cost=0), "보급 값"),
-                           (lambda g: g["stages"].append(g["stages"][0]), "같은 id"),
-                           (lambda g: g["stages"][0].update(kind="race"), "모르는 과제"),
-                           (lambda g: g["stages"][7].update(need=[99] * 4), "need"),
-                           (lambda g: g.update(players=5), "1~4")):
-            with self.assertRaisesRegex(ValueError, word):
-                game(edit)
-
-    def test_cells_do_not_clash(self):
-        used = [*rules.VARS.values(), rules.CHARGED, *rules.SPARE]
-        self.assertEqual(len(set(used)), len(used))
-        roles = {u for row in UNITS["allowed"].values() for u in row} | set(recipe.PADS.values()) | {recipe.WRECK, "Protoss Pylon"}
-        self.assertFalse(roles & set(used), "맵에 나오는 유닛의 죽음 수를 값으로 쓴다")
-
-    def test_every_allowed_unit_has_a_speed_or_default(self):
-        self.assertEqual(set(UNITS["allowed"]), set(GAME["roles"]))
-        self.assertEqual(set(UNITS["why"]), set(GAME["roles"]))
-        for row in UNITS["allowed"].values():
-            for unit in row:
-                self.assertIn(unit, {r["name"] for r in STATS.values()})
+    def test_unknown_placeholder(self):
+        d = changed(LAVA, lambda d: d["text"].update(token="{who} 받음"))
+        with self.assertRaisesRegex(ValueError, "모르는 자리표"):
+            rules.Rules(d, recipe.Say(d)).build()
+        with self.assertRaisesRegex(ValueError, "모르는 이름표"):
+            world(LAVA, extra="{{fase}}")
 
     def test_josa(self):
         self.assertEqual([w + recipe.josa(w, "이") for w in ("벌처", "성큰")], ["벌처가", "성큰이"])
         self.assertEqual([w + recipe.josa(w, "으로") for w in ("셔틀", "성큰", "벌처")], ["셔틀로", "성큰으로", "벌처로"])
-        self.assertNotRegex(str(THEME), r"을\(를\)|이\(가\)|은\(는\)")
+        for d in DESIGNS.values():
+            text = rules.Rules(d, recipe.Say(d)).build() + recipe.briefing(d, recipe.Say(d))
+            self.assertNotRegex(text, r"을\(를\)|이\(가\)|은\(는\)|와\(과\)")
+            self.assertNotRegex(text, r"\{[a-z_]+(\|[^}]*)?\}")
 
-    def test_theme_typo_is_caught(self):
-        with self.assertRaisesRegex(ValueError, "모르는 칸"):
-            recipe.merge(THEME, {"tilte": "x"})
-        with self.assertRaisesRegex(ValueError, "모르는 자리표"):
-            logic(GAME, theme=recipe.merge(THEME, {"cleared": "{who} 통과"}))
+    def test_notes_table_matches_the_program(self):
+        with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
+            notes = f.read()
+        rows = [line for line in recipe.fields().splitlines() if line.startswith("| `")]
+        self.assertGreater(len(rows), 60)
+        self.assertEqual([r for r in rows if r not in notes], [])
 
-    def test_added_stage_adds_one_step(self):
-        g = game(lambda g: g["stages"].append(recipe.load(os.path.join(EX, "ninth-stage.json"))))
-        w = simulate.play(logic(g), g)
-        self.assertEqual((w.ended["Player 1"], fights(w)), ("Victory", {n: 1 for n in range(1, 10)}))
-        base = simulate.play(logic(GAME), GAME)
-        self.assertEqual([x[1:] for x in w.trail[:15]], [x[1:] for x in base.trail[:15]])
+    def test_cells_do_not_clash(self):
+        used = [*rules.VARS.values(), *rules.SPARE]
+        self.assertEqual(len(set(used)), len(used))
+        for d in DESIGNS.values():
+            here = recipe.cast(d) | set(recipe.PADS.values()) | {n for n, *_ in recipe.fixed_units(d)}
+            self.assertFalse(here & set(used), "맵에 나오는 유닛의 죽음 수를 값으로 쓴다")
+
+
+class Flow(unittest.TestCase):
+    """트리거를 바퀴마다 돌려 진행과 승패를 본다."""
+
+    def test_every_party_reaches_the_end(self):
+        for d in DESIGNS.values():
+            for size in range(1, d["players"] + 1):
+                for present in {tuple(range(1, size + 1)), tuple(range(d["players"] - size + 1, d["players"] + 1))}:
+                    w = simulate.play(world(d, present, seed=size), d)
+                    self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in present})
+                    fought = collections.Counter(s for _t, s, phase in w.trail if phase == rules.FIGHT)
+                    self.assertEqual(fought, {n: 1 for n in range(1, len(d["missions"]) + 1)})
+                    self.assertEqual(w.var("party"), size)
+
+    def test_every_line_is_shown_once(self):
+        d, w = LAVA, simulate.play(world(LAVA, (1, 2)), LAVA)
+        for who in w.present:
+            said = [s for _t, p, s in w.said if p == who]
+            self.assertEqual(len(said), len(set(said)), who)
+            self.assertEqual(len(said), len(d["missions"]) + 2)        # 시작, 섬마다 하나, 탈출
+
+    def test_doing_nothing_ends_in_defeat(self):
+        w = simulate.play(world(LAVA), LAVA, lambda w, m: None)
+        self.assertEqual((w.ended, w.trail[-1][1]), ({"Player 1": "Defeat"}, 1))
+        self.assertLess(w.t * rules.TICK, LAVA["missions"][0]["limit"] + 40)
+
+    def test_wiped_out_ends_the_game_on_any_island(self):
+        for ident in range(len(LAVA["missions"])):
+            def die(w, m, last=ident + 1):
+                if w.var("stage") < last:
+                    return simulate.clear(w, m)
+                for form_ in missions.forms(m):
+                    w.drop(rules.TEAM, form_)
+            w = simulate.play(world(LAVA, (1, 2)), LAVA, die)
+            self.assertEqual((set(w.ended.values()), w.trail[-1][1]), ({"Defeat"}, ident + 1))
+
+    def test_one_survivor_brings_everyone_back(self):
+        """한 명이 죽어도 팀이 깨면 다음 섬에서 모두 새 유닛을 받는다."""
+        got = {}
+
+        def move(w, m):
+            if w.var("stage") == 1 and w.find("Player 2", m["units"]["hero"]):
+                w.drop("Player 2", m["units"]["hero"])
+            elif w.var("stage") == 2:
+                got.setdefault("n", [len(w.find(p, m["units"]["hero"])) for p in w.present])
+            simulate.clear(w, m)
+        w = simulate.play(world(LAVA, (1, 2)), LAVA, move)
+        self.assertEqual(set(w.ended.values()), {"Victory"})
+        self.assertEqual(got["n"], [rules.squad(LAVA["missions"][1], LAVA["players"])[1]] * 2)
+
+    def test_nothing_is_left_behind(self):
+        """섬을 떠나면 그 섬의 유닛이 남지 않는다. 방의 유닛과 표시는 그대로다."""
+        for d in DESIGNS.values():
+            w = simulate.play(world(d, (1, 2)), d)
+            room = set(d["room"]["units"].values()) | set(recipe.PADS.values()) | {n for n, *_ in missions.halls(d)}
+            left = {u[1] for u in w.units if u[0] != "Player 12"} - room
+            self.assertLessEqual(left, {n for n, *_ in recipe.fixed_units(d)})
+
+    def token(self, pad):
+        d, token = LAVA, LAVA["room"]["units"]["token"]
+        seen = {"safe": []}
+
+        def move(w, m):
+            if w.var("stage") > 1:
+                return simulate.clear(w, m)
+            beat = w.var("beat")
+            if beat <= 18:
+                w.score["Player 1", "Custom"] = d["skills"]["points"]
+            elif beat <= 30 and w.find("Player 1", token):
+                w.put(w.find("Player 1", token)[:1], pad)
+            elif beat > 90:
+                simulate.clear(w, m)
+            seen["safe"].append((beat, [u[4] for u in w.find(rules.TEAM, m["units"]["hero"])]))
+        return simulate.play(world(d, (1, 2)), d, move), seen["safe"]
+
+    def test_score_buys_a_token_and_a_pad_helps_everyone(self):
+        w, safe = self.token("shield")
+        self.assertEqual([heard(w, p, LAVA["text"]["shield"]) for p in w.present], [1, 1])
+        on = [b for b, flags in safe if flags and all(flags)]
+        self.assertTrue(on)
+        self.assertLess(max(on) - min(on), LAVA["skills"]["shield_ticks"] + 6)
+        self.assertFalse(any(safe[-1][1]))
+        self.assertLess(w.score["Player 1", "Custom"], LAVA["skills"]["points"])
+        w, _ = self.token("heal")
+        self.assertEqual([heard(w, p, LAVA["text"]["heal"]) for p in w.present], [1, 1])
+
+    def test_leader_can_count_down(self):
+        d, signal = LAVA, LAVA["room"]["units"]["signal"]
+
+        def move(w, m):
+            if w.var("stage") == 1 and 12 < w.var("beat") <= 18:
+                w.put(w.find("Player 1", signal), "signal")
+            if w.var("stage") > 1 or w.var("beat") > 80:
+                simulate.clear(w, m)
+        w = simulate.play(world(d, (1, 2)), d, move)
+        for p in w.present:
+            said = [s for _t, q, s in w.said if q == p and s in [rules.esc(d["text"][k]) for k in ("three", "two", "one", "go")]]
+            self.assertEqual(said, [rules.esc(d["text"][k]) for k in ("three", "two", "one", "go")])
 
     def test_extra_triggers_keep_the_flow(self):
-        base = simulate.play(logic(GAME), GAME)
-        w = simulate.play(logic(GAME, read("halfway-bonus.triggers")), GAME)
-        self.assertEqual((w.trail, w.var("supply")), (base.trail, base.var("supply") + 1))
+        base = simulate.play(world(LAVA), LAVA)
+        w = simulate.play(world(LAVA, extra=read("extra-quick.triggers")), LAVA)
+        self.assertEqual(w.trail, base.trail)
+        self.assertGreater(heard(w, "Player 1", "\x04시계로"), 0)
+        box = json.loads(read("extra-stash.json"))["locations"][0]
+        stage = [m["id"] for m in LAVA["missions"]].index("nest") + 1
 
-        def visit(w):
-            if w.var("phase") == rules.FIGHT and w.var("beat") in (10, 14):
-                w.find("Player 1", w.unit["radio"])[0][2] = "cache"
-        w = simulate.play(logic(GAME, read("hidden-cache.triggers")), GAME, hook=visit)
-        self.assertEqual((w.trail, w.var("supply")), (base.trail, base.var("supply") + 2))
-        with self.assertRaisesRegex(ValueError, "모르는 이름표"):
-            logic(GAME, "{{fase}}")
+        def visit(w, m):
+            if w.var("stage") == stage and 12 < w.var("beat") <= 24:
+                w.put(w.find("Player 1", m["units"]["hero"])[:1], "stash")
+            elif w.var("stage") != stage or w.var("beat") > 40:
+                simulate.clear(w, m)
+        w = simulate.play(world(LAVA, extra=read("extra-stash.triggers"), boxes={"stash": (box["x"], box["y"], box["w"], box["h"])}), LAVA, visit)
+        self.assertEqual((w.ended, heard(w, "Player 1", "\x04구석에서")), ({"Player 1": "Victory"}, 1))
+
+
+class Quality(unittest.TestCase):
+    """최소 품질에 못 미치는 설계를 거절하는지. 예시 설계를 한 군데씩 망쳐 본다."""
+
+    def judge(self, d, who):
+        return balance.judge(d, balance.measure(d, STATS, 10, who))
+
+    def one(self, kind, edit, who=(("보통", "혼자"), ("외길", "혼자"))):
+        d = copy.deepcopy(LAVA)
+        d["missions"] = [m for m in d["missions"] if m["kind"] == kind]
+        edit(d, d["missions"][0])
+        return [b for b in self.judge(d, who) if b.startswith("missions[")]
+
+    def test_too_hard(self):
+        bad = self.one("kite", lambda d, m: m.update(count=[24, 40]))
+        self.assertTrue([b for b in bad if "너무 어렵습니다" in b and "count" in b], bad)
+
+    def test_too_easy(self):
+        bad = self.one("kite", lambda d, m: (m.update(count=[1, 1]), d["stats"].setdefault(m["units"]["hero"], {}).update(hp=2000)))
+        self.assertTrue([b for b in bad if "컨트롤 없이도" in b], bad)
+
+    def test_drags_on(self):
+        bad = self.one("barrage", lambda d, m: d["stats"].setdefault(m["units"]["target"], {}).update(hp=9000))
+        self.assertTrue([b for b in bad if "오래 막힙니다" in b or "제한 시간" in b], bad)
+
+    def test_unbeatable_run(self):
+        d = changed(LAVA, lambda d: [d["stats"].setdefault(m["units"]["hero"], {}).update(hp=5, shields=0) for m in d["missions"]])
+        self.assertTrue([b for b in self.judge(d, ALL) if b.startswith("한 판")])
 
     def test_no_single_trick_wins(self):
-        for s in GAME["stages"]:
-            name, how = balance.NAIVE[s["kind"]]
-            for party in (1, 4):
-                res = balance.table({**GAME, "stages": [s]}, STATS, party, "능숙", 8, naive=how, helps=(0,), crates=(False,))
-                rate = sum(r[0] for r in res[0][False, 0]) / 8
-                # 배 섬은 가라앉는 차례가 넷이라 번호대로 돌아도 가끔 맞는다
-                self.assertLessEqual(rate, .8 if s["kind"] == "ferry" else .15, (s["id"], name, party))
+        for d in DESIGNS.values():
+            table = balance.measure(d, STATS, 10, (("외길", "혼자"), ("외길", "모두")))
+            for rows in table.values():
+                self.assertLess(balance.chance(rows), .02)
+
+    def ground(self, edit):
+        return recipe.survey(changed(LAVA, edit))
+
+    def test_broken_path(self):
+        ident = next(m["id"] for m in LAVA["missions"] if m["kind"] == "chase")
+
+        def cut(d):
+            m = pick(d, ident)
+            (x, y), (w, h) = m["start"], m["size"]
+            m["land"] = [["o", x, y, 5, 4]]
+        bad = self.ground(cut)
+        self.assertTrue([b for b in bad if f"missions[{ident}].land" in b and "끊겼습니다" in b], bad)
+
+    def test_joined_islands_and_broken_ring(self):
+        ident = next(m["id"] for m in LAVA["missions"] if m["kind"] == "kite")
+
+        def fill(d):
+            m = pick(d, ident)
+            m["land"] = [s for s in m["land"] if s[0] != "-"]
+        bad = self.ground(fill)
+        self.assertTrue([b for b in bad if ident in b and "고리" in b], bad)
+
+    def test_square_islands(self):
+        def box(d):
+            for m in d["missions"]:
+                w, h = m["size"]
+                m["land"] = [["r", h / 2, h / 2, h / 2, w - h / 2, h / 2]] if w > h else [["o", w / 2, h / 2, w / 2, h / 2]]
+        self.assertTrue(self.ground(box))
 
 
 class Maps(unittest.TestCase):
-    """실제 맵. 만들기가 느려 확인할 것을 두 맵에 나눠 담았다."""
+    """실제 맵을 만든다."""
 
     @staticmethod
     def show(path, *cmd):
         return subprocess.run([scmap.find_cli(), *cmd[:2], path, *cmd[2:]], capture_output=True, text=True, check=True).stdout
 
-    def make(self, tmp, name, g, theme=THEME, extra="", objects=None):
-        out = os.path.join(tmp, name)
-        recipe.build(out, g, theme, STATS, UNITS, extra, objects)
-        return out
+    def test_examples_build_and_read_back(self):
+        """두 예시가 처음부터 끝까지 검사를 통과한다. build 가 저장본을 다시 읽어 설계와 견준다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, d in DESIGNS.items():
+                path = os.path.join(tmp, name + ".scx")
+                r = run("--design", os.path.join(EX, name + ".json"), path)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("{} x {}".format(*d["map"]["size"]), self.show(path, "map", "info"))
+                self.assertIn("예", subprocess.run([scmap.find_cli(), "roundtrip", path], capture_output=True, text=True).stdout)
 
-    def test_all_text_comes_from_the_theme(self):
+    def test_reread_catches_a_difference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.scx")
+            recipe.build(path, ICE, STATS)
+            cli = scmap.Cli(path)
+            hero = ICE["missions"][0]["units"]["hero"]
+            other = changed(ICE, lambda d: d["stats"].setdefault(hero, {}).update(hp=77))
+            bad = recipe.reread(cli, other, STATS, recipe.locations(ICE), recipe.fixed_units(ICE))
+            self.assertTrue([b for b in bad if hero in b and "77" in b], bad)
+
+    def test_all_text_comes_from_the_design(self):
         mark = "@@"
 
         def brand(v):
@@ -370,35 +395,41 @@ class Maps(unittest.TestCase):
             if isinstance(v, list):
                 return [brand(x) for x in v]
             return "\n".join(mark + line if line else line for line in v.split("\n"))
-        theme = {**brand(THEME), "unit_names": {r: mark + (THEME["unit_names"].get(r) or UNITS["allowed"][r][s["unit"]])
-                                                for r, s in GAME["roles"].items()}}
+        d = copy.deepcopy(LAVA)
+        for key in ("title", "description", "names", "text"):
+            d[key] = brand(d[key])
+        for m in d["missions"]:
+            m["text"] = brand(m["text"])
         with tempfile.TemporaryDirectory() as tmp:
-            path = self.make(tmp, "marked.scx", GAME, theme)
-            text = self.show(path, "string", "list")
-            info = self.show(path, "info")
-        self.assertIn(mark, text)
+            path = os.path.join(tmp, "marked.scx")
+            recipe.build(path, d, STATS)
+            text, info = self.show(path, "string", "list"), self.show(path, "map", "info")
         rows = [part for line in text.splitlines() if not line.strip().startswith("문자열 ")
                 for part in re.split(r"\s{2,}", line) if re.search("[가-힣]", part)]
         self.assertGreater(len(rows), 60)
-        plain = [r for r in rows if mark not in r]
-        self.assertEqual(plain, [])
+        self.assertEqual([r for r in rows if mark not in r], [])
         self.assertIn(mark, info.split("이름")[1].split("\n")[0])
 
-    def test_changed_map_builds(self):
-        """섬을 하나 더하고, 유닛을 바꾸고, 트리거와 자리를 얹는다."""
-        def edit(g):
-            g["stages"].append(recipe.load(os.path.join(EX, "ninth-stage.json")))
-            for role, unit in (("kiter", "Protoss Dragoon"), ("ferry", "Terran Dropship"), ("crew", "Terran Medic"),
-                               ("guide", "Terran Wraith"), ("beast", "Torrasque (Ultralisk)")):
-                g["roles"][role]["unit"] = unit
-        g = game(edit)
+    def test_changed_units_and_extras_build(self):
+        """유닛을 바꾸고 트리거와 자리를 얹어도 만들어지고, 바꾼 유닛의 버튼과 이름이 따라온다."""
         with tempfile.TemporaryDirectory() as tmp:
-            path = self.make(tmp, "more.scx", g, extra=read("halfway-bonus.triggers") + read("hidden-cache.triggers"),
-                             objects=recipe.load(os.path.join(EX, "hidden-cache.json")))
-            self.assertIn("128 x 128", self.show(path, "info"))
-            text = self.show(path, "location", "list")
-        self.assertIn("cache", text)
-        self.assertIn("s9 den", text)
+            path = os.path.join(tmp, "more.scx")
+            r = run("--design", os.path.join(EX, "lava-islands.json"), "--unit", "embers.dummy=Lurker Egg",
+                    "--extra-triggers", os.path.join(EX, "extra-stash.triggers"), "--extra-objects", os.path.join(EX, "extra-stash.json"), path)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("stash", self.show(path, "location", "list"))
+
+    def test_draft_shows_a_refused_design(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = changed(LAVA, lambda d: d["missions"][0].update(limit=20))
+            path = os.path.join(tmp, "bad.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(bad, f, ensure_ascii=False)
+            r = run("--design", path, "--draft", "--games", "2", os.path.join(tmp, "m.scx"))
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("limit", r.stderr)
+            self.assertEqual(sorted(x for x in os.listdir(tmp) if x.endswith(".scx")), ["m-draft.scx"])
+            self.assertIn("쓰지 마세요", self.show(os.path.join(tmp, "m-draft.scx"), "map", "info"))
 
 
 if __name__ == "__main__":

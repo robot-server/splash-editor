@@ -31,6 +31,8 @@ SETS = {
 RIMS = {0: "High Dirt, High Grass, Structure", 1: "Low Platform, Rusty Pit, High Platform, High Plating, Elevated Catwalk", 3: "High Dirt, High Lava, High Shale",
         4: "Raised Jungle, Temple, High 로 시작하는 것", 5: "Sandy Sunken Pit, Compound, High 로 시작하는 것", 6: "Ice, Outpost, High 로 시작하는 것",
         7: "Sunken Ground, Basilica, High 로 시작하는 것"}
+# 붓 한 점이 옆, 위아래로 번지는 타일 수. Ice 의 눈밭은 둘레에 맨흙이 한 겹 더 깔려 두 배로 번진다.
+SPREAD = {6: (6, 3)}
 SIZES = (64, 96, 128, 192, 256)
 
 
@@ -62,17 +64,18 @@ def inside(shapes, x: float, y: float) -> float:
     return min([best] + [-one(s[1], x, y) for s in shapes if s[0] == "-"])
 
 
-def core(shapes, x, y, w) -> bool:
-    """붓 한 점이 옆으로 세 칸, 위아래로 한 칸 반쯤 번진다. 그만큼 안쪽만 칠한다.
+def core(shapes, x, y, w, spread=(3, 1.6)) -> bool:
+    """붓 한 점이 옆과 위아래로 번진다(spread). 그만큼 안쪽만 칠한다.
     좁은 길과 작은 섬은 안쪽이 남지 않으므로 가운데는 언제나 칠한다."""
-    if min(inside(shapes, x + dx, y + dy) for dx, dy in ((3, 0), (-3, 0), (0, 1.6), (0, -1.6))) + w > 0:
+    sx, sy = spread
+    if min(inside(shapes, x + dx, y + dy) for dx, dy in ((sx, 0), (-sx, 0), (0, sy), (0, -sy))) + w > 0:
         return True
-    if any(s[0] == "-" and one(s[1], x, y) > -2.5 for s in shapes):
+    if any(s[0] == "-" and one(s[1], x, y) > .5 - sx for s in shapes):
         return False
     for s in shapes:
         if s[0] == "r" and one(s, x, y) > s[1] - 1.05:
             return True
-        if s[0] == "o" and math.hypot((x - s[1]) / max(s[3] - 3, 2.1), (y - s[2]) / max(s[4] - 1.6, 1.1)) <= 1:
+        if s[0] == "o" and math.hypot((x - s[1]) / max(s[3] - sx, 2.1), (y - s[2]) / max(s[4] - sy, 1.1)) <= 1:
             return True
     return False
 
@@ -107,7 +110,7 @@ def paint(cli, d: dict) -> None:
                 if x % 2 or (x // 2 + y) % 2:        # ISOM 마름모의 가운데는 이런 곳뿐이다
                     continue
                 lx, ly, v = x - ox, y - oy, .6 * wave(x, y, seed)
-                if not core(spot["land"], lx, ly, v):
+                if not core(spot["land"], lx, ly, v, SPREAD.get(tileset, (3, 1.6))):
                     continue
                 strokes.setdefault(ground, []).append((x, y, ids[ground], 1))
                 if inside(spot["land"], lx, ly) < 2.6:
@@ -235,6 +238,13 @@ def check(cli, scmap, d: dict) -> list[str]:
         for p in solid:
             if not at(spot["at"], p):
                 bad.append(f"{path[name]}.land: {p[:2]} 이 물 위입니다. 자리를 옮기거나 그 밑에 땅을 놓으세요")
+        for s in spot["land"]:
+            hole = [(x, y) for x in range(spot["size"][0]) for y in range(spot["size"][1]) if s[0] == "-" and one(s[1], x + .5, y + .5) > .5]
+            dry = sum(bool(at(spot["at"], p)) for p in hole)
+            if hole and dry > len(hole) * .5:
+                bad.append(f"{path[name]}.land: 파낸 자리 {s} 가 {dry / len(hole):.0%} 메워져 걸어서 지나갑니다. 반지름을 가로 2, 세로 1 넘게 키우세요")
+        if spot.get("kind") == "kite" and not ring(spot, lambda p: bool(at(spot["at"], p))):
+            bad.append(f"{path[name]}.land: 한 바퀴 돌 수 있는 고리가 아닙니다. 큰 타원 가운데를 [\"-\", [\"o\", x, y, 5, 3]] 으로 파고, 물 둘레 땅을 사방 7타일 넘게 남기세요")
         here = {label[y][x] for y in range(oy * 4, min(h, oy + spot["size"][1]) * 4) for x in range(ox * 4, min(w, ox + spot["size"][0]) * 4)} - {0}
         for lab in here:
             if owner.setdefault(lab, name) != name:
@@ -252,6 +262,22 @@ def check(cli, scmap, d: dict) -> list[str]:
             if len(set(rooms)) != len(rooms):
                 bad.append(f"{path[name]}.land: 방끼리 걸어서 이어집니다. 리콜 없이도 풀리니 물로 갈라 놓으세요")
     return bad + looks(scmap, d, tiles, label)
+
+
+def ring(spot: dict, dry) -> bool:
+    """파낸 물이 바깥 물과 안 이어졌나. 이어졌으면 땅이 끊겨 돌 수 없다."""
+    (w, h), seen = spot["size"], set()
+    todo = [(int(s[1][1]), int(s[1][2])) for s in spot["land"] if s[0] == "-" and s[1][0] == "o"][:1]
+    if not todo or dry(todo[0]):
+        return False
+    while todo:
+        x, y = todo.pop()
+        if x <= 0 or y <= 0 or x >= w - 1 or y >= h - 1:
+            return False
+        if (x, y) not in seen and not dry((x, y)):
+            seen.add((x, y))
+            todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    return True
 
 
 def looks(scmap, d: dict, tiles, label) -> list[str]:

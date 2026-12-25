@@ -10,6 +10,7 @@
     python3 recipe.py --design my.json --check          # 맵을 남기지 않고 설계, 지형, 난이도를 모두 잰다
     python3 recipe.py --design my.json out.scx          # 모두 통과해야 맵이 나온다
     python3 recipe.py --design my.json out.scx --draft  # 떨어져도 눈으로 볼 맵을 out-draft.scx 로 남긴다
+    python3 recipe.py --design my.json out.scx --unlike 앞맵.json   # 앞서 만든 맵과 닮지 않았는지도 본다
 
 설계하는 순서와 기댈 자료는 NOTES.md 에 있다. examples/ 는 보고 배우는 것이지 기본값이 아니다.
 """
@@ -26,6 +27,7 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import form  # noqa: E402
+import likeness  # noqa: E402
 import missions  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
@@ -44,6 +46,7 @@ TEXTS = {
     "wiped": "섬에서 모두 죽었을 때. {title} {lost}", "timeout": "시간이 다 됐을 때. {title} {lost}", "won": "모든 섬을 빠져나왔을 때",
     "board": "점수판 제목", "forces": "세력 이름 셋(사람, 표시, 적)", "pads": "발판 이름 shield, heal, signal, well",
 }
+CLOCKS = re.compile(r"\d+ ?(?:초|분)(?!의)")
 MISSION_TEXTS = {"title": "섬 이름", "goal": "할 일 한 줄", "tip": "요령 한 줄", "lost": "졌을 때 왜 졌는지, 다음에 뭘 할지"}
 SOUNDS = {"enter": "섬에 들어갈 때", "token": "기술병을 받을 때", "shield": "무적", "heal": "회복", "warn": "경고", "good": "샘 성공",
           "bad": "샘 실패", "count": "신호", "lose": "패배", "win": "승리"}
@@ -86,14 +89,23 @@ def pace(name: str, row: dict) -> float:
     return UNITS["speed"].get(name, row["speed"] / 256)
 
 
+def stuck(kind: str, role: str, name: str, row: dict) -> bool:
+    """걸어야 하는 역할인데 못 걷거나 속도를 모르는 유닛"""
+    return kind != "recall" and (role == "hero" or kind in ("chase", "kite", "towers", "bomber") and role != "guard") and pace(name, row) < .5
+
+
 # --- 설계 확인 ---
 
 def fits(row: dict, need: dict) -> str:
     """유닛이 역할에 맞지 않는 까닭. 맞으면 빈 글."""
     if "any" in need:
         return "" if row["name"] in need["any"] else "쓸 수 있는 것은 " + ", ".join(need["any"])
+    if row["name"] in need.get("not", []):
+        return "땅에 묻혀야 쏠 수 있다"
     label = {"flyer": "나는 유닛", "armed": "공격하는 유닛", "ground_range": "지상 사거리", "air_range": "공중 사거리", "ground_damage": "지상 피해"}
     for key, want in need.items():
+        if key == "not":
+            continue
         base = key[4:] if key[:4] in ("min_", "max_") else key
         have = row.get(base) or 0
         if key.startswith("min_") and have < want or key.startswith("max_") and have > want:
@@ -109,6 +121,9 @@ def shape(d: dict, stats: dict) -> list[str]:
     bad += [f"text.{k}: 모르는 칸입니다. 쓸 수 있는 칸: {', '.join(TEXTS)}" for k in d["text"] if k not in TEXTS]
     if bad:
         return bad
+    for where, text in [(f"text.{k}", str(v)) for k, v in d["text"].items()] + [(f"missions[{m['id']}].text.{k}", v) for m in d["missions"] for k, v in m["text"].items()]:
+        if CLOCKS.search(text):
+            bad.append(f"{where}: '{CLOCKS.search(text)[0]}' 라고 적으면 화면 시계와 어긋납니다. 시계는 실제보다 1.5배 빨리 줄어듭니다. 제한 시간은 {{clock}} 으로 적으세요(6:00 처럼 나옵니다)")
     bad += [f"text.pads.{k}: 빠졌습니다. {PADS[k]} 에 붙는 이름" for k in PADS if not d["text"]["pads"].get(k)]
     bad += [f"text.pads.{k}: 모르는 칸입니다" for k in d["text"]["pads"] if k not in PADS]
     if len(d["text"]["forces"]) != 3 or len(set(d["text"]["forces"])) != 3:
@@ -177,6 +192,8 @@ def one_mission(d: dict, m: dict, stats: dict) -> list[str]:
         why = fits(stats[name], want) if name in stats else "없는 유닛"
         if name in UNITS["never"]:
             why = UNITS["never"][name]
+        elif not why and stuck(m["kind"], role, name, stats[name]):
+            why = "움직이는 속도가 표에 없어 난이도를 못 잰다"
         if why:
             bad.append(f"{who}.units.{role}: {name} 을 쓸 수 없습니다({why}). 이 자리는 {what} 입니다. 고를 것은 --units {m['kind']}")
     mine = {m["units"][r] for r in ("hero", "helper") if r in m["units"]}
@@ -202,8 +219,8 @@ def one_mission(d: dict, m: dict, stats: dict) -> list[str]:
         for p in m[key] if many else [m[key]]:
             if not (1 <= p[0] <= cw - 2 and 1 <= p[1] <= ch - 2):
                 bad.append(f"{who}.{key}: {p} 가 섬 상자({cw}x{ch}) 밖입니다. 좌표는 섬의 왼쪽 위에서 잽니다")
-    if not 60 <= m["limit"] <= 420:
-        bad.append(f"{who}.limit: 60~420초입니다. 숨어 버텨 판이 안 끝나는 것만 막으면 되니 넉넉히 두세요")
+    if not 90 <= m["limit"] <= 630 or m["limit"] % 30:
+        bad.append(f"{who}.limit: {m['limit']}. 화면 시계의 숫자로 90~630, 30 단위입니다(360 은 6:00, 실제로는 4분쯤). 숨어 버텨 판이 안 끝나는 것만 막으면 되니 넉넉히 두세요")
     if m["score"]["kill"][1] < 1 or m["score"].get("risk") and "danger" not in m and m["kind"] not in ("chase", "bomber", "towers"):
         bad.append(f"{who}.score: 잡았을 때 점수가 있어야 하고, risk 를 주려면 danger 상자가 있어야 합니다")
     return bad + special(m, who, stats, d)
@@ -324,7 +341,7 @@ class Say:
         table = dict(self.base)
         if mission:
             table.update({r: self.d["names"][u] for r, u in mission["units"].items()}, number=number)
-            table.update({k: v for k, v in mission.items() if isinstance(v, int)})
+            table.update({k: v for k, v in mission.items() if isinstance(v, int) and k != "limit"}, clock=f"{mission['limit'] // 60}:{mission['limit'] % 60:02d}")
             table.update({k: self.fill(v, table, f"{mission['id']}.{k}") for k, v in mission["text"].items()})
         return self.fill(self.d["text"][key], table, key)
 
@@ -571,10 +588,17 @@ def guide() -> str:
 
 
 def fields() -> str:
+    """설계 파일의 칸을 모두 표로. NOTES 의 표도 이것을 옮긴 것이다."""
     head = ["| 칸 | 꼴 | 쓸 수 있는 값 | 필요 | 뜻 |", "|---|---|---|---|---|"]
-    out = ["맨 바깥"] + head + form.table(form.TOP) + ["", "섬 하나(missions 의 한 줄). 좌표는 섬의 왼쪽 위가 (0, 0)"] + head + form.table(form.MISSION)
-    out += ["", "종류마다 더 적는 칸은 --kinds", "", "text"] + [f"  {k:11s} {v}" for k, v in TEXTS.items()] + ["", "sounds: " + ", ".join(UNITS["sounds"])]
-    return "\n".join(out + [f"  {k:11s} {v}" for k, v in SOUNDS.items()])
+    out = ["**맨 바깥**", ""] + head + form.table(form.TOP)
+    out += ["", "**섬 하나** (`missions` 의 한 줄). 좌표는 섬의 왼쪽 위가 (0, 0) 이다.", ""] + head + form.table(form.MISSION)
+    out += ["", "**과제마다 더 적는 칸.** `units` 의 역할은 표 첫 줄에 있다.", ""] + head
+    for kind, spec in SPEC.items():
+        out.append(f"| **{kind}** | | | | {spec['what']}. 역할: {', '.join(f'`{r}`' for r in spec['roles'])} |")
+        out += form.table({k: v for k, v in form.mission_fields(kind).items() if k not in form.MISSION})
+    out += ["", "**`text`** (섬과 상관없는 글. 모두 꼭 적는다)", "", "| 칸 | 언제, 무엇 |", "|---|---|"] + [f"| `text.{k}` | {v} |" for k, v in TEXTS.items()]
+    out += ["", f"**`sounds`** (모두 꼭 적는다). 고를 것: {', '.join(UNITS['sounds'])}", "", "| 칸 | 언제 |", "|---|---|"]
+    return "\n".join(out + [f"| `sounds.{k}` | {v} |" for k, v in SOUNDS.items()])
 
 
 def tilesets() -> str:
@@ -594,9 +618,12 @@ def units(kind: str) -> str:
     for role, (want, what) in SPEC[kind]["roles"].items():
         out.append(f"  {role}: {what}")
         for name, row in unit_stats().items():
-            if fits(row, want) or name in UNITS["never"] or row["id"] > 105 and "any" not in want or not row["hp"]:
+            if fits(row, want) or name in UNITS["never"] or row["id"] > 105 and "any" not in want or not row["hp"] or stuck(kind, role, name, row):
                 continue
             speed = pace(name, row)
+            slow = kind == "kite" and role == "hero" and speed < 1.3 * 3.7
+            if slow:                         # 가장 느린 근접 적보다도 못 벌린다
+                continue
             guns = [f"{ko} {row[k + '_damage']}x{max(1, row[k + '_hits'])} 사거리 {row[k + '_range'] / 32:.0f}" for k, ko in (("ground", "지상"), ("air", "공중")) if row[k + "_damage"]]
             out.append(f"    {name:34s} 체력 {row['hp']}+{row['shields']} 방어 {row['armor']} 속도 {speed:.1f} 킬 점수 {row['destroy_score']} {', '.join(guns)}")
     return "\n".join(out)
@@ -625,6 +652,7 @@ def main(argv=None) -> int:
     ap.add_argument("--check", action="store_true", help="맵을 남기지 않고 설계, 지형, 난이도를 잰다")
     ap.add_argument("--draft", action="store_true", help="떨어져도 눈으로 볼 맵을 <이름>-draft.scx 로 남긴다")
     ap.add_argument("--unit", action="append", default=[], metavar="섬.역할=유닛", help="설계의 유닛 하나를 바꿔 본다")
+    ap.add_argument("--unlike", action="append", default=[], metavar="설계.json", help="앞서 만든 설계. 이것과도 닮지 않았는지 본다")
     ap.add_argument("--games", type=int, default=12, help="난이도를 셀 때 섬마다 되풀이할 수")
     ap.add_argument("--extra-triggers", help="레시피 트리거 뒤에 붙일 트리거 글")
     ap.add_argument("--extra-objects", help="더 놓을 로케이션·유닛 (JSON)")
@@ -650,13 +678,22 @@ def make(args) -> None:
     faults = form.check(d)
     if faults:
         raise Refused({"형식": faults})
+    before = cast(d)
     for pair in args.unit:
         spot, sep, unit = pair.partition("=")
         m = next((m for m in d["missions"] if m["id"] == spot.partition(".")[0]), None)
         if not sep or not m or spot.partition(".")[2] not in m["units"]:
             raise ValueError(f"--unit 은 섬.역할=유닛 꼴입니다: {pair}")
         m["units"][spot.partition(".")[2]] = unit.strip()
-    groups = {"구성": shape(d, stats)}
+    for gone in before - cast(d):            # 바꿔서 맵에 안 나오게 된 유닛의 능력치와 이름도 함께 뺀다
+        d["stats"].pop(gone, None)
+        d["names"].pop(gone, None)
+    groups = {"구성": shape(d, stats), "닮음": []}
+    examples = os.path.join(HERE, "examples")
+    for path in [os.path.join(examples, f) for f in sorted(os.listdir(examples)) if f.endswith(".json")] + args.unlike:
+        other = load(path)                   # 얹는 자리를 적은 JSON 은 설계가 아니다. 예시를 그대로 만들 때는 저와 견주지 않는다
+        if "missions" in other and os.path.realpath(path) != os.path.realpath(args.design):
+            groups["닮음"] += likeness.judge(d, other, os.path.basename(path))
     # 한 가지가 틀려도 나머지를 함께 잰다. 구성이 틀려 잴 수 없는 것만 건너뛴다.
     try:
         rules.Rules(d, Say(d)).build()

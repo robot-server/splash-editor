@@ -1,0 +1,11 @@
+Trigger({{people}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{ENTER}});
+	Deaths({{stage}}, At least, 2);
+	Deaths({{beat}}, At most, 160);
+
+Actions:
+	Set Score("Current Player", Add, 100, Custom);
+	Display Text Message(Always Display, "\x04시계로 20초 안에 깼습니다. \x02점수 +100");
+	Preserve Trigger();
+}
