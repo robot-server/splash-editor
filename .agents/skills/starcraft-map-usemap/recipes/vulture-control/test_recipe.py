@@ -416,7 +416,8 @@ class Units(unittest.TestCase):
 
     def test_blocked(self):
         for role, name in (("hydra", "Zerg Mutalisk"), ("hydra", "Terran Bunker"), ("hydra", "Zerg Lurker"),
-                           ("hydra", "Terran Medic"), ("hydra", "Infested Terran"),
+                           ("hydra", "Terran Medic"), ("hydra", "Spider Mine"),
+                           ("hydra", "Mining Platform (Unused)"), ("hydra", "Infested Terran"),
                            ("hydra", "Zerg Zergling"), ("hydra", "Terran Siege Tank (Siege Mode)"),
                            ("player", "Protoss Dragoon"), ("player", "Infested Duran"), ("hydra", "없는 유닛")):
             with self.subTest(name), self.assertRaises(ValueError):

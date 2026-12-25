@@ -74,7 +74,7 @@ def resolve(d: dict, stats: dict) -> dict[str, int]:
         uid = by_name[name]
         row, gun = stats[str(uid)], balance.weapon(stats, uid)
         why = None
-        if name in scmap.CRASHING_UNITS or row["invincible"]:
+        if name in scmap.CRASHING_UNITS or row["invincible"] or "(Unused)" in name or name == "Spider Mine":
             why = "포탑·소모품 같은 더미 유닛입니다"
         elif row["flyer"]:
             why = "공중 유닛입니다. 지형이 뜻을 잃고 지상 무기로 못 잡는 짝이 생깁니다"
