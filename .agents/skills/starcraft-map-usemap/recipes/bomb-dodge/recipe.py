@@ -3,7 +3,7 @@
 
     python3 recipe.py --design 내설계.json out.scx
     python3 recipe.py --design 내설계.json --check          # 맵을 만들지 않고 잰다
-    python3 recipe.py --design 내설계.json out.scx --unit runner="Terran Marine" --beat all=x1.4
+    python3 recipe.py --design 내설계.json out.scx --unit runner="Terran Marine" --beat fit
     python3 recipe.py --design 내설계.json out.scx --extra-triggers 더.txt --extra-objects 더.json
 
 구도, 폭탄, 지형, 글, 수치는 모두 설계에서 온다. 설계하는 순서와 기준은 NOTES.md 에 있다.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -21,7 +22,7 @@ import tempfile
 from pathlib import Path
 
 import course
-from design import GUIDE, MISSES, TILESETS, Design, Refused, scmap
+from design import GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, scmap
 
 CLOCK, BOMBER = "Player 7", "Player 8"
 # 맵에 나오지 않는 유닛의 죽음 수를 셈에 쓴다.
@@ -375,6 +376,35 @@ def build(d: Design, out: str, install: str | None = None, extra: str = "", more
 
 # --- 옵션 ---
 
+def fit(d: Design, units: dict, stages: list) -> None:
+    """조종 유닛을 바꿨을 때, 200ms 틀리는 사람이 살 확률이 스테이지마다 원래 설계와 비슷하도록 박자를 다시 잡는다.
+
+    박자는 84ms 씩만 바뀌어 딱 맞지 않는다. 남은 차이는 다음 스테이지로 넘겨 끝까지 깰 확률을 맞춘다."""
+    def lived(way, runner):
+        m = course.measure(*way, runner)
+        return m, course.survive(*way, runner, m["slack"], (200,))[200] if m["slack"] >= LIMITS["slack"] else -1
+
+    new, over = d.changed(units=units), 0.0
+    for n in d.steps:
+        want, (floor, start, goal, waves) = lived(d.course(n), d.units["runner"])[1], new.course(n)
+        tried, best = set(), None
+        for part in range(14, 61):
+            waits = tuple(round(wait * part / 20 / course.TICK_MS) * course.TICK_MS for _, wait in waves)
+            if waits in tried:
+                continue
+            tried.add(waits)
+            m, now = lived((floor, start, goal, [(cells, wait) for (cells, _), wait in zip(waves, waits)]), units["runner"])
+            if now > 0 and m["dash"] <= LIMITS["dash"]:
+                off = over + math.log(now / want)
+                if best is None or abs(off) < abs(best[0]):
+                    best = off, waits
+                if off > .3:
+                    break
+        if best:
+            over = best[0]
+            stages[n - 1]["steps"] = [f"{s.rsplit(' ', 1)[0]} {w}" for s, w in zip(stages[n - 1]["steps"], best[1])]
+
+
 def change(d: Design, a) -> Design:
     """옵션을 설계에 얹는다. 얹은 설계도 처음부터 다시 잰다."""
     units, stages = dict(d.raw["units"]), json.loads(json.dumps(d.raw["stages"]))
@@ -383,7 +413,11 @@ def change(d: Design, a) -> Design:
         if not eq or role not in units:
             raise ValueError(f"'{option}' 의 역할을 모릅니다. 쓸 수 있는 역할: {', '.join(units)}")
         units[role] = unit
+    if "fit" in a.beat:
+        fit(d, units, stages)
     for option in a.beat:
+        if option == "fit":
+            continue
         key, eq, value = option.partition("=")
         if not eq or (key != "all" and key not in map(str, d.steps)) or not re.fullmatch(r"x[\d.]+|\d+(,\d+)*", value):
             raise ValueError(f"'{option}' 를 읽지 못했습니다. all=x1.3 이나 3=x1.3 이나 3=400,600 처럼 적으세요")
@@ -420,7 +454,8 @@ def main() -> int:
     p.add_argument("out", nargs="?")
     p.add_argument("--design", metavar="파일", help="설계 JSON (NOTES.md 의 순서대로 새로 쓴다)")
     p.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="설계의 units 에 있는 역할을 바꾼다")
-    p.add_argument("--beat", action="append", default=[], metavar="N=x배|N=ms,ms,…", help="폭탄 박자 (N 대신 all)")
+    p.add_argument("--beat", action="append", default=[], metavar="fit|N=x배|N=ms,ms,…",
+                   help="폭탄 박자 (N 대신 all). fit 은 바꾼 조종 유닛에 맞춰 스테이지마다 다시 잡는다")
     p.add_argument("--lives", metavar="N|N,N,…", help="여분 목숨. 하나면 모두 같게, 여럿이면 1명일 때부터 차례로")
     p.add_argument("--players", type=int, metavar="N", help="최대 사람 수 (1~6)")
     p.add_argument("--extra-triggers", action="append", default=[], metavar="파일",

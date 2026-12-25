@@ -67,159 +67,107 @@
     "aaaaaaaaaaaaaaa                                         aaaaaaaa",
     "aaaaaaaaaaaaaaa                                        aaaaaaaaa",
     "aaaaaaaaaaaaaaaa                                     aaaaaaaaaaa",
-    "aaaaaaaaaaaaaaaa                                   aaaaaaaaaaaaa",
-    "aaaaaaaaaaaaaaaa                                  aaaaaaaaaaaaaa",
-    "aaaaaaaaaaaaaaa                                  aaaaaaaaabbbaaa",
-    "aaaaaaaaaaaaaa                                   aaaaaaaaabbbbaa",
-    "aaaaaaaaaaaaaa                                   aaaaaaaabbbbbbb",
-    "aaaaaaaaaaaaa         SSSSSSSSSSSS              aaaaaaaaabbbbbbb",
-    "aaaaaaaaaaaa          SSSSSSSSSSSS              aaaaaaaabbbbbbbb",
-    "   aaaaaaaaa          SSSSSSSSSSSS             aaaaaaaabbbbbbbbb",
-    "     aaaaa            SSSSSSSSSSSS             aaaaaaaabbbbbbbbb",
-    "                      SSSSSSSSSSSS             aaaaaaaabbbbbbbbb",
-    "                      SSSSSSSSSSSS             aaaaaaabbbbbbbbbb",
-    "                      SSSSSSSSSSSS            aaaaaaaabbbbbbbbbb",
-    "                           23                 aaaaaaaabbbbbbbbbb",
-    "                            1                 aaaaaaaabbbbbbbbbb",
-    "                           13                 aaaaaaaabbbbbbbbbb",
-    "                            1                 aaaaaaaabbbbbbbbbb",
-    "                           23                 aaaaaaaabbbbbbbbbb",
-    "                         RRRRRR               aaaaaaaabbbbbbbbbb",
-    "            QQQQQQ       RRRRRR               aaaaaaaabbbbbbbbbb",
-    "            QQQQQQ1122112RRRRRR               aaaaaaaaabbbbbbbbb",
-    "            QQQQQQ       RRRRRR               aaaaaaaaabbbbbbbbb",
-    "            QQQQQQ                            aaaaaaaaaabbbbbbbb",
-    "              21                               aaaaaaaaabbbbbbbb",
-    "               2                               aaaaaaaaaabbbbaaa",
-    "    aa        21                               aaaaaaaaaaabbaaaa",
-    " aaaaa        1                                 aaaaaaaaaaaaaaaa",
-    "aaaaaa        21                                aaaaaaaaaaaaaaaa",
-    "aaaaaa      PPPPPP    OOOOOO                     aaaaaaaaaaaaaaa",
-    "aaaaaa      PPPPPP2  2OOOOOO                     aaaaaaaaaaaaaaa",
-    "aaaaaa      PPPPPP1331OOOOOO                      aaaaaaaaaaaaaa",
-    "aaaaaa      PPPPPP    OOOOOO                       aaaaaaaaaaaaa",
-    "abaaaa                    1                         aa    aaaaaa",
-    "bbaaaa                  212                                aaaaa",
-    "bbaaaa                  1                                   aaa ",
-    "bbaaaa                 12                                       ",
-    "bbaaaaaaaaaaaaaa       2                                        ",
-    "bbaaaaaaaaaaaaaa      NNNNNN     MMMMMMM                        ",
-    "bbbbbbbbbbaaaaaa      NNNNNN4 3 1MMMMMMM                        ",
-    "bbbbbbbbbbaaaaaa      NNNNNN22222MMMMMMM                        ",
-    "bbbbbbbbbbaaaaaa      NNNNNN     MMMMMMM                        ",
-    "bbbbbbbbbbaaaaaa                 MMMMMMM                     a  ",
-    "bbbbbbbbbbaaaaaa                   121                       aa ",
-    "bbbbbbbbbbaaaaaa                   1 1                       aa ",
-    "bbbbbbbbbbaaaaaa                   3 3                       aa ",
-    "bbbbbbbbbaaaaaaaaaa                1 1                      aaaa",
-    "bbbbbbbbbaaaaaaaaa                 121                      aaaa",
-    "bbbbbbbbbaaaaaaaaa                LLLLLL                    aaaa",
-    "bbbbbbbbbaaaaaaaaa                LLLLLL                    aaaa",
-    "bbbbbbbbaaaaaaaaa       aaa       LLLLLL                    aaaa",
+    "aaaaaaaaa                                          aaaaaaaaaaaaa",
+    "aaaaaaaaa                                         aaaaaaaaaaaaaa",
+    "aaaaaaaaa                                        aaaaaaaaabbbaaa",
+    "aaaaaaaaa                                        aaaaaaaaabbbbaa",
+    "aaaaaaaaa      SSSSSSSSSSSS                      aaaaaaaabbbbbbb",
+    "aaaaaaaaa      SSSSSSSSSSSS                     aaaaaaaaabbbbbbb",
+    "aaaaaaaaa      SSSSSSSSSSSS                     aaaaaaaabbbbbbbb",
+    "   aaaaaa      SSSSSSSSSSSS                    aaaaaaaabbbbbbbbb",
+    "     aaaa      SSSSSSSSSSSS                    aaaaaaaabbbbbbbbb",
+    "               SSSSSSSSSSSS                    aaaaaaaabbbbbbbbb",
+    "               SSSSSSSSSSSS                    aaaaaaabbbbbbbbbb",
+    "                   2                          aaaaaaaabbbbbbbbbb",
+    "                   112                        aaaaaaaabbbbbbbbbb",
+    "                   2 2                        aaaaaaaabbbbbbbbbb",
+    "                    2112                      aaaaaaaabbbbbbbbbb",
+    "                       2                      aaaaaaaabbbbbbbbbb",
+    "                231RRRRRR                     aaaaaaaabbbbbbbbbb",
+    "       QQQQQQ   1  RRRRRR                     aaaaaaaabbbbbbbbbb",
+    "       QQQQQQ 123  RRRRRR                     aaaaaaaabbbbbbbbbb",
+    "       QQQQQQ 3    RRRRRR                     aaaaaaaaabbbbbbbbb",
+    "       QQQQQQ12                               aaaaaaaaabbbbbbbbb",
+    "         1                                    aaaaaaaaaabbbbbbbb",
+    "        13213                                  aaaaaaaaabbbbbbbb",
+    "           3                                   aaaaaaaaaabbbbaaa",
+    "         312                                   aaaaaaaaaaabbaaaa",
+    " a       2                                      aaaaaaaaaaaaaaaa",
+    "aa       1                                      aaaaaaaaaaaaaaaa",
+    "aa      PPPPPP1                                  aaaaaaaaaaaaaaa",
+    "aa      PPPPPP2211  OOOOOO                       aaaaaaaaaaaaaaa",
+    "aa      PPPPPP   2  OOOOOO                        aaaaaaaaaaaaaa",
+    "aa      PPPPPP  1211OOOOOO                         aaaaaaaaaaaaa",
+    "aa                2 OOOOOO                          aa    aaaaaa",
+    "aa                   1                                     aaaaa",
+    "aa                   21                                     aaa ",
+    "aa                   2                                          ",
+    "aaaaaaaaaaaa         112                                        ",
+    "aaaaaaaaaaaaaa         2                                        ",
+    "bbbbbbbbaaaaaa        21                                        ",
+    "bbbbbbbbbbaaaa         12                                       ",
+    "bbbbbbbbbbaaaa      NNNNNN  312  MMMMMMM                        ",
+    "bbbbbbbbbbaaaa      NNNNNN    3  MMMMMMM                     a  ",
+    "bbbbbbbbbbaaaa      NNNNNN3123123MMMMMMM                     aa ",
+    "bbbbbbbbbbaaaa      NNNNNN    3  MMMMMMM                     aa ",
+    "bbbbbbbbbbaaaa                   MMMMMMM                     aa ",
+    "bbbbbbbbbaaaaa                       2                      aaaa",
+    "bbbbbbbbbaaaaa                       21                     aaaa",
+    "bbbbbbbbbaaaaa                    2211                      aaaa",
+    "bbbbbbbbbaaaaaaaaa                1                         aaaa",
+    "bbbbbbbbaaaaaaaaa       aaa       12                        aaaa",
     "abbbbbbbaaaaaaaaa  aaaaaaaaa      LLLLLL                   aaaaa",
-    "aabbbbbaaaaaaaaa  aaaaaaaaaa         2                     aaaaa",
-    "aaaaaaaaaaaaaaaa   aaaaaaaaa         3                     aaaaa",
-    "aaaaaaaaaaaaaaa     aaaaaaaa         4                     aaaaa",
+    "aabbbbbaaaaaaaaa  aaaaaaaaaa      LLLLLL                   aaaaa",
+    "aaaaaaaaaaaaaaaa   aaaaaaaaa      LLLLLL                   aaaaa",
+    "aaaaaaaaaaaaaaa     aaaaaaaa      LLLLLL                   aaaaa",
     "aaaaaaaaaaaaaaa      aaaaaaa         1                     aaaaa",
-    "a                                    2                     aaaaa",
-    "a                                    3                     aaaaa",
-    "                                     4                     aaaaa",
-    "                                   KKKKKK                  aaaaa",
-    "       IIIIIIII         JJJJJJ2 2 2KKKKKK                  aaaaa",
-    "       IIIIIIII         JJJJJJ11111KKKKKK                  aaaaa",
-    "       IIIIIIII1122.3311JJJJJJ2 2 2KKKKKK                  aaaaa",
-    "       IIIIIIII         JJJJJJ                             aaaaa",
-    "       IIIIIIII                                            aaaaa",
-    "         1                                                 aaaaa",
-    "         112                                               aaaaa",
+    "aaa                                2121                    aaaaa",
+    "aaa                                1 1                     aaaaa",
+    " aa                                212                     aaaaa",
+    "                                     1                     aaaaa",
+    "         IIIIIIII    1JJJJJJ 21   KKKKKK                   aaaaa",
+    "         IIIIIIII32312JJJJJJ  4   KKKKKK                   aaaaa",
+    "         IIIIIIII 1  3JJJJJJ123412KKKKKK                   aaaaa",
+    "         IIIIIIII 3   JJJJJJ 1  2 KKKKKK                   aaaaa",
+    "         IIIIIIII12                                        aaaaa",
+    "           21                                              aaaaa",
     "           2                                               aaaaa",
-    "           23                                              aaaaa",
-    "        HHHHHH      GGGGGG     FFFFFF     EEEEEEE          aaaaa",
-    "        HHHHHH 1 2 1GGGGGG1 3 1FFFFFF12221EEEEEEE          aaaaa",
-    "        HHHHHH212121GGGGGG22222FFFFFF1   1EEEEEEE          aaaaa",
-    "        HHHHHH      GGGGGG     FFFFFF21112EEEEEEE          aaaaa",
-    "                                          EEEEEEE           aaaa",
-    "                                             1              aaaa",
-    "                                             2              aaaa",
-    "                                             2              aaaa",
-    "                   aaaaaaaa                  2              aaaa",
-    "                                             1              aaaa",
-    "                                             1              aaa ",
-    "                                             1              aaa ",
-    "                                 CCCCCC11  DDDDDD            a  ",
-    "        AAAAAAA       BBBBBB  2  CCCCCC 1  DDDDDD               ",
-    "        AAAAAAA       BBBBBB11111CCCCCC 222DDDDDD               ",
-    "        AAAAAAA1231231BBBBBB 2 2 CCCCCC   2DDDDDD               ",
-    "        AAAAAAA       BBBBBB                           aa       ",
-    "        AAAAAAA                                        aaaaaa   ",
-    "                                                       aaaaccaaa",
-    "                                                       aaaacccca",
-    "                                                aaaaaaaaaaaccccc",
-    "                                                 aaaaaaaaaaccccc",
-    "                                                 aaaaaaacccccccc"
+    "           1                                               aaaaa",
+    "           1221                                            aaaaa",
+    "              12                                           aaaaa",
+    "           HHHHHH       GGGGGG112                          aaaaa",
+    "           HHHHHH3112233GGGGGG  2 FFFFFF  1   EEEEEEE      aaaaa",
+    "           HHHHHH    3 2GGGGGG2112FFFFFF  2   EEEEEEE      aaaaa",
+    "           HHHHHH       GGGGGG 2  FFFFFF  2   EEEEEEE       aaaa",
+    "                               211FFFFFF221122EEEEEEE       aaaa",
+    "                                              EEEEEEE       aaaa",
+    "                                                   1        aaaa",
+    "                                                   4        aaaa",
+    "                                                   4        aaaa",
+    "                                                2233        aaa ",
+    "                                                1           aaa ",
+    "                                                1            a  ",
+    "           AAAAAAA    BBBBBB   3   CCCCCC   22 DDDDDD           ",
+    "           AAAAAAA  1 BBBBBB   2   CCCCCC  1 1 DDDDDD           ",
+    "           AAAAAAA1122BBBBBB1231231CCCCCC112211DDDDDD           ",
+    "           AAAAAAA 2  BBBBBB    1  CCCCCC 2    DDDDDD           ",
+    "           AAAAAAA                                         aa   ",
+    "                                                           aaaaa",
+    "                                                           aaaaa",
+    "                                                           aaaac",
+    "                                                 aaaaaaaaaaaaaac",
+    "                                                 aaaaaaaaaaaaaac"
   ],
   "stages": [
     {
+      "name": "눈 덮인 모퉁이",
+      "steps": [
+        "rock 1 590",
+        "rock 2 590"
+      ]
+    },
+    {
       "name": "눈덩이 따라가기",
-      "steps": [
-        "snow 1 500",
-        "snow 2 500",
-        "snow 3 500"
-      ]
-    },
-    {
-      "name": "바위 뒤에 숨기",
-      "steps": [
-        "rock 1 670",
-        "snow 2 670"
-      ]
-    },
-    {
-      "name": "굽은 길",
-      "steps": [
-        "rock 1 590",
-        "rock 2 590"
-      ]
-    },
-    {
-      "name": "길고 짧게",
-      "steps": [
-        "snow 1 670",
-        "snow 2 670"
-      ]
-    },
-    {
-      "name": "두 갈래 샛길",
-      "steps": [
-        "rock 1 590",
-        "rock 2 590"
-      ]
-    },
-    {
-      "name": "세 박자 바위",
-      "steps": [
-        "rock 1 590",
-        "snow 2 590",
-        "rock 3 590"
-      ]
-    },
-    {
-      "name": "톱니",
-      "steps": [
-        "snow 1 590",
-        "snow 2 590"
-      ]
-    },
-    {
-      "name": "뒤집힌 갈고리",
-      "steps": [
-        "rock 1 504",
-        "rock 2 504",
-        "rock 3 504"
-      ]
-    },
-    {
-      "name": "쉴 곳은 하나",
       "steps": [
         "snow 1 420",
         "snow 2 420",
@@ -227,77 +175,127 @@
       ]
     },
     {
-      "name": "양쪽 낭떠러지",
+      "name": "굽은 샛길",
       "steps": [
         "rock 1 590",
+        "snow 2 590"
+      ]
+    },
+    {
+      "name": "바위 옆으로 꺾기",
+      "steps": [
+        "rock 13 590",
         "rock 2 590",
-        "snow 1 590"
-      ]
-    },
-    {
-      "name": "눈사태",
-      "steps": [
-        "snow 1 420",
-        "snow 2 420",
-        "snow 3 420",
-        "snow 4 420"
-      ]
-    },
-    {
-      "name": "바위 문",
-      "steps": [
-        "rock 1 500",
-        "rock 2 500",
-        "snow 3 500"
-      ]
-    },
-    {
-      "name": "주머니 셋",
-      "steps": [
-        "snow 2 590",
-        "rock 1 590",
-        "snow 2 590",
         "rock 3 590",
-        "snow 2 590",
-        "rock 4 590"
+        "rock 42 590"
       ]
     },
     {
-      "name": "좁은 계단",
+      "name": "샛길은 막혔다",
+      "steps": [
+        "snow 1 504",
+        "rock 2 504"
+      ]
+    },
+    {
+      "name": "되돌아 오르기",
       "steps": [
         "rock 1 590",
         "rock 2 590"
       ]
     },
     {
-      "name": "한꺼번에",
+      "name": "바위 뒤 두 자리",
       "steps": [
-        "snow 1 500",
-        "snow 3 500",
-        "rock 2 500",
-        "rock 13 1000"
+        "rock 1 590",
+        "snow 2 590",
+        "rock 1 590",
+        "snow 3 590"
       ]
     },
     {
-      "name": "눈밭 물결",
+      "name": "절벽 모퉁이",
       "steps": [
-        "snow 1 500",
-        "snow 2 500"
+        "snow 1 504",
+        "snow 2 504"
       ]
     },
     {
-      "name": "두 번 멈추기",
+      "name": "미끄러운 비탈",
+      "steps": [
+        "snow 1 420",
+        "snow 2 420",
+        "snow 3 420"
+      ]
+    },
+    {
+      "name": "한숨 돌리는 길",
+      "steps": [
+        "rock 1 336",
+        "snow 2 336",
+        "rock 3 336",
+        "snow 4 336"
+      ]
+    },
+    {
+      "name": "동굴 한 바퀴",
+      "steps": [
+        "snow 1 504",
+        "snow 2 504"
+      ]
+    },
+    {
+      "name": "좁은 바위 틈",
       "steps": [
         "rock 1 504",
         "snow 2 504"
       ]
     },
     {
-      "name": "마지막 고비",
+      "name": "가지가 셋",
       "steps": [
-        "rock 1 590",
-        "rock 3 590",
-        "snow 2 590"
+        "snow 1 504",
+        "rock 2 504",
+        "snow 1 504",
+        "rock 3 504"
+      ]
+    },
+    {
+      "name": "언덕 넘기",
+      "steps": [
+        "rock 1 504",
+        "rock 2 504"
+      ]
+    },
+    {
+      "name": "끊어진 능선",
+      "steps": [
+        "snow 1 504",
+        "rock 2 504"
+      ]
+    },
+    {
+      "name": "지그재그 비탈",
+      "steps": [
+        "rock 1 504",
+        "snow 2 504",
+        "rock 1 504",
+        "snow 3 504"
+      ]
+    },
+    {
+      "name": "눈사태 앞지르기",
+      "steps": [
+        "snow 1 336",
+        "snow 2 336",
+        "snow 3 336"
+      ]
+    },
+    {
+      "name": "꼭대기 앞 고비",
+      "steps": [
+        "snow 1 504",
+        "rock 2 504"
       ]
     }
   ]

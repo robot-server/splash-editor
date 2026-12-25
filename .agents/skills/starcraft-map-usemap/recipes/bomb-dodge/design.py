@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 import string
 import sys
@@ -13,6 +14,7 @@ sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import scmap  # noqa: E402
 
 import course  # noqa: E402
+import lane  # noqa: E402
 from sketch import beach  # noqa: E402
 
 SIZES = (64, 96, 128, 192, 256)
@@ -40,10 +42,12 @@ TEXT = {
 # 최소 품질. 근거는 NOTES.md "기준값" 절에 있다.
 LIMITS = {
     "stages": (15, 20), "wait": (30, 1500), "period": 4500, "gap": 4, "slack": 1, "dash_early": .5, "dash": .45,
-    "tight": (.25, 1 / 3), "blind": .01, "solo": {100: (.8, 1), 200: (.25, .995), 300: (0, .8)},
-    "together": {200: .2}, "in_turn": {300: .97}, "cross_ms": 8000, "spread": .4, "void": .75, "color": 24,
-    "cells": (4, 12), "rest": 1,
+    "tight": (.25, 1 / 3), "blind": .01, "solo_100": .8, "low": (.25, .2, .2, .2, .2, .2),
+    "high": (.9, .9, .9, .7, .85, .93), "cross_ms": 8000, "spread": .4, "void": .75, "color": 8,
+    "cells": (4, 12), "rest": 1, "same": 1 / 4,
 }
+# 폭탄 길이 못 가는 곳에 묻히지 않을 색 차이. 무늬가 센 void 는 길이 무늬를 끊어 더 잘 보인다.
+SINK = dict.fromkeys(TILESETS, 15) | {"installation": 9.5, "ashworld": 9.5}
 # 원본의 핵심이라 사용자가 바꿔 달라고 할 때만 푸는 기준. 설계의 asked 에 이름을 적는다.
 CORE = ("stages", "lane", "cells", "beacons")
 MISSES = (100, 200, 300)
@@ -73,6 +77,26 @@ GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 내설�
   7. beacons             모두 되살아나는 안전지대와 한 사람이 받는 마리 수. lives 는 사람 수마다 여분 목숨, players 는 최대 사람 수
   8. text                화면에 나오는 모든 글
 examples/ 의 설계는 보고 배우는 것입니다. 베껴서 조금 고친 설계는 받지 않습니다."""
+
+
+def lab(rgb) -> tuple[float, float, float]:
+    """사람 눈에 보이는 차이로 잴 수 있는 색(CIELAB). 어두운 색끼리는 RGB 거리가 실제보다 작게 나온다."""
+    r, g, b = (((v / 255 + .055) / 1.055) ** 2.4 if v > 10 else v / 255 / 12.92 for v in rgb)
+    x, y, z = ((.4124 * r + .3576 * g + .1805 * b) / .9505, .2126 * r + .7152 * g + .0722 * b,
+               (.0193 * r + .1192 * g + .9505 * b) / 1.089)
+    x, y, z = (v ** (1 / 3) if v > .008856 else 7.787 * v + 16 / 116 for v in (x, y, z))
+    return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+
+
+def lane_faults(cells: set, bombs: int) -> list[tuple[str, str]]:
+    """폭탄 길 하나가 원본의 핵심(한 칸 너비, 칸 수)을 벗어난 곳. (asked 이름, 까닭)"""
+    out, (low, high), rest = [], LIMITS["cells"], len(cells) - bombs
+    wide = [p for p in sorted(cells) if {(p[0] + 1, p[1]), (p[0], p[1] + 1), (p[0] + 1, p[1] + 1)} <= cells]
+    if wide:
+        out.append(("lane", f"폭탄 길이 {wide[0]} 에서 두 칸 너비입니다. 한 칸 너비로 꺾거나 주머니를 내세요."))
+    if not low <= bombs <= high or rest > LIMITS["rest"]:
+        out.append(("cells", f"폭탄 칸 {bombs}개, 쉼터 {rest}개입니다. 폭탄 칸 {low}~{high}개, 쉼터 {LIMITS['rest']}개까지로 하세요."))
+    return out
 
 
 def near4(x: int, y: int):
@@ -217,6 +241,10 @@ class Design:
         return sorted(((p, self.at[p]) for part in self.lanes[n] for p in part if self.at[p] != FLOOR),
                       key=lambda v: (v[0][1], v[0][0]))
 
+    def shape(self, n: int) -> set:
+        """n 스테이지에서 안전지대 사이의 칸 전부."""
+        return set().union(*self.lanes[n])
+
     def beacon(self, n: int) -> int:
         """n 스테이지 입구의 비콘에서 한 사람이 받는 마리 수. 비콘이 없으면 0."""
         return self.raw["beacons"].get(self.letters[n - 1], 0)
@@ -228,8 +256,8 @@ class Design:
     def course(self, n: int, part: set | None = None) -> tuple[set, set, set, list]:
         """course.py 에 넘길 것. part 를 주면 갈림길 가운데 그 길만 본다."""
         start, goal = self.pad_tiles(n), self.pad_tiles(n + 1)
-        lane = part if part is not None else set().union(*self.lanes[n])
-        return start | goal | lane, start, goal, self.waves(n)
+        between = part if part is not None else self.shape(n)
+        return start | goal | between, start, goal, self.waves(n)
 
     # --- 폭탄 로케이션 ---
 
@@ -339,11 +367,14 @@ class Design:
         if self.faults:
             return
         color = scmap._tile_colors(TILESETS.index(name))
-        pad, bomb = (color[int(grounds[self.raw["floor"][c]]["groups"][0])] for c in ("pad", "bomb"))
-        far = sum((x - y) ** 2 for x, y in zip(pad, bomb)) ** .5
-        if far < LIMITS["color"]:
-            bad(f"안전지대({self.raw['floor']['pad']})와 폭탄 길({self.raw['floor']['bomb']})의 바닥 색이 비슷합니다 "
+        names = self.raw["floor"]["pad"], self.raw["floor"]["bomb"], self.raw["void"]
+        pad, bomb, void = (lab(color[int(grounds[g]["groups"][0])]) for g in names)
+        if (far := math.dist(pad, bomb)) < LIMITS["color"]:
+            bad(f"floor: 안전지대({names[0]})와 폭탄 길({names[1]})의 바닥 색이 비슷합니다 "
                 f"(차이 {far:.0f}, {LIMITS['color']} 이상). 어디까지 안전한지 안 보이니 다른 지형을 고르세요")
+        if (far := math.dist(bomb, void)) < SINK[name]:
+            bad(f"floor.bomb: 폭탄 길({names[1]})이 못 가는 곳({names[2]})에 묻힙니다 (색 차이 {far:.0f}, {SINK[name]} 이상). "
+                "길이 어디로 이어지는지 안 보이니 NOTES.md 4단계의 색 표에서 다른 지형을 고르세요")
 
     def check_core(self) -> None:
         """원본의 핵심에서 벗어난 설계를 막는다. 근거는 NOTES.md "원본의 핵심" 표에 있다."""
@@ -355,14 +386,8 @@ class Design:
         if not low <= len(self.steps) <= high:
             bad("stages", f"스테이지가 {len(self.steps)}개입니다. {low}~{high}개로 하세요.")
         for n in self.steps:
-            lane = set().union(*self.lanes[n])
-            wide = [p for p in sorted(lane) if {(p[0] + 1, p[1]), (p[0], p[1] + 1), (p[0] + 1, p[1] + 1)} <= lane]
-            if wide:
-                bad("lane", f"스테이지 {n}: 폭탄 길이 {wide[0]} 에서 두 칸 너비입니다. 한 칸 너비로 꺾거나 주머니를 내세요.")
-            count, rest = len(self.cells(n)), len(lane) - len(self.cells(n))
-            if not LIMITS["cells"][0] <= count <= LIMITS["cells"][1] or rest > LIMITS["rest"]:
-                bad("cells", f"스테이지 {n}: 폭탄 칸 {count}개, 쉼터 {rest}개입니다. 폭탄 칸 {LIMITS['cells'][0]}~{LIMITS['cells'][1]}개, "
-                             f"쉼터 {LIMITS['rest']}개까지로 하세요.")
+            for name, text in lane_faults(self.shape(n), len(self.cells(n))):
+                bad(name, f"스테이지 {n}: {text}")
         ends = [1, *(n for n in self.steps if self.beacon(n)), len(self.steps) + 1]
         for a, b in zip(ends, ends[1:]):
             if b - a > LIMITS["gap"]:
@@ -407,6 +432,11 @@ class Design:
             values = [*raw["text"].values(), *(s.get("name", "") for s in raw["stages"])]
             return {v for value in values for v in (value if isinstance(value, list) else [value]) if len(v) > 5}
 
+        def lanes(raw):
+            d = Design(raw, loose=True)
+            return {n: d.shape(n) for n in d.lanes}
+
+        pool = {f"흔한 모양 '{name}'": lane.drawn(rows) for name, rows in lane.COMMON.items()}
         for file in sorted((HERE / "examples").glob("*.json")):
             if self.path and Path(self.path).resolve() == file.resolve():
                 continue
@@ -421,8 +451,19 @@ class Design:
             same = [n for n, row in enumerate(self.raw["stages"], 1) if row["steps"] in steps]
             if len(same) > len(self.steps) / 3:
                 self.faults.append(f"스테이지 {', '.join(map(str, same))} 의 걸음이 예시 {file.stem} 와 똑같습니다. 새로 짜세요")
+            pool |= {f"예시 {file.stem} {n}": s for n, s in lanes(other).items()}
             if shared := said(other) & said(self.raw):
                 self.faults.append(f"예시 {file.stem} 의 글이 그대로 있습니다: {sorted(shared)[0]!r} 등 {len(shared)}개. 새로 쓰세요")
+
+        mine, top = {n: self.shape(n) for n in self.steps}, int(len(self.steps) * LIMITS["same"])
+        same = {n: name for n in mine if (name := lane.alike(mine[n], pool))}
+        if len(same) > top:
+            self.faults.append(f"폭탄 길 {len(same)}개가 이미 있는 모양입니다({top}개까지). 돌리거나 뒤집은 것, 한 칸만 다른 것도 같은 모양입니다. "
+                               "NOTES.md \"폭탄 길 짜기\" 로 새로 그리세요: " + ", ".join(f"스테이지 {n} = {v}" for n, v in same.items()))
+        again = {n: m for n in mine if (m := lane.alike(mine[n], {k: v for k, v in mine.items() if k < n}))}
+        if len(again) > top:
+            self.faults.append(f"한 맵 안에서 폭탄 길 {len(again)}개가 앞에 나온 모양입니다({top}개까지): "
+                               + ", ".join(f"스테이지 {n} = 스테이지 {m}" for n, m in again.items()))
 
     def lag(self) -> float:
         """저글링보다 몇 배 느린가. 시간 기준은 저글링으로 잰 것이라 느린 유닛에게는 그만큼 늘려 준다."""
@@ -508,16 +549,18 @@ class Design:
                             "in_turn": {miss: win(lived[miss], False) for miss in MISSES}}
             if odds[people]["blind"] > LIMITS["blind"]:
                 bad(f"{people}명이 박자를 안 보고 달리기만 해도 {odds[people]['blind']:.0%} 가 깹니다")
-            wants = [("together", miss, low, high) for miss, (low, high) in LIMITS["solo"].items()] if people == 1 else [
-                *(("together", miss, low, 1) for miss, low in LIMITS["together"].items()),
-                *(("in_turn", miss, 0, high) for miss, high in LIMITS["in_turn"].items())]
-            for way, miss, low, high in wants:
-                if not low <= odds[people][way][miss] <= high:
-                    why, fix = (("너무 어렵습니다", "그 사람 수의 lives 나 비콘을 늘리거나 박자를 늦추세요")
-                                if odds[people][way][miss] < low else
-                                ("너무 쉽습니다", "그 사람 수의 lives 나 비콘을 줄이거나 뒤쪽 스테이지의 박자를 당기세요"))
-                    bad(f"{people}명이 {miss}ms 쯤 틀릴 때 깰 확률이 {odds[people][way][miss]:.0%} 라 {why} "
-                        f"({low:.0%}~{high:.0%}). {fix}")
+            low, high = LIMITS["low"][people - 1], LIMITS["high"][people - 1]
+            worst, best = odds[people]["together"][200], odds[people]["in_turn"][200]
+            if worst < low:
+                bad(f"{people}명이 200ms 쯤 틀리며 한꺼번에 뛰어들면 깰 확률이 {worst:.0%} 라 너무 어렵습니다 ({low:.0%} 이상). "
+                    "그 사람 수의 lives 나 비콘을 늘리거나, 여유가 84ms 인 스테이지의 박자를 늦추세요")
+            if best > high:
+                bad(f"{people}명이 200ms 쯤 틀리며 한 명씩 나가면 깰 확률이 {best:.0%} 라 너무 쉽습니다 ({high:.0%} 이하). "
+                    + ("그 사람 수의 lives 를 줄이거나, " if self.lives[people - 1] else "")
+                    + "여유가 큰 스테이지의 박자를 84ms 씩 당기세요")
+            if people == 1 and odds[1]["together"][100] < LIMITS["solo_100"]:
+                bad(f"혼자 100ms 쯤 틀릴 때 깰 확률이 {odds[1]['together'][100]:.0%} 입니다 ({LIMITS['solo_100']:.0%} 이상). "
+                    "잘하는 사람은 혼자서도 깨야 하니 lives 의 첫 값을 늘리거나 박자를 늦추세요")
         third = max(1, len(rows) // 3)
         early, late = (sum(lived[200][s]) / third for s in (slice(third), slice(-third, None)))
         if late > early:
