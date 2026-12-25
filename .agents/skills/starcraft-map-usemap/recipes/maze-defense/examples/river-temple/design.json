@@ -21,20 +21,20 @@
  },
  "coin": "저글링",
  "units": {
-  "spit":   {"unit": "히드라",     "coins": 4, "damage": 61, "plus": 8},
-  "bike":   {"unit": "벌처",       "coins": 2, "damage": 38, "plus": 4},
-  "walker": {"unit": "골리앗",     "coins": 1, "damage": 15, "plus": 2},
-  "hunter": {"unit": "헌터 킬러",  "coins": 4, "damage": 17, "plus": 12}
+  "spit":   {"unit": "히드라",     "coins": 4, "damage": 54, "plus": 9},
+  "bike":   {"unit": "벌처",       "coins": 2, "damage": 40, "plus": 5},
+  "walker": {"unit": "골리앗",     "coins": 1, "damage": 16, "plus": 2},
+  "hunter": {"unit": "헌터 킬러",  "coins": 4, "damage": 13, "plus": 12}
  },
- "caster": {"unit": "타사다", "coins": 6, "storm": 400, "energy": 75},
+ "caster": {"unit": "타사다", "coins": 6, "storm": 298, "energy": 75},
  "upgrade": {"minerals": 8, "more": 4, "start": 3, "top": 50},
- "economy": {"start_coins": 10, "kills_per_coin": 10, "minerals_per_coin": 20, "lives": 40, "ready": 75},
+ "economy": {"start_coins": 10, "kills_per_coin": 10, "minerals_per_coin": 20, "lives": 40, "ready_clock": 120},
  "stages": [
-  {"id": "scout",  "foe": "프로브",        "hp": 136,   "armor": 1,  "steps": [46, 70, 100], "seconds": 36, "gap": 0.5,  "news": "${scout}: 작고 빠릅니다. ${walker로} 충분히 잡습니다."},
-  {"id": "cannon", "foe": "드라군",        "hp": 270,  "armor": 10, "steps": [70, 85, 100], "seconds": 36, "gap": 0.8,  "news": "${cannon}: 큰 적입니다. ${spit를} 섞기 시작하세요."},
-  {"id": "horde",  "foe": "디바우링 원",   "hp": 238,  "armor": 2,  "steps": [44, 79, 100], "seconds": 36, "gap": 0.34, "news": "${horde}: 아주 많이 옵니다! ${bike와} 스톰이 좋습니다."},
-  {"id": "storm",  "foe": "아콘",          "hp": 515, "armor": 44, "steps": [83, 95, 100], "seconds": 36, "gap": 0.85,  "news": "${storm}: 방어력이 아주 높습니다.\n${walker로}는 잘 안 죽습니다. ${spit를} 키우세요."},
-  {"id": "guard",  "foe": "질럿",          "hp": 1052,  "armor": 3,  "steps": [53, 78, 100], "seconds": 36, "gap": 0.5,  "news": "${guard}: 마지막 적입니다. 작지만 체력이 아주 많습니다.\n모두 모아서 쏘세요!"}
+  {"id": "scout",  "foe": "프로브",        "hp": 127,   "armor": 2,  "steps": [46, 70, 100], "clock": 50, "gap": 0.5,  "news": "${scout}: 작고 빠릅니다. ${walker로} 충분히 잡습니다."},
+  {"id": "cannon", "foe": "드라군",        "hp": 228,  "armor": 10, "steps": [70, 85, 100], "clock": 50, "gap": 0.8,  "news": "${cannon}: 큰 적입니다. ${spit를} 섞기 시작하세요."},
+  {"id": "horde",  "foe": "디바우링 원",   "hp": 188,  "armor": 5,  "steps": [44, 79, 100], "clock": 50, "gap": 0.34, "news": "${horde}: 아주 많이 옵니다! ${bike와} 스톰이 좋습니다."},
+  {"id": "storm",  "foe": "아콘",          "hp": 464, "armor": 44, "steps": [83, 95, 100], "clock": 50, "gap": 0.85,  "news": "${storm}: 방어력이 아주 높습니다.\n${walker로}는 잘 안 죽습니다. ${spit를} 키우세요."},
+  {"id": "guard",  "foe": "질럿",          "hp": 948,  "armor": 5,  "steps": [48, 86, 100], "clock": 50, "gap": 0.5,  "news": "${guard}: 마지막 적입니다. 작지만 체력이 아주 많습니다.\n모두 모아서 쏘세요!"}
  ],
  "plan": {"guns": {"walker": 1, "spit": 1}, "upgrade": 0.5, "caster": 25},
  "text": "text.json"

@@ -244,7 +244,7 @@ class Flow(unittest.TestCase):
     def test_player_leaves(self):
         """도중에 나간 자리의 적은 사라지고 남은 사람은 끝까지 간다."""
         d = short()
-        at = d.eco["ready"] + 15
+        at = recipe.real(d.eco["ready_clock"]) + 15
         g = Game(d, (1, 2), kill=40, leave={2: at}).run()
         self.assertEqual(g.result, {1: "Victory"})
         self.assertFalse([t for t, who, _k in g.born if who == 6 and t > at + 3])
@@ -253,7 +253,7 @@ class Flow(unittest.TestCase):
         """시작 발판을 밟으면 바로, 아무도 안 밟으면 준비 시간이 끝날 때 시작한다."""
         d = short()
         late = Game(d, (1,)).run(until=lambda g: g.var(8, recipe.STEP)).time
-        self.assertAlmostEqual(late, d.eco["ready"], delta=4)
+        self.assertAlmostEqual(late, recipe.real(d.eco["ready_clock"]), delta=4)
         g = Game(d, (2,)).run(10)
         g.carry(2, "start", 1, d.name(d.starter["id"]))
         self.assertLess(g.run(until=lambda g: g.var(8, recipe.STEP)).time, 11)
@@ -368,7 +368,7 @@ class Shape(unittest.TestCase):
         for kind in ("minerals", "lives", "draw"):
             self.refused(lambda s: s["hall"].update(pads=[p for p in s["hall"]["pads"] if p["gives"] != kind]), kind)
         self.refused(lambda s: s["stages"].__delitem__(slice(2, None)), "stages: 3~8개")
-        self.refused(lambda s: [x.update(seconds=10) for x in s["stages"]], "분입니다")
+        self.refused(lambda s: [x.update(clock=10) for x in s["stages"]], "분 걸립니다")
         self.refused(lambda s: s["upgrade"].update(top=8), "upgrade.top")
         self.refused(lambda s: s["upgrade"].update(start=0), "upgrade.start")
         self.refused(lambda s: s["economy"].update(kills_per_coin=60), "kills_per_coin")
@@ -411,8 +411,22 @@ class Shape(unittest.TestCase):
 
     def test_pace(self):
         """한 단계만 아주 길거나, 한 적이 휙 지나가면 거절한다."""
-        self.refused(lambda s: (s["stages"][0].update(seconds=15), s["stages"][1].update(seconds=45)), "가장 긴 단계")
-        self.refused(lambda s: s["stages"][1].update(seconds=15, steps=[100]), "stages[2]")
+        self.refused(lambda s: (s["stages"][0].update(clock=20), s["stages"][1].update(clock=60)), "가장 긴 단계")
+        self.refused(lambda s: s["stages"][1].update(clock=20, steps=[100]), "stages[2]")
+
+    def test_clock(self):
+        """화면 시계는 10의 배수에서 시작하고, 글에는 시계의 숫자만 나온다. 실제 초나 직접 적은 시간은 거절한다."""
+        self.refused(lambda s: s["economy"].update(ready_clock=89), "economy.ready_clock: 화면 시계가 89")
+        self.refused(lambda s: s["stages"][1].update(clock=37), "stages[2].clock: 화면 시계가 37")
+        self.refused(lambda s: s["economy"].update(ready=60), "economy.ready: 모르는 칸")
+        for told in ("60초 뒤에 시작합니다.", "1분 뒤에 시작합니다.", "${steps}초 뒤에 시작합니다."):
+            self.refused(lambda s: s["text"].update(start=told), "시간을 직접 적지 않습니다")
+        self.refused(lambda s: s["stages"][0].update(news="30초 동안 나옵니다"), "stages.")
+        self.assertEqual(recipe.times("1분 30초, 45초, 2분"), [90, 45, 120])
+        self.assertEqual(recipe.times("초보, 4분의 1, 15초보"), [])
+        for name in NAMES:
+            d = recipe.Design(STATS, source(name))
+            self.assertEqual(recipe.times(d.fill(d.text["start"])), [d.eco["ready_clock"]])
 
     def test_all_kinds_at_once(self):
         """뼈대와 글이 함께 틀리면 함께 알린다. 하나가 다른 것을 가리지 않는다."""
@@ -688,6 +702,20 @@ class Built(unittest.TestCase):
                 body = bytearray(sections[name])
                 body[at] ^= 1
                 self.assertTrue(recipe.compare(d, list({**sections, name: body}.items())), (name, at))
+
+    def test_clock_in_map(self):
+        """저장된 맵의 시계가 달라지거나 글의 시간이 시계와 다르면 알아챈다."""
+        for d, _path, sections in self.maps.values():
+            body = bytearray(sections["TRIG"])
+            at = next(t + 320 + a * 32 for t in range(0, len(body) - 2399, 2400) for a in range(64)
+                      if body[t + 320 + a * 32 + 26] == 14 and body[t + 320 + a * 32 + 12])
+            body[at + 12] -= 1
+            self.assertIn("clock", str(recipe.compare(d, list({**sections, "TRIG": body}.items()))))
+            name = "STRx" if "STRx" in sections else "STR "
+            told = f"{d.eco['ready_clock']}초".encode()
+            self.assertIn(told, sections[name])
+            other = sections[name].replace(told, b"9" * (len(told) - 3) + "초".encode())
+            self.assertIn("글에는", str(recipe.compare(d, list({**sections, name: other}.items()))))
 
     def test_preview(self):
         """거절된 설계는 원하면 땅만 볼 수 있게 남긴다. 못 쓰는 맵이라고 이름에 적고, 트리거는 넣지 않는다."""

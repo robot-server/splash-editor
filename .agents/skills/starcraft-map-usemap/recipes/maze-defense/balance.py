@@ -16,7 +16,7 @@ import random
 import tempfile
 import time
 
-from recipe import Design, RecipeError, draw, load, unit_table
+from recipe import Design, RecipeError, draw, load, real, unit_table
 
 STEP = .25                    # 초
 TILES = 23.81 / 32            # 픽셀/프레임 → 타일/초
@@ -111,7 +111,7 @@ def play(d, lane, way, level="보통", seed=1, foes_hp=None, lives=None, stop=No
     army, levels, spent = {}, dict.fromkeys(d.labs, d.up["start"]), {"up": 0, "army": 0, "caster": 0}
     coins, kills, casters, charge = float(d.eco["start_coins"]), 0, 0, []
     lives = d.eco["lives"] if lives is None else lives
-    now, shop, step, left, wait = 0.0, 4.0, -1, float(d.eco["ready"]), 0.0
+    now, shop, step, left, wait = 0.0, 4.0, -1, float(real(d.eco["ready_clock"])), 0.0
     walkers, posts, cool, leaks, peak, crowded = [], [], {}, [0] * len(d.steps), 0, 0
     deep, bought_at, idle = [0.0] * len(d.steps), 0.0, 0.0         # 단계마다 적이 가장 멀리 간 곳(길의 몫), 아무것도 못 산 가장 긴 시간
     end, ends = len(lane.points) / 2, len(lane.points)
@@ -150,7 +150,7 @@ def play(d, lane, way, level="보통", seed=1, foes_hp=None, lives=None, stop=No
                     casters += 1
                     charge.append(200.0)
             if bought:
-                idle, bought_at = max(idle, now - max(bought_at, d.eco["ready"])), now
+                idle, bought_at = max(idle, now - max(bought_at, real(d.eco["ready_clock"]))), now
                 posts = deploy(d, lane, army, focus)
                 crowded = max(crowded, sum(army.values()) - sum(p[2] for p in posts))
         # 걷기
@@ -582,7 +582,7 @@ def main():
         return
     lane = Lane(land.lines[0], land.courts[0])
     for (key, hp, seconds, _g), want in zip(d.steps, suggest(d, lane, [float(x) for x in args.ease.split(",")])):
-        print(f"{key:10} {hp:3}% {seconds}초  지금 {d.foes[key]['hp'] * hp / 100:7.0f}  알맞은 체력 {want:7.0f}")
+        print(f"{key:10} {hp:3}% {seconds:.0f}초  지금 {d.foes[key]['hp'] * hp / 100:7.0f}  알맞은 체력 {want:7.0f}")
 
 
 if __name__ == "__main__":

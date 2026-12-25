@@ -138,6 +138,16 @@ def unit_table():
     return json.loads(out.stdout)
 
 
+def real(clock):
+    """화면 시계의 숫자가 실제로 걸리는 초. Countdown Timer 는 Fastest 에서 실제 초보다 빨리 준다."""
+    return clock * scmap.GAME_TIME_UNIT
+
+
+def times(text):
+    """글에 적힌 시간을 모두 초로. '1분 30초' 는 90."""
+    return [int(m[1] or 0) * 60 + int(m[2] or 0) for m in re.finditer(r"(?:(\d+)\s*분(?!의)\s*)?(?:(\d+)\s*초(?!보))?", text) if m[1] or m[2]]
+
+
 def cycles(seconds):
     return max(1, round(seconds / CYCLE))
 
@@ -322,7 +332,7 @@ class Design:
         for i, s in enumerate(self.data["stages"], 1):
             if any(not isinstance(hp, int) or not 1 <= hp <= 100 for hp in s["steps"]) or s["steps"] != sorted(s["steps"]):
                 wrong.append(f"stages[{i}].steps: 1~100 사이의 체력(%)을 작은 것부터 적어야 합니다. 지금: {s['steps']}")
-            self.steps += [(s["id"], hp, s["seconds"], s["gap"]) for hp in s["steps"]]
+            self.steps += [(s["id"], hp, real(s["clock"]), s["gap"]) for hp in s["steps"]]
         self.slots = {hp: i for i, hp in enumerate(sorted({s[1] for s in self.steps}), 3)}   # 1, 2번은 산 유닛이 쓴다
         if len(self.slots) > 62:
             wrong.append("stages[].steps: 서로 다른 체력(%)은 62가지까지 쓸 수 있습니다")
@@ -367,7 +377,7 @@ class Design:
                          "같은 적이 점점 단단해지다가 다음 적으로 바뀌는 것이 긴장이 오르는 방식입니다")
         minutes = sum(s[2] for s in self.steps) / 60
         if not 6 <= minutes <= 16:
-            wrong.append(f"stages[].seconds: 단계가 모두 {minutes:.1f}분입니다. 원본은 약 9분이고 6~16분 안이어야 합니다. seconds 나 단계 수를 고치세요")
+            wrong.append(f"stages[].clock: 단계가 실제로 모두 {minutes:.1f}분 걸립니다. 원본은 약 9분이고 6~16분 안이어야 합니다. clock 이나 단계 수를 고치세요")
         wrong += self._pace()
         if self.up["top"] < self.up["start"] + 10:
             wrong.append("upgrade.top: start 보다 10 이상 커야 합니다. 업그레이드가 일찍 끝나면 코인을 쓸 곳이 없어집니다")
@@ -381,13 +391,13 @@ class Design:
     def _pace(self):
         """단계 사이의 시간. 한 적만 오래 붙들고 다른 적은 휙 지나가면 긴장이 오르내리지 않는다."""
         wrong = []
-        rows = [(i, s["seconds"] * len(s["steps"]), s) for i, s in enumerate(self.data["stages"], 1)]
-        long, short = max(r[2]["seconds"] for r in rows), min(r[2]["seconds"] for r in rows)
+        rows = [(i, real(s["clock"]) * len(s["steps"]), s) for i, s in enumerate(self.data["stages"], 1)]
+        long, short = max(r[2]["clock"] for r in rows), min(r[2]["clock"] for r in rows)
         if long > PACE["step"] * short:
-            wrong.append(f"stages[].seconds: 한 단계가 {short}초인 곳과 {long}초인 곳이 있습니다. 가장 긴 단계가 가장 짧은 단계의 {PACE['step']}배를 넘지 않게 하세요")
+            wrong.append(f"stages[].clock: 시계가 {short} 에서 시작하는 단계와 {long} 에서 시작하는 단계가 있습니다. 가장 긴 단계가 가장 짧은 단계의 {PACE['step']}배를 넘지 않게 하세요")
         for i, total, s in rows:
             if not PACE["foe"][0] <= total <= PACE["foe"][1]:
-                wrong.append(f"stages[{i}]: {s['id']} 가 모두 {total:.0f}초 나옵니다(seconds x steps 의 개수). {PACE['foe'][0]}~{PACE['foe'][1]}초여야 합니다. "
+                wrong.append(f"stages[{i}]: {s['id']} 가 실제로 모두 {total:.0f}초 나옵니다(clock x 0.672 x steps 의 개수). {PACE['foe'][0]}~{PACE['foe'][1]}초여야 합니다. "
                              + ("무엇으로 잡는지 알아보기도 전에 지나가니 늘리세요" if total < PACE["foe"][0] else "같은 적만 오래 나와 지루하니 줄이거나 적을 하나 더 넣으세요"))
         return wrong
 
@@ -407,6 +417,12 @@ class Design:
         for s in self.data["stages"]:
             if not s["news"].strip() or len(s["news"]) > 80 or any(len(r) > 48 for r in s["news"].split("\n")):
                 wrong.append(f"stages.{s['id']}.news 는 48자씩 2줄까지입니다. 새 적의 특징과 무엇으로 잡는지를 적습니다")
+        # 화면에 시계가 떠 있으니 글의 시간도 시계의 숫자여야 한다. 직접 적은 숫자는 설계를 고치면 어긋난다
+        for at, part in [(f"text.{k}", x) for k in TEXT for x in (self.text.get(k) if isinstance(self.text.get(k), list) else [self.text.get(k) or ""])] \
+                + [(f"stages.{s['id']}.news", s["news"]) for s in self.data["stages"]]:
+            for m in re.finditer(r"(\d+|\$\{[^}]*\})\s*(?:초(?!보)|분(?!의))", part):
+                if not re.fullmatch(r"\$\{ready\}\s*초", m[0]):
+                    wrong.append(f"{at}: '{m[0]}' 처럼 시간을 직접 적지 않습니다. 화면 시계와 어긋납니다. 준비 시간은 ${{ready}}초 로 적고, 다른 시간은 빼거나 단계로 적으세요")
         names = self.text.get("names", {})
         for key, what in NAMES.items():
             if key == "energy" and not self.caster:
@@ -433,7 +449,7 @@ class Design:
         out["coin"], out["starter"], out["coin_unit"] = self.coin["label"], self.starter["label"], self.name(self.coin["id"])
         return {**out, "steps": len(self.steps), "kills": self.eco["kills_per_coin"], "lives_each": self.eco["lives"],
                 "upgrade_minerals": self.up["minerals"] + self.up["more"] * self.up["start"], "coin_minerals": self.eco["minerals_per_coin"],
-                "ready": self.eco["ready"]}
+                "ready": self.eco["ready_clock"]}
 
     def fill(self, text, quotes=False, **more):
         """자리표시를 채운다. ${rifle를} 처럼 적으면 조사도 유닛 이름에 맞춘다."""
@@ -646,7 +662,7 @@ class Design:
                 draws += 1
                 self._draw(add, show, put, have, bring, lives, humans, pad, draws, on, pay, t)
         # 사람: 안내
-        add(humans, [f"Elapsed Time(At least, {max(8, eco['ready'] // 4)})"], [show(t["tip_place"])])
+        add(humans, [f"Elapsed Time(At least, {max(8, eco['ready_clock'] // 4)})"], [show(t["tip_place"])])
         add(humans, [have(MASTER, STEP, "At least", 2)], [show(t["tip_upgrade"])])
         met = set()
         for i, (key, hp, _seconds, _gap) in enumerate(self.steps, 1):
@@ -665,7 +681,7 @@ class Design:
             add(f"Player {q}", ["Always()"],
                 [f'Set Alliance Status("Player {p}", Enemy)' for p in self.seats]
                 + [f'Set Alliance Status("Player {o}", Ally)' for o in range(5, 9) if o != q]
-                + ([f"Set Countdown Timer(Set To, {scmap.game_ticks(eco['ready'])})", put(MASTER, STOCK, "Set To", stock)] if q == 8 else []))
+                + ([f"Set Countdown Timer(Set To, {eco['ready_clock']})", put(MASTER, STOCK, "Set To", stock)] if q == 8 else []))
         # 적: 난이도 시계. 같은 적이 점점 단단해지다가 다음 적으로 바뀐다. 끊기지 않는다
         add(MASTER, [have(MASTER, STEP, "Exactly", 0), have(MASTER, GO, "At least", 1), "Elapsed Time(At least, 3)"],
             ["Set Countdown Timer(Set To, 0)"])
@@ -878,12 +894,15 @@ def compare(d, sections):
     for name, box in d.locations().items():
         if tuple(box) not in boxes:
             wrong.append(f"로케이션 {name}: 설계의 자리 {box} 가 저장된 맵에 없습니다")
-    # 트리거의 단계 시계: 단계마다 다음 단계까지의 시간
-    clocks = [struct.unpack_from("<I", table["TRIG"], t + 320 + a * 32 + 12)[0] for t in range(0, len(table["TRIG"]) - 2399, 2400)
-              for a in range(64) if table["TRIG"][t + 320 + a * 32 + 26] == 14]
-    for want in {scmap.game_ticks(s[2]) for s in d.steps} | {scmap.game_ticks(d.eco["ready"])}:
-        if want not in clocks:
-            wrong.append(f"stages[].seconds·economy.ready: 저장된 맵에 {want} 틱짜리 타이머가 없습니다")
+    # 화면 시계: 설계에 적은 숫자에서만 시작하고, 글에 적힌 시간도 그 숫자다
+    clocks = {struct.unpack_from("<I", table["TRIG"], t + 320 + a * 32 + 12)[0] for t in range(0, len(table["TRIG"]) - 2399, 2400)
+              for a in range(64) if table["TRIG"][t + 320 + a * 32 + 26] == 14} - {0}
+    same("economy.ready_clock·stages[].clock", sorted({s["clock"] for s in d.data["stages"]} | {d.eco["ready_clock"]}), sorted(clocks))
+    for text in (table.get("STRx") or table["STR "]).split(b"\0"):
+        text = text.decode("utf-8", "ignore")
+        for told in times(text):
+            if told != d.eco["ready_clock"]:
+                wrong.append(f"economy.ready_clock: 화면 시계는 {d.eco['ready_clock']} 에서 시작하는데 글에는 {told}초로 적혀 있습니다: {text.strip()[:40]}")
     return wrong
 
 

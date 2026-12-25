@@ -57,14 +57,14 @@ FORM = [
     ("economy.kills_per_coin", False, "int", (5, 30), "코인 하나가 나오는 잡은 수(마리)"),
     ("economy.minerals_per_coin", False, "int", (1, 500), "코인 하나를 바꾼 미네랄"),
     ("economy.lives", False, "int", (10, 200), "한 사람당 라이프. 모두 더해 함께 쓴다"),
-    ("economy.ready", False, "int", (30, 180), "준비 시간(초)"),
+    ("economy.ready_clock", False, "int", (40, 270), "준비 시간. **화면 시계의 숫자**이고 10의 배수. 실제로는 이 값 x 0.672초 걸린다(90이면 60초). 글의 ${ready} 가 이 숫자다"),
     ("stages", False, "list", (3, 8), "적. 나오는 차례대로 한 종류에 한 줄"),
     ("stages[].id", False, "word", None, "이름표(영문)"),
     ("stages[].foe", False, "word", None, "유닛 이름. --list-units 의 '적'"),
     ("stages[].hp", False, "int", (1, 65000), "100%일 때 체력"),
     ("stages[].armor", False, "int", (0, 255), "방어력. 한 발마다 이만큼 덜 맞는다"),
     ("stages[].steps", False, "list", (1, 8), "단계마다의 체력(%). 하나가 한 단계다. 작은 것부터"),
-    ("stages[].seconds", False, "num", (10, 90), "한 단계의 시간(초)"),
+    ("stages[].clock", False, "int", (10, 130), "한 단계의 시간. **화면 시계의 숫자**이고 10의 배수. 실제로는 이 값 x 0.672초(40이면 27초, 50이면 34초)"),
     ("stages[].gap", False, "num", (.25, 5), "나오는 간격(초). 0.08초 단위로 맞춰진다"),
     ("stages[].news", False, "word", None, "그 적이 처음 나올 때 뜨는 글. 48자씩 2줄까지"),
     ("plan", False, "dict", None, "설계가 뜻한 방법. 맵에는 안 들어가고 난이도를 잴 때만 쓴다"),
@@ -186,6 +186,13 @@ def check(design, memo=("_",)):
     size = m.get("size")
     if isinstance(size, list) and (len(size) != 2 or any(n not in SIZES for n in size)):
         wrong.append(("map.size", f"표준 크기가 아닙니다. {', '.join(map(str, SIZES))} 가운데서 [가로, 세로] 로 적으세요. 다른 크기는 게임이나 배포하는 곳에 따라 안 열립니다"))
+    # 시계는 10씩 끊는다. 89 나 37 에서 시작하면 어설퍼 보이고 글과도 어긋난다
+    clocks = [("economy.ready_clock", design["economy"].get("ready_clock"))] if isinstance(design.get("economy"), dict) else []
+    stages = design.get("stages")
+    clocks += [(f"stages[{i}].clock", s.get("clock")) for i, s in enumerate(stages if isinstance(stages, list) else [], 1) if isinstance(s, dict)]
+    for at, n in clocks:
+        if number(n, True) and n % 10:
+            wrong.append((at, f"화면 시계가 {n} 에서 시작합니다. {max(10, n // 10 * 10)} 이나 {n // 10 * 10 + 10} 처럼 10의 배수로 적으세요. 실제 초가 아니라 시계의 숫자입니다"))
     hall = design.get("hall")
     for i, pad in enumerate(hall.get("pads", []) if isinstance(hall, dict) and isinstance(hall.get("pads"), list) else [], 1):
         if isinstance(pad, dict) and pad.get("gives") in GIVES:
