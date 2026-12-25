@@ -1,0 +1,9 @@
+Trigger({{people}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{WON}});
+	Deaths({{level}}, At least, 7);
+
+Actions:
+	Set Resources("Current Player", Add, 1, ore);
+	Preserve Trigger();
+}

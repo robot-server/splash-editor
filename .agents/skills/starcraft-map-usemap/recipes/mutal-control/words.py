@@ -1,0 +1,145 @@
+"""맵에 보이는 글. 글은 모두 설계의 text.json 에서 온다. 여기에는 칸의 설명과 검사만 있다."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import string
+
+import rules
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# 칸: (언제 나오나, 무엇을 적나, 길이, 더 쓸 수 있는 자리표)
+SLOTS = {
+    "title": ("방 목록", "맵 제목", 40, ()),
+    "description": ("대기실", "무엇을 하는 맵인지. 두세 줄", 160, ()),
+    "objectives": ("임무 목표 창(F10 메뉴)", "이기는 조건, 지는 조건, 숫자 추첨, 업그레이드, 포기 버튼, 뭉치는 법", 700, ()),
+    "force_players": ("대기실·동맹 창", "사람 세력 이름", 20, ()),
+    "force_props": ("대기실·동맹 창", "소품 세력 이름", 20, ()),
+    "force_foes": ("대기실·동맹 창", "적 세력 이름", 20, ()),
+    "give_up_name": ("둥지에서 애벌레를 고르면 뜨는 버튼", "누르면 이번 단계를 포기한다는 것", 24, ()),
+    "board_stage": ("순위표", "지금 단계. 몇 단계까지인지도", 24, ()),
+    "board_lives": ("순위표", "남은 목숨", 24, ()),
+    "intro": ("맵을 시작하자마자", "지금 무엇을 하면 되는지 한두 줄", 140, ()),
+    "upgrade_ready": ("추첨 직전, 미네랄이 있을 때", "어디서 업그레이드하는지", 60, ()),
+    "spin": ("추첨 중 숫자가 바뀔 때마다", "숫자 하나. 짧을수록 좋다", 40, ("number",)),
+    "draw": ("숫자가 멈췄을 때", "번호, 나올 적, 어떻게 잡나", 160, ("number", "title", "tip")),
+    "draw_boss": ("맨 위 번호가 나왔을 때", "보스가 나온다는 것과 조심할 것", 160, ("number", "title", "tip")),
+    "stars": ("번호만큼 별이 쌓일 때", "모은 별과 채워야 할 별", 40, ("stars",)),
+    "stars_full": ("별을 다 모았을 때", "미네랄을 받았다는 것", 60, ()),
+    "gift_life": ("0번에서 목숨이 나왔을 때", "목숨을 받았다는 것", 60, ()),
+    "gift_mineral": ("0번에서 미네랄이 나왔을 때", "미네랄을 받았다는 것", 60, ()),
+    "start": ("편대와 적이 나올 때", "시작 알림", 60, ()),
+    "summon": ("보스가 부하를 부를 때", "부하가 늘었다는 것", 60, ()),
+    "strike": ("폭격 자리가 찍힐 때", "지금 자리를 옮기라는 것", 60, ()),
+    "won": ("적을 다 잡았을 때", "다음 단계로 간다는 것", 60, ()),
+    "won_boss": ("보스를 잡았을 때", "미네랄도 받았다는 것", 60, ()),
+    "lost": ("편대가 전멸했을 때", "목숨이 하나 줄었다는 것", 60, ()),
+    "give_up": ("포기 버튼을 눌렀을 때", "이번 단계를 포기했다는 것", 60, ()),
+    "trespass": ("남의 싸움터로 넘어갔을 때", "제자리로 돌려보냈다는 것", 60, ()),
+    "champion": ("목표 단계를 채웠을 때", "이겼다는 것", 60, ()),
+    "survivor": ("나만 남았을 때", "다른 사람이 다 떨어져 이겼다는 것", 60, ()),
+    "defeat": ("목숨을 다 썼을 때", "졌다는 것", 60, ()),
+}
+GROUPS = ("levels", "bosses", "unit_names", "extra")
+STIFF = {r"[가-힣]\((을|를|이|가|은|는|와|과|로|으로)\)": "조사를 괄호로 적었습니다. {wing:을/를} 처럼 적으세요",
+         r"당신|하십시오|시겠습니까|되어집니다|에 의해": "번역투입니다. 스타 하는 사람이 하는 말로 바꾸세요"}
+
+
+class Word(str):
+    """자리표에 들어가는 말. {wing:을/를} 처럼 적으면 받침을 보고 조사를 골라 붙인다."""
+
+    def __format__(self, spec: str) -> str:
+        if "/" not in spec:
+            return str(self)
+        closed, opened = spec.split("/", 1)
+        last = next((c for c in reversed(self) if c.isalnum()), "")
+        tail = (ord(last) - 0xAC00) % 28 if "가" <= last <= "힣" else {
+            "0": 21, "1": 8, "3": 16, "6": 1, "7": 8, "8": 8}.get(last, 0)
+        if closed == "으로" and tail == 8:   # 서울로, 7로
+            tail = 0
+        return str(self) + (closed if tail else opened)
+
+
+def plain(text: str) -> str:
+    """색 글자를 걷어 낸 글."""
+    return "".join(c for c in text if c == "\n" or ord(c) >= 32)
+
+
+class Text:
+    """설계의 글을 꺼내고 자리표를 채운다. 맵에 보이는 글은 모두 여기를 지난다."""
+
+    def __init__(self, data: dict, game: dict):
+        self.data, self.game = data, game
+        with open(os.path.join(HERE, "data", "unit-names.json"), encoding="utf-8") as f:
+            nick = json.load(f)
+        self.fixed = {r: data.get("unit_names", {}).get(r) or nick.get(s["unit"]) or s["unit"]
+                      for r, s in game["roles"].items()}
+        self.fixed |= {"goal": game["goal"], "players": game["players"], "squad": game["squad"], "lives": game["lives"],
+                       "lives_cap": game["lives_cap"], "boss_from": game["boss_from"], "stars_max": game["stars"],
+                       "top": len(game["levels"]) + 1}
+
+    def _fill(self, text: str, where: str, **kw) -> str:
+        table = {k: Word(v) for k, v in {**self.fixed, **kw}.items()}
+        for _lit, field, _spec, _conv in string.Formatter().parse(text):
+            if field is not None and field not in table:
+                raise ValueError(f"글 {where} 에 모르는 자리표가 있습니다: {{{field}}}. 쓸 수 있는 것: {', '.join(sorted(table))}")
+        return text.format(**table)
+
+    def __call__(self, key: str, **kw) -> str:
+        return self._fill(self.data[key], key, **kw)
+
+    def entry(self, group: str, name: str) -> dict:
+        """단계나 보스 하나의 이름과 도움말."""
+        got = self.data[group][name]
+        return {k: self._fill(got[k], f"{group}.{name}.{k}") for k in ("title", "tip")}
+
+    def extra(self) -> dict:
+        """얹는 트리거가 {{text:이름}} 으로 부르는 글."""
+        return {k: self._fill(v, f"extra.{k}") for k, v in self.data.get("extra", {}).items()}
+
+    def briefing(self) -> list[str]:
+        return [self._fill(line, f"briefing[{i}]") for i, line in enumerate(self.data["briefing"])]
+
+
+def problems(data: dict, game: dict) -> list[tuple[str, str]]:
+    """빠진 칸, 빈 글, 너무 긴 글, 모르는 칸, 딱딱한 말. (무엇이, 어떻게) 의 목록."""
+    out = []
+    known = set(SLOTS) | set(GROUPS) | {"briefing"}
+    out += [(f"글에 모르는 칸 {k}", "text.json 에서 지우거나 이름을 고치세요") for k in sorted(set(data) - known)]
+    for key, (when, what, _most, _more) in SLOTS.items():
+        if not str(data.get(key, "")).strip():
+            out.append((f"글 칸 {key} 이 비었습니다", f"{when}에 나옵니다. 적을 것: {what}"))
+    if not data.get("briefing") or not 2 <= len(data["briefing"]) <= 5:
+        out.append(("글 칸 briefing 은 2~5줄 목록이어야 합니다", "시작 전에 차례로 나옵니다. 할 일, 이기는 법, 조심할 것을 적으세요"))
+    for group, items in (("levels", game["levels"]), ("bosses", game["bosses"])):
+        have = data.get(group, {})
+        out += [(f"글 {group} 에 모르는 {k}", "설계의 id 와 맞추세요") for k in sorted(set(have) - {x["id"] for x in items})]
+        out += [(f"글 {group}.{x['id']} 의 {k} 가 비었습니다", "title 은 나오는 적, tip 은 어떻게 잡는지 한 줄")
+                for x in items for k in ("title", "tip") if not str(have.get(x["id"], {}).get(k, "")).strip()]
+    if out:
+        return out
+    text = Text(data, game)
+    try:
+        shown = [(k, text(k, **{m: "10" if m in ("number", "stars") else "적" for m in SLOTS[k][3]}), SLOTS[k][2]) for k in SLOTS]
+        shown += [(f"{g}.{x['id']}", " ".join(text.entry(g, x["id"]).values()), 110) for g, items in
+                  (("levels", game["levels"]), ("bosses", game["bosses"])) for x in items]
+        shown += [(f"briefing[{i}]", line, 160) for i, line in enumerate(text.briefing())]
+        shown += [(f"extra.{k}", v, 120) for k, v in text.extra().items()]
+    except ValueError as e:
+        return [(str(e), "자리표 이름을 고치세요")]
+    for where, line, most in shown:
+        bare = plain(line)
+        if len(bare) > most:
+            out.append((f"글 {where} 이 {len(bare)}자입니다", f"{most}자 안으로 줄이세요. 싸우면서 읽을 수 있어야 합니다"))
+        out += [(f"글 {where}: {bare[:30]!r}", how) for rule, how in STIFF.items() if re.search(rule, bare)]
+    return out
+
+
+def briefing(text: Text, portrait: str) -> str:
+    who = 'Briefing("All players"){\n'
+    body = [f'\tShow Portrait("{portrait}", 0);\n']
+    for line in text.briefing():
+        ms = 3000 + 90 * len(line)          # 글자 수만큼 읽을 시간을 준다
+        body.append(f'\tText Message("{rules.esc(line)}", {ms});\n\tWait({ms + 500});\n')
+    return rules.SEP.join([f'{who}\tMission Objectives("{rules.esc(text("objectives"))}");\n}}', who + "".join(body) + "}"])

@@ -1,0 +1,48 @@
+{
+  "concept": "웅덩이 위에서 숨을 고르다가, 다리로 이어진 두 강둑 중 한쪽만 골라 치고 빠진다.",
+  "worries": [
+    "가까운 웅덩이로 빠질까, 멀리 돌아서 반대쪽 강둑을 칠까",
+    "아콘이 있으면 흩어지고 마린이 있으면 뭉쳐야 하는데, 이번 번호는 어느 쪽인가",
+    "미네랄 하나로 공격을 올릴까 방어를 올릴까"
+  ],
+  "players": 6,
+  "goal": 20,
+  "lives": 3,
+  "lives_cap": 5,
+  "boss_from": 17,
+  "squad": 11,
+  "stars": 20,
+  "upgrade_max": 9,
+  "intro_time": 6,
+  "roles": {
+    "wing": {"unit": "Zerg Mutalisk"},
+    "rifle": {"unit": "Terran Marine"},
+    "spitter": {"unit": "Zerg Hydralisk"},
+    "shell": {"unit": "Terran Goliath"},
+    "turret": {"unit": "Terran Missile Turret"},
+    "spark": {"unit": "Protoss Archon", "stats": {"shields": 200}},
+    "hawk": {"unit": "Terran Wraith"},
+    "diver": {"unit": "Zerg Scourge", "chase": true},
+    "orb": {"unit": "Yggdrasill (Overlord)", "chase": true, "stats": {"hp": 600, "armor": 2}},
+    "robot": {"unit": "Alan Schezar (Goliath)", "stats": {"hp": 1200, "armor": 3}},
+    "tank": {"unit": "Edmund Duke (Tank Mode)", "stats": {"hp": 700, "armor": 2}}
+  },
+  "gift": {"weight": 6},
+  "levels": [
+    {"id": "rifles", "weight": 10, "foes": [["rifle", 20, "spread"]]},
+    {"id": "spitters", "weight": 10, "foes": [["spitter", 15, "spread"]]},
+    {"id": "turrets", "weight": 9, "foes": [["turret", 6, "spread"], ["rifle", 7, "w"], ["rifle", 7, "e"]]},
+    {"id": "hawks", "weight": 9, "foes": [["hawk", 4, "nw"], ["hawk", 3, "ne"], ["rifle", 13, "spread"]]},
+    {"id": "sparks", "weight": 9, "foes": [["spark", 4, "spread"], ["rifle", 8, "spread"]]},
+    {"id": "divers", "weight": 9, "foes": [["rifle", 20, "spread"], ["diver", 8, "nw"]]},
+    {"id": "shells", "weight": 8, "foes": [["shell", 12, "spread"]]},
+    {"id": "crowd", "weight": 8, "foes": [["rifle", 20, "spread"], ["spitter", 16, "spread"]]},
+    {"id": "guarded", "weight": 7, "foes": [["shell", 11, "spread"], ["spark", 1, "w"]]}
+  ],
+  "boss_weight": 9,
+  "bosses": [
+    {"id": "orb", "role": "orb", "at": "ne", "weight": 3, "gimmick": {"kind": "touch", "size": 3}, "guards": [["rifle", 14, "spread"]]},
+    {"id": "robot", "role": "robot", "at": "w", "weight": 3, "gimmick": {"kind": "pulse", "percents": [100, 40, 15, 70], "every": 6}, "guards": [["shell", 8, "spread"]]},
+    {"id": "tank", "role": "tank", "at": "nw", "weight": 2, "gimmick": {"kind": "strike", "size": 5, "every": 8, "most": 11}, "guards": [["rifle", 8, "spread"]]}
+  ]
+}

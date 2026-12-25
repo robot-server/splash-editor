@@ -1,0 +1,52 @@
+{
+  "title": "\u0004{wing} 컨트롤 \u0002두 웅덩이",
+  "description": "랜덤으로 나온 번호의 적을 {wing} {squad}기로 잡으세요.\n1~{players}인. 각자 자기 자리에서 합니다.",
+  "force_players": "\u0004플레이어",
+  "force_props": "\u0002효과",
+  "force_foes": "\u0007적",
+  "give_up_name": "이번 단계 포기",
+  "board_stage": "\u0004단계 ({goal} 클리어)",
+  "board_lives": "\u0011남은 목숨",
+  "objectives": "\u0004{goal}단계가 되면 승리\u0002\n목숨을 다 쓰면 집니다. 목숨은 가스로 표시됩니다.\n\n- 단계마다 0~{top} 중에 하나가 랜덤으로 나옵니다. 숫자가 클수록 어렵습니다.\n- 0은 목숨이나 미네랄을 받고, {top}은 보스가 나옵니다.\n- {boss_from}단계부터는 보스만 나옵니다. 목숨이 {lives_cap}개일 때도 보스만 나옵니다.\n- 나온 숫자만큼 별을 받고, 별 {stars_max}개마다 미네랄 1을 받습니다. 보스를 잡아도 1을 받습니다.\n- 미네랄로 스파이어에서 공업이나 방업을 하세요.\n- 하이브 라바로 [이번 단계 포기]를 누를 수 있습니다.\n\n\u0011뭉치기\u0002\n하이브 라바를 {wing:과/와} 한 부대로 지정하세요.",
+  "briefing": [
+    "{wing} {squad}기로 싸웁니다. 단계마다 새로 줍니다.\n어떤 적이 나올지는 랜덤입니다.",
+    "쏘고 나면 물 위로 빠지세요.\n가만히 있으면 녹습니다.",
+    "{spark:은/는} 뭉쳐 있으면 한꺼번에 때립니다.\n{rifle:은/는} 흩어지면 하나씩 잡힙니다."
+  ],
+  "intro": "\u0004잠시 뒤 숫자가 돌아갑니다.\n\u0002하이브 라바를 {wing:과/와} 한 부대로 지정하면 뭉칩니다.",
+  "upgrade_ready": "\u0011미네랄이 있습니다. 스파이어에서 업그레이드하세요.",
+  "spin": "\u0002\n\n\n\n난이도  \u0004{number}",
+  "draw": "\u0002\n\n\n\n난이도  \u0011{number}\n\u0004{title}\u0002\n{tip}",
+  "draw_boss": "\u0002\n\n\n\n난이도  \u0007{number}  보스!\n\u0004{title}\u0002\n{tip}",
+  "stars": "\u0002별 {stars}/{stars_max}",
+  "stars_full": "\u0003별 {stars_max}개를 모아서 미네랄 1을 받았습니다.",
+  "gift_life": "\u0003보너스! 목숨 +1",
+  "gift_mineral": "\u0003보너스! 미네랄 +1",
+  "start": "\u0004시작!",
+  "summon": "\u0007{diver:이/가} 더 나왔습니다.",
+  "strike": "\u0007지금 있는 자리에 포격이 떨어집니다. 피하세요!",
+  "won": "\u0003클리어! \u0002다음 단계로 갑니다.",
+  "won_boss": "\u0003보스를 잡았습니다! 미네랄 +1",
+  "lost": "\u0007전멸했습니다. 목숨 -1",
+  "give_up": "\u0007이번 단계를 포기했습니다.",
+  "trespass": "\u0002남의 자리로는 못 갑니다.",
+  "champion": "\u0003{goal}단계 달성! 축하합니다.",
+  "survivor": "\u0003다른 사람이 모두 탈락해서 이겼습니다.",
+  "defeat": "\u0007목숨을 다 썼습니다.",
+  "levels": {
+    "rifles": {"title": "{rifle}", "tip": "끝에 있는 것부터 하나씩 잡으세요."},
+    "spitters": {"title": "{spitter}", "tip": "{rifle}보다 사거리가 깁니다. 쏘고 바로 빠지세요."},
+    "turrets": {"title": "{turret:과/와} {rifle}", "tip": "{turret:은/는} 못 움직입니다. {rifle:을/를} 끌어내서 먼저 잡으세요."},
+    "hawks": {"title": "{hawk:과/와} {rifle}", "tip": "{hawk:은/는} 물 위까지 따라옵니다. 끌고 나와서 잡으세요."},
+    "sparks": {"title": "{spark:과/와} {rifle}", "tip": "{spark} 앞에서는 흩어지세요. {rifle}부터 잡으면 편합니다."},
+    "divers": {"title": "{diver:과/와} {rifle}", "tip": "{diver:이/가} 먼저 날아옵니다. 뒤로 빠지면서 잡으세요."},
+    "shells": {"title": "{shell}", "tip": "사거리가 길고 아픕니다. 혼자 떨어진 것부터 잡으세요."},
+    "crowd": {"title": "{rifle:과/와} {spitter}", "tip": "수가 많습니다. 한쪽 강둑만 상대하세요."},
+    "guarded": {"title": "{shell:과/와} {spark}", "tip": "{spark:이/가} 붙으면 흩어지고, {shell:은/는} 뭉쳐서 잡으세요."}
+  },
+  "bosses": {
+    "orb": {"title": "{orb}", "tip": "닿으면 죽습니다. 쫓아오니까 계속 움직이면서 쏘세요."},
+    "robot": {"title": "{robot}", "tip": "체력이 계속 바뀝니다. 확 줄었을 때 몰아서 잡으세요."},
+    "tank": {"title": "{tank}", "tip": "소리가 나면 그 자리에 포격이 떨어집니다. 바로 옮기세요."}
+  }
+}

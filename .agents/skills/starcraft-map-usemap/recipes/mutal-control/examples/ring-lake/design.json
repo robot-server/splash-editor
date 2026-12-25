@@ -1,0 +1,47 @@
+{
+  "concept": "호수 한가운데서 사방의 적을 보고, 빈틈이 난 쪽으로 나갔다가 다시 호수로 돌아온다.",
+  "worries": [
+    "적이 고리를 따라 도는데, 지금 어느 쪽이 가장 비었나",
+    "호수로 돌아가 쉬면 부하가 늘어난다. 다친 채로 한 번 더 나갈까"
+  ],
+  "players": 4,
+  "goal": 14,
+  "lives": 3,
+  "lives_cap": 5,
+  "boss_from": 12,
+  "squad": 11,
+  "stars": 18,
+  "upgrade_max": 6,
+  "intro_time": 6,
+  "roles": {
+    "wing": {"unit": "Zerg Mutalisk"},
+    "horse": {"unit": "Protoss Dragoon"},
+    "sniper": {"unit": "Terran Ghost"},
+    "spitter": {"unit": "Zerg Hydralisk"},
+    "spore": {"unit": "Zerg Spore Colony"},
+    "swift": {"unit": "Protoss Corsair"},
+    "scout": {"unit": "Protoss Scout"},
+    "diver": {"unit": "Zerg Scourge", "chase": true},
+    "mother": {"unit": "Unclean One (Defiler)", "stats": {"hp": 500, "armor": 2}},
+    "ship": {"unit": "Hyperion (Battlecruiser)", "stats": {"hp": 700, "armor": 2}},
+    "ghost": {"unit": "Sarah Kerrigan (Ghost)", "stats": {"hp": 500, "shields": 0, "armor": 1}},
+    "archon": {"unit": "Tassadar/Zeratul (Archon)", "chase": true, "stats": {"hp": 200, "shields": 220}}
+  },
+  "gift": {"weight": 7},
+  "levels": [
+    {"id": "snipers", "weight": 10, "foes": [["sniper", 18, "spread"]]},
+    {"id": "horses", "weight": 10, "foes": [["horse", 9, "spread"]]},
+    {"id": "divers", "weight": 9, "foes": [["horse", 8, "spread"], ["diver", 12, "s"]]},
+    {"id": "swarm", "weight": 9, "foes": [["horse", 8, "spread"], ["spitter", 14, "spread"]]},
+    {"id": "scouts", "weight": 8, "foes": [["scout", 4, "ne"], ["sniper", 12, "spread"]]},
+    {"id": "spores", "weight": 8, "foes": [["spore", 6, "spread"], ["horse", 3, "spread"]]},
+    {"id": "swifts", "weight": 7, "foes": [["swift", 3, "n"], ["spitter", 13, "spread"]]}
+  ],
+  "boss_weight": 9,
+  "bosses": [
+    {"id": "mother", "role": "mother", "at": "s", "weight": 2, "gimmick": {"kind": "summon", "foe": ["diver", 3], "every": 7, "max": 9}, "guards": [["spitter", 20, "spread"]]},
+    {"id": "archon", "role": "archon", "at": "n", "weight": 2, "gimmick": {"kind": "touch", "size": 3}, "guards": [["sniper", 6, "spread"]]},
+    {"id": "ship", "role": "ship", "at": "ne", "weight": 2, "gimmick": {"kind": "pulse", "percents": [100, 60, 20, 80, 30], "every": 5}, "guards": [["swift", 2, "s"]]},
+    {"id": "ghost", "role": "ghost", "at": "sw", "weight": 2, "gimmick": {"kind": "strike", "size": 5, "every": 7, "most": 11}, "guards": [["horse", 5, "spread"]]}
+  ]
+}

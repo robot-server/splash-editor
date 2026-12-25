@@ -1,33 +1,45 @@
-"""조종 실력에 따라 단계를 깰 수 있는지 셈한다.
+"""조종 실력에 따라 번호와 보스를 깰 수 있는지 셈한다.
 
-게임을 돌리는 것이 아니라 근사다. 사람마다 편대 하나를 "다가가 쏘고, 잠깐 머물다,
-물러나 다음 발을 기다린다" 는 규칙으로 움직인다. 실력은 머무는 시간, 뭉친 정도, 화력을
+게임을 돌리는 것이 아니라 근사다. 편대 하나를 "다가가 쏘고, 잠깐 머물다, 물러나 다음 발을
+기다린다" 는 규칙으로 움직인다. 실력은 머무는 시간, 뭉친 정도, 화력을
 한 곳에 모으는 비율, 고르는 표적으로 나눈다. 땅 유닛은 실제 지형의 걷기 칸만 다닌다.
-능력치는 설치본에서 읽고 data/map.json 의 값을 덮는다.
+능력치는 설치본에서 읽고 설계의 stats 를 덮는다.
 
 넣지 않은 것: 투사체 비행 시간, 가속과 회전, 시야, 언덕 명중률, 게임의 길찾기.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import os
 import random
+import tempfile
 
-from rules import scaled
+import rules
 
 # units.dat 에 속도가 없는(값 1) 유닛의 걸음. 단위는 픽셀/프레임, 널리 알려진 실측값이다.
-WALK = {"Terran Marine": 4.0, "Terran Ghost": 4.0, "Terran Goliath": 4.57,
+WALK = {"Terran Marine": 4.0, "Terran Ghost": 4.0, "Terran Goliath": 4.57, "Alan Schezar (Goliath)": 4.57,
+        "Jim Raynor (Marine)": 4.0, "Samir Duran (Ghost)": 4.0, "Sarah Kerrigan (Ghost)": 4.0, "Alexei Stukov (Ghost)": 4.0,
+        "Hunter Killer (Hydralisk)": 3.66, "Edmund Duke (Tank Mode)": 4.0, "Terran Siege Tank (Tank Mode)": 4.0, "Fenix (Dragoon)": 5.0,
+        "Protoss Zealot": 4.0, "Zerg Ultralisk": 5.12, "Zerg Defiler": 4.0, "Unclean One (Defiler)": 4.0,
         "Zerg Hydralisk": 3.66, "Protoss Dragoon": 5.0}
 # 튕기거나 퍼지는 무기. 설치본 표에는 폭발 반지름만 있고 종류가 없어 이름으로 적는다.
 BOUNCE = {"Zerg Mutalisk", "Kukulza (Mutalisk)"}
-SPLASH = {"Protoss Corsair": (5, 50, 100), "Terran Valkyrie": (5, 50, 100), "Protoss Archon": (3, 15, 30)}
+# 속도 업그레이드가 처음부터 붙어 있는 영웅과, 연구를 끝내 주는 유닛의 속도(1/256 픽셀/프레임)
+FAST = {"Mojo (Scout)": 1707, "Artanis (Scout)": 1707, "Protoss Scout": 1707}
+SPLASH = {"Protoss Corsair": (5, 50, 100), "Terran Valkyrie": (5, 50, 100), "Protoss Archon": (3, 15, 30), "Tassadar/Zeratul (Archon)": (3, 15, 30),
+          "Raszagal (Corsair)": (5, 50, 100)}
 # 설치본 표에 대공 재장전이 따로 나오지 않는다. 대지와 다른 유닛만 적는다.
 AIR_CD = {"Terran Wraith": 22, "Protoss Scout": 22, "Protoss Corsair": 8, "Terran Valkyrie": 64,
-          "Zerg Devourer": 100, "Zerg Scourge": 1}
+          "Zerg Devourer": 100, "Zerg Scourge": 1,
+          "Terran Missile Turret": 15, "Zerg Spore Colony": 15, "Tom Kazansky (Wraith)": 22, "Raszagal (Corsair)": 8,
+          "Mojo (Scout)": 22, "Artanis (Scout)": 22}
 RADIUS = {0: 20, 1: 13, 2: 18, 3: 26}
 SHAPE = {0: (1, 1, 1), 1: (.5, .75, 1.), 2: (1., .5, .25), 3: (1., 1., 1.), 4: (1., 1., 1.)}
 STEP = 2                                    # 한 번에 넘기는 프레임
-CHASE = 144                                 # 적이 쫓을 곳을 새로 받는 간격(프레임)
-LIMIT = 24 * 60 * 5
+TURN = 2                                    # 트리거 한 바퀴의 프레임
+LIMIT = 24 * 60 * 3
 
 # 이름: (쏜 뒤 머무는 프레임, 편대 반지름, 퍼지는 무기 앞에서의 반지름, 화력을 모으는 비율,
 #        외톨이부터 고르나, 다치면 쉬러 빠지나)
@@ -61,14 +73,16 @@ def _gun(stats: dict, row: dict, kind: str) -> dict | None:
 
 def fighter(stats: dict, unit_id: int, custom: dict | None = None) -> dict:
     row = stats[str(unit_id)]
+    fixed = not row["speed"]                # 포탑 건물
     got = {k: (custom or {}).get(k, row[k]) for k in ("hp", "shields", "armor")}
-    speed = row["speed"] / 256 if row["speed"] > 1 else WALK.get(row["name"])
+    speed = FAST.get(row["name"], row["speed"]) / 256 if row["speed"] > 1 else 0. if fixed else WALK.get(row["name"])
     return {"name": row["name"], "hp": float(got["hp"]), "sh": float(got["shields"]),
             "armor": got["armor"], "size": row["size"], "r": RADIUS[row["size"]],
-            "speed": speed, "flyer": bool(row["flyer"]), "sight": row["sight"] * 32,
+            "speed": speed, "flyer": bool(row["flyer"]), "fixed": fixed, "sight": row["sight"] * 32,
             "ground": _gun(stats, row, "ground"), "air": _gun(stats, row, "air"),
             "suicide": row["name"] == "Zerg Scourge",
-            "full": float(got["hp"]), "regen": REGEN if row["regenerates_hp"] else 0.}
+            "full": float(got["hp"]), "regen": REGEN if row["regenerates_hp"] else 0.,
+            "bonus": {"ground": row["ground_bonus"], "air": row["air_bonus"]}}
 
 
 def _hurt(t: dict, dmg: float, gun: dict) -> None:
@@ -125,6 +139,8 @@ class Squad:
 
     def __init__(self, unit: dict, count: int, at, skill: str, rng: random.Random):
         self.linger, self.close, self.wide, self.focus, self.pick, self.camp = {**SKILLS, **HABITS}[skill]
+        self.dodge, self.flee = skill in ("average", "skilled"), None
+        self.fear = None                    # 닿으면 죽는 보스의 (x, y, 떨어질 거리)
         self.spread = self.close
         self.resting = False
         self.x, self.y = at
@@ -177,8 +193,16 @@ class Squad:
         reach = gun["range"] + self.units[0]["r"] + t["r"]
         # 다음 발까지 남은 시간에 갔다 올 수 있는 만큼만 물러난다
         away = self.resting or self.stay is not None and self.stay <= 0 and ready > max(0, d - reach) / speed * STEP + 1
-        if away:
+        close = self.fear and self.dodge and math.hypot(self.x - self.fear[0], self.y - self.fear[1]) < self.fear[2]
+        if self.flee and self.flee[1] > 0:  # 폭격 자리에서 벗어난다
+            (mx, my), left = self.flee
+            self.flee = ((mx, my), left - STEP)
+            self.x += mx * speed
+            self.y += my * speed
+        elif away or close:
             px = py = 0.
+            if close:                       # 바로 떨어진다. 다른 적은 그다음이다
+                px, py = (self.x - self.fear[0]) * 50, (self.y - self.fear[1]) * 50
             for f in foes:
                 g = f["air"]
                 if g:
@@ -213,39 +237,88 @@ class Squad:
             if _gap(u, aim) <= g["range"]:
                 _shoot(g, aim, foes)
                 u["wait"] = g["cd"]
-                if self.stay is None:
-                    self.stay = self.linger
+                if self.stay is None:       # 넓게 편 편대는 모두 쏠 때까지 조금 더 머문다
+                    self.stay = max(self.linger, 9) if self.spread > 60 else self.linger
 
 
-def battle(wing: dict, count: int, foes, enter, skill: str, people: int, grid, seed: int, late=None):
-    """이겼는가, 살아남은 비율, 걸린 초. foes 는 [(능력, (x, y))] 이고 한 사람 몫이다.
+def upgraded(wing: dict, minerals: int, most: int) -> dict:
+    """미네랄을 공격과 방어에 번갈아 쓴 편대. 단계마다 무기는 표의 더하기 값, 방어력은 1 오른다."""
+    attack, armor = min((minerals + 1) // 2, most), min(minerals // 2, most)
+    out = dict(wing, armor=wing["armor"] + armor)
+    for kind in ("ground", "air"):
+        if out[kind]:
+            out[kind] = dict(out[kind], dmg=out[kind]["dmg"] + attack * wing["bonus"][kind])
+    return out
 
-    late 는 (첫 증원 프레임, 다음 증원까지, [(능력, (x, y))]) 이다."""
+
+def battle(plan: dict, foes, boss: dict | None, skill: str, minerals: int, seed: int):
+    """이겼는가, 살아남은 비율, 걸린 초. foes 는 [(역할, 수, 자리)], boss 는 설계의 보스."""
     rng = random.Random(seed)
-    size = (len(grid[0]) * 8, len(grid) * 8)
-    squads = [Squad(wing, count, (enter[0] + rng.uniform(-60, 60), enter[1] + rng.uniform(-40, 40)),
-                    skill, rng) for _ in range(people)]
-    alive = [dict(f, x=x + rng.uniform(-60, 60), y=y + rng.uniform(-60, 60), wait=0, goal=enter)
-             for _ in range(people) for f, (x, y) in foes]
+    grid, units, spots = plan["grid"], plan["units"], plan["spots"]
+    names, size = list(spots), (len(grid[0]) * 8, len(grid) * 8)
+    wing, count = upgraded(units["wing"], minerals, plan["upgrade_max"]), plan["squad"]
+    order = {r: i for i, r in enumerate(r for r, s in plan["roles"].items() if r != "wing" and not s.get("chase"))}
+    squad = Squad(wing, count, plan["start"], skill, rng)
+
+    def born(role, x, y):
+        return dict(units[role], x=x + rng.uniform(-60, 60), y=y + rng.uniform(-60, 60), wait=0, role=role,
+                    goal=plan["start"] if plan["roles"][role].get("chase") else (x, y))
+    alive = [born(role, *spots[at]) for role, n, at in rules.spread(foes, spots) for _ in range(n)]
+    trick, lord, clock, mark = (boss or {}).get("gimmick", {"kind": "none"}), None, 0, None
+    if boss:
+        lord = born(boss["role"], *spots[boss["at"]])
+        alive.append(lord)
+    kind = trick["kind"]
+    every = rules.turns(trick["every"]) if "every" in trick else 0
+    half = trick.get("size", 0) * 16
     frame = 0
     while frame < LIMIT:
-        for s in squads:
-            s.act(alive, size, grid)
+        squad.act(alive, size, grid)
         alive = [f for f in alive if f["hp"] > 0]
-        ours = [u for s in squads for u in s.units if u["hp"] > 0]
+        ours = [u for u in squad.units if u["hp"] > 0]
         if not alive or not ours:
             break
-        if late and frame >= late[0] and (frame - late[0]) % late[1] < STEP:
-            alive += [dict(f, x=x + rng.uniform(-60, 60), y=y + rng.uniform(-60, 60), wait=0, goal=enter)
-                      for _ in range(people) for f, (x, y) in late[2]]
-        if frame % CHASE == 0:
-            lead = rng.choice([s for s in squads if any(u["hp"] > 0 for u in s.units)])
+        turn, squad.fear = frame // TURN, None
+        if turn % rules.PATROL == 0:        # 트리거처럼 종류마다 다른 자리로 보낸다
+            roll = rng.randrange(len(names))
             for f in alive:
-                f["goal"] = (lead.x, lead.y)
+                if f["role"] in order:
+                    f["goal"] = spots[names[(roll + order[f["role"]]) % len(names)]]
+        if turn % rules.CHASE == 0:
+            for f in alive:
+                if f["role"] not in order:
+                    f["goal"] = (squad.x, squad.y)
+        if lord and lord["hp"] > 0:
+            clock += 1
+            if kind == "touch":
+                squad.fear = (lord["x"], lord["y"], half + 45)
+                for u in ours:
+                    if abs(u["x"] - lord["x"]) < half and abs(u["y"] - lord["y"]) < half:
+                        u["hp"] = 0
+            elif kind == "summon" and clock >= every:
+                clock, (role, n) = 0, trick["foe"]
+                if sum(f["role"] == role for f in alive) < trick["max"]:
+                    alive += [born(role, lord["x"], lord["y"]) for _ in range(n)]
+            elif kind == "pulse":
+                if clock % every == 1:
+                    lord["hp"] = lord["full"] * trick["percents"][clock // every % len(trick["percents"])] / 100
+            elif kind == "strike":
+                if clock == every - rules.WARN:
+                    mark = (squad.x, squad.y)
+                    if squad.dodge:         # 자리가 찍히면 가까운 적의 반대쪽으로 비켜난다
+                        near = min(alive, key=lambda f: (f["x"] - squad.x) ** 2 + (f["y"] - squad.y) ** 2)
+                        far = math.hypot(squad.x - near["x"], squad.y - near["y"]) or 1
+                        squad.flee = (((squad.x - near["x"]) / far, (squad.y - near["y"]) / far), rules.WARN * TURN + 4)
+                elif clock >= every and mark:
+                    hit = [u for u in ours if abs(u["x"] - mark[0]) < half and abs(u["y"] - mark[1]) < half]
+                    for u in hit[:trick["most"]]:
+                        u["hp"] = 0
+                    clock = 0
         for f in alive:
             f["wait"] -= STEP
             g = f["air"]
             if g is None:
+                _walk(f, *f["goal"], f["speed"] * STEP, grid)
                 continue
             t = min(ours, key=lambda u: (u["x"] - f["x"]) ** 2 + (u["y"] - f["y"]) ** 2)
             gap = _gap(f, t)
@@ -255,102 +328,116 @@ def battle(wing: dict, count: int, foes, enter, skill: str, people: int, grid, s
                     f["wait"] = g["cd"]
                     if f["suicide"]:
                         f["hp"] = 0
-            elif f["wait"] <= max(0, g["cd"] - 8):
+            elif f["speed"] and f["wait"] <= max(0, g["cd"] - 8):
                 goal = (t["x"], t["y"]) if gap < f["sight"] else f["goal"]
                 _walk(f, *goal, f["speed"] * STEP, grid)
-        for i, f in enumerate(alive):       # 서로 겹치지 않게 민다
-            for o in alive[i + 1:]:
-                if f["flyer"] == o["flyer"]:
-                    dx, dy = f["x"] - o["x"], f["y"] - o["y"]
-                    if abs(dx) + abs(dy) < f["r"] + o["r"]:
-                        k = .5 if abs(dx) + abs(dy) > .1 else 0
-                        _walk(f, f["x"] + (dx or 1) * k, f["y"] + dy * k, 4, grid)
+        if frame % (STEP * 3) == 0:
+            for i, f in enumerate(alive):   # 서로 겹치지 않게 민다
+                if f["fixed"]:
+                    continue
+                for o in alive[i + 1:]:
+                    if f["flyer"] == o["flyer"]:
+                        dx, dy = f["x"] - o["x"], f["y"] - o["y"]
+                        if abs(dx) + abs(dy) < f["r"] + o["r"]:
+                            k = .5 if abs(dx) + abs(dy) > .1 else 0
+                            _walk(f, f["x"] + (dx or 1) * k, f["y"] + dy * k, 8, grid)
         alive = [f for f in alive if f["hp"] > 0]
         frame += STEP
-    left = sum(1 for s in squads for u in s.units if u["hp"] > 0)
-    return not alive, left / (count * people), frame / 23.8
+    left = sum(1 for u in squad.units if u["hp"] > 0)
+    return not alive, left / count, frame / 23.8
 
 
 # --- 표와 한 판 ---
 
-def _foes(plan: dict, stage: dict, tier: dict) -> list:
-    spots = plan["fields"][stage["field"]]["spots"]
-    return [(plan["units"][role], spots[at]) for role, n, at in stage["foes"]
-            for _ in range(scaled(n, tier["scale"]))]
+STEPS = (0, 6)                              # 미네랄을 이만큼 썼을 때를 재고 사이는 곧게 잇는다
 
 
-def _late(plan: dict, stage: dict):
-    late = plan.get("late")
-    if not late:
-        return None
-    role, count = late["foe"]
-    at = plan["fields"][stage["field"]]["spots"]["near"]
-    return int(late["after"] * 23.8), int(late["every"] * 23.8), [(plan["units"][role], at)] * count
+def encounters(plan: dict) -> list[tuple[str, list, dict | None]]:
+    """(이름, 적, 보스). 번호 차례대로, 보스는 뒤에."""
+    out = [(x["id"], x["foes"], None) for x in plan["levels"]]
+    return out + [(b["id"], b["guards"], b) for b in plan["bosses"]]
 
 
-def fight(plan: dict, stage: dict, tier: dict, skill: str, people: int, squad: int, seed: int):
-    field = plan["fields"][stage["field"]]
-    return battle(plan["units"]["wing"], squad, _foes(plan, stage, tier), field["enter"], skill,
-                  people, plan["grid"], seed, _late(plan, stage))
+def table(plan: dict, seeds: int, hands=None) -> dict:
+    """손마다, 번호마다, 업그레이드마다 (이긴 비율, 걸린 초). 같은 설계는 다시 셈하지 않는다."""
+    hands = list(hands or list(SKILLS) + list(HABITS))
+    with open(os.path.realpath(__file__), "rb") as f:
+        key = hashlib.sha256(f.read())
+    key.update(json.dumps([plan, seeds, rules.PATROL, rules.WARN], sort_keys=True, default=lambda b: b.hex()).encode())
+    cache = os.path.join(tempfile.gettempdir(), f"mutal-control-{key.hexdigest()[:20]}.json")
+    got = {}
+    if os.path.exists(cache):
+        with open(cache, encoding="utf-8") as f:
+            got = json.load(f)
+    todo = [h for h in hands if h not in got]
+    for hand in todo:
+        rows = {}
+        for name, foes, boss in encounters(plan):
+            cells = []
+            for minerals in STEPS:
+                runs = [battle(plan, foes, boss, hand, minerals, s * 101 + 7) for s in range(seeds)]
+                cells.append((sum(r[0] for r in runs) / seeds, sum(r[2] for r in runs) / seeds))
+            rows[name] = cells
+        got[hand] = rows
+    if todo:
+        with open(cache + str(os.getpid()), "w", encoding="utf-8") as f:
+            json.dump(got, f)
+        os.replace(f.name, cache)
+    return {h: got[h] for h in hands}
 
 
-# 바늘이 멈춘 뒤 다시 뽑을까? (등급 차례 0~, 등급 수, 편대가 다 찼나) -> bool
-CHOICES = {
-    "take": lambda t, n, full: False,                       # 나온 대로 붙는다
-    "dodge": lambda t, n, full: t == n - 1,                 # 센 것이 나오면 늘 피한다
-    "chase": lambda t, n, full: t < n - 1,                  # 늘 센 것만 노린다
-    "weigh": lambda t, n, full: t == n - 1 if full else t == 0,     # 편대를 키울 때는 노리고, 다 차면 피한다
-}
+def _mix(cells, minerals: int) -> tuple[float, float]:
+    t = min(minerals / STEPS[-1], 1.)
+    return tuple(a + (b - a) * t for a, b in zip(*cells))
 
 
-def full_run(plan: dict, skill: str, people: int, seed: int, choice="take"):
-    """처음부터 끝까지 한 판. (깼는가, 닿은 단계, 쓴 기회, 싸움 수, 싸운 초, 마지막 편대)"""
-    rng = random.Random(seed * 7919 + people)
-    tiers, weights = plan["tiers"], [t["weight"] for t in plan["tiers"]]
-    have = {k: plan[k] for k in ("squad", "chances", "spins")}
-    at, fights, secs, used = 0, 0, 0., 0
-    while at < len(plan["stages"]):
-        t = rng.choices(range(len(tiers)), weights)[0]
-        while have["spins"] and CHOICES[choice](t, len(tiers), have["squad"] >= plan["squad_max"]):
-            t = rng.choices(range(len(tiers)), weights)[0]
-            have["spins"] -= 1
-        won, _left, took = fight(plan, plan["stages"][at], tiers[t], skill, people, have["squad"],
-                                 rng.randrange(1 << 30))
-        fights, secs = fights + 1, secs + took
-        if won:
-            for k in have:
-                have[k] = min(have[k] + tiers[t][k], plan[k + "_max"])
-            at += 1
+def full_run(plan: dict, rows: dict, seed: int):
+    """처음부터 끝까지 한 판. (깼는가, 닿은 단계, 싸움 수, 분, 모은 미네랄)"""
+    rng = random.Random(seed * 7919)
+    levels, bosses = plan["levels"], plan["bosses"]
+    weights = rules.shares([plan["gift"]["weight"]] + [x["weight"] for x in levels] + [plan["boss_weight"]])
+    stage, lives, minerals, stars, fights, secs = 1, plan["lives"], 0, 0, 0, float(plan["intro_time"])
+    top = len(levels) + 1
+    while stage < plan["goal"] and lives and fights < 500:
+        n = top if stage >= plan["boss_from"] or lives >= plan["lives_cap"] else rng.choices(range(top + 1), weights)[0]
+        if n == 0:
+            if rng.random() < .5:
+                lives += 1
+            else:
+                minerals += 1
+            secs += rules.GIFT_END * rules.TURN / 2
+            continue
+        stars += n
+        if stars >= plan["stars"]:
+            stars, minerals = 0, minerals + 1
+        boss = rng.choices(bosses, rules.shares([b["weight"] for b in bosses], 8))[0] if n == top else None
+        chance, took = _mix(rows[(boss or levels[n - 1])["id"]], minerals)
+        fights, secs = fights + 1, secs + took + rules.OVERHEAD
+        if rng.random() < chance:
+            stage, minerals = stage + 1, minerals + bool(boss)
         else:
-            have["chances"], used = have["chances"] - 1, used + 1
-            if have["chances"] <= 0:
-                return False, at + 1, used, fights, secs, have["squad"]
-    return True, at, used, fights, secs, have["squad"]
+            lives -= 1
+    return stage >= plan["goal"], stage, fights, secs / 60, minerals
 
 
-def report(plan: dict, people: int, seeds: int, by_stage=False) -> str:
-    """실력·버릇·고르는 방식마다 끝까지 깬 판. 한 프로세스로 돈다."""
-    rows = [f"{people}명, {seeds}판씩. 게임이 아니라 근사다.", "",
-            "손 | 다시 뽑기 | 깬 판 | 잃은 목숨 | 싸운 분 | 마지막 편대 | 끝난 단계"]
-    pairs = [(s, "weigh") for s in SKILLS] + [("average", c) for c in CHOICES if c != "weigh"]
-    pairs += [(h, c) for h in HABITS for c in ("take", "weigh")]
-    for skill, choice in pairs:
-        got = [full_run(plan, skill, people, i, choice) for i in range(seeds)]
-        mean = lambda k: sum(g[k] for g in got) / seeds
-        lost: dict[int, int] = {}
-        for g in got:
-            if not g[0]:
-                lost[g[1]] = lost.get(g[1], 0) + 1
-        rows.append(f"{skill} | {choice} | {sum(g[0] for g in got)}/{seeds} | {mean(2):.1f} | {mean(4) / 60:.1f} | "
-                    f"{mean(5):.1f} | " + ", ".join(f"{k}단계 {n}" for k, n in sorted(lost.items())))
-    if by_stage:
-        gain = sum(t["weight"] * t["squad"] for t in plan["tiers"]) / sum(t["weight"] for t in plan["tiers"])
-        rows += ["", "단계 | 편대 | " + " | ".join(f"{s} ({'·'.join(t['id'] for t in plan['tiers'])})"
-                                                for s in ("clumsy", "average", "skilled"))]
-        for i, stage in enumerate(plan["stages"]):
-            squad = min(plan["squad_max"], round(plan["squad"] + gain * i))
-            cells = ["·".join(str(round(100 * sum(fight(plan, stage, t, s, people, squad, k)[0]
-                                                  for k in range(seeds)) / seeds)) for t in plan["tiers"])
-                     for s in ("clumsy", "average", "skilled")]
-            rows.append(f"{i + 1} {stage['id']} | {squad} | " + " | ".join(cells))
+def summary(plan: dict, rows: dict, runs=400) -> dict:
+    got = [full_run(plan, rows, s) for s in range(runs)]
+    mean = lambda k: sum(g[k] for g in got) / runs
+    return {"clear": mean(0), "stage": mean(1), "fights": mean(2), "minutes": mean(3), "minerals": mean(4),
+            "longest": sorted(g[3] for g in got)[int(runs * .9)]}
+
+
+def report(plan: dict, seeds: int) -> str:
+    """손마다 번호별 이긴 비율과 끝까지 깬 비율."""
+    got = table(plan, seeds)
+    names = [e[0] for e in encounters(plan)]
+    rows = [f"한 칸에 {seeds}판. 게임이 아니라 근사다. 칸은 업그레이드 없이/미네랄 {STEPS[-1]}개 쓰고 이긴 %", "",
+            "번호 | " + " | ".join(got)]
+    for i, name in enumerate(names):
+        label = str(i + 1) if i < len(plan["levels"]) else "보스"
+        rows.append(f"{label} {name} | " + " | ".join("/".join(str(round(100 * c[0])) for c in got[h][name]) for h in got))
+    rows += ["", "손 | 끝까지 깬 % | 닿은 단계 | 싸움 수 | 분 | 모은 미네랄"]
+    for h in got:
+        s = summary(plan, got[h])
+        rows.append(f"{h} | {100 * s['clear']:.0f} | {s['stage']:.1f} | {s['fights']:.0f} | {s['minutes']:.0f} | {s['minerals']:.1f}")
     return "\n".join(rows)
