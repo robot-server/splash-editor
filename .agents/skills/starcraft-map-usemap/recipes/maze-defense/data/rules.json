@@ -1,0 +1,48 @@
+{
+ "_설명": "수치는 여기서만 고친다. 시간은 실제 초(Fastest). waves 와 shop 은 한 줄 더하면 하나 늘어난다. waves 의 묶음은 [적, 마리, 체력%, 사이 초]",
+ "start_minerals": 450,
+ "wave_grant": 120,
+ "lives": 20,
+ "first_wait": 45,
+ "loop_cost": 200,
+ "buy_gap": 0.7,
+ "hp_rate": 100,
+ "roles": {
+  "gunner": {"unit": "마린",        "cost": 50,  "damage": 12},
+  "cannon": {"unit": "골리앗",      "cost": 150, "damage": 21},
+  "caster": {"unit": "하이 템플러", "cost": 150, "damage": 60, "energy": 50}
+ },
+ "enemies": {
+  "swarm":  {"unit": "저글링", "hp": 300,  "armor": 0,  "bounty": 3,  "lives": 1},
+  "walker": {"unit": "히드라", "hp": 1200, "armor": 1,  "bounty": 9,  "lives": 1},
+  "shield": {"unit": "질럿",   "hp": 500,  "armor": 11, "bounty": 14, "lives": 1},
+  "boss":   {"unit": "울트라", "hp": 4000, "armor": 4,  "bounty": 90, "lives": 5}
+ },
+ "shop": [
+  {"id": "gunner", "gives": "gunner"},
+  {"id": "cannon", "gives": "cannon"},
+  {"id": "caster", "gives": "caster"}
+ ],
+ "waves": [
+  {"wait": 35, "groups": [["walker", 8, 4, 1.0]]},
+  {"wait": 35, "groups": [["swarm", 14, 7, 0.35]]},
+  {"wait": 35, "groups": [["walker", 12, 4, 1.0]]},
+  {"wait": 35, "groups": [["shield", 6, 5, 1.0]]},
+  {"wait": 42, "groups": [["boss", 1, 8, 4], ["swarm", 12, 9, 0.35]]},
+  {"wait": 35, "groups": [["swarm", 30, 23, 0.35]]},
+  {"wait": 35, "groups": [["walker", 14, 19, 1.0]]},
+  {"wait": 35, "groups": [["shield", 10, 15, 1.0]]},
+  {"wait": 35, "groups": [["swarm", 24, 26, 0.35], ["walker", 8, 24, 1.0]]},
+  {"wait": 42, "groups": [["boss", 1, 24, 4], ["shield", 6, 24, 1.0]]},
+  {"wait": 35, "groups": [["swarm", 44, 57, 0.35]]},
+  {"wait": 35, "groups": [["shield", 14, 24, 1.0]]},
+  {"wait": 35, "groups": [["walker", 18, 44, 1.0]]},
+  {"wait": 35, "groups": [["swarm", 30, 30, 0.35], ["shield", 10, 27, 1.0]]},
+  {"wait": 42, "groups": [["boss", 2, 52, 4], ["walker", 8, 52, 1.0]]},
+  {"wait": 35, "groups": [["swarm", 60, 88, 0.35]]},
+  {"wait": 35, "groups": [["shield", 18, 43, 1.0]]},
+  {"wait": 35, "groups": [["walker", 16, 78, 1.0], ["swarm", 36, 86, 0.35]]},
+  {"wait": 35, "groups": [["shield", 14, 51, 1.0], ["walker", 12, 51, 1.0]]},
+  {"wait": 50, "groups": [["boss", 3, 52, 4], ["swarm", 40, 57, 0.35]]}
+ ]
+}
