@@ -1,0 +1,23 @@
+{
+ "squads": {
+  "근접": {"unit": "Protoss Zealot", "hp": 225, "armor": 1, "damage": 10},
+  "질주": {"unit": "Zerg Zergling", "hp": 230, "armor": 0, "damage": 10},
+  "연사": {"unit": "Terran Marine", "hp": 110, "armor": 0, "damage": 7},
+  "저격": {"unit": "Zerg Hydralisk", "hp": 100, "armor": 0, "damage": 11},
+  "화염": {"unit": "Terran Firebat", "hp": 170, "armor": 1, "damage": 9},
+  "기동": {"unit": "Terran Vulture", "hp": 60, "armor": 0, "damage": 17}
+ },
+ "heroes": {
+  "돌격1": {"unit": "Devouring One (Zergling)", "hp": 700, "armor": 1, "damage": 14},
+  "사격1": {"unit": "Jim Raynor (Marine)", "hp": 390, "armor": 1, "damage": 14},
+  "폭발1": {"unit": "Gui Montag (Firebat)", "hp": 560, "armor": 1, "damage": 13},
+  "돌격2": {"unit": "Fenix (Zealot)", "hp": 1050, "armor": 2, "damage": 24},
+  "사격2": {"unit": "Hunter Killer (Hydralisk)", "hp": 650, "armor": 2, "damage": 26},
+  "폭발2": {"unit": "Protoss Archon", "hp": 950, "armor": 2, "damage": 26},
+  "돌격3": {"unit": "Torrasque (Ultralisk)", "hp": 1700, "armor": 3, "damage": 45},
+  "사격3": {"unit": "Fenix (Dragoon)", "hp": 1150, "armor": 3, "damage": 50},
+  "폭발3": {"unit": "Tassadar/Zeratul (Archon)", "hp": 1750, "armor": 3, "damage": 40}
+ },
+ "tower": {"unit": "Zerg Sunken Colony", "damage": 60},
+ "chooser": {"unit": "Terran Civilian"}
+}

@@ -1,0 +1,13 @@
+{
+ "tileset": 4,
+ "goal_kills": 300,
+ "squad": {"size": 2, "cycles": 60, "cap": 26},
+ "wave_clock": 90,
+ "gold": {"start": 20, "wave": 15, "kill_step": 10, "per_step": 5},
+ "prices": {"hero": 20, "reroll": 10},
+ "pity_after": 2,
+ "merge": 2,
+ "refund": [5, 10, 20],
+ "catch_up": {"gap": 3, "speed": [0, 1, 1], "gold": [0, 0, 5]},
+ "computer": {"wave": 5, "catch_up": true}
+}
