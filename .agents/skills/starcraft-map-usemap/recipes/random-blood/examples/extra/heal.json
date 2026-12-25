@@ -1,0 +1,30 @@
+{
+ "locations": [
+  {
+   "name": "pad heal",
+   "at": [
+    98,
+    117
+   ],
+   "size": [
+    2,
+    2
+   ]
+  }
+ ],
+ "units": [
+  {
+   "unit": "Zerg Flag Beacon",
+   "at": [
+    98,
+    117
+   ]
+  }
+ ],
+ "looks": [
+  {
+   "unit": "Zerg Flag Beacon",
+   "name": "본진 유닛 회복 (미네랄 100)"
+  }
+ ]
+}

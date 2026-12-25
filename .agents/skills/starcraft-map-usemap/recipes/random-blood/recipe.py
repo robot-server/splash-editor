@@ -3,7 +3,7 @@
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py --design my-design.json out.scx
-    python3 recipe.py --design my-design.json --unit 연사="Terran Ghost" out.scx
+    python3 recipe.py --design my-design.json --unit 근접="Zerg Ultralisk" out.scx
     python3 recipe.py --design my-design.json --extra more.json --extra-triggers more.txt out.scx
     python3 recipe.py --design my-design.json --keep out.scx      # 거절돼도 지형을 볼 맵을 남긴다
 

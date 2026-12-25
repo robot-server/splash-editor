@@ -321,12 +321,12 @@ def guns_of(stats: dict, uid: int) -> tuple[int | None, int | None]:
 def why_not(stats: dict, uid: int, part: str) -> str | None:
     """이 유닛을 이 자리(squads, heroes, core, chooser)에 못 쓰는 까닭."""
     import scmap
-    row, (gun, _) = stats[str(uid)], guns_of(stats, uid)
+    row, (gun, flak) = stats[str(uid)], guns_of(stats, uid)
     name, building = row["name"], bool(row["staredit_group"] & 0x10)
     if name in scmap.CRASHING_UNITS or row["invincible"]:
         return "더미 유닛입니다"
     if part == "core":
-        if not building or gun is not None or name in LABS.values() or name == DEPOT:
+        if not building or gun is not None or flak is not None or name in LABS.values() or name == DEPOT:
             return "지키는 건물은 스스로 공격하지 않고 이 맵에서 다른 일을 하지 않는 건물이어야 합니다"
         return None
     if building or row["speed"] == 0 or name.endswith("(Siege Mode)"):
@@ -337,7 +337,7 @@ def why_not(stats: dict, uid: int, part: str) -> str | None:
         return "숨을 수 있는데 이 맵에는 탐지 수단이 없습니다"
     if name in CRASHING:
         return "명령 없이 나가 싸우지 못하거나 한 번 공격하면 사라집니다"
-    if name in ("Zerg Broodling", "Protoss Scarab", "Protoss Interceptor", "Vulture Spider Mine"):
+    if name in ("Zerg Broodling", "Protoss Scarab", "Protoss Interceptor", "Spider Mine"):
         return "잠깐 있다 사라지거나 혼자 움직이지 못합니다"
     if gun is None:
         return "지상을 때리는 무기가 없습니다"
