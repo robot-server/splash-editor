@@ -150,6 +150,14 @@ class Refusing(unittest.TestCase):
         x, y = min(p for p, _ in SPIRAL.cells(2))
         self.refused("끊겼", SPIRAL, map=redraw(SPIRAL, {(x + 3, y): " "}))
 
+    def test_every_kind_of_fault_is_told_at_once(self):
+        """글이 틀렸다고 난이도 문제를 숨기지 않는다. 종류마다 고칠 칸을 적는다."""
+        text = {**CLIMB.text, "win": ""}
+        with self.assertRaises(Refused) as caught:
+            CLIMB.changed(text=text, lives=[30] * 6, beacons={"I": 1, "M": 2, "P": 2}).check()
+        for kind in ("[글: text", "[원본의 핵심: map", "[난이도: stages"):
+            self.assertIn(kind, str(caught.exception))
+
     def test_shortcut(self):
         x, y, _, h = SPIRAL.pad(1)
         below = next(j for j in range(y + h, SPIRAL.height) if SPIRAL.at.get((x, j), " ").isupper())
@@ -364,6 +372,33 @@ class Build(unittest.TestCase):
         self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 11, 50, 1, 1)])
         self.assertEqual(sum(u["type_name"] == "Protoss Beacon" for u in made.units()), 1)
         self.nothing_open(made)
+
+    def test_refused_design_can_still_be_looked_at(self):
+        """끊긴 길도 눈으로 볼 수 있게 지형만 남긴다. 놀 수 있는 맵으로 남기지는 않는다."""
+        raw = {**SPIRAL.raw, "map": redraw(SPIRAL, {min(p for p, _ in SPIRAL.cells(2)): " "})}
+        with tempfile.TemporaryDirectory() as folder:
+            design, out = Path(folder) / "a.json", Path(folder) / "a.scx"
+            design.write_text(json.dumps(raw), encoding="utf-8")
+            done = subprocess.run([sys.executable, str(EXAMPLES.parent / "recipe.py"), "--design", str(design), str(out),
+                                   "--draft"], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("끊겼", done.stderr)
+            self.assertFalse(out.exists())
+            left = recipe.scmap.Cli(str(out.with_name("a-쓰지마세요.scx")))
+            self.assertEqual([u for u in left.units() if u["type_name"] != "Start Location"], [])
+
+    def test_saved_map_that_differs_from_the_design_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = os.path.join(folder, "a.scx")
+            recipe.build(CLIMB, out)
+            m = recipe.Map.__new__(recipe.Map)
+            m.cli = recipe.scmap.Cli(out)
+            recipe.reread(m, CLIMB, 0, recipe.locations(CLIMB))
+            slower = CLIMB.changed(stages=Refusing.steps(self, CLIMB, lambda w: w + 84))
+            with self.assertRaisesRegex(ValueError, "설계와 다릅니다"):
+                recipe.reread(m, slower, 0, recipe.locations(slower))
+            with self.assertRaisesRegex(ValueError, "자리가 설계와"):
+                recipe.reread(m, CLIMB, 0, [("없는 곳", 1, 2, 3, 5)])
 
     def test_ground_that_leaks_is_refused(self):
         d = copy.deepcopy(CLIMB)

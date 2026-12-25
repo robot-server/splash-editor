@@ -15,6 +15,7 @@ import json
 import os
 import random
 import re
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -309,6 +310,34 @@ def extra_objects(d: Design, table: dict, given: dict, taken: set[str]) -> tuple
     return places, units
 
 
+def reread(m: Map, d: Design, spare: int, places) -> None:
+    """저장된 맵을 다시 읽어 박자·목숨·마리 수(트리거)와 로케이션이 설계와 같은지 본다. 재 본 것과 맵이 다르면 안 된다."""
+    clean = lambda text: [re.sub(r"\s+", " ", b) for b in re.findall(r"(?ms)^Trigger\(.*?^\}", text)]
+    want, saved = clean(triggers(d, spare)), clean(m.cli.trigger_text())
+    for i, block in enumerate(want):
+        if saved[i:i + 1] != [block]:
+            raise ValueError(f"저장된 맵의 트리거 {i + 1}번이 설계와 다릅니다: {block[:120]}")
+    with tempfile.TemporaryDirectory() as folder:
+        part = Path(folder) / "a.chk"
+        m.cli.run("chk", m.cli.path, str(part))
+        raw = part.read_bytes()
+    for name, x, y, w, h in places:
+        if struct.pack("<4I", x * 32, y * 32, (x + w) * 32, (y + h) * 32) not in raw:
+            raise ValueError(f"저장된 맵의 로케이션 '{name}' 자리가 설계와 다릅니다")
+
+
+def draw_only(raw: dict, out: str, install: str | None = None) -> str:
+    """거절된 설계의 지형만 그린다. 트리거와 유닛이 없어 놀 수 없는 맵이다."""
+    d = Design(raw, loose=True)
+    if not hasattr(d, "path_tiles"):
+        raise ValueError("맵 그림의 크기가 맞지 않아 지형을 그릴 수 없습니다")
+    out = str(Path(out).with_suffix("")) + "-쓰지마세요.scx"
+    m = Map(out, d, install)
+    paint(m, d)
+    m.edit("map", "name", out, "쓰지 마세요 (거절된 설계)", korean=True)
+    return out
+
+
 def build(d: Design, out: str, install: str | None = None, extra: str = "", more: dict | None = None) -> None:
     more = more or {}
     spare = len(more.get("locations", []))
@@ -337,6 +366,7 @@ def build(d: Design, out: str, install: str | None = None, extra: str = "", more
         close_all(m)
         m.file("trigger", "apply", script)
         m.file("briefing", "apply", briefing(d))
+        reread(m, d, spare, places)
         os.replace(path, out)
     finally:
         if os.path.exists(path):
@@ -397,6 +427,8 @@ def main() -> int:
                    help="골격 트리거 뒤에 붙일 트리거 글. {players} {bombs} {runner} 를 쓸 수 있다")
     p.add_argument("--extra-objects", metavar="파일", help="더 놓을 로케이션과 유닛 JSON (자리는 타일 단위)")
     p.add_argument("--check", action="store_true", help="맵을 만들지 않고 재기만 한다")
+    p.add_argument("--draft", action="store_true",
+                   help="거절되면 지형만 그린 맵을 '이름-쓰지마세요.scx' 로 남긴다. 눈으로 볼 때만 쓴다")
     p.add_argument("--install", help="StarCraft 설치 폴더 (없으면 SC_INSTALL)")
     a = p.parse_args()
     if not a.design:
@@ -417,6 +449,12 @@ def main() -> int:
         return 1
     except (ValueError, OSError, scmap.CliError) as e:
         print(f"오류: {e}", file=sys.stderr)
+        if a.draft and a.out and isinstance(e, Refused):
+            try:
+                print(f"지형만 그려 두었습니다: {draw_only(json.loads(Path(a.design).read_text(encoding='utf-8')), a.out, a.install)}",
+                      file=sys.stderr)
+            except (KeyError, ValueError, OSError, scmap.CliError) as why:
+                print(f"지형도 그리지 못했습니다: {why}", file=sys.stderr)
         return 1
     return 0
 

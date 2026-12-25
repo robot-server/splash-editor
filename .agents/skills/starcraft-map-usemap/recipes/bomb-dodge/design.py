@@ -50,11 +50,14 @@ MISSES = (100, 200, 300)
 
 
 class Refused(ValueError):
-    """설계가 기준에 못 미친다. 까닭을 모두 담는다."""
+    """설계가 기준에 못 미친다. 까닭을 종류별로 모두 담는다. 종류 이름에 설계의 어느 칸을 고칠지 적는다."""
 
-    def __init__(self, faults: list[str]):
-        super().__init__("이 설계로는 맵을 만들지 않습니다.\n" + "\n".join(f"  - {f}" for f in faults))
-        self.faults = faults
+    def __init__(self, faults: list[str] | dict[str, list[str]]):
+        kinds = faults if isinstance(faults, dict) else {"": faults}
+        lines = [line for kind, found in kinds.items()
+                 for line in (*([f"[{kind}]"] if kind else []), *(f"  - {f}" for f in found))]
+        super().__init__("이 설계로는 맵을 만들지 않습니다.\n" + "\n".join(lines))
+        self.faults = [f for found in kinds.values() for f in found]
 
 
 GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 내설계.json out.scx
@@ -77,7 +80,8 @@ def near4(x: int, y: int):
 
 
 class Design:
-    def __init__(self, raw: dict, path: str | None = None):
+    def __init__(self, raw: dict, path: str | None = None, loose: bool = False):
+        """loose 는 못 읽은 곳이 있어도 넘어간다. 거절된 설계의 지형만 그려 볼 때 쓴다."""
         self.raw, self.path = raw, path
         need = {"concept", "dilemmas", "tileset", "void", "map", "floor", "scenery", "units", "stages",
                 "beacons", "lives", "players", "text"}
@@ -94,9 +98,14 @@ class Design:
             raise Refused([f"asked 에 적을 수 있는 것은 {', '.join(CORE)} 입니다: {', '.join(sorted(wrong))}"])
         self.faults: list[str] = []
         self.read_map()
-        self.read_stages()
-        if self.faults:
-            raise Refused(self.faults)
+        found = {"맵 그림: map": self.faults} if self.faults else {}
+        if not loose:
+            self.faults = []
+            self.read_stages(bool(found))
+            if self.faults:
+                found["걸음과 비콘: stages, beacons"] = self.faults
+            if found:
+                raise Refused(found)
 
     # --- 읽기 ---
 
@@ -106,6 +115,7 @@ class Design:
             bad(f"맵 그림이 {self.width}x{self.height} 입니다. 가로세로는 {SIZES} 가운데 하나이고 줄 길이가 모두 같아야 합니다")
             return
         self.at = {(x, y): c for y, row in enumerate(self.rows) for x, c in enumerate(row) if c != " "}
+        self.path_tiles = {p for p, c in self.at.items() if not c.islower()}
         unknown = {c for c in self.at.values() if not re.match(r"[A-Z.1-9a-z]", c)}
         if unknown:
             bad(f"맵 그림에 모르는 글자가 있습니다: {''.join(sorted(unknown))}")
@@ -124,7 +134,6 @@ class Design:
                     f"지금은 {box[2]}x{box[3]} 에 {len(cells)}칸")
             self.pads[c] = box
         self.letters = letters
-        self.path_tiles = {p for p, c in self.at.items() if not c.islower()}
         edge = [p for p in self.path_tiles if not (1 <= p[0] < self.width - 1 and 1 <= p[1] < self.height - 2)]
         if edge:
             bad(f"길이 맵 가장자리에 붙었습니다: {edge[0]}. 한 칸 이상(아래는 두 칸) 띄우세요")
@@ -161,10 +170,11 @@ class Design:
             if n not in self.lanes and not self.faults:
                 bad(f"안전지대 {letters[n - 1]} 에서 {letters[n]} 로 가는 길이 없습니다")
 
-    def read_stages(self) -> None:
+    def read_stages(self, torn: bool) -> None:
+        """torn: 맵 그림을 못 읽었다. 그러면 그림과 맞대는 것은 건너뛴다."""
         bad = self.faults.append
         rows = self.raw["stages"]
-        if not self.faults and len(rows) != len(self.letters) - 1:
+        if not torn and len(rows) != len(self.letters) - 1:
             bad(f"안전지대가 {len(self.letters)}개면 스테이지는 {len(self.letters) - 1}개여야 하는데 stages 는 {len(rows)}개입니다")
         self.steps: dict[int, list[tuple[str, str, int]]] = {}
         self.names = {n: row.get("name", "") for n, row in enumerate(rows, 1)}
@@ -176,7 +186,7 @@ class Design:
                     bad(f"스테이지 {n} 의 걸음 '{line}' 을 읽지 못했습니다. '폭탄역할 무리들 ms' 꼴로 적고, 역할은 units 에 있어야 합니다")
                 else:
                     self.steps[n].append((m[1], "".join(sorted(set(m[2]))), int(m[3])))
-        if self.faults:
+        if self.faults or torn:
             return
         for n in self.steps:
             drawn = {c for p, c in self.cells(n)}
@@ -263,18 +273,21 @@ class Design:
 
     def check(self) -> dict:
         """기준에 못 미치면 까닭을 모두 모아 Refused 를 낸다. 통과하면 잰 숫자를 준다."""
-        self.faults = []
-        self.check_plain()
-        self.check_text()
-        self.check_copy()
-        self.check_core()
-        self.check_shape()
-        if self.faults:         # 숫자를 재려면 여기까지는 맞아야 한다
-            raise Refused(self.faults)
-        found = self.check_play()
-        self.bombs()
-        if self.faults:
-            raise Refused(self.faults)
+        kinds, found = {}, {}
+        for kind, step in (("고른 것: tileset, void, floor, scenery, units, players, lives, concept, dilemmas", self.check_plain),
+                           ("글: text, stages 의 name", self.check_text),
+                           ("예시와 겹침: map, stages 의 steps, text", self.check_copy),
+                           ("원본의 핵심: map, stages, beacons", self.check_core),
+                           ("모양과 박자: map, stages 의 steps, scenery", self.check_shape),
+                           ("난이도: stages 의 steps, lives, beacons", self.check_play)):
+            if step in (self.check_shape, self.check_play) and any(k.startswith("고른 것") for k in kinds):
+                continue        # 유닛이나 지형을 모르면 잴 수 없다
+            self.faults = []
+            found = step() or found
+            if self.faults:
+                kinds[kind] = self.faults
+        if kinds:
+            raise Refused(kinds)
         return found
 
     def check_plain(self) -> None:
@@ -416,8 +429,6 @@ class Design:
 
     def check_shape(self) -> None:
         bad = self.faults.append
-        if self.units["runner"] not in course.RUNNERS:
-            return
         shortest, longest, period = LIMITS["wait"][0], round(LIMITS["wait"][1] * self.lag()), round(LIMITS["period"] * self.lag())
         seen = {}
         for n in self.steps:
@@ -457,6 +468,10 @@ class Design:
     def check_play(self) -> dict:
         """스테이지를 굴려 잰다."""
         bad, runner = self.faults.append, self.units["runner"]
+        try:
+            self.bombs()
+        except Refused as e:
+            self.faults += e.faults
         rows, lived = {}, {miss: [] for miss in MISSES}
         for n in self.steps:
             m = rows[n] = course.measure(*self.course(n), runner)
