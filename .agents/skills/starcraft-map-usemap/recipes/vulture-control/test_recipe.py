@@ -5,10 +5,12 @@
 """
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import recipe  # noqa: E402
@@ -186,8 +188,11 @@ class Built(unittest.TestCase):
             if isinstance(v, dict):
                 return {k: mark(x) for k, x in v.items()}
             return [mark(x) for x in v]
-        recipe.build(cls.base, COURSE, THEME, STATS)
-        recipe.build(cls.alt, recipe.apply_units(COURSE, cls.SWAP), mark(THEME), STATS)
+        cls.swapped = recipe.apply_units(COURSE, cls.SWAP)
+        with ThreadPoolExecutor() as pool:
+            for job in [pool.submit(recipe.build, cls.base, COURSE, THEME, STATS),
+                        pool.submit(recipe.build, cls.alt, cls.swapped, mark(THEME), STATS)]:
+                job.result()
 
     @classmethod
     def tearDownClass(cls):
@@ -221,6 +226,33 @@ class Built(unittest.TestCase):
             # 속도 강화를 받는 유닛일 때만 머신샵이 있다
             self.assertEqual(out.count(recipe.SHOP), COURSE["players"] if each == 3 else 0)
             self.assertEqual(len(set(spots)), len(spots))
+
+    def chunks(self, path):
+        subprocess.run([recipe.scmap.find_cli(), "chk", path, path + ".chk"],
+                       capture_output=True, check=True)
+        with open(path + ".chk", "rb") as f:
+            data = f.read()
+        out, i = {}, 0
+        while i < len(data):
+            n = struct.unpack_from("<I", data, i + 4)[0]
+            out[data[i:i + 4]] = data[i + 8:i + 8 + n]
+            i += 8 + n
+        return out
+
+    def test_only_used_buttons_are_open(self):
+        """막은 뒤 쓰는 것만 열렸는지. 모든 플레이어가 기본값을 따르는 것까지 본다."""
+        for path, course, count in ((self.base, COURSE, 3), (self.alt, self.swapped, 2)):
+            c = self.chunks(path)
+            want = recipe.open_upgrades(course, recipe.resolve(course, STATS), STATS)
+            self.assertEqual(len(want), count)
+            up = c[b"PUPx"]
+            self.assertEqual({i: n for i, n in enumerate(up[24 * 61:25 * 61]) if n}, want)
+            self.assertEqual(set(up[26 * 61:]), {1})
+            for i in want:                      # 비용은 이 맵이 정한 값이다
+                self.assertEqual(c[b"UPGx"][i], 0)
+            tech, units = c[b"PTEx"], c[b"PUNI"]
+            self.assertFalse(any(tech[:24 * 44]) or any(tech[26 * 44:]))
+            self.assertFalse(any(units[:12 * 228]) or any(units[13 * 228:]))
 
     def test_speed_can_be_bought(self):
         out = subprocess.run([recipe.scmap.find_cli(), "upgrade", "get", self.base,

@@ -281,6 +281,32 @@ def lay_terrain(cli, tileset: int) -> None:
         scmap.room(cli, pal, *box, role="path")
 
 
+def lock_everything(cli) -> None:
+    """업그레이드·기술·생산을 모두 막는다. 쓰는 것은 부른 쪽이 다시 연다.
+
+    생산을 막아도 트리거의 Create Unit 은 된다. 사람 쪽 생산을 막아 두고 그 유닛을
+    트리거로 만드는 유즈맵이 여럿이다.
+    """
+    for up in range(61):
+        cli.edit("upgrade", "set", cli.path, str(up), "--max-level", "0", "--start-level", "0")
+    for tech in range(44):
+        cli.edit("tech", "set", cli.path, str(tech), "--available", "none",
+                 "--researched", "none", "--uses-default", "none")
+    for unit in range(228):
+        cli.edit("unitdef", "set", cli.path, str(unit), "--buildable", "none",
+                 "--uses-default", "none")
+
+
+def open_upgrades(course: dict, ids: dict, stats: dict) -> dict[int, int]:
+    """조종 유닛이 쓰는 업그레이드 번호 -> 최대 단계. 이것만 연다."""
+    top = course["upgrade_max"]
+    levels = {balance.weapon(stats, ids["player"])["ground_dmg_upgrade"]: top,
+              stats[str(ids["player"])]["armor_upgrade"]: top}
+    if has_speed(course):
+        levels[THRUSTERS] = 1
+    return levels
+
+
 def tiles_to_px(box) -> list[str]:
     x, y, w, h = box
     return [str(v * 32) for v in (x, y, x + w, y + h)]
@@ -295,6 +321,7 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
     tmp = out + ".part.scx"
     try:
         cli = scmap.new_map(tmp, SIZE, SIZE, course["tileset"], melee=False)
+        lock_everything(cli)                    # 맵이 작을 때 먼저 한다. 수백 번 쓰기 때문이다
         lay_terrain(cli, course["tileset"])
         cli.set_map_name(theme["title"], theme["description"].format(**values(course, theme)).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [8], "terran", "zerg")
@@ -321,17 +348,11 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
         cli.edit("unitdef", "sync-weapons", tmp, cli.install)
 
         gun = balance.weapon(stats, ids["player"])
-        levels = {gun["ground_dmg_upgrade"]: course["upgrade_max"],
-                  stats[str(ids["player"])]["armor_upgrade"]: course["upgrade_max"]}
-        if has_speed(course):
-            levels[THRUSTERS] = 1
-        for up, top in levels.items():
+        for up, top in open_upgrades(course, ids, stats).items():
             cli.edit("upgrade", "set", tmp, str(up), "--default-costs", "off",
                      "--minerals", str(course["reward"]), "--mineral-factor", "0",
                      "--gas", "0", "--gas-factor", "0", "--time", "60", "--time-factor", "0",
                      "--max-level", str(top), "--start-level", "0")
-        cli.edit("tech", "set", tmp, "3", "--available", "none", "--researched", "none",
-                 "--uses-default", "none")      # 마인을 깔면 거리 싸움이 사라진다
 
         lab = LABS[gun["ground_dmg_upgrade"]]
         for p in range(1, n + 1):
@@ -341,7 +362,9 @@ def build(out: str, course: dict, theme: dict, stats: dict) -> dict:
         for p, (x, y, w, h) in enumerate(BAYS[:n], 1):
             # place() 는 지을 수 있는 가까운 자리로 옮긴다. 먼저 깐 건물 바닥에 둘째가 끌려가
             # 겹치므로 바닥만 깔고 자리는 그대로 쓴다.
-            spots = [(lab, x + 3, y + 4), (FACILITY, x + 9, y + 4)]
+            spots = [(lab, x + 3, y + 4)]
+            if course["upgrade_max"] > 1:
+                spots.append((FACILITY, x + 9, y + 4))
             if has_speed(course):
                 spots.append((SHOP, x + 6, y + 8))
             for name, bx, by in spots:
