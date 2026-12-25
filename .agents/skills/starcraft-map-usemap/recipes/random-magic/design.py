@@ -8,6 +8,7 @@ import re
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 CLASSES = ("small", "mid", "big", "boss")       # 마법이 적을 가리는 갈래
+SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
 BEACON, PEN_BEACON = "Zerg Beacon", "Terran Beacon"
 TOWER_AT = [("tower", 0, 2), ("Protoss Pylon", 5, 2), (1, 7, 2), (2, 1, 5)]     # 마법 건물 한 채(가로 10, 세로 7칸)의 배치
 STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
@@ -121,6 +122,9 @@ class Design:
 
     def _check_lists(self):
         n = len(self.seats)
+        if self.width not in SIZES or self.height not in SIZES:
+            self._bad(f"map 의 크기 {self.width}×{self.height} 는 표준이 아닙니다. 가로와 세로는 {', '.join(map(str, SIZES))} 가운데서 고르세요. "
+                      "다른 크기는 여는 판본과 에디터가 갈립니다.")
         if not 1 <= n <= 6:
             self._bad("seats 는 1~6 입니다. 7번과 8번 자리는 컴퓨터가 씁니다.")
         if len(self.rounds) < 15:

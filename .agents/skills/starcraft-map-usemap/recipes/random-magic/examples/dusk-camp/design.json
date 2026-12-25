@@ -1,7 +1,7 @@
 {
  "concept": "밤마다 처음 보는 부대를 떠맡아, 마법사 한 명을 지키며 야영지를 지킨다.",
  "seats": 4,
- "map": {"width": 96, "height": 112, "tileset": 7, "base": "High Dirt", "terrain": "terrain.py", "race": "terran", "foe_race": "zerg"},
+ "map": {"width": 96, "height": 128, "tileset": 7, "base": "High Dirt", "terrain": "terrain.py", "race": "terran", "foe_race": "zerg"},
  "places": {
   "hall": [48, 31],
   "portal": [48, 25.5, 4, 3],
@@ -39,9 +39,9 @@
     ]
    }
   ],
-  "field": [48, 77, 96, 70],
-  "camp": [48, 99, 12, 8],
-  "gates": [[13, 48, 8, 6], [83, 48, 8, 6]],
+  "field": [48, 86, 96, 84],
+  "camp": [48, 109, 12, 8],
+  "gates": [[13, 54, 8, 6], [83, 54, 8, 6]],
   "towers": [[3, 22], [17, 22], [67, 22], [81, 22]]
  },
  "mage": {"name": "마법사", "unit": "Terran Civilian", "hp": 90, "armor": 0},
@@ -76,13 +76,13 @@
   {"foes": {"giant": 1, "brute": 2}, "waves": 1},
   {"foes": {"brute": 2, "biter": 2}, "waves": 2, "boss": "chief"},
   {"foes": {"biter": 6}, "waves": 3},
-  {"foes": {"brute": 2, "shade": 2}, "waves": 2},
+  {"foes": {"brute": 2, "shade": 1}, "waves": 2},
   {"foes": {"shade": 3, "biter": 3}, "waves": 2},
-  {"foes": {"giant": 2, "biter": 3}, "waves": 1},
+  {"foes": {"giant": 2, "biter": 4}, "waves": 1},
   {"foes": {"shade": 2, "biter": 3}, "waves": 2, "boss": "chief"},
-  {"foes": {"biter": 7}, "waves": 3},
+  {"foes": {"biter": 8}, "waves": 3},
   {"foes": {"shade": 3, "brute": 2}, "waves": 2},
-  {"foes": {"giant": 1, "shade": 2, "biter": 2}, "waves": 2},
+  {"foes": {"giant": 1, "shade": 2, "biter": 3}, "waves": 2},
   {"foes": {"brute": 2, "biter": 5}, "waves": 2},
   {"foes": {"biter": 3, "shade": 1}, "waves": 2, "boss": "queen"}
  ],
@@ -182,7 +182,7 @@
   "press_time": 0.5,
   "boss_heads": 2,
   "solo_squads": 2,
-  "solo_foes": 1.6
+  "solo_foes": 1.7
  },
  "units": {
   "Terran Marine": {"hp": 50},

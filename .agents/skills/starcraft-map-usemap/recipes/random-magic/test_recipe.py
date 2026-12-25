@@ -136,17 +136,20 @@ class Refuse(Fixture):
         for word in ("foes.shade.unit", "texts.clear", "towers", "class"):
             self.refused(change, word)
 
+    def test_size(self):
+        self.refused(lambda d: d["map"].update(height=112), "표준")
+
     def test_blocked_way(self):
         """길을 막은 땅과 밋밋한 땅은 땅을 만든 뒤에 거절한다."""
         d = design()
         whole = d.terrain()
-        d.terrain = lambda: [(n, {c for c in cells if not 66 <= c[1] <= 82}) for n, cells in whole if n != "Water"]
+        d.terrain = lambda: [(n, {c for c in cells if not 72 <= c[1] <= 88}) for n, cells in whole if n != "Water"]
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RecipeError) as e:
             recipe.build(d, os.path.join(tmp, "a.scx"), check=False, tell=quiet)
         self.assertIn("길이 이어지지", str(e.exception))
         with tempfile.TemporaryDirectory() as tmp:
             cli, _grid = recipe.make_land(design(), os.path.join(tmp, "a.scx"))
-            flat = [[True] * (96 * 4) for _ in range(112 * 4)]
+            flat = [[True] * (96 * 4) for _ in range(128 * 4)]
             bad = "\n".join(quality.look_at_ground(cli, design(), flat))
         self.assertIn("방과 방이", bad)
         self.assertIn("걸어 나갈 수", bad)

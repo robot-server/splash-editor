@@ -1,43 +1,43 @@
 {
  "concept": "세 갈래 길 한가운데 오아시스에서, 이번에는 어느 길로 올지 모르는 도적단을 뽑은 부대와 주술로 막는다.",
  "seats": 3,
- "map": {"width": 144, "height": 88, "tileset": 5, "base": "Tar", "terrain": "terrain.py", "race": "protoss", "foe_race": "terran"},
+ "map": {"width": 128, "height": 96, "tileset": 5, "base": "Tar", "terrain": "terrain.py", "race": "protoss", "foe_race": "terran"},
  "places": {
-  "hall": [121, 55],
-  "portal": [130, 55, 4, 3],
+  "hall": [105, 60],
+  "portal": [114, 60, 4, 3],
   "rooms": [
    {
-    "enter": [116, 11],
+    "enter": [99, 12],
     "pens": [
-     {"name": "칼잡이 천막", "at": [122, 8, 4, 3], "show": [4.5, 0], "squads": ["blades", "storm", "shield"]},
-     {"name": "총잡이 천막", "at": [122, 14, 4, 3], "show": [4.5, 0], "squads": ["sharp", "crabs", "escort"]},
-     {"name": "바퀴 천막", "at": [132, 8, 4, 3], "show": [4.5, 0], "squads": ["riders", "captain", "robots"]},
-     {"name": "짐승 천막", "at": [132, 14, 4, 3], "show": [4.5, 0], "squads": ["beast", "spit", "bbq"]}
+     {"name": "칼잡이 천막", "at": [105, 9, 4, 3], "show": [4.5, 0], "squads": ["blades", "storm", "shield"]},
+     {"name": "총잡이 천막", "at": [105, 15, 4, 3], "show": [4.5, 0], "squads": ["sharp", "crabs", "escort"]},
+     {"name": "바퀴 천막", "at": [115, 9, 4, 3], "show": [4.5, 0], "squads": ["riders", "captain", "robots"]},
+     {"name": "짐승 천막", "at": [115, 15, 4, 3], "show": [4.5, 0], "squads": ["beast", "spit", "bbq"]}
     ]
    },
    {
-    "enter": [116, 33],
+    "enter": [99, 36],
     "pens": [
-     {"name": "쇳덩이 천막", "at": [122, 30, 4, 3], "show": [4.5, 0], "squads": ["cannons", "convoy", "robots"]},
-     {"name": "불꽃 천막", "at": [122, 36, 4, 3], "show": [4.5, 0], "squads": ["hot", "bbq", "blades"]},
-     {"name": "벌레 천막", "at": [132, 30, 4, 3], "show": [4.5, 0], "squads": ["spit", "spit_guard", "beast"]},
-     {"name": "도박 천막", "at": [132, 36, 4, 3], "show": [4.5, 0], "squads": ["beast_two", "lonely", "storm"]}
+     {"name": "쇳덩이 천막", "at": [105, 33, 4, 3], "show": [4.5, 0], "squads": ["cannons", "convoy", "robots"]},
+     {"name": "불꽃 천막", "at": [105, 39, 4, 3], "show": [4.5, 0], "squads": ["hot", "bbq", "blades"]},
+     {"name": "벌레 천막", "at": [115, 33, 4, 3], "show": [4.5, 0], "squads": ["spit", "spit_guard", "beast"]},
+     {"name": "도박 천막", "at": [115, 39, 4, 3], "show": [4.5, 0], "squads": ["beast_two", "lonely", "storm"]}
     ]
    },
    {
-    "enter": [116, 77],
+    "enter": [99, 84],
     "pens": [
-     {"name": "방패 천막", "at": [122, 74, 4, 3], "show": [4.5, 0], "squads": ["shield", "blades", "crabs"]},
-     {"name": "포수 천막", "at": [122, 80, 4, 3], "show": [4.5, 0], "squads": ["cannons", "sharp", "convoy"]},
-     {"name": "용병 천막", "at": [132, 74, 4, 3], "show": [4.5, 0], "squads": ["escort", "hot", "captain"]},
-     {"name": "뒤죽박죽 천막", "at": [132, 80, 4, 3], "show": [4.5, 0], "squads": ["spit_guard", "riders", "lonely"]}
+     {"name": "방패 천막", "at": [105, 81, 4, 3], "show": [4.5, 0], "squads": ["shield", "blades", "crabs"]},
+     {"name": "포수 천막", "at": [105, 87, 4, 3], "show": [4.5, 0], "squads": ["cannons", "sharp", "convoy"]},
+     {"name": "용병 천막", "at": [115, 81, 4, 3], "show": [4.5, 0], "squads": ["escort", "hot", "captain"]},
+     {"name": "뒤죽박죽 천막", "at": [115, 87, 4, 3], "show": [4.5, 0], "squads": ["spit_guard", "riders", "lonely"]}
     ]
    }
   ],
-  "field": [46, 44, 92, 88],
-  "camp": [46, 46, 12, 8],
-  "gates": [[10, 13, 8, 6], [80, 16, 8, 6], [26, 78, 8, 6]],
-  "towers": [[95, 9.0], [95, 40], [95, 71]]
+  "field": [36, 48, 72, 96],
+  "camp": [36, 48, 12, 8],
+  "gates": [[10, 14, 8, 6], [60, 17, 8, 6], [22, 85, 8, 6]],
+  "towers": [[74, 30], [74, 52], [74, 74]]
  },
  "mage": {"name": "주술사", "unit": "Terran Civilian", "hp": 120, "armor": 1},
  "tower": "robotics",
