@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""세포 하나로 시작해 먹고 늘리고 갈래를 골라 진화하는 1~4인 협동 키우기 맵을 만든다.
+"""세포 하나로 시작해 먹은 동물을 따라 진화하는 협동 키우기 유즈맵의 기본 골격.
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
-    python3 recipe.py out.scx
-    python3 recipe.py out.scx --unit bat="Kukulza (Mutalisk)" --theme my-theme.json --wake 900
+    python3 recipe.py --design examples/swamp/design.json out.scx
 
-진화 나무는 data/tree.json, 먹이와 포식자는 data/creatures.json, 규칙 수치는 data/rules.json,
-보이는 글은 data/theme.json 에 있다. 설계 까닭과 옵션 표는 NOTES.md, 난이도 모의는 simulate.py 다.
+이 파일에는 놀이의 규칙과 트리거 기술, 최소 품질 검사만 있다. 구도, 진화 갈래, 유닛, 수치, 글은 설계가 정한다.
+설계를 새로 쓰는 순서는 NOTES.md 에 있다. examples/ 는 보고 배우는 것이지 기본값이 아니다.
 """
 from __future__ import annotations
 
 import argparse
 import copy
+import importlib.util
 import json
-import math
 import os
-import random
 import re
 import struct
 import subprocess
@@ -28,13 +26,21 @@ import scmap  # noqa: E402
 import terrain  # noqa: E402
 from scmap import CliError  # noqa: E402
 
-SEATS = 4
-PEOPLE = [f"Player {i}" for i in range(1, SEATS + 1)]
-NURSE, WILD, SHOW = "Player 7", "Player 8", "Player 12"   # 알 주인, 먹이와 포식자, 전시
+NURSE, WILD, SHOW = "Player 7", "Player 8", "Player 12"     # 건물을 맡아 두는 쪽, 야생, 표지판
 ME = "Current Player"
 CELL, SPLIT, SPLITTING = "Zerg Hydralisk", "Zerg Lurker", "Zerg Lurker Egg"
-NEST_UNIT, EYE_UNIT = "Mature Crysalis", "Zerg Overlord"
-PAD_UNIT, BUSH_UNIT = "Zerg Beacon", "Zerg Flag Beacon"
+MESSENGER, EYE, HIVE, LARVA = "Terran Civilian", "Zerg Overlord", "Zerg Hive", "Zerg Larva"
+# 스타게이트 버튼이 신호다. 나온 유닛은 바로 지우고 그 일을 한다.
+BUTTONS = {"evolve": ["Protoss Scout", "Protoss Carrier"], "breed": ["Protoss Corsair"], "fuse": ["Protoss Arbiter"]}
+# 업그레이드는 갈래의 유닛이 쓰는 것만 그 건물에서 연다. 3단계에서 시작하므로 요구 건물이 없다.
+FAMILIES = {(0, 7): "Terran Engineering Bay", (1, 8): "Terran Armory", (3, 10): "Zerg Evolution Chamber",
+            (3, 11): "Zerg Evolution Chamber", (5, 13): "Protoss Forge"}
+START_LEVEL = 3
+LAB = (18, 9)                                 # 사람마다 하나씩 있는 건물 터의 크기 (타일)
+LAB_PLAN = {"Protoss Stargate": (0, 0), "Zerg Hive": (0, 5), "Protoss Fleet Beacon": (8, 0),
+            "Protoss Arbiter Tribunal": (12, 0), "Terran Engineering Bay": (8, 5), "Terran Armory": (12, 3),
+            "Zerg Evolution Chamber": (15, 5), "Protoss Forge": (8, 3)}
+LAB_PYLONS = ((5, 0), (5, 2), (5, 4), (5, 6), (12, 6))
 TRIGGER_NAMES = {
     "Lurker Egg": "Zerg Lurker Egg", "Edmund Duke (Tank Mode)": "Edmund Duke (Siege Tank)",
     "Rhynadon (Badlands Critter)": "Rhynadon (Badlands)", "Bengalaas (Jungle Critter)": "Bengalaas (Jungle)",
@@ -45,50 +51,52 @@ TRIGGER_NAMES = {
     "Gerard DuGalle (BattleCruiser)": "Gerard DuGalle (Ghost)",
 }
 LURKER_TECH = 32
+# 일부러 막는 기술과 까닭: 마인(3)은 값싼 새끼 하나로 큰 동물 셋을 잡게 해 준다. 시즈 모드(5)는 다른 유닛으로 바뀌어 죽은 것으로 세어진다. 은신(10)과 버로우(11)는
+# 야생에 탐지가 없어 숨기만 하면 다치지 않는다. 배운 맵도 버로우와 시즈 모드를 사람에게 막아 두었다.
+BLOCKED_TECH = {3, 5, 10, 11}
 SCARAB_WEAPON, REAVERS = 82, ("Protoss Reaver", "Warbringer (Reaver)")
-
-NEST = (48, 86)
-SPAWN = (48, 80)                              # 세포가 태어나는 곳
-BUSHES = ((16, 82), (80, 81), (17, 55), (79, 53))
-SPARE_PADS = ((28, 57), (68, 57), (20, 26), (76, 26))     # 진화 갈래를 더할 때 쓰는 빈자리
-INNER, OUTER = 5, 14                          # 수풀에서 숨는 칸, 포식자가 물러나는 칸 (타일)
+# 연구 없이 쓰는 기술이 있는 유닛. "사용 불가" 로 두면 못 쓰므로 이 유닛을 쓰면 그 기술을 연다.
+NATIVE_TECH = {"Sarah Kerrigan (Ghost)": (1, 10), "Samir Duran (Ghost)": (1, 10), "Alexei Stukov (Ghost)": (1, 10),
+               "Infested Duran": (1, 10, 16), "Jim Raynor (Vulture)": (3,), "Edmund Duke (Tank Mode)": (5,),
+               "Jim Raynor (Marine)": (0,), "Gui Montag (Firebat)": (0,), "Tassadar (Templar)": (19, 20),
+               "Aldaris (Templar)": (19, 20), "Infested Kerrigan (Infested Terran)": (16, 17, 19),
+               "Hunter Killer (Hydralisk)": (11,), "Torrasque (Ultralisk)": (11,), "Devouring One (Zergling)": (11,)}
 
 LOOPS = 12                                    # 하이퍼 트리거가 1초에 도는 바퀴 수 (Fastest, 2프레임마다)
-BEAT = 6                                      # 순찰과 수풀 명령은 이 바퀴마다 한 번
+BEAT = 48                                     # 되풀이하는 일(치료, 배회)은 이 바퀴 안에서 나눠 한다
 ENDING = 5 * LOOPS                            # 승패 글을 읽을 시간
-FOODS = [1 << k for k in range(9, -1, -1)]    # 킬 점수 10 = 먹이 1. 큰 것부터 바꿔 준다
-AWAKE = "Switch 1"
+CHOOSE_SECONDS = 60                           # 이만큼 안 고르면 첫 자리로 정한다
 
-# 값은 이 맵에 나올 수 없는 건물의 죽음 수에 적는다.
+# 값은 이 맵에 나올 수 없는 건물과 유닛의 죽음 수에 적는다.
 SLOTS = ["Terran Machine Shop", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Control Tower",
-         "Terran Covert Ops", "Terran Physics Lab", "Terran Science Facility", "Terran Armory",
-         "Terran Engineering Bay", "Terran Academy", "Terran Starport", "Terran Factory",
+         "Terran Covert Ops", "Terran Physics Lab", "Terran Science Facility", "Terran Academy", "Terran Starport", "Terran Factory",
          "Terran Barracks", "Terran Refinery", "Terran Bunker", "Terran Supply Depot",
          "Terran Missile Turret", "Terran Command Center", "Protoss Nexus", "Protoss Gateway",
-         "Protoss Forge", "Protoss Stargate", "Protoss Photon Cannon", "Protoss Assimilator",
-         "Protoss Observatory", "Protoss Fleet Beacon", "Protoss Arbiter Tribunal",
-         "Protoss Robotics Facility", "Protoss Shield Battery", "Protoss Cybernetics Core",
-         "Protoss Templar Archives", "Protoss Citadel of Adun", "Protoss Pylon",
-         "Protoss Robotics Support Bay", "Zerg Spawning Pool", "Zerg Evolution Chamber", "Zerg Spire",
-         "Zerg Queen's Nest", "Zerg Nydus Canal", "Zerg Ultralisk Cavern"]
+         "Protoss Photon Cannon", "Protoss Assimilator",
+         "Protoss Observatory", "Protoss Robotics Facility", "Protoss Shield Battery", "Protoss Cybernetics Core",
+         "Protoss Templar Archives", "Protoss Citadel of Adun",
+         "Protoss Robotics Support Bay", "Zerg Spawning Pool", "Zerg Spire",
+         "Zerg Queen's Nest", "Zerg Nydus Canal", "Zerg Extractor", "Zerg Hatchery",
+         "Zerg Lair", "Zerg Greater Spire", "Zerg Hydralisk Den", "Zerg Defiler Mound", "Zerg Creep Colony",
+         "Zerg Ultralisk Cavern", "Terran Dropship", "Terran Science Vessel", "Terran Valkyrie", "Protoss Shuttle",
+         "Protoss Observer"]
 
-
-# --- 자료 ---
 
 def load_json(path: str):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-def data(name: str):
-    return load_json(os.path.join(HERE, "data", name))
-
-
 def merge(base: dict, over: dict) -> dict:
-    """바꿀 칸만 적은 파일을 기본값에 덮는다."""
+    """바꿀 칸만 적은 파일을 설계에 덮는다. "wild+" 처럼 + 를 붙인 칸은 목록 끝에 더한다."""
     out = copy.deepcopy(base)
     for key, value in over.items():
-        out[key] = merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+        if key.endswith("+"):
+            out[key[:-1]] = out[key[:-1]] + value
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = merge(out[key], value)
+        else:
+            out[key] = value
     return out
 
 
@@ -98,11 +106,6 @@ def unit_stats() -> dict:
     if proc.returncode:
         raise CliError(proc.stderr.decode("utf-8", "replace").strip())
     return {row["name"]: {**row, "id": int(n)} for n, row in json.loads(proc.stdout).items()}
-
-
-def roles(tree: list, wild: dict) -> dict[str, dict]:
-    """능력치를 정하는 모든 역할. 진화 나무, 먹이, 포식자, 왕."""
-    return {r["id"]: r for r in [*tree, *wild["prey"], *wild["hunters"], wild["boss"]]}
 
 
 def trigger_name(unit: str) -> str:
@@ -126,96 +129,6 @@ def gun_of(stats: dict, row: dict, kind: str = "ground") -> int | None:
             return r[f"{kind}_weapon"]
     return None
 
-
-def food_of(row: dict) -> int:
-    """잡으면 받는 먹이. 킬 점수는 맵이 못 바꾸므로 유닛 종류가 정한다."""
-    return row["destroy_score"] // 10
-
-
-def check(tree: list, wild: dict, rules: dict, theme: dict, stats: dict) -> dict[str, dict]:
-    """역할마다 유닛을 찾고, 놀이가 깨지는 구성을 까닭과 함께 막는다."""
-    found, users, guns = {}, {}, {}
-    every = roles(tree, wild)
-    if len(every) != len(tree) + len(wild["prey"]) + len(wild["hunters"]) + 1:
-        raise ValueError("id 가 겹칩니다. 진화 나무와 포식자의 id 는 모두 달라야 합니다")
-    forms = {n["id"] for n in tree}
-    prey, hunters = {p["id"] for p in wild["prey"]}, {h["id"] for h in wild["hunters"]}
-    if tree[0]["unit"] != CELL:
-        raise ValueError(f"맨 처음 모습은 {CELL} 이어야 합니다. 러커로 변태할 수 있는 유닛이 이것뿐입니다")
-    for rid, spec in every.items():
-        row = find_unit(stats, spec["unit"])
-        name, gun, air, why = row["name"], gun_of(stats, row), gun_of(stats, row, "air"), None
-        if name in scmap.CRASHING_UNITS or row["invincible"] or row["staredit_group"] & 0x10:
-            why = "걸어 다니는 유닛이 아닙니다"
-        elif row["speed"] == 0 or name.endswith("(Siege Mode)"):
-            why = "움직이지 못합니다"
-        elif name in (SPLIT, EYE_UNIT):
-            why = "이 맵이 다른 일에 쓰는 유닛입니다"
-        elif row["permanent_cloak"] or "Dark Templar" in name:
-            why = "숨어 있어서 상대가 때리지 못합니다"
-        elif name in ("Infested Terran", "Zerg Scourge"):
-            why = "한 번 공격하면 사라집니다"
-        elif rid not in prey and gun is None:
-            why = "지상을 때리는 무기가 없습니다"
-        elif rid in forms and row["flyer"]:
-            why = "나는 모습은 못 씁니다. 왕지네와 집게벌레가 때리지 못해 안전하게 혼자 다 잡습니다"
-        elif rid == wild["boss"]["id"] and (row["flyer"] or name in REAVERS):
-            why = "왕은 모두가 때릴 수 있고 스스로 공격해야 합니다"
-        elif rid in forms and name in REAVERS:
-            why = "스캐럽을 만들 버튼이 없어 공격하지 못합니다"
-        elif (rid in prey or rid in hunters) and food_of(row) < 1:
-            why = "킬 점수가 없어 잡아도 먹이가 안 나옵니다"
-        elif row["id"] in users:
-            why = f"{users[row['id']]} 역할이 이미 씁니다. 이름과 체력이 종류마다 하나입니다"
-        elif "damage" in spec and gun in guns:
-            why = f"{guns[gun]} 역할과 같은 무기를 씁니다. 피해가 무기마다 하나입니다"
-        if why:
-            raise ValueError(f"{rid}: 쓸 수 없는 유닛입니다: {name}. {why}")
-        if rid not in theme["names"]:
-            raise ValueError(f"테마의 names 에 {rid} 이름이 없습니다")
-        users[row["id"]] = rid
-        if "damage" in spec:
-            guns[gun] = guns[air] = rid
-        found[rid] = row
-    for node in tree[1:]:
-        for need in {**node.get("needs", {}), **node.get("needs_two", {})}:
-            if need not in forms:
-                raise ValueError(f"{node['id']}: 진화 나무에 없는 모습이 필요하다고 적혀 있습니다: {need}")
-        if bool(node.get("needs")) == bool(node.get("needs_two")):
-            raise ValueError(f"{node['id']}: needs 와 needs_two 가운데 하나만 적습니다")
-        if not node.get("gives", 1) <= node.get("limit", 0) <= 12:
-            raise ValueError(f"{node['id']}: limit(거느릴 수 있는 수)은 gives 이상 12 이하로 적습니다")
-        if node["id"] not in theme["traits"]:
-            raise ValueError(f"테마의 traits 에 {node['id']} 설명이 없습니다")
-    for group in [*wild["prey"], *wild["hunters"]]:
-        if len(group["count"]) != SEATS or sum(group["count"]) == 0:
-            raise ValueError(f"{group['id']}: count 는 1~{SEATS}인 마릿수 {SEATS}개입니다")
-    if len(wild["prey"]) * 3 + len(wild["hunters"]) * 2 + len(BUSHES) + 8 > len(SLOTS):
-        raise ValueError("먹이와 포식자 종류가 너무 많습니다")
-    if not 300 <= rules["wake_clock"] <= 6000:
-        raise ValueError("왕이 깨어나는 시계는 300~6000 이어야 합니다")
-    return found
-
-
-def give_pads(tree: list) -> list:
-    """자리를 안 적은 갈래에 빈자리를 준다."""
-    tree = copy.deepcopy(tree)
-    taken = [tuple(n["pad"]) for n in tree if n.get("pad")]
-    free = [p for p in SPARE_PADS if p not in taken]
-    for node in tree[1:]:
-        if not node.get("pad"):
-            if not free:
-                raise ValueError("진화 자리가 모자랍니다. 갈래에 pad 를 직접 적으세요")
-            node["pad"] = list(free.pop(0))
-    return tree
-
-
-def small_forms(tree: list) -> list[dict]:
-    """수풀에 숨을 수 있는 모습. 나머지는 몸집이 커서 못 숨는다."""
-    return [n for n in tree if n.get("hides", n["id"] == tree[0]["id"])]
-
-
-# --- 글 ---
 
 def josa(word: str, mark: str) -> str:
     pairs = {"이": "이가", "가": "이가", "을": "을를", "를": "을를", "은": "은는", "는": "은는",
@@ -250,24 +163,6 @@ def esc(text: str) -> str:
     return "".join(out)
 
 
-def needs_text(node: dict, theme: dict) -> str:
-    names = theme["names"]
-    if "needs_two" in node:
-        items = [fill(theme["need_item"], name=names[k], count=n) if n > 1 else names[k]
-                 for k, n in node["needs_two"].items()]
-        return fill(theme["need_two"], list=", ".join(items))
-    return theme["need_join"].join(fill(theme["need_item"], name=names[k], count=n)
-                                   for k, n in node["needs"].items())
-
-
-def fixed_values(rules: dict, tree: list, theme: dict) -> dict:
-    """모든 글에서 쓸 수 있는 값. 유닛 이름은 {cell}, {king|이} 처럼 id 로 부른다."""
-    return {**theme["names"], "clone": rules["clone_food"], "rebirth": rules["rebirth_seconds"],
-            "first": tree[1]["needs"].get(tree[0]["id"], 1)}
-
-
-# --- 트리거 ---
-
 def trig(owners, conditions: list[str], actions: list[str], keep: bool = True) -> str:
     owners = [owners] if isinstance(owners, str) else owners
     who = ",".join(f'"{o}"' for o in owners)
@@ -290,224 +185,521 @@ class Slots:
         return self.names[name]
 
 
-def triggers(tree: list, wild: dict, rules: dict, theme: dict, stats: dict, slots: Slots) -> str:
-    names, fixed = theme["names"], fixed_values(rules, tree, theme)
-    unit = {rid: trigger_name(find_unit(stats, r["unit"])["name"]) for rid, r in roles(tree, wild).items()}
-    folk = theme["forces"]["people"]           # 트리거는 세력을 이름으로 가리킨다
-    boss, king = wild["boss"], unit[wild["boss"]["id"]]
-    cell = unit[tree[0]["id"]]
+def load_land(design: dict, where: str):
+    """설계의 지형 파일. TILESET, SIZE, land(x, y), floor(x, y) 를 내놓아야 한다."""
+    path = os.path.join(where, design["terrain"])
+    spec = importlib.util.spec_from_file_location("land_" + str(abs(hash(path))), path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    lost = [k for k in ("TILESET", "SIZE", "VOID", "RIM", "land", "floor") if not hasattr(mod, k)]
+    if lost:
+        raise ValueError(f"지형 파일에 없습니다: {', '.join(lost)}")
+    return mod
+
+
+# --- 설계 읽기 ---
+
+def forms(design: dict) -> dict[str, dict]:
+    """진화할 수 있는 모습 전부. 갈래 번호(1부터), 단계(0부터)를 붙인다. 조합으로 나오는 모습은 맨 끝 단계다."""
+    out = {}
+    for k, line in enumerate(design["lines"], 1):
+        steps = line["stages"] + ([line["fuse"]] if line.get("fuse") else [])
+        for s, spec in enumerate(steps):
+            if spec["id"] in out:
+                raise ValueError(f"id 가 겹칩니다: {spec['id']}")
+            out[spec["id"]] = {**spec, "line": k, "stage": s, "fused": s == len(line["stages"])}
+    return out
+
+
+def stage_count(design: dict) -> int:
+    return len(design["lines"][0]["stages"])
+
+
+def body(stats: dict, spec: dict) -> str:
+    return trigger_name(find_unit(stats, spec["unit"])["name"])
+
+
+def family(stats: dict, spec: dict) -> tuple[int, int]:
+    """이 유닛의 방어 업그레이드와 공격 업그레이드 번호."""
+    row = find_unit(stats, spec["unit"])
+    by_id = {r["id"]: r for r in stats.values()}
+    gun = row if row["ground_weapon"] < 130 else by_id.get(row["subunit1"], row)
+    return row["armor_upgrade"], gun["ground_dmg_upgrade"]
+
+
+def births(design: dict) -> list[dict]:
+    return [z for z in design["zones"] if z.get("births")]
+
+
+def wild_id(row: dict) -> str:
+    return f"{row['form']} in {row['zone']}"
+
+
+THEME = {
+    "title": "", "description": "", "forces.people": "", "forces.wild": "", "choose": "zones", "picked": "zone line",
+    "how_eat": "", "how_clone": "clone", "how_line": "clones", "danger": "", "last_meal": "name left",
+    "evolved_first": "name", "how_buttons": "evolve breed", "evolved": "name", "bred": "name", "fused": "name",
+    "no_evolve": "", "no_fuse": "needs", "boss_hint": "", "gate_in": "", "gate_out": "", "spring": "",
+    "dead": "", "dead_ask": "seat revive", "revived": "", "lost": "", "win": "", "objectives": "", "board": "",
+    "need_item": "name count", "need_join": "",
+}
+TEXT_LIMIT = 260                              # 한 번에 띄우는 글자 수. 넘으면 화면에서 다 못 읽는다
+
+
+def check_theme(design: dict) -> None:
+    theme, lost = design["theme"], []
+    for key in THEME:
+        value = theme
+        for part in key.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        if not isinstance(value, str) or (not value.strip() and key != "need_join"):
+            lost.append(key)
+        elif len(value) > TEXT_LIMIT:
+            raise ValueError(f"글이 너무 깁니다: {key} ({len(value)}자, {TEXT_LIMIT}자까지)")
+    want = ["cell", "splitting", "split", "plankton", "messenger", "boss", "nest", "hive", "sign", "evolve1", "breed",
+            *forms(design), *(["evolve2"] if stage_count(design) > 2 else []),
+            *(["fuse"] if design["lines"][0].get("fuse") else []), *(["guard"] if design["boss"].get("guards") else [])]
+    lost += [f"names.{k}" for k in want if not theme.get("names", {}).get(k)]
+    lost += [f"zone_names.{z['id']}" for z in design["zones"] if not theme.get("zone_names", {}).get(z["id"])]
+    lost += [f"events.{r['say']}" for r in design["wild"] if r.get("say") and not theme.get("events", {}).get(r["say"])]
+    if not theme.get("briefing"):
+        lost.append("briefing")
+    if lost:
+        raise ValueError("설계의 theme 에 빈 글이 있습니다: " + ", ".join(lost))
+    known = {*text_values(design), "zones", "zone", "line", "name", "food", "seat", "needs", "count"}
+    for text in every_text(theme):
+        for word, mark in re.findall(r"\{([^{}|]*)\|?([^{}]*)\}", text):
+            if word not in known or mark not in ("", *"이가을를은는과와로"):
+                raise ValueError(f"글에 모르는 칸이 있습니다: {{{word}{'|' + mark if mark else ''}}} ({text[:20]}...). "
+                                 "조사는 이 가 을 를 은 는 과 와 로 가운데 하나입니다")
+        if re.search(r"[을를이가은는과와]\([을를이가은는과와]\)", text):
+            raise ValueError(f"조사를 괄호로 쓰지 않습니다. {{name|을}} 처럼 적으세요: {text[:30]}")
+
+
+def every_text(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    return [t for v in (value.values() if isinstance(value, dict) else value) for t in every_text(v)]
+
+
+def check_design(design: dict, stats: dict) -> None:
+    """설계가 이 놀이의 규칙을 지키는지 본다. 어긋나면 까닭과 고칠 방향을 알려 주고 멈춘다."""
+    need = ("concept", "seats", "terrain", "zones", "cell", "plankton", "lines", "prices", "wild", "boss", "gate",
+            "spring", "backstage", "theme")
+    lost = [k for k in need if k not in design]
+    if lost:
+        raise ValueError("설계에 없는 칸: " + ", ".join(lost) + ". NOTES.md 의 '새 맵을 설계하는 순서' 를 보세요")
+    seats, lines, zones = design["seats"], design["lines"], {z["id"]: z for z in design["zones"]}
+    if not 1 <= seats <= 6:
+        raise ValueError("seats 는 1~6 입니다. 7번과 8번 자리는 건물과 야생이 씁니다")
+    if not 4 <= len(lines) <= 12:
+        raise ValueError(f"진화 갈래가 {len(lines)}개입니다. 4~12개로 하세요. 적으면 무엇을 먹을지 고를 것이 없습니다")
+    counts = {len(ln["stages"]) for ln in lines}
+    if counts - {2, 3} or len(counts) > 1:
+        raise ValueError("모든 갈래의 단계 수를 2 나 3 으로 똑같이 하세요. 다르면 어떤 갈래에서는 진화 버튼이 쓸모없습니다")
+    if len({bool(ln.get("fuse")) for ln in lines}) > 1:
+        raise ValueError("조합(fuse)은 모든 갈래에 넣거나 모두 빼세요. 섞이면 조합 버튼이 쓸모없는 갈래가 생깁니다")
+    if len(births(design)) < 2:
+        raise ValueError("태어날 곳(zones 의 births)이 2곳 이상이어야 고를 수 있습니다")
+    for z in design["zones"]:
+        if len(z.get("dens", [])) != 2:
+            raise ValueError(f"{z['id']}: dens 는 2곳입니다. 한쪽에 사람이 지키고 서 있으면 다른 쪽에서 나옵니다")
+        if z.get("births") and not (0 < z.get("line", 0) <= len(lines)):
+            raise ValueError(f"{z['id']}: line 에 이곳에서 태어나면 될 갈래의 번호를 적으세요")
+    known = forms(design)
+    for row in design["wild"]:
+        if row["form"] not in known:
+            raise ValueError(f"야생에 진화 갈래에 없는 동물이 있습니다: {row['form']}. 먹은 것이 되는 놀이라 갈래에 있는 것만 삽니다")
+        if row["zone"] not in zones:
+            raise ValueError(f"없는 구역입니다: {row['zone']}")
+        if len(row["count"]) != seats or min(row["count"]) < 0 or max(row["count"]) < 1:
+            raise ValueError(f"{wild_id(row)}: count 는 1~{seats}인일 때 마릿수 {seats}개입니다")
+        when = row.get("from", "start")
+        if when != "start" and not (isinstance(when, dict) and set(when) in ({"stage"}, {"seconds"})):
+            raise ValueError(f'{wild_id(row)}: from 은 "start", {{"stage": 단계}}, {{"seconds": 초}} 가운데 하나입니다')
+    ids = [wild_id(r) for r in design["wild"]]
+    if len(set(ids)) != len(ids):
+        raise ValueError("같은 구역에 같은 동물을 두 줄로 적었습니다")
+    early = {known[r["form"]]["line"] for r in design["wild"]
+             if r.get("from", "start") == "start" and known[r["form"]]["stage"] == 0}
+    if len(early) < len(lines):
+        lost = [lines[k]["stages"][0]["id"] for k in range(len(lines)) if k + 1 not in early]
+        raise ValueError(f"처음부터 나오는 새끼가 없어 고를 수 없는 갈래: {', '.join(lost)}. wild 에 넣으세요")
+    scary = {r["zone"] for r in design["wild"]
+             if r.get("from", "start") == "start" and known[r["form"]]["stage"] and min(r["count"])}
+    if calm := [z["id"] for z in births(design) if z["id"] not in scary]:
+        raise ValueError(f"태어나는 구역에 처음부터 나보다 센 동물이 없습니다: {', '.join(calm)}. 피해 다니다 역전하는 것이 이 놀이의 "
+                         "핵심입니다. wild 에 두 번째 단계 동물을 인원마다 한 마리 넘게 넣으세요")
+    if not any(r.get("from", "start") != "start" for r in design["wild"]):
+        raise ValueError("나중에 나오는 센 동물이 없습니다. from 에 stage 나 seconds 를 적은 줄을 넣어 긴장을 올리세요")
+    if design["cell"]["clones"] < 3:
+        raise ValueError("복제는 3번 이상이어야 합니다. 적으면 약한 세포로 숨어 다니는 때가 없습니다")
+    back = design["backstage"]
+    for key, n in (("choices", len(births(design))), ("messengers", seats), ("revives", seats), ("labs", seats)):
+        if len(back.get(key, [])) != n:
+            raise ValueError(f"backstage.{key} 는 {n}곳이어야 합니다")
+    if len(design["boss"]["percent"]) != seats:
+        raise ValueError(f"boss.percent 는 1~{seats}인일 때 체력 비율 {seats}개입니다")
+    prices = design["prices"]
+    if len(prices["evolve"]) != stage_count(design) - 1:
+        raise ValueError(f"prices.evolve 는 {stage_count(design) - 1}개입니다 (단계마다 하나)")
+    if not (design["cell"]["clone_food"] < prices["breed"] < prices["evolve"][0] < prices["evolve"][-1] + 1):
+        raise ValueError("값은 복제 < 번식 < 진화 차례로 비싸야 늘릴지 키울지 고민이 됩니다")
+    check_units(design, stats)
+    check_theme(design)
+
+
+def check_units(design: dict, stats: dict) -> None:
+    """놀이가 깨지는 유닛을 까닭과 함께 막는다."""
+    users, guns = {find_unit(stats, CELL)["id"]: "세포"}, {gun_of(stats, find_unit(stats, CELL)): "세포"}
+    known, boss = forms(design), {**design["boss"], "id": "boss"}
+    guard = [{**boss["guards"], "id": "guard"}] if boss.get("guards") else []
+    for spec in [{**design["plankton"], "id": "plankton"}, *known.values(), boss, *guard]:
+        rid, row = spec["id"], find_unit(stats, spec["unit"])
+        name, gun, air, why = row["name"], gun_of(stats, row), gun_of(stats, row, "air"), None
+        building = bool(row["staredit_group"] & 0x10) or row["speed"] == 0
+        if name in scmap.CRASHING_UNITS or row["invincible"]:
+            why = "놓을 수 없는 유닛입니다"
+        elif rid != "guard" and (building or name.endswith("(Siege Mode)")):
+            why = "움직이지 못합니다"
+        elif name in {SPLIT, "Lurker Egg", EYE, MESSENGER, LARVA, *(b for v in BUTTONS.values() for b in v)}:
+            why = "이 맵이 다른 일에 쓰는 유닛입니다"
+        elif row["permanent_cloak"] or "Dark Templar" in name:
+            why = "숨어 있어서 상대가 때리지 못합니다"
+        elif name in ("Infested Terran", "Zerg Scourge"):
+            why = "한 번 공격하면 사라집니다"
+        elif name in REAVERS:
+            why = "스캐럽을 만들 버튼이 없습니다"
+        elif rid in known and name == "Zerg Broodling":
+            why = "수명이 있어 저절로 죽을 수 있습니다"
+        elif rid != "plankton" and gun is None:
+            why = "지상을 때리는 무기가 없습니다"
+        elif row["flyer"]:
+            why = "지상만 때리는 동물이 손을 못 대서 안전하게 혼자 다 잡습니다"
+        elif row["destroy_score"] < 1:
+            why = "킬 점수가 없어 누가 잡았는지 알 수 없습니다"
+        elif row["id"] in users:
+            why = f"{users[row['id']]} 역할이 이미 씁니다. 이름과 체력이 종류마다 하나입니다"
+        elif "damage" in spec and gun in guns:
+            why = f"{guns[gun]} 역할과 같은 무기를 씁니다. 피해가 무기마다 하나입니다"
+        elif rid in known and family(stats, spec) not in FAMILIES:
+            why = "공격과 방어 업그레이드를 둘 다 받지 않습니다. 먹이를 쓸 데가 줄어듭니다"
+        if why:
+            raise ValueError(f"{rid}: 쓸 수 없는 유닛입니다: {name}. {why}")
+        users[row["id"]] = rid
+        if "damage" in spec:
+            guns[gun] = guns[air] = rid
+    for k, line in enumerate(design["lines"]):
+        if len({family(stats, f) for f in known.values() if f["line"] == k + 1}) > 1:
+            raise ValueError(f"{line['stages'][0]['id']} 갈래: 유닛들이 받는 업그레이드가 다릅니다. "
+                             "진화하면 산 업그레이드가 소용없어지니 같은 계열로 고르세요")
+
+
+# --- 트리거 ---
+
+def text_values(design: dict) -> dict:
+    """모든 글에서 쓸 수 있는 값. 이름은 id 로, 값은 clone clones breed evolve fuse revive 로, 버튼 이름은 b_ 를 붙인다."""
+    names, prices, cell = design["theme"]["names"], design["prices"], design["cell"]
+    return {**names, "clone": cell["clone_food"], "clones": cell["clones"], "breed": prices["breed"],
+            "evolve": prices["evolve"][0], "evolve2": prices["evolve"][-1], "revive": prices["revive"],
+            "fuse": prices.get("fuse", 0), "b_evolve": names["evolve1"], "b_evolve2": names.get("evolve2", ""),
+            "b_breed": names["breed"], "b_fuse": names.get("fuse", "")}
+
+
+def triggers(design: dict, stats: dict, slots: Slots) -> str:
+    theme, names, known = design["theme"], design["theme"]["names"], forms(design)
+    seats, lines, prices, cell = design["seats"], design["lines"], design["prices"], design["cell"]
+    people, folk = [f"Player {i}" for i in range(1, seats + 1)], theme["forces"]["people"]
+    unit = {k: body(stats, f) for k, f in known.items()}
+    king, plankton = body(stats, design["boss"]), body(stats, design["plankton"])
+    stages = stage_count(design)
+    fixed = text_values(design)
     out: list[str] = []
     add = lambda *a, **k: out.append(trig(*a, **k))
 
-    def var(name, how, n, who=WILD):
+    def var(name, how, n, who=ME):
         return f'Deaths("{who}", "{slots[name]}", {how}, {n})'
 
-    def put(name, how, n, who=WILD):
+    def put(name, how, n, who=ME):
         return f'Set Deaths("{who}", "{slots[name]}", {how}, {n})'
 
     def say(text, **kw):
         return f'Display Text Message(Always Display, "{esc(fill(text, **{**fixed, **kw}))}")'
 
-    def bring(who, what, where, how, n):
+    def have(who, what, how="At least", n=1):
+        return f'Command("{who}", "{what}", {how}, {n})'
+
+    def bring(who, what, where, how="At least", n=1):
         return f'Bring("{who}", "{what}", "{where}", {how}, {n})'
 
     def ore(how, n):
         return f'Set Resources("{ME}", {how}, {n}, ore)'
 
-    def order(what, here, there, how):
-        return f'Order("{WILD}", "{what}", "{here}", "{there}", {how})'
+    def make(who, what, n, where):
+        return f'Create Unit("{who}", "{what}", {n}, "{where}")'
+
+    def gone(what, n="All", where="Anywhere"):
+        return f'Remove Unit At Location("{ME}", "{what}", {n}, "{where}")'
+
+    def follow(what, spot="birth"):
+        return f'Move Location("{ME}", "{what}", "Anywhere", "{spot}")'
 
     # 자리 잡기
-    for i, p in enumerate(PEOPLE, 1):
+    homes = births(design)
+    for i, p in enumerate(people, 1):
         add(p, ["Always()"],
-            [f'Set Alliance Status("{q}", Allied Victory)' for q in PEOPLE if q != p]
+            [f'Set Alliance Status("{q}", Allied Victory)' for q in people if q != p]
             + [f'Set Alliance Status("{NURSE}", Ally)', f'Set Alliance Status("{WILD}", Enemy)',
-               put("humans", "Add", 1), ore("Set To", rules["start_food"]),
-               f'Create Unit("{ME}", "{cell}", 1, "spawn {i}")',
-               f'Create Unit("{ME}", "{EYE_UNIT}", {rules["eyes"]}, "eyes {i}")',
-               f'Set Invincibility("{ME}", "{EYE_UNIT}", "Anywhere", enable)',
-               f'Center View("spawn {i}")',
+               put("humans", "Add", 1, WILD), ore("Set To", 0), 'Center View("choose 1")',
                f'Set Mission Objectives("{esc(fill(theme["objectives"], **fixed))}")',
-               say(theme["intro"])], keep=False)
-    add(NURSE, ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in PEOPLE]
+               say(theme["choose"], zones=", ".join(theme["zone_names"][z["id"]] for z in homes))], keep=False)
+    add(NURSE, ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people]
         + [f'Set Alliance Status("{WILD}", Enemy)'], keep=False)
-    for when, key in ((9, "how_clone"), (24, "how_hide"), (45, "how_evolve")):
-        add(PEOPLE, [f"Elapsed Time(At least, {when})"], [say(theme[key])], keep=False)
+    add(people, ["Always()"], [put("served", "Set To", 0), gone(LARVA),
+                               f'Order("{ME}", "{EYE}", "Anywhere", "nest", move)'])
 
-    # 먹이: 킬 점수를 깎아 미네랄로 바꾼다
-    for n in FOODS:
-        add(PEOPLE, [f'Score("{ME}", Kills, At least, {n * 10})'],
-            [f'Set Score("{ME}", Subtract, {n * 10}, Kills)', ore("Add", n),
-             f'Set Score("{ME}", Add, {n}, Custom)'])
+    # 태어날 곳 고르기. 안 고르고 있으면 첫 자리로 보낸다
+    add(people, [f"Elapsed Time(At least, {scmap.game_ticks(CHOOSE_SECONDS)})", var("line", "Exactly", 0)],
+        [f'Move Unit("{ME}", "{MESSENGER}", All, "Anywhere", "choose 1")'])
+    for i, p in enumerate(people, 1):
+        for k, z in enumerate(homes, 1):
+            spot = f"{z['id']} birth {(i - 1) % len(z['births']) + 1}"
+            add(p, [bring(ME, MESSENGER, f"choose {k}"), var("line", "Exactly", 0)],
+                [put("line", "Set To", z["line"]), put("age", "Set To", 0),
+                 make(ME, CELL, 1, spot), ore("Set To", cell["start_food"]), f'Center View("{spot}")',
+                 f'Move Unit("{ME}", "{MESSENGER}", All, "Anywhere", "messenger {i}")',
+                 say(theme["picked"], zone=theme["zone_names"][z["id"]],
+                     line=names[lines[z["line"] - 1]["stages"][0]["id"]])], keep=False)
+    add(people, [var("line", "At least", 1)], [put("age", "Add", 1)])
+    for when, key in ((4, "how_eat"), (12, "how_clone"), (22, "danger"), (34, "how_line")):
+        add(people, [var("line", "At least", 1), var("age", "At least", when * LOOPS), var("grown", "Exactly", 0)],
+            [say(theme[key])], keep=False)
+
+    # 먹기: 야생의 죽음 수와 내 킬 점수를 함께 보고 누가 무엇을 잡았는지 안다. 점수가 큰 것부터 본다
+    meals = {plankton: (design["plankton"]["food"], None)}
+    for row in design["wild"]:
+        meals[unit[row["form"]]] = (known[row["form"]]["food"], row["form"])
+    score = lambda u: find_unit(stats, u)["destroy_score"]
+    for u, (food, form) in sorted(meals.items(), key=lambda kv: -score(kv[0])):
+        ate = [f'Deaths("{WILD}", "{u}", At least, 1)', f'Score("{ME}", Kills, At least, {score(u)})']
+        took = [f'Set Deaths("{WILD}", "{u}", Subtract, 1)', f'Set Score("{ME}", Subtract, {score(u)}, Kills)']
+        if food:
+            took += [ore("Add", food), f'Set Score("{ME}", Add, {food}, Custom)']
+        if form:                               # 세포일 때 마지막으로 먹은 것이 갈래를 정한다
+            first = lines[known[form]["line"] - 1]["stages"][0]["id"]
+            add(people, ate + [var("grown", "Exactly", 0)],
+                took + [put("line", "Set To", known[form]["line"]), say(theme["last_meal"], name=names[first], food=food)])
+        add(people, ate, took)
+
+    # 임자를 못 찾은 점수와 죽음 수는 함께 비운다. 섬의 경비를 잡은 점수가 남으면 나중에 남의 먹이를 가로챈다
+    add(people, [var("beat", "Exactly", 1, WILD)], [f'Set Score("{ME}", Set To, 0, Kills)'])
 
     # 복제: 러커로 다 변하면 지우고 세포 둘을 놓는다
-    add(PEOPLE, [bring(ME, SPLIT, "Anywhere", "At least", 1)],
-        [f'Move Location("{ME}", "{SPLIT}", "Anywhere", "birth")',
-         f'Remove Unit At Location("{ME}", "{SPLIT}", 1, "birth")',
-         f'Create Unit("{ME}", "{cell}", 2, "birth")'])
+    add(people, [have(ME, SPLIT)],
+        [follow(SPLIT), gone(SPLIT, 1, "birth"), make(ME, CELL, 2, "birth"), put("births", "Add", 1)])
 
-    # 진화
-    children = {n["id"]: [m for m in tree[1:] if n["id"] in {**m.get("needs", {}), **m.get("needs_two", {})}]
-                for n in tree}
-    top = max(n["stage"] for n in tree)
-    add(PEOPLE, [var("hint", "At least", 1, ME)], [put("hint", "Subtract", 1, ME)])
-    for node in tree[1:]:
-        pad, food = f"pad {node['id']}", node["food"]
-        if "needs_two" in node:
-            pool = list(node["needs_two"].items())
-            ways = [dict(two) for k, a in enumerate(pool) for two in ((a, b) for b in pool[k + 1:])]
-        else:
-            ways = [node["needs"]]
-        name, trait, body = names[node["id"]], fill(theme["traits"][node["id"]], **fixed), unit[node["id"]]
-        gives, limit = node.get("gives", 1), node["limit"]
-        for way in ways:
-            after = [f'Minimap Ping("pad {m["id"]}")' for m in children[node["id"]]]
-            add(PEOPLE, [bring(ME, unit[k], pad, "At least", n) for k, n in way.items()]
-                + [f'Accumulate("{ME}", At least, {food}, ore)',
-                   f'Command("{ME}", "{body}", At most, {limit - gives})'],
-                [f'Remove Unit At Location("{ME}", "{unit[k]}", {n}, "{pad}")' for k, n in way.items()]
-                + [ore("Subtract", food),
-                   f'Create Unit("{ME}", "{body}", {gives}, "{pad}")',
-                   say(theme["evolved"], name=name, trait=trait), put("hint", "Set To", 6 * LOOPS, ME)]
-                + ([put("top", "Set To", 1, ME)] if node["stage"] == top else [])
-                + ([say(theme["next_pads"])] + after if after else []))
-        add(PEOPLE, [bring(ME, "Men", pad, "At least", 1), var("hint", "Exactly", 0, ME),
-                     f'Command("{ME}", "{body}", At least, {limit - gives + 1})'],
-            [say(theme["pad_full"], name=name, limit=limit), put("hint", "Set To", 6 * LOOPS, ME)])
-        add(PEOPLE, [bring(ME, "Men", pad, "At least", 1), var("hint", "Exactly", 0, ME)],
-            [say(theme["pad_hint"], name=name, needs=needs_text(node, theme), food=food, trait=trait),
-             put("hint", "Set To", 6 * LOOPS, ME)])
+    # 정한 만큼 복제하면 세포가 모두 합쳐져 마지막으로 먹은 동물의 새끼가 되고, 건물을 받는다
+    for i, p in enumerate(people, 1):
+        for k, line in enumerate(lines, 1):
+            pup = line["stages"][0]["id"]
+            gifts = ["Protoss Pylon", "Protoss Stargate", FAMILIES[family(stats, known[pup])]]
+            gifts += ["Protoss Fleet Beacon"] if stages > 2 else []
+            gifts += ["Protoss Arbiter Tribunal"] if line.get("fuse") else []
+            add(p, [var("births", "At least", cell["clones"]), var("grown", "Exactly", 0), var("line", "Exactly", k),
+                    have(ME, CELL)],
+                [follow(CELL), gone(CELL), gone(SPLITTING), gone(SPLIT), make(ME, unit[pup], 1, "birth"),
+                 put("grown", "Set To", 1), put("stage 1", "Set To", 1, WILD), put("age", "Set To", 0)]
+                + [f'Give Units to Player("{NURSE}", "{ME}", "{g}", All, "lab {i}")' for g in gifts]
+                + ['Center View("birth")', say(theme["evolved_first"], name=names[pup])], keep=False)
+        add(p, [var("grown", "Exactly", 1), var("age", "At least", 5 * LOOPS)],
+            [say(theme["how_buttons"]), f'Minimap Ping("lab {i}")'], keep=False)
+    add(people, [var("grown", "Exactly", 1), var("age", "At least", 40 * LOOPS)],
+        [say(theme["boss_hint"]), 'Minimap Ping("gate in")'], keep=False)
 
-    # 세포가 하나도 없으면 알에서 하나 나온다
-    none = [f'Command("{ME}", "{u}", Exactly, 0)' for u in (cell, SPLIT, SPLITTING)]
-    for u in (cell, SPLIT, SPLITTING):
-        add(PEOPLE, [f'Command("{ME}", "{u}", At least, 1)'], [put("empty", "Set To", 0, ME)])
-    add(PEOPLE, none + [var("empty", "Exactly", LOOPS, ME)], [say(theme["no_cell"])])
-    add(PEOPLE, none, [put("empty", "Add", 1, ME)])
-    for i, p in enumerate(PEOPLE, 1):
-        add(p, none + [var("empty", "At least", rules["rebirth_seconds"] * LOOPS, ME)],
-            [f'Create Unit("{ME}", "{cell}", 1, "spawn {i}")', put("empty", "Set To", 0, ME),
-             say(theme["rebirth"])])
+    # 버튼으로 나온 유닛이 신호다. 할 일을 찾으면 지우고 하고, 못 찾으면 값을 돌려준다
+    free = var("served", "Exactly", 0)
+    done = put("served", "Set To", 1)
+    for s in range(stages - 1):
+        button = BUTTONS["evolve"][s]
+        for line in lines:
+            a, b = line["stages"][s]["id"], line["stages"][s + 1]["id"]
+            add(people, [free, have(ME, button), have(ME, unit[a])],
+                [follow(unit[a]), gone(unit[a], 1, "birth"), gone(button, 1), make(ME, unit[b], 1, "birth"), done,
+                 put(f"stage {s + 2}", "Set To", 1, WILD), say(theme["evolved"], name=names[b])])
+        add(people, [free, have(ME, button)],
+            [gone(button, 1), ore("Add", prices["evolve"][s]), done, say(theme["no_evolve"])])
+    breed = BUTTONS["breed"][0]
+    for k, line in enumerate(lines, 1):
+        pup = line["stages"][0]["id"]
+        for f in [f for f in known.values() if f["line"] == k]:
+            add(people, [free, have(ME, breed), var("line", "Exactly", k), have(ME, unit[f["id"]])],
+                [follow(unit[f["id"]]), gone(breed, 1), make(ME, unit[pup], 1, "birth"), done,
+                 say(theme["bred"], name=names[pup])])
+    add(people, [free, have(ME, breed)], [gone(breed, 1), ore("Add", prices["breed"]), done])
+    if lines[0].get("fuse"):
+        fuse = BUTTONS["fuse"][0]
+        for k, line in enumerate(lines, 1):
+            hero, needs = line["fuse"]["id"], line["fuse"]["needs"]
+            steps = [(unit[st["id"]], n) for st, n in zip(line["stages"], needs) if n]
+            add(people, [free, have(ME, fuse)] + [have(ME, u, "At least", n) for u, n in steps],
+                [follow(steps[-1][0])] + [gone(u, n) for u, n in steps]
+                + [gone(fuse, 1), make(ME, unit[hero], 1, "birth"), done, say(theme["fused"], name=names[hero])])
+            add(people, [free, have(ME, fuse), var("line", "Exactly", k)],
+                [gone(fuse, 1), ore("Add", prices["fuse"]), done, say(theme["no_fuse"], needs=needs_text(line, theme))])
 
-    # 쫓기던 것을 처음 잡았을 때
-    for h in wild["hunters"]:
-        add(PEOPLE, [f'Kill("{ME}", "{unit[h["id"]]}", At least, 1)'],
-            [say(theme["beaten"], name=names[h["id"]], food=food_of(find_unit(stats, h["unit"])))], keep=False)
+    # 샘과 섬 나들목
+    add(people, [bring(ME, "Men", "gate in")],
+        [f'Move Unit("{ME}", "Men", All, "gate in", "island")', 'Center View("island")'])
+    add(people, [bring(ME, "Men", "island")], [say(theme["gate_in"])], keep=False)
+    add(people, [bring(ME, "Men", "gate out")],
+        [f'Move Unit("{ME}", "Men", All, "gate out", "gate back")', 'Center View("gate back")'])
+    add(people, [bring(ME, "Men", "gate back")], [say(theme["gate_out"])], keep=False)
+    add(people, [bring(ME, "Men", "spring")], [say(theme["spring"])], keep=False)
 
-    # 왕과 승패
-    add(PEOPLE, ["Elapsed Time(At least, 5)", f'Countdown Timer(At most, {rules["warn_clock"]})',
-                 f'Switch("{AWAKE}", not set)'], [say(theme["warn"])], keep=False)
-    add(PEOPLE, [f'Switch("{AWAKE}", set)'],
-        [say(theme["awake"]), 'Minimap Ping("den")'], keep=False)
-    for state, text, end in ((1, theme["win"], "Victory()"), (2, theme["lose"], "Defeat()")):
-        add(PEOPLE, [var("state", "Exactly", state)], [say(text)], keep=False)
-        if state == 2:                         # 왜 졌는지 한 줄 더
-            for had, why in ((0, "lose_small"), (1, "lose_big")):
-                add(PEOPLE, [var("state", "Exactly", state), var("top", "Exactly", had, ME)],
-                    [say(theme[why])], keep=False)
-        add(PEOPLE, [var("state", "Exactly", state), var("ending", "At least", ENDING)], [end], keep=False)
+    # 전멸과 부활. 가진 것이 하나도 없으면 쉬고, 동료의 심부름꾼이 내 자리에 올라오면 돌아온다
+    mine = [CELL, SPLIT, SPLITTING, *unit.values()]
+    add(people, ["Always()"], [put("alive", "Set To", 0)])
+    for u in mine:
+        add(people, [have(ME, u)], [put("alive", "Set To", 1), put("empty", "Set To", 0)])
+    add(people, [var("line", "At least", 1), var("alive", "Exactly", 0)], [put("empty", "Add", 1)])
+    add(people, [var("empty", "Exactly", LOOPS), var("dead", "Exactly", 0), var("humans", "At least", 2, WILD)],
+        [say(theme["dead"])])
+    add(people, [var("empty", "At least", LOOPS)], [put("dead", "Set To", 1)])
+    add(people, [var("dead", "Exactly", 0)], [put("living", "Set To", 3, WILD)])
+    for j, q in enumerate(people, 1):
+        others = [p for p in people if p != q]
+        if others:
+            add(others, [var("dead", "Exactly", 1, q), var("empty", "Exactly", 2 * LOOPS, q), var("dead", "Exactly", 0)],
+                [say(theme["dead_ask"], seat=j), f'Minimap Ping("revive {j}")'])
+            for p in others:                   # 돈을 내면 심부름꾼은 제자리로 돌아간다. 서 있으면 다음에 저절로 내게 된다
+                add(p, [bring(ME, MESSENGER, f"revive {j}"), var("dead", "Exactly", 1, q),
+                        var("back", "Exactly", 0, q), f'Accumulate("{ME}", At least, {prices["revive"]}, ore)'],
+                    [ore("Subtract", prices["revive"]), put("back", "Set To", 1, q),
+                     f'Move Unit("{ME}", "{MESSENGER}", All, "revive {j}", "messenger {people.index(p) + 1}")'])
+        spot = f"{homes[0]['id']} birth {(j - 1) % len(homes[0]['births']) + 1}"
+        fresh = [put("back", "Set To", 0), put("dead", "Set To", 0), put("empty", "Set To", 0),
+                 f'Center View("{spot}")', say(theme["revived"])]
+        add(q, [var("back", "Exactly", 1), var("grown", "Exactly", 0)],
+            [make(ME, CELL, 1, spot), ore("Add", cell["start_food"])] + fresh)
+        for k, line in enumerate(lines, 1):
+            add(q, [var("back", "Exactly", 1), var("grown", "Exactly", 1), var("line", "Exactly", k)],
+                [make(ME, unit[line["stages"][0]["id"]], 1, spot)] + fresh)
+
+    # 승패
+    for state, text, end in ((1, theme["win"], "Victory()"), (2, theme["lost"], "Defeat()")):
+        add(people, [var("state", "Exactly", state, WILD)], [say(text)], keep=False)
+        add(people, [var("state", "Exactly", state, WILD), var("ending", "At least", ENDING, WILD)], [end], keep=False)
 
     # 여기부터 P8. 사람 차례가 모두 돈 다음에 돈다
-    now = lambda k: var("beat", "Exactly", k)
-    flyers = {h["id"] for h in wild["hunters"] if find_unit(stats, h["unit"])["flyer"]}
-    start = [f'Set Alliance Status("{NURSE}", Enemy)', f'Set Countdown Timer(Set To, {rules["wake_clock"]})',
-             "Leaderboard Computer Players(disable)", f'Leader Board Points("{esc(theme["board"])}", Custom)']
-    for g in wild["prey"]:
-        start += [f'Create Unit("{WILD}", "{unit[g["id"]]}", 1, "{g["id"]} {k}")'
-                  for k in range(1, len(g["spots"]) + 1)]
-    add(WILD, ["Always()"], start, keep=False)
-    add(WILD, ["Always()"], [put("beat", "Add", 1)])
-    add(WILD, [var("beat", "At least", BEAT)], [put("beat", "Set To", 0)])
-
-    for g in [*wild["prey"], *wild["hunters"]]:
-        gid, u = g["id"], unit[g["id"]]
-        stops = g.get("spots") or [g["route"][0]]
-        if "route" in g:                       # 포식자는 시작하고 조금 뒤에 처음 나온다
-            add(WILD, [f'Elapsed Time(At least, {scmap.game_ticks(g.get("first", 15))})'],
-                [put(f"{gid} clock", "Set To", round(g["every"] * LOOPS))], keep=False)
-        add(WILD, ["Always()"], [put(f"{gid} clock", "Add", 1)])
-        for n in range(1, SEATS + 1):
-            wait = max(1, round(g["every"] * LOOPS * g["count"][0] / g["count"][n - 1]))
-            add(WILD, [var("humans", "Exactly", n), var(f"{gid} clock", "At least", wait),
-                       f'Command("{WILD}", "{u}", At most, {g["count"][n - 1] - 1})'],
-                [put(f"{gid} clock", "Set To", 0), put(f"{gid} go", "Set To", 1)])
-        for k in range(1, len(stops) + 1):
-            last = k == len(stops)
-            conds = [var(f"{gid} go", "Exactly", 1)]
-            acts = [f'Create Unit("{WILD}", "{u}", 1, "{gid} {k}")', put(f"{gid} go", "Set To", 0)]
-            if len(stops) > 1:
-                conds.append(var(f"{gid} spot", "Exactly", k - 1))
-                acts.append(put(f"{gid} spot", "Set To", 0 if last else k))
-            add(WILD, conds, acts)
-        if "route" in g:
-            if u in REAVERS:
-                add(WILD, [now(1)], [f'Modify Unit Hanger Count("{WILD}", "{u}", 5, 0, "Anywhere")'])
-            size = len(g["route"])
-            for k in range(1, size + 1):
-                here, there = f"{gid} {k}", f"{gid} {k % size + 1}"
-                add(WILD, [now(0), bring(WILD, u, here, "At least", 1)], [order(u, here, there, "attack")])
-
-    # 수풀: 작은 것만 들어 있으면 포식자가 물러난다. 숨어서 쏘는 것을 막으려고 물러날 때 상처가 낫는다
-    for b, spot in enumerate(BUSHES, 1):
-        safe = f"bush {b}"
-        add(WILD, ["Always()"], [put(safe, "Set To", 0)])
-        for what in [unit[n["id"]] for n in small_forms(tree)] + [SPLITTING]:
-            add(WILD, [now(2), bring(folk, what, f"bush {b} in", "At least", 1)], [put(safe, "Set To", 1)])
-        for node in tree:
-            if node not in small_forms(tree):
-                add(WILD, [var(safe, "Exactly", 1), bring(folk, unit[node["id"]], f"bush {b} out", "At least", 1)],
-                    [put(safe, "Set To", 0)])
-        for h in wild["hunters"]:
-            stop = min(range(len(h["route"])), key=lambda k: retreat_cost(h["route"][k], spot))
-            u = unit[h["id"]]
-            add(WILD, [var(safe, "Exactly", 1), bring(WILD, u, f"bush {b} out", "At least", 1)],
-                [f'Modify Unit Hit Points("{WILD}", "{u}", 100, 0, "bush {b} out")',
-                 order(u, f"bush {b} out", f"{h['id']} {stop + 1}", "move")])
-
-    # 왕: 자는 동안 아무도 없으면 상처가 낫고, 시계가 0 이 되면 알로 간다
-    asleep, awake = f'Switch("{AWAKE}", not set)', f'Switch("{AWAKE}", set)'
-    add(WILD, ["Always()"], [put("poked", "Set To", 0)])
-    for node in tree:
-        add(WILD, [asleep, bring(folk, unit[node["id"]], "den", "At least", 1)], [put("poked", "Set To", 1)])
-    for n in range(1, SEATS + 1):
-        add(WILD, [asleep, now(3), var("poked", "Exactly", 0), var("humans", "Exactly", n)],
-            [f'Modify Unit Hit Points("{WILD}", "{king}", {boss["percent"][n - 1]}, 0, "Anywhere")'])
-    add(WILD, ["Elapsed Time(At least, 5)", "Countdown Timer(Exactly, 0)", asleep],
-        [f'Set Switch("{AWAKE}", set)',
-         f'Set Invincibility("{NURSE}", "{NEST_UNIT}", "Anywhere", disable)',
-         order(king, "Anywhere", "king 1", "attack")], keep=False)
-    for k in range(1, len(boss["route"])):
-        add(WILD, [awake, now(4), bring(WILD, king, f"king {k}", "At least", 1)],
-            [order(king, f"king {k}", f"king {k + 1}", "attack")])
-    add(WILD, [var("state", "Exactly", 0), f'Deaths("{WILD}", "{king}", At least, 1)'],
-        [put("state", "Set To", 1)])
-    add(WILD, [var("state", "Exactly", 0), "Elapsed Time(At least, 5)",
-               f'Command("{NURSE}", "{NEST_UNIT}", Exactly, 0)'], [put("state", "Set To", 2)])
-    add(WILD, [var("state", "At least", 1)], [put("ending", "Add", 1)])
+    out += wild_triggers(design, stats, slots, people, folk)
     return scmap.TRIGGER_SEP.join(out + scmap.hyper_triggers(WILD))
 
 
-def retreat_cost(point, bush) -> float:
-    """물러날 길목. 수풀 바깥 칸을 벗어나는 것 가운데 가장 가까운 곳."""
-    d = max(abs(point[0] - bush[0]), abs(point[1] - bush[1]))
-    return d if d > OUTER / 2 + 2 else 999 - d
+def wild_triggers(design, stats, slots, people, folk) -> list[str]:
+    theme, known, seats = design["theme"], forms(design), design["seats"]
+    unit = {k: body(stats, f) for k, f in known.items()}
+    king, plankton = body(stats, design["boss"]), body(stats, design["plankton"])
+    out: list[str] = []
+    add = lambda *a, **k: out.append(trig(*a, **k))
+    var = lambda name, how, n: f'Deaths("{WILD}", "{slots[name]}", {how}, {n})'
+    put = lambda name, how, n: f'Set Deaths("{WILD}", "{slots[name]}", {how}, {n})'
+    count = lambda who, what, how, n, where="Anywhere": f'Bring("{who}", "{what}", "{where}", {how}, {n})'
+    roam = lambda zone: f'Run AI Script At Location("JYDg", "{zone}")'
+
+    add(WILD, ["Always()"], [f'Set Alliance Status("{NURSE}", Enemy)', "Leaderboard Computer Players(disable)",
+                             f'Leader Board Points("{esc(theme["board"])}", Custom)'], keep=False)
+    add(WILD, ["Always()"], [put("beat", "Add", 1)])
+    add(WILD, [var("beat", "At least", BEAT)], [put("beat", "Set To", 0)])
+    add(WILD, [var("beat", "Exactly", 0)], [f'Modify Unit Hit Points("{folk}", "Men", 100, 0, "spring")'])
+    prey = dict.fromkeys([plankton, *(unit[r["form"]] for r in design["wild"])])
+    add(WILD, [var("beat", "Exactly", 1)], [f'Set Deaths("{WILD}", "{u}", Set To, 0)' for u in prey])
+    add(WILD, ["Always()"], [put("roam", "Add", 1)])          # 가끔 다시 돌아다니게 한다
+    for k, z in enumerate(design["zones"], 1):
+        add(WILD, [var("roam", "Exactly", k * LOOPS)], [roam(z["id"])])
+    add(WILD, [var("roam", "At least", 30 * LOOPS)], [put("roam", "Set To", 0)])
+    for n in range(1, seats + 1):
+        add(WILD, [var("humans", "Exactly", n), "Elapsed Time(At least, 3)"],
+            [f'Modify Unit Hit Points("{WILD}", "{king}", {design["boss"]["percent"][n - 1]}, 0, "Anywhere")'],
+            keep=False)
+
+    # 물에 떠다니는 먹이. 자리를 돌아가며 채운다
+    p = design["plankton"]
+    fill_up(add, var, put, "plankton", plankton, [f"plankton {k}" for k in range(1, len(p["spots"]) + 1)],
+            p["count"], p["every"], [], len(p["spots"]))
+    # 야생 동물. 굴 한쪽에 사람이 있으면 다른 굴에서 나온다
+    for row in design["wild"]:
+        rid, u, zone = wild_id(row), unit[row["form"]], row["zone"]
+        when, gate = row.get("from", "start"), []
+        if when != "start":
+            gate = [var(f"stage {when['stage']}", "At least", 1)] if "stage" in when else \
+                [f"Elapsed Time(At least, {scmap.game_ticks(when['seconds'])})"]
+            if row.get("say"):
+                add(people, [g.replace(ME, WILD) for g in gate], [
+                    f'Display Text Message(Always Display, "{esc(fill(theme["events"][row["say"]], **text_values(design)))}")',
+                    f'Minimap Ping("{zone} den 1")'], keep=False)
+        if row.get("yields"):                  # 누가 그 동물이 되면 야생에서는 더 안 나온다
+            gate.append(count(folk, u, "Exactly", 0))
+        for n in range(1, seats + 1):
+            if not row["count"][n - 1]:
+                continue
+            wait = max(1, round(row["every"] * LOOPS))
+            total = sum(r["count"][n - 1] for r in design["wild"] if r["form"] == row["form"])
+            here = [var("humans", "Exactly", n), count(WILD, u, "At most", row["count"][n - 1] - 1, zone),
+                    f'Command("{WILD}", "{u}", At most, {total - 1})',   # 구역 밖으로 끌려 나간 것도 센다
+                    var(f"{rid} clock", "At least", wait)]
+            for den, empty in ((1, "Exactly"), (2, "At least")):
+                add(WILD, here + gate + [count(folk, "Men", empty, 0 if den == 1 else 1, f"{zone} den 1")],
+                    [f'Create Unit("{WILD}", "{u}", 1, "{zone} den {den}")', put(f"{rid} clock", "Set To", 0),
+                     roam(zone)])
+        add(WILD, ["Always()"], [put(f"{rid} clock", "Add", 1)])
+        if when == "start":                    # 시작할 때는 기다리지 않고 채운다
+            add(WILD, ["Elapsed Time(At most, 12)"], [put(f"{rid} clock", "Set To", round(row["every"] * LOOPS))])
+
+    add(WILD, [var("state", "Exactly", 0), f'Deaths("{WILD}", "{king}", At least, 1)'], [put("state", "Set To", 1)])
+    add(WILD, [var("state", "Exactly", 0), var("living", "Exactly", 0), "Elapsed Time(At least, 5)"],
+        [put("state", "Set To", 2)])
+    add(WILD, ["Always()"], [put("living", "Subtract", 1)])
+    add(WILD, [var("state", "At least", 1)], [put("ending", "Add", 1)])
+    return out
 
 
-def briefing(rules: dict, tree: list, theme: dict) -> str:
-    who = 'Briefing("All players"){\n'
-    body = [f'\tShow Portrait("{CELL}", 0);\n']
+def fill_up(add, var, put, gid, u, stops, counts, every, gate, burst) -> None:
+    """정한 수까지 자리를 돌아가며 하나씩 채운다."""
+    add(WILD, ["Always()"], [put(f"{gid} clock", "Add", 1)])
+    add(WILD, ["Elapsed Time(At most, 6)"], [put(f"{gid} clock", "Set To", round(every * LOOPS))])
+    for n, most in enumerate(counts, 1):
+        wait = max(1, round(every * LOOPS * counts[0] / most))
+        add(WILD, [var("humans", "Exactly", n), var(f"{gid} clock", "At least", wait),
+                   f'Command("{WILD}", "{u}", At most, {most - 1})', *gate],
+            [put(f"{gid} clock", "Set To", 0), put(f"{gid} go", "Set To", 1)])
+    for k, stop in enumerate(stops):
+        add(WILD, [var(f"{gid} go", "Exactly", 1), var(f"{gid} spot", "Exactly", k)],
+            [f'Create Unit("{WILD}", "{u}", 1, "{stop}")', put(f"{gid} go", "Set To", 0),
+             put(f"{gid} spot", "Set To", (k + 1) % len(stops))])
+
+
+def needs_text(line: dict, theme: dict) -> str:
+    names = theme["names"]
+    return theme["need_join"].join(fill(theme["need_item"], name=names[st["id"]], count=n)
+                                   for st, n in zip(line["stages"], line["fuse"]["needs"]) if n)
+
+
+def briefing(design: dict) -> str:
+    theme = design["theme"]
+    values = text_values(design)
+    who, body_ = 'Briefing("All players"){\n', [f'\tShow Portrait("{CELL}", 0);\n']
     for line in theme["briefing"]:
-        line = fill(line, **fixed_values(rules, tree, theme))
+        line = fill(line, **values)
         ms = 2500 + 90 * len(line)
-        body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
-    goal = esc(fill(theme["objectives"], **fixed_values(rules, tree, theme)))
-    return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body) + "}"])
+        body_.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
+    goal = esc(fill(theme["objectives"], **values))
+    return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body_) + "}"])
 
 
 # --- 조립 ---
 
-def set_damage(cli, damage: dict[int, int]) -> None:
-    """UNIx 의 무기 피해를 적는다. CLI 에 이 명령이 없어 CHK 를 고친다."""
+def set_damage(cli, damage: dict[int, tuple[int, int]]) -> None:
+    """UNIx 의 무기 피해와 업그레이드마다 오르는 피해를 적는다. CLI 에 이 명령이 없어 CHK 를 고친다."""
     chk, packed = cli.path + ".chk", cli.path + ".dmg.scx"
     try:
         cli.run("chk", cli.path, chk)
@@ -516,9 +708,10 @@ def set_damage(cli, damage: dict[int, int]) -> None:
         at = 0
         while raw[at:at + 4] != b"UNIx":
             at += 8 + struct.unpack_from("<I", raw, at + 4)[0]
-        base = at + 8 + 228 * 16              # 유닛 228 종의 능력치 다음이 무기 피해다
-        for weapon, amount in damage.items():
+        base = at + 8 + 228 * 16              # 유닛 228 종의 능력치 다음이 무기 피해, 그다음이 오르는 피해다
+        for weapon, (amount, bonus) in damage.items():
             struct.pack_into("<H", raw, base + 2 * weapon, amount)
+            struct.pack_into("<H", raw, base + 260 + 2 * weapon, bonus)
         with open(chk, "wb") as f:
             f.write(raw)
         cli.run("roundtrip", chk, packed)
@@ -529,127 +722,160 @@ def set_damage(cli, damage: dict[int, int]) -> None:
                 os.unlink(path)
 
 
-def set_units(cli, tree, wild, rules, theme, stats) -> None:
-    names, damage = theme["names"], {}
+def set_units(cli, design: dict, stats: dict) -> None:
+    names, cell, prices, damage = design["theme"]["names"], design["cell"], design["prices"], {}
 
-    def put(row, name, hp, shields=0, armor=0, minerals=0, seconds=1):
+    def put(unit, name, hp, armor=0, minerals=0, seconds=1, build=False, weapon=None):
+        row = find_unit(stats, unit)
         cli.edit("unitdef", "set", cli.path, str(row["id"]), "--default", "off", "--hp", str(hp),
-                 "--shields", str(shields), "--armor", str(armor), "--minerals", str(minerals), "--gas", "0",
-                 "--build-time", str(max(1, round(seconds * 15))), "--buildable",
-                 "all" if row["name"] == SPLIT else "none", "--uses-default", "none", "--name", name)
+                 "--shields", "0", "--armor", str(armor), "--minerals", str(minerals), "--gas", "0",
+                 "--build-time", str(max(1, round(seconds * 15))), "--buildable", "all" if build else "none",
+                 "--uses-default", "none", "--name", name)
+        for kind in ("ground", "air") if weapon else ():
+            gun = gun_of(stats, row, kind)
+            if gun is not None:
+                damage[gun] = weapon
 
-    for rid, spec in roles(tree, wild).items():
-        row = find_unit(stats, spec["unit"])
-        put(row, names[rid], spec["hp"], spec.get("shields", 0), spec.get("armor", 0))
-        if "damage" in spec:
-            for kind in ("ground", "air"):
-                gun = gun_of(stats, row, kind)
-                if gun is not None:
-                    damage[gun] = spec["damage"]
-    put(stats[SPLIT], names["split"], 125, minerals=rules["clone_food"], seconds=rules["clone_seconds"])
-    put(stats["Lurker Egg"], names["splitting"], 60)
-    put(stats[NEST_UNIT], names["nest"], rules["nest_hp"])
-    put(stats[EYE_UNIT], names["eye"], 200)
-    for u, key in ((PAD_UNIT, "pad"), (BUSH_UNIT, "bush")):
-        cli.edit("unitdef", "set", cli.path, str(stats[u]["id"]), "--name", names[key])
+    def beast(spec, key):
+        put(spec["unit"], names[key], spec["hp"], spec.get("armor", 0),
+            weapon=(spec["damage"], spec.get("bonus", 0)) if "damage" in spec else None)
+
+    beast({**cell, "unit": CELL}, "cell")
+    put(SPLIT, names["split"], 125, minerals=cell["clone_food"], seconds=cell["clone_seconds"], build=True)
+    put("Lurker Egg", names["splitting"], 200, 10)
+    for fid, spec in forms(design).items():
+        beast(spec, fid)
+    beast(design["plankton"], "plankton")
+    beast(design["boss"], "boss")
+    if design["boss"].get("guards"):
+        beast(design["boss"]["guards"], "guard")
+    for k, unit in enumerate(BUTTONS["evolve"]):
+        used = k < stage_count(design) - 1
+        put(unit, names.get(f"evolve{k + 1}", "-") if used else names["evolve1"], 100,
+            minerals=prices["evolve"][k] if used else 0, build=used)
+    put(BUTTONS["breed"][0], names["breed"], 100, minerals=prices["breed"], build=True)
+    fuse = bool(design["lines"][0].get("fuse"))
+    put(BUTTONS["fuse"][0], names["fuse"] if fuse else names["breed"], 100, minerals=prices.get("fuse", 0), build=fuse)
+    for unit in (LARVA, EYE, "Protoss Interceptor", "Zerg Drone", "Zerg Zergling", "Zerg Scourge", "Zerg Queen",
+                 "Zerg Mutalisk", "Zerg Defiler", "Zerg Ultralisk", "Zerg Infested Terran"):
+        row = stats.get(unit)                  # 하이브의 애벌레와 캐리어에서 버튼이 안 뜨게 한다
+        if row and body(stats, {"unit": unit}) not in {body(stats, f) for f in forms(design).values()}:
+            cli.edit("unitdef", "set", cli.path, str(row["id"]), "--buildable", "none", "--uses-default", "none")
+    for unit, key in ((MESSENGER, "messenger"), (HIVE, "hive"), (EYE, "nest"), ("Terran Beacon", "sign"),
+                      ("Protoss Stargate", "hive")):
+        cli.edit("unitdef", "set", cli.path, str(find_unit(stats, unit)["id"]), "--name", names[key])
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     set_damage(cli, damage)
 
 
-def add_locations(cli, tree, wild) -> None:
-    def box(name, spot, w, h=None):
-        x, y, h = spot[0] + .5, spot[1] + .5, h or w
-        edge = lambda v: str(round(min(max(v, 0), terrain.SIZE) * 32))
-        cli.edit("location", "add", cli.path, edge(x - w / 2), edge(y - h / 2), edge(x + w / 2),
-                 edge(y + h / 2), "--name", name)
-
-    for i in range(1, SEATS + 1):
-        box(f"spawn {i}", (SPAWN[0] - 9 + 6 * (i - 1), SPAWN[1]), 3)
-        box(f"eyes {i}", (30 + 12 * (i - 1), 93), 2)
-    box("birth", (SPAWN[0], SPAWN[1] - 3), 2)          # 러커가 생긴 곳으로 옮겨 다닌다
-    for node in tree[1:]:
-        box(f"pad {node['id']}", node["pad"], 5, 4)
-    for g in [*wild["prey"], *wild["hunters"]]:
-        for k, spot in enumerate(g.get("spots") or g["route"], 1):
-            box(f"{g['id']} {k}", spot, 3 if "spots" in g else 5)
-    for b, spot in enumerate(BUSHES, 1):
-        box(f"bush {b} in", spot, INNER)
-        box(f"bush {b} out", spot, OUTER)
-    box("den", wild["boss"]["den"], 20, 16)
-    for k, spot in enumerate(wild["boss"]["route"], 1):
-        box(f"king {k}", spot, 5)
+def used_upgrades(design: dict, stats: dict) -> set[int]:
+    return {u for f in forms(design).values() for u in family(stats, f)}
 
 
-def place_units(cli, tree, wild, stats) -> None:
-    def fixed(unit, spot, owner):
-        cli.place(find_unit(stats, unit)["name"], *spot, owner=owner, check=False)
+def native_techs(design: dict, stats: dict) -> set[int]:
+    """진화 모습이 연구 없이 쓰는 기술 가운데 막지 않는 것."""
+    units = {find_unit(stats, f["unit"])["name"] for f in forms(design).values()}
+    return {t for u in units for t in NATIVE_TECH.get(u, ())} - BLOCKED_TECH
+
+
+def set_progress(cli, design: dict, stats: dict) -> None:
+    prices, used, opened = design["prices"], used_upgrades(design, stats), native_techs(design, stats) | {LURKER_TECH}
+    for up in range(61):
+        if up in used:
+            top = START_LEVEL + prices["upgrade_levels"]
+            cli.edit("upgrade", "set", cli.path, str(up), "--default-costs", "off", "--minerals", str(prices["upgrade"]),
+                     "--mineral-factor", str(prices["upgrade_step"]), "--gas", "0", "--gas-factor", "0", "--time", "15",
+                     "--time-factor", "0", "--start-level", str(START_LEVEL), "--max-level", str(top))
+            for p in (7, 8):                   # 야생은 업그레이드하지 않는다
+                cli.edit("upgrade", "set", cli.path, str(up), "--start-level", "0", "--max-level", "0",
+                         "--player", str(p))
+        else:
+            cli.edit("upgrade", "set", cli.path, str(up), "--start-level", "0", "--max-level", "0")
+    for tech in range(44):
+        state = "all" if tech in opened else "none"
+        cli.edit("tech", "set", cli.path, str(tech), "--available", state, "--researched", state,
+                 "--uses-default", "none")
+
+
+def lab_units(design: dict, stats: dict) -> list[tuple[str, int, int, bool]]:
+    """건물 터 하나에 놓는 것: (건물, x, y, 처음부터 사람 것인가)."""
+    want = {"Protoss Stargate", *(FAMILIES[family(stats, f)] for f in forms(design).values())}
+    want |= {"Protoss Fleet Beacon"} if stage_count(design) > 2 else set()
+    want |= {"Protoss Arbiter Tribunal"} if design["lines"][0].get("fuse") else set()
+    out = [("Protoss Pylon", x, y, False) for x, y in LAB_PYLONS]
+    return out + [(u, *LAB_PLAN[u], False) for u in LAB_PLAN if u in want] + [("Zerg Hive", *LAB_PLAN["Zerg Hive"], True)]
+
+
+def boxes(design: dict) -> list[tuple[str, float, float, float, float]]:
+    """로케이션 전부: (이름, 가운데 x, y, 가로, 세로). 타일 단위다."""
+    back, out = design["backstage"], []
+    put = lambda name, spot, w, h=None: out.append((name, spot[0], spot[1], w, h or w))
+    for z in design["zones"]:
+        x, y, w, h = z["box"]
+        put(z["id"], (x + w / 2, y + h / 2), w, h)
+        for k, spot in enumerate(z["dens"], 1):
+            put(f"{z['id']} den {k}", spot, 7)
+        for k, spot in enumerate(z.get("births", []), 1):
+            put(f"{z['id']} birth {k}", spot, 3)
+    for k, spot in enumerate(design["plankton"]["spots"], 1):
+        put(f"plankton {k}", spot, 3)
+    for key, name, size in (("choices", "choose", 3), ("messengers", "messenger", 2), ("revives", "revive", 3)):
+        for k, spot in enumerate(back[key], 1):
+            put(f"{name} {k}", spot, size)
+    for k, (x, y) in enumerate(back["labs"], 1):
+        put(f"lab {k}", (x + LAB[0] / 2, y + LAB[1] / 2), *LAB)
+    put("nest", back["nest"], 4)
+    put("birth", design["zones"][0]["dens"][0], 2)            # 진화하는 곳으로 옮겨 다닌다
+    gate = design["gate"]
+    for key, name in (("in", "gate in"), ("arrive", "island"), ("out", "gate out"), ("back", "gate back")):
+        put(name, gate[key], 3)
+    put("spring", design["spring"], 6)
+    return out
+
+
+def add_locations(cli, design: dict) -> None:
+    w_, h_ = cli.info()["width"], cli.info()["height"]
+    for name, x, y, w, h in boxes(design):
+        edge = lambda v, top: str(round(min(max(v, 0), top) * 32))
+        cli.edit("location", "add", cli.path, edge(x + .5 - w / 2, w_), edge(y + .5 - h / 2, h_),
+                 edge(x + .5 + w / 2, w_), edge(y + .5 + h / 2, h_), "--name", name)
+
+
+def place_units(cli, design: dict, land, stats: dict) -> None:
+    seats, back = design["seats"], design["backstage"]
+    place = lambda unit, spot, owner: cli.place(find_unit(stats, unit)["name"], *spot, owner=owner, check=False)
+
+    def building(unit, x, y, owner):
+        row = find_unit(stats, unit)
+        px, py = x * 32 + row["place_w"] // 2, y * 32 + row["place_h"] // 2
+        if cli.nearest_legal(row["name"], px // 32, py // 32, *land.SIZE) != (px // 32, py // 32):
+            cli.stamp_footprint(row["name"], px // 32, py // 32)     # 물가나 바닥 이음매에 걸리면 바닥을 고른다
+        cli.place(row["name"], px // 32, py // 32, owner=owner, sub_x=px % 32, sub_y=py % 32, check=False)
 
     for i in range(1, 9):
-        fixed("Start Location", (SPAWN[0] - 9 + 6 * ((i - 1) % 4), SPAWN[1]), i)
-    fixed(NEST_UNIT, NEST, 7)
-    fixed(wild["boss"]["unit"], wild["boss"]["den"], 8)
-    for node in tree[1:]:
-        x, y = node["pad"]
-        fixed(PAD_UNIT, (x, y), 12)
-        fixed(node["unit"], (x + 4, y), 12)     # 여기서 무엇이 되는지 보여 주는 전시
-    for spot in BUSHES:
-        fixed(BUSH_UNIT, spot, 12)
+        place("Start Location", back["start"], i)
+    for i in range(1, seats + 1):
+        place(MESSENGER, (back["start"][0] - seats // 2 + i, back["start"][1] + 1), i)
+        for k in range(2):
+            place(EYE, (back["nest"][0] + k, back["nest"][1]), i)
+        for unit, x, y, own in lab_units(design, stats):
+            lab = back["labs"][i - 1]
+            building(unit, lab[0] + x, lab[1] + y, i if own else 7)
+    for spot in (*back["choices"], *back["revives"], design["gate"]["in"], design["gate"]["out"]):
+        place("Terran Beacon", spot, 12)
+    place("Terran Flag Beacon", design["spring"], 12)
+    for k, z in enumerate(births(design)):     # 고르는 발판 옆에 무엇이 되는지 세워 둔다
+        x, y = back["choices"][k]
+        place(design["lines"][z["line"] - 1]["stages"][0]["unit"], (x, y - 3), 12)
+    place(design["boss"]["unit"], design["boss"]["at"], 8)
+    for spot in design["boss"].get("guards", {}).get("at", []):
+        name = find_unit(stats, design["boss"]["guards"]["unit"])["name"]
+        if cli.nearest_legal(name, *spot, *land.SIZE) != tuple(spot):
+            cli.stamp_footprint(name, *spot)
+        place(name, spot, 8)
     for row in cli.units():
-        if row["owner"] in (7, 12) and row["type"] not in (stats["Start Location"]["id"],):
+        if row["type"] != stats["Start Location"]["id"] and row["owner"] != 8:
             cli.edit("unit", "set", cli.path, str(row["index"]), "--invincible", "on")
-
-
-def decorate(cli, tree) -> int:
-    """걷기를 막지 않는 풀과 돌을 흩는다. 물가와 수풀에는 촘촘히 놓는다.
-
-    하나씩 놓으면 맵을 수백 번 열고 닫으므로 자리를 모두 정한 뒤 한 번에 붙인다.
-    """
-    size, rng = terrain.SIZE, random.Random(11)
-    safe, kind_of = scmap.doodad_walk_table(terrain.TILESET), scmap.group_terrain_name(terrain.TILESET)
-    rows = cli.tiles(0, 0, size, size)
-    kind = [[kind_of.get(t >> 4) for t in row] for row in rows]
-    pool: dict[str, list[dict]] = {}
-    for d in cli.doodad_catalogue():
-        info = safe.get(d["id"], {})
-        if info.get("walk") and info.get("tiles") and d["w"] * d["h"] <= 12:
-            pool.setdefault(d["kind"], []).append(d)
-    clear = [(NEST[0] - 4, NEST[1] - 3, 8, 6)] + [(n["pad"][0] - 3, n["pad"][1] - 2, 9, 5) for n in tree[1:]]
-    clear += [(x - 2, y - 1, 4, 3) for x, y in BUSHES]
-    used = {(x + i, y + j) for x, y, w, h in clear for i in range(w) for j in range(h)}
-
-    def density(x, y):
-        if any(max(abs(x - a), abs(y - b)) <= 5 for a, b in BUSHES):
-            return .5
-        shore = any(not terrain.land(min(max(x + i, 0), size - 1), min(max(y + j, 0), size - 1))
-                    for i, j in ((4, 0), (-4, 0), (0, 4), (0, -4)))
-        return .13 if shore else .09 if y < 34 else .05
-
-    lines = []
-    for y in range(2, size - 5):
-        for x in range(2, size - 5):
-            choices = pool.get(kind[y][x])
-            if not choices or rng.random() > density(x, y):
-                continue
-            d = rng.choice(choices)
-            cells = [(x + i, y + j) for i in range(d["w"]) for j in range(d["h"])]
-            if any(c in used or kind[c[1]][c[0]] != d["kind"] for c in cells):
-                continue
-            used.update(cells)
-            ax, ay = scmap.doodad_anchor(x, y, d["w"], d["h"])
-            lines.append((ax, ay, d["id"], d["w"], d["h"]))
-    path = cli.path + ".objects"
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(f"splash-objects 1\n{size} {size}\n")
-            for ax, ay, n, w, h in lines:
-                f.write(f"doodad {ax * 32 + 16 * (w % 2)} {ay * 32 + 16 * (h % 2)} {n} 0 1\n")
-        cli.edit("object", "paste", cli.path, "0", "0", path, "--install", cli.install)
-        cli.edit("doodad", "to-terrain", cli.path, "--install", cli.install)
-    finally:
-        if os.path.exists(path):
-            os.unlink(path)
-    cli._tile_grid = None
-    return len(lines)
 
 
 def add_extras(cli, extras: dict, stats: dict) -> None:
@@ -661,46 +887,49 @@ def add_extras(cli, extras: dict, stats: dict) -> None:
         cli.place(find_unit(stats, u["unit"])["name"], *u["at"], owner=u.get("owner", 12), check=False)
 
 
-def extra_triggers(paths: list[str], tree, wild, theme, stats) -> list[str]:
-    """{people}, {wild}, {unit:id}, {name:id} 를 지금 구성에 맞게 바꿔 넣는다."""
-    every, out = roles(tree, wild), []
+def extra_triggers(paths: list[str], design: dict, stats: dict) -> list[str]:
+    """{people}, {wild}, {unit:id}, {name:id} 를 지금 설계에 맞게 바꿔 넣는다."""
+    known, out = {**forms(design), "boss": design["boss"], "plankton": design["plankton"]}, []
+    people = ",".join(f'"Player {i}"' for i in range(1, design["seats"] + 1))
     for path in paths:
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        text = text.replace("{people}", ",".join(f'"{p}"' for p in PEOPLE)).replace("{wild}", f'"{WILD}"')
-        text = re.sub(r"\{unit:(\w+)\}", lambda m: trigger_name(find_unit(stats, every[m[1]]["unit"])["name"]), text)
-        text = re.sub(r"\{name:(\w+)\}", lambda m: theme["names"][m[1]], text)
+        text = text.replace("{people}", people).replace("{wild}", f'"{WILD}"')
+        text = re.sub(r"\{unit:(\w+)\}", lambda m: body(stats, known[m[1]]), text)
+        text = re.sub(r"\{name:(\w+)\}", lambda m: design["theme"]["names"][m[1]], text)
         out.append(text.strip())
     return out
 
 
-def build(out: str, tree: list, wild: dict, rules: dict, theme: dict, stats: dict,
-          more_triggers=(), more_objects=()) -> Slots:
-    tree = give_pads(tree)
-    check(tree, wild, rules, theme, stats)
+def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), more_objects=(), play: bool = True) -> Slots:
+    """설계를 검사하고 맵을 만든다. 하나라도 어긋나면 맵을 내보내지 않는다."""
+    import quality
+    check_design(design, stats)
+    land = load_land(design, where)
+    quality.check_ground(design, land)
+    if play:
+        quality.check_play(design, land, stats)
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
-    tmp, slots = out + ".part.scx", Slots()
+    tmp, slots, theme, seats = out + ".part.scx", Slots(), design["theme"], design["seats"]
     try:
-        cli = scmap.new_map(tmp, terrain.SIZE, terrain.SIZE, terrain.TILESET, terrain="Water", melee=False)
-        terrain.paint(cli)
-        decorate(cli, tree)
-        cli.set_map_name(theme["title"], fill(theme["description"], **fixed_values(rules, tree, theme)))
-        scmap.setup_usemap_players(cli, SEATS, [7, 8], "zerg", "zerg")
-        for force, key in ((1, "people"), (2, "computers")):
+        cli = scmap.new_map(tmp, *land.SIZE, land.TILESET, terrain=land.VOID, melee=False)
+        terrain.paint(cli, land)
+        terrain.decorate(cli, land, [b[1:] for b in boxes(design) if not any(b[0] == z["id"] for z in design["zones"])])
+        cli.set_map_name(theme["title"], fill(theme["description"], **text_values(design)))
+        scmap.setup_usemap_players(cli, seats, [7, 8], "zerg", "zerg")
+        for force, key in ((1, "people"), (2, "wild")):
             cli.edit("force", "set", tmp, str(force), "--name", theme["forces"][key])
-        add_locations(cli, tree, wild)
-        set_units(cli, tree, wild, rules, theme, stats)
-        for tech in range(44):
-            state = "all" if tech == LURKER_TECH else "none"
-            cli.edit("tech", "set", tmp, str(tech), "--available", state, "--researched", state,
-                     "--uses-default", "none")
-        place_units(cli, tree, wild, stats)
+        add_locations(cli, design)
+        set_units(cli, design, stats)
+        set_progress(cli, design, stats)
+        place_units(cli, design, land, stats)
         for path in more_objects:
             add_extras(cli, load_json(path), stats)
-        text = triggers(tree, wild, rules, theme, stats, slots)
-        cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, tree, wild, theme, stats)]))
-        cli.apply_briefing(briefing(rules, tree, theme))
+        text = triggers(design, stats, slots)
+        cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, design, stats)]))
+        cli.apply_briefing(briefing(design))
+        quality.check_walk(cli, design, land)
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
@@ -708,60 +937,57 @@ def build(out: str, tree: list, wild: dict, rules: dict, theme: dict, stats: dic
     return slots
 
 
-def add_forms(tree: list, rows: list) -> list:
-    """진화 나무에 갈래를 더한다. 이미 있는 id 면 적은 칸만 바꾼다."""
-    tree = copy.deepcopy(tree)
-    for row in rows:
-        old = next((n for n in tree if n["id"] == row["id"]), None)
-        if old:
-            old.update(copy.deepcopy(row))
-        else:
-            tree.append(copy.deepcopy(row))
-    return tree
-
-
-def apply_units(tree: list, wild: dict, pairs: list[str]) -> tuple[list, dict]:
+def apply_units(design: dict, pairs: list[str]) -> dict:
     """--unit 역할=유닛. 능력치는 그 역할의 값을 이어받는다."""
-    tree, wild = copy.deepcopy(tree), copy.deepcopy(wild)
-    every = roles(tree, wild)
+    design = copy.deepcopy(design)
+    spots = {s["id"]: s for ln in design["lines"] for s in ln["stages"] + ([ln["fuse"]] if ln.get("fuse") else [])}
+    spots |= {"boss": design["boss"], "plankton": design["plankton"]}
     for pair in pairs:
         role, sep, name = pair.partition("=")
-        if not sep or role not in every:
-            raise ValueError("--unit 은 역할=유닛 꼴입니다. 역할: " + ", ".join(every))
-        every[role]["unit"] = name.strip()
-    return tree, wild
+        if not sep or role not in spots:
+            raise ValueError("--unit 은 역할=유닛 꼴입니다. 역할: " + ", ".join(spots))
+        spots[role]["unit"] = name.strip()
+    return design
+
+
+ASK = """설계가 없어서 만들지 않았습니다. 이 레시피는 뼈대만 있고 맵은 매번 새로 설계합니다.
+NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 설계 파일을 쓰고 --design 으로 주세요.
+  1 컨셉 한 문장과 제목        2 몇 명까지, 맵 크기, 타일셋, 구역 배치 (지형 파일)
+  3 진화 갈래와 유닛           4 구역마다 사는 동물, 나중에 나오는 센 동물
+  5 값과 체력, 보스            6 화면에 나오는 글 전부
+examples/ 의 설계는 보고 배우는 것입니다. 베껴서 조금 고치지 마세요."""
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("out", help="만들 맵 (.scx)")
-    ap.add_argument("--tree", help="진화 나무 파일 (기본 data/tree.json)")
-    ap.add_argument("--add-form", action="append", default=[], metavar="파일",
-                    help="진화 나무에 더하거나 바꿀 줄만 적은 파일 (예 examples/crab.json)")
-    ap.add_argument("--creatures", help="먹이와 포식자 파일 (기본 data/creatures.json)")
-    ap.add_argument("--rules", help="바꿀 규칙 수치만 적은 파일")
-    ap.add_argument("--theme", help="바꿀 글만 적은 파일")
+    ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
+    ap.add_argument("--design", help="설계 파일 (.json). 없으면 무엇을 정해야 하는지 알려 준다")
+    ap.add_argument("--patch", action="append", default=[], metavar="파일", help="설계에 덮어쓸 칸만 적은 파일")
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛")
-    ap.add_argument("--wake", type=int, help="늪의 왕이 깨어나는 시계 값 (화면에 보이는 초)")
-    ap.add_argument("--boss-hp", type=int, metavar="퍼센트", help="왕 체력을 기본의 몇 %%로 할지")
     ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일")
     ap.add_argument("--extra-objects", action="append", default=[], metavar="파일")
+    ap.add_argument("--check", action="store_true", help="맵은 만들지 않고 설계만 검사한다")
     args = ap.parse_args(argv)
+    if not args.design:
+        print(ASK, file=sys.stderr)
+        return 2
     try:
-        tree = load_json(args.tree) if args.tree else data("tree.json")
-        for path in args.add_form:
-            tree = add_forms(tree, load_json(path))
-        wild = load_json(args.creatures) if args.creatures else data("creatures.json")
-        rules = merge(data("rules.json"), load_json(args.rules) if args.rules else {})
-        theme = merge(data("theme.json"), load_json(args.theme) if args.theme else {})
-        if args.wake is not None:
-            rules["wake_clock"] = args.wake
-        if args.boss_hp is not None:
-            wild["boss"]["hp"] = max(1, wild["boss"]["hp"] * args.boss_hp // 100)
-        tree, wild = apply_units(tree, wild, args.unit)
-        build(args.out, tree, wild, rules, theme, unit_stats(), args.extra_triggers, args.extra_objects)
+        design, where = load_json(args.design), os.path.dirname(os.path.abspath(args.design))
+        for path in args.patch:
+            design = merge(design, load_json(path))
+        design, stats = apply_units(design, args.unit), unit_stats()
+        if args.check or not args.out:
+            import quality
+            check_design(design, stats)
+            land = load_land(design, where)
+            quality.check_ground(design, land)
+            for line in quality.check_play(design, land, stats):
+                print(line)
+            print("설계 검사를 통과했습니다")
+            return 0
+        build(args.out, design, where, stats, args.extra_triggers, args.extra_objects)
     except (ValueError, KeyError, OSError, CliError) as e:
-        print(f"실패: {e}", file=sys.stderr)
+        print(f"실패: {e if not isinstance(e, KeyError) else f'설계에 없는 칸 {e}'}", file=sys.stderr)
         return 1
     print(f"만들었습니다: {args.out}")
     return 0

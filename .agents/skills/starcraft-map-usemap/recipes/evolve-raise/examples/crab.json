@@ -1,5 +1,0 @@
-[
-  {"id": "crab", "unit": "Protoss Zealot", "stage": 3, "gives": 1, "limit": 2, "needs": {"lizard": 2, "spider": 1},
-   "food": 35, "hp": 500, "shields": 0, "armor": 4, "damage": 24},
-  {"id": "mammoth", "needs_two": {"wolf": 3, "rhino": 1, "venom": 1, "jelly": 1, "crab": 1}}
-]
