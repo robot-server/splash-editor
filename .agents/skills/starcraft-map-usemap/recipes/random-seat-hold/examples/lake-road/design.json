@@ -73,7 +73,7 @@
   {"hall": 1, "waves": [["hydra", 24, 3], ["ling", 12, 3]], "gap": 2, "answer": ["gun", "gun", "gun", "siege"], "tip": "히드라는 멀리서 쏩니다. 불꽃 부대로는 못 막습니다."},
   {"hall": 1, "waves": [["ultra", 7, 2], ["ling", 18, 3]], "gap": 2, "answer": ["gun", "wall", "wall", "siege"], "tip": "울트라가 앞장섭니다. 앞자리가 버텨 줘야 합니다."},
   {"hall": 2, "waves": [["ling", 34, 9]], "gap": 1.8, "answer": ["phoenix", "phoenix", "phoenix", "spike"]},
-  {"hall": 2, "waves": [["ling", 22, 5], ["bat", 13, 5]], "gap": 2, "answer": ["phoenix", "phoenix", "spike", "spike"], "tip": "파이어뱃은 붙으면 아픕니다. 멀리서 잡으세요."},
+  {"hall": 2, "waves": [["ling", 22, 5], ["bat", 13, 5]], "gap": 2, "answer": ["phoenix", "phoenix", "spike", "spike"], "tip": "파이어뱃이 섞여 옵니다. 앞에서 오래 버티는 부대가 좋습니다."},
   {"hall": 2, "waves": [["hydra", 20, 5], ["ling", 18, 4]], "gap": 2, "answer": ["ray", "ray", "ray", "phoenix"], "tip": "이번에는 히드라가 앞에 옵니다. 붙는 부대는 다가가다 녹습니다."},
   {"hall": 2, "waves": [["ling", 20, 4], ["ultra", 12, 2]], "gap": 2, "answer": ["ray", "cannon", "phoenix", "phoenix"]},
   {
