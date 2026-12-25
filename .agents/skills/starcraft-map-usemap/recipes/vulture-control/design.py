@@ -26,11 +26,21 @@ PLACEHOLDERS = {"stages", "players", "reward"}
 
 
 class Rejected(ValueError):
-    """품질 기준에 못 미치는 설계. 까닭을 한 줄에 하나씩 담는다."""
+    """품질 기준에 못 미치는 설계. {고칠 칸: 까닭들} 을 받아 칸별로 묶어 보여 준다."""
 
-    def __init__(self, why: list[str]):
-        super().__init__("이 설계로는 맵을 만들지 않습니다.\n" + "\n".join("- " + w for w in why))
+    def __init__(self, why: dict[str, list[str]]):
+        super().__init__("이 설계로는 맵을 만들지 않습니다." + "".join(
+            f"\n[{part}]" + "".join("\n- " + w for w in rows) for part, rows in why.items() if rows))
         self.why = why
+
+
+# 설계에 적을 수 있는 칸. 모르는 칸을 말없이 버리면 적은 값이 맵에 들어간 줄 안다.
+NEED = ("concept", "dilemmas", "size", "tileset", "players", "reward", "roles", "places", "shops",
+        "terrain", "stages", "text")
+MAY = ("skill", "rim")
+LIMITS = {"hp": (1, 9999), "shields": (0, 9999), "armor": (0, 255)}     # 맵이 담을 수 있는 능력치
+SHAPES = {"rect": ("box",), "oval": ("at", "size"), "poly": ("points",), "line": ("points", "width"),
+          "checker": ("box", "cell")}
 
 
 # --- 읽기 ---
@@ -45,13 +55,11 @@ def load(path: str) -> dict:
 def prepare(design: dict) -> dict:
     """빠진 칸과 원본의 핵심을 벗어난 칸을 알려 주고, 강화 끝을 살 수 있는 만큼으로 정한다."""
     d = copy.deepcopy(design)
-    need = ["concept", "dilemmas", "size", "tileset", "players", "reward", "roles", "places",
-            "shops", "terrain", "stages", "text"]
-    why = [f"설계에 {k} 칸이 없습니다. NOTES 의 '새 맵을 설계하는 순서'를 보세요" for k in need if k not in d]
-    if not why:
-        why = check_core(d)
+    why = [f"설계에 {k} 칸이 없습니다. NOTES 의 '설계 파일 형식'을 보세요" for k in NEED if k not in d]
+    why += check_shape(d) if not why else []
+    why += check_core(d) if not why else []
     if why:
-        raise Rejected(why)
+        raise Rejected({"설계 파일의 칸": why})
     # 마지막 단계 보상은 쓸 데가 없다. 살 수 있는 만큼이 곧 강화의 끝이다.
     top = d["reward"] * (len(d["stages"]) - 1) // PRICE
     d["shop"] = {"attack": top, "armor": top}
@@ -60,12 +68,46 @@ def prepare(design: dict) -> dict:
     return d
 
 
+def check_shape(d: dict) -> list[str]:
+    """빠졌거나 모르는 칸. 단계와 경기장의 칸은 check_core 가 까닭과 함께 본다."""
+    out = []
+
+    def keys(where, row, need, may=()):
+        for k in need:
+            if k not in row:
+                out.append(f"{where} 에 {k} 칸이 없습니다")
+        for k in row:
+            if k not in need and k not in may:
+                out.append(f"{where} 의 {k} 는 모르는 칸입니다. 쓸 수 있는 칸: {', '.join((*need, *may))}")
+
+    for role, spec in d["roles"].items():
+        keys(f"roles.{role}", spec, ("unit",), ("stats",))
+        keys(f"roles.{role}.stats", spec.get("stats", {}), (), tuple(LIMITS))
+        for k, v in spec.get("stats", {}).items():
+            low, high = LIMITS.get(k, (0, 0))
+            if k in LIMITS and (type(v) is not int or not low <= v <= high):
+                out.append(f"roles.{role}.stats.{k} 는 {low}~{high} 사이 정수입니다(지금 {v})")
+    keys("shops", d["shops"], ("at", "size", "attack", "facility", "speed"))
+    if isinstance(d["terrain"], list):
+        for i, op in enumerate(d["terrain"], 1):
+            if op.get("draw") not in SHAPES:
+                out.append(f"terrain {i}번째: draw 는 {', '.join(SHAPES)} 가운데 하나입니다")
+            else:
+                keys(f"terrain {i}번째({op['draw']})", op, ("draw", *SHAPES[op["draw"]], "with"), ("mirror",))
+    for n, stage in enumerate(d["stages"], 1):
+        for foe in stage.get("foes") or [{}]:
+            out += [f"{n}단계 foes 에 {k} 칸이 없습니다" for k in ("role", "count") if k not in foe]
+    return out
+
+
 def check_core(d: dict) -> list[str]:
     """배운 맵의 핵심을 벗어난 칸. 이 골격에는 그것을 돌리는 트리거가 없다."""
     gone = {"retries": "전멸하면 그 자리에서 집니다. 재도전은 없습니다",
             "prep_seconds": "깨면 바로 다음 적이 나옵니다. 강화는 적이 걸어오는 동안 합니다",
             "upgrades": "강화는 셋 다 미네랄 1이고 값이 오르지 않습니다. 보상(reward)만 정하세요"}
     out = [f"{k} 칸은 쓰지 않습니다. {why}" for k, why in gone.items() if k in d]
+    out += [f"{k} 는 모르는 칸입니다. 쓸 수 있는 칸은 NOTES 의 '설계 파일 형식'에 있습니다"
+            for k in d if k not in (*NEED, *MAY, *gone) and k not in ("shop", "lab") and k[0] != "_"]
     if set(d["places"]) != set(PLACES):
         out.append("places 는 start 와 foe 둘입니다. 경기장 하나의 양 끝에서 마주 보고 싸웁니다")
     for n, stage in enumerate(d["stages"], 1):
@@ -108,10 +150,8 @@ def _inside(op: dict):
                     return True
             return False
         return line
-    if kind == "checker":                       # 경기장 밖을 꾸미는 바둑판 무늬
-        (x, y, w, h), n = op["box"], op["cell"]
-        return lambda px, py: x <= px < x + w and y <= py < y + h and (px - x) // n % 2 == (py - y) // n % 2
-    raise Rejected([f"terrain: 모르는 그림입니다: {kind} (rect, oval, poly, line, checker)"])
+    (x, y, w, h), n = op["box"], op["cell"]     # checker: 경기장 밖을 꾸미는 바둑판 무늬
+    return lambda px, py: x <= px < x + w and y <= py < y + h and (px - x) // n % 2 == (py - y) // n % 2
 
 
 def paint(d: dict) -> list[list[str]]:
@@ -128,7 +168,7 @@ def paint(d: dict) -> list[list[str]]:
         ops = []
     for op in ops:
         if op["with"] not in WALK + ("wall",):
-            raise Rejected([f"terrain: 모르는 바닥입니다: {op['with']} (wall, {', '.join(WALK)})"])
+            raise Rejected({"terrain": [f"모르는 바닥입니다: {op['with']} (wall, {', '.join(WALK)})"]})
         test, flip = _inside(op), op.get("mirror", "")
         for y in range(h):
             for x in range(w):

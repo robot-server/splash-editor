@@ -16,8 +16,10 @@ import json
 import random
 import os
 import re
+import struct
 import subprocess
 import sys
+from collections import Counter
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
@@ -63,10 +65,12 @@ def resolve(d: dict, stats: dict) -> dict[str, int]:
     """역할마다 유닛 번호를 찾고, 놀이가 깨지는 유닛을 막는다."""
     by_name = {row["name"]: int(n) for n, row in stats.items()}
     ids: dict[str, int] = {}
+    bad = []
     for role, spec in d["roles"].items():
         name = spec["unit"]
         if name not in by_name:
-            raise ValueError(f"{role}: 모르는 유닛입니다: {name} (splash-cli unit types 참고)")
+            bad.append(f"{role}: 모르는 유닛입니다: {name} (splash-cli unit types 참고)")
+            continue
         uid = by_name[name]
         row, gun = stats[str(uid)], balance.weapon(stats, uid)
         why = None
@@ -89,12 +93,16 @@ def resolve(d: dict, stats: dict) -> dict[str, int]:
         elif name == "Infested Terran":
             why = "한 번 공격하면 사라집니다. 맞고 버티거나 피하는 싸움이 되지 않습니다"
         if why:
-            raise ValueError(f"{role}: {name} 은 쓸 수 없습니다 — {why}")
+            bad.append(f"{role}: {name} 은 쓸 수 없습니다 — {why}")
+            continue
         if uid in ids.values():
             other = next(r for r, i in ids.items() if i == uid)
-            raise ValueError(f"{role} 과 {other} 이 같은 유닛({name})입니다. "
-                             "능력치와 이름이 유닛 종류마다 하나라 나눌 수 없습니다")
+            bad.append(f"{role} 과 {other} 이 같은 유닛({name})입니다. 능력치와 이름이 유닛 종류마다 하나라 "
+                       "마지막에 적은 값만 맵에 남습니다. 한쪽을 다른 유닛으로 바꾸세요")
+            continue
         ids[role] = uid
+    if bad:
+        raise plan.Rejected({"roles": bad})
     return ids
 
 
@@ -310,22 +318,28 @@ def open_upgrades(d: dict, ids: dict, stats: dict) -> dict[int, int]:
 
 
 def inspect(d: dict, stats: dict) -> tuple[dict, list]:
-    """셈하지 않고 알 수 있는 잘못을 모두 찾는다. (유닛 번호, 지형 격자) 를 돌려준다."""
-    why = plan.check_rules(d)
-    if why:
-        raise plan.Rejected(why)
-    ids = {}
+    """셈하지 않고 알 수 있는 잘못을 모두 찾는다. (유닛 번호, 지형 격자) 를 돌려준다.
+
+    한 가지가 틀려도 나머지를 마저 봐서, 고칠 것을 한 번에 다 알려 준다.
+    """
+    why = {"players, reward, stages": plan.check_rules(d)}
+    ids, grid = {}, None
     try:
         ids = resolve(d, stats)
-    except ValueError as e:
-        raise plan.Rejected([str(e)]) from None
-    lab = plan.LABS[balance.weapon(stats, ids["player"])["ground_dmg_upgrade"]]
-    d["lab"] = lab
-    grid = plan.paint(d)
-    why += plan.check_text(d)
-    why += plan.check_terrain(d, grid, lambda x, y, name: scmap.footprint_cells(x, y, *FEET[name]))
-    why += plan.check_fresh(d, os.path.join(HERE, "examples"))
-    if why:
+        if "player" in ids:
+            d["lab"] = plan.LABS[balance.weapon(stats, ids["player"])["ground_dmg_upgrade"]]
+    except plan.Rejected as e:
+        why.update(e.why)
+    if all(v in plan.SIZES for v in d["size"]):
+        try:
+            grid = plan.paint(d)
+            why["terrain, places, shops"] = plan.check_terrain(
+                d, grid, lambda x, y, name: scmap.footprint_cells(x, y, *FEET[name]))
+        except plan.Rejected as e:
+            why.update(e.why)
+    why["text 와 stages 의 title, tip"] = plan.check_text(d)
+    why["예시와 닮은 곳"] = plan.check_fresh(d, os.path.join(HERE, "examples"))
+    if any(why.values()):
         raise plan.Rejected(why)
     return ids, grid
 
@@ -338,6 +352,78 @@ def ring(d: dict, stats: dict, ids: dict, grid) -> balance.Arena:
 def measure(d: dict, stats: dict, ids: dict, grid, seeds: int = 16) -> dict:
     """난이도와 고르는 재미를 모의로 잰다."""
     return balance.survey(ring(d, stats, ids, grid), seeds)
+
+
+# --- 저장한 맵을 다시 읽어 견주기 ---
+
+def chunks(path: str) -> dict[bytes, bytes]:
+    """맵 안의 CHK 를 구역 이름 -> 바이트로. 적을 때 쓴 명령을 거치지 않고 바이트를 본다."""
+    raw = path + ".chk"
+    try:
+        done = subprocess.run([scmap.find_cli(), "chk", path, raw], capture_output=True)
+        if done.returncode:
+            raise CliError(done.stderr.decode("utf-8", "replace").strip())
+        with open(raw, "rb") as f:
+            data = f.read()
+    finally:
+        if os.path.exists(raw):
+            os.unlink(raw)
+    out, i = {}, 0
+    while i + 8 <= len(data):
+        size = struct.unpack_from("<I", data, i + 4)[0]
+        out[data[i:i + 4]] = data[i + 8:i + 8 + size]
+        i += 8 + size
+    return out
+
+
+def differences(path: str, d: dict, stats: dict, ids: dict) -> list[str]:
+    """설계(와 모의가 쓴 값)가 맵에 그대로 들어갔는지. 다른 것을 한 줄씩 적는다."""
+    c, out = chunks(path), []
+    unix, upgrades, tops, trig_ = c[b"UNIx"], c[b"UPGx"], c[b"PUPx"], c[b"TRIG"]
+
+    def same(what, want, got):
+        if want != got:
+            out.append(f"{what}: 설계는 {want}, 맵은 {got}")
+
+    for role, spec in d["roles"].items():
+        uid, row, gun = ids[role], stats[str(ids[role])], balance.weapon(stats, ids[role])
+        want = balance.fighter(stats, uid, spec.get("stats"))
+        if unix[uid]:                           # 기본값을 따르면 게임은 설치본 값을 쓴다
+            got = row["hp"], row["shields"], row["armor"]
+        else:
+            got = (struct.unpack_from("<I", unix, 228 + uid * 4)[0] / 256,
+                   struct.unpack_from("<H", unix, 1140 + uid * 2)[0], unix[1596 + uid])
+            arm = gun["ground_weapon"]
+            same(f"{role} 의 무기 피해와 강화마다 느는 피해", (want["dmg"], gun["ground_bonus"]),
+                 tuple(struct.unpack_from("<H", unix, at + arm * 2)[0] for at in (3648, 3908)))
+        for what, a, b in zip(("hp", "shields", "armor"), (want["hp"], want["sh"], want["armor"]), got):
+            same(f"{role}({spec['unit']}) 의 {what}", a, b)
+    for up, top in open_upgrades(d, ids, stats).items():
+        price = [struct.unpack_from("<H", upgrades, 62 + 122 * k + up * 2)[0] for k in range(6)]
+        same(f"업그레이드 {up} 의 끝 단계", top, tops[24 * 61 + up])
+        same(f"업그레이드 {up} 의 값과 시간", (0, [plan.PRICE, 0, 0, 0, 0, 0]), (upgrades[up], price))
+    made: Counter = Counter()                   # 8번이 만드는 적 (유닛, 수)
+    for at in range(0, len(trig_), 2400):
+        for k in range(64):
+            act = trig_[at + 320 + k * 32:at + 352 + k * 32]
+            if act[26] == 44 and struct.unpack_from("<I", act, 16)[0] == 7:
+                made[struct.unpack_from("<H", act, 24)[0], act[27]] += 1
+    want = Counter((ids[f["role"]], f["count"]) for s in d["stages"] for f in s["foes"])
+    for (uid, count), n in (want - made).items():
+        out.append(f"{stats[str(uid)]['name']} {count}마리를 만드는 트리거가 {n}개 모자랍니다")
+    return out
+
+
+def keep_land(out: str, d: dict) -> str:
+    """거절된 설계의 지형만 담은 맵. 눈으로 보는 데만 쓴다."""
+    path = re.sub(r"\.scx$", "", out, flags=re.I) + "-REJECTED.scx"
+    cli = scmap.new_map(path, *d["size"], d["tileset"], melee=False)
+    lay_terrain(cli, d, plan.paint(d))
+    cli.set_map_name("거절된 설계 (쓰지 마세요)", "지형을 보려고 남긴 맵입니다. 할 수 없습니다.")
+    for owner, name in ((1, "start"), (8, "foe")):
+        x, y = plan.cell(d["places"][name])
+        cli.place("Start Location", x, y, owner=owner, check=False)
+    return path
 
 
 def tiles_to_px(box) -> list[str]:
@@ -419,6 +505,9 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None) -> dict:
         parts = [triggers(d, slots)] + [fill_extra(x, d, slots) for x in extra["triggers"]]
         cli.apply_triggers(scmap.TRIGGER_SEP.join(parts))
         cli.apply_briefing(briefing(d))
+        wrong = differences(tmp, d, stats, ids)
+        if wrong:
+            raise plan.Rejected({"저장한 맵이 설계와 다릅니다": wrong})
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
@@ -435,6 +524,8 @@ def main(argv=None) -> int:
                     help="--check 에서 모의를 빼고 지형·글·숫자만 본다")
     ap.add_argument("--stage", type=int, metavar="번호",
                     help="--check 에서 그 단계 하나만 강화 조합과 사람 수별로 본다")
+    ap.add_argument("--keep-rejected", action="store_true",
+                    help="거절돼도 지형만 담은 맵을 <이름>-REJECTED.scx 로 남긴다. 눈으로 보는 데만 쓴다")
     ap.add_argument("--extra-triggers", action="append", default=[], metavar="파일",
                     help="레시피 트리거 뒤에 붙일 트리거 글. 여러 번 줄 수 있다")
     ap.add_argument("--extra-location", action="append", default=[], metavar="이름=x,y,너비,높이")
@@ -445,6 +536,7 @@ def main(argv=None) -> int:
         return 2
     if bool(args.out) == args.check or ((args.quick or args.stage) and not args.check):
         ap.error("만들 맵이나 --check 가운데 하나를 주세요. --quick 과 --stage 는 --check 와 함께 씁니다")
+    d = None
     try:
         d, stats = plan.load(args.design), unit_stats()
         extra = parse_extra(args.extra_triggers, args.extra_location, args.extra_unit)
@@ -461,13 +553,18 @@ def main(argv=None) -> int:
         print(balance.table(found, d))
         why = balance.problems(found, d)
         if why:
-            raise plan.Rejected(why)
+            raise plan.Rejected({"난이도 (stages 의 count, roles 의 stats)": why})
         print("걸리는 것이 없습니다.")
         if args.out:
             build(args.out, d, stats, extra)
             print(f"만들었습니다: {args.out}\n렌더를 보고 NOTES 의 '눈으로 볼 것'을 확인하세요.")
     except (ValueError, KeyError, OSError, CliError) as e:
         print(f"실패: {e!r}" if isinstance(e, KeyError) else f"실패: {e}", file=sys.stderr)
+        if isinstance(e, plan.Rejected) and args.keep_rejected and args.out and d:
+            try:
+                print(f"지형만 남겼습니다: {keep_land(args.out, d)}", file=sys.stderr)
+            except (ValueError, KeyError, OSError, CliError) as why:
+                print(f"지형도 그릴 수 없어 남기지 못했습니다: {why}", file=sys.stderr)
         return 1
     return 0
 

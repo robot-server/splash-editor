@@ -443,6 +443,7 @@ def survey(arena: Arena, seeds: int = 16) -> dict:
 
 # 받아들이는 폭. 근거는 NOTES 의 "난이도 기준"에 있다.
 HARD, EASY, LAZY, GAP, LONG = .4, .9, .1, .15, 150
+STUCK, SHORT, UNEVEN = .6, 8, 4      # 한 단계의 승률, 가장 짧은 싸움(초), 가운데값의 몇 배까지
 
 
 def problems(found: dict, design: dict) -> list[str]:
@@ -475,7 +476,16 @@ def problems(found: dict, design: dict) -> list[str]:
     if "속업 없이" in c and c["속업 없이"] > c["잘 고름"] - GAP:
         out.append(f"속업이 쓸모없습니다: 안 해도 {c['속업 없이']:.0%} 깹니다. 벌처만큼 빠른 적이 떼로 오는 "
                    "단계를 넣으세요")
+    mid = sorted(r[2] for r in best)[len(best) // 2]
+    if c["잘 고름"] >= HARD and best[worst][0] < STUCK:
+        out.append(f"{name(worst)} 에서만 막힙니다: 잘 골라도 {best[worst][0]:.0%} 입니다. 이 단계의 count 를 하나둘 "
+                   "줄이고, 쉬워진 만큼 다른 단계를 올리세요")
     for n, (p, _, sec, stuck) in enumerate(best):
+        if p and sec < SHORT:
+            out.append(f"{name(n)} 싸움이 평균 {sec:.0f}초 만에 끝납니다. 적 count 나 stats.hp 를 올리세요")
+        if p and LONG >= sec > UNEVEN * mid:
+            out.append(f"{name(n)} 싸움이 {sec:.0f}초로 다른 단계({mid:.0f}초 안팎)보다 훨씬 깁니다. 적 stats.hp 나 "
+                       "stats.armor 를 낮추고, 짧은 단계는 적을 늘리세요")
         if p and sec > LONG:
             out.append(f"{name(n)} 싸움이 평균 {sec:.0f}초로 너무 깁니다. 적 체력이나 방어력을 낮추세요")
         if stuck > .1:

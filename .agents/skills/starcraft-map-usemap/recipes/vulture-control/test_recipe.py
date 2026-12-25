@@ -4,9 +4,9 @@
 진행은 트리거 글을 한 바퀴씩 풀어 보는 작은 해석기로 본다. 게임을 돌리는 것이 아니다.
 """
 import copy
+import json
 import os
 import re
-import struct
 import subprocess
 import sys
 import tempfile
@@ -310,6 +310,30 @@ class Rejects(unittest.TestCase):
         with self.assertRaises(plan.Rejected):
             plan.prepare({"concept": "빈 설계"})
 
+    def test_unknown_and_missing_cells(self):
+        """적은 값이 말없이 버려지거나 덮이지 않는다."""
+        role = lambda name, **kw: (lambda d: d["roles"][name].update(kw))
+        self.assertIn("damage 는 모르는 칸", self.why(role("hydra", stats={"hp": 60, "damage": 30})))
+        self.assertIn("roles.hydra 의 hp", self.why(role("hydra", hp=60)))
+        self.assertIn("사이 정수", self.why(role("hydra", stats={"armor": 300})))
+        self.assertIn("마지막에 적은 값만", self.why(
+            lambda d: d["roles"].update(tough={"unit": "Zerg Hydralisk", "stats": {"hp": 900}})))
+        self.assertIn("speeed 는 모르는", self.why(lambda d: d.update(speeed=1)))
+        self.assertIn("shops 에 facility", self.why(lambda d: d["shops"].pop("facility")))
+        self.assertIn("width 칸이 없습니다", self.why(lambda d: d["terrain"][1].pop("width")))
+        self.assertIn("count 칸이 없습니다", self.why(lambda d: d["stages"][0]["foes"][0].pop("count")))
+
+    def test_every_problem_is_told_at_once(self):
+        def many(d):
+            d["reward"] = 9
+            d["roles"]["hydra"]["unit"] = "없는 유닛"
+            d["text"]["intro"] = ""
+            d["places"]["foe"] = [44, 50, 8, 8]
+        found = self.why(many)
+        for word in ("reward 는", "모르는 유닛", "intro 이 비었습니다", "칸 넘게 띄우세요",
+                     "[roles]", "[terrain, places, shops]"):
+            self.assertIn(word, found)
+
     def test_text(self):
         self.assertIn("비었습니다", self.why(lambda d: d["stages"][2].update(tip=" ")))
         self.assertIn("조사를 둘 다", self.why(lambda d: d["text"].update(intro="마린을(를) 잡으세요")))
@@ -356,6 +380,21 @@ class Balance(unittest.TestCase):
     def test_foes_that_cannot_be_killed(self):
         self.assertIn("너무 어렵습니다", self.judge(lambda d: d["roles"]["boss"].update(
             stats={"hp": 5000, "shields": 0, "armor": 200})))
+
+    def test_one_stage_out_of_step(self):
+        """한 단계에서만 막히거나, 한 단계만 너무 길거나 짧은 것."""
+        good = [(1., 1., 30., 0.)] * len(FIELD["stages"])
+
+        def told(n, row):
+            rows = good[:n] + [row] + good[n + 1:]
+            clear = {"잘 고름": .5, "공업만": 0., "방업만": 0.}
+            return "\n".join(balance.problems({"clear": clear, "stages": {"잘 고름": rows}}, FIELD))
+
+        self.assertEqual(told(4, good[0]), "")
+        self.assertIn("5단계", told(4, (.5, 1., 30., 0.)))
+        self.assertIn("에서만 막힙니다", told(4, (.5, 1., 30., 0.)))
+        self.assertIn("훨씬 깁니다", told(4, (1., 1., 140., 0.)))
+        self.assertIn("만에 끝납니다", told(4, (1., 1., 5., 0.)))
 
     def test_spending(self):
         shop = {"speed": 1, "attack": 3, "armor": 3}
@@ -480,22 +519,55 @@ class Built(unittest.TestCase):
             self.assertEqual(out.count(plan.SHOP), people if each == 3 else 0)
             self.assertEqual(len(set(spots)), len(spots))
 
-    def chunks(self, path):
-        subprocess.run([recipe.scmap.find_cli(), "chk", path, path + ".chk"],
-                       capture_output=True, check=True)
-        with open(path + ".chk", "rb") as f:
-            data = f.read()
-        out, i = {}, 0
-        while i < len(data):
-            n = struct.unpack_from("<I", data, i + 4)[0]
-            out[data[i:i + 4]] = data[i + 8:i + 8 + n]
-            i += 8 + n
-        return out
+    def test_map_holds_the_design(self):
+        """저장한 맵을 다시 읽으면 설계의 값이 그대로 있고, 어긋나면 찾아낸다."""
+        for path, d in self.designs.items():
+            ids = recipe.resolve(d, STATS)
+            self.assertEqual(recipe.differences(path, d, STATS, ids), [])
+        d, ids = copy.deepcopy(FIELD), recipe.resolve(FIELD, STATS)
+        d["roles"]["hydra"]["stats"] = {"hp": 1500, "shields": 1, "armor": 99}
+        d["stages"][0]["foes"][0]["count"] = 29
+        d["shop"]["attack"] = 1
+        found = "\n".join(recipe.differences(self.base, d, STATS, ids))
+        for word in ("의 hp: 설계는 1500", "의 shields", "의 armor", "끝 단계", "29마리"):
+            self.assertIn(word, found)
+
+    def test_wrong_value_stops_the_map(self):
+        """설계와 다른 값이 들어가면 맵을 내보내지 않는다. 이름만 바꾼 유닛의 능력치도 본다."""
+        d, edit = copy.deepcopy(FIELD), recipe.scmap.Cli.edit
+        d["text"]["unit_names"] = {r: "이름" for r in d["roles"]}
+        for spec in d["roles"].values():
+            spec.pop("stats", None)
+        out = os.path.join(self.dir.name, "named.scx")
+        recipe.build(out, copy.deepcopy(d), STATS)
+
+        def twice(cli, *a, **kw):               # 같은 유닛에 나중 값이 덮어쓴 것처럼 만든다
+            got = edit(cli, *a, **kw)
+            if a[1:2] == ("sync-weapons",):
+                edit(cli, "unitdef", "set", cli.path, str(recipe.resolve(d, STATS)["hydra"]), "--hp", "12000")
+            return got
+
+        bad = os.path.join(self.dir.name, "bad.scx")
+        with mock.patch.object(recipe.scmap.Cli, "edit", twice), self.assertRaises(plan.Rejected) as got:
+            recipe.build(bad, copy.deepcopy(d), STATS)
+        self.assertIn("맵은 12000", str(got.exception))
+        self.assertFalse(os.path.exists(bad))
+
+    def test_rejected_land_can_be_kept(self):
+        d = copy.deepcopy(CANYON)
+        d["terrain"].append({"draw": "rect", "box": [20, 47, 56, 2], "with": "wall"})
+        name = os.path.join(self.dir.name, "cut")
+        with open(name + ".json", "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in d.items() if k not in ("shop", "lab", "_path")}, f)
+        with mock.patch("sys.stderr"):
+            self.assertEqual(recipe.main(["--design", name + ".json", name + ".scx", "--keep-rejected"]), 1)
+        self.assertFalse(os.path.exists(name + ".scx"))
+        self.assertTrue(os.path.exists(name + "-REJECTED.scx"))
 
     def test_only_used_buttons_are_open(self):
         """막은 뒤 쓰는 것만 열렸는지. 모든 플레이어가 기본값을 따르는 것까지 본다."""
         for path, count in ((self.base, 3), (self.more, 3), (self.alt, 2)):
-            c, d = self.chunks(path), self.designs[path]
+            c, d = recipe.chunks(path), self.designs[path]
             want = recipe.open_upgrades(d, recipe.resolve(d, STATS), STATS)
             self.assertEqual(len(want), count)
             up = c[b"PUPx"]
