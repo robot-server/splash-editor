@@ -92,6 +92,18 @@ python3 test_recipe.py
   | jungle | High Dirt / Jungle (68), Temple / Jungle (61) |
   | ashworld | High Shale / Lava (51), High Shale / Dirt (43) |
   | installation | Substructure Plating / Floor (50), Plating / Roof (33) |
+- **쓸 수 있는 지형 전부.** 이름으로 짐작하지 말고 여기서 고른다. 8개 타일셋의 바닥 타일을 읽어 쟀다. `void` 칸의 지형만 못 걷고, 나머지는 `floor` 와 `scenery` 에 모두 쓸 수 있다(ice 의 `High Water` 만 `scenery` 전용). 이 맵에는 건물을 짓지 않으니 건물 자리는 따지지 않는다. 굵은 숫자는 그 지형을 **장식으로 그릴 때 길에서 띄울 거리**(가로x세로 타일)다. 이보다 한 칸은 더 멀어야 통과한다. `land` 는 알아서 띄운다. 바닥으로 쓸 때는 거리와 상관없다.
+
+  | 타일셋 | `void` (못 걷는 것) | 걸을 수 있는 것과 장식으로 띄울 거리 |
+  |---|---|---|
+  | badlands | `Water` | Dirt **3x3** / High Dirt, Mud, Grass, Asphalt, Rocky Ground **7x5** / High Grass **11x7** / Structure **13x8** |
+  | space | `Space` | Platform **4x3** / Plating, High Platform, Solar Array, Dark Platform **8x5** / Low Platform, Rusty Pit, Elevated Catwalk **10x6** / High Plating **12x7** |
+  | installation | `Bottomless Pit` | Substructure **5x4** / Floor, Substructure Plating, Substructure Panels **9x6** / Plating, Roof **13x8** |
+  | ashworld | `Magma` | Dirt **5x4** / Lava, High Dirt, Shale, Broken Rock **9x6** / High Lava, High Shale **13x8** |
+  | jungle | `Water` | Dirt **3x3** / High Dirt, Mud, Jungle, Rocky Ground **7x5** / Raised Jungle, High Jungle, Ruins **11x7** / Temple **13x8** / High Ruins, High Raised Jungle **15x9** / High Temple **17x10** |
+  | desert | `Tar` | Dirt **4x4** / High Dirt, Dried Mud, Sand Dunes, Rocky Ground **8x6** / Sandy Sunken Pit, High Sand Dunes, Crags **12x8** / Compound **14x9** / High Crags, High Sandy Sunken Pit **16x10** / High Compound **18x11** |
+  | ice | `Water` | Dirt **6x4** / Snow, Grass, Outpost **10x6** / High Snow, Moguls, Ice, Rocky Snow **14x8** / High Dirt **18x10** / High Grass, High Water **18x12** / High Outpost **18x13** |
+  | twilight | `Water` | Dirt **4x4** / High Dirt, Mud, Crushed Rock, Crevices **8x6** / Sunken Ground, High Crushed Rock, Flagstones **12x8** / Basilica **14x9** / High Sunken Ground **16x9** / High Flagstones **16x10** / High Basilica **18x11** |
 - `scenery`: 소문자마다 지형 이름. 두 종류 이상. 적은 차례로 칠하므로 높은 땅은 낮은 땅 뒤에 적고, 낮은 땅 안쪽에 그린다. 기슭은 저절로 이어지고 잔 장식도 저절로 흩어진다.
 - `Sketch.land` 로 그리면 가장자리가 울퉁불퉁해지고, 길에서 띄울 거리도 알아서 지킨다. 땅은 맵 가장자리에 걸치게 크게 그리고, 그 안쪽에 다른 지형을 하나씩 겹친다.
 - 기슭이 번지는 거리는 지형마다 다르다. 못 걷는 지형에 바로 닿는 땅(대개 Dirt, space 는 Platform, installation 은 Substructure)은 1~4칸, 그 위에 얹는 것은 5~8칸, 한 겹 더 얹는 것은 9~16칸이다. 타일셋 8개의 모든 지형을 칠해서 잰 값이 `shore.json` 에 있다.

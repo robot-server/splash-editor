@@ -332,9 +332,10 @@ class Design:
         if self.raw["void"] not in VOIDS[name]:
             bad(f"void '{self.raw['void']}' 는 걸을 수 있거나 없는 지형입니다. {name} 에서는 {', '.join(VOIDS[name])} 를 쓰세요")
         for key in ("floor", "scenery"):
+            usable = [g for g in grounds if g not in VOIDS[name] and not (key == "floor" and g == "High Water")]
             for c, ground in self.raw[key].items():
-                if ground not in grounds or (key == "floor" and ground in (*VOIDS[name], "High Water")):
-                    bad(f"{key}.{c} 의 '{ground}' 는 쓸 수 없습니다. {name} 의 지형: {', '.join(grounds)}")
+                if ground not in usable:
+                    bad(f"{key}.{c} 의 '{ground}' 는 쓸 수 없습니다. {name} 에서 쓸 수 있는 것: {', '.join(usable)}")
         if self.faults:
             return
         color = scmap._tile_colors(TILESETS.index(name))

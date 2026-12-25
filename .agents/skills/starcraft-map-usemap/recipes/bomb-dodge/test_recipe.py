@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 import course
+import design
 import recipe
 from design import ACTIONS, LOCATIONS, Design, Refused
 from sketch import Sketch, turn
@@ -188,6 +189,21 @@ class Refusing(unittest.TestCase):
 
     def test_unreadable_floor(self):
         self.refused("색이 비슷합니다", floor={"pad": "Dirt", "bomb": "High Dirt"})
+
+    def test_unwalkable_ground(self):
+        """못 걷는 지형을 바닥이나 장식에 적으면 그 칸과 쓸 수 있는 지형을 알려 준다."""
+        self.refused("floor.bomb 의 'Water'", floor={"pad": "Snow", "bomb": "Water"})
+        self.refused("floor.pad 의 'High Water'", floor={"pad": "High Water", "bomb": "Ice"})
+        first = min(CLIMB.raw["scenery"])
+        self.refused(f"scenery.{first} 의 'Water'", scenery={**CLIMB.raw["scenery"], first: "Water"})
+
+    def test_notes_list_every_usable_ground(self):
+        notes = (EXAMPLES.parent / "NOTES.md").read_text(encoding="utf-8")
+        for i, name in enumerate(design.TILESETS):
+            row = next(line for line in notes.splitlines() if line.startswith(f"  | {name} | `{design.VOIDS[name][0]}`"))
+            for ground in recipe.scmap.terrain_types_table(i):
+                if ground not in design.VOIDS[name]:
+                    self.assertRegex(row, rf"(?:[|/,] ){re.escape(ground)}(?:,| \*\*)")
 
     def test_bare_or_leaking_ground(self):
         self.refused("장식 지형이 두 종류", scenery={}, map=[re.sub("[a-z]", " ", row) for row in CLIMB.rows])
