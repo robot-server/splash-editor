@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -21,7 +22,7 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
 import land                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
-from design import KNOW, STEPS, Design, RecipeError, read_json     # noqa: E402
+from design import KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
 from simulate import Ground                                 # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
@@ -187,6 +188,24 @@ def read_back(d, chk):
         raise RecipeError("저장된 맵의 수치가 설계와 다릅니다.\n" + "\n".join("  - " + b for b in bad))
 
 
+def read_clock(d, triggers):
+    """저장된 맵의 트리거 글에서 화면 시계와 안내문의 초를 다시 읽어 견준다. 마법이 이어지는 시간은 시계가 없으니 뺀다."""
+    want = d.rules["draw_time"]
+    clocks = [int(n) for n in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", triggers)]
+    bad = [f"화면 시계가 {n} 에서 시작합니다. rules.draw_time 은 {want} 입니다" for n in sorted(set(clocks) - {0, want})]
+    if clocks.count(want) < len(d.rounds):
+        bad.append(f"화면 시계를 {want} 로 맞추는 라운드가 {clocks.count(want)}개뿐입니다. 라운드는 {len(d.rounds)}개입니다")
+    tips = [plain(d.tip(s)) for s in d.spells]
+    mine = [plain(t) for t in re.findall(r'"([^"]*)"', d.extra_triggers)]      # 더 얹은 트리거의 글은 뽑는 시계와 상관없다
+    for text in dict.fromkeys(re.findall(r'"([^"]*초[^"]*)"', triggers)):
+        said = plain(text)
+        if said in mine or any(t in said for t in tips):
+            continue
+        bad += [f"글은 {n}초인데 화면 시계는 {want} 에서 시작합니다: {said.strip()[:40]}" for n in SECONDS.findall(said) if float(n) != want]
+    if bad:
+        raise RecipeError("저장된 맵의 글과 화면 시계가 어긋납니다.\n" + "\n".join("  - " + b for b in bad))
+
+
 def shown_names(d):
     """맵에 보이는 유닛 이름."""
     t = d.texts
@@ -230,6 +249,7 @@ def build(d, out, check=True, tell=print, draft=False):
         cli.apply_briefing(t.briefing())
         cli.run("chk", work, chk)
         read_back(d, chk)
+        read_clock(d, cli.trigger_text())
         if bad:
             out = os.path.splitext(out)[0] + "-거절됨-쓰지마세요.scx"
             os.replace(work, out)

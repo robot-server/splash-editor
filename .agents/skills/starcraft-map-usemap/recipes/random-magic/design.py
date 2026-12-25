@@ -9,6 +9,7 @@ import re
 HERE = os.path.dirname(os.path.realpath(__file__))
 CLASSES = ("small", "mid", "big", "boss")       # 마법이 적을 가리는 갈래
 SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
+SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*초")    # 글에 적힌 초
 BEACON, PEN_BEACON = "Zerg Beacon", "Terran Beacon"
 TOWER_AT = [("tower", 0, 2), ("Protoss Pylon", 5, 2), (1, 7, 2), (2, 1, 5)]     # 마법 건물 한 채(가로 10, 세로 7칸)의 배치
 STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
@@ -25,6 +26,11 @@ STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.j
 
 class RecipeError(Exception):
     pass
+
+
+def plain(text):
+    """색 코드를 뺀 글. \\x02 35초 처럼 색 코드가 숫자에 붙어 있어도 숫자만 남는다."""
+    return re.sub(r"\\+x[0-9a-fA-F]{2}|\\+n|[\x00-\x1f]", " ", text)
 
 
 def once(pairs):
@@ -127,6 +133,9 @@ class Design:
                       "다른 크기는 여는 판본과 에디터가 갈립니다.")
         if not 1 <= n <= 6:
             self._bad("seats 는 1~6 입니다. 7번과 8번 자리는 컴퓨터가 씁니다.")
+        clock = self.rules["draw_time"]
+        if not isinstance(clock, int) or clock % 10 or not 30 <= clock <= 120:
+            self._bad(f"rules.draw_time 이 {clock} 입니다. 화면 시계에 보이는 숫자이니 30~120 사이의 10의 배수로 적으세요. 1 이 실제 0.67초라 60 이면 40초쯤입니다.")
         if len(self.rounds) < 15:
             self._bad(f"라운드가 {len(self.rounds)}개뿐입니다. 부대를 뽑고 막는 재미가 쌓이고 원본과 비슷한 길이가 되려면 15개 이상 넣으세요.")
         for i, row in enumerate(self.rounds, 1):
@@ -256,6 +265,10 @@ class Design:
             raise RecipeError("글에는 큰따옴표를 쓸 수 없습니다: " + out[:30])
         return out
 
+    def tip(self, spell):
+        """마법 설명 한 줄. 이어지는 시간은 화면 시계가 없으니 실제 초로 적는다."""
+        return self.fill(spell["tip"], last=spell.get("last", 0), delay=spell.get("delay", 0), count=spell.get("summon", {}).get("count", 0))
+
     def _check_texts(self):
         for key, rule in TEXTS.items():
             if key.startswith("_"):
@@ -273,6 +286,10 @@ class Design:
             + [s.get(k, "") for s in self.spells for k in ("name", "tip")] + [s["summon"].get("name", "") for s in self.spells if "summon" in s]
         if not all(n.strip() for n in names) or len(self.texts.get("forces", [])) != 3 or not self.texts.get("briefing"):
             self._bad("이름이나 설명이 빈 항목이 있습니다. 적, 부대, 우리, 마법, 버튼, 마법 건물의 이름과 briefing, forces(3개)를 모두 적어 주세요.")
+        for key, text in self.texts.items():          # 시계 숫자를 손으로 적으면 draw_time 을 고칠 때 어긋난다
+            typed = SECONDS.findall(plain(json.dumps(text, ensure_ascii=False)))
+            if typed:
+                self._bad(f"texts.{key} 에 시간을 숫자로 적었습니다({typed[0]}초). 화면 시계와 어긋나지 않게 {{draw_time}}초 로 적으세요.")
         whole = json.dumps([self.texts, names], ensure_ascii=False)
         bad = re.findall(r".{0,8}(?:을\(를\)|이\(가\)|은\(는\)|와\(과\)|\(으\)로).{0,4}", whole)
         if bad:

@@ -43,7 +43,8 @@
 | `rules.price` | 마법 하나 값(미네랄) | 1 이상 | |
 | `rules.start_minerals`, `rules.round_minerals` | 시작할 때와 라운드마다 받는 미네랄 | 0 이상 | |
 | `rules.free_spell` | 라운드마다 마법 하나를 주는지 | true, false | 뺌(false) |
-| `rules.draw_time`, `.warn`, `.wave_gap`, `.rest`, `.press_time` | 뽑는 시간, 부대를 뽑고 적이 오기까지, 나누어 오는 사이, 막은 뒤 쉬는 시간, 버튼이 눌리는 시간 | 초 | |
+| `rules.draw_time` | 뽑는 시간. **화면 시계에 보이는 숫자**이고 글의 `{draw_time}` 도 같은 숫자다. 1 이 실제 0.67초라 60 이면 40초쯤이다 | 30~120, 10의 배수 | |
+| `rules.warn`, `.wave_gap`, `.rest`, `.press_time` | 부대를 뽑고 적이 오기까지, 나누어 오는 사이, 막은 뒤 쉬는 시간, 버튼이 눌리는 시간 | 실제 초 | |
 | `rules.boss_heads` | 보스 하나를 맡는 사람 수. 4명이고 2면 보스 둘 | 1~6 | |
 | `rules.solo_squads`, `rules.solo_foes` | 혼자일 때 받는 부대 수, 혼자일 때 적 수에 곱하는 배수 | 1~3, 1~2.5 | 뺌(1, 1) |
 | `units.<유닛>` | 부대에 나오는 유닛의 능력치 | `hp` `shields` `armor` `damage` | 뺌(게임 기본값) |

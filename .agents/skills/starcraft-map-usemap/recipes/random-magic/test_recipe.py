@@ -128,6 +128,11 @@ class Refuse(Fixture):
                 read_json(path)
         self.assertIn("두 번", str(e.exception))
 
+    def test_clock(self):
+        """화면 시계가 있는 시간은 글도 시계 숫자로 적는다."""
+        self.refused(lambda d: d["rules"].update(draw_time=52), "draw_time")
+        self.refused(lambda d: d["texts"].update(room=d["texts"]["room"] + "\\x0240초 안에 고르세요"), "texts.room")
+
     def test_every_group_is_told(self):
         def change(d):
             d["foes"]["biter"]["class"], d["texts"]["clear"] = "tiny", ""
@@ -332,6 +337,14 @@ class Files(Fixture):
             out, chk = self.build(d, tmp), os.path.join(tmp, "a.chk")
             scmap.Cli(out).run("chk", out, chk)
             recipe.read_back(d, chk)
+            said = scmap.Cli(out).trigger_text()
+            recipe.read_clock(d, said)
+            clock = d.rules["draw_time"]
+            for old, new in ((f"Timer(Set To, {clock})", "Timer(Set To, 41)"), (f"{clock}초", "41초")):
+                self.assertIn(old, said)
+                with self.assertRaises(RecipeError) as e:
+                    recipe.read_clock(d, said.replace(old, new))
+                self.assertIn("41", str(e.exception))
             d.foes["biter"]["hp"] += 1
             d.foes["brute"]["damage"] += 1
             d.rules["price"] += 1

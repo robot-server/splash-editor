@@ -175,7 +175,7 @@
   "start_minerals": 10,
   "round_minerals": 3,
   "free_spell": true,
-  "draw_time": 40,
+  "draw_time": 60,
   "warn": 3,
   "wave_gap": 9,
   "rest": 3,

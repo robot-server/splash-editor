@@ -249,7 +249,7 @@ class Triggers:
             for me in self.players:
                 self.add(me, [self.eq(ME, flag, 1)], [f'Remove Unit At Location("{SHOW}", "Any unit", All, "{key}{me[-1]}")', self.set_(ME, flag, 2)])
                 for i, s in enumerate(d.spells, 1):
-                    tip = d.fill(s["tip"], last=s.get("last", 0), delay=s.get("delay", 0), count=s.get("summon", {}).get("count", 0))
+                    tip = d.tip(s)
                     self.add(me, [self.eq(ME, flag, 2), self.eq(ME, key, i)],
                              [f'Create Unit("{SHOW}", "{self.sign(s)}", 1, "{key}{me[-1]}")', self.say(key, spell=s["name"], tip=tip),
                               self.set_(ME, flag, 0)])
@@ -297,7 +297,8 @@ class Triggers:
                      [self.set_(foe, "round", i), self.set_(foe, "left", row.get("waves", 1)), self.set_(foe, "phase", DRAW),
                       self.set_(foe, "setup", 1), self.set_(foe, "boss_in", 1), self.set_(foe, "gap", self.ticks(1)),
                       self.set_(foe, "way", row["gate"] if isinstance(row.get("gate"), int) else 0),
-                      f'Set Countdown Timer(Set To, {scmap.game_ticks(r["draw_time"])})'], keep=False)
+                      # 화면 시계에 보이는 숫자 그대로 넣는다. 글의 {draw_time} 도 같은 숫자다
+                      f'Set Countdown Timer(Set To, {r["draw_time"]})'], keep=False)
         setup = self.eq(foe, "setup", 1)
         clocks = [self.set_(p, "t_" + s["id"], 0) for p in everyone for s in d.spells]
         for at in range(0, len(clocks), 60):
