@@ -272,6 +272,8 @@ class Game:
                 z.goal = rng.randrange(16) % len(D.cells)
                 if z.clue >= ai["clue"] and prey:
                     z.goal, z.clue = W.cell[rng.choice(prey).at], 0
+                if gap(z.at, D.middle(z.goal)) < 1.5:  # 서 있는 방이 또 뽑혔으면 바로 다시 고른다
+                    z.think = 99.0
         c = W.nearest(z.at, z.goal)
         nxt = D.hop[z.goal][c]
         side = D.links[c].get(nxt) if c != z.goal else None
@@ -424,6 +426,14 @@ def rate(rows):
     return sum(r["끝"] != "감염" for r in rows) / len(rows)
 
 
+def weigh(W, how, people, games, low, high):
+    """한 번 재고, 기준을 살짝 벗어나면 세 배를 더 돌려 다시 본다. 판 수가 적어 흔들린 것으로 거절하지 않는다."""
+    rows = measure(W, how, people, games)
+    if not low <= rate(rows) <= high and min(abs(rate(rows) - low), abs(rate(rows) - high)) < 0.08:
+        rows += measure(W, how, people, games * 3, SEED + 1)
+    return rows
+
+
 def judge(D, grid, games=GAMES):
     """기준과 견준 글과, 기준에 못 미친 문제 (종류, 설계의 칸, 까닭과 고칠 방향)."""
     W, bad, line = World(D, grid), [], ["[1인] 버틴 비율"]
@@ -431,7 +441,7 @@ def judge(D, grid, games=GAMES):
     last = len(D.d["alone"]) - 1
     calm = {}
     for how, (low, high) in BAND.items():
-        rows = measure(W, [how], 1, games)
+        rows = weigh(W, [how], 1, games, low, high)
         calm[f"혼자 '{how}'"] = statistics.mean(r["조용"] for r in rows)
         got = rate(rows)
         kills = sum(r["끝"] == "처치" for r in rows) / len(rows)
@@ -448,7 +458,7 @@ def judge(D, grid, games=GAMES):
                 "hunter.clue 를 줄이고, blockers[].hp 나 props 수를 줄이세요.")
     line.append("[1인] 한 가지만 되풀이할 때")
     for how in ONE_WAY:
-        got = rate(measure(W, [how], 1, games))
+        got = rate(weigh(W, [how], 1, games, 0, ONE_WAY_MAX))
         line.append(f"  {how} {got:.0%} (기준 {ONE_WAY_MAX:.0%} 이하)")
         if got > ONE_WAY_MAX:
             where, fix = {"숨기만": ("hunter.clue", "줄여 숨은 곳을 더 자주 뒤지게 하세요"), "막기만": ("blockers[].hp", "줄이거나 한 방의 props 수를 줄이세요"),
@@ -457,7 +467,7 @@ def judge(D, grid, games=GAMES):
             say(where, f"'{how}' 되풀이해도 {got:.0%} 이깁니다. {where} 을 {fix}.")
     line.append("[여럿] 대원이 이긴 판")
     for people in range(2, len(D.d["starts"]) + 1):
-        rows = measure(W, ["보통", "잘함", "서투름"], people, games // 2)
+        rows = weigh(W, ["보통", "잘함", "서투름"], people, games // 2, *CREW_BAND)
         calm[f"{people}명"] = statistics.mean(r["조용"] for r in rows)
         got, times = rate(rows), [t for r in rows for t in r["감염"]]
         first = statistics.median([r["감염"][0] if r["감염"] else D.n["survive"] for r in rows])

@@ -16,7 +16,7 @@
     ]
   },
   "rooms": [
-    {"name": "창고", "rects": [[5, 5, 14, 7], [5, 12, 9, 4]]},
+    {"name": "창고", "rects": [[5, 5, 14, 6], [5, 11, 9, 5]]},
     {"name": "회의실", "rects": [[26, 5, 12, 11]]},
     {"name": "발전실", "rects": [[45, 5, 13, 11]], "cut": 3},
     {"name": "중앙 복도", "rects": [[5, 23, 30, 7], [27, 30, 8, 6]]},
@@ -28,7 +28,7 @@
   ],
   "doors": [
     {"a": {"at": [12, 17], "wall": "S"}, "b": {"at": [12, 21], "wall": "N"}},
-    {"a": {"at": [20, 10], "wall": "E"}, "b": {"at": [24, 10], "wall": "W"}},
+    {"a": {"at": [20, 8], "wall": "E"}, "b": {"at": [24, 10], "wall": "W"}},
     {"a": {"at": [39, 10], "wall": "E"}, "b": {"at": [43, 10], "wall": "W"}},
     {"a": {"at": [32, 17], "wall": "S"}, "b": {"at": [32, 21], "wall": "N"}},
     {"a": {"at": [52, 17], "wall": "S"}, "b": {"at": [52, 21], "wall": "N"}},
@@ -52,7 +52,7 @@
   ],
   "runner": {"unit": "Terran Marine", "name": "연구소 경비", "hp": 800, "damage": 90},
   "forms": [
-    {"unit": "Protoss Zealot", "name": "감염자", "catches": 0, "hp": 5000, "damage": 85, "say": ""},
+    {"unit": "Protoss Zealot", "name": "감염자", "catches": 0, "hp": 5000, "damage": 82, "say": ""},
     {
       "unit": "Infested Kerrigan (Infested Terran)",
       "name": "변이한 감염자",
@@ -70,7 +70,7 @@
   "props": [
     {"unit": "Terran Goliath", "at": [13, 15]},
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [11, 23]},
-    {"unit": "Terran Siege Tank (Tank Mode)", "at": [18, 9]},
+    {"unit": "Terran Siege Tank (Tank Mode)", "at": [17, 6]},
     {"unit": "Terran Goliath", "at": [26, 11]},
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [45, 9]},
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [33, 23]},
@@ -93,7 +93,7 @@
     {"at": 0, "form": 0},
     {"at": 235, "form": 1}
   ],
-  "hunter": {"remember": 0.5, "wander": 10, "clue": 7},
+  "hunter": {"remember": 0.5, "wander": 10, "clue": 8},
   "text": {
     "title": "{빨강}지하 연구소 감염 술래잡기",
     "description": "한 명이 감염자로 바뀝니다. 닿으면 나도 감염됩니다. 시간이 끝날 때까지 도망치세요. 1~6인.",

@@ -1,0 +1,15 @@
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
+Conditions:
+	Deaths("Player 8", "{var:phase}", Exactly, 1);
+	Deaths("Current Player", "{var:role}", Exactly, 2);
+	Countdown Timer(At most, {timer:60});
+
+Actions:
+	Minimap Ping("body 1");
+	Minimap Ping("body 2");
+	Minimap Ping("body 3");
+	Minimap Ping("body 4");
+	Minimap Ping("body 5");
+	Minimap Ping("body 6");
+	Display Text Message(Always Display, "\x02\x111분 남았습니다. 미니맵에 사람들이 있는 곳이 찍힙니다.");
+}

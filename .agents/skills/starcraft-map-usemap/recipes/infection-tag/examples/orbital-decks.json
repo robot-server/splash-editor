@@ -1,5 +1,5 @@
 {
-  "concept": "우주에 떠 있는 정거장 갑판 아홉 곳. 가운데 광장을 갑판이 고리처럼 둘러싸고, 맞은편 끝끼리는 순간이동기로 바로 이어진다.",
+  "concept": "우주에 떠 있는 정거장. 가운데 광장을 갑판 여섯 곳이 둘러싸고, 맞은편 갑판끼리는 순간이동기로 바로 이어진다.",
   "size": [96, 64],
   "ground": {
     "tileset": 1,
@@ -8,47 +8,44 @@
     "mat": 4,
     "patches": [
       {"rect": [44, 28, 8, 8], "terrain": 4},
-      {"rect": [66, 5, 10, 3], "terrain": 4},
-      {"rect": [12, 51, 12, 4], "terrain": 4},
-      {"rect": [8, 6, 8, 3], "terrain": 11}
+      {"rect": [20, 7, 14, 3], "terrain": 11},
+      {"rect": [60, 6, 10, 3], "terrain": 4},
+      {"rect": [78, 28, 8, 3], "terrain": 11},
+      {"rect": [18, 54, 14, 3], "terrain": 4}
     ],
     "block": "6000"
   },
   "rooms": [
-    {"name": "중앙 광장", "rects": [[42, 21, 12, 22], [34, 27, 28, 10]]},
-    {"name": "관측 갑판", "rects": [[30, 4, 26, 9]], "cut": 3},
-    {"name": "하역장", "rects": [[38, 50, 23, 9]], "cut": 3, "floor": 4},
-    {"name": "통신실", "rects": [[4, 4, 19, 8], [4, 12, 9, 6]]},
-    {"name": "온실", "rects": [[5, 24, 11, 17], [16, 31, 9, 10]], "floor": 11},
-    {"name": "화물 갑판", "rects": [[5, 48, 23, 11]], "cut": 3},
-    {"name": "정비 갑판", "rects": [[63, 4, 27, 7], [80, 11, 10, 6]]},
-    {"name": "선원 숙소", "rects": [[69, 24, 20, 8], [78, 32, 11, 8]]},
-    {"name": "탈출선 부두", "rects": [[74, 46, 8, 14], [82, 52, 8, 8]], "floor": 11}
+    {"name": "중앙 광장", "rects": [[42, 20, 12, 24], [34, 26, 28, 12]]},
+    {"name": "관측 갑판", "rects": [[14, 4, 28, 10]], "cut": 3},
+    {"name": "정비 갑판", "rects": [[54, 4, 28, 8], [70, 12, 12, 6]]},
+    {"name": "온실", "rects": [[4, 23, 14, 10], [10, 33, 14, 10]], "floor": 11},
+    {"name": "선원 숙소", "rects": [[74, 25, 17, 9], [70, 34, 13, 8]]},
+    {"name": "화물 갑판", "rects": [[11, 50, 30, 10]], "cut": 3},
+    {"name": "탈출선 부두", "rects": [[54, 50, 14, 10], [66, 52, 21, 8]], "floor": 11}
   ],
   "doors": [
-    {"a": {"at": [48, 19], "wall": "N"}, "b": {"at": [40, 14], "wall": "S"}},
-    {"a": {"at": [46, 44], "wall": "S"}, "b": {"at": [56, 48], "wall": "N"}},
-    {"a": {"at": [32, 30], "wall": "W"}, "b": {"at": [26, 37], "wall": "E"}},
-    {"a": {"at": [63, 34], "wall": "E"}, "b": {"at": [67, 27], "wall": "W"}},
-    {"a": {"at": [28, 8], "wall": "W"}, "b": {"at": [24, 6], "wall": "E"}},
-    {"a": {"at": [57, 8], "wall": "E"}, "b": {"at": [61, 8], "wall": "W"}},
-    {"a": {"at": [8, 19], "wall": "S"}, "b": {"at": [12, 22], "wall": "N"}},
-    {"a": {"at": [21, 42], "wall": "S"}, "b": {"at": [14, 46], "wall": "N"}},
-    {"a": {"at": [29, 54], "wall": "E"}, "b": {"at": [36, 53], "wall": "W"}},
-    {"a": {"at": [62, 54], "wall": "E"}, "b": {"at": [72, 56], "wall": "W"}},
-    {"a": {"at": [78, 44], "wall": "N"}, "b": {"at": [83, 41], "wall": "S"}},
-    {"a": {"at": [74, 22], "wall": "N"}, "b": {"at": [85, 18], "wall": "S"}},
-    {"a": {"at": [2, 8], "wall": "W", "say": "순간이동기를 타고 통신실로 왔습니다."}, "b": {"at": [91, 56], "wall": "E", "say": "순간이동기를 타고 탈출선 부두로 왔습니다."}},
-    {"a": {"at": [91, 7], "wall": "E", "say": "순간이동기를 타고 정비 갑판으로 왔습니다."}, "b": {"at": [3, 53], "wall": "W", "say": "순간이동기를 타고 화물 갑판으로 왔습니다."}}
+    {"a": {"at": [44, 18], "wall": "N"}, "b": {"at": [34, 15], "wall": "S"}},
+    {"a": {"at": [51, 18], "wall": "N"}, "b": {"at": [60, 13], "wall": "S"}},
+    {"a": {"at": [32, 32], "wall": "W"}, "b": {"at": [25, 38], "wall": "E"}},
+    {"a": {"at": [63, 32], "wall": "E"}, "b": {"at": [68, 37], "wall": "W"}},
+    {"a": {"at": [45, 45], "wall": "S"}, "b": {"at": [32, 48], "wall": "N"}},
+    {"a": {"at": [51, 45], "wall": "S"}, "b": {"at": [60, 48], "wall": "N"}},
+    {"a": {"at": [12, 8], "wall": "W"}, "b": {"at": [9, 21], "wall": "N"}},
+    {"a": {"at": [43, 8], "wall": "E"}, "b": {"at": [52, 7], "wall": "W"}},
+    {"a": {"at": [16, 44], "wall": "S"}, "b": {"at": [20, 48], "wall": "N"}},
+    {"a": {"at": [76, 43], "wall": "S"}, "b": {"at": [76, 50], "wall": "N"}},
+    {"a": {"at": [2, 28], "wall": "W", "say": "순간이동기를 타고 온실로 왔습니다."}, "b": {"at": [92, 29], "wall": "E", "say": "순간이동기를 타고 선원 숙소로 왔습니다."}},
+    {"a": {"at": [83, 7], "wall": "E", "say": "순간이동기를 타고 정비 갑판으로 왔습니다."}, "b": {"at": [9, 55], "wall": "W", "say": "순간이동기를 타고 화물 갑판으로 왔습니다."}}
   ],
   "starts": [[44, 30], [48, 30], [52, 30], [44, 35], [48, 35], [52, 35]],
-  "nest": [12, 55],
+  "nest": [25, 55],
   "scenery": [
-    {"unit": "Terran Starport", "at": [88, 5], "name": "멈춘 격납기"},
-    {"unit": "Protoss Pylon", "at": [5, 25], "name": "인공 태양"},
-    {"unit": "Terran Comsat Station", "at": [20, 4], "name": "통신 장비"},
-    {"unit": "Terran Supply Depot", "at": [12, 49], "name": "화물 상자"},
-    {"unit": "Protoss Shield Battery", "at": [82, 25], "name": "충전기"}
+    {"unit": "Terran Starport", "at": [79, 5], "name": "멈춘 격납기"},
+    {"unit": "Protoss Pylon", "at": [5, 24], "name": "인공 태양"},
+    {"unit": "Terran Comsat Station", "at": [30, 5], "name": "통신 장비"},
+    {"unit": "Terran Supply Depot", "at": [25, 51], "name": "화물 상자"},
+    {"unit": "Protoss Shield Battery", "at": [90, 26], "name": "충전기"}
   ],
   "runner": {"unit": "Terran Marine", "name": "승무원", "hp": 600, "damage": 70},
   "forms": [
@@ -57,16 +54,16 @@
     {"unit": "Fenix (Zealot)", "name": "완성된 숙주", "catches": 3, "hp": 4600, "damage": 90, "say": "{노랑}셋을 잡아 다 자랐습니다! {기본}이제 승무원보다 훨씬 빠릅니다."}
   ],
   "blockers": [
-    {"unit": "Protoss Dragoon", "name": "멈춘 경비 로봇", "hp": 1900, "armor": 20},
+    {"unit": "Protoss Dragoon", "name": "멈춘 경비 로봇", "hp": 2100, "armor": 20},
     {"unit": "Zerg Ultralisk", "name": "얼어붙은 괴수", "hp": 2500, "armor": 30}
   ],
   "numbers": {"scatter": 20, "survive": 330},
   "alone_upto": 2,
   "alone": [
     {"at": 0, "form": 0},
-    {"at": 230, "form": 1}
+    {"at": 250, "form": 1}
   ],
-  "hunter": {"remember": 1, "wander": 9, "clue": 4},
+  "hunter": {"remember": 1, "wander": 11, "clue": 4},
   "text": {
     "title": "{연두}우주 정거장 기생 술래잡기",
     "description": "승무원 한 명 몸에 기생체가 들어 있습니다. 구조선이 올 때까지 닿지 말고 도망치세요. 1~6인.",
@@ -111,27 +108,25 @@
     "lose": ["sound\\Zerg\\Bldg\\ZNyWht00.wav", 2000]
   },
   "props": [
-    {"unit": "Protoss Dragoon", "at": [49, 21]},
-    {"unit": "Zerg Ultralisk", "at": [39, 12]},
-    {"unit": "Protoss Dragoon", "at": [45, 42]},
-    {"unit": "Protoss Dragoon", "at": [34, 31]},
-    {"unit": "Protoss Dragoon", "at": [23, 38]},
-    {"unit": "Zerg Ultralisk", "at": [61, 33]},
-    {"unit": "Protoss Dragoon", "at": [30, 9]},
-    {"unit": "Protoss Dragoon", "at": [22, 5]},
-    {"unit": "Protoss Dragoon", "at": [55, 5]},
-    {"unit": "Zerg Ultralisk", "at": [9, 17]},
-    {"unit": "Protoss Dragoon", "at": [13, 24]},
-    {"unit": "Protoss Dragoon", "at": [20, 40]},
-    {"unit": "Protoss Dragoon", "at": [27, 55]},
-    {"unit": "Zerg Ultralisk", "at": [39, 52]},
-    {"unit": "Protoss Dragoon", "at": [59, 53]},
-    {"unit": "Protoss Dragoon", "at": [79, 46]},
-    {"unit": "Protoss Dragoon", "at": [82, 39]},
-    {"unit": "Zerg Ultralisk", "at": [73, 24]},
-    {"unit": "Protoss Dragoon", "at": [4, 9]},
-    {"unit": "Protoss Dragoon", "at": [89, 55]},
-    {"unit": "Protoss Dragoon", "at": [89, 6]},
-    {"unit": "Zerg Ultralisk", "at": [5, 54]}
+    {"unit": "Protoss Dragoon", "at": [45, 20]},
+    {"unit": "Zerg Ultralisk", "at": [33, 13]},
+    {"unit": "Protoss Dragoon", "at": [50, 20]},
+    {"unit": "Protoss Dragoon", "at": [34, 33]},
+    {"unit": "Protoss Dragoon", "at": [23, 37]},
+    {"unit": "Zerg Ultralisk", "at": [61, 31]},
+    {"unit": "Protoss Dragoon", "at": [46, 43]},
+    {"unit": "Protoss Dragoon", "at": [31, 50]},
+    {"unit": "Protoss Dragoon", "at": [50, 43]},
+    {"unit": "Zerg Ultralisk", "at": [14, 9]},
+    {"unit": "Protoss Dragoon", "at": [8, 23]},
+    {"unit": "Protoss Dragoon", "at": [41, 7]},
+    {"unit": "Protoss Dragoon", "at": [77, 17]},
+    {"unit": "Zerg Ultralisk", "at": [83, 25]},
+    {"unit": "Protoss Dragoon", "at": [15, 42]},
+    {"unit": "Protoss Dragoon", "at": [77, 41]},
+    {"unit": "Protoss Dragoon", "at": [75, 52]},
+    {"unit": "Protoss Dragoon", "at": [4, 29]},
+    {"unit": "Protoss Dragoon", "at": [90, 28]},
+    {"unit": "Protoss Dragoon", "at": [81, 6]}
   ]
 }

@@ -132,7 +132,7 @@ def shape_problems(data, shape=SHAPE, path=""):
         want, ok = KINDS[shape]
         return [] if ok(data) else [("형식", name, f"{want} 이어야 합니다(지금 {json.dumps(data, ensure_ascii=False)[:40]}).")]
     if isinstance(shape, list):
-        if not isinstance(data, list) or (not data and not name.endswith("patches")):
+        if not isinstance(data, list) or (not data and not name.endswith(("patches", "scenery"))):
             return [("형식", name, "한 줄 이상 있는 목록이어야 합니다.")]
         return [x for i, row in enumerate(data) for x in shape_problems(row, shape[0], f"{path}[{i}]")]
     if not isinstance(data, dict):
@@ -310,7 +310,7 @@ def unit_problems(D):
             for j, b in enumerate(D.blockers):
                 hold = hold_seconds(f, b)
                 if not 1.5 <= hold <= 20:
-                    say(f"blockers[{j}].hp", f"{f['name']} 를 {hold:.1f}초 막습니다. 1.5~20초여야 막을 까닭도 있고 뚫리기도 합니다. "
+                    say(f"blockers[{j}].hp", f"forms[{i}] '{f['name']}' 상대로 {hold:.1f}초 버팁니다. 1.5~20초여야 막을 까닭도 있고 뚫리기도 합니다. "
                         f"blockers[{j}].hp·armor 나 forms[{i}].damage 를 고치세요.")
     return bad
 
@@ -356,6 +356,8 @@ def layout_problems(D):
         for i, (x, y, p, q) in enumerate(room["rects"]):
             if x < 3 or y < 3 or x + p > w - 3 or y + q > h - 3:
                 say(f"rooms[{r}].rects[{i}]", f"'{room['name']}' 이 맵 가장자리에 너무 붙었습니다. 문이 들어갈 세 칸을 비우세요.")
+            if p < 8 or q < 5:
+                say(f"rooms[{r}].rects[{i}]", f"'{room['name']}' 의 네모가 {p}x{q} 입니다. 벽 조각에 먹히지 않게 8x5 이상으로 하세요.")
         if not 0 <= room.get("cut", 0) <= 4:
             say(f"rooms[{r}].cut", "모서리를 깎는 크기는 0~4 입니다.")
     for i, s in enumerate(D.sides):
@@ -478,18 +480,22 @@ def trig(who, conds, acts, keep=True):
 
 
 def tokens(text, D):
-    """더 얹는 트리거 속 이름표를 바꾼다: {unit:runner} {unit:form0} 유닛, {var:phase} 변수 칸, {cycles:5} 5초의 바퀴 수."""
-    units = {"runner": D.runner["unit"], **{f"form{i}": f["unit"] for i, f in enumerate(D.forms)}}
+    """더 얹는 트리거 속 이름표를 바꾼다: {unit:runner} {unit:form0} {unit:blocker0} 유닛, {var:phase} 변수 칸,
+    {cycles:5} 5초의 바퀴 수, {timer:60} 60초의 타이머 숫자."""
+    units = {"runner": D.runner["unit"], **{f"form{i}": f["unit"] for i, f in enumerate(D.forms)},
+             **{f"blocker{i}": b["unit"] for i, b in enumerate(D.blockers)}}
 
     def one(m):
         kind, key = m.groups()
         if kind == "cycles":
             return str(cycles(float(key)))
+        if kind == "timer":
+            return str(timer(float(key)))
         table = units if kind == "unit" else VAR
         if key not in table:
             raise SystemExit(f"더 얹는 트리거에 모르는 이름표가 있습니다: {m.group()}")
         return table[key]
-    return re.sub(r"\{(unit|var|cycles):([^}]*)\}", one, text)
+    return re.sub(r"\{(unit|var|cycles|timer):([^}]*)\}", one, text)
 
 
 def is_(who, var, how, n):
@@ -650,7 +656,7 @@ class Script:
     def notices(self):
         # 갓 뽑히거나 감염된 사람은 fresh 가 남아 있는 동안 남은 대원 수를 듣지 않는다.
         self.add(HUMANS, [is_(ME, "fresh", "At least", 1)], [put(ME, "fresh", "Subtract", 1)])
-        self.add(HUMANS, [self.phase(PLAY), is_(ME, "role", "Exactly", 1)], [self.say("go"), self.play("go")], keep=False)
+        self.add(HUMANS, [self.phase(PLAY), is_(FOE, "draw", "Exactly", 0), is_(ME, "role", "Exactly", 1)], [self.say("go"), self.play("go")], keep=False)
         for n in range(1, len(HUMANS)):
             key, more = ("last_one", {}) if n == 1 else ("left", {"수": n})
             self.add(HUMANS, [self.phase(PLAY), is_(FOE, "people", "At least", 2), is_(FOE, "draw", "Exactly", 0),
@@ -701,7 +707,7 @@ class Script:
         self.add(FOE, [self.phase(PLAY), is_(FOE, "people", "At least", 2)], [put(FOE, "waves", "Set To", 1)], keep=False)
         for k, w in enumerate(waves):
             come = [put(FOE, "waves", "Set To", k + 1), f'Create Unit("{FOE}", "{self.forms[w["form"]]}", 1, "nest")',
-                    put(FOE, f"think{w['form']}", "Set To", cycles(99))]
+                    put(FOE, f"think{w['form']}", "Set To", cycles(99)), put(FOE, "foes", "Set To", 1)]   # 아래에서 다시 세기 전에 또 나오지 않게
             due = [self.phase(PLAY), is_(FOE, "waves", "Exactly", k)]
             self.add(FOE, [*due, is_(FOE, "people", "At most", self.D.d["alone_upto"] if k else 1), f"Elapsed Time(At least, {head + timer(w['at'])})"], come, keep=False)
             if k:                                 # 혼자서 앞의 술래를 쏴 잡았으면 기다리지 않고 다음 술래가 나온다
@@ -754,6 +760,9 @@ class Script:
                 self.add(FOE, [*pick, is_(FOE, v("clue"), "At least", ai["clue"]), is_(FOE, "prey", "Exactly", c + 1)],
                          [put(FOE, v("goal"), "Set To", c + 1), put(FOE, v("clue"), "Set To", 0)])
             self.add(FOE, pick, [put(FOE, v("think"), "Set To", 0)])
+            for c in cells:                       # 서 있는 방이 또 뽑혔으면 다음 바퀴에 바로 다시 고른다
+                self.add(FOE, [*alive, lost, is_(FOE, v("think"), "Exactly", 0), is_(FOE, v("goal"), "Exactly", c + 1),
+                               f'Bring("{FOE}", "{f}", "spot {c}", At least, 1)'], [put(FOE, v("think"), "Set To", cycles(99))])
             # 갈 방이 정해지면 지금 있는 칸마다 다음 문으로 보낸다. 같은 방에서는 대원에게 곧장 간다.
             for t in cells:
                 # 칸이 겹치는 자리에서는 뒤에 적은 명령이 이긴다. 목적지에 가까운 칸을 뒤에 두어야 제자리에 서지 않는다.
@@ -839,7 +848,7 @@ class Builder:
 
             def far(at, step):                     # 가운데에서 그 방향으로 몇 타일까지 걸어가는지
                 n = 0
-                while n < 20 and all(grid[my][mx] for my in range(at[1] * 4 + 1, at[1] * 4 + 3) for mx in range(at[0] * 4 + 1, at[0] * 4 + 3)):
+                while n < 20 and 0 <= at[0] < 64 and 0 <= at[1] < 64 and all(grid[my][mx] for my in range(at[1] * 4 + 1, at[1] * 4 + 3) for mx in range(at[0] * 4 + 1, at[0] * 4 + 3)):
                     at, n = (at[0] + step[0], at[1] + step[1]), n + 1
                 return n - 1
             mid = lambda v: sorted(v)[len(v) // 2]
@@ -1037,13 +1046,22 @@ class Builder:
         for c, got in enumerate(inside):
             if len(got) < 20:
                 say(room(c), f"'{name(c)}' 한가운데 {D.middle(c)} 가 막혔습니다. 네모가 좁거나, 건물(scenery)이나 못 걷는 무늬(patches)가 있습니다.")
+        leaks = []
         for a in range(len(D.cells)):
             for b in range(a):
                 joined, same = D.middle(b) in inside[a], D.room_of[a] == D.room_of[b]
                 if same and not joined:
                     say(room(a), f"'{name(a)}' 의 네모 둘이 이어지지 않습니다. 서로 네 칸 이상 맞닿게 하세요.")
                 if joined and not same:
-                    say(room(a), f"'{name(b)}' 와 사이 벽이 뚫렸습니다. 여섯 칸 이상 떼거나, 방을 끊는 ground.wall 을 고르세요.")
+                    leaks.append((D.room_of[b], D.room_of[a]))
+        if leaks:                                  # 방이 합쳐졌으면 문과 장애물 검사는 뜻이 없다
+            leaks = sorted(set(leaks))
+            names = [r["name"] for r in D.d["rooms"]]
+            shown = ", ".join(f"rooms[{a}] {names[a]}-rooms[{b}] {names[b]}" for a, b in leaks[:4])
+            many = len(leaks) > len(names)
+            say("ground.wall" if many else "rooms[].rects", f"벽이 뚫려 이어진 방이 {len(leaks)}쌍입니다({shown}{' 등' if len(leaks) > 4 else ''}). "
+                + ("이 벽 지형은 방을 끊지 못합니다. NOTES.md '타일셋별 바닥' 에서 다른 짝을 고르세요." if many else "방 사이를 여섯 칸 이상 떼세요."))
+            return bad
         for i, s in enumerate(D.sides):
             here = f"doors[{s['door']}].{s['end']}"
             if s["mouth"] not in inside[s["cell"]]:
@@ -1077,8 +1095,11 @@ class Builder:
         for key, (path, _ms) in self.D.d["sounds"].items():
             if path.lower().startswith("staredit"):
                 bad.append(("소리", f"sounds.{key}", "맵에 따로 넣는 소리입니다. 스타에 원래 있는 sound\\... 경로를 쓰세요."))
-            elif "있음" not in self.c.run("has-asset", self.c.install, path):
-                bad.append(("소리", f"sounds.{key}", f"설치본에 {path} 가 없습니다."))
+            else:
+                try:
+                    self.c.run("has-asset", self.c.install, path)
+                except CliError:                   # 없으면 실패로 끝난다
+                    bad.append(("소리", f"sounds.{key}", f"설치본에 {path} 가 없습니다. splash-cli has-asset 으로 있는 소리를 찾아 적으세요."))
         return bad
 
     def keep(self, out):
@@ -1127,7 +1148,8 @@ class Builder:
         with tempfile.TemporaryDirectory() as tmp:
             chk, new = os.path.join(tmp, "a.chk"), os.path.join(tmp, "a.scx")
             self.c.run("chk", self.c.path, chk)
-            raw = bytearray(open(chk, "rb").read())
+            with open(chk, "rb") as f:
+                raw = bytearray(f.read())
             pos = 0
             while pos + 8 <= len(raw):
                 size = struct.unpack_from("<i", raw, pos + 4)[0]
@@ -1147,7 +1169,8 @@ class Builder:
         with tempfile.TemporaryDirectory() as tmp:
             chk = os.path.join(tmp, "a.chk")
             self.c.run("chk", self.c.path, chk)
-            raw = open(chk, "rb").read()
+            with open(chk, "rb") as f:
+                raw = f.read()
         part, pos = {}, 0
         while pos + 8 <= len(raw):
             size = struct.unpack_from("<i", raw, pos + 4)[0]
