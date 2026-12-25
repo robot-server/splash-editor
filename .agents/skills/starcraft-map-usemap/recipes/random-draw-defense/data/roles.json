@@ -1,0 +1,24 @@
+{
+  "commander": {"unit": "Terran Civilian"},
+  "defenders": {
+    "t1a": {"unit": "Terran Marine",                    "tier": 1, "power": 12.7, "refund": 4},
+    "t1b": {"unit": "Zerg Hydralisk",                   "tier": 1, "power": 11.9, "refund": 4},
+    "t1c": {"unit": "Terran Vulture",                   "tier": 1, "power": 9.3, "refund": 4},
+    "t2a": {"unit": "Terran Ghost",                     "tier": 2, "power": 37.9, "refund": 12},
+    "t2b": {"unit": "Protoss Dragoon",                  "tier": 2, "power": 50.6, "refund": 12},
+    "t2c": {"unit": "Terran Goliath",                   "tier": 2, "power": 48.7, "refund": 12},
+    "t3a": {"unit": "Terran Siege Tank (Tank Mode)",    "tier": 3, "power": 149.6, "refund": 24},
+    "t3b": {"unit": "Jim Raynor (Marine)",              "tier": 3, "power": 127.0, "refund": 24},
+    "t4":  {"unit": "Alan Schezar (Goliath)",           "tier": 4, "power": 346.3, "refund": 48}
+  },
+  "draw_slots": ["t1a", "t1a", "t1b", "t1b", "t1c", "t1c", "t1c", "t2a"],
+  "direct_picks": ["t1a", "t1b", "t1c"],
+  "merges": [
+    {"result": "t2a", "needs": {"t1a": 2, "t1c": 1}},
+    {"result": "t2b", "needs": {"t1b": 2, "t1a": 1}},
+    {"result": "t2c", "needs": {"t1c": 2, "t1b": 1}},
+    {"result": "t3a", "needs": {"t2b": 1, "t2c": 1}},
+    {"result": "t3b", "needs": {"t2a": 1, "t2c": 1}},
+    {"result": "t4",  "needs": {"t3a": 1, "t3b": 1}}
+  ]
+}
