@@ -28,7 +28,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
 import scmap  # noqa: E402
 import simulate  # noqa: E402
-from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, Problems, Refused, apply_units, bodies,  # noqa: E402, F401
+from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, SLOTS, Problems, Refused, apply_units, bodies,  # noqa: E402, F401
                     booth_boxes, check, drawable, fail, guns_of, load_json, named, open_techs, show_names,
                     upgrades, values, yard_items)
 from scmap import CliError  # noqa: E402
@@ -44,14 +44,6 @@ TIER_BITS = (5, 6, 7, 8)     # 영웅 등급 (16분의 몇)
 PICK_BITS = (9, 10, 11)      # 등급 안에서 고르기 (등급마다 8명까지)
 AIM_BITS = (12, 13, 14, 15)  # 컴퓨터가 어디로 갈지
 
-# 플레이어마다 하나씩 쓰는 값. 이 맵에 나올 수 없는 건물의 죽음 수에 적는다.
-SLOTS = {
-    "on": "Terran Machine Shop", "bye": "Terran Comsat Station", "act": "Terran Nuclear Silo",
-    "type": "Terran Control Tower", "clock": "Terran Covert Ops", "steps": "Terran Physics Lab",
-    "roll": "Terran Science Facility", "tier": "Terran Academy", "owed": "Terran Starport",
-    "aim": "Terran Factory", "think": "Terran Barracks", "won": "Terran Refinery",
-    "over": "Terran Supply Depot",            # 판 전체의 값이라 P12 칸에 적는다
-}
 DRAW, PICK = 1, 2            # act 의 값: 등급 뽑기, 등급 안에서 고르기
 
 
@@ -770,6 +762,8 @@ def check_extra(extra: dict, design: dict, stats: dict, ids: dict) -> Problems:
             if "name" in row and part == "locations":
                 p.need(row["name"] not in names, at + ".name", f"이미 쓰는 로케이션 이름입니다: {row['name']}")
                 names.add(row["name"])
+            p.need(row.get("unit") not in SLOTS.values(), at + ".unit",
+                   f"{row.get('unit')} 은 레시피가 숫자를 세는 데 씁니다. 하나라도 부서지면 값이 틀어집니다")
             if "unit" in row and p.need(row["unit"] in by_name, at + ".unit", f"모르는 유닛입니다: {row['unit']}") \
                     and part == "looks":
                 uid = by_name[row["unit"]]

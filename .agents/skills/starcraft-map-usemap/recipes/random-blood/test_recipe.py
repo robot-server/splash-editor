@@ -160,7 +160,9 @@ class Core(unittest.TestCase):
                      "Zerg Broodling", "Protoss Reaver"):
             self.refuse("units.squads.근접.unit", lambda d: d["units"]["squads"]["근접"].update(unit=unit))
         self.refuse("units.squads.저격.unit", lambda d: d["units"]["squads"]["근접"].update(unit="Zerg Hydralisk"))
-        self.refuse("units.core.unit", lambda d: d["units"]["core"].update(unit="Terran Missile Turret"))
+        for unit in ("Terran Missile Turret", "Terran Barracks", "Terran Command Center", "Zerg Hatchery"):
+            self.refuse("units.core.unit", lambda d: d["units"]["core"].update(unit=unit))
+        self.refuse("units.build[1].unit", lambda d: d["units"]["core"].update(unit=d["units"]["build"][0]["unit"]))
         self.refuse("units", lambda d: d["units"]["heroes"]["사수"].update(unit="Jim Raynor (Vulture)"))
 
     def test_text(self):
@@ -316,7 +318,7 @@ class Map(unittest.TestCase):
         for extra, at in (({"looks": [{"unit": "Terran Bunker", "hp": 5}]}, "looks[1].unit"),
                           ({"looks": [{"unit": "Zerg Broodling", "hp": 5}, {"unit": "Zerg Broodling", "hp": 6}]}, "looks[2].unit"),
                           ({"locations": [{"name": "center", "at": [1, 1], "size": [2, 2]}]}, "locations[1].name"),
-                          ({"unit": []}, "unit"), ({"units": [{"unit": "Zerg Egg", "at": [1, 1], "x": 1}]}, "units[1]")):
+                          ({"unit": []}, "unit"), ({"units": [{"unit": "Terran Barracks", "at": [9, 9]}]}, "units[1].unit"), ({"units": [{"unit": "Zerg Egg", "at": [1, 1], "x": 1}]}, "units[1]")):
             d = load()
             got = R.check_extra(extra, d, STATS, D.check(d, STATS)[0])
             self.assertIn(at, [p for _, p, _ in got])

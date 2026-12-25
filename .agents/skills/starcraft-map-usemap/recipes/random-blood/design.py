@@ -35,6 +35,19 @@ BUILDS = {"Protoss Pylon": (None, "Protoss Probe"),
           "Terran Missile Turret": ("Terran Engineering Bay", "Terran SCV")}
 WORKERS = ("Protoss Probe", "Terran SCV", "Zerg Drone")
 DEPOT = "Protoss Nexus"      # 커맨드 센터는 떠올라 버리고 해처리는 크립과 라바가 생긴다. 어느 일꾼이든 넥서스를 쓴다
+# 플레이어마다 하나씩 쓰는 값. 이 맵에 나올 수 없는 건물의 죽음 수에 적는다.
+SLOTS = {
+    "on": "Terran Machine Shop", "bye": "Terran Comsat Station", "act": "Terran Nuclear Silo",
+    "type": "Terran Control Tower", "clock": "Terran Covert Ops", "steps": "Terran Physics Lab",
+    "roll": "Terran Science Facility", "tier": "Terran Academy", "owed": "Terran Starport",
+    "aim": "Terran Factory", "think": "Terran Barracks", "won": "Terran Refinery",
+    "over": "Terran Supply Depot",            # 판 전체의 값이라 P12 칸에 적는다
+}
+# 벙커 대신 지킬 수 있는 건물. 테란의 다른 건물은 날아오르거나 위의 숫자 칸이고, 저그 건물은 체력이 저절로 차거나
+# 라바와 크립을 만든다
+CORES = ("Terran Bunker", "Protoss Pylon", "Protoss Gateway", "Protoss Robotics Facility", "Protoss Observatory",
+         "Protoss Citadel of Adun", "Protoss Templar Archives", "Protoss Stargate", "Protoss Fleet Beacon",
+         "Protoss Arbiter Tribunal", "Protoss Robotics Support Bay")
 CRASHING = ("Zerg Lurker", "Infested Terran", "Zerg Scourge")
 SIZES = (64, 96, 128, 192, 256)
 
@@ -321,13 +334,13 @@ def guns_of(stats: dict, uid: int) -> tuple[int | None, int | None]:
 def why_not(stats: dict, uid: int, part: str) -> str | None:
     """이 유닛을 이 자리(squads, heroes, core, chooser)에 못 쓰는 까닭."""
     import scmap
-    row, (gun, flak) = stats[str(uid)], guns_of(stats, uid)
+    row, (gun, _) = stats[str(uid)], guns_of(stats, uid)
     name, building = row["name"], bool(row["staredit_group"] & 0x10)
     if name in scmap.CRASHING_UNITS or row["invincible"]:
         return "더미 유닛입니다"
     if part == "core":
-        if not building or gun is not None or flak is not None or name in LABS.values() or name == DEPOT:
-            return "지키는 건물은 스스로 공격하지 않고 이 맵에서 다른 일을 하지 않는 건물이어야 합니다"
+        if name not in CORES:
+            return f"날아오르거나 공격하거나 레시피가 숫자를 세는 데 쓰는 건물일 수 있습니다. 쓸 수 있는 것: {', '.join(CORES)}"
         return None
     if building or row["speed"] == 0 or name.endswith("(Siege Mode)"):
         return "움직이지 못합니다"
@@ -527,6 +540,7 @@ def check_rules(design: dict) -> Problems:
     have = [b["unit"] for b in units["build"]]
     for i, b in enumerate(units["build"], 1):
         at = f"units.build[{i}].unit"
+        p.need(b["unit"] != units["core"]["unit"], at, "units.core 와 같은 건물입니다. 하나 더 지으면 부서져도 탈락하지 않습니다")
         if p.need(b["unit"] in BUILDS, at, f"일꾼이 지을 수 있는 것은 {', '.join(BUILDS)} 입니다"):
             p.need(have.count(b["unit"]) == 1, at, f"{b['unit']} 이 두 번 있습니다. 능력치는 종류마다 하나입니다")
             worker = BUILDS[b["unit"]][1]
