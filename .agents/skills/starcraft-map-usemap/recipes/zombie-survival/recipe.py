@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import math
 import os
@@ -33,7 +32,6 @@ GHOST = "Protoss Arbiter"   # 맵에 없는 유닛. 로케이션을 다른 로�
 TERRAIN = {",": 2, "~": 5, "=": 11, "#": 16}
 # 바닥마다 흩을 장식의 수와 가장 큰 넓이(타일)
 DECOR = {"Flagstones": (16, 16), "Crushed Rock": (26, 4), "Dirt": (12, 16), "Basilica": (18, 56)}
-KINDS = ("walker", "spitter", "runner", "giant")
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
 
 COLORS = {"기본": 2, "초록": 3, "연두": 4, "회색": 5, "흰색": 6, "빨강": 7, "노랑": 17}
@@ -45,24 +43,32 @@ VAR = {
     "here": "Disruption Web", "search": "Dark Swarm", "on_pad": "Scanner Sweep",
     "bite": "Protoss Scarab", "sick": "Protoss Interceptor", "down": "Spider Mine",
     "loot": "Nuclear Missile", "boarded": "Mutalisk Cocoon", "nag": "Zerg Egg",
-    "rest": "Overmind Cocoon",
+    "rest": "Overmind Cocoon", "paid": "Lurker Egg", "ping": "Zerg Larva",
     # P8
     "phase": "Dark Swarm", "wave": "Scanner Sweep", "people": "Protoss Scarab",
     "reserve": "Protoss Interceptor", "alert": "Spider Mine", "herd": "Nuclear Missile",
-    "ship": "Mutalisk Cocoon",
+    "ship": "Mutalisk Cocoon", "dark": "Lurker Egg",
 }
-LOST_RADIO, LOST_ALL = 98, 99
-LOOT_KINDS = ("store", "pharmacy", "warehouse", "police", "house")
+# 어느 건물을 뒤졌는지 사람마다 적어 두는 칸. 건물 수만큼 앞에서부터 쓴다.
+SPOT_VARS = ["Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den",
+             "Zerg Defiler Mound", "Zerg Greater Spire", "Zerg Queen's Nest", "Zerg Evolution Chamber",
+             "Zerg Ultralisk Cavern", "Zerg Spire", "Zerg Spawning Pool", "Zerg Creep Colony",
+             "Zerg Spore Colony", "Zerg Sunken Colony", "Zerg Overmind", "Protoss Citadel of Adun",
+             "Protoss Templar Archives", "Protoss Stargate", "Protoss Fleet Beacon",
+             "Protoss Arbiter Tribunal", "Protoss Robotics Support Bay", "Protoss Shield Battery",
+             "Protoss Observatory"]
+LOST_RADIO, LOST_ALL = 198, 199
 
-# 역할마다 바꿔 끼울 수 있는 조건. (설명, 검사)
-BUILDINGS = {"workshop", "barricade", "bunker", "radio", "clinic", *LOOT_KINDS}
+# 바꿀 수 없는 역할과 까닭
 FIXED = {
     "workshop": "사람을 뽑는 버튼이 있는 건물은 배럭뿐이다",
     "ally": "배럭이 뽑는 유닛이어야 한다",
-    "repairer": "바리케이드와 초소를 짓고 고치는 유닛은 SCV 뿐이다",
-    "barricade": "SCV 가 짓고 보급을 주는 건물은 서플라이 디포뿐이다",
+    "repairer": "서플라이와 벙커를 짓고 고치는 유닛은 SCV 뿐이다",
+    "barricade": "SCV 가 짓고 인구를 주는 건물은 서플라이 디포뿐이다",
     "bunker": "사람이 들어가 쏘는 건물은 벙커뿐이다",
 }
+# 플레이어가 실제로 만들 수 있는 역할. 나머지 생산 버튼은 모두 뺀다.
+OPEN = ("ally", "barricade", "bunker")
 
 
 def load(name):
@@ -115,7 +121,7 @@ def trig(who, conds, acts, keep=True, note=None):
     acts = list(acts)
     if keep:
         acts.append("Preserve Trigger()")
-    if note:
+    if note:                    # 맵에 남는 글이라 영문으로만 적는다
         acts.append(f'Comment("{note}")')
     if len(conds) > 16 or len(acts) > 64:
         raise SystemExit(f"트리거가 너무 깁니다: {note} ({len(conds)}/{len(acts)})")
@@ -159,11 +165,15 @@ def sw(name, on):
 class Script:
     """규칙과 글을 트리거로 바꾼다."""
 
-    def __init__(self, rules, places, theme):
+    def __init__(self, rules, places, theme, extra=""):
         self.r, self.p, self.t = rules, places, theme
         self.u = rules["units"]
         self.sec = rules["seconds"]
         self.nights = len(rules["nights"])
+        self.kinds = list(rules["foes"])
+        self.loot_kinds = list(rules["loot"])
+        self.spots = spot_vars(rules, places)
+        self.extra = extra
         self.out = []
 
     # -- 도우미 ------------------------------------------------------
@@ -187,6 +197,9 @@ class Script:
     def on(self, loc):
         return f'Bring("{ME}", "{self.u["survivor"]}", "{loc}", At least, 1)'
 
+    def seen(self, i, how, n, who=ME):
+        return f'Deaths("{who}", "{self.spots[i]}", {how}, {n})'
+
     def foe_attack(self, where, target):
         return f'Order("{FOE}", "Men", "{where}", "{target}", attack)'
 
@@ -197,92 +210,103 @@ class Script:
         self.infection()
         self.fallen()
         self.announce()
+        self.fuel()
         self.ending()
         self.clock()
         self.waves()
+        if self.extra:
+            self.out.append(self.extra)
         self.out += scmap.hyper_triggers(FOE)
         return SEP.join(self.out)
 
+    def goals_text(self):
+        return rich(self.t["objectives"], 총밤=self.nights, 뒤짐초=self.sec["search"], 쉼초=self.sec["rest"])
+
     def setup(self):
         st = self.r["start"]
-        pads = [f"뒤짐 {i}" for i in range(len(self.p["search"]))]
-        look = [f'Create Unit("{ME}", "Map Revealer", 1, "{p}")' for p in pads]
+        look = [f'Create Unit("{ME}", "Map Revealer", 1, "pad {i}")' for i in range(len(self.spots))]
         self.add(HUMANS, [], [
             f'Set Alliance Status("{ALLY}", Ally)', f'Set Alliance Status("{FOE}", Enemy)',
             *[f'Set Alliance Status("{h}", Ally)' for h in HUMANS],
             put(ME, "here", "Set To", 1), put(FOE, "people", "Add", 1),
             f'Set Resources("{ME}", Set To, {st["scrap"]}, ore)',
             f'Set Resources("{ME}", Set To, {st["medicine"]}, gas)',
-            f'Set Mission Objectives("{rich(self.t["objectives"], 총밤=self.nights, 뒤짐초=self.sec["search"], 쉼초=self.sec["rest"])}")',
+            f'Set Mission Objectives("{self.goals_text()}")',
             f'Leader Board Kills("{plain(self.t["leaderboard"])}", "Any unit")',
             "Leaderboard Computer Players(disabled)",
-            self.say("start"), *look], keep=False, note="처음 한 번")
+            self.say("start"), *look], keep=False, note="setup")
         # 뒤질 곳의 지형을 잠깐 밝혀 미니맵에 남긴다.
         self.add(HUMANS, ["Elapsed Time(At least, 4)"],
-                 [f'Remove Unit("{ME}", "Map Revealer")'], keep=False, note="잠깐 밝힌 곳 끄기")
+                 [f'Remove Unit("{ME}", "Map Revealer")'], keep=False, note="hide city")
         self.add(ALLY, [], [*[f'Set Alliance Status("{h}", Ally)' for h in HUMANS],
                             f'Set Alliance Status("{FOE}", Enemy)'], keep=False)
         self.add(FOE, [], [*[f'Set Alliance Status("{h}", Enemy)' for h in HUMANS + [ALLY]],
                            put(FOE, "reserve", "Set To", st["reserve"])], keep=False)
         for h in HUMANS:
+            # 빈 자리는 치우고, 그 자리 몫의 건물은 뒤진 것으로 친다.
             self.add(FOE, ["Elapsed Time(At least, 4)", is_(h, "here", "Exactly", 0)],
-                     [f'Remove Unit("{h}", "Any unit")'], keep=False, note="빈 자리 치우기")
+                     [f'Remove Unit("{h}", "Any unit")',
+                      *[f'Set Deaths("{h}", "{v}", Set To, 1)' for v in self.spots]],
+                     keep=False, note="empty slot")
+        for i in range(len(self.spots)):
+            self.add(FOE, [self.seen(i, "At least", 1, h) for h in HUMANS],
+                     [f'Remove Unit At Location("{ALLY}", "{BEACON}", All, "pad {i}")'],
+                     keep=False, note=f"pad {i} done")
 
     # -- 뒤지기 ------------------------------------------------------
     def search(self):
         need = cycles(self.sec["search"])
         spots = self.p["search"]
         self.add(HUMANS, [], [put(ME, "on_pad", "Set To", 0)])
-        for i, _spot in enumerate(spots):
-            self.add(HUMANS, [self.on(f"뒤짐 {i}"), sw(f"비었음 {i}", False)],
-                     [put(ME, "on_pad", "Set To", 1), put(ME, "search", "Add", 1)])
+        self.add(HUMANS, [is_(ME, "nag", "At least", 1)], [put(ME, "nag", "Subtract", 1)])
+        for i in range(len(spots)):
+            self.add(HUMANS, [self.on(f"pad {i}"), self.seen(i, "Exactly", 0)],
+                     [put(ME, "on_pad", "Set To", 1), put(ME, "search", "Add", 1), put(ME, "nag", "Set To", cycles(6))])
+            self.add(HUMANS, [self.on(f"pad {i}"), self.seen(i, "At least", 1), is_(ME, "nag", "Exactly", 0)],
+                     [put(ME, "nag", "Set To", cycles(6)), self.say("already")])
         self.add(HUMANS, [is_(ME, "on_pad", "Exactly", 0), is_(ME, "search", "At least", 1)],
                  [put(ME, "search", "Set To", 0)])
         self.add(HUMANS, [is_(ME, "search", "Exactly", 2)],
                  [self.say("searching", 뒤짐초=self.sec["search"])])
         for i, spot in enumerate(spots):
-            kind = LOOT_KINDS.index(spot["kind"]) + 1
-            self.add(HUMANS, [is_(ME, "search", "At least", need), self.on(f"뒤짐 {i}"),
-                              sw(f"비었음 {i}", False)],
-                     [f'Set Switch("비었음 {i}", set)', put(ME, "search", "Set To", 0),
+            kind = self.loot_kinds.index(spot["kind"]) + 1
+            self.add(HUMANS, [is_(ME, "search", "At least", need), self.on(f"pad {i}"), self.seen(i, "Exactly", 0)],
+                     [f'Set Deaths("{ME}", "{self.spots[i]}", Set To, 1)', put(ME, "search", "Set To", 0),
                       put(ME, "loot", "Set To", kind),
-                      f'Move Location("{ME}", "{self.u["survivor"]}", "뒤짐 {i}", "뒤진 자리")',
-                      f'Remove Unit At Location("{ALLY}", "{BEACON}", All, "뒤짐 {i}")',
-                      *[f'Set Switch("운 {n}", randomize)' for n in (1, 2, 3)],
-                      self.play("found")], note=f"{spot['kind']} 뒤짐")
-        # 결과: 운 1 이 켜지면 첫째(4/8), 아니고 운 2 면 둘째(2/8), 나머지는 1/8 씩.
-        luck = [[sw("운 1", True)], [sw("운 1", False), sw("운 2", True)],
-                [sw("운 1", False), sw("운 2", False), sw("운 3", True)],
-                [sw("운 1", False), sw("운 2", False), sw("운 3", False)]]
-        for k, kind in enumerate(LOOT_KINDS, 1):
+                      f'Move Location("{ME}", "{self.u["survivor"]}", "pad {i}", "found")',
+                      *[f'Set Switch("luck {n}", randomize)' for n in (1, 2, 3)],
+                      self.play("found")], note=f"search {i}")
+        # 결과: luck 1 이 켜지면 첫째(4/8), 아니고 luck 2 면 둘째(2/8), 나머지는 1/8 씩.
+        luck = [[sw("luck 1", True)], [sw("luck 1", False), sw("luck 2", True)],
+                [sw("luck 1", False), sw("luck 2", False), sw("luck 3", True)],
+                [sw("luck 1", False), sw("luck 2", False), sw("luck 3", False)]]
+        for k, kind in enumerate(self.loot_kinds, 1):
             for cond, gift in zip(luck, self.r["loot"][kind]):
                 self.add(HUMANS, [is_(ME, "loot", "Exactly", k), *cond],
-                         [put(ME, "loot", "Set To", 0), *self.gift(gift)], note=f"{kind} 결과")
+                         [put(ME, "loot", "Set To", 0), *self.gift(gift)], note=f"loot {k}")
 
     def gift(self, gift):
         acts = []
-        if gift.get("scrap"):
-            acts += [f'Set Resources("{ME}", Add, {gift["scrap"]}, ore)',
-                     self.say("found_scrap", 수=gift["scrap"])]
-        if gift.get("medicine"):
-            acts += [f'Set Resources("{h}", Add, {gift["medicine"]}, gas)' for h in HUMANS]
-            acts.append(self.say("found_medicine", 수=gift["medicine"]))
-        for role in ("ally", "officer"):
-            if gift.get(role):
-                acts += [f'Create Unit("{ME}", "{self.u[role]}", {gift[role]}, "뒤진 자리")',
-                         self.say("found_" + role, 수=gift[role])]
-        if gift.get("ambush"):
-            acts += [f'Create Unit("{FOE}", "{self.u["walker"]}", {gift["ambush"]}, "뒤진 자리")',
-                     self.say("ambush")]
+        for role, n in gift.items():
+            if role == "scrap":
+                acts += [f'Set Resources("{ME}", Add, {n}, ore)', self.say("found_scrap", 수=n)]
+            elif role == "medicine":
+                acts += [f'Set Resources("{h}", Add, {n}, gas)' for h in HUMANS]
+                acts.append(self.say("found_medicine", 수=n))
+            elif role in self.r["foes"]:
+                acts += [f'Create Unit("{FOE}", "{self.u[role]}", {n}, "found")', self.say("ambush")]
+            else:
+                acts += [f'Create Unit("{ME}", "{self.u[role]}", {n}, "found")',
+                         self.say("found_people", 이름=plain(self.t["units"][role]), 수=n)]
         return acts
 
     # -- 감염 --------------------------------------------------------
     def infection(self):
-        biters = [self.u["walker"], self.u["giant"]]
+        biters = [self.u[k] for k, v in self.r["foes"].items() if v.get("bites")]
         total, limit = cycles(self.sec["infection"]), cycles(self.sec["bite"])
         hurry = 15
         for i, h in enumerate(HUMANS, 1):
-            body = f"몸 {i}"
+            body = f"body {i}"
             near = lambda unit, how, n: f'Bring("{FOE}", "{unit}", "{body}", {how}, {n})'
             alive = self.hero("At least", 1, h)
             self.add(h, [alive], [f'Move Location("{h}", "{self.u["survivor"]}", "Anywhere", "{body}")'])
@@ -294,33 +318,32 @@ class Script:
             self.add(h, [is_(h, "bite", "At least", limit), alive],
                      [put(h, "bite", "Set To", 0), put(h, "sick", "Set To", total),
                       self.say("bitten", 감염초=self.sec["infection"]), self.play("bitten"),
-                      'Minimap Ping("치료 자리")'], note="감염")
-            # 시간이 다 되면 그 자리에서 감염자로 바뀐다.
+                      'Minimap Ping("clinic")'], note="bitten")
+            # 시간이 다 되면 그 자리에서 좀비로 바뀐다.
             self.add(h, [is_(h, "sick", "Exactly", 1), alive],
                      [put(h, "sick", "Set To", 0),
                       f'Kill Unit("{h}", "{self.u["survivor"]}")',
-                      f'Create Unit("{FOE}", "{self.u["walker"]}", 2, "{body}")',
-                      self.say("turned")], note="감염자가 됨")
+                      f'Create Unit("{FOE}", "{biters[0]}", 2, "{body}")',
+                      self.say("turned")], note="turned")
         self.add(HUMANS, [is_(ME, "sick", "At least", 2)], [put(ME, "sick", "Subtract", 1)])
         self.add(HUMANS, [is_(ME, "sick", "Exactly", cycles(hurry))],
                  [self.say("infection_hurry", 남은초=hurry), self.play("bitten")])
-        self.add(HUMANS, [is_(ME, "sick", "At least", 2), self.on("치료 자리"),
+        self.add(HUMANS, [is_(ME, "sick", "At least", 2), self.on("clinic"),
                           f'Accumulate("{ME}", At least, 1, gas)'],
                  [put(ME, "sick", "Set To", 0),
                   *[f'Set Resources("{h}", Subtract, 1, gas)' for h in HUMANS],
                   f'Modify Unit Hit Points("{ME}", "{self.u["survivor"]}", 100, 0, "Anywhere")',
-                  self.say("cured"), self.play("cured")], note="치료")
-        # 응급 천막에 잠깐 서 있으면 상처가 낫는다. 떠났다 와야 다시 쓸 수 있다.
+                  self.say("cured"), self.play("cured")], note="cured")
+        # 치료소에 잠깐 서 있으면 체력이 찬다. 떠났다 와야 다시 쓸 수 있다.
         long = cycles(self.sec["rest"])
-        self.add(HUMANS, [self.on("치료 자리"), is_(ME, "sick", "Exactly", 0),
+        self.add(HUMANS, [self.on("clinic"), is_(ME, "sick", "Exactly", 0),
                           is_(ME, "rest", "At most", long)], [put(ME, "rest", "Add", 1)])
-        self.add(HUMANS, [f'Bring("{ME}", "{self.u["survivor"]}", "치료 자리", Exactly, 0)'],
+        self.add(HUMANS, [f'Bring("{ME}", "{self.u["survivor"]}", "clinic", Exactly, 0)'],
                  [put(ME, "rest", "Set To", 0)])
         self.add(HUMANS, [is_(ME, "rest", "Exactly", long)],
                  [put(ME, "rest", "Add", 1), self.say("rested"),
-                  f'Modify Unit Hit Points("{ME}", "{self.u["survivor"]}", 100, 0, "Anywhere")'], note="상처 회복")
-        self.add(HUMANS, [is_(ME, "nag", "At least", 1)], [put(ME, "nag", "Subtract", 1)])
-        self.add(HUMANS, [is_(ME, "sick", "At least", 2), self.on("치료 자리"),
+                  f'Modify Unit Hit Points("{ME}", "{self.u["survivor"]}", 100, 0, "Anywhere")'], note="rested")
+        self.add(HUMANS, [is_(ME, "sick", "At least", 2), self.on("clinic"),
                           f'Accumulate("{ME}", Exactly, 0, gas)', is_(ME, "nag", "Exactly", 0)],
                  [put(ME, "nag", "Set To", cycles(6)), self.say("no_medicine")])
 
@@ -329,52 +352,68 @@ class Script:
         last = 2 * self.nights
         playing = [self.phase(1, "At least"), self.phase(last, "At most")]
         gone = self.hero("Exactly", 0)
-        s = self.u["survivor"]
-        back = [f'Create Unit("{ME}", "{s}", 1, "쉼터")', put(ME, "down", "Set To", 0),
-                'Center View("쉼터")']
+        back = [f'Create Unit("{ME}", "{self.u["survivor"]}", 1, "rally")', put(ME, "down", "Set To", 0),
+                'Center View("rally")']
         self.add(HUMANS, [gone], [put(ME, "sick", "Set To", 0), put(ME, "bite", "Set To", 0),
                                   put(ME, "search", "Set To", 0)])
         self.add(HUMANS, [gone, *playing], [put(ME, "down", "Add", 1)])
         self.add(HUMANS, [is_(ME, "down", "Exactly", 1)],
-                 [put(ME, "down", "Add", 1), self.say("down", 부활초=self.sec["revive"])])
+                 [put(ME, "down", "Add", 1), self.say("down")])
         for left in range(self.r["start"]["reserve"]):
             self.add(HUMANS, [gone, *playing, is_(ME, "down", "At least", cycles(self.sec["revive"])),
                               is_(FOE, "reserve", "Exactly", left + 1)],
-                     [put(FOE, "reserve", "Subtract", 1), *back, self.say("revive", 수=left)],
-                     note="예비 인원")
+                     [put(FOE, "reserve", "Subtract", 1), *back, self.say("revive", 수=left)], note="reserve")
         for n in range(2, self.nights + 1):
             self.add(HUMANS, [self.phase(2 * n - 1), gone], [*back, self.say("dawn_revive")],
-                     keep=False, note="새벽에 돌아옴")
+                     keep=False, note="dawn revive")
 
     # -- 안내 --------------------------------------------------------
     def announce(self):
         for n in range(1, self.nights + 1):
-            day = [self.say("day", 밤=n), self.play("dawn"),
-                   *[f'Minimap Ping("뒤짐 {i}")' for i in range(len(self.p["search"]))]]
+            cost = self.r["nights"][n - 1].get("fuel", 0)
+            day = [self.say("day", 밤=n), *([self.say("fuel_need", 수=cost)] if cost else []),
+                   self.play("dawn"), put(ME, "ping", "Set To", 1), put(ME, "paid", "Set To", 0)]
             if n > 1:
-                day[1:1] = [self.say("day_rest"),
-                            f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "Anywhere")']
-            self.add(HUMANS, [self.phase(2 * n - 1)], day, keep=False, note=f"낮 {n}")
+                day.append(f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "Anywhere")')
+            self.add(HUMANS, [self.phase(2 * n - 1)], day, keep=False, note=f"day {n}")
             self.add(HUMANS, [self.phase(2 * n)], [self.say("night", 밤=n), self.play("night"),
-                                                   'Minimap Ping("지킬 곳")'], keep=False, note=f"밤 {n}")
+                                                   'Minimap Ping("radio")'], keep=False, note=f"night {n}")
+        # 아침마다 아직 안 뒤진 곳만 미니맵에 찍는다.
+        for i in range(len(self.spots)):
+            self.add(HUMANS, [is_(ME, "ping", "Exactly", 1), self.seen(i, "Exactly", 0)],
+                     [f'Minimap Ping("pad {i}")'])
+        self.add(HUMANS, [is_(ME, "ping", "Exactly", 1)], [put(ME, "ping", "Set To", 0)])
         for i, d in enumerate(self.p["entries"]):
             a, b = dist_switches(i)
-            self.add(HUMANS, [is_(FOE, "alert", "Exactly", 1), sw("길 1", a), sw("길 2", b)],
+            self.add(HUMANS, [is_(FOE, "alert", "Exactly", 1), sw("road 1", a), sw("road 2", b)],
                      [self.say("wave", 방향=self.t["directions"][d]), self.play("wave"),
-                      f'Minimap Ping("길목 {d}")'], note=f"{d}쪽 예고")
+                      f'Minimap Ping("road {i}")'], note=f"warn {i}")
+
+    # -- 발전기 ------------------------------------------------------
+    def fuel(self):
+        """밤이 되면 사람마다 미네랄을 걷는다. 못 낸 사람 수만큼 좀비가 더 온다."""
+        for n, night in enumerate(self.r["nights"], 1):
+            cost = night.get("fuel", 0)
+            if not cost:
+                continue
+            due = [self.phase(2 * n), is_(ME, "paid", "Exactly", 0)]
+            self.add(HUMANS, [*due, f'Accumulate("{ME}", At least, {cost}, ore)'],
+                     [put(ME, "paid", "Set To", 1), f'Set Resources("{ME}", Subtract, {cost}, ore)',
+                      self.say("fuel_paid", 수=cost)], keep=False, note=f"fuel {n}")
+            self.add(HUMANS, due, [put(ME, "paid", "Set To", 1), put(FOE, "dark", "Add", 1),
+                                   self.say("fuel_short", 수=cost)], keep=False, note=f"no fuel {n}")
 
     # -- 끝 ----------------------------------------------------------
     def ending(self):
         out, over = 2 * self.nights + 1, 2 * self.nights + 2
         for i, spot in enumerate(self.p["pickups"]):
             a, b = dist_switches(i)
-            self.add(HUMANS, [self.phase(out), is_(FOE, "ship", "Exactly", 1),
-                              sw("구조 1", a), sw("구조 2", b)],
+            self.add(HUMANS, [self.phase(out), is_(FOE, "ship", "Exactly", 1), sw("ship 1", a), sw("ship 2", b)],
                      [self.say("escape", 장소=self.t["pickups"][spot["name"]]), self.play("rescue"),
-                      'Minimap Ping("탈출 지점")'], keep=False, note=f"구조 {i} 알림")
-        self.add(HUMANS, [self.phase(out), is_(FOE, "ship", "Exactly", 1), self.on("탈출 지점")],
+                      'Minimap Ping("ship")'], keep=False, note=f"ship {i}")
+        self.add(HUMANS, [self.phase(out), is_(FOE, "ship", "Exactly", 1), self.on("ship")],
                  [put(ME, "boarded", "Set To", 1), f'Remove Unit("{ME}", "{self.u["survivor"]}")',
-                  self.say("boarded")], keep=False, note="탑승")
+                  self.say("boarded")], keep=False, note="boarded")
         self.add(HUMANS, [self.phase(over), is_(ME, "boarded", "Exactly", 1)],
                  [self.say("win"), "Wait(4000)", "Victory()"], keep=False)
         self.add(HUMANS, [self.phase(over), is_(ME, "boarded", "Exactly", 0)],
@@ -402,57 +441,46 @@ class Script:
                  [put(FOE, "phase", "Set To", out), put(FOE, "wave", "Set To", 0),
                   put(FOE, "herd", "Set To", 0),
                   f'Set Countdown Timer(Set To, {units_of_timer(self.sec["escape"])})',
-                  'Set Switch("구조 1", randomize)', 'Set Switch("구조 2", randomize)'],
-                 keep=False, note="탈출 시작")
+                  'Set Switch("ship 1", randomize)', 'Set Switch("ship 2", randomize)'],
+                 keep=False, note="escape")
         for i in range(len(self.p["pickups"])):
             a, b = dist_switches(i)
-            self.add(FOE, [self.phase(out), is_(FOE, "ship", "Exactly", 0),
-                           sw("구조 1", a), sw("구조 2", b)],
-                     [f'Move Location("{FOE}", "{GHOST}", "구조 {i}", "탈출 지점")',
-                      f'Create Unit("{ALLY}", "{BEACON}", 1, "탈출 지점")',
-                      f'Create Unit("{ALLY}", "{self.u["rescue"]}", 1, "탈출 지점")',
+            self.add(FOE, [self.phase(out), is_(FOE, "ship", "Exactly", 0), sw("ship 1", a), sw("ship 2", b)],
+                     [f'Move Location("{FOE}", "{GHOST}", "pickup {i}", "ship")',
+                      f'Create Unit("{ALLY}", "{BEACON}", 1, "ship")',
+                      f'Create Unit("{ALLY}", "{self.u["rescue"]}", 1, "ship")',
                       put(FOE, "ship", "Set To", 1)], keep=False)
+        index = {sp["name"]: i for i, sp in enumerate(self.p["search"])}
         for n in range(self.nights, 0, -1):
             self.add(FOE, [self.phase(2 * n - 1), timer_at_most(0)],
                      [put(FOE, "phase", "Set To", 2 * n), put(FOE, "wave", "Set To", 0),
                       put(FOE, "herd", "Set To", 0),
                       f'Set Countdown Timer(Set To, {units_of_timer(self.sec["night"])})',
-                      self.foe_attack("Anywhere", "지킬 곳")], keep=False, note=f"밤 {n} 시작")
+                      self.foe_attack("Anywhere", "radio")], keep=False, note=f"start night {n}")
             when = ([self.phase(0), f"Elapsed Time(At least, {units_of_timer(self.sec['prologue'])})"]
                     if n == 1 else [self.phase(2 * n - 2), timer_at_most(0)])
-            pads = range(len(self.p["search"]))
             self.add(FOE, when, [
-                put(FOE, "phase", "Set To", 2 * n - 1),
+                put(FOE, "phase", "Set To", 2 * n - 1), put(FOE, "dark", "Set To", 0),
                 f'Set Countdown Timer(Set To, {units_of_timer(self.sec["day"])})',
-                *[f'Set Switch("비었음 {i}", clear)' for i in pads],
-                f'Remove Unit("{ALLY}", "{BEACON}")',
-                f'Create Unit("{ALLY}", "{BEACON}", 1, "치료 자리")',
-                *[f'Create Unit("{ALLY}", "{BEACON}", 1, "뒤짐 {i}")' for i in pads],
-            ], keep=False, note=f"낮 {n} 시작")
-            index = {sp["name"]: i for i, sp in enumerate(self.p["search"])}
-            self.add(FOE, [self.phase(2 * n - 1)],
-                     [f'Create Unit("{FOE}", "{self.u[kind]}", {count}, "잠든 곳 {index[spot]}")'
-                      for spot, kind, count in self.r["nights"][n - 1]["sleepers"]],
-                     keep=False, note=f"낮 {n} 건물 앞 감염자")
+                *[f'Create Unit("{FOE}", "{self.u[kind]}", {count}, "nap {index[spot]}")'
+                  for spot, kind, count in self.r["nights"][n - 1]["sleepers"]],
+            ], keep=False, note=f"start day {n}")
         # 무리가 길에서 멈추지 않게 이따금 다시 부른다.
-        for how, target, conds in (
-                ("밤", "지킬 곳", [self.phase(2 * n) for n in range(1, self.nights + 1)]),
-                ("탈출", "탈출 지점", [self.phase(out)])):
-            for c in conds:
-                self.add(FOE, [c], [put(FOE, "herd", "Add", 1)])
-                self.add(FOE, [c, is_(FOE, "herd", "At least", cycles(20))],
-                         [put(FOE, "herd", "Set To", 0), self.foe_attack("Anywhere", target)],
-                         note=f"{how} 무리 다시 부르기")
+        for target, phases in (("radio", [2 * n for n in range(1, self.nights + 1)]), ("ship", [out])):
+            for ph in phases:
+                self.add(FOE, [self.phase(ph)], [put(FOE, "herd", "Add", 1)])
+                self.add(FOE, [self.phase(ph), is_(FOE, "herd", "At least", cycles(20))],
+                         [put(FOE, "herd", "Set To", 0), self.foe_attack("Anywhere", target)], note="regroup")
 
     # -- 떼 ----------------------------------------------------------
     def waves(self):
-        lots = [(2 * n, self.sec["night"], night["waves"], "지킬 곳")
+        lots = [(2 * n, self.sec["night"], night["waves"], "radio")
                 for n, night in enumerate(self.r["nights"], 1)]
-        lots.append((2 * self.nights + 1, self.sec["escape"], self.r["escape_waves"], "탈출 지점"))
-        for i, d in enumerate(self.p["entries"]):
+        lots.append((2 * self.nights + 1, self.sec["escape"], self.r["escape_waves"], "ship"))
+        for i in range(len(self.p["entries"])):
             a, b = dist_switches(i)
-            self.add(FOE, [is_(FOE, "alert", "Exactly", 2), sw("길 1", a), sw("길 2", b)],
-                     [f'Move Location("{FOE}", "{GHOST}", "길목 {d}", "나오는 곳")',
+            self.add(FOE, [is_(FOE, "alert", "Exactly", 2), sw("road 1", a), sw("road 2", b)],
+                     [f'Move Location("{FOE}", "{GHOST}", "road {i}", "spawn")',
                       put(FOE, "alert", "Set To", 1)])
         for phase, length, waves, target in lots:
             for j, w in enumerate(waves):
@@ -461,20 +489,34 @@ class Script:
                 self.add(FOE, [self.phase(phase), is_(FOE, "wave", "Exactly", 2 * j),
                                timer_at_most(length - w["at"] + self.sec["warning"])],
                          [put(FOE, "wave", "Add", 1), put(FOE, "alert", "Set To", 2),
-                          'Set Switch("길 1", randomize)', 'Set Switch("길 2", randomize)'],
-                         keep=False, note=f"떼 {phase}-{j + 1} 예고")
+                          'Set Switch("road 1", randomize)', 'Set Switch("road 2", randomize)'],
+                         keep=False, note=f"warn {phase}-{j + 1}")
                 due = [self.phase(phase), is_(FOE, "wave", "Exactly", 2 * j + 1),
                        timer_at_most(length - w["at"])]
                 for extra in range(len(HUMANS) - 1, 0, -1):
-                    self.add(FOE, [*due, is_(FOE, "people", "At least", extra + 1)],
-                             self.spawn(w.get("more", {})), keep=False, note=f"{extra + 1}명째 몫")
+                    if self.spawn(w.get("more", {})):
+                        self.add(FOE, [*due, is_(FOE, "people", "At least", extra + 1)],
+                                 self.spawn(w["more"]), keep=False, note=f"more {extra + 1}")
+                dark = self.r["nights"][phase // 2 - 1].get("blackout", {}) if phase <= 2 * self.nights else {}
+                if j == 0 and dark:                           # 불이 꺼진 만큼 첫 떼에 붙는다
+                    for k in range(1, len(HUMANS) + 1):
+                        self.add(FOE, [*due, is_(FOE, "dark", "At least", k)], self.spawn(dark),
+                                 keep=False, note=f"dark {k}")
                 self.add(FOE, due, [*self.spawn(w), put(FOE, "wave", "Add", 1),
-                                    self.foe_attack("나오는 곳", target)],
-                         keep=False, note=f"떼 {phase}-{j + 1}")
+                                    self.foe_attack("spawn", target)],
+                         keep=False, note=f"wave {phase}-{j + 1}")
 
     def spawn(self, counts):
-        return [f'Create Unit("{FOE}", "{self.u[k]}", {counts[k]}, "나오는 곳")'
-                for k in KINDS if counts.get(k)]
+        return [f'Create Unit("{FOE}", "{self.u[k]}", {counts[k]}, "spawn")'
+                for k in self.kinds if counts.get(k)]
+
+
+def spot_vars(rules, places):
+    """뒤질 곳마다 죽음 수 칸을 하나씩 준다. 맵에 나오는 유닛은 건너뛴다."""
+    free = [v for v in SPOT_VARS if v not in rules["units"].values()]
+    if len(places["search"]) > len(free):
+        raise SystemExit(f"뒤질 곳은 {len(free)}군데까지 놓을 수 있습니다.")
+    return free[:len(places["search"])]
 
 
 # ------------------------------------------------------------------ 맵 조립
@@ -485,8 +527,8 @@ def half(unit_w, unit_h):
 
 
 class Builder:
-    def __init__(self, out, rules, places, theme):
-        self.rules, self.places, self.theme = rules, places, theme
+    def __init__(self, out, rules, places, theme, extra=""):
+        self.rules, self.places, self.theme, self.extra = rules, places, theme, extra
         self.u = rules["units"]
         self.c = Cli(out)
         self.c.run("new", out, str(SIZE), str(SIZE), str(places["tileset"]),
@@ -523,7 +565,7 @@ class Builder:
 
     def settings(self):
         c, t = self.c, self.theme
-        c.set_map_name(plain(t["title"]), plain(t["description"]))
+        c.set_map_name(plain(t["title"]), plain(t["description"], 총밤=len(self.rules["nights"])))
         for n in range(1, 9):
             human = n <= len(HUMANS)
             slot = "열림" if human else "컴퓨터" if n >= 7 else "사용 안 함"
@@ -535,25 +577,35 @@ class Builder:
                    "--allied-victory", "off", "--shared-vision", team,
                    "--random-allies", team, "--randomize-start", "off")
 
+    def buttons(self):
+        """생산·업그레이드·기술을 모두 막는다. 쓰는 것은 roles 에서 다시 연다.
+
+        트리거의 Create Unit 은 생산을 막아도 된다. 공개된 유즈맵 41장 가운데 16장이
+        자기 플레이어에게 막아 둔 유닛을 트리거로 만든다.
+        """
+        c = self.c
+        for unit in range(228):
+            c.edit("unitdef", "set", c.path, str(unit), "--uses-default", "none", "--buildable", "none")
+        for n in range(61):
+            c.edit("upgrade", "set", c.path, str(n), "--start-level", "0", "--max-level", "0")
+        for n in range(44):
+            c.edit("tech", "set", c.path, str(n), "--uses-default", "none", "--available", "none",
+                   "--researched", "none")
+
     def roles(self):
-        """역할마다 이름과 능력치를 적는다."""
-        c, r = self.c, self.rules
+        """역할마다 이름과 능력치를 적고, 만들 수 있는 것만 연다."""
         for role, unit in self.u.items():
-            st = r["stats"][role]
-            args = ["--default", "off", "--name", plain(self.theme["units"][role]),
-                    "--hp", str(st["hp"]), "--shields", "0", "--armor", str(st["armor"]),
+            self.define(unit, plain(self.theme["units"][role]), self.rules["stats"][role], role in OPEN)
+        for extra in self.rules.get("settings", []):
+            self.define(extra["unit"], extra["name"], extra, extra.get("open", False))
+        self.c.run("unitdef", "sync-weapons", self.c.path, self.c.install, "--in-place")
+
+    def define(self, unit, name, st, open_):
+        self.c.edit("unitdef", "set", self.c.path, unit, "--default", "off", "--name", name,
+                    "--hp", str(st["hp"]), "--shields", "0", "--armor", str(st.get("armor", 0)),
                     "--minerals", str(st.get("cost", 0)), "--gas", "0",
-                    "--build-time", str(round(st.get("build", 1) / FRAME)),
-                    "--uses-default", "none",
-                    "--buildable", "1,2,3,4" if role in ("ally", "barricade", "bunker") else "none"]
-            c.edit("unitdef", "set", c.path, unit, *args)
-        # 수리공과 무장 창고의 나머지 버튼을 끈다.
-        for unit in ("Terran Command Center", "Terran Refinery", "Terran Barracks", "Terran Engineering Bay",
-                     "Terran Academy", "Terran Missile Turret", "Terran Marine", "Terran Firebat", "Terran Ghost",
-                     "Terran Medic"):
-            if unit not in self.u.values():
-                c.edit("unitdef", "set", c.path, unit, "--uses-default", "none", "--buildable", "none")
-        c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
+                    "--build-time", str(round(st.get("build", 1) / FRAME)), "--uses-default", "none",
+                    "--buildable", "1,2,3,4" if open_ else "none")
 
     def objects(self):
         p, u = self.places, self.u
@@ -570,6 +622,8 @@ class Builder:
         for s in p["search"]:
             self.put(u[s["kind"]], s["building"], 12)
             self.put(BEACON, s["pad"], 7)
+        for x in p.get("units", []):
+            self.put(u.get(x["unit"], x["unit"]), x["at"], x["owner"])
         # 빈 건물은 부술 수 없게 한다.
         for unit in self.c.units():
             if unit["owner"] == 12:
@@ -577,29 +631,31 @@ class Builder:
 
     def locations(self):
         p = self.places
-        self.area("지킬 곳", p["radio"], 4, 3)
-        self.area("쉼터", p["rally"], 5, 3)
-        self.area("치료 자리", p["clinic"]["pad"], 3, 2)
+        self.area("radio", p["radio"], 4, 3)
+        self.area("rally", p["rally"], 5, 3)
+        self.area("clinic", p["clinic"]["pad"], 3, 2)
         for i, s in enumerate(p["search"]):
-            self.area(f"뒤짐 {i}", s["pad"], 3, 2)
-        for i, s in enumerate(p["search"]):
-            self.area(f"잠든 곳 {i}", s["nap"], 3, 3)
-        for d, at in p["entries"].items():
-            self.area(f"길목 {d}", at, 4, 4)
+            self.area(f"pad {i}", s["pad"], 3, 2)
+            self.area(f"nap {i}", s["nap"], 3, 3)
+        for i, at in enumerate(p["entries"].values()):
+            self.area(f"road {i}", at, 4, 4)
         for i, s in enumerate(p["pickups"]):
-            self.area(f"구조 {i}", s["at"], 5, 4)
-        self.area("나오는 곳", p["entries"]["북"], 4, 4)
-        self.area("탈출 지점", p["pickups"][0]["at"], 5, 4)
-        self.area("뒤진 자리", p["search"][0]["pad"], 3, 2)
+            self.area(f"pickup {i}", s["at"], 5, 4)
+        self.area("spawn", next(iter(p["entries"].values())), 4, 4)
+        self.area("ship", p["pickups"][0]["at"], 5, 4)
+        self.area("found", p["search"][0]["pad"], 3, 2)
         for i in range(len(HUMANS)):
-            self.area(f"몸 {i + 1}", p["survivors"][i], 2, 2)
+            self.area(f"body {i + 1}", p["survivors"][i], 2, 2)
+        for x in p.get("locations", []):
+            self.area(x["name"], x["at"], *x["size"])
 
     def check_walk(self):
         """대피소에서 뒤질 곳·길목·탈출 지점까지 모두 걸어갈 수 있는지 본다."""
         p = self.places
         grid = scmap.walk_grid(self.c, p["tileset"], 0, 0, SIZE, SIZE)
-        goals = [("길목 " + d, at) for d, at in p["entries"].items()]
-        goals += [(s["name"], s["pad"]) for s in p["search"] + [{"name": "치료 자리", **p["clinic"]}]]
+        goals = [(d, at) for d, at in p["entries"].items()]
+        goals += [(s["name"], s["pad"]) for s in p["search"]]
+        goals += [("clinic", p["clinic"]["pad"])]
         goals += [(s["name"], s["at"]) for s in p["pickups"]]
         x, y = p["rally"][0] * 4 + 2, p["rally"][1] * 4 + 2
         seen, queue = {(x, y)}, [(x, y)]
@@ -615,7 +671,8 @@ class Builder:
         return seen
 
     def script(self):
-        text = Script(self.rules, self.places, self.theme).build()
+        maker = Script(self.rules, self.places, self.theme, self.extra)
+        text = maker.build()
         found = []
         for name in re.findall(r'(?:Set )?Switch\("([^"]+)"', text):
             if name not in found:
@@ -624,9 +681,8 @@ class Builder:
             self.c.edit("switch", "name", self.c.path, str(i), name)
         self.c.apply_triggers(text)
         n = len(self.rules["nights"])
-        lines = [rich(x, 총밤=n) for x in self.theme["briefing"]]
-        goal = rich(self.theme["objectives"], 총밤=n, 뒤짐초=self.rules["seconds"]["search"],
-                    쉼초=self.rules["seconds"]["rest"])
+        lines = [rich(x, 총밤=n, 뒤짐초=self.rules["seconds"]["search"]) for x in self.theme["briefing"]]
+        goal = maker.goals_text()
         # 글이 차례대로 나오도록 한 덩이에 넣는다. 읽을 시간은 한 줄에 7초다.
         acts = [f'Mission Objectives("{goal}")', f'Show Portrait("{self.u["survivor"]}", 0)']
         for line in lines:
@@ -684,20 +740,26 @@ class Builder:
 
 # ------------------------------------------------------------------ 옵션
 
-def check_units(units, stats):
+def check_units(rules, stats):
     """바꾼 유닛으로도 놀이가 도는지 본다."""
+    units, foes = rules["units"], rules["foes"]
+    buildings = {"workshop", "barricade", "bunker", "radio", "clinic", *rules["loot"]}
+    biters = [k for k, v in foes.items() if v.get("bites")]
+    for x in rules.get("settings", []):
+        if x["unit"] not in stats or x["unit"] in units.values():
+            raise SystemExit(f"settings 에 쓸 수 없는 유닛입니다: {x['unit']}")
     base = load("rules.json")["units"]
     for role, unit in units.items():
         if unit not in stats:
             raise SystemExit(f"모르는 유닛입니다: {unit} ({role})")
-        if unit == base[role]:
+        if unit == base.get(role):
             continue
         st = stats[unit]
         if role in FIXED:
             raise SystemExit(f"{role} 은(는) 바꿀 수 없습니다: {FIXED[role]}.")
         is_building = bool(st["staredit_group"] & 0x10)
-        if role in BUILDINGS:
-            want = stats[base[role]]
+        if role in buildings:
+            want = stats[base.get(role, base["warehouse"])]
             if not is_building or st["place_w"] > want["place_w"] or st["place_h"] > want["place_h"]:
                 raise SystemExit(f"{role} 은(는) {want['place_w']}x{want['place_h']} 이하의 건물이어야 합니다: {unit}")
             if unit in ("Terran Refinery", "Protoss Assimilator", "Zerg Extractor") or st["ground_damage"]:
@@ -708,16 +770,16 @@ def check_units(units, stats):
         else:
             if is_building or st["flyer"] or not st["ground_damage"]:
                 raise SystemExit(f"{role} 은(는) 땅을 걷고 지상을 때리는 유닛이어야 합니다: {unit}")
-            if role in KINDS and st["permanent_cloak"]:
+            if role in foes and st["permanent_cloak"]:
                 raise SystemExit(f"{role} 은(는) 눈에 보이는 유닛이어야 합니다: {unit}")
-            if role in ("walker", "giant") and st["ground_range"] > 40:
+            if role in biters and st["ground_range"] > 40:
                 raise SystemExit(f"{role} 은(는) 붙어서 때리는 유닛이어야 감염이 됩니다: {unit}")
             if role in ("survivor", "officer") and unit in ("Infested Terran", "Terran Siege Tank (Siege Mode)"):
                 raise SystemExit(f"{role} 에 쓸 수 없는 유닛입니다: {unit}")
     same = [u for u in units.values() if list(units.values()).count(u) > 1]
     if same:
         raise SystemExit(f"두 역할이 같은 유닛을 쓸 수 없습니다: {sorted(set(same))}")
-    clash = set(units.values()) & (set(VAR.values()) | {GHOST, BEACON, "Map Revealer"})
+    clash = set(units.values()) & (set(VAR.values()) | {GHOST, BEACON, "Map Revealer", "Start Location"})
     if clash:
         raise SystemExit(f"맵이 다른 데 쓰는 유닛입니다: {sorted(clash)}")
 
@@ -726,26 +788,79 @@ def scale(waves, by):
     """떼의 수를 배로 늘리거나 줄인다. 있던 종류는 적어도 하나 남긴다."""
     for w in waves:
         for part in (w, w.get("more", {})):
-            for k in KINDS:
-                if part.get(k):
+            for k in part:
+                if k not in ("at", "more"):
                     part[k] = max(1, math.floor(part[k] * by + 0.5))
 
 
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"{path} 을 JSON 으로 읽을 수 없습니다: {e}")
+
+
+def add_on(more, rules, places, theme):
+    """--add 파일 하나를 골격에 얹는다. 목록은 뒤에 붙이고 표는 칸을 더한다."""
+    lists = {"nights": rules["nights"], "escape_waves": rules["escape_waves"], "search": places["search"],
+             "locations": places.setdefault("locations", []), "units": places.setdefault("units", []),
+             "settings": rules.setdefault("settings", [])}
+    tables = {"roles": rules["units"], "stats": rules["stats"], "foes": rules["foes"], "loot": rules["loot"],
+              "names": theme["units"]}
+    for key, value in more.items():
+        if key.startswith("_"):
+            continue
+        if key in lists:
+            lists[key] += value
+        elif key == "sleepers":           # {"2": [["북쪽 편의점", "walker", 2]]}
+            for n, rows in value.items():
+                rules["nights"][int(n) - 1]["sleepers"] += rows
+        elif key in tables:
+            clash = set(value) & set(tables[key])
+            if clash:
+                raise SystemExit(f"--add 의 {key} 에 이미 있는 이름이 있습니다: {sorted(clash)}")
+            tables[key].update(value)
+        else:
+            raise SystemExit(f"--add 에 모르는 칸이 있습니다: {key} (쓸 수 있는 칸: {', '.join([*lists, 'sleepers', *tables])})")
+
+
+def fill_tokens(text, rules):
+    """추가 트리거 속 @role:walker@ @var:phase@ @day:2@ @night:2@ @escape@ 를 실제 값으로 바꾼다."""
+    def one(m):
+        kind, _, name = m.group(1).partition(":")
+        try:
+            if kind == "role":
+                return rules["units"][name]
+            if kind == "var":
+                return VAR[name]
+            if kind in ("day", "night"):
+                if not 1 <= int(name) <= len(rules["nights"]):
+                    raise KeyError(name)
+                return str(2 * int(name) - (kind == "day"))
+            if kind == "escape":
+                return str(2 * len(rules["nights"]) + 1)
+        except (KeyError, ValueError):
+            pass
+        raise SystemExit(f"추가 트리거에 모르는 자리표시가 있습니다: {m.group()}")
+    text = re.sub(r"@([a-z_]+(?::[^@\n]*)?)@", one, text).strip()
+    for block in re.split(r"(?=^Trigger\()", text, flags=re.M):
+        owner = block.split("{")[0]
+        if "Wait(" in block and any(w in owner for w in (FOE, "All players", "Force 2")):
+            raise SystemExit("추가 트리거에서 P8 에 Wait 를 쓰면 하이퍼 트리거가 멈춥니다. 사람 플레이어에게 거세요.")
+    return text
+
+
 def configure(args):
-    rules, places = load("rules.json"), load("places.json")
-    if args.rules:
-        with open(args.rules, encoding="utf-8") as f:
-            rules = json.load(f)
-    if args.theme:
-        with open(args.theme, encoding="utf-8") as f:
-            theme = json.load(f)
-    else:
-        theme = load("theme.json")
-    rules = copy.deepcopy(rules)
+    rules = read(args.rules) if args.rules else load("rules.json")
+    places = read(args.places) if args.places else load("places.json")
+    theme = read(args.theme) if args.theme else load("theme.json")
     if args.nights:
         if not 1 <= args.nights <= len(rules["nights"]):
-            raise SystemExit(f"밤은 1~{len(rules['nights'])} 번까지입니다.")
+            raise SystemExit(f"밤은 1~{len(rules['nights'])} 번까지입니다. 더 늘리려면 --add 로 밤을 더하세요.")
         rules["nights"] = rules["nights"][:args.nights]
+    for path in args.add or []:
+        add_on(read(path), rules, places, theme)
     for key in ("day", "night", "escape", "infection"):
         value = getattr(args, key + "_seconds")
         if value:
@@ -757,6 +872,7 @@ def configure(args):
     if args.horde != 1:
         for night in rules["nights"]:
             scale(night["waves"], args.horde)
+            scale([night.get("blackout", {})], args.horde)
         scale(rules["escape_waves"], args.horde)
     for pair in args.unit or []:
         role, _, unit = pair.partition("=")
@@ -768,24 +884,42 @@ def configure(args):
 
 
 def validate(rules, places, theme):
-    sec = rules["seconds"]
+    sec, foes = rules["seconds"], set(rules["foes"])
+    if not 1 <= len(rules["nights"]) <= 20:
+        raise SystemExit("밤은 1~20 번까지입니다.")
     for length, waves in [(sec["night"], n["waves"]) for n in rules["nights"]] + [(sec["escape"], rules["escape_waves"])]:
         ats = [w["at"] for w in waves]
-        if ats != sorted(ats) or any(b - a < 3 for a, b in zip(ats, ats[1:])):
+        if any(b - a < 3 for a, b in zip(ats, ats[1:])):
             raise SystemExit("떼는 3초 넘게 사이를 두고 차례대로 적어야 합니다.")
         if ats and (ats[-1] >= length or ats[0] < sec["warning"]):
             raise SystemExit(f"떼가 나오는 때({ats})는 예고 {sec['warning']}초 뒤부터 {length}초 전까지여야 합니다.")
-        for w in waves:
-            if max(w.get(k, 0) + 3 * w.get("more", {}).get(k, 0) for k in KINDS) > 255:
+        for w in [*waves, *[n.get("blackout", {}) for n in rules["nights"]]]:
+            unknown = (set(w) | set(w.get("more", {}))) - foes - {"at", "more"}
+            if unknown:
+                raise SystemExit(f"떼에 모르는 적이 있습니다: {sorted(unknown)}")
+            if max([w.get(k, 0) + 3 * w.get("more", {}).get(k, 0) for k in foes]) > 255:
                 raise SystemExit("한 번에 만드는 유닛은 255마리까지입니다.")
     if not 0 <= rules["start"]["reserve"] <= 9:
         raise SystemExit("예비 인원은 0~9명입니다.")
-    kinds = {s["kind"] for s in places["search"]}
-    if kinds - set(LOOT_KINDS) or any(len(rules["loot"][k]) != 4 for k in LOOT_KINDS):
-        raise SystemExit("loot 는 곳마다 결과가 네 가지여야 합니다.")
-    missing = set(rules["units"]) - set(theme["units"])
-    if missing:
-        raise SystemExit(f"테마에 유닛 이름이 없습니다: {sorted(missing)}")
+    spots = [s["name"] for s in places["search"]]
+    if len(set(spots)) != len(spots):
+        raise SystemExit("뒤질 곳의 이름이 겹칩니다.")
+    for n in rules["nights"]:
+        for spot, kind, _count in n["sleepers"]:
+            if spot not in spots or kind not in foes:
+                raise SystemExit(f"sleepers 에 모르는 곳이나 적이 있습니다: {spot}, {kind}")
+    for s in places["search"]:
+        if s["kind"] not in rules["loot"]:
+            raise SystemExit(f"{s['name']} 의 kind 가 loot 에 없습니다: {s['kind']}")
+    for kind, rows in rules["loot"].items():
+        unknown = {k for row in rows for k in row} - {"scrap", "medicine"} - set(rules["units"])
+        if len(rows) != 4 or unknown or kind not in rules["units"]:
+            raise SystemExit(f"loot 의 {kind} 는 결과 네 가지와 유닛 하나가 있어야 합니다. 모르는 것: {sorted(unknown)}")
+    for table, what in ((theme["units"], "names(테마의 유닛 이름)"), (rules["stats"], "stats")):
+        missing = set(rules["units"]) - set(table)
+        if missing:
+            raise SystemExit(f"{what} 에 없는 역할이 있습니다: {sorted(missing)}")
+    spot_vars(rules, places)
 
 
 def parser():
@@ -793,7 +927,10 @@ def parser():
     ap.add_argument("out")
     ap.add_argument("--theme", help="글을 담은 JSON (data/theme.json 꼴)")
     ap.add_argument("--rules", help="수치를 담은 JSON (data/rules.json 꼴)")
-    ap.add_argument("--nights", type=int, help="밤의 수 (앞에서부터 1~3)")
+    ap.add_argument("--places", help="자리를 담은 JSON (data/places.json 꼴)")
+    ap.add_argument("--add", action="append", metavar="파일", help="골격에 더 얹을 밤·건물·적·로케이션·유닛 (examples/ 참고)")
+    ap.add_argument("--extra-triggers", action="append", metavar="파일", help="골격 뒤에 붙일 트리거 글")
+    ap.add_argument("--nights", type=int, help="밤의 수 (앞에서부터 몇 번까지 쓸지)")
     for key, what in (("day", "낮"), ("night", "밤"), ("escape", "탈출"), ("infection", "감염 뒤 남은")):
         ap.add_argument(f"--{key}-seconds", type=int, help=f"{what} 시간(실제 초)")
     ap.add_argument("--reserve", type=int, help="예비 인원 (모두 함께 쓴다)")
@@ -809,12 +946,17 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     rules, places, theme = configure(args)
-    b = Builder(args.out, rules, places, theme)
-    check_units(rules["units"], b.stats)
+    extra = []
+    for path in args.extra_triggers or []:
+        with open(path, encoding="utf-8") as f:
+            extra.append(fill_tokens(f.read(), rules))
+    b = Builder(args.out, rules, places, theme, SEP.join(extra))
+    check_units(rules, b.stats)
     b.terrain()
     b.decorate(args.seed)
     b.check_walk()
     b.settings()
+    b.buttons()
     b.roles()
     b.objects()
     b.locations()

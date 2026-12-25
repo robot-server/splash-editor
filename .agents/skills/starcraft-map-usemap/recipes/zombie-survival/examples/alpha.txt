@@ -1,0 +1,29 @@
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Deaths("Player 8", "@var:phase@", Exactly, @night:2@);
+
+Actions:
+	Display Text Message(Always Display, "\x07우두머리 좀비가 나왔습니다!\x02 잡으면 모두 미네랄 60을 받습니다.");
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 8"){
+Conditions:
+	Deaths("Player 8", "@var:phase@", Exactly, @night:2@);
+
+Actions:
+	Create Unit("Player 8", "Hunter Killer (Hydralisk)", 1, "road 0");
+	Order("Player 8", "Hunter Killer (Hydralisk)", "road 0", "radio", attack);
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Deaths("Player 8", "Hunter Killer (Hydralisk)", At least, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 60, ore);
+	Display Text Message(Always Display, "\x03우두머리 좀비를 잡았습니다. 미네랄 +60");
+}

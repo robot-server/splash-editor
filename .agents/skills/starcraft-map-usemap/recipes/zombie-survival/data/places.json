@@ -20,7 +20,11 @@
     {"name": "남쪽 창고", "kind": "warehouse", "building": [60, 84], "pad": [60, 81], "nap": [64, 80]},
     {"name": "파출소", "kind": "police", "building": [84, 88], "pad": [84, 91], "nap": [80, 91]},
     {"name": "서쪽 집", "kind": "house", "building": [8, 44], "pad": [8, 47], "nap": [12, 47]},
-    {"name": "공원 집", "kind": "house", "building": [7, 78], "pad": [7, 81], "nap": [11, 81]}
+    {"name": "공원 집", "kind": "house", "building": [7, 78], "pad": [7, 81], "nap": [11, 81]},
+    {"name": "언덕 가게", "kind": "store", "building": [78, 35], "pad": [78, 38], "nap": [75, 36]},
+    {"name": "아래 골목 집", "kind": "house", "building": [30, 78], "pad": [30, 81], "nap": [34, 80]},
+    {"name": "시장 창고", "kind": "warehouse", "building": [74, 86], "pad": [74, 89], "nap": [71, 91]},
+    {"name": "북동 약국", "kind": "pharmacy", "building": [72, 21], "pad": [72, 24], "nap": [76, 24]}
   ],
   "pickups": [
     {"name": "북쪽 공원", "at": [66, 4]},

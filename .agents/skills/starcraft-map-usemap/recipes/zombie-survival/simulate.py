@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """난이도 모의 — data/ 의 수치로 한 판을 끝까지 굴려 이기는 비율을 잰다.
 
-    python3 simulate.py [--games 40] [--rules 파일] [--nights N] [--horde 배수]
+    python3 simulate.py [--games 12] [--people 1,4] [--ways 익숙,서툼] [recipe.py 의 옵션]
+    python3 simulate.py --ways 안나감,가까운곳만,혼자만,다써버림     # 한 가지 방법만 되풀이하기
 
-게임 엔진이 아니다. 유닛의 체력·피해·사거리·속도와 도시의 길, 물자, 감염,
-예비 인원까지는 규칙 그대로 굴리지만, 사람의 조작은 정해 둔 두 가지 버릇으로
-흉내 낸다. 그러니 숫자는 "이 설정이 저 설정보다 어려운가" 를 보는 데 쓴다.
+게임 엔진이 아니다. 유닛의 체력·피해·사거리·속도와 도시의 길, 미네랄, 감염,
+예비 대장까지는 규칙 그대로 굴리지만, 사람의 조작은 정해 둔 버릇으로 흉내 낸다.
+그러니 숫자는 "이 설정이 저 설정보다 어려운가" 를 보는 데 쓴다.
 
-    서툰 사람: 밤이 되어서야 돌아오고, 다쳐도 물러설 줄 모르고, 가까운 것부터 쏜다.
-    익숙한 사람: 사람 몇을 데리고 나서고, 해 지기 전에 돌아오고, 다치면 천막에서
-                 쉬고, 터지는 감염자부터 쏜다.
+    서툼      : 해가 져야 돌아오고, 다쳐도 물러서지 않고, 가까운 것부터 쏜다.
+    익숙      : 마린 몇을 데리고 나가고, 해 지기 전에 돌아오고, 다치면 치료소에서 쉬고,
+                자폭하는 것부터 쏜다.
+    안나감    : 한 번도 안 뒤지고 무전기 앞에만 있는다. 나머지는 익숙한 사람과 같다.
+    가까운곳만: 대피소에서 가까운 다섯 곳만 뒤진다.
+    혼자만    : 마린을 안 뽑고 뒤지기만 한다.
+    다써버림  : 발전기 몫을 안 남기고 마린을 뽑는다.
 """
 from __future__ import annotations
 
 import argparse
 import collections
 import math
-import multiprocessing
 import random
 
 import recipe
@@ -31,6 +35,8 @@ COMBAT = {
     "runner": (500, 1, 0.3, 5.8, 0.5, 1.0), "giant": (20, 15, 0.8, 5.1, 1.0, 1.0),
 }
 BLOCK = {"#", "~"}
+BUILDINGS = {"radio", "clinic", "workshop", "barricade", "bunker"}
+WAYS = ("서툼", "익숙", "안나감", "가까운곳만", "혼자만", "다써버림")
 
 
 class City:
@@ -83,7 +89,7 @@ class Unit:
     def __init__(self, role, pos, stats, owner, sleep=False):
         self.role, self.pos, self.owner, self.sleep = role, pos, owner, sleep
         self.hp, self.armor = stats[role]["hp"], stats[role]["armor"]
-        self.cool, self.goal, self.building = 0.0, None, role in recipe.BUILDINGS
+        self.cool, self.goal, self.building = 0.0, None, role in BUILDINGS
 
 
 def gap(a, b):
@@ -91,8 +97,8 @@ def gap(a, b):
 
 
 class Game:
-    def __init__(self, city, rules, places, people, skilled, seed):
-        self.city, self.r, self.p, self.skilled = city, rules, places, skilled
+    def __init__(self, city, rules, places, people, way, seed):
+        self.city, self.r, self.p, self.way, self.skilled = city, rules, places, way, way != "서툼"
         self.rng, self.n, self.sec = random.Random(seed), people, rules["seconds"]
         self.radio = Unit("radio", tuple(places["radio"]), rules["stats"], None)
         self.foes, self.ours = [], [self.radio]
@@ -106,7 +112,9 @@ class Game:
         for i in range(people):
             self.join(i)
             self.ours.append(Unit("barricade", tuple(places["barricades"][i]), rules["stats"], i))
-        self.empty = set()
+        self.empty = [set() for _ in range(people)]      # 건물마다 사람마다 한 번
+        near = sorted(range(len(places["search"])), key=lambda k: self.travel(places["search"][k]["pad"], tuple(places["rally"])))
+        self.near, self.fuel, self.dark = set(near[:5]), 0, 0
         self.facing = tuple(places["rally"])
         self.log = collections.Counter()
 
@@ -122,18 +130,19 @@ class Game:
     def choose(self, i, left):
         """남은 시간 안에 다녀올 수 있는 곳 가운데 품값이 좋은 곳."""
         hero, best = self.heroes[i], None
-        worth = {"store": 50, "pharmacy": 45 if self.medicine < 2 else 15, "warehouse": 105,
-                 "police": 80, "house": 45}
-        taken = {g for j, g in enumerate(self.goal) if j != i}
+        if self.way == "안나감":
+            return None
+        worth = {"pharmacy": 45 if self.medicine < 2 else 15, "police": 80, "house": 45}
         for k, s in enumerate(self.p["search"]):
-            if k in self.empty or k in taken:
+            if k in self.empty[i] or (self.way == "가까운곳만" and k not in self.near):
                 continue
             pad = tuple(s["pad"])
             go, back = self.travel(hero.pos, pad), self.travel(pad, tuple(self.p["rally"]))
             spare = 8 if self.skilled else 0
             if go + self.sec["search"] + back + spare > left:
                 continue
-            score = worth[s["kind"]] / (go + self.sec["search"] + 3) * self.rng.uniform(.7, 1.3)
+            value = worth.get(s["kind"]) or self.r["loot"][s["kind"]][0].get("scrap", 45)
+            score = value / (go + self.sec["search"] + 3) * self.rng.uniform(.7, 1.3)
             if best is None or score > best[0]:
                 best = (score, k)
         return best and best[1]
@@ -141,7 +150,7 @@ class Game:
     def dig(self, i, k):
         spot = self.p["search"][k]
         pad = tuple(spot["pad"])
-        self.empty.add(k)
+        self.empty[i].add(k)
         self.log["searched"] += 1
         roll = self.rng.random()
         gift = self.r["loot"][spot["kind"]][0 if roll < .5 else 1 if roll < .75 else 2 if roll < .875 else 3]
@@ -150,8 +159,9 @@ class Game:
         for role in ("ally", "officer"):
             for _ in range(gift.get(role, 0)):
                 self.ours.append(Unit(role, pad, self.r["stats"], i))
-        for _ in range(gift.get("ambush", 0)):
-            self.foes.append(Unit("walker", (pad[0] + self.rng.uniform(-1, 1), pad[1] + 1), self.r["stats"], None))
+        for role in self.r["foes"]:
+            for _ in range(gift.get(role, 0)):
+                self.foes.append(Unit(role, (pad[0] + self.rng.uniform(-1, 1), pad[1] + 1), self.r["stats"], None))
 
     def spend(self, i):
         """물자로 사람을 모은다. 자리가 모자라면 방벽을 짓는다."""
@@ -160,12 +170,13 @@ class Game:
         room = 8 * sum(u.role == "barricade" for u in mine)
         men = sum(u.role in ("ally", "officer") for u in mine)
         st = self.r["stats"]
-        if self.train[i] <= 0:
-            if men < room and self.scrap[i] >= st["ally"]["cost"]:
+        keep = 0 if self.way == "다써버림" else self.fuel
+        if self.train[i] <= 0 and self.way != "혼자만":
+            if men < room and self.scrap[i] >= st["ally"]["cost"] + keep:
                 self.scrap[i] -= st["ally"]["cost"]
                 self.train[i] = st["ally"]["build"]
                 self.ours.append(Unit("ally", tuple(self.p["rally"]), st, i))
-            elif men >= room and self.scrap[i] >= st["barricade"]["cost"]:
+            elif men >= room and self.scrap[i] >= st["barricade"]["cost"] + keep:
                 self.scrap[i] -= st["barricade"]["cost"]
                 self.train[i] = st["barricade"]["build"]
                 self.ours.append(Unit("barricade", self.rng.choice([tuple(b) for b in self.p["barricades"]]), st, i))
@@ -254,7 +265,7 @@ class Game:
             if self.rest[i] >= self.sec["rest"]:
                 self.rest[i], h.hp = 0, self.r["stats"]["survivor"]["hp"]
                 self.log["rested"] += 1
-            touch = any(f.role in ("walker", "giant") and gap(f.pos, h.pos) < 1.3 for f in self.foes)
+            touch = any(self.r["foes"][f.role].get("bites") and gap(f.pos, h.pos) < 1.3 for f in self.foes)
             if self.sick[i] > 0:
                 self.sick[i] -= DT
                 if gap(h.pos, self.p["clinic"]["pad"]) < 1.5 and self.medicine:
@@ -285,7 +296,8 @@ class Game:
 
     # -- 낮·밤·탈출 ---------------------------------------------------
     def day(self, n, night):
-        self.empty, self.goal = set(), [None] * self.n
+        self.goal, self.fuel, self.dark = [None] * self.n, night.get("fuel", 0), 0
+        self.blackout = night.get("blackout", {})
         spots = {s["name"]: tuple(s["nap"]) for s in self.p["search"]}
         for spot, role, count in night["sleepers"]:
             for _ in range(count):
@@ -312,7 +324,7 @@ class Game:
                 if h is None:
                     self.goal[i] = None
                     continue
-                if self.goal[i] in self.empty or self.goal[i] is None:
+                if self.goal[i] in self.empty[i] or self.goal[i] is None:
                     self.goal[i] = self.choose(i, left)
                 k = self.goal[i]
                 if k is not None and gap(h.pos, self.p["search"][k]["pad"]) < 1:
@@ -346,11 +358,21 @@ class Game:
 
     def wave(self, w, where):
         at = tuple(self.p["entries"][where])
-        for role in recipe.KINDS:
+        for role in self.r["foes"]:
             count = w.get(role, 0) + (self.n - 1) * w.get("more", {}).get(role, 0)
             for _ in range(count):
                 self.foes.append(Unit(role, (min(95, max(0, at[0] + self.rng.uniform(-2, 2))),
                                              min(95, max(0, at[1] + self.rng.uniform(-2, 2)))), self.r["stats"], None))
+
+    def pay(self):
+        """밤이 되면 발전기 몫을 걷고, 못 낸 사람 수를 적는다."""
+        for i in range(self.n):
+            if self.scrap[i] >= self.fuel:
+                self.scrap[i] -= self.fuel
+            else:
+                self.dark += 1
+                self.log["dark"] += 1
+        self.fuel = 0
 
     def night(self, waves, length, target, escape=False):
         rally, clinic, radio = tuple(self.p["rally"]), tuple(self.p["clinic"]["pad"]), self.radio.pos
@@ -366,6 +388,9 @@ class Game:
                 warned += 1
             if sent < len(plan) and t >= plan[sent][0]["at"]:
                 self.wave(*plan[sent])
+                if not sent and not escape:
+                    for _ in range(self.dark):
+                        self.wave(self.blackout, plan[sent][1])
                 sent += 1
 
             def goals(u):
@@ -400,6 +425,7 @@ class Game:
             if not self.day(n, night):
                 return f"{n + 1}번째 낮"
             self.log[f"men{n + 1}"] = sum(u.role in ("ally", "officer") for u in self.ours)
+            self.pay()
             if not self.night(night["waves"], self.sec["night"], self.radio.pos):
                 return f"{n + 1}번째 밤"
             self.log[f"radio{n + 1}"] = int(self.radio.hp)
@@ -408,53 +434,40 @@ class Game:
         return "탈출" if any(self.boarded) else "탈출 실패"
 
 
-CITY = None
-
-
-def one(job):
-    global CITY
-    CITY = CITY or City()
-    rules, places, people, skilled, seed = job
-    game = Game(CITY, rules, places, people, skilled, seed)
-    end = game.play()
-    return end, game.log, sum(game.boarded)
-
-
-def measure(rules, places, games=40, crowd=(1, 2, 3, 4), workers=None):
-    rows = []
-    jobs = [(rules, places, n, skill, seed) for n in crowd for skill in (False, True) for seed in range(games)]
-    with multiprocessing.Pool(workers) as pool:
-        got = pool.map(one, jobs, chunksize=4)
-    for k in range(0, len(jobs), games):
-        part = got[k:k + games]
-        total = collections.Counter()
-        for _end, log, _b in part:
-            total.update(log)
-        ends = collections.Counter(e for e, _l, _b in part)
-        rows.append({"people": jobs[k][2], "skilled": jobs[k][3], "win": ends["탈출"] / games, "ends": dict(ends),
-                     "boarded": sum(b for *_x, b in part) / games,
-                     **{key: v / games for key, v in total.items()}})
+def measure(rules, places, games=12, crowd=(1, 2, 3, 4), ways=("서툼", "익숙")):
+    city, rows = City(), []
+    for n in crowd:
+        for way in ways:
+            total, ends, boarded = collections.Counter(), collections.Counter(), 0
+            for seed in range(games):
+                game = Game(city, rules, places, n, way, seed)
+                ends[game.play()] += 1
+                total.update(game.log)
+                boarded += sum(game.boarded)
+            rows.append({"people": n, "way": way, "win": ends["탈출"] / games, "ends": dict(ends),
+                         "boarded": boarded / games, **{key: v / games for key, v in total.items()}})
     return rows
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--games", type=int, default=40)
-    ap.add_argument("--rules")
-    ap.add_argument("--nights", type=int)
-    ap.add_argument("--horde", type=float, default=1)
-    a = ap.parse_args()
-    argv = ["x"] + (["--rules", a.rules] if a.rules else []) + (["--nights", str(a.nights)] if a.nights else [])
-    rules, places, _theme = recipe.configure(recipe.parser().parse_args(argv + ["--horde", str(a.horde)]))
-    print("인원 솜씨    탈출률  밤에 있던 사람 수      무전실 남은 체력     뒤진곳 감염 치료 전사 변함  끝난 곳")
-    for r in measure(rules, places, a.games):
-        nights = range(1, len(rules["nights"]) + 1)
-        men = "/".join(f"{r.get(f'men{n}', 0):4.1f}" for n in nights)
-        radio = "/".join(f"{r.get(f'radio{n}', 0):4.0f}" for n in nights)
+    ap.add_argument("--games", type=int, default=12)
+    ap.add_argument("--people", default="1,2,3,4")
+    ap.add_argument("--ways", default="서툼,익숙")
+    a, rest = ap.parse_known_args()
+    rules, places, _theme = recipe.configure(recipe.parser().parse_args(["x", *rest]))
+    ways = a.ways.split(",")
+    if set(ways) - set(WAYS):
+        raise SystemExit(f"--ways 는 {', '.join(WAYS)} 가운데서 고릅니다.")
+    nights = range(1, len(rules["nights"]) + 1)
+    print("인원 방법  탈출률 | 밤마다 마린·파뱃 수 | 밤 뒤 무전기 체력 | 뒤진곳 정전 감염 치료 전사 변함 | 진 곳")
+    for r in measure(rules, places, a.games, [int(n) for n in a.people.split(",")], ways):
+        men = "/".join(f"{r.get(f'men{n}', 0):.1f}" for n in nights)
+        radio = "/".join(f"{r.get(f'radio{n}', 0):.0f}" for n in nights)
         ends = ", ".join(f"{k} {v}" for k, v in sorted(r["ends"].items()) if k != "탈출")
-        print(f"{r['people']}인  {'익숙' if r['skilled'] else '서툼'}  {r['win']:6.0%}   {men:18} {radio:18}"
-              f" {r.get('searched', 0):5.1f} {r.get('bitten', 0):4.1f} {r.get('cured', 0):4.1f}"
-              f" {r.get('killed', 0):4.1f} {r.get('turned', 0):4.1f}  {ends}")
+        print(f"{r['people']}인 {r['way']} {r['win']:.0%} | {men} | {radio} | "
+              + " ".join(f"{r.get(k, 0):.1f}" for k in ("searched", "dark", "bitten", "cured", "killed", "turned"))
+              + f" | {ends}", flush=True)
 
 
 if __name__ == "__main__":

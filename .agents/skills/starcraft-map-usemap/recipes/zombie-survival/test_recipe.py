@@ -4,9 +4,8 @@
     python3 test_recipe.py
 
 트리거 글을 작은 해석기로 처음부터 끝까지 돌려 낮·밤·탈출이 이어지는지 본다.
-SPLASH_CLI 와 SC_INSTALL 이 있으면 맵도 하나 만들어 유닛·테마 바꾸기를 본다.
+SPLASH_CLI 와 SC_INSTALL 이 있으면 맵도 만들어 유닛·글 바꾸기, 더 얹기, 버튼을 본다.
 """
-import copy
 import json
 import math
 import os
@@ -21,6 +20,7 @@ sys.path.insert(0, HERE)
 import recipe  # noqa: E402
 
 HERO = "Jim Raynor (Marine)"
+EX = os.path.join(HERE, "examples")
 
 
 def args(*extra):
@@ -28,8 +28,16 @@ def args(*extra):
 
 
 def script(*extra):
+    """글 자리에 칸 이름을 넣어 만든다. 글을 바꿔도 검사가 그대로 돌게 하려는 것이다."""
     rules, places, theme = args(*extra)
-    return recipe.Script(rules, places, theme).build(), rules, places, theme
+    theme["messages"] = {k: f"#{k}# " + "".join(re.findall(r"\{[^}]*\}", v)) for k, v in theme["messages"].items()}
+    more = []
+    for flag, path in zip(extra, extra[1:]):
+        if flag == "--extra-triggers":
+            with open(path, encoding="utf-8") as f:
+                more.append(f.read())
+    more = recipe.SEP.join(recipe.fill_tokens(t, rules) for t in more)
+    return recipe.Script(rules, places, theme, more).build(), rules, places, theme
 
 
 class World:
@@ -48,15 +56,15 @@ class World:
             if any(name != "Wait" and name != "Preserve Trigger" for name, _a in acts):    # 하이퍼 트리거는 뺀다
                 self.triggers.append((who, self.calls(cond), acts))
         self.live = {who: [t for t in self.triggers if who in t[0]] for who in {w for t in self.triggers for w in t[0]}}
-        self.where = {}                     # 로케이션 → 이름 붙은 자리
-        spots = [("지킬 곳", "지킬 곳"), ("쉼터", "쉼터"), ("치료 자리", "치료 자리")]
-        spots += [(f"{k} {i}", f"{k} {i}") for i in range(10) for k in ("뒤짐", "잠든 곳", "구조")]
-        spots += [(f"길목 {d}", f"길목 {d}") for d in places["entries"]]
-        self.where.update(spots)
-        self.units = [["Player 7", "Terran Engineering Bay", "지킬 곳"]]
+        names = ["radio", "rally", "clinic", *(x["name"] for x in places.get("locations", []))]
+        names += [f"{k} {i}" for i in range(len(places["search"])) for k in ("pad", "nap", "pickup", "road")]
+        self.where = {n: n for n in names}  # 로케이션 → 이름 붙은 자리
+        self.units = [["Player 7", "Terran Engineering Bay", "radio"]]
         self.people = [f"Player {i + 1}" for i in range(people)]
         for i in range(4):
-            self.units.append([f"Player {i + 1}", HERO, "쉼터"])
+            self.units.append([f"Player {i + 1}", HERO, "rally"])
+        self.units += [["Player 7", recipe.BEACON, f"pad {i}"] for i in range(len(places["search"]))]
+        self.units.append(["Player 7", recipe.BEACON, "clinic"])
         self.deaths, self.switch, self.money = {}, {}, {}
         self.timer, self.clock, self.ended = 0.0, 0.0, {}
         self.said = []
@@ -154,8 +162,8 @@ class World:
     def phase(self):
         return self.deaths.get(("Player 8", recipe.VAR["phase"]), 0)
 
-    def heard(self, part):
-        return sum(part in s for _w, s in self.said)
+    def heard(self, key):
+        return sum(f"#{key}#" in s for _w, s in self.said)
 
     def go(self, spot, who="Player 1"):
         for u in self.units:
@@ -170,7 +178,7 @@ class Data(unittest.TestCase):
     def test_city_and_places(self):
         rows = recipe.load_city()
         places = recipe.load("places.json")
-        self.assertEqual(len(places["search"]), 10)
+        self.assertEqual(len(places["search"]), 14)
         for s in places["search"]:
             for key in ("building", "pad", "nap"):
                 x, y = s[key]
@@ -188,7 +196,8 @@ class Data(unittest.TestCase):
         self.assertLessEqual(set(re.findall(r"\\x([0-9A-F]{2})", text)), {"02", "03", "04", "05", "06", "07", "11"})
 
     def test_bad_options(self):
-        for bad in (["--nights", "4"], ["--night-seconds", "20"], ["--reserve", "10"], ["--unit", "nobody=Terran Marine"]):
+        for bad in (["--nights", "4"], ["--night-seconds", "20"], ["--reserve", "10"], ["--unit", "nobody=Terran Marine"],
+                    ["--add", os.path.join(EX, "alpha.txt")]):
             with self.assertRaises(SystemExit):
                 args(*bad)
 
@@ -201,117 +210,151 @@ class Data(unittest.TestCase):
 class Flow(unittest.TestCase):
     def world(self, *extra, people=1, luck=lambda: False):
         text, self.rules, places, _theme = script(*extra)
-        return World(text, places, people, luck)
+        w = World(text, places, people, luck)
+        w.run(40, lambda: w.phase() == 1)
+        return w
 
-    def test_whole_game_alone(self):
-        w = self.world()
-        w.run(5)
+    def night_foes(self, night, people=1, dark=0):
+        kinds = self.rules["foes"]
+        got = sum(x.get(k, 0) + (people - 1) * x.get("more", {}).get(k, 0) for x in night["waves"] for k in kinds)
+        return got + dark * sum(night["blackout"].values())
+
+    def whole_game(self, *extra):
+        """혼자 끝까지. 미네랄을 하나도 안 줍고 가진 것으로 발전기를 돌린다."""
+        w = self.world(*extra)
         self.assertEqual(w.count("Player 2", HERO), 0, "빈 자리의 유닛은 치워야 한다")
         self.assertEqual(w.count("Player 1", "Map Revealer"), 0)
-        sec, phases = self.rules["seconds"], []
-        for n, night in enumerate(self.rules["nights"], 1):
-            self.assertTrue(w.run(sec["day"] + 20, lambda: w.phase() == 2 * n - 1), f"낮 {n}")
-            start = w.foes()
-            w.cycle()
-            self.assertEqual(w.foes() - start, 0 if start else sum(s[2] for s in night["sleepers"]))
+        sec, ore = self.rules["seconds"], self.rules["start"]["scrap"]
+        nights, dark, before = self.rules["nights"], 0, 0
+        for n, night in enumerate(nights, 1):
+            self.assertTrue(w.run(20, lambda: w.phase() == 2 * n - 1), f"낮 {n}")
+            self.assertEqual(w.foes() - before, sum(s[2] for s in night["sleepers"]), f"낮 {n} 의 좀비")
             self.assertTrue(w.run(sec["day"] + 5, lambda: w.phase() == 2 * n), f"밤 {n}")
             before = w.foes()
             w.run(sec["night"] - 3)
-            want = sum(x.get(k, 0) for x in night["waves"] for k in recipe.KINDS)
-            self.assertEqual(w.foes() - before, want, f"{n}번째 밤의 떼 (혼자)")
-            phases.append(w.phase())
-        self.assertEqual(phases, [2, 4, 6])
-        self.assertEqual(w.heard("에서 감염자 떼가 다가옵니다"),
-                         sum(len(n["waves"]) for n in self.rules["nights"]), "떼마다 한 번씩 알린다")
-        self.assertTrue(w.run(10, lambda: w.phase() == 7))
+            short = ore < night["fuel"]
+            ore -= 0 if short else night["fuel"]
+            dark += short
+            self.assertEqual(w.money[("Player 1", "ore")], ore, f"밤 {n} 의 발전기 값")
+            self.assertEqual(w.foes() - before, self.night_foes(night, 1, short), f"밤 {n} 의 떼")
+            before = w.foes()
+        self.assertEqual(w.heard("fuel_short"), dark)
+        self.assertEqual(w.heard("wave"), sum(len(n["waves"]) for n in nights), "떼마다 한 번씩 알린다")
+        self.assertTrue(w.run(10, lambda: w.phase() == 2 * len(nights) + 1))
         w.run(1)
         self.assertEqual(w.count("Player 7", "Terran Dropship"), 1)
-        w.go(w.where["탈출 지점"])
+        w.go(w.where["ship"])
         w.run(8)
         self.assertEqual(w.ended, {"Player 1": "Victory"})
+        return dark
+
+    def test_whole_game_alone(self):
+        self.assertEqual(self.whole_game(), 1, "안 뒤지면 셋째 밤에는 불이 꺼진다")
+
+    def test_add_a_night(self):
+        self.whole_game("--add", os.path.join(EX, "fourth-night.json"))
+        self.assertEqual(len(self.rules["nights"]), 4)
+
+    def test_add_a_building(self):
+        w = self.world("--add", os.path.join(EX, "toolshop.json"))
+        spot = len(w.places["search"]) - 1
+        self.assertEqual(w.places["search"][spot]["kind"], "toolshop")
+        ore = w.money[("Player 1", "ore")]
+        w.go(f"pad {spot}")
+        w.run(self.rules["seconds"]["search"] + 1)
+        self.assertEqual(w.money[("Player 1", "ore")] - ore, self.rules["loot"]["toolshop"][3]["scrap"])
+
+    def test_extra_triggers(self):
+        w = self.world("--extra-triggers", os.path.join(EX, "alpha.txt"), "--add", os.path.join(EX, "alpha.json"))
+        boss = ("Player 8", "Hunter Killer (Hydralisk)")
+        w.run(400, lambda: w.phase() == 3)
+        self.assertEqual(w.count(*boss), 0)
+        w.run(400, lambda: w.phase() == 4)
+        w.run(5)
+        self.assertEqual(w.count(*boss), 1, "둘째 밤에 한 마리만")
+        ore = w.money[("Player 1", "ore")]
+        w.deaths[boss] = 1
+        w.run(5)
+        self.assertEqual(w.money[("Player 1", "ore")], ore + 60)
+        self.assertTrue(w.run(100, lambda: w.phase() == 5), "진행은 그대로여야 한다")
 
     def test_more_people_more_foes(self):
-        got = []
         for people in (1, 4):
             w = self.world(people=people)
-            w.run(40, lambda: w.phase() == 1)
             w.run(self.rules["seconds"]["day"] + 5, lambda: w.phase() == 2)
             before = w.foes()
             w.run(self.rules["seconds"]["night"] - 3)
-            got.append(w.foes() - before)
-        waves = self.rules["nights"][0]["waves"]
-        self.assertEqual(got[0], sum(x["walker"] for x in waves))
-        self.assertEqual(got[1], sum(x["walker"] + 3 * x["more"]["walker"] for x in waves))
+            self.assertEqual(w.foes() - before, self.night_foes(self.rules["nights"][0], people))
 
     def test_every_loot(self):
         for bits in (1, 2, 4, 0):
             flips = iter([])
             w = self.world("--day-seconds", "200", luck=lambda: next(flips, False))
-            w.run(40, lambda: w.phase() == 1)
             w.run(1)
             for k, spot in enumerate(w.places["search"]):
                 flips = iter([bool(bits & 1), bool(bits & 2), bool(bits & 4)])
                 scrap, cure = (w.money.get(("Player 1", r), 0) for r in ("ore", "gas"))
                 foes = w.foes()
-                w.go(f"뒤짐 {k}")
+                w.go(f"pad {k}")
                 w.run(self.rules["seconds"]["search"] + 1)
                 want = self.rules["loot"][spot["kind"]][0 if bits & 1 else 1 if bits & 2 else 2 if bits & 4 else 3]
                 self.assertEqual(w.money[("Player 1", "ore")] - scrap, want.get("scrap", 0), spot["name"])
                 self.assertEqual(w.money[("Player 1", "gas")] - cure, want.get("medicine", 0), spot["name"])
-                self.assertEqual(w.foes() - foes, want.get("ambush", 0), spot["name"])
+                self.assertEqual(w.foes() - foes, want.get("walker", 0), spot["name"])
                 w.units = [u for u in w.units if u[0] != "Player 8"]      # 물리기 전에 치운다
-                self.assertEqual(w.count("Player 7", recipe.BEACON, f"뒤짐 {k}"), 0, "뒤진 곳은 표시가 사라진다")
+                self.assertEqual(w.count("Player 7", recipe.BEACON, f"pad {k}"), 0, "뒤진 곳은 비콘이 사라진다")
                 w.run(5)            # 계속 서 있어도 또 나오지 않는다
                 self.assertEqual(w.money[("Player 1", "ore")] - scrap, want.get("scrap", 0))
 
-    def test_restock_next_day(self):
-        w = self.world()
-        w.run(40, lambda: w.phase() == 1)
+    def test_each_person_searches_once(self):
+        w = self.world(people=2)
+        for who in w.people:
+            self.assertEqual(w.count("Player 7", recipe.BEACON, "pad 0"), 1, "둘 다 뒤질 때까지 남는다")
+            ore = w.money[(who, "ore")]
+            w.go("pad 0", who)
+            w.run(4)
+            self.assertGreater(w.money[(who, "ore")], ore)
+            w.go("rally", who)
         w.run(1)
-        w.go("뒤짐 0")
-        w.run(5)
-        w.go("쉼터")
-        self.assertEqual(w.count("Player 7", recipe.BEACON), 10)     # 뒤질 곳 9 + 천막 1
+        self.assertEqual(w.count("Player 7", recipe.BEACON, "pad 0"), 0)
         w.run(400, lambda: w.phase() == 3)
-        self.assertEqual(w.count("Player 7", recipe.BEACON), 11)
+        self.assertEqual(w.count("Player 7", recipe.BEACON, "pad 0"), 0, "다음 날에도 다시 차지 않는다")
 
     def bite(self, w):
-        w.units.append(["Player 8", "Zerg Zergling", w.where["뒤짐 1"]])
-        w.go("뒤짐 1")
+        w.units.append(["Player 8", "Zerg Zergling", w.where["pad 1"]])
+        w.go("pad 1")
         w.run(self.rules["seconds"]["bite"] + 1)
-        self.assertEqual(w.heard("감염되었습니다"), 1)
+        self.assertEqual(w.heard("bitten"), 1)
 
     def test_infection_cured(self):
         w = self.world()
-        w.run(40, lambda: w.phase() == 1)
         self.bite(w)
-        w.go("치료 자리")
+        w.go("clinic")
         gas = w.money[("Player 1", "gas")]
         w.run(1)
-        self.assertEqual(w.heard("감염이 나았습니다"), 1)
+        self.assertEqual(w.heard("cured"), 1)
         self.assertEqual(w.money[("Player 1", "gas")], gas - 1)
 
     def test_infection_turns_then_reserve_then_defeat(self):
         w = self.world("--medicine", "0", "--reserve", "1")
-        w.run(40, lambda: w.phase() == 1)
         self.bite(w)
         w.run(self.rules["seconds"]["infection"] + 1)
-        self.assertEqual(w.heard("감염자가 되었습니다"), 1)
+        self.assertEqual(w.heard("turned"), 1)
         self.assertEqual(w.count("Player 1", HERO), 0)
         w.run(self.rules["seconds"]["revive"] + 1)
         self.assertEqual(w.count("Player 1", HERO), 1)
-        self.assertEqual(w.heard("남은 예비 인원 0명"), 1)
+        self.assertEqual(w.heard("revive"), 1)
         w.units = [u for u in w.units if u[1] != HERO]
         w.run(6)
         self.assertEqual(w.ended, {"Player 1": "Defeat"})
+        self.assertEqual(w.heard("lose_all"), 1)
 
     def test_radio_lost(self):
         w = self.world()
-        w.run(40, lambda: w.phase() == 1)
         w.units = [u for u in w.units if u[1] != "Terran Engineering Bay"]
         w.run(2)
         self.assertEqual(w.ended, {"Player 1": "Defeat"})
-        self.assertEqual(w.heard("무전실이 부서졌습니다"), 1)
+        self.assertEqual(w.heard("lose_radio"), 1)
 
     def test_left_behind_and_every_pickup(self):
         for pick in range(4):
@@ -322,14 +365,13 @@ class Flow(unittest.TestCase):
             w.run(self.rules["seconds"]["night"] - 2)
             flips = iter([a, b])
             w.run(5)
-            self.assertEqual(w.where["탈출 지점"], f"구조 {pick}")
-            w.go(f"구조 {pick}")
+            self.assertEqual(w.where["ship"], f"pickup {pick}")
+            w.go(f"pickup {pick}")
             w.run(self.rules["seconds"]["escape"] + 5)
             self.assertEqual(w.ended, {"Player 1": "Victory", "Player 2": "Defeat"})
 
     def test_revive_at_dawn(self):
         w = self.world("--reserve", "0", people=2)
-        w.run(40, lambda: w.phase() == 1)
         w.units = [u for u in w.units if not (u[0] == "Player 2" and u[1] == HERO)]
         w.run(400, lambda: w.phase() == 3)
         w.run(1)
@@ -348,7 +390,6 @@ class Build(unittest.TestCase):
                 "spitter": "Protoss Dragoon", "giant": "Torrasque (Ultralisk)", "rescue": "Terran Science Vessel",
                 "store": "Terran Machine Shop", "radio": "Protoss Forge"}
         theme = recipe.load("theme.json")
-        old = copy.deepcopy(theme)
 
         def mark(node):
             if isinstance(node, dict):
@@ -374,10 +415,41 @@ class Build(unittest.TestCase):
             for role, unit in swap.items():
                 self.assertNotIn(f'"{base[role]}"', text, role)
                 self.assertNotIn(base[role], placed, role)
-            for name in old["units"].values():
-                self.assertNotIn(name, strings)
-            for line in list(old["messages"].values()) + old["briefing"]:
-                self.assertNotIn(recipe.plain(line)[:12], recipe.plain(strings))
+            left = [x for x in strings.split("\n") if not x.startswith("  문자열") and re.search("[가-힣]", x) and "새" not in x]
+            self.assertEqual(left, [], "테마에서 오지 않은 글이 남아 있다")
+
+    def test_build_with_everything_added(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, log = os.path.join(tmp, "m.scx"), os.path.join(tmp, "m.txt")
+            got = self.make(out, "--triggers", log, "--extra-triggers", os.path.join(EX, "alpha.txt"),
+                            *sum((["--add", os.path.join(EX, f)] for f in ("fourth-night.json", "toolshop.json", "alpha.json")), []))
+            self.assertEqual(got.returncode, 0, got.stderr)
+            cli = recipe.Cli(out)
+            self.assertIn("철물점", cli.run("string", "list", out))
+            self.assertIn("Terran Machine Shop", {u["type_name"] for u in cli.units()})
+            with open(log, encoding="utf-8") as f:
+                self.assertIn("Hunter Killer (Hydralisk)", f.read())
+
+    def test_only_used_buttons_are_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, chk = os.path.join(tmp, "m.scx"), os.path.join(tmp, "m.chk")
+            self.assertEqual(self.make(out).returncode, 0)
+            recipe.Cli(out).run("chk", out, chk)
+            with open(chk, "rb") as f:
+                raw = f.read()
+        found, at = {}, 0
+        while at + 8 <= len(raw):
+            size = int.from_bytes(raw[at + 4:at + 8], "little")
+            found[raw[at:at + 4]] = raw[at + 8:at + 8 + size]
+            at += 8 + size
+        units, up, tech = found[b"PUNI"], found[b"PUPx"], found[b"PTEx"]
+        for p in range(4):
+            can = {i for i in range(228) if (units[2736 + i] if units[2964 + p * 228 + i] else units[p * 228 + i])}
+            self.assertEqual(can, {0, 109, 125}, "마린, 서플라이, 벙커만 열려 있어야 한다")
+            for i in range(61):
+                self.assertEqual(up[1464 + i] if up[1586 + p * 61 + i] else up[p * 61 + i], 0, f"업그레이드 {i}")
+            for i in range(44):
+                self.assertEqual(tech[1056 + i] if tech[1144 + p * 44 + i] else tech[p * 44 + i], 0, f"기술 {i}")
 
     def test_refuses_units_that_break_the_game(self):
         with tempfile.TemporaryDirectory() as tmp:

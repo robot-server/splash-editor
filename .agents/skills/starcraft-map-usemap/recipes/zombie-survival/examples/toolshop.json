@@ -1,0 +1,8 @@
+{
+  "_설명": "미네랄이 나오는 건물 하나를 더하는 예. roles 에 유닛, names 에 이름, stats 에 능력치, loot 에 나오는 것, search 에 자리를 적는다.",
+  "roles": {"toolshop": "Terran Machine Shop"},
+  "names": {"toolshop": "철물점"},
+  "stats": {"toolshop": {"hp": 900, "armor": 5}},
+  "loot": {"toolshop": [{"scrap": 80}, {"scrap": 60, "ally": 1}, {"scrap": 120}, {"scrap": 80, "walker": 3}]},
+  "search": [{"name": "큰길 철물점", "kind": "toolshop", "building": [55, 77], "pad": [55, 80], "nap": [59, 80]}]
+}

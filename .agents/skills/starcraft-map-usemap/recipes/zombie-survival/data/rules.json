@@ -1,53 +1,58 @@
 {
-  "_설명": "시간은 모두 실제 초(Fastest)다. walker=느린 떼, spitter=멀리서 뱉는 것, runner=붙어서 터지는 것, giant=큰 것. more 는 두 번째 사람부터 한 명마다 더해지는 수다.",
-  "start": {"scrap": 100, "medicine": 1, "reserve": 2},
-  "seconds": {"prologue": 16, "day": 100, "night": 75, "escape": 80,
+  "_설명": "시간은 모두 실제 초(Fastest)다. walker=느린 떼, spitter=멀리서 뱉는 것, runner=붙어서 터지는 것, giant=큰 것. more 는 두 번째 사람부터 한 명마다 더해지는 수, fuel 은 그날 밤 사람마다 내는 미네랄, blackout 은 못 낸 사람 한 명마다 첫 떼에 붙는 좀비다.",
+  "start": {"scrap": 120, "medicine": 1, "reserve": 2},
+  "seconds": {"prologue": 16, "day": 80, "night": 75, "escape": 80,
               "search": 3, "bite": 2.5, "infection": 45, "revive": 10, "warning": 7, "rest": 4},
   "nights": [
     {
+      "fuel": 40, "blackout": {"walker": 8},
       "sleepers": [["북서 약국", "walker", 1], ["남쪽 약국", "walker", 1], ["섬 창고", "walker", 2],
-                   ["남쪽 창고", "walker", 1], ["파출소", "walker", 2]],
+                   ["남쪽 창고", "walker", 1], ["파출소", "walker", 2], ["시장 창고", "walker", 2]],
       "waves": [
         {"at": 8, "walker": 3, "more": {"walker": 1}},
         {"at": 26, "walker": 4, "more": {"walker": 2}},
-        {"at": 46, "walker": 6, "more": {"walker": 2}}
+        {"at": 46, "walker": 6, "more": {"walker": 3}}
       ]
     },
     {
+      "fuel": 60, "blackout": {"walker": 12},
       "sleepers": [["북서 약국", "walker", 1], ["남쪽 약국", "walker", 2], ["섬 창고", "spitter", 1],
-                   ["남쪽 창고", "walker", 2], ["파출소", "walker", 3], ["공원 집", "walker", 1], ["북쪽 가게", "walker", 1]],
+                   ["남쪽 창고", "walker", 2], ["파출소", "walker", 3], ["공원 집", "walker", 1], ["시장 창고", "spitter", 1]],
       "waves": [
-        {"at": 8, "walker": 5, "more": {"walker": 2}},
-        {"at": 24, "walker": 4, "spitter": 1, "more": {"walker": 2}},
+        {"at": 8, "walker": 4, "more": {"walker": 2}},
+        {"at": 24, "walker": 3, "spitter": 1, "more": {"walker": 2}},
         {"at": 40, "walker": 4, "runner": 1, "more": {"walker": 2}},
-        {"at": 55, "walker": 7, "spitter": 1, "more": {"walker": 2, "spitter": 1}}
+        {"at": 55, "walker": 5, "spitter": 1, "more": {"walker": 2, "spitter": 1}}
       ]
     },
     {
-      "sleepers": [["북서 약국", "spitter", 1], ["남쪽 약국", "walker", 3], ["섬 창고", "spitter", 2],
-                   ["남쪽 창고", "walker", 3], ["파출소", "spitter", 1], ["공원 집", "walker", 2], ["동쪽 가게", "walker", 2]],
+      "fuel": 80, "blackout": {"walker": 15},
+      "sleepers": [["북서 약국", "spitter", 1], ["남쪽 약국", "walker", 2], ["섬 창고", "spitter", 1],
+                   ["남쪽 창고", "walker", 2], ["파출소", "spitter", 1], ["북동 약국", "walker", 2], ["시장 창고", "walker", 2]],
       "waves": [
-        {"at": 8, "walker": 8, "more": {"walker": 3}},
-        {"at": 21, "walker": 5, "spitter": 2, "more": {"walker": 2, "spitter": 1}},
-        {"at": 34, "walker": 6, "runner": 1, "more": {"walker": 3}},
-        {"at": 47, "walker": 7, "spitter": 2, "more": {"walker": 3, "spitter": 1}},
-        {"at": 60, "giant": 1, "walker": 6, "more": {"walker": 5}}
+        {"at": 8, "walker": 4, "more": {"walker": 3}},
+        {"at": 21, "walker": 3, "spitter": 1, "more": {"walker": 2, "spitter": 1}},
+        {"at": 34, "walker": 3, "runner": 1, "more": {"walker": 3}},
+        {"at": 47, "walker": 3, "spitter": 1, "more": {"walker": 3, "spitter": 1}},
+        {"at": 60, "giant": 1, "walker": 3, "more": {"walker": 3}}
       ]
     }
   ],
   "escape_waves": [
-    {"at": 8, "walker": 4, "more": {"walker": 1}},
-    {"at": 28, "walker": 5, "spitter": 1, "more": {"walker": 2}},
-    {"at": 48, "walker": 7, "runner": 1, "more": {"walker": 2}}
+    {"at": 8, "walker": 3, "more": {"walker": 1}},
+    {"at": 28, "walker": 4, "spitter": 1, "more": {"walker": 2}},
+    {"at": 48, "walker": 4, "runner": 1, "more": {"walker": 2}}
   ],
   "loot_설명": "곳마다 결과 네 가지. 위에서부터 4/8, 2/8, 1/8, 1/8 의 확률이다.",
   "loot": {
-    "store":     [{"scrap": 50}, {"scrap": 70}, {"scrap": 40, "ambush": 2}, {"medicine": 1, "scrap": 20}],
-    "pharmacy":  [{"medicine": 1}, {"medicine": 1, "ambush": 2}, {"medicine": 2}, {"medicine": 1, "scrap": 40}],
-    "warehouse": [{"scrap": 100}, {"scrap": 80, "ambush": 3}, {"scrap": 150}, {"scrap": 100, "ally": 1}],
-    "police":    [{"officer": 1}, {"officer": 1, "scrap": 40}, {"officer": 2}, {"officer": 1, "ambush": 4}],
-    "house":     [{"ally": 1}, {"scrap": 40}, {"ally": 2}, {"scrap": 40, "ambush": 3}]
+    "store":     [{"scrap": 50}, {"scrap": 70}, {"scrap": 40, "walker": 2}, {"medicine": 1, "scrap": 20}],
+    "pharmacy":  [{"medicine": 1}, {"medicine": 1, "walker": 2}, {"medicine": 2}, {"medicine": 1, "scrap": 40}],
+    "warehouse": [{"scrap": 100}, {"scrap": 80, "walker": 3}, {"scrap": 150}, {"scrap": 100, "ally": 1}],
+    "police":    [{"officer": 1}, {"officer": 1, "scrap": 40}, {"officer": 2}, {"officer": 1, "walker": 4}],
+    "house":     [{"ally": 1}, {"scrap": 40}, {"ally": 2}, {"scrap": 40, "walker": 3}]
   },
+  "foes_설명": "적의 종류. bites 가 참이면 대장이 붙어 있을 때 감염된다.",
+  "foes": {"walker": {"bites": true}, "spitter": {}, "runner": {}, "giant": {"bites": true}},
   "units": {
     "survivor": "Jim Raynor (Marine)", "ally": "Terran Marine", "officer": "Terran Firebat", "repairer": "Terran SCV",
     "workshop": "Terran Barracks", "barricade": "Terran Supply Depot", "bunker": "Terran Bunker",
@@ -61,7 +66,7 @@
     "survivor": {"hp": 150, "armor": 0}, "ally": {"hp": 45, "armor": 0, "cost": 40, "build": 10},
     "officer": {"hp": 80, "armor": 1}, "repairer": {"hp": 60, "armor": 0},
     "workshop": {"hp": 600, "armor": 1}, "barricade": {"hp": 260, "armor": 1, "cost": 30, "build": 8},
-    "bunker": {"hp": 320, "armor": 1, "cost": 100, "build": 16}, "radio": {"hp": 700, "armor": 1}, "clinic": {"hp": 500, "armor": 1},
+    "bunker": {"hp": 320, "armor": 1, "cost": 100, "build": 16}, "radio": {"hp": 900, "armor": 1}, "clinic": {"hp": 500, "armor": 1},
     "walker": {"hp": 30, "armor": 0}, "spitter": {"hp": 50, "armor": 0}, "runner": {"hp": 30, "armor": 0}, "giant": {"hp": 400, "armor": 1},
     "rescue": {"hp": 500, "armor": 2}, "store": {"hp": 900, "armor": 5}, "pharmacy": {"hp": 900, "armor": 5},
     "warehouse": {"hp": 900, "armor": 5}, "police": {"hp": 900, "armor": 5}, "house": {"hp": 900, "armor": 5}
