@@ -19,17 +19,26 @@ STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.j
   4. foes      적의 종류와 수치          5. rounds  라운드마다 나오는 적
   6. squads    우리에서 나오는 랜덤 부대   7. spells  마법과 수치
   8. rules     시간, 마법 값, 혼자일 때   9. texts   맵에 나오는 글 전부
-고를 수 있는 폭과 꼭 지킬 조건은 NOTES.md 의 "새 맵을 설계하는 순서" 에 있습니다. examples/ 는 보고 배우는 것이지 고쳐 쓰는 틀이 아닙니다."""
+고를 수 있는 폭과 꼭 지킬 조건은 NOTES.md 의 "새 맵을 설계하는 순서" 에, 칸마다 적는 법은 FORMAT.md 에 있습니다. examples/ 는 보고 배우는 것이지 고쳐 쓰는 틀이 아닙니다."""
 
 
 class RecipeError(Exception):
     pass
 
 
+def once(pairs):
+    """같은 칸을 두 번 적으면 JSON 은 말없이 마지막 값만 남긴다. 그런 설계는 거절한다."""
+    names = [k for k, _v in pairs]
+    twice = sorted({k for k in names if names.count(k) > 1})
+    if twice:
+        raise ValueError(f"한 묶음 안에 같은 칸을 두 번 적었습니다: {', '.join(twice)}. 하나만 남기세요")
+    return dict(pairs)
+
+
 def read_json(path):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            return json.load(f, object_pairs_hook=once)
     except (OSError, ValueError) as e:
         raise RecipeError(f"{path} 를 읽지 못했습니다: {e}") from None
 
@@ -62,10 +71,7 @@ class Design:
         for role, word in (roles or {}).items():
             self.swap_unit(role, word)
         self.pens = [(r, k, pen) for r, room in enumerate(self.places["rooms"], 1) for k, pen in enumerate(room["pens"], 1)]
-        self._check_lists()
-        self._check_units()
-        self._check_texts()
-        self._check_places()
+        self._check()
 
     # --- 유닛 바꾸기 ---
 
@@ -93,48 +99,68 @@ class Design:
 
     # --- 검사: 맞지 않으면 까닭과 고칠 방향을 알려 준다 ---
 
+    def _bad(self, why):
+        self.wrong.append(why)
+
+    def _check(self):
+        """네 갈래를 모두 보고 어긋난 것을 한꺼번에 알려 준다. 하나가 다른 것을 가리지 않게 한다."""
+        said = []
+        for title, look in (("목록", self._check_lists), ("유닛", self._check_units), ("글", self._check_texts), ("자리", self._check_places)):
+            self.wrong = []
+            try:
+                look()
+            except RecipeError as e:
+                self._bad(str(e))
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
+                if not self.wrong and not said:         # 앞에서 잡은 잘못 때문에 멈춘 것이면 그것부터 고치면 된다
+                    self._bad(f"빠졌거나 꼴이 다른 칸이 있습니다: {type(e).__name__} {e}. FORMAT.md 의 표와 견주어 보세요.")
+            if self.wrong:
+                said.append(f"[{title}]\n" + "\n".join("  - " + w for w in dict.fromkeys(self.wrong)))
+        if said:
+            raise RecipeError("설계를 고쳐야 합니다.\n" + "\n".join(said))
+
     def _check_lists(self):
         n = len(self.seats)
         if not 1 <= n <= 6:
-            raise RecipeError("seats 는 1~6 입니다. 7번과 8번 자리는 컴퓨터가 씁니다.")
+            self._bad("seats 는 1~6 입니다. 7번과 8번 자리는 컴퓨터가 씁니다.")
         if len(self.rounds) < 15:
-            raise RecipeError(f"라운드가 {len(self.rounds)}개뿐입니다. 부대를 뽑고 막는 재미가 쌓이고 원본과 비슷한 길이가 되려면 15개 이상 넣으세요.")
+            self._bad(f"라운드가 {len(self.rounds)}개뿐입니다. 부대를 뽑고 막는 재미가 쌓이고 원본과 비슷한 길이가 되려면 15개 이상 넣으세요.")
         for i, row in enumerate(self.rounds, 1):
             wrong = [f for f in list(row["foes"]) + ([row["boss"]] if row.get("boss") else []) if f not in self.foes]
             if wrong:
-                raise RecipeError(f"{i}라운드에 foes 에 없는 적이 있습니다: {', '.join(wrong)}")
+                self._bad(f"{i}라운드에 foes 에 없는 적이 있습니다: {', '.join(wrong)}")
             if not any(row["foes"].values()) and not row.get("boss"):
-                raise RecipeError(f"{i}라운드에 적이 없습니다. 그대로면 아무 일도 없이 지나갑니다.")
+                self._bad(f"{i}라운드에 적이 없습니다. 그대로면 아무 일도 없이 지나갑니다.")
         for f, row in self.foes.items():
             if row.get("class") not in CLASSES:
-                raise RecipeError(f"적 {f} 의 class 는 {', '.join(CLASSES)} 가운데 하나입니다.")
+                self._bad(f"적 {f} 의 class 는 {', '.join(CLASSES)} 가운데 하나입니다.")
         if len(self.squads) < 9:
-            raise RecipeError(f"부대가 {len(self.squads)}가지뿐이라 뽑는 두근거림이 없습니다. 9가지 이상 넣으세요.")
+            self._bad(f"부대가 {len(self.squads)}가지뿐이라 뽑는 두근거림이 없습니다. 9가지 이상 넣으세요.")
         if len(self.places["rooms"]) < 2 or any(len(r["pens"]) < 2 for r in self.places["rooms"]):
-            raise RecipeError("랜덤 방은 2개 이상, 방마다 우리는 2개 이상이어야 고르는 맛이 있습니다.")
+            self._bad("랜덤 방은 2개 이상, 방마다 우리는 2개 이상이어야 고르는 맛이 있습니다.")
         for _r, _k, pen in self.pens:
             wrong = [s for s in pen["squads"] if s not in self.squads]
             if wrong or len(pen["squads"]) < 2:
-                raise RecipeError(f"우리 '{pen['name']}' 에는 squads 에 있는 부대를 2가지 이상 적어야 합니다. {', '.join(wrong)}")
+                self._bad(f"우리 '{pen['name']}' 에는 squads 에 있는 부대를 2가지 이상 적어야 합니다. {', '.join(wrong)}")
         unused = set(self.squads) - {s for _r, _k, pen in self.pens for s in pen["squads"]}
         if unused:
-            raise RecipeError(f"어느 우리에서도 나오지 않는 부대입니다: {', '.join(sorted(unused))}")
+            self._bad(f"어느 우리에서도 나오지 않는 부대입니다: {', '.join(sorted(unused))}")
         if len(self.spells) < 4:
-            raise RecipeError("마법은 4가지 이상이어야 무엇이 나올지 두근거립니다.")
+            self._bad("마법은 4가지 이상이어야 무엇이 나올지 두근거립니다.")
         acts = ("kill", "tick_kill", "hold", "send", "mend", "summon", "charm")
         ids = [s["id"] for s in self.spells]
         for s in self.spells:
             if not re.fullmatch(r"[a-z][a-z0-9_]*", s["id"]) or ids.count(s["id"]) > 1:
-                raise RecipeError(f"마법 id 는 겹치지 않는 영문 소문자로 적습니다: {s['id']}")
+                self._bad(f"마법 id 는 겹치지 않는 영문 소문자로 적습니다: {s['id']}")
             if not any(s.get(a) for a in acts):
-                raise RecipeError(f"마법 {s['id']} 에 효과가 없습니다. {', '.join(acts)} 가운데 하나는 있어야 합니다.")
+                self._bad(f"마법 {s['id']} 에 효과가 없습니다. {', '.join(acts)} 가운데 하나는 있어야 합니다.")
             if (s.get("hold") or s.get("tick_kill") or s.get("summon")) and s.get("last", 0) < 2:
-                raise RecipeError(f"마법 {s['id']} 는 이어지는 효과라 last 가 2초 이상이어야 합니다.")
+                self._bad(f"마법 {s['id']} 는 이어지는 효과라 last 가 2초 이상이어야 합니다.")
             for a in ("kill", "tick_kill", "charm"):
                 if set(s.get(a, {})) - set(CLASSES[:3]):
-                    raise RecipeError(f"마법 {s['id']} 의 {a} 는 small, mid, big 만 됩니다. 보스를 한 번에 없애면 라운드가 싱거워집니다.")
+                    self._bad(f"마법 {s['id']} 의 {a} 는 small, mid, big 만 됩니다. 보스를 한 번에 없애면 라운드가 싱거워집니다.")
         if len({next(a for a in acts if s.get(a)) for s in self.spells}) < 4:
-            raise RecipeError("마법의 쓰임이 비슷비슷합니다. 서로 다른 효과를 4가지 이상 섞으세요.")
+            self._bad("마법의 쓰임이 비슷비슷합니다. 서로 다른 효과를 4가지 이상 섞으세요.")
 
     def fighters(self):
         """싸우는 유닛 이름. 능력치를 정해야 하는 것들이다."""
@@ -155,40 +181,49 @@ class Design:
         for b in KNOW["blocked"]:
             for name in b["names"]:
                 blocked[name] = (b.get("roles", ["foe", "ours", "mage"]), b["why"])
-        kinds = [(r["unit"], "foe", f"적 {f}") for f, r in self.foes.items()] \
-            + [(u, "ours", f"부대 {i}") for i, s in self.squads.items() for u in s["units"]] \
-            + [(s["summon"]["unit"], "ours", f"마법 {s['id']}") for s in self.spells if "summon" in s]
-        for unit, kind, where in kinds + [(self.mage["unit"], "mage", "마법사")]:
+        kinds = [(r["unit"], "foe", f"foes.{f}.unit") for f, r in self.foes.items()] \
+            + [(u, "ours", f"squads.{i}.units") for i, s in self.squads.items() for u in s["units"]] \
+            + [(s["summon"]["unit"], "ours", f"spells.{s['id']}.summon.unit") for s in self.spells if "summon" in s]
+        for unit, kind, where in kinds + [(self.mage["unit"], "mage", "mage.unit")]:
             if unit not in self.ids:
-                raise RecipeError(f"{where}: 모르는 유닛입니다: {unit}")
+                self._bad(f"{where}: 모르는 유닛입니다: {unit}. FORMAT.md 의 유닛 표에서 고르세요.")
+                continue
             if unit in blocked and kind in blocked[unit][0]:
-                raise RecipeError(f"{where} 에 {unit} 을 쓸 수 없습니다. {blocked[unit][1]}.")
+                self._bad(f"{where} 에 {unit} 을 쓸 수 없습니다. {blocked[unit][1]}.")
             if self.stats[str(self.ids[unit])]["flyer"]:
-                raise RecipeError(f"{where} 에 {unit} 을 쓸 수 없습니다. {blocked['Terran Wraith'][1]}.")
+                self._bad(f"{where} 에 {unit} 을 쓸 수 없습니다. {blocked['Terran Wraith'][1]}.")
             if unit not in KNOW["speeds"]:
-                raise RecipeError(f"{where}: {unit} 의 속도를 data/units.json 의 speeds 에 적어야 모의를 돌릴 수 있습니다.")
+                self._bad(f"{where}: {unit} 의 속도를 data/units.json 의 speeds 에 적어야 모의를 돌릴 수 있습니다.")
             if kind == "foe" and not self.guns(unit):
-                raise RecipeError(f"{where}: {unit} 은 공격을 못 해서 라운드가 끝나지 않습니다.")
+                self._bad(f"{where}: {unit} 은 공격을 못 해서 라운드가 끝나지 않습니다.")
         # 트리거가 종류로 가리키는 유닛은 다른 곳에 쓰지 않는다
         for unit, why in [(self.mage["unit"], "마법사")] + [(s["summon"]["unit"], "소환 " + s["id"]) for s in self.spells if "summon" in s] \
                 + [(b[0], "마법 버튼") for b in self.buttons.values()] + [(s["sign"], "마법 표시 " + s["id"]) for s in self.spells if "sign" in s]:
             if unit in only:
-                raise RecipeError(f"{unit} 을 {only[unit]} 와(과) {why} 가 함께 쓰고 있습니다. 한쪽을 바꾸세요.")
+                self._bad(f"{unit} 을 {only[unit]} 와(과) {why} 가 함께 쓰고 있습니다. 한쪽을 바꾸세요.")
             only[unit] = why
         for unit, _kind, where in kinds:
-            if unit in only and not where.startswith("마법 "):
-                raise RecipeError(f"{unit} 은 {only[unit]} 로 쓰는 유닛이라 {where} 에 넣으면 트리거가 헷갈립니다. 다른 유닛으로 바꾸세요.")
+            if unit in only and not where.startswith("spells."):
+                self._bad(f"{unit} 은 {only[unit]} 로 쓰는 유닛이라 {where} 에 넣으면 트리거가 헷갈립니다. 다른 유닛으로 바꾸세요.")
         units = [r["unit"] for r in self.foes.values()]
         both = set(units) & {u for s in self.squads.values() for u in s["units"]}
         if both:
-            raise RecipeError(f"{', '.join(sorted(both))} 이 적과 부대에 함께 나옵니다. 이름과 수치가 하나뿐이라 구분할 수 없으니 한쪽을 바꾸세요.")
+            self._bad(f"{', '.join(sorted(both))} 이 적과 부대에 함께 나옵니다. 이름과 수치가 하나뿐이라 구분할 수 없으니 한쪽을 바꾸세요.")
         if len(set(units)) != len(units):
-            raise RecipeError("같은 유닛을 두 적에 쓰고 있습니다. 유닛 능력치는 종류마다 하나라 수치를 따로 정할 수 없습니다.")
+            self._bad("같은 유닛을 두 적에 쓰고 있습니다. 유닛 능력치는 종류마다 하나라 수치를 따로 정할 수 없습니다.")
+        strange = [u for u in self.unit_stats if u not in self.ids and not u.startswith("_")]
+        if strange:
+            self._bad(f"units 에 모르는 유닛이 있습니다: {', '.join(strange)}")
+        idle = [u for u in self.unit_stats if u in self.ids and u not in self.fighters() and u != self.mage["unit"]]
+        if idle:
+            self._bad(f"units 에 능력치를 적었지만 맵에 나오지 않는 유닛입니다: {', '.join(idle)}. 지우거나 부대에 넣으세요.")
         damage = {}
-        for unit, row in self.numbers().items():
-            for gun in self.guns(unit) if unit in self.ids else ():
+        numbers = self.numbers()
+        for unit in dict.fromkeys([*self.fighters(), self.mage["unit"]]):       # 수치를 안 적은 유닛은 게임 기본값으로 견준다
+            row = numbers.get(unit, {})
+            for gun in self.guns(unit):
                 if damage.setdefault(gun, (unit, row.get("damage")))[1] != row.get("damage"):
-                    raise RecipeError(f"{damage[gun][0]} 와(과) {unit} 는 무기가 같습니다. damage 를 같게 하거나 유닛을 바꾸세요.")
+                    self._bad(f"{damage[gun][0]} 와(과) {unit} 는 무기가 같아서 한 값만 맵에 남습니다. 둘의 damage 를 같게 하거나 유닛을 바꾸세요.")
 
     def numbers(self):
         """유닛 이름 → 설계가 정한 능력치. 적지 않은 유닛은 게임 기본값이다."""
@@ -196,7 +231,7 @@ class Design:
         for r in [self.mage, *self.foes.values(), *(s["summon"] for s in self.spells if "summon" in s)]:
             row = {k: r[k] for k in ("hp", "shields", "armor", "damage") if k in r}
             if row and out.setdefault(r["unit"], row) != row:
-                raise RecipeError(f"{r['unit']} 의 능력치를 두 곳에서 다르게 적었습니다.")
+                raise RecipeError(f"{r['unit']} 의 능력치를 두 곳에서 다르게 적었습니다(foes, units, mage, spells.summon 을 보세요). 맵에는 종류마다 한 값만 들어가니 같게 하거나 유닛을 바꾸세요.")
         return out
 
     # --- 글 ---
@@ -223,21 +258,21 @@ class Design:
                 continue
             text = self.texts.get(key, "")
             if not text.strip():
-                raise RecipeError(f"texts.{key} 가 비었습니다. 이 글은 '{rule['when']}' 나옵니다.")
+                self._bad(f"texts.{key} 가 비었습니다. 이 글은 '{rule['when']}' 나옵니다.")
             lack = [m for m in rule.get("must", []) if "{" + m + "}" not in text]
             if lack:
-                raise RecipeError(f"texts.{key} 에 {', '.join('{' + m + '}' for m in lack)} 를 넣어 주세요. 이 글은 '{rule['when']}' 나옵니다.")
+                self._bad(f"texts.{key} 에 {', '.join('{' + m + '}' for m in lack)} 를 넣어 주세요. 이 글은 '{rule['when']}' 나옵니다.")
             if len(re.sub(r"\\x..|\\n|\{\w+\}", "", text)) > rule["max"]:
-                raise RecipeError(f"texts.{key} 가 깁니다. {rule['max']}자 안으로 줄여 주세요.")
+                self._bad(f"texts.{key} 가 깁니다. {rule['max']}자 안으로 줄여 주세요.")
         names = [self.texts.get(k, "") for k in ("buy_name", "cast_name", "swap_name", "tower_name")] + [self.mage.get("name", "")] \
             + [r.get("name", "") for r in [*self.foes.values(), *self.squads.values(), *(p for _r, _k, p in self.pens)]] \
             + [s.get(k, "") for s in self.spells for k in ("name", "tip")] + [s["summon"].get("name", "") for s in self.spells if "summon" in s]
         if not all(n.strip() for n in names) or len(self.texts.get("forces", [])) != 3 or not self.texts.get("briefing"):
-            raise RecipeError("이름이나 설명이 빈 항목이 있습니다. 적, 부대, 우리, 마법, 버튼, 마법 건물의 이름과 briefing, forces(3개)를 모두 적어 주세요.")
+            self._bad("이름이나 설명이 빈 항목이 있습니다. 적, 부대, 우리, 마법, 버튼, 마법 건물의 이름과 briefing, forces(3개)를 모두 적어 주세요.")
         whole = json.dumps([self.texts, names], ensure_ascii=False)
         bad = re.findall(r".{0,8}(?:을\(를\)|이\(가\)|은\(는\)|와\(과\)|\(으\)로).{0,4}", whole)
         if bad:
-            raise RecipeError(f"조사를 둘 다 적은 글이 있습니다: {bad[0]}. 받침에 맞춰 하나만 쓰거나 조사가 필요 없게 고치세요.")
+            self._bad(f"조사를 둘 다 적은 글이 있습니다: {bad[0]}. 받침에 맞춰 하나만 쓰거나 조사가 필요 없게 고치세요.")
 
     # --- 자리 ---
 
@@ -251,17 +286,17 @@ class Design:
         p = self.places
         lack = [k for k in ("hall", "portal", "rooms", "field", "camp", "gates", "towers") if not p.get(k)]
         if lack:
-            raise RecipeError("places 에 빠진 자리가 있습니다: " + ", ".join(lack))
+            self._bad("places 에 빠진 자리가 있습니다: " + ", ".join(lack))
         if len(p["towers"]) != len(self.seats):
-            raise RecipeError(f"마법 건물 자리(towers)는 사람 수와 같은 {len(self.seats)}개여야 합니다.")
+            self._bad(f"마법 건물 자리(towers)는 사람 수와 같은 {len(self.seats)}개여야 합니다.")
         fx0, fy0, fx1, fy1 = self.box(p["field"])
         for name, (x0, y0, x1, y1) in self.locations().items():
             if not (0 <= x0 < x1 <= self.width * 32 and 0 <= y0 < y1 <= self.height * 32):
-                raise RecipeError(f"{name} 자리가 맵 밖으로 나갑니다.")
+                self._bad(f"{name} 자리가 맵 밖으로 나갑니다.")
             inside = x0 < fx1 and x1 > fx0 and y0 < fy1 and y1 > fy0
             should = name in ("field", "camp", "spawn") or name.startswith("gate") or name[:-1] in [s["id"] for s in self.spells]
             if name not in self.extra["locations"] and inside != should:
-                raise RecipeError(f"{name} 자리는 싸움터(field) {'안' if should else '밖'}에 있어야 합니다. "
+                self._bad(f"{name} 자리는 싸움터(field) {'안' if should else '밖'}에 있어야 합니다. "
                                   "싸움터와 뽑는 곳이 겹치면 라운드가 바뀔 때 잘못 지워집니다.")
 
     def locations(self):

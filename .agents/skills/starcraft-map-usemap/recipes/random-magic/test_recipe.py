@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 
 sys.dont_write_bytecode = True
@@ -114,6 +115,26 @@ class Refuse(Fixture):
     def test_places(self):
         self.refused(lambda d: d["places"].update(hall=[48, 60]), "싸움터")
         self.refused(lambda d: d["places"]["towers"].pop(), "4개")
+
+    def test_two_values_for_one_unit(self):
+        """능력치는 종류마다 하나뿐이다. 다르게 적은 것은 조용히 하나가 되지 않고 거절된다."""
+        self.refused(lambda d: d["units"].update({"Devouring One (Zergling)": {"hp": 999}}), "두 곳에서 다르게")
+        self.refused(lambda d: d["units"].update({"Terran Vulture": {"hp": 95}, "Jim Raynor (Vulture)": {"hp": 1}}), "나오지 않는")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"units": {"Terran Marine": {"hp": 50}, "Terran Marine": {"hp": 500}}}')
+            with self.assertRaises(RecipeError) as e:
+                read_json(path)
+        self.assertIn("두 번", str(e.exception))
+
+    def test_every_group_is_told(self):
+        def change(d):
+            d["foes"]["biter"]["class"], d["texts"]["clear"] = "tiny", ""
+            d["foes"]["shade"]["unit"] = "Zerg Mutalisk"
+            d["places"]["towers"].pop()
+        for word in ("foes.shade.unit", "texts.clear", "towers", "class"):
+            self.refused(change, word)
 
     def test_blocked_way(self):
         """길을 막은 땅과 밋밋한 땅은 땅을 만든 뒤에 거절한다."""
@@ -300,6 +321,30 @@ class Files(Fixture):
         self.assertIn("통과", said)
         g = Game(d, self.ground(), 1, "spam").run()
         self.assertTrue(g.result)
+
+    def test_read_back(self):
+        """맵에 든 수치가 설계와 다르면 잡아낸다."""
+        d = design()
+        with tempfile.TemporaryDirectory() as tmp:
+            out, chk = self.build(d, tmp), os.path.join(tmp, "a.chk")
+            scmap.Cli(out).run("chk", out, chk)
+            recipe.read_back(d, chk)
+            d.foes["biter"]["hp"] += 1
+            d.foes["brute"]["damage"] += 1
+            with self.assertRaises(RecipeError) as e:
+                recipe.read_back(d, chk)
+        self.assertIn("Devouring One (Zergling) 의 hp", str(e.exception))
+        self.assertIn("Infested Duran 의 damage", str(e.exception))
+
+    def test_draft(self):
+        """거절된 설계도 눈으로 볼 맵은 남길 수 있고, 이름에 거절됨이 적힌다."""
+        data = source()
+        data["squads"]["torch"]["units"] = {"Terran Firebat": 60}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(RecipeError):
+                recipe.build(design(data), os.path.join(tmp, "a.scx"), check=False, tell=quiet, draft=True)
+            self.assertEqual(len(os.listdir(tmp)), 1)
+            self.assertIn("거절됨", unicodedata.normalize("NFC", os.listdir(tmp)[0]))
 
     def test_same_design_same_map(self):
         with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:

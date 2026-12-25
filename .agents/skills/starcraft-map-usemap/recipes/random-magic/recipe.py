@@ -155,6 +155,30 @@ def fill_tables(sections, d):
                     16 * safe, 0) for n, (unit, x, y, owner, safe) in enumerate(d.units()))      # 16 은 무적
 
 
+def read_back(d, chk):
+    """저장된 맵의 능력치를 다시 읽어 모의가 쓴 값과 견준다. 유닛 능력치는 종류마다, 피해는 무기마다 하나뿐이다."""
+    with open(chk, "rb") as f:
+        unix = {name: bytes(body) for name, body in read_sections(f.read())}["UNIx"]
+    bad = []
+    for unit in dict.fromkeys([*d.fighters(), d.mage["unit"]]):
+        want, given = d.details(unit), d.numbers().get(unit, {})
+        for n in d.parts(unit)[:1]:
+            s, default = d.stats[str(n)], unix[n]
+            real = {"hp": s["hp"] if default else struct.unpack_from("<I", unix, 228 + n * 4)[0] / 256,
+                    "shield": s["shields"] if default else struct.unpack_from("<H", unix, 228 * 5 + n * 2)[0],
+                    "armor": s["armor"] if default else unix[228 * 7 + n]}
+            bad += [f"{unit} 의 {k}: 설계 {want[k]}, 맵 {v}" for k, v in real.items() if v != want[k]]
+        for gun in d.guns(unit):
+            damage = struct.unpack_from("<H", unix, 228 * 16 + gun * 2)[0]
+            if "damage" in given and damage != given["damage"]:
+                bad.append(f"{unit} 의 damage: 설계 {given['damage']}, 맵 {damage}")
+        gun = next((d.stats[str(i)] for i in d.parts(unit) if d.stats[str(i)]["ground_weapon"] != 130), None)
+        if gun and "damage" not in given and struct.unpack_from("<H", unix, 228 * 16 + gun["ground_weapon"] * 2)[0] != gun["ground_damage"]:
+            bad.append(f"{unit} 의 damage: 게임 기본값 {gun['ground_damage']} 이어야 하는데 맵은 다릅니다")
+    if bad:
+        raise RecipeError("저장된 맵의 수치가 설계와 다릅니다.\n" + "\n".join("  - " + b for b in bad))
+
+
 def shown_names(d):
     """맵에 보이는 유닛 이름."""
     t = d.texts
@@ -163,18 +187,19 @@ def shown_names(d):
     return {k: d.fill(v) for k, v in (out | {s["summon"]["unit"]: s["summon"]["name"] for s in d.spells if "summon" in s}).items()}
 
 
-def build(d, out, check=True, tell=print):
-    """맵을 만든다. 품질이 모자라면 RecipeError 를 내고 아무것도 남기지 않는다."""
+def build(d, out, check=True, tell=print, draft=False):
+    """맵을 만든다. 품질이 모자라면 RecipeError 를 내고 아무것도 남기지 않는다. draft 면 눈으로 볼 거절본을 남긴다."""
     work = os.path.abspath(out) + ".making.scx"
     chk = work + ".chk"
     try:
         cli, grid = make_land(d, work)
-        quality.refuse(quality.look_at_ground(cli, d, grid))
         ground = Ground(grid, d)
-        quality.refuse(quality.look_at_path(d, ground))
-        if check:
+        bad = quality.look_at_ground(cli, d, grid) + quality.look_at_path(d, ground)
+        if check and not bad:
             tell("싸움을 모의로 돌려 봅니다.")
-            quality.refuse(quality.look_at_games(d, ground, tell))
+            bad = quality.look_at_games(d, ground, tell)
+        if bad and not draft:
+            quality.refuse(bad)
         cli.set_map_name(d.fill(d.texts["title"]), d.fill(d.texts["description"]))
         scmap.setup_usemap_players(cli, len(d.seats), [7, 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
         for n, name in enumerate(d.texts["forces"], 1):
@@ -195,6 +220,13 @@ def build(d, out, check=True, tell=print):
         t = Triggers(d)
         cli.apply_triggers(t.text())
         cli.apply_briefing(t.briefing())
+        cli.run("chk", work, chk)
+        read_back(d, chk)
+        if bad:
+            out = os.path.splitext(out)[0] + "-거절됨-쓰지마세요.scx"
+            os.replace(work, out)
+            tell(f"눈으로 볼 거절본을 남겼습니다: {out}")
+            quality.refuse(bad)
         os.replace(work, out)
         tell(f"남은 죽음 수 칸: 사람 {len(t.pools[False])}개, P8 {len(t.pools[True])}개. 쓰는 스위치: Switch1~6. 로케이션 {len(d.locations())}개.")
         return ground
@@ -211,6 +243,7 @@ def main():
     p.add_argument("--role", action="append", default=[], metavar="역할=유닛", help="적, 소환, 마법사(mage)의 유닛을 바꾼다")
     p.add_argument("--extra-triggers", help="맨 뒤에 붙일 트리거 글")
     p.add_argument("--extra-objects", help="더할 로케이션과 유닛 JSON")
+    p.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 이름에 거절됨을 적은 맵을 남긴다")
     args = p.parse_args()
     if not args.design:
         raise RecipeError(STEPS)
@@ -224,7 +257,7 @@ def main():
             more = f.read()
     began = time.time()
     d = Design(args.design, unit_table(), dict(r.split("=", 1) for r in args.role), read_json(args.extra_objects) if args.extra_objects else None, more)
-    build(d, args.out)
+    build(d, args.out, draft=args.draft)
     print(f"부대 {len(d.squads)}가지, 마법 {len(d.spells)}가지, {len(d.rounds)}라운드 → {args.out} ({time.time() - began:.0f}초)")
 
 
