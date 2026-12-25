@@ -46,21 +46,8 @@ class Field:
         cx, cy = int(p["core"][0] * 2 - cw / 2), int(p["core"][1] * 2 - ch / 2)
         self.core_cells = [(x, y) for x in range(cx, cx + cw) for y in range(cy, cy + ch)]
         self.core_at, self.core_r = (cx + cw / 2, cy + ch / 2), min(cw, ch) / 2
-        # 라이프까지의 거리
-        far, todo = [1e9] * (w * h), []
-        for x, y in self.core_cells:
-            far[y * w + x] = 0
-            todo.append((0, x, y))
-        while todo:
-            n, x, y = heapq.heappop(todo)
-            if n > far[y * w + x]:
-                continue
-            for a, b in AROUND:
-                i, m = (y + b) * w + x + a, n + (1.4 if a and b else 1)
-                if m < far[i] and self.walk[i] and (not (a and b) or self.walk[y * w + x + a] and self.walk[(y + b) * w + x]):
-                    far[i] = m
-                    heapq.heappush(todo, (m, x + a, y + b))
-        self.far = far
+        # 라이프까지의 거리. 두 칸짜리 유닛은 좁은 틈에 끼므로 따로 잰다
+        self.far = [None, self.distance(1), self.distance(2)]
         # 자리마다 돌아다닐 수 있는 칸
         zones, self.region = design.zones(), []
         for k, seat in enumerate(design.seats, 1):
@@ -76,11 +63,29 @@ class Field:
                         line.append(q)
             self.region.append(seen)
         g = p["gate"]
-        self.gate = [(x, y) for x in range(int(g[0] * 2), int(g[2] * 2)) for y in range(int(g[1] * 2), int(g[3] * 2)) if self.walk[y * w + x] and far[y * w + x] < 1e9]
+        self.gate = [(x, y) for x in range(int(g[0] * 2), int(g[2] * 2)) for y in range(int(g[1] * 2), int(g[3] * 2)) if self.walk[y * w + x] and self.far[1][y * w + x] < 1e9]
         self.kinds = {k: self.spec(k, u["id"]) for k, u in design.units.items() if k not in ("picker", "captain")}
         for k, u in design.units.items():
             if u["id"] in P.SIEGE:
                 self.kinds[k + "+"] = {**self.spec(k, P.SIEGE[u["id"]]), "dmg": round(u["hit"] * 7 / 3), "low": 64, "speed": 0}
+
+    def distance(self, size):
+        w, h, walk = self.w, self.h, self.walk
+        fits = walk if size == 1 else [walk[i] and i + w + 1 < w * h and walk[i + 1] and walk[i + w] and walk[i + w + 1] for i in range(w * h)]
+        far, todo = [1e9] * (w * h), []
+        for x, y in self.core_cells:
+            far[y * w + x] = 0
+            todo.append((0, x, y))
+        while todo:
+            n, x, y = heapq.heappop(todo)
+            if n > far[y * w + x]:
+                continue
+            for a, b in AROUND:
+                i, m = (y + b) * w + x + a, n + (1.4 if a and b else 1)
+                if m < far[i] and fits[i] and (not (a and b) or fits[y * w + x + a] and fits[(y + b) * w + x]):
+                    far[i] = m
+                    heapq.heappush(todo, (m, x + a, y + b))
+        return far
 
     def spec(self, key, unit):
         d, u = self.d, self.d.units[key]
@@ -201,7 +206,7 @@ class Fight:
     def walk(self, u, tx=None, ty=None, region=None):
         """목표 쪽(없으면 라이프 쪽)으로 speed 만큼 간다. 막히면 옆으로 비킨다."""
         u.go += u.speed * STEP / 16
-        far, w, moved = self.f.far, self.w, False
+        far, w, moved = self.f.far[u.s], self.w, False
         while u.go >= 1:
             x, y = u.x, u.y
             best, low = None, (abs(x - tx) + abs(y - ty) if tx is not None else far[y * w + x]) + .6
@@ -275,7 +280,7 @@ class Fight:
         u = self.make(key, *cells[0])
         for c in cells:
             u.x, u.y = c
-            if self.free(u, *c):
+            if self.f.far[u.s][c[1] * self.w + c[0]] < 1e9 and self.free(u, *c):
                 self.put(u)
                 self.foes.append(u)
                 size -= 1
@@ -506,13 +511,10 @@ def find(field, i, games=4, skill=SKILL["solo"]):
     """i 단계를 막는 세트 조합을 모두 견준다."""
     d = field.d
     sets = [s for s in d.halls[d.stages[i]["hall"] - 1]["sets"] if "random" not in d.sets[s]]
-    rows = []
-    for picks in itertools.combinations_with_replacement(sets, d.n):
-        first = one(field, i, picks, skill, 1).loss
-        if len(rows) > 8 and first > sorted(rows)[7][0] + .5:       # 한 번에 크게 뚫린 조합은 더 보지 않는다
-            rows.append((first, picks))
-            continue
-        rows.append((sum([first] + [one(field, i, picks, skill, s).loss for s in range(2, games + 1)]) / games, picks))
+    # 한 번씩 모두 돌려 보고, 덜 깎인 열넷과 한 세트짜리만 여러 번 돌린다
+    first = sorted((one(field, i, picks, skill, 1).loss, picks) for picks in itertools.combinations_with_replacement(sets, d.n))
+    rows = [(sum([loss] + [one(field, i, picks, skill, s).loss for s in range(2, games + 1)]) / games if n < 14 or len(set(picks)) == 1 else loss, picks)
+            for n, (loss, picks) in enumerate(first)]
     return sorted(rows)
 
 
