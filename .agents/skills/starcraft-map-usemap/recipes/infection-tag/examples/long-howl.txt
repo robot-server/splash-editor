@@ -1,0 +1,23 @@
+Trigger("Player 8"){
+Conditions:
+	Deaths("Player 8", "{var:phase}", Exactly, 1);
+	Countdown Timer(At most, 30);
+	Countdown Timer(At least, 1);
+
+Actions:
+	Set Deaths("Player 8", "{var:howl}", Set To, 0);
+	Set Deaths("Player 8", "{var:rush}", Set To, {cycles:10});
+	Create Unit("Player 8", "{unit:zombie}", 1, "nest");
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
+Conditions:
+	Deaths("Player 8", "{var:phase}", Exactly, 1);
+	Countdown Timer(At most, 30);
+	Countdown Timer(At least, 1);
+
+Actions:
+	Display Text Message(Always Display, "\x07마지막 울음소리! \x02구조 20초 전입니다.");
+}

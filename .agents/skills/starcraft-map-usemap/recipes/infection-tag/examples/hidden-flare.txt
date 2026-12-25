@@ -1,0 +1,13 @@
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
+Conditions:
+	Deaths("Player 8", "{var:phase}", Exactly, 1);
+	Deaths("Current Player", "{var:role}", Exactly, 1);
+	Bring("Current Player", "{unit:runner}", "extra flare", At least, 1);
+	Switch("extra 1", not set);
+
+Actions:
+	Set Switch("extra 1", set);
+	Set Resources("Current Player", Add, 1, ore);
+	Remove Unit At Location("Player 7", "Terran Beacon", All, "extra flare");
+	Display Text Message(Always Display, "\x03숨겨 둔 조명탄을 찾았습니다!");
+}

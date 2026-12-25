@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "extra flare", "at": [57, 30], "size": [4, 4]}],
+  "units": [{"type": "Terran Beacon", "at": [57, 30], "owner": 7}]
+}

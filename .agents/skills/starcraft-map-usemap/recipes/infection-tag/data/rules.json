@@ -1,0 +1,90 @@
+{
+  "설명": "시간은 모두 Fastest 에서 재는 실제 초다. crowd 는 [1명, 2명, ... 6명] 일 때의 값이다.",
+  "units": {
+    "runner": "Terran Civilian",
+    "zombie": "Protoss Zealot",
+    "fast_zombie": "Zerg Zergling",
+    "radio": "Terran Missile Turret",
+    "crate": "Terran Supply Depot",
+    "hole": "Zerg Nydus Canal",
+    "lab": "Terran Science Facility",
+    "dorm": "Terran Barracks",
+    "garage": "Terran Factory",
+    "office": "Terran Engineering Bay"
+  },
+  "head_start": 12,
+  "rescue": 210,
+  "radio": {
+    "hold": 4,
+    "cut": 20
+  },
+  "crate": {
+    "hold": 2,
+    "refill": 45
+  },
+  "flares": {
+    "start": 1,
+    "max": 2
+  },
+  "tunnel_refill": 25,
+  "howl": {
+    "every": 30,
+    "lasts": 6
+  },
+  "hungry": 60,
+  "smell": 20,
+  "chase_tiles": 12,
+  "first_zombies": [0, 1, 1, 1, 1, 1],
+  "horde": [
+    {"at": 0, "crowd": [2, 1, 1, 1, 1, 1]},
+    {"at": 60, "crowd": [0, 0, 0, 0, 1, 1]},
+    {"at": 110, "crowd": [1, 0, 0, 1, 0, 1]}
+  ],
+  "hp": {
+    "runner": 200,
+    "zombie": 200,
+    "fast_zombie": 200
+  },
+  "sounds": {
+    "howl": [
+      "sound\\Zerg\\Ultra\\ZUlRdy00.wav",
+      2500
+    ],
+    "caught": [
+      "sound\\Misc\\ZRescue.wav",
+      2000
+    ],
+    "evolve": [
+      "sound\\Zerg\\Zergling\\ZZeRdy00.wav",
+      1500
+    ],
+    "flare": [
+      "sound\\Bullet\\TNsHit00.wav",
+      1500
+    ],
+    "heard": [
+      "sound\\Misc\\Buzz.wav",
+      800
+    ],
+    "radio": [
+      "sound\\Misc\\TRescue.wav",
+      2000
+    ],
+    "crate": [
+      "sound\\Misc\\Transmission.wav",
+      500
+    ],
+    "hole": [
+      "sound\\Misc\\Button.wav",
+      500
+    ],
+    "win": [
+      "sound\\Misc\\PRescue.wav",
+      2000
+    ],
+    "lose": [
+      "sound\\Zerg\\Bldg\\ZNyWht00.wav",
+      2500
+    ]
+  }
+}
