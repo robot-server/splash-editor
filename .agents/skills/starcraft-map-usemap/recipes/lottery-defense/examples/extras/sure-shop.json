@@ -1,0 +1,9 @@
+{
+  "locations": [{"name": "sure pad", "box": [78, 21.5, 82, 24.5]}],
+  "units": [
+    {"unit": "Terran Medic", "x": 80, "y": 25.5, "owner": 12}
+  ],
+  "unit_settings": [
+    {"unit": "Terran Medic", "name": "영웅 탱크 바로 사기 (시민 8명)"}
+  ]
+}

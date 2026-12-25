@@ -1,0 +1,120 @@
+{
+ "concept": "한 기 한 기가 센 유닛을 뽑아 세모난 길을 막는다. 새로 뽑을지, 있는 유닛을 업그레이드로 키울지 정해야 한다.",
+ "choices": ["시민 한 명으로 유닛을 하나 더 세울까, 미네랄 복권으로 있는 유닛을 키울까", "공중 적이 오기 전에 지상만 치는 큰 가디언을 노려도 될까", "시민 복권으로 불려서 비싼 복권을 두 번 긁을까"],
+ "players": 6,
+ "map": {
+  "size": [96, 96],
+  "tileset": "jungle",
+  "ground": "Water",
+  "wobble": [0.7, 17, 1.1],
+  "paint": [
+   {"terrain": "Dirt", "shape": "poly", "points": [[48, 12], [83, 61], [13, 61]]},
+   {"terrain": "Dirt", "shape": "line", "points": [[48, 12], [83, 61], [13, 61], [48, 12]], "width": 12},
+   {"terrain": "Rocky Ground", "shape": "line", "points": [[52, 17], [80, 57]], "width": 4},
+   {"terrain": "Jungle", "shape": "line", "points": [[24, 62], [72, 62]], "width": 4},
+   {"terrain": "Mud", "shape": "line", "points": [[17, 56], [44, 18]], "width": 3},
+   {"terrain": "High Dirt", "shape": "poly", "points": [[48, 18.5], [75.5, 57], [20.5, 57]]},
+   {"terrain": "High Jungle", "shape": "ellipse", "at": [48, 49], "r": [14, 4]},
+   {"terrain": "High Ruins", "shape": "ellipse", "at": [48, 36], "r": [4, 4]},
+   {"terrain": "Dirt", "shape": "ellipse", "at": [48, 85], "r": [41, 9], "power": 5, "wobble": 0.4},
+   {"terrain": "Ruins", "shape": "line", "points": [[36, 87], [60, 87]], "width": 7, "wobble": 0},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [23, 86], "r": [9, 4]},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [73, 86], "r": [9, 4]},
+   {"terrain": "Dirt", "shape": "ellipse", "at": [11, 14], "r": [11, 14], "power": 3},
+   {"terrain": "Dirt", "shape": "ellipse", "at": [85, 14], "r": [11, 14], "power": 3},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [10, 13], "r": [6, 9]},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [86, 13], "r": [6, 9]}
+  ],
+  "order": ["Water", "Dirt", "Jungle", "Rocky Ground", "Mud", "Ruins", "High Dirt", "High Jungle", "High Ruins"],
+  "doodads": [[133, 2528, 112], [163, 2272, 2320], [163, 160, 1168], [162, 224, 1616], [162, 2976, 1040], [163, 1440, 112], [161, 2784, 1184], [108, 544, 176], [163, 864, 80], [162, 992, 336], [162, 1824, 272], [163, 2912, 1360], [162, 928, 2256], [161, 416, 1056], [162, 800, 624], [162, 1312, 144], [162, 160, 1424], [162, 2912, 2160], [130, 2528, 640], [162, 1632, 2320], [163, 2272, 80], [162, 352, 2320], [161, 352, 1440], [122, 224, 832], [83, 96, 96], [162, 1952, 2256], [162, 2656, 1360], [162, 2080, 656], [86, 2400, 400], [162, 1120, 272], [162, 2976, 1776], [162, 2208, 656], [162, 224, 2448], [114, 2656, 848]]
+ },
+ "places": {
+  "path": [[48, 12.5], [58.8, 28.6], [70, 44.6], [80.5, 60.5], [65, 61], [48, 61], [31, 61], [15.5, 60.5], [26, 44.6], [37.2, 28.6]],
+  "way_size": [6, 6],
+  "spawns": [{"at": [54, 20], "to": 1}, {"at": [73, 62], "to": 4}, {"at": [19, 52.5], "to": 8}],
+  "drops": [[48, 33], [43, 42], [53, 42], [36, 51], [48, 50], [60, 51]],
+  "homes": [[38, 88], [42, 88], [46, 88], [50, 88], [54, 88], [58, 88]],
+  "yards": [[6, 3], [6, 10], [6, 17], [82, 3], [82, 10], [82, 17]],
+  "yard_columns": 2
+ },
+ "units": {
+  "duran": {"unit": "Samir Duran (Ghost)", "power": 60},
+  "stukov": {"unit": "Alexei Stukov (Ghost)", "power": 90},
+  "infest": {"unit": "Infested Duran", "power": 230},
+  "mutal": {"unit": "Zerg Mutalisk", "power": 75},
+  "kmutal": {"unit": "Kukulza (Mutalisk)", "power": 190},
+  "guard": {"unit": "Zerg Guardian", "power": 190},
+  "kguard": {"unit": "Kukulza (Guardian)", "power": 600}
+ },
+ "start": {"citizens": 8, "unit": "Terran SCV"},
+ "tickets": [
+  {
+   "id": "soldier",
+   "cost": 1,
+   "pad": "Protoss Beacon",
+   "show": "duran",
+   "show_at": [29, 80.5],
+   "at": [29, 85],
+   "slots": ["duran", "duran", "duran", "duran", "stukov", "stukov", "mutal", "mutal"]
+  },
+  {
+   "id": "money",
+   "cost": 1,
+   "pad": "Terran Beacon",
+   "show": "Mineral Field (Type 2)",
+   "show_at": [17, 80.5],
+   "at": [17, 85],
+   "slots": ["none", "none", "minerals:10", "minerals:15", "minerals:25", "minerals:40", "minerals:70", "minerals:200"]
+  },
+  {
+   "id": "double",
+   "cost": 2,
+   "pad": "Terran Flag Beacon",
+   "show": "citizen",
+   "show_at": [52.5, 80],
+   "at": [47.5, 80.5],
+   "slots": ["none", "none", "none", "none", "citizens:1", "citizens:2", "citizens:4", "citizens:8"]
+  },
+  {
+   "id": "wing",
+   "cost": 2,
+   "pad": "Zerg Beacon",
+   "show": "kmutal",
+   "show_at": [67, 80.5],
+   "at": [67, 85],
+   "slots": ["none", "none", "none", "kmutal", "kmutal", "guard", "guard", "infest"]
+  },
+  {
+   "id": "giant",
+   "cost": 4,
+   "pad": "Zerg Flag Beacon",
+   "show": "kguard",
+   "show_at": [79, 80.5],
+   "at": [79, 85],
+   "slots": ["none", "none", "none", "none", "infest*2", "infest*3", "kguard", "kguard"]
+  }
+ ],
+ "jackpots": ["kguard", "minerals:200"],
+ "pity": {"blanks": 4, "citizens": 3},
+ "aid": 40,
+ "upgrades": {"bonus": 0.15, "cost": 2, "step": 2, "max": 100},
+ "kills_per_citizen": [8, 9, 9, 9, 8, 9],
+ "prep": 25,
+ "crowd": [1, 2.2, 3.3, 4.4, 5.5, 6.6],
+ "limit": [110, 180, 250, 300, 350, 390],
+ "warn": [0.4, 0.75],
+ "waves": [
+  {"id": "probe", "unit": "Protoss Probe", "hp": 1500, "count": 90, "seconds": 155},
+  {"id": "medic", "unit": "Terran Medic", "hp": 2300, "count": 90, "seconds": 155},
+  {"id": "dragoon", "unit": "Protoss Dragoon", "hp": 3300, "count": 90, "seconds": 155},
+  {"id": "shuttle", "unit": "Protoss Shuttle", "hp": 4400, "count": 90, "seconds": 155},
+  {"id": "goliath", "unit": "Terran Goliath", "hp": 6100, "count": 90, "seconds": 155},
+  {"id": "drone", "unit": "Zerg Drone", "hp": 8200, "count": 90, "seconds": 155},
+  {"id": "archon", "unit": "Protoss Archon", "hp": 11000, "count": 90, "seconds": 155},
+  {"id": "corsair", "unit": "Protoss Corsair", "hp": 14000, "count": 90, "seconds": 155},
+  {"id": "hydra", "unit": "Zerg Hydralisk", "hp": 17000, "count": 90, "seconds": 155},
+  {"id": "tank", "unit": "Terran Siege Tank (Tank Mode)", "hp": 19000, "count": 90, "seconds": 155},
+  {"id": "boss", "unit": "Fenix (Dragoon)", "hp": 20000, "count": 90, "seconds": 155}
+ ],
+ "theme": "theme.json"
+}
