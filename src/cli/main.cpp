@@ -93,7 +93,9 @@ void printInfo(const splash::chk::MapDocument & doc)
         << "  로케이션  : " << info.locationCount << "\n"
         << "  트리거    : " << info.triggerCount << "\n"
         << "  문자열    : " << info.stringCount << "\n"
-        << "  보호      : " << (info.isProtected ? "예" : "아니오") << "\n"
+        << "  보호      : " << (info.isProtected ? "예" : "아니오") << "\n";
+    splash::cli::printProtectionTraces(doc.filePath());
+    std::cout
         << "  글자      : " << splash::io::encodingName(doc.textEncoding()) << "\n";
     if (!info.description.empty())
         std::cout << "  설명      : " << info.description << "\n";
@@ -2177,21 +2179,32 @@ int cmdRoundtrip(const std::string & mapPath, const std::string & requestedOut)
     }
 
     // 출력 경로. 생략되면 임시 경로를 쓰고 끝나면 지운다.
+    //
+    // 이름을 맵 파일 이름으로만 지으면, 폴더가 다르고 이름이 같은 맵 둘을 동시에
+    // 검사할 때 서로 덮어써 남의 저장본과 견주게 된다. 프로세스 번호를 붙인다.
     const bool useTemp = requestedOut.empty();
     std::filesystem::path outPath;
     if (useTemp)
     {
         outPath = std::filesystem::temp_directory_path() /
-                  ("splash-roundtrip-" + std::filesystem::path(mapPath).filename().string());
+                  ("splash-roundtrip-" + std::to_string(::getpid()) + "-" +
+                   std::filesystem::path(mapPath).filename().string());
     }
     else
     {
         outPath = requestedOut;
     }
 
+    const auto removeTemp = [&] {
+        std::error_code ec;
+        if (useTemp)
+            std::filesystem::remove(outPath, ec);
+    };
+
     if (!doc.saveAs(outPath.string()))
     {
         std::cerr << "저장 실패: " << doc.lastError() << "\n";
+        removeTemp();
         return 1;
     }
     std::cout << "  -> 저장: " << outPath.string() << "\n";
@@ -2244,11 +2257,7 @@ int cmdRoundtrip(const std::string & mapPath, const std::string & requestedOut)
         }
     }
 
-    if (useTemp)
-    {
-        std::error_code ec;
-        std::filesystem::remove(outPath, ec);
-    }
+    removeTemp();
 
     std::cout << (exitCode == 0 ? "== 통과 ==\n" : "== 실패 ==\n");
     return exitCode;

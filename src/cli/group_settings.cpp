@@ -94,6 +94,7 @@ int mapInfo(Args & args)
             << "  트리거    : " << info.triggerCount << "\n"
             << "  문자열    : " << info.stringCount << "\n"
             << "  보호      : " << (info.isProtected ? "예" : "아니오") << "\n";
+        printProtectionTraces(args.at(0));
         if (!info.scenarioDescription.empty())
             std::cout << "  설명      : " << info.scenarioDescription << "\n";
         return 0;

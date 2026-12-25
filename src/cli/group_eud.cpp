@@ -293,6 +293,17 @@ int eudWhich(Args & args)
 
 // --- 맵 훑기 ---
 
+/// 유닛 자리에 묶음 번호를 쓴 Deaths 줄이 있으면 알린다. EUD 로 세지는 않지만
+/// 없는 척하면 "EUD 없음" 을 믿고 맵을 고른 사람이 놓친다.
+void noteUnitGroups(const io::MapArchive & archive)
+{
+    if (const std::size_t count = archive.deathsUnitGroupCount(); count > 0)
+    {
+        std::cout << "  참고      : 유닛 묶음(Any unit·Men·Buildings·Factories)을 쓰는 Deaths "
+                  << count << "군데는 EUD 로 세지 않았습니다.\n";
+    }
+}
+
 int eudList(Args & args)
 {
     takeOffsetDatabase(args);
@@ -303,6 +314,7 @@ int eudList(Args & args)
         if (usages.empty())
         {
             std::cout << "  EUD 로 쓰이는 조건·동작이 없습니다.\n";
+            noteUnitGroups(archive);
             return 0;
         }
 
@@ -313,8 +325,12 @@ int eudList(Args & args)
                       << (usage.isCondition ? "  조건 " : "  동작 ") << usage.slot
                       << "  " << usage.text << "\n";
 
-            std::cout << "          " << eud::describeAddress(usage.address) << "\n";
+            std::cout << "          ";
+            if (usage.playerDependent)
+                std::cout << "실행하는 플레이어에 따라 달라짐. 플레이어 1 이면 ";
+            std::cout << eud::describeAddress(usage.address) << "\n";
         }
+        noteUnitGroups(archive);
         return 0;
     });
 }
@@ -329,6 +345,7 @@ int eudCheck(Args & args)
         if (usages.empty())
         {
             std::cout << "  EUD 를 쓰지 않는 맵입니다.\n";
+            noteUnitGroups(archive);
             return 0;
         }
 
@@ -336,9 +353,17 @@ int eudCheck(Args & args)
         std::size_t readOnly = 0;
         std::size_t unsupported = 0;
         std::size_t misaligned = 0;
+        std::size_t playerDependent = 0;
 
         for (const auto & usage : usages)
         {
+            // 주소가 하나로 정해지지 않으니 표와 견줄 수 없다.
+            if (usage.playerDependent)
+            {
+                ++playerDependent;
+                continue;
+            }
+
             if (!eud::isAligned(usage.address))
             {
                 ++misaligned;
@@ -375,6 +400,8 @@ int eudCheck(Args & args)
         std::cout << "  쓰기가 막힌 자리          : " << readOnly << "\n";
         std::cout << "  네 바이트 경계가 아닌 자리: " << misaligned << "\n";
         std::cout << "  표에 없어 모르는 자리     : " << unknown << "\n";
+        std::cout << "  플레이어에 따라 달라지는 자리 : " << playerDependent << "\n";
+        noteUnitGroups(archive);
 
         if (!eud::hasOffsetDatabase() && unknown > 0)
         {

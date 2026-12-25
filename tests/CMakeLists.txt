@@ -35,6 +35,19 @@ endif()
 
 add_test(NAME unit COMMAND splash_unit_test)
 
+# splash-cli 와 tools/mapgen/scmap.py 를 실제로 두드려 보는 테스트. 맵 파일은
+# 필요 없고, 트리거 컴파일 검사만 SC_INSTALL 이 있을 때 돈다.
+
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME cli
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli_test.py")
+  set_tests_properties(cli PROPERTIES
+    ENVIRONMENT "SPLASH_CLI=$<TARGET_FILE:splash-cli>")
+else()
+  message(STATUS "Python3 가 없어 cli 테스트를 넣지 않습니다")
+endif()
+
 # 화면을 실제로 두드려 보는 스모크 테스트. 화면 위젯을 링크하므로 GUI 를
 # 빌드할 때만 넣는다 — Qt 가 깔려 있어도 SPLASH_BUILD_GUI 가 꺼져 있으면
 # splash_ui_lib 자체가 없다. 화면 없는 곳에서도 돌도록 offscreen 으로 띄운다.

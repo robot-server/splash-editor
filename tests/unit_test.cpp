@@ -214,6 +214,55 @@ void testEudSlots()
                     io::eud::kDeathsBase);
 }
 
+void testClassifyDeaths()
+{
+    using io::eud::DeathsTarget;
+    using io::eud::classifyDeaths;
+
+    // 본래의 칸. 묶음 플레이어여도 유닛이 표 안이면 EUD 가 아니다.
+    SPLASH_CHECK(classifyDeaths(0, 0) == DeathsTarget::Table);
+    SPLASH_CHECK(classifyDeaths(11, 227) == DeathsTarget::Table);
+    SPLASH_CHECK(classifyDeaths(13, 0) == DeathsTarget::Table);
+
+    // 플레이어 자리에 EPD 를 넣은 꼴.
+    SPLASH_CHECK(classifyDeaths(29, 0) == DeathsTarget::Memory);
+    SPLASH_CHECK(classifyDeaths(0xFFFFD363u, 0) == DeathsTarget::Memory);
+
+    // 유닛 번호만 키운 꼴. 플레이어가 작다고 놓치면 안 된다.
+    SPLASH_CHECK(classifyDeaths(7, 18595) == DeathsTarget::Memory);
+    SPLASH_CHECK(classifyDeaths(13, 233) == DeathsTarget::Memory);
+    SPLASH_CHECK(classifyDeaths(0, 228) == DeathsTarget::Memory);
+
+    // 이름으로 고르는 유닛 묶음은 따로 둔다.
+    for (std::uint32_t unit = 229; unit <= 232; ++unit)
+        SPLASH_CHECK(classifyDeaths(11, unit) == DeathsTarget::UnitGroup);
+}
+
+void testProtectionTraces()
+{
+    std::vector<std::uint8_t> chk;
+    for (const char * name : {"IOWN", "ISOM", "TILE", "SWNM", "MTXM", "STR ", "TRIG", "TRIG"})
+        appendSection(chk, name, 4, 4);
+    SPLASH_CHECK(io::protectionTraces(chk).empty());
+
+    // 머리말보다 짧은 꼬리와, 끝을 넘어가는 마지막 구역.
+    auto tail = chk;
+    tail.insert(tail.end(), 3, 0);
+    SPLASH_CHECK_EQ(io::protectionTraces(tail).size(), std::size_t(1));
+    auto overlong = chk;
+    appendSection(overlong, "TRIG", 100, 9);
+    SPLASH_CHECK_EQ(io::protectionTraces(overlong).size(), std::size_t(1));
+
+    // 겹친 구역과 가짜 이름은 저마다 한 줄이다.
+    auto fake = chk;
+    appendSection(fake, "MTXM", 1, 1);
+    appendSection(fake, "TlLE", 1, 1);
+    appendSection(fake, "TlLE", 1, 1);
+    SPLASH_CHECK_EQ(io::protectionTraces(fake).size(), std::size_t(2));
+
+    SPLASH_CHECK_EQ(io::protectionTraces({}).size(), std::size_t(1)); // 없는 섹션
+}
+
 void testEudOffsetLookup()
 {
     // 이름으로 찾기. 똑 맞는 이름이 있으면 그것만.
@@ -377,6 +426,8 @@ int main()
     testOverlongSections();
     testPackStrings();
     testEudSlots();
+    testClassifyDeaths();
+    testProtectionTraces();
     testEudOffsetLookup();
     testEuddraftSettings();
     testTilesetPlayerColor();

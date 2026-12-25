@@ -1,5 +1,6 @@
 #include "cli_common.h"
 
+#include "io/chk_bytes.h"
 #include "io/game_graphics.h"
 #include "io/text_encoding.h"
 
@@ -807,6 +808,28 @@ int runGroupCommand(const std::string & argv0, const std::vector<std::string> & 
         std::cerr << "\n  " << command->summary << "\n";
         return 2;
     }
+}
+
+void printProtectionTraces(const std::string & mapPath)
+{
+    const auto chk = io::readScenarioChk(mapPath);
+    if (!chk)
+    {
+        std::cout << "  보호 흔적 : (CHK 를 읽지 못해 보지 못했습니다)\n";
+        return;
+    }
+
+    const auto traces = io::protectionTraces(*chk);
+    if (traces.empty())
+    {
+        std::cout << "  보호 흔적 : 없음\n";
+        return;
+    }
+
+    std::cout << "  보호 흔적 : " << traces.size()
+              << "가지 (흔적만으로 보호된 맵이라고 볼 수는 없습니다)\n";
+    for (const auto & trace : traces)
+        std::cout << "    - " << trace << "\n";
 }
 
 } // namespace splash::cli

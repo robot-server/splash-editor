@@ -4,6 +4,7 @@
 #include "io/eud.h"
 
 #include "io/game_graphics.h"
+#include "io/trigger_diagnosis.h"
 
 // MappingCore 헤더는 이 번역 단위 안에만 존재한다.
 #include "cross_cut/logger.h"
@@ -380,6 +381,20 @@ struct MapArchive::Impl
     std::string encode(const std::string & utf8) const { return encodeText(utf8, encoding); }
 
     bool isOpen() const { return mapFile != nullptr; }
+
+    /// 트리거 글이 컴파일되지 않았을 때 돌려줄 실패. 어디가 틀렸는지 함께 적는다.
+    Result triggerTextFailure(const std::string & text, Sc::Data & scData,
+                              std::size_t begin, std::size_t end,
+                              std::optional<std::size_t> expected = {}) const
+    {
+        const std::string encoded = encode(text);
+        const TriggerTextSource source {
+            text, encoded, [this](const std::string & raw) { return decode(raw); }};
+        const auto why = diagnoseTriggerText(source, *mapFile, scData, begin, end, expected);
+        return Result::failure(
+            why ? "트리거 문법에 오류가 있습니다.\n" + *why
+                : "트리거 글은 읽었지만 맵에 넣지 못했습니다 (문자열 칸이 가득 찼을 수 있습니다).");
+    }
 };
 
 MapArchive::MapArchive() : impl_(std::make_unique<Impl>()) {}
@@ -4423,9 +4438,11 @@ bool namedValue(const std::string & text)
 // 생성기와 컴파일러가 이미 그 이름을 알고 있다. 여기서도 같은 잣대를 써야
 // 텍스트로 뽑았다 다시 넣을 때 어긋나지 않는다.
 
-/// 플레이어 자리가 이 수를 넘으면 플레이어 번호일 수 없다.
-/// (0-11 이 플레이어, 12-26 이 세력·전체 같은 묶음, 27 이 미쓰임)
-inline constexpr std::uint32_t kMemoryPlayerThreshold = 28;
+// 다만 이것은 **편집기가 Memory 줄로 보여 줄 것**만 가린다. 플레이어는 그대로
+// 두고 유닛 번호를 표 밖으로 키운 EUD 는 텍스트에서도 Deaths 로 남으므로
+// 여기 넣지 않는다. 맵이 쓰는 EUD 를 모두 세는 잣대는 eud::classifyDeaths 다.
+
+using eud::kMemoryPlayerThreshold;
 
 bool isMemoryCondition(const Chk::Condition & condition)
 {
@@ -4437,6 +4454,21 @@ bool isMemoryAction(const Chk::Action & action)
 {
     return action.actionType == Chk::Action::Type::SetDeaths &&
            action.group > kMemoryPlayerThreshold;
+}
+
+/// 이 줄이 Deaths 표의 무엇을 건드리는지. Deaths 가 아니면 Table 로 본다.
+eud::DeathsTarget deathsTarget(const Chk::Condition & condition)
+{
+    if (condition.conditionType != Chk::Condition::Type::Deaths)
+        return eud::DeathsTarget::Table;
+    return eud::classifyDeaths(condition.player, std::uint32_t(condition.unitType));
+}
+
+eud::DeathsTarget deathsTarget(const Chk::Action & action)
+{
+    if (action.actionType != Chk::Action::Type::SetDeaths)
+        return eud::DeathsTarget::Table;
+    return eud::classifyDeaths(action.group, action.type);
 }
 
 Chk::Condition::VirtualType conditionVirtualType(const Chk::Condition & condition)
@@ -4507,11 +4539,39 @@ std::string hexAddress(std::uint32_t address)
     return buffer;
 }
 
+/// 묶음 플레이어의 이름. 자리가 하나로 정해지지 않아 주소 대신 적는다.
+std::string playerGroupName(std::uint32_t player)
+{
+    static constexpr const char * kNames[] {
+        "None", "Current Player", "Foes", "Allies", "Neutral Players", "All Players",
+        "Force 1", "Force 2", "Force 3", "Force 4",
+        "Unused 1", "Unused 2", "Unused 3", "Unused 4", "Non AV Players",
+    };
+    const std::size_t index = player - eud::kPlayers;
+    return index < std::size(kNames) ? kNames[index] : std::to_string(player);
+}
+
+/// EUD 한 줄의 자리. 주소가 정해지면 주소, 아니면 "묶음, 유닛 번호".
+std::string memoryPlaceText(std::uint32_t player, std::uint32_t unit)
+{
+    if (eud::isPlayerGroup(player))
+        return playerGroupName(player) + ", 유닛 " + std::to_string(unit);
+    return hexAddress(eud::addressFor(player, unit));
+}
+
+/// 자리·주소 칸을 채운다. 묶음이면 플레이어 1 의 자리를 적고 표시를 남긴다.
+void fillEudPlace(EudUsage & usage, std::uint32_t player, std::uint32_t unit)
+{
+    usage.playerDependent = eud::isPlayerGroup(player);
+    usage.epd = eud::epdForSlot(usage.playerDependent ? 0 : player, unit);
+    usage.address = eud::addressForEpd(usage.epd);
+}
+
 std::string memoryConditionText(const Chk::Condition & condition)
 {
     const bool masked = condition.maskFlag == Chk::Condition::MaskFlag::Enabled;
     std::string out = masked ? "MemoryMasked(" : "Memory(";
-    out += hexAddress(eud::addressForEpd(condition.player));
+    out += memoryPlaceText(condition.player, std::uint32_t(condition.unitType));
     out += ", " + comparisonName(condition.comparison);
     out += ", " + std::to_string(condition.amount);
     if (masked)
@@ -4524,7 +4584,7 @@ std::string memoryActionText(const Chk::Action & action)
 {
     const bool masked = action.maskFlag == Chk::Action::MaskFlag::Enabled;
     std::string out = masked ? "SetMemoryMasked(" : "SetMemory(";
-    out += hexAddress(eud::addressForEpd(action.group));
+    out += memoryPlaceText(action.group, action.type);
     out += ", " + modifierName(action.type2);
     out += ", " + std::to_string(action.number);
     if (masked)
@@ -5145,6 +5205,30 @@ std::vector<TriggerChoice> MapArchive::actionTypes(const GameGraphics & graphics
     return out;
 }
 
+std::size_t MapArchive::deathsUnitGroupCount() const
+{
+    if (!impl_->isOpen())
+        return 0;
+
+    std::size_t count = 0;
+    try
+    {
+        const MapFile & map = *impl_->mapFile;
+        for (std::size_t index = 0; index < map.numTriggers(); ++index)
+        {
+            const Chk::Trigger & trigger = map.getTrigger(index);
+            for (const auto & condition : trigger.conditions)
+                count += deathsTarget(condition) == eud::DeathsTarget::UnitGroup;
+            for (const auto & action : trigger.actions)
+                count += deathsTarget(action) == eud::DeathsTarget::UnitGroup;
+        }
+    }
+    catch (const std::exception &)
+    {
+    }
+    return count;
+}
+
 std::vector<EudUsage> MapArchive::eudUsages() const
 {
     std::vector<EudUsage> out;
@@ -5161,7 +5245,7 @@ std::vector<EudUsage> MapArchive::eudUsages() const
             for (std::size_t slot = 0; slot < Chk::Trigger::MaxConditions; ++slot)
             {
                 const Chk::Condition & condition = trigger.conditions[slot];
-                if (!isMemoryCondition(condition))
+                if (deathsTarget(condition) != eud::DeathsTarget::Memory)
                     continue;
 
                 EudUsage usage;
@@ -5169,8 +5253,7 @@ std::vector<EudUsage> MapArchive::eudUsages() const
                 usage.slot = slot;
                 usage.isCondition = true;
                 usage.masked = condition.maskFlag == Chk::Condition::MaskFlag::Enabled;
-                usage.epd = condition.player;
-                usage.address = eud::addressForEpd(usage.epd);
+                fillEudPlace(usage, condition.player, std::uint32_t(condition.unitType));
                 usage.bitmask = usage.masked ? condition.locationId : 0xFFFFFFFFu;
                 usage.amount = condition.amount;
                 usage.text = memoryConditionText(condition);
@@ -5180,7 +5263,7 @@ std::vector<EudUsage> MapArchive::eudUsages() const
             for (std::size_t slot = 0; slot < Chk::Trigger::MaxActions; ++slot)
             {
                 const Chk::Action & action = trigger.actions[slot];
-                if (!isMemoryAction(action))
+                if (deathsTarget(action) != eud::DeathsTarget::Memory)
                     continue;
 
                 EudUsage usage;
@@ -5188,8 +5271,7 @@ std::vector<EudUsage> MapArchive::eudUsages() const
                 usage.slot = slot;
                 usage.isCondition = false;
                 usage.masked = action.maskFlag == Chk::Action::MaskFlag::Enabled;
-                usage.epd = action.group;
-                usage.address = eud::addressForEpd(usage.epd);
+                fillEudPlace(usage, action.group, action.type);
                 usage.bitmask = usage.masked ? action.locationId : 0xFFFFFFFFu;
                 usage.amount = action.number;
                 usage.text = memoryActionText(action);
@@ -6334,7 +6416,7 @@ Result MapArchive::setTriggerText(std::size_t index, const std::string & text,
         Scenario & scenario = *impl_->mapFile;
 
         if (!compiler.compileTrigger(working, scenario, *scData, index))
-            return Result::failure("트리거 문법에 오류가 있습니다.");
+            return impl_->triggerTextFailure(text, *scData, index, index + 1, 1);
 
         // 컴파일은 TRIG 과 STR 을 함께 바꾼다. 몇 액션이 생기는지 알 수 없어
         // 이력을 비운다.
@@ -6369,7 +6451,7 @@ Result MapArchive::setTriggerText(const std::string & text, GameGraphics & graph
         // 트리거 전체를 교체한다. 범위를 0~현재개수로 주면 그 구간이 새 내용이 된다.
         const std::size_t count = scenario.numTriggers();
         if (!compiler.compileTriggers(working, scenario, *scData, 0, count))
-            return Result::failure("트리거 문법에 오류가 있습니다.");
+            return impl_->triggerTextFailure(text, *scData, 0, count);
 
         // 컴파일은 TRIG 과 STR 을 한꺼번에 바꾼다. 몇 액션이 생기는지 알 수
         // 없으므로, 실행 취소 단위로 묶지 않고 이력을 비운다 — 잘못 묶어

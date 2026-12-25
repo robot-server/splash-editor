@@ -264,7 +264,8 @@ splash-cli string set map.scx 1 "새 글자" --encoding cp949 -o out.scx
 진단·검증 명령은 갈래 없이 그대로 쓴다.
 
 ```sh
-# 메타데이터 보기
+# 메타데이터 보기. "보호" 는 MappingCore 의 좁은 판정이고, "보호 흔적" 은
+# 섹션 누락·가짜 이름·중복·끝부분 크기를 따로 알린다 (흔적이 곧 보호는 아니다)
 ./build/src/cli/splash-cli info map.scx
 
 # round-trip 검증 — 열고 저장한 뒤 CHK 바이트를 비교한다
@@ -416,6 +417,10 @@ splash-cli eud check map.scx --db ~/eud-book/api.json   # 이때만 다른 표�
 `eud check` 는 맵이 건드리는 자리 가운데 리마스터에서 **안 되는 것**과
 **쓰기가 막힌 것**을 가려낸다. 쓰기가 막힌 자리에 쓰는 맵은 리마스터에서
 아예 열리지 않는다.
+
+플레이어 자리에 EPD 를 넣은 줄뿐 아니라 **유닛 번호를 228 너머로 키운** Deaths
+줄도 EUD 로 센다. 유닛 묶음(229~232, Any unit·Men·Buildings·Factories)은 번호만으로
+가릴 수 없어 세지 않고 몇 군데인지만 따로 알린다.
 
 ### euddraft
 

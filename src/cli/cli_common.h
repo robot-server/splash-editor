@@ -245,4 +245,7 @@ std::vector<Group> settingsGroups();
 std::vector<Group> scenarioGroups();
 std::vector<Group> eudGroups();
 
+/// `info` 의 "보호 흔적" 칸. 맵 파일의 CHK 를 바이트로 읽어 찍는다.
+void printProtectionTraces(const std::string & mapPath);
+
 } // namespace splash::cli

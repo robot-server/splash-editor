@@ -159,7 +159,8 @@ class Cli:
 
     _UNIT_RE = re.compile(
         r"^\s*(\d+)\s+(-?\d+),\s*(-?\d+)\s+P\s*(\d+)\s+(.+?)\s+\((\d+)\)"
-        r"(?:\s+자원\s+(\d+))?\s*$")
+        r"(?:\s+자원\s+(\d+))?"
+        r"(?:\s+\[[^\]]*\])*\s*$")  # [무적]·[애드온 3] 같은 표시가 뒤에 붙는다
 
     def units(self) -> list[dict]:
         out = self.run("unit", "list", self.path, "--limit", "100000")

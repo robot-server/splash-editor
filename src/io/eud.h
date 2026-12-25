@@ -135,6 +135,43 @@ inline constexpr bool isInsideDeathTable(std::uint32_t player, std::uint32_t uni
     return player < kPlayers && unit < kUnitTypes;
 }
 
+/// 플레이어 자리가 이 수를 넘으면 플레이어 번호일 수 없다.
+/// (0-11 이 플레이어, 12-26 이 세력·전체 같은 묶음, 27 이 미쓰임)
+inline constexpr std::uint32_t kMemoryPlayerThreshold = 28;
+
+/// 플레이어 하나가 아니라 묶음(Current Player·Force 1 따위)을 뜻하는 번호인지.
+/// 이런 번호는 게임이 실행할 때 플레이어로 풀어, 자리가 하나로 정해지지 않는다.
+inline constexpr bool isPlayerGroup(std::uint32_t player)
+{
+    return player >= kPlayers && player <= 26;
+}
+
+/// Any unit(229)·Men(230)·Buildings(231)·Factories(232).
+inline constexpr bool isUnitGroup(std::uint32_t unit)
+{
+    return unit >= 229 && unit <= 232;
+}
+
+/// Deaths 조건·Set Deaths 동작 한 줄이 무엇을 건드리는지.
+enum class DeathsTarget
+{
+    Table,     ///< 죽은 수를 세는 본래의 칸
+    UnitGroup, ///< 유닛 자리에 묶음 번호. 편집기에서 이름으로 고를 수 있는
+               ///< 값이라 EUD 를 노린 것인지 번호만으로는 알 수 없다
+    Memory     ///< 표 밖의 메모리 (EUD)
+};
+
+/// 표를 벗어나는 길은 둘이다. 플레이어 자리에 EPD 를 통째로 넣거나, 플레이어는
+/// 그대로 두고 유닛 번호를 228 너머로 키운다. 뒤의 것도 같은 EUD 다.
+inline constexpr DeathsTarget classifyDeaths(std::uint32_t player, std::uint32_t unit)
+{
+    if (player > kMemoryPlayerThreshold)
+        return DeathsTarget::Memory;
+    if (unit < kUnitTypes)
+        return DeathsTarget::Table;
+    return isUnitGroup(unit) ? DeathsTarget::UnitGroup : DeathsTarget::Memory;
+}
+
 /// 리마스터의 EUD 에뮬레이터가 그 자리를 어떻게 다루는지.
 ///
 /// 1.21 부터 블리자드는 EUD 를 전부 되살린 것이 아니라 자리마다 골라

@@ -3005,6 +3005,14 @@ void MainWindow::onShowEudUsages()
         item->setText(3, QString::number(io::eud::signedEpdFor(usage.address)));
         item->setText(5, QString::fromStdString(usage.text));
 
+        // 묶음 플레이어를 쓰면 주소가 하나로 정해지지 않아 표와 견줄 수 없다.
+        if (usage.playerDependent)
+        {
+            item->setText(4, tr("플레이어마다 다름"));
+            item->setToolTip(2, tr("플레이어 1 이 실행할 때의 주소입니다"));
+            continue;
+        }
+
         if (!io::eud::isAligned(usage.address))
         {
             ++misaligned;

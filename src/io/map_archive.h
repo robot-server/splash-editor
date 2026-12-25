@@ -355,6 +355,9 @@ struct EudUsage
     std::size_t slot = 0;
     bool isCondition = true;
     bool masked = false;
+    /// 플레이어 자리가 Current Player 같은 묶음이라 주소가 실행하는
+    /// 플레이어에 따라 달라지는지. 참이면 epd·address 는 플레이어 1 의 것이다.
+    bool playerDependent = false;
     std::uint32_t epd = 0;        ///< Deaths 표에서 네 바이트 단위로 센 거리
     std::uint32_t address = 0;    ///< 1.16.1 기준 메모리 주소
     std::uint32_t bitmask = 0;    ///< masked 일 때만 뜻이 있다
@@ -880,6 +883,10 @@ public:
     ///
     /// 게임 자료가 없어도 된다 — 자리와 수만 읽으면 되기 때문이다.
     std::vector<EudUsage> eudUsages() const;
+
+    /// 유닛 자리에 묶음 번호(Any unit·Men·Buildings·Factories)를 쓴 Deaths
+    /// 조건·동작의 수. eudUsages() 에는 들지 않는다.
+    std::size_t deathsUnitGroupCount() const;
 
     /// 조건·액션의 종류를 바꾼다. 인자는 기본값으로 되돌아간다.
     /// 조건·액션의 종류를 바꾼다.

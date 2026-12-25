@@ -19,6 +19,16 @@ namespace splash::io {
 /// 길이가 음수인 구역은 MappingCore 가 "되감기"로 쓰므로 건드리지 않는다.
 void truncateOverlongSections(std::vector<std::uint8_t> & chk);
 
+/// 맵 보호 도구가 흔히 남기는 흔적을 CHK 바이트에서 찾아 한 줄씩 돌려준다.
+///
+/// 에디터만 쓰는 구역(IOWN·ISOM·TILE·SWNM)의 누락, 규격에 없는 구역 이름,
+/// MTXM·STR 의 중복, 파일 끝과 맞지 않는 구역 크기를 본다.
+///
+/// **흔적일 뿐 판정이 아니다.** 최적화 도구나 오래된 에디터도 같은 자국을
+/// 남길 수 있다. 저장 경로가 쓰는 MapArchive::isProtected 와는 다른 물음이므로
+/// 섞어 쓰지 않는다.
+std::vector<std::string> protectionTraces(const std::vector<std::uint8_t> & chk);
+
 /// 문자열 구역(STR)을 꼬리를 겹쳐 담아 만든다.
 ///
 /// 한 구역은 65535 바이트까지고 자리표가 u16 이라, 글자가 많은 맵은 그대로

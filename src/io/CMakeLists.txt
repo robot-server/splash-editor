@@ -17,6 +17,8 @@ add_library(splash_io STATIC
   text_colors.h
   text_encoding.cpp
   text_encoding.h
+  trigger_diagnosis.cpp
+  trigger_diagnosis.h
 )
 
 target_include_directories(splash_io PUBLIC "${CMAKE_SOURCE_DIR}/src")

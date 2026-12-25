@@ -21,6 +21,10 @@
 
 ## 맵 보호 풀기
 
+`splash-cli info` 의 `보호 : 아니오` 만 믿지 않는다. 그 값은 MappingCore 의
+좁은 판정이라 많이 놓친다. 섹션 누락·가짜 이름·중복·끝부분 크기는 `보호 흔적` 칸에 나온다. 흔적이
+있다고 보호된 맵이라는 뜻은 아니므로, 있으면 사용자에게 알리고 묻는다.
+
 ```sh
 splash-cli scenario unprotect map.scx -o out.scx
 ```
