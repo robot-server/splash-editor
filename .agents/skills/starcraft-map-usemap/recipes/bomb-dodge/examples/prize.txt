@@ -1,0 +1,10 @@
+Trigger("{players}"){
+Conditions:
+	Switch("Switch8", set);
+	Bring("Current Player", "{runner}", "prize", At least, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 2, ore);
+	Display Text Message(Always Display, "목숨 +2");
+	Comment("prize");
+}

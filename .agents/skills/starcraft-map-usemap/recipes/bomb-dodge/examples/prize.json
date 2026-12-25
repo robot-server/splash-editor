@@ -1,0 +1,4 @@
+{
+  "locations": [{"name": "prize", "x": 31, "y": 49, "w": 2, "h": 2}],
+  "units": [{"unit": "Protoss Beacon", "x": 32, "y": 50, "owner": 12}]
+}

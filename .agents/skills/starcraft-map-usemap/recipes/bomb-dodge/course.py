@@ -8,6 +8,8 @@
 - 폭탄이 없을 때보다 얼마나 오래 걸리는가
 - 아무 때나 곧장 달리면 몇 %가 사는가
 
+이것으로 목숨 안에 끝까지 깰 확률(clear)도 어림한다.
+
 시간의 가정: 게임은 Fastest(1프레임 42ms)이고, 하이퍼 트리거가 있으면 트리거를
 2프레임마다 본다. Wait 는 다음에 트리거를 보는 때까지 늘어난다. 한 번 더
 늦게 풀리는 경우(slip=1)도 함께 재어 둘 다 통과해야 한다. 게임에서 잰 값이
@@ -82,8 +84,12 @@ class Field:
                     row[i] |= bits
         return table
 
-    def fastest(self, slack: int = 0, margin: float = 0.0, laps: int = 12) -> list[int] | None:
-        """출발 순간마다 가장 빨리 건넌 틱 수. 한 번이라도 못 건너면 None."""
+    def fastest(self, slack: int = 0, margin: float = 0.0, laps: int = 12,
+                tracks: list | None = None) -> list[int] | None:
+        """출발 순간마다 가장 빨리 건넌 틱 수. 한 번이라도 못 건너면 None.
+
+        tracks 를 주면 그때그때 있을 수 있던 자리를 담는다. walk 가 길을 되짚는 데 쓴다.
+        """
         table = self.lethal(slack, margin)
         ticks = len(table)
         full = (1 << self.reach) - 1
@@ -92,6 +98,7 @@ class Field:
         out = []
         for phase in range(ticks):
             here = [((1 << (gate + 1)) - 1)] * self.lanes
+            track = [here]
             for t in range(1, ticks * laps):
                 spread = [r | r << 1 | r << 2 | r >> 1 | r >> 2 for r in here]
                 side = [r | r << 1 | r >> 1 for r in here]
@@ -106,12 +113,29 @@ class Field:
                     new.append(v & full)
                 bad = table[(phase + t) % ticks]
                 here = [v & ~b for v, b in zip(new, bad)]
+                if tracks is not None:
+                    track.append(here)
                 if any(v & goal for v in here):
                     out.append(t)
+                    if tracks is not None:
+                        tracks.append(self.walk(track, goal))
                     break
             else:
                 return None
         return out
+
+    def walk(self, track: list, goal: int) -> list[tuple[int, int]]:
+        """도착한 자리에서 거꾸로 되짚은 길. 틱마다 (줄, 자리)."""
+        lane = next(i for i, v in enumerate(track[-1]) if v & goal)
+        spot = (track[-1][lane] & goal).bit_length() - 1
+        path = [(lane, spot)]
+        for before in reversed(track[:-1]):
+            lane, spot = next((lane + d, spot + x) for d, x in
+                              ((0, -2), (0, -1), (0, 0), (1, -1), (-1, -1), (1, 0), (-1, 0),
+                               (2, 0), (-2, 0), (1, 1), (-1, 1), (0, 1), (0, 2))
+                              if 0 <= lane + d < self.lanes and spot + x >= 0 and before[lane + d] >> spot + x & 1)
+            path.append((lane, spot))
+        return path[::-1]
 
     def dash(self) -> float:
         """아무 때나 아무 줄에서 곧장 달려 살아남는 비율."""
@@ -155,3 +179,35 @@ def measure(steps: list[dict], runner: str) -> dict:
         dashes.append(field.dash())
     return {"slack_ms": worst * TICK * FRAME_MS, "slack": worst, "ratio": min(ratios),
             "dash": max(dashes), "period_ms": Field(steps, runner).period * FRAME_MS}
+
+
+def survive(steps: list[dict], runner: str, slack: int, miss_ms: float) -> float:
+    """안전한 길을 알고도 박자를 통째로 밀려서 갈 때 살 확률. 밀림은 정규분포(표준편차 miss_ms)."""
+    field = Field(steps, runner)
+    tracks: list = []
+    field.fastest(slack, 2, tracks=tracks)
+    table = field.lethal(0, 0)
+    alive = weight = 0.0
+    tick = TICK * FRAME_MS
+    for late in range(-12, 13):
+        w = math.exp(-((late * tick / miss_ms) ** 2) / 2)
+        safe = sum(not any(table[(phase + t + late) % len(table)][lane] >> spot & 1
+                           for t, (lane, spot) in enumerate(path) if t)
+                   for phase, path in enumerate(tracks))
+        alive += w * safe / len(tracks)
+        weight += w
+    return alive / weight
+
+
+def clear(chances: list[float], beacons: list[bool], lives: int, bonus: int, people: int) -> float:
+    """목숨이 떨어지기 전에 끝까지 갈 확률. 여럿이면 한 명씩 차례로 나간다고 본다."""
+    left = {people * (lives + 1): 1.0}      # 나갈 수 있는 횟수 → 확률
+    for chance, beacon in zip(chances, beacons):
+        if beacon:
+            left = {n + people * bonus: p for n, p in left.items()}
+        after: dict[int, float] = {}
+        for n, p in left.items():
+            for used in range(n):
+                after[n - used] = after.get(n - used, 0) + p * (1 - chance) ** used * chance
+        left = after
+    return sum(left.values())
