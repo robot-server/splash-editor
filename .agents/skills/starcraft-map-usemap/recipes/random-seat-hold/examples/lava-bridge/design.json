@@ -35,15 +35,15 @@
  "units": {
   "picker": {"id": 89, "name": "고르는 짐승", "hp": 60, "armor": 0},
   "captain": {"id": 90, "name": "방장", "hp": 60, "armor": 0},
-  "core": {"id": 146, "name": "마지막 성큰", "hp": 2400, "armor": 200, "hit": 90},
+  "core": {"id": 146, "name": "마지막 성큰", "hp": 1200, "armor": 200, "hit": 60},
   "wall": {"id": 36, "name": "막아 둔 알", "hp": 260, "armor": 1},
   "ling": {"id": 37, "hp": 35, "armor": 0, "hit": 5},
   "zeal": {"id": 65, "name": "성난 질럿", "hp": 70, "shields": 30, "armor": 1, "hit": 7},
   "goon": {"id": 66, "name": "성난 드라군", "hp": 60, "shields": 30, "armor": 0, "hit": 15},
-  "giant": {"id": 68, "name": "성난 아콘", "hp": 50, "shields": 330, "armor": 0, "hit": 20},
+  "giant": {"id": 68, "name": "성난 아콘", "hp": 50, "shields": 190, "armor": 0, "hit": 28},
   "hydra": {"id": 38, "hp": 90, "armor": 0, "hit": 10},
   "medic": {"id": 34, "hp": 60, "armor": 1},
-  "montag": {"id": 10, "name": "화염병", "hp": 44, "armor": 0, "hit": 8},
+  "montag": {"id": 10, "name": "화염병", "hp": 32, "armor": 0, "hit": 10},
   "ultra": {"id": 39, "hp": 420, "armor": 2, "hit": 22},
   "goliath": {"id": 3, "hp": 150, "armor": 1, "hit": 15},
   "bike": {"id": 19, "name": "벌처", "hp": 100, "armor": 0, "hit": 22},
@@ -52,7 +52,7 @@
   "tank": {"id": 5, "hp": 180, "armor": 1, "hit": 40},
   "schezar": {"id": 17, "name": "중장 골리앗", "hp": 240, "armor": 2, "hit": 22},
   "raynor": {"id": 20, "name": "특등 마린", "hp": 80, "armor": 1, "hit": 13},
-  "flame": {"id": 32, "name": "큰불 파이어뱃", "hp": 100, "armor": 2, "hit": 10},
+  "flame": {"id": 32, "name": "큰불 파이어뱃", "hp": 65, "armor": 2, "hit": 13},
   "torr": {"id": 48, "hp": 700, "armor": 3, "hit": 40}
  },
  "sets": {
@@ -68,32 +68,32 @@
   "chest2": {"random": ["blaze", "steel", "needle", "wheel"], "note": "골리앗과 벌처면 꽝"}
  },
  "stages": [
-  {"hall": 1, "waves": [["ling", 30, 7]], "gap": 1.3, "answer": ["torch", "torch", "torch", "torch", "claw"], "tip": "저글링만 옵니다. 비콘과 다리를 눈에 익히세요."},
-  {"hall": 1, "waves": [["ling", 26, 7], ["zeal", 8, 5]], "gap": 2, "answer": ["torch", "torch", "torch", "torch", "wheel"], "tip": "질럿은 저글링보다 훨씬 아픕니다."},
-  {"hall": 1, "waves": [["goon", 17, 5], ["ling", 20, 5]], "gap": 1.5, "answer": ["claw", "wheel", "wheel", "wheel", "wheel"], "tip": "드라군이 먼저 와서 멀리서 쏩니다."},
-  {"hall": 1, "waves": [["ling", 12, 3], ["giant", 12, 3]], "gap": 1.4, "answer": ["spit", "wheel", "wheel", "wheel", "wheel"], "tip": "아콘은 한꺼번에 여럿을 때립니다. 뭉쳐 있지 마세요."},
-  {"hall": 2, "waves": [["ling", 40, 13]], "gap": 1.4, "answer": ["needle", "needle", "blaze", "blaze", "blaze"], "tip": "숫자가 확 늘어납니다."},
-  {"hall": 2, "waves": [["ling", 20, 5], ["giant", 9, 4]], "gap": 1.8, "answer": ["steel", "steel", "blaze", "blaze", "beast"], "tip": "아콘이 더 많이 옵니다."},
+  {"hall": 1, "waves": [["ling", 20, 7]], "gap": 1.3, "answer": ["torch", "torch", "spit", "claw", "wheel"], "tip": "저글링만 옵니다. 비콘과 다리를 눈에 익히세요."},
+  {"hall": 1, "waves": [["ling", 18, 7], ["zeal", 10, 4]], "gap": 2, "answer": ["torch", "torch", "torch", "torch", "claw"], "tip": "질럿은 저글링보다 훨씬 아픕니다."},
+  {"hall": 1, "waves": [["goon", 22, 5], ["ling", 16, 3]], "gap": 1.5, "answer": ["spit", "wheel", "wheel", "wheel", "wheel"], "tip": "드라군이 먼저 와서 멀리서 쏩니다."},
   {
-   "hall": 2,
-   "waves": [["goon", 12, 4], ["ling", 34, 6], ["zeal", 18, 4]],
-   "gap": 1.3,
-   "answer": ["needle", "blaze", "blaze", "blaze", "blaze"],
-   "tip": "드라군이 길을 열고 질럿이 몰려옵니다."
+   "hall": 1,
+   "waves": [["goon", 18, 3], ["ling", 16, 2], ["giant", 10, 2]],
+   "gap": 1.4,
+   "answer": ["wheel", "wheel", "wheel", "wheel", "claw"],
+   "tip": "맨 뒤의 아콘은 한꺼번에 여럿을 때립니다. 뭉쳐 있지 마세요."
   },
+  {"hall": 2, "waves": [["ling", 28, 8]], "gap": 1.4, "answer": ["needle", "needle", "blaze", "steel", "beast"], "tip": "숫자가 확 늘어납니다."},
+  {"hall": 2, "waves": [["ling", 20, 1], ["goon", 24, 3], ["giant", 14, 3]], "gap": 1.8, "answer": ["steel", "steel", "steel", "steel", "needle"], "tip": "아콘이 더 많이 옵니다."},
+  {"hall": 2, "waves": [["ling", 34, 5], ["zeal", 24, 5]], "gap": 1.3, "answer": ["blaze", "blaze", "blaze", "blaze", "needle"], "tip": "질럿이 많습니다. 불로 태우는 부대가 제일 낫습니다."},
   {
    "hall": 2,
-   "waves": [["goon", 18, 5], ["ling", 28, 6], ["goon", 11, 2]],
+   "waves": [["ling", 20, 2], ["goon", 28, 4], ["giant", 12, 2]],
    "gap": 1.6,
-   "answer": ["needle", "needle", "needle", "blaze", "beast"],
-   "tip": "드라군이 앞뒤로 나눠서 옵니다."
+   "answer": ["needle", "needle", "steel", "steel", "steel"],
+   "tip": "드라군이 큰 무리로 옵니다. 붙는 부대는 앞에서 녹습니다."
   },
   {
    "hall": 2,
-   "waves": [["goon", 10, 3], ["ling", 30, 8], ["zeal", 12, 4], ["giant", 4, 3]],
+   "waves": [["ling", 32, 5], ["zeal", 14, 4], ["goon", 16, 3], ["giant", 7, 3]],
    "gap": 1.5,
-   "answer": ["needle", "steel", "blaze", "blaze", "blaze"],
-   "tip": "드라군이 먼저, 아콘은 맨 뒤에 옵니다. 끝까지 자리를 지키세요."
+   "answer": ["needle", "blaze", "blaze", "blaze", "blaze"],
+   "tip": "네 종류가 차례로 옵니다. 아콘이 맨 뒤입니다. 끝까지 자리를 지키세요."
   }
  ],
  "rules": {"lobby": 20, "prep_first": 80, "prep": 55, "rest": 5, "normal_life": 75, "hard_life": 40},
