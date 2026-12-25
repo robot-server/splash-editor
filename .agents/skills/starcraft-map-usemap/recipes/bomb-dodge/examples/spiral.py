@@ -10,7 +10,7 @@ sys.path.insert(0, str(HERE.parent))
 from sketch import Sketch  # noqa: E402
 
 s = Sketch(64, 64, "desert", scenery={"a": "Dirt", "b": "High Dirt", "c": "Sand Dunes"})
-s.start(5, 9, (6, 4))
+s.start(3, 6, (6, 4))
 
 # 위쪽: 주머니에 숨는 법과 줄을 따라 걷는 법.
 s.go("right", "주머니로 숨기", ["2 2 2", "11111"], ["wall 1 670", "spark 2 670"], (6, 4))
@@ -40,14 +40,12 @@ s.go("right", "번갈아 닫는 문", ["1 2 1", "33333"], ["spark 13 590", "last
 s.go("right", "차례로 터지는 주머니", ["2 3 4", "11111"],
      ["last 1 590", "spark 2 590", "last 1 590", "spark 3 590", "last 1 590", "spark 4 590"], (8, 7))
 
-s.land("a", 30, 43, 11, 7)
-s.land("b", 30, 43, 5, 3)
-s.land("a", 30, 18, 16, 3)
-s.land("a", 26, 2, 26, 3)
-s.land("a", 62, 34, 4, 22)
-s.land("a", 34, 62, 28, 4)
-s.land("c", 60, 62, 6, 5)
-s.land("a", 1, 45, 3, 14)
+s.land("a", 28, 40, 11, 7)
+s.land("b", 28, 40, 5, 3)
+s.land("a", 28, 15, 16, 3)
+s.land("a", 62, 30, 6, 24)
+s.land("a", 32, 61, 30, 6)
+s.land("c", 58, 61, 8, 5)
 
 s.save(str(HERE / "spiral.json"),
        concept="폭탄은 쉬지 않고 터지는데, 모두 죽기 전에 다음 비콘까지는 가야 한다.",

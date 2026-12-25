@@ -1,6 +1,15 @@
 Trigger("{players}"){
 Conditions:
 	Switch("Switch13", set);
+
+Actions:
+	Display Text Message(Always Display, "막다른 주머니 끝까지 들어가면 목숨 2개를 더 받습니다.");
+	Comment("prize message");
+}
+
+Trigger("{players}"){
+Conditions:
+	Switch("Switch13", set);
 	Bring("Current Player", "{runner}", "prize", At least, 1);
 
 Actions:

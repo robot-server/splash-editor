@@ -357,9 +357,11 @@ class Build(unittest.TestCase):
 
     def test_map_with_more_on_top_reads_back(self):
         extra = CHASER + "\n" + PRIZE
-        made = self.make(SPIRAL, extra=extra, more=MORE)
+        x, y, w, h = SPIRAL.pad(1)
+        more = MORE | {"units": [{"unit": "Protoss Beacon", "x": x + w / 2, "y": y + h / 2, "owner": 12}]}
+        made = self.make(SPIRAL, extra=extra, more=more)
         self.same_triggers(made, recipe.triggers(SPIRAL, 1, extra))
-        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 13, 53, 1, 1)])
+        self.same_places(made, recipe.locations(SPIRAL, 1) + [("prize", 11, 50, 1, 1)])
         self.assertEqual(sum(u["type_name"] == "Protoss Beacon" for u in made.units()), 1)
         self.nothing_open(made)
 
