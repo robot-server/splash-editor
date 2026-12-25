@@ -212,18 +212,18 @@ class Maker:
         for k, seat in enumerate(d.seats, 1):
             word = dict(seat=d.say(seat["name"]), note=d.say(seat["note"]))
             got = [isd("Current Player", PICK, 2), isd("Current Player", DRAWN, k)]
-            come = [f'Move Unit({ME}, "Any unit", All, "camp", "seat{k}")', f'Create Unit({ME}, "{d.stats[str(P.MINE)]["name"]}", 1, "board{k}")',
+            come = [f'Move Unit({ME}, "Men", All, "camp", "seat{k}")', f'Create Unit({ME}, "{d.stats[str(P.MINE)]["name"]}", 1, "board{k}")',
                     f'Minimap Ping("seat{k}")', setd("Current Player", PICK, 0)]
             for q in range(1, d.n):
                 add(self.all, got + [isd("Current Player", QUOTA, q)], come + [show("seat", left=q, **word)])
             add(self.all, got, come + [show("seat_last", **word), f'Center View("seat{k}")'])
             # 대기실에 늦게 나온 유닛도 따라 보낸다
-            add(self.all, [isd("Current Player", PICK, 0), isd("Current Player", DRAWN, k), f'Bring({ME}, "Any unit", "camp", At least, 1)'],
-                [f'Move Unit({ME}, "Any unit", All, "camp", "seat{k}")'])
-            # 자리를 벗어나면 되돌린다
+            add(self.all, [isd("Current Player", PICK, 0), isd("Current Player", DRAWN, k), f'Bring({ME}, "Men", "camp", At least, 1)'],
+                [f'Move Unit({ME}, "Men", All, "camp", "seat{k}")'])
+            # 자리를 벗어나면 되돌린다. Any unit 으로 적으면 시야를 밝히는 유닛까지 끌려간다
             for p in self.men:
                 add(f"Player {p}", [isd(f"Player {k}", OWNER, p)],
-                    [f'Move Unit({ME}, "Any unit", All, "{side}{k}", "seat{k}")' for side in ("front", "back")])
+                    [f'Move Unit({ME}, "Men", All, "{side}{k}", "seat{k}")' for side in ("front", "back")])
 
     def fight_side(self):
         """싸움 동안 사람에게 보이는 것."""

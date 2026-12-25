@@ -186,9 +186,26 @@ def flood(grid, start, stop=None):
     return far
 
 
+def steady_grid(cli, design):
+    """걷기 격자. 지형 도구는 같은 묶음 안의 타일을 돌릴 때마다 다르게 고르고, 절벽과 물가는 그에 따라 걷는 칸이 조금씩 다르다.
+    같은 설계가 늘 같은 결과를 내도록 묶음에서 절반 넘게 걷는 칸을 걷는 칸으로 친다. 장식(1024번 묶음부터)은 그 타일 그대로 본다."""
+    each, sort = scmap.tileset_tiles(cli, design.tileset), {}
+    for tile, props in each.items():
+        sort.setdefault(tile >> 4, []).append(props[4])
+    usual = {g: sum(1 << b for b in range(16) if sum(m >> b & 1 for m in masks) * 2 > len(masks)) for g, masks in sort.items()}
+    grid = [[0] * (design.w * 4) for _ in range(design.h * 4)]
+    for y, row in enumerate(cli.tiles(0, 0, design.w, design.h)):
+        for x, tile in enumerate(row):
+            mask = usual.get(tile >> 4, 0) if tile >> 4 < 1024 else each.get(tile, (0,) * 5)[4]
+            for b in range(16):
+                if mask >> b & 1:
+                    grid[y * 4 + b // 4][x * 4 + b % 4] = 1
+    return grid
+
+
 def reach_cells(cli, design):
     """유닛이 실제로 다니는 타일."""
-    grid, out = scmap.walk_grid(cli, design.tileset, 0, 0, design.w, design.h), set()
+    grid, out = steady_grid(cli, design), set()
     starts = [design.place["core"], design.place["host"]["start"], design.place["board"][0], middle(design.place["camp"])] + [h["start"] for h in design.halls]
     for at in starts:
         if (int(at[0]), int(at[1])) not in out:
@@ -201,7 +218,7 @@ def middle(box):
 
 
 def check(cli, design, trims, faults):
-    """걷기 격자를 돌려주고, 지형의 잘못을 faults 에 모은다."""
+    """지형의 잘못을 faults 에 모으고, 모의에 쓸 걷기 격자를 돌려준다."""
     grid, p, L = scmap.walk_grid(cli, design.tileset, 0, 0, design.w, design.h), design.place, P.LIMITS
     clear = lambda x, y, r: all(grid[b][a] for a in range(int(x * 4 - r * 4), int(x * 4 + r * 4) + 1) for b in range(int(y * 4 - r * 4), int(y * 4 + r * 4) + 1)
                                 if 0 <= b < len(grid) and 0 <= a < len(grid[0]))
@@ -276,4 +293,4 @@ def check(cli, design, trims, faults):
         faults.add("밋밋함", "지형 파일", f"{top} 이 맵의 {n * 100 // (design.w * design.h)}%입니다. {L['biggest_patch'] * 100:.0f}% 밑으로 줄이세요. 막힌 땅에도 물, 언덕, 다른 바닥을 섞으세요")
     if trims < L["doodads"]:
         faults.add("밋밋함", "지형 파일", f"장식이 {trims}개입니다. {L['doodads']}개 넘게 놓이게 decorate 의 수를 늘리거나 넓은 바닥을 두세요")
-    return grid
+    return steady_grid(cli, design)

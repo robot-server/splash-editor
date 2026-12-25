@@ -439,7 +439,7 @@ def judge(design, grid, faults, games=4):
         for sid in hall["sets"]:
             if "random" in design.sets[sid]:
                 continue
-            rows = [[one(f, i, [sid] * n, SKILL["party"], s).loss for s in (1, 2)] if design.stages[i]["hall"] == h else loss["party"][i] for i in stages]
+            rows = [[one(f, i, [sid] * n, SKILL["party"], s).loss for s in (1, 2, 3)] if design.stages[i]["hall"] == h else loss["party"][i] for i in stages]
             for i in stages:
                 if design.stages[i]["hall"] == h:
                     alone[i].append(f"{sid} {sum(rows[i]) / len(rows[i]):.2f}")
