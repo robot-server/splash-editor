@@ -1,0 +1,127 @@
+{
+ "concept": "두 집이 다리 하나를 나눠 쓴다. 가운데로 가려면 옆집 앞을 지나야 해서, 옆집과 먼저 결판을 내야 한다.",
+ "dilemmas": [
+  "옆집을 먼저 부수면 다리를 혼자 쓴다. 하지만 그동안 남의 영웅이 내 빈집으로 온다.",
+  "벙커가 약해서 영웅 둘이면 부서진다. 영웅을 공격에 다 쓸까, 하나는 집에 남길까.",
+  "공성 탱크와 가디언은 벙커를 잘 부수지만 킬은 잘 못 번다. 합치면 배틀크루저가 된다."
+ ],
+ "players": {"humans": 3, "computers": 3},
+ "map": {
+  "size": [128, 128], "tileset": 6, "base": "Water", "floor": "Snow",
+  "layers": ["Snow", "Dirt", "Moguls", "Grass", "Rocky Snow"],
+  "field": [0, 0, 92, 102], "center": [46, 51, 10],
+  "rooms": [[79, 70], [46, 11], [13, 32], [46, 91], [79, 32], [13, 70]],
+  "booths": {"attack": [116, 16], "hero": [118, 42], "shop": [117, 62]},
+  "yard": [28, 111, 36, 14],
+  "ground": [
+   {"shape": "ring", "at": [46, 51], "size": [25, 25], "width": 5, "terrain": "Snow", "rough": 0.4},
+   {"shape": "ellipse", "at": [72, 51], "size": [9, 9], "terrain": null},
+   {"shape": "ellipse", "at": [32, 74], "size": [9, 8.5], "terrain": null},
+   {"shape": "ellipse", "at": [32, 28], "size": [9, 8.5], "terrain": null},
+   {"shape": "ellipse", "at": [46, 51], "size": [6.5, 6.5], "terrain": "Snow"},
+   {"shape": "path", "points": [[46, 51], [58, 72]], "width": 5, "terrain": "Dirt"},
+   {"shape": "path", "points": [[46, 51], [58, 30]], "width": 5, "terrain": "Dirt"},
+   {"shape": "path", "points": [[46, 51], [22, 51]], "width": 5, "terrain": "Dirt"},
+   {"each": "room", "shape": "path", "points": [[0, 0], [0.4, 0]], "width": 5, "terrain": "Snow", "rough": 0.3},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [7.5, 7], "terrain": "Snow", "rough": 0.4},
+   {"each": "room", "shape": "ellipse", "at": [0.03, 0], "size": [4.5, 4.5], "terrain": "Grass", "rough": 0.3},
+   {"each": "room", "shape": "ellipse", "at": [0.38, 0], "size": [3, 3], "terrain": "Moguls", "rough": 0.6},
+   {"shape": "ellipse", "at": [46, 51], "size": [4, 4], "terrain": "Rocky Snow"}
+  ]
+ },
+ "rules": {
+  "goal": 2200,
+  "spawn": {"seconds": 1.5},
+  "tickets": {"every": 50, "bonus_every": 500, "bonus": 2},
+  "buy": {"price": 400},
+  "draw": {"weights": [9, 5, 2]},
+  "upgrade": {"levels": 15, "ore": 60, "step": 20},
+  "computer": {"think": 45}
+ },
+ "units": {
+  "portrait": "마인",
+  "squads": {
+   "덩치": {"unit": "Zerg Ultralisk", "name": "울트라", "hp": 129, "armor": 2, "damage": 9},
+   "포신": {"unit": "Terran Siege Tank (Tank Mode)", "name": "탱크", "hp": 137, "armor": 1, "damage": 40},
+   "번개": {"unit": "Protoss Archon", "name": "아콘", "hp": 108, "armor": 1, "damage": 11},
+   "침": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 100, "armor": 0, "damage": 14},
+   "소총": {"unit": "Terran Marine", "name": "마린", "hp": 152, "armor": 0, "damage": 14},
+   "불길": {"unit": "Terran Firebat", "name": "파이어뱃", "hp": 176, "armor": 1, "damage": 11},
+   "쌍포": {"unit": "Terran Goliath", "name": "골리앗", "hp": 122, "armor": 1, "damage": 17}
+  },
+  "heroes": {
+   "광부": {"tier": 1, "unit": "Terran SCV", "name": "특급 SCV", "note": "미네랄을 캐고 터렛을 짓습니다", "hp": 800, "armor": 4, "damage": 20, "bonus": 0},
+   "칼날": {"tier": 1, "unit": "Protoss Zealot", "name": "돌격 질럿", "note": "앞에서 맞아 주는 역할입니다", "hp": 1400, "armor": 4, "damage": 20, "bonus": 2},
+   "발톱": {"tier": 1, "unit": "Zerg Zergling", "name": "발업 저글링", "note": "가장 빨라서 빈집에 먼저 도착합니다", "hp": 1000, "armor": 3, "damage": 18, "bonus": 1},
+   "거미": {"tier": 1, "unit": "Protoss Dragoon", "name": "사업 드라군", "note": "공중도 때리고 큰 유닛에 셉니다", "hp": 1200, "armor": 4, "damage": 45, "bonus": 3},
+   "마인": {"tier": 2, "unit": "Jim Raynor (Vulture)", "name": "마인 벌처", "note": "마인 세 개로 길목을 막습니다", "hp": 1500, "armor": 4, "damage": 60, "bonus": 4},
+   "독침": {"tier": 2, "unit": "Hunter Killer (Hydralisk)", "name": "사업 히드라", "note": "멀리서 빠르게 쏩니다. 버로우도 됩니다", "hp": 1700, "armor": 5, "damage": 42, "bonus": 3},
+   "독수리": {"tier": 2, "unit": "Zerg Mutalisk", "name": "뮤탈", "note": "물을 건너 바로 날아갑니다", "hp": 1500, "armor": 4, "damage": 45, "bonus": 3},
+   "폭격": {"tier": 2, "unit": "Kukulza (Guardian)", "name": "가디언", "note": "아주 멀리서 벙커를 때립니다. 공중은 못 때립니다", "hp": 1300, "armor": 4, "damage": 70, "bonus": 5},
+   "공성": {"tier": 3, "unit": "Edmund Duke (Tank Mode)", "name": "공성 탱크", "note": "시즈 모드로 벙커를 가장 빨리 부숩니다", "hp": 2200, "armor": 6, "damage": 130, "bonus": 8},
+   "폭풍": {"tier": 3, "unit": "Tassadar (Templar)", "name": "스톰 템플러", "note": "사이오닉 스톰을 쓸 수 있고 마나가 계속 찹니다", "energy": true, "hp": 2000, "armor": 5, "damage": 70, "bonus": 5},
+   "대장": {"tier": 3, "draw": false, "unit": "Fenix (Zealot)", "name": "질럿 대장", "note": "앞에서 오래 버팁니다", "hp": 4200, "armor": 8, "damage": 45, "bonus": 4},
+   "거함": {"tier": 3, "draw": false, "unit": "Norad II (Battlecruiser)", "name": "배틀크루저", "note": "야마토 포로 벙커를 크게 깎습니다", "energy": true, "hp": 5500, "armor": 9, "damage": 120, "bonus": 8},
+   "여왕벌": {"tier": 3, "draw": false, "unit": "Torrasque (Ultralisk)", "name": "울트라 대장", "note": "길을 뚫고 벙커까지 달려갑니다", "hp": 6000, "armor": 10, "damage": 75, "bonus": 6}
+  },
+  "merges": [
+   {"from": {"칼날": 1, "발톱": 1, "거미": 1}, "to": "대장"},
+   {"from": {"폭격": 1, "공성": 1}, "to": "거함"},
+   {"from": {"마인": 1, "독침": 1, "대장": 1}, "to": "여왕벌"},
+   {"from": {"광부": 3}, "to": "공성"}
+  ],
+  "specials": [
+   {"kills": 550, "hero": "폭풍"}, {"kills": 1100, "hero": "공성"}, {"kills": 1650, "hero": "여왕벌"}
+  ],
+  "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 30000, "armor": 26},
+  "chooser": {"unit": "Terran Civilian", "name": "시민"},
+  "depot": {"patches": 5, "ore": 3000},
+  "build": [
+   {"unit": "Terran Missile Turret", "name": "터렛", "ore": 75, "hp": 700, "armor": 4, "damage": 60, "bonus": 0}
+  ]
+ },
+ "text": {
+  "title": "\u001f두 집 한 다리 블러드\u0002",
+  "description": "옆집과 다리를 나눠 쓰는 랜덤 유닛 난투. {goal}킬을 먼저 채우거나 혼자 남으면 이깁니다. 1~3인",
+  "people": "참가자", "computers": "컴퓨터 상대",
+  "board": "{goal}킬 / 혼자 생존",
+  "objectives": "\u001f이기려면\u0002\n{goal}킬을 가장 먼저 채우거나, 다른 벙커가 전부 부서질 때까지 버티세요.\n\n\u0006이러면 집니다\u0002\n내 {core} 파괴\n\n\u001f영웅 얻기\u0002\n{every}킬 = 시민 1명, {bonus}킬마다 2명 더\n시민을 영웅 비콘 위로 옮기면 뽑기 시작\n\n\u001f합치기 (재료가 다 있으면 바로)\u0002\n{recipes}",
+  "recipe": "{to} <- {parts}", "part": "{name} x{count}",
+  "briefing": [
+   "시작하면 랜덤으로 유닛 한 종류를 받습니다. 그 유닛이 집에서 끝없이 나옵니다.",
+   "다리는 두 집에 하나뿐입니다. 가운데로 가려면 옆집 앞을 지나야 합니다.",
+   "{core}가 약한 맵입니다. 센 영웅 둘이면 부서지니 집을 오래 비우지 마세요.",
+   "{every}킬마다 받는 시민으로 영웅을 뽑으세요. 정해진 영웅을 모으면 더 센 영웅으로 합쳐집니다.",
+   "{goal}킬을 먼저 채우거나 마지막까지 남으면 승리입니다. 혼자 와도 컴퓨터 셋과 싸울 수 있습니다."
+  ],
+  "intro": "\u001f옆집에서 {core}를 지키세요!\u0002 맵 오른쪽 위에 있는 시민을 비콘에 올리면 부대가 그 방향으로 싸우러 갑니다.",
+  "new_squad": "\u001f{name}\u0002 부대를 받았습니다.",
+  "ticket": "{kills}킬 달성, 시민 +{count}. 오른쪽 영웅 비콘에서 뽑으세요.",
+  "drawn": "\u001f{name}\u0002 ({rank}) 등장! {note}",
+  "special": "\u001f{kills}킬 보너스: {name}\u0002 가운데 섬에서 데려가세요.",
+  "merged": "\u001f{name}\u0002 완성! 집에서 나왔습니다.",
+  "no_money": "\u0006돈이 모자랍니다.\u0002 시민 한 명에 미네랄 {price}, SCV로 캐세요.",
+  "bought": "시민 +1. 영웅 비콘으로 보내세요.",
+  "out_me": "\u0006{core}가 터졌습니다. 탈락입니다.\u0002 옆집이 약할 때 먼저 치거나 터렛을 지어 두면 오래 버팁니다.",
+  "out_other": "{player}번 집이 무너졌습니다. 그쪽 다리가 비었습니다.",
+  "won": "\u001f{goal}킬을 가장 먼저 채웠습니다. 승리!",
+  "won_last": "\u001f남은 벙커는 하나뿐입니다. 승리!",
+  "lost": "\u0006{goal}킬을 먼저 채운 사람이 나왔습니다.\u0002 순위표 1등의 집을 옆집과 같이 노려 보세요.",
+  "pad_attack": "이 집으로 돌격", "pad_center": "가운데 섬으로", "pad_draw": "영웅 비콘",
+  "pad_reset": "부대 바꾸기 (지금 부대는 사라짐)", "pad_buy": "시민 구입, 미네랄 {price}",
+  "building_names": {"Protoss Nexus": "미네랄 내는 곳", "Terran Engineering Bay": "마린·파이어뱃·SCV 업글", "Terran Armory": "탱크·골리앗·벌처·배틀 업글",
+   "Zerg Evolution Chamber": "저글링·히드라·울트라 업글",
+   "Zerg Spire": "뮤탈·가디언 업글",
+   "Protoss Forge": "질럿·드라군·아콘 업글", "Protoss Cybernetics Core": "프로토스 공중 업글", "Protoss Pylon": "파일런"},
+  "ranks": ["일반", "희귀", "전설"],
+  "tips": [
+   "부대가 멋대로 돌격하면 비콘에 시민이 서 있는지 보세요. 내려오면 직접 움직일 수 있습니다.",
+   "상대 부대가 궁금하면 비콘 옆에 서 있는 유닛을 보세요.",
+   "SCV 셋이 모이면 공성 탱크가 됩니다. 돈을 캘지 합칠지는 셋째를 뽑기 전에 정하세요.",
+   "맵 아래에 내 업그레이드 건물이 있습니다. 미네랄이 생기면 공격력부터 올리세요.",
+   "가디언과 공성 탱크는 벙커보다 멀리서 때립니다. 앞에서 막아 줄 유닛과 함께 보내세요.",
+   "공중 영웅은 물 위로 바로 날아옵니다. 집에 대공이 되는 유닛을 남겨 두세요."
+  ],
+  "unit_names": {"Terran Vulture": "벌처", "Zerg Zergling": "저글링", "Protoss Zealot": "질럿", "Protoss Probe": "프로브", "Protoss Dragoon": "드라군", "Protoss Scout": "스카웃"}
+ }
+}
