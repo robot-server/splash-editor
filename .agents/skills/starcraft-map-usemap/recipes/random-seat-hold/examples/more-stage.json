@@ -1,0 +1,6 @@
+{
+ "_설명": "lake-road 의 5단계 앞에 첫 방 단계를 하나 더 넣는다. recipe.py --add 로 쓴다.",
+ "stages": [
+  {"before": 5, "hall": 1, "waves": [["ling", 18, 4], ["hydra", 9, 3], ["ultra", 3, 2]], "gap": 2, "answer": ["gun", "fire", "siege", "siege"], "tip": "히드라와 울트라가 같이 옵니다. 다음 단계부터 센 방입니다."}
+ ]
+}

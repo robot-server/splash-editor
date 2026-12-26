@@ -1,0 +1,11 @@
+{
+ "_설명": "타일셋마다 바닥 이름: [걸을 수 있나, 건물을 지을 수 있나, 높이]. 설치본 타일 표에서 쟀다.",
+ "badlands": {"Dirt": [1, 1, 0], "Mud": [1, 1, 0], "High Dirt": [1, 1, 2], "Water": [0, 0, 0], "Grass": [1, 1, 0], "High Grass": [1, 1, 2], "Structure": [1, 0, 2], "Asphalt": [1, 1, 0], "Rocky Ground": [1, 0, 0]},
+ "space": {"Space": [0, 0, 0], "Low Platform": [1, 1, 0], "Rusty Pit": [1, 0, 0], "Platform": [1, 1, 1], "Dark Platform": [1, 1, 1], "Plating": [1, 1, 1], "Solar Array": [1, 0, 1], "High Platform": [1, 1, 2], "High Plating": [1, 1, 2], "Elevated Catwalk": [1, 1, 2]},
+ "installation": {"Substructure": [1, 0, 0], "Floor": [1, 0, 1], "Roof": [1, 0, 0], "Substructure Plating": [1, 0, 0], "Plating": [1, 0, 1], "Substructure Panels": [1, 0, 0], "Bottomless Pit": [0, 0, 0]},
+ "ashworld": {"Magma": [0, 0, 0], "Dirt": [1, 1, 0], "Lava": [1, 0, 0], "Shale": [1, 0, 0], "Broken Rock": [1, 0, 0], "High Dirt": [1, 1, 2], "High Lava": [1, 0, 2], "High Shale": [1, 0, 2]},
+ "jungle": {"Water": [0, 0, 0], "Dirt": [1, 1, 0], "Mud": [1, 1, 0], "Jungle": [1, 1, 0], "Rocky Ground": [1, 0, 0], "Ruins": [1, 0, 0], "Raised Jungle": [1, 1, 1], "Temple": [1, 0, 1], "High Dirt": [1, 1, 1], "High Jungle": [1, 1, 1], "High Ruins": [1, 0, 1], "High Raised Jungle": [1, 1, 2], "High Temple": [1, 0, 2]},
+ "desert": {"Tar": [0, 0, 0], "Dirt": [1, 1, 0], "Dried Mud": [1, 1, 0], "Sand Dunes": [1, 1, 0], "Rocky Ground": [1, 0, 0], "Crags": [1, 0, 0], "Sandy Sunken Pit": [1, 1, 1], "Compound": [1, 0, 1], "High Dirt": [1, 1, 1], "High Sand Dunes": [1, 1, 1], "High Crags": [1, 0, 1], "High Sandy Sunken Pit": [1, 1, 2], "High Compound": [1, 0, 2]},
+ "ice": {"Ice": [1, 0, 0], "Snow": [1, 1, 0], "Moguls": [1, 1, 0], "Dirt": [1, 1, 0], "Rocky Snow": [1, 0, 0], "Grass": [1, 1, 0], "Water": [0, 0, 0], "Outpost": [1, 0, 1], "High Snow": [1, 1, 1], "High Dirt": [1, 1, 1], "High Grass": [1, 1, 1], "High Water": [0, 0, 1], "High Outpost": [1, 0, 2]},
+ "twilight": {"Water": [0, 0, 0], "Dirt": [1, 1, 0], "Mud": [1, 1, 0], "Crushed Rock": [1, 1, 0], "Crevices": [1, 0, 0], "Flagstones": [1, 1, 0], "Sunken Ground": [1, 1, 0], "Basilica": [1, 0, 1], "High Dirt": [1, 1, 1], "High Crushed Rock": [1, 1, 1], "High Flagstones": [1, 1, 1], "High Sunken Ground": [1, 1, 0], "High Basilica": [1, 0, 2]}
+}
