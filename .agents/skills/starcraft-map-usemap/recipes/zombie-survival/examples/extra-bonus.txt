@@ -1,0 +1,11 @@
+Trigger("@humans@"){
+Conditions:
+	Deaths("Player 8", "@var:night@", Exactly, 3);
+	Deaths("Player 8", "@var:mode@", Exactly, 1);
+	Command("Current Player", "@role:hero@", At least, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 500, ore);
+	Display Text Message(Always Display, "\x11세 번째 밤을 넘겼습니다. 보너스 500원을 받았습니다.");
+	Comment("extra bonus");
+}
