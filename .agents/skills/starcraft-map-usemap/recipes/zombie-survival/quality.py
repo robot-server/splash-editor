@@ -243,8 +243,8 @@ def check_form(d, rep=None):
     for u in d.get("prop_names", {}):
         twice[u].append("prop_names")
     named = set(twice) | set(units.values())
-    for key in ("props", "extra_units"):
-        bare = {x["unit"] for x in d.get(key, [])} - named - set(units)
+    for key, used in (("props", d["props"]), ("extra_units", d["extra_units"]), ("비콘", [{"unit": BEACON}])):
+        bare = {x["unit"] for x in used} - named - set(units)
         if bare:
             rep.no("유닛", f"{key} 에 쓴 {', '.join(sorted(bare))} 의 이름이 없습니다. prop_names 에 적으세요. 안 적으면 스타의 원래 이름이 그대로 보입니다.")
     for u, where in twice.items():
