@@ -44,7 +44,11 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     fail = 0
     for path in sys.argv[1:]:
-        bad, look = check(path)
+        try:
+            bad, look = check(path)
+        except subprocess.CalledProcessError as e:
+            why = e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace")
+            bad, look = ["맵을 열지 못했다: " + why.strip()[-200:]], []
         fail += bool(bad)
         print(f"== {os.path.basename(path)}: {'고칠 것 ' + str(len(bad)) + '가지' if bad else '통과'}")
         for x in bad:
