@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import os
 import re
@@ -22,6 +23,7 @@ sys.dont_write_bytecode = True
 import design as D  # noqa: E402
 import recipe as R  # noqa: E402
 import simulate as M  # noqa: E402
+import trigger_run as T  # noqa: E402
 
 LAKE, FROST = (os.path.join(HERE, "examples", n, "design.json") for n in ("lake", "frost"))
 MARK = "§"
@@ -297,11 +299,37 @@ class Map(unittest.TestCase):
         people = [sum(f'"Player {i}"' in h for h in heads) for i in range(1, d["players"]["humans"] + 1)]
         self.assertEqual(len(set(people)), 1, people)
 
-    def test_only_the_last_computer_waits(self):
-        seats = sum(load()["players"].values())
+    def test_last_one_standing_wins(self):
+        """상대 벙커가 어떤 차례로 부서지든, 킬이 모자라도 혼자 남으면 이긴다."""
+        for path, d in ((self.lake, load()), (self.frost, load(FROST))):
+            text, core = trigger_text(path), d["units"]["core"]["unit"]
+            humans, seats = d["players"]["humans"], sum(d["players"].values())
+            bots = list(range(humans + 1, seats + 1))
+            for stops in (False, True):         # 떨어진 컴퓨터의 트리거가 멈춘다고 쳐도
+                for order in itertools.permutations(bots):
+                    for me in (1, humans):
+                        falls = {p: 15 + 5 * i for i, p in enumerate(order)}
+                        got = T.run(text, core, seats, [me], humans + 1, falls, minutes=2, stops=stops)
+                        self.assertEqual(got.get(me, ("안 끝남", 0))[0], "Victory", (order, me, stops))
+                        self.assertLess(got[me][1], 25 + (120 if stops else 5))
+                got = T.run(text, core, seats, [1, 2], humans + 1, {**{p: 15 for p in bots}, 2: 20}, stops=stops)
+                self.assertEqual({p: r for p, (r, _) in got.items()}, {1: "Victory", 2: "Defeat"})
+
+    def test_first_to_the_goal_wins_and_the_fallen_lose(self):
+        d = load()
+        text, seats, goal = trigger_text(self.lake), sum(d["players"].values()), d["rules"]["goal"]
+        run = lambda **k: {p: r for p, (r, _) in T.run(text, "Terran Bunker", seats, [1, 2], 6, **k).items()}
+        self.assertEqual(run(falls={}, kills={2: goal}), {1: "Defeat", 2: "Victory"})
+        self.assertEqual(run(falls={}, kills={7: goal}), {1: "Defeat", 2: "Defeat"})
+        self.assertEqual(run(falls={1: 20}, minutes=1), {1: "Defeat"})
+        self.assertEqual(run(falls={8: 20, 7: 20}, kills={1: goal - 1}, minutes=2), {})
+
+    def test_only_computers_wait(self):
+        d = load()["players"]
+        bots = range(d["humans"] + 1, sum(d.values()) + 1)
         for block in re.split(r"(?m)^(?=Trigger\()", trigger_text(self.lake)):
             if "Wait(" in block:
-                self.assertIn(f'Trigger("Player {seats}")', block)
+                self.assertIn(block.split("{")[0], [f'Trigger("Player {p}")' for p in bots])
 
     def test_units_never_stop_coming(self):
         """기본 유닛이 나오는 트리거에 유닛 수 조건이 없다. 블러드는 쌓이는 맛이다."""

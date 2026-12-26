@@ -41,6 +41,7 @@ SLOTS = {
     "type": "Terran Control Tower", "clock": "Terran Covert Ops", "steps": "Terran Physics Lab",
     "roll": "Terran Science Facility", "tier": "Terran Academy", "owed": "Terran Starport",
     "aim": "Terran Factory", "think": "Terran Barracks", "won": "Terran Refinery",
+    "end": "Terran Command Center",
     "over": "Terran Supply Depot",            # 판 전체의 값이라 P12 칸에 적는다
 }
 # 벙커 대신 지킬 수 있는 건물. 테란의 다른 건물은 날아오르거나 위의 숫자 칸이고, 저그 건물은 체력이 저절로 차거나

@@ -302,7 +302,7 @@ python3 simulate.py --design my-design.json --balance   # 기본 유닛의 hp �
 | `briefing` | 시작 전 | 유닛이 어떻게 나오는지, 탈락, 영웅, 리셋, 이기는 법 | 3~8문장 |
 | `objectives` | F10 | 승패, 영웅 뽑는 법, `{recipes}`(조합표) | 12줄 안 |
 | `recipe`, `part` | 조합표 한 줄, 재료 하나 | `{parts}`, `{to}` / `{name}`, `{count}` | 한 줄 |
-| `board` | 화면 옆 킬 순위 | 목표 킬 | 12자 안 |
+| `board` | 화면 옆 킬 순위 | 목표 킬, 혼자 남아도 이기는 것 | 16자 안 |
 | `intro` | 시작 직후 | 지금 당장 할 일 하나, 비콘이 있는 곳 | 두 문장 |
 | `tips` | 45초마다 하나 | 처음 하는 사람이 모를 것 하나씩 | 한두 문장, 3개 이상 |
 | `new_squad` | 유닛이 정해질 때 | `{name}` | 한 줄 |
@@ -407,9 +407,9 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 | 무엇 | 쓰는 것 | 비어 있는 것 |
 |---|---|---|
 | 스위치 | 1~15 (유닛 1~4, 등급 5~8, 영웅 9~11, 컴퓨터 12~15) | 16~256 |
-| 죽음 수 | `design.py` 의 `SLOTS` (테란 건물 13종). `Terran Supply Depot` 만 P12, 나머지는 플레이어마다 | 맵에 안 나오는 다른 유닛 |
+| 죽음 수 | `design.py` 의 `SLOTS` (테란 건물 14종). `Terran Supply Depot` 만 P12, 나머지는 플레이어마다 | 맵에 안 나오는 다른 유닛 |
 | 로케이션 | `field` `center` `room n` `base n` `aim n` `pen n` `attack home` `tickets` `hero booth` `shop home` `pad draw` `pad reset` `pad buy` | 그 밖의 이름 |
-| 컴퓨터 | 마지막 컴퓨터(방 번호가 가장 큰 자리)가 하이퍼 트리거를 돈다 | |
+| 컴퓨터 | 컴퓨터마다 하이퍼 트리거를 돈다. 탈락과 승패는 모두가 저마다 본다 | |
 
 **때를 알아내는 조건**
 
@@ -458,7 +458,9 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 - 원본과 겹치는 것: 글은 `Anywhere` 와 `파일런` 뿐, 유닛 배치와 트리거와 로케이션은 0개.
 - 두 예시끼리: 트리거와 로케이션 0개, 글은 유닛 이름과 로케이션 이름 17개, 배치는 시야를 밝히는 `Map Revealer` 만 같다.
 - 다 찬 판에서 유닛이 가장 많을 때는 중앙 320~390기, 가장 심한 판이 703기였다.
-- `test_recipe.py` 31개를 모두 지난다.
+- 저장한 맵의 트리거를 `trigger_run.py` 로 돌려, 벙커가 어떤 차례로 부서지든 혼자 남으면 5초 안에 이기는 것을 보았다.
+  컴퓨터의 트리거가 탈락과 함께 멈춘다고 쳐도 이긴다.
+- `test_recipe.py` 33개를 모두 지난다.
 
 못 한 것:
 

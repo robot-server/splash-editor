@@ -84,7 +84,7 @@
   "title": "\u001f두 집 한 다리 블러드\u0002",
   "description": "옆집과 다리를 나눠 쓰는 랜덤 유닛 난투. {goal}킬을 먼저 채우거나 혼자 남으면 이깁니다. 1~3인",
   "people": "참가자", "computers": "컴퓨터 상대",
-  "board": "먼저 {goal}킬",
+  "board": "{goal}킬 / 혼자 생존",
   "objectives": "\u001f이기려면\u0002\n{goal}킬을 가장 먼저 채우거나, 다른 벙커가 전부 부서질 때까지 버티세요.\n\n\u0006이러면 집니다\u0002\n내 {core} 파괴\n\n\u001f영웅 얻기\u0002\n{every}킬 = 시민 1명, {bonus}킬마다 2명 더\n시민을 영웅 비콘 위로 옮기면 뽑기 시작\n\n\u001f합치기 (재료가 다 있으면 바로)\u0002\n{recipes}",
   "recipe": "{to} <- {parts}", "part": "{name} x{count}",
   "briefing": [

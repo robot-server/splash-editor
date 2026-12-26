@@ -409,7 +409,6 @@ def triggers(design: dict) -> str:
     seats = humans + design["players"]["computers"]
     everyone = [f"Player {i}" for i in range(1, seats + 1)]
     people, computers = everyone[:humans], everyone[humans:]
-    clock = everyone[-1]                    # 하이퍼 트리거와 판 진행을 맡는다. Wait 는 여기서만 쓴다
     names, fixed = show_names(design), values(design)
     heroes, squads = units["heroes"], units["squads"]
     unit = {r: s["unit"] for r, s in named(units).items()}
@@ -546,8 +545,9 @@ def triggers(design: dict) -> str:
     add(everyone, [pulse], [put("clock", "Set To", 0)])
 
     # 벙커가 부서지면 탈락한다. 나간 사람은 거느린 유닛이 0 이 되므로 같은 조건에 걸린다.
+    # 한 자리에 맡기면 그 자리가 떨어진 뒤 판이 안 끝날 수 있어, 탈락과 승패는 모두가 저마다 본다.
     for i, p in enumerate(everyone, 1):
-        add([clock], ["Elapsed Time(At least, 5)", var("on", "Exactly", 1, p),
+        add(everyone, ["Elapsed Time(At least, 5)", var("on", "Exactly", 1, p),
                       f'Command("{p}", "{core}", At most, 0)'],
             [put("on", "Set To", 0, p), put("bye", "Set To", 1, p),
              f'Kill Unit("{p}", "Men")', f'Kill Unit("{p}", "Buildings")'], keep=False)
@@ -556,10 +556,9 @@ def triggers(design: dict) -> str:
             add(others, [var("bye", "At least", 1, p)], [say(text["out_other"], player=i), f'Minimap Ping("room {i}")'],
                 keep=False)
     add(people, [var("bye", "At least", 1)], [say(text["out_me"])], keep=False)
-    add([clock], ["Always()"], [f'Leader Board Kills("{esc(text["board"].format(**fixed))}", "Any unit")',
+    add(everyone, ["Always()"], [f'Leader Board Kills("{esc(text["board"].format(**fixed))}", "Any unit")',
                                 "Leaderboard Computer Players(enable)"], keep=False)
-    for p in people:
-        add([clock], [var("bye", "At least", 1, p)], [put("bye", "Add", 1, p)])
+    add(people, [var("bye", "At least", 1)], [put("bye", "Add", 1)])
     add(people, [var("bye", "At least", cycles(LEAVING)), var("over", "Exactly", 0, NEUTRAL)], ["Defeat()"], keep=False)
 
     # 먼저 목표 킬을 채우거나 혼자 남으면 이긴다
@@ -567,15 +566,16 @@ def triggers(design: dict) -> str:
     add(everyone, going + [f'Kill("{ME}", "Any unit", At least, {goal})'],
         [put("over", "Set To", 1, NEUTRAL), put("won", "Set To", 1)], keep=False)
     for p in people:
-        add([p], going + ["Elapsed Time(At least, 10)"] + [var("on", "Exactly", 0, q) for q in everyone if q != p],
+        add([p], going + ["Elapsed Time(At least, 10)"] + [f'Command("{q}", "{core}", At most, 0)' for q in everyone if q != p],
             [put("over", "Set To", 1, NEUTRAL), put("won", "Set To", 2)], keep=False)
-    told = var("over", "At least", 2, NEUTRAL)
+    add(people, [var("over", "At least", 1, NEUTRAL)], [put("end", "Add", 1)])
+    told = var("end", "At least", 2)
     for won, line in ((1, "won"), (2, "won_last"), (0, "lost")):
         add(people, [var("won", "Exactly", won), told], [say(text[line])], keep=False)
-        add(people, [var("won", "Exactly", won), var("over", "At least", cycles(ENDING), NEUTRAL)],
+        add(people, [var("won", "Exactly", won), var("end", "At least", cycles(ENDING))],
             ["Victory()" if won else "Defeat()"], keep=False)
-    add([clock], [var("over", "At least", 1, NEUTRAL)], [put("over", "Add", 1, NEUTRAL)])
-    return scmap.TRIGGER_SEP.join(out + scmap.hyper_triggers(clock))
+    # 하이퍼 트리거는 컴퓨터마다 하나씩 돈다. Wait 는 여기서만 쓴다
+    return scmap.TRIGGER_SEP.join(out + [t for p in computers for t in scmap.hyper_triggers(p, 3 if p == computers[-1] else 1)])
 
 
 def briefing(design: dict) -> str:

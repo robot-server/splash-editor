@@ -82,7 +82,7 @@
   "title": "\u0004호수 랜덤 블러드\u0002",
   "description": "랜덤 유닛으로 싸우고 영웅을 뽑으세요. 먼저 {goal}킬 하거나 끝까지 남으면 승리! 1~5인용",
   "people": "플레이어", "computers": "컴퓨터",
-  "board": "{goal}킬 하면 승리",
+  "board": "{goal}킬 또는 혼자 남기",
   "objectives": "\u0004승리\u0002\n먼저 {goal}킬, 또는 마지막까지 살아남기\n\n\u0006패배\u0002\n내 {core}가 부서지면 탈락\n\n\u0004영웅\u0002\n{every}킬마다 시민 하나 ({bonus}킬마다 하나 더)\n시민을 비콘에 올리면 랜덤 영웅\n\n\u0004영웅 조합 (다 모으면 자동)\u0002\n{recipes}",
   "recipe": "{parts} = {to}", "part": "{name} {count}",
   "briefing": [
