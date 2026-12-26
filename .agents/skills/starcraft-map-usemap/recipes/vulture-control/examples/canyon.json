@@ -1,0 +1,104 @@
+{
+  "concept": "협곡 끝에 벌처 한 대가 남았다. 위에서 내려오는 추격대를 혼자 다 막아야 한다.",
+  "dilemmas": [
+    "깰 때마다 두 개씩 올린다. 하나에 몰지, 나눠 올릴지.",
+    "속업을 일찍 하면 떼는 쉽지만 총 쏘는 적과 싸울 때 공업과 방업이 하나 모자란다.",
+    "가운데 잘록한 곳에서 맞을지, 넓은 아래쪽으로 끌고 내려올지."
+  ],
+  "size": [96, 96],
+  "tileset": 5,
+  "players": 4,
+  "reward": 2,
+  "roles": {
+    "player": {"unit": "Jim Raynor (Vulture)", "stats": {"hp": 85, "shields": 0, "armor": 0}},
+    "bug": {"unit": "Zerg Broodling", "stats": {"hp": 30, "shields": 0, "armor": 0}},
+    "fire": {"unit": "Terran Firebat", "stats": {"hp": 70, "shields": 0, "armor": 1}},
+    "probe": {"unit": "Zerg Drone", "stats": {"hp": 60, "shields": 0, "armor": 4}},
+    "hydra": {"unit": "Zerg Hydralisk", "stats": {"hp": 60, "shields": 0, "armor": 6}},
+    "archon": {"unit": "Protoss Archon", "stats": {"hp": 10, "shields": 200, "armor": 0}},
+    "boss": {"unit": "Hunter Killer (Hydralisk)", "stats": {"hp": 60, "shields": 0, "armor": 28}}
+  },
+  "places": {"start": [44, 72, 8, 8], "foe": [44, 14, 8, 8]},
+  "shops": {
+    "at": [[4, 18], [78, 18], [4, 64], [78, 64]],
+    "size": [14, 14],
+    "attack": [4, 3],
+    "facility": [9, 7],
+    "speed": [4, 9]
+  },
+  "terrain": [
+    {
+      "draw": "poly",
+      "points": [
+        [32, 7],
+        [46, 3],
+        [60, 6],
+        [70, 14],
+        [72, 30],
+        [64, 46],
+        [70, 60],
+        [73, 78],
+        [62, 92],
+        [36, 93],
+        [25, 82],
+        [23, 64],
+        [32, 47],
+        [25, 30],
+        [24, 16]
+      ],
+      "with": "floor"
+    },
+    {
+      "draw": "line",
+      "points": [[48, 18], [60, 28], [50, 42], [40, 54], [36, 68], [48, 76]],
+      "width": 6,
+      "with": "path"
+    },
+    {"draw": "oval", "at": [48, 76], "size": [9, 7], "with": "pad"},
+    {"draw": "oval", "at": [48, 18], "size": [9, 7], "with": "pad"},
+    {"draw": "checker", "box": [2, 36, 14, 24], "cell": 2, "with": "path"},
+    {"draw": "checker", "box": [80, 36, 14, 24], "cell": 2, "with": "path"},
+    {"draw": "rect", "box": [4, 18, 14, 14], "with": "path"},
+    {"draw": "rect", "box": [78, 18, 14, 14], "with": "path"},
+    {"draw": "rect", "box": [4, 64, 14, 14], "with": "path"},
+    {"draw": "rect", "box": [78, 64, 14, 14], "with": "path"}
+  ],
+  "stages": [
+    {"title": "벌레 떼", "tip": "몰려들기 전에 뒤로 빠지며 줄이세요.", "foes": [{"role": "bug", "count": 8}]},
+    {"title": "파이어뱃", "tip": "불은 짧습니다. 한 걸음 밖에서 쏘면 안 맞습니다.", "foes": [{"role": "fire", "count": 12}]},
+    {"title": "히드라 정찰조", "tip": "가시를 쏩니다. 한 마리씩 끊어 잡으세요. 방업이 듣습니다.", "foes": [{"role": "hydra", "count": 3}]},
+    {"title": "일꾼 부대", "tip": "작고 단단하고 빠릅니다. 공업과 속업이 있어야 편합니다.", "foes": [{"role": "probe", "count": 14}]},
+    {"title": "히드라 부대", "tip": "수가 늘었습니다. 방업 없이 오래 버티지 마세요.", "foes": [{"role": "hydra", "count": 5}]},
+    {
+      "title": "아칸과 벌레",
+      "tip": "벌레를 끌고 돌면서 아칸과 떨어지세요.",
+      "foes": [{"role": "archon", "count": 4}, {"role": "bug", "count": 8}]
+    },
+    {
+      "title": "히드라와 파이어뱃",
+      "tip": "파이어뱃에게 쫓기면서 히드라를 끊어야 합니다. 공업과 방업이 다 필요합니다.",
+      "foes": [{"role": "hydra", "count": 5}, {"role": "fire", "count": 3}]
+    },
+    {
+      "title": "추격대장",
+      "tip": "마지막 하나입니다. 가시가 벌처만큼 멀리 옵니다. 공업이 없으면 못 뚫습니다.",
+      "foes": [{"role": "boss", "count": 1}]
+    }
+  ],
+  "text": {
+    "title": "\u0004협곡 벌처 컨트롤",
+    "description": "벌처 한 대로 추격대 {stages}부대를 막으세요. 1~{players}인.\n이길 때마다 미네랄 {reward}으로 강화합니다.",
+    "forces": {"players": "\u0004도망자", "foes": "\u0007추격대"},
+    "objectives": "\u0004추격대 {stages}부대를 모두 잡으면 이깁니다.\u0002\n\n- 한 부대를 잡을 때마다 미네랄 {reward}을 받습니다. 죽은 동료도 돌아옵니다.\n- 양옆 건물에서 공업, 방업, 속업을 합니다. 하나에 미네랄 1입니다.\n- 다음 부대는 바로 위쪽에서 내려옵니다. 내려오는 동안 강화하세요.\n- 전멸하면 끝입니다.",
+    "briefing": [
+      "추격대가 위쪽에서 내려옵니다. 남은 것은 벌처뿐입니다.",
+      "벌처는 약하지만 빠르고 멀리 쏩니다.\n맞지 않을 만큼 떨어져서 쏘세요.",
+      "이길 때마다 미네랄 {reward}을 받습니다.\n공업, 방업, 속업 가운데 다음 적에게 필요한 것을 고르세요."
+    ],
+    "intro": "\u0004곧 추격대가 옵니다. \u0002위쪽을 보세요.",
+    "cleared": "\u0003막았습니다! \u0002미네랄 {reward}을 받았습니다. 다음 부대가 내려오는 동안 강화하세요.",
+    "failed": "\u0007벌처가 모두 터졌습니다. 추격대에게 잡혔습니다.",
+    "victory": "\u0003추격대를 모두 잡았습니다. 협곡을 빠져나갑니다!",
+    "stage_line": "\u0011{number}/{stages} {title}\u0002\n{tip}"
+  }
+}
