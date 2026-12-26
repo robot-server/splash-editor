@@ -1,0 +1,10 @@
+{
+ "_설명": "더 얹은 예 1: 여섯째 단계 앞에 대장만 셋 나오는 단계를 끼우고, 안내와 마지막 글을 바꾼다. python3 recipe.py --design 설계.json out.scx --add examples/add.json",
+ "stages": [
+  {"at": 6, "waves": 1, "size": [3, 3], "next_when": 0.1, "boss": 3, "say": "${boss} 셋이 한꺼번에 옵니다. 다른 적은 적으니 대장부터 잡으세요."}
+ ],
+ "text": {
+  "tips": [{"at": 330, "say": "후반에 ${boss} 셋이 한꺼번에 옵니다. 골리앗을 아껴 두세요."}],
+  "victory": "${boss} 떼까지 모두 막았습니다!"
+ }
+}
