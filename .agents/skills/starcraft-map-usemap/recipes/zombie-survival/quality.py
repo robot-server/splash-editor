@@ -17,7 +17,7 @@ import random
 import re
 
 import form
-from engine import BEACON, CLOCK, COLORS, GHOST, ITEMS, allot, plain, scmap, sign, total
+from engine import BEACON, CLOCK, COLORS, GHOST, ITEMS, allot, leavers, plain, portion, scmap, sign, total
 
 # ------------------------------------------------------------------ 기준값 (까닭은 NOTES.md). 시간은 모두 화면 시계의 초다
 RANGE = {
@@ -29,7 +29,7 @@ RANGE = {
     "hunger": (0.35, 1.5, "식량은 가만히 있어도 줄어야 한다"),
     "infection.contact": (3, 15, "스치기만 해도 감염되거나, 붙어 있어도 괜찮으면 안 된다"),
     "infection.time": (90, 360, "치료제를 구하러 갈 시간은 있고 마음은 급해야 한다"),
-    "absent_loot": (0.05, 0.25, "빈자리만큼 물자와 동료를 덜어야 혼자서도 아쉬운 것이 있다"),
+    "absent_loot": (0.05, 0.25, "빈자리만큼 얻는 양과 동료가 줄어야 혼자서도 아쉬운 것이 있다"),
     "revive.grace": (20, 90, "혼자 하는 사람이 부활시키러 갈 시간이다"),
     "stipend.max": (3, 15, "지원금은 여러 번 올려야 쓸모가 커진다"),
     "upgrade.levels": (3, 20, "장비는 여러 번 올릴 수 있어야 한다"),
@@ -738,7 +738,7 @@ def check_map(d, b, rep=None):
             rep.no("물자", f"{a['name']} {tuple(a['box'])} 에 {want}개를 놓아야 하는데 {len(spots)}개까지만 들어갑니다. {want - len(spots)}개를 줄이거나 네모를 넓히세요.")
         plan += mine
         goods.append((a, den, mine))
-    rng.shuffle(plan)                    # 빈자리 몫은 맵에 놓인 차례로 덜어 내니, 섞어 두어야 한 동네만 비지 않는다
+    rng.shuffle(plan)                    # 빈자리만큼의 동료는 맵에 놓인 차례로 빠지니, 섞어 두어야 한 동네만 비지 않는다
     count = collections.Counter(r for r, _ in plan)
     helpers = sum(count[r] for r in d["recruits"])
     if helpers < 2 * d["players"]:
@@ -852,10 +852,11 @@ class Game:
             for k, v in item["give"].items():
                 self.cost.setdefault(k, (item["cost"], v, item.get("limit", 99), item["key"]))
         self.rescue_at = len(self.nodes) + d["players"]
-        gone = d["absent_loot"] * (d["players"] - people)      # 빈자리 몫은 시작할 때 걷힌다
-        for n in self.nodes:
-            for k in ("cash", "ammo", "food", *d["recruits"]):
-                n["goods"][k] = sum(self.rng.random() >= gone for _ in range(n["goods"][k]))
+        self.absent = d["players"] - people                    # 빈자리만큼 하나 주울 때의 양이 준다
+        there = [(i, r) for i, n in enumerate(self.nodes) for r in d["recruits"] for _ in range(n["goods"][r])]
+        for r, n in leavers(d, collections.Counter(r for _i, r in there), self.absent).items():
+            for i, _r in self.rng.sample([x for x in there if x[1] == r], n):
+                self.nodes[i]["goods"][r] -= 1
         self.whole = self.lying()
         order = list(range(d["players"]))
         self.rng.shuffle(order)
@@ -974,7 +975,7 @@ class Game:
             return
         bag[k] -= 1
         if k in ("cash", "ammo", "food"):
-            p["money" if k == "cash" else k] += self.rng.choice(d["pickups"][k])
+            p["money" if k == "cash" else k] += portion(d, self.rng.choice(d["pickups"][k]), self.absent)
         elif k == "heal":
             p["hp"] = d["stats"]["hero"]["hp"]
         else:

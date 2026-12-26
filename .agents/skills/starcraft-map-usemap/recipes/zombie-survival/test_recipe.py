@@ -379,12 +379,23 @@ class Flow(unittest.TestCase):
         w.run(40)
         self.assertEqual(w.heard("prices", "Player 1"), 1, "비콘에는 글자가 없으니 값표를 알려 준다")
 
-    def test_empty_slots_take_goods_away(self):
-        for people, left in ((1, 100 - 5 * 18), (6, 100)):
-            w = World(design(absent_loot=0.18), people)
-            w.units += [[P12, w.u["cash"], 5, 5] for _ in range(100)]
-            w.run(4)
-            self.assertEqual(len(w.find(P12, w.u["cash"])), left)
+    def test_goods_stay_and_empty_slots_only_shrink_what_you_get(self):
+        for people in range(1, 7):
+            w = World(design(absent_loot=0.14), people)
+            goods = [w.u[k] for k in engine.ITEMS]
+            helpers = [w.u[r] for r in w.d["recruits"]]
+            w.units += [[P12, u, 5, 5] for u in goods for _ in range(20)] + [[P12, u, 5, 5] for u in helpers for _ in range(5)]
+            w.cycle()
+            left = [len(w.find(P12, u)) for u in helpers]
+            self.assertEqual(left, [5 - round(5 * 0.14 * (6 - people))] * len(helpers))
+            w.run(60)
+            self.assertEqual([len(w.find(P12, u)) for u in goods], [20] * len(goods), "놓인 물건이 저절로 사라지면 안 된다")
+            self.assertEqual([len(w.find(P12, u)) for u in helpers], left, "첫 바퀴가 지난 뒤에 동료가 사라지면 안 된다")
+            before = w.money["Player 1", "ore"]
+            w.place(P12, "cash", "home 1")
+            w.run(0.5)
+            self.assertEqual(w.money["Player 1", "ore"] - before, engine.portion(w.d, w.d["pickups"]["cash"][0], 6 - people))
+            self.assertIn("Player 1", [who for who, _t in w.said])
 
     def test_pick_up(self):
         w = self.world()
@@ -392,7 +403,7 @@ class Flow(unittest.TestCase):
         for role in ("cash", "ammo", "food", "heal"):
             w.place(P12, role, "home 1")
         w.run(0.5)
-        first = [w.d["pickups"][k][0] for k in ("cash", "ammo", "food")]
+        first = [engine.portion(w.d, w.d["pickups"][k][0], 5) for k in ("cash", "ammo", "food")]
         got = [w.money["Player 1", k] - b for k, b in zip(("ore", "gas", "Custom"), before)]
         self.assertEqual(got[:2], first[:2])
         self.assertAlmostEqual(got[2], first[2], delta=2)

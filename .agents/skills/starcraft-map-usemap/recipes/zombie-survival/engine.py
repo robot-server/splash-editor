@@ -27,7 +27,7 @@ DAY, NIGHT = 1, 2
 WON, LOST = 1, 2
 
 # 사람마다 쓰는 변수와 P8 이 쓰는 변수. 이름마다 맵에 안 나오는 유닛의 죽음 수 칸을 하나 준다.
-VARS = ["here", "cash", "ammo", "food", "meal", "bite", "sick", "alive", "saved", "empty", "hungry", "thin",
+VARS = ["here", "absent", "cash", "ammo", "food", "meal", "bite", "sick", "alive", "saved", "empty", "hungry", "thin",
         "nag", "served", "stipend", "pay", "revived",
         "mode", "night", "tick", "wait", "who", "gate", "go", "first", "news", "people", "chase", "turn",
         "ship", "gone", "over"]
@@ -96,6 +96,17 @@ def sign(d, item):
     """비콘 곁에 세울 견본 유닛. 적어 두지 않으면 파는 것 그대로다."""
     role = next(iter(item["give"]))
     return item.get("sign") or d["units"]["cash" if role in ("cash", "stipend") else role]
+
+
+def portion(d, amount, absent):
+    """빈자리가 absent 개일 때 하나 주워서 얻는 양. 20 이 넘으면 5 단위로 맞춘다."""
+    v = amount * (1 - d["absent_loot"] * absent)
+    return max(1, round(v / 5) * 5 if v >= 20 else round(v))
+
+
+def leavers(d, count, absent):
+    """빈자리가 absent 개일 때 처음부터 없는 동료의 수."""
+    return {r: min(count[r], round(count[r] * d["absent_loot"] * absent)) for r in d["recruits"]}
 
 
 def allot(d, stats):
@@ -193,12 +204,15 @@ class Script:
             self.add(who, [], [f'Set Alliance Status("{h}", {foe})' for h in H]
                      + [f'Set Alliance Status("{FOE if who == ALLY else ALLY}", Enemy)'], keep=False)
 
-        # 빈자리만큼 물자와 동료를 던다. 그대로 두면 혼자일 때 남아돌아 고민할 것이 없다.
-        count = self.d["_count"]
-        less = [f'Remove Unit At Location("{NEUTRAL}", "{self.u[k]}", {n}, "Anywhere")'
-                for k in ("cash", "ammo", "food", *self.d["recruits"]) for n in [round(count[k] * self.d["absent_loot"])] if n]
+        # 빈자리를 센다. 놓인 물건은 지우지 않는다. 눈앞에서 사라지면 고장으로 보인다. 대신 하나 주울 때의 양이 준다.
         for h in H:
-            self.add(FOE, ["Elapsed Time(At least, 3)", self.is_(h, "here", "Exactly", 0)], less, keep=False, note="empty slot")
+            self.add(FOE, [self.is_(h, "here", "Exactly", 0)], [self.put(FOE, "absent", "Add", 1)], keep=False, note="empty slot")
+        # 동료는 반으로 쪼갤 수 없어 수를 줄인다. 화면이 열리는 첫 바퀴에 하므로 사라지는 것이 보이지 않는다.
+        for k in range(1, len(H)):
+            less = [f'Remove Unit At Location("{NEUTRAL}", "{self.u[r]}", {n}, "Anywhere")'
+                    for r, n in leavers(self.d, self.d["_count"], k).items() if n]
+            if less:
+                self.add(FOE, [self.is_(FOE, "absent", "Exactly", k)], less, keep=False, note=f"fewer helpers {k}")
 
     def follow(self):
         """로케이션 둘이 조종 유닛을 따라다닌다: body(2x2, 줍기)와 near(좀비가 알아채는 넓이)."""
@@ -229,10 +243,13 @@ class Script:
                     self.add(h, on, [gone, self.put(ME, kind, "Add", 1), self.play("pick")], note=kind)
         # 양은 스위치 둘로 네 가지 가운데 하나를 뽑는다.
         for kind in ("cash", "ammo", "food"):
-            for n, amount in enumerate(self.d["pickups"][kind]):
-                self.add(self.humans, [self.is_(ME, kind, "At least", 1), sw("luck 1", n & 1), sw("luck 2", n & 2)],
-                         [self.put(ME, kind, "Subtract", 1), *self.gift({kind: amount}),
-                          self.say(f"got_{kind}", 수=amount)], note=f"{kind} {n + 1}")
+            for absent in range(len(self.humans)):
+                for n, amount in enumerate(self.d["pickups"][kind]):
+                    amount = portion(self.d, amount, absent)
+                    self.add(self.humans, [self.is_(ME, kind, "At least", 1), self.is_(FOE, "absent", "Exactly", absent),
+                                           sw("luck 1", n & 1), sw("luck 2", n & 2)],
+                             [self.put(ME, kind, "Subtract", 1), *self.gift({kind: amount}),
+                              self.say(f"got_{kind}", 수=amount)], note=f"{kind} {n + 1}")
         self.add(FOE, [], ['Set Switch("luck 1", randomize)', 'Set Switch("luck 2", randomize)'])
 
     def gift(self, gift, body=None):

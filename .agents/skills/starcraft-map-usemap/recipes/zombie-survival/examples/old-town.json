@@ -194,7 +194,7 @@
   "food_warn": 120
  },
  "hunger": 0.8,
- "absent_loot": 0.18,
+ "absent_loot": 0.14,
  "pickups": {
   "cash": [
    80,
