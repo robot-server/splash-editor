@@ -107,6 +107,10 @@
   "lost": "\u0006다른 사람이 먼저 {goal}킬 했습니다.\u0002 킬이 앞선 사람의 벙커부터 노려 보세요.",
   "pad_attack": "이 방 공격", "pad_center": "가운데로 모이기", "pad_draw": "영웅 뽑기",
   "pad_reset": "유닛 리셋 (있던 유닛은 다 죽음)", "pad_buy": "시민 사기 (미네랄 {price})",
+  "building_names": {"Protoss Nexus": "미네랄 창고", "Terran Engineering Bay": "테란 보병 업그레이드", "Terran Armory": "테란 메카닉과 공중 업그레이드",
+   "Zerg Evolution Chamber": "저그 지상 업그레이드",
+   "Zerg Spire": "저그 공중 업그레이드",
+   "Protoss Forge": "프로토스 지상 업그레이드", "Protoss Cybernetics Core": "프로토스 공중 업그레이드", "Protoss Pylon": "파일런"},
   "ranks": ["B급", "A급", "S급"],
   "tips": [
    "팁: 시민이 비콘에 서 있는 동안 기본 유닛이 계속 그 방으로 갑니다. 직접 조종하려면 비콘에서 내리세요.",

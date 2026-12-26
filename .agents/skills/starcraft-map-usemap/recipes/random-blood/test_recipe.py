@@ -269,6 +269,17 @@ class Map(unittest.TestCase):
         d["units"]["core"]["hp"] += 1
         self.assertEqual([p for _, p, _ in R.check_saved(cli, d, STATS, ids, [])], ["Terran Bunker"])
 
+    def test_every_name_shows_in_the_game(self):
+        """기본값을 쓰는 유닛은 이름을 적어도 게임에 안 나온다. 비콘과 건물도 그렇다."""
+        for path, d in ((self.lake, load()), (self.frost, load(FROST))):
+            raw, body = read(path)
+            placed = {row["type"] for row in R.scmap.Cli(path).units()}
+            plain = {"Map Revealer", "Start Location", "Mineral Field (Type 1)"}
+            self.assertEqual([STATS[str(u)]["name"] for u in placed if raw[body["UNIx"] + u]
+                              and STATS[str(u)]["name"] not in plain], [])
+        self.assertIn("text.building_names.Protoss Nexus", [p for _, p, _ in problems(load(
+            change=lambda d: d["text"]["building_names"].pop("Protoss Nexus")))])
+
     def test_own_techs_are_open_and_researched(self):
         for path, d in ((self.lake, load()), (self.frost, load(FROST))):
             raw, body = read(path)

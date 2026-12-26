@@ -315,6 +315,7 @@ python3 simulate.py --design my-design.json --balance   # 기본 유닛의 hp �
 | `won`, `won_last`, `lost` | 끝 | 이기고 진 까닭 | 한 줄 |
 | `pad_*` | 비콘을 눌렀을 때의 이름 | 올라가면 무슨 일이 일어나는지 | 20자 안 |
 | `ranks` | `drawn` 의 `{rank}` | 등급 이름, 낮은 것부터 | 한 낱말씩 |
+| `building_names` | 넥서스와 업그레이드 건물을 눌렀을 때 | 무엇을 올리는 건물인지. 파일런도 적는다 | 한 줄 |
 | `unit_names` | `--unit` 으로 바꾼 유닛의 이름 | 그 유닛을 부르는 이름 | 한 낱말씩 |
 
 어느 칸에서나 쓸 수 있는 값: `{goal}` `{every}` `{bonus}` `{price}` `{core}` `{chooser}` `{recipes}`.
@@ -372,6 +373,7 @@ python3 simulate.py --design my-design.json --balance   # 기본 유닛의 hp �
 | 벙커가 건설 불가 지형에 섰다 | Ruins, Rocky Ground, Crags 는 걷기만 된다 | 방 한가운데는 건물이 되는 지형 |
 | 늘 가운데로만 보내도 이긴다 | 영웅 피해가 커서 먼저 뽑은 사람이 굳는다 | 영웅 피해를 0.6배로 |
 | 벙커가 순식간에 부서진다 | 방어가 낮아 기본 유닛도 부순다 | 방어를 기본 유닛의 피해보다 높게 |
+| 이름을 지었는데 게임에 원래 이름이 나온다 | 그 유닛이 "기본값 사용" 이면 게임이 이름도 안 읽는다. 에디터에는 바뀐 이름이 보인다 | 레시피가 이름 있는 유닛의 기본값을 모두 끈다. `--extra-triggers` 로 새 유닛을 만들면 `looks` 에도 이름을 적는다 |
 
 ## 사용자가 이렇게 말하면
 
@@ -456,7 +458,7 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 - 원본과 겹치는 것: 글은 `Anywhere` 와 `파일런` 뿐, 유닛 배치와 트리거와 로케이션은 0개.
 - 두 예시끼리: 트리거와 로케이션 0개, 글은 유닛 이름과 로케이션 이름 17개, 배치는 시야를 밝히는 `Map Revealer` 만 같다.
 - 다 찬 판에서 유닛이 가장 많을 때는 중앙 320~390기, 가장 심한 판이 703기였다.
-- `test_recipe.py` 30개를 모두 지난다.
+- `test_recipe.py` 31개를 모두 지난다.
 
 못 한 것:
 
@@ -581,6 +583,8 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 | `text.briefing[]` | 글 | 5~90 자 |  | 한 문장이나 두 문장 |
 | `text.tips` | 목록 | 3~12 개 |  | 45초마다 하나씩 나오는 도움말 |
 | `text.tips[]` | 글 | 5~90 자 |  | 한두 문장 |
+| `text.building_names` | 이름표 | 1~20 개 |  | 넥서스와 업그레이드 건물의 이름. 무엇을 올리는지 적는다 |
+| `text.building_names.*` | 글 | 1~30 자 |  | 그 건물의 이름 |
 | `text.unit_names` | 이름표 | 0~60 개 |  | `--unit` 으로 바꿀 때 쓸 이름 |
 | `text.unit_names.*` | 글 | 1~20 자 |  | 그 유닛을 부르는 이름 |
 | `text.title` | 글 | 1~40 자 |  |  |

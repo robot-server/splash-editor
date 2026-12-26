@@ -642,6 +642,12 @@ def shapes(design: dict, stats: dict, ids: dict, looks: list[dict]) -> dict[int,
         put_in(ids[role], units[role], name=names[role])
     for spec in units["build"]:
         put_in(by_name[spec["unit"]], spec, time=150)
+    text, fill = design["text"], values(design)
+    for unit in (DEPOT, *yard_items(design, stats, ids)):
+        if by_name[unit] not in out:
+            put_in(by_name[unit], {"name": text["building_names"][unit]})
+    for slot, beacon in BEACONS.items():
+        put_in(by_name[beacon], {"name": text[slot].format(**fill)})
     for look in looks:
         put_in(by_name[look["unit"]], look)
     return out
@@ -734,14 +740,11 @@ BEACONS = {"pad_attack": "Terran Beacon", "pad_center": "Terran Flag Beacon", "p
 
 
 def set_units(cli, design: dict, stats: dict, ids: dict, looks: list[dict]) -> None:
-    by_name = {row["name"]: n for n, row in stats.items()}
+    """능력치와 이름을 적는다. 기본값을 끄지 않으면 게임은 이름도 읽지 않는다(에디터에는 보여서 속는다)."""
     for uid, s in shapes(design, stats, ids, looks).items():
         cli.edit("unitdef", "set", cli.path, str(uid), "--default", "off", "--hp", str(s["hp"]), "--shields", "0",
                  "--armor", str(s["armor"]), "--minerals", str(s["ore"]), "--gas", "0",
                  "--build-time", str(s["time"]), *(["--name", s["name"]] if s["name"] else []))
-    fill = values(design)
-    for slot, beacon in BEACONS.items():
-        cli.edit("unitdef", "set", cli.path, by_name[beacon], "--name", design["text"][slot].format(**fill))
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     patch_chk(cli, design, stats, ids, looks)
 

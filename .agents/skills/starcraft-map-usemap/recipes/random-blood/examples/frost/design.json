@@ -109,6 +109,10 @@
   "lost": "\u0006{goal}킬을 먼저 채운 사람이 나왔습니다.\u0002 순위표 1등의 집을 옆집과 같이 노려 보세요.",
   "pad_attack": "이 집으로 돌격", "pad_center": "가운데 섬으로", "pad_draw": "영웅 비콘",
   "pad_reset": "부대 바꾸기 (지금 부대는 사라짐)", "pad_buy": "시민 구입, 미네랄 {price}",
+  "building_names": {"Protoss Nexus": "미네랄 내는 곳", "Terran Engineering Bay": "마린·파이어뱃·SCV 업글", "Terran Armory": "탱크·골리앗·벌처·배틀 업글",
+   "Zerg Evolution Chamber": "저글링·히드라·울트라 업글",
+   "Zerg Spire": "뮤탈·가디언 업글",
+   "Protoss Forge": "질럿·드라군·아콘 업글", "Protoss Cybernetics Core": "프로토스 공중 업글", "Protoss Pylon": "파일런"},
   "ranks": ["일반", "희귀", "전설"],
   "tips": [
    "부대가 멋대로 돌격하면 비콘에 시민이 서 있는지 보세요. 내려오면 직접 움직일 수 있습니다.",

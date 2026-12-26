@@ -165,6 +165,8 @@ FORMAT = [
     ("text.briefing[]", "글", 5, 90, "자", "한 문장이나 두 문장"),
     ("text.tips", "목록", 3, 12, "개", "45초마다 하나씩 나오는 도움말"),
     ("text.tips[]", "글", 5, 90, "자", "한두 문장"),
+    ("text.building_names", "이름표", 1, 20, "개", "넥서스와 업그레이드 건물의 이름. 무엇을 올리는지 적는다"),
+    ("text.building_names.*", "글", 1, 30, "자", "그 건물의 이름"),
     ("text.unit_names", "이름표", 0, 60, "개", "`--unit` 으로 바꿀 때 쓸 이름"),
     ("text.unit_names.*", "글", 1, 20, "자", "그 유닛을 부르는 이름"),
 ]
@@ -613,7 +615,13 @@ def check(design: dict, stats: dict) -> tuple[dict[str, int], list]:
     if p:
         raise Refused(p)
     ids, roster = check_roster(design, stats)
-    return ids, [*check_layout(design), *check_rules(design), *roster, *check_text(design)]
+    text = check_text(design)
+    if len(ids) == len(named(design["units"])):
+        built = {b["unit"] for b in design["units"]["build"]}
+        for unit in dict.fromkeys((DEPOT, *yard_items(design, stats, ids))):
+            text.need(unit in built or unit in design["text"]["building_names"], f"text.building_names.{unit}",
+                      "맵에 놓이는 건물입니다. 이름을 지어 무엇을 하는 건물인지 알리세요")
+    return ids, [*check_layout(design), *check_rules(design), *roster, *text]
 
 
 # --- 설계에서 뽑는 값 -----------------------------------------------------------
