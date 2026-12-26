@@ -2922,8 +2922,10 @@ Result MapArchive::removeLocation(std::size_t locationIndex, bool force)
         if (locationIndex >= map.numLocations())
             return Result::failure("로케이션 번호가 범위를 벗어났습니다.");
 
-        // "Anywhere"(64번)는 트리거가 기본으로 쓰는 자리라 지우면 곤란하다.
-        if (locationIndex == Chk::LocationId::Anywhere)
+        // Anywhere(64번)는 트리거가 단어로 가리키는 자리다.
+        // force 없이 비우면 그 단어가 향할 칸이 사라지므로 거절한다.
+        // force 면 칸만 비운다. 컴파일러는 이름이 없어도 Anywhere 를 64번으로 넣는다.
+        if (locationIndex == Chk::LocationId::Anywhere && !force)
             return Result::failure("Anywhere 로케이션은 지울 수 없습니다.");
 
         map.deleteLocation(locationIndex, /*deleteOnlyIfUnused*/ !force);
