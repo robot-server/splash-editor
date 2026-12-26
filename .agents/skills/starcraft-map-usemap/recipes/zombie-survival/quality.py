@@ -113,6 +113,9 @@ def texts(d):
     out += [(f"briefing {i + 1}번째", t) for i, t in enumerate(d.get("briefing", []))]
     out += [(f"messages.{k}", d.get("messages", {}).get(k)) for k in MESSAGES]
     out += [(f"names.{k}", d.get("names", {}).get(k)) for k in d.get("units", {})]
+    out += [(f"prop_names.{k}", v) for k, v in d.get("prop_names", {}).items()]
+    out += [(f"box_names.{k}", v[0]) for k, v in d.get("box_names", {}).items()]
+    out += [(f"settings.{x['unit']}", x["name"]) for x in d.get("settings", [])]
     out += [(f"forces.{k}", d.get("forces", {}).get(k)) for k in ("survivors", "infected")]
     out += [(f"shop.{i.get('key')}.bought", i.get("bought")) for i in d.get("shop", {}).get("items", [])]
     out += [(f"dens.{i + 1}번째 이름", x.get("name")) for i, x in enumerate(d["dens"])]
@@ -237,6 +240,13 @@ def check_form(d, rep=None):
         twice[units.get(x["unit"], x["unit"])].append("settings")
     for u in d.get("box_names", {}):
         twice[u].append("box_names")
+    for u in d.get("prop_names", {}):
+        twice[u].append("prop_names")
+    named = set(twice) | set(units.values())
+    for key in ("props", "extra_units"):
+        bare = {x["unit"] for x in d.get(key, [])} - named - set(units)
+        if bare:
+            rep.no("유닛", f"{key} 에 쓴 {', '.join(sorted(bare))} 의 이름이 없습니다. prop_names 에 적으세요. 안 적으면 스타의 원래 이름이 그대로 보입니다.")
     for u, where in twice.items():
         if len(where) > 1:
             rep.no("유닛", f"{u} 의 능력치를 {', '.join(where)} 에 두 번 적었습니다. 능력치는 유닛 종류마다 하나뿐이라 마지막 값만 남습니다.")
@@ -1172,7 +1182,10 @@ def check_play(d, stats, rep=None, quick=None):
 # ------------------------------------------------------------------ 5. 저장된 맵을 다시 읽어 견주기
 
 def check_saved(d, c):
-    """설계에 적은 시간과 능력치가 저장된 맵에 그대로 들어갔는지 본다."""
+    """설계에 적은 시간과 능력치가 저장된 맵에 그대로 들어갔는지 본다.
+
+    이름은 적혀 있기만 해서는 안 된다. '기본값 사용' 이 켜져 있으면 게임이 이름을 읽지 않는다.
+    """
     rep, path = Report(), c.path + ".trg"
     try:
         c.run("trigger", "show", c.path, path, "--install", c.install)
@@ -1189,6 +1202,11 @@ def check_saved(d, c):
     want = {d["units"][r]: (st["hp"], st.get("armor", 0), d["names"][r]) for r, st in d["stats"].items()}
     want.update({d["units"].get(x["unit"], x["unit"]): (x["hp"], x.get("armor", 0), x["name"]) for x in d.get("settings", [])})
     want.update({u: (hp, 0, name) for u, (name, hp) in d.get("box_names", {}).items()})
+    names = {d["units"][r]: n for r, n in d["names"].items() if r in d["units"]} | d.get("prop_names", {}) | {u: v[2] for u, v in want.items()}
+    hidden = [f"{unit}({plain(name)})" for unit, name in names.items()
+              if not re.search(rf"표시 이름: {re.escape(plain(name))} \[맵 이름\]\s*기본값\s*: 아니오", c.run("unitdef", "get", c.path, unit))]
+    if hidden:
+        rep.no("저장본", f"이름이 게임에 나오지 않습니다: {', '.join(hidden)}. 이름을 적고 기본값을 꺼야 합니다.")
     for unit, (hp, armor, name) in want.items():
         got = c.run("unitdef", "get", c.path, unit)
         found = [re.search(p, got) for p in (r"체력\s*: ([\d.]+)", r"방어력\s*: (\d+)", r"표시 이름: (.*?) \[맵")]

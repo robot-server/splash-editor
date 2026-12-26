@@ -1122,6 +1122,18 @@
    ]
   }
  ],
+ "prop_names": {
+  "Terran Barracks": "경찰서",
+  "Terran Academy": "학교",
+  "Terran Factory": "정비소",
+  "Terran Science Facility": "병원",
+  "Terran Starport": "버스 터미널",
+  "Terran Armory": "철물점",
+  "Terran Command Center": "시청",
+  "Terran Bunker": "검문소",
+  "Protoss Pylon": "광장 조형물",
+  "Terran Comsat Station": "방송국"
+ },
  "box_names": {
   "Terran Machine Shop": [
    "은행 금고",

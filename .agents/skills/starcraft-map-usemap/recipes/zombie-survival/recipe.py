@@ -226,16 +226,23 @@ class Builder:
             on = people if n in techs else "none"
             c.edit("tech", "set", c.path, str(n), "--uses-default", "none", "--available", on, "--researched", on)
         for role, unit in self.u.items():
-            st = d["stats"].get(role)
-            if role in ITEMS or not st:
-                c.edit("unitdef", "set", c.path, unit, "--name", plain(d["names"][role]))
-                continue
+            st = d["stats"].get(role) or self.plain_stats(unit)
             self.define(unit, plain(d["names"][role]), st, people if role == "barricade" else "none")
         for x in d.get("settings", []):
             self.define(x["unit"], plain(x["name"]), x, "none")
+        for unit, name in d.get("prop_names", {}).items():
+            self.define(unit, plain(name), self.plain_stats(unit), "none")
         for unit, (name, hp) in d.get("box_names", {}).items():
             self.define(unit, plain(name), {"hp": hp}, "none")
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
+
+    def plain_stats(self, unit):
+        """이름만 바꾸는 유닛의 원래 체력과 방어력.
+
+        게임은 '기본값 사용' 이 켜진 유닛의 이름을 읽지 않는다(OpenBW 의 UNIx 읽기가 통째로 건너뛴다).
+        그래서 이름만 바꿀 때도 기본값을 끄고 원래 값을 그대로 적는다.
+        """
+        return {"hp": self.stats[unit]["hp"], "armor": self.stats[unit]["armor"]}
 
     def define(self, unit, name, st, open_):
         self.c.edit("unitdef", "set", self.c.path, unit, "--default", "off", "--name", name, "--hp", str(st["hp"]),

@@ -250,6 +250,7 @@ class Form(unittest.TestCase):
             ("시계와 다른 안내", ("messages", "night"), "{밤}번째 밤입니다. 90초를 버티세요.", "90초"),
             ("판 길이를 안 적은 목표", ("objectives",), "광장에서 구조선을 타세요.", "60분이 없습니다"),
             ("색이 같은 물건", ("units", "food"), "Zerg Vespene Gas Sac Type 1", "초록색입니다"),
+            ("이름 없는 건물", ("prop_names",), {}, "Terran Barracks.*이름이 없습니다"),
             ("같은 유닛에 값 두 번", ("settings",), [{"unit": "Hero", "name": "x", "hp": 1}], "두 번 적었습니다"),
             ("한쪽에서만 오는 떼", ("gates",), [[3, 3 + i] for i in range(8)], "네 방향"),
             ("구석의 구조 자리", ("rescue",), [6, 6], "가운데"),
@@ -630,6 +631,9 @@ class Maps(unittest.TestCase):
         c = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx"))
         d = recipe.load(MINE, [os.path.join(EX, "extra-hire.json")])
         quality.check_saved(d, c)                          # 저장본의 시계와 체력을 다시 읽어 견준다
+        c.edit("unitdef", "set", c.path, d["units"]["food"], "--default", "on")
+        with self.assertRaisesRegex(SystemExit, "이름이 게임에 나오지 않습니다: " + d["units"]["food"]):
+            quality.check_saved(d, c)
         d["clock"]["timer"], d["stats"]["hero"]["hp"] = 50, 1
         with self.assertRaisesRegex(SystemExit, "화면 시계가(.|\n)*체력"):
             quality.check_saved(d, c)

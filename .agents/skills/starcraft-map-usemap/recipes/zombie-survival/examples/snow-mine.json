@@ -1005,6 +1005,14 @@
    ]
   }
  ],
+ "prop_names": {
+  "Terran Barracks": "광부 숙소",
+  "Terran Academy": "마을 회관",
+  "Terran Armory": "장비 창고",
+  "Terran Factory": "제련소",
+  "Terran Comsat Station": "무전 기지",
+  "Protoss Pylon": "얼음 기둥"
+ },
  "box_names": {
   "Terran Physics Lab": [
    "월급 봉투함",
