@@ -256,8 +256,10 @@ class Player:
         keep, got = sum(w[k] for k in pool) * .3, 0.0
         left = sum(w[k] for k in pool)
         for k in sorted(pool, key=lambda k: w[k] / rate(k)):
-            if got >= need or left - w[k] < keep:
+            if got >= need:
                 break
+            if left - w[k] < keep:      # 가장 센 하나가 화력의 7할을 넘으면 그것은 길에 두고 나머지를 보낸다
+                continue
             out[k] += 1; got += rate(k); left -= w[k]
         return out, got
 
@@ -444,31 +446,31 @@ def judge(d, spots, say=lambda s: None):
         bad.append(f"{names[mid]} 난이도를 혼자 {normal:.0%} 밖에 못 깹니다 ({NORMAL:.0%} 이상 필요). {where(fell)}")
     poor, _, lost = rate(f"혼자, {names[top]}, 서투르게", mode=top, eff=.4)
     if poor > HARD_MAX:
-        bad.append(f"서투르게 해도 {names[top]} 를 {poor:.0%} 깹니다 ({HARD_MAX:.0%} 이하여야 함). 질 일이 없습니다. "
+        bad.append(f"서투르게 해도 {names[top]} 난이도를 {poor:.0%} 깹니다 ({HARD_MAX:.0%} 이하여야 함). 질 일이 없습니다. "
                    "뒤쪽 rounds 의 hp 나 bosses 의 hp 를 올리거나 ore 를 줄이세요")
     bad += pace(d, rows, lost, note)
     if bad:
         return bad, note
     hard, _, fell = rate(f"혼자, {names[top]}", mode=top, eff=.8)
     if hard < HARD_MIN:
-        bad.append(f"잘해도 {names[top]} 를 {hard:.0%} 밖에 못 깹니다 ({HARD_MIN:.0%} 이상 필요). {where(fell)}")
+        bad.append(f"잘해도 {names[top]} 난이도를 {hard:.0%} 밖에 못 깹니다 ({HARD_MIN:.0%} 이상 필요). {where(fell)}")
     if d.players > 1:
         group, _, fell = rate(f"{d.players}명, {names[mid]}", runs=4, mode=mid, eff=.6, players=d.players)
         if group < .75:
-            bad.append(f"{d.players}명이 함께 {names[mid]} 를 {group:.0%} 밖에 못 깹니다. {where(fell)}")
+            bad.append(f"{d.players}명이 함께 {names[mid]} 난이도를 {group:.0%} 밖에 못 깹니다. {where(fell)}")
     rate(f"되는 조합은 무조건, {names[mid]}", policy="auto", mode=mid, eff=.6)   # 참고로만 잰다
     for kind in sorted({g["type"] for g in f.guns.values()}):
         won, _, _ = rate(f"{POLICIES['oneline']} ({DAMAGE[kind]}), {names[top]}", runs=6,
                          policy="oneline", single=kind, mode=top, eff=.6)
         if won > normal - GAP:
-            bad.append(f"{DAMAGE[kind]} 유닛({', '.join(k for k, g in f.guns.items() if g['type'] == kind)})만 모아도 {names[top]} 를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
+            bad.append(f"{DAMAGE[kind]} 유닛({', '.join(k for k, g in f.guns.items() if g['type'] == kind)})만 모아도 {names[top]} 난이도를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
                        "적 크기를 구간마다 확 바꾸거나 그 유닛들의 power 를 낮추세요")
     singles = [x["role"] for x in d.common["picks"] if x["role"] in d.defenders]
     for policy, single in [("nomerge", None), ("noboss", None), ("idle", None), *(("pickone", s) for s in singles)]:
         won, _, _ = rate(POLICIES[policy] + (f" ({d.name(single)})" if single else "") + f", {names[0]}",
                          runs=1 if policy == "idle" else 3, policy=policy, single=single, mode=0, eff=.8)
         if won > DUMB:
-            bad.append(f"'{POLICIES[policy]}' 만으로 {names[0]} 를 {won:.0%} 깹니다. 한 가지만 되풀이해서는 못 이겨야 합니다. "
+            bad.append(f"'{POLICIES[policy]}' 만으로 {names[0]} 난이도를 {won:.0%} 깹니다. 한 가지만 되풀이해서는 못 이겨야 합니다. "
                        "뒤쪽 rounds 의 hp 를 올리거나 조합 유닛의 power 를 더 벌리세요")
     # 고를 것마다 쓸모가 있는가
     made = sum((p.merged for r in rows for p in r["team"]), collections.Counter())

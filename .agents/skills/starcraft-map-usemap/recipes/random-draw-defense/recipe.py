@@ -10,6 +10,7 @@
 import argparse
 import os
 import sys
+import tempfile
 
 import _build
 import _design
@@ -27,6 +28,7 @@ def main():
     _build.add_extra_options(ap)
     ap.add_argument("--keep-rejected", action="store_true",
                     help="거절돼도 지형을 볼 수 있게 맵을 남긴다. 이름 끝에 '-쓰면안됨' 이 붙는다")
+    ap.add_argument("--seeds", metavar="처음-끝", help="맵을 만들지 않고, 지형만 seed 마다 그려 걸리는 것을 보여 준다 (예: 1-12)")
     a = ap.parse_args()
     keep = a.out and os.path.splitext(a.out)[0] + "-쓰면안됨.scx" if a.keep_rejected else None
     try:
@@ -39,9 +41,24 @@ def main():
             except Exception as why:  # noqa: BLE001  좌표가 틀리면 그리다 죽는다. 거절한 까닭을 가리지 않는다
                 print(f"지형도 못 그렸습니다: {why}")
         raise
+    if a.seeds:
+        return try_seeds(d, a.seeds)
     if not a.out or not a.out.lower().endswith(".scx"):
         ap.error("만들 맵 이름을 .scx 로 주세요 (브루드워 유닛을 씁니다)")
     make(d, a.out, _build.load_extra(d, a.extra_triggers, a.extra_objects), print, keep)
+
+
+def try_seeds(d, span):
+    """seed 마다 지형만 그려 잰다. 절벽 그림이 달라져 설 자리가 조금씩 달라진다. 하나에 3초쯤 걸린다."""
+    first, _, last = span.partition("-")
+    if not first.isdigit() or not (last or first).isdigit():
+        raise _design.CliError("--seeds 는 1-12 처럼 적습니다")
+    for seed in range(int(first), int(last or first) + 1):
+        d.map["seed"] = seed
+        with tempfile.TemporaryDirectory() as folder:
+            cli = _terrain.paint(d, os.path.join(folder, "seed.scx"))
+            bad = _terrain.measure(d, cli)[1]
+        print(f"seed {seed}: " + ("지형 통과" if not bad else f"{len(bad)}가지. " + " / ".join(b.split(". ")[0] for b in bad[:3])), flush=True)
 
 
 def make(d, out, extra=((), None), say=lambda s: None, keep=None):

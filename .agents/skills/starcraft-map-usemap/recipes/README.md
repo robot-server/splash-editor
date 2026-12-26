@@ -8,28 +8,28 @@
 
 장르 이름이 아니라 **플레이어가 무엇을 하는지**로 고른다. 두 개가 비슷하면 두 `NOTES.md` 의 컨셉과 고민을 읽고 정한다.
 
-| 레시피 | 플레이어가 하는 일 |
-|---|---|
-| [bomb-dodge](bomb-dodge/NOTES.md) | 박자를 보고 터지는 폭탄 사이로 지나가 끝까지 간다 |
-| [vulture-control](vulture-control/NOTES.md) | 벌처 한 대로 거리를 벌리며 쏴서 단계마다 오는 적을 다 잡는다 |
-| [mutal-control](mutal-control/NOTES.md) | 뽑힌 번호의 적을 새로 받은 공중 편대로 치고 빠지며 잡는다 |
-| [random-magic](random-magic/NOTES.md) | 라운드마다 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 |
-| [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 |
-| [coop-escape](coop-escape/NOTES.md) | 섬마다 다른 과제를 다 같이 풀고 다음 섬으로 빠져나간다 |
-| [horde-hold](horde-hold/NOTES.md) | 나란히 늘어선 기지에서 떼로 오는 적을 정해진 부대 수만큼 버틴다 |
-| [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 |
-| [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 |
-| [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 |
-| [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 |
-| [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 |
-| [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 |
-| [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 |
-| [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 |
-| [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다 |
-| [hunt-rpg](hunt-rpg/NOTES.md) | 사방의 적 기지를 사냥하며 진화하고 물건을 모아 탈출한다 |
-| [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 |
-| [infection-tag](infection-tag/NOTES.md) | 닿으면 감염된다. 문을 막고 달아나며 시간까지 버틴다 |
-| [random-blood](random-blood/NOTES.md) | 랜덤 유닛으로 싸워 킬을 모으고 영웅을 뽑아 합치는 난투 |
+| 레시피 | 플레이어가 하는 일 | 사람 | 한 판과 보스 |
+|---|---|---|---|
+| [bomb-dodge](bomb-dodge/NOTES.md) | 박자를 보고 터지는 폭탄 사이로 지나가 끝까지 간다 | 1~6 | 15~20스테이지 |
+| [vulture-control](vulture-control/NOTES.md) | 벌처 한 대로 거리를 벌리며 쏴서 단계마다 오는 적을 다 잡는다 | 1~6 | 7~12단계 |
+| [mutal-control](mutal-control/NOTES.md) | 뽑힌 번호의 적을 새로 받은 공중 편대로 치고 빠지며 잡는다 | 1~6 | 8~60분 |
+| [random-magic](random-magic/NOTES.md) | 라운드마다 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 15분 이상, 예시 17~21분, 보스 있음 |
+| [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 | 1~7 | 6~50분 |
+| [coop-escape](coop-escape/NOTES.md) | 섬마다 다른 과제를 다 같이 풀고 다음 섬으로 빠져나간다 | 1~6 | 5~15분 |
+| [horde-hold](horde-hold/NOTES.md) | 나란히 늘어선 기지에서 떼로 오는 적을 정해진 부대 수만큼 버틴다 | 1~7 | 7~35분, 대장 있음 |
+| [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
+| [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 20~60분, 보스 있음 |
+| [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
+| [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 | 1~6 | 25~70분, 기한 있는 보스 |
+| [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
+| [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
+| [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
+| [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
+| [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다 | 1~6 | 12~45분, 우두머리 있음 |
+| [hunt-rpg](hunt-rpg/NOTES.md) | 사방의 적 기지를 사냥하며 진화하고 물건을 모아 탈출한다 | 1~5 | 15~75분 |
+| [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |
+| [infection-tag](infection-tag/NOTES.md) | 닿으면 감염된다. 문을 막고 달아나며 시간까지 버틴다 | 1~6 | 3~8분 |
+| [random-blood](random-blood/NOTES.md) | 랜덤 유닛으로 싸워 킬을 모으고 영웅을 뽑아 합치는 난투 | 컴퓨터까지 5~8 | 15~60분 |
 
 맞는 것이 없으면 가까운 것을 억지로 쓰지 않는다. 없다고 말하고, 재미가 검증된 맵을 하나 정해 [새 레시피를 만드는 기준](AUTHORING.md)대로
 배우거나 사용자와 방향을 정한다. 맨땅에서 규칙까지 지어낸 맵은 대개 놀 수 없었다.
@@ -55,7 +55,12 @@
    python3 scripts/check_buttons.py -v out.scx                  # 남은 버튼이 이 놀이에서 쓸모 있는지 본다
    python3 scripts/compare_maps.py 예시나_먼저_만든_맵.scx out.scx   # 글, 배치, 로케이션이 거의 안 겹쳐야 한다
    ```
-6. `splash-cli render` 로 그려서 눈으로 본다. 빈 벌판이거나 네모 칸만 있으면 구도부터 다시 그린다.
+6. PNG 로 그려서 눈으로 본다. 전체를 한 번, 몇 군데를 `--scale 1 --tiles X Y 너비 높이` 로 확대해서 한 번 본다. 바닥이나 절벽, 장식이
+   조각나 보이거나 빈 벌판이거나 네모 칸만 있으면 다시 그린다.
+
+   ```bash
+   python3 ../../../tools/mapgen/preview.py out.scx look.png
+   ```
 7. 게임에서 해 보지 못했으면 못 했다고 말한다.
 
 ## 사용자가 더 얹어 달라고 할 때
@@ -82,6 +87,11 @@ EUD 는 기본으로 쓰지 않는다. 마린이 총 대신 미사일을 쏘는 
 - **시계와 글의 시간을 맞춘다.** Countdown Timer 는 실제 초보다 빨리 줄어든다. 시계가 보이면 글도 시계의 숫자로 적는다.
 - **사람을 가리키는 정보를 넣지 않는다.** 배운 맵의 제작자 이름, 닉네임, 연락처, 문장, 소리 파일을 옮기지 않는다. 소리는 스타에 원래 있는 것만 경로로 부른다.
 
+## 지형 그림
+
+바닥 그림은 가로 두 칸(짝수 칸과 그다음 칸)이 한 짝이고, 변종 번호(타일 번호의 끝 네 비트)가 같아야 이어진다. 절벽은 위아래로도 이어진다.
+타일을 직접 깔거나 섞을 때 한 칸씩 따로 고르지 않는다. `scmap.settle_tile_variants` 와 `scmap.scatter_tile_variants` 가 이 규칙을 지킨다.
+
 ## 글
 
 맵마다 새로 쓰고, 게임을 하는 사람끼리 쓰는 말로 짧게 쓴다. 번역투, 설명서 말투, 멋 부린 비유를 쓰지 않는다. 소리 내어 읽어서
@@ -95,3 +105,7 @@ EUD 는 기본으로 쓰지 않는다. 마린이 총 대신 미사일을 쏘는 
 | 지휘관을 왼쪽 표식에 올리면 무작위로 한 명을 뽑습니다 | 왼쪽 비콘에 올라가면 랜덤으로 하나 뽑습니다 |
 | 미네랄 10 이(가) 필요합니다 | 미네랄이 부족합니다 (10 필요) |
 | 마지막 우두머리 | 최종 보스 |
+
+**색.** 화면마다 색이 다르다. 맵 찾기 화면에서 잰 색은 [색 코드 표](../../../../docs/tools/editors.md#실측한-색-코드)에 있지만, 게임 안 글은
+아직 대조하지 못했다. 널리 알려진 표로는 게임 안에서 `0x03` 노랑, `0x04` 흰색, `0x06` 빨강, `0x07` 초록이라 맵 찾기 화면과 반대인 것이 있다.
+확인될 때까지 게임 안 글은 `0x03`, `0x04`, `0x11` 로 강조하고, 빨강이나 초록이라는 뜻에 기대는 글에 `0x06`, `0x07` 을 쓰지 않는다.
