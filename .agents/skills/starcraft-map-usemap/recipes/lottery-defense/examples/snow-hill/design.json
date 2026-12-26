@@ -1,0 +1,134 @@
+{
+ "concept": "시민은 몇 명 없는데 언덕 둘레로 적이 끊임없이 돈다. 지금 싼 복권으로 막을지, 모아서 큰 복권을 긁을지 정해야 한다.",
+ "choices": ["지금 유닛 복권으로 막을까, 시민을 모아 영웅·공중 복권을 긁을까", "유닛을 더 뽑을까, 미네랄 복권으로 업그레이드를 올릴까", "길이 한산할 때 시민 복권으로 불려 볼까, 안전하게 유닛을 살까"],
+ "players": 4,
+ "map": {
+  "size": [96, 64],
+  "tileset": "ice",
+  "ground": "High Snow",
+  "wobble": [0.9, 13, 0.6],
+  "paint": [
+   {"terrain": "Snow", "shape": "ellipse", "at": [32, 32], "r": [30, 26], "power": 3},
+   {"terrain": "Snow", "shape": "ellipse", "at": [13, 14], "r": [7, 6], "wobble": 0.3},
+   {"terrain": "Snow", "shape": "ellipse", "at": [51, 50], "r": [7, 6], "wobble": 0.3},
+   {"terrain": "Dirt", "shape": "ring", "at": [32, 32], "r": [23.6, 19.6], "power": 3, "width": 9, "wobble": 0.2},
+   {"terrain": "High Snow", "shape": "ellipse", "at": [32, 32], "r": [17, 15], "power": 2.6, "wobble": 0.8},
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [27.5, 28.5], "r": [7, 4.5]},
+   {"terrain": "High Grass", "shape": "ellipse", "at": [37.5, 36.5], "r": [5, 3]},
+   {"terrain": "Snow", "shape": "ellipse", "at": [79.5, 16], "r": [15.5, 14.5], "power": 5, "wobble": 0.3},
+   {"terrain": "Dirt", "shape": "line", "points": [[70, 8], [70, 24]], "width": 7, "wobble": 0},
+   {"terrain": "Dirt", "shape": "line", "points": [[89, 8], [89, 24]], "width": 7, "wobble": 0},
+   {"terrain": "Grass", "shape": "ellipse", "at": [80, 16], "r": [4, 3], "wobble": 0.2},
+   {"terrain": "High Dirt", "shape": "line", "points": [[66, 46], [92, 44]], "width": 5},
+   {"terrain": "High Water", "shape": "ellipse", "at": [91, 59], "r": [7, 5]},
+   {"terrain": "High Grass", "shape": "ellipse", "at": [62, 3], "r": [6, 4]},
+   {"terrain": "High Grass", "shape": "ellipse", "at": [3, 60], "r": [8, 5]}
+  ],
+  "order": ["Snow", "Dirt", "Grass", "High Snow", "High Dirt", "High Grass", "High Water"],
+  "doodads": [[185, 96, 1968], [19, 2080, 1168], [12, 1248, 1952], [32, 2336, 1936], [13, 2464, 1792], [36, 1024, 64], [23, 2016, 1824], [30, 928, 2000], [185, 2144, 112], [196, 2400, 1424], [21, 1696, 1888], [31, 1248, 48], [22, 2976, 1024], [12, 224, 96], [19, 1440, 1968], [25, 1920, 1696], [197, 2080, 1424], [35, 2336, 1296], [26, 2944, 1552], [30, 160, 272], [198, 2592, 1392], [33, 1504, 176], [31, 1120, 2000], [36, 1856, 1952], [194, 2976, 1440], [13, 800, 128]]
+ },
+ "places": {
+  "path": [[23, 13], [41, 13], [54, 23], [55.5, 38], [43, 50.5], [23, 51.5], [9.5, 42], [9.5, 25]],
+  "way_size": [6, 6],
+  "spawns": [{"at": [13, 16], "to": 0}, {"at": [51, 48], "to": 4}],
+  "drops": [[26, 31], [38, 31], [26, 38], [36, 38]],
+  "homes": [[79, 14.5], [81, 14.5], [79, 17], [81, 17]],
+  "yards": [[67, 34], [82, 34], [67, 50], [76, 49]],
+  "yard_columns": 2
+ },
+ "units": {
+  "vulture": {"unit": "Terran Vulture", "power": 45},
+  "ghost": {"unit": "Terran Ghost", "power": 54},
+  "goliath": {"unit": "Terran Goliath", "power": 62},
+  "tank": {"unit": "Terran Siege Tank (Tank Mode)", "power": 70},
+  "hmarine": {"unit": "Jim Raynor (Marine)", "power": 150},
+  "hghost": {"unit": "Sarah Kerrigan (Ghost)", "power": 185},
+  "hgoliath": {"unit": "Alan Schezar (Goliath)", "power": 185},
+  "htank": {"unit": "Edmund Duke (Tank Mode)", "power": 230},
+  "wraith": {"unit": "Tom Kazansky (Wraith)", "power": 290},
+  "battle": {"unit": "Terran Battlecruiser", "power": 470},
+  "hbattle": {"unit": "Hyperion (Battlecruiser)", "power": 900}
+ },
+ "start": {"citizens": 10, "unit": "Terran Civilian"},
+ "tickets": [
+  {
+   "id": "unit",
+   "cost": 1,
+   "pad": "Terran Beacon",
+   "show": "goliath",
+   "show_at": [76, 11],
+   "at": [72.5, 11],
+   "slots": ["vulture", "vulture", "vulture", "ghost", "ghost", "goliath", "goliath", "tank"]
+  },
+  {
+   "id": "ore",
+   "cost": 1,
+   "pad": "Protoss Beacon",
+   "show": "Mineral Field (Type 1)",
+   "show_at": [75.5, 16.5],
+   "at": [71.5, 16],
+   "slots": ["none", "minerals:4", "minerals:8", "minerals:12", "minerals:20", "minerals:30", "minerals:50", "minerals:120"]
+  },
+  {
+   "id": "hero",
+   "cost": 2,
+   "pad": "Terran Flag Beacon",
+   "show": "hmarine",
+   "show_at": [75, 22],
+   "at": [71.5, 22],
+   "slots": ["none", "none", "hmarine", "hghost", "hghost", "hgoliath", "htank", "htank"]
+  },
+  {
+   "id": "bulk",
+   "cost": 3,
+   "pad": "Zerg Beacon",
+   "show": "tank",
+   "show_at": [84.5, 10],
+   "at": [88.5, 10],
+   "slots": ["none", "none", "none", "vulture*5", "goliath*4", "goliath*4", "tank*4", "tank*5"]
+  },
+  {
+   "id": "citizen",
+   "cost": 3,
+   "pad": "Protoss Flag Beacon",
+   "show": "citizen",
+   "show_at": [85, 16],
+   "at": [88.5, 16],
+   "slots": ["none", "none", "none", "none", "citizens:2", "citizens:3", "citizens:5", "citizens:12"]
+  },
+  {
+   "id": "air",
+   "cost": 5,
+   "pad": "Zerg Flag Beacon",
+   "show": "hbattle",
+   "show_at": [84.5, 22],
+   "at": [88.5, 22],
+   "slots": ["none", "none", "none", "none", "wraith*2", "battle", "battle", "hbattle"]
+  }
+ ],
+ "pity": {"blanks": 3, "citizens": 3},
+ "aid": 45,
+ "upgrades": {"bonus": 0.1, "cost": 1, "step": 1, "max": 100},
+ "kills_per_citizen": 7,
+ "prep": 30,
+ "crowd": [1.0, 2.3, 3.4, 4.6],
+ "limit": [105, 140, 240, 360],
+ "warn": [0.5, 0.8],
+ "jackpots": ["hbattle", "citizens:12"],
+ "waves": [
+  {"id": "w1", "unit": "Terran SCV", "hp": 330, "count": 90, "seconds": 140},
+  {"id": "w2", "unit": "Zerg Zergling", "hp": 860, "count": 90, "seconds": 140},
+  {"id": "w3", "unit": "Terran Firebat", "hp": 2000, "count": 90, "seconds": 140},
+  {"id": "w4", "unit": "Zerg Hydralisk", "hp": 3700, "count": 90, "seconds": 140},
+  {"id": "w5", "unit": "Protoss Zealot", "hp": 6000, "count": 90, "seconds": 140},
+  {"id": "w6", "unit": "Protoss Dark Archon", "hp": 8500, "count": 90, "seconds": 140},
+  {"id": "w7", "unit": "Protoss Dragoon", "hp": 11000, "count": 90, "seconds": 140},
+  {"id": "w8", "unit": "Zerg Defiler", "hp": 13000, "count": 90, "seconds": 140},
+  {"id": "w9", "unit": "Protoss High Templar", "hp": 16000, "count": 90, "seconds": 140},
+  {"id": "w10", "unit": "Protoss Archon", "hp": 20000, "count": 90, "seconds": 140},
+  {"id": "w11", "unit": "Fenix (Zealot)", "hp": 23000, "count": 90, "seconds": 140},
+  {"id": "w12", "unit": "Zerg Ultralisk", "hp": 28000, "count": 90, "seconds": 140},
+  {"id": "w13", "unit": "Torrasque (Ultralisk)", "hp": 32000, "count": 90, "seconds": 140}
+ ],
+ "theme": "theme.json"
+}

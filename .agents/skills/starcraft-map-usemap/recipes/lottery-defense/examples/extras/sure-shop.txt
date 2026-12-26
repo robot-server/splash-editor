@@ -1,0 +1,10 @@
+Trigger("Player @P@"){
+Conditions:
+	Bring("Current Player", "@citizen@", "sure pad", At least, 8);
+
+Actions:
+	Remove Unit At Location("Current Player", "@citizen@", 8, "sure pad");
+	Create Unit("Current Player", "@htank@", 1, "@DROP@");
+	Display Text Message(Always Display, "영웅 탱크를 샀습니다.");
+	Preserve Trigger();
+}
