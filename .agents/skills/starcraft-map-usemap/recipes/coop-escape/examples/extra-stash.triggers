@@ -1,0 +1,12 @@
+Trigger({{people}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{FIGHT}});
+	Deaths({{stage}}, Exactly, {{stage:nest}});
+	Deaths({{spare1}}, Exactly, 0);
+	Bring("Current Player", {{unit:nest.hero}}, "stash", At least, 1);
+
+Actions:
+	Set Deaths({{spare1}}, Set To, 1);
+	Create Unit("Current Player", {{unit:token}}, 1, "tokens");
+	Display Text Message(Always Display, "\x04구석에서 기술병을 찾았습니다. \x02발판에 올려 쓰세요.");
+}

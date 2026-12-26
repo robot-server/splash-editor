@@ -1,0 +1,202 @@
+{
+ "_sounds": "설치본 CASC 의 sound\\misc 에 있는 것만 적었다. 게임에서 들어 보지는 않았다",
+ "sounds": [
+  "Buzz",
+  "Button",
+  "PError",
+  "PRescue",
+  "TRescue",
+  "ZRescue",
+  "Transmission",
+  "YouWin",
+  "YouLose",
+  "ZOvTra01",
+  "PPwrDown"
+ ],
+ "_born_with": "연구하지 않아도 쓰는 기술. 막으면 유닛이 망가진다(OpenBW 의 unit_can_use_tech 를 읽고 옮김. 게임에서는 못 봤다)",
+ "born_with": {
+  "Gui Montag (Firebat)": [
+   0
+  ],
+  "Jim Raynor (Marine)": [
+   0
+  ],
+  "Sarah Kerrigan (Ghost)": [
+   1,
+   10
+  ],
+  "Samir Duran (Ghost)": [
+   1,
+   10
+  ],
+  "Alexei Stukov (Ghost)": [
+   1,
+   10
+  ],
+  "Infested Duran": [
+   1,
+   10,
+   16
+  ],
+  "Magellan (Science Vessel)": [
+   2,
+   6,
+   7
+  ],
+  "Jim Raynor (Vulture)": [
+   3
+  ],
+  "Terran Comsat Station": [
+   4
+  ],
+  "Edmund Duke (Tank Mode)": [
+   5
+  ],
+  "Edmund Duke (Siege Mode)": [
+   5
+  ],
+  "Terran Science Vessel": [
+   6
+  ],
+  "Hyperion (Battlecruiser)": [
+   8
+  ],
+  "Norad II (Battlecruiser)": [
+   8
+  ],
+  "Gerard DuGalle (BattleCruiser)": [
+   8
+  ],
+  "Tom Kazansky (Wraith)": [
+   9
+  ],
+  "Zerg Lurker": [
+   11
+  ],
+  "Unclean One (Defiler)": [
+   11,
+   14,
+   15,
+   16
+  ],
+  "Hunter Killer (Hydralisk)": [
+   11
+  ],
+  "Devouring One (Zergling)": [
+   11
+  ],
+  "Zerg Queen": [
+   12,
+   18
+  ],
+  "Matriarch (Queen)": [
+   12,
+   13,
+   17,
+   18
+  ],
+  "Zerg Defiler": [
+   14
+  ],
+  "Infested Kerrigan (Infested Terran)": [
+   16,
+   17,
+   19
+  ],
+  "Tassadar (Templar)": [
+   19,
+   20
+  ],
+  "Danimoth (Arbiter)": [
+   21,
+   22
+  ],
+  "Protoss High Templar": [
+   23
+  ],
+  "Raszagal (Corsair)": [
+   25
+  ],
+  "Protoss Dark Templar": [
+   28
+  ],
+  "Protoss Dark Archon": [
+   29
+  ],
+  "Terran Medic": [
+   34
+  ]
+ },
+ "_never": "어느 역할에도 못 쓰는 유닛과 까닭",
+ "never": {
+  "Goliath Turret": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Alan Schezar Turret": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Siege Tank Turret (Tank Mode)": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Edmund Duke Turret (Tank Mode)": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Siege Tank Turret (Siege Mode)": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Edmund Duke Turret (Siege Mode)": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Map Revealer": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Nuclear Missile": "지형이나 판을 망가뜨리는 더미 유닛",
+  "Protoss Carrier": "공격이 다른 유닛(인터셉터·스캐럽)에서 나와 채워 주지 않으면 아무것도 못 한다",
+  "Gantrithor (Carrier)": "공격이 다른 유닛(인터셉터·스캐럽)에서 나와 채워 주지 않으면 아무것도 못 한다",
+  "Protoss Scarab": "혼자 나와 있을 수 없는 탄",
+  "Protoss Interceptor": "혼자 나와 있을 수 없는 탄",
+  "Spider Mine": "마인은 벌처가 깔아야 나온다",
+  "Disruption Web": "유닛이 아니라 마법이다",
+  "Zerg Larva": "해처리 곁이 아니면 죽는다",
+  "Cargo Ship (Unused)": "그림이 없는 미완성 유닛",
+  "Mercenary Gunship (Unused)": "그림이 없는 미완성 유닛"
+ },
+ "_speed": "모의에 쓰는 걸음(픽셀/프레임). 설치본 표에 속도가 없는 지상 유닛만 적었다. 업그레이드 전 값",
+ "speed": {
+  "Terran Marine": 4,
+  "Jim Raynor (Marine)": 4,
+  "Terran Ghost": 4,
+  "Sarah Kerrigan (Ghost)": 4,
+  "Samir Duran (Ghost)": 4,
+  "Alexei Stukov (Ghost)": 4,
+  "Infested Duran": 4,
+  "Terran Firebat": 4,
+  "Gui Montag (Firebat)": 4,
+  "Terran Medic": 4,
+  "Terran Goliath": 4.57,
+  "Alan Schezar (Goliath)": 4.57,
+  "Terran SCV": 5,
+  "Terran Civilian": 4,
+  "Infested Terran": 5.82,
+  "Zerg Zergling": 5.49,
+  "Devouring One (Zergling)": 5.49,
+  "Zerg Hydralisk": 3.66,
+  "Hunter Killer (Hydralisk)": 3.66,
+  "Zerg Ultralisk": 5.12,
+  "Torrasque (Ultralisk)": 5.12,
+  "Zerg Drone": 5,
+  "Zerg Broodling": 6,
+  "Zerg Lurker": 5.82,
+  "Infested Kerrigan (Infested Terran)": 4,
+  "Protoss Zealot": 4,
+  "Fenix (Zealot)": 4,
+  "Protoss Dragoon": 5,
+  "Fenix (Dragoon)": 5,
+  "Protoss Probe": 5,
+  "Protoss Dark Templar": 4.92,
+  "Zeratul (Dark Templar)": 4.92,
+  "Protoss Dark Templar (Hero)": 4.92,
+  "Protoss Archon": 5,
+  "Protoss Reaver": 1.78
+ },
+ "_air_cooldown": "공중 무기의 공격 주기(프레임). 설치본 표를 읽는 CLI 가 지상 무기의 주기만 내주어 따로 적었다. 없으면 지상 주기를 쓴다",
+ "air_cooldown": {
+  "Terran Wraith": 22,
+  "Terran Goliath": 22,
+  "Alan Schezar (Goliath)": 22,
+  "Terran Valkyrie": 64,
+  "Protoss Corsair": 8,
+  "Protoss Scout": 22,
+  "Artanis (Scout)": 22,
+  "Mojo (Scout)": 22,
+  "Terran Missile Turret": 15,
+  "Zerg Spore Colony": 15,
+  "Zerg Devourer": 100
+ }
+}
