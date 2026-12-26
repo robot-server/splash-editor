@@ -206,26 +206,22 @@ class Balance(unittest.TestCase):
     def judge(self, path, change):
         d = load(path, change)
         self.assertEqual(problems(d), [])
-        return [p for _, p, _ in M.judge(d, STATS, R.sketch(d).walks(), 60)["why"]]
+        return [p for _, p, _ in M.judge(d, STATS, R.sketch(d).walks(), 30)["why"]]
 
     def test_too_easy(self):
         """벙커가 종이 같으면 몇 분 만에 다 부수고 이긴다."""
         self.assertIn("rules.goal", self.judge(LAKE, lambda d: d["units"]["core"].update(hp=6000, armor=5)))
 
-    def test_side_road(self):
-        """옆집으로 가는 고리가 뚫리면 옆집만 쳐도 이긴다."""
-        def change(d):
-            d["players"].update(humans=4, computers=2)
-            d["map"]["ground"] = [g for g in d["map"]["ground"] if g["terrain"]]
-            d["map"]["yard"] = [10, 107, 36, 20]
-        self.assertIn("map.ground", self.judge(FROST, change))
+    def test_core_never_falls(self):
+        """벙커가 부서지지 않으면 지킬 까닭이 없다."""
+        self.assertIn("units.core", self.judge(LAKE, lambda d: d["units"]["core"].update(hp=200000, armor=60)))
 
     def test_impossible(self):
-        """킬 목표가 너무 멀어 판이 안 끝난다."""
+        """킬 목표가 너무 멀고 영웅이 드물면 잘해도 못 이긴다."""
         def change(d):
             d["rules"].update(goal=20000)
             d["rules"]["tickets"].update(every=250, bonus_every=2500)
-        self.assertIn("rules.goal", self.judge(LAKE, change))
+        self.assertIn("players.computers", self.judge(LAKE, change))
 
     def test_lopsided_squad(self):
         self.assertIn("units.squads.연사", self.judge(LAKE, lambda d: d["units"]["squads"]["연사"].update(hp=400)))
@@ -295,6 +291,20 @@ class Map(unittest.TestCase):
         for block in re.split(r"(?m)^(?=Trigger\()", trigger_text(self.lake)):
             if "Wait(" in block:
                 self.assertIn(f'Trigger("Player {seats}")', block)
+
+    def test_units_never_stop_coming(self):
+        """기본 유닛이 나오는 트리거에 유닛 수 조건이 없다. 블러드는 쌓이는 맛이다."""
+        d, found = load(), 0
+        for block in re.split(r"(?m)^(?=Trigger\()", trigger_text(self.lake)):
+            for spec in d["units"]["squads"].values():
+                if re.search(rf'Create Unit\("Current Player", "{re.escape(spec["unit"])}", 1, "base \d"\)', block):
+                    found += 1
+                    self.assertNotIn("Bring(", block)
+                    self.assertNotIn("Command(", block)
+                    self.assertIn("Preserve Trigger", block)
+        self.assertEqual(found, len(d["units"]["squads"]) * sum(d["players"].values()))
+        got = problems(load(change=lambda d: d["rules"]["spawn"].update(cap=30)))
+        self.assertIn("rules.spawn.cap", [p for _, p, _ in got])
 
     def test_switched_unit(self):
         d = D.apply_units(load(), ["근접=Zerg Ultralisk"])

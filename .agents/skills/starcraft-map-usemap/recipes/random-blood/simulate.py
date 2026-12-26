@@ -21,6 +21,7 @@ STEP = 2.0                    # 한 번에 셈하는 초
 FRAMES = 23.81                # Fastest 의 1초
 GAMES = 100                   # 혼자 하는 판 수. 이만큼이면 승률이 5% 안팎으로 흔들린다
 ALARM = 4                     # 제 방에 적이 이만큼 들어오면 컴퓨터가 돌아온다
+FRONT = 40                    # 한 곳에서 한 편이 한꺼번에 싸우는 수. 뒤에 쌓인 유닛은 앞이 비어야 싸운다 (어림값)
 LIMIT = 100 * 60              # 이 시간이 지나도 안 끝나면 안 끝나는 판으로 본다
 FACTOR = {0: (1, 1, 1, 1), 1: (0, .5, .75, 1.0), 2: (0, 1.0, .5, .25), 3: (0, 1, 1, 1), 4: (0, 1, 1, 1)}
 # 걷는 유닛의 속도(프레임당 픽셀, 속업이 끝난 값). 표에 없으면 4 로 어림한다
@@ -95,6 +96,9 @@ class World:
         self.walks = walks
         self.humans = design["players"]["humans"]
         self.computers = design["players"]["computers"]
+        # 게임은 1700기까지만 받는다. 시야를 밝히는 유닛과 건물, 영웅 자리를 뺀 만큼 기본 유닛이 쌓일 수 있다
+        w, h = design["map"]["size"]
+        self.room = 1700 - (w // 18) * (h // 18) * self.humans - 150
         self.vs = {(a, b): a.versus(b) for a in self.kinds.values() for b in self.kinds.values()}
         # 벙커는 큰 건물이다. 방어를 뺀 피해가 그대로 들어간다
         self.siege = {k: k.rate * k.busy * max(.5, (k.damage - self.core["armor"]) * FACTOR[k.type][3])
@@ -124,7 +128,7 @@ class Game:
         self.think = {t: self.rng.uniform(0, world.rules["computer"]["think"]) for t in teams}
         self.aim = {t: 0 for t in teams}
         self.luck = {t: [] for t in teams}
-        self.units, self.now, self.half, self.outs = [], 0.0, None, []
+        self.units, self.now, self.half, self.outs, self.peak = [], 0.0, None, [], 0
         self.reset_at = {t: 0.0 for t in teams}
 
     def spawn(self, team, kind, node=None):
@@ -146,7 +150,7 @@ class Game:
         if go == "random":
             k = self.rng.randrange(16) + 1
             k = min(k, 17 - k)
-            return k if self.on.get(k) else 0
+            return k if self.on.get(k) else alive[0] if len(alive) == 1 else 0      # 둘만 남으면 쳐들어간다
         # judge: 내 방이 위험하면 돌아오고, 이길 만하면 약한 집을 치고, 아니면 가운데서 싸운다
         def force(units, node=None, mine=False):
             return sum(u.hp * u.kind.damage * u.kind.rate for u in units
@@ -177,10 +181,9 @@ class Game:
             if u.to is None:
                 here.setdefault(u.node, []).append(u)
         # 나오고, 뽑고, 갈 곳을 고른다
-        count = {t: 0 for t in self.teams}
+        self.peak = max(self.peak, len(self.units))
         own: dict[int, dict] = {t: {} for t in self.teams}
         for u in self.units:
-            count[u.team] += 1
             if u.kind.hero:
                 own[u.team][u.kind.role] = own[u.team].get(u.kind.role, 0) + 1
         spawn, tickets = w.rules["spawn"], w.rules["tickets"]
@@ -190,9 +193,8 @@ class Game:
             self.clock[t] += STEP
             while self.clock[t] >= spawn["seconds"]:
                 self.clock[t] -= spawn["seconds"]
-                if count[t] < spawn["cap"]:
+                if len(self.units) < w.room:
                     self.spawn(t, self.type[t])
-                    count[t] += 1
             while self.heroes and self.kills[t] >= (self.steps[t] + 1) * tickets["every"]:
                 self.steps[t] += 1
                 self.when[t].append(self.now)
@@ -236,6 +238,8 @@ class Game:
             host = node if self.on.get(node) else None
             if len(sides) < 2 and (host is None or not sides or host in sides):
                 continue
+            # 아무리 쌓여도 한꺼번에 싸우는 것은 앞줄뿐이다
+            sides = {t: us[:FRONT] for t, us in sides.items()}
             pools = {t: [u for s, us in sides.items() if s != t for u in us] for t in sides}
             for t, us in sides.items():
                 foes = pools[t]
@@ -419,6 +423,11 @@ def judge(design, stats, walks, games=GAMES) -> dict:
     mid = statistics.median(minutes)
     lines.append(f"다 찼을 때 ({world.humans + world.computers}자리): 한 판 중앙 {mid:.0f}분, 탈락 평균 {fell:.1f}명, 조합 한 사람 "
                  f"평균 {statistics.fmean(v for g, *_ in results for v in g.made.values()):.1f}번")
+    lines.append(f"  유닛이 가장 많을 때 {statistics.median(g.peak for g, *_ in results):.0f}기, 가장 심한 판 "
+                 f"{max(g.peak for g, *_ in results)}기 (게임이 받아 주는 것은 {world.room}기까지)")
+    if statistics.median(g.peak for g, *_ in results) >= world.room:
+        wrong("rules.spawn.seconds", "유닛이 너무 쌓여 게임 한도 1700기에 닿습니다. 그러면 영웅과 시민도 안 나옵니다. "
+              "seconds 를 올리거나 가운데로 가는 길을 짧게 해 더 자주 싸우게 하세요")
     if stuck or not 10 <= mid <= 70:
         wrong("rules.goal", f"자리가 다 차면 한 판이 {mid:.0f}분이고 {stuck}판은 안 끝납니다 (10~70분, 0판)")
     if not fell:

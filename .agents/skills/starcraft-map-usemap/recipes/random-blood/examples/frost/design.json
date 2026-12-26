@@ -31,7 +31,7 @@
  },
  "rules": {
   "goal": 2200,
-  "spawn": {"seconds": 1.5, "cap": 24},
+  "spawn": {"seconds": 1.5},
   "tickets": {"every": 50, "bonus_every": 500, "bonus": 2},
   "buy": {"price": 400},
   "draw": {"weights": [9, 5, 2]},

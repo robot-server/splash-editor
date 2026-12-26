@@ -462,8 +462,7 @@ def triggers(design: dict) -> str:
     add(everyone, [playing], [put("clock", "Add", 1)])
     for i, p in enumerate(everyone, 1):
         for k, role in enumerate(squads, 1):
-            add([p], [playing, pulse, var("type", "Exactly", k),
-                      bring("Men", "field", "At most", rules["spawn"]["cap"] - 1)],
+            add([p], [playing, pulse, var("type", "Exactly", k)],
                 [create(unit[role], 1, f"base {i}")])
 
     # 킬을 모으면 시민을 받는다. 컴퓨터는 시민 없이 바로 뽑는다.
@@ -522,12 +521,18 @@ def triggers(design: dict) -> str:
         add(everyone, [playing, pulse], [f'Modify Unit Energy("{ME}", "{u}", 100, 0, "Anywhere")' for u in full])
 
     # 컴퓨터는 이따금 갈 곳을 다시 고른다. 살아 있는 방이 아니면 가운데로 간다.
+    # 둘만 남으면 남은 집으로 쳐들어간다. 가운데에 서 있기만 하면 양쪽이 끝없이 쌓는다.
     add(computers, [playing], [put("think", "Add", 1)])
     thinking = [playing, var("think", "At least", cycles(rules["computer"]["think"]))]
     add(computers, thinking, shuffle(AIM_BITS) + [put("aim", "Set To", 0)])
     for k, p in enumerate(everyone, 1):
         for value in (k - 1, 16 - k):       # 방마다 16분의 2, 나머지는 가운데
             add(computers, thinking + bits(AIM_BITS, value) + [var("on", "Exactly", 1, p)], [put("aim", "Set To", k)])
+    for i, p in enumerate(computers, humans + 1):
+        for k, q in enumerate(everyone, 1):
+            if q != p:
+                add([p], thinking + [var("aim", "Exactly", 0), var("on", "Exactly", 1, q)]
+                    + [var("on", "Exactly", 0, r) for r in everyone if r not in (p, q)], [put("aim", "Set To", k)])
     for k in range(seats + 1):
         to = f"room {k}" if k else "center"
         add(computers, thinking + [var("aim", "Exactly", k)], [order("Men", "field", to)])
