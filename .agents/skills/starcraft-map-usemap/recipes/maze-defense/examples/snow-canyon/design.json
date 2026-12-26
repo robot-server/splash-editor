@@ -1,0 +1,43 @@
+{
+ "map": {"size": [128, 128], "tileset": "Ice", "base": "High Snow", "draw": "map.py", "doodads": 130},
+ "lanes": [
+  {"spawn": [3, 5],   "exit": [3, 60],   "court": [9, 32],   "yard": [52, 8]},
+  {"spawn": [125, 5], "exit": [125, 60], "court": [119, 32], "yard": [67, 8]},
+  {"spawn": [3, 69],  "exit": [3, 124],  "court": [9, 96],   "yard": [52, 114]},
+  {"spawn": [125, 69], "exit": [125, 124], "court": [119, 96], "yard": [67, 114]}
+ ],
+ "hall": {
+  "coins": [64, 64], "start": [64, 76], "sign": [0, -2.5],
+  "pads": [
+   {"at": [57, 47], "gives": "unit", "unit": "rifle"},
+   {"at": [57, 55.5], "gives": "unit", "unit": "sniper"},
+   {"at": [57, 64], "gives": "unit", "unit": "heavy"},
+   {"at": [57, 72.5], "gives": "unit", "unit": "elite"},
+   {"at": [57, 81], "gives": "unit", "unit": "caster"},
+   {"at": [71, 47], "gives": "minerals", "coins": 1},
+   {"at": [71, 55.5], "gives": "lives", "coins": 3, "amount": 2, "stock": 40},
+   {"at": [71, 64], "gives": "energy", "coins": 2},
+   {"at": [71, 72.5], "gives": "draw", "coins": 5, "prizes": [["rifle", 5], ["sniper", 3], ["heavy", 3], ["elite", 2], ["elite", 1], ["minerals", 50], ["minerals", 60], ["lives", 4]]},
+   {"at": [71, 81], "gives": "draw", "coins": 5, "prizes": [["elite", 4], ["rifle", 8], ["minerals", 120], ["lives", 6], [], [], [], []]}
+  ]
+ },
+ "coin": "민간인",
+ "units": {
+  "rifle":  {"unit": "마린",          "coins": 1, "damage": 6,  "plus": 2},
+  "sniper": {"unit": "고스트",        "coins": 2, "damage": 14, "plus": 5},
+  "heavy":  {"unit": "드라군",        "coins": 2, "damage": 66, "plus": 8},
+  "elite":  {"unit": "페닉스 드라군", "coins": 4, "damage": 34, "plus": 20}
+ },
+ "caster": {"unit": "하이 템플러", "coins": 7, "storm": 255, "energy": 75},
+ "upgrade": {"minerals": 4, "more": 2, "start": 3, "top": 60},
+ "economy": {"start_coins": 9, "kills_per_coin": 10, "minerals_per_coin": 10, "lives": 30, "ready_clock": 90},
+ "stages": [
+  {"id": "pack",   "foe": "저글링",      "hp": 138,  "armor": 1,  "steps": [41, 53, 70, 100], "clock": 40, "gap": 0.5, "news": "${pack}: 작고 빠릅니다. ${rifle로} 충분히 잡습니다."},
+  {"id": "shell",  "foe": "헌터 킬러",   "hp": 255,  "armor": 10, "steps": [68, 76, 85, 100], "clock": 40, "gap": 0.8, "news": "${shell}: 방어력이 있습니다. ${heavy를} 섞기 시작하세요."},
+  {"id": "swarm",  "foe": "디바우링 원", "hp": 157,  "armor": 3,  "steps": [24, 64, 79, 100], "clock": 40, "gap": 0.38, "news": "${swarm}: 아주 많이 옵니다! 빨리 쏘는 유닛과 스톰이 좋습니다."},
+  {"id": "plate",  "foe": "울트라",      "hp": 524,  "armor": 35, "steps": [83, 88, 95, 100], "clock": 40, "gap": 0.88, "news": "${plate}: 방어력이 아주 높습니다. ${rifle로}는 잘 안 죽습니다."},
+  {"id": "boss",   "foe": "페닉스",      "hp": 918, "armor": 8, "steps": [55, 62, 85, 100], "clock": 40, "gap": 0.5, "news": "${boss}: 체력이 아주 많습니다. 모두 모아서 쏘세요!"}
+ ],
+ "plan": {"guns": {"rifle": 1, "heavy": 1}, "upgrade": 0.5, "caster": 20},
+ "text": "text.json"
+}

@@ -1,0 +1,8 @@
+Trigger("Player 1","Player 2","Player 3","Player 4"){
+Conditions:
+	Deaths("Player 8", "Cantina (Unused)", Exactly, 5);
+
+Actions:
+	Create Unit("Current Player", "${coin_unit}", 3, "coins");
+	Display Text Message(Always Display, "5단계까지 막았습니다. 보너스 코인 3개!");
+}
