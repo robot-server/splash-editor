@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""랜덤 뽑기 디펜스의 뼈대. 설계 파일을 받아 맵을 만든다.
+
+    export SPLASH_CLI=... SC_INSTALL=...
+    python3 recipe.py --design 설계.json out.scx
+
+정해진 맵은 없다. 무엇을 어떤 차례로 정하는지는 NOTES.md 의 "새 맵을 설계하는 순서" 에 있다.
+설계가 기준에 못 미치면 까닭과 고칠 방향을 알려 주고 맵을 내보내지 않는다.
+"""
+import argparse
+import os
+import sys
+
+import _build
+import _design
+import _terrain
+import balance
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
+    _design.add_options(ap)
+    _build.add_extra_options(ap)
+    ap.add_argument("--keep-rejected", action="store_true",
+                    help="거절돼도 지형을 볼 수 있게 맵을 남긴다. 이름 끝에 '-쓰면안됨' 이 붙는다")
+    a = ap.parse_args()
+    keep = a.out and os.path.splitext(a.out)[0] + "-쓰면안됨.scx" if a.keep_rejected else None
+    try:
+        d = _design.load(a)
+    except _design.Rejected as e:
+        if keep:
+            try:
+                _terrain.paint(e.design, keep)
+                print(f"지형만 그려 두었습니다 (쓰면 안 되는 맵): {keep}")
+            except Exception as why:  # noqa: BLE001  좌표가 틀리면 그리다 죽는다. 거절한 까닭을 가리지 않는다
+                print(f"지형도 못 그렸습니다: {why}")
+        raise
+    if not a.out or not a.out.lower().endswith(".scx"):
+        ap.error("만들 맵 이름을 .scx 로 주세요 (브루드워 유닛을 씁니다)")
+    make(d, a.out, _build.load_extra(d, a.extra_triggers, a.extra_objects), print, keep)
+
+
+def make(d, out, extra=((), None), say=lambda s: None, keep=None):
+    tmp = out + ".part.scx"
+    try:
+        cli = _build.build(d, tmp, extra)
+        saved = _build.differs(d, cli, extra[0])
+        spots, ground, note = _terrain.measure(d, cli)
+        ground += _terrain.placed(cli)
+        say(f"지형: 바닥 {note['groups']}가지, 두대드 {note['doodads']:.1%}, 곧은 벽 {note['straight']:.0%}, "
+            f"길 {note['lane']:.0f}칸, 설 자리 {min(note['stands'])}칸")
+        hard = []
+        if min(note["stands"]) >= _terrain.MIN_STANDS:
+            say(f"모의 (한 판 약 {_design.minutes(d):.0f}분):")
+            hard, note = balance.judge(d, spots, say)
+            if hard and ground:
+                hard.append("지형을 고치면 이 숫자도 달라집니다. 지형부터 고치세요")
+        if saved or ground or hard:
+            if keep:
+                os.replace(tmp, keep)
+                say(f"쓰면 안 되는 맵으로 남겼습니다: {keep}")
+            raise _design.Rejected(_design.report("검사에서 걸려 맵을 내보내지 않았습니다.", [
+                ("저장된 값", "같은 유닛을 두 번 적은 곳", saved), ("지형", "map.terrain 의 파일, zone, common", ground),
+                ("난이도", "rounds, bosses, rules, merges, roles.defenders 의 power", hard)]))
+        if not cli.roundtrip():
+            raise _design.CliError("다시 열어 저장한 CHK 가 달라졌습니다")
+        os.replace(tmp, out)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    say(f"{out}: 트리거 {len(_build.triggers(d)) + len(extra[0])}개 (얹은 것 {len(extra[0])}개), 저장된 값이 설계와 같음")
+    return note
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except _design.CliError as e:
+        sys.exit(f"실패: {e}")
