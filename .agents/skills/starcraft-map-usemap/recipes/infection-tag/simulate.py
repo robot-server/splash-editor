@@ -179,6 +179,7 @@ class Game:
         self.blocks = [[tuple(p["at"]), next(b for b in D.blockers if b["unit"] == p["unit"])] for p in D.d["props"]]
         self.hp = [b["hp"] for _at, b in self.blocks]
         self.shut = {}                             # 막힌 문 -> 막은 유닛 번호
+        self.sent = {}                             # 문 앞으로 가는 중인 유닛 -> [문, 보낸 사람, 방, 남은 초]
         self.waves = 0
         self.solo = people == 1
         self.helped = people <= D.d["alone_upto"]     # 사람이 적으면 뒤쪽 컴퓨터 술래가 거든다
@@ -200,6 +201,7 @@ class Game:
             for r in self.runners:
                 if r.alive:
                     self.runner(r)
+            self.send()
             self.touch()
             self.zombies = [z for z in self.zombies if z.hp > 0]
             if not any(r.alive for r in self.runners):
@@ -371,31 +373,38 @@ class Game:
                 self.plan(r, W.room[r.at], came)
                 if r.job:
                     at, mouth = self.blocks[r.job[0]][0], D.sides[came]["mouth"]
-                    need = 0.4 + (2 if gap(r.at, at) <= 1.5 else gap(r.at, at) + gap(at, mouth)) / r.speed
+                    need = 0.4 + max(0, gap(r.at, at) - 1.5) / r.speed + gap(at, mouth) / (recipe.BLOCKERS[self.blocks[r.job[0]][1]["unit"]] * TILE_SPEED)
                     if need + r.react / 4 > r.lead:
                         r.job = None
 
     def plan(self, r, room, door):
-        free = [i for i, (at, _b) in enumerate(self.blocks) if self.hp[i] > 0 and i not in self.shut.values() and self.W.room.get(at) == room]
-        if free and door not in self.shut:
+        free = [i for i, (at, _b) in enumerate(self.blocks) if self.hp[i] > 0 and i not in self.shut.values() and i not in self.sent and self.W.room.get(at) == room]
+        if free and door not in self.shut and all(row[0] != door for row in self.sent.values()):
             r.job = (min(free, key=lambda i: gap(self.blocks[i][0], r.at)), door)
 
     def carry(self, r):
-        """빌린 유닛 곁으로 가서 문 앞까지 함께 간다."""
+        """막을 유닛에 다가가 내 것으로 만들고 문 앞으로 보낸다. 같은 방에 있는 동안은 떨어져 있어도 말을 듣는다."""
         i, door = r.job
         mouth = self.W.D.sides[door]["mouth"]
-        if self.hp[i] <= 0 or door in self.shut or i in self.shut.values():
+        if self.hp[i] <= 0 or door in self.shut or i in self.shut.values() or i in self.sent:
             r.job = None
-        elif r.at in (mouth, self.W.D.sides[door]["out"], self.W.D.sides[door]["in"]):   # 문 앞을 먼저 비켜 준다
-            clear = [q for q in self.W.near[mouth] if self.W.D.cell_at(q) is not None and q not in self.W.mouth]
-            self.go(r, min(clear, key=lambda q: gap(q, self.blocks[i][0])))
-        elif gap(self.blocks[i][0], r.at) > 1.5 and gap(self.blocks[i][0], mouth) > 1.5:
+        elif gap(self.blocks[i][0], r.at) > 1.5:
             self.go(r, self.blocks[i][0])
-        elif gap(r.at, mouth) > 1.5:
-            self.go(r, mouth)
-            self.blocks[i][0] = r.at
         else:
-            self.blocks[i][0], self.shut[door], r.job = mouth, i, None
+            at, kind = self.blocks[i]
+            self.sent[i] = [door, r, self.W.room[r.at], 0.4 + gap(at, mouth) / (recipe.BLOCKERS[kind["unit"]] * TILE_SPEED)]
+            r.job = None
+
+    def send(self):
+        """보낸 유닛이 문 앞에 닿으면 문이 막힌다. 보낸 사람이 방을 나가거나 잡히면 그 자리에 선다."""
+        for i, row in list(self.sent.items()):
+            door, r, room, _left = row
+            row[3] -= STEP
+            if not r.alive or self.W.room[r.at] != room or door in self.shut:
+                del self.sent[i]
+            elif row[3] <= 0:
+                del self.sent[i]
+                self.blocks[i][0], self.shut[door] = self.W.D.sides[door]["mouth"], i
 
     def touch(self):
         for r in self.runners:

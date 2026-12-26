@@ -386,19 +386,35 @@ class Flow(unittest.TestCase):
             far = [i for i, s in enumerate(w.D.sides) if s["say"]]
             self.assertEqual(sorted({b for q, b in w.centers if q == p}), sorted(f"exit {i}" for i in far))
 
-    def test_borrow_only_while_near(self):
+    def test_borrow_until_leaving_the_room(self):
+        """다가가면 내 유닛이 되고, 같은 방에서는 멀리 떨어져도 내 것이다. 방을 나가면 그 자리에 남는다."""
+        for path in DESIGNS:
+            w = World(2, path).begin()
+            w.drop_foes()
+            p, host = w.roles(1)[0], w.roles(2)[0]
+            w.go((-9, -9), host)
+            for block in w.find(P7, "Men"):
+                cell = w.D.cell_at((int(block.x), int(block.y)))
+                room, at = w.D.room_of[cell], (block.x, block.y)
+                w.go(at, p)
+                w.run(0.3)
+                self.assertEqual(block.owner, p)
+                for c in [c for c, r in enumerate(w.D.room_of) if r == room]:      # 방 안 어디로 가든, ㄴ자 방의 다른 네모여도
+                    x, y, a, b = w.D.cells[c]
+                    for spot in ((x, y), (x + a - 1, y), (x, y + b - 1), (x + a - 1, y + b - 1), w.D.middle(c)):
+                        w.go(w.mid(spot), p)
+                        w.run(0.2)
+                        self.assertEqual(block.owner, p, (path, room, spot))
+                w.go(w.empty((room + 1) % len(w.D.d["rooms"])), p)
+                w.run(0.3)
+                self.assertEqual((block.owner, block.x, block.y), (P7, *at))
+            self.assertEqual(w.heard(p, "borrow"), 1)
+
+    def test_borrowed_unit_returns_when_caught(self):
         w = World(2).begin()
         w.drop_foes()
         p, host = w.roles(1)[0], w.roles(2)[0]
         block = w.find(P7, w.blocks[0])[0]
-        w.go(w.empty(0), host)
-        w.go((block.x + 1, block.y), p)
-        w.run(0.3)
-        self.assertEqual((block.owner, w.heard(p, "borrow")), (p, 1))
-        at = block.x, block.y
-        w.go(w.empty(1), p)
-        w.run(0.3)
-        self.assertEqual((block.owner, block.x, block.y), (P7, *at))
         w.go((block.x + 1, block.y), host)                             # 술래는 못 빌리고, 막힌 것은 부술 수 있다
         w.run(0.3)
         self.assertEqual((block.owner, w.ally[host, P7]), (P7, "Enemy"))
@@ -671,6 +687,10 @@ class Maps(unittest.TestCase):
         self.assertIn("late blocker", text)
         self.assertIn("Terran Vulture", text)
         self.assertNotIn("Terran Goliath", text)
+        # 트리거가 돌기 전 첫 순간에 곁의 유닛이 대원을 때리지 않는다. 주인은 중립이고 같은 세력은 동맹으로 시작한다.
+        slots, forces = self.cli("player", "list", self.out), self.cli("force", "list", self.out)
+        self.assertRegex(slots, r"P 7 .*중립 +세력 1")
+        self.assertRegex(forces, r"세력 1 .*무작위 동맹")
 
     def test_added_trigger_with_wrong_clock_is_refused(self):
         with open(os.path.join(EXTRAS, "last-minute-ping.txt"), encoding="utf-8") as f:

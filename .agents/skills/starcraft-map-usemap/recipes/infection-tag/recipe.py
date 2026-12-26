@@ -604,7 +604,6 @@ class Script:
             f'Leader Board Control("{plain(self.t["leaderboard"])}", "{self.run}")',
             "Leaderboard Computer Players(disabled)", self.say("start")], keep=False)
         self.add(HUMANS, ["Elapsed Time(At least, 9)"], [self.say("hide")], keep=False)
-        self.add(PROPS, [], [f'Set Alliance Status("{h}", Ally)' for h in [*HUMANS, FOE]], keep=False)
         self.add(FOE, [], [f'Set Alliance Status("{h}", Enemy)' for h in [*HUMANS, PROPS]], keep=False)
         for h in HUMANS:
             self.add(FOE, ["Elapsed Time(At least, 4)", is_(h, "here", "Exactly", 0)],
@@ -633,16 +632,19 @@ class Script:
             self.add(HUMANS, [here], [go, *there])
             self.add(FOE, [here], [go])
 
-    # -- 빌려서 막기: 곁에 있는 동안만 내 유닛이고, 떨어지면 그 자리에 남는다 ----
+    # -- 빌려서 막기: 다가가면 내 유닛이 되고, 내가 그 방을 나가면 그 자리에 남는다 ----
     def borrow(self):
         for i, h in enumerate(HUMANS, 1):
             near = f'Bring("{PROPS}", "Men", "reach {i}", At least, 1)'
             self.add(h, [is_(h, "role", "Exactly", 1), self.has(h, self.run), near], [self.say("borrow")], keep=False)
             self.add(h, [is_(h, "role", "Exactly", 1), self.has(h, self.run), near],
                      [f'Give Units to Player("{PROPS}", "{h}", "Men", All, "reach {i}")'])
-            for b in self.D.blockers:
-                self.add(h, [self.has(h, b["unit"]), f'Bring("{h}", "{b["unit"]}", "reach {i}", Exactly, 0)'],
-                         [f'Give Units to Player("{h}", "{PROPS}", "{b["unit"]}", All, "Anywhere")'])
+            for r in range(len(self.D.d["rooms"])):
+                cells = [f"cell {c}" for c, room in enumerate(self.D.room_of) if room == r]
+                left = [*[f'Bring("{h}", "{self.run}", "{c}", Exactly, 0)' for c in cells], self.has(h, self.run)]
+                for c in cells:
+                    self.add(h, [*left, f'Bring("{h}", "Men", "{c}", At least, 1)'],
+                             [f'Give Units to Player("{h}", "{PROPS}", "{b["unit"]}", All, "{c}")' for b in self.D.blockers])
 
     # -- 편. 시야는 누구와도 나누지 않는다 ---------------------------------
     def sides(self):
@@ -960,11 +962,13 @@ class Builder:
         c, t = self.c, self.t
         c.set_map_name(plain(t["title"]), plain(t["description"]))
         for n in range(1, 9):
+            # 빌릴 유닛의 주인(P7)은 중립이다. 컴퓨터로 두면 동맹 트리거가 돌기 전에 곁의 대원을 때리기 시작한다.
             c.edit("player", "set", c.path, str(n), "--race", "저그" if n == 8 else "테란",
-                   "--slot", "열림" if n <= len(HUMANS) else "컴퓨터", "--force", "2" if n == 8 else "1")
+                   "--slot", "열림" if n <= len(HUMANS) else "중립" if n == 7 else "컴퓨터", "--force", "2" if n == 8 else "1")
         for n, key in ((1, "crew"), (2, "infected")):
             c.edit("force", "set", c.path, str(n), "--name", plain(t[key]), "--allied-victory", "off",
-                   "--shared-vision", "off", "--random-allies", "off", "--randomize-start", "off")
+                   "--shared-vision", "off", "--randomize-start", "off",
+                   "--random-allies", "on" if n == 1 else "off")     # 이름과 달리 "같은 세력은 동맹으로 시작" 이다
 
     def abilities(self):
         c, D = self.c, self.D
@@ -1214,6 +1218,10 @@ class Builder:
         same = lambda where, want, got: want == got or bad.append(("저장", where, f"설계는 {want} 인데 맵에는 {got} 입니다."))
         same("size", tuple(D.size), struct.unpack_from("<HH", part[b"DIM "]))
         ids = {v["name"]: int(k) for k, v in json.loads(self.c.run("unit-stats", self.c.install, "--json")).items()}
+        # 첫 순간부터 싸우지 않는지. 트리거로 맺는 동맹은 유닛이 이미 때리기 시작한 뒤라 늦다
+        same("P7 자리(중립 7)", 7, part[b"OWNR"][6])
+        same("세력 1 이 동맹으로 시작", 2, part[b"FORC"][16] & 2)
+        same("P1~P7 의 세력", {0}, set(part[b"FORC"][:7]))
         x = part[b"UNIx"]
         for where, spec in [("runner", D.runner), *[(f"forms[{i}]", f) for i, f in enumerate(D.forms)],
                             *[(f"blockers[{i}]", b) for i, b in enumerate(D.blockers)]]:
