@@ -24,6 +24,9 @@ import scmap         # noqa: E402
 import ground        # noqa: E402
 from plan import RecipeError   # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 PEOPLE = range(1, 7)
 FOE, LIFE, NEUTRAL = "Player 8", "Player 7", "Player 12"
 ME = '"Current Player"'
@@ -494,6 +497,7 @@ def build(design, out, extra=(), judge=True, keep=False):
         cli.run("roundtrip", chk, work)
         cli.apply_triggers(texts[0])
         cli.apply_briefing(texts[1])
+        fix_names.apply(work)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         read_back(work, maker, faults)
         if faults:
             if keep:

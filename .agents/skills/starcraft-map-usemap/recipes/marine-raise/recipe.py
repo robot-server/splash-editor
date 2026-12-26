@@ -26,6 +26,9 @@ import form      # noqa: E402
 import scmap     # noqa: E402
 import terrain   # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 FOE, NEUTRAL = 8, 12
 CYCLE = 1.26                      # 하이퍼 트리거 없이 트리거가 한 바퀴 도는 초
 FRAMES = 1000 / 42                # 1초의 프레임 수(Fastest)
@@ -881,6 +884,7 @@ def furnish(plan, path):
         cli.run("roundtrip", chk, path)
         cli.apply_triggers(plan.triggers())
         cli.apply_briefing(plan.briefing())
+        fix_names.apply(path)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
     finally:
         if os.path.exists(chk):
             os.unlink(chk)

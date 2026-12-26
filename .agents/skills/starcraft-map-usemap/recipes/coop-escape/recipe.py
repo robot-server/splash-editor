@@ -35,6 +35,9 @@ import terrain  # noqa: E402
 from missions import SPEC, placed  # noqa: E402
 from scmap import CliError  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 STATS = form.STATS
 # 바닥 표시. 이름은 종류마다 하나라 쓰임마다 다른 종류를 쓴다.
 PADS = {"shield": "Terran Beacon", "heal": "Protoss Beacon", "signal": "Zerg Beacon", "well": "Protoss Flag Beacon"}
@@ -569,6 +572,7 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
         scmap.reveal_for_all(cli, n, spacing=16)
         cli.apply_triggers(logic)
         cli.apply_briefing(briefing(d, say))
+        fix_names.apply(draft)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         if not cli.roundtrip():
             raise CliError("다시 저장했더니 CHK 가 달라졌습니다")
         wrong = reread(cli, d, stats, where, fixed)

@@ -4,11 +4,15 @@ from __future__ import annotations
 import os
 import re
 import struct
+import sys
 
 import balance
 import core
 import land
 from design import FPS, CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
 
 
 def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, quiet=False, keep=False):
@@ -45,6 +49,7 @@ def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, qui
                                                portraits=[(next(iter(des.shop.values()))["unit"], 0)]))
         cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
         tables(des, cli)
+        fix_names.apply(cli.path)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         if not cli.roundtrip():
             raise CliError("저장본을 다시 열어 저장하니 달라졌습니다. 맵을 내보내지 않습니다")
         if bad := compare(des, cli, text):

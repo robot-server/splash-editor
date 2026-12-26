@@ -33,6 +33,9 @@ from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, SLOTS, Problems, Refused, 
                     upgrades, values, yard_items)
 from scmap import CliError  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 NEUTRAL = "Player 12"        # 판 전체의 값을 적는 곳
 ME = "Current Player"
 CYCLE = 2 / 23.81            # 하이퍼 트리거가 있을 때 트리거 한 바퀴의 초
@@ -903,6 +906,7 @@ def build(out: str, design: dict, stats: dict, extra: dict | None = None, extra_
             body += scmap.TRIGGER_SEP + extra_triggers.strip()
         cli.apply_triggers(body)
         cli.apply_briefing(briefing(design))
+        fix_names.apply(tmp)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         wrong = check_saved(cli, design, stats, ids, looks)
         if wrong:
             raise Refused(wrong)

@@ -26,6 +26,9 @@ from design import KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json  
 from simulate import Ground                                 # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 FRAMES = 23.81
 
 
@@ -247,6 +250,7 @@ def build(d, out, check=True, tell=print, draft=False):
         t = Triggers(d)
         cli.apply_triggers(t.text())
         cli.apply_briefing(t.briefing())
+        fix_names.apply(work)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         cli.run("chk", work, chk)
         read_back(d, chk)
         read_clock(d, cli.trigger_text())

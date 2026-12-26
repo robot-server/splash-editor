@@ -26,6 +26,9 @@ import field     # noqa: E402
 import form      # noqa: E402
 from form import TILESETS     # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 FRAMES = 1000 / 42            # Fastest 1초의 프레임 수
 CYCLE = 2 / FRAMES            # 하이퍼 트리거를 깔았을 때 트리거가 한 바퀴 도는 초
 MASTER = "Player 8"           # 난이도 시계와 하이퍼 트리거. 네 번째 레인의 적도 맡는다
@@ -973,6 +976,7 @@ def build(d, out, check=True):
             cli.edit("unitdef", "set", work, name, "--name", shown)
         cli.apply_triggers(d.triggers())
         cli.apply_briefing(d.briefing())
+        fix_names.apply(work)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         wrong = compare(d, saved(cli, work))
         if wrong:
             raise RecipeError(groups={"저장된 맵": wrong})

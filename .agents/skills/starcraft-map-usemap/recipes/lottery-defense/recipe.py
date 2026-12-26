@@ -21,6 +21,9 @@ import land
 import rules
 from design import CliError, scmap
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import fix_names     # noqa: E402
+
 NEUTRAL = 12
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}                       # 구역마다 들어 있는 무기 수
 
@@ -301,6 +304,7 @@ def make(c, out, extra=((), None)):
     tmp = out + ".part.scx"
     try:
         cli = build(c, tmp, extra)
+        fix_names.apply(tmp)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         if not cli.roundtrip():
             raise CliError("다시 열어 저장한 CHK 가 달라졌습니다")
         wrong = list(verify(cli, c, extra))
