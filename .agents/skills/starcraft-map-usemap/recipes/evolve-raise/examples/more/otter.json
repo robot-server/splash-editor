@@ -1,0 +1,12 @@
+{
+  "lines+": [
+    {"stages": [
+      {"id": "snail", "unit": "Terran Ghost", "hp": 42, "armor": 0, "damage": 12, "bonus": 1, "food": 3},
+      {"id": "mole", "unit": "Gui Montag (Firebat)", "hp": 130, "armor": 1, "damage": 9, "bonus": 1, "food": 8},
+      {"id": "otter", "unit": "Sarah Kerrigan (Ghost)", "hp": 320, "armor": 3, "damage": 90, "bonus": 7, "food": 18}],
+     "fuse": {"id": "otterking", "unit": "Samir Duran (Ghost)", "hp": 720, "armor": 5, "damage": 210, "bonus": 16,
+              "food": 40, "needs": [2, 1, 1]}}
+  ],
+  "wild+": [{"form": "snail", "zone": "south", "count": [2, 3, 3, 4], "every": 9, "yields": true}],
+  "theme": {"names": {"snail": "달팽이", "mole": "두더지", "otter": "수달", "otterking": "수달 대장"}}
+}

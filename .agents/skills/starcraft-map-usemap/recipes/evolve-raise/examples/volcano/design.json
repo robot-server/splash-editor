@@ -1,0 +1,326 @@
+{
+  "concept": "골짜기 바닥의 불씨만 한 것이 산등성이를 넘어 화산 꼭대기까지 올라가며 커지고, 분화구 주인을 잡는다",
+  "terrain": "land.py",
+  "seats": 6,
+  "zones": [
+    {
+      "id": "ashvale",
+      "box": [4, 63, 34, 34],
+      "line": 1,
+      "births": [[14, 74], [28, 76], [13, 86], [27, 87]],
+      "dens": [[20, 72], [22, 89]]
+    },
+    {
+      "id": "midvale",
+      "box": [47, 66, 33, 30],
+      "line": 2,
+      "births": [[55, 78], [72, 78], [56, 87], [71, 87]],
+      "dens": [[62, 74], [63, 90]]
+    },
+    {
+      "id": "smokevale",
+      "box": [88, 63, 36, 34],
+      "line": 3,
+      "births": [[98, 75], [115, 83], [99, 86], [111, 88]],
+      "dens": [[107, 70], [105, 90]]
+    },
+    {"id": "ridge", "box": [5, 36, 118, 24], "dens": [[17, 48], [112, 47]]},
+    {"id": "peak", "box": [5, 3, 70, 28], "dens": [[12, 16], [66, 15]]}
+  ],
+  "cell": {
+    "hp": 12,
+    "armor": 4,
+    "damage": 6,
+    "bonus": 1,
+    "start_food": 4,
+    "clone_food": 4,
+    "clone_seconds": 12,
+    "clones": 5
+  },
+  "plankton": {
+    "unit": "Ragnasaur (Ash World)",
+    "hp": 14,
+    "food": 1,
+    "count": [22, 28, 34, 40, 46, 52],
+    "every": 2,
+    "spots": [
+      [11, 79],
+      [25, 82],
+      [31, 79],
+      [18, 76],
+      [52, 82],
+      [66, 77],
+      [60, 87],
+      [74, 83],
+      [94, 81],
+      [104, 82],
+      [113, 71],
+      [118, 79],
+      [28, 46],
+      [48, 48],
+      [74, 48],
+      [95, 47]
+    ]
+  },
+  "lines": [
+    {
+      "stages": [
+        {
+          "id": "gecko",
+          "unit": "Devouring One (Zergling)",
+          "hp": 41,
+          "armor": 0,
+          "damage": 3,
+          "bonus": 1,
+          "food": 3
+        },
+        {
+          "id": "boar",
+          "unit": "Torrasque (Ultralisk)",
+          "hp": 176,
+          "armor": 1,
+          "damage": 19,
+          "bonus": 1,
+          "food": 12
+        }
+      ],
+      "fuse": {
+        "id": "flamelord",
+        "unit": "Infested Kerrigan (Infested Terran)",
+        "hp": 704,
+        "armor": 5,
+        "damage": 87,
+        "bonus": 7,
+        "food": 40,
+        "needs": [2, 2]
+      }
+    },
+    {
+      "stages": [
+        {"id": "beetle", "unit": "Protoss Zealot", "hp": 40, "armor": 0, "damage": 4, "bonus": 1, "food": 3},
+        {
+          "id": "scorpion",
+          "unit": "Protoss Dragoon",
+          "hp": 176,
+          "armor": 1,
+          "damage": 42,
+          "bonus": 3,
+          "food": 12
+        }
+      ],
+      "fuse": {
+        "id": "stormscorpion",
+        "unit": "Fenix (Dragoon)",
+        "hp": 704,
+        "armor": 5,
+        "damage": 128,
+        "bonus": 10,
+        "food": 40,
+        "needs": [2, 2]
+      }
+    },
+    {
+      "stages": [
+        {"id": "firefly", "unit": "Terran Firebat", "hp": 45, "armor": 0, "damage": 3, "bonus": 1, "food": 3},
+        {
+          "id": "lynx",
+          "unit": "Jim Raynor (Marine)",
+          "hp": 192,
+          "armor": 1,
+          "damage": 22,
+          "bonus": 2,
+          "food": 12
+        }
+      ],
+      "fuse": {
+        "id": "lynxking",
+        "unit": "Alexei Stukov (Ghost)",
+        "hp": 768,
+        "armor": 5,
+        "damage": 244,
+        "bonus": 19,
+        "food": 40,
+        "needs": [2, 2]
+      }
+    },
+    {
+      "stages": [
+        {"id": "emberling", "unit": "Fenix (Zealot)", "hp": 40, "armor": 0, "damage": 4, "bonus": 1, "food": 3},
+        {"id": "ember", "unit": "Protoss Archon", "hp": 160, "armor": 1, "damage": 20, "bonus": 2, "food": 12}
+      ],
+      "fuse": {
+        "id": "bigember",
+        "unit": "Tassadar/Zeratul (Archon)",
+        "hp": 640,
+        "armor": 5,
+        "damage": 84,
+        "bonus": 6,
+        "food": 40,
+        "needs": [1, 3]
+      }
+    },
+    {
+      "stages": [
+        {"id": "ostrich", "unit": "Terran Vulture", "hp": 50, "armor": 0, "damage": 18, "bonus": 1, "food": 3},
+        {"id": "strider", "unit": "Terran Goliath", "hp": 200, "armor": 1, "damage": 34, "bonus": 3, "food": 12}
+      ],
+      "fuse": {
+        "id": "striderking",
+        "unit": "Alan Schezar (Goliath)",
+        "hp": 800,
+        "armor": 5,
+        "damage": 159,
+        "bonus": 12,
+        "food": 40,
+        "needs": [2, 2]
+      }
+    }
+  ],
+  "prices": {
+    "evolve": [32],
+    "breed": 8,
+    "fuse": 120,
+    "revive": 8,
+    "upgrade": 3,
+    "upgrade_step": 2,
+    "upgrade_levels": 15
+  },
+  "wild": [
+    {"form": "gecko", "zone": "ashvale", "count": [4, 5, 6, 7, 8, 9], "every": 7, "yields": true},
+    {"form": "beetle", "zone": "midvale", "count": [4, 5, 6, 7, 8, 9], "every": 7, "yields": true},
+    {"form": "firefly", "zone": "smokevale", "count": [4, 5, 6, 7, 8, 9], "every": 7, "yields": true},
+    {"form": "emberling", "zone": "ridge", "count": [3, 4, 4, 5, 6, 6], "every": 9, "yields": true},
+    {"form": "ostrich", "zone": "ridge", "count": [3, 4, 4, 5, 6, 6], "every": 9, "yields": true},
+    {"form": "gecko", "zone": "ridge", "count": [3, 4, 5, 5, 6, 7], "every": 9, "yields": true},
+    {"form": "beetle", "zone": "ridge", "count": [3, 4, 5, 5, 6, 7], "every": 9, "yields": true},
+    {"form": "strider", "zone": "ashvale", "count": [1, 1, 1, 2, 2, 2], "every": 25},
+    {"form": "boar", "zone": "midvale", "count": [1, 1, 1, 2, 2, 2], "every": 40},
+    {"form": "scorpion", "zone": "smokevale", "count": [1, 1, 1, 2, 2, 2], "every": 25},
+    {"form": "lynx", "zone": "ridge", "count": [1, 3, 3, 4, 4, 5], "every": 20},
+    {"form": "scorpion", "zone": "ridge", "count": [1, 2, 3, 3, 4, 4], "every": 22, "from": {"stage": 2}},
+    {"form": "ember", "zone": "peak", "count": [3, 4, 5, 6, 7, 8], "every": 16},
+    {"form": "boar", "zone": "peak", "count": [2, 3, 3, 4, 5, 5], "every": 18},
+    {"form": "strider", "zone": "peak", "count": [2, 3, 3, 4, 5, 5], "every": 18},
+    {
+      "form": "stormscorpion",
+      "zone": "peak",
+      "count": [1, 1, 2, 2, 3, 3],
+      "every": 60,
+      "from": {"stage": 2},
+      "say": "hot"
+    },
+    {
+      "form": "flamelord",
+      "zone": "ridge",
+      "count": [1, 1, 2, 2, 2, 3],
+      "every": 90,
+      "from": {"seconds": 960},
+      "say": "down"
+    }
+  ],
+  "boss": {
+    "unit": "Zerg Ultralisk",
+    "hp": 16000,
+    "armor": 42,
+    "damage": 95,
+    "at": [108, 14],
+    "percent": [20, 42, 58, 72, 86, 100],
+    "guards": {
+      "unit": "Hunter Killer (Hydralisk)",
+      "hp": 320,
+      "armor": 4,
+      "damage": 26,
+      "at": [[104, 19], [111, 19], [113, 13]]
+    }
+  },
+  "gate": {"in": [62, 17], "arrive": [95, 18], "out": [97, 13], "back": [57, 24]},
+  "spring": [66, 49],
+  "backstage": {
+    "labs": [[3, 106], [22, 106], [41, 106], [3, 116], [22, 116], [41, 116]],
+    "start": [90, 116],
+    "nest": [121, 115],
+    "choices": [[76, 112], [82, 112], [88, 112]],
+    "messengers": [[74, 119], [78, 119], [82, 119], [86, 119], [90, 120], [94, 120]],
+    "revives": [[102, 111], [108, 111], [114, 111], [102, 118], [108, 118], [114, 118]]
+  },
+  "theme": {
+    "title": "불씨에서 화산까지",
+    "description": "작은 불씨 하나로 시작합니다. 잡아먹은 동물로 진화하면서\n산꼭대기까지 올라가 분화구 주인을 잡으세요. (1~6인 협동)",
+    "forces": {"people": "불씨들", "wild": "화산 동물"},
+    "names": {
+      "cell": "불씨",
+      "splitting": "나뉘는 불씨",
+      "split": "불씨 둘",
+      "plankton": "재두더지",
+      "messenger": "길잡이",
+      "boss": "분화구 주인",
+      "guard": "용암 뱀",
+      "nest": "연기",
+      "hive": "보금자리",
+      "sign": "문양",
+      "well": "온천",
+      "evolve1": "다 큰 동물로 진화",
+      "breed": "새끼 하나 더",
+      "fuse": "모여서 전설 되기",
+      "gecko": "도마뱀붙이",
+      "boar": "용암 멧돼지",
+      "flamelord": "불꽃 여왕",
+      "beetle": "딱정벌레",
+      "scorpion": "전갈",
+      "stormscorpion": "폭풍 전갈",
+      "firefly": "불나방",
+      "lynx": "스라소니",
+      "lynxking": "은빛 스라소니",
+      "emberling": "꼬마 도깨비",
+      "ember": "도깨비불",
+      "bigember": "푸른 도깨비불",
+      "ostrich": "타조",
+      "strider": "두발 사냥꾼",
+      "striderking": "두발 대장"
+    },
+    "zone_names": {
+      "ashvale": "왼쪽 잿빛 골짜기",
+      "midvale": "가운데 골짜기",
+      "smokevale": "오른쪽 연기 골짜기",
+      "ridge": "산등성이",
+      "peak": "꼭대기"
+    },
+    "events": {
+      "hot": "\u0007꼭대기에 {stormscorpion|이} 나왔습니다!\u0002 혼자 올라가지 말고 여럿이 같이 가세요.",
+      "down": "\u0007{flamelord|이} 산등성이까지 내려왔습니다!\u0002 샘에 갈 때 조심하세요. 이제 주인을 잡으러 갈 때입니다."
+    },
+    "choose": "\u0004어느 골짜기에서 시작할까요?\u0002 {messenger|를} {sign} 위에 세우세요.\n왼쪽부터 {zones}. 1분이 지나면 첫 번째로 갑니다.",
+    "picked": "\u0004{zone}에서 시작합니다.\u0002 다른 동물을 못 잡으면 {line|이} 됩니다.",
+    "how_eat": "\u0011{plankton|를} 때려잡으세요.\u0002 한 마리에 먹이(미네랄)가 1입니다.\n조금 센 동물은 먹이를 훨씬 많이 줍니다.",
+    "how_clone": "\u0011먹이 {clone|가} 모이면 {cell|를} 누르고 러커 버튼을 누르세요.\u0002\n둘로 나뉩니다. 나뉘는 동안은 꼼짝 못 하니 구석에서 하세요.",
+    "danger": "\u0007골짜기마다 다 큰 동물이 한 마리씩 돌아다닙니다.\u0002 지금은 절대 못 이깁니다. 보이면 반대쪽으로 뛰세요.",
+    "how_line": "\u0011{clones}번 나뉘면 마지막에 잡은 동물로 진화합니다.\u0002\n{emberling|와} {ostrich|는} 산등성이에만 삽니다. 위험하지만 가 볼 만합니다.",
+    "last_meal": "\u0004먹이 +{food}.\u0002 이대로 진화하면 {name|이} 됩니다.",
+    "evolved_first": "\u0004{name|이} 됐습니다!\u0002 {cell} 시절은 끝났습니다. 새 {hive|가} 생겼습니다.",
+    "how_buttons": "\u0011{hive|를} 눌러 보세요.\u0002 {b_breed} (먹이 {breed})\n{b_evolve} (먹이 {evolve}), {b_fuse} (먹이 {fuse})\n옆 건물에서 공격력과 방어력도 올릴 수 있습니다.",
+    "boss_hint": "\u0004꼭대기 오른쪽 {sign|로} 들어가면 분화구입니다.\u0002 {boss|을} 잡으면 이깁니다.\n가죽이 두꺼워서 새끼들로는 상처도 못 냅니다. 전설을 만들어서 가세요.",
+    "evolved": "\u0004다 자라서 {name|이} 됐습니다!\u0002",
+    "bred": "{name} 한 마리가 늘었습니다.",
+    "fused": "\u0004전설의 {name|이} 태어났습니다!\u0002 분화구에 가 볼 만합니다.",
+    "no_evolve": "지금은 자랄 새끼가 없습니다. 먹이는 그대로 돌려받았습니다.",
+    "no_fuse": "아직 모자랍니다. {needs|가} 있어야 합니다. 먹이는 돌려받았습니다.",
+    "need_item": "{name} {count}마리",
+    "need_join": "와 ",
+    "gate_in": "\u0007분화구입니다.\u0002 {guard|이} 셋이나 지킵니다. 힘들면 왼쪽 위 {sign|로} 빠져나가세요.",
+    "gate_out": "꼭대기로 돌아왔습니다. 많이 다쳤으면 산등성이 가운데 온천으로 내려가세요.",
+    "spring": "\u0007온천입니다.\u0002 깃발 곁에 잠깐 서 있으면 다친 데가 다 낫습니다.",
+    "dead": "\u0007가진 동물이 다 죽었습니다.\u0002 같이 하는 사람이 먹이 {revive|로} 살려 줄 수 있습니다.",
+    "dead_ask": "\u0007{seat}번이 전멸했습니다.\u0002 {messenger|를} {seat}번째 부활 {sign}에 세우면 먹이 {revive|를} 내고 살립니다.",
+    "revived": "\u0004다시 불이 붙었습니다!\u0002 이번엔 조심하세요.",
+    "lost": "\u0007남은 동물이 하나도 없습니다.\u0002 골짜기에서 새끼를 더 모은 다음에 올라가 보세요.",
+    "win": "\u0004{boss|을} 잡았습니다!\u0002 이 화산은 이제 우리 것입니다.",
+    "objectives": "꼭대기 옆 분화구의 {boss|을} 잡으면 승리, 전부 죽으면 패배입니다.\n{cell|를} 누르고 러커 버튼: 둘로 나뉨 (먹이 {clone})\n{clones}번 나뉘면 마지막에 잡은 동물이 됨\n스타게이트: 새끼, 진화, 전설",
+    "board": "잡아먹은 먹이",
+    "briefing": [
+      "골짜기 바닥에서 {cell} 하나로 시작합니다.",
+      "작은 것부터 잡아먹고 {clones}번 나뉘면 마지막에 잡은 동물로 진화합니다.",
+      "위로 갈수록 먹이가 많지만 그만큼 위험합니다. 언제 올라갈지 잘 보세요.",
+      "다 큰 동물을 모으면 전설이 됩니다. 전설을 데리고 분화구로 가세요."
+    ]
+  }
+}
