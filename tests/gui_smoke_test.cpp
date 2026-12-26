@@ -15,6 +15,7 @@
 #include "io/map_archive.h"
 #include "ui/main_window.h"
 #include "ui/map_view.h"
+#include "ui/string_editor.h"
 #include "test_support.h"
 
 #include <QApplication>
@@ -22,6 +23,13 @@
 #include <QAction>
 #include <QSettings>
 #include <QPointer>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTextCursor>
+#include <QTextEdit>
+#include <QToolButton>
 #include <QTimer>
 
 #include <cstdlib>
@@ -60,6 +68,135 @@ fs::path newMapPath()
     return workDir() / "smoke.scm";
 }
 
+/// 제어 문자를 <07> 처럼 드러낸다. 실패했을 때 무엇이 달라졌는지 보려는 것이다.
+std::string shown(const std::string & text)
+{
+    static const char * hex = "0123456789ABCDEF";
+    std::string out;
+    for (const char c : text)
+    {
+        const auto value = static_cast<unsigned char>(c);
+        if (value < 0x20)
+            out += std::string("<") + hex[value >> 4] + hex[value & 15] + ">";
+        else
+            out += c;
+    }
+    return out;
+}
+
+std::string stringOf(const chk::MapDocument & document, std::size_t id)
+{
+    for (const auto & entry : document.strings())
+        if (entry.id == id)
+            return entry.text;
+    return {};
+}
+
+/// 문자열 편집기를 열어 id 번 문자열을 고르고, edit 로 만진 뒤 적용한다.
+template <typename Edit>
+std::string editString(chk::MapDocument & document, std::size_t id, int tab, Edit edit)
+{
+    ui::StringEditor editor(document);
+    auto * list = editor.findChild<QTableWidget *>();
+    for (int row = 0; row < list->rowCount(); ++row)
+        if (list->item(row, 0)->text().toULongLong() == id)
+            list->setCurrentCell(row, 2);
+
+    auto * tabs = editor.findChild<QTabWidget *>();
+    tabs->setCurrentIndex(tab);
+    edit(*editor.findChild<QTextEdit *>());
+
+    for (auto * button : editor.findChildren<QPushButton *>())
+        if (button->text() == QStringLiteral("이 문자열에 적용"))
+            button->click();
+    return stringOf(document, id);
+}
+
+/// 글자를 고쳐도 손대지 않은 색 코드와 줄바꿈은 그대로여야 한다.
+void checkStringEditor(chk::MapDocument & document)
+{
+    const std::size_t id = document.strings().back().id;
+
+    for (const std::string text : {
+             "\x06" "빨강 " "\x02" "기본 " "\x0E" "파랑 " "\x05" "회색",
+             "\x02\x07" "졌습니다",
+             "\x03\x03" "겹침 " "\x03" "같은 색",
+             "\x13" "가운데 " "\x07" "초록 " "\x13" "또",
+             "\x07" "초록\n둘째 줄\n\x06" "셋째 줄",
+             "윈도우\r\n줄바꿈",
+             "\x07\n\x06\n" "빈 줄 앞의 색",
+             "\x08" "표에 " "\x1F" "드문 " "\x0C" "코드",
+             "\x01" "처음 " "\x07" "초록 " "\x01" "처음",
+             "<10> 글자로 적은 꺾쇠" })
+    {
+        for (const int tab : { 0, 1 })
+        {
+            SPLASH_CHECK(document.setString(id, text));
+            SPLASH_CHECK_EQ(shown(editString(document, id, tab, [](QTextEdit &) {})), shown(text));
+        }
+
+        // 끝에 한 글자를 보태면 그 글자만 늘어야 한다.
+        SPLASH_CHECK(document.setString(id, text));
+        SPLASH_CHECK_EQ(shown(editString(document, id, 0, [](QTextEdit & edit) {
+            QTextCursor cursor = edit.textCursor();
+            cursor.movePosition(QTextCursor::End);
+            cursor.insertText(QStringLiteral("X"));
+        })), shown(text + "X"));
+    }
+
+    // 가운데만 빨강으로 칠하면 그 뒤는 원래 색으로 돌아온다. 색 단추는
+    // 코드마다 하나라 색이 같은 0x02 와 0x1A 도 저마다 제 코드를 넣는다.
+    const auto paintMiddle = [&](const std::string & text, const char * tip) {
+        SPLASH_CHECK(document.setString(id, text));
+        ui::StringEditor editor(document);
+        auto * list = editor.findChild<QTableWidget *>();
+        for (int row = 0; row < list->rowCount(); ++row)
+            if (list->item(row, 0)->text().toULongLong() == id)
+                list->setCurrentCell(row, 2);
+        auto * edit = editor.findChild<QTextEdit *>();
+        QTextCursor cursor = edit->textCursor();
+        cursor.setPosition(1);
+        cursor.setPosition(2, QTextCursor::KeepAnchor);
+        edit->setTextCursor(cursor);
+        for (auto * button : editor.findChildren<QToolButton *>())
+            if (button->toolTip().contains(QString::fromUtf8(tip)))
+                button->click();
+        for (auto * button : editor.findChildren<QPushButton *>())
+            if (button->text() == QStringLiteral("이 문자열에 적용"))
+                button->click();
+        return shown(stringOf(document, id));
+    };
+    SPLASH_CHECK_EQ(paintMiddle("\x07" "가나다", "(0x06)"), shown("\x07" "가" "\x06" "나" "\x07" "다"));
+    SPLASH_CHECK_EQ(paintMiddle("가나다", "(0x1a)"), shown("가" "\x1A" "나" "\x01" "다"));
+
+    // 원본 탭에서 고친 것도 줄바꿈을 바꾸지 않는다.
+    SPLASH_CHECK(document.setString(id, "\x06" "첫 줄\n" "둘째"));
+    {
+        ui::StringEditor editor(document);
+        auto * list = editor.findChild<QTableWidget *>();
+        for (int row = 0; row < list->rowCount(); ++row)
+            if (list->item(row, 0)->text().toULongLong() == id)
+                list->setCurrentCell(row, 2);
+        editor.findChild<QTabWidget *>()->setCurrentIndex(1);
+        auto * raw = editor.findChild<QPlainTextEdit *>();
+        SPLASH_CHECK(raw != nullptr);
+        raw->setPlainText(QStringLiteral("<07>첫 줄\n둘째"));
+        for (auto * button : editor.findChildren<QPushButton *>())
+            if (button->text() == QStringLiteral("이 문자열에 적용"))
+                button->click();
+        SPLASH_CHECK_EQ(shown(stringOf(document, id)), shown("\x07" "첫 줄\n" "둘째"));
+    }
+
+    // 끝에 붙은 색 코드도 남는다.
+    SPLASH_CHECK(document.setString(id, "\x07" "초록" "\x02"));
+    SPLASH_CHECK_EQ(shown(editString(document, id, 0, [](QTextEdit & edit) {
+        QTextCursor cursor = edit.textCursor();
+        cursor.movePosition(QTextCursor::Start);
+        cursor.movePosition(QTextCursor::Right);
+        cursor.insertText(QStringLiteral("X"));
+    })), shown("\x07" "초X록" "\x02"));
+}
+
 } // namespace
 
 int main(int argc, char ** argv)
@@ -88,6 +225,9 @@ int main(int argc, char ** argv)
     if (haveAssets)
         view.setTileset(&graphics);
     view.show();
+
+    // --- 문자열 편집기 ---
+    checkStringEditor(document);
 
     // --- 도구 바꾸기 ---
     for (const auto tool : { ui::MapView::Tool::Select, ui::MapView::Tool::Terrain,
