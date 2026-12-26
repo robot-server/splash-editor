@@ -1,0 +1,7 @@
+{
+ "design": {
+  "yard": [{"unit": "Zerg Queen's Nest", "dx": 23, "dy": 0}],
+  "roster": {"queen": {"unit": "Zerg Queen", "hp": 500, "armor": 2, "price": 900, "time": 12, "caster": true}}
+ },
+ "text": {"units": {"Zerg Queen": "퀸"}}
+}
