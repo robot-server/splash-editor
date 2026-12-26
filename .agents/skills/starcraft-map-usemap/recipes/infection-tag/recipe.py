@@ -978,7 +978,12 @@ class Builder:
             c.edit("unitdef", "set", c.path, spec["unit"], "--default", "off", "--hp", str(spec["hp"]),
                    "--armor", str(spec.get("armor", 0)), "--name", plain(name), *cost, *base)
         for s in D.d.get("scenery", []):
-            c.edit("unitdef", "set", c.path, s["unit"], "--name", plain(s["name"]), *base)
+            # "기본값 사용" 을 켜 두면 게임이 이름까지 건너뛴다. 끄면 능력치도 맵의 것을 쓰므로 원래 값을 함께 적는다
+            row = self.stats[s["unit"]]
+            c.edit("unitdef", "set", c.path, s["unit"], "--default", "off", "--name", plain(s["name"]), "--hp", str(row["hp"]),
+                   "--shields", str(row["shields"]), "--armor", str(row["armor"]), "--build-time", str(row["build_time"]),
+                   "--minerals", str(row["minerals"]), "--gas", str(row["gas"]), *base)
+        # 모든 무기 피해를 원래 값으로 덮는다. 바꾼 피해는 이 뒤에 damage() 가 적는다
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
         for tech in range(44):
             c.edit("tech", "set", c.path, str(tech), "--uses-default", "none", "--available", "none", "--researched", "none")
@@ -1231,6 +1236,15 @@ class Builder:
             same(where + " 기본값", 0, x[u])
             if "damage" in spec:
                 same(where + ".damage", spec["damage"], struct.unpack_from("<H", x, 3648 + 2 * self.stats[spec["unit"]]["ground_weapon"])[0])
+        for i, s in enumerate(D.d.get("scenery", [])):
+            u, row = ids[s["unit"]], self.stats[s["unit"]]
+            same(f"scenery[{i}] 체력·방패·방어력", (row["hp"] * 256, row["shields"], row["armor"]),
+                 (struct.unpack_from("<I", x, 228 + 4 * u)[0], struct.unpack_from("<H", x, 228 + 912 + 2 * u)[0], x[228 + 912 + 456 + u]))
+        named, hidden = named_units(x)
+        kinds = {u: name for name, u in ids.items()}
+        bad += [("이름", kinds[u], "지은 이름이 게임에 안 나옵니다. unitdef set --default off 와 능력치를 함께 적으세요.") for u in sorted(hidden)]
+        for spec in [D.runner, *D.forms, *D.blockers, *D.d.get("scenery", [])]:
+            same(f"{spec['unit']} 에 지은 이름이 있다", True, ids[spec["unit"]] in named)
         got = collections.Counter()
         for k in range(0, len(part[b"UNIT"]), 36):
             px, py, kind = struct.unpack_from("<HHH", part[b"UNIT"], k + 4)
@@ -1253,6 +1267,12 @@ class Builder:
                     if t not in clocks:
                         bad.append(("시계", "저장한 트리거", f"글에는 {shown(t)} 인데 시계는 {', '.join(map(shown, sorted(clocks)))} 입니다: {line[:80]}"))
         return bad
+
+
+def named_units(x):
+    """UNIx 에서 이름을 지은 유닛 번호와, 그 가운데 "기본값 사용" 이 켜져 게임에 원래 이름이 나오는 번호."""
+    named = {u for u in range(228) if struct.unpack_from("<H", x, 228 * 14 + 2 * u)[0]}
+    return named, {u for u in named if x[u]}
 
 
 # ------------------------------------------------------------------ 옵션

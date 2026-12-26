@@ -17,6 +17,7 @@ import math
 import os
 import random
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -564,6 +565,15 @@ class Refuse(unittest.TestCase):
         got = self.told(change)
         self.assertIn(where, [w for _k, w, _m in got], recipe.grouped(got))
 
+    def test_hidden_names(self):
+        """이름을 적고 "기본값 사용" 을 켜 둔 유닛을 찾아낸다. 이름이 없는 유닛은 켜져 있어도 된다."""
+        x = bytearray(4168)
+        x[:228] = b"\1" * 228
+        for unit in (0, 109, 227):
+            struct.pack_into("<H", x, 228 * 14 + 2 * unit, 5)
+        x[0] = 0
+        self.assertEqual(recipe.named_units(x), ({0, 109, 227}, {109, 227}))
+
     def test_shape(self):
         self.assertTold("numbers.survive", lambda d: d["numbers"].pop("survive"))
         self.assertTold("numbers.surviv", lambda d: d["numbers"].update(surviv="7:30"))
@@ -691,6 +701,10 @@ class Maps(unittest.TestCase):
         slots, forces = self.cli("player", "list", self.out), self.cli("force", "list", self.out)
         self.assertRegex(slots, r"P 7 .*중립 +세력 1")
         self.assertRegex(forces, r"세력 1 .*무작위 동맹")
+        # 지은 이름이 게임에 나온다. "기본값 사용" 이 켜져 있으면 에디터에만 보인다
+        for row in [data["runner"], *data["forms"], *data["scenery"]]:
+            self.assertRegex(self.cli("unitdef", "get", self.out, row["unit"]), r"기본값 *: 아니오", row["unit"])
+        self.assertRegex(self.cli("unitdef", "get", self.out, "Terran Supply Depot"), r"체력 *: 500 ")   # 원래 능력치 그대로
 
     def test_added_trigger_with_wrong_clock_is_refused(self):
         with open(os.path.join(EXTRAS, "last-minute-ping.txt"), encoding="utf-8") as f:
