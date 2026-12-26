@@ -1,0 +1,269 @@
+{
+  "concept": "폭탄은 쉬지 않고 터지는데, 모두 죽기 전에 다음 비콘까지는 가야 한다.",
+  "dilemmas": [
+    "지금 들어갈까, 순서를 한 번 더 볼까. 덜 보고 가면 그대로 죽는다.",
+    "한 번에 뚫을까, 주머니에서 한 번 쉴까.",
+    "내가 먼저 갈까, 남을 먼저 보낼까. 먼저 간 사람이 닿으면 폭탄이 꺼지지만, 죽으면 비콘까지 구경이다."
+  ],
+  "void": "Tar",
+  "floor": {
+    "pad": "Sand Dunes",
+    "bomb": "Dried Mud"
+  },
+  "units": {
+    "runner": "Zerg Zergling",
+    "spark": "Zerg Scourge",
+    "wall": "Terran Firebat",
+    "last": "Protoss Zealot",
+    "beacon": "Terran Beacon",
+    "goal": "Zerg Beacon"
+  },
+  "players": 6,
+  "lives": [
+    4,
+    2,
+    1,
+    0,
+    0,
+    0
+  ],
+  "beacons": {
+    "E": 1,
+    "I": 1,
+    "M": 2,
+    "P": 2
+  },
+  "text": {
+    "title": "폭탄피하기",
+    "description": "폭탄을 피해 가운데까지 가세요.\n한 명만 도착해도 다 같이 이깁니다.",
+    "force_players": "플레이어",
+    "force_bombs": "폭탄",
+    "runner_name": "",
+    "welcome": "{title}\n어두운 길에서만 폭탄이 터집니다. 모래 바닥은 안전합니다.\n비콘에 닿으면 죽은 사람도 모두 되살아납니다.",
+    "objectives": "폭탄을 피해 가운데까지 가세요.\n비콘에 닿으면 죽은 사람도 모두 되살아납니다.\n미네랄 = 남은 목숨, 가스 = 지금 스테이지",
+    "lives": "사람이 적어서 목숨을 {lives}개 더 받았습니다.",
+    "stage": "{n}스테이지: {name}",
+    "checkpoint": "비콘 도착! 모두 {bodies}마리로 다시 시작합니다.",
+    "respawn": "목숨 1개를 썼습니다. 다시 가세요!",
+    "out": "죽었습니다. 누가 비콘에 닿으면 되살아납니다.",
+    "win": "도착! 모두 이겼습니다!",
+    "lose": "모두 죽었습니다. 졌습니다.",
+    "briefing": [
+      "폭탄을 피해 가운데까지 가세요.",
+      "폭탄은 늘 같은 순서로 터집니다. 보고 외운 다음 건너세요.",
+      "죽으면 누가 다음 비콘에 닿을 때까지 기다립니다.",
+      "모두 죽으면 집니다. 한 명만 도착해도 다 같이 이깁니다."
+    ]
+  },
+  "tileset": "desert",
+  "scenery": {
+    "a": "Dirt",
+    "b": "High Dirt",
+    "c": "Sand Dunes"
+  },
+  "map": [
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                 EEEEEEEE       ",
+    "                                     DDDDDD221122EEEEEEEE       ",
+    "               BBBBBB     CCCCCC    3DDDDDD 1  2 EEEEEEEE       ",
+    "   AAAAAA 1    BBBBBB12121CCCCCC12312DDDDDD 1221 EEEEEEEE       ",
+    "   AAAAAA221122BBBBBB 1 1 CCCCCC    1DDDDDD        1            ",
+    "   AAAAAA1   1 BBBBBB     CCCCCC                   1221         ",
+    "   AAAAAA                                             1       a ",
+    "                                                  FFFFFF     aaa",
+    "                                                  FFFFFF    aaaa",
+    "                                                  FFFFFF    aaaa",
+    "                     aaaaaaaaaaaaaaaaaaaaaaa      FFFFFF    aaaa",
+    "             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa      211      aaaa",
+    "            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa       2 1      aaaa",
+    "             aaaaaaaaaaaaaaaaaaaaaaaaaaaa          122      aaaa",
+    "                aaaaaa                               2      aaaa",
+    "                                                     1     aaaaa",
+    "                                                     1     aaaaa",
+    "                                                     2     aaaaa",
+    "                          SSSSSSSS               GGGGGG    aaaaa",
+    "                          SSSSSSSS               GGGGGG    aaaaa",
+    "  QQQQQQ  112 RRRRRR   312SSSSSSSS               GGGGGG    aaaaa",
+    "  QQQQQQ2 2 2 RRRRRR2  2  SSSSSSSS               GGGGGG    aaaaa",
+    "  QQQQQQ112 11RRRRRR1231  SSSSSSSS                 31      aaaaa",
+    "  QQQQQQ  1   RRRRRR2     SSSSSSSS                 3       aaaaa",
+    "      1                   SSSSSSSS                 2       aaaaa",
+    "    233                                            2       aaaaa",
+    "    2                                             21      aaaaaa",
+    "    12                                             1      aaaaaa",
+    "   21                                           HHHHHH    aaaaaa",
+    "  PPPPPP                                        HHHHHH    aaaaaa",
+    "  PPPPPP               aaaa                     HHHHHH    aaaaaa",
+    "  PPPPPP             aaaaaaaaaaaaaa             HHHHHH    aaaaaa",
+    "  PPPPPP            aaaaaaaaaaaaaaaa             1  2     aaaaaa",
+    "   12              aaaaaaaaaaaaaaaaaa            2312     aaaaaa",
+    "    1             aaaaaaaaabbaaaaaaaa           13        aaaaaa",
+    "    2121          aaaaaaaabbbbbbbaaaaaa          1        aaaaaa",
+    "    1  1          aaaaaabbbbbbbbbaaaaaaa         2       aaaaaaa",
+    "    2              aaaabbbbbbbbbbbaaaaaa       IIIIII    aaaaaaa",
+    "   OOOOOO          aaaabbbbbbbbbbaaaaaa        IIIIII     aaaaaa",
+    "   OOOOOO          aaaaaabbbbbbbbaaaaaa        IIIIII     aaaaaa",
+    "   OOOOOO          aaaaaaaaaaaaaaaaaaa         IIIIII     aaaaaa",
+    "   OOOOOO           aaaaaaaaaaaaaaaaa             1       aaaaaa",
+    "       3              aaaaaaaaaaaaaa              1        aaaaa",
+    "       2                                          2        aaaaa",
+    "    1322                                          2        aaaaa",
+    "     2 1                                       22112       aaaaa",
+    "     2112                                         1        aaaaa",
+    "    NNNNNN  1  MMMMMM 211LLLLLL32  KKKKKK  211JJJJJJ        aaaa",
+    "    NNNNNN  21 MMMMMM 2  LLLLLL 1  KKKKKK 12  JJJJJJ        aaaa",
+    "    NNNNNN1 1  MMMMMM112 LLLLLL 321KKKKKK  1  JJJJJJ        aaaa",
+    "    NNNNNN21212MMMMMM 2  LLLLLL  1 KKKKKK2212 JJJJJJ         aaa",
+    "                                                              aa",
+    "                                                                ",
+    "                                                                ",
+    "                                                            c   ",
+    "         aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ccc ",
+    "     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cccc",
+    "   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccccccccccc",
+    "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccc",
+    "   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccc",
+    "     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccccccccc"
+  ],
+  "stages": [
+    {
+      "name": "두 칸 가고 멈추기",
+      "steps": [
+        "wall 1 670",
+        "spark 2 670"
+      ]
+    },
+    {
+      "name": "한 칸씩 박자 맞추기",
+      "steps": [
+        "wall 1 590",
+        "wall 2 590"
+      ]
+    },
+    {
+      "name": "불 뒤를 따라가기",
+      "steps": [
+        "spark 1 420",
+        "spark 2 420",
+        "spark 3 420"
+      ]
+    },
+    {
+      "name": "돌아갈까 곧장 갈까",
+      "steps": [
+        "spark 1 590",
+        "wall 2 590"
+      ]
+    },
+    {
+      "name": "꺾인 데서 멈추기",
+      "steps": [
+        "wall 1 590",
+        "wall 2 590"
+      ]
+    },
+    {
+      "name": "옆으로 도는 샛길",
+      "steps": [
+        "last 1 590",
+        "spark 2 590"
+      ]
+    },
+    {
+      "name": "거꾸로 오는 불",
+      "steps": [
+        "spark 1 590",
+        "spark 2 590",
+        "spark 1 590",
+        "spark 3 590"
+      ]
+    },
+    {
+      "name": "옆 굴은 막혔다",
+      "steps": [
+        "spark 1 420",
+        "wall 2 420",
+        "spark 3 420"
+      ]
+    },
+    {
+      "name": "깊은 주머니 하나",
+      "steps": [
+        "wall 1 504",
+        "spark 2 504"
+      ]
+    },
+    {
+      "name": "계단에서 한 박자",
+      "steps": [
+        "wall 1 504",
+        "wall 2 504"
+      ]
+    },
+    {
+      "name": "모퉁이에 숨기",
+      "steps": [
+        "last 1 504",
+        "spark 2 504",
+        "last 1 504",
+        "spark 3 504"
+      ]
+    },
+    {
+      "name": "짧게 두 번 꺾기",
+      "steps": [
+        "spark 1 504",
+        "spark 2 504"
+      ]
+    },
+    {
+      "name": "막다른 골목",
+      "steps": [
+        "spark 1 504",
+        "last 2 504"
+      ]
+    },
+    {
+      "name": "불이 도는 네모",
+      "steps": [
+        "spark 1 336",
+        "spark 2 336",
+        "spark 1 336",
+        "spark 3 336"
+      ]
+    },
+    {
+      "name": "긴 옆길은 함정",
+      "steps": [
+        "wall 1 504",
+        "last 2 504"
+      ]
+    },
+    {
+      "name": "좁은 디딤돌",
+      "steps": [
+        "last 1 420",
+        "spark 2 420",
+        "last 1 420",
+        "spark 3 420"
+      ]
+    },
+    {
+      "name": "톱니 언덕",
+      "steps": [
+        "last 1 504",
+        "spark 2 504"
+      ]
+    },
+    {
+      "name": "마지막 계단",
+      "steps": [
+        "spark 1 336",
+        "last 2 336",
+        "spark 3 336"
+      ]
+    }
+  ]
+}

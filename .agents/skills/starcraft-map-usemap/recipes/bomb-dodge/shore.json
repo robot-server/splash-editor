@@ -1,0 +1,10 @@
+{
+  "badlands": {"Dirt": [1, 1], "Mud": [5, 3], "High Dirt": [5, 3], "Grass": [5, 3], "High Grass": [9, 5], "Structure": [11, 6], "Asphalt": [5, 3], "Rocky Ground": [5, 3]},
+  "space": {"Low Platform": [8, 4], "Rusty Pit": [8, 4], "Platform": [2, 1], "Dark Platform": [6, 3], "Plating": [6, 3], "Solar Array": [6, 3], "High Platform": [6, 3], "High Plating": [10, 5], "Elevated Catwalk": [8, 4]},
+  "installation": {"Substructure": [3, 2], "Floor": [7, 4], "Roof": [11, 6], "Substructure Plating": [7, 4], "Plating": [11, 6], "Substructure Panels": [7, 4]},
+  "ashworld": {"Dirt": [3, 2], "Lava": [7, 4], "Shale": [7, 4], "Broken Rock": [7, 4], "High Dirt": [7, 4], "High Lava": [11, 6], "High Shale": [11, 6]},
+  "jungle": {"Dirt": [1, 1], "Mud": [5, 3], "Jungle": [5, 3], "Rocky Ground": [5, 3], "Ruins": [9, 5], "Raised Jungle": [9, 5], "Temple": [11, 6], "High Dirt": [5, 3], "High Jungle": [9, 5], "High Ruins": [13, 7], "High Raised Jungle": [13, 7], "High Temple": [15, 8]},
+  "twilight": {"Dirt": [2, 2], "Mud": [6, 4], "Crushed Rock": [6, 4], "Crevices": [6, 4], "Flagstones": [10, 6], "Sunken Ground": [10, 6], "Basilica": [12, 7], "High Dirt": [6, 4], "High Crushed Rock": [10, 6], "High Flagstones": [14, 8], "High Sunken Ground": [14, 7], "High Basilica": [16, 9]},
+  "desert": {"Dirt": [2, 2], "Dried Mud": [6, 4], "Sand Dunes": [6, 4], "Rocky Ground": [6, 4], "Crags": [10, 6], "Sandy Sunken Pit": [10, 6], "Compound": [12, 7], "High Dirt": [6, 4], "High Sand Dunes": [10, 6], "High Crags": [14, 8], "High Sandy Sunken Pit": [14, 8], "High Compound": [16, 9]},
+  "ice": {"Ice": [12, 6], "Snow": [8, 4], "Moguls": [12, 6], "Dirt": [4, 2], "Rocky Snow": [12, 6], "Grass": [8, 4], "Outpost": [8, 4], "High Snow": [12, 6], "High Dirt": [16, 8], "High Grass": [16, 10], "High Water": [16, 10], "High Outpost": [16, 11]}
+}
