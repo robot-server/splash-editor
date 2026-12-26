@@ -1,0 +1,41 @@
+{
+  "_": "부대에 넣을 수 있는 유닛의 사실. tech·upgrade 는 그 유닛이 나오는 맵에서 처음부터 끝나 있다. support 는 혼자서는 상대를 못 잡는 유닛, stealth 는 숨은 채 공격하거나 마인을 묻는 유닛, detector 는 숨은 유닛을 보는 유닛, becomes 는 합체나 변신한 모습, cpu 가 false 면 컴퓨터가 제대로 못 써서 컴퓨터 부대에서는 빠진다(탐지 유닛은 남는다). energy 는 시작 마나(%). speed(픽셀/프레임, 속업 뒤)·reach(사업으로 는 사거리, 픽셀)·body(몸집 반지름)는 전투 어림에만 쓴다.",
+  "fighters": {
+    "Terran Marine": {"tech": [0], "upgrade": [16], "speed": 4, "reach": 32, "body": 9},
+    "Terran Firebat": {"tech": [0], "upgrade": [], "speed": 4, "reach": 0, "body": 10},
+    "Terran Medic": {"tech": [34], "upgrade": [], "speed": 4, "reach": 0, "body": 9, "support": true, "cpu": false, "energy": 100},
+    "Terran Ghost": {"tech": [1], "upgrade": [20], "speed": 4, "reach": 0, "body": 9, "cpu": false, "energy": 60},
+    "Terran Vulture": {"tech": [3], "upgrade": [17], "speed": 9.6, "reach": 0, "body": 14, "stealth": true},
+    "Terran Goliath": {"tech": [], "upgrade": [54], "speed": 4.6, "reach": 0, "body": 15},
+    "Terran Siege Tank (Tank Mode)": {"tech": [5], "upgrade": [], "speed": 4, "reach": 0, "body": 16, "becomes": ["Terran Siege Tank (Siege Mode)"]},
+    "Terran Wraith": {"tech": [], "upgrade": [], "speed": 6.7, "reach": 0, "body": 14, "flyer": true},
+    "Terran Valkyrie": {"tech": [], "upgrade": [], "speed": 6.6, "reach": 0, "body": 16, "flyer": true},
+    "Terran Battlecruiser": {"tech": [8], "upgrade": [], "speed": 2.5, "reach": 0, "body": 26, "flyer": true, "energy": 80},
+    "Terran Dropship": {"tech": [], "upgrade": [], "speed": 5.5, "reach": 0, "body": 18, "flyer": true, "support": true, "cpu": false},
+    "Zerg Zergling": {"tech": [], "upgrade": [27, 28], "speed": 8.2, "reach": 0, "body": 8},
+    "Zerg Hydralisk": {"tech": [], "upgrade": [29, 30], "speed": 5.5, "reach": 32, "body": 11},
+    "Zerg Lurker": {"tech": [11], "upgrade": [], "speed": 5.8, "reach": 0, "body": 14, "stealth": true, "cpu": false},
+    "Zerg Ultralisk": {"tech": [], "upgrade": [52, 53], "speed": 7.7, "reach": 0, "body": 18},
+    "Zerg Mutalisk": {"tech": [], "upgrade": [], "speed": 6.7, "reach": 0, "body": 14, "flyer": true},
+    "Zerg Defiler": {"tech": [14, 16], "upgrade": [], "speed": 4, "reach": 0, "body": 12, "support": true, "cpu": false, "energy": 50},
+    "Zerg Overlord": {"tech": [], "upgrade": [25, 26], "speed": 3.3, "reach": 0, "body": 20, "flyer": true, "support": true, "detector": true, "cpu": false},
+    "Protoss Zealot": {"tech": [], "upgrade": [34], "speed": 6, "reach": 0, "body": 11},
+    "Protoss Dragoon": {"tech": [], "upgrade": [33], "speed": 5, "reach": 64, "body": 16},
+    "Protoss High Templar": {"tech": [19, 23], "upgrade": [], "speed": 3.2, "reach": 0, "body": 11, "cpu": false, "energy": 60, "becomes": ["Protoss Archon"]},
+    "Protoss Archon": {"tech": [], "upgrade": [], "speed": 4.9, "reach": 0, "body": 14},
+    "Protoss Dark Templar": {"tech": [], "upgrade": [], "speed": 4.9, "reach": 0, "body": 10, "stealth": true},
+    "Protoss Scout": {"tech": [], "upgrade": [41, 42], "speed": 6.7, "reach": 0, "body": 15, "flyer": true},
+    "Protoss Corsair": {"tech": [], "upgrade": [], "speed": 6.7, "reach": 0, "body": 14, "flyer": true},
+    "Protoss Observer": {"tech": [], "upgrade": [38, 39], "speed": 5, "reach": 0, "body": 10, "flyer": true, "support": true, "detector": true, "cpu": false},
+    "Protoss Shuttle": {"tech": [], "upgrade": [37], "speed": 6.7, "reach": 0, "body": 18, "flyer": true, "support": true, "cpu": false}
+  },
+  "blocked": {
+    "Terran SCV": "일꾼은 건물 짓기 버튼이 떠 있는데 지을 수 있는 것이 없습니다",
+    "Zerg Drone": "일꾼은 건물 짓기 버튼이 떠 있는데 지을 수 있는 것이 없습니다",
+    "Protoss Probe": "일꾼은 건물 짓기 버튼이 떠 있는데 지을 수 있는 것이 없습니다",
+    "Protoss Reaver": "스캐럽을 돈 주고 채워야 하는데 이 맵에는 돈이 없습니다",
+    "Protoss Carrier": "인터셉터를 돈 주고 채워야 하는데 이 맵에는 돈이 없습니다",
+    "Infested Terran": "한 번 터지면 사라져서 컨트롤을 겨룰 수 없습니다",
+    "Zerg Scourge": "한 번 터지면 사라져서 컨트롤을 겨룰 수 없습니다"
+  }
+}
