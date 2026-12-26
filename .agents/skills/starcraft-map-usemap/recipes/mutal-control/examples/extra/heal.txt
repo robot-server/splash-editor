@@ -1,0 +1,24 @@
+Trigger({{me}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{SPAWN}});
+
+Actions:
+	Set Deaths("Current Player", "Khaydarin Crystal Formation", Set To, 0);
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+Trigger({{me}}){
+Conditions:
+	Deaths({{phase}}, Exactly, {{FIGHT}});
+	Deaths({{clock}}, At least, 60);
+	Deaths("Current Player", "Khaydarin Crystal Formation", Exactly, 0);
+	Bring("Current Player", {{unit:wing}}, {{at:heal}}, At least, 1);
+
+Actions:
+	Set Deaths("Current Player", "Khaydarin Crystal Formation", Set To, 1);
+	Modify Unit Hit Points("Current Player", {{unit:wing}}, 100, 0, {{at:heal}});
+	Display Text Message(Always Display, {{text:heal}});
+	Preserve Trigger();
+}
