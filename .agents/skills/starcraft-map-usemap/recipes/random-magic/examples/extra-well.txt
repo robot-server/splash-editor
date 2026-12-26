@@ -1,0 +1,23 @@
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Bring("Current Player", "@mage@", "well", At least, 1);
+	Deaths("Player 8", "@phase@", Exactly, 2);
+	Deaths("Current Player", "@my_used@", Exactly, 0);
+
+Actions:
+	Set Deaths("Current Player", "@my_used@", Set To, 1);
+	Modify Unit Hit Points("Current Player", "Men", 100, 0, "field");
+	Display Text Message(Always Display, "우물에서 모두 쉬었습니다.");
+	Preserve Trigger();
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Deaths("Player 8", "@phase@", Exactly, 1);
+
+Actions:
+	Set Deaths("Current Player", "@my_used@", Set To, 0);
+	Preserve Trigger();
+}

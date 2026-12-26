@@ -1,0 +1,9 @@
+Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Conditions:
+	Deaths("Player 8", "@round@", Exactly, 5);
+	Deaths("Player 8", "@phase@", Exactly, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 10, ore);
+	Display Text Message(Always Display, "보너스! 미네랄 10을 받았습니다.");
+}

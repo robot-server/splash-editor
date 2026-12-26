@@ -1,0 +1,23 @@
+{
+ "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, max 는 글자 수다.",
+ "title": {"when": "방 목록과 로딩 화면", "max": 30},
+ "description": {"when": "방 정보. 무슨 놀이이고 몇 명이 하는지", "max": 120},
+ "objectives": {"when": "임무 목표(F10). 조작과 규칙 전체", "must": ["buy_key", "cast_key", "swap_key", "price", "rounds"], "max": 700},
+ "start": {"when": "시작 직후. 먼저 무엇을 해야 하는지", "max": 200},
+ "round": {"when": "라운드마다 부대를 뽑기 직전. 이번에 오는 적(우리를 고를 근거)", "must": ["round", "foes"], "may": ["rounds", "draw_time"], "max": 120},
+ "boss": {"when": "보스가 나오는 라운드에 덧붙여서", "must": ["boss"], "max": 90},
+ "room": {"when": "랜덤 방에 들어갔을 때. 어느 우리에 무엇이 있는지", "must": ["pens"], "max": 140},
+ "squad": {"when": "부대가 나왔을 때", "must": ["squad"], "max": 60},
+ "late": {"when": "시간 안에 못 골라서 대신 골라 줄 때", "max": 80},
+ "fight": {"when": "적이 나오기 시작할 때", "max": 80},
+ "now": {"when": "손에 든 마법이 바뀔 때. 이름과 쓰임", "must": ["spell", "tip"], "max": 60},
+ "next": {"when": "다음 마법이 들어왔을 때", "must": ["spell"], "max": 60},
+ "hand_full": {"when": "두 개를 다 들고 있는데 또 뽑았을 때(돈은 돌려준다)", "max": 80},
+ "hand_empty": {"when": "마법이 없는데 쓰려고 했을 때", "must": ["buy_key"], "max": 80},
+ "no_next": {"when": "바꿀 다음 마법이 없을 때", "max": 80},
+ "no_mage": {"when": "마법사가 죽었는데 마법을 쓰려고 했을 때", "max": 80},
+ "clear": {"when": "라운드를 막았을 때", "max": 80},
+ "victory": {"when": "마지막 라운드를 막았을 때", "max": 100},
+ "defeat": {"when": "모두 죽었을 때. 왜 졌는지", "max": 120},
+ "kills": {"when": "오른쪽 위 순위표 제목", "max": 20}
+}

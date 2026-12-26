@@ -1,0 +1,42 @@
+{
+ "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), skills 는 그 유닛이 나올 때 배운 채로 여는 기술 번호, towers 는 마법 버튼이 되는 생산 건물이다.",
+ "labels": {
+  "Terran Marine": "마린", "Terran Firebat": "파이어뱃", "Terran Medic": "메딕", "Terran Ghost": "고스트", "Terran Vulture": "벌처",
+  "Terran Goliath": "골리앗", "Terran Siege Tank (Tank Mode)": "탱크", "Terran Civilian": "시민", "Zerg Zergling": "저글링",
+  "Zerg Hydralisk": "히드라", "Zerg Ultralisk": "울트라", "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss Archon": "아칸",
+  "Gui Montag (Firebat)": "구이 몬탁", "Alan Schezar (Goliath)": "알란 셰자르", "Jim Raynor (Marine)": "짐 레이너",
+  "Jim Raynor (Vulture)": "레이너 벌처", "Edmund Duke (Tank Mode)": "듀크 탱크", "Torrasque (Ultralisk)": "토라스크",
+  "Infested Kerrigan (Infested Terran)": "감염된 케리건", "Hunter Killer (Hydralisk)": "헌터 킬러",
+  "Devouring One (Zergling)": "디바우링 원", "Fenix (Zealot)": "피닉스 질럿", "Fenix (Dragoon)": "피닉스 드라군",
+  "Tassadar/Zeratul (Archon)": "큰 아칸", "Infested Duran": "감염된 듀란", "Sarah Kerrigan (Ghost)": "케리건", "Samir Duran (Ghost)": "듀란", "Tassadar (Templar)": "태사다르"
+ },
+ "speeds": {
+  "Terran Marine": 4.0, "Terran Firebat": 4.0, "Terran Medic": 4.0, "Terran Ghost": 4.0, "Terran Vulture": 6.4, "Terran Goliath": 4.6,
+  "Terran Siege Tank (Tank Mode)": 4.0, "Terran Civilian": 4.0, "Zerg Zergling": 5.5, "Zerg Hydralisk": 3.7, "Zerg Ultralisk": 5.1,
+  "Protoss Zealot": 4.0, "Protoss Dragoon": 5.0, "Protoss Archon": 4.9, "Gui Montag (Firebat)": 4.0, "Alan Schezar (Goliath)": 4.6,
+  "Jim Raynor (Marine)": 4.0, "Jim Raynor (Vulture)": 6.4, "Edmund Duke (Tank Mode)": 4.0, "Torrasque (Ultralisk)": 5.1,
+  "Infested Kerrigan (Infested Terran)": 4.0, "Hunter Killer (Hydralisk)": 3.7, "Devouring One (Zergling)": 5.5, "Fenix (Zealot)": 4.0,
+  "Fenix (Dragoon)": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Infested Duran": 4.0, "Sarah Kerrigan (Ghost)": 4.0, "Samir Duran (Ghost)": 4.0, "Tassadar (Templar)": 3.2
+ },
+ "splash": {
+  "_설명": "모의에서 한 발이 평균 몇 마리에게 맞는 셈인지(가정)",
+  "Terran Firebat": 1.5, "Gui Montag (Firebat)": 1.5, "Protoss Archon": 1.6, "Tassadar/Zeratul (Archon)": 2,
+  "Terran Siege Tank (Tank Mode)": 1.3, "Edmund Duke (Tank Mode)": 1.3
+ },
+ "skills": {
+  "Terran Marine": [0], "Terran Firebat": [0], "Terran Medic": [34], "Terran Siege Tank (Tank Mode)": [5],
+  "Jim Raynor (Marine)": [0], "Gui Montag (Firebat)": [0], "Edmund Duke (Tank Mode)": [5], "Terran Vulture": [3], "Jim Raynor (Vulture)": [3]
+ },
+ "blocked": [
+  {"names": ["Zerg Mutalisk", "Zerg Guardian", "Terran Wraith", "Protoss Scout", "Terran Battlecruiser", "Protoss Carrier", "Protoss Corsair"], "why": "하늘을 나는 유닛은 저글링 같은 적이 못 때려서 라운드가 끝나지 않습니다"},
+  {"names": ["Zerg Lurker", "Terran Siege Tank (Siege Mode)"], "why": "버로우나 시즈를 해야 싸우는데 트리거로 시킬 수 없습니다"},
+  {"names": ["Protoss Reaver", "Warbringer (Reaver)"], "why": "트리거로 만들면 스캐럽이 없어 공격하지 못합니다"},
+  {"names": ["Zerg Broodling", "Infested Terran", "Zerg Scourge"], "why": "스스로 죽는 유닛입니다"},
+  {"names": ["Protoss Dark Templar", "Zeratul (Dark Templar)", "Protoss Observer"], "why": "안 보이는 유닛이라 디텍터가 없는 쪽이 이길 길이 없습니다"},
+  {"names": ["Terran Vulture"], "roles": ["foe"], "why": "컴퓨터가 마인을 쓰면 사람 쪽에 디텍터가 없어 막을 길이 없습니다"}
+ ],
+ "towers": {
+  "gateway": {"unit": "Protoss Gateway", "buttons": [["Protoss Zealot", "질럿(Z)", null], ["Protoss Dragoon", "드라군(D)", "Protoss Cybernetics Core"], ["Protoss High Templar", "하이 템플러(T)", "Protoss Templar Archives"]]},
+  "robotics": {"unit": "Protoss Robotics Facility", "buttons": [["Protoss Shuttle", "셔틀(S)", null], ["Protoss Reaver", "리버(V)", "Protoss Robotics Support Bay"], ["Protoss Observer", "옵저버(O)", "Protoss Observatory"]]}
+ }
+}
