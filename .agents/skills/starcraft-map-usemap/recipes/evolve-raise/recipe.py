@@ -36,6 +36,9 @@ BUTTONS = {"evolve": ["Protoss Scout", "Protoss Carrier"], "breed": ["Protoss Co
 # 업그레이드는 갈래의 유닛이 쓰는 것만 그 건물에서 연다. 3단계에서 시작하므로 요구 건물이 없다.
 FAMILIES = {(0, 7): "Terran Engineering Bay", (1, 8): "Terran Armory", (3, 10): "Zerg Evolution Chamber",
             (3, 11): "Zerg Evolution Chamber", (5, 13): "Protoss Forge"}
+# 능력치는 그대로 두고 이름만 짓는 것: 유닛과 theme.names 의 칸
+NAMED = {MESSENGER: "messenger", HIVE: "hive", EYE: "nest", "Terran Beacon": "sign", "Terran Flag Beacon": "well",
+         "Protoss Stargate": "hive"}
 START_LEVEL = 3
 LAB = (18, 9)                                 # 사람마다 하나씩 있는 건물 터의 크기 (타일)
 LAB_PLAN = {"Protoss Stargate": (0, 0), "Zerg Hive": (0, 5), "Protoss Fleet Beacon": (8, 0),
@@ -256,7 +259,7 @@ def check_theme(design: dict) -> None:
             lost.append(key)
         elif len(value) > TEXT_LIMIT:
             bad.add("글", f"theme.{key}", f"글이 너무 깁니다 ({len(value)}자, {TEXT_LIMIT}자까지)")
-    want = ["cell", "splitting", "split", "plankton", "messenger", "boss", "nest", "hive", "sign", "evolve1", "breed",
+    want = ["cell", "splitting", "split", "plankton", "messenger", "boss", "nest", "hive", "sign", "well", "evolve1", "breed",
             *forms(design), *(["evolve2"] if stage_count(design) > 2 else []),
             *(["fuse"] if design["lines"][0].get("fuse") else []), *(["guard"] if design["boss"].get("guards") else [])]
     lost += [f"names.{k}" for k in want if not theme.get("names", {}).get(k)]
@@ -833,9 +836,11 @@ def set_units(cli, design: dict, stats: dict) -> None:
         row = stats.get(unit)                  # 하이브의 애벌레와 캐리어에서 버튼이 안 뜨게 한다
         if row and row["id"] not in done:
             cli.edit("unitdef", "set", cli.path, str(row["id"]), "--buildable", "none", "--uses-default", "none")
-    for unit, key in ((MESSENGER, "messenger"), (HIVE, "hive"), (EYE, "nest"), ("Terran Beacon", "sign"),
-                      ("Protoss Stargate", "hive")):
-        cli.edit("unitdef", "set", cli.path, str(find_unit(stats, unit)["id"]), "--name", names[key])
+    for unit, key in NAMED.items():
+        row = find_unit(stats, unit)           # 기본값을 쓰게 두면 게임이 이름까지 건너뛴다. 끄고 원래 능력치를 그대로 적는다
+        cli.edit("unitdef", "set", cli.path, str(row["id"]), "--default", "off", "--hp", str(row["hp"]),
+                 "--shields", str(row["shields"]), "--armor", str(row["armor"]), "--build-time", str(row["build_time"]),
+                 "--minerals", str(row["minerals"]), "--gas", str(row["gas"]), "--name", names[key])
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     set_damage(cli, damage)
 
@@ -865,6 +870,13 @@ def check_saved(cli, design: dict, stats: dict) -> int:
     for path, unit, cost in button_prices(design):
         same(path, cost, word(u + 228 * 10, find_unit(stats, unit)["id"]))
     same("cell.clone_seconds", round(design["cell"]["clone_seconds"] * 15), word(u + 228 * 8, find_unit(stats, SPLIT)["id"]))
+    for unit, key in NAMED.items():
+        row = find_unit(stats, unit)
+        same(f"theme.names.{key} ({unit}) 의 체력", row["hp"] * 256, struct.unpack_from("<I", raw, u + 228 + 4 * row["id"])[0])
+        same(f"theme.names.{key} ({unit}) 의 보호막", row["shields"], word(u + 228 * 5, row["id"]))
+    for n in range(228):                       # 이름을 적었는데 기본값을 쓰면 게임에는 원래 이름이 나온다
+        if word(u + 228 * 14, n):
+            same(f"{n}번 유닛의 이름이 게임에 안 나옴 (기본값 쓰기)", 0, raw[u + n])
     prices = design["prices"]
     for up in used_upgrades(design, stats):
         same(f"prices.upgrade ({up}번)", prices["upgrade"], word(g + 62, up))

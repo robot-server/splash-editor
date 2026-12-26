@@ -633,6 +633,9 @@ class Maps(unittest.TestCase):
         cli.edit("unitdef", "set", cli.path, str(STATS["Fenix (Zealot)"]["id"]), "--hp", "999")
         with self.assertRaisesRegex(ValueError, r"lines\[1\]\.stages\[1\]\.hp: 설계는"):
             recipe.check_saved(cli, d, STATS)
+        cli.edit("unitdef", "set", cli.path, str(STATS[recipe.MESSENGER]["id"]), "--default", "on")
+        with self.assertRaisesRegex(ValueError, "15번 유닛의 이름이 게임에 안 나옴"):
+            recipe.check_saved(cli, d, STATS)
 
     def test_look_at_a_refused_design(self):
         """거절된 설계도 지형은 볼 수 있다. 진짜 맵은 안 나온다."""
