@@ -25,6 +25,7 @@ STYLES = {                       # 이름: (사는 것, 갈 때를 고르는 법
 }
 MINUTES = (15, 60)               # 혼자서 섞어 하기가 끝나는 시간의 범위
 STALL = 5                        # 건물 하나를 부수고 다음 하나까지 가장 오래 걸려도 되는 분
+BOUGHT = 30                      # 섞어 하기 한 판에 한 사람이 뽑는 수. 넘으면 키우는 유닛이 아니라 소모품이다
 RUSH = (6, 3.3)                  # 잇달아 여섯 채가 이보다 짧은 분에 무너지면 안 된다. 한 채에 무리 두 번과 뒷정리로 40초는 든다
 
 
@@ -72,7 +73,7 @@ class War:
         self.h, self.eh = h, h["hp"] * d["elite"]["hp"]
         self.gap = plan.gun(h["id"])["ground_cooldown"] / recipe.FRAMES
         self.melee = plan.gun(h["id"])["ground_range"] < 64
-        self.level = self.armor = 0
+        self.level = self.armor = self.bought = 0
         self.ore, self.score = d["start_ore"] * players, 0.0
         self.home, self.field, self.at = Army(h["start"] * players), Army(), "home"
         self.walk, self.goal, self.broken, self.queue, self.mend = 0, None, {}, 0.0, 0.0
@@ -257,6 +258,7 @@ class War:
         if best == "hero":
             self.queue -= 1
             self.home.n += h.get("batch", 1)
+            self.bought += 1
         elif best == "elite":
             self.home.n, self.home.e, self.elites = self.home.n - 1, self.home.e + 1, self.elites + 1
         else:
@@ -475,6 +477,9 @@ def pace(plan, games):
         what = "boss 의 hp·count·shield 를 낮추세요" if after == "보스" else (
             f"건물 {after} 의 bursts 나 그 앞을 지키는 posts·traps 를 줄이거나, 그 전 건물들의 score 를 올려 돈이 먼저 모이게 하세요")
         out.append(f"{before} 다음 {after} 까지 {slow:.1f}분 막힙니다({STALL}분 안으로). {what}.")
+    bought = sorted(g.bought / g.p for g in won)[len(won) // 2]
+    if bought > BOUGHT:
+        out.append(f"한 사람이 {bought:.0f}번이나 새로 뽑습니다({BOUGHT}번 아래로). 한 기 한 기가 소모품이 됩니다. hero.price 와 hero.hp 를 함께 올리고 hero.cap 을 줄이세요.")
     fast, _i, names = sorted(rushes)[len(won) // 2]
     if fast < RUSH[1]:
         out.append(f"건물 {RUSH[0]}채({', '.join(names)})가 {fast:.1f}분 만에 무너집니다({RUSH[1]}분 넘게). "
@@ -502,6 +507,12 @@ def gate(plan, far, tries=5):
     def need(ok, why):
         if not ok:
             raise recipe.RecipeError(why + "\n" + "\n".join(lines))
+    def advise(ok, why):
+        """고를 것들의 값어치는 설계에 적힌 유닛으로 맞춘다. 유닛을 바꾼 판은 부대가 적어 크게 흔들리므로 알려 주기만 한다."""
+        if plan.switched and not ok:
+            lines.append("  알림: " + why)
+        else:
+            need(ok, why)
     rate, minutes = test("섞어 하기")
     need(rate >= .6, "혼자서 끝까지 깨지 못합니다. 쏟아지는 적(bursts)을 줄이거나, 앞쪽 건물의 score 와 stream 의 적을 늘려 돈이 더 들어오게 하세요.")
     need(low <= minutes, f"너무 빨리 끝납니다({minutes:.0f}분, {low}분 넘게). 건물을 늘리거나 뒤쪽 적의 hp·hit 을 올리세요.")
@@ -513,12 +524,12 @@ def gate(plan, far, tries=5):
     need(test("뽑기만")[0] <= .4, "업글도 영웅도 없이 뽑기만 해도 이깁니다. 뒤쪽 적의 hit·armor 를 올리거나 hero.cap 을 줄이세요.")
     need(test("업글만")[0] <= .4, "처음 부대에 업글만 해도 이깁니다. 쏟아지는 수를 늘리거나 업글 값(step)을 올리세요.")
     late, slow = test("오래 모으기")
-    need(late <= .6 or slow >= minutes * 1.25, "본진에서 오래 모으기만 하는 편이 낫습니다. 첫 건물의 stream 을 줄이거나 뒤쪽 건물의 score 를 올리세요.")
+    advise(late <= .6 or slow >= minutes * 1.25, "본진에서 오래 모으기만 하는 편이 낫습니다. 첫 건물의 stream 을 줄이거나 뒤쪽 건물의 score 를 올리세요.")
     for style, what, fix in (("업글 없이", "공·방업", "upgrade 값을 낮추거나 뒤쪽 적의 armor·hit 을 올리세요"),
                              ("치료 없이", "치료 유닛", "healer 값을 낮추거나 쏟아지는 적의 hit 을 올리세요"),
                              ("영웅 없이", "영웅", "elite 값을 낮추거나 hp·hit 배수를 올리거나 hero.cap 을 줄이세요")):
         without, spent = test(style)
-        need(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.")
+        advise(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.")
     return lines
 
 

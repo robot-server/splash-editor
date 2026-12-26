@@ -14,6 +14,7 @@ ROOMS, NESTS, FIRST = 5, 8, 40            # 본진을 뺀 방 수, 부술 건물
 TEXTS = ("title", "description", "objectives", "briefing", "forces", "board", "start", "tips", "broken", "broken_final",
          "locked", "elite_made", "defeat", "victory")
 NAMES = ("exchange_pad", "elite_pad", "heal_pad")
+DEAR, STURDY = 10, 30                    # 한 기 값이 첫 업글의 몇 배, 첫 적에게 몇 대
 FLOOR = (.18, .65)                        # 걷는 땅의 비율
 
 
@@ -110,6 +111,12 @@ def structure(plan):
     need(d["exchange"] == sorted(d["exchange"]) and max(rates) <= 2 * min(rates), "exchange 는 작은 점수부터 적고, 비율은 두 배 넘게 벌어지지 않게 하세요.")
     need(d["elite"]["price"] > d["hero"]["price"], "영웅으로 바꾸는 값이 새로 한 기 뽑는 값보다 싸면 아무도 새로 뽑지 않습니다.")
     need(d["start_ore"] >= plan.hero["price"], f"시작 미네랄(start_ore {d['start_ore']})로 한 기({plan.hero['price']})도 못 뽑습니다.")
+    # 한 기가 아까워야 한다. 싸고 약하면 키우는 맵이 아니라 계속 채워 넣는 맵이 된다
+    need(d["hero"]["price"] >= DEAR * u["first"],
+         f"키우는 유닛이 너무 쌉니다(hero.price {d['hero']['price']}, 첫 업글 {u['first']}). 한 기 값이 첫 업글의 {DEAR}배는 넘어야 새로 뽑기보다 키우게 됩니다. hero.price 를 올리거나 upgrade.first 를 낮추세요.")
+    for key in nests[0]["stream"]["foes"]:
+        blows = d["hero"]["hp"] / max(.5, d["foes"][key]["hit"] - d["hero"].get("armor", 0) - recipe.START_LEVEL)
+        need(blows >= STURDY, f"키우는 유닛이 너무 약합니다. 처음 나오는 {key} 에게 {blows:.0f}대 만에 죽습니다({STURDY}대는 버텨야 합니다). hero.hp 를 올리거나 foes.{key}.hit 을 낮추세요.")
     need(1 <= d["hero"]["start"] <= 6, "시작 부대는 1~6기입니다. 약한 몇 기로 시작하는 놀이입니다.")
     for name, value in (("hero", plan.hero), *plan.foes.items()):
         need(0 < value["hp"] < 8_000_000 and value.get("raw", 1) < 65535, f"{name} 의 값이 게임에 들어가지 않습니다.")

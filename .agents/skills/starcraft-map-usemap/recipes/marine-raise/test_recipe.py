@@ -233,10 +233,10 @@ class Flow(unittest.TestCase):
         g.army[1], g.ore[1], g.ore[2] = dict.fromkeys(g.army[1], 0), 0, 5000
         g.courier[2] = "mail1"
         g.until(33)
-        self.assertEqual((g.ore[1], g.ore[2], g.courier[2]), (500, 4500, "mailroom"))
+        self.assertEqual((g.ore[1], g.ore[2], g.courier[2]), (plan.d["mail"]["amount"], 5000 - plan.d["mail"]["amount"], "mailroom"))
         g.courier[2] = "mail3"          # 빈 자리에는 보내지지 않는다
         g.until(36)
-        self.assertEqual((g.ore[2], g.courier[2]), (4500, "mailroom"))
+        self.assertEqual((g.ore[2], g.courier[2]), (5000 - plan.d["mail"]["amount"], "mailroom"))
 
     def test_score_needs_the_pad(self):
         """점수는 환전 비콘에 올라가야 돈이 된다."""
@@ -349,7 +349,7 @@ class More(unittest.TestCase):
         self.assertEqual((one.result, one.made), (two.result, two.made))
         self.assertEqual((one.army[1][one.elite], two.army[1][two.elite]), (0, 1))
         g = Game(plan, [1], kill=0).until(3)
-        g.stands[1], g.ore[1] = "shop", 3000
+        g.stands[1], g.ore[1] = "shop", 7500
         g.cycle()
         self.assertEqual((g.ore[1], g.army[1][g.elite], g.stands[1]), (500, 1, "arrive"))
 
@@ -358,6 +358,11 @@ def spoiled(path, change):
     design = copy.deepcopy(recipe.load(path))
     change(design)
     return design
+
+
+def late(design):
+    """첫 적 말고 나머지."""
+    return lambda k: k not in design["nests"][0]["stream"]["foes"]
 
 
 def every(design, key, value, only=lambda k: True):
@@ -400,6 +405,11 @@ class Refused(unittest.TestCase):
         self.refuse("같은 무기를 쓰는데", lambda d: d["foes"].update(a={**d["foes"]["ling"], "unit": "Tassadar (Templar)"}, b={**d["foes"]["ultra"], "unit": "Aldaris (Templar)"}))
         self.refuse("원래 무적", lambda d: d["nests"][5].update(unit="Khaydarin Crystal Formation") or d["names"].update({"Khaydarin Crystal Formation": "수정"}))
 
+    def test_sturdy(self):
+        """키우는 유닛이 싸고 약하면 거절한다. 키우는 맵이 아니라 계속 채워 넣는 맵이 된다."""
+        self.refuse("너무 쌉니다", lambda d: d["hero"].update(price=200))
+        self.refuse("너무 약합니다", lambda d: d["hero"].update(hp=100))
+
     def test_form(self):
         """형식이 틀리면 고칠 칸을 가리킨다."""
         self.refuse(r"nests\[3\]\(den2\)\.hp 이 없습니다", lambda d: d["nests"][3].pop("hp"))
@@ -421,16 +431,17 @@ class Refused(unittest.TestCase):
         ids = [n["id"] for n in plan.nests]
 
         class Fake:
-            result = "승"
+            result, p = "승", 1
 
-            def __init__(self, steps):
-                self.t, self.broken = 0, {}
+            def __init__(self, steps, bought=15):
+                self.t, self.broken, self.bought = 0, {}, bought
                 for key, minutes in zip(ids, steps):
                     self.t += minutes * 60
                     self.broken[key] = self.t
                 self.t += 60
         even = [1.2] * 16
         self.assertEqual(balance.pace(plan, [Fake(even)] * 3), [])
+        self.assertRegex(balance.pace(plan, [Fake(even, 60)] * 3)[0], "60번이나 새로")
         self.assertRegex(balance.pace(plan, [Fake(even[:7] + [11] + even[8:])] * 3)[0], f"{ids[6]} 다음 {ids[7]} 까지 11.0분")
         self.assertRegex(balance.pace(plan, [Fake(even[:5] + [.5] * 7 + even[12:])] * 3)[0], "6채.*2.5분 만에")
 
@@ -451,7 +462,7 @@ class Refused(unittest.TestCase):
 
     def test_too_hard(self):
         for path in (DESERT, HARBOR):
-            self.gate("혼자서 끝까지 깨지 못합니다", lambda d: every(d, "hit", lambda v: v * 5), path)
+            self.gate("혼자서 끝까지 깨지 못합니다", lambda d: every(d, "hit", lambda v: v * 15, late(d)), path)
 
     def test_too_easy(self):
         for path in (DESERT, HARBOR):

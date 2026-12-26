@@ -1,5 +1,5 @@
 {
- "_설명": "더 얹기 예 2: desert-burrows 설계에 미네랄 2500으로 짐 레이너를 바로 사는 비콘을 놓는다. 마린을 바치지 않는 대신 비싸다.",
+ "_설명": "더 얹기 예 2: desert-burrows 설계에 미네랄 7000으로 짐 레이너를 바로 사는 비콘을 놓는다. 마린을 바치지 않는 대신 비싸다.",
  "locations": {
   "shop": [
    36,
@@ -17,9 +17,9 @@
   ]
  ],
  "unit_names": {
-  "Zerg Flag Beacon": "레이너 사기 (2500원)"
+  "Zerg Flag Beacon": "레이너 사기 (7000원)"
  },
  "triggers": [
-  "Trigger(\"Player 1\", \"Player 2\", \"Player 3\", \"Player 4\"){\nConditions:\n\tBring(\"Current Player\", \"Men\", \"shop\", At least, 1);\n\tAccumulate(\"Current Player\", At least, 2500, ore);\n\nActions:\n\tSet Resources(\"Current Player\", Subtract, 2500, ore);\n\tCreate Unit(\"Current Player\", \"Jim Raynor (Marine)\", 1, \"arrive\");\n\tMove Unit(\"Current Player\", \"Men\", All, \"shop\", \"arrive\");\n\tDisplay Text Message(Always Display, \"짐 레이너를 샀습니다.\");\n\tPreserve Trigger();\n}"
+  "Trigger(\"Player 1\", \"Player 2\", \"Player 3\", \"Player 4\"){\nConditions:\n\tBring(\"Current Player\", \"Men\", \"shop\", At least, 1);\n\tAccumulate(\"Current Player\", At least, 7000, ore);\n\nActions:\n\tSet Resources(\"Current Player\", Subtract, 7000, ore);\n\tCreate Unit(\"Current Player\", \"Jim Raynor (Marine)\", 1, \"arrive\");\n\tMove Unit(\"Current Player\", \"Men\", All, \"shop\", \"arrive\");\n\tDisplay Text Message(Always Display, \"짐 레이너를 샀습니다.\");\n\tPreserve Trigger();\n}"
  ]
 }
