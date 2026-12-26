@@ -34,6 +34,7 @@ class Game:
         self.places, self.present, self.d = places, present, design
         self.row = {r["name"]: r for r in stats.values()}
         self.men = {n for n, r in self.row.items() if r["staredit_group"] & 8}
+        self.eggs = {stats[str(u)]["name"] for u in bw.EGGS}
         n = design["players"]["humans"]
         self.team, self.foes = design["text"]["forces"][0], design["players"]["enemies"]
         self.humans = list(range(1, n + 1))
@@ -64,6 +65,14 @@ class Game:
         l, t, r, b = self.places[zone]
         return l <= u["x"] <= r and t <= u["y"] <= b
 
+    def count(self, p, unit, how, zone=None):
+        """게임처럼 센다: At least 와 Exactly 는 다 만들어진 것만, At most 는 변태 중인 것도(Men 에 알도 든다)."""
+        every = how.lower() == "at most"
+        ps = p if isinstance(p, list) else [p]
+        eggs = [u for u in self.units if every and unit in ("Men", "Any unit") and u["p"] in ps and u["u"] in self.eggs
+                and (zone is None or self.inside(u, zone))]
+        return sum(every or not u.get("raw") for u in self.find(p, unit, zone) if u not in eggs) + len(eggs)
+
     def find(self, p, unit="Any unit", zone=None):
         ps = p if isinstance(p, list) else [p]
         return [u for u in self.units if u["p"] in ps
@@ -81,9 +90,9 @@ class Game:
         if name == "deaths":
             return self.cmp(self.deaths.get((self.who(a[0], me)[0], a[1]), 0), a[2], a[3])
         if name == "bring":
-            return self.cmp(len(self.find(self.who(a[0], me), a[1], a[2])), a[3], a[4])
+            return self.cmp(self.count(self.who(a[0], me), a[1], a[3], a[2]), a[3], a[4])
         if name == "command":
-            return self.cmp(len(self.find(self.who(a[0], me), a[1])), a[2], a[3])
+            return self.cmp(self.count(self.who(a[0], me), a[1], a[2]), a[2], a[3])
         if name == "accumulate":
             return self.cmp(self.res.get((self.who(a[0], me)[0], a[3]), 0), a[1], a[2])
         if name == "score":
@@ -165,7 +174,8 @@ class Built:
         self.cli, self.items = got["cli"], got["board"].items
         # 되읽은 트리거는 이 유닛들만 유닛 표와 다른 이름으로 적는다.
         self.text = self.cli.trigger_text().replace("Edmund Duke (Siege Tank)", "Edmund Duke (Tank Mode)") \
-            .replace("Norad II (Crashed Battlecruiser)", "Norad II (Crashed)")
+            .replace("Norad II (Crashed Battlecruiser)", "Norad II (Crashed)") \
+            .replace('"Cocoon"', '"Mutalisk Cocoon"').replace('"Zerg Lurker Egg"', '"Lurker Egg"')
         self.zones = {}
         for line in self.cli.run("location", "list", self.path).splitlines():
             m = re.match(r"\s*\d+\s+\((-?\d+), (-?\d+)\) - \((-?\d+), (-?\d+)\)\s+\S+\s+(.+)$", line)
@@ -376,6 +386,51 @@ class Flow(unittest.TestCase):
             g.tick(60)
             self.assertEqual(g.over, {1: "defeat", 3: "defeat"})
 
+    def test_changing_units_are_alive(self):
+        """남은 유닛이 모두 알이나 고치여도 지지 않는다. 뽑는 유닛을 바꿔도 같다."""
+        swapped = Built(EXAMPLES["one-road"], units=["guard=Zerg Devourer=디바우러"])
+        with swapped.dir:
+            for m in (MAPS["one-road"], swapped):
+                for egg in bw.EGGS:
+                    g = m.game()
+                    m.pick(g, 1, "muta")
+                    g.tick(130)
+                    for u in g.find(1, "Men", m.names["home"]):
+                        u.update(u=S[str(egg)]["name"], raw=True)
+                    g.tick(400)
+                    self.assertEqual(g.over, {}, egg)
+                    for u in g.units:
+                        if u.pop("raw", None):
+                            u["u"] = m.unit("guard")
+                    g.tick(200)
+                    self.assertEqual(g.over, {}, "깨어난 뒤에도 산 것이다")
+                    g.kill(g.find(1, m.unit("guard")))
+                    g.tick(120)
+                    self.assertEqual(g.over, {1: "defeat"})
+
+    def test_hero_pad_starts_over_after_changing(self):
+        """비콘 위에서 변태하면 깨어난 뒤에 다시 기다린다. 안내 없이 돈이 나가면 안 된다."""
+        d = load("one-road")
+        d["heroes"]["guard"]["from"] = "guard"
+        m = Built(d)
+        self.addCleanup(m.dir.cleanup)
+        g = m.game()
+        m.pick(g, 1, "muta")
+        mine = g.find(1, m.unit("muta"))
+        g.res[1, "ore"] = 0
+        m.put(g, mine, "hero")
+        g.tick(60)
+        for u in mine:
+            u.update(u=S["59"]["name"], raw=True)
+        g.res[1, "ore"] = 9999
+        g.tick(60)
+        for u in mine:
+            u.update(u=m.unit("guard"), raw=False)
+        g.tick(recipe.BEATS)
+        self.assertEqual(g.res[1, "ore"], 9999)
+        g.tick(2 * recipe.BEATS)
+        self.assertEqual(len(g.find(1, m.unit("hero.guard"))), 1)
+
     def test_sending_ore(self):
         for m in self.each():
             g, give = m.game([1, 2]), m.design["rules"]["trade"]
@@ -422,6 +477,24 @@ class Saved(unittest.TestCase):
             tech = box[b"PTEx"]
             self.assertEqual({t for t in range(44) if tech[1056 + t]}, open_["learn"] | open_["free"])
             self.assertEqual({t for t in range(44) if tech[1100 + t]}, open_["free"])
+
+    def test_given_names_show_in_the_game(self):
+        """기본값이 켜진 유닛은 게임이 이름까지 건너뛴다. 이름을 적은 유닛은 모두 꺼져 있고 능력치가 있어야 한다."""
+        for n, m in MAPS.items():
+            box = m.chk()
+            ux = box[b"UNIx"]
+            num = lambda at, size=2: int.from_bytes(ux[at:at + size], "little")
+            named = {u for u in range(228) if num(228 * 14 + u * 2)}
+            plain = {m.design["walker"], *m.design["markers"].values()}
+            self.assertLessEqual(plain | {s["unit"] for s in balance.roles(m.design).values()}, named)
+            self.assertEqual({u for u in named if ux[u]}, set(), n)
+            for u in plain:
+                r = S[str(u)]
+                self.assertEqual([num(228 + u * 4, 4), num(1140 + u * 2), ux[1596 + u], *(num(1824 + 456 * i + u * 2) for i in range(3))],
+                                 [r["hp"] * 256, r["shields"], r["armor"], r["build_time"], r["minerals"], r["gas"]], r["name"])
+                for g, d in ((r["ground_weapon"], r["ground_damage"]), (r["air_weapon"], r["air_damage"])):
+                    if g < 130:
+                        self.assertEqual(num(3648 + g * 2), d, r["name"])
 
     def test_heroes_keep_their_own_skills(self):
         """영웅이 원래 쓰는 기술은 연구된 채로 열려 있다. 영웅을 바꿔도 따라온다."""

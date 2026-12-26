@@ -290,6 +290,15 @@ def write_stats(sections, design, stats):
             if g < 130:
                 put(ux, dmg + g * 2, d)
                 put(ux, bonus + g * 2, b)
+    # 기본값을 켜 두면 게임이 지은 이름까지 건너뛴다. 이름만 바꾸는 유닛은 원래 능력치를 적고 끈다.
+    for u in {design["walker"], *design["markers"].values()}:
+        row = stats[str(u)]
+        ux[u] = 0
+        struct.pack_into("<I", ux, hp + u * 4, row["hp"] * 256)
+        put(ux, sh + u * 2, row["shields"])
+        ux[ar + u] = row["armor"]
+        for i, k in enumerate(("build_time", "minerals", "gas")):
+            put(ux, time + 456 * i + u * 2, row[k])
     for role, s in balance.roles(design).items():
         u = s["unit"]
         ux[u] = 0
@@ -595,11 +604,18 @@ def counters(design, stats) -> dict:
     used |= {design["_no"][b] for z in design["zones"] for b in z.get("buildings", [])}
     used |= {design["_no"].get(r["unit"]) for r in design.get("extra", {}).get("units", [])}
     free = [stats[str(u)]["name"] for u in SPARE if u not in used]
-    out = {k: free.pop(0) for k in ("present", "alive", "step", "rest")}
+    out = {k: free.pop(0) for k in ("present", "alive", "step", "rest", "gone")}
     for z in design["zones"]:
         out["clock:" + z["spot"]] = free.pop(0)
     out["spare"] = free
     return out
+
+
+def living(design) -> list[int]:
+    """살아 있다고 칠 유닛. 뽑는 유닛, 영웅, 처음 유닛과, 저그면 알과 고치."""
+    line = [s["unit"] for s in [*design["roster"].values(), *design["heroes"].values()]]
+    eggs = bw.EGGS if design["players"]["race"] == "zerg" or set(line) & {37, 38, 43} else ()
+    return list(dict.fromkeys([*line, design["walker"], *eggs]))
 
 
 def ahead(design, spot) -> list[str]:
@@ -719,13 +735,14 @@ def build_triggers(design, stats) -> list[str]:
 
     # --- 영웅: 비콘에 유닛을 올리고 값을 내면 영웅으로 바뀐다. 한 번에 한 명만 가진다.
     on = bring(me, "Men", "hero", "At least", 1)
-    out.append(trig(humans, [bring(me, "Men", "hero", "At most", 0)], [mark(me, "step", "Set To", 0)], True))
+    # Exactly 0 이라야 비콘 위에서 변태하는 동안 기다린 시간이 지워진다. At most 0 은 고치를 유닛으로 센다.
+    out.append(trig(humans, [bring(me, "Men", "hero", "Exactly", 0)], [mark(me, "step", "Set To", 0)], True))
     out.append(trig(humans, [on], [mark(me, "step", "Add", 1)], True))
     price = [fill(msg["hero_line"], base=word(balance.roles(design)[h["from"]]["unit"]), hero=word(h["unit"]),
                   price=h["price"]) for h in design["heroes"].values()]
     out.append(trig(humans, [on, deaths(me, "step", "Exactly", 1)],
                     say([*msg["hero_head"], *("\n".join(price[i:i + 4]) for i in range(0, len(price), 4))]), True))
-    owned = {k: f'Command("{me}", "{raw(h["unit"])}", Exactly, 0)' for k, h in design["heroes"].items()}
+    owned = {k: f'Command("{me}", "{raw(h["unit"])}", At most, 0)' for k, h in design["heroes"].items()}
     for k, h in design["heroes"].items():
         base = raw(balance.roles(design)[h["from"]]["unit"])
         out.append(trig(humans, [
@@ -783,11 +800,16 @@ def build_triggers(design, stats) -> list[str]:
     # 우리 편 유닛이 하나라도 있으면(깨어나는 중인 알도) 살아 있는 것이다. 6초 동안 없으면 진다.
     # 사람 쪽에서 세므로 빈자리에 남은 시민은 안 센다.
     out.append(trig(boss, [deaths(boss, "alive", "At least", 1)], [mark(boss, "alive", "Subtract", 1)], True))
-    body = [*line, *[h["unit"] for h in design["heroes"].values()], design["walker"],
-            *(bw.EGGS if design["players"]["race"] == "zerg" else ())]
-    for u in dict.fromkeys(body):
-        out.append(trig(humans, [f'Command("{me}", "{raw(u)}", At least, 1)'],
-                        [mark(boss, "alive", "Set To", 6 * BEATS)], True))
+    # At least 와 Exactly 는 다 만들어진 유닛만 센다. 알과 고치는 그 이름으로 적어도 0 으로 나온다.
+    # 만들어지는 중인 것까지 세는 것은 At most 뿐이라, 종류마다 At most 0 인지 보고 하나라도 아니면 산 것이다.
+    body = living(design)
+    parts = [body[i:i + 15] for i in range(0, len(body), 15)]
+    out.append(trig(humans, ["Always()"], [mark(me, "gone", "Set To", 0)], True))
+    for part in parts:
+        out.append(trig(humans, [f'Command("{me}", "{raw(u)}", At most, 0)' for u in part],
+                        [mark(me, "gone", "Add", 1)], True))
+    out.append(trig(humans, [deaths(me, "gone", "At most", len(parts) - 1)],
+                    [mark(boss, "alive", "Set To", 6 * BEATS)], True))
     out.append(trig(boss, ["Elapsed Time(At least, 10)", deaths(boss, "alive", "Exactly", 0)],
                     [f'Set Switch("Switch {LOST}", set)']))
     out.append(trig(humans, [f'Switch("Switch {LOST}", set)'], [*say(msg["defeat"]), "Defeat()"]))
