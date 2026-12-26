@@ -65,12 +65,17 @@ def find_cli() -> str:
         return env
 
     here = os.path.dirname(os.path.realpath(__file__))
-    # tools/mapgen → 저장소 뿌리
-    root = os.path.abspath(os.path.join(here, "..", ".."))
-    for build in ("build", "build-cli"):
-        candidate = os.path.join(root, build, "src", "cli", "splash-cli")
-        if os.path.exists(candidate):
-            return candidate
+    # 스크립트 위치에서 저장소 뿌리까지 올라가며 빌드 결과물을 찾는다.
+    probe = here
+    for _ in range(8):
+        for build in ("build", "build-cli"):
+            candidate = os.path.join(probe, build, "src", "cli", "splash-cli")
+            if os.path.exists(candidate):
+                return candidate
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
 
     found = shutil.which("splash-cli")
     if found:
@@ -450,8 +455,11 @@ class Cli:
     def set_resource(self, index: int, amount: int):
         self.edit("unit", "set", self.path, str(index), "--resource", str(amount))
 
-    def set_map_name(self, name: str, description: str | None = None):
+    def set_map_name(self, name: str, description: str | None = None,
+                     encoding: str | None = None):
         args = ["map", "name", self.path, name]
+        if encoding:
+            args.append(f"--encoding={encoding}")
         self.edit(*args)
         if description is not None:
             self.edit("map", "description", self.path, description)

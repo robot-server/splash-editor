@@ -791,7 +791,11 @@ def trigger_structure_findings(text: str, placed: dict) -> list[tuple[str, str]]
     used_as_var = set(re.findall(
         r'Set Deaths\(\s*"[^"]+"\s*,\s*"([^"]+)"\s*,\s*(?:Set To|Add)\b',
         text))
-    dirty = sorted(name for name in used_as_var if placed.get(name))
+    # 스타팅은 게임을 시작하려면 반드시 놓인다. 그 죽음 수는 놓은 개수다.
+    dirty = sorted(
+        name for name in used_as_var
+        if placed.get(name) and name != "Start Location"
+    )
     if dirty:
         out.append(("!!", f"죽음 수를 **변수로** 쓰는 유닛이 맵에 배치되어 "
                           f"있습니다: {dirty[:3]}."))
@@ -1645,12 +1649,28 @@ def _weapon_findings(cli: Cli) -> list[str]:
     return weapon_zero_faults(dat_weapon_damage(raw.values()), map_damage, True)
 
 
+def _unescape_trig(text: str) -> str:
+    """trigger show 의 \\xhh · \\n 을 로케이션 목록에 있는 글자로 되돌린다."""
+    def repl(match: re.Match[str]) -> str:
+        code = match.group(1)
+        if code.startswith("x"):
+            return chr(int(code[1:], 16))
+        return {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", "'": "'", '"': '"', "?": "?"}[code]
+
+    return re.sub(r"\\(x[0-9A-Fa-f]{1,2}|[nrt\\'\"?])", repl, text)
+
+
 def _create_location_faults(cli: Cli, text: str) -> list[str]:
     raw = cli.run("location", "list", cli.path)
     locs = {}
     for line in raw.splitlines():
+        # 고도가 없으면 구분 공백이 네 칸이다. 첫 단어를 고도로 읽으면 이름이 어긋난다.
         match = re.match(
-            r"\s*\d+\s+\((-?\d+),\s*(-?\d+)\)\s*-\s*\((-?\d+),\s*(-?\d+)\)\s+\([^)]*\)\s+(.*)$",
+            r"\s*\d+\s+\((-?\d+),\s*(-?\d+)\)\s*-\s*\((-?\d+),\s*(-?\d+)\)"
+            r"(?:\s+\[음수 로케이션\])?"
+            r"(?:  (?:\(없음\)|(?:저지대|중지대|고지대|저공|중공|고공)"
+            r"(?:,(?:저지대|중지대|고지대|저공|중공|고공))*)  |    )"
+            r"(.*)$",
             line)
         if match:
             box = tuple(int(match.group(i)) for i in range(1, 5))
@@ -1660,9 +1680,19 @@ def _create_location_faults(cli: Cli, text: str) -> list[str]:
     for _owner, unit, _count, loc in scmap._CREATE_RE.findall(text):
         box = locs.get(loc)
         if box is None:
+            box = locs.get(loc.strip())
+        if box is None:
+            plain = _unescape_trig(loc)
+            box = locs.get(plain)
+            if box is None:
+                box = locs.get(plain.strip())
+        if box is None:
             bad.append(f"{unit}@{loc}")
             continue
         left, top, right, bottom = box
+        # 좌표가 맵 밖이거나 뒤집혀 있으면 생성 자리가 아니다. 메모리 값이다.
+        if left > right or top > bottom or max(left, top, right, bottom) > 65535:
+            continue
         tx = ((left + right) // 2) // 32
         ty = ((top + bottom) // 2) // 32
         if cli.nearest_legal(unit, tx, ty, info["width"], info["height"]) != (tx, ty):
