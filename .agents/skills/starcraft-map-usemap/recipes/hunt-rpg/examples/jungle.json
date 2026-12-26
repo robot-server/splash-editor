@@ -1,0 +1,149 @@
+{
+  "concept": "탐사선이 저그가 깔린 정글 한복판에 떨어졌다. 회로 네 개를 되찾아야 뜬다.",
+  "worries": ["지금 몸으로 어느 둥지까지 칠 수 있나", "모은 점수를 공격에 쓸까 방어에 쓸까", "더 잡고 갈까, 피가 남았을 때 돌아갈까"],
+  "players": 4,
+  "size": [128, 128],
+  "terrain": {
+    "tileset": 4, "base": "Dirt", "seed": 11,
+    "layers": [
+      {"paint": "Water", "patches": 0.42, "grain": [0.06, 0.2], "clear": 2},
+      {"paint": "High Dirt", "patches": 0.42, "grain": [0.08, 0.24], "on": ["Dirt"], "clear": 2, "edge": 2},
+      {"paint": "Jungle", "patches": 0.4, "grain": [0.12, 0.4], "on": ["Dirt"], "edge": 1},
+      {"paint": "Rocky Ground", "patches": 0.3, "grain": [0.2, 0.6], "on": ["Dirt"], "edge": 1},
+      {"paint": "Jungle", "rough": 1.5, "on": ["Dirt", "Rocky Ground"], "edge": 1, "shapes": [{"ship": 19}]},
+      {"paint": "Mud", "rough": 2.5, "on": ["Dirt"], "edge": 1, "shapes": [{"roads": 2.0, "bend": 7}]},
+      {"paint": "Ruins", "patches": 0.34, "grain": [0.25, 0.6], "on": ["Jungle"], "edge": 1, "clear": 1}
+    ]
+  },
+  "ship": {
+    "unit": "Norad II (Crashed)", "flying": "Hyperion (Battlecruiser)", "at": [62, 66], "radius": 15,
+    "from": [64, 4], "start": [62, 71], "evolve": [68, 71], "upgrade": [55, 71], "store": [62, 61],
+    "chooser": "Terran Civilian", "choose_seconds": 40,
+    "posts": {"unit": "Terran Bunker", "least": 2, "name": "벙커"},
+    "guards": [
+      {"unit": "Terran Bunker", "hp": 450, "armor": 2, "at": [[49, 55], [62, 48], [76, 56], [46, 74], [48, 79], [76, 79], [79, 73], [55, 85], [70, 85]]},
+      {"unit": "Terran Missile Turret", "hp": 220, "armor": 1, "damage": 15,
+       "at": [[45, 60], [55, 49], [70, 49], [81, 61], [51, 83], [75, 83]]},
+      {"unit": "Sarah Kerrigan (Ghost)", "hp": 90, "armor": 1, "damage": 9,
+       "at": [[50, 58], [52, 58], [61, 51], [63, 51], [73, 58], [74, 58], [49, 75], [51, 77], [73, 77], [76, 74], [57, 83], [68, 83]]}
+    ]
+  },
+  "growth": {"point_every": 1500, "points": 24, "evolve": [4000, 14000, 32000], "attack": 16, "armor": 16},
+  "crowd": [1, 1.5, 2, 2.4],
+  "raid": {"first": 240, "every": 180},
+  "foes": {
+    "small": {"unit": "Zerg Zergling", "hp": 60, "armor": 0, "damage": 11},
+    "mid": {"unit": "Zerg Hydralisk", "hp": 130, "armor": 1, "damage": 22},
+    "big": {"unit": "Zerg Ultralisk", "hp": 520, "armor": 3, "damage": 34}
+  },
+  "buildings": {
+    "Zerg Hatchery": {"hp": 1500, "armor": 2},
+    "Zerg Lair": {"hp": 2600, "armor": 4},
+    "Zerg Sunken Colony": {"hp": 420, "armor": 2, "damage": 82},
+    "Zerg Spore Colony": {"hp": 380, "armor": 1, "damage": 68},
+    "Zerg Spawning Pool": {"hp": 700, "armor": 1},
+    "Zerg Hydralisk Den": {"hp": 800, "armor": 1},
+    "Zerg Extractor": {"hp": 500, "armor": 1}
+  },
+  "bases": [
+    {"id": "north", "at": [58, 24], "radius": 10, "nest": "Zerg Hatchery", "raid": 240,
+     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 1]], "spawn": [{"foe": "small", "cap": 8, "every": 6}]},
+    {"id": "south", "at": [66, 106], "radius": 10, "nest": "Zerg Hatchery", "raid": 420,
+     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 2]], "spawn": [{"foe": "small", "cap": 10, "every": 5}]},
+    {"id": "west", "at": [20, 62], "radius": 10, "nest": "Zerg Hatchery", "raid": 900,
+     "buildings": [["Zerg Hydralisk Den", 1], ["Zerg Sunken Colony", 2], ["Zerg Spore Colony", 1]],
+     "spawn": [{"foe": "small", "cap": 3, "every": 14}, {"foe": "mid", "cap": 3, "every": 18}]},
+    {"id": "east", "at": [106, 64], "radius": 10, "nest": "Zerg Hatchery", "raid": 1200,
+     "buildings": [["Zerg Hydralisk Den", 1], ["Zerg Sunken Colony", 3], ["Zerg Spore Colony", 1]],
+     "spawn": [{"foe": "mid", "cap": 5, "every": 15}]},
+    {"id": "nw", "at": [20, 22], "radius": 13, "nest": "Zerg Lair",
+     "buildings": [["Zerg Spore Colony", 4, [14, 16]], ["Zerg Sunken Colony", 8, [15, 17]], ["Zerg Extractor", 1]],
+     "spawn": [{"foe": "mid", "cap": 6, "every": 14}]},
+    {"id": "ne", "at": [106, 20], "radius": 13, "nest": "Zerg Lair",
+     "buildings": [["Zerg Spore Colony", 4, [113, 14]], ["Zerg Sunken Colony", 8, [111, 15]], ["Zerg Hydralisk Den", 1]],
+     "spawn": [{"foe": "small", "cap": 6, "every": 7}, {"foe": "mid", "cap": 4, "every": 16}]},
+    {"id": "se", "at": [107, 105], "radius": 13, "nest": "Zerg Lair",
+     "buildings": [["Zerg Spore Colony", 4, [113, 112]], ["Zerg Sunken Colony", 8, [112, 111]], ["Zerg Extractor", 1]],
+     "spawn": [{"foe": "mid", "cap": 4, "every": 16}, {"foe": "big", "cap": 1, "every": 45}]},
+    {"id": "sw", "at": [20, 104], "radius": 13, "nest": "Zerg Lair",
+     "buildings": [["Zerg Spore Colony", 5, [14, 112]], ["Zerg Sunken Colony", 8, [15, 110]], ["Zerg Extractor", 1]],
+     "spawn": [{"foe": "big", "cap": 3, "every": 40}]}
+  ],
+  "disk": {"unit": "Data Disc"},
+  "disks": [{"at": [13, 14], "base": "nw"}, {"at": [114, 12], "base": "ne"}, {"at": [115, 114], "base": "se"}, {"at": [12, 113], "base": "sw"}],
+  "classes": [
+    {"id": "gun", "pad": [52, 63], "lab": [46, 67], "stages": [
+      {"unit": "Terran Marine", "hp": 380, "armor": 0, "damage": 18, "bonus": 1},
+      {"unit": "Terran Ghost", "hp": 620, "armor": 1, "damage": 62, "bonus": 3},
+      {"unit": "Samir Duran (Ghost)", "hp": 950, "armor": 2, "damage": 110, "bonus": 4},
+      {"unit": "Jim Raynor (Marine)", "hp": 1400, "armor": 4, "damage": 72, "bonus": 2}]},
+    {"id": "blade", "pad": [57, 59], "lab": [55, 51], "stages": [
+      {"unit": "Protoss Zealot", "hp": 380, "shields": 120, "armor": 1, "damage": 15, "bonus": 1},
+      {"unit": "Fenix (Zealot)", "hp": 620, "shields": 200, "armor": 2, "damage": 26, "bonus": 1},
+      {"unit": "Protoss Archon", "hp": 700, "shields": 500, "armor": 3, "damage": 48, "bonus": 1},
+      {"unit": "Tassadar/Zeratul (Archon)", "hp": 900, "shields": 900, "armor": 5, "damage": 75, "bonus": 3}]},
+    {"id": "rider", "pad": [67, 59], "lab": [69, 51], "stages": [
+      {"unit": "Terran Vulture", "hp": 420, "armor": 0, "damage": 48, "bonus": 1},
+      {"unit": "Terran Goliath", "hp": 700, "armor": 2, "damage": 44, "bonus": 1},
+      {"unit": "Jim Raynor (Vulture)", "hp": 1000, "armor": 3, "damage": 130, "bonus": 4},
+      {"unit": "Alan Schezar (Goliath)", "hp": 1500, "armor": 4, "damage": 100, "bonus": 4}]},
+    {"id": "medic", "pad": [72, 63], "lab": [79, 67], "support": {"xp": 14, "stages": [1]}, "stages": [
+      {"unit": "Terran Medic", "hp": 400, "armor": 1},
+      {"unit": "Terran Firebat", "hp": 720, "armor": 3, "damage": 34, "bonus": 1},
+      {"unit": "Gui Montag (Firebat)", "hp": 1100, "armor": 4, "damage": 60, "bonus": 2},
+      {"unit": "Alexei Stukov (Ghost)", "hp": 1500, "armor": 5, "damage": 300, "bonus": 14}]},
+    {"id": "wing", "pad": [62, 77], "lab": [62, 83], "stages": [
+      {"unit": "Terran Wraith", "hp": 340, "armor": 0, "damage": 32, "bonus": 1},
+      {"unit": "Tom Kazansky (Wraith)", "hp": 600, "armor": 1, "damage": 52, "bonus": 2},
+      {"unit": "Terran Battlecruiser", "hp": 1100, "armor": 3, "damage": 80, "bonus": 3},
+      {"unit": "Norad II (Battlecruiser)", "hp": 1600, "armor": 5, "damage": 115, "bonus": 4}]}
+  ],
+  "text": {
+    "title": "\u0004정글 불시착 \u0007RPG",
+    "description": "저그를 잡아 진화하고\n회로 {disks}개를 모아 탈출하세요\n1~4인 협동",
+    "forces": {"people": "탐사대", "foes": "저그"},
+    "names": {"ship": "탐사선", "chooser": "대원", "lab": "강화 건물", "disk": "회로", "Zerg Hatchery": "해처리", "Zerg Lair": "레어",
+              "Zerg Sunken Colony": "성큰", "Zerg Spore Colony": "스포어", "Zerg Spawning Pool": "스포닝 풀", "Zerg Hydralisk Den": "히드라 덴",
+              "Zerg Extractor": "익스트랙터", "Terran Bunker": "벙커", "Terran Missile Turret": "터렛", "Sarah Kerrigan (Ghost)": "수비병"},
+    "classes": {
+      "gun": {"name": "총잡이", "hint": "멀리서 쏘지만 몸이 약합니다. 하나씩 끌어내 잡으세요."},
+      "blade": {"name": "돌격병", "hint": "몸이 튼튼합니다. 앞에서 맞으며 싸우세요."},
+      "rider": {"name": "기동대", "hint": "빠르고 한 방이 셉니다. 치고 빠지세요."},
+      "medic": {"name": "의무병", "hint": "처음에는 못 때립니다. 기지를 지키면 경험치가 저절로 오르고, 진화하면 싸웁니다."},
+      "wing": {"name": "조종사", "hint": "성큰은 공중을 못 때립니다. 대신 회로를 못 집습니다."}
+    },
+    "bases": {
+      "north": {"name": "북쪽 둥지", "hint": "가장 약한 곳입니다. 처음에는 여기서 크세요."},
+      "south": {"name": "남쪽 둥지", "hint": "저글링이 많습니다. 둘러싸이지 마세요."},
+      "west": {"name": "서쪽 둥지", "hint": "히드라가 섞여 나옵니다. 한 번 진화하고 오세요."},
+      "east": {"name": "동쪽 둥지", "hint": "히드라만 나옵니다. 방어를 올리고 오세요."},
+      "nw": {"name": "북서쪽 둥지", "hint": "회로가 있습니다. 성큰을 바깥쪽부터 부수세요."},
+      "ne": {"name": "북동쪽 둥지", "hint": "회로가 있습니다. 저글링부터 밖으로 끌어내세요."},
+      "se": {"name": "남동쪽 둥지", "hint": "회로가 있습니다. 울트라가 지킵니다."},
+      "sw": {"name": "남서쪽 둥지", "hint": "회로가 있습니다. 울트라가 떼로 있어 가장 셉니다."}
+    },
+    "board": "\u0007경험치",
+    "briefing": [
+      "탐사선이 정글에 떨어졌습니다.\n저그가 회로 {disks}개를 네 구석 둥지로 가져갔습니다.",
+      "저그를 잡고 건물을 부수면 경험치가 오릅니다.\n{every}점마다 강화 점수 1, {evolve}점에 진화합니다.",
+      "다치면 탐사선으로 돌아오세요. 바로 낫습니다.\n목숨은 하나뿐입니다."
+    ],
+    "intro": "\u0004비콘을 밟아 직업을 고르세요. 한 직업에 한 명입니다.\n{seconds}초가 지나면 남은 직업으로 정해집니다.",
+    "goal_choose": "비콘을 밟아 직업 고르기\n{classes}",
+    "picked": "\u0007{name}\u0004: {hint}",
+    "first": "\u0004출발! 약한 곳부터 치세요: {easy}\n다치면 탐사선으로 돌아오면 낫습니다.",
+    "goal": "회로 {disks}개를 모아 탈출\n- 회로는 네 구석 둥지에 있습니다. 밟으면 탐사선으로 옮겨집니다.\n- 경험치 {every}점마다 강화 점수 1 (탐사선 왼쪽 아래에서 강화)\n- {evolve}점에 진화\n- 적이 나오는 건물을 부수면 그곳은 더 안 나옵니다.\n- 목숨은 하나입니다.",
+    "upgrade": "\u0004여기 서 있는 동안 강화 건물을 쓸 수 있습니다.\n공격이나 방어를 올리세요. 한 번에 1점입니다.",
+    "point": "\u0007강화 점수 +1 \u0004({count}/{points}) 탐사선에서 강화하세요.",
+    "evolved": "\u0007진화! {name|이} 됐습니다.",
+    "enter": "\u0004{name}: {foe}\n{hint}",
+    "nest_down": "\u0007{name}의 {nest|을} 부쉈습니다. 이제 여기서는 안 나옵니다.",
+    "disk": "\u0007회로 {done}개를 찾았습니다. \u0004{left}개 남았습니다.",
+    "raid": "\u0006저그가 탐사선으로 몰려옵니다.",
+    "wings": "\u0004걸어 다니는 대원이 없어 공중에서도 회로를 집을 수 있습니다.",
+    "helper": "\u0004{post|이} {least}개 이상 남아 있으면 경험치가 1초에 {xp}점씩 오릅니다.",
+    "out": "\u0006죽었습니다. 남은 대원이 탈출하면 함께 이깁니다.",
+    "won": "\u0007회로를 모두 찾았습니다. 탈출 성공!",
+    "lost": "\u0006모두 죽었습니다. 피가 반쯤 남았을 때 돌아가 보세요."
+  }
+}
