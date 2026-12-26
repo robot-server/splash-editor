@@ -1,0 +1,54 @@
+"""다 만든 유즈맵을 한 번에 검사한다: python3 check_map.py 맵.scx ...   (SC_INSTALL 필요, 결과가 하나라도 나쁘면 1)
+
+안 나오는 이름, 못 쓰는 버튼, 게임에서 겪은 버그, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
+import os, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import scmap
+import check_buttons, check_names, check_play
+from compare_maps import load
+
+VERIFY = Path(scmap.__file__).resolve().parent / "verify_map.py"
+
+
+def check(path):
+    """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
+    bad, look = [], []
+    names = check_names.hidden(path)
+    if names:
+        bad.append("지은 이름이 게임에 안 나온다(기본값 사용이 켜짐, fix_names.py 로 고친다): " + ", ".join(f"{i} {n}" for i, n in names))
+    buttons = [k for k in check_buttons.reach(load(path))[1] if k[3]]
+    if buttons:
+        bad.append(f"못 쓰는 버튼 {len(buttons)}개. check_buttons.py 로 무엇인지 본다")
+    critters, allies, zero, morph = check_play.look(path)
+    if critters:
+        bad.append(f"사람이 갖는 크리터는 저 혼자 돌아다닌다: {sorted(critters)}")
+    if morph:
+        look.append(f"변태할 수 있는 유닛이 있다({sorted(morph)}). 변태하는 동안 전멸로 세지 않는지 패배 트리거를 읽는다. Exactly 0: {zero or '없음'}")
+    if allies:
+        look.append(f"트리거로 동맹을 맺는 컴퓨터(P{', P'.join(str(p + 1) for p in sorted(allies))})의 유닛이 처음부터 놓여 있다. 세력 설정에서 처음부터 동맹이거나 멀리 있는지 본다")
+    r = subprocess.run([scmap.find_cli(), "roundtrip", path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode or "통과" not in r.stdout:
+        bad.append("roundtrip 이 맞지 않는다: " + (r.stdout + r.stderr).strip()[-200:])
+    v = subprocess.run([sys.executable, str(VERIFY), path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    look += ["verify_map: " + x.strip() for x in v.stdout.splitlines() if "[!!]" in x]
+    if "[!!]" not in v.stdout and v.returncode:
+        bad.append("verify_map 이 끝까지 돌지 못했다: " + v.stderr.strip()[-200:])
+    return bad, look
+
+
+if __name__ == "__main__":
+    if not sys.argv[1:]:
+        sys.exit(__doc__)
+    fail = 0
+    for path in sys.argv[1:]:
+        bad, look = check(path)
+        fail += bool(bad)
+        print(f"== {os.path.basename(path)}: {'고칠 것 ' + str(len(bad)) + '가지' if bad else '통과'}")
+        for x in bad:
+            print("   고칠 것:", x)
+        for x in look:
+            print("   볼 것:", x)
+    sys.exit(bool(fail))
