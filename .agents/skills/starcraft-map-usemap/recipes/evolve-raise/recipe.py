@@ -610,9 +610,12 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
     add(people, [bring(ME, "Men", "spring")], [say(theme["spring"])], keep=False)
 
     # 전멸과 부활. 가진 것이 하나도 없으면 쉬고, 동료의 심부름꾼이 내 자리에 올라오면 돌아온다
-    mine = [CELL, SPLIT, SPLITTING, *unit.values()]
-    add(people, ["Always()"], [put("alive", "Set To", 0)])
-    for u in mine:
+    # Command 의 At least 는 다 만들어진 유닛만 센다. 나뉘는 중인 알은 At most 0 이 아닌 것으로만 알 수 있어서,
+    # 살아 있다고 먼저 적고 알도 러커도 없을 때 지운다
+    add(people, ["Always()"], [put("alive", "Set To", 1)])
+    add(people, [have(ME, u, "At most", 0) for u in (SPLITTING, SPLIT)], [put("alive", "Set To", 0)])
+    add(people, [var("alive", "Exactly", 1)], [put("empty", "Set To", 0)])
+    for u in [CELL, *unit.values()]:
         add(people, [have(ME, u)], [put("alive", "Set To", 1), put("empty", "Set To", 0)])
     add(people, [var("line", "At least", 1), var("alive", "Exactly", 0)], [put("empty", "Add", 1)])
     add(people, [var("empty", "Exactly", LOOPS), var("dead", "Exactly", 0), var("humans", "At least", 2, WILD)],

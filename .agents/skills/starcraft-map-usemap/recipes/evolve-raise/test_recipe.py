@@ -25,6 +25,7 @@ ME = "Current Player"
 STATS = recipe.unit_stats()
 EXAMPLES = os.path.join(recipe.HERE, "examples")
 NAMES = sorted(d for d in os.listdir(EXAMPLES) if os.path.exists(os.path.join(EXAMPLES, d, "design.json")))
+EGGS = {recipe.SPLITTING}
 BUILDINGS = {recipe.HIVE, "Protoss Pylon", *recipe.LAB_PLAN}
 
 
@@ -87,7 +88,9 @@ class World:
             return self.has(a[2], self.score.get((me, a[1]), 0), a[3])
         if name in ("Bring", "Command"):
             where = a[2] if name == "Bring" else "Anywhere"
-            return self.has(a[-2], sum(self.match(u, self.who(a[0], me), a[1], where) for u in self.units), a[-1])
+            # 게임은 At least 와 Exactly 에서 다 만들어진 유닛만 세고, At most 에서만 알처럼 변하는 중인 것까지 센다
+            seen = [u for u in self.units if a[-2] == "At most" or u[1] not in EGGS]
+            return self.has(a[-2], sum(self.match(u, self.who(a[0], me), a[1], where) for u in seen), a[-1])
         raise AssertionError(name)
 
     def change(self, table, key, how, n):
@@ -276,6 +279,25 @@ class Rules(unittest.TestCase):
         w.kill("Player 2", w.unit["plankton"])
         w.loop(2)
         self.assertEqual([w.ore[p] - b for p, b in zip(w.humans, before)], [0, w.design["plankton"]["food"]])
+
+    def test_morphing_is_not_dying(self):
+        """하나뿐인 세포가 나뉘는 동안에도 살아 있는 것이다. 알이 깨지면 그때 진다."""
+        for d in self.each():
+            for humans in (1, 2):
+                w = world(humans, d)
+                me = next(u for u in w.units if u[:2] == ["Player 1", recipe.CELL])
+                me[1] = recipe.SPLITTING
+                w.loop(round((d["cell"]["clone_seconds"] + 10) * recipe.LOOPS))
+                self.assertFalse(w.over)
+                self.assertFalse(w.dead.get(("Player 1", w.slots["dead"]), 0))
+                hatched = copy.deepcopy(w)
+                next(u for u in hatched.units if u[:2] == ["Player 1", recipe.SPLITTING])[1] = recipe.SPLIT
+                hatched.loop(2)
+                self.assertEqual(hatched.count("Player 1", recipe.CELL), 2)
+                w.units = [u for u in w.units if u[1] != recipe.SPLITTING]
+                w.loop(10 * recipe.LOOPS)
+                self.assertEqual(bool(w.over), humans == 1)
+                self.assertEqual(w.dead[("Player 1", w.slots["dead"])], 1)
 
     def test_last_meal_decides_the_line(self):
         for d in self.each():
