@@ -18,7 +18,7 @@ import unittest
 import unittest.mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, HERE)
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import balance  # noqa: E402
 import ground  # noqa: E402
 import recipe  # noqa: E402
