@@ -1,6 +1,6 @@
 {
  "players": 3,
- "map": {"size": [96, 128], "tileset": "Twilight", "base": "Dirt", "terrain": "terrain.py", "seed": 5},
+ "map": {"size": [96, 128], "tileset": "Twilight", "base": "Dirt", "terrain": "terrain.py", "seed": 10},
  "zones": [{"at": [0, 1]}, {"at": [50, 43], "flip": "h"}, {"at": [0, 86], "flip": "v"}],
  "zone": {
   "size": [46, 41],
@@ -38,7 +38,7 @@
    {"box": [83, 25, 86, 27], "role": "a3", "sample": [87.7, 26]},
    {"box": [60, 33, 63, 35], "role": "a5", "sample": [58.5, 34]},
    {"box": [69, 33.5, 72, 35.5], "role": "a6", "sample": [73.7, 34.5]},
-   {"box": [77, 33.5, 80, 35.5], "role": "m1", "sample": [75.6, 34.5]},
+   {"box": [77, 32.5, 80, 34.5], "role": "m1", "sample": [75.6, 33.5]},
    {"box": [82, 32.5, 85, 34.5], "role": "commander", "sample": [83.5, 31.2]}
   ],
   "mix": [63, 94.5, 71, 99.5],

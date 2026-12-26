@@ -10,6 +10,7 @@ import itertools
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -1889,44 +1890,102 @@ def tileset_tiles(cli: Cli, tileset_id: int) -> dict[int, tuple]:
     return table
 
 
-def interchangeable_variants(cli: Cli, tileset_id: int) -> dict[int, list[int]]:
-    """타일 번호 → 바꿔 써도 되는 같은 그룹 변종들."""
-    tiles = tileset_tiles(cli, tileset_id)
-    buckets: dict[tuple, list[int]] = {}
-    for tile_id, props in tiles.items():
-        buckets.setdefault((tile_id >> 4,) + props, []).append(tile_id)
-    return {t: buckets[(t >> 4,) + p] for t, p in tiles.items()}
+def _pair_variants(tiles: dict, left: int, right: int) -> list[int]:
+    """짝을 이룬 두 그룹에서 함께 쓸 수 있는 변종 번호. 둘 다 0번 그림과 걷기가 같은 것만 센다."""
+    base = tiles.get(left << 4), tiles.get(right << 4)
+    return [v for v in range(16)
+            if tiles.get(left << 4 | v) is not None and tiles.get(right << 4 | v) is not None
+            and (tiles[left << 4 | v], tiles[right << 4 | v]) == base]
 
 
 def scatter_tile_variants(cli: Cli, tileset_id: int, rng, chance: float = 0.6,
                           region=None) -> int:
-    """지형 그림을 흩는다. 게임 동작은 그대로 두고 되풀이만 깬다.
+    """평평한 바닥의 그림을 흩는다. 게임 동작은 그대로 두고 되풀이만 깬다.
 
-    chance 는 바꿔 볼 타일의 비율이다. 바꿀 수 있는 변종이 하나뿐이면
-    그대로 둔다.
+    바닥 그림은 **가로 두 칸이 한 짝**이고 변종 번호가 같아야 이어진다. 한 칸씩
+    따로 바꾸면 반쪽씩 어긋나 조각난 바닥이 된다(레시피 맵 열 장에서 짝의
+    51~83% 가 그랬다). 그래서 짝을 함께 바꾼다. 절벽과 경계는 위아래로도 이어져야
+    하고 두대드는 그림이 통째로 하나라, 둘 다 건드리지 않는다.
+
+    chance 는 바꿔 볼 짝의 비율이다. 바꾼 칸 수를 돌려준다.
     """
     info = cli.info()
     x0, y0, w, h = region or (0, 0, info["width"], info["height"])
     grid = cli.tiles(x0, y0, w, h)
-    swap = interchangeable_variants(cli, tileset_id)
-
-    changed = 0
-    for y in range(h):
-        row = grid[y]
-        for x in range(w):
-            if rng.random() > chance:
+    tiles, flat = tileset_tiles(cli, tileset_id), group_terrain_name(tileset_id)
+    changed, pools = 0, {}
+    for row in grid:
+        for x in range(x0 % 2, w - 1, 2):
+            a, b = row[x], row[x + 1]
+            left, right = a >> 4, b >> 4
+            if left % 2 or right != left + 1 or left not in flat or right not in flat:
                 continue
-            options = swap.get(row[x])
-            if not options or len(options) < 2:
+            if a & 15 != b & 15 or rng.random() > chance:
                 continue
-            pick = rng.choice(options)
-            if pick != row[x]:
-                row[x] = pick
-                changed += 1
+            if left not in pools:
+                pools[left] = _pair_variants(tiles, left, right)
+            if a & 15 not in pools[left] or len(pools[left]) < 2:
+                continue
+            v = rng.choice(pools[left])
+            if v != a & 15:
+                row[x], row[x + 1] = left << 4 | v, right << 4 | v
+                changed += 2
     if changed:
         cli.paste_tiles(x0, y0, grid)
     return changed
 
+
+def settle_tile_variants(cli: Cli, tileset_id: int, seed) -> None:
+    """지형을 칠한 뒤 그림의 변종 번호를 씨앗으로 다시 정한다. 두대드를 놓기 전에 부른다.
+
+    CLI 는 새 맵과 지형 칠하기에서 변종을 매번 다르게 뽑는다. 절벽 변종은 걸을 수
+    있는 칸까지 달라서, 그대로 두면 같은 설계가 어느 날은 통과하고 어느 날은
+    길이 끊긴다. 절벽은 위아래 타일이 같은 번호로 이어져야 그림이 맞으므로,
+    두 칸 너비의 세로 줄 하나가 번호 순서 하나를 함께 쓴다. 평평한 바닥은 두 칸
+    한 짝이 같은 번호를 쓴다.
+    """
+    info = cli.info()
+    w, h = info["width"], info["height"]
+    tiles, flat = tileset_tiles(cli, tileset_id), group_terrain_name(tileset_id)
+    have: dict[int, list[int]] = {}
+    walk: dict[int, int] = {}
+    for tile, fact in tiles.items():
+        have.setdefault(tile >> 4, []).append(tile & 15)
+        walk[tile] = bin(fact[4]).count("1")
+    grid = cli.tiles(0, 0, w, h)
+    ground = lambda g: g in flat or g >= 1024
+    for x in range(0, w, 2):
+        cols = [v for v in (x, x + 1) if v < w]
+        runs, run = [], []
+        for y in range(h + 1):
+            if y < h and not all(ground(grid[y][v] >> 4) for v in cols):
+                run.append(y)
+            elif run:
+                runs.append(run)
+                run = []
+        for run in runs:
+            groups = [grid[y][v] >> 4 for y in run for v in cols if not ground(grid[y][v] >> 4)]
+            rng = random.Random(f"{seed}:{x}:{run[0]}")
+            # 걸을 수 있는 칸이 많은 변종은 절벽에 턱을 만들어 유닛이 샌다. 가장 적은 것부터 쓴다.
+            order = sorted(rng.sample(range(16), 16), key=lambda i: sum(walk.get(g << 4 | i, 9) for g in groups))
+            for y in run:
+                gs = [grid[y][v] >> 4 for v in cols]
+                both = [i for i in order if all(i in have.get(g, ()) for g in gs)]
+                for v, g in zip(cols, gs):
+                    if not ground(g) and g in have:
+                        grid[y][v] = g << 4 | (both[0] if both else next(i for i in order if i in have[g]))
+        for y in range(h):
+            gs = [grid[y][v] >> 4 for v in cols]
+            if not all(g in flat and g in have for g in gs):
+                continue
+            rng = random.Random(f"{seed}:{x}:{y}")
+            pool = [i for i in have[gs[0]] if all(i in have[g] for g in gs)] or [0]
+            plain = [i for i in pool if i < 8] or pool     # 8번부터는 드문 무늬다
+            i = rng.choice(plain if rng.random() < .93 else pool)
+            for v, g in zip(cols, gs):
+                grid[y][v] = g << 4 | i
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
 
 
 # ------------------------------------------------------------ 지형 팔레트

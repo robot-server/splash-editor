@@ -105,25 +105,27 @@ class Kit:
         self.strokes = []
         # CLI 는 같은 붓질에도 그림 변종을 매번 새로 뽑고, 절벽은 변종마다 걸을 수 있는 칸이 다르다.
         # 설계의 seed 로 다시 뽑아 같은 설계에서 늘 같은 맵이 나오게 한다.
-        kinds = {}
-        for t in sorted(scmap.tileset_tiles(self.cli, self.tileset)):
-            kinds.setdefault(t >> 4, []).append(t)
-        self.cli.paste_tiles(0, 0, [[self.rng.choice(kinds.get(t >> 4) or [t]) for t in row]
-                                    for row in self.cli.tiles(0, 0, self.w, self.h)])
+        scmap.settle_tile_variants(self.cli, self.tileset, self.rng.random())
 
     def floor(self, name, boxes):
         """평평한 바닥 그림을 상자 모양 그대로 깐다. 비콘과 조합 자리를 눈에 띄게 할 때 쓴다."""
         tiles, names = scmap.tileset_tiles(self.cli, self.tileset), scmap.group_terrain_name(self.tileset)
-        pool = [t for t, p in tiles.items() if names.get(t >> 4, "").lower() == name.lower()
-                and p[4] == 0xffff and t % 16 < 14]
+        # 바닥 그림은 짝수 칸과 홀수 칸이 한 짝이다. 같은 변종 번호로 깔아야 그림이 이어진다.
+        good = {t for t, p in tiles.items() if names.get(t >> 4, "").lower() == name.lower()
+                and p[4] == 0xffff and t % 16 < 14}
+        pool = [t for t in sorted(good) if (t >> 4) % 2 == 0 and t + 16 in good]
         if not pool:
             raise CliError(f"{name} 에는 평평한 바닥 그림이 없습니다")
         for x0, y0, x1, y1 in boxes:
             x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.ceil(x1), math.ceil(y1)
             # 절벽을 덮으면 그 자리로 길이 뚫린다. 다 걸을 수 있는 칸에만 깐다.
             old = self.cli.tiles(x0, y0, x1 - x0, y1 - y0)
-            self.cli.paste_tiles(x0, y0, [[self.rng.choice(pool) if tiles.get(t, (0,) * 5)[4] == 0xffff else t
-                                           for t in row] for row in old])
+            for row in old:
+                pick = {k: self.rng.choice(pool) for k in range(x0 // 2, x1 // 2 + 1)}
+                for i, t in enumerate(row):
+                    if tiles.get(t, (0,) * 5)[4] == 0xffff:
+                        row[i] = pick[(x0 + i) // 2] + (x0 + i) % 2 * 16
+            self.cli.paste_tiles(x0, y0, old)
 
     def pads(self, zone_floor, merge_floor, common_floor):
         """구역의 비콘 밑, 조합 방, 방마다 있는 비콘 밑에 다른 바닥을 깐다."""
@@ -344,7 +346,7 @@ def measure(d, cli):
         covers.append({t: reach(d, s, p, t) for t in (4, 6, 8)} if s else {4: 0, 6: 0, 8: 0})
         for t, least in MIN_COVER.items():
             if covers[-1][t] < least:
-                bad.append(f"{who}: 사거리 {t}칸 유닛이 길의 {covers[-1][t]:.0%}만 칩니다 ({least:.0%} 이상 필요). "
+                bad.append(f"{who}: 사거리 {t}칸 유닛이 길의 {covers[-1][t]:.1%}만 칩니다 ({least:.1%} 이상 필요). "
                            "길을 단 쪽으로 붙이거나 사이의 절벽·물을 얇게 하세요")
     for t in (4, 6, 8):
         got = [c[t] for c in covers]

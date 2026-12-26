@@ -151,50 +151,9 @@ def paint(cli, design: dict) -> None:
 
 
 def settle_variants(cli, design: dict) -> None:
-    """타일의 변형 번호를 씨앗으로 다시 정한다.
-
-    CLI 는 새 맵과 지형 칠하기에서 변형을 매번 다르게 뽑는다. 절벽 변형은 걸을 수
-    있는 칸까지 달라서, 그대로 두면 같은 씨앗이 어느 날은 통과하고 어느 날은
-    길이 끊긴다. 절벽은 위아래 타일이 같은 번호로 이어져야 그림이 맞으므로,
-    두 칸 너비의 세로 줄 하나가 번호 순서 하나를 함께 쓴다.
-    """
+    """타일의 변종 번호를 씨앗으로 다시 정한다. 같은 설계에서 늘 같은 땅이 나오게 한다."""
     import scmap
-    t, ts = design["terrain"], design["map"]["tileset"]
-    w, h = design["map"]["width"], design["map"]["height"]
-    have, mask = {}, {}
-    for tile, fact in scmap.tileset_tiles(cli, ts).items():
-        have.setdefault(tile >> 4, []).append(tile & 15)
-        mask[tile] = bin(fact[4]).count("1")
-    flat = scmap.group_terrain_name(ts)
-    grid = cli.tiles(0, 0, w, h)
-    for x in range(0, w, 2):
-        cols = [v for v in (x, x + 1) if v < w]
-        runs, run = [], []
-        for y in range(h + 1):
-            if y < h and not all(grid[y][v] >> 4 in flat for v in cols):
-                run.append(y)
-            elif run:
-                runs.append(run)
-                run = []
-        for run in runs:
-            groups = [grid[y][v] >> 4 for y in run for v in cols if grid[y][v] >> 4 not in flat]
-            rng = random.Random(f"{t['seed']}:{x}:{run[0]}")
-            # 걸을 수 있는 칸이 많은 변형은 절벽에 턱을 만들어 유닛이 샌다. 가장 적은 것부터 쓴다.
-            order = sorted(rng.sample(range(16), 16), key=lambda i: sum(mask.get(g << 4 | i, 9) for g in groups))
-            for y in run:
-                for v in cols:
-                    g = grid[y][v] >> 4
-                    if g not in flat and g in have:
-                        grid[y][v] = g << 4 | next(i for i in order if i in have[g])
-        for y in range(h):
-            for v in cols:
-                g = grid[y][v] >> 4
-                if g in flat and g in have:
-                    rng = random.Random(f"{t['seed']}:{v}:{y}")
-                    plain = [i for i in have[g] if i < 8] or have[g]     # 8번부터는 드문 무늬다
-                    grid[y][v] = g << 4 | rng.choice(plain if rng.random() < .93 else have[g])
-    cli.paste_tiles(0, 0, grid)
-    cli._tile_grid = None
+    scmap.settle_tile_variants(cli, design["map"]["tileset"], design["terrain"]["seed"])
 
 
 def decorate(cli, design: dict, keep_clear) -> int:

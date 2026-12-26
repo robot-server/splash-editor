@@ -192,10 +192,14 @@ def paint(m: Map, d: Design) -> None:
         for side in (0, 1):
             group = int(grounds[ground]["groups"][side])
             whole[c, side] = [t for t in range(group * 16, group * 16 + 16) if props.get(t, (0,) * 5)[4] == 0xFFFF]
+    pick = {}
     for x, y in d.path_tiles:
         c = d.at[x, y]
-        choice = whole["bomb" if c.isdigit() else "pad", x % 2]
-        grid[y][x] = rng.choice(choice[:4] * 5 + choice)    # 앞쪽 변종이 무늬가 고르다
+        c = "bomb" if c.isdigit() else "pad"
+        if (c, x // 2, y) not in pick:      # 두 칸이 한 짝이라 변종 번호가 같아야 그림이 이어진다
+            choice = [t & 15 for t in whole[c, 0] if t & 15 in {q & 15 for q in whole[c, 1]}]
+            pick[c, x // 2, y] = rng.choice(choice[:4] * 5 + choice)    # 앞쪽 변종이 무늬가 고르다
+        grid[y][x] = whole[c, x % 2][0] >> 4 << 4 | pick[c, x // 2, y]
     m.cli.paste_tiles(0, 0, grid)
     rooms = []
     for c in d.raw["scenery"]:

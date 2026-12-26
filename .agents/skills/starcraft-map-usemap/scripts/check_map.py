@@ -1,7 +1,7 @@
 """다 만든 유즈맵을 한 번에 검사한다: python3 check_map.py 맵.scx ...   (SC_INSTALL 필요, 결과가 하나라도 나쁘면 1)
 
-안 나오는 이름, 못 쓰는 버튼, 게임에서 겪은 버그, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
-import os, subprocess, sys
+안 나오는 이름, 못 쓰는 버튼, 조각난 바닥 그림, 게임에서 겪은 버그, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
+import os, struct, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -13,6 +13,19 @@ from compare_maps import load
 VERIFY = Path(scmap.__file__).resolve().parent / "verify_map.py"
 
 
+def split_floor(s):
+    """바닥 그림은 가로 두 칸이 한 짝이다. 변종 번호가 어긋난 짝의 수와 모든 짝의 수를 돌려준다."""
+    w, h = struct.unpack_from("<HH", s["DIM "])
+    n = min(w * h, len(s["MTXM"]) // 2)
+    t, odd, every = struct.unpack_from(f"<{n}H", s["MTXM"]), 0, 0
+    for i in range(n - 1):
+        a, b = t[i], t[i + 1]
+        if (i + 1) % w and 2 <= a >> 4 < 1024 and (a >> 4) % 2 == 0 and b >> 4 == (a >> 4) + 1:
+            every += 1
+            odd += (a ^ b) & 15 != 0
+    return odd, every
+
+
 def check(path):
     """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
     bad, look = [], []
@@ -22,6 +35,9 @@ def check(path):
     buttons = [k for k in check_buttons.reach(load(path))[1] if k[3]]
     if buttons:
         bad.append(f"못 쓰는 버튼 {len(buttons)}개. check_buttons.py 로 무엇인지 본다")
+    odd, every = split_floor(load(path))
+    if odd * 20 > every:
+        bad.append(f"바닥 그림이 조각나 보인다. 두 칸 한 짝인 타일 {every}쌍 가운데 {odd}쌍의 변종 번호가 다르다")
     critters, allies, zero, morph = check_play.look(path)
     if critters:
         bad.append(f"사람이 갖는 크리터는 저 혼자 돌아다닌다: {sorted(critters)}")
