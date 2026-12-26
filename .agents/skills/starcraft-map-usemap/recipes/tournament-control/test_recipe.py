@@ -193,6 +193,10 @@ class Refuse(unittest.TestCase):
                             (lambda d: d["board"][0].update(left=[25, 8]), "바로 옆"),
                             (lambda d: d["markers"].update(won="Jim Raynor (Marine)"), "끼어듭니다"),
                             (lambda d: d["markers"].update(won="Protoss Zealot"), "조합에도"),
+                            (lambda d: d["markers"].update(lost="Ursadon (Ice World Critter)"), "Ursadon .*혼자 돌아다녀"),
+                            (lambda d: d["markers"].update(lost="Edmund Duke (Tank Mode)"), "끼어듭니다"),
+                            (lambda d: d["markers"].update(lost="Zerg Broodling"), "저절로 죽"),
+                            (lambda d: d["markers"].update(lost="Devouring One (Zergling)"), "땅에 숨어"),
                             (lambda d: d["arenas"][0]["look"].update(floor="Grass"), "Grass 지형이 없습니다"),
                             (lambda d: d["arenas"][0]["look"].update(shape="star"), r"arenas\[1\].look.shape")):
             d = copy.deepcopy(self.d)
@@ -261,17 +265,43 @@ class Map(unittest.TestCase):
         def look(d):
             script = engine.Script(self.d, self.units)
             script.text()
-            return quality.readback(self.cli, d, self.units, recipe.tool_tables(d, self.units), script.out)
+            return quality.readback(self.cli, d, self.units, recipe.tool_tables(d, self.units), script.out,
+                                    recipe.unit_names(d, self.units))
 
         self.assertEqual(look(self.d), [])
         for change, why in ((lambda d: d["cards"][0]["left"].update({"Zerg Zergling": 23}), "P1 가 받는 부대"),
                             (lambda d: d.update(cpu_size=[1, 1.5]), "경기 3 의 컴퓨터 부대"), (lambda d: d.update(goal=90), "goal"),
                             (lambda d: d.update(win_points=5), "win_points"), (lambda d: d["rooms"][0].update(box=[1, 2, 16, 14]), "room 1"),
+                            (lambda d: d["markers"].update(won="Protoss Dark Archon"), "대진표에 서는"),
+                            (lambda d: d["theme"]["names"].update({"Zerg Zergling": "링"}), "'링' 이 아닙니다"),
                             (lambda d: d["cards"][0].update(left={"Terran Ghost": 5}), "PTEx")):
             d = copy.deepcopy(self.d)
+            d["theme"]["names"]["Terran Ghost"] = "고스트"
             change(d)
             with self.subTest(why=why):
                 self.assertTrue(any(why in x for x in look(d)), look(d))
+
+    def test_names_show_in_game(self):
+        """이름만 적고 기본값 사용을 켜 두거나, 끄면서 능력치나 무기 피해를 빠뜨린 맵을 알아챈다."""
+        names = recipe.unit_names(self.d, self.units)
+        raw = quality.sections(self.cli)[b"UNIx"]
+        self.assertEqual(quality.named(self.cli, raw, names), [])
+        ling, claw = 37, 35                              # 저글링과 그 무기
+        for at, value, why in ((ling, 1, "Zerg Zergling: 기본값 사용이 켜져"), (0x5E, 0, "이름을 안 지었는데"),
+                               (228 + ling * 4 + 1, 0, "Zerg Zergling: 능력치"), (228 * 16 + claw * 2, 0, "Zerg Zergling: 무기 35 의 피해가 0")):
+            broken = bytearray(raw)
+            broken[at] = value
+            with self.subTest(why=why):
+                self.assertTrue(any(why in x for x in quality.named(self.cli, bytes(broken), names)))
+
+    def test_no_wandering_unit_for_people(self):
+        """얹은 트리거가 사람에게 크리터를 주어도 알아챈다."""
+        path = os.path.join(self.dir.name, "critter.scx")
+        with self.assertRaisesRegex(RuntimeError, "Ursadon.* 저 혼자"):
+            recipe.build(path, self.d, self.units, checked=True, extra_triggers=(
+                'Trigger("Player 1"){\nConditions:\n\tAlways();\n\nActions:\n'
+                '\tCreate Unit("Player 1", "Ursadon (Ice World Critter)", 1, "room 1");\n}'))
+        self.assertFalse(os.path.exists(path))
 
     def test_roundtrip(self):
         self.assertTrue(self.cli.roundtrip())

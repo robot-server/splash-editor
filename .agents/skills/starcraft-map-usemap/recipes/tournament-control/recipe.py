@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import scmap  # noqa: E402
 import engine  # noqa: E402
+import fight  # noqa: E402
 import layout  # noqa: E402
 import quality  # noqa: E402
 
@@ -191,16 +192,25 @@ def set_tools(cli, tables: dict[bytes, bytes]) -> None:
                 os.unlink(path)
 
 
-def set_names(cli, design: dict, units: dict) -> None:
+def unit_names(design: dict, units: dict) -> dict[str, str]:
+    """맵에 나오는 유닛(변신한 모습과 표시 유닛까지)과 지은 이름."""
     theme = design["theme"]
-    ids = {row["name"]: n for n, row in json.loads(cli.run("unit-stats", cli.install, "--json")).items()}
     names = {u: theme["names"][u] for u in seen_units(design)}
     for u in list(names):
         for later in units["fighters"][u].get("becomes", []):
             names.setdefault(later, theme["names"].get(later, theme["names"][u]))
-    names |= {design["markers"][k]: theme["markers"][k] for k in quality.MARKERS}
-    for unit, name in names.items():
-        cli.edit("unitdef", "set", cli.path, ids[unit], "--name", name)
+    return names | {design["markers"][k]: theme["markers"][k] for k in quality.MARKERS}
+
+
+def set_names(cli, names: dict[str, str]) -> None:
+    """이름을 짓고, 게임이 그 이름을 읽도록 기본값 사용을 끈다. 그러면 맵에 적힌 능력치를 쓰므로 원래 값을 함께 적는다."""
+    cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
+    for n, row in fight.raw_table().items():
+        if row["name"] in names:
+            values = [str(row[k]) for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")]
+            flags = ("--hp", "--shields", "--armor", "--build-time", "--minerals", "--gas")
+            cli.edit("unitdef", "set", cli.path, n, "--default", "off", "--name", names[row["name"]],
+                     *(x for pair in zip(flags, values) for x in pair))
 
 
 def briefing(theme: dict, fill: dict, portrait: str) -> str:
@@ -238,17 +248,17 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
             if keep_refused and os.path.exists(tmp):
                 os.replace(tmp, refused_name(out))
             raise
-        script, tables = engine.Script(design, units), tool_tables(design, units)
+        script, tables, names = engine.Script(design, units), tool_tables(design, units), unit_names(design, units)
         furnish(tmp, design)
         cli = scmap.Cli(tmp)
         cli.set_map_name(theme["title"], theme["description"].format(**script.fill))
         set_players(cli, design)
-        set_names(cli, design, units)
+        set_names(cli, names)
         set_tools(cli, tables)
         add_extra(cli, extra or {})
         cli.apply_triggers(script.text(extra_triggers))
         cli.apply_briefing(briefing(theme, script.fill, next(iter(design["cards"][0]["left"]))))
-        wrong = quality.readback(cli, design, units, tables, script.out)
+        wrong = quality.readback(cli, design, units, tables, script.out, names)
         if wrong:
             raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong))
         os.replace(tmp, out)

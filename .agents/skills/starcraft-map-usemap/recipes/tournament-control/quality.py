@@ -26,6 +26,12 @@ MESSAGES = {                                    # 글 칸과 채워 넣을 수 �
     "solo_fail": set()}
 COMMON = {"goal", "win", "solo_cups", "max_cups", "draws"}
 MARKERS = ("wait", "fight", "won", "lost")
+STAY = 2                                        # unit-stats 의 ai_human_idle: 시키지 않으면 제자리에 서 있다 (크리터는 166)
+MARKER_PICKS = "Terran Civilian, Fenix (Zealot), Torrasque (Ultralisk), Gui Montag (Firebat)"
+NOT_MARKERS = {"Zerg Broodling": "조금 지나면 저절로 죽습니다", "Zerg Egg": "부화하려는 알입니다", "Lurker Egg": "부화하려는 알입니다",
+               "Infested Terran": "터집니다",
+               **dict.fromkeys(("Zerg Zergling", "Devouring One (Zergling)"), "버로우가 열린 맵에서는 땅에 숨어 표시가 안 보입니다"),
+               **dict.fromkeys(("Terran SCV", "Zerg Drone", "Protoss Probe"), "못 쓰는 건설 버튼이 뜹니다")}
 SECONDS = {"ready": (3, 15), "fight": (40, 180), "overtime": (.6, 4), "result": (2, 8), "rest": (2, 12), "ending": (4, 15)}
 LONGEST_LINE = 45
 # 칸마다 꼭 있어야 하는 것과 있어도 되는 것. 뜻과 단위는 NOTES.md 의 '설계 파일 형식' 에 있다
@@ -234,11 +240,19 @@ def plan(d: dict) -> list[str]:
         if any(m in c[s] for c in d["cards"] for s in SIDES):
             bad.append(f"표시 유닛 {m} 이 조합에도 나옵니다. 전멸을 셀 때 섞이므로 다른 유닛을 고르세요")
         row = next((r for r in fight.raw_table().values() if r["name"] == m), None)
+        why = None
         if row is None:
-            bad.append(f"표시 유닛 {m}: 그런 유닛이 없습니다")
-        elif row["flyer"] or row["spellcaster"] or row["permanent_cloak"] or row["ground_weapon"] < 130 and row["ground_range"] > 32:
-            bad.append(f"표시 유닛 {m}: 날거나, 마법을 쓰거나, 안 보이거나, 멀리 쏘는 유닛은 경기에 끼어듭니다. "
-                       "Terran Civilian 이나 크리쳐, 근접 영웅으로 고르세요")
+            why = "그런 유닛이 없습니다"
+        elif row["ai_human_idle"] != STAY:
+            why = ("크리터는 가만히 두면 저 혼자 돌아다녀 대진표가 흐트러집니다" if "Critter" in m
+                   else "가만히 두면 제자리에 서 있지 않거나 혼자 다른 일을 합니다")
+        elif row["flyer"] or row["spellcaster"] or row["permanent_cloak"] or any(
+                g["ground_weapon"] < 130 and g["ground_range"] > 32 for g in (row, fight.raw_table().get(str(row["subunit1"]), row))):
+            why = "날거나, 마법을 쓰거나, 안 보이거나, 멀리 쏘는 유닛은 경기에 끼어듭니다"
+        elif m in NOT_MARKERS:
+            why = NOT_MARKERS[m]
+        if why:
+            bad.append(f"markers 의 {m}: {why}. {MARKER_PICKS} 가운데서 고르세요")
     boxes = layout.boxes(d)
     for name, (l, t, r, b) in boxes.items():
         if not (0 <= l < r <= w and 0 <= t < b <= h):
@@ -341,7 +355,43 @@ def sections(cli) -> dict[bytes, bytes]:
     return out
 
 
-def readback(cli, d: dict, units: dict, tables: dict, own: list[str]) -> list[str]:
+def original(row: dict) -> tuple:
+    """UNIx 에 적히는 차례의 원래 값: 체력, 방패, 방어력, 생산 시간, 미네랄, 가스."""
+    return row["hp"] * 256, row["shields"], row["armor"], row["build_time"], row["minerals"], row["gas"]
+
+
+def named(cli, raw: bytes, names: dict[str, str]) -> list[str]:
+    """지은 이름이 게임에 나오고 능력치와 무기 피해는 원래 그대로인지. raw 는 UNIx.
+
+    게임은 "기본값 사용" 이 켜진 유닛을 이름까지 통째로 건너뛴다. 끄면 맵에 적힌 능력치와 무기 피해를 쓴다.
+    """
+    bad, stats, at, columns = [], fight.raw_table(), 228, []
+    for size in (4, 2, 1, 2, 2, 2):
+        columns.append([int.from_bytes(raw[at + i * size:at + (i + 1) * size], "little") for i in range(228)])
+        at += 228 * size
+    at += 228 * 2                                # 이름의 문자열 번호
+    word = lambda i: int.from_bytes(raw[at + i * 2:at + i * 2 + 2], "little")
+    ids = {r["name"]: int(n) for n, r in stats.items()}
+    for unit, name in names.items():
+        i = ids[unit]
+        if raw[i]:
+            bad.append(f"{unit}: 기본값 사용이 켜져 있어 게임에 '{name}' 대신 원래 이름이 나옵니다")
+        elif tuple(c[i] for c in columns) != original(stats[str(i)]):
+            bad.append(f"{unit}: 능력치가 원래 값과 다릅니다")
+        shown = re.search(r"표시 이름\s*: (.*) \[맵 이름\]", cli.run("unitdef", "get", cli.path, str(i)))
+        if not shown or shown[1] != name:
+            bad.append(f"{unit}: 맵에 적힌 이름이 '{name}' 이 아닙니다")
+    named_ids = {ids[u] for u in names}
+    bad += [f"{stats[str(i)]['name']}: 이름을 안 지었는데 기본값이 꺼져 있습니다" for i in range(228) if raw[i] != 1 and i not in named_ids]
+    for r in stats.values():
+        for kind in ("ground", "air"):
+            w = r[f"{kind}_weapon"]
+            if w < 130 and (word(w), word(130 + w)) != (r[f"{kind}_damage"], r[f"{kind}_bonus"]):
+                bad.append(f"{r['name']}: 무기 {w} 의 피해가 {word(w)}(+{word(130 + w)}) 로 적혀 있습니다. 원래는 {r[f'{kind}_damage']}(+{r[f'{kind}_bonus']})")
+    return bad
+
+
+def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dict[str, str]) -> list[str]:
     """저장된 맵에 설계의 값이 그대로 들어 있는지. 어긋나면 설계가 아니라 골격이나 도구의 잘못이다.
 
     own 은 골격이 만든 트리거 글들. 사용자가 얹은 트리거는 그 뒤에 있어 여기서 안 본다.
@@ -356,7 +406,8 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str]) -> list[st
     if wrong:
         bad.append(f"트리거 {wrong}개가 보낸 것과 다르게 저장됐습니다")
     # 부대와 점수: 설계의 숫자와 맵의 숫자를 바로 견준다
-    rows = bracket.parse(saved)[:len(own)]
+    every = bracket.parse(saved)
+    rows = every[:len(own)]
     army = lambda a, k=1.: frozenset((u, max(1, round(n * k))) for u, n in a.items())
     want = {army(c[s]) for c in d["cards"] for s in SIDES}
     for p in range(1, b.people + 1):
@@ -366,6 +417,13 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str]) -> list[st
         got = armies_of(rows, 8, lambda at: at in (layout.seat(n, 0), layout.seat(n, 1)))
         if got != {army(layout.cpu_army(c, s, units), d["cpu_size"][b.round_of(n) - 1]) for c in d["cards"] for s in SIDES}:
             bad.append(f"맵에서 경기 {n} 의 컴퓨터 부대가 cards 와 cpu_size 로 셈한 것과 다릅니다")
+    # 표시 유닛, 그리고 사람에게 저 혼자 움직이는 유닛을 주지 않는지 (얹은 트리거까지)
+    if {a[1] for row in rows for name, a in row["do"] if name == "Create Unit" and a[3].startswith("mark ")} != set(d["markers"].values()):
+        bad.append("맵에서 대진표에 서는 유닛이 markers 와 다릅니다")
+    roam = {r["name"].split(" (")[0] for r in fight.raw_table().values() if "Critter" in r["name"]}
+    bad += [f"사람에게 {u} 을 줍니다. 크리터는 저 혼자 돌아다닙니다" for u in sorted(
+        {a[1] for row in every if min(row["owners"], default=8) <= b.people for name, a in row["do"]
+         if name == "Create Unit" and a[1].split(" (")[0] in roam})]
     calls = [(name, a) for row in rows for name, a in row["do"] + row["when"]]
     if {int(a[2]) for name, a in calls if name == "Set Score" and a[1] == "Add"} != {d["win_points"]}:
         bad.append("맵에서 이겼을 때 받는 점수가 win_points 와 다릅니다")
@@ -376,12 +434,10 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str]) -> list[st
         r"^\s*\d+\s+\((\d+), (\d+)\) - \((\d+), (\d+)\)\s+\([^)]*\)\s+(.+?)\s*$", cli.run("location", "list", cli.path), re.M)}
     bad += [f"로케이션 {name} 의 자리가 설계와 다릅니다: {found.get(name)}" for name, box in layout.boxes(d).items()
             if found.get(name) != tuple(round(v * 32) for v in box)]
-    # 기술·업그레이드·생산 표, 그리고 유닛 능력치를 건드리지 않았는지
+    # 기술·업그레이드·생산 표, 이름과 능력치
     raw = sections(cli)
     bad += [f"{k.decode()} 표가 설계의 유닛과 다릅니다" for k, v in tables.items() if raw.get(k) != v]
-    if any(x != 1 for x in raw[b"UNIx"][:228]):
-        bad.append("기본값이 아닌 능력치를 쓰는 유닛이 있습니다. 이 골격은 능력치를 바꾸지 않습니다")
-    return bad
+    return bad + named(cli, raw[b"UNIx"], names)
 
 
 # --- 지형을 깔고 나서 보는 것 ---

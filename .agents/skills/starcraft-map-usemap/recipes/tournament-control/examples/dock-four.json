@@ -33,7 +33,7 @@
   "board": [
     {"left": [20, 8], "right": [20, 24]}, {"left": [20, 40], "right": [20, 56]}, {"left": [72, 16], "right": [72, 48]}
   ],
-  "markers": {"wait": "Scantid (Desert Critter)", "fight": "Fenix (Zealot)", "won": "Ursadon (Ice World Critter)", "lost": "Bengalaas (Jungle Critter)"},
+  "markers": {"wait": "Terran Civilian", "fight": "Gui Montag (Firebat)", "won": "Torrasque (Ultralisk)", "lost": "Fenix (Zealot)"},
   "cards": [
     {"left": {"Zerg Zergling": 24}, "right": {"Protoss Zealot": 10}},
     {"left": {"Terran Marine": 14, "Terran Medic": 2}, "right": {"Zerg Hydralisk": 16}},

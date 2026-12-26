@@ -59,7 +59,7 @@
     {"left": [20, 46], "right": [20, 82]}, {"left": [108, 46], "right": [108, 82]},
     {"left": [44, 64], "right": [84, 64]}
   ],
-  "markers": {"wait": "Terran Civilian", "fight": "Devouring One (Zergling)", "won": "Torrasque (Ultralisk)", "lost": "Rhynadon (Badlands Critter)"},
+  "markers": {"wait": "Terran Civilian", "fight": "Gui Montag (Firebat)", "won": "Torrasque (Ultralisk)", "lost": "Fenix (Zealot)"},
   "cards": [
     {"left": {"Terran Marine": 6, "Terran Medic": 1}, "right": {"Zerg Hydralisk": 7}},
     {"left": {"Terran Vulture": 5}, "right": {"Protoss Dragoon": 2, "Protoss Observer": 1}},
