@@ -4,7 +4,7 @@
 
 ## 도구와 경로
 
-`splash-cli`와 Python 생성기·조립 도구를 맵 제작 도구로 쓴다 — 장르별 생성기는 각 스킬 자신의 `scripts/`(`.agents/skills/starcraft-map-melee/scripts/`·`.agents/skills/starcraft-map-usemap/scripts/`)에, 둘이 공유하는 핵심 도구(`scmap`, `spatial`, `verify_map`, `preview`, 코퍼스 측정 스크립트, 코퍼스 데이터 `data/`)는 `tools/mapgen/`에 있다. 각 스킬의 `scripts/scmap.py`는 `tools/mapgen/scmap.py`를 가리키는 심볼릭 링크다 — 실제 코드는 한 곳에만 있다. 요청한 장르와 가까운 레시피가 있으면 그 코드와 옵션을 살펴 출발점으로 삼고, 맵 목적·타일셋·인원에 맞춰 조정한다. 생성기 출력은 완성 증거가 아니므로 맵 구조·렌더·게임 동작을 따로 확인한다. 램프 등 개별 분석 도구는 해당 문서에서 측정 범위와 한계를 확인한 뒤 쓴다. 새 맵은 레포가 아닌 사용자의 StarCraft `Maps` 폴더 아래에 둔다. 개인 경로를 코드·문서·예시에 하드코딩하지 않는다. `STARCRAFT_MAPS`가 있으면 우선 쓰고, 없으면 기기에서 설치/사용자 Maps 폴더를 찾아 선택한다. 후보가 모호하거나 찾지 못하면 사용자에게 경로를 묻는다. 임의 fallback으로 레포에 저장하지 않는다.
+`splash-cli`와 Python 생성기·조립 도구를 맵 제작 도구로 쓴다 — 밀리맵 생성기는 `.agents/skills/starcraft-map-melee/scripts/`에, 유즈맵 레시피와 검사는 `.agents/skills/starcraft-map-usemap/`의 `recipes/`와 `scripts/`에, 둘이 공유하는 핵심 도구(`scmap`, `spatial`, `verify_map`, `preview`, 코퍼스 측정 스크립트, 코퍼스 데이터 `data/`)는 `tools/mapgen/`에 있다. 각 스킬의 `scripts/scmap.py`는 `tools/mapgen/scmap.py`를 가리키는 심볼릭 링크다 — 실제 코드는 한 곳에만 있다. 요청에 맞는 생성기나 레시피가 있으면 그 설명과 옵션을 읽고 출발점으로 삼아, 맵 목적·타일셋·인원에 맞춰 새로 설계한다. 생성기 출력은 완성 증거가 아니므로 맵 구조·렌더·게임 동작을 따로 확인한다. 램프 등 개별 분석 도구는 해당 문서에서 측정 범위와 한계를 확인한 뒤 쓴다. 새 맵은 레포가 아닌 사용자의 StarCraft `Maps` 폴더 아래에 둔다. 개인 경로를 코드·문서·예시에 하드코딩하지 않는다. `STARCRAFT_MAPS`가 있으면 우선 쓰고, 없으면 기기에서 설치/사용자 Maps 폴더를 찾아 선택한다. 후보가 모호하거나 찾지 못하면 사용자에게 경로를 묻는다. 임의 fallback으로 레포에 저장하지 않는다.
 
 `tools/mapgen/data/`의 코퍼스 집계 JSON과 이전 결과물은 설계 목표나 정답의 근거가 아니다. Python 생성기와 조립 도구는 재사용 가능한 구현 레시피로 검토하되, 그 안의 통계 기본값·추론·검사 범위가 요청한 맵에 맞는지 확인한다. 지형·기능·배치 선택은 [docs/README.md](README.md)에서 관련 메커니즘 문서로 이동해 근거와 적용 범위를 확인하고, 문서의 관찰과 권고를 구분해 적용한다.
 

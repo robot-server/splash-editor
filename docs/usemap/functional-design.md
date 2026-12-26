@@ -84,18 +84,14 @@
   선택 유닛, 상점, At least, 1)` + `Accumulate(Current Player, At least, 비용,
   ore)` + `Deaths(Player 7, Terran Beacon, At least, 선택 번호)` 뒤 선택 유닛을
   지우고 영웅을 만들며, 자원을 차감하고 결과 문구/소리를 낸 다음
-  `Preserve Trigger`로 반복 판정한다. `genre-recipes.md`에는 단일 성공 체인
+  `Preserve Trigger`로 반복 판정한다. `corpus-observations.md`에는 단일 성공 체인
   필터로 계산한 코퍼스 범위와 대표 예를 구분해 둔다.
 - 코퍼스 검색: 읽을 수 있던 369개 맵 중 15개에서 Custom 액션 없는 단일 트리거에
   선택 유닛 Bring, Accumulate 비용, 상태 Deaths, 선택 유닛 소비, Create Unit,
   ore 차감이 함께 있었다. 이 좁은 서명은 발견용 검색값이며 모든 상점 유형을
-  포괄하지 않는다. 대표 성공 체인의 원본 세부는 [장르 레시피 문서](genre-recipes.md)에
+  포괄하지 않는다. 대표 성공 체인의 원본 세부는 [코퍼스 관찰 문서](corpus-observations.md)에
   기록했다.
 - 실패/반복 규칙: 자원·유닛 제거 뒤 생성하는 순서에서는 생성 칸이 막힌 경우
   결제만 되고 보상이 안 나올 수 있다. 소비 전에 자리 조건을 확인하거나
   실패/환불 분기를 둔다. 동시 구매나 영구 반복이 의도된 것이 아니라면
   선택 토큰 제거 또는 Deaths 상태 변경을 보상 생성과 함께 실행한다.
-- 새 레시피 예: [`make_loadout_gauntlet.py`](../../.agents/skills/starcraft-map-usemap/scripts/make_loadout_gauntlet.py)는
-  코퍼스의 성공 구매 고리를 드래프트 선택으로 한 번만 사용하고, 선택 완료 후
-  별도 협동 웨이브 상태로 넘어간다. 원본 관찰과 새 연결 방식은 같은 것으로
-  취급하지 않는다.

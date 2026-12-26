@@ -320,8 +320,9 @@ export SC_INSTALL=/경로/StarCraft
 # 밀리맵 뼈대 — 대칭 스타팅, 본진 고지대, 램프, 앞마당, 바깥 멀티
 python3 .agents/skills/starcraft-map-melee/scripts/make_melee.py out.scx --players 4 --tileset jungle
 
-# 유즈맵 뼈대 — 장르에 맞는 트리거 고리까지
-python3 .agents/skills/starcraft-map-usemap/scripts/make_usemap.py out.scx --config profile.json
+# 유즈맵 — 레시피를 고르고(recipes/README.md) 설계 파일을 새로 써서 만든다
+python3 .agents/skills/starcraft-map-usemap/recipes/zombie-survival/recipe.py --design 설계.json out.scx
+python3 .agents/skills/starcraft-map-usemap/scripts/check_map.py out.scx
 
 # 재기 (자리 밸런스 + 종족 밸런스 기울기) 와 그려 보기
 python3 tools/mapgen/verify_map.py out.scx
