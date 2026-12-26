@@ -11,9 +11,11 @@ import os
 import random
 import re
 import subprocess
+import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -224,7 +226,10 @@ class Rules(unittest.TestCase):
                 ({"characters.0.unit": "Zerg Zergling"}, "같은 유닛"), ({"characters.0.unit": "Protoss Dark Templar"}, "숨어"),
                 ({"characters.0.unit": "Protoss Reaver"}, "쓸 수 없"), ({"characters.0.unit": "Terran Barracks"}, "건물"),
                 ({"characters.0.unit": "Protoss Corsair"}, "땅을 때리지"), ({"characters.0.stars": 9}, "stars"),
-                ({"tickets.draw": "Terran SCV"}, "싸우지 않는"), ({"merge.4": None}, "합계 4"), ({"merge.4.lose": []}, "128"),
+                ({"tickets.draw": "Terran SCV"}, "싸우지 않는"), ({"tickets.rare": "Scantid (Desert Critter)"}, "저 혼자 돌아다니다"),
+                ({"tickets.draw": "Ursadon (Ice World Critter)"}, "저 혼자 돌아다니다"), ({"tickets.rare": "Protoss High Templar"}, "뽑기권이 싸웁니다"),
+                ({"tickets.draw": "Zerg Defiler", "characters.12.unit": "Infested Kerrigan (Infested Terran)"}, "뽑기권이 싸웁니다"),
+                ({"tickets": {"draw": "Zerg Defiler", "rare": "Unclean One (Defiler)"}}, "생김새"), ({"merge.4": None}, "합계 4"), ({"merge.4.lose": []}, "128"),
                 ({"merge.4": {"win": [{"w": 128, "stars": 4}], "lose": []}}, "고민"), ({"odds.draw.0.w": 1}, "128"),
                 ({"enemies.chief.hp": 90000}, "83886"), ({"enemies.chief.armor": 300}, "255"),
                 ({"enemies.idle": {"unit": "Terran Civilian", "hp": 9}}, "names"),
@@ -564,6 +569,20 @@ class Build(unittest.TestCase):
         for unit in ("Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)"):       # 버튼으로 바뀌는 짝
             row = next(r for r in recipe.numbers(d) if r["unit"] == unit)
             self.assertGreater(row["hp"], 800)
+        # 이름을 지은 것은 비콘, 건물, 뽑기권까지 모두 기본값이 꺼져 있다. 켜거나 크리터를 주면 걸린다.
+        named = {r["unit"]: r["label"] for r in recipe.numbers(d) if r["label"]}
+        self.assertLessEqual({*recipe.PADS.values(), *d.plan["tickets"].values(), *d.shop_buildings()}, set(named))
+        whole = recipe.sections
+        def broken(change):
+            def read(c):
+                s = {k: bytearray(v) for k, v in whole(c).items()}
+                change(s)
+                return {k: bytes(v) for k, v in s.items()}
+            with unittest.mock.patch.object(recipe, "sections", read):
+                return "\n".join(recipe.reread(cli, d, placed))
+        self.assertIn("원래 이름", broken(lambda s: s[b"UNIx"].__setitem__(d.ids["Terran Beacon"], 1)))
+        self.assertIn("크리터", broken(lambda s: s[b"UNIT"].extend(struct.pack("<IHHHHHHBBBBIHHII", 0, 9, 9, d.ids["Ragnasaur (Ashworld Critter)"],
+                                                                                 0, 0, 0, 0, 100, 100, 100, 0, 0, 0, 0, 0))))
         d.foes["dog"] = {**d.foes["dog"], "unit": d.foes["puppy"]["unit"], "hp": 12000}
         why = "\n".join(recipe.reread(cli, d, placed))
         self.assertIn("enemies.dog: 설계의 체력", why)

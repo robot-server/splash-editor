@@ -1,8 +1,8 @@
 {
-  "concept": "들짐승을 랜덤 괴물로 변신시켜 키워서, 섬을 빙 둘러싼 인간 기지 일곱 곳을 부순다.",
+  "concept": "붙잡은 인간을 랜덤 괴물로 변신시켜 키워서, 섬을 빙 둘러싼 인간 기지 일곱 곳을 부순다.",
   "choices": ["동쪽으로 돌까, 서쪽으로 돌까", "센 괴물 하나로 합칠까, 여럿을 끌고 다닐까", "비행기를 잡을 괴물을 뽑을 때까지 기다릴까, 지금 있는 괴물로 갈까"],
   "title": "눈섬 괴물 키우기",
-  "description": "들짐승을 괴물로 변신시켜 인간을 몰아내세요! ({players}인용)",
+  "description": "붙잡은 인간을 괴물로 변신시켜 섬을 되찾으세요! ({players}인용)",
   "noun": "괴물", "currency": "미네랄", "gold": "먹이",
   "forces": {"players": "괴물들", "foes": "인간들"},
   "players": 6,
@@ -39,7 +39,7 @@
   },
 
   "start": {"draw": 3, "ore": 0},
-  "tickets": {"draw": "Rhynadon (Badlands Critter)", "rare": "Ursadon (Ice World Critter)"},
+  "tickets": {"draw": "Terran Civilian", "rare": "Protoss Dark Archon"},
   "odds": {
     "draw": [{"w": 74, "stars": 1}, {"w": 40, "stars": 2}, {"w": 4, "stars": 3}, {"w": 10, "give": "rare", "n": 1}],
     "rare": [{"w": 40, "stars": 2}, {"w": 78, "stars": 3}, {"w": 10, "stars": 4}]
@@ -144,7 +144,7 @@
   ],
 
   "names": {
-    "draw_ticket": "들짐승", "rare_ticket": "흰곰",
+    "draw_ticket": "인간 포로", "rare_ticket": "붉은 영혼",
     "pad_draw": "변신", "pad_merge": "합치기", "pad_bank": "먹이 → 미네랄 ({bank_gold} = {bank_ore})", "pad_buy": "{draw_ticket} 데려오기 ({draw_price})",
     "pad_jump": "인간 기지로 뛰어들기 ({jump_price})", "pad_home": "둥지로 돌아가기", "healer": "쉬는 곳", "weapon_shop": "괴물 강화", "annex": "강화에 필요한 건물",
     "private": "신병", "burner": "화염병", "biker": "오토바이병", "robot": "두 발 로봇", "pilot": "전투기", "tank": "탱크", "agent": "특수 요원", "ship": "전함", "boss": "사령관 로봇",
@@ -153,7 +153,7 @@
   "objectives": "{draw_ticket:을} 비콘에 올리면 {noun:으로} 변신합니다. 어떤 {noun:이} 될지는 랜덤입니다.\n인간을 잡으면 {gold:이} 쌓입니다. 둥지에서 {currency:으로} 바꾸세요.\n{noun} 둘을 합치면 더 센 {noun:이} 나올 수 있습니다. 실패할 때도 있습니다.\n전투기와 전함은 하늘을 때리는 {noun:으로} 잡으세요.\n인간 기지 {goals}곳을 다 부수면 이깁니다.",
   "briefing": [
     "섬에 쳐들어온 인간을 몰아내는 맵입니다.",
-    "{draw_ticket} {start}마리로 시작합니다. 어떤 {noun:이} 될지는 변신해 봐야 압니다.",
+    "{draw_ticket} {start}명으로 시작합니다. 비콘에 올리면 {noun:으로} 변신합니다. {rare_ticket:은} 더 센 {noun:으로} 변신합니다.",
     "둥지 남쪽으로 신병이 계속 옵니다. 잡아서 {gold:을} 모으세요.",
     "남쪽 훈련장을 부순 다음에는 동쪽과 서쪽 중 마음대로 고르세요.",
     "죽은 {noun:은} 다시 못 씁니다. 다치면 둥지에서 쉬게 하세요."
@@ -162,14 +162,14 @@
     "intro": "\\x03{draw_ticket:을}\\x02 옆 비콘으로 옮겨 보세요. {noun:으로} 변신합니다!",
     "got": "변신! {stars} {name}\\x02 ({lane}) {note}",
     "news": "\\x1C{seat}번\\x02 둥지에 {stars} {name:이}\\x02 나타났습니다!",
-    "gift": "{ticket:이} {n}마리 왔습니다! 비콘에 올리세요.",
+    "gift": "{ticket:이} 왔습니다! (x{n}) 비콘에 올리세요.",
     "win_merge": "\\x10더 세졌습니다!\\x02", "lose_merge": "\\x06이런, 실패했습니다.\\x02",
     "merge_hint": "{noun:을} 하나 더 올리면 합쳐집니다. 둘 다 사라지고 새 {noun:이} 나옵니다.",
     "bank_poor": "{gold:이} 모자랍니다. {bank_gold} 모으면 다시 오세요.",
-    "buy_done": "{draw_ticket:이} 한 마리 왔습니다. 변신시키세요.", "buy_poor": "{draw_ticket:을} 데려오려면 {price} {currency:이} 있어야 합니다.",
+    "buy_done": "{draw_ticket:이} 한 명 왔습니다. 변신시키세요.", "buy_poor": "{draw_ticket:을} 데려오려면 {price} {currency:이} 있어야 합니다.",
     "jump_done": "\\x03{region}\\x02 한가운데로 뛰어들었습니다!", "jump_poor": "인간 기지로 가려면 {price} {currency:이} 있어야 합니다.",
     "gift_done": "{amount} {currency:을} {seat}번에게 줬습니다.",
-    "revive": "\\x06괴물이 다 죽었습니다!\\x02 {draw_ticket} 한 마리를 더 줍니다. 다음은 없습니다.",
+    "revive": "\\x06괴물이 다 죽었습니다!\\x02 {draw_ticket} 한 명을 더 줍니다. 다음은 없습니다.",
     "out": "\\x06괴물이 다 죽었습니다.\\x02 친구들이 이기는 걸 지켜봐 주세요.",
     "ambush": "\\x06숨어 있던 인간이 튀어나옵니다!\\x02 ({region})",
     "clear": "\\x10{region} 정리 끝!\\x02 모두에게 {bonus}", "left": "인간 기지가 \\x03{left}곳\\x02 남았습니다.",

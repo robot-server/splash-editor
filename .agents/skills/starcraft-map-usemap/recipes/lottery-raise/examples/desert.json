@@ -40,7 +40,7 @@
   },
 
   "start": {"draw": 2, "ore": 0},
-  "tickets": {"draw": "Terran Civilian", "rare": "Scantid (Desert Critter)"},
+  "tickets": {"draw": "Terran Civilian", "rare": "Protoss Dark Archon"},
   "odds": {
     "draw": [{"w": 64, "stars": 1}, {"w": 50, "stars": 2}, {"w": 8, "give": "rare", "n": 1}, {"w": 6, "give": "draw", "n": 2}],
     "rare": [{"w": 24, "stars": 2}, {"w": 92, "stars": 3}, {"w": 12, "stars": 4}]

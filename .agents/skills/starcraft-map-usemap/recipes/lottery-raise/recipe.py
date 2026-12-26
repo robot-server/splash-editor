@@ -64,6 +64,8 @@ EXTRAS = {16: [0], 17: [2, 19], 19: [9], 20: [1], 21: [1], 22: [8], 23: [12], 51
           26: [42], 31: [45], 32: [46]}
 # 버튼을 누르면 다른 유닛으로 바뀌는 것. 짝에도 같은 수치를 적어야 바뀐 뒤에 기본 체력으로 돌아가지 않는다.
 TWINS = {"Terran Siege Tank (Tank Mode)": "Terran Siege Tank (Siege Mode)", "Edmund Duke (Tank Mode)": "Edmund Duke (Siege Mode)"}
+STANDS, WANDERS = 2, 166        # unit-stats 의 ai_human_idle. 마린과 시민은 2(제자리), 크리터는 166(돌아다님)
+BURROW = 11
 SKILLS = {"summon": ("unit", "count", "every", "cap"), "shield": ("every",), "energy": ("every", "percent"), "greed": ("percent",)}
 SPARE_POOL = ["Khalis Crystal", "Uraj Crystal", "Khaydarin Crystal", "Psi Emitter", "Data Disc", "Young Chrysalis",
               "Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport", "Terran Refinery", "Terran Supply Depot",
@@ -423,7 +425,15 @@ class Design:
             row = self.stats.get(self.ids.get(unit, -1))
             if not row or not row["staredit_group"] & 8 or self.guns(unit) or row["flyer"]:
                 raise RecipeError(f"tickets.{key}: 걸어 다니고 싸우지 않는 유닛이어야 합니다: {unit}")
+            if row["ai_human_idle"] != STANDS:
+                raise RecipeError(f"tickets.{key}: {unit} 은 가만히 두면 저 혼자 돌아다니다 비콘을 밟습니다. "
+                                  "제자리에 서 있는 유닛을 쓰세요: Terran Civilian, Zerg Defiler, Protoss Dark Archon")
+            if any(self.ids[unit] in TECHS[n] for n in self.techs() if n != BURROW):
+                raise RecipeError(f"tickets.{key}: 명단이 여는 마법을 {unit} 도 쓸 수 있어 뽑기권이 싸웁니다. 다른 유닛을 쓰세요")
             claim(("유닛", self.ids[unit]), self.plan["names"][key + "_ticket"], f"유닛({unit})")
+        look = {self.stats[self.ids[u]]["flingy"] for u in self.plan["tickets"].values()}
+        if len(look) < 2:
+            raise RecipeError("tickets: 두 뽑기권의 생김새가 같습니다. 한눈에 구별되는 유닛을 쓰세요")
         for unit in (HEALER, *PADS.values(), *(g["unit"] for g in self.plan["base"].get("guards", ()))):
             claim(("유닛", self.ids[unit]), f"기지의 {unit}", f"유닛({unit})")
         guards, hurt = self.plan["base"].get("guards", []), {}
@@ -596,6 +606,11 @@ class Design:
     def upgrades(self) -> list[int]:
         """명단이 쓰는 공격과 방어 업그레이드 번호."""
         return sorted({k["guns"]["ground"]["upgrade"] for k in self.kinds} | {k["armor_upgrade"] for k in self.kinds})
+
+    def techs(self) -> list[int]:
+        """명단이 원래 쓰는 기술 가운데 여는 것."""
+        cast = {k["id"] for k in self.kinds} | {self.ids[u] for u in self.minions}
+        return [n for n in range(44) if set(TECHS.get(n, ())) & cast and n not in SHUT_TECHS]
 
     def shop_buildings(self) -> dict[str, str]:
         """작업장에 놓을 건물 -> 보일 이름."""
@@ -1135,7 +1150,7 @@ def numbers(design: Design) -> list[dict]:
     """설계가 정한 수치를 역할마다 한 줄로. 맵에 쓸 때도, 저장한 맵과 견줄 때도 이 목록을 본다."""
     rows = []
 
-    def add(who, unit, label=None, hp=None, shield=0, armor=0, guns=()):
+    def add(who, unit, label, hp, shield=0, armor=0, guns=()):
         rows.append({"who": who, "unit": unit, "label": label, "hp": hp, "shield": shield, "armor": armor, "guns": list(guns)})
         if unit in TWINS:                       # 시즈 모드: 체력은 같고, 피해는 원래 두 무기의 비율대로
             twin, (weapon, damage, bonus) = TWINS[unit], rows[-1]["guns"][0]
@@ -1152,8 +1167,21 @@ def numbers(design: Design) -> list[dict]:
             [(g["weapon"], s["damage"], 0) for g in design.guns(unit).values()])
     for role, f in design.foes.items():
         add(f"enemies.{role}", f["unit"], design.plan["names"][role], f["hp"], 0, f["armor"], fire(f))
-    for g in design.plan["base"].get("guards", ()):
-        add("base.guards", g["unit"], guns=[(gun["weapon"], g["damage"], 0) for gun in design.guns(g["unit"]).values()])
+    # 이름만 짓는 비콘·건물·뽑기권. 기본값을 꺼야 이름이 게임에 나오고, 끄면 원래 능력치도 함께 적어야 한다.
+    def plain(who, unit, label=None, guns=()):
+        s = design.stats[design.ids[unit]]
+        if not any(row["unit"] == unit for row in rows):
+            add(who, unit, label, max(1, s["hp"]), s["shields"], s["armor"], guns)
+    names = design.plan["names"]
+    for key, pad in PADS.items():
+        plain(f"names.pad_{key}", pad, design.say(names["pad_" + key]))
+    plain("names.healer", HEALER, design.say(names["healer"]))
+    for key in ("draw", "rare"):
+        plain(f"tickets.{key}", design.plan["tickets"][key], names[key + "_ticket"])
+    for unit, label in design.shop_buildings().items():
+        plain("작업장", unit, design.say(label))
+    for g in design.plan["base"].get("guards", ()):         # 이름은 원래 것을 두되, 기본값을 꺼야 피해가 확실히 바뀐다
+        plain("base.guards", g["unit"], guns=[(gun["weapon"], g["damage"], 0) for gun in design.guns(g["unit"]).values()])
     return rows
 
 
@@ -1171,6 +1199,20 @@ def sections(cli) -> dict[bytes, bytes]:
     return out
 
 
+def string(s: dict, n: int) -> str:
+    """CHK 의 n 번째 글. STRx 는 4바이트, STR 은 2바이트 자리표를 쓴다."""
+    wide = b"STRx" in s
+    data, size, code = s[b"STRx" if wide else b"STR "], 4 if wide else 2, "<I" if wide else "<H"
+    if not 0 < n <= struct.unpack_from(code, data)[0]:
+        return ""
+    at = struct.unpack_from(code, data, n * size)[0]
+    text = data[at:data.index(b"\0", at)]
+    try:
+        return text.decode("utf-8")
+    except UnicodeDecodeError:
+        return text.decode("cp949", "replace")
+
+
 def reread(cli, design: Design, placed: list[tuple]) -> list[str]:
     """저장한 맵을 다시 읽어 설계와 다른 수치를 모은다. 두 역할이 한 종류를 나눠 쓰면 여기서도 드러난다."""
     s, bad = sections(cli), []
@@ -1181,11 +1223,16 @@ def reread(cli, design: Design, placed: list[tuple]) -> list[str]:
             bad.append(f"{who}: 설계의 {what} 은 {want} 인데 맵에는 {got} 입니다. 같은 종류의 유닛이나 무기를 두 곳에서 쓰는지 보세요")
     for row in numbers(design):
         n = design.ids[row["unit"]]
-        if row["hp"] is not None:
-            same(row["who"], "기본값 끄기", 0, unix[n])
-            same(row["who"], "체력", row["hp"] * 256, struct.unpack_from("<I", unix, 228 + n * 4)[0])
-            same(row["who"], "실드", row["shield"], struct.unpack_from("<H", unix, 228 * 5 + n * 2)[0])
-            same(row["who"], "방어", row["armor"], unix[228 * 7 + n])
+        same(row["who"], "체력", row["hp"] * 256, struct.unpack_from("<I", unix, 228 + n * 4)[0])
+        same(row["who"], "실드", row["shield"], struct.unpack_from("<H", unix, 228 * 5 + n * 2)[0])
+        same(row["who"], "방어", row["armor"], unix[228 * 7 + n])
+        if unix[n]:
+            bad.append(f"{row['who']}: {row['unit']} 의 기본값 사용이 켜져 있어 게임에는 원래 이름과 능력치가 나옵니다")
+        if row["label"]:
+            same(row["who"], "이름", raw(row["label"]), string(s, struct.unpack_from("<H", unix, 228 * 14 + n * 2)[0]))
+    for n in range(228):
+        if unix[n] and struct.unpack_from("<H", unix, 228 * 14 + n * 2)[0]:
+            bad.append(f"{design.stats[n]['name']}: 이름을 지었는데 기본값 사용이 켜져 있어 게임에는 원래 이름이 나옵니다")
         for weapon, damage, bonus in row["guns"]:
             same(row["who"], "피해", damage, struct.unpack_from("<H", unix, GUNS_AT + weapon * 2)[0])
             same(row["who"], "추가 피해", bonus, struct.unpack_from("<H", unix, GUNS_AT + (130 + weapon) * 2)[0])
@@ -1196,6 +1243,15 @@ def reread(cli, design: Design, placed: list[tuple]) -> list[str]:
         same(f"upgrade {n}", "levels", up["levels"], pup[2 * 12 * 61 + n])
     got = [struct.unpack_from("<IHHHHHHBBBB", s[b"UNIT"], i) for i in range(0, len(s[b"UNIT"]), 36)]
     same("유닛 배치", "수와 자리", sorted(r[:4] for r in placed), sorted((g[3], g[1], g[2], g[7] + 1) for g in got))
+    # 사람이 갖는 크리터. 더 얹은 트리거가 만드는 것도 본다 (Create Unit 두 가지 가운데 Player 7·8 에게 주지 않는 것)
+    pets = {g[3] for g in got if g[7] < 6}
+    for t in range(0, len(s[b"TRIG"]) - 2399, 2400):
+        for a in range(t + 320, t + 2368, 32):
+            if s[b"TRIG"][a + 26] in (11, 44) and struct.unpack_from("<I", s[b"TRIG"], a + 16)[0] not in (6, 7):
+                pets.add(struct.unpack_from("<H", s[b"TRIG"], a + 24)[0])
+    for n in sorted(pets):
+        if n in design.stats and design.stats[n]["ai_human_idle"] == WANDERS:
+            bad.append(f"{design.stats[n]['name']}: 사람이 갖는 크리터는 저 혼자 돌아다니다 비콘을 밟습니다. 제자리에 서 있는 유닛으로 바꾸세요")
     return bad
 
 
@@ -1220,27 +1276,20 @@ def write_tables(cli, design: Design, rows: list[tuple]) -> None:
 
 def set_tables(cli, design: Design) -> None:
     """유닛 이름과 능력치, 업그레이드, 기술."""
-    p, names = design.plan, design.plan["names"]
+    p = design.plan
 
     def unit(name, *args):
         cli.edit("unitdef", "set", cli.path, str(design.ids[name]), *map(str, args))
 
     for n in numbers(design):
-        if n["hp"] is not None:
-            row = design.stats[design.ids[n["unit"]]]
-            unit(n["unit"], "--hp", n["hp"], "--shields", n["shield"], "--armor", n["armor"], "--build-time", row["build_time"],
-                 "--minerals", row["minerals"], "--gas", row["gas"], "--name", raw(n["label"]))
-    for key, pad in PADS.items():
-        unit(pad, "--name", raw(design.say(names["pad_" + key])))
-    unit(HEALER, "--name", raw(design.say(names["healer"])))
-    for key in ("draw", "rare"):
-        unit(p["tickets"][key], "--name", raw(names[key + "_ticket"]))
-    for b, label in design.shop_buildings().items():
-        unit(b, "--name", raw(design.say(label)))
+        row = design.stats[design.ids[n["unit"]]]
+        unit(n["unit"], "--default", "off", "--hp", n["hp"], "--shields", n["shield"], "--armor", n["armor"], "--build-time", row["build_time"],
+             "--minerals", row["minerals"], "--gas", row["gas"], *(["--name", raw(n["label"])] if n["label"] else []))
+    # 모든 무기를 원래 피해로 덮는다. 설계의 피해는 이 뒤에 write_tables 가 적는다. 차례를 바꾸면 피해가 사라진다.
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
 
     up = p["upgrade"]
-    cast, wanted = {k["id"] for k in design.kinds} | {design.ids[u] for u in design.minions}, design.upgrades()
+    cast, wanted, techs = {k["id"] for k in design.kinds} | {design.ids[u] for u in design.minions}, design.upgrades(), design.techs()
     for n in range(61):
         level = 1 if set(EXTRAS.get(n, ())) & cast else 0        # 속업·사업은 처음부터 되어 있다
         args = ["--start-level", level, "--max-level", level]
@@ -1249,7 +1298,7 @@ def set_tables(cli, design: Design) -> None:
                     "--time", round(up["seconds"] * 15), "--time-factor", 0, "--start-level", 0, "--max-level", up["levels"]]
         cli.edit("upgrade", "set", cli.path, str(n), *map(str, args))
     for n in range(44):
-        on = "all" if set(TECHS.get(n, ())) & cast and n not in SHUT_TECHS else "none"
+        on = "all" if n in techs else "none"
         cli.edit("tech", "set", cli.path, str(n), "--available", on, "--researched", on, "--uses-default", "none")
 
 
