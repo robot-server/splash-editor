@@ -7,7 +7,7 @@ import re
 HERE = os.path.dirname(os.path.realpath(__file__))
 FRAMES = 1000 / 42                  # Fastest 1초의 프레임 수
 NONE = 130                          # 무기 없음
-FIXED = ("picker", "captain", "core", "wall")
+FIXED = ("picker", "core", "wall")
 SIEGE = {5: 30, 23: 25}             # 탱크 → 편 모습
 MINE = 13
 SIDES = (64, 96, 128)
@@ -287,7 +287,7 @@ class Design:
                     f.add("단계", f"stages.{i}.waves", f"'{key}' 가 units 에 없습니다")
         for key in FIXED:
             if key not in self.units:
-                f.add("유닛", f"units.{key}", {"picker": "비콘에 올릴 유닛", "captain": "방장 유닛", "core": "라이프 건물", "wall": "바리케이드"}[key] + "을 적으세요")
+                f.add("유닛", f"units.{key}", {"picker": "비콘에 올릴 유닛", "core": "라이프 건물", "wall": "바리케이드"}[key] + "을 적으세요")
         used, guns = {}, {}
         for key, spec in self.units.items():
             where, unit = f"units.{key}", str(spec["id"])
@@ -296,7 +296,7 @@ class Design:
             if not row:
                 f.add("유닛", where + ".id", f"{self.stats[unit]['name']}({unit}) 은 쓸 수 없습니다. " + (why[0] if why else "이 놀이에서 재 보지 않은 유닛입니다") + ". --list-units 에서 고르세요")
                 continue
-            want = {"picker": "picker", "captain": "picker", "core": "core", "wall": "wall"}.get(key)
+            want = {"picker": "picker", "core": "core", "wall": "wall"}.get(key)
             side = [want] if want else (["us"] if key in us else []) + (["foe"] if key in foes else [])
             if not side:
                 f.add("유닛", where, "세트에도 단계에도 안 나옵니다. 지우거나 쓰세요")
@@ -426,6 +426,16 @@ class Design:
                 out[f"{name}{k}"] = [x - a, y - b, x + a, y + b]
         return out
 
+    def room(self, hall):
+        """고르는 방 하나를 통째로 덮는 네모. 방장 자리는 뺀다. 방을 정말 다 덮는지는 ground.check 가 본다."""
+        box = lambda pts, r: [min(x for x, _y in pts) - r, min(y for _x, y in pts) - r, max(x for x, _y in pts) + r, max(y for _x, y in pts) + r]
+        a, b = box([hall["start"]] + hall["beacons"] + hall["shows"], 10), box(list(self.place["host"].values()), 3)
+        if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
+            # 겹치면 가장 덜 깎이는 쪽을 당긴다
+            cut = min((abs(a[i] - b[(i + 2) % 4]), i) for i in range(4))[1]
+            a[cut] = b[(cut + 2) % 4]
+        return a
+
     def locations(self):
         """이름 → [왼쪽, 위, 오른쪽, 아래] 타일."""
         def around(p, w, h=None):
@@ -444,6 +454,7 @@ class Design:
             out[f"wall{i}"] = [min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1]
         for i, hall in enumerate(self.halls, 1):
             out[f"hall{i}"] = around(hall["start"], 1)
+            out[f"room{i}"] = self.room(hall)
             for j, b in enumerate(hall["beacons"], 1):
                 out[f"pick{i}_{j}"] = around(b, 1.5, 1)
         clash = set(out) & set(self.places)

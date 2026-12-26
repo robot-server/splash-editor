@@ -81,7 +81,7 @@ class Game:
         self.said, self.result, self.spawned, self.history = [], {}, collections.Counter(), []
         self.time, self.clock, self.next, self.life, self.phase = 0.0, 0, {}, 100, 0
         boxes = design.locations()
-        inside = lambda x, y: next((n for n, b in sorted(boxes.items(), key=lambda b: b[0][:4] != "wall") if not n.startswith("seat") and b[0] * 32 <= x <= b[2] * 32 and b[1] * 32 <= y <= b[3] * 32), "road")
+        inside = lambda x, y: next((n for n, b in sorted(boxes.items(), key=lambda b: b[0][:4] != "wall") if not n.startswith(("seat", "room")) and b[0] * 32 <= x <= b[2] * 32 and b[1] * 32 <= y <= b[3] * 32), "road")
         self.units = [[owner, STATS[str(unit)]["name"], inside(x, y), 0] for unit, x, y, owner in maker.units() if unit != 214]
 
     def v(self, name, who=8):
@@ -97,7 +97,14 @@ class Game:
 
     def at(self, owner, unit, place=None):
         men = lambda name: name not in ("Map Revealer",)
-        return [u for u in self.units if u[0] == owner and (unit == "Any unit" or unit == "Men" and men(u[1]) or unit == u[1]) and place in (None, "Anywhere", u[2])]
+        return [u for u in self.units if u[0] == owner and (unit == "Any unit" or unit == "Men" and men(u[1]) or unit == u[1]) and (place in (None, "Anywhere", u[2]) or str(place).startswith("room") and u[2].startswith((f"hall{place[4:]}", f"pick{place[4:]}_")))]
+
+    def captains(self, p):
+        """방장 유닛. 고르는 유닛과 종류가 같아 자리로 가른다."""
+        return [u for u in self.at(p, self.d.name("picker")) if u[2] in ("host", "easy", "normal", "hard", "go")]
+
+    def pickers(self, p):
+        return [u for u in self.at(p, self.d.name("picker")) if u not in self.captains(p)]
 
     def holds(self, me, name, a):
         if name == "Deaths":
@@ -154,16 +161,16 @@ class Game:
 
     def play(self):
         """사람이 비콘을 밟고, 적이 걷고 맞는다."""
-        man, boss, stage = self.d.name("picker"), self.d.name("captain"), max(1, self.v(recipe.STAGE))
+        stage = max(1, self.v(recipe.STAGE))
         phase = self.v(recipe.PHASE)
         for p in self.people:
             if phase == recipe.PREP and self.v(recipe.SAW, p) and self.v(recipe.QUOTA, p) and not self.v(recipe.PICK, p) and self.next.get(p, 0) <= self.time:
                 want = self.choose(self, p)
-                for u in self.at(p, man):
+                for u in self.pickers(p):
                     if want:
                         u[2] = f"pick{self.d.stages[stage - 1]['hall']}_{want}"
                 self.next[p] = self.time + 1
-            for u in self.at(p, boss):
+            for u in self.captains(p):
                 if phase == recipe.LOBBY and self.mode and self.time > 3:
                     u[2] = self.mode
                 elif phase == recipe.PREP and self.go and not self.v(recipe.BUSY) and self.next.get(p, 0) + 2 < self.time:
@@ -274,6 +281,17 @@ class Flow(Triggers):
         self.assertEqual(g.result, {2: "Victory"})
         self.assertEqual(g.v(recipe.HOST), 2)
 
+    def test_one_picker_each(self):
+        """고르는 유닛은 단계마다 하나만 있고, 종류가 같은 방장 유닛은 거두지 않는다."""
+        for path in EXAMPLES:
+            d = P.Design(path, STATS)
+            g, seen = Game(d, [1, 2]), set()
+            while not g.result:
+                g.run(limit=g.time + .5)
+                seen.add((len(g.captains(1)), len(g.captains(2))))
+                self.assertLessEqual(max(len(g.pickers(p)) for p in (1, 2)), 1)
+            self.assertLessEqual(seen, {(0, 0), (1, 0)})
+
     def test_nobody_chooses(self):
         """아무것도 고르지 않아도 싸움이 시작될 때 첫 세트가 자리마다 나가고, 같은 안내가 쏟아지지 않는다."""
         d = self.short()
@@ -340,7 +358,7 @@ class Hosts(Triggers):
         g = Game(d, [1, 2], choose=lambda g, p: 1 if p == 1 else None, go=False)
         while g.v(recipe.PHASE) != recipe.PREP or g.time < 9:
             g.run(limit=g.time + .5)
-        for u in g.at(1, d.name("captain")):
+        for u in g.captains(1):
             u[2] = "go"
         g.run(limit=g.time + .3)
         self.assertEqual(g.v(recipe.PHASE), recipe.PREP)
@@ -377,6 +395,13 @@ class Refused(Folder):
         self.refuse(lambda d: d["units"]["marine"].update(id=37), "같은 유닛", "units.")
         self.refuse(lambda d: d["units"]["marine"].update(id=83), "units.marine.id")
         self.refuse(lambda d: d["units"]["marine"].pop("hit"), "units.marine.hit")
+
+    def test_wandering_picker(self):
+        """저 혼자 돌아다니는 유닛은 비콘을 밟는 유닛으로 못 쓴다. 대기 명령은 설치본에서 읽는다."""
+        self.refuse(lambda d: d["units"]["picker"].update(id=89), "units.picker.id", "돌아다녀")
+        for unit, row in P.CATALOG["units"].items():
+            if "picker" in row["side"]:
+                self.assertEqual(STATS[unit]["ai_human_idle"], STATS["0"]["ai_human_idle"], row["name"])
 
     def test_core(self):
         self.refuse(lambda d: d["places"]["seats"].reverse(), "places.seats", "닿는 차례")

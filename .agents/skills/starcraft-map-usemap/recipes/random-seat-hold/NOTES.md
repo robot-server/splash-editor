@@ -206,12 +206,6 @@ def draw(g):
 | 54 | 디바우링 원 | 적 | 120/0/3/10 | 0 | 8 |
 | 51 | 감염된 케리건 | 적 | 400/0/2/50 | 0 | 15 |
 | 15 | 시민 | 고르는 유닛, 방장 | 40/0/0/- | - | - |
-| 89 | 라이나돈 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
-| 90 | 벵갈라스 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
-| 93 | 스캔티드 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
-| 94 | 카카루 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
-| 95 | 라그나사우르스 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
-| 96 | 우르사돈 | 고르는 유닛, 방장 | 60/0/0/- | - | - |
 | 97 | 러커 알 | 바리케이드 | 200/0/10/- | 0 | - |
 | 36 | 저그 알 | 바리케이드 | 200/0/10/- | 0 | - |
 | 59 | 뮤탈 고치 | 바리케이드 | 200/0/0/- | 0 | - |
@@ -226,7 +220,8 @@ def draw(g):
 - Warbringer (Reaver), Protoss Reaver, Protoss Carrier, Gantrithor (Carrier): 스캐럽이나 인터셉터를 돈으로 채워야 하는데 이 놀이에는 돈이 없어 버튼이 놀게 된다.
 - Terran SCV, Zerg Drone, Protoss Probe: 쓸 수 없는 건물 버튼이 함께 뜬다.
 - Terran Wraith, Terran Science Vessel, Tom Kazansky (Wraith), Magellan (Science Vessel), Arcturus Mengsk (Battlecruiser), Hyperion (Battlecruiser), Norad II (Battlecruiser), Zerg Mutalisk, Zerg Guardian, Zerg Scourge, Kukulza (Mutalisk), Kukulza (Guardian), Yggdrasill (Overlord), Terran Valkyrie, Protoss Corsair, Zerg Devourer, Protoss Shuttle, Protoss Scout, Protoss Arbiter, Mojo (Scout), Danimoth (Arbiter), Artanis (Scout), Raszagal (Corsair), Gerard DuGalle (BattleCruiser): 공중 유닛은 저글링이 못 때려 자리를 지킬 까닭이 없어지고, 적으로 나오면 자리마다 못 막는 세트가 생긴다.
-- Mutalisk Cocoon, Kakaru (Twilight Critter): 공중에 뜬 유닛이라 길을 못 막고, 방장으로 쓰면 비콘 섬을 벗어나 날아다닌다.
+- Mutalisk Cocoon: 공중에 뜬 유닛이라 길을 못 막는다.
+- Rhynadon (Badlands Critter), Bengalaas (Jungle Critter), Scantid (Desert Critter), Kakaru (Twilight Critter), Ragnasaur (Ashworld Critter), Ursadon (Ice World Critter): 크리터는 가만히 두면 저 혼자 돌아다녀(units.dat 의 대기 명령 166) 엉뚱한 비콘을 밟는다. 고르는 유닛은 제자리에 서 있는 시민으로 한다.
 - Zerg Broodling, Infested Terran: 금방 죽거나 스스로 터진다.
 - Edmund Duke (Siege Mode), Terran Siege Tank (Siege Mode): 펴진 채로 나와 자리에 맞춰 설 수 없다. 탱크를 넣으면 플레이어가 편다.
 - Terran Battlecruiser: 사거리가 너무 길어 막을 자리가 없다.
@@ -379,10 +374,10 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 | | 쓰고 있는 것 | 비어 있는 것 |
 |---|---|---|
 | 스위치 | 1~3 자리, 4~6 랜덤 상자 | 7~256 |
-| 죽음 수(사람마다, Player 1~6) | Zerg Lair 접속, Zerg Hive 안내, Zerg Nydus Canal 고르는 중, Zerg Hydralisk Den 뽑은 자리, Zerg Defiler Mound 남은 횟수 | 다른 건물. 예: Zerg Spire, Zerg Queen's Nest, Zerg Ultralisk Cavern |
+| 죽음 수(사람마다, Player 1~6) | Zerg Lair 접속, Zerg Hive 안내, Zerg Nydus Canal 고르는 중, Zerg Hydralisk Den 뽑은 자리, Zerg Defiler Mound 남은 횟수, Zerg Evolution Chamber 방장 유닛을 받았나 | 다른 건물. 예: Zerg Spire, Zerg Queen's Nest, Zerg Ultralisk Cavern |
 | 죽음 수(자리마다, Player 1~6) | Protoss Gateway 자리 주인 | |
 | 죽음 수(전체, Player 8) | Terran Barracks 상태, Academy 단계, Factory 묶음, Starport 묶음 간격, Refinery 방장, Armory 난이도, Engineering Bay 고르는 사람, Supply Depot 짐, Bunker 이김, Science Facility 출발, Protoss Forge 다시 보내기, Pylon 경보, Assimilator 나눌 몫, Stargate 넘길 몫 | 다른 건물 |
-| 로케이션 | 4자리·2방 38개. 자리 하나에 넷(`seat board front back`), 세트마다 하나 | 255개까지 |
+| 로케이션 | 4자리·2방 40개. 자리 하나에 넷(`seat board front back`), 방마다 둘(`hall room`), 세트마다 하나 | 255개까지 |
 
 상태(Player 8 의 Terran Barracks)는 1 난이도 고르기 → 2 새 단계 → 3 고르기 → 4 싸움 → 5 쉬기 → 2 로 돈다. 3→4 는 방장의 시작 비콘이나 시간, 4→5 는 묶음이 모두 나오고 Player 8 의 유닛이 하나도 없을 때다.
 
@@ -417,6 +412,7 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 
 | 모습 | 까닭과 고칠 것 |
 |---|---|
+| 고르는 유닛이 저 혼자 움직여 엉뚱한 세트를 고른다 | 크리터를 쓴 것이다. 가만히 둬도 돌아다닌다. `units.picker` 는 시민만 받고, 방장 유닛도 같은 시민이다. 고르는 방과 방장 자리는 네모(`room1`, `host`)로 가른다 |
 | 앞자리 하나가 다 잡는다 | 첫 자리 세트가 너무 세거나 묶음 간격이 길다. `gap` 을 줄인다 |
 | 조금 늘렸는데 갑자기 못 막는다 | 자리가 차례로 무너지는 놀이라 그렇다. 10%씩만 바꾸고 묶음 수보다 마릿수를 만진다 |
 | 단계마다 정답이 같다 | 적 종류가 비슷하다. 총 쏘는 적과 덩치의 비율을 크게 벌린다 |
@@ -452,6 +448,7 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 - `check_buttons.py -v` 는 네 맵 모두 열린 버튼 0, 없앨 것 0 이다.
 - 배운 맵과 견주면 글은 지울 수 없는 로케이션 이름 `Anywhere` 하나만 같고 배치, 트리거, 로케이션은 0 이다.
 - 두 예시끼리는 배치 195개 중 4개, 로케이션 0, 글은 유닛 이름과 `방장` 따위 12개가 같다. 트리거는 골격이라 409개 중 93개가 같다.
+- 고르는 유닛과 방장 유닛은 시민이다. 설치본 units.dat 의 대기 명령이 마린과 같은 "제자리"(2)인 것을 테스트가 확인한다.
 - 트리거를 흉내 내는 테스트로 1~6명의 자리 뽑기, 처음부터 끝까지, 지는 길, 중간에 나가는 사람, 방장이 나가는 것을 돌렸다.
 
 **못 한 것**

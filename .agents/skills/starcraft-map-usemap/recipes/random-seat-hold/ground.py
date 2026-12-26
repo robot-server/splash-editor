@@ -269,6 +269,12 @@ def check(cli, design, trims, faults):
         for j, b in enumerate(hall["beacons"], 1):
             if tuple(int(v * 4) for v in b) not in seen[f"{i}번 방"]:
                 faults.add("길", f"halls.{i}.beacons.{j}", "방에서 비콘까지 걸어갈 수 없습니다")
+        # 지난 단계의 고르는 유닛은 이 네모로 거둔다
+        box, within = boxes[f"room{i}"], lambda c, box=boxes[f"room{i}"]: box[0] - .5 <= c[0] / 4 <= box[2] + .5 and box[1] - .5 <= c[1] / 4 <= box[3] + .5
+        if not all(map(within, seen[f"{i}번 방"])):
+            faults.add("새는 곳", f"halls.{i}", f"방이 너무 넓습니다. 걸어 다닐 수 있는 땅이 네모 {[round(v, 1) for v in box]} 밖까지 나갑니다. 비콘과 견본에서 10타일 안으로 방을 줄이거나 방장 자리(places.host)를 더 띄우세요")
+        if any(box[0] <= x / 4 <= box[2] and box[1] <= y / 4 <= box[3] for x, y in seen["방장 자리"]):
+            faults.add("새는 곳", f"places.host, halls.{i}", "방장 자리가 고르는 방에 너무 붙어 있어 방장 유닛까지 거두게 됩니다. 더 띄우세요")
     for k in ("easy", "normal", "hard", "go"):
         if tuple(int(v * 4) for v in p["host"][k]) not in seen["방장 자리"]:
             faults.add("길", f"places.host.{k}", "방장 유닛이 비콘까지 걸어갈 수 없습니다")

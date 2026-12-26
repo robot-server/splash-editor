@@ -29,7 +29,7 @@ FOE, LIFE, NEUTRAL = "Player 8", "Player 7", "Player 12"
 ME = '"Current Player"'
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 건물만 고른다.
 # 사람마다 (Player 1~6 이 사람 번호)
-HERE_NOW, SAW, PICK, DRAWN, QUOTA = "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den", "Zerg Defiler Mound"
+HERE_NOW, SAW, PICK, DRAWN, QUOTA, CAPTAIN = "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den", "Zerg Defiler Mound", "Zerg Evolution Chamber"
 # 자리마다 (Player 1~6 이 자리 번호)
 OWNER = "Protoss Gateway"
 # 맵 전체 (Player 8)
@@ -143,13 +143,17 @@ class Maker:
         add(self.all, [isd(FOE, DONE, 1)], [show("victory"), "Victory()"], keep=False)
 
     def host(self):
-        """방장: 난이도와 시작 신호. 방장은 남아 있는 가장 앞 번호다."""
-        add, show, man = self.add, self.show, self.d.name("captain")
+        """방장: 난이도와 시작 신호. 방장은 남아 있는 가장 앞 번호다.
+
+        방장 유닛은 고르는 유닛과 같은 종류다. 섞이지 않게 만들었는지는 죽음 수로 세고, 거둘 때는 고르는 방 안의 것만 거둔다.
+        """
+        add, show, man = self.add, self.show, self.d.name("picker")
         on = lambda place: f'Bring({ME}, "{man}", "{place}", At least, 1)'
         back = lambda place: f'Move Unit({ME}, "{man}", All, "{place}", "host")'
         for p in self.men:
-            add(f"Player {p}", [isd(FOE, HOST, p), f'Bring({ME}, "{man}", "Anywhere", Exactly, 0)'],
-                [f'Create Unit({ME}, "{man}", 1, "host")', show("host"), 'Center View("host")'])
+            add(f"Player {p}", [isd(FOE, HOST, p), isd("Current Player", CAPTAIN, 0)],
+                [f'Create Unit({ME}, "{man}", 1, "host")', setd("Current Player", CAPTAIN, 1), show("host"), 'Center View("host")'])
+            add(f"Player {p}", [isd("Current Player", CAPTAIN, 1), f'Bring({ME}, "{man}", "Anywhere", Exactly, 0)'], [setd("Current Player", CAPTAIN, 0)])
         for name, mode in MODES.items():
             add(self.all, [isd(FOE, PHASE, LOBBY), isd(FOE, MODE, 0), on(name)], [setd(FOE, MODE, mode), back(name)])
             add(self.all, [isd(FOE, MODE, mode)], [show(name)], keep=False)
@@ -161,7 +165,8 @@ class Maker:
         """적을 보고 세트를 고른다. 사람이 자리보다 적으면 여러 번 고른다."""
         add, show, d, man = self.add, self.show, self.d, self.d.name("picker")
         # 지난 단계의 부대를 거둔다
-        add(self.all, [isd(FOE, PHASE, NEW)], [f'Remove Unit({ME}, "{u}")' for u in self.troops() + [man]]
+        add(self.all, [isd(FOE, PHASE, NEW)], [f'Remove Unit({ME}, "{u}")' for u in self.troops()]
+            + [f'Remove Unit At Location({ME}, "{man}", All, "room{h}")' for h in range(1, len(d.halls) + 1)]
             + [setd("Current Player", v, 0) for v in (SAW, PICK, DRAWN)])
         fresh = [isd(FOE, PHASE, PREP), isd("Current Player", SAW, 0)]
         for i, st in enumerate(d.stages, 1):

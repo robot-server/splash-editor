@@ -33,7 +33,6 @@
  ],
  "units": {
   "picker": {"id": 15, "hp": 60, "armor": 0},
-  "captain": {"id": 95, "name": "방장", "hp": 60, "armor": 0},
   "core": {"id": 146, "name": "라이프", "hp": 2300, "armor": 200, "hit": 75},
   "wall": {"id": 97, "name": "바리케이드", "hp": 500, "armor": 4},
   "ling": {"id": 37, "hp": 35, "armor": 0, "hit": 5},

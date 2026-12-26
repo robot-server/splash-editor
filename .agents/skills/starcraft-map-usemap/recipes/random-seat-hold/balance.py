@@ -64,7 +64,7 @@ class Field:
             self.region.append(seen)
         g = p["gate"]
         self.gate = [(x, y) for x in range(int(g[0] * 2), int(g[2] * 2)) for y in range(int(g[1] * 2), int(g[3] * 2)) if self.walk[y * w + x] and self.far[1][y * w + x] < 1e9]
-        self.kinds = {k: self.spec(k, u["id"]) for k, u in design.units.items() if k not in ("picker", "captain")}
+        self.kinds = {k: self.spec(k, u["id"]) for k, u in design.units.items() if k != "picker"}
         for k, u in design.units.items():
             if u["id"] in P.SIEGE:
                 self.kinds[k + "+"] = {**self.spec(k, P.SIEGE[u["id"]]), "dmg": round(u["hit"] * 7 / 3), "low": 64, "speed": 0}

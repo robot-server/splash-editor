@@ -33,8 +33,7 @@
   }
  ],
  "units": {
-  "picker": {"id": 89, "name": "고르는 짐승", "hp": 60, "armor": 0},
-  "captain": {"id": 90, "name": "방장", "hp": 60, "armor": 0},
+  "picker": {"id": 15, "hp": 60, "armor": 0},
   "core": {"id": 146, "name": "마지막 성큰", "hp": 1200, "armor": 200, "hit": 60},
   "wall": {"id": 36, "name": "막아 둔 알", "hp": 260, "armor": 1},
   "ling": {"id": 37, "hp": 35, "armor": 0, "hit": 5},
