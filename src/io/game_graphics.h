@@ -203,6 +203,12 @@ public:
         /// StarEdit 배치 상자. 건물이 차지하는 칸은 이 픽셀을 32로 나눈 값이다.
         int placeWidth = 0;
         int placeHeight = 0;
+        /// 몸 크기. 가운데에서 왼쪽·위·오른쪽·아래로 몇 픽셀인가. 유닛이 설
+        /// 자리가 벽에 걸리는지는 배치 상자가 아니라 이 값으로 갈린다.
+        int bodyLeft = 0;
+        int bodyUp = 0;
+        int bodyRight = 0;
+        int bodyDown = 0;
         /// AI 스크립트 번호. 컴퓨터가 이 유닛을 어떻게 굴리는가 —
         /// 쫓아갔다 돌아오는지, 끝까지 쫓아가는지가 여기서 갈린다.
         std::uint8_t aiCompIdle = 0;

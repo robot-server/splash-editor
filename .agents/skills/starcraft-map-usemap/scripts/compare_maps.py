@@ -11,7 +11,8 @@ def load(path):
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "a.chk")
         subprocess.run([scmap.find_cli(), "chk", path, out], check=True, capture_output=True, stdin=subprocess.DEVNULL)
-        b = open(out, "rb").read()
+        with open(out, "rb") as f:
+            b = f.read()
     s, p = {}, 0
     while p + 8 <= len(b):
         n = struct.unpack_from("<i", b, p + 4)[0]

@@ -17,6 +17,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools", "mapgen"))
+sys.path.append(os.path.join(ROOT, ".agents", "skills", "starcraft-map-usemap", "scripts"))
 
 import scmap  # noqa: E402
 
@@ -287,6 +288,27 @@ class TriggerApplyDiagnosis(CliCase):
         # 조건은 16번째 바이트, 동작은 20~23번째 바이트에 0 부터 센 번호를 적는다.
         self.assertEqual([trig[2400 * i + 16] + 1 for i in range(len(order))], order)
         self.assertEqual([trig[2400 * i + 320 + 32 + 20] + 1 for i in range(len(order))], order)
+
+    def test_unit_that_does_not_fit_is_found_and_moved(self):
+        # 자리 가운데가 비어도 몸이 벽이나 맵 끝에 닿으면 게임은 유닛을 안 만든다.
+        import spawn_spots
+        text = "".join(self.body(action='Create Unit("Player 1", "%s", 1, "%s");' % row) for row in (
+            ("Zerg Ultralisk", "corner"), ("Terran Wraith", "sky"), ("Zerg Ultralisk", "open")))
+        path, source = self.new_map(), self.path("t.txt")
+        code, out, err = run("terrain", "fill", path, "0", "0", "64", "64", "0x20", "--in-place")     # 걸을 수 있는 흙
+        self.assertEqual(code, 0, out + err)
+        for name, x, y in (("corner", 0, 0), ("sky", 0, 0), ("open", 640, 640)):
+            code, out, err = run("location", "add", path, *map(str, (x, y, x + 32, y + 32)), "--name", name, "--in-place")
+            self.assertEqual(code, 0, out + err)
+        with open(source, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        made = self.path("out.scx")
+        code, out, err = run("trigger", "apply", path, source, "--install", install_or_none(), "-o", made)
+        self.assertEqual(code, 0, out + err)
+        found = spawn_spots.find(made)
+        self.assertEqual([(k["name"], k["units"]) for k in found], [("corner", ["Zerg Ultralisk"])])
+        self.assertEqual(len(spawn_spots.nudge(made)), 1)
+        self.assertEqual(spawn_spots.find(made), [])
 
 
 if __name__ == "__main__":

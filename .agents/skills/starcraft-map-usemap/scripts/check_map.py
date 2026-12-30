@@ -1,13 +1,13 @@
 """다 만든 유즈맵을 한 번에 검사한다: python3 check_map.py 맵.scx ...   (SC_INSTALL 필요, 결과가 하나라도 나쁘면 1)
 
-안 나오는 이름, 못 쓰는 버튼, 조각난 바닥 그림, 게임에서 겪은 버그, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
+안 나오는 이름, 못 쓰는 버튼, 벽에 걸려 유닛이 안 나오는 자리, 조각난 바닥 그림, 게임에서 겪은 버그, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
 import os, struct, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import scmap
-import check_buttons, check_names, check_play
+import check_buttons, check_names, check_play, spawn_spots
 from compare_maps import load
 
 VERIFY = Path(scmap.__file__).resolve().parent / "verify_map.py"
@@ -35,6 +35,10 @@ def check(path):
     buttons = [k for k in check_buttons.reach(load(path))[1] if k[3]]
     if buttons:
         bad.append(f"못 쓰는 버튼 {len(buttons)}개. check_buttons.py 로 무엇인지 본다")
+    stuck = spawn_spots.find(path)
+    if stuck:
+        bad.append("벽에 걸려 유닛이 안 나오는 자리(spawn_spots.py 로 옮길 곳을 본다): " + "; ".join(map(spawn_spots.tell, stuck[:4]))
+                   + (f" 등 {len(stuck)}곳" if len(stuck) > 4 else ""))
     odd, every = split_floor(load(path))
     if odd * 20 > every:
         bad.append(f"바닥 그림이 조각나 보인다. 두 칸 한 짝인 타일 {every}쌍 가운데 {odd}쌍의 변종 번호가 다르다")

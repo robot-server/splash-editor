@@ -539,6 +539,10 @@ GameGraphics::UnitStats GameGraphics::unitStats(std::uint16_t unitType) const
         out.flags = d.flags;
         out.placeWidth = d.starEditPlacementBoxWidth;
         out.placeHeight = d.starEditPlacementBoxHeight;
+        out.bodyLeft = d.unitSizeLeft;
+        out.bodyUp = d.unitSizeUp;
+        out.bodyRight = d.unitSizeRight;
+        out.bodyDown = d.unitSizeDown;
         const auto has = [&](std::uint32_t bit) { return (d.flags & bit) != 0; };
         out.hero = has(Sc::Unit::Flags::Hero);
         out.invincible = has(Sc::Unit::Flags::Invincible);

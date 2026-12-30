@@ -1405,6 +1405,8 @@ int cmdUnitStats(const std::string & installPath, bool json)
                       << ", \"air_bonus\": " << d.airDamageBonus
                       << ", \"place_w\": " << (d.placeWidth > 0 ? (d.placeWidth + 31) / 32 : 0)
                       << ", \"place_h\": " << (d.placeHeight > 0 ? (d.placeHeight + 31) / 32 : 0)
+                      << ", \"body\": [" << d.bodyLeft << ", " << d.bodyUp << ", "
+                      << d.bodyRight << ", " << d.bodyDown << "]"
                       << ", \"ai_comp_idle\": " << int(d.aiCompIdle)
                       << ", \"ai_human_idle\": " << int(d.aiHumanIdle)
                       << ", \"ai_return_idle\": " << int(d.aiReturnToIdle)
