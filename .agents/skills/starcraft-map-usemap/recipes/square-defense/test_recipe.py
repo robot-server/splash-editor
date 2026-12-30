@@ -42,6 +42,18 @@ def load(change=None, which=0, units=(), sets=()):
         return design.load(f.name, units, sets)
 
 
+DEADLINE = os.path.join(HERE, "examples", "options", "desert-hill-deadline.json")      # 첫 예시에 얹는 선택 항목
+
+
+def hurried(change=None):
+    """첫 예시에 기한 있는 보스를 켠다. change 는 options.boss_deadline 을 고친다."""
+    def on(d):
+        d["options"] = design.read(DEADLINE)["options"]
+        if change:
+            change(d["options"]["boss_deadline"])
+    return load(on)
+
+
 class World:
     """플레이어 차례로, 위에서 아래로 트리거를 돌린다. 앉은 사람과 컴퓨터만 돈다."""
 
@@ -67,7 +79,7 @@ class World:
 
     @staticmethod
     def calls(text):
-        return [(name, [a.strip().strip('"') for a in re.findall(r'"[^"]*"|[^,]+', args) if a.strip()])
+        return [(name, [a.strip().strip('"') for a in re.findall(r'\s*"[^"]*"|[^,]+', args) if a.strip()])
                 for name, args in re.findall(r"^\t([\w ]+)\((.*?)\);$", text, re.S | re.M)]
 
     def count(self, who, unit, where=None):
@@ -299,6 +311,196 @@ class Rules(unittest.TestCase):
         self.assertEqual([b for b in new.buildings() if w.count("Player 1", b)], ["Terran Engineering Bay"])
 
 
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
+class Deadline(unittest.TestCase):
+    """선택 항목: 기한 있는 보스."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.des, cls.plain = hurried(), load()
+
+    def start(self, n, seated=(1, 2)):
+        """n 라운드가 막 열린 판."""
+        w = World(self.des, seated); w.cycle(1); w.seconds(4)
+        w.deaths["Player 8", w.V["round"]], w.timer = n - 1, 0
+        for p in seated:
+            w.deaths[f"Player {p}", w.V["seen"]] = n - 1
+        w.said.clear(); w.cycle(2)
+        self.assertEqual(w.deaths["Player 8", w.V["round"]], n)
+        return w
+
+    def sweep(self, w, p, boss=True):
+        """p 의 구역에서 적을 치운다. boss=False 면 보스만 남긴다."""
+        keep = {k: n for k, n in w.units.items() if not boss and k[1] == self.boss and k[2].startswith(f"{p}-")}
+        for k in keep:
+            w.units[k] = 0
+        w.clear(p)
+        w.units.update(keep)
+
+    def play_out(self, w, n, leave=()):
+        """n 라운드를 끝까지. leave 에 적은 사람은 보스를 남긴다."""
+        self.boss = self.des.foes[self.des.due()[n]]["unit"]
+        while w.deaths["Player 8", w.V["round"]] == n and w.elapsed < 9999:
+            w.seconds(5)
+            for p in (1, 2):
+                self.sweep(w, p, p not in leave)
+        w.cycle(3)
+
+    def test_off_is_the_same(self):
+        """options 가 없거나 비어 있으면 트리거도 적도 그대로다. 켠 맵은 거기에 더한 것뿐이다."""
+        empty = load(lambda d: d.update(options={}))
+        plain, on = core.triggers(self.plain), core.triggers(self.des)
+        self.assertEqual(core.triggers(empty), plain)
+        self.assertEqual((empty.foes, empty.rounds), (self.plain.foes, self.plain.rounds))
+        state = core.slots(self.plain)["state"]
+        late = [f'"Player {p}", "{state}", {how}, {core.LATE})' for p in range(1, self.plain.people + 1) for how in ("Exactly", "Set To")]
+        self.assertFalse([t for t in plain if any(x in t for x in late)], "끄면 상태 5 를 쓰지 않는다")
+        people, due, warn = self.des.people, len(self.des.due()), len(self.des.deadline["warn_at"])
+        self.assertEqual(len(on) - len(plain), due * people + due * (1 + warn * people) + people)
+        self.assertEqual(core.slots(self.des), core.slots(self.plain), "새 죽음 수 칸을 쓰지 않는다")
+        self.assertEqual(self.des.data["foes"], self.plain.data["foes"], "설계에 적힌 값은 고치지 않는다")
+
+    def test_only_the_late_one_falls(self):
+        """시간 안에 못 잡은 사람만 떨어지고, 잡은 사람은 이어 간다."""
+        for n, b in self.des.due().items():
+            w = self.start(n)
+            self.play_out(w, n, leave=(1,))
+            self.assertEqual(w.ended, {"Player 1": "Defeat"}, n)
+            self.assertIn(self.des.name(b), w.said["Player 1"][-1])
+            self.assertEqual(w.deaths["Player 8", w.V["round"]], n + 1, "라운드 시계는 그대로 흐른다")
+            w.seconds(6)
+            self.assertEqual(w.foes(1), 0, "진 사람 구역은 비운다")
+            self.assertGreater(w.foes(2), 0)
+
+    def test_killed_in_time(self):
+        for n in self.des.due():
+            w = self.start(n, (1,))
+            self.play_out(w, n)
+            self.assertEqual(w.ended, {}, "혼자서도 잡으면 이어 간다")
+            self.assertGreaterEqual(w.kills["Player 1", self.boss], 1)
+            before = " ".join(w.said["Player 1"])
+            self.assertNotIn("아직 살아", before, "보스가 죽었으면 재촉하지 않는다")
+
+    def test_other_bosses_still_pile_up(self):
+        """기한을 안 준 보스는 못 잡아도 쌓일 뿐이다."""
+        self.des, keep = hurried(lambda o: o["bosses"].pop("boss2")), self.des
+        try:
+            n = next(i for i, r in enumerate(self.des.rounds, 1) if r.get("boss") == "boss2")
+            self.assertNotIn(n, self.des.due())
+            w = self.start(n)
+            self.boss = self.des.foes["boss2"]["unit"]
+            while w.deaths["Player 8", w.V["round"]] == n:
+                w.seconds(5); self.sweep(w, 1, False); self.sweep(w, 2)
+            w.cycle(3)
+            self.assertEqual(w.ended, {})
+        finally:
+            self.des = keep
+
+    def test_warned_with_the_clock_on_screen(self):
+        """앞 라운드, 보스 라운드, 남은 시간을 알리고 글의 수가 화면 시계와 같다."""
+        face = lambda v: f"{v // 60}:{v % 60:02}"
+        w = World(self.des); w.cycle(2)
+        self.assertIn(self.des.due_rounds(), " ".join(w.said["Player 1"]))
+        self.assertIn(self.des.due_rounds(), core.goals(self.des))
+        for n, b in self.des.due().items():
+            before = self.start(n - 1, (1,))
+            text = [s for s in before.said["Player 1"] if face(self.des.clock(n)) in s]
+            self.assertTrue(text and self.des.name(b) in text[0], "한 라운드 앞서 보스 이름과 시간을 알린다")
+            w = self.start(n, (1,))
+            self.assertAlmostEqual(w.timer, self.des.clock(n), delta=1)
+            self.assertTrue(any(face(self.des.clock(n)) in s for s in w.said["Player 1"]))
+            self.assertIn(f"Set Countdown Timer(Set To, {self.des.clock(n)})", "\n".join(core.triggers(self.des)))
+            w.said.clear()
+            seen = []
+            self.boss = self.des.foes[b]["unit"]
+            while w.timer > 1:
+                w.seconds(1); self.sweep(w, 1, False)
+                for s in w.said.pop("Player 1", []):
+                    if "살아" in s:
+                        seen.append(s)
+                        left = min(self.des.deadline["warn_at"], key=lambda v: abs(v - w.timer))
+                        self.assertIn(face(left), s); self.assertAlmostEqual(w.timer, left, delta=2)
+            self.assertEqual(len(seen), len(self.des.deadline["warn_at"]), "한 번씩만 알린다")
+
+    def test_judge_before_the_clock_moves_on(self):
+        text = core.triggers(self.des)
+        judge = [i for i, t in enumerate(text) if f"Set To, {core.LATE})" in t and "Bring(" in t]
+        move = [i for i, t in enumerate(text) if "Set Countdown Timer" in t and "Countdown Timer(At most, 0)" in t]
+        self.assertEqual(len(judge), len(self.des.due()) * self.des.people)
+        self.assertLess(max(judge), min(move))
+
+    def test_texts_come_from_options(self):
+        def mark(o):
+            o["text"] = {k: "◆" + v for k, v in o["text"].items()}
+        have = {s for t in core.triggers(self.plain) for s in re.findall(r'"([^"]*)"', t)}
+        for s in {s for t in core.triggers(hurried(mark)) for s in re.findall(r'"([^"]*)"', t)} - have:
+            self.assertIn("◆", s)
+            self.assertNotRegex(s, r"을\(를\)|이\(가\)|[{}]")
+
+    def test_refused(self):
+        def no(change, word):
+            with self.assertRaises(CliError) as e:
+                hurried(change)
+            self.assertIn(word, str(e.exception))
+        no(lambda o: o["bosses"].clear(), "하나는")
+        no(lambda o: o["bosses"].update(boss9={}), "bosses.boss9")
+        no(lambda o: o["bosses"].update(g3={}), "bosses.g3")
+        no(lambda o: o["bosses"].update(boss5={}), "마지막 라운드")
+        no(lambda o: o["bosses"]["boss1"].update(time=30), "모르는 칸")
+        no(lambda o: o["bosses"]["boss1"].update(hp="많이"), "정수")
+        no(lambda o: o["bosses"]["boss1"].update(hp=0), "체력")
+        no(lambda o: o["bosses"]["boss1"].update(seconds=20), "쉬는 시간")
+        no(lambda o: o["bosses"]["boss1"].update(seconds=200), "40~130초")
+        no(lambda o: o.update(warn_at=[10, 60]), "큰 것부터")
+        no(lambda o: o.update(warn_at=[600]), "작은 수")
+        no(lambda o: o.pop("warn_at"), "warn_at")
+        no(lambda o: o["text"].pop("lost"), "text.lost")
+        no(lambda o: o["text"].update(next="보스가 옵니다"), "{boss}")
+        no(lambda o: o["text"].update(left="{hp} 남음 {clock}"), "못 씁니다")
+        no(lambda o: o["text"].update(more="글"), "모르는 칸")
+        no(lambda o: o["text"].pop("start"), "text.start")
+        for wrong, word in (({"options": {"boss_dedline": {}}}, "모르는 칸"), ({"options": []}, "options")):
+            with self.assertRaises(CliError) as e:
+                load(lambda d: d.update(wrong))
+            self.assertIn(word, str(e.exception))
+        with self.assertRaises(CliError) as e:
+            design.load(EXAMPLES[0], options=EXAMPLES[0])
+        self.assertIn("options 칸 하나만", str(e.exception))
+        with self.assertRaises(CliError) as e:
+            design.load(EXAMPLES[0], sets=["foes.boss1.hp=9000"], options=DEADLINE)
+        self.assertIn("options.boss_deadline.bosses.boss1.hp", str(e.exception))
+
+    def test_measured(self):
+        """켠 예시는 기준을 넘고, 물량만 보거나 보스만 보면 못 이긴다. 기한이 뜻 없거나 못 지키면 거절한다."""
+        tab, got = balance.measure(self.des, 12)
+        self.assertEqual(balance.judge(self.des, tab, got), [])
+        for k, v in got.items():
+            if k.startswith(("물량만", "보스만")):
+                self.assertLessEqual(v[0], balance.BLIND, k)
+        for n, (come, slain) in balance.fights(self.des, got).items():
+            self.assertGreaterEqual(len(slain) / come, 1 - balance.MISS)
+            self.assertLess(max(p for _, p in slain), self.des.rules["stack_limit"])
+        def scale(k):
+            return hurried(lambda o: [b.update(hp=round(b["hp"] * k)) for b in o["bosses"].values()])
+        said = lambda des: "\n".join(balance.judge(des, *balance.measure(des, 6)))
+        self.assertIn("물량만 봄", said(scale(.2)))
+        self.assertIn("기한이나 쌓임", said(scale(6)))
+
+    def test_idle_guns_still_win(self):
+        """찍은 유닛이 어림보다 두 배 놀아도 깰 만해야 한다. 그렇지 않은 체력은 거절한다."""
+        def slow(des):
+            tab, last = balance.Table(des), len(des.rounds)
+            out = {}
+            for name, style in balance.styles(des).items():
+                if name.startswith("찍은"):
+                    rows = [balance.play(tab, 1000 + s, **style) for s in range(balance.ONESIDED)]
+                    out[name] = sum(r[0] == last for r in rows) / len(rows)
+            return max(out.values()) >= balance.SLACK[0] and min(out.values()) >= balance.SLACK[1]
+        self.assertTrue(slow(self.des))
+        hard = {"boss1": 3800, "boss2": 17000, "boss3": 77000, "boss4": 180000}      # 30% 만 논다고 볼 때만 통과하는 체력
+        self.assertFalse(slow(hurried(lambda o: o.update(bosses={b: {"hp": hp} for b, hp in hard.items()}))))
+
+
 def grow(d):
     """둘째 예시에 라운드 하나와 상점 품목 하나를 더한다."""
     d["foes"] |= {"extra": {"unit": "Infested Duran", "hp": 260}, "extra_air": {"unit": "Artanis (Scout)", "hp": 260}}
@@ -431,6 +633,16 @@ class Maps(unittest.TestCase):
         raw = self.chk(cli)
         at = raw.index(b"PUNI")
         self.assertFalse(any(raw[at + 8:at + 8 + 5700]))
+
+    def test_deadline_map(self):
+        """기한 있는 보스를 켠 맵이 만들어지고, 저장한 체력과 시계가 options 의 값이다."""
+        des = hurried()
+        cli, _ = self.make(des)
+        self.assertEqual(_build.compare(des, cli, core.triggers(des)), [])
+        other = hurried(lambda o: o["bosses"]["boss3"].update(hp=77001))
+        self.assertIn("foes.boss3.hp", "\n".join(_build.compare(other, cli, core.triggers(other))))
+        other = hurried(lambda o: o["bosses"]["boss3"].update(seconds=90))
+        self.assertIn("트리거", "\n".join(_build.compare(other, cli, core.triggers(other))))
 
     def test_grown_map_and_extra_triggers(self):
         """라운드와 품목을 하나씩 더한 맵, 추가 트리거와 로케이션을 얹은 맵이 만들어지고 원래 트리거는 그대로다."""

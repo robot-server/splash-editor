@@ -48,6 +48,7 @@
 | `rules.boss_heads` | 보스 하나를 맡는 사람 수. 4명이고 2면 보스 둘 | 1~6 | |
 | `rules.solo_squads`, `rules.solo_foes` | 혼자일 때 받는 부대 수, 혼자일 때 적 수에 곱하는 배수 | 1~3, 1~2.5 | 뺌(1, 1) |
 | `units.<유닛>` | 부대에 나오는 유닛의 능력치 | `hp` `shields` `armor` `damage` | 뺌(게임 기본값) |
+| `options.eud_slow` | 적의 공격을 느리게 하는 마법. **EUD 를 쓴다** | 칸은 NOTES 의 "선택 항목" | 뺌(꺼짐) |
 | `texts` | 맵에 나오는 글 전부 | 칸은 [data/texts.json](data/texts.json) 과 NOTES 의 "글" | |
 
 **유닛 능력치는 맵 전체에서 종류마다 하나뿐이다.** 라운드나 부대마다 같은 유닛의 체력을 다르게 할 수 없다. 뒤 라운드에서 더 센 적이

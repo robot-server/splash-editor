@@ -67,8 +67,10 @@ def squad(mission: dict, players: int) -> list[int]:
 class Rules:
     trig = staticmethod(trig)
 
-    def __init__(self, design: dict, say):
+    def __init__(self, design: dict, say, memory=None):
+        """memory 는 섬마다 들어갈 때 할 EUD 동작. 선택 항목을 안 켰으면 비어 있다."""
         self.d, self.say = design, say
+        self.memory = memory or [[] for _ in design["missions"]]
         self.people = [f"Player {i}" for i in range(1, design["players"] + 1)]
         self.human, self.system = [], []
 
@@ -147,6 +149,8 @@ class Rules:
         for n, m in enumerate(d["missions"], 1):
             job = missions.Mission(self, n, m)
             self.enter(n, m, missions)
+            if self.memory[n - 1]:           # 선택 항목 eud_islands. 적이 움직이기 전에 이 섬의 값을 적는다
+                self.sys([self.is_("phase", SPAWN), self.is_("stage", n)], self.memory[n - 1])
             ends.append(job.build())
             self.score(n, m)
             self.fence(n, m, missions)

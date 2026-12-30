@@ -11,7 +11,7 @@ PATH = (28, 130)             # 적이 나오는 곳에서 진지까지(타일)
 SAME = 60                    # 한 가지 지형이 차지해도 되는 비율(%)
 KINDS = 5                    # 써야 하는 지형 종류
 SPREAD = 4.0                 # 가장 센 부대가 가운데 부대의 몇 배까지인지
-LIMITS = {"smart": .45, "spam": .4, "none": .3}      # 생각하고 놀 때 이기는 비율의 바닥, 막 놀 때와 마법을 안 쓸 때의 천장
+LIMITS = {"smart": .45, "spam": .4, "none": .3, "skip": .45, "only": .4}      # 생각하고 놀 때 이기는 비율의 바닥, 막 놀 때와 마법을 안 쓸 때의 천장. skip 과 only 는 eud_slow 를 켰을 때
 GAMES = (12, 8)              # 혼자일 때와 가득 찬 방에서 노는 판 수
 ROUND = (15, 110)            # 한 라운드의 평균 시간(초). 뽑는 시간까지 친다
 WALL = .5                    # 진 판이 한 라운드에 몰려도 되는 비율
@@ -116,7 +116,7 @@ def look_at_path(d, ground):
 
 def play(d, ground, heads, style, games):
     """games 판을 놀았을 때 기준을 넘는지. 남은 판이 결론을 못 바꾸면 거기서 멈추므로 판정은 끝까지 논 것과 같다."""
-    need = math.ceil(LIMITS[style] * games) if style == "smart" else math.floor(LIMITS[style] * games) + 1       # 이만큼 이기면 판정이 난다
+    need = math.ceil(LIMITS[style] * games) if style in ("smart", "skip") else math.floor(LIMITS[style] * games) + 1       # 이만큼 이기면 판정이 난다
     played, wins = [], 0
     while len(played) < games and wins < need and wins + games - len(played) >= need:
         played.append(Game(d, ground, heads, style, len(played)).run())
@@ -129,7 +129,7 @@ def look_at_games(d, ground, tell=print, games=None):
     spent, lost = collections.defaultdict(list), collections.Counter()
     bad, casts, effects, pens = [], collections.Counter(), collections.Counter(), collections.Counter()
     for heads, n in (games or {1: GAMES[0], len(d.seats): GAMES[1]}).items():
-        for style in ("smart", "spam", "none"):
+        for style in ("smart", "spam", "none") + (("skip", "only") if d.slow else ()):
             played, wins, over = play(d, ground, heads, style, n)
             tell(f"  {heads}인 {style:5} {len(played)}판 중 {wins}승, 간 라운드 " + ", ".join(str(g.value(8, 'round')) for g in played)
                  + f", {statistics.mean(g.time for g in played) / 60:.0f}분")
@@ -153,7 +153,11 @@ def look_at_games(d, ground, tell=print, games=None):
             if style == "smart" and not over:
                 bad.append(f"{heads}인이 생각하고 놀아도 이기기 어렵습니다({rate}). 뒤쪽 라운드의 적을 줄이거나 부대나 마법을 세게 하세요."
                            + (" 혼자일 때만 어려우면 solo_foes 를 내리거나 solo_squads 를 올리세요." if heads == 1 else ""))
-            elif style != "smart" and over:
+            elif style == "skip" and not over:
+                bad.append(f"{heads}인이 {d.slow['name']} 을 안 쓰면 이기기 어렵습니다({rate}). EUD 마법이 없어도 깰 수 있게 다른 마법이나 부대를 세게 하세요.")
+            elif style == "only" and over:
+                bad.append(f"{heads}인이 {d.slow['name']} 만 되풀이해도 너무 자주 이깁니다({rate}). options.eud_slow 의 times 나 last 를 줄이세요.")
+            elif style in ("spam", "none") and over:
                 what = "아무 우리나 고르고 마법을 막 써도" if style == "spam" else "마법을 안 써도"
                 bad.append(f"{heads}인이 {what} 너무 자주 이깁니다({rate}). 뒤쪽 라운드의 적을 늘리거나 부대를 약하게 하고, 마법의 넓이나 수를 올리세요."
                            + (" 혼자일 때만 쉬우면 solo_foes 를 올리세요." if heads == 1 else ""))

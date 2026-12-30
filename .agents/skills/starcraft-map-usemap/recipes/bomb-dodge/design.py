@@ -13,8 +13,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import scmap  # noqa: E402
 
+import boss  # noqa: E402
 import course  # noqa: E402
 import lane  # noqa: E402
+import pace  # noqa: E402
 from sketch import beach  # noqa: E402
 
 SIZES = (64, 96, 128, 192, 256)
@@ -112,7 +114,7 @@ class Design:
         need = {"concept", "dilemmas", "tileset", "void", "map", "floor", "scenery", "units", "stages",
                 "beacons", "lives", "players", "text"}
         faults = [f"'{k}' 를 정하지 않았습니다" for k in sorted(need - set(raw))]
-        faults += [f"'{k}' 는 모르는 항목입니다" for k in sorted(set(raw) - need - {"asked"})]
+        faults += [f"'{k}' 는 모르는 항목입니다" for k in sorted(set(raw) - need - {"asked", "options"})]
         if faults:
             raise Refused(faults)
         self.rows = raw["map"]
@@ -122,6 +124,9 @@ class Design:
         self.asked = set(raw.get("asked", []))
         if wrong := self.asked - set(ASKED):
             raise Refused([f"asked 에 적을 수 있는 것은 {', '.join(ASKED)} 입니다: {', '.join(sorted(wrong))}"])
+        self.boss = self.fight = None           # 선택 항목 boss. 적었을 때만 채워진다
+        self.eud_speed = None                   # 선택 항목 eud_speed. 적었을 때만 채워진다
+        self.habits: dict[int, float] = {}
         self.faults: list[str] = []
         self.read_map()
         found = {"맵 그림: map": self.faults} if self.faults else {}
@@ -130,6 +135,10 @@ class Design:
             self.read_stages(bool(found))
             if self.faults:
                 found["걸음과 비콘: stages, beacons"] = self.faults
+            self.faults = []
+            self.read_options(bool(found))
+            if self.faults:
+                found["선택 항목: options"] = self.faults
             if found:
                 raise Refused(found)
 
@@ -222,6 +231,87 @@ class Design:
         if extra := set(self.raw["beacons"]) - set(self.letters[1:-1]):
             bad(f"비콘은 출발과 도착이 아닌 안전지대에만 둡니다: {''.join(sorted(extra))}")
 
+    def read_options(self, torn: bool) -> None:
+        """선택 항목. 적지 않으면 아무것도 하지 않는다. torn 이면 스테이지와 맞대는 것은 건너뛴다."""
+        given, known = self.raw.get("options", {}), {"boss", "eud_speed"}
+        if not isinstance(given, dict) or set(given) - known:
+            self.faults.append("options 에 적을 수 있는 것은 boss, eud_speed 입니다"
+                               + (f": {', '.join(sorted(set(given) - known))}" if isinstance(given, dict) else ""))
+            return
+        if "boss" in given:
+            self.read_boss(given["boss"], torn)
+        if "eud_speed" in given:
+            self.read_speed(given["eud_speed"], torn)
+
+    def read_speed(self, spec, torn: bool) -> None:
+        bad, need, (low, high) = self.faults.append, {"speeds", "text"}, pace.LIMITS["speed"]
+        if not isinstance(spec, dict) or set(spec) != need:
+            bad(f"options.eud_speed 에는 {', '.join(sorted(need))} 를 모두 적습니다. 지금은 {', '.join(sorted(spec)) if isinstance(spec, dict) else spec}")
+            return
+        speeds, text, before = spec["speeds"], spec["text"], len(self.faults)
+        if not isinstance(speeds, list) or not all(isinstance(v, int) and not isinstance(v, bool) and low <= v <= high for v in speeds):
+            bad(f"options.eud_speed.speeds 는 1스테이지부터 차례로 적은 빠르기({low}~{high}, 원래 빠르기가 100)의 목록입니다")
+        elif not torn and len(speeds) != len(self.steps):
+            bad(f"options.eud_speed.speeds 가 {len(speeds)}개입니다. 스테이지마다 하나씩 {len(self.steps)}개를 적으세요")
+        elif speeds[:1] != [100]:
+            bad("options.eud_speed.speeds 의 첫 값은 100 이어야 합니다. 원래 빠르기를 먼저 익혀야 달라진 것을 압니다")
+        else:
+            steps = [abs(b - a) for a, b in zip(speeds, speeds[1:]) if a != b]
+            if any(v < pace.LIMITS["step"] for v in steps):
+                bad(f"options.eud_speed.speeds 가 바뀔 때는 {pace.LIMITS['step']} 이상 달라야 합니다. 덜 바뀌면 알아채지 못하고 죽습니다. 지금은 {min(steps)} 만 바뀌는 곳이 있습니다")
+            if len(steps) < pace.LIMITS["changes"]:
+                bad(f"options.eud_speed.speeds 가 {len(steps)}번 바뀝니다. {pace.LIMITS['changes']}번은 바뀌어야 켠 보람이 있습니다")
+        if not isinstance(text, dict) or set(text) != set(pace.TEXT):
+            bad(f"options.eud_speed.text 에는 {', '.join(pace.TEXT)} 를 모두 적습니다")
+        if self.boss and self.boss["unit"] in pace.WALK.get(self.units.get("runner"), (0, 0, ()))[2]:
+            bad(f"보스 {self.boss['unit']} 는 조종 유닛 {self.units['runner']} 와 빠르기를 적는 자리(flingy)가 같아 함께 바뀝니다. 한쪽을 다른 유닛으로 바꾸세요")
+        if len(self.faults) == before and not torn:
+            self.eud_speed = spec
+
+    def read_boss(self, spec, torn: bool) -> None:
+        bad, need = self.faults.append, {"stage", "at", "unit", "hp", "text"}
+        if not isinstance(spec, dict) or not need <= set(spec) <= need | {"steps"}:
+            bad(f"options.boss 에는 {', '.join(sorted(need))} 를 모두 적고 steps 를 더 적을 수 있습니다. 지금은 {', '.join(sorted(spec)) if isinstance(spec, dict) else spec}")
+            return
+        whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
+        n, at, hp, (low, high) = spec["stage"], spec["at"], spec["hp"], boss.LIMITS["hp"]
+        if spec["unit"] not in boss.BODIES:
+            bad(f"options.boss.unit '{spec['unit']}' 는 쓸 수 없습니다. 고를 수 있는 것: {', '.join(boss.BODIES)}")
+        elif spec["unit"] in self.units.values():
+            bad(f"options.boss.unit 이 units 에도 있는 {spec['unit']} 입니다. 이름과 체력은 유닛 종류마다 하나라 폭탄이나 조종 유닛까지 바뀝니다")
+        if self.units.get("runner") not in boss.ARMS:
+            bad(f"조종 유닛 '{self.units.get('runner')}' 로는 보스를 때릴 수 없거나 셈할 수 없습니다. 고를 수 있는 것: {', '.join(boss.ARMS)}")
+        if not isinstance(hp, list) or len(hp) != self.players or not all(whole(v) and low <= v <= high for v in hp):
+            bad(f"options.boss.hp 는 1명일 때부터 {self.players}명일 때까지의 체력({low}~{high})을 차례로 적은 목록입니다")
+        if not isinstance(spec["text"], dict) or set(spec["text"]) != set(boss.TEXT):
+            bad(f"options.boss.text 에는 {', '.join(boss.TEXT)} 를 모두 적습니다")
+        if not isinstance(at, (list, tuple)) or len(at) != 2 or not all(map(whole, at)):
+            bad("options.boss.at 은 보스가 설 칸 [x, y] 입니다")
+        if self.faults or torn:
+            return
+        if not whole(n) or n not in self.steps or not self.beacon(n):
+            bad(f"options.boss.stage 는 입구에 비콘이 있는 스테이지여야 합니다. 죽어 있던 사람도 모두 되살아나 함께 잡습니다. "
+                f"고를 수 있는 것: {', '.join(str(k) for k in self.steps if self.beacon(k))}")
+            return
+        spot, lane = tuple(at), self.shape(n)
+        beside = [p for p in near4(*spot) if p in self.path_tiles]
+        if not (1 <= spot[0] < self.width - 1 and 1 <= spot[1] < self.height - 2) or spot in self.at:
+            bad(f"options.boss.at {spot} 은 길도 장식 지형도 아닌 빈칸이어야 합니다. 폭탄 칸에 두면 보스가 폭탄에 죽습니다")
+        elif set(beside) - lane or len(beside) < boss.LIMITS["sides"]:
+            bad(f"options.boss.at {spot} 은 스테이지 {n} 의 폭탄 길에만 두 군데 이상 붙어야 합니다. 지금은 {len(set(beside) & lane)}곳"
+                + (", 다른 곳에도 붙어 있습니다" if set(beside) - lane else ""))
+        if "steps" in spec:
+            groups = {c for _, c in self.cells(n)}
+            found = [re.fullmatch(r"(\w+) ([1-9]+) (\d+)", s) if isinstance(s, str) else None for s in spec["steps"]] if isinstance(spec["steps"], list) else [None]
+            if not found or not all(m and m[1] in self.units and m[1] not in ("runner", "beacon", "goal") for m in found) or {c for m in found if m for c in m[2]} != groups:
+                bad(f"options.boss.steps 는 stages 의 걸음과 같은 꼴이고, 스테이지 {n} 의 무리 {', '.join(sorted(groups))} 를 모두 써야 합니다")
+            else:
+                self.steps = {**self.steps, n: [(m[1], "".join(sorted(set(m[2]))), int(m[3])) for m in found]}
+        if not self.faults:
+            self.boss = {**spec, "at": spot}
+            self.at[spot] = FLOOR
+            self.path_tiles.add(spot)
+
     # --- 쓰는 쪽이 묻는 것 ---
 
     @classmethod
@@ -250,6 +340,14 @@ class Design:
     def beacon(self, n: int) -> int:
         """n 스테이지 입구의 비콘에서 한 사람이 받는 마리 수. 비콘이 없으면 0."""
         return self.raw["beacons"].get(self.letters[n - 1], 0)
+
+    def pace(self, n: int) -> float:
+        """n 스테이지에서 조종 유닛이 원래의 몇 배로 걷나. eud_speed 를 안 켜면 언제나 1."""
+        return self.eud_speed["speeds"][n - 1] / 100 if self.eud_speed else 1.0
+
+    def shifted(self, n: int) -> int:
+        """n 스테이지에 들어설 때 빠르기가 얼마나 바뀌나(%). 안 바뀌면 0."""
+        return self.eud_speed["speeds"][n - 1] - self.eud_speed["speeds"][n - 2] if self.eud_speed and n > 1 else 0
 
     def waves(self, n: int) -> list[tuple[list, int]]:
         cells = self.cells(n)
@@ -291,7 +389,7 @@ class Design:
                 if level[n] == len(ways):
                     raise Refused([f"스테이지 {n}: 한 바퀴에 터지는 칸이 너무 많아 트리거 하나(액션 {ACTIONS}개)에 안 들어갑니다. "
                                    "폭탄 칸을 2x2 덩이로 모으거나 걸음 수를 줄이세요"])
-        room = LOCATIONS - len(self.letters) - spare
+        room = LOCATIONS - len(self.letters) - spare - bool(self.boss)
         while (used := sum(len(made[n][level[n]]) for n in made)) > room:
             gain = {n: len(made[n][level[n]]) - len(made[n][level[n] + 1]) for n in made if level[n] + 1 < len(ways)}
             if not gain or not max(gain.values()):
@@ -309,8 +407,10 @@ class Design:
                            ("예시와 겹침: map, stages 의 steps, text", self.check_copy),
                            ("원본의 핵심: map, stages, beacons", self.check_core),
                            ("모양과 박자: map, stages 의 steps, scenery", self.check_shape),
+                           ("선택 항목: options.boss", self.check_boss),
+                           ("선택 항목: options.eud_speed", self.check_speed),
                            ("난이도: stages 의 steps, lives, beacons", self.check_play)):
-            if step in (self.check_shape, self.check_play) and any(k.startswith("고른 것") for k in kinds):
+            if step in (self.check_shape, self.check_boss, self.check_speed, self.check_play) and any(k.startswith("고른 것") for k in kinds):
                 continue        # 유닛이나 지형을 모르면 잴 수 없다
             self.faults = []
             found = step() or found
@@ -409,6 +509,12 @@ class Design:
             bad("text.briefing 은 3~8줄로 적으세요")
         lines += [(f"text.briefing {i}번째 줄", v, 60, "", "") for i, v in enumerate(briefing, 1)]
         lines += [(f"스테이지 {n} 의 name", v, 16, "", "") for n, v in self.names.items()]
+        if self.boss:
+            lines += [(f"options.boss.text.{k}", self.boss["text"][k], *v) for k, v in boss.TEXT.items()]
+        if self.eud_speed:
+            lines += [(f"options.eud_speed.text.{k}", self.eud_speed["text"][k], *v) for k, v in pace.TEXT.items()]
+            if "EUD" not in str(self.eud_speed["text"]["description"]):
+                bad("options.eud_speed.text.description 에 EUD 를 쓴다고 적으세요. 받는 사람이 알아야 합니다")
         for name, value, size, must, may in lines:
             if not isinstance(value, str) or (not value.strip() and name != "text.runner_name"):
                 bad(f"{name} 이 비었습니다")
@@ -443,6 +549,11 @@ class Design:
             if self.path and Path(self.path).resolve() == file.resolve():
                 continue
             other = json.loads(file.read_text(encoding="utf-8"))
+            if "options" in other and not (self.path and Path(self.path).resolve().parent == file.resolve().parent):
+                for name, mine in (("boss", self.boss), ("eud_speed", self.eud_speed)):
+                    theirs = other["options"].get(name, {}).get("text", {}).values()
+                    if mine and (shared := {v for v in theirs if len(v) > 5} & set(mine["text"].values())):
+                        self.faults.append(f"예시 {file.stem} 의 글이 options 에 그대로 있습니다: {sorted(shared)[0]!r}. 새로 쓰세요")
             if "map" not in other:
                 continue
             path = {(x, y) for y, row in enumerate(other["map"]) for x, c in enumerate(row) if c != " " and not c.islower()}
@@ -467,15 +578,15 @@ class Design:
             self.faults.append(f"한 맵 안에서 폭탄 길 {len(again)}개가 앞에 나온 모양입니다({top}개까지): "
                                + ", ".join(f"스테이지 {n} = 스테이지 {m}" for n, m in again.items()))
 
-    def lag(self) -> float:
-        """저글링보다 몇 배 느린가. 시간 기준은 저글링으로 잰 것이라 느린 유닛에게는 그만큼 늘려 준다."""
-        return max(1, course.RUNNERS["Zerg Zergling"][0] / course.RUNNERS[self.units["runner"]][0])
+    def lag(self, n: int = 1) -> float:
+        """n 스테이지에서 저글링보다 몇 배 느린가. 시간 기준은 저글링으로 잰 것이라 느린 유닛에게는 그만큼 늘려 준다."""
+        return max(1, course.RUNNERS["Zerg Zergling"][0] / (course.RUNNERS[self.units["runner"]][0] * self.pace(n)))
 
     def check_shape(self) -> None:
         bad = self.faults.append
-        shortest, longest, period = LIMITS["wait"][0], round(LIMITS["wait"][1] * self.lag()), round(LIMITS["period"] * self.lag())
         seen = {}
         for n in self.steps:
+            shortest, longest, period = LIMITS["wait"][0], round(LIMITS["wait"][1] * self.lag(n)), round(LIMITS["period"] * self.lag(n))
             for _, _, wait in self.steps[n]:
                 if not shortest <= wait <= longest:
                     bad(f"스테이지 {n}: 기다리는 시간 {wait}ms 는 {shortest}~{longest}ms 를 벗어납니다")
@@ -509,6 +620,35 @@ class Design:
         if len(self.raw["scenery"]) < 2:
             bad("장식 지형이 두 종류는 있어야 합니다. 길 네모만 떠 있는 맵이 됩니다")
 
+    def check_boss(self) -> None:
+        """보스를 켰을 때만. 치고 빠져야 이기는지, 혼자서도 되는지 잰다."""
+        if not self.boss:
+            return
+        runner, n, at, unit = self.units["runner"], self.boss["stage"], self.boss["at"], self.boss["unit"]
+        reach = boss.ARMS[runner][3]
+        for k in range(1, n + 1):
+            if (far := boss.apart(self.pad(k), at, runner, unit)) <= reach:
+                self.faults.append(f"안전지대 {self.letters[k - 1]} 에서 보스까지 {far:.1f}타일입니다. {runner} 는 {reach}타일 안의 적에게 저절로 달려들어 폭탄에 죽습니다. "
+                                   "at 을 더 멀리 잡으세요")
+        for k in range(1, n):       # 지나온 길은 폭탄이 꺼져 있어 거기서 때리면 피할 일이 없다
+            if (far := min(boss.apart((*p, 1, 1), at, runner, unit) for p in self.shape(k))) <= reach:
+                self.faults.append(f"폭탄이 꺼진 스테이지 {k} 의 길에서 보스까지 {far:.1f}타일입니다. {runner} 가 거기 서서 때릴 수 있습니다({reach}타일보다 멀어야 합니다). "
+                                   "at 을 더 멀리 잡으세요")
+        found = boss.measure(self.course(n), runner, at, unit, MISSES, self.pace(n))
+        faults, rest = boss.judge(found, self.boss, self.lives, self.beacon(n), MISSES)
+        self.faults += faults
+        self.fight = {**found, **rest}
+
+    def check_speed(self) -> None:
+        """eud_speed 를 켰을 때만. 빠르기가 달라진 것이 실제로 다른 박자가 되는지 잰다. 건널 수 있는지는 check_play 가 그 빠르기로 잰다."""
+        if not self.eud_speed:
+            return
+        self.habits = {n: pace.habit(self.course(n), self.units["runner"], self.pace(n)) for n in self.steps if self.pace(n) != 1}
+        mean = sum(self.habits.values()) / max(1, len(self.habits))
+        if mean > pace.LIMITS["habit"]:
+            self.faults.append(f"빠르기가 달라진 스테이지에서 원래 박자대로 가도 {mean:.0%} 가 삽니다({pace.LIMITS['habit']:.0%} 이하). "
+                               "달라진 것이 놀이에 안 드러나니 speeds 를 100 에서 더 멀리 잡으세요")
+
     def check_play(self) -> dict:
         """스테이지를 굴려 잰다."""
         bad, runner = self.faults.append, self.units["runner"]
@@ -518,10 +658,10 @@ class Design:
             self.faults += e.faults
         rows, lived = {}, {miss: [] for miss in MISSES}
         for n in self.steps:
-            m = rows[n] = course.measure(*self.course(n), runner)
+            m = rows[n] = course.measure(*self.course(n), runner, self.pace(n))
             if len(self.lanes[n]) > 1:
                 for part in self.lanes[n]:
-                    if course.measure(*self.course(n, part), runner)["slack"] < LIMITS["slack"]:
+                    if course.measure(*self.course(n, part), runner, self.pace(n))["slack"] < LIMITS["slack"]:
                         bad(f"스테이지 {n}: 갈림길 가운데 {min(part)} 에서 시작하는 쪽은 여유 있게 건널 수 없습니다. 고르면 손해만 보는 길입니다. 박자를 늦추거나 주머니를 내세요")
             if m["slack"] < LIMITS["slack"]:
                 why = "건널 수 없습니다" if m["slack"] < 0 else "건널 수 있지만 한순간도 어긋나면 안 됩니다"
@@ -531,12 +671,12 @@ class Design:
             if m["dash"] > top:
                 bad(f"스테이지 {n}: 박자를 안 보고 달려도 {m['dash']:.0%} 가 삽니다 ({top:.0%} 이하). "
                     "주머니나 꺾인 곳을 더하거나 기다리는 시간을 바꾸세요")
-            if m["cross_ms"] > LIMITS["cross_ms"] * self.lag():
+            if m["cross_ms"] > LIMITS["cross_ms"] * self.lag(n):
                 bad(f"스테이지 {n}: 건너는 데 {m['cross_ms'] / 1000:.0f}초까지 걸립니다. 길을 줄이거나 박자를 당기세요")
-            for miss, chance in course.survive(*self.course(n), runner, m["slack"], MISSES).items():
+            for miss, chance in course.survive(*self.course(n), runner, m["slack"], MISSES, self.pace(n)).items():
                 lived[miss].append(chance)
-        if len(lived[100]) < len(self.steps):
-            return {"stages": rows, "odds": {}}
+        if len(lived[100]) < len(self.steps) or self.boss and not self.fight.get("people"):
+            return {"stages": rows, "odds": {}, "boss": self.fight}
         limit, share = LIMITS["tight"]
         tight = sum(m["dash"] <= limit for m in rows.values())
         if tight < len(rows) * share:
@@ -544,11 +684,13 @@ class Design:
         beacons = [self.beacon(n) for n in self.steps]
         odds = {}
         for people in range(1, self.players + 1):
-            def win(chances, together):
-                return course.clear(chances, beacons, self.lives[people - 1], people, together)
+            def win(chances, together, miss=None):
+                # 보스 스테이지는 건너는 확률 대신, 보스를 잡고 남은 몸의 수로 잇는다. 안 보고 달리기만 하면 보스를 못 잡는다
+                after = self.fight and {self.boss["stage"]: self.fight["people"][people]["after"][miss] if miss else {}}
+                return course.clear(chances, beacons, self.lives[people - 1], people, together, after)
             odds[people] = {"blind": win([m["dash"] for m in rows.values()], False),
-                            "together": {miss: win(lived[miss], True) for miss in MISSES},
-                            "in_turn": {miss: win(lived[miss], False) for miss in MISSES}}
+                            "together": {miss: win(lived[miss], True, miss) for miss in MISSES},
+                            "in_turn": {miss: win(lived[miss], False, miss) for miss in MISSES}}
             if odds[people]["blind"] > LIMITS["blind"]:
                 bad(f"{people}명이 박자를 안 보고 달리기만 해도 {odds[people]['blind']:.0%} 가 깹니다")
             low, high = LIMITS["low"][people - 1], LIMITS["high"][people - 1]
@@ -567,4 +709,4 @@ class Design:
         early, late = (sum(lived[200][s]) / third for s in (slice(third), slice(-third, None)))
         if late > early:
             bad("뒤쪽 스테이지가 앞쪽보다 쉽습니다. 순서를 바꾸거나 뒤쪽 박자를 당기세요")
-        return {"stages": rows, "odds": odds}
+        return {"stages": rows, "odds": odds, "boss": self.fight}

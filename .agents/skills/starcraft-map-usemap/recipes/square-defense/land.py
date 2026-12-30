@@ -384,7 +384,7 @@ def main():
     if not args.design:
         ap.error("--design 설계.json 이 필요합니다")
     try:
-        des = load(args.design, args.unit, args.set)
+        des = load(args.design, args.unit, args.set, args.options)
         with tempfile.TemporaryDirectory() as tmp:
             cli = scmap.new_map(os.path.join(tmp, "land.scx"), *des.land["size"], des.land["tileset"], terrain=des.land["base"], melee=False)
             paint(des, cli)

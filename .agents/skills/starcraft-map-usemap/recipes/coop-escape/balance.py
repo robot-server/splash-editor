@@ -14,6 +14,7 @@ import missions
 import recipe
 import rules
 import terrain
+import tune
 from missions import placed
 
 SKILLS = {
@@ -21,6 +22,7 @@ SKILLS = {
     "보통": {"react": 4, "slip": .10, "dodge": .78, "aim": .8},
     "능숙": {"react": 3, "slip": .04, "dodge": .90, "aim": .92},
     "외길": {"react": 4, "slip": .10, "dodge": .10, "aim": .6},
+    "버릇": {"react": 4, "slip": .10, "dodge": .78, "aim": .8},     # 보통 솜씨인데 선택 항목으로 바뀐 적을 원래 값인 줄 알고 움직인다
 }
 # 섬 하나를 빠져나올 확률의 폭: (솜씨, 사람 수) → 최소, 최대. 까닭은 NOTES 의 "난이도 기준"
 TARGET = {("보통", "혼자"): (.60, 1), ("보통", "둘"): (.60, 1), ("보통", "넷"): (.60, 1), ("보통", "모두"): (.60, 1), ("외길", "혼자"): (0, .75), ("외길", "모두"): (0, .80)}
@@ -35,7 +37,7 @@ UNITS = recipe.UNITS
 
 class Body:
     __slots__ = ("name", "x", "y", "hp", "sh", "full", "fsh", "v", "fly", "size", "armor", "gun", "cd", "busy", "think", "go",
-                 "moving", "safe", "who", "award", "n", "energy", "awake", "tag", "aim", "run")
+                 "moving", "safe", "who", "award", "n", "energy", "awake", "tag", "aim", "run", "guess")
 
     def __init__(self, row, over, x, y, who=0):
         self.name, self.x, self.y, self.who = row["name"], x, y, who
@@ -48,6 +50,7 @@ class Body:
         self.cd = self.busy = self.think = 0
         self.go, self.moving, self.safe, self.award = None, False, False, row["destroy_score"]
         self.n, self.energy, self.awake, self.tag, self.aim, self.run = 1, 200, False, 0, None, False
+        self.guess = 0                       # 사람이 이 적의 사거리를 얼마나 더 길게 알고 있는가
 
     @staticmethod
     def pause(row, k):
@@ -68,6 +71,8 @@ class World:
         self.d, self.stats, self.m, self.party, self.rng, self.k = d, stats, m, party, rng, SKILLS[skill]
         self.naive = skill == "외길"
         self.u, (self.w, self.h) = m["units"], m["size"]
+        self.tuned = tune.target(d, m, stats)    # 선택 항목으로 바꾼 적의 무기
+        self.known = self.tuned and {k: self.tuned[k][skill != "버릇"] for k in ("range", "seek")}     # 사람이 알고 있는 값
         self.land = [[terrain.inside(m["land"], x / 2, y / 2) > .5 for x in range(self.w * 2 + 2)] for y in range(self.h * 2 + 2)]
         grid = [(x + .5, y + .5) for x in range(2, self.w - 2, 3) for y in range(2, self.h - 2, 3)]
         self.havens, self.skies = [p for p in grid if self.dry(*p)], grid
@@ -95,7 +100,12 @@ class World:
 
     def body(self, role, x, y, who=-1):
         name = self.u.get(role, role)
-        return Body(self.stats[name], self.d["stats"].get(name, {}), x, y, who)
+        b = Body(self.stats[name], self.d["stats"].get(name, {}), x, y, who)
+        if self.tuned and name == self.tuned["unit"]:
+            for k in self.tuned["sides"]:
+                b.guess = (self.known["range"] - self.tuned["range"][1]) / 32
+                b.gun[k] = (*b.gun[k][:2], self.tuned["range"][1] / 32, self.tuned["cooldown"][1] / 2, b.gun[k][4])
+        return b
 
     def foe(self, role, p, pct=100, spread=1.2):
         b = self.body(role, p[0] + self.rng.uniform(-spread, spread), p[1] + self.rng.uniform(-spread, spread))
@@ -221,8 +231,8 @@ class World:
             else:
                 self.step(f, h.x, h.y)
 
-    def micro(self, h, targets, threats=None, margin=2.4, home=None):
-        """쏘고, 장전되는 동안 물러난다. home 이 있으면 쏠 것이 없을 때 그리로 간다."""
+    def micro(self, h, targets, threats=None, margin=2.4, home=None, lure=False):
+        """쏘고, 장전되는 동안 물러난다. home 이 있으면 쏠 것이 없을 때 그리로 간다. lure 면 적이 더 멀리 쏴도 맞쏘지 않고 끌고 온다."""
         self.tick_body(h)
         if h.busy:
             h.moving = False
@@ -245,14 +255,14 @@ class World:
             h.think, h.run = self.k["react"], False
             if self.rng.random() < self.k["slip"]:
                 return
-            bad = [f for f in (threats if threats is not None else self.foes) if f.hp > 0 and gap(f, h) < f.reach(h) + margin and f.reach(h) > 0]
+            bad = [f for f in (threats if threats is not None else self.foes) if f.hp > 0 and gap(f, h) < f.reach(h) + f.guess + margin and f.reach(h) > 0]
             weak = self.party > 1 and h.hp < h.full * .35 and any(o.hp > o.full * .6 for o in self.heroes)
             f = min(live, key=lambda f: gap(f, h), default=None)
             if f and h.cd <= 0 and gap(f, h) <= h.reach(f) and not (weak and bad):
                 h.go = None
                 self.shoot(h, f)
                 return
-            if bad and (weak or not f or min(b.reach(h) for b in bad) < h.reach(f) - .5):
+            if bad and (weak or lure or not f or min(b.reach(h) + b.guess for b in bad) < h.reach(f) - .5):
                 h.go, h.run = self.flee(h, bad), True
             elif f and gap(f, h) > h.reach(f) - .3:
                 h.go = (f.x, f.y)
@@ -481,6 +491,7 @@ class World:
         m = self.m
         guns = [self.foe("gun", (p[0] + 1, p[1] + 1), self.n("target_hp") if "target_hp" in m else 100, 0) for p, least in placed(m["guns"]) if least <= self.party]
         relief = sorted(m.get("relief", []), key=lambda r: -r["left"])
+        overlap = self.known["range"] / 32 + 1 if self.tuned else 8     # 이만큼 붙은 건물끼리는 함께 쏜다
         if m.get("morph") and not self.naive:
             for h in self.heroes[2::3]:      # 셋 중 하나는 사거리가 긴 모습으로 바꾼다
                 g = self.body("Zerg Guardian" if "Zerg Guardian" in m["morph"] else m["morph"][0], h.x, h.y, h.who)
@@ -504,7 +515,7 @@ class World:
                     self.shoot(g, near)
             for h in self.heroes:
                 can = [f for f in wild if f.hp > 0 and h.gun["air"] and gap(f, h) < 8]
-                aim = [min(guns, key=lambda g: sum(gap(g, o) < 8 for o in guns) * 4 + gap(g, h))] if guns else []
+                aim = [min(guns, key=lambda g: sum(gap(g, o) < overlap for o in guns) * 4 + gap(g, h))] if guns else []
                 if self.naive:
                     self.micro(h, guns)
                 else:
@@ -587,7 +598,9 @@ class World:
             self.foe("foe", den, spread=1.6)
         sx, sy = m["start"]
         r = math.hypot(sx - den[0], sy - den[1])
-        lane = (den[0] + (sx - den[0]) * 6.5 / r, den[1] + (sy - den[1]) * 6.5 / r)
+        wake = self.tuned["seek"][1] + 1.5 if self.tuned else 5.5     # 이만큼 다가가면 적이 알아챈다
+        out = min((self.known["seek"] + 1.5 if self.tuned else 5.5) + 1, r - 1)      # 들키지 않을 만큼 떨어져 마인을 깐다
+        lane = (den[0] + (sx - den[0]) * out / r, den[1] + (sy - den[1]) * out / r)
         mines, left = [], {id(h): 0 if self.naive else 3 for h in self.heroes}
         yield
         while True:
@@ -595,7 +608,7 @@ class World:
             if hot:                          # 하나를 건드리면 곁에 있는 것도 따라온다
                 for f in self.foes:
                     f.awake = f.awake or any(gap(f, o) < 3 for o in hot)
-            self.rush([f for f in self.foes if f.awake or any(gap(f, h) < 5.5 for h in self.heroes)])
+            self.rush([f for f in self.foes if f.awake or any(gap(f, h) < wake for h in self.heroes)])
             for x in list(mines):
                 near = [f for f in self.foes if math.hypot(f.x - x[0], f.y - x[1]) < 3]
                 x[2] -= 1
@@ -615,7 +628,7 @@ class World:
                         mines.append([*spot, 14, h])
                         left[id(h)] -= 1
                 elif self.naive or not any(left[id(o)] for o in self.heroes):
-                    self.micro(h, self.foes, None, 1.2)
+                    self.micro(h, self.foes, None, 1.2, lure=bool(self.tuned and mines))
             self.risk(m.get("danger", (0, 0, 0, 0)))
             self.done = not self.foes
             yield
@@ -625,6 +638,7 @@ class World:
         boss, towers, cycle, guards = self.foe("boss", a, self.n("boss_hp"), 0), [], 0, []
         L = math.hypot(b[0] - a[0], b[1] - a[1])
         ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        off = max(0, self.known["range"] - self.tuned["range"][0]) / 32 if self.tuned else 0     # 호위기가 멀리 쏘면 더 떨어진 데까지 짓는다
         slow = self.k["react"] * 2 + self.body(missions.TURRET, 0, 0).busy + 10
         yield
         while True:
@@ -648,7 +662,7 @@ class World:
                 if h.busy > 0:
                     continue
                 if h.go is None:
-                    side, ahead = self.rng.choice((-1, 1)) * self.rng.uniform(3, 5.5), self.rng.uniform(0, 5)
+                    side, ahead = self.rng.choice((-1, 1)) * self.rng.uniform(3, min(7.3, 5.5 + off)), self.rng.uniform(0, 5)
                     if self.naive:
                         side = ahead = 0
                     togo = math.hypot(b[0] - boss.x, b[1] - boss.y)

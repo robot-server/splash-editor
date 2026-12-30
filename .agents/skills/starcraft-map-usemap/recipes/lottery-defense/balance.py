@@ -217,11 +217,14 @@ class Seat:
 
 
 class Game:
+    SEAT = Seat                      # 선택 항목의 셈은 이것을 바꿔 끼운다
+    swift = {}                       # 역할 → 공격이 몇 배 빠른가 (선택 항목 eud_haste)
+
     def __init__(self, t, seats, policy, seed, eff=EFF):
         self.t, self.k, self.eff, self.rng = t, seats, eff, random.Random(seed)
         self.crowd, self.ranks = [0, 0], []
         self.limit = t.c.d["limit"][seats - 1]
-        self.seats = [Seat(self, policy) for _ in range(seats)]
+        self.seats = [self.SEAT(self, policy) for _ in range(seats)]
         self.foes, self.hurt, self.peak = [0] * len(t.waves), [0.] * len(t.waves), []
 
     def spot(self, gun):
@@ -267,7 +270,7 @@ class Game:
                 foes = sum(self.foes[i] for i in seen)
                 if not foes:
                     continue
-                busy = sum(m * (1 - (1 - v) ** foes) for v, m in spots.items()) * STEP * self.eff
+                busy = sum(m * (1 - (1 - v) ** foes) for v, m in spots.items()) * STEP * self.eff * self.swift.get(role, 1)
                 for j, i in enumerate(alive):
                     if i in seen:
                         mine[j] += busy * self.t.rate(role, level, i) * self.foes[i] / foes
@@ -276,10 +279,7 @@ class Game:
             hit = sum(m[j] for m in dealt)
             if not hit:
                 continue
-            self.hurt[i] += hit
-            dead = min(self.foes[i], int(self.hurt[i] / waves[i]["hp"]))
-            self.hurt[i] = self.hurt[i] - dead * waves[i]["hp"] if dead < self.foes[i] else 0.
-            self.foes[i] -= dead
+            dead = self.fall(i, hit)
             for s, m in zip(self.seats, dealt):              # 자기가 잡은 만큼 자기 시민이 된다
                 s.kills += dead * m[j] / hit
         need = self.t.c.d["kills_per_citizen"]
@@ -287,6 +287,15 @@ class Game:
             got = int(s.kills / need)
             s.kills -= got * need
             s.citizens += got
+
+    def fall(self, i, hit):
+        """웨이브 i 의 적이 피해 hit 를 받고 몇 마리 죽는가. 하나씩 차례로 잡는 것으로 본다."""
+        self.hurt[i] += hit
+        hp = self.t.waves[i]["hp"]
+        dead = min(self.foes[i], int(self.hurt[i] / hp))
+        self.hurt[i] = self.hurt[i] - dead * hp if dead < self.foes[i] else 0.
+        self.foes[i] -= dead
+        return dead
 
     def over(self, win, n, top):
         self.peak.append(top / self.limit)
@@ -494,10 +503,13 @@ def main():
             m = max(len(r["peak"]) for r in res)
             print(f"{k}명, 웨이브마다 쌓인 최대(한도의 몫):", " ".join(f"{statistics.median(r['peak'][i] for r in res if len(r['peak']) > i):.2f}" for i in range(m)))
             print("   산 것:", dict(sum((r["bought"] for r in res), collections.Counter())))
-    bad = judge(c, land, a.runs, lambda s: print(s, flush=True))
+    say = lambda s: print(s, flush=True)
+    bad = judge(c, land, a.runs, say) + balance_options.judge(c, land, say=say)
     print("\n".join(f"  - {b}" for b in bad) or "난이도 검사 통과")
     raise SystemExit(bool(bad))
 
+
+import balance_options  # noqa: E402  이 파일의 이름을 쓰므로 끝에서 부른다
 
 if __name__ == "__main__":
     try:

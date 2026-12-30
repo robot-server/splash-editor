@@ -1,0 +1,33 @@
+{
+ "options": {
+  "upgrades": {
+   "houses": {
+    "Terran Engineering Bay": {"box": [28, 17, 32, 20], "name": "보병 강화"},
+    "Terran Armory": {"box": [29, 22, 32, 24], "name": "기계·배틀 강화"}
+   },
+   "lines": [
+    {"line": "infantry", "cost": 8, "step": 2, "percent": 20, "levels": 8, "time": 24},
+    {"line": "vehicle", "cost": 16, "step": 4, "percent": 20, "levels": 8, "time": 24},
+    {"line": "ship", "cost": 24, "step": 6, "percent": 20, "levels": 8, "time": 24}
+   ],
+   "text": {
+    "start": "\u0003공격 강화: \u0002{core} 옆의 강화 건물 두 채에서 미네랄을 내고 올립니다. 돈을 뽑기에 쓸지 강화에 쓸지 고르세요.",
+    "head": "공격 강화 (종류마다 따로 오릅니다)",
+    "line": "{house}: {names} 공격력 +{percent}%. 처음 {cost}, 올릴 때마다 {step}씩 비싸집니다. {levels}번까지"
+   }
+  },
+  "missions": {
+   "list": [
+    {"id": "heroes", "needs": {"b2": 1, "b4": 1}, "give": {"ore": 40}, "take": false},
+    {"id": "crew", "needs": {"m1": 2, "m2": 2}, "give": {"ore": 60}, "take": true}
+   ],
+   "text": {
+    "start": "\u0003모으기 미션: \u0002정해진 유닛을 모으면 보상을 받습니다. 한 사람이 하나씩 한 번만 됩니다. 임무 목표를 보세요.",
+    "head": "모으기 미션 (하나에 한 번만)",
+    "keep": "구역에 {needs} 모으기: {reward}. 유닛은 그대로 남습니다",
+    "take": "비콘에 {needs}만 올리고 {b_mix} 버튼: {reward}. 유닛은 사라집니다",
+    "done": "\u0007미션 성공! \u0004{needs} \u0007{reward}"
+   }
+  }
+ }
+}

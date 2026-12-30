@@ -3,7 +3,8 @@
 
     SPLASH_CLI=... SC_INSTALL=... python3 test_recipe.py
 
-맵을 짓는 검사는 장식을 건너뛰어 빠르게 돈다. 모두 2분쯤 걸린다.
+맵을 짓는 검사는 장식을 건너뛰어 빠르게 돈다. 모두 5분쯤 걸린다. 클래스 이름을 주면 나눠 돌릴 수 있다
+(python3 test_recipe.py Map).
 """
 from __future__ import annotations
 
@@ -21,12 +22,16 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import design as D  # noqa: E402
+import grades as E  # noqa: E402
 import recipe as R  # noqa: E402
 import simulate as M  # noqa: E402
+import teams as G  # noqa: E402
 import trigger_run as T  # noqa: E402
 
 LAKE, FROST = (os.path.join(HERE, "examples", n, "design.json") for n in ("lake", "frost"))
 MARK = "§"
+TEAMS = os.path.join(HERE, "examples", "options", "teams-lake.json")
+GRADES = os.path.join(HERE, "examples", "options", "eud-grades-lake.json")
 BOSS = os.path.join(HERE, "examples", "extra")
 
 
@@ -46,6 +51,32 @@ def load(path=LAKE, change=None) -> dict:
     d = D.load_json(path)
     if change:
         change(d)
+    return d
+
+
+def team_play(change=None, path=LAKE) -> dict:
+    """팀전을 켠 설계. change 는 options.teams 를 고친다."""
+    d = D.with_options(load(path), TEAMS)
+    if change:
+        change(d["options"]["teams"])
+    return d
+
+
+def three_teams(t: dict) -> None:
+    """frost 를 두 명씩 세 팀으로. 한 사람이 목표를 채워야 이긴다."""
+    t.update(sides=[{"name": f"{n}팀", "seats": s} for n, s in enumerate(([1, 4], [2, 5], [3, 6]), 1)], kills="one", goal=600)
+    t["text"].pop("board_team")
+    t["text"]["how"] = "한 사람이 혼자 채워야 합니다"
+
+
+def grade_play(change=None, path=LAKE, team=False) -> dict:
+    """eud_grades 를 켠 설계. change 는 options.eud_grades 를 고친다. team 이면 팀전도 켠다."""
+    d = D.with_options(load(path), GRADES)
+    if team:                                # 영웅이 세지므로 팀전의 벙커도 튼튼하게 한다
+        d["options"] = {**D.load_json(TEAMS)["options"], **d["options"]}
+        d["options"]["teams"]["hp"] = 95000
+    if change:
+        change(d["options"]["eud_grades"])
     return d
 
 
@@ -136,7 +167,9 @@ class Format(unittest.TestCase):
 
     def test_notes_table_is_current(self):
         with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
-            self.assertIn(D.format_table(), f.read(), "python3 design.py 의 표를 NOTES.md 에 다시 넣으세요")
+            notes = f.read()
+        for table in (D.format_table(), D.format_table(G.FORMAT), D.format_table(E.FORMAT)):
+            self.assertIn(table, notes, "python3 design.py 의 표를 NOTES.md 에 다시 넣으세요")
 
 
 class Core(unittest.TestCase):
@@ -202,6 +235,313 @@ class Terrain(unittest.TestCase):
 
     def test_unknown_terrain(self):
         self.refuse("map.layers[2]", lambda d: d["map"].update(layers=["Dirt", "Snow", "Mud", "Jungle", "Ruins"]))
+
+
+class TeamsFormat(unittest.TestCase):
+    """선택 항목 팀전. 안 적으면 없는 것과 같고, 틀린 값은 그 칸의 이름으로 거절한다."""
+
+    def refuse(self, at, change, path=LAKE):
+        self.assertIn(at, [p for _, p, _ in problems(team_play(change, path))])
+
+    def test_off_is_the_same_map(self):
+        for path in (LAKE, FROST):
+            plain, empty = load(path), load(path, lambda d: d.update(options={}))
+            self.assertEqual(problems(empty), [])
+            self.assertEqual(R.triggers(plain), R.triggers(empty))
+            self.assertEqual(R.briefing(plain), R.briefing(empty))
+            for name in G.MORE.values():
+                self.assertNotIn(name, R.triggers(plain))
+
+    def test_examples_pass(self):
+        self.assertEqual(problems(team_play()), [])
+        self.assertEqual(problems(team_play(three_teams, FROST)), [])
+
+    def test_wrong_seats(self):
+        at, seats = "options.teams.sides", lambda *rows: lambda t: [s.update(seats=r) for s, r in zip(t["sides"], rows)]
+        self.refuse(at + "[2].seats", seats([1, 2, 5, 6], [3, 4, 6, 8]))          # 두 팀에 든 자리
+        self.refuse(at, seats([1, 2, 5, 6], [3, 4, 7]))                           # 빠진 자리
+        self.refuse(at + "[1].seats", seats([1, 2, 3, 4], [5, 6, 7, 8]))          # 컴퓨터가 없는 팀
+        self.refuse(at, seats([1, 7, 8], [2, 3, 4, 5, 6]))                        # 인원 차이
+        self.refuse(at, lambda t: t["sides"][1].update(name=t["sides"][0]["name"]))
+        self.refuse(at, lambda t: t["sides"].pop())
+
+    def test_wrong_values(self):
+        self.refuse("options.teams.kills", lambda t: t.update(kills="all"))
+        self.refuse("options.teams.goal", lambda t: t.update(goal=1930))
+        self.refuse("options.teams.goal", lambda t: t.update(goal=600))
+        self.refuse("options.teams.rush", lambda t: t.update(rush=17))
+        self.refuse("options.teams.cap", lambda t: t.update(cap=200))
+        self.refuse("options.teams.seconds", lambda t: t.update(seconds="2"))
+        self.refuse("options.teams.text.board_team", lambda t: t["text"].pop("board_team"))
+        self.refuse("options.teams.text.lost_all", lambda t: t["text"].pop("lost_all"))
+        self.refuse("options.teams.text.help", lambda t: t["text"].update(help="팀원이 공격받습니다"))
+        self.refuse("options.teams.text.objectives", lambda t: t["text"].update(objectives="{goal} {core} {every} {recipes}"))
+        d = load()
+        d["options"] = {"team": {}}
+        self.assertIn("options.team", [p for _, p, _ in problems(d)])
+
+    def test_one_computer_cannot_hold_more_rooms_than_kinds(self):
+        d = team_play()
+        d["units"]["squads"] = dict(list(d["units"]["squads"].items())[:3])
+        self.assertIn("units.squads", [p for _, p, _ in problems(d)])
+
+    def test_extras_cannot_use_its_counters(self):
+        row = {"units": [{"unit": G.MORE["home"], "at": [5, 5]}]}
+        for d, wrong in ((load(), False), (team_play(), True)):
+            ids, _ = D.check(d, STATS)
+            self.assertEqual(any("숫자를 세는" in why for *_, why in R.check_extra(row, d, STATS, ids)), wrong)
+
+
+class TeamsMap(unittest.TestCase):
+    """켠 맵에서 읽은 트리거를 돌려 본다. 1, 2, 5, 6번과 3, 4, 7, 8번이 한 팀씩이고 컴퓨터는 6, 7, 8번이다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = make("teams", team_play())
+        cls.text = trigger_text(cls.path)
+        cls.three = trigger_text(make("three", team_play(three_teams, FROST)))
+
+    def run_map(self, humans, **k):
+        got, seen = T.run_teams(self.text, "Terran Bunker", 8, humans, 6, **k)
+        return {p: r for p, (r, _) in got.items()}, got, seen
+
+    def test_allied_from_the_start(self):
+        raw, body = read(self.path)
+        self.assertEqual(list(raw[body["FORC"]:body["FORC"] + 8]), [0, 0, 1, 1] * 2)
+        self.assertEqual([raw[body["FORC"] + 16 + s] & 15 for s in (0, 1)], [0b1110] * 2)
+
+    def test_all_text_comes_from_the_design(self):
+        """뼈대의 글과 팀전의 글에 모두 표시를 붙이면 표시 없는 한글이 맵에 하나도 없어야 한다."""
+        d = team_play()
+        marked = lambda v: [MARK + x for x in v] if isinstance(v, list) else \
+            {k: MARK + x for k, x in v.items()} if isinstance(v, dict) else MARK + v
+        for table in (d["text"], d["options"]["teams"]["text"]):
+            table.update({slot: marked(v) for slot, v in table.items()})
+        for spec in [*D.named(d["units"]).values(), *d["units"]["build"], *d["options"]["teams"]["sides"]]:
+            spec["name"] = MARK + spec["name"]
+        limits = D.FORMAT, G.FORMAT
+        D.FORMAT, G.FORMAT = ([(p, k, lo, hi + 9 if k.startswith("글") else hi, u, n) for p, k, lo, hi, u, n in f] for f in limits)
+        try:
+            shown = [s for s in strings(make("teams-mark", d)) if re.search("[가-힣]", s)]
+        finally:
+            D.FORMAT, G.FORMAT = limits
+        self.assertGreater(len(shown), 60)
+        self.assertEqual([s for s in shown if MARK not in s], [])
+
+    def test_empty_seats_are_held_by_their_team(self):
+        _, _, seen = self.run_map([1, 4], minutes=.5)
+        self.assertEqual({r: p for r, p in seen["rooms"].items()}, {1: 1, 2: 6, 3: 7, 4: 4, 5: 6, 6: 6, 7: 7, 8: 8})
+        kinds = {s["unit"] for s in load()["units"]["squads"].values()}
+        out = {}
+        for p, unit, where, _ in seen["made"]:
+            if where.startswith("base") and unit in kinds:
+                out.setdefault(int(where[5:]), set()).add((p, unit))
+        self.assertEqual({r: {p for p, _ in v} for r, v in out.items()}, {r: {p} for r, p in seen["rooms"].items()})
+        self.assertTrue(all(len(v) == 1 for v in out.values()))
+        self.assertEqual(len(set.union(*(out[r] for r in (2, 5, 6)))), 3)       # 맡은 방마다 다른 유닛
+
+    def test_team_wins_together_when_the_other_side_falls(self):
+        for humans in ([1], [3], [1, 2, 3, 4, 5], [1, 2, 5], [3, 4]):
+            for loser in ((1, 2, 5, 6), (3, 4, 7, 8)):
+                ends, got, _ = self.run_map(humans, falls={r: 15 + 3 * r for r in loser}, minutes=2)
+                self.assertEqual(ends, {h: "Defeat" if h in loser else "Victory" for h in humans}, (humans, loser))
+                self.assertEqual(len({when for _, when in got.values()}), 1)    # 모두 같은 바퀴
+
+    def test_fallen_or_gone_teammates_do_not_stop_the_game(self):
+        ends, *_ = self.run_map([1, 2, 3], falls={1: 15, 3: 20, 4: 25, 7: 30, 8: 35}, minutes=2)
+        self.assertEqual(ends, {1: "Victory", 2: "Victory", 3: "Defeat"})       # 먼저 탈락해도 같이 이긴다
+        ends, *_ = self.run_map([1, 2], falls={1: 12, 2: 13, 8: 18, 3: 21, 7: 24, 4: 27}, minutes=1)
+        self.assertEqual(ends, {1: "Victory", 2: "Victory"})                    # 사람이 다 떨어지고 컴퓨터 팀원만 남아도
+        ends, *_ = self.run_map([1, 2, 4], leave={1: 15}, falls={3: 20, 4: 25, 7: 30, 8: 35}, minutes=2)
+        self.assertEqual(ends, {1: "Left", 2: "Victory", 4: "Defeat"})
+        ends, *_ = self.run_map([1, 3], leave={3: 15}, falls={r: 20 for r in (4, 7, 8)}, minutes=2)
+        self.assertEqual(ends, {1: "Victory", 3: "Left"})                       # 상대가 나가도 끝난다
+        ends, *_ = self.run_map([1, 3], falls={2: 20, 5: 25, 6: 30, 4: 30, 7: 30, 8: 30}, minutes=1)
+        self.assertEqual(ends, {})                                              # 하나라도 남으면 계속된다
+
+    def test_team_kills_add_up(self):
+        goal = team_play()["options"]["teams"]["goal"]
+        self.assertEqual(self.run_map([1, 3], kills={1: goal // 2, 6: goal // 2})[0], {1: "Victory", 3: "Defeat"})
+        self.assertEqual(self.run_map([1, 3], kills={1: goal // 2, 6: goal // 2 - 1, 3: goal - 1}, minutes=2)[0], {})
+        self.assertEqual(self.run_map([1, 2, 3], kills={7: goal})[0], {1: "Defeat", 2: "Defeat", 3: "Victory"})
+        # 나간 팀원의 킬도 남는다
+        ends, *_ = self.run_map([1, 2, 3], kills={1: goal // 2, 2: (90, goal // 2)}, leave={1: 75}, minutes=3)
+        self.assertEqual(ends, {1: "Left", 2: "Victory", 3: "Defeat"})
+
+    def test_computers_follow_help_and_rush(self):
+        def places(seen, bot):                  # 싸움터 전체에 내린 명령이 어디로 갔는지
+            return [to for p, _, a, to, _ in seen["orders"] if p == bot and a == "field"]
+        _, _, seen = self.run_map([1], stand={1: 4}, minutes=4)
+        there = places(seen, 6)
+        self.assertGreater(there.count("room 4"), .7 * len(there))              # 사람이 고른 곳으로 같이 간다
+        self.assertEqual({"room 3", "room 4", "room 7", "room 8"} & set(places(seen, 7)), set())        # 제 팀은 안 친다
+        _, _, seen = self.run_map([1], minutes=5)
+        self.assertGreater(len(set(places(seen, 6))), 2)                        # 비콘에 아무도 없으면 스스로 고른다
+        _, _, seen = self.run_map([1], raid=(2, 6), minutes=1)
+        self.assertLessEqual({"room 2", "room 6"}, set(places(seen, 6)))        # 맡은 방마다 돌아와 막는다
+        self.assertTrue([v for p, v, _ in seen["says"] if p == 1 and "2번 방" in v])
+
+    def test_units_never_stop_coming(self):
+        d, found = team_play(), 0
+        for block in re.split(r"(?m)^(?=Trigger\()", self.text):
+            for spec in d["units"]["squads"].values():
+                if re.search(rf'Create Unit\("Current Player", "{re.escape(spec["unit"])}", 1, "base \d"\)', block):
+                    found += 1
+                    self.assertNotIn("Bring(", block)
+                    self.assertNotIn("Command(", block)
+                    self.assertIn("Preserve Trigger", block)
+        self.assertEqual(found, len(d["units"]["squads"]) * (8 + 5))            # 방 여덟과 컴퓨터가 맡을 수 있는 빈자리 다섯
+
+    def test_three_teams_and_one_killer(self):
+        core = load(FROST)["units"]["core"]["unit"]
+        run = lambda humans, **k: {p: r for p, (r, _) in T.run_teams(self.three, core, 6, humans, 4, **k)[0].items()}
+        self.assertEqual(run([1, 2, 3], kills={1: 599, 4: 599}, minutes=2), {})             # 합쳐서는 안 된다
+        self.assertEqual(run([1, 2, 3], kills={5: 600}), {1: "Defeat", 2: "Victory", 3: "Defeat"})
+        self.assertEqual(run([1, 2], kills={6: 600}, minutes=2), {})                        # 빈방까지 맡았으면 그만큼 더
+        self.assertEqual(run([1, 2], kills={6: 1200}), {1: "Defeat", 2: "Defeat"})
+        self.assertEqual(run([1, 2, 3], falls={1: 15, 4: 20}, minutes=2), {1: "Defeat"})    # 다 부서진 팀만 나간다
+        self.assertEqual(run([2, 3], falls={1: 15, 4: 20, 2: 25, 5: 30}, minutes=2), {2: "Defeat", 3: "Victory"})
+
+
+class TeamsBalance(unittest.TestCase):
+    def judge(self, change):
+        d = team_play(change)
+        self.assertEqual(problems(d), [])
+        return [p for _, p, _ in M.judge(d, STATS, R.sketch(d).walks(), 20)["why"]]
+
+    def test_bad_numbers_are_refused(self):
+        self.assertIn("options.teams.goal", self.judge(lambda t: t.update(hp=5000, armor=5)))
+        # 컴퓨터가 사람을 안 따르고 스스로 끝내 주면 '늘 가운데' 만으로 이긴다
+        self.assertIn("options.teams.sides", self.judge(lambda t: t.update(follow=0, rush=16)))
+
+
+class GradesFormat(unittest.TestCase):
+    """선택 항목 eud_grades. 안 적으면 없는 것과 같고, 게임에서 그대로 안 먹을 값은 거절한다."""
+
+    def refuse(self, at, change, path=LAKE):
+        self.assertIn("options.eud_grades." + at, [p for _, p, _ in problems(grade_play(change, path))])
+
+    def test_off_changes_nothing(self):
+        for d in (load(), load(FROST), team_play()):
+            ids, _ = D.check(d, STATS)
+            self.assertEqual((E.memory(d, STATS, ids), E.triggers(d, STATS, ids), E.report(d, STATS, ids)), ([], [], []))
+            self.assertIs(E.tell_heroes(d, STATS, ids), d)
+            self.assertNotIn("Memory", R.triggers(D.dress(d)))
+        self.assertIs(D.dress(d := load()), d)
+
+    def test_examples_pass(self):
+        for d in (grade_play(), grade_play(team=True)):
+            self.assertEqual(problems(d), [])
+            self.assertEqual(D.dress(D.dress(d)), D.dress(d))
+
+    def test_wrong_values(self):
+        row = lambda n, **k: lambda e: e["grades"][n - 1].update(**k)
+        self.refuse("grades", lambda e: e["grades"].pop())
+        self.refuse("grades[1].interval", row(1, interval=50))                  # 저글링은 8프레임이라 절반이면 5 로 잘린다
+        self.refuse("grades[3].interval", row(3, interval=400))
+        self.refuse("grades[2]", row(2, interval=70, range=0))                  # 1등급과 거의 같다
+        self.refuse("grades[2].range", row(2, range=5))                         # 드라군은 게임이 두 칸을 더해 준다
+        self.refuse("grades[2].range", row(2, range=-3))
+        self.refuse("grades[1].note_close", row(1, range=1))                    # 근접 영웅에게도 멀리 쏜다고 하게 된다
+        self.refuse("grades[2].note_close", lambda e: (e["grades"][1].update(range=0, interval=130, note_close="그대로입니다")))
+        self.refuse("text.description", lambda e: e["text"].update(description="재미있는 맵입니다."))
+        self.refuse("text.objectives", lambda e: e["text"].update(objectives="등급마다 다릅니다"))
+        self.refuse("text.hero", lambda e: e["text"].update(hero="{note} 입니다"))
+        self.refuse("grades[1].speed", row(1, speed=120))
+
+    def test_flames_and_blades_keep_their_reach(self):
+        """화염은 제 앞만 태우고 근접은 허공을 치므로 늘리지 않는다. 뽑을 때의 글도 그렇게 나온다."""
+        d = grade_play(lambda e: e["grades"][0].update(range=1, note="빨리 쏘고 한 칸 멀리 쏩니다", note_close="빨리 때립니다"))
+        self.assertEqual(problems(d), [])
+        ids, _ = D.check(d, STATS)
+        _, far, seek = E.changes(D.dress(d), STATS, ids)
+        self.assertEqual(far[1], 160 + 32)
+        self.assertFalse({26, 36, 62, 65} & {*far})
+        self.assertEqual(seek[ids["사수"]], 6)
+        notes = {r: h["note"] for r, h in E.tell_heroes(D.dress(d), STATS, ids)["units"]["heroes"].items()}
+        self.assertIn("한 칸 멀리", notes["사수"])
+        self.assertNotIn("멀리", notes["불꽃"])
+
+    def test_shared_weapon_is_refused(self):
+        """타사다르와 알다리스는 무기가 같다. 끄면 함께 있어도 된다."""
+        row = {"units": [{"unit": "Aldaris (Templar)", "at": [5, 5]}]}
+        for d, wrong in ((load(FROST), False), (grade_play(path=FROST), True)):
+            got = R.check_extra(row, D.dress(d), STATS, D.check(d, STATS)[0])
+            self.assertEqual(any("같은 무기" in why for *_, why in got), wrong)
+
+
+class GradesMap(unittest.TestCase):
+    """켠 맵을 저장하고 다시 읽는다. 팀전과 함께 켠 맵도 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.maps = [(d, make(f"grades{i}", d)) for i, d in enumerate((grade_play(), grade_play(team=True)))]
+
+    def test_only_the_listed_places_change(self):
+        """무기와 유닛마다 제 칸만 바뀌는지, 저장한 맵의 EUD 를 주소에서 되짚어 본다."""
+        for d, path in self.maps:
+            cli = R.scmap.Cli(path)
+            found = re.findall(r"SetMemoryMasked\(0x(\w+), SetTo, (\d+), 0x(\w+)\)", cli.run("eud", "list", path))
+            self.assertEqual(trigger_text(path).count("Memory"), len(found))
+            cool, far, seek = {}, {}, {}
+            for at, value, mask in ((int(a, 16), int(v), int(m, 16)) for a, v, m in found):
+                low = next(b for b in range(4) if mask >> 8 * b & 255)
+                self.assertEqual(value & ~mask, 0)
+                for first, wide, row, last in ((0x656FB8, 1, cool, 130), (0x657470, 4, far, 130), (0x662DB8, 1, seek, 228)):
+                    if first <= at + low < first + wide * last:
+                        self.assertEqual(mask >> 8 * low, (1 << 8 * wide) - 1)
+                        row[(at + low - first) // wide] = value >> 8 * low
+            # 저글링 8, 마린 15, 질럿 22 의 65%, 탱크 37 과 시즈 75, 아콘 20 의 160%
+            self.assertEqual({g: cool.get(g) for g in (36, 1, 65, 12, 28, 70, 39)}, {36: 5, 1: 10, 65: 14, 12: 59, 28: 120, 70: 32, 39: None})
+            self.assertEqual(far, {39: 256, 67: 224, 9: 256, 10: 256, 75: 224, 76: 224})
+            self.assertEqual({n: seek[n] for n in (53, 78, 17, 18, 80)}, {53: 8, 78: 7, 17: 8, 18: 8, 80: 7})
+            self.assertFalse({*cool, *far} & {64, 35, 0, 38, 25, 7, 8, 66, 4, 80, 81})      # 기본 유닛과 캐논은 그대로
+
+    def test_everyone_writes_it_once_before_any_hero(self):
+        """어느 자리가 비어도 적히고, 유닛이 나오기 전 첫 바퀴에 끝난다."""
+        for d, path in self.maps:
+            rows = [r for r in T.parse(trigger_text(path)) if any("Memory" in n for n, _ in r[2])]
+            self.assertTrue(rows)
+            for who, when, then in rows:
+                self.assertEqual((who, [n for n, _ in when]), ([*range(1, 9)], ["Always"]))
+                self.assertLessEqual(len(then), 64)
+                self.assertNotIn("Preserve Trigger", [n for n, _ in then])
+
+    def test_damage_and_words(self):
+        for d, path in self.maps:
+            raw, body = read(path)
+            hit = lambda g: struct.unpack_from("<H", raw, body["UNIx"] + R.GUN + 2 * g)[0]
+            self.assertEqual([hit(g) for g in (36, 39, 70, 64)], [13, 41, 120, 7])      # 16 의 80%, 37 의 110%, 57 의 210%, 기본 질럿
+            text = "\n".join(strings(path))
+            for part in ("EUD를 쓰는 맵입니다", "A급 : 사거리가 세 칸 깁니다", "미네랄을 캡니다. 파일런과 캐논도 짓습니다. 빨리 때립니다"):
+                self.assertIn(part, text.replace("\r", ""))
+
+    def test_off_map_has_no_eud(self):
+        path = make("plain", load())
+        self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", R.scmap.Cli(path).run("eud", "list", path))
+
+
+class GradesBalance(unittest.TestCase):
+    def judge(self, change):
+        d = grade_play(change)
+        self.assertEqual(problems(d), [])
+        return " ".join(why for _, _, why in M.judge(d, STATS, R.sketch(d).walks(), 20)["why"])
+
+    def test_bad_grades_are_refused(self):
+        """S급이 A급보다 유닛에게도 벙커에도 약하면 뽑은 보람이 없다."""
+        self.assertIn("벙커에도 약합니다", self.judge(lambda e: e["grades"][2].update(interval=300, damage=60)))
+
+    def test_one_grade_for_everything_is_refused(self):
+        world = M.World(d := grade_play(), STATS, R.sketch(d).walks())
+        won, wrong = lambda n: [True] * n + [False] * (20 - n), []
+        ways = {name: won(8) for name in M.grade_ways(world, d, "judge")}
+        say = lambda at, why: wrong.append(why)
+        M.judge_grades(world, d, ways, won(8), say, [])
+        self.assertEqual(wrong, [])
+        M.judge_grades(world, d, {**ways, "A급만 보냄": won(12)}, won(8), say, [])
+        self.assertIn("그 등급 하나로 다 됩니다", wrong[-1])
+        M.judge_grades(world, d, ways, won(12), say, [])
+        self.assertIn("늘 다 같이 보내면 됩니다", wrong[-1])
 
 
 class Balance(unittest.TestCase):

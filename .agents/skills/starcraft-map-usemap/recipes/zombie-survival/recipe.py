@@ -22,7 +22,10 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import engine  # noqa: E402
 import quality  # noqa: E402
-from engine import ALLY, BEACON, FOE, FRAMES, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
+from engine import ALLY, BARRACKS, BEACON, FOE, FRAMES, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
+
+sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
+import spawn_spots  # noqa: E402
 
 Cli, CliError = scmap.Cli, scmap.CliError
 
@@ -147,8 +150,8 @@ class Builder:
         self.c = Cli(out)
         self.c.run("new", out, str(self.w), str(self.h), str(self.m["tileset"]),
                    "--install", self.c.install, "--terrain", str(self.m["ground"]))
-        self.stats = {v["name"]: v for v in
-                      json.loads(self.c.run("unit-stats", self.c.install, "--json")).values()}
+        self.stats = {v["name"]: {**v, "id": int(k)} for k, v in
+                      json.loads(self.c.run("unit-stats", self.c.install, "--json")).items()}
         self.placed = []
 
     # -- 지형 --------------------------------------------------------
@@ -194,7 +197,8 @@ class Builder:
     # -- 설정 --------------------------------------------------------
     def settings(self):
         c, d = self.c, self.d
-        c.set_map_name(plain(d["title"]), plain(d["description"]))
+        dark = engine.option(d, "eud_night")
+        c.set_map_name(plain(d["title"]), " ".join(plain(x) for x in [d["description"], *([dark["text"]["description"]] if dark else [])]))
         for n in range(1, 9):
             slot = "열림" if n <= d["players"] else "컴퓨터" if n >= 7 else "사용 안 함"
             c.edit("player", "set", c.path, str(n), "--race", "저그" if n == 8 else "테란",
@@ -234,6 +238,8 @@ class Builder:
             self.define(unit, plain(name), self.plain_stats(unit), "none")
         for unit, (name, hp) in d.get("box_names", {}).items():
             self.define(unit, plain(name), {"hp": hp}, "none")
+        for unit, name, st, made in engine.option_units(d):
+            self.define(unit, plain(name), st or self.plain_stats(unit), people if made else "none")
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
 
     def plain_stats(self, unit):
@@ -246,7 +252,7 @@ class Builder:
 
     def define(self, unit, name, st, open_):
         self.c.edit("unitdef", "set", self.c.path, unit, "--default", "off", "--name", name, "--hp", str(st["hp"]),
-                    "--shields", "0", "--armor", str(st.get("armor", 0)), "--minerals", str(st.get("cost", 0)), "--gas", "0",
+                    "--shields", "0", "--armor", str(st.get("armor", 0)), "--minerals", str(st.get("cost", 0)), "--gas", str(st.get("ammo", 0)),
                     "--build-time", str(max(1, round(st.get("build", 1) * FRAMES))), "--uses-default", "none", "--buildable", open_)
 
     # -- 배치 --------------------------------------------------------
@@ -287,8 +293,23 @@ class Builder:
         for role, at in plan:
             grid = 0 if role in ITEMS else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
             self.raw(u[role], at, 8 if role in d["foes"] else 12, grid, grid)
+        self.option_objects()
         for x in d["extra_units"]:
             self.put(u.get(x["unit"], x["unit"]), x["at"], x["owner"])
+
+    def option_objects(self):
+        """선택 항목이 놓는 것: 설계도, 넘겨줄 배럭, 소굴의 핵."""
+        build, core = engine.option(self.d, "build"), engine.option(self.d, "core")
+        if build:
+            for at in build["spots"]:
+                self.raw(build["item"]["unit"], at, 12, 0, 0)
+            first = len(self.c.units())
+            for at in build["barracks"]:
+                self.put(BARRACKS, at, 7)
+            for unit in self.c.units()[first:]:
+                self.c.edit("unit", "set", self.c.path, str(unit["index"]), "--invincible", "on")
+        if core:
+            self.put(core["unit"], core["at"], 8)
 
     def signs(self):
         """무엇을 파는 비콘인지 알아보게 두 칸 위에 견본을 세운다."""
@@ -335,6 +356,12 @@ class Builder:
                 self.area(f"box {k}", x["at"], 4, 3)
         for x in d["locations"]:
             self.area(x["name"], x["at"], *x["size"])
+        build, core = engine.option(d, "build"), engine.option(d, "core")
+        for i, at in enumerate(d["starts"] if build and build.get("tower") else (), 1):
+            self.area(f"site {i}", at, 7, 7)
+        if core:
+            self.box("core area", *[32 * v for v in engine.core_box(d)])
+            self.area("core guard", core["guard"]["at"], 3, 3)
 
     def script(self, extra):
         maker = engine.Script(self.d, self.stats)
@@ -346,7 +373,8 @@ class Builder:
         self.c.apply_triggers(text)
         # 글이 차례대로 나오도록 한 덩이에 넣는다. 읽을 시간은 한 줄에 7초다.
         acts = [f'Mission Objectives("{maker.goals()}")', f'Show Portrait("{self.u["hero"]}", 0)']
-        for line in self.d["briefing"]:
+        more = [maker.m[k] for k in ("build_briefing", "core_briefing", "eud_night_briefing") if k in maker.m]
+        for line in self.d["briefing"] + more:
             acts += [f'Text Message("{rich(line)}", 7000)', "Wait(7000)"]
         self.c.apply_briefing('Briefing("All players"){\n' + "".join(f"\t{x};\n" for x in acts) + "}")
         return text, maker
@@ -432,10 +460,15 @@ def main(argv=None):
             with open(args.triggers + ".vars", "w", encoding="utf-8") as f:
                 f.write("".join(f"{k}\t{v}\n" for k, v in maker.var.items()) + "빈 칸\t" + ", ".join(maker.free) + "\n")
         quality.check_saved(d, b.c)
+        for line in spawn_spots.nudge(part):                       # 벽 그림이 만들 때마다 달라 주인공 자리가 걸릴 수 있다
+            print("  " + line)
         if not b.c.roundtrip():
             raise SystemExit("저장본을 다시 열었더니 달라졌습니다.")
         info = b.c.info()
         os.replace(part, out)
+        if maker.dark:
+            print(f"이 맵은 EUD 를 씁니다(eud_night). 밤마다 units.dat 의 시야 {len(maker.dark)}자리를 {d['options']['eud_night']['sight']}타일로 줄이고 낮에 되돌립니다. "
+                  "게임 판본을 타니 대상 게임에서 해 보세요.")
         print(f"{out}: {info['width']}x{info['height']}, 사람 {d['players']}명, 트리거 {info['triggers']}개, 유닛 {info['units']}개")
     finally:
         if os.path.exists(part):

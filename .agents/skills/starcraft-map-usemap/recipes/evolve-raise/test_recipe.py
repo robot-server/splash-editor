@@ -16,6 +16,7 @@ import re
 import tempfile
 import unittest
 
+import moves
 import quality
 import recipe
 import scmap
@@ -33,6 +34,14 @@ def load(name="swamp"):
     return recipe.load_json(os.path.join(EXAMPLES, name, "design.json"))
 
 
+def moving(change=None):
+    """선택 항목 eud_forms 를 켠 화산 설계."""
+    d = recipe.merge(load("volcano"), recipe.load_json(f"{EXAMPLES}/more/volcano_moves.json"))
+    if change:
+        change({r["id"]: r for r in d["options"]["eud_forms"]["forms"]}, d)
+    return d
+
+
 class World:
     """트리거 글을 그대로 읽어 돌리는 작은 해석기. 유닛은 (주인, 종류, 로케이션) 이고 스스로 싸우지 않는다."""
 
@@ -41,6 +50,7 @@ class World:
         self.units, self.dead, self.ore, self.score = [], {}, {}, {}
         self.switch, self.clock, self.time, self.said, self.over, self.orders = set(), 0, 0.0, [], {}, []
         self.kills, self.inv, self.hp, self.roamed = {}, set(), [], set()
+        self.memory, self.born = [], []        # EUD 로 적은 것 (EPD, 값, 마스크) 와, 유닛이 생길 때까지 적힌 수
         self.trigs = []
         for block in re.findall(r"Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*?)\}", text, re.S):
             split = lambda t: [(m[1], self.args(m[2])) for m in re.finditer(r"\t([A-Z][\w ]*)\((.*)\);\n", t)]
@@ -103,7 +113,10 @@ class World:
             self.change(self.ore, me, a[1], a[2])
         elif name == "Set Score":
             self.change(self.score, (me, a[3]), a[1], a[2])
+        elif name == "Set Memory Masked":
+            self.memory.append((a[0], a[2], a[3]))
         elif name == "Create Unit":
+            self.born.append((a[1], len(self.memory)))
             self.units += [[self.who(a[0], me)[0], a[1], self.around(a[3])] for _ in range(a[2])]
         elif name == "Remove Unit At Location":
             hit = [u for u in self.units if self.match(u, self.who(a[0], me), a[1], a[3])][:len(self.units) if a[2] == "All" else a[2]]
@@ -450,6 +463,65 @@ class Rules(unittest.TestCase):
         grow(w, 2, 1)
         self.assertEqual(w.count("Player 2", w.unit["weasel"]), 1)
 
+    def test_moves_are_written_before_anything_is_born(self):
+        """속도는 유닛이 생길 때 베껴 가므로 동물이 하나라도 나오기 전에, 한 번만 적어야 한다."""
+        d = moving()
+        w = world(2, d)
+        w.loop(48 * recipe.LOOPS)
+        want = moves.memory(d, STATS)
+        self.assertEqual(sorted(w.memory), want)
+        self.assertGreater(len(w.born), 20)
+        self.assertEqual({n for _, n in w.born}, {len(want)})
+        opt = d["options"]["eud_forms"]
+        self.assertEqual(w.heard("Player 1", recipe.esc(recipe.fill(opt["how"], **recipe.text_values(d)))), 1)
+        grow(w, 1, 1)
+        self.assertEqual(w.heard("Player 1", opt["forms"][0]["say"]), 1)
+        w.units.append(["Player 1", recipe.BUTTONS["evolve"][0], []])
+        w.loop(1)
+        self.assertEqual(w.count("Player 1", w.unit["boar"]), 1)
+
+    def test_moves_touch_only_their_own_cells(self):
+        """적은 자리를 바이트로 풀어, 적은 모습의 칸에만 뜻한 값이 들어가는지 본다."""
+        d, got = moving(), {}
+        for epd, value, mask in moves.memory(d, STATS):
+            for b in range(4):
+                if mask >> 8 * b & 255:
+                    self.assertEqual(mask >> 8 * b & 255, 255)
+                    got[moves.DEATHS + 4 * epd + b] = value >> 8 * b & 255
+        read = lambda table, i: int.from_bytes(bytes(got.pop(moves.TABLES[table][0] + moves.TABLES[table][1] * i + b)
+                                                     for b in range(moves.TABLES[table][1])), "little")
+        flingy = lambda name: STATS[name]["flingy"]
+        for name, top, turn in (("Devouring One (Zergling)", 1996, 54), ("Protoss Zealot", 1239, 80), ("Terran Firebat", 895, 80),
+                                ("Terran Goliath", 826, 34), ("Jim Raynor (Marine)", 1514, 80),
+                                ("Infested Kerrigan (Infested Terran)", 1583, 80)):
+            f = flingy(name)                   # 피닉스 질럿은 질럿과 같은 칸이고 게임이 1.5 를 곱한다
+            self.assertEqual([read(t, f) for t in ("topSpeed", "acceleration", "turnSpeed", "movementControl", "haltDistance")],
+                             [top, top, turn, 0, 0], name)
+        for name, far in (("Terran Vulture", 6), ("Jim Raynor (Marine)", 4), ("Alan Schezar (Goliath)", 7), ("Fenix (Dragoon)", 8)):
+            row = STATS[name]
+            self.assertEqual(read("maxRange", recipe.gun_of(STATS, row)), 32 * far - moves.FAR.get(name, 0))
+            for u in {row["id"], row["subunit1"]} - {228}:
+                self.assertEqual(read("seekRange", u), far)
+        self.assertEqual(got, {})
+
+    def test_moves_of_a_vulture_keep_its_glide(self):
+        """원래 표의 속도로 움직이는 유닛은 가속을 두고 멈출 거리만 속도에 맞춘다. 원래 속도를 넣으면 원래 값이 나온다."""
+        d = moving(lambda f, d: f["ostrich"].update(speed=1707 / 256 * moves.FRAME))
+        cells = {e: v for e, v, _ in moves.memory(d, STATS)}
+        f = STATS["Terran Vulture"]["flingy"]
+        self.assertEqual(cells[moves.cell("topSpeed", f, 0)[0]], 1707)
+        self.assertAlmostEqual(cells[moves.cell("haltDistance", f, 0)[0]], 14569, delta=2)
+        self.assertEqual(cells.get(moves.cell("movementControl", f, 0)[0], 0) & moves.cell("movementControl", f, 255)[2], 0)
+
+    def test_off_means_off(self):
+        for d in self.each():
+            text = recipe.triggers(d, STATS, recipe.Slots())
+            self.assertNotIn("Memory", text)
+            self.assertEqual((moves.triggers(d, STATS), moves.said(d, d["lines"][0]["stages"][0]["id"])), ([], ""))
+            on = copy.deepcopy(d)              # 빈 options 도 꺼진 것이다
+            on["options"] = {}
+            self.assertEqual(recipe.triggers(on, STATS, recipe.Slots()), text)
+
     def test_notes_name_the_right_slots(self):
         with open(os.path.join(recipe.HERE, "NOTES.md"), encoding="utf-8") as f:
             notes = f.read()
@@ -576,6 +648,45 @@ class Designs(unittest.TestCase):
                           ("weasel=Zerg Drone", "업그레이드를 둘 다"), ("boss=Protoss Scout", "다른 일에")):
             self.refuse(why, units=[pair])
 
+    def test_bad_moves(self):
+        """eud_forms: 함께 바뀌는 것, 있으나 마나 한 것, 놀이를 깨는 것을 거절한다."""
+        def no(words, change):
+            d = moving(change)
+            with self.assertRaises(ValueError) as c:
+                spec.check_format(d)
+                recipe.check_design(d, STATS)
+            self.assertRegex(str(c.exception), words)
+        recipe.check_design(moving(), STATS)
+        add = lambda d, **row: d["options"]["eud_forms"]["forms"].append({"say": "말", **row})
+        opt = lambda d: d["options"]["eud_forms"]
+        no("boss 의 Zerg Ultralisk 도 함께", lambda f, d: add(d, id="boar", speed=5))
+        no(r"emberling .*함께 바뀝니다.*5\.40", lambda f, d: f["emberling"].update(speed=3.6))
+        no("stormscorpion .*함께 바뀝니다", lambda f, d: add(d, id="scorpion", speed=2.5))
+        no("보다 느려지지 않습니다", lambda f, d: (f["emberling"].update(speed=2.1), f["beetle"].update(speed=2.0)))
+        no("붙어서 때리는", lambda f, d: f["gecko"].update(range=3))
+        no("시야가", lambda f, d: f["stormscorpion"].update(range=9))
+        no("0.5~2타일", lambda f, d: f["lynx"].update(range=2.5))
+        no("원래 3.0 입니다", lambda f, d: f["firefly"].update(speed=3.1))
+        no("세포가 도망칠 수 없게", lambda f, d: add(d, id="scorpion", range=5.5))
+        no("제일 빠르고 제일 멀리", lambda f, d: f["ostrich"].update(speed=6.4))
+        no("모습 3개, 갈래 2개", lambda f, d: opt(d).update(forms=opt(d)["forms"][:1]))
+        no("로 비슷합니다", lambda f, d: opt(d).update(forms=[
+            {"id": k, "speed": v, "say": "말"} for k, v in (("firefly", 3.6), ("lynx", 3.5), ("flamelord", 3.7), ("gecko", 4.5))]))
+        no("두 번 적었습니다", lambda f, d: add(d, id="lynx", speed=4.4))
+        no("없는 모습", lambda f, d: add(d, id="wolf", speed=4))
+        no("바뀌는 것이 없습니다", lambda f, d: f["gecko"].pop("speed"))
+        no("EUD 를 쓴다고", lambda f, d: opt(d).update(description="동물마다 다릅니다"))
+        no("모르는 칸", lambda f, d: opt(d).update(how="{wolf|이} 빠릅니다"))
+        no("더해 .*자입니다", lambda f, d: f["gecko"].update(say="가" * 250))
+        no(r"speed: 2~6.5", lambda f, d: f["gecko"].update(speed=9))
+        no(r"options\.eud_forms\.color: 모르는 칸", lambda f, d: opt(d).update(color=1))
+        no(r"options\.fast: 모르는 칸", lambda f, d: d["options"].update(fast={}))
+
+    def test_moves_are_playable(self):
+        """켠 채로 다른 설계와 똑같은 기준을 통과한다. 사거리와 쫓기는 시간도 센다."""
+        d = moving()
+        quality.check_play(d, recipe.load_land(d, os.path.join(EXAMPLES, "volcano")), STATS)
+
     def test_bad_words(self):
         self.refuse("theme.win: 빈 글", lambda d: d["theme"].update(win=""))
         self.refuse("모르는 칸", lambda d: d["theme"].update(win="{bosss|을} 잡았습니다"))
@@ -636,6 +747,27 @@ class Maps(unittest.TestCase):
         cli.edit("unitdef", "set", cli.path, str(STATS[recipe.MESSENGER]["id"]), "--default", "on")
         with self.assertRaisesRegex(ValueError, "15번 유닛의 이름이 게임에 안 나옴"):
             recipe.check_saved(cli, d, STATS)
+
+    def test_moves_in_the_map(self):
+        """끈 맵에는 EUD 가 하나도 없고, 켠 맵에는 적기로 한 것만 있다."""
+        off = self.make(load("volcano"), "volcano")
+        self.assertRegex(off.run("eud", "list", off.path), "조건·동작이 없습니다")
+        same = lambda cli: ([(u["type"], u["owner"], u["x"], u["y"]) for u in cli.units()], cli.run("location", "list", cli.path))
+        before, d = same(off), moving()
+        cli = self.make(d, "volcano")
+        self.assertEqual(moves.written(cli.trigger_text()), moves.memory(d, STATS))
+        self.assertIn(f"EUD {len(moves.memory(d, STATS))}군데", cli.run("eud", "list", cli.path))
+        self.assertIn("flingy.dat · topSpeed", cli.run("eud", "list", cli.path))
+        self.assertEqual(same(cli), before)
+        self.assertIn("EUD", cli.run("info", cli.path) + cli.run("string", "list", cli.path))
+        self.assertTrue(cli.roundtrip())
+        more = copy.deepcopy(d)
+        next(r for r in more["options"]["eud_forms"]["forms"] if r["id"] == "gecko")["speed"] = 6
+        with self.assertRaisesRegex(ValueError, "안 들어간 EUD"):
+            moves.check_map(cli, more, STATS)
+        with self.assertRaisesRegex(ValueError, "함께 속도나 사거리가"):
+            moves.check_extra(d, STATS, "Zerg Zergling")
+        moves.check_extra(d, STATS, "Jim Raynor (Vulture)")      # 타조는 사거리만 바꾸고 레이너 벌처의 무기는 다르다
 
     def test_look_at_a_refused_design(self):
         """거절된 설계도 지형은 볼 수 있다. 진짜 맵은 안 나온다."""

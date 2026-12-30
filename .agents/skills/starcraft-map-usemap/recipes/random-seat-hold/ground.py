@@ -305,4 +305,7 @@ def check(cli, design, trims, faults):
         faults.add("밋밋함", "지형 파일", f"{top} 이 맵의 {n * 100 // (design.w * design.h)}%입니다. {L['biggest_patch'] * 100:.0f}% 밑으로 줄이세요. 막힌 땅에도 물, 언덕, 다른 바닥을 섞으세요")
     if trims < L["doodads"]:
         faults.add("밋밋함", "지형 파일", f"장식이 {trims}개입니다. {L['doodads']}개 넘게 놓이게 decorate 의 수를 늘리거나 넓은 바닥을 두세요")
-    return steady_grid(cli, design)
+    grid = steady_grid(cli, design)
+    if design.build:
+        design.build.ground(cli, grid, each, faults)
+    return grid

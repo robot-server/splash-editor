@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import string
@@ -14,6 +15,7 @@ import bracket
 import engine
 import fight
 import layout
+import spawn_spots
 from layout import SIDES, Bracket
 
 KEYS = {"concept", "choices", "seats", "map", "terrain", "decor", "arenas", "rooms", "board", "markers", "cards",
@@ -60,7 +62,7 @@ SOLO_CARD = .25                                 # 조합마다 혼자서 손을 
 FIELD = (20, 14)                                # 경기장 네모의 최소 가로와 세로
 APART = (14, 40)                                # 두 자리의 거리
 MOST_ONE_FLOOR = .72                            # 한 경기장에서 민바닥 한 지형이 차지할 수 있는 가장 큰 몫
-FULL_BOX = .72                                  # 땅이 네모의 이만큼을 넘으면 장애물도 모양도 없는 것이다
+FULL_BOX = .91                                  # 가장자리 2칸을 뺀 네모를 땅이 이만큼 채우면 장애물도 모양도 없는 것이다. 민 네모는 .94~1.04, 예시는 .67~.88
 ROOM_AREA, PAD_AREA = 40, 24                    # 대기실의 최소 넓이, 표시 칸의 최대 넓이 (타일)
 
 
@@ -468,12 +470,13 @@ def terrain(cli, d: dict) -> list[str]:
         land = flood(grid, cell(spot))
         if not land:
             bad.append(f"{name}: 가운데가 걸을 수 없는 지형입니다"
-                       + (". terrain.pad_size 를 [5, 2] 로 키워 보세요" if name.startswith("대진표") else ""))
+                       + (". terrain.pad_size 를 [4, 2] 로 키워 보세요" if name.startswith("대진표") else ""))
         for other in {owner[c] for c in land if c in owner} - {name}:
             bad.append(f"{name} 이 {other} 와 걸어서 이어집니다. 사이에 못 걷는 지형을 두세요")
         owner.update(dict.fromkeys(land, name))
         return land
 
+    bodies = {v["name"]: v["body"] for v in json.loads(cli.run("unit-stats", cli.install, "--json")).values()}
     full, name_of = 0, scmap.group_terrain_name(d["map"]["tileset"])
     tiles = cli.tiles(0, 0, w, h)
     for n, a in enumerate(d["arenas"], 1):
@@ -500,7 +503,7 @@ def terrain(cli, d: dict) -> list[str]:
         plain = max((k for k in walked if k), key=walked.get, default=None)      # 이름 없는 것은 지형 사이를 잇는 조각
         if plain and walked[plain] > MOST_ONE_FLOOR * walked.total():
             bad.append(f"{layout.label(layout.field(n))}: 바닥이 거의 {plain} 한 가지입니다. look 의 rim 이나 marks 로 다른 지형을 섞으세요")
-        full += len(left) / 16 > FULL_BOX * (r - l) * (b - t)
+        full += len(left) / 16 > FULL_BOX * (r - l - 4) * (b - t - 4)
     for p, r in enumerate(d["rooms"], 1):
         land = claim(layout.room(p), r["spot"])
         if land and len(land) / 16 < ROOM_AREA:
@@ -514,6 +517,9 @@ def terrain(cli, d: dict) -> list[str]:
             l, t, r, b = layout.boxes(d)[layout.pad(n, i)]
             if land and any(not (l <= x / 4 < r and t <= y / 4 < b) for x, y in land):
                 bad.append(f"{layout.label(layout.pad(n, i))}: 땅이 로케이션 밖까지 나가 표시 유닛이 안 지워집니다. 옆 칸과 더 띄우거나 pad_size 를 줄이세요")
+            elif land and not any(all(spawn_spots.stands(grid, bodies[u], round(x * 32) + i, round(y * 32) + j) for u in d["markers"].values())
+                                  for x, y in [layout.snap(slot[side])] for i in (0, -8, 8, -16, 16) for j in (0, -8, 8, -16, 16)):
+                bad.append(f"{layout.label(layout.pad(n, i))}: 땅이 작아 표시 유닛이 벽에 걸리면 게임에 안 나옵니다. terrain.pad_size 를 [4, 2] 로 키우거나 markers 를 작은 유닛으로 바꾸세요")
             elif land and len(land) / 16 > PAD_AREA:
                 bad.append(f"{layout.label(layout.pad(n, i))}: 칸이 넓어 표시 유닛이 걸어 나갑니다. {PAD_AREA}칸 아래로 줄이세요")
     if full == len(d["arenas"]):

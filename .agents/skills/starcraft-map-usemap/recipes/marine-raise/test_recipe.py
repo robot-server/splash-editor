@@ -21,6 +21,7 @@ STATS = recipe.unit_table()
 CYCLE, FOE = recipe.CYCLE, recipe.FOE
 EXAMPLES = os.path.join(recipe.HERE, "examples")
 DESERT, HARBOR = (os.path.join(EXAMPLES, n + ".json") for n in ("desert-burrows", "frozen-harbor"))
+SECOND = {path: os.path.join(EXAMPLES, "options", n + ".json") for path, n in ((DESERT, "second-desert"), (HARBOR, "second-harbor"))}
 MARK = "※"
 QUIET = {"Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Leaderboard Computer Players",
          "Leader Board Points", "Minimap Ping", "Preserve Trigger", "Play WAV", "Order"}
@@ -49,6 +50,10 @@ class Game:
         self.hero, self.elite, self.healer = (plan.name(plan.hero[k]) for k in ("id", "elite", "healer"))
         self.boss = plan.foes[plan.boss["foe"]]["unit"]
         self.army = {p: {self.hero: plan.hero["start"], self.elite: 0, self.healer: 0} for p in range(1, 9)}
+        if plan.second:
+            self.second, self.second_elite = (plan.name(plan.second[k]) for k in ("id", "elite"))
+            for mine in self.army.values():
+                mine.update({self.second: 0, self.second_elite: 0})
         self.stands, self.courier = {}, {}      # 자리 → 부대가 서 있는 로케이션 / 심부름꾼이 서 있는 로케이션
         self.healed, self.moves, self.removed = [], [], []
 
@@ -529,20 +534,180 @@ class Units(unittest.TestCase):
                 recipe.Plan(STATS, DESERT, word)
 
 
-def marked(path, unit):
+def marked(path, unit, piece=None):
     """맵에 나올 수 있는 글마다 표시를 붙인 설계."""
     def mark(v):
         if isinstance(v, str):
             return "\n".join(MARK + line if line else line for line in v.split("\n"))
         return [mark(x) for x in v] if isinstance(v, list) else {k: x if k == "seconds" else mark(x) for k, x in v.items()}
-    design, row = copy.deepcopy(recipe.load(path)), recipe.Plan(STATS, path, unit).hero
+    design, row = copy.deepcopy(recipe.with_options(path, piece)), recipe.Plan(STATS, path, unit).hero
     design["unit"] = unit
     design["names"].update(hero=row["label"], elite=row["elite_label"], healer=row["healer_label"])
     for key in ("names", "texts"):
         design[key] = mark(design[key])
     for foe in design["foes"].values():
         foe["name"] = mark(foe["name"])
+    if piece:
+        second = design["options"]["second"]
+        second["elite"]["name"] = mark(second["elite"]["name"])
+        second.update({k: mark(second.get(k) or "여럿을 때립니다") for k in ("name", "role", "texts")})
     return design
+
+
+def paired(path, unit=None, change=None):
+    """둘째 병종을 켠 설계."""
+    design = copy.deepcopy(recipe.with_options(path, SECOND[path]))
+    if change:
+        change(design["options"]["second"])
+    return recipe.Plan(STATS, design, unit)
+
+
+class Supply(unittest.TestCase):
+    def test_room_is_what_the_game_gives(self):
+        """모의가 세는 한도는 놓인 인구 건물이 실제로 주는 만큼이다. 설계의 cap 보다 적지 않다."""
+        for path in (DESERT, HARBOR):
+            for row in recipe.roster()["heroes"]:
+                with self.subTest(unit=row["label"], design=os.path.basename(path)):
+                    plan = recipe.Plan(STATS, path, row["label"])
+                    of = lambda number, what: STATS[str(number)][what]
+                    given = sum(of(n, "supply_provided") for n, _x, _y, owner, *_ in plan.units() if owner == plan.seats[0])
+                    spare = given - plan.hero["cap"] * of(plan.hero["id"], "supply") - of(plan.hero["healer"], "supply")
+                    self.assertTrue(0 <= spare < of(plan.hero["id"], "supply"))
+                    self.assertGreaterEqual(plan.hero["cap"], round(recipe.load(path)["hero"]["cap"] / row["size"]))
+
+
+class Second(unittest.TestCase):
+    """선택 항목: 둘째 병종. 꺼져 있으면 아무것도 달라지지 않는다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plans = [paired(p) for p in (DESERT, HARBOR)]
+
+    def test_off_changes_nothing(self):
+        for path in (DESERT, HARBOR):
+            base = recipe.Plan(STATS, path)
+            for off in ({}, {"second": None}):
+                plan = recipe.Plan(STATS, {**recipe.load(path), "options": off})
+                self.assertEqual((plan.triggers(), plan.units(), plan.locations(), plan.names(), plan.definitions()),
+                                 (base.triggers(), base.units(), base.locations(), base.names(), base.definitions()))
+            self.assertNotIn("파이어뱃", base.triggers() + base.briefing() + str(base.names()))
+
+    def test_on_adds_only_its_own(self):
+        """로케이션과 스위치와 놓인 유닛은 그대로다. 두 병종과 두 영웅은 능력치도 무기도 서로 다르다."""
+        for path, plan in zip((DESERT, HARBOR), self.plans):
+            base = recipe.Plan(STATS, path)
+            self.assertEqual((plan.locations(), plan.units(), plan.order), (base.locations(), base.units(), base.order))
+            switches = lambda p: set(re.findall(r'"Switch (\d+)"', p.triggers()))
+            self.assertEqual(switches(plan), switches(base))
+            ids = [u[k] for u in plan.squads for k in ("id", "elite")]
+            guns = [g for i in ids for g in set(plan.guns(i))]
+            self.assertEqual((len(set(ids)), len(set(guns))), (4, len(guns)))
+            self.assertFalse(set(ids) & {f["id"] for f in plan.foes.values()})
+            self.assertNotRegex(plan.triggers(), r"Memory|Masked|Wait\(")
+
+    def test_each_becomes_its_own_elite(self):
+        plan = self.plans[0]
+        one, two = plan.d["elite"]["price"], plan.d["options"]["second"]["elite"]["price"]
+        g = Game(plan, [1], kill=0).until(3)
+        g.army[1].update({g.hero: 0, g.second: 2})
+        g.stands[1], g.ore[1] = "elite", two - 1
+        self.assertEqual(g.until(8).army[1][g.second], 2)       # 돈이 모자라면 그대로다
+        g.ore[1] = two * 2 + 5
+        g.until(14)
+        self.assertEqual((g.army[1][g.second], g.army[1][g.second_elite], g.army[1][g.elite], g.ore[1]), (0, 2, 0, 5))
+        g.army[1][g.hero], g.ore[1] = 1, one
+        g.until(20)
+        self.assertEqual((g.army[1][g.hero], g.army[1][g.elite], g.army[1][g.second_elite], g.ore[1]), (0, 1, 2, 0))
+
+    def test_mixed_on_the_pad(self):
+        """두 병종이 함께 올라가면 아무도 바뀌지 않고, 까닭을 알려 준다."""
+        for plan in self.plans:
+            g = Game(plan, [1], kill=0).until(3)
+            g.army[1][g.second], g.ore[1], g.stands[1] = 1, 50000, "elite"
+            g.until(8)
+            self.assertEqual((g.army[1][g.elite], g.army[1][g.second_elite], g.ore[1]), (0, 0, 50000))
+            self.assertIn(plan.line(plan.second_texts()["both"]), [text for _t, _p, text in g.said])
+            g.army[1][g.second] = 0
+            self.assertGreater(g.until(12).army[1][g.elite], 0)
+
+    def test_second_keeps_you_alive(self):
+        """둘째 병종이나 그 영웅만 남아도, 그것을 뽑을 돈만 남아도 지지 않는다."""
+        for plan in self.plans:
+            for left in ("second", "second_elite", "ore"):
+                with self.subTest(left=left):
+                    g = Game(plan, [1], kill=0).until(30)
+                    g.army[1], g.ore[1] = dict.fromkeys(g.army[1], 0), 0
+                    if left == "ore":
+                        g.ore[1] = min(plan.hero["price"], plan.second["price"])
+                    else:
+                        g.army[1][getattr(g, left)] = 1
+                    self.assertEqual(g.until(120).result, {})
+                    g.army[1], g.ore[1] = dict.fromkeys(g.army[1], 0), 0
+                    self.assertEqual(g.run(240).result, {1: "Defeat"})
+
+    def test_every_unit_wins(self):
+        """--unit 으로 부대를 바꾸면 둘째도 같은 건물에서 나오는 짝으로 바뀌고, 끝까지 간다."""
+        for path in (DESERT, HARBOR):
+            for row in recipe.roster()["heroes"]:
+                with self.subTest(unit=row["label"], design=os.path.basename(path)):
+                    plan = paired(path, row["label"])
+                    self.assertEqual((plan.second["producer"], plan.second["forge"]), (plan.hero["producer"], plan.hero["forge"]))
+                    self.assertGreaterEqual(len(plan.differs(plan.hero["id"], plan.second["id"])), recipe.DISTINCT)
+                    self.assertEqual(len({u[k] for u in plan.squads for k in ("label", "elite_label")}), 4)
+                    self.assertFalse({u[k] for u in plan.squads for k in ("id", "elite", "healer")} & {f["id"] for f in plan.foes.values()})
+                    if row["id"]:           # 적이 마린이나 파이어뱃으로 바뀐 판에서는 적 이름으로 나올 수 있다
+                        text, foes = plan.briefing() + plan.triggers(), {f["name"].split()[-1] for f in plan.foes.values()}
+                        self.assertEqual([w for w in ("마린", "파이어뱃", "몬태그") if w in text and w not in foes], [])
+                    self.assertEqual(Game(plan, [1], schedule(plan)).run().result, {1: "Victory"})
+
+    def test_short_name(self):
+        """앞부분만 적어도 찾는다. 키우는 유닛을 찾는 것과 같다."""
+        for word in ("파이어", "fire", "32"):
+            self.assertEqual(paired(DESERT, None, lambda s: s.update(unit=word)).second["id"], 32)
+
+    def refuse(self, why, change, path=DESERT, unit=None):
+        with self.subTest(why=why), self.assertRaisesRegex(recipe.RecipeError, why):
+            paired(path, unit, change)
+
+    def test_refused(self):
+        self.refuse("하는 일이 겹칩니다", lambda s: s.update(unit="고스트"))
+        self.refuse("다른 건물에서", lambda s: s.update(unit="벌처"))
+        self.refuse("키우는 유닛.*과 같습니다", lambda s: s.update(unit="마린"))
+        self.refuse("모르겠습니다", lambda s: s.update(unit="없는유닛"))
+        self.refuse(r"options\.second\.prize 은 모르는 칸", lambda s: s.update(prize=3))
+        self.refuse(r"options\.second\.price 이 없습니다", lambda s: s.pop("price"))
+        self.refuse(r"options\.second\.hp 은 수 꼴", lambda s: s.update(hp="900"))
+        self.refuse("options.second", lambda s: s.update(price=300))
+        self.refuse("options.second", lambda s: s.update(hp=100))
+        self.refuse("options.second", lambda s: s.update(price=6000))
+        self.refuse("options.second", lambda s: s.update(hit=-5))
+        self.refuse("options.second", lambda s: s.update(bonus=60))
+        self.refuse("options.second", lambda s: s["elite"].update(price=1000))
+        self.refuse("그대로 있습니다", lambda s: s["texts"].update(guide=s["texts"]["guide"] + "\n파이어뱃을 뽑으세요"))
+        self.refuse("이야기가 없습니다", lambda s: s["texts"]["tip"].update(text="많이 뽑으세요"))
+        self.refuse("조사는", lambda s: s["texts"].update(made="${second_elite}이 나왔습니다"))
+        with self.assertRaisesRegex(recipe.RecipeError, "모르는"):
+            recipe.Plan(STATS, {**recipe.load(DESERT), "options": {"third": {}}})
+        with self.assertRaisesRegex(recipe.RecipeError, "options 만"):
+            recipe.with_options(DESERT, HARBOR)
+
+    def test_worth_choosing(self):
+        """쓸 데가 없는 둘째 병종과, 첫 병종을 쓸모없게 만드는 둘째 병종은 모의가 거절한다."""
+        for change in (lambda s: (s.update(hit=20, bonus=2), s["elite"].update(hit=1.1, hp=1.1)), lambda s: s.update(hp=2600, hit=200, bonus=25)):
+            plan = paired(HARBOR, None, change)
+            with self.assertRaisesRegex(recipe.RecipeError, "options.second|둘째|섞"):
+                balance.gate(plan, balance.rough(plan))
+
+    def test_rush_is_refused_for_any_unit(self):
+        """섞어서 밀기만 해도 이기는 판은 --unit 으로 부대를 바꿨을 때도 거절한다."""
+        lines, plan = [], paired(HARBOR, "벌처")
+
+        def need(ok, why):
+            if not ok:
+                raise recipe.RecipeError(why)
+        test = lambda style, players=1: (0 if "뽑기만" in style else 1, 25)
+        with self.assertRaisesRegex(recipe.RecipeError, "섞어 돌격 해도 이깁니다"):
+            balance.gate_second(plan, {}, test, need, lambda ok, why, note=None: lines.append(why), 25, (15, 60))
 
 
 class Built(unittest.TestCase):
@@ -551,9 +716,9 @@ class Built(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir, cls.paths, cls.plans = tempfile.TemporaryDirectory(), [], []
-        for i, (path, unit) in enumerate(((DESERT, "질럿"), (HARBOR, "히드라"))):
+        for i, (path, unit, piece) in enumerate(((DESERT, "질럿", None), (HARBOR, "히드라", None), (DESERT, "마린", SECOND[DESERT]))):
             out = os.path.join(cls.dir.name, f"{i}.scx")
-            plan = recipe.Plan(STATS, marked(path, unit))
+            plan = recipe.Plan(STATS, marked(path, unit, piece))
             recipe.build(plan, out, gate=False)
             cls.paths.append(out)
             cls.plans.append(plan)
@@ -580,6 +745,24 @@ class Built(unittest.TestCase):
                 other = copy.deepcopy(plan)
                 change(other)
                 self.assertTrue(recipe.reread(other, path))
+
+    def test_switch_numbers(self):
+        """스위치를 보는 번호와 켜는 번호가 저장한 맵에서도 그대로인지, 선택 항목이 꺼진 맵도 견준다."""
+        for path, plan in zip(self.paths, self.plans):
+            other = copy.deepcopy(plan)
+            other.order[next(iter(other.order))] = 79
+            found = " ".join(recipe.reread(other, path))
+            self.assertIn("스위치를 보는 번호", found)
+            self.assertIn("스위치를 켜는 번호", found)
+
+    def test_second_values(self):
+        """둘째 병종과 그 영웅의 값, 스위치 번호도 저장한 맵에서 다시 읽어 견준다."""
+        path, plan = self.paths[2], self.plans[2]
+        for change in (lambda p: p.second.update(hp=p.second["hp"] + 1), lambda p: p.second.update(price=1), lambda p: p.second.update(hit=p.second["hit"] * 2),
+                       lambda p: p.second["elite_values"].update(armor=77), lambda p: p.order.update(mouth1=40)):
+            other = copy.deepcopy(plan)
+            change(other)
+            self.assertTrue(recipe.reread(other, path))
 
     def test_roundtrip(self):
         for path in self.paths:

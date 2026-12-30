@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+import options as O
 import scmap
 from design import crowd as crowd_of, FOE, KEEP, POWERED, SHIP, flies, known_units, labs_of
 
@@ -70,6 +71,12 @@ def common(design: dict) -> dict:
             "raiders": ", ".join(text["bases"][b["id"]]["name"] for b in raids)}
 
 
+def goal_text(design: dict) -> str:
+    """임무 목표. 켠 선택 항목이 있으면 그 줄을 뒤에 붙인다."""
+    base = common(design)
+    return "\n".join([fill(design["text"]["goal"], **base)] + [fill(words["goal"], **base, **kw) for words, kw in O.lines(design)])
+
+
 def esc(text: str) -> str:
     out = []
     for ch in text:
@@ -91,7 +98,7 @@ def play_units(design: dict) -> set[str]:
     out = {s["unit"] for c in design["classes"] for s in c["stages"]} | {s["unit"] for s in design["foes"].values()}
     out |= set(design["buildings"]) | {g["unit"] for g in ship["guards"]}
     out |= {ship["unit"], ship["flying"], ship["chooser"], design["disk"]["unit"], "Start Location", "Protoss Pylon"}
-    out |= {beacon(c) for c in design["classes"]}
+    out |= {beacon(c) for c in design["classes"]} | O.units(design)
     # 강화 건물은 직업에 따라 달라지니 될 수 있는 것을 모두 뺀다
     return out | {"Terran Engineering Bay", "Terran Armory", "Protoss Forge", "Protoss Cybernetics Core",
                   "Zerg Evolution Chamber", "Zerg Spire"}
@@ -103,15 +110,16 @@ def beacon(cls: dict) -> str:
 
 def slots(design: dict, extra_units=()) -> dict[str, str]:
     """값 이름 -> 죽음 수를 빌려 쓰는 유닛. 남는 칸은 더 얹을 때 쓴다."""
-    people = ["state", "class", "stage", "lab", "beat"]
+    people = ["state", "class", "stage", "lab", "beat"] + O.slots(design)
     ours = ["phase", "heads", "tick", "busy", "alive", "walkers", "wings", "done", "wait", "end", "raid", "raided"]
     ours += [f"taken {c['id']}" for c in design["classes"]]
     ours += [f"disk {i}" for i in range(1, len(design["disks"]) + 1)]
     ours += [f"spawn {b['id']} {s['foe']}" for b in design["bases"] for s in b["spawn"]]
     free = [u for u in POOL if u not in play_units(design) | set(extra_units)]
     # 사람 칸과 Player 8 칸은 같은 유닛을 써도 주인이 달라 섞이지 않는다
-    if len(ours) > len(free):
-        raise ValueError(f"직업·디스크·기지가 너무 많아 값을 적을 칸이 {len(ours) - len(free)}개 모자랍니다")
+    over = max(len(ours), len(people)) - len(free)
+    if over > 0:
+        raise ValueError(f"직업·디스크·기지가 너무 많아 값을 적을 칸이 {over}개 모자랍니다")
     return {**dict(zip(people, free)), **dict(zip(ours, free))}
 
 
@@ -185,7 +193,10 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
     vision = [f'Run AI Script("+Vi{i - 1}")' for i in [*crowd, SHIP]]
     choosing, hunting = our("phase", "Exactly", 0), our("phase", "Exactly", HUNT)
     playing = my("state", "Exactly", PLAYING)
-    goal = lambda: objectives("goal")
+    goal = lambda: f'Set Mission Objectives("{esc(goal_text(design))}")'
+    tell = lambda words, **kw: f'Display Text Message(Always Display, "{esc(fill(words, **base, **kw))}")'
+    shop = O.Shop(design, add, people, tell, my, put, at, has, [hunting, playing], secs)
+    here, away = shop.here, shop.away
 
     # 1. 들어오기. 실제로 들어온 사람의 트리거만 돈다. 고르는 동안은 적과도 싸우지 않는다.
     add(people, ["Always()"],
@@ -214,6 +225,9 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
          'Center View("start")', goal(), say("first")]
         + [f'Minimap Ping("base {b["id"]}")' for b in bases[:2]], keep=False)
 
+    shop.start()
+    shop.track([(n, k, s["unit"], flies(stats, c)) for n, c in enumerate(classes, 1) for k, s in enumerate(c["stages"], 1)])
+
     # 4. 배에서 회복, 강화하는 곳에 서 있는 동안만 강화 건물을 받는다.
     add(people, [playing, at("home")],
         [f'Modify Unit {what}("{ME}", "Men", 100, 0, "home")' for what in ("Hit Points", "Shield Points", "Energy")])
@@ -221,11 +235,11 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
         mine, tools = my("class", "Exactly", n), labs_of(stats, c)
         # 프로토스 건물은 제 파일런이 있어야 돌아가니 파일런부터 함께 넘긴다
         tools = ["Protoss Pylon"] * bool(set(tools) & POWERED) + tools
-        add(people, [hunting, mine, my("lab", "Exactly", 0), at("upgrade")],
+        add(people, [hunting, mine, my("lab", "Exactly", 0), here("upgrade")],
             [put("lab", "Set To", 1)] + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "lab {c["id"]}")' for u in tools])
-        add(people, [mine, my("lab", "Exactly", 1), at("upgrade", "Exactly", 0)],
+        add(people, [mine, my("lab", "Exactly", 1), away("upgrade")],
             [put("lab", "Set To", 0)] + [f'Give Units to Player("{ME}", "{HOLD}", "{u}", All, "lab {c["id"]}")' for u in tools])
-    add(people, [hunting, at("upgrade")], [say("upgrade")], keep=False)
+    add(people, [hunting, here("upgrade")], [say("upgrade")], keep=False)
 
     # 5. 경험치(잡고 부순 점수)가 쌓이면 강화 점수 1, 정해진 점수마다 다음 유닛으로 진화.
     for i in range(1, grow["points"] + 1):
@@ -241,6 +255,11 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
                 [f'Remove Unit("{ME}", "{old["unit"]}")', put("stage", "Set To", k + 1), 'Center View("evolve")',
                  say("evolved", name=shown(new))])
 
+    # 선택 항목: 사고, 쓰고, 동료를 곁에 붙들어 둔다. 켜지 않았으면 아무것도 안 더한다.
+    shop.sell()
+    shop.spend()
+    shop.follow()
+
     # 6. 돕는 직업은 수비 건물이 남아 있는 동안 경험치가 저절로 오른다.
     for n, c in enumerate(classes, 1):
         if "support" in c:
@@ -255,7 +274,7 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
     # 7. 디스크: 사람이 밟으면 바로 배로 옮겨진다. 공중은 못 집되, 걸을 사람이 없으면 집는다.
     for i, d in enumerate(disks, 1):
         for spot, need in ((f"disk {i}", []), (f"air {i}", [our("wings", "Exactly", 1)])):
-            add(people, [hunting, playing, our(f"disk {i}", "Exactly", 0), at(spot)] + need,
+            add(people, [hunting, playing, our(f"disk {i}", "Exactly", 0), here(spot)] + need,
                 [ours(f"disk {i}", "Set To", 1), ours("done", "Add", 1),
                  f'Move Unit("{HOLD}", "{design["disk"]["unit"]}", All, "air {i}", "store")'])
     for n in range(1, len(disks)):
@@ -266,7 +285,7 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
     for n, c in enumerate(classes, 1):
         for k, s in enumerate(c["stages"], 1):
             add(people, [playing, my("class", "Exactly", n), my("stage", "Exactly", k), has(s["unit"], "Exactly", 0)],
-                [put("state", "Set To", OUT), say("out")])
+                [put("state", "Set To", OUT), say("out")] + shop.leave())
 
     # 9. 그때그때 알려 주는 글과 승패.
     for b in bases:
@@ -369,5 +388,5 @@ def briefing(design: dict) -> str:
         line = fill(line, **base)
         ms = 2500 + 90 * len(line)          # 글자 수만큼 읽을 시간을 준다
         body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
-    goal = esc(fill(text["goal"], **base))
+    goal = esc(goal_text(design))
     return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body) + "}"])

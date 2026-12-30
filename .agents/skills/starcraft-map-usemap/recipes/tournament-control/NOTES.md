@@ -166,14 +166,17 @@ JSON 객체 하나. 좌표와 크기는 **타일**이고 소수도 된다. 상�
 
 | 타일셋 | `base` | 바닥 | 무늬(다 걸을 수 있음) | 장애물(못 올라감) | `pad_size` |
 |---|---|---|---|---|---|
-| 0 Badlands | Water | Dirt | Mud, Asphalt, Grass | High Dirt, Structure, Water | [1, 4] |
-| 1 Space | Space | Platform | Plating, Solar Array, Rusty Pit | High Platform, Low Platform, Space | [1, 1] |
+| 0 Badlands | Water | Dirt | Mud, Asphalt, Grass | High Dirt, Structure, Water | [4, 2] |
+| 1 Space | Space | Platform | Plating, Solar Array, Rusty Pit | High Platform, Low Platform, Space | [4, 2] |
 | 2 Installation | Bottomless Pit | Substructure | Substructure Plating, Substructure Panels | Floor, Plating, Bottomless Pit | [1, 1] |
 | 3 Ashworld | Magma | Dirt | Shale, Broken Rock, Lava | High Dirt, Magma | [1, 1] |
-| 4 Jungle | Water | Dirt | Mud, Jungle, Rocky Ground, Ruins | High Dirt, Temple, Water | [1, 4] |
-| 5 Desert | Tar | Dirt | Dried Mud, Sand Dunes, Rocky Ground, Crags | High Dirt, Compound, Tar | [1, 4] |
+| 4 Jungle | Water | Dirt | Mud, Jungle, Rocky Ground, Ruins | High Dirt, Temple, Water | [4, 2] |
+| 5 Desert | Tar | Dirt | Dried Mud, Sand Dunes, Rocky Ground, Crags | High Dirt, Compound, Tar | [4, 2] |
 | 6 Ice | Water | Ice | Snow, Moguls | High Snow, Water | [1, 1], 칸 사이 12칸 이상 |
-| 7 Twilight | Water | Dirt | Mud, Crushed Rock, Flagstones | High Dirt, Sunken Ground, Basilica, Water | [1, 1] |
+| 7 Twilight | Water | Dirt | Mud, Crushed Rock, Flagstones | High Dirt, Sunken Ground, Basilica, Water | [4, 2] |
+
+`pad_size` 는 표시 유닛이 다 서는 크기다. 칸 40개씩 깔아 재 보니 전에 적었던 값(0, 1, 4, 5, 7번 타일셋의 `[1, 1]`, `[1, 4]`)에서는 `Torrasque (Ultralisk)` 가
+설 자리가 없었다. 가운데가 비었는데 몸이 벽에 닿으면 `Create Unit` 은 아무것도 안 만든다. `[4, 2]` 에서는 모두 선다.
 
 - **건물은 쓰지 않는다.** 이 놀이에는 짓는 일도 건물도 없다. 얹는 트리거로 건물을 놓을 때만 아래를 본다(설치본의 타일 자료를 읽은 값).
   - 지을 수 있는 바닥: Badlands·Jungle·Desert·Twilight 의 `Dirt`, `Mud`(`Dried Mud`), `High Dirt`. Badlands `Grass`, `Asphalt`, Jungle `Jungle`,
@@ -326,7 +329,7 @@ JSON 객체 하나. 좌표와 크기는 **타일**이고 소수도 된다. 상�
 | 모습 | 까닭 | 고치는 법 |
 |---|---|---|
 | 경기장이 옆 대진표 칸과 붙는다 | 무늬나 장애물이 물가에 가까워 섬이 부풀었다 | `marks` 를 안쪽으로, `size` 를 줄인다 |
-| 대진표 칸 가운데가 막힌다 | 붓 한 번으로는 땅이 너무 작다 | `pad_size` 를 표대로 |
+| 대진표 칸 가운데가 막히거나 표시 유닛이 안 보인다 | 붓 한 번으로는 땅이 너무 작아 유닛이 벽에 걸린다 | `pad_size` 를 표대로 |
 | 한 조합만 늘 한쪽이 이긴다 | 사거리 업이 된 마린·히드라가 생각보다 세다 | `--tune` 으로 수를 다시 잡는다 |
 | 혼자 하면 어택땅으로 이긴다 | `cpu_size` 가 낮거나 목표가 낮다 | 마지막 단계를 1.2 이상으로 |
 | 컴퓨터가 가만히 있다 | 마법 유닛만 준 부대 | 카드에 `cpu` 를 적는다 |

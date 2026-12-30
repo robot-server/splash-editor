@@ -10,6 +10,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 CLASSES = ("small", "mid", "big", "boss")       # 마법이 적을 가리는 갈래
 SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*초")    # 글에 적힌 초
+COOLDOWN = 209685            # weapons.dat 공격 간격 표의 EPD. 무기마다 한 바이트라 네 무기가 한 칸에 들어 있다
+SLOW_KEYS = {"id", "name", "tip", "weight", "last", "times", "sign", "instead", "on", "off", "notice"}
 BEACON, PEN_BEACON = "Zerg Beacon", "Terran Beacon"
 TOWER_AT = [("tower", 0, 2), ("Protoss Pylon", 5, 2), (1, 7, 2), (2, 1, 5)]     # 마법 건물 한 채(가로 10, 세로 7칸)의 배치
 STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
@@ -56,7 +58,7 @@ KNOW, TEXTS = read_json(os.path.join(HERE, "data", "units.json")), read_json(os.
 class Design:
     """설계 하나. 파일(또는 dict)과 설치본 유닛표를 받는다."""
 
-    def __init__(self, source, stats, roles=None, extra=None, extra_triggers="", folder=None):
+    def __init__(self, source, stats, roles=None, extra=None, extra_triggers="", folder=None, options=None):
         self.data = d = read_json(source) if isinstance(source, str) else copy.deepcopy(source)
         self.folder = folder or (os.path.dirname(os.path.realpath(source)) if isinstance(source, str) else HERE)
         self.stats = stats
@@ -66,7 +68,7 @@ class Design:
         if lack:
             raise RecipeError("설계에 빠진 항목이 있습니다: " + ", ".join(lack) + "\n\n" + STEPS)
         self.map, self.places, self.mage, self.rules, self.texts = (d[k] for k in ("map", "places", "mage", "rules", "texts"))
-        self.foes, self.rounds, self.squads, self.spells = d["foes"], d["rounds"], d["squads"], d["spells"]
+        self.foes, self.rounds, self.squads, self.spells = d["foes"], d["rounds"], d["squads"], list(d["spells"])
         self.width, self.height, self.seats = self.map["width"], self.map["height"], range(1, d["seats"] + 1)
         self.unit_stats = d["units"]
         self.tower = KNOW["towers"].get(d["tower"])
@@ -75,10 +77,95 @@ class Design:
         self.buttons = dict(zip(("buy", "cast", "swap"), self.tower["buttons"]))
         self.extra = {"locations": {}, "units": [], **(extra or {})}
         self.extra_triggers = extra_triggers
+        self.slow = self._take_options({**d.get("options", {}), **(options or {})})
         for role, word in (roles or {}).items():
             self.swap_unit(role, word)
         self.pens = [(r, k, pen) for r, room in enumerate(self.places["rooms"], 1) for k, pen in enumerate(room["pens"], 1)]
         self._check()
+
+    # --- 선택 항목 ---
+
+    def _take_options(self, options):
+        """켠 선택 항목을 마법 목록에 넣는다. 적지 않으면 아무것도 달라지지 않는다."""
+        if any("slow" in s for s in self.spells):
+            raise RecipeError("spells 에는 slow 를 적을 수 없습니다. 적의 공격을 느리게 하는 마법은 EUD 를 쓰므로 options.eud_slow 에 적으세요.")
+        strange = set(options) - {"eud_slow"}
+        if strange:
+            raise RecipeError(f"options 에 모르는 항목이 있습니다: {', '.join(sorted(strange))}. 있는 것: eud_slow")
+        if "eud_slow" not in options:
+            return None
+        o, bad = options["eud_slow"], []
+        if not isinstance(o, dict):
+            raise RecipeError("options.eud_slow 는 { } 로 적습니다. 끄려면 칸을 통째로 지우세요.")
+        lack = [k for k in ("id", "name", "tip", "last", "times", "sign", "on", "off", "notice") if k not in o]
+        if lack:
+            bad.append(f"빠진 칸이 있습니다: {', '.join(lack)}")
+        if set(o) - SLOW_KEYS:
+            bad.append(f"모르는 칸이 있습니다: {', '.join(sorted(set(o) - SLOW_KEYS))}")
+        for key, low, high in (("last", 3, 30), ("times", 1.2, 4), ("weight", 1, 64)):
+            v = o.get(key, low)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not low <= v <= high or key == "weight" and v != int(v):
+                bad.append(f"{key} 는 {low}~{high} 사이의 수입니다: {v}")
+        for key in ("id", "name", "tip", "sign", "on", "off", "notice"):
+            if key in o and not (isinstance(o[key], str) and o[key].strip()):
+                bad.append(f"{key} 가 비었거나 글이 아닙니다")
+        if "sign" in o and (o["sign"] not in self.ids or not self.stats[str(self.ids[o["sign"]])]["flyer"]):
+            bad.append(f"sign 은 하늘을 나는 유닛이어야 합니다: {o['sign']}")
+        if "EUD" not in str(o.get("notice", "EUD")):
+            bad.append("notice 에 EUD 를 쓰는 맵이라고 적으세요. 방 설명 끝에 붙습니다")
+        for key in ("tip", "on", "off"):
+            if SECONDS.search(plain(str(o.get(key, "")))):
+                bad.append(f"{key} 에 초를 숫자로 적지 말고 {{last}}초 로 적으세요. last 를 고칠 때 어긋납니다")
+        ids = [s["id"] for s in self.spells]
+        if "instead" in o and o["instead"] not in ids:
+            bad.append(f"instead 는 spells 에 있는 마법 id 입니다: {o['instead']}. 있는 것: {', '.join(ids)}")
+        if bad:
+            raise RecipeError("options.eud_slow 를 고쳐야 합니다.\n" + "\n".join("  - " + b for b in bad))
+        # 효과는 맵 전체에 걸리므로 size 는 마법 표시를 세우고 치우는 자리로만 쓴다
+        spell = {**{k: o[k] for k in ("id", "name", "tip", "last", "sign")}, "weight": o.get("weight", 1), "size": [4, 4], "slow": o["times"],
+                 "on": o["on"], "off": o["off"], "notice": o["notice"]}
+        if "instead" in o:
+            self.spells[ids.index(o["instead"])] = spell
+        else:
+            self.spells.append(spell)
+        return spell
+
+    def ground_gun(self, unit):
+        """땅을 때리는 무기 번호. 포탑이 따로 있으면 포탑 것이다. 없으면 None."""
+        return next((self.stats[str(i)]["ground_weapon"] for i in self.parts(unit) if self.stats[str(i)]["ground_weapon"] != 130), None)
+
+    def slow_guns(self):
+        """느리게 할 무기 번호 → (원래 공격 간격, 느려진 간격). 단위는 프레임이다."""
+        out = {}
+        for r in self.foes.values() if self.slow else ():
+            for i in self.parts(r["unit"]):
+                s = self.stats[str(i)]
+                if s["ground_weapon"] != 130:
+                    out[s["ground_weapon"]] = (s["ground_cooldown"], round(s["ground_cooldown"] * self.slow["slow"]))
+        return out
+
+    def _check_slow(self):
+        """공격 간격 표는 무기마다 하나라 같은 무기를 쓰는 우리 편도 함께 느려진다. 그런 설계는 거절한다."""
+        guns = self.slow_guns()
+        for f, r in self.foes.items():
+            now, late = guns.get(self.ground_gun(r["unit"]), (0, 0))
+            if not 5 <= now < late <= 250:
+                self._bad(f"options.eud_slow.times: foes.{f} 의 공격 간격이 {now} 에서 {late} 프레임이 됩니다. 게임은 5~250 만 받으니 times 를 고치거나 유닛을 바꾸세요.")
+        ours = [(u, f"squads.{i}.units") for i, s in self.squads.items() for u in s["units"]] \
+            + [(s["summon"]["unit"], f"spells.{s['id']}.summon.unit") for s in self.spells if "summon" in s] + [(self.mage["unit"], "mage.unit")]             + [(u, "--extra-objects") for u, _x, _y, owner in self.extra["units"] if owner in self.seats and u in self.ids]
+        # 시즈를 하거나 마인을 깔면 다른 무기를 쓴다
+        ours += [(u.replace("Tank Mode", "Siege Mode"), w) for u, w in ours if "Tank Mode" in u] + [(self.stats["13"]["name"], w) for u, w in ours if "Vulture" in u]
+        for unit, where in ours:
+            same = [r["unit"] for r in self.foes.values() if self.guns(unit) & self.guns(r["unit"]) & set(guns)]
+            if same:
+                self._bad(f"options.eud_slow: {where} 의 {unit} 은 적 {same[0]} 와(과) 무기가 같아서 함께 느려집니다. 한쪽 유닛을 바꾸세요.")
+        for s in self.spells:
+            if s.get("charm"):
+                self._bad(f"options.eud_slow: 마법 {s['id']} 로 데려온 적도 같은 무기를 써서 함께 느려집니다. instead 에 {s['id']} 를 적어 바꿔 넣거나 그 마법을 빼세요.")
+
+    def description(self):
+        """방 설명. EUD 를 쓰면 그렇다고 끝에 적는다."""
+        return self.fill(self.texts["description"]) + (" " + self.fill(self.slow["notice"]) if self.slow else "")
 
     # --- 유닛 바꾸기 ---
 
@@ -161,18 +248,19 @@ class Design:
         if len(self.spells) < 4:
             self._bad("마법은 4가지 이상이어야 무엇이 나올지 두근거립니다.")
         acts = ("kill", "tick_kill", "hold", "send", "mend", "summon", "charm")
+        plain_spells = [s for s in self.spells if s is not self.slow]      # EUD 마법이 없어도 갈래가 모자라지 않아야 한다
         ids = [s["id"] for s in self.spells]
         for s in self.spells:
             if not re.fullmatch(r"[a-z][a-z0-9_]*", s["id"]) or ids.count(s["id"]) > 1:
                 self._bad(f"마법 id 는 겹치지 않는 영문 소문자로 적습니다: {s['id']}")
-            if not any(s.get(a) for a in acts):
+            if s is not self.slow and not any(s.get(a) for a in acts):
                 self._bad(f"마법 {s['id']} 에 효과가 없습니다. {', '.join(acts)} 가운데 하나는 있어야 합니다.")
             if (s.get("hold") or s.get("tick_kill") or s.get("summon")) and s.get("last", 0) < 2:
                 self._bad(f"마법 {s['id']} 는 이어지는 효과라 last 가 2초 이상이어야 합니다.")
             for a in ("kill", "tick_kill", "charm"):
                 if set(s.get(a, {})) - set(CLASSES[:3]):
                     self._bad(f"마법 {s['id']} 의 {a} 는 small, mid, big 만 됩니다. 보스를 한 번에 없애면 라운드가 싱거워집니다.")
-        if len({next(a for a in acts if s.get(a)) for s in self.spells}) < 4:
+        if len({next(a for a in acts if s.get(a)) for s in plain_spells}) < 4:
             self._bad("마법의 쓰임이 비슷비슷합니다. 서로 다른 효과를 4가지 이상 섞으세요.")
 
     def fighters(self):
@@ -230,6 +318,8 @@ class Design:
         idle = [u for u in self.unit_stats if u in self.ids and u not in self.fighters() and u != self.mage["unit"]]
         if idle:
             self._bad(f"units 에 능력치를 적었지만 맵에 나오지 않는 유닛입니다: {', '.join(idle)}. 지우거나 부대에 넣으세요.")
+        if self.slow:
+            self._check_slow()
         damage = {}
         numbers = self.numbers()
         for unit in dict.fromkeys([*self.fighters(), self.mage["unit"]]):       # 수치를 안 적은 유닛은 게임 기본값으로 견준다
@@ -267,7 +357,12 @@ class Design:
 
     def tip(self, spell):
         """마법 설명 한 줄. 이어지는 시간은 화면 시계가 없으니 실제 초로 적는다."""
-        return self.fill(spell["tip"], last=spell.get("last", 0), delay=spell.get("delay", 0), count=spell.get("summon", {}).get("count", 0))
+        return self.fill(spell["tip"], last=spell.get("last", 0), delay=spell.get("delay", 0), count=spell.get("summon", {}).get("count", 0),
+                         **({"times": f"{spell['slow']:g}"} if "slow" in spell else {}))
+
+    def slow_says(self, key):
+        """느려질 때(on)와 풀릴 때(off) 모두에게 나오는 글."""
+        return self.fill(self.slow[key], last=self.slow["last"], times=f"{self.slow['slow']:g}")
 
     def _check_texts(self):
         for key, rule in TEXTS.items():
@@ -290,6 +385,13 @@ class Design:
             typed = SECONDS.findall(plain(json.dumps(text, ensure_ascii=False)))
             if typed:
                 self._bad(f"texts.{key} 에 시간을 숫자로 적었습니다({typed[0]}초). 화면 시계와 어긋나지 않게 {{draw_time}}초 로 적으세요.")
+        if self.slow:
+            names += [self.slow[k] for k in ("on", "off", "notice")]
+            if len(plain(self.description())) > TEXTS["description"]["max"]:
+                self._bad(f"방 설명 끝에 options.eud_slow.notice 를 붙이면 {TEXTS['description']['max']}자를 넘습니다. 둘 중 하나를 줄이세요.")
+            for key in ("on", "off"):
+                if len(plain(self.slow_says(key))) > 60:
+                    self._bad(f"options.eud_slow.{key} 가 깁니다. 60자 안으로 줄여 주세요.")
         whole = json.dumps([self.texts, names], ensure_ascii=False)
         bad = re.findall(r".{0,8}(?:을\(를\)|이\(가\)|은\(는\)|와\(과\)|\(으\)로).{0,4}", whole)
         if bad:

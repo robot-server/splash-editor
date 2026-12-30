@@ -10,6 +10,7 @@
     python3 recipe.py --design my.json --check          # 맵을 남기지 않고 설계, 지형, 난이도를 모두 잰다
     python3 recipe.py --design my.json out.scx          # 모두 통과해야 맵이 나온다
     python3 recipe.py --design my.json out.scx --draft  # 떨어져도 눈으로 볼 맵을 out-draft.scx 로 남긴다
+    python3 recipe.py --design my.json --options 조각.json out.scx  # 선택 항목만 적은 파일을 얹는다
     python3 recipe.py --design my.json out.scx --unlike 앞맵.json   # 앞서 만든 맵과 닮지 않았는지도 본다
 
 설계하는 순서와 기댈 자료는 NOTES.md 에 있다. examples/ 는 보고 배우는 것이지 기본값이 아니다.
@@ -32,11 +33,13 @@ import missions  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
 import terrain  # noqa: E402
+import tune  # noqa: E402
 from missions import SPEC, placed  # noqa: E402
 from scmap import CliError  # noqa: E402
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import fix_names     # noqa: E402
+import spawn_spots   # noqa: E402
 
 STATS = form.STATS
 # 바닥 표시. 이름은 종류마다 하나라 쓰임마다 다른 종류를 쓴다.
@@ -345,8 +348,9 @@ class Say:
         if mission:
             table.update({r: self.d["names"][u] for r, u in mission["units"].items()}, number=number)
             table.update({k: v for k, v in mission.items() if isinstance(v, int) and k != "limit"}, clock=f"{mission['limit'] // 60}:{mission['limit'] % 60:02d}")
-            table.update({k: self.fill(v, table, f"{mission['id']}.{k}") for k, v in mission["text"].items()})
-        return self.fill(self.d["text"][key], table, key)
+            table.update({k: self.fill(v, table, f"{mission['id']}.{k}") for k, v in {**mission["text"], **tune.words(self.d, mission)}.items()})
+        more = tune.option(self.d) if key == "objectives" else None
+        return self.fill(self.d["text"][key] + ("\n\n" + more["objectives"] if more else ""), table, key)
 
 
 def briefing(d: dict, say: Say) -> str:
@@ -492,7 +496,7 @@ def survey(d: dict) -> list[str]:
         return ground(os.path.join(tmp, "survey.scx"), d, locations(d))[1]
 
 
-def reread(cli, d: dict, stats: dict, where: dict, fixed: list) -> list[str]:
+def reread(cli, d: dict, stats: dict, where: dict, fixed: list, extra: str = "") -> list[str]:
     """저장한 맵을 다시 읽어 설계와 견준다. 모의가 본 수치와 게임이 볼 수치가 같아야 한다."""
     bad, keys = [], {"체력": "hp", "방패": "shields", "방어력": "armor", "생산 시간": "build_time", "미네랄": "minerals", "가스": "gas"}
     for unit in sorted(cast(d)):
@@ -508,6 +512,9 @@ def reread(cli, d: dict, stats: dict, where: dict, fixed: list) -> list[str]:
     bad += [f"미리 놓은 유닛이 다릅니다: {n} ({x:.0f}, {y:.0f}) P{o}" for n, x, y, o, _s in fixed if (n, int(x), int(y), o) not in placed_]
     seen = {n.strip(): tuple(map(int, box)) for *box, n in re.findall(r"\((\d+), (\d+)\) - \((\d+), (\d+)\)\s+\(.*?\)\s+(.+)", cli.run("location", "list", cli.path))}
     bad += [f"로케이션이 다릅니다: {n} {seen.get(n)}" for n, (x, y, a, b) in where.items() if seen.get(n) != tuple(int(v * 32) for v in (x, y, x + a, y + b))]
+    want, have = [row for rows in tune.memory(d, stats) for row in rows] + tune.read(rules.fill(extra, d)), tune.read(cli.trigger_text())
+    if sorted(want) != sorted(have):
+        bad.append(f"options: EUD 로 적을 칸은 {len(want)}개인데 맵에는 {len(have)}개이거나 값이 다릅니다")
     return bad
 
 
@@ -521,7 +528,10 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
     check_extra(more, where, w, h)
     if len(where) + len(more.get("locations", [])) > 254:
         raise Refused({"자리": [f"missions: 로케이션이 {len(where) + len(more.get('locations', []))}개입니다(254개까지). 섬이나 runs·eggs·gates 를 줄이세요"]})
-    logic = rules.Rules(d, say).build(extra_triggers)
+    clash = tune.judge(d, stats, rules.fill(extra_triggers, d), more)
+    if clash:
+        raise Refused({"선택 항목": clash})
+    logic = rules.Rules(d, say, [tune.write(rows) for rows in tune.memory(d, stats)]).build(extra_triggers)
     fixed = fixed_units(d)
     # 임시 폴더에서 만들고 다 된 것만 옮긴다. CLI 가 파일 이름으로 임시 자리를 잡아, 초안
     # 이름이 같으면 나란히 돌린 다른 실행과 부딪친다.
@@ -530,7 +540,7 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
         cli, faults = ground(draft, d, where)
         if faults and not draft_only:
             raise Refused({"지형": faults})
-        cli.set_map_name(("[쓰지 마세요] " if draft_only else "") + d["title"], d["description"].replace("\n", "\r\n"))
+        cli.set_map_name(("[쓰지 마세요] " if draft_only else "") + d["title"], "\n".join([d["description"], *([tune.option(d)["description"]] if tune.option(d) else [])]).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [7, 8], "terran", "zerg")
         cli.edit("player", "set", draft, "8", "--force", "3")
         for i, name in enumerate(d["text"]["forces"], 1):
@@ -575,9 +585,10 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
         fix_names.apply(draft)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         if not cli.roundtrip():
             raise CliError("다시 저장했더니 CHK 가 달라졌습니다")
-        wrong = reread(cli, d, stats, where, fixed)
+        wrong = reread(cli, d, stats, where, fixed, extra_triggers)
         if wrong:
             raise CliError("저장한 맵이 설계와 다릅니다:\n  - " + "\n  - ".join(wrong))
+        spawn_spots.nudge(draft)   # 벽 그림이 만들 때마다 달라 적이 나오는 자리가 걸릴 수 있다
         os.replace(draft, out)
     return faults
 
@@ -596,6 +607,7 @@ def fields() -> str:
     head = ["| 칸 | 꼴 | 쓸 수 있는 값 | 필요 | 뜻 |", "|---|---|---|---|---|"]
     out = ["**맨 바깥**", ""] + head + form.table(form.TOP)
     out += ["", "**섬 하나** (`missions` 의 한 줄). 좌표는 섬의 왼쪽 위가 (0, 0) 이다.", ""] + head + form.table(form.MISSION)
+    out += ["", "**선택 항목 `options.eud_islands.islands` 의 한 줄.** 무엇인지는 '선택 항목' 절에 있다.", ""] + head + form.table(form.TUNE)
     out += ["", "**과제마다 더 적는 칸.** `units` 의 역할은 표 첫 줄에 있다.", ""] + head
     for kind, spec in SPEC.items():
         out.append(f"| **{kind}** | | | | {spec['what']}. 역할: {', '.join(f'`{r}`' for r in spec['roles'])} |")
@@ -618,7 +630,7 @@ def units(kind: str) -> str:
     """그 과제의 역할마다 쓸 수 있는 유닛. 능력치는 설치본 값이라 stats 로 고칠 출발점이다."""
     if kind not in SPEC:
         raise ValueError(f"모르는 과제 {kind}. 쓸 수 있는 것: {', '.join(SPEC)}")
-    out = [f"{kind}: {SPEC[kind]['what']}", "    (속도 픽셀/프레임, 사거리 타일, 간격 프레임. 피해·사거리·속도는 바꿀 수 없다)"]
+    out = [f"{kind}: {SPEC[kind]['what']}", "    (속도 픽셀/프레임, 사거리 타일, 간격 프레임. 피해·속도는 바꿀 수 없다. 사거리와 간격은 선택 항목 eud_islands 로만 바꾼다)"]
     for role, (want, what) in SPEC[kind]["roles"].items():
         out.append(f"  {role}: {what}")
         for name, row in unit_stats().items():
@@ -649,6 +661,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일(JSON). 꼭 있어야 한다")
+    ap.add_argument("--options", metavar="조각.json", help="선택 항목(options)만 적은 파일. 설계에 얹는다")
     ap.add_argument("--fields", action="store_true", help="설계 파일의 칸을 모두 보여 준다")
     ap.add_argument("--kinds", action="store_true", help="과제 종류마다 정할 것과 폭을 보여 준다")
     ap.add_argument("--tilesets", action="store_true", help="타일셋마다 쓸 수 있는 바닥을 보여 준다")
@@ -657,7 +670,7 @@ def main(argv=None) -> int:
     ap.add_argument("--draft", action="store_true", help="떨어져도 눈으로 볼 맵을 <이름>-draft.scx 로 남긴다")
     ap.add_argument("--unit", action="append", default=[], metavar="섬.역할=유닛", help="설계의 유닛 하나를 바꿔 본다")
     ap.add_argument("--unlike", action="append", default=[], metavar="설계.json", help="앞서 만든 설계. 이것과도 닮지 않았는지 본다")
-    ap.add_argument("--games", type=int, default=12, help="난이도를 셀 때 섬마다 되풀이할 수")
+    ap.add_argument("--games", type=int, help="난이도를 셀 때 섬마다 되풀이할 수. 안 적으면 12, eud_islands 를 켰으면 24")
     ap.add_argument("--extra-triggers", help="레시피 트리거 뒤에 붙일 트리거 글")
     ap.add_argument("--extra-objects", help="더 놓을 로케이션·유닛 (JSON)")
     args = ap.parse_args(argv)
@@ -679,6 +692,11 @@ def main(argv=None) -> int:
 def make(args) -> None:
     import balance
     d, stats = load(args.design), unit_stats()
+    if args.options:
+        piece = load(args.options)
+        if set(piece) != {"options"} or "options" in d:
+            raise ValueError("--options 파일에는 options 만 적고, 설계에는 options 가 없어야 합니다")
+        d.update(piece)
     faults = form.check(d)
     if faults:
         raise Refused({"형식": faults})
@@ -692,7 +710,9 @@ def make(args) -> None:
     for gone in before - cast(d):            # 바꿔서 맵에 안 나오게 된 유닛의 능력치와 이름도 함께 뺀다
         d["stats"].pop(gone, None)
         d["names"].pop(gone, None)
-    groups = {"구성": shape(d, stats), "닮음": []}
+    groups = {"구성": shape(d, stats), "선택 항목": [], "닮음": []}
+    if not groups["구성"]:                   # 유닛과 섬이 맞아야 무기를 견줄 수 있다
+        groups["선택 항목"] = tune.judge(d, stats)
     examples = os.path.join(HERE, "examples")
     for path in [os.path.join(examples, f) for f in sorted(os.listdir(examples)) if f.endswith(".json")] + args.unlike:
         other = load(path)                   # 얹는 자리를 적은 JSON 은 설계가 아니다. 예시를 그대로 만들 때는 저와 견주지 않는다
@@ -701,11 +721,11 @@ def make(args) -> None:
     # 한 가지가 틀려도 나머지를 함께 잰다. 구성이 틀려 잴 수 없는 것만 건너뛴다.
     try:
         rules.Rules(d, Say(d)).build()
-        table = balance.measure(d, stats, args.games)
+        table = balance.measure(d, stats, args.games or (24 if tune.option(d) else 12))
         print(balance.report(d, table), flush=True)
         groups["난이도"] = balance.judge(d, table)
     except (KeyError, TypeError, IndexError, ZeroDivisionError, StopIteration, ValueError) as e:
-        if not groups["구성"]:
+        if not groups["구성"] and not groups["선택 항목"]:
             raise
         groups["난이도"] = [f"구성이 틀려 재지 못했습니다({e})"]
     try:
@@ -730,6 +750,8 @@ def make(args) -> None:
         print("모두 통과했습니다")
         return
     build(args.out, d, stats, extra, more)
+    if tune.option(d):
+        print(tune.notice(d, stats))
     print(f"만들었습니다: {args.out}")
 
 

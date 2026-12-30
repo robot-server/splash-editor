@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 if os.path.join(ROOT, "tools", "mapgen") not in sys.path:
     sys.path.insert(0, os.path.join(ROOT, "tools", "mapgen"))
+import options as O   # noqa: E402
 import scmap     # noqa: E402
 from scmap import CliError  # noqa: E402
 
@@ -39,7 +40,7 @@ POWERED = {"Protoss Photon Cannon", "Protoss Gateway", "Protoss Forge", "Protoss
            "Protoss Templar Archives", "Protoss Stargate", "Protoss Observatory"}
 
 TOP = {"concept", "worries", "players", "size", "terrain", "ship", "growth", "classes", "foes", "buildings",
-       "bases", "raid", "crowd", "disk", "disks", "text"}
+       "bases", "raid", "crowd", "disk", "disks", "text"}      # options 는 켤 때만 적는다(options.py)
 INNER = {"ship": {"unit", "at", "radius", "start", "evolve", "upgrade", "store", "flying", "from", "chooser",
                   "choose_seconds", "guards", "posts"},
          "growth": {"point_every", "points", "evolve", "attack", "armor"},
@@ -137,7 +138,8 @@ def fighters(design: dict) -> list[tuple[str, dict]]:
     out = [(f"classes {c['id']} {k}단계", s) for c in design["classes"] for k, s in enumerate(c["stages"], 1)]
     out += [(f"foes {key}", s) for key, s in design["foes"].items()]
     out += [(f"buildings {name}", {"unit": name, **s}) for name, s in design["buildings"].items()]
-    return out + [(f"guards {g['unit']}", g) for g in design["ship"]["guards"]]
+    out += [(f"guards {g['unit']}", g) for g in design["ship"]["guards"]]
+    return out + [(where, s) for where, s, _ in O.followers(design)]
 
 
 def upgrades_of(stats: dict, cls: dict) -> tuple[int | None, int]:
@@ -157,7 +159,7 @@ def labs_of(stats: dict, cls: dict) -> list[str]:
 def shape(design: dict) -> list[str]:
     """빠진 칸과 이 놀이에 없는 규칙."""
     bad = [f"{key} 가 없습니다" for key in sorted(TOP - set(design))]
-    more = sorted(set(design) - TOP)
+    more = sorted(set(design) - TOP - {"options"})
     for name, allow in INNER.items():
         rows = design.get(name)
         for row in rows if isinstance(rows, list) else [rows] if rows else []:
@@ -177,7 +179,7 @@ def shape(design: dict) -> list[str]:
     bad += [f"text.names.{k} 가 비었습니다" for k in ("ship", "chooser", "lab", "disk") if not text.get("names", {}).get(k)]
     if re.search(r"을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로", json.dumps(text, ensure_ascii=False)):
         bad.append("글에 을(를) 같은 조사가 있습니다. {이름|을} 로 적으면 받침을 보고 고릅니다")
-    return bad
+    return bad + (O.shape(design) if not bad else [])
 
 
 FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25)}       # 폭발형·진동형이 작은·중간·큰 유닛에 들어가는 몫
@@ -268,6 +270,7 @@ def parts(design: dict, stats: dict) -> list[str]:
         return bad
     # 배·강화 건물처럼 원래 값을 쓰는 것이 겹치면 그 값이 설계 값을 덮어쓴다
     ship, plain = design["ship"], {}
+    shown = {g["unit"]: f"options {g['id']}" for g in O.items(design)}
     for key in ("unit", "flying", "chooser"):
         plain[ship[key]] = f"ship.{key}"
     plain[design["disk"]["unit"]] = "disk.unit"
@@ -279,6 +282,11 @@ def parts(design: dict, stats: dict) -> list[str]:
             continue
         for lab in labs:
             plain[lab] = f"classes {c['id']} 의 강화 건물"
+    if len(shown) < len(O.items(design)):
+        bad.append("options.supplies: 두 소모품이 같은 유닛입니다. 생김새도 이름도 같아 가려 쓸 수 없습니다")
+    for name, where in shown.items():
+        if name in seen or name in plain:
+            bad.append(f"{where} 과 {seen.get(name) or plain[name]} 이 같은 유닛({name})입니다. 이름을 따로 정할 수 없습니다")
     for name, where in plain.items():
         if name not in stats:
             bad.append(f"{where}: {name} 은 없는 유닛입니다")
@@ -344,7 +352,7 @@ def parts(design: dict, stats: dict) -> list[str]:
         bad.append("ship.choose_seconds 는 15~90초입니다. 길면 다 고른 사람이 기다립니다")
     if "posts" in design["ship"] and design["ship"]["posts"]["unit"] not in {x["unit"] for x in design["ship"]["guards"]}:
         bad.append("ship.posts.unit 은 guards 에 있는 건물이어야 합니다")
-    return bad
+    return bad + O.clash(design, stats, known)
 
 
 def check(design: dict, stats: dict) -> None:

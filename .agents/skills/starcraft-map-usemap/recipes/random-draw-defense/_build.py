@@ -6,6 +6,7 @@ import os
 import re
 import struct
 
+import _options
 import _terrain
 import scmap  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
 from _design import (BURROW, BUTTONS, CliError, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
@@ -48,7 +49,7 @@ def load_extra(d, triggers_path, objects_path):
                 raise CliError(f"추가 트리거는 Trigger( 로 시작해야 합니다: {t[:40]!r}")
             for p in d.humans if "@P@" in t else (0,):
                 trigs.append(fill_roles(d, t.replace("@P@", str(p))))
-    names = {loc(p, k) for p in d.humans for k in d.zone_boxes() if LOCATED(k)} | set(d.common_boxes())
+    names = {loc(p, k) for p in d.humans for k in [*filter(LOCATED, d.zone_boxes()), *(["lift"] if _options.lifts(d) else [])]} | set(d.common_boxes())
     locations = []
     for x in objects["locations"]:
         # zone_box 는 구역 좌표라 사람마다 하나씩, box 는 맵 좌표라 하나만 생긴다.
@@ -70,7 +71,7 @@ def load_extra(d, triggers_path, objects_path):
         else:
             units.append(x)
     objects["units"] = units
-    used = {u for _, u, *_ in unit_settings(d)}
+    used = {u for _, u, *_ in unit_settings(d)} | set(_options.houses(d))
     for x in objects["unit_settings"]:
         x["unit"] = unit_name(d, fill_roles(d, x["unit"]))
         if x["unit"] in used:
@@ -119,6 +120,11 @@ def finish(d, cli, extra_trigs, objects):
         put(d.button("house"), at["house"], p)
         for i, unit in enumerate(d.button_needs()):
             put(unit, at[f"need{i}"], p)
+        for unit in _options.houses(d):
+            put(unit, at[f"up {unit}"], p)
+            if unit in _options.lifts(d):
+                x, y = at[f"up {unit}"]
+                area(loc(p, "lift"), [x - .5, y - .5, x + .5, y + .5])
         # 뽑기 방의 조종 유닛. 이것은 쓰이지 않고 늘 그 방에 남아 비콘을 밟는다.
         x, y = mid(common["desk"])
         put(d.commander, (x + (p - (d.players + 1) / 2) * 1.2, y), p)
@@ -156,6 +162,15 @@ def finish(d, cli, extra_trigs, objects):
                  "--minerals", "0", "--gas", "0", "--name", d.name(f"btn_{k}"))
     for kind, unit in d.pads.items():
         cli.edit("unitdef", "set", path, unit, "--name", d.name(f"pad_{kind}"))
+    for unit, x in _options.houses(d).items():
+        st = d.stats[unit]
+        cli.edit("unitdef", "set", path, unit, "--default", "off", "--hp", str(st["hp"]), "--shields", str(st["shields"]),
+                 "--armor", str(st["armor"]), "--build-time", str(st["build_time"]), "--minerals", str(st["minerals"]),
+                 "--gas", str(st["gas"]), "--name", d.fill(x["name"]))
+    for n, x in _options.upgrades(d).items():
+        cli.edit("upgrade", "set", path, str(n), "--default-costs", "off", *map(str, (
+            "--minerals", upgrade_costs(x)[0], "--mineral-factor", x["step"], "--gas", 0, "--gas-factor", 0,
+            "--time", upgrade_costs(x)[4], "--time-factor", 0)))
     for i, m in enumerate(d.modes, 1):
         cli.edit("preset", "set", path, str(i), "--hp", str(m["hp"]))
     # 얹은 것. 상자와 자리는 타일 단위다.
@@ -174,8 +189,24 @@ def finish(d, cli, extra_trigs, objects):
     cli.apply_briefing(scmap.briefing_text([d.fill(s) for s in d.text["briefing"]], d.fill(d.text["objectives"][0]),
                                            portraits=[(d.commander, 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
-    patch_chk(cli, {w["weapon"]: w["damage"] for w in map(d.weapon, d.defenders)}, d.open_techs(), d.players,
-              [d.stats[d.button(k)]["id"] for k in BUTTONS])
+    patch_chk(cli, {d.weapon(r)["weapon"]: saved_damage(d, r) for r in d.defenders}, d.open_techs(), d.players,
+              [d.stats[d.button(k)]["id"] for k in BUTTONS], tops(d))
+
+
+def upgrade_costs(x):
+    """UPGx 에 적을 여섯 값: 미네랄, 미네랄 증가, 가스, 가스 증가, 시간, 시간 증가. 값은 지금 단계만큼 늘어난다."""
+    return x["cost"] - _options.START * x["step"], x["step"], 0, 0, x["time"] * _options.FRAMES, 0
+
+
+def tops(d):
+    """여는 업그레이드 번호 → 가장 높은 단계."""
+    return {n: _options.START + x["levels"] for n, x in _options.upgrades(d).items()}
+
+
+def saved_damage(d, role):
+    """맵에 적을 (한 발 피해, 강화 한 번에 느는 피해). 안 여는 계열은 느는 피해를 건드리지 않는다."""
+    more = _options.bonus(d, role)
+    return d.weapon(role)["damage"] - _options.START * more, more or None
 
 
 def sections(cli):
@@ -214,10 +245,20 @@ def differs(d, cli, extra_trigs=()):
         same(where, x["unit"], "armor", x.get("armor", 0), unix[1596 + u])
     for role in d.defenders:
         w, where = d.weapon(role), f"roles.defenders 의 {role}"
-        same(where, w["name"], "한 발 피해", w["damage"], struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0])
+        now, more = (struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2 + 260 * i)[0] for i in (0, 1))
+        plus = _options.bonus(d, role)
+        same(where, w["name"], "한 발 피해", w["damage"], now + _options.START * plus)
+        if plus:
+            same(where, w["name"], "강화 한 번에 느는 피해", plus, more)
         if d.stims(role):
             u = d.stats[w["name"]]["id"]
             same(where, w["name"], "스팀팩 체력", STIM_COST * (d.stims(role) + 1), struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256)
+    if _options.upgrades(d):
+        got = sections(cli)
+        for n, x in _options.upgrades(d).items():
+            costs = tuple(struct.unpack_from("<H", got["UPGx"], 62 + 122 * i + n * 2)[0] for i in range(6))
+            same("options.upgrades.lines", x["line"], "값과 시간", (0, *upgrade_costs(x)), (got["UPGx"][n], *costs))
+        same("options.upgrades.lines", "여는 업그레이드", "단계", True, got["PUPx"] == locked("PUPx", humans=d.players, ups=tops(d)))
     # 라운드의 적과 수, 돈, 시간, 조합식은 모두 트리거에 있다.
     def tidy(text):
         text = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", lambda m: f"\\x{ord(m.group()):02X}", text)
@@ -255,7 +296,7 @@ def unit_settings(d):
     return list(rows.values())
 
 
-# 업그레이드는 하나도 쓰지 않는다. 유닛은 트리거가 만들고, 생산은 버튼 네 개만 연다. 기술은 막아 놓고
+# 업그레이드는 선택 항목으로 켠 것만 사람 칸에서 연다. 유닛은 트리거가 만들고, 생산은 버튼 네 개만 연다. 기술은 막아 놓고
 # open_techs 만 사람 칸에서 연다.
 # 구역마다 (0 으로 비울 앞 바이트 수, 전체 크기). 뒤에 남는 것은 "기본값을 따른다" 표시라
 # 1 로 채운다. 플레이어 칸과 맵 기본값 칸이 모두 0 이라 어느 쪽을 봐도 막혀 있다.
@@ -267,9 +308,10 @@ LOCKED = {
     "PTEx": (44 * 26, 44 * 38),
 }
 TECHS = {"PTEC": 24, "PTEx": 44}
+UPGRADES = {"UPGR": 46, "PUPx": 61}
 
 
-def locked(tag, techs=(), humans=0, makes=()) -> bytes:
+def locked(tag, techs=(), humans=0, makes=(), ups=()) -> bytes:
     """막아 놓은 구역 하나. techs 는 사람에게만 쓸 수 있고 연구도 끝난 것으로 적는다.
 
     영웅은 쓸 수 있게만 열어도 되지만, 그러면 같은 기술의 보통 유닛에 회색 버튼이 남는다.
@@ -282,13 +324,19 @@ def locked(tag, techs=(), humans=0, makes=()) -> bytes:
             if t < n:
                 out[p * n + t] = out[(12 + p) * n + t] = 1      # 쓸 수 있음, 연구 끝남
                 out[off + p * n + t] = 0                        # 기본값을 따르지 않음
+    n = UPGRADES.get(tag, 0)
+    for u in ups:
+        for p in range(humans):
+            if u < n:
+                out[p * n + u], out[(12 + p) * n + u] = ups[u], _options.START     # 가장 높은 단계, 시작 단계
+                out[off + p * n + u] = 0
     for unit in makes if tag == "PUNI" else ():
         for p in range(humans):
             out[p * 228 + unit], out[off + p * 228 + unit] = 1, 0
     return bytes(out)
 
 
-def patch_chk(cli, damage: dict[int, int], techs, humans, makes=()):
+def patch_chk(cli, damage: dict[int, tuple], techs, humans, makes=(), ups=()):
     """CLI 에 명령이 없거나 일부만 고치는 칸을 CHK 바이트로 고친다.
 
     무기 피해(UNIx·UNIS)는 정하는 명령이 없고, `tech set` 은 플레이어 칸만 고쳐 맵 기본값에
@@ -305,13 +353,15 @@ def patch_chk(cli, damage: dict[int, int], techs, humans, makes=()):
             tag = tag.decode("latin1")
             if tag in UNIX_WEAPONS:
                 base = pos + 8 + 228 * 16          # 기본값·체력·방패·방어·값·이름 칸 다음
-                for w, dmg in damage.items():
+                for w, (dmg, more) in damage.items():
                     if w < UNIX_WEAPONS[tag]:
                         struct.pack_into("<H", raw, base + w * 2, dmg)
+                        if more is not None:
+                            struct.pack_into("<H", raw, base + (UNIX_WEAPONS[tag] + w) * 2, more)
             if tag in LOCKED:
                 if size != LOCKED[tag][1]:
                     raise CliError(f"{tag} 크기가 {size} 입니다 ({LOCKED[tag][1]} 이어야 합니다)")
-                raw[pos + 8:pos + 8 + size] = locked(tag, techs, humans, makes)
+                raw[pos + 8:pos + 8 + size] = locked(tag, techs, humans, makes, ups)
             seen.add(tag)
             pos += 8 + size
         if not {"UNIx", "PUNI", "PUPx", "PTEx"} <= seen:

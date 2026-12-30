@@ -20,6 +20,7 @@ from simulate import Game, Ground                           # noqa: E402
 HERE = os.path.dirname(os.path.realpath(__file__))
 EXAMPLES = {n: os.path.join(HERE, "examples", n) for n in ("dusk-camp", "oasis-crossroad")}
 STATS = recipe.unit_table()
+SLOW = read_json(os.path.join(HERE, "examples", "eud-slow.json"))["options"]       # 켠 예. dusk-camp 에 얹는다
 MARK = "※"
 quiet = lambda *_a: None                                    # noqa: E731
 
@@ -375,6 +376,199 @@ class Files(Fixture):
         self.assertFalse(words[0] & words[1])
         self.assertNotEqual(a["map"], b["map"])
         self.assertFalse(set(map(tuple, a["places"]["gates"])) & set(map(tuple, b["places"]["gates"])))
+
+
+class Slow(Fixture):
+    """선택 항목 eud_slow: 적의 공격을 느리게 하는 마법."""
+
+    def on(self, change=None, data=None, **more):
+        options = copy.deepcopy(SLOW)
+        (change or (lambda o: None))(options["eud_slow"])
+        return design(data, options=options, **more)
+
+    def fight(self, heads=2, **more):
+        """켠 설계로 첫 싸움이 시작된 판. 저절로 끝나지 않게 양쪽을 튼튼하게 한다."""
+        g = Game(self.on(), self.ground(), heads, "none", **more)
+        while not g.units[8]:
+            g.step()
+        for u in [u for p in (*g.seats, 8) for u in g.units[p]]:
+            u.hp = u.max_hp = 1e6
+        return g
+
+    def cast(self, g, me):
+        g.deaths[me, g.trig.slot("now")] = g.d.spells.index(g.d.slow) + 1
+        g.deaths[me, g.trig.slot("cast")] = 1
+        g.step()
+
+    def normal(self, g):
+        return g.memory == {gun: now for gun, (now, _late) in g.d.slow_guns().items()} and not g.pace
+
+    def slowed(self, g):
+        return g.memory == {gun: late for gun, (_now, late) in g.d.slow_guns().items()}
+
+    def test_off(self):
+        """켜지 않으면 트리거도 방 설명도 그대로고 EUD 가 없다."""
+        data = source()
+        data["options"] = {}
+        for name in EXAMPLES:
+            self.assertNotIn("Memory", recipe.Triggers(design(name=name)).text())
+        self.assertEqual(recipe.Triggers(design(data)).text(), recipe.Triggers(design()).text())
+        self.assertEqual(design(data).description(), design().fill(source()["texts"]["description"]))
+        self.assertEqual(design().slow_guns(), {})
+
+    def test_bad_values(self):
+        for change, word in ((dict(times=9), "times"), (dict(times=1), "times"), (dict(last=0), "last"), (dict(last="6"), "last"), (dict(weight=1.5), "weight"),
+                             (dict(sign="Terran Marine"), "sign"), (dict(sign="없는 유닛"), "sign"), (dict(notice="재미있는 맵"), "notice"),
+                             (dict(on=" "), "on"), (dict(off="6초가 지났습니다"), "off"), (dict(instead="nothing"), "instead"), (dict(speed=3), "speed"),
+                             (dict(sign="Zerg Queen", instead="gust"), "tame"), (dict(id="meteor"), "겹치지 않는")):
+            with self.assertRaises(RecipeError, msg=change) as e:
+                self.on(lambda o, c=change: o.update(c))
+            self.assertIn(word, str(e.exception))
+        with self.assertRaises(RecipeError) as e:
+            self.on(lambda o: o.pop("off"))
+        self.assertIn("off", str(e.exception))
+        with self.assertRaises(RecipeError) as e:
+            design(options={"eud_fast": {}})
+        self.assertIn("eud_fast", str(e.exception))
+        self.refused(lambda d: d["spells"][0].update(slow=2), "options.eud_slow")
+
+    def test_shared_weapon(self):
+        """적과 우리 편이 같은 무기를 쓰면 함께 느려지므로 거절한다. 데려온 적도 마찬가지다."""
+        with self.assertRaises(RecipeError) as e:
+            self.on(lambda o: o.pop("instead"))
+        self.assertIn("tame", str(e.exception))
+        foe = next(r["unit"] for r in source()["foes"].values() if r["class"] == "small")
+        stats = copy.deepcopy(STATS)
+        marine = next(s for s in stats.values() if s["name"] == "Terran Marine")
+        marine["ground_weapon"] = next(s for s in stats.values() if s["name"] == foe)["ground_weapon"]
+        with self.assertRaises(RecipeError) as e:
+            Design(source(), stats, folder=EXAMPLES["dusk-camp"], options=SLOW)
+        self.assertIn("Terran Marine", str(e.exception))
+        self.assertIn("무기가 같아서 함께", str(e.exception))
+        next(s for s in stats.values() if s["name"] == foe)["ground_cooldown"] = 200
+        with self.assertRaises(RecipeError) as e:
+            Design(source(), stats, folder=EXAMPLES["dusk-camp"], options=SLOW)
+        self.assertIn("5~250", str(e.exception))
+
+    def test_only_its_own_byte(self):
+        """네 바이트에 든 무기 넷 가운데 제 칸만 바뀐다."""
+        for gun in range(36, 40):
+            word, value, mask = re.fullmatch(r"Set Memory Masked\((\d+), Set To, (\d+), 0x([0-9A-F]+)\)", recipe.Triggers.cooldown(gun, 250)).groups()
+            table = bytearray(range(100, 230))
+            old = struct.unpack_from("<I", table, (int(word) - 209685) * 4)[0]
+            struct.pack_into("<I", table, (int(word) - 209685) * 4, old & ~int(mask, 16) | int(value) & int(mask, 16))
+            self.assertEqual({i: v for i, v in enumerate(table) if v != 100 + i}, {gun: 250})
+
+    def test_overlap(self):
+        """둘이 겹쳐 쓰면 더 느려지지 않고 이어지며, 나중 것이 끝나면 원래 값이다."""
+        g, last = self.fight(), SLOW["eud_slow"]["last"]
+        self.assertTrue(self.normal(g))
+        self.cast(g, 1)
+        self.assertTrue(self.slowed(g))
+        began = g.time
+        while g.time < began + last / 2:
+            g.step()
+        self.cast(g, 2)
+        second = g.time
+        self.cast(g, 1)                          # 도는 중에 같은 사람이 또 쓴다
+        while g.time < second + last - .5:
+            self.assertTrue(self.slowed(g))
+            g.step()
+        while g.time < second + last + 1.5:
+            g.step()
+        self.assertTrue(self.normal(g))
+        for me in (1, 2):                        # 느려짐과 풀림이 한 번씩만 나온다
+            for key in ("on", "off"):
+                self.assertEqual(sum(g.d.slow_says(key) == x for _t, m, x in g.said if m == me), 1)
+        self.assertFalse([u for u in g.units[7] if u.kind == g.d.slow["sign"] and g.box["field"][1] <= u.y])
+
+    def test_caster_leaves(self):
+        """쓴 사람이 바로 나가 시계가 멈춰도 원래 값으로 돌아온다."""
+        g = self.fight()
+        self.cast(g, 2)
+        self.assertTrue(self.slowed(g))
+        g.leave = {2: g.time}
+        for _ in range(14):
+            g.step()
+        self.assertGreater(g.value(2, "t_fog"), 1)
+        self.assertTrue(self.normal(g))
+
+    def test_round_changes(self):
+        """느려진 채로 라운드가 끝나면 다음 라운드를 뽑을 때는 원래 값이다. 풀렸다는 글은 나오지 않는다."""
+        g = self.fight()
+        g.deaths[8, g.trig.slot("left")] = 0
+        self.cast(g, 1)
+        g.remove(list(g.units[8]))
+        was = g.value(8, "round")
+        while g.value(8, "round") == was:
+            g.step()
+        self.assertTrue(self.normal(g))
+        for _ in range(8):
+            g.step()
+        self.assertFalse([x for _t, _me, x in g.said if x == g.d.slow_says("off")])
+
+    def test_game_ends(self):
+        """이기거나 질 때 느린 값이 남지 않는다. 다음 판이나 다른 맵까지 따라가면 안 된다."""
+        for word in ("Victory", "Defeat"):
+            g = self.fight()
+            self.cast(g, 1)
+            self.assertTrue(self.slowed(g))
+            if word == "Victory":
+                g.deaths[8, g.trig.slot("round")], g.deaths[8, g.trig.slot("left")] = len(g.d.rounds), 0
+                g.remove(list(g.units[8]))
+            else:
+                g.remove([u for p in (1, 2) for u in g.units[p] if u.spec["men"]])
+            while not g.result:
+                g.step()
+            self.assertEqual(set(g.result.values()), {word})
+            self.assertTrue(self.normal(g))
+
+    def test_it_helps(self):
+        """같은 싸움에서 쓰면 덜 맞는다. 겹치지 않는 우리 편의 공격은 그대로다."""
+        lost, dealt = [], []
+        for use in (False, True):
+            g = self.fight(1)
+            while not any(u.hp < u.max_hp for u in g.units[1]):
+                g.step()
+            if use:
+                self.cast(g, 1)
+            else:
+                g.step()
+            before = [sum(u.hp for u in g.units[p]) for p in (1, 8)]
+            for _ in range(20):
+                g.step()
+            lost.append(before[0] - sum(u.hp for u in g.units[1]))
+            dealt.append(before[1] - sum(u.hp for u in g.units[8]))
+        self.assertLess(lost[1], lost[0] * .75)
+        self.assertGreater(lost[1], 0)
+        self.assertAlmostEqual(dealt[0], dealt[1], delta=dealt[0] * .2)
+
+    def test_map(self):
+        """켠 맵: 적 무기마다 두 줄(느린 값, 원래 값)만 들어가고 eud check 를 통과한다. 방 설명에 EUD 를 쓴다고 나온다."""
+        d, said = self.on(), []
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "a.scx")
+            recipe.build(d, out, check=False, tell=said.append)
+            cli = scmap.Cli(out)
+            triggers, listed, checked = cli.trigger_text(), cli.run("eud", "list", out), cli.run("eud", "check", out)
+            texts, _table = strings(out)
+            plain = os.path.join(tmp, "b.scx")
+            recipe.build(design(), plain, check=False, tell=quiet)
+            self.assertIn("없습니다", cli.run("eud", "list", plain))
+        self.assertTrue(any("EUD" in s for s in said))
+        self.assertEqual(listed.count("SetMemoryMasked("), 2 * len(d.slow_guns()))
+        self.assertEqual(listed.count("weapons.dat · cooldown"), 2 * len(d.slow_guns()))
+        self.assertRegex(checked, r"안 되는 자리\s*: 0")
+        self.assertRegex(checked, r"표에 없어 모르는 자리\s*: 0")
+        self.assertTrue(any(t.endswith(SLOW["eud_slow"]["notice"]) and len(t) > 30 for t in texts))
+        for t in ("on", "off"):
+            self.assertTrue(any(d.slow_says(t)[4:] in x for x in texts))
+        recipe.read_slow(d, triggers)
+        for wrong in (triggers.replace("Set Memory Masked(", "Always(", 1), re.sub(r"(Memory Masked\(\d+, Set To, )\d+", r"\g<1>1", triggers, count=1)):
+            with self.assertRaises(RecipeError):
+                recipe.read_slow(d, wrong)
+        with self.assertRaises(RecipeError):
+            recipe.read_slow(design(), triggers)
 
 
 if __name__ == "__main__":

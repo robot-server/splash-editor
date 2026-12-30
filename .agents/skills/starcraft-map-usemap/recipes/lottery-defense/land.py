@@ -18,6 +18,7 @@ import random
 import tempfile
 
 import design
+import options
 from design import CliError, scmap
 
 RIM = 7                              # 지형이 바뀌는 곳에서 이만큼 안쪽까지만 바탕을 다시 칠한다
@@ -186,8 +187,12 @@ class Land:
 
 
 def survey(c) -> Land:
-    """지형을 만들어 잰다. 같은 지형이면 앞서 잰 것을 다시 쓴다."""
-    key = hashlib.sha256(json.dumps([c.map, 4], sort_keys=True).encode()).hexdigest()[:20]
+    """지형을 만들어 잰다. 같은 지형이면 앞서 잰 것을 다시 쓴다.
+
+    CLI 는 절벽 변종을 뽑기로 골라 같은 설계도 걷는 칸이 조금씩 다르다. 그래서 씨앗(SPLASH_SEED)이 다르면 다시 잰다.
+    씨앗이 없으면 만드는 맵과 여기서 잰 지형이 다를 수 있으니, 다 만든 맵은 recipe.make 가 한 번 더 잰다.
+    """
+    key = hashlib.sha256(json.dumps([c.map, 4, *filter(None, [os.environ.get("SPLASH_SEED")])], sort_keys=True).encode()).hexdigest()[:20]
     cache = os.path.join(tempfile.gettempdir(), f"lottery-defense-land-{key}.json")
     if os.path.exists(cache):
         with open(cache, encoding="utf-8") as f:
@@ -290,6 +295,7 @@ def problems(c, land):
         for o in c.tickets:
             if o["id"] < t["id"] and abs(o["at"][0] - t["at"][0]) < 5 and abs(o["at"][1] - t["at"][1]) < 4:
                 yield f"복권 {o['id']}, {t['id']}: 비콘이 붙어 있어 엉뚱한 것을 삽니다 (가로 5칸이나 세로 4칸 이상)"
+    yield from options.ground(c, land, arena, shop)
     room, floor = land.size[arena], land.size[shop]
     if room < 40 * n:
         yield f"지형: 유닛 자리가 {room:.0f}칸입니다. {n}명이면 {40 * n}칸은 있어야 후반 유닛이 다 섭니다"

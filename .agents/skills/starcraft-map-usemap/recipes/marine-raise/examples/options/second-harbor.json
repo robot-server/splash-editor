@@ -1,0 +1,14 @@
+{
+ "_설명": "선택 항목 예: frozen-harbor 에 얹는 조각. 질럿을 상대할 파이어뱃을 함께 뽑는다. recipe.py --design 설계 --options 이파일 로 쓴다.",
+ "options": {
+  "second": {
+   "unit": "파이어뱃", "name": "파이어뱃",
+   "role": "적 여럿을 한꺼번에 때립니다. 몰려오는 적에게 좋고 큰 적과 건물에는 약합니다",
+   "price": 2000, "hp": 1000, "hit": 75, "bonus": 9, "seconds": 12,
+   "elite": {"name": "구이 몬태그", "price": 4000, "hp": 4.5, "hit": 3, "armor": 2},
+   "texts": {
+    "guide": "${second}: ${hero} 옆 버튼으로 뽑습니다. 미네랄 ${second_price}. 인구는 같이 씁니다.\n${second_role}.\n${second} 1기 + 미네랄 ${second_elite_price} = ${second_elite}.\n${elite_pad} 비콘에는 한 종류만 올려야 됩니다.",
+    "tip": {"seconds": 270, "text": "${second}도 뽑을 수 있습니다. 1기에 미네랄 ${second_price}.\n${second_role}."},
+    "made": "\\x03${second_elite} 합류!",
+    "both": "\\x06두 종류가 섞여 있어 안 됩니다.\\x02 한 종류만 비콘에 남기세요."}}}
+}

@@ -211,6 +211,9 @@ def forms(design: dict) -> dict[str, dict]:
         steps = line["stages"] + ([line["fuse"]] if line.get("fuse") else [])
         for s, form in enumerate(steps):
             out[form["id"]] = {**form, "line": k, "stage": s, "fused": s == len(line["stages"])}
+    for row in design.get("options", {}).get("eud_forms", {}).get("forms", []):      # 선택 항목이 정한 속도와 사거리
+        if row["id"] in out:
+            out[row["id"]] |= {key: row[key] for key in ("speed", "range") if key in row}
     return out
 
 
@@ -270,7 +273,7 @@ def check_theme(design: dict) -> None:
     for key in lost:
         bad.add("글", f"theme.{key}", "빈 글입니다. NOTES.md 의 '글 칸' 표를 보고 쓰세요")
     known = {*text_values(design), "zones", "zone", "line", "name", "food", "seat", "needs", "count"}
-    for key, text in every_text(theme, "theme"):
+    for key, text in every_text(theme, "theme") + every_text(design.get("options", {}), "options"):
         for word, mark in re.findall(r"\{([^{}|]*)\|?([^{}]*)\}", text):
             if word not in known or mark not in ("", *"이가을를은는과와로"):
                 bad.add("글", key, f"모르는 칸이 있습니다: {{{word}{'|' + mark if mark else ''}}}. "
@@ -283,6 +286,8 @@ def check_theme(design: dict) -> None:
 def every_text(value, path: str) -> list[tuple[str, str]]:
     if isinstance(value, str):
         return [(path, value)]
+    if not isinstance(value, (dict, list)):
+        return []
     inner = value.items() if isinstance(value, dict) else enumerate(value)
     return [t for k, v in inner for t in every_text(v, f"{path}.{k}" if isinstance(value, dict) else f"{path}[{k}]")]
 
@@ -290,7 +295,9 @@ def every_text(value, path: str) -> list[tuple[str, str]]:
 def check_design(design: dict, stats: dict) -> None:
     """설계가 이 놀이의 규칙을 지키는지 본다. 고칠 칸과 까닭을 모두 모아 알려 주고 멈춘다."""
     spec.check_format(design)
-    spec.gather(lambda: check_rules(design), lambda: check_units(design, stats), lambda: check_theme(design))
+    import moves
+    spec.gather(lambda: check_rules(design), lambda: check_units(design, stats), lambda: check_theme(design),
+                lambda: moves.check(design, stats))
 
 
 def check_rules(design: dict) -> None:
@@ -463,6 +470,7 @@ def text_values(design: dict) -> dict:
 
 
 def triggers(design: dict, stats: dict, slots: Slots) -> str:
+    import moves
     theme, names, known = design["theme"], design["theme"]["names"], forms(design)
     seats, lines, prices, cell = design["seats"], design["lines"], design["prices"], design["cell"]
     people, folk = [f"Player {i}" for i in range(1, seats + 1)], theme["forces"]["people"]
@@ -527,9 +535,12 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
                  say(theme["picked"], zone=theme["zone_names"][z["id"]],
                      line=names[lines[z["line"] - 1]["stages"][0]["id"]])], keep=False)
     add(people, [var("line", "At least", 1)], [put("age", "Add", 1)])
-    for when, key in ((4, "how_eat"), (12, "how_clone"), (22, "danger"), (34, "how_line")):
+    hints = [(when, theme[key]) for when, key in ((4, "how_eat"), (12, "how_clone"), (22, "danger"), (34, "how_line"))]
+    if opt := moves.option(design):
+        hints.append((46, opt["how"]))
+    for when, hint in hints:
         add(people, [var("line", "At least", 1), var("age", "At least", when * LOOPS), var("grown", "Exactly", 0)],
-            [say(theme[key])], keep=False)
+            [say(hint)], keep=False)
 
     # 먹기: 야생의 죽음 수와 내 킬 점수를 함께 보고 누가 무엇을 잡았는지 안다. 점수가 큰 것부터 본다
     meals = {plankton: (design["plankton"]["food"], None)}
@@ -566,7 +577,7 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
                 [follow(CELL), gone(CELL), gone(SPLITTING), gone(SPLIT), make(ME, unit[pup], 1, "birth"),
                  put("grown", "Set To", 1), put("stage 1", "Set To", 1, WILD), put("age", "Set To", 0)]
                 + [f'Give Units to Player("{NURSE}", "{ME}", "{g}", All, "lab {i}")' for g in gifts]
-                + ['Center View("birth")', say(theme["evolved_first"], name=names[pup])], keep=False)
+                + ['Center View("birth")', say(theme["evolved_first"] + moves.said(design, pup), name=names[pup])], keep=False)
         add(p, [var("grown", "Exactly", 1), var("age", "At least", 5 * LOOPS)],
             [say(theme["how_buttons"]), f'Minimap Ping("lab {i}")'], keep=False)
     add(people, [var("grown", "Exactly", 1), var("age", "At least", 40 * LOOPS)],
@@ -581,7 +592,7 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
             a, b = line["stages"][s]["id"], line["stages"][s + 1]["id"]
             add(people, [free, have(ME, button), have(ME, unit[a])],
                 [follow(unit[a]), gone(unit[a], 1, "birth"), gone(button, 1), make(ME, unit[b], 1, "birth"), done,
-                 put(f"stage {s + 2}", "Set To", 1, WILD), say(theme["evolved"], name=names[b])])
+                 put(f"stage {s + 2}", "Set To", 1, WILD), say(theme["evolved"] + moves.said(design, b), name=names[b])])
         add(people, [free, have(ME, button)],
             [gone(button, 1), ore("Add", prices["evolve"][s]), done, say(theme["no_evolve"])])
     breed = BUTTONS["breed"][0]
@@ -599,7 +610,8 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
             steps = [(unit[st["id"]], n) for st, n in zip(line["stages"], needs) if n]
             add(people, [free, have(ME, fuse)] + [have(ME, u, "At least", n) for u, n in steps],
                 [follow(steps[-1][0])] + [gone(u, n) for u, n in steps]
-                + [gone(fuse, 1), make(ME, unit[hero], 1, "birth"), done, say(theme["fused"], name=names[hero])])
+                + [gone(fuse, 1), make(ME, unit[hero], 1, "birth"), done,
+                   say(theme["fused"] + moves.said(design, hero), name=names[hero])])
             add(people, [free, have(ME, fuse), var("line", "Exactly", k)],
                 [gone(fuse, 1), ore("Add", prices["fuse"]), done, say(theme["no_fuse"], needs=needs_text(line, theme))])
 
@@ -655,10 +667,11 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
 
 
 def wild_triggers(design, stats, slots, people, folk) -> list[str]:
+    import moves
     theme, known, seats = design["theme"], forms(design), design["seats"]
     unit = {k: body(stats, f) for k, f in known.items()}
     king, plankton = body(stats, design["boss"]), body(stats, design["plankton"])
-    out: list[str] = []
+    out: list[str] = moves.triggers(design, stats)             # 야생을 만드는 트리거보다 먼저 돌아야 한다
     add = lambda *a, **k: out.append(trig(*a, **k))
     var = lambda name, how, n: f'Deaths("{WILD}", "{slots[name]}", {how}, {n})'
     put = lambda name, how, n: f'Set Deaths("{WILD}", "{slots[name]}", {how}, {n})'
@@ -996,13 +1009,15 @@ def place_units(cli, design: dict, land, stats: dict) -> None:
             cli.edit("unit", "set", cli.path, str(row["index"]), "--invincible", "on")
 
 
-def add_extras(cli, extras: dict, stats: dict) -> None:
+def add_extras(cli, extras: dict, design: dict, stats: dict) -> None:
     """사용자가 얹는 로케이션과 유닛. 자리는 타일 단위다."""
     for loc in extras.get("locations", []):
         x, y, w, h = loc["box"]
         cli.edit("location", "add", cli.path, *(str(v * 32) for v in (x, y, x + w, y + h)), "--name", loc["name"])
+    import moves
     for u in extras.get("units", []):
         name = find_unit(stats, u["unit"])["name"]
+        moves.check_extra(design, stats, name)
         if name in SLOTS:
             raise ValueError(f"--extra-objects 의 {u['unit']}: 이 맵이 이 유닛의 죽음 수에 값을 적어 둡니다. 다른 유닛을 쓰세요")
         cli.place(name, *u["at"], owner=u.get("owner", 12), check=False)
@@ -1024,6 +1039,7 @@ def extra_triggers(paths: list[str], design: dict, stats: dict) -> list[str]:
 
 def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), more_objects=(), play: bool = True) -> Slots:
     """설계를 검사하고 맵을 만든다. 하나라도 어긋나면 맵을 내보내지 않는다."""
+    import moves
     import quality
     land = quality.inspect(design, where, stats, play)[0]
     if not out.lower().endswith(".scx"):
@@ -1033,7 +1049,9 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         cli = scmap.new_map(tmp, *land.SIZE, land.TILESET, terrain=land.VOID, melee=False)
         terrain.paint(cli, land)
         terrain.decorate(cli, land, [b[1:] for b in boxes(design) if not any(b[0] == z["id"] for z in design["zones"])])
-        cli.set_map_name(theme["title"], fill(theme["description"], **text_values(design)))
+        opt = moves.option(design)
+        about = theme["description"] + ("\n" + opt["description"] if opt else "")
+        cli.set_map_name(theme["title"], fill(about, **text_values(design)))
         scmap.setup_usemap_players(cli, seats, [7, 8], "zerg", "zerg")
         for force, key in ((1, "people"), (2, "wild")):
             cli.edit("force", "set", tmp, str(force), "--name", theme["forces"][key])
@@ -1042,12 +1060,14 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         set_progress(cli, design, stats)
         place_units(cli, design, land, stats)
         for path in more_objects:
-            add_extras(cli, load_json(path), stats)
+            add_extras(cli, load_json(path), design, stats)
         text = triggers(design, stats, slots)
         cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, design, stats)]))
         cli.apply_briefing(briefing(design))
         quality.check_walk(cli, design, land)
         check_saved(cli, design, stats)
+        if opt:
+            moves.check_map(cli, design, stats)
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
@@ -1122,10 +1142,13 @@ def main(argv=None) -> int:
         for path in args.patch:
             design = merge(design, load_json(path))
         design, stats = apply_units(design, args.unit), unit_stats()
+        import moves
         if args.check or not args.out:
             import quality
             print("\n".join(quality.inspect(design, where, stats)[1]))
             print("설계 검사를 통과했습니다")
+            if moves.option(design):
+                print(moves.notice(design, stats))
             return 0
         build(args.out, design, where, stats, args.extra_triggers, args.extra_objects)
     except (ValueError, KeyError, OSError, CliError) as e:
@@ -1138,6 +1161,8 @@ def main(argv=None) -> int:
                 print(f"지형도 그리지 못했습니다: {why}", file=sys.stderr)
         return 1
     print(f"만들었습니다: {args.out}")
+    if moves.option(design):
+        print(moves.notice(design, stats))
     return 0
 
 

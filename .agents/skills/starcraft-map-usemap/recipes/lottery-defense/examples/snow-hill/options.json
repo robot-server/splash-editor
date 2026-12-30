@@ -1,0 +1,38 @@
+{
+ "options": {
+  "cut": {
+   "cost": [80, 220, 420, 500],
+   "percent": 25,
+   "uses": 3,
+   "rest": 60,
+   "unit": "Aldaris (Templar)",
+   "at": [80, 8],
+   "text": {
+    "name": "적 체력 깎기",
+    "start": "\u0002적이 많이 쌓이면 복권방 위쪽 템플러 옆에 시민을 세우세요. 미네랄 {cost}에 모든 적의 체력을 깎습니다.",
+    "heal": "\u0002적의 체력을 {percent}%로 맞춥니다. 그보다 적게 남은 적은 도로 차니 새 적이 많을 때 쓰세요.",
+    "goal": "체력 깎기: 적의 체력을 {percent}%로 맞춥니다. 모두 합쳐 {uses}번만 쓸 수 있습니다.",
+    "done": "\u0007모든 적의 체력이 {percent}%가 됐습니다! \u0002남은 횟수 {left}번",
+    "poor": "\u0006미네랄이 부족합니다 ({cost} 필요).",
+    "wait": "\u0006지금은 체력을 깎을 수 없습니다. 조금 뒤에 다시 하세요.",
+    "empty": "\u0006체력 깎기 {uses}번을 다 썼습니다."
+   }
+  },
+  "sell": {
+   "prices": {"vulture": 12, "ghost": 14, "goliath": 16, "tank": 18, "hmarine": 25, "hghost": 32, "hgoliath": 34, "htank": 45},
+   "keep": 5,
+   "stay": 3,
+   "unit": "Protoss Probe",
+   "at": [32, 23.5],
+   "text": {
+    "name": "유닛 되팔기",
+    "start": "\u0002안 쓰는 유닛은 언덕 위쪽 프로브 옆에 잠깐 세워 두면 팔립니다. 판 돈으로 업그레이드하세요.",
+    "goal": "되파는 값(미네랄): {prices}",
+    "item": "{name} {price}",
+    "done": "\u0007{name} 판매: \u0002미네랄 {price}",
+    "last": "\u0006유닛이 {keep}기 이하면 팔 수 없습니다.",
+    "no": "\u0006이 유닛은 팔 수 없습니다."
+   }
+  }
+ }
+}

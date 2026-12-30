@@ -81,7 +81,8 @@ def openness(design: dict):
 def pads(design: dict) -> list[tuple[float, float]]:
     """비콘이 놓이는 타일 자리 모두"""
     pl = design["places"]
-    return [tuple(p) for p in (*pl["picks"].values(), pl["hero"], *pl["trade"])]
+    more = design.get("options", {}).get("merge")
+    return [tuple(p) for p in (*pl["picks"].values(), pl["hero"], *pl["trade"], *([more["at"]] if more else []))]
 
 
 def keep_clear(design: dict) -> list[tuple[float, float, float, float]]:

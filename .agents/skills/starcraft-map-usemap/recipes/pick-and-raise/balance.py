@@ -36,6 +36,14 @@ STYLES = {
     "hero": "영웅 살 돈만 모은다",
     "rush": "돈을 안 쓰고 게이트부터 친다",
 }
+# 선택 항목을 켰을 때만 더 해 보는 방법
+MORE_STYLES = {"merge": {"merge": "합체할 것만 산다(회복도 켰으면 그것까지)"},
+               "heal": {"heal": "돈을 모두 회복에 쓰며 게이트부터 친다",
+                        "same+heal": "처음 고른 유닛만 뽑고 회복으로 버틴다"}}
+HURT = .7                        # 체력이 이만큼 남으면 회복을 뽑는다(그냥 돌아가는 것은 .45)
+KEPT = .5                        # 생각하는 플레이어: 잃은 체력의 이만큼은 아직 산 유닛의 상처라 회복이 듣는다
+REACH = 1.5                      # 생각하는 플레이어가 합체를 노리는 때: 드는 돈이 가진 돈의 이 배 안
+RICH = 5                         # 생각하는 플레이어는 회복 값의 이 배를 가졌을 때만 한 번 쓸 돈을 남긴다
 
 
 def gun(stats, unit, air=False) -> dict | None:
@@ -67,7 +75,23 @@ def roles(design) -> dict:
     out.update({f"hero.{k}": v for k, v in design["heroes"].items()})
     out.update(design["enemies"])
     out.update({f"gate.{k}": v for k, v in design["gates"].items()})
+    out.update(merged(design))
     return out
+
+
+def merged(design) -> dict:
+    """합체로 나오는 유닛(`merge.이름`). 요소를 안 켜면 비어 있다."""
+    return {f"merge.{k}": v for k, v in design.get("options", {}).get("merge", {}).get("into", {}).items()}
+
+
+def champions(design) -> set:
+    """트리거로만 나오는 우리 유닛: 영웅과 합체 영웅"""
+    return {s["unit"] for s in [*design["heroes"].values(), *merged(design).values()]}
+
+
+def styles(design) -> dict:
+    more = {k: v for name in MORE_STYLES if name in design.get("options", {}) for k, v in MORE_STYLES[name].items()}
+    return {**STYLES, **more}
 
 
 def wave(design, zone, players) -> dict:
@@ -100,16 +124,26 @@ class Model:
 
     def __init__(self, design, stats):
         self.d, self.stats = design, stats
-        self.mine = {**design["roster"], **{f"hero.{k}": v for k, v in design["heroes"].items()}}
+        self.mine = {**design["roster"], **{f"hero.{k}": v for k, v in design["heroes"].items()}, **merged(design)}
+        self.mix, self.heal = merged(design), design.get("options", {}).get("heal")
         self.guns = {k: (gun(stats, v["unit"]), gun(stats, v["unit"], True))
                      for k, v in {**self.mine, **design["enemies"]}.items()}
         self.row = {k: stats[str(v["unit"])] for k, v in roles(design).items()}
         self.far = {z["spot"]: route_length(design, z["spot"]) for z in design["zones"]}
         built = {s["unit"] for s in design["yard"]}
         open_ = bw.openings(built, {s["unit"] for s in design["roster"].values()},
-                            {s["unit"] for s in design["heroes"].values()}, stats, self.gun_ups)
+                            champions(design), stats, self.gun_ups)
         self.fight = open_["fight"]
         self.memo = {}
+        if self.heal:
+            self.heal_supply = stats[str(self.heal["unit"])]["supply"]
+            self.walk_cost = {z["spot"]: self.earns(z) * 2 * self.far[z["spot"]] * 32 / (4.5 * FPS) / 60
+                              for z in design["zones"]}
+
+    def earns(self, zone) -> float:
+        """물결만 잡아서 버는 분당 돈"""
+        rate = self.d["exchange"]["ore"] / self.d["exchange"]["score"]
+        return sum(self.row[r]["destroy_score"] * n for r, n in zone["wave"].items()) * rate * 60 / zone["every"]
 
     def gun_ups(self, unit):
         return {g["up"] for g in (gun(self.stats, unit), gun(self.stats, unit, True)) if g}
@@ -166,6 +200,7 @@ class Player:
         self.ore, self.score = model.d["start"]["ore"], 0.0
         self.up = {}
         self.bought = {}
+        self.heals, self.next_heal, self.coming = 0, 0.0, None      # 회복: 쓴 횟수, 다음에 되는 때, 뽑는 중이면 나올 때
 
     def level(self, key):
         """그 유닛의 (공격, 방어) 업그레이드 단계"""
@@ -202,9 +237,32 @@ class Player:
         kill = 1 / (busy + .25 / max(ram, 1e-5))
         return kill * hold
 
+    def parts(self, key):
+        """합체 재료 중 모자란 것을 사는 데 드는 (돈, 인구). 만들 길이 없으면 None."""
+        d, m = self.m.d, self.m
+        ore, room = m.mix[key]["price"], 0
+        for r, n in m.mix[key]["of"].items():
+            lack = max(0, n - math.floor(self.units.get(r, 0) + 1e-6))
+            if lack and r.startswith("hero."):
+                h = d["heroes"][r[5:]]
+                if h["from"].startswith("hero.") or any(k.startswith("hero.") for k in self.units):
+                    return None                          # 다른 영웅을 데리고 있으면 못 만든다
+                ore, room = ore + h["price"] + m.price(h["from"]), room + m.row[h["from"]]["supply"]
+            elif lack:
+                pair = bw.PAIR.get(m.mine[r]["unit"], 1)
+                ore, room = ore + math.ceil(lack / pair) * m.price(r), room + lack * m.row[r]["supply"]
+        return ore, room
+
     def options(self, style):
         d, m = self.m.d, self.m
         out = []
+        if style in ("merge", "think"):
+            for k, s in m.mix.items():
+                got = self.parts(k) if self.units.get(k, 0) < s.get("limit", 1) and not s.get("caster") else None
+                # 생각하는 플레이어는 재료 값까지 거의 모였을 때만 노린다. 처음부터 아끼면 아무것도 못 산다.
+                if got and self.supply() + got[1] <= d["rules"]["supply"] * 2 and (style == "merge" or got[0] <= self.ore * REACH):
+                    out.append(("merge", k[6:], got[0]))
+        style = {"same+heal": "same"}.get(style, style)
         roster = {k: s for k, s in d["roster"].items() if not s.get("caster")}
         if style in ("same", "cheap", "think"):
             keys = {"same": [self.pick], "cheap": [min(roster, key=lambda k: m.price(k))], "think": list(roster)}
@@ -232,6 +290,13 @@ class Player:
             self.units[what] = self.units.get(what, 0) + bw.PAIR.get(d["roster"][what]["unit"], 1)
         elif kind == "up":
             self.up[what] = self.up.get(what, 0) + 1
+        elif kind == "merge":
+            for r, n in self.m.mix["merge." + what]["of"].items():
+                left = max(0, self.units.get(r, 0) - n)
+                self.units[r] = left
+                if left <= 1e-6:
+                    del self.units[r]
+            self.units["merge." + what] = self.units.get("merge." + what, 0) + 1
         else:
             base = d["heroes"][what]["from"]
             if self.units.get(base, 0) > .5:
@@ -249,7 +314,49 @@ class Player:
         return out / price * 1000
 
     def shop(self, style, zone):
-        """살 수 있을 때까지 산다. 다음에 살 것의 값을 돌려준다(모을 목표)."""
+        """살 수 있을 때까지 산다. 다음에 살 것의 값을 돌려준다(모을 목표). 회복에 쓸 돈은 떼어 둔다."""
+        keep = self.fund(style, zone)
+        self.ore -= keep
+        goal = self._shop(style, zone)
+        self.ore += keep
+        return goal + keep
+
+    def fund(self, style, zone) -> float:
+        heal = self.m.heal
+        if not heal or style not in ("think", "same+heal", "merge"):
+            return 0
+        if style == "think":            # 걸어갔다 오는 것이 더 비싼 먼 구역에서만 남긴다
+            return heal["price"] if self.m.walk_cost[zone["spot"]] > heal["price"] and self.ore > heal["price"] * RICH else 0
+        return min(self.ore, heal["price"] * 3)
+
+    def mend(self, now, full, style, spot) -> bool:
+        """다쳤으면 회복을 뽑고, 나오면 부대를 낫게 한다. 회복을 기다리는 중이면 True."""
+        heal = self.m.heal
+        if not heal or style not in ("think", "heal", "same+heal", "merge") or not self.units:
+            return False
+        if style == "think" and self.m.walk_cost[spot] <= heal["price"]:
+            return False                                 # 가까우면 걸어가서 낫는 편이 싸다
+        if self.coming is not None:
+            if now < self.coming:
+                return True
+            share = KEPT if style == "think" else 1      # 되풀이하는 쪽은 회복이 가장 잘 듣는 것으로 친다
+            for k, n in full.items():
+                have = self.units.get(k, 0)
+                if have or share == 1:
+                    self.units[k] = min(n, max(math.ceil(have), have + (n - have) * share))
+            full.clear()
+            full.update(self.units)
+            self.coming, self.next_heal, self.heals = None, now + heal["every"], self.heals + 1
+            return False
+        body = lambda us: sum(n * self.bulk(k) for k, n in us.items())
+        if body(self.units) < body(full) * HURT and self.ore >= heal["price"] \
+                and self.supply() + self.m.heal_supply <= self.m.d["rules"]["supply"] * 2:
+            self.ore -= heal["price"]
+            self.coming = max(now + heal["time"], self.next_heal)
+            return True
+        return False
+
+    def _shop(self, style, zone):
         while True:
             opts = self.options(style)
             if not opts:
@@ -323,7 +430,7 @@ def play(design, stats, team, style="think", model=None) -> dict:
             p.ore += p.score * p.rate()
             p.score = 0.0
             p.units = {k: float(math.ceil(n - 1e-6)) for k, n in p.units.items() if n > 1e-6}
-        goal = [p.shop(style, z) if style != "rush" else math.inf for p in crew]
+        goal = [p.shop(style, z) if style not in ("rush", "heal") else math.inf for p in crew]
         now += 15
         alive = [p for p in crew if p.units]
         if not alive:
@@ -360,7 +467,8 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
     gate = "gate." + z["gate"]
     ram = here["gate"] / max(1e-9, sum(n / m.per_kill(k, p.level(k)[0], gate) for p in crew for k, n in p.units.items()))
     # 게이트를 2분 안에 부술 수 있을 때 친다. 그 전에는 나오는 적만 잡아 돈을 번다.
-    strike = style == "rush" or (ram < 120 and not hold)
+    strike = style in ("rush", "heal") or (ram < 120 and not hold)
+    whole = [dict(p.units) for p in crew]
     while t < 900 and now + t < CAP:
         t += STEP
         if here["gate"] > 0:
@@ -412,6 +520,7 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
                 p.units[k] = n - pain * part * STEP / p.bulk(k)
                 if p.units[k] <= .02:
                     del p.units[k]
+        waits = [p.mend(now + t, w, style, z["spot"]) for p, w in zip(crew, whole)] if m.heal else ()
         body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
         if body <= 0 or not any(p.units for p in crew):
             return {"end": "dead", "time": t}
@@ -419,9 +528,9 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
             return {"end": "clear", "time": t}
         if here["gate"] <= 0 and here["town"] <= 0 and t > 300:
             return {"end": "home", "time": t}          # 못 때리는 적만 남았다
-        if style == "rush":
+        if style in ("rush", "heal"):
             continue
-        if body < full * .45:
+        if body < full * .45 and not any(waits):
             return {"end": "home", "time": t}
         if not strike and all(p.ore + p.score * p.rate() >= g for p, g in zip(crew, goal) if g < math.inf) \
                 and min(goal) < math.inf:
@@ -447,12 +556,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("design")
     ap.add_argument("--players", type=int, action="append")
-    ap.add_argument("--style", action="append", choices=STYLES)
+    ap.add_argument("--style", action="append", choices=[*STYLES, *(s for v in MORE_STYLES.values() for s in v)])
     ap.add_argument("--extra", action="append", default=[])
     a = ap.parse_args()
     stats = recipe.load_stats()
     design = recipe.prepare(a.design, stats, extras=a.extra)
-    for r in survey(design, stats, a.players or (1,), a.style or STYLES):
+    for r in survey(design, stats, a.players or (1,), a.style or styles(design)):
         top = sorted(((k, n) for p in r["crew"] for k, n in p.bought.items()), key=lambda x: -x[1])[:7]
         print(f"{r['players']}인 {r['style']:7} {r['team']:26} {'이김' if r['won'] else '짐  '} {r['min']:5.0f}분 "
               f"{r['at'] or ''} {r['why']} {r['marks']}")

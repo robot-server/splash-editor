@@ -24,5 +24,6 @@
  "seat_share": 0.05,
  "fight_seconds": [15, 130],
  "stage_ratio": 5,
- "game_minutes": [8, 30]
+ "game_minutes": [8, 30],
+ "build_gain": 0.1
 }

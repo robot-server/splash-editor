@@ -3,6 +3,7 @@
 
     python3 lane.py "1111  / 2 1  /   122" "1 2"                          # 그림(줄은 / 로 나눈다)과 걸음
     python3 lane.py "1122" "1 2 1*2" --unit "Terran Marine"    # 1*2 는 두 배로 기다린다
+    python3 lane.py "  213  /  3 @  /3213213/  3    " "1 2 3"      # @ 는 보스가 설 칸(선택 항목 boss)
 
 그림은 왼쪽에서 오른쪽으로 가는 길이다. 걸음마다 기다리는 시간을 84ms 씩 늘려 가며 재고, 이미 흔한 모양이면
 알려 준다. 위나 아래로 갈 때도 숫자는 거의 같다.
@@ -45,7 +46,7 @@ WAYS = (lambda x, y: (x, y), lambda x, y: (-x, y), lambda x, y: (x, -y), lambda 
 def drawn(rows) -> set:
     """그림에서 길이 있는 칸."""
     return {(x, y) for y, row in enumerate(rows.split("/") if isinstance(rows, str) else rows)
-            for x, c in enumerate(row) if c != " "}
+            for x, c in enumerate(row) if c not in " @"}
 
 
 def differ(a: set, b: set) -> int:
@@ -68,7 +69,8 @@ def alike(shape: set, pool: dict[str, set]) -> str | None:
 
 
 def main() -> int:
-    from design import LIMITS, lane_faults
+    import boss
+    from design import LIMITS, MISSES, lane_faults
     from sketch import Sketch
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("rows", help="그림. 줄은 / 로 나눈다")
@@ -85,10 +87,15 @@ def main() -> int:
     start, goal = ({q for q, c in s.at.items() if c == letter} for letter in "AB")
     at = {q: c for q, c in s.at.items() if c not in "AB"}
     print("\n".join("  " + r.replace(" ", "·") for r in rows))
+    if s.boss and a.unit not in boss.ARMS:
+        p.error(f"{a.unit} 로는 보스를 잴 수 없습니다. 고를 수 있는 것: {', '.join(boss.ARMS)}")
     for fault in (text for _, text in lane_faults(set(at), sum(c != "." for c in at.values()))):
         print("거절됨: " + fault)
     same = alike(shape, {k: drawn(v) for k, v in COMMON.items()})
     print(f"흔한 모양입니다: {same}. 두 칸 넘게 바꾸세요" if same else "흔한 모양이 아닙니다")
+    if s.boss:
+        far = boss.apart((20, 28, 6, 4), s.boss["at"], a.unit, next(iter(boss.BODIES)))
+        print(f"안전지대에서 보스까지 {far:.1f}타일 ({boss.ARMS[a.unit][3]}타일보다 멀어야 저절로 달려들지 않는다). 괄호는 (들어가 있는 시간, 200ms 틀릴 때 살 확률)")
     print("기다리는 ms   여유(ms)   안 보고 달려 살 확률   200ms 틀릴 때 살 확률")
     slow = max(1, course.RUNNERS["Zerg Zergling"][0] / course.RUNNERS[a.unit][0])
     for wait in range(252, round(1100 * slow), 84):
@@ -101,6 +108,10 @@ def main() -> int:
         lived = course.survive(set(s.at), start, goal, steps, a.unit, m["slack"], (200,))[200]
         print(f"{wait:>8}   {m['slack_ms']:>7}   {m['dash']:>12.0%}   {lived:>16.0%}"
               + ("     그냥 달려도 뚫린다" if m["dash"] > LIMITS["dash"] else ""))
+        if s.boss:
+            fight = boss.measure((set(s.at), start, goal, steps), a.unit, s.boss["at"], next(iter(boss.BODIES)), MISSES)
+            print(f"           보스: 서서 {fight['stand']}대 때리고 죽는다. 치고 빠지면 " + ("쉬지 않고 때리는 자리가 있다" if fight["endless"] else
+                  ", ".join(f"{v['hits']}대({v['ms'] / 1000:.1f}초, {v['lived'][200]:.0%})" for v in fight["visits"]) or "한 대도 못 때린다"))
     return 0
 
 

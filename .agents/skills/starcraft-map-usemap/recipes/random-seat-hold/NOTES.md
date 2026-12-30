@@ -27,7 +27,7 @@
 | 새로 고르기 | 단계를 막으면 부대를 모두 거두고 다시 고른다 | 같다 | |
 | 난이도 | 방장이 비콘으로. 쉬움은 바리케이드 그대로, 보통은 일부, 어려움은 없고 건물 체력 절반 | 바리케이드와 어려움은 같다. 보통도 체력을 조금(70~90%) 깎고 시작한다 | 모의로 재니 바리케이드는 떼를 뭉치게도 해서, 그것만으로는 쉬움이 보통보다 어려운 맵이 나왔다. 안 고르면 보통이다. 방장이 자리를 비우면 멈추기 때문이다 |
 | 시작 신호 | 방장이 시작 비콘에 올리면 적이 나온다 | 같다. 시간이 다 돼도 나온다 | 한 사람이 안 고르면 멈추는 것을 막는다 |
-| 돈 | 버는 규칙이 없다 | 없다 | 원본의 SCV 수리용 미네랄은 뺐다. 건물 버튼이 함께 떠서다 |
+| 돈 | 버는 규칙이 없다 | 없다 | 원본의 SCV 수리용 미네랄은 기본에서 뺐다. 건물 버튼이 함께 떠서다. 바라면 '선택 항목' 의 `build` 로 SCV 와 건물 하나를 넣는다 |
 | 끝 | 건물이 부서지면 패배, 마지막 단계를 다 잡으면 승리 | 같다 | |
 | 빈자리 | 메우는 장치가 없다. 혼자면 부대 하나로 막는다 | 세트는 늘 자리 수만큼 나온다. 사람이 적으면 남은 사람이 돌아가며 더 고른다 | **혼자서도 깰 수 있어야 해서 더한 하나뿐인 규칙.** 적 수를 줄이면 자리가 비어 서로 돕는 맛이 사라진다 |
 
@@ -135,7 +135,7 @@ def draw(g):
 | ice | Ice, Snow, Moguls, Dirt, Rocky Snow, Grass | Outpost, High Snow, High Dirt, High Grass, High Outpost | Water, High Water | Ice, Rocky Snow, Outpost, High Outpost |
 | twilight | Dirt, Mud, Crushed Rock, Crevices, Flagstones, Sunken Ground, High Sunken Ground | Basilica, High Dirt, High Crushed Rock, High Flagstones, High Basilica | Water | Crevices, Basilica, High Basilica |
 
-- 방과 길에는 '걷는 낮은 땅' 만 쓴다. 건물을 안 지으므로 '건물은 못 짓는 땅' 도 괜찮다.
+- 방과 길에는 '걷는 낮은 땅' 만 쓴다. 건물을 안 지으므로 '건물은 못 짓는 땅' 도 괜찮다. 선택 항목 `build` 를 켤 때만 자리마다 지을 수 있는 바닥이 있어야 한다.
 - 물 옆에 높은 땅을 바로 칠하면 사이에 낮은 땅이 저절로 끼어 새는 길이 된다. 물과 높은 땅은 4타일 넘게 띄운다.
 - 한 높이 안에서 무늬 바닥은 바탕(대개 Dirt) 위에만 이어진다. 무늬끼리 붙이면 사이에 바탕이 한 줄 끼지만 걷는 데는 문제없다.
 
@@ -218,7 +218,7 @@ def draw(g):
 쓰지 않는 유닛과 까닭:
 - Terran Ghost, Sarah Kerrigan (Ghost), Protoss Dark Templar, Protoss Dark Templar (Hero), Zeratul (Dark Templar), Samir Duran (Ghost), Alexei Stukov (Ghost), Infested Duran: 모습을 감추면 적이 손을 쓰지 못해 혼자 다 막는다.
 - Warbringer (Reaver), Protoss Reaver, Protoss Carrier, Gantrithor (Carrier): 스캐럽이나 인터셉터를 돈으로 채워야 하는데 이 놀이에는 돈이 없어 버튼이 놀게 된다.
-- Terran SCV, Zerg Drone, Protoss Probe: 쓸 수 없는 건물 버튼이 함께 뜬다.
+- Terran SCV, Zerg Drone, Protoss Probe: 쓸 수 없는 건물 버튼이 함께 뜬다. SCV 와 프로브는 선택 항목 build 로 넣는다.
 - Terran Wraith, Terran Science Vessel, Tom Kazansky (Wraith), Magellan (Science Vessel), Arcturus Mengsk (Battlecruiser), Hyperion (Battlecruiser), Norad II (Battlecruiser), Zerg Mutalisk, Zerg Guardian, Zerg Scourge, Kukulza (Mutalisk), Kukulza (Guardian), Yggdrasill (Overlord), Terran Valkyrie, Protoss Corsair, Zerg Devourer, Protoss Shuttle, Protoss Scout, Protoss Arbiter, Mojo (Scout), Danimoth (Arbiter), Artanis (Scout), Raszagal (Corsair), Gerard DuGalle (BattleCruiser): 공중 유닛은 저글링이 못 때려 자리를 지킬 까닭이 없어지고, 적으로 나오면 자리마다 못 막는 세트가 생긴다.
 - Mutalisk Cocoon: 공중에 뜬 유닛이라 길을 못 막는다.
 - Rhynadon (Badlands Critter), Bengalaas (Jungle Critter), Scantid (Desert Critter), Kakaru (Twilight Critter), Ragnasaur (Ashworld Critter), Ursadon (Ice World Critter): 크리터는 가만히 두면 저 혼자 돌아다녀(units.dat 의 대기 명령 166) 엉뚱한 비콘을 밟는다. 고르는 유닛은 제자리에 서 있는 시민으로 한다.
@@ -233,6 +233,70 @@ def draw(g):
 - 질럿과 파이어뱃의 `hit` 은 한 번 때릴 때 값이고 두세 번 때린다.
 - 시즈·스팀팩·마인·버로우·러커·사이오닉 스톰은 개발된 채로 시작한다. 쓰는 유닛이 있을 때만 켠다. 생산과 업그레이드는 모두 막혀 있다.
 - `--cast ling=히드라` 처럼 유닛을 바꾸면 초당 피해를 그대로 두고 사거리가 긴 만큼 약하게 맞춘 뒤, 트리거·배치·견본·글이 함께 바뀐다. 바꾼 뒤에도 같은 검사를 거친다.
+
+## 선택 항목
+
+설계의 `options` 에 적었을 때만 켜진다. 적지 않으면 맵은 이 항목이 없던 때와 CHK 바이트까지 같다(지형을 고정하고 두 예시로 견주었다).
+
+### `build`: 일꾼과 개수가 정해진 건물
+
+세트 몇 개에 일꾼이 하나씩 들어 있다. 그 세트를 고른 사람은 준비 시간에 돈을 받아 벙커 같은 건물을 정해진 수만큼 짓는다. 단계가 끝나면 건물도 돈도 사라진다. 배운 맵은 scmscx id `Y5tgtTjf`, `tV2jf5Rg` 다.
+
+늘어나는 고민은 둘이다.
+
+1. 일꾼이 든 세트는 싸우는 유닛이 적다. 이번 적과 걸릴지 모르는 자리를 생각할 때 그래도 고를까?
+2. 어디에 지을까? 앞에 지으면 일찍 쏘지만 먼저 맞고, 뒤에 지으면 앞의 부대가 혼자 버틴다.
+
+| 켤 때 | 안 켤 때 |
+|---|---|
+| 자리의 바닥이 건물을 지을 수 있는 땅이고 길이 넓을 때 | 자리가 Shale, Lava, Broken Rock 처럼 못 짓는 바닥일 때. `examples/lava-bridge` 는 바닥부터 바꿔야 한다 |
+| 보병이 많은 막는 쪽. 벙커에 들어갈 유닛이 있어야 한다 | 처음 하는 사람이 많을 때. 짓는 일까지 하면 준비 시간이 바쁘다 |
+| 준비 시간이 55초쯤 될 때 | 준비 시간을 40초 밑으로 줄인 빠른 맵 |
+
+켜는 법: `examples/lake-road/bunker.json` 처럼 `options` 를 설계에 적거나 `--add` 로 얹는다. `balance.py` 도 `--add` 를 받는다. 칸은 아래 '설계 파일' 표의 `options.build.*` 에 있다.
+
+- **한도는 돈으로 지킨다.** 준비 시간에 `limit × price` 를 주고, 싸움이 시작되면 `repair` 만 남긴다. `repair` 는 한 채 값보다 적어야 하므로 싸움 중에는 못 짓는다. 새 단계에서 0 으로 되돌려 쌓이지 않는다.
+- **한도는 사람마다다.** 혼자 여러 자리를 맡아 일꾼이 여럿 나와도 합쳐서 `limit` 채다. 원본도 사람마다 센다.
+- **벙커는 서플라이로 짓는다.** 벙커는 배럭이 있어야 지을 수 있는데, 배럭을 놓으면 쓸모없는 버튼이 생긴다. 그래서 요구 건물이 없는 서플라이를 짓게 하고, 다 지어지면 그 자리에서 벙커로 바꾼다. 둘은 크기가 같다. `text.start` 에 서플라이를 지으라고 꼭 적는다.
+- **치우는 때**: 단계가 끝나 쉬는 동안과 새 단계 첫머리에 건물을 부대보다 먼저 치운다. 자리는 단계마다 다시 뽑히므로 다음 자리로 가져가지 않는다. 일꾼은 부대와 함께 거둔다. 중간에 나간 사람의 건물은 중립이 되므로 그것도 바로 치운다.
+- **지을 수 있는 건물을 늘릴 때**: 사람마다 쓰는 죽음 수('더 얹을 때' 의 표)의 건물은 고르지 않는다. 부서질 때마다 그 칸의 수가 저절로 바뀐다.
+- **일꾼을 못 넣는 세트**: 방의 첫 세트(시간이 다 됐을 때 나가므로 지을 틈이 없다)와 랜덤 상자. 한 방의 모든 세트에 일꾼을 넣는 것도 거절한다.
+- **길이 막히지 않는지** 지형 검사가 본다. 자리마다 건물을 놓을 수 있는 모든 자리를 찾고, 양쪽 가와 바리케이드 사이를 가장 큰 적이 못 지나가게 이으려면 몇 채가 드는지 센다. 그 수가 `limit` 보다 커야 한다. `lake-road` 는 네 자리 가운데 셋이 2채로 막혀서 1채만 된다.
+- 준비 시간이 `15초 + 자리 수 × 4초 + 채마다 (4초 + seconds)` 보다 짧으면 거절한다. 혼자 모두 고르고 다 짓는 때를 어림한 값이다.
+
+| 다른 점 | 원본 | 여기 | 까닭 |
+|---|---|---|---|
+| 한도 | 여러 채까지 짓고, 넘으면 하나를 부순다 | 돈이 모자라 더 못 짓는다 | 지은 것이 갑자기 부서지는 일이 없다 |
+| 돈 | 적이 없을 때 계속 채운다 | 준비 시간에 한 번 준다 | 부서진 만큼 끝없이 다시 짓지 못한다 |
+| 배럭 | 사람마다 미리 놓고 트리거로 꺼 둔다 | 놓지 않는다 | 벙커와 서플라이 말고 다른 건물을 `Set Doodad State` 로 끄면 튕긴다(`docs/game/crashes.md`) |
+| 건물 종류 | 여럿 | 하나 | 버튼이 하나만 남는다 |
+
+`lake-road` 에 `bunker.json` 을 얹고 잰 것이다. 모의이고 게임에서 잰 것이 아니다. 네 자리가 모두 일꾼 세트를 골랐을 때 깎이는 라이프(1.50 은 짐)다.
+
+| 단계 | 세트 | 길 앞쪽 | 자리 가운데 | 길 뒤쪽 | 아무 데나 | 안 지음 |
+|---|---|---|---|---|---|---|
+| 1 | siege | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 2 | siege | 1.50 | 1.50 | 0.69 | 1.31 | 1.50 |
+| 3 | siege | 0.02 | 0.05 | 0.09 | 0.07 | 0.25 |
+| 4 | siege | 0.01 | 0.01 | 0.01 | 0.01 | 0.10 |
+| 5 | cannon | 1.50 | 0.81 | 1.50 | 1.02 | 1.50 |
+| 6 | cannon | 0.10 | 0.81 | 0.72 | 0.81 | 1.50 |
+| 7 | cannon | 0.11 | 0.27 | 0.61 | 0.22 | 1.50 |
+| 8 | cannon | 0.07 | 0.14 | 0.14 | 0.15 | 0.25 |
+| 9 | cannon | 0.90 | 1.01 | 1.29 | 1.03 | 1.50 |
+
+- 정답 세트를 쓰면서 아무것도 안 지어도 이길 확률은 혼자 100%, 넷 100% 다. 이 예에서는 정답이 원래 거의 안 깎여서, 정답을 쓰는 판은 지어도 더 좋아지지 않는다(넷이 0.13 과 0.13). 벙커는 일꾼 세트를 고른 자리가 뚫리지 않게 하는 데 쓰인다
+- 일꾼 세트만 되풀이하면 두 방 모두 이길 확률이 0% 다. 저글링 떼만 오는 2단계와 5단계는 벙커를 지어도 0.69~1.50 이 깎인다.
+
+**모의가 셈한 것**: 건물이 칸을 차지해 적이 돌아가는 것, 건물의 체력과 방어, 보병 넷이 벙커에 들어가 안 맞고 64픽셀 더 멀리 쏘는 것, 부서지면 밖으로 나오는 것, 혼자일 때의 한도.
+
+**셈하지 않은 것**: 일꾼의 수리(실제는 이보다 조금 쉽다), 싸우다 벙커에 드나드는 것, 준비 시간에 다 지을 솜씨, 여러 사람이 상의해 짓는 자리.
+
+**게임에서 확인하지 못한 것**
+
+- 서플라이가 벙커로 바뀌는 순간, 둘레의 유닛이 제자리로 돌아오는지, 단계 끝에 벙커 안의 유닛까지 사라지는지. 게임을 흉내 낸 OpenBW 코드를 읽고 짠 것이고 트리거는 테스트의 해석기로만 돌렸다.
+- SCV 의 자원 캐기, 수리, 건물 메뉴 버튼은 맵 설정으로 없앨 수 없다. 메뉴 안에 남는 건물은 서플라이 하나다. 지을 것이 없는 고급 건물 메뉴가 빈 채로 보일 수 있다.
+- 적이 벙커를 때리지 않고 옆으로 지나가는 비율.
 
 ## 설계 파일
 
@@ -290,8 +354,28 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 | `theme.*` | 글 | 1~600자 | 아니요 | 맵에 보이는 글. 칸은 NOTES.md 의 '글' 절 |
 | `theme.players` | 글들 | 6~6개 | 아니요 | 1~6번 플레이어를 부르는 말 |
 | `theme.briefing` | 글들 | 2~5개 | 아니요 | 브리핑에 차례로 나올 문장 |
+| `options.build.worker.id` | 정수 | 0~227 | 아니요 | 일꾼. 7 SCV 나 64 프로브. options 는 통째로 빼도 된다 |
+| `options.build.worker.name` | 글 | 1~16자 | 아니요 | 일꾼 이름 |
+| `options.build.worker.hp` | 정수 | 1~500 | 아니요 | 일꾼 체력 |
+| `options.build.worker.shields` | 정수 | 0~500 | 예 | 일꾼 실드. 빼면 0 |
+| `options.build.worker.armor` | 정수 | 0~255 | 아니요 | 일꾼 방어 |
+| `options.build.worker.hit` | 정수 | 1~100 | 아니요 | 일꾼이 때리는 피해 |
+| `options.build.work.id` | 정수 | 0~227 | 아니요 | 지을 건물. SCV 는 125 벙커나 109 서플라이, 프로브는 156 파일런 |
+| `options.build.work.name` | 글 | 1~16자 | 아니요 | 건물 이름 |
+| `options.build.work.hp` | 정수 | 1~5000 | 아니요 | 건물 체력 |
+| `options.build.work.shields` | 정수 | 0~2000 | 예 | 건물 실드. 빼면 0 |
+| `options.build.work.armor` | 정수 | 0~255 | 아니요 | 건물 방어 |
+| `options.build.work.seconds` | 정수 | 1~20 | 아니요 | 한 채를 짓는 시간(초) |
+| `options.build.limit` | 정수 | 1~6 | 아니요 | 한 사람이 한 단계에 짓는 건물 수 |
+| `options.build.price` | 정수 | 10~1000 | 아니요 | 한 채 값(미네랄). 준비 시간에 받는 돈은 limit × price 다 |
+| `options.build.repair` | 정수 | 0~990 | 예 | 싸움이 시작되면 남는 미네랄. 수리에 쓴다. price 보다 적어야 한다. 빼면 0 |
+| `options.build.sets.*.units` | 수표 | 1~20 | 아니요 | 일꾼을 넣을 세트의 새 유닛 수. 일꾼 하나는 저절로 붙는다 |
+| `options.build.sets.*.note` | 글 | 3~30자 | 아니요 | 그 세트의 새 설명 한 줄 |
+| `options.build.text.start` | 글 | 4~200자 | 아니요 | 준비 시간에 일꾼이 나왔을 때. ${money} ${price} ${limit} ${worker} ${work} |
+| `options.build.text.fight` | 글 | 4~200자 | 아니요 | 일꾼이 있는 사람에게, 싸움이 시작될 때. ${repair} |
+| `options.build.text.objective` | 글 | 4~200자 | 아니요 | 임무 목표 끝에 붙는 한 줄 |
 
-기본값이 있는 칸은 셋뿐이다. `map.seed`(1), `units.*.shields`(0), `units.*.name`(유닛 목록의 이름). 나머지는 빠지면 거절한다. 게임 기본값이 조용히 들어가 설계와 다른 맵이 되는 것을 막기 위해서다. 설계에 없는 유닛은 게임 기본값 그대로이고 맵에 나오지 않는다.
+`options` 는 통째로 뺄 수 있고, 빼면 그 요소가 꺼진다. 그 밖에 기본값이 있는 칸은 셋뿐이다. `map.seed`(1), `units.*.shields`(0), `units.*.name`(유닛 목록의 이름). 나머지는 빠지면 거절한다. 게임 기본값이 조용히 들어가 설계와 다른 맵이 되는 것을 막기 위해서다. 설계에 없는 유닛은 게임 기본값 그대로이고 맵에 나오지 않는다.
 
 ## 글
 
@@ -361,12 +445,13 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 | 운이 더 있었으면 | 두 방 모두에 랜덤 상자를 두고 세트 수를 넷 + 상자 하나로 |
 | 보스를 넣어 줘 | `units` 에 큰 유닛 하나, 마지막 단계 `waves` 끝에 `["boss", 1, 1]` |
 | 단계를 더 | `--add` 로 `examples/more-stage.json` 처럼. 아래 '더 얹을 때' |
+| SCV 로 벙커를 짓게 해 줘 | `options.build` 를 켠다. '선택 항목' 절 |
 | 돈, 업그레이드, 직업을 넣어 줘 | 이 놀이에 없는 규칙이다. 부대를 단계마다 거두는 것과 부딪친다. 그래도 바라면 '더 얹을 때' 의 빈 칸으로 만든다 |
 | 분위기를 바꿔 줘 | 타일셋, 지형 파일, 유닛 `name`, `theme` 전부 |
 
 ## 더 얹을 때
 
-`--add 파일.json` 으로 `sets`, `halls`, `stages`, `units`, `theme`, `locations`, `place`(유닛 `[번호, x, y, 플레이어]`), `triggers`(트리거 글)를 더한다. `--extra-triggers 파일.txt` 는 트리거만 더한다. 넣어 본 예는 둘이다.
+`--add 파일.json` 으로 `sets`, `halls`, `stages`, `units`, `theme`, `locations`, `place`(유닛 `[번호, x, y, 플레이어]`), `triggers`(트리거 글), `options`(선택 항목)를 더한다. `--extra-triggers 파일.txt` 는 트리거만 더한다. 넣어 본 예는 둘이다.
 
 - `examples/more-stage.json`: 5단계 앞에 단계 하나를 더 넣는다.
 - `examples/more-bomb.txt`(4자리용): 라이프 앞에 적이 열둘 모이면 한 판에 한 번 모두 없앤다. 비어 있던 스위치 7 을 쓴다. 트리거로 더한 것은 난이도 검사에 안 들어가므로 그만큼 쉬워진다고 본다.
@@ -374,10 +459,10 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 | | 쓰고 있는 것 | 비어 있는 것 |
 |---|---|---|
 | 스위치 | 1~3 자리, 4~6 랜덤 상자 | 7~256 |
-| 죽음 수(사람마다, Player 1~6) | Zerg Lair 접속, Zerg Hive 안내, Zerg Nydus Canal 고르는 중, Zerg Hydralisk Den 뽑은 자리, Zerg Defiler Mound 남은 횟수, Zerg Evolution Chamber 방장 유닛을 받았나 | 다른 건물. 예: Zerg Spire, Zerg Queen's Nest, Zerg Ultralisk Cavern |
+| 죽음 수(사람마다, Player 1~6) | Zerg Lair 접속, Zerg Hive 안내, Zerg Nydus Canal 고르는 중, Zerg Hydralisk Den 뽑은 자리, Zerg Defiler Mound 남은 횟수, Zerg Evolution Chamber 방장 유닛을 받았나 | 다른 건물. 예: Zerg Queen's Nest. `build` 를 켜면 Zerg Spire(돈을 받았나)와 Zerg Ultralisk Cavern(건물을 바꾸는 중)도 쓴다 |
 | 죽음 수(자리마다, Player 1~6) | Protoss Gateway 자리 주인 | |
 | 죽음 수(전체, Player 8) | Terran Barracks 상태, Academy 단계, Factory 묶음, Starport 묶음 간격, Refinery 방장, Armory 난이도, Engineering Bay 고르는 사람, Supply Depot 짐, Bunker 이김, Science Facility 출발, Protoss Forge 다시 보내기, Pylon 경보, Assimilator 나눌 몫, Stargate 넘길 몫 | 다른 건물 |
-| 로케이션 | 4자리·2방 40개. 자리 하나에 넷(`seat board front back`), 방마다 둘(`hall room`), 세트마다 하나 | 255개까지 |
+| 로케이션 | 4자리·2방 40개. 자리 하나에 넷(`seat board front back`), 방마다 둘(`hall room`), 세트마다 하나. `build` 를 켜면 사람마다 둘(`site pad`)이 더 든다 | 255개까지 |
 
 상태(Player 8 의 Terran Barracks)는 1 난이도 고르기 → 2 새 단계 → 3 고르기 → 4 싸움 → 5 쉬기 → 2 로 돈다. 3→4 는 방장의 시작 비콘이나 시간, 4→5 는 묶음이 모두 나오고 Player 8 의 유닛이 하나도 없을 때다.
 
@@ -403,6 +488,7 @@ JSON 하나와 같은 폴더의 지형 파일. 좌표와 크기는 타일(32픽�
 | `seat_spacing` | 13~40 | 띠가 자리를 덮지 않고, 뒤 자리가 도울 수 있는 거리 |
 | `terrain_kinds`, `biggest_patch`, `doodads` | 5, 0.5, 40 | 빈 벌판과 네모만 있는 지형을 거른다 |
 | `copy` | 0.3 | 예시를 베껴 조금 고친 설계를 거른다 |
+| `build_gain` | 0.1 | 선택 항목 `build` 를 켰을 때만 본다. 일꾼이 든 세트마다, 지어서 라이프가 0.1 넘게 덜 깎이는 단계가 하나는 있어야 한다 |
 
 모의(`balance.py`)는 실제로 만든 지형의 걷는 칸 위에서 유닛을 하나씩 움직인다. 솜씨는 혼자 0.45, 여럿 0.8, 아무렇게나 0.25 로 둔 **가정**이다. 사거리, 공격 주기, 피해 꼴과 크기, 범위 피해, 시즈, 스팀팩, 마인, 치료, 스톰을 어림했고 버로우 조작, 언덕, 저그 건물의 저절로 차는 체력(라이프가 저그 건물이면 그만큼 쉽다)은 뺐다. 유닛끼리 겹치지는 않지만 게임의 길찾기와 똑같지는 않다. 같은 설계는 늘 같은 결과가 나온다. 자리가 차례로 무너지는 놀이라 판마다 결과가 튀어서 단계마다 12판을 잰다(4판으로 재면 지형이 조금만 바뀌어도 이길 확률이 94%에서 37%로 뛰었다).
 

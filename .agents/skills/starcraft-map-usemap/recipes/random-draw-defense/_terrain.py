@@ -260,7 +260,7 @@ def lane_points(d, p, step=.5):
 def stands(d, g, p, home):
     """방어 유닛이 설 수 있는 칸을 길이 많이 닿는 차례로 (타일 좌표)."""
     boxes, lane = d.zone_boxes(), lane_points(d, p, 1)
-    busy = [d.box(p, b) for k, b in boxes.items() if k in ("hold", "core", "house", "pylon") or k.startswith("need")]
+    busy = [d.box(p, b) for k, b in boxes.items() if k in ("hold", "core", "house", "pylon") or k.startswith(("need", "up "))]
     x0, y0, x1, y1 = map(int, d.box(p, boxes["arena"]))
     out = []
     for y in range(y0, y1):
@@ -327,7 +327,7 @@ def measure(d, cli):
         for k, b in boxes.items():
             if k == "arena" or k[0] == "c" and k[1:].isdigit():
                 continue
-            if k in ("core", "house", "pylon") or k.startswith("need"):
+            if k in ("core", "house", "pylon") or k.startswith(("need", "up ")):
                 b0 = d.box(p, b)
                 if not all(g.walk(x + .5, y + .5) for y in range(math.floor(b0[1]), math.ceil(b0[3]))
                            for x in range(math.floor(b0[0]), math.ceil(b0[2]))):

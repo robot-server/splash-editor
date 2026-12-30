@@ -5,6 +5,7 @@
     python3 recipe.py --design my-design.json out.scx
     python3 recipe.py --design my-design.json --unit 근접="Zerg Ultralisk" out.scx
     python3 recipe.py --design my-design.json --extra more.json --extra-triggers more.txt out.scx
+    python3 recipe.py --design my-design.json --options teams.json out.scx     # options 만 담은 파일을 얹는다
     python3 recipe.py --design my-design.json --keep out.scx      # 거절돼도 지형을 볼 맵을 남긴다
 
 여기에는 트리거를 만드는 기술과 놀이가 되는지 재는 검사만 있다. 구도, 지형, 유닛, 수치,
@@ -22,15 +23,18 @@ import struct
 import subprocess
 import sys
 from collections import deque
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
 import scmap  # noqa: E402
+import grades  # noqa: E402
 import simulate  # noqa: E402
+import teams  # noqa: E402
 from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, SLOTS, Problems, Refused, apply_units, bodies,  # noqa: E402, F401
-                    booth_boxes, check, drawable, fail, guns_of, load_json, named, open_techs, show_names,
-                    upgrades, values, yard_items)
+                    booth_boxes, check, drawable, dress, fail, guns_of, load_json, named, open_techs, show_names,
+                    upgrades, values, with_options, yard_items)
 from scmap import CliError  # noqa: E402
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
@@ -290,6 +294,11 @@ class Ground(Paths):
                        if math.hypot(x - room[0], y - room[1]) <= 6)
             p.need(near >= 80, at, f"방이 좁아 유닛이 끼입니다 (벙커 둘레 6칸 안에 넓은 땅 {near}칸, 80칸 이상). "
                    "방 바닥의 size 를 8 이상으로 키우세요")
+        team = teams.of(self.design)
+        for i in team.stand if team else ():        # 트리거로 세우는 건물은 놓은 건물보다 한 칸 왼쪽 위로 갈 수 있다
+            x, y = (int(v) for v in plan["rooms"][i - 1])
+            p.need(self.rect(x - 3, y - 2, 6, 4), f"map.rooms[{i}]", "팀전이면 빈자리의 벙커를 컴퓨터가 세우는데 그 터가 좁습니다. "
+                   "방 한가운데 6x4칸을 건물이 되는 지형으로 까세요")
         whole = max(out) < math.inf
         p.need(not whole or max(out) <= min(out) * 1.12, "map.rooms", "방마다 가운데까지 거리가 달라 자리 운이 생깁니다: "
                + ", ".join(f"{i}번 {d:.0f}" for i, d in enumerate(out, 1)) + "칸. 가장 먼 방을 당겨 12% 안으로 맞추세요")
@@ -407,6 +416,7 @@ def cycles(seconds: float) -> int:
 
 
 def triggers(design: dict) -> str:
+    team = teams.of(design)                 # 팀전이 꺼져 있으면 None 이고, 아래의 뼈대 트리거만 나온다
     rules, units, text = design["rules"], design["units"], design["text"]
     humans = design["players"]["humans"]
     seats = humans + design["players"]["computers"]
@@ -437,14 +447,22 @@ def triggers(design: dict) -> str:
     def order(what, a, b):
         return f'Order("{ME}", "{what}", "{a}", "{b}", attack)'
 
+    if team:
+        kit = SimpleNamespace(
+            add=add, say=say, bring=bring, create=create, order=order, bits=bits, shuffle=shuffle, cycles=cycles, esc=esc,
+            text=text, fixed=fixed, playing=playing, pulse=pulse, core=core, chooser=chooser,
+            squads=[unit[r] for r in squads], heroes=[unit[r] for r in heroes], alarm=simulate.ALARM, every=cycles(rules["computer"]["think"]), aim_bits=AIM_BITS, leaving=LEAVING, ending=ENDING)
+
     # 자리 잡기
-    for p in everyone:
+    if team:
+        teams.start(team, kit)
+    for p in everyone if not team else ():
         add([p], ["Always()"], [f'Set Alliance Status("{q}", Enemy)' for q in everyone if q != p]
             + [put("on", "Set To", 1)], keep=False)
     for i, p in enumerate(people, 1):
         add([p], ["Always()"], [
             f'Center View("base {i}")', f'Set Mission Objectives("{esc(text["objectives"].format(**fixed))}")',
-            say(text["intro"]), 'Minimap Ping("attack home")'], keep=False)
+            say(text["intro"], **(team.who(i) if team else {})), 'Minimap Ping("attack home")'], keep=False)
     for i, p in enumerate(computers):       # 컴퓨터끼리 한꺼번에 마음을 바꾸지 않게 어긋나게 시작한다
         add([p], ["Always()"], [put("think", "Set To", i * cycles(rules["computer"]["think"]) // len(computers))],
             keep=False)
@@ -462,17 +480,22 @@ def triggers(design: dict) -> str:
                  f'Set Invincibility("{ME}", "{unit[role]}", "pen {i}", enable)']
                 + tell(p, text["new_squad"], name=names[role]))
     add(everyone, [playing], [put("clock", "Add", 1)])
-    for i, p in enumerate(everyone, 1):
+    if team:
+        teams.spawn(team, kit)
+    for i, p in enumerate(everyone if not team else (), 1):
         for k, role in enumerate(squads, 1):
             add([p], [playing, pulse, var("type", "Exactly", k)],
                 [create(unit[role], 1, f"base {i}")])
 
     # 킬을 모으면 시민을 받는다. 컴퓨터는 시민 없이 바로 뽑는다.
-    for n in range(1, goal // tickets["every"]):
+    fresh = [teams.put("fresh", "Add", 1)] if team and team.sum else []      # 팀 합계에 넣을 킬 묶음
+    for n in range(1, team.top() // tickets["every"] + 1 if team else goal // tickets["every"]):
         kills = n * tickets["every"]
         count = 1 + (tickets["bonus"] if kills % tickets["bonus_every"] == 0 else 0)
         add(everyone, [playing, var("steps", "Exactly", n - 1), f'Kill("{ME}", "Any unit", At least, {kills})'],
-            [put("steps", "Set To", n), put("owed", "Add", count), say(text["ticket"], kills=kills, count=count)])
+            [put("steps", "Set To", n), put("owed", "Add", count), say(text["ticket"], kills=kills, count=count)] + fresh)
+    if fresh:
+        teams.count(team, kit)
     for s in units["specials"]:
         add(everyone, [playing, f'Kill("{ME}", "Any unit", At least, {s["kills"]})'],
             [create(unit[s["hero"]], 1, "center"), 'Minimap Ping("center")',
@@ -521,6 +544,13 @@ def triggers(design: dict) -> str:
     full = [unit[r] for r, h in heroes.items() if h.get("energy")]
     if full:
         add(everyone, [playing, pulse], [f'Modify Unit Energy("{ME}", "{u}", 100, 0, "Anywhere")' for u in full])
+
+    hyper = [t for p in computers for t in scmap.hyper_triggers(p, 3 if p == computers[-1] else 1)]
+    if team:                                # 컴퓨터의 판단, 탈락, 승패가 팀마다로 바뀐다
+        teams.think(team, kit)
+        add(everyone, [pulse], [put("clock", "Set To", 0)])
+        teams.finish(team, kit)
+        return scmap.TRIGGER_SEP.join(out + hyper)
 
     # 컴퓨터는 이따금 갈 곳을 다시 고른다. 살아 있는 방이 아니면 가운데로 간다.
     # 둘만 남으면 남은 집으로 쳐들어간다. 가운데에 서 있기만 하면 양쪽이 끝없이 쌓는다.
@@ -578,7 +608,7 @@ def triggers(design: dict) -> str:
         add(people, [var("won", "Exactly", won), var("end", "At least", cycles(ENDING))],
             ["Victory()" if won else "Defeat()"], keep=False)
     # 하이퍼 트리거는 컴퓨터마다 하나씩 돈다. Wait 는 여기서만 쓴다
-    return scmap.TRIGGER_SEP.join(out + [t for p in computers for t in scmap.hyper_triggers(p, 3 if p == computers[-1] else 1)])
+    return scmap.TRIGGER_SEP.join(out + hyper)
 
 
 def briefing(design: dict) -> str:
@@ -735,6 +765,8 @@ def check_saved(cli, design: dict, stats: dict, ids: dict, looks: list[dict]) ->
     more = {"Start Location": seats, design["units"]["core"]["unit"]: seats, DEPOT: humans}
     for name, n in more.items():
         p.need(count(name) >= n, name, f"{n}개여야 하는데 맵에는 {count(name)}개입니다")
+    if teams.spec(design):
+        p += teams.check_forces(raw, body["FORC"], teams.of(design))
     return p
 
 
@@ -773,7 +805,7 @@ def check_extra(extra: dict, design: dict, stats: dict, ids: dict) -> Problems:
             if "name" in row and part == "locations":
                 p.need(row["name"] not in names, at + ".name", f"이미 쓰는 로케이션 이름입니다: {row['name']}")
                 names.add(row["name"])
-            p.need(row.get("unit") not in SLOTS.values(), at + ".unit",
+            p.need(row.get("unit") not in (teams.SLOT if teams.spec(design) else SLOTS).values(), at + ".unit",
                    f"{row.get('unit')} 은 레시피가 숫자를 세는 데 씁니다. 하나라도 부서지면 값이 틀어집니다")
             if "unit" in row and p.need(row["unit"] in by_name, at + ".unit", f"모르는 유닛입니다: {row['unit']}") \
                     and part == "looks":
@@ -784,7 +816,8 @@ def check_extra(extra: dict, design: dict, stats: dict, ids: dict) -> Problems:
                 clash = set(guns_of(stats, uid)) & guns - {None}
                 p.need("damage" not in row or not clash, at + ".damage", "설계의 유닛과 같은 무기를 써서 그쪽 피해까지 바뀝니다")
                 guns |= set(guns_of(stats, uid)) - {None}
-    return p
+    return p + grades.clash(design, stats, ids, [(f"{part}[{i}].unit", row.get("unit")) for part in ("looks", "units")
+                                                 for i, row in enumerate(extra.get(part, []), 1)])
 
 
 def add_locations(cli, design: dict, more: list[dict]) -> None:
@@ -800,6 +833,7 @@ def add_locations(cli, design: dict, more: list[dict]) -> None:
 def place_units(cli, design: dict, stats: dict, ids: dict, mines: dict, more: list[dict]) -> None:
     plan, units, where = design["map"], design["units"], spots(design)
     humans = design["players"]["humans"]
+    team = teams.of(design)
     safe: list[str] = []                    # 다치지 않게 할 유닛
 
     def put_at(what, x, y, owner, invincible=False):
@@ -819,7 +853,7 @@ def place_units(cli, design: dict, stats: dict, ids: dict, mines: dict, more: li
     for p, (x, y) in enumerate(plan["rooms"], 1):
         put_at("Start Location", x, y, p)
         building(core, x, y, p)
-        put_at(BEACONS["pad_attack"], *where[f"aim {p}"][:2], p)
+        put_at(BEACONS["pad_attack"], *where[f"aim {p}"][:2], team.flag(p) if team else p)
         if p > humans:
             continue
         for name in ("attack home", "shop home"):
@@ -858,6 +892,7 @@ def build(out: str, design: dict, stats: dict, extra: dict | None = None, extra_
     if not out.lower().endswith(".scx"):
         fail(out, "브루드워 맵이라 출력은 .scx 여야 합니다")
     ids, wrong = check(design, stats)
+    design = dress(design)                  # 켠 선택 항목의 글과 수치를 넣는다
     known = len(ids) == len(named(design["units"]))
     if known:
         wrong += check_extra(extra, design, stats, ids)
@@ -894,27 +929,32 @@ def build(out: str, design: dict, stats: dict, extra: dict | None = None, extra_
         fill = values(design)
         cli.set_map_name(text["title"].format(**fill), text["description"].format(**fill))
         scmap.setup_usemap_players(cli, humans, list(range(humans + 1, humans + computers + 1)), "terran", "zerg")
-        for force, key in ((1, "people"), (2, "computers")):
+        if teams.spec(design):
+            teams.set_forces(cli, teams.of(design))
+        for force, key in ((1, "people"), (2, "computers")) if not teams.spec(design) else ():
             cli.edit("force", "set", tmp, str(force), "--name", text[key], "--random-allies", "off",
                      "--allied-victory", "off", "--shared-vision", "off")
         add_locations(cli, design, extra.get("locations", []))
         set_units(cli, design, stats, ids, looks)
         place_units(cli, design, stats, ids, mines, extra.get("units", []))
         scmap.reveal_for_all(cli, humans, spacing=18)
-        body = triggers(design)
+        body = scmap.TRIGGER_SEP.join([triggers(grades.tell_heroes(design, stats, ids)), *grades.triggers(design, stats, ids)])
         if extra_triggers.strip():
             body += scmap.TRIGGER_SEP + extra_triggers.strip()
         cli.apply_triggers(body)
         cli.apply_briefing(briefing(design))
         fix_names.apply(tmp)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         wrong = check_saved(cli, design, stats, ids, looks)
+        if grades.spec(design):
+            wrong += grades.check_saved(cli, design, stats, ids)
         if wrong:
             raise Refused(wrong)
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    return {"ids": ids, "walks": [walks[0, i] for i in range(1, len(plan["rooms"]) + 1)], **report}
+    return {"ids": ids, "walks": [walks[0, i] for i in range(1, len(plan["rooms"]) + 1)],
+            "eud": grades.report(design, stats, ids), **report}
 
 
 GUIDE = """설계 파일이 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다.
@@ -932,6 +972,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일 (.json)")
+    ap.add_argument("--options", metavar="JSON", help="선택 항목만 담은 파일 ({\"options\": {...}}). 설계의 options 대신 쓴다")
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛")
     ap.add_argument("--extra", action="append", default=[], metavar="JSON",
                     help="더 얹을 로케이션·유닛·이름과 능력치 (여러 번 가능)")
@@ -954,7 +995,7 @@ def main(argv=None) -> int:
         for path in args.extra_triggers:
             with open(path, encoding="utf-8") as f:
                 more.append(f.read().strip())
-        got = build(args.out, apply_units(load_json(args.design), args.unit), unit_stats(), extra,
+        got = build(args.out, apply_units(with_options(load_json(args.design), args.options), args.unit), unit_stats(), extra,
                     scmap.TRIGGER_SEP.join(more), keep=args.keep)
     except (OSError, ValueError, CliError) as e:
         print(f"맵을 내보내지 않았습니다. {e}", file=sys.stderr)
@@ -964,7 +1005,7 @@ def main(argv=None) -> int:
         return 1
     print(f"만들었습니다: {args.out}")
     print("  방에서 가운데까지: " + ", ".join(f"{d:.0f}" for d in got["walks"]) + "칸")
-    for line in got.get("lines", []):
+    for line in [*got.get("lines", []), *got["eud"]]:
         print("  " + line)
     return 0
 

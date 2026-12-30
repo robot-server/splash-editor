@@ -35,15 +35,17 @@ PROPS, FOE, ME = "Player 7", "Player 8", "Current Player"
 COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "회색": 5, "빨강": 6, "초록": 7}     # 게임 안에서 보이는 색
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
 SIDE = {"N": (0, -1), "S": (0, 1), "W": (-1, 0), "E": (1, 0)}     # 문이 붙은 벽의 방향
-PREP, PLAY, CREW_WON, INFECTED_WON, NO_ZOMBIE = range(5)
+PREP, PLAY, CREW_WON, INFECTED_WON, NO_ZOMBIE, ESCAPED = range(6)     # 끝은 선택 항목 vaccine 을 켰을 때만
 FORMS = 3                              # 진화 단계 수의 한계. 컴퓨터 술래도 단계마다 하나씩이다
 
 # 죽음 수를 변수로 쓰는 칸. 모두 맵에 나오지 않는 유닛이다. 앞은 사람마다, 뒤는 P8.
 VAR = {
     "here": "Disruption Web", "role": "Dark Swarm", "form": "Protoss Scarab", "safe": "Mutalisk Cocoon",
     "tell": "Overmind Cocoon", "seen": "Terran Valkyrie", "fresh": "Zerg Egg",
+    "news": "Protoss Arbiter",                              # 선택 항목 vaccine: 새로 알릴 일
     "phase": "Dark Swarm", "people": "Disruption Web", "crew": "Terran Valkyrie", "foes": "Zerg Egg",
     "beat": "Scanner Sweep", "prey": "Protoss Scarab", "draw": "Mutalisk Cocoon", "waves": "Overmind Cocoon",
+    "holder": "Protoss Arbiter",                            # 선택 항목 vaccine: 든 사람의 번호. 0 이면 없다
 }
 # 컴퓨터 술래 하나마다: 갈 곳, 쫓는 시간, 다시 정할 때까지, 단서까지, 막힌 문을 부수는 시간
 HUNTER = ["goal", "mem", "think", "clue", "jam"]
@@ -57,6 +59,14 @@ RUNNERS = {"Terran Marine": (4.0, 15, 4), "Jim Raynor (Marine)": (4.0, 15, 5), "
 ZOMBIES = {"Protoss Zealot": 4.0, "Infested Kerrigan (Infested Terran)": 4.0, "Zerg Zergling": 5.49, "Fenix (Zealot)": 6.0}
 BLOCKERS = {"Terran Siege Tank (Tank Mode)": 4.0, "Terran Goliath": 4.57, "Terran Vulture": 6.4, "Protoss Dragoon": 5.0,
             "Zerg Ultralisk": 5.12}
+# 선택 항목 vaccine 의 물건과 출구. 줍는 물건은 Men 이 아니라 빌리기와 닿음에 안 걸리고, 비콘은 길을 막지 않는다.
+ITEMS = ("Khalis Crystal", "Uraj Crystal", "Khaydarin Crystal", "Young Chrysalis", "Psi Emitter", "Data Disc",
+         "Terran Vespene Gas Tank Type 1", "Terran Vespene Gas Tank Type 2")
+EXITS = ("Terran Beacon", "Zerg Beacon", "Protoss Beacon")
+# 선택 항목 eud_rush: 감염자마다 flingy.dat 번호와, 타고난 속도 업그레이드가 속도에 곱하는 배수. 표는 번호마다 하나라 번호가 같은 유닛은 함께 바뀐다
+FLINGY = {"Protoss Zealot": (49, 1.0), "Infested Kerrigan (Infested Terran)": (9, 1.0), "Zerg Zergling": (15, 1.0), "Fenix (Zealot)": (49, 1.5)}
+FLINGY_DAT = {"movementControl": (0x006C9858, 1), "haltDistance": (0x006C9930, 4), "acceleration": (0x006C9C78, 2), "topSpeed": (0x006C9EF8, 4)}
+PAD = (3, 2)                           # 비콘이 차지하는 타일
 WHY = {
     "runner": "총을 쏘고, 술래의 첫 단계와 속도가 같아야 쫓고 쫓기는 놀이가 된다",
     "forms": "붙어서 때리고 한 칸짜리 문을 지나는 유닛이어야 한다. 사거리가 있으면 닿기 전에 멈춰 선다",
@@ -69,8 +79,12 @@ PLACES = 254                           # 새 로케이션을 만들 수 있는 �
 DOOR = {"at": "자리", "wall": "방향", "say?": "글"}
 MESSAGES = ["start", "hide", "go", "picked", "caught", "got", "borrow", "left", "last_one", "minute", "zombie_dead",
             "more", "win_time", "win_kill", "win_infected", "lose_time", "lose_alone", "lose_dead"]
+VACCINE_TEXT = ["objectives", "briefing", "appear", "hunt", "mine", "taken", "lost", "win_escape", "lose_escape"]
 SOUNDS = ["door", "caught", "got", "evolve", "go", "win", "lose"]
 SHAPE = {
+    "options?": {"vaccine?": {"unit": "글", "name": "글", "spots": ["자리"], "exit": {"unit": "글", "name": "글", "at": ["자리"]},
+                              "appear": "시계", "text": {k: "글" for k in VACCINE_TEXT}},
+                 "eud_rush?": {"speeds": ["정수"], "clue?": "정수", "text": {"description": "글", "objectives": "글", "evolve": ["글"]}}},
     "concept": "글", "size": "자리",
     "ground": {"tileset": "정수", "wall": "정수", "floor": "정수", "mat": "정수", "block?": "글",
                "patches?": [{"rect": "네모", "terrain": "정수"}]},
@@ -200,11 +214,16 @@ class Design:
     """설계 파일을 읽어 방·문·길 표로 펴 놓는다. 셈만 하고 맵은 건드리지 않는다."""
 
     def __init__(self, data):
+        self.rush = data.get("options", {}).get("eud_rush")              # 선택 항목. EUD 를 쓴다
+        if self.rush and "clue" in self.rush:                            # 컴퓨터 술래도 빨라지므로 덜 자주 찾아오게 할 수 있다
+            data = {**data, "hunter": {**data["hunter"], "clue": self.rush["clue"]}}
         self.d = data
         self.size = data["size"]
         self.clock = {k: ticks(v) for k, v in data["numbers"].items()}   # 화면 시계의 숫자
         self.n = {k: v * TIMER_UNIT for k, v in self.clock.items()}      # 실제로 걸리는 초
         self.runner, self.forms, self.blockers = data["runner"], data["forms"], data["blockers"]
+        self.vaccine = data.get("options", {}).get("vaccine")            # 선택 항목. 없으면 None
+        self.appear = ticks(self.vaccine["appear"]) if self.vaccine else None     # 화면 시계가 이 숫자일 때 물건이 놓인다
         self.cells, self.room_of = [], []            # 칸(로케이션 하나)과 그 칸이 속한 방
         for r, room in enumerate(data["rooms"]):
             for rect in room["rects"]:
@@ -263,12 +282,25 @@ class Design:
 
     def places(self):
         """이 설계가 쓰는 로케이션 수. Builder.locations 와 같아야 한다."""
-        return 2 * len(self.d["starts"]) + 3 + 2 * len(self.cells) + 4 * len(self.sides)
+        more = len(self.vaccine["spots"]) + 1 + len(self.vaccine["exit"]["at"]) if self.vaccine else 0
+        return 2 * len(self.d["starts"]) + 3 + 2 * len(self.cells) + 4 * len(self.sides) + more
+
+    def speed(self, k):
+        """k 단계 감염자의 속도(한 프레임에 몇 픽셀). eud_rush 를 켜면 둘째 단계부터 설계가 정한다."""
+        if self.rush and 0 < k <= len(self.rush["speeds"]):
+            return RUNNERS[self.runner["unit"]][0] * self.rush["speeds"][k - 1] / 100
+        return ZOMBIES[self.forms[k]["unit"]]
 
     def values(self):
         """글에 채워 넣을 수 있는 자리."""
         return {"준비시간": shown(self.clock["scatter"]), "버틸시간": shown(self.clock["survive"]),
-                **{f"진화{i}": f["catches"] for i, f in enumerate(self.forms) if i}}
+                **{f"진화{i}": f["catches"] for i, f in enumerate(self.forms) if i},
+                **({"등장시간": shown(self.appear)} if self.vaccine else {})}
+
+    def extras(self):
+        """선택 항목이 맵에 놓는 유닛: (설계의 칸, 유닛 종류, 이름)."""
+        v = self.vaccine
+        return [("options.vaccine", v["unit"], v["name"]), ("options.vaccine.exit", v["exit"]["unit"], v["exit"]["name"])] if v else []
 
 
 def text_problems(D):
@@ -282,26 +314,38 @@ def text_problems(D):
     for key in ("forms", "blockers", "scenery", "rooms"):
         rows += [(f"{key}[{i}].name", x["name"]) for i, x in enumerate(D.d.get(key, []))]
     rows += [(f"doors[{s['door']}].{s['end']}.say", s["say"]) for s in D.sides if s["say"] is not None]
+    rows += [(f"{where}.name", name) for where, _unit, name in D.extras()]
+    rows += [(f"options.vaccine.text.{k}", v) for k, v in (D.vaccine["text"] if D.vaccine else {}).items()]
+    if D.rush:
+        w = D.rush["text"]
+        rows += [(f"options.eud_rush.text.{k}", w[k]) for k in ("description", "objectives")]
+        rows += [(f"options.eud_rush.text.evolve[{i}]", v) for i, v in enumerate(w["evolve"])]
+        if "EUD" not in w["description"]:
+            bad.append(("글", "options.eud_rush.text.description", "맵 설명에 EUD 를 쓴다고 적으세요. 받는 사람이 알아야 합니다."))
     for where, text in rows:
         if not plain(text).strip():
             bad.append(("글", where, "비었습니다. 언제 나오는 글인지 NOTES.md '글 칸' 을 보고 채우세요."))
             continue
         try:
-            rich(text, **D.values(), **({"수": 1} if where.endswith(".left") else {}))
+            rich(text, **D.values(), **({"수": 1} if where.endswith(".left") else {"번호": 1} if where == "options.vaccine.text.taken" else {}))
         except Refused as e:
-            bad.append(("글", where, f"{e} 쓸 수 있는 자리는 {{{'}, {'.join(D.values())}}} 이고 {{수}} 는 text.messages.left 에만 씁니다."))
+            bad.append(("글", where, f"{e} 쓸 수 있는 자리는 {{{'}, {'.join(D.values())}}} 이고 {{수}} 는 text.messages.left 에만 씁니다."
+                        + (" {번호} 는 options.vaccine.text.taken 에만 씁니다." if D.vaccine else "")))
         allow = {"text.messages.start": {D.clock["scatter"]}, "text.messages.go": {D.clock["survive"]},
-                 "text.messages.minute": {60}}.get(where, {*D.clock.values(), 60})
+                 "text.messages.minute": {60}, "options.vaccine.text.appear": {D.appear}, "options.vaccine.text.hunt": {D.appear}
+                 }.get(where, {*D.clock.values(), 60} | ({D.appear} if where.startswith("options.vaccine.") else set()))
         for told in told_times(plain(text, **D.values())):
             if told not in allow:
                 bad.append(("시계", where, f"글에는 {shown(told)} 인데 화면 시계는 {', '.join(map(shown, sorted(allow)))} 입니다. "
                             "숫자를 직접 적지 말고 {준비시간}, {버틸시간} 을 쓰세요."))
-        if re.search(r"\{(준비시간|버틸시간)\}(이|가|을|를|은|는|과|와|으로|로)", text):
+        if re.search(r"\{(준비시간|버틸시간|등장시간)\}(이|가|을|를|은|는|과|와|으로|로)", text):
             bad.append(("글", where, "시간은 '분' 이나 '초' 로 끝나 조사가 달라집니다. '{버틸시간} 동안', '{준비시간} 뒤' 처럼 쓰세요."))
         if re.search(r"[을를이가은는와과으로]\([을를이가은는와과으로]\)", text):
             bad.append(("글", where, "조사를 괄호로 적었습니다. 받침에 맞게 고르거나 조사가 필요 없게 쓰세요."))
     if "{수}" not in t["messages"]["left"]:
         bad.append(("글", "text.messages.left", "남은 대원 수 {수} 가 없습니다."))
+    if D.vaccine and "{번호}" not in D.vaccine["text"]["taken"]:
+        bad.append(("글", "options.vaccine.text.taken", "누가 들었는지 {번호} 가 없습니다. 모르면 도울 수도 쫓을 수도 없습니다."))
     return bad
 
 
@@ -319,7 +363,7 @@ def unit_problems(D):
     seen = {}
     for where, unit, row in [("runner", D.runner["unit"], None), *[(f"forms[{i}]", f["unit"], None) for i, f in enumerate(D.forms)],
                              *[(f"blockers[{i}]", b["unit"], None) for i, b in enumerate(D.blockers)],
-                             *[(f"scenery[{i}]", s["unit"], s["name"]) for i, s in enumerate(D.d.get("scenery", []))]]:
+                             *[(f"scenery[{i}]", s["unit"], s["name"]) for i, s in enumerate(D.d.get("scenery", []))], *D.extras()]:
         if unit in seen and (row is None or seen[unit][1] != row):
             say(where + ".unit", f"{unit} 은 {seen[unit][0]} 에도 있습니다. 체력·피해·이름은 유닛 종류마다 하나뿐이라 마지막 값만 남습니다. 다른 유닛을 쓰세요.")
         seen.setdefault(unit, (where, row))
@@ -442,9 +486,81 @@ def layout_problems(D):
     return bad
 
 
+def vaccine_problems(D):
+    """선택 항목 vaccine 의 값. 기준의 근거는 NOTES.md '선택 항목' 에 있다."""
+    bad, v = [], D.vaccine
+    if not v:
+        return bad
+    say = lambda where, why: bad.append(("선택 항목", f"options.vaccine.{where}", why))
+    for where, unit, table, why in (("unit", v["unit"], ITEMS, "바닥에 놓아 두고 밟아서 줍는 물건이어야 한다. 움직이는 유닛은 빌리기와 닿음에 걸린다"),
+                                    ("exit.unit", v["exit"]["unit"], EXITS, "밟고 설 수 있는 비콘이어야 한다")):
+        if unit not in table:
+            say(where, f"{unit} 은 쓸 수 없습니다. {why}. 쓸 수 있는 유닛: {', '.join(table)}")
+    spots, exits = v["spots"], v["exit"]["at"]
+    room = lambda at: None if (c := D.cell_at(at)) is None else D.room_of[c]
+    for key, rows, low, high, why in (("spots", spots, 4, 8, "적으면 어디 있는지 뻔하고, 많으면 찾다가 끝납니다"),
+                                      ("exit.at", exits, 2, 4, "하나면 감염자 한 명이 지키고 서서 못 나갑니다")):
+        if not low <= len(rows) <= high:
+            say(key, f"{low}~{high}곳이어야 합니다(지금 {len(rows)}곳). {why}.")
+        for i, at in enumerate(rows):
+            if room(at) is None:
+                say(f"{key}[{i}]", f"{at} 이 방 밖에 있습니다.")
+            elif any(room(at) == room(b) for b in rows[:i]):
+                say(f"{key}[{i}]", f"{at} 이 앞의 자리와 같은 방입니다. 방마다 하나씩만 두세요.")
+        if any(max(abs(at[0] - s["mouth"][0]), abs(at[1] - s["mouth"][1])) < 3 for at in rows for s in D.sides):
+            say(key, "문 앞에 붙은 자리가 있습니다. 문에서 세 칸 이상 떼세요. 막는 유닛에 깔리거나 문을 나오자마자 닿습니다.")
+    for i, at in enumerate(spots):
+        if room(at) is not None and room(at) in {room(b) for b in exits}:
+            say(f"spots[{i}]", f"{at} 이 출구와 같은 방입니다. 줍자마자 나가 버리니 다른 방에 두세요.")
+    if not 60 < D.appear < D.clock["survive"]:
+        say("appear", f"화면 시계로 {shown(60)}보다 많고 {shown(D.clock['survive'])}보다 적어야 합니다(지금 {shown(D.appear)}).")
+    if D.appear % 10:
+        say("appear", f"시계는 10초 단위로 적습니다(지금 {shown(D.appear)}).")
+    return bad
+
+
+def rush_problems(D):
+    """선택 항목 eud_rush 의 값. 기준의 근거는 NOTES.md '선택 항목' 에 있다."""
+    bad, v = [], D.rush
+    if not v:
+        return bad
+    say = lambda where, why: bad.append(("선택 항목", f"options.eud_rush.{where}", why))
+    later = D.forms[1:]
+    for where, rows in (("speeds", v["speeds"]), ("text.evolve", v["text"]["evolve"])):
+        if len(rows) != len(later):
+            say(where, f"둘째 단계부터 하나씩, {len(later)}개여야 합니다(지금 {len(rows)}개). 첫 단계는 언제나 대원과 같은 속도입니다.")
+    steps = [100, *v["speeds"]]
+    if any(b - a < 8 for a, b in zip(steps, steps[1:])) or steps[-1] > 150:
+        say("speeds", f"대원을 100 으로 본 빠르기입니다. 단계마다 8 이상 오르고 150 을 넘지 않아야 합니다(지금 {v['speeds']}). 덜 오르면 알아채지 못하고, 더 빠르면 피할 수 없습니다.")
+    seen = {}
+    for i, f in enumerate(D.forms):
+        number = FLINGY.get(f["unit"], (None,))[0]
+        if number in seen:
+            say("speeds", f"forms[{i}] {f['unit']} 과 forms[{seen[number]}] {D.forms[seen[number]]['unit']} 은 속도를 적는 자리가 같아 함께 빨라집니다. 한쪽을 다른 유닛으로 바꾸세요.")
+        seen.setdefault(number, i)
+    return bad
+
+
+def rush_memory(D):
+    """eud_rush 가 바꿀 자리: [(EPD, 값, 마스크)]. 한 주소에 여러 유닛의 값이 들어 있으면 그 유닛 것만 고른다.
+    걷는 유닛은 iscript 가 움직여서(movementControl 2) 최고 속도를 적어도 달라지지 않는다. 0 으로 바꿔야 flingy.dat 를 따른다.
+    가속도를 최고 속도만큼 주면 바로 그 속도가 되고, 멈추는 거리는 속도 x 속도 / 가속도 / 2 다."""
+    out = []
+    for k, f in enumerate(D.forms):
+        if k and D.rush:
+            number, factor = FLINGY[f["unit"]]
+            top = round(D.speed(k) / factor * 256)
+            for key, value in (("topSpeed", top), ("acceleration", top), ("haltDistance", top // 2), ("movementControl", 0)):
+                base, size = FLINGY_DAT[key]
+                at = base + size * number
+                shift = at % 4 * 8
+                out.append(((at - at % 4 - 0x0058A364) // 4, value << shift, (2 ** (8 * size) - 1) << shift))
+    return out
+
+
 def plan_problems(D):
     """맵을 만들기 전에 알 수 있는 문제. 기준값의 근거는 NOTES.md '최소 품질' 에 있다."""
-    return layout_problems(D) + unit_problems(D) + number_problems(D) + text_problems(D)
+    return layout_problems(D) + unit_problems(D) + number_problems(D) + text_problems(D) + vaccine_problems(D) + rush_problems(D)
 
 
 def copy_problems(D, path):
@@ -560,10 +676,18 @@ class Script:
         self.D, self.t = D, D.d["text"]
         self.run, self.forms = D.runner["unit"], [f["unit"] for f in D.forms]
         self.values = D.values()
+        self.words, self.goals = self.t["messages"], self.t["objectives"]
+        if D.vaccine:
+            self.words = {**self.words, **D.vaccine["text"]}
+            self.goals += "||" + D.vaccine["text"]["objectives"]
+        self.evolve = [f.get("say", "") for f in D.forms]
+        if D.rush:                                 # 첫 유닛이 생기기 전에 한 번 적는다. 속도는 그 뒤에 생긴 유닛에만 먹는다
+            self.goals += "||" + D.rush["text"]["objectives"]
+            self.evolve[1:] = D.rush["text"]["evolve"]
         self.out = []
 
     def say(self, key, **more):
-        return 'Display Text Message(Always Display, "%s")' % rich(self.t["messages"][key], **self.values, **more)
+        return 'Display Text Message(Always Display, "%s")' % rich(self.words[key], **self.values, **more)
 
     def play(self, key):
         path, ms = self.D.d["sounds"][key]
@@ -587,8 +711,8 @@ class Script:
                 f'Create Unit("{who}", "{self.forms[0]}", 1, "{where}")', f'Set Resources("{who}", Set To, 0, gas)']
 
     def build(self):
-        for step in (self.setup, self.bodies, self.doors, self.borrow, self.sides, self.contact, self.zombies,
-                     self.notices, self.ending, self.clock, self.hunt):
+        for step in (*([self.rush] if self.D.rush else []), self.setup, self.bodies, self.doors, self.borrow, self.sides, self.contact, self.zombies,
+                     self.notices, self.ending, *([self.vaccine] if self.D.vaccine else []), self.clock, self.hunt):
             step()
         self.out += scmap.hyper_triggers(FOE)
         return SEP.join(self.out)
@@ -600,7 +724,7 @@ class Script:
             put(ME, "seen", "Set To", 99), *[f'Set Alliance Status("{h}", Ally)' for h in [*HUMANS, PROPS]],
             f'Set Alliance Status("{FOE}", Enemy)', f'Set Resources("{ME}", Set To, 0, ore)',
             f'Set Resources("{ME}", Set To, 0, gas)', f'Set Countdown Timer(Set To, {self.D.clock["scatter"]})',
-            f'Set Mission Objectives("{rich(self.t["objectives"], **self.values)}")',
+            f'Set Mission Objectives("{rich(self.goals, **self.values)}")',
             f'Leader Board Control("{plain(self.t["leaderboard"])}", "{self.run}")',
             "Leaderboard Computer Players(disabled)", self.say("start")], keep=False)
         self.add(HUMANS, ["Elapsed Time(At least, 9)"], [self.say("hide")], keep=False)
@@ -686,7 +810,7 @@ class Script:
                              f'Accumulate("{h}", At least, {f["catches"]}, gas)'],
                          [put(h, "form", "Set To", k), *[f'Remove Unit("{h}", "{u}")' for u in self.forms],
                           f'Create Unit("{h}", "{f["unit"]}", 1, "body {i}")',
-                          'Display Text Message(Always Display, "%s")' % rich(f["say"]), self.play("evolve")])
+                          'Display Text Message(Always Display, "%s")' % rich(self.evolve[k], **self.values), self.play("evolve")])
         self.add(HUMANS, [me2, self.phase(PLAY), self.has(ME, "Men", "Exactly", 0)], [put(ME, "role", "Set To", 3)])
 
     # -- 알림 --------------------------------------------------------
@@ -713,10 +837,52 @@ class Script:
         end([self.phase(CREW_WON), role(1)], "win_time", True)
         end([self.phase(NO_ZOMBIE), role(1)], "win_kill", True)
         end([self.phase(CREW_WON), role(2)], "lose_time", False)
-        for won in (CREW_WON, NO_ZOMBIE, INFECTED_WON):
+        if self.D.vaccine:
+            end([self.phase(ESCAPED), role(1)], "win_escape", True)
+            end([self.phase(ESCAPED), role(2)], "lose_escape", False)
+        for won in (CREW_WON, NO_ZOMBIE, INFECTED_WON, *([ESCAPED] if self.D.vaccine else [])):
             end([self.phase(won), role(3)], "lose_dead", False)
         end([self.phase(INFECTED_WON), role(2), is_(FOE, "people", "At least", 2)], "win_infected", True)
         end([self.phase(INFECTED_WON), role(2), is_(FOE, "people", "Exactly", 1)], "lose_alone", False)
+
+    # -- 선택 항목 eud_rush: 단계마다 감염자의 속도를 바꾼다 (EUD) ---------------
+    def rush(self):
+        self.add(FOE, [], [f"Set Memory Masked({epd}, Set To, {value}, {mask})" for epd, value, mask in rush_memory(self.D)], keep=False)
+
+    # -- 선택 항목 vaccine: 물건을 찾아 출구로 나르면 바로 이긴다 --------------
+    def vaccine(self):
+        """물건은 P7 것이고 맵에 하나뿐이다. 든 사람(holder)이 없고 맵에도 없으면 아무 자리에나 다시 놓는다.
+        잡혔거나 죽었거나 나갔거나 든 사람의 대원이 사라지는 것은 같으므로 그것 하나만 본다."""
+        v = self.D.vaccine
+        item, exits = v["unit"], range(len(v["exit"]["at"]))
+        LOST = len(HUMANS) + 1                     # news 의 값. 1~6 은 그 번호가 들었다는 뜻이다
+        out = f"Countdown Timer(At most, {self.D.appear})"
+        tell = lambda n: [put(h, "news", "Set To", n) for h in HUMANS]
+        shows = [f'Minimap Ping("escape {m}")' for m in exits]
+        # 나중에 감염된 사람도 그때 막는 쪽의 글을 듣는다
+        for role, key in ((1, "appear"), (2, "hunt")):
+            self.add(HUMANS, [self.phase(PLAY), out, "Countdown Timer(At least, 1)", is_(FOE, "draw", "Exactly", 0), is_(ME, "role", "Exactly", role)],
+                     [self.say(key), self.play("go"), *shows], keep=False)
+        for i, h in enumerate(HUMANS, 1):
+            self.add(h, [is_(ME, "news", "Exactly", i)], [put(ME, "news", "Set To", 0), self.say("mine"), self.play("got"), *shows])
+            self.add([x for x in HUMANS if x != h], [is_(ME, "news", "Exactly", i)],
+                     [put(ME, "news", "Set To", 0), self.say("taken", 번호=i), self.play("got")])
+        self.add(HUMANS, [is_(ME, "news", "Exactly", LOST)], [put(ME, "news", "Set To", 0), self.say("lost"), self.play("go")])
+        for i, h in enumerate(HUMANS, 1):
+            self.add(h, [self.phase(PLAY), is_(h, "role", "Exactly", 1), is_(FOE, "holder", "Exactly", 0), f'Bring("{h}", "{self.run}", "vaccine", At least, 1)',
+                         f'Bring("{PROPS}", "{item}", "vaccine", At least, 1)'],
+                     [put(FOE, "holder", "Set To", i), f'Remove Unit("{PROPS}", "{item}")', *tell(i)])
+        for i, h in enumerate(HUMANS, 1):
+            held = [self.phase(PLAY), is_(FOE, "holder", "Exactly", i)]
+            self.add(FOE, [*held, self.has(h, self.run, "Exactly", 0)], [put(FOE, "holder", "Set To", 0), *tell(LOST)])
+            for m in exits:
+                self.add(FOE, [*held, f'Bring("{h}", "{self.run}", "escape {m}", At least, 1)'], [put(FOE, "phase", "Set To", ESCAPED), "Pause Timer()"])
+        # 스위치 셋으로 자리를 뽑는다. 없는 번호가 나오면 다음 바퀴에 다시 뽑아 자리마다 확률이 같다.
+        gone = [self.phase(PLAY), out, is_(FOE, "draw", "Exactly", 0), is_(FOE, "holder", "Exactly", 0), self.has(PROPS, item, "Exactly", 0)]
+        self.add(FOE, gone, [f'Set Switch("vaccine {b}", randomize)' for b in range(3)])
+        for k in range(len(v["spots"])):
+            self.add(FOE, [*gone, *[sw(f"vaccine {b}", bool(k >> b & 1)) for b in range(3)]],
+                     [f'Create Unit("{PROPS}", "{item}", 1, "vaccine {k}")', f'Move Location("{PROPS}", "{item}", "Anywhere", "vaccine")'])
 
     # -- 진행 (P8) ----------------------------------------------------
     def clock(self):
@@ -927,7 +1093,8 @@ class Builder:
     def settle(self, grid):
         """움직이는 유닛의 자리가 벽 조각에 걸리면 두 칸 안에서 옮긴다. 벽 조각은 만들 때마다 달라진다."""
         D, taken, moved = self.D, {t for s in self.D.sides for t in (s["in"], s["out"], s["mouth"])}, 0
-        for unit, spots in [(D.runner["unit"], [D.d["starts"]]), *[(p["unit"], p) for p in D.d["props"]]]:
+        for unit, spots in [(D.runner["unit"], [D.d["starts"]]), *[(p["unit"], p) for p in D.d["props"]],
+                            *([(D.vaccine["unit"], [D.vaccine["spots"]])] if D.vaccine else [])]:
             for box, key in ([(spots[0], i) for i in range(len(spots[0]))] if isinstance(spots, list) else [(spots, "at")]):
                 x, y = box[key]
                 cell = D.cell_at((x, y))
@@ -940,6 +1107,15 @@ class Builder:
                     moved += list(good) != [x, y]
                     box[key] = list(good)
                     taken |= {(good[0] - k, good[1]) for k in range(wide)}
+        for exits in [D.vaccine["exit"]["at"]] if D.vaccine else ():      # 비콘은 세 칸 너비가 다 걸을 수 있어야 한다
+            for i, (x, y) in enumerate(exits):
+                cell = D.cell_at((x, y))
+                inside = self.reach(grid, D.middle(cell)) if cell is not None else {}
+                near = sorted(((x + a, y + b) for a in range(-2, 3) for b in range(-2, 3)), key=lambda t: abs(t[0] - x) + abs(t[1] - y))
+                good = next((t for t in near if all(q in inside and q not in taken and self.open(grid, q) for q in scmap.footprint_cells(*t, *PAD))), None)
+                if good:
+                    moved += list(good) != [x, y]
+                    exits[i] = list(good)
         return moved
 
     def put(self, unit, at, owner):
@@ -960,7 +1136,7 @@ class Builder:
 
     def settings(self):
         c, t = self.c, self.t
-        c.set_map_name(plain(t["title"]), plain(t["description"]))
+        c.set_map_name(plain(t["title"]), plain(t["description"] + (" " + self.D.rush["text"]["description"] if self.D.rush else "")))
         for n in range(1, 9):
             # 빌릴 유닛의 주인(P7)은 중립이다. 컴퓨터로 두면 동맹 트리거가 돌기 전에 곁의 대원을 때리기 시작한다.
             c.edit("player", "set", c.path, str(n), "--race", "저그" if n == 8 else "테란",
@@ -977,10 +1153,10 @@ class Builder:
         for spec, name in [(D.runner, D.runner["name"]), *[(f, f["name"]) for f in D.forms], *[(b, b["name"]) for b in D.blockers]]:
             c.edit("unitdef", "set", c.path, spec["unit"], "--default", "off", "--hp", str(spec["hp"]),
                    "--armor", str(spec.get("armor", 0)), "--name", plain(name), *cost, *base)
-        for s in D.d.get("scenery", []):
+        for unit, name in [*[(s["unit"], s["name"]) for s in D.d.get("scenery", [])], *[(unit, name) for _where, unit, name in D.extras()]]:
             # "기본값 사용" 을 켜 두면 게임이 이름까지 건너뛴다. 끄면 능력치도 맵의 것을 쓰므로 원래 값을 함께 적는다
-            row = self.stats[s["unit"]]
-            c.edit("unitdef", "set", c.path, s["unit"], "--default", "off", "--name", plain(s["name"]), "--hp", str(row["hp"]),
+            row = self.stats[unit]
+            c.edit("unitdef", "set", c.path, unit, "--default", "off", "--name", plain(name), "--hp", str(row["hp"]),
                    "--shields", str(row["shields"]), "--armor", str(row["armor"]), "--build-time", str(row["build_time"]),
                    "--minerals", str(row["minerals"]), "--gas", str(row["gas"]), *base)
         # 모든 무기 피해를 원래 값으로 덮는다. 바꾼 피해는 이 뒤에 damage() 가 적는다
@@ -1000,6 +1176,8 @@ class Builder:
             self.put(s["unit"], s["at"], 7)
         for p in d["props"]:
             self.put(p["unit"], p["at"], 7)
+        for at in self.D.vaccine["exit"]["at"] if self.D.vaccine else ():
+            self.put(self.D.vaccine["exit"]["unit"], at, 7)
         still = {s["unit"] for s in d.get("scenery", [])}
         for unit in self.c.units():
             if unit["type_name"] in still:
@@ -1021,6 +1199,12 @@ class Builder:
             self.area(f"exit {i}", *s["out"], 1, 1)
             self.area(f"mouth {i}", *s["mouth"], 1, 1)
             self.around(f"front {i}", s["mouth"], 3)
+        if D.vaccine:                              # "vaccine" 은 놓인 물건을 따라간다. "escape" 는 비콘과 같은 크기다
+            self.around("vaccine", D.vaccine["spots"][0], 2)
+            for k, at in enumerate(D.vaccine["spots"]):
+                self.around(f"vaccine {k}", at, 1)
+            for m, (x, y) in enumerate(D.vaccine["exit"]["at"]):
+                self.area(f"escape {m}", x - PAD[0] // 2, y - PAD[1] // 2, *PAD)
 
     def extra(self, path):
         with open(path, encoding="utf-8") as f:
@@ -1131,6 +1315,11 @@ class Builder:
         for i, p in enumerate(D.d["props"]):
             if D.cell_at(p["at"]) is not None and tuple(p["at"]) not in inside[D.cell_at(p["at"])]:
                 say(f"props[{i}].at", f"{p['unit']} {p['at']} 에 걸어갈 수 없습니다. 벽에서 한 칸 더 떼세요.")
+        if D.vaccine:
+            for key, rows, size in (("spots", D.vaccine["spots"], (1, 1)), ("exit.at", D.vaccine["exit"]["at"], PAD)):
+                for i, at in enumerate(rows):
+                    if D.cell_at(at) is not None and not all(t in inside[D.cell_at(at)] and self.open(grid, t) for t in scmap.footprint_cells(*at, *size)):
+                        say(f"options.vaccine.{key}[{i}]", f"{at} 에 걸어갈 수 없습니다. 벽이나 건물에서 더 떼세요.")
         return bad
 
     def sound_problems(self):
@@ -1153,7 +1342,8 @@ class Builder:
         for s in self.D.d.get("scenery", []):
             self.c.stamp_footprint(s["unit"], *s["at"])
         for unit, at, owner in [*[(self.D.runner["unit"], a, i + 1) for i, a in enumerate(self.D.d["starts"][:6])],
-                                *[(x["unit"], x["at"], 7) for x in [*self.D.d["props"], *self.D.d.get("scenery", [])]]]:
+                                *[(x["unit"], x["at"], 7) for x in [*self.D.d["props"], *self.D.d.get("scenery", [])]],
+                                *[(v["exit"]["unit"], a, 7) for v in [self.D.vaccine] if v for a in v["exit"]["at"]]]:
             try:
                 self.c.place(unit, *at, owner)
             except CliError:
@@ -1171,8 +1361,8 @@ class Builder:
         for i, name in enumerate(dict.fromkeys(re.findall(r'(?:Set )?Switch\("([^"]+)"', text)), 1):
             self.c.edit("switch", "name", self.c.path, str(i), name)
         self.c.apply_triggers(text)
-        acts = [f'Mission Objectives("{rich(self.t["objectives"], **script.values)}")', f'Show Portrait("{self.D.runner["unit"]}", 0)']
-        for line in self.t["briefing"]:
+        acts = [f'Mission Objectives("{rich(script.goals, **script.values)}")', f'Show Portrait("{self.D.runner["unit"]}", 0)']
+        for line in [*self.t["briefing"], *([self.D.vaccine["text"]["briefing"]] if self.D.vaccine else [])]:
             acts += [f'Text Message("{rich(line, **script.values)}", 6000)', "Wait(6000)"]
         self.c.apply_briefing('Briefing("All players"){\n' + "".join(f"\t{a};\n" for a in acts) + "}")
         return text
@@ -1236,14 +1426,14 @@ class Builder:
             same(where + " 기본값", 0, x[u])
             if "damage" in spec:
                 same(where + ".damage", spec["damage"], struct.unpack_from("<H", x, 3648 + 2 * self.stats[spec["unit"]]["ground_weapon"])[0])
-        for i, s in enumerate(D.d.get("scenery", [])):
-            u, row = ids[s["unit"]], self.stats[s["unit"]]
-            same(f"scenery[{i}] 체력·방패·방어력", (row["hp"] * 256, row["shields"], row["armor"]),
+        for where, unit in [*[(f"scenery[{i}]", s["unit"]) for i, s in enumerate(D.d.get("scenery", []))], *[(where, unit) for where, unit, _n in D.extras()]]:
+            u, row = ids[unit], self.stats[unit]
+            same(f"{where} 체력·방패·방어력", (row["hp"] * 256, row["shields"], row["armor"]),
                  (struct.unpack_from("<I", x, 228 + 4 * u)[0], struct.unpack_from("<H", x, 228 + 912 + 2 * u)[0], x[228 + 912 + 456 + u]))
         named, hidden = named_units(x)
         kinds = {u: name for name, u in ids.items()}
         bad += [("이름", kinds[u], "지은 이름이 게임에 안 나옵니다. unitdef set --default off 와 능력치를 함께 적으세요.") for u in sorted(hidden)]
-        for spec in [D.runner, *D.forms, *D.blockers, *D.d.get("scenery", [])]:
+        for spec in [D.runner, *D.forms, *D.blockers, *D.d.get("scenery", []), *[{"unit": unit} for _w, unit, _n in D.extras()]]:
             same(f"{spec['unit']} 에 지은 이름이 있다", True, ids[spec["unit"]] in named)
         got = collections.Counter()
         for k in range(0, len(part[b"UNIT"]), 36):
@@ -1251,14 +1441,31 @@ class Builder:
             got[kind, px // 32, py // 32, part[b"UNIT"][k + 16] + 1] += 1
         for where, unit, at, owner in [*[(f"starts[{i}]", D.runner["unit"], a, i + 1) for i, a in enumerate(D.d["starts"])],
                                        *[(f"props[{i}]", p["unit"], p["at"], 7) for i, p in enumerate(D.d["props"])],
-                                       *[(f"scenery[{i}]", s["unit"], s["at"], 7) for i, s in enumerate(D.d.get("scenery", []))]]:
+                                       *[(f"scenery[{i}]", s["unit"], s["at"], 7) for i, s in enumerate(D.d.get("scenery", []))],
+                                       *[(f"options.vaccine.exit.at[{i}]", v["exit"]["unit"], a, 7) for v in [D.vaccine] if v for i, a in enumerate(v["exit"]["at"])]]:
             same(where, 1, got[ids[unit], *at, owner])
         boxes = {struct.unpack_from("<4I", part[b"MRGN"], k) for k in range(0, len(part[b"MRGN"]), 20)}
         for s in D.sides:
             for key in ("in", "out", "mouth"):
                 a, b = s[key]
                 same(f"doors[{s['door']}].{s['end']} 로케이션({key})", True, (a * 32, b * 32, a * 32 + 32, b * 32 + 32) in boxes)
+        if D.vaccine:
+            for key, rows, (w, h) in (("spots", D.vaccine["spots"], (1, 1)), ("exit.at", D.vaccine["exit"]["at"], PAD)):
+                for i, (a, b) in enumerate(rows):
+                    a, b = a - w // 2, b - h // 2
+                    same(f"options.vaccine.{key}[{i}] 로케이션", True, (a * 32, b * 32, (a + w) * 32, (b + h) * 32) in boxes)
         text = self.c.trigger_text()
+        # EUD 는 eud_rush 가 적기로 한 것만 있고, 그 자리를 함께 쓰는 유닛이 맵에 없어야 한다
+        memory = [tuple(int(v, 0) for v in row) for row in re.findall(r"Set Memory Masked\((\w+), Set To, (\w+), (\w+)\)", text)]
+        same("eud_rush 의 메모리 자리", (sorted(rush_memory(D)), len(rush_memory(D))), (sorted(memory), len(re.findall(r"\bMemory\b", text))))
+        if D.rush:
+            for f in D.forms:
+                same(f"{f['unit']} 의 flingy 번호, 이동 방식", (FLINGY[f["unit"]][0], 2), (self.stats[f["unit"]]["flingy"], self.stats[f["unit"]]["move_control"]))
+            fast = {FLINGY[f["unit"]][0]: f["unit"] for f in D.forms[1:]}
+            made = {kinds[kind] for kind, *_ in got if kind in kinds} | set(re.findall(r'Create Unit\("[^"]+", "([^"]+)"', text))
+            for unit in sorted(made):
+                if self.stats[unit]["flingy"] in fast and unit != fast[self.stats[unit]["flingy"]]:
+                    bad.append(("선택 항목", "options.eud_rush.speeds", f"{unit} 도 {fast[self.stats[unit]['flingy']]} 과 함께 빨라집니다. 다른 유닛을 쓰세요."))
         same("numbers.scatter, survive", set(D.clock.values()), {int(v) for v in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)})
         for block in text.split("Trigger(")[1:]:       # 시계를 보거나 맞추는 트리거가 말하는 시간은 그 시계와 같아야 한다
             clocks = {int(v) for v in re.findall(r"Countdown Timer\((?:Set To|At most), (\d+)\)", block)} - {0}
@@ -1299,6 +1506,11 @@ def configure(args):
     data = read(args.design)
     if args.text:
         data["text"] = read(args.text)
+    if args.options:
+        more = read(args.options)
+        if not isinstance(more, dict) or set(more) != {"options"}:
+            raise Refused([("형식", os.path.basename(args.options), '{"options": {...}} 만 담은 파일이어야 합니다.')])
+        data["options"] = more["options"]
     for key in ("survive", "scatter"):
         if getattr(args, key) is not None and isinstance(data.get("numbers"), dict):
             data["numbers"][key] = getattr(args, key)
@@ -1329,6 +1541,7 @@ def parser():
     ap.add_argument("--scatter", metavar="분:초", help="첫 술래가 정해지기 전 흩어지는 시간. 0:40 처럼")
     ap.add_argument("--unit", action="append", metavar="역할=유닛", help="runner, form0.., blocker0.. 의 유닛 바꾸기")
     ap.add_argument("--text", help="설계의 text 대신 쓸 JSON")
+    ap.add_argument("--options", metavar="조각.json", help='설계의 options 대신 쓸 JSON. {"options": {...}} 만 담는다')
     ap.add_argument("--extra-triggers", action="append", default=[], help="맨 뒤에 붙일 트리거 글 파일. 여러 번 쓴다")
     ap.add_argument("--extra-objects", action="append", default=[], help="더 놓을 로케이션과 유닛 JSON. 여러 번 쓴다")
     ap.add_argument("--dump-triggers", help="트리거 글을 따로 남길 파일")
@@ -1344,6 +1557,7 @@ NOTES.md 의 '새 맵을 설계하는 순서' 를 따라 아래를 정해 JSON �
   5. 대원과 진화 단계    runner, forms
   6. 시간과 혼자일 때    numbers, alone, hunter
   7. 글과 소리           text, sounds
+  8. 더할 것이 있으면    options (선택 항목. 안 적으면 꺼진다)
 examples/ 는 보고 배우는 것이지 기본값이 아닙니다. 구도와 수치를 베끼지 말고 새로 정하세요."""
 
 
@@ -1390,6 +1604,9 @@ def make(args):
             raise SystemExit("저장본을 다시 열었더니 달라졌습니다.")
         info = b.c.info()
         shutil.copyfile(b.c.path, args.out)
+    if D.rush:
+        print(f"이 맵은 EUD 를 씁니다(eud_rush). flingy.dat 의 {len(rush_memory(D))}자리를 한 번 바꿉니다: "
+              + ", ".join(f"{f['name']} {D.speed(k) / D.speed(0):.0%}" for k, f in enumerate(D.forms)) + " (대원 100%). 게임 판본을 타니 대상 게임에서 해 보세요.")
     print(f"{args.out}: {info['width']}x{info['height']}, 트리거 {info['triggers']}개, 유닛 {info['units']}개, "
           f"방 {len(D.d['rooms'])}곳, 문 {len(D.d['doors'])}쌍, "
           f"시계 {D.d['numbers']['scatter']} 뒤 {D.d['numbers']['survive']} (실제 {D.n['scatter']:.0f}초, {D.n['survive']:.0f}초), 벽 조각을 피해 옮긴 유닛 {moved}개")

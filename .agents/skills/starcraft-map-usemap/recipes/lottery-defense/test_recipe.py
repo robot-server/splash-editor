@@ -5,6 +5,8 @@
     python3 test_recipe.py GateTest    # 망친 설계가 거절되는지 (값·글·지형)
     python3 test_recipe.py BalanceTest # 난이도가 어긋난 설계가 거절되는지
     python3 test_recipe.py MapTest     # 맵을 실제로 만들어 다시 읽기
+    python3 test_recipe.py OptionTest  # 선택 항목: 꺼짐, 트리거, 거절, 맵
+    python3 test_recipe.py OptionBalanceTest  # 선택 항목의 쓸모
 
 해석기는 게임 엔진이 아니다. 유닛이 걷고 부딪치고 쏘는 것은 흉내 내지 않는다.
 """
@@ -24,8 +26,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import balance  # noqa: E402
+import balance_options  # noqa: E402
 import design  # noqa: E402
 import land  # noqa: E402
+import options  # noqa: E402
 import recipe  # noqa: E402
 import rules  # noqa: E402
 
@@ -64,7 +68,8 @@ class World:
         self.units, self.deaths = collections.Counter(), collections.Counter()
         self.gas, self.ore, self.score = collections.Counter(), collections.Counter(), collections.Counter()
         self.switch, self.timer = {}, 0
-        self.said, self.ended = collections.defaultdict(list), {}
+        self.said, self.ended, self.cuts = collections.defaultdict(list), {}, []
+        self.memory = {}                                        # 주소의 EPD → (값, 마스크)
         self.players = [f"Player {p}" for p in (*seated, 7, 8)]
         self.mine = {me: [] for me in self.players}
         for t in [*rules.triggers(c), *extra]:
@@ -95,7 +100,7 @@ class World:
         if name == "Bring":
             return self.cmp(self.count(*a[:3]), *a[3:])
         if name == "Accumulate":
-            return self.cmp(self.gas[a[0]], a[1], a[2])
+            return self.cmp((self.gas if a[3] == "gas" else self.ore)[a[0]], a[1], a[2])
         if name == "Score":
             assert a[1] == "Kills"
             return self.cmp(self.score[a[0]], a[2], a[3])
@@ -144,6 +149,12 @@ class World:
             self.switch[a[0]] = self.rng.random() < .5
         elif name == "Display Text Message":
             self.said[me].append(a[1])
+        elif name == "Modify Unit Hit Points":
+            assert a[0] == FOE and a[3:] == ["0", "Anywhere"]       # 0 은 모두
+            self.cuts.append((a[1], int(a[2])))
+        elif name == "Set Memory Masked":
+            assert a[1] == "Set To"
+            self.memory[int(a[0])] = int(a[2]), int(a[3], 16)
         elif name in ("Victory", "Defeat"):
             self.ended.setdefault(me, name)
 
@@ -666,6 +677,498 @@ class MapTest(unittest.TestCase):
             for argv, word in (((), "설계가 없습니다"), (("--design", SNOW, "--unit", "vulture=Zerg Zergling"), "사거리")):
                 bad = run(os.path.join(tmp, "b.scx"), *argv)
                 self.assertEqual((bad.returncode, word in bad.stderr, os.listdir(tmp)), (1, True, []))
+
+
+PIECE = os.path.join(design.HERE, "examples", "snow-hill", "options.json")
+EUD = os.path.join(design.HERE, "examples", "snow-hill", "options-eud.json")
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class OptionTest(unittest.TestCase):
+    """선택 항목 cut(체력 깎기)과 sell(되팔기)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = load(SNOW, "--options", PIECE)
+        cls.cut, cls.sell = cls.c.options["cut"], cls.c.options["sell"]
+
+    def world(self, seated=(1,), c=None):
+        w = World(c or self.c, seated=seated)
+        w.cycle((c or self.c).d["start"]["citizens"] + 5)
+        return w
+
+    # -- 꺼짐 --
+
+    def test_nothing_changes_when_off(self):
+        """options 가 없거나 비었으면 트리거·로케이션·이름에 선택 항목의 흔적이 없다."""
+        for path in DESIGNS:
+            plain = load(path)
+            d = copy.deepcopy(plain.d)
+            self.assertNotIn("options", d)
+            d["options"] = {}
+            empty = design.make(d)
+            text = "\n".join(rules.triggers(plain))
+            self.assertEqual(rules.triggers(empty), rules.triggers(plain))
+            self.assertEqual(empty.boxes(), plain.boxes())
+            self.assertFalse({"cut", "sell"} & set(plain.boxes()))
+            for x in (rules.V_REST, rules.V_ARMY, rules.V_STAY, rules.V_HASTE, "Memory", "Modify Unit", '"cut"', '"sell"'):
+                self.assertNotIn(x, text)
+            self.assertEqual(balance_options.judge(plain, None), [])
+
+    def test_on_only_adds_triggers(self):
+        """켜도 뼈대의 트리거는 유닛 수를 세는 동작, 시작 글, 임무 목표만 다르다."""
+        plain, on = rules.triggers(load()), rules.triggers(self.c)
+        lost = [t for t in plain if t not in on]
+        self.assertTrue(all("Create Unit" in t or "Mission Objectives" in t or "Leader Board" in t for t in lost), lost[:1])
+        only = copy.deepcopy(self.c.d)
+        del only["options"]["sell"]
+        self.assertFalse([t for t in plain if t not in rules.triggers(design.make(only)) and "Create Unit" in t])
+
+    # -- 체력 깎기 --
+
+    def ask(self, w, p=1):
+        """시민 한 명을 표시 유닛 옆으로 보낸다. 시민은 그대로 돌아와야 한다."""
+        have = w.citizens(p)
+        w.walk(p, "cut")
+        w.cycle()
+        self.assertEqual((w.citizens(p), w.count(f"Player {p}", self.c.unit("citizen"), "cut")), (have, 0))
+        w.cycle(2)
+        return w.said[f"Player {p}"][-1]
+
+    def test_cut_pays_and_hits_every_wave_once(self):
+        c, x = self.c, self.cut
+        for seats in ((1,), (1, 2, 3)):
+            w, cost = self.world(seats), x["cost"][len(seats) - 1]
+            w.units[FOE, c.waves[0]["unit"], "way 0"] = 9
+            w.ore["Player 1"] = cost - 1
+            self.assertEqual(self.ask(w), options.say(c, "cut", "poor", cost=cost))
+            self.assertEqual((w.cuts, w.ore["Player 1"]), ([], cost - 1))
+            w.ore["Player 1"] = cost + 5
+            self.assertEqual(self.ask(w), options.say(c, "cut", "done", left=x["uses"] - 1))
+            self.assertEqual(w.ore["Player 1"], 5)
+            self.assertEqual(w.cuts, [(v["unit"], x["percent"]) for v in c.waves])
+            w.cycle(20)
+            self.assertEqual([w.said[f"Player {p}"].count(options.say(c, "cut", "done", left=x["uses"] - 1)) for p in seats], [1] * len(seats))
+
+    def test_cut_is_limited_for_the_whole_team(self):
+        """간격과 횟수는 다 같이 쓴다. 같은 때에 둘이 눌러도 한 번만 나간다."""
+        c, x = self.c, self.cut
+        w = self.world((1, 2))
+        w.units[FOE, c.waves[0]["unit"], "way 0"] = 9
+        w.ore["Player 1"] = w.ore["Player 2"] = 99999
+        w.walk(1, "cut")
+        w.walk(2, "cut")
+        w.cycle(2)
+        self.assertEqual((len(w.cuts), w.ore["Player 2"]), (len(c.waves), 99999))
+        for i in range(1, x["uses"] + 2):
+            self.assertEqual(self.ask(w, 2), options.say(c, "cut", "wait" if i < x["uses"] else "empty"))
+            w.cycle(x["rest"] * design.TICK)
+            self.ask(w, 2)
+            self.assertEqual(len(w.cuts), len(c.waves) * min(i + 1, x["uses"]))
+        self.assertEqual(w.deaths["Player 8", rules.V_REST], 0)
+
+    def test_cut_is_not_wasted_on_an_empty_road(self):
+        w = self.world()
+        w.ore["Player 1"] = 99999
+        self.assertEqual(self.ask(w), options.say(self.c, "cut", "wait"))
+        self.assertEqual((w.cuts, w.ore["Player 1"]), ([], 99999))
+
+    # -- 되팔기 --
+
+    def give(self, w, **roles):
+        """유닛을 되파는 자리에 세우고 가진 수를 맞춘다."""
+        for role, k in roles.items():
+            w.units["Player 1", self.c.unit(role), "sell"] += k
+        w.deaths["Player 1", rules.V_ARMY] += sum(roles.values())
+
+    def test_sell_one_by_one_cheapest_first(self):
+        c, x, me = self.c, self.sell, "Player 1"
+        w, full, price = self.world(), x["stay"] * design.TICK, x["prices"]
+        w.deaths[me, rules.V_ARMY] = x["keep"]
+        self.give(w, htank=1, vulture=1)
+        w.cycle(full - 1)
+        self.assertEqual(w.ore[me], 0)
+        w.cycle()
+        self.assertEqual((w.ore[me], w.count(me, c.unit("vulture")), w.count(me, c.unit("htank"))), (price["vulture"], 0, 1))
+        w.cycle(design.TICK)
+        self.assertEqual((w.ore[me], w.count(me, "Men", "sell")), (price["vulture"] + price["htank"], 0))
+        self.assertEqual(w.said[me][-1], options.say(c, "sell", "done", name=c.name("htank"), price=price["htank"]))
+        self.assertEqual(w.deaths[me, rules.V_ARMY], x["keep"])
+
+    def test_sieged_tank_can_be_sold(self):
+        w, x = self.world(), self.sell
+        w.deaths["Player 1", rules.V_ARMY] = 99
+        w.units["Player 1", design.SIEGE[self.c.unit("tank")], "sell"] = 1
+        w.cycle(x["stay"] * design.TICK + 1)
+        self.assertEqual(w.ore["Player 1"], x["prices"]["tank"])
+
+    def test_passing_by_does_not_sell(self):
+        w, x = self.world(), self.sell
+        w.deaths["Player 1", rules.V_ARMY] = 99
+        for _ in range(20):
+            w.units["Player 1", self.c.unit("vulture"), "sell"] = 1
+            w.cycle(x["stay"] * design.TICK - 2)
+            del w.units["Player 1", self.c.unit("vulture"), "sell"]
+            w.cycle(2)
+        self.assertEqual(w.ore["Player 1"], 0)
+
+    def test_last_units_and_jackpots_stay(self):
+        c, x, me = self.c, self.sell, "Player 1"
+        w = self.world()
+        self.give(w, vulture=x["keep"] + 3)
+        w.cycle(400)
+        self.assertEqual((w.count(me, c.unit("vulture")), w.ore[me]), (x["keep"], 3 * x["prices"]["vulture"]))
+        self.assertEqual(w.said[me].count(options.say(c, "sell", "last")), 1)               # 서 있는 동안 도배되지 않는다
+        w = self.world()
+        w.deaths[me, rules.V_ARMY] = 50
+        self.give(w, hbattle=1)
+        w.cycle(400)
+        self.assertEqual((w.count(me, c.unit("hbattle")), w.ore[me], w.said[me].count(options.say(c, "sell", "no"))), (1, 0, 1))
+
+    def test_counting_what_you_own(self):
+        """처음 받은 유닛과 당첨 유닛을 빠짐없이 센다. 여러 기짜리도 그 수만큼."""
+        d = copy.deepcopy(self.c.d)
+        d["start"]["units"] = ["ghost", "tank"]
+        c = design.make(d)
+        w, me = self.world(c=c), "Player 1"
+        t = next(t for t in c.tickets if t["id"] == "bulk")
+        for _ in range(12):
+            w.units[me, c.unit("citizen"), "P1 home"] += t["cost"]
+            w.walk(1, f"pad {t['id']}", t["cost"])
+            w.cycle(3)
+        have = sum(w.count(me, c.unit(r)) for r in c.units)
+        self.assertGreater(have, 10)
+        self.assertEqual(w.deaths[me, rules.V_ARMY], have)
+
+    def test_scratching_and_selling_is_not_a_business(self):
+        """유닛 복권을 긁어 다 되팔기를 되풀이해도 시민은 늘지 않고, 미네랄은 미네랄 복권의 절반을 넘지 않는다."""
+        c, me = self.c, "Player 1"
+        best = max(options.ore(t) for t in c.tickets)
+        for t in c.tickets:
+            self.assertLessEqual(options.resale(c, t), best * options.RESALE)
+        t = next(t for t in c.tickets if t["id"] == "unit")
+        w = self.world()
+        w.deaths[me, rules.V_ARMY] = self.sell["keep"]
+        for _ in range(60):
+            w.units[me, c.unit("citizen"), "P1 home"] += 1
+            have = w.citizens()
+            w.walk(1, "pad unit")
+            w.cycle(2)
+            for key in [k for k in w.units if k[0] == me and k[1] != c.unit("citizen")]:
+                w.units[me, key[1], "sell"] += w.units.pop(key)
+            w.cycle(self.sell["stay"] * design.TICK + 5)
+            self.assertEqual((w.citizens(), w.count(me, "Men", "sell")), (have - 1, 0))
+        self.assertLess(w.ore[me] / 60, best * options.RESALE)
+
+    def test_sale_gives_only_ore_and_never_takes_citizens(self):
+        """시민은 서 있어도 안 팔리고, 유닛을 팔아도 가스(처치 수)와 줄 시민은 그대로다."""
+        c, me = self.c, "Player 1"
+        w = self.world()
+        w.deaths[me, rules.V_ARMY] = 50
+        w.gas[me] = 3
+        have = w.citizens()
+        w.walk(1, "sell")
+        w.cycle(400)
+        self.assertEqual((w.citizens(), w.ore[me], w.deaths[me, rules.V_ARMY]), (have, 0, 50))
+        self.assertEqual(w.take(me, c.unit("citizen"), "sell"), 1)
+        w.cycle(2)
+        self.give(w, tank=1)
+        w.cycle(self.sell["stay"] * design.TICK + 5)
+        self.assertEqual((w.ore[me], w.gas[me], w.deaths[me, rules.V_PAY], w.citizens()), (self.sell["prices"]["tank"], 3, 0, have - 1))
+
+    def test_options_leave_the_draw_and_the_kills_alone(self):
+        """추첨 스위치를 읽거나 바꾸지 않고, 적을 바로 죽이지 않고, 체력은 적의 것만 고친다."""
+        for text in map("\n".join, (rules._cut(self.c), rules._sell(self.c))):
+            self.assertNotRegex(text, r"Switch|Kill Unit|Score|gas|randomize")
+        hit = re.findall(r'Modify Unit Hit Points\("([^"]+)"', "\n".join(rules.triggers(self.c)))
+        self.assertEqual(set(hit), {FOE})
+
+    # -- 거절 --
+
+    def refused(self, word, change):
+        d = copy.deepcopy(self.c.d)
+        change(d["options"])
+        with self.subTest(word), self.assertRaisesRegex(design.CliError, word):
+            design.make(d)
+
+    def test_bad_values_are_refused(self):
+        put = lambda k, **kw: lambda o: o[k].update(kw)
+        text = lambda k, **kw: lambda o: o[k]["text"].update(kw)
+        prices = lambda **kw: lambda o: o["sell"]["prices"].update(kw)
+        for word, change in (
+                ("options.heal: 모르는 선택 항목", lambda o: o.update(heal={})), ("options.cut.cost: 빠졌습니다", lambda o: o["cut"].pop("cost")),
+                ("options.cut.price: 모르는 칸", put("cut", price=3)), ("options.cut.percent: 정수", put("cut", percent="40")),
+                ("options.cut.at: \\[x, y\\]", put("cut", at=[1])), ("options.cut.text.heal: 빠졌습니다", lambda o: o["cut"]["text"].pop("heal")),
+                ("options.cut.cost: 1명~4명", put("cut", cost=[10, 20])), ("줄지 않게", put("cut", cost=[90, 50, 60, 70])),
+                ("options.cut.percent: 20~40", put("cut", percent=80)), ("options.cut.uses: 1~5", put("cut", uses=30)),
+                ("options.cut.rest: 30~300", put("cut", rest=5)), ("크리터", put("cut", unit="Ursadon (Ice World Critter)")),
+                ("모르는 유닛", put("cut", unit="Dark Wizard")), ("땅에 서 있는", put("sell", unit="Protoss Observer")),
+                ("쓰고 있습니다", put("cut", unit="Terran SCV")), ("쓰고 있습니다", put("sell", unit=self.cut["unit"])),
+                ("쓰고 있습니다", put("sell", unit="Terran Siege Tank (Siege Mode)")),
+                ("쓸 수 없는 칸", text("cut", wait="{cost}")), ("\\{left\\} 가 있어야", text("cut", done="깎았습니다")), ("조사", text("sell", no="유닛을(를) 못 팝니다")),
+                ("모르는 역할", prices(dragon=3)), ("더 센 ghost", prices(vulture=15, ghost=9)), ("값이 모두 같습니다", lambda o: o["sell"].update(prices={"ghost": 5, "tank": 5})),
+                ("돈벌이", prices(vulture=60, ghost=61, goliath=62, tank=63, hmarine=64, hghost=65, hgoliath=65, htank=66)),
+                ("options.sell.keep: 1~20", put("sell", keep=0)), ("options.sell.stay: 2~10", put("sell", stay=0)),
+                ("options.sell.text.no: 못 파는", lambda o: o["sell"]["text"].pop("no")), ("나올 일이 없는", prices(wraith=46, battle=47, hbattle=48))):
+            self.refused(word, change)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"options": {}, "limit": [1]}, f)
+            with self.assertRaisesRegex(design.CliError, "options 칸 하나만"):
+                load(SNOW, "--options", path)
+
+    def test_bad_places_are_refused(self):
+        ground = land.survey(self.c)
+        self.assertEqual(list(land.problems(self.c, ground)), [])
+        for word, name, at in (("복권방 안의", "cut", [32, 32]), ("새로 나온 시민", "cut", [80, 12]), ("비콘과 겹칩니다", "cut", [73, 13]),
+                               ("유닛 자리 안의", "sell", [80, 8]), ("새로 나온 당첨 유닛", "sell", [30, 33])):
+            d = copy.deepcopy(self.c.d)
+            d["options"][name]["at"] = at
+            with self.subTest(word):
+                self.assertRegex("\n".join(land.problems(design.make(d), ground)), word)
+
+    def test_notes_tell_every_field(self):
+        with open(os.path.join(design.HERE, "NOTES.md"), encoding="utf-8") as f:
+            table = f.read().partition("## 선택 항목")[2].partition("\n## ")[0]
+        for name in options.FIELDS:
+            part = table.partition(f"**`options.{name}`**")[2].partition("**`options.")[0]
+            for k in (*options.FIELDS[name], *options.TEXTS[name]):
+                self.assertIn(f"`{k}`", part, f"options.{name}.{k} 가 NOTES 의 표에 없다")
+
+    # -- 맵 --
+
+    def test_map(self):
+        """만든 맵에 표시 유닛·로케이션·이름이 있고, 글은 모두 설계에서 온다."""
+        def mark(x):
+            return "§" + x if isinstance(x, str) else {k: mark(v) for k, v in x.items()} if isinstance(x, dict) else [mark(v) for v in x]
+        c = design.make(self.c.d)
+        c.theme, c.unit_names = mark(c.theme), mark(c.unit_names)
+        for x in c.options.values():
+            x["text"] = mark(x["text"])
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, sections, text = MapTest.make(self, tmp, c)
+            spots = cli.run("location", "list", cli.path)
+        self.assertTrue(re.search(r"\bcut\b", spots) and re.search(r"\bsell\b", spots))
+        everything = MapTest.strings(sections)
+        lines = [ln for s in everything for ln in s.splitlines() if re.search("[가-힣]", ln)]
+        self.assertEqual([ln for ln in lines if "§" not in ln or "{" in ln], [])
+        for k in c.options:
+            self.assertIn(options.say(c, k, "name"), everything)
+        self.assertEqual(text.count("Modify Unit Hit Points"), len(c.waves) * c.players ** 2)
+        with self.assertRaisesRegex(design.CliError, "이미 씁니다"), tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"unit_settings": [{"unit": self.sell["unit"], "hp": 5}]}, f)
+            recipe.load_extra(self.c, None, path)
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class EudTest(unittest.TestCase):
+    """선택 항목 eud_haste: 한 사람이 내면 모두의 공격 간격이 짧아진다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.c = load(SNOW, "--options", EUD)
+        cls.x = cls.c.options["eud_haste"]
+
+    def world(self, seated=(1,)):
+        w = World(self.c, seated=seated)
+        w.cycle(self.c.d["start"]["citizens"] + 5)
+        return w
+
+    def say(self, key, **kw):
+        return options.say(self.c, "eud_haste", key, **kw)
+
+    def cooldowns(self, w):
+        """무기 번호 → 메모리에 적힌 공격 간격. 마스크 밖의 바이트는 건드리지 않은 것이다."""
+        first = (options.COOLDOWNS - options.DEATHS) // 4
+        return {(at - first) * 4 + i: value >> 8 * i & 255 for at, (value, mask) in w.memory.items() for i in range(4) if mask >> 8 * i & 255}
+
+    def test_one_pays_everyone_is_faster(self):
+        c, w = self.c, self.world((1, 2, 3))
+        base, cost = options.swift_weapons(c), options.price(c, 3, 0)
+        self.assertEqual(self.cooldowns(w), base)                               # 시작할 때는 원래 값이다
+        have = w.citizens(2)
+        w.ore["Player 2"] = cost + 7
+        w.walk(2, "eud_haste")
+        w.cycle(30)
+        self.assertEqual([w.ore[f"Player {p}"] for p in (1, 2, 3)], [0, 7, 0])
+        self.assertEqual((w.citizens(2), w.count("Player 2", c.unit("citizen"), "eud_haste")), (have, 0))
+        done = self.say("done", level=1, faster=options.faster(self.x["cooldown"][0]))
+        self.assertEqual([w.said[f"Player {p}"].count(done) for p in (1, 2, 3)], [1, 1, 1])
+        self.assertEqual([w.said[f"Player {p}"].count(self.say("paid", cost=cost)) for p in (1, 2, 3)], [0, 1, 0])
+        self.assertEqual(self.cooldowns(w), {k: round(v * self.x["cooldown"][0] / 100) for k, v in base.items()})
+
+    def test_two_at_once_pay_once(self):
+        w, cost = self.world((1, 2)), options.price(self.c, 2, 0)
+        for p in (1, 2):
+            w.ore[f"Player {p}"] = 9999
+            w.walk(p, "eud_haste")
+        w.cycle(self.x["rest"] * design.TICK - 2)
+        self.assertEqual((w.ore["Player 1"], w.ore["Player 2"], w.deaths["Player 8", rules.V_HASTE]), (9999 - cost, 9999, 1))
+        self.assertIn(self.say("wait"), w.said["Player 2"])
+        w.cycle(5)
+        self.assertEqual(w.deaths["Player 7", rules.V_LOCK], 0)
+
+    def test_every_step_costs_more_until_the_top(self):
+        c, w, me = self.c, self.world(), "Player 1"
+        last = options.swift_weapons(c)
+        for level, percent in enumerate(self.x["cooldown"]):
+            cost = options.price(c, 1, level)
+            w.ore[me] = cost - 1
+            w.walk(1, "eud_haste")
+            w.cycle(3)
+            self.assertEqual((w.said[me][-1], w.ore[me]), (self.say("poor", cost=cost), cost - 1))
+            w.ore[me] = cost
+            w.walk(1, "eud_haste")
+            w.cycle(self.x["rest"] * design.TICK + 3)
+            now = self.cooldowns(w)
+            self.assertEqual((w.ore[me], w.deaths["Player 8", rules.V_HASTE]), (0, level + 1))
+            self.assertTrue(all(options.SHORTEST <= now[k] < last[k] for k in last))
+            last = now
+        w.ore[me] = 99999
+        w.walk(1, "eud_haste")
+        w.cycle(3)
+        self.assertEqual((w.said[me][-1], w.ore[me]), (self.say("top"), 99999))
+
+    def test_only_prize_weapons_change(self):
+        """시즈 모드와 포탑의 무기까지 모두 들어가고, 적의 무기는 하나도 없다."""
+        c, mine = self.c, set(options.swift_weapons(self.c))
+        for role in c.units:
+            self.assertLessEqual(options.held(c, c.unit(role)), mine)
+        self.assertLessEqual(options.held(c, design.SIEGE[c.unit("tank")]), mine)
+        self.assertFalse(mine & set().union(*(options.held(c, w["unit"]) for w in c.waves)))
+        # 공중만 치는 무기의 값은 표에서 온다. 빠진 것이 없어야 한다
+        base = options.base_cooldowns(c)
+        self.assertEqual([st["name"] for st in c.stats.values() if st["air_weapon"] < 130 and not base.get(st["air_weapon"])], [])
+
+    def test_bad_values_are_refused(self):
+        def refused(word, change):
+            d = copy.deepcopy(self.c.d)
+            change(d)
+            with self.subTest(word), self.assertRaisesRegex(design.CliError, word):
+                design.make(d)
+        put = lambda **kw: lambda d: d["options"]["eud_haste"].update(kw)
+        text = lambda **kw: lambda d: d["options"]["eud_haste"]["text"].update(kw)
+        for word, change in (("eud_haste.cost: 1명~4명", put(cost=[10])), ("eud_haste.cooldown: 정수", put(cooldown=[.9])),
+                             ("eud_haste.cooldown: 단계마다", put(cooldown=[90, 40])), ("eud_haste.cooldown: 단계마다", put(cooldown=[90, 88])),
+                             ("eud_haste.cooldown: 단계마다", put(cooldown=[])), ("eud_haste.rest: 5~60", put(rest=0)),
+                             ("text.about: 맵 설명", text(about="빨라집니다.")), ("\\{level\\} 가 있어야", text(done="빨라졌습니다")),
+                             ("같은 무기를 씁니다", lambda d: d["waves"][0].update(unit="Terran Siege Tank (Siege Mode)"))):
+            refused(word, change)
+
+    def test_added_enemy_with_the_same_weapon_is_refused(self):
+        unit = design.SIEGE[self.c.unit("tank")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"units": [{"unit": unit, "x": 9, "y": 9, "owner": 7}]}, f)
+            with self.assertRaisesRegex(design.CliError, "같은 무기"):
+                recipe.load_extra(self.c, None, path)
+            recipe.load_extra(load(), None, path)                                # 꺼져 있으면 상관없다
+            path = os.path.join(tmp, "x.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f'Trigger("Player 7"){{\nConditions:\n\tAlways();\n\nActions:\n\tCreate Unit("Player 7", "{unit}", 1, "cave 1");\n}}')
+            with self.assertRaisesRegex(design.CliError, "같은 무기"):
+                recipe.load_extra(self.c, path)
+
+    def test_places(self):
+        both = copy.deepcopy(self.c.d)
+        both["options"].update(copy.deepcopy(load(SNOW, "--options", PIECE).d["options"]))
+        ground = land.survey(self.c)
+        self.assertEqual(list(land.problems(design.make(both), ground)), [])     # 셋을 다 켜도 자리가 안 겹친다
+        both["options"]["eud_haste"]["at"] = [83, 9]
+        self.assertRegex("\n".join(land.problems(design.make(both), ground)), "options.cut 의 자리와 겹칩니다")
+
+    def test_map(self):
+        """켠 맵에는 적은 만큼만 EUD 가 있고 맵 설명이 그것을 알린다. 끈 맵에는 하나도 없다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, _, text = MapTest.make(self, tmp, self.c)
+            want = sum(len(options.memory(self.c, i)) for i in range(len(self.x["cooldown"]) + 1))
+            self.assertEqual(text.count("Memory"), want)
+            self.assertIn(f"EUD {want}군데", cli.run("eud", "list", cli.path))
+            self.assertRegex(cli.run("eud", "check", cli.path), r"안 되는 자리 : 0(.|\n)*쓰기가 막힌 자리 +: 0(.|\n)*경계가 아닌 자리: 0(.|\n)*모르는 자리 +: 0")
+            self.assertIn(self.say("about"), cli.run("info", cli.path))
+            self.c.options["eud_haste"]["cooldown"][-1] -= 5                    # 맵과 설계가 다르면 알아챈다
+            try:
+                self.assertRegex("\n".join(recipe.verify(cli, self.c)), "메모리 자리")
+            finally:
+                self.c.options["eud_haste"]["cooldown"][-1] += 5
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, _, _ = MapTest.make(self, tmp, load())
+            self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", cli.run("eud", "list", cli.path))
+            self.assertNotIn("EUD", cli.run("info", cli.path))
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class SeedTest(unittest.TestCase):
+    def test_examples_stand_on_any_seed(self):
+        """CLI 가 절벽 변종을 어떻게 뽑아도 두 예시의 지형이 기준을 지킨다. 길이 벽에 붙어 있으면 여기서 걸린다."""
+        old = os.environ.get("SPLASH_SEED")
+        try:
+            for path in DESIGNS:
+                c, seen = load(path), set()
+                for seed in ("1", "3", "7"):
+                    os.environ["SPLASH_SEED"] = seed
+                    ground = land.survey(c)
+                    seen.add(str(ground.grid))
+                    with self.subTest(path=path, seed=seed):
+                        self.assertEqual(list(land.problems(c, ground)), [])
+                self.assertGreater(len(seen), 1)                                # 씨앗마다 정말 다시 쟀는지
+        finally:
+            os.environ.pop("SPLASH_SEED", None)
+            if old is not None:
+                os.environ["SPLASH_SEED"] = old
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class OptionBalanceTest(unittest.TestCase):
+    """선택 항목의 쓸모. 셈이 많아 따로 돌린다."""
+
+    def test_herd_keeps_the_damage_it_took(self):
+        h = balance_options.Herd(100)
+        h.add(4)
+        self.assertEqual((h.hit(130, 0), h.n), (1, 3))          # 하나 죽고 다음 것이 70 남는다
+        self.assertEqual(h.hit(70, 0), 1)
+        h.hit(120, 0)
+        self.assertEqual(h.n, 1)
+        h.hit(30, 0)                                            # 50 남았던 것이 20..50 사이로 준다
+        self.assertEqual((h.cut(.6), h.hit(59, 0), h.hit(1, 0)), (1, 0, 1))                 # 60 으로 도로 찬다
+        h = balance_options.Herd(100)
+        h.add(5)
+        self.assertEqual((h.hit(495, 1), h.hit(5, 1)), (0, 5))  # 고르게 맞으면 한꺼번에 죽는다
+
+    def test_useful_but_not_the_answer(self):
+        """예시는 모든 기준을 지키고, 헐값 깎기·후한 되팔기·쓸모없는 되팔기는 까닭과 함께 거절된다."""
+        c = load(SNOW, "--options", PIECE)
+        ground = land.survey(c)
+        self.assertEqual(balance_options.judge(c, ground), [])
+
+        def judged(change, **kw):
+            d = copy.deepcopy(c.d)
+            change(d["options"])
+            return "\n".join(balance_options.judge(design.make(d, strict=False), ground, **kw))
+
+        def cheap(o):
+            del o["sell"]
+            o["cut"].update(cost=[1, 1, 1, 1], uses=5, rest=30, percent=20)
+
+        def poor(o):
+            del o["cut"]
+            o["sell"]["prices"] = {r: 1 + (v > 20) for r, v in o["sell"]["prices"].items()}
+        self.assertRegex(judged(cheap, n=10), "선택 항목을 잘 쓰면 승률|돈이 되는 대로 쓰는 것")
+        self.assertRegex(judged(poor, counts=(1,)), "되팔기를 써도 나아지지 않습니다")
+
+    def test_haste_is_a_choice(self):
+        """예시는 모든 기준을 지키고, 헐값이면 너무 쉽다고, 못 살 값이면 쓸모없다고 거절된다."""
+        c = load(SNOW, "--options", EUD)
+        ground = land.survey(c)
+        self.assertEqual(balance_options.judge(c, ground), [])
+        for cost, word in ((3, "선택 항목을 잘 쓰면 승률"), (4000, "나아지지 않습니다|항목 덕이 아닙니다")):
+            d = copy.deepcopy(c.d)
+            d["options"]["eud_haste"]["cost"] = [cost] * c.players
+            self.assertRegex("\n".join(balance_options.judge(design.make(d, strict=False), ground, counts=(1,))), word)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ MINE = 13
 SIDES = (64, 96, 128)
 PARTICLES = {"을": ("을", "를"), "를": ("을", "를"), "이": ("이", "가"), "가": ("이", "가"), "은": ("은", "는"), "는": ("은", "는"),
              "으로": ("으로", "로"), "로": ("으로", "로")}
-ADDABLE = {"sets", "halls", "stages", "units", "theme", "locations", "place", "triggers"}
+ADDABLE = {"sets", "halls", "stages", "units", "theme", "locations", "place", "triggers", "options"}
 
 
 class RecipeError(Exception):
@@ -153,6 +153,8 @@ def check_format(design, faults):
         if not many and isinstance(value, dict):
             for kid in sorted(kids - set(value) - {"*"}):
                 p = path + (kid,)
+                if p[0] == "options" and len(p) < 3:         # 선택 항목은 적은 것만 켜진다
+                    continue
                 need = [r for q, r in rows.items() if fits(q[:len(p)], p)]
                 if any(not r[4] for r in need):
                     faults.add("빠진 칸", ".".join(p), need[0][5] if len(need) == 1 else "안의 칸: " + ", ".join(r[0].split(".")[len(p)] for r in need))
@@ -194,11 +196,17 @@ class Design:
         self.w, self.h = self.map["size"]
         self.tileset = TILESETS.index(self.map["tileset"])
         self.seats, self.n = self.place["seats"], len(self.place["seats"])
+        self.build = None
+        if d.get("options", {}).get("build"):
+            import optional
+            self.build = optional.Build(self)
         for key, unit in (cast or {}).items():
             self._swap(key, unit)
         self._check_units()
         self.faults.stop()
         self._check_core()
+        if self.build:
+            self.build.check()
         self._check_places()
         self._check_theme()
         self._check_copy()
@@ -224,6 +232,10 @@ class Design:
             if shape_fault("네모", box, None, None):
                 raise RecipeError(f"locations.{name}: {shape_fault('네모', box, None, None)}")
             self.places[name] = box
+        for name, value in more.get("options", {}).items():
+            if name in self.data.setdefault("options", {}):
+                raise RecipeError(f"options.{name} 은 설계에 이미 있습니다.")
+            self.data["options"][name] = value
         self.extra_units += more.get("place", [])         # [유닛 번호, x, y, 플레이어]
         self.extra_triggers += more.get("triggers", [])
 
@@ -256,6 +268,11 @@ class Design:
 
     def name(self, key):
         return self.stats[str(self.units[key]["id"])]["name"]
+
+    def row(self, unit):
+        """유닛 목록의 줄. 선택 항목의 일꾼과 건물도 여기서 찾는다."""
+        more = CATALOG["build"]
+        return CATALOG["units"].get(str(unit)) or more["workers"].get(str(unit)) or more["works"].get(str(unit)) or {}
 
     def label(self, key):
         return self.units[key].get("name") or CATALOG["units"][str(self.units[key]["id"])]["name"]
@@ -290,6 +307,8 @@ class Design:
                 f.add("유닛", f"units.{key}", {"picker": "비콘에 올릴 유닛", "core": "라이프 건물", "wall": "바리케이드"}[key] + "을 적으세요")
         used, guns = {}, {}
         for key, spec in self.units.items():
+            if self.build and key in self.build.added:       # 선택 항목이 따로 본다
+                continue
             where, unit = f"units.{key}", str(spec["id"])
             row = CATALOG["units"].get(unit)
             why = [g["why"] for g in CATALOG["blocked"] if spec["id"] in g["ids"]]
@@ -457,6 +476,8 @@ class Design:
             out[f"room{i}"] = self.room(hall)
             for j, b in enumerate(hall["beacons"], 1):
                 out[f"pick{i}_{j}"] = around(b, 1.5, 1)
+        if self.build:
+            self.build.locations(out)
         clash = set(out) & set(self.places)
         if clash:
             raise RecipeError("이미 쓰는 로케이션 이름입니다: " + ", ".join(sorted(clash)))
@@ -518,7 +539,7 @@ class Design:
 
     def say(self, text, /, **extra):
         text = self.theme[text] if isinstance(self.theme.get(text), str) else text
-        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "normal_life": self.rules["normal_life"], "hard_life": self.rules["hard_life"], **extra}
+        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "normal_life": self.rules["normal_life"], "hard_life": self.rules["hard_life"], **(self.build.values() if self.build else {}), **extra}
 
         def fill(m):
             word, tail = m[1], m[2] or ""
@@ -540,6 +561,7 @@ class Design:
         texts += [(f"theme.{k}.{i}", x) for k in ("players", "briefing") for i, x in enumerate(self.theme[k], 1)]
         texts += [(f"sets.{k}.note", s["note"]) for k, s in self.sets.items()] + [(f"stages.{i}.tip", s["tip"]) for i, s in enumerate(self.stages, 1) if "tip" in s]
         texts += [(f"places.seats.{i}.{k}", s[k]) for i, s in enumerate(self.seats, 1) for k in ("name", "note")]
+        texts += self.build.texts() if self.build else []
         for where, text in texts:
             if re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|을/를|이/가", text):
                 f.add("글", where, "'을(를)' 같은 꼴이 화면에 나옵니다. ${이름} 뒤에 '을' 만 붙이면 받침에 맞춰 바뀝니다")

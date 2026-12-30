@@ -21,6 +21,7 @@ import statistics
 import tempfile
 
 import _design
+import _options
 import _terrain
 
 FPS = 1000 / 42                        # Fastest
@@ -40,7 +41,7 @@ SPEED = {
 }
 POLICIES = {
     "think": "다음 적을 보고 고름", "auto": "뽑고, 되는 조합은 무조건", "nomerge": "조합 안 함",
-    "pickone": "한 종류만 고름", "oneline": "한 가지 피해만 모음", "noboss": "보스를 안 잡으러 감", "idle": "아무것도 안 함",
+    "pickone": "한 종류만 고름", "uponly": "강화만 함", "oneline": "한 가지 피해만 모음", "noboss": "보스를 안 잡으러 감", "idle": "아무것도 안 함",
 }
 
 
@@ -62,6 +63,11 @@ class Field:
         self.extra = [k for k in d.owned() if k not in d.defenders]
         self.miners = set(d.miners())
         self.worths = {}
+        # 선택 항목. 켜지 않으면 모두 비어 있다.
+        self.ups, self.bonus = _options.upgrades(d), {r: _options.bonus(d, r) for r in d.defenders}
+        self.users = {n: _options.users(d, n) for n in self.ups}
+        self.missions = _options.missions(d)
+        self.price = {k: _options.price(d, k) for k in (*d.owned(), "ore")} if self.missions else {}
 
     def seen(self, p, slot, reach):
         """그 칸에서 사거리 안에 드는 길의 토막."""
@@ -72,9 +78,9 @@ class Field:
             self.table[key] = bytes(math.dist(s, q) * 32 <= reach + RADII for q in self.lanes[p])
         return self.table[key]
 
-    def shot(self, role, size, armor):
+    def shot(self, role, size, armor, level=0):
         g = self.guns[role]
-        return max(.5, g["damage"] * _design.DAMAGE_FACTOR.get(g["type"], {}).get(size, 1.0) - armor) * g["hits"]
+        return max(.5, (g["damage"] + self.bonus[role] * level) * _design.DAMAGE_FACTOR.get(g["type"], {}).get(size, 1.0) - armor) * g["hits"]
 
     def cover(self, role):
         reach = self.guns[role]["range"]
@@ -106,7 +112,9 @@ class Field:
 
 
 class Player:
-    def __init__(self, f, seat, rng, policy, ore, single=None):
+    """ups 는 강화를 하는가, aim 은 미션을 노리고 유닛을 모으는가, pays 는 미션 보상이 나오는가(노리지 않아도 모이면 받는다)."""
+
+    def __init__(self, f, seat, rng, policy, ore, single=None, ups=False, aim=False, pays=False):
         d = f.d
         self.f, self.seat, self.rng, self.policy, self.single = f, seat, rng, policy, single
         # 구역에 있는 것. 고르기 방에서 기다리는 조종 유닛은 spare 로 따로 센다.
@@ -114,16 +122,30 @@ class Player:
         self.ore, self.kills, self.paid, self.alive = ore, 0, 0, True
         self.enemies, self.merged, self.picked = [], collections.Counter(), collections.Counter()
         self.spent, self.earned, self.log = 0, ore, []
+        self.ups, self.aim = ups and bool(f.ups), aim
+        self.level, self.busy, self.now = collections.Counter(), collections.Counter(), 0
+        self.left, self.did = {m["id"]: m for m in f.missions} if pays or aim else {}, {}
 
     # -- 돈 쓰기 --
     def spend(self, n):
         if self.policy == "idle":
             return
+        self.now = n
+        self._collect()
         d, cost = self.f.d, self.f.d.draw["cost"]
         shop = min((s for s in d.common["shops"] if s["give"].get("commander")),
                    key=lambda s: s["cost"] / s["give"]["commander"])
+        if self.policy == "uponly":
+            # 스무 기쯤 뽑아 놓고 그 뒤로는 강화만 한다. 다 올리면 다시 뽑는다
+            while True:
+                if self.ore >= cost and (self.have.total() < 20 or not self._up_choice(self.f.worth(n))):
+                    self._draw()
+                elif not self._raise(self._up_choice(self.f.worth(n))):
+                    return
         if self.policy == "pickone":
             while True:
+                if self.have[self.single] >= 8 and self._raise(self._up_choice(self.f.worth(n))):
+                    continue
                 if self.spare:
                     self._pick(self.single)
                 elif self.ore >= shop["cost"]:
@@ -136,6 +158,8 @@ class Player:
                 able = [m for m in self.f.recipes if self._able(m)] if self.policy == "auto" else []
                 if able:
                     self._merge(self.rng.choice(able))
+                elif self.have.total() >= 12 and self._raise(self._up_choice(self.f.worth(n))):
+                    continue
                 elif self.ore >= cost:
                     self._draw()
                 elif self.spare:
@@ -151,6 +175,69 @@ class Player:
         self.have[role] += n
         if role in self.f.miners:
             self.mines += n * _design.MINES
+        self._collect()
+
+    # -- 선택 항목 --
+    def _boost(self, role):
+        """강화한 만큼 세진 몫."""
+        return 1 + self.f.bonus[role] * self.level[self.f.guns[role]["line"]] / self.f.guns[role]["damage"]
+
+    def _up_choice(self, w):
+        """지금 미네랄 1 로 가장 많이 세지는 강화. (이득, 번호, 값). w 는 강화하기 전의 값이다."""
+        if not self.ups:
+            return None
+        length, best = self.f.d.rules["round_time"], None
+        for n, x in self.f.ups.items():
+            house = _options.LINES[x["line"]][1]
+            if self.level[n] >= x["levels"] or self.busy[house] >= (self.now + 1) * length:
+                continue                                    # 건물 하나는 한 번에 하나만 올린다
+            cost = x["cost"] + x["step"] * self.level[n]
+            gain = sum(self.have[r] * w[r] * self.f.bonus[r] / self.f.guns[r]["damage"] for r in self.f.users[n]) / cost
+            if gain > 0 and (not best or gain > best[0]):
+                best = gain, n, cost
+        return best
+
+    def _raise(self, choice):
+        """강화 하나를 산다. 돈이 모자라면 False."""
+        if not choice or self.ore < choice[2]:
+            return False
+        _, n, cost = choice
+        x, length = self.f.ups[n], self.f.d.rules["round_time"]
+        house = _options.LINES[x["line"]][1]
+        self.ore -= cost; self.spent += cost
+        self.busy[house] = max(self.busy[house], self.now * length) + x["time"]
+        self.level[n] += 1
+        return True
+
+    def _collect(self):
+        """남기는 미션은 모이는 순간 트리거가 보상을 준다. 노리지 않았어도 받는다."""
+        for m in list(self.left.values()):
+            if m["id"] not in self.left:
+                continue                                    # 앞 미션의 보상으로 이미 받았다
+            if self.now > m.get("until", self.now):
+                del self.left[m["id"]]
+            elif not m["take"] and all(self.have[k] >= v for k, v in m["needs"].items()):
+                self._reward(m)
+
+    def _reward(self, m):
+        del self.left[m["id"]]
+        self.did[m["id"]] = self.now
+        self._receive(m["give"])
+
+    def _target(self):
+        """모을 미션과 모자란 뽑기 거리. 길이 급하지 않을 때, 드는 돈에 견줘 보상이 가장 큰 것."""
+        if not self.aim or not self.left or self.log and self.log[-1][1] > self.f.d.rules["lane_limit"] * .3:
+            return None
+        price, rows = self.f.price, []
+        for m in self.left.values():
+            left, need = +self.have, collections.Counter()
+            for k in sorted(m["needs"], key=price.get):     # 싼 것부터 떼어 둔다. 합칠 재료로 써 버리지 않게
+                for _ in range(m["needs"][k]):
+                    self._plan(k, left, need)
+            worth = sum(price[k] * v for k, v in m["give"].items()) / (1 + sum(price[k] * v for k, v in need.items()))
+            if worth > .5:
+                rows.append((worth, m["id"], m, need))
+        return max(rows, key=lambda x: x[:2])[2:] if rows else None
 
     def _merge(self, m):
         self.have.subtract(dict(m[0])); self._gain(m[1]); self.merged[m[1]] += 1
@@ -193,8 +280,16 @@ class Player:
         w = f.worth(n)
         if self.policy == "oneline":
             w = {k: v if k not in f.guns or f.guns[k]["type"] == self.single else 0.0 for k, v in w.items()}
+        plain = w
         picks = {x["role"] for x in f.d.common["picks"]}
         for _ in range(300):
+            if self.ups:
+                w = {k: v * self._boost(k) if k in f.guns else v for k, v in plain.items()}
+            aim = self._target()
+            if aim:
+                if self._hoard(aim, w, picks, cost, shop):
+                    continue
+                return
             goals = []
             for role in f.recipe:
                 left, need = +self.have, collections.Counter()
@@ -206,6 +301,13 @@ class Player:
             if not need and gain > 0:
                 self._make(role)
                 continue
+            # 같은 돈으로 강화가 더 이득이면 강화한다. 모자란 재료는 사는 값으로 친다.
+            up = self._up_choice(plain)
+            if up and up[0] > gain / shop["cost"] * shop["give"]["commander"]:
+                if self._raise(up):
+                    continue
+                if not self._step(role):
+                    return                                  # 다음 라운드까지 모은다
             # 목표에 드는 중간 조합은 재료가 되는 대로 해 둔다. 그편이 당장도 세다.
             step = self._step(role)
             if step:
@@ -224,6 +326,35 @@ class Player:
                 self._draw()
             else:
                 return
+
+    def _hoard(self, aim, w, picks, cost, shop):
+        """미션 하나를 채운다. 모으는 동안 다른 조합은 하지 않는다. 더 할 것이 없으면 False."""
+        m, need = aim
+        if not need:
+            for k in sorted(m["needs"], key=self.f.price.get, reverse=True):
+                while m["id"] in self.left and self.have[k] < m["needs"][k]:
+                    self._make(k)
+            if m["id"] not in self.left:
+                return True                                 # 남기는 미션은 모이는 순간 끝났다
+            # 없애는 미션. 보상으로 뽑을 것보다 아까운 유닛이면 그만둔다
+            lost = sum(w[k] * v for k, v in m["needs"].items())
+            draw = statistics.mean(w[k] for k in self.f.d.draw["slots"])
+            if lost > 2 * draw * sum(self.f.price[k] * v for k, v in m["give"].items()) / cost:
+                del self.left[m["id"]]
+                return True
+            self.have.subtract(m["needs"])
+            self._reward(m)
+            return True
+        exact = [k for k in need if k in picks]
+        if exact and self.spare:
+            self._pick(max(exact, key=need.get))
+        elif exact and sum(k in need for k in self.f.d.draw["slots"]) / len(self.f.d.draw["slots"]) < .3 and self.ore >= shop["cost"]:
+            self._buy(shop)
+        elif self.ore >= cost:
+            self._draw()
+        else:
+            return False
+        return True
 
     def _make(self, role):
         """재료가 다 있는 조합을 밑에서부터 한다."""
@@ -251,7 +382,7 @@ class Player:
         if self.policy in ("noboss", "idle") or need <= 0:
             return out, 0.0
         w, g = self.f.worth(n), self.f.guns
-        rate = lambda k: self.f.shot(k, size, armor) / g[k]["cooldown"]
+        rate = lambda k: self.f.shot(k, size, armor, self.level[g[k]["line"]]) / g[k]["cooldown"]
         pool = [k for k in g for _ in range(self.have[k])]
         keep, got = sum(w[k] for k in pool) * .3, 0.0
         left = sum(w[k] for k in pool)
@@ -302,7 +433,7 @@ class Player:
                     if e[0] > 0 and seen[at[i]]:
                         key = g[3], e[3], e[4]
                         if key not in shots:
-                            shots[key] = f.shot(*key)
+                            shots[key] = f.shot(*key, self.level[f.guns[g[3]]["line"]])
                         e[0] -= shots[key]; g[0] = now + g[2]
                         dead = dead or e[0] <= 0
                         break
@@ -317,12 +448,12 @@ class Player:
         return self.alive
 
 
-def simulate(f, seed, policy="think", mode=1, eff=.6, players=1, single=None):
+def simulate(f, seed, policy="think", mode=1, eff=.6, players=1, single=None, **option):
     """players 명이 함께 한 판. 보스 체력은 살아 있는 사람 수에 맞춰 줄고, 피해는 합친다."""
     d, rules = f.d, f.d.rules
     level = d.modes[mode]
     rng = random.Random(seed)
-    team = [Player(f, i, random.Random(rng.random()), policy, level["ore"], single) for i in range(players)]
+    team = [Player(f, i, random.Random(rng.random()), policy, level["ore"], single, **option) for i in range(players)]
     boss, bosses = None, iter(d.bosses)
     coming, now, why = next(bosses, None), 0.0, None
     for p in team:
@@ -371,6 +502,10 @@ DUMB, GAP = .1, .25                     # 한 가지 방법만 되풀이할 때�
 MERGE_GAIN = 1.25                       # 합친 유닛은 재료를 그냥 세워 둘 때보다 이만큼은 세야 한다
 USEFUL, TURNS = .7, 3                   # 유닛마다 한 번은 으뜸의 이만큼은 되어야 하고, 으뜸이 이만큼은 바뀌어야 한다
 DAMAGE = {0: "고정형", 1: "폭발형", 2: "진동형", 3: "일반형", 4: "무시형"}
+# 선택 항목을 켰을 때만 쓴다
+TIGHT, OPTION_RUNS, BETTER = .55, 24, .03   # 견줄 때의 솜씨와 판 수, 켜면 이만큼은 더 버텨야 한다 (전체 라운드의 몫)
+SEEN = .3                               # 여는 것마다 이만큼은 쓰인다
+WORTH, LEAD = 2, 2                      # 미션을 노려서 더 버틴 판이 적어도 이만큼, 노리면 적어도 이만큼 이른 라운드에 된다
 MAX_QUIET = 32                          # 적이 없는 시간 (초, 라운드 평균)
 MAX_EMPTY = .5                          # 어느 한 라운드도 이보다 오래 비지 않는다 (라운드 길이의 몫)
 MAX_WALL = .6                           # 진 판이 한 라운드에 이보다 몰리면 거기만 벽이다
@@ -485,7 +620,105 @@ def judge(d, spots, say=lambda s: None):
         bad.append(f"라운드마다 적이 없는 시간이 평균 {note['적 없는 시간']:.0f}초입니다 ({MAX_QUIET}초 이하). "
                    "round_time 을 줄이거나 spawn_gap_cycles·count 를 늘리세요")
     note["rows"] = rows
+    if d.options:
+        bad += judge_options(f, rate, normal, note, say, names, singles)
     return bad, note
+
+
+def held(rows, total):
+    """한 판에 버틴 라운드의 평균. 이긴 판은 마지막 라운드까지로 친다. 이기고 진 것만 보면 판이 적어 들쭉날쭉하다."""
+    return statistics.mean(r["round"] + r["won"] for r in rows) / (total + 1)
+
+
+def judge_options(f, rate, normal, note, say, names, singles):
+    """켠 선택 항목을 잰다. 앞의 검사는 하나도 안 쓰는 사람으로 쟀으니, 안 써도 깰 수 있는 것은 거기서 이미 봤다."""
+    d, bad, total = f.d, [], len(f.d.rounds)
+    top, mid = len(names) - 1, (len(names) - 1) // 2 + (len(names) - 1) % 2
+    ups, goals = bool(f.ups), bool(f.missions)
+    full = {"ups": ups, "aim": goals, "pays": goals}
+    say("선택 항목을 켜고:")
+    poor, _, _ = rate(f"다 씀, {names[top]}, 서투르게", mode=top, eff=.4, **full)
+    if d.players > 1:
+        poor = max(poor, rate(f"다 씀, {d.players}명, {names[top]}, 서투르게", runs=4, mode=top, eff=.4, players=d.players, **full)[0])
+    if poor > HARD_MAX:
+        bad.append(f"선택 항목을 쓰면 서투르게 해도 {names[top]} 난이도를 {poor:.0%} 깹니다 ({HARD_MAX:.0%} 이하여야 함). "
+                   "upgrades 의 cost 를 올리거나 missions 의 give 를 줄이세요")
+    gain = note["선택 항목"] = {}
+    good, best, _ = rate(f"다 씀, {names[mid]}", mode=mid, eff=.6, **full)
+    if good < min(normal, NORMAL):
+        bad.append(f"선택 항목을 쓰면 {names[mid]} 난이도를 오히려 못 깹니다 ({normal:.0%} → {good:.0%}). 쓸수록 손해입니다")
+    quiet = statistics.mean(x[2] for r in best for p in r["team"] for x in p.log)
+    if quiet > MAX_QUIET:
+        bad.append(f"선택 항목을 쓰면 적이 없는 시간이 평균 {quiet:.0f}초입니다 ({MAX_QUIET}초 이하). upgrades 의 percent 나 missions 의 give 를 줄이세요")
+    # 써서 나아지는가. 이기고 지는 것이 갈리는 솜씨에서 하나씩 켜고, 안 켠 것과 같은 판으로 견준다.
+    _, none, _ = rate(f"안 씀, {names[top]}, {TIGHT:.0%} 솜씨", runs=OPTION_RUNS, mode=top, eff=TIGHT)
+    base, pair = held(none, total), {}
+    for on, kind, kw in ((ups, "강화", {"ups": True}), (goals, "미션", {"aim": True, "pays": True})):
+        if not on:
+            continue
+        _, some, _ = pair[kind] = rate(f"{kind}만 켬, {names[top]}, {TIGHT:.0%} 솜씨", runs=OPTION_RUNS, mode=top, eff=TIGHT, **kw)
+        gain[f"{kind} 덕에 더 버틴 몫"] = held(some, total) - base
+        if held(some, total) - base < BETTER:
+            bad.append(f"{kind}{'를' if kind == '강화' else '을'} 써도 나아지는 것이 없습니다 (버틴 라운드 {base:.0%} → {held(some, total):.0%}). "
+                       + ("upgrades 의 cost 를 낮추거나 percent 를 올리세요" if kind == "강화" else "missions 의 give 를 올리거나 needs 를 줄이세요"))
+    # 한 가지만 되풀이해서는 못 이긴다
+    alone = []
+    if ups:
+        alone += [("강화만 함", {"policy": "uponly", "ups": True, "pays": goals}),
+                  ("뽑기와 강화만, 조합 안 함", {"policy": "nomerge", "ups": True, "pays": goals})]
+        alone += [(f"한 종류만 고르고 강화 ({d.name(s)})", {"policy": "pickone", "single": s, "ups": True, "pays": goals})
+                  for s in singles if any(s in v for v in f.users.values())]
+    if goals:
+        alone.append(("뽑아서 미션만, 조합 안 함", {"policy": "nomerge", "pays": True}))
+    for label, kw in alone:
+        won, _, _ = rate(f"{label}, {names[0]}", runs=3, mode=0, eff=.8, **kw)
+        if won > DUMB:
+            bad.append(f"'{label}' 만으로 {names[0]} 난이도를 {won:.0%} 깹니다. 한 가지만 되풀이해서는 못 이겨야 합니다. "
+                       + ("upgrades 의 levels 나 percent 를 줄이세요" if "ups" in kw else "missions 의 give 를 줄이세요"))
+    for kind in sorted({g["type"] for r, g in f.guns.items() if any(r in v for v in f.users.values())}):
+        won, _, _ = rate(f"{POLICIES['oneline']} + 강화 ({DAMAGE[kind]}), {names[top]}", runs=6, policy="oneline", single=kind,
+                         mode=top, eff=.6, **full)
+        if won > normal - GAP:
+            bad.append(f"{DAMAGE[kind]} 유닛만 모아 강화해도 {names[top]} 난이도를 {won:.0%} 깹니다. 적 크기를 보고 고를 까닭이 없습니다. "
+                       "그 계열의 percent 나 levels 를 줄이세요")
+    # 무엇을 쓰는지는 보통 난이도에서 이긴 판과 솜씨를 견준 판에서 센다. 서투른 판은 쓰기도 전에 끝난다
+    seen = lambda kind: [p for r in (*best, *pair[kind][1]) for p in r["team"]]
+    for n, x in f.ups.items():
+        team = seen("강화")
+        share = sum(p.level[n] > 0 for p in team) / len(team)
+        # 안 올린 까닭이 유닛이 없어서인지, 있어도 비싸서인지 나눠 본다. 고칠 칸이 다르다
+        own = [p for p in team if any(x[3].get(r) for x in p.log for r in f.users[n])]
+        some = sum(p.level[n] > 0 for p in own) / len(own) if own else 0
+        gain[f"강화 {x['line']}"] = share, statistics.mean(p.level[n] for p in team), len(own) / len(team), some
+        if share < SEEN:
+            bad.append(f"upgrades 의 {x['line']}: 잘하는 사람도 {share:.0%} 만 올립니다 ({SEEN:.0%} 이상 필요). "
+                       + (f"받는 유닛을 얻는 사람이 {len(own) / len(team):.0%} 뿐입니다. 그 유닛의 재료를 줄이거나 그 버튼을 빼세요" if some >= SEEN else
+                          "cost 를 낮추거나 그 버튼을 빼세요"))
+    if goals:
+        # 노리는 사람과, 신경 쓰지 않다가 모이면 받는 사람을 같은 판으로 견준다
+        lucky = [simulate(f, i, mode=top, eff=TIGHT, pays=True) for i in range(OPTION_RUNS)]
+        ends = [(a["round"] + a["won"], b["round"] + b["won"]) for a, b in zip(pair["미션"][1], lucky)]
+        up, down = sum(a > b for a, b in ends), sum(a < b for a, b in ends)
+        gain["미션을 노려서"] = up, down
+        if up < WORTH or held(pair["미션"][1], total) < held(lucky, total) - BETTER:
+            bad.append(f"미션을 노려서 더 버틴 판이 {len(ends)}판 가운데 {up}판, 덜 버틴 판이 {down}판입니다. 그냥 합치는 것이 늘 낫습니다. "
+                       "missions 의 give 를 올리거나 needs 를 줄이세요")
+        idle = [p for i in range(RUNS) for p in simulate(f, i, mode=mid, eff=.6, pays=True)["team"]]
+        never, team = total + 1, seen("미션")
+        for m in f.missions:
+            when = lambda ps: statistics.median(p.did.get(m["id"], never) for p in ps)
+            tried, soon, late = sum(m["id"] in p.did for p in team) / len(team), when(p for r in best for p in r["team"]), when(idle)
+            gain[f"미션 {m['id']}"] = tried, soon, late
+            if tried < SEEN:
+                bad.append(f"missions 의 {m['id']}: 노려도 {tried:.0%} 만 해냅니다 ({SEEN:.0%} 이상 필요). needs 를 줄이거나 give 나 until 을 늘리세요")
+            elif late - soon < LEAD:
+                bad.append(f"missions 의 {m['id']}: 노리면 {soon:.0f}라운드, 신경 쓰지 않아도 {late:.0f}라운드에 됩니다. 합칠지 모을지 고민이 안 생깁니다. "
+                           "needs 를 늘리거나 합치면 없어지는 유닛으로 바꾸세요")
+    for k, v in gain.items():
+        say(f"  {k}: " + (f"{v:+.1%}" if isinstance(v, float) else f"더 버틴 판 {v[0]}, 덜 버틴 판 {v[1]}" if k.startswith("미션을") else
+                          f"올린 사람 {v[0]:.0%}, 평균 {v[1]:.1f}번 (받는 유닛을 얻은 사람 {v[2]:.0%}, 그 가운데 {v[3]:.0%})" if k.startswith("강화") else
+                          f"노린 사람의 {v[0]:.0%}, 노리면 {v[1]:.0f}라운드, 안 노리면 " + ("못 함" if v[2] > total else f"{v[2]:.0f}라운드")))
+    return bad
 
 
 def pace(d, rows, lost, note):

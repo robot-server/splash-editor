@@ -45,6 +45,8 @@ def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, qui
         text = core.triggers(des) + [add_triggers(des, p) for p in triggers_files]
         cli.apply_triggers(scmap.TRIGGER_SEP.join(text))
         lines = [des.text(s, **des.common()) for s in des.texts["briefing"]]
+        if des.due():
+            lines.append(des.option_say("boss_deadline", "goal", rounds=des.due_rounds()))
         cli.apply_briefing(scmap.briefing_text(lines, core.goals(des).split("\\r\\n")[0],
                                                portraits=[(next(iter(des.shop.values()))["unit"], 0)]))
         cli.edit("unitdef", "sync-weapons", cli.path, cli.install)

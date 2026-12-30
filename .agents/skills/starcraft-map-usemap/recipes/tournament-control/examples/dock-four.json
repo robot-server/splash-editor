@@ -8,19 +8,19 @@
   "seats": 4,
   "map": {"size": [128, 64], "tileset": 1},
   "terrain": {
-    "base": "Space", "path": "Platform", "pad": "Platform",
+    "base": "Space", "path": "Platform", "pad": "Platform", "pad_size": [4, 2],
     "order": ["Platform", "Plating", "Solar Array", "Rusty Pit"],
     "shapes": [{"type": "Platform", "outline": "oval", "box": [70, 1, 90, 7]}, {"type": "Platform", "outline": "oval", "box": [70, 57, 90, 63]}]
   },
   "decor": [[70, 0, 90, 8], [70, 56, 90, 64]],
   "arenas": [
-    {"box": [28, 2, 66, 30], "left": [37, 16], "right": [57, 16],
+    {"box": [30, 2, 62, 30], "left": [36, 16], "right": [56, 16],
      "look": {"shape": "round", "floor": "Platform", "marks": [
-       {"type": "Plating", "at": [9, 0], "size": [5, 7]}, {"type": "Space", "at": [0, -9], "size": [3, 3]},
+       {"type": "Plating", "at": [6, 0], "size": [5, 7]}, {"type": "Space", "at": [0, -9], "size": [3, 3]},
        {"type": "Space", "at": [0, 9], "size": [3, 3]}]}},
-    {"box": [28, 34, 66, 62], "left": [37, 48], "right": [57, 48],
+    {"box": [30, 34, 62, 62], "left": [36, 48], "right": [56, 48],
      "look": {"shape": "hourglass", "floor": "Platform", "marks": [
-       {"type": "Solar Array", "at": [9, 0], "size": [5, 6]}, {"type": "Plating", "at": [0, 0], "size": [2, 5]}]}},
+       {"type": "Solar Array", "at": [6, 0], "size": [5, 6]}, {"type": "Plating", "at": [0, 0], "size": [2, 5]}]}},
     {"box": [80, 8, 126, 56], "left": [91, 32], "right": [115, 32],
      "look": {"shape": "octagon", "floor": "Platform", "marks": [
        {"type": "Plating", "at": [0, 0], "size": [15, 16], "shape": "octagon"}, {"type": "Rusty Pit", "at": [0, 0], "size": [6, 5]},
@@ -31,7 +31,7 @@
     {"box": [2, 34, 16, 46], "spot": [9, 40]}, {"box": [2, 50, 16, 62], "spot": [9, 56]}
   ],
   "board": [
-    {"left": [20, 8], "right": [20, 24]}, {"left": [20, 40], "right": [20, 56]}, {"left": [72, 16], "right": [72, 48]}
+    {"left": [22, 7], "right": [22, 25]}, {"left": [22, 39], "right": [22, 57]}, {"left": [72, 16], "right": [72, 48]}
   ],
   "markers": {"wait": "Terran Civilian", "fight": "Gui Montag (Firebat)", "won": "Torrasque (Ultralisk)", "lost": "Fenix (Zealot)"},
   "cards": [

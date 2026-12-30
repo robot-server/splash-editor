@@ -59,6 +59,9 @@ TEXTS = {
     "lost_stack": "limit", "lost_end": "", "won": "",
 }
 WORDS = ("small", "medium", "large", "air", "tough", "normal", "concussive", "explosive", "air_yes", "air_no", "wave")
+# 선택 항목의 글. 항목 → 칸 → (채워지는 값, 꼭 들어가야 하는 값). NOTES.md 의 "선택 항목" 표와 같다.
+OPTION_TEXTS = {"boss_deadline": {"start": ("rounds", "rounds"), "goal": ("rounds", ""), "next": ("n boss clock", "boss clock"),
+                                  "now": ("n boss clock", "clock"), "left": ("boss clock", "clock"), "lost": ("boss", "")}}
 NAMES = ("runner", "broker", "small", "big", "pad_shop", "pad_trade", "pad_cash", "pad_vendor", *LINES)
 
 
@@ -81,6 +84,9 @@ class Design:
         self.data = data
         self.land, self.rules, self.texts = data["land"], data["rules"], data["text"]
         self.crew, self.foes, self.rounds = data["crew"], data["foes"], data["rounds"]
+        self.deadline = data.get("options", {}).get("boss_deadline")      # 선택 항목. 안 적었으면 None
+        if self.deadline:
+            self.hurry(self.deadline.get("bosses", {}))
         self.trade, self.vendor = data["trade"], data["vendor"]
         self.shop = {d["id"]: d for d in data["shop"]}
         self.heroes = {d["id"]: d for d in data["heroes"]}
@@ -91,6 +97,29 @@ class Design:
         for v in self.by_id.values():
             self.stats.setdefault(v["name"], v)
         self._guns = {}
+
+    # 선택 항목: 기한 있는 보스 -------------------------------------------
+    def hurry(self, bosses):
+        """기한 있는 보스에 따로 적은 체력·방어력·라운드 길이를 쓴다. 설계에 적힌 원래 값은 고치지 않는다."""
+        pick = lambda b, *keys: {k: bosses.get(b, {})[k] for k in keys if k in bosses.get(b, {})}
+        self.foes = {k: {**f, **pick(k, "hp", "armor")} if k in bosses else f for k, f in self.foes.items()}
+        self.rounds = [{**r, **new} if (new := pick(r.get("boss"), "seconds")) else r for r in self.rounds]
+
+    def due(self):
+        """라운드 → 그 라운드 시계가 끝나기 전에 잡아야 하는 보스."""
+        bosses = self.deadline["bosses"] if self.deadline else {}
+        return {n: r["boss"] for n, r in enumerate(self.rounds, 1) if r.get("boss") in bosses}
+
+    def clock(self, n):
+        """n 라운드가 열릴 때 화면 시계에 찍히는 수."""
+        return round(self.round(n)["seconds"] / TIMER)
+
+    def option_say(self, item, key, **kw):
+        kw = {k: f"{v // 60}:{v % 60:02}" if k == "clock" else v for k, v in kw.items()}
+        return self.text(self.data["options"][item]["text"][key], **kw)
+
+    def due_rounds(self):
+        return ", ".join(map(str, self.due()))
 
     # 글 ------------------------------------------------------------
     def text(self, s: str, **kw) -> str:
@@ -284,10 +313,15 @@ rounds[].foes.* | 정수 | 꼭 | 적 이름과 한 번에 나올 마리 수. 체
 rounds[].spawn_seconds | 수 | - | rules.round 대신 쓸 값
 rounds[].seconds | 수 | - | rules.round 대신 쓸 값
 rounds[].ore | 정수 | - | rules.round 대신 쓸 값
-rounds[].boss | 글 | - | 다 나온 뒤 한 마리 나올 적
+rounds[].boss | 글 | - | 라운드가 열릴 때 한 마리 나올 적
 rounds[].boss_ore | 정수 | - | 보스를 잡으면 받는 미네랄. boss 를 적으면 꼭
 text.names.* | 글 | 꼭 | 역할과 적, 교환권, 비콘, 강화 건물의 이름
 text.words.* | 글 | 꼭 | 크기, 피해 형태처럼 안내문에 끼우는 말
+options.boss_deadline.bosses.*.hp | 정수 | - | 기한이 있을 때의 체력. 안 적으면 foes 의 값
+options.boss_deadline.bosses.*.armor | 정수 | - | 기한이 있을 때의 방어력 0~255. 안 적으면 foes 의 값
+options.boss_deadline.bosses.*.seconds | 수 | - | 이 보스가 나오는 라운드의 길이. 곧 기한이다. 초. 안 적으면 rounds 의 값
+options.boss_deadline.warn_at | 정수들 | 꼭 | 보스가 살아 있을 때 알릴 시계의 수. 큰 것부터 1~4개
+options.boss_deadline.text.* | 글 | 꼭 | start, goal, next, now, left, lost. "선택 항목" 절의 표
 """
 FORMAT = [tuple(s.strip() for s in line.split("|")) for line in FORMAT.strip().splitlines()]
 _num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -340,7 +374,7 @@ def misfits(data) -> list[str]:
             for k, sub in node.items():
                 if k in v:
                     walk(v[k], sub, f"{where}.{k}" if where else k)
-                elif must(sub) and k not in ("concept", "late"):
+                elif must(sub) and k not in ("concept", "late", "options", "boss_deadline"):
                     bad.append(f"{where + '.' if where else ''}{k}: 칸이 빠졌습니다")
     walk(data, tree, "")
     if not bad:
@@ -375,6 +409,7 @@ def once(pairs):
 
 def add_options(ap):
     ap.add_argument("--design", metavar="설계.json", help="무엇을 만들지 적은 파일. 꼭 준다")
+    ap.add_argument("--options", metavar="조각.json", help="선택 항목. 설계의 options 대신 이 파일의 것을 쓴다. options 칸 하나만 담는다")
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="역할의 유닛을 바꾼다. 여러 번 쓸 수 있다")
     ap.add_argument("--set", action="append", default=[], metavar="이름=값",
                     help="설계의 숫자 하나를 바꾼다. 점으로 파고든다 (예: rules.stack_limit=150, foes.boss1.hp=9000)")
@@ -388,8 +423,13 @@ def read(path):
             raise CliError(f"{path}: JSON 이 아닙니다. {e.lineno}번째 줄 {e.colno}번째 글자를 보세요")
 
 
-def load(path, units=(), sets=()) -> Design:
+def load(path, units=(), sets=(), options=None) -> Design:
     data = read(path)
+    if options:
+        piece = read(options)
+        if not isinstance(piece, dict) or set(piece) != {"options"}:
+            raise CliError(f"{options}: 맨 위에는 options 칸 하나만 적습니다")
+        data["options"] = piece["options"]
     if bad := misfits(data):
         raise CliError(refuse(bad))
     cli = scmap.Cli("", None)
@@ -406,6 +446,8 @@ def load(path, units=(), sets=()) -> Design:
                 raise KeyError(last)
         except (KeyError, IndexError, StopIteration, AttributeError):
             raise CliError(f"--set {key}: 설계에 그런 숫자가 없습니다")
+        if way[:1] == ["foes"] and last in data.get("options", {}).get("boss_deadline", {}).get("bosses", {}).get(way[1], {}):
+            raise CliError(f"--set {key}: 기한 있는 보스라 options 의 값을 씁니다. options.boss_deadline.bosses.{way[1]}.{last} 를 바꾸세요")
         at[last] = float(value) if "." in value else int(value)
     names = {v["name"].lower(): v["name"] for v in stats.values()}
     names |= {k: v["name"] for k, v in stats.items()}
@@ -432,7 +474,7 @@ def refuse(bad):
     """잘못을 설계의 묶음(land, shop, rounds ...)마다 모아 보여 준다. 한 묶음이 많아도 다른 묶음이 안 가려진다."""
     groups = {}
     for b in dict.fromkeys(bad):
-        head = re.match(r"(concept|land|crew|shop|heroes|trade|vendor|rules|foes|rounds|text)\b", b)
+        head = re.match(r"(concept|land|crew|shop|heroes|trade|vendor|rules|foes|rounds|text|options)\b", b)
         groups.setdefault(head[1] if head else "난이도와 땅", []).append(b)
     out = ["이 설계로는 맵을 만들지 않습니다."]
     for name, rows in groups.items():
@@ -577,7 +619,29 @@ def problems(des: Design) -> list[str]:
     served = sorted(p for s in land["shops"] for p in s["people"])
     if served != list(range(1, des.people + 1)):
         bad.append("land.shops: 모든 사람이 꼭 한 상점에 들어가야 합니다")
-    return bad + bad_texts(des)
+    return bad + bad_deadline(des) + bad_texts(des)
+
+
+def bad_deadline(des):
+    """선택 항목 '기한 있는 보스' 의 잘못. 라운드 시계가 곧 기한이라 시계는 하나뿐이다."""
+    if des.deadline is None:
+        return []
+    bad, here, last = [], "options.boss_deadline", len(des.rounds)
+    bosses, warn = des.deadline.get("bosses", {}), des.deadline["warn_at"]
+    came = {r["boss"]: n for n, r in enumerate(des.rounds, 1) if "boss" in r}
+    if not bosses:
+        bad.append(f"{here}.bosses: 기한을 줄 보스를 하나는 적어야 합니다. 쓸 수 있는 보스: {', '.join(came)}")
+    for b in bosses:
+        if b not in came:
+            bad.append(f"{here}.bosses.{b}: 라운드의 보스가 아닙니다. 쓸 수 있는 보스: {', '.join(came)}")
+        elif came[b] == last:
+            bad.append(f"{here}.bosses.{b}: 마지막 라운드의 보스입니다. 마지막에는 원래 남은 적을 다 잡아야 하니 빼세요")
+        elif came[b] == 1:
+            bad.append(f"{here}.bosses.{b}: 1라운드 보스는 미리 알릴 때가 없습니다. 2라운드부터 됩니다")
+    clocks = [des.clock(n) for n in des.due()]
+    if not 1 <= len(warn) <= 4 or warn != sorted(set(warn), reverse=True) or warn[-1] < 5 or clocks and warn[0] >= min(clocks):
+        bad.append(f"{here}.warn_at: 5보다 크거나 같고 보스 라운드의 시계({min(clocks, default=0)})보다 작은 수를 큰 것부터 1~4개 적습니다")
+    return bad
 
 
 def bad_texts(des):
@@ -609,6 +673,22 @@ def bad_texts(des):
         s = " ".join(t[key]) if isinstance(t[key], list) else t[key]
         if must not in s:
             bad.append(f"text.{key}: {must} 이(가) 들어가야 무엇을 할지 알 수 있습니다")
+    for item, keys in OPTION_TEXTS.items():
+        if item not in des.data.get("options", {}):
+            continue
+        texts, here = des.data["options"][item].get("text", {}), f"options.{item}.text"
+        bad += [f"{here}.{k}: 모르는 칸이라 적어도 맵에 안 들어갑니다. 쓸 수 있는 칸: {', '.join(keys)}" for k in texts if k not in keys]
+        for key, (allowed, must) in keys.items():
+            s = texts.get(key)
+            if not s:
+                bad.append(f"{here}.{key}: 글이 비어 있습니다")
+                continue
+            names = [name for _, name, _, _ in string.Formatter().parse(s) if name is not None]
+            bad += [f"{here}.{key}: {{{x}}} 은(는) 여기서 못 씁니다. 쓸 수 있는 값: {allowed or '없음'}" for x in names if x not in allowed.split()]
+            bad += [f"{here}.{key}: {{{x}}} 이(가) 들어가야 무엇을 할지 알 수 있습니다" for x in must.split() if x not in names]
+            bad += [f"{here}.{key}: [{x}] 이라는 이름이 names 에 없습니다" for x in re.findall(r"\[(\w[\w ]*)\]", s) if x not in t["names"]]
+            if '"' in s:
+                bad.append(f"{here}.{key}: 글에 큰따옴표를 쓸 수 없습니다")
     if '"' in json.dumps(t, ensure_ascii=False).replace('\\"', "\0") and "\0" in \
             json.dumps(t, ensure_ascii=False).replace('\\"', "\0"):
         bad.append("text: 글에 큰따옴표를 쓸 수 없습니다")

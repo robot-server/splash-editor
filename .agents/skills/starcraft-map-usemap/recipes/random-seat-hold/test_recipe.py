@@ -1,4 +1,4 @@
-"""레시피 검사: python3 test_recipe.py [Draw] [Flow] [Hosts] [Refused] [Change] [Built] [Fights]
+"""레시피 검사: python3 test_recipe.py [Draw] [Flow] [Hosts] [Refused] [Change] [Built] [Fights] [Bunker] [BunkerRefused] [BunkerBuilt]
 
 SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 갈래끼리는 서로 기대지 않아 따로(동시에) 돌려도 된다.
 Draw·Flow·Hosts 는 만들어진 트리거를 이 파일의 작은 해석기로 돌린다. 싸움은 정한 비율로 잡는 것으로 치므로 진행과 승패만 본다.
@@ -19,6 +19,7 @@ import plan as P
 import recipe
 import balance
 import ground
+import optional
 import scmap
 
 STATS = recipe.unit_table()
@@ -26,6 +27,7 @@ STEP = 1 / recipe.CYCLES                 # 트리거가 한 바퀴 도는 초
 FOE = 8
 EXAMPLES = sorted(glob.glob(os.path.join(recipe.HERE, "examples", "*", "design.json")))
 FIRST = EXAMPLES[0]
+BUILD = os.path.join(os.path.dirname(FIRST), "bunker.json")               # 선택 항목 build 를 켜는 조각
 
 
 class Folder(unittest.TestCase):
@@ -79,6 +81,7 @@ class Game:
         self.rows = {p: [r for r in rows if p in r[0]] for p in range(1, 9)}
         self.deaths, self.switch = collections.Counter(), set()
         self.said, self.result, self.spawned, self.history = [], {}, collections.Counter(), []
+        self.ore, self.moved = {}, {}                # 미네랄, 옮긴 로케이션이 있는 곳
         self.time, self.clock, self.next, self.life, self.phase = 0.0, 0, {}, 100, 0
         boxes = design.locations()
         inside = lambda x, y: next((n for n, b in sorted(boxes.items(), key=lambda b: b[0][:4] != "wall") if not n.startswith(("seat", "room")) and b[0] * 32 <= x <= b[2] * 32 and b[1] * 32 <= y <= b[3] * 32), "road")
@@ -96,7 +99,8 @@ class Game:
         return value >= n if how == "At least" else value <= n if how == "At most" else value == n
 
     def at(self, owner, unit, place=None):
-        men = lambda name: name not in ("Map Revealer",)
+        men = lambda name: name not in ("Map Revealer", *(self.d.name(k) for k in ("work", "frame") if k in self.d.units))
+        place = self.moved.get(place, place)
         return [u for u in self.units if u[0] == owner and (unit == "Any unit" or unit == "Men" and men(u[1]) or unit == u[1]) and (place in (None, "Anywhere", u[2]) or str(place).startswith("room") and u[2].startswith((f"hall{place[4:]}", f"pick{place[4:]}_")))]
 
     def captains(self, p):
@@ -129,7 +133,7 @@ class Game:
             self.deaths[key] = n if a[2] == "Set To" else max(0, self.deaths[key] + (n if a[2] == "Add" else -n))
         elif name in ("Create Unit", "Create Unit with Properties"):
             owner = self.who(a[0], me)
-            self.units += [[owner, a[1], a[3], 0] for _ in range(int(a[2]))]
+            self.units += [[owner, a[1], self.moved.get(a[3], a[3]), 0] for _ in range(int(a[2]))]
             if owner == FOE:
                 self.spawned[self.v(recipe.STAGE), a[1]] += int(a[2])
         elif name == "Remove Unit":
@@ -140,13 +144,19 @@ class Game:
             self.units = [u for u in self.units if id(u) not in gone]
         elif name == "Move Unit":
             for u in self.at(self.who(a[0], me), a[1], a[3]):
-                u[2] = a[4]
+                u[2] = self.moved.get(a[4], a[4])
         elif name == "Order":
             for u in self.at(self.who(a[0], me), a[1], a[2]):
                 if u[2] == "gate":
                     u[2], u[3] = "road", self.time + 3
         elif name == "Set Switch":
             (self.switch.add if a[1] == "set" or a[1] == "randomize" and self.rng.random() < .5 else self.switch.discard)(a[0])
+        elif name == "Set Resources":
+            who = self.who(a[0], me)
+            self.ore[who] = int(a[2]) if a[1] == "Set To" else self.ore.get(who, 0) + int(a[2]) * (1 if a[1] == "Add" else -1)
+        elif name == "Move Location":
+            found = self.at(self.who(a[0], me), a[1], a[2])
+            self.moved[a[3]] = found[0][2] if found else a[2]
         elif name == "Set Countdown Timer":
             self.clock = int(a[1])
         elif name == "Modify Unit Hit Points":
@@ -596,6 +606,270 @@ class Fights(Folder):
                 if "units" in s:
                     s["units"] = {k: min(20, n * 3) for k, n in s["units"].items()}
         self.assertIn("한 세트로 됨", self.judge(change))
+
+
+class Bunker(Triggers):
+    """선택 항목 build. 트리거를 해석기로 돌려 돈과 건물을 본다."""
+
+    def built(self, n=2, **more):
+        return self.short(n, add=[BUILD], **more)
+
+    def game(self, people, sets, lazy=False, **more):
+        """sets 의 세트만 고르고, 돈이 있으면 바로 짓는 판. 단계마다 본 것을 log 에 모은다."""
+        d = self.built(3)
+        log = collections.defaultdict(lambda: collections.defaultdict(set))
+        base = Game.play
+
+        class Played(Game):
+            def play(self):
+                base(self)
+                job, phase, stage = d.build, self.v(recipe.PHASE), self.v(recipe.STAGE)
+                for p in list(self.people):
+                    seat = next((u for u in self.at(p, d.name("worker")) if u[2].startswith("seat")), None)
+                    while not lazy and seat and self.ore.get(p, 0) >= job.price:
+                        self.ore[p] -= job.price
+                        log[stage, p]["지은 때"].add(phase)
+                        self.units += [[p, d.name(job.made), f"spot{p}{self.ore[p]}", 0], [p, STATS["0"]["name"], f"spot{p}{self.ore[p]}", 0]]
+                    row = log[stage, p]
+                    row["벙커"].add((phase, len(self.at(p, d.name("work")))))
+                    row["서플라이"].add((phase, len(self.at(p, d.name(job.made)))))
+                    row["돈"].add((phase, self.ore.get(p, 0)))
+                    row["일꾼"].add(len(self.at(p, d.name("worker"))))
+        hall = lambda g: d.halls[d.stages[max(1, g.v(recipe.STAGE)) - 1]["hall"] - 1]["sets"]
+        g = Played(d, people, choose=lambda g, p: next((i for i, s in enumerate(hall(g), 1) if s in sets), 1), **more).run()
+        return d, g, log
+
+    def test_build(self):
+        """돈은 정해진 만큼만 받고, 지으면 벙커로 바뀌고, 단계가 끝나면 다 사라진다."""
+        for people in ([1], [1, 2, 3, 4]):
+            d, g, log = self.game(people, set(P.load(BUILD)["options"]["build"]["sets"]))
+            self.assertEqual(g.result, dict.fromkeys(people, "Victory"))
+            job = d.build
+            for (stage, p), row in log.items():
+                if not stage:
+                    continue
+                with self.subTest(people=people, stage=stage, p=p):
+                    self.assertEqual(max(n for _f, n in row["벙커"]), job.limit)
+                    self.assertEqual({n for f, n in row["벙커"] if f == recipe.FIGHT}, {job.limit})
+                    self.assertEqual({n for f, n in row["서플라이"] if f == recipe.FIGHT}, {0})
+                    self.assertEqual(row["지은 때"], {recipe.PREP})
+                    self.assertEqual({n for f, n in row["돈"] if f == recipe.FIGHT}, {job.repair})
+                    self.assertLess(job.repair, job.price)
+                    self.assertIn((recipe.PREP, 0), row["벙커"])                # 지난 단계의 것이 남아 있지 않다
+                    if stage < len(d.stages):
+                        self.assertIn((recipe.REST, 0), row["벙커"])
+
+    def test_money_never_piles_up(self):
+        """안 지어도 남은 돈이 다음 단계로 넘어가지 않는다."""
+        d, g, log = self.game([1, 2], set(P.load(BUILD)["options"]["build"]["sets"]), lazy=True)
+        self.assertEqual(g.result, {1: "Victory", 2: "Victory"})
+        self.assertLessEqual(max(n for row in log.values() for _f, n in row["돈"]), d.build.money)
+        self.assertEqual({n for row in log.values() for _f, n in row["벙커"]}, {0})
+
+    def test_no_worker_no_money(self):
+        """일꾼이 없는 세트만 고르면 돈도 안내도 없다."""
+        d, g, log = self.game([1, 2], {"gun", "ray"})
+        self.assertEqual(g.result, {1: "Victory", 2: "Victory"})
+        self.assertEqual({n for row in log.values() for _f, n in row["돈"]}, {0})
+        self.assertFalse([t for _p, t, _w in g.said if d.label("work") in t])
+
+    def test_blocked_spot(self):
+        """적이 서 있어 바로 못 놓으면 놓일 때까지 다시 놓고, 두 채가 되지 않는다."""
+        d = self.built()
+        maker = recipe.Maker(d)
+        g = Game(d, [1])
+        me, frame, work = 1, d.name("frame"), d.name("work")
+        rows = [r for r in parse(maker.triggers()) if 1 in r[0] and any(n in ("Bring", "Deaths") and "site1" in a or n == "Deaths" and a[1] == optional.SWAP for n, a in r[1])]
+        g.units = [[1, frame, "spot", 0], [1, STATS["0"]["name"], "spot", 0]]
+        stuck, act = 3, g.act
+
+        def turn():
+            nonlocal stuck
+            for _who, when, do, _keep, _done in rows:
+                if all(g.holds(me, *c) for c in when):
+                    for name, a in do:
+                        if name == "Create Unit" and stuck:
+                            stuck -= 1
+                            continue
+                        act(me, name, a)
+        for _ in range(10):
+            turn()
+        self.assertEqual(sorted(u[1] for u in g.units), sorted([work, STATS["0"]["name"]]))
+        self.assertEqual({u[2] for u in g.units}, {"spot"})
+
+    def test_rest_stops_swap(self):
+        """단계가 끝날 때 바꾸는 중이었어도 쉬는 시간에 건물이 다시 생기지 않는다."""
+        d = self.built()
+        g = Game(d, [1])
+        g.deaths[8, recipe.PHASE], g.deaths[1, optional.SWAP], g.time = recipe.REST, 1, 0
+        for _ in range(3):
+            for _who, when, do, _keep, _done in g.rows[1]:
+                if any(n == "Deaths" and (a[1] == optional.SWAP or a[1:] == [recipe.PHASE, "Exactly", str(recipe.REST)]) for n, a in when) and all(g.holds(1, *c) for c in when):
+                    for name, a in do:
+                        g.act(1, name, a)
+            self.assertFalse(g.at(1, d.name("work")))
+
+    def test_leaver(self):
+        """나간 사람의 유닛은 중립이 된다. 그 건물은 치워지고, 이어받은 사람의 건물은 그대로 있다."""
+        d = self.built(3)
+        for when in (18, 30):
+            g = Game(d, [1, 3], leave={3: when}, choose=lambda g, p: 4)
+            seen, play = set(), g.play
+
+            def turn(g=g, when=when, seen=seen, play=play):
+                if 3 in g.people and g.time > 14:
+                    if not any(u[1] == d.name("work") and u[0] == 3 for u in g.units):
+                        g.units += [[3, d.name("work"), "seat1", 0], [3, d.name("frame"), "seat1", 0], [1, d.name("work"), "seat2", 0]]
+                if 3 not in g.people and 12 not in seen:
+                    seen.add(12)
+                    for u in g.units:
+                        u[0] = 12 if u[0] == 3 else u[0]
+                    self.assertTrue(g.at(12, d.name("work")))
+                    g.left = g.time
+                elif 12 in seen:
+                    self.assertFalse(g.at(12, d.name("work")) + g.at(12, d.name("frame")))
+                play()
+            g.play = turn
+            g.run()
+            self.assertIn(12, seen)
+            self.assertEqual(g.result, {1: "Victory"})
+
+    def test_no_clash(self):
+        """새로 쓰는 죽음 수와 로케이션이 뼈대의 것과 겹치지 않고, EUD 와 Wait 를 쓰지 않는다."""
+        plain, built = recipe.Maker(self.design()), recipe.Maker(self.design(add=[BUILD]))
+        before, after = plain.triggers(), built.triggers()
+        for name in (optional.PAID, optional.SWAP):
+            self.assertIn(name, {u["name"] for u in STATS.values()})
+            self.assertNotIn(name, before)
+            self.assertIn(name, after)
+        # 지을 수 있는 건물은 사람 칸을 변수로 쓰지 않는다. 부서지면 그 칸이 저절로 바뀐다
+        kept = {recipe.HERE_NOW, recipe.SAW, recipe.PICK, recipe.DRAWN, recipe.QUOTA, recipe.OWNER, optional.PAID, optional.SWAP}
+        self.assertFalse(kept & {STATS[i]["name"] for i in P.CATALOG["build"]["works"]})
+        self.assertIn(built.d.name("worker"), built.troops())
+        self.assertEqual(before.count("Wait("), after.count("Wait("))
+        self.assertFalse(re.search(r"Memory|EUD|Player 1[3-9]|Player [2-9]\d|Set Doodad State", after))
+        extra = set(built.d.locations()) - set(plain.d.locations())
+        self.assertEqual(extra, {f"{k}{p}" for k in ("site", "pad") for p in range(1, plain.d.n + 1)})
+
+    def test_other_kinds(self):
+        """서플라이와 파일런은 바꾸지 않고 그대로 짓는다."""
+        for worker, work, more in ((7, 109, {}), (64, 156, {"shields": 100})):
+            def change(d, worker=worker, work=work, more=more):
+                d["options"] = P.load(BUILD)["options"]
+                b = d["options"]["build"]
+                b["worker"]["id"], b["work"]["id"] = worker, work
+                b["work"].update(more)
+                if worker == 64:
+                    del b["repair"]
+            d = self.design(change)
+            self.assertEqual(d.faults.text(), "")
+            text = recipe.Maker(d).triggers()
+            self.assertNotIn("frame", d.units)
+            self.assertNotIn("Move Location", text)
+            self.assertIn("Set Resources", text)
+
+
+class BunkerRefused(Folder):
+    """선택 항목의 잘못된 값은 까닭과 칸을 알리고 거절한다."""
+
+    def refuse(self, change, *words):
+        def turn(d):
+            d["options"] = P.load(BUILD)["options"]
+            change(d, d["options"]["build"])
+        with self.assertRaises(P.RecipeError) as e:
+            d = self.design(turn)
+            d.faults.stop()
+        for word in words:
+            self.assertIn(word, str(e.exception))
+
+    def test_format(self):
+        self.refuse(lambda d, b: b.update(limt=2), "모르는 칸", "options.build.limt")
+        self.refuse(lambda d, b: d["options"].update(bild={}), "모르는 칸", "options.bild")
+        self.refuse(lambda d, b: b.pop("price"), "빠진 칸", "options.build.price")
+        self.refuse(lambda d, b: b.update(limit=0), "options.build.limit")
+        self.refuse(lambda d, b: b["text"].update(start=" "), "options.build.text.start")
+
+    def test_values(self):
+        self.refuse(lambda d, b: b["worker"].update(id=0), "worker.id", "SCV")
+        self.refuse(lambda d, b: b["work"].update(id=156), "work.id", "벙커")
+        self.refuse(lambda d, b: b.update(repair=100), "options.build.repair")
+        self.refuse(lambda d, b: (b["worker"].update(id=64), b["work"].update(id=156)), "수리를 못 합니다")
+        self.refuse(lambda d, b: b["sets"].update(nope=b["sets"]["siege"]), "sets.nope")
+        self.refuse(lambda d, b: b["sets"].update(box1=b["sets"]["siege"]), "sets.box1")
+        self.refuse(lambda d, b: b["sets"]["siege"]["units"].update(nope=1), "units.nope")
+        self.refuse(lambda d, b: d["units"].update(worker=d["units"]["marine"]), "units.worker")
+        self.refuse(lambda d, b: b["sets"]["siege"].update(units={"tank": 3}), "들어갈 유닛이 0기")
+
+    def test_choice(self):
+        """고민이 없어지는 배치는 거절한다."""
+        self.refuse(lambda d, b: b["sets"].update(gun=b["sets"]["siege"]), "첫 세트")
+        self.refuse(lambda d, b: b["sets"].update({k: b["sets"]["siege"] for k in ("gun", "fire", "wall")}), "모두 일꾼")
+
+    def test_time(self):
+        self.refuse(lambda d, b: b.update(limit=4), "준비 시간", "options.build.work.seconds")
+
+    def test_twice(self):
+        path = self.path(lambda d: d.update(options=P.load(BUILD)["options"]))
+        with self.assertRaisesRegex(P.RecipeError, "options.build"):
+            P.Design(path, STATS, add=[BUILD])
+
+    def test_wall_off(self):
+        """길을 막을 수 있는 수와 지을 데가 없는 바닥은 지형 검사가 거절한다."""
+        for limit, source, word in ((2, FIRST, "길이 막힙니다"), (1, FIRST, "")):
+            path = self.path(lambda d, limit=limit: d.update(options={"build": {**P.load(BUILD)["options"]["build"], "limit": limit}}), source)
+            d, faults = P.Design(path, STATS), P.Faults()
+            cli, trims = ground.build(d, os.path.join(os.path.dirname(path), "t.scx"), recipe.install())
+            ground.check(cli, d, trims, faults)
+            self.assertIn(word, faults.text())
+            if not word:
+                self.assertEqual(faults.text(), "")
+                d.build.spots = []
+                rows, real = cli.tiles(0, 0, d.w, d.h), P.Faults()
+                d.build.ground(cli, ground.steady_grid(cli, d), {v: (0,) * 5 for row in rows for v in row}, real)
+                self.assertIn("놓을 데가 0곳", real.text())
+
+
+class BunkerBuilt(Folder):
+    """선택 항목을 켠 맵을 한 장 만들어 다시 읽고, 싸움의 모의에서 건물이 하는 일을 본다."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.made, cls.scx = P.Design(FIRST, STATS, add=[BUILD]), os.path.join(cls.dir.name, "b.scx")
+        cls.report = recipe.build(cls.made, cls.scx, judge=False)
+        chk = os.path.join(cls.dir.name, "b.chk")
+        subprocess.run([scmap.find_cli(), "chk", cls.scx, chk], check=True, capture_output=True)
+        with open(chk, "rb") as f:
+            cls.sections = dict(recipe.read_sections(f.read()))
+        cli, _trims = ground.build(cls.made, os.path.join(cls.dir.name, "t.scx"), recipe.install())
+        cls.field = balance.Field(cls.made, ground.steady_grid(cli, cls.made))
+
+    def test_only_one_building(self):
+        """지을 수 있는 것은 서플라이 하나뿐이다."""
+        puni = self.sections["PUNI"]
+        self.assertEqual({i % 228 for i, v in enumerate(puni[:228 * 13]) if v}, {109})
+
+    def test_price_and_time(self):
+        s, job = self.sections["UNIx"], self.made.build
+        word = lambda at, unit: int.from_bytes(s[at + unit * 2:at + unit * 2 + 2], "little")
+        for unit in (109, 125):
+            self.assertEqual(word(228 * 10, unit), job.price)
+            self.assertEqual(word(228 * 8, unit), round(job.o["work"]["seconds"] * P.FRAMES))
+
+    def test_roundtrip(self):
+        out = subprocess.run([scmap.find_cli(), "roundtrip", self.scx], capture_output=True, text=True, check=True).stdout
+        self.assertIn("CHK 바이트 일치 : 예", out)
+
+    def test_bunker_helps(self):
+        """벙커를 지으면 안 지을 때보다 덜 깎인다."""
+        for i, sid in ((2, "siege"), (6, "cannon")):
+            loss = {w: sum(balance.one(self.field, i, [sid] * 4, balance.SKILL["party"], s, where=w).loss for s in (1, 2, 3)) for w in ("front", None)}
+            self.assertLess(loss["front"], loss[None])
+
+    def test_alone(self):
+        """혼자면 여러 자리에 일꾼이 있어도 한도만큼만 짓는다."""
+        count = lambda skill: sum(bool(u.cells) for u in balance.Fight(self.field, self.made.stages[2], ["siege"] * 4, balance.SKILL[skill], 1, where="front").ours)
+        self.assertEqual((count("solo"), count("party")), (self.made.build.limit, self.made.build.limit * 4))
 
 
 if __name__ == "__main__":

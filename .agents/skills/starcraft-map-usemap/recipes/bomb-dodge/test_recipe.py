@@ -5,17 +5,21 @@ import copy
 import io
 import json
 import os
+import random
 import re
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
+import boss
 import course
 import design
 import lane
+import pace
 import recipe
 from design import ACTIONS, LOCATIONS, Design, Refused
 from sketch import Sketch, turn
@@ -23,6 +27,8 @@ from sketch import Sketch, turn
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 SPIRAL, CLIMB = (Design.load(str(EXAMPLES / f"{name}.json")) for name in ("spiral", "climb"))
 CHASER, PRIZE = ((EXAMPLES / f"{name}.txt").read_text(encoding="utf-8") for name in ("chaser", "prize"))
+BOSS = json.loads((EXAMPLES / "boss.json").read_text(encoding="utf-8"))["options"]["boss"]
+SPEED = json.loads((EXAMPLES / "speed.json").read_text(encoding="utf-8"))["options"]["eud_speed"]
 MORE = json.loads((EXAMPLES / "prize.json").read_text(encoding="utf-8"))
 
 
@@ -386,6 +392,416 @@ class Options(unittest.TestCase):
                 self.change(SPIRAL, key, bad)
 
 
+def with_boss(base=CLIMB, **values):
+    """예시 보스를 얹은 설계. 값이 None 이면 그 칸을 뺀다."""
+    spec = {k: v for k, v in {**copy.deepcopy(BOSS), **values}.items() if v is not None}
+    return base.changed(options={"boss": spec})
+
+
+class Boss(unittest.TestCase):
+    """선택 항목 boss."""
+
+    def refused(self, why, base=CLIMB, **values):
+        with self.assertRaises(Refused) as caught:
+            with_boss(base, **values).check()
+        self.assertTrue(any(why in fault for fault in caught.exception.faults), caught.exception.faults)
+
+    def script(self, d):
+        found = {}
+        for b in blocks(recipe.triggers(d)):
+            if name := re.search(r'Comment\("(.*?)"\)', b):
+                found.setdefault(name[1], b)
+        return found
+
+    def test_off_leaves_nothing_behind(self):
+        for d in (SPIRAL, CLIMB):
+            text = recipe.triggers(d)
+            for trace in (recipe.OUT, recipe.SLAIN, '"boss', "Modify Unit Hit Points", f'Deaths("{recipe.CLOCK}"'):
+                self.assertNotIn(trace, text)
+            self.assertNotIn("boss", {p[0] for p in recipe.locations(d)})
+            other = d.changed(options={})
+            self.assertEqual((recipe.triggers(other), recipe.locations(other), recipe.briefing(other), other.at, other.steps),
+                             (text, recipe.locations(d), recipe.briefing(d), d.at, d.steps))
+
+    def test_example_is_worth_hitting_and_leaving(self):
+        """서서 때리기만 하면 못 잡고, 치고 빠지면 혼자서도 잡고, 욕심내면 위험하다."""
+        plain, found = CLIMB.check()["odds"], with_boss().check()
+        fight = found["boss"]
+        self.assertFalse(fight["endless"])
+        for people, row in fight["people"].items():
+            self.assertLessEqual(row["stand"], boss.LIMITS["stand"])
+            self.assertGreater(sum(row["after"][200].values()), .9, people)
+        self.assertGreaterEqual(boss.worth(fight["best"][200], 200), 2 * fight["stand"])
+        self.assertGreaterEqual(fight["one"], boss.LIMITS["one"])
+        safe, greedy = fight["visits"][0]["lived"][200], fight["visits"][-1]["lived"][200]
+        self.assertGreater(safe, greedy + .1)
+        self.assertEqual(plain.keys(), found["odds"].keys())
+
+    def test_bombs_never_reach_the_boss(self):
+        d = with_boss()
+        x, y = BOSS["at"]
+        for name, bx, by, w, h in recipe.locations(d):
+            if name.startswith("bomb"):
+                self.assertFalse(bx <= x < bx + w and by <= y < by + h, name)
+        bombs = {name: b for name, b in self.script(d).items() if name.startswith("bombs")}
+        here = bombs[f"bombs {BOSS['stage']}"]
+        self.assertIn(f'Switch("{recipe.SLAIN}", not set)', here)
+        self.assertNotIn('Kill Unit At Location("All players"', here)
+        self.assertEqual(sum(recipe.SLAIN in b for b in bombs.values()), 1)
+        self.assertEqual(played_back(d, BOSS["stage"]), [(sorted(cells), wait) for cells, wait in d.waves(BOSS["stage"])])
+        for b in blocks(recipe.triggers(d)):
+            self.assertLessEqual(b.split("Actions:")[1].count(";\n"), ACTIONS)
+
+    def test_boss_and_bombs_are_allies(self):
+        found = self.script(with_boss())
+        for one, other in ((recipe.CLOCK, recipe.BOMBER), (recipe.BOMBER, recipe.CLOCK)):
+            b = found[f"{other} is an ally"]
+            self.assertTrue(b.startswith(f'Trigger("{one}")'))
+            self.assertIn("Always()", b)
+            self.assertIn(f'Set Alliance Status("{other}", Ally)', b)
+        for name in found:      # P7 과 P8 에 Wait 를 더하면 폭탄 박자가 틀어진다
+            if "boss" in name or "is an ally" in name:
+                self.assertNotIn("Wait(", found[name])
+
+    def test_no_free_hits_from_a_dead_lane(self):
+        """앞 스테이지의 폭탄은 꺼져 있다. 거기서 때릴 수 있는 자리면 거절한다."""
+        d = with_boss()
+        x, y = BOSS["at"]
+        shape = d.shape
+        d.shape = lambda n: {(x + 2, y - 1)} if n == 12 else shape(n)
+        d.faults = []
+        d.check_boss()
+        self.assertTrue(any("폭탄이 꺼진 스테이지 12" in fault for fault in d.faults), d.faults)
+
+    def test_nobody_passes_before_the_boss_falls(self):
+        d, n = with_boss(), BOSS["stage"]
+        found, slain = self.script(d), f'Switch("{recipe.SLAIN}", set)'
+        self.assertEqual([name for name in found if name.startswith("go to") and slain in found[name]], [f"go to {n + 1}"])
+        self.assertNotIn(slain, found["win"])
+        back = found["boss first"]
+        self.assertIn(f'All, "entry {n + 1}", "entry {n}")', back)
+        self.assertIn(f'Switch("{recipe.SLAIN}", not set)', back)
+        # 마지막 스테이지에 두면 한 명만 끝에 닿아서는 이기지 못한다
+        last = with_boss()
+        last.boss = {**last.boss, "stage": len(last.steps)}
+        found = self.script(last)
+        self.assertIn(slain, found["win"])
+        self.assertIn('All, "goal", ', found["boss first"])
+
+    def test_boss_comes_once_and_never_heals(self):
+        d = with_boss()
+        found = self.script(d)
+        order = list(found)
+        self.assertLess(order.index("boss is dead"), order.index("boss for 1"))
+        percents = []
+        for people in range(1, d.players + 1):
+            b = found[f"boss for {people}"]
+            self.assertNotIn("Preserve Trigger", b)
+            self.assertIn(f'Set Switch("{recipe.OUT}", set)', b)
+            self.assertIn("Ally)", b)
+            percents.append(int(re.search(r"Modify Unit Hit Points\(.*?, (\d+), 0, \"boss\"\)", b)[1]))
+        self.assertEqual(percents, [boss.shown(BOSS["hp"], people)[0] for people in range(1, d.players + 1)])
+        self.assertEqual(percents[-1], 100)
+        self.assertEqual(recipe.triggers(d).count("Modify Unit Hit Points"), d.players)
+
+    def test_broken_options_are_refused(self):
+        text = BOSS["text"]
+        for why, values in (
+                ("를 모두 적고", {"hp": None}), ("를 모두 적고", {"armor": 3}), ("쓸 수 없습니다", {"unit": "Hunter Killer"}),
+                ("쓸 수 없습니다", {"unit": "없는 유닛"}), ("비콘이 있는 스테이지", {"stage": 14}), ("비콘이 있는 스테이지", {"stage": "13"}),
+                ("차례로 적은 목록", {"hp": 500}), ("차례로 적은 목록", {"hp": [500] * 5}), ("차례로 적은 목록", {"hp": [10] * 6}),
+                ("빈칸이어야", {"at": [30, 46]}), ("두 군데 이상", {"at": [29, 44]}), ("보스가 설 칸", {"at": "29,46"}),
+                ("같은 꼴", {"steps": ["snow 1 840"]}), ("같은 꼴", {"steps": 840}), ("를 모두 적습니다", {"text": {"name": "보스"}}),
+                ("options.boss.text", {"text": {**text, "name": "이름이 열두 글자를 넘는 보스"}}), ("options.boss.text", {"text": {**text, "down": ""}})):
+            with self.subTest(why=why, values=values):
+                self.refused(why, **values)
+        with self.assertRaisesRegex(Refused, "options 에 적을 수 있는 것"):
+            CLIMB.changed(options={"bos": BOSS})
+        self.refused("때릴 수 없거나", CLIMB.changed(units={**CLIMB.units, "runner": "Terran Medic"}))
+
+    def test_dull_fights_are_refused(self):
+        self.refused("서서 때리기만 하다", hp=[200] * 6)
+        self.refused("혼자 한 마리로", hp=[2000] * 6)
+        self.refused("빠질 까닭이 없으니", steps=["snow 1 504", "rock 2 504", "snow 3 504"])
+
+    def test_other_choices_still_work(self):
+        """--beat 는 보스가 정한 걸음을 바꾸고, --players 는 hp 를 앞에서부터 쓴다."""
+        n, change = BOSS["stage"], Options.change
+        same = change(self, with_boss())
+        self.assertEqual((same.steps, recipe.triggers(same)), (with_boss().steps, recipe.triggers(with_boss())))
+        slower = change(self, with_boss(), "beat", f"{n}=x1.1", "players", 2)
+        self.assertEqual([w for *_, w in slower.steps[n]], [924] * 3)
+        self.assertEqual(slower.boss["hp"], BOSS["hp"][:2])
+        slower.check()
+
+    def test_distance_is_between_bodies(self):
+        near = lambda x, y: boss.distance(x, y, "Zerg Zergling", "Tassadar (Templar)")
+        self.assertEqual((near(0, 0), near(32, 0), near(-32, 0), near(0, 32)), (0, 32 - 8 - 11, 32 - 7 - 12, 32 - 4 - 13))
+        self.assertLess(near(32, 0), boss.ARMS["Zerg Zergling"][2])
+        self.assertGreater(near(64, 0), boss.ARMS["Zerg Zergling"][2])
+
+    def test_copied_boss_text(self):
+        self.refused("options 에 그대로", Design(copy.deepcopy(CLIMB.raw), "내설계.json"))
+
+    def test_boss_can_be_drawn(self):
+        done = subprocess.run([sys.executable, str(EXAMPLES.parent / "lane.py"), "3123123/ @  3  ", "1 2 3"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("보스까지", done.stdout)
+        s = Sketch(64, 64, "jungle", {})
+        s.start(2, 20, (6, 4))
+        s.go("right", "길", ["12 12", "11@22", " 1 2 "], ["rock 1 840", "rock 2 840"], (6, 4))
+        x, y = s.boss["at"]
+        self.assertEqual((s.boss["stage"], x), (1, 2 + 6 + 2))
+        self.assertNotIn((x, y), s.at)
+        self.assertEqual((s.at[x - 1, y], s.at[x + 1, y]), ("1", "2"))
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "options 의 boss"):
+                s.save(os.path.join(folder, "a.json"))
+            s.save(os.path.join(folder, "a.json"), options={"boss": {"hp": [100]}})
+            self.assertEqual(json.loads(Path(folder, "a.json").read_text(encoding="utf-8"))["options"]["boss"], {**s.boss, "hp": [100]})
+
+
+def with_speed(base=CLIMB, more=None, **values):
+    """예시 설계에 빠르기를 얹는다. 예시와 같은 폴더에 있는 것으로 쳐서 글이 겹친다고 하지 않는다."""
+    return base.changed(options={"eud_speed": {**SPEED, **values}, **(more or {})})
+
+
+class Play:
+    """사람 쪽 트리거를 한 판정씩 돌려 본다. 유닛은 만들어진 때의 topSpeed 를 지니고 다닌다.
+
+    지우거나 죽은 유닛은 그 판정이 끝날 때까지 Command 셈에 남는다. OpenBW 의 kill_unit 이 죽는 명령만 걸고 다음 프레임에 치우기 때문이다."""
+    NUMBER = {"At least": int.__ge__, "At most": int.__le__, "Exactly": int.__eq__}
+
+    def __init__(self, d, text, people):
+        self.d, self.people = d, people
+        self.rows, self.done = [], set()
+        for b in blocks(text):
+            owners, conditions, actions = re.match(r"(?s)Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", b).groups()
+            lines = lambda part: [re.match(r"(?s)\t([\w ]+)\((.*)\)$", v).groups() for v in part.split(";\n") if v.strip()]
+            split = lambda rows: [(name, [v.strip().strip('"') for v in re.findall(r'"[^"]*"|[^,"]+', args) if v.strip()]) for name, args in rows]
+            self.rows.append((re.findall(r'"([^"]+)"', owners), split(lines(conditions)), split(lines(actions))))
+        self.switch, self.deaths, self.bank, self.memory = set(), {}, {}, {}
+        self.units, self.time = [], 0       # [주인, 자리, 빠르기, 살아 있나]
+
+    def who(self, name, me):
+        return self.people if name == self.d.text["force_players"] else [me if name == "Current Player" else name]
+
+    def count(self, names, how, want, where=None):
+        found = [u for u in self.units if u[0] in names and (where is None or u[3] and u[1] == where)]
+        return self.NUMBER[how](len(found), int(want))
+
+    def holds(self, me, name, a):
+        if name == "Always":
+            return True
+        if name == "Elapsed Time":
+            return self.NUMBER[a[0]](self.time, int(a[1]))
+        if name == "Switch":
+            return (a[0] in self.switch) == (a[1] == "set")
+        if name == "Deaths":
+            return self.NUMBER[a[2]](self.deaths.get((*self.who(a[0], me), a[1]), 0), int(a[3]))
+        if name == "Accumulate":
+            return self.NUMBER[a[1]](self.bank.get((me, a[3]), 0), int(a[2]))
+        if name == "Command":
+            return self.count(self.who(a[0], me), a[2], a[3])
+        if name == "Bring":
+            return self.count(self.who(a[0], me), a[3], a[4], a[2])
+        raise AssertionError(name)
+
+    def act(self, me, name, a):
+        add = lambda box, key, how, value: box.update({key: value if how == "Set To" else max(0, box.get(key, 0) + (value if how == "Add" else -value))})
+        if name == "Set Memory Masked":
+            mask = int(a[3], 0)
+            self.memory[int(a[0])] = self.memory.get(int(a[0]), 0) & ~mask | int(a[2]) & mask
+        elif name == "Set Switch":
+            (self.switch.add if a[1] == "set" else self.switch.discard)(a[0])
+        elif name == "Set Deaths":
+            add(self.deaths, (*self.who(a[0], me), a[1]), a[2], int(a[3]))
+        elif name == "Set Resources":
+            add(self.bank, (me, a[3]), a[1], int(a[2]))
+        elif name == "Create Unit":
+            self.units += [[me, a[3], self.memory.get(TOP), True] for _ in range(int(a[2]))]
+        elif name in ("Remove Unit", "Move Unit"):
+            for u in self.units:
+                if u[0] == me and u[3]:
+                    u[3], u[1] = (False, u[1]) if name == "Remove Unit" else (True, a[4])
+
+    def turn(self):
+        for me in self.people:
+            for i, (owners, conditions, actions) in enumerate(self.rows):
+                if me in owners and (me, i) not in self.done and all(self.holds(me, *c) for c in conditions):
+                    if not any(name == "Preserve Trigger" for name, _ in actions):
+                        self.done.add((me, i))
+                    for action in actions:
+                        self.act(me, *action)
+        if self.time >= recipe.OPEN_AFTER and not self.switch & {f"Switch{n}" for n in self.d.steps}:
+            self.switch.add("Switch1")      # P8 이 연다
+        self.units = [u for u in self.units if u[3]]
+        self.time += 1
+
+
+TOP = (pace.DAT["topSpeed"][0] + 4 * pace.WALK["Zerg Zergling"][0] - pace.DEATHS) // 4
+
+
+def play_through(d, text, seed, people=6):
+    """아무나 죽고 아무나 먼저 닿는 한 판. 스테이지마다 (번호, 넘어가기 전 사람마다 몇 마리, 넘어간 뒤 유닛들)."""
+    rng, seen = random.Random(seed), []
+    game = Play(d, text, [f"Player {n}" for n in rng.sample(range(1, 7), people)])
+    game.people.sort()
+    for _ in range(recipe.OPEN_AFTER + 2):
+        game.turn()
+    for n in d.steps:
+        for _ in range(rng.randrange(4)):   # 폭탄에 죽고, 목숨이 남았으면 다시 나온다
+            for u in game.units:
+                u[3] = u[3] and (rng.random() < .7 or u is game.units[0])
+            game.units = [u for u in game.units if u[3]]
+            game.turn()
+            assert all(u[2] == speed_of(d, n) for u in game.units), (n, game.units)
+        before = {p: sum(u[0] == p for u in game.units) for p in game.people}
+        if n < len(d.steps):
+            rng.choice(game.units)[1] = f"entry {n + 1}"
+            game.turn()
+            seen.append((n + 1, before, [list(u) for u in game.units]))
+    return seen
+
+
+def speed_of(d, n):
+    return round(course.RUNNERS[d.units["runner"]][0] * d.pace(n) * 256)
+
+
+class Speed(unittest.TestCase):
+    """선택 항목 eud_speed: 스테이지마다 조종 유닛의 빠르기를 EUD 로 바꾼다."""
+
+    def refused(self, why, d=None, **values):
+        with self.assertRaises(Refused) as caught:
+            (d or with_speed(**values)).check()
+        self.assertIn(why, str(caught.exception))
+
+    def test_off_leaves_nothing_behind(self):
+        for d in (SPIRAL, CLIMB, with_boss()):
+            text = recipe.triggers(d)
+            self.assertNotRegex(text, "Memory|Remove Unit|" + recipe.SWAP)
+            self.assertEqual((d.pace(1), d.shifted(5), d.eud_speed, d.habits), (1, 0, None, {}))
+
+    def test_example_passes_and_asks_for_a_new_beat(self):
+        d = with_speed()
+        found = d.check()
+        for n, m in found["stages"].items():
+            self.assertGreaterEqual(m["slack"], 1, n)
+        self.assertEqual(sorted(d.habits), [n for n, v in enumerate(SPEED["speeds"], 1) if v != 100])
+        self.assertLess(max(d.habits.values()), .5)
+        plain = CLIMB.check()
+        self.assertNotEqual(found["stages"][5], plain["stages"][5])
+        self.assertEqual(found["stages"][1], plain["stages"][1])
+
+    def test_habit_is_safe_at_the_old_speed(self):
+        for n in (1, 7, 13, 18):
+            self.assertEqual(pace.habit(CLIMB.course(n), "Zerg Zergling", 1.0), 1)
+
+    def test_faster_is_never_harder_to_cross(self):
+        """빨라지면 격자가 성겨져 숨을 자리를 놓치던 것을 막는다. 빠른 유닛은 느린 유닛이 건너는 길을 다 건넌다."""
+        for d, stages in ((SPIRAL, (1, 9, 13)), (CLIMB, (5, 9, 17))):
+            for n in stages:
+                slack = [course.measure(*d.course(n), "Zerg Zergling", v / 100)["slack"] for v in (75, 100, 120, 130, 145)]
+                self.assertEqual(slack, sorted(slack), (d.text["title"], n))
+
+    def test_nobody_walks_at_an_old_speed(self):
+        """트리거를 돌려 본다. 스테이지가 바뀐 판정이 끝나면 모두가 새 빠르기이고, 마리 수는 그대로거나 비콘이 주는 만큼이다."""
+        d = with_speed()
+        text = recipe.triggers(d)
+        for seed in range(60):
+            people = seed % 6 + 1
+            for n, before, units in play_through(d, text, seed, people):
+                with self.subTest(seed=seed, stage=n):
+                    self.assertEqual({u[2] for u in units}, {speed_of(d, n)})
+                    after = {p: sum(u[0] == p for u in units) for p in before}
+                    if d.beacon(n):
+                        self.assertEqual(set(after.values()), {d.beacon(n)})
+                    else:
+                        self.assertEqual({p: v for p, v in after.items() if before[p]}, {p: v for p, v in before.items() if v})
+                    if d.shifted(n):
+                        self.assertEqual({u[1] for u in units}, {f"entry {n}"})
+
+    def test_the_play_test_notices_a_mix(self):
+        """위의 시험이 헛돌지 않는지 본다. 지우기를 빼거나 표를 늦게 고치면 걸려야 한다."""
+        d = with_speed()
+        text = recipe.triggers(d)
+        late = re.sub(r"\tSet Memory Masked\([^\n]*\n", "", text)
+        for broken in (re.sub(r"\tRemove Unit\([^\n]*\n", "", text), late):
+            bad = 0
+            for seed in range(5):
+                try:
+                    bad += any({u[2] for u in units} != {speed_of(d, n)} for n, _, units in play_through(d, broken, seed))
+                except AssertionError:
+                    bad += 1
+            self.assertEqual(bad, 5)
+
+    def test_table_is_written_before_any_unit(self):
+        d = with_speed()
+        found = {re.search(r'Comment\("(.*?)"\)', b)[1]: b for b in blocks(recipe.triggers(d)) if "Comment(" in b}
+        order = [i for i, line in enumerate(found["start"].splitlines()) if "Memory" in line or "Create Unit" in line]
+        self.assertEqual(len(order), 6)
+        self.assertLess(found["start"].rindex("Memory"), found["start"].index("Create Unit"))
+        for n in d.steps:
+            if n > 1:
+                self.assertEqual(found[f"go to {n}"].count("Memory"), 3 if d.shifted(n) else 0)
+        for b in found.values():
+            self.assertLessEqual(len(re.findall(r"(?m)^\t.*;$", b)), 16 + ACTIONS)
+
+    def test_only_the_runner_changes(self):
+        """한 주소에 여러 유닛의 값이 있다. 마스크 밖은 건드리지 않고, 되읽으면 적은 값이 나온다."""
+        for runner, (number, turn, _) in pace.WALK.items():
+            memory, top = {}, round(course.RUNNERS[runner][0] * 1.3 * 256)
+            for line in pace.writes(runner, 130, True):
+                epd, value, mask = (int(v, 0) for v in re.search(r"\((\d+), Set To, (\d+), (\w+)\)", line).groups())
+                self.assertEqual(value & ~mask, 0)
+                old = memory.setdefault(epd, 0xA5A5A5A5)
+                memory[epd] = old & ~mask | value
+            raw = lambda key: int.from_bytes(b"".join(
+                memory[(a - pace.DEATHS) // 4].to_bytes(4, "little")[a % 4:a % 4 + 1]
+                for a in range(pace.DAT[key][0] + pace.DAT[key][1] * number, pace.DAT[key][0] + pace.DAT[key][1] * (number + 1))), "little")
+            self.assertEqual([raw(k) for k in ("topSpeed", "acceleration", "haltDistance", "turnSpeed", "movementControl")], [top, top, top // 2, turn * 2, 0])
+            left = sum(4 - bin(int(re.search(r"0x(\w+)", line)[1], 16)).count("1") // 8 for line in pace.writes(runner, 130, True))
+            self.assertEqual(sum(v.to_bytes(4, "little").count(0xA5) for v in memory.values()), left)
+
+    def test_broken_options_are_refused(self):
+        s, text = SPEED["speeds"], SPEED["text"]
+        for why, values in (
+                ("하나씩 18개", {"speeds": s[:-1]}), ("목록입니다", {"speeds": 130}), ("목록입니다", {"speeds": [100, 200, *s[2:]]}),
+                ("목록입니다", {"speeds": [100, 60, *s[2:]]}), ("목록입니다", {"speeds": [100, "75", *s[2:]]}), ("첫 값은 100", {"speeds": [130, *s[1:]]}),
+                ("이상 달라야", {"speeds": [100, 110, *s[2:]]}), ("번은 바뀌어야", {"speeds": [100] * 17 + [130]}), ("번은 바뀌어야", {"speeds": [100] * 18}),
+                ("를 모두 적습니다", {"text": {"faster": "빠름"}}), ("를 모두 적습니다", {"turn": 40}),
+                ("EUD 를 쓴다고", {"text": {**text, "description": "빠르기가 바뀝니다."}}), ("options.eud_speed.text.slower", {"text": {**text, "slower": " "}})):
+            with self.subTest(why=why, values=values):
+                self.refused(why, **values)
+
+    def test_speeds_that_break_a_stage_are_refused(self):
+        slow = [100, 100, 75, 75, *[75] * 4, *SPEED["speeds"][8:]]
+        self.refused("스테이지 8", speeds=slow)
+        self.refused("너무 쉽습니다", speeds=[100, 100, *[150] * 15, 130])
+        limit = pace.LIMITS["habit"]
+        with unittest.mock.patch.dict(pace.LIMITS, habit=.01):
+            self.refused("원래 박자대로 가도")
+        self.assertEqual(pace.LIMITS["habit"], limit)
+
+    def test_same_table_row_is_refused(self):
+        boss_spec = {**BOSS, "unit": "Fenix (Zealot)"}
+        with self.assertRaisesRegex(Refused, "flingy"):
+            CLIMB.changed(units={**CLIMB.units, "runner": "Protoss Zealot"}, options={"eud_speed": SPEED, "boss": boss_spec})
+        with_speed(more={"boss": boss_spec})        # 저글링과는 자리가 다르다
+
+    def test_with_a_boss_and_other_options(self):
+        """보스와 함께 켠다. 보스 스테이지는 그 빠르기로 재고, --beat 와 --players 를 줘도 빠르기가 남는다."""
+        d = with_speed(more={"boss": BOSS})
+        same = Options.change(self, d, "players", 3)
+        self.assertEqual(same.eud_speed["speeds"], SPEED["speeds"])
+        self.assertEqual((same.boss["stage"], same.players), (13, 3))
+        way = d.course(13)
+        self.assertEqual(boss.Fight(*way, "Zerg Zergling", d.boss["at"], d.boss["unit"], 0, d.pace(13)).field.speed, 5.49 * .75)
+        d.check()
+        text = recipe.triggers(d)
+        self.assertLess(text.index("Set Memory Masked"), text.index("Remove Unit"))
+
+
 @unittest.skipUnless(os.environ.get("SPLASH_CLI") and os.environ.get("SC_INSTALL"),
                      "SPLASH_CLI 와 SC_INSTALL 이 있어야 맵을 만든다")
 class Build(unittest.TestCase):
@@ -443,6 +859,45 @@ class Build(unittest.TestCase):
         self.assertGreater(len(korean), 25)
         self.assertEqual([line for line in korean if "@" not in line], [])
         self.nothing_open(made)
+
+    def test_map_with_a_boss_reads_back(self):
+        d = with_boss()
+        made = self.make(d)
+        self.same_triggers(made, recipe.triggers(d))
+        self.same_places(made, recipe.locations(d))
+        self.nothing_open(made)
+        saved = made.run("unitdef", "get", made.path, BOSS["unit"])
+        for want in (rf"표시 이름: {BOSS['text']['name']} ", r"기본값 +: 아니오", rf"체력 +: {max(BOSS['hp'])} "):
+            self.assertRegex(saved, want)
+        self.assertRegex(made.run("unitdef", "get", made.path, d.units["runner"]), r"기본값 +: 예")   # 때리는 쪽은 그대로다
+        damage = struct.unpack_from("<130H", self.sections(made)["UNIx"], 228 * 16)
+        self.assertEqual(damage[0], 6)      # 기본값을 끄면 맵의 피해 표를 쓴다. 비어 있으면 안 된다
+
+    def test_map_with_speeds_reads_back(self):
+        d = with_speed()
+        made = self.make(d)
+        self.same_triggers(made, recipe.triggers(d))
+        self.nothing_open(made)
+        self.assertIn("EUD", made.run("info", made.path))
+        said = made.run("eud", "check", made.path)
+        self.assertRegex(said, rf"모두 +: {5 + 3 * sum(bool(d.shifted(n)) for n in d.steps)}군데")
+        self.assertEqual(set(re.findall(r"flingy\.dat · (\w+)", made.run("eud", "list", made.path))), set(pace.DAT))
+        self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", (plain := self.make(CLIMB)).run("eud", "list", plain.path))
+
+    def test_speed_table_matches_the_install(self):
+        """pace.py 의 표가 설치본과 같고, 자리를 나눠 쓰는 유닛을 얹으면 거절한다."""
+        with tempfile.TemporaryDirectory() as folder:
+            m = recipe.Map(os.path.join(folder, "a.scx"), CLIMB, None)
+            stats = json.loads(m.cli.run("unit-stats", m.cli.install, "--json"))
+            table = {name.strip(): int(number) for number, name in re.findall(r"(?m)^\s*(\d+)\s+(.+)$", m.cli.run("unit", "types"))}
+            for runner, (number, _, others) in pace.WALK.items():
+                mine = {name for name, i in table.items() if str(i) in stats and stats[str(i)]["flingy"] == number}
+                self.assertEqual(mine, {runner, *others})
+            d = with_speed()
+            recipe.check_speed_table(m, d, table, [("Protoss Beacon", 1, 1, 12)], CHASER)
+            for units, extra in (([("Devouring One (Zergling)", 1, 1, 8)], ""), ([], 'Create Unit("Player 7", "Devouring One (Zergling)", 1, "goal");')):
+                with self.assertRaisesRegex(Refused, "Devouring One"):
+                    recipe.check_speed_table(m, d, table, units, extra)
 
     def test_map_with_more_on_top_reads_back(self):
         extra = CHASER + "\n" + PRIZE

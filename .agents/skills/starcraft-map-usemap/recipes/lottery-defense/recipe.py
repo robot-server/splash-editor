@@ -16,8 +16,10 @@ import sys
 import time
 
 import balance
+import balance_options
 import design
 import land
+import options
 import rules
 from design import CliError, scmap
 
@@ -55,9 +57,14 @@ def load_extra(c, triggers_path=None, objects_path=None):
         if x["name"] in names:
             raise CliError(f"이미 있는 로케이션 이름입니다: {x['name']}")
         names.add(x["name"])
-    used = {c.unit(r) for r in c.roles()} | {t["pad"] for t in c.tickets} | set(c.yard())
+    used = {c.unit(r) for r in c.roles()} | {t["pad"] for t in c.tickets} | set(c.yard()) | {x["unit"] for x in c.options.values()}
     for x in objects["units"] + objects["unit_settings"]:
         x["unit"] = c.find_unit(fill(x["unit"]))
+    foes = {x["unit"] for x in objects["units"] if x["owner"] in (7, 8)}
+    foes |= {c.find_unit(u) for t in trigs for u in re.findall(r'Create Unit(?: with Properties)?\("Player [78]", "([^"]+)"', t)}
+    for unit in sorted(foes):
+        if options.clash(c, unit):
+            raise CliError(f"{unit} 은 당첨 유닛과 같은 무기를 써서 options.eud_haste 를 사면 함께 빨라집니다. 얹을 적을 다른 유닛으로 바꾸세요")
     for x in objects["unit_settings"]:
         if x["unit"] in used:
             raise CliError(f"{x['unit']} 설정은 레시피가 이미 씁니다. 설계에서 바꾸세요")
@@ -76,7 +83,7 @@ def build(c, path, extra=((), None)):
     scmap.setup_usemap_players(cli, c.players, [7, 8], "terran", "zerg")
     for i, name in enumerate(c.theme["forces"], 1):
         cli.edit("force", "set", path, str(i), "--name", name)
-    cli.set_map_name(c.theme["title"], c.text(c.theme["description"]))
+    cli.set_map_name(c.theme["title"], c.text(c.theme["description"]) + options.about(c))
 
     def put(unit, x, y, owner):
         cli.edit("unit", "place", path, unit, px(x), px(y), "--owner", str(owner))
@@ -92,6 +99,8 @@ def build(c, path, extra=((), None)):
     for t in c.tickets:
         put(t["pad"], *t["at"], NEUTRAL)
         put(c.show(t), *t["show_at"], NEUTRAL)                                 # 무엇이 나오는 복권인지 보여 주는 견본
+    for x in c.options.values():
+        put(x["unit"], *x["at"], NEUTRAL)
     for x in objects["units"]:
         put(x["unit"], x["x"], x["y"], x["owner"])
     scmap.reveal_for_all(cli, c.players)
@@ -111,6 +120,8 @@ def build(c, path, extra=((), None)):
         settings(w["unit"], c.name(w["id"]), w["hp"], 0, 0)
     for t in c.tickets:
         cli.edit("unitdef", "set", path, t["pad"], "--name", c.text(c.theme["pad"], ticket=c.ticket_name(t), cost=t["cost"]))
+    for name, x in c.options.items():
+        settings(x["unit"], options.say(c, name, "name"))
     for x in objects["unit_settings"]:
         settings(x["unit"], x.get("name"), x.get("hp"), x.get("shields", 0), x.get("armor"))
     up = c.d["upgrades"]
@@ -214,6 +225,7 @@ def verify(cli, c, extra=((), None)):
                                                   struct.unpack_from("<H", unix, 228 * 5 + i * 2)[0], unix[228 * 7 + i]), (hp, shield, armor))
         names[c.unit(role)] = c.name(role)
     names.update({t["pad"]: c.text(c.theme["pad"], ticket=c.ticket_name(t), cost=t["cost"]) for t in c.tickets})
+    names.update({x["unit"]: options.say(c, name, "name") for name, x in c.options.items()})
     for unit, name in names.items():
         got = re.search(r"표시 이름: (.*) \[맵 이름\]", cli.run("unitdef", "get", cli.path, unit))
         yield from same(f"{unit} 의 이름", plain(got[1]) if got else None, plain(name))
@@ -227,6 +239,7 @@ def verify(cli, c, extra=((), None)):
     want = collections.Counter({"Start Location": c.players + 2})
     want.update(b for p in range(1, c.players + 1) for b, _, _ in c.yard_spots(p))
     want.update(x for t in c.tickets for x in (t["pad"], c.show(t)))
+    want.update(x["unit"] for x in c.options.values())
     want.update(x["unit"] for x in objects.get("units", []))
     for unit, n in want.items():
         yield from same(f"{unit} 의 수", have[c.stats[unit]["id"]], n)
@@ -237,6 +250,11 @@ def verify(cli, c, extra=((), None)):
         yield f"로케이션이 맵에 없거나 크기가 다릅니다: {', '.join(lost)}"
     text = cli.trigger_text()
     yield from same("트리거 수", len(re.findall(r"^Trigger\(", text, re.M)), len(rules.triggers(c)) + len(extra[0]))
+    wrote = collections.Counter(tuple(int(v, 0) for v in row) for row in re.findall(r"Set Memory Masked\((\w+), Set To, (\w+), (\w+)\)", text))
+    asked = collections.Counter(x for level in range(len(c.options["eud_haste"]["cooldown"]) + 1) for x in options.memory(c, level)) if "eud_haste" in c.options else {}
+    mine = sum(len(re.findall(r"\bMemory\b", t)) for t in extra[0])
+    if any(wrote[k] < n for k, n in asked.items()) or len(re.findall(r"\bMemory\b", text)) != sum(asked.values()) + mine:
+        yield "EUD: 맵이 적는 메모리 자리가 설계와 다릅니다"
     clocks = [int(x) for x in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)]
     if collections.Counter([c.d["prep"], *(w["seconds"] for w in c.waves)]) - collections.Counter(clocks):
         yield "화면 시계: 웨이브의 seconds 와 다른 값이 맵에 있습니다"
@@ -253,7 +271,7 @@ def inspect(c, say=print):
         ground = land.survey(c)
         bad["지형 (land.py --show 로 볼 수 있음)"] = list(land.problems(c, ground))
         if land.playable(c, ground):
-            bad["난이도 (balance.py --tune 이 맞춰 줌)"] = balance.judge(c, ground, say=say)
+            bad["난이도 (balance.py --tune 이 맞춰 줌)"] = balance.judge(c, ground, say=say) + balance_options.judge(c, ground, say=say)
         else:
             later.append("난이도는 재지 못했습니다. 길·유닛 자리·복권방이 제대로 나뉘어야 잴 수 있습니다")
     if any(bad.values()):
@@ -283,6 +301,9 @@ def main():
     except CliError as e:
         raise CliError("\n".join([str(e), *leftovers(a, c)]))
     print(f"{a.out}: 새로 만들었습니다. 트리거 {len(rules.triggers(c)) + len(extra[0])}개 (얹은 것 {len(extra[0])}개), 저장한 값이 설계와 같습니다")
+    if "eud_haste" in c.options:
+        print(f"이 맵은 EUD 를 씁니다(eud_haste). weapons.dat 의 공격 간격 {len(options.swift_weapons(c))}개를 단계마다 바꿉니다. 맵 설명에도 적었습니다. "
+              "리마스터에서 직접 확인하세요")
 
 
 def leftovers(a, c):
@@ -310,6 +331,10 @@ def make(c, out, extra=((), None)):
         wrong = list(verify(cli, c, extra))
         if wrong:
             raise design.refuse(wrong, "저장한 맵이 설계와 다릅니다. 맵을 놓지 않았습니다")
+        # 지형 변종은 만들 때마다 뽑으므로 앞서 잰 지형과 다를 수 있다. 내보낼 맵 그대로를 다시 잰다
+        wrong = list(land.problems(c, land.Land(*land.measure(c, cli))))
+        if wrong:
+            raise design.refuse(wrong, "이번에 뽑힌 지형이 기준에 못 미칩니다. 맵을 놓지 않았습니다. 자리나 길이 벽에 너무 붙어 있으니 가운데로 옮기세요")
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):

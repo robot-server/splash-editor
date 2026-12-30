@@ -1,0 +1,33 @@
+{
+  "options": {
+    "eud_grades": {
+      "grades": [
+        {
+          "interval": 65,
+          "range": 0,
+          "damage": 80,
+          "note": "빨리 때립니다"
+        },
+        {
+          "interval": 100,
+          "range": 3,
+          "note": "사거리가 세 칸 깁니다",
+          "damage": 110
+        },
+        {
+          "interval": 160,
+          "range": 0,
+          "damage": 210,
+          "note": "느리지만 한 방이 셉니다"
+        }
+      ],
+      "text": {
+        "description": "EUD를 쓰는 맵입니다.",
+        "objectives": "\u0004영웅 등급\u0002\n{grades}",
+        "grade": "{rank} : {note}",
+        "hero": "{note}. {grade}",
+        "briefing": "영웅은 등급마다 다르게 싸웁니다. 임무 목표에서 볼 수 있습니다."
+      }
+    }
+  }
+}

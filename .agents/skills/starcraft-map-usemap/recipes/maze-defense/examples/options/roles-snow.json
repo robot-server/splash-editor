@@ -1,0 +1,54 @@
+{
+ "_설명": "눈 협곡 설계에 얹는 선택 항목. EUD 를 쓴다: recipe.py --design examples/snow-canyon/design.json --options examples/options/roles-snow.json 새맵.scx",
+ "options": {
+  "eud_roles": {
+   "units": {
+    "sniper": {
+     "cooldown": 48,
+     "range": 9,
+     "damage": 20,
+     "plus": 14
+    },
+    "heavy": {
+     "cooldown": 36,
+     "range": 5,
+     "damage": 79,
+     "plus": 7
+    },
+    "elite": {
+     "cooldown": 22,
+     "range": 7,
+     "damage": 76,
+     "plus": 11
+    }
+   },
+   "text": {
+    "description": "언덕 위에서 협곡을 지나는 저그를 막는 디펜스.\n유닛마다 사거리와 쏘는 빠르기가 다릅니다.\n1~4인용 (EUD 맵)",
+    "objectives": "저그가 출구에 닿을 때마다 라이프가 1 줄고, 0이 되면 집니다.\n${steps}단계를 모두 버티면 이깁니다.\n라이프는 한 사람당 ${lives_each}씩 더해서 함께 씁니다.\n\n${kills}마리 잡으면 코인 1개. 코인을 발판에 올려 삽니다.\n코인 1개 = 미네랄 ${coin_minerals}. 업그레이드는 미네랄로 합니다.\n\n원래 게임과 사거리, 쏘는 빠르기가 다릅니다.\n${rifle}: 싸고 가장 빨리 쏜다. 언덕 끝에 세운다\n${sniper}: 가장 멀리 천천히 쏜다. 뒤에 세워도 닿는다\n${heavy}: 가까이만 쏜다. 싸고 한 방이 세다\n${elite}: 멀리 빨리 쏜다. 세지만 비싸다\n${caster}: 스톰으로 뭉친 적을 한꺼번에 잡는다",
+    "tip_place": "산 유닛은 내 언덕 가운데에 나옵니다.\n${heavy와} ${rifle는} 협곡 바로 옆에 세우세요.\n자리를 잡으면 H(홀드)를 눌러 두세요."
+   },
+   "stages": {
+    "pack": {
+     "hp": 124,
+     "armor": 2
+    },
+    "shell": {
+     "hp": 138,
+     "armor": 6
+    },
+    "swarm": {
+     "hp": 195,
+     "armor": 1
+    },
+    "plate": {
+     "hp": 597,
+     "armor": 34
+    },
+    "boss": {
+     "hp": 818,
+     "armor": 7
+    }
+   }
+  }
+ }
+}

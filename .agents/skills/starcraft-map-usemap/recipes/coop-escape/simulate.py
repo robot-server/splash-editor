@@ -43,6 +43,7 @@ class World:
         self.boxes = {k: list(v) for k, v in boxes.items()}
         self.buildings = buildings
         self.deaths, self.switch, self.score, self.stock = {}, {}, {}, {}
+        self.memory = {}                     # EPD → 네 바이트. 적은 자리만 있다
         # [주인, 종류, x, y, 무적]
         self.units = [[f"Player {o}", n, x / 32, y / 32, s] for n, x, y, o, s in fixed if o > 6 or o in present]
         self.clock, self.t, self.ended, self.said, self.trail = 0, 0, {}, [], []
@@ -95,6 +96,9 @@ class World:
     def act(self, me, kind, a):
         if kind == "Set Switch":
             self.switch[a[0]] = self.rng.random() < .5
+        elif kind == "Set Memory Masked":
+            epd, value, mask = (int(a[i], 0) for i in (0, 2, 3))
+            self.memory[epd] = self.memory.get(epd, 0) & ~mask | value & mask
         elif kind == "Set Countdown Timer":
             self.clock = self.change(self.clock, a[0], int(a[1]))
         elif kind in ("Victory", "Defeat"):

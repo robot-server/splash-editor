@@ -56,6 +56,7 @@ SIZES = (64, 96, 128, 192, 256)
 # (칸, 꼴, 가장 작은 값, 가장 큰 값, 단위, 뜻). 칸의 [] 는 목록의 한 줄, * 는 마음대로 짓는 이름이다.
 # 꼴 끝의 ? 는 빼도 되는 칸이다. 글과 목록은 값 대신 길이를 잰다.
 FORMAT = [
+    ("options", "칸?", 0, 0, "", "켤 선택 항목. 빼면 뼈대 그대로다. 칸은 \"선택 항목\" 절의 표에 있다"),
     ("concept", "글", 10, 200, "자", "플레이어가 처한 상황 한 문장. 맵에는 안 나온다"),
     ("dilemmas", "목록", 2, 4, "개", "계속 하게 되는 고민"),
     ("dilemmas[]", "글", 10, 300, "자", "무엇을 두고 고르며 결과가 언제 돌아오는지"),
@@ -235,10 +236,22 @@ def load_json(path: str) -> dict:
             raise Refused([("형식", f"{path} {e.lineno}번째 줄", f"JSON 이 아닙니다: {e.msg}")]) from None
 
 
+def with_options(design: dict, path: str | None) -> dict:
+    """설계에 선택 항목만 담은 파일을 얹는다."""
+    if not path:
+        return design
+    more = load_json(path)
+    if not isinstance(more, dict) or set(more) != {"options"}:
+        fail(path, "options 칸 하나만 있어야 합니다")
+    return {**design, **more}
+
+
 def check_format(design) -> Problems:
     """칸의 이름, 꼴, 폭을 잰다. 모르는 칸은 말없이 버리지 않는다."""
+    import grades
+    import teams
     p = Problems("형식")
-    table = {row[0]: row for row in FORMAT}
+    table = {row[0]: row for row in [*FORMAT, *teams.FORMAT, *grades.FORMAT]}
     children: dict[str, dict[str, str]] = {}
     for path in table:
         if not path.endswith("[]"):
@@ -574,6 +587,7 @@ def check_roster(design: dict, stats: dict) -> tuple[dict[str, int], Problems]:
 
 def check_text(design: dict) -> Problems:
     p, text, units = Problems("글"), design["text"], design["units"]
+    import teams
     common = {*values(design)}
     extra = {"recipe": {"parts", "to"}, "part": {"name", "count"}, "new_squad": {"name"}, "ticket": {"kills", "count"},
              "drawn": {"rank", "name", "note"}, "special": {"name", "kills"}, "merged": {"name"}, "out_other": {"player"}}
@@ -581,6 +595,8 @@ def check_text(design: dict) -> Problems:
     lines = [(f"text.{slot}", text[slot], must, extra.get(slot, set())) for slot, (must, _) in TEXT.items()]
     lines += [(f"text.{part}[{i}]", line, (), set()) for part in ("briefing", "tips")
               for i, line in enumerate(text[part], 1)]
+    import grades
+    lines = teams.text_rows(design, lines) + grades.text_rows(design)
     for at, line, must, more in lines:
         try:
             used = {name for _, name, *_ in string.Formatter().parse(line) if name is not None}
@@ -605,9 +621,17 @@ def check_text(design: dict) -> Problems:
         elif isinstance(node, (dict, list)):
             for k, v in node.items() if isinstance(node, dict) else enumerate(node, 1):
                 hunt(v, f"{at}.{k}" if isinstance(node, dict) else f"{at}[{k}]")
-    hunt(text, "text")
+    hunt({k: v for k, v in text.items() if k not in teams.again(design)}, "text")
     hunt(units, "units")
+    hunt(design.get("options", {}), "options")
     return p
+
+
+def dress(design: dict) -> dict:
+    """켠 선택 항목의 글과 수치를 뼈대의 자리에 넣은 설계. 다 꺼져 있으면 받은 것을 그대로 돌려준다. 두 번 불러도 같다."""
+    import grades
+    import teams
+    return design if (grades.spec(design) or {}).get("dressed") else grades.dress(teams.dress(design))
 
 
 def check(design: dict, stats: dict) -> tuple[dict[str, int], list]:
@@ -615,14 +639,19 @@ def check(design: dict, stats: dict) -> tuple[dict[str, int], list]:
     p = check_format(design)
     if p:
         raise Refused(p)
+    import grades
+    import teams
+    team = teams.check(design)
+    design = dress(design)                  # 켠 선택 항목의 글과 수치를 넣은 채로 본다
     ids, roster = check_roster(design, stats)
+    grade = grades.check(design, stats, ids)
     text = check_text(design)
     if len(ids) == len(named(design["units"])):
         built = {b["unit"] for b in design["units"]["build"]}
         for unit in dict.fromkeys((DEPOT, *yard_items(design, stats, ids))):
             text.need(unit in built or unit in design["text"]["building_names"], f"text.building_names.{unit}",
                       "맵에 놓이는 건물입니다. 이름을 지어 무엇을 하는 건물인지 알리세요")
-    return ids, [*check_layout(design), *check_rules(design), *roster, *text]
+    return ids, [*check_layout(design), *([] if team else check_rules(design)), *roster, *text, *team, *grade]
 
 
 # --- 설계에서 뽑는 값 -----------------------------------------------------------
@@ -636,6 +665,8 @@ def show_names(design: dict) -> dict[str, str]:
 
 def values(design: dict) -> dict:
     """모든 글에서 쓸 수 있는 자리표."""
+    import grades
+    import teams
     text, rules, names = design["text"], design["rules"], show_names(design)
     out = {"goal": rules["goal"], "every": rules["tickets"]["every"], "price": rules["buy"]["price"],
            "bonus": rules["tickets"]["bonus_every"], "core": names["core"], "chooser": names["chooser"]}
@@ -645,7 +676,7 @@ def values(design: dict) -> dict:
             to=names[m["to"]]) for m in design["units"]["merges"])
     except (KeyError, ValueError, IndexError):       # 틀린 자리표는 check_text 가 알린다
         out["recipes"] = ""
-    return out
+    return {**out, **teams.fill(design), **grades.fill(design)}
 
 
 def apply_units(design: dict, pairs: list[str]) -> dict:
@@ -666,14 +697,16 @@ def apply_units(design: dict, pairs: list[str]) -> dict:
     return design
 
 
-def format_table() -> str:
-    """NOTES.md 에 넣는 형식 표."""
+def format_table(rows=None) -> str:
+    """NOTES.md 에 넣는 형식 표. rows 를 안 주면 뼈대의 표다."""
     out = ["| 칸 | 꼴 | 폭 | 빼도 되나 | 뜻 |", "|---|---|---|---|---|"]
-    for path, kind, low, high, unit, note in FORMAT:
+    for path, kind, low, high, unit, note in FORMAT if rows is None else rows:
         span = "" if low == high == 0 else f"{low}~{high} {unit}".strip()
         out.append(f"| `{path}` | {kind.rstrip('?')} | {span} | {'예' if kind.endswith('?') else ''} | {note} |")
     return "\n".join(out)
 
 
 if __name__ == "__main__":
-    print(format_table())
+    import grades
+    import teams
+    print(format_table(), format_table(teams.FORMAT), format_table(grades.FORMAT), sep="\n\n")

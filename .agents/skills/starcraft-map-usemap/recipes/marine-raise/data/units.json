@@ -1,5 +1,5 @@
 {
- "_설명": "heroes 는 키울 수 있는 유닛이다. 설계에 적은 체력·공격력·값은 마린 기준이고, size 배만큼 크고 비싸고 적게 나오게 바꿔 넣는다. 마린 한 기가 이미 튼튼하고 비싸므로 저글링 말고는 모두 1 이다. tough 는 붙어서 싸우는 유닛이 받는 체력 덤, speed 는 타일/초. kit 은 함께 놓는 건물이고 healer 가 뽑는 순간 부대를 고치는 유닛이다. free 는 원래 쓰는 기술이라 처음부터 열어 두는 것이다(치료, 마인, 버로우). 막으면 영웅까지 못 쓴다. swap 은 키우는 유닛과 적의 종족이 겹칠 때 적을 바꾸는 표다. 짝을 이미 쓰고 있으면 spare_foes, spare_nests 에서 차례로 고른다.",
+ "_설명": "heroes 는 키울 수 있는 유닛이다. 설계에 적은 체력·공격력·값은 마린 기준이고, size 배만큼 크고 비싸고 적게 나오게 바꿔 넣는다. 마린 한 기가 이미 튼튼하고 비싸므로 저글링 말고는 모두 1 이다. tough 는 붙어서 싸우는 유닛이 받는 체력 덤, speed 는 타일/초. kit 은 함께 놓는 건물이고 healer 가 뽑는 순간 부대를 고치는 유닛이다. free 는 원래 쓰는 기술이라 처음부터 열어 두는 것이다(치료, 마인, 버로우). 막으면 영웅까지 못 쓴다. swap 은 키우는 유닛과 적의 종족이 겹칠 때 적을 바꾸는 표다. 짝을 이미 쓰고 있으면 spare_foes, spare_nests 에서 차례로 고른다. seconds 는 둘째 병종(options.second)으로만 쓰는 유닛, partner 는 --unit 으로 키우는 유닛을 바꿨을 때 함께 바뀌는 둘째 병종, needs 는 그 병종을 뽑는 데 있어야 하는 건물, upgrade_at 은 키트에 없으면 못 하는 연구의 건물, second_foes 는 적이 둘째 병종과 겹칠 때 더 고르는 적, roles 는 둘째 병종이 하는 일(${second_role})이다.",
  "heroes": [
   {"id": 0,  "label": "마린", "race": "terran", "elite": 20, "elite_label": "짐 레이너", "size": 1, "tough": 1, "speed": 3.0,
    "producer": "Terran Barracks", "forge": "Terran Engineering Bay", "weapon": 7, "armor": 0, "kit": ["Terran Academy"],
@@ -23,10 +23,31 @@
    "producer": "Zerg Hatchery", "forge": "Zerg Evolution Chamber", "weapon": 10, "armor": 3, "kit": ["Zerg Spawning Pool"],
    "healer": 41, "healer_label": "드론", "upgrades": [27], "techs": [], "free": [11]}
  ],
+ "seconds": [
+  {"id": 32, "label": "파이어뱃", "race": "terran", "elite": 10, "elite_label": "구이 몬태그", "size": 1, "tough": 1.9, "speed": 3.0, "hits": 2,
+   "producer": "Terran Barracks", "forge": "Terran Engineering Bay", "weapon": 7, "armor": 0, "kit": ["Terran Academy"],
+   "healer": 34, "healer_label": "메딕", "upgrades": [], "techs": [0], "free": [34]},
+  {"id": 1, "label": "고스트", "race": "terran", "elite": 99, "elite_label": "사미르 듀란", "size": 1, "tough": 1, "speed": 3.0,
+   "producer": "Terran Barracks", "forge": "Terran Engineering Bay", "weapon": 7, "armor": 0, "kit": ["Terran Academy"],
+   "healer": 34, "healer_label": "메딕", "upgrades": [], "techs": [], "free": [34]}
+ ],
+ "partner": {"0": 32, "2": 3, "3": 2, "65": 66, "66": 65, "38": 37, "37": 38},
+ "needs": {"3": "Terran Armory", "32": "Terran Academy", "37": "Zerg Spawning Pool", "38": "Zerg Hydralisk Den", "66": "Protoss Cybernetics Core"},
+ "second_foes": [["Terran Marine", "마린"], ["Terran Firebat", "파이어뱃"], ["Gui Montag (Firebat)", "정예 파이어뱃"], ["Jim Raynor (Vulture)", "정예 벌처"], ["Samir Duran (Ghost)", "정예 고스트"]],
+ "upgrade_at": {"34": "Protoss Citadel of Adun"},
+ "roles": {
+  "2": "빠르고 작은 적을 잘 잡습니다. 큰 적과 건물에는 약합니다",
+  "3": "작은 적이든 큰 적이든 고르게 때립니다. 대신 느립니다",
+  "32": "붙어서 여럿을 한꺼번에 태웁니다. 약한 적이 떼로 올 때 좋고, 큰 적과 건물에는 약합니다",
+  "37": "빨리 붙어서 앞에서 맞아 줍니다. 공업은 따로 해야 합니다",
+  "38": "멀리서 쏘고 큰 적과 건물에 셉니다. 공업은 따로 해야 합니다",
+  "65": "체력이 많아 앞에서 맞아 줍니다. 멀리 있는 적은 못 때립니다",
+  "66": "멀리서 쏘고 큰 적과 건물에 셉니다. 작은 적에는 약합니다"
+ },
  "blocked": [
   {"ids": [5, 30, 103], "names": ["시즈 탱크", "탱크", "럴커"], "why": "자리를 잡아야만 싸울 수 있어 밀고 나가는 맵과 맞지 않습니다"},
   {"ids": [1, 61, 74], "names": ["고스트", "다크 템플러"], "why": "적이 못 보는 유닛이라 싸움이 되지 않습니다"},
-  {"ids": [32, 10], "names": ["파이어뱃"], "why": "한 번에 몇 번 때리는지 게임에서 확인하지 못해 난이도를 맞출 수 없습니다"},
+  {"ids": [32, 10], "names": ["파이어뱃"], "why": "붙어야만 때리고 큰 적과 건물에 약해 혼자 부대를 이루게 맞춰 보지 않았습니다. 마린과 함께 쓰는 둘째 병종(options.second)으로는 됩니다"},
   {"ids": [8, 12, 43, 44, 60, 70, 72], "names": ["레이스", "배틀크루저", "뮤탈리스크", "가디언", "커세어", "스카웃", "캐리어"], "why": "날아다녀서 막힌 길이 뜻이 없어집니다"},
   {"ids": [83, 39, 68], "names": ["리버", "울트라리스크", "아콘"], "why": "건물 하나로 뽑을 수 없거나 한 기가 너무 커서 부대가 불어나는 맛이 없습니다"},
   {"ids": [7, 9, 11, 34, 41, 45, 46, 63, 64, 67, 69, 71, 84], "names": ["SCV", "메딕", "프로브", "드론", "하이 템플러", "디파일러", "퀸"], "why": "일반 공격으로 싸우는 유닛이 아닙니다"}

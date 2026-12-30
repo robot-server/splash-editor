@@ -42,6 +42,7 @@ class Sketch:
         self.width, self.height, self.tileset, self.scenery = width, height, tileset, scenery
         self.at: dict[tuple[int, int], str] = {}
         self.stages: list[dict] = []
+        self.boss: dict | None = None           # 폭탄 길 그림에 @ 를 그리면 그 스테이지와 칸
 
     def put(self, x: int, y: int, rows: list[str]) -> None:
         for j, row in enumerate(rows):
@@ -83,7 +84,11 @@ class Sketch:
         self.put(x, y, [letter * w] * h)
 
     def stage(self, name: str, x: int, y: int, rows: list[str], steps: list[str]) -> None:
-        """폭탄 구간. (x, y) 는 그림의 왼쪽 위다. 갈림길 사이는 빈칸으로 둔다."""
+        """폭탄 구간. (x, y) 는 그림의 왼쪽 위다. 갈림길 사이는 빈칸으로 둔다. @ 는 보스가 설 칸이다(선택 항목 boss)."""
+        for j, row in enumerate(rows):
+            if "@" in row:
+                self.boss = {"stage": len(self.stages) + 1, "at": [x + row.index("@"), y + j]}
+        rows = [row.replace("@", " ") for row in rows]
         self.put(x, y, rows)
         self.stages.append({"name": name, "steps": steps})
 
@@ -106,5 +111,9 @@ class Sketch:
 
     def save(self, path: str, **rest) -> None:
         """그림과 스테이지에 나머지 항목(concept, units, text …)을 붙여 설계 파일로 쓴다."""
+        if self.boss:
+            if "boss" not in rest.get("options", {}):
+                raise ValueError("그림에 @ 를 그렸으면 options 의 boss 에 나머지(unit, hp, text)를 적으세요")
+            rest["options"] = {**rest["options"], "boss": {**self.boss, **rest["options"]["boss"]}}
         design = {**rest, "tileset": self.tileset, "scenery": self.scenery, "map": self.rows(), "stages": self.stages}
         Path(path).write_text(json.dumps(design, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

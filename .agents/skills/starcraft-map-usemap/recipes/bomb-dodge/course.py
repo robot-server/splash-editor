@@ -32,22 +32,27 @@ RUNNERS = {
     "Terran Ghost": (4.0, 22), "Terran Medic": (4.0, 20), "Protoss Zealot": (4.0, 23),
     "Zerg Hydralisk": (3.66, 23), "Protoss High Templar": (3.2, 24),
 }
+COARSEST = 5.49     # 격자 한 칸이 이보다 크지 않게 한다(픽셀). 저글링이 한 프레임에 가는 거리
 
 
 class Field:
     """스테이지 하나. 유닛 중심이 있을 수 있는 자리를 비트 하나로 적는다.
 
-    격자 한 칸은 한 프레임에 가는 거리이고, 한 틱(두 프레임)에 두 칸을 간다.
+    격자 한 칸은 한 프레임에 가는 거리이고, 한 틱(두 프레임)에 두 칸을 간다. 저글링보다 빠르면 칸이 성겨져 숨을 자리를 놓치므로
+    한 프레임을 여러 칸으로 나눈다.
     """
 
-    def __init__(self, floor: set, start: set, goal: set, steps: list, runner: str, slip: int = 0, slow: float = 1.0):
-        """floor 는 걸을 수 있는 타일, steps 는 (터지는 타일들, 기다리는 ms) 목록."""
+    def __init__(self, floor: set, start: set, goal: set, steps: list, runner: str, slip: int = 0, slow: float = 1.0,
+                 pace: float = 1.0):
+        """floor 는 걸을 수 있는 타일, steps 는 (터지는 타일들, 기다리는 ms) 목록. pace 는 원래의 몇 배로 걷는가."""
         speed, self.body = RUNNERS[runner]
-        self.speed = speed * slow
+        self.speed = speed * slow * pace
+        parts = max(1, math.ceil(self.speed / COARSEST - 1e-9))
+        self.cell, self.reach = self.speed / parts, TICK * parts       # 한 칸의 크기와 한 틱에 가는 칸 수
         xs, ys = [x for x, _ in floor], [y for _, y in floor]
         self.x0, self.y0 = min(xs) * TILE + TILE / 2, min(ys) * TILE + TILE / 2
-        self.nx = int((max(xs) - min(xs)) * TILE / self.speed) + 1
-        self.ny = int((max(ys) - min(ys)) * TILE / self.speed) + 1
+        self.nx = int((max(xs) - min(xs)) * TILE / self.cell) + 1
+        self.ny = int((max(ys) - min(ys)) * TILE / self.cell) + 1
         self.row = self.nx + 1              # 한 칸을 비워 줄이 바뀌며 새지 않게 한다
         h = self.body / 2
         stand, at = 0, {}
@@ -70,7 +75,7 @@ class Field:
         self.ticks = frame // TICK
 
     def where(self, i: int, j: int) -> tuple[float, float]:
-        return self.x0 + i * self.speed, self.y0 + j * self.speed
+        return self.x0 + i * self.cell, self.y0 + j * self.cell
 
     def hit(self, tiles, margin: float) -> int:
         """이 칸들이 터질 때 죽는 자리."""
@@ -78,8 +83,8 @@ class Field:
         for tx, ty in tiles:
             left, right = tx * TILE - h - self.x0, (tx + 1) * TILE + h - self.x0
             top, bottom = ty * TILE - h - self.y0, (ty + 1) * TILE + h - self.y0
-            i0, i1 = max(0, math.floor(left / self.speed) + 1), min(self.nx - 1, math.ceil(right / self.speed) - 1)
-            j0, j1 = max(0, math.floor(top / self.speed) + 1), min(self.ny - 1, math.ceil(bottom / self.speed) - 1)
+            i0, i1 = max(0, math.floor(left / self.cell) + 1), min(self.nx - 1, math.ceil(right / self.cell) - 1)
+            j0, j1 = max(0, math.floor(top / self.cell) + 1), min(self.ny - 1, math.ceil(bottom / self.cell) - 1)
             if i0 <= i1:
                 line = (1 << i1 + 1) - (1 << i0)
                 for j in range(j0, j1 + 1):
@@ -97,7 +102,7 @@ class Field:
 
     def move(self, here: int) -> int:
         """한 틱 뒤에 있을 수 있는 자리(폭탄은 빼고)."""
-        for _ in range(TICK):
+        for _ in range(self.reach):
             here = (here | here << 1 | here >> 1 | here << self.row | here >> self.row) & self.stand
         return here
 
@@ -128,6 +133,9 @@ class Field:
         """한 틱에 닿는 자리. 곧장 가는 것부터 적는다."""
         w, here = self.row, self.move(1 << spot)
         around = [spot + d for d in (2, -2, 2 * w, -2 * w, 1 + w, 1 - w, w - 1, -1 - w, 1, -1, w, -w, 0)]
+        if self.reach > 2:
+            steps = [(a, b) for a in range(-self.reach, self.reach + 1) for b in range(abs(a) - self.reach, self.reach - abs(a) + 1)]
+            around = [spot + a + b * w for a, b in sorted(steps, key=lambda v: (-abs(v[0]) - abs(v[1]), abs(v[0] * v[1])))]
         return [p for p in around if p >= 0 and here >> p & 1]
 
     def back(self, trail: list[int], spot: int) -> list[int]:
@@ -176,12 +184,12 @@ class Field:
         return alive / max(1, len(paths) * self.ticks)
 
 
-def measure(floor: set, start: set, goal: set, steps: list, runner: str) -> dict:
+def measure(floor: set, start: set, goal: set, steps: list, runner: str, pace: float = 1.0) -> dict:
     """스테이지 하나의 숫자. 못 건너면 slack 이 -1 이다."""
     worst, ratios, dashes, longest = 99, [], [], 0
     for slip in (0, 1):
-        field = Field(floor, start, goal, steps, runner, slip)
-        slow = Field(floor, start, goal, steps, runner, slip, 0.9)
+        field = Field(floor, start, goal, steps, runner, slip, pace=pace)
+        slow = Field(floor, start, goal, steps, runner, slip, 0.9, pace)
         slack = -1
         while slack < min(6, worst) and field.fastest(slack + 1, 2) and slow.fastest(slack + 1, 2):
             slack += 1
@@ -196,9 +204,10 @@ def measure(floor: set, start: set, goal: set, steps: list, runner: str) -> dict
             "period_ms": field.ticks * TICK_MS, "cross_ms": longest * TICK_MS}
 
 
-def survive(floor: set, start: set, goal: set, steps: list, runner: str, slack: int, misses: tuple) -> dict:
+def survive(floor: set, start: set, goal: set, steps: list, runner: str, slack: int, misses: tuple,
+            pace: float = 1.0) -> dict:
     """안전한 길을 알고도 박자를 통째로 밀려서 갈 때 살 확률. 밀림은 정규분포(표준편차 misses ms)."""
-    field = Field(floor, start, goal, steps, runner)
+    field = Field(floor, start, goal, steps, runner, pace=pace)
     tracks: list = []
     field.fastest(slack, 2, tracks)
     table = field.safe(0, 0)
@@ -212,17 +221,22 @@ def survive(floor: set, start: set, goal: set, steps: list, runner: str, slack: 
     return out
 
 
-def clear(chances: list[float], beacons: list[int], lives: int, people: int, together: bool) -> float:
+def clear(chances: list[float], beacons: list[int], lives: int, people: int, together: bool,
+          fought: dict | None = None) -> float:
     """모두 죽기 전에 끝까지 갈 확률. beacons 는 스테이지 입구에서 한 사람이 받는 마리 수(비콘이 없으면 0).
 
     together 면 남은 사람이 한꺼번에 뛰어들고, 못 닿은 사람은 모두 죽은 것으로 친다(박한 쪽).
     아니면 한 명씩 나가고 나머지는 기다린다(후한 쪽). 실제 판은 그 사이다.
+    fought 는 {스테이지: {보스를 잡고 남은 몸 수: 확률}}. 보스를 잡으면 폭탄이 멈추므로 남은 몸이 모두 넘어간다.
     """
     left = {people * (lives + 1): 1.0}              # 남은 몸 수 → 확률
-    for chance, beacon in zip(chances, beacons):
+    for stage, (chance, beacon) in enumerate(zip(chances, beacons), 1):
         if beacon:
             left = {people * (lives + beacon): sum(left.values())}
         after: dict[int, float] = {}
+        if fought and stage in fought:
+            left = {n: p * sum(left.values()) for n, p in fought[stage].items()}
+            continue
         for n in range(max(left, default=0), 0, -1):
             p = left.pop(n, 0.0)
             go = min(people, n) if together else 1

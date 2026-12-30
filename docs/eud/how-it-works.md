@@ -144,3 +144,25 @@ splash-cli eud check 맵     # 오프셋 표 기반 정적 진단
 - [limits.md](limits.md) — **안전 규칙. 먼저 읽는다**
 - [../unit/damage.md](../unit/damage.md) — EUD 로 고칠 수 있는 곱셈표
 - [../tools/editors.md](../tools/editors.md) — EUD 도구
+
+## 바꾼 값이 언제 먹는가
+
+`.dat` 표를 게임 중에 바꿨을 때, 이미 나와 있는 유닛에도 바로 먹는 것과 아닌 것이 있다. OpenBW 의 `bwgame.h` 에서 읽은 것이고,
+리마스터에서 직접 확인한 것은 아니다.
+
+| 자리 | 이미 나온 유닛 | 근거 |
+| --- | --- | --- |
+| weapons.dat 공격 간격 | 다음 공격부터 | `get_modified_weapon_cooldown` 이 쏠 때마다 읽는다. 결과는 5~250 으로 잘린다 |
+| weapons.dat 최대 사거리 | 바로 | `weapon_max_range` 가 부를 때마다 읽는다 |
+| units.dat 시야 | 시야를 다시 밝힐 때 | `unit_sight_range` 가 부를 때마다 읽는다. EUD Book 은 11을 넘기면 튕긴다고 적었다 |
+| flingy.dat 최고 속도 | **안 먹는다** | 유닛이 생길 때 `flingy_top_speed` 로 베낀다. 스팀팩·인스네어·속도 업그레이드 때만 다시 센다 |
+
+속도를 바꾸려면 값을 바꾼 **뒤에** 유닛을 새로 만들어야 한다. 표는 유닛 종류마다 하나라서 모든 플레이어의 같은 유닛이 함께 바뀐다.
+
+걷는 유닛은 `topSpeed` 만 바꾸면 안 먹는다. flingy.dat 의 `movementControl` 이 2 면 게임이 걷는 그림(iscript)의 걸음에서 속도를 재기 때문이다
+(`update_unit_speed` 의 `flingy_movement_type == 2` 갈래). 0 으로 함께 바꾸고 가속과 정지 거리, 회전도 맞춘다. 그러면 발이 미끄러져 보일 수 있다.
+
+총알 유닛의 사거리를 바꾸면 스스로 적을 찾는 거리(units.dat `seekRange`)도 함께 바꾼다. 총알이 늘린 거리까지 닿는지는 게임에서 본다.
+
+`trigger apply` 의 글에는 `Set Memory Masked(EPD, Set To, 값, 마스크);` 로 적는다. 넣고 다시 읽어 같은 것을 확인했다. euddraft 는 없어도 된다.
+화면에 변하는 숫자를 띄우는 것처럼 계산이 필요한 것은 euddraft 가 있어야 한다.

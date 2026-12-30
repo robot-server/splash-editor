@@ -2,7 +2,7 @@
 
     python3 recipe.py                                     무엇을 정해야 하는지 보여 준다
     python3 recipe.py --design 내설계/design.json out.scx  최소 품질을 확인하고 맵을 만든다
-        [--swap 이름=유닛]... [--extra 더할것.json] [--extra-triggers 더할트리거.txt] [--check] [--preview] [--list-units]
+        [--options 조각.json] [--swap 이름=유닛]... [--extra 더할것.json] [--extra-triggers 더할트리거.txt] [--check] [--preview] [--list-units]
     python3 recipe.py --format                            설계 파일의 칸을 모두 보여 준다
 
 SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다. 설계하는 순서는 NOTES.md 에 있다.
@@ -33,6 +33,8 @@ FRAMES = 1000 / 42            # Fastest 1초의 프레임 수
 CYCLE = 2 / FRAMES            # 하이퍼 트리거를 깔았을 때 트리거가 한 바퀴 도는 초
 MASTER = "Player 8"           # 난이도 시계와 하이퍼 트리거. 네 번째 레인의 적도 맡는다
 PACE = {"step": 2.5, "foe": (20, 240)}     # 가장 긴 단계 / 가장 짧은 단계, 한 종류의 적이 나오는 시간(초)
+COOLDOWN, MAX_RANGE, SEEK_RANGE = 0x656FB8, 0x657470, 0x662DB8     # EUD 자리: 무기의 공격 간격(1바이트)과 사거리(4바이트, 픽셀), 유닛이 적을 찾는 거리(1바이트, 타일)
+DEATHS_TABLE = 0x58A364       # EPD 0 의 주소
 CROWD = 12                    # 나온 자리에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠지기 때문이다
 SPOILED = "못쓰는맵"            # 거절된 설계를 눈으로 보려고 남기는 맵의 이름 앞에 붙인다
 
@@ -119,6 +121,24 @@ def load(path, wrong=None):
     return out
 
 
+def optioned(path, piece):
+    """설계에 선택 항목 조각을 얹는다. 조각은 {"options": {...}} 이고, 설계의 options 대신 쓴다."""
+    if not piece:
+        return path
+    more = load(piece)
+    if not isinstance(more, dict) or {k for k in more if not k.startswith("_")} != {"options"}:
+        raise RecipeError(f"{os.path.basename(piece)}: 맨 위에는 options 칸 하나만 적습니다")
+    out = load(path)
+    if isinstance(out, dict):
+        out["options"] = more["options"]
+    return out
+
+
+def epd(address):
+    """주소가 담긴 4바이트 칸의 EPD 와, 그 칸 안에서 몇 비트 밀어야 하는지."""
+    return (address - DEATHS_TABLE) // 4, address % 4 * 8
+
+
 def particle(word, pair):
     code = ord(word[-1]) - 0xAC00 if word else -1
     final = code % 28 if 0 <= code < 11172 else 0
@@ -158,9 +178,9 @@ def cycles(seconds):
 class Design:
     """설계 한 벌. 꼴이 맞는지 보고, 유닛 이름을 게임 번호로 바꾸고, 트리거와 배치를 짠다."""
 
-    def __init__(self, stats, source, swap=None, extra_triggers="", extra=None, strict=True):
-        """strict 가 거짓이면 놀이의 뼈대나 글이 모자라도 땅까지는 그릴 수 있게 problems 에 모아 두기만 한다."""
-        self.stats, self.home = stats, HERE
+    def __init__(self, stats, source, swap=None, extra_triggers="", extra=None, strict=True, home=None):
+        """strict 가 거짓이면 놀이의 뼈대나 글이 모자라도 땅까지는 그릴 수 있게 problems 에 모아 두기만 한다. home 은 글과 지형 파일이 있는 폴더다."""
+        self.stats, self.home = stats, home or HERE
         wrong = []
         if isinstance(source, str):
             self.home = os.path.dirname(os.path.abspath(source))
@@ -173,6 +193,10 @@ class Design:
                 for path, known, words in (("text", TEXT, source["text"]), ("text.names", NAMES, source["text"].get("names", {}))):
                     rows += [(f"{path}.{key}", f"모르는 칸이라 쓰이지 않습니다.{form.near(key, known)}") for key in words
                              if key not in known and key != "names" and not key.startswith("_")]
+                roles = source.get("options")
+                roles = roles.get("eud_roles") if isinstance(roles, dict) else None
+                rows += [(f"options.eud_roles.text.{key}", f"모르는 칸이라 쓰이지 않습니다.{form.near(key, TEXT)}")
+                         for key in (roles.get("text") if isinstance(roles, dict) and isinstance(roles.get("text"), dict) else {}) if key not in TEXT]
             else:
                 rows.append(("text", "{칸: 글} 이거나 그것을 담은 파일 이름이어야 합니다"))
         wrong += [f"{at}: {why}" for at, why in rows]
@@ -193,6 +217,11 @@ class Design:
         self.problems = {"유닛": self._cast(swap or {})}
         if self.problems["유닛"]:
             raise RecipeError(groups=self.problems)
+        self.plain, self.roles = copy.deepcopy((self.guns, self.foes)), source.get("options", {}).get("eud_roles")
+        if self.roles:
+            self.problems = {"선택 항목": self._roles(swap or {})}
+            if self.problems["선택 항목"]:
+                raise RecipeError(groups=self.problems)
         self.problems = {"뼈대": self._steps() + self._shape(), "글": self._letters()}
         if strict and any(self.problems.values()):
             raise RecipeError(groups=self.problems)
@@ -313,13 +342,106 @@ class Design:
                              if p["gives"] == "draw" else p for p in self.pads]
                 g["coins"], g["damage"], g["plus"] = coins, max(1, round(g["damage"] * k)), max(1, round(g["plus"] * k))
 
+    def _roles(self, swap):
+        """선택 항목 eud_roles: 공격 간격과 사거리를 바꾼다. 게임의 표는 무기마다 하나라 그 무기를 드는 모두가 함께 바뀐다. 까닭들을 돌려준다."""
+        wrong, at, rows, text = [], "options.eud_roles", self.roles["units"], self.roles["text"]
+        if len(rows) < 2:
+            wrong.append(f"{at}.units: 두 유닛 넘게 적으세요. 하나만 바꾸면 역할이 갈리지 않고 그 유닛만 세지거나 약해집니다")
+        for key, new in rows.items():
+            here, gun = f"{at}.units.{key}", self.guns.get(key)
+            if not gun:
+                wrong.append(f"{here}: units 에 없는 이름표입니다.{form.near(key, self.guns)}")
+                continue
+            if key in swap:
+                wrong.append(f"{here}: --swap 으로 바꾼 유닛입니다. 여기 적은 피해와 간격은 바꾸기 전 유닛에 맞춘 값입니다. 설계의 units.{key}.unit 을 고친 다음 "
+                             "balance.py --options --tune 으로 다시 맞추세요")
+            body = next(self.stats[str(i)] for i in self.parts(gun["id"]) if self.stats[str(i)]["ground_weapon"] != 130)
+            own = gun["range"] - body["ground_range"] // 32          # 업그레이드로 늘거나 타고난 몫. 게임이 표의 값에 더한다
+            if new["cooldown"] < body["ground_cooldown"]:
+                wrong.append(f"{here}.cooldown: {gun['label']} 의 원래 간격은 {body['ground_cooldown']} 입니다. 그보다 짧게는 못 합니다. 쏘는 동작이 끝나야 다음을 쏘므로 "
+                             "적은 만큼 빨라진다는 보장이 없습니다")
+            if new["range"] <= own:
+                wrong.append(f"{here}.range: {gun['label']} 는 사거리에 {own} 이 저절로 더해집니다. {own + 1} 이상이어야 합니다")
+            gun.update(range=new["range"], cooldown=new["cooldown"] / FRAMES, frames=new["cooldown"], own=own, arm=body["ground_weapon"],
+                       damage=new.get("damage", gun["damage"]), plus=new.get("plus", gun["plus"]))
+        for key, new in self.roles.get("stages", {}).items():
+            if key not in self.foes:
+                wrong.append(f"{at}.stages.{key}: stages 에 없는 이름표입니다.{form.near(key, self.foes)}")
+            elif key in swap:
+                wrong.append(f"{at}.stages.{key}: --swap 으로 바꾼 적입니다. 여기 적은 체력은 바꾸기 전 적에 맞춘 값입니다. 설계를 고친 다음 balance.py --options --tune 으로 다시 맞추세요")
+            else:
+                self.foes[key].update({k: v for k, v in new.items() if k in ("hp", "armor")})
+        if wrong:
+            return wrong
+        mine = [self.guns[k] for k in rows]
+        fast, slow = (f([g["cooldown"] for g in mine]) for f in (min, max))
+        near, far = (f([g["range"] for g in mine]) for f in (min, max))
+        if slow < 2 * fast or far < near + 3:
+            wrong.append(f"{at}.units: 역할이 갈리지 않습니다. 가장 느린 간격이 가장 짧은 간격의 2배, 가장 먼 사거리가 가장 짧은 사거리보다 3타일은 넘어야 합니다. "
+                         f"지금은 {slow / fast:.1f}배, {far - near}타일입니다")
+        for i, a in enumerate(rows):
+            for b in list(rows)[i + 1:]:
+                x, y = self.guns[a], self.guns[b]
+                if abs(x["range"] - y["range"]) < 2 and max(x["cooldown"], y["cooldown"]) < 1.5 * min(x["cooldown"], y["cooldown"]):
+                    wrong.append(f"{at}.units.{b}: {a} 와 간격도 사거리도 비슷합니다. 간격을 1.5배 넘게 벌리거나 사거리를 2타일 넘게 벌리세요")
+        # 같은 무기를 드는 다른 유닛이 있으면 그 유닛도 함께 바뀐다
+        ids = {s["name"]: int(i) for i, s in self.stats.items()}
+        others = [(k, g["id"]) for k, g in self.guns.items()] + [(k, f["id"]) for k, f in self.foes.items()]
+        others += [("caster", self.caster["id"])] if self.caster else []
+        others += [("coin", self.coin["id"]), ("시작 발판의 유닛", self.starter["id"])]
+        others += [(f"extra.units 의 {u[0]}", ids.get(u[0], u[0])) for u in self.extra["units"] if u and str(ids.get(u[0], u[0])) in self.stats]
+        for key in rows:
+            for name, number in others:
+                if name != key and self.guns[key]["arm"] in self.weapons(number):
+                    wrong.append(f"{at}.units.{key}: {name} 도 같은 무기를 들어 함께 바뀝니다. 한쪽을 다른 유닛으로 바꾸세요")
+        for key, why in (("description", "방을 고를 때 보이는 소개"), ("objectives", "바꾼 유닛이 어떻게 쏘는지 알려 주는 목표 글")):
+            if not isinstance(text.get(key), str) or not text[key].strip():
+                wrong.append(f"{at}.text.{key}: 빠졌습니다. {why}입니다")
+        if not wrong:
+            if "EUD" not in text["description"]:
+                wrong.append(f"{at}.text.description: 맵 소개에 EUD 를 쓴다고 적으세요. 받는 사람이 알아야 합니다")
+            for key in rows:
+                if not re.search(r"\$\{" + re.escape(key) + r"[를가는로와]?\}", text["objectives"]):
+                    wrong.append(f"{at}.text.objectives: ${{{key}}} 가 없습니다. 원래와 다르게 쏘는 유닛이니 가까이 쏘는지 멀리 쏘는지 알려 주세요")
+        self.text = {**self.text, **text}
+        return wrong
+
+    def memory(self):
+        """eud_roles 가 바꾸는 자리: [(EPD, 값, 마스크)]. 1바이트 자리는 옆 유닛의 값을 건드리지 않게 그 바이트만 바꾼다.
+
+        적을 찾는 거리는 게임이 열릴 때 사거리에서 한 번 셈해 두므로 사거리를 바꾸면 함께 적어야 한다.
+        골리앗은 몸이 적을 찾고 포탑이 쏘므로 둘 다 적는다.
+        """
+        out = []
+        for key in self.roles["units"] if self.roles else ():
+            g = self.guns[key]
+            cells = [(COOLDOWN + g["arm"], g["frames"], 0xFF), (MAX_RANGE + g["arm"] * 4, (g["range"] - g["own"]) * 32, 0xFFFFFFFF)]
+            cells += [(SEEK_RANGE + i, g["range"] - g["own"], 0xFF) for i in self.parts(g["id"])]
+            for address, value, mask in cells:
+                at, shift = epd(address)
+                out.append((at, value << shift, mask << shift))
+        return out
+
+    def notice(self):
+        """만들 때 화면에 알리는 말. EUD 를 안 쓰면 비어 있다."""
+        if not self.roles:
+            return ""
+        return f"이 맵은 EUD 를 씁니다(eud_roles). 시작할 때 {len(self.memory())}자리를 한 번 바꿉니다: " + ", ".join(
+            f"{self.guns[k]['label']} 간격 {self.guns[k]['frames']}프레임 사거리 {self.guns[k]['range']}" for k in self.roles["units"])
+
     def baked(self):
         """바꾼 유닛과 다시 푼 값을 설계에 옮겨 적은 것. balance.py --tune 이 여기서 시작한다."""
         d = copy.deepcopy(self.data)
-        for key, g in self.guns.items():
+        guns, foes = self.plain
+        for key, g in guns.items():
             d["units"][key].update(unit=g["label"], coins=g["coins"], damage=g["damage"], plus=g["plus"])
         for s in d["stages"]:
-            s.update(foe=self.foes[s["id"]]["label"], hp=self.foes[s["id"]]["hp"])
+            s.update(foe=foes[s["id"]]["label"], hp=foes[s["id"]]["hp"])
+        if self.roles:            # 켰을 때의 값은 선택 항목 안에만 적는다. 껐을 때의 값은 건드리지 않는다
+            mine = d["options"]["eud_roles"]
+            for key, row in mine["units"].items():
+                row.update(damage=self.guns[key]["damage"], plus=self.guns[key]["plus"])
+            mine["stages"] = {key: {"hp": f["hp"], "armor": f["armor"]} for key, f in self.foes.items()}
         d["coin"], d["hall"]["pads"] = self.coin["label"], copy.deepcopy(self.pads)
         if self.caster:
             d["caster"]["unit"] = self.caster["label"]
@@ -405,18 +527,18 @@ class Design:
         return wrong
 
     def _letters(self):
-        wrong = []
+        wrong, mine = [], self.roles["text"] if self.roles else {}
         for key, (when, width, lines) in TEXT.items():
-            value = self.text.get(key)
+            value, at = self.text.get(key), f"options.eud_roles.text.{key}" if key in mine else f"text.{key}"
             if not value:
-                wrong.append(f"text.{key} 가 비었습니다: {when}")
+                wrong.append(f"{at} 가 비었습니다: {when}")
                 continue
             for part in value if isinstance(value, list) else [value]:
                 rows = part.split("\n")
                 if not part.strip():
-                    wrong.append(f"text.{key} 에 빈 글이 있습니다: {when}")
+                    wrong.append(f"{at} 에 빈 글이 있습니다: {when}")
                 if len(rows) > lines or any(len(re.sub(r"[\x01-\x1f]", "", r)) > width for r in rows):
-                    wrong.append(f"text.{key} 가 너무 깁니다. {width}자씩 {lines}줄까지입니다")
+                    wrong.append(f"{at} 가 너무 깁니다. {width}자씩 {lines}줄까지입니다")
         for s in self.data["stages"]:
             if not s["news"].strip() or len(s["news"]) > 80 or any(len(r) > 48 for r in s["news"].split("\n")):
                 wrong.append(f"stages.{s['id']}.news 는 48자씩 2줄까지입니다. 새 적의 특징과 무엇으로 잡는지를 적습니다")
@@ -714,6 +836,8 @@ class Design:
         add(lanes, [have(MASTER, STEP, "Exactly", count + 1), f'Command("{me}", "Men", At most, 0)'], [put(me, CLEAR, "Set To", 1)])
         if self.extra_triggers.strip():
             out.append(self.fill(self.extra_triggers, quotes=True).strip().strip("/-").strip())
+        if self.roles:
+            add(MASTER, ["Always()"], [f"Set Memory Masked({at}, Set To, {value}, {mask})" for at, value, mask in self.memory()])
         out += scmap.hyper_triggers(MASTER)
         return scmap.TRIGGER_SEP.join(out)
 
@@ -859,6 +983,17 @@ def draw(d, work):
     return cli, land
 
 
+def eud_cells(trig):
+    """트리거가 메모리를 바꾸는 자리: [(EPD, 값, 마스크)]. 죽음 수 동작인데 플레이어 칸이 0~26 밖이면 메모리를 가리킨다."""
+    out = []
+    for t in range(0, len(trig) - 2399, 2400):
+        for a in range(t + 320, t + 320 + 64 * 32, 32):
+            at, value = struct.unpack_from("<II", trig, a + 16)
+            if trig[a + 26] == 45 and at > 26:
+                out.append((at, value, struct.unpack_from("<I", trig, a)[0] if trig[a + 30:a + 32] == b"SC" else 0xFFFFFFFF))
+    return out
+
+
 def compare(d, sections):
     """저장된 맵을 설계와 견준다. 설계의 칸마다 맵에서 다시 읽은 값이 다르면 말로 돌려준다."""
     table, wrong = dict((name, bytes(body)) for name, body in sections), []
@@ -891,6 +1026,11 @@ def compare(d, sections):
         same("upgrade.more", d.up["more"], word("UPGx", 62 + 122 + lab * 2))
         same("upgrade.top", d.up["top"], table["PUPx"][61 * 24 + lab])
         same("upgrade.start", d.up["start"], table["PUPx"][61 * 25 + lab])
+    # EUD: 끄면 한 자리도 없고, 켜면 적기로 한 자리에 적기로 한 값만 있다. 더 붙인 트리거가 쓰는 것은 겹치지만 않으면 된다
+    memory, want = eud_cells(table["TRIG"]), d.memory()
+    if d.extra_triggers.strip():
+        memory = [m for m in memory if m in want or any(m[0] == w[0] and m[2] & w[2] for w in want)]
+    same("options.eud_roles 의 메모리 자리", sorted(want), sorted(memory))
     row = [struct.unpack_from("<4xHHH", table["UNIT"], at) + (table["UNIT"][at + 16] + 1,) for at in range(0, len(table["UNIT"]), 36)]
     same("배치", sorted((x, y, n, owner) for n, x, y, owner, _s in d.units()), sorted(row))
     boxes = {struct.unpack_from("<4I", table["MRGN"], at) for at in range(0, len(table["MRGN"]) - 19, 20)}
@@ -1011,6 +1151,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out", nargs="?", help="만들 .scx 경로")
     p.add_argument("--design", help="설계 JSON")
+    p.add_argument("--options", metavar="조각.json", help="선택 항목. 설계의 options 대신 이 파일의 것을 쓴다. options 칸 하나만 담는다")
     p.add_argument("--swap", action="append", default=[], metavar="이름=유닛", help="설계의 이름표에 다른 유닛을 넣는다. 힘은 비슷하게 맞춘다")
     p.add_argument("--extra", help="더할 로케이션과 유닛을 적은 JSON")
     p.add_argument("--extra-triggers", help="레시피 트리거 뒤에 붙일 트리거 글")
@@ -1039,8 +1180,10 @@ def main():
     if args.extra_triggers:
         with open(args.extra_triggers, encoding="utf-8") as f:
             more = f.read()
-    d = Design(unit_table(), args.design, dict(s.split("=", 1) for s in args.swap), more,
-               load(args.extra) if args.extra else None, strict=False)
+    d = Design(unit_table(), optioned(args.design, args.options), dict(s.split("=", 1) for s in args.swap), more,
+               load(args.extra) if args.extra else None, strict=False, home=os.path.dirname(os.path.abspath(args.design)))
+    if d.notice():
+        print(d.notice())
     wrong = dict(d.problems)
     try:
         if args.check or any(wrong.values()):

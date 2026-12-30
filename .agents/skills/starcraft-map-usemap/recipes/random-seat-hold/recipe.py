@@ -127,6 +127,8 @@ class Maker:
         self.host()
         self.choose()
         self.draw()
+        if self.d.build:
+            self.d.build.triggers(self)
         self.fight_side()
         self.system()
         return scmap.TRIGGER_SEP.join(self.out + self.d.extra_triggers + self.extra + scmap.hyper_triggers(FOE))
@@ -168,7 +170,7 @@ class Maker:
         """적을 보고 세트를 고른다. 사람이 자리보다 적으면 여러 번 고른다."""
         add, show, d, man = self.add, self.show, self.d, self.d.name("picker")
         # 지난 단계의 부대를 거둔다
-        add(self.all, [isd(FOE, PHASE, NEW)], [f'Remove Unit({ME}, "{u}")' for u in self.troops()]
+        add(self.all, [isd(FOE, PHASE, NEW)], (d.build.reset() if d.build else []) + [f'Remove Unit({ME}, "{u}")' for u in self.troops()]
             + [f'Remove Unit At Location({ME}, "{man}", All, "room{h}")' for h in range(1, len(d.halls) + 1)]
             + [setd("Current Player", v, 0) for v in (SAW, PICK, DRAWN)])
         fresh = [isd(FOE, PHASE, PREP), isd("Current Player", SAW, 0)]
@@ -394,7 +396,7 @@ def read_sections(blob):
 def techs(design):
     """맵에 나오는 유닛이 쓰는 기술만."""
     mine = {k for s in design.sets.values() for k in s.get("units", {})}
-    return sorted({t for k in mine for t in P.CATALOG["units"][str(design.units[k]["id"])].get("tech", [])})
+    return sorted({t for k in mine for t in design.row(design.units[k]["id"]).get("tech", [])})
 
 
 def fill_tables(sections, maker):
@@ -412,9 +414,19 @@ def fill_tables(sections, maker):
         if hit is not None and gun != P.NONE:
             struct.pack_into("<H", unix, 228 * 16 + gun * 2, hit)
             struct.pack_into("<H", unix, 228 * 16 + 260 + gun * 2, 0)
+    job = maker.d.build
+    if job:                                                              # 짓는 값과 시간. 수리비도 값에서 나온다
+        for key in {"work", job.made}:
+            unit = maker.d.units[key]["id"]
+            struct.pack_into("<H", unix, 228 * 8 + unit * 2, round(job.o["work"]["seconds"] * P.FRAMES))
+            struct.pack_into("<H", unix, 228 * 10 + unit * 2, job.price)
     # 생산·업그레이드는 모두 막는다. 트리거가 만드는 유닛은 여기에 막히지 않는다(NOTES.md)
     puni = table["PUNI"]
     puni[:228 * 13], puni[228 * 13:] = bytes(228 * 13), b"\1" * (228 * 12)
+    if job:                                                              # 일꾼에게 남기는 건물 버튼은 하나뿐이다
+        made = maker.d.units[job.made]["id"]
+        for who in range(13):
+            puni[who * 228 + made] = 1
     pupx = table["PUPx"]
     pupx[:61 * 26], pupx[61 * 26:] = bytes(61 * 26), b"\1" * (61 * 12)
     ptex, ready = table["PTEx"], techs(maker.d)

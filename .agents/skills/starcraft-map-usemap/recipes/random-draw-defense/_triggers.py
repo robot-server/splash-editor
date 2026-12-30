@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import _design  # noqa: F401  스킬의 scripts 폴더를 먼저 연다
+import _options
 import scmap
 from _design import (BUTTONS, ENEMY, MINE, SPIDER, STIM, SYSTEM, V_ALIVE, V_BOSS, V_GAP, V_MIX, V_MODE, V_NEW, V_OUT,
-                     V_OVER, V_QUEUE, V_ROUND, V_SELL, CliError)
+                     V_OVER, V_ROUND, V_SELL, CliError)
 
 ME = "Current Player"
 MIX_WAIT = 10                           # 조합 방에 이만큼 머물러도 안 합쳐지면 돌려보낸다 (바퀴)
@@ -74,6 +75,7 @@ def triggers(d) -> list[str]:
         *(f'Display Text Message(Always Display, "{d.fill(s)}")' for s in d.text["messages"]["start"]),
         *([say("stim", names=d.join(x for x in d.defenders if d.stims(x)))] if STIM in d.open_techs() else []),
         *([say("mine", names=d.join(d.miners()))] if SPIDER in d.open_techs() else []),
+        *(f'Display Text Message(Always Display, "{s}")' for s in _options.start_lines(d)),
         say("choose", names=d.text["list_join"].join(m["name"] for m in d.modes)), 'Center View("desk")',
     ], once=True))
     bits = len(d.draw["slots"]).bit_length() - 1
@@ -116,7 +118,7 @@ def triggers(d) -> list[str]:
     for n, x in enumerate(rounds, 1):
         last = n == len(rounds)
         show = lambda y: {"name": d.name(y["id"]), "count": y["count"], "size": d.size(y["id"])}
-        acts = [put(ME, V_QUEUE, "Set To", x["count"]), put(ME, V_GAP, "Set To", 0), ore("Add", x["ore"]),
+        acts = [put(ME, d.v_queue, "Set To", x["count"]), put(ME, V_GAP, "Set To", 0), ore("Add", x["ore"]),
                 say("last_round" if last else "first_round" if n == 1 else "round", n=n, income=x["ore"], **show(x))]
         if not last:
             acts.append(say("next", **show(rounds[n])))
@@ -124,14 +126,11 @@ def triggers(d) -> list[str]:
     for k in r["kill_rewards"]:
         gifts = [f'Create Unit("{ME}", "{unit[g]}", {n}, "{"spare" if g == "commander" else "@out@"}")'
                  for g, n in k["give"].items() if g != "ore"]
-        text = d.text["reward_join"].join(
-            d.text["reward_ore"].format(ore=n) if g == "ore" else d.text["reward_unit"].format(name=d.name(g), n=n)
-            for g, n in k["give"].items())
         for p in d.humans if any("@out@" in g for g in gifts) else (0,):
             out.append(trig(f"Player {p}" if p else humans, [f'Kill("{ME}", "Men", At least, {k["kills"]})', playing],
                             [g.replace("@out@", loc(p, "out")) for g in gifts]
                             + ([ore("Add", k["give"]["ore"])] if "ore" in k["give"] else [])
-                            + [say("reward", kills=k["kills"], reward=text)], once=True))
+                            + [say("reward", kills=k["kills"], reward=d.reward(k["give"]))], once=True))
 
     for p in d.humans:
         out += room_triggers(d, p, unit, say)
@@ -197,11 +196,37 @@ def room_triggers(d, p, unit, say):
                         + [bring(ME, "Men", "mix", "Exactly", sum(m["needs"].values()))],
                         [remove(ME, "Men", "All", "mix"), make(m["result"]), put(ME, V_MIX, "Set To", 0),
                          say("merged", name=d.name(m["result"]))]))
+    out += mission_triggers(d, p, unit, make)
+    # 뜨는 강화 건물이 자리를 벗어나면 데려온다. 길에 내려앉으면 적이 막힌다.
+    out += [trig(who, [bring(ME, u, loc(p, "lift"), "Exactly", 0), bring(ME, u, "Anywhere", "At least", 1)],
+                 [move(u, "Anywhere", loc(p, "lift"))]) for u in _options.lifts(d)]
     out.append(trig(who, [bring(ME, "Men", "mix", "At least", 1)], [put(ME, V_MIX, "Add", 1)]))
     out.append(trig(who, [var(ME, V_MIX, "At least", MIX_WAIT)],
                     [put(ME, V_MIX, "Set To", 0), move("Men", "mix", loc(p, "out")), say("not_merged")]))
     # 보스 방에서 돌아오기
     out.append(trig(who, [bring(ME, "Men", "exit", "At least", 1)], [move("Men", "exit", loc(p, "out"))]))
+    return out
+
+
+def mission_triggers(d, p, unit, make):
+    """선택 항목: 유닛을 모으면 보상을 한 번 받는다. Preserve 를 안 붙여 사람마다 한 번만 돈다.
+
+    유닛을 남기는 것은 내 구역에 모이기만 하면 된다. 없애는 것은 조합 방에 딱 그만큼 보냈을 때만 받는다.
+    모으던 유닛이 모르는 새 사라지지 않게 하려는 것이다.
+    """
+    out = []
+    for m in _options.missions(d):
+        if m["take"]:
+            conds = [bring(ME, unit[x], "mix", "Exactly", v) for x, v in m["needs"].items()]
+            conds.append(bring(ME, "Men", "mix", "Exactly", sum(m["needs"].values())))
+            acts = [remove(ME, "Men", "All", "mix"), put(ME, V_MIX, "Set To", 0)]
+        else:
+            conds, acts = [bring(ME, unit[x], loc(p, "arena"), "At least", v) for x, v in m["needs"].items()], []
+        if "until" in m:
+            conds.append(var(SYSTEM, V_ROUND, "At most", m["until"] + 1))
+        done = d.fill(d.options["missions"]["text"]["done"], needs=_options.needs_text(d, m["needs"]), reward=d.reward(m["give"]))
+        acts += [ore("Add", n) if g == "ore" else make(g, n, "spare") if g == "commander" else make(g, n) for g, n in m["give"].items()]
+        out.append(trig(f"Player {p}", conds, [*acts, f'Display Text Message(Always Display, "{done}")'], once=True))
     return out
 
 
@@ -214,9 +239,9 @@ def zone_triggers(d, p, unit, say, here, playing):
     for n, x in enumerate(d.rounds, 1):
         for i, _ in enumerate(d.modes, 1):
             out.append(trig(who, [here(n + 1), playing, var(SYSTEM, V_MODE, "Exactly", i),
-                                  var(ME, V_QUEUE, "At least", 1), var(ME, V_GAP, "Exactly", 0)],
+                                  var(ME, d.v_queue, "At least", 1), var(ME, V_GAP, "Exactly", 0)],
                             [f'Create Unit with Properties("{ENEMY}", "{x["unit"]}", 1, "{L("c0")}", {i})',
-                             put(ME, V_QUEUE, "Subtract", 1), put(ME, V_GAP, "Set To", r["spawn_gap_cycles"])]))
+                             put(ME, d.v_queue, "Subtract", 1), put(ME, V_GAP, "Set To", r["spawn_gap_cycles"])]))
     # 마인은 터뜨리지 않는다. 심으면 없어지면서 길의 적을 그만큼 데려간다.
     if SPIDER in d.open_techs():
         out.append(trig(who, [bring(ME, MINE, L("arena"), "At least", 1)],
@@ -231,7 +256,7 @@ def zone_triggers(d, p, unit, say, here, playing):
         out.append(trig(who, [foes("At least", n), playing], [say("warn", n=n)], once=True))
     clear = remove(ENEMY, "Men", "All", L("arena"))
     out.append(trig(who, [foes("At least", r["lane_limit"]), playing],
-                    [put(ME, V_OUT, "Set To", 1), put(ME, V_QUEUE, "Set To", 0), clear,
+                    [put(ME, V_OUT, "Set To", 1), put(ME, d.v_queue, "Set To", 0), clear,
                      f'Kill Unit("{ME}", "{core}")', f'Remove Unit("{ME}", "Men")', say("lost")], once=True))
     out.append(trig(who, [var(ME, V_GAP, "At least", 1)], [put(ME, V_GAP, "Subtract", 1)]))
     return out
@@ -308,4 +333,4 @@ def objectives(d):
         lines += ["", d.fill(t["objective_stim"], names=d.join(x for x in d.defenders if d.stims(x)))]
     if SPIDER in d.open_techs():
         lines += ["", d.fill(t["objective_mine"], names=d.join(d.miners()))]
-    return "\r\n".join(lines)
+    return "\r\n".join([*lines, *_options.objective_lines(d)])

@@ -44,6 +44,7 @@ TYPES = {
             "[바닥 이름, 문턱 -0.9~0.9] 목록. 문턱이 낮을수록 넓게 깔린다"),
     "유닛들": (lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v), "유닛 이름 목록"),
     "점수": (lambda v: isinstance(v, list) and len(v) == 2 and all(map(_int, v)), "[킬 점수, 받을 점수]"),
+    "실수": (lambda v: isinstance(v, (int, float)) and not isinstance(v, bool), "수. 소수도 됨"),
     "표": (lambda v: isinstance(v, dict), "이름 → 값"),
     "표들": (lambda v: isinstance(v, list) and all(isinstance(x, dict) for x in v), "표 목록"),
 }
@@ -84,6 +85,18 @@ TOP = {
     "keep_closed": ("표", 1, "", "일부러 막는 기술 번호 → 까닭. 없으면 {}"),
     "intro_ticks": ("수", 1, "24~400 바퀴", "첫 섬까지 기다리는 시간"),
     "hold_ticks": ("수", 1, "24~80 바퀴", "섬에 들어가 무적으로 묶인 채 할 일을 읽는 시간. 원본은 40"),
+    "options": ("표", 0, "eud_islands", "선택 항목. 적은 것만 켜진다. 안 적으면 맵이 전과 바이트까지 같다"),
+    "options.eud_islands": ("표", 0, "", "섬마다 적의 사거리와 공격 간격을 바꾼다. EUD 를 쓰므로 사용자가 원할 때만 켠다"),
+    "options.eud_islands.islands": ("표", 1, "두 곳 이상", "섬 id → 그 섬의 값(아래 표)"),
+    "options.eud_islands.description": ("글", 1, "EUD 라는 말이 있어야 한다", "맵 설명 끝에 붙는 글"),
+    "options.eud_islands.objectives": ("글", 1, "", "목표창 끝에 붙는 글. 섬마다 적이 다르게 쏜다는 것"),
+}
+# options.eud_islands.islands 의 한 줄. 폭은 tune.py 가 유닛마다 셈해 알려 준다
+TUNE = {
+    "range": ("실수", 1, "원래의 3타일 안팎, 2 이상, 시야까지", "이 섬에서 적의 사거리(타일)"),
+    "cooldown": ("수", 1, "사거리를 늘렸으면 원래의 1.3~2.5배, 줄였으면 0.6~0.8배", "이 섬에서 적의 공격 간격(프레임)"),
+    "tip": ("글", 1, "90자까지", "`text.tip` 대신 나온다. 달라진 요령"),
+    "lost": ("글", 0, "60자까지", "`text.lost` 대신 나온다"),
 }
 MISSION = {
     "id": ("글", 1, "영문 이름", "설계와 얹는 트리거에서 부르는 이름"),
@@ -177,6 +190,12 @@ PARTY = ("guns", "spikes", "flee", "count", "foe_hp", "boss_hp", "guards", "shie
 
 def check(d: dict) -> list[str]:
     bad = _table(d, TOP, "")
+    rows = d
+    for key in ("options", "eud_islands", "islands"):
+        rows = rows.get(key) if isinstance(rows, dict) else None
+    for name, row in rows.items() if isinstance(rows, dict) else []:
+        where = f"options.eud_islands.islands.{name}"
+        bad += _table(row, TUNE, where + ".") if isinstance(row, dict) else [f"{where}: {{range: 6, cooldown: 60, tip: 글}} 처럼 표로 적으세요"]
     for i, m in enumerate(d.get("missions") or [] if isinstance(d.get("missions"), list) else []):
         if not isinstance(m, dict):
             continue

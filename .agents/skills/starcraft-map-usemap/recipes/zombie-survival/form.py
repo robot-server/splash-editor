@@ -9,7 +9,7 @@ from __future__ import annotations
 
 MISSING = object()
 
-# (칸, 종류, 꼭 있어야 하는가 — 0 안 적어도 됨, 1 꼭, 2 그 목록을 쓰면 꼭, 쓸 수 있는 값, 뜻)
+# (칸, 종류, 꼭 있어야 하는가 — 0 안 적어도 됨, 1 꼭, 2 그 목록을 쓰면 꼭, 3 그 선택 항목을 켜면 꼭, 쓸 수 있는 값, 뜻)
 #   []  목록의 칸마다    *  이름을 마음대로 정하는 칸    종류: 글 수 자리 목록 표
 PARTS = [
     ("컨셉", [
@@ -143,6 +143,60 @@ PARTS = [
         ("forces.infected", "글", 1, "", "좀비 편 이름"),
         ("messages.*", "글", 1, "한두 문장", "아래 서른네 가지를 모두 적는다"),
     ]),
+    ("선택 항목 (안 적으면 꺼진다. 뜻과 고르는 법은 NOTES.md 의 \"선택 항목\")", [
+        ("options.build", "표", 0, "", "건설 해금. 설계도를 주우면 일꾼으로 벙커와 감시탑을 짓는다"),
+        ("options.build.item.unit", "글", 3, "줍는 물건 유닛", "설계도로 쓸 물건. 다른 다섯 물건과 색이 달라야 한다"),
+        ("options.build.item.name", "글", 3, "10자 안팎", "설계도의 이름"),
+        ("options.build.spots[]", "자리", 3, "1개~사람 수", "설계도가 놓인 자리. 한 사람이 하나씩만 줍는다. 소굴 안이거나, 모든 시작 자리에서 걸어서 25칸 넘게"),
+        ("options.build.builder", "글", 3, "역할 이름", "짓는 일꾼(Terran SCV) 역할. 상점이 파는 일꾼이면 설계도를 주운 뒤에만 팔린다"),
+        ("options.build.free", "수", 3, "0~2기", "설계도를 주울 때 함께 오는 일꾼. 상점에서 안 팔면 1 이상"),
+        ("options.build.barracks[]", "자리", 3, "사람 수만큼", "주운 사람에게 넘어가는 배럭(4x3)을 세워 둘 자리. 거리와 소굴 밖, 아무도 못 가는 땅. 이름은 `prop_names` 에 적는다"),
+        ("options.build.bunker.name", "글", 3, "10자 안팎", "벙커 이름"),
+        ("options.build.bunker.hp", "수", 3, "300~3000", "벙커 체력. 떼가 다 붙으면 1초에 100~200 씩 깎인다"),
+        ("options.build.bunker.armor", "수", 0, "0~3", "벙커 방어력. 안 적으면 0"),
+        ("options.build.bunker.cost", "수", 3, "100~600 미네랄", "벙커 값"),
+        ("options.build.bunker.ammo", "수", 0, "0~60", "벙커를 지을 때 드는 탄약(가스). 안 적으면 0"),
+        ("options.build.bunker.build", "수", 3, "10~60초", "짓는 시간"),
+        ("options.build.bunker.limit", "수", 3, "1~2개", "한 사람이 함께 가질 수 있는 수. 부서지면 다시 짓는다"),
+        ("options.build.tower", "표", 0, "", "감시탑(Terran Missile Turret). 땅의 적은 못 쏘고 멀리 본다. 빼도 된다"),
+        ("options.build.tower.name", "글", 3, "10자 안팎", "감시탑 이름. 공격한다고 읽히지 않게 짓는다"),
+        ("options.build.tower.hp", "수", 3, "80~400", "체력"),
+        ("options.build.tower.armor", "수", 0, "0~3", "방어력"),
+        ("options.build.tower.cost", "수", 3, "50~300 미네랄", "값"),
+        ("options.build.tower.build", "수", 3, "5~60초", "짓는 시간"),
+        ("options.build.tower.limit", "수", 3, "1~4개", "한 사람이 함께 가질 수 있는 수. 넘치면 하나를 헐고 값을 돌려준다"),
+        ("options.build.text.goal", "글", 3, "한 줄", "임무 목표 창에 더할 줄"),
+        ("options.build.text.briefing", "글", 3, "한두 줄", "시작 전 화면에 더할 글"),
+        ("options.build.text.got", "글", 3, "한두 문장", "설계도를 주움. 무엇을 지을 수 있는지, 감시탑은 못 쏜다는 것"),
+        ("options.build.text.locked", "글", 3, "한 문장", "설계도 없이 일꾼을 사려 함. 일꾼을 상점에서 안 팔면 안 나온다"),
+        ("options.build.text.again", "글", 3, "한 문장", "이미 주운 사람이 다른 설계도에 다가감. 남을 위해 둔다는 것"),
+        ("options.build.text.bunker_full", "글", 3, "한 문장", "벙커를 다 지음. 몇 개까지인지"),
+        ("options.build.text.tower_full", "글", 0, "한 문장", "감시탑이 넘쳐 하나를 헐고 돈을 돌려줌. `tower` 를 쓰면 꼭"),
+        ("options.core", "표", 0, "", "소굴 부수기. 소굴의 핵을 부수면 구조대가 오기 전에 이긴다"),
+        ("options.core.den", "글", 3, "`dens` 의 이름", "핵이 있는 소굴"),
+        ("options.core.at", "자리", 3, "그 소굴 안", "핵의 자리. `inside` 에서 걸어서 10칸 넘게"),
+        ("options.core.unit", "글", 3, "저그·프로토스 건물", "핵으로 쓸 건물. 쏘지 않고, 애벌레가 안 나오고, 다른 데 안 쓴 것. `Overmind Cocoon`, `Zerg Cerebrate`, `Mature Crysalis`, `Stasis Cell/Prison` 등"),
+        ("options.core.name", "글", 3, "10자 안팎", "핵의 이름"),
+        ("options.core.hp", "수", 3, "500~30000", "자리가 다 찼을 때의 체력"),
+        ("options.core.hp_alone", "수", 3, "`hp` 의 10~100%", "혼자일 때의 체력. 둘 사이의 사람 수는 고르게 나눈다. 여럿이면 동료를 나눠 가져서 사람 수만큼 세지지 않는다"),
+        ("options.core.armor", "수", 3, "0~100", "방어력. 이것이 처음 장비를 막는다. 처음 공격력(기본 피해 + 오르는 값 x 3)만큼 준다"),
+        ("options.core.reach", "수", 3, "주인공 사거리 + 2 넘게, 16칸까지", "핵에서 이만큼 안에 사람이 있으면 지키는 적이 나온다"),
+        ("options.core.guard.at", "자리", 3, "그 소굴 안", "지키는 적이 나오는 자리"),
+        ("options.core.guard.every", "수", 3, "4~20초", "나오는 간격. 몇 명이 와 있든 같다"),
+        ("options.core.guard.cap", "수", 3, "4~20", "소굴 안의 적이 이만큼이면 더 안 나온다. 같이 간 사람끼리 나눠 맡는다"),
+        ("options.core.guard.foes.*", "수", 3, "마리", "한 번에 나오는 적"),
+        ("options.core.text.goal", "글", 3, "한 줄", "임무 목표 창에 더할 줄. 이기는 길이 둘이라는 것"),
+        ("options.core.text.briefing", "글", 3, "한두 줄", "시작 전 화면에 더할 글. 처음 총으로는 안 된다는 것"),
+        ("options.core.text.found", "글", 3, "한두 문장", "핵 둘레에 처음 들어감. 총을 올려야 한다는 것"),
+        ("options.core.text.win", "글", 3, "한 문장", "핵을 부숴 모두 이김"),
+        ("options.eud_night", "표", 0, "", "밤에 시야 줄이기. **EUD 를 쓴다. 사용자가 원할 때만 켠다**"),
+        ("options.eud_night.sight", "수", 3, "4~8타일", "밤의 시야. 쏘는 적의 사거리보다 짧으면 안 되고, 주인공의 낮 시야보다 2 이상 짧아야 한다"),
+        ("options.eud_night.units[]", "글", 3, "역할 이름", "밤에 시야가 줄 역할. 주인공은 꼭. 하나쯤 빼 두면 밤에 앞을 봐 주는 동료가 된다"),
+        ("options.eud_night.text.description", "글", 3, "한 문장", "맵 설명 뒤에 붙는 글. EUD 를 쓴다고 적는다"),
+        ("options.eud_night.text.goal", "글", 3, "한 줄", "임무 목표 창에 더할 줄"),
+        ("options.eud_night.text.briefing", "글", 3, "한두 줄", "시작 전 화면에 더할 글"),
+        ("options.eud_night.text.dusk", "글", 3, "한두 문장", "첫 밤이 됨. 시야가 줄었다는 것과 누가 멀리 보는지"),
+    ]),
     ("더 얹을 때만", [
         ("locations[].name", "글", 2, "", "추가 트리거에서 쓸 로케이션"),
         ("locations[].at", "자리", 2, "", "가운데"),
@@ -249,7 +303,11 @@ def check(d):
             known.setdefault(".".join(steps[:i]), set()).add(s.replace("[]", ""))
         for where, v in reach(d, steps):
             if v is MISSING:
-                if (need == 1 or need == 2 and "[" in where) and not (path.startswith("areas[]") and path.endswith(".*")):
+                if need == 3:
+                    off = where in ("options", "options.build", "options.core", "options.eud_night", "options.build.tower")     # 안 켠 항목
+                    if not off:
+                        no.append(f"{where} 가 없습니다 (켠 선택 항목에는 꼭 적습니다. {kind}{', ' + values if values else ''}).")
+                elif (need == 1 or need == 2 and "[" in where) and not (path.startswith("areas[]") and path.endswith(".*")):
                     no.append(f"{where} 가 없습니다 ({kind}{', ' + values if values else ''}).")
             elif not is_kind(v, kind):
                 no.append(f"{where} 는 {kind}{'(' + values + ')' if values else ''} 로 적습니다. 지금은 {str(v)[:40]} 입니다.")
@@ -272,7 +330,7 @@ def table():
            "- `[]` 는 목록의 칸마다, `*` 는 이름을 마음대로 짓는 칸이다. `_` 로 시작하는 칸은 읽지 않는다(메모용).", ""]
     for title, rows in PARTS:
         out += [f"## {title}", "", "| 칸 | 종류 | 꼭 | 쓸 수 있는 값 | 뜻 |", "| --- | --- | --- | --- | --- |"]
-        out += [f"| `{p}` | {k} | {('', '예', '쓰면')[need]} | {values} | {why} |" for p, k, need, values, why in rows] + [""]
+        out += [f"| `{p}` | {k} | {('', '예', '쓰면', '켜면')[need]} | {values} | {why} |" for p, k, need, values, why in rows] + [""]
         if title == "소리":
             out += ["아래 경로는 모두 설치본에 있는 것을 확인했다. 그대로 써도 되고, 같은 뜻의 다른 소리로 바꿔도 된다.",
                     "`splash-cli has-asset 설치폴더 경로` 로 있는지 본다. 없는 소리는 거절된다.", "",

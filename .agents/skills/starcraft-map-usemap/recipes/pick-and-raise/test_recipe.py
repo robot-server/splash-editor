@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import balance
 import bw
+import optional
 import quality
 import recipe
 from scmap import CliError
@@ -40,6 +41,7 @@ class Game:
         self.humans = list(range(1, n + 1))
         self.units = [dict(p=p, u=u, x=x, y=y) for p, u, x, y in units if p > n or p in present]
         self.deaths, self.res, self.score, self.sw = {}, {}, {}, set()
+        self.jam = False                     # 켜면 사람 쪽 Create Unit 이 자리가 없어 실패한다
         self.said, self.over, self.time = {p: [] for p in range(1, 9)}, {}, 0.0
         self.rules = []
         for block in re.split(r"//-+//", text):
@@ -127,6 +129,8 @@ class Game:
             self.sw.add(a[0])
         elif name == "create unit":
             x, y = mid(a[3])
+            if self.jam and self.who(a[0], me)[0] in self.humans:
+                return                       # 나올 자리가 없으면 게임은 아무것도 안 만든다
             self.units += [dict(p=self.who(a[0], me)[0], u=a[1], x=x, y=y) for _ in range(int(a[2]))]
         elif name == "move unit":
             x, y = mid(a[4])
@@ -139,9 +143,12 @@ class Game:
             self.said[me].append(a[-1])
         elif name in ("victory", "defeat"):
             self.over[me] = name
+        elif name in ("modify unit hit points", "modify unit shield points"):
+            assert a[3].lower() in ("0", "all"), "모두에게 듣는 것만 흉내 낸다"
+            for u in self.find(self.who(a[0], me), a[1], a[4]):
+                u["hp" if "hit" in name else "shield"] = int(a[2])
         elif name not in ("wait", "preserve trigger", "center view", "minimap ping", "play wav", "set mission objectives",
-                          "set alliance status", "run ai script", "leader board points",
-                          "modify unit hit points", "modify unit shield points"):
+                          "set alliance status", "run ai script", "leader board points"):
             raise AssertionError(f"모르는 동작 {name}")
 
     def tick(self, n=1):
@@ -683,6 +690,322 @@ class Extra(unittest.TestCase):
             self.assertEqual(len(g.find(8, "Terran Vulture")), 5)
             sweep(m, g, [1], skip=("camp1", "camp2"))
             self.assertEqual(g.over, {1: "victory"})
+
+
+EXTRAS = os.path.join(HERE, "examples", "extras")
+OPTIONS = {"one-road": os.path.join(EXTRAS, "merge-heal.json"), "two-fronts": os.path.join(EXTRAS, "merge-heal-protoss.json")}
+
+
+class Options(unittest.TestCase):
+    """선택 항목: 합체 영웅과 돈 내고 회복. 켠 맵 둘을 품질 검사까지 거쳐 만든다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.on = {n: Built(EXAMPLES[n], check=True, extras=[p]) for n, p in OPTIONS.items()}
+
+    @classmethod
+    def tearDownClass(cls):
+        for m in cls.on.values():
+            m.dir.cleanup()
+
+    def each(self):
+        for n, m in self.on.items():
+            with self.subTest(n):
+                g = m.game([1, 2])
+                g.tick(130)
+                for p in (1, 2):
+                    m.pick(g, p, next(iter(m.design["places"]["picks"])))
+                yield m, g
+
+    def load(self, g, m, s, more=0, p=1):
+        """재료를 합체 자리에 올린다. `more` 만큼 더 올린다."""
+        for r, n in s["of"].items():
+            new = [dict(p=p, u=m.unit(r), x=0, y=0) for _ in range(n + more)]
+            g.units += new
+            m.put(g, new, "merge")
+
+    def test_empty_options_change_nothing(self):
+        """빈 options 는 없는 것과 바이트까지 같고, 끈 맵에는 요소의 흔적이 없다."""
+        for n in EXAMPLES:
+            with self.subTest(n):
+                m = Built({**load(n), "options": {}})
+                with m.dir:
+                    self.assertEqual(m.chk(), MAPS[n].chk())
+        for n, m in self.on.items():
+            heal, plain = m.design["options"]["heal"]["unit"], MAPS[n].design
+            names = [m.names["merge"], *([S[str(heal)]["name"]] if heal != plain["walker"] else [])]
+            self.assertTrue(all(x in m.text for x in names))
+            self.assertFalse([x for x in names if x in MAPS[n].text])
+
+    def test_turning_off_gives_the_plain_design(self):
+        for m in self.on.values():
+            off = optional.without(m.design)
+            self.assertEqual((balance.merged(off), "options" in off, "merge" in off["markers"]), ({}, False, False))
+            self.assertEqual(set(balance.styles(off)), set(balance.STYLES))
+
+    def test_merge_takes_exactly_the_parts_and_the_price(self):
+        for m, g in self.each():
+            for k, s in m.design["options"]["merge"]["into"].items():
+                self.load(g, m, s, more=1)
+                g.res[1, "ore"] = s["price"] + 7
+                g.tick(5 * recipe.BEATS)
+                self.assertEqual(len(g.find(1, m.unit("merge." + k))), 1, k)
+                self.assertEqual({r: len(g.find(1, m.unit(r), m.names["merge"])) for r in s["of"]}, dict.fromkeys(s["of"], 1))
+                self.assertEqual(g.res[1, "ore"], 7)
+                self.assertFalse(g.find(2, m.unit("merge." + k)))
+                g.units = [u for u in g.units if not g.inside(u, m.names["merge"])]
+
+    def test_merge_waits_for_parts_and_money(self):
+        for m, g in self.each():
+            for k, s in m.design["options"]["merge"]["into"].items():
+                self.load(g, m, s)
+                g.res[1, "ore"] = s["price"] - 1
+                g.tick(100)
+                self.assertFalse(g.find(1, m.unit("merge." + k)), "돈이 모자라면 안 된다")
+                for r in s["of"]:
+                    g.res[1, "ore"] = 0
+                    gone = g.find(1, m.unit(r), m.names["merge"])[:1]
+                    g.units = [u for u in g.units if u is not gone[0]]
+                    g.res[1, "ore"] = 60000
+                    g.tick(100)
+                    self.assertFalse(g.find(1, m.unit("merge." + k)), f"{r} 가 모자라면 안 된다")
+                    self.assertEqual(g.res[1, "ore"], 60000)
+                    g.units += gone
+                g.units = [u for u in g.units if not g.inside(u, m.names["merge"])]
+
+    def test_merge_gives_time_to_step_off(self):
+        for m, g in self.each():
+            o = m.design["options"]["merge"]
+            k, s = next(iter(o["into"].items()))
+            g.res[1, "ore"] = 60000
+            said = len(g.said[1])
+            self.load(g, m, s)
+            g.tick(round(o["seconds"] * recipe.BEATS) - 2)
+            self.assertFalse(g.find(1, m.unit("merge." + k)))
+            self.assertGreater(len(g.said[1]), said, "먼저 안내가 나온다")
+            m.put(g, g.find(1, "Men", m.names["merge"]), "home")
+            g.tick(100)
+            self.assertFalse(g.find(1, m.unit("merge." + k)))
+
+    def test_merge_limit_is_for_each_player(self):
+        for m, g in self.each():
+            k, s = next(iter(m.design["options"]["merge"]["into"].items()))
+            most = s.get("limit", 1)
+            for p in (1, 2):
+                g.res[p, "ore"] = 60000
+                for _ in range(most + 2):
+                    self.load(g, m, s, p=p)
+            g.tick(300)
+            for p in (1, 2):
+                self.assertEqual(len(g.find(p, m.unit("merge." + k))), most)
+            g.kill(g.find(1, m.unit("merge." + k))[:1])
+            g.tick(100)
+            self.assertEqual(len(g.find(1, m.unit("merge." + k))), most, "죽으면 다시 만들 수 있다")
+
+    def test_merge_keeps_the_parts_when_there_is_no_room(self):
+        """본진이 붐벼 못 나오면 재료와 돈을 하나도 안 거두고, 자리가 나면 그때 합친다."""
+        for m, g in self.each():
+            o = m.design["options"]["merge"]
+            for k, s in o["into"].items():
+                for have in range(s.get("limit", 1)):
+                    g.units = [u for u in g.units if not g.inside(u, m.names["merge"])]
+                    g.tick(2)
+                    self.load(g, m, s)
+                    g.res[1, "ore"], g.jam, said = s["price"] + 5, True, len(g.said[1])
+                    g.tick(200)
+                    self.assertEqual(len(g.find(1, m.unit("merge." + k))), have)
+                    self.assertEqual({r: len(g.find(1, m.unit(r), m.names["merge"])) for r in s["of"]}, s["of"])
+                    self.assertEqual(g.res[1, "ore"], s["price"] + 5)
+                    self.assertTrue(1 <= len(g.said[1]) - said <= 12, g.said[1][said:])
+                    g.jam = False
+                    g.tick(5 * recipe.BEATS)
+                    self.assertEqual(len(g.find(1, m.unit("merge." + k))), have + 1, "자리가 나면 합친다")
+                    self.assertFalse([r for r in s["of"] if g.find(1, m.unit(r), m.names["merge"])])
+                    self.assertEqual(g.res[1, "ore"], 5)
+
+    def test_merge_never_counts_as_defeat(self):
+        """가진 유닛을 모두 바쳐도 지지 않고, 합체한 하나만 남아도 산 것이다."""
+        for m, g in self.each():
+            for k, s in m.design["options"]["merge"]["into"].items():
+                g.kill([u for p in (1, 2) for u in g.find(p, "Men", m.names["home"])])
+                self.load(g, m, s)
+                g.res[1, "ore"] = s["price"]
+                g.tick(300)
+                self.assertEqual([u["u"] for u in g.find(1, "Men", m.names["home"])], [m.unit("merge." + k)])
+                self.assertEqual(g.over, {})
+            g.kill(g.find(1, "Men", m.names["home"]))
+            g.tick(120)
+            self.assertEqual(g.over, {1: "defeat", 2: "defeat"})
+
+    def hurt(self, g):
+        for p in (1, 2):
+            for u in g.find(p, "Men"):
+                u.update(hp=10, shield=10)
+
+    def heal(self, m, g, p=1):
+        g.units.append(dict(p=p, u=S[str(m.design["options"]["heal"]["unit"])]["name"], x=0, y=0))
+        m.put(g, g.units[-1:], "yard")
+        g.tick(2)
+
+    def test_heal_reaches_my_army_anywhere(self):
+        for m, g in self.each():
+            far = m.design["zones"][0]["spot"]
+            mine = g.find(1, "Men", m.names["home"])
+            m.put(g, mine, far)
+            m.put(g, g.find(2, "Men", m.names["home"]), far)
+            self.hurt(g)
+            g.tick(5)
+            self.assertEqual({u["hp"] for u in mine}, {10}, "안 뽑으면 밖에서는 안 낫는다")
+            self.heal(m, g)
+            shield = any(s.get("shields") for s in balance.Model(m.design, S).mine.values())
+            self.assertEqual({(u["hp"], u["shield"]) for u in mine}, {(100, 100 if shield else 10)})
+            self.assertEqual({u["hp"] for u in g.find(2, "Men")}, {10}, "남의 부대는 그대로다")
+            self.assertFalse(g.find(1, S[str(m.design["options"]["heal"]["unit"])]["name"]), "회복 유닛은 사라진다")
+            self.assertTrue(all(g.inside(u, m.names[far]) for u in mine))
+
+    def test_healer_does_not_turn_score_into_ore(self):
+        """회복 유닛은 건물 방에 머문다. 본진에 돌아와야 돈이 되는 것은 그대로다."""
+        for m, g in self.each():
+            far = m.design["zones"][0]["spot"]
+            m.put(g, g.find(1, "Men", m.names["home"]), far)
+            g.score[1], before = 50000, g.res[1, "ore"]
+            self.heal(m, g)
+            self.heal(m, g)
+            g.tick(50)
+            self.assertEqual((g.score[1], g.res[1, "ore"]), (50000, before))
+
+    def test_heal_waits_between_uses(self):
+        for m, g in self.each():
+            o = m.design["options"]["heal"]
+            name = S[str(o["unit"])]["name"]
+            m.put(g, g.find(1, "Men", m.names["home"]), m.design["zones"][0]["spot"])
+            mine = g.find(1, "Men", m.names[m.design["zones"][0]["spot"]])
+            mine = [u for u in mine if u["p"] == 1]
+            self.heal(m, g)
+            self.hurt(g)
+            said = len(g.said[1])
+            self.heal(m, g)
+            self.heal(m, g)
+            g.tick(o["every"] * recipe.BEATS - 20)
+            self.assertEqual({u["hp"] for u in mine}, {10}, "연달아 뽑아도 기다린다")
+            self.assertEqual(len(g.find(1, name)), 2)
+            self.assertEqual(len(g.said[1]) - said, 1, "기다리라는 말은 한 번만 한다")
+            g.tick(30)
+            self.assertEqual({u["hp"] for u in mine}, {100}, "때가 되면 알아서 낫는다")
+            self.assertEqual(len(g.find(1, name)), 1, "하나만 쓴다")
+            self.hurt(g)
+            self.heal(m, g, 2)
+            self.assertEqual({u["hp"] for u in g.find(2, "Men")}, {100}, "기다리는 시간은 사람마다 따로다")
+
+    def test_healer_alone_is_not_alive(self):
+        for m, g in self.each():
+            self.heal(m, g)
+            g.kill([u for p in (1, 2) for u in g.find(p, "Men")])
+            self.heal(m, g)
+            g.tick(120)
+            self.assertEqual(g.over, {1: "defeat", 2: "defeat"})
+
+    def test_bones_still_work(self):
+        """켠 맵에서도 환전, 본진 회복, 영웅, 끝까지 깨기가 그대로다."""
+        for m, g in self.each():
+            x = m.design["exchange"]
+            g.score[1], before = x["score"] * 9, g.res[1, "ore"]
+            self.hurt(g)
+            g.tick(20)
+            self.assertEqual(g.res[1, "ore"], before + x["ore"] * 9)
+            self.assertEqual({u["hp"] for u in g.find(1, "Men", m.names["home"])}, {100})
+            k, h = next(iter(m.design["heroes"].items()))
+            m.buy(g, 1, h["from"])
+            g.res[1, "ore"] = h["price"]
+            m.put(g, g.find(1, m.unit(h["from"]))[:1], "hero")
+            g.tick(100)
+            self.assertEqual(len(g.find(1, m.unit("hero." + k))), 1)
+            sweep(m, g, [1, 2])
+            self.assertEqual(g.over, {1: "victory", 2: "victory"})
+
+    def test_saved_numbers_names_and_buttons(self):
+        for n, m in self.on.items():
+            with self.subTest(n):
+                self.assertTrue(m.cli.roundtrip())
+                box, o = m.chk(), m.design["options"]
+                ux, num = box[b"UNIx"], lambda at, size=2: int.from_bytes(box[b"UNIx"][at:at + size], "little")
+                u = o["heal"]["unit"]
+                self.assertEqual([num(1824 + 456 * i + u * 2) for i in range(3)], [o["heal"]["time"] * 15, o["heal"]["price"], 0])
+                self.assertEqual(num(228 + u * 4, 4), S[str(u)]["hp"] * 256)
+                for v in (u, m.design["markers"]["merge"], *(s["unit"] for s in o["merge"]["into"].values())):
+                    self.assertEqual(ux[v], 0)
+                    self.assertTrue(num(228 * 14 + v * 2), "이름을 적었다")
+                for s in o["merge"]["into"].values():
+                    self.assertEqual((num(228 + s["unit"] * 4, 4), num(1140 + s["unit"] * 2)), (s["hp"] * 256, s["shields"]))
+                can = {v for v in range(228) if box[b"PUNI"][2736 + v]}
+                self.assertEqual(can, recipe.openings(MAPS[n].design, S)["units"] | {u}, "생산 단추는 회복 유닛 하나만 는다")
+                self.assertNotRegex(m.text, r"(?i)\bcustom\(|memory\(")
+                keys = recipe.counters(m.design, S)
+                spare = keys.pop("spare")
+                ours = [b for b in re.split(r"//-+//", m.text) if any(f'"{keys[k]}"' in b for k in ("fuse", "mend", "told"))]
+                self.assertGreater(len(ours), 6)
+                self.assertFalse([b for b in ours if "Wait(" in b], "Wait 로 시간을 재지 않는다")
+                self.assertEqual(len({*keys.values(), *spare}), len(keys) + len(spare), "숫자 칸이 겹치지 않는다")
+
+    def bad(self, why, change, name="one-road"):
+        o = recipe.read_json(OPTIONS[name])
+        change(o["design"]["options"])
+        with self.assertRaisesRegex(CliError, why):
+            faults = quality.design_faults(recipe.prepare(load(name), S, extras=[o]), S)
+            if faults:
+                raise CliError("\n".join(faults))
+
+    def test_broken_shapes_are_refused(self):
+        claw = lambda o: o["merge"]["into"]["claw"]
+        for why, change in (
+                ("없는 선택 항목", lambda o: o.update(fusion={})),
+                ("빠진 칸이 있습니다: at", lambda o: o["merge"].pop("at")),
+                ("모르는 칸이 있습니다: cost", lambda o: o["heal"].update(cost=3)),
+                ("price 는 50~65535", lambda o: o["heal"].update(price=0)),
+                ("every 는 10~180", lambda o: o["heal"].update(every=1)),
+                ("time 는 1~30", lambda o: o["heal"].update(time="5")),
+                ("seconds 는", lambda o: o["merge"].update(seconds=0)),
+                ("1~6가지", lambda o: o["merge"].update(into={})),
+                ("claw.limit", lambda o: claw(o).update(limit=0)),
+                ("claw.hp", lambda o: claw(o).update(hp=12000)),
+                ("claw.of 는", lambda o: claw(o).update(of={"ling": 1})),
+                ("모르는 칸 speed", lambda o: claw(o).update(speed=3)),
+                ("text.full 에 글", lambda o: o["merge"]["text"].pop("full")),
+                ("text.ready 에 글", lambda o: o["heal"]["text"].pop("ready")),
+                ("못 쓰는 값", lambda o: o["merge"]["text"].update(made="{boss} {unit}")),
+                ("가 들어가야", lambda o: o["merge"]["text"].update(line="{parts} {unit}"))):
+            with self.subTest(why):
+                self.bad(why, change)
+
+    def test_units_and_places_that_do_not_work_are_refused(self):
+        claw = lambda o: o["merge"]["into"]["claw"]
+        for why, change in (
+                ("본진 빈터 밖", lambda o: o["merge"].update(at=[60, 60])),
+                ("영웅 비콘", lambda o: o["merge"].update(at=recipe.read_json(EXAMPLES["one-road"])["places"]["hero"])),
+                ("안 쓴 비콘", lambda o: o["merge"].update(marker=recipe.read_json(EXAMPLES["one-road"])["markers"]["hero"])),
+                ("없는 재료", lambda o: claw(o).update(of={"dragon": 2})),
+                ("한 명뿐", lambda o: claw(o).update(of={"hero.ling": 1, "hero.hydra": 1})),
+                ("다 못 올라갑니다", lambda o: claw(o).update(of={"ultra": 12})),
+                ("재료에 다 들어", lambda o: claw(o).update(of={"hero.hydra": 1, "muta": 2})),
+                ("무기가 있는", lambda o: claw(o).update(damage=0)),
+                ("트리거로 만들 수 없는", lambda o: claw(o).update(unit="Raszagal (Corsair)", name="라자갈")),
+                ("이미 ling", lambda o: o["heal"].update(unit="Zerg Zergling")),
+                ("못 씁니다", lambda o: o["heal"].update(unit="Zerg Scourge")),
+                ("뽑을 수 없습니다", lambda o: o["heal"].update(unit="Protoss Probe"))):
+            with self.subTest(why):
+                self.bad(why, change)
+
+    def test_values_that_spoil_the_game_are_refused(self):
+        """모의로 재서 거절하는 것. 뼈대 검사에 먼저 걸리지 않게 요소의 검사만 부른다."""
+        for why, change in (("너무 쌉니다", lambda o: o["heal"].update(price=50)),
+                            ("너무 비쌉니다", lambda o: o["heal"].update(price=20000)),
+                            ("초가 짧습니다", lambda o: o["heal"].update(every=10)),
+                            ("claw 는 아무도 안 만듭니다", lambda o: o["merge"]["into"]["claw"].update(price=60000))):
+            with self.subTest(why):
+                o = recipe.read_json(OPTIONS["one-road"])
+                change(o["design"]["options"])
+                d = recipe.prepare(load("one-road"), S, extras=[o])
+                self.assertRegex("\n".join(optional.play_faults(d, S, balance.survey(d, S, (1,), ("think",)))), why)
 
 
 if __name__ == "__main__":

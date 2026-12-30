@@ -56,7 +56,8 @@ FIELDS = {
          "upgrades": (0, dict, "업그레이드 값과 오르는 폭"), "kills_per_citizen": (0, int, "몇 마리를 잡을 때마다 시민 1명인지"),
          "prep": (0, int, "첫 적이 나올 때까지의 시간"), "waves": (0, list, "웨이브마다 적·체력·수·시간"),
          "crowd": (0, list, "사람 수에 따른 적의 배수"), "limit": (0, list, "사람 수에 따른 패배 한도"),
-         "warn": (0, list, "한도의 몇 할에서 알릴지"), "theme": (0, (str, dict), "맵에 나오는 글 전부")},
+         "warn": (0, list, "한도의 몇 할에서 알릴지"), "theme": (0, (str, dict), "맵에 나오는 글 전부"),
+         "options": (1, dict, "선택 항목")},
     "map": {"size": (0, list, ""), "tileset": (0, str, ""), "ground": (0, str, ""), "paint": (0, list, ""), "order": (1, list, ""),
             "wobble": (1, list, ""), "doodads": (1, list, "")},
     "map.paint[]": {"terrain": (0, str, ""), "shape": (0, str, ""), "at": (1, list, ""), "r": (1, list, ""), "power": (1, (int, float), ""),
@@ -122,6 +123,7 @@ class Design:
         self.tileset = TILESETS.index(self.map["tileset"])
         self.w, self.h = self.map["size"]
         self.spawns = self.places["spawns"]
+        self.options = data.get("options", {})
 
     # -- 유닛 --
     def roles(self):
@@ -259,6 +261,7 @@ class Design:
         if "Zerg Hive" in self.yard():
             xs, ys = [x for x, _ in pl["yards"]], [y for _, y in pl["yards"]]
             out["yard"] = (max(0, min(xs) - 3), max(0, min(ys) - 3), min(self.w, max(xs) + 16), min(self.h, max(ys) + 16))
+        out.update({name: options.box(x) for name, x in self.options.items()})
         return out
 
     # -- 글 --
@@ -305,6 +308,7 @@ def add_options(ap):
     ap.add_argument("--theme", metavar="파일", help="설계의 글 대신 쓸 글 파일")
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛",
                     help='역할의 유닛만 바꾼다. 여러 번 쓸 수 있다 (예: gun="Terran Ghost")')
+    ap.add_argument("--options", metavar="조각.json", help="설계의 options 를 이 파일의 것으로 바꾼다 (NOTES.md 의 '선택 항목')")
 
 
 def read(path):
@@ -346,6 +350,11 @@ def load(args, strict=True) -> Design:
         data["theme"] = read(os.path.join(os.path.dirname(os.path.abspath(args.design)), data["theme"]))
     if args.theme:
         data["theme"] = read(args.theme)
+    if getattr(args, "options", None):
+        piece = read(args.options)
+        if not isinstance(piece, dict) or set(piece) != {"options"}:
+            raise CliError(f"{args.options}: 맨 위에는 options 칸 하나만 적습니다")
+        data["options"] = piece["options"]
     c = make(data, args.unit, strict)
     c.source = os.path.realpath(args.design)
     return c
@@ -412,12 +421,13 @@ def shape(data):
                     yield f"{k}[{i}]: {x['shape']} 에는 {', '.join(lack)} 도 적습니다"
     if data["map"].get("tileset") not in TILESETS:
         yield f"map.tileset: {', '.join(TILESETS)} 중 하나입니다"
+    yield from options.shape(data.get("options", {}))
 
 
 def problems(c: Design):
     """값만 보고 아는 문제. 지형은 land.py, 난이도는 balance.py 가 본다."""
     out = []
-    for check in (_core, _units, _numbers, _texts):
+    for check in (_core, _units, _numbers, _texts, options.problems):
         try:
             out += check(c)
         except CliError as e:
@@ -569,6 +579,24 @@ def _numbers(c):
         yield "waves: 끝 웨이브가 첫 웨이브보다 여섯 배는 세야 커지는 맛이 있습니다"
 
 
+def line_faults(where, x, may, blank=False):
+    """글 한 토막의 문제. may 는 늘 쓸 수 있는 것 말고 이 글에서 더 쓸 수 있는 칸이다."""
+    if not x.strip() and not blank:
+        yield f"{where}: 빈 글이 있습니다"
+    odd = {f for _, f, _, _ in string.Formatter().parse(x) if f} - {"waves", "players", "citizen", "blanks", "citizens"} - set(may)
+    if odd:
+        yield f"{where}: 쓸 수 없는 칸 {{{', '.join(sorted(odd))}}}"
+    if re.search(r"\d\s*(분|초)", x):
+        yield (f"{where}: 시간을 숫자로 적었습니다: {x[:30]!r}. 화면 시계는 실제 초보다 빨리 줄어 글과 어긋납니다. "
+               "시간은 빼거나 wave 글에서 {clock} (시계가 시작하는 숫자)을 쓰세요")
+    if '"' in x:
+        yield f"{where}: 큰따옴표를 쓸 수 없습니다"
+    if re.search(r"을\(를\)|를\(을\)|이\(가\)|가\(이\)|은\(는\)|는\(은\)|과\(와\)|와\(과\)|\(으\)로", x):
+        yield f"{where}: 조사가 둘 다 나옵니다: {x!r}"
+    if any(len(re.sub(r"[\x00-\x1f]", "", ln)) > 70 for ln in x.splitlines()):
+        yield f"{where}: 한 줄은 70자까지입니다. 화면에서 잘립니다: {x[:30]!r}…"
+
+
 def _texts(c):
     th, d = c.theme, c.d
     miss = [k for k in TEXTS if k not in th] + [f"messages.{k}" for k in MESSAGES if k not in th.get("messages", {})]
@@ -578,26 +606,11 @@ def _texts(c):
         return
     if len(str(d["concept"])) < 10 or not 2 <= len(d["choices"]) <= 3:
         yield "concept 는 한 문장, choices 는 2~3개를 적습니다. 수치를 정하기 전에 먼저 적으세요"
-    always = {"waves", "players", "citizen", "blanks", "citizens"}
     for key, s in [*((k, th[k]) for k in TEXTS), *((f"messages.{k}", th["messages"][k]) for k in MESSAGES)]:
         if key == "messages":
             continue
-        may = always | set(TEXTS.get(key) or MESSAGES.get(key.partition(".")[2]) or ())
         for x in strings(s):
-            if not x.strip() and key != "join":
-                yield f"theme {key}: 빈 글이 있습니다"
-            odd = {f for _, f, _, _ in string.Formatter().parse(x) if f} - may
-            if odd:
-                yield f"theme {key}: 쓸 수 없는 칸 {{{', '.join(sorted(odd))}}}"
-            if re.search(r"\d\s*(분|초)", x):
-                yield (f"theme {key}: 시간을 숫자로 적었습니다: {x[:30]!r}. 화면 시계는 실제 초보다 빨리 줄어 글과 어긋납니다. "
-                       "시간은 빼거나 wave 글에서 {clock} (시계가 시작하는 숫자)을 쓰세요")
-            if '"' in x:
-                yield f"theme {key}: 큰따옴표를 쓸 수 없습니다"
-            if re.search(r"을\(를\)|를\(을\)|이\(가\)|가\(이\)|은\(는\)|는\(은\)|과\(와\)|와\(과\)|\(으\)로", x):
-                yield f"theme {key}: 조사가 둘 다 나옵니다: {x!r}"
-            if any(len(re.sub(r"[\x00-\x1f]", "", ln)) > 70 for ln in x.splitlines()):
-                yield f"theme {key}: 한 줄은 70자까지입니다. 화면에서 잘립니다: {x[:30]!r}…"
+            yield from line_faults(f"theme {key}", x, TEXTS.get(key) or MESSAGES.get(key.partition(".")[2]) or (), key == "join")
     if not isinstance(th["messages"]["start"], list) or not 3 <= len(th["messages"]["start"]) <= 6:
         yield "messages.start 는 3~6줄입니다. 무엇을 하고 어떻게 이기고 지는지 알려 줍니다"
     if "{limit}" not in th["messages"]["warn"] or "{limit}" not in th["messages"]["leaderboard"]:
@@ -716,6 +729,8 @@ def main():
     print("\n".join(f"  - {b}" for b in bad) or "값과 글 검사 통과. 지형은 land.py, 난이도는 balance.py 로 봅니다")
     raise SystemExit(bool(bad))
 
+
+import options  # noqa: E402  이 파일의 이름을 쓰므로 끝에서 부른다
 
 if __name__ == "__main__":
     try:

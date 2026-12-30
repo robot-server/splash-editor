@@ -1,6 +1,6 @@
 """설계 파일을 받아 랜덤 부대와 랜덤 마법으로 막는 유즈맵을 만든다.
 
-    python3 recipe.py --design 설계.json out.scx [--role ling=히드라] [--extra-triggers 글.txt] [--extra-objects 자리.json]
+    python3 recipe.py --design 설계.json out.scx [--role ling=히드라] [--extra-triggers 글.txt] [--extra-objects 자리.json] [--options 선택.json]
 
 정해진 맵은 없다. 설계가 최소 품질에 못 미치면 까닭을 알려 주고 맵을 내보내지 않는다.
 SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다. 설계하는 법은 NOTES.md.
@@ -22,7 +22,7 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
 import land                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
-from design import KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
+from design import COOLDOWN, KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
 from simulate import Ground                                 # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
@@ -198,7 +198,7 @@ def read_clock(d, triggers):
     bad = [f"화면 시계가 {n} 에서 시작합니다. rules.draw_time 은 {want} 입니다" for n in sorted(set(clocks) - {0, want})]
     if clocks.count(want) < len(d.rounds):
         bad.append(f"화면 시계를 {want} 로 맞추는 라운드가 {clocks.count(want)}개뿐입니다. 라운드는 {len(d.rounds)}개입니다")
-    tips = [plain(d.tip(s)) for s in d.spells]
+    tips = [plain(d.tip(s)) for s in d.spells] + ([plain(d.slow_says(k)) for k in ("on", "off")] if d.slow else [])
     mine = [plain(t) for t in re.findall(r'"([^"]*)"', d.extra_triggers)]      # 더 얹은 트리거의 글은 뽑는 시계와 상관없다
     for text in dict.fromkeys(re.findall(r'"([^"]*초[^"]*)"', triggers)):
         said = plain(text)
@@ -207,6 +207,16 @@ def read_clock(d, triggers):
         bad += [f"글은 {n}초인데 화면 시계는 {want} 에서 시작합니다: {said.strip()[:40]}" for n in SECONDS.findall(said) if float(n) != want]
     if bad:
         raise RecipeError("저장된 맵의 글과 화면 시계가 어긋납니다.\n" + "\n".join("  - " + b for b in bad))
+
+
+def read_slow(d, triggers):
+    """저장된 맵의 EUD 가 설계와 같은지 본다. 적의 무기마다 느린 값과 원래 값이 하나씩, 그 밖에는 하나도 없어야 한다."""
+    lines = re.findall(r"^\s*Set Memory Masked\((\d+), Set To, (\d+), 0x([0-9A-Fa-f]+)\);", triggers, re.M)
+    want = sorted((COOLDOWN + gun // 4, frames << gun % 4 * 8, 0xFF << gun % 4 * 8) for gun, both in d.slow_guns().items() for frames in both)
+    found = sorted((int(a), int(b), int(c, 16)) for a, b, c in lines)
+    every = len(re.findall(r"Memory(?: Masked)?\(", triggers)) - len(re.findall(r"Memory(?: Masked)?\(", d.extra_triggers))
+    if found != want or every != len(want):
+        raise RecipeError(f"저장된 맵의 EUD 가 설계와 다릅니다. 설계 {len(want)}줄, 맵 {every}줄: {found} / {want}")
 
 
 def shown_names(d):
@@ -219,6 +229,8 @@ def shown_names(d):
 
 def build(d, out, check=True, tell=print, draft=False):
     """맵을 만든다. 품질이 모자라면 RecipeError 를 내고 아무것도 남기지 않는다. draft 면 눈으로 볼 거절본을 남긴다."""
+    if d.slow:
+        tell(f"options.eud_slow 를 켰습니다. 이 맵은 EUD 를 씁니다: 적 무기 {len(d.slow_guns())}개의 공격 간격(weapons.dat cooldown).")
     work = os.path.abspath(out) + ".making.scx"
     chk = work + ".chk"
     try:
@@ -230,7 +242,7 @@ def build(d, out, check=True, tell=print, draft=False):
             bad = quality.look_at_games(d, ground, tell)
         if bad and not draft:
             quality.refuse(bad)
-        cli.set_map_name(d.fill(d.texts["title"]), d.fill(d.texts["description"]))
+        cli.set_map_name(d.fill(d.texts["title"]), d.description())
         scmap.setup_usemap_players(cli, len(d.seats), [7, 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
         for n, name in enumerate(d.texts["forces"], 1):
             cli.edit("force", "set", work, str(n), "--name", d.fill(name), "--random-allies", "off")
@@ -253,7 +265,9 @@ def build(d, out, check=True, tell=print, draft=False):
         fix_names.apply(work)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         cli.run("chk", work, chk)
         read_back(d, chk)
-        read_clock(d, cli.trigger_text())
+        said = cli.trigger_text()
+        read_clock(d, said)
+        read_slow(d, said)
         if bad:
             out = os.path.splitext(out)[0] + "-거절됨-쓰지마세요.scx"
             os.replace(work, out)
@@ -275,6 +289,7 @@ def main():
     p.add_argument("--role", action="append", default=[], metavar="역할=유닛", help="적, 소환, 마법사(mage)의 유닛을 바꾼다")
     p.add_argument("--extra-triggers", help="맨 뒤에 붙일 트리거 글")
     p.add_argument("--extra-objects", help="더할 로케이션과 유닛 JSON")
+    p.add_argument("--options", help="켤 선택 항목 JSON({\"options\": {...}}). 설계의 options 에 얹는다")
     p.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 이름에 거절됨을 적은 맵을 남긴다")
     args = p.parse_args()
     if not args.design:
@@ -288,7 +303,11 @@ def main():
         with open(args.extra_triggers, encoding="utf-8") as f:
             more = f.read()
     began = time.time()
-    d = Design(args.design, unit_table(), dict(r.split("=", 1) for r in args.role), read_json(args.extra_objects) if args.extra_objects else None, more)
+    options = read_json(args.options) if args.options else {"options": {}}
+    if list(options) != ["options"] or not isinstance(options["options"], dict):
+        raise RecipeError(f"{args.options} 는 options 한 칸만 담은 파일이어야 합니다.")
+    d = Design(args.design, unit_table(), dict(r.split("=", 1) for r in args.role), read_json(args.extra_objects) if args.extra_objects else None, more,
+               options=options["options"])
     build(d, args.out, draft=args.draft)
     print(f"부대 {len(d.squads)}가지, 마법 {len(d.spells)}가지, {len(d.rounds)}라운드 → {args.out} ({time.time() - began:.0f}초)")
 

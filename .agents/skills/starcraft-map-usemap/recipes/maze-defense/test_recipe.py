@@ -1,4 +1,4 @@
-"""미로 디펜스 레시피 검사: python3 test_recipe.py [Flow|Shape|Choices|Land|Built]
+"""미로 디펜스 레시피 검사: python3 test_recipe.py [Flow|Shape|Choices|Roles|Land|Built]
 
 트리거를 글에서 읽어 한 바퀴씩 실제로 돌려 본다. SPLASH_CLI 와 SC_INSTALL 이 필요하다.
 Land 는 설계의 땅을 그려 거절되어야 할 설계를 넣어 보고, Built 는 맵을 끝까지 만들어 본다.
@@ -42,6 +42,14 @@ def short(name=NAMES[0], seconds=10, **more):
     return d
 
 
+def roled(change=lambda r: None, name="snow-canyon"):
+    """선택 항목 eud_roles 를 켠 설계. change 는 그 칸을 고친다."""
+    s = source(name)
+    s["options"] = recipe.load(os.path.join(FOLDER, "options", "roles-snow.json"))["options"]
+    change(s["options"]["eud_roles"])
+    return s
+
+
 def split(text):
     """쉼표로 나누되 따옴표 안은 그대로 둔다."""
     return [a.strip().strip('"') for a in re.findall(r'"[^"]*"|[^,"]+', text) if a.strip()]
@@ -67,7 +75,7 @@ class Game:
         self.ore, self.gas = dict.fromkeys(range(1, 9), 0), dict.fromkeys(range(1, 9), 0)
         self.texts, self.result = {p: [] for p in range(1, 9)}, {}
         self.places, self.time, self.clock, self.rng = d.locations(), 0.0, 0.0, random.Random(seed)
-        self.units, self.born, self.killed, self.escaped, self.energy = [], [], 0, 0, 0
+        self.units, self.born, self.killed, self.escaped, self.energy, self.memory = [], [], 0, 0, 0, []
         for number, x, y, owner, _still in d.units():
             if owner <= 4 and owner in self.seats and number in (d.coin["id"], d.starter["id"]):
                 self.units.append({"owner": owner, "kind": d.name(number), "x": x, "y": y, "to": None, "far": 0})
@@ -128,6 +136,8 @@ class Game:
             self.clock = int(a[1])
         elif name == "Set Switch":
             self.switch[a[0]] = self.rng.random() < .5
+        elif name == "Set Memory Masked":
+            self.memory.append((int(a[0]), int(a[2]), int(a[3])))
         elif name == "Modify Unit Energy":
             self.energy += 1
         elif name in ("Create Unit", "Create Unit with Properties"):
@@ -569,6 +579,106 @@ class Choices(unittest.TestCase):
         self.assertIn(d.line("더한 적"), g.texts[1])
 
 
+@unittest.skipUnless(STATS, "SC_INSTALL 이 필요하다")
+class Roles(unittest.TestCase):
+    """선택 항목 eud_roles."""
+
+    def test_off(self):
+        """끄면 트리거·배치·자리·능력치가 그대로고, 켜도 트리거는 하나만 는다."""
+        off = recipe.Design(STATS, source("snow-canyon"))
+        empty = recipe.Design(STATS, {**source("snow-canyon"), "options": {}})
+        on = recipe.Design(STATS, roled(lambda r: r["text"].pop("tip_place")))
+        self.assertEqual((off.triggers(), off.memory(), off.notice()), (empty.triggers(), [], ""))
+        self.assertNotIn("Memory", off.triggers())
+        self.assertEqual((off.units(), off.locations()), (on.units(), on.locations()))
+        a, b = [d.triggers().replace(d.line(d.text["objectives"]), "").split(recipe.scmap.TRIGGER_SEP) for d in (off, on)]
+        more = [t for t in b if t not in a]
+        self.assertEqual((len(b) - len(a), len(more), [t for t in a if t not in b]), (1, 1, []))
+        self.assertEqual(more[0].count("Set Memory Masked"), len(on.memory()))
+        self.assertIn("EUD", on.notice())
+
+    def test_cells(self):
+        """공격 간격·사거리·적을 찾는 거리가 제자리에 들어가고, 같은 칸에 든 옆 유닛의 값은 그대로다."""
+        def change(r):
+            for key, cooldown, reach in (("sniper", 48, 9), ("heavy", 45, 5), ("elite", 22, 7)):
+                r["units"][key].update(cooldown=cooldown, range=reach)
+        d = recipe.Design(STATS, roled(change))
+        start = 0x656000
+        ram = bytearray(b"\xAB" * 0xE000)
+        for at, value, mask in d.memory():
+            spot = recipe.DEATHS_TABLE + at * 4 - start
+            old = int.from_bytes(ram[spot:spot + 4], "little")
+            ram[spot:spot + 4] = (old & ~mask | value & mask).to_bytes(4, "little")
+        want = {}
+        # 드라군과 페닉스 드라군은 2타일이 저절로 더해지므로 그만큼 뺀 값이 들어가야 한다
+        for unit, weapon, cooldown, reach in ((1, 2, 48, 9), (66, 66, 45, 3), (78, 67, 22, 5)):
+            want[0x656FB8 + weapon] = cooldown
+            want[0x662DB8 + unit] = reach
+            want.update({0x657470 + weapon * 4 + i: b for i, b in enumerate((reach * 32).to_bytes(4, "little"))})
+        self.assertEqual({start + i: b for i, b in enumerate(ram) if b != 0xAB}, want)
+
+    def test_turret(self):
+        """골리앗은 몸이 적을 찾고 포탑이 쏜다. 둘 다 적어야 사거리와 찾는 거리가 맞는다."""
+        def change(r):
+            r.update(units={"walker": {"cooldown": 60, "range": 9}, "spit": {"cooldown": 15, "range": 5}}, stages={})
+            r["text"] = {"description": "EUD 맵", "objectives": "${walker} ${spit}"}
+        d = recipe.Design(STATS, roled(change, "river-temple"))
+        seek = [recipe.epd(recipe.SEEK_RANGE + i) for i in (3, 4)]
+        for at, shift in seek:
+            self.assertIn((at, 9 << shift, 0xFF << shift), d.memory())
+        self.assertIn((recipe.epd(recipe.MAX_RANGE)[0] + 7, 9 * 32, 0xFFFFFFFF), d.memory())
+
+    def test_refused(self):
+        """틀린 값은 칸 이름과 까닭을 함께 알린다."""
+        def refuse(change, word, **more):
+            with self.assertRaises(recipe.RecipeError) as e:
+                recipe.Design(STATS, roled(change), **more)
+            self.assertIn(word, str(e.exception))
+        units = lambda **rows: lambda r: [r["units"][k].update(v) for k, v in rows.items()]
+        for change, word in (
+                (units(sniper={"cooldown": 300}), "units.sniper.cooldown: 5~250"),
+                (units(sniper={"cooldown": 21}), "그보다 짧게는 못 합니다"),
+                (units(sniper={"range": 12}), "units.sniper.range: 2~9"),
+                (units(heavy={"range": 2}), "저절로 더해집니다"),
+                (units(sniper={"speed": 3}), "units.sniper.speed: 모르는 칸"),
+                (lambda r: r["units"].update(gunner={"cooldown": 60, "range": 6}), "units.gunner: units 에 없는 이름표"),
+                (lambda r: r.update(units={"sniper": r["units"]["sniper"]}), "두 유닛 넘게"),
+                (lambda r: [u.update(cooldown=40) for u in r["units"].values()], "역할이 갈리지 않습니다"),
+                (units(sniper={"cooldown": 60, "range": 9}, heavy={"cooldown": 60, "range": 8}, elite={"cooldown": 22, "range": 5}), "비슷합니다"),
+                (lambda r: r.setdefault("stages", {}).update(nobody={"hp": 3}), "stages.nobody: stages 에 없는 이름표"),
+                (lambda r: r["text"].update(description="미로 디펜스"), "EUD 를 쓴다고 적으세요"),
+                (lambda r: r["text"].pop("objectives"), "text.objectives: 빠졌습니다"),
+                (lambda r: r["text"].update(objectives="막으세요"), "${sniper} 가 없습니다"),
+                (lambda r: r["text"].update(titel="x"), "text.titel: 모르는 칸"),
+                (lambda r: r["text"].update(tip_place="가" * 80), "options.eud_roles.text.tip_place 가 너무 깁니다")):
+            refuse(change, word)
+        refuse(lambda r: None, "--swap 으로 바꾼 유닛", swap={"sniper": "벌처"})
+        refuse(lambda r: r.setdefault("stages", {}).update(pack={"hp": 90}), "--swap 으로 바꾼 적", swap={"pack": "프로브"})
+        # 같은 무기를 드는 유닛을 따로 더 놓으면 그 유닛도 함께 바뀐다
+        refuse(lambda r: None, "같은 무기를 들어 함께 바뀝니다", extra={"units": [["Terran Ghost", 60, 60, 5]]})
+
+    def test_flow(self):
+        """켠 맵도 끝까지 가고, 메모리는 시작할 때 한 번만 바꾼다."""
+        d = recipe.Design(STATS, roled())
+        d.steps = [(key, hp, 10, 1.0) for key, hp, _s, _g in d.steps[::4]]
+        for seats in ((1,), (4,), (1, 2, 3, 4)):
+            g = Game(d, seats, kill=12).run()
+            self.assertEqual(g.result, dict.fromkeys(seats, "Victory"))
+            self.assertEqual(sorted(g.memory), sorted(d.memory()))
+
+    def test_piece(self):
+        """조각은 options 하나만 담는다. 켠 채로 맞춘 값은 조각에만 적히고 설계의 값은 그대로다."""
+        design, piece = os.path.join(FOLDER, "snow-canyon", "design.json"), os.path.join(FOLDER, "options", "roles-snow.json")
+        self.assertIn("eud_roles", recipe.optioned(design, piece)["options"])
+        with self.assertRaises(recipe.RecipeError):
+            recipe.optioned(design, design)
+        s = roled()
+        d = recipe.Design(STATS, s)
+        self.assertEqual((d.baked()["units"], d.baked()["stages"]), (s["units"], s["stages"]))
+        for key, row in s["options"]["eud_roles"]["units"].items():
+            self.assertEqual((d.guns[key]["range"], round(d.guns[key]["cooldown"] * recipe.FRAMES)), (row["range"], row["cooldown"]))
+
+
 @unittest.skipUnless(STATS and os.environ.get("SPLASH_CLI"), "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
 class Land(unittest.TestCase):
     """일부러 망친 설계가 까닭과 함께 거절되는지 본다."""
@@ -593,6 +703,14 @@ class Land(unittest.TestCase):
     def test_examples_pass(self):
         for name in NAMES:
             self.assertEqual(self.judge(name=name), [], name)
+
+    def test_roles_pass(self):
+        """eud_roles 를 켜도 최소 품질을 지킨다. 한 역할만 사서는 네 판에 한 판까지만 이긴다."""
+        d = recipe.Design(STATS, roled())
+        report, wrong = balance.judge(d, self.lands["snow-canyon"])
+        self.assertEqual([w for rows in wrong.values() for w in rows], [])
+        for gun in d.guns.values():
+            self.assertLessEqual(report["results"][f"{gun['label']}만", "보통"]["wins"], 1)
 
     def test_too_easy(self):
         wrong = self.judge(lambda s: [x.update(hp=max(1, x["hp"] // 5)) for x in s["stages"]])
@@ -716,6 +834,23 @@ class Built(unittest.TestCase):
             self.assertIn(told, sections[name])
             other = sections[name].replace(told, b"9" * (len(told) - 3) + "초".encode())
             self.assertIn("글에는", str(recipe.compare(d, list({**sections, name: other}.items()))))
+
+    def test_roles(self):
+        """켠 맵의 EUD 자리가 설계와 같고, 한 값만 달라도 알아챈다. 끈 맵에는 한 자리도 없다."""
+        for _d, path, sections in self.maps.values():
+            self.assertEqual(recipe.eud_cells(sections["TRIG"]), [])
+            self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", self.cli("eud", "list", path))
+        d, path = recipe.Design(STATS, roled()), os.path.join(self.work.name, "roles.scx")
+        recipe.build(d, path, check=False)
+        sections = {k: bytes(v) for k, v in recipe.saved(recipe.scmap.Cli(path), path)}
+        self.assertEqual(sorted(recipe.eud_cells(sections["TRIG"])), sorted(d.memory()))
+        self.assertEqual(recipe.compare(d, list(sections.items())), [])
+        self.cli("eud", "check", path)
+        body, (at, value, _mask) = bytearray(sections["TRIG"]), d.memory()[0]
+        spot = body.index(at.to_bytes(4, "little") + value.to_bytes(4, "little"))
+        body[spot + 4 + next(i for i in range(4) if value >> 8 * i & 0xFF)] ^= 1
+        self.assertIn("eud_roles", str(recipe.compare(d, list({**sections, "TRIG": body}.items()))))
+        self.assertIn("eud_roles", str(recipe.compare(self.maps["snow-canyon"][0], list(sections.items()))))
 
     def test_preview(self):
         """거절된 설계는 원하면 땅만 볼 수 있게 남긴다. 못 쓰는 맵이라고 이름에 적고, 트리거는 넣지 않는다."""

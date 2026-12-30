@@ -3,6 +3,7 @@
 
     python3 recipe.py --design 내설계.json 새맵.scx
     python3 recipe.py --design 내설계.json 새맵.scx --unit rifle="Terran Firebat" --set rules.stack_limit=120
+    python3 recipe.py --design 내설계.json 새맵.scx --options 선택항목.json
     python3 recipe.py --design 내설계.json 새맵.scx --extra-triggers 더.txt --extra-map 더.json
 """
 import argparse
@@ -43,7 +44,7 @@ def main():
     if not args.out or not args.out.lower().endswith(".scx"):
         ap.error("만들 맵의 이름(.scx)이 필요합니다")
     try:
-        _build.build(load(args.design, args.unit, args.set), args.out, args.extra_triggers, args.extra_map, keep=args.keep_rejected)
+        _build.build(load(args.design, args.unit, args.set, args.options), args.out, args.extra_triggers, args.extra_map, keep=args.keep_rejected)
     except (CliError, KeyError, OSError, ValueError) as e:
         sys.exit(f"설계에 {e} 이(가) 없습니다" if isinstance(e, KeyError) else str(e))
     print(f"만들었습니다: {args.out}  (라운드트립 일치)")

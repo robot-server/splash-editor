@@ -37,9 +37,13 @@ sys.path.insert(0, os.path.join(_repo_root(), "tools", "mapgen"))
 sys.path.insert(0, HERE)
 import balance   # noqa: E402
 import bw        # noqa: E402
+import optional  # noqa: E402
 import scmap     # noqa: E402
 import terrain   # noqa: E402
 from scmap import CliError  # noqa: E402
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import spawn_spots  # noqa: E402
 
 TILE = 32
 NEUTRAL = 12
@@ -61,6 +65,7 @@ TODO = """설계 파일이 필요합니다: python3 recipe.py --design 설계.js
   6. enemies, gates, zones  적, 게이트, 구역 6~12곳
   7. start, exchange, upgrades, tech, rules  돈과 값
   8. text                 맵에 보일 모든 글
+  (options)               켜고 싶을 때만: 합체 영웅(merge), 돈 내고 회복(heal)
 NOTES.md 의 "새 맵을 설계하는 순서" 에 고를 수 있는 폭, 치수, 맞물리는 식이 있습니다.
 examples/ 는 칸을 어떻게 적는지 보는 용도입니다. 베껴서 조금 고치지 말고 새로 설계하세요."""
 
@@ -203,6 +208,7 @@ def prepare(path, stats, extras=(), trigger_files=(), units=(), seed=None, playe
     for z in design["zones"]:
         for b in z.get("buildings", []):
             no(b, f"zones.{z['spot']}")
+    optional.read(design, stats, no)
     given = sum(stats[str(s["unit"])]["supply_provided"] * s.get("count", 1) for s in design["yard"])
     design["rules"]["supply"] = given // 2
     notes = []
@@ -270,9 +276,11 @@ def unit_record(serial, x, y, unit, owner, row, invincible=False) -> bytes:
 
 def openings(design, stats) -> dict:
     m = balance.Model(design, stats)
-    return bw.openings({s["unit"] for s in design["yard"]}, {s["unit"] for s in design["roster"].values()},
-                       {s["unit"] for s in design["heroes"].values()}, stats, m.gun_ups,
-                       {int(k) for k in design["tech"].get("closed", {})})
+    out = bw.openings({s["unit"] for s in design["yard"]}, {s["unit"] for s in design["roster"].values()},
+                      balance.champions(design), stats, m.gun_ups, {int(k) for k in design["tech"].get("closed", {})})
+    if optional.on(design, "heal"):         # 뽑으면 바로 사라지는 유닛이라 생산 단추만 연다
+        out["units"] = out["units"] | {optional.on(design, "heal")["unit"]}
+    return out
 
 
 def write_stats(sections, design, stats):
@@ -291,7 +299,8 @@ def write_stats(sections, design, stats):
                 put(ux, dmg + g * 2, d)
                 put(ux, bonus + g * 2, b)
     # 기본값을 켜 두면 게임이 지은 이름까지 건너뛴다. 이름만 바꾸는 유닛은 원래 능력치를 적고 끈다.
-    for u in {design["walker"], *design["markers"].values()}:
+    heal = optional.on(design, "heal")
+    for u in {design["walker"], *design["markers"].values(), *([heal["unit"]] if heal else [])}:
         row = stats[str(u)]
         ux[u] = 0
         struct.pack_into("<I", ux, hp + u * 4, row["hp"] * 256)
@@ -299,6 +308,9 @@ def write_stats(sections, design, stats):
         ux[ar + u] = row["armor"]
         for i, k in enumerate(("build_time", "minerals", "gas")):
             put(ux, time + 456 * i + u * 2, row[k])
+    if heal:
+        for i, v in enumerate((heal["time"] * 15, heal["price"], 0)):
+            put(ux, time + 456 * i + heal["unit"] * 2, v)
     for role, s in balance.roles(design).items():
         u = s["unit"]
         ux[u] = 0
@@ -464,6 +476,14 @@ def furnish(cli, design, stats) -> tuple[Board, dict]:
         if humans > 1:
             pad("trade", x, y, f"trade:{p}")
     zones["exit"] = box_at(*pl["yard_exit"], 4, 4)
+    merge = optional.on(design, "merge")
+    if merge:                                          # 비콘보다 조금 넓게 잡아 여러 기가 올라선다
+        px, py = pad("merge", *merge["at"], "merge")
+        w, h = merge.get("size", optional.SIZE)
+        l, t, r, b = zones["merge"] = box_at(px / TILE, py / TILE, w, h)
+        for k, (l2, t2, r2, b2) in zones.items():
+            if k.startswith(("hero", "exit", "trade")) and l < r2 and l2 < r and t < b2 and t2 < b:
+                raise CliError(f"합체 자리가 '{zone_names(design)[k]}' 과 겹칩니다. options.merge.at 을 떼어 놓거나 size 를 줄이세요.")
     for z in design["zones"]:
         _garrison(board, zones, design, stats, z)
     for e in design["players"]["enemies"]:
@@ -588,13 +608,15 @@ def zone_names(design) -> dict:
     for p in range(1, design["players"]["humans"] + 1):
         if design["players"]["humans"] > 1:
             out[f"trade:{p}"] = fill(pl["trade"], n=p)
+    if optional.on(design, "merge"):
+        out["merge"] = optional.on(design, "merge")["name"]
     for z in design["zones"]:
         out[z["spot"]] = tx["zones"][z["spot"]]
         out["spawn:" + z["spot"]] = fill(pl["spawn"], zone=tx["zones"][z["spot"]])
     for n in design.get("extra", {}).get("locations", {}):
         out["extra:" + n] = n
     if len(set(out.values())) != len(out):
-        raise CliError("장소 이름이 겹칩니다. text.zones 와 text.places 를 서로 다르게 적어 주세요.")
+        raise CliError("장소 이름이 겹칩니다. text.zones 와 text.places(합체를 켰으면 options.merge.name 도)를 서로 다르게 적어 주세요.")
     return out
 
 
@@ -603,17 +625,24 @@ def counters(design, stats) -> dict:
     used = {s["unit"] for s in [*balance.roles(design).values(), *design["yard"]]} | {design["walker"]}
     used |= {design["_no"][b] for z in design["zones"] for b in z.get("buildings", [])}
     used |= {design["_no"].get(r["unit"]) for r in design.get("extra", {}).get("units", [])}
+    if optional.on(design, "heal"):
+        used.add(optional.on(design, "heal")["unit"])
     free = [stats[str(u)]["name"] for u in SPARE if u not in used]
     out = {k: free.pop(0) for k in ("present", "alive", "step", "rest", "gone")}
     for z in design["zones"]:
         out["clock:" + z["spot"]] = free.pop(0)
+    for name, keys in (("merge", ("fuse",)), ("heal", ("mend", "told"))):
+        for k in keys if optional.on(design, name) else ():
+            if not free:
+                raise CliError("숫자 칸으로 쓸 유닛이 모자랍니다. 구역의 buildings 종류나 선택 항목을 줄여 주세요.")
+            out[k] = free.pop(0)
     out["spare"] = free
     return out
 
 
 def living(design) -> list[int]:
     """살아 있다고 칠 유닛. 뽑는 유닛, 영웅, 처음 유닛과, 저그면 알과 고치."""
-    line = [s["unit"] for s in [*design["roster"].values(), *design["heroes"].values()]]
+    line = [s["unit"] for s in [*design["roster"].values(), *design["heroes"].values(), *balance.merged(design).values()]]
     eggs = bw.EGGS if design["players"]["race"] == "zerg" or set(line) & {37, 38, 43} else ()
     return list(dict.fromkeys([*line, design["walker"], *eggs]))
 
@@ -675,7 +704,20 @@ def extra_triggers(design, stats) -> list[str]:
 
 
 def objectives(design) -> str:
-    return fill(design["text"]["objectives"], trade=design["rules"]["trade"], zones=len(design["zones"]))
+    base = fill(design["text"]["objectives"], trade=design["rules"]["trade"], zones=len(design["zones"]))
+    return "\n".join([base, *(fill(o["text"]["objective"], **option_words(design, k)) for k, o in design.get("options", {}).items())])
+
+
+def option_words(design, name) -> dict:
+    """선택 항목의 글에 넣을 값"""
+    o = optional.on(design, name)
+    return {"unit": o["name"], "price": o["price"], "every": o["every"]} if name == "heal" else {}
+
+
+def option_tips(design) -> list[str]:
+    """처음 돈이 됐을 때 함께 띄우는 안내"""
+    return [a for k, o in design.get("options", {}).items() for t in ([o["text"]["tip"]] if isinstance(o["text"]["tip"], str)
+            else o["text"]["tip"]) for a in say(fill(t, **option_words(design, k)))]
 
 
 def build_triggers(design, stats) -> list[str]:
@@ -728,7 +770,7 @@ def build_triggers(design, stats) -> list[str]:
                                            f'Modify Unit Shield Points("{me}", "Men", 100, 0, "{Z["home"]}")'], True))
     back = bring(me, "Men", "home", "At least", 1)
     score, coin = design["exchange"]["score"], design["exchange"]["ore"]
-    out.append(trig(humans, [back, f'Score("{me}", Kills, At least, {score})'], say(msg["cash"])))
+    out.append(trig(humans, [back, f'Score("{me}", Kills, At least, {score})'], [*say(msg["cash"]), *option_tips(design)]))
     for k in (100, 20, 4, 1):
         out.append(trig(humans, [back, f'Score("{me}", Kills, At least, {score * k})'],
                         [f'Set Score("{me}", Subtract, {score * k}, Kills)', ore(me, "Add", coin * k)], True))
@@ -752,6 +794,58 @@ def build_triggers(design, stats) -> list[str]:
             f'Remove Unit At Location("{me}", "{base}", 1, "{Z["hero"]}")', ore(me, "Subtract", h["price"]),
             f'Create Unit("{me}", "{raw(h["unit"])}", 1, "{Z["exit"]}")', mark(me, "step", "Set To", 0),
             *say(fill(msg["hero_made"], hero=word(h["unit"]))), beep], True))
+
+    # --- 선택 항목: 합체 영웅. 정해진 수만큼 올라서고 돈이 있으면 그만큼만 없애고 하나를 만든다.
+    merge, heal = optional.on(design, "merge"), optional.on(design, "heal")
+    if merge:
+        text, wait = merge["text"], round(merge.get("seconds", optional.WAIT) * BEATS)
+        there = bring(me, "Men", "merge", "At least", 1)
+        out.append(trig(humans, [bring(me, "Men", "merge", "Exactly", 0)], [mark(me, "fuse", "Set To", 0)], True))
+        out.append(trig(humans, [there], [mark(me, "fuse", "Add", 1)], True))
+        role = lambda r: balance.roles(design)[r]["unit"]
+        menu = [fill(text["line"], unit=word(s["unit"]), price=s["price"], parts=text["plus"].join(
+            fill(text["part"], unit=word(role(r)), n=n) for r, n in s["of"].items())) for s in merge["into"].values()]
+        head = [text["head"]] if isinstance(text["head"], str) else text["head"]
+        out.append(trig(humans, [there, deaths(me, "fuse", "Exactly", 1)],
+                        say([*head, *("\n".join(menu[i:i + 4]) for i in range(0, len(menu), 4))]), True))
+        # Create Unit 은 자리가 없거나 유닛 한도에 닿으면 아무것도 안 만든다. 그래서 먼저 만들고, 하나 늘었을 때만
+        # 재료와 돈을 거둔다. 세 트리거가 한 박자 안에서 차례로 돌아 그 사이에 재료가 달아나지 못한다.
+        code = optional.TRIED
+        for s in merge["into"].values():
+            unit = raw(s["unit"])
+            for have in range(s.get("limit", 1)):
+                out.append(trig(humans, [                # 재료가 더 올라와도 되게 At least 로 본다
+                    *[bring(me, raw(role(r)), "merge", "At least", n) for r, n in s["of"].items()],
+                    deaths(me, "fuse", "At least", wait), deaths(me, "fuse", "At most", optional.TRIED - 1),
+                    f'Accumulate("{me}", At least, {s["price"]}, ore)', f'Command("{me}", "{unit}", Exactly, {have})'], [
+                    f'Create Unit("{me}", "{unit}", 1, "{Z["exit"]}")', mark(me, "fuse", "Set To", code)], True))
+                out.append(trig(humans, [
+                    deaths(me, "fuse", "Exactly", code), f'Command("{me}", "{unit}", At least, {have + 1})'], [
+                    *[f'Remove Unit At Location("{me}", "{raw(role(r))}", {n}, "{Z["merge"]}")' for r, n in s["of"].items()],
+                    ore(me, "Subtract", s["price"]), mark(me, "fuse", "Set To", 0),
+                    *say(fill(text["made"], unit=word(s["unit"]))), beep], True))
+                code += 1
+        # 못 만들었으면 아무것도 안 거두고 알려 준 뒤, 기다렸다가 다시 해 본다(2 라서 차림표는 또 안 나온다).
+        out.append(trig(humans, [deaths(me, "fuse", "At least", optional.TRIED)],
+                        [mark(me, "fuse", "Set To", 2), *say(text["full"])], True))
+
+    # --- 선택 항목: 돈 내고 회복. 회복용 유닛이 나오면 지우고 부대를 낫게 한다. 다음 것은 기다린 뒤에 듣는다.
+    if heal:
+        text, kw = heal["text"], option_words(design, "heal")
+        healer = raw(heal["unit"])
+        has, none = bring(me, healer, "all", "At least", 1), bring(me, healer, "all", "At most", 0)
+        out.append(trig(humans, [has, deaths(me, "mend", "At least", 2), deaths(me, "told", "Exactly", 0)],
+                        [mark(me, "told", "Set To", 1), *say(fill(text["wait"], **kw))], True))
+        out.append(trig(humans, [none, deaths(me, "mend", "Exactly", 1)],
+                        [mark(me, "told", "Set To", 0), *say(fill(text["ready"], **kw))], True))
+        out.append(trig(humans, [deaths(me, "mend", "At least", 1)], [mark(me, "mend", "Subtract", 1)], True))
+        shield = any(s.get("shields") for s in balance.Model(design, stats).mine.values())
+        out.append(trig(humans, [has, deaths(me, "mend", "Exactly", 0)], [
+            f'Remove Unit At Location("{me}", "{healer}", 1, "{Z["all"]}")',
+            f'Modify Unit Hit Points("{me}", "Men", 100, 0, "{Z["all"]}")',
+            *([f'Modify Unit Shield Points("{me}", "Men", 100, 0, "{Z["all"]}")'] if shield else []),
+            mark(me, "mend", "Set To", heal["every"] * BEATS), mark(me, "told", "Set To", 0),
+            *say(fill(text["done"], **kw)), beep], True))
 
     # --- 돈 보내기
     out.append(trig(humans, [deaths(me, "rest", "At least", 1)], [mark(me, "rest", "Subtract", 1)], True))
@@ -852,10 +946,11 @@ def build(out: str, design: dict, stats: dict, install=None, quiet=False, check=
             "\n\n수치만 어긋났으면 python3 tune.py 설계.json 새설계.json 이 맞춰 줍니다." if fit else ""))
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out))) as box:
         got = _build(os.path.join(box, "map" + (os.path.splitext(out)[1] or ".scx")), design, stats, install, quiet)
+        moved = spawn_spots.nudge(got["cli"].path)     # 벽 그림이 만들 때마다 달라 유닛 나오는 자리가 걸릴 수 있다
         os.replace(got["cli"].path, out)
     got["cli"].path = out
     if not quiet:
-        print(f"  → {out}")
+        print("".join(f"  {line}\n" for line in moved) + f"  → {out}")
     return got
 
 
@@ -914,11 +1009,15 @@ def _build(out, design, stats, install, quiet) -> dict:
         write_stats(sections, design, stats)
     repack(cli, change)
     used = {s["unit"] for s in balance.roles(design).values()} | {design["walker"]}
+    if optional.on(design, "heal"):
+        used.add(optional.on(design, "heal")["unit"])
     for u in sorted(used):
         cli.edit("unitdef", "set", cli.path, str(u), "--name", unit_word(design, stats, u))
     for key, name in (("pick", tx["places"]["pick_pad"]), ("hero", tx["places"]["hero"]),
                       ("trade", tx["places"]["trade_pad"])):
         cli.edit("unitdef", "set", cli.path, str(design["markers"][key]), "--name", name)
+    if optional.on(design, "merge"):
+        cli.edit("unitdef", "set", cli.path, str(design["markers"]["merge"]), "--name", optional.on(design, "merge")["name"])
     blocks = build_triggers(design, stats)
     cli.apply_triggers(scmap.TRIGGER_SEP.join(blocks))
     cli.apply_briefing(scmap.briefing_text([lit(t) for t in tx["briefing"]], lit(objectives(design)), hold_ms=8000))

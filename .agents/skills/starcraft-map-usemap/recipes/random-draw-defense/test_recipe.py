@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import _design  # noqa: E402
 import _build  # noqa: E402
+import _options  # noqa: E402
 import _terrain  # noqa: E402
 import _triggers  # noqa: E402
 import balance  # noqa: E402
@@ -598,6 +599,246 @@ class ExtraTest(unittest.TestCase):
                     json.dump(body, f)
                 with self.assertRaisesRegex(CliError, word):
                     _build.load_extra(d, None, path)
+
+
+def opted(name, change=lambda x: None, quicken=False):
+    """예시 설계에 그 예시의 선택 항목을 켠 것. change 는 options 를 받아 고친다."""
+    def on(x):
+        x["options"] = _design.read_json(os.path.join(os.path.dirname(path_of(name)), "options.json"))["options"]
+        if quicken:
+            x["rules"]["spawn_gap_cycles"] = 1
+            for r in x["rounds"]:
+                r["count"] = 4
+        change(x["options"])
+    return changed(name, on)
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")
+class OptionTest(unittest.TestCase):
+    """선택 항목. 끄면 그대로이고, 켜면 적은 것만 달라진다."""
+
+    def test_off_is_untouched(self):
+        for name in EXAMPLES:
+            plain, empty = design(name), changed(name, lambda x: x.update(options={}))
+            for d in (plain, empty):
+                text = "\n".join(_triggers.triggers(d))
+                self.assertEqual((d.v_queue, _options.houses(d), _options.missions(d), _build.tops(d)), (_design.V_QUEUE, {}, [], {}))
+                self.assertNotIn(_design.V_QUEUE_2, text)
+                self.assertFalse(any(k.startswith("up ") for k in d.zone_boxes()))
+                for role in d.defenders:
+                    self.assertEqual(_build.saved_damage(d, role), (d.weapon(role)["damage"], None))
+            self.assertEqual(_triggers.triggers(plain), _triggers.triggers(empty))
+            # 켜면 더해질 뿐이다. 임무 목표와 시작 글, Armory 를 놓아 바뀐 변수 이름만 다르다
+            on = opted(name)
+            same = lambda d: collections.Counter(t.replace(_design.V_QUEUE_2, _design.V_QUEUE) for t in _triggers.triggers(d))
+            gone, new = same(plain) - same(on), same(on) - same(plain)
+            self.assertEqual((gone.total(), new.total()),
+                             (1, 1 + (len(_options.missions(on)) + len(_options.lifts(on))) * on.players))
+            self.assertIn("Set Mission Objectives", next(iter(gone)))
+
+    def fill(self, w, m, where, p=1, more=0):
+        for i, (k, n) in enumerate(m["needs"].items()):
+            w.units[f"Player {p}", w.d.owned()[k], where] += n + (more if i == 0 else 0)
+
+    def got(self, w, m, p=1):
+        """미션 보상으로 받은 (미네랄, 유닛)."""
+        o, who = w.d.owned(), f"Player {p}"
+        return w.ore[who], {k: w.count(who, o[k], "spare" if k == "commander" else f"P{p} out") for k in m["give"] if k != "ore"}
+
+    def test_missions_pay_once_each(self):
+        for name in EXAMPLES:
+            d = opted(name, quicken=True)
+            for m in _options.missions(d):
+                want = m["give"].get("ore", 0), {k: n for k, n in m["give"].items() if k != "ore"}
+                w = World(d, seated=(1, 2)).start()
+                w.ore["Player 1"] = w.ore["Player 2"] = 0
+                self.fill(w, m, "P1 hold", more=-1)                       # 하나 모자라면 안 준다
+                w.cycle(3)
+                self.assertEqual(w.ore["Player 1"], 0)
+                self.fill(w, {"needs": {next(iter(m["needs"])): 1}}, "P1 hold")
+                total = w.count("Player 1", "Men", "P1 hold")
+                self.assertEqual(total, sum(m["needs"].values()))
+                w.cycle(3)
+                if m["take"]:
+                    self.assertEqual(w.ore["Player 1"], 0)                # 버튼을 눌러야 사라진다
+                    w.press(1, "mix")
+                self.assertEqual(self.got(w, m), want, m)
+                self.assertEqual(w.count("Player 1", "Men", "P1 hold"), 0 if m["take"] else total)
+                self.assertEqual(w.count("Player 1", "Men", "mix"), 0)
+                self.assertEqual(w.ore["Player 2"], 0)                    # 남의 것으로는 안 된다
+                w.take("Player 1", "Men", "P1 arena"); w.take("Player 1", "Men", "spare")
+                w.ore["Player 1"] = 0
+                self.fill(w, m, "P1 hold"); w.press(1, "mix"); w.cycle(_triggers.MIX_WAIT + 3)
+                self.assertEqual(w.ore["Player 1"], 0)                    # 한 번뿐이다
+                self.fill(w, m, "P2 hold", p=2); w.press(2, "mix") if m["take"] else w.cycle(3)
+                self.assertEqual(self.got(w, m, 2), want)                 # 사람마다 한 번이다
+
+    def test_taking_mission_needs_exactly_the_units(self):
+        """더 올리면 아무것도 사라지지 않고 돌아온다. 조합식도 예전대로 된다."""
+        for name in EXAMPLES:
+            d = opted(name)
+            m = next(m for m in _options.missions(d) if m["take"])
+            w = World(d).start()
+            w.ore["Player 1"] = 0
+            self.fill(w, m, "P1 hold", more=1)
+            total = w.count("Player 1", "Men", "P1 hold")
+            w.press(1, "mix"); w.cycle(_triggers.MIX_WAIT + 2)
+            self.assertEqual((w.ore["Player 1"], w.count("Player 1", "Men", "P1 out")), (0, total))
+            for x in d.merges:
+                w = World(d).start()
+                self.fill(w, x, "P1 hold"); w.press(1, "mix")
+                self.assertEqual(w.count("Player 1", d.unit_of(x["result"]), "P1 out"), 1)
+
+    def test_lifted_house_comes_back(self):
+        """뜨는 강화 건물은 길에 내려앉지 못한다. 제자리에 있으면 건드리지 않는다."""
+        d = opted(FIRST)
+        unit, = _options.lifts(d)
+        w = World(d).start()
+        w.units["Player 1", unit, "P1 lift"] = 1
+        w.cycle(2)
+        self.assertEqual(w.count("Player 1", unit, "P1 lift"), 1)
+        w.units["Player 1", unit, "P1 lift"], w.units["Player 1", unit, "P1 c1"] = 0, 1
+        w.cycle(1)
+        self.assertEqual((w.count("Player 1", unit, "P1 lift"), w.count("Player 1", unit, "P1 c1")), (1, 0))
+
+    def test_damage_left_after_three_levels(self):
+        """3단계만큼 미리 빼고도 처음 피해가 남아야 한다. 안 그러면 저장할 수 없는 음수가 된다."""
+        d = opted(FIRST)
+        role = next(r for r in d.defenders if d.weapon(r)["line"] == 7)
+        plain = d.weapon
+        for damage, ok in ((5, False), (6, False), (10, True)):
+            d.weapon = lambda r: {**plain(r), "damage": damage} if r == role else plain(r)
+            d.options["upgrades"]["lines"][0]["percent"] = 30
+            self.assertEqual(not any(f"{role} 의 한 발 피해가 {damage} 뿐이라 3번치" in b for b in _options.check(d)), ok)
+
+    def test_mission_deadline(self):
+        d = opted("ruins-bend", quicken=True)
+        m = next(m for m in _options.missions(d) if "until" in m)
+        for late in (0, 1):
+            w = World(d).start()
+            while w.round < m["until"] + late:
+                w.next_round()
+            w.ore["Player 1"] = 0
+            self.fill(w, m, "P1 hold"); w.cycle(2)
+            self.assertEqual(w.ore["Player 1"], 0 if late else m["give"]["ore"])
+
+    def test_whole_game_still_ends(self):
+        """미션을 하나도 안 해도 끝까지 가고, 이기고, 처음 돈은 그대로다."""
+        for name in EXAMPLES:
+            on, off = World(opted(name, quicken=True)).start(), World(quick(name)).start()
+            for _ in on.d.rounds:
+                on.next_round(); off.next_round()
+            for w in (on, off):
+                w.timer = 0; w.cycle(2)
+                self.assertEqual(w.ended, {"Player 1": "Victory"})
+            self.assertEqual((on.ore["Player 1"], on.kills["Player 1"]), (off.ore["Player 1"], off.kills["Player 1"]))
+
+    def test_bad_options_are_refused(self):
+        up = lambda o, i=0: o["upgrades"]["lines"][i]
+        mi = lambda o, i=0: o["missions"]["list"][i]
+        armory = lambda o: o["upgrades"]["houses"]["Terran Armory"]
+        for word, change in {
+            "options.boost: 모르는 선택 항목": lambda o: o.update(boost={}),
+            "lines\\[0\\].price: 모르는 칸": lambda o: up(o).update(price=3),
+            "lines\\[0\\].cost 가 없습니다": lambda o: up(o).pop("cost"),
+            "take: 값의 꼴이 틀렸습니다": lambda o: mi(o).update(take="no"),
+            "needs: 역할마다 1 이상": lambda o: mi(o).update(needs={"b2": 0}),
+            "모르는 업그레이드": lambda o: up(o).update(line="laser"),
+            "쓰는 유닛이 없어": lambda o: up(o).update(line="flyer"),
+            "두 번 적었습니다": lambda o: up(o).update(line="vehicle"),
+            "3분의 1 이하": lambda o: up(o).update(cost=5, step=2),
+            "percent 는 2~30": lambda o: up(o).update(percent=50),
+            "time 은 1~72": lambda o: up(o).update(time=90),
+            "이 건물에서 여는 업그레이드가 없습니다": lambda o: o["upgrades"]["lines"].pop(0),
+            "upgrades.houses 에 그 건물": lambda o: o["upgrades"]["houses"].pop("Terran Armory"),
+            "보스 boss4 에 이미 쓰는 건물": lambda o: (up(o).update(line="ground"), o["upgrades"]["houses"].update(
+                {"Protoss Forge": {"box": [16, 26, 19, 28], "name": "드라군 강화"}})),
+            "3x2 상자": lambda o: armory(o).update(box=[29, 22, 33, 24]),
+            "길을 막을 수 있습니다": lambda o: o["upgrades"]["houses"]["Terran Engineering Bay"].update(box=[32, 17, 36, 20]),
+            "겹칩니다": lambda o: armory(o).update(box=[24, 22, 27, 24]),
+            "없는 역할 z9": lambda o: mi(o).update(needs={"z9": 2}),
+            "모두 2~8기": lambda o: mi(o).update(needs={"a1": 9}),
+            "그냥 팔면 20원": lambda o: mi(o, 1).update(give={"ore": 20}),
+            "조합식과 재료가 똑같아": lambda o: mi(o, 1).update(needs={"a1": 2, "commander": 1}),
+            "until 은 1~40": lambda o: mi(o).update(until=41),
+            "언제까지인지": lambda o: mi(o).update(until=9),
+            "missions.text.take 가 없습니다": lambda o: o["missions"]["text"].pop("take"),
+            "글에 '을\\(를\\)'": lambda o: o["missions"]["text"].update(done="{needs}을(를) 모았습니다"),
+        }.items():
+            with self.subTest(word), self.assertRaisesRegex(CliError, word):
+                opted(FIRST, change)
+
+    def test_quality_check_sees_the_options(self):
+        """터무니없는 값은 모의가 거른다: 너무 비싼 강화, 공짜나 다름없는 강화, 저절로 되는 미션, 못 모으는 미션."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = opted(FIRST)
+            spots = _terrain.measure(d, _terrain.paint(d, os.path.join(tmp, "t.scx")))[0]
+        def dear(o):
+            for x in o["upgrades"]["lines"]:
+                x.update(cost=900)
+            o["missions"]["list"] = [{"id": "free", "needs": {"a4": 1, "a2": 1}, "give": {"ore": 5}, "take": False},
+                                     {"id": "far", "needs": {"e1": 3}, "give": {"ore": 900}, "take": False, "until": 8}]
+            o["missions"]["text"]["by"] = ". {until}라운드까지"
+
+        def cheap(o):
+            for x in o["upgrades"]["lines"]:
+                x.update(cost=1, step=0, percent=30, levels=60, time=1)
+        for change, words in ((dear, ("강화를 써도 나아지는 것이 없습니다", "vehicle: 잘하는 사람도", "free: 노리면", "far: 노려도")),
+                              (cheap, ("만으로 쉬움 난이도를",))):
+            d = opted(FIRST, change)
+            f, singles = balance.Field(d, spots), [x["role"] for x in d.common["picks"] if x["role"] in d.defenders]
+
+            def rate(label, runs=balance.RUNS, **kw):
+                rows = [balance.simulate(f, s, **kw) for s in range(min(runs, 6))]
+                return sum(r["won"] for r in rows) / len(rows), rows, None
+            told = "\n".join(balance.judge_options(f, rate, 1.0, {}, lambda s: None, [m["name"] for m in d.modes], singles))
+            for word in words:
+                with self.subTest(word):
+                    self.assertIn(word, told)
+
+    def test_upgrades_in_the_saved_map(self):
+        """설계가 정한 업그레이드만 사람에게 열리고, 강화하지 않은 피해는 설계 그대로다. 이름을 고친 뒤에도 본다."""
+        def mark(o):
+            for x in (o["upgrades"]["text"], o["missions"]["text"], *o["upgrades"]["houses"].values()):
+                x.update({k: "§" + v for k, v in x.items() if isinstance(v, str)})
+        d = opted(FIRST, mark)
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = _build.build(d, os.path.join(tmp, "m.scx"))
+            self.assertEqual(_build.differs(d, cli), [])
+            import fix_names
+            fix_names.apply(cli.path)
+            self.assertEqual((_build.differs(d, cli), _terrain.placed(cli), cli.roundtrip()), ([], [], True))
+            sections, placed = _build.sections(cli), [(u["type_name"], u["owner"]) for u in cli.units()]
+        pupx, unix = sections["PUPx"], sections["UNIx"]
+        for p in range(12):
+            tops = {u: pupx[p * 61 + u] for u in range(61) if pupx[p * 61 + u]}
+            self.assertEqual(tops, _build.tops(d) if p < d.players else {})
+            self.assertEqual({pupx[(12 + p) * 61 + u] for u in tops}, {3} if tops else set())
+        for role in d.defenders:
+            w = d.weapon(role)
+            base, more = (struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2 + 260 * i)[0] for i in (0, 1))
+            if w["line"] in _options.upgrades(d):
+                self.assertEqual(base + 3 * more, w["damage"], role)
+                self.assertAlmostEqual(more / w["damage"], .2, delta=.05)
+            else:
+                self.assertEqual(base, w["damage"], role)
+        for unit in _options.houses(d):
+            self.assertEqual(sum(name == unit for name, _ in placed), d.players)
+            self.assertEqual(unix[d.stats[unit]["id"]], 0)                # 기본값을 꺼야 지은 이름이 나온다
+        lines = [ln for s in MapTest.strings(sections) for ln in s.splitlines()]
+        for word in ("공격력", "모으기", "미션", "강화"):
+            self.assertTrue(any(word in ln for ln in lines))
+            self.assertEqual([ln for ln in lines if word in ln and "§" not in ln], [])
+        self.assertEqual([ln for ln in lines if "{" in ln], [])
+
+    def test_options_file_only_holds_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"options": {}, "rounds": []}, f)
+            args = argparse.Namespace(design=path_of(FIRST), text=None, unit=[], options=path)
+            with self.assertRaisesRegex(CliError, "options 칸 하나만"):
+                _design.load(args)
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요하다")

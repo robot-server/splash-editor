@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """자체 검사. SPLASH_CLI 와 SC_INSTALL 이 있어야 한다. 전부 돌리면 3분쯤 걸린다.
 
-    python3 test_recipe.py Form Flow Quality    # 맵을 저장하지 않는 것만. 30초쯤
+    python3 test_recipe.py Form Flow Quality Tune    # 맵을 저장하지 않는 것만. 30초쯤
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import missions
 import recipe
 import rules
 import simulate
+import tune
 from recipe import scmap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -359,6 +360,161 @@ class Quality(unittest.TestCase):
         self.assertTrue(self.ground(box))
 
 
+# 설치본의 arr\\weapons.dat 를 따로 읽어 옮긴 원래 값: 무기 번호 → (사거리 픽셀, 공격 간격 프레임)
+WEAPONS = {0: (128, 15), 1: (160, 15), 2: (224, 22), 3: (192, 22), 4: (160, 30), 5: (160, 22), 16: (160, 30), 18: (160, 30), 19: (192, 30), 21: (192, 30),
+           23: (192, 22), 29: (224, 15), 38: (128, 15), 39: (160, 15), 46: (256, 30), 47: (256, 30), 48: (96, 30), 49: (96, 30), 52: (224, 15), 66: (128, 30),
+           69: (96, 22), 73: (128, 30), 75: (128, 30), 77: (160, 45), 78: (160, 45), 112: (192, 22), 113: (192, 22), 114: (128, 30), 116: (192, 22)}
+PIECES = {n: json.loads(read(f"options/eud-islands-{n.split('-')[0]}.json")) for n in NAMES}
+
+
+def on(name, edit=lambda d: None):
+    """예시에 선택 항목 조각을 얹은 설계"""
+    d = copy.deepcopy({**DESIGNS[name], **PIECES[name]})
+    edit(d)
+    return d
+
+
+class Tune(unittest.TestCase):
+    """선택 항목 eud_islands: 섬마다 적의 사거리와 공격 간격을 EUD 로 바꾼다."""
+
+    def logic(self, d):
+        return rules.Rules(d, recipe.Say(d), [tune.write(rows) for rows in tune.memory(d, STATS)]).build()
+
+    def test_off_has_no_eud(self):
+        for d in DESIGNS.values():
+            self.assertEqual(self.logic(d), rules.Rules(d, recipe.Say(d)).build())
+            self.assertNotIn("Memory", self.logic(d))
+            self.assertEqual(tune.judge(d, STATS), [])
+
+    def test_original_values_match_weapons_dat(self):
+        """되돌릴 값이 스타의 원래 값과 같다. 이 항목으로 바꿀 수 있는 유닛을 모두 본다."""
+        seen = set()
+        for kind, (role, side) in tune.ROLE.items():
+            m = next(m for m in LAVA["missions"] if m["kind"] == kind)
+            for unit, row in STATS.items():
+                if recipe.fits(row, missions.SPEC[kind]["roles"][role][0]) or unit in recipe.UNITS["never"] or row["subunit1"] != 228 or unit in tune.HIDDEN or not row["hp"]:
+                    continue
+                if row["id"] > 105 and kind != "raid":
+                    continue                 # 건물이나 특수 유닛
+                d = {"missions": [{**m, "units": {**m["units"], role: unit}}], "options": {"eud_islands": {"islands": {m["id"]: {"range": 5, "cooldown": 20}}}}}
+                t = tune.target(d, d["missions"][0], STATS)
+                if t:
+                    self.assertEqual((t["range"][0], t["cooldown"][0]), WEAPONS[t["weapon"]], unit)
+                    self.assertEqual(t["seek"][0], max([row["target_range"], *(row[k + "_range"] // 32 for k in tune.arms(unit, STATS))]), unit)
+                    seen.add(t["weapon"])
+        self.assertGreater(len(seen), 20)
+
+    def test_every_island_sees_its_own_values(self):
+        """섬마다 싸우는 내내 그 섬의 값이고, 떠나면 원래 값이다. 옆 칸은 안 건드린다. 적이 이미 서 있어도 싸움 전에 적힌다."""
+        for name in NAMES:
+            d = on(name)
+            tuned = [tune.target(d, m, STATS) for m in d["missions"]]
+            watch = [t for t in tuned if t]
+            for present in ((1,), tuple(range(1, d["players"] + 1))):
+                w = simulate.World(self.logic(d), recipe.locations(d), recipe.fixed_units(d), BUILDINGS, present)
+                spots = {epd for t in watch for epd, _v, _m in tune.cells(t, 0)}
+                w.memory = dict.fromkeys(spots, 0xA5A5A5A5)       # 지난 판의 값이 남아 있어도 첫 섬에서 지운다
+                mine = {epd: 0 for epd in spots}
+                for t in watch:
+                    for epd, _v, mask in tune.cells(t, 0):
+                        mine[epd] |= mask
+                seen = set()
+
+                def look(w, m):
+                    n = w.var("stage") - 1
+                    here = tuned[n]
+                    for t in watch:
+                        same = here and here["unit"] == t["unit"]
+                        for (epd, v, mask) in tune.cells(here if same else t, 1 if same else 0):
+                            self.assertEqual(w.memory[epd] & mask, v, (m["id"], t["unit"], hex(epd)))
+                    for epd, mask in mine.items():
+                        self.assertEqual(w.memory[epd] & ~mask, 0xA5A5A5A5 & ~mask)
+                    seen.add(n)
+                    simulate.clear(w, m)
+                simulate.play(w, d, look)
+                self.assertEqual((set(w.ended.values()), len(seen)), ({"Victory"}, len(d["missions"])))
+
+    def test_seek_range_follows_the_weapon(self):
+        """적이 스스로 찾는 거리도 사거리를 따라간다. 제자리에서 쏘는 건물은 꼭 같아야 한다."""
+        for name in NAMES:
+            d = on(name)
+            for m in d["missions"]:
+                t = tune.target(d, m, STATS)
+                if t:
+                    self.assertGreaterEqual(t["seek"][1], t["range"][1] // 32)
+                    if m["kind"] == "raid":
+                        self.assertEqual(t["seek"][1], t["range"][1] // 32)
+                    self.assertEqual(len([c for c in tune.cells(t, 1) if c[0] == (tune.SEEK + t["id"] - tune.EPD) // 4]), 1)
+
+    def test_bad_values_and_shared_weapons_are_refused(self):
+        def put(**k):
+            return lambda d: d["options"]["eud_islands"].update(**k)
+
+        def isle(ident, **k):
+            return lambda d: d["options"]["eud_islands"]["islands"].setdefault(ident, {"tip": "글"}).update(**k)
+
+        def unit(ident, **k):
+            return lambda d: pick(d, ident)["units"].update(**k)
+        far = {"range": 6, "cooldown": 45, "tip": "글"}
+        for edit, words in (
+                (isle("convoy", range=9), ("convoy.range", "2~7 타일")),
+                (isle("convoy", range=1), ("convoy.range", "2~7 타일")),
+                (isle("convoy", cooldown=20), ("convoy", "요령은 그대로")),          # 멀리, 빨리: 세지기만 한다
+                (isle("convoy", range=4), ("convoy", "요령은 그대로")),              # 간격만 바꿨다
+                (isle("convoy", tip="가" * 91), ("convoy.tip", "90자")),
+                (isle("stampede", range=2, cooldown=40), ("stampede", "근접 무기")),
+                (isle("biker", range=7, cooldown=45), ("biker", "요령이 그대로")),
+                (isle("nowhere", range=6, cooldown=45), ("nowhere", "없는 섬")),
+                (put(islands={"convoy": far}), ("islands", "두 곳 이상")),
+                (put(islands={"convoy": far, "flagship": far}), ("islands", "늘린 섬과 줄인 섬")),
+                (put(description="빠른 맵입니다."), ("description", "EUD")),
+                (unit("convoy", foe="Terran Goliath"), ("convoy", "포탑")),
+                (unit("convoy", foe="Fenix (Dragoon)"), ("convoy", "게임이 따로 더해서")),
+                (lambda d: (unit("shield", foe="Norad II (Battlecruiser)", boss="Arcturus Mengsk (Battlecruiser)")(d), isle("shield", range=4, cooldown=20)(d)),
+                 ("shield", "같이 나오는 Arcturus")),                              # 이름은 달라도 무기 번호가 같다
+                (lambda d: (unit("convoy", foe="Jim Raynor (Marine)")(d), isle("convoy", range=7, cooldown=25)(d)), ("convoy", "사람도 Jim Raynor")),
+                (lambda d: d["missions"].append({**copy.deepcopy(pick(d, "spores")), "id": "again"}), ("spores", "again 섬에 미리 서 있는"))):
+            bad = tune.judge(on("lava-islands", edit), STATS)
+            self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
+        for name in NAMES:
+            self.assertEqual(form.check(on(name)) + tune.judge(on(name), STATS), [])
+        d = on("lava-islands", lambda d: (unit("shield", foe="Norad II (Battlecruiser)")(d), isle("shield", range=4, cooldown=20)(d)))
+        self.assertEqual(tune.judge(d, STATS), [])
+        bad = tune.judge(d, STATS, 'Create Unit("Player 1", "Arcturus Mengsk (Battlecruiser)", 1, "room")')
+        self.assertTrue([b for b in bad if "얹은 Arcturus" in b], bad)
+
+    def test_form_of_the_option(self):
+        for edit, words in ((lambda d: d["options"].update(eud_speed={}), ("options.eud_speed", "모르는 칸")),
+                            (lambda d: d["options"]["eud_islands"].pop("description"), ("eud_islands.description", "빠졌습니다")),
+                            (lambda d: d["options"]["eud_islands"]["islands"]["convoy"].pop("tip"), ("islands.convoy.tip", "빠졌습니다")),
+                            (lambda d: d["options"]["eud_islands"]["islands"]["convoy"].update(speed=3), ("islands.convoy.speed", "모르는 칸")),
+                            (lambda d: d["options"]["eud_islands"]["islands"].update(convoy=6), ("islands.convoy", "표로 적으세요"))):
+            bad = form.check(on("lava-islands", edit))
+            self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
+
+    def test_tips_replace_the_old_ones(self):
+        d = on("lava-islands")
+        text = self.logic(d)
+        self.assertIn("맞쏘지 말고 마인을", text)
+        self.assertNotIn(rules.esc(recipe.Say(LAVA)("stage", mission=pick(LAVA, "convoy"), number=7)), text)
+        self.assertIn(rules.esc(recipe.Say(LAVA)("stage", mission=LAVA["missions"][0], number=1)), text)
+        self.assertIn("평소보다 멀리 쏘거나", text)
+        self.assertNotRegex(text, r"\{[a-z_]+(\|[^}]*)?\}")
+
+    def test_simulated_fight_uses_the_new_values(self):
+        """모의의 적이 새 사거리와 간격으로 싸우고, 지나치게 세면 난이도 검사가 막는다."""
+        d = on("lava-islands")
+        w = balance.World(d, STATS, pick(d, "convoy"), 1, "보통", [0], balance.random.Random(1))
+        self.assertEqual(w.body("foe", 5, 5).gun["ground"][2:4], (6, 22.5))
+        self.assertEqual(w.body("hero", 5, 5).gun["ground"][2], 5)
+
+        def only(d):
+            d["options"]["eud_islands"]["islands"]["shield"].update(range=6, cooldown=40)
+            d["missions"] = [pick(d, "shield")]
+        bad = balance.judge(on("lava-islands", only), balance.measure(on("lava-islands", only), STATS, 6, (("보통", "혼자"),)))
+        self.assertTrue([b for b in bad if "missions[shield]" in b and "너무 어렵습니다" in b], bad)
+
+
 class Maps(unittest.TestCase):
     """실제 맵을 만든다."""
 
@@ -385,6 +541,32 @@ class Maps(unittest.TestCase):
             other = changed(ICE, lambda d: d["stats"].setdefault(hero, {}).update(hp=77))
             bad = recipe.reread(cli, other, STATS, recipe.locations(ICE), recipe.fixed_units(ICE))
             self.assertTrue([b for b in bad if hero in b and "77" in b], bad)
+
+    def test_eud_islands_map(self):
+        """켠 맵에 EUD 가 적기로 한 만큼만 들어가고, 맵 설명에서 알린다. 끈 맵에는 한 줄도 없다."""
+        d = on("ice-islands")
+        with tempfile.TemporaryDirectory() as tmp:
+            path, off = os.path.join(tmp, "on.scx"), os.path.join(tmp, "off.scx")
+            recipe.build(path, d, STATS)
+            recipe.build(off, ICE, STATS)
+            self.assertIn(f"EUD {sum(map(len, tune.memory(d, STATS)))}군데", self.show(path, "eud", "list"))
+            self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", self.show(off, "eud", "list"))
+            checked = self.show(path, "eud", "check")
+            for line in ("안 되는 자리 : 0", "쓰기가 막힌 자리          : 0", "경계가 아닌 자리: 0", "모르는 자리     : 0"):
+                self.assertIn(line, checked)
+            self.assertIn("EUD", self.show(path, "map", "info") + subprocess.run([scmap.find_cli(), "info", path], capture_output=True, text=True).stdout)
+            other = on("ice-islands", lambda d: d["options"]["eud_islands"]["islands"]["convoy"].update(cooldown=50))
+            cli = scmap.Cli(path)
+            self.assertEqual(recipe.reread(cli, d, STATS, recipe.locations(d), recipe.fixed_units(d)), [])
+            self.assertTrue([b for b in recipe.reread(cli, other, STATS, recipe.locations(d), recipe.fixed_units(d)) if b.startswith("options")])
+
+    def test_options_file(self):
+        """조각 파일을 얹는다. 두 번 적거나 다른 칸이 섞이면 거절한다."""
+        piece = os.path.join(EX, "options", "eud-islands-ice.json")
+        r = run("--design", os.path.join(EX, "ice-islands.json"), "--options", os.path.join(EX, "extra-stash.json"))
+        self.assertEqual((r.returncode, "options 만" in r.stderr), (1, True))
+        r = run("--design", os.path.join(EX, "lava-islands.json"), "--options", piece, "--games", "1")
+        self.assertEqual((r.returncode, "islands.ravine: 없는 섬" in r.stderr), (1, True), r.stderr)
 
     def test_all_text_comes_from_the_design(self):
         mark = "@@"

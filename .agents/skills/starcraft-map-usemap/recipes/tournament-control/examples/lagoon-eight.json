@@ -8,7 +8,7 @@
   "seats": 8,
   "map": {"size": [128, 128], "tileset": 7},
   "terrain": {
-    "base": "Water", "path": "Dirt", "pad": "Dirt",
+    "base": "Water", "path": "Dirt", "pad": "Dirt", "pad_size": [4, 2],
     "order": ["Dirt", "Crushed Rock", "Flagstones"],
     "shapes": [
       {"type": "Dirt", "outline": "oval", "box": [50, 4, 78, 24]},
@@ -16,11 +16,11 @@
       {"type": "Basilica", "outline": "oval", "box": [60, 10, 68, 17]},
       {"type": "Dirt", "outline": "oval", "box": [50, 104, 78, 124]},
       {"type": "Crushed Rock", "outline": "oval", "box": [55, 108, 73, 120]},
-      {"type": "Dirt", "outline": "round", "box": [52, 30, 76, 39]},
-      {"type": "Dirt", "outline": "round", "box": [52, 89, 76, 98]}
+      {"type": "Dirt", "outline": "round", "box": [56, 28, 72, 36]},
+      {"type": "Dirt", "outline": "round", "box": [56, 92, 72, 100]}
     ]
   },
-  "decor": [[50, 4, 78, 24], [50, 104, 78, 124], [52, 30, 76, 39], [52, 89, 76, 98]],
+  "decor": [[50, 4, 78, 24], [50, 104, 78, 124], [56, 28, 72, 36], [56, 92, 72, 100]],
   "arenas": [
     {"box": [3, 15, 39, 42], "left": [11, 28.5], "right": [31, 28.5],
      "look": {"shape": "round", "floor": "Dirt", "marks": [
@@ -36,10 +36,10 @@
     {"box": [89, 86, 125, 113], "left": [97, 99.5], "right": [117, 99.5],
      "look": {"shape": "round", "floor": "Dirt", "marks": [
        {"type": "Flagstones", "at": [0, 0], "size": [8, 6]}, {"type": "Basilica", "at": [0, 0], "size": [3, 2]}]}},
-    {"box": [3, 51, 39, 77], "left": [11, 64], "right": [31, 64],
+    {"box": [3, 52, 39, 76], "left": [11, 64], "right": [31, 64],
      "look": {"shape": "hourglass", "floor": "Dirt", "marks": [
        {"type": "Flagstones", "at": [0, 0], "size": [4, 3]}, {"type": "Crushed Rock", "at": [8, 0], "size": [3, 5]}]}},
-    {"box": [89, 51, 125, 77], "left": [97, 64], "right": [117, 64],
+    {"box": [89, 52, 125, 76], "left": [97, 64], "right": [117, 64],
      "look": {"shape": "hourglass", "floor": "Dirt", "marks": [
        {"type": "Crushed Rock", "at": [0, 0], "size": [4, 3]}, {"type": "Flagstones", "at": [7, 0], "size": [1, 4]}]}},
     {"box": [49, 45, 79, 83], "left": [64, 53], "right": [64, 75],
@@ -56,8 +56,8 @@
   "board": [
     {"left": [20, 4], "right": [20, 10]}, {"left": [20, 118], "right": [20, 124]},
     {"left": [108, 4], "right": [108, 10]}, {"left": [108, 118], "right": [108, 124]},
-    {"left": [20, 46], "right": [20, 82]}, {"left": [108, 46], "right": [108, 82]},
-    {"left": [44, 64], "right": [84, 64]}
+    {"left": [22, 47], "right": [22, 81]}, {"left": [106, 47], "right": [106, 81]},
+    {"left": [46, 39], "right": [82, 39]}
   ],
   "markers": {"wait": "Terran Civilian", "fight": "Gui Montag (Firebat)", "won": "Torrasque (Ultralisk)", "lost": "Fenix (Zealot)"},
   "cards": [

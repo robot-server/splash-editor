@@ -5,12 +5,16 @@
   smart  오는 적에 맞는 우리를 고르고, 마법은 맞는 때와 자리를 기다려 쓴다
   spam   아무 우리나 고르고, 마법은 뽑는 대로 바로 쓴다
   none   아무 우리나 고르고, 마법을 쓰지 않는다
+느리게 하는 마법(options.eud_slow)을 켰을 때만 쓰는 방식
+  skip   smart 와 같지만 그 마법은 나오는 대로 써서 버리고, 효과도 없다고 친다
+  only   아무 우리나 고르고, 뽑는 마법이 늘 그 마법이라고 치고 풀릴 때마다 다시 쓴다
 """
 import math
 import random
 import re
 
 import scmap
+from design import COOLDOWN
 from triggers import ME, Triggers
 
 DT = .25
@@ -104,6 +108,9 @@ class Game:
         self.cast, self.effect, self.pens, self.log, self.idle, self.longest = {}, {}, {}, [], 0.0, 0.0
         self.post, self.seen = ground.posts[0], (-1, {})
         self.called = {s["summon"]["unit"]: s["id"] for s in design.spells if "summon" in s}
+        self.guns, self.pace = design.slow_guns(), {}      # pace 는 느려진 유닛 → 원래 빠르기에 견준 비율
+        self.memory = {gun: now for gun, (now, _late) in self.guns.items()}
+        self.users = {gun: [n for i, n in names.items() if design.ground_gun(n) == gun] for gun in self.guns}
         self.spells, self.kinds = {s["id"]: s for s in design.spells}, {r["unit"]: r["class"] for r in design.foes.values()}
 
     def group(self, me, rows):
@@ -255,6 +262,15 @@ class Game:
                     u.hp = u.max_hp * a[2] / 100
                 else:
                     u.shield = u.max_shield * a[2] / 100
+        elif name == "Set Memory Masked":            # 마스크가 가리키는 무기 한 칸만 바뀐다
+            shift = next(s for s in (0, 8, 16, 24) if int(a[3], 16) == 0xFF << s)
+            gun, frames = (a[0] - COOLDOWN) * 4 + shift // 8, a[2] >> shift
+            if self.memory[gun] != frames and self.style != "skip":
+                self.memory[gun], share = frames, self.guns[gun][0] / frames
+                for kind in self.users[gun]:
+                    self.pace[kind] = share
+                    if share == 1:
+                        del self.pace[kind]
         elif name in ("Victory", "Defeat"):
             self.result[me] = name
         elif name == "Display Text Message":
@@ -286,6 +302,11 @@ class Game:
     def hit(self, a, t):
         s, d = a.spec, t.spec
         harm = max(.5, s["shot"] - d["armor"]) * FACTOR.get(s["type"], {}).get(d["size"], 1) * s["rate"] * DT
+        if a.kind in self.pace:          # 같은 무기를 쓰면 주인이 누구든 느려진다. 덜 맞은 양이 효과다
+            if a.owner == 8:
+                slow = self.d.slow["id"]
+                self.effect[slow] = self.effect.get(slow, 0) + harm * (1 - self.pace[a.kind]) / 40
+            harm *= self.pace[a.kind]
         t.shield -= harm
         for u in (a, t):                 # 소환한 유닛은 때린 양과 대신 맞은 양이 효과다
             if u.kind in self.called and u.owner < 7:
@@ -406,7 +427,7 @@ class Game:
 
     def choose_pen(self, me, room):
         pens = [(k, pen) for r, k, pen in self.d.pens if r == room]
-        if self.style != "smart":
+        if self.style not in ("smart", "skip"):
             return self.rng.choice(pens)[0]
         row = self.d.rounds[self.value(8, "round") - 1]
         return max(pens, key=lambda p: sum(self.fit(self.d.squads[s], row) for s in p[1]["squads"]) / len(p[1]["squads"]))[0]
@@ -439,6 +460,9 @@ class Game:
                         got[cls[u.kind]] += 1
                 gain = sum(PRICE[c] * min(got[c], n * (spell.get("last", 1) if key == "tick_kill" else 1)) for c, n in spell[key].items())
                 best = max(best, gain / min(most, 9))
+        if spell.get("slow") and self.style != "skip" and not self.pace:      # 이미 느리면 겹쳐 써도 늘지 않는다
+            save = sum(u.spec["shot"] * u.spec["rate"] * max(0, spell["last"] - stop[u]) for u in foes) * (1 - 1 / spell["slow"])
+            best = max(best, save / 260)
         if spell.get("hold") or spell.get("send"):
             best = max(best, cover(PRICE, foes) / 11)
         if spell.get("summon"):
@@ -477,18 +501,25 @@ class Game:
         if self.value(me, "drawing"):
             return self.walk_rooms(me, mage)
         self.goal[me] = None
+        if self.style == "only":
+            slow = self.d.spells.index(self.d.slow) + 1
+            for hand in ("now", "next"):
+                if self.value(me, hand):
+                    self.deaths[me, self.trig.slots[hand]] = slow
         now, later, foes = self.value(me, "now"), self.value(me, "next"), self.units[8]
         self.held[me] = self.held[me] + DT if now and later and foes else 0
         if self.value(me, "wait") or any(self.value(me, b) for b in ("buy", "cast", "swap")) or self.style == "none" or not mage:
             return
+        if self.style == "skip" and now and self.d.spells[now - 1] is self.d.slow:
+            return self.use(me, now)
         price = self.d.rules["price"]
         if not (now and later) and self.ore[me] >= price:
             self.ore[me] -= price
             return self.press(me, "buy")
         back, spots = self.spots(me, mage)
-        if self.style == "spam":
+        if self.style in ("spam", "only"):
             self.step_to(mage, *back)
-            if now and foes and self.time > 1:
+            if now and foes and self.time > 1 and not (self.style == "only" and self.pace):
                 self.use(me, now)
             return
         if not foes or not now:
@@ -535,7 +566,7 @@ class Game:
         self.press(me, "cast")
 
     def press(self, me, name):
-        self.queue[me] = (name, self.time + self.d.rules["press_time"] + (.3 if self.style == "smart" else 0))
+        self.queue[me] = (name, self.time + self.d.rules["press_time"] + (.3 if self.style in ("smart", "skip") else 0))
 
     def step(self):
         for seat, when in self.leave.items():

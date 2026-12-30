@@ -5,7 +5,7 @@
 
 사람마다 무리 하나가 먹이를 골라 다니며 먹고, 번식하고, 진화한다. 길이는 지형 파일에서 잰다.
 유닛끼리 길을 막는 것, 물러나며 때리는 조작, 유닛이 멈칫하는 것은 없다. 무기 자료는 설치본에서 읽고,
-이동 속도만 알려진 값(SPEED)을 쓴다.
+이동 속도만 알려진 값(SPEED)을 쓴다. 사거리는 선택 항목 eud_forms 를 켰을 때만 센다.
 """
 from __future__ import annotations
 
@@ -65,10 +65,10 @@ class Kind:
         self.damage, self.bonus = spec.get("damage", 0), spec.get("bonus", 0)
         self.food, self.size = spec.get("food", 0), row["size"]
         self.cool = max(1, gun["ground_cooldown"]) / FPS
-        self.range, self.type = gun["ground_range"] / 32, gun["ground_dmg_type"]
+        self.range, self.type = spec.get("range", gun["ground_range"] / 32), gun["ground_dmg_type"]
         self.hits = max(1, gun["ground_dmg_factor"] * gun["ground_hits"]) if self.damage else 1
         self.many = 2 if gun["splash_outer"] > 20 else 1
-        self.speed = SPEED.get(row["name"], 4.0) * FPS / 32
+        self.speed = spec.get("speed", SPEED.get(row["name"], 4.0) * FPS / 32)
 
     def dps(self, foe, attack=0, guard=0):
         if not self.damage:
@@ -77,9 +77,19 @@ class Kind:
         return self.hits * max(.5, (self.damage + attack * self.bonus - foe.armor - guard) * mult) / self.cool
 
 
-def clash(mine, foes, attack, guard, seconds=90):
-    """두 무리가 끝까지 싸운다. [종류, 체력] 목록을 고치고 걸린 시간을 돌려준다. 먼저 때리는 쪽은 사거리로 정한다."""
+def clash(mine, foes, attack, guard, seconds=90, reach=False):
+    """두 무리가 끝까지 싸운다. [종류, 체력] 목록을 고치고 걸린 시간을 돌려준다.
+
+    reach 면 멀리 쏘는 쪽이 상대가 걸어오는 동안 먼저 때린다. 선택 항목 eud_forms 를 켰을 때만 센다."""
     t, step = 0.0, .5
+    if reach and mine and foes:
+        first = []
+        for side, other, a, g in ((mine, foes, attack, 0), (foes, mine, 0, guard)):
+            far, pace = max(k.range for k, _ in other), max(k.speed for k, _ in other)
+            first.append((other[0], sum(k.dps(other[0][0], a, g) * max(0, k.range - far) / pace for k, _ in side)))
+        for target, hurt in first:
+            target[1] -= hurt
+        mine[:], foes[:] = [u for u in mine if u[1] > 0], [u for u in foes if u[1] > 0]
     while mine and foes and t < seconds:
         for side, other, a, g in ((mine, foes, attack, 0), (foes, mine, 0, guard)):
             target = max(mine, key=lambda u: u[1]) if other is mine else other[0]    # 다친 것은 뒤로 뺀다
@@ -131,7 +141,7 @@ class Game:
         self.food_left = float(design["plankton"]["count"][self.n - 1])
         self.boss_hp = self.boss.hp * design["boss"]["percent"][self.n - 1] / 100
         self.guard_left = [[g, g.hp] for g in self.guards]
-        self.stage, self.over = 0, None
+        self.stage, self.over, self.reach = 0, None, bool(design.get("options", {}).get("eud_forms"))
         homes, self.fixed = recipe.births(design), bool(lines)
         self.men = []
         for i, name in enumerate(plans):
@@ -301,7 +311,7 @@ class Game:
         else:
             many = min(w["n"], 1 + (self.rng.random() < .35))
             foes = [[kind, kind.hp] for _ in range(many)]
-            spent += clash(m["pack"], foes, a, g)
+            spent += clash(m["pack"], foes, a, g, reach=self.reach)
             down = many - len(foes)
             w["n"] -= down
             if not down:
@@ -324,8 +334,9 @@ class Game:
                 continue
             if self.rng.random() < 1 - math.exp(-MEET * w["n"] * seconds) and self.rng.random() > m["plan"]["care"]:
                 foes = [[w["kind"], w["kind"].hp]]
-                # 도망치므로 다 죽지는 않을 때가 많다
-                clash(m["pack"], foes, a, g, 3 if self.rng.random() < .6 else 60)
+                # 도망치므로 다 죽지는 않을 때가 많다. 속도를 정했으면 상대가 빠를수록 오래 쫓긴다
+                chased = 3 * min(2, max(.5, w["kind"].speed / min(k.speed for k, _ in m["pack"]))) if self.reach and m["pack"] else 3
+                clash(m["pack"], foes, a, g, chased if self.rng.random() < .6 else 60, self.reach)
                 if not foes:
                     w["n"] -= 1
         return 2
@@ -338,7 +349,7 @@ class Game:
         while self.guard_left and any(m["pack"] for m in team):
             for m in team:
                 if self.guard_left and m["pack"]:
-                    spent += clash(m["pack"], self.guard_left, *self.level(m)) / len(team)
+                    spent += clash(m["pack"], self.guard_left, *self.level(m), reach=self.reach) / len(team)
         while self.boss_hp > 0 and any(m["pack"] for m in team):
             ours = sum(k.dps(self.boss, self.level(m)[0]) for m in team for k, _ in m["pack"])
             if ours <= 0:

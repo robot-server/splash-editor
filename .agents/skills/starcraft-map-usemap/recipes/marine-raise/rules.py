@@ -15,6 +15,7 @@ TEXTS = ("title", "description", "objectives", "briefing", "forces", "board", "s
          "locked", "elite_made", "defeat", "victory")
 NAMES = ("exchange_pad", "elite_pad", "heal_pad")
 DEAR, STURDY = 10, 30                    # 한 기 값이 첫 업글의 몇 배, 첫 적에게 몇 대
+PRICE_GAP = (.75, 1.5)                    # 둘째 병종의 값은 키우는 유닛 값의 이 안에서
 FLOOR = (.18, .65)                        # 걷는 땅의 비율
 
 
@@ -117,10 +118,33 @@ def structure(plan):
     for key in nests[0]["stream"]["foes"]:
         blows = d["hero"]["hp"] / max(.5, d["foes"][key]["hit"] - d["hero"].get("armor", 0) - recipe.START_LEVEL)
         need(blows >= STURDY, f"키우는 유닛이 너무 약합니다. 처음 나오는 {key} 에게 {blows:.0f}대 만에 죽습니다({STURDY}대는 버텨야 합니다). hero.hp 를 올리거나 foes.{key}.hit 을 낮추세요.")
+    if plan.second:
+        second(plan)
     need(1 <= d["hero"]["start"] <= 6, "시작 부대는 1~6기입니다. 약한 몇 기로 시작하는 놀이입니다.")
     for name, value in (("hero", plan.hero), *plan.foes.items()):
         need(0 < value["hp"] < 8_000_000 and value.get("raw", 1) < 65535, f"{name} 의 값이 게임에 들어가지 않습니다.")
     words(plan)
+
+
+def second(plan):
+    """둘째 병종도 한 기 한 기가 아까워야 한다. 키우는 유닛과 같은 자로 잰다."""
+    d, s, where = plan.d, plan.d["options"]["second"], "options.second"
+    for key in ("price", "hp", "hit", "bonus", "seconds"):
+        need(s[key] > 0, f"{where}.{key} 는 0보다 커야 합니다. 지금 {s[key]}")
+    for key in ("price", "hp", "hit"):
+        need(s["elite"][key] > 0, f"{where}.elite.{key} 는 0보다 커야 합니다. 지금 {s['elite'][key]}")
+    need(0 <= s.get("armor", 0) <= 255 and 0 <= s["elite"].get("armor", 0) <= 255, f"{where} 의 armor 는 0~255 입니다.")
+    first = d["upgrade"]["first"]
+    need(s["price"] >= DEAR * first, f"둘째 병종이 너무 쌉니다({where}.price {s['price']}, 첫 업글 {first}). 한 기 값이 첫 업글의 {DEAR}배는 넘어야 합니다.")
+    for key in plan.nests[0]["stream"]["foes"]:
+        blows = s["hp"] / max(.5, d["foes"][key]["hit"] - s.get("armor", 0) - recipe.START_LEVEL)
+        need(blows >= STURDY, f"둘째 병종이 너무 약합니다. 처음 나오는 {key} 에게 {blows:.0f}대 만에 죽습니다({STURDY}대는 버텨야 합니다). {where}.hp 를 올리세요.")
+    low, high = (d["hero"]["price"] * k for k in PRICE_GAP)
+    need(low <= s["price"] <= high, f"{where}.price {s['price']} 이 키우는 유닛 값({d['hero']['price']})과 너무 다릅니다({low:.0f}~{high:.0f}). 한쪽이 싸면 인구를 채울 때 고민할 것이 없습니다.")
+    need(s["bonus"] <= s["hit"] / 4, f"{where}.bonus 는 hit 의 1/4 아래여야 합니다. 시작할 때 이미 3단계라 원래 피해가 남지 않습니다.")
+    need(s["elite"]["price"] > s["price"], f"{where}.elite.price 가 한 기 값({s['price']})보다 싸면 아무도 새로 뽑지 않습니다.")
+    need(max(plan.second["price"], plan.hero["price"]) < 65536 and plan.second["hp"] * s["elite"]["hp"] < 8_000_000, f"{where} 의 값이 게임에 들어가지 않습니다.")
+    need(0 < s["texts"]["tip"]["seconds"] < 3600, f"{where}.texts.tip.seconds 는 1~3600 초입니다.")
 
 
 def one_body(plan):
@@ -132,7 +156,7 @@ def one_body(plan):
         need(first[1:] == (hp, armor), f"{first[0]} 과 {where} 이 같은 {unit} 인데 값이 다릅니다(hp {first[1]}·armor {first[2]} / hp {hp}·armor {armor}). "
              f"체력과 방어는 유닛 종류마다 하나뿐이라 한쪽 값만 맵에 들어갑니다. {where} 의 unit 을 다른 것으로 바꾸거나 값을 같게 하세요.")
         need(not plan.stats[str(plan.number(unit))]["invincible"], f"{where} 의 {unit} 은 원래 무적이라 부술 수 없습니다. unit 을 바꾸세요.")
-    ours = {plan.name(plan.hero[k]) for k in ("id", "elite", "healer")} | {plan.hero["producer"], plan.hero["forge"], *plan.hero["kit"]}
+    ours = {plan.name(u[k]) for u in plan.squads for k in ("id", "elite", "healer")} | {plan.hero["producer"], plan.hero["forge"], *plan.hero["kit"]}
     both = sorted(ours & set(body))
     need(not both, f"{', '.join(both)} 은 사람 쪽 유닛·건물이라 {', '.join(body[u][0] for u in both)} 에 쓸 수 없습니다. unit 을 바꾸세요.")
     for k, f in plan.foes.items():
@@ -155,6 +179,12 @@ def words(plan):
     for key in NAMES:
         need(not any(word in names[key] for word in heroes), f"names.{key} 에 유닛 이름이 들어 있습니다. 유닛을 바꾸면 틀리니 하는 일로 적으세요: {names[key]}")
     flat = [v for v in t.values() if isinstance(v, str)] + t["briefing"] + [tip["text"] for tip in t["tips"]]
+    if plan.second:
+        more = plan.second_texts()
+        labels |= {r["label"] for r in plan.roster["seconds"]}
+        flat += [more["guide"], more["tip"]["text"], more["made"], more["both"], d["options"]["second"].get("role", "")]
+        for word, text in (("second", more["guide"]), ("second_elite", more["guide"]), ("elite_pad", more["guide"]), ("second", more["tip"]["text"])):
+            need("${" + word in text, f"options.second.texts 의 글에 ${{{word}}} 이야기가 없습니다. guide 는 무엇을 어떻게 뽑고 영웅으로 바꾸는지, tip 은 언제 쓰는지 적으세요: {text[:30]}")
     for text in flat:
         need(not re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로", text), f"조사는 ${{hero를}} 처럼 붙여 적으세요: {text[:30]}")
         need(not re.search(r"\$\{\w+\}(을|를|이|가|은|는|으로|로)(?=[ ,.!?]|$)", text), f"조사는 ${{hero를}} 처럼 괄호 안에 적어야 받침에 맞게 바뀝니다: {text[:30]}")

@@ -121,6 +121,15 @@ FORMAT = {
     "backstage.messengers": ("자리들", YES, 1, 6, "고른 뒤 심부름꾼이 서는 자리. 사람마다 하나"),
     "backstage.revives": ("자리들", YES, 1, 6, "부활 발판. 사람마다 하나"),
     "theme": ("묶음", YES, None, None, "화면에 나오는 글 전부. 아래 '글 칸' 표"),
+    "options": ("묶음", NO, None, None, "선택 항목. 안 적으면 모두 꺼진다. 아래 '선택 항목'"),
+    "options.eud_forms": ("묶음", NO, None, None, "모습마다 이동 속도와 사거리. EUD 를 쓰므로 사용자가 원할 때만 적는다"),
+    "options.eud_forms.description": ("글", YES, None, None, "맵 설명 끝에 붙는다. EUD 를 쓴다고 적는다"),
+    "options.eud_forms.how": ("글", YES, None, None, "태어나고 46초 뒤. 동물마다 빠르기와 사거리가 다르다는 것"),
+    "options.eud_forms.forms": ("목록", YES, None, None, "바꿀 모습. 적은 것만 바뀐다. 3개, 갈래 2개는 넘게"),
+    "options.eud_forms.forms[].id": ("글", YES, None, None, "갈래에 있는 동물의 id"),
+    "options.eud_forms.forms[].speed": ("수", NO, 2, 6.5, "이동 속도 (1초에 타일). 원래 속도는 유닛 표의 '이동'"),
+    "options.eud_forms.forms[].range": ("수", NO, 2, 11, "게임에서 닿는 사거리 (타일). 붙어 때리는 유닛은 못 적는다"),
+    "options.eud_forms.forms[].say": ("글", YES, None, None, "그 모습이 됐다는 글 밑에 붙는 한마디. 무엇이 좋고 나쁜지"),
 }
 
 

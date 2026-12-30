@@ -24,6 +24,7 @@ import engine  # noqa: E402
 import fight  # noqa: E402
 import layout  # noqa: E402
 import quality  # noqa: E402
+import spawn_spots  # noqa: E402
 
 GUIDE = """설계가 필요합니다. 이 레시피는 정해진 맵을 만들지 않습니다.
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파일 하나에 적으세요.
@@ -261,6 +262,7 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
         wrong = quality.readback(cli, design, units, tables, script.out, names)
         if wrong:
             raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong))
+        spawn_spots.nudge(tmp)                   # 벽 그림이 만들 때마다 달라 유닛 나오는 자리가 걸릴 수 있다
         os.replace(tmp, out)
     finally:
         if os.path.exists(tmp):

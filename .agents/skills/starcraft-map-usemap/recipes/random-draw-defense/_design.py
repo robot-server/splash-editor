@@ -32,6 +32,7 @@ V_GAP = "Terran Machine Shop"         # 사람: 다음 적까지 남은 바퀴
 V_OUT = "Terran Control Tower"        # 사람: 탈락했는가
 V_SELL = "Terran Bunker"              # 사람: 팔기 버튼을 눌렀는가
 V_MIX = "Terran Missile Turret"       # 사람: 조합 방에 유닛이 머문 바퀴
+V_QUEUE_2 = "Terran Barracks"         # 강화 건물로 Armory 를 놓은 맵에서 V_QUEUE 대신 쓴다
 VARIABLES = {V_ROUND, V_MODE, V_ALIVE, V_NEW, V_BOSS, V_OVER, V_QUEUE, V_GAP, V_OUT, V_SELL, V_MIX}
 
 # 버튼으로 쓰는 생산 건물 → 뽑는 유닛 → 있어야 하는 건물. 유닛이 나오는 순간 트리거가 없애고 일을 한다.
@@ -83,7 +84,7 @@ NEEDED = {
 
 class Design:
     def __init__(self, data, folder, stats):
-        self.data, self.folder = data, folder
+        self.data, self.folder, self.options = data, folder, data.get("options", {})
         for k in NEEDED:
             setattr(self, k, data[k])
         self.defenders, self.materials = self.roles["defenders"], self.roles["materials"]
@@ -111,6 +112,7 @@ class Design:
         out = {"arena": [0, 0, *z["size"]], **{k: z["boxes"][k] for k in ZONE_BOXES}}
         out.update({f"need{i}": b for i, b in enumerate(z["boxes"].get("needs", []))})
         out.update({f"c{i}": [x - r, y - r, x + r, y + r] for i, (x, y) in enumerate(z["path"])})
+        out.update({f"up {unit}": h["box"] for unit, h in _options.houses(self).items()})
         return out
 
     def common_boxes(self):
@@ -137,7 +139,7 @@ class Design:
         mean = sum(DAMAGE_FACTOR.get(kind, {}).get(s, 1.0) for s in (1, 2, 3)) / 3
         damage = max(1, round(d["power"] * cooldown * 42 / 1000 / hits / mean))
         return {"name": d["unit"], "damage": damage, "weapon": w["ground_weapon"],
-                "range": w["ground_range"], "cooldown": cooldown, "hits": hits, "type": kind}
+                "range": w["ground_range"], "cooldown": cooldown, "hits": hits, "type": kind, "line": w["ground_dmg_upgrade"]}
 
     def dps(self, role, size):
         """방어력 0 인 적에게 주는 초당 피해."""
@@ -172,6 +174,11 @@ class Design:
     @property
     def commander(self):
         return self.roles["commander"]["unit"]
+
+    @property
+    def v_queue(self):
+        """아직 안 나온 적을 세는 죽음 수. 놓인 건물의 죽음 수와 섞이지 않게 비켜 준다."""
+        return V_QUEUE_2 if V_QUEUE in _options.houses(self) else V_QUEUE
 
     def button(self, k):
         return self.roles["buttons"][k]["unit"]
@@ -225,6 +232,12 @@ class Design:
         """피해 형태가 kind(1 폭발형, 2 진동형)인 방어 유닛 이름."""
         return self.join(r for r in self.defenders if self.weapon(r)["type"] == kind)
 
+    def reward(self, give):
+        """보상을 적은 글."""
+        t = self.text
+        return t["reward_join"].join(t["reward_ore"].format(ore=n) if g == "ore" else t["reward_unit"].format(name=self.name(g), n=n)
+                                     for g, n in give.items())
+
     def fill(self, s, **kw):
         base = {"draw_cost": self.draw["cost"], "limit": self.rules["lane_limit"], "rounds": len(self.rounds),
                 "gift": self.rules["gift_ore"], "players": self.players}
@@ -249,6 +262,7 @@ def add_options(ap):
     ap.add_argument("--unit", action="append", default=[], metavar="역할=유닛",
                     help='역할의 유닛만 바꾼다. 여러 번 쓸 수 있다 (예: a1="Zerg Hydralisk")')
     ap.add_argument("--text", metavar="글.json", help="설계의 text 를 이 파일로 바꾼다")
+    ap.add_argument("--options", metavar="조각.json", help="설계의 options 를 이 파일의 것으로 바꾼다 (NOTES.md 의 '선택 항목')")
 
 
 def _once(path, rows):
@@ -296,6 +310,11 @@ def load(args) -> Design:
     data = read_json(args.design)
     if args.text:
         data["text"] = read_json(args.text)
+    if args.options:
+        piece = read_json(args.options)
+        if set(piece) != {"options"}:
+            raise CliError(f"{args.options}: 맨 위에는 options 칸 하나만 적습니다")
+        data["options"] = piece["options"]
     return make(data, os.path.dirname(os.path.abspath(args.design)), args.unit)
 
 
@@ -303,6 +322,7 @@ def make(data, folder, swaps=()) -> Design:
     missing = [f"{k} ({v})" for k, v in NEEDED.items() if k not in data]
     if missing:
         raise CliError("설계에 빠진 것: " + ", ".join(missing))
+    _options.shape(data.get("options", {}))
     try:
         d = Design(data, folder, unit_stats())
         for item in swaps:
@@ -358,7 +378,8 @@ def check(d: Design):
     for title, where, part in (("유닛", "roles, rounds[].unit, bosses[].unit", check_units),
                                ("배치", "map, zones, zone, common, pads", check_plan),
                                ("규칙과 수치", "draw, merges, rules, modes, rounds, bosses", check_rules),
-                               ("글", "text", check_text)):
+                               ("글", "text", check_text),
+                               ("선택 항목", "options", _options.check)):
         try:
             groups.append((title, where, part(d)))
         except (KeyError, IndexError, TypeError) as e:
@@ -684,7 +705,7 @@ def check_text(d):
         u = d.unit_of(role)
         if called.setdefault(u, d.name(role)) != d.name(role):
             bad.append(f"{role}: {u} 의 이름이 '{called[u]}' 와 '{d.name(role)}' 로 갈립니다. names 에서 하나로 맞추세요")
-    for s in strings([t, d.modes]):
+    for s in strings([t, d.modes, d.options]):
         hit = re.search(r"을\(를\)|를\(을\)|이\(가\)|가\(이\)|은\(는\)|는\(은\)|과\(와\)|와\(과\)|\(으\)로", s)
         if hit:
             bad.append(f"글에 '{hit.group()}' 가 그대로 나옵니다: {s!r}")
@@ -700,3 +721,6 @@ def minutes(d):
 
 def path_length(path):
     return sum(math.dist(a, b) for a, b in zip(path, path[1:] + path[:1]))
+
+
+import _options  # noqa: E402  이 파일의 이름을 쓰므로 끝에서 부른다

@@ -3,13 +3,13 @@ import math
 import re
 
 import scmap
-from design import BEACON, CLASSES, RecipeError
+from design import BEACON, CLASSES, COOLDOWN, RecipeError
 
 SHOW, FOE, ME = "Player 7", "Player 8", "Current Player"      # 보여 주는 유닛의 주인, 적, 지금 도는 사람
 CYCLE = 2 / 23.81            # 하이퍼 트리거가 도는 간격(초). 두 프레임에 한 번
 NONE, DRAW, FIGHT, WIPE = 0, 1, 2, 3         # 판의 단계
 # 적(P8)만 쓰는 변수. 죽음 수는 플레이어마다 따로라 사람이 쓰는 변수와 같은 유닛 칸을 나눠 써도 된다
-FOE_ONLY = ("beat", "heads", "waiting", "gap", "round", "left", "phase", "setup", "boss_in", "way", "gate", "nudge", "over")
+FOE_ONLY = ("beat", "heads", "waiting", "gap", "round", "left", "phase", "setup", "boss_in", "way", "gate", "nudge", "over", "slow")
 MINE = "Vulture Spider Mine"
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 특수 유닛만 고른다
 SPARE = [203, 205, 206, 207, 208, 209, 210, 211, 212, 213, 190, 200, 201, 126, 127, 128, 129, 216, 217, 218, 219, 220, 221, 222, 223,
@@ -96,6 +96,8 @@ class Triggers:
         self._news()
         self._others()
         self._rounds()
+        if self.d.slow:
+            self._slow()
         text = scmap.TRIGGER_SEP.join(self.out + scmap.hyper_triggers(SHOW))
         more = re.sub(r"@(\w+)@", self.named, self.d.extra_triggers.strip())
         return text + (scmap.TRIGGER_SEP + more if more else "")
@@ -357,6 +359,32 @@ class Triggers:
                  [self.set_(foe, "over", 2)], keep=False)
         self.add(foe, clear + [self.eq(foe, "round", count)], [self.set_(foe, "over", 1)], keep=False)
         self.add(foe, clear, [self.set_(foe, "phase", WIPE), self.set_(foe, "gap", self.ticks(r["rest"]))] + news(3))
+
+    # --- 선택 항목 eud_slow: 적의 공격 간격을 늘린다 ---
+
+    @staticmethod
+    def cooldown(gun, frames):
+        """weapons.dat 의 공격 간격 한 칸을 바꾼다. 네 바이트에 무기 넷이 들어 있어 마스크로 제 칸만 적는다."""
+        shift = gun % 4 * 8
+        return f"Set Memory Masked({COOLDOWN + gun // 4}, Set To, {frames << shift}, 0x{0xFF << shift:X})"
+
+    def _slow(self):
+        """켜고 끄는 순간을 기억하지 않고, 누군가의 마법이 도는지를 바퀴마다 새로 세어 느린 값이나 원래 값을 다시 적는다.
+        겹쳐 써도 더 느려지지 않고, 마법이 끝나거나 쓴 사람이 나가거나 라운드나 판이 끝나면 그 바퀴에 원래 값이 된다."""
+        foe, clock, everyone = FOE, "t_" + self.d.slow["id"], self.players
+        self.add(foe, [], [self.set_(foe, "slow", 0)])
+        for p in everyone:                           # 나간 사람은 시계가 멈추므로 here 도 본다
+            self.add(foe, [self.is_(p, clock, "At least", 2), self.is_(p, "here", "At least", 1)], [self.set_(foe, "slow", 1)])
+        self.add(foe, [self.is_(foe, "over", "At least", 1)], [self.set_(foe, "slow", 0)])
+        guns = sorted(self.d.slow_guns().items())
+        for on in (0, 1):
+            rows = [self.cooldown(gun, frames[on]) for gun, frames in guns]
+            for at in range(0, len(rows), 60):
+                self.add(foe, [self.eq(foe, "slow", on)], rows[at:at + 60])
+        self.add(foe, [self.eq(foe, "phase", DRAW)], [self.set_(p, "slowed", 0) for p in everyone])      # 뽑는 동안에는 풀렸다는 글이 필요 없다
+        for on, key in ((1, "on"), (0, "off")):
+            self.add(self.humans, [self.eq(FOE, "slow", on), self.eq(ME, "slowed", 1 - on)],
+                     [self.set_(ME, "slowed", on), f'Display Text Message(Always Display, "{self.d.slow_says(key)}")'.replace("\n", "\\r\\n")])
 
     def bosses(self, heads):
         return max(1, math.ceil(heads / self.r["boss_heads"]))

@@ -72,6 +72,17 @@ FORM = [
     ("plan.guns.*", False, "num", (.01, 100), "몫"),
     ("plan.upgrade", False, "num", (0, .9), "번 코인 가운데 업그레이드에 쓰는 몫(0~0.9)"),
     ("plan.caster", True, "int", (1, 200), "다른 유닛에 코인을 이만큼 쓸 때마다 스톰 유닛을 하나 산다고 볼 때의 코인. 기본 60"),
+    ("options", True, "dict", None, "선택 항목. 사용자가 원할 때만 적는다. 빼면 예전과 똑같은 맵이 나온다. 쓰는 법은 '선택 항목' 절"),
+    ("options.eud_roles", True, "dict", None, "산 유닛의 공격 간격과 사거리를 바꿔 역할을 가른다. **EUD 를 쓴다**"),
+    ("options.eud_roles.units", False, "dict", None, "바꿀 유닛. units 의 이름표마다 한 줄. 2개 넘게. 안 적은 유닛은 그대로다"),
+    ("options.eud_roles.units.*.cooldown", False, "int", (5, 250), "공격 간격(프레임). 24가 약 1초. 원래보다 짧게는 못 한다"),
+    ("options.eud_roles.units.*.range", False, "int", (2, 9), "사거리(타일). 사거리 업그레이드까지 더한 값"),
+    ("options.eud_roles.units.*.damage", True, "int", (1, 2000), "이 항목을 켰을 때 한 발의 피해. 안 적으면 units 의 값"),
+    ("options.eud_roles.units.*.plus", True, "int", (1, 255), "이 항목을 켰을 때 업그레이드 한 단계마다 느는 피해. 안 적으면 units 의 값"),
+    ("options.eud_roles.stages", True, "dict", None, "이 항목을 켰을 때 적의 체력과 방어력. stages 의 이름표마다 한 줄. 안 적은 적은 그대로다"),
+    ("options.eud_roles.stages.*.hp", True, "int", (1, 65000), "100%일 때 체력"),
+    ("options.eud_roles.stages.*.armor", True, "int", (0, 255), "방어력"),
+    ("options.eud_roles.text", False, "dict", None, "이 항목을 켰을 때 text 대신 쓰는 글. description(EUD 를 쓴다고 적는다)과 objectives(바꾼 유닛을 모두 설명한다)는 꼭 적는다. 다른 글 칸도 적을 수 있다"),
     ("text", False, "any", None, "글. 파일 이름이나 {칸: 글}. 칸은 아래 글 표"),
     ("extra", True, "dict", None, "더할 로케이션과 유닛"),
     ("extra.locations", True, "dict", None, "{이름: [왼쪽, 위, 오른쪽, 아래]} 타일"),
@@ -178,7 +189,8 @@ def check(design, memo=("_",)):
                             wrong.append((f"{here}[{i}]", "{ } 으로 적어야 합니다"))
 
     # units.* 처럼 이름표 아래에 칸이 있는 것은 * 자리의 줄이 표에 없으므로 만들어 둔다
-    ROWS.setdefault("units.*", ("units.*", False, "dict", None, "유닛 한 줄"))
+    for path in ("units.*", "options.eud_roles.units.*", "options.eud_roles.stages.*"):
+        ROWS.setdefault(path, (path, False, "dict", None, "유닛 한 줄"))
     if not isinstance(design, dict):
         return [("맨 위", "{ } 으로 시작해야 합니다")]
     walk("", "", design)

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import math
 
-from design import TICK, CliError, prize, scmap
+import options
+from design import SIEGE, TICK, CliError, prize, scmap
 
 ENEMY, SYSTEM, ME = "Player 7", "Player 8", "Current Player"
 
@@ -19,7 +20,13 @@ V_PAY = "Terran Academy"               # 사람: 줄 시민 수
 V_NEWS = "Terran Missile Turret"       # 사람: 모두에게 알릴 큰 당첨 번호
 V_ALERT = "Terran Comsat Station"      # 사람: 마지막으로 알린 경고 단계
 V_END = "Terran Covert Ops"            # P8·사람: 끝난 까닭
-COUNTERS = (V_ROUND, V_SEATS, V_START, V_QUEUE, V_GAP, V_DRY, V_POOR, V_PAY, V_NEWS, V_ALERT, V_END)
+V_REST = "Terran Starport"             # P8: 체력 깎기를 다시 쓸 때까지 남은 바퀴 (선택 항목 cut)
+V_CUTS = "Terran Starport"             # P7: 체력 깎기를 쓴 횟수
+V_ARMY = "Terran Machine Shop"         # 사람: 가진 당첨 유닛 수 (선택 항목 sell)
+V_STAY = "Terran Control Tower"        # 사람: 되파는 자리에 유닛이 서 있은 바퀴
+V_HASTE = "Terran Physics Lab"         # P8: 모두의 공격 속도 단계 (선택 항목 eud_haste)
+V_LOCK = "Terran Physics Lab"          # P7: 다음 단계를 살 수 있을 때까지 남은 바퀴
+COUNTERS = (V_ROUND, V_SEATS, V_START, V_QUEUE, V_GAP, V_DRY, V_POOR, V_PAY, V_NEWS, V_ALERT, V_END, V_REST, V_ARMY, V_STAY, V_HASTE)
 END_PILE, END_WIN = 1, 2
 GAP_NEW = 9999                         # 방금 내보냈다는 표시. 웨이브와 사람 수에 맞는 간격으로 곧 바뀐다
 # 스타에 원래 있는 소리만 쓴다
@@ -54,7 +61,7 @@ def humans(c):
 
 def triggers(c) -> list[str]:
     """플레이어마다 위에서 아래로 돈다. 사람 → 적(P7) → 시스템(P8) 차례다."""
-    return [*_setup(c), *_waves(c), *_tickets(c), *_income(c), *_pile(c), *_ending(c)]
+    return [*_setup(c), *_waves(c), *_tickets(c), *_income(c), *_pile(c), *_cut(c), *_haste(c), *_sell(c), *_ending(c)]
 
 
 def _show(c, key, **kw):
@@ -78,7 +85,7 @@ def _setup(c):
     yield trig(people, [], [f'Set Mission Objectives("{objectives(c)}")', f'Set Resources("{ME}", Set To, 0, ore and gas)'], once=True)
     for p, who in enumerate(people, 1):
         first = [f'Create Unit("{ME}", "{c.unit(r)}", 1, "{c.drop(p)}")' for r in c.d["start"].get("units", [])]
-        yield trig(who, [], [*first, f'Center View("P{p} home")'], once=True)
+        yield trig(who, [], [*first, *_joined(c, len(first)), f'Center View("P{p} home")'], once=True)
     # 추첨 스위치는 사람마다 자기 차례 맨 앞에서 굴린다. 그래서 서로의 결과에 영향을 주지 않는다
     yield trig(people, [], [*(f'Set Switch("Switch{i}", randomize)' for i in (1, 2, 3)),
                             put(SYSTEM, V_SEATS, "Add", 1), f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)'])
@@ -87,7 +94,8 @@ def _setup(c):
         yield trig(people, [_seated(k)], [put(ME, V_PAY, "Set To", c.d["start"]["citizens"]),
                                           f'Leader Board Control At Location("{c.say("leaderboard", limit=c.d["limit"][k - 1])}", "Men", "Anywhere")',
                                           "Leaderboard Computer Players(enabled)",
-                                          *(f'Display Text Message(Always Display, "{c.text(s, kills=c.d["kills_per_citizen"])}")' for s in c.theme["messages"]["start"])],
+                                          *(f'Display Text Message(Always Display, "{c.text(s, kills=c.d["kills_per_citizen"])}")' for s in c.theme["messages"]["start"]),
+                                          *(f'Display Text Message(Always Display, "{s}")' for s in options.start_lines(c, k))],
                    once=True)
     if "Zerg Hive" in c.yard():                 # 하이브가 라바를 낳는다. 뽑을 것이 없으니 치운다
         yield trig(people, [f'Bring("{ME}", "Zerg Larva", "yard", At least, 1)'],
@@ -135,6 +143,8 @@ def _tickets(c):
                 acts.append(put(ME, V_PAY, "Add", n))
             elif what == "minerals":
                 acts.append(f'Set Resources("{ME}", Add, {n}, ore)')
+            if what == "unit":
+                acts += _joined(c, n)
             if kind in jackpots:
                 acts += [put(who, V_NEWS, "Set To", jackpots.index(kind) + 1) for who in people]
             if what == "unit" and len(c.places["drops"]) > 1:
@@ -180,6 +190,93 @@ def _pile(c):
                    [put(ME, V_ALERT, "Set To", 0)])
 
 
+# --- 선택 항목 ---
+
+def _option(c, name, key, /, **kw):
+    return f'Display Text Message(Always Display, "{options.say(c, name, key, **kw)}")'
+
+
+def _joined(c, n):
+    """되팔기를 켰을 때만 당첨 유닛 수를 센다. Men 으로 세면 시민까지 들어가 마지막 유닛인지 알 수 없다."""
+    return [put(ME, V_ARMY, "Add", n)] if n and "sell" in c.options else []
+
+
+def _cut(c):
+    """시민을 표시 유닛 옆에 세우면 미네랄을 내고 길 위 적의 체력을 모두 percent 로 맞춘다. 횟수와 간격은 다 같이 쓴다."""
+    x = c.options.get("cut")
+    if not x:
+        return
+    people, citizen, rest = humans(c), c.unit("citizen"), x["rest"] * TICK
+    here = f'Bring("{ME}", "{citizen}", "cut", At least, 1)'
+    # 웨이브에 나오는 종류만 깎는다. 따로 얹은 보스는 그대로다
+    hit = [f'Modify Unit Hit Points("{ENEMY}", "{w["unit"]}", {x["percent"]}, 0, "Anywhere")' for w in c.waves]
+    for p, who in enumerate(people, 1):
+        # 돌려보내야 한 번만 돈다. 뒤의 트리거도 같은 바퀴에는 걸리지 않는다
+        back = f'Move Unit("{ME}", "{citizen}", All, "cut", "P{p} home")'
+        yield trig(who, [here, deaths(ENEMY, V_CUTS, "At least", x["uses"])], [back, play("click"), _option(c, "cut", "empty")])
+        yield trig(who, [here, deaths(SYSTEM, V_REST, "At least", 1)], [back, play("click"), _option(c, "cut", "wait")])
+        yield trig(who, [here, _foes("Exactly", 0)], [back, play("click"), _option(c, "cut", "wait")])
+        for k, cost in enumerate(x["cost"], 1):
+            yield trig(who, [here, _seated(k), f'Accumulate("{ME}", At most, {cost - 1}, ore)'], [back, play("click"), _option(c, "cut", "poor", cost=cost)])
+            yield trig(who, [here, _seated(k), f'Accumulate("{ME}", At least, {cost}, ore)'],
+                       [back, f'Set Resources("{ME}", Subtract, {cost}, ore)', *hit, put(SYSTEM, V_REST, "Set To", rest), put(ENEMY, V_CUTS, "Add", 1)])
+    # 시스템이 한 번 줄인 다음 바퀴에 누구나 이 값을 꼭 한 번 본다
+    for i in range(1, x["uses"] + 1):
+        yield trig(people, [deaths(SYSTEM, V_REST, "Exactly", rest - 1), deaths(ENEMY, V_CUTS, "Exactly", i)],
+                   [play("prize"), _option(c, "cut", "done", left=x["uses"] - i)])
+    yield trig(SYSTEM, [deaths(SYSTEM, V_REST, "At least", 1)], [put(SYSTEM, V_REST, "Subtract", 1)])
+
+
+def _haste(c):
+    """시민을 표시 유닛 옆에 세운 사람이 미네랄을 내고, 모두의 공격 간격이 짧아진다. 공격 간격은 EUD 로 바꾼다."""
+    x = c.options.get("eud_haste")
+    if not x:
+        return
+    people, citizen, rest, top = humans(c), c.unit("citizen"), x["rest"] * TICK, len(x["cooldown"])
+    here, free = f'Bring("{ME}", "{citizen}", "eud_haste", At least, 1)', deaths(ENEMY, V_LOCK, "Exactly", 0)
+    for p, who in enumerate(people, 1):
+        back = f'Move Unit("{ME}", "{citizen}", All, "eud_haste", "P{p} home")'
+        yield trig(who, [here, deaths(SYSTEM, V_HASTE, "At least", top)], [back, play("click"), _option(c, "eud_haste", "top")])
+        # 누가 먼저 사면 rest 동안 잠긴다. 둘이 한꺼번에 올려도 먼저 온 사람만 내고 한 단계만 오른다
+        yield trig(who, [here, deaths(ENEMY, V_LOCK, "At least", 1)], [back, play("click"), _option(c, "eud_haste", "wait")])
+        for k in range(1, c.players + 1):
+            for level in range(top):
+                cost, now = options.price(c, k, level), [here, _seated(k), deaths(SYSTEM, V_HASTE, "Exactly", level), free]
+                yield trig(who, [*now, f'Accumulate("{ME}", At most, {cost - 1}, ore)'],
+                           [back, play("click"), _option(c, "eud_haste", "poor", cost=cost)])
+                yield trig(who, [*now, f'Accumulate("{ME}", At least, {cost}, ore)'],
+                           [back, f'Set Resources("{ME}", Subtract, {cost}, ore)', put(SYSTEM, V_HASTE, "Add", 1), put(ENEMY, V_LOCK, "Set To", rest),
+                            _option(c, "eud_haste", "paid", cost=cost)])
+    # 시스템이 한 번 줄인 다음 바퀴에 누구나 이 값을 꼭 한 번 본다
+    for i, percent in enumerate(x["cooldown"], 1):
+        yield trig(people, [deaths(ENEMY, V_LOCK, "Exactly", rest - 1), deaths(SYSTEM, V_HASTE, "Exactly", i)],
+                   [play("prize"), _option(c, "eud_haste", "done", level=i, faster=options.faster(percent))])
+    yield trig(SYSTEM, [deaths(ENEMY, V_LOCK, "At least", 1)], [put(ENEMY, V_LOCK, "Subtract", 1)])
+    # 0단계도 적는다. 어떤 값에서 시작하든 원래 간격으로 맞춘다
+    for level in range(top + 1):
+        yield trig(SYSTEM, [deaths(SYSTEM, V_HASTE, "Exactly", level)],
+                   [f"Set Memory Masked({at}, Set To, {value}, 0x{mask:08X})" for at, value, mask in options.memory(c, level)], once=True)
+
+
+def _sell(c):
+    """표시 유닛 옆에 stay 만큼 서 있던 유닛을 한 기씩, 싼 것부터 판다. 지나가던 유닛은 팔리지 않는다."""
+    x = c.options.get("sell")
+    if not x:
+        return
+    people, full = humans(c), x["stay"] * TICK
+    ready, stop = deaths(ME, V_STAY, "Exactly", full), put(ME, V_STAY, "Set To", full + 1)      # 못 팔면 비울 때까지 다시 묻지 않는다
+    yield trig(people, [f'Bring("{ME}", "Men", "sell", Exactly, 0)', deaths(ME, V_STAY, "At least", 1)], [put(ME, V_STAY, "Set To", 0)])
+    yield trig(people, [f'Bring("{ME}", "Men", "sell", At least, 1)', deaths(ME, V_STAY, "At most", full - 1)], [put(ME, V_STAY, "Add", 1)])
+    yield trig(people, [ready, deaths(ME, V_ARMY, "At most", x["keep"])], [stop, play("click"), _option(c, "sell", "last")])
+    for role, price in options.by_price(c):
+        for unit in filter(None, (c.unit(role), SIEGE.get(c.unit(role)))):
+            yield trig(people, [ready, f'Bring("{ME}", "{unit}", "sell", At least, 1)'],
+                       [f'Remove Unit At Location("{ME}", "{unit}", 1, "sell")', f'Set Resources("{ME}", Add, {price}, ore)', put(ME, V_ARMY, "Subtract", 1),
+                        put(ME, V_STAY, "Set To", full - TICK), play("click"), _option(c, "sell", "done", name=c.name(role), price=price)])
+    if "no" in x["text"]:
+        yield trig(people, [ready], [stop, play("click"), _option(c, "sell", "no")])
+
+
 def _ending(c):
     people, running = humans(c), deaths(SYSTEM, V_END, "Exactly", 0)
 
@@ -196,4 +293,4 @@ def _ending(c):
 
 
 def objectives(c):
-    return "\r\n".join([*(c.text(s) for s in c.theme["objectives"]), *(c.odds(t) for t in c.tickets)])
+    return "\r\n".join([*(c.text(s) for s in c.theme["objectives"]), *options.goal_lines(c), *(c.odds(t) for t in c.tickets)])

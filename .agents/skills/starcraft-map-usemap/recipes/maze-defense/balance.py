@@ -16,7 +16,7 @@ import random
 import tempfile
 import time
 
-from recipe import Design, RecipeError, draw, load, real, unit_table
+from recipe import Design, RecipeError, draw, load, optioned, real, unit_table
 
 STEP = .25                    # 초
 TILES = 23.81 / 32            # 픽셀/프레임 → 타일/초
@@ -495,8 +495,28 @@ def tune(d, lanes, seconds, seed=1, say=print):
             new += rng.choice((-1, 1))
         row[key] = min(high, max(low, new))
 
+    def parts(src):
+        """흔들 줄들: (유닛, 적). 선택 항목을 켰으면 그 안의 값만 흔들고, 껐을 때의 설계는 그대로 둔다."""
+        on = src.get("options", {}).get("eud_roles")
+        return (list(on["units"].values()), list(on["stages"].values())) if on else (list(src["units"].values()), src["stages"])
+
     def shaken(src):
         src = copy.deepcopy(src)
+        guns, foes = parts(src)
+        if d.roles:
+            for _ in range(rng.choice((1, 1, 2, 3))):
+                what = rng.random()
+                if what < .5:
+                    nudge(rng.choice(guns), rng.choice(("damage", "plus")), 1, 255)
+                elif what < .8:
+                    nudge(rng.choice(foes), "hp", 1, 65000)
+                elif what < .9:
+                    nudge(rng.choice(foes), "armor", 0, 200, rng.choice((-4, -2, -1, 1, 2, 4)))
+                else:
+                    part = rng.choice((.97, .99, 1.01, 1.03))
+                    for row in foes:
+                        row["hp"] = max(1, round(row["hp"] * part))
+            return src
         for _ in range(rng.choice((1, 1, 2, 3))):
             what = rng.random()
             if what < .4:
@@ -525,7 +545,7 @@ def tune(d, lanes, seconds, seed=1, say=print):
     say(f"처음 {best:.2f} {notes}")
     for part in (.85, .92, .96, 1.04, 1.1, 1.2):         # 먼저 모든 적의 체력을 함께 올리고 내려 본다. 여기서 크게 좁혀진다
         src = d.baked()
-        for row in src["stages"]:
+        for row in parts(src)[1]:
             row["hp"] = max(1, round(row["hp"] * part))
         v, notes = miss(Design(d.stats, src, strict=False), lanes, best)
         if v > best:
@@ -551,13 +571,15 @@ def main():
     p.add_argument("design")
     p.add_argument("--suggest", action="store_true")
     p.add_argument("--tune", type=float, metavar="초", help="이 시간 동안 기준에 맞는 수치를 찾는다. 다 맞으면 일찍 끝난다")
+    p.add_argument("--options", metavar="조각.json", help="선택 항목을 켜고 잰다. --tune 은 이 조각 안의 값만 맞춰 조각.tuned.json 에 적는다")
     p.add_argument("--swap", action="append", default=[], metavar="이름=유닛", help="유닛을 바꾼 채로 재고 맞춘다. 찾은 설계에는 바꾼 유닛이 적힌다")
     p.add_argument("--seed", type=int, default=1, help="--tune 이 흔드는 차례. 막히면 다른 수로 한 번 더 돌린다")
     p.add_argument("--ease", default="0.5,0.95", help="첫 단계와 마지막 단계에서 버틸 수 있는 체력의 몇 배로 할지")
     args = p.parse_args()
     if any("=" not in s for s in args.swap):
         raise RecipeError("--swap 은 이름=유닛 으로 적어 주세요. 예: --swap rifle=히드라")
-    d = Design(unit_table(), args.design, dict(s.split("=", 1) for s in args.swap), strict=False)
+    d = Design(unit_table(), optioned(args.design, args.options), dict(s.split("=", 1) for s in args.swap), strict=False,
+               home=os.path.dirname(os.path.abspath(args.design)))
     with tempfile.TemporaryDirectory() as folder:
         _cli, land = draw(d, os.path.join(folder, "t.scx"))
     if args.tune:
@@ -565,10 +587,10 @@ def main():
         if not lanes:
             raise RecipeError(groups={"지형": land.faults})
         top, best = tune(d, lanes, args.tune, args.seed, lambda x: print(x, flush=True))
-        path = os.path.splitext(args.design)[0] + ".tuned.json"
-        was = load(args.design)
+        path = os.path.splitext(args.options or args.design)[0] + ".tuned.json"
+        was = load(args.options or args.design)
         for key, value in top.items():
-            if key != "text":
+            if key != "text" and (key == "options" or not args.options):
                 was[key] = value
         with open(path, "w", encoding="utf-8") as f:
             json.dump(was, f, ensure_ascii=False, indent=1)

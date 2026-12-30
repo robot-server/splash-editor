@@ -1,0 +1,18 @@
+{
+ "options": {
+  "missions": {
+   "list": [
+    {"id": "goons", "needs": {"b2": 1, "a2": 2}, "give": {"commander": 2, "ore": 15}, "take": false, "until": 14},
+    {"id": "bunch", "needs": {"m1": 2, "commander": 1, "a6": 1}, "give": {"ore": 90}, "take": true}
+   ],
+   "text": {
+    "start": "\u0003유닛 미션이 있습니다. \u0002바로 합칠지, 조금 더 모아서 보상부터 받을지 고르세요. 목록은 임무 목표(F10).",
+    "head": "유닛 미션 (한 사람이 하나씩, 한 번만)",
+    "keep": "{needs} 내 구역에 같이 두기 = {reward} (유닛은 안 없어짐)",
+    "take": "{needs}만 비콘에 올리고 {b_mix} = {reward} (유닛은 없어짐)",
+    "by": ", {until}라운드까지",
+    "done": "\u0007미션 완료: \u0004{needs}\u0007, 보상 {reward}"
+   }
+  }
+ }
+}

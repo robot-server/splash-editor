@@ -3,7 +3,7 @@
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py --design 설계.json out.scx [--players N] [--unit gun.1=고스트]
-                      [--extra-triggers 더할트리거.txt] [--extra-objects 더할것.json]
+                      [--extra-triggers 더할트리거.txt] [--extra-objects 더할것.json] [--options 선택항목.json]
     python3 recipe.py --design 설계.json --check       # 재기만 하고 맵은 안 만든다
 
 정해진 맵은 없다. 구도·지형·배치·글·수치는 설계 파일에서 오고, 여기에는 규칙과 검사만 있다.
@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import balance   # noqa: E402
 import design as D   # noqa: E402  (tools/mapgen 을 찾아 둔다)
+import options as O   # noqa: E402
 import scmap     # noqa: E402
 import rules     # noqa: E402
 import terrain   # noqa: E402
@@ -69,6 +70,9 @@ def layout(design: dict, stats: dict, cli) -> dict:
     boxes["arrive"] = box(ship["from"], 4)
     for c in design["classes"]:
         yard.reserve(c["pad"][0] - 1, c["pad"][1] - 1, 3, 3)
+    put, more = O.lay(design, yard, box, centre, KEEP)
+    units += put
+    boxes.update(more)
     spot = attempt("ship.at", lambda: yard.near(ship["unit"], terrain.spiral(ship["at"], 3)))
     if spot:
         boxes["wreck"] = (spot[0] - 48, spot[1] - 48, spot[0] + 48, spot[1] + 48)
@@ -153,7 +157,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
                        lambda: terrain.settle(full, (b["at"][0], b["at"][1] + 4), 3, b["radius"]))
         if spot:
             boxes[f"spawn {b['id']}"] = box(spot, 4)
-    for key in [k for k in keep] + [f"pad {c['id']}" for c in design["classes"]]:
+    for key in [k for k in keep] + [f"pad {c['id']}" for c in design["classes"]] + list(O.spots(design)):
         b = boxes[key]
         if ((b[0] + b[2]) // 16, (b[1] + b[3]) // 16) not in full:
             bad.append(f"{key} 자리에 걸어갈 수 없습니다. 둘레를 비우거나 옮기세요")
@@ -182,7 +186,7 @@ def trail(area: dict, goal: tuple[int, int]) -> list[tuple[int, int]]:
 
 def dash(design: dict, stats: dict, plan: dict) -> list[str]:
     """처음 몸으로 싸우지 않고 달려가 디스크만 집을 수 있으면 놀이가 사라진다."""
-    bad, known = [], D.known_units()
+    bad, bought, known, stock = [], [], D.known_units(), O.early(design)
     for n in range(1, len(design["disks"]) + 1):
         b = plan["boxes"][f"disk {n}"]
         goal = ((b[0] + b[2]) // 16, (b[1] + b[3]) // 16)
@@ -197,17 +201,30 @@ def dash(design: dict, stats: dict, plan: dict) -> list[str]:
             h = balance.Fighter(stats, s, 0, 0, START_LEVEL + plate)
             path, step = (fly, math.dist(fly[0], fly[1]) * 8) if h.air else (walk, 8 * .8)
             whole = h.hp + h.sh
+            shots_at = []
             for _, name, x, y, least in plan["guns"]:
                 g = balance.Fighter(stats, {"unit": name, **design["buildings"][name]}, 0)
                 if least > 1 or not g.dmg or not (g.hits_air if h.air else g.hits_ground):
                     continue
                 near = sum(math.hypot(px * 8 - x, py * 8 - y) <= g.rng + 32 for px, py in path)
-                shots = int(near * step / speed / g.cd) + (near > 0)
-                h.hit(g.dmg, g.hits * shots, g.type)
-            left = max(0, h.hp + h.sh)
-            if left > 0:
-                bad.append(f"디스크 {n}: {c['id']} 직업이 처음 몸으로 달려가도 체력이 {left * 100 / whole:.0f}% 남습니다. "
-                           "bases[].buildings 의 포탑을 길이 닿는 쪽(셋째 칸 좌표)으로 옮기거나 더 놓거나, buildings 의 damage 를 올리세요")
+                shots_at.append((g.dmg, g.hits * (int(near * step / speed / g.cd) + (near > 0)), g.type))
+            # 첫 진화 전에 살 수 있는 소모품과 동료도 쓴다고 본다. 회복은 온몸을 한 번 더 채우고 동료는 대신 맞는다
+            again = 1 + int(len(path) * step / speed / balance.FPS / design["options"]["supplies"]["rest"]) if O.items(design) else 0
+            bigger = max(1 + min(heals, again) + decoy / whole for heals, decoy in stock)
+            for scale in sorted({1, bigger}):
+                h.hp, h.sh = h.top * scale, h.stop * scale
+                for shot in shots_at:
+                    h.hit(*shot)
+                left = max(0, h.hp + h.sh)
+                if left > 0 and scale == 1:
+                    bad.append(f"디스크 {n}: {c['id']} 직업이 처음 몸으로 달려가도 체력이 {left * 100 / whole:.0f}% 남습니다. "
+                               "bases[].buildings 의 포탑을 길이 닿는 쪽(셋째 칸 좌표)으로 옮기거나 더 놓거나, buildings 의 damage 를 올리세요")
+                    break
+                if left > 0:
+                    bought.append(f"디스크 {n} {c['id']}")
+    if bought:
+        bad.append(f"options: 첫 진화 전에 버는 강화 점수 {O.pocket(design)}점으로 소모품이나 동료를 사면 처음 몸으로 달려가 디스크를 집습니다"
+                   f"({', '.join(bought)}). price 를 {O.pocket(design) + 1} 이상으로 올리세요")
     return bad
 
 
@@ -260,7 +277,8 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
 
 def techs(design: dict) -> set[int]:
     """여는 기술: 나오는 유닛이 연구 없이 쓰는 것."""
-    return {t for c in design["classes"] for s in c["stages"] for t in D.FREE_TECH.get(s["unit"], [])}
+    names = [s["unit"] for c in design["classes"] for s in c["stages"]] + [s["unit"] for _, s, _ in O.followers(design)]
+    return {t for name in names for t in D.FREE_TECH.get(name, [])}
 
 
 def patch(cli, design: dict, stats: dict, damage: dict) -> None:
@@ -296,6 +314,8 @@ def patch(cli, design: dict, stats: dict, damage: dict) -> None:
             opened[armor] = (START_LEVEL + grow["armor"], START_LEVEL)
             for s in c["stages"]:
                 opened.update({up: (1, 1) for up in known[s["unit"]][2]})      # 속업·사업은 처음부터 붙인다
+        for _, s, _ in O.followers(design):
+            opened.update({up: (1, 1) for up in known[s["unit"]][2]})
         for up, (top, now) in opened.items():
             for p in range(design["players"]):
                 raw[pos + p * 61 + up], raw[pos + 732 + p * 61 + up], raw[pos + 1586 + p * 61 + up] = top, now, 0
@@ -329,7 +349,7 @@ def set_units(cli, design: dict, stats: dict) -> None:
         bonus = spec.get("bonus", 0)
         for w in D.weapons(stats, spec["unit"]):
             damage[w] = (spec["damage"] - START_LEVEL * bonus, bonus)
-        shown = rules.shown(spec) if where.split()[0] in ("classes", "foes") else label.get(spec["unit"])
+        shown = rules.shown(spec) if re.split(r"[ .]", where)[0] in ("classes", "foes", "options") else label.get(spec["unit"])
         # 실드가 없는 유닛으로 바꾸면 그만큼을 체력에 얹는다
         shields = spec.get("shields", 0)
         bare = shields if not stats[spec["unit"]]["shields"] else 0
@@ -340,6 +360,10 @@ def set_units(cli, design: dict, stats: dict) -> None:
     unit(design["disk"]["unit"], label["disk"])
     for name in sorted({n for c in design["classes"] for n in D.labs_of(stats, c)}):
         unit(name, label["lab"])
+    for good in O.items(design):
+        unit(good["unit"], good["name"])
+    for name, sign in O.signs(design).items():
+        unit(name, sign)
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     for up in sorted({u for c in design["classes"] for u in D.upgrades_of(stats, c)}):
         cli.edit("upgrade", "set", cli.path, str(up), "--default-costs", "off", "--minerals", "1", "--mineral-factor", "0",
@@ -427,6 +451,7 @@ def main(argv=None) -> int:
     ap.add_argument("--players", type=int, help="사람 자리 수 (1~5)")
     ap.add_argument("--extra-triggers", help="골격 트리거 뒤에 붙일 트리거 글 파일")
     ap.add_argument("--extra-objects", help="더할 로케이션과 유닛 (NOTES.md 의 '더 얹을 때')")
+    ap.add_argument("--options", help="설계에 얹을 선택 항목 파일. {\"options\": {...}} 만 담는다")
     ap.add_argument("--check", action="store_true", help="기준에 맞는지 재기만 하고 맵은 만들지 않는다")
     ap.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 '<이름>-쓰지말것.scx' 를 남긴다")
     ap.add_argument("--show-names", action="store_true", help="추가 트리거에서 쓸 값 이름과 빈 칸을 보인다")
@@ -439,6 +464,8 @@ def main(argv=None) -> int:
         if args.players:
             design["players"] = args.players
         D.swap(design, args.unit)
+        if args.options:
+            design = O.merge(design, D.load(args.options))
         extra = ""
         if args.extra_triggers:
             with open(args.extra_triggers, encoding="utf-8") as f:

@@ -5,11 +5,13 @@
     python3 test_recipe.py Play       # 트리거를 돌려 보는 검사만 (맵을 만들지 않음)
     python3 test_recipe.py Reject     # 망친 설계가 거절되는지
     python3 test_recipe.py Maps       # 맵을 만들어 보는 검사만
+    python3 test_recipe.py Options    # 선택 항목만 (1분 안쪽)
 """
 from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -19,6 +21,7 @@ import unittest
 
 import balance
 import design as D
+import options as O
 import recipe
 import rules
 import scmap
@@ -44,6 +47,7 @@ class World:
         self.seen, self.ended, self.gone = {p: [] for p in players}, {}, set()
         self.orders, self.enemy, self.safe, self.goal = [], set(), set(), {}
         self.units = []                                 # [주인, 유닛, 로케이션 모음]
+        self.tied, self.healed = {"start"}, []          # near 가 붙어 있는 곳, 온몸을 채운 사람
         hold = lambda u, *where: self.units.append([D.KEEP, u, self.near(*where)])
         for c in design["classes"]:
             hold(rules.beacon(c), f"pad {c['id']}")
@@ -52,6 +56,10 @@ class World:
                 hold(lab, f"lab {c['id']}")
                 if lab in D.POWERED:
                     hold("Protoss Pylon", f"lab {c['id']}")
+        for good in O.goods(design):
+            hold(good["unit"], f"shop {good['id']}")
+        for name in O.signs(design):
+            hold(name)
         for i, _ in enumerate(design["disks"], 1):
             hold(design["disk"]["unit"], f"disk {i}", f"air {i}")
         for g in design["ship"]["guards"]:
@@ -71,11 +79,15 @@ class World:
 
     def near(self, *names):
         """그 자리를 품는 더 큰 로케이션까지."""
+        if names == ("near",):
+            return set(self.tied)
         out = set(names)
         for n in names:
             kind, _, rest = n.partition(" ")
-            if kind in ("start", "evolve", "upgrade", "store", "wreck", "pad", "show", "lab"):
+            if kind in ("start", "evolve", "upgrade", "store", "wreck", "pad", "show", "lab", "shop", "shelf", "use"):
                 out.add("home")
+            if kind in ("shelf", "use"):
+                out.add("bag")
             if kind == "spawn":
                 out.add(f"base {rest}")
             if kind in ("disk", "air"):
@@ -98,7 +110,7 @@ class World:
 
     def find(self, owner, unit, where="Anywhere"):
         def fits(u):
-            if u[0] != owner or not (where == "Anywhere" or where in u[2]):
+            if u[0] != owner or not (where == "Anywhere" or where in u[2] or where == "near" and u[2] == self.tied):
                 return False
             row = STATS[u[1]]
             if where.startswith("disk ") and row["flyer"]:
@@ -118,6 +130,8 @@ class World:
             how, want, have = a[2], a[3], len(self.find(self.who(a[0], me), a[1]))
         elif name == "Bring":
             how, want, have = a[3], a[4], len(self.find(self.who(a[0], me), a[1], a[2]))
+        elif name == "Accumulate":
+            how, want, have = a[1], a[2], self.ore.get(self.who(a[0], me), 0)
         elif name == "Score":
             how, want, have = a[2], a[3], self.score.get(self.who(a[0], me), 0)
         else:
@@ -141,8 +155,13 @@ class World:
         elif name == "Create Unit":
             self.units += [[who, a[1], self.near(a[3])] for _ in range(int(a[2]))]
         elif name in ("Remove Unit", "Remove Unit At Location", "Kill Unit"):
-            for u in self.find(who, a[1], a[3] if name.endswith("Location") else "Anywhere"):
+            found = self.find(who, a[1], a[3] if name.endswith("Location") else "Anywhere")
+            for u in found[:int(a[2])] if name.endswith("Location") and a[2] != "All" else found:
                 self.units.remove(u)
+        elif name == "Move Location":
+            self.tied = set(self.find(who, a[1], a[2])[0][2])
+        elif name == "Modify Unit Hit Points" and a[4] == "Anywhere":
+            self.healed.append(me)
         elif name == "Give Units to Player":
             found = self.find(who, a[2], a[4])
             for u in found if a[3] == "All" else found[:int(a[3])]:
@@ -195,6 +214,12 @@ class World:
 
     def move(self, p, *where):
         for u in self.find(p, "Men"):
+            u[2] = self.near(*where)
+        return self.step(.2)
+
+    def send(self, p, unit, *where):
+        """그 유닛만 보낸다. 나머지는 제자리에 있다."""
+        for u in self.find(p, unit):
             u[2] = self.near(*where)
         return self.step(.2)
 
@@ -387,6 +412,240 @@ class Play(unittest.TestCase):
         self.assertEqual(w.ended, {1: "Victory"})
 
 
+def trigger_print(design):
+    """트리거와 브리핑의 지문. 습격 트리거끼리는 만들 때마다 차례가 바뀌어 줄을 세워 센다."""
+    text = rules.triggers(design, STATS, rules.slots(design)) + "//-//" + rules.briefing(design)
+    return hashlib.sha256("\n".join(sorted(b.strip() for b in re.split(r"//-+//", text))).encode()).hexdigest()[:16]
+
+
+class Options(unittest.TestCase):
+    """선택 항목. 끄면 그대로이고, 켜면 뼈대를 건드리지 않고 하나씩 는다."""
+
+    SHOP, SIGNAL = (O.merge(d, D.load(os.path.join(EXAMPLES, "more", f"{n}.json"))) for d, n in ((JUNGLE, "shop"), (FROST, "signal")))
+    ORB, GUARD = "Protoss Dark Archon", "Protoss Dragoon"
+
+    def start(self, picks=None, design=None, ore=0):
+        w = World(design or self.SHOP, list(picks or {1: "gun"})).step(1).choose(picks or {1: "gun"})
+        w.ore = {p: ore for p in w.players}
+        return w
+
+    def test_off_is_the_same_as_before(self):
+        # 선택 항목이 없던 때의 코드로 뽑은 지문이다. 뼈대나 예시를 일부러 고쳤을 때만 새로 적는다
+        for design, want in ((JUNGLE, "759bf168f6c7a94a"), (FROST, "c84ed6d8b897078e")):
+            self.assertEqual(trigger_print(design), want)
+            self.assertFalse(O.slots(design) or O.units(design) or O.spots(design) or O.lines(design))
+
+    def test_buying_costs_upgrade_points_and_not_experience(self):
+        w = self.start(ore=7)
+        w.score[1] = 1000
+        w.move(1, "shop orb").step(3)
+        self.assertEqual((len(w.find(1, self.ORB, "shelf")), w.ore[1], w.my(1, "owed"), w.score[1]), (1, 4, 3, 1000))
+        self.assertIn(self.ORB, w.safe)
+        for want in ((2, 1), (2, 1)):                       # 나갔다 와야 또 사고, 두 개가 끝이다
+            w.send(1, "Terran Marine", "start").send(1, "Terran Marine", "shop orb").step(1)
+            self.assertEqual((len(w.find(1, self.ORB)), w.ore[1]), want)
+        self.assertTrue(w.said(1, None, self.SHOP["options"]["supplies"]["text"]["full"]))
+        w = self.start(ore=2)
+        w.move(1, "shop orb").step(3)
+        self.assertEqual((w.find(1, self.ORB), w.ore[1]), ([], 2))
+        self.assertEqual(sum("부족합니다" in t for t in w.seen[1]), 1)
+
+    def test_nothing_comes_out_nothing_is_paid(self):
+        w = self.start(ore=9)
+        make = w.act
+        w.act = lambda me, name, a: None if name == "Create Unit" and a[1] == self.ORB else make(me, name, a)
+        w.move(1, "shop orb").step(2)
+        self.assertEqual((w.ore[1], w.my(1, "owed")), (9, 0))
+        w.act = make
+        w.move(1, "start").move(1, "shop orb").step(1)
+        self.assertEqual((w.ore[1], len(w.find(1, self.ORB))), (6, 1))
+
+    def test_orb_heals_from_anywhere_and_then_rests(self):
+        w = self.start({1: "gun", 2: "blade"}, ore=6)
+        for _ in range(2):
+            w.send(1, "Terran Marine", "shop orb").step(1).send(1, "Terran Marine", "base nw")
+        w.send(1, self.ORB, "use")
+        self.assertEqual((w.healed, len(w.find(1, self.ORB, "shelf"))), ([1], 1))        # 둘을 함께 보내도 하나만 쓴다
+        w.send(1, self.ORB, "use")
+        self.assertEqual((w.healed, len(w.find(1, self.ORB))), ([1], 1))
+        self.assertTrue(w.said(1, None, self.SHOP["options"]["supplies"]["text"]["rest"]))
+        w.step(self.SHOP["options"]["supplies"]["rest"]).send(1, self.ORB, "use")
+        self.assertEqual((w.healed, w.find(1, self.ORB)), ([1, 1], []))
+
+    def test_goods_stay_in_the_bag(self):
+        w = self.start(ore=3)
+        w.move(1, "shop orb").step(1).send(1, "Terran Marine", "start")
+        for spot in ("disk 1", "upgrade", "base north"):
+            w.send(1, self.ORB, spot)
+            self.assertEqual((len(w.find(1, self.ORB, "shelf")), w.our("done"), w.my(1, "lab")), (1, 0, 0))
+
+    def test_only_the_hero_counts(self):
+        """동료는 디스크를 못 줍고, 강화소를 못 열고, 물건을 못 산다. 떨어지면 곁으로 온다."""
+        w = self.start(ore=9)
+        w.move(1, "shop guard").step(1)
+        self.assertEqual((len(w.find(1, self.GUARD)), w.ore[1]), (1, 6))
+        steps, w.step = w.step, lambda s=0: w                # 곁으로 불려 오기 전의 한순간을 본다
+        for spot in ("disk 1", "upgrade", "shop orb"):
+            w.send(1, "Terran Marine", "base north")
+            w.send(1, self.GUARD, spot)
+            steps(.1)
+            self.assertEqual((w.our("done"), w.my(1, "lab"), w.ore[1]), (0, 0, 6), spot)
+            self.assertEqual(w.find(1, self.GUARD)[0][2], w.find(1, "Terran Marine")[0][2])
+            # 부르지 않는 거리 안에서 영웅은 옆에 서 있고 동료만 밟았을 때
+            w.send(1, self.GUARD, spot)
+            w.find(1, self.GUARD)[0][2].add("near")
+            steps(.5)
+            self.assertIn(spot, w.find(1, self.GUARD)[0][2])
+            self.assertEqual((w.our("done"), w.my(1, "lab"), w.ore[1], w.said(1, "upgrade")), (0, 0, 6, False), spot)
+        w.step = steps
+        w.send(1, "Terran Marine", "disk 1")
+        self.assertEqual(w.our("done"), 1)
+        w.send(1, "Terran Marine", "upgrade")
+        self.assertEqual(w.my(1, "lab"), 1)
+        w.send(1, "Terran Marine", "start")
+        self.assertEqual(w.my(1, "lab"), 0)
+
+    def test_followers_of_two_people_do_not_mix(self):
+        w = self.start({1: "gun", 2: "blade"}, ore=3)
+        w.move(1, "shop guard").step(1).move(2, "shop guard").step(1)
+        w.send(1, "Terran Marine", "base north").send(2, "Protoss Zealot", "base south").step(1)
+        self.assertEqual([w.find(p, self.GUARD)[0][2] for p in (1, 2)], [{"base north"}, {"base south"}])
+
+    def test_the_hero_is_still_the_only_life(self):
+        w = self.start(ore=9)
+        w.move(1, "shop orb").step(1).move(1, "shop guard").step(1)
+        self.assertEqual(len(w.have(1)), 3)
+        w.kill(1, "Terran Marine").step(.3)
+        self.assertEqual((w.have(1), w.my(1, "state")), ([], OUT))
+        w.step(rules.READ + 1)
+        self.assertEqual((w.our("phase"), w.ended), (LOST, {1: "Defeat"}))
+
+    def test_leaver_leaves_nothing(self):
+        w = self.start({1: "gun", 2: "blade"}, ore=3)
+        w.move(2, "shop guard").step(1)
+        w.gone.add(2)
+        w.step(5)
+        self.assertEqual((w.have(2), w.our("phase")), ([], HUNT))
+
+    def test_points_and_evolution_stay_right_after_shopping(self):
+        """사도 진화는 제때 하고, 받는 강화 점수의 합은 뼈대와 같다."""
+        for design, shop in ((self.SHOP, "orb"), (self.SIGNAL, "backup")):
+            grow, c = design["growth"], next(c for c in design["classes"] if c["id"] == "gun")
+            w = self.start(design=design)
+            for i in range(1, grow["points"] + 1):
+                w.score[1] = i * grow["point_every"]
+                w.step(.3)
+                hero = c["stages"][sum(w.score[1] >= e for e in grow["evolve"])]["unit"]
+                self.assertEqual(len(w.find(1, hero)), 1)
+                w.send(1, hero, f"shop {shop}").step(.5).send(1, hero, "start")
+                self.assertEqual(w.ore[1] + w.my(1, "owed"), i)
+            owed, top = w.my(1, "owed"), O.full(design)
+            self.assertGreater(owed, 3)
+            # 더 벌면 쓴 만큼만 돌아온다. 그동안 진화가 되돌아가거나 같은 점수를 두 번 받지 않는다
+            w.send(1, w.have(1)[0], "start")
+            w.score[1] = top + grow["point_every"] * (owed + 5)
+            w.step(5)
+            self.assertEqual((w.ore[1], w.my(1, "owed"), w.score[1]), (grow["points"], 0, top + 5 * grow["point_every"]))
+            self.assertEqual(w.my(1, "stage"), len(grow["evolve"]) + 1)
+            self.assertEqual(len(w.find(1, c["stages"][-1]["unit"])), 1)
+
+    def test_called_help_comes_and_goes(self):
+        w, opt = self.start(design=self.SIGNAL, ore=4), self.SIGNAL["options"]["supplies"]
+        call = opt["items"][0]["call"]
+        w.move(1, "shop backup").step(1).send(1, "Terran Marine", "base nw").send(1, self.ORB, "use")
+        self.assertEqual(len(w.find(1, call["unit"], "base nw")), call["count"])
+        w.send(1, call["unit"], "disk 2").step(1)
+        self.assertEqual((w.our("done"), len(w.find(1, call["unit"], "near"))), (0, call["count"]))
+        w.step(call["seconds"])
+        self.assertEqual(w.find(1, call["unit"]), [])
+        self.assertTrue(w.said(1, None, call["over"]))
+
+    def test_walkers_and_flyers_win_as_before(self):
+        w = self.start(ore=3)
+        w.move(1, "shop guard").step(1)
+        for i in range(1, 5):
+            w.move(1, f"disk {i}")
+        w.step(rules.READ + 1)
+        self.assertEqual(w.ended, {1: "Victory"})
+        w = self.start({1: "wing", 2: "gun"})
+        w.move(1, "disk 1")
+        self.assertEqual(w.our("done"), 0)
+        w.kill(2, "Men").step(.3).move(1, "disk 1")
+        self.assertEqual(w.our("done"), 1)
+
+    def bad(self, change, word, base=None):
+        design = copy.deepcopy(base or self.SHOP)
+        change(design["options"])
+        with self.assertRaises(D.Rejected) as e:
+            D.check(design, STATS)
+        self.assertIn(word, str(e.exception))
+
+    def test_broken_options_are_refused(self):
+        D.check(self.SHOP, STATS)
+        D.check(self.SIGNAL, STATS)
+        orb = lambda o: o["supplies"]["items"][0]
+        guard = lambda o: o["mates"]["kinds"][0]
+        self.bad(lambda o: o.clear(), "supplies, mates")
+        self.bad(lambda o: o.update(revive={}), "모르는 선택 항목")
+        self.bad(lambda o: o["supplies"].update(cost=3), "모르는 칸")
+        self.bad(lambda o: o["supplies"].pop("rest"), "rest 가 없습니다")
+        self.bad(lambda o: o["supplies"].update(rest=2), "15~180")
+        self.bad(lambda o: o["supplies"].update(max=9), "1~3")
+        self.bad(lambda o: orb(o).update(price=0), "1~12")
+        self.bad(lambda o: orb(o).update(price="3"), "정수")
+        self.bad(lambda o: orb(o).update(price=11), "3분의 1")
+        self.bad(lambda o: orb(o).update(effect="revive"), "heal")
+        self.bad(lambda o: orb(o).update(unit="Rhynadon (Badlands Critter)"), "돌아다닙니다")
+        self.bad(lambda o: orb(o).update(unit="Terran Civilian"), "ship.chooser")
+        self.bad(lambda o: orb(o).update(used=" "), "글이 비었습니다")
+        self.bad(lambda o: orb(o).update(pad=[900, 2]), "맵 안의 타일")
+        self.bad(lambda o: orb(o).update(pad=[20, 20]), "너무 멉니다")
+        self.bad(lambda o: orb(o).update(pad=[68, 71]), "4칸 넘게")
+        self.bad(lambda o: orb(o).update(pad=[70, 76]), "소모품을 두는 곳")
+        self.bad(lambda o: o["supplies"].update(beacon="Terran Beacon"), "직업 비콘과 같은")
+        self.bad(lambda o: o["mates"].update(beacon="Protoss Beacon"), "이름(sign)이 둘")
+        self.bad(lambda o: o["mates"].update(leash=30), "동료만 사냥")
+        self.bad(lambda o: guard(o).update(max=8), "1~3")
+        self.bad(lambda o: guard(o).update(name="용병을(를)"), "조사")
+        self.bad(lambda o: o["supplies"]["items"][0]["call"].update(seconds=80), "rest 보다", self.SIGNAL)
+
+    def test_mates_may_not_share_a_unit(self):
+        """능력치는 종류마다 하나라, 직업이나 적과 같은 유닛은 동료가 될 수 없다."""
+        for unit, word in (("Terran Medic", "classes medic 1단계"), ("Zerg Hydralisk", "foes mid"), ("Protoss Scout", "지상 유닛")):
+            self.bad(lambda o: o["mates"]["kinds"][0].update(unit=unit), word)
+
+    def test_piece_goes_on_top_once(self):
+        piece = {"options": self.SHOP["options"]}
+        for design, part in ((self.SHOP, piece), (JUNGLE, {**piece, "players": 2})):
+            with self.assertRaises(ValueError):
+                O.merge(design, part)
+
+    def told(self, buy, change):
+        design = copy.deepcopy(self.SHOP)
+        change(design["options"])
+        D.check(design, STATS)
+        mine = {h: balance.series(design, STATS, h, "섞어", 5) for h in (1, 2)}
+        return " ".join(balance.judge_option(design, STATS, buy, mine)[0])
+
+    def test_examples_are_worth_it_but_not_enough_alone(self):
+        for design in (self.SHOP, self.SIGNAL):
+            self.assertEqual(balance.judge(design, STATS)[0], [])
+
+    def test_too_strong_and_too_weak(self):
+        strong = self.told("mates", lambda o: o["mates"]["kinds"][0].update(hp=4000, damage=300, max=3, price=3))
+        self.assertIn("첫 몸으로", strong)
+        self.assertIn("동료만 사도", strong)
+        self.assertIn("나아지는 때가", self.told("mates", lambda o: o["mates"]["kinds"][0].update(hp=1, shields=1, damage=1)))
+
+    def test_cheap_goods_cannot_buy_the_first_dash(self):
+        design = copy.deepcopy(self.SHOP)
+        design["options"]["supplies"]["items"][0]["price"] = 1
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(D.Rejected) as e:
+                recipe.build(os.path.join(folder, "x.scx"), design, STATS, measured=True)
+        self.assertIn("price 를 3 이상", str(e.exception))
+
+
 class Reject(unittest.TestCase):
     """일부러 망친 설계는 까닭과 함께 거절된다."""
 
@@ -547,6 +806,33 @@ class Maps(unittest.TestCase):
                     if re.search("[가-힣]", part):
                         self.assertIn("@", part, f"설계 밖의 글: {line}")
             self.assertFalse(set(info["slots"].values()) & {u["type_name"] for u in cli.units()})
+
+    def test_options(self):
+        mark = lambda v, k="": ({n: mark(x, n) for n, x in v.items()} if isinstance(v, dict) else [mark(x) for x in v] if isinstance(v, list)
+                                else "\n".join("@" + ln for ln in v.split("\n")) if isinstance(v, str) and re.search("[가-힣]", v) else v)
+        for name, plain in (("SHOP", JUNGLE), ("SIGNAL", FROST)):
+            design = mark(getattr(Options, name))
+            for where, spec in D.fighters(design):
+                if where.split()[0] in ("classes", "foes"):
+                    spec["name"] = "@" + D.known_units()[spec["unit"]][0]
+            cli, info = self.make(design)
+            for line in re.findall(r"^\s*\d+\s+(.*)$", cli.run("string", "list", cli.path), re.M):
+                for part in re.split(r"\\r\\n|\\n|<[0-9A-F]{2}>", line):
+                    if re.search("[가-힣]", part):
+                        self.assertIn("@", part, f"설계 밖의 글: {line}")
+            places = cli.run("location", "list", cli.path)
+            for want in [*O.spots(design), "bag", "near"]:
+                self.assertIn(want, places)
+            self.assertFalse(set(info["slots"].values()) & {u["type_name"] for u in cli.units()})
+            self.assertGreaterEqual({u["type_name"] for u in cli.units()}, {g["unit"] for g in O.goods(design)} | set(O.signs(design)))
+            with open(cli.path + ".chk", "wb"):
+                pass
+            cli.run("chk", cli.path, cli.path + ".chk")
+            with open(cli.path + ".chk", "rb") as f:
+                raw = f.read()
+            pos = recipe.sections(raw)[b"UNIx"]
+            for unit in O.units(design):                    # 이름을 지은 것은 기본값이 꺼져 있어야 게임에 나온다
+                self.assertEqual(raw[pos + STATS[unit]["id"]], 0, unit)
 
     def test_more_on_top(self):
         things = json.loads(extra("cache.json"))

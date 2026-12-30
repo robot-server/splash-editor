@@ -13,6 +13,7 @@ import re
 
 import balance
 import bw
+import optional
 import terrain
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +58,7 @@ def design_faults(d, stats) -> list[str]:
     out = _rules(d, stats)
     if out:
         return out
-    return _ground(d) + _units(d, stats) + _texts(d, stats) + _fresh(d)
+    return _ground(d) + _units(d, stats) + _texts(d, stats) + _fresh(d) + optional.faults(d, stats)
 
 
 # ------------------------------------------------------------ 놀이의 뼈대
@@ -235,7 +236,7 @@ def _units(d, stats) -> list[str]:
             bad(f"yard 의 {name(s['unit'])} 가 파일런에서 멀어 안 돕니다. 가로 6타일 안에 파일런을 놓으세요.")
         if s.get("count", 1) > 1 and not stats[str(s["unit"])]["flyer"]:
             bad(f"yard 의 {name(s['unit'])} 는 겹쳐 놓을 수 없습니다. count 대신 자리를 나눠 여러 줄 적으세요.")
-    open_ = bw.openings(built, {s["unit"] for s in d["roster"].values()}, {h["unit"] for h in d["heroes"].values()},
+    open_ = bw.openings(built, {s["unit"] for s in d["roster"].values()}, balance.champions(d),
                         stats, m.gun_ups, {int(k) for k in d["tech"].get("closed", {})})
     for k, s in d["roster"].items():
         u = s["unit"]
@@ -290,7 +291,8 @@ def _units(d, stats) -> list[str]:
             want = math.ceil(math.sqrt(need / LIMITS["crowded"] / math.pi / s.get("stretch", 1)) * 2) / 2
             bad(f"{z['spot']}: 건물이 빽빽해 다 못 놓습니다. r 을 {want:g} 이상으로 키우거나 buildings, 포탑을 줄이세요.")
     stock = sum(sum(z["guards"].values()) * 2 + z["limit"] + len(z.get("buildings", [])) + 1 for z in d["zones"]) \
-        + d["players"]["humans"] * (sum(s.get("count", 1) for s in d["yard"]) + d["rules"]["supply"] * 2)
+        + d["players"]["humans"] * (sum(s.get("count", 1) for s in d["yard"]) + d["rules"]["supply"] * 2
+                                    + sum(s.get("limit", 1) for s in balance.merged(d).values()))
     if stock > LIMITS["units"]:
         bad(f"유닛이 {stock}까지 늘 수 있습니다. {LIMITS['units']} 안으로 줄이세요(guards, limit, 인구). 한도에 닿으면 적도 유닛도 안 나옵니다.")
     return out
@@ -343,7 +345,7 @@ def _texts(d, stats) -> list[str]:
     for u in sorted(need | {d["walker"]}):
         if stats[str(u)]["name"] not in tx["units"]:
             bad(f"text.units 에 \"{stats[str(u)]['name']}\" 의 한글 이름을 적어 주세요.")
-    for s in _strings(tx):
+    for s in [*_strings(tx), *optional.words(d)]:
         if not s.strip():
             bad("text 에 빈 글이 있습니다.")
         if re.search(r"[을를이가은는과와]\([을를이가은는과와]\)", s):
@@ -400,8 +402,16 @@ def usefulness(d, stats) -> dict:
 
 
 def play_faults(d, stats, tell=None) -> list[str]:
-    out, bad = [], None
+    out = []
     bad = out.append
+    if d.get("options"):                # 요소를 안 써도 깰 수 있어야 한다
+        if tell:
+            tell("  선택 항목을 안 쓰면")
+        out += ["선택 항목을 안 쓰면: " + f for f in play_faults(optional.without(d), stats, tell)]
+        if out:
+            return out
+        if tell:
+            tell("  선택 항목을 쓰면")
     lo, hi = d["rules"].get("minutes", [25, 75])
     full = d["players"]["humans"]
     counts = sorted({1, (full + 2) // 2, full})
@@ -434,14 +444,16 @@ def play_faults(d, stats, tell=None) -> list[str]:
     if out:
         return out
     pace = {r["team"]: r["min"] for r in rows if r["players"] == 1}
-    lazy = balance.survey(d, stats, (1,), [s for s in balance.STYLES if s != "think"])
+    out += optional.play_faults(d, stats, rows, tell)
+    styles = balance.styles(d)
+    lazy = balance.survey(d, stats, (1,), [s for s in styles if s != "think"])
     for r in lazy:
         if r["won"] and r["min"] < pace[r["team"]] * LIMITS["lazy"]:
-            bad(f"{r['team']} 로 \"{balance.STYLES[r['style']]}\" 만 되풀이해도 {r['min']:.0f}분에 깹니다(섞어 쓰면 {pace[r['team']]:.0f}분). "
+            bad(f"{r['team']} 로 \"{styles[r['style']]}\" 만 되풀이해도 {r['min']:.0f}분에 깹니다(섞어 쓰면 {pace[r['team']]:.0f}분). "
                 "그 방법이 안 통하는 구역을 넣거나 값을 올리세요.")
     if tell:
         tell("  한 가지만 되풀이: " + ", ".join(
-            f"{s} {sum(r['won'] for r in lazy if r['style'] == s)}/{len(pace)}" for s in balance.STYLES if s != "think") + " 번 깸")
+            f"{s} {sum(r['won'] for r in lazy if r['style'] == s)}/{len(pace)}" for s in styles if s != "think") + " 번 깸")
     use = usefulness(d, stats)
     if tell:
         tell("  유닛 쓸모(잘 맞는 구역에서 최고와 견줌): " + ", ".join(f"{k} {v:.0%}" for k, v in use.items()))
