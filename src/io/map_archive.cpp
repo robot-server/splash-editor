@@ -22,6 +22,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <string_view>
 
 // MappingCore 의 여러 번역 단위가 `extern Logger logger` 로 참조하는 전역.
 // Chkdraft 본체에서는 main.cpp 가 정의한다. 라이브러리로 쓰는 쪽에서는
@@ -6396,6 +6397,65 @@ Result MapArchive::addTrigger()
     return Result::success();
 }
 
+namespace
+{
+
+/// `Switch("Switch 8", ...)` 처럼 빈칸이 든 기본 스위치 이름에서 빈칸을 뺀다.
+///
+/// MappingCore 의 parseSwitch 는 0 으로 채우지 않은 배열에 빈칸을 빼며 옮기고,
+/// 끝 표시는 빼기 전 길이 자리에 적는다. 그 사이에 남은 찌꺼기가 숫자면
+/// "Switch 8" 이 80번으로 읽힌다. 빈칸이 없으면 끝 표시가 제자리에 온다.
+/// 화면에 내는 글은 건드리지 않게 스위치 조건·동작의 첫 인자만 고친다.
+void compactSwitchNames(std::string & text)
+{
+    const auto isBlank = [](char c) { return c == ' ' || c == '\t'; };
+    const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+    const auto wordAt = [&text](std::size_t at) {
+        static constexpr std::string_view word = "switch";
+        if (at + word.size() > text.size())
+            return false;
+        for (std::size_t i = 0; i < word.size(); ++i)
+        {
+            const char c = text[at + i];
+            if ((c >= 'A' && c <= 'Z' ? char(c + 32) : c) != word[i])
+                return false;
+        }
+        return true;
+    };
+
+    for (std::size_t open = text.find('('); open != std::string::npos;
+         open = text.find('(', open + 1))
+    {
+        std::size_t nameEnd = open;
+        while (nameEnd > 0 && isBlank(text[nameEnd - 1]))
+            --nameEnd;
+        if (nameEnd < 6 || !wordAt(nameEnd - 6))
+            continue;
+
+        std::size_t quote = open + 1;
+        while (quote < text.size() && isBlank(text[quote]))
+            ++quote;
+        if (quote >= text.size() || text[quote] != '"' || !wordAt(quote + 1))
+            continue;
+
+        const std::size_t begin = quote + 7;
+        std::size_t end = begin;
+        std::string digits;
+        while (end < text.size() && (text[end] == ' ' || isDigit(text[end])))
+        {
+            if (text[end] != ' ')
+                digits += text[end];
+            ++end;
+        }
+        // 숫자로 끝나지 않으면 사람이 지은 이름이다.
+        if (end >= text.size() || text[end] != '"' || digits.empty())
+            continue;
+        text.replace(begin, end - begin, digits);
+    }
+}
+
+} // namespace
+
 Result MapArchive::setTriggerText(std::size_t index, const std::string & text,
                                   GameGraphics & graphics)
 {
@@ -6415,6 +6475,7 @@ Result MapArchive::setTriggerText(std::size_t index, const std::string & text,
         // 편집기는 UTF-8 로 넘겨 준다. 맵이 쓰는 코드 페이지로 되돌려야
         // 게임이 같은 글자로 읽는다.
         std::string working = impl_->encode(text);
+        compactSwitchNames(working);
         Scenario & scenario = *impl_->mapFile;
 
         if (!compiler.compileTrigger(working, scenario, *scData, index))
@@ -6448,6 +6509,7 @@ Result MapArchive::setTriggerText(const std::string & text, GameGraphics & graph
         // 컴파일러는 문자열을 다듬으며 읽으므로 사본을 넘긴다. 맵이 쓰는
         // 코드 페이지로 되돌려 넘긴다.
         std::string working = impl_->encode(text);
+        compactSwitchNames(working);
         Scenario & scenario = *impl_->mapFile;
 
         // 트리거 전체를 교체한다. 범위를 0~현재개수로 주면 그 구간이 새 내용이 된다.

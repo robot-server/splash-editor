@@ -270,6 +270,24 @@ class TriggerApplyDiagnosis(CliCase):
         self.assertIn("9번째 줄", err)
         self.assertIn('"없는 곳"', err)
 
+    def test_spaced_switch_names_keep_their_number(self):
+        # 앞에 읽은 긴 번호의 찌꺼기가 뒤의 짧은 번호에 붙던 버그.
+        order = [n for pair in zip(range(256, 128, -1), range(1, 129)) for n in pair]
+        text = "".join(self.body(condition='Switch("Switch %d", set);' % n,
+                                 action='Set Switch("switch %d", set);' % n)
+                       for n in order).replace("가", 'Switch 1, (\\"Switch 8\\")')
+        code, out, err = self.apply(text)
+        self.assertEqual(code, 0, out + err)
+        made = self.path("made.chk")
+        code, out, err = run("chk", self.path("out.scx"), made)
+        self.assertEqual(code, 0, out + err)
+        with open(made, "rb") as f:
+            trig = dict(split_sections(f.read()))[b"TRIG"]
+        self.assertEqual(len(trig), 2400 * len(order))
+        # 조건은 16번째 바이트, 동작은 20~23번째 바이트에 0 부터 센 번호를 적는다.
+        self.assertEqual([trig[2400 * i + 16] + 1 for i in range(len(order))], order)
+        self.assertEqual([trig[2400 * i + 320 + 32 + 20] + 1 for i in range(len(order))], order)
+
 
 if __name__ == "__main__":
     unittest.main()
