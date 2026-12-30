@@ -5,6 +5,7 @@ World 는 레시피가 쓴 트리거 글을 읽어 한 바퀴씩 돌리는 작�
 """
 import collections
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -31,6 +32,8 @@ CMP = {"At least": lambda a, b: a >= b, "At most": lambda a, b: a <= b, "Exactly
 DESERT, SNOW, MORE = (os.path.join(HERE, "examples", name) for name in ("desert.json", "snow.json", "desert-more.json"))
 with open(MORE.replace(".json", ".txt"), encoding="utf-8") as _f:
     MORE_TEXT = _f.read()
+OPTIONS = os.path.join(HERE, "examples", "desert-options.json")
+ROLES = os.path.join(HERE, "examples", "desert-roles.json")
 
 
 def design(path=DESERT, change=None, **kw):
@@ -151,6 +154,9 @@ class World:
         elif name == "Move Location":
             t, (_, _, w, h) = self.find(who, a[1], a[2])[0], self.boxes[a[3]]
             self.boxes[a[3]] = (t.x - w / 2, t.y - h / 2, w, h)
+        elif name == "Kill Unit At Location":
+            for t in self.find(who, a[1], a[3])[:None if a[2] == "All" else int(a[2])]:
+                self.kill(t)
         elif name == "Modify Unit Hit Points":
             for t in self.find(who, a[1], a[4]):
                 t.hp = int(a[2])
@@ -240,7 +246,8 @@ class Rules(unittest.TestCase):
                 ({"base.guards.2.damage": 999}, "damage 가 150 과 999"),
                 ({"enemies.cage.unit": "Terran Science Facility"}, "업그레이드 건물"), ({"characters.15.armor": 400}, "0~255"),
                 ({"characters.8.unit": "Terran Siege Tank (Siege Mode)"}, "혼자 움직이지"), ({"characters.0.hp": 900}, "체력이"),
-                ({"hp_percent": [100, 80, 60, 40, 20, 10]}, "커져야"), ({"rewards.0.when": {"luck": 1}}, "rewards")):
+                ({"hp_percent": [100, 80, 60, 40, 20, 10]}, "커져야"), ({"rewards.0.when": {"luck": 1}}, "rewards"),
+                ({"unique_merge_from": 9}, "unique_merge_from")):
             with self.subTest(change), self.assertRaises(recipe.RecipeError) as e:
                 design(change=change)
             self.assertIn(why, str(e.exception))
@@ -326,6 +333,28 @@ class Flow(unittest.TestCase):
         w.deaths[P1, w.script.own["req"]] = w.script.pool_id["rare"]
         w.run(8)
         self.assertEqual(w.own(P1, "req"), 0)
+
+    def test_small_merges_may_repeat(self):
+        """합계가 작은 합치기는 팀에 이미 있는 캐릭터도 준다. 큰 합치기는 뽑기권처럼 안 겹친다."""
+        for change, total, repeats in ((None, 6, True), (None, 7, False), ({"unique_merge_from": 6}, 6, False), ({"unique_from": 0}, 7, True)):
+            with self.subTest(change=change, total=total):
+                w = World(design(change=change), 2, 3)
+                w.run(1)
+                have = [k["unit"] for k in w.d.kinds if k["stars"] >= 3]
+                for unit in have:
+                    w.things.append(Thing(unit, P2, 0, 0))
+                hits = 0
+                for _ in range(12):
+                    before = len(w.cast(P1))
+                    w.deaths[P1, w.script.own["req"]] = w.script.pool_id[f"merge{total}"]
+                    w.run(1)
+                    hits += len(w.cast(P1)) > before
+                    w.deaths[P1, w.script.own["req"]] = 0
+                    w.run(1)
+                got = [t.unit for t in w.cast(P1) if t.unit in have]
+                self.assertEqual(bool(got), repeats, got)
+                if repeats:
+                    self.assertGreaterEqual(hits, 6)
 
     def test_money(self):
         w = World(design(), 2)
@@ -442,6 +471,259 @@ class Flow(unittest.TestCase):
         self.assertEqual(a.hp, 100)
 
 
+def optional(change=None, only=None, path=OPTIONS, **kw):
+    """사막 예시에 선택 항목을 켠 설계. change 는 {"skill.price": 값} 꼴이고 값이 None 이면 그 칸을 뺀다."""
+    extra = recipe.load(path)
+    opts = extra["design"]["options"]
+    for where, value in (change or {}).items():
+        spot, *keys = opts, *where.split(".")
+        for key in keys[:-1]:
+            spot = spot[int(key) if isinstance(spot, list) else key]
+        last = int(keys[-1]) if isinstance(spot, list) else keys[-1]
+        if value is None:
+            del spot[last]
+        else:
+            spot[last] = value
+    if only:
+        extra["design"]["options"] = {only: opts[only]}
+    return design(extras=[extra], **kw)
+
+
+class Options(unittest.TestCase):
+    """선택 항목: 직접 쓰는 스킬."""
+
+    # 선택 항목을 넣기 전의 코드로 뽑은 값. 뼈대의 트리거나 수치를 일부러 바꿨을 때만 새로 적는다.
+    BEFORE = {DESERT: "d1d1a7602d3333e6d66eded098300c56826baa56", SNOW: "6a9f6a20a78b662637341342811f2baa47ea7d05"}
+
+    @staticmethod
+    def print_of(d):
+        whole = [recipe.Script(d).build(), list(d.locations().items()), recipe.numbers(d), recipe.briefing(d), d.spare, d.shop_buildings()]
+        return hashlib.sha1(json.dumps(whole, ensure_ascii=False).encode()).hexdigest()
+
+    def test_off_is_the_same_as_before(self):
+        for path, want in self.BEFORE.items():
+            self.assertEqual(self.print_of(design(path)), want)
+            self.assertEqual(self.print_of(design(path, {"options": {}})), want)
+
+    def test_skill_opens_no_tech(self):
+        self.assertEqual(optional().techs(), design().techs())
+
+    def press(self, w, me=P1, seconds=1):
+        """스킬 버튼을 누른 것: 값을 내고 유닛이 나온다."""
+        s = w.d.skill
+        w.ore[me] -= s["price"]
+        w.things.append(Thing(s["unit"], me, 105, 23))
+        w.run(seconds)
+        self.assertFalse(w.find(me, s["unit"]))
+        self.assertEqual(w.own(me, "cast"), 0)
+
+    def crowd(self, w, at, **mobs):
+        for role, n in mobs.items():
+            w.things += [Thing(w.d.foes[role]["unit"], SYS, at[0] + i % 3 - 1, at[1]) for i in range(n)]
+        return lambda role: len([t for t in w.find(SYS, w.d.foes[role]["unit"]) if abs(t.x - at[0]) < 4])
+
+    def test_skill_kills_only_what_it_lists(self):
+        d = optional()
+        s = d.skill
+        w = World(d, 2)
+        w.run(1)
+        hero = w.add(P1, "번개 거인", "zone6")
+        hero.x, hero.y = 12, 47                         # 보스 바로 옆
+        w.run(1)
+        self.assertEqual(sum("벼락" in line for line in w.said[P1]), 1)       # 처음 얻을 때 한 번 알려 준다
+        left = self.crowd(w, (12, 47), bandit=11, rhino=5, tower=2, cobra=3)
+        w.ore[P1], gold = 1000, w.score[P1, "Kills and razings"]
+        self.press(w)
+        self.assertEqual((left("bandit"), left("rhino")), (3, 3))
+        self.assertEqual((left("tower"), left("cobra"), left("chief")), (2, 3, 1))      # 건물, 목록에 없는 적, 보스는 그대로
+        self.assertEqual((w.ore[P1], w.score[P1, "Kills and razings"]), (1000 - s["price"], gold))
+        self.assertFalse(w.find(P1, s["casts"][0]["effect"]["unit"]))
+        self.assertIn(hero, w.things)
+        self.press(w)                                   # 바로 또 누르면 돈만 돌아온다
+        self.assertEqual((left("bandit"), w.ore[P1]), (3, 1000 - s["price"]))
+        self.assertIn("아직", w.said[P1][-1])
+        w.run(s["cooldown"] - 4)
+        self.assertNotIn("다시 쓸 수", w.said[P1][-1])
+        w.run(4)
+        self.assertIn("다시 쓸 수", w.said[P1][-1])
+        self.press(w)
+        self.assertEqual((left("bandit"), left("rhino"), w.ore[P1]), (0, 1, 1000 - 2 * s["price"]))
+        self.assertFalse(w.ended)
+
+    def test_skill_gives_money_back(self):
+        """캐릭터가 없거나 둘레에 적이 없으면 까닭을 알리고 돈을 돌려준다. 남의 캐릭터로는 못 쓴다."""
+        w = World(optional(), 2)
+        w.run(1)
+        w.ore[P1] = 500
+        left = self.crowd(w, (70, 45), dog=4)
+        other = w.add(P2, "불사신")
+        other.x, other.y = 70, 45
+        w.add(P1, "소총수")
+        self.press(w)
+        self.assertEqual((w.ore[P1], left("dog"), w.own(P1, "cool")), (500, 4, 0))
+        self.assertIn("불사신", w.said[P1][-1])
+        mine = w.add(P1, "불사신")
+        self.press(w)
+        self.assertEqual((w.ore[P1], left("dog"), w.own(P1, "cool")), (500, 4, 0))
+        self.assertTrue(any("둘레에 잡을 적" in line for line in w.said[P1]))
+        mine.x, mine.y = 70, 45
+        self.press(w)
+        self.assertEqual((w.ore[P1], left("dog")), (500 - w.d.skill["price"], 0))
+        self.assertEqual(w.own(P2, "cool"), 0)          # 재사용 시간은 사람마다 따로다
+
+    def test_first_skill_that_can_hit(self):
+        """스킬 캐릭터가 둘이면 목록 차례대로 보고, 둘레에 적이 있는 쪽이 쓴다."""
+        w = World(optional(), 1)
+        w.run(1)
+        w.ore[P1] = 500
+        w.add(P1, "번개 거인")
+        far = w.add(P1, "불사신")
+        far.x, far.y = 70, 45
+        left = self.crowd(w, (70, 45), snake=10)
+        self.press(w)
+        self.assertEqual(left("snake"), 10 - w.d.skill["casts"][1]["kills"]["snake"])
+
+    def test_broken_options_are_refused(self):
+        for change, why in (
+                ({"skill.building": "Terran Barracks"}, "짝 중에서"), ({"skill.unit": "Protoss Reaver"}, "짝 중에서"), ({"skill.price": 0}, "1~65535"),
+                ({"skill.cooldown": 3}, "10~600"), ({"skill.casts": []}, "1~4개"), ({"skill.casts.0.character": "없는 사람"}, "명단에 없는"),
+                ({"skill.casts.0.character": "대포차"}, "시즈 모드"), ({"skill.casts.0.reach": 40}, "4~16"), ({"skill.casts.0.kills": {"chief": 1}}, "보스"),
+                ({"skill.casts.0.kills": {"hive": 1}}, "건물"), ({"skill.casts.0.kills": {"용": 1}}, "없는 역할"), ({"skill.casts.0.kills": {"dog": 99}}, "1~30"),
+                ({"skill.casts.0.effect.unit": "Terran Medic"}, "나는 유닛"), ({"skill.casts.0.effect.unit": "Terran Wraith"}, "같은 유닛"),
+                ({"skill.casts.0.effect.count": 50}, "1~12"), ({"skill.casts.1.character": "번개 거인"}, "하나입니다"), ({"skill.casts.0.say": " "}, "빈 글"),
+                ({"skill.texts.none": ""}, "빈 글"), ({"skill.texts.bye": "x"}, "모르는 글"), ({"skill.wait": 3}, "모르는 항목"), ({"skill.price": None}, "빠진 항목"),
+                ({"revive": {}}, "모르는 항목"), ({"skill": 3}, "꼴로"), ({"sell": {}}, "모르는 항목")):
+            with self.subTest(change), self.assertRaises(recipe.RecipeError) as e:
+                optional(change)
+            self.assertIn(why, str(e.exception))
+        with self.assertRaises(recipe.RecipeError) as e:       # 틀린 칸은 한꺼번에 알린다
+            optional({"skill.price": 0, "skill.cooldown": 3, "skill.casts.0.reach": 40})
+        self.assertGreaterEqual(str(e.exception).count("\n"), 2)
+        with self.assertRaises(recipe.RecipeError):
+            recipe.Script(optional({"skill.texts.cool": "{seconds}"})).build()
+
+    def test_map_with_options(self):
+        """켠 맵이 만들어지고, 버튼은 하나만 열리고, 글이 모두 설계에서 온다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d, out = optional(players=3), os.path.join(tmp, "x.scx")
+            with contextlib.redirect_stdout(io.StringIO()):
+                recipe.build(out, d, games=0)
+            cli = scmap.Cli(out)
+            self.assertTrue(cli.roundtrip())
+            s = recipe.sections(cli)
+            shuttle = d.ids["Protoss Shuttle"]
+            self.assertEqual([i for i, v in enumerate(s[b"PUNI"][:228 * 13]) if v], [228 * q + shuttle for q in range(3)])
+            units = cli.units()
+            count = lambda name: sum(u["type"] == d.ids[name] for u in units)
+            self.assertEqual(count("Protoss Robotics Facility"), 3)
+            self.assertEqual(count("Protoss Pylon"), 3 * recipe.PYLONS + 2)       # 기지 경비 곁의 둘
+            text = cli.trigger_text()
+            waits = lambda d: recipe.Script(d).build().count("Wait(")
+            self.assertEqual(waits(d), waits(design(players=3)))        # 하이퍼 트리거 말고는 기다리지 않는다
+            self.assertIn("벼락", text)
+
+    def test_snow_can_turn_it_on_too(self):
+        """다른 명단, 다른 땅에서도 코드를 고치지 않고 켜진다."""
+        say = {k: "x" for k in recipe.SKILL_TEXTS}
+        opts = {"skill": {"building": "Protoss Nexus", "building_name": "x", "unit": "Protoss Probe", "unit_name": "x", "price": 90, "cooldown": 40, "texts": say,
+                          "casts": [{"character": "빛 덩어리", "name": "x", "reach": 8, "kills": {"burner": 9, "robot": 5}, "say": "x",
+                                     "effect": {"unit": "Zerg Queen", "count": 4}}]}}
+        d = design(SNOW, {"options": opts, "base.shop_size": [10, 9], "base.shops": [[47, 41], [57, 41]], "players": 2})
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            recipe.build(os.path.join(tmp, "x.scx"), d, games=0)
+            self.assertIn("Protoss Nexus", [u["type_name"] for u in scmap.Cli(os.path.join(tmp, "x.scx")).units()])
+
+    def test_quality_gates(self):
+        """안 써도 이기고, 그것만으로는 못 이기고, 쓸 때가 있는지를 잰다. 못 쓸 만큼 비싸거나 너무 세면 걸린다."""
+        far = {r["id"]: 34 + 14 * i for i, r in enumerate(design().regions)}
+        def gate(change):
+            d, bad = optional(change), []
+            balance.extra(d, lambda people, who, luck="normal", n=8: balance.trial(d, far, people, 8, who, luck), [1], bad)
+            return "\n".join(bad)
+        self.assertIn("쓸 만한 때", gate({"skill.price": 60000}))
+
+    @staticmethod
+    def roles(change=None, **kw):
+        """사막 예시에 eud_roles 를 켠 설계. change 는 {캐릭터: {칸: 값}} 이고 값이 None 이면 그 칸을 뺀다."""
+        extra = recipe.load(ROLES)
+        for r in extra["design"]["options"]["eud_roles"]["roles"]:
+            r.update((change or {}).get(r["character"], {}))
+            for key in [k for k, v in r.items() if v is None]:
+                del r[key]
+        return design(extras=[extra], **kw)
+
+    def test_eud_is_off_unless_asked(self):
+        for d in (design(), design(SNOW), optional(), self.roles().without_eud()):
+            self.assertEqual(d.eud, [])
+            self.assertNotIn("Memory", recipe.Script(d).build())
+        self.assertEqual(self.print_of(self.roles().without_eud()), self.BEFORE[DESERT])
+
+    def test_eud_changes_only_its_own_bytes(self):
+        d, plain = self.roles(), design()
+        lines = re.findall(r"Set Memory Masked\((\d+), Set To, (\d+), 0x([0-9A-F]+)\)", recipe.Script(d).build())
+        self.assertEqual(len(lines), len(d.eud))
+        memory = collections.defaultdict(lambda: 0xAA)                  # 게임 메모리 대신 바이트마다 0xAA 를 채워 둔다
+        for epd, value, mask in lines:
+            at, value, mask = 0x58A364 + 4 * int(epd), int(value), int(mask, 16)
+            self.assertEqual(value & ~mask, 0)
+            for i in range(4):
+                if mask >> 8 * i & 255:
+                    memory[at + i] = value >> 8 * i & 255
+        want = {}
+        for name, n, value in d.eud:
+            base, size = recipe.EUD_AT[name]
+            want.update({base + n * size + i: value >> 8 * i & 255 for i in range(size)})
+        self.assertEqual(dict(memory), want)
+        got = {(name, n): v for name, n, v in d.eud}
+        ghost, ship, stats = d.ids["Terran Ghost"], d.ids["Terran Battlecruiser"], d.stats
+        self.assertEqual(got["cooldown", stats[ghost]["ground_weapon"]], round(stats[ghost]["ground_cooldown"] * 1.5))
+        self.assertEqual(got["maxRange", stats[ghost]["ground_weapon"]], stats[ghost]["ground_range"] + 64)
+        self.assertEqual(got["seekRange", ghost], 9)                    # 사거리만 늘리면 예전 거리에서야 때리기 시작한다
+        self.assertNotIn(("seekRange", d.ids["Terran Marine"]), got)     # 줄일 때는 그대로 둔다
+        self.assertEqual(got["topSpeed", stats[ship]["flingy"]], round(stats[ship]["speed"] * .75))
+        now, was = ({k["name"]: k for k in x.kinds} for x in (d, plain))
+        self.assertGreater(now["저격수"]["guns"]["ground"]["damage"], was["저격수"]["guns"]["ground"]["damage"])
+        self.assertLess(now["소총수"]["guns"]["ground"]["damage"], was["소총수"]["guns"]["ground"]["damage"])
+        self.assertEqual({n: k["hp"] for n, k in now.items() if n not in d.roles}, {n: k["hp"] for n, k in was.items() if n not in d.roles})
+
+    def test_broken_roles_are_refused(self):
+        for change, why in (
+                ({"소총수": {"interval": 20}}, "50~250"), ({"저격수": {"range": 9}}, "-4~5"), ({"저격수": {"range": 3}}, "시야"), ({"소총수": {"character": "용"}}, "명단에 없"),
+                ({"소총수": {"character": "대포차", "range": None}}, "시즈 모드"), ({"소총수": {"character": "칼잡이"}}, "붙어서"), ({"소총수": {"speed": 130}}, "걸음이"),
+                ({"소총수": {"range": 1, "interval": None}}, "좋아지기만"), ({"소총수": {"power": None}}, "나빠지기만"), ({"번개 거인": {"interval": None, "speed": None, "power": 1.2}}, "달라지는 것이"),
+                ({"소총수": {"note": " "}}, "꼭 적고"), ({"소총수": {"color": 3}}, "만 적습니다")):
+            with self.subTest(change), self.assertRaises(recipe.RecipeError) as e:
+                self.roles(change)
+            self.assertIn(why, str(e.exception))
+        extra = recipe.load(ROLES)
+        spec = extra["design"]["options"]["eud_roles"]
+        for broken, why in ((spec | {"notice": "재미있는 맵"}, "EUD 를 쓴다고"), (spec | {"roles": spec["roles"][:1]}, "둘은"), ({"roles": []}, "꼴입니다")):
+            with self.subTest(why), self.assertRaises(recipe.RecipeError) as e:
+                design(extras=[{"design": {"options": {"eud_roles": broken}}}])
+            self.assertIn(why, str(e.exception))
+        with self.assertRaises(recipe.RecipeError) as e:       # 적과 속도 칸을 나눠 쓰면 적까지 빨라진다
+            self.roles(change=None, units={"wasp": "Jim Raynor (Vulture)"})
+        self.assertIn("나눠 써서", str(e.exception))
+
+    def test_map_with_eud(self):
+        """켠 맵에는 적은 자리만 있고 설명에 EUD 라고 나온다. 끈 맵에는 한 줄도 없다."""
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            on, off, d = os.path.join(tmp, "on.scx"), os.path.join(tmp, "off.scx"), self.roles(players=2)
+            recipe.build(on, d, games=0)
+            recipe.build(off, design(players=2), games=0)
+            self.assertEqual(recipe.eud_list(on).count("SetMemory"), len(d.eud))
+            self.assertNotIn("SetMemory", recipe.eud_list(off))
+            info = subprocess.run([scmap.find_cli(), "info", on], capture_output=True, stdin=subprocess.DEVNULL).stdout.decode()
+            self.assertIn("EUD 를 쓰는 맵", info)
+            self.assertTrue(scmap.Cli(on).roundtrip())
+
+    def test_notes_cover_options(self):
+        with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
+            part = f.read().split("## 선택 항목")[1].split("\n## ")[0]
+        need = set().union(*recipe.OPTION_FIELDS.values(), recipe.SKILL_TEXTS, recipe.ROLE_FIELDS, recipe.EUD_AT)
+        self.assertEqual(sorted(need - set(re.findall(r"\w+", part))), [])
+
+
 class Ground(unittest.TestCase):
     """놀 수 없는 땅과 난이도가 어긋난 설계는 맵을 내보내지 않는다."""
 
@@ -499,6 +781,13 @@ class Ground(unittest.TestCase):
             self.assertGreater(len(scmap.Cli(keep).units()), 300)
         self.assertIn("[땅", str(e.exception))
         self.assertIn("[난이도", str(e.exception))
+
+    def test_first_character_kills_quickly(self):
+        """막 뽑은 별 1 이 졸개 하나를 오래 때리면 거절한다. 두 예시는 6초 안이다."""
+        far = {r["id"]: 60 for r in recipe.load(DESERT)["regions"]}
+        self.assertLess(balance.first_kill(design(), far), 6)
+        self.assertGreater(balance.first_kill(design(change={"enemies.puppy.hp": 780}), far), 6)
+        self.assertLess(balance.first_kill(design(SNOW), {r["id"]: 60 for r in recipe.load(SNOW)["regions"]}), 6)
 
     def test_too_hard(self):
         self.refuse({f"enemies.{r}.{k}": v for r in ("dog", "snake") for k, v in (("armor", 200), ("damage", 900))}, "잘해도")
@@ -583,6 +872,11 @@ class Build(unittest.TestCase):
         self.assertIn("원래 이름", broken(lambda s: s[b"UNIx"].__setitem__(d.ids["Terran Beacon"], 1)))
         self.assertIn("크리터", broken(lambda s: s[b"UNIT"].extend(struct.pack("<IHHHHHHBBBBIHHII", 0, 9, 9, d.ids["Ragnasaur (Ashworld Critter)"],
                                                                                  0, 0, 0, 0, 100, 100, 100, 0, 0, 0, 0, 0))))
+        def misread(s):                                 # 11번을 110번으로 읽던 CLI 가 있었다
+            t = s[b"TRIG"]
+            at = next(p for t0 in range(0, len(t), 2400) for p in range(t0, t0 + 320, 20) if t[p + 15] == 11 and t[p + 16] == 10)
+            t[at + 16] = 109
+        self.assertIn("[110]", broken(misread))
         d.foes["dog"] = {**d.foes["dog"], "unit": d.foes["puppy"]["unit"], "hp": 12000}
         why = "\n".join(recipe.reread(cli, d, placed))
         self.assertIn("enemies.dog: 설계의 체력", why)

@@ -29,7 +29,13 @@ SKILL = {
     "forge": GOOD | {"merge": "never", "buy": False},                             # 처음 뽑은 것에 업그레이드만 한다
     "fuse": GOOD | {"merge": "always", "upgrade": False},                         # 뽑아서 합치기만 한다
 }
-WORDS = {"good": "생각함", "poor": "서툼", "rash": "돌격만", "farm": "사냥만", "luck": "뽑기만", "forge": "업글만", "fuse": "합치기만"}
+# 선택 항목을 쓰는 사람. 위의 사람들은 options 가 있어도 쓰지 않는다. 그래서 위의 기준은 "안 써도 깰 수 있는가" 가 된다.
+WITH = {"cast": {"cast": "wise"}}
+SKILL |= {
+    "spam": GOOD | {"merge": "never", "upgrade": False, "buy": False, "cast": "always"},      # 돈을 스킬에만 쓴다
+}
+WORDS = {"good": "생각함", "poor": "서툼", "rash": "돌격만", "farm": "사냥만", "luck": "뽑기만", "forge": "업글만", "fuse": "합치기만", "spam": "스킬만",
+         "good+cast": "스킬 씀", "poor+cast": "서툼+스킬"}
 HABITS = ("rash", "farm", "luck", "forge", "fuse")
 
 
@@ -42,7 +48,10 @@ class Unit:
 
 class Player:
     def __init__(self, sim, skill, luck):
-        self.sim, self.s, self.luck = sim, SKILL[skill], luck
+        who, _, extra = skill.partition("+")
+        self.sim, self.luck = sim, luck
+        self.s = SKILL[who] | {k: v for k, v in WITH.get(extra, {}).items()}
+        self.ready, self.casts = 0., 0
         self.units, self.weapon, self.plate = [], collections.Counter(), collections.Counter()
         self.gold = self.ore = 0.
         self.kills, self.got, self.used = collections.Counter(), set(), False
@@ -50,8 +59,14 @@ class Player:
         self.ore += sim.p["start"].get("ore", 0)
         self.bought = 0
 
+    def rows(self, pool):
+        """지금 이 주머니에서 나올 수 있는 줄. 팀이 이미 가진 것은 게임에서 다시 던지므로 뺀다. 모두 가졌으면 겹쳐도 나온다."""
+        d, rows = self.sim.d, self.sim.d.pools[pool]
+        have = {u.kind["name"] for p in self.sim.players for u in p.units}
+        return [r for r in rows if not (d.once(pool, r[0]) and r[0]["name"] in have)] or rows
+
     def pull(self, pool):
-        rows = self.sim.d.pools[pool]
+        rows = self.rows(pool)
         if self.luck == "worst" and not pool.startswith("merge"):     # 뽑기에서 늘 가장 낮은 별만 나온다
             low = min(k["stars"] for k, *_ in rows if "stars" in k)
             rows = [r for r in rows if r[0].get("stars") == low and "unit" in r[0]]
@@ -119,8 +134,10 @@ class Player:
         if how == "wise":
             if a.kind["stars"] == self.sim.d.stars or len(self.units) < 3:
                 return False
-            hope = sum((hi - lo + 1) / 128 * (self.worth(k) if "unit" in k else self.worth(a.kind) * k["n"])
-                       for k, lo, hi, _ in self.sim.d.pools[f"merge{total}"])
+            kept, self.units = self.units, [u for u in self.units if u is not a and u is not b]      # 올리는 둘은 다시 나올 수 있다
+            rows, self.units = self.rows(f"merge{total}"), kept
+            hope = (sum((hi - lo + 1) * (self.worth(k) if "unit" in k else self.worth(a.kind) * k["n"]) for k, lo, hi, _ in rows)
+                    / sum(hi - lo + 1 for _, lo, hi, _ in rows))
             # 셋 넘게 남으면 머릿수보다 센 캐릭터 하나가 낫다. 회복하고 업그레이드할 것도 줄어든다.
             if hope * (1.25 if len(self.units) > 4 else 1.05) < self.worth(a.kind) + self.worth(b.kind):
                 return False
@@ -131,6 +148,49 @@ class Player:
         self.pull(f"merge{total}")
         return True
 
+    def main(self):
+        """지금 가장 세서 업그레이드할 공격 계열과 방어."""
+        power = collections.Counter()
+        for u in self.units:
+            power[u.kind["lane"], u.kind["armor_upgrade"]] += u.kind["dps"]
+        return power.most_common(1)[0][0]
+
+    def reserve(self):
+        """스킬 한 번 값은 남겨 둔다. 업그레이드가 반은 되기 전에는 업그레이드가 먼저다."""
+        if self.s.get("cast") != "wise" or not self.sim.d.skill or not any(u.kind["name"] in self.sim.heroes for u in self.units):
+            return 0
+        return self.sim.d.skill["price"] if max(self.weapon.values(), default=0) >= self.sim.p["upgrade"]["levels"] / 2 else 0
+
+    def cast(self, rows, pull, whole):
+        """스킬을 쓴다. 죽은 적은 골드를 안 준다. 둘레에 끌려온 적만 죽는다."""
+        how, s = self.s.get("cast"), self.sim.d.skill
+        if not how or not s or self.sim.t < self.ready or self.ore < s["price"]:
+            return
+        for c in s["casts"]:
+            if not any(u.kind["name"] == c["character"] and u.hp > 0 for u in self.units):
+                continue
+            room, hit = c["reach"] ** 2 / 2, []             # 한 타일에 반 마리쯤 선다
+            for row in rows:
+                n = int(min(c["kills"].get(row[0], 0), math.ceil(row[1] * pull), room))
+                if n > 0:
+                    hit.append((row, n))
+                    room -= n
+            if not hit:
+                continue
+            crew = self.sim.crew()
+            saved = sum(n * self.sim.d.foes[row[0]]["hp"] * self.sim.scale
+                        / max(1e-6, sum(self.sim.ours(p, u.kind, self.sim.d.foes[row[0]]) for p, u in crew)) for row, n in hit)
+            # 싸움을 4초 넘게 줄이거나, 다쳤는데 1초는 줄일 때 쓴다. 아니면 아낀다.
+            if how == "wise" and saved < (1 if sum(u.hp for _, u in crew) < .7 * whole else 4):
+                continue
+            for row, n in hit:
+                row[1] -= n
+                if row[1] <= 0:
+                    rows.remove(row)
+            self.ore -= s["price"]
+            self.ready, self.casts = self.sim.t + s["cooldown"], self.casts + 1
+            return
+
     def cost(self, level):
         up = self.sim.p["upgrade"]
         return up["price"] + up["step"] * level
@@ -139,10 +199,7 @@ class Player:
         up, price = self.sim.p["upgrade"], self.sim.p["prices"]["draw"]
         want = []
         if self.s["upgrade"] and self.units:
-            power = collections.Counter()
-            for u in self.units:
-                power[u.kind["lane"], u.kind["armor_upgrade"]] += u.kind["dps"]
-            lane, plate = power.most_common(1)[0][0]
+            lane, plate = self.main()
             if self.weapon[lane] < up["levels"]:
                 want.append((self.cost(self.weapon[lane]), "weapon", lane))
             if self.plate[plate] < up["levels"]:
@@ -153,7 +210,7 @@ class Player:
             return False
         cost, what, key = min(want, key=lambda w: w[0])
         cost = price if what == "ticket" else self.cost((self.weapon if what == "weapon" else self.plate)[key])
-        if self.ore < cost:
+        if self.ore < cost + self.reserve():
             return False
         self.ore -= cost
         if what == "ticket":
@@ -175,6 +232,7 @@ class Sim:
             rows = [dict(g["mobs"]) for g in r["groups"]] + [{r["target"]["role"]: 1}]
             self.camps[r["id"]] = rows
         self.sprung, self.marks, self.falls = set(), [], 0
+        self.heroes = {c["character"] for c in design.skill["casts"]} if design.skill else set()
         self.players = [Player(self, skill, luck) for _ in range(people)]
         self.look_ahead()
         self.idle = 0
@@ -251,6 +309,8 @@ class Sim:
                         p, u = self.rng.choice(crew)
                         u.hp -= self.theirs(hit, p, u.kind) * min(10, hit["hp"] * self.scale / fire + 1)
                         self.pay(extra[0], crew)
+            for p in self.players:
+                p.cast(rows, s["pull"], whole)
             crew = self.crew()
             for p, u in crew:
                 if not rows:
@@ -396,7 +456,8 @@ class Sim:
     def result(self, how):
         return {"how": how, "t": self.t, "marks": self.marks, "falls": self.falls,
                 "level": max((max(p.weapon.values(), default=0) for p in self.players), default=0),
-                "stars": max((u.kind["stars"] for _, u in self.crew()), default=0), "bought": sum(p.bought for p in self.players)}
+                "stars": max((u.kind["stars"] for _, u in self.crew()), default=0), "bought": sum(p.bought for p in self.players),
+                "casts": sum(p.casts for p in self.players)}
 
 
 def trial(design, far, people, games, skill="good", luck="normal", seed=0) -> dict:
@@ -414,17 +475,30 @@ def trial(design, far, people, games, skill="good", luck="normal", seed=0) -> di
             "rush": middle([min(g) / 60 for g in gaps]), "slow": slow[0][0] + 1 if slow else 0, "fast": fast[0][0] + 1 if fast else 0,
             "marks": [statistics.median(r["marks"][i] for r in won) / 60 for i in range(len(design.regions))] if won else [],
             "reach": statistics.median(len(r["marks"]) for r in runs), "falls": statistics.median(r["falls"] for r in runs),
-            "level": statistics.median(r["level"] for r in runs), "stars": statistics.median(r["stars"] for r in runs)}
+            "level": statistics.median(r["level"] for r in runs), "stars": statistics.median(r["stars"] for r in runs),
+            "casts": statistics.mean(r["casts"] for r in runs)}
 
 
 def line(x, people, skill, luck="normal") -> str:
     return (f"{people}인 {WORDS[skill]:4} {'운 최악' if luck == 'worst' else '운 보통'} | 이김 {x['win']:4.0%}  전멸 {x['wipe']:4.0%}  안 끝남 {x['time']:4.0%} | "
             f"{x['minutes']:5.1f}분, 끝낸 구역 {x['reach']:.0f}, 업글 {x['level']:.0f}, 쓰러짐 {x['falls']:.0f}"
-            + (" | " + " ".join(f"{m:.0f}" for m in x["marks"]) if x["marks"] else ""))
+            + (" | " + " ".join(f"{m:.0f}" for m in x["marks"]) if x["marks"] else "")
+            + (f" | 스킬 {x['casts']:.1f}번" if x["casts"] else ""))
 
 
 # 최소 품질의 기준. 근거는 NOTES.md 에 있다.
-RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 12, "share": .4, "rush": 1}
+RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 12, "share": .4, "rush": 1, "kill": 6,
+        "drop": .1, "cast": .3}         # 선택 항목: 써서 떨어져도 되는 승률, 스킬을 쓸 만한 때가 한 판에 오는 수
+
+
+def first_kill(design, far) -> float:
+    """정원이 다 찼을 때, 막 뽑은 가장 약한 별 1 이 가장 가까운 소굴의 졸개 하나를 잡는 초. 길면 첫 캐릭터가 형편없어 보인다."""
+    sim = Sim(design, far, design.people)
+    mobs = [n["mob"] for r in sim.regions for n in r.get("nests", ())]
+    if not mobs:
+        return 0.
+    foe = design.foes[mobs[0]]
+    return max(foe["hp"] * sim.scale / max(.01, sim.ours(sim.players[0], k, foe)) for k in design.kinds if k["stars"] == 1)
 
 
 def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
@@ -438,6 +512,8 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
     crowds = sorted({1, design.people} | ({(design.people + 1) // 2} if design.people > 2 else set()))
     for people in crowds:
         x = run(people, "good")
+        if games < 64 and x["win"] >= RULE["good"] and (x["gap"] > RULE["gap"] or x["share"] > RULE["share"] or not RULE["shortest"] <= x["minutes"] <= RULE["longest"]):
+            x = run(people, "good", n=64)                       # 판이 적으면 가운데 값이 흔들린다. 걸리면 늘려서 정한다
         if x["win"] < RULE["good"]:
             bad.append(f"{people}인이 잘해도 {x['win']:.0%} 만 이깁니다({RULE['good']:.0%} 는 되어야 합니다). "
                        f"막힌 곳은 {x['reach'] + 1:.0f}번째 구역입니다. 그 구역 적의 armor 나 수를 줄이거나 hp_percent 의 {people}인 몫을 낮추세요")
@@ -452,6 +528,10 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
                        f"{RULE['share']:.0%} 안쪽으로 줄이세요. 그 구역 무리의 damage 를 먼저 낮추고, 안 풀리면 armor 를 낮추거나 앞 구역 bonus 를 올리세요")
         if x["rush"] < RULE["rush"]:
             bad.append(f"{people}인이 {x['fast']}번째 구역을 {x['rush'] * 60:.0f}초 만에 지나갑니다. {RULE['rush']}분은 걸리게 무리를 늘리거나 앞 구역과 합치세요")
+    slow = first_kill(design, far)
+    if slow > RULE["kill"]:
+        bad.append(f"막 뽑은 별 1 이 처음 나오는 졸개 하나를 잡는 데 {slow:.0f}초 걸립니다({design.people}인). {RULE['kill']}초 안쪽이 되게 그 졸개의 hp 를 낮추세요. "
+                   "별 1 을 세게 하면 업그레이드 없이도 이기게 됩니다")
     for people in {1, design.people}:
         x = run(people, "poor")
         if x["win"] < RULE["poor"]:
@@ -460,11 +540,45 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
         bad.append("뽑기 운이 나쁘면 이길 수 없습니다. 합치기의 성공 몫이나 별 1 의 능력치를 올리세요")
     for habit in HABITS:
         x = run(1, habit)
+        if RULE["habit"] < x["win"] < .5 and games < 64:        # 판이 적으면 17% 도 31% 로 나온다. 애매하면 늘려서 정한다
+            x = run(1, habit, n=64)
         if x["win"] > RULE["habit"]:
             tip = {"rash": "첫 구역부터 지키는 무리를 늘리세요", "farm": "소굴의 적이 주는 골드를 줄이세요", "luck": "뒤 구역 적의 armor 를 올리세요",
                    "forge": "뒤 구역 적을 늘리거나 upgrade.levels 를 낮추세요", "fuse": "뒤 구역 적의 armor 를 올리세요"}[habit]
             bad.append(f"{WORDS[habit]} 해도 {x['win']:.0%} 이깁니다. 고민할 것이 없어집니다. {tip}")
+    if design.skill:
+        extra(design, run, crowds, bad)
+    if design.eud:                                  # 끈 채로도 놀 만해야 한다. 모자란 것을 EUD 로 메우지 않는다
+        plain = design.without_eud()
+        for people, skill, luck, key in [(n, "good", "normal", "good") for n in crowds] + [(n, "poor", "normal", "poor") for n in sorted({1, design.people})] \
+                + [(1, "good", "worst", "worst")]:
+            x = trial(plain, far, people, games, skill, luck)
+            report.append("EUD 끔: " + line(x, people, skill, luck))
+            if x["win"] < RULE[key]:
+                bad.append(f"options.eud_roles 를 끄면 {people}인 {WORDS[skill]}{'(운 최악)' if luck == 'worst' else ''} 이 {x['win']:.0%} 만 이깁니다. 끈 채로 먼저 맞춘 다음 켜세요")
     return report, bad
+
+
+def extra(design, run, crowds, bad) -> None:
+    """선택 항목을 켰을 때만 더 본다. 앞의 줄은 모두 안 쓰는 사람이라, 거기서 통과했으면 안 써도 깰 수 있다."""
+    for people in crowds:
+        x = run(people, "good+cast")
+        if x["win"] < RULE["good"]:
+            bad.append(f"options 를 쓰면 {people}인이 {x['win']:.0%} 만 이깁니다. 쓸수록 손해입니다. skill.price 를 낮추세요")
+        elif not RULE["shortest"] <= x["minutes"] <= RULE["longest"]:
+            bad.append(f"options 를 쓰면 {people}인 한 판이 {x['minutes']:.0f}분입니다. {RULE['shortest']}~{RULE['longest']}분에 맞추세요. "
+                       "짧으면 skill 의 kills 를 줄이거나 cooldown 을 늘리고, 길면 반대로 하세요")
+    used = 0.
+    for people in sorted({1, design.people}):
+        without, x = run(people, "poor", n=48)["win"], run(people, "poor+cast", n=48)
+        used = max(used, x["casts"])
+        if x["win"] < without - RULE["drop"]:
+            bad.append(f"options.skill: {people}인이 서툴 때 쓰면 이기는 판이 {without:.0%} 에서 {x['win']:.0%} 로 줄어듭니다. price 를 낮추세요")
+        if run(people, "spam")["win"] > RULE["habit"]:
+            bad.append(f"options.skill: {people}인이 {WORDS['spam']} 해도 이깁니다. kills 를 줄이거나 cooldown 을 늘리세요")
+    if used < RULE["cast"]:
+        bad.append(f"options.skill: 쓸 만한 때가 한 판에 {used:.1f}번뿐입니다({RULE['cast']}번은 되어야 합니다). "
+                   "kills 나 reach 를 늘리거나, price 를 낮추거나, 별이 낮은 캐릭터에게 주세요")
 
 
 def main() -> None:

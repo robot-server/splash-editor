@@ -38,7 +38,7 @@
     "guards": [{"unit": "Zerg Sunken Colony", "at": [55, 73], "damage": 160}, {"unit": "Zerg Sunken Colony", "at": [68, 73], "damage": 160}]
   },
 
-  "start": {"draw": 3, "ore": 0},
+  "start": {"draw": 2, "ore": 0},
   "tickets": {"draw": "Terran Civilian", "rare": "Protoss Dark Archon"},
   "odds": {
     "draw": [{"w": 74, "stars": 1}, {"w": 40, "stars": 2}, {"w": 4, "stars": 3}, {"w": 10, "give": "rare", "n": 1}],
@@ -94,9 +94,9 @@
     {"when": {"gold": 16000}, "give": {"draw": 2}, "why": "{gold} 16000 모으기"}
   ],
 
-  "hp_percent": [10, 21, 38, 53, 78, 98],
+  "hp_percent": [10, 20, 33, 46, 61, 82],
   "enemies": {
-    "private": {"unit": "Terran Marine", "hp": 1200, "damage": 14},
+    "private": {"unit": "Terran Marine", "hp": 220, "damage": 14},
     "burner": {"unit": "Terran Firebat", "hp": 2200, "damage": 14, "armor": 8},
     "biker": {"unit": "Terran Vulture", "hp": 2300, "damage": 60, "armor": 12},
     "robot": {"unit": "Terran Goliath", "hp": 3600, "damage": 55, "armor": 22},
@@ -119,7 +119,7 @@
     {"id": "south", "name": "남쪽 훈련장", "zone": [46, 86, 32, 26], "target": {"role": "school", "at": [68, 101]},
      "groups": [{"at": [63, 91], "mobs": {"burner": 6}}, {"at": [56, 96], "mobs": {"burner": 8}}, {"at": [61, 103], "mobs": {"burner": 10}}],
      "nests": [{"role": "barracks", "mob": "private", "at": [70, 94], "out": [64, 88], "every": 7, "count": 3, "cap": 21, "march": true}],
-     "bonus": {"gold": 5000, "draw": 1}},
+     "bonus": {"gold": 5000, "draw": 2}},
     {"id": "southeast", "name": "자동차 공장", "zone": [82, 84, 34, 30], "target": {"role": "factory", "at": [106, 101]},
      "groups": [{"at": [85, 107], "mobs": {"burner": 10}}, {"at": [92, 98], "mobs": {"robot": 9}}, {"at": [100, 95], "mobs": {"robot": 11, "radar": 1}}],
      "nests": [{"role": "garage", "mob": "biker", "at": [100, 107], "out": [93, 104], "every": 9, "count": 3, "cap": 15}],

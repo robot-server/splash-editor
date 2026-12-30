@@ -77,6 +77,25 @@ SPARE_POOL = ["Khalis Crystal", "Uraj Crystal", "Khaydarin Crystal", "Psi Emitte
               "Xel'Naga Temple", "Zerg Creep Colony", "Zerg Spawning Pool"]
 OWN = ("req", "roll", "pair", "take", "sum", "hint", "alive", "used", "stall", "news")
 SHARED = ("people", "alive_all", "lost", "left", "heal")
+# 선택 항목(options). 적은 것만 켜지고, 적지 않으면 아래 이름은 맵 어디에도 안 나온다.
+SKILL_OWN = ("cast", "cool")
+# 스킬 건물 -> 다른 건물 없이 뽑을 수 있는 유닛. 테란 건물은 떠서 날아갈 수 있어 뺐다. 모두 파일런 전기와 프로토스 인구를 쓴다.
+SKILL_HOUSES = {"Protoss Robotics Facility": ("Protoss Shuttle",), "Protoss Nexus": ("Protoss Probe",),
+                "Protoss Gateway": ("Protoss Zealot",), "Protoss Stargate": ("Protoss Scout",)}
+PYLON, PYLONS = "Protoss Pylon", 25             # 한자리에 겹친 파일런 25개면 인구가 끝(200)까지 찬다. 인구가 차면 버튼이 안 눌린다
+POWER = (6, 3)                                  # 파일런 가운데에서 전기가 넉넉히 닿는 가로, 세로 타일
+OPTION_FIELDS = {
+    "skill": {"building", "building_name", "unit", "unit_name", "price", "cooldown", "casts", "texts"},
+    "casts": {"character", "name", "reach", "kills", "effect", "say"}, "effect": {"unit", "count"},
+    "eud_roles": {"notice", "roles"}}
+SKILL_TEXTS = {"learn": "스킬 캐릭터를 처음 얻음 {name} {skill}", "ready": "다시 쓸 수 있게 됨", "cool": "아직 못 쓰는데 누름. 돈은 돌려준다",
+               "none": "스킬 캐릭터가 없는데 누름. 돈은 돌려준다 {who}", "empty": "둘레에 스킬이 듣는 적이 없음. 돈은 돌려준다"}
+# eud_roles 가 바꾸는 자리와 한 칸의 바이트. 게임 메모리의 .dat 표라 종류마다 하나이고, 모든 사람에게 함께 먹는다.
+EUD_AT = {"cooldown": (0x656FB8, 1), "maxRange": (0x657470, 4), "seekRange": (0x662DB8, 1), "topSpeed": (0x6C9EF8, 4), "haltDistance": (0x6C9930, 4)}
+ROLE_FIELDS = {"character", "interval", "range", "speed", "power", "hp", "note"}
+# 속도 표를 보는 유닛의 flingy -> 가속도. 걷는 유닛은 걸음이 그림에 묶여 있어 표를 바꿔도 그대로다. 멈추는 거리 = 속도² / (2 x 가속도)
+ACCEL = {7: 27, 11: 67, 38: 160, 43: 48, 70: 27, 80: 67, 88: 100}
+FAR = {0: 1, 38: 1, 66: 2, 67: 2, 8: 3, 10: 3}   # 무기 -> 사거리 업그레이드나 영웅이 덤으로 받는 타일. 시야를 넘지 않게 뺀다
 SHOW_OFF = ("Terran Dropship", "Protoss Shuttle", "Zerg Overlord", "Protoss Corsair", "Zerg Queen")      # 높은 별이 나올 때 터뜨린다
 
 
@@ -153,6 +172,7 @@ PLAIN = ("title", "description", "noun", "currency", "gold", "objectives")
 TOP = {"concept", "choices", "players", "map", "ground", "base", "start", "tickets", "odds", "merge", "unique_from", "grades",
        "melee_hp", "characters", "upgrade", "bank", "prices", "enemies", "regions", "hp_percent", "rewards", "texts", "names",
        "lanes", "forces", "briefing", *PLAIN}
+MORE = {"options", "unique_merge_from"}                                    # 안 적어도 되는 칸
 
 TODO = """설계 파일이 없으면 맵을 만들지 않습니다. 아래를 정해 JSON 하나로 쓴 다음 --design 으로 주세요.
 순서와 고를 수 있는 폭은 NOTES.md 의 "새 맵을 설계하는 순서" 에 있습니다.
@@ -164,6 +184,7 @@ TODO = """설계 파일이 없으면 맵을 만들지 않습니다. 아래를 �
   5 뽑기      start, tickets, odds, merge, unique_from
   6 돈        bank(골드 → 미네랄), upgrade, prices, rewards
   7 글        title, description, objectives, briefing, texts, names, lanes ...
+  8 선택      options(직접 쓰는 스킬 skill). EUD 를 쓰는 eud_roles 는 사용자가 원할 때만. 컨셉에 맞을 때만. 안 적으면 꺼진다
 
 예시는 examples/ 에 있습니다. 보고 배우는 것이지 고쳐 쓰는 출발점이 아닙니다."""
 
@@ -175,7 +196,7 @@ def load(path) -> dict:
         return json.load(f)
 
 
-OPEN = ("enemies.", "names.", "lanes.", "base.places.")        # 새 이름을 더할 수 있는 곳
+OPEN = ("enemies.", "names.", "lanes.", "base.places.", "options.")        # 새 이름을 더할 수 있는 곳
 
 
 def overlay(base: dict, top: dict, where="") -> dict:
@@ -232,6 +253,8 @@ class Design:
             for key in extra:
                 if key not in ("design", "locations", "units") and not key.startswith("_"):
                     raise RecipeError(f"더 얹는 파일에 모르는 항목입니다: {key} (design, locations, units 만 됩니다)")
+            if "options" in extra.get("design", {}):
+                self.plan.setdefault("options", {})
             self.plan = overlay(self.plan, extra.get("design", {}))
             self.places.update(extra.get("locations", {}))
             self.units += extra.get("units", [])
@@ -243,12 +266,15 @@ class Design:
         self.swap(units or {})
         p = self.plan
         self.people, self.regions = p["players"], p["regions"]
+        self.roles = self.read_roles()
         made = together(*(lambda i=i, c=c: self.character(i, c) for i, c in enumerate(p["characters"])),
                         *(lambda r=r, s=s: self.enemy(r, s) for r, s in p["enemies"].items()))
         self.kinds, self.foes = made[:len(p["characters"])], dict(zip(p["enemies"], made[len(p["characters"]):]))
         self.stars = max(k["stars"] for k in self.kinds)
         self.minions = {k["skill"]["unit"]: k for k in self.kinds if k["skill"].get("type") == "summon"}
-        _, _, self.pools, _ = together(self.check_cast, self.check_regions, self.make_pools, self.check_rest)
+        self.skill = None
+        _, _, _, self.pools, _ = together(self.read_options, self.check_cast, self.check_regions, self.make_pools, self.check_rest)
+        self.check_roles()
 
     # --- 꼴 ---
 
@@ -257,7 +283,7 @@ class Design:
         lack = sorted(TOP - set(p))
         if lack:
             raise RecipeError(f"설계에 빠진 항목이 있습니다: {', '.join(lack)}")
-        odd = [k for k in p if k not in TOP and not k.startswith("_")]
+        odd = [k for k in p if k not in TOP | MORE and not k.startswith("_")]
         if odd:
             raise RecipeError(f"설계에 모르는 항목이 있습니다: {', '.join(odd)}")
         if not 1 <= p["players"] <= 6:
@@ -306,7 +332,8 @@ class Design:
             if gun[side + "_weapon"] != 130:
                 hits = max(1, gun[side + "_hits"]) * max(1, gun[side + "_dmg_factor"])
                 out[side] = {"weapon": gun[side + "_weapon"], "type": gun[side + "_dmg_type"], "upgrade": gun[side + "_dmg_upgrade"],
-                             "range": gun[side + "_range"], "rate": hits * balance.FPS / (gun["ground_cooldown"] or 30)}      # CLI 는 공중 간격을 안 준다
+                             "range": gun[side + "_range"], "hits": hits, "cooldown": gun["ground_cooldown"] or 30,      # CLI 는 공중 간격을 안 준다
+                             "rate": hits * balance.FPS / (gun["ground_cooldown"] or 30)}
         return out
 
     def fighter(self, who: str, unit: str, building=False) -> dict:
@@ -342,7 +369,11 @@ class Design:
         odd = set(spec) - {"name", "stars", "unit", "note", "hp", "power", "armor", "skill"}
         if odd:
             raise RecipeError(f"{name}: 모르는 항목입니다: {', '.join(odd)}")
-        k = self.fighter(name, spec["unit"])
+        k, role = self.fighter(name, spec["unit"]), self.roles.get(name, {})
+        for side in k["guns"].values() if "interval" in role else ():      # 간격이 바뀌면 초당 피해가 그대로이게 한 방의 피해가 바뀐다
+            side["cooldown"] = min(250, max(8, round(side["cooldown"] * role.get("interval", 100) / 100)))
+            side["rate"] = side["hits"] * balance.FPS / side["cooldown"]
+        spec = spec | {x: spec.get(x, 1) * role[x] for x in ("power", "hp") if x in role} | ({"note": role["note"]} if "note" in role else {})
         if "ground" not in k["guns"]:
             raise RecipeError(f"{name}: {spec['unit']} 은 땅을 때리지 못해 목표를 부술 수 없습니다")
         gun = k["guns"]["ground"]
@@ -449,6 +480,10 @@ class Design:
                 if hurt.setdefault(gun["weapon"], g["damage"]) != g["damage"]:
                     raise RecipeError(f"base.guards: {g['unit']} 의 damage 가 {hurt[gun['weapon']]} 과 {g['damage']} 로 다릅니다. "
                                       "피해는 유닛 종류마다 하나뿐이라 마지막 값만 남습니다. 같게 적거나 다른 유닛을 쓰세요")
+        if self.skill:
+            claim(("유닛", self.ids[self.skill["unit"]]), "스킬 버튼", f"유닛({self.skill['unit']})")
+            for c in self.skill["casts"]:
+                claim(("유닛", self.ids[c["effect"]["unit"]]), "스킬 효과", f"유닛({c['effect']['unit']})")
         for unit in self.shop_buildings():      # 경비로 세운 Pylon 은 이름을 안 바꾸므로 겹쳐도 된다
             who = owner.get(("유닛", self.ids[unit]))
             if who and not who.startswith("기지의"):
@@ -458,6 +493,188 @@ class Design:
         lack = [x for x in self.lanes if x not in self.plan["lanes"]]
         if lack:
             raise RecipeError(f"무기 계열이 늘었는데 부를 이름이 없습니다. 설계나 --extra 파일의 lanes 에 이름을 적으세요: {', '.join(lack)}")
+
+    # --- 선택 항목 ---
+
+    def read_options(self) -> None:
+        """options 에 적은 것만 켠다. 틀린 칸은 모아서 한꺼번에 알린다."""
+        opts, bad = self.plan.get("options", {}), []
+        if not isinstance(opts, dict):
+            raise RecipeError("options 는 {\"skill\": {...}} 꼴입니다")
+        opts = {k: v for k, v in opts.items() if not k.startswith("_")}
+        whole = lambda v, lo, hi: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+        def shape(where, spec, kind, texts=None) -> bool:
+            if not isinstance(spec, dict):
+                bad.append(f"{where}: {{...}} 꼴로 적습니다")
+                return False
+            lack, odd = OPTION_FIELDS[kind] - set(spec), {k for k in spec if not k.startswith("_")} - OPTION_FIELDS[kind]
+            if lack or odd:
+                bad.append(f"{where}: 빠진 항목 {sorted(lack)}, 모르는 항목 {sorted(odd)}")
+                return False
+            for key in [k for k in spec if k.endswith("name") or k == "say"]:
+                if not isinstance(spec[key], str) or not spec[key].strip():
+                    bad.append(f"{where}.{key}: 빈 글입니다")
+            if texts:
+                said = spec["texts"] if isinstance(spec["texts"], dict) else {}
+                lack, odd = [k for k in texts if not str(said.get(k, "")).strip()], sorted(set(said) - set(texts))
+                bad.extend(f"{where}.texts.{k}: 빈 글입니다 ({texts[k]})" for k in lack)
+                bad.extend(f"{where}.texts.{k}: 모르는 글입니다. 있는 것: {', '.join(texts)}" for k in odd)
+            return True
+        odd = sorted(set(opts) - {"skill", "eud_roles"})
+        if odd:
+            bad.append(f"options 에 모르는 항목이 있습니다: {', '.join(odd)}. 있는 것: skill, eud_roles")
+        if "skill" in opts and shape("options.skill", opts["skill"], "skill", SKILL_TEXTS):
+            self.read_skill(opts["skill"], bad, whole, shape)
+        if bad:
+            self.skill = None
+            raise RecipeError("\n".join(bad))
+
+    def read_skill(self, s, bad, whole, shape) -> None:
+        if s["unit"] not in SKILL_HOUSES.get(s["building"], ()):
+            bad.append("options.skill: building 과 unit 은 이 짝 중에서 고릅니다: "
+                       + ", ".join(f"{b} - {u}" for b, us in SKILL_HOUSES.items() for u in us))
+        if not whole(s["price"], 1, 65535):
+            bad.append("options.skill.price 는 1~65535 의 정수입니다")
+        if not whole(s["cooldown"], 10, 600):
+            bad.append("options.skill.cooldown 은 10~600초입니다")
+        cast, goals = {k["name"]: k for k in self.kinds}, {r["target"]["role"] for r in self.regions}
+        if not isinstance(s["casts"], list) or not 1 <= len(s["casts"]) <= 4:
+            bad.append("options.skill.casts 는 1~4개입니다")
+            return
+        casts = []
+        for n, c in enumerate(s["casts"], 1):
+            where = f"options.skill.casts {n}번째"
+            if not shape(where, c, "casts") or not shape(where + " effect", c["effect"], "effect"):
+                continue
+            k, fx = cast.get(c["character"]), c["effect"]
+            if k is None:
+                bad.append(f"{where}: 명단에 없는 캐릭터입니다: {c['character']}. 있는 것: {', '.join(cast)}")
+            elif k["unit"] in TWINS:
+                bad.append(f"{where}: {c['character']} 은 시즈 모드로 바뀌면 없는 것으로 세어집니다. 다른 캐릭터를 고르세요")
+            if not whole(c["reach"], 4, 16):
+                bad.append(f"{where}: reach 는 4~16타일입니다(캐릭터가 가운데인 네모의 한 변)")
+            if not isinstance(c["kills"], dict) or not c["kills"]:
+                bad.append(f"{where}: kills 에 죽일 적과 수를 적습니다")
+            else:
+                for role, many in c["kills"].items():
+                    foe = self.foes.get(role)
+                    if foe is None:
+                        bad.append(f"{where}: enemies 에 없는 역할입니다: {role}")
+                    elif foe["still"] or role in goals:
+                        bad.append(f"{where}: {role} 은 {'건물' if foe['still'] else '보스'}이라 스킬로 못 죽입니다. 목표는 직접 부숴야 합니다")
+                    if not whole(many, 1, 30):
+                        bad.append(f"{where}: kills.{role} 은 1~30마리입니다")
+            row = self.stats.get(self.ids.get(fx["unit"], -1))
+            if row is None or not row["flyer"] or row["staredit_group"] & 0x90 or not row["staredit_group"] & 8:
+                bad.append(f"{where}: effect.unit 은 나는 유닛이어야 자리가 없어도 터집니다: {fx['unit']}")
+            if not whole(fx["count"], 1, 12):
+                bad.append(f"{where}: effect.count 는 1~12입니다")
+            casts.append({**c, "kind": k})
+        if len({c["character"] for c in casts}) < len(casts):
+            bad.append("options.skill.casts: 한 캐릭터에 스킬은 하나입니다")
+        self.skill = {**s, "casts": casts}
+
+    def read_roles(self) -> dict:
+        """options.eud_roles: 캐릭터 이름 -> 바꿀 것. 명단의 수치를 정하기 전에 읽는다."""
+        opts = self.plan.get("options")
+        if not isinstance(opts, dict) or "eud_roles" not in opts:
+            return {}
+        s, bad, out = opts["eud_roles"], [], {}
+        if not isinstance(s, dict) or {k for k in s if not k.startswith("_")} != OPTION_FIELDS["eud_roles"] or not isinstance(s["roles"], list):
+            raise RecipeError("options.eud_roles 는 {\"notice\": 글, \"roles\": [...]} 꼴입니다")
+        if not isinstance(s["notice"], str) or "EUD" not in s["notice"]:
+            bad.append("options.eud_roles.notice: 맵 설명에 붙는 글입니다. EUD 를 쓴다고 적으세요")
+        cast = {c["name"]: c for c in self.plan["characters"]}
+        real = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        for n, r in enumerate(s["roles"], 1):
+            where = f"options.eud_roles.roles {n}번째"
+            if not isinstance(r, dict) or not r.get("character") or not str(r.get("note", "")).strip() or set(r) - ROLE_FIELDS:
+                bad.append(f"{where}: character 와 note 는 꼭 적고, 나머지는 {', '.join(sorted(ROLE_FIELDS))} 만 적습니다")
+                continue
+            if r["character"] not in cast or r["character"] in out:
+                bad.append(f"{where}: 명단에 없거나 두 번 적은 캐릭터입니다: {r['character']}")
+                continue
+            for key, lo, hi, what in (("interval", 50, 250, "%"), ("range", -4, 5, "타일"), ("speed", 60, 140, "%"), ("power", .5, 1.5, "배"), ("hp", .5, 1.5, "배")):
+                if key in r and not (real(r[key]) and lo <= r[key] <= hi and (key in ("power", "hp") or isinstance(r[key], int))):
+                    bad.append(f"{where}: {key} 는 {lo}~{hi}{what} 입니다")
+                    break
+            else:
+                get = lambda key: r.get(key, 0 if key == "range" else 100 if key in ("interval", "speed") else 1)
+                if not (abs(get("interval") - 100) >= 15 or get("range") or abs(get("speed") - 100) >= 15):
+                    bad.append(f"{where}: 달라지는 것이 없습니다. interval 이나 speed 를 15% 넘게 바꾸거나 range 를 1타일 넘게 바꾸세요")
+                # 느리고 센 한 방은 방어를 잘 뚫으니 좋은 점, 빠르고 약한 것은 그 반대다
+                gain = get("range") > 0 or get("speed") > 100 or get("power") > 1 or get("hp") > 1 or get("interval") > 100
+                loss = get("range") < 0 or get("speed") < 100 or get("power") < 1 or get("hp") < 1 or get("interval") < 100
+                if gain != loss:
+                    bad.append(f"{where}: {'좋아지기만' if gain else '나빠지기만'} 합니다. 얻는 것과 잃는 것이 다 있어야 누구를 데려갈지 고민이 됩니다. power 나 hp 로 맞추세요")
+                out[r["character"]] = r
+        same = collections.Counter(tuple(r.get(k) for k in ("interval", "range", "speed")) for r in out.values())
+        if not bad and (len(out) < 2 or max(same.values()) > 1):
+            bad.append("options.eud_roles.roles: 서로 다르게 바뀌는 캐릭터가 둘은 있어야 역할이 갈립니다")
+        if bad:
+            raise RecipeError("\n".join(bad))
+        return out
+
+    def check_roles(self) -> None:
+        """표에 적을 값을 정한다. (자리, 번호, 값) 의 목록이고, eud_roles 를 안 켜면 비어 있다."""
+        self.eud, bad = [], []
+        if not self.roles:
+            return
+        crowd = collections.defaultdict(set)        # 속도 표는 생김새가 같은 유닛이 나눠 쓴다
+        for unit in [k["unit"] for k in self.kinds] + [f["unit"] for f in self.foes.values()] + list(self.minions) + list(self.plan["tickets"].values()) \
+                + [u["unit"] for u in self.units if u["unit"] in self.ids]:
+            crowd[self.stats[self.ids[unit]]["flingy"]].add(unit)
+        for k in self.kinds:
+            r = self.roles.get(k["name"])
+            if not r:
+                continue
+            row, who = self.stats[k["id"]], f"options.eud_roles: {k['name']}({k['unit']})"
+            if k["unit"] in TWINS:
+                bad.append(f"{who} 은 시즈 모드로 바뀌면 무기가 달라집니다. 다른 캐릭터를 고르세요")
+                continue
+            guns = {g["weapon"]: g for g in k["guns"].values()}
+            if r.get("interval", 100) != 100:
+                self.eud += [("cooldown", w, g["cooldown"]) for w, g in guns.items()]
+            if r.get("range"):
+                if k["melee"]:
+                    bad.append(f"{who} 은 붙어서 때려 range 를 못 바꿉니다")
+                    continue
+                reach = {w: g["range"] + 32 * r["range"] for w, g in guns.items()}
+                main, top = k["guns"]["ground"]["weapon"], lambda w: 32 * (row["sight"] - FAR.get(w, 0))
+                if not 64 <= reach[main] <= top(main):
+                    bad.append(f"{who} 의 사거리가 {reach[main] / 32:g}타일이 됩니다. 2~{top(main) // 32}타일이어야 합니다(시야보다 멀면 못 봅니다)")
+                    continue
+                reach = {w: v if w == main else max(64, min(v, max(guns[w]["range"], top(w)))) for w, v in reach.items()}
+                self.eud += [("maxRange", w, v) for w, v in reach.items()]
+                # 스스로 적을 찾는 거리는 게임이 시작할 때 한 번 정해진다. 사거리만 늘리면 예전 거리에서야 때리기 시작한다.
+                was = max([row["target_range"], *(g["range"] // 32 for g in guns.values())])
+                if max(reach.values()) // 32 > was:
+                    self.eud += [("seekRange", n, max(reach.values()) // 32) for n in {k["id"], row["subunit1"]} - {228}]
+            if r.get("speed", 100) != 100:
+                f = row["flingy"]
+                if f not in ACCEL:
+                    bad.append(f"{who} 은 걸음이 그림에 묶여 있어 speed 가 안 먹습니다. 되는 것: "
+                               + ", ".join(sorted(s["name"] for s in self.stats.values() if s["flingy"] in ACCEL and not s["staredit_group"] & 0x90 and s["staredit_group"] & 8 and s["ground_weapon"] != 130)))
+                    continue
+                if crowd[f] != {k["unit"]}:
+                    bad.append(f"{who} 의 속도는 {', '.join(sorted(crowd[f] - {k['unit']}))} 과 한 칸을 나눠 써서 함께 바뀝니다. speed 를 빼거나 유닛을 바꾸세요")
+                    continue
+                v = round(row["speed"] * r["speed"] / 100)
+                self.eud += [("topSpeed", f, v), ("haltDistance", f, v * v // (2 * ACCEL[f]))]
+        if bad:
+            raise RecipeError("\n".join(bad))
+
+    def without_eud(self) -> "Design":
+        """eud_roles 만 끈 같은 설계. 끈 채로도 놀 만한지 재는 데 쓴다."""
+        plan = copy.deepcopy(self.plan)
+        del plan["options"]["eud_roles"]
+        return Design(plan, stats=self.stats)
+
+    def skill_words(self) -> dict:
+        s = self.skill
+        return {"price": s["price"], "cooldown": s["cooldown"], "who": ", ".join(c["character"] for c in s["casts"]),
+                "house": s["building_name"], "button": s["unit_name"]}
 
     @property
     def lanes(self) -> list[str]:
@@ -540,6 +757,9 @@ class Design:
                 out[f"jump{i}"] = around(r["jump"], 1)
         x, y, *_ = self.plan["base"]["places"]["arrive"]
         out["near"] = (x, y, 5, 5)                  # 능력을 쓸 때 캐릭터를 따라다닌다
+        if self.skill:
+            for i, c in enumerate(self.skill["casts"], 1):
+                out[f"cast{i}"] = (x, y, c["reach"], c["reach"])       # 스킬을 쓸 때 캐릭터를 따라간다
         return {**out, **self.places} if own else out
 
     # --- 뽑기 ---
@@ -576,10 +796,19 @@ class Design:
                         at += n
         return out
 
+    def once(self, pool: str, who: dict) -> bool:
+        """팀이 이미 가졌으면 다시 던지는 결과인가. 뽑기권과, 별 합계가 큰 합치기에만 먹는다. 작은 합치기까지 막으면 여럿일 때
+        센 캐릭터가 한 사람에 하나도 안 돌아가 뒤 구역에서 막힌다."""
+        p = self.plan
+        return bool(p["unique_from"]) and who.get("stars", 0) >= p["unique_from"] and (
+            not pool.startswith("merge") or int(pool[5:]) >= p.get("unique_merge_from", 2 * self.stars - 1))
+
     def check_rest(self) -> None:
         p = self.plan
         if len(p["hp_percent"]) != p["players"] and len(p["hp_percent"]) < p["players"]:
             raise RecipeError("hp_percent 는 1인부터 사람 수만큼 적습니다")
+        if not 2 <= p.get("unique_merge_from", 2) <= 2 * self.stars:
+            raise RecipeError(f"unique_merge_from 은 합치는 두 캐릭터의 별 합계라 2~{2 * self.stars} 입니다")
         if not all(5 <= v <= 100 for v in p["hp_percent"]) or sorted(p["hp_percent"]) != p["hp_percent"]:
             raise RecipeError("hp_percent 는 5~100 이고 사람이 늘수록 커져야 합니다")
         if p["start"]["draw"] + p["start"].get("rare", 0) < 1:
@@ -599,7 +828,8 @@ class Design:
         # 안 쓰는 유닛 이름을 변수로 쓴다
         busy = {k["unit"] for k in self.kinds} | {f["unit"] for f in self.foes.values()} | set(p["tickets"].values()) \
             | set(self.minions) | set(self.shop_buildings()) | {HEALER, *PADS.values()} | {u["unit"] for u in self.units} \
-            | {g["unit"] for g in p["base"].get("guards", ())}
+            | {g["unit"] for g in p["base"].get("guards", ())} \
+            | ({self.skill["unit"], *(c["effect"]["unit"] for c in self.skill["casts"])} if self.skill else set())
         self.spare = [u for u in SPARE_POOL if u in self.ids and u not in busy]
         self.show_off = next((u for u in SHOW_OFF if u not in busy), None)
 
@@ -623,6 +853,9 @@ class Design:
                     names.setdefault(a, t["names"]["annex"])
             elif "Protoss Pylon" in annexes:
                 names.setdefault("Protoss Pylon", t["names"]["annex"])
+        if self.skill:
+            names[self.skill["building"]] = fill(self.skill["building_name"], self.values() | self.skill_words())
+            names.setdefault(PYLON, t["names"]["annex"])
         return names
 
     # --- 글에 넣는 값 ---
@@ -681,10 +914,11 @@ class Script:
         self.skilled = [k for k in design.kinds if k["skill"].get("type") in ("summon", "shield", "energy")]
         self.nests = [(i, n, nest) for i, r in enumerate(design.regions, 1) for n, nest in enumerate(r.get("nests", ()), 1)]
         shared = [*SHARED, *(f"skill{k['index']}" for k in self.skilled), *(f"nest{i}_{n}" for i, n, _ in self.nests)]
-        if max(len(OWN), len(shared)) > len(design.spare):
+        own = OWN + (SKILL_OWN if design.skill else ())
+        if max(len(own), len(shared)) > len(design.spare):
             raise RecipeError(f"변수로 쓸 유닛이 모자랍니다. 능력이나 소굴을 {len(shared) - len(design.spare)}개 줄이세요")
         # 사람 칸과 시스템 칸은 임자가 달라 같은 유닛 이름을 나눠 써도 섞이지 않는다
-        self.own, self.shared = dict(zip(OWN, design.spare)), dict(zip(shared, design.spare))
+        self.own, self.shared = dict(zip(own, design.spare)), dict(zip(shared, design.spare))
         # 스위치 1~7 뽑기 눈, 8~10 순간이동, 그 뒤로 구역마다 끝남·매복 두 개
         n = len(design.regions)
         self.done = {i: 10 + i for i in range(1, n + 1)}
@@ -745,7 +979,7 @@ class Script:
 
     def build(self) -> str:
         for part in (self.opening, self.alive, self.revive, self.draw, self.merge, self.roll, self.bank, self.buy, self.gifts,
-                     self.jump, self.skills, self.rewards, self.stories, self.finish, self.keeper, self.war, self.extras):
+                     self.jump, self.skills, *([self.cast] if self.d.skill else []), self.rewards, self.stories, self.finish, self.keeper, self.war, self.extras):
             part()
         self.out += scmap.hyper_triggers(SYS)
         return scmap.TRIGGER_SEP.join(self.out)
@@ -769,6 +1003,14 @@ class Script:
 
     def opening(self):
         p = self.p
+        acts = []
+        for name, n, value in self.d.eud:           # 옆 칸을 안 건드리게 그 칸의 바이트만 바꾼다
+            base, size = EUD_AT[name]
+            at = base + n * size
+            shift = at % 4 * 8
+            acts.append(f"Set Memory Masked({(at - at % 4 - 0x58A364) // 4}, Set To, {value << shift}, 0x{(256 ** size - 1) << shift:X})")
+        for n in range(0, len(acts), 60):           # 트리거 하나에 동작은 64개까지다
+            self.add(SYS, [], acts[n:n + 60], once=True)
         self.add(GUARD, [], [f'Set Alliance Status("{q}", Ally)' for q in self.people] + [f'Set Alliance Status("{SYS}", Enemy)'], once=True)
         self.add(SYS, [], [f'Set Alliance Status("{q}", Enemy)' for q in (*self.people, GUARD)], once=True)
         for q in self.people:
@@ -847,7 +1089,7 @@ class Script:
                 acts += [f'Create Unit({ME}, "{who["unit"]}", 1, "arrive")', 'Center View("arrive")', 'Minimap Ping("arrive")',
                          self.show("got", stars=self.d.title_of(who), name=who["name"], lane=self.p["lanes"][who["lane"]],
                                    note=self.d.say(who["note"])), *end]
-                if self.p["unique_from"] and who["stars"] >= self.p["unique_from"]:
+                if self.d.once(pool, who):
                     # 누가 이미 가진 캐릭터면 다시 던진다. 3초 넘게 안 나오면 겹쳐도 준다.
                     self.add(self.people, hit + [f'Command({ME}, "{who["unit"]}", Exactly, 0)', f'Command("Allies", "{who["unit"]}", Exactly, 0)'], acts)
                     hit = hit + [self.mine("stall", "At least", 3 * TICKS)]
@@ -925,6 +1167,39 @@ class Script:
                 self.add(self.people, when + [f'Command({ME}, "{s["unit"]}", At most, {s["cap"] - s["count"]})'],
                          [f'Move Location({ME}, "{k["unit"]}", {HERE_ALL}, "near")',
                           f'Create Unit({ME}, "{s["unit"]}", {s["count"]}, "near")'])
+
+    # --- 선택 항목 ---
+
+    def cast(self):
+        """스킬 버튼. 뽑힌 유닛은 바로 거두고, 못 쓰면 돈을 돌려주며 까닭을 알린다.
+
+        cast: 0 쉼, 1 눌렀음, 2 스킬 캐릭터가 있음, 3부터 그 차례의 스킬이 나감. cool: 다시 쓸 때까지 남은 바퀴.
+        트리거로 죽은 적은 점수를 주지 않으므로 스킬로 잡으면 골드가 안 나온다.
+        """
+        s, words = self.d.skill, self.d.skill_words()
+        say = lambda text, **more: f'Display Text Message(Always Display, "{quoted(self.d.say(text, **words, **more))}")'
+        holds = lambda c: f'Command({ME}, "{c["kind"]["unit"]}", At least, 1)'
+        back = [f"Set Resources({ME}, Add, {s['price']}, ore)", self.let("cast", "Set To", 0)]
+        for c in s["casts"]:
+            self.add(self.people, [holds(c)], [say(s["texts"]["learn"], name=c["character"], skill=c["name"])], once=True)
+            self.add(self.people, [self.mine("cool", "Exactly", 1), holds(c)], [self.let("cool", "Set To", 0), say(s["texts"]["ready"])])
+        self.add(self.people, [self.mine("cool", "At least", 1)], [self.let("cool", "Subtract", 1)])
+        self.add(self.people, [f'Command({ME}, "{s["unit"]}", At least, 1)'], [f'Remove Unit({ME}, "{s["unit"]}")', self.let("cast", "Set To", 1)])
+        self.add(self.people, [self.mine("cast", "Exactly", 1), self.mine("cool", "At least", 1)], [*back, say(s["texts"]["cool"])])
+        for c in s["casts"]:
+            self.add(self.people, [self.mine("cast", "Exactly", 1), holds(c)], [self.let("cast", "Set To", 2)])
+        self.add(self.people, [self.mine("cast", "Exactly", 1)], [*back, say(s["texts"]["none"])])
+        for i, c in enumerate(s["casts"], 1):
+            held, place = [self.mine("cast", "Exactly", 2), holds(c)], f"cast{i}"
+            self.add(self.people, held, [f'Move Location({ME}, "{c["kind"]["unit"]}", {HERE_ALL}, "{place}")'])
+            for role in c["kills"]:
+                self.add(self.people, held + [self.on(self.d.foes[role]["unit"], place, who=f'"{SYS}"')], [self.let("cast", "Set To", 2 + i)])
+            fx = c["effect"]
+            self.add(self.people, [self.mine("cast", "Exactly", 2 + i)],
+                     [f'Create Unit({ME}, "{fx["unit"]}", {fx["count"]}, "{place}")', f'Kill Unit({ME}, "{fx["unit"]}")']
+                     + [f'Kill Unit At Location("{SYS}", "{self.d.foes[role]["unit"]}", {n}, "{place}")' for role, n in c["kills"].items()]
+                     + [self.let("cast", "Set To", 0), self.let("cool", "Set To", s["cooldown"] * TICKS), say(c["say"], name=c["character"], skill=c["name"])])
+        self.add(self.people, [self.mine("cast", "Exactly", 2)], [*back, say(s["texts"]["empty"])])
 
     def rewards(self):
         for r in self.p["rewards"]:
@@ -1122,6 +1397,13 @@ class Placer:
         for q, (x0, y0) in enumerate(d.plan["base"]["shops"][:d.people], 1):
             for b, cx, cy in spots:
                 self.put(b, x0 + cx, y0 + cy, q, True, fixed=True)
+                if d.skill and b == PYLON:          # 같은 자리에 겹친다
+                    self.rows += [self.rows[-1]] * (PYLONS - 1)
+        if d.skill:
+            at = {b: (cx, cy) for b, cx, cy in spots}
+            (hx, hy), (px, py) = at[d.skill["building"]], at[PYLON]
+            if abs(hx - px) > POWER[0] or abs(hy - py) > POWER[1]:
+                raise RecipeError(f"options.skill: {d.skill['building']} 이 파일런에서 멀어 전기가 안 들어옵니다. base.shop_size 의 너비를 바꿔 가까이 서게 하세요")
 
 
 def edit_chk(cli, change) -> None:
@@ -1180,6 +1462,10 @@ def numbers(design: Design) -> list[dict]:
         plain(f"tickets.{key}", design.plan["tickets"][key], names[key + "_ticket"])
     for unit, label in design.shop_buildings().items():
         plain("작업장", unit, design.say(label))
+    if design.skill:
+        s = design.skill
+        plain("options.skill", s["unit"], fill(s["unit_name"], design.values() | design.skill_words()))
+        rows[-1].update(price=s["price"], time=1)           # 누르면 바로 나온다. 재사용 시간은 트리거가 잰다
     for g in design.plan["base"].get("guards", ()):         # 이름은 원래 것을 두되, 기본값을 꺼야 피해가 확실히 바뀐다
         plain("base.guards", g["unit"], guns=[(gun["weapon"], g["damage"], 0) for gun in design.guns(g["unit"]).values()])
     return rows
@@ -1197,6 +1483,33 @@ def sections(cli) -> dict[bytes, bytes]:
         out[data[pos:pos + 4]] = data[pos + 8:pos + 8 + size]
         pos += 8 + size
     return out
+
+
+def switches_told(text: str) -> list[tuple]:
+    """트리거 글에 적은 스위치 번호. 트리거마다 (조건들, 액션들). 번호가 아닌 이름은 None 이다."""
+    out = []
+    for body in re.split(r"(?m)^\s*Trigger\s*\(", text)[1:]:
+        found = re.findall(r'(?m)^\s*(Set )?Switch\(\s*"?(?:Switch )?([^",]*)', body)
+        out.append(tuple([int(n) if n.strip().isdigit() else None for put, n in found if bool(put) == act] for act in (False, True)))
+    return out
+
+
+def switches_saved(trig: bytes) -> list[tuple]:
+    """저장본의 스위치 번호. 저장본은 0부터 센다."""
+    return [([trig[p + 16] + 1 for p in range(t, t + 320, 20) if trig[p + 15] == 11],
+             [struct.unpack_from("<I", trig, p + 20)[0] + 1 for p in range(t + 320, t + 2368, 32) if trig[p + 26] == 13])
+            for t in range(0, len(trig) - 2399, 2400)]
+
+
+def eud_list(path: str) -> str:
+    """맵의 EUD 를 모두 적은 글. 안 되거나 네 바이트에 안 맞는 자리가 있으면 멈춘다."""
+    said = []
+    for how in ("list", "check"):
+        proc = subprocess.run([scmap.find_cli(), "eud", how, path], capture_output=True, stdin=subprocess.DEVNULL)
+        said.append(proc.stdout.decode("utf-8", "replace"))
+        if proc.returncode:
+            raise CliError(f"eud {how}: " + (proc.stderr.decode("utf-8", "replace").strip() or said[-1]))
+    return said[0]
 
 
 def string(s: dict, n: int) -> str:
@@ -1233,15 +1546,32 @@ def reread(cli, design: Design, placed: list[tuple]) -> list[str]:
     for n in range(228):
         if unix[n] and struct.unpack_from("<H", unix, 228 * 14 + n * 2)[0]:
             bad.append(f"{design.stats[n]['name']}: 이름을 지었는데 기본값 사용이 켜져 있어 게임에는 원래 이름이 나옵니다")
+    for row in numbers(design):
         for weapon, damage, bonus in row["guns"]:
             same(row["who"], "피해", damage, struct.unpack_from("<H", unix, GUNS_AT + weapon * 2)[0])
             same(row["who"], "추가 피해", bonus, struct.unpack_from("<H", unix, GUNS_AT + (130 + weapon) * 2)[0])
+    if design.skill:
+        n, puni = design.ids[design.skill["unit"]], s[b"PUNI"]
+        same("options.skill", "price, gas", [design.skill["price"], 0], [struct.unpack_from("<H", unix, 228 * k + n * 2)[0] for k in (10, 12)])
+        same("options.skill", "버튼", [228 * q + n for q in range(design.people)], [i for i in range(228 * 13) if puni[i]])
     for n in design.upgrades():
         cost = [struct.unpack_from("<H", s[b"UPGx"], 62 + (61 * i + n) * 2)[0] for i in (0, 1)]
         same(f"upgrade {n}", "price, step", [up["price"], up["step"]], cost)
         same(f"upgrade {n}", "seconds", round(up["seconds"] * 15), struct.unpack_from("<H", s[b"UPGx"], 62 + (61 * 4 + n) * 2)[0])
         same(f"upgrade {n}", "levels", up["levels"], pup[2 * 12 * 61 + n])
     got = [struct.unpack_from("<IHHHHHHBBBB", s[b"UNIT"], i) for i in range(0, len(s[b"UNIT"]), 36)]
+    places = re.findall(r"0x([0-9A-Fa-f]{8}), SetTo, (\d+), 0x([0-9A-Fa-f]{8})\)", eud_list(cli.path))
+    want = []
+    for name, i, value in design.eud:
+        at = EUD_AT[name][0] + i * EUD_AT[name][1]
+        want.append((at - at % 4, value << at % 4 * 8, (256 ** EUD_AT[name][1] - 1) << at % 4 * 8))
+    told, kept = switches_told(Script(design).build()), switches_saved(s[b"TRIG"])
+    same("트리거", "수", len(told), len(kept))
+    for i, pair in enumerate(zip(told, kept), 1):
+        for kind, a, b in zip(("조건", "액션"), *pair):
+            if len(a) != len(b) or any(x is not None and x != y for x, y in zip(a, b)):
+                bad.append(f"트리거 {i}번째의 스위치 {kind}: 설계는 {a} 인데 맵에는 {b} 입니다. 구역 보상과 매복이 안 나옵니다. splash-cli 가 최신인지 보세요")
+    same("options.eud_roles", "EUD 자리", sorted(want), sorted((int(a, 16), int(v), int(m, 16)) for a, v, m in places))
     same("유닛 배치", "수와 자리", sorted(r[:4] for r in placed), sorted((g[3], g[1], g[2], g[7] + 1) for g in got))
     # 사람이 갖는 크리터. 더 얹은 트리거가 만드는 것도 본다 (Create Unit 두 가지 가운데 Player 7·8 에게 주지 않는 것)
     pets = {g[3] for g in got if g[7] < 6}
@@ -1268,6 +1598,9 @@ def write_tables(cli, design: Design, rows: list[tuple]) -> None:
             struct.pack_into("<H", s[b"UNIx"], at + weapon * 2, damage)
             struct.pack_into("<H", s[b"UNIx"], at + (130 + weapon) * 2, bonus)
         s[b"PUNI"][:] = bytes(228 * 25)             # 아무도 아무것도 만들 수 없다. 이 놀이에는 생산이 없다
+        if design.skill:                            # 스킬 버튼 하나만 연다
+            for q in range(design.people):
+                s[b"PUNI"][228 * q + design.ids[design.skill["unit"]]] = 1
         s[b"UNIT"][:] = b"".join(struct.pack("<IHHHHHHBBBBIHHII", n, x, y, uid, 0, 16 if still else 0, 63, owner - 1, 100, 100, 100,
                                              0, 0, 16 if still else 0, 0, 0)
                                  for n, (uid, x, y, owner, still) in enumerate(rows))
@@ -1283,8 +1616,8 @@ def set_tables(cli, design: Design) -> None:
 
     for n in numbers(design):
         row = design.stats[design.ids[n["unit"]]]
-        unit(n["unit"], "--default", "off", "--hp", n["hp"], "--shields", n["shield"], "--armor", n["armor"], "--build-time", row["build_time"],
-             "--minerals", row["minerals"], "--gas", row["gas"], *(["--name", raw(n["label"])] if n["label"] else []))
+        unit(n["unit"], "--default", "off", "--hp", n["hp"], "--shields", n["shield"], "--armor", n["armor"], "--build-time", n.get("time", row["build_time"]),
+             "--minerals", n.get("price", row["minerals"]), "--gas", 0 if "price" in n else row["gas"], *(["--name", raw(n["label"])] if n["label"] else []))
     # 모든 무기를 원래 피해로 덮는다. 설계의 피해는 이 뒤에 write_tables 가 적는다. 차례를 바꾸면 피해가 사라진다.
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
 
@@ -1351,7 +1684,8 @@ def build(out: str | None, design: Design, games: int = 16, keep: str | None = N
                               + (f"\n눈으로 볼 맵을 남겼습니다(놀 수 없음): {keep}" if keep else ""))
         if not out:
             return far
-        cli.set_map_name(raw(design.say(p["title"])), raw(design.say(p["description"])))
+        about = design.say(p["description"]) + ("\n" + design.say(p["options"]["eud_roles"]["notice"]) if design.eud else "")
+        cli.set_map_name(raw(design.say(p["title"])), raw(about))
         scmap.setup_usemap_players(cli, n, [7, 8], "terran", "zerg")
         cli.edit("player", "set", tmp, "7", "--race", "terran", "--slot", "computer", "--force", "1")
         for f, key in ((1, "players"), (2, "foes")):
@@ -1431,6 +1765,8 @@ def main(argv=None) -> int:
             keep = args.keep_rejected and os.path.splitext(args.out or args.design)[0] + "-REJECTED.scx"
             build(args.out, design, keep=keep or None)
             print(f"만들었습니다: {args.out}" if args.out else "검사를 통과했습니다")
+            if design.eud:
+                print(f"알림: EUD 를 씁니다({len(design.eud)}군데: {', '.join(sorted({name for name, *_ in design.eud}))}). 게임 판본을 탑니다. 맵 설명에도 적었습니다")
             for line in design.notices:
                 print("알림: " + line)
     except (RecipeError, ground.GroundError, CliError) as e:

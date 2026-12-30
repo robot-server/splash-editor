@@ -95,25 +95,25 @@
     {"when": {"ore": 1500}, "give": {"draw": 2}, "why": "{currency} 1500 모으기"}
   ],
 
-  "hp_percent": [9, 21, 38, 58, 78, 98],
+  "hp_percent": [9, 21, 39, 56, 75, 96],
   "enemies": {
-    "puppy": {"unit": "Zerg Zergling", "hp": 700, "damage": 13},
-    "dog": {"unit": "Devouring One (Zergling)", "hp": 1500, "damage": 28, "armor": 8},
-    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 2700, "damage": 26, "armor": 18},
+    "puppy": {"unit": "Zerg Zergling", "hp": 250, "damage": 13},
+    "dog": {"unit": "Devouring One (Zergling)", "hp": 1800, "damage": 28, "armor": 8},
+    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 3020, "damage": 26, "armor": 18},
     "cobra": {"unit": "Zerg Hydralisk", "hp": 1400, "damage": 42, "armor": 12},
-    "bandit": {"unit": "Jim Raynor (Marine)", "hp": 3800, "damage": 80, "armor": 42},
-    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 200, "armor": 230},
-    "rhino": {"unit": "Zerg Ultralisk", "hp": 10800, "damage": 170, "armor": 150},
+    "bandit": {"unit": "Jim Raynor (Marine)", "hp": 4260, "damage": 60, "armor": 45},
+    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 190, "armor": 244},
+    "rhino": {"unit": "Zerg Ultralisk", "hp": 10800, "damage": 120, "armor": 159},
     "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 770, "armor": 250},
-    "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 70},
+    "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 74},
     "eye": {"unit": "Zerg Spore Colony", "hp": 7000, "damage": 90, "armor": 30},
     "pit": {"unit": "Zerg Creep Colony", "hp": 27000, "armor": 25},
     "hole": {"unit": "Zerg Hydralisk Den", "hp": 44800, "armor": 58},
-    "kennel": {"unit": "Zerg Spawning Pool", "hp": 18400, "armor": 12},
-    "eggs": {"unit": "Zerg Defiler Mound", "hp": 29600, "armor": 60},
-    "store": {"unit": "Infested Command Center", "hp": 42100, "armor": 56},
+    "kennel": {"unit": "Zerg Spawning Pool", "hp": 30000, "armor": 12},
+    "eggs": {"unit": "Zerg Defiler Mound", "hp": 66000, "armor": 60},
+    "store": {"unit": "Infested Command Center", "hp": 83000, "armor": 56},
     "hive": {"unit": "Zerg Greater Spire", "hp": 83000, "armor": 190},
-    "cage": {"unit": "Zerg Ultralisk Cavern", "hp": 60000, "armor": 165}
+    "cage": {"unit": "Zerg Ultralisk Cavern", "hp": 83000, "armor": 165}
   },
   "regions": [
     {"id": "dogs", "name": "들개 언덕", "zone": [56, 34, 28, 26], "target": {"role": "kennel", "at": [61, 48]},

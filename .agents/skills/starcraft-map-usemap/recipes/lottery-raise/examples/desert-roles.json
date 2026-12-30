@@ -1,0 +1,18 @@
+{
+  "_": "examples/desert.json 위에 얹는 예. EUD 로 캐릭터마다 공격 간격, 사거리, 속도를 다르게 한다. 사용자가 EUD 를 써도 된다고 했을 때만 --extra 로 준다.",
+  "design": {
+    "options": {
+      "eud_roles": {
+        "notice": "EUD 를 쓰는 맵입니다. 캐릭터마다 공격 속도와 사거리가 원래 유닛과 다릅니다.",
+        "roles": [
+          {"character": "소총수", "interval": 55, "range": -1, "power": 1.25, "note": "아주 빠르게 쏩니다. 사거리가 짧고 방어가 높은 적에게 약합니다."},
+          {"character": "오토바이", "interval": 60, "range": -1, "speed": 130, "note": "더 빨리 달리고 더 자주 쏩니다. 가까이 가야 맞습니다."},
+          {"character": "저격수", "interval": 150, "range": 2, "hp": 0.8, "power": 0.95, "note": "아주 멀리서 크게 한 방씩 쏩니다. 천천히 쏘고 잘 죽습니다."},
+          {"character": "하늘 정찰병", "speed": 75, "range": 1, "hp": 1.15, "note": "느리지만 튼튼하고 조금 멀리서 쏩니다. 하늘과 땅을 다 때립니다."},
+          {"character": "하늘 요새", "range": 3, "speed": 75, "note": "아주 멀리서 큰 포를 쏩니다. 대신 느립니다."},
+          {"character": "번개 거인", "interval": 70, "speed": 130, "hp": 0.85, "note": "빠르게 달려들어 옆에 있는 적까지 태웁니다. 전보다 덜 튼튼합니다."}
+        ]
+      }
+    }
+  }
+}
