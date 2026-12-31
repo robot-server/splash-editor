@@ -1,0 +1,304 @@
+{
+ "concept": "빙하 한가운데 얼어 있는 우두머리 셋이 차례로 깨어나 눈밭을 덮치기 전에, 갓 깬 새끼들이 무리를 키워 맞선다",
+ "terrain": "land.py",
+ "seats": 6,
+ "party": 4,
+ "sides": "together",
+ "difficulty": "어려움",
+ "minutes": [18, 38],
+ "goal": {"kind": "boss"},
+ "zones": [
+  {
+   "id": "northwest",
+   "box": [4, 7, 37, 24],
+   "births": [[13, 18], [30, 22], [16, 25], [30, 14]],
+   "line": 1,
+   "dens": [[10, 24], [36, 18]]
+  },
+  {
+   "id": "north",
+   "box": [49, 6, 30, 18],
+   "dens": [[54, 14], [75, 16]]
+  },
+  {
+   "id": "northeast",
+   "box": [87, 7, 37, 24],
+   "births": [[98, 14], [116, 20], [97, 25], [114, 27]],
+   "line": 3,
+   "dens": [[92, 18], [119, 14]]
+  },
+  {
+   "id": "west",
+   "box": [5, 48, 22, 28],
+   "dens": [[20, 52], [17, 73]]
+  },
+  {
+   "id": "east",
+   "box": [100, 48, 24, 28],
+   "dens": [[106, 54], [110, 73]]
+  },
+  {
+   "id": "south",
+   "box": [55, 86, 23, 28],
+   "births": [[61, 95], [72, 106], [62, 108], [72, 94]],
+   "line": 4,
+   "dens": [[67, 109], [65, 86]]
+  }
+ ],
+ "cell": {"unit": "Zerg Hydralisk", "hp": 30, "armor": 2, "damage": 8, "start_food": 6, "clone_how": "beacon", "clone_food": 6, "clone_seconds": 6, "clones": 3},
+ "prey": [
+  {
+   "id": "hare",
+   "unit": "Ursadon (Ice World)",
+   "hp": 20,
+   "food": 2,
+   "count": 34,
+   "every": 1.5,
+   "spots": [[22, 24], [12, 14], [36, 24], [92, 23], [108, 15], [118, 26], [61, 102], [72, 100], [63, 87], [17, 56], [111, 66], [58, 18], [70, 13]]
+  }
+ ],
+ "lines": [
+  {
+   "stages": [
+    {"id": "wolfcub", "unit": "Zerg Zergling", "hp": 50, "armor": 0, "damage": 4, "bonus": 1, "food": 4},
+    {"id": "wolf", "unit": "Devouring One (Zergling)", "hp": 150, "armor": 1, "damage": 9, "bonus": 1, "food": 8},
+    {"id": "bear", "unit": "Zerg Ultralisk", "hp": 420, "armor": 3, "damage": 34, "bonus": 3, "food": 20},
+    {"id": "bigbear", "unit": "Torrasque (Ultralisk)", "hp": 980, "armor": 5, "damage": 88, "bonus": 7, "food": 50}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "owlet", "unit": "Zerg Mutalisk", "hp": 70, "armor": 0, "damage": 12, "bonus": 1, "food": 5},
+    {"id": "owl", "unit": "Kukulza (Mutalisk)", "hp": 150, "armor": 1, "damage": 22, "bonus": 3, "food": 14},
+    {"id": "snowowl", "unit": "Kukulza (Guardian)", "hp": 380, "armor": 3, "damage": 66, "bonus": 8, "food": 36}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "fawn", "unit": "Protoss Zealot", "hp": 84, "armor": 0, "damage": 7, "bonus": 1, "food": 4},
+    {"id": "deer", "unit": "Protoss Dragoon", "hp": 300, "armor": 2, "damage": 60, "bonus": 4, "food": 12},
+    {"id": "elk", "unit": "Protoss Archon", "hp": 760, "armor": 4, "damage": 62, "bonus": 5, "food": 40}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "ermine", "unit": "Terran Marine", "hp": 69, "armor": 0, "damage": 9, "bonus": 1, "food": 4},
+    {"id": "fox", "unit": "Terran Ghost", "hp": 185, "armor": 1, "damage": 44, "bonus": 3, "food": 8},
+    {"id": "lynx", "unit": "Jim Raynor (Marine)", "hp": 504, "armor": 3, "damage": 64, "bonus": 4, "food": 20},
+    {"id": "biglynx", "unit": "Samir Duran (Ghost)", "hp": 1008, "armor": 5, "damage": 297, "bonus": 19, "food": 48}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "pup", "unit": "Terran Vulture", "hp": 60, "armor": 0, "damage": 18, "bonus": 1, "food": 4},
+    {"id": "seal", "unit": "Terran Goliath", "hp": 200, "armor": 2, "damage": 28, "bonus": 2, "food": 12},
+    {"id": "walrus", "unit": "Terran Siege Tank (Tank Mode)", "hp": 700, "armor": 4, "damage": 190, "bonus": 15, "food": 38}
+   ]
+  }
+ ],
+ "grow": {
+  "how": "button",
+  "spots": {"clone": [64, 29]}
+ },
+ "prices": {"breed": 12, "evolve": [56]},
+ "upgrades": {"price": 6, "step": 3, "levels": 12},
+ "revive": {"lives": 2, "where": "home"},
+ "wild": [
+  {"form": "wolfcub", "zone": "northwest", "count": 8, "every": 14, "pack": 4},
+  {"form": "ermine", "zone": "northeast", "count": 8, "every": 14, "pack": 4},
+  {"form": "pup", "zone": "south", "count": 6, "every": 12, "pack": 3},
+  {"form": "fawn", "zone": "west", "count": 6, "every": 8},
+  {"form": "owlet", "zone": "east", "count": 6, "every": 8},
+  {"form": "owlet", "zone": "north", "count": 3, "every": 12},
+  {"form": "fawn", "zone": "north", "count": 3, "every": 12},
+  {"form": "fox", "zone": "west", "count": 3, "every": 20},
+  {"form": "deer", "zone": "east", "count": 3, "every": 22},
+  {"form": "wolf", "zone": "north", "count": 3, "every": 20},
+  {"form": "seal", "zone": "northeast", "count": 1, "every": 30},
+  {"form": "fox", "zone": "northwest", "count": 1, "every": 30},
+  {"form": "wolf", "zone": "south", "count": 1, "every": 30},
+  {
+   "form": "bear",
+   "zone": "north",
+   "count": 4,
+   "every": 60,
+   "pack": 2,
+   "all_dens": true,
+   "from": {"stage": 3},
+   "say": "bears"
+  },
+  {
+   "form": "lynx",
+   "zone": "west",
+   "count": 3,
+   "every": 40,
+   "from": {"stage": 3}
+  },
+  {
+   "form": "walrus",
+   "zone": "east",
+   "count": 2,
+   "every": 50,
+   "from": {"stage": 3}
+  }
+ ],
+ "bosses": [
+  {
+   "id": "frost",
+   "unit": "Fenix (Dragoon)",
+   "hp": 14500,
+   "armor": 20,
+   "damage": 185,
+   "at": [54, 54],
+   "wakes": {
+    "route": [
+     "northwest",
+     "west",
+     "south"
+    ],
+    "every": 45,
+    "say": "wake1",
+    "from": {"seconds": 540}
+   }
+  },
+  {
+   "id": "gale",
+   "unit": "Alan Schezar (Goliath)",
+   "hp": 27000,
+   "armor": 26,
+   "damage": 225,
+   "at": [74, 54],
+   "wakes": {
+    "route": [
+     "northeast",
+     "east",
+     "north"
+    ],
+    "every": 40,
+    "say": "wake2",
+    "from": {"seconds": 900}
+   }
+  },
+  {
+   "id": "iceking",
+   "unit": "Tassadar/Zeratul (Archon)",
+   "hp": 44000,
+   "armor": 34,
+   "damage": 350,
+   "at": [64, 65],
+   "wakes": {
+    "route": [
+     "south",
+     "west",
+     "northwest",
+     "north",
+     "northeast",
+     "east"
+    ],
+    "every": 35,
+    "say": "wake3",
+    "from": {"seconds": 1320}
+   }
+  }
+ ],
+ "springs": [[18, 62], [109, 57]],
+ "backstage": {
+  "labs": [[1, 95], [20, 95], [1, 105], [20, 105], [1, 115], [20, 115]],
+  "start": [106, 102],
+  "nest": [120, 102],
+  "yard": [119, 116],
+  "choices": [[98, 101], [98, 108], [98, 115]],
+  "messengers": [[106, 109], [109, 109], [112, 109], [106, 113], [109, 113], [112, 113]]
+ },
+ "board": "eaten",
+ "theme": {
+  "title": "빙하가 녹기 전에",
+  "description": "갓 깬 새끼로 시작해서 잡아먹은 짐승으로 자랍니다.\n얼음에서 깨어나는 우두머리 셋을 모두 잡으세요. (1~6인 협동, 어려움)",
+  "forces": {"people": "눈밭 새끼들", "wild": "빙하의 짐승"},
+  "names": {
+   "cell": "갓 깬 새끼",
+   "hare": "눈토끼",
+   "messenger": "길 안내인",
+   "nest": "구름",
+   "hive": "굴",
+   "sign": "표지",
+   "altar": "온기 자리",
+   "well": "더운 샘",
+   "evolve1": "한 단계 자라기",
+   "breed": "새끼 낳기",
+   "wolfcub": "새끼 늑대",
+   "wolf": "늑대",
+   "bear": "곰",
+   "bigbear": "큰곰",
+   "owlet": "새끼 올빼미",
+   "owl": "올빼미",
+   "snowowl": "흰올빼미",
+   "fawn": "새끼 사슴",
+   "deer": "사슴",
+   "elk": "큰뿔사슴",
+   "ermine": "족제비",
+   "fox": "여우",
+   "lynx": "표범",
+   "biglynx": "눈표범",
+   "pup": "새끼 물범",
+   "seal": "물범",
+   "walrus": "바다코끼리",
+   "frost": "서리 우두머리",
+   "gale": "바람 우두머리",
+   "iceking": "얼음 왕"
+  },
+  "zone_names": {"northwest": "북서쪽 눈밭", "north": "북쪽 언덕", "northeast": "북동쪽 눈밭", "west": "서쪽 골짜기", "east": "동쪽 골짜기", "south": "남쪽 눈밭"},
+  "choose": "\u0003어디서 깨어날까요?\u0002 {messenger|을} \u0003{sign}\u0002에 세우세요.\n위에서부터 \u0004{zones}\u0002. 1분 안에 안 고르면 첫 번째입니다.",
+  "picked": "\u0007{zone}에서 깨어났습니다.\u0002 다른 짐승을 못 잡으면 \u0004{line|로}\u0002 자랍니다.",
+  "hints": [
+   {
+    "when": "born",
+    "at": 4,
+    "text": "\u0003{hare|를} 잡으세요.\u0002 한 마리에 먹이(미네랄)가 \u00042\u0002입니다."
+   },
+   {
+    "when": "born",
+    "at": 14,
+    "text": "먹이 \u0004{clone}\u0002을 모아 북쪽 언덕 아래 \u0003{altar|로}\u0002 가면 한 마리 늘어납니다.",
+    "ping": "grow clone"
+   },
+   {
+    "when": "born",
+    "at": 26,
+    "text": "\u0004{clones}번\u0002 늘리면 모두 합쳐져서 \u0003마지막에 잡아먹은 짐승\u0002으로 자랍니다.\n{owlet|는} 동쪽 골짜기에 삽니다. 날아다닙니다."
+   },
+   {"when": "born", "at": 40, "text": "\u0006새끼들은 떼로 몰려다닙니다.\u0002 혼자 떨어진 것부터 노리세요."},
+   {
+    "when": "grown",
+    "at": 5,
+    "text": "\u0003{hive}의 스타게이트를 누르세요.\u0002\n{b_breed}: 먹이 \u0004{breed}\u0002   {b_evolve}: 먹이 \u0004{evolve}\u0002\n옆 건물에서 공격과 방어를 올립니다."
+   },
+   {"when": "grown", "at": 40, "text": "\u0006가운데 언 호수에 우두머리 셋이 얼어 있습니다.\u0002 9분에 첫째가 깨어납니다.\n\u0007셋을 다 잡으면 이깁니다.\u0002 자고 있을 때 먼저 쳐도 됩니다."}
+  ],
+  "last_meal": "\u0007먹이 +{food}\u0002 지금 자라면 \u0004{name|이}\u0002 됩니다.",
+  "evolved_first": "\u0007{name|로} 자랐습니다!\u0002 {hive|이} 생겼습니다.",
+  "evolved": "\u0007{name|로} 자랐습니다!\u0002",
+  "bred": "\u0007{name|이}\u0002 태어났습니다.",
+  "no_evolve": "\u0006더 자랄 짐승이 없습니다.\u0002 먹이는 돌려드렸습니다.",
+  "spring": "\u0007{well}입니다.\u0002 가만히 있으면 체력이 다 찹니다.",
+  "revived": "\u0007다시 깨어났습니다!\u0002 {lives}번까지만 됩니다. 샘에서 체력부터 채우세요.",
+  "events": {
+   "bears": "\u0006북쪽 언덕에 {bear|이} 떼로 나타났습니다!\u0002 새끼는 가까이 두지 마세요.",
+   "wake1": "\u0006{frost|이} 깨어났습니다!\u0002 북서쪽 눈밭으로 갑니다. \u0003모여서 막으세요.\u0002",
+   "wake2": "\u0006{gale|이} 깨어났습니다!\u0002 북동쪽 눈밭으로 갑니다.",
+   "wake3": "\u0006{iceking|이} 깨어났습니다!\u0002 이제 모든 눈밭을 돌아다닙니다. \u0003다 자란 짐승으로 맞서세요.\u0002"
+  },
+  "win": "\u0007우두머리 셋을 모두 잡았습니다!\u0002 빙하가 조용해졌습니다.",
+  "lost": "\u0006실패했습니다.\u0002 첫 우두머리가 깨기 전에 두 번은 자라 있어야 합니다.",
+  "objectives": "\u0003얼음에서 깨어난 우두머리 셋 잡기\u0002\n\u0007셋을 모두 잡으면 이깁니다.\u0002 \u0006{minutes}분이 지나거나 모두 죽으면 집니다.\u0002\n온기 자리: 먹이 \u0004{clone}\u0002에 한 마리 늘어남\n\u0004{clones}번\u0002 늘리면 마지막에 먹은 짐승으로 자람\n스타게이트: 새끼 낳기, 한 단계 자라기",
+  "board": "먹은 먹이",
+  "briefing": [
+   "{cell} 하나로 시작합니다. 토끼를 잡아 먹이를 모으세요.",
+   "{clones}번 늘리면 마지막에 잡아먹은 짐승으로 자랍니다.",
+   "가운데 호수의 우두머리 셋은 9분, 15분, 22분에 깨어나 눈밭을 돌며 덮칩니다.",
+   "{minutes}분 안에 셋을 모두 잡으면 이깁니다. 흩어져 있으면 하나씩 당합니다."
+  ],
+  "half": "\u0006빙하가 절반 녹았습니다.\u0002 {minutes}분 안에 우두머리 셋을 다 잡아야 합니다."
+ },
+ "limit": 2400
+}

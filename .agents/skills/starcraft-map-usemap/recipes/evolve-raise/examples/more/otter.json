@@ -7,6 +7,6 @@
      "fuse": {"id": "otterking", "unit": "Samir Duran (Ghost)", "hp": 720, "armor": 5, "damage": 210, "bonus": 16,
               "food": 40, "needs": [2, 1, 1]}}
   ],
-  "wild+": [{"form": "snail", "zone": "south", "count": [2, 3, 3, 4], "every": 9, "yields": true}],
+  "wild+": [{"form": "snail", "zone": "south", "count": 3, "every": 9, "yields": true}],
   "theme": {"names": {"snail": "달팽이", "mole": "두더지", "otter": "수달", "otterking": "수달 대장"}}
 }

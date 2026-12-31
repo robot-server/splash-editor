@@ -31,6 +31,7 @@
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
 | [arena-raise](arena-raise/NOTES.md) | 상대를 골라 투기장에서 버티고, 번 돈으로 병사를 올리고 합쳐 보스 셋을 잡는다 | 1~6 | 예시 18~22분, 보스 셋 |
+| [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다. 보스 잡기, 먹이 모으기, 다 자라기, 버티기 가운데 고른다 | 1~6 | 길이와 난이도는 설계가 정함, 예시 18~40분 |
 | [hunt-rpg](hunt-rpg/NOTES.md) | 본거지에서 나가 사냥하며 진화하고, 지키는 적을 뚫어 물건을 모은다 | 1~5 | 5~120분, 예시 10~60분, 끝맺음은 설계 |
 | [role-coop](role-coop/NOTES.md) | 마을 경영, 약탈 부족, 영웅으로 역할을 나눠 구역을 열고 마법사를 잡는다. 빈 역할은 컴퓨터가 맡는다 | 1~6 | 모의로 20~41분, 보스 있음 |
 | [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |

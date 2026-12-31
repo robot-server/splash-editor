@@ -1,326 +1,279 @@
 {
-  "concept": "호수를 빙 두른 늪에서 벌레만 한 것이 먹은 동물을 닮아 가며 커지고, 섬에 사는 늪 주인을 잡는다",
-  "terrain": "land.py",
-  "seats": 4,
-  "zones": [
-    {
-      "id": "north",
-      "box": [16, 2, 68, 32],
-      "line": 1,
-      "births": [[30, 14], [66, 20], [40, 26], [60, 27]],
-      "dens": [[24, 20], [76, 20]]
-    },
-    {
-      "id": "east",
-      "box": [70, 36, 30, 56],
-      "line": 2,
-      "births": [[80, 50], [92, 54], [80, 76], [92, 80]],
-      "dens": [[85, 42], [84, 86]]
-    },
-    {
-      "id": "south",
-      "box": [16, 94, 68, 32],
-      "line": 3,
-      "births": [[34, 118], [68, 112], [38, 102], [56, 101]],
-      "dens": [[76, 108], [24, 108]]
-    },
-    {
-      "id": "west",
-      "box": [0, 36, 30, 56],
-      "line": 4,
-      "births": [[20, 52], [8, 54], [20, 76], [8, 76]],
-      "dens": [[15, 86], [15, 42]]
-    }
-  ],
-  "cell": {
-    "hp": 12,
-    "armor": 4,
-    "damage": 6,
-    "bonus": 1,
-    "start_food": 4,
-    "clone_food": 4,
-    "clone_seconds": 12,
-    "clones": 5
+ "concept": "호수를 빙 두른 늪에서 벌레만 한 것이 먹은 동물을 닮아 가며 커지고, 섬에 사는 늪 주인을 잡는다",
+ "terrain": "land.py",
+ "seats": 4,
+ "party": 3,
+ "sides": "together",
+ "difficulty": "쉬움",
+ "minutes": [15, 32],
+ "goal": {"kind": "boss"},
+ "zones": [
+  {
+   "id": "north",
+   "box": [16, 2, 68, 32],
+   "line": 1,
+   "births": [[30, 14], [66, 20], [40, 26], [60, 27]],
+   "dens": [[24, 20], [76, 20]]
   },
-  "plankton": {
-    "unit": "Scantid (Desert)",
-    "hp": 14,
-    "food": 1,
-    "count": [22, 30, 38, 46],
-    "every": 2,
-    "spots": [
-      [34, 20],
-      [62, 18],
-      [48, 27],
-      [46, 9],
-      [77, 53],
-      [93, 62],
-      [80, 68],
-      [88, 76],
-      [40, 108],
-      [60, 109],
-      [50, 102],
-      [56, 117],
-      [10, 68],
-      [20, 60],
-      [18, 68],
-      [10, 48]
-    ]
+  {
+   "id": "east",
+   "box": [70, 36, 30, 56],
+   "line": 2,
+   "births": [[80, 50], [92, 54], [80, 76], [92, 80]],
+   "dens": [[85, 42], [84, 86]]
   },
-  "lines": [
-    {
-      "stages": [
-        {"id": "weasel", "unit": "Zerg Zergling", "hp": 34, "armor": 0, "damage": 3, "bonus": 1, "food": 3},
-        {
-          "id": "wildcat",
-          "unit": "Devouring One (Zergling)",
-          "hp": 95,
-          "armor": 1,
-          "damage": 7,
-          "bonus": 1,
-          "food": 8
-        },
-        {"id": "rhino", "unit": "Zerg Ultralisk", "hp": 260, "armor": 3, "damage": 30, "bonus": 2, "food": 18}
-      ],
-      "fuse": {
-        "id": "rhinoking",
-        "unit": "Torrasque (Ultralisk)",
-        "hp": 620,
-        "armor": 5,
-        "damage": 69,
-        "bonus": 5,
-        "food": 40,
-        "needs": [2, 1, 1]
-      }
-    },
-    {
-      "stages": [
-        {"id": "mantis", "unit": "Protoss Zealot", "hp": 39, "armor": 0, "damage": 4, "bonus": 1, "food": 3},
-        {
-          "id": "crayfish",
-          "unit": "Protoss Dragoon",
-          "hp": 114,
-          "armor": 1,
-          "damage": 34,
-          "bonus": 3,
-          "food": 8
-        },
-        {
-          "id": "bigcray",
-          "unit": "Fenix (Dragoon)",
-          "hp": 299,
-          "armor": 3,
-          "damage": 58,
-          "bonus": 4,
-          "food": 18
-        }
-      ],
-      "fuse": {
-        "id": "thunder",
-        "unit": "Protoss Archon",
-        "hp": 682,
-        "armor": 5,
-        "damage": 88,
-        "bonus": 7,
-        "food": 40,
-        "needs": [2, 1, 1]
-      }
-    },
-    {
-      "stages": [
-        {"id": "skater", "unit": "Terran Vulture", "hp": 41, "armor": 0, "damage": 13, "bonus": 1, "food": 3},
-        {"id": "heron", "unit": "Terran Goliath", "hp": 124, "armor": 1, "damage": 26, "bonus": 2, "food": 8},
-        {
-          "id": "turtle",
-          "unit": "Terran Siege Tank (Tank Mode)",
-          "hp": 325,
-          "armor": 3,
-          "damage": 104,
-          "bonus": 8,
-          "food": 18
-        }
-      ],
-      "fuse": {
-        "id": "rockturtle",
-        "unit": "Edmund Duke (Tank Mode)",
-        "hp": 744,
-        "armor": 5,
-        "damage": 222,
-        "bonus": 17,
-        "food": 40,
-        "needs": [2, 1, 1]
-      }
-    },
-    {
-      "stages": [
-        {"id": "stinger", "unit": "Terran Marine", "hp": 41, "armor": 0, "damage": 6, "bonus": 1, "food": 3},
-        {"id": "fireant", "unit": "Terran Firebat", "hp": 128, "armor": 1, "damage": 7, "bonus": 1, "food": 8},
-        {
-          "id": "hunter",
-          "unit": "Jim Raynor (Marine)",
-          "hp": 325,
-          "armor": 3,
-          "damage": 45,
-          "bonus": 3,
-          "food": 18
-        }
-      ],
-      "fuse": {
-        "id": "chief",
-        "unit": "Alexei Stukov (Ghost)",
-        "hp": 713,
-        "armor": 5,
-        "damage": 224,
-        "bonus": 17,
-        "food": 40,
-        "needs": [2, 1, 1]
-      }
-    }
-  ],
-  "prices": {
-    "evolve": [22, 60],
-    "breed": 8,
-    "fuse": 120,
-    "revive": 8,
-    "upgrade": 3,
-    "upgrade_step": 2,
-    "upgrade_levels": 15
+  {
+   "id": "south",
+   "box": [16, 94, 68, 32],
+   "line": 3,
+   "births": [[34, 118], [68, 112], [38, 102], [56, 101]],
+   "dens": [[76, 108], [24, 108]]
   },
-  "wild": [
-    {"form": "weasel", "zone": "north", "count": [4, 5, 6, 7], "every": 7, "yields": true},
-    {"form": "mantis", "zone": "east", "count": [4, 5, 6, 7], "every": 7, "yields": true},
-    {"form": "skater", "zone": "south", "count": [4, 5, 6, 7], "every": 7, "yields": true},
-    {"form": "stinger", "zone": "west", "count": [4, 5, 6, 7], "every": 7, "yields": true},
-    {"form": "mantis", "zone": "north", "count": [2, 2, 3, 3], "every": 10, "yields": true},
-    {"form": "skater", "zone": "east", "count": [2, 2, 3, 3], "every": 10, "yields": true},
-    {"form": "stinger", "zone": "south", "count": [2, 2, 3, 3], "every": 10, "yields": true},
-    {"form": "weasel", "zone": "west", "count": [2, 2, 3, 3], "every": 10, "yields": true},
-    {"form": "heron", "zone": "north", "count": [2, 2, 3, 4], "every": 18},
-    {"form": "fireant", "zone": "east", "count": [2, 2, 3, 4], "every": 18},
-    {"form": "wildcat", "zone": "south", "count": [2, 2, 3, 4], "every": 18},
-    {"form": "crayfish", "zone": "west", "count": [2, 2, 3, 4], "every": 18},
-    {
-      "form": "hunter",
-      "zone": "north",
-      "count": [1, 2, 2, 3],
-      "every": 30,
-      "from": {"stage": 2},
-      "say": "bigger"
-    },
-    {"form": "rhino", "zone": "east", "count": [1, 2, 2, 3], "every": 30, "from": {"stage": 2}},
-    {"form": "bigcray", "zone": "south", "count": [1, 2, 2, 3], "every": 30, "from": {"stage": 2}},
-    {"form": "turtle", "zone": "west", "count": [1, 2, 2, 3], "every": 30, "from": {"stage": 2}},
-    {
-      "form": "rhinoking",
-      "zone": "south",
-      "count": [1, 1, 2, 2],
-      "every": 90,
-      "from": {"seconds": 1080},
-      "say": "king_a"
-    },
-    {
-      "form": "thunder",
-      "zone": "west",
-      "count": [1, 1, 2, 2],
-      "every": 90,
-      "from": {"seconds": 1500},
-      "say": "king_b"
-    }
-  ],
-  "boss": {
-    "unit": "Tassadar/Zeratul (Archon)",
-    "hp": 11000,
-    "armor": 40,
-    "damage": 130,
-    "at": [50, 62],
-    "percent": [36, 60, 80, 100],
-    "guards": {"unit": "Zerg Sunken Colony", "hp": 400, "armor": 4, "damage": 45, "at": [[44, 60], [56, 60]]}
-  },
-  "gate": {"in": [78, 63], "arrive": [45, 70], "out": [55, 71], "back": [81, 56]},
-  "spring": [50, 21],
-  "backstage": {
-    "labs": [[108, 5], [108, 15], [108, 25], [108, 35]],
-    "start": [117, 69],
-    "nest": [117, 97],
-    "choices": [[110, 61], [115, 61], [120, 61], [125, 61]],
-    "messengers": [[111, 75], [115, 75], [119, 75], [123, 75]],
-    "revives": [[110, 86], [115, 86], [120, 86], [125, 86]]
-  },
-  "theme": {
-    "title": "늪의 꼬물이",
-    "description": "꼬물이 하나로 시작해서 먹은 동물로 진화합니다.\n커져서 섬에 있는 늪 주인을 잡으세요. (1~4인 협동)",
-    "forces": {"people": "꼬물이 팀", "wild": "늪 동물"},
-    "names": {
-      "cell": "꼬물이",
-      "splitting": "갈라지는 꼬물이",
-      "split": "꼬물이 둘",
-      "plankton": "물벼룩",
-      "messenger": "심부름꾼",
-      "boss": "늪 주인",
-      "guard": "가시 덩굴",
-      "nest": "구경꾼",
-      "hive": "둥지",
-      "sign": "발판",
-      "well": "치유의 샘",
-      "evolve1": "큰 동물로 진화",
-      "evolve2": "아주 큰 동물로 진화",
-      "breed": "새끼 치기",
-      "fuse": "우두머리로 합치기 (새끼 {need_weasel}+중간 {need_wildcat}+큰 것 {need_rhino})",
-      "weasel": "족제비",
-      "wildcat": "살쾡이",
-      "rhino": "코뿔소",
-      "rhinoking": "왕코뿔소",
-      "mantis": "사마귀",
-      "crayfish": "가재",
-      "bigcray": "왕가재",
-      "thunder": "번개메기",
-      "skater": "소금쟁이",
-      "heron": "왜가리",
-      "turtle": "자라",
-      "rockturtle": "바위거북",
-      "stinger": "침벌레",
-      "fireant": "불개미",
-      "hunter": "독침벌",
-      "chief": "말벌 대장"
-    },
-    "zone_names": {"north": "북쪽 바위밭", "east": "동쪽 풀밭", "south": "남쪽 진흙밭", "west": "서쪽 물가"},
-    "events": {
-      "bigger": "\u0006큰 동물들이 늪으로 들어왔습니다!\u0002\n미니맵에 표시했습니다. 못 이길 것 같으면 \u0003도망가세요.\u0002",
-      "king_a": "\u0006남쪽에 {rhinoking|이} 나타났습니다!\u0002 먹이는 많이 주지만 아주 셉니다.",
-      "king_b": "\u0006서쪽에 {thunder|이} 나타났습니다!\u0002 오래 끌면 늪이 점점 위험해집니다. \u0003섬\u0002으로 갈 준비를 하세요."
-    },
-    "choose": "\u0003태어날 곳을 고르세요.\u0002 {messenger|을} \u0003발판\u0002에 올리면 됩니다.\n왼쪽부터 \u0004{zones}\u0002. 1분 안에 안 고르면 첫 번째로 정해집니다.",
-    "picked": "\u0007{zone}에서 태어났습니다.\u0002 아무것도 못 잡아먹으면 나중에 \u0004{line|이}\u0002 됩니다.",
-    "how_eat": "\u0003{plankton|을} 잡으면\u0002 미네랄(먹이)이 \u00041\u0002 쌓입니다.\n다른 동물은 더 많이 줍니다. {cell|은} 약하니까 작은 것부터 노리세요.",
-    "how_clone": "\u0003{cell|를} 골라 러커 버튼을 누르면\u0002 둘로 갈라집니다. (먹이 \u0004{clone}\u0002)\n갈라지는 동안에는 못 움직입니다. 안전한 데서 하세요.",
-    "danger": "\u0006큰 동물한테는 한두 대만 맞아도 죽습니다.\u0002 보이면 바로 \u0003도망가세요.\u0002 커진 다음에 잡으면 됩니다.",
-    "how_line": "\u0004{clones}번\u0002 갈라지면 전부 합쳐져서 \u0003마지막에 잡아먹은 동물\u0002이 됩니다.\n되고 싶은 동물을 잡아먹고 나서 마지막으로 갈라지세요.",
-    "last_meal": "\u0007+{food}\u0002 지금 진화하면 \u0004{name|이}\u0002 됩니다.",
-    "evolved_first": "\u0007{name|이} 됐습니다!\u0002 이제 갈라지지 않습니다. \u0004{hive|를}\u0002 받았습니다.",
-    "how_buttons": "\u0003둥지에 있는 스타게이트에서 버튼을 누르세요.\u0002\n{b_breed}: 먹이 \u0004{breed}\u0002, 새끼 하나 더\n{b_evolve}: 먹이 \u0004{evolve}\u0002, 새끼 하나가 커짐\n옆 건물에서는 공격력과 방어력을 올립니다.",
-    "boss_hint": "호수 가운데 섬에 \u0006{boss|이}\u0002 삽니다. \u0007잡으면 이깁니다.\u0002\n동쪽 풀밭 왼쪽 물가에 있는 \u0003{sign|로}\u0002 들어갑니다. 가죽이 두꺼워서 새끼 이빨은 안 들어갑니다.",
-    "evolved": "\u0007{name|로} 커졌습니다!\u0002",
-    "bred": "새끼 \u0007{name|이}\u0002 태어났습니다.",
-    "fused": "\u0007{name|이} 나타났습니다!\u0002 이제 \u0003섬\u0002에 가도 됩니다.",
-    "no_evolve": "\u0006진화할 동물이 없습니다.\u0002 먹이는 돌려드렸습니다.",
-    "no_fuse": "\u0006아직 못 합칩니다.\u0002 \u0004{needs|가}\u0002 있어야 합니다. 먹이는 돌려드렸습니다.",
-    "need_item": "{name} {count}마리",
-    "need_join": ", ",
-    "gate_in": "\u0006섬에 들어왔습니다.\u0002 {guard|이} 먼저 때립니다. 위험하면 오른쪽 \u0003{sign|로}\u0002 나가세요.",
-    "gate_out": "섬에서 나왔습니다. 다친 동물은 \u0003북쪽 샘\u0002에서 쉬게 하세요.",
-    "spring": "\u0007여기는 샘입니다.\u0002 깃발 옆에 있으면 체력이 다 찹니다.",
-    "dead": "\u0006다 죽었습니다.\u0002 팀원이 먹이 \u0004{revive|를}\u0002 내면 다시 태어납니다. 잠깐 기다리세요.",
-    "dead_ask": "\u0006{seat}번 팀원이 다 죽었습니다.\u0002 {messenger|을} \u0003{seat}번째 부활 {sign}\u0002에 올리면 먹이 \u0004{revive|로}\u0002 살릴 수 있습니다.",
-    "revived": "\u0007다시 태어났습니다!\u0002",
-    "lost": "\u0006모두 죽었습니다.\u0002 약할 때는 싸우지 말고 도망부터 가세요.",
-    "win": "\u0007{boss|을} 잡았습니다!\u0002 이제 이 늪에서 제일 셉니다.",
-    "objectives": "\u0003늪 주인 잡기\u0002\n\u0007섬에 있는 {boss|을} 잡으면 이깁니다.\u0002 \u0006모두 죽으면 집니다.\u0002\n{cell}에서 러커 버튼: 둘로 갈라짐 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 갈라지면 마지막에 먹은 동물로 진화\n스타게이트 버튼: 새끼 치기, 진화, 합치기",
-    "board": "먹은 양",
-    "briefing": [
-      "{cell} 하나로 시작합니다. 먹고 갈라지면서 버티세요.",
-      "{clones}번 갈라지면 마지막에 잡아먹은 동물이 됩니다. 뭘 먹을지 잘 고르세요.",
-      "그다음부터는 먹이로 새끼를 치거나, 더 큰 동물로 진화하거나, 힘을 올립니다.",
-      "충분히 커지면 섬에 들어가 {boss|을} 잡으세요."
-    ]
+  {
+   "id": "west",
+   "box": [0, 36, 30, 56],
+   "line": 4,
+   "births": [[20, 52], [8, 54], [20, 76], [8, 76]],
+   "dens": [[15, 86], [15, 42]]
   }
+ ],
+ "cell": {"unit": "Zerg Hydralisk", "hp": 12, "armor": 4, "damage": 6, "start_food": 4, "clone_how": "morph", "clone_food": 4, "clone_seconds": 12, "clones": 5},
+ "prey": [
+  {
+   "id": "plankton",
+   "unit": "Scantid (Desert)",
+   "hp": 14,
+   "food": 1,
+   "count": 38,
+   "every": 2,
+   "spots": [[34, 20], [62, 18], [48, 27], [46, 9], [77, 53], [93, 62], [80, 68], [88, 76], [40, 108], [60, 109], [50, 102], [56, 117], [10, 68], [20, 60], [18, 68], [10, 48]]
+  }
+ ],
+ "lines": [
+  {
+   "stages": [
+    {"id": "weasel", "unit": "Zerg Zergling", "hp": 34, "armor": 0, "damage": 3, "bonus": 1, "food": 3},
+    {"id": "wildcat", "unit": "Devouring One (Zergling)", "hp": 95, "armor": 1, "damage": 7, "bonus": 1, "food": 8},
+    {"id": "rhino", "unit": "Zerg Ultralisk", "hp": 260, "armor": 3, "damage": 30, "bonus": 2, "food": 18}
+   ],
+   "fuse": {"id": "rhinoking", "unit": "Torrasque (Ultralisk)", "hp": 620, "armor": 5, "damage": 69, "bonus": 5, "food": 40, "needs": [2, 1, 1]}
+  },
+  {
+   "stages": [
+    {"id": "mantis", "unit": "Protoss Zealot", "hp": 39, "armor": 0, "damage": 4, "bonus": 1, "food": 3},
+    {"id": "crayfish", "unit": "Protoss Dragoon", "hp": 114, "armor": 1, "damage": 34, "bonus": 3, "food": 8},
+    {"id": "bigcray", "unit": "Fenix (Dragoon)", "hp": 299, "armor": 3, "damage": 58, "bonus": 4, "food": 18}
+   ],
+   "fuse": {"id": "thunder", "unit": "Protoss Archon", "hp": 682, "armor": 5, "damage": 88, "bonus": 7, "food": 40, "needs": [2, 1, 1]}
+  },
+  {
+   "stages": [
+    {"id": "skater", "unit": "Terran Vulture", "hp": 41, "armor": 0, "damage": 13, "bonus": 1, "food": 3},
+    {"id": "heron", "unit": "Terran Goliath", "hp": 124, "armor": 1, "damage": 26, "bonus": 2, "food": 8},
+    {"id": "turtle", "unit": "Terran Siege Tank (Tank Mode)", "hp": 325, "armor": 3, "damage": 104, "bonus": 8, "food": 18}
+   ],
+   "fuse": {"id": "rockturtle", "unit": "Edmund Duke (Tank Mode)", "hp": 744, "armor": 5, "damage": 222, "bonus": 17, "food": 40, "needs": [2, 1, 1]}
+  },
+  {
+   "stages": [
+    {"id": "stinger", "unit": "Terran Marine", "hp": 41, "armor": 0, "damage": 6, "bonus": 1, "food": 3},
+    {"id": "fireant", "unit": "Terran Firebat", "hp": 128, "armor": 1, "damage": 7, "bonus": 1, "food": 8},
+    {"id": "hunter", "unit": "Jim Raynor (Marine)", "hp": 325, "armor": 3, "damage": 45, "bonus": 3, "food": 18}
+   ],
+   "fuse": {"id": "chief", "unit": "Alexei Stukov (Ghost)", "hp": 713, "armor": 5, "damage": 224, "bonus": 17, "food": 40, "needs": [2, 1, 1]}
+  }
+ ],
+ "grow": {"how": "button"},
+ "prices": {"breed": 8, "evolve": [22, 60], "fuse": 120},
+ "upgrades": {"price": 3, "step": 2, "levels": 18},
+ "revive": {"price": 8, "where": "home"},
+ "wild": [
+  {"form": "weasel", "zone": "north", "count": 6, "every": 7, "yields": true},
+  {"form": "mantis", "zone": "east", "count": 6, "every": 7, "yields": true},
+  {"form": "skater", "zone": "south", "count": 6, "every": 7, "yields": true},
+  {"form": "stinger", "zone": "west", "count": 6, "every": 7, "yields": true},
+  {"form": "mantis", "zone": "north", "count": 3, "every": 10, "yields": true},
+  {"form": "skater", "zone": "east", "count": 3, "every": 10, "yields": true},
+  {"form": "stinger", "zone": "south", "count": 3, "every": 10, "yields": true},
+  {"form": "weasel", "zone": "west", "count": 3, "every": 10, "yields": true},
+  {"form": "heron", "zone": "north", "count": 3, "every": 18},
+  {"form": "fireant", "zone": "east", "count": 3, "every": 18},
+  {"form": "wildcat", "zone": "south", "count": 3, "every": 18},
+  {"form": "crayfish", "zone": "west", "count": 3, "every": 18},
+  {
+   "form": "hunter",
+   "zone": "north",
+   "count": 2,
+   "every": 30,
+   "from": {"stage": 2},
+   "say": "bigger"
+  },
+  {
+   "form": "rhino",
+   "zone": "east",
+   "count": 2,
+   "every": 30,
+   "from": {"stage": 2}
+  },
+  {
+   "form": "bigcray",
+   "zone": "south",
+   "count": 2,
+   "every": 30,
+   "from": {"stage": 2}
+  },
+  {
+   "form": "turtle",
+   "zone": "west",
+   "count": 2,
+   "every": 30,
+   "from": {"stage": 2}
+  },
+  {
+   "form": "rhinoking",
+   "zone": "south",
+   "count": 2,
+   "every": 90,
+   "from": {"seconds": 1080},
+   "say": "king_a"
+  },
+  {
+   "form": "thunder",
+   "zone": "west",
+   "count": 2,
+   "every": 90,
+   "from": {"seconds": 1500},
+   "say": "king_b"
+  }
+ ],
+ "bosses": [
+  {
+   "id": "boss",
+   "unit": "Tassadar/Zeratul (Archon)",
+   "hp": 9000,
+   "armor": 38,
+   "damage": 120,
+   "at": [50, 62],
+   "guards": {
+    "id": "guard",
+    "unit": "Zerg Sunken Colony",
+    "hp": 400,
+    "armor": 4,
+    "damage": 45,
+    "at": [[44, 60], [56, 60]]
+   }
+  }
+ ],
+ "gate": {"in": [78, 63], "arrive": [45, 70], "out": [55, 71], "back": [81, 56]},
+ "springs": [[50, 21]],
+ "backstage": {
+  "labs": [[108, 5], [108, 15], [108, 25], [108, 35]],
+  "start": [117, 69],
+  "nest": [117, 97],
+  "choices": [[110, 61], [115, 61], [120, 61], [125, 61]],
+  "messengers": [[111, 75], [115, 75], [119, 75], [123, 75]],
+  "revives": [[110, 86], [115, 86], [120, 86], [125, 86]],
+  "yard": [112, 95]
+ },
+ "board": "eaten",
+ "theme": {
+  "title": "늪의 꼬물이",
+  "description": "꼬물이 하나로 시작해서 먹은 동물로 진화합니다.\n커져서 섬에 있는 늪 주인을 잡으세요. (1~4인 협동)",
+  "forces": {"people": "꼬물이 팀", "wild": "늪 동물"},
+  "names": {
+   "cell": "꼬물이",
+   "splitting": "갈라지는 꼬물이",
+   "split": "꼬물이 둘",
+   "plankton": "물벼룩",
+   "messenger": "심부름꾼",
+   "boss": "늪 주인",
+   "guard": "가시 덩굴",
+   "nest": "구경꾼",
+   "hive": "둥지",
+   "sign": "발판",
+   "well": "치유의 샘",
+   "evolve1": "큰 동물로 진화",
+   "evolve2": "아주 큰 동물로 진화",
+   "breed": "새끼 치기",
+   "fuse": "우두머리로 합치기 (새끼 {need_weasel}+중간 {need_wildcat}+큰 것 {need_rhino})",
+   "weasel": "족제비",
+   "wildcat": "살쾡이",
+   "rhino": "코뿔소",
+   "rhinoking": "왕코뿔소",
+   "mantis": "사마귀",
+   "crayfish": "가재",
+   "bigcray": "왕가재",
+   "thunder": "번개메기",
+   "skater": "소금쟁이",
+   "heron": "왜가리",
+   "turtle": "자라",
+   "rockturtle": "바위거북",
+   "stinger": "침벌레",
+   "fireant": "불개미",
+   "hunter": "독침벌",
+   "chief": "말벌 대장"
+  },
+  "zone_names": {"north": "북쪽 바위밭", "east": "동쪽 풀밭", "south": "남쪽 진흙밭", "west": "서쪽 물가"},
+  "events": {
+   "bigger": "\u0006큰 동물들이 늪으로 들어왔습니다!\u0002\n미니맵에 표시했습니다. 못 이길 것 같으면 \u0003도망가세요.\u0002",
+   "king_a": "\u0006남쪽에 {rhinoking|이} 나타났습니다!\u0002 먹이는 많이 주지만 아주 셉니다.",
+   "king_b": "\u0006서쪽에 {thunder|이} 나타났습니다!\u0002 오래 끌면 늪이 점점 위험해집니다. \u0003섬\u0002으로 갈 준비를 하세요."
+  },
+  "choose": "\u0003태어날 곳을 고르세요.\u0002 {messenger|을} \u0003발판\u0002에 올리면 됩니다.\n왼쪽부터 \u0004{zones}\u0002. 1분 안에 안 고르면 첫 번째로 정해집니다.",
+  "picked": "\u0007{zone}에서 태어났습니다.\u0002 아무것도 못 잡아먹으면 나중에 \u0004{line|이}\u0002 됩니다.",
+  "last_meal": "\u0007+{food}\u0002 지금 진화하면 \u0004{name|이}\u0002 됩니다.",
+  "evolved_first": "\u0007{name|이} 됐습니다!\u0002 이제 갈라지지 않습니다. \u0004{hive|를}\u0002 받았습니다.",
+  "evolved": "\u0007{name|로} 커졌습니다!\u0002",
+  "bred": "새끼 \u0007{name|이}\u0002 태어났습니다.",
+  "fused": "\u0007{name|이} 나타났습니다!\u0002 이제 \u0003섬\u0002에 가도 됩니다.",
+  "no_evolve": "\u0006진화할 동물이 없습니다.\u0002 먹이는 돌려드렸습니다.",
+  "no_fuse": "\u0006아직 못 합칩니다.\u0002 \u0004{needs|가}\u0002 있어야 합니다. 먹이는 돌려드렸습니다.",
+  "need_item": "{name} {count}마리",
+  "need_join": ", ",
+  "gate_in": "\u0006섬에 들어왔습니다.\u0002 {guard|이} 먼저 때립니다. 위험하면 오른쪽 \u0003{sign|로}\u0002 나가세요.",
+  "gate_out": "섬에서 나왔습니다. 다친 동물은 \u0003북쪽 샘\u0002에서 쉬게 하세요.",
+  "spring": "\u0007여기는 샘입니다.\u0002 깃발 옆에 있으면 체력이 다 찹니다.",
+  "dead": "\u0006다 죽었습니다.\u0002 팀원이 먹이 \u0004{revive|를}\u0002 내면 다시 태어납니다. 잠깐 기다리세요.",
+  "dead_ask": "\u0006{seat}번 팀원이 다 죽었습니다.\u0002 {messenger|을} \u0003{seat}번째 부활 {sign}\u0002에 올리면 먹이 \u0004{revive|로}\u0002 살릴 수 있습니다.",
+  "revived": "\u0007다시 태어났습니다!\u0002",
+  "lost": "\u0006모두 죽었습니다.\u0002 약할 때는 싸우지 말고 도망부터 가세요.",
+  "win": "\u0007{boss|을} 잡았습니다!\u0002 이제 이 늪에서 제일 셉니다.",
+  "objectives": "\u0003늪 주인 잡기\u0002\n\u0007섬에 있는 {boss|을} 잡으면 이깁니다.\u0002 \u0006모두 죽으면 집니다.\u0002\n{cell}에서 러커 버튼: 둘로 갈라짐 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 갈라지면 마지막에 먹은 동물로 진화\n스타게이트 버튼: 새끼 치기, 진화, 합치기",
+  "board": "먹은 양",
+  "briefing": [
+   "{cell} 하나로 시작합니다. 먹고 갈라지면서 버티세요.",
+   "{clones}번 갈라지면 마지막에 잡아먹은 동물이 됩니다. 뭘 먹을지 잘 고르세요.",
+   "그다음부터는 먹이로 새끼를 치거나, 더 큰 동물로 진화하거나, 힘을 올립니다.",
+   "충분히 커지면 섬에 들어가 {boss|을} 잡으세요."
+  ],
+  "hints": [
+   {
+    "when": "born",
+    "at": 4,
+    "text": "\u0003{plankton|을} 잡으면\u0002 미네랄(먹이)이 \u00041\u0002 쌓입니다.\n다른 동물은 더 많이 줍니다. {cell|은} 약하니까 작은 것부터 노리세요."
+   },
+   {
+    "when": "born",
+    "at": 12,
+    "text": "\u0003{cell|를} 골라 러커 버튼을 누르면\u0002 둘로 갈라집니다. (먹이 \u0004{clone}\u0002)\n갈라지는 동안에는 못 움직입니다. 안전한 데서 하세요."
+   },
+   {"when": "born", "at": 22, "text": "\u0006큰 동물한테는 한두 대만 맞아도 죽습니다.\u0002 보이면 바로 \u0003도망가세요.\u0002 커진 다음에 잡으면 됩니다."},
+   {
+    "when": "born",
+    "at": 34,
+    "text": "\u0004{clones}번\u0002 갈라지면 전부 합쳐져서 \u0003마지막에 잡아먹은 동물\u0002이 됩니다.\n되고 싶은 동물을 잡아먹고 나서 마지막으로 갈라지세요."
+   },
+   {
+    "when": "grown",
+    "at": 5,
+    "text": "\u0003둥지에 있는 스타게이트에서 버튼을 누르세요.\u0002\n{b_breed}: 먹이 \u0004{breed}\u0002, 새끼 하나 더\n{b_evolve}: 먹이 \u0004{evolve}\u0002, 새끼 하나가 커짐\n옆 건물에서는 공격력과 방어력을 올립니다."
+   },
+   {
+    "when": "grown",
+    "at": 40,
+    "text": "호수 가운데 섬에 \u0006{boss|이}\u0002 삽니다. \u0007잡으면 이깁니다.\u0002\n동쪽 풀밭 왼쪽 물가에 있는 \u0003{sign|로}\u0002 들어갑니다. 가죽이 두꺼워서 새끼 이빨은 안 들어갑니다.",
+    "ping": "gate in"
+   }
+  ]
+ }
 }

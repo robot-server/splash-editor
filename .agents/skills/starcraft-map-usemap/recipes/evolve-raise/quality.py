@@ -1,4 +1,4 @@
-"""최소 품질 검사. 설계가 기준에 못 미치면 무엇이 왜 안 되는지와 고칠 방향을 알려 주고 멈춘다.
+"""최소 품질 검사. 놀 수 없으면 무엇이 왜 안 되는지와 고칠 방향을 알려 주고 멈춘다. 취향은 알려 주기만 한다.
 
 기준값과 근거는 NOTES.md 의 '최소 품질' 에 있다.
 """
@@ -6,21 +6,23 @@ from __future__ import annotations
 
 import math
 
+import checks
 import recipe
+import scmap
 import simulate
 import spec
 import terrain
 
-LAND_SHARE = (.30, .80)                       # 맵에서 걷는 땅의 비율
-STRAIGHT = 14                                 # 가장자리가 이보다 길게 곧으면 네모 칸처럼 보인다 (타일)
+EMPTY = .85                                   # 걷는 땅이 맵의 이만큼을 넘으면 텅 빈 벌판이다
+STRAIGHT = 14                                 # 지형 붓으로 칠한 가장자리가 이보다 길게 곧으면 알려 준다 (타일)
+OPEN = 11                                     # 가장 가까운 벽이 이보다 먼 곳이 있으면 알려 준다 (타일)
 WIDE = 3                                      # 가장 큰 유닛이 지나갈 길의 반지름을 포함한 폭 (타일)
-SOLO_WIN, LAZY_WIN, RASH_WIN = .6, .15, .5    # 상식대로 하면 이만큼은 이기고, 게으르면 이만큼 넘게 못 이긴다
-NEW_WIN = (.1, .8)                            # 조심성이 모자란 사람이 혼자 할 때
-MINUTES = (12, 45)
-STEP = (1, 12)                                # 새끼 되기, 단계마다, 주인 잡기까지 하나하나에 걸리는 시간 (분)
-LONGEST = .6                                  # 한 단계가 한 판에서 차지해도 되는 가장 큰 몫
+# party 명이 상식대로 할 때의 승률 띠와, 갈래마다 적어도 이만큼은 이겨야 하는 승률
+BANDS = {"쉬움": (.85, 1, .6), "보통": (.55, .95, .3), "어려움": (.25, .7, .1), "아주 어려움": (.05, .4, .02)}
+LAZY = .34                                    # 한 가지만 되풀이하는 사람은 상식대로 하는 사람의 이만큼을 넘게 이기면 안 된다
 GAP = 150                                     # 먹을 것 없이 지내는 가장 긴 시간 (초)
-GAMES = 10
+STEP = 12                                     # 한 단계에 이보다 오래 걸리면 알려 준다 (분)
+GAMES = 12
 
 
 def fat(land) -> set[tuple[int, int]]:
@@ -50,48 +52,67 @@ def parts(cells: set) -> dict[tuple[int, int], int]:
 
 def spots(design: dict) -> dict[str, dict[str, tuple]]:
     """서로 이어져야 하는 자리들을 땅덩이별로 나눈 것."""
-    field = {"spring": design["spring"], "gate.in": design["gate"]["in"], "gate.back": design["gate"]["back"]}
+    field = {f"springs[{i}]": s for i, s in enumerate(design.get("springs", []))}
     for k, z in enumerate(design["zones"]):
         for key in ("dens", "births"):
             field |= {f"zones[{k}].{key}[{i}]": s for i, s in enumerate(z.get(key, []))}
-    field |= {f"plankton.spots[{i}]": s for i, s in enumerate(design["plankton"]["spots"])}
-    boss = design["boss"]
-    island = {"boss.at": boss["at"], "gate.arrive": design["gate"]["arrive"], "gate.out": design["gate"]["out"]}
-    back = {"backstage.start": design["backstage"]["start"]}
+    for k, p in enumerate(design["prey"]):
+        field |= {f"prey[{k}].spots[{i}]": s for i, s in enumerate(p["spots"])}
+    field |= {f"grow.spots ({name})": spot for name, spot, _unit, _price in recipe.altar_spots(design)}
+    boss = {f"bosses[{i}].at": b["at"] for i, b in enumerate(design.get("bosses", []))}
+    back, out = {"backstage.start": design["backstage"]["start"]}, {"놀이터": field}
+    if gate := design.get("gate"):
+        field |= {"gate.in": gate["in"], "gate.back": gate["back"]}
+        out["섬"] = {**boss, "gate.arrive": gate["arrive"], "gate.out": gate["out"]}
+    else:
+        field |= boss
     for key in ("choices", "messengers", "revives"):
-        back |= {f"backstage.{key}[{i}]": s for i, s in enumerate(design["backstage"][key])}
-    return {"놀이터": field, "섬": island, "대기실": back}
+        back |= {f"backstage.{key}[{i}]": s for i, s in enumerate(design["backstage"].get(key, []))}
+    return {**out, "대기실": back}
 
 
 def inspect(design: dict, where: str, stats: dict, play: bool = True, land=None) -> tuple:
-    """설계를 모두 검사한다. 고칠 것은 종류별로 묶어 한 번에 알려 준다. (지형, 모의 결과 줄) 을 돌려준다."""
+    """설계를 모두 검사한다. 고칠 것은 종류별로 묶어 한 번에 알려 준다. (지형, 모의 결과 줄, 알릴 말) 을 돌려준다."""
     spec.check_format(design)
     land = land or recipe.load_land(design, where)
-    spec.gather(lambda: recipe.check_design(design, stats), lambda: check_ground(design, land))
-    return land, check_play(design, land, stats) if play else []
+    notes: list[str] = []
+    spec.gather(lambda: checks.check_design(design, stats), lambda: notes.extend(check_ground(design, land)), lambda: checks.check_copy(design, where, land.SIZE))
+    lines, more = check_play(design, land, stats) if play else ([], [])
+    return land, lines, checks.remarks(design) + [f"알림: {t}" for t in notes + more]
 
 
-def check_ground(design: dict, land) -> None:
-    """지형: 크기, 바닥 이름, 이어짐과 끊김, 자리마다 같은 조건, 밋밋하지 않은지."""
-    (w, h), bad = land.SIZE, spec.Faults()
+def check_ground(design: dict, land) -> list[str]:
+    """지형: 크기, 바닥 이름, 이어짐과 끊김, 먹이까지의 거리. 알릴 말을 돌려준다."""
+    (w, h), bad, notes = land.SIZE, spec.Faults(), []
     no, file = lambda where, why: bad.add("지형", where, why), design["terrain"]
     if w not in (64, 96, 128, 192, 256) or h not in (64, 96, 128, 192, 256):
         no(f"{file} SIZE", f"{w}x{h} 는 게임이 받지 않습니다. 64, 96, 128, 192, 256 가운데서 고르세요")
         bad.stop()
-    area = [(x, y) for y in range(h) for x in range(w) if land.land(x, y)]
+    area = {(x, y) for y in range(h) for x in range(w) if land.land(x, y)}
+    tiled = {(x, y) for y in range(h) for x in range(w) if terrain.is_rect(land, x, y)}
     floors = {}
     for x, y in area:
-        floors[land.floor(x, y)] = floors.get(land.floor(x, y), 0) + 1
-    if land.TILESET not in terrain.FLOORS:
-        no(f"{file} TILESET", f"{land.TILESET}번은 쓸 수 없습니다. {', '.join(map(str, terrain.FLOORS))} 가운데서 고르세요")
-    else:
-        void, rims, build, walk = terrain.FLOORS[land.TILESET]
-        if land.VOID != void:
-            no(f"{file} VOID", f"이 타일셋의 못 걷는 바닥은 {void} 입니다 (지금 {land.VOID})")
-        if land.RIM not in rims:
-            no(f"{file} RIM", f"물가에 닿는 땅은 {', '.join(rims)} 입니다 (지금 {land.RIM})")
-        if wrong := [f for f in floors if f not in build + walk]:
-            no(f"{file} floor()", f"쓸 수 없는 바닥: {', '.join(map(str, wrong))}. 쓸 수 있는 것: {', '.join(build + walk)}")
+        key = ((x, y) in tiled, land.floor(x, y))
+        floors[key] = floors.get(key, 0) + 1
+    if len(tiled) < w * h:                     # 지형 붓으로 칠하는 곳이 있다
+        if land.TILESET not in terrain.FLOORS:
+            no(f"{file} TILESET", f"{land.TILESET}번은 지형 붓으로 못 칠합니다. {', '.join(map(str, terrain.FLOORS))} 가운데서 고르거나 모두 네모로 까세요(rect)")
+        else:
+            void, rims, build, walk = terrain.FLOORS[land.TILESET]
+            if land.VOID != void:
+                no(f"{file} VOID", f"이 타일셋의 못 걷는 바닥은 {void} 입니다 (지금 {land.VOID})")
+            if land.RIM not in rims:
+                no(f"{file} RIM", f"물가에 닿는 땅은 {', '.join(rims)} 입니다 (지금 {land.RIM})")
+            if wrong := [f for r, f in floors if not r and f not in build + walk]:
+                no(f"{file} floor()", f"쓸 수 없는 바닥: {', '.join(map(str, wrong))}. 쓸 수 있는 것: {', '.join(build + walk)}")
+    names = set(scmap.group_terrain_name(land.TILESET).values())
+    if wrong := [f for r, f in floors if r and f not in names]:
+        no(f"{file} floor()", f"타일셋 {land.TILESET}번에 없는 바닥: {', '.join(map(str, wrong))}. 있는 것: {', '.join(sorted(names))}")
+    if walls := [c for c in tiled if terrain.is_wall(land, *c)]:
+        if land.TILESET not in terrain.WALLS:
+            no(f"{file} wall()", f"벽 그림은 타일셋 {', '.join(map(str, terrain.WALLS))} 에만 있습니다. 벽 없이 검은 칸으로 끊거나 타일셋을 바꾸세요")
+        if area & set(walls):
+            no(f"{file} land()", f"벽(wall)인 칸에서는 거짓이어야 합니다: {sorted(area & set(walls))[:3]}")
     cells = fat(land)
     mark, groups = parts(cells), spots(design)
     homeless = set()
@@ -103,12 +124,12 @@ def check_ground(design: dict, land) -> None:
                 no(name, f"큰 유닛이 설 수 없는 자리입니다 {tuple(s)}.{near}")
         ground = {n: mark[tuple(map(int, s))] for n, s in group.items() if n not in homeless}
         if len(set(ground.values())) > 1:
-            first = next(iter(ground.values()))
+            first = max(set(ground.values()), key=list(ground.values()).count)
             lost = [n for n, m in ground.items() if m != first]
             no(f"{file} land()", f"{place}의 길이 끊겼습니다: {', '.join(lost[:6])} 에 갈 수 없습니다. 길을 {WIDE + 2}타일보다 넓히세요")
-    # 칠하면 물가가 넓어지므로 땅을 두 타일씩 부풀려도 떨어져 있어야 한다
-    grown = {(x + i, y + j) for x, y in area
-             for i, j in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, 1), (1, -1), (-1, -1))}
+    # 지형 붓으로 칠하면 물가가 넓어지므로 땅을 두 타일씩 부풀려도 떨어져 있어야 한다
+    grown = {(x + i, y + j) for x, y in area for i, j in (((0, 0),) if (x, y) in tiled else
+             ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (1, 1), (-1, 1), (1, -1), (-1, -1)))}
     swollen, isles = parts(grown), {}
     for place, group in groups.items():
         for name, s in group.items():
@@ -116,29 +137,42 @@ def check_ground(design: dict, land) -> None:
                 isles.setdefault(swollen[tuple(map(int, s))], {}).setdefault(place, name)
     for joined in isles.values():
         if len(joined) > 1:
-            no(f"{file} land()", f"{', '.join(joined)} 이 붙어 있습니다 ({', '.join(joined.values())}). 놀이터, 섬, 대기실은 서로 "
-                                 "끊긴 땅이어야 합니다. 사이에 못 걷는 바닥을 6타일 넘게 두세요")
-    for i, (x, y) in enumerate(design["backstage"]["labs"]):
-        if not all(land.land(x + a, y + b) for a in range(recipe.LAB[0]) for b in range(recipe.LAB[1])):
+            no(f"{file} land()", f"{', '.join(joined)} 이 붙어 있습니다 ({', '.join(joined.values())}). 서로 끊긴 땅이어야 합니다. "
+                                 "사이에 못 걷는 바닥을 지형 붓이면 6타일, 네모로 깔면 2타일 넘게 두세요")
+    for i, (x, y) in enumerate(design["backstage"].get("labs", [])):
+        if not all((x + a, y + b) in area for a in range(recipe.LAB[0]) for b in range(recipe.LAB[1])):
             no(f"backstage.labs[{i}]", f"건물 터 {recipe.LAB[0]}x{recipe.LAB[1]} 타일이 모두 땅이어야 합니다")
     ground, near = simulate.Map(land), {}
+    prey = [s for p in design["prey"] for s in p["spots"]]
     for i, z in enumerate(design["zones"]):
         for k, b in enumerate(z.get("births", [])):
-            near[f"zones[{i}].births[{k}]"] = sum(ground.dist(b, s) < 30 for s in design["plankton"]["spots"])
-    if near and not homeless and (min(near.values()) < 2 or max(near.values()) > 3 * min(near.values())):
-        few = [f"{n} {c}곳" for n, c in near.items() if c == min(near.values())]
-        no("plankton.spots", f"태어나는 곳마다 30타일 안의 첫 먹이 자리가 {min(near.values())}~{max(near.values())}곳으로 모자라거나 "
-                             f"너무 다릅니다. 가까이에 더 둘 곳: {', '.join(few[:6])}")
-    share = len(area) / (w * h)
-    if not LAND_SHARE[0] <= share <= LAND_SHARE[1]:
-        no(f"{file} land()", f"걷는 땅이 맵의 {share:.0%} 입니다. {LAND_SHARE[0]:.0%}~{LAND_SHARE[1]:.0%} 로 하세요. "
-                             "너무 많으면 벌판이고 너무 적으면 비좁습니다")
+            near[f"zones[{i}].births[{k}]"] = sum(ground.dist(b, s) < 30 for s in prey)
+    if near and not homeless:
+        if far := [n for n, c in near.items() if c < 1]:
+            no("prey[].spots", f"30타일 안에 작은 먹이가 없어 시작하자마자 굶는 자리: {', '.join(far[:6])}")
+        elif max(near.values()) > 3 * min(near.values()):
+            notes.append(f"태어나는 자리마다 가까운 작은 먹이 자리가 {min(near.values())}~{max(near.values())}곳으로 고르지 않습니다")
+    if len(area) > EMPTY * w * h:
+        no(f"{file} land()", f"걷는 땅이 맵의 {len(area) / (w * h):.0%} 라 텅 빈 벌판입니다. 벽이나 못 걷는 곳으로 길과 방을 나누세요")
     if len([f for f, n in floors.items() if n > .06 * len(area)]) < 3:
-        no(f"{file} floor()", f"바닥이 밋밋합니다: {floors}. 구역마다 바닥을 다르게 해 세 가지 넘게 쓰세요")
+        notes.append(f"바닥이 {len({f for _r, f in floors})}가지뿐이라 밋밋할 수 있습니다. 구역마다 바닥을 다르게 해 보세요")
     run, where = straight(land)
-    if run > STRAIGHT:
-        no(f"{file} land()", f"가장자리가 {run}타일이나 곧습니다 ({where}). 네모 칸처럼 보이니 wave 로 흔드세요")
+    if run > STRAIGHT and len(tiled) < w * h:
+        notes.append(f"지형 붓으로 칠한 가장자리가 {run}타일이나 곧습니다 ({where}). 자연스러운 땅이면 wave 로 흔드세요")
+    home = mark.get(tuple(map(int, design["zones"][0]["dens"][0])))
+    field = {c for c in area if mark.get(c, home) == home and not any(math.dist(c, s) < 22 for s in design["backstage"].get("labs", []) + [design["backstage"]["start"]])}
+    deep = {c: 0 for c in field if any((c[0] + i, c[1] + j) not in area for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))}
+    edge = list(deep)
+    for x, y in edge:
+        for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if c in field and c not in deep:
+                deep[c] = deep[(x, y)] + 1
+                edge.append(c)
+    if deep and max(deep.values()) > OPEN:
+        x, y = max(deep, key=deep.get)
+        notes.append(f"({x}, {y}) 둘레는 벽까지 {deep[(x, y)]}타일이라 휑할 수 있습니다. 못 걷는 곳을 섞어 보세요")
     bad.stop()
+    return notes
 
 
 def straight(land) -> tuple[int, str]:
@@ -154,68 +188,54 @@ def straight(land) -> tuple[int, str]:
     return best
 
 
-def check_play(design: dict, land, stats: dict, games: int = GAMES) -> list[str]:
-    """모의로 재는 것: 이길 수 있나, 질 수 있나, 한 가지만 해서는 안 되나, 길이, 기다림."""
-    ground, names, lines = simulate.Map(land), design["theme"]["names"], []
-    run = lambda plans, only=None, n=games: simulate.play(design, ground, stats, plans, n, only)
+def check_play(design: dict, land, stats: dict, games: int = GAMES) -> tuple[list[str], list[str]]:
+    """모의로 재는 것: 설계가 고른 어려움과 길이에 맞나, 어느 갈래로도 되나, 한 가지만 해서는 안 되나, 혼자 시작이 되나."""
+    ground, names, lines, notes = simulate.Map(land), recipe.names_of(design), [], []
+    team, bend, bad = design["party"], design.get("bend", {}), spec.Faults()
+    run = lambda plan, n=team, only=None, k=games: simulate.play(design, ground, stats, [plan] * n, k, only)
+    no = lambda where, why: bad.add("난이도와 시간", where, why)
 
     def note(label, r):
-        lines.append(f"{label}: 승 {r['win']:.0%}, 패 {r['lose']:.0%}, {r['minutes']:.0f}분, 먹이 공백 {r['gap']:.0f}초")
+        lines.append(f"{label}: 승 {r['win']:.0%}, 패 {r['lose']:.0%}, {r['minutes']:.0f}분, 단계 {' '.join(f'{s:.1f}' for s in r['steps'])}분, 먹이 공백 {r['gap']:.0f}초")
         return r
 
-    bad = spec.Faults()
-    no = lambda where, why: bad.add("난이도와 시간", where, why)
-    count = recipe.stage_count(design)
-    hints = [("cell.clone_food, cell.clones, plankton", "첫 진화까지", "값과 횟수를 {}고 먹이가 나오는 간격을 {}세요", ("내리", "줄이"), ("올리", "늘리")),
-             *((f"prices.evolve[{k}]", f"{k + 1}단계에서 {k + 2}단계까지", "값을 {}거나 그때 잡을 동물의 food 나 count 를 {}세요",
-                ("내리", "올리"), ("올리", "내리")) for k in range(count - 1))]
-    if design["lines"][0].get("fuse"):
-        hints.append(("prices.fuse, lines[].fuse.needs", "합칠 때까지", "값과 마릿수를 {}거나 잡을 동물의 food 를 {}세요", ("내리", "올리"), ("올리", "내리")))
-    hints.append(("boss.hp, boss.armor", "마지막 단계에서 주인을 잡을 때까지", "체력과 방어를 {}거나 우두머리의 damage 를 {}세요",
-                  ("내리", "올리"), ("올리", "내리")))
-
-    def pace(where, name, r):
-        """한 판 전체와 단계 하나하나의 시간. 한 곳에서 오래 막히고 다른 곳은 휙 지나가면 안 된다."""
-        lines[-1] += ", 단계마다 " + " ".join(f"{s:.1f}" for s in r["steps"]) + "분"
-        if not MINUTES[0] <= r["minutes"] <= MINUTES[1]:
-            no("prices.evolve, boss.hp", f"{name}: 한 판이 {r['minutes']:.0f}분입니다. {MINUTES[0]}~{MINUTES[1]}분이 되게 "
-                                         f"{'올리' if r['minutes'] < MINUTES[0] else '내리'}세요")
-        for step, (path, when, how, down, up) in zip(r["steps"], hints):
-            if step < STEP[0]:
-                no(path, f"{name}: {when} {step:.1f}분입니다. {STEP[0]}분은 넘게 " + how.format(*up))
-            elif step > min(STEP[1], LONGEST * r["minutes"]):
-                no(path, f"{name}: {when} {step:.1f}분이나 걸립니다 (한 판 {r['minutes']:.0f}분). {STEP[1]}분과 한 판의 {LONGEST:.0%} 아래로 "
-                         + how.format(*down))
-
+    low, high, floor = BANDS[design["difficulty"]]
+    knobs = {"boss": "bosses[].hp, bosses[].damage", "food": "goal.food, limit", "apex": "goal.apex, prices", "survive": "wild[].count, bosses[].wakes"}[design["goal"]["kind"]]
+    each = []
     for k, line in enumerate(design["lines"], 1):
         name = names[line["stages"][0]["id"]]
-        r = note(f"혼자, {name}", run(["상식대로"], [k]))
-        if r["win"] < SOLO_WIN:
-            no(f"lines[{k - 1}]", f"혼자 {name} 갈래로는 깨기 어렵습니다 (승률 {r['win']:.0%}, 안 끝남 {r['late']:.0%}). 이 갈래의 hp 와 "
-                                  "damage 를 올리세요. 모든 갈래가 그러면 boss.hp, boss.armor, prices.evolve 를 내리세요")
-        else:
-            pace(f"lines[{k - 1}]", name, r)
-        if r["gap"] > GAP:
-            no("wild[].count, wild[].every", f"{name}: 먹을 것 없이 {r['gap']:.0f}초를 보냅니다. 마릿수를 늘리거나 간격을 줄이세요")
-    for plan in ("새끼만 늘리기", "세포로 버티기", "업그레이드만"):
-        r = note(f"혼자, {plan}", run([plan]))
-        if r["win"] > LAZY_WIN:
-            no("boss.armor", f"'{plan}'만 해도 {r['win']:.0%} 이깁니다. 올려서 큰 동물만 상처를 내게 하세요")
-    r = note("혼자, 처음 하는 사람", run(["처음 하는 사람"], n=2 * games))
-    if not NEW_WIN[0] <= r["win"] <= NEW_WIN[1]:
-        no("wild[].count, boss.damage", f"처음 하는 사람이 혼자 {r['win']:.0%} 이깁니다. {NEW_WIN[0]:.0%}~{NEW_WIN[1]:.0%} 가 되도록 "
-           f"센 동물의 수와 보스 피해를 {'올리' if r['win'] > NEW_WIN[1] else '내리'}세요")
-    r = note("혼자, 막 하기", run(["막 하기"], n=games))
-    if r["win"] > RASH_WIN or r["lose"] == 0:
-        no("wild[].count, boss.damage", f"너무 쉽습니다. 조심하지 않아도 {r['win']:.0%} 이기고 {r['lose']:.0%} 집니다. "
-                                        "센 동물을 일찍, 더 많이 내보내거나 보스 피해를 올리세요")
-    for n in sorted({2, design["seats"]} & set(range(2, design["seats"] + 1))):
-        r = note(f"{n}명", run(["상식대로"] * n))
-        if r["win"] < SOLO_WIN or not MINUTES[0] <= r["minutes"] <= MINUTES[1]:
-            no(f"boss.percent[{n - 1}], wild[].count[{n - 1}]", f"{n}명이면 승률 {r['win']:.0%}, {r['minutes']:.0f}분입니다. "
-               f"승률 {SOLO_WIN:.0%} 넘게, {MINUTES[0]}~{MINUTES[1]}분이 되게 고치세요")
+        r = note(f"{team}명, 모두 {name}", run("상식대로", only=[k] * team))
+        each.append(r)
+        if r["win"] < floor:
+            no(f"lines[{k - 1}]", f"{team}명이 모두 {name} 갈래면 승률이 {r['win']:.0%} 입니다 ({design['difficulty']} 은 {floor:.0%} 넘게). 이 갈래의 hp 와 damage 를 올리세요")
+        if r["gap"] > GAP and "quiet" not in bend:
+            no("prey[].count, wild[].count", f"{name}: 먹을 것 없이 {r['gap']:.0f}초를 보냅니다. 마릿수를 늘리거나 간격을 줄이세요")
+        marks = [0, *r["steps"], r["minutes"]]
+        for s, (a, b) in enumerate(zip(marks, marks[1:])):
+            if b - a > STEP:
+                notes.append(f"{name}: {s}단계에서 다음까지 {b - a:.0f}분 걸립니다. 값이나 먹이를 고쳐 보세요")
+    win, minutes = sum(r["win"] for r in each) / len(each), sorted(r["minutes"] for r in each)[len(each) // 2]
+    if not low <= win <= high:
+        no(knobs, f"{team}명이 상식대로 하면 {win:.0%} 이깁니다. {design['difficulty']} 은 {low:.0%}~{high:.0%} 입니다. {'올' if win > high else '내'}려서 맞추거나 difficulty 를 바꾸세요")
+    if not design["minutes"][0] <= minutes <= design["minutes"][1]:
+        no("minutes, prices, " + knobs, f"한 판이 {minutes:.0f}분입니다. 바란 길이는 {design['minutes'][0]}~{design['minutes'][1]}분입니다")
+    if (stuck := sum(r["late"] for r in each) / len(each)) > .15:
+        notes.append(f"못 이긴 판 가운데 지지도 않고 한 시간을 넘기는 것이 {stuck:.0%} 입니다. 시간 제한(limit)을 두면 끝이 납니다")
+    for plan in ("새끼만 늘리기", "처음 모습으로 버티기", "업그레이드만"):
+        if plan == "새끼만 늘리기" and not recipe.steps(design) or plan == "업그레이드만" and not design.get("upgrades"):
+            continue
+        r = note(f"{team}명, {plan}", run(plan))
+        if r["win"] > max(.15, LAZY * win) and "lazy" not in bend:
+            no(knobs, f"'{plan}'만 해도 {r['win']:.0%} 이깁니다. 자라야만 되게 하세요. 일부러 그런 것이면 bend.lazy 에 까닭을 적으세요")
+    note(f"{team}명, 처음 하는 사람", run("처음 하는 사람"))
+    r = note(f"{team}명, 막 하기", run("막 하기"))
+    if r["lose"] == 0 and design["difficulty"] != "쉬움":
+        no("wild[].count, " + knobs, "막 해도 한 번도 안 집니다. 조심할 까닭이 있게 센 동물을 일찍 내보내세요")
+    solo = note("혼자", run("상식대로", 1))
+    if not solo["steps"] or solo["first"] > 15:
+        no("cell, prey", "혼자 하면 첫 진화도 못 합니다. 시작이 막힙니다")
     bad.stop()
-    return lines
+    return lines, notes
 
 
 def check_walk(cli, design: dict, land) -> None:
@@ -241,5 +261,12 @@ def check_walk(cli, design: dict, land) -> None:
                 no(name, f"{spot} 까지 길이 끊겼습니다. {design['terrain']} 의 길을 더 넓히세요")
             other = seen.setdefault(small[spot], place)
             if other != place:
-                no(name, f"{place}와 {other}가 걸어서 이어집니다. {design['terrain']} 에서 사이의 물을 6타일 넘게 벌리세요")
+                no(name, f"{place}{recipe.josa(place, '과')} {other}{recipe.josa(other, '이')} 걸어서 이어집니다. {design['terrain']} 에서 사이의 물을 6타일 넘게 벌리세요")
+    for i, (x, y) in enumerate(design["backstage"].get("labs", [])):      # 야생이 걸어 들어오면 안 된다
+        over = {seen[small[c]] for c in ((x + a, y + b) for a in range(recipe.LAB[0]) for b in range(recipe.LAB[1])) if c in small and small[c] in seen}
+        if over - {"대기실"}:
+            no(f"backstage.labs[{i}]", f"건물 터가 {', '.join(over - {'대기실'})}와 걸어서 이어집니다. {design['terrain']} 에서 사이를 더 벌리세요")
+    leaks = [(x, y) for (x, y) in small if terrain.is_rect(land, x, y) and not land.land(x, y) and not terrain.is_wall(land, x, y)]
+    if leaks:
+        no(f"{design['terrain']} rect()", f"막힌 칸인데 걸어 다닐 수 있습니다: {leaks[:4]}")
     bad.stop()

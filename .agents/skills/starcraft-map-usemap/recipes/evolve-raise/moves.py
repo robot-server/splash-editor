@@ -104,7 +104,7 @@ def triggers(design: dict, stats: dict) -> list[str]:
 def others(design: dict, stats: dict) -> list[tuple[str, dict]]:
     """진화 모습 말고 맵에 나오는 것: (설계의 칸이나 하는 일, 유닛 자료)."""
     out = [(path, form["unit"]) for path, form in recipe.roles(design) if not path.startswith("lines[")]
-    out += [("이 맵이 쓰는 유닛", u) for u in (recipe.SPLIT, "Lurker Egg", recipe.EYE, recipe.LARVA, *recipe.NAMED, *recipe.LAB_PLAN,
+    out += [("이 맵이 쓰는 유닛", u) for u in (recipe.SPLIT, "Lurker Egg", recipe.EYE, recipe.LARVA, *recipe.named(design), *recipe.LAB_PLAN,
                                         *(b for v in recipe.BUTTONS.values() for b in v))]
     found = []
     for path, unit in out:
@@ -123,6 +123,7 @@ def shared(stats: dict, a: dict, b: dict) -> tuple[bool, bool]:
 
 def check(design: dict, stats: dict) -> None:
     """eud_forms 의 값. 기준의 근거는 NOTES.md '선택 항목' 에 있다."""
+    import checks
     opt, bad = option(design), spec.Faults()
     if not opt:
         return
@@ -134,9 +135,9 @@ def check(design: dict, stats: dict) -> None:
     become = max((theme.get(k, "") for k in ("evolved_first", "evolved", "fused")), key=len)
     for where, text in (("description", theme.get("description", "") + "\n" + opt["description"]), ("how", opt["how"]),
                         *((f"forms[{i}].say", become + "\n" + r["say"]) for i, r in enumerate(opt["forms"]))):
-        if len(text) > recipe.TEXT_LIMIT:
-            no(where, f"함께 나오는 글과 더해 {len(text)}자입니다. {recipe.TEXT_LIMIT}자까지로 줄이세요")
-    early = {r["form"] for r in design["wild"] if r.get("from", "start") == "start" and r["zone"] in homes and min(r["count"])}
+        if len(text) > checks.TEXT_LIMIT:
+            no(where, f"함께 나오는 글과 더해 {len(text)}자입니다. {checks.TEXT_LIMIT}자까지로 줄이세요")
+    early = {r["form"] for r in design["wild"] if r.get("from", "start") == "start" and r["zone"] in homes}
     feel, units = {}, {}
     for k, row in known.items():
         try:
