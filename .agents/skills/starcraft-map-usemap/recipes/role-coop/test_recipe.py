@@ -472,6 +472,9 @@ class Bad(unittest.TestCase):
             d["text"]["goal"]["town"] = re.sub(r"\{(초록|빨강)\}", "{기본}", d["text"]["goal"]["town"])
         self.refuse(dull, "text.goal.town", "초록", "빨강")
 
+    def test_price_must_show(self):
+        self.refuse(lambda d: d["text"].update(inn_sign="{inn_town}"), "text.inn_sign", "{price}")
+
     def test_values(self):
         self.refuse(lambda d: d["camp"].update(kit="terran", warriors={"Terran Firebat": d["camp"]["warriors"]["Protoss Zealot"]}), "town.kit 와 camp.kit")
         self.refuse(lambda d: d["foes"]["dog"].update(unit="Terran Marine"), "Terran Marine")
@@ -582,6 +585,15 @@ class Maps(unittest.TestCase):
                 recipe.build(os.path.join(self.folder.name, "leak.scx"), d, STATS, measured=True)
         finally:
             del terrain.max
+
+    def test_revive_price_is_on_the_inn(self):
+        """값을 바꾸면 여관 이름의 숫자도 따라 바뀐다."""
+        for name, path in self.path.items():
+            d = load(name)
+            shown = scmap.Cli(path).run("unitdef", "get", path, str(STATS[d["inns"]["town"]["unit"]]["id"]))
+            self.assertIn(f"{d['heroes']['revive']['ore']}원", shown)
+            d["heroes"]["revive"]["ore"] = 777
+            self.assertIn("777원", recipe.inn_sign(d))
 
     def test_no_eud(self):
         for path in self.path.values():

@@ -129,6 +129,10 @@ def patch(cli, design, stats) -> None:
                 os.unlink(path)
 
 
+def inn_sign(design) -> str:
+    return rules.plain(design["text"]["inn_sign"], **rules.words_of(design))
+
+
 def set_units(cli, design, stats) -> None:
     text = design["text"]
 
@@ -146,8 +150,8 @@ def set_units(cli, design, stats) -> None:
     kit = D.TOWNS[design["town"]["kit"]]
     unit(kit["worker"], design["town"]["worker"], ore=50, seconds=12.6)
     unit(design["choose"]["unit"], text["chooser"])
-    for key in ("town", "camp"):
-        unit(design["inns"][key]["unit"], design["inns"][key]["name"])
+    unit(design["inns"]["town"]["unit"], inn_sign(design))      # 영웅이 돈을 내고 일어나는 곳이라 값이 이름에 보인다
+    unit(design["inns"]["camp"]["unit"], design["inns"]["camp"]["name"])
     unit(design["raids"]["rift"], text["rift"])
     unit(D.BEACON, text["beacon"])
     for z in design["zones"][:-1]:
@@ -179,6 +183,9 @@ def read_back(path, design, stats) -> list:
         have = short(228 * 16 + 2 * w), short(228 * 16 + 260 + 2 * w)
         if have != (amount, bonus):
             bad.append(f"무기 {w}: 피해가 설계 {(amount, bonus)}, 맵 {have}")
+    inn = scmap.Cli(path).run("unitdef", "get", path, str(stats[design["inns"]["town"]["unit"]]["id"]))
+    if inn_sign(design) not in inn:
+        bad.append(f"마을 여관의 이름에 부활 값이 없습니다: {inn_sign(design)}")
     return bad
 
 

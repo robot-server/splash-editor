@@ -251,7 +251,7 @@ ROW = {"zones": ({"id", "name", "at", "radius", "packs", "spawns", "cap", "every
 SPEC = ({"unit", "name", "hp", "armor"}, {"damage", "shields", "at"})
 TROOP = ({"name", "hp", "armor", "ore", "seconds"}, {"damage", "shields", "gas"})
 TEXT = {"title", "description", "forces", "board", "briefing", "goal", "intro", "picked", "full", "begin", "exile", "returned", "heir", "deposed",
-        "fallen", "back", "poor", "owed", "friend", "inn", "opened", "enter", "raid", "won", "lost", "chooser", "gate", "beacon", "lab", "rift"}
+        "fallen", "back", "poor", "owed", "friend", "inn", "opened", "enter", "raid", "won", "lost", "chooser", "gate", "beacon", "lab", "rift", "inn_sign"}
 HEROES = {"Jim Raynor (Marine)", "Gui Montag (Firebat)", "Fenix (Zealot)", "Fenix (Dragoon)", "Devouring One (Zergling)",
           "Hunter Killer (Hydralisk)", "Jim Raynor (Vulture)", "Alan Schezar (Goliath)"}
 CLOAKED = {"Protoss Dark Templar", "Protoss Dark Templar (Hero)", "Dark Templar (Hero)", "Zeratul (Dark Templar)", "Protoss Observer", "Protoss Arbiter", "Danimoth (Arbiter)"}
@@ -422,6 +422,8 @@ def check(design, stats) -> None:
         lack = [c for c in colors if "{%s}" % c not in design["text"]["goal"].get(k, "")]
         if lack and k in design["text"]["goal"]:
             bad.append(f"text.goal.{k}: {{{'}, {'.join(lack)}}} 색이 없습니다. 제목은 노랑, 이기는 조건은 초록, 지는 조건은 빨강으로 적으세요")
+    if "{price}" not in design["text"]["inn_sign"] or "{inn_town}" not in design["text"]["inn_sign"]:
+        bad.append("text.inn_sign: 마을 여관의 이름입니다. {inn_town} 과 영웅 부활 값 {price} 을 넣으세요. 돈이 드는 자리에서 값이 보여야 합니다")
     want = {"picked": ["town", "camp", *[c["id"] for c in h["classes"]]], "inn": ["town", "camp"], "opened": [z["id"] for z in design["zones"][:-1]],
             "enter": [z["id"] for z in design["zones"]], "forces": ["people", "foes"]}
     for key, ids in want.items():
