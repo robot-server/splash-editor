@@ -1,0 +1,41 @@
+{
+  "options": {
+    "items": {
+      "token": {"unit": "Aldaris (Templar)", "name": "보급 상자"},
+      "bag": [20, 32],
+      "max": 3,
+      "rest": 10,
+      "signs": {"use": "상자 쓰는 곳", "buy": "상자 사는 곳"},
+      "buy": {"pad": [15.3, 13.6], "price": 80},
+      "carrier": {
+        "unit": "Magellan (Science Vessel)", "name": "상자 든 베슬", "hp": 40000,
+        "rounds": [{"round": 2, "percent": 1}, {"round": 4, "percent": 2}, {"round": 6, "percent": 3}, {"round": 8, "percent": 6}, {"round": 10, "percent": 10},
+                   {"round": 12, "percent": 20}, {"round": 14, "percent": 30}, {"round": 16, "percent": 50}, {"round": 18, "percent": 80}, {"round": 20, "percent": 100}]
+      },
+      "kinds": [
+        {"id": "pull", "name": "적 모으기", "effect": "gather", "pad": [10.6, 32], "sign": "Terran Nuclear Silo", "at": 3,
+         "what": "내 구역의 적을 언덕 안쪽 길로 모읍니다. 스톰과 함께 쓰면 좋습니다.", "used": "<g>적 모으기!<d> 언덕 안쪽 길에 모였습니다."},
+        {"id": "thin", "name": "적 체력 1로", "effect": "weaken", "pad": [15.3, 32], "sign": "Protoss Shield Battery", "at": 4, "radius": 14,
+         "what": "언덕 안쪽과 아래쪽 길에 있는 적의 체력을 1로 만듭니다. 보스에게는 안 듣습니다.", "used": "<g>적 체력 1!<d> 안쪽과 아래쪽 적을 <y>지금 잡으세요!"},
+        {"id": "wipe", "name": "적 없애기", "effect": "clear", "pad": [24.7, 32], "sign": "Terran Missile Turret", "at": 0, "radius": 24, "count": 30,
+         "what": "상점 쪽 길의 적을 종류마다 30마리까지 없앱니다. 킬은 안 오르고 보스는 못 없앱니다.", "used": "<g>적 없애기!<d> 상점 쪽 길을 비웠습니다."},
+        {"id": "storm", "name": "스톰 쓰기", "effect": "storm", "pad": [29.4, 32], "sign": "Protoss Photon Cannon", "damage": 9000,
+         "caster": {"unit": "Tassadar (Templar)", "name": "태사다르", "count": 5, "seconds": 30},
+         "what": "언덕에 태사다르 5기가 30초 동안 나옵니다. 스톰을 직접 쓰세요.", "used": "언덕에 <w>태사다르<d>가 <g>나왔습니다.<d> <w>30초<d> 안에 <y>스톰<d>을 쓰세요!"}
+      ],
+      "text": {
+        "start": "<y>{token}<d>은(는) 급할 때 쓰세요. 상점 아래 <y>비콘<d>에 올리면 바로 씁니다.",
+        "goal": "<y>{token}<d>은(는) 상자 든 적을 잡거나 사서 얻습니다. 비콘마다 하는 일이 다릅니다.",
+        "line": "- <w>{name}<d>: {what}",
+        "box": "<y>{carrier}<d>이(가) 나왔습니다. 잡으면 <w>{token}<d>을(를) 받습니다.",
+        "got": "<g>획득<d> <w>{token}<d> 급할 때 쓰세요.",
+        "bought": "<g>구매<d> <w>{token}",
+        "full": "<w>{token}<d>은(는) <r>{max}개까지만<d> 들 수 있습니다.",
+        "rest": "<r>아직 못 씁니다.<d> 하나 쓰면 <w>{seconds}초<d>를 기다려야 합니다.",
+        "short": "<w>{name}<d>에는 {token} <w>{need}개<d>가 필요합니다. <r>모자랍니다.",
+        "empty": "<r>그 자리에 적이 없습니다.<d> {token}은(는) 그대로 있습니다.",
+        "over": "<y>{caster}<d>이(가) 돌아갔습니다."
+      }
+    }
+  }
+}

@@ -314,12 +314,12 @@
       "explosive": "폭발형(대형에 강함)",
       "air_yes": "지상+공중",
       "air_no": "지상만",
-      "wave": "{name}({size})"
+      "wave": "<w>{name}<d>({size})"
     },
     "start": [
-      "<y>[runner]을(를) 비콘에 올리면 유닛을 삽니다. 산 유닛은 내 언덕에 나옵니다.",
-      "<w>처음 산 유닛에 맞는 강화 건물 하나만 남습니다. 잘 고르세요.",
-      "<r>적이 {limit}마리 쌓이면 집니다."
+      "<y>[runner]<d>을(를) <y>비콘<d>에 올리면 유닛을 삽니다. 산 유닛은 내 언덕에 나옵니다.",
+      "처음 산 유닛에 맞는 <y>강화 건물<d> 하나만 남습니다. 잘 고르세요.",
+      "적이 <w>{limit}마리<d> 쌓이면 <r>집니다."
     ],
     "briefing": [
       "적이 내 언덕 둘레를 계속 돕니다. 못 잡은 적은 그대로 쌓입니다.",
@@ -328,32 +328,34 @@
       "라운드마다 지상과 공중이 같이 나옵니다. 공중을 쏘는 유닛도 꼭 두세요."
     ],
     "goal": [
-      "내 언덕 둘레에 적이 {limit}마리 쌓이면 집니다.",
-      "{rounds}라운드까지 버티고 남은 적을 다 잡으면 이깁니다.",
-      "킬 수로 받은 교환권은 영웅이나 미네랄로 바꿉니다. {luck}% 확률로 덤이 붙습니다.",
-      "길이 두 번 지나가는 언덕 다리 쪽이 좋은 자리입니다."
+      "<y>사막 언덕 디펜스",
+      "<g>승리:<d> <w>{rounds}라운드<d>까지 버티고 남은 적을 다 잡기",
+      "<r>패배:<d> 내 언덕 둘레에 적이 <w>{limit}마리<d> 쌓일 때",
+      "킬 수로 받은 <y>교환권<d>은 영웅이나 미네랄로 바꿉니다. <w>{luck}%<d> 확률로 덤이 붙습니다.",
+      "길이 두 번 지나가는 <y>언덕 다리 쪽<d>이 좋은 자리입니다."
     ],
-    "shop_line": "{name} {price}원 / {kind} / 사거리 {range} / {air}",
-    "round": "<y>{n}라운드<w> {wave}",
-    "round_boss": "<y>{n}라운드<w> {wave}\\r\\n<r>{boss}<w> 등장! 잡으면 {ore}원",
-    "last": "<r>마지막 라운드입니다. 시간 안에 남은 적을 다 잡으면 이깁니다.",
-    "boss_down": "<g>{boss}을(를) 잡았습니다! +{ore}원",
-    "warn": "<r>적이 {n}마리 쌓였습니다. {limit}마리면 집니다!",
-    "poor": "<r>미네랄이 부족합니다 ({price} 필요)",
-    "bought": "<g>{name} 구매",
-    "closed": "<r>{name}은(는) 이제 안 팝니다.",
-    "early": "<y>{name}은(는) {n}라운드까지만 팝니다.",
-    "raised": "<y>{name} 값이 {price}원으로 올랐습니다.",
-    "line": "<y>{building}만 남았습니다. 여기서 공격력을 올리세요.",
-    "ticket": "<g>{kills}킬! {ticket}을(를) 받았습니다.",
-    "ticket_bought": "<g>{ticket}을(를) 샀습니다.",
-    "ticket_short": "<r>{ticket} {count}장이 있어야 합니다.",
-    "hero": "<g>{name} {count}기가 나왔습니다.",
-    "cash": "<g>{ore}원으로 바꿨습니다.",
-    "lucky_hero": "<y>덤! {name} {count}기 더!",
-    "lucky_cash": "<y>덤! {ore}원 더!",
-    "lost_stack": "<r>적이 {limit}마리 쌓여서 졌습니다.",
-    "lost_end": "<r>시간 안에 적을 다 못 잡아서 졌습니다.",
-    "won": "<y>끝까지 막았습니다. 승리!"
+    "shop_line": "<w>{name} {price}원<d> / {kind} / 사거리 <w>{range}<d> / {air}",
+    "round": "<y>{n}라운드<d> {wave}",
+    "round_boss": "<y>{n}라운드<d> {wave}\\r\\n<r>{boss}<d> 등장! 잡으면 <w>{ore}원",
+    "last": "<r>마지막 라운드<d>입니다. 시간 안에 남은 적을 <y>다 잡으면<d> 이깁니다.",
+    "boss_down": "<w>{boss}<d>을(를) 잡았습니다! <g>+{ore}원",
+    "warn": "적이 <r>{n}마리<d> 쌓였습니다. <w>{limit}마리<d>면 집니다!",
+    "poor": "<r>미네랄이 부족합니다<d> (<w>{price}<d> 필요)",
+    "bought": "<g>구매<d> <w>{name}",
+    "closed": "<w>{name}<d>은(는) 이제 <r>안 팝니다.",
+    "early": "<w>{name}<d>은(는) <y>{n}라운드까지만<d> 팝니다.",
+    "raised": "<w>{name}<d> 값이 <y>{price}원<d>으로 올랐습니다.",
+    "line": "<w>{building}<d>만 남았습니다. 여기서 <y>공격력<d>을 올리세요.",
+    "ticket": "<y>{kills}킬!<d> <w>{ticket}<d>을(를) <g>받았습니다.",
+    "ticket_bought": "<g>구매<d> <w>{ticket}",
+    "ticket_short": "<w>{ticket} {count}장<d>이 있어야 합니다. <r>모자랍니다.",
+    "hero": "<w>{name} {count}기<d>가 <g>나왔습니다.",
+    "cash": "<g>+{ore}원<d>으로 바꿨습니다.",
+    "lucky_hero": "<y>덤!<d> <w>{name} {count}기<d> 더!",
+    "lucky_cash": "<y>덤!<d> <g>+{ore}원<d> 더!",
+    "lost_stack": "<r>졌습니다.<d> 적이 <w>{limit}마리<d> 쌓였습니다.",
+    "lost_end": "<r>졌습니다.<d> 시간 안에 적을 다 못 잡았습니다.",
+    "wait": "<g>다 비웠습니다!<d> 남은 사람이 끝날 때까지 <y>기다리세요.",
+    "won": "<g>승리!<d> 끝까지 막았습니다."
   }
 }

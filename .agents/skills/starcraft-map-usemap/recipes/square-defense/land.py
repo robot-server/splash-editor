@@ -15,6 +15,7 @@ import os
 import random
 import shutil
 
+import items
 from design import CliError, scmap
 
 
@@ -60,7 +61,7 @@ def places(des):
                 out[f"S{c}-show{i}"] = boxed(xy, (x - 1.5, y - 3, x + 1.5, y + 1))
         for key in ("home", "desk", "wait_small", "wait_big"):
             out[f"S{c}-{key}"] = boxed(xy, around(*s[key]))
-    return out
+    return out | items.places(des)
 
 
 def yard(des, p):

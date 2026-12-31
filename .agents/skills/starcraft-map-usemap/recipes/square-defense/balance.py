@@ -21,7 +21,8 @@ import statistics
 import sys
 
 import land
-from design import FACTOR, FPS, START_LEVEL, CliError, add_options, load, refuse
+import items
+from design import BOX, FACTOR, FPS, START_LEVEL, CliError, add_options, load, refuse
 
 SKILL = (.6, .85)                 # 화력에서 실제로 쓰는 몫
 WASTE = (.3, 1)                   # 찍어 둔 보스가 사거리를 벗어난 동안 노는 몫. 잘하는 사람은 풀어 주고, 찍고 잊는 사람은 계속 논다
@@ -31,6 +32,8 @@ GOOD, PLAIN, BLIND, LINE = .60, (.03, .75), .15, .25
 ONE, ONESIDED = ("물량만 봄", "보스만 봄"), 48      # 한쪽만 보는 사람. 12판으로는 한두 판에 판정이 뒤집혀 더 많이 돌린다
 HEAVY, SLACK = .6, (1 / 3, .1)     # 노는 몫은 게임에서 재지 못한 값이다. 두 배로 잡아도 가장 나은 계열은 셋에 한 판, 어느 계열이든 열에 한 판은 깨야 한다
 SPARE = .7                        # --suggest 가 기한 있는 보스에 두는 여유. 겨우 잡히는 체력에 곱한다
+HELP, WAIT, DIRE, STOCK = .05, .5, .75, .5              # 물건을 때맞춰 쓰면 깨는 비율이 적어도 이만큼 는다. 잘하는 사람은 한도의 절반이 쌓일 때까지 아끼고, 4분의 3이 쌓이면 산다
+USEFUL, PROBE = .05, (45, 12)      # 물건 하나를 쓰면 12초 뒤 쌓인 수가 적어도 한도의 이만큼 줄어야 한다. 라운드 45초째에 써 본다
 MISS = .25                        # 기한 있는 보스 하나를 잘하는 사람이 놓치는 비율. 이보다 많으면 거절한다
 
 
@@ -71,9 +74,11 @@ class Table:
 class Player:
     """buy: 'plan' 다음 적을 보고 고름 · 'any' 아무거나 · 역할 이름 하나만.
     line: 강화 계열을 정해 둠('?' 는 아무 계열).  good: 좋은 자리에 세움.  upgrade: 강화함 · 안 함 · 'only' 유닛은 넷만 사고 강화만.
-    기한 있는 보스에만 쓰는 것. eye: 살 것을 고를 때 (물량, 보스)를 보는 무게.  aim: 보스를 찍어 때리는 유닛의 몫. None 은 모자란 만큼만.  idle: 찍은 유닛이 노는 몫."""
+    기한 있는 보스에만 쓰는 것. eye: 살 것을 고를 때 (물량, 보스)를 보는 무게.  aim: 보스를 찍어 때리는 유닛의 몫. None 은 모자란 만큼만.  idle: 찍은 유닛이 노는 몫.
+    boxes: 물건 상자. None 안 씀 · 'wise' 급할 때 쓰고 모자라면 삼 · 'now' 받는 대로 씀 · 'only' 유닛은 넷만 사고 상자만 삼."""
 
-    def __init__(self, tab, rng, buy="plan", line=None, good=True, upgrade=True, trade=None, eye=(1, .4), aim=.5, idle=None):
+    def __init__(self, tab, rng, buy="plan", line=None, good=True, upgrade=True, trade=None, eye=(1, .4), aim=.5, idle=None, boxes=None):
+        self.boxes = boxes
         self.eye, self.aim, self.due = eye, aim, tab.des.due()
         self.idle = WASTE[aim is not None] if idle is None else idle
         self.t, self.des, self.rng = tab, tab.des, rng
@@ -157,6 +162,8 @@ class Player:
             self.ore += gold; self.purse.update(tickets); self.done += 1
         self.spend_tickets(n)
         for _ in range(60):
+            if self.boxes == "only" and sum(self.units.values()) >= 4:
+                return
             if self.buy == "plan" and self.upgrade != "only":
                 gain, cost, what = self.best(n, self.strain(n, self.units))
             elif self.upgrade == "only" and sum(self.units.values()) >= 4:
@@ -190,6 +197,7 @@ class Game:
         self.live, self.hurt, self.peaks, self.end = collections.Counter(), collections.Counter(), [], None
         self.due, self.slain = tab.des.due(), {}                 # 기한 있는 보스, 라운드 → (잡은 초, 그때까지 가장 많이 쌓인 수)
         self.air = {f: bool(tab.des.stats[d["unit"]]["flyer"]) for f, d in tab.des.foes.items()}
+        self.kit = Kit(self) if tab.des.items else None
         self.me.shop(0)
 
     def copy(self):
@@ -198,6 +206,9 @@ class Game:
         new.live, new.hurt, new.peaks, new.slain = self.live.copy(), self.hurt.copy(), self.peaks[:], dict(self.slain)
         for k in ("units", "purse", "used"):
             setattr(new.me, k, getattr(self.me, k).copy())
+        if self.kit:
+            new.kit = copy.copy(self.kit)
+            new.kit.g, new.kit.weak, new.kit.used = new, self.kit.weak.copy(), self.kit.used.copy()
         new.me.rng = random.Random(self.me.rng.random())
         return new
 
@@ -211,15 +222,23 @@ class Game:
         bounty = {x["boss"]: x["boss_ore"] for x in des.rounds[:n] if "boss" in x}
         if "boss" in r:
             live[r["boss"]] += 1
+        if self.kit:
+            self.kit.open(n)
         mark, long = self.due.get(n), int(r["seconds"] + (rules["final_seconds"] if n == last else 0))
         for t in range(long):
             if t < r["spawn_seconds"]:
                 for f, c in rate.items():
                     live[f] += c
             if t % 12 == 0:
+                if self.kit:
+                    self.kit.buy()                             # 급하면 유닛보다 상자를 먼저 산다
                 me.shop(n)
             both = sum(live.values())
             fly = sum(c for f, c in live.items() if air[f])
+            if self.kit:
+                self.kit.turn(n, t, long, mark)
+                both = sum(live.values())
+                fly = sum(c for f, c in live.items() if air[f])
             aim = self.focus(mark, long - t, both) if mark in live else 0
             for role, count in me.units.items():
                 can = [a for a in (False, True) if des.gun(role, a)]
@@ -233,14 +252,19 @@ class Game:
                     hit = aim * (reach + (1 - reach) * me.idle)
                 busy = 1 - math.exp(-tab.cover(role, can[0], count, me.good) * pool)
                 splash = 1 + min(3, pool / loop * 2 * des.gun(role, can[0])["splash"])
+                if self.kit and self.kit.heap[1] > 0:           # 막 모인 적은 한 발에 여럿이 맞는다
+                    splash += (1 + 3 * (des.gun(role, can[0])["splash"] > 0) - splash) * min(1, self.kit.heap[0] / pool)
                 for f, have in live.items():
                     if have > 0 and air[f] in can:
-                        hurt[f] += count * (1 - hit) * busy * self.skill * splash * have / pool * tab.kps(role, f, me.lv(role))
+                        shots = count * (1 - hit) * busy * self.skill * splash * have / pool
+                        hurt[f] += shots * tab.kps(role, f, me.lv(role)) if not self.kit else self.kit.hits(role, f, shots, me.lv(role))
             for f, k in list(hurt.items()):
                 have = live[f]
                 whole = have if have <= k or (have < 1 and k >= .5 and t >= r["spawn_seconds"]) else int(k)
                 live[f] -= whole
                 me.kills += whole
+                if f == BOX and me.boxes:
+                    self.kit.have += round(whole)
                 hurt[f] = max(0, k - whole)
                 if live[f] <= .01:
                     del live[f], hurt[f]
@@ -269,6 +293,122 @@ class Game:
         return min(1, max(.3 * (stack < .6 * tab.des.rules["warn_at"][0]), (1 - self.hurt[boss]) / max(1e-9, fast * left)))
 
 
+class Kit:
+    """선택 항목 '물건' 을 한 판에 얹는다. 적이 길에 고르게 퍼져 있다고 보고, 효과가 닿는 길의 비율만큼 듣는다."""
+
+    def __init__(self, game):
+        self.g, self.o, self.have, self.rest = game, game.tab.des.items, 0, 0
+        self.weak, self.casts, self.gap, self.heap, self.heavy = collections.Counter(), 0, 0, (0, 0), 1
+        self.used, des = collections.Counter(), game.tab.des
+        self.force, self.trace = None, []                 # probe 가 정해진 때에 정해진 물건을 써 볼 때만 쓴다
+        self.plain = {f for f, d in des.foes.items() if d["unit"] in items.common_foes(des)}
+        self.share = {}
+        for k in self.o["kinds"]:
+            if "at" in k:
+                l, t, r, b = (v * 32 for v in items.area(des, k))
+                self.share[k["id"]] = 1 if k["effect"] == "gather" else sum(l <= x <= r and t <= y <= b for x, y in game.tab.pts) / len(game.tab.pts)
+
+    def open(self, n):
+        for row in self.o.get("carrier", {}).get("rounds", []):
+            if row["round"] == n:
+                self.g.live[BOX] += 1
+                self.heavy = row["percent"] / 100
+
+    def hits(self, role, f, shots, level):
+        """이번 초에 잡는 수. 체력이 1 이 된 몫은 한 발에 하나씩 잡힌다."""
+        tab, have = self.g.tab, self.g.live[f]
+        full = tab.kps(role, f, level) / (self.heavy if f == BOX else 1)
+        w = min(self.weak[f], have)
+        if w <= 0 or not full:
+            return shots * full
+        gun = tab.des.gun(role, self.g.air[f])
+        easy = min(w, shots * w / have * FPS / gun["cooldown"])
+        self.weak[f] = w - easy
+        return easy + shots * (1 - w / have) * full
+
+    def worth(self, k):
+        """지금 쓰면 앞으로 8초 동안 더 줄어들 마릿수의 어림."""
+        g, des = self.g, self.g.tab.des
+        live, q, total = g.live, self.share.get(k["id"], 1), sum(g.live.values())
+        crowd = {f: c for f, c in live.items() if f in self.plain}
+        if k["effect"] == "clear":                      # 킬이 안 올라 돈과 교환권을 놓친다. 정말 급할 때만 제값이다
+            return sum(min(k["count"], q * c) for c in crowd.values()) * (1 if total >= DIRE * des.rules["stack_limit"] else .3)
+        if k["effect"] == "storm":
+            return self.storms(k) * self.catch() * sum(c * min(1, k["damage"] / des.foes[f]["hp"]) for f, c in crowd.items()) / max(1, total)
+        gain = 0
+        if k["effect"] == "gather" and self.casts > 0:       # 부른 유닛의 스톰이 남았을 때 모으면 한 번에 여럿이 든다
+            more = max(0, min(40, total) * .3 - self.catch())
+            gain = min(3, self.casts) * more * sum(c * min(1, self.damage / des.foes[f]["hp"]) for f, c in crowd.items()) / max(1, total)
+        for f, c in crowd.items():
+            for r, n in g.me.units.items():
+                gun = des.gun(r, g.air[f])
+                if gun:
+                    full = g.tab.kps(r, f, g.me.lv(r))
+                    more = FPS / gun["cooldown"] - full if k["effect"] == "weaken" else full * 3 * (gun["splash"] > 0) * .6
+                    gain += n * g.skill * c / total * more * (8 * q if k["effect"] == "weaken" else 5)
+        return min(gain, sum(crowd.values()) * q if k["effect"] == "weaken" else 40)
+
+    def storms(self, k):
+        return k["caster"]["count"] * (items.FULL // items.STORM_ENERGY)
+
+    def catch(self):
+        """스톰 하나에 드는 마릿수. 길 네 칸 몫이고, 빽빽한 곳을 골라 1.5배로 본다. 막 모아 둔 적이면 그 셋에 하나."""
+        spread = sum(self.g.live.values()) / len(self.g.tab.pts) * 128 * 1.5
+        return max(spread, self.heap[0] * .3 if self.heap[1] > 0 else 0)
+
+    def buy(self):
+        me, o, short = self.g.me, self.o, sum(self.g.live.values()) >= STOCK * self.g.tab.des.rules["stack_limit"]
+        if self.force is None and "buy" in o and self.have < o["max"] and me.ore >= o["buy"]["price"]:
+            if me.boxes == "only" and sum(me.units.values()) >= 4 or me.boxes == "wise" and short and not self.have:
+                me.ore -= o["buy"]["price"]; self.have += 1; self.used["삼"] += 1
+
+    def turn(self, n, t, long, mark):
+        """1초. 쓸지 정하고 효과를 낸다."""
+        g, me, o = self.g, self.g.me, self.o
+        live, limit = g.live, g.tab.des.rules["stack_limit"]
+        self.rest -= 1
+        self.heap = (self.heap[0], self.heap[1] - 1)
+        total = sum(live.values())
+        if self.force is not None:
+            self.trace.append(total)
+            for k in self.force if t == PROBE[0] else ():
+                self.have = 9
+                self.spend(k)
+            return self.cast(total)
+        hot = total >= WAIT * limit or mark in live and long - t < 35 or n == len(g.tab.des.rounds) and t > g.tab.des.round(n)["spawn_seconds"] and total > 1
+        if me.boxes and self.rest <= 0 and self.have and total > 10 and (hot or me.boxes == "now"):
+            ways = [k for k in o["kinds"] if k.get("need", 1) <= self.have]
+            if ways:
+                self.spend(max(ways, key=self.worth) if me.boxes != "now" else me.rng.choice(ways))
+        self.cast(total)
+
+    def cast(self, total):
+        g, live = self.g, self.g.live
+        if self.casts > 0 and total > 5:
+            self.gap -= 1
+            if self.gap <= 0:                          # 스톰 하나에 2초쯤 든다
+                self.casts, self.gap, caught = self.casts - 1, 2, self.catch()
+                for f, c in live.items():
+                    g.hurt[f] += min(c, caught * c / total * min(1, self.damage / (g.tab.des.foes[f]["hp"] * (self.heavy if f == BOX else 1))))
+
+    def spend(self, k):
+        live, q = self.g.live, self.share.get(k["id"], 1)
+        self.have -= k.get("need", 1); self.rest = self.o["rest"]; self.used[k["id"]] += 1
+        if k["effect"] == "storm":
+            self.casts, self.damage = self.storms(k), k["damage"]
+        elif k["effect"] == "gather":
+            self.heap = min(40, sum(live.values())), 5
+        for f in [f for f in live if f in self.plain]:
+            if k["effect"] == "clear":
+                gone = min(k["count"], q * live[f])
+                live[f] -= gone; self.weak[f] = min(self.weak[f], live[f])
+                if live[f] <= .01:
+                    del live[f]
+                    self.g.hurt.pop(f, None)
+            elif k["effect"] == "weaken":
+                self.weak[f] += q * (live[f] - min(live[f], self.weak[f]))
+
+
 def play(tab, seed, **style):
     """한 판을 끝까지. (깬 라운드 수, 라운드마다 가장 많이 쌓인 수, 까닭, 산 것)"""
     g, last = Game(tab, seed, **style), len(tab.des.rounds)
@@ -276,7 +416,7 @@ def play(tab, seed, **style):
         g.run(n)
         if g.end:
             break
-    return n - (g.end != "승리"), g.peaks, g.end, g.me.used, g.slain
+    return n - (g.end != "승리"), g.peaks, g.end, g.me.used, g.slain, g.kit.used if g.kit else {}
 
 
 def suggest(des, low=.3, high=.6, say=print):
@@ -347,6 +487,12 @@ def styles(des):
             out[f"물량만 봄 ({b})"] = dict(line=b, eye=(1, 0), aim=0)
             out[f"보스만 봄 ({b})"] = dict(line=b, eye=(0, 1), aim=1)
             out[f"찍은 유닛이 오래 놂 ({b})"] = dict(line=b, aim=None, idle=HEAVY)
+    if des.items:                                            # 물건을 켰을 때만. 같은 씨앗으로 안 쓴 사람과 견준다
+        aim = {"aim": None} if des.due() else {}
+        for how, boxes in (("안 씀", None), ("때맞춰 씀", "wise"), ("받는 대로 씀", "now")):
+            for b in des.buildings():
+                out[f"물건 {how} ({b})"] = dict(line=b, boxes=boxes, **aim)
+        out |= {"물건만 삼": dict(buy="any", boxes="only", trade="ore"), "대충 하며 물건 씀": dict(buy="any", line="?", boxes="now")}
     return out
 
 
@@ -354,7 +500,7 @@ def measure(des, runs=12):
     """방식마다 여러 판을 돌린 (깬 비율, 결과들)."""
     tab, last, out = Table(des), len(des.rounds), {}
     for name, style in styles(des).items():
-        games = max(runs, ONESIDED) if name.startswith((*ONE, "찍은")) else runs
+        games = max(runs, ONESIDED) if name.startswith((*ONE, "찍은", "물건 ")) else runs
         rows = [play(tab, 1000 + s, **style) for s in range(games)]
         out[name] = (sum(r[0] == last for r in rows) / games, rows)
     return tab, out
@@ -384,6 +530,8 @@ def judge(des, tab, got) -> list[str]:
         if k.startswith(ONE) and v > BLIND:
             bad.append(f"options.boss_deadline: '{k}' 이어도 {v:.0%} 깹니다 ({BLIND:.0%} 이하여야 함). "
                        + ("보스의 hp 를 올리거나 seconds 를 줄이세요" if k[0] == "물" else "보스의 hp 를 올리거나 보스 라운드의 물량을 늘리세요"))
+    if des.items:
+        bad += judge_items(des, tab, got)
     slow = {k: v[0] for k, v in got.items() if k.startswith("찍은 유닛이 오래 놂")}
     if slow and (max(slow.values()) < SLACK[0] or min(slow.values()) < SLACK[1]):
         bad.append(f"options.boss_deadline: 보스를 찍은 유닛이 {HEAVY:.0%} 놀면 잘하는 사람도 계열마다 {' / '.join(f'{v:.0%}' for v in slow.values())} 만 깹니다"
@@ -402,6 +550,53 @@ def judge(des, tab, got) -> list[str]:
                 bad.append(f"{role}: 가장 좋은 자리에서도 길의 4%가 안 닿습니다. 길을 언덕에 붙이거나 사거리가 긴 유닛을 쓰세요")
                 break
     return bad
+
+
+def helped(got):
+    """물건을 (안 쓴, 때맞춰 쓴, 받는 대로 쓴) 사람이 깬 비율. 계열을 고루 본다."""
+    return [statistics.mean(v[0] for k, v in got.items() if k.startswith(f"물건 {how}")) for how in ("안 씀", "때맞춰", "받는")]
+
+
+def judge_items(des, tab, got):
+    """안 써도 깰 수 있는지와 물건만 사서는 못 이기는지는 뼈대의 기준이 함께 본다. 여기서는 쓰면 나아지는지와 물건마다 쓸모를 본다."""
+    bad, here = [], "options.items"
+    none, wise, _ = helped(got)
+    if wise < min(none + HELP, .97):
+        bad.append(f"{here}: 때맞춰 써도 {none:.0%} 에서 {wise:.0%} 가 될 뿐입니다 ({HELP:.0%}p 이상 나아져야 함). carrier.rounds 를 늘리거나 kinds 의 radius·count·damage 를 올리세요")
+    if got["대충 하며 물건 씀"][0] > PLAIN[1]:
+        bad.append(f"{here}: 대충 하는 사람도 물건을 쓰면 {got['대충 하며 물건 씀'][0]:.0%} 깹니다 ({PLAIN[1]:.0%} 이하여야 함). 상자를 줄이거나 rest 를 늘리세요")
+    limit, less = des.rules["stack_limit"], probe(des, tab)
+    for k in des.items["kinds"]:
+        if less and less.get(k["id"], 0) < USEFUL * limit:
+            bad.append(f"{here}.kinds.{k['id']}: 써도 {PROBE[1]}초 뒤 쌓인 수가 {less.get(k['id'], 0):.0f}마리밖에 안 줄어듭니다 (한도의 {USEFUL:.0%} 인 {USEFUL * limit:.0f}마리 이상이어야 함). "
+                       + {"gather": "모으기는 스톰과 함께 두거나 탱크·러커처럼 넓게 쏘는 유닛이 많을 때 힘이 납니다", "weaken": "radius 를 늘리거나 at 을 언덕에 가까운 곳으로 옮기세요",
+                          "clear": "count 나 radius 를 늘리세요", "storm": "damage 나 caster.count 를 올리세요"}[k["effect"]])
+    return bad
+
+
+def probe(des, tab):
+    """물건마다, 써 본 판과 안 쓴 판이 PROBE 초 뒤 몇 마리 차이 나는지. 모으기는 스톰이 있으면 스톰을 부른 채로 견준다."""
+    by, out = {k["effect"]: k for k in des.items["kinds"]}, collections.defaultdict(list)
+    limit, (when, after) = des.rules["stack_limit"], PROBE
+    for b in des.buildings():
+        for s in range(3):
+            g = Game(tab, 1000 + s, line=b, **({"aim": None} if des.due() else {}))
+            for n in range(1, len(des.rounds)):
+                if n % 2 and n > 2 and des.round(n)["seconds"] > when + after:
+                    def left(*ks):
+                        new = g.copy()
+                        new.kit.force, new.kit.trace = ks, []
+                        new.run(n)
+                        return new.kit.trace[when + after] if len(new.kit.trace) > when + after else limit, new.kit.trace[min(when, len(new.kit.trace) - 1)]
+                    none, stack = left()
+                    if .25 * limit < stack < limit and none < limit:
+                        for k in des.items["kinds"]:
+                            both = [by["storm"]] if k["effect"] == "gather" and "storm" in by else []
+                            out[k["id"]].append((left(*both)[0] if both else none) - left(*both, k)[0])
+                g.run(n)
+                if g.end:
+                    break
+    return {k: statistics.mean(v) for k, v in out.items()}
 
 
 def fights(des, got):
@@ -431,6 +626,12 @@ def report(des, tab, got, out=sys.stdout):
                 f"(기한 {des.round(n)['seconds']}초), 그때까지 쌓인 수 가운데값 {statistics.median(p for _, p in slain):.0f}, 최대 {max(p for _, p in slain)}"
                 f" (한도 {des.rules['stack_limit']})", end="")
     say() if des.due() else None
+    if des.items:
+        none, wise, now = helped(got)
+        uses = sum((collections.Counter(r[5]) for k, v in got.items() if k.startswith("물건 때맞춰") for r in v[1]), collections.Counter())
+        games = sum(len(v[1]) for k, v in got.items() if k.startswith("물건 때맞춰"))
+        say(f"\n물건: 안 쓰면 {none:.0%}, 때맞춰 쓰면 {wise:.0%}, 받는 대로 쓰면 {now:.0%}. 한 판에 쓴 수 " + ", ".join(f"{k} {v / games:.1f}" for k, v in uses.items()))
+        say("하나 썼을 때 12초 뒤 줄어든 마릿수: " + ", ".join(f"{k} {v:.0f}" for k, v in probe(des, tab).items()))
     best = max((k for k in got if k.startswith("계열 ")), key=lambda k: got[k][0])
     rng, a, b = random.Random(3), got[best][1], got["계열만 맞춰 대충 함"][1]
     say("\n앉은 사람 수마다 (잘하는 사람과 대충 하는 사람이 반반일 때, 2000번 뽑기)")

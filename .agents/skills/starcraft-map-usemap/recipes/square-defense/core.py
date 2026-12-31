@@ -4,11 +4,17 @@
 """
 from __future__ import annotations
 
-from design import CliError, Design, PASS, SPARE, TIMER, scmap
+import items
+from design import BOX, CliError, Design, PASS, SPARE, TIMER, scmap
 
 FOE = "Player 8"
 ME = "Current Player"
-ALIVE, STACKED, LEFT, WON = 1, 2, 3, 4      # state 칸의 값. 0 은 들어오지 않은 자리
+ALIVE, STACKED, LEFT, DONE = 1, 2, 3, 4     # state 칸의 값. 0 은 들어오지 않은 자리. DONE 은 다 비우고 남을 기다리는 사람
+TOLD = 6                                    # DONE 인데 기다리라는 글을 이미 봤음
+# 사람마다 '지금 하고 있다' 는 표시. 게임은 빈자리, 진 사람, 나간 사람 칸에 적는 것을 무시하고 읽은 값도 믿을 수 없어 8번 칸에 둔다.
+# 8번은 건물을 갖지 않으므로 건물의 죽음 수는 저절로 안 오른다.
+HERE = ("Terran Supply Depot", "Terran Refinery", "Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport", "Terran Science Facility")
+BEAT = 12                                   # 표시가 이만큼의 바퀴(1초쯤) 동안 안 찍히면 나간 것으로 본다
 LATE = 5                                    # 선택 항목 '기한 있는 보스' 를 켰을 때만: 시간 안에 보스를 못 잡음
 
 
@@ -35,14 +41,21 @@ def pad(copy, key):
 def slots(des: Design) -> dict[str, str]:
     """죽음 수 칸. 사람 칸과 8번 칸은 주인이 달라 같은 유닛을 나눠 쓴다."""
     play = {*des.crew.values(), *(d["unit"] for d in des.guns.values()), *(f["unit"] for f in des.foes.values()),
-            *des.buildings()}
+            *des.buildings(), *items.units(des).values()}
     res, spare, v = scmap.MapResources(play), iter(SPARE), {}
-    for k in ("state", "seen", "line", "warn", "user1", "user2"):
+    for k in ("state", "seen", "line", "warn", "user1", "user2", *(("rest", "cast") if des.items else ())):
         try:
             v[k] = res.counter(k)
         except CliError:                     # 이 맵에 안 나오는 동물의 칸을 쓴다
-            v[k] = next(spare)
-    return v | {"round": v["state"], "left": v["seen"], "gap": v["line"]}
+            v[k] = next(spare, None)
+            if v[k] is None:
+                raise CliError("죽음 수 칸이 모자랍니다. 유닛 종류를 줄이거나 options.items 를 빼세요")
+    return v | {"round": v["state"], "left": v["seen"], "gap": v["line"]} | {f"here{p}": HERE[p - 1] for p in range(1, des.people + 1)}
+
+
+def playing(V, p):
+    """8번이 보는 조건: p 가 앉아 있고 아직 안 끝났다."""
+    return f'Deaths("{FOE}", "{V[f"here{p}"]}", At least, 1)'
 
 
 def triggers(des: Design) -> list[str]:
@@ -67,9 +80,15 @@ def triggers(des: Design) -> list[str]:
         f'Set Mission Objectives("{goals(des)}")', "Leaderboard Computer Players(disabled)",
         f'Leader Board Kills("{des.say("board")}", "Men")',
         *(msg(des.text(s, **common)) for s in des.texts["start"]),
-        *([late("start", rounds=des.due_rounds())] if due else [])], once=True))
+        *([late("start", rounds=des.due_rounds())] if due else []),
+        *([msg(des.option_say("items", "start", token=des.items["token"]["name"], max=des.items["max"]))] if des.items else [])], once=True))
     out.append(trig(humans, ["Always()"], [f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)',
                                            *(f'Set Switch("Switch{i}", randomize)' for i in range(1, rules["luck_switches"] + 1))]))
+    # 사람은 하고 있는 동안 바퀴마다 표시를 찍고, 8번은 바퀴마다 하나씩 뺀다. 끝나면 곧바로 0 으로 만든다
+    for p in people:
+        out.append(trig(f"Player {p}", [has(ME, "state", "Exactly", ALIVE)], [put(FOE, f"here{p}", "Set To", BEAT)]))
+    out += [trig(FOE, [playing(V, p)], [put(FOE, f"here{p}", "Subtract", 1)]) for p in people]
+    end = lambda p, how: [put(f"Player {p}", "state", "Set To", how), put(FOE, f"here{p}", "Set To", 0)]
     for p in people:                         # 들어오지 않은 자리의 물건을 치운다
         out.append(trig(FOE, ["Elapsed Time(At least, 3)", has(f"Player {p}", "state", "Exactly", 0)],
                         [f'Remove Unit("Player {p}", "Any unit")'], once=True))
@@ -77,9 +96,9 @@ def triggers(des: Design) -> list[str]:
     # 기한 있는 보스. 라운드 시계가 곧 기한이다. 시계를 다시 거는 트리거보다 앞에 있어야 0 인 순간을 본다.
     for n, b in due.items():
         for p in people:
-            out.append(trig(FOE, [has(FOE, "round", "Exactly", n), has(f"Player {p}", "state", "Exactly", ALIVE), "Countdown Timer(At most, 0)",
+            out.append(trig(FOE, [has(FOE, "round", "Exactly", n), playing(V, p), "Countdown Timer(At most, 0)",
                                   f'Bring("{FOE}", "{des.foes[b]["unit"]}", "{at(p, "zone")}", At least, 1)'],
-                            [put(f"Player {p}", "state", "Set To", LATE)], once=True))
+                            end(p, LATE), once=True))
 
     # 라운드 시계. 8번의 round 칸이 라운드 번호다. 이 칸이 바뀌는 때가 새 라운드가 열리는 때다.
     for n in range(1, last + 1):
@@ -90,13 +109,14 @@ def triggers(des: Design) -> list[str]:
     for n in range(1, last + 1):
         r = des.round(n)
         for p in people:
-            alive = [has(FOE, "round", "Exactly", n), has(f"Player {p}", "state", "Exactly", ALIVE)]
+            alive = [has(FOE, "round", "Exactly", n), playing(V, p)]
             out.append(trig(FOE, [*alive, has(FOE, "gap", "Exactly", 0), has(FOE, "left", "At least", 1)],
                             [f'Create Unit("{FOE}", "{des.foes[f]["unit"]}", {c}, "{at(p, f"way{m}")}")'
                              for m in mouths for f, c in r["foes"].items()]))
             if "boss" in r:
                 out.append(trig(FOE, [*alive, has(FOE, "left", "At least", des.ticks(n))],
                                 [f'Create Unit("{FOE}", "{des.foes[r["boss"]]["unit"]}", 1, "{at(p, f"way{mouths[0]}")}")'], once=True))
+        out += items.spawns(des, V, n)
     out.append(trig(FOE, [has(FOE, "gap", "Exactly", 0), has(FOE, "left", "At least", 1)],
                     [put(FOE, "left", "Subtract", 1), put(FOE, "gap", "Set To", max(1, round(rules["spawn_gap_seconds"] / PASS)))]))
     out.append(trig(FOE, [has(FOE, "gap", "At least", 1)], [put(FOE, "gap", "Subtract", 1)]))
@@ -107,15 +127,15 @@ def triggers(des: Design) -> list[str]:
     # 쌓임·탈락·끝
     for p in people:
         who = f"Player {p}"
-        alive = has(who, "state", "Exactly", ALIVE)
-        out.append(trig(FOE, [alive, stack(p, "At least", rules["stack_limit"])], [put(who, "state", "Set To", STACKED)]))
+        alive = playing(V, p)
+        out.append(trig(FOE, [alive, stack(p, "At least", rules["stack_limit"])], end(p, STACKED)))
         done = [has(FOE, "round", "Exactly", last), alive]
-        out.append(trig(FOE, [*done, "Countdown Timer(At most, 0)", stack(p, "At least", 1)], [put(who, "state", "Set To", LEFT)]))
+        out.append(trig(FOE, [*done, "Countdown Timer(At most, 0)", stack(p, "At least", 1)], end(p, LEFT)))
         out.append(trig(FOE, [*done, has(FOE, "left", "Exactly", 0), has(FOE, "gap", "Exactly", 0), stack(p, "Exactly", 0)],
-                        [put(who, "state", "Set To", WON)]))
-        for lost in (STACKED, LEFT, *([LATE] if due else [])):
-            out.append(trig(FOE, [has(who, "state", "Exactly", lost)],
-                            [f'Remove Unit At Location("{FOE}", "Any unit", All, "{at(p, "zone")}")']))
+                        end(p, DONE)))
+        # 진 사람과 나간 사람의 구역을 치운다. 나간 사람의 적을 두면 맵 전체의 유닛 한도를 먹는다
+        out.append(trig(FOE, [has(FOE, f"here{p}", "Exactly", 0)],
+                        [f'Remove Unit At Location("{FOE}", "Any unit", All, "{at(p, "zone")}")', *items.sweep(des, who)]))
         for i, n in enumerate(rules["warn_at"], 1):
             out.append(trig(who, [has(ME, "warn", "At most", i - 1), stack(p, "At least", n)],
                             [put(ME, "warn", "Set To", i), say("warn", n=n, limit=rules["stack_limit"])]))
@@ -123,7 +143,12 @@ def triggers(des: Design) -> list[str]:
                         [put(ME, "warn", "Set To", 0)]))
     out.append(trig(humans, [has(ME, "state", "Exactly", STACKED)], [say("lost_stack", **common), "Defeat()"], once=True))
     out.append(trig(humans, [has(ME, "state", "Exactly", LEFT)], [say("lost_end"), "Defeat()"], once=True))
-    out.append(trig(humans, [has(ME, "state", "Exactly", WON)], [say("won"), "Victory()"], once=True))
+    # 한 사람이 이기는 순간 아직 승패가 없는 사람은 모두 진다. 그래서 먼저 비운 사람은 아무도 안 남을 때까지 기다렸다가 같은 바퀴에 함께 이긴다.
+    # 기다리는 사람은 here 가 0 이라 8번이 더는 지는 조건을 보지 않고, 구역도 계속 비워 준다.
+    for p in people:
+        out.append(trig(humans, [has(ME, "state", "Exactly", DONE), playing(V, p)], [say("wait"), put(ME, "state", "Set To", TOLD)]))
+    for state in (DONE, TOLD):
+        out.append(trig(humans, [has(ME, "state", "Exactly", state), *(has(FOE, f"here{p}", "Exactly", 0) for p in people)], [say("won"), "Victory()"], once=True))
     for n, b in due.items():
         # 못 잡은 것이 정해진 바퀴에 시계도 다음 라운드로 넘어가 있다
         out.append(trig(humans, [has(ME, "state", "Exactly", LATE), has(FOE, "round", "Exactly", n + 1)], [late("lost", boss=des.name(b)), "Defeat()"], once=True))
@@ -144,6 +169,8 @@ def triggers(des: Design) -> list[str]:
         for key, k in (("now", n), ("next", n + 1)):
             if k in due:
                 acts.append(late(key, n=k, boss=des.name(due[k]), clock=des.clock(k)))
+        if des.items and any(row["round"] == n for row in des.items.get("carrier", {}).get("rounds", [])):
+            acts.append(msg(des.option_say("items", "box", token=des.items["token"]["name"], carrier=des.name(BOX))))
         for role, d in des.shop.items():
             if d.get("until") == n - 1:
                 acts.append(say("closed", name=des.name(role)))
@@ -167,7 +194,7 @@ def triggers(des: Design) -> list[str]:
                                  say("line", building=des.name(b))]))
     for copy, s in enumerate(des.land["shops"], 1):
         out += shop(des, V, copy, s["people"])
-    return out
+    return out + items.triggers(des, V)
 
 
 def shop(des, V, copy, people):
@@ -241,6 +268,7 @@ def goals(des):
     w, lines = des.texts["words"], [des.text(s, **des.common()) for s in des.texts["goal"]]
     if des.due():
         lines.append(des.option_say("boss_deadline", "goal", rounds=des.due_rounds()))
+    lines += items.lines(des)
     kinds = {1: "explosive", 2: "concussive", 3: "normal"}
     for role, d in des.shop.items():
         g, a = des.gun(role), des.gun(role, True)

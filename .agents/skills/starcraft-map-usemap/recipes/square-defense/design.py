@@ -24,7 +24,8 @@ SIZES = {1: "small", 2: "medium", 3: "large"}
 KINDS = {1: "explosive", 2: "concussive", 3: "normal"}
 FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1)}      # 피해 형태 → 작은·중간·큰
 PADS = {"shop": "Terran Beacon", "trade": "Zerg Beacon", "cash": "Terran Flag Beacon", "vendor": "Protoss Beacon"}
-COLORS = {"<w>": "\x02", "<y>": "\x03", "<g>": "\x07", "<r>": "\x06", "<b>": "\x0e"}
+# 색 태그: 기본색, 노랑(알림·할 일·제목), 흰색(이름·숫자·가격), 빨강(경고·보스·패배), 초록(획득·성공·승리). recipes/README.md 의 색 표와 같다
+COLORS = {"<d>": "\x02", "<y>": "\x03", "<w>": "\x04", "<r>": "\x06", "<g>": "\x07"}
 
 # 강화 건물 → 그 건물에서 올리는 공격 업그레이드. 이 표에 없는 업그레이드를 쓰는 유닛은 팔지 않는다.
 LINES = {"Terran Engineering Bay": (7,), "Terran Armory": (8, 9), "Zerg Evolution Chamber": (10, 11),
@@ -56,12 +57,16 @@ TEXTS = {
     "warn": "n limit", "poor": "price", "bought": "name", "closed": "name", "early": "name n", "raised": "name price",
     "line": "building", "ticket": "ticket kills", "ticket_bought": "ticket", "ticket_short": "ticket count",
     "hero": "name count", "cash": "ore", "lucky_hero": "name count", "lucky_cash": "ore",
-    "lost_stack": "limit", "lost_end": "", "won": "",
+    "lost_stack": "limit", "lost_end": "", "wait": "", "won": "",
 }
 WORDS = ("small", "medium", "large", "air", "tough", "normal", "concussive", "explosive", "air_yes", "air_no", "wave")
 # 선택 항목의 글. 항목 → 칸 → (채워지는 값, 꼭 들어가야 하는 값). NOTES.md 의 "선택 항목" 표와 같다.
 OPTION_TEXTS = {"boss_deadline": {"start": ("rounds", "rounds"), "goal": ("rounds", ""), "next": ("n boss clock", "boss clock"),
-                                  "now": ("n boss clock", "clock"), "left": ("boss clock", "clock"), "lost": ("boss", "")}}
+                                  "now": ("n boss clock", "clock"), "left": ("boss clock", "clock"), "lost": ("boss", "")},
+                "items": {"start": ("token max", ""), "goal": ("token", ""), "line": ("token name need what", "name what"),
+                          "box": ("token carrier", "carrier"), "got": ("token", ""), "bought": ("token price", ""), "full": ("token max", "max"),
+                          "rest": ("token seconds", "seconds"), "short": ("token name need", "need"), "empty": ("token name", ""), "over": ("token caster", "caster")}}
+BOX = "options.items.carrier"      # 선택 항목 items 를 켰을 때 상자를 든 적의 역할 이름
 NAMES = ("runner", "broker", "small", "big", "pad_shop", "pad_trade", "pad_cash", "pad_vendor", *LINES)
 
 
@@ -87,6 +92,11 @@ class Design:
         self.deadline = data.get("options", {}).get("boss_deadline")      # 선택 항목. 안 적었으면 None
         if self.deadline:
             self.hurry(self.deadline.get("bosses", {}))
+        self.items = data.get("options", {}).get("items")                 # 선택 항목. 규칙은 items.py
+        if self.items and "carrier" in self.items:
+            c = self.items["carrier"]
+            self.foes = {**self.foes, BOX: {k: c[k] for k in ("unit", "hp", "armor") if k in c}}
+            self.texts = {**self.texts, "names": {**self.texts["names"], BOX: c["name"]}}
         self.trade, self.vendor = data["trade"], data["vendor"]
         self.shop = {d["id"]: d for d in data["shop"]}
         self.heroes = {d["id"]: d for d in data["heroes"]}
@@ -127,10 +137,9 @@ class Design:
         s = s.format(**kw)
         for k, v in self.texts["names"].items():
             s = s.replace(f"[{k}]", v)
-        s = josa(s)
-        for k, v in COLORS.items():
+        for k, v in COLORS.items():                  # 태그의 글자를 앞말로 잘못 보지 않게 색부터 바꾸고 조사를 고른다
             s = s.replace(k, v)
-        return s
+        return josa(s)
 
     def name(self, key):
         return self.texts["names"][key]
@@ -138,6 +147,10 @@ class Design:
     def say(self, key, **kw):
         s = self.texts[key]
         return self.text("\\r\\n".join(s) if isinstance(s, list) else s, **kw)
+
+    def plain(self, s, **kw):
+        """색을 뺀 글. 브리핑에는 색을 넣지 않는다."""
+        return re.sub("[\x02-\x07]", "", self.text(s, **kw))
 
     def common(self):
         return {"limit": self.rules["stack_limit"], "rounds": len(self.rounds), "luck": 100 >> self.rules["luck_switches"]}
@@ -322,6 +335,38 @@ options.boss_deadline.bosses.*.armor | 정수 | - | 기한이 있을 때의 방�
 options.boss_deadline.bosses.*.seconds | 수 | - | 이 보스가 나오는 라운드의 길이. 곧 기한이다. 초. 안 적으면 rounds 의 값
 options.boss_deadline.warn_at | 정수들 | 꼭 | 보스가 살아 있을 때 알릴 시계의 수. 큰 것부터 1~4개
 options.boss_deadline.text.* | 글 | 꼭 | start, goal, next, now, left, lost. "선택 항목" 절의 표
+options.items.token.unit | 유닛 | 꼭 | 들고 있는 물건 상자가 되는 유닛. 땅이나 하늘로 스스로 다니는 것
+options.items.token.name | 글 | 꼭 | 상자의 이름
+options.items.bag | 수 둘 | 꼭 | 얻은 상자가 서 있는 곳. 상점 타일
+options.items.max | 정수 | 꼭 | 이만큼 들고 있으면 더 못 산다. 1~6
+options.items.rest | 수 | 꼭 | 하나 쓰고 다음까지. 5~120초
+options.items.signs.use | 글 | 꼭 | 쓰는 비콘의 이름
+options.items.signs.buy | 글 | - | 사는 비콘의 이름. buy 를 적으면 꼭
+options.items.buy.pad | 수 둘 | - | runner 를 올려 상자를 사는 비콘. 상점 타일
+options.items.buy.price | 정수 | - | 상자 하나의 미네랄
+options.items.carrier.unit | 유닛 | - | 상자를 든 적. 다른 역할과 겹치지 않는 유닛
+options.items.carrier.name | 글 | - | 그 적의 이름
+options.items.carrier.hp | 정수 | - | 가장 튼튼할 때의 체력
+options.items.carrier.armor | 정수 | - | 방어력 0~255. 안 적으면 0
+options.items.carrier.rounds[].round | 정수 | - | 나오는 라운드. 사람마다 한 마리
+options.items.carrier.rounds[].percent | 정수 | - | 그때의 체력. hp 의 1~100%
+options.items.kinds[].id | 글 | 꼭 | 물건의 부호
+options.items.kinds[].name | 글 | 꼭 | 물건의 이름. 표시에 나온다
+options.items.kinds[].what | 글 | 꼭 | 무엇을 하는지 한 줄. 임무 목표에 나온다
+options.items.kinds[].used | 글 | 꼭 | 썼을 때 나오는 글
+options.items.kinds[].effect | 글 | 꼭 | gather 모으기, weaken 체력 깎기, clear 없애기, storm 스톰
+options.items.kinds[].pad | 수 둘 | 꼭 | 상자를 올려 쓰는 비콘. 상점 타일
+options.items.kinds[].sign | 유닛 | 꼭 | 비콘 위에 세워 이름을 보일 유닛이나 작은 건물. 맵에서 안 쓰는 것
+options.items.kinds[].need | 정수 | - | 드는 상자 수. 안 적으면 1
+options.items.kinds[].at | 정수 | - | 효과가 나는 곳. way 의 몇 번째인지(0부터). storm 말고는 꼭
+options.items.kinds[].radius | 수 | - | 그 둘레 몇 칸까지. 3~24. weaken, clear 는 꼭
+options.items.kinds[].count | 정수 | - | 적 종류마다 없앨 마리 수. 1~60. clear 는 꼭
+options.items.kinds[].damage | 정수 | - | 스톰 한 번이 다 맞았을 때의 피해. storm 은 꼭
+options.items.kinds[].caster.unit | 유닛 | - | 스톰을 쓸 유닛. storm 은 꼭
+options.items.kinds[].caster.name | 글 | - | 그 이름
+options.items.kinds[].caster.count | 정수 | - | 몇 기. 한 기가 스톰을 두 번 쓴다
+options.items.kinds[].caster.seconds | 수 | - | 몇 초 뒤에 사라지는지. 10~60
+options.items.text.* | 글 | 꼭 | start, goal, line, box, got, bought, full, rest, short, empty, over. "선택 항목" 절의 표
 """
 FORMAT = [tuple(s.strip() for s in line.split("|")) for line in FORMAT.strip().splitlines()]
 _num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -374,7 +419,7 @@ def misfits(data) -> list[str]:
             for k, sub in node.items():
                 if k in v:
                     walk(v[k], sub, f"{where}.{k}" if where else k)
-                elif must(sub) and k not in ("concept", "late", "options", "boss_deadline"):
+                elif must(sub) and k not in ("concept", "late", "options", "boss_deadline", "items"):
                     bad.append(f"{where + '.' if where else ''}{k}: 칸이 빠졌습니다")
     walk(data, tree, "")
     if not bad:
@@ -392,6 +437,12 @@ def misfits(data) -> list[str]:
         for i, d in enumerate(data["shop"]):
             if "late" in d and set(d["late"]) != {"round", "price"}:
                 bad.append(f"shop.{d['id']}.late: round 와 price 를 함께 적어야 합니다")
+        if o := data.get("options", {}).get("items"):            # 통째로 빼도 되지만 적으면 다 적어야 하는 묶음
+            groups = [("buy", o.get("buy"), ("pad", "price")), ("carrier", o.get("carrier"), ("unit", "name", "hp", "rounds")),
+                      ("signs", o["signs"] if "buy" in o else None, ("buy",))]
+            groups += [(f"carrier.rounds[{i}번째]", r, ("round", "percent")) for i, r in enumerate(o.get("carrier", {}).get("rounds", []), 1)]
+            groups += [(f"kinds.{k['id']}.caster", k.get("caster"), ("unit", "name", "count", "seconds")) for k in o["kinds"]]
+            bad += [f"options.items.{name}.{k}: 칸이 빠졌습니다" for name, v, keys in groups if v is not None for k in keys if k not in v]
     return bad
 
 
@@ -499,7 +550,7 @@ def problems(des: Design) -> list[str]:
     if set(des.crew) != {"runner", "broker", "small", "big"}:
         return bad + ["crew: runner(사는 유닛), broker(교환권을 사는 유닛), small·big(교환권) 네 역할이 있어야 합니다"]
     seen = {}
-    at = {r: f"{k}.{r}" for k, d in (("crew", des.crew), ("shop", des.shop), ("heroes", des.heroes), ("foes", des.foes)) for r in d}
+    at = {r: f"{k}.{r}" for k, d in (("crew", des.crew), ("shop", des.shop), ("heroes", des.heroes), ("foes", des.foes)) for r in d} | {BOX: BOX}
     for role, unit in pieces.items():
         st = des.stats.get(unit)
         if st is None:
@@ -541,7 +592,7 @@ def problems(des: Design) -> list[str]:
 
     # 라운드와 규칙
     used, last = {}, len(des.rounds)
-    lone = {f for f in des.foes}
+    lone = {f for f in des.foes if f != BOX}
     for n in range(1, last + 1):
         r = des.round(n)
         wave = list(r["foes"])
@@ -619,7 +670,14 @@ def problems(des: Design) -> list[str]:
     served = sorted(p for s in land["shops"] for p in s["people"])
     if served != list(range(1, des.people + 1)):
         bad.append("land.shops: 모든 사람이 꼭 한 상점에 들어가야 합니다")
-    return bad + bad_deadline(des) + bad_texts(des)
+    return bad + bad_deadline(des) + bad_items(des) + bad_texts(des)
+
+
+def bad_items(des):
+    if des.items is None:
+        return []
+    import items
+    return items.faults(des)
 
 
 def bad_deadline(des):
@@ -673,6 +731,14 @@ def bad_texts(des):
         s = " ".join(t[key]) if isinstance(t[key], list) else t[key]
         if must not in s:
             bad.append(f"text.{key}: {must} 이(가) 들어가야 무엇을 할지 알 수 있습니다")
+    # 임무 목표는 색만 봐도 갈려야 한다
+    goal = " ".join(t["goal"]) if isinstance(t["goal"], list) else t["goal"]
+    lack = [f"{tag} {why}" for tag, why in (("<y>", "제목(노랑)"), ("<g>", "이기는 조건(초록)"), ("<r>", "지는 조건(빨강)"), ("<w>", "숫자와 이름(흰색)")) if tag not in goal]
+    if lack:
+        bad.append(f"text.goal: 임무 목표에 색이 모자랍니다. 넣을 것: {', '.join(lack)}. 뒤에는 <d> 로 기본색에 돌아옵니다")
+    odd = sorted(set(re.findall(r"<[a-z]>", json.dumps(des.data, ensure_ascii=False))) - set(COLORS))
+    if odd:
+        bad.append(f"text: 모르는 색 태그 {', '.join(odd)}. 쓸 수 있는 것: {', '.join(COLORS)}")
     for item, keys in OPTION_TEXTS.items():
         if item not in des.data.get("options", {}):
             continue

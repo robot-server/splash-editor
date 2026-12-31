@@ -8,8 +8,9 @@ import sys
 
 import balance
 import core
+import items
 import land
-from design import FPS, CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
+from design import BOX, FPS, CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import fix_names     # noqa: E402
@@ -44,10 +45,10 @@ def build(des: Design, path: str, triggers_files=(), extra_maps=(), runs=12, qui
         add_things(des, cli, extra)
         text = core.triggers(des) + [add_triggers(des, p) for p in triggers_files]
         cli.apply_triggers(scmap.TRIGGER_SEP.join(text))
-        lines = [des.text(s, **des.common()) for s in des.texts["briefing"]]
+        lines = [des.plain(s, **des.common()) for s in des.texts["briefing"]]
         if des.due():
-            lines.append(des.option_say("boss_deadline", "goal", rounds=des.due_rounds()))
-        cli.apply_briefing(scmap.briefing_text(lines, core.goals(des).split("\\r\\n")[0],
+            lines.append(des.plain(des.option_say("boss_deadline", "goal", rounds=des.due_rounds())))
+        cli.apply_briefing(scmap.briefing_text(lines, des.plain(next((s for s in des.texts["goal"] if "{limit}" in s), des.texts["goal"][0]), **des.common()),
                                                portraits=[(next(iter(des.shop.values()))["unit"], 0)]))
         cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
         tables(des, cli)
@@ -123,8 +124,10 @@ def furnish(des, cli):
     for unit, key in [(PADS[k], f"pad_{k}") for k in PADS] + [(b, b) for b in des.buildings()]:
         cli.edit("unitdef", "set", path, unit, "--name", des.name(key))
 
+    items.furnish(des, put, define)
+
     # 파는 유닛이 쓰는 기술만 연구된 채로 열고 나머지는 닫는다.
-    free = {SKILLS[d["unit"]] for d in des.guns.values() if d["unit"] in SKILLS}
+    free = {SKILLS[d["unit"]] for d in des.guns.values() if d["unit"] in SKILLS} | items.techs(des)
     for t in range(44):
         on = "all" if t in free else "none"
         cli.edit("tech", "set", path, str(t), "--uses-default", "none", "--available", on, "--researched", on)
@@ -142,7 +145,7 @@ def furnish(des, cli):
 
 def tables(des, cli):
     """CLI 에 명령이 없는 칸을 고친다: 무기 피해와 강화 폭(UNIx·UNIS), 생산 금지(PUNI)."""
-    guns = des.weapons()
+    guns = {**des.weapons(), **items.weapons(des)}
     chk = cli.path + ".chk"
     try:
         cli.run("chk", cli.path, chk)
@@ -213,7 +216,7 @@ def compare(des, cli, text) -> list[str]:
             u = des.stats[f["unit"]]["id"]
             for key, want, have in (("hp", f["hp"], hp[u] / 256), ("armor", f.get("armor", 0), armor[u]), ("shields", 0, shields[u])):
                 if stock[u] or want != have:
-                    say(f"foes.{role}.{key}", want, "게임 기본값" if stock[u] else have)
+                    say(f"{role if role == BOX else 'foes.' + role}.{key}", want, "게임 기본값" if stock[u] else have)
         for role, g in des.guns.items():
             part = "shop" if role in des.shop else "heroes"
             if SKILLS.get(g["unit"]) == STIM:
@@ -232,6 +235,9 @@ def compare(des, cli, text) -> list[str]:
                 step = des.rules["upgrade"]["percent"] / 100 * want
                 if abs(bonus[i] * per - step) > per:
                     say(f"rules.upgrade.percent ({part}.{role})", f"한 번에 {step:.1f}", round(bonus[i] * per, 1))
+        for w, (want, _) in items.weapons(des).items():
+            if w < count and base[w] != want:
+                say("options.items.kinds.damage", want, base[w])
     d, up, open_ = got[b"UPGx"], des.rules["upgrade"], des.upgrades()
     cost = [struct.unpack_from("<61H", d, 62 + 122 * i) for i in range(6)]     # 값, 값이 느는 폭, 가스, 폭, 시간, 폭
     d = got[b"PUPx"]
