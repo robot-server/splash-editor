@@ -1,0 +1,351 @@
+{
+ "concept": "골목 두 문으로 섞여 들어오는 적을, 뽑고 합친 유닛으로 막으면서 돌아다니는 보스 셋을 잡는다. 13분쯤 걸리는 짧은 판.",
+ "players": 3,
+ "map": {
+  "size": [96, 96],
+  "tileset": "Badlands",
+  "base": "Dirt",
+  "terrain": "terrain.py",
+  "seed": 4,
+  "race": "terran",
+  "reveal": ["draw"],
+  "share_vision": false
+ },
+ "zones": [{"at": [4, 6]}, {"at": [56, 6], "flip": "h"}, {"at": [4, 56], "flip": "v"}],
+ "zone": {
+  "size": [36, 30],
+  "path_box": 4,
+  "path": [[3.5, 3.5], [9.5, 3.5], [9.5, 21.5], [26.5, 21.5], [26.5, 3.5], [32.5, 3.5], [32.5, 26.5], [3.5, 26.5]],
+  "boxes": {"out": [16, 8, 20, 11], "core": [16, 4, 19, 6]},
+  "acts": {"sell": [13, 14, 16, 16], "mix": [19, 13, 23, 17]}
+ },
+ "common": {
+  "rooms": {"draw": [60, 60, 86, 78]},
+  "desk": [68, 66, 80, 70],
+  "draw": [62, 62, 65, 64],
+  "shops": [
+   {"box": [62, 68, 65, 70], "cost": 18, "give": {"commander": 1}},
+   {"box": [62, 74, 65, 76], "cost": 70, "give": {"b5": 1}}
+  ],
+  "sends": [[69, 74, 72, 76], [75, 74, 78, 76], [81, 74, 84, 76]]
+ },
+ "pads": {
+  "draw": "Terran Beacon",
+  "shop": "Terran Flag Beacon",
+  "move": "Zerg Flag Beacon",
+  "sell": "Protoss Beacon",
+  "mix": "Protoss Flag Beacon"
+ },
+ "roles": {
+  "commander": {"unit": "Terran Civilian", "refund": 6},
+  "core": {"unit": "Ion Cannon"},
+  "materials": {"m1": {"unit": "Terran SCV", "refund": 6}},
+  "defenders": {
+   "a1": {"unit": "Terran Marine", "power": 34, "refund": 6, "stims": 4},
+   "a2": {"unit": "Terran Goliath", "power": 24, "refund": 6},
+   "a3": {"unit": "Terran Ghost", "power": 18, "refund": 6},
+   "a4": {"unit": "Terran Wraith", "power": 24, "refund": 6},
+   "a5": {"unit": "Terran Siege Tank (Tank Mode)", "power": 30, "refund": 6},
+   "b1": {"unit": "Jim Raynor (Marine)", "power": 120, "refund": 14, "stims": 4},
+   "b2": {"unit": "Alan Schezar (Goliath)", "power": 120, "refund": 14},
+   "b3": {"unit": "Samir Duran (Ghost)", "power": 80, "refund": 14},
+   "b4": {"unit": "Tom Kazansky (Wraith)", "power": 95, "refund": 14},
+   "b5": {"unit": "Edmund Duke (Tank Mode)", "power": 170, "refund": 14},
+   "c1": {"unit": "Sarah Kerrigan (Ghost)", "power": 400, "refund": 35},
+   "c2": {"unit": "Terran Battlecruiser", "power": 440, "refund": 35},
+   "d1": {"unit": "Hyperion (Battlecruiser)", "power": 2600, "refund": 90}
+  }
+ },
+ "draw": {"cost": 12, "slots": ["a1", "a2", "a3", "a4", "a5", "commander", "m1", "m1"]},
+ "merges": [
+  {"result": "b1", "needs": {"a1": 2, "m1": 1}},
+  {"result": "b2", "needs": {"a2": 2, "m1": 1}},
+  {"result": "b3", "needs": {"a3": 2, "commander": 1}},
+  {"result": "b4", "needs": {"a4": 2, "commander": 1}},
+  {"result": "b5", "needs": {"a5": 2, "m1": 1}},
+  {"result": "c1", "needs": {"b1": 1, "b3": 1, "m1": 1}},
+  {"results": ["c2", "c2", "d1", null], "needs": {"b2": 1, "b4": 1}},
+  {"result": "d1", "needs": {"c1": 1, "c2": 1, "b5": 1}}
+ ],
+ "rules": {
+  "prep_time": 35,
+  "round_time": 72,
+  "final_time": 120,
+  "spawn_gap_cycles": 10,
+  "lane_limit": 45,
+  "warn_at": [25, 36],
+  "gift_ore": 15,
+  "mine_kills": 0,
+  "kill_rewards": [{"kills": 60, "give": {"commander": 1}}, {"kills": 150, "give": {"ore": 60}}],
+  "start": {"a1": 1, "a3": 1},
+  "end": "boss",
+  "scale_by_people": false,
+  "board_step": 3,
+  "mix_wait": 20
+ },
+ "modes": [{"name": "보통", "feel": "normal", "hp": 100, "ore": 60}],
+ "rounds": [
+  {"id": "r1", "unit": "Terran Firebat", "count": 12, "hp": 340, "ore": 30},
+  {"id": "r2", "unit": "Zerg Zergling", "count": 18, "hp": 180, "ore": 30, "burst": 6, "gap": 60},
+  {
+   "id": "r3",
+   "unit": "Terran Vulture",
+   "count": 9,
+   "hp": 330,
+   "ore": 35,
+   "with": [{"unit": "Terran Medic", "count": 7, "hp": 330, "at": 5}]
+  },
+  {
+   "id": "r4",
+   "unit": "Terran Dropship",
+   "count": 7,
+   "hp": 450,
+   "ore": 35,
+   "gap": 20,
+   "with": [{"unit": "Protoss Probe", "count": 10, "hp": 450, "at": 5}]
+  },
+  {"id": "r5", "unit": "Protoss Zealot", "count": 12, "hp": 770, "ore": 40, "press": 0.7},
+  {
+   "id": "r6",
+   "unit": "Rhynadon (Badlands Critter)",
+   "count": 20,
+   "hp": 850,
+   "ore": 45,
+   "burst": 5,
+   "gap": 50
+  },
+  {
+   "id": "r7",
+   "unit": "Protoss Dragoon",
+   "count": 8,
+   "hp": 1100,
+   "ore": 45,
+   "gap": 20,
+   "with": [{"unit": "Zerg Drone", "count": 12, "hp": 1100, "at": 5}]
+  },
+  {
+   "id": "r8",
+   "unit": "Terran Science Vessel",
+   "count": 7,
+   "hp": 1600,
+   "ore": 50,
+   "gap": 24,
+   "with": [{"unit": "Infested Terran", "count": 12, "hp": 1600, "at": 5}]
+  },
+  {
+   "id": "r9",
+   "unit": "Zerg Ultralisk",
+   "count": 6,
+   "hp": 820,
+   "ore": 55,
+   "gap": 30,
+   "with": [{"unit": "Scantid (Desert Critter)", "count": 16, "hp": 820, "at": 5, "burst": 4, "gap": 50}]
+  },
+  {"id": "r10", "unit": "Protoss High Templar", "count": 15, "hp": 2900, "ore": 55, "press": 0.8},
+  {
+   "id": "r11",
+   "unit": "Terran Valkyrie",
+   "count": 8,
+   "hp": 3700,
+   "ore": 60,
+   "gap": 24,
+   "with": [{"unit": "Bengalaas (Jungle Critter)", "count": 16, "hp": 3700, "at": 5, "burst": 4, "gap": 50}]
+  },
+  {
+   "id": "r12",
+   "unit": "Protoss Archon",
+   "count": 9,
+   "hp": 5400,
+   "ore": 65,
+   "gap": 20,
+   "with": [{"unit": "Zerg Hydralisk", "count": 12, "hp": 5400, "at": 5}]
+  },
+  {
+   "id": "r13",
+   "unit": "Protoss Reaver",
+   "count": 6,
+   "hp": 5000,
+   "ore": 70,
+   "gap": 30,
+   "with": [{"unit": "Gui Montag (Firebat)", "count": 14, "hp": 5000, "at": 5}]
+  },
+  {
+   "id": "r14",
+   "unit": "Protoss Scout",
+   "count": 8,
+   "hp": 5600,
+   "ore": 75,
+   "gap": 24,
+   "with": [{"unit": "Jim Raynor (Vulture)", "count": 12, "hp": 5600, "at": 5}]
+  },
+  {
+   "id": "r15",
+   "unit": "Protoss Dark Archon",
+   "count": 8,
+   "hp": 3400,
+   "ore": 80,
+   "gap": 24,
+   "press": 0.8,
+   "with": [{"unit": "Ursadon (Ice World Critter)", "count": 14, "hp": 3400, "at": 5, "burst": 7, "gap": 90}]
+  }
+ ],
+ "bosses": [
+  {
+   "id": "boss1",
+   "unit": "Torrasque (Ultralisk)",
+   "hp": 4000,
+   "from": 5,
+   "until": 7,
+   "ore": 60,
+   "fail": {"ore": 60}
+  },
+  {
+   "id": "boss2",
+   "unit": "Gantrithor (Carrier)",
+   "hp": 12000,
+   "from": 10,
+   "until": 12,
+   "ore": 100,
+   "fail": {"ore": 100}
+  },
+  {
+   "id": "boss3",
+   "unit": "Tassadar/Zeratul (Archon)",
+   "hp": 20000,
+   "from": 15,
+   "until": 16,
+   "ore": 0,
+   "fail": "lose"
+  }
+ ],
+ "text": {
+  "title": "랜덤 뽑기 디펜스 - 폐도시 골목",
+  "description": "뽑고 합쳐서 골목을 막으세요. 문 두 곳에서 적이 섞여 나옵니다. 15라운드 보스를 잡으면 승리. (1~{players}인)",
+  "forces": ["골목 지킴이", "약탈꾼"],
+  "names": {
+   "core": "발전기",
+   "pad_draw": "뽑기 {draw_cost}원",
+   "pad_shop": "가게 (옆 미네랄이 값)",
+   "pad_move": "돈 보내기",
+   "pad_sell": "올리면 팔기",
+   "pad_mix": "올리면 합치기",
+   "sign_shop": "가게 값",
+   "sign_send": "보낼 돈",
+   "boss1": "토라스크",
+   "boss2": "간트리서",
+   "boss3": "쌍둥이 아콘"
+  },
+  "unit_names": {
+   "Terran Civilian": "시민",
+   "Terran SCV": "SCV",
+   "Terran Marine": "마린",
+   "Terran Goliath": "골리앗",
+   "Terran Ghost": "고스트",
+   "Terran Wraith": "레이스",
+   "Terran Siege Tank (Tank Mode)": "탱크",
+   "Jim Raynor (Marine)": "레이너",
+   "Alan Schezar (Goliath)": "스케저",
+   "Samir Duran (Ghost)": "듀란",
+   "Tom Kazansky (Wraith)": "카잔스키",
+   "Edmund Duke (Tank Mode)": "듀크 탱크",
+   "Sarah Kerrigan (Ghost)": "케리건",
+   "Terran Battlecruiser": "배틀",
+   "Hyperion (Battlecruiser)": "히페리온",
+   "Terran Firebat": "파이어뱃",
+   "Zerg Zergling": "저글링",
+   "Terran Vulture": "벌처",
+   "Terran Medic": "메딕",
+   "Terran Dropship": "드랍십",
+   "Protoss Probe": "프로브",
+   "Protoss Zealot": "질럿",
+   "Rhynadon (Badlands Critter)": "라이노돈",
+   "Protoss Dragoon": "드라군",
+   "Zerg Drone": "드론",
+   "Terran Science Vessel": "베슬",
+   "Infested Terran": "감염된 테란",
+   "Zerg Ultralisk": "울트라",
+   "Scantid (Desert Critter)": "스캔티드",
+   "Protoss High Templar": "하이템플러",
+   "Terran Valkyrie": "발키리",
+   "Bengalaas (Jungle Critter)": "벵갈라스",
+   "Protoss Archon": "아콘",
+   "Zerg Hydralisk": "히드라",
+   "Protoss Reaver": "리버",
+   "Gui Montag (Firebat)": "몬태그",
+   "Protoss Scout": "스카웃",
+   "Jim Raynor (Vulture)": "레이너 벌처",
+   "Protoss Dark Archon": "다크아콘",
+   "Ursadon (Ice World Critter)": "우르사돈"
+  },
+  "sizes": ["작음", "중간", "큼"],
+  "foe": "{name} {count}마리({size})",
+  "messages": {
+   "start": [
+    "\u0003뽑기 비콘\u0002에 {commander}을 올리면 \u0004{draw_cost}원\u0002에 유닛이 하나 나옵니다. 적은 골목 \u0006양쪽 문\u0002에서 나옵니다.",
+    "\u0003합치기 비콘\u0002에 재료만 딱 맞게 올려 두면 저절로 합쳐집니다. 재료는 \u0004임무 목표(F10)\u0002에 있습니다.",
+    "\u0003골리앗, 레이스, 고스트\u0002처럼 공중을 치는 유닛도 챙기세요. \u0006나는 적\u0002도 옵니다."
+   ],
+   "home": "\u0003곧 적이 옵니다. \u0002처음 받은 유닛부터 골목 옆에 세우세요.",
+   "stim": "\u0004{names}\u0002: \u0003스팀팩\u0002 한 번에 체력 10이 들고, 다시 안 찹니다.",
+   "drawn": "\u0007뽑았습니다: \u0004{name}",
+   "bought": "\u0007{what} 샀습니다. \u0002내 구역에 나왔습니다.",
+   "broke": "\u0006돈이 모자랍니다. \u0004{cost}원\u0002이 듭니다.",
+   "merged": "\u0007합체 성공! \u0004{name}",
+   "merge_failed": "\u0006꽝! \u0002재료만 날아갔습니다. 다음에는 될 겁니다.",
+   "not_merged": "\u0006그 재료로는 안 됩니다. \u0002돌려보냈습니다.",
+   "sold": "\u0004{name}\u0002 팔고 \u0007{refund}원",
+   "reward": "\u0003{kills}마리 처치! \u0007{reward}",
+   "first_round": "\u00031라운드\u0002: {what}  \u0007+{income}원",
+   "round": "\u0003{n}라운드\u0002: {what}  \u0007+{income}원",
+   "last_round": "\u0006마지막 라운드\u0002: {what}  \u0007+{income}원",
+   "next": "\u0002다음: \u0004{what}",
+   "boss_walker": "\u0006{name}가 내 골목에 들어왔습니다! \u0004{until}라운드\u0002 전에 잡으세요.",
+   "boss_warn": "\u0006{name}가 아직 살아 있습니다. \u0002이번 라운드 안에 잡아야 합니다.",
+   "boss_dead": "\u0007{name} 처치! +{ore}원",
+   "boss_left": "\u0006{name}를 놓쳤습니다. \u0002돈 \u0004{ore}원\u0002을 뺏겼습니다.",
+   "boss_fail": "\u0006{name}를 못 잡아 탈락했습니다.",
+   "warn": "\u0006골목에 {n}마리! \u0004{limit}마리\u0002면 탈락입니다.",
+   "lost": "\u0006적이 {limit}마리 쌓여 탈락했습니다. \u0002다음에는 나는 적과 큰 적에 맞는 유닛을 섞어 보세요.",
+   "all_lost": "\u0006모두 탈락했습니다. 패배!",
+   "won": "\u0007마지막 보스를 잡았습니다. 승리!",
+   "time_up": "\u0006시간 안에 보스를 못 잡았습니다. 패배!",
+   "gift_sent": "\u0004{to}번\u0002에게 \u0004{ore}원\u0002 보냈습니다.",
+   "leaderboard": "골목의 적 ({limit}마리면 탈락)"
+  },
+  "objectives": [
+   "\u0004{rounds}라운드\u0002에 나오는 보스를 잡으면 \u0007승리",
+   "골목에 적이 \u0004{limit}마리\u0002 쌓이거나 마지막 보스를 놓치면 \u0006탈락",
+   "",
+   "\u0003작은 적에게 센 유닛: \u0004{strong_small}",
+   "\u0003큰 적에게 센 유닛: \u0004{strong_large}",
+   "\u0003나는 적을 못 치는 유닛\u0002: 탱크, 듀크 탱크",
+   "",
+   "\u0003팔기 비콘\u0002: 올려 둔 것을 약한 것부터 모두 팝니다",
+   "\u0003합치기 비콘\u0002: 재료만 딱 맞게 올립니다",
+   "\u0003가게\u0002: {commander} \u0004{shop1}원\u0002, 듀크 탱크 \u0004{shop2}원",
+   "\u0003보내기 비콘\u0002: 다른 사람에게 \u0004{gift}원",
+   "",
+   "\u0003조합표\u0002 (스케저 + 카잔스키는 도박: 배틀 반, 히페리온 4분의 1, 꽝 4분의 1)"
+  ],
+  "objective_stim": "\u0004{names}\u0002의 스팀팩: 체력 10을 쓰고 12초쯤 두 배로 빨리 쏩니다",
+  "recipe_need": "{name} {n}",
+  "recipe_join": " + ",
+  "recipe_line": "{needs} = \u0004{result}",
+  "list_join": ", ",
+  "reward_join": ", ",
+  "reward_ore": "{ore}원",
+  "reward_unit": "{name} {n}",
+  "briefing": [
+   "골목을 도는 적을 뽑은 유닛으로 막는 맵입니다. 13분쯤 걸립니다.",
+   "문이 둘이라 적이 양쪽에서 섞여 나옵니다. 나는 적도 있습니다.",
+   "보스는 골목을 같이 돕니다. 놓치면 돈을 뺏기고, 마지막 보스를 놓치면 집니다.",
+   "스케저와 카잔스키를 합치면 대박이 날 수도, 꽝이 날 수도 있습니다."
+  ],
+  "sounds": {
+   "merged": "sound\\Misc\\TRescue.wav",
+   "merge_failed": "sound\\Misc\\Buzz.wav",
+   "boss_walker": "sound\\Misc\\Transmission.wav",
+   "won": "sound\\Misc\\YouWin.wav"
+  }
+ }
+}

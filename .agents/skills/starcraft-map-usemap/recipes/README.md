@@ -25,6 +25,7 @@
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
 | [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 2~60라운드, 예시 7분부터, 보스는 설계 |
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
+| [random-draw-defense](random-draw-defense/NOTES.md) | 랜덤으로 뽑은 유닛을 합쳐 키우며 길을 도는 적을 막는다 | 1~6 | 12~75분, 보스는 설계 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
 | [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~6 | 예시 10~16분(모의), 큰 것 잡기는 고르기 |

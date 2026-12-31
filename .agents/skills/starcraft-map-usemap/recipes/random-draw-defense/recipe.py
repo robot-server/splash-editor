@@ -65,12 +65,13 @@ def make(d, out, extra=((), None), say=lambda s: None, keep=None):
         saved = _build.differs(d, cli, extra[0])
         spots, ground, note = _terrain.measure(d, cli)
         ground += _terrain.placed(cli)
-        say(f"지형: 바닥 {note['groups']}가지, 두대드 {note['doodads']:.1%}, 곧은 벽 {note['straight']:.0%}, "
+        say(f"지형: 바닥 {note['groups']}가지, 두대드 {note['doodads']:.1%}, 검은 빈칸 {note['black']:.0%}, "
             f"길 {note['lane']:.0f}칸, 설 자리 {min(note['stands'])}칸")
-        hard = []
+        hard, tips = [], []
         if min(note["stands"]) >= _terrain.MIN_STANDS:
             say(f"모의 (한 판 약 {_design.minutes(d):.0f}분):")
             hard, note = balance.judge(d, spots, say)
+            tips = note["알림"]
             if hard and ground:
                 hard.append("지형을 고치면 이 숫자도 달라집니다. 지형부터 고치세요")
         if saved or ground or hard:
@@ -86,6 +87,10 @@ def make(d, out, extra=((), None), say=lambda s: None, keep=None):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+    for x in tips:
+        say(f"알림: {x}")
+    if d.told:
+        say("안 적어서 기본값으로 둔 칸: " + ", ".join(d.told))
     say(f"{out}: 트리거 {len(_build.triggers(d)) + len(extra[0])}개 (얹은 것 {len(extra[0])}개), 저장된 값이 설계와 같음")
     return note
 
