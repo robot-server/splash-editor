@@ -2,6 +2,8 @@
  "concept": "한 기 한 기가 센 유닛을 뽑아 세모난 길을 막는다. 새로 뽑을지, 있는 유닛을 업그레이드로 키울지 정해야 한다.",
  "choices": ["시민 한 명으로 유닛을 하나 더 세울까, 미네랄 복권으로 있는 유닛을 키울까", "공중 적이 오기 전에 지상만 치는 큰 가디언을 노려도 될까", "시민 복권으로 불려서 비싼 복권을 두 번 긁을까"],
  "players": 6,
+ "difficulty": {"level": "normal", "seats": 6},
+ "rules": {"win": "time", "pace": "clock", "grace": 0},
  "map": {
   "size": [96, 96],
   "tileset": "jungle",
@@ -26,7 +28,8 @@
    {"terrain": "Jungle", "shape": "ellipse", "at": [86, 13], "r": [6, 9]}
   ],
   "order": ["Water", "Dirt", "Jungle", "Rocky Ground", "Mud", "Ruins", "High Dirt", "High Jungle", "High Ruins"],
-  "doodads": [[133, 2528, 112], [163, 2272, 2320], [163, 160, 1168], [162, 224, 1616], [162, 2976, 1040], [163, 1440, 112], [161, 2784, 1184], [108, 544, 176], [163, 864, 80], [162, 992, 336], [162, 1824, 272], [163, 2912, 1360], [162, 928, 2256], [161, 416, 1056], [162, 800, 624], [162, 1312, 144], [162, 160, 1424], [162, 2912, 2160], [130, 2528, 640], [162, 1632, 2320], [163, 2272, 80], [162, 352, 2320], [161, 352, 1440], [122, 224, 832], [83, 96, 96], [162, 1952, 2256], [162, 2656, 1360], [162, 2080, 656], [86, 2400, 400], [162, 1120, 272], [162, 2976, 1776], [162, 2208, 656], [162, 224, 2448], [114, 2656, 848]]
+  "doodads": [[133, 2528, 112], [163, 2272, 2320], [163, 160, 1168], [162, 224, 1616], [162, 2976, 1040], [163, 1440, 112], [161, 2784, 1184], [108, 544, 176], [163, 864, 80], [162, 992, 336], [162, 1824, 272], [163, 2912, 1360], [162, 928, 2256], [161, 416, 1056], [162, 800, 624], [162, 1312, 144], [162, 160, 1424], [162, 2912, 2160], [130, 2528, 640], [162, 1632, 2320], [163, 2272, 80], [162, 352, 2320], [161, 352, 1440], [122, 224, 832], [83, 96, 96], [162, 1952, 2256], [162, 2656, 1360], [162, 2080, 656], [86, 2400, 400], [162, 1120, 272], [162, 2976, 1776], [162, 2208, 656], [162, 224, 2448], [114, 2656, 848]],
+  "reveal": ["shop", "road", "arena"]
  },
  "places": {
   "path": [[48, 12.5], [60, 28.6], [72.5, 44.6], [80.5, 60.5], [65, 61], [48, 61], [31, 61], [15.5, 60.5], [26, 44.6], [37.2, 28.6]],
@@ -100,21 +103,33 @@
  "upgrades": {"bonus": 0.15, "cost": 2, "step": 2, "max": 100},
  "kills_per_citizen": 8,
  "prep": 25,
- "crowd": [1.0, 1.8, 3.3, 4.2, 4.8, 6.0],
- "limit": [85, 110, 135, 135, 165, 200],
- "warn": [0.4, 0.75],
+ "foes": {
+  "probe": {"unit": "Protoss Probe", "hp": 1100},
+  "medic": {"unit": "Terran Medic", "hp": 4100},
+  "dragoon": {"unit": "Protoss Dragoon", "hp": 2800},
+  "shuttle": {"unit": "Protoss Shuttle", "hp": 3400},
+  "goliath": {"unit": "Terran Goliath", "hp": 6500},
+  "drone": {"unit": "Zerg Drone", "hp": 17000},
+  "archon": {"unit": "Protoss Archon", "hp": 11000},
+  "corsair": {"unit": "Protoss Corsair", "hp": 11000},
+  "hydra": {"unit": "Zerg Hydralisk", "hp": 22000},
+  "tank": {"unit": "Terran Siege Tank (Tank Mode)", "hp": 19000},
+  "boss": {"unit": "Fenix (Dragoon)", "hp": 24000}
+ },
  "waves": [
-  {"id": "probe", "unit": "Protoss Probe", "hp": 790, "count": 90, "seconds": 155},
-  {"id": "medic", "unit": "Terran Medic", "hp": 1400, "count": 90, "seconds": 155},
-  {"id": "dragoon", "unit": "Protoss Dragoon", "hp": 2500, "count": 90, "seconds": 155},
-  {"id": "shuttle", "unit": "Protoss Shuttle", "hp": 3700, "count": 90, "seconds": 155},
-  {"id": "goliath", "unit": "Terran Goliath", "hp": 5500, "count": 90, "seconds": 155},
-  {"id": "drone", "unit": "Zerg Drone", "hp": 8000, "count": 90, "seconds": 155},
-  {"id": "archon", "unit": "Protoss Archon", "hp": 10000, "count": 90, "seconds": 155},
-  {"id": "corsair", "unit": "Protoss Corsair", "hp": 14000, "count": 90, "seconds": 155},
-  {"id": "hydra", "unit": "Zerg Hydralisk", "hp": 17000, "count": 90, "seconds": 155},
-  {"id": "tank", "unit": "Terran Siege Tank (Tank Mode)", "hp": 20000, "count": 90, "seconds": 155},
-  {"id": "boss", "unit": "Fenix (Dragoon)", "hp": 22000, "count": 90, "seconds": 155}
+  {"send": [{"foe": "probe", "count": 420}], "seconds": 155, "press": 0.15},
+  {"send": [{"foe": "medic", "count": 420}], "seconds": 155, "press": 0.19},
+  {"send": [{"foe": "dragoon", "count": 420}], "seconds": 155, "press": 0.23},
+  {"send": [{"foe": "shuttle", "count": 420}], "seconds": 155, "press": 0.27},
+  {"send": [{"foe": "goliath", "count": 420}], "seconds": 155, "press": 0.31},
+  {"send": [{"foe": "drone", "count": 420}], "seconds": 155, "press": 0.35},
+  {"send": [{"foe": "archon", "count": 420}], "seconds": 155, "press": 0.39},
+  {"send": [{"foe": "corsair", "count": 420}], "seconds": 155, "press": 0.43},
+  {"send": [{"foe": "hydra", "count": 420}], "seconds": 155, "press": 0.47},
+  {"send": [{"foe": "tank", "count": 420}], "seconds": 155, "press": 0.51},
+  {"send": [{"foe": "boss", "count": 420}], "seconds": 155, "press": 0.55}
  ],
+ "limit": 200,
+ "warn": [0.4, 0.75],
  "theme": "theme.json"
 }

@@ -28,6 +28,7 @@ import fix_names     # noqa: E402
 
 NEUTRAL = 12
 MINERALS = {"Mineral Field (Type 1)", "Mineral Field (Type 2)", "Mineral Field (Type 3)"}
+SIGHT = 9                                                       # 리빌러 하나가 넉넉히 밝히는 거리(타일)
 NEAR = 6                                                        # 얹은 상점의 값이 보여야 하는 거리(타일)
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}                       # 구역마다 들어 있는 무기 수
 
@@ -131,7 +132,9 @@ def build(c, path, extra=((), None)):
     for row in cli.units():                                                    # 견본 미네랄이 1500 으로 나오면 값으로 읽힌다. 드는 시민 수로 맞춘다
         if row["type_name"] in costs:
             cli.set_resource(row["index"], costs[row["type_name"]])
-    scmap.reveal_for_all(cli, c.players)
+    for x, y in land.lamps(c, land.survey(c), SIGHT):
+        for p in range(1, c.players + 1):
+            put("Map Revealer", x, y, p)
 
     # 유닛 능력치. 하나만 고쳐도 그 유닛의 모든 칸이 쓰이므로 다 채운다
     def settings(unit, name=None, hp=None, shields=None, armor=None):
@@ -144,8 +147,8 @@ def build(c, path, extra=((), None)):
         settings(c.unit(role), c.name(role))
         if c.unit(role) in design.SIEGE:
             settings(design.SIEGE[c.unit(role)], c.name(role))
-    for w in c.waves:
-        settings(w["unit"], c.name(w["id"]), w["hp"], 0, 0)
+    for role, x in c.foes.items():
+        settings(x["unit"], c.name(role), x["hp"], 0, x.get("armor", 0))
     for t in c.tickets:
         for unit in c.signs(t):
             cli.edit("unitdef", "set", path, unit, "--name", c.pad_name(t))
@@ -153,8 +156,8 @@ def build(c, path, extra=((), None)):
         settings(x["unit"], options.say(c, name, "name"))
     for x in objects["unit_settings"]:
         settings(x["unit"], x.get("name"), x.get("hp"), x.get("shields", 0), x.get("armor"))
-    up = c.d["upgrades"]
     for u in c.upgrades():
+        up = c.up(u)
         cli.edit("upgrade", "set", path, str(u), "--default-costs", "off", "--minerals", str(up["cost"]), "--mineral-factor", str(up["step"]),
                  "--gas", "0", "--gas-factor", "0", "--time", "0", "--time-factor", "0")
 
@@ -172,15 +175,15 @@ def buttons(c):
     구역 끝의 "기본값을 따른다" 칸은 1 로 채우고, 플레이어 칸과 기본값 칸에 같은 값을 적는다.
     """
     def table(n, players, on, value):
-        row = bytes(value if i in on else 0 for i in range(n))
+        row = bytes(value(i) if i in on else 0 for i in range(n))
         return row * players, row
-    ups, top = set(c.upgrades()), c.d["upgrades"]["max"]
+    ups, top = set(c.upgrades()), lambda u: c.up(u)["max"]
     out = {"PUNI": bytes(228 * 13) + b"\1" * (228 * 12)}
     for tag, n in (("UPGR", 46), ("PUPx", 61)):
         each, base = table(n, 12, ups, top)
         out[tag] = each + bytes(n * 12) + base + bytes(n) + b"\1" * (n * 12)
     for tag, n in (("PTEC", 24), ("PTEx", 44)):
-        each, base = table(n, 12, set(c.techs()), 1)             # 쓸 수 있고, 연구도 끝난 것으로 둔다
+        each, base = table(n, 12, set(c.techs()), lambda _: 1)             # 쓸 수 있고, 연구도 끝난 것으로 둔다
         out[tag] = each * 2 + base * 2 + b"\1" * (n * 12)
     return out
 
@@ -249,7 +252,7 @@ def verify(cli, c, extra=((), None)):
             yield f"{what}: 맵에는 {have}, 설계에는 {want}"
     for role in c.roles():
         i, st = c.stats[c.unit(role)]["id"], c.stats[c.unit(role)]
-        hp, shield, armor = (c.slot(role)["hp"], 0, 0) if role in {w["id"] for w in c.waves} else (st["hp"], st["shields"], st["armor"])
+        hp, shield, armor = (c.slot(role)["hp"], 0, c.slot(role).get("armor", 0)) if role in c.foes else (st["hp"], st["shields"], st["armor"])
         yield from same(f"{role} 의 (체력, 방패, 방어)", (struct.unpack_from("<I", unix, 228 + i * 4)[0] // 256,
                                                   struct.unpack_from("<H", unix, 228 * 5 + i * 2)[0], unix[228 * 7 + i]), (hp, shield, armor))
         names[c.unit(role)] = c.name(role)
@@ -270,6 +273,7 @@ def verify(cli, c, extra=((), None)):
     want.update(x for t in c.tickets for x in (t["pad"], c.show(t)))
     want.update(x["unit"] for x in c.options.values())
     want.update(x["unit"] for x in objects.get("units", []))
+    want["Map Revealer"] += len(land.lamps(c, land.survey(c), SIGHT)) * c.players
     amount = {struct.unpack_from("<H", sec["UNIT"], at + 8)[0]: struct.unpack_from("<I", sec["UNIT"], at + 20)[0] for at in range(0, len(sec["UNIT"]), 36)}
     for t in c.tickets:
         if c.show(t) in MINERALS:
@@ -294,21 +298,26 @@ def verify(cli, c, extra=((), None)):
 
 
 def inspect(c, say=print):
-    """설계가 최소 품질을 지키는지 잰다. 걸린 것을 값·지형·난이도로 묶어 한꺼번에 알리고, 하나라도 있으면 맵을 만들지 않는다."""
+    """설계가 놀 수 있는 맵이 되는지 잰다. 걸린 것을 값·지형·난이도로 묶어 한꺼번에 알리고, 하나라도 있으면 맵을 만들지 않는다.
+    취향에 드는 것은 "알림" 으로 말해 주기만 한다."""
     bad = {"값과 글 (design.py)": [*c.bad, *(design.copied(c) if getattr(c, "source", None) else ())]}
-    later = []
+    later, tell = [], lambda rows: [say(f"알림: {x}") for x in rows]
     if c.broken():
-        later.append("지형과 난이도는 재지 못했습니다. 위의 유닛·복권·사람 수 문제를 먼저 고치세요")
+        later.append("지형과 난이도는 재지 못했습니다. 위의 유닛·복권·웨이브 문제를 먼저 고치세요")
     else:
         say(c.yard_note())
+        tell(design.notes(c))
         ground = land.survey(c)
         bad["지형 (land.py --show 로 볼 수 있음)"] = list(land.problems(c, ground))
+        tell(land.notes(c, ground))
         if land.playable(c, ground):
-            bad["난이도 (balance.py --tune 이 맞춰 줌)"] = balance.judge(c, ground, say=say) + balance_options.judge(c, ground, say=say)
+            hard, soft = balance.judge(c, ground, say=say)
+            bad["난이도 (balance.py --tune 이 맞춰 줌)"] = hard
+            tell([*soft, *balance_options.judge(c, ground, say=say)])
         else:
             later.append("난이도는 재지 못했습니다. 길·유닛 자리·복권방이 제대로 나뉘어야 잴 수 있습니다")
     if any(bad.values()):
-        raise CliError("설계가 기준에 못 미칩니다. 맵을 만들지 않았습니다\n" + "\n".join(
+        raise CliError("이 설계로는 맵을 만들지 않습니다\n" + "\n".join(
             f"[{k}]\n" + "\n".join(f"  - {x}" for x in v) for k, v in bad.items() if v) + "".join(f"\n  * {x}" for x in later))
 
 

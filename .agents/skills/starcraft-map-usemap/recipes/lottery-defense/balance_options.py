@@ -7,14 +7,12 @@ balance.py 의 셈에 세 가지를 더한다.
 - 같은 운. 같은 판에서 같은 복권을 몇 번째 긁느냐로 결과가 정해져, 쓴 판과 안 쓴 판을 짝지어 견줄 수 있다.
 """
 import collections
-import multiprocessing
-import os
 import random
 import statistics
 
 import balance
 import options
-from balance import EASY, SPAM, STEP, rate
+from balance import SPAM, STEP, rate
 
 RUNS = 40
 EVEN = (0, 1)
@@ -29,10 +27,10 @@ class Luck:
     def __init__(self, seed):
         self.seed, self.seen = seed, collections.Counter()
 
-    def choice(self, items):
+    def draw(self, items, pick):
         key = str(items)
         self.seen[key] += 1
-        return random.Random(f"{self.seed}/{key}/{self.seen[key]}").choice(items)
+        return pick(random.Random(f"{self.seed}/{key}/{self.seen[key]}"))
 
 
 class Herd:
@@ -100,7 +98,7 @@ class Seat(balance.Seat):
         if self.g.wants(n) and (self.g.haste == "rush" or self is self.g.seats[0]):              # 공용 업그레이드 값. rush 는 모두가 모은다
             keep = self.g.next_price()
         if self.g.cut and self.g.left:
-            if self.g.cut == "spam" or self is self.g.seats[0] and n >= SAVE * len(self.t.waves):
+            if self.g.cut == "spam" or self is self.g.seats[0] and n >= SAVE * len(self.t.mix):
                 keep = max(keep, self.g.cost)
         if self.ore > keep:
             self.ore -= keep
@@ -113,18 +111,18 @@ class Seat(balance.Seat):
             return
         if self.g.sell == "dump":
             self.drop(list(self.rows))
-        elif n >= LATE * len(self.t.waves):
+        elif n >= LATE * len(self.t.mix):
             self.drop(self.weak(n, WORTH)[:EACH])
         self.spend(n)
 
     def weak(self, n, limit=float("inf")):
         """팔 수 있는 유닛을 팔기 좋은 것부터. 주는 피해가, 판 값으로 업그레이드해서 느는 피해의 limit 배 아래인 것만."""
-        best = max(self.gain(u, n) for u in {g.upgrade for g in self.t.guns.values()})
-        waves, last = (n, n + 1), len(self.t.waves) - 1
+        best = max((self.gain(u, n) for u in self.t.lines), default=0.)
+        mix, last = self.t.mix, len(self.t.mix) - 1
 
         def pays(role, share):
             level = self.level[self.t.guns[role].upgrade]
-            own = (1 - (1 - share) ** 12) * sum(self.t.rate(role, level, min(i, last)) for i in waves) / 2
+            own = (1 - (1 - share) ** 12) * sum(m * self.t.rate(role, level, i) for k in (n, n + 1) for i, m in mix[min(k, last)].items()) / 2
             return own / max(1e-9, best * self.g.prices[role])
         score = {k: pays(*k) for k in {(role, share) for role, _, share in self.rows if role in self.g.prices}}
         return sorted((x for x in self.rows if score.get((x[0], x[2]), limit) < limit), key=lambda x: score[x[0], x[2]])
@@ -153,7 +151,7 @@ class Game(balance.Game):
         x, y = t.c.options.get("cut"), t.c.options.get("sell")
         self.even, self.cut, self.sell, self.free = even, cut, sell, [[], []]
         self.left, self.rest, self.used, self.healed, self.touched, self.sold = x["uses"] if x else 0, 0, 0, 0, 0, 0
-        self.cost, self.prices, self.keep = x["cost"][seats - 1] if x else 0, y["prices"] if y else {}, y["keep"] if y else 0
+        self.cost, self.prices, self.keep = t.c.price("cut", seats) if x else 0, y["prices"] if y else {}, y["keep"] if y else 0
         self.sham = sham
         self.haste, self.fast, self.lock, self.steps, self.seats = haste, 0, 0, [], []
         if haste:
@@ -161,9 +159,12 @@ class Game(balance.Game):
             self.pause, base = z["rest"], options.swift_weapons(t.c)
             for v in (100, *z["cooldown"]):                    # 반올림 때문에 무기마다 조금 다르다. 가장 덜 빨라지는 무기로 센다
                 self.steps.append({r: min(base[w] / options.cooldown(base[w], v) for w in options.held(t.c, t.c.unit(r))) for r in t.c.units})
-        self.herds = [Herd(w["hp"]) for w in t.waves]
+        self.herds = [Herd(x["hp"]) for x in t.foes]
         super().__init__(t, seats, policy, seed)
-        self.rng = Luck(seed)
+        self.luck = Luck(seed)
+
+    def draw(self, rows, n):
+        return self.luck.draw(rows, lambda rng: rng.choices(rows, [x[3] for x in rows])[0])
 
     def next_price(self):
         return options.price(self.t.c, self.k, self.fast)
@@ -177,7 +178,7 @@ class Game(balance.Game):
         n, me = max(n, 0), self.seats[0]
         now, then = self.steps[self.fast], self.steps[self.fast + 1]
         more = sum(s.worth(r, n) * a.total() * (then[r] / now[r] - 1) for s in self.seats for r, a in s.army.items())
-        return more / self.next_price() > max(me.gain(u, n) for u in {g.upgrade for g in self.t.guns.values()})
+        return more / self.next_price() > max((me.gain(u, n) for u in self.t.lines), default=0.)
 
     def spot(self, gun):
         free = self.free[gun.flyer]
@@ -192,7 +193,8 @@ class Game(balance.Game):
         return dead
 
     def shoot(self, now):
-        self.herds[now].add(self.foes[now] - self.herds[now].n)
+        for i, h in enumerate(self.herds):
+            h.add(self.foes[i] - h.n)
         super().shoot(now)
         self.rest, self.lock = max(0, self.rest - STEP), max(0, self.lock - STEP)
         payer = max(self.seats, key=lambda s: s.ore) if self.haste == "rush" else self.seats[0]
@@ -214,21 +216,11 @@ class Game(balance.Game):
         buyer.ore -= self.cost
         self.touched += sum(self.foes)
         if not self.sham:
-            self.healed += sum(h.cut(x["percent"] / 100) for h in self.herds)
+            self.healed += sum(h.cut(x["percent"] / 100) for h, f in zip(self.herds, self.t.foes) if not f["boss"])
         self.left, self.rest, self.used = self.left - 1, x["rest"], self.used + 1
 
     def play(self):
         return {**super().play(), "used": self.used, "healed": self.healed, "touched": self.touched, "sold": self.sold, "fast": self.fast}
-
-
-def _load(c, land):
-    global _table
-    _table = balance.Table(c, land)
-
-
-def _one(job):
-    seats, seed, policy, how = job
-    return Game(_table, seats, policy, seed, **how).play()
 
 
 def _better(mine, base):
@@ -246,13 +238,12 @@ def _better(mine, base):
     return good, bad
 
 
-def judge(c, land, n=RUNS, say=lambda s: None, counts=None):
-    """켠 항목이 쓸모 있고, 그것만으로 이기지는 못하고, 너무 쉽게 만들지 않는지. 어긋난 것을 돌려준다.
-    counts 는 잴 사람 수로, 비우면 모두 잰다(시험에서 한 가지만 볼 때 쓴다)."""
+def judge(c, land, n=RUNS, say=lambda s: None):
+    """켠 항목이 쓸모 있고, 그것만으로 이기지는 못하고, 너무 쉽게 만들지 않는지. 알릴 것을 돌려준다. 거절하지는 않는다."""
     if not c.options:
         return []
     on = [k for k in ("cut", "sell", "eud_haste") if k in c.options]
-    ore = max(c.tickets, key=lambda t: sum(k.startswith("minerals") for k in t["slots"]))["id"]
+    ore = max(c.tickets, key=options.ore)["id"]
     wise = {k.removeprefix("eud_"): "wise" for k in on}
     plans = {("base", e): ("watch", {"even": e}) for e in EVEN}
     for e in EVEN if "cut" in on else ():
@@ -270,23 +261,17 @@ def judge(c, land, n=RUNS, say=lambda s: None, counts=None):
         plans["rush", 0] = "watch", {"haste": "rush"}
         plans["first", 0] = ore, {"haste": "rush"}
     plans["all", 0] = "watch", wise
-    # 혼자와 다 함께일 때 모두 재고, 그 사이에서는 너무 쉬워지지 않는지만 본다
-    each = {k: plans if k in (1, c.players) else {("all", 0): plans["all", 0]} for k in counts or range(1, c.players + 1)}
-    jobs = [(k, i, *plan) for k in each for plan in each[k].values() for i in range(n)]
-    order = sorted(range(len(jobs)), key=lambda i: -jobs[i][0])                              # 오래 걸리는 판부터 나눠 준다
-    with multiprocessing.get_context("spawn").Pool(max(1, min(4, (os.cpu_count() or 2) // 2)), _load, (c, land)) as pool:
-        out = dict(zip(order, pool.imap(_one, [jobs[i] for i in order], 4)))
-    rows = iter([out[i] for i in range(len(jobs))])
-    res = {k: {name: [next(rows) for _ in range(n)] for name in each[k]} for k in each}
-    return [x for k in each for x in _verdict(c, k, res[k], n, say)]
+    table, k = balance.Table(c, land), c.seats
+    res = {name: [Game(table, k, policy, i, **how).play() for i in range(n)] for name, (policy, how) in plans.items()}
+    return list(_verdict(c, k, res, n, say))
 
 
 def _verdict(c, k, res, n, say):
     mean = lambda rows, key: statistics.mean(r[key] for r in rows)
 
     def easy(rows, key, what):
-        if rate(rows) > EASY:
-            yield f"{k}명일 때 {what} 승률이 {rate(rows):.0%} 입니다 (기준 {EASY:.0%} 이하). {key}"
+        if rate(rows) > c.level[1] + .03:
+            yield f"{k}명일 때 {what} 승률이 {rate(rows):.0%} 로, 고른 난이도({c.level[1]:.0%} 까지)보다 쉬워집니다. {key}"
 
     def help_(name, what, key, least):
         good, bad = _better(res[name], res["base", name[1]])
@@ -300,9 +285,7 @@ def _verdict(c, k, res, n, say):
                        f"(나아진 판이 {HELP * n:.0f} 이상 많아야 합니다). {key}")
     full = res["all", 0]
     say(f"{k}명, 켠 것을 모두 잘 쓰면 {rate(full):.0%} (깎기 {mean(full, 'used'):.1f}번, 되판 유닛 {mean(full, 'sold'):.0f}기, 공격 속도 {mean(full, 'fast'):.1f}단계)")
-    yield from easy(full, "options.cut.cost 나 options.eud_haste.cost 의 그 사람 수 값을 올리거나 options.sell.prices 를 낮추세요", "선택 항목을 잘 쓰면")
-    if ("base", 0) not in res:
-        return
+    yield from easy(full, "options.cut.cost 나 options.eud_haste.cost 를 올리거나 options.sell.prices 를 낮추세요", "선택 항목을 잘 쓰면")
     base = res["base", 0]
     if "cut" in c.options:
         for e in EVEN:
