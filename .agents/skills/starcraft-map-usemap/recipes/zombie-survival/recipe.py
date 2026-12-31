@@ -176,6 +176,11 @@ class Builder:
             scmap.settle_tile_variants(self.c, self.m["tileset"], self.m["seed"])
             rooms.Painter(self.c, self.d).paint()
 
+    def sign_cells(self):
+        """자리를 정해 둔 장식(map.signs)이 덮는 칸."""
+        shape = {x["id"]: x for x in self.c.doodad_catalogue()} if self.m.get("signs") else {}
+        return {(x + a, y + b) for i, x, y in self.m.get("signs", []) for a in range(-1, shape[i]["w"] + 1) for b in range(-1, shape[i]["h"] + 1)}
+
     def decorate(self, busy):
         """길을 막지 않는 두대드를 흩는다. 바닥이 모두 같은 자리에만 놓아 경계가 잘리지 않는다."""
         rng, ts = random.Random(self.m["seed"]), self.m["tileset"]
@@ -193,7 +198,7 @@ class Builder:
         left = {k: v[0] for k, v in rules.items()}
         cells = [(x, y) for y in range(1, self.h - 9) for x in range(1, self.w - 9)]
         rng.shuffle(cells)
-        busy = set(busy) | {(x + a, y + b) for i, x, y in self.m.get("signs", []) for a in range(-1, shape[i]["w"] + 1) for b in range(-1, shape[i]["h"] + 1)}
+        busy = set(busy) | self.sign_cells()
         for x, y in cells:
             k = kind[y][x]
             if not left.get(k) or not pool.get(k):
@@ -338,7 +343,7 @@ class Builder:
         """무엇을 파는 비콘인지 알아보게 두 칸 위에 견본을 세운다."""
         for item in self.d["shop"]["items"]:
             first = len(self.c.units())
-            self.raw(engine.sign(self.d, item), (item["at"][0], item["at"][1] - 2), 7)
+            self.raw(engine.sign(self.d, item), (item["at"][0], item["at"][1] - 2), 7, 16, 12)            # 비콘에 안 닿게 조금 올린다
             self.c.edit("unit", "set", self.c.path, str(self.c.units()[first]["index"]), "--invincible", "on")
 
     def area(self, name, at, w, h):
@@ -476,6 +481,7 @@ def main(argv=None):
         b.settings()
         b.buttons()
         b.objects(plan)
+        quality.check_fit(d, b)
         b.locations()
         extra = []
         for path in args.extra_triggers:

@@ -707,7 +707,7 @@ def fixed_spots(d):
     if option(d, "core"):
         out += [("핵", option(d, "core")["at"], 4), ("핵을 지키는 적", option(d, "core")["guard"]["at"], 2)]
     out += [("문", at, 2) for _unit, at in city.doors(d)]
-    return out + [("상자", b["at"], 3) for b in d["boxes"]] + [("건물", b["at"], 3) for b in d["props"]]
+    return out + [("상자", b["at"], 3) for b in d["boxes"]] + [("건물", b["at"], 2 if b.get("_small") else 3) for b in d["props"]]
 
 
 def keep_clear(d, plan):
@@ -928,7 +928,7 @@ def check_map(d, b, rep=None):
     # 물자 놓을 자리
     rng = random.Random(d["map"]["seed"])
     luck = {(x, y): rng.random() for y in range(g.h) for x in range(g.w)}     # 경계 타일이 조금 달라져도 나머지 자리는 그대로다
-    busy = keep_clear(d, [])
+    busy = keep_clear(d, []) | b.sign_cells()
     plan, goods, lot = [], [], city.indoors(d)
     locked = {n for n, r in enumerate(d["map"].get("rooms", [])) if all(city.closed(o) for o in r.get("doors", []))}
     for a in d["areas"]:
@@ -958,11 +958,14 @@ def check_map(d, b, rep=None):
             rep.no("물자", f"areas 의 {a['name']} 에 모르는 역할이 있습니다: {', '.join(strange)}")
         if any(r in d["foes"] and n for r, n in wanted.items()) and not den:
             rep.no("물자", f"areas 의 {a['name']} 은 거리인데 적이 있습니다. 첫 낮은 안전해야 하니 적은 소굴에만 두세요.")
-        for role in [r for r, n in wanted.items() if r not in strange for _ in range(n)]:
+        turn = [r for r, n in wanted.items() if r not in strange for _ in range(n)]
+        if lot:                                                 # 사람부터 세운다. 물건은 그 둘레를 비우고 놓는다
+            turn.sort(key=lambda r: r in ITEMS)
+        for role in turn:
             at = take()
             if at is None:
                 break
-            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if at not in lot or not dx or not dy}      # 방 안에서는 비스듬히 붙어도 된다
+            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if at not in lot or role not in ITEMS or not dx or not dy}      # 방 안의 물건끼리는 비스듬히 붙어도 된다
             spots.append(at)
             mine.append((role, at))
         want = sum(n for r, n in wanted.items() if r not in strange)
@@ -1156,6 +1159,36 @@ def check_supply(d, count, rep):
                + (f" 상점 식량은 {price['cost']}원에 {price['give']['food']} 입니다." if price else ""))
     if shares[0] > shares[1] * 1.6:
         rep.note(f"주의: 혼자일 때 한 사람 몫의 식량이 여럿일 때의 {shares[0] / shares[1]:.1f}배입니다. absent_loot 을 올리면 가까워집니다.")
+
+
+def check_fit(d, b):
+    """미리 놓은 유닛이 모두 제자리에 서는가. 몸이 벽에 닿거나 겹치면 게임이 시작하면서 "유닛을 놓을 수 없다" 는 글을 띄운다.
+
+    몸 크기는 놓는 칸보다 클 수 있다. 테란 부속 건물은 왼쪽으로 5~15픽셀 튀어나온다. OpenBW 의 find_unit_placement 를 따른다.
+    """
+    chk, rep = compare_maps.load(b.c.path), Report()
+    grid, stats = scmap.walk_grid(b.c, d["map"]["tileset"], 0, 0, b.w, b.h), {v["id"]: v for v in b.stats.values()}
+    building, goods = (lambda v: v["staredit_group"] & 0x10), {b.stats[u]["id"] for u in ITEM_COLOR if u in b.stats}
+    pass_by = {b.stats[u]["id"] for u in ("Start Location", "Map Revealer")}
+    stand = []
+    for o in range(0, len(chk["UNIT"]), 36):
+        x, y, unit = struct.unpack_from("<HHH", chk["UNIT"], o + 4)
+        v = stats[unit]
+        if unit in pass_by or v["flyer"]:
+            continue
+        x0, y0, x1, y1 = x - v["body"][0], y - v["body"][1], x + v["body"][2], y + v["body"][3]
+        who = f"{v['name']} ({x // 32},{y // 32})"
+        if x0 < 0 or y0 < 0 or x1 >= b.w * 32 or y1 >= b.h * 32 - 32 or not all(grid[j][i] for j in range(y0 // 8, y1 // 8 + 1) for i in range(x0 // 8, x1 // 8 + 1)):
+            rep.no("놓을 수 없는 유닛", f"{who} 의 몸이 벽이나 맵 끝에 닿습니다. 한 칸 떼세요.")
+        for a0, b0, a1, b1, other in stand:
+            if x0 <= a1 and x1 >= a0 and y0 <= b1 and y1 >= b0:
+                w = stats[other]
+                if unit in goods and not (building(w) or other in goods):
+                    continue                                    # 물건은 사람 발밑에 놓일 수 있다
+                rep.no("놓을 수 없는 유닛", f"{who} 이 {w['name']} 과 겹칩니다.")
+                break
+        stand.append((x0, y0, x1, y1, unit))
+    rep.finish()
 
 
 def check_paths(d, b):

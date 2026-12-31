@@ -194,13 +194,14 @@ def furnish(d):
         for x, y in tries:
             foot = {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}
             touch = sum(c not in inside(room) for i, j in foot for c in ((i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)) if c not in foot)
-            if not foot <= cells or foot & (keep | front) or touch < 2 or not whole(cells - foot):
+            side = {(x - 1, y), (x - 1, y + 1)}               # 테란 부속 건물은 몸이 왼쪽으로 튀어나온다. 벽에 닿으면 게임이 못 놓는다
+            if not foot | side <= cells or foot & (keep | front) or touch < 2 or not whole(cells - foot):
                 continue
-            spot = foot
+            spot, gap = foot, side
             break
         if spot:
-            left[id(room)] = cells - spot
-            out.append({"unit": want.pop(), "at": [max(x for x, _y in spot), max(y for _x, y in spot)]})
+            left[id(room)] = cells - spot - gap
+            out.append({"unit": want.pop(), "at": [max(x for x, _y in spot), max(y for _x, y in spot)], "_small": True})
         else:
             rooms = [r for r in rooms if r is not room]
             turn = [r for r in turn if r is not room]

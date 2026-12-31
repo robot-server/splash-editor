@@ -669,6 +669,10 @@ class Form(unittest.TestCase):
         self.assertEqual(d["props"], recipe.load(TOWN)["props"], "같은 설계는 같은 자리에 놓인다")
         foot = {(x["at"][0] - i, x["at"][1] - j) for x in placed for i in (0, 1) for j in (0, 1)}
         self.assertEqual(len(foot), 4 * len(placed))
+        for x in placed:                                       # 부속 건물의 몸은 왼쪽으로 튀어나온다. 벽이나 다른 가구에 닿으면 게임이 못 놓는다
+            left = {(x["at"][0] - 2, x["at"][1] - j) for j in (0, 1)}
+            self.assertFalse(left & foot, x)
+            self.assertTrue(any(left <= rooms.inside(r) for r in d["map"]["rooms"]), x)
         for r in d["map"]["rooms"]:
             if r["box"][1] < 96:
                 self.assertTrue(rooms.whole(rooms.inside(r) - foot), r)
@@ -1095,6 +1099,22 @@ class Maps(unittest.TestCase):
             for box, doors in boxes:
                 way = engine.scmap.walk_reachable(grid, (4 * 60 + 1, 4 * 60 + 1), (4 * (box[0] + 4) + 1, 4 * (box[1] + 3) + 1))
                 self.assertEqual(way, bool(doors), (tileset, box, doors))
+
+    def test_units_that_cannot_stand_are_refused(self):
+        """벽에 닿거나 겹친 유닛을 놓으면 게임이 시작하자마자 "놓을 수 없다" 고 알린다. 저장한 맵에서 몸 크기로 잰다."""
+        d = recipe.load(TOWN)
+        b = recipe.Builder(os.path.join(self.tmp.name, "fit.scx"), d)
+        b.terrain()
+        x, y, _w, _h = d["map"]["rooms"][0]["box"]
+        b.raw("Mineral Cluster Type 2", (x + 5, y + 5), 12, 0, 0)
+        b.raw("Terran Marine", (x + 5, y + 5), 12, 0, 0)               # 물건 위에 선 사람
+        with self.assertRaisesRegex(SystemExit, r"Terran Marine .*Mineral Cluster Type 2 과 겹칩니다"):
+            quality.check_fit(d, b)
+        b.c.edit("unit", "remove", b.c.path, "1")
+        quality.check_fit(d, b)
+        b.raw("Terran Physics Lab", (x + 2, y + 4), 12, 0, 0)          # 칸은 비었지만 몸이 왼쪽 벽에 닿는다
+        with self.assertRaisesRegex(SystemExit, r"Terran Physics Lab .*벽이나 맵 끝에 닿습니다"):
+            quality.check_fit(d, b)
 
     def test_doors_are_saved(self):
         code, said = self.make(TOWN, games="30")
