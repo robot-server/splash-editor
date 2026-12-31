@@ -1,9 +1,9 @@
 Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
 Conditions:
 	Deaths("Player 8", "{phase}", Exactly, 1);
-	Deaths("Player 8", "{stage}", At least, 2);
+	Deaths("Player 8", "{done 1}", At least, 1);
 	Deaths("Player 8", "{free 1}", Exactly, 0);
-	Bring("Current Player", "Men", "nest 1 1", At least, 1);
+	Bring("Current Player", "Men", "nest dune 1", At least, 1);
 
 Actions:
 	Set Deaths("Player 8", "{free 1}", Set To, 1);

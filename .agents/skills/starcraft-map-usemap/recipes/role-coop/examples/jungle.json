@@ -1,0 +1,290 @@
+{
+ "concept": "숲 한가운데 돌 신전에서 깨어난 숲의 왕을, 세 마을이 저마다 병사를 이끌고 남쪽 늪과 북쪽 벌집 두 갈래로 나눠 열어 잡는다",
+ "worries": ["벌목 마을: 돌수레를 모을까, 도끼병을 지금 보낼까", "강가 부족: 구역에 오래 남아 돈을 벌까, 줄어든 병사를 물릴까", "사냥꾼 마을: 습격대를 쫓아가 잡아 돈을 벌까, 구역에 힘을 보탤까"],
+ "players": 3,
+ "difficulty": {"level": "보통", "crew": ["lumber", "river", "hunt"], "minutes": [22, 44]},
+ "size": [128, 128],
+ "terrain": {
+  "tileset": 4,
+  "how": "mix",
+  "base": "High Jungle",
+  "ground": "Dirt",
+  "seed": 21,
+  "rough": 2.6,
+  "road": 3.6,
+  "bend": 3.5,
+  "ways": [
+   {"link": ["lumber", "marsh"]},
+   {"link": ["hunt", "marsh"], "by": [[94, 90]]},
+   {"link": ["lumber", "hollow"]},
+   {"link": ["hollow", "river"]},
+   {"link": ["river", "nest"]},
+   {"link": ["nest", "ridge"]},
+   {"link": ["ridge", "temple"], "by": [[98, 39], [66, 39]]},
+   {"link": ["marsh", "temple"]},
+   {"link": ["cave", "hunt"]}
+  ],
+  "bars": [
+   {"line": [[55, 111], [60, 112]], "wide": 2.4},
+   {"line": [[72, 110], [76, 111]], "wide": 2.4},
+   {"line": [[55, 11], [60, 12]], "wide": 2.4},
+   {"line": [[58, 26], [62, 26]], "wide": 2.2},
+   {"line": [[113, 14], [116, 16]], "wide": 2.4},
+   {"line": [[56, 60], [59, 60]], "wide": 1.2},
+   {"line": [[73, 60], [76, 60]], "wide": 1.2},
+   {"line": [[56, 67], [59, 67]], "wide": 1.2},
+   {"line": [[73, 67], [76, 67]], "wide": 1.2}
+  ],
+  "paint": [
+   {"paint": "Jungle", "where": ["lumber", "river", "hunt", "road", "hollow", "cave"], "patches": 0.5, "grain": [0.14, 0.42]},
+   {"paint": "Mud", "where": ["marsh", "nest"], "patches": 0.6, "grain": [0.15, 0.45]},
+   {"paint": "Rocky Ground", "where": ["ridge", "marsh", "road"], "patches": 0.45, "grain": [0.15, 0.4]},
+   {"paint": "Ruins", "where": ["temple"], "patches": 0.6, "grain": [0.1, 0.35]},
+   {"paint": "High Dirt", "where": ["wall"], "patches": 0.45, "edge": 3, "grain": [0.08, 0.25]}
+  ],
+  "doodads": 420
+ },
+ "choose": {"at": [112, 113], "radius": [10.5, 8.5], "seconds": 40, "unit": "Terran Civilian"},
+ "bases": [
+  {
+   "id": "lumber",
+   "name": "벌목 마을",
+   "at": [22, 106],
+   "radius": [17, 15],
+   "race": "terran",
+   "ore": 300,
+   "gas": 0,
+   "mine": {"side": "left", "patches": 7, "each": 5000, "gas": true, "workers": 8, "worker": {"name": "나무꾼", "ore": 50, "seconds": 12.6}},
+   "bounty": {"score": 600, "ore": 15},
+   "start": [["Terran Barracks", 1], ["Terran Supply Depot", 3], ["Terran Academy", 1]],
+   "guards": {"Terran Firebat": 6},
+   "troops": {
+    "Terran Firebat": {"name": "도끼병", "hp": 170, "armor": 1, "damage": 11, "ore": 100, "seconds": 14},
+    "Terran Goliath": {"name": "돌수레", "hp": 240, "armor": 2, "damage": 38, "ore": 225, "gas": 60, "seconds": 26}
+   },
+   "buildings": {
+    "Terran Command Center": {"name": "마을 회관", "hp": 4000, "armor": 2, "ore": 400, "seconds": 60},
+    "Terran Supply Depot": {"name": "통나무집", "hp": 500, "armor": 1, "ore": 75, "seconds": 18},
+    "Terran Refinery": {"name": "송진 우물", "hp": 600, "armor": 1, "ore": 75, "seconds": 20},
+    "Terran Barracks": {"name": "도끼 훈련소", "hp": 1200, "armor": 1, "ore": 150, "seconds": 35},
+    "Terran Academy": {"name": "도끼 대장간", "hp": 700, "armor": 1, "ore": 125, "seconds": 30},
+    "Terran Factory": {"name": "수레 공방", "hp": 1200, "armor": 1, "ore": 200, "gas": 50, "seconds": 40},
+    "Terran Armory": {"name": "바퀴 창고", "hp": 900, "armor": 1, "ore": 100, "gas": 50, "seconds": 30}
+   },
+   "stand_in": {
+    "guards": [{"Terran Firebat": 8}, {"Terran Firebat": 8, "Terran Goliath": 3}, {"Terran Firebat": 8, "Terran Goliath": 5}],
+    "guard_every": 12,
+    "squads": [{"Terran Firebat": 2}, {"Terran Firebat": 2, "Terran Goliath": 1}, {"Terran Goliath": 3}],
+    "every": 80
+   }
+  },
+  {
+   "id": "river",
+   "name": "강가 부족",
+   "at": [20, 28],
+   "radius": [15, 13],
+   "race": "protoss",
+   "ore": 500,
+   "gas": 0,
+   "bounty": {"score": 300, "ore": 25},
+   "plunder": {"every": 6, "men": 3, "ore": 45},
+   "relief": 3,
+   "start": [["Protoss Pylon", 9], ["Protoss Gateway", 3], ["Protoss Cybernetics Core", 1]],
+   "guards": {"Protoss Zealot": 7},
+   "troops": {
+    "Protoss Zealot": {"name": "창잡이", "hp": 230, "shields": 80, "armor": 3, "damage": 16, "ore": 100, "seconds": 12},
+    "Protoss Dragoon": {"name": "물소 기병", "hp": 230, "shields": 90, "armor": 2, "damage": 42, "ore": 170, "seconds": 18}
+   },
+   "buildings": {
+    "Protoss Pylon": {"name": "물레방아", "hp": 300, "shields": 200, "armor": 0},
+    "Protoss Gateway": {"name": "부족 회당", "hp": 900, "shields": 400, "armor": 1},
+    "Protoss Cybernetics Core": {"name": "물소 우리", "hp": 700, "shields": 300, "armor": 1}
+   },
+   "stand_in": {
+    "guards": [],
+    "guard_every": 15,
+    "squads": [{"Protoss Zealot": 3}, {"Protoss Zealot": 2, "Protoss Dragoon": 1}, {"Protoss Zealot": 1, "Protoss Dragoon": 3}],
+    "every": 80
+   }
+  },
+  {
+   "id": "hunt",
+   "name": "사냥꾼 마을",
+   "at": [109, 62],
+   "radius": [14, 13],
+   "race": "zerg",
+   "ore": 300,
+   "gas": 0,
+   "bounty": {"score": 200, "ore": 40},
+   "relief": 4,
+   "leader": {"unit": "Hunter Killer (Hydralisk)", "name": "사냥 대장", "hp": 900, "armor": 3, "damage": 45, "then": {"exile": 40}},
+   "start": [["Zerg Hatchery", 1], ["Zerg Spawning Pool", 1], ["Zerg Hydralisk Den", 1], ["Zerg Overlord", 4]],
+   "guards": {"Zerg Zergling": 8, "Zerg Hydralisk": 4},
+   "troops": {
+    "Zerg Zergling": {"name": "사냥개", "hp": 110, "armor": 1, "damage": 12, "ore": 45, "seconds": 9},
+    "Zerg Hydralisk": {"name": "활잡이", "hp": 180, "armor": 1, "damage": 26, "ore": 100, "seconds": 13}
+   },
+   "buildings": {
+    "Zerg Hatchery": {"name": "사냥꾼의 집", "hp": 2500, "armor": 1},
+    "Zerg Spawning Pool": {"name": "개 훈련장", "hp": 900, "armor": 1},
+    "Zerg Hydralisk Den": {"name": "활 창고", "hp": 900, "armor": 1},
+    "Zerg Overlord": {"name": "파수꾼 연", "hp": 300, "armor": 1, "ore": 100, "seconds": 20}
+   },
+   "stand_in": {"guards": [], "guard_every": 15, "squads": [{"Zerg Zergling": 4}, {"Zerg Zergling": 3, "Zerg Hydralisk": 2}, {"Zerg Hydralisk": 4}], "every": 80}
+  }
+ ],
+ "inns": [
+  {"id": "herb", "name": "약초 움막", "unit": "Terran Science Facility", "at": [31, 103], "every": 12, "for": ["river", "hunt"]},
+  {"id": "honey", "name": "꿀단지 여관", "unit": "Khaydarin Crystal Formation", "at": [113, 54], "every": 12, "for": ["lumber", "river"]},
+  {"id": "spring", "name": "늪가의 샘", "unit": "Power Generator", "at": [79, 99], "every": 20, "for": ["lumber", "river", "hunt"], "price": 80}
+ ],
+ "zones": [
+  {
+   "id": "marsh",
+   "name": "안개 늪",
+   "at": [64, 104],
+   "radius": [17, 11],
+   "after": [],
+   "goal": {"hold": 150},
+   "flow": {"kind": "burst", "every": 28, "cap": 22},
+   "spawns": 4,
+   "packs": [{"foes": {"boar": 2}, "do": "patrol"}, {"foes": {"vine": 1}, "do": "patrol"}],
+   "guards": {"boar": 8, "vine": 4},
+   "buildings": [["Zerg Creep Colony", 3]]
+  },
+  {
+   "id": "nest",
+   "name": "벌집 골짜기",
+   "at": [55, 19],
+   "radius": [16, 10],
+   "after": [],
+   "goal": {"raze": "Zerg Defiler Mound"},
+   "flow": {"kind": "turn", "every": 7, "cap": 18},
+   "spawns": 5,
+   "packs": [{"foes": {"bee": 3}, "do": "patrol"}, {"foes": {"boar": 4}, "do": "patrol"}, {"foes": {"vine": 2}, "do": "patrol"}],
+   "guards": {"boar": 6, "bee": 6},
+   "buildings": [["Zerg Defiler Mound", 3], ["Zerg Sunken Colony", 3]]
+  },
+  {
+   "id": "ridge",
+   "name": "돌 언덕",
+   "at": [108, 21],
+   "radius": [11.5, 11.5],
+   "after": ["nest"],
+   "goal": {"boss": true},
+   "flow": {"kind": "each", "every": 24, "cap": 12},
+   "spawns": 3,
+   "packs": [{"foes": {"stone": 1}, "do": "patrol"}, {"foes": {"boar": 5}, "do": "patrol"}, {"foes": {"vine": 3}, "do": "patrol"}],
+   "guards": {"stone": 2, "vine": 3},
+   "buildings": [["Zerg Sunken Colony", 2]],
+   "boss": {"unit": "Torrasque (Ultralisk)", "name": "바위 코끼리", "hp": 18000, "armor": 10, "damage": 70, "tricks": [{"kind": "march", "after": 240, "to": "hunt"}]}
+  },
+  {
+   "id": "temple",
+   "name": "돌 신전",
+   "at": [66, 63],
+   "parts": [{"rect": [52, 54, 80, 73]}, {"rect": [58, 48, 74, 54]}],
+   "after": ["marsh", "ridge"],
+   "goal": {"boss": true},
+   "flow": {"kind": "turn", "every": 8, "cap": 18},
+   "spawns": [[55, 57], [77, 57], [77, 70], [55, 70]],
+   "packs": [{"foes": {"stone": 1}, "do": "patrol"}, {"foes": {"vine": 4}, "do": "patrol"}, {"foes": {"bee": 5}, "do": "patrol"}, {"foes": {"boar": 6}, "do": "patrol"}],
+   "guards": {"stone": 4, "vine": 5},
+   "buildings": [["Zerg Sunken Colony", 4]],
+   "boss": {
+    "unit": "Infested Duran",
+    "name": "숲의 왕",
+    "hp": 46000,
+    "armor": 15,
+    "damage": 85,
+    "at": [66, 60],
+    "tricks": [{"kind": "strike", "every": 18, "warn": 4, "size": 6, "kills": 6}, {"kind": "blink", "every": 45}, {"kind": "call", "every": 35, "foes": {"boar": 4}}]
+   }
+  }
+ ],
+ "gate": {"unit": "Terran Bunker"},
+ "foes": {
+  "boar": {"unit": "Devouring One (Zergling)", "name": "멧돼지", "hp": 110, "armor": 1, "damage": 12},
+  "vine": {"unit": "Protoss Archon", "name": "덩굴 정령", "hp": 80, "shields": 140, "armor": 0, "damage": 18},
+  "stone": {"unit": "Fenix (Dragoon)", "name": "걷는 돌", "hp": 600, "armor": 4, "damage": 35},
+  "bee": {"unit": "Zerg Mutalisk", "name": "큰 벌", "hp": 70, "armor": 0, "damage": 9}
+ },
+ "works": {
+  "Zerg Creep Colony": {"name": "독버섯", "hp": 600, "armor": 1},
+  "Zerg Sunken Colony": {"name": "가시나무", "hp": 450, "armor": 3, "damage": 42},
+  "Zerg Defiler Mound": {"name": "큰 벌집", "hp": 4500, "armor": 4}
+ },
+ "raids": {
+  "rifts": [{"id": "hollow", "at": [17, 67], "unit": "Warp Gate", "name": "빈 나무 굴"}, {"id": "cave", "at": [112, 89], "unit": "Stasis Cell/Prison", "name": "동쪽 바위굴"}],
+  "first": 210,
+  "every": 130,
+  "waves": [
+   {"to": "lumber", "from": "hollow", "foes": {"boar": 6}},
+   {"to": "hunt", "from": "cave", "foes": {"boar": 8}},
+   {"to": "river", "from": "hollow", "foes": {"boar": 6, "vine": 2}},
+   {"to": "hunt", "from": "cave", "foes": {"bee": 6, "boar": 4}},
+   {"to": "lumber", "from": "hollow", "foes": {"vine": 5, "boar": 5}},
+   {"to": "lumber", "from": "cave", "foes": {"bee": 10}},
+   {"to": "river", "from": "hollow", "foes": {"stone": 1, "boar": 8}},
+   {"to": "hunt", "from": "cave", "foes": {"stone": 2, "vine": 3}},
+   {"to": "lumber", "from": "hollow", "foes": {"bee": 8, "vine": 6}},
+   {"to": "hunt", "from": "cave", "foes": {"boar": 18}},
+   {"to": "river", "from": "hollow", "foes": {"stone": 3, "bee": 6}},
+   {"to": "lumber", "from": "cave", "foes": {"stone": 3, "vine": 6}},
+   {"to": "lumber", "from": "hollow", "foes": {"boar": 14, "bee": 12}},
+   {"to": "hunt", "from": "cave", "foes": {"stone": 4, "boar": 12}}
+  ]
+ },
+ "win": {"clear": ["temple"]},
+ "lose": [{"minutes": 45}],
+ "reward": {"ore": 400, "gas": 100},
+ "allies": {"cap": 84, "wait": 14},
+ "text": {
+  "title": "{흰색}세 마을과 {초록}숲의 왕",
+  "description": "세 마을이 남쪽 늪과 북쪽 벌집으로 나뉘어 길을 열고\n숲 한가운데 돌 신전에서 숲의 왕을 잡습니다.\n45분 안에 잡아야 합니다.",
+  "board": "잡은 수",
+  "briefing": [
+   "숲 한가운데 돌 신전에서 {노랑}숲의 왕{기본}이 깨어났습니다. {빨강}{minutes}분{기본} 안에 잡아야 합니다.",
+   "신전 문은 {흰색}안개 늪{기본}과 {흰색}돌 언덕{기본}을 모두 끝내야 열립니다. 돌 언덕은 북쪽 {흰색}벌집 골짜기{기본} 너머에 있습니다.\n둘로 나눠 가면 빠르고, 뭉쳐 가면 안전합니다."
+  ],
+  "intro": "{노랑}비콘 하나를 밟아 마을을 고르세요.{기본}\n도끼병 옆은 벌목 마을, 창잡이 옆은 강가 부족, 사냥 대장 옆은 사냥꾼 마을입니다.",
+  "full": "{빨강}{role|은} 다른 사람이 맡았습니다.{기본} 다른 비콘을 밟으세요.",
+  "begin": "{노랑}시작합니다.{기본} 남쪽 {흰색}안개 늪{기본}과 북쪽 {흰색}벌집 골짜기{기본} 어디든 먼저 가도 됩니다.",
+  "won": "{초록}{boss_temple|을} 잡았습니다.{기본} 숲이 조용해졌습니다.",
+  "lost": "{빨강}시간이 다 됐습니다.{기본} {boss_temple|을} 잡지 못했습니다.",
+  "chooser": "마을 고르기",
+  "beacon": "마을 비콘",
+  "forces": {"people": "세 마을", "foes": "깨어난 숲"},
+  "goal": {
+   "choose": "{노랑}비콘 하나를 밟아 마을을 고르세요.{기본} {흰색}{seconds}초{기본}가 지나면 남은 마을을 받습니다.",
+   "lumber": "{노랑}{base_lumber}{기본}\n- 미네랄과 송진을 캐서 도끼병과 돌수레를 뽑으세요. 돌수레는 멀리서 세게 때립니다.\n- 내 병사는 동쪽 {흰색}{inn_honey}{기본}에서 낫습니다. {inn_spring|은} 누구나 {흰색}{inn_price_spring}원{기본}입니다.\n- {초록}{boss_temple|을} 잡으면{기본} 이깁니다. {빨강}{minutes}분이 지나면{기본} 모두 집니다.",
+   "river": "{노랑}{base_river}{기본}\n- 병사 {흰색}{men_river}명{기본} 이상이 싸우는 구역 안에 있으면 {every_river}초마다 미네랄 {흰색}{plunder_river|을}{기본} 법니다.\n- 내 병사는 {흰색}{inn_herb|과} {inn_honey}{기본}에서 낫습니다.\n- {초록}{boss_temple|을} 잡으면{기본} 이깁니다. {빨강}{minutes}분이 지나면{기본} 모두 집니다.",
+   "hunt": "{노랑}{base_hunt}{기본}\n- 적을 잡을 때마다 미네랄을 법니다. 습격대도 돈입니다.\n- {leader_hunt|을} 잃으면 {흰색}{exile_hunt}초{기본} 동안 마을을 못 움직입니다.\n- 내 병사는 벌목 마을 {흰색}{inn_herb}{기본}에서 낫습니다.\n- {초록}{boss_temple|을} 잡으면{기본} 이깁니다. {빨강}{minutes}분이 지나면{기본} 모두 집니다."
+  },
+  "picked": {
+   "lumber": "{노랑}벌목 마을{기본} 담당입니다. 나무꾼에게 미네랄을 캐게 하고 도끼병을 뽑으세요. {흰색}안개 늪{기본}이 가깝습니다.",
+   "river": "{노랑}강가 부족{기본} 담당입니다. 창잡이를 이끌고 {흰색}벌집 골짜기{기본}로 가세요. 구역 안에 있어야 돈이 들어옵니다.",
+   "hunt": "{노랑}사냥꾼 마을{기본} 담당입니다. 적을 잡아야 돈이 들어옵니다. {흰색}동쪽 바위굴{기본}에서 오는 습격대부터 잡으세요."
+  },
+  "enter": {
+   "marsh": "{흰색}안개 늪{기본}\n안에 병사를 둔 채 모두 합쳐 {노랑}150초{기본}를 버티면 끝납니다.",
+   "nest": "{흰색}벌집 골짜기{기본}\n{노랑}큰 벌집 셋{기본}을 모두 부수면 끝납니다. 큰 벌은 날아다닙니다.",
+   "ridge": "{흰색}돌 언덕{기본}\n{노랑}{boss_ridge|이}{기본} 있습니다. {빨강}길이 열리고 4분이 지나면 사냥꾼 마을로 갑니다.",
+   "temple": "{흰색}돌 신전{기본}\n{노랑}{boss_temple|은}{기본} 자리를 옮겨 다니고, {빨강}가지를 떨어뜨립니다.{기본} 땅이 번쩍이면 흩어지세요."
+  },
+  "cleared": {
+   "marsh": "{초록}안개 늪을 끝냈습니다.{기본} 돌 언덕까지 끝내면 신전 문이 열립니다.",
+   "nest": "{초록}벌집을 모두 부쉈습니다.{기본} {흰색}돌 언덕{기본}으로 가는 길이 열렸습니다.",
+   "ridge": "{초록}{boss_ridge|을} 잡았습니다.{기본} 안개 늪까지 끝내면 신전 문이 열립니다."
+  },
+  "healed": "{초록}{name}에서 모두 나았습니다.",
+  "inn_sign": "{name} ({price}원)",
+  "inn_poor": "{빨강}{name}에 낼 미네랄이 부족합니다.{기본} ({흰색}{price}{기본} 필요)",
+  "gate": "가시덤불",
+  "raid": "{노랑}{rift}{기본}에서 {빨강}습격대{기본}가 {흰색}{to}{기본}으로 갑니다.",
+  "exile": "{빨강}{name|을} 잃었습니다.{기본} {흰색}{wait}초{기본} 동안 컴퓨터가 마을을 돌봅니다.",
+  "returned": "{초록}새 {name|이} 왔습니다.{기본} 다시 마을을 움직일 수 있습니다.",
+  "strike": {"temple": "{빨강}가지가 떨어집니다!{기본} {흰색}{warn}초{기본} 안에 번쩍인 자리에서 비키세요."},
+  "left": "{노랑}남은 시간{기본} {흰색}{left}분"
+ }
+}

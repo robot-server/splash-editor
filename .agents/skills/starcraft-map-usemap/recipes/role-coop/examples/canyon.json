@@ -1,140 +1,295 @@
 {
-  "concept": "협곡 끝 우물 마을을 습격하는 모래 마법사를 마을, 초원 부족, 떠돌이 영웅이 힘을 모아 잡는다",
-  "worries": ["마을: 병사를 더 뽑을까, 쓰러진 영웅을 살릴 돈을 남길까", "부족: 족장을 앞세워 빨리 벌까, 야영지에 두고 안전하게 갈까", "영웅: 지금 우두머리를 칠까, 돌아가서 낫고 강화할까"],
-  "players": 6,
-  "size": [128, 128],
-  "terrain": {"tileset": 5, "base": "High Dirt", "ground": "Dirt", "seed": 11, "rough": 3.2, "road": 3.4, "bend": 3,
-    "roads": {"zone 2-zone 3": [[96, 30], [108, 48]], "town-camp": [[17, 76]]},
-    "bars": [{"line": [[52, 84], [58, 88]], "wide": 1.8}, {"line": [[68, 78], [71, 72]], "wide": 1.8}, {"line": [[53, 21], [59, 18]], "wide": 2.6},
-      {"line": [[72, 16], [80, 17]], "wide": 2.6}, {"line": [[95, 98], [99, 101]], "wide": 2.8}, {"line": [[114, 86], [116, 93]], "wide": 2.6}],
-    "paint": [
-      {"paint": "Sand Dunes", "where": ["zone 1", "zone 2", "road"], "patches": 0.5},
-      {"paint": "Dried Mud", "where": ["town", "camp", "zone 1"], "patches": 0.45, "grain": [0.2, 0.5]},
-      {"paint": "Rocky Ground", "where": ["zone 3"], "patches": 0.6},
-      {"paint": "High Sand Dunes", "where": ["wall"], "patches": 0.4, "edge": 3, "grain": [0.08, 0.3]}
-    ], "doodads": 420},
-  "choose": {"at": [66, 111], "radius": [11, 8.5], "seconds": 45, "unit": "Terran Civilian"},
-  "town": {"name": "우물 마을", "at": [25, 100], "radius": [20, 18], "kit": "terran", "mine": "left", "patches": 7, "ore_each": 5000, "gas_income": true,
-    "workers": 8, "worker": "일꾼", "ore": 250, "gas": 0, "bounty": {"score": 500, "ore": 15}, "exile": 60,
-    "leader": {"unit": "Aldaris (Templar)", "name": "촌장", "hp": 250, "shields": 250, "armor": 3, "damage": 10},
-    "start": [["Terran Barracks", 1], ["Terran Supply Depot", 3]], "bunker": 1,
-    "guards": {"Terran Marine": 10, "Terran Siege Tank (Tank Mode)": 1},
-    "troops": {
-      "Terran Marine": {"name": "민병대", "hp": 90, "armor": 0, "damage": 11, "ore": 110, "seconds": 16},
-      "Terran Medic": {"name": "약초꾼", "hp": 90, "armor": 1, "ore": 75, "gas": 25, "seconds": 16},
-      "Terran Siege Tank (Tank Mode)": {"name": "투석기", "hp": 240, "armor": 1, "damage": 34, "ore": 275, "gas": 100, "seconds": 34}},
-    "buildings": {
-      "Terran Command Center": {"name": "마을 회관", "hp": 6000, "armor": 2, "ore": 400, "seconds": 60},
-      "Terran Supply Depot": {"name": "집", "hp": 500, "armor": 1, "ore": 75, "seconds": 18},
-      "Terran Refinery": {"name": "우물", "hp": 600, "armor": 1, "ore": 75, "seconds": 20},
-      "Terran Barracks": {"name": "훈련소", "hp": 1200, "armor": 1, "ore": 150, "seconds": 35},
-      "Terran Academy": {"name": "약초방", "hp": 700, "armor": 1, "ore": 125, "seconds": 30},
-      "Terran Factory": {"name": "공방", "hp": 1200, "armor": 1, "ore": 200, "gas": 50, "seconds": 40},
-      "Terran Machine Shop": {"name": "투석기 작업장", "hp": 600, "armor": 1, "ore": 75, "gas": 25, "seconds": 20},
-      "Terran Bunker": {"name": "초소", "hp": 600, "armor": 2, "ore": 100, "seconds": 18}}},
-  "camp": {"name": "초원 부족", "at": [22, 52], "radius": [14, 13], "kit": "protoss", "ore": 300, "bounty": {"score": 250, "ore": 30}, "plunder": {"every": 10, "men": 4, "ore": 25}, "relief": 3,
-    "chief": {"unit": "Fenix (Zealot)", "name": "족장", "hp": 700, "shields": 200, "armor": 3, "damage": 30},
-    "heir": {"unit": "Protoss Archon", "name": "족장의 형제", "hp": 300, "shields": 700, "armor": 2, "damage": 35},
-    "start": [["Protoss Pylon", 7], ["Protoss Gateway", 2], ["Protoss Cybernetics Core", 1]],
-    "guards": {"Protoss Zealot": 8},
-    "warriors": {
-      "Protoss Zealot": {"name": "부족 전사", "hp": 255, "shields": 35, "armor": 2, "damage": 16, "ore": 100, "seconds": 11},
-      "Protoss Dragoon": {"name": "투창 기병", "hp": 220, "shields": 60, "armor": 2, "damage": 34, "ore": 175, "seconds": 18}},
-    "buildings": {
-      "Protoss Pylon": {"name": "천막", "hp": 300, "shields": 200, "armor": 0},
-      "Protoss Gateway": {"name": "전사의 집", "hp": 900, "shields": 400, "armor": 1},
-      "Protoss Cybernetics Core": {"name": "마구간", "hp": 700, "shields": 300, "armor": 1}}},
-  "inns": {"every": 12, "town": {"unit": "Terran Science Facility", "name": "우물가 여관"}, "camp": {"unit": "Khaydarin Crystal Formation", "name": "부족의 샘"}},
-  "zones": [
-    {"id": "dune", "name": "모래 언덕", "at": [59, 76], "radius": [17, 16], "spawns": 4, "cap": 14, "every": 18,
-     "packs": [{"dog": 4}, {"dog": 3, "spear": 1}, {"spear": 2}, {"dog": 5}], "guards": {"dog": 8, "spear": 3},
-     "buildings": [["Zerg Sunken Colony", 3], ["Zerg Hatchery", 1]],
-     "boss": {"unit": "Hunter Killer (Hydralisk)", "name": "독전갈 여왕", "hp": 13000, "armor": 7, "damage": 60},
-     "gate": {"unit": "Zerg Nydus Canal"}},
-    {"id": "bones", "name": "뼈 무덤", "at": [66, 27], "radius": [22, 15], "spawns": 5, "cap": 16, "every": 20,
-     "packs": [{"dog": 6}, {"spear": 3}, {"rhino": 1}, {"dog": 3, "spear": 2}, {"rhino": 1, "dog": 2}], "guards": {"spear": 6, "rhino": 2},
-     "buildings": [["Zerg Sunken Colony", 6], ["Zerg Spire", 1]],
-     "boss": {"unit": "Torrasque (Ultralisk)", "name": "뼈 코뿔소", "hp": 24000, "armor": 14, "damage": 90},
-     "gate": {"unit": "Zerg Nydus Canal"}},
-    {"id": "tower", "name": "마법사의 탑", "at": [104, 88], "radius": [17, 21], "spawns": 5, "cap": 18, "every": 20,
-     "packs": [{"spear": 4}, {"rhino": 2}, {"dog": 8}, {"spear": 3, "rhino": 1}, {"dog": 6, "spear": 1}], "guards": {"spear": 6, "rhino": 4},
-     "buildings": [["Zerg Sunken Colony", 7], ["Zerg Hive", 1]],
-     "boss": {"unit": "Tassadar/Zeratul (Archon)", "name": "모래 마법사", "hp": 19000, "shields": 6000, "armor": 22, "damage": 95}}],
-  "foes": {
-    "dog": {"unit": "Zerg Zergling", "name": "모래 들개", "hp": 70, "armor": 0, "damage": 9},
-    "spear": {"unit": "Zerg Hydralisk", "name": "가시 도마뱀", "hp": 160, "armor": 1, "damage": 20},
-    "rhino": {"unit": "Zerg Ultralisk", "name": "모래 코뿔소", "hp": 650, "armor": 3, "damage": 36}},
-  "works": {
-    "Zerg Sunken Colony": {"name": "가시 기둥", "hp": 500, "armor": 3, "damage": 55},
-    "Zerg Hatchery": {"name": "들개 굴", "hp": 1800, "armor": 2},
-    "Zerg Spire": {"name": "뼈 제단", "hp": 1500, "armor": 2},
-    "Zerg Hive": {"name": "마법사의 탑", "hp": 3000, "armor": 3}},
-  "heroes": {"seats": 4, "score": 250, "gas": 52, "cost": {"first": 60, "step": 8}, "levels": {"attack": 40, "armor": 40},
-    "revive": {"seconds": 30, "ore": 100},
-    "friends": [{"kills": 60, "unit": "Terran Marine", "count": 3}, {"kills": 150, "unit": "Protoss Zealot", "count": 3}, {"kills": 300, "unit": "Protoss Dragoon", "count": 3}, {"kills": 500, "unit": "Terran Siege Tank (Tank Mode)", "count": 2}],
-    "classes": [
-      {"id": "bow", "name": "석궁 사수", "unit": "Jim Raynor (Marine)", "hp": 1000, "armor": 2, "damage": 52, "bonus": 5},
-      {"id": "fire", "name": "불꽃 기사", "unit": "Gui Montag (Firebat)", "hp": 1500, "armor": 3, "damage": 38, "bonus": 4},
-      {"id": "giant", "name": "돌 거인", "unit": "Fenix (Dragoon)", "hp": 800, "shields": 500, "armor": 3, "damage": 85, "bonus": 8},
-      {"id": "rider", "name": "창 기수", "unit": "Jim Raynor (Vulture)", "hp": 1050, "armor": 2, "damage": 110, "bonus": 12}]},
-  "raids": {"from": [45, 47], "rift": "Warp Gate", "first": 300, "every": 200,
-    "waves": [{"to": "town", "foes": {"dog": 6}}, {"to": "camp", "foes": {"dog": 8}}, {"to": "town", "foes": {"dog": 6, "spear": 3}},
-      {"to": "town", "foes": {"spear": 6}}, {"to": "camp", "foes": {"dog": 8, "spear": 4}}, {"to": "town", "foes": {"rhino": 1, "dog": 8}},
-      {"to": "town", "foes": {"spear": 8}}, {"to": "camp", "foes": {"rhino": 2, "dog": 6}}, {"to": "town", "foes": {"rhino": 2, "spear": 4}},
-      {"to": "town", "foes": {"spear": 10, "dog": 6}}, {"to": "town", "foes": {"rhino": 3, "dog": 8}}, {"to": "camp", "foes": {"rhino": 2, "spear": 8}},
-      {"to": "town", "foes": {"rhino": 4, "spear": 6}}, {"to": "town", "foes": {"rhino": 5, "spear": 8, "dog": 8}}, {"to": "town", "foes": {"rhino": 8, "spear": 14, "dog": 10}}]},
-  "crowd": [1, 1.1, 1.15, 1.2, 1.25, 1.3],
-  "boss_share": [45, 55, 65, 80, 90, 100],
-  "reward": {"ore": 300, "gas": 150},
-  "stand_in": {"cap": 66, "wait": 16,
-    "town": {"guard_every": 12, "every": 70, "guards": [{"Terran Marine": 10, "Terran Siege Tank (Tank Mode)": 1}, {"Terran Marine": 14, "Terran Siege Tank (Tank Mode)": 3}, {"Terran Marine": 16, "Terran Siege Tank (Tank Mode)": 6}], "squads": [{"Terran Marine": 3}, {"Terran Marine": 4}, {"Terran Siege Tank (Tank Mode)": 1, "Terran Marine": 3}]},
-    "camp": {"every": 60, "squads": [{"Protoss Zealot": 3}, {"Protoss Zealot": 4}, {"Protoss Zealot": 1, "Protoss Dragoon": 3}]},
-    "hero": {"name": "떠돌이 용병", "every": 45, "ranks": [
-      {"unit": "Terran Goliath", "name": "떠돌이 용병", "hp": 300, "armor": 1, "damage": 16},
-      {"unit": "Alan Schezar (Goliath)", "name": "이름난 용병", "hp": 550, "armor": 2, "damage": 38},
-      {"unit": "Edmund Duke (Tank Mode)", "name": "용병 대장", "hp": 1200, "armor": 4, "damage": 100}]}},
-  "text": {
-    "title": "{노랑}협곡의 {흰색}모래 마법사",
-    "description": "마을, 부족, 영웅으로 역할을 나눠\n협곡 끝의 모래 마법사를 잡는 협동 RPG입니다.\n빈 역할은 컴퓨터가 맡아 혼자서도 됩니다.",
-    "forces": {"people": "협곡 사람들", "foes": "모래 마법사"},
-    "board": "잡은 수",
-    "chooser": "역할 고르기", "gate": "모래 장벽", "beacon": "역할 비콘", "lab": "강화소", "rift": "모래 틈", "inn_sign": "{inn_town} (영웅 부활 {price}원)",
-    "briefing": ["{노랑}모래 마법사{기본}가 협곡의 우물을 말리고 괴물을 보냅니다.\n마을과 초원 부족, 떠돌이 영웅들이 함께 막습니다.",
-      "역할은 셋입니다.\n{흰색}마을{기본}은 자원을 캐고 병사를 뽑습니다.\n{흰색}부족{기본}은 적을 잡아 번 돈으로 전사를 뽑습니다.\n{흰색}영웅{기본}은 혼자 싸우며 계속 강해집니다.",
-      "구역마다 우두머리를 잡으면 다음 구역이 열립니다.\n{빨강}마을 회관이 부서지면 모두 집니다.",
-      "아무도 고르지 않은 역할은 컴퓨터가 맡습니다."],
-    "goal": {
-      "choose": "{노랑}비콘에 올라가 역할을 고르세요.{기본}\n{흰색}{seconds}초{기본} 안에 안 고르면 남은 역할을 받습니다.",
-      "town": "{노랑}{town}{기본}\n- 자원을 캐서 병사를 뽑고 {hall|을} 지키세요.\n- 쓰러진 영웅은 내 미네랄 {흰색}{price}{기본}으로 살아납니다.\n- {leader|이} 죽으면 {흰색}{exile}초{기본} 동안 컴퓨터가 마을을 맡습니다.\n- 병사는 {흰색}{inn_camp}{기본}에서 낫습니다.\n- {초록}{wizard|을} 잡으면{기본} 이깁니다. {빨강}{hall|이} 부서지면{기본} 모두 집니다.",
-      "camp": "{노랑}{camp}{기본}\n- 전사 {흰색}{men}명{기본} 이상이 싸우는 구역에 있으면 {every}초마다 미네랄 {흰색}{plunder|이}{기본} 들어옵니다. 적을 잡으면 더 들어옵니다.\n- {chief|이} 죽으면 {heir|이} 이어받습니다. {빨강}{heir}까지 죽으면{기본} 나만 집니다.\n- 전사는 {흰색}{inn_town}{기본}에서 낫습니다.\n- {초록}{wizard|을} 잡으면{기본} 이깁니다. {빨강}{hall|이} 부서지면{기본} 모두 집니다.",
-      "hero": "{노랑}{role}{기본}\n- 적을 잡으면 가스가 들어옵니다. 마을 안 {흰색}내 강화소{기본}에 서서 공격과 방어를 올리세요.\n- 쓰러지면 {revive}초 뒤 마을 돈 {흰색}{price}{기본}으로 살아납니다.\n- 여관 두 곳 모두에서 낫습니다. 많이 잡으면 동료가 옵니다.\n- {초록}{wizard|을} 잡으면{기본} 이깁니다. {빨강}{hall|이} 부서지면{기본} 모두 집니다."},
-    "intro": "{노랑}비콘에 올라가 역할을 고르세요.{기본} 옆에 선 유닛이 그 역할입니다.\n{흰색}{leader}{기본}은 마을, {흰색}{chief}{기본}은 부족, 나머지는 영웅입니다.",
-    "picked": {
-      "town": "{노랑}{town|을} 맡았습니다.\n{기본}일꾼으로 미네랄을 캐고 병사를 뽑으세요. 곧 {빨강}습격{기본}이 옵니다.",
-      "camp": "{노랑}{camp|을} 맡았습니다.\n{기본}캐는 일꾼은 없습니다. {흰색}적이 있는 구역{기본}에 들어가 있어야 돈이 들어옵니다.",
-      "bow": "{노랑}석궁 사수{기본}입니다. 멀리서 쏩니다. 전사들 뒤에 서세요.",
-      "fire": "{노랑}불꽃 기사{기본}입니다. 앞에 모인 적을 한꺼번에 태웁니다. 큰 적에게는 약합니다.",
-      "giant": "{노랑}돌 거인{기본}입니다. 우두머리와 기둥에 강하고 작은 적에게 약합니다.",
-      "rider": "{노랑}창 기수{기본}입니다. 빠릅니다. 치고 빠지세요. 큰 적에게는 약합니다."},
-    "full": "{빨강}{role} 자리는 이미 찼습니다.{기본} 다른 비콘에 올라가세요.",
-    "begin": "{노랑}시작합니다.{기본} 먼저 {흰색}모래 언덕{기본}으로 가세요. 빈 역할은 컴퓨터가 맡았습니다.\n내가 구역에 들어가면 컴퓨터 부대도 따라 들어옵니다.",
-    "exile": "{빨강}{leader|이} 쓰러졌습니다.{기본} {흰색}{exile}초{기본} 동안 컴퓨터가 마을을 맡습니다.",
-    "returned": "{초록}새 {leader|이} 왔습니다.{기본} 마을을 다시 맡으세요.",
-    "heir": "{빨강}{chief|이} 쓰러졌습니다.{기본} {heir|이} 이어받았습니다. 이번에도 잃으면 집니다.",
-    "deposed": "{빨강}{heir}도 쓰러졌습니다.{기본} 부족은 컴퓨터가 맡습니다.",
-    "fallen": "{빨강}쓰러졌습니다.{기본} {흰색}{revive}초{기본} 뒤에 여관에서 일어납니다.",
-    "back": "{초록}다시 일어났습니다.",
-    "poor": "{빨강}마을에 미네랄이 모자랍니다.{기본} ({흰색}{price}{기본} 필요)",
-    "owed": "{빨강}쓰러진 영웅이 기다립니다.{기본} 살리려면 미네랄 {흰색}{price}{기본}이 필요합니다.",
-    "friend": "{초록}{kills}마리를 잡았습니다.{기본} {흰색}{friend} {count}명{기본}이 여관 앞에 왔습니다.",
-    "inn": {"town": "{초록}{inn_town}에서 모두 나았습니다.", "camp": "{초록}{inn_camp}에서 모두 나았습니다."},
-    "opened": {"dune": "{노랑}{boss_dune|을} 잡았습니다.{기본} 북쪽 {흰색}뼈 무덤{기본}으로 가는 길이 열렸습니다.",
-      "bones": "{노랑}{boss_bones|을} 잡았습니다.{기본} 동쪽 {흰색}마법사의 탑{기본}으로 가는 길이 열렸습니다."},
-    "enter": {"dune": "{흰색}모래 언덕{기본}\n들개가 떼로 옵니다. {노랑}가시 기둥{기본}은 사거리가 깁니다.",
-      "bones": "{흰색}뼈 무덤{기본}\n{노랑}코뿔소{기본}는 방어가 높습니다. 강화한 영웅이나 투석기로 잡으세요.",
-      "tower": "{흰색}마법사의 탑{기본}\n마법사는 방어가 {빨강}아주 높습니다.{기본} 영웅은 공격을 충분히 올리고 오세요."},
-    "raid": "{빨강}습격이 옵니다.{기본} 마을과 야영지를 지키세요.",
-    "won": "{초록}{wizard|을} 잡았습니다.{기본} 협곡에 다시 물이 흐릅니다.",
-    "lost": "{빨강}{hall|이} 부서졌습니다."
+ "concept": "협곡 끝 우물 마을을 습격하는 모래 마법사를 마을, 초원 부족, 떠돌이 영웅이 힘을 모아 잡는다",
+ "worries": ["마을: 병사를 더 뽑을까, 쓰러진 영웅을 살릴 돈을 남길까", "부족: 족장을 앞세워 빨리 벌까, 야영지에 두고 안전하게 갈까", "영웅: 지금 우두머리를 칠까, 돌아가서 낫고 강화할까"],
+ "players": 6,
+ "difficulty": {"level": "보통", "crew": ["town", "camp", "bow", "giant"], "minutes": [20, 45]},
+ "size": [128, 128],
+ "terrain": {
+  "tileset": 5,
+  "how": "isom",
+  "base": "High Dirt",
+  "ground": "Dirt",
+  "seed": 11,
+  "rough": 3.2,
+  "road": 3.4,
+  "bend": 3,
+  "ways": [
+   {"link": ["town", "dune"]},
+   {"link": ["camp", "dune"]},
+   {"link": ["town", "camp"], "by": [[17, 76]]},
+   {"link": ["dune", "bones"]},
+   {"link": ["bones", "tower"], "by": [[98, 32], [108, 46], [107, 62]]},
+   {"link": ["rift", "dune"]}
+  ],
+  "bars": [
+   {"line": [[57, 87], [63, 86]], "wide": 2.2},
+   {"line": [[68, 78], [71, 72]], "wide": 1.8},
+   {"line": [[53, 21], [59, 18]], "wide": 2.6},
+   {"line": [[72, 16], [80, 17]], "wide": 2.6},
+   {"line": [[95, 98], [99, 101]], "wide": 2.8},
+   {"line": [[114, 86], [116, 93]], "wide": 2.6}
+  ],
+  "paint": [
+   {"paint": "Sand Dunes", "where": ["dune", "bones", "road"], "patches": 0.5},
+   {"paint": "Dried Mud", "where": ["town", "camp", "dune"], "patches": 0.45, "grain": [0.2, 0.5]},
+   {"paint": "Rocky Ground", "where": ["tower"], "patches": 0.5},
+   {"paint": "High Sand Dunes", "where": ["wall"], "patches": 0.4, "edge": 3, "grain": [0.08, 0.3]}
+  ],
+  "doodads": 420
+ },
+ "choose": {"at": [66, 111], "radius": [11, 8.5], "seconds": 45, "unit": "Terran Civilian"},
+ "bases": [
+  {
+   "id": "town",
+   "name": "우물 마을",
+   "at": [25, 100],
+   "radius": [20, 18],
+   "race": "terran",
+   "ore": 250,
+   "gas": 0,
+   "mine": {"side": "left", "patches": 7, "each": 5000, "gas": true, "workers": 8, "worker": {"name": "일꾼", "ore": 50, "seconds": 12.6}},
+   "bounty": {"score": 500, "ore": 15},
+   "leader": {"unit": "Aldaris (Templar)", "name": "촌장", "hp": 250, "shields": 250, "armor": 3, "damage": 10, "then": {"exile": 60}},
+   "start": [["Terran Barracks", 1], ["Terran Supply Depot", 3], ["Terran Bunker", 1]],
+   "guards": {"Terran Marine": 10, "Terran Siege Tank (Tank Mode)": 1},
+   "troops": {
+    "Terran Marine": {"name": "민병대", "hp": 90, "armor": 0, "damage": 11, "ore": 110, "seconds": 16},
+    "Terran Medic": {"name": "약초꾼", "hp": 90, "armor": 1, "ore": 75, "gas": 25, "seconds": 16},
+    "Terran Siege Tank (Tank Mode)": {"name": "투석기", "hp": 240, "armor": 1, "damage": 34, "ore": 275, "gas": 100, "seconds": 34}
+   },
+   "buildings": {
+    "Terran Command Center": {"name": "마을 회관", "hp": 6000, "armor": 2, "ore": 400, "seconds": 60},
+    "Terran Supply Depot": {"name": "집", "hp": 500, "armor": 1, "ore": 75, "seconds": 18},
+    "Terran Refinery": {"name": "우물", "hp": 600, "armor": 1, "ore": 75, "seconds": 20},
+    "Terran Barracks": {"name": "훈련소", "hp": 1200, "armor": 1, "ore": 150, "seconds": 35},
+    "Terran Academy": {"name": "약초방", "hp": 700, "armor": 1, "ore": 125, "seconds": 30},
+    "Terran Factory": {"name": "공방", "hp": 1200, "armor": 1, "ore": 200, "gas": 50, "seconds": 40},
+    "Terran Machine Shop": {"name": "투석기 작업장", "hp": 600, "armor": 1, "ore": 75, "gas": 25, "seconds": 20},
+    "Terran Bunker": {"name": "초소", "hp": 600, "armor": 2, "ore": 100, "seconds": 18}
+   },
+   "stand_in": {
+    "guards": [
+     {"Terran Marine": 10, "Terran Siege Tank (Tank Mode)": 1},
+     {"Terran Marine": 14, "Terran Siege Tank (Tank Mode)": 3},
+     {"Terran Marine": 16, "Terran Siege Tank (Tank Mode)": 6}
+    ],
+    "guard_every": 12,
+    "squads": [{"Terran Marine": 3}, {"Terran Marine": 4}, {"Terran Siege Tank (Tank Mode)": 1, "Terran Marine": 3}],
+    "every": 70
+   }
+  },
+  {
+   "id": "camp",
+   "name": "초원 부족",
+   "at": [22, 52],
+   "radius": [14, 13],
+   "race": "protoss",
+   "ore": 300,
+   "gas": 0,
+   "bounty": {"score": 250, "ore": 30},
+   "plunder": {"every": 10, "men": 4, "ore": 25},
+   "relief": 3,
+   "leader": {
+    "unit": "Fenix (Zealot)",
+    "name": "족장",
+    "hp": 700,
+    "shields": 200,
+    "armor": 3,
+    "damage": 30,
+    "then": {"heir": {"unit": "Protoss Archon", "name": "족장의 형제", "hp": 300, "shields": 700, "armor": 2, "damage": 35}}
+   },
+   "start": [["Protoss Pylon", 7], ["Protoss Gateway", 2], ["Protoss Cybernetics Core", 1]],
+   "guards": {"Protoss Zealot": 8},
+   "troops": {
+    "Protoss Zealot": {"name": "부족 전사", "hp": 255, "shields": 35, "armor": 2, "damage": 16, "ore": 100, "seconds": 11},
+    "Protoss Dragoon": {"name": "투창 기병", "hp": 220, "shields": 60, "armor": 2, "damage": 34, "ore": 175, "seconds": 18}
+   },
+   "buildings": {
+    "Protoss Pylon": {"name": "천막", "hp": 300, "shields": 200, "armor": 0},
+    "Protoss Gateway": {"name": "전사의 집", "hp": 900, "shields": 400, "armor": 1},
+    "Protoss Cybernetics Core": {"name": "마구간", "hp": 700, "shields": 300, "armor": 1}
+   },
+   "stand_in": {"guards": [], "guard_every": 15, "squads": [{"Protoss Zealot": 3}, {"Protoss Zealot": 4}, {"Protoss Zealot": 1, "Protoss Dragoon": 3}], "every": 60}
   }
+ ],
+ "heroes": {
+  "seats": 4,
+  "classes": [
+   {"id": "bow", "name": "석궁 사수", "unit": "Jim Raynor (Marine)", "hp": 1000, "armor": 2, "damage": 52, "bonus": 5},
+   {"id": "fire", "name": "불꽃 기사", "unit": "Gui Montag (Firebat)", "hp": 1500, "armor": 3, "damage": 38, "bonus": 4},
+   {"id": "giant", "name": "돌 거인", "unit": "Fenix (Dragoon)", "hp": 800, "shields": 500, "armor": 3, "damage": 85, "bonus": 8},
+   {"id": "rider", "name": "창 기수", "unit": "Jim Raynor (Vulture)", "hp": 1050, "armor": 2, "damage": 110, "bonus": 12}
+  ],
+  "home": "tavern",
+  "score": 250,
+  "gas": 52,
+  "cost": {"first": 60, "step": 8},
+  "levels": {"attack": 40, "armor": 40},
+  "revive": {"seconds": 30, "ore": 100},
+  "friends": [
+   {"kills": 60, "unit": "Terran Marine", "count": 3},
+   {"kills": 150, "unit": "Protoss Zealot", "count": 3},
+   {"kills": 300, "unit": "Protoss Dragoon", "count": 3},
+   {"kills": 500, "unit": "Terran Siege Tank (Tank Mode)", "count": 2}
+  ],
+  "stand_in": {
+   "every": 45,
+   "ranks": [
+    {"unit": "Terran Goliath", "name": "떠돌이 용병", "hp": 300, "armor": 1, "damage": 16},
+    {"unit": "Alan Schezar (Goliath)", "name": "이름난 용병", "hp": 550, "armor": 2, "damage": 38},
+    {"unit": "Edmund Duke (Tank Mode)", "name": "용병 대장", "hp": 1200, "armor": 4, "damage": 100}
+   ]
+  }
+ },
+ "inns": [
+  {"id": "tavern", "name": "우물가 여관", "unit": "Power Generator", "at": [16, 108], "every": 12, "for": ["camp", "heroes"]},
+  {"id": "spring", "name": "부족의 샘", "unit": "Khaydarin Crystal Formation", "at": [29, 58], "every": 12, "for": ["town", "heroes"]}
+ ],
+ "zones": [
+  {
+   "id": "dune",
+   "name": "모래 언덕",
+   "at": [59, 76],
+   "radius": [17, 16],
+   "after": [],
+   "goal": {"boss": true},
+   "flow": {"kind": "each", "every": 18, "cap": 14},
+   "spawns": 4,
+   "packs": [{"foes": {"dog": 4}, "do": "patrol"}, {"foes": {"dog": 3, "spear": 1}, "do": "patrol"}, {"foes": {"spear": 2}, "do": "patrol"}, {"foes": {"dog": 5}, "do": "patrol"}],
+   "guards": {"dog": 8, "spear": 3},
+   "buildings": [["Zerg Sunken Colony", 3], ["Zerg Hatchery", 1]],
+   "boss": {"unit": "Hunter Killer (Hydralisk)", "name": "독전갈 여왕", "hp": 13000, "armor": 7, "damage": 60}
+  },
+  {
+   "id": "bones",
+   "name": "뼈 무덤",
+   "at": [66, 27],
+   "radius": [22, 15],
+   "after": ["dune"],
+   "goal": {"boss": true},
+   "flow": {"kind": "each", "every": 20, "cap": 16},
+   "spawns": 5,
+   "packs": [
+    {"foes": {"dog": 6}, "do": "patrol"},
+    {"foes": {"spear": 3}, "do": "patrol"},
+    {"foes": {"rhino": 1}, "do": "patrol"},
+    {"foes": {"dog": 3, "spear": 2}, "do": "patrol"},
+    {"foes": {"rhino": 1, "dog": 2}, "do": "patrol"}
+   ],
+   "guards": {"spear": 6, "rhino": 2},
+   "buildings": [["Zerg Sunken Colony", 6], ["Zerg Spire", 1]],
+   "boss": {"unit": "Torrasque (Ultralisk)", "name": "뼈 코뿔소", "hp": 24000, "armor": 14, "damage": 90}
+  },
+  {
+   "id": "tower",
+   "name": "마법사의 탑",
+   "at": [104, 88],
+   "radius": [17, 21],
+   "after": ["bones"],
+   "goal": {"boss": true},
+   "flow": {"kind": "each", "every": 20, "cap": 18},
+   "spawns": 5,
+   "packs": [
+    {"foes": {"spear": 4}, "do": "patrol"},
+    {"foes": {"rhino": 2}, "do": "patrol"},
+    {"foes": {"dog": 8}, "do": "patrol"},
+    {"foes": {"spear": 3, "rhino": 1}, "do": "patrol"},
+    {"foes": {"dog": 6, "spear": 1}, "do": "patrol"}
+   ],
+   "guards": {"spear": 6, "rhino": 4},
+   "buildings": [["Zerg Sunken Colony", 7], ["Zerg Hive", 1]],
+   "boss": {"unit": "Tassadar/Zeratul (Archon)", "name": "모래 마법사", "hp": 24700, "shields": 6000, "armor": 22, "damage": 142}
+  }
+ ],
+ "gate": {"unit": "Zerg Nydus Canal"},
+ "foes": {
+  "dog": {"unit": "Zerg Zergling", "name": "모래 들개", "hp": 70, "armor": 0, "damage": 9},
+  "spear": {"unit": "Zerg Hydralisk", "name": "가시 도마뱀", "hp": 160, "armor": 1, "damage": 20},
+  "rhino": {"unit": "Zerg Ultralisk", "name": "모래 코뿔소", "hp": 650, "armor": 3, "damage": 36}
+ },
+ "works": {
+  "Zerg Sunken Colony": {"name": "가시 기둥", "hp": 500, "armor": 3, "damage": 55},
+  "Zerg Hatchery": {"name": "들개 굴", "hp": 1800, "armor": 2},
+  "Zerg Spire": {"name": "뼈 제단", "hp": 1500, "armor": 2},
+  "Zerg Hive": {"name": "마법사의 탑", "hp": 3000, "armor": 3}
+ },
+ "raids": {
+  "rifts": [{"id": "rift", "at": [45, 47], "unit": "Warp Gate", "name": "모래 틈"}],
+  "first": 300,
+  "every": 200,
+  "waves": [
+   {"to": "town", "from": "rift", "foes": {"dog": 6}},
+   {"to": "camp", "from": "rift", "foes": {"dog": 8}},
+   {"to": "town", "from": "rift", "foes": {"dog": 10, "spear": 5}},
+   {"to": "town", "from": "rift", "foes": {"spear": 10}},
+   {"to": "camp", "from": "rift", "foes": {"dog": 13, "spear": 6}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 2, "dog": 13}},
+   {"to": "town", "from": "rift", "foes": {"spear": 13}},
+   {"to": "camp", "from": "rift", "foes": {"rhino": 3, "dog": 10}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 3, "spear": 6}},
+   {"to": "town", "from": "rift", "foes": {"spear": 16, "dog": 10}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 5, "dog": 13}},
+   {"to": "camp", "from": "rift", "foes": {"rhino": 3, "spear": 13}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 6, "spear": 10}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 8, "spear": 13, "dog": 13}},
+   {"to": "town", "from": "rift", "foes": {"rhino": 13, "spear": 22, "dog": 16}}
+  ]
+ },
+ "win": {"clear": ["tower"]},
+ "lose": [{"hall": "town"}],
+ "reward": {"ore": 300, "gas": 150},
+ "allies": {"cap": 66, "wait": 16},
+ "text": {
+  "forces": {"people": "협곡 사람들", "foes": "모래 마법사"},
+  "board": "잡은 수",
+  "chooser": "역할 고르기",
+  "gate": "모래 장벽",
+  "beacon": "역할 비콘",
+  "lab": "강화소",
+  "briefing": [
+   "{노랑}모래 마법사{기본}가 협곡의 우물을 말리고 괴물을 보냅니다.\n마을과 초원 부족, 떠돌이 영웅들이 함께 막습니다.",
+   "역할은 셋입니다.\n{흰색}마을{기본}은 자원을 캐고 병사를 뽑습니다.\n{흰색}부족{기본}은 적을 잡아 번 돈으로 전사를 뽑습니다.\n{흰색}영웅{기본}은 혼자 싸우며 계속 강해집니다.",
+   "구역마다 우두머리를 잡으면 다음 구역이 열립니다.\n{빨강}마을 회관이 부서지면 모두 집니다.",
+   "아무도 고르지 않은 역할은 컴퓨터가 맡습니다."
+  ],
+  "goal": {
+   "choose": "{노랑}비콘에 올라가 역할을 고르세요.{기본}\n{흰색}{seconds}초{기본} 안에 안 고르면 남은 역할을 받습니다.",
+   "town": "{노랑}{base_town}{기본}\n- 자원을 캐서 병사를 뽑고 {hall_town|을} 지키세요.\n- 쓰러진 영웅은 내 미네랄 {흰색}{price}{기본}으로 살아납니다.\n- {leader_town|이} 죽으면 {흰색}{exile_town}초{기본} 동안 컴퓨터가 마을을 맡습니다.\n- 병사는 {흰색}{inn_spring}{기본}에서 낫습니다.\n- {초록}{boss_tower|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|이} 부서지면{기본} 모두 집니다.",
+   "camp": "{노랑}{base_camp}{기본}\n- 전사 {흰색}{men_camp}명{기본} 이상이 싸우는 구역에 있으면 {every_camp}초마다 미네랄 {흰색}{plunder_camp|이}{기본} 들어옵니다. 적을 잡으면 더 들어옵니다.\n- {leader_camp|이} 죽으면 {heir_camp|이} 이어받습니다. {빨강}{heir_camp}까지 죽으면{기본} 나만 집니다.\n- 전사는 {흰색}{inn_tavern}{기본}에서 낫습니다.\n- {초록}{boss_tower|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|이} 부서지면{기본} 모두 집니다.",
+   "hero": "{노랑}{role}{기본}\n- 적을 잡으면 가스가 들어옵니다. 마을 안 {흰색}내 강화소{기본}에 서서 공격과 방어를 올리세요.\n- 쓰러지면 {revive}초 뒤 마을 돈 {흰색}{price}{기본}으로 살아납니다.\n- 여관 두 곳 모두에서 낫습니다. 많이 잡으면 동료가 옵니다.\n- {초록}{boss_tower|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|이} 부서지면{기본} 모두 집니다."
+  },
+  "intro": "{노랑}비콘에 올라가 역할을 고르세요.{기본} 옆에 선 유닛이 그 역할입니다.\n{흰색}{leader_town}{기본}은 마을, {흰색}{leader_camp}{기본}은 부족, 나머지는 영웅입니다.",
+  "picked": {
+   "town": "{노랑}{base_town|을} 맡았습니다.\n{기본}일꾼으로 미네랄을 캐고 병사를 뽑으세요. 곧 {빨강}습격{기본}이 옵니다.",
+   "camp": "{노랑}{base_camp|을} 맡았습니다.\n{기본}캐는 일꾼은 없습니다. {흰색}적이 있는 구역{기본}에 들어가 있어야 돈이 들어옵니다.",
+   "bow": "{노랑}석궁 사수{기본}입니다. 멀리서 쏩니다. 전사들 뒤에 서세요.",
+   "fire": "{노랑}불꽃 기사{기본}입니다. 앞에 모인 적을 한꺼번에 태웁니다. 큰 적에게는 약합니다.",
+   "giant": "{노랑}돌 거인{기본}입니다. 우두머리와 기둥에 강하고 작은 적에게 약합니다.",
+   "rider": "{노랑}창 기수{기본}입니다. 빠릅니다. 치고 빠지세요. 큰 적에게는 약합니다."
+  },
+  "full": "{빨강}{role} 자리는 이미 찼습니다.{기본} 다른 비콘에 올라가세요.",
+  "begin": "{노랑}시작합니다.{기본} 먼저 {흰색}모래 언덕{기본}으로 가세요. 빈 역할은 컴퓨터가 맡았습니다.\n내가 구역에 들어가면 컴퓨터 부대도 따라 들어옵니다.",
+  "fallen": "{빨강}쓰러졌습니다.{기본} {흰색}{revive}초{기본} 뒤에 여관에서 일어납니다.",
+  "back": "{초록}다시 일어났습니다.",
+  "poor": "{빨강}마을에 미네랄이 모자랍니다.{기본} ({흰색}{price}{기본} 필요)",
+  "owed": "{빨강}쓰러진 영웅이 기다립니다.{기본} 살리려면 미네랄 {흰색}{price}{기본}이 필요합니다.",
+  "friend": "{초록}{kills}마리를 잡았습니다.{기본} {흰색}{friend} {count}명{기본}이 여관 앞에 왔습니다.",
+  "enter": {
+   "dune": "{흰색}모래 언덕{기본}\n들개가 떼로 옵니다. {노랑}가시 기둥{기본}은 사거리가 깁니다.",
+   "bones": "{흰색}뼈 무덤{기본}\n{노랑}코뿔소{기본}는 방어가 높습니다. 강화한 영웅이나 투석기로 잡으세요.",
+   "tower": "{흰색}마법사의 탑{기본}\n마법사는 방어가 {빨강}아주 높습니다.{기본} 영웅은 공격을 충분히 올리고 오세요."
+  },
+  "raid": "{빨강}습격이 옵니다.{기본} 마을과 야영지를 지키세요.",
+  "won": "{초록}{boss_tower|을} 잡았습니다.{기본} 협곡에 다시 물이 흐릅니다.",
+  "lost": "{빨강}{hall_town|이} 부서졌습니다.",
+  "title": "{노랑}협곡의 {흰색}모래 마법사",
+  "description": "마을, 부족, 영웅으로 역할을 나눠\n협곡 끝의 모래 마법사를 잡는 협동 RPG입니다.\n빈 역할은 컴퓨터가 맡아 혼자서도 됩니다.",
+  "exile": "{빨강}{name|이} 쓰러졌습니다.{기본} {흰색}{wait}초{기본} 동안 컴퓨터가 마을을 맡습니다.",
+  "returned": "{초록}새 {name|이} 왔습니다.{기본} 마을을 다시 맡으세요.",
+  "heir": "{빨강}{name|이} 쓰러졌습니다.{기본} {heir|이} 이어받았습니다. 이번에도 잃으면 집니다.",
+  "out": "{빨강}{name}도 쓰러졌습니다.{기본} 부족은 컴퓨터가 맡습니다.",
+  "healed": "{초록}{name}에서 모두 나았습니다.",
+  "revive_sign": "{name} (영웅 부활 {price}원)",
+  "cleared": {"dune": "{노랑}{boss_dune|을} 잡았습니다.{기본} 북쪽 {흰색}뼈 무덤{기본}으로 가는 길이 열렸습니다.", "bones": "{노랑}{boss_bones|을} 잡았습니다.{기본} 동쪽 {흰색}마법사의 탑{기본}으로 가는 길이 열렸습니다."}
+ }
 }
