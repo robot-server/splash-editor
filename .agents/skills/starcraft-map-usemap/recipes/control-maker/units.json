@@ -1,0 +1,441 @@
+{
+ "_": "내 편이나 적으로 넣을 수 있는 유닛의 사실. from 은 뽑는 건물('건물+애드온'), needs 는 있어야 하는 건물, price 는 권하는 값(혼자 하기의 예산에 쓴다. brood 가 있으면 한 번에 그만큼 나오는 값), foe 가 false 면 컴퓨터가 제대로 못 써서 적으로 못 넣는다. support 는 혼자서는 상대를 못 잡는 유닛. tech·upgrade 는 처음부터 끝내 둔다. energy 는 싸움을 시작할 때의 마나(%). speed(픽셀/프레임)·reach(사업으로 는 사거리)·body(몸집 반지름)는 전투 어림에만 쓴다.",
+ "units": {
+  "Terran Marine": {
+   "from": "Terran Barracks",
+   "needs": [],
+   "price": 50,
+   "foe": true,
+   "tech": [
+    0
+   ],
+   "upgrade": [
+    16
+   ],
+   "speed": 4,
+   "reach": 32,
+   "body": 9
+  },
+  "Terran Firebat": {
+   "from": "Terran Barracks",
+   "needs": [
+    "Terran Academy"
+   ],
+   "price": 75,
+   "foe": true,
+   "tech": [
+    0
+   ],
+   "upgrade": [],
+   "speed": 4,
+   "reach": 0,
+   "body": 10
+  },
+  "Terran Medic": {
+   "from": "Terran Barracks",
+   "needs": [
+    "Terran Academy"
+   ],
+   "price": 75,
+   "foe": false,
+   "tech": [
+    34
+   ],
+   "upgrade": [],
+   "speed": 4,
+   "reach": 0,
+   "body": 9,
+   "support": true,
+   "energy": 100
+  },
+  "Terran Ghost": {
+   "from": "Terran Barracks",
+   "needs": [
+    "Terran Academy",
+    "Terran Science Facility+Terran Covert Ops"
+   ],
+   "price": 100,
+   "foe": true,
+   "tech": [
+    1
+   ],
+   "upgrade": [
+    20
+   ],
+   "speed": 4,
+   "reach": 0,
+   "body": 9,
+   "energy": 60
+  },
+  "Terran Vulture": {
+   "from": "Terran Factory",
+   "needs": [],
+   "price": 75,
+   "foe": true,
+   "tech": [
+    3
+   ],
+   "upgrade": [
+    17
+   ],
+   "speed": 9.6,
+   "reach": 0,
+   "body": 14
+  },
+  "Terran Goliath": {
+   "from": "Terran Factory",
+   "needs": [
+    "Terran Armory"
+   ],
+   "price": 125,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    54
+   ],
+   "speed": 4.6,
+   "reach": 0,
+   "body": 15
+  },
+  "Terran Siege Tank (Tank Mode)": {
+   "from": "Terran Factory+Terran Machine Shop",
+   "needs": [],
+   "price": 200,
+   "foe": true,
+   "tech": [
+    5
+   ],
+   "upgrade": [],
+   "speed": 4,
+   "reach": 0,
+   "body": 16,
+   "becomes": [
+    "Terran Siege Tank (Siege Mode)"
+   ]
+  },
+  "Terran Wraith": {
+   "from": "Terran Starport",
+   "needs": [],
+   "price": 200,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 6.7,
+   "reach": 0,
+   "body": 14,
+   "flyer": true
+  },
+  "Terran Valkyrie": {
+   "from": "Terran Starport+Terran Control Tower",
+   "needs": [
+    "Terran Armory"
+   ],
+   "price": 300,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 6.6,
+   "reach": 0,
+   "body": 16,
+   "flyer": true
+  },
+  "Terran Battlecruiser": {
+   "from": "Terran Starport+Terran Control Tower",
+   "needs": [
+    "Terran Science Facility+Terran Physics Lab"
+   ],
+   "price": 600,
+   "foe": true,
+   "tech": [
+    8
+   ],
+   "upgrade": [],
+   "speed": 2.5,
+   "reach": 0,
+   "body": 26,
+   "flyer": true,
+   "energy": 80
+  },
+  "Zerg Zergling": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Spawning Pool"
+   ],
+   "price": 50,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    27,
+    28
+   ],
+   "speed": 8.2,
+   "reach": 0,
+   "body": 8,
+   "brood": 2
+  },
+  "Zerg Hydralisk": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Hydralisk Den"
+   ],
+   "price": 90,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    29,
+    30
+   ],
+   "speed": 5.5,
+   "reach": 32,
+   "body": 11
+  },
+  "Zerg Lurker": {
+   "from": "Zerg Hydralisk",
+   "needs": [],
+   "price": 110,
+   "foe": false,
+   "tech": [
+    11,
+    32
+   ],
+   "upgrade": [],
+   "speed": 5.8,
+   "reach": 0,
+   "body": 14,
+   "egg": "Lurker Egg"
+  },
+  "Zerg Mutalisk": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Spire"
+   ],
+   "price": 175,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 6.7,
+   "reach": 0,
+   "body": 14,
+   "flyer": true
+  },
+  "Zerg Ultralisk": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Ultralisk Cavern"
+   ],
+   "price": 350,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    52,
+    53
+   ],
+   "speed": 7.7,
+   "reach": 0,
+   "body": 18
+  },
+  "Zerg Defiler": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Defiler Mound"
+   ],
+   "price": 150,
+   "foe": false,
+   "tech": [
+    14,
+    16
+   ],
+   "upgrade": [],
+   "speed": 4,
+   "reach": 0,
+   "body": 12,
+   "support": true,
+   "energy": 50
+  },
+  "Protoss Zealot": {
+   "from": "Protoss Gateway",
+   "needs": [],
+   "price": 100,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    34
+   ],
+   "speed": 6,
+   "reach": 0,
+   "body": 11
+  },
+  "Protoss Dragoon": {
+   "from": "Protoss Gateway",
+   "needs": [
+    "Protoss Cybernetics Core"
+   ],
+   "price": 160,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    33
+   ],
+   "speed": 5,
+   "reach": 64,
+   "body": 16
+  },
+  "Protoss High Templar": {
+   "from": "Protoss Gateway",
+   "needs": [
+    "Protoss Templar Archives"
+   ],
+   "price": 175,
+   "foe": false,
+   "tech": [
+    19,
+    23
+   ],
+   "upgrade": [],
+   "speed": 3.2,
+   "reach": 0,
+   "body": 11,
+   "energy": 60,
+   "becomes": [
+    "Protoss Archon"
+   ]
+  },
+  "Protoss Dark Templar": {
+   "from": "Protoss Gateway",
+   "needs": [
+    "Protoss Templar Archives"
+   ],
+   "price": 200,
+   "foe": false,
+   "tech": [],
+   "upgrade": [],
+   "speed": 4.9,
+   "reach": 0,
+   "body": 10,
+   "becomes": [
+    "Protoss Dark Archon"
+   ]
+  },
+  "Protoss Reaver": {
+   "from": "Protoss Robotics Facility",
+   "needs": [
+    "Protoss Robotics Support Bay"
+   ],
+   "price": 275,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    36
+   ],
+   "speed": 2.6,
+   "reach": 0,
+   "body": 16,
+   "hangar": 5
+  },
+  "Protoss Scout": {
+   "from": "Protoss Stargate",
+   "needs": [],
+   "price": 275,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    41,
+    42
+   ],
+   "speed": 6.7,
+   "reach": 0,
+   "body": 15,
+   "flyer": true
+  },
+  "Protoss Corsair": {
+   "from": "Protoss Stargate",
+   "needs": [],
+   "price": 175,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 6.7,
+   "reach": 0,
+   "body": 14,
+   "flyer": true
+  }
+ },
+ "size": {
+  "Terran Barracks": [
+   4,
+   3
+  ],
+  "Terran Factory": [
+   4,
+   3
+  ],
+  "Terran Starport": [
+   4,
+   3
+  ],
+  "Terran Academy": [
+   3,
+   2
+  ],
+  "Terran Armory": [
+   3,
+   2
+  ],
+  "Terran Science Facility": [
+   4,
+   3
+  ],
+  "Protoss Gateway": [
+   4,
+   3
+  ],
+  "Protoss Robotics Facility": [
+   3,
+   2
+  ],
+  "Protoss Stargate": [
+   4,
+   3
+  ],
+  "Protoss Cybernetics Core": [
+   3,
+   2
+  ],
+  "Protoss Templar Archives": [
+   3,
+   2
+  ],
+  "Protoss Robotics Support Bay": [
+   3,
+   2
+  ],
+  "Protoss Pylon": [
+   2,
+   2
+  ],
+  "Zerg Hive": [
+   4,
+   3
+  ],
+  "Zerg Spawning Pool": [
+   3,
+   2
+  ],
+  "Zerg Hydralisk Den": [
+   3,
+   2
+  ],
+  "Zerg Spire": [
+   2,
+   2
+  ],
+  "Zerg Ultralisk Cavern": [
+   3,
+   2
+  ],
+  "Zerg Defiler Mound": [
+   4,
+   2
+  ]
+ }
+}
