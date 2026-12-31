@@ -18,6 +18,7 @@ TIMER = 0.672                 # Elapsed Time 한 칸의 실제 초
 HUNT, WON, LOST = 1, 2, 3     # phase (0 은 직업 고르는 때)
 CHOOSING, PLAYING, OUT = 1, 2, 3      # state (0 은 빈자리)
 READ = 5                      # 승패 글을 읽는 초
+STAY = 3                      # 고르는·살아 있는·걷는 사람이 있다는 표시가 남는 바퀴 수. 사람이 바퀴마다 다시 채운다
 AIRLESS = 56                  # 로케이션 높이 깃발: 공중 세 칸을 뺀다
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 건물만 고르고, 나타나면 건너뛴다
 POOL = ["Terran Command Center", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Supply Depot",
@@ -74,7 +75,8 @@ def common(design: dict) -> dict:
 def goal_text(design: dict) -> str:
     """임무 목표. 켠 선택 항목이 있으면 그 줄을 뒤에 붙인다."""
     base = common(design)
-    return "\n".join([fill(design["text"]["goal"], **base)] + [fill(words["goal"], **base, **kw) for words, kw in O.lines(design)])
+    # 앞 줄의 색이 넘어오지 않게 덧붙는 줄은 기본색에서 시작한다
+    return "\n".join([fill(design["text"]["goal"], **base)] + ["\x02" + fill(words["goal"], **base, **kw).lstrip("\x02") for words, kw in O.lines(design)])
 
 
 def esc(text: str) -> str:
@@ -110,7 +112,7 @@ def beacon(cls: dict) -> str:
 
 def slots(design: dict, extra_units=()) -> dict[str, str]:
     """값 이름 -> 죽음 수를 빌려 쓰는 유닛. 남는 칸은 더 얹을 때 쓴다."""
-    people = ["state", "class", "stage", "lab", "beat"] + O.slots(design)
+    people = ["state", "class", "stage", "lab"] + O.slots(design)
     ours = ["phase", "heads", "tick", "busy", "alive", "walkers", "wings", "done", "wait", "end", "raid", "raided"]
     ours += [f"taken {c['id']}" for c in design["classes"]]
     ours += [f"disk {i}" for i in range(1, len(design["disks"]) + 1)]
@@ -205,7 +207,6 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
            f'Create Unit("{ME}", "{ship["chooser"]}", 1, "start")',
            f'Leader Board Points("{esc(fill(text["board"], **base))}", Kills and razings)',
            objectives("goal_choose"), say("intro")], keep=False)
-    add(people, ["Always()"], [put("beat", "Set To", 3 * CPS)])
 
     # 2. 직업 고르기. 비콘을 밟으면 거기 선 유닛을 넘겨받는다. 한 직업에 한 명이다.
     for auto in (False, True):
@@ -287,6 +288,14 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
             add(people, [playing, my("class", "Exactly", n), my("stage", "Exactly", k), has(s["unit"], "Exactly", 0)],
                 [put("state", "Set To", OUT), say("out")] + shop.leave())
 
+    # 있는 사람이 바퀴마다 스스로 컴퓨터 칸에 알린다. 나간 사람은 트리거가 멈추니 저절로 빠진다.
+    # 사람 칸을 컴퓨터가 읽거나 고치면 안 된다. 빈자리와 나간 사람 칸에 적는 것은 게임이 무시하고 옛 값이 남는다.
+    add(people, [my("state", "Exactly", CHOOSING)], [ours("busy", "Set To", STAY)])
+    add(people, [playing], [ours("alive", "Set To", STAY)])
+    for n, c in enumerate(classes, 1):
+        if not flies(stats, c):
+            add(people, [playing, my("class", "Exactly", n)], [ours("walkers", "Set To", STAY)])
+
     # 9. 그때그때 알려 주는 글과 승패.
     for b in bases:
         words = text["bases"][b["id"]]
@@ -321,19 +330,10 @@ def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -
     add([SYS], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people + [CREW, HOLD]]
         + ["Leaderboard Computer Players(disable)"], keep=False)
     add([SYS], [hunting], [f'Set Alliance Status("{p}", Enemy)' for p in people + [CREW]], keep=False)
-    add([SYS], ["Always()"], [ours("tick", "Add", 1), ours("busy", "Set To", 0), ours("alive", "Set To", 0),
-                              ours("walkers", "Set To", 0), ours("raided", "Set To", 0)] + [put("beat", "Subtract", 1, p) for p in people])
+    add([SYS], ["Always()"], [ours("tick", "Add", 1), ours("busy", "Subtract", 1), ours("alive", "Subtract", 1),
+                              ours("walkers", "Subtract", 1), ours("raided", "Set To", 0)])
     add([SYS], [our("tick", "At least", CPS)], [ours("tick", "Set To", 0)])
     add([SYS], [choosing], [ours("wait", "Add", 1)])
-    for p in people:
-        # 나간 사람의 자리는 비운다
-        add([SYS], [my("beat", "Exactly", 0, p), my("state", "At least", 1, p)],
-            [put("state", "Set To", 0, p), f'Remove Unit("{p}", "Men")'])
-        add([SYS], [my("state", "Exactly", CHOOSING, p)], [ours("busy", "Add", 1)])
-        add([SYS], [my("state", "Exactly", PLAYING, p)], [ours("alive", "Add", 1)])
-        for n, c in enumerate(classes, 1):
-            if not flies(stats, c):
-                add([SYS], [my("state", "Exactly", PLAYING, p), my("class", "Exactly", n, p)], [ours("walkers", "Add", 1)])
     add([SYS], [hunting, our("done", "At least", len(disks))], [ours("phase", "Set To", WON)])
     add([SYS], [hunting, our("alive", "Exactly", 0)], [ours("phase", "Set To", LOST)])
     add([SYS], [our("walkers", "At least", 1)], [ours("wings", "Set To", 0)])
@@ -388,5 +388,5 @@ def briefing(design: dict) -> str:
         line = fill(line, **base)
         ms = 2500 + 90 * len(line)          # 글자 수만큼 읽을 시간을 준다
         body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
-    goal = esc(goal_text(design))
+    goal = esc(re.sub("[\\x01-\\x07]", "", goal_text(design)))      # 브리핑 화면은 색이 달라 빼고 적는다
     return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body) + "}"])

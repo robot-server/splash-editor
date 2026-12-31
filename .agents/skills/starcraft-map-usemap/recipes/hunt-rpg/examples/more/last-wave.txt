@@ -14,6 +14,6 @@ Conditions:
 	Deaths("Player 8", "{done}", At least, 3);
 
 Actions:
-	Display Text Message(Always Display, "\x08울트라가 배로 몰려옵니다. 돌아가서 막으세요.");
+	Display Text Message(Always Display, "\x06울트라가 배로 몰려옵니다. 돌아가서 막으세요.");
 	Minimap Ping("home");
 }

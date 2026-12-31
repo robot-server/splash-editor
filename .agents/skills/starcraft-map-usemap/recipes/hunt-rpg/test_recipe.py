@@ -6,14 +6,17 @@
     python3 test_recipe.py Reject     # 망친 설계가 거절되는지
     python3 test_recipe.py Maps       # 맵을 만들어 보는 검사만
     python3 test_recipe.py Options    # 선택 항목만 (1분 안쪽)
+    python3 test_recipe.py Table      # 유닛 표만 (몇 초)
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import copy
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import tempfile
@@ -30,6 +33,25 @@ from rules import CHOOSING, CPS, HUNT, LOST, OUT, PLAYING, WON
 EXAMPLES = os.path.join(recipe.HERE, "examples")
 JUNGLE, FROST = (D.load(os.path.join(EXAMPLES, f"{n}.json")) for n in ("jungle", "frost"))
 STATS = D.unit_stats()
+
+
+# 사거리·속도·공격 속도·방어를 바꾸는 업그레이드. 누가 받는지는 check_buttons.py 의 표(OpenBW 에서 옮긴 것)로 본다
+REACH_UP, SPEED_UP, OTHER_UP = {16, 30, 33}, {17, 27, 29, 34, 42, 53}, {28, 52}
+INNATE_REACH = {"Fenix (Dragoon)"}                  # 업그레이드 없이 게임이 늘 더한다 (OpenBW weapon_max_range)
+INNATE_SPEED = {"Fenix (Zealot)", "Hunter Killer (Hydralisk)", "Mojo (Scout)", "Artanis (Scout)"}   # update_unit_speed_upgrades
+
+
+def takers():
+    """업그레이드 번호 -> 받는 유닛 번호. check_buttons.py 는 부르면 맵을 찾으므로 표만 읽는다."""
+    path = os.path.join(recipe.HERE, os.pardir, os.pardir, "scripts", "check_buttons.py")
+    with open(path, encoding="utf-8") as f:
+        return next(ast.literal_eval(n.value) for n in ast.parse(f.read()).body
+                    if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "UUSE")
+
+
+def gifts(name):
+    """그 유닛이 받는, 처음부터 붙어 있어야 하는 업그레이드."""
+    return {up for up, who in takers().items() if up in REACH_UP | SPEED_UP | OTHER_UP and STATS[name]["id"] in who}
 
 
 def extra(name):
@@ -76,6 +98,18 @@ class World:
             rule = [self.calls(cond), self.calls(act.rstrip().rstrip("}")), set()]
             for who in re.findall(r"Player (\d)", head):
                 self.rules[int(who)].append(rule)
+
+    def active(self, p):
+        """게임이 동작을 들어주는 자리인가. 빈자리, 나간 사람, P9~P12 에 하는 일은 게임이 조용히 무시한다."""
+        return p in (6, 7, 8) or p in self.players and p not in self.gone
+
+    def leave(self, p):
+        """도중에 나간다. 그 사람 트리거가 멈추고 유닛은 중립이 된다. 적어 둔 값은 옛것 그대로 읽힌다."""
+        self.gone.add(p)
+        for u in self.units:
+            if u[0] == p:
+                u[0] = 12
+        return self.step(1)
 
     def near(self, *names):
         """그 자리를 품는 더 큰 로케이션까지."""
@@ -146,6 +180,8 @@ class World:
 
     def act(self, me, name, a):
         who = self.who(a[0], me) if a and re.match(r"Current Player|Player \d", a[0]) else None
+        if who and not self.active(who) or name == "Give Units to Player" and not self.active(self.who(a[1], me)):
+            return
         if name == "Set Deaths":
             self.shift(self.deaths, (who, a[1]), a[2], int(a[3]))
         elif name == "Set Resources":
@@ -355,9 +391,37 @@ class Play(unittest.TestCase):
 
     def test_leaver_does_not_block(self):
         w = World(JUNGLE, [1, 2]).step(1)
-        w.gone.add(2)
-        w.choose({1: "gun"})
-        self.assertEqual((w.our("phase"), w.my(2, "state"), w.have(2)), (HUNT, 0, []))
+        w.leave(2).choose({1: "gun"})                    # 고르기 전에 나가도 출발한다
+        self.assertEqual((w.our("phase"), w.have(2)), (HUNT, []))
+        w = self.start({1: "gun", 2: "blade"})           # 도중에 나간 사람을 산 사람으로 세지 않는다
+        w.leave(2).kill(1, "Men").step(rules.READ + 1)
+        self.assertEqual((w.our("phase"), w.ended), (LOST, {1: "Defeat"}))
+        w = self.start({1: "wing", 2: "gun"})            # 걷는 사람이 나가면 나는 사람이 집는다
+        w.leave(2).move(1, "disk 1")
+        self.assertEqual(w.our("done"), 1)
+
+    def test_any_seat_can_be_empty(self):
+        for design in (JUNGLE, FROST, Options.SHOP, Options.SIGNAL):
+            top, ids = design["players"], [c["id"] for c in design["classes"] if not D.flies(STATS, c)]
+            for seats in [(p,) for p in range(1, top + 1)] + [(2, top), tuple(range(2, top + 1))]:
+                w = self.start(dict(zip(seats, ids)), design)
+                self.assertEqual((w.our("phase"), w.our("heads")), (HUNT, len(seats)), seats)
+                for p in seats[1:]:
+                    w.leave(p)
+                self.assertEqual(w.our("phase"), HUNT)
+                for i in range(1, len(design["disks"]) + 1):
+                    w.move(seats[0], f"disk {i}")
+                self.assertEqual(w.step(rules.READ + 1).ended, {seats[0]: "Victory"}, seats)
+                w = self.start(dict(zip(seats, ids)), design)
+                for p in seats:
+                    w.kill(p, "Men")
+                self.assertEqual(w.step(rules.READ + 1).ended, dict.fromkeys(seats, "Defeat"), seats)
+
+    def test_values_about_everyone_live_in_a_computer_seat(self):
+        # 남의 칸은 빈자리이거나 나간 사람일 수 있어 적어도 무시되고, 읽으면 옛 값이다
+        for design in (JUNGLE, FROST, Options.SHOP, Options.SIGNAL):
+            text = rules.triggers(design, STATS, rules.slots(design))
+            self.assertEqual(set(re.findall(r'Deaths\("([^"]+)"', text)), {"Current Player", rules.SYS})
 
     def test_nest_stops_the_spawn(self):
         w, b = self.start(), JUNGLE["bases"][0]
@@ -431,7 +495,7 @@ class Options(unittest.TestCase):
 
     def test_off_is_the_same_as_before(self):
         # 선택 항목이 없던 때의 코드로 뽑은 지문이다. 뼈대나 예시를 일부러 고쳤을 때만 새로 적는다
-        for design, want in ((JUNGLE, "759bf168f6c7a94a"), (FROST, "c84ed6d8b897078e")):
+        for design, want in ((JUNGLE, "cc88c7238866e83f"), (FROST, "4acdde13f7f20ad2")):
             self.assertEqual(trigger_print(design), want)
             self.assertFalse(O.slots(design) or O.units(design) or O.spots(design) or O.lines(design))
 
@@ -523,9 +587,13 @@ class Options(unittest.TestCase):
     def test_leaver_leaves_nothing(self):
         w = self.start({1: "gun", 2: "blade"}, ore=3)
         w.move(2, "shop guard").step(1)
-        w.gone.add(2)
-        w.step(5)
+        w.leave(2).step(5)                               # 게임이 중립으로 돌린다. 남은 몸과 동료는 아무것도 안 한다
         self.assertEqual((w.have(2), w.our("phase")), ([], HUNT))
+        for u in w.find(12, "Men"):
+            u[2] = w.near("disk 1")
+        self.assertEqual(w.step(1).our("done"), 0)
+        w.kill(1, "Men").step(rules.READ + 1)
+        self.assertEqual(w.ended, {1: "Defeat"})
 
     def test_points_and_evolution_stay_right_after_shopping(self):
         """사도 진화는 제때 하고, 받는 강화 점수의 합은 뼈대와 같다."""
@@ -682,6 +750,8 @@ class Reject(unittest.TestCase):
 
     def test_empty_or_careless_text(self):
         self.bad(lambda d: d["text"].update(goal=""), "text.goal")
+        self.bad(lambda d: d["text"].update(goal="회로 {disks}개를 모아 탈출"), "임무 목표에 색이 없습니다")
+        self.bad(lambda d: d["text"].update(won="\x0f탈출 성공!"), "0x0F")
         self.bad(lambda d: d["text"]["classes"]["gun"].pop("hint"), "text.classes.gun.hint")
         self.bad(lambda d: d["text"].update(won="회로을(를) 모았습니다"), "조사")
 
@@ -769,6 +839,28 @@ class Reject(unittest.TestCase):
         self.build(weak, "달려가도")
 
 
+class Table(unittest.TestCase):
+    """data/units.json: 모의가 쓰는 사거리와 속도가 맵에서 실제로 나오는 값인지."""
+
+    def test_the_numbers_belong_to_the_unit(self):
+        for name, (_, _, ups, _, _) in D.known_units().items():
+            self.assertEqual(set(ups), gifts(name), name)
+
+    def test_longer_reach_has_a_reason(self):
+        for name, (_, _, ups, reach, _) in D.known_units().items():
+            self.assertEqual(reach > 0, bool(REACH_UP & set(ups)) or name in INNATE_REACH, name)
+
+    def test_speed_is_the_same_body_with_or_without_the_upgrade(self):
+        # flingy 번호가 같으면 원래 속도가 같다. 속업을 받거나 타고난 쪽만 1.5배다
+        bodies = {}
+        for name, (_, speed, ups, _, _) in D.known_units().items():
+            fast = bool(SPEED_UP & set(ups)) or name in INNATE_SPEED
+            bodies.setdefault(STATS[name]["flingy"], []).append((name, speed / (1.5 if fast else 1)))
+        for rows in bodies.values():
+            for name, base in rows:
+                self.assertAlmostEqual(base, rows[0][1], delta=.1, msg=f"{name} 과 {rows[0][0]}")
+
+
 class Maps(unittest.TestCase):
     """실제 맵을 만들어 본다. SC_INSTALL 이 있어야 한다."""
 
@@ -780,7 +872,31 @@ class Maps(unittest.TestCase):
         cli = scmap.Cli(path)
         self.assertIn("통과", cli.run("roundtrip", path))
         self.assertEqual(recipe.read_back(path, design, STATS), [])
+        self.upgraded(cli, design)
+        self.seen_at_start(cli, design)
         return cli, info
+
+    def seen_at_start(self, cli, design):
+        """안 가 본 곳이 검어도 고르는 비콘과 상점은 처음부터 보이는지. 사람은 고르는 유닛과 배 쪽(P6)의 눈으로 본다."""
+        ship = design["ship"]
+        eyes = [([v * 32 + 16 for v in ship["start"]], STATS[ship["chooser"]]["sight"])]
+        eyes += [((u["x"], u["y"]), STATS[u["type_name"]]["sight"]) for u in cli.units() if u["owner"] == D.SHIP]
+        for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()):
+            near = max(sight * 32 - math.dist(eye, [v * 32 + 16 for v in at]) for eye, sight in eyes)
+            self.assertGreater(near, 48, f"{at} 이 시작할 때 안 보인다")
+
+    def upgraded(self, cli, design):
+        """사람이 부리는 유닛의 사업·속업이 저장한 맵에서 처음부터 되어 있는지."""
+        cli.run("chk", cli.path, cli.path + ".chk")
+        with open(cli.path + ".chk", "rb") as f:
+            raw = f.read()
+        pos = recipe.sections(raw)[b"PUPx"]
+        mine = [s["unit"] for c in design["classes"] for s in c["stages"]] + [s["unit"] for _, s, _ in O.followers(design)]
+        for name in mine:
+            for up in gifts(name):
+                for p in range(design["players"]):       # 가장 높은 단계, 시작 단계, 기본값을 쓰는지
+                    got = [raw[pos + at + p * 61 + up] for at in (0, 732, 1586)]
+                    self.assertEqual(got, [1, 1, 0], f"{name} 의 업그레이드 {up}, Player {p + 1}")
 
     def test_read_back_sees_a_changed_number(self):
         cli, _ = self.make(FROST)
@@ -846,6 +962,13 @@ class Maps(unittest.TestCase):
         D.check(design, STATS)
         cli, _ = self.make(design)
         self.assertIn("Protoss Dragoon", {u["type_name"] for u in cli.units()})
+
+    def test_scouts_are_quick(self):
+        # 스카웃의 강화 건물이 이 설계의 적 건물과 같아 적 건물을 바꿔 둔다
+        design = json.loads(json.dumps(FROST).replace("Protoss Cybernetics Core", "Protoss Observatory"))
+        D.swap(design, ["bat.1=스카웃", "bat.2=모조", "bat.3=아르타니스"])
+        D.check(design, STATS)
+        self.make(design)
 
 
 if __name__ == "__main__":

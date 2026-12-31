@@ -179,7 +179,31 @@ def shape(design: dict) -> list[str]:
     bad += [f"text.names.{k} 가 비었습니다" for k in ("ship", "chooser", "lab", "disk") if not text.get("names", {}).get(k)]
     if re.search(r"을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로", json.dumps(text, ensure_ascii=False)):
         bad.append("글에 을(를) 같은 조사가 있습니다. {이름|을} 로 적으면 받침을 보고 고릅니다")
-    return bad + (O.shape(design) if not bad else [])
+    if not bad:
+        bad = colors(design) + O.shape(design)
+    return bad
+
+
+COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}        # 게임 안 글에 쓰는 색. 표는 recipes/README.md 의 "글"
+
+
+def colors(design: dict) -> list[str]:
+    """임무 목표에 색이 있는지, 정해진 색만 쓰는지. 맵 제목과 설명은 화면이 달라 안 본다."""
+    bad, text = [], {k: v for k, v in design["text"].items() if k not in ("title", "description")}
+    bad += [f"text.{k}: 임무 목표에 색이 없습니다. 이기는 조건은 \\u0007(초록), 할 일은 \\u0003(노랑), 목숨은 \\u0006(빨강), "
+            "숫자와 이름은 \\u0004(흰색)로 띄우고 \\u0002 로 돌아옵니다" for k in ("goal_choose", "goal") if not re.search("[\3\4\6\7]", text[k])]
+
+    def walk(where, v):
+        for k, x in v.items() if isinstance(v, dict) else enumerate(v) if isinstance(v, list) else ():
+            walk(f"{where}.{k}", x)
+        if isinstance(v, str):
+            odd = sorted({ord(c) for c in v if ord(c) < 32 and c != "\n"} - set(COLORS))
+            if odd:
+                bad.append(f"{where}: 쓰지 않는 색 코드 {', '.join(f'0x{n:02X}' for n in odd)}. "
+                           f"쓸 수 있는 것: {', '.join(f'0x{n:02X} {name}' for n, name in COLORS.items())}")
+    walk("text", text)
+    walk("options", design.get("options", {}))
+    return bad
 
 
 FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25)}       # 폭발형·진동형이 작은·중간·큰 유닛에 들어가는 몫

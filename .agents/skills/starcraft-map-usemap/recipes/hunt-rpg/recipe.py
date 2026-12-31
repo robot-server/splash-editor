@@ -38,6 +38,17 @@ BODY = 5                      # 길을 잴 때의 몸집(미니타일). 울트�
 
 # --- 배치 ---
 
+def dark(design: dict, stats: dict) -> list:
+    """시작하자마자 봐야 하는데 안 보이는 자리. 맵은 안 가 본 곳이 검은 채 시작한다. 사람은 배와 시야를 나눈다."""
+    ship, out = design["ship"], []
+    eyes = [(ship["start"], stats[ship["chooser"]]["sight"])] + [(at, stats[g["unit"]]["sight"]) for g in ship["guards"] for at in g["at"]]
+    for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()) + [ship["at"]]:
+        if all(math.dist(at, eye) > sight - 2 for eye, sight in eyes):       # 비콘은 세 칸이라 가장자리까지 들어와야 한다
+            out.append(at)
+            eyes.append((at, stats["Map Revealer"]["sight"]))
+    return out
+
+
 def layout(design: dict, stats: dict, cli) -> dict:
     """설계의 자리를 실제 땅에 맞춘다. 못 놓거나 못 가는 자리는 모두 모아 알린다."""
     (wide, high), ship, bad = design["size"], design["ship"], []
@@ -73,6 +84,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
     put, more = O.lay(design, yard, box, centre, KEEP)
     units += put
     boxes.update(more)
+    units += [("Map Revealer", *centre(at), SHIP, False) for at in dark(design, stats)]
     spot = attempt("ship.at", lambda: yard.near(ship["unit"], terrain.spiral(ship["at"], 3)))
     if spot:
         boxes["wreck"] = (spot[0] - 48, spot[1] - 48, spot[0] + 48, spot[1] + 48)
