@@ -4,7 +4,7 @@ from kit import blob, both, inside, join, patches, ring, rough
 TILESET, BASE, BORDER = "Twilight", "Water", "Flagstones"
 ARENA, COLUMNS, GAP = (60, 44), 2, 4        # 가로로 긴 싸움터를 2칸씩 두 줄
 START, HOME = (30, 20), (24, 21)
-SPOTS = {"n": (30, 7), "ne": (49, 11), "se": (49, 33), "s": (30, 37), "sw": (13, 32), "nw": (11, 11)}
+SPOTS = {"n": (30, 7), "ne": (48, 12), "se": (49, 33), "s": (30, 37), "sw": (13, 32), "nw": (11, 11)}
 
 
 def layers():

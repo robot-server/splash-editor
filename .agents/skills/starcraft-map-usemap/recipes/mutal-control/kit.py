@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import random
 import runpy
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -15,6 +16,9 @@ TILESETS = {"Badlands": 0, "Space Platform": 1, "Installation": 2, "Ash World": 
 NEED = ("TILESET", "BASE", "BORDER", "ARENA", "COLUMNS", "GAP", "START", "HOME", "SPOTS", "layers")
 SIZES = (64, 96, 128, 192, 256)
 SPOT = 5                                    # 적이 나오는 자리의 한 변(타일)
+DECOR = {0: 0, 1: 14, 2: 7, 3: 3}            # 장식을 얼마나 놓나. 0 은 없음, 3 은 많음
+# 타일셋마다 건물 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 맨 아랫줄 왼쪽, 맨 아랫줄 오른쪽)
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 EDGE = (6, 4)                               # 싸움터 옆과 위아래에서 이만큼은 붓을 대지 않는다 (붓이 번지는 폭)
 
 
@@ -26,7 +30,7 @@ def blob(cx, cy, rx, ry):
 
 
 def box(x0, y0, w, h):
-    """네모. 그대로 쓰면 반듯하니 rough 와 함께 쓴다."""
+    """네모. 타일로 깔면 방이나 발판, 붓으로 깔면 rough 와 함께 쓴다."""
     return lambda x, y: min(x - x0, x0 + w - x, y - y0, y0 + h - y)
 
 
@@ -50,6 +54,16 @@ def path(points, width):
             best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
         return width / 2 - best
     return f
+
+
+def frame(x0, y0, w, h, width=1):
+    """속 빈 네모. 방의 벽이나 테두리."""
+    return cut(box(x0, y0, w, h), box(x0 + width, y0 + width, w - 2 * width, h - 2 * width))
+
+
+def checker(x0, y0, w, h, cell=4):
+    """바둑판 무늬."""
+    return lambda x, y: .5 if x0 <= x < x0 + w and y0 <= y < y0 + h and (int((x - x0) // cell) + int((y - y0) // cell)) % 2 == 0 else -1
 
 
 def join(*shapes):
@@ -98,12 +112,17 @@ class Ground:
             raise ValueError(f"모르는 TILESET 입니다: {self.tileset_name}. 쓸 수 있는 것: {', '.join(TILESETS)}")
         self.tileset = TILESETS[self.tileset_name]
         (self.w, self.h), self.columns, self.gap = got["ARENA"], got["COLUMNS"], got["GAP"]
-        self.start, self.home, self.spots, self.layers = got["START"], got["HOME"], got["SPOTS"], got["layers"]()
+        self.start, self.home, self.spots, self.layers = got["START"], got["HOME"], got["SPOTS"], [(*x, "isom")[:3] for x in got["layers"]()]
+        self.decor = got.get("DECOR", 2)
+        if self.decor not in DECOR:
+            raise ValueError("DECOR 는 0(없음)~3(많음) 입니다")
+        if any(how not in ("isom", "flat") for _n, _f, how in self.layers):
+            raise ValueError('layers 의 셋째 값은 "isom"(붓, 절벽과 물가가 이어진다) 이나 "flat"(타일을 네모로 깐다) 입니다')
         self.players = players
         if (self.w + self.gap) % 4 or (self.h + self.gap) % 2:
             raise ValueError("ARENA 너비+GAP 은 4의 배수, 높이+GAP 은 2의 배수여야 싸움터마다 같은 타일이 나옵니다")
-        if not 3 <= len(self.spots) <= 8:
-            raise ValueError("SPOTS 는 3~8곳입니다. 적은 이 자리들 사이를 돌아다닙니다")
+        if not 1 <= len(self.spots) <= 8:
+            raise ValueError("SPOTS 는 1~8곳입니다. 적이 나오고 돌아다니는 자리입니다")
         self.columns = min(self.columns, players)
         self.rows = math.ceil(players / self.columns)
         need = (self.columns * (self.w + self.gap) - self.gap, self.rows * (self.h + self.gap) - self.gap)
@@ -137,14 +156,47 @@ class Ground:
         return ox + x - SPOT // 2, oy + y - SPOT // 2, ox + x - SPOT // 2 + SPOT, oy + y - SPOT // 2 + SPOT
 
 
+class Tiles:
+    """타일을 한 칸씩 까는 붓. 바닥 그림은 가로 두 칸이 한 짝이라 같은 변종 번호를 쓴다."""
+
+    def __init__(self, cli, scmap, tileset: int):
+        self.all, self.groups = scmap.tileset_tiles(cli, tileset), {}
+        for group, name in sorted(scmap.group_terrain_name(tileset).items()):
+            self.groups.setdefault(name, []).append(group)
+        self.pool = {n: scmap._pair_variants(self.all, g[0], g[1]) for n, g in self.groups.items()}
+        self.wall = WALLS.get(tileset)
+        whole = lambda g, v: self.all.get(g << 4 | v) and not self.all[g << 4 | v][4]          # 조금도 못 걷는 그림만
+        self.looks = [v for v in range(16) if whole(self.wall[0], v) and whole(self.wall[1], v)
+                      and self.all.get(self.wall[2] << 4 | v) and self.all.get(self.wall[3] << 4 | v)][:4] if self.wall else []
+
+    def floor(self, name: str, x: int, y: int) -> int:
+        rng, pool = random.Random(f"{x // 2}:{y}:{name}"), self.pool[name]
+        plain = [v for v in pool if v < 5] or pool             # 뒤 번호는 얼룩이 있는 무늬다
+        return self.groups[name][x % 2] << 4 | rng.choice(plain if rng.random() < .94 else pool)
+
+    def lay(self, rows, name: str, cells: set) -> None:
+        for x, y in cells:
+            if name == "void":
+                rows[y][x] = 0
+            elif name == "wall":
+                foot = (x, y + 1) not in cells
+                rows[y][x] = self.wall[x % 2 + 2 * foot] << 4 | random.Random(x // 2).choice(self.looks)
+            else:
+                rows[y][x] = self.floor(name, x, y)
+
+
 def paint(cli, scmap, g: Ground) -> list[bytes]:
     """맵을 그리고 싸움터 하나의 걷기 칸을 돌려준다."""
-    types = cli.terrain_types()
-    for name in [g.base] + ([g.border] if g.border else []) + [n for n, _f in g.layers]:
-        if name not in types:
-            raise ValueError(f"{g.tileset_name} 에 {name} 지형이 없습니다. 쓸 수 있는 것: {', '.join(types)}")
+    types, tiles = cli.terrain_types(), Tiles(cli, scmap, g.tileset)
+    names = [(g.base, "isom")] + ([(g.border, "flat")] if g.border else []) + [(n, how) for n, _f, how in g.layers]
+    for name, how in names:
+        if name in ("wall", "void") and how == "flat":
+            if name == "wall" and not tiles.wall:
+                raise ValueError(f"{g.tileset_name} 에는 벽으로 쓸 건물 그림이 없습니다. Badlands, Jungle, Desert, Ice, Twilight 에서만 됩니다")
+        elif name not in (types if how == "isom" else tiles.pool):
+            raise ValueError(f"{g.tileset_name} 에 {name} 지형이 없습니다. 쓸 수 있는 것: {', '.join(types if how == 'isom' else [*tiles.pool, 'wall', 'void'])}")
     # 붓 한 점이 사방으로 두 칸쯤 번진다. 그만큼 안쪽만 칠해야 물길이 메워지지 않는다.
-    for i, (name, f) in enumerate(g.layers):
+    for i, (name, f, _how) in enumerate(x for x in g.layers if x[2] == "isom"):
         ex, ey = EDGE[0] + 2 * i, EDGE[1] + i   # 덧칠은 밑 땅까지 넓히므로 더 안쪽에서 멈춘다
         cells = [(x, y) for y in range(ey, g.h - ey) for x in range(ex, g.w - ex, 2)
                  if min(f(x, y), f(x - 2, y), f(x + 2, y), f(x, y - 1), f(x, y + 1)) > 0]
@@ -153,29 +205,31 @@ def paint(cli, scmap, g: Ground) -> list[bytes]:
         cli.isom_batch([(ox + x, oy + y, types[name], 1) for p in range(1, g.players + 1)
                         for ox, oy in [g.origin(p)] for x, y in cells])
     ox, oy = g.origin(1)
-    decorate(cli, scmap, g)
+    flat = [x for x in g.layers if x[2] == "flat"]
+    if flat:
+        rows = cli.tiles(ox, oy, g.w, g.h)
+        for name, f, _how in flat:
+            cells = {(x, y) for y in range(1, g.h - 1) for x in range(1, g.w - 1) if f(x + .5, y + .5) > 0}
+            if not cells:
+                raise ValueError(f"ground.py 의 {name} 층이 비었습니다. 모양이 싸움터 밖입니다")
+            tiles.lay(rows, name, cells)
+        cli.paste_tiles(ox, oy, rows)
+        cli._tile_grid = None
+    if g.decor:
+        decorate(cli, scmap, g)
     # 같은 결이라도 타일은 저마다 다르게 뽑힌다. 1번 것을 그대로 옮겨 자리마다 조건을 같게 한다.
     rows = cli.tiles(ox, oy, g.w, g.h)
     for p in range(2, g.players + 1):
         cli.paste_tiles(*g.origin(p), rows)
-    if g.border:
-        draw_border(cli, scmap, g, rows)
+    if g.border:                                # 싸움터 사이에 두 칸짜리 띠를 두른다
+        for c in range(1, g.columns):
+            x0 = g.margin[0] + c * (g.w + g.gap) - g.gap // 2 - 1
+            cli.paste_tiles(x0, 0, [[tiles.floor(g.border, x0 + i, y) for i in range(2)] for y in range(g.size[1])])
+        for r in range(1, g.rows):
+            y0 = g.margin[1] + r * (g.h + g.gap) - g.gap // 2 - 1
+            cli.paste_tiles(0, y0, [[tiles.floor(g.border, x, y0 + j) for x in range(g.size[0])] for j in range(2)])
+    cli._tile_grid = None
     return [bytes(r) for r in scmap.walk_grid(cli, g.tileset, ox, oy, g.w, g.h)]
-
-
-def draw_border(cli, scmap, g: Ground, rows) -> None:
-    """싸움터 사이에 두 칸짜리 띠를 두른다. 넘어가면 안 되는 곳을 눈으로 보여 준다."""
-    name = scmap.group_terrain_name(g.tileset)
-    flat = sorted({v for r in rows for v in r if name.get(v >> 4) == g.border})
-    if not flat:
-        raise ValueError(f"BORDER 는 layers 에서 칠한 지형 중 하나여야 합니다: {g.border}")
-    tile = lambda i: flat[i * 7 % len(flat)]
-    for c in range(1, g.columns):
-        cli.paste_tiles(g.margin[0] + c * (g.w + g.gap) - g.gap // 2 - 1, 0,
-                        [[tile(2 * y), tile(2 * y + 1)] for y in range(g.size[1])])
-    for r in range(1, g.rows):
-        cli.paste_tiles(0, g.margin[1] + r * (g.h + g.gap) - g.gap // 2 - 1,
-                        [[tile(x + 3 * y) for x in range(g.size[0])] for y in range(2)])
 
 
 def decorate(cli, scmap, g: Ground) -> int:
@@ -196,7 +250,7 @@ def decorate(cli, scmap, g: Ground) -> int:
         for x in range(1, g.w - 4):
             pick = (x * 7919 + y * 104729) % 1009          # 씨앗 없이 고르게 흩어지는 수
             pool = kinds.get(name.get(rows[y][x] >> 4) or "", [])
-            if not pool or pick % 7:
+            if not pool or pick % DECOR[g.decor]:
                 continue
             d = pool[pick % len(pool)]
             cells = [(x + i, y + j) for i in range(d["w"]) for j in range(d["h"])]
