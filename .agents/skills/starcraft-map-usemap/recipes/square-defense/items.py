@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from design import BOX, FPS, NEVER, PASS, CliError, scmap
+from design import BOX, FPS, NEVER, PASS, CliError, listed, scmap
 
 USE, BUY = "Zerg Flag Beacon", "Protoss Flag Beacon"       # 뼈대가 안 쓰는 비콘
 EFFECTS = {"gather": "모으기", "weaken": "체력 깎기", "clear": "없애기", "storm": "스톰"}
@@ -119,7 +119,7 @@ def lines(des):
 
 def common_foes(des):
     """체력 깎기와 없애기가 듣는 적. 보스와 상자를 든 적은 뺀다."""
-    bosses = {r["boss"] for r in des.rounds if "boss" in r}
+    bosses = {b for r in des.rounds for b in listed(r)}
     return [f["unit"] for role, f in des.foes.items() if role not in bosses and role != BOX]
 
 

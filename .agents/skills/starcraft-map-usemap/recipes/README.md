@@ -22,6 +22,7 @@
 | [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 피해 숨어들어 무기를 줍고, 갇힌 사람을 데리고 나온다 | 1~6 | 모의로 5~11분, 보스 3~4 |
 | [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
+| [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 2~60라운드, 예시 7분부터, 보스는 설계 |
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
 | [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
