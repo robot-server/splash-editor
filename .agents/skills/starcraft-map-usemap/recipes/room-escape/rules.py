@@ -1,7 +1,7 @@
 """한 판의 흐름을 트리거 글로 옮긴다. 방마다 하는 일은 kinds.py 에 있다.
 
-로비에서 방식을 고름 → 방에 들어섬 → 빈 칸에 한 명씩 들어가 시험을 봄 → 깬 사람은 문 너머에서 기다림 → 모두 깨면 문이 열림 → 다음 방.
-칸에서 실패하면 말이 죽는다. 되살아나는지는 고른 방식이 정한다.
+(로비에서 방식을 고름) → 방에 들어섬 → 빈 칸에 한 명씩 들어가 시험을 봄 → 깬 사람은 문 너머에서 기다림 → 모두 깨면 문이 열림 → 다음 방.
+칸에서 실패하면 말이 죽는다. 되살아나는지는 방식(modes)이 정한다. 방식이 하나면 로비를 뺄 수 있다.
 
 한 바퀴(약 0.084초)는 사람 → P8 차례로 돈다. 단계는 P8 의 맨 뒤에서만 바뀌므로 어느 트리거든 단계 값을 꼭 한 바퀴씩 본다.
 """
@@ -12,8 +12,9 @@ SEP = "\n\n//-----------------------------------------------------------------//
 TICK = 2 / 23.81                             # 한 바퀴의 초
 CLOCK = 8                                    # 화면 시계 1 이 줄어드는 데 걸리는 바퀴
 LOBBY, ENTER, PLAY, CLEAR, WON, LOST = range(6)
-LIVES, ONE, COIN = 1, 2, 3                   # 방식: 목숨제, 한 명만 살아 있으면 됨, 아무도 안 죽기
-MODES = {"lives": LIVES, "one": ONE, "coin": COIN}
+FALLS = {"lives": "저마다 목숨이 있고, 다 쓴 사람만 진다", "pool": "모두가 목숨을 함께 쓰고, 다 쓰면 모두 진다", "crew": "한 명이라도 살아 있으면 되살아나고, 모두 죽어 있으면 진다",
+         "over": "누구든 한 번 죽으면 모두 진다", "free": "몇 번을 죽어도 되살아난다. 시계로만 진다"}      # 죽으면 어떻게 되나
+COUNTED = ("lives", "pool")                  # 목숨을 세는 방식
 TIME, WIPED, FELL = 1, 2, 3                  # 모두 진 까닭
 FALLEN = 9                                   # 사람의 in 값. 말이 죽어 되살아나기를 기다린다
 BOOTHS = 7
@@ -26,10 +27,10 @@ FULL = 1                                     # Create Unit with Properties 의 �
 SHARED = {"stage": "Psi Disrupter", "phase": "Protoss Temple", "wait": "Power Generator", "beat": "Overmind Cocoon", "here": "Ion Cannon",
           "done": "Stasis Cell/Prison", "mode": "Zerg Overmind", "why": "Warp Gate", "open": "Xel'Naga Temple", "hold": "Zerg Overmind (With Shell)",
           "inside": "Khaydarin Crystal Formation", "pick": "Norad II (Crashed)", "cycle": "Zerg Cerebrate Daggoth", "news": "Floor Missile Trap"}
-BOOTH = {"busy": ("Terran Command Center", "Terran Factory", "Terran Starport", "Terran Science Facility", "Terran Engineering Bay", "Terran Armory", "Terran Missile Turret"),
+BOOTH = {"busy": ("Terran Command Center", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Science Facility", "Terran Engineering Bay", "Terran Refinery", "Terran Missile Turret"),
          "pulse": ("Protoss Nexus", "Protoss Robotics Facility", "Protoss Observatory", "Protoss Forge", "Protoss Fleet Beacon", "Protoss Citadel of Adun", "Protoss Arbiter Tribunal")}
 OWN = {"in": "Zerg Extractor", "ok": "Zerg Evolution Chamber", "clock": "Zerg Ultralisk Cavern", "sec": "Zerg Queen's Nest",
-       "step": "Zerg Greater Spire", "aux": "Zerg Spawning Pool", "cyc": "Zerg Hydralisk Den"}
+       "step": "Zerg Greater Spire", "aux": "Zerg Spawning Pool", "cyc": "Zerg Hydralisk Den", "tries": "Zerg Spire", "won": "Zerg Sunken Colony"}
 SPARE = ("Floor Gun Trap", "Left Wall Missile Trap", "Left Wall Flame Trap", "Right Wall Missile Trap", "Right Wall Flame Trap")
 VARS = {**SHARED, **{f"{k}{b}": u for k, us in BOOTH.items() for b, u in enumerate(us, 1)}, **OWN}
 MAX_ACTIONS = 63
@@ -52,7 +53,7 @@ def trig(owners, conditions, actions, keep=True) -> str:
 
 
 def scale(value, players: int) -> list[int]:
-    """사람 수마다 쓸 값. [혼자, 모두] 로 적으면 사이를 고르게 채운다."""
+    """사람 수마다 쓸 값. 수 하나면 몇 명이든 같다. [혼자, 모두] 는 bend.headcount 가 있을 때만 받고, 사이를 고르게 채운다."""
     if isinstance(value, (int, float)):
         return [int(value)] * players
     low, high = value
@@ -60,6 +61,11 @@ def scale(value, players: int) -> list[int]:
 
 
 # --- 조건과 동작의 짧은 말 ---
+
+def sound(v):
+    """소리 이름이면 sound\\misc 의 것, 역슬래시가 있으면 설치본의 경로 그대로."""
+    return v if "\\" in v else f"sound\\Misc\\{v}.wav"
+
 
 def var(name, how, n, who=SYSTEM):
     return f'Deaths("{who}", "{VARS[name]}", {how}, {n})'
@@ -121,11 +127,12 @@ def ore(how, n):
 class Rules:
     """설계 하나의 트리거를 모은다. kinds.py 의 방들이 people·system 에 얹는다."""
 
-    def __init__(self, design: dict, say):
-        self.d, self.say = design, say
+    def __init__(self, design: dict, say, eyes=None):
+        self.d, self.say, self.eyes = design, say, eyes or {}
         self.n = design["players"]
         self.people = [f"Player {i}" for i in range(1, self.n + 1)]
-        self.runner = design["runner"]
+        self.runner, self.modes = design["runner"], list(enumerate(design["modes"], 1))
+        self.home = "lobby start" if "lobby" in design else "r1 back"
         self.human, self.system = [], []
 
     def folk(self, conds, acts, **kw):
@@ -134,11 +141,15 @@ class Rules:
     def sys(self, conds, acts, **kw):
         self.system.append(trig([SYSTEM], conds, acts, **kw))
 
+    def one(self, i, conds, acts, **kw):
+        """i 번째 사람만 도는 트리거."""
+        self.human.append(trig([f"Player {i}"], conds, acts, **kw))
+
     def text(self, key, room=None):
         return f'Display Text Message(Always Display, "{esc(self.say(key, room))}")'
 
     def wav(self, key):
-        return f'Play WAV("sound\\\\Misc\\\\{self.d["sounds"][key]}.wav", 0)'
+        return f'Play WAV("{esc(sound(self.d["sounds"][key]))}", 0)'
 
     def scale(self, value):
         return scale(value, self.n)
@@ -157,16 +168,17 @@ class Rules:
         d, R = self.d, self.runner
         for p in self.people:                # 처음 한 번
             self.human.append(trig([p], [], [f'Set Alliance Status("{q}", Allied Victory)' for q in self.people if q != p]
-                                   + [f'Set Mission Objectives("{esc(self.say("objectives"))}")', self.text("intro"), 'Center View("lobby start")',
+                                   + [f'Set Mission Objectives("{esc(self.say("objectives"))}")', self.text("intro"), f'Center View("{self.home}")',
                                       f'Set Alliance Status("{SYSTEM}", Ally)', "Leaderboard Computer Players(disabled)"], keep=False))
         self.sys([], [f'Set Alliance Status("{q}", Ally)' for q in self.people], keep=False)
         # 말은 늘 무적이다. 무기가 있는 말로 남의 말을 못 죽이게 한다. Kill Unit 은 무적도 죽인다.
         # splash-cli preset 은 무적의 유효 표시를 안 켜서(실제 맵은 모두 켠다) 프리셋으로 주지 않는다
         self.folk([], [put("here", "Add", 1), f'Set Invincibility("{ME}", "{R}", "Anywhere", enabled)'])
-        self.folk([is_("phase", LOBBY), none(ME, R)], [make(ME, R, "lobby start")])
+        self.folk([is_("phase", LOBBY), none(ME, R)], [make(ME, R, self.home)])
         for n, room in enumerate(d["rooms"], 1):
             self.enter(n, room, kinds)
             kinds.KINDS[room["kind"]](self, n, room).build()
+            self.reward(n, room)
         self.falls()
         self.ends()
         self.folk([is_("phase", PLAY), is_("ok", 1, ME)], [put("done", "Add", 1)])
@@ -180,7 +192,11 @@ class Rules:
         """방에 들어설 때 사람마다 값을 비우고 할 일을 듣는다. 첫 방은 로비에서 옮겨 온다."""
         here = [is_("phase", ENTER), is_("stage", n)]
         foe = kinds.KINDS[room["kind"]].hostile
-        self.folk(here, [set_("ok", 0, ME), f'Set Alliance Status("{SYSTEM}", {"Enemy" if foe else "Ally"})', ore("Set To", 0), gas("Set To", 0)]
+        if self.eyes.get(n):                 # 모두가 이 방과 시험장을 본다. 남이 하는 것을 구경하는 자리다. 리빌러는 로케이션으로 못 세므로 통째로 지우고 다시 만든다
+            self.folk(here, [f'Remove Unit("{ME}", "Map Revealer")'] + [make(ME, "Map Revealer", k) for k in self.eyes[n]])
+        if "story" in room["text"]:
+            self.folk(here, [f'Display Text Message(Always Display, "{esc(self.say.room("story", room))}")'])
+        self.folk(here, [set_("ok", 0, ME), set_("tries", 0, ME), set_("won", 0, ME), f'Set Alliance Status("{SYSTEM}", {"Enemy" if foe else "Ally"})', ore("Set To", 0), gas("Set To", 0)]
                   + ([move(ME, self.runner, "Anywhere", "r1 back")] if n == 1 else [])
                   + [self.text("stage", room), self.wav("enter"), f'Center View("r{n} back")'])
         self.sys(here, [f'Set Alliance Status("{p}", {"Enemy" if foe else "Ally"})' for p in self.people]
@@ -188,21 +204,40 @@ class Rules:
         if n > 1:                            # 앞 방을 먼저 깬 사람은 문 앞에서 기다린다
             self.folk([is_("phase", PLAY), is_("stage", n - 1), bring(ME, self.runner, f"r{n} gate")], [move(ME, self.runner, f"r{n} gate", f"r{n} entry")])
 
+    def reward(self, n, room):
+        """깬 사람이 받는 것. 처음 한 번에 깼거나 정한 시간 안에 깼을 때만 주게 할 수 있다."""
+        gift = room.get("reward")
+        if gift:
+            won = [is_("phase", PLAY), is_("stage", n), is_("won", 1, ME)]
+            when = {"pass": [], "first": [is_("tries", 1, ME)]}.get(gift["when"], [var("clock", "At most", gift["when"], ME)])
+            for k, m in self.modes:
+                acts = [f'Set Score("{TEAM if m["fall"] == "pool" else ME}", Add, {gift["lives"]}, Custom)'] if gift.get("lives") and m["fall"] in COUNTED else []
+                acts += [f'Set Countdown Timer(Add, {gift["clock"]})'] if gift.get("clock") and any(self.scale(m["clock"])) else []
+                if acts:
+                    self.folk(won + when + [is_("mode", k)], acts + [self.text("reward", room)])
+            self.folk(won, [set_("won", 0, ME)])
+
     def falls(self):
         """말이 죽었을 때. 목숨은 한 번만 깎고, 자리가 없어 못 나오면 다음 바퀴에 다시 해 본다."""
         R, live = self.runner, [var("phase", "At least", ENTER), var("phase", "At most", CLEAR)]
         gone = live + [none(ME, R), var("in", "At most", FALLEN - 1, ME)]
         down = [set_("in", FALLEN, ME), ore("Set To", 0), gas("Set To", 0)]
-        self.folk(gone + [is_("mode", LIVES), f'Score("{ME}", Custom, At least, 2)'],
-                  down + [f'Set Score("{ME}", Subtract, 1, Custom)', self.text("life"), self.wav("fail")])
-        self.folk(gone + [is_("mode", LIVES), f'Score("{ME}", Custom, At most, 1)'],
-                  down + [f'Set Score("{ME}", Set To, 0, Custom)', self.text("out"), self.wav("lose"), "Defeat()"], keep=False)
-        self.folk(gone + [is_("mode", ONE)], down + [f'Set Score("{ME}", Add, 1, Custom)', self.wav("fail")])
-        self.folk(gone + [is_("mode", COIN)], down + [set_("why", FELL)])
         back = live + [is_("in", FALLEN, ME), none(ME, R)]
-        for n in range(1, len(self.d["rooms"]) + 1):
-            for mode, more in ((LIVES, []), (ONE, [bring(TEAM, R, "Anywhere")])):
-                self.folk(back + [is_("stage", n), is_("mode", mode)] + more, [make(ME, R, f"r{n} back"), f'Center View("r{n} back")'])
+        more, less = f'Score("{ME}", Custom, At least, 2)', f'Score("{ME}", Custom, At most, 1)'
+        for k, m in self.modes:
+            fall, dead = m["fall"], gone + [is_("mode", k)]
+            if fall in COUNTED:              # 함께 쓰는 목숨은 모두의 점수에 같은 수로 적는다
+                whose = TEAM if fall == "pool" else ME
+                self.folk(dead + [more], down + [f'Set Score("{whose}", Subtract, 1, Custom)', self.text("life"), self.wav("fail")])
+                lost = [set_("why", WIPED)] if fall == "pool" else [self.text("out"), self.wav("lose"), "Defeat()"]
+                self.folk(dead + [less], down + [f'Set Score("{whose}", Set To, 0, Custom)'] + lost, keep=fall == "pool")
+            elif fall == "over":
+                self.folk(dead, down + [set_("why", FELL)])
+                continue
+            else:
+                self.folk(dead, down + [f'Set Score("{ME}", Add, 1, Custom)', self.wav("fail")])
+            for n in range(1, len(self.d["rooms"]) + 1):
+                self.folk(back + [is_("stage", n), is_("mode", k)] + ([bring(TEAM, R, "Anywhere")] if fall == "crew" else []), [make(ME, R, f"r{n} back"), f'Center View("r{n} back")'])
         self.folk([is_("in", FALLEN, ME), bring(ME, R, "Anywhere")], [set_("in", 0, ME)])
 
     def ends(self):
@@ -210,7 +245,8 @@ class Rules:
         self.folk([is_("phase", WON), is_("wait", 60)], [self.text("won"), self.wav("win"), 'Center View("goal")'])
         self.folk([is_("phase", WON), is_("wait", 0)], ["Victory()"], keep=False)
         for why, key in ((TIME, "timeout"), (WIPED, "wiped"), (FELL, "fell")):
-            self.folk([is_("phase", LOST), is_("wait", 48), is_("why", why)], [self.text(key), self.wav("lose")])
+            if key in self.d["text"]:        # 그렇게 질 수 있는 방식이 있을 때만 적는 글이다
+                self.folk([is_("phase", LOST), is_("wait", 48), is_("why", why)], [self.text(key), self.wav("lose")])
         self.folk([is_("phase", LOST), is_("wait", 0)], ["Defeat()"], keep=False)
 
     def flow(self, kinds):
@@ -223,24 +259,25 @@ class Rules:
         for k in range(1, self.n + 1):
             self.sys(play + [is_("here", k), is_("done", k)], [set_("phase", CLEAR), set_("wait", 31)])
         bad = [set_("phase", LOST), set_("wait", 49)]
-        self.sys(play + ["Countdown Timer(At most, 0)", var("beat", "At least", 24)], bad + [set_("why", TIME)])
-        self.sys(play + [is_("mode", ONE), none(TEAM, R), var("here", "At least", 1)], bad + [set_("why", WIPED)])
-        self.sys(play + [is_("why", FELL)], bad)
+        for k, m in self.modes:
+            if any(self.scale(m["clock"])):
+                self.sys(play + [is_("mode", k), "Countdown Timer(At most, 0)", var("beat", "At least", 24)], bad + [set_("why", TIME)])
+            if m["fall"] == "crew":
+                self.sys(play + [is_("mode", k), none(TEAM, R), var("here", "At least", 1)], bad + [set_("why", WIPED)])
+        self.sys(play + [var("why", "At least", WIPED)], bad)
         self.sys([is_("phase", ENTER)], [set_("phase", PLAY)] + [set_(v, 0) for v in ("open", "hold", "pick", "cycle")]
                  + [set_(f"{v}{b}", 0) for b in range(1, BOOTHS + 1) for v in BOOTH])
         # ENTER 를 PLAY 로 넘기는 것보다 뒤에 적는다. 앞에 적으면 같은 바퀴에 두 번 넘어가 사람들이 ENTER 를 못 본다
         self.sys([is_("phase", CLEAR), is_("wait", 0), is_("stage", last)], [set_("phase", WON), set_("wait", 61)])
         self.sys([is_("phase", CLEAR), is_("wait", 0)], [put("stage", "Add", 1), set_("phase", ENTER)])
-        # 로비: 절반 넘게 한 발판에 서면 시작한다
-        clock, lives = self.scale(d["clock"]), self.scale(d["lives"])
-        for key, mode in MODES.items():
-            score = {LIVES: lives, ONE: [0] * self.n, COIN: [0] * self.n}[mode]
-            board = f'Leader Board Control("{esc(self.say("board_coin"))}", "{R}")' if mode == COIN else \
-                f'Leader Board Points("{esc(self.say("board_" + key))}", Custom)'
+        # 로비: 절반 넘게 한 발판에 서면 시작한다. 로비가 없으면 바로 시작한다
+        for i, m in self.modes:
+            lives, clock = self.scale(m.get("lives", 0)), self.scale(m["clock"])
+            board = f'Leader Board Control("{esc(self.say.mode("board", m))}", "{R}")' if m["fall"] == "over" else f'Leader Board Points("{esc(self.say.mode("board", m))}", Custom)'
             for k in range(1, self.n + 1):
-                self.sys([is_("phase", LOBBY), var("beat", "At least", 24), is_("here", k), bring(TEAM, R, f"lobby {key}", "At least", k // 2 + 1)],
-                         [set_("mode", mode), set_("stage", 1), set_("phase", ENTER), set_("beat", 0), f"Set Countdown Timer(Set To, {clock[k - 1]})",
-                          f'Set Score("{TEAM}", Set To, {score[k - 1]}, Custom)', board])
+                self.sys([is_("phase", LOBBY), var("beat", "At least", 24), is_("here", k)] + ([bring(TEAM, R, f"lobby mode{i}", "At least", k // 2 + 1)] if "lobby" in d else []),
+                         [set_("mode", i), set_("stage", 1), set_("phase", ENTER), set_("beat", 0)] + ([f"Set Countdown Timer(Set To, {clock[k - 1]})"] if clock[k - 1] else [])
+                         + [f'Set Score("{TEAM}", Set To, {lives[k - 1]}, Custom)', board])
         self.sys([var("beat", "At most", 60000)], [put("beat", "Add", 1)])
         self.sys([], [put("wait", "Subtract", 1), set_("here", 0), set_("done", 0), set_("inside", 0)])
 

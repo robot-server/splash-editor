@@ -12,7 +12,7 @@ import re
 
 import rules
 import skill
-from kinds import KINDS, SIEGED
+from kinds import SIEGED, several
 
 COMPARE = {"Exactly": lambda a, b: a == b, "At least": lambda a, b: a >= b, "At most": lambda a, b: a <= b}
 LINE = re.compile(r"^\t([A-Z][A-Za-z ]+?)\((.*)\);$", re.M)
@@ -58,7 +58,7 @@ class World:
         if who == rules.NOBODY and not self.neutral:
             return []
         x, y, a, b = (0, 0, 999, 999) if where == "Anywhere" else self.boxes[where]
-        if where.endswith(" air"):
+        if unit == "Map Revealer" and where != "Anywhere" or where.endswith(" air"):
             return []                        # 떠 있는 건물만 센다. 여기서는 아무도 안 띄운다
         own = self.owners(who)
         return [u for u in self.units if u[0] in own and unit in (u[1], "Any unit") and x <= u[2] <= x + a and y <= u[3] <= y + b]
@@ -161,10 +161,11 @@ class World:
 
 
 class Bot:
-    """정해진 대로 하는 사람들. mode 는 로비에서 고를 방식, good 은 (사람, 방 번호, 몇 번째 해 보는지) → 깰지 말지."""
+    """정해진 대로 하는 사람들. mode 는 로비에서 고를 방식의 id(없으면 첫 방식), good 은 (사람, 방 번호, 몇 번째 해 보는지) → 깰지 말지."""
 
-    def __init__(self, w: World, mode="lives", good=lambda who, n, k: True):
-        self.w, self.mode, self.good, self.tried = w, mode, good, collections.Counter()
+    def __init__(self, w: World, mode=None, good=lambda who, n, k: True):
+        self.w, self.good, self.tried = w, good, collections.Counter()
+        self.mode = 1 + next((i for i, m in enumerate(w.d["modes"]) if m["id"] == mode), 0)
 
     def go(self, who, where):
         for u in self.w.find(who, self.w.d["runner"]):
@@ -184,7 +185,7 @@ class Bot:
     def think(self, who):
         w, n = self.w, self.w.var("stage")
         if w.var("phase") == rules.LOBBY:
-            return self.go(who, f"lobby {self.mode}")
+            return self.go(who, f"lobby mode{self.mode}") if "lobby" in w.d else None
         if w.var("phase") != rules.PLAY or w.var("ok", who) or not w.find(who, w.d["runner"]):
             return None
         m, b = w.d["rooms"][n - 1], w.var("in", who)
@@ -193,6 +194,9 @@ class Bot:
             spot = f"r{n} bay{i}"
             hot = any(math.dist(u[2:4], w.middle(spot)) < 3 for u in w.find(rules.SYSTEM, m["units"]["raider"]))
             return self.go(who, f"r{n} back" if hot and self.good(who, n, 0) else spot)
+        if m["kind"] == "raid" and not b:
+            self.tried[who, n] += 1
+            return self.go(who, f"r{n} door1")
         if not 1 <= b <= 7:
             for i in range(1, len(m["doors"]) + 1):
                 if not w.var(f"busy{i}"):
@@ -204,8 +208,8 @@ class Bot:
     def order(self, who, n, b, m, u, good):
         w, at = self.w, f"r{n}b{b} "
         if w.var("step", who) == 1 and w.find(who, u["maker"], at + "arena"):
-            left = [t for t in u["types"] if w.find(rules.SYSTEM, t, at + "board")]
-            none = [t for t in u["types"] if t not in left]
+            left = [t for t in several(u["types"]) if w.find(rules.SYSTEM, t, at + "board")]
+            none = [t for t in several(u["types"]) if t not in left]
             if left and (good or none):
                 w.units.append([who, left[0] if good else none[0], *w.middle(at + "yard"), None])
 
@@ -224,19 +228,24 @@ class Bot:
 
     def kite(self, who, n, b, m, u, good):
         w, arena = self.w, f"r{n}b{b} arena"
-        w.drop(w.find(rules.SYSTEM, u["foe"], arena)[:1] if good else w.find(who, u["hero"], arena))
+        if good:
+            w.drop([x for f in several(u["foe"]) for x in w.find(rules.SYSTEM, f, arena)][:1])
+        else:
+            w.drop([x for h in several(u["hero"]) for x in w.find(who, h, arena)])
+
+    raid = kite
 
     def gun(self, who, n, b, m, u, good):
         if good:
-            self.w.drop(self.w.find(rules.SYSTEM, u["foe"], f"r{n}b{b} arena")[:1])
+            self.w.drop([x for f in several(u["foe"]) for x in self.w.find(rules.SYSTEM, f, f"r{n}b{b} arena")][:2])
 
     def sync(self, who, n, b, m, u, good):
         if good:
             self.go(who, f"r{n}b{b} pad{self.w.var('aux', who)}")
 
 
-def run(d, stats, present=(1,), mode="lives", good=lambda who, n, k: True, seed=0, limit=40000, each=None, extra="", neutral=True) -> World:
+def run(d, stats, present=(1,), mode=None, good=lambda who, n, k: True, seed=0, limit=40000, each=None, extra="", neutral=True) -> World:
     import recipe
-    text = rules.Rules(d, recipe.Say(d)).build(extra)
+    text = recipe.triggers(d, extra)
     w = World(d, stats, text, recipe.locations(d), recipe.fixed_units(d), present, seed, neutral)
     return Bot(w, mode, good).play(limit, each)
