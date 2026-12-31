@@ -50,8 +50,13 @@ def footprint(d, stats, z) -> int:
     us = [d["gates"][z["gate"]]["unit"], *(d["_no"][b] for b in z.get("buildings", []))]
     us += [d["enemies"][r]["unit"] for r, n in z["guards"].items() for _ in range(n)
            if stats[str(d["enemies"][r]["unit"])]["staredit_group"] & 0x10]
+    if z["spot"] in d.get("options", {}).get("trap", {}).get("zones", {}):
+        row = stats[str(d["options"]["trap"]["unit"])]
+        more = (row["place_w"] + 3) * (row["place_h"] + 3)      # 매복이 나올 자리까지
+    else:
+        more = 0
     power = sum(u in bw.POWERED for u in us)
-    return sum(map(size, us)) + 9 * min(4, math.ceil(power / 2)) + 20
+    return sum(map(size, us)) + 9 * min(4, math.ceil(power / 2)) + 20 + more
 
 
 def design_faults(d, stats) -> list[str]:
@@ -292,7 +297,8 @@ def _units(d, stats) -> list[str]:
             bad(f"{z['spot']}: 건물이 빽빽해 다 못 놓습니다. r 을 {want:g} 이상으로 키우거나 buildings, 포탑을 줄이세요.")
     stock = sum(sum(z["guards"].values()) * 2 + z["limit"] + len(z.get("buildings", [])) + 1 for z in d["zones"]) \
         + d["players"]["humans"] * (sum(s.get("count", 1) for s in d["yard"]) + d["rules"]["supply"] * 2
-                                    + sum(s.get("limit", 1) for s in balance.merged(d).values()))
+                                    + sum(s.get("limit", 1) for s in balance.merged(d).values())) \
+        + sum(sum(balance.ambush(d, k, d["players"]["humans"]).values()) + 1 for k in d.get("options", {}).get("trap", {}).get("zones", {}))
     if stock > LIMITS["units"]:
         bad(f"유닛이 {stock}까지 늘 수 있습니다. {LIMITS['units']} 안으로 줄이세요(guards, limit, 인구). 한도에 닿으면 적도 유닛도 안 나옵니다.")
     return out

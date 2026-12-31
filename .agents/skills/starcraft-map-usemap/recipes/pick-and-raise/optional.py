@@ -1,4 +1,4 @@
-"""설계의 `options` 에 적었을 때만 켜지는 요소: 합체 영웅(`merge`)과 돈 내고 회복(`heal`).
+"""설계의 `options` 에 적었을 때만 켜지는 요소: 합체 영웅(`merge`), 돈 내고 회복(`heal`), 함정 건물(`trap`).
 
 적지 않으면 여기 있는 것은 하나도 쓰이지 않고 맵은 바이트까지 예전과 같다. 칸의 뜻과 켤 때는
 NOTES.md 의 "선택 항목" 에 있다. 유닛, 자리, 값, 글은 모두 설계에서 온다.
@@ -20,12 +20,17 @@ BODY = {1: 22, 2: 30}      # 덩치마다 자리를 먹는 너비(픽셀). 나�
 SPEC = {"unit", "name", "of", "price", "limit", "hp", "shields", "armor", "damage", "air_damage", "bonus", "caster"}
 FIELDS = {                 # 요소 → (꼭 적을 칸, 빼도 되는 칸)
     "merge": ({"at", "marker", "name", "into", "text"}, {"size", "seconds"}),
-    "heal": ({"unit", "name", "price", "time", "every", "text"}, set())}
+    "heal": ({"unit", "name", "price", "time", "every", "text"}, set()),
+    "trap": ({"unit", "name", "hp", "armor", "zones", "text"}, {"shields"})}
 TEXTS = {                  # 글 칸 → 꼭 들어가야 하는 값
     "merge": {"head": (), "line": ("parts", "unit", "price"), "part": ("unit", "n"), "plus": (), "made": ("unit",), "full": (),
               "tip": (), "objective": ()},
-    "heal": {"done": (), "wait": (), "ready": (), "tip": ("unit", "price"), "objective": ("unit", "price")}}
-MAY = {"heal": {"unit", "price", "every"}}      # 어느 글에나 써도 되는 값
+    "heal": {"done": (), "wait": (), "ready": (), "tip": ("unit", "price"), "objective": ("unit", "price")},
+    "trap": {"near": ("unit", "ore", "foes"), "open": (), "won": ("ore",), "gone": (), "tip": ("unit",), "objective": ("unit",)}}
+MAY = {"heal": {"unit", "price", "every"}, "trap": {"unit"}}      # 어느 글에나 써도 되는 값
+ROOM = 8                   # 매복이 나오는 자리의 한 변(타일)
+SPREAD = 12                # 매복이 퍼져 설 땅의 한 변(타일). 그 절반까지만 채운다
+OPENED, GONE, PAID = 40, 60, 80      # 함정 건물 스위치: 구역 번호를 더한 것이 깨짐 / 게이트와 함께 사라짐 / 매복을 다 잡음
 
 
 def on(design, name) -> dict | None:
@@ -107,6 +112,8 @@ def shape_faults(design) -> list[str]:
             if not isinstance(s["of"], dict) or not all(_number(n, 1, 12) for n in s["of"].values()) \
                     or not 2 <= sum(s["of"].values()) <= 12:
                 bad(f"{at}.of 는 재료와 마릿수입니다. 모두 합쳐 2~12기로 적으세요. 예: {{\"hydra\": 2}}")
+    if opts.get("trap"):
+        _trap_shape(opts["trap"], bad)
     if h:
         for part, lo, hi, why in (("price", 50, 65535, "공짜로 나으면 본진에 돌아갈 까닭이 없습니다"),
                                   ("time", 1, 30, "뽑는 초입니다"),
@@ -114,6 +121,24 @@ def shape_faults(design) -> list[str]:
             if not _number(h[part], lo, hi):
                 bad(f"options.heal.{part} 는 {lo}~{hi} 입니다. {why}.")
     return out
+
+
+def _trap_shape(o, bad):
+    for part, lo, hi in (("hp", 1, 9999), ("shields", 0, 9999), ("armor", 0, 255)):
+        if part in o and not _number(o[part], lo, hi):
+            bad(f"options.trap.{part} 는 {lo}~{hi} 의 수입니다.")
+    if not isinstance(o["zones"], dict) or not 1 <= len(o["zones"]) <= 5:
+        bad("options.trap.zones 에 함정 건물을 둘 구역을 1~5곳 적어 주세요. 예: {\"camp4\": {\"ore\": 1500, \"ambush\": {\"goon\": 4}}}")
+        return
+    for k, z in o["zones"].items():
+        at = f"options.trap.zones.{k}"
+        if not isinstance(z, dict) or set(z) != {"ore", "ambush"}:
+            bad(f"{at} 에는 ore(매복을 다 잡으면 받는 돈)와 ambush(나오는 적)만 적습니다.")
+        elif not _number(z["ore"], 100, 65535):
+            bad(f"{at}.ore 는 100~65535 의 수입니다.")
+        elif not isinstance(z["ambush"], dict) or not all(_number(n, 1, 24) for n in z["ambush"].values()) \
+                or not 2 <= sum(z["ambush"].values()) <= 30:
+            bad(f"{at}.ambush 는 적 이름과 마릿수입니다. 모두 합쳐 2~30기로 적으세요. 예: {{\"goon\": 4}}")
 
 
 def _text_faults(name, text, bad):
@@ -154,6 +179,12 @@ def read(design, stats, no):
     if h:
         h["unit"] = no(h["unit"], "options.heal.unit")
         units[stats[str(h["unit"])]["name"]] = h["name"]
+    p = on(design, "trap")
+    if p:
+        p["unit"] = no(p["unit"], "options.trap.unit")
+        p.setdefault("shields", 0)
+        p["damage"] = 0
+        units[stats[str(p["unit"])]["name"]] = p["name"]
 
 
 def without(design) -> dict:
@@ -223,6 +254,61 @@ def faults(d, stats) -> list[str]:
         elif not makers(u) & built or not bw.has(built, bw.UNIT_NEEDS.get(u, [])):
             need = [name(b) for b in makers(u)] + [name(b) for alt in bw.UNIT_NEEDS.get(u, []) for b in alt]
             bad(f"options.heal.unit: {name(u)} 을 뽑을 수 없습니다. yard 에 필요한 것: {', '.join(need) or '없음(뽑을 수 없는 유닛)'}")
+    if on(d, "trap"):
+        out += _trap_faults(d, stats, table)
+    return out
+
+
+def packed(d, stats, spot) -> float:
+    """가득 찬 인원일 때 매복이 나올 땅을 얼마나 채우나. 1 을 넘으면 다 못 나온다."""
+    size = lambda r: BODY.get(stats[str(d["enemies"][r]["unit"])]["size"], 40) ** 2 * (not stats[str(d["enemies"][r]["unit"])]["flyer"])
+    return sum(n * size(r) for r, n in balance.ambush(d, spot, d["players"]["humans"]).items()) / ((SPREAD * 32) ** 2 / 2)
+
+
+def keeper(design) -> int | None:
+    """매복을 갖는 빈 컴퓨터 자리"""
+    taken = design["players"]["enemies"]
+    return next((p for p in range(design["players"]["humans"] + 1, 9) if p not in taken), None)
+
+
+def _trap_faults(d, stats, table) -> list[str]:
+    out, o, name = [], on(d, "trap"), lambda u: stats[str(u)]["name"]
+    bad, u, m = out.append, o["unit"], balance.Model(d, stats)
+    row, spots = stats[str(u)], [z["spot"] for z in d["zones"]]
+    if keeper(d) is None:
+        bad("options.trap: 매복을 맡길 빈 플레이어 자리가 없습니다. 사람이나 적의 수를 줄이세요.")
+    if not row["staredit_group"] & 0x10 or row["flyer"] or row["invincible"] or u in bw.LIFTS or not row["place_w"]:
+        bad(f"options.trap.unit: {name(u)} 는 못 씁니다. 땅에 서 있고 부술 수 있는 건물이어야 합니다.")
+    busy = {s["unit"] for s in d["yard"]} | set(d["markers"].values()) | {bw.PYLON} \
+        | {d["_no"][b] for z in d["zones"] for b in z.get("buildings", [])}
+    if u in busy:
+        bad(f"options.trap.unit: {name(u)} 는 다른 데서도 씁니다. 보고 바로 알 수 있게 이 맵에 없는 건물로 고르세요.")
+    for k, t in o["zones"].items():
+        at = f"options.trap.zones.{k}"
+        if k not in spots:
+            bad(f"{at}: 없는 구역입니다. 쓸 수 있는 구역: {', '.join(spots)}")
+            continue
+        if k == spots[-1]:
+            bad(f"{at}: 마지막 구역에서는 받은 돈을 쓸 데가 없습니다. 앞 구역에 두세요.")
+        for r in t["ambush"]:
+            if r not in d["enemies"]:
+                bad(f"{at}.ambush 에 없는 적이 있습니다: {r}. enemies 의 이름을 적으세요.")
+                continue
+            s = stats[str(d["enemies"][r]["unit"])]
+            if s["staredit_group"] & 0x10 or not d["enemies"][r]["damage"] or not s["staredit_avail"] & 2:
+                bad(f"{at}.ambush: {s['name']} 는 못 씁니다. 걸어 나와 싸우고 트리거로 만들 수 있는 유닛이어야 합니다.")
+            if s["permanent_cloak"]:
+                bad(f"{at}.ambush: {s['name']} 는 안 보여서 뭐가 나왔는지 모릅니다. 보이는 유닛으로 바꾸세요.")
+        least = RICHES * m.earns(next(z for z in d["zones"] if z["spot"] == k))
+        if t["ore"] < least:
+            bad(f"{at}.ore 가 짭니다. 그 구역에서 {RICHES}분 벌면 {least:.0f}원입니다. 그보다 많이 주고, 그만큼 ambush 를 세게 하세요.")
+        known = [r for r in t["ambush"] if r in d["enemies"]]
+        if len(known) == len(t["ambush"]) and packed(d, stats, k) > 1:
+            bad(f"{at}.ambush: {d['players']['humans']}인이면 {sum(balance.ambush(d, k, d['players']['humans']).values())}기라 나올 땅이 모자랍니다. "
+                "수를 줄이고 더 센 적으로 바꾸세요.")
+        fly = [r for r, s in m.mine.items() if stats[str(s["unit"])]["flyer"] and m.guns[r][0]]
+        if fly and known and not any(m.guns[r][1] for r in known):
+            bad(f"{at}.ambush: 하늘을 때리는 적이 없습니다. {', '.join(fly)} 로 깨면 거저 먹으니 대공 유닛을 넣으세요.")
     return out
 
 
@@ -284,6 +370,57 @@ def spamming(d, stats) -> list[dict]:
     return out
 
 
+RICHES = 5                 # 함정 건물은 그 구역에서 혼자 이만큼(분) 벌 돈은 줘야 목숨을 걸 만하다
+CLOSE = .5                 # 걸린 시간이 이만큼(분) 안이면 같은 것으로 친다
+
+
+def dares(d, stats) -> list[dict]:
+    """처음 고른 유닛과 함정 건물마다 바로 깨기, 키우고 깨기, 안 깨기를 끝까지 해 본다. 다른 함정 건물은 잡을 만할 때 깬다."""
+    m, out = balance.Model(d, stats), []
+    for k in [k for k, s in d["roster"].items() if s.get("pick")]:
+        for spot in m.traps:
+            runs = {how: balance.play(d, stats, [k], "think", m, {spot: "grow" if how == "ready" else how})
+                    for how in ("now", "ready", "never")}
+            mins = {how: r["min"] if r["won"] else math.inf for how, r in runs.items()}
+            if spot not in runs["ready"].get("opened", {spot: 0}):
+                mins["ready"] = math.inf if mins["never"] == math.inf else mins["never"] + CLOSE    # 끝내 깰 만하지 않았다
+            low = min(mins.values())
+            # 비슷하면 덜 위험한 쪽을 답으로 친다.
+            best = next((h for h in ("never", "ready", "now") if mins[h] < low + CLOSE), "never")
+            out.append({"pick": k, "spot": spot, "best": best, "lost": mins["now"] == math.inf, **mins})
+    return out
+
+
+def _dare_faults(d, stats, tell) -> list[str]:
+    out, rows = [], dares(d, stats)
+    n, share = len(rows), lambda f: sum(map(bool, map(f, rows))) / len(rows)
+    lost, worse = share(lambda r: r["lost"]), share(lambda r: r["now"] > min(r["never"], r["ready"]) + CLOSE)
+    gain = share(lambda r: r["ready"] < r["never"] - CLOSE)
+    cuts = [1 - r["ready"] / r["never"] for r in rows if r["ready"] < r["never"] - CLOSE and r["never"] < math.inf]
+    saved = sum(cuts) / len(cuts) if cuts else 0
+    top = max(("now", "ready", "never"), key=lambda h: sum(r["best"] == h for r in rows))
+    word = {"now": "바로 깨기", "ready": "키우고 깨기", "never": "안 깨기"}
+    if tell:
+        tell(f"  함정 건물({n}번 견줌): 바로 깨면 {lost:.0%} 지고 {worse:.0%} 손해, 키우고 깨면 {gain:.0%} 가 안 깨는 것보다 빠르다(평균 {saved:.0%} 단축). 답: "
+             + ", ".join(f"{word[h]} {sum(r['best'] == h for r in rows)}" for h in word))
+        for spot in on(d, "trap")["zones"]:
+            tell(f"    {spot}: " + ", ".join(r["pick"] + " " + "/".join(
+                "짐" if r[h] == math.inf else f"{r[h]:.0f}" for h in word) for r in rows if r["spot"] == spot) + " (바로/키우고/안 깸, 분)")
+    for spot in on(d, "trap")["zones"]:
+        if not any(r["ready"] < r["never"] - CLOSE or r["now"] < r["never"] - CLOSE for r in rows if r["spot"] == spot):
+            out.append(f"options.trap.zones.{spot}: 누가 언제 깨도 안 깨는 것보다 못합니다. ore 를 올리거나 ambush 를 줄이거나 이 구역에서 빼세요.")
+    if lost < .5:
+        out.append(f"options.trap: 보이자마자 깨도 {lost:.0%} 만 집니다. 위험이 모자라니 ambush 를 늘리세요(절반 이상).")
+    if gain < .4 or saved < .1:
+        out.append(f"options.trap: 키우고 깨서 나은 때가 {gain:.0%}, 그때 줄어드는 시간이 {saved:.0%} 입니다. 큰돈 값을 못 하니 ore 를 올리거나 "
+                   "ambush 를 줄이세요(40% 이상, 10% 이상).")
+    elif share(lambda r: r["best"] == "ready") < .15:
+        out.append("options.trap: 키우고 깨는 것이 정답인 때가 거의 없습니다. ambush 를 늘려 바로는 못 깨게 하거나, 그 구역의 돈벌이를 늘리세요(15% 이상).")
+    if sum(r["best"] == top for r in rows) > n * .85:
+        out.append(f"options.trap: 거의 늘 {word[top]} 가 정답입니다. 구역마다 ore 와 ambush 를 다르게 해서 답이 갈리게 하세요.")
+    return out
+
+
 def play_faults(d, stats, thought, tell=None) -> list[str]:
     """요소가 쓸모 있고, 뼈대의 고민을 없애지 않는가. `thought` 는 생각하며 한 판들이다."""
     out = []
@@ -297,6 +434,8 @@ def play_faults(d, stats, thought, tell=None) -> list[str]:
             if not used:
                 bad(f"options.merge.into.{k} 는 아무도 안 만듭니다. 같은 돈으로 다른 것을 사는 편이 낫습니다. "
                     "price 나 재료 수를 줄이거나 체력·피해를 올리세요.")
+    if on(d, "trap"):
+        out += _dare_faults(d, stats, tell)
     if on(d, "heal"):
         price, cost = on(d, "heal")["price"], list(balance.Model(d, stats).walk_cost.items())
         if tell:

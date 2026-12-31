@@ -39,10 +39,14 @@ STYLES = {
 # 선택 항목을 켰을 때만 더 해 보는 방법
 MORE_STYLES = {"merge": {"merge": "합체할 것만 산다(회복도 켰으면 그것까지)"},
                "heal": {"heal": "돈을 모두 회복에 쓰며 게이트부터 친다",
-                        "same+heal": "처음 고른 유닛만 뽑고 회복으로 버틴다"}}
+                        "same+heal": "처음 고른 유닛만 뽑고 회복으로 버틴다"},
+               "trap": {"trap": "함정 건물이 보이면 바로 깬다"}}
 HURT = .7                        # 체력이 이만큼 남으면 회복을 뽑는다(그냥 돌아가는 것은 .45)
 KEPT = .5                        # 생각하는 플레이어: 잃은 체력의 이만큼은 아직 산 유닛의 상처라 회복이 듣는다
 REACH = 1.5                      # 생각하는 플레이어가 합체를 노리는 때: 드는 돈이 가진 돈의 이 배 안
+BRAVE = .45                      # 매복을 다 잡고도 체력이 이 몫보다 덜 깎일 것 같으면 함정 건물을 깬다
+GROW = 8 * 60                    # 키우고 깨려고 게이트를 살려 두는 가장 긴 시간(초). 그래도 안 되면 지나간다
+ESCAPE = 5                       # 매복이 붙은 채로 구역을 벗어나는 데 걸리는 초. 그동안은 맞기만 한다
 RICH = 5                         # 생각하는 플레이어는 회복 값의 이 배를 가졌을 때만 한 번 쓸 돈을 남긴다
 
 
@@ -76,6 +80,8 @@ def roles(design) -> dict:
     out.update(design["enemies"])
     out.update({f"gate.{k}": v for k, v in design["gates"].items()})
     out.update(merged(design))
+    if "trap" in design.get("options", {}):
+        out["trap"] = design["options"]["trap"]
     return out
 
 
@@ -96,8 +102,18 @@ def styles(design) -> dict:
 
 def wave(design, zone, players) -> dict:
     """그 인원일 때 한 번에 나오는 적."""
+    return scaled(design, zone["wave"], players)
+
+
+def scaled(design, group, players) -> dict:
+    """인원에 맞춰 늘린 적 무리"""
     k = 1 + design["rules"].get("per_extra_player", 0) * (players - 1)
-    return {r: max(n, math.floor(n * k + .5)) for r, n in zone["wave"].items()}
+    return {r: max(n, math.floor(n * k + .5)) for r, n in group.items()}
+
+
+def ambush(design, spot, players) -> dict:
+    """그 인원일 때 함정 건물을 깨면 나오는 적"""
+    return scaled(design, design["options"]["trap"]["zones"][spot]["ambush"], players)
 
 
 def route_length(design, spot) -> float:
@@ -126,6 +142,7 @@ class Model:
         self.d, self.stats = design, stats
         self.mine = {**design["roster"], **{f"hero.{k}": v for k, v in design["heroes"].items()}, **merged(design)}
         self.mix, self.heal = merged(design), design.get("options", {}).get("heal")
+        self.traps = design.get("options", {}).get("trap", {}).get("zones", {})
         self.guns = {k: (gun(stats, v["unit"]), gun(stats, v["unit"], True))
                      for k, v in {**self.mine, **design["enemies"]}.items()}
         self.row = {k: stats[str(v["unit"])] for k, v in roles(design).items()}
@@ -400,6 +417,22 @@ def ready(m, crew, z, players) -> bool:
     return hurt * 60 < pool * .6
 
 
+def brave(m, crew, z, here, players) -> bool:
+    """함정 건물을 깨고 나온 적을 다 잡을 만한가. 남은 수비대와 물결 한 번까지 함께 덤빈다고 본다."""
+    foes = ambush(m.d, z["spot"], players)
+    for part in (here["guards"], wave(m.d, z, players)):
+        for r, n in part.items():
+            foes[r] = foes.get(r, 0) + n
+    body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+    time = pain = 0.0
+    for r, n in foes.items():
+        speed = sum(c / m.per_kill(k, p.level(k)[0], r) for p in crew for k, c in p.units.items())
+        if m.d["enemies"][r].get("damage"):
+            time += n / speed if speed else math.inf
+            pain += sum(n * c * p.bulk(k) / body * m.hurts(r, k, p.level(k)[1]) for p in crew for k, c in p.units.items())
+    return pain * time * .55 < body * BRAVE
+
+
 def frontier(design, cleared):
     """지금 갈 수 있는 구역. 길로 이어진 앞 구역을 깼어야 한다."""
     links = {}
@@ -412,15 +445,24 @@ def frontier(design, cleared):
             and any(n == "home" or n in cleared for n in links.get(z, ()))]
 
 
-def play(design, stats, team, style="think", model=None) -> dict:
-    """한 판. `team` 은 사람마다 고른 유닛. 돌려주는 것은 이겼는지, 걸린 분, 까닭."""
+def play(design, stats, team, style="think", model=None, dare=None) -> dict:
+    """한 판. `team` 은 사람마다 고른 유닛. 돌려주는 것은 이겼는지, 걸린 분, 까닭.
+
+    `dare` 는 구역마다 함정 건물을 어떻게 하나: now(보이면 깬다), ready(지나는 길에 잡을 만하면 깬다),
+    grow(게이트를 살려 두고 잡을 만해질 때까지 키워서 깬다), never(안 깬다).
+    안 적으면 ready 다. 되풀이하는 방법들은 함정 건물을 안 건드린다.
+    """
     m = model or Model(design, stats)
+    plan = dict.fromkeys(m.traps, {"think": "ready", "trap": "now"}.get(style, "never"))
+    plan.update(dare or {})
+    style = "think" if style == "trap" else style
     crew = [Player(m, k) for k in team]
     farm = {}
     zones = {z["spot"]: z for z in design["zones"]}
     left = {s: {"guards": dict(z["guards"]), "gate": z.get("gate_hp", 100) / 100,
                 "town": sum(stats[str(design["_no"][b])]["hp"] + stats[str(design["_no"][b])]["shields"]
-                            for b in z.get("buildings", []))} for s, z in zones.items()}
+                            for b in z.get("buildings", [])),
+                "trap": 1.0 if s in m.traps else 0.0, "dare": plan.get(s), "mob": {}, "opened": None} for s, z in zones.items()}
     cleared, now, trips = [], 0.0, 0
     marks = []
     while len(cleared) < len(zones) and now < CAP:
@@ -442,6 +484,7 @@ def play(design, stats, team, style="think", model=None) -> dict:
         # 생각하는 플레이어는 다음 구역을 버틸 만할 때까지 이 게이트를 살려 두고 돈을 번다.
         hold = style == "think" and later and farm.get(spot, 0) < 7 * 60 \
             and not any(ready(m, alive, x, len(team)) for x in later)
+        hold = hold or here["dare"] == "grow" and here["trap"] > 0 and farm.get(spot, 0) < GROW
         got = _stay(design, m, alive, z, here, goal, style, now, len(team), hold)
         farm[spot] = farm.get(spot, 0) + got["time"]
         now += got["time"]
@@ -456,11 +499,29 @@ def play(design, stats, team, style="think", model=None) -> dict:
             now += m.far[spot] * 32 / (pace * FPS)
     won = len(cleared) == len(zones)
     return {"won": won, "min": now / 60, "at": None if won else spot, "why": "" if won else "시간 초과",
-            "marks": marks, "crew": crew, "trips": trips}
+            "marks": marks, "crew": crew, "trips": trips, "opened": {s: x["opened"] for s, x in left.items() if x["opened"]}}
 
 
 def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
-    """한 번 나가서 싸우다가 돌아올 때까지."""
+    """한 번 나갔다가 돌아온다. 매복이 남아 있으면 빠져나오는 동안 더 맞는다."""
+    got = _fight(design, m, crew, z, here, goal, style, now, players, hold)
+    if got["end"] == "home" and here.get("mob"):
+        body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
+        for p in crew:
+            for k, n in list(p.units.items()):
+                pain = sum(c * m.hurts(r, k, p.level(k)[1]) for r, c in here["mob"].items() if m.d["enemies"][r].get("damage"))
+                p.units[k] = n - pain * n / body * ESCAPE
+                if p.units[k] <= .02:
+                    del p.units[k]
+        got["time"] += ESCAPE
+        if not any(p.units for p in crew):
+            got["end"] = "dead"
+    return got
+
+
+def _fight(design, m, crew, z, here, goal, style, now, players, hold):
+    """한 번 나가서 싸우다가 돌아오기로 할 때까지."""
+    mob, dare, sure = here.setdefault("mob", {}), here.get("dare"), False
     comes, every, limit = wave(design, z, players), z["every"], z["limit"]
     foes, clock, t = {}, every * .5, 0.0
     full = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
@@ -479,10 +540,16 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
                     for r, n in comes.items():
                         foes[r] = foes.get(r, 0) + n
         # 우리가 때린다: 게이트에서 나온 적 → 수비대 → 게이트 → 건물
-        lines = [foes, here["guards"]]
+        lines = [foes, mob, here["guards"]] if mob else [foes, here["guards"]]
+        eager = here.get("trap", 0) > 0 and here["gate"] > 0 and dare in ("now", "ready", "grow")
+        if eager and dare != "now" and not sure and round(t / STEP) % 20 == 1:
+            sure = brave(m, crew, z, here, players)
+        eager = eager and (dare == "now" or sure)
         for p in crew:
             for k, n in p.units.items():
                 a, spare = p.level(k)[0], STEP * n
+                if eager and dare == "now" and here["trap"] > 0:      # 앞뒤 안 가리고 함정 건물부터 때린다
+                    spare = _crack(m, here, k, a, spare)
                 for line in lines:
                     for r in list(line):
                         if spare <= 0:
@@ -496,6 +563,8 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
                         p.score += dead * m.row[r]["destroy_score"]
                         if line[r] < 1e-6:
                             del line[r]
+                if eager and spare > 0 and here["trap"] > 0:
+                    spare = _crack(m, here, k, a, spare)
                 if spare > 0 and strike:
                     if here["gate"] > 0:
                         here["gate"] -= spare / m.per_kill(k, a, gate)
@@ -506,8 +575,18 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
                         if g:
                             d, b = damage(m.stats, m.mine[k])
                             here["town"] -= spare * (d + b * a) * SCALE[g["kind"]][3] * g["hits"] / g["cool"] * FPS
+        if here.get("opened") and not here.get("paid") and not mob:      # 매복을 다 잡았다: 모두가 큰돈을 받는다
+            here["paid"] = True
+            for p in crew:
+                p.ore += m.traps[z["spot"]]["ore"]
+        if eager and here["trap"] <= 0:                  # 깨졌다: 매복이 나온다
+            mob.update(ambush(design, z["spot"], players))
+            here["opened"] = round((now + t) / 60, 1)
+            crew[0].score += m.row["trap"]["destroy_score"]      # 적 건물이라 마지막에 때린 사람이 킬 점수도 받는다
         # 적이 때린다
         pull, mad = PULL + 3 * (players - 1), dict(foes)
+        for r, n in mob.items():
+            mad[r] = mad.get(r, 0) + n
         for r, n in here["guards"].items():
             got = min(n, max(0, pull - sum(mad.values())))
             if got:
@@ -524,7 +603,7 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
         body = sum(n * p.bulk(k) for p in crew for k, n in p.units.items())
         if body <= 0 or not any(p.units for p in crew):
             return {"end": "dead", "time": t}
-        if here["gate"] <= 0 and here["town"] <= 0 and not here["guards"] and not foes:
+        if here["gate"] <= 0 and here["town"] <= 0 and not here["guards"] and not foes and not mob:
             return {"end": "clear", "time": t}
         if here["gate"] <= 0 and here["town"] <= 0 and t > 300:
             return {"end": "home", "time": t}          # 못 때리는 적만 남았다
@@ -532,10 +611,24 @@ def _stay(design, m, crew, z, here, goal, style, now, players, hold=False):
             continue
         if body < full * .45 and not any(waits):
             return {"end": "home", "time": t}
-        if not strike and all(p.ore + p.score * p.rate() >= g for p, g in zip(crew, goal) if g < math.inf) \
+        if m.traps and t < 2 * m.far[z["spot"]] * 32 / (4.5 * FPS):
+            continue                               # 오가는 시간만큼은 벌고 돌아간다. 함정 건물 셋을 견줄 때만 쓴다
+        if not strike and not mob and all(p.ore + p.score * p.rate() >= g for p, g in zip(crew, goal) if g < math.inf) \
                 and min(goal) < math.inf:
             return {"end": "home", "time": t}
     return {"end": "home", "time": t}
+
+
+def _crack(m, here, key, level, spare) -> float:
+    """함정 건물을 때린다. 남은 시간을 돌려준다."""
+    need = m.per_kill(key, level, "trap") * here["trap"]
+    if need == math.inf:
+        return spare
+    if need <= spare:
+        here["trap"] = 0.0
+        return spare - need
+    here["trap"] -= spare / m.per_kill(key, level, "trap")
+    return 0.0
 
 
 def survey(design, stats, players=(1,), styles=STYLES, picks=None) -> list[dict]:

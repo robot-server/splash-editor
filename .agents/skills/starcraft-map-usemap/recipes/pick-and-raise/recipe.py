@@ -66,7 +66,7 @@ TODO = """설계 파일이 필요합니다: python3 recipe.py --design 설계.js
   6. enemies, gates, zones  적, 게이트, 구역 6~12곳
   7. start, exchange, upgrades, tech, rules  돈과 값
   8. text                 맵에 보일 모든 글
-  (options)               켜고 싶을 때만: 합체 영웅(merge), 돈 내고 회복(heal)
+  (options)               켜고 싶을 때만: 합체 영웅(merge), 돈 내고 회복(heal), 함정 건물(trap)
 NOTES.md 의 "새 맵을 설계하는 순서" 에 고를 수 있는 폭, 치수, 맞물리는 식이 있습니다.
 examples/ 는 칸을 어떻게 적는지 보는 용도입니다. 베껴서 조금 고치지 말고 새로 설계하세요."""
 
@@ -481,6 +481,8 @@ def furnish(cli, design, stats) -> tuple[Board, dict]:
         if humans > 1:
             pad("trade", x, y, f"trade:{p}")
     zones["exit"] = box_at(*pl["yard_exit"], 4, 4)
+    if optional.on(design, "trap"):                    # 매복이 달려갈 자리. 깨질 때 우리 유닛 위로 옮겨진다
+        zones["hunt"] = box_at(*pl["yard_exit"], 2, 2)
     merge = optional.on(design, "merge")
     if merge:                                          # 비콘보다 조금 넓게 잡아 여러 기가 올라선다
         px, py = pad("merge", *merge["at"], "merge")
@@ -494,6 +496,9 @@ def furnish(cli, design, stats) -> tuple[Board, dict]:
     for e in design["players"]["enemies"]:
         s = spots[[z["spot"] for z in design["zones"] if z["enemy"] == e][-1]]
         board.put(no["Start Location"], e, s["x"] * TILE + 16, (s["y"] + 4) * TILE, 0, 0, solid=False)
+    if optional.on(design, "trap"):
+        s = spots[next(iter(optional.on(design, "trap")["zones"]))]
+        board.put(no["Start Location"], optional.keeper(design), s["x"] * TILE + 16, (s["y"] - 4) * TILE, 0, 0, solid=False)
     # 더 얹은 로케이션과 유닛
     extra = design.get("extra", {})
 
@@ -535,6 +540,26 @@ def _garrison(board, zones, design, stats, z):
             break
     else:
         raise CliError(f"{spot}: 게이트 곁에 적이 나올 자리가 없습니다. 구역의 r 을 키워 주세요.")
+
+    trap = optional.on(design, "trap")
+    if trap and spot in trap["zones"]:
+        # 함정 건물: 게이트에서 떨어진 곳에 둘레를 비워 둔다. 매복이 거기서 나온다.
+        tw, th = building_size(stats, trap["unit"])
+        turn = board.rng.uniform(0, 2 * math.pi)
+        for step in range(576):                        # 넉넉한 자리부터 찾고, 없으면 둘레를 조금씩 줄인다
+            a, far = turn + step * math.pi / 12, (.68, .6, .76, .52, .84, .45, .9, .4)[step // 24 % 8]
+            room, away = ((44, 5), (28, 4.6), (16, 4.2))[step // 192]
+            hw, hh = tw * 16 + room, th * 16 + room
+            px, py = snap(math.floor(s["x"] + math.cos(a) * s["r"] * far * wide - tw / 2 + .5),
+                          math.floor(s["y"] + math.sin(a) * s["r"] * far - th / 2 + .5), tw, th)
+            if math.dist((px, py), (gx, gy)) > away * TILE and board.buildable(px, py, tw, th) and board.clear(px, py, hw, hh) \
+                    and board.free(px, py, hw, hh, 0):
+                board.put(trap["unit"], owner, px, py, hw, hh)
+                half = optional.ROOM * TILE // 2
+                zones["ambush:" + spot] = (max(0, px - half), max(0, py - half), min(board.w * TILE, px + half), min(board.h * TILE, py + half))
+                break
+        else:
+            raise CliError(f"{spot}: 함정 건물을 놓을 자리가 없습니다. 구역의 r 을 키우거나 buildings 를 줄여 주세요.")
 
     def ring(unit, reach=2):
         turn = board.rng.uniform(0, 2 * math.pi)
@@ -615,6 +640,10 @@ def zone_names(design) -> dict:
             out[f"trade:{p}"] = fill(pl["trade"], n=p)
     if optional.on(design, "merge"):
         out["merge"] = optional.on(design, "merge")["name"]
+    trap = optional.on(design, "trap")
+    if trap:                                           # 화면에 안 나오는 로케이션 이름
+        out["hunt"] = trap["name"] + " >"
+        out.update({"ambush:" + k: f"{trap['name']} ({tx['zones'][k]})" for k in trap["zones"]})
     for z in design["zones"]:
         out[z["spot"]] = tx["zones"][z["spot"]]
         out["spawn:" + z["spot"]] = fill(pl["spawn"], zone=tx["zones"][z["spot"]])
@@ -716,7 +745,8 @@ def objectives(design) -> str:
 def option_words(design, name) -> dict:
     """선택 항목의 글에 넣을 값"""
     o = optional.on(design, name)
-    return {"unit": o["name"], "price": o["price"], "every": o["every"]} if name == "heal" else {}
+    return {"unit": o["name"], "price": o["price"], "every": o["every"]} if name == "heal" else \
+        {"unit": o["name"]} if name == "trap" else {}
 
 
 def option_tips(design) -> list[str]:
@@ -750,6 +780,12 @@ def build_triggers(design, stats) -> list[str]:
             f'Set Resources("{h}", Set To, 0, ore and gas)', ore(h, "Set To", design["start"]["ore"]),
             *ties, f'Set Mission Objectives("{lit(objectives(design))}")',
             f'Center View("{Z["hall"]}")', *say(msg["welcome"])]))
+    # 매복은 남는 컴퓨터 자리가 갖는다. 다 잡았는지 따로 셀 수 있고, 게이트 물결의 상한에도 안 걸린다.
+    trap = optional.on(design, "trap")
+    guard = f"Player {optional.keeper(design)}" if trap else None
+    if trap:
+        out.append(trig(foes, ["Always()"], [f'Set Alliance Status("{guard}", Ally)']))
+        out.append(trig(guard, ["Always()"], [f'Set Alliance Status("{f}", Ally)' for f in foes]))
     for f in foes:
         out.append(trig(f, ["Always()"], [
             *[f'Set Alliance Status("{o}", Ally)' for o in foes if o != f],
@@ -867,12 +903,48 @@ def build_triggers(design, stats) -> list[str]:
                             [ore(me, "Subtract", give), ore(h, "Add", give), mark(me, "rest", "Set To", 4 * BEATS),
                              *say(fill(msg["sent"], n=p, ore=give)), beep], True))
 
+    def lay_trap(i, z) -> list[str]:
+        """함정 건물 하나. 여느 적 건물처럼 옆에서 싸우다 저절로 때려 깨지기도 한다.
+
+        깨면 매복이 나와 구역에 있는 우리 유닛에게 달려들고, 그 매복을 다 잡으면 모두가 큰돈을 받는다.
+
+        게이트를 먼저 부수면 건물이 사라진다. 게이트 트리거보다 앞에 두어 함께 부서지면 깬 것으로 친다.
+        """
+        spot, f = z["spot"], f"Player {z['enemy']}"
+        text, lure = trap["text"], trap["zones"][spot]
+        what, there = raw(trap["unit"]), Z["ambush:" + spot]
+        opened, gone, paid, gate = (f"Switch {k + i}" for k in (optional.OPENED, optional.GONE, optional.PAID, 0))
+        kw = {"unit": trap["name"], "ore": lure["ore"], "foes": tx["words"]["join"].join(
+            word(design["enemies"][r]["unit"]) for r in lure["ambush"])}
+        fits = lambda t: [fill(s, **kw) for s in ([t] if isinstance(t, str) else t)]
+        # 나온 박자에 바로 세지 않게 돈 주는 쪽을 앞에 둔다. 함정 둘을 함께 열었으면 매복을 모두 잡아야 둘 다 준다.
+        out = [trig(f, [f'Switch("{opened}", set)', f'Command("{guard}", "Men", Exactly, 0)'],
+                    [f'Set Switch("{paid}", set)', *[ore(h, "Add", lure["ore"]) for h in humans]])]
+        for n in range(1, len(humans) + 1):
+            out.append(trig(f, ["Elapsed Time(At least, 10)", f'Switch("{opened}", not set)', f'Switch("{gate}", not set)',
+                                bring(f, what, spot, "Exactly", 0), deaths(boss, "present", "Exactly", n)], [
+                f'Set Switch("{opened}", set)',
+                *[f'Create Unit("{guard}", "{raw(design["enemies"][r]["unit"])}", {c}, "{there}")'
+                  for r, c in balance.ambush(design, spot, n).items()],
+                f'Move Location("{team}", "Men", "{Z[spot]}", "{Z["hunt"]}")',
+                f'Order("{guard}", "Men", "{there}", "{Z["hunt"]}", attack)']))
+        out.append(trig(f, [f'Switch("{gate}", set)', f'Switch("{opened}", not set)', bring(f, what, spot, "At least", 1)],
+                        [f'Remove Unit At Location("{f}", "{what}", All, "{Z[spot]}")', f'Set Switch("{gone}", set)']))
+        out.append(trig(humans, [bring(me, "Men", spot, "At least", 1), f'Switch("{opened}", not set)', f'Switch("{gone}", not set)'],
+                        [*say(fits(text["near"])), f'Minimap Ping("{there}")', beep]))
+        out.append(trig(humans, [f'Switch("{opened}", set)'], [*say(fits(text["open"])), beep]))
+        out.append(trig(humans, [f'Switch("{paid}", set)'], [*say(fits(text["won"])), beep]))
+        out.append(trig(humans, [f'Switch("{gone}", set)'], say(fits(text["gone"]))))
+        return out
+
     # --- 구역: 사람이 들어와 있고 게이트가 서 있으면 적이 계속 나와 본진으로 온다
     for i, z in enumerate(zones, 1):
         spot, f, gate = z["spot"], f"Player {z['enemy']}", raw(design["gates"][z["gate"]]["unit"])
         clock, beats = "clock:" + spot, round(z["every"] * BEATS)
         here, up = bring(team, "Men", spot, "At least", 1), bring(f, gate, spot, "At least", 1)
         out.append(trig(f, [here, up, deaths(f, clock, "At most", beats)], [mark(f, clock, "Add", 1)], True))
+        if trap and spot in trap["zones"]:
+            out += lay_trap(i, z)
         for n in range(1, n_max + 1):
             comes = balance.wave(design, z, n)
             out.append(trig(f, [here, up, deaths(f, clock, "At least", beats), deaths(boss, "present", "Exactly", n),
@@ -897,7 +969,7 @@ def build_triggers(design, stats) -> list[str]:
     # --- 승리와 패배
     every = [f'Switch("Switch {i}", set)' for i in range(1, len(zones) + 1)]
     out.append(trig(humans, every, say(msg["sweep"])))
-    out.append(trig(humans, ["Elapsed Time(At least, 10)", *[f'Command("{f}", "Any unit", Exactly, 0)' for f in foes]],
+    out.append(trig(humans, ["Elapsed Time(At least, 10)", *[f'Command("{f}", "Any unit", Exactly, 0)' for f in [*foes, *([guard] if trap else [])]]],
                     [*say(msg["victory"]), "Victory()"]))
     # 우리 편 유닛이 하나라도 있으면(깨어나는 중인 알도) 살아 있는 것이다. 6초 동안 없으면 진다.
     # 사람 쪽에서 세므로 빈자리에 남은 시민은 안 센다.
@@ -996,6 +1068,8 @@ def _build(out, design, stats, install, quiet) -> dict:
     scmap.setup_usemap_players(cli, pl["humans"], pl["enemies"], race=pl["race"], computer_race=pl["enemy_races"][0])
     for e, race in zip(pl["enemies"], pl["enemy_races"]):
         cli.edit("player", "set", out, str(e), "--race", race, "--slot", "computer", "--force", "2")
+    if optional.on(design, "trap"):
+        cli.edit("player", "set", out, str(optional.keeper(design)), "--race", pl["enemy_races"][0], "--slot", "computer", "--force", "2")
     for i in range(1, 5):
         cli.edit("force", "set", out, str(i), "--name", tx["forces"][i - 1] if i <= 2 else " ")
     cli.set_map_name(tx["title"], tx["description"])
