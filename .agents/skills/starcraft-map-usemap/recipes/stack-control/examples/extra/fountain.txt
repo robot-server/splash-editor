@@ -1,0 +1,12 @@
+Trigger({{people}}){
+Conditions:
+	Deaths("Current Player", "{{phase}}", Exactly, {{SHOP}});
+	Bring("Current Player", "Men", "fountain", At least, 1);
+	Accumulate("Current Player", At least, 10, gas);
+
+Actions:
+	Set Resources("Current Player", Subtract, 10, gas);
+	Modify Unit Hit Points("Current Player", "Men", 100, 1, "fountain");
+	Display Text Message(Always Display, "\x07유닛 하나를 고쳤습니다.\x02 가스 \x0410\x02을 썼습니다.");
+	Preserve Trigger();
+}
