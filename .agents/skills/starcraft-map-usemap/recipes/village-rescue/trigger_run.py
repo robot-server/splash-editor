@@ -9,7 +9,7 @@ import collections
 import re
 
 COMPUTERS = (7, 8)
-FREE = ("Display Text Message", "Center View", "Victory", "Defeat")      # 첫 인자가 플레이어가 아닌 액션
+FREE = ("Display Text Message", "Center View", "Victory", "Defeat", "Play WAV", "Set Countdown Timer", "Minimap Ping")      # 첫 인자가 플레이어가 아닌 액션
 
 
 def split(text):
@@ -49,6 +49,7 @@ class Game:
         self.deaths, self.score = collections.Counter(), collections.Counter()
         self.ore, self.gas = collections.Counter(), collections.Counter()
         self.log, self.ended, self.view, self.time = collections.defaultdict(list), {}, {}, 0
+        self.clock = 0                                      # 화면 시계(초). 한 바퀴를 1/12초로 보고 1.49배 빨리 준다
 
     # --- 시험이 쓰는 것 ---
     def leave(self, p, forget=False):
@@ -83,9 +84,8 @@ class Game:
     def kind(self, u, name):
         if name == "Any unit":
             return True
-        house = bool(self.stats[u[1]]["staredit_group"] & 16) if u[1] in self.stats else False
-        beacon = "Beacon" in u[1] or u[1] == "Start Location"
-        return not house and not beacon if name == "Men" else house if name == "Buildings" else u[1] == name
+        group = self.stats[u[1]]["staredit_group"] if u[1] in self.stats else 0
+        return bool(group & 8) if name == "Men" else bool(group & 16) if name == "Buildings" else u[1] == name
 
     def inside(self, u, where):
         if where == "Anywhere":
@@ -112,6 +112,8 @@ class Game:
             return test(len(self.find(self.who(a[0], me), a[1])), a[2], int(a[3]))
         if kind == "Score":
             return test(self.score[self.who(a[0], me)], a[2], int(a[3]))
+        if kind == "Countdown Timer":
+            return test(self.clock, a[0], int(a[1]))
         if kind == "Accumulate":
             return test(self.ore[self.who(a[0], me)], a[1], int(a[2]))
         raise ValueError(f"흉내 낼 줄 모르는 조건: {kind}")
@@ -157,6 +159,8 @@ class Game:
         elif kind == "Modify Unit Hit Points":
             for u in self.find(self.who(a[0], me), a[1], a[4]):
                 u[4] = int(a[2])
+        elif kind == "Set Countdown Timer":
+            self.clock = calc(self.clock, a[0], int(a[1]))
         elif kind == "Set Score":
             who = self.who(a[0], me)
             self.score[who] = calc(self.score[who], a[1], int(a[2]))
@@ -179,6 +183,7 @@ class Game:
         """모든 사람의 트리거를 차례로 cycles 바퀴 돌린다. 나간 사람과 빈자리의 트리거는 안 돈다."""
         for _ in range(cycles):
             self.time += 1
+            self.clock = max(0, self.clock - 1 / 12 / .672)
             for me in [*self.players, *COMPUTERS]:
                 if me in self.ended:
                     continue

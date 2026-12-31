@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """한 판을 흉내 내어 레벨 안내가 맞는지, 끝까지 깰 수 있는지, 한 가지 방법만으로 이기지는 않는지 잰다.
 
-    python3 balance.py 설계.json [--heads 1] [--plan 섞어] [--tries 4] [--pair 영웅,영웅] [--log]
+    python3 balance.py 설계.json [--heads 1] [--plan 섞어] [--tries 4] [--pair 영웅,영웅] [--log] [--judge]
 
+기준은 하나다: 설계가 aim 에 적은 인원, 난이도, 길이에 맞는가. 그 밖의 것은 알려 주기만 한다.
 유닛은 점이고 달라붙는 자리만 센다. 영웅은 물러서지 않고 가까운 적부터 때린다. 실제 조작과 다르므로 숫자는 견주는 데만 쓴다.
 """
 from __future__ import annotations
 
 import argparse
-import itertools
 import math
 import random
 import statistics
@@ -22,16 +22,16 @@ WALK = 4.0 * FPS / 32         # 표식이 1초에 가는 타일
 FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25)}      # 폭발형·진동형이 작은·중간·큰 유닛에 들어가는 몫
 CROWD = {1: 6, 2: 8, 3: 10}   # 한 유닛을 둘러싸고 때릴 수 있는 수(작은·중간·큰)
 MORE = {"Terran Firebat": 2, "Gui Montag (Firebat)": 2, "Protoss Archon": 2, "Tassadar/Zeratul (Archon)": 2}  # 함께 맞는 수
-LIMIT = 180 * 60
-# 기준. 근거는 NOTES.md 의 "최소 품질" 에 있다
-PASS = {"win": .75, "minutes": (18, 80), "gap": (1.5, 25), "stuck": 45, "advice": .6, "early": .4, "first": .7, "slower": 1.15,
-        "last": (20, 240), "boss": 12, "charm": .1, "hero": .6, "first_town": 14, "pack": (.75, .3, .88)}
+LIMIT = 240 * 60
+WINS = {"쉬움": .75, "보통": .5, "어려움": .25, "아주 어려움": .08}      # aim.players 명이 한 판을 끝까지 해서 이기는 몫의 바닥
+SKILL = .5                    # 아주 잘하는 사람이 맞는 몫. 치고 빠지고 앞뒤를 바꿔 가며 싸운다고 본다
 PLANS = ("섞어", "공격만", "방어만", "강화 없이", "바로 보스")
+SIDE = {"left": (.17, .5), "right": (.83, .5), "top": (.5, .2), "bottom": (.5, .8), "center": (.5, .5)}
 
 
 class Body:
     __slots__ = ("name", "hp", "top", "sh", "stop", "armor", "dmg", "hits", "cd", "rng", "speed", "size", "type", "more",
-                 "score", "x", "y", "wait", "aim", "who", "boss")
+                 "score", "x", "y", "wait", "aim", "who", "boss", "tricks")
 
     def __init__(self, stats, s, bonus=0, plate=0, share=1.0, who=None):
         row, gun, know = stats[s["unit"]], D.guns(stats, s["unit"]), D.known_units()[s["unit"]]
@@ -43,7 +43,7 @@ class Body:
         self.rng, self.speed = max(18, gun["ground_range"] + know[3]), know[1]
         self.size, self.score, self.more = max(1, row["size"]), row["destroy_score"], MORE.get(s["unit"], 0)
         self.x = self.y = self.wait = 0
-        self.aim, self.boss = None, False
+        self.aim, self.boss, self.tricks = None, False, {t["do"]: t for t in s.get("tricks", [])}
 
     def hit(self, dmg, hits, kind):
         for _ in range(hits):
@@ -55,26 +55,39 @@ class Body:
                 self.hp -= max(.5, (left - self.armor) * FACTOR.get(kind, (1, 1, 1))[self.size - 1])
 
 
-def fight(ours, foes, size, rng, again=None):
-    """한 싸움. (이겼나, 초, 잡은 것 [(누가, 점수)]). ours 의 체력은 그대로 남는다. again 은 쓰러질 때 부적을 쓰는 함수."""
-    wide, high = size[0] * 32, size[1] * 32
-    for n, b in enumerate(ours):
-        b.x, b.y = wide * .15 + rng.uniform(-24, 24), high * (.35 + .1 * n) + rng.uniform(-10, 10)
-    for b in foes:
-        b.x, b.y = wide * .85 + rng.uniform(-50, 50), high * .5 + rng.uniform(-90, 90)
-    for b in ours + foes:
-        b.wait, b.aim = rng.uniform(0, 8), None
-    kills, t, start = [], 0, len(foes)
+def fight(ours, foes, field, rng, again=None, call=None):
+    """한 싸움. (이겼나, 초, 잡은 것 [(누가, 점수, 보스인가)]). ours 의 체력은 그대로 남는다.
+
+    field 는 싸움터의 칸(size, ours, foes), again 은 쓰러질 때 부적을 쓰는 함수, call 은 무리를 새로 내는 함수다.
+    """
+    wide, high = field["size"][0] * 32, field["size"][1] * 32
+
+    def stand(bodies, sides, loose):
+        for n, b in enumerate(bodies):
+            fx, fy = SIDE[sides[n % len(sides)]]
+            b.x, b.y = wide * fx + rng.uniform(-loose, loose), high * fy + rng.uniform(-loose, loose) * 1.5
+            b.wait, b.aim = rng.uniform(0, 8), None
+        return bodies
+    stand(ours, [field["ours"]], 24)
+    stand(foes, field["foes"], 50)
+    kills, t = [], 0
     ours, foes = list(ours), list(foes)
     while ours and foes and t < 420 * FPS:
         t += STEP
+        for b in [b for b in foes if b.tricks]:
+            more, jump = b.tricks.get("summon"), b.tricks.get("leap")
+            if more and t // STEP % max(1, round(more["every"] * FPS / STEP)) == 0 and t <= (more["times"] + .1) * more["every"] * FPS:
+                foes += stand(call(more["group"]), field["foes"], 40)
+            if jump and t // STEP % max(1, round(jump["every"] * FPS / STEP)) == 0:
+                prey = rng.choice(ours)
+                b.x, b.y, b.aim = prey.x + 30, prey.y, prey
         for side, other in ((ours, foes), (foes, ours)):
-            held = {}
+            held, plain = {}, side is ours and any("guard" not in o.tricks for o in foes)
             for b in side:
-                if b.aim is not None and (b.aim.hp <= 0 or b.rng <= 40 and held.get(id(b.aim), 0) >= CROWD[b.aim.size]):
+                if b.aim is not None and (b.aim.hp <= 0 or plain and "guard" in b.aim.tricks or b.rng <= 40 and held.get(id(b.aim), 0) >= CROWD[b.aim.size]):
                     b.aim = None
                 if b.aim is None:
-                    free = [o for o in other if o.hp > 0 and (b.rng > 40 or held.get(id(o), 0) < CROWD[o.size])]
+                    free = [o for o in other if o.hp > 0 and not (plain and "guard" in o.tricks) and (b.rng > 40 or held.get(id(o), 0) < CROWD[o.size])]
                     if not free:
                         continue
                     b.aim = min(free, key=lambda o: (o.x - b.x) ** 2 + (o.y - b.y) ** 2)
@@ -90,13 +103,17 @@ def fight(ours, foes, size, rng, again=None):
                 elif b.wait <= 0:
                     b.wait += b.cd
                     o.hit(b.dmg, b.hits, b.type)
-                    near = [q for q in other if q is not o and q.hp > 0 and abs(q.x - o.x) < 34 and abs(q.y - o.y) < 34][:b.more]
+                    near = [q for q in other if q is not o and q.hp > 0 and abs(q.x - o.x) < 34 and abs(q.y - o.y) < 34 and not (plain and "guard" in q.tricks)][:b.more]
                     for q in near:
                         q.hit(b.dmg / 2, b.hits, b.type)
                     for q in [o, *near]:
                         if q.hp <= 0 and side is ours:
                             kills.append((b.who, q.score, q.boss))
             if side is ours:
+                for b in [b for b in foes if b.hp <= 0 and "rise" in b.tricks]:
+                    rise = b.tricks.pop("rise")
+                    b.hp, b.sh = b.top * rise["hp"] / 100, 0
+                    foes += stand(call(rise.get("group", [])), field["foes"], 40)
                 foes = [b for b in foes if b.hp > 0]
             else:
                 for b in [b for b in ours if b.hp <= 0]:
@@ -107,91 +124,94 @@ def fight(ours, foes, size, rng, again=None):
 
 
 class Party:
-    """한 사람: 영웅 둘과 경험치, 골드, 강화."""
+    """한 사람: 데리고 다니는 영웅들과 경험치, 골드, 강화."""
 
-    def __init__(self, run, who, pair):
-        self.run, self.who, self.pair = run, who, pair
-        self.exp = self.gold = self.spent = 0
-        self.up = {}                                    # 업그레이드 번호 -> 단계
-        self.stage = [0, 0]
-        kinds = [D.upgrades_of(run.stats, c) for c in pair]
-        self.points = 1 if kinds[0] == kinds[1] else 2
-        self.kinds = sorted(set(kinds))
-        self.left = [1.0, 1.0]                          # 남은 체력의 몫
-        self.levels = self.charms = self.lost = self.clock = 0
+    def __init__(self, run, who, pick):
+        self.run, self.who = run, who
+        self.band = list(pick)                          # 고른 영웅들. 마을이 보태 준 동료는 뒤에 붙는다
+        self.exp = self.gold = self.levels = self.charms = self.lost = self.clock = 0
+        self.up = {}                                    # 업그레이드 번호 -> 올린 단계
+        self.stage, self.left = [0] * len(pick), [1.0] * len(pick)
+        self.kinds = sorted({D.upgrades_of(run.stats, c) for c in pick})
         self.save, self.low, self.fought = "home", 0, 0
+
+    def join(self, mate):
+        self.band.append({"id": mate["unit"], "stages": [mate]})
+        self.stage.append(0)
+        self.left.append(1.0)
 
     def grow(self):
         """레벨은 한 번 오르면 경험치를 잃어도 안 내려간다."""
-        levels, grow = self.run.g["growth"]["levels"], self.run.g["growth"]
+        levels = self.run.g["growth"]["levels"]
         while self.levels < len(levels) and self.exp >= levels[self.levels]:
             self.levels += 1
-            for _ in range(self.points):
-                self.spent += 1
-                plan = self.run.plan
-                if plan == "강화 없이":
-                    continue
-                want = ("공격", "방어") if plan in ("섞어", "바로 보스", "부적") else ("공격",) if plan == "공격만" else ("방어",)
-                slots = [(self.up.get(k[w], 0) * (1 if w == 0 else 1.6), k[w]) for k in self.kinds
-                         for w, name, top in ((0, "공격", grow["attack"]), (1, "방어", grow["armor"]))
-                         if name in want and self.up.get(k[w], 0) < top]
-                if slots:
-                    pick = min(slots)[1]
-                    self.up[pick] = self.up.get(pick, 0) + 1
+            self.spend(len(self.kinds))
 
-    def body(self, k, full=False):
-        c = self.pair[k]
+    def spend(self, points):
+        grow, plan = self.run.g["growth"], self.run.plan
+        want = {"공격만": ("공격",), "방어만": ("방어",), "강화 없이": ()}.get(plan, ("공격", "방어"))
+        for _ in range(points):
+            slots = [(self.up.get(k[w], 0) * (1 if w == 0 else 1.6), k[w]) for k in self.kinds
+                     for w, name, top in ((0, "공격", grow["attack"]), (1, "방어", grow["armor"])) if name in want and self.up.get(k[w], 0) < top]
+            if slots:
+                pick = min(slots)[1]
+                self.up[pick] = self.up.get(pick, 0) + 1
+
+    def body(self, k):
+        c = self.band[k]
         s, (attack, armor) = c["stages"][self.stage[k]], D.upgrades_of(self.run.stats, c)
-        b = Body(self.run.stats, s, s["bonus"] * self.up.get(attack, 0), D.START_LEVEL + self.up.get(armor, 0),
-                 1 if full else self.left[k], self.who)
-        return b
+        return Body(self.run.stats, s, s.get("bonus", 0) * self.up.get(attack, 0), self.run.g["growth"]["start"] + self.up.get(armor, 0), self.left[k], self.who)
 
     def set_level(self, n):
-        """레벨 안내를 잴 때: 그 레벨까지 바로 키운다. 승급은 그 경험치로 할 수 있을 때만."""
+        """레벨 안내를 잴 때: 그 레벨까지 바로 키운다."""
         self.exp = self.run.g["growth"]["levels"][n - 1] if n else 0
         self.grow()
 
+    def rest(self):
+        self.left = [1.0] * len(self.band)
+
 
 class Run:
-    def __init__(self, design, stats, pairs, plan="섞어", seed=0, log=None):
+    def __init__(self, design, stats, teams, plan="섞어", seed=0, log=None):
         self.g, self.stats, self.plan, self.log = design, stats, plan, log
-        self.rng = random.Random(f"{seed} {plan} {[c['id'] for p in pairs for c in p]}")
-        self.team = [Party(self, n, p) for n, p in enumerate(pairs)]
-        self.done, self.marks, self.boss_time, self.last_time = [], [], [], 0
+        self.rng = random.Random(f"{seed} {plan} {[c['id'] for p in teams for c in p]}")
+        self.team = [Party(self, n, p) for n, p in enumerate(teams)]
+        self.done, self.marks, self.boss_time, self.last_time, self.falls, self.why = [], [], [], 0, 0, ""
         self.gaps = distances(design)
-        self.charm = design.get("options", {}).get("charm") if plan == "부적" else None
+        self.charm, self.forge = (design.get("options", {}).get(k) for k in ("charm", "forge"))
+        lose = design.get("lose", {})
+        self.limit = min(LIMIT, D.seconds(lose["clock"]) * D.CLOCK if lose.get("clock") else LIMIT)
+        self.most = lose.get("falls") or 10 ** 9
 
     def say(self, text):
         if self.log:
             self.log(text)
 
-    def foes(self, group, share=1.0):
+    def foes(self, group):
         return [Body(self.stats, self.g["foes"][k]) for k, n in group for _ in range(n)]
 
-    def battle(self, party, foes, size, last=False):
-        ours = [p.body(k) for p in party for k in (0, 1)]
-        owner = [(p, k) for p in party for k in (0, 1)]
-        idx = {id(b): o for b, o in zip(ours, owner)}
-        fell = set()
+    def battle(self, party, foes, field):
+        ours, owner = [p.body(k) for p in party for k in range(len(p.band))], [(p, k) for p in party for k in range(len(p.band))]
+        idx, big = {id(b): o for b, o in zip(ours, owner)}, any(f.boss for f in foes)
 
         def again(b):
             p = idx[id(b)][0]
-            if p.charms > 0:
+            if big and p.charms > 0:
                 p.charms -= 1
                 return True
             return False
-        won, secs, kills = fight(ours, foes, size, self.rng, again if self.charm and any(f.boss for f in foes) else None)
+        won, secs, kills = fight(ours, foes, field, self.rng, again, self.foes)
+        fell = set()
         for b in ours:
             p, k = idx[id(b)]
             if b.hp <= 0:
                 fell.add((p.who, k))
-                p.left[k] = self.g["fall"]["hp"] / 100
-                p.exp = max(0, p.exp - self.g["fall"]["exp"])
+                self.falls += 1
+                p.left[k], p.exp = self.g["fall"]["hp"] / 100, max(0, p.exp - self.g["fall"]["exp"])
             else:
                 p.left[k] = (b.hp + b.sh) / (b.top + b.stop)
         for who, score, _ in kills:
-            party_of = next(p for p in party if p.who == who)
-            party_of.exp += score
+            next(p for p in party if p.who == who).exp += score
         for p in party:
             p.grow()
         return won, secs, fell
@@ -205,52 +225,61 @@ class Run:
     def closed(self):
         return [v["id"] for v in self.g["villages"] if "gate" in v and not set(v["gate"]["after"]) <= set(self.done)]
 
-    def towns(self):
-        return ["home", *self.done]
+    def upgraded(self, p):
+        return all(p.stage[k] == len(c["stages"]) - 1 for k, c in enumerate(p.band))
 
     def home(self, p, at):
-        """가장 가까운 구한 마을로 가서 낫는다."""
-        way = [(self.reachable(at, t), t) for t in self.towns() if self.reachable(at, t) is not None]
+        """가장 가까운 구한 마을로 가서 낫고, 골드를 쓴다: 승급, 부적, 강화 점수 차례."""
+        way = [(self.reachable(at, t), t) for t in ["home", *self.done] if self.reachable(at, t) is not None]
         far, p.save = min(way) if way else (40, "home")
         p.clock += far / WALK + 3
-        p.left, spot = [1.0, 1.0], p.save
-        up = self.g["promote"]
-        if up["village"] in self.done:
-            for k in (0, 1):
-                if not p.stage[k] and p.exp >= up["exp"] and p.gold >= up["gold"]:
+        p.rest()
+        for u, up in enumerate(self.g["promote"]):
+            for k, c in enumerate(p.band):
+                if up["village"] in self.done and p.stage[k] == u and u + 1 < len(c["stages"]) and p.exp >= up["exp"] and p.gold >= up["gold"]:
                     p.gold -= up["gold"]
-                    p.stage[k] = 1
-                    p.clock += 2 * (self.reachable(spot, up["village"]) or 0) / WALK + 3
-                    self.marks.append(("승급", p.clock))
-        if self.charm and self.charm["village"] in self.done:
-            while p.charms < self.charm["max"] and p.gold >= self.charm["price"] and all(p.stage):
-                p.gold -= self.charm["price"]
-                p.charms += 1
-        return spot
+                    p.stage[k] += 1
+                    p.clock += 2 * (self.reachable(p.save, up["village"]) or 0) / WALK + 3
+        if self.charm and self.plan == "부적" and self.charm["village"] in self.done:
+            while p.charms < self.charm["max"] and p.gold >= self.charm["price"] and self.upgraded(p):
+                p.gold, p.charms = p.gold - self.charm["price"], p.charms + 1
+        if self.forge and self.forge["village"] in self.done and self.plan != "강화 없이":
+            while self.upgraded(p) and p.gold >= self.forge["price"]:
+                p.gold -= self.forge["price"]
+                p.spend(self.forge["points"])
+        return p.save
+
+    def out(self, clock):
+        """시간이나 쓰러진 횟수로 졌나."""
+        self.why = "시계" if clock >= self.limit else "쓰러짐" if self.falls >= self.most else ""
+        return bool(self.why)
 
     def grind(self, p, goal):
         """goal 레벨이 될 때까지 갈 수 있는 지역에서 싸운다."""
         at, bad = self.home(p, p.save), 0
-        while p.levels < goal and p.clock < LIMIT:
+        salve = any(D.gives(v, "salve") for v in self.g["villages"] if v["id"] in self.done)
+        while p.levels < goal and not self.out(p.clock):
             zones = [z for z in self.g["zones"] if self.reachable("home", z["id"]) is not None]
             fit = [z for z in zones if z["level"] <= p.levels + 1 - p.low]
             zone = max(fit or [min(zones, key=lambda z: z["level"])], key=lambda z: z["level"])
             far = self.reachable(at, zone["id"])
             p.clock += (far if far is not None else 40) / WALK
             at = zone["id"]
-            while p.levels < goal and p.clock < LIMIT:
+            while p.levels < goal and not self.out(p.clock):
                 pack = self.rng.choice(zone["packs"])
-                won, secs, fell = self.battle([p], self.foes(pack["group"]), self.g["arena"]["size"])
+                won, secs, _ = self.battle([p], self.foes(pack["group"]), self.g["arenas"][zone["arena"]])
                 p.fought += 1
                 p.clock += secs + 9                     # 다음 적까지 걷고, 옮겨지는 동안
                 if won:
                     p.gold += pack["gold"]
                     bad = 0
+                    if salve:
+                        p.rest()
                 else:
                     p.lost += 1
                     bad += 1
                     p.low = min(3, p.low + (bad >= 2))
-                    p.left = [self.g["fall"]["hp"] / 100] * 2
+                    p.left = [self.g["fall"]["hp"] / 100] * len(p.band)
                     at = p.save
                     break
                 if min(p.left) < .45:
@@ -260,67 +289,78 @@ class Run:
                     break
             at = self.home(p, at)
 
-    def share(self):
-        return self.g["crowd"][len(self.team) - 1] / 100
+    def chief(self, bosses, escort):
+        heads, out = len(self.team), []
+        for b in bosses:
+            out.append(Body(self.stats, b, share=min(1, D.scale(self.g, "boss", heads))))
+            out[-1].boss = True
+        return out + self.foes(D.crew(self.g, escort, heads))
 
     def boss(self, v):
-        foe = Body(self.stats, v["boss"], share=self.share())
-        foe.boss = True
-        return [foe, *self.foes(D.escort(self.g, v, len(self.team)) * len(self.team))]
+        return self.chief([v["boss"]], v.get("escort", [])), self.g["arenas"][v["arena"]]
 
     def last(self):
-        chiefs = [Body(self.stats, b, share=self.share()) for b in self.g["final"]["bosses"]]
-        for b in chiefs:
-            b.boss = True
-        return chiefs + self.foes(D.escort(self.g, self.g["final"], len(self.team)) * len(self.team))
+        final = self.g["final"]
+        return self.chief(final["bosses"], final.get("escort", [])), final
+
+    def rescued(self, v):
+        self.done.append(v["id"])
+        for p in self.team:
+            p.exp, p.gold, p.save = p.exp + v["exp"], p.gold + v["gold"], v["id"]
+            for g in D.gives(v, "mate"):
+                p.join(self.g["mates"][g["id"]])
+            p.grow()
+            p.spend(sum(g["n"] for g in D.gives(v, "points")))
 
     def play(self):
-        extra = {}
+        extra, top, final = {}, len(self.g["growth"]["levels"]), self.g.get("final")
         while self.open_villages():
             v = min(self.open_villages(), key=lambda v: v["level"])
             need = 0 if self.plan == "바로 보스" else v["level"]
             for p in self.team:
-                self.grind(p, min(len(self.g["growth"]["levels"]), need + extra.get(v["id"], 0)))
-                p.left = [1.0, 1.0]
+                self.grind(p, min(top, need + extra.get(v["id"], 0)))
+                p.rest()
             now = max(p.clock for p in self.team)
-            if now >= LIMIT:
+            if self.out(now):
                 return False, now
             now += (self.reachable("home", v["id"]) or 60) / WALK / 2
-            won, secs, _ = self.battle(self.team, self.boss(v), self.g["arena"]["size"])
+            won, secs, _ = self.battle(self.team, *self.boss(v))
             self.say(f"{now / 60:5.1f}분 {v['id']} 보스 {'잡음' if won else '짐'} {secs:.0f}초  " + self.state())
             for p in self.team:
                 p.clock = now + secs + 5
             if won:
-                self.done.append(v["id"])
                 self.marks.append((v["id"], now + secs))
                 self.boss_time.append(secs)
-                for p in self.team:
-                    p.exp, p.gold, p.save = p.exp + v["exp"], p.gold + v["gold"], v["id"]
-                    p.grow()
+                self.rescued(v)
             else:
                 extra[v["id"]] = extra.get(v["id"], 0) + 1
-                if self.plan == "바로 보스" and extra[v["id"]] > 12:
+                if self.out(now) or self.plan == "바로 보스" and extra[v["id"]] > 12 or extra[v["id"]] > 40:
                     return False, now
-        if self.plan != "바로 보스":
-            up = self.g["promote"]
+        now = max(p.clock for p in self.team)
+        if not final:
+            return not self.out(now), now
+        goal = 0 if self.plan == "바로 보스" else final["level"]
+        for again in range(30 if final.get("retry") else 1):
             for p in self.team:
-                self.grind(p, self.g["final"]["level"])
-                while not all(p.stage) and p.clock < LIMIT and up["gold"] < 1e6:
-                    self.grind(p, min(len(self.g["growth"]["levels"]), p.levels + 1))
-                    if p.levels == len(self.g["growth"]["levels"]):
-                        break
-        now = max(p.clock for p in self.team) + 20
-        if now >= LIMIT:
-            return False, now
-        for p in self.team:
-            p.left = [1.0, 1.0]
-        won, secs, _ = self.battle(self.team, self.last(), self.g["final"]["size"], True)
-        self.last_time = secs
-        self.say(f"{now / 60:5.1f}분 마지막 {'이김' if won else '짐'} {secs:.0f}초  " + self.state())
-        return won, now + secs
+                self.grind(p, min(top, goal + again))
+                while goal and not self.upgraded(p) and p.levels < top and not self.out(p.clock):
+                    self.grind(p, p.levels + 1)
+                p.rest()
+            now = max(p.clock for p in self.team) + 20
+            if self.out(now):
+                return False, now
+            won, secs, _ = self.battle(self.team, *self.last())
+            self.last_time = secs
+            self.say(f"{now / 60:5.1f}분 마지막 {'이김' if won else '짐'} {secs:.0f}초  " + self.state())
+            for p in self.team:
+                p.clock = now + secs + 5
+            if won or self.out(now):
+                return won, now + secs
+        self.why = "마지막 싸움"
+        return False, now + secs
 
     def state(self):
-        return " | ".join(f"{p.pair[0]['id']}+{p.pair[1]['id']} 레벨{p.levels} 경험치{p.exp:.0f} 골드{p.gold} 승급{sum(p.stage)} 짐{p.lost}" for p in self.team)
+        return " | ".join(f"{'+'.join(c['id'] for c in p.band)} 레벨{p.levels} 경험치{p.exp:.0f} 골드{p.gold} 승급{sum(p.stage)} 짐{p.lost}" for p in self.team)
 
 
 def distances(design):
@@ -349,191 +389,148 @@ def distances(design):
 
 
 def picks(design, heads, seed):
-    """겹치지 않는 영웅 짝들. seed 를 돌리면 모든 영웅이 고루 나온다."""
-    cs = design["classes"]
-    pairs = list(itertools.combinations(cs, 2))
-    random.Random(7).shuffle(pairs)
-    out, used = [], set()
-    for k in range(len(pairs)):
-        p = pairs[(seed * heads + k) % len(pairs)]
-        if len(out) < heads and not used & {c["id"] for c in p}:
-            out.append(p)
-            used |= {c["id"] for c in p}
-    rest = [c for c in cs if c["id"] not in used]
-    while len(out) < heads:
-        out.append((rest.pop(), rest.pop()))
-    return out
+    """겹치지 않게 나눠 고른 영웅들. seed 를 돌리면 모든 영웅이 고루 나온다."""
+    cs, size = list(design["classes"]), design["party"]["size"]
+    random.Random(f"{seed // len(cs)} 고르기").shuffle(cs)
+    turn = seed % len(cs)
+    cs = cs[turn:] + cs[:turn]
+    return [cs[n * size:(n + 1) * size] for n in range(heads)]
 
 
-def trial(design, stats, v, level, heads, tries, seed=0):
-    """그 레벨로 보스에게 갔을 때 이기는 몫. v 가 없으면 마지막 싸움이다. 승급은 그때까지 할 수 있었으면 한 것으로 본다."""
-    wins, times = 0, []
+def trial(design, stats, v, level, heads, tries, seed=0, full=False):
+    """그 레벨로 보스에게 갔을 때 (이기는 몫, 이긴 판의 초, 이긴 짝들). v 가 없으면 마지막 싸움이다.
+
+    승급과 마을이 준 것은 그때까지 받을 수 있었으면 받은 것으로 본다. full 이면 할 수 있는 것을 다 하고, 아주 잘해서 맞을 것을 많이 피한 것으로 본다.
+    """
+    times, teams = [], []
     chain = D.order(design)
+    before = chain[:chain.index(v["id"])] if v and not full else chain
     for n in range(tries):
         run = Run(design, stats, picks(design, heads, n + seed), seed=n + 100)
-        up = design["promote"]
-        ready = v is None or up["village"] in chain[:chain.index(v["id"])]
         for p in run.team:
             p.set_level(level)
-            if ready and p.exp >= up["exp"]:
-                p.stage = [1, 1] if v is None else [1, 0]
-        foes = run.boss(v) if v else run.last()
-        won, secs, _ = run.battle(run.team, foes, design["arena" if v else "final"]["size"])
-        wins += won
+            for w in (w for w in design["villages"] if w["id"] in before and not (v and w["id"] == v["id"])):
+                p.spend(sum(g["n"] for g in D.gives(w, "points")))
+                for g in D.gives(w, "mate"):
+                    p.join(design["mates"][g["id"]])
+            for u, up in enumerate(design["promote"]):
+                if up["village"] in before and p.exp >= up["exp"]:
+                    for k in range(design["party"]["size"] if v is None or full else 1):
+                        p.stage[k] = min(u + 1, len(p.band[k]["stages"]) - 1)
+            p.charms = run.charm["max"] if full and run.charm else 0
+        foes, field = run.boss(v) if v else run.last()
+        for b in foes if full else ():
+            b.dmg *= SKILL
+        won, secs, _ = run.battle(run.team, foes, field)
         if won:
             times.append(secs)
-    return wins / tries, statistics.median(times) if times else 0
-
-
-def each_hero(design, stats, tries=2):
-    """영웅 id -> 그 영웅이 든 모든 짝이 안내한 레벨에서 보스들을 이기는 몫(혼자 할 때)."""
-    got, up, chain = {c["id"]: [] for c in design["classes"]}, design["promote"], D.order(design)
-    for pair in itertools.combinations(design["classes"], 2):
-        for v in [*design["villages"], None]:
-            for n in range(tries):
-                run = Run(design, stats, [pair], seed=n + 200)
-                p = run.team[0]
-                p.set_level(v["level"] if v else design["final"]["level"])
-                if v is None:
-                    p.stage = [1, 1]
-                elif up["village"] in chain[:chain.index(v["id"])] and p.exp >= up["exp"]:
-                    p.stage = [1, 0]
-                won = run.battle([p], run.boss(v) if v else run.last(), design["arena" if v else "final"]["size"])[0]
-                for c in pair:
-                    got[c["id"]].append(won)
-    return {k: sum(w) / len(w) for k, w in got.items()}
-
-
-def doomed(design, stats, tries=4):
-    """안내한 레벨로 마지막 싸움에 가면 거의 늘 지는 짝(네 번에 한 번도 못 이기거나 한 번만 이긴다)."""
-    out = []
-    for a, b in itertools.combinations(design["classes"], 2):
-        wins = 0
-        for n in range(tries):
-            run = Run(design, stats, [(a, b)], seed=n + 300)
-            run.team[0].set_level(design["final"]["level"])
-            run.team[0].stage = [1, 1]
-            wins += run.battle(run.team, run.last(), design["final"]["size"])[0]
-        if wins < 2:
-            out.append(f"{a['id']}+{b['id']}")
-    return out
+        teams.append((won, [c["id"] for p in run.team for c in p.band[:design["party"]["size"]]]))
+    return len(times) / tries, statistics.median(times) if times else 0, teams
 
 
 def judge(design, stats, tries=None):
-    """(거절할 까닭, 잰 것을 적은 줄들)."""
-    bad, lines, n = [], [], design["players"]
-    pairs = len(design["classes"]) * (len(design["classes"]) - 1) // 2
-    # 1. 레벨 안내: 그 레벨이면 이기고, 훨씬 못 미치면 진다
-    for v in [*design["villages"], None]:
-        where, need = (f"villages {v['id']}", v["level"]) if v else ("final", design["final"]["level"])
-        for heads in sorted({1, n}):
-            many = max(12, min(28, pairs)) if heads == 1 else 10
-            good, secs = trial(design, stats, v, need, heads, many)
-            early, _ = trial(design, stats, v, need // 3, heads, many)
-            lines.append(f"{where} {heads}인: 레벨 {need} 이김 {good:.0%} ({secs:.0f}초), 레벨 {need // 3} 이김 {early:.0%}")
-            if good < PASS["advice"]:
-                bad.append(f"{where}: {heads}인이 안내한 레벨 {need} 로 가면 {good:.0%} 만 이깁니다. level 을 올리거나 보스의 hp·damage 를 낮추세요")
-            # 첫 보스는 맛보기라 잘 고른 짝이면 일찍 잡아도 된다
-            first = v is not None and v["id"] == D.order(design)[0]
-            if early > PASS["first" if first else "early"] and not (first and heads > 1):
-                bad.append(f"{where}: {heads}인이 레벨 {need // 3} 로 가도 {early:.0%} 이깁니다. 싸워서 키울 까닭이 없으니 보스의 hp·damage 를 올리세요")
-            low, high = (PASS["last"] if v is None else (PASS["boss"], PASS["last"][1]))
-            if good and not low <= secs <= high:
-                bad.append(f"{where}: {heads}인이 {secs:.0f}초 만에 끝냅니다. {low}~{high}초가 되게 hp 나 crowd 를 고치세요")
-    # 영웅마다 쓸모: 그 영웅이 든 모든 짝으로 안내한 레벨의 보스들을 잡아 본다
-    share = each_hero(design, stats)
-    lines.append("영웅마다 이기는 몫: " + ", ".join(f"{k} {w:.0%}" for k, w in share.items()))
-    for k, w in share.items():
-        if w < PASS["hero"]:
-            bad.append(f"classes {k}: 이 영웅이 든 짝은 안내한 레벨의 보스를 {w:.0%} 만 이깁니다. hp·damage 를 올리세요")
-    # 마지막 싸움은 한 번뿐이다. 어떤 짝이든 늘 지면 그 짝을 고른 사람은 끝에서 헛수고를 한다
-    lost = doomed(design, stats)
-    lines.append("마지막 싸움에서 늘 지는 짝: " + (", ".join(lost) or "없음"))
-    if lost:
-        bad.append(f"final: 안내한 레벨에서 늘 지는 짝이 있습니다({', '.join(lost)}). 그 영웅들을 올리거나 final.bosses 를 낮추세요")
+    """(거절할 까닭, 잰 것과 알림을 적은 줄들)."""
+    bad, lines, aim, bend = [], [], design["aim"], design.get("bend", {})
+    heads, (low, high) = aim["players"], D.HARD[aim["hard"]]
+    note = lambda key, line: key in bend or lines.append("알림: " + line)
+    # 1. 안내한 레벨로 간 보스전이 고른 난이도에 맞나
+    spots = [*design["villages"], *([None] if design.get("final") else [])]
+    goods, hero = [], {c["id"]: [] for c in design["classes"]}
+    for v in spots:
+        where, need, boss = (f"villages {v['id']}", v["level"], v["boss"]) if v else ("final", design["final"]["level"], design["final"]["bosses"][0])
+        good, secs, teams = trial(design, stats, v, need, heads, 24)
+        early = trial(design, stats, v, need // 3, heads, 12)[0]
+        goods.append(good)
+        for won, ids in teams:
+            for i in ids:
+                hero[i].append(won)
+        lines.append(f"{where} {heads}인: 레벨 {need} 이김 {good:.0%} ({secs:.0f}초), 레벨 {need // 3} 이김 {early:.0%}")
+        if good < low / 2:
+            bad.append(f"{where}: {heads}인이 안내한 레벨 {need} 로 가면 {good:.0%} 만 이깁니다. 고른 난이도({aim['hard']})보다 훨씬 셉니다. level 을 올리거나 보스를 낮추세요")
+        if secs > 300:
+            bad.append(f"{where}: 싸움이 {secs:.0f}초나 걸립니다. 보스의 hp 를 낮추세요")
+        want = boss.get("seconds")
+        if good and want and not want / 2 <= secs <= want * 2:
+            note("hard", f"{where}: 싸움이 {secs:.0f}초 걸려 적은 seconds {want} 와 다릅니다. tune.py 로 다시 맞추세요")
+        if early > .7 and aim["hard"] != "쉬움":
+            note("early", f"{where}: 레벨 {need // 3} 로 가도 {early:.0%} 이깁니다. 싸워서 키울 까닭이 약합니다")
+    mean = statistics.mean(goods)
+    lines.append(f"보스전 평균 {mean:.0%} (고른 난이도 {aim['hard']}: {low:.0%}~{high:.0%})")
+    if not low <= mean <= high:
+        bad.append(f"보스전을 평균 {mean:.0%} 이깁니다. aim.hard 가 {aim['hard']} 이면 {low:.0%}~{high:.0%} 여야 합니다. " + ("보스를 낮추거나" if mean < low else "보스를 올리거나") + " aim.hard 를 바꾸세요")
+    share = {k: statistics.mean(w) for k, w in hero.items() if w}
+    lines.append("그 영웅이 낀 팀이 이기는 몫: " + ", ".join(f"{k} {w:.0%}" for k, w in share.items()))
+    weak = [k for k, w in share.items() if w < mean * .75]
+    if weak:
+        note("hero", f"classes {', '.join(weak)}: 이 영웅이 끼면 눈에 띄게 덜 이깁니다. 일부러 어려운 영웅이면 hint 에 적으세요")
+    # 혼자 들어와도 깰 길이 아예 없지는 않아야 한다. 쉬워야 한다는 뜻이 아니다
+    if heads > 1 and "solo" not in bend:
+        top = len(design["growth"]["levels"])
+        stuck = [v["id"] if v else "final" for v in spots if not trial(design, stats, v, top, 1, 14, full=True)[0]]
+        lines.append("혼자 끝까지 키워도 못 이기는 곳: " + (", ".join(stuck) or "없음"))
+        if stuck:
+            bad.append(f"혼자 하면 레벨을 끝까지 올리고 아주 잘해도 {', '.join(stuck)} 를 못 이깁니다. growth.levels 를 늘리거나 보스를 낮추세요. 여럿이만 하는 맵이면 사용자의 말을 bend.solo 에 적으세요")
     if bad:
         return bad, lines
     # 2. 한 판 전체
-    base = None
-    for heads in range(1, n + 1):
-        many = tries or (10 if heads == 1 else 5)
-        games = [Run(design, stats, picks(design, heads, k), seed=k) for k in range(many)]
-        ends = [g.play() for g in games]
-        wins = sum(w for w, _ in ends)
-        mins = [t / 60 for _, t in ends]
-        steps = [(b - a) / 60 for g in games for a, b in zip([0] + sorted(t for m, t in g.marks if m != "승급"),
-                                                            sorted(t for m, t in g.marks if m != "승급") + [e for _, e in [ends[games.index(g)]]])]
-        first = statistics.median(min([t for m, t in g.marks if m != "승급"], default=LIMIT) / 60 for g in games)
-        if first > PASS["first_town"]:
-            bad.append(f"{heads}인이 첫 마을을 구하는 데 {first:.0f}분 걸립니다. {PASS['first_town']}분 안이 되게 growth.levels 의 앞쪽을 낮추거나 첫 지역 group 을 늘리세요")
-        lines.append(f"{heads}인: {wins}/{many} 이김, 첫 마을 {first:.0f}분, {statistics.median(mins):.0f}분, 마을 사이 {statistics.median(steps):.1f}분"
-                     f"(가장 긴 것 {max(steps):.0f}), 마지막 싸움 {statistics.median(g.last_time for g in games):.0f}초, "
-                     f"싸움 {statistics.median(p.fought for g in games for p in g.team):.0f}번, 진 것 {statistics.median(p.lost for g in games for p in g.team):.0f}번")
-        if wins / many < PASS["win"]:
-            bad.append(f"{heads}인이 {many}판에 {wins}판만 이깁니다. final.bosses 를 낮추거나 final.level 을 올리세요")
-        if not PASS["minutes"][0] <= statistics.median(mins) <= PASS["minutes"][1]:
-            bad.append(f"{heads}인이 {statistics.median(mins):.0f}분 걸립니다. {PASS['minutes'][0]}~{PASS['minutes'][1]}분이 되게 growth.levels 와 마을의 level 을 고치세요")
-        if not PASS["gap"][0] <= statistics.median(steps) <= PASS["gap"][1] or max(steps) > PASS["stuck"]:
-            bad.append(f"{heads}인: 한 마을을 구하는 데 보통 {statistics.median(steps):.1f}분, 가장 길면 {max(steps):.0f}분입니다. 그 사이 지역의 적과 level 을 고치세요")
-        if heads == 1:
-            base = (sum(mins) / max(.5, wins))
-    # 3. 한 가지만 되풀이하기
+    many = tries or 10
+    games = [Run(design, stats, picks(design, heads, k), seed=k) for k in range(many)]
+    ends = [g.play() for g in games]
+    wins, mins = sum(w for w, _ in ends), [t / 60 for w, t in ends if w] or [t / 60 for _, t in ends]
+    long = statistics.median(mins)
+    steps = [(b - a) / 60 for g, (_, end) in zip(games, ends) for a, b in zip([0] + [t for _, t in g.marks], [t for _, t in g.marks] + [end] * bool(design.get("final")))] or [0]
+    first = statistics.median(min([t for _, t in g.marks], default=LIMIT) / 60 for g in games)
+    why = [g.why for (w, _), g in zip(ends, games) if not w]
+    lines.append(f"{heads}인: {wins}/{many} 이김{' (진 까닭 ' + ', '.join(sorted(set(filter(None, why)))) + ')' if any(why) else ''}, {long:.0f}분(적은 길이 {aim['minutes']}분), 첫 마을 {first:.0f}분, "
+                 f"마을 사이 {statistics.median(steps):.1f}분(가장 긴 것 {max(steps):.0f}), 마지막 싸움 {statistics.median(g.last_time for g in games):.0f}초, "
+                 f"한 사람이 싸움 {statistics.median(p.fought for g in games for p in g.team):.0f}번, 진 것 {statistics.median(p.lost for g in games for p in g.team):.0f}번, 모두 쓰러진 횟수 {statistics.median(g.falls for g in games):.0f}")
+    if wins / many < WINS[aim["hard"]]:
+        bad.append(f"{heads}인이 {many}판에 {wins}판만 이깁니다. aim.hard 가 {aim['hard']} 이면 {WINS[aim['hard']]:.0%} 는 넘어야 합니다. 마지막 싸움이나 lose 를 고치세요")
+    if aim["hard"] in ("어려움", "아주 어려움") and wins == many:
+        note("hard", f"보스는 어려워도 {many}판을 다 이깁니다. 다시 할 수 있어 끝내 이기는 것이니, 더 어렵게 하려면 lose.falls 나 lose.clock 을 조이세요")
+    if not .6 <= long / aim["minutes"] <= 1.67:
+        bad.append(f"{heads}인이 {long:.0f}분 걸립니다. aim.minutes 는 {aim['minutes']}분입니다. growth.levels 와 마을의 level 을 고치거나 aim.minutes 를 바꾸세요")
+    if first > max(14, aim["minutes"] / 3):
+        note("length", f"첫 마을을 구하는 데 {first:.0f}분 걸립니다. 앞이 늘어질 수 있습니다")
+    if max(steps) > 45:
+        note("length", f"한 마을을 구하는 데 {max(steps):.0f}분 걸린 판이 있습니다")
+    # 3. 한 가지만 되풀이하기, 선택 항목. 알려 주기만 한다
+    many = tries or 5
+    cost = lambda plan: (lambda e: sum(t / 60 for _, t in e) / max(.5, sum(w for w, _ in e)))([Run(design, stats, picks(design, heads, k), plan, seed=k).play() for k in range(many)])
+    base = cost("섞어")
     for plan in PLANS[1:]:
-        many = tries or 8
-        ends = [Run(design, stats, picks(design, 1, k), plan, seed=k).play() for k in range(many)]
-        wins = sum(w for w, _ in ends)
-        cost = sum(t / 60 for _, t in ends) / max(.5, wins)
-        lines.append(f"1인 {plan}: {wins}/{many} 이김, 한 번 이기는 데 {cost / base:.2f}배")
-        if cost / base < PASS["slower"]:
-            bad.append(f"{plan} 해도 {cost / base:.2f}배면 이깁니다. " + {
-                "공격만": "적의 damage 를 올려 방어가 쓸모 있게 하거나 classes 의 bonus 를 줄이세요",
-                "방어만": "classes 의 bonus 를 올리거나 적의 damage 를 크게(방어로 다 막히지 않게) 하세요",
-                "강화 없이": "마을의 보스를 올려 강화가 필요하게 하세요", "바로 보스": "보스를 올리세요"}[plan])
-    # 4. 선택 항목
+        by = cost(plan) / base
+        lines.append(f"{plan}: 한 번 이기는 데 {by:.2f}배")
+        if by < 1.1:
+            note("upgrade", f"{plan} 해도 거의 같습니다({by:.2f}배). 고를 것이 약합니다")
     if design.get("options", {}).get("charm"):
-        many = tries or 8
-        ends = [Run(design, stats, picks(design, 1, k), "부적", seed=k).play() for k in range(many)]
-        wins = sum(w for w, _ in ends)
-        lines.append(f"1인 부적을 사며: {wins}/{many} 이김, 한 번 이기는 데 {sum(t / 60 for _, t in ends) / max(.5, wins) / base:.2f}배")
-        got = []
-        need = max(2, design["final"]["level"] * 3 // 4)
-        for charms in (0, design["options"]["charm"]["max"]):
-            wins = 0
-            for k in range(16):
-                run = Run(design, stats, picks(design, 1, k), "부적", seed=k + 100)
-                p = run.team[0]
-                p.set_level(need)
-                p.stage, p.charms = [1, 1], charms
-                wins += run.battle([p], run.last(), design["final"]["size"])[0]
-            got.append(wins / 16)
-        lines.append(f"레벨 {need} 로 마지막 싸움: 부적 없이 {got[0]:.0%}, 다 사면 {got[1]:.0%}")
-        if got[1] - got[0] < PASS["charm"]:
-            bad.append("options.charm: 부적을 다 사도 마지막 싸움이 거의 나아지지 않습니다. max 를 올리거나 보스를 조정하세요")
+        lines.append(f"부적을 사며: 한 번 이기는 데 {cost('부적') / base:.2f}배")
     return bad, lines
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("design")
-    ap.add_argument("--heads", type=int, default=1)
+    ap.add_argument("--heads", type=int, help="사람 수. 안 적으면 aim.players")
     ap.add_argument("--plan", default="섞어", choices=[*PLANS, "부적"])
     ap.add_argument("--tries", type=int, default=4)
-    ap.add_argument("--pair", help="영웅 id 둘을 쉼표로")
+    ap.add_argument("--pair", help="한 사람이 고른 영웅 id 들을 쉼표로")
     ap.add_argument("--log", action="store_true")
     ap.add_argument("--judge", action="store_true", help="모든 기준으로 잰다")
     a = ap.parse_args()
     design, stats = D.load(a.design), D.unit_stats()
+    D.check(design, stats)
     if a.judge:
         bad, lines = judge(design, stats)
         print("\n".join(lines + ["거절: " + b for b in bad]))
         return bool(bad)
     for k in range(a.tries):
-        pairs = picks(design, a.heads, k)
+        teams = picks(design, a.heads or design["aim"]["players"], k)
         if a.pair:
-            pairs = [tuple(next(c for c in design["classes"] if c["id"] == i) for i in a.pair.split(","))]
-        run = Run(design, stats, pairs, a.plan, k, print if a.log else None)
+            teams = [[next(c for c in design["classes"] if c["id"] == i) for i in a.pair.split(",")]]
+        run = Run(design, stats, teams, a.plan, k, print if a.log else None)
         won, t = run.play()
-        print(f"{'이김' if won else '짐'} {t / 60:.0f}분  {run.state()}")
+        print(f"{'이김' if won else '짐 ' + run.why} {t / 60:.0f}분  {run.state()}")
     return 0
 
 

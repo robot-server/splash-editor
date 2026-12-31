@@ -1,8 +1,15 @@
 {
  "concept": "벌레 떼가 강가 마을 넷을 차지했다. 영웅 둘을 데리고 강을 따라 올라가며 마을을 하나씩 되찾는다.",
- "worries": ["체력이 줄었는데 한 번 더 싸울까, 마을로 돌아가 나을까", "레벨을 더 올릴까, 지금 보스에게 갈까", "공격을 올릴까 방어를 올릴까. 같은 계열 둘로 할까 다른 계열 둘로 할까"],
+ "worries": [
+  "체력이 줄었는데 한 번 더 싸울까, 마을로 돌아가 나을까",
+  "레벨을 더 올릴까, 지금 보스에게 갈까",
+  "공격을 올릴까 방어를 올릴까. 같은 계열 둘로 할까 다른 계열 둘로 할까"
+ ],
  "players": 4,
- "size": [128, 128],
+ "size": [
+  128,
+  128
+ ],
  "terrain": {
   "tileset": 4,
   "base": "Water",
@@ -13,353 +20,1128 @@
     "paint": "Dirt",
     "rough": 2.4,
     "shapes": [
-     {"places": 2.2},
-     {"roads": 3.4}
+     {
+      "places": 2.2
+     },
+     {
+      "roads": 3.4
+     }
     ]
    },
    {
     "paint": "Dirt",
     "shapes": [
-     {"halls": -0.5}
+     {
+      "halls": -0.5
+     }
     ]
    },
    {
     "paint": "Jungle",
     "patches": 0.52,
-    "grain": [0.12, 0.4],
-    "on": ["Dirt"],
+    "grain": [
+     0.12,
+     0.4
+    ],
+    "on": [
+     "Dirt"
+    ],
     "edge": 2
    },
    {
     "paint": "Jungle",
     "rough": 2,
-    "on": ["Dirt"],
+    "on": [
+     "Dirt"
+    ],
     "edge": 1,
     "shapes": [
-     {"circle": [54, 41, 9]},
-     {"circle": [38, 70, 6]}
+     {
+      "circle": [
+       54,
+       41,
+       9
+      ]
+     },
+     {
+      "circle": [
+       38,
+       70,
+       6
+      ]
+     }
     ]
    },
    {
     "paint": "Mud",
     "rough": 2.5,
-    "on": ["Dirt", "Jungle"],
+    "on": [
+     "Dirt",
+     "Jungle"
+    ],
     "edge": 2,
     "shapes": [
-     {"oval": [22, 14, 8, 6]},
-     {"oval": [87, 69, 7, 5]}
+     {
+      "oval": [
+       22,
+       14,
+       8,
+       6
+      ]
+     },
+     {
+      "oval": [
+       87,
+       69,
+       7,
+       5
+      ]
+     }
     ]
    },
    {
     "paint": "Ruins",
     "rough": 1.5,
-    "on": ["Dirt", "Jungle"],
+    "on": [
+     "Dirt",
+     "Jungle"
+    ],
     "edge": 2,
     "shapes": [
-     {"circle": [90, 13, 5]},
-     {"circle": [56, 12, 3.5]}
+     {
+      "circle": [
+       90,
+       13,
+       5
+      ]
+     },
+     {
+      "circle": [
+       56,
+       12,
+       3.5
+      ]
+     }
     ]
    },
    {
     "paint": "High Dirt",
-    "on": ["Dirt", "Jungle"],
+    "on": [
+     "Dirt",
+     "Jungle"
+    ],
     "edge": 2,
     "shapes": [
-     {"oval": [117, 37, 6, 4]},
-     {"oval": [82, 62, 6, 3.5]},
-     {"oval": [29, 8, 5, 3.5]}
+     {
+      "oval": [
+       117,
+       37,
+       6,
+       4
+      ]
+     },
+     {
+      "oval": [
+       82,
+       62,
+       6,
+       3.5
+      ]
+     },
+     {
+      "oval": [
+       29,
+       8,
+       5,
+       3.5
+      ]
+     }
     ]
    },
    {
     "paint": "High Jungle",
     "rough": 1.5,
-    "on": ["Jungle", "Dirt"],
+    "on": [
+     "Jungle",
+     "Dirt"
+    ],
     "edge": 2,
     "clear": 1.5,
     "shapes": [
-     {"oval": [60, 35, 5, 3]},
-     {"oval": [49, 48, 4, 3]},
-     {"oval": [41, 76, 4, 2.5]}
+     {
+      "oval": [
+       60,
+       35,
+       5,
+       3
+      ]
+     },
+     {
+      "oval": [
+       49,
+       48,
+       4,
+       3
+      ]
+     },
+     {
+      "oval": [
+       41,
+       76,
+       4,
+       2.5
+      ]
+     }
     ]
    },
    {
     "paint": "Raised Jungle",
     "patches": 0.42,
-    "grain": [0.25, 0.6],
-    "on": ["Jungle"],
+    "grain": [
+     0.25,
+     0.6
+    ],
+    "on": [
+     "Jungle"
+    ],
     "edge": 1,
     "clear": 1
    },
    {
     "paint": "Mud",
     "patches": 0.4,
-    "grain": [0.3, 0.7],
-    "on": ["Dirt"],
+    "grain": [
+     0.3,
+     0.7
+    ],
+    "on": [
+     "Dirt"
+    ],
     "edge": 2
    },
    {
     "paint": "Rocky Ground",
-    "on": ["Dirt", "Mud"],
+    "on": [
+     "Dirt",
+     "Mud"
+    ],
     "edge": 2,
     "rough": 1,
     "shapes": [
-     {"roads": 1.3}
+     {
+      "roads": 1.3
+     }
     ]
    },
    {
     "paint": "Ruins",
     "shapes": [
-     {"halls": -4, "only": ["final"]}
+     {
+      "halls": -4,
+      "only": [
+       "final"
+      ]
+     }
     ]
    }
-  ]
+  ],
+  "style": "isom"
  },
- "roads": [["home", "meadow", 3], ["meadow", "mill", -3], ["mill", "reeds", 4], ["reeds", "dock", -3], ["dock", "hill", 3], ["hill", "mine", 3], ["mine", "woods", -4], ["woods", "shrine", 3], ["shrine", "swamp", 3], ["swamp", "portal", 4], ["mine", "nest", 3]],
+ "roads": [
+  [
+   "home",
+   "meadow",
+   3
+  ],
+  [
+   "meadow",
+   "mill",
+   -3
+  ],
+  [
+   "mill",
+   "reeds",
+   4
+  ],
+  [
+   "reeds",
+   "dock",
+   -3
+  ],
+  [
+   "dock",
+   "hill",
+   3
+  ],
+  [
+   "hill",
+   "mine",
+   3
+  ],
+  [
+   "mine",
+   "woods",
+   -4
+  ],
+  [
+   "woods",
+   "shrine",
+   3
+  ],
+  [
+   "shrine",
+   "swamp",
+   3
+  ],
+  [
+   "swamp",
+   "portal",
+   4
+  ],
+  [
+   "mine",
+   "nest",
+   3
+  ]
+ ],
  "token": "Terran Civilian",
  "gate_unit": "Mature Crysalis",
  "hall": {
-  "at": [70, 111],
-  "size": [17, 18]
+  "at": [
+   70,
+   111
+  ],
+  "size": [
+   17,
+   18
+  ]
  },
  "rooms": {
-  "size": [13, 10],
-  "at": [[92, 100], [114, 100], [92, 118], [114, 118]]
- },
- "arena": {
-  "at": [12, 112],
-  "size": [18, 13]
+  "size": [
+   13,
+   10
+  ],
+  "at": [
+   [
+    92,
+    100
+   ],
+   [
+    114,
+    100
+   ],
+   [
+    92,
+    118
+   ],
+   [
+    114,
+    118
+   ]
+  ]
  },
  "final": {
-  "at": [41, 112],
-  "size": [22, 15],
-  "portal": [56, 12],
+  "at": [
+   41,
+   112
+  ],
+  "size": [
+   22,
+   15
+  ],
+  "portal": [
+   56,
+   12
+  ],
   "level": 18,
-  "escort": [["ripper", 2]],
+  "escort": [
+   [
+    "ripper",
+    7
+   ]
+  ],
   "gather": 15,
   "bosses": [
-   {"unit": "Torrasque (Ultralisk)", "hp": 9999, "armor": 3, "damage": 28},
-   {"unit": "Infested Kerrigan (Infested Terran)", "hp": 9999, "armor": 1, "damage": 12}
+   {
+    "unit": "Torrasque (Ultralisk)",
+    "hp": 9999,
+    "armor": 3,
+    "damage": 52
+   },
+   {
+    "unit": "Infested Kerrigan (Infested Terran)",
+    "hp": 9999,
+    "armor": 1,
+    "damage": 22
+   }
+  ],
+  "ours": "left",
+  "foes": [
+   "right",
+   "top",
+   "bottom"
   ]
  },
  "home": {
-  "at": [15, 72],
+  "at": [
+   15,
+   72
+  ],
   "radius": 8,
-  "heal": [12, 75],
-  "houses": [["Terran Command Center", 1], ["Terran Supply Depot", 2], ["Terran Bunker", 1]]
+  "heal": [
+   12,
+   75
+  ],
+  "houses": [
+   [
+    "Terran Command Center",
+    1
+   ],
+   [
+    "Terran Supply Depot",
+    2
+   ],
+   [
+    "Terran Bunker",
+    1
+   ]
+  ]
  },
  "villages": [
   {
    "id": "mill",
-   "at": [62, 74],
+   "at": [
+    62,
+    74
+   ],
    "radius": 7,
-   "heal": [65, 77],
-   "lair": [56, 73],
+   "heal": [
+    65,
+    77
+   ],
+   "lair": [
+    56,
+    73
+   ],
    "level": 5,
-   "houses": [["Terran Supply Depot", 2], ["Terran Barracks", 1]],
-   "boss": {"unit": "Hunter Killer (Hydralisk)", "hp": 3888, "armor": 1, "damage": 25},
-   "escort": [["hound", 1]],
+   "houses": [
+    [
+     "Terran Supply Depot",
+     2
+    ],
+    [
+     "Terran Barracks",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Hunter Killer (Hydralisk)",
+    "hp": 3890,
+    "armor": 1,
+    "damage": 56,
+    "tricks": [
+     {
+      "do": "summon",
+      "every": 8,
+      "times": 3,
+      "group": [
+       [
+        "hound",
+        2
+       ]
+      ]
+     }
+    ],
+    "seconds": 25
+   },
+   "escort": [
+    [
+     "hound",
+     2
+    ]
+   ],
    "exp": 800,
-   "gold": 60
+   "gold": 60,
+   "arena": "field",
+   "gives": [
+    {
+     "do": "watch"
+    }
+   ]
   },
   {
    "id": "dock",
-   "at": [111, 71],
+   "at": [
+    111,
+    71
+   ],
    "radius": 7,
-   "heal": [113, 75],
-   "lair": [105, 70],
+   "heal": [
+    113,
+    75
+   ],
+   "lair": [
+    105,
+    70
+   ],
    "level": 9,
-   "houses": [["Terran Refinery", 1], ["Terran Supply Depot", 1]],
-   "boss": {"unit": "Tassadar (Templar)", "hp": 7097, "armor": 1, "damage": 20, "shields": 591},
-   "escort": [["ripper", 2]],
+   "houses": [
+    [
+     "Terran Refinery",
+     1
+    ],
+    [
+     "Terran Supply Depot",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Tassadar (Templar)",
+    "hp": 7495,
+    "armor": 1,
+    "damage": 54,
+    "shields": 624,
+    "seconds": 35
+   },
+   "escort": [
+    [
+     "ripper",
+     6
+    ]
+   ],
    "exp": 1200,
    "gold": 100,
    "gate": {
-    "road": ["mill", "reeds"],
-    "after": ["mill"]
-   }
+    "road": [
+     "mill",
+     "reeds"
+    ],
+    "after": [
+     "mill"
+    ]
+   },
+   "arena": "field"
   },
   {
    "id": "mine",
-   "at": [82, 41],
+   "at": [
+    82,
+    41
+   ],
    "radius": 7,
-   "heal": [79, 38],
-   "lair": [88, 41],
+   "heal": [
+    79,
+    38
+   ],
+   "lair": [
+    88,
+    41
+   ],
    "level": 12,
-   "houses": [["Terran Factory", 1], ["Terran Supply Depot", 2]],
-   "boss": {"unit": "Zerg Ultralisk", "hp": 7869, "armor": 1, "damage": 24},
-   "escort": [["ripper", 2]],
+   "houses": [
+    [
+     "Terran Factory",
+     1
+    ],
+    [
+     "Terran Supply Depot",
+     2
+    ]
+   ],
+   "boss": {
+    "unit": "Zerg Ultralisk",
+    "hp": 9999,
+    "armor": 1,
+    "damage": 52,
+    "tricks": [
+     {
+      "do": "guard"
+     }
+    ],
+    "seconds": 40
+   },
+   "escort": [
+    [
+     "ripper",
+     7
+    ]
+   ],
    "exp": 2000,
    "gold": 70,
    "gate": {
-    "road": ["dock", "hill"],
-    "after": ["dock"]
-   }
+    "road": [
+     "dock",
+     "hill"
+    ],
+    "after": [
+     "dock"
+    ]
+   },
+   "arena": "field",
+   "gives": [
+    {
+     "do": "salve"
+    }
+   ]
   },
   {
    "id": "shrine",
-   "at": [27, 43],
+   "at": [
+    27,
+    43
+   ],
    "radius": 7,
-   "heal": [23, 45],
-   "lair": [33, 42],
+   "heal": [
+    23,
+    45
+   ],
+   "lair": [
+    33,
+    42
+   ],
    "level": 15,
-   "houses": [["Terran Academy", 1], ["Terran Supply Depot", 3]],
-   "boss": {"unit": "Alexei Stukov (Ghost)", "hp": 9999, "armor": 2, "damage": 70},
-   "escort": [["ripper", 2]],
+   "houses": [
+    [
+     "Terran Academy",
+     1
+    ],
+    [
+     "Terran Supply Depot",
+     3
+    ]
+   ],
+   "boss": {
+    "unit": "Alexei Stukov (Ghost)",
+    "hp": 9999,
+    "armor": 2,
+    "damage": 112,
+    "tricks": [
+     {
+      "do": "rise",
+      "hp": 50,
+      "group": [
+       [
+        "stalker",
+        3
+       ]
+      ]
+     }
+    ],
+    "seconds": 45
+   },
+   "escort": [
+    [
+     "ripper",
+     4
+    ]
+   ],
    "exp": 3000,
    "gold": 70,
    "gate": {
-    "road": ["mine", "woods"],
-    "after": ["mine"]
-   }
+    "road": [
+     "mine",
+     "woods"
+    ],
+    "after": [
+     "mine"
+    ]
+   },
+   "arena": "field",
+   "gives": [
+    {
+     "do": "points",
+     "n": 3
+    }
+   ]
   }
  ],
  "zones": [
   {
    "id": "meadow",
-   "at": [38, 70],
+   "at": [
+    38,
+    70
+   ],
    "radius": 7,
    "level": 1,
    "packs": [
-    {"mark": "hound", "roam": 3, "group": [["hound", 6]], "gold": 10},
-    {"mark": "spitter", "roam": 1, "group": [["spitter", 1], ["hound", 2]], "gold": 12}
-   ]
+    {
+     "mark": "hound",
+     "roam": 3,
+     "group": [
+      [
+       "hound",
+       6
+      ]
+     ],
+     "gold": 10
+    },
+    {
+     "mark": "spitter",
+     "roam": 1,
+     "group": [
+      [
+       "spitter",
+       1
+      ],
+      [
+       "hound",
+       2
+      ]
+     ],
+     "gold": 12
+    }
+   ],
+   "arena": "field",
+   "feel": "쉬움"
   },
   {
    "id": "reeds",
-   "at": [87, 69],
+   "at": [
+    87,
+    69
+   ],
    "radius": 8,
    "level": 6,
    "packs": [
-    {"mark": "spitter", "roam": 2, "group": [["spitter", 3]], "gold": 18},
-    {"mark": "hound", "roam": 2, "group": [["hound", 9]], "gold": 15}
-   ]
+    {
+     "mark": "spitter",
+     "roam": 2,
+     "group": [
+      [
+       "spitter",
+       3
+      ]
+     ],
+     "gold": 18
+    },
+    {
+     "mark": "hound",
+     "roam": 2,
+     "group": [
+      [
+       "hound",
+       9
+      ]
+     ],
+     "gold": 15
+    }
+   ],
+   "arena": "field",
+   "feel": "보통"
   },
   {
    "id": "hill",
-   "at": [109, 42],
+   "at": [
+    109,
+    42
+   ],
    "radius": 8,
    "level": 8,
    "packs": [
-    {"mark": "ripper", "roam": 3, "group": [["ripper", 4]], "gold": 12},
-    {"mark": "spitter", "roam": 1, "group": [["spitter", 2], ["ripper", 1]], "gold": 15}
-   ]
+    {
+     "mark": "ripper",
+     "roam": 3,
+     "group": [
+      [
+       "ripper",
+       4
+      ]
+     ],
+     "gold": 12,
+     "move": "쫓기"
+    },
+    {
+     "mark": "spitter",
+     "roam": 1,
+     "group": [
+      [
+       "spitter",
+       3
+      ],
+      [
+       "ripper",
+       1
+      ]
+     ],
+     "gold": 15
+    }
+   ],
+   "arena": "field",
+   "feel": "위험"
   },
   {
    "id": "woods",
-   "at": [54, 41],
+   "at": [
+    54,
+    41
+   ],
    "radius": 8,
    "level": 11,
    "packs": [
-    {"mark": "stalker", "roam": 2, "group": [["stalker", 3]], "gold": 18},
-    {"mark": "ripper", "roam": 2, "group": [["ripper", 8]], "gold": 16}
-   ]
+    {
+     "mark": "stalker",
+     "roam": 2,
+     "group": [
+      [
+       "stalker",
+       3
+      ]
+     ],
+     "gold": 18
+    },
+    {
+     "mark": "ripper",
+     "roam": 2,
+     "group": [
+      [
+       "ripper",
+       6
+      ]
+     ],
+     "gold": 16
+    }
+   ],
+   "arena": "field",
+   "feel": "쉬움"
   },
   {
    "id": "nest",
-   "at": [90, 13],
+   "at": [
+    90,
+    13
+   ],
    "radius": 8,
    "level": 13,
    "packs": [
-    {"mark": "soldier", "roam": 3, "group": [["soldier", 2], ["ripper", 3]], "gold": 34}
-   ]
+    {
+     "mark": "soldier",
+     "roam": 3,
+     "group": [
+      [
+       "soldier",
+       2
+      ],
+      [
+       "ripper",
+       5
+      ]
+     ],
+     "gold": 34,
+     "move": "버티기"
+    }
+   ],
+   "arena": "field",
+   "feel": "위험"
   },
   {
    "id": "swamp",
-   "at": [22, 14],
+   "at": [
+    22,
+    14
+   ],
    "radius": 8,
    "level": 15,
    "packs": [
-    {"mark": "soldier", "roam": 2, "group": [["soldier", 3]], "gold": 22},
-    {"mark": "stalker", "roam": 2, "group": [["stalker", 4]], "gold": 22}
-   ]
+    {
+     "mark": "soldier",
+     "roam": 2,
+     "group": [
+      [
+       "soldier",
+       3
+      ]
+     ],
+     "gold": 22
+    },
+    {
+     "mark": "stalker",
+     "roam": 2,
+     "group": [
+      [
+       "stalker",
+       4
+      ]
+     ],
+     "gold": 22
+    }
+   ],
+   "arena": "field",
+   "feel": "보통"
   }
  ],
  "foes": {
-  "hound": {"unit": "Zerg Zergling", "hp": 70, "armor": 0, "damage": 10},
-  "spitter": {"unit": "Zerg Hydralisk", "hp": 251, "armor": 0, "damage": 28},
-  "ripper": {"unit": "Devouring One (Zergling)", "hp": 190, "armor": 0, "damage": 15},
-  "stalker": {"unit": "Sarah Kerrigan (Ghost)", "hp": 565, "armor": 0, "damage": 57},
-  "soldier": {"unit": "Infested Duran", "hp": 600, "armor": 1, "damage": 80}
+  "hound": {
+   "unit": "Zerg Zergling",
+   "hp": 60,
+   "armor": 0,
+   "damage": 8
+  },
+  "spitter": {
+   "unit": "Zerg Hydralisk",
+   "hp": 251,
+   "armor": 0,
+   "damage": 28
+  },
+  "ripper": {
+   "unit": "Devouring One (Zergling)",
+   "hp": 177,
+   "armor": 0,
+   "damage": 14
+  },
+  "stalker": {
+   "unit": "Sarah Kerrigan (Ghost)",
+   "hp": 488,
+   "armor": 0,
+   "damage": 49
+  },
+  "soldier": {
+   "unit": "Infested Duran",
+   "hp": 600,
+   "armor": 1,
+   "damage": 80
+  }
  },
  "classes": [
   {
    "id": "rifle",
-   "pad": [64, 108],
+   "pad": [
+    64,
+    108
+   ],
    "stages": [
-    {"unit": "Terran Marine", "hp": 620, "armor": 0, "damage": 14, "bonus": 2},
-    {"unit": "Jim Raynor (Marine)", "hp": 1100, "armor": 1, "damage": 24, "bonus": 3}
+    {
+     "unit": "Terran Marine",
+     "hp": 620,
+     "armor": 0,
+     "damage": 14,
+     "bonus": 2
+    },
+    {
+     "unit": "Jim Raynor (Marine)",
+     "hp": 1100,
+     "armor": 1,
+     "damage": 24,
+     "bonus": 3
+    }
    ]
   },
   {
    "id": "flame",
-   "pad": [67, 108],
+   "pad": [
+    67,
+    108
+   ],
    "stages": [
-    {"unit": "Terran Firebat", "hp": 700, "armor": 0, "damage": 11, "bonus": 2},
-    {"unit": "Gui Montag (Firebat)", "hp": 1260, "armor": 1, "damage": 19, "bonus": 3}
+    {
+     "unit": "Terran Firebat",
+     "hp": 700,
+     "armor": 0,
+     "damage": 11,
+     "bonus": 2
+    },
+    {
+     "unit": "Gui Montag (Firebat)",
+     "hp": 1260,
+     "armor": 1,
+     "damage": 19,
+     "bonus": 3
+    }
    ]
   },
   {
    "id": "sniper",
-   "pad": [70, 108],
+   "pad": [
+    70,
+    108
+   ],
    "stages": [
-    {"unit": "Terran Ghost", "hp": 560, "armor": 0, "damage": 32, "bonus": 5},
-    {"unit": "Samir Duran (Ghost)", "hp": 1080, "armor": 1, "damage": 64, "bonus": 9}
+    {
+     "unit": "Terran Ghost",
+     "hp": 560,
+     "armor": 0,
+     "damage": 32,
+     "bonus": 5
+    },
+    {
+     "unit": "Samir Duran (Ghost)",
+     "hp": 1080,
+     "armor": 1,
+     "damage": 64,
+     "bonus": 9
+    }
    ]
   },
   {
    "id": "rider",
-   "pad": [73, 108],
+   "pad": [
+    73,
+    108
+   ],
    "stages": [
-    {"unit": "Terran Vulture", "hp": 660, "armor": 0, "damage": 43, "bonus": 6},
-    {"unit": "Jim Raynor (Vulture)", "hp": 1260, "armor": 1, "damage": 62, "bonus": 9}
+    {
+     "unit": "Terran Vulture",
+     "hp": 660,
+     "armor": 0,
+     "damage": 43,
+     "bonus": 6
+    },
+    {
+     "unit": "Jim Raynor (Vulture)",
+     "hp": 1260,
+     "armor": 1,
+     "damage": 62,
+     "bonus": 9
+    }
    ]
   },
   {
    "id": "walker",
-   "pad": [64, 114],
+   "pad": [
+    64,
+    114
+   ],
    "stages": [
-    {"unit": "Terran Goliath", "hp": 660, "armor": 0, "damage": 16, "bonus": 2},
-    {"unit": "Alan Schezar (Goliath)", "hp": 1200, "armor": 1, "damage": 29, "bonus": 4}
+    {
+     "unit": "Terran Goliath",
+     "hp": 660,
+     "armor": 0,
+     "damage": 16,
+     "bonus": 2
+    },
+    {
+     "unit": "Alan Schezar (Goliath)",
+     "hp": 1200,
+     "armor": 1,
+     "damage": 29,
+     "bonus": 4
+    }
    ]
   },
   {
    "id": "blade",
-   "pad": [67, 114],
+   "pad": [
+    67,
+    114
+   ],
    "stages": [
-    {"unit": "Protoss Zealot", "hp": 560, "armor": 0, "damage": 12, "bonus": 2, "shields": 160},
-    {"unit": "Fenix (Zealot)", "hp": 1040, "armor": 1, "damage": 21, "bonus": 3, "shields": 300}
+    {
+     "unit": "Protoss Zealot",
+     "hp": 560,
+     "armor": 0,
+     "damage": 12,
+     "bonus": 2,
+     "shields": 160
+    },
+    {
+     "unit": "Fenix (Zealot)",
+     "hp": 1040,
+     "armor": 1,
+     "damage": 21,
+     "bonus": 3,
+     "shields": 300
+    }
    ]
   },
   {
    "id": "cannon",
-   "pad": [70, 114],
+   "pad": [
+    70,
+    114
+   ],
    "stages": [
-    {"unit": "Protoss Dragoon", "hp": 560, "armor": 0, "damage": 42, "bonus": 6, "shields": 140},
-    {"unit": "Fenix (Dragoon)", "hp": 1040, "armor": 1, "damage": 56, "bonus": 7, "shields": 260}
+    {
+     "unit": "Protoss Dragoon",
+     "hp": 560,
+     "armor": 0,
+     "damage": 42,
+     "bonus": 6,
+     "shields": 140
+    },
+    {
+     "unit": "Fenix (Dragoon)",
+     "hp": 1040,
+     "armor": 1,
+     "damage": 56,
+     "bonus": 7,
+     "shields": 260
+    }
    ]
   },
   {
    "id": "spark",
-   "pad": [73, 114],
+   "pad": [
+    73,
+    114
+   ],
    "stages": [
-    {"unit": "Protoss Archon", "hp": 240, "armor": 0, "damage": 17, "bonus": 2, "shields": 500},
-    {"unit": "Tassadar/Zeratul (Archon)", "hp": 440, "armor": 1, "damage": 30, "bonus": 4, "shields": 950}
+    {
+     "unit": "Protoss Archon",
+     "hp": 240,
+     "armor": 0,
+     "damage": 17,
+     "bonus": 2,
+     "shields": 500
+    },
+    {
+     "unit": "Tassadar/Zeratul (Archon)",
+     "hp": 440,
+     "armor": 1,
+     "damage": 30,
+     "bonus": 4,
+     "shields": 950
+    }
    ]
   }
  ],
  "growth": {
-  "levels": [600, 1400, 2400, 3700, 5300, 7600, 10800, 13500, 16800, 20500, 24700, 29500, 35000, 41000, 48000, 56000, 65000, 75000, 86000, 98000],
+  "levels": [
+   600,
+   1400,
+   2400,
+   3700,
+   5300,
+   7600,
+   10800,
+   13500,
+   16800,
+   20500,
+   24700,
+   29500,
+   35000,
+   41000,
+   48000,
+   56000,
+   65000,
+   75000,
+   86000,
+   98000,
+   112000,
+   127000,
+   143000,
+   160000
+  ],
   "attack": 10,
-  "armor": 11
+  "armor": 13,
+  "start": 0
  },
- "promote": {
-  "village": "dock",
-  "at": [[114, 67], [108, 76]],
-  "exp": 14000,
-  "gold": 400
- },
- "crowd": [35, 57, 94, 100],
- "swarm": [1.0, 2.1, 2.1, 2.2],
+ "promote": [
+  {
+   "village": "dock",
+   "at": [
+    [
+     114,
+     67
+    ],
+    [
+     108,
+     76
+    ]
+   ],
+   "exp": 14000,
+   "gold": 400
+  }
+ ],
  "fall": {
   "exp": 150,
   "hp": 15
@@ -394,43 +1176,59 @@
   },
   "classes": {
    "rifle": {
-    "name": "총잡이",
-    "up": "명사수",
+    "names": [
+     "총잡이",
+     "명사수"
+    ],
     "hint": "멀리서 쏘고 어떤 적에게나 고르게 통합니다."
    },
    "flame": {
-    "name": "불꾼",
-    "up": "불대장",
+    "names": [
+     "불꾼",
+     "불대장"
+    ],
     "hint": "몰려오는 작은 적에 강합니다. 큰 적에는 약합니다."
    },
    "sniper": {
-    "name": "저격수",
-    "up": "매의 눈",
+    "names": [
+     "저격수",
+     "매의 눈"
+    ],
     "hint": "사거리가 가장 깁니다. 큰 적에는 약합니다."
    },
    "rider": {
-    "name": "기수",
-    "up": "질풍 기수",
+    "names": [
+     "기수",
+     "질풍 기수"
+    ],
     "hint": "가장 빠릅니다. 치고 빠지세요. 큰 적에는 약합니다."
    },
    "walker": {
-    "name": "기계병",
-    "up": "강철 기계병",
+    "names": [
+     "기계병",
+     "강철 기계병"
+    ],
     "hint": "튼튼하고 어떤 적에게나 고르게 통합니다."
    },
    "blade": {
-    "name": "검사",
-    "up": "검성",
+    "names": [
+     "검사",
+     "검성"
+    ],
     "hint": "앞에서 맞아 주세요. 실드는 쉬면 다시 찹니다."
    },
    "cannon": {
-    "name": "포수",
-    "up": "대포수",
+    "names": [
+     "포수",
+     "대포수"
+    ],
     "hint": "큰 적에게 가장 셉니다. 작은 적에는 절반만 들어갑니다."
    },
    "spark": {
-    "name": "마도사",
-    "up": "대마도사",
+    "names": [
+     "마도사",
+     "대마도사"
+    ],
     "hint": "뭉친 적을 함께 때립니다. 거의 다 실드라 쉬면 다시 찹니다."
    }
   },
@@ -438,8 +1236,8 @@
    "mill": {
     "name": "물레마을",
     "boss": "가시 도마뱀",
-    "hint": "멀리서 쏩니다. 빨리 붙으세요.",
-    "next": "동쪽 갈대밭으로 가는 벽이 사라졌습니다."
+    "hint": "들벌레를 세 번 부릅니다. 몰리기 전에 보스를 잡으세요.",
+    "next": "망루에서 남은 보스의 자리가 보입니다. 동쪽 갈대밭으로 가는 벽도 사라졌습니다."
    },
    "dock": {
     "name": "부두마을",
@@ -450,14 +1248,14 @@
    "mine": {
     "name": "광산마을",
     "boss": "바위 엄니",
-    "hint": "덩치가 커서 포수와 총잡이가 잘 통합니다.",
-    "next": "서쪽 숲이 열렸습니다. 북쪽 둥지에서는 골드를 많이 줍니다."
+    "hint": "사냥벌레가 남아 있으면 보스가 안 맞습니다. 사냥벌레부터 잡으세요.",
+    "next": "약초를 얻어, 이제 작은 싸움에서 이기면 체력이 다 찹니다. 서쪽 숲이 열렸습니다."
    },
    "shrine": {
     "name": "신당마을",
     "boss": "독침 사냥꾼",
-    "hint": "사거리가 길고 한 방이 아픕니다. 방어를 올리고 오세요.",
-    "next": "이제 마을을 모두 찾았는지 보세요."
+    "hint": "한 번 쓰러져도 다시 일어납니다. 체력을 아끼세요.",
+    "next": "강화 점수 3을 받았습니다. 이제 마을을 모두 찾았는지 보세요."
    },
    "meadow": {
     "name": "앞들",
@@ -469,7 +1267,7 @@
    },
    "hill": {
     "name": "붉은 언덕",
-    "hint": "레벨 {level|은} 되어야 합니다. 사냥벌레는 아주 빠릅니다."
+    "hint": "레벨 {level|은} 되어야 합니다. 사냥벌레가 보이면 쫓아옵니다."
    },
    "woods": {
     "name": "깊은 숲",
@@ -490,7 +1288,10 @@
    "ripper": "사냥벌레",
    "stalker": "침 사수",
    "soldier": "병정벌레",
-   "last": ["여왕의 방패", "벌레 여왕"]
+   "last": [
+    "여왕의 방패",
+    "벌레 여왕"
+   ]
   },
   "briefing": [
    "강가 마을 {villages}곳을 벌레 떼가 차지했습니다.\n남은 곳은 {home}뿐입니다.",
@@ -504,7 +1305,7 @@
   "picked": "\u0007{name|을} 골랐습니다. \u0002{hint}\n{left}",
   "first": "\u0003동쪽 앞들로 가세요. \u0002벌레에 닿으면 싸움이 시작됩니다.\n체력이 줄면 {home} 비콘에서 쉬세요.",
   "same": "\u0002같은 계열 둘입니다. \u0003강화 하나가 둘 다에게 듣습니다. \u0002레벨마다 강화 점수 1",
-  "mixed": "\u0002서로 다른 계열입니다. 강화도 따로 합니다. \u0003레벨마다 강화 점수 2",
+  "mixed": "\u0002서로 다른 계열입니다. 강화도 따로 합니다. \u0003레벨마다 강화 점수 {points}",
   "goal": "\u0007승리\u0002: 마을 \u0004{villages}\u0002곳을 되찾고 \u0004{last|을}\u0002 잡으면 이깁니다.\n\u0006패배\u0002: 마지막 싸움에서 모두 쓰러지면 집니다. 거기서는 못 돌아옵니다.\n\u0003싸움\u0002: 밖의 적에 닿으면 싸움터로 갑니다. 싸움터는 모두가 같이 씁니다.\n\u0003회복\u0002: 되찾은 마을의 비콘에서 쉬면 체력이 찹니다.\n\u0003강화\u0002: 레벨이 오르면 가스로 대장간에서 공격과 방어를 올리세요.\n\u0003승급\u0002: {town} 훈련장에서 경험치 \u0004{need_exp}\u0002, 골드 \u0004{need_gold}\u0002\n쓰러지면 경험치 \u0004{lose_exp|을}\u0002 잃습니다.",
   "battle": "\u0003싸움 시작! \u0004{foes}",
   "win": "\u0007이겼습니다. \u0004골드 +{gold}",
@@ -523,6 +1324,39 @@
   "last": "\u0006마지막 싸움! \u0002{last|을} 모두 잡으세요. 쓰러지면 못 돌아옵니다.",
   "out": "\u0006영웅이 모두 쓰러졌습니다. \u0002남은 사람이 이기면 함께 이깁니다.",
   "won": "\u0007벌레 여왕을 잡았습니다! \u0002강마을에 평화가 돌아왔습니다.",
-  "lost": "\u0006모두 쓰러졌습니다. \u0002다음에는 레벨을 더 올리고 둘 다 승급해서 가세요."
+  "lost": "\u0006모두 쓰러졌습니다. \u0002다음에는 레벨을 더 올리고 둘 다 승급해서 가세요.",
+  "zone": "\u0003{name}\u0002  {hint}",
+  "more": "한 명 더 고르세요.",
+  "rise": "\u0006{boss|이} 다시 일어납니다! \u0002침 사수도 함께 나옵니다."
+ },
+ "arenas": {
+  "field": {
+   "at": [
+    12,
+    112
+   ],
+   "size": [
+    18,
+    13
+   ],
+   "ours": "left",
+   "foes": [
+    "right",
+    "top"
+   ]
+  }
+ },
+ "party": {
+  "size": 2
+ },
+ "aim": {
+  "players": 3,
+  "hard": "보통",
+  "minutes": 50
+ },
+ "sounds": {
+  "level": "sound/Misc/Button.wav",
+  "boss": "sound/Misc/Buzz.wav",
+  "rescued": "sound/Misc/TRescue.wav"
  }
 }

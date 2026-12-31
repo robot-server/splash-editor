@@ -1,0 +1,1606 @@
+{
+ "concept": "화산섬의 다섯 마을이 불벌레에게 덮였다. 문이 없어 어디부터 가도 된다. 영웅 셋을 데리고 센 마을과 약한 마을을 가려 가며 되찾는다.",
+ "worries": [
+  "어디부터 갈까. 센 마을일수록 좋은 것을 준다",
+  "셋이 한꺼번에 쓰러지면 남은 횟수가 크게 준다. 지금 싸워도 될까",
+  "골드로 승급할까, 강화 점수를 살까"
+ ],
+ "aim": {
+  "players": 2,
+  "hard": "아주 어려움",
+  "minutes": 50
+ },
+ "players": 3,
+ "size": [
+  128,
+  128
+ ],
+ "terrain": {
+  "tileset": 3,
+  "style": "isom",
+  "base": "Magma",
+  "seed": 8,
+  "doodads": 380,
+  "layers": [
+   {
+    "paint": "Dirt",
+    "rough": 2.6,
+    "shapes": [
+     {
+      "places": 2.4
+     },
+     {
+      "roads": 3.4
+     }
+    ]
+   },
+   {
+    "paint": "Shale",
+    "patches": 0.55,
+    "grain": [
+     0.12,
+     0.4
+    ],
+    "on": [
+     "Dirt"
+    ],
+    "edge": 1,
+    "clear": 0.1
+   },
+   {
+    "paint": "Lava",
+    "rough": 1.6,
+    "on": [
+     "Dirt",
+     "Shale"
+    ],
+    "edge": 2,
+    "shapes": [
+     {
+      "oval": [
+       20,
+       46,
+       5,
+       3
+      ]
+     },
+     {
+      "oval": [
+       62,
+       36,
+       4,
+       3
+      ]
+     },
+     {
+      "oval": [
+       55,
+       87,
+       5,
+       3
+      ]
+     },
+     {
+      "oval": [
+       11,
+       77,
+       4,
+       3
+      ]
+     },
+     {
+      "oval": [
+       49,
+       10,
+       5,
+       3
+      ]
+     },
+     {
+      "oval": [
+       47,
+       109,
+       4,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "High Dirt",
+    "on": [
+     "Dirt"
+    ],
+    "edge": 2,
+    "clear": 1.5,
+    "shapes": [
+     {
+      "oval": [
+       31,
+       66,
+       5,
+       3.5
+      ]
+     },
+     {
+      "oval": [
+       33,
+       11,
+       5,
+       3.5
+      ]
+     },
+     {
+      "oval": [
+       28,
+       112,
+       5,
+       3.5
+      ]
+     },
+     {
+      "oval": [
+       81,
+       72,
+       5,
+       3.5
+      ]
+     },
+     {
+      "oval": [
+       10,
+       34,
+       5,
+       3.5
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Broken Rock",
+    "patches": 0.3,
+    "grain": [
+     0.25,
+     0.6
+    ],
+    "on": [
+     "Dirt"
+    ],
+    "edge": 2,
+    "clear": 0.1
+   },
+   {
+    "paint": "Broken Rock",
+    "rough": 1,
+    "on": [
+     "Dirt"
+    ],
+    "edge": 2,
+    "shapes": [
+     {
+      "roads": 1.2
+     }
+    ]
+   },
+   {
+    "paint": "Dirt",
+    "on": [
+     "Broken Rock",
+     "Shale"
+    ],
+    "shapes": [
+     {
+      "villages": 0
+     }
+    ]
+   },
+   {
+    "paint": "없음",
+    "rect": true,
+    "shapes": [
+     {
+      "box": [
+       107,
+       64,
+       20,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Dirt",
+    "rect": true,
+    "shapes": [
+     {
+      "halls": 1
+     }
+    ]
+   },
+   {
+    "paint": "Broken Rock",
+    "rect": true,
+    "shapes": [
+     {
+      "halls": -2,
+      "only": [
+       "arena ring"
+      ]
+     },
+     {
+      "halls": -3,
+      "only": [
+       "final"
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Lava",
+    "rect": true,
+    "shapes": [
+     {
+      "box": [
+       101,
+       44,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       117,
+       52,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       104,
+       78,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       114,
+       84,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       98,
+       62,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       120,
+       68,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       97,
+       98,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       121,
+       98,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       97,
+       110,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       121,
+       110,
+       2,
+       1
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "roads": [
+  [
+   "home",
+   "ash",
+   2
+  ],
+  [
+   "ash",
+   "cliff",
+   -3
+  ],
+  [
+   "cliff",
+   "north",
+   3
+  ],
+  [
+   "north",
+   "spring",
+   3
+  ],
+  [
+   "spring",
+   "ridge",
+   -3
+  ],
+  [
+   "ridge",
+   "home",
+   2
+  ],
+  [
+   "ridge",
+   "terrace",
+   3
+  ],
+  [
+   "terrace",
+   "crater",
+   3
+  ],
+  [
+   "crater",
+   "home",
+   2
+  ],
+  [
+   "crater",
+   "port",
+   -3
+  ],
+  [
+   "port",
+   "portal",
+   2
+  ],
+  [
+   "portal",
+   "grove",
+   2
+  ],
+  [
+   "grove",
+   "shore",
+   3
+  ],
+  [
+   "shore",
+   "home",
+   -2
+  ]
+ ],
+ "token": "Terran Civilian",
+ "hall": {
+  "at": [
+   118,
+   28
+  ],
+  "size": [
+   16,
+   18
+  ]
+ },
+ "rooms": {
+  "size": [
+   15,
+   12
+  ],
+  "at": [
+   [
+    99,
+    9
+   ],
+   [
+    118,
+    9
+   ],
+   [
+    97,
+    25
+   ]
+  ]
+ },
+ "party": {
+  "size": 3
+ },
+ "arenas": {
+  "ring": {
+   "at": [
+    109,
+    48
+   ],
+   "size": [
+    28,
+    14
+   ],
+   "ours": "center",
+   "foes": [
+    "left",
+    "right",
+    "top",
+    "bottom"
+   ]
+  },
+  "bridge": {
+   "at": [
+    109,
+    65
+   ],
+   "size": [
+    32,
+    11
+   ],
+   "ours": "left",
+   "foes": [
+    "right"
+   ]
+  },
+  "pit": {
+   "at": [
+    109,
+    81
+   ],
+   "size": [
+    22,
+    14
+   ],
+   "ours": "bottom",
+   "foes": [
+    "top",
+    "left"
+   ]
+  }
+ },
+ "final": {
+  "at": [
+   109,
+   104
+  ],
+  "size": [
+   30,
+   20
+  ],
+  "ours": "center",
+  "foes": [
+   "left",
+   "right"
+  ],
+  "portal": [
+   42,
+   115
+  ],
+  "level": 20,
+  "gather": 20,
+  "retry": true,
+  "bosses": [
+   {
+    "unit": "Infested Kerrigan (Infested Terran)",
+    "hp": 9999,
+    "armor": 2,
+    "damage": 41,
+    "tricks": [
+     {
+      "do": "rise",
+      "hp": 60,
+      "group": [
+       [
+        "ember",
+        8
+       ]
+      ]
+     },
+     {
+      "do": "leap",
+      "every": 8
+     }
+    ]
+   },
+   {
+    "unit": "Edmund Duke (Tank Mode)",
+    "hp": 9999,
+    "armor": 2,
+    "damage": 120,
+    "tricks": [
+     {
+      "do": "summon",
+      "every": 15,
+      "times": 3,
+      "group": [
+       [
+        "digger",
+        4
+       ]
+      ]
+     }
+    ]
+   }
+  ],
+  "escort": [
+   [
+    "spitter",
+    3
+   ]
+  ]
+ },
+ "lose": {
+  "falls": 80
+ },
+ "home": {
+  "at": [
+   43,
+   63
+  ],
+  "radius": 8,
+  "heal": [
+   40,
+   66
+  ],
+  "houses": [
+   [
+    "Terran Command Center",
+    1
+   ],
+   [
+    "Terran Bunker",
+    2
+   ]
+  ]
+ },
+ "villages": [
+  {
+   "id": "cliff",
+   "at": [
+    15,
+    20
+   ],
+   "radius": 7,
+   "heal": [
+    12,
+    23
+   ],
+   "lair": [
+    19,
+    25
+   ],
+   "level": 3,
+   "arena": "bridge",
+   "houses": [
+    [
+     "Terran Barracks",
+     1
+    ],
+    [
+     "Terran Bunker",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Hunter Killer (Hydralisk)",
+    "hp": 2922,
+    "armor": 0,
+    "damage": 53,
+    "seconds": 22,
+    "tricks": [
+     {
+      "do": "summon",
+      "every": 8,
+      "times": 2,
+      "group": [
+       [
+        "ember",
+        4
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "ember",
+     4
+    ]
+   ],
+   "exp": 900,
+   "gold": 60
+  },
+  {
+   "id": "spring",
+   "at": [
+    72,
+    20
+   ],
+   "radius": 7,
+   "heal": [
+    75,
+    23
+   ],
+   "lair": [
+    66,
+    22
+   ],
+   "level": 7,
+   "arena": "ring",
+   "houses": [
+    [
+     "Terran Refinery",
+     1
+    ],
+    [
+     "Terran Bunker",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Devouring One (Zergling)",
+    "hp": 4042,
+    "armor": 1,
+    "damage": 34,
+    "seconds": 26,
+    "call": "닿은 사람",
+    "tricks": [
+     {
+      "do": "leap",
+      "every": 4
+     },
+     {
+      "do": "rise",
+      "hp": 50
+     }
+    ]
+   },
+   "exp": 1500,
+   "gold": 100
+  },
+  {
+   "id": "terrace",
+   "at": [
+    74,
+    62
+   ],
+   "radius": 7,
+   "heal": [
+    77,
+    65
+   ],
+   "lair": [
+    73,
+    55
+   ],
+   "level": 11,
+   "arena": "pit",
+   "houses": [
+    [
+     "Terran Factory",
+     1
+    ],
+    [
+     "Terran Bunker",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Aldaris (Templar)",
+    "hp": 9058,
+    "shields": 1449,
+    "armor": 1,
+    "damage": 64,
+    "seconds": 35,
+    "tricks": [
+     {
+      "do": "guard"
+     },
+     {
+      "do": "summon",
+      "every": 14,
+      "times": 2,
+      "group": [
+       [
+        "digger",
+        4
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "spitter",
+     3
+    ]
+   ],
+   "exp": 2600,
+   "gold": 120,
+   "gives": [
+    {
+     "do": "salve"
+    }
+   ]
+  },
+  {
+   "id": "port",
+   "at": [
+    70,
+    109
+   ],
+   "radius": 7,
+   "heal": [
+    73,
+    112
+   ],
+   "lair": [
+    67,
+    102
+   ],
+   "level": 14,
+   "arena": "bridge",
+   "houses": [
+    [
+     "Terran Starport",
+     1
+    ],
+    [
+     "Terran Bunker",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Infested Duran",
+    "hp": 7004,
+    "armor": 1,
+    "damage": 54,
+    "seconds": 40,
+    "tricks": [
+     {
+      "do": "rise",
+      "hp": 80,
+      "group": [
+       [
+        "ember",
+        8
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "tank",
+     1
+    ]
+   ],
+   "exp": 3600,
+   "gold": 160,
+   "gives": [
+    {
+     "do": "watch"
+    }
+   ]
+  },
+  {
+   "id": "grove",
+   "at": [
+    15,
+    106
+   ],
+   "radius": 7,
+   "heal": [
+    12,
+    109
+   ],
+   "lair": [
+    17,
+    99
+   ],
+   "level": 18,
+   "arena": "ring",
+   "houses": [
+    [
+     "Terran Academy",
+     1
+    ],
+    [
+     "Terran Bunker",
+     2
+    ]
+   ],
+   "boss": {
+    "unit": "Sarah Kerrigan (Ghost)",
+    "hp": 9999,
+    "armor": 2,
+    "damage": 201,
+    "seconds": 45,
+    "tricks": [
+     {
+      "do": "leap",
+      "every": 9
+     },
+     {
+      "do": "summon",
+      "every": 12,
+      "times": 3,
+      "group": [
+       [
+        "spitter",
+        2
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "ember",
+     8
+    ]
+   ],
+   "exp": 5000,
+   "gold": 200,
+   "gives": [
+    {
+     "do": "points",
+     "n": 4
+    }
+   ]
+  }
+ ],
+ "zones": [
+  {
+   "id": "ash",
+   "at": [
+    25,
+    43
+   ],
+   "radius": 7,
+   "level": 1,
+   "feel": "쉬움",
+   "arena": "bridge",
+   "packs": [
+    {
+     "mark": "ember",
+     "roam": 4,
+     "group": [
+      [
+       "ember",
+       6
+      ]
+     ],
+     "gold": 12,
+     "move": "돌기"
+    }
+   ]
+  },
+  {
+   "id": "north",
+   "at": [
+    43,
+    14
+   ],
+   "radius": 7,
+   "level": 4,
+   "feel": "보통",
+   "arena": "ring",
+   "packs": [
+    {
+     "mark": "ember",
+     "roam": 3,
+     "group": [
+      [
+       "ember",
+       10
+      ]
+     ],
+     "gold": 20,
+     "move": "쫓기"
+    },
+    {
+     "mark": "digger",
+     "roam": 2,
+     "group": [
+      [
+       "digger",
+       5
+      ]
+     ],
+     "gold": 22,
+     "move": "버티기"
+    }
+   ]
+  },
+  {
+   "id": "ridge",
+   "at": [
+    56,
+    39
+   ],
+   "radius": 7,
+   "level": 6,
+   "feel": "위험",
+   "arena": "ring",
+   "packs": [
+    {
+     "mark": "digger",
+     "roam": 1,
+     "group": [
+      [
+       "spitter",
+       2
+      ],
+      [
+       "ember",
+       6
+      ]
+     ],
+     "gold": 45,
+     "move": "버티기",
+     "trap": true
+    },
+    {
+     "mark": "spitter",
+     "roam": 2,
+     "group": [
+      [
+       "spitter",
+       3
+      ]
+     ],
+     "gold": 24,
+     "move": "돌기"
+    }
+   ]
+  },
+  {
+   "id": "crater",
+   "at": [
+    60,
+    82
+   ],
+   "radius": 7,
+   "level": 10,
+   "feel": "보통",
+   "arena": "pit",
+   "packs": [
+    {
+     "mark": "spitter",
+     "roam": 2,
+     "group": [
+      [
+       "spitter",
+       4
+      ],
+      [
+       "digger",
+       4
+      ]
+     ],
+     "gold": 34,
+     "move": "돌기"
+    },
+    {
+     "mark": "tank",
+     "roam": 1,
+     "group": [
+      [
+       "tank",
+       2
+      ]
+     ],
+     "gold": 40,
+     "move": "버티기"
+    }
+   ]
+  },
+  {
+   "id": "shore",
+   "at": [
+    17,
+    75
+   ],
+   "radius": 7,
+   "level": 13,
+   "feel": "위험",
+   "arena": "pit",
+   "packs": [
+    {
+     "mark": "tank",
+     "roam": 2,
+     "group": [
+      [
+       "tank",
+       2
+      ],
+      [
+       "ember",
+       8
+      ]
+     ],
+     "gold": 60,
+     "move": "버티기"
+    },
+    {
+     "mark": "digger",
+     "roam": 3,
+     "group": [
+      [
+       "digger",
+       16
+      ]
+     ],
+     "gold": 48,
+     "move": "쫓기"
+    }
+   ]
+  }
+ ],
+ "foes": {
+  "ember": {
+   "unit": "Zerg Zergling",
+   "hp": 75,
+   "armor": 0,
+   "damage": 8
+  },
+  "spitter": {
+   "unit": "Zerg Hydralisk",
+   "hp": 327,
+   "armor": 0,
+   "damage": 33
+  },
+  "digger": {
+   "unit": "Zerg Drone",
+   "hp": 220,
+   "armor": 0,
+   "damage": 18
+  },
+  "tank": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "hp": 989,
+   "armor": 1,
+   "damage": 128
+  }
+ },
+ "classes": [
+  {
+   "id": "rifle",
+   "pad": [
+    112,
+    23
+   ],
+   "stages": [
+    {
+     "unit": "Terran Marine",
+     "hp": 480,
+     "armor": 0,
+     "damage": 12,
+     "bonus": 2
+    },
+    {
+     "unit": "Jim Raynor (Marine)",
+     "hp": 860,
+     "armor": 1,
+     "damage": 21,
+     "bonus": 3
+    }
+   ]
+  },
+  {
+   "id": "flame",
+   "pad": [
+    115,
+    23
+   ],
+   "stages": [
+    {
+     "unit": "Terran Firebat",
+     "hp": 560,
+     "armor": 0,
+     "damage": 10,
+     "bonus": 2
+    },
+    {
+     "unit": "Gui Montag (Firebat)",
+     "hp": 1000,
+     "armor": 1,
+     "damage": 17,
+     "bonus": 3
+    }
+   ]
+  },
+  {
+   "id": "shade",
+   "pad": [
+    118,
+    23
+   ],
+   "stages": [
+    {
+     "unit": "Terran Ghost",
+     "hp": 420,
+     "armor": 0,
+     "damage": 28,
+     "bonus": 5
+    },
+    {
+     "unit": "Samir Duran (Ghost)",
+     "hp": 760,
+     "armor": 1,
+     "damage": 50,
+     "bonus": 8
+    },
+    {
+     "unit": "Alexei Stukov (Ghost)",
+     "hp": 1200,
+     "armor": 2,
+     "damage": 80,
+     "bonus": 11
+    }
+   ]
+  },
+  {
+   "id": "rider",
+   "pad": [
+    121,
+    23
+   ],
+   "stages": [
+    {
+     "unit": "Terran Vulture",
+     "hp": 500,
+     "armor": 0,
+     "damage": 36,
+     "bonus": 6
+    },
+    {
+     "unit": "Jim Raynor (Vulture)",
+     "hp": 920,
+     "armor": 1,
+     "damage": 58,
+     "bonus": 9
+    }
+   ]
+  },
+  {
+   "id": "walker",
+   "pad": [
+    124,
+    23
+   ],
+   "stages": [
+    {
+     "unit": "Terran Goliath",
+     "hp": 600,
+     "armor": 0,
+     "damage": 15,
+     "bonus": 2
+    },
+    {
+     "unit": "Alan Schezar (Goliath)",
+     "hp": 1080,
+     "armor": 1,
+     "damage": 27,
+     "bonus": 4
+    }
+   ]
+  },
+  {
+   "id": "blade",
+   "pad": [
+    112,
+    33
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Zealot",
+     "hp": 420,
+     "shields": 160,
+     "armor": 0,
+     "damage": 11,
+     "bonus": 2
+    },
+    {
+     "unit": "Fenix (Zealot)",
+     "hp": 780,
+     "shields": 280,
+     "armor": 1,
+     "damage": 18,
+     "bonus": 3
+    }
+   ]
+  },
+  {
+   "id": "cannon",
+   "pad": [
+    116,
+    33
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Dragoon",
+     "hp": 420,
+     "shields": 120,
+     "armor": 0,
+     "damage": 36,
+     "bonus": 6
+    },
+    {
+     "unit": "Fenix (Dragoon)",
+     "hp": 780,
+     "shields": 220,
+     "armor": 1,
+     "damage": 60,
+     "bonus": 9
+    }
+   ]
+  },
+  {
+   "id": "spark",
+   "pad": [
+    120,
+    33
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Archon",
+     "hp": 100,
+     "shields": 480,
+     "armor": 0,
+     "damage": 24,
+     "bonus": 4
+    },
+    {
+     "unit": "Tassadar/Zeratul (Archon)",
+     "hp": 160,
+     "shields": 900,
+     "armor": 1,
+     "damage": 40,
+     "bonus": 6
+    }
+   ]
+  },
+  {
+   "id": "beast",
+   "pad": [
+    124,
+    33
+   ],
+   "stages": [
+    {
+     "unit": "Zerg Ultralisk",
+     "hp": 720,
+     "armor": 0,
+     "damage": 16,
+     "bonus": 2
+    },
+    {
+     "unit": "Torrasque (Ultralisk)",
+     "hp": 1300,
+     "armor": 1,
+     "damage": 28,
+     "bonus": 4
+    }
+   ]
+  }
+ ],
+ "growth": {
+  "start": 0,
+  "levels": [
+   400,
+   1000,
+   1900,
+   3200,
+   5600,
+   7500,
+   9700,
+   12200,
+   15000,
+   18200,
+   21800,
+   25800,
+   30200,
+   35000,
+   40200,
+   46000,
+   52500,
+   59500,
+   67000,
+   75000,
+   83500,
+   92500,
+   102000,
+   112000,
+   123000,
+   135000
+  ],
+  "attack": 14,
+  "armor": 13
+ },
+ "promote": [
+  {
+   "village": "spring",
+   "at": [
+    [
+     78,
+     18
+    ],
+    [
+     74,
+     14
+    ],
+    [
+     67,
+     14
+    ]
+   ],
+   "exp": 9000,
+   "gold": 220
+  },
+  {
+   "village": "port",
+   "at": [
+    [
+     76,
+     108
+    ],
+    [
+     74,
+     103
+    ],
+    [
+     65,
+     113
+    ]
+   ],
+   "exp": 36000,
+   "gold": 420
+  }
+ ],
+ "fall": {
+  "exp": 200,
+  "hp": 20
+ },
+ "options": {
+  "forge": {
+   "at": [
+    11,
+    17
+   ],
+   "village": "cliff",
+   "price": 150,
+   "points": 1,
+   "name": "화산 대장간",
+   "sign": "Terran Flag Beacon",
+   "text": {
+    "shop": "\u0003대장간\u0002: {shop}에서 \u0004{price}\u0002골드에 강화 점수 {points|을} 삽니다.",
+    "cost": "강화 점수 {points}: 골드 {price}",
+    "bought": "\u0007강화 점수 +{points}. \u0002대기실 훈련소에서 쓰세요.",
+    "poor": "\u0002강화 점수 {points}에 골드 \u0004{price}\u0002입니다. 골드가 모자랍니다."
+   }
+  }
+ },
+ "skills": [
+  "stim",
+  "mines"
+ ],
+ "sounds": {
+  "boss": "sound/Misc/Buzz.wav",
+  "rescued": "sound/Misc/ZRescue.wav",
+  "few": "sound/Misc/PError.wav",
+  "won": "sound/Misc/YouWin.wav"
+ },
+ "text": {
+  "title": "\u0006화산섬 \u0004다섯 마을",
+  "description": "어디부터 가도 되는 화산섬.\n영웅 셋을 데리고 마을 {villages}곳을 되찾는\n아주 어려운 RPG. 1~3인 협동",
+  "forces": {
+   "people": "섬 사람들",
+   "foes": "불벌레"
+  },
+  "names": {
+   "home": "가운데 터",
+   "token": "일행",
+   "lab": "훈련소",
+   "folk": "섬 주민",
+   "pad": "영웅 고르기",
+   "beacon": "쉬는 샘",
+   "promote": "승급 제단",
+   "cost": "승급: 골드 {need_gold}, 경험치 {need_exp} 이상",
+   "portal": "분화구 입구",
+   "houses": {
+    "Terran Command Center": "큰 회관",
+    "Terran Bunker": "돌집",
+    "Terran Barracks": "대장간",
+    "Terran Refinery": "온천",
+    "Terran Factory": "계단밭 창고",
+    "Terran Starport": "부두",
+    "Terran Academy": "사당"
+   }
+  },
+  "classes": {
+   "rifle": {
+    "names": [
+     "사냥꾼",
+     "명사수"
+    ],
+    "hint": "멀리서 쏘고 어떤 적에게나 고르게 통합니다."
+   },
+   "flame": {
+    "names": [
+     "불지기",
+     "불의 장인"
+    ],
+    "hint": "뭉친 불벌레를 태웁니다. 큰 적에는 약합니다."
+   },
+   "shade": {
+    "names": [
+     "척후",
+     "그림자",
+     "검은 그림자"
+    ],
+    "hint": "멀리서 쏩니다. 승급을 두 번 합니다."
+   },
+   "rider": {
+    "names": [
+     "파발꾼",
+     "질풍 파발"
+    ],
+    "hint": "가장 빠르고 지뢰도 셋 씁니다."
+   },
+   "walker": {
+    "names": [
+     "돌 거인",
+     "쇠 거인"
+    ],
+    "hint": "튼튼하고 고르게 통합니다."
+   },
+   "blade": {
+    "names": [
+     "검사",
+     "검의 달인"
+    ],
+    "hint": "앞에서 막아 주세요. 실드는 다시 찹니다."
+   },
+   "cannon": {
+    "names": [
+     "포수",
+     "큰 포수"
+    ],
+    "hint": "탱크처럼 큰 적에게 셉니다."
+   },
+   "spark": {
+    "names": [
+     "번개술사",
+     "큰 번개술사"
+    ],
+    "hint": "뭉친 적을 함께 때립니다."
+   },
+   "beast": {
+    "names": [
+     "뿔소",
+     "큰 뿔소"
+    ],
+    "hint": "체력이 가장 많습니다. 앞에 세우세요."
+   }
+  },
+  "places": {
+   "cliff": {
+    "name": "벼랑마을",
+    "boss": "재 도마뱀",
+    "hint": "불벌레를 두 번 부릅니다. 가장 쉬운 마을입니다.",
+    "next": "대장간에서 골드로 강화 점수를 살 수 있습니다."
+   },
+   "spring": {
+    "name": "온천마을",
+    "boss": "불꽃 사냥개",
+    "hint": "뒤로 자꾸 뛰어들고 한 번 되살아납니다. 닿은 사람만 싸웁니다.",
+    "next": "승급 제단이 열렸습니다."
+   },
+   "terrace": {
+    "name": "계단마을",
+    "boss": "용암 주술사",
+    "hint": "부하가 남아 있으면 안 맞습니다. 부하부터 잡으세요.",
+    "next": "약초를 얻어, 작은 싸움에서 이기면 체력이 다 찹니다."
+   },
+   "port": {
+    "name": "포구마을",
+    "boss": "쌍권총 해적",
+    "hint": "탱크가 멀리서 쏩니다. 탱크에 빨리 붙으세요.",
+    "next": "척후의 두 번째 승급이 열렸습니다. 등대에서 남은 보스가 보입니다."
+   },
+   "grove": {
+    "name": "숲마을",
+    "boss": "숲의 저격수",
+    "hint": "가장 센 마을입니다. 옮겨 다니며 부하를 부릅니다.",
+    "next": "강화 점수 4를 받았습니다."
+   },
+   "ash": {
+    "name": "잿빛 들",
+    "hint": "레벨 {level}부터 싸울 만합니다. 불벌레만 나옵니다."
+   },
+   "north": {
+    "name": "북쪽 재",
+    "hint": "레벨 {level|은} 되어야 합니다. 불벌레가 쫓아와 둘러쌉니다."
+   },
+   "ridge": {
+    "name": "갈라진 등성이",
+    "hint": "레벨 {level|은} 되어야 합니다. 혼자 선 굴착벌레는 함정입니다. 골드는 많이 줍니다."
+   },
+   "crater": {
+    "name": "작은 분화구",
+    "hint": "레벨 {level|은} 되어야 합니다. 침벌레와 고철 탱크가 있습니다."
+   },
+   "shore": {
+    "name": "검은 바닷가",
+    "hint": "레벨 {level|은} 되어야 합니다. 이 섬에서 가장 위험한 들입니다."
+   }
+  },
+  "foes": {
+   "ember": "불벌레",
+   "spitter": "침벌레",
+   "digger": "굴착벌레",
+   "tank": "고철 탱크",
+   "last": [
+    "불벌레 여왕",
+    "움직이는 화산포"
+   ]
+  },
+  "briefing": [
+   "화산이 깨어나 불벌레가 마을 {villages}곳을 덮쳤습니다.\n막힌 길은 없습니다. 어디부터 가도 됩니다.",
+   "영웅 셋을 골라 함께 다닙니다.\n적에 닿으면 싸움이 시작됩니다.",
+   "센 마을일수록 좋은 것을 줍니다.\n모두 합쳐 {falls}번 쓰러지면 집니다."
+  ],
+  "board": "\u0003경험치",
+  "goal_choose": "\u0003비콘\u0002을 밟아 영웅 \u0004셋\u0002을 고르세요\n먼저 밟은 사람이 데려갑니다",
+  "intro": "\u0003함께 다닐 영웅 셋을 고르세요. \u0002비콘을 밟으면 됩니다.\n앞에서 막을 영웅 하나는 꼭 넣으세요.",
+  "picked": "\u0007{name} 합류. \u0002{hint}\n{left}",
+  "more": "{left}명 더 고르세요.",
+  "same": "\u0002셋이 같은 강화를 받습니다. \u0003레벨마다 강화 점수 {points}",
+  "mixed": "\u0002강화가 \u0004{points}\u0002갈래입니다. \u0003레벨마다 강화 점수 {points}",
+  "first": "\u0003북서쪽 잿빛 들에서 먼저 키우세요. \u0002벼랑마을이 가장 쉽습니다.\n지역에 들어가면 알맞은 레벨이 나옵니다.",
+  "goal": "\u0007승리\u0002: 마을 \u0004{villages}\u0002곳을 되찾고 {portal}에서 \u0004{last|을}\u0002 잡습니다.\n\u0006패배\u0002: 모두 합쳐 \u0004{falls}\u0002번 쓰러지면 집니다.\n\u0003길\u0002: 막힌 곳이 없습니다. 센 마을일수록 좋은 것을 줍니다.\n\u0003회복\u0002: 되찾은 마을의 샘에 서면 다 낫습니다.\n\u0003강화\u0002: 레벨이 오르면 가스로 훈련소에서 올리세요.\n\u0003승급\u0002: {town}에서 경험치 \u0004{need_exp}\u0002, 골드 \u0004{need_gold}",
+  "zone": "\u0003{name}\u0002: {hint}",
+  "battle": "\u0003싸움! \u0004{foes}",
+  "win": "\u0007이겼습니다. \u0004골드 +{gold}",
+  "lose": "\u0006셋 다 쓰러졌습니다. \u0002마지막으로 쉰 샘으로 돌아왔습니다.",
+  "fallen": "\u0006{name} 쓰러짐. \u0002경험치 -{lose_exp}. 샘에서 쉬세요.",
+  "few": "\u0006앞으로 \u0004{left}\u0006번 더 쓰러지면 집니다.",
+  "heal": "\u0007샘에서 다 나았습니다.",
+  "level": "\u0003레벨 {level}! \u0002강화 점수 +{points}",
+  "lair": "\u0003{name}: {boss|이} 지키고 있습니다.\n\u0002레벨 \u0004{level}\u0002 이상이면 겨뤄 볼 만합니다. {hint}",
+  "boss": "\u0006{boss} 등장! \u0002{name|을} 걸고 싸웁니다.",
+  "rise": "\u0006{boss|이} 불길 속에서 다시 일어납니다!",
+  "rescued": "\u0007{name|을} 되찾았습니다! \u0004경험치 +{exp}, 골드 +{gold}\n\u0002{next}",
+  "wiped": "\u0006{boss}에게 졌습니다. \u0002레벨을 더 올리고 {name|으로} 다시 가세요.",
+  "promoted": "\u0007{name|이} {up|으로} 승급했습니다!",
+  "poor": "\u0002승급에는 경험치 \u0004{need_exp|과}\u0002 골드 \u0004{need_gold|이}\u0002 듭니다.\n비콘마다 고른 차례의 영웅이 승급합니다.",
+  "open": "\u0007다섯 마을을 모두 되찾았습니다! \u0002남쪽 끝에 {portal|이} 열렸습니다.\n레벨 \u0004{boss_level}\u0002 이상으로 가세요. 져도 다시 갈 수 있습니다.",
+  "gather": "\u0003{seconds}초 뒤 모두 분화구로 내려갑니다. \u0002체력은 가득 채워 줍니다.",
+  "last": "\u0006{last} 등장! \u0002여왕은 한 번 되살아납니다.",
+  "out": "\u0006영웅이 모두 쓰러졌습니다. \u0002남은 사람을 지켜보세요.",
+  "again": "\u0003다시 준비하세요. \u0002샘에서 쉬고 {portal|으로} 가면 또 싸울 수 있습니다.",
+  "won": "\u0007화산이 잠잠해졌습니다! \u0002다섯 마을에 사람들이 돌아옵니다.",
+  "lost": "\u0006너무 많이 쓰러졌습니다. \u0002낮은 마을부터 되찾고 승급을 서두르세요."
+ }
+}
