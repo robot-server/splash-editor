@@ -10,10 +10,19 @@ import random
 import re
 
 CYCLE = 31 / 23.8                               # 트리거가 한 바퀴 도는 초
-ARENA = ("start", "foe", "half")                # arena 안에 있는 자리들
-DO_NOTHING = {"Display Text Message", "Play WAV", "Minimap Ping", "Center View", "Set Mission Objectives", "Leader Board Kills", "Order",
+
+
+def inside(spot: str, where: str) -> bool:
+    """spot 이 where 안인가. "arena 2" 는 "start 2", "foe 2-1", "gate 2-1" 을 덮는다."""
+    if where == "Anywhere" or spot == where:
+        return True
+    kind, _, k = where.partition(" ")
+    return kind == "arena" and spot.partition(" ")[0] in ("start", "foe", "gate") and spot.partition(" ")[2].split("-")[0] == k
+
+
+DO_NOTHING = {"Display Text Message", "Play WAV", "Minimap Ping", "Center View", "Set Mission Objectives", "Leader Board Kills", "Leader Board Control", "Order",
               "Leaderboard Computer Players", "Set Alliance Status", "Run AI Script", "Modify Unit Energy", "Modify Unit Hangar Count",
-              "Modify Unit Hanger Count", "Preserve Trigger", "Comment"}
+              "Modify Unit Hanger Count", "Modify Unit Hit Points", "Modify Unit Shield Points", "Preserve Trigger", "Comment"}
 
 
 def parse(text: str) -> list[tuple[list[int], list, list]]:
@@ -29,7 +38,7 @@ def parse(text: str) -> list[tuple[list[int], list, list]]:
 
 
 class World:
-    def __init__(self, text: str, humans, seed: int = 1, buildings=()):
+    def __init__(self, text: str, humans, seed: int = 1, buildings=(), lanes: bool = False):
         self.rows, self.rng, self.humans = parse(text), random.Random(seed), list(humans)
         self.units = collections.defaultdict(list)          # 플레이어 → [[유닛, 자리], ...]
         self.deaths, self.kills, self.ore = collections.Counter(), collections.Counter(), collections.Counter()
@@ -38,7 +47,7 @@ class World:
         self.order = [*self.humans, 8]
         self.buildings = {*buildings, "Map Revealer"}       # "Men" 에 안 드는 것
         for p in self.humans:
-            self.units[p].append(["Map Revealer", "start"])
+            self.units[p].append(["Map Revealer", f"start {p if lanes else 1}"])
 
     # --- 보기 ---
     def who(self, name, me) -> list[int]:
@@ -50,8 +59,7 @@ class World:
 
     def match(self, p, unit, where) -> list:
         fits = lambda u: unit in ("Any unit", "Men") and not (unit == "Men" and u in self.buildings) or u == unit
-        there = lambda s: where == "Anywhere" or s == where or where == "arena" and s in ARENA
-        return [x for x in self.units[p] if fits(x[0]) and there(x[1])]
+        return [x for x in self.units[p] if fits(x[0]) and inside(x[1], where)]
 
     def count(self, p, unit) -> int:
         return len(self.match(p, unit, "Anywhere"))
@@ -67,6 +75,8 @@ class World:
             return fits(a[0], self.now / .672, int(a[1]))
         if name == "Countdown Timer":
             return fits(a[0], self.timer, int(a[1]))
+        if name == "Accumulate":
+            return fits(a[1], sum(self.ore[p] for p in self.who(a[0], me)), int(a[2]))
         if name == "Switch":
             return self.switches.get(a[0], False) == (a[1].lower() == "set")
         if name == "Bring":

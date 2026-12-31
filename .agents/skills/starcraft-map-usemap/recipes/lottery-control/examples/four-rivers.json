@@ -1,0 +1,295 @@
+{
+ "concept": "정글 강줄기 넷에서 저마다 제 줄을 지킨다. 같은 적이 똑같이 오니, 복권을 잘 아낀 사람이 마지막까지 남는다.",
+ "dilemmas": ["옆 사람은 벌써 다 긁었다. 나도 지금 긁을까, 다음 단계에서 앞서갈까", "목숨이 둘이라 한 번은 버려도 된다. 어려운 단계를 버리고 복권을 아낄까", "발업과 공업 가운데 무엇부터 살까"],
+ "players": 4,
+ "skill": "보통",
+ "difficulty": {"win": [0.3, 0.6], "people": 4},
+ "rules": {"fight": "each", "keep": "none", "lives": 2, "win": "last"},
+ "map": {
+  "size": [128, 96],
+  "tileset": "jungle",
+  "ground": "Water",
+  "wobble": [1.0, 17, 1.3],
+  "paint": [
+   {"terrain": "Dirt", "shape": "line", "points": [[16, 44], [19, 34], [13, 22], [16, 10]], "width": 15},
+   {"terrain": "Dirt", "shape": "line", "points": [[13, 24], [8, 27]], "width": 9},
+   {"terrain": "Mud", "shape": "ellipse", "at": [16, 45], "r": [6, 4], "wobble": 0.4},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [20, 33], "r": [4, 3], "wobble": 0.5},
+   {"terrain": "Mud", "shape": "ellipse", "at": [16, 10], "r": [5, 3.5], "wobble": 0.4},
+   {"terrain": "Rocky Ground", "shape": "ellipse", "at": [12, 20], "r": [3, 2.5], "wobble": 0.5},
+   {"terrain": "Dirt", "shape": "line", "points": [[48, 44], [45, 34], [51, 22], [48, 10]], "width": 15},
+   {"terrain": "Dirt", "shape": "line", "points": [[51, 24], [56, 27]], "width": 9},
+   {"terrain": "Mud", "shape": "ellipse", "at": [48, 45], "r": [6, 4], "wobble": 0.4},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [44, 33], "r": [4, 3], "wobble": 0.5},
+   {"terrain": "Mud", "shape": "ellipse", "at": [48, 10], "r": [5, 3.5], "wobble": 0.4},
+   {"terrain": "Rocky Ground", "shape": "ellipse", "at": [52, 20], "r": [3, 2.5], "wobble": 0.5},
+   {"terrain": "Dirt", "shape": "line", "points": [[80, 44], [83, 34], [77, 22], [80, 10]], "width": 15},
+   {"terrain": "Dirt", "shape": "line", "points": [[77, 24], [72, 27]], "width": 9},
+   {"terrain": "Mud", "shape": "ellipse", "at": [80, 45], "r": [6, 4], "wobble": 0.4},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [84, 33], "r": [4, 3], "wobble": 0.5},
+   {"terrain": "Mud", "shape": "ellipse", "at": [80, 10], "r": [5, 3.5], "wobble": 0.4},
+   {"terrain": "Rocky Ground", "shape": "ellipse", "at": [76, 20], "r": [3, 2.5], "wobble": 0.5},
+   {"terrain": "Dirt", "shape": "line", "points": [[112, 44], [109, 34], [115, 22], [112, 10]], "width": 15},
+   {"terrain": "Dirt", "shape": "line", "points": [[115, 24], [120, 27]], "width": 9},
+   {"terrain": "Mud", "shape": "ellipse", "at": [112, 45], "r": [6, 4], "wobble": 0.4},
+   {"terrain": "Jungle", "shape": "ellipse", "at": [108, 33], "r": [4, 3], "wobble": 0.5},
+   {"terrain": "Mud", "shape": "ellipse", "at": [112, 10], "r": [5, 3.5], "wobble": 0.4},
+   {"terrain": "Rocky Ground", "shape": "ellipse", "at": [116, 20], "r": [3, 2.5], "wobble": 0.5},
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [65, 78], "r": [21, 13], "power": 3, "wobble": 0.6},
+   {"terrain": "High Jungle", "shape": "ellipse", "at": [56, 76], "r": [6, 4], "wobble": 0.4},
+   {"terrain": "High Jungle", "shape": "ellipse", "at": [70, 87], "r": [6, 3], "wobble": 0.4},
+   {"terrain": "High Jungle", "shape": "ellipse", "at": [80, 75], "r": [5, 4], "wobble": 0.5},
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [14, 77], "r": [10, 13], "power": 4, "wobble": 0.5},
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [110, 77], "r": [10, 13], "power": 4, "wobble": 0.5}
+  ],
+  "order": ["Water", "High Dirt", "High Jungle", "Dirt", "Mud", "Jungle", "Rocky Ground"],
+  "doodads": [
+   [27, 608, 2368],
+   [163, 3168, 1904],
+   [163, 160, 1648],
+   [161, 1056, 2848],
+   [163, 1056, 1712],
+   [163, 3232, 720],
+   [163, 3040, 176],
+   [162, 1504, 1936],
+   [161, 2080, 1568],
+   [163, 2080, 496],
+   [163, 1248, 2128],
+   [162, 2976, 2032],
+   [162, 160, 112],
+   [162, 1888, 1680],
+   [160, 3104, 416],
+   [162, 3360, 1840],
+   [163, 2272, 1872],
+   [160, 1056, 2112],
+   [162, 2976, 1744],
+   [163, 2912, 2928],
+   [162, 2848, 1680],
+   [163, 544, 1840],
+   [46, 352, 2096],
+   [163, 2208, 80],
+   [162, 2080, 1072],
+   [51, 3616, 2416],
+   [161, 1376, 1728],
+   [162, 928, 1904],
+   [163, 2976, 2256],
+   [42, 3552, 2800],
+   [160, 2784, 1952],
+   [162, 3040, 1392],
+   [163, 1888, 1200],
+   [162, 1312, 1968],
+   [163, 3936, 1712],
+   [162, 864, 752],
+   [162, 672, 1744],
+   [36, 608, 2672],
+   [162, 1184, 112],
+   [161, 1120, 2624],
+   [161, 1056, 480],
+   [162, 1120, 2384],
+   [161, 2016, 128],
+   [26, 672, 2784],
+   [161, 3616, 1856],
+   [163, 3104, 912],
+   [55, 3808, 2304],
+   [162, 1760, 1712],
+   [25, 352, 2832],
+   [162, 3168, 1680],
+   [162, 96, 1392],
+   [160, 992, 128],
+   [46, 3552, 2096],
+   [160, 1056, 1312],
+   [162, 3936, 112],
+   [162, 2848, 80],
+   [163, 2592, 1872],
+   [26, 3744, 2592],
+   [162, 1824, 80],
+   [162, 224, 1840]
+  ]
+ },
+ "places": {
+  "arenas": [
+   {"name": "1번 줄", "start": [16, 45], "foes": {"위쪽": [16, 10], "옆길": [7, 27]}},
+   {"name": "2번 줄", "start": [48, 45], "foes": {"위쪽": [48, 10], "옆길": [57, 27]}},
+   {"name": "3번 줄", "start": [80, 45], "foes": {"위쪽": [80, 10], "옆길": [71, 27]}},
+   {"name": "4번 줄", "start": [112, 45], "foes": {"위쪽": [112, 10], "옆길": [121, 27]}}
+  ],
+  "home": [66, 78],
+  "ready": [74, 86],
+  "scratch": [55, 76],
+  "go": [67, 86],
+  "odds": [76, 71],
+  "yards": [[7, 68], [7, 79], [103, 68], [103, 79]],
+  "yard_columns": 3,
+  "shows": [["Zerg Ultralisk", 50, 83], ["Protoss Archon", 56, 70]]
+ },
+ "units": {"ticket": "Terran Civilian", "starter": "Aldaris (Templar)"},
+ "tickets": {"start": 7, "each": 4, "pity": 3},
+ "pool": [
+  {"unit": "Zerg Zergling", "count": 4, "weight": 10},
+  {"unit": "Protoss Zealot", "count": 2, "weight": 7},
+  {"unit": "Zerg Hydralisk", "count": 2, "weight": 7},
+  {"unit": "Protoss Dragoon", "weight": 7},
+  {"unit": "Zerg Mutalisk", "weight": 4},
+  {"unit": "Devouring One (Zergling)", "count": 2, "weight": 3},
+  {"unit": "Zerg Lurker", "weight": 3},
+  {"unit": "Protoss Dark Templar", "weight": 3},
+  {"unit": "Protoss Reaver", "weight": 2},
+  {
+   "unit": "Protoss Archon",
+   "weight": 1,
+   "sound": "sound\\Protoss\\Advisor\\PAdUpd02.wav",
+   "say": "\u0007아콘!\u0002 이번 단계는 편하겠습니다"
+  },
+  {
+   "unit": "Zerg Ultralisk",
+   "weight": 1,
+   "sound": "sound\\Zerg\\Ultra\\ZUlRdy00.wav",
+   "say": "\u0007울트라!\u0002 앞에 세우세요"
+  },
+  {"gives": "ticket", "amount": 2, "weight": 3},
+  {"gives": "ore", "amount": 60, "weight": 3}
+ ],
+ "blank": 10,
+ "pay": {"kills": 3, "ore": 12},
+ "upgrades": {
+  "ids": [13, 5, 34, 33],
+  "cost": 20,
+  "step": 10,
+  "max": 5,
+  "lines": {"34": {"cost": 60}, "33": {"cost": 60}, "5": {"cost": 15}}
+ },
+ "prep": 60,
+ "board": "kills",
+ "sounds": {
+  "blank": "sound\\Misc\\Buzz.wav",
+  "stage": "sound\\Protoss\\Advisor\\PAdUpd02.wav",
+  "wave": "",
+  "won": "sound\\Misc\\YouWin.wav"
+ },
+ "text": {
+  "title": "\u0004강줄기 버티기 \u0002- 각자 복권",
+  "description": "저마다 제 줄에서 똑같은 적을 막습니다. 목숨이 다하면 떨어지고, 마지막까지 남은 사람이 이깁니다. 1~{players}인용.",
+  "forces": {"players": "경쟁자", "foes": "용병단"},
+  "names": {"ticket": "긁는 복권", "starter": "심판", "scratch": "긁기", "go": "모두 시작", "odds": "당첨 확률표"},
+  "briefing": [
+   "한 사람에 한 줄씩, 똑같은 적이 옵니다. 서로 도울 수 없습니다.",
+   "복권은 아래 방에서 긁습니다. 나온 것은 내 줄에 바로 나타납니다.",
+   "단계가 끝나면 유닛은 사라지고 복권만 남습니다.",
+   "줄이 비면 목숨을 하나 잃습니다. 목숨이 다하면 떨어집니다.",
+   "양쪽 섬의 건물에서 프로토스 공업, 방업, 발업, 사업을 팝니다. 끝까지 남습니다."
+  ],
+  "intro": "\u0002내 줄은 \u0004내 번호 순서\u0002대로 왼쪽부터입니다.\n\u0003F10, J\u0002에 다음 적이 나옵니다. 남보다 아껴 쓰세요",
+  "first": "\u0004복권\u0002을 왼쪽 \u0003긁기\u0002 비콘에 올리세요. 나온 유닛은 위쪽 내 줄로 갑니다",
+  "goal": "\u0002\u0003긁기\u0002 비콘에서 뽑아 내 줄을 지키세요\n\u0007승리: \u0002마지막까지 남거나 \u0004{stages}단계\u0002를 버티기\n\u0006탈락: \u0002목숨 \u0004{lives}개\u0002를 모두 잃기",
+  "stage": "\u0003{n}라운드\n\u0002지금: \u0004{foes}\n\u0002다음: \u0004{next}",
+  "last": "없음, 끝!",
+  "won_unit": "\u0002내 줄에 \u0007{name}",
+  "prize": "\u0007{name}\u0002 당첨!",
+  "blank": "\u0006다음 기회에",
+  "pity": "\u0002연속 꽝 {pity}번! \u0007복권 한 장\u0002 다시",
+  "pay": "\u0007+{ore}",
+  "odds_head": "\u0003{slots}칸 중 몇 칸인지",
+  "odds_blank": "\u0006꽝 {part}칸",
+  "call": "\u0004심판\u0002을 옆의 \u0003모두 시작\u0002 비콘에 올리면 네 줄이 함께 시작합니다",
+  "fight": "\u0006옵니다!",
+  "wave": "\u0006뒤이어 \u0004{foes}",
+  "reward": "\u0002살아남은 상: \u0007{gift}",
+  "half": "\u0002시작 전에는 \u0006위로\u0002 못 올라갑니다",
+  "out": "\u0006강물\u0002에 빠졌습니다",
+  "life": "\u0006줄이 비었습니다. \u0002남은 목숨 \u0004{lives}\u0002. 다음 라운드에 돌아옵니다",
+  "gone": "\u0006탈락했습니다. \u0002남은 사람들을 구경하세요",
+  "board": "잡은 수",
+  "won": "\u0007마지막까지 버텼습니다!",
+  "lost": "\u0006졌습니다. \u0002어려운 라운드 앞에서 복권을 더 남겨 보세요"
+ },
+ "stages": [
+  {
+   "foes": {"Terran Marine": 5},
+   "from": "위쪽",
+   "order": "attack",
+   "need": 2.3,
+   "tip": "마린 몇 기입니다. \u0004질럿이나 저글링\u0002이면 충분합니다"
+  },
+  {
+   "foes": {"Terran Firebat": 6},
+   "from": ["위쪽", "옆길"],
+   "order": "attack",
+   "need": 2.9,
+   "tip": "\u0003옆길\u0002로도 들어옵니다. 불길 밖에서 쏘세요"
+  },
+  {"foes": {"Terran Vulture": 6}, "from": "위쪽", "order": "patrol", "need": 3.5, "tip": "벌처는 \u0004드라군\u0002에게 약합니다"},
+  {
+   "waves": [
+    {"foes": {"Terran Marine": 7}, "from": "위쪽", "order": "attack"},
+    {"foes": {"Terran Marine": 7}, "after": 35, "from": "옆길", "order": "attack"},
+    {"foes": {"Terran Firebat": 5}, "after": 70, "from": "위쪽", "order": "attack"}
+   ],
+   "need": 5.0,
+   "tip": "세 번에 나눠 옵니다. \u0003한꺼번에 다 쓰지\u0002 마세요",
+   "reward": {"ticket": 2}
+  },
+  {
+   "foes": {"Terran Wraith": 2},
+   "from": "위쪽",
+   "order": "patrol",
+   "need": 5.2,
+   "tip": "하늘에서 옵니다. \u0004히드라, 드라군, 아콘\u0002만 때릴 수 있습니다"
+  },
+  {
+   "foes": {"Terran Siege Tank (Siege Mode)": 2, "Terran Marine": 5},
+   "from": "위쪽",
+   "order": "hold",
+   "need": 6.0,
+   "tip": "탱크는 안 움직입니다. \u0003빨리 붙으면\u0002 못 쏩니다"
+  },
+  {
+   "foes": {"Terran Goliath": 7},
+   "from": "위쪽",
+   "order": "attack",
+   "need": 5.4,
+   "tip": "골리앗은 \u0004질럿과 저글링\u0002으로 둘러싸세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Terran Vulture": 10}, "from": "옆길", "order": "attack"},
+    {"foes": {"Terran Siege Tank (Tank Mode)": 5}, "after": 40, "from": "위쪽", "order": "attack"}
+   ],
+   "need": 7.1,
+   "tip": "벌처를 잡고 나면 \u0006탱크\u0002가 내려옵니다"
+  },
+  {
+   "foes": {"Terran Firebat": 9, "Terran Marine": 9},
+   "from": ["위쪽", "옆길"],
+   "order": "attack",
+   "need": 6.4,
+   "tip": "저글링은 녹습니다. \u0004리버와 러커\u0002가 좋습니다",
+   "reward": {"ore": 80}
+  },
+  {
+   "waves": [
+    {"foes": {"Terran Wraith": 2}, "from": "위쪽", "order": "patrol"},
+    {"foes": {"Terran Goliath": 2}, "after": 30, "from": "위쪽", "order": "attack"}
+   ],
+   "need": 7.1,
+   "tip": "\u0004드라군과 히드라\u0002를 모으세요. 땅과 하늘이 함께 옵니다"
+  },
+  {
+   "waves": [
+    {"foes": {"Terran Vulture": 3}, "from": "옆길", "order": "attack"},
+    {"foes": {"Terran Wraith": 1}, "after": 35, "from": "위쪽", "order": "patrol"},
+    {"foes": {"Terran Siege Tank (Tank Mode)": 1}, "after": "clear", "from": "위쪽", "order": "attack"}
+   ],
+   "need": 7.7,
+   "tip": "옆길, 하늘, 위쪽 차례입니다. \u0003한 번에 다 쓰지\u0002 마세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Terran Marine": 11}, "from": ["위쪽", "옆길"], "order": "attack"},
+    {"foes": {"Terran Goliath": 4}, "after": 40, "from": "위쪽", "order": "patrol"},
+    {"foes": {"Jim Raynor (Marine)": 3}, "after": "clear", "from": "위쪽", "order": "attack"}
+   ],
+   "need": 6.6,
+   "tip": "마지막입니다. \u0003남은 것을 다\u0002 쓰세요"
+  }
+ ]
+}

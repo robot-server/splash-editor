@@ -1,0 +1,240 @@
+{
+ "concept": "저그에게 점령된 우주 정거장에 구조대가 들어간다. 살아남은 대원을 데리고 방을 하나씩 되찾아 함교의 케리건을 잡는다.",
+ "dilemmas": [
+  "처음에 복권을 거의 다 받는다. 첫 방에서 많이 긁어 피해 없이 갈까, 함교까지 아껴 둘까",
+  "대원이 다음 방까지 따라오니, 이기는 것보다 덜 잃는 것이 중요하다",
+  "돈으로 복권을 살 수 있는 만큼만 산다. 지금 사서 이 방을 살릴까, 모아 둘까"
+ ],
+ "players": 4,
+ "skill": "보통",
+ "difficulty": {"people": 1, "win": [0.08, 0.32]},
+ "rules": {"fight": "together", "keep": "all", "lives": 1},
+ "map": {
+  "size": [96, 96],
+  "tileset": "space",
+  "ground": "Space",
+  "tiles": {
+   "floor": [
+    {"terrain": "Platform", "box": [6, 8, 38, 16]},
+    {"terrain": "Dark Platform", "box": [4, 10, 10, 12]},
+    {"terrain": "Plating", "box": [18, 6, 18, 20]},
+    {"terrain": "Solar Array", "box": [20, 8, 2, 16]},
+    {"terrain": "Solar Array", "box": [32, 8, 2, 16]},
+    {"terrain": "Platform", "box": [22, 26, 10, 6]},
+    {"terrain": "Dark Platform", "box": [44, 12, 8, 8]},
+    {"terrain": "Space", "box": [26, 14, 2, 4]},
+    {"terrain": "Platform", "box": [60, 4, 14, 26]},
+    {"terrain": "Plating", "box": [64, 4, 6, 26]},
+    {"terrain": "Dark Platform", "box": [58, 4, 18, 8]},
+    {"terrain": "Platform", "box": [70, 24, 14, 12]},
+    {"terrain": "Plating", "box": [72, 28, 12, 4]},
+    {"terrain": "Platform", "box": [78, 34, 14, 14]},
+    {"terrain": "Dark Platform", "box": [80, 38, 12, 10]},
+    {"terrain": "Rusty Pit", "box": [58, 24, 8, 8]},
+    {"terrain": "Platform", "box": [12, 48, 32, 42]},
+    {"terrain": "Dark Platform", "box": [6, 56, 44, 20]},
+    {"terrain": "Plating", "box": [18, 54, 20, 30]},
+    {"terrain": "Platform", "box": [22, 44, 12, 4]},
+    {"terrain": "Space", "box": [14, 56, 4, 4]},
+    {"terrain": "Space", "box": [38, 56, 4, 4]},
+    {"terrain": "Space", "box": [14, 72, 4, 4]},
+    {"terrain": "Space", "box": [38, 72, 4, 4]},
+    {"terrain": "Solar Array", "box": [24, 62, 8, 6]},
+    {"terrain": "Plating", "box": [4, 64, 4, 6]},
+    {"terrain": "Plating", "box": [48, 64, 4, 6]},
+    {"terrain": "Platform", "box": [62, 60, 30, 28]},
+    {"terrain": "Dark Platform", "box": [60, 66, 34, 16]},
+    {"terrain": "Plating", "box": [64, 68, 10, 8]},
+    {"terrain": "Solar Array", "box": [74, 71, 8, 6]},
+    {"terrain": "Plating", "box": [64, 82, 8, 6]},
+    {"terrain": "Plating", "box": [80, 80, 10, 8]}
+   ],
+   "rest": "Space"
+  }
+ },
+ "places": {
+  "arenas": [
+   {"name": "격납고", "start": [9, 16], "foes": {"오른쪽 문": [47, 16], "아래 문": [27, 28]}},
+   {"name": "복도", "start": [67, 8], "foes": {"안쪽 끝": [86, 43], "꺾인 곳": [76, 30]}},
+   {"name": "함교", "start": [28, 86], "foes": {"앞문": [28, 49], "왼쪽 문": [8, 66], "오른쪽 문": [48, 66]}}
+  ],
+  "home": [78, 74],
+  "ready": [76, 86],
+  "scratch": [69, 72],
+  "go": [84, 84],
+  "odds": [88, 69],
+  "shop": [68, 85],
+  "shows": [
+   ["Terran Battlecruiser", 66, 63],
+   ["Terran Siege Tank (Tank Mode)", 73, 63],
+   ["Terran Supply Depot", 39, 10],
+   ["Terran Supply Depot", 39, 22],
+   ["Terran Missile Turret", 12, 9],
+   ["Terran Supply Depot", 88, 37],
+   ["Terran Supply Depot", 18, 51],
+   ["Terran Supply Depot", 38, 51],
+   ["Terran Missile Turret", 86, 63]
+  ]
+ },
+ "units": {"ticket": "Terran Civilian", "starter": "Samir Duran (Ghost)", "buyer": "Alexei Stukov (Ghost)"},
+ "tickets": {"start": 9, "each": 1},
+ "pool": [
+  {"unit": "Terran Marine", "count": 4, "weight": 6},
+  {"unit": "Terran Firebat", "count": 2, "weight": 4},
+  {"unit": "Terran Medic", "count": 2, "weight": 3},
+  {"unit": "Terran Ghost", "count": 2, "weight": 2},
+  {"unit": "Terran Vulture", "count": 2, "weight": 4},
+  {"unit": "Terran Goliath", "weight": 5},
+  {"unit": "Terran Siege Tank (Tank Mode)", "weight": 3},
+  {"unit": "Terran Wraith", "weight": 1},
+  {
+   "unit": "Terran Battlecruiser",
+   "weight": 1,
+   "say": "\u0007대박! \u0004배틀크루저\u0002가 왔습니다",
+   "sound": "sound\\Terran\\Dropship\\TDrRdy00.wav"
+  },
+  {"gives": "ore", "amount": 60, "weight": 3}
+ ],
+ "blank": 0,
+ "pay": {"kills": 10, "ore": 20, "start": 60},
+ "shop": {"ore": 60, "tickets": 1},
+ "stats": {"Infested Kerrigan (Infested Terran)": {"hp": 7000, "shields": 0, "armor": 4, "damage": 60}},
+ "prep": 45,
+ "board": "tickets",
+ "bend": {"economy": "처음에 몰아 받고 돈으로 사는 맵이라 보너스가 없다", "upgrades": "업그레이드 없이 대원과 복권만으로 하는 맵"},
+ "sounds": {
+  "wave": "sound\\Zerg\\Advisor\\ZAdUpd02.wav",
+  "stage": "sound\\Terran\\Advisor\\TAdUpd00.wav",
+  "won": "sound\\Misc\\YouWin.wav",
+  "lost": "sound\\Misc\\TPwrDown.wav",
+  "gift": "sound\\Misc\\Button.wav"
+ },
+ "stages": [
+  {
+   "foes": {"Zerg Zergling": 10},
+   "from": "오른쪽 문",
+   "order": "attack",
+   "need": 2.8,
+   "arena": "격납고",
+   "tip": "저글링입니다. \u0003방 왼쪽 벽\u0002을 등지고 쏘세요"
+  },
+  {
+   "foes": {"Zerg Hydralisk": 6, "Zerg Zergling": 6},
+   "from": ["오른쪽 문", "아래 문"],
+   "order": "attack",
+   "need": 3.7,
+   "tip": "\u0004두 문\u0002으로 나뉘어 옵니다. 한쪽을 먼저 끝내세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Zerg Broodling": 12}, "from": "아래 문", "order": "attack"},
+    {"foes": {"Zerg Zergling": 10}, "after": 30, "from": "오른쪽 문", "order": "attack"},
+    {"foes": {"Zerg Broodling": 12}, "after": 60, "from": ["오른쪽 문", "아래 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 5}, "after": 90, "from": "오른쪽 문", "order": "attack"}
+   ],
+   "aim": {"hold": 150, "say": "\u0007시계가 0이 될 때까지 살아남기"},
+   "need": 5.1,
+   "reward": {"ticket": 2},
+   "tip": "문이 열릴 때까지 \u0003버티기만\u0002 하면 됩니다. 쫓아가지 마세요"
+  },
+  {
+   "foes": {"Zerg Hydralisk": 17},
+   "from": ["안쪽 끝", "꺾인 곳"],
+   "order": "hold",
+   "need": 6.1,
+   "arena": "복도",
+   "tip": "자리를 지키는 히드라입니다. \u0004탱크\u0002로 멀리서 하나씩 치우세요"
+  },
+  {
+   "foes": {"Zerg Mutalisk": 5},
+   "from": "안쪽 끝",
+   "order": "attack",
+   "need": 7.5,
+   "tip": "날아옵니다. \u0004마린과 골리앗\u0002을 앞에 세우세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Zerg Zergling": 14}, "from": "꺾인 곳", "order": "attack"},
+    {
+     "foes": {"Zerg Ultralisk": 3},
+     "after": "clear",
+     "from": "안쪽 끝",
+     "order": "attack",
+     "say": "\u0006바닥이 울립니다. \u0004{foes}"
+    }
+   ],
+   "need": 9.4,
+   "reward": {"ore": 60},
+   "tip": "저글링을 잡으면 \u0006큰 놈\u0002이 나옵니다. 넓게 벌려 두세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Zerg Zergling": 18}, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 11}, "after": 35, "from": "앞문", "order": "attack"}
+   ],
+   "need": 11.2,
+   "arena": "함교",
+   "tip": "세 문이 다 열려 있습니다. \u0003기둥 사이\u0002에 서면 덜 둘러싸입니다"
+  },
+  {
+   "foes": {"Zerg Guardian": 3, "Zerg Hydralisk": 11},
+   "from": "앞문",
+   "order": "patrol",
+   "need": 13.1,
+   "tip": "가디언은 멀리서 땅을 쏩니다. \u0004골리앗과 레이스\u0002로 먼저 떨어뜨리세요"
+  },
+  {
+   "waves": [
+    {"foes": {"Infested Kerrigan (Infested Terran)": 1}, "from": "앞문", "order": "attack"},
+    {"foes": {"Zerg Zergling": 4}, "after": 30, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 4}, "after": 70, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Zergling": 7}, "after": 110, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"}
+   ],
+   "aim": {"leader": "Infested Kerrigan (Infested Terran)", "say": "\u0006케리건\u0007만 잡으면 끝납니다"},
+   "need": 15.0,
+   "tip": "부하는 계속 옵니다. \u0006케리건\u0002부터 몰아서 쏘세요"
+  }
+ ],
+ "text": {
+  "title": "\u0004정거장 탈환 \u0002- 구조대 복권",
+  "description": "살아남은 대원을 데리고 방 세 곳을 되찾아 케리건을 잡는 복권 컨트롤입니다. 1~{players}인용, {stages}단계.",
+  "forces": {"players": "구조대", "foes": "저그"},
+  "names": {
+   "ticket": "구조대 복권",
+   "starter": "선발대",
+   "buyer": "보급병",
+   "scratch": "복권 긁기",
+   "go": "문 열고 들어가기",
+   "odds": "나오는 대원 보기",
+   "shop": "미네랄 {cost} = 복권 {gain}장"
+  },
+  "unit_names": {"Infested Kerrigan (Infested Terran)": "케리건"},
+  "briefing": [
+   "정거장이 저그에게 넘어갔습니다. 격납고, 복도, 함교 차례로 되찾습니다.",
+   "복권을 긁으면 대원이 나옵니다. 처음에 많이 받고, 그 뒤에는 조금씩만 받습니다.",
+   "살아남은 대원은 다음 방까지 함께 갑니다. 한 명도 헛되이 잃지 마세요.",
+   "적을 잡으면 미네랄을 받습니다. 보급병을 가게 비콘에 올리면 복권을 삽니다."
+  ],
+  "intro": "\u0003F10, J\u0002에 다음에 올 적이 나옵니다.\n\u0002대원은 \u0004다음 방까지 따라갑니다\u0002. 아껴 쓰세요.",
+  "first": "\u0004구조대 복권\u0002이 도착했습니다. 왼쪽 \u0003복권 긁기\u0002 비콘으로 보내세요",
+  "goal": "\u0002대원은 \u0003복권 긁기\u0002에서, 복권은 \u0003가게\u0002에서 더 삽니다\n\u0007성공: \u0002함교의 케리건 잡기\n\u0006실패: \u0002대원도 복권도 살 돈도 없을 때",
+  "stage": "\u0003작전 {n}\n\u0002안에 있는 적: \u0004{foes}\n\u0002그 뒤: \u0004{next}",
+  "last": "없음. 끝까지 왔습니다",
+  "won_unit": "\u0007{name}\u0002 합류",
+  "prize": "\u0007{name}\u0002 상자를 찾았습니다",
+  "pay": "\u0007+{ore}",
+  "buy": "\u0002미네랄 {cost}으로 \u0007복권 {gain}장\u0002 구입",
+  "short": "\u0006미네랄이 부족합니다 \u0004({cost} 필요)",
+  "odds_head": "\u0003{slots}칸 가운데 (괄호 안이 칸 수)",
+  "call": "\u0004선발대\u0002를 \u0003오른쪽 아래 비콘\u0002에 올리면 문이 열립니다. 시계가 0이 돼도 열립니다",
+  "fight": "\u0006문이 열렸습니다!",
+  "wave": "\u0006또 들어옵니다: \u0004{foes}",
+  "reward": "\u0002보급품 도착: \u0007{gift}",
+  "moved": "\u0007방을 되찾았습니다. \u0002다음 방으로 옮깁니다",
+  "half": "\u0002아직 \u0006문이 닫혀\u0002 있습니다",
+  "out": "\u0006우주\u0002로 나간 대원은 못 돌아옵니다",
+  "board": "남은 복권",
+  "won": "\u0007정거장을 되찾았습니다!\u0002 수고했습니다",
+  "lost": "\u0006구조대가 전멸했습니다. \u0002첫 방에서 피해를 줄이면 뒤가 편합니다"
+ }
+}
