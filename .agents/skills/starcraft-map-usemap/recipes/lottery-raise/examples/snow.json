@@ -56,10 +56,10 @@
   },
 
   "grades": [
-    {"hp": 420, "dps": 55, "armor": 0, "color": "\\x04"},
-    {"hp": 800, "dps": 105, "armor": 2, "color": "\\x1C"},
-    {"hp": 1600, "dps": 200, "armor": 6, "color": "\\x10"},
-    {"hp": 3000, "dps": 380, "armor": 12, "color": "\\x06"}
+    {"hp": 840, "dps": 55, "armor": 0, "color": "\\x04"},
+    {"hp": 1600, "dps": 105, "armor": 2, "color": "\\x1C"},
+    {"hp": 3200, "dps": 200, "armor": 6, "color": "\\x10"},
+    {"hp": 6000, "dps": 380, "armor": 12, "color": "\\x06"}
   ],
   "melee_hp": 1.6,
   "characters": [
@@ -100,12 +100,12 @@
     "burner": {"unit": "Terran Firebat", "hp": 2200, "damage": 14, "armor": 8},
     "biker": {"unit": "Terran Vulture", "hp": 2300, "damage": 60, "armor": 12},
     "robot": {"unit": "Terran Goliath", "hp": 3600, "damage": 55, "armor": 22},
-    "pilot": {"unit": "Terran Wraith", "hp": 3800, "damage": 80, "armor": 40},
-    "tank": {"unit": "Terran Siege Tank (Tank Mode)", "hp": 6500, "damage": 200, "armor": 65},
-    "agent": {"unit": "Terran Ghost", "hp": 8400, "damage": 170, "armor": 110},
-    "ship": {"unit": "Terran Battlecruiser", "hp": 15600, "damage": 230, "armor": 150},
-    "boss": {"unit": "Alan Schezar (Goliath)", "hp": 83000, "damage": 700, "armor": 210},
-    "radar": {"unit": "Terran Missile Turret", "hp": 9100, "damage": 90, "armor": 37},
+    "pilot": {"unit": "Terran Wraith", "hp": 4560, "damage": 112, "armor": 44},
+    "tank": {"unit": "Terran Siege Tank (Tank Mode)", "hp": 7800, "damage": 280, "armor": 72},
+    "agent": {"unit": "Terran Ghost", "hp": 10080, "damage": 238, "armor": 121},
+    "ship": {"unit": "Terran Battlecruiser", "hp": 18720, "damage": 322, "armor": 165},
+    "boss": {"unit": "Alan Schezar (Goliath)", "hp": 83000, "damage": 980, "armor": 231},
+    "radar": {"unit": "Terran Missile Turret", "hp": 10920, "damage": 126, "armor": 41},
     "barracks": {"unit": "Terran Barracks", "hp": 33800, "armor": 30},
     "garage": {"unit": "Terran Machine Shop", "hp": 52000, "armor": 60},
     "school": {"unit": "Terran Academy", "hp": 28900, "armor": 12},

@@ -493,7 +493,7 @@ class Options(unittest.TestCase):
     """선택 항목: 직접 쓰는 스킬."""
 
     # 선택 항목을 넣기 전의 코드로 뽑은 값. 뼈대의 트리거나 수치를 일부러 바꿨을 때만 새로 적는다.
-    BEFORE = {DESERT: "d1d1a7602d3333e6d66eded098300c56826baa56", SNOW: "6a9f6a20a78b662637341342811f2baa47ea7d05"}
+    BEFORE = {DESERT: "caf7954d66a1b2f761d0a4616e76f1d7db8b7213", SNOW: "a2abdbc4fbb93c288f85ba7d48209649130edf80"}
 
     @staticmethod
     def print_of(d):

@@ -57,10 +57,10 @@
   },
 
   "grades": [
-    {"hp": 500, "dps": 60, "armor": 0, "color": "\\x02"},
-    {"hp": 850, "dps": 100, "armor": 2, "color": "\\x03"},
-    {"hp": 1500, "dps": 180, "armor": 5, "color": "\\x11"},
-    {"hp": 2700, "dps": 330, "armor": 10, "color": "\\x08"}
+    {"hp": 1000, "dps": 60, "armor": 0, "color": "\\x02"},
+    {"hp": 1700, "dps": 100, "armor": 2, "color": "\\x03"},
+    {"hp": 3000, "dps": 180, "armor": 5, "color": "\\x11"},
+    {"hp": 5400, "dps": 330, "armor": 10, "color": "\\x08"}
   ],
   "melee_hp": 1.5,
   "characters": [
@@ -99,13 +99,13 @@
   "enemies": {
     "puppy": {"unit": "Zerg Zergling", "hp": 250, "damage": 13},
     "dog": {"unit": "Devouring One (Zergling)", "hp": 1800, "damage": 28, "armor": 8},
-    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 3020, "damage": 26, "armor": 18},
-    "cobra": {"unit": "Zerg Hydralisk", "hp": 1400, "damage": 42, "armor": 12},
-    "bandit": {"unit": "Jim Raynor (Marine)", "hp": 4260, "damage": 60, "armor": 45},
-    "wasp": {"unit": "Zerg Mutalisk", "hp": 6200, "damage": 190, "armor": 244},
-    "rhino": {"unit": "Zerg Ultralisk", "hp": 10800, "damage": 120, "armor": 159},
-    "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 770, "armor": 250},
-    "tower": {"unit": "Zerg Sunken Colony", "hp": 14900, "damage": 200, "armor": 74},
+    "snake": {"unit": "Hunter Killer (Hydralisk)", "hp": 3930, "damage": 34, "armor": 18},
+    "cobra": {"unit": "Zerg Hydralisk", "hp": 1820, "damage": 55, "armor": 12},
+    "bandit": {"unit": "Jim Raynor (Marine)", "hp": 5540, "damage": 90, "armor": 50},
+    "wasp": {"unit": "Zerg Mutalisk", "hp": 8060, "damage": 285, "armor": 250},
+    "rhino": {"unit": "Zerg Ultralisk", "hp": 14040, "damage": 180, "armor": 175},
+    "chief": {"unit": "Infested Duran", "hp": 83000, "damage": 1155, "armor": 250},
+    "tower": {"unit": "Zerg Sunken Colony", "hp": 19370, "damage": 300, "armor": 81},
     "eye": {"unit": "Zerg Spore Colony", "hp": 7000, "damage": 90, "armor": 30},
     "pit": {"unit": "Zerg Creep Colony", "hp": 27000, "armor": 25},
     "hole": {"unit": "Zerg Hydralisk Den", "hp": 44800, "armor": 58},
