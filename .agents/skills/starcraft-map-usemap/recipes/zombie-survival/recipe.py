@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 import engine  # noqa: E402
 import quality  # noqa: E402
 import rooms  # noqa: E402
-from engine import ALLY, BARRACKS, BEACON, FOE, FRAMES, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
+from engine import ALLY, BARRACKS, BEACON, FOE, FRAMES, GHOST, ITEMS, PRICE, plain, rich, scmap  # noqa: E402
 
 sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
 import spawn_spots  # noqa: E402
@@ -96,6 +96,8 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
     for pair in settings:                          # clock.timer=50 처럼 숫자 하나를 바꾼다
         where, _, value = pair.partition("=")
         *up, last = where.split(".")
+        if up == ["scale"]:                        # 사람 수 보정은 예시에 없는 칸이다. 사용자가 바랄 때 여기서 켤 수 있다
+            d.setdefault("scale", {}).setdefault(last, 0)
         spot = d
         for k in up:
             spot = spot[int(k)] if isinstance(spot, list) else spot.get(k, {})
@@ -123,6 +125,10 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
     for key in ("props", "dens", "boxes", "locations", "extra_units", "settings"):
         d.setdefault(key, [])
     d["_path"] = os.path.realpath(path)
+    for kind in engine.GEAR:                         # 줍는 장비를 역할로 올린다. 그러면 이름, 유닛, 변수 칸 검사가 다 따라온다
+        one = (engine.option(d, "eud_gear") or {}).get(kind)
+        if isinstance(one, dict) and "unit" in one and "name" in one:
+            d["units"][kind], d["names"][kind] = one["unit"], one["name"]
     if isinstance(d.get("map", {}).get("rooms"), list) and not rooms.faults(d):      # 잘못 그린 방은 검사가 알려 준다
         d["props"] += rooms.furnish(d)
         d["map"].pop("furniture", None)                        # 한 번 놓았으면 끝이다. 읽은 설계를 다시 저장해 읽어도 늘지 않는다
@@ -215,8 +221,8 @@ class Builder:
     # -- 설정 --------------------------------------------------------
     def settings(self):
         c, d = self.c, self.d
-        dark = engine.option(d, "eud_night")
-        c.set_map_name(plain(d["title"]), " ".join(plain(x) for x in [d["description"], *([dark["text"]["description"]] if dark else [])]))
+        more = [engine.option(d, k)["text"]["description"] for k in ("eud_night", "eud_gear") if engine.option(d, k)]
+        c.set_map_name(plain(d["title"]), " ".join(plain(x) for x in [d["description"], *more]))
         for n in range(1, 9):
             slot = "열림" if n <= d["players"] else "컴퓨터" if n >= 7 else "사용 안 함"
             c.edit("player", "set", c.path, str(n), "--race", "저그" if n == 8 else "테란",
@@ -292,7 +298,8 @@ class Builder:
         d, u = self.d, self.u
         for i, at in enumerate(d["starts"], 1):
             self.raw("Start Location", at, i)
-            self.put(u["upgrader"], d["shop"]["desks"][i - 1], 7)
+            if (engine.option(d, "eud_gear") or {}).get("bay", True):
+                self.put(u["upgrader"], d["shop"]["desks"][i - 1], 7)
         self.raw("Start Location", d["shop"]["lobby"], 7)
         self.raw("Start Location", d["gates"][0], 8)
         self.put(BEACON, d["shop"]["revive"], 7)
@@ -317,7 +324,7 @@ class Builder:
                 share = round(100 * self.m["doors"]["hp"] / d["stats"]["barricade"]["hp"])
                 self.c.edit("unit", "set", self.c.path, str(len(self.c.units()) - 1), "--hp", str(share))
         for role, at in plan:
-            grid = 0 if role in ITEMS else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
+            grid = 0 if role in (*ITEMS, *engine.GEAR) else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
             self.raw(u[role], at, 8 if role in d["foes"] else 12, grid, grid)
         self.option_objects()
         for x in d["extra_units"]:
@@ -340,7 +347,10 @@ class Builder:
             self.put(core["unit"], core["at"], 8)
 
     def signs(self):
-        """무엇을 파는 비콘인지 알아보게 두 칸 위에 견본을 세운다."""
+        """무엇을 파는 비콘인지 알아보게 두 칸 위에 견본을 세우고, 바로 아래에 값만큼 든 미네랄을 놓는다."""
+        for at, cost in quality.price_spots(self.d):
+            self.put(PRICE, at, 12)
+            self.c.set_resource(len(self.c.units()) - 1, cost)
         for item in self.d["shop"]["items"]:
             first = len(self.c.units())
             self.raw(engine.sign(self.d, item), (item["at"][0], item["at"][1] - 2), 7, 16, 12)            # 비콘에 안 닿게 조금 올린다
@@ -390,6 +400,9 @@ class Builder:
         if core:
             self.box("core area", *[32 * v for v in engine.core_box(d)])
             self.area("core guard", core["guard"]["at"], 3, 3)
+        for k, at in enumerate([*[i["at"] for i in d["shop"]["items"]], d["shop"]["revive"]], 1):      # 값을 보여 주는 비콘 둘레. 옆 비콘의 것과 안 겹친다
+            cx, cy = at[0] * 32 + 16, at[1] * 32
+            self.box(f"look {k}", cx - 60, cy - 56, cx + 60, cy + 56)
         if d.get("_stash"):
             xs, ys = zip(*(at for _role, at in d["_stash"]))
             self.box("stash", 32 * min(xs), 32 * min(ys), 32 * max(xs) + 32, 32 * max(ys) + 32)
@@ -405,7 +418,7 @@ class Builder:
         self.c.apply_triggers(text)
         # 글이 차례대로 나오도록 한 덩이에 넣는다. 읽을 시간은 한 줄에 7초다.
         acts = [f'Mission Objectives("{maker.goals()}")', f'Show Portrait("{self.u["hero"]}", 0)']
-        more = [maker.m[k] for k in ("build_briefing", "core_briefing", "eud_night_briefing") if k in maker.m]
+        more = [maker.m[k] for k in ("build_briefing", "core_briefing", "eud_night_briefing", "eud_gear_briefing") if k in maker.m]
         for line in self.d["briefing"] + more:
             acts += [f'Text Message("{rich(line)}", 7000)', "Wait(7000)"]
         self.c.apply_briefing('Briefing("All players"){\n' + "".join(f"\t{x};\n" for x in acts) + "}")
@@ -503,6 +516,8 @@ def main(argv=None):
         if maker.dark:
             print(f"이 맵은 EUD 를 씁니다(eud_night). 밤마다 units.dat 의 시야 {len(maker.dark)}자리를 {d['options']['eud_night']['sight']}타일로 줄이고 낮에 되돌립니다. "
                   "게임 판본을 타니 대상 게임에서 해 보세요.")
+        if maker.gear:
+            print(f"이 맵은 EUD 를 씁니다(eud_gear). 장비를 주우면 업그레이드 단계 {d['players'] * len(maker.gear)}자리에 1을 더합니다. 게임 판본을 타니 대상 게임에서 해 보세요.")
         print(f"{out}: {info['width']}x{info['height']}, 사람 {d['players']}명, 트리거 {info['triggers']}개, 유닛 {info['units']}개")
     finally:
         if os.path.exists(part):
