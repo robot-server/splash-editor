@@ -5,5 +5,5 @@ Conditions:
 
 Actions:
 	Set Resources("Current Player", Add, 10, ore);
-	Display Text Message(Always Display, "보너스! 미네랄 10을 받았습니다.");
+	Display Text Message(Always Display, "\x07보너스!\x02 미네랄 \x0410\x02을 받았습니다.");
 }

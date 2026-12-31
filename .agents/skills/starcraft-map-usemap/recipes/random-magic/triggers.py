@@ -7,9 +7,11 @@ from design import BEACON, CLASSES, COOLDOWN, RecipeError
 
 SHOW, FOE, ME = "Player 7", "Player 8", "Current Player"      # 보여 주는 유닛의 주인, 적, 지금 도는 사람
 CYCLE = 2 / 23.81            # 하이퍼 트리거가 도는 간격(초). 두 프레임에 한 번
+HELPLESS = (10, 30)          # 때릴 유닛도 쓰는 마법도 없이 지나면 메딕을, 마법사까지 치우는 때(초)
 NONE, DRAW, FIGHT, WIPE = 0, 1, 2, 3         # 판의 단계
-# 적(P8)만 쓰는 변수. 죽음 수는 플레이어마다 따로라 사람이 쓰는 변수와 같은 유닛 칸을 나눠 써도 된다
-FOE_ONLY = ("beat", "heads", "waiting", "gap", "round", "left", "phase", "setup", "boss_in", "way", "gate", "nudge", "over", "slow")
+# 적(P8)만 쓰는 변수. 죽음 수는 플레이어마다 따로라 사람이 쓰는 변수와 같은 유닛 칸을 나눠 써도 된다.
+# 빈자리와 나간 사람 칸에는 Set Deaths 가 안 먹혀 옛 값이 남는다. 누가 있는지(here1~6)와 판 전체의 값은 꼭 여기에 둔다
+FOE_ONLY = ("beat", "heads", "waiting", "gap", "round", "left", "phase", "setup", "boss_in", "way", "gate", "nudge", "over", "slow", "armed", "living", *(f"here{n}" for n in range(1, 7)))
 MINE = "Vulture Spider Mine"
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 특수 유닛만 고른다
 SPARE = [203, 205, 206, 207, 208, 209, 210, 211, 212, 213, 190, 200, 201, 126, 127, 128, 129, 216, 217, 218, 219, 220, 221, 222, 223,
@@ -34,7 +36,7 @@ class Triggers:
             pool = self.pools[purpose in FOE_ONLY]
             if not pool:
                 raise RecipeError(f"변수로 쓸 죽음 수 칸 {len(SPARE)}개가 모자랍니다. 마법 수를 줄이세요.")
-            self.slots[purpose] = pool.pop(0)
+            self.slots[purpose] = pool.pop(-1 if purpose == "armed" else 0)      # 끝에서 꺼내 다른 변수의 칸이 밀리지 않게 한다
         return self.slots[purpose]
 
     def ticks(self, seconds):
@@ -48,6 +50,10 @@ class Triggers:
 
     def set_(self, who, purpose, value, how="Set To"):
         return f'Set Deaths("{who}", "{self.slot(purpose)}", {how}, {value})'
+
+    def here(self, player, how="At least", n=1):
+        """그 자리에 지금 사람이 있는지. 있는 동안 스스로 채우고 P8 이 줄이므로 나가면 2초 안에 0 이 된다."""
+        return self.is_(FOE, "here" + player[-1], how, n)
 
     def alive(self, who, unit, how="At least", n=1):
         return f'Command("{who}", "{unit}", {how}, {n})'
@@ -90,12 +96,14 @@ class Triggers:
         self._draw()
         self._buttons()
         self._hand()
+        self._casting()
         for seat in self.d.seats:
             for number, spell in enumerate(self.d.spells, 1):
                 self._spell(f"Player {seat}", f"{spell['id']}{seat}", number, spell)
         self._news()
         self._others()
         self._rounds()
+        self._helpless()
         if self.d.slow:
             self._slow()
         text = scmap.TRIGGER_SEP.join(self.out + scmap.hyper_triggers(SHOW))
@@ -112,8 +120,8 @@ class Triggers:
 
     def _start(self):
         everyone = self.players
-        self.add(self.humans, [], [self.set_(ME, "here", self.ticks(2))])
         for me in everyone:
+            self.add(me, [], [self.set_(FOE, "here" + me[-1], self.ticks(2))])
             others = [q for q in everyone if q != me]
             self.add(me, [], [f'Set Alliance Status("{q}", Allied Victory)' for q in others]
                      + [f'Set Alliance Status("{SHOW}", Ally)', f'Set Alliance Status("{FOE}", Enemy)']
@@ -288,11 +296,11 @@ class Triggers:
         self.add(foe, [], [self.set_(foe, "heads", 0), self.set_(foe, "waiting", 0)])
         begun = "Elapsed Time(At least, 3)"
         for p in everyone:                           # 지금 있는 사람 수와 아직 고르는 사람 수. 나간 사람 것은 치운다
-            here = self.is_(p, "here", "At least", 1)
+            here = self.here(p)
             self.add(foe, [here], [self.set_(foe, "heads", 1, "Add")])
             self.add(foe, [here, self.eq(p, "drawing", 1)], [self.set_(foe, "waiting", 1, "Add")])
-            self.add(foe, [here], [self.set_(p, "here", 1, "Subtract")])
-            self.add(foe, [begun, self.eq(p, "here", 0)], [f'Remove Unit("{p}", "Any unit")', self.set_(p, "drawing", 0)])
+            self.add(foe, [here], [self.set_(foe, "here" + p[-1], 1, "Subtract")])
+            self.add(foe, [begun, self.here(p, "Exactly", 0)], [f'Remove Unit("{p}", "Any unit")'])
         # 다음 라운드. 모두 치우고 마법사만 모이는 곳에 세운다
         for i, row in enumerate(d.rounds, 1):
             self.add(foe, [begun, self.eq(foe, "round", i - 1), self.eq(foe, "phase", WIPE if i > 1 else NONE), self.eq(foe, "gap", 0)],
@@ -310,11 +318,11 @@ class Triggers:
         for p in everyone:
             self.add(foe, [setup], [f'Remove Unit("{p}", "Men")'] + [m % p for m in mines]
                      + [self.set_(p, k, 0) for k in ("pen", "picks", "late", "cast", "fresh")] + [self.set_(p, "news", 1)])
-            self.add(foe, [setup, self.is_(p, "here", "At least", 1)],
+            self.add(foe, [setup, self.here(p)],
                      [f'Create Unit("{p}", "{self.mage}", 1, "hall")', self.set_(p, "drawing", 1),
                       f'Set Resources("{p}", Add, {r["round_minerals"]}, ore)'])
             if r.get("free_spell"):                  # 라운드마다 랜덤 마법 하나를 준다. 손이 차 있으면 받지 않는다
-                self.add(foe, [setup, self.is_(p, "here", "At least", 1), self.eq(p, "next", 0)], [self.set_(p, "buy", 1)])
+                self.add(foe, [setup, self.here(p), self.eq(p, "next", 0)], [self.set_(p, "buy", 1)])
             if r.get("solo_squads", 1) > 1:          # 혼자면 부대를 더 받는다
                 self.add(foe, [setup, self.eq(foe, "heads", 1)], [self.set_(p, "picks", r["solo_squads"] - 1)])
         self.add(foe, [setup], [self.set_(foe, "setup", 0)])
@@ -342,7 +350,7 @@ class Triggers:
             solo = [(unit, max(1, round(n * r.get("solo_foes", 1)))) for unit, n in troop]      # 혼자면 부대를 더 받는 만큼 적도 늘린다
             for p in everyone if troop else []:
                 for heads, some in [([], troop)] if solo == troop else [([self.eq(foe, "heads", 1)], solo), ([self.is_(foe, "heads", "At least", 2)], troop)]:
-                    self.add(foe, now + heads + [self.eq(foe, "round", i), self.is_(p, "here", "At least", 1)],
+                    self.add(foe, now + heads + [self.eq(foe, "round", i), self.here(p)],
                              [f'Create Unit("{foe}", "{unit}", {n}, "spawn")' for unit, n in some])
             for heads in d.seats if row.get("boss") else []:
                 self.add(foe, now + [self.eq(foe, "round", i), self.eq(foe, "boss_in", 1), self.eq(foe, "heads", heads)],
@@ -354,11 +362,36 @@ class Triggers:
         self.add(foe, [self.is_(foe, "nudge", "At least", self.ticks(8))],
                  [self.set_(foe, "nudge", 0), f'Order("{foe}", "Men", "field", "camp", attack)'])
         clear = [self.eq(foe, "phase", FIGHT), self.eq(foe, "left", 0), self.alive(foe, "Men", "At most", 0), self.eq(foe, "over", 0)]
-        dead = [self.alive(p, "Men", "At most", 0) for p in everyone]
-        self.add(foe, [self.eq(foe, "phase", FIGHT), self.eq(foe, "over", 0), self.is_(foe, "heads", "At least", 1)] + dead,
+        self.add(foe, [], [self.set_(foe, "living", 0)])           # 나간 사람의 유닛이 남아 있어도 남은 사람의 패배를 막지 않게 있는 사람만 센다
+        for p in everyone:
+            self.add(foe, [self.here(p), self.alive(p, "Men")], [self.set_(foe, "living", 1)])
+        self.add(foe, [self.eq(foe, "phase", FIGHT), self.eq(foe, "over", 0), self.is_(foe, "heads", "At least", 1), self.eq(foe, "living", 0)],
                  [self.set_(foe, "over", 2)], keep=False)
         self.add(foe, clear + [self.eq(foe, "round", count)], [self.set_(foe, "over", 1)], keep=False)
         self.add(foe, clear, [self.set_(foe, "phase", WIPE), self.set_(foe, "gap", self.ticks(r["rest"]))] + news(3))
+
+    # --- 때릴 수 있는 유닛이 아무에게도 없으면 라운드가 끝나지 않는다 ---
+
+    def _casting(self):
+        """마법으로 싸우는 동안은 가망이 있다. 누가 마법을 쓰면 _helpless 의 시계를 처음부터 다시 센다."""
+        self.add(self.humans, [self.eq(ME, "cast", 1), self.is_(ME, "now", "At least", 1)], [self.set_(FOE, "armed", self.ticks(HELPLESS[1]))])
+
+    def _helpless(self):
+        """메딕끼리 치료하며 버티거나 마법사가 숨으면 이기지도 지지도 않는다. 때릴 유닛도 쓰는 마법도 없이 시간이 지나면
+        메딕을, 더 지나면 마법사도 치워 진 것으로 끝낸다. 한 사람에게라도 때릴 유닛이 있으면 아무 일도 없다."""
+        foe, early, late = FOE, self.ticks(HELPLESS[0]), self.ticks(HELPLESS[1])
+        self.add(foe, [self.is_(foe, "armed", "At least", 1)], [self.set_(foe, "armed", 1, "Subtract")])
+        for phase in (NONE, DRAW, WIPE):
+            self.add(foe, [self.eq(foe, "phase", phase)], [self.set_(foe, "armed", late)])
+        shooters = self.d.shooters()
+        for unit in shooters:
+            self.add(self.humans, [self.alive(ME, unit)], [self.set_(foe, "armed", late)])
+        fight = self.eq(foe, "phase", FIGHT)
+        self.add(self.humans, [fight, self.eq(foe, "armed", late - early)], [self.say("helpless")])
+        for unit in self.d.helpers():
+            self.add(self.humans, [fight, self.is_(foe, "armed", "At most", late - early), self.alive(ME, unit)], [f'Kill Unit("{ME}", "{unit}")'])
+        if self.mage not in shooters:
+            self.add(self.humans, [fight, self.eq(foe, "armed", 0), self.alive(ME, self.mage)], [f'Kill Unit("{ME}", "{self.mage}")'])
 
     # --- 선택 항목 eud_slow: 적의 공격 간격을 늘린다 ---
 
@@ -374,7 +407,7 @@ class Triggers:
         foe, clock, everyone = FOE, "t_" + self.d.slow["id"], self.players
         self.add(foe, [], [self.set_(foe, "slow", 0)])
         for p in everyone:                           # 나간 사람은 시계가 멈추므로 here 도 본다
-            self.add(foe, [self.is_(p, clock, "At least", 2), self.is_(p, "here", "At least", 1)], [self.set_(foe, "slow", 1)])
+            self.add(foe, [self.is_(p, clock, "At least", 2), self.here(p)], [self.set_(foe, "slow", 1)])
         self.add(foe, [self.is_(foe, "over", "At least", 1)], [self.set_(foe, "slow", 0)])
         guns = sorted(self.d.slow_guns().items())
         for on in (0, 1):

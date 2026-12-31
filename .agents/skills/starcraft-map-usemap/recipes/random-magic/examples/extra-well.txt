@@ -7,7 +7,7 @@ Conditions:
 Actions:
 	Set Deaths("Current Player", "@my_used@", Set To, 1);
 	Modify Unit Hit Points("Current Player", "Men", 100, 0, "field");
-	Display Text Message(Always Display, "우물에서 모두 쉬었습니다.");
+	Display Text Message(Always Display, "우물에서 \x07모두 쉬었습니다.\x02");
 	Preserve Trigger();
 }
 

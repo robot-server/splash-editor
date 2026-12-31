@@ -12,6 +12,8 @@ SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*초")    # 글에 적힌 초
 COOLDOWN = 209685            # weapons.dat 공격 간격 표의 EPD. 무기마다 한 바이트라 네 무기가 한 칸에 들어 있다
 SLOW_KEYS = {"id", "name", "tip", "weight", "last", "times", "sign", "instead", "on", "off", "notice"}
+COLORS = ("02", "03", "04", "06", "07")        # 게임 안 글에 쓰는 색: 기본, 노랑, 흰색, 빨강, 초록
+LOBBY = ("title", "description", "forces", "briefing", "kills")     # 색이 다르게 나오거나 안 나오는 화면의 글
 BEACON, PEN_BEACON = "Zerg Beacon", "Terran Beacon"
 TOWER_AT = [("tower", 0, 2), ("Protoss Pylon", 5, 2), (1, 7, 2), (2, 1, 5)]     # 마법 건물 한 채(가로 10, 세로 7칸)의 배치
 STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
@@ -133,6 +135,16 @@ class Design:
     def ground_gun(self, unit):
         """땅을 때리는 무기 번호. 포탑이 따로 있으면 포탑 것이다. 없으면 None."""
         return next((self.stats[str(i)]["ground_weapon"] for i in self.parts(unit) if self.stats[str(i)]["ground_weapon"] != 130), None)
+
+    def helpers(self):
+        """우리 편으로 나오지만 땅에 있는 적을 못 때리는 유닛(메딕). 마법사는 따로 다룬다."""
+        return [u for u in self.fighters() if self.ground_gun(u) is None]
+
+    def shooters(self):
+        """우리 편이 가질 수 있는 유닛 가운데 때릴 수 있는 것. 소환한 것과 데려온 적도 친다."""
+        units = [*self.fighters(), self.mage["unit"], *(u for u, _x, _y, owner in self.extra["units"] if owner in self.seats and u in self.ids)]
+        units += [u.replace("Tank Mode", "Siege Mode") for u in units if "Tank Mode" in u]
+        return [u for u in dict.fromkeys(units) if self.ground_gun(u) is not None]
 
     def slow_guns(self):
         """느리게 할 무기 번호 → (원래 공격 간격, 느려진 간격). 단위는 프레임이다."""
@@ -295,7 +307,7 @@ class Design:
                 self._bad(f"{where} 에 {unit} 을 쓸 수 없습니다. {blocked['Terran Wraith'][1]}.")
             if unit not in KNOW["speeds"]:
                 self._bad(f"{where}: {unit} 의 속도를 data/units.json 의 speeds 에 적어야 모의를 돌릴 수 있습니다.")
-            if kind == "foe" and not self.guns(unit):
+            if kind == "foe" and self.ground_gun(unit) is None:
                 self._bad(f"{where}: {unit} 은 공격을 못 해서 라운드가 끝나지 않습니다.")
         # 트리거가 종류로 가리키는 유닛은 다른 곳에 쓰지 않는다
         for unit, why in [(self.mage["unit"], "마법사")] + [(s["summon"]["unit"], "소환 " + s["id"]) for s in self.spells if "summon" in s] \
@@ -381,6 +393,17 @@ class Design:
             + [s.get(k, "") for s in self.spells for k in ("name", "tip")] + [s["summon"].get("name", "") for s in self.spells if "summon" in s]
         if not all(n.strip() for n in names) or len(self.texts.get("forces", [])) != 3 or not self.texts.get("briefing"):
             self._bad("이름이나 설명이 빈 항목이 있습니다. 적, 부대, 우리, 마법, 버튼, 마법 건물의 이름과 briefing, forces(3개)를 모두 적어 주세요.")
+        shown = {f"texts.{k}": t for k, t in self.texts.items() if k not in LOBBY and isinstance(t, str)}
+        shown |= {f"spells.{s['id']}.tip": s.get("tip", "") for s in self.spells}
+        shown |= {f"options.eud_slow.{k}": self.slow[k] for k in ("on", "off")} if self.slow else {}
+        for where, text in shown.items():
+            odd = [c for c in re.findall(r"\\x([0-9a-fA-F]{2})", text) if c not in COLORS]
+            if odd:
+                self._bad(f"{where} 에 정한 색이 아닌 \\x{odd[0]} 이 있습니다. 노랑 03, 흰색 04, 빨강 06, 초록 07, 기본 02 만 쓰세요.")
+        lack = [n for n, c in (("제목이나 항목은 노랑(\\x03)", "03"), ("이기는 조건은 초록(\\x07)", "07"), ("지는 조건은 빨강(\\x06)", "06"),
+                               ("숫자와 이름은 흰색(\\x04)", "04")) if "\\x" + c not in self.texts.get("objectives", "")]
+        if lack:
+            self._bad(f"texts.objectives 에 색이 모자랍니다: {', '.join(lack)} 으로 띄우고 \\x02 로 돌아오세요.")
         for key, text in self.texts.items():          # 시계 숫자를 손으로 적으면 draw_time 을 고칠 때 어긋난다
             typed = SECONDS.findall(plain(json.dumps(text, ensure_ascii=False)))
             if typed:

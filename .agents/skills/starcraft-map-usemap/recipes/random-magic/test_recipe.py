@@ -89,6 +89,12 @@ class Refuse(Fixture):
             if not key.startswith("_"):
                 self.refused(lambda d, k=key: d["texts"].update({k: " "}), key)
 
+    def test_colors(self):
+        """임무 목표에 색이 없거나, 정하지 않은 색을 쓰거나, 강조한 글이 모자란 설계는 거절한다."""
+        self.refused(lambda d: d["texts"].update(objectives=re.sub(r"\\x..", "", d["texts"]["objectives"])), "texts.objectives 에 색이")
+        self.refused(lambda d: d["texts"].update(objectives=d["texts"]["objectives"].replace("\\x06", "\\x04")), "지는 조건은 빨강")
+        self.refused(lambda d: d["texts"].update(clear="\\x11막았습니다!"), "x11")
+
     def test_both_particles(self):
         self.refused(lambda d: d["texts"].update(clear="{mage}을(를) 지켰습니다."), "조사")
 
@@ -208,6 +214,65 @@ class Play(Fixture):
         self.assertIn(1, g.result)
         self.assertFalse(g.units[2] or g.units[3])
 
+    def play_out(self, limit=2400, **more):
+        """그 자리들만 앉아서 끝까지 논 판. 뽑는 때가 시계보다 길어지면 안 된다."""
+        g = self.game(style="spam", **more)
+        while g.time < limit and g.seats and len(g.result) < len(g.seats):
+            g.step()
+            drawing = g.time - g.log[-1][0] if g.log and g.value(8, "phase") == 1 else 0
+            self.assertLess(drawing, g.d.rules["draw_time"] * scmap.GAME_TIME_UNIT + 8, (more, g.time))
+        self.assertTrue(g.seats <= set(g.result), more)
+        return g
+
+    def test_any_seat(self):
+        """사람이 P1 부터 차례로 앉지 않아도, 가운데가 비어도 같은 규칙으로 끝까지 간다."""
+        for name, rows in (("dusk-camp", ({3}, {4}, {2, 4}, {1, 3, 4})), ("oasis-crossroad", ({2}, {1, 3}))):
+            for seats in rows:
+                g = self.play_out(name=name, seats=seats)
+                self.assertEqual(set(g.result), seats)
+                self.assertFalse([u for p in range(1, 7) if p not in seats for u in g.units[p]])
+
+    def test_empty_seats_do_not_count(self):
+        """빈자리 몫의 적은 나오지 않고, 혼자면 어느 자리에 앉아도 혼자로 친다."""
+        first = []
+        for seats in ({1}, {4}, {2, 3}):
+            g = self.fight(self.game(seats=seats, style="none"))
+            self.assertEqual(g.value(8, "heads"), len(seats))
+            first.append(len(g.units[8]) / len(seats))
+        self.assertEqual(first[0], first[1])
+        self.assertLess(first[2], first[0])
+
+    def test_leaving_any_time(self):
+        """뽑는 중, 싸우는 중, 라운드 사이 언제 누가 나가도(첫 자리여도) 남은 사람끼리 이어지고 나간 사람 몫의 적은 그친다."""
+        for ghosts in (False, True):              # 나간 사람의 유닛이 지워지든 남든
+            for phase in (1, 2, 3):
+                g = self.game(3, style="none", ghosts=ghosts)
+                g.walk_rooms, walk = (lambda me, mage: me == 1 or walk(me, mage)), g.walk_rooms      # 1번은 우리를 고르지 않고 있다가 나간다
+                while g.value(8, "phase") != phase:
+                    g.step()
+                for _ in range(8):
+                    g.step()
+                g.leave, was, left = {1: g.time}, g.value(8, "round"), g.time
+                for _ in range(16):
+                    g.step()
+                self.assertEqual(g.value(8, "heads"), 2, (ghosts, phase))
+                while g.value(8, "round") < was + 2 and not g.result and g.time < left + 300:
+                    g.step()
+                self.assertTrue(g.value(8, "round") == was + 2 or g.result, (ghosts, phase))
+                self.assertTrue(set(g.run(limit=2400).result) >= {2, 3}, (ghosts, phase))
+
+    def test_share_of_the_gone(self):
+        """나간 사람 몫의 적은 다음 라운드부터 나오지 않는다."""
+        def born(**more):
+            g = self.game(3, style="none", **more)
+            while g.value(8, "round") < 3:
+                g.remove(list(g.units[8]))
+                g.step()
+            while not g.units[8]:
+                g.step()
+            return len(g.units[8])
+        self.assertEqual(born(leave={1: 5}) * 3, born() * 2)
+
     def test_nobody_chooses(self):
         """아무도 안 움직여도 시간이 되면 부대가 정해지고 싸움이 시작된다."""
         g = self.game(2)
@@ -246,6 +311,93 @@ class Play(Fixture):
             g.step()
         self.assertEqual(g.value(1, "now"), 1)
         self.assertTrue(any("마법사가 죽어서" in x for _t, _me, x in g.said))
+
+    def left_with(self, g, me, **units):
+        """me 의 부대를 모두 치우고 마법사와 적은 유닛만 남긴다."""
+        g.remove([u for u in g.units[me] if u.spec["speed"] and u.kind != g.d.mage["unit"]])
+        for kind, n in units.items():
+            for _ in range(n):
+                g.spawn({"medic": "Terran Medic", "marine": "Terran Marine"}[kind], me, *g.ground.camp)
+
+    def last_foe(self, g):
+        """마지막 물결까지 나오고 적이 하나만 남은 때."""
+        g.remove(list(g.units[8]))
+        g.deaths[8, g.trig.slot("left")] = 0
+        g.spawn(next(r["unit"] for r in g.d.foes.values() if r["class"] == "mid"), 8, *g.ground.posts[0])
+        return g
+
+    def tough(self, g):
+        for u in [u for p in (*g.seats, 8) for u in g.units[p]]:
+            u.hp = u.max_hp = 1e6
+
+    def steps(self, g, seconds):
+        until = g.time + seconds
+        while g.time < until and not g.result:
+            g.step()
+
+    def test_only_medics_left(self):
+        """메딕만 여럿 남으면 서로 치료하며 끝없이 버틴다. 잠시 뒤 메딕을 치워 판이 끝난다."""
+        for name in EXAMPLES:
+            g = self.last_foe(self.fight(self.game(1, name, style="none")))
+            self.left_with(g, 1, medic=6)
+            self.steps(g, 8)
+            self.assertEqual(g.count(1, "Terran Medic"), 6)
+            self.steps(g, 120)
+            self.assertEqual(g.result, {1: "Defeat"}, name)
+            self.assertEqual(sum(x == g.d.fill(g.d.texts["helpless"]).replace("\n", "\\r\\n") for _t, _m, x in g.said), 1)
+
+    def test_only_a_hiding_mage_left(self):
+        """마법사는 공격을 못 한다. 혼자 구석에 숨어 있어도 판이 끝난다."""
+        for name in EXAMPLES:
+            g = self.last_foe(self.fight(self.game(2, name, style="none")))
+            for me in (1, 2):
+                self.left_with(g, me)
+            for u in [u for me in (1, 2) for u in g.units[me] if u.kind == g.d.mage["unit"]]:
+                u.x, u.y = g.d.places["gates"][-1][:2]
+                self.assertNotIn(g.d.mage["unit"], g.d.shooters())
+            g.think = lambda _me: None
+            g.units[8][0].x, g.units[8][0].y = g.ground.camp
+            self.steps(g, 25)
+            self.assertFalse(g.result)
+            self.steps(g, 120)
+            self.assertEqual(g.result, {1: "Defeat", 2: "Defeat"}, name)
+
+    def test_one_shooter_is_enough(self):
+        """한 사람에게만 때릴 유닛이 있어도 팀은 지지 않고 다른 사람의 메딕과 마법사도 그대로다."""
+        g = self.fight(self.game(2, style="none"))
+        self.left_with(g, 1, medic=2)
+        self.left_with(g, 2, marine=1)
+        self.tough(g)
+        self.steps(g, 60)
+        self.assertEqual((g.count(1, "Terran Medic"), g.count(1, g.d.mage["unit"]), g.result), (2, 1, {}))
+
+    def test_magic_is_hope(self):
+        """때릴 유닛이 없어도 마법을 쓰는 동안은 지지 않는다. 마법으로 마지막 적을 없애면 막은 것이다."""
+        g = self.last_foe(self.fight(self.game(1, style="none")))
+        self.left_with(g, 1, medic=1)
+        self.tough(g)
+        for _ in range(8):                       # 8초마다 한 번씩 64초 동안
+            self.cast(g, 1, "mend")
+            self.steps(g, 8)
+        self.assertEqual((g.count(1, "Terran Medic"), g.result), (1, {}))
+        self.steps(g, 15)                        # 멈추면 메딕부터 사라지고 마법사는 아직 남는다
+        self.assertEqual((g.count(1, "Terran Medic"), g.count(1, g.d.mage["unit"]), g.result), (0, 1, {}))
+        self.cast(g, 1, "golem")                 # 소환한 유닛도 때릴 수 있다
+        self.steps(g, 12)
+        self.assertEqual((g.count(1, g.d.mage["unit"]), g.result), (1, {}))
+        was = g.value(8, "round")
+        g.remove(list(g.units[8]))
+        self.steps(g, 10)
+        self.assertEqual((g.value(8, "round"), g.result), (was + 1, {}))
+
+    def test_nothing_vanishes_while_drawing(self):
+        g = self.game(1, style="none")
+        g.walk_rooms = lambda *_a: None
+        while g.value(8, "phase") != 1:
+            g.step()
+        g.spawn("Terran Medic", 1, *g.ground.camp)
+        self.steps(g, 35)
+        self.assertEqual((g.value(8, "phase"), g.count(1, "Terran Medic"), g.count(1, g.d.mage["unit"])), (1, 1, 1))
 
     def test_full_hand_pays_back(self):
         g = self.fight(self.game(style="none"))
@@ -340,6 +492,7 @@ class Files(Fixture):
             recipe.read_back(d, chk)
             said = scmap.Cli(out).trigger_text()
             recipe.read_clock(d, said)
+            self.assertTrue(any(f"\x04{d.rules['draw_time']}초\x02" in t for t in strings(out)[0]))      # 색 코드 바로 뒤의 숫자가 코드에 먹히지 않는다
             clock = d.rules["draw_time"]
             for old, new in ((f"Timer(Set To, {clock})", "Timer(Set To, 41)"), (f"{clock}초", "41초")):
                 self.assertIn(old, said)
@@ -562,7 +715,7 @@ class Slow(Fixture):
         self.assertRegex(checked, r"표에 없어 모르는 자리\s*: 0")
         self.assertTrue(any(t.endswith(SLOW["eud_slow"]["notice"]) and len(t) > 30 for t in texts))
         for t in ("on", "off"):
-            self.assertTrue(any(d.slow_says(t)[4:] in x for x in texts))
+            self.assertTrue(any(re.sub(r"\\x..", "", d.slow_says(t)) == re.sub(r"[\x00-\x1f]", "", x) for x in texts))
         recipe.read_slow(d, triggers)
         for wrong in (triggers.replace("Set Memory Masked(", "Always(", 1), re.sub(r"(Memory Masked\(\d+, Set To, )\d+", r"\g<1>1", triggers, count=1)):
             with self.assertRaises(RecipeError):

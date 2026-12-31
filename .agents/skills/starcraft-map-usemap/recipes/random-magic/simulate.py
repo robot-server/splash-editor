@@ -87,12 +87,13 @@ def parse(text):
 
 
 class Game:
-    def __init__(self, design, ground, heads=1, style="smart", seed=0, leave=None):
+    def __init__(self, design, ground, heads=1, style="smart", seed=0, leave=None, seats=None, ghosts=False):
         self.d, self.ground, self.style, self.leave = design, ground, style, leave or {}
+        self.seats = set(seats or list(design.seats)[:heads])      # 앉은 자리. 차례로 차지 않아도 된다
+        self.gone, self.ghosts, heads = set(), ghosts, len(self.seats)       # ghosts 면 나간 사람의 유닛을 지울 수 없다고 본다
         self.rng = random.Random(seed * 1000 + heads * 10)
         self.trig = Triggers(design, cycle=DT)
         rows = parse(self.trig.text())
-        self.seats = set(list(design.seats)[:heads])
         self.box = {k: [v / 32 for v in b] for k, b in design.locations().items()}
         self.box["Anywhere"] = [0, 0, design.width, design.height]
         self.deaths, self.switch, self.ore, self.score = {}, {}, dict.fromkeys(range(1, 9), 0), dict.fromkeys(range(1, 9), 0)
@@ -207,7 +208,17 @@ class Game:
         if self.spell_of(place) and n:
             self.effect[place[:-1]] = self.effect.get(place[:-1], 0) + n
 
+    def present(self, player):
+        """맵에 있는 컴퓨터이거나 지금 앉아 있는 사람. 빈자리와 나간 사람 자리에 하는 일은 게임이 무시한다."""
+        return player > 6 or player in self.seats
+
     def act(self, me, name, a):
+        if name in ("Set Deaths", "Set Resources", "Create Unit") and not self.present(self.who(a[0], me)):
+            return
+        if name == "Give Units to Player" and not self.present(self.who(a[1], me)):
+            return
+        if self.ghosts and name in ("Kill Unit", "Remove Unit", "Kill Unit At Location", "Remove Unit At Location") and not self.present(self.who(a[0], me)):
+            return
         if name == "Set Deaths":
             self.change(self.deaths, (self.who(a[0], me), a[1]), a[2], a[3])
         elif name == "Set Switch":
@@ -360,7 +371,7 @@ class Game:
     def battle(self):
         mage = self.d.mage["unit"]
         fx0, fy0, fx1, fy1 = self.box["field"]
-        ours = [u for p in self.seats for u in self.units[p] if u.spec["speed"] and fx0 <= u.x <= fx1 and fy0 <= u.y <= fy1]
+        ours = [u for p in self.seats | self.gone for u in self.units[p] if u.spec["speed"] and fx0 <= u.x <= fx1 and fy0 <= u.y <= fy1]
         foes = list(self.units[8])
         if not foes:
             return
@@ -572,6 +583,7 @@ class Game:
         for seat, when in self.leave.items():
             if seat in self.seats and self.time >= when:
                 self.seats.discard(seat)
+                self.gone.add(seat)
         before = self.value(8, "round")
         self.run_triggers()
         for me in sorted(self.seats):
