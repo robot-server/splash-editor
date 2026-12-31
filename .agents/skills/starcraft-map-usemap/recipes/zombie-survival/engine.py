@@ -21,7 +21,7 @@ BEACON = "Terran Beacon"
 GHOST = "Protoss Arbiter"   # 맵에 없는 유닛. 로케이션을 다른 로케이션 가운데로 옮길 때 쓴다.
 ME = "Current Player"
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
-COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "회색": 5, "빨강": 6, "초록": 7}     # 게임 안에서 보이는 색
+COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "빨강": 6, "초록": 7}     # 게임 안에서 보이는 색 (recipes/README.md 의 색 표)
 ITEMS = ("cash", "ammo", "food", "heal", "cure")
 DAY, NIGHT = 1, 2
 WON, LOST = 1, 2
@@ -221,8 +221,11 @@ class Script:
     # 벙커에 탄 유닛을 Command 는 세지만 Bring 과 Move Location 은 놓칠 수 있다. 놓치면 따라다니는 로케이션이
     # 맵 한가운데로 튄다. 그래서 건설을 켠 맵에서는 어디 있는지를 where 에 적어 두고 그것을 본다.
     def street(self, who=ME):
-        """거리에 있는가."""
+        """거리에 있는가. 나간 사람의 where 는 마지막 값으로 굳으니 P8 이 볼 때는 살아 있는지(on_foot)도 함께 본다."""
         return self.is_(who, "where", "Exactly", 1) if self.make else self.at("outside", who=who)
+
+    def on_foot(self, who):
+        return [self.hero("At least", 1, who)] if self.make else []
 
     def in_den(self, k, who=ME):
         return self.is_(who, "where", "Exactly", 2 + k) if self.make else self.at(f"den {k}", who=who)
@@ -649,12 +652,12 @@ class Script:
         self.add(FOE, [], [self.put(FOE, "chase", "Add", 1)])
         self.add(FOE, [hunt], [self.put(FOE, "turn", "Add", 1)])
         for i, h in enumerate(self.humans, 1):
-            self.add(FOE, [hunt, self.is_(FOE, "turn", "Exactly", 4 * i), self.street(h)],
+            self.add(FOE, [hunt, self.is_(FOE, "turn", "Exactly", 4 * i), *self.on_foot(h), self.street(h)],
                      [f'Order("{FOE}", "Men", "outside", "body {i}", attack)'])
         for i, h in enumerate(self.humans, 1):
-            self.add(FOE, [hunt, self.street(h)], [f'Order("{FOE}", "Men", "near {i}", "body {i}", attack)'])
+            self.add(FOE, [hunt, *self.on_foot(h), self.street(h)], [f'Order("{FOE}", "Men", "near {i}", "body {i}", attack)'])
             for k in range(len(d["dens"])):
-                self.add(FOE, [hunt, self.in_den(k, h)], [f'Order("{FOE}", "Men", "den {k}", "body {i}", attack)'])
+                self.add(FOE, [hunt, *self.on_foot(h), self.in_den(k, h)], [f'Order("{FOE}", "Men", "den {k}", "body {i}", attack)'])
         self.add(FOE, [hunt], [self.put(FOE, "chase", "Set To", 0)])
         self.add(FOE, [self.is_(FOE, "turn", "At least", 4 * P)], [self.put(FOE, "turn", "Set To", 0)])
 
@@ -662,11 +665,15 @@ class Script:
         return [f'Create Unit("{FOE}", "{self.u[r]}", {n}, "spawn")' for r, n in pack.items()]
 
     def boxes(self):
-        """부수면 그 자리에 물건이 떨어진다."""
+        """부수면 창고에 미리 놓아 둔 물건을 그 자리로 옮긴다.
+
+        트리거로 만들 수는 없다. P9~P12 의 Create Unit 은 게임이 무시하고, 돈과 탄약으로 쓰는 조각은 컴퓨터가 만들어도 안 나온다
+        (units.dat 의 staredit_avail 이 0 이다). scmscx id 3t6yxhfg 의 자판기도 이렇게 옮긴다.
+        """
         for k, box in enumerate(self.d["boxes"]):
             if box.get("drop"):
                 self.add(FOE, ["Elapsed Time(At least, 5)", f'Bring("{NEUTRAL}", "{box["unit"]}", "box {k}", Exactly, 0)'],
-                         [f'Create Unit("{NEUTRAL}", "{self.u[r]}", {n}, "box {k}")' for r, n in box["drop"].items()],
+                         [f'Move Unit("All players", "{self.u[r]}", {n}, "stash", "box {k}")' for r, n in box["drop"].items()],
                          keep=False, note=f"box {k}")
 
     def ending(self):

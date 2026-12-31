@@ -31,6 +31,8 @@ TOWN, MINE = os.path.join(EX, "old-town.json"), os.path.join(EX, "snow-mine.json
 ON = [os.path.join(EX, "options-build.json"), os.path.join(EX, "options-core.json")]     # 선택 항목 둘 다
 NIGHT = os.path.join(EX, "options-night.json")                                           # EUD 를 쓰는 선택 항목
 P8, P12 = "Player 8", "Player 12"
+# 트리거로 못 만드는 유닛 (units.dat 의 staredit_avail 에 2 가 없다). 돈과 탄약으로 쓰는 조각이 여기 든다. 미리 놓은 것은 멀쩡하다
+UNBORN = re.compile("Mineral Cluster|Vespene Gas |Interceptor|Scarab|Raszagal|DuGalle|Mengsk|Aldaris")
 # 변수 칸을 고르는 데만 쓰는 가짜 건물 이름. 해석기에서는 이름이 다르기만 하면 된다.
 STATS = {str(i): {"name": f"Zerg Test {i}", "staredit_group": 0x11} for i in range(60)}
 # 밤에 시야가 줄 유닛 (번호, 이름, 낮 시야, 포탑). 선택 항목 eud_night 만 본다
@@ -42,6 +44,7 @@ SIGHTS = {name: {"name": name, "id": i, "sight": n, "subunit1": sub, "staredit_g
 def design(path=TOWN, more=(), **sets):
     d = recipe.load(path, more, settings=[f"{k.replace('__', '.')}={v}" for k, v in sets.items()])
     d["_count"] = Counter({"cash": 100, "ammo": 60, "food": 60, **{r: 5 for r in d["recruits"]}})
+    d["_stash"] = [(role, (2 + i, 126)) for i, role in enumerate(quality.stock(d))]
     return d
 
 
@@ -86,6 +89,7 @@ class World:
         self.box = Places(d).boxes
         self.units = [["Player 7", self.u["upgrader"], *self.mid(f"desk {i + 1}")] for i in range(d["players"])]
         self.units += [[P12, b["unit"], *self.mid(f"box {k}")] for k, b in enumerate(d["boxes"]) if b.get("drop")]
+        self.units += [[P12, self.u[role], x * 32 + 16, y * 32 + 16] for role, (x, y) in d["_stash"]]
         build, core = engine.option(d, "build"), engine.option(d, "core")
         self.solid = {engine.BEACON, self.u["upgrader"], engine.BARRACKS, engine.BUNKER, engine.TOWER, core and core["unit"]}
         spot = lambda at: (at[0] * 32, at[1] * 32)
@@ -97,7 +101,7 @@ class World:
         self.memory = {}                                            # EUD 로 적은 자리 (EPD: 4바이트 값)
         self.deaths, self.switch, self.money, self.friend = Counter(), {}, Counter(), {}
         self.timer = self.clock = 0.0
-        self.ended, self.said, self.healed = {}, [], 0
+        self.ended, self.said, self.healed, self.orders = {}, [], 0, []
 
     def calls(self, part):
         out = []
@@ -122,7 +126,17 @@ class World:
         return unit in (u[1], "Any unit") or (unit == "Men" and not building)
 
     def find(self, who, unit, loc=None):
-        return [u for u in self.units if u[0] == who and self.fits(u, unit) and self.inside(u, loc)]
+        return [u for u in self.units if who in (u[0], "All players") and self.fits(u, unit) and self.inside(u, loc)]
+
+    def there(self, who):
+        """게임이 있다고 치는 자리인가. 컴퓨터와 지금 남아 있는 사람뿐이다. P9~P12, 안 쓰는 자리, 빈 사람 자리, 나간 사람은 아니다."""
+        return who in (*self.people, "Player 7", P8)
+
+    def leave(self, who):
+        """도중에 나간다. 그 사람의 트리거는 멈추고 변수는 그대로 굳으며 유닛은 중립이 된다."""
+        self.people.remove(who)
+        for u in self.find(who, "Any unit"):
+            u[0] = P12
 
     def drop(self, gone):
         ids = {id(u) for u in gone}
@@ -155,7 +169,7 @@ class World:
             return True
         raise AssertionError(f"모르는 조건 {name}")
 
-    QUIET = {"Preserve Trigger", "Wait", "Comment", "Center View", "Minimap Ping", "Play WAV", "Order", "Set Mission Objectives",
+    QUIET = {"Preserve Trigger", "Wait", "Comment", "Center View", "Minimap Ping", "Play WAV", "Set Mission Objectives",
              "Leader Board Points", "Leaderboard Computer Players"}
 
     def act(self, me, name, a):
@@ -163,7 +177,11 @@ class World:
             return
         a = [me if x == "Current Player" else x for x in a]
         change = lambda old, how, n: {"Set To": n, "Add": old + n, "Subtract": max(0, old - n)}[how]
-        if name == "Set Deaths":
+        if name in ("Set Deaths", "Create Unit", "Set Resources", "Set Score") and not self.there(a[0]):
+            return                                          # 게임은 아무 말 없이 넘어간다
+        if name == "Order":
+            self.orders.append((self.clock, a[3]))
+        elif name == "Set Deaths":
             self.deaths[a[0], a[1]] = change(self.deaths[a[0], a[1]], a[2], int(a[3]))
         elif name == "Set Memory Masked":
             epd, n, mask = int(a[0]), int(a[2]), int(a[3])
@@ -177,7 +195,8 @@ class World:
         elif name == "Set Alliance Status":
             self.friend[me, a[0]] = a[1]
         elif name == "Create Unit":
-            self.units += [[a[0], a[1], *self.mid(a[3])] for _ in range(int(a[2]))]
+            if not UNBORN.search(a[1]):
+                self.units += [[a[0], a[1], *self.mid(a[3])] for _ in range(int(a[2]))]
         elif name in ("Remove Unit", "Kill Unit"):
             self.drop(self.find(a[0], a[1]))
         elif name in ("Remove Unit At Location", "Kill Unit At Location"):
@@ -188,7 +207,8 @@ class World:
             for u in got if a[3] == "All" else got[:int(a[3])]:
                 u[0] = a[1]
         elif name == "Move Unit":
-            for u in self.find(a[0], a[1], a[3]):
+            got = self.find(a[0], a[1], a[3])
+            for u in got if a[2] == "All" else got[:int(a[2])]:
                 u[2:] = self.mid(a[4])
         elif name == "Move Location":
             got = self.find(a[0], a[1], a[2])
@@ -576,6 +596,53 @@ class Form(unittest.TestCase):
             self.assertRegex(said, "지형이 예시 old-town")
             self.assertRegex(said, "똑같은 문장")
 
+    def test_goals_must_be_colored(self):
+        for lost in ("노랑", "초록", "빨강"):
+            d = design()
+            d["objectives"] = d["objectives"].replace("{%s}" % lost, "{기본}")
+            with self.assertRaisesRegex(SystemExit, f"objectives 에 {lost} 이 없습니다"):
+                quality.check_form(d)
+        d = design()
+        d["messages"]["poor"] = "{회색}돈이 부족합니다. {값}원이 필요합니다."
+        with self.assertRaisesRegex(SystemExit, "모르는 자리가 있습니다.*회색"):
+            quality.check_form(d)
+
+    def test_triggers_the_game_ignores_are_refused(self):
+        d, stats = design(), {u: {"staredit_avail": 0 if UNBORN.search(u) else 2} for u in ("Terran Marine", "Mineral Cluster Type 1", "Gerard DuGalle (BattleCruiser)")}
+        quality.check_triggers(d, stats, 'Create Unit("Player 8", "Terran Marine", 1, "a");Set Deaths("Current Player", "Cave", Add, 1);')
+        for line, word in (('Create Unit("Player 12", "Terran Marine", 1, "a")', "Player 12 로"), ('Create Unit("Player 8", "Mineral Cluster Type 1", 1, "a")', "못 만드는 유닛"),
+                           ('Create Unit with Properties("Player 1", "Gerard DuGalle (BattleCruiser)", 1, "a", 1)', "못 만드는 유닛"),
+                           ('Set Deaths("Player 9", "Cave", Add, 1)', "Player 9 의 Set Deaths")):
+            with self.assertRaisesRegex(SystemExit, word):
+                quality.check_triggers(d, stats, line)
+        four = design(MINE)
+        with self.assertRaisesRegex(SystemExit, "Player 5 의 Set Deaths"):              # 4인 맵의 안 쓰는 자리
+            quality.check_triggers(four, stats, 'Set Deaths("Player 5", "Cave", Add, 1)')
+
+    def test_stash_is_out_of_reach(self):
+        """창고는 아무도 못 들어가는 땅에, 거리에서 떨어져 잡힌다. 그런 땅이 없으면 거절한다."""
+        class Land:
+            w = h = 40
+
+            def __init__(self, rooms):
+                self.open = [[any(a <= x < c and b <= y < e for a, b, c, e in rooms) for x in range(40)] for y in range(40)]
+                self.mini = [[self.open[y // 4][x // 4] for x in range(160)] for y in range(160)]
+        d, at = design(), [5, 5]
+        for k in ("starts", "gates", "boxes", "props", "dens", "locations", "extra_units"):
+            d[k] = []
+        d["starts"], d["rescue"], d["map"]["street"] = [at], at, [0, 0, 40, 30]
+        d["shop"].update(lobby=at, revive=at, items=[], desks=[])
+        d["boxes"] = [{"unit": "a", "at": at, "drop": {"cash": 5, "food": 4}}]
+        got = quality.stash(d, Land([(1, 1, 12, 12), (14, 2, 18, 8), (28, 2, 34, 8), (28, 32, 32, 36)]))
+        self.assertEqual(Counter(role for role, _at in got), {"cash": 5, "food": 4})
+        self.assertEqual(len({p for _role, p in got}), 9)
+        self.assertTrue(all(28 <= x < 32 and 32 <= y < 36 for _role, (x, y) in got), "거리 바깥이 먼저다")
+        got = quality.stash(d, Land([(1, 1, 12, 12), (14, 2, 18, 8), (28, 2, 34, 8)]))
+        self.assertTrue(all(28 <= x < 34 and 2 <= y < 8 for _role, (x, y) in got), "바깥에 없으면 먼 데다")
+        for rooms in ([(1, 1, 38, 38)], [(1, 1, 12, 12), (13, 2, 16, 8)], [(1, 1, 12, 12), (12, 3, 28, 4), (28, 2, 34, 8)]):     # 다 닿는다, 너무 가깝다, 이어졌다
+            with self.assertRaisesRegex(SystemExit, "미리 놓아 둘 데가 없습니다"):
+                quality.stash(d, Land(rooms))
+
     def test_format_page_matches_the_table(self):
         with open(os.path.join(HERE, "FORMAT.md"), encoding="utf-8") as f:
             self.assertEqual(f.read(), form.table(), "python3 form.py > FORMAT.md 로 다시 쓰세요")
@@ -658,10 +725,10 @@ class Flow(unittest.TestCase):
             helpers = [w.u[r] for r in w.d["recruits"]]
             w.units += [[P12, u, 5, 5] for u in goods for _ in range(20)] + [[P12, u, 5, 5] for u in helpers for _ in range(5)]
             w.cycle()
-            left = [len(w.find(P12, u)) for u in helpers]
+            left, lying = [len(w.find(P12, u)) for u in helpers], [20 + quality.stock(w.d).count(k) for k in engine.ITEMS]     # 거리에 스무 개씩, 나머지는 창고
             self.assertEqual(left, [5 - round(5 * 0.14 * (6 - people))] * len(helpers))
             w.run(60)
-            self.assertEqual([len(w.find(P12, u)) for u in goods], [20] * len(goods), "놓인 물건이 저절로 사라지면 안 된다")
+            self.assertEqual([len(w.find(P12, u)) for u in goods], lying, "놓인 물건이 저절로 사라지면 안 된다")
             self.assertEqual([len(w.find(P12, u)) for u in helpers], left, "첫 바퀴가 지난 뒤에 동료가 사라지면 안 된다")
             before = w.money["Player 1", "ore"]
             w.place(P12, "cash", "home 1")
@@ -690,11 +757,82 @@ class Flow(unittest.TestCase):
         self.assertEqual(len(w.find("Player 1", w.u[role])), 1)
 
     def test_box_drops_goods(self):
-        w = self.world()
-        w.run(5)
-        w.drop(w.find(P12, "Any unit", "box 0"))
-        w.run(0.5)
-        self.assertEqual(len(w.find(P12, "Any unit", "box 0")), sum(w.d["boxes"][0]["drop"].values()))
+        """상자마다 적은 물건이 적은 수만큼 나와서 주워진다. 돈과 탄약은 트리거로 못 만드는 유닛이라 미리 놓은 것이 와야 한다."""
+        for path, more in ((TOWN, ()), (MINE, ()), (MINE, ON), (MINE, [NIGHT])):
+            w = World(design(path, more), 2)
+            w.run(5)
+            boxes = [(k, x) for k, x in enumerate(w.d["boxes"]) if x["drop"]]
+            for n, (k, x) in enumerate(boxes):
+                w.place(P8, w.d["foes"][0], f"box {k}")                          # 마침 상자 곁에 있던 진짜 적
+                foes, before = Counter(u[1] for u in w.find(P8, "Any unit")), len(w.units)
+                w.drop(w.find(P12, x["unit"], f"box {k}"))
+                w.run(0.5)
+                self.assertEqual(Counter(u[1] for u in w.find(P12, "Any unit", f"box {k}")), Counter({w.u[r]: c for r, c in x["drop"].items()}), (path, k))
+                self.assertEqual(Counter(u[1] for u in w.find(P8, "Any unit")), foes, "컴퓨터의 유닛은 늘지도 줄지도 않는다")
+                self.assertEqual(len(w.units), before - 1)
+                self.assertFalse(w.find("Player 7", w.u["cash"], f"box {k}"))
+                w.drop(w.find(P8, "Any unit", f"box {k}"))
+                w.move(f"box {k}", "Player 1" if n % 2 else "Player 2")
+                w.run(1)
+                self.assertFalse([u for u in w.find(P12, "Any unit", f"box {k}") if u[1] != w.u["cure"]], "나온 것을 주울 수 있다")
+                w.move("home 1", "Player 1" if n % 2 else "Player 2")
+            self.assertFalse([u for role, _at in w.d["_stash"] for u in w.find(P12, w.u[role], "stash")], "남거나 모자라지 않는다")
+
+    def test_nothing_is_kept_where_the_game_ignores_it(self):
+        """P9~P12 와 안 쓰는 자리에는 값도 안 적고 유닛도 안 만든다. 못 만드는 유닛을 만들지도 않는다."""
+        for path, more in ((TOWN, ()), (MINE, ()), (MINE, ON), (MINE, [NIGHT])):
+            d = design(path, more)
+            text = engine.Script(d, {**STATS, **SIGHTS}).build()
+            may = {"Current Player", "Player 7", P8, *[f"Player {i + 1}" for i in range(d["players"])]}
+            self.assertLessEqual(set(re.findall(r'(?:Create Unit|Set Deaths)\("([^"]+)"', text)), may)
+            self.assertEqual([u for u in re.findall(r'Create Unit\("[^"]+", "([^"]+)"', text) if UNBORN.search(u)], [])
+
+    def test_people_may_leave(self):
+        """도중에 나간 사람을 기다리지도, 쫓지도 않는다. 남은 사람끼리 이기고 진다."""
+        for path, more in ((TOWN, ()), (MINE, ()), (MINE, ON)):
+            for people, gone in ((2, ["Player 1"]), (3, ["Player 2"]), (4, ["Player 1", "Player 4"])):
+                for end in ("Victory", "Defeat"):
+                    w = World(design(path, more, clock__day=20, clock__night=20, hunger=5), people)
+                    w.run(12)
+                    for who in gone:
+                        w.leave(who)
+                    w.run(1)
+                    w.orders, since = [], w.clock
+                    self.assertTrue(w.run(30, lambda: w.foes() > 0), "남은 사람에게는 밤마다 떼가 온다")
+                    w.run(40)
+                    aims = {loc for t, loc in w.orders if t > since}
+                    self.assertFalse(aims & {f"body {who[-1]}" for who in gone}, "나간 사람 자리로는 안 간다")
+                    for who in w.people:
+                        if end == "Defeat":
+                            w.drop(w.find(who, w.u["hero"]))
+                    if end == "Victory":
+                        w.timer = 0
+                        w.run(1)
+                        for who in w.people:
+                            w.move("rescue", who)
+                    w.run(w.d["revive"]["grace"] + 2)
+                    self.assertEqual(w.ended, {who: end for who in w.people}, (path, people, gone, end))
+
+    def test_any_seat_will_do(self):
+        """앞자리가 비어도 된다. 혼자 P3 에 앉거나 P2 와 P4 만 앉아도 떼가 오고, 이기고 진다."""
+        for path, more in ((TOWN, ()), (MINE, ()), (MINE, ON)):
+            for seats in (["Player 3"], ["Player 2", "Player 4"]):
+                for end in ("Victory", "Defeat"):
+                    d = design(path, more, clock__day=20, clock__night=20, hunger=5)
+                    w = World(d, 0)
+                    w.people = list(seats)
+                    w.run(12)
+                    self.assertEqual([w.alive(f"Player {i + 1}") for i in range(d["players"])], [int(f"Player {i + 1}" in seats) for i in range(d["players"])])
+                    self.assertEqual(w.value("absent", P8), d["players"] - len(seats))
+                    self.assertFalse(w.ended)
+                    self.assertTrue(w.run(30, lambda: w.foes() > 0))
+                    if end == "Victory":
+                        w.timer = 0
+                        w.run(1)
+                    for who in seats:
+                        w.move("rescue", who) if end == "Victory" else w.drop(w.find(who, w.u["hero"]))
+                    w.run(d["revive"]["grace"] + 2)
+                    self.assertEqual(w.ended, {who: end for who in seats}, (path, seats, end))
 
     def test_ammo(self):
         w = self.world()
@@ -958,7 +1096,16 @@ class Maps(unittest.TestCase):
         self.assertEqual(code, 0, said)
         c = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx"))
         d = recipe.load(MINE, [os.path.join(EX, "extra-hire.json")])
-        quality.check_saved(d, c)                          # 저장본의 시계와 체력을 다시 읽어 견준다
+        rect = re.search(r"\((\d+), (\d+)\) - \((\d+), (\d+)\).*\bstash$", c.run("location", "list", c.path), re.M)
+        x0, y0, x1, y1 = map(int, rect.groups())
+        there = [u for u in c.units() if x0 <= u["x"] < x1 and y0 <= u["y"] < y1]
+        self.assertEqual((len(there), {u["owner"] for u in there}), (len(quality.stock(d)), {12}), "창고에는 상자에서 나올 것만 있다")
+        d["_stash"] = [("", (u["x"] // 32, u["y"] // 32)) for u in there]
+        quality.check_saved(d, c)                          # 저장본의 시계와 체력, 창고를 다시 읽어 견준다
+        c.edit("unit", "remove", c.path, str(there[0]["index"]))
+        with self.assertRaisesRegex(SystemExit, "창고에 놓인 물건이 다릅니다"):
+            quality.check_saved(d, c)
+        del d["_stash"]
         c.edit("unitdef", "set", c.path, d["units"]["food"], "--default", "on")
         with self.assertRaisesRegex(SystemExit, "이름이 게임에 나오지 않습니다: " + d["units"]["food"]):
             quality.check_saved(d, c)

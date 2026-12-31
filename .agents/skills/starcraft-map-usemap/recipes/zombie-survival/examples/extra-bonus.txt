@@ -6,6 +6,6 @@ Conditions:
 
 Actions:
 	Set Resources("Current Player", Add, 500, ore);
-	Display Text Message(Always Display, "\x11세 번째 밤을 넘겼습니다. 보너스 500원을 받았습니다.");
+	Display Text Message(Always Display, "\x07세 번째 밤을 넘겼습니다. 보너스 500원을 받았습니다.");
 	Comment("extra bonus");
 }

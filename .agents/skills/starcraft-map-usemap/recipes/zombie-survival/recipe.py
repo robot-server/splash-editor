@@ -296,6 +296,8 @@ class Builder:
         self.option_objects()
         for x in d["extra_units"]:
             self.put(u.get(x["unit"], x["unit"]), x["at"], x["owner"])
+        for role, at in d["_stash"]:                             # 상자에서 나올 것. 한 칸에 하나씩 놓는다
+            self.raw(u[role], at, 12)
 
     def option_objects(self):
         """선택 항목이 놓는 것: 설계도, 넘겨줄 배럭, 소굴의 핵."""
@@ -362,11 +364,15 @@ class Builder:
         if core:
             self.box("core area", *[32 * v for v in engine.core_box(d)])
             self.area("core guard", core["guard"]["at"], 3, 3)
+        if d.get("_stash"):
+            xs, ys = zip(*(at for _role, at in d["_stash"]))
+            self.box("stash", 32 * min(xs), 32 * min(ys), 32 * max(xs) + 32, 32 * max(ys) + 32)
 
     def script(self, extra):
         maker = engine.Script(self.d, self.stats)
         maker.extra = engine.SEP.join(fill_tokens(t, self.d, maker.var) for t in extra)
         text = maker.build()
+        quality.check_triggers(self.d, self.stats, text)
         found = list(dict.fromkeys(re.findall(r'(?:Set )?Switch\("([^"]+)"', text)))
         for i, name in enumerate(found, 1):
             self.c.edit("switch", "name", self.c.path, str(i), name)
@@ -445,6 +451,7 @@ def main(argv=None):
             return
         b.decorate(quality.keep_clear(d, plan))
         quality.check_paths(d, b)
+        d["_stash"] = quality.stash(d, quality.Ground(d, b))       # 장식까지 놓은 땅에서 고른다
         b.settings()
         b.buttons()
         b.objects(plan)

@@ -15,10 +15,12 @@ import math
 import os
 import random
 import re
+import struct
 
 import form
 from engine import (BARRACKS, BEACON, BUNKER, CLOCK, COLORS, GHOST, ITEMS, TOWER, allot, core_box, core_share, leavers, night_memory, option,
                     option_units, plain, portion, scmap, sign, total)
+import compare_maps  # engine 이 scripts 폴더를 길에 넣은 다음이라야 찾는다
 
 # ------------------------------------------------------------------ 기준값 (까닭은 NOTES.md). 시간은 모두 화면 시계의 초다
 RANGE = {
@@ -259,6 +261,9 @@ def check_form(d, rep=None):
             rep.no("글", f"{where} 에 {{{'}, {'.join(sorted(want - marks))}}} 가 빠졌습니다. 플레이어가 숫자를 알아야 합니다.")
         if marks - may:
             rep.no("글", f"{where} 에 모르는 자리가 있습니다: {sorted(marks - may)}")
+    lack = [c for c in ("노랑", "초록", "빨강") if "{%s}" % c not in str(d["objectives"])]
+    if lack:
+        rep.no("글", f"objectives 에 {', '.join(lack)} 이 없습니다. 제목은 {{노랑}}, 이기는 조건은 {{초록}}, 지는 조건은 {{빨강}} 으로 칠하고 {{기본}} 으로 돌아오세요.")
     for k in d["messages"]:
         if k not in MESSAGES:
             rep.no("글", f"messages.{k} 는 쓰이지 않는 칸입니다. FORMAT.md 의 글 표를 보세요.")
@@ -640,7 +645,7 @@ class Ground:
 
     def __init__(self, d, b):
         self.w, self.h = d["map"]["size"]
-        grid = scmap.walk_grid(b.c, d["map"]["tileset"], 0, 0, self.w, self.h)
+        self.mini = grid = scmap.walk_grid(b.c, d["map"]["tileset"], 0, 0, self.w, self.h)
         self.land = [[all(grid[4 * y + j][4 * x + i] for j in range(4) for i in range(4)) for x in range(self.w)] for y in range(self.h)]
         self.flat = [[bool((p := b.c._prop_at(x, y)) and p[2]) for x in range(self.w)] for y in range(self.h)]
         self.open = [row[:] for row in self.land]
@@ -841,6 +846,11 @@ def check_map(d, b, rep=None):
             if max(abs(den[a][0] - den[z][0]), abs(den[a][1] - den[z][1])) < 4:
                 rep.no("소굴", f"소굴 {den['name']} 의 {a} 와 {z} 가 너무 가깝습니다. 옮기자마자 되돌아갑니다. 4칸 넘게 떼세요.")
     check_option_spots(d, g, base, shop, inside, rep)
+    if not rep.bad:                                            # 자리가 다 맞아야 어디가 막힌 땅인지 안다
+        try:
+            stash(d, g)
+        except Bad as why:
+            rep.no("자리", str(why))
     # 빈터와 벽 모양
     best, corner, row = 0, None, [0] * (x1 - x0 + 1)
     solid = 0
@@ -908,7 +918,7 @@ def check_map(d, b, rep=None):
         rep.no("물자", f"도시에 있는 동료가 {helpers}명입니다. 사람마다 둘은 돌아가게 {2 * d['players']}명 넘게 두세요.")
     if min(count[k] for k in ITEMS) == 0:
         rep.no("물자", f"거리에 없는 물자가 있습니다: {[k for k in ITEMS if not count[k]]}")
-    if len(plan) + len(d["boxes"]) + len(d["props"]) + max(n["cap"] for n in d["nights"]) * d["players"] > 1400:
+    if len(plan) + len(stock(d)) + len(d["boxes"]) + len(d["props"]) + max(n["cap"] for n in d["nights"]) * d["players"] > 1400:
         rep.no("물자", "유닛이 1400개를 넘을 수 있습니다. 스타는 1700개까지라 여유가 있어야 떼가 나옵니다.")
     check_supply(d, count, rep)
     # 자리마다 조건이 같은가
@@ -993,6 +1003,75 @@ def option_nodes(d, rep):
     if None in [*d["_geo"].get("plans", []), d["_geo"].get("core", 0)]:
         rep.no("선택 항목", "설계도나 핵이 있는 소굴에 물자가 없습니다. areas 에 그 소굴의 물자를 적으세요.", fatal=True)
         rep.pause()
+
+
+def stock(d):
+    """부순 상자에서 나올 물건을 모두 늘어놓은 것. 맵 구석의 창고에 미리 놓아 두었다가 상자가 부서지면 옮긴다."""
+    n = collections.Counter()
+    for box in d["boxes"]:
+        n.update(box.get("drop", {}))
+    return sorted(n.elements())
+
+
+STASH_GAP = 4          # 창고는 사람이 걸어갈 수 있는 데서 이만큼(타일)은 떨어져야 한다. 줍는 로케이션이 2x2 다
+
+
+def stash(d, g):
+    """상자에서 나올 물건을 미리 놓아 둘 자리: [(역할, 칸)]. 걸을 수는 있어도 아무도 못 들어가는 땅에서 사람과 가장 먼 네모를 고른다.
+    거리(map.street) 바깥에 자리가 있으면 바깥을 쓴다.
+
+    길이 이어졌는지는 넉넉하게 본다. 8픽셀 눈금 하나만 이어져도 갈 수 있다고 친다. 상자의 둘레도 닿는 땅이라 곁에는 안 잡힌다.
+    """
+    goods = stock(d)
+    if not goods:
+        return []
+    W, H, mini = g.w * 4, g.h * 4, g.mini
+    todo = [(4 * x + i, 4 * y + j) for x, y in [*d["starts"], *d["gates"], d["rescue"], d["shop"]["lobby"], d["shop"]["revive"], *[i["at"] for i in d["shop"]["items"]],
+            *[x[k] for x in d["dens"] for k in ("door", "outside", "inside", "exit", "nest")]] for i in range(4) for j in range(4)]
+    seen = {p for p in todo if mini[p[1]][p[0]]}
+    todo = list(seen)
+    while todo:
+        x, y = todo.pop()
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= q[0] < W and 0 <= q[1] < H and q not in seen and mini[q[1]][q[0]]:
+                seen.add(q)
+                todo.append(q)
+    away = {(x // 4, y // 4): 0 for x, y in seen}                   # 닿는 칸에서 몇 칸 떨어졌는가
+    queue = collections.deque(away)
+    while queue:
+        x, y = queue.popleft()
+        for q in ((x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)):
+            if 0 <= q[0] < g.w and 0 <= q[1] < g.h and q not in away:
+                away[q] = away[x, y] + 1
+                queue.append(q)
+    busy = keep_clear(d, []) | {(x["at"][0] + i, x["at"][1] + j) for x in [*d["extra_units"], *d["locations"]] for i in range(-3, 4) for j in range(-3, 4)}
+    x0, y0, x1, y1 = d["map"]["street"]
+    out = lambda cells: not any(x0 <= x < x1 and y0 <= y < y1 for x, y in cells)
+    ok = lambda x, y: g.open[y][x] and away[x, y] >= STASH_GAP and (x, y) not in busy
+    free = {(x, y) for y in range(1, g.h - 2) for x in range(1, g.w - 1) if ok(x, y)}
+    for cols in sorted(range(1, len(goods) + 1), key=lambda n: (abs(n - len(goods) ** 0.5), n)):          # 네모반듯한 것부터
+        rows = -(-len(goods) // cols)
+        spots = [(out(cells), min(away[p] for p in cells), -y, -x) for x, y in free
+                 for cells in [[(x + i, y + j) for i in range(cols) for j in range(rows)]] if free.issuperset(cells)]
+        if spots:
+            _out, _far, y, x = max(spots)
+            return [(role, (-x + n % cols, -y + n // cols)) for n, role in enumerate(goods)]
+    raise Bad(f"상자에서 나올 물건 {len(goods)}개를 미리 놓아 둘 데가 없습니다. 거리·상점·소굴에서 {STASH_GAP}칸 넘게 떨어지고 아무도 못 들어가는 맨땅을 "
+              f"한 군데({math.ceil(len(goods) ** 0.5)}x{math.ceil(len(goods) ** 0.5)}칸쯤) 그리세요. 맵 구석의 벽 속이 좋습니다.")
+
+
+def check_triggers(d, stats, text):
+    """게임이 아무 말 없이 무시하는 일이 트리거 글에 있으면 멈춘다. 컴파일도 모의도 통과하고 게임에서만 안 된다."""
+    live = {f"Player {n}" for n in [*range(1, d["players"] + 1), 7, 8]}
+    slot = lambda who: re.fullmatch(r"Player \d+", who) and who not in live
+    bad = {f"{who} 의 Set Deaths 는 게임이 무시합니다. 변수는 P8 칸에 두세요" for who in re.findall(r'Set Deaths\("([^"]+)"', text) if slot(who)}
+    for who, unit in re.findall(r'Create Unit(?: with Properties)?\("([^"]+)", "([^"]+)"', text):
+        if slot(who):
+            bad.add(f"{who} 로 {unit} 을 만들 수 없습니다. 컴퓨터로 만들어 넘기거나 미리 놓아 두고 옮기세요")
+        if unit in stats and not stats[unit]["staredit_avail"] & 2:
+            bad.add(f"{unit} 은 트리거로 못 만드는 유닛이라 게임에서 안 나옵니다. 다른 유닛을 쓰세요")
+    if bad:
+        raise Bad("트리거에 게임이 무시하는 일이 있습니다.\n" + "\n".join(f"- {x}" for x in sorted(bad)))
 
 
 def check_supply(d, count, rep):
@@ -1738,6 +1817,20 @@ def check_saved(d, c):
     finally:
         if os.path.exists(path):
             os.unlink(path)
+    if d.get("_stash"):                                        # 상자마다 옮길 물건이 창고에 그만큼 놓여 있는가
+        chk, need, have = compare_maps.load(c.path), collections.Counter(), collections.Counter()
+        spots = {tuple(at) for _role, at in d["_stash"]}
+        (left, top), (right, low) = (tuple(32 * (f(at[i] for at in spots) + k) for i in (0, 1)) for f, k in ((min, 0), (max, 1)))
+        for a in (t + 320 + 32 * i for t in range(0, len(chk["TRIG"]), 2400) for i in range(64)):
+            (loc,), (who, _to, unit, kind, n) = struct.unpack_from("<I", chk["TRIG"], a), struct.unpack_from("<IIHBB", chk["TRIG"], a + 16)
+            if (kind, who) == (39, 17) and struct.unpack_from("<4I", chk["MRGN"], 20 * (loc - 1)) == (left, top, right, low):      # Move Unit, All players, 창고에서
+                need[unit] += n
+        for o in range(0, len(chk["UNIT"]), 36):
+            x, y, unit, owner = *struct.unpack_from("<HHH", chk["UNIT"], o + 4), chk["UNIT"][o + 16]
+            if owner == 11 and (x // 32, y // 32) in spots:
+                have[unit] += 1
+        if need != have or sum(need.values()) != len(stock(d)):
+            rep.no("저장본", f"상자에서 나올 물건과 창고에 놓인 물건이 다릅니다. 나올 것 {dict(need)}, 놓인 것 {dict(have)} (유닛 번호: 수)")
     clocks = [int(n) for n in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)]
     if clocks != [total(d)]:
         rep.no("저장본", f"화면 시계가 {clocks} 초로 들어갔습니다. {total(d)}초({d['clock']['timer']}:00) 하나여야 합니다.")
