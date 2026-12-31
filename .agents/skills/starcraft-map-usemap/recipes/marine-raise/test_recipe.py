@@ -386,7 +386,7 @@ class More(unittest.TestCase):
         self.assertEqual((one.result, one.made), (two.result, two.made))
         self.assertEqual((one.army[1][one.elite], two.army[1][two.elite]), (0, 1))
         g = Game(plan, [1], kill=0).until(3)
-        g.stands[1], g.ore[1] = "shop", 7500
+        g.stands[1], g.ore[1] = "shop", 15500
         g.cycle()
         self.assertEqual((g.ore[1], g.army[1][g.elite], g.stands[1]), (500, 1, "arrive"))
 
@@ -432,6 +432,8 @@ class Refused(unittest.TestCase):
         self.refuse("끝없이 오릅니다", lambda d: d["upgrade"].update(first=10, step=400))
         self.refuse("모르는 항목", lambda d: d.update(income=50))
         self.refuse("항목이 없습니다", lambda d: d.pop("healer"))
+        self.refuse("방 belly 이 너무 넓습니다", lambda d: d["rooms"][4].update(points=[[30, 34], [65, 34], [65, 56], [30, 56]]))
+        self.refuse("mouth 로 가는 길이 너무 넓습니다", lambda d: d["rooms"][1].update(width=14))
         self.refuse("돈 보내는 곳", lambda d: d.pop("mail"))
         self.refuse("같은 유닛을 씁니다", lambda d: d["foes"]["fast"].update(unit="Zerg Zergling"))
 
@@ -446,6 +448,8 @@ class Refused(unittest.TestCase):
         """키우는 유닛이 싸고 약하면 거절한다. 키우는 맵이 아니라 계속 채워 넣는 맵이 된다."""
         self.refuse("너무 쌉니다", lambda d: d["hero"].update(price=200))
         self.refuse("너무 약합니다", lambda d: d["hero"].update(hp=100))
+        self.refuse("공격력이 너무 셉니다", lambda d: d["hero"].update(hit=80))
+        self.refuse("한 기 값.*보다 적어야", lambda d: d.update(start_ore=6000))
 
     def test_form(self):
         """형식이 틀리면 고칠 칸을 가리킨다."""
@@ -513,20 +517,20 @@ class Refused(unittest.TestCase):
 
     def test_too_hard(self):
         for path in (DESERT, HARBOR):
-            self.gate("혼자서 끝까지 깨지 못합니다", lambda d: every(d, "hit", lambda v: v * 15, late(d)), path)
+            self.gate("혼자서 끝까지 깨지 못합니다", lambda d: every(d, "hit", lambda v: min(v * 15, 60000), late(d)), path)
 
     def test_too_easy(self):
         for path in (DESERT, HARBOR):
-            self.gate("진행이 고르지 않습니다|너무 빨리 끝납니다|밀기만 해도|뽑기만 해도", lambda d: (every(d, "hit", lambda v: 1), every(d, "hp", lambda v: max(1, v // 5))), path)
+            self.gate("진행이 고르지 않습니다|너무 빨리 끝납니다|밀기만 해도|뽑기만 해도|업글만 해도", lambda d: (every(d, "hit", lambda v: 1), every(d, "hp", lambda v: max(1, v // 5), late(d))), path)
 
     def test_useless_choice(self):
         self.gate("영웅 없이도|오래 걸립니다|영웅", lambda d: d["elite"].update(price=60000, hp=1, hit=1), HARBOR)
 
     def test_roads(self):
         """길이 끊긴 땅, 옆으로 새는 땅, 벽 위의 건물. 거절된 설계는 맵도 남기지 않는다."""
-        cases = (("길이 끊겼습니다", lambda d: d["land"].update(paint=[["High Dirt", {"at": [49, 108], "r": [4, 14], "corner": 6}]])),
-                 ("돌아서 들어갈 수|순서를 건너뛸 수", lambda d: d["land"].update(paint=[["Dirt", {"at": [22, 82], "r": [5, 20], "corner": 6}]])),
-                 ("놓을 수 없는 자리", lambda d: d["posts"].append(["sunken", 48, 84])))
+        cases = (("길이 끊겼습니다", lambda d: d["land"].update(paint=[["High Dirt", {"at": [71, 82], "r": [3, 14], "corner": 6}]])),
+                 ("돌아서 들어갈 수|순서를 건너뛸 수", lambda d: d["land"].update(paint=[["Dirt", {"at": [16, 59], "r": [6, 14], "corner": 6}]])),
+                 ("놓을 수 없는 자리", lambda d: d["posts"].append(["sunken", 48, 62])))
         with tempfile.TemporaryDirectory() as temp:
             for why, change in cases:
                 with self.subTest(why=why):
@@ -725,7 +729,8 @@ class Second(unittest.TestCase):
         self.refuse(r"options\.second\.hp 은 수 꼴", lambda s: s.update(hp="900"))
         self.refuse("options.second", lambda s: s.update(price=300))
         self.refuse("options.second", lambda s: s.update(hp=100))
-        self.refuse("options.second", lambda s: s.update(price=6000))
+        self.refuse("options.second", lambda s: s.update(price=20000))
+        self.refuse("공격력이 너무 셉니다", lambda s: s.update(hit=100))
         self.refuse("options.second", lambda s: s.update(hit=-5))
         self.refuse("options.second", lambda s: s.update(bonus=60))
         self.refuse("options.second", lambda s: s["elite"].update(price=1000))
@@ -739,7 +744,7 @@ class Second(unittest.TestCase):
 
     def test_worth_choosing(self):
         """쓸 데가 없는 둘째 병종과, 첫 병종을 쓸모없게 만드는 둘째 병종은 모의가 거절한다."""
-        for change in (lambda s: (s.update(hit=20, bonus=2), s["elite"].update(hit=1.1, hp=1.1)), lambda s: s.update(hp=2600, hit=200, bonus=25)):
+        for change in (lambda s: (s.update(hit=20, bonus=2), s["elite"].update(hit=1.1, hp=1.1)), lambda s: s.update(hp=60000, hit=37, bonus=9)):
             plan = paired(HARBOR, None, change)
             with self.assertRaisesRegex(recipe.RecipeError, "options.second|둘째|섞"):
                 balance.gate(plan, balance.rough(plan))
@@ -842,7 +847,7 @@ class Examples(unittest.TestCase):
     def test_examples_differ(self):
         """예시 설계끼리 좌표와 글이 겹치지 않는다."""
         one, two = recipe.load(DESERT), recipe.load(HARBOR)
-        for pick in (lambda d: {tuple(n["at"]) for n in d["nests"]} | {tuple(r["at"]) for r in d["rooms"]},
+        for pick in (lambda d: {tuple(n["at"]) for n in d["nests"]} | {recipe.terrain.middle(r) for r in d["rooms"]},
                      lambda d: {v for v in d["texts"].values() if isinstance(v, str)} | set(d["texts"]["briefing"]) | {t["text"] for t in d["texts"]["tips"]}):
             self.assertEqual(pick(one) & pick(two), set())
         self.assertEqual(len(glob.glob(os.path.join(EXAMPLES, "*.json"))), 4)

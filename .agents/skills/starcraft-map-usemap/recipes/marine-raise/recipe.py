@@ -518,7 +518,7 @@ class Plan:
         need = math.ceil(max(u["speed"] for u in self.squads) * CYCLE * 1.25)
         if not out or (out[-1] - out[0]) * .25 < need:
             raise RecipeError(f"{room['id']} 앞 길이 짧아 막을 수 없습니다. 두 방 사이를 {need + 2}타일 넘게 띄우세요.")
-        center, wide = line[(out[0] + out[-1]) // 2], room.get("width", 7)
+        center, wide = line[(out[0] + out[-1]) // 2], room.get("width", 6)
         # 물가나 벼랑 밑에는 폭보다 두세 칸 넓게 걸을 수 있는 테두리가 생긴다. 길을 가로지르는 쪽은 그만큼 넓힌다
         across = max(need, wide + 9)
         dx, dy = (abs(line[out[-1]][k] - line[out[0]][k]) for k in (0, 1))

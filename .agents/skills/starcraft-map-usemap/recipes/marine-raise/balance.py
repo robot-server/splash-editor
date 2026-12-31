@@ -745,7 +745,10 @@ def gate(plan, far, tries=5):
                              ("치료 없이", "치료 유닛", "healer 값을 낮추거나 쏟아지는 적의 hit 을 올리세요"),
                              ("영웅 없이", "영웅", "elite 값을 낮추거나 hp·hit 배수를 올리거나 hero.cap 을 줄이세요")):
         without, spent = test(style)
-        advise(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.")
+        if what == "영웅":        # 뒤로 가면 키우는 유닛만으로는 못 버텨야 한다
+            advise(without <= .4, "영웅 없이도 이깁니다. 뒤쪽 적의 hit 을 올려 키우는 유닛은 금방 죽게 하고, 영웅은 elite.armor 를 크게 해 버티게 하세요.")
+        else:
+            advise(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.")
     if plan.second:
         gate_second(plan, far, test, need, advise, minutes, (low, high))
         need(not paces, "두 병종을 섞었을 때 진행이 고르지 않습니다. " + " ".join(paces))

@@ -1,7 +1,7 @@
 {
  "_설명": "더 얹기 예 1: desert-burrows 설계에 건물 한 채를 더한다. 목록 끝에 붙으므로 앞 건물의 스위치 번호는 그대로다.",
  "nests": [
-  {"id": "bend2", "room": "bend", "unit": "Zerg Greater Spire", "at": [100, 60], "hp": 7000, "armor": 5, "score": 9000,
+  {"id": "bend2", "room": "bend", "unit": "Zerg Greater Spire", "at": [78, 41], "hp": 7000, "armor": 5, "score": 9000,
    "bursts": [{"hydra": 8}, {"hunter": 2, "ling": 10}]}],
  "names": {"Zerg Greater Spire": "그레이터 스파이어"}
 }

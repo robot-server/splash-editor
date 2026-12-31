@@ -14,11 +14,12 @@ ROOMS, NESTS, FIRST = 5, 8, 40            # 본진을 뺀 방 수, 부술 건물
 TEXTS = ("title", "description", "objectives", "briefing", "forces", "board", "start", "tips", "broken", "broken_final",
          "locked", "elite_made", "defeat", "victory")
 NAMES = ("exchange_pad", "elite_pad", "heal_pad")
-DEAR, STURDY = 10, 30                    # 한 기 값이 첫 업글의 몇 배, 첫 적에게 몇 대
+DEAR, STURDY, SHOTS = 10, 30, 3          # 한 기 값이 첫 업글의 몇 배, 첫 적에게 몇 대, 처음 나오는 적을 몇 발에
 PRICE_GAP = (.75, 1.5)                    # 둘째 병종의 값은 키우는 유닛 값의 이 안에서
 COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}       # 게임 안 글에 쓰는 색
 NOTICES = ("start", "broken", "broken_final", "locked", "warp_open", "elite_made", "mailed", "wiped", "victory", "defeat")
-FLOOR = (.18, .65)                        # 걷는 땅의 비율
+FLOOR = (.18, .5)                         # 걷는 땅의 비율
+ROOM_WIDE, ROAD_WIDE = 18, 10            # 본진 말고 방의 짧은 쪽, 길의 폭. 이보다 넓으면 휑한 벌판이 된다
 
 
 def fail(why):
@@ -46,6 +47,10 @@ def structure(plan):
         seen.append(r["id"])
         under[r["id"]] = [r["id"], *under.get(r.get("from"), [])]
     need(len(rooms) - 1 >= ROOMS, f"본진 말고 방이 {ROOMS}곳 이상 있어야 전선이 옮겨 가는 맛이 납니다. 방을 늘리세요.")
+    for r in d["rooms"][1:]:
+        x0, y0, x1, y1 = terrain.box(r)
+        need(min(x1 - x0, y1 - y0) <= ROOM_WIDE, f"방 {r['id']} 이 너무 넓습니다(짧은 쪽 {min(x1 - x0, y1 - y0):.0f}타일). {ROOM_WIDE}타일 안의 긴 띠로 만드세요. 건물이 많으면 넓히지 말고 길게 늘이세요.")
+        need(r.get("width", 6) <= ROAD_WIDE, f"방 {r['id']} 로 가는 길이 너무 넓습니다(width {r.get('width')}). {ROAD_WIDE}타일 안으로 줄이세요. 5~8이 알맞습니다.")
     areas = [math.prod((b - a) for a, b in zip(terrain.box(r)[:2], terrain.box(r)[2:])) for r in d["rooms"][1:]]
     need(max(areas) >= 1.3 * min(areas), "방 크기가 모두 같습니다. rooms 의 r 이나 points 를 고쳐 넓은 방과 좁은 방을 섞으세요.")
     # 건물
@@ -113,13 +118,17 @@ def structure(plan):
          "upgrade 는 step 이 1 이상, first 가 step 의 3배 이상, first + 252×step 이 65535 이하여야 합니다. 오를수록 비싸지고 끝없이 오릅니다.")
     need(d["exchange"] == sorted(d["exchange"]) and max(rates) <= 2 * min(rates), "exchange 는 작은 점수부터 적고, 비율은 두 배 넘게 벌어지지 않게 하세요.")
     need(d["elite"]["price"] > d["hero"]["price"], "영웅으로 바꾸는 값이 새로 한 기 뽑는 값보다 싸면 아무도 새로 뽑지 않습니다.")
-    need(d["start_ore"] >= plan.hero["price"], f"시작 미네랄(start_ore {d['start_ore']})로 한 기({plan.hero['price']})도 못 뽑습니다.")
+    # 시작은 가난해야 한다. 원본도 한 기가 6000인데 5000으로 시작한다. 회복 비콘 옆에서 버티며 번 돈으로 뽑는다
+    need(0 <= d["start_ore"] < d["hero"]["price"],
+         f"시작 미네랄(start_ore {d['start_ore']})은 0 이상, 한 기 값({d['hero']['price']})보다 적어야 합니다. 처음 부대로 버티기 힘들면 돈을 더 주지 말고 첫 건물의 stream 을 줄이세요.")
     # 한 기가 아까워야 한다. 싸고 약하면 키우는 맵이 아니라 계속 채워 넣는 맵이 된다
     need(d["hero"]["price"] >= DEAR * u["first"],
          f"키우는 유닛이 너무 쌉니다(hero.price {d['hero']['price']}, 첫 업글 {u['first']}). 한 기 값이 첫 업글의 {DEAR}배는 넘어야 새로 뽑기보다 키우게 됩니다. hero.price 를 올리거나 upgrade.first 를 낮추세요.")
     for key in nests[0]["stream"]["foes"]:
         blows = d["hero"]["hp"] / max(.5, d["foes"][key]["hit"] - d["hero"].get("armor", 0) - recipe.START_LEVEL)
         need(blows >= STURDY, f"키우는 유닛이 너무 약합니다. 처음 나오는 {key} 에게 {blows:.0f}대 만에 죽습니다({STURDY}대는 버텨야 합니다). hero.hp 를 올리거나 foes.{key}.hit 을 낮추세요.")
+        shots = math.ceil(d["foes"][key]["hp"] / max(.5, d["hero"]["hit"] - d["foes"][key]["armor"]))
+        need(shots >= SHOTS, f"키우는 유닛의 공격력이 너무 셉니다. 처음 나오는 {key} 가 {shots}발에 죽습니다({SHOTS}발은 버텨야 합니다). 튼튼함은 hp 와 price 로 살리고 hero.hit 을 낮추거나, foes.{key}.hp 를 올리세요.")
     if plan.second:
         second(plan)
     need(1 <= d["hero"]["start"] <= 6, "시작 부대는 1~6기입니다. 약한 몇 기로 시작하는 놀이입니다.")
@@ -141,6 +150,8 @@ def second(plan):
     for key in plan.nests[0]["stream"]["foes"]:
         blows = s["hp"] / max(.5, d["foes"][key]["hit"] - s.get("armor", 0) - recipe.START_LEVEL)
         need(blows >= STURDY, f"둘째 병종이 너무 약합니다. 처음 나오는 {key} 에게 {blows:.0f}대 만에 죽습니다({STURDY}대는 버텨야 합니다). {where}.hp 를 올리세요.")
+        shots = math.ceil(d["foes"][key]["hp"] / max(.5, s["hit"] - d["foes"][key]["armor"]))
+        need(shots >= SHOTS, f"둘째 병종의 공격력이 너무 셉니다. 처음 나오는 {key} 가 {shots}발에 죽습니다({SHOTS}발은 버텨야 합니다). {where}.hit 을 낮추세요.")
     low, high = (d["hero"]["price"] * k for k in PRICE_GAP)
     need(low <= s["price"] <= high, f"{where}.price {s['price']} 이 키우는 유닛 값({d['hero']['price']})과 너무 다릅니다({low:.0f}~{high:.0f}). 한쪽이 싸면 인구를 채울 때 고민할 것이 없습니다.")
     need(s["bonus"] <= s["hit"] / 4, f"{where}.bonus 는 hit 의 1/4 아래여야 합니다. 시작할 때 이미 3단계라 원래 피해가 남지 않습니다.")

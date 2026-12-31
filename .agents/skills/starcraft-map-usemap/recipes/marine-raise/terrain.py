@@ -6,6 +6,9 @@ via 의 점들을 지나는 길이 난다. 경계는 물결을 섞어 흔들므�
 import math
 import random
 
+GROW = 2          # 지형 붓이 칠한 자리 둘레로 번지는 칸. 이만큼 안쪽만 칠해야 적은 폭대로 나온다
+THREAD = 1.1      # 길 한가운데에서 이만큼은 언제나 칠한다. 더 가늘면 붓 자리가 끊긴다
+
 TILESETS = ("Badlands", "Space Platform", "Installation", "Ashworld", "Jungle", "Desert", "Ice", "Twilight")
 
 
@@ -49,7 +52,7 @@ def middle(room):
 def roads(rooms):
     """[(앞 방, 방, 지나는 점들, 폭)]"""
     at = {r["id"]: middle(r) for r in rooms}
-    return [(r["from"], r["id"], [at[r["from"]], *map(tuple, r.get("via", [])), at[r["id"]]], r.get("width", 7))
+    return [(r["from"], r["id"], [at[r["from"]], *map(tuple, r.get("via", [])), at[r["id"]]], r.get("width", 6))
             for r in rooms if r.get("from")]
 
 
@@ -81,14 +84,14 @@ def layers(design):
     for y in range(h + 1):
         for x in range(w + 1):
             wave = edge(x, y)
-            room, inner = max(((depth(r, x, y) + 1.5 * wave, r) for r in rooms), key=lambda g: g[0])
-            road = max((wide / 2 + .7 * wave - near((x, y), line) for _a, _b, line, wide in lines), default=-99)
+            room, inner = max(((depth(r, x, y) + 1.5 * wave - GROW, r) for r in rooms), key=lambda g: g[0])
+            road = max((max(wide / 2 - GROW + .7 * wave, THREAD) - near((x, y), line) for _a, _b, line, wide in lines), default=-99)
             open_ = max(room, road)
             if open_ > 0:
                 floor.add((x, y))
-                if room > 2.6 and inner.get("floor"):
+                if room > 1 and inner.get("floor"):
                     spots.setdefault(inner["floor"], set()).add((x, y))
-                elif road > 1.4 and room < -1:
+                elif road > .4 and room < -1:
                     for i, (row, noise) in enumerate(path):
                         if noise(x, y) > row[1]:
                             tops[i].add((x, y))
