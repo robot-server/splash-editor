@@ -6,9 +6,11 @@ import os
 import re
 import struct
 
+import _design
 import _options
 import _terrain
-import scmap  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
+import fix_names  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
+import scmap
 from _design import (BURROW, BUTTONS, CliError, plain, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
 from _triggers import LOCATED, loc, objectives, triggers
 
@@ -83,6 +85,7 @@ def build(d, path, extra=((), None)):
     extra_trigs, objects = extra[0], extra[1] or {"locations": [], "units": [], "unit_settings": []}
     cli = _terrain.paint(d, path)
     finish(d, cli, extra_trigs, objects)
+    fix_names.apply(path)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
     return cli
 
 
@@ -145,6 +148,13 @@ def finish(d, cli, extra_trigs, objects):
         put(d.owned()[x["role"]], x["sample"], 12)
     for i in range(1, len(d.modes) + 1):
         put(d.pads["mode"], mid(common[f"mode{i}"]), 8)
+    def sign(unit, at, amount):
+        """남은 양이 값과 같은 미네랄. 눌러 보면 값이 나온다."""
+        put(unit, at, 12)
+        cli.set_resource(len(cli.units()) - 1, amount)
+
+    for kind, cost, x, y in _terrain.signs(d, cli):
+        sign(_design.SIGNS[kind], (x, y), cost)
     for i, p in enumerate((7, 8)):
         put("Start Location", (3 + 4 * i, 3), p)
 
@@ -162,6 +172,8 @@ def finish(d, cli, extra_trigs, objects):
                  "--minerals", "0", "--gas", "0", "--name", d.name(f"btn_{k}"))
     for kind, unit in d.pads.items():
         cli.edit("unitdef", "set", path, unit, "--name", d.name(f"pad_{kind}"))
+    for kind, unit in _design.SIGNS.items():
+        cli.edit("unitdef", "set", path, unit, "--name", d.name(f"sign_{kind}"))
     for unit, x in _options.houses(d).items():
         st = d.stats[unit]
         cli.edit("unitdef", "set", path, unit, "--default", "off", "--hp", str(st["hp"]), "--shields", str(st["shields"]),
@@ -179,6 +191,8 @@ def finish(d, cli, extra_trigs, objects):
         area(x["name"], x["box"])
     for x in objects["units"]:
         put(x["unit"], (x["x"], x["y"]), x["owner"])
+        if "resource" in x:
+            cli.set_resource(len(cli.units()) - 1, x["resource"])
     for x in objects["unit_settings"]:
         st = d.stats[x["unit"]]
         cli.edit("unitdef", "set", path, x["unit"], "--default", "off", "--hp", str(x.get("hp", st["hp"])),

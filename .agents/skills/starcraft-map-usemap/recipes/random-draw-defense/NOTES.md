@@ -219,7 +219,7 @@ python3 balance.py --design 내설계/design.json --suggest
 | `zone.boxes` | `hold` 유닛 올리는 비콘, `out` 유닛이 나오는 곳, `core` 본진, `house` 버튼 건물, `pylon`, `needs` 버튼에 필요한 건물들 | `hold` 4x3, `out` 3x2, `core` 2x2 이상. `house` 4x3, `pylon` 2x2, `needs` 하나에 3x2 는 정수로 꼭 맞게 |
 | `common.rooms` | 방 다섯의 상자 | `draw`, `pick`, `mix`, `trade`, `boss` |
 | `common` 뽑기 방 | `desk` 조종 유닛이 서는 곳, `draw`, `shops[]`, `modes[]`, `sends[]` | `shops` 는 `box`, `cost`, `give`. `sends` 는 사람 수만큼, `modes` 는 난이도 수만큼 |
-| `common` 고르기 방 | `spare` 산 조종 유닛이 나오는 곳, `picks[]` | `box`, `role`, `sample`(견본 자리 `[x, y]`). 3개 이상 |
+| `common` 고르기 방 | `spare` 산 조종 유닛이 나오는 곳, `picks[]` | `box`, `role`, `sample`(견본 자리 `[x, y]`). 3개 이상. 견본은 몸이 벽에 안 닿게 반 칸 넘게 띄운다. 닿으면 게임이 못 놓아서 거절한다 |
 | `common` 나머지 방 | `mix`. `trade` 와 `gifts[]`. `arrive`, `exit`, `boss`, `guard` | `gifts` 는 사람 수만큼. `guard` 는 먼저 부술 것이 있을 때만 |
 | `pads` | 하는 일마다 비콘 종류 | `draw`, `shop`, `pick`, `hold`, `move`, `mode` 에 비콘 여섯을 하나씩 |
 | `roles.commander`, `core` | 조종 유닛(`unit`, `refund`), 본진(`unit`) | 걷는 유닛, 건물 |
@@ -266,6 +266,7 @@ python3 balance.py --design 내설계/design.json --suggest
 | 벽 | 서투르게 진 판의 60% 넘게가 한 라운드에 몰리지 않는다 | 예시는 25%, 42% | 그 라운드의 `hp` 를 앞뒤로 나눈다 |
 | 단계 사이 | 새 단계 조합을 얻는 간격이 전체의 45% 이하, 맨 위는 25~80% 사이 | 예시는 맨 위를 40라운드의 17, 30라운드의 11에 얻는다 | `merges` 의 재료, 앞쪽 `ore` |
 | 저장된 값 | 설계와 맵이 똑같다 | 위 "설계 파일 형식" | 같은 유닛을 두 번 적은 곳 |
+| 값 표시 | 돈을 쓰는 비콘(사기, 돈 보내기)마다 남은 양이 값과 같은 미네랄이 5칸 안에 있다. `names.pad_draw` 에는 `{draw_cost}`, `names.pad_pick` 에는 `{commander}` | 사기 전에 얼마인지 보여야 한다. 자리는 레시피가 찾는다. 일꾼이 캐면 값이 줄어드니 둘레 한 칸까지 못 걷는 벽 위에만 놓는다 | 비콘을 방 가장자리로 옮긴다 |
 
 모의는 셈이다. 효율 0.4 는 서투른 사람, 0.6 은 보통, 0.8 은 잘하는 사람으로 봤다. 유닛끼리 밀리는 것, 스팀팩,
 범위 피해는 넣지 않았다. 기준값은 두 예시를 맞추며 정한 것이고 사람이 해 본 값이 아니다.
@@ -444,6 +445,7 @@ python3 recipe.py --design 내설계/design.json --options 조각.json out.scx  
 | --- | --- | --- |
 | `title`, `description` | 방 목록. 무슨 맵, 몇 명 | 15자, 한두 문장 |
 | `names.pad_*` | 비콘 이름. 하는 일과 값 | 12자 |
+| `names.sign_shop`, `names.sign_send` | 값만큼 남은 미네랄을 눌렀을 때의 이름. 무엇의 값인가 | 10자 |
 | `names.btn_*` | 버튼에 뜨는 이름. 하는 일 | 10자 |
 | `unit_names` | 유닛을 부르는 이름. 버튼 유닛과 건물도 | 8자 |
 | `messages.start` | 시작하자마자. 뽑기, 구매, 조합하는 법 | 3~4줄, 한 줄 50자 |
@@ -489,7 +491,8 @@ python3 recipe.py --design 내설계/design.json out.scx --extra-triggers 글.tx
 
 - 트리거 글에 `@P@` 가 있으면 사람 수만큼 펼친다. `@b1@` 은 그 역할의 유닛으로 바뀐다. 트리거 사이는 `//---//` 줄로 나눈다.
 - 물건은 `locations`(구역마다면 `zone_box`, 하나면 맵 좌표 `box`), `units`(`zone_at` 이나 `x`, `y`, 그리고 `owner`),
-  `unit_settings` 다. 설계가 이미 쓰는 이름과 유닛 설정은 거절한다.
+  `unit_settings` 다. 설계가 이미 쓰는 이름과 유닛 설정은 거절한다. `units` 의 미네랄에 `resource` 를 적으면 남은 양이 된다.
+- 돈을 받는 비콘을 얹으면 6칸 안에 값이 보여야 한다. 안 보이면 거절한다. `examples/extras/hero-shop.json` 은 방 밖 벽 위에 미네랄 40을 둔다.
 
 | | 쓰는 것 | 비어 있는 것 |
 | --- | --- | --- |
@@ -523,7 +526,7 @@ python3 recipe.py --design 내설계/design.json out.scx --extra-triggers 글.tx
 
 ## 확인한 것과 못 한 것
 
-- 테스트 48개. 트리거 글을 해석기로 돌려 뽑기 비율, 구매, 고르기, 버튼 넷, 조합식 전부, 되돌리기, 선물, 마인,
+- 테스트 51개. 트리거 글을 해석기로 돌려 뽑기 비율, 구매, 고르기, 버튼 넷, 조합식 전부, 되돌리기, 선물, 마인,
   난이도, 탈락, 보스 기한, 승리를 두 설계에서 봤다. 망친 설계 거절, 저장한 맵 견주기, 유닛 교체, 얹기도 들어 있다.
 - 선택 항목: 끈 맵은 넣기 전에 만든 맵과 CHK 가 바이트까지 같다(두 예시). 켠 맵 둘은 `check_map.py` 통과, 소용없는 버튼 0. 켠 맵에
   더 열린 버튼은 설계가 정한 공격 업그레이드뿐이다.

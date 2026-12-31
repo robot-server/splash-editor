@@ -12,11 +12,14 @@ import os
 import random
 
 import _design  # noqa: F401  스킬의 scripts 폴더를 먼저 연다
+import check_map
+import compare_maps
 import scmap
 from _design import CliError, path_length
 
 TILESETS = {"Badlands": 0, "Space": 1, "Ashworld": 3, "Jungle": 4, "Desert": 5, "Ice": 6, "Twilight": 7}
 MINI = 4                                # 타일 하나는 걷기 칸 4x4
+SIGN_NEAR = 5                           # 값을 보여 줄 미네랄은 비콘에서 이 안에 둔다 (타일)
 
 
 def to_path(path, x, y):
@@ -358,13 +361,52 @@ def measure(d, cli):
     return spots, bad, note
 
 
+def signs(d, cli):
+    """값을 보여 줄 미네랄의 자리. [(종류, 값, 가운데 x, 가운데 y)].
+
+    조종 유닛이 일꾼이면 미네랄을 캐서 값이 줄어든다. 그래서 둘레 한 칸까지 모두 못 걷는 벽 위에만 놓는다. 길도 안 막는다.
+    자기 비콘이 다른 상점보다 가까운 곳 가운데 가장 가까운 자리를 쓴다.
+    """
+    g, common, out, used = Ground(d, cli), d.common_boxes(), [], set()
+    rows = [(f"shop{i}", "shop", s["cost"]) for i, s in enumerate(d.common["shops"])]
+    rows += [(f"send{p}", "send", d.rules["gift_ore"]) for p in d.humans]
+    at = {k: center(common[k]) for k, *_ in rows}
+
+    def shut(x, y):
+        return 0 <= x < g.w and 0 <= y < g.h - 1 and not any(map(any, (r[x * MINI:(x + 1) * MINI] for r in g.grid[y * MINI:(y + 1) * MINI])))
+    for key, kind, cost in rows:
+        x0, y0, x1, y1 = common[key]
+        spots = []
+        for tx in range(math.ceil(x0 - SIGN_NEAR), math.floor(x1 + SIGN_NEAR)):
+            for ty in range(math.ceil(y0 - SIGN_NEAR), math.floor(y1 + SIGN_NEAR)):
+                spot = tx + 1, ty + .5                      # 미네랄은 가로 두 칸, 세로 한 칸이다
+                far = math.dist(at[key], spot)
+                if (far <= min(math.dist(c, spot) for c in at.values())
+                        and all(shut(x, y) and (x, y) not in used for x in range(tx - 1, tx + 3) for y in range(ty - 1, ty + 2))):
+                    spots.append((far, *spot))
+        if not spots:
+            raise CliError(f"common 의 {key} 비콘 둘레 {SIGN_NEAR}칸 안에 값을 보여 줄 미네랄을 놓을 벽이 없습니다. "
+                           "비콘을 방 가장자리로 옮기거나, 같은 일을 하는 비콘 사이를 넓히세요")
+        _, x, y = min(spots)
+        used |= {(int(x) - 1, int(y)), (int(x), int(y))}
+        out.append((kind, cost, x, y))
+    return out
+
+
 def placed(cli):
-    """다 놓은 맵에서 절벽이나 물에 걸친 유닛과 건물."""
+    """다 놓은 맵에서 절벽이나 물에 걸친 유닛과 건물, 몸이 벽에 닿아 게임이 못 놓는 유닛, 값이 안 보이는 상점."""
     info, bad = cli.info(), []
     for u in cli.units():
         name, at = u["type_name"], (u["x"] // 32, u["y"] // 32)
-        if name != "Start Location" and cli.nearest_legal(name, *at, info["width"], info["height"]) != at:
+        if name != "Start Location" and not name.startswith("Mineral Field") and cli.nearest_legal(name, *at, info["width"], info["height"]) != at:
             bad.append(f"{name} {at}: 절벽이나 물에 걸칩니다. 한 칸 더 안쪽으로 옮기세요")
+    saved = compare_maps.load(cli.path)
+    for where, costs in check_map.hidden_prices(saved)[0]:
+        bad.append(f"로케이션 '{where}': 미네랄 {', '.join(map(str, costs))} 이 드는데 비콘 가까이에서 그 값이 안 보입니다. "
+                   "남은 양이 값과 같은 미네랄을 옆에 두거나 이름에 값을 넣으세요")
+    for name, *at in check_map.no_room(cli.path, saved):
+        bad.append(f"{name} {tuple(at)}: 몸이 벽에 닿아 시작할 때 '유닛을 놓을 수 없다' 는 글이 뜨고 안 나옵니다. "
+                   "고르기 견본이면 picks 의 sample 을 벽에서 떼세요")
     return bad
 
 

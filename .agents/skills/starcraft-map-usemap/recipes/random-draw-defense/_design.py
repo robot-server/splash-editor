@@ -66,6 +66,8 @@ NOT_WALKING = {
 }
 # 비콘은 종류마다 이름이 하나라 하는 일이 다르면 종류도 다르다.
 PAD_KINDS = ("draw", "shop", "pick", "hold", "move", "mode")
+# 값을 보여 주는 미네랄. 남은 양이 곧 값이다. 하는 일마다 종류를 달리해서 이름을 따로 붙인다.
+SIGNS = {"shop": "Mineral Field (Type 1)", "send": "Mineral Field (Type 2)"}
 ZONE_BOXES = ("hold", "out", "core", "house", "pylon")
 # 함께 쓰는 방. 방끼리, 방과 구역은 걸어서 오갈 수 없다. 방마다 그 안에 있어야 하는 자리를 적었다.
 ROOMS = {"draw": ("desk", "draw", "shop", "mode", "send"), "pick": ("spare", "pick"), "mix": ("mix",),
@@ -720,6 +722,12 @@ def check_text(d):
     for k in PAD_KINDS:
         if f"pad_{k}" not in t.get("names", {}):
             bad.append(f"text.names.pad_{k} 가 없습니다")
+    for k in SIGNS:
+        if not t.get("names", {}).get(f"sign_{k}"):
+            bad.append(f"text.names.sign_{k} 가 없습니다. 값만큼 남은 미네랄을 눌렀을 때 보일 이름입니다")
+    for k, need in (("draw", "{draw_cost}"), ("pick", "{commander}")):
+        if need not in t.get("names", {}).get(f"pad_{k}", need):
+            bad.append(f"text.names.pad_{k} 에 {need} 이 없습니다. 비콘을 눌렀을 때 무엇이 얼마나 드는지 보여야 합니다")
     for k in BUTTONS:
         if f"btn_{k}" not in t.get("names", {}):
             bad.append(f"text.names.btn_{k} 가 없습니다. 버튼을 누를 때 보일 이름입니다")

@@ -17,9 +17,6 @@ import _design
 import _terrain
 import balance
 
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
-import fix_names     # noqa: E402
-
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -83,7 +80,6 @@ def make(d, out, extra=((), None), say=lambda s: None, keep=None):
             raise _design.Rejected(_design.report("검사에서 걸려 맵을 내보내지 않았습니다.", [
                 ("저장된 값", "같은 유닛을 두 번 적은 곳", saved), ("지형", "map.terrain 의 파일, zone, common", ground),
                 ("난이도", "rounds, bosses, rules, merges, roles.defenders 의 power" + (", options" if d.options else ""), hard)]))
-        fix_names.apply(cli.path)     # 지은 이름이 게임에 나오게 한다. 능력치와 무기 피해는 그대로다
         if not cli.roundtrip():
             raise _design.CliError("다시 열어 저장한 CHK 가 달라졌습니다")
         os.replace(tmp, out)

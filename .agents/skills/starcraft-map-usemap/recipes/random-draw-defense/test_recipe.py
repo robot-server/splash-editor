@@ -10,6 +10,7 @@
 import argparse
 import collections
 import json
+import math
 import os
 import random
 import re
@@ -668,6 +669,17 @@ class RefuseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertRegex("\n".join(_terrain.placed(_build.build(d, os.path.join(tmp, "m.scx")))), "걸칩니다")
 
+    def test_sample_against_the_wall(self):
+        """고르기 견본의 가운데는 땅 위여도 몸이 벽에 닿으면 게임이 못 놓는다. 예시의 견본은 모두 놓인다."""
+        for name, i, near in (("space-ring", 4, [57.0, 60.9]), ("ruins-bend", 0, [60.3, 26])):
+            for move in (True, False):
+                d = changed(name, lambda x: x["common"]["picks"][i].update(sample=near) if move else None)
+                with self.subTest(name, move=move), tempfile.TemporaryDirectory() as tmp:
+                    bad = _terrain.placed(_build.build(d, os.path.join(tmp, "m.scx")))
+                    self.assertEqual(len(bad), move, bad)
+                    if move:
+                        self.assertRegex(bad[0], "몸이 벽에 닿아.*sample")
+
     def test_too_easy_and_impossible(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = design()
@@ -1073,6 +1085,42 @@ class MapTest(unittest.TestCase):
                     got[mode] = sections["UPRP"][(m - 1) * 20 + 5] if valid & 2 else None      # 2: 체력을 정한다
                 self.assertEqual(got, {i: m["hp"] for i, m in enumerate(d.modes, 1)})
                 self.assertEqual({i for i in range(64) if sections["UPUS"][i]}, {m - 1 for slots in seen.values() for m in slots})
+
+    def test_every_price_is_shown_by_its_pad(self):
+        """돈을 쓰는 비콘마다 남은 양이 값과 같은 미네랄이 있다. 값은 설계를 따라가고, 캘 수 없고, 처음부터 보인다."""
+        import check_map
+        import compare_maps
+        for name in EXAMPLES:
+            d = changed(name, lambda x: (x["common"]["shops"][1].update(cost=77), x["rules"].update(gift_ore=13)))
+            extra = example(d, "hero-shop") if name == FIRST else ((), None)
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                cli = _build.build(d, os.path.join(tmp, "m.scx"), extra)
+                self.assertEqual(_terrain.placed(cli), [])
+                self.assertEqual(check_map.hidden_prices(compare_maps.load(cli.path)), ([], []))
+                g, units, common = _terrain.Ground(d, cli), cli.units(), d.common_boxes()
+                minerals = [(u["x"] / 32, u["y"] / 32, u["resource"]) for u in units if u["type_name"].startswith("Mineral")]
+                eyes = [(u["x"] / 32, u["y"] / 32) for u in units if u["type_name"] == "Map Revealer"]
+                want = {**{f"shop{i}": s["cost"] for i, s in enumerate(d.common["shops"])}, **{f"send{p}": 13 for p in d.humans}}
+                for key, cost in want.items():
+                    x, y, amount = min(minerals, key=lambda m: math.dist(m[:2], _terrain.center(common[key])))
+                    self.assertEqual(amount, cost, key)
+                    self.assertFalse(any(g.walk(x - 1.95 + i / 4, y - 1.45 + j / 4) for i in range(16) for j in range(12)), key)
+                    self.assertLess(min(math.dist((x, y), e) for e in eyes), 9.5, key)
+                self.assertEqual(len(minerals), len(want) + (name == FIRST))
+
+    def test_shop_without_a_price_is_refused(self):
+        d = design()
+        trigs, objects = example(d, "hero-shop")
+        objects["units"] = [x for x in objects["units"] if "resource" not in x]
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = _terrain.placed(_build.build(d, os.path.join(tmp, "m.scx"), (trigs, objects)))
+        self.assertEqual(len(bad), 1, bad)
+        self.assertRegex(bad[0], "'hero': 미네랄 40 .*안 보입니다")
+        for word, change in (("names.sign_send", lambda x: x["text"]["names"].pop("sign_send")),
+                             ("pad_draw 에 {draw_cost}", lambda x: x["text"]["names"].update(pad_draw="뽑기")),
+                             ("pad_pick 에 {commander}", lambda x: x["text"]["names"].update(pad_pick="고르기"))):
+            with self.subTest(word), self.assertRaisesRegex(CliError, word):
+                changed(FIRST, change)
 
     def test_saved_value_that_differs_is_caught(self):
         """같은 유닛에 체력을 다르게 적으면 마지막 값만 남는다. 앞에서 못 거르더라도 다시 읽을 때 걸려야 한다."""
