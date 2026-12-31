@@ -38,6 +38,7 @@ ROLL = 128
 HP_LIMIT = 2 ** 31 // 256 - 1                   # 체력은 256배로 저장된다. 부호 있는 32비트에 들어가는 값 (8388607)
 PADS = {"draw": "Terran Beacon", "merge": "Zerg Beacon", "bank": "Protoss Beacon", "buy": "Terran Flag Beacon",
         "jump": "Protoss Flag Beacon", "home": "Zerg Flag Beacon"}
+GIFT_FLAG = "Flag"                               # 돈 보내기 자리의 표지. 주인의 색으로 누구 자리인지 알린다
 HEALER = "Terran Medic"                         # 회복 자리의 표지
 BASE_PLACES = ("camp", "arrive", "heal", "bank", "aside", "merge", "buy", "jump", "front", "tickets", "draw")
 # 무기 업그레이드 -> (계열, 건물, 둘째 단계부터 필요한 것까지)
@@ -180,7 +181,8 @@ TEXTS = {
     "clear": "목표를 부숨 {region} {target} {bonus}", "left": "그다음 줄. 남은 목표 수 {left}",
     "win": "이김", "lose": "모두 쓰러짐", "reward": "보상을 받음 {why} {prize}", "board": "점수판 이름",
 }
-NAMES = ("draw_ticket", "rare_ticket", "pad_draw", "pad_merge", "pad_bank", "pad_buy", "pad_jump", "pad_home", "healer",
+PRICE_WORDS = {"pad_buy": "{draw_price}", "pad_jump": "{jump_price}", "pad_gift": "{gift}", "pad_bank": "{bank_gold} {bank_ore} {bulk_gold} {bulk_ore}"}
+NAMES = ("draw_ticket", "rare_ticket", "pad_draw", "pad_merge", "pad_bank", "pad_buy", "pad_jump", "pad_gift", "pad_home", "healer",
          "weapon_shop", "annex")
 PLAIN = ("title", "description", "noun", "currency", "gold", "objectives")
 TOP = {"concept", "choices", "players", "map", "ground", "base", "start", "tickets", "odds", "merge", "unique_from", "grades",
@@ -310,6 +312,7 @@ class Design:
                 raise wrong[0]
         *_, self.pools, _ = together(self.read_options, boss_is_fine, self.check_cast, self.check_regions, self.make_pools, self.check_rest)
         self.check_roles()
+        self.check_prices()
 
     # --- 꼴 ---
 
@@ -987,11 +990,25 @@ class Design:
         v = {"noun": p["noun"], "currency": p["currency"], "gold": p["gold"], "start": p["start"]["draw"],
              "players": "1" if p["players"] == 1 else f"1~{p['players']}", "goals": len(self.regions),
              "draw_price": p["prices"]["draw"], "jump_price": p["prices"]["jump"], "gift": p["prices"]["gift"],
+             "bulk_gold": (p["bank"].get("bulk") or [p["bank"]["gold"]])[0], "bulk_ore": (p["bank"].get("bulk") or [0, p["bank"]["ore"]])[1],
              "bank_gold": p["bank"]["gold"], "bank_ore": p["bank"]["ore"]}
         return v | {k: n[k] for k in n}
 
     def say(self, text: str, **more) -> str:
         return fill(text, self.values() | more)
+
+    def check_prices(self) -> None:
+        """돈이나 골드가 드는 비콘은 이름에 값이 나와야 한다. 밟기 전에 눌러 보고 알 수 있게."""
+        p, bad = self.plan, []
+        need = {"pad_buy": [p["prices"]["draw"]], "pad_jump": [p["prices"]["jump"]], "pad_gift": [p["prices"]["gift"]],
+                "pad_bank": [p["bank"]["gold"], p["bank"]["ore"], *(p["bank"].get("bulk") or [])]}
+        for key, costs in need.items():
+            name = self.say(p["names"][key])
+            lack = [str(n) for n in costs if not re.search(rf"(?<!\d){n}(?!\d)", name)]
+            if lack:
+                bad.append(f"names.{key}: 이름에 값 {', '.join(lack)} 이 안 보입니다. 숫자를 적지 말고 {PRICE_WORDS[key]} 를 넣으세요. 지금: {name}")
+        if bad:
+            raise RecipeError("\n".join(bad))
 
     def text(self, key: str, **more) -> str:
         return self.say(self.plan["texts"][key], **more)
@@ -1506,7 +1523,7 @@ class Placer:
         for q in range(1, d.people + 1):
             if d.people > 1:
                 gx, gy = mid(places[f"gift{q}"])
-                self.put("Flag", gx, gy, q, True)
+                self.put(GIFT_FLAG, gx, gy, q, True)
         for g in p["base"].get("guards", ()):
             self.put(g["unit"], *g["at"], 7, True)
         self.shops()
@@ -1620,6 +1637,8 @@ def numbers(design: Design) -> list[dict]:
     names = design.plan["names"]
     for key, pad in PADS.items():
         plain(f"names.pad_{key}", pad, design.say(names["pad_" + key]))
+    if design.people > 1:                       # 자리 임자 색의 깃발. 얼마를 보내는지 이름으로 보인다
+        plain("names.pad_gift", GIFT_FLAG, design.say(names["pad_gift"]))
     plain("names.healer", HEALER, design.say(names["healer"]))
     for key in ("draw", "rare"):
         plain(f"tickets.{key}", design.plan["tickets"][key], names[key + "_ticket"])

@@ -96,7 +96,7 @@ JSON 하나다. 표에 "뺄 수 있음" 이 없으면 꼭 적는다. 자리는 �
 | `noun`, `currency`, `gold` | 캐릭터, 미네랄, 골드를 부르는 말. 글 속 `{noun}` 등에 들어간다 |
 | `forces` | `{"players": 우리 편 이름, "foes": 적 이름}` |
 | `texts` | 게임 중 글 23칸. `--list-texts` 가 칸과 나오는 때, 쓸 수 있는 `{낱말}` 을 보여 준다 |
-| `names` | 비콘·건물 이름 11칸(`draw_ticket`, `rare_ticket`, `pad_draw`, `pad_merge`, `pad_bank`, `pad_buy`, `pad_jump`, `pad_home`, `healer`, `weapon_shop`, `annex`)과 `enemies` 의 역할마다 하나 |
+| `names` | 비콘·건물 이름 12칸(`draw_ticket`, `rare_ticket`, `pad_draw`, `pad_merge`, `pad_bank`, `pad_buy`, `pad_jump`, `pad_gift`, `pad_home`, `healer`, `weapon_shop`, `annex`)과 `enemies` 의 역할마다 하나. 드는 것은 이름에 보이게 한다. 아래 "글" 을 본다 |
 | `lanes` | 명단이 쓰는 계열마다 이름. 계열은 `infantry` `vehicle` `ship` `ground` `air` `claw` `spine` `wing` |
 
 선택 항목은 `options` 에 적는다. 뺄 수 있고, 빼면 꺼진다. 칸은 아래 "선택 항목" 에 있다.
@@ -341,6 +341,8 @@ JSON 하나다. 표에 "뺄 수 있음" 이 없으면 꼭 적는다. 자리는 �
 
 - `objectives` 는 제목을 노랑, 이기는 조건을 초록, 지는 조건을 빨강으로 띄운다. 색이 하나도 없으면 거절한다.
 - `texts` 는 첫 낱말의 색만 봐도 얻었는지, 모자란지, 위험한지 갈리게 한다. 숫자와 비콘 이름만 따로 띄우고 `\x02` 로 돌아온다. 한 글에 두세 가지까지, 문장을 통째로 칠하지 않는다.
+
+**값은 밟기 전에 보여야 한다.** 돈이나 골드가 드는 자리는 비콘이나 표지를 누르면 나오는 이름에 값을 넣는다. 숫자를 적지 말고 `{draw_price}`(뽑기권), `{jump_price}`(순간이동), `{gift}`(보내기), `{bank_gold}` `{bank_ore}` `{bulk_gold}` `{bulk_ore}`(환전)를 넣으면 값을 바꿔도 따라 바뀐다. 이름에 값이 없으면 거절한다. 돈 보내기 자리는 자리 임자 색의 깃발이 `pad_gift` 이름을 단다. 뽑기와 합치기도 무엇이 몇 개 드는지 적는다.
 
 ### 자주 망가지는 모습
 

@@ -148,8 +148,8 @@
 
   "names": {
     "draw_ticket": "뽑기권", "rare_ticket": "고급 뽑기권",
-    "pad_draw": "뽑기", "pad_merge": "합치기", "pad_bank": "환전 ({bank_gold} {gold} = {bank_ore} {currency})", "pad_buy": "{draw_ticket} 사기 ({draw_price})",
-    "pad_jump": "순간이동 ({jump_price})", "pad_home": "기지로 돌아가기", "healer": "여기서 회복", "weapon_shop": "업그레이드", "annex": "업그레이드에 필요한 건물",
+    "pad_draw": "뽑기 ({draw_ticket} 1장)", "pad_merge": "합치기 ({noun} 2명)", "pad_bank": "{gold} 환전 ({bank_gold}→{bank_ore}, {bulk_gold}→{bulk_ore})", "pad_buy": "{draw_ticket} 사기 ({draw_price})",
+    "pad_jump": "순간이동 ({jump_price})", "pad_gift": "{currency} {gift} 보내기", "pad_home": "기지로 돌아가기", "healer": "여기서 회복", "weapon_shop": "업그레이드", "annex": "업그레이드에 필요한 건물",
     "puppy": "새끼 들개", "dog": "들개", "snake": "독사", "cobra": "코브라", "bandit": "도적", "wasp": "말벌", "rhino": "코뿔소", "chief": "도적 두목",
     "tower": "가시탑", "eye": "감시탑", "pit": "들개 구덩이", "hole": "코브라 구덩이", "kennel": "들개 굴", "eggs": "독사 알집", "store": "도적 창고", "hive": "말벌집", "cage": "코뿔소 우리"
   },

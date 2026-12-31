@@ -151,8 +151,8 @@
 
   "names": {
     "draw_ticket": "인간 포로", "rare_ticket": "붉은 영혼",
-    "pad_draw": "변신", "pad_merge": "합치기", "pad_bank": "먹이 → 미네랄 ({bank_gold} = {bank_ore})", "pad_buy": "{draw_ticket} 데려오기 ({draw_price})",
-    "pad_jump": "인간 기지로 뛰어들기 ({jump_price})", "pad_home": "둥지로 돌아가기", "healer": "쉬는 곳", "weapon_shop": "괴물 강화", "annex": "강화에 필요한 건물",
+    "pad_draw": "변신 ({draw_ticket} 1명)", "pad_merge": "합치기 ({noun} 2마리)", "pad_bank": "{gold} 환전 ({bank_gold}→{bank_ore}, {bulk_gold}→{bulk_ore})", "pad_buy": "{draw_ticket} 데려오기 ({draw_price})",
+    "pad_jump": "인간 기지로 뛰어들기 ({jump_price})", "pad_gift": "{currency} {gift} 주기", "pad_home": "둥지로 돌아가기", "healer": "쉬는 곳", "weapon_shop": "괴물 강화", "annex": "강화에 필요한 건물",
     "private": "신병", "burner": "화염병", "biker": "오토바이병", "robot": "두 발 로봇", "pilot": "전투기", "tank": "탱크", "agent": "특수 요원", "ship": "전함", "boss": "사령관",
     "radar": "레이더", "barracks": "신병 숙소", "garage": "오토바이 차고", "school": "훈련소", "factory": "자동차 공장", "airport": "비행장", "lab": "연구소", "armory": "무기 창고", "center": "사령부"
   },

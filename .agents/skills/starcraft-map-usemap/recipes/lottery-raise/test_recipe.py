@@ -270,7 +270,9 @@ class Rules(unittest.TestCase):
                 ({"mob_percent": [100, 80, 60, 40, 20, 10]}, "커져야"), ({"mob_percent": [50]}, "사람 수만큼"), ({"few": {"draw": [0, 1, 2, 3, 4, 5], "say": "x"}}, "few 는"),
                 ({"few": {"draw": [2, 1, 0, 0, 0, 0], "say": " "}}, "few 는"),
                 ({"objectives": "목표를 모두 부수세요"}, "objectives 에 색이 없습니다"), ({"texts.gift": "\\x11대박!"}, "texts.gift"), ({"grades.3.color": "\\x08"}, "grades 4번째"),
-                ({"boss.call.say": "\\x1C부하!"}, "boss.call.say"), ({"rewards.0.when": {"luck": 1}}, "rewards"),
+                ({"boss.call.say": "\\x1C부하!"}, "boss.call.say"),
+                ({"names.pad_buy": "뽑기권 사기"}, "값 800"), ({"names.pad_gift": "돈 보내기"}, "{gift}"), ({"names.pad_jump": "순간이동 (1000)"}, "값 100"),
+                ({"names.pad_bank": "환전 ({bank_gold} = {bank_ore})"}, "10000, 1100"), ({"rewards.0.when": {"luck": 1}}, "rewards"),
                 ({"unique_merge_from": 9}, "unique_merge_from")):
             with self.subTest(change), self.assertRaises(recipe.RecipeError) as e:
                 design(change=change)
@@ -561,6 +563,15 @@ class Flow(unittest.TestCase):
             self.assertTrue(w.inside(hero, "aside"))
         self.assertEqual(w.ignored, [])
 
+    def test_prices_are_on_the_spot(self):
+        """돈이 드는 자리마다 거기 서 있는 것의 이름에 값이 있고, 값을 바꾸면 이름도 바뀐다."""
+        for d in (design(), design(change={"prices.draw": 777, "prices.jump": 66, "prices.gift": 55, "bank.gold": 444}), design(SNOW)):
+            label = {r["unit"]: r["label"] for r in recipe.numbers(d)}
+            p, bank = d.plan["prices"], d.plan["bank"]
+            for unit, costs in ((recipe.PADS["buy"], [p["draw"]]), (recipe.PADS["jump"], [p["jump"]]), (recipe.GIFT_FLAG, [p["gift"]]),
+                                (recipe.PADS["bank"], [bank["gold"], bank["ore"], *bank["bulk"]])):
+                self.assertLessEqual({str(n) for n in costs}, set(re.findall(r"\d+", label[unit])), unit)
+
     def test_words_that_matter_are_colored(self):
         """나온 글의 절반 넘게는 색으로 띄운다. 글은 기본색으로 돌아오거나 끝까지 한 색이다."""
         for d in (design(), design(SNOW), optional()):
@@ -652,7 +663,7 @@ class Options(unittest.TestCase):
     """선택 항목: 직접 쓰는 스킬."""
 
     # 선택 항목을 넣기 전의 코드로 뽑은 값. 뼈대의 트리거나 수치를 일부러 바꿨을 때만 새로 적는다.
-    BEFORE = {DESERT: "24280519197d72df7fca4453a9434cc038e56f53", SNOW: "1f75a1d23c3004d31ce5c0e9d425ba18e59752d8"}
+    BEFORE = {DESERT: "704ad4af5b4711209a5a7233ba3c567396fa130d", SNOW: "9147f70bbc492556dde48622b4d875e703671ea1"}
 
     @staticmethod
     def print_of(d):
