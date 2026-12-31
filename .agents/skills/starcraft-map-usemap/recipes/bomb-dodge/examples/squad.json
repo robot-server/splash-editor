@@ -1,0 +1,335 @@
+{
+  "concept": "정글을 지나 사원까지 가야 하는데, 절반이 살아서 오지 않으면 문이 안 열린다.",
+  "dilemmas": [
+    "먼저 닿은 사람은 기다릴 수밖에 없다. 서두르다 죽으면 모두가 진다.",
+    "목숨이 남은 사람을 먼저 보낼까, 아껴 둘까.",
+    "보스를 한 대 더 때릴까, 다음 박자 전에 빠질까."
+  ],
+  "void": "Water",
+  "floor": [
+    {
+      "from": "A",
+      "pad": "High Dirt",
+      "bomb": "Raised Jungle"
+    },
+    {
+      "from": "F",
+      "pad": "Temple",
+      "bomb": "Jungle"
+    }
+  ],
+  "units": {
+    "runner": "Terran Medic",
+    "vine": "Zerg Drone",
+    "water": "Zerg Broodling",
+    "rock": "Terran Firebat",
+    "tiger": "Zerg Hydralisk",
+    "warn": "Zerg Mutalisk",
+    "beacon": "Zerg Beacon",
+    "goal": "Protoss Beacon"
+  },
+  "players": 6,
+  "party": 4,
+  "level": "normal",
+  "rules": {
+    "advance": "half",
+    "short": "lose"
+  },
+  "lives": 1,
+  "beacons": {
+    "D": 1,
+    "F": {
+      "bodies": 1,
+      "runner": "Zerg Zergling"
+    },
+    "H": 1,
+    "J": 2
+  },
+  "board": "deaths",
+  "sounds": {
+    "checkpoint": "sound\\Misc\\PRescue.wav",
+    "out": "sound\\Misc\\Buzz.wav"
+  },
+  "options": {
+    "boss": {
+      "stage": 10,
+      "at": [
+        32,
+        44
+      ],
+      "unit": "Fenix (Zealot)",
+      "hp": 700,
+      "text": {
+        "name": "사원지기",
+        "appear": "\u0006{name} 등장!\u0002 잡아야 문이 열립니다.\n\u0002터진 자리로 들어가 때리고 \u0003바로 빠지세요.",
+        "blocked": "\u0006{name}\u0002 때문에 문이 안 열립니다.",
+        "down": "\u0007{name} 쓰러짐!\u0002 폭탄이 곧 꺼집니다. \u0003절반이\u0002 올라가세요.",
+        "briefing": "마지막에 보스가 있습니다. 깎은 체력은 다시 차지 않습니다."
+      }
+    }
+  },
+  "text": {
+    "title": "정글 분대",
+    "description": "넷이면 둘, 여섯이면 셋이 살아서 와야 합니다.\n사원의 보스를 잡으면 이깁니다.",
+    "force_players": "분대",
+    "force_bombs": "정글",
+    "welcome": "\u0003{title}\n\u0002밝은 흙은 안전하고 \u0006풀숲 길\u0002은 정해진 순서로 터집니다.\n\u0003절반\u0002이 살아서 와야 다음 길이 열립니다.",
+    "objectives": "\u0003절반이 살아서 사원까지\n\u0007승리: \u0002보스를 잡고 절반이 올라간다\n\u0006패배: \u0002살아 있는 사람이 절반보다 적어진다\n\u0002미네랄은 \u0004남은 목숨\u0002, 가스는 \u0004지금 길",
+    "lives": "여분 목숨 \u0004{lives}개\u0002로 시작합니다. 비콘에서 다시 찹니다.",
+    "stage": "\u0003{n}번 길\u0002 / \u0004{name}",
+    "checkpoint": "\u0007모두 되살아났습니다.\u0002 한 사람에 \u0004{bodies}마리",
+    "swap": "\u0003이제 저글링입니다.\u0002 빨라졌으니 유닛을 다시 고르세요.",
+    "wait": "\u0007닿았습니다!\u0002 절반이 올 때까지 기다리세요.",
+    "respawn": "\u0006목숨을 하나 썼습니다.\u0002 길 앞에서 다시 갑니다.",
+    "out": "\u0006목숨이 없습니다.\u0002 다음 비콘까지 구경합니다.",
+    "win": "\u0007사원을 되찾았습니다!\u0002 승리!",
+    "lose": "\u0006살아남은 사람이 모자랍니다.\u0002 패배",
+    "board": "죽은 횟수",
+    "briefing": [
+      "정글을 지나 사원까지 갑니다.",
+      "한 명만 와서는 안 됩니다. 절반이 살아서 와야 합니다.",
+      "처음에는 메딕이고, 가운데 비콘에서 저글링으로 바뀝니다."
+    ]
+  },
+  "tileset": "jungle",
+  "scenery": {
+    "a": "Dirt",
+    "b": "Jungle",
+    "c": "Raised Jungle"
+  },
+  "map": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaa  ",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "         aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ",
+    "              aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa     ",
+    "                   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa         ",
+    "                         aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa             ",
+    "                                  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaa  ",
+    "                                               aaaaaaaaaaaaaaaaaaaaaa  aaaaaaaaaaaaaaaaaaaaaaaaa",
+    "                                                                   aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "    aaaaaaaa                                                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    " aaaaaaaaaaaaaaaa                                             aaaaaaaaaaaaaaaaaaaaaabbbbbaaaaaaa",
+    "aaaaaaaaaaaaaaaaaa                                           aaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaa",
+    "bbbbbbaaaaaaaaaaaaa                                         aaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbaaaaaaaaaaa                                         aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbbaaaaaaaaaaa                                       aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbbaaaaaaaaaaa                                       aaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbbaaaaaaaaaaa                                      aaaaaaaaaaaabbbbbbbbbbbbbbccccbbbbbbbb",
+    "bbbbbbbbbaaaaaaaaaaa                                     aaaaaaaaaaabbbbbbbbbbbbbcccccccccccbbbb",
+    "bbbbbbbbbaaaaaaaaaaa                                     aaaaaaaaaabbbbbbbbbbbcccccccccccccccccb",
+    "bbbbbbbbbbaaaaaaaaaa                                    aaaaaaaaaabbbbbbbbbbcccccccccccccccccccc",
+    "bbbbbbbbbbaaaaaaaaaa                                   aaaaaaaaaabbbbbbbbbbbcccccccccccccccccccc",
+    "bbbbbbbbbbaaaaaaaaaa                                  aaaaaaaaaabbbbbbbbbbbbcccccccccccccccccccc",
+    "bbbbbbbbbbaaaaaaaaaa                                 aaaaaaaaaabbbbbbbbbbbbbbccccccccccccccccccc",
+    "bbbbbbbbbaaaaaaaaaaa                                aaaaaaaaaabbbbbbbbbbbbbbbbcccccccccccccccccb",
+    "bbbbbbbbaaaaaaaaaaa       KKKKKKKKKKKKKK            aaaaaaaaabbbbbbbbbbbbbbbbbbbcccccccccccccccb",
+    "bbbbbbaaaaaaaaaaaaa       KKKKKKKKKKKKKK           aaaaaaaaabbbbbbbbbbbbbbbbbbbbbcccccccccccccbb",
+    "bbaaaaaaaaaaaaaaaaa       KKKKKKKKKKKKKK           aaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbcccbbbbb",
+    "aaaaaaaaaaaaaaaaaa        KKKKKKKKKKKKKK           aaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaaa        KKKKKKKKKKKKKK            aaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaaa         KKKKKKKKKKKKKK            aaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa          KKKKKKKKKKKKKK             aaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaa           KKKKKKKKKKKKKK              aaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaa                   3                     aaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbaa",
+    "aaaaaaaaaaaaa                    2                      aaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbaaaa",
+    "                               121                       aaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbaaaaaaa",
+    "                               3 3                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "       aaaaaaaaaaa             2123                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaa            1                          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaa          3                           aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaa   JJJJJJJJJJJJ                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaa   JJJJJJJJJJJJ 2121IIIIIIII             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaaaaaaaaaaaaaaaaa   JJJJJJJJJJJJ 1   IIIIIIII               aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "aaaaaaaaabbaaaaaaaaaaaaa   JJJJJJJJJJJJ 212 IIIIIIII                 aaaaaaaaaaaaaaaaaaaaaaaaaa ",
+    "aaaabbbbbbbbbbaaaaaaaaaa   JJJJJJJJJJJJ   1 IIIIIIII                   aaaaaaaaaaaaaaaaaaaaaa   ",
+    "abbbbbbbbbbbbbbaaaaaaaaa   JJJJJJJJJJJJ1212 IIIIIIII                     aaaaaaaaaaaaaaaaaa     ",
+    "bbbbbbbbbbbbbbbbaaaaaaaa   JJJJJJJJJJJJ     IIIIIIII                         aaaaaaaaaaa        ",
+    "bbbbbbbbbbbbbbbbbaaaaaaa                        9                                               ",
+    "bbbbbbbbbbbbbbbbbbaaaaaa                       182                                              ",
+    "bbbbbbbbbbbbbbbbbbbaaaaa                        7                                               ",
+    "bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa              6                                               ",
+    "bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa              5                                               ",
+    "bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaa              24                                               ",
+    "bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaa                31                                              ",
+    "bbbbbbbbbbbbbbbbbbbbaaaaaaaaaaa                 2                                               ",
+    "bbbbbbbbbbbbbbbbbbbaaaaaaaaaaa                  1                                               ",
+    "bbbbbbbbbbbbbbbbbbaaaaaaaaaaa               HHHHHHHHH                                           ",
+    "bbbbbbbbbbbbbbbbaaaaaaaaaaa                 HHHHHHHHH      GGGGGGGG         FFFFFFFFFFFF        ",
+    "bbbbbbbbbbbbbbaaaaaaaaaaa                   HHHHHHHHH......GGGGGGGG         FFFFFFFFFFFF        ",
+    "bbbbbbbbbbbbaaaaaaaaaa                      HHHHHHHHH.    .GGGGGGGG 1    3  FFFFFFFFFFFF        ",
+    "aaaaaabbbaaaaaaaaaa                         HHHHHHHHH.    .GGGGGGGG122331122FFFFFFFFFFFF        ",
+    "aaaaaaaaaaaaaaaaa                           HHHHHHHHH......GGGGGGGG 3   2   FFFFFFFFFFFF        ",
+    "aaaaaaaaaaaaaa                              HHHHHHHHH      GGGGGGGG         FFFFFFFFFFFF        ",
+    "                                                                            FFFFFFFFFFFF        ",
+    "                                                                                3               ",
+    "                                                                                3221            ",
+    "                                                                                   1            ",
+    "                                                                                   3            ",
+    "                                                                                2233            ",
+    "                                                                                1               ",
+    "                                                                                1               ",
+    "                                                                              EEEEEEEEE         ",
+    "                                                           DDDDDDDDD          EEEEEEEEE         ",
+    "                                          CCCCCCCC         DDDDDDDDD  .   .   EEEEEEEEE         ",
+    "          AAAAAAAA         BBBBBBBB112211 CCCCCCCC.  .  .  DDDDDDDDD1234567899EEEEEEEEE         ",
+    "          AAAAAAAA         BBBBBBBB2    1 CCCCCCCC.........DDDDDDDDD    .   . EEEEEEEEE         ",
+    "          AAAAAAAA2   1   2BBBBBBBB2    22CCCCCCCC  .  .  .DDDDDDDDD          EEEEEEEEE         ",
+    "          AAAAAAAA112211221BBBBBBBB112  1 CCCCCCCC         DDDDDDDDD          EEEEEEEEE         ",
+    "          AAAAAAAA         BBBBBBBB  2211 CCCCCCCC                                              ",
+    "          AAAAAAAA         BBBBBBBB                                                             ",
+    "                                                                                                ",
+    "                                                                                                ",
+    "                                                                                                ",
+    "                                                                                                ",
+    "                                                      aaaaaaaaaaaaaaaa                          ",
+    "                 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                ",
+    "           aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa         ",
+    "          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa          "
+  ],
+  "stages": [
+    {
+      "name": "덤불에 숨으며",
+      "steps": [
+        "vine 1 1008",
+        "vine 2 1008"
+      ]
+    },
+    {
+      "name": "둘씩 짝지어 건너기",
+      "steps": [
+        "vine 1 1008",
+        "vine 2 1008"
+      ]
+    },
+    {
+      "name": "순찰 두 마리",
+      "steps": [],
+      "movers": [
+        {
+          "unit": "tiger",
+          "path": [
+            [
+              50,
+              83
+            ],
+            [
+              58,
+              83
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "밀려오는 물",
+      "steps": [
+        "water 1>8 168",
+        "water 9 1512"
+      ]
+    },
+    {
+      "name": "세 번 접힌 길",
+      "steps": [
+        "vine 1 924",
+        "vine 2 924",
+        "vine 3 924"
+      ],
+      "warn": 504
+    },
+    {
+      "name": "달라진 발로 달리기",
+      "steps": [
+        "rock 1 504",
+        "rock 2 504",
+        "rock 3 504"
+      ]
+    },
+    {
+      "name": "호랑이 우리",
+      "steps": [],
+      "movers": [
+        {
+          "unit": "tiger",
+          "path": [
+            [
+              58,
+              66
+            ],
+            [
+              53,
+              66
+            ],
+            [
+              53,
+              69
+            ],
+            [
+              58,
+              69
+            ],
+            [
+              58,
+              66
+            ]
+          ]
+        },
+        {
+          "unit": "tiger",
+          "path": [
+            [
+              53,
+              69
+            ],
+            [
+              58,
+              69
+            ],
+            [
+              58,
+              66
+            ],
+            [
+              53,
+              66
+            ],
+            [
+              53,
+              69
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "물과 돌",
+      "steps": [
+        "water 1>8 84",
+        "water 9 1512"
+      ]
+    },
+    {
+      "name": "한 걸음에 한 번",
+      "steps": [
+        "rock 1 420",
+        "rock 2 420"
+      ]
+    },
+    {
+      "name": "사원의 주인",
+      "steps": [
+        "rock 1 840",
+        "rock 2 840",
+        "rock 3 840"
+      ]
+    }
+  ]
+}

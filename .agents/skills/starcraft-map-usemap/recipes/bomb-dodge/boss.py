@@ -213,13 +213,13 @@ def shown(hp: list[int], people: int) -> tuple[int, int]:
     return percent, max(hp) * percent // 100
 
 
-def judge(found: dict, spec: dict, lives: list[int], bodies: int, misses: tuple) -> tuple[list[str], dict]:
-    """기준에 못 미치는 까닭과, 사람 수마다 잰 것. bodies 는 그 스테이지 비콘이 한 사람에게 주는 마리 수."""
-    bad, rows, n = [], {}, spec["stage"]
+def judge(found: dict, spec: dict, lives: list[int], bodies: int, misses: tuple, party: int) -> tuple[list[str], list[str], dict]:
+    """기준에 못 미치는 까닭, 알릴 것, 사람 수마다 잰 것. 기준은 party 명일 때만 본다. bodies 는 그 스테이지 비콘이 한 사람에게 주는 마리 수."""
+    bad, note, rows, n = [], [], {}, spec["stage"]
     if found["endless"]:
-        return [f"폭탄이 한 번도 안 터지는 자리에서 보스를 때릴 수 있습니다. 거기 서서 때리기만 하면 이깁니다. at 을 쉼터와 안전지대에서 띄우세요"], rows
+        return [f"폭탄이 한 번도 안 터지는 자리에서 보스를 때릴 수 있습니다. 거기 서서 때리기만 하면 이깁니다. at 을 쉼터와 안전지대에서 띄우세요"], note, rows
     if not found["visits"]:
-        return [f"스테이지 {n}: 폭탄 사이에 들어가 한 대도 못 때리고 나옵니다. steps 의 기다리는 시간을 늘리거나 at 을 바꾸세요"], rows
+        return [f"스테이지 {n}: 폭탄 사이에 들어가 한 대도 못 때리고 나옵니다. steps 의 기다리는 시간을 늘리거나 at 을 바꾸세요"], note, rows
     damage, best = found["damage"], {miss: max(found["visits"], key=lambda v: worth(v, miss)) for miss in misses}
     if (gain := worth(best[200], 200) / found["stand"]) < LIMITS["gain"]:
         bad.append(f"200ms 쯤 틀리는 사람이 치고 빠져도 한 목숨에 서서 때릴 때의 {gain:.1f}배만 때립니다({LIMITS['gain']}배 이상). "
@@ -229,20 +229,22 @@ def judge(found: dict, spec: dict, lives: list[int], bodies: int, misses: tuple)
     fast = max(found["visits"], key=lambda v: v["hits"] / v["ms"])
     solo = math.ceil(shown(spec["hp"], 1)[1] / damage) / fast["hits"] * fast["ms"]
     if solo > LIMITS["solo_ms"]:
-        bad.append(f"혼자 한 마리로 하나도 안 틀리고 때려도 {solo / 1000:.0f}초 걸립니다({LIMITS['solo_ms'] // 1000}초까지). hp 의 첫 값을 줄이세요")
+        note.append(f"보스: 혼자 한 마리로 하나도 안 틀리고 때려도 {solo / 1000:.0f}초 걸립니다. 혼자 하는 사람에게는 깁니다")
     one = sum(finish(shown(spec["hp"], 1)[1], 1, damage, best[100], 100)[0].values())
     if one < LIMITS["one"]:
-        bad.append(f"100ms 쯤 틀리는 사람이 한 마리로 잡을 확률이 {one:.0%} 입니다({LIMITS['one']:.0%} 이상). hp 의 첫 값을 줄이거나 steps 를 늦추세요")
+        note.append(f"보스: 100ms 쯤 틀리는 사람이 한 마리로 잡을 확률이 {one:.0%} 입니다")
     for people, spare in enumerate(lives, 1):
         hp, team = shown(spec["hp"], people)[1], people * (spare + bodies)
         row = rows[people] = {"hp": hp, "bodies": team, "stand": team * found["stand"] * damage / hp, "after": {}, "ms": {}}
         for miss in misses:
             row["after"][miss], times = finish(hp, team, damage, best[miss], miss)
             row["ms"][miss] = times * best[miss]["ms"] / min(people, found["spots"])
+        if people != party:
+            continue
         if row["stand"] > LIMITS["stand"]:
             bad.append(f"{people}명이 서서 때리기만 하다 다 죽어도 보스 체력의 {row['stand']:.0%} 를 깎습니다({LIMITS['stand']:.0%} 까지). "
-                       f"hp 의 {people}번째 값을 {math.ceil(team * found['stand'] * damage / LIMITS['stand'])} 이상으로 하세요")
+                       f"hp 를 {math.ceil(team * found['stand'] * damage / LIMITS['stand'])} 이상으로 하세요")
         low, high = LIMITS["ms"]
         if not low <= row["ms"][200] <= high:
-            bad.append(f"{people}명이면 보스를 잡는 데 {row['ms'][200] / 1000:.0f}초쯤 걸립니다({low // 1000}~{high // 1000}초). hp 의 {people}번째 값을 {'늘리' if row['ms'][200] < low else '줄이'}세요")
-    return bad, {"people": rows, "solo_ms": solo, "one": one, "best": best}
+            bad.append(f"{people}명이면 보스를 잡는 데 {row['ms'][200] / 1000:.0f}초쯤 걸립니다({low // 1000}~{high // 1000}초). hp 를 {'늘리' if row['ms'][200] < low else '줄이'}세요")
+    return bad, note, {"people": rows, "solo_ms": solo, "one": one, "best": best}

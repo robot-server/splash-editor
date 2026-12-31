@@ -70,7 +70,8 @@ def alike(shape: set, pool: dict[str, set]) -> str | None:
 
 def main() -> int:
     import boss
-    from design import LIMITS, MISSES, lane_faults
+    from design import MISSES, lane_notes
+    from play import DASH
     from sketch import Sketch
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("rows", help="그림. 줄은 / 로 나눈다")
@@ -87,14 +88,14 @@ def main() -> int:
     start, goal = ({q for q, c in s.at.items() if c == letter} for letter in "AB")
     at = {q: c for q, c in s.at.items() if c not in "AB"}
     print("\n".join("  " + r.replace(" ", "·") for r in rows))
-    if s.boss and a.unit not in boss.ARMS:
+    if s.bosses and a.unit not in boss.ARMS:
         p.error(f"{a.unit} 로는 보스를 잴 수 없습니다. 고를 수 있는 것: {', '.join(boss.ARMS)}")
-    for fault in (text for _, text in lane_faults(set(at), sum(c != "." for c in at.values()))):
-        print("거절됨: " + fault)
+    for text in lane_notes(set(at), sum(c != "." for c in at.values())):
+        print("알림: " + text)
     same = alike(shape, {k: drawn(v) for k, v in COMMON.items()})
     print(f"흔한 모양입니다: {same}. 두 칸 넘게 바꾸세요" if same else "흔한 모양이 아닙니다")
-    if s.boss:
-        far = boss.apart((20, 28, 6, 4), s.boss["at"], a.unit, next(iter(boss.BODIES)))
+    if s.bosses:
+        far = boss.apart((20, 28, 6, 4), s.bosses[0]["at"], a.unit, next(iter(boss.BODIES)))
         print(f"안전지대에서 보스까지 {far:.1f}타일 ({boss.ARMS[a.unit][3]}타일보다 멀어야 저절로 달려들지 않는다). 괄호는 (들어가 있는 시간, 200ms 틀릴 때 살 확률)")
     print("기다리는 ms   여유(ms)   안 보고 달려 살 확률   200ms 틀릴 때 살 확률")
     slow = max(1, course.RUNNERS["Zerg Zergling"][0] / course.RUNNERS[a.unit][0])
@@ -102,14 +103,14 @@ def main() -> int:
         steps = [([q for q, c in at.items() if c in groups], round(wait * float(times or 1)))
                  for groups, _, times in (step.partition("*") for step in a.steps.split())]
         m = course.measure(set(s.at), start, goal, steps, a.unit)
-        if m["slack"] < LIMITS["slack"]:
+        if m["slack"] < 1:
             print(f"{wait:>8}      {'못 건넌다' if m['slack'] < 0 else '어긋나면 죽는다'}")
             continue
         lived = course.survive(set(s.at), start, goal, steps, a.unit, m["slack"], (200,))[200]
         print(f"{wait:>8}   {m['slack_ms']:>7}   {m['dash']:>12.0%}   {lived:>16.0%}"
-              + ("     그냥 달려도 뚫린다" if m["dash"] > LIMITS["dash"] else ""))
-        if s.boss:
-            fight = boss.measure((set(s.at), start, goal, steps), a.unit, s.boss["at"], next(iter(boss.BODIES)), MISSES)
+              + ("     그냥 달려도 뚫린다" if m["dash"] > DASH else ""))
+        if s.bosses:
+            fight = boss.measure((set(s.at), start, goal, steps), a.unit, s.bosses[0]["at"], next(iter(boss.BODIES)), MISSES)
             print(f"           보스: 서서 {fight['stand']}대 때리고 죽는다. 치고 빠지면 " + ("쉬지 않고 때리는 자리가 있다" if fight["endless"] else
                   ", ".join(f"{v['hits']}대({v['ms'] / 1000:.1f}초, {v['lived'][200]:.0%})" for v in fight["visits"]) or "한 대도 못 때린다"))
     return 0
