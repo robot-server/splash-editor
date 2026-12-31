@@ -26,6 +26,7 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import scmap  # noqa: E402
+import spawn_spots  # noqa: E402
 from scmap import Cli, CliError  # noqa: E402
 
 TIMER_UNIT = scmap.GAME_TIME_UNIT      # Countdown·Elapsed 한 단위의 실제 초
@@ -713,19 +714,26 @@ class Script:
         return [f'Give Units to Player("{who}", "{PROPS}", "{b["unit"]}", All, "Anywhere")' for b in self.D.blockers]
 
     def infect(self, who, born):
-        """대원을 치우고 감염자로 바꾼다. 새 유닛은 births 가 만든다. 여기서 바로 만들면 아직 적인 곁의 감염자와 서로 때리기
+        """감염자로 바꾼다. 새 유닛을 만들고 대원을 치우는 것은 births 가 한다. 여기서 바로 만들면 아직 적인 곁의 감염자와 서로 때리기
         시작하고, 때리던 유닛은 나중에 동맹이 되어도 멈추지 않는다."""
         return [put(who, "role", "Set To", 2), put(who, "form", "Set To", 0), put(who, "fresh", "Set To", cycles(3)),
-                *self.give_back(who), f'Remove Unit("{who}", "{self.run}")', put(who, "born", "Set To", born),
+                *self.give_back(who), put(who, "born", "Set To", born),
                 put(FOE, "coming", "Set To", 3), f'Set Resources("{who}", Set To, 0, gas)']
 
     def births(self):
         """모두가 sides 로 동맹을 맺은 뒤에 감염자를 만든다. 트리거는 P1 부터 P8 까지 차례로 도니, 자기 차례에 바뀌면 다음 바퀴에,
-        P8 이 바꾸면(첫 술래) 그다음 바퀴에 모두 끝나 있다."""
+        P8 이 바꾸면(첫 술래) 그다음 바퀴에 모두 끝나 있다.
+        대원은 감염자가 나온 것을 보고 치운다. Create Unit 은 그 자리에 다른 유닛이 있으면 옆의 빈자리를 찾지만, 비어 있는데 몸이 벽에
+        닿으면 아무것도 안 만든다. 대원보다 몸이 큰 감염자는 대원을 먼저 치우면 벽 곁에서 안 나온다."""
+        first = self.forms[0]
         for i, h in enumerate(HUMANS, 1):
-            for born, where in ((BORN_HERE, f"body {i}"), (BORN_START, "start")):
-                self.add(h, [is_(h, "born", "Exactly", born)],
-                         [put(h, "born", "Set To", 0), f'Create Unit("{h}", "{self.forms[0]}", 1, "{where}")'])
+            wait = lambda born: [is_(h, "born", "Exactly", born), self.has(h, first, "Exactly", 0)]
+            self.add(h, wait(BORN_START), [f'Create Unit("{h}", "{first}", 1, "start")'])
+            self.add(h, wait(BORN_HERE), [f'Create Unit("{h}", "{first}", 1, "body {i}")'])
+            # 그새 대원이 죽어 자리가 비었는데 벽 곁이면 못 나온다. 시작 자리에서 나온다
+            self.add(h, [*wait(BORN_HERE), self.has(h, self.run, "Exactly", 0)], [put(h, "born", "Set To", BORN_START)])
+            self.add(h, [is_(h, "born", "At least", 1), self.has(h, first)],
+                     [put(h, "born", "Set To", 0), f'Remove Unit("{h}", "{self.run}")'])
         self.add(HUMANS, [is_(ME, "born", "Exactly", BORN_WAIT)], [put(ME, "born", "Set To", BORN_HERE)])
 
     def build(self):
@@ -829,9 +837,13 @@ class Script:
             for k, f in enumerate(self.D.forms[1:], 1):
                 self.add(h, [is_(h, "role", "Exactly", 2), is_(h, "form", "At most", k - 1), self.has(h, "Men"),
                              f'Accumulate("{h}", At least, {f["catches"]}, gas)'],
-                         [put(h, "form", "Set To", k), *[f'Remove Unit("{h}", "{u}")' for u in self.forms],
-                          f'Create Unit("{h}", "{f["unit"]}", 1, "body {i}")',
-                          'Display Text Message(Always Display, "%s")' % rich(self.evolve[k], **self.values), self.play("evolve")])
+                         [put(h, "form", "Set To", k), 'Display Text Message(Always Display, "%s")' % rich(self.evolve[k], **self.values), self.play("evolve")])
+                # 새 몸이 나온 것을 보고 옛 몸을 치운다. 벽 곁이라 못 나왔으면 옛 몸으로 다니다가 다음 바퀴에 또 해 본다
+                grown = is_(h, "form", "Exactly", k)
+                self.add(h, [is_(h, "role", "Exactly", 2), grown, self.has(h, "Men"), self.has(h, f["unit"], "Exactly", 0)],
+                         [f'Create Unit("{h}", "{f["unit"]}", 1, "body {i}")'])
+                for old in self.forms[:k]:
+                    self.add(h, [is_(h, "role", "Exactly", 2), grown, self.has(h, f["unit"]), self.has(h, old)], [f'Remove Unit("{h}", "{old}")'])
         self.add(HUMANS, [me2, self.phase(PLAY), is_(ME, "born", "Exactly", 0), self.has(ME, "Men", "Exactly", 0)], [put(ME, "role", "Set To", 3)])
 
     # -- 알림 --------------------------------------------------------
@@ -895,7 +907,8 @@ class Script:
                      [put(FOE, "holder", "Set To", i), f'Remove Unit("{PROPS}", "{item}")', *tell(i)])
         for i, h in enumerate(HUMANS, 1):
             held = [self.phase(PLAY), is_(FOE, "holder", "Exactly", i)]
-            self.add(FOE, [*held, self.has(h, self.run, "Exactly", 0)], [put(FOE, "holder", "Set To", 0), *tell(LOST)])
+            for lost in (self.has(h, self.run, "Exactly", 0), is_(h, "role", "Exactly", 2)):   # 감염된 사람의 대원은 한두 바퀴 더 남는다
+                self.add(FOE, [*held, lost], [put(FOE, "holder", "Set To", 0), *tell(LOST)])
             for m in exits:
                 self.add(FOE, [*held, f'Bring("{h}", "{self.run}", "escape {m}", At least, 1)'], [put(FOE, "phase", "Set To", ESCAPED), "Pause Timer()"])
         # 스위치 셋으로 자리를 뽑는다. 없는 번호가 나오면 다음 바퀴에 다시 뽑아 자리마다 확률이 같다.
@@ -1119,6 +1132,23 @@ class Builder:
                 self.samples[terrain] = c.tiles(10, 10, 1, 1)[0][0]
         return self.samples[terrain]
 
+    def middle(self, unit, at):
+        """타일 at 에 놓았을 때 몸 가운데의 픽셀. put 이 놓는 자리와 같다."""
+        st = self.stats[unit]
+        return at[0] * 32 + st["place_w"] % 2 * 16, at[1] * 32 + st["place_h"] % 2 * 16
+
+    def fits(self, grid, unit, at):
+        """몸이 벽에 안 닿는가. 칸이 비어 있어도 몸이 옆 칸으로 넘어가면(드라군은 오른쪽과 아래로 16픽셀) 시작할 때
+        "유닛을 놓을 수 없다" 는 글이 뜨고 안 나온다. 줍는 물건은 몸이 작아 칸만 본다."""
+        return spawn_spots.stands(grid, self.stats[unit]["body"], *self.middle(unit, at))
+
+    def free_tile(self, grid, unit, at):
+        """그 유닛이 설 수 있는 가장 가까운 칸을 알려 주는 말."""
+        x, y = at
+        near = sorted(((x + a, y + b) for a in range(-8, 9) for b in range(-8, 9)), key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
+        good = next((t for t in near if self.D.cell_at(t) is not None and self.open(grid, t) and self.fits(grid, unit, t)), None) if self.D.cell_at(at) is not None else None
+        return f"가까운 빈 자리는 {list(good)} 입니다." if good else "방 가운데 쪽으로 옮기세요."
+
     def settle(self, grid):
         """움직이는 유닛의 자리가 벽 조각에 걸리면 두 칸 안에서 옮긴다. 벽 조각은 만들 때마다 달라진다."""
         D, taken, moved = self.D, {t for s in self.D.sides for t in (s["in"], s["out"], s["mouth"])}, 0
@@ -1130,7 +1160,7 @@ class Builder:
                 inside = self.reach(grid, D.middle(cell)) if cell is not None else {}
                 wide = 2 if self.stats[unit]["place_w"] > 1 else 1
                 near = sorted(((x + a, y + b) for a in range(-2, 3) for b in range(-2, 3)), key=lambda t: abs(t[0] - x) + abs(t[1] - y))
-                good = next((t for t in near if all((q := (t[0] - k, t[1])) in inside and q not in taken and self.open(grid, q)
+                good = next((t for t in near if self.fits(grid, unit, t) and all((q := (t[0] - k, t[1])) in inside and q not in taken and self.open(grid, q)
                                                     for k in range(wide))), None)
                 if good:
                     moved += list(good) != [x, y]
@@ -1344,6 +1374,10 @@ class Builder:
         for i, p in enumerate(D.d["props"]):
             if D.cell_at(p["at"]) is not None and tuple(p["at"]) not in inside[D.cell_at(p["at"])]:
                 say(f"props[{i}].at", f"{p['unit']} {p['at']} 에 걸어갈 수 없습니다. 벽에서 한 칸 더 떼세요.")
+        for where, unit, at in [*[(f"props[{i}].at", p["unit"], p["at"]) for i, p in enumerate(D.d["props"])],
+                                *[(f"starts[{i}]", D.runner["unit"], at) for i, at in enumerate(D.d["starts"])]]:
+            if not self.fits(grid, unit, at):
+                say(where, f"{unit} {list(at)} 의 몸이 벽에 닿아 게임에서 안 나옵니다. {self.free_tile(grid, unit, at)}")
         if D.vaccine:
             for key, rows, size in (("spots", D.vaccine["spots"], (1, 1)), ("exit.at", D.vaccine["exit"]["at"], PAD)):
                 for i, at in enumerate(rows):
@@ -1443,6 +1477,16 @@ class Builder:
         same("size", tuple(D.size), struct.unpack_from("<HH", part[b"DIM "]))
         ids = {v["name"]: int(k) for k, v in json.loads(self.c.run("unit-stats", self.c.install, "--json")).items()}
         # 첫 순간부터 싸우지 않는지. 트리거로 맺는 동맹은 유닛이 이미 때리기 시작한 뒤라 늦다
+        # 놓은 유닛과 트리거가 만드는 유닛이 벽에 걸려 안 나오는 자리가 없는지. 더 얹은 것까지 저장한 맵에서 본다
+        ground = scmap.walk_grid(self.c, self.ground["tileset"], 0, 0, self.w, self.h)
+        for u in self.c.units():
+            row = self.stats.get(u["type_name"])
+            if row and not row["flags"] & 1 and not row["flyer"] and not spawn_spots.stands(ground, row["body"], u["x"], u["y"]):
+                at = (u["x"] // 32, u["y"] // 32)
+                bad.append(("지형", f"{u['type_name']} {list(at)}", f"몸이 벽에 닿아 게임에서 안 나옵니다. {self.free_tile(ground, u['type_name'], at)}"))
+        for k in spawn_spots.find(self.c.path):
+            how = "가로 %+d, 세로 %+d 픽셀 옮기면 됩니다." % k["move"] if k["move"] else "가까이에 설 땅이 없습니다. 방 가운데 쪽으로 옮기세요."
+            bad.append(("지형", f"로케이션 {k['name']}", f"여기서 만드는 {', '.join(k['units'])} 이 벽에 걸려 안 나옵니다. {how}"))
         same("P7 자리(중립 7)", 7, part[b"OWNR"][6])
         same("세력 1 이 동맹으로 시작", 2, part[b"FORC"][16] & 2)
         same("P1~P7 의 세력", {0}, set(part[b"FORC"][:7]))

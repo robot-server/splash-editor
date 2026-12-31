@@ -96,6 +96,7 @@ class World:
                     for loc in json.load(f)["locations"]:
                         maker.area(loc["name"], *loc["rect"])
         self.people = [f"Player {i}" for i in (range(1, people + 1) if isinstance(people, int) else people)]
+        self.hug = False                                                 # 모두 벽에 붙어 있다고 본다. "body" 자리에 유닛이 없으면 못 만든다
         self.p12 = True                                                  # 게임이 P12 의 유닛을 트리거로 만질 수 있는가. 확인되지 않았다
         self.units += [Unit(f"Player {i}", self.runner, *self.mid(at)) for i, at in enumerate(data["starts"], 1)
                        if f"Player {i}" in self.people]                  # 게임은 빈자리의 유닛을 놓지 않는다
@@ -183,6 +184,11 @@ class World:
             self.money[a[0], a[3]] = change(self.money.get((a[0], a[3]), 0), a[1], a[2])
         elif name == "Set Countdown Timer":
             self.timer = change(self.timer, a[0], a[1])
+        elif name == "Create Unit" and self.hug and a[3].startswith("body"):
+            # 게임은 자리에 유닛이 있으면 옆의 빈자리를 찾고, 비어 있는데 벽에 닿으면 안 만든다
+            x, y = self.box[a[3]][:2]
+            if any(math.dist((u.x, u.y), (x, y)) < .6 for u in self.units):
+                self.units.append(Unit(a[0], a[1], x + .7, y))
         elif name == "Create Unit":
             self.units += [Unit(a[0], a[1], *self.box[a[3]][:2]) for _ in range(int(a[2]))]
         elif name == "Remove Unit":
@@ -482,7 +488,7 @@ class Flow(unittest.TestCase):
                     w.cycle()
                     infected = [p for p in w.people if w.var(p, "role") == 2]
                     for p in infected:
-                        if p in seen or not w.body(p):
+                        if p in seen or not any(u.kind in w.forms for u in w.body(p)):
                             continue
                         seen.add(p)
                         for q in [x for x in infected if x != p] + [P8]:
@@ -529,6 +535,38 @@ class Flow(unittest.TestCase):
         w.run(1)
         self.assertEqual((len(w.find("Player 12", "Any unit")), block.owner, w.var(P8, "crew")), (0, P7, 2))
         self.assertEqual([w.heard(p, "left") for p in w.people], [2] * 3)
+
+    def test_infected_and_evolved_appear_against_a_wall(self):
+        """벽에 붙은 채 뽑히거나 잡히거나 진화해도 새 유닛이 나오고, 옛 유닛은 남지 않는다."""
+        for path in DESIGNS:
+            w = World(6, path, seed=3)
+            w.hug = True
+            w.begin()
+            host = w.roles(2)[0]
+            for want in (0, 1, 2):
+                while w.money.get((host, "gas"), 0) < (w.D.forms[want]["catches"] if want else 0):
+                    p = w.roles(1)[0]
+                    w.go((w.me(p).x, w.me(p).y), host)
+                    self.assertTrue(w.run(3, lambda: w.var(p, "role") == 2))
+                    w.go((-20 - 9 * len(w.roles(2)), -9), host)
+                    w.run(0.4)
+                    self.assertEqual([u.kind for u in w.body(p)], [w.forms[0]], (path, p))
+                w.run(0.4)
+                self.assertEqual([u.kind for u in w.body(host)], [w.forms[want]], (path, want))
+                self.assertEqual((w.var(host, "role"), w.heard(host, "zombie_dead")), (2, 0))
+
+    def test_dies_while_turning(self):
+        """감염자로 바뀌는 사이에 대원이 죽어 벽 곁의 자리가 비어도 시작 자리에서 나온다."""
+        w = World(3, seed=1).begin()
+        w.hug = True
+        w.run(3)
+        host, p = w.roles(2)[0], w.roles(1)[0]
+        w.go((w.me(p).x, w.me(p).y), host)
+        self.assertTrue(w.run(3, lambda: w.var(p, "role") == 2))
+        w.drop(w.body(p))
+        w.go((-9, -9), host)
+        w.run(0.5)
+        self.assertEqual([(u.kind, u.x, u.y) for u in w.body(p)], [(w.forms[0], *w.box["start"][:2])])
 
     def test_any_seats_play_the_same(self):
         """사람이 P1 부터 차례로 앉지 않아도 감염자가 한 명 나오고, 모두 감염되거나 시간이 다 되면 끝난다."""
@@ -1070,7 +1108,9 @@ class Rush(unittest.TestCase):
         changed = [b for a, b in zip(off, on[1:]) if a != b]
         self.assertIn("Memory", on[0])
         self.assertNotIn("Preserve", on[0])                                        # 한 번만 적는다
-        self.assertEqual(len([b for b in changed if "Create Unit" in b]), len(changed) - 1)   # 나머지는 진화 글과 임무 글만 다르다
+        for a, b in zip(off, on[1:]):                                              # 나머지는 진화 글과 임무 글만 다르다
+            for x, y in zip(a.splitlines(), b.splitlines(), strict=True):
+                self.assertTrue(x == y or "Display Text Message" in y or "Mission Objectives" in y, (x, y))
         self.assertEqual(len([b for b in changed if "Mission Objectives" in b]), 1)
 
     def test_speed_is_set_before_any_infected_appears(self):
@@ -1176,6 +1216,33 @@ class Maps(unittest.TestCase):
             self.assertRegex(self.cli("unitdef", "get", self.out, row["unit"]), r"기본값 *: 아니오", row["unit"])
         self.assertRegex(self.cli("unitdef", "get", self.out, "Terran Supply Depot"), r"체력 *: 500 ")   # 원래 능력치 그대로
         self.assertIn("EUD 로 쓰이는 조건·동작이 없습니다", self.cli("eud", "list", self.out))
+
+    def test_units_touching_a_wall_are_refused(self):
+        """칸은 비었어도 몸이 벽에 닿는 자리를 저장하기 전과 저장한 뒤에 모두 찾아 옮길 곳과 함께 거절한다."""
+        def told(name, fake):
+            real = getattr(recipe.Builder, name)
+            setattr(recipe.Builder, name, fake)
+            try:
+                with self.assertRaises(recipe.Refused) as e:
+                    self.make(recipe.read(DECKS))
+            finally:
+                setattr(recipe.Builder, name, real)
+            return str(e.exception)
+
+        def shove(b, grid):
+            """검사를 건너뛰고, 다 고친 드라군 하나를 벽에 닿는 빈칸으로 되돌린다."""
+            p = next(p for p in b.D.d["props"] if p["unit"] == "Protoss Dragoon")
+            used = {tuple(q["at"]) for q in b.D.d["props"]}
+            x, y, w, h = b.D.cells[b.D.cell_at(p["at"])]
+            p["at"] = next([i, j] for j in range(y, y + h) for i in range(x, x + w)
+                           if (i, j) not in used and b.open(grid, (i, j)) and not b.fits(grid, p["unit"], (i, j)))
+            return []
+        judge, simulate.judge = simulate.judge, lambda *_a, **_k: ("", [])
+        self.addCleanup(setattr, simulate, "judge", judge)
+        early = told("settle", lambda *_a: 0)
+        self.assertRegex(early, r"props\[\d+\]\.at: Protoss Dragoon .*벽에 닿아.*가까운 빈 자리는 \[\d+, \d+\]")
+        late = told("ground_problems", shove)
+        self.assertRegex(late, r"Protoss Dragoon .*벽에 닿아.*가까운 빈 자리는 \[\d+, \d+\]")
 
     def test_vaccine_map(self):
         """켠 맵이 만들어지고 비콘·이름·트리거가 들어간다. 난이도는 Vaccine.test_judge 에서 재므로 여기서는 건너뛴다."""
