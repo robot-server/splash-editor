@@ -14,6 +14,8 @@ import json
 import math
 import re
 
+import pieces as P
+
 ME = "Current Player"
 # 소모품을 나타내는 유닛. 무기도 일꾼 단추도 합체도 없고, 두면 제자리에 서 있는 것만 골랐다
 CARRIERS = ("Protoss Dark Archon", "Zerg Defiler", "Unclean One (Defiler)", "Terran Civilian")
@@ -80,16 +82,18 @@ def signs(design: dict) -> dict[str, str]:
 
 
 def places(design: dict) -> list[str]:
-    """영웅이 서 있는지 따로 재는 자리. 동료가 대신 밟으면 안 되는 곳이다."""
-    if not followers(design):
+    """영웅이 서 있는지 따로 재는 자리. 동료나 소모품이 대신 밟으면 안 되는 곳이다."""
+    if not goods(design):
         return []
     n = range(1, len(design["disks"]) + 1)
-    return ["upgrade"] + [f"disk {i}" for i in n] + [f"air {i}" for i in n] + [f"shop {g['id']}" for g in goods(design)]
+    out = ["upgrade"] + [f"disk {i}" for i in n] + [f"air {i}" for i in n] + [f"shop {g['id']}" for g in goods(design)]
+    out += [k for k in P.home(design) if k != "heal"]
+    return out + ["store"] * bool(design["disk"].get("carry")) + ["home"] * (design["finale"]["kind"] in ("return", "hold"))
 
 
 def full(design: dict) -> int:
     """강화 점수도 다 받고 진화도 끝난 경험치. 이보다 더 번 것만 되돌려 주는 데 쓴다."""
-    return max(design["growth"]["points"] * design["growth"]["point_every"], design["growth"]["evolve"][-1])
+    return max(design["growth"]["points"] * design["growth"]["point_every"], *design["growth"]["evolve"], 0)
 
 
 def slots(design: dict) -> list[str]:
@@ -106,7 +110,7 @@ def units(design: dict) -> set[str]:
 
 def pocket(design: dict) -> int:
     """처음 몸으로 있는 동안 버는 강화 점수."""
-    return (design["growth"]["evolve"][0] - 1) // design["growth"]["point_every"]
+    return ((design["growth"]["evolve"] or [1])[0] - 1) // design["growth"]["point_every"]
 
 
 def early(design: dict) -> list[tuple[int, int]]:
@@ -265,18 +269,12 @@ def clash(design: dict, stats: dict, known: dict) -> list[str]:
             bad.append(f"{where}: {name} 은 못 씁니다. data/units.json 의 지상 유닛에서 고르세요. 나는 동료는 성큰이 못 때려 혼자 다 부숩니다")
     if sum(k["max"] for k in kinds(design)) > 3:
         bad.append("options.mates: 한 사람이 거느리는 동료는 모두 더해 3명까지입니다")
-    mine = {c.get("beacon", "Terran Beacon") for c in design["classes"]}
-    for name, row in opt.items():
-        if row["beacon"] in mine:
-            bad.append(f"options.{name}.beacon: 직업 비콘과 같은 {row['beacon']} 입니다. 출발할 때 직업 비콘을 모두 치우니 다른 것으로 바꾸세요")
-    if len({(o["beacon"], o["sign"]) for o in opt.values()}) != len({o["beacon"] for o in opt.values()}):
-        bad.append("options: 같은 비콘에 이름(sign)이 둘입니다. 이름은 유닛 종류마다 하나뿐이니 이름을 맞추거나 비콘을 바꾸세요")
     for i in calls(design):
         if i["call"]["seconds"] > opt["supplies"]["rest"]:
             bad.append(f"options.supplies {i['id']}: call.seconds 가 rest 보다 깁니다. 부른 병력이 남은 채 또 부르게 됩니다")
     # 자리. 서로, 그리고 배의 다른 자리와 겹치면 엉뚱한 것이 일어난다
     old = {f"ship.{k}": ship[k] for k in ("start", "evolve", "upgrade", "store")}
-    old.update({f"classes {c['id']}.pad": c["pad"] for c in design["classes"]})
+    old.update({f"classes {c['id']}.pad": c["pad"] for c in design["classes"]}, **P.home(design))
     new = spots(design)
     for a, at in new.items():
         if math.dist(at, ship["at"]) > ship["radius"] * 1.2:
@@ -367,7 +365,8 @@ class Shop:
         self.add(self.people, ["Always()"], [self.put(f"on {p}", "Set To", 0) for p in places(self.g)])
         for n, k, unit, flyer in bodies:
             mine = [*self.ready, self.my("class", "Exactly", n), self.my("stage", "Exactly", k)]
-            self.add(self.people, mine + [self.has(unit)], [f'Move Location("{ME}", "{unit}", "Anywhere", "near")'])
+            if followers(self.g):
+                self.add(self.people, mine + [self.has(unit)], [f'Move Location("{ME}", "{unit}", "Anywhere", "near")'])
             for p in places(self.g):
                 # 나는 직업은 air 자리로만, 걷는 직업은 disk 자리로만 디스크를 집는다
                 if not p.startswith("disk" if flyer else "air"):

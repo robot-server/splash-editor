@@ -3,6 +3,7 @@
   "worries": ["지금 몸으로 어느 둥지까지 칠 수 있나", "모은 점수를 공격에 쓸까 방어에 쓸까", "더 잡고 갈까, 피가 남았을 때 돌아갈까"],
   "players": 4,
   "size": [128, 128],
+  "aim": {"heads": 3, "level": "보통", "minutes": [25, 60]},
   "terrain": {
     "tileset": 4, "base": "Dirt", "seed": 11,
     "layers": [
@@ -29,12 +30,11 @@
     ]
   },
   "growth": {"point_every": 1500, "points": 24, "evolve": [4000, 14000, 32000], "attack": 16, "armor": 16},
-  "crowd": [1, 1.5, 2, 2.4],
   "raid": {"first": 240, "every": 180},
   "foes": {
-    "small": {"unit": "Zerg Zergling", "hp": 60, "armor": 0, "damage": 11},
-    "mid": {"unit": "Zerg Hydralisk", "hp": 130, "armor": 1, "damage": 22},
-    "big": {"unit": "Zerg Ultralisk", "hp": 520, "armor": 3, "damage": 34}
+    "small": {"unit": "Zerg Zergling", "hp": 60, "armor": 0, "damage": 10},
+    "mid": {"unit": "Zerg Hydralisk", "hp": 130, "armor": 1, "damage": 20},
+    "big": {"unit": "Zerg Ultralisk", "hp": 520, "armor": 3, "damage": 31}
   },
   "buildings": {
     "Zerg Hatchery": {"hp": 1500, "armor": 2},
@@ -47,56 +47,57 @@
   },
   "bases": [
     {"id": "north", "at": [58, 24], "radius": 10, "nest": "Zerg Hatchery", "raid": 240,
-     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 1]], "spawn": [{"foe": "small", "cap": 8, "every": 6}]},
+     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 1]], "spawn": [{"foe": "small", "cap": 16, "every": 6}]},
     {"id": "south", "at": [66, 106], "radius": 10, "nest": "Zerg Hatchery", "raid": 420,
-     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 2]], "spawn": [{"foe": "small", "cap": 10, "every": 5}]},
+     "buildings": [["Zerg Spawning Pool", 1], ["Zerg Sunken Colony", 2]], "spawn": [{"foe": "small", "cap": 20, "every": 5}]},
     {"id": "west", "at": [20, 62], "radius": 10, "nest": "Zerg Hatchery", "raid": 900,
      "buildings": [["Zerg Hydralisk Den", 1], ["Zerg Sunken Colony", 2], ["Zerg Spore Colony", 1]],
-     "spawn": [{"foe": "small", "cap": 3, "every": 14}, {"foe": "mid", "cap": 3, "every": 18}]},
+     "spawn": [{"foe": "small", "cap": 6, "every": 14}, {"foe": "mid", "cap": 6, "every": 18}]},
     {"id": "east", "at": [106, 64], "radius": 10, "nest": "Zerg Hatchery", "raid": 1200,
      "buildings": [["Zerg Hydralisk Den", 1], ["Zerg Sunken Colony", 3], ["Zerg Spore Colony", 1]],
-     "spawn": [{"foe": "mid", "cap": 5, "every": 15}]},
+     "spawn": [{"foe": "mid", "cap": 10, "every": 15}]},
     {"id": "nw", "at": [20, 22], "radius": 13, "nest": "Zerg Lair",
      "buildings": [["Zerg Spore Colony", 4, [14, 16]], ["Zerg Sunken Colony", 8, [15, 17]], ["Zerg Extractor", 1]],
-     "spawn": [{"foe": "mid", "cap": 6, "every": 14}]},
+     "spawn": [{"foe": "mid", "cap": 12, "every": 14}]},
     {"id": "ne", "at": [106, 20], "radius": 13, "nest": "Zerg Lair",
      "buildings": [["Zerg Spore Colony", 4, [113, 14]], ["Zerg Sunken Colony", 8, [111, 15]], ["Zerg Hydralisk Den", 1]],
-     "spawn": [{"foe": "small", "cap": 6, "every": 7}, {"foe": "mid", "cap": 4, "every": 16}]},
+     "spawn": [{"foe": "small", "cap": 12, "every": 7}, {"foe": "mid", "cap": 8, "every": 16}]},
     {"id": "se", "at": [107, 105], "radius": 13, "nest": "Zerg Lair",
      "buildings": [["Zerg Spore Colony", 4, [113, 112]], ["Zerg Sunken Colony", 8, [112, 111]], ["Zerg Extractor", 1]],
-     "spawn": [{"foe": "mid", "cap": 4, "every": 16}, {"foe": "big", "cap": 1, "every": 45}]},
+     "spawn": [{"foe": "mid", "cap": 8, "every": 16}, {"foe": "big", "cap": 2, "every": 45}]},
     {"id": "sw", "at": [20, 104], "radius": 13, "nest": "Zerg Lair",
      "buildings": [["Zerg Spore Colony", 5, [14, 112]], ["Zerg Sunken Colony", 8, [15, 110]], ["Zerg Extractor", 1]],
-     "spawn": [{"foe": "big", "cap": 3, "every": 40}]}
+     "spawn": [{"foe": "big", "cap": 6, "every": 40}]}
   ],
+  "finale": {"kind": "instant"},
   "disk": {"unit": "Data Disc"},
   "disks": [{"at": [13, 14], "base": "nw"}, {"at": [114, 12], "base": "ne"}, {"at": [115, 114], "base": "se"}, {"at": [12, 113], "base": "sw"}],
   "classes": [
     {"id": "gun", "pad": [52, 63], "lab": [46, 67], "stages": [
-      {"unit": "Terran Marine", "hp": 380, "armor": 0, "damage": 18, "bonus": 1},
-      {"unit": "Terran Ghost", "hp": 620, "armor": 1, "damage": 62, "bonus": 3},
-      {"unit": "Samir Duran (Ghost)", "hp": 950, "armor": 2, "damage": 110, "bonus": 4},
-      {"unit": "Jim Raynor (Marine)", "hp": 1400, "armor": 4, "damage": 72, "bonus": 2}]},
+      {"unit": "Terran Marine", "hp": 380, "armor": 3, "damage": 18, "bonus": 1},
+      {"unit": "Terran Ghost", "hp": 620, "armor": 4, "damage": 62, "bonus": 3},
+      {"unit": "Samir Duran (Ghost)", "hp": 950, "armor": 5, "damage": 110, "bonus": 4},
+      {"unit": "Jim Raynor (Marine)", "hp": 1400, "armor": 7, "damage": 72, "bonus": 2}]},
     {"id": "blade", "pad": [57, 59], "lab": [55, 51], "stages": [
-      {"unit": "Protoss Zealot", "hp": 380, "shields": 120, "armor": 1, "damage": 15, "bonus": 1},
-      {"unit": "Fenix (Zealot)", "hp": 620, "shields": 200, "armor": 2, "damage": 26, "bonus": 1},
-      {"unit": "Protoss Archon", "hp": 700, "shields": 500, "armor": 3, "damage": 48, "bonus": 1},
-      {"unit": "Tassadar/Zeratul (Archon)", "hp": 900, "shields": 900, "armor": 5, "damage": 75, "bonus": 3}]},
+      {"unit": "Protoss Zealot", "hp": 380, "shields": 120, "armor": 4, "damage": 15, "bonus": 1},
+      {"unit": "Fenix (Zealot)", "hp": 620, "shields": 200, "armor": 5, "damage": 26, "bonus": 1},
+      {"unit": "Protoss Archon", "hp": 700, "shields": 500, "armor": 6, "damage": 48, "bonus": 1},
+      {"unit": "Tassadar/Zeratul (Archon)", "hp": 900, "shields": 900, "armor": 8, "damage": 75, "bonus": 3}]},
     {"id": "rider", "pad": [67, 59], "lab": [69, 51], "stages": [
-      {"unit": "Terran Vulture", "hp": 420, "armor": 0, "damage": 48, "bonus": 1},
-      {"unit": "Terran Goliath", "hp": 700, "armor": 2, "damage": 44, "bonus": 1},
-      {"unit": "Jim Raynor (Vulture)", "hp": 1000, "armor": 3, "damage": 130, "bonus": 4},
-      {"unit": "Alan Schezar (Goliath)", "hp": 1500, "armor": 4, "damage": 100, "bonus": 4}]},
+      {"unit": "Terran Vulture", "hp": 420, "armor": 3, "damage": 48, "bonus": 1},
+      {"unit": "Terran Goliath", "hp": 700, "armor": 5, "damage": 44, "bonus": 1},
+      {"unit": "Jim Raynor (Vulture)", "hp": 1000, "armor": 6, "damage": 130, "bonus": 4},
+      {"unit": "Alan Schezar (Goliath)", "hp": 1500, "armor": 7, "damage": 100, "bonus": 4}]},
     {"id": "medic", "pad": [72, 63], "lab": [79, 67], "support": {"xp": 14, "stages": [1]}, "stages": [
-      {"unit": "Terran Medic", "hp": 400, "armor": 1},
-      {"unit": "Terran Firebat", "hp": 720, "armor": 3, "damage": 34, "bonus": 1},
-      {"unit": "Gui Montag (Firebat)", "hp": 1100, "armor": 4, "damage": 60, "bonus": 2},
-      {"unit": "Alexei Stukov (Ghost)", "hp": 1500, "armor": 5, "damage": 300, "bonus": 14}]},
+      {"unit": "Terran Medic", "hp": 400, "armor": 4},
+      {"unit": "Terran Firebat", "hp": 720, "armor": 6, "damage": 34, "bonus": 1},
+      {"unit": "Gui Montag (Firebat)", "hp": 1100, "armor": 7, "damage": 60, "bonus": 2},
+      {"unit": "Alexei Stukov (Ghost)", "hp": 1500, "armor": 8, "damage": 300, "bonus": 14}]},
     {"id": "wing", "pad": [62, 77], "lab": [62, 83], "stages": [
-      {"unit": "Terran Wraith", "hp": 340, "armor": 0, "damage": 32, "bonus": 1},
-      {"unit": "Tom Kazansky (Wraith)", "hp": 600, "armor": 1, "damage": 52, "bonus": 2},
-      {"unit": "Terran Battlecruiser", "hp": 1100, "armor": 3, "damage": 80, "bonus": 3},
-      {"unit": "Norad II (Battlecruiser)", "hp": 1600, "armor": 5, "damage": 115, "bonus": 4}]}
+      {"unit": "Terran Wraith", "hp": 340, "armor": 3, "damage": 32, "bonus": 1},
+      {"unit": "Tom Kazansky (Wraith)", "hp": 600, "armor": 4, "damage": 52, "bonus": 2},
+      {"unit": "Terran Battlecruiser", "hp": 1100, "armor": 6, "damage": 80, "bonus": 3},
+      {"unit": "Norad II (Battlecruiser)", "hp": 1600, "armor": 8, "damage": 115, "bonus": 4}]}
   ],
   "text": {
     "title": "\u0004정글 불시착 \u0007RPG",
