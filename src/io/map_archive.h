@@ -451,6 +451,7 @@ public:
     /// meleeTriggers 를 켜면 MappingCore 의 기본 melee 트리거 세트를 넣는다.
     /// graphics 를 주면 그 타일셋 자료로 지형을 제대로 채운다.
     /// terrainTypeIndex 는 GameGraphics::terrainTypes() 의 brushIndex 다.
+    /// 안 가 본 곳은 모두에게 검게 가린 채 시작한다(MASK 가 모두 0xFF).
     Result createNew(MapFormat format,
                      std::uint16_t tilesetId,
                      std::uint16_t width,

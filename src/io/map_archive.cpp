@@ -2149,6 +2149,17 @@ Result MapArchive::createNew(MapFormat format,
         }
         if (!fresh->mapFile->changeVersionTo(version))
             return Result::failure("새 맵의 버전을 맞추지 못했습니다.");
+
+        // 모두에게 가리개를 씌운다. MappingCore 는 0 으로 두는데, 그러면 안
+        // 가 본 곳의 지형이 처음부터 다 보인다. 실제 유즈맵 642장 가운데
+        // 567장이 맵 전체를 가린 채 시작한다.
+        if (!fresh->mapFile->hasSection(Chk::SectionName::MASK))
+            fresh->mapFile->addSaveSection(Chk::SectionName::MASK);
+        for (std::size_t y = 0; y < height; ++y)
+        {
+            for (std::size_t x = 0; x < width; ++x)
+                fresh->mapFile->setFog(x, y, 0xFF);
+        }
     }
     catch (const std::exception & e)
     {

@@ -311,6 +311,12 @@ class TriggerApplyDiagnosis(CliCase):
         self.assertEqual(spawn_spots.find(made), [])
 
 
+class NewMap(CliCase):
+    def test_unexplored_ground_starts_black(self):
+        # 가리개가 0 이면 안 가 본 곳의 지형이 처음부터 미니맵에 다 보인다.
+        self.assertEqual(dict(self.base_chk())[b"MASK"], b"\xff" * (64 * 64))
+
+
 class UnitPresets(CliCase):
     """프리셋(CUWP) 한 자리: 상태 유효, 값 유효, 소유자, 체력, 방패, 마나, 자원, 격납고, 상태, 나머지."""
     ROW = struct.Struct("<HHBBBBIHHI")
