@@ -1727,15 +1727,186 @@ def place_ramp_checked(cli: Cli, tileset_id: int, edge: int, fixed: int,
             if os.environ.get("RAMP_DEBUG"):
                 print(f"    [ramp-dbg] no-reach did={did} x={x} y={y} a={a_} b={b_}")
 
-            # 안 통하면 두대드 항목과 타일을 함께 되돌린다. 두대드만 빼면
-            # 지형이 남고, 타일만 되돌리면 DD2 에 유령이 남는다.
-            n_after = len(cli.doodads())
-            if n_after > n_before:
-                cli.edit("doodad", "remove", cli.path, str(n_after - 1),
-                         "--install", cli.install)
-            cli.paste_tiles(x, y, before)
+            _undo_doodad(cli, x, y, before, n_before)
 
     return None
+
+
+def _undo_doodad(cli: Cli, x: int, y: int, before, n_before: int) -> None:
+    """방금 놓은 두대드를 없던 일로 한다. 항목과 타일을 함께 되돌린다.
+
+    두대드만 빼면 지형이 남고, 타일만 되돌리면 DD2 에 유령이 남는다.
+    """
+    n_after = len(cli.doodads())
+    if n_after > n_before:
+        cli.edit("doodad", "remove", cli.path, str(n_after - 1),
+                 "--install", cli.install)
+    cli.paste_tiles(x, y, before)
+
+
+# --- 비스듬한 벼랑과 램프 ---
+#
+# 곧은 벼랑에 네모난 램프 판을 끼우면 걸어서는 통해도 이음매가 끊겨
+# 보인다. 원본 맵은 **가로 2칸에 세로 1칸**으로 비스듬한 벼랑에 6x6
+# 램프를 물린다. ISOM 마름모가 그 기울기라 벼랑도 곧게 나온다.
+#
+# 순서는 이렇다. `slope_bank` 가 준 칸대로 낮은 땅과 높은 땅을 칠하고,
+# 지형을 다 그린 **뒤에** `place_slope_ramp` 를 부른다.
+#
+# `place_ramp_checked` 와 하는 일이 다르다. 그쪽은 이미 있는 벼랑에
+# 걸어서 통하는 램프를 억지로라도 붙이고 배치 표는 보지 않는다. 이쪽은
+# 배치 표까지 맞는 자리에만 놓으므로 이음매가 남지 않는다.
+
+# 내려가는 쪽 → (벼랑 기울기, 낮은 땅이 있는 세로 방향)
+SLOPE_WAYS = {"left": (1, 1), "right": (-1, 1),
+              "up_left": (-1, -1), "up_right": (1, -1)}
+
+_SLOPE_RAMPS: dict | None = None
+
+
+def slope_side(way: str, tile_x: int, tile_y: int, x: float, y: float) -> float:
+    """(tile_x, tile_y) 를 지나는 비스듬한 벼랑에서 (x, y) 가 얼마나 낮은 쪽인가.
+
+    양수면 낮은 땅, 0 이나 음수면 높은 땅이고 크기는 세로로 잰 칸 수다.
+    """
+    if way not in SLOPE_WAYS:
+        raise ValueError(f"모르는 램프 방향: {way} (쓸 수 있는 것: {', '.join(SLOPE_WAYS)})")
+    slope, down = SLOPE_WAYS[way]
+    return down * ((y - tile_y) - slope * (x - tile_x) / 2)
+
+
+def slope_bank(way: str, tile_x: int, tile_y: int, half: int = 9,
+               depth: int = 8) -> tuple[set, set]:
+    """램프 둘레를 비스듬한 벼랑으로 깎을 칸. **(낮은 땅, 높은 땅)** 을 준다.
+
+    (tile_x, tile_y) 는 벼랑이 지나는 자리, way 는 내려가는 쪽이다
+    ("left"·"right" 는 아래로, "up_left"·"up_right" 는 위로 내려간다).
+    가로세로 half 칸 안에서 벼랑과 depth 칸 안쪽인 곳만 준다. 그 안에는
+    **다른 바닥 무늬를 섞지 않는다** — 배치 표가 타일 그룹까지 따지므로
+    무늬가 8칸 안에 있으면 맞는 자리가 없어진다.
+
+    맵 밖 칸도 섞여 나온다. 칠하기 전에 맵 크기로 거른다.
+    """
+    low, high = set(), set()
+    for y in range(tile_y - half, tile_y + half + 1):
+        for x in range(tile_x - half, tile_x + half + 1):
+            side = slope_side(way, tile_x, tile_y, x, y)
+            if abs(side) < depth:
+                (low if side > 0 else high).add((x, y))
+    return low, high
+
+
+def slope_ramps(tileset_id: int, way: str) -> list[dict]:
+    """비스듬한 벼랑에 맞물리는 램프. `data/slope-ramps.json` 의 실측 표다.
+
+    `{"id", "w", "h", "way", "offset", "high", "low"}` 목록이고, high·low
+    는 벼랑 위아래에 있어야 하는 지형 이름이다.
+    """
+    global _SLOPE_RAMPS
+    if way not in SLOPE_WAYS:
+        raise ValueError(f"모르는 램프 방향: {way} (쓸 수 있는 것: {', '.join(SLOPE_WAYS)})")
+    if _SLOPE_RAMPS is None:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                            "data", "slope-ramps.json")
+        with open(path, encoding="utf-8") as f:
+            _SLOPE_RAMPS = json.load(f)["ramps"]
+    return [e for e in _SLOPE_RAMPS[TILESET_NAMES[tileset_id & 7]]
+            if e["way"] == way]
+
+
+def slope_ramp_spots(entry: dict, tile_x: int, tile_y: int,
+                     reach: int = 8) -> list[tuple[int, int]]:
+    """그 램프가 놓일 수 있는 왼위 좌표. 부른 자리에 가까운 것부터 준다.
+
+    벼랑은 ISOM 마름모를 따라 **세로 두 칸 간격**으로만 선다. 그래서
+    램프도 가로가 짝수이고 세로가 그 간격에 맞는 칸에만 놓인다. 붓이
+    번져 벼랑이 조금 밀려도 찾도록 위아래로 여섯 칸까지 본다.
+    """
+    slope, off = SLOPE_WAYS[entry["way"]][0], entry["offset"]
+    left, out = tile_x - entry["w"] // 2, []
+    for x in range(left - reach, left + reach + 1):
+        if x % 2:
+            continue
+        for y in range(tile_y - reach - 12, tile_y + reach + 13):
+            if (2 * y - slope * x - off) % 4:
+                continue
+            miss = abs(2 * (y - tile_y) - slope * (x - tile_x) - off) / 2
+            if miss <= 6:
+                out.append((miss / 2 + abs(x - left) / 2, x, y))
+    return [(x, y) for _cost, x, y in sorted(out)]
+
+
+def place_slope_ramp(cli: Cli, tile_x: int, tile_y: int, way: str,
+                     tileset_id: int | None = None, ids=None,
+                     reach: int = 8, avoid=None) -> dict | None:
+    """(tile_x, tile_y) 를 지나는 비스듬한 벼랑에 램프를 놓는다.
+
+    배치 표(`doodad_fits`)가 맞고 **위아래가 걸어서 이어지는** 자리에만
+    놓는다. 놓았으면 `{"id", "x", "y", "w", "h"}` 를, 자리가 없으면 맵을
+    그대로 두고 None 을 준다. ids 로 쓸 램프 번호를 좁힐 수 있고, avoid
+    칸에는 걸치지 않는다.
+    """
+    info = cli.info()
+    if tileset_id is None:
+        tileset_id = info["tileset_id"]
+    mw, mh = info["width"], info["height"]
+    entries = [e for e in slope_ramps(tileset_id, way)
+               if ids is None or e["id"] in ids]
+
+    # 위아래 지형이 둘 다 둘레에 있는 램프만 남긴다. 배치 표를 묻는 데
+    # 한 번에 수백 ms 가 드니 될 리 없는 것은 묻지 않는다.
+    x0, y0 = max(0, tile_x - 12), max(0, tile_y - 12)
+    x1, y1 = min(mw, tile_x + 13), min(mh, tile_y + 13)
+    if x0 >= x1 or y0 >= y1:
+        return None
+    names = group_terrain_name(tileset_id)
+    near = {names.get(v >> 4) for row in cli.tiles(x0, y0, x1 - x0, y1 - y0)
+            for v in row}
+    entries = [e for e in entries if e["high"] in near and e["low"] in near]
+
+    refused = set()
+    spots = [(n, e, x, y) for e in entries
+             for n, (x, y) in enumerate(slope_ramp_spots(e, tile_x, tile_y, reach))]
+    for _n, e, x, y in sorted(spots, key=lambda s: s[0]):
+        w, h = e["w"], e["h"]
+        if x < 0 or y < 0 or x + w > mw or y + h > mh:
+            continue
+        if avoid and any((x + i, y + j) in avoid
+                         for i in range(w) for j in range(h)):
+            continue
+        # 그림만 다른 쌍둥이 램프(정글 12·278)는 배치 조건이 같다. 한쪽이
+        # 안 맞은 자리는 다시 묻지 않는다.
+        same = (e["high"], e["low"], e["offset"], w, h, x, y)
+        if same in refused:
+            continue
+        if not cli.doodad_fits(e["id"], *doodad_anchor(x, y, w, h)):
+            refused.add(same)
+            continue
+        before, n_before = cli.tiles(x, y, w, h), len(cli.doodads())
+        place_doodad(cli, e["id"], x, y, w, h)
+        cli._tile_grid = None
+        if _slope_ramp_walks(cli, tileset_id, way, x, y, w, h, mw, mh):
+            return {"id": e["id"], "x": x, "y": y, "w": w, "h": h}
+        _undo_doodad(cli, x, y, before, n_before)
+    return None
+
+
+def _slope_ramp_walks(cli: Cli, tileset_id: int, way: str, x: int, y: int,
+                      w: int, h: int, mw: int, mh: int) -> bool:
+    """램프 위쪽 땅에서 아래쪽 땅까지 램프 둘레만 밟고 갈 수 있는가."""
+    x0, y0 = max(0, x - 8), max(0, y - 8)
+    grid = walk_grid(cli, tileset_id, x0, y0,
+                     min(mw, x + w + 8) - x0, min(mh, y + h + 8) - y0)
+    dx = -1 if way.endswith("left") else 1
+    dy = SLOPE_WAYS[way][1]
+    ends = []
+    for s in (-1, 1):
+        # 반지름을 두 칸으로 묶는다. 넓히면 벼랑 건너편 땅을 집어 와
+        # 막힌 램프도 통하는 것으로 나온다.
+        ends.append(nearest_walkable(
+            grid, round((x + w / 2 + s * dx * (w / 2 + 3) - x0) * 4),
+            round((y + h / 2 + s * dy * (h / 2 + 3) - y0) * 4), radius=9))
+    return bool(ends[0] and ends[1] and walk_reachable(grid, *ends))
 
 
 # --- 미니타일 단위 길찾기 ---
