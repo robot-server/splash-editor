@@ -5,8 +5,10 @@
     "무엇부터 점사할까: 탱크, 메딕, 하이템플러를 먼저 잡으면 남은 싸움이 쉬워진다. 깊이 들어가면 둘러싸인다.",
     "결승은 사방이 트여 있다. 부대를 둘로 나눠 양옆에서 덮칠까, 뭉쳐서 버틸까."
   ],
+  "aim": {"people": 4, "minutes": [10, 20], "difficulty": "normal"},
+  "rules": {"bracket": "knockout", "seeding": "shuffle", "order": 3, "swap": true, "after_last": "loop", "fill": true, "win": "wipe", "overtime": "drain", "best_of": 1, "watch": "arenas"},
   "seats": 4,
-  "map": {"size": [128, 64], "tileset": 1},
+  "map": {"size": [128, 64], "tileset": 1, "paint": "isom"},
   "terrain": {
     "base": "Space", "path": "Platform", "pad": "Platform", "pad_size": [4, 2],
     "order": ["Platform", "Plating", "Solar Array", "Rusty Pit"],
@@ -54,7 +56,7 @@
     "objectives": "\u0003받은 물량으로 상대를 전멸시키세요.\n\u0002이길 때마다 \u0004{win}점\u0002을 받습니다.\n\u0007우승: \u0004{goal}점\u0002을 먼저 채우면 이깁니다.\n\u0002같은 조합을 좌우만 바꿔서 두 번씩 합니다.\n\u0006혼자 할 때 패배: \u0002대회 \u0004{solo_cups}번\u0002이 끝날 때까지 \u0004{goal}점\u0002이 안 되면 집니다.",
     "briefing": [
       "4명이 4강과 결승으로 승부를 가립니다.",
-      "부대는 매번 새로 나오고, 대회가 갈수록 조합이 복잡해집니다.",
+      "4강 상대는 대회마다 바뀝니다. 조합도 네 번째부터 랜덤으로 나옵니다.",
       "4강은 가운데가 좁고, 결승은 넓습니다. 좁은 데 뭉쳐 있으면 녹습니다.",
       "먼저 {goal}점을 채운 사람이 이깁니다."
     ],

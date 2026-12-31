@@ -30,25 +30,33 @@ import spawn_spots  # noqa: E402
 GUIDE = """설계가 필요합니다. 이 레시피는 정해진 맵을 만들지 않습니다.
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파일 하나에 적으세요.
   1. 컨셉 한 문장과 고민 두세 가지      concept, choices
-  2. 대진 크기 (4 또는 8자리)            seats
-  3. 맵 크기, 타일셋, 구도               map, arenas, rooms, board
-  4. 지형                                terrain, decor
-  5. 경기 조합 6개 이상                  cards
-  6. 점수, 대회 수, 시간, 컴퓨터 크기    win_points, goal, max_cups, solo_cups, seconds, draw_limit, cpu_size
-  7. 대진표 표시 유닛                    markers
-  8. 모든 글                             theme
+  2. 몇 명이 몇 분, 얼마나 어렵게       aim
+  3. 놀이의 규칙(대진, 이기는 법 …)      rules, seats
+  4. 맵 크기, 타일셋, 구도               map, arenas, rooms, board
+  5. 지형                                terrain, decor
+  6. 경기 조합                           cards
+  7. 점수, 대회 수, 시간, 컴퓨터 크기    win_points, goal, max_cups, solo_cups, seconds, draw_limit, cpu_size
+  8. 대진표 표시                         markers
+  9. 모든 글                             theme
 그다음: python3 recipe.py --design 설계.json --check"""
 
-
 FORM, CARDS, TEXTS, PLAN = "설계 형식", "조합: cards", "글: theme", "구도: map, arenas, rooms, board, markers"
-HARD, FLOW, GROUND = "난이도: cards, cpu_size, goal, solo_cups", "진행과 길이: goal, max_cups, seconds", "지형: terrain, arenas[].look, rooms"
+HARD, FLOW, GROUND = "조합과 난이도: cards, cpu_size, solo_cups", "진행과 길이: goal, max_cups, seconds, aim", "지형: terrain, arenas[].look, rooms"
+
+
+def refusals(found: list[str]) -> list[str]:
+    return [x for x in found if not x.startswith(quality.NOTE)]
+
+
+def notes(groups: dict[str, list[str]]) -> list[str]:
+    return [x.removeprefix(quality.NOTE) for v in groups.values() for x in v if x.startswith(quality.NOTE)]
 
 
 class Refused(ValueError):
     """설계가 최소 품질에 못 미친다."""
 
     def __init__(self, groups: dict[str, list[str]]):
-        self.groups = {k: v for k, v in groups.items() if v}
+        self.groups = {k: v for k, v in ((k, refusals(v)) for k, v in groups.items()) if v}
         super().__init__("\n".join(f"[{k}] {len(v)}건\n" + "\n".join(f"  - {r}" for r in v) for k, v in self.groups.items()))
 
 
@@ -78,6 +86,7 @@ def load(path: str) -> tuple[dict, dict]:
     for name, facts in design.get("units", {}).get("fighters", {}).items():
         units["fighters"][name] = units["fighters"].get(name, {}) | facts
         units["blocked"].pop(name, None)
+    units["stats"], units["levels"] = ({**design.get("units", {}).get(k, {})} for k in ("stats", "levels"))
     return design, units
 
 
@@ -92,16 +101,16 @@ def examine(design: dict, units: dict, extra: str = "", games: int = 8, ground: 
     bad, report = {CARDS: quality.cards(design, units), TEXTS: quality.texts(design)}, {}
     unknown = quality.looks(design)
     bad[PLAN] = unknown + quality.plan(design)
-    if ground and not unknown:
+    if ground and not refusals(unknown):
         bad[GROUND] = lay(ground, design)
-    if not bad[CARDS]:
+    if not refusals(bad[CARDS]):
         bad[HARD], report = quality.balance(design, units, games)
-        if not bad[TEXTS]:
+        if not refusals(bad[TEXTS]):
             bad[FLOW], more = quality.flow(design, units, extra)
             report |= more
-    if any(bad.values()):
+    if any(map(refusals, bad.values())):
         raise Refused(bad)
-    return report
+    return report | {"notes": notes(bad)}
 
 
 # --- 조립 ---
@@ -110,11 +119,11 @@ def lay(path: str, design: dict) -> list[str]:
     """지형과 장식을 깔고, 걸리는 것을 돌려준다."""
     w, h = design["map"]["size"]
     for _ in range(3):                           # 절벽 조각이 만들 때마다 조금씩 달라 가끔만 걸리는 자리가 있다
-        cli = scmap.new_map(path, w, h, design["map"]["tileset"], terrain=design["terrain"]["base"], melee=False)
+        cli = scmap.new_map(path, w, h, design["map"]["tileset"], terrain=layout.first_ground(design), melee=False)
         layout.lay_terrain(cli, design)
         layout.decorate(cli, design)
         bad = quality.terrain(cli, design)
-        if not bad or len(bad) > 3:
+        if not refusals(bad) or len(refusals(bad)) > 3:
             break
     return bad
 
@@ -135,10 +144,13 @@ def furnish(path: str, design: dict) -> None:
         for spot in spots:
             put_at("Map Revealer", spot, p)
     put_at("Start Location", design["arenas"][-1]["left"], 8)
+    win = design["rules"]["win"]
+    for l, t, r, b in (a["box"] for a in design["arenas"]) if isinstance(win, dict) and win.get("marker") else ():
+        put_at(win["marker"], ((l + r) / 2, (t + b) / 2), 12)
 
 
 def set_players(cli, design: dict) -> None:
-    people = layout.Bracket(design["seats"]).people
+    people = layout.Bracket(design).people
     scmap.setup_usemap_players(cli, people, [8], "terran", "zerg")
     for force, key in ((1, "people"), (2, "computer")):
         cli.edit("force", "set", cli.path, str(force), "--name", design["theme"]["forces"][key],
@@ -159,15 +171,16 @@ def tool_tables(design: dict, units: dict) -> dict[bytes, bytes]:
     """
     kinds = [units["fighters"][u] for u in seen_units(design)]
     techs = bytes(any(n in k["tech"] for k in kinds) for n in range(44))
-    ups = bytes(any(n in k["upgrade"] for k in kinds) for n in range(61))
+    level = {n: units.get("levels", {}).get(kind, 0) for kind, ids in (("armor", range(7)), ("attack", range(7, 15))) for n in ids}
+    ups = bytes(level.get(n) or any(n in k["upgrade"] for k in kinds) for n in range(61))
     return {b"PTEx": techs * 12 + techs * 12 + techs * 2 + bytes(44 * 12),       # 가능, 끝남, 기본값
             b"PUPx": ups * 12 + ups * 12 + ups * 2 + bytes(61 * 12),             # 최대, 시작, 기본값
             b"PUNI": bytes(228 * 12 + 228 + 228 * 12)}                           # 아무것도 못 만든다
 
 
-def set_tools(cli, tables: dict[bytes, bytes]) -> None:
-    """CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값은 고치지 못한다. 그래서 표를 통째로 적는다."""
-    tables = dict(tables)
+def set_tools(cli, tables: dict[bytes, bytes], stats: dict) -> None:
+    """CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값은 고치지 못한다. 그래서 표를 통째로 적는다. 무기 피해는 CLI 에 칸이 없어 여기서 적는다."""
+    tables, arms = dict(tables), quality.damages(stats) if stats else {}
     chk, packed = cli.path + ".chk", cli.path + ".tools.scx"
     try:
         cli.run("chk", cli.path, chk)
@@ -181,6 +194,10 @@ def set_tools(cli, tables: dict[bytes, bytes]) -> None:
                 if len(table) != size:
                     raise ValueError(f"{name.decode()} 의 크기가 다릅니다: {size}")
                 raw[at + 8:at + 8 + size] = table
+            for w, pair in arms.items() if name == b"UNIx" else ():
+                for k, v in enumerate(pair):
+                    spot = at + 8 + 228 * 16 + (w + 130 * k) * 2
+                    raw[spot:spot + 2] = v.to_bytes(2, "little")
             at += 8 + size
         if tables:
             raise ValueError("기술·업그레이드·생산 표가 없는 맵입니다")
@@ -201,15 +218,16 @@ def unit_names(design: dict, units: dict) -> dict[str, str]:
     for u in list(names):
         for later in units["fighters"][u].get("becomes", []):
             names.setdefault(later, theme["names"].get(later, theme["names"][u]))
-    return names | {design["markers"][k]: theme["markers"][k] for k in quality.MARKERS}
+    return names | {design["markers"][k]: theme["markers"][k] for k in quality.MARKERS if design["board"] and design["markers"][k]}
 
 
-def set_names(cli, names: dict[str, str]) -> None:
+def set_names(cli, names: dict[str, str], stats: dict) -> None:
     """이름을 짓고, 게임이 그 이름을 읽도록 기본값 사용을 끈다. 그러면 맵에 적힌 능력치를 쓰므로 원래 값을 함께 적는다."""
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     for n, row in fight.raw_table().items():
         if row["name"] in names:
-            values = [str(row[k]) for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")]
+            own = row | stats.get(row["name"], {})
+            values = [str(own[k]) for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")]
             flags = ("--hp", "--shields", "--armor", "--build-time", "--minerals", "--gas")
             cli.edit("unitdef", "set", cli.path, n, "--default", "off", "--name", names[row["name"]],
                      *(x for pair in zip(flags, values) for x in pair))
@@ -244,7 +262,7 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
         try:
             if not checked:
                 report = examine(design, units, extra_triggers, ground=tmp)
-            elif bad := lay(tmp, design):
+            elif bad := refusals(lay(tmp, design)):
                 raise Refused({GROUND: bad})
         except Refused:
             if keep_refused and os.path.exists(tmp):
@@ -255,11 +273,11 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
         cli = scmap.Cli(tmp)
         cli.set_map_name(theme["title"], theme["description"].format(**script.fill))
         set_players(cli, design)
-        set_names(cli, names)
-        set_tools(cli, tables)
+        set_names(cli, names, units["stats"])
+        set_tools(cli, tables, units["stats"])
         add_extra(cli, extra or {})
         cli.apply_triggers(script.text(extra_triggers))
-        cli.apply_briefing(briefing(theme, script.fill, next(iter(design["cards"][0]["left"]))))
+        cli.apply_briefing(briefing(theme, script.fill, theme.get("portrait") or next(iter(design["cards"][0]["left"]))))
         wrong = quality.readback(cli, design, units, tables, script.out, names)
         if wrong:
             raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong))
@@ -276,6 +294,8 @@ def refused_name(out: str) -> str:
 
 
 def show(report: dict) -> None:
+    for x in report.get("notes", []):
+        print("알림:", x)
     if "cards" in report:
         cards, (skilled, half, plain) = report["cards"], report["solo"]
         print("조합마다 왼쪽 승률:", " ".join(f"{100 * r['even']:.0f}%" for r in cards))
@@ -293,20 +313,27 @@ def main(argv=None) -> int:
     ap.add_argument("--check", action="store_true", help="맵을 만들지 않고 재기만 한다")
     ap.add_argument("--terrain-only", action="store_true", help="구도와 지형만 재고 지형만 깐 맵을 남긴다")
     ap.add_argument("--keep-refused", action="store_true", help="거절돼도 지형을 볼 수 있게 '이름-거절됨.scx' 를 남긴다")
+    ap.add_argument("--vars", action="store_true", help="이 설계가 쓰는 변수 자리를 보여 준다 (트리거를 얹을 때)")
     ap.add_argument("--extra", help="더 얹을 로케이션·유닛 파일 (JSON)")
     ap.add_argument("--extra-triggers", help="더 얹을 트리거 파일 (SCMDraft 글 꼴)")
     args = ap.parse_args(argv)
-    if not args.design or not (args.out or args.check):
+    if not args.design or not (args.out or args.check or args.vars):
         print(GUIDE, file=sys.stderr)
         return 2
     try:
         design, units = load(args.design)
+        if args.vars:
+            script = engine.Script(design, units)
+            print("\n".join(f"{k:8} {who}  {unit}" for k, (who, unit) in script.vars.items()))
+            print("\n".join(f"{k:8} 사람마다  {unit}" for k, unit in engine.MINE_VARS.items()))
+            return 0
         if args.terrain_only:
             form = quality.shape(design) or quality.looks(design)
             if form:
                 raise Refused({FORM: form})
             bad = {PLAN: quality.plan(design), GROUND: lay(args.out, design)}
-            if any(bad.values()):
+            print("\n".join("알림: " + x for x in notes(bad)))
+            if any(map(refusals, bad.values())):
                 os.replace(args.out, refused_name(args.out))
                 print(f"지형을 고쳐야 합니다. 눈으로 볼 수 있게 남겼습니다(쓰지 마세요): {refused_name(args.out)}\n{Refused(bad)}", file=sys.stderr)
                 return 1
