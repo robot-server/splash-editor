@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 
-from design import SLOTS, TEXT, Problems, board, values
+from design import SLOTS, TEXT, Problems, board, uses, values
 
 TEAM, ONE = "team", "one"        # 목표 킬을 팀이 합쳐서 채우나, 한 사람이 채우나
 SIDES = 4                        # 게임의 세력은 넷까지다
@@ -51,7 +51,9 @@ FORMAT = [
     ("options.teams.sides[].name", "글", 1, 12, "자", "로비와 화면에 보이는 팀 이름"),
     ("options.teams.sides[].seats", "목록", 2, 6, "명", "팀원의 자리 번호. `map.rooms` 의 차례이고 앞쪽이 사람이다. 컴퓨터가 하나는 있어야 한다"),
     ("options.teams.sides[].seats[]", "정수", 1, 8, "번", "자리"),
+    ("options.teams.uneven", "글?", 5, 200, "자", "팀마다 인원이 두 명 넘게 다르면 꼭. 일부러 기울인 까닭. 이길 몫은 그대로 잰다"),
     ("options.teams.kills", "글", 3, 4, "", "`team` 이면 팀원의 킬을 더해서, `one` 이면 한 사람이 혼자 목표를 채운다"),
+    ("options.teams.cover_goal", "참거짓?", 0, 0, "", "인원수 보정. `true` 면 `one` 에서 빈방을 맡은 컴퓨터는 맡은 수만큼 더 잡아야 이긴다. 빼면 몇 명이 하든 목표가 같다. 사용자가 바랄 때만 켠다"),
     ("options.teams.goal", "정수", 500, 60000, "킬", "이기는 킬. 팀전에서는 `rules.goal` 대신 쓴다"),
     ("options.teams.seconds", "수?", .8, 6, "초", "팀전에서 쓸 `rules.spawn.seconds`. 빈자리의 방에서도 늘 나오므로 뼈대보다 길게 잡는다"),
     ("options.teams.every", "정수?", 10, 500, "킬", "팀전에서 쓸 `rules.tickets.every`. `bonus_every` 도 같은 비율로 바뀐다"),
@@ -67,7 +69,8 @@ FORMAT += [(f"options.teams.text.{slot}", "글" + ("?" if slot == "board_team" e
             "들어갈 값: " + " ".join(f"`{{{v}}}`" for v in must) if must else "") for slot, (must, size) in NEW.items()]
 FORMAT += [(f"options.teams.text.{slot}", "글" + ("" if slot in AGAIN else "?"), 1, size, "자",
             "들어갈 값: " + " ".join(f"`{{{v}}}`" for v in AGAIN.get(slot, must)) if AGAIN.get(slot, must) else "")
-           for slot, (must, size) in TEXT.items() if slot not in ("people", "computers", "out_other")]
+           for slot, (when, must, size) in TEXT.items()
+           if slot not in ("people", "computers", "out_other") and when not in ("stages", "priced", "minutes")]
 FORMAT += [("options.teams.text.briefing", "목록", 3, 8, "개", "시작 전 안내"),
            ("options.teams.text.briefing[]", "글", 5, 90, "자", "한 문장이나 두 문장"),
            ("options.teams.text.tips", "목록?", 3, 12, "개", "빼면 뼈대의 도움말"),
@@ -94,7 +97,9 @@ def dress(design: dict) -> dict:
     units["core"].update({k: t[k] for k in ("hp", "armor") if k in t})
     rules["spawn"]["seconds"] = t.get("seconds", rules["spawn"]["seconds"])
     old, new = rules["tickets"]["every"], t.get("every", rules["tickets"]["every"])
-    rules["tickets"].update(every=new, bonus_every=round(rules["tickets"]["bonus_every"] * new / old))
+    rules["tickets"]["every"] = new
+    if "bonus_every" in rules["tickets"]:
+        rules["tickets"]["bonus_every"] = round(rules["tickets"]["bonus_every"] * new / old)
     old, rules["goal"] = rules["goal"], share(t)        # 뼈대의 검사와 특별 영웅은 한 사람 몫을 기준으로 본다
     for s in units["specials"]:
         s["kills"] = round(s["kills"] * rules["goal"] / old)
@@ -120,7 +125,12 @@ def check(design: dict) -> Problems:
         return p
     humans, seats = design["players"]["humans"], sum(design["players"].values())
     every, sizes = design["rules"]["tickets"]["every"], [len(s["seats"]) for s in t["sides"]]
-    at = "options.teams."
+    at, on = "options.teams.", uses(design)
+    lacks = [why for ok, why in ((on["random"], "rules.spawn.kind 가 random"), (on["core"], "units.core"), (on["draw"], "rules.draw"),
+                                 (on["goal"], "rules.goal"), (not on["minutes"], "rules.minutes 는 빼기"), (not on["priced"], "영웅의 price 는 빼기"),
+                                 ("phases" not in design["rules"]["spawn"], "rules.spawn.phases 는 빼기")) if not ok]
+    if not p.need(not lacks, "options.teams", f"팀전은 랜덤 유닛과 벙커가 있는 판에서만 켤 수 있습니다. 필요한 것: {', '.join(lacks)}"):
+        return p
     seen: dict[int, int] = {}
     for i, side in enumerate(t["sides"], 1):
         for n in side["seats"]:
@@ -132,7 +142,8 @@ def check(design: dict) -> Problems:
                f"맡을 컴퓨터({humans + 1}~{seats}번)를 하나는 넣으세요")
     lost = [str(n) for n in range(1, seats + 1) if n not in seen]
     p.need(not lost, at + "sides", f"{', '.join(lost)}번 자리가 어느 팀에도 없습니다")
-    p.need(max(sizes) - min(sizes) <= 1, at + "sides", f"팀마다 인원이 {', '.join(map(str, sizes))}명입니다. 차이를 한 명까지로 맞추세요")
+    p.need(max(sizes) - min(sizes) <= 1 or "uneven" in t, at + "sides", f"팀마다 인원이 {', '.join(map(str, sizes))}명입니다. 차이를 한 명까지로 맞추거나, "
+           "일부러 기울인 것이면 uneven 에 까닭을 적으세요")
     names = [s["name"] for s in t["sides"]]
     p.need(len(set(names)) == len(names), at + "sides", "팀 이름이 같습니다")
     every = t.get("every", every)
@@ -181,6 +192,7 @@ class Teams:
         self.side = {n: i for i, side in enumerate(self.sides, 1) for n in side}      # 팀 번호는 1번부터
         self.goal, self.every = t["goal"], design["rules"]["tickets"]["every"]
         self.sum = t["kills"] == TEAM
+        self.scaled = t.get("cover_goal", False) and not self.sum       # 빈방을 맡은 컴퓨터의 목표를 늘리나 (인원수 보정, 기본은 끔)
         # 사람이 안 들어온 자리를 맡을 컴퓨터. 같은 팀 컴퓨터가 차례로 나눠 맡는다
         self.stand: dict[int, int] = {}
         for side in self.sides:
@@ -224,7 +236,7 @@ class Teams:
 
     def top(self) -> int:
         """한 자리가 채울 수 있는 가장 많은 킬. 여기까지 시민을 준다."""
-        return self.goal if self.sum else self.goal * (1 + max(len(self.covers(n)) for n in range(1, self.seats + 1)))
+        return self.goal if not self.scaled else self.goal * (1 + max(len(self.covers(n)) for n in range(1, self.seats + 1)))
 
 
 def of(design: dict) -> Teams | None:
@@ -281,7 +293,7 @@ def spawn(t: Teams, kit) -> None:
         for room, state in ((n, 1), *((r, 2) for r in t.covers(n))):
             for k, unit in enumerate(kit.squads, 1):
                 kit.add([seat(n)], [kit.playing, kit.pulse, var("type", "Exactly", k) if room == n else t.var("type", "Exactly", k, room), t.var("home", "Exactly", state, room)],
-                        [kit.create(unit, 1, f"base {room}")])
+                        [kit.create(unit, kit.counts[k - 1], f"base {room}")])
 
 
 def count(t: Teams, kit) -> None:
@@ -402,9 +414,9 @@ def finish(t: Teams, kit) -> None:
         won = lambda how: [put("over", "Set To", s, t.whole), put("how", "Set To", how, t.whole)]
         if t.sum:
             kit.add(everyone, [going, var("tally", "At least", t.goal // t.every, seat(t.flag(side[0])))], won(1), keep=False)
-        for n in side if not t.sum else ():         # 빈자리까지 맡은 컴퓨터는 그 수만큼 더 잡아야 한다
-            for load in range(len(t.covers(n)) + 1):
-                kit.add([seat(n)], [going, kit.playing, var("load", "Exactly", load),
+        for n in side if not t.sum else ():
+            for load in range(len(t.covers(n)) + 1) if t.scaled else (0,):
+                kit.add([seat(n)], [going, kit.playing] + ([var("load", "Exactly", load)] if t.scaled else []) + [
                                     f'Kill("{ME}", "Any unit", At least, {t.goal * (load + 1)})'], won(1), keep=False)
         kit.add(everyone, [going] + gone(n for n in range(1, t.seats + 1) if n not in side), won(2), keep=False)
     # 팀이 셋 이상이면 우리 팀만 먼저 다 부서질 수 있다. 읽을 틈을 주고 내보낸다

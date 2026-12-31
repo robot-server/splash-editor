@@ -5,6 +5,7 @@
   "상대와 안 맞는 유닛이면 리셋할까. 지금 있는 유닛이 다 죽고, 새 유닛이 더 나을지도 모른다.",
   "뽑은 영웅을 바로 앞세워 킬을 벌까, 재료가 모일 때까지 본진에 아껴 둘까."
  ],
+ "play": {"level": "보통", "people": 3, "minutes": [12, 45]},
  "players": {"humans": 5, "computers": 3},
  "map": {
   "size": [128, 128], "tileset": 4, "base": "Water", "floor": "Jungle",
@@ -12,6 +13,7 @@
   "field": [34, 1, 93, 94], "center": [82, 48, 14],
   "rooms": [[56, 22], [82, 11], [108, 22], [119, 48], [108, 74], [82, 85], [56, 74], [45, 48]],
   "booths": {"attack": [17, 112], "hero": [60, 114], "shop": [98, 114]},
+  "sight": "hide",
   "yard": [1, 14, 15, 62],
   "ground": [
    {"shape": "ellipse", "at": [82, 48], "size": [15, 15], "terrain": "Dirt", "rough": 1.6},
@@ -25,12 +27,15 @@
  },
  "rules": {
   "goal": 3000,
-  "spawn": {"seconds": 1.3},
+  "spawn": {"kind": "random", "seconds": 1.3},
+  "fair": "even",
+  "reset": {"price": 0, "keep": false},
+  "merge": "auto",
   "tickets": {"every": 50, "bonus_every": 500, "bonus": 1},
-  "buy": {"price": 300},
+  "shop": [{"sells": "chooser", "count": 1, "price": 300, "pad": "시민 사기 (미네랄 {price})", "done": "\u0007시민 1명\u0002을 샀습니다. \u0003영웅 비콘\u0002에 올리세요."}],
   "draw": {"weights": [8, 5, 3]},
   "upgrade": {"levels": 20, "ore": 45, "step": 15},
-  "computer": {"think": 35}
+  "computer": {"think": 35, "rush": 14, "guard": 4}
  },
  "units": {
   "portrait": "칼잡이",
@@ -68,7 +73,7 @@
    {"from": {"가시": 2}, "to": "뮤탈"}
   ],
   "specials": [
-   {"kills": 700, "hero": "공성"}, {"kills": 1400, "hero": "거수"}
+   {"kills": 700, "hero": "공성", "at": "center"}, {"kills": 1400, "hero": "거수", "at": "center"}
   ],
   "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 40000, "armor": 30},
   "chooser": {"unit": "Terran Civilian", "name": "시민"},
@@ -99,14 +104,13 @@
   "special": "\u0003{kills}킬 선물!\u0002 \u0004{name}\u0002 등장. 맵 가운데에 있습니다.",
   "merged": "\u0007조합 성공!\u0002 \u0004{name}\u0002",
   "no_money": "\u0006미네랄이 부족합니다\u0002 (\u0004{price}\u0002 필요). 프로브로 캘 수 있습니다.",
-  "bought": "\u0007시민 1명\u0002을 샀습니다. \u0003영웅 비콘\u0002에 올리세요.",
   "out_me": "\u0006내 {core}가 부서졌습니다. 탈락!\u0002 다음에는 영웅 하나쯤 본진에 남겨 두세요.",
   "out_other": "\u0004{player}번 자리\u0002 \u0006탈락!\u0002",
   "won": "\u0004{goal}킬!\u0002 \u0007승리!\u0002",
   "won_last": "모두 탈락! 끝까지 살아남았습니다. \u0007승리!\u0002",
   "lost": "\u0006다른 사람이 먼저 {goal}킬 했습니다.\u0002 킬이 앞선 사람의 벙커부터 노려 보세요.",
   "pad_attack": "이 방 공격", "pad_center": "가운데로 모이기", "pad_draw": "영웅 뽑기",
-  "pad_reset": "유닛 리셋 (있던 유닛은 다 죽음)", "pad_buy": "시민 사기 (미네랄 {price})",
+  "pad_reset": "유닛 리셋 (있던 유닛은 다 죽음)",
   "building_names": {"Protoss Nexus": "미네랄 창고", "Terran Engineering Bay": "테란 보병 업그레이드", "Terran Armory": "테란 메카닉과 공중 업그레이드",
    "Zerg Evolution Chamber": "저그 지상 업그레이드",
    "Zerg Spire": "저그 공중 업그레이드",

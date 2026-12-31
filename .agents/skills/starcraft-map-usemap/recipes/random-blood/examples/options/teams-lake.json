@@ -6,14 +6,14 @@
         {"name": "2팀", "seats": [3, 4, 7, 8]}
       ],
       "kills": "team",
-      "goal": 1920,
+      "goal": 2280,
       "seconds": 2.4,
       "every": 15,
-      "hp": 65000,
+      "hp": 76000,
       "armor": 14,
-      "rush": 8,
+      "rush": 9,
       "follow": 15,
-      "guard": 5,
+      "guard": 8,
       "warn": 45,
       "text": {
         "title": "\u0004호수 랜덤 블러드 팀전\u0002",

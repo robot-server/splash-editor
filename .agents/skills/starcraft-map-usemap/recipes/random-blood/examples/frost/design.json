@@ -5,6 +5,7 @@
   "벙커가 약해서 영웅 둘이면 부서진다. 영웅을 공격에 다 쓸까, 하나는 집에 남길까.",
   "공성 탱크와 가디언은 벙커를 잘 부수지만 킬은 잘 못 번다. 합치면 배틀크루저가 된다."
  ],
+ "play": {"level": "보통", "people": 2, "minutes": [12, 40]},
  "players": {"humans": 3, "computers": 3},
  "map": {
   "size": [128, 128], "tileset": 6, "base": "Water", "floor": "Snow",
@@ -12,6 +13,7 @@
   "field": [0, 0, 92, 102], "center": [46, 51, 10],
   "rooms": [[79, 70], [46, 11], [13, 32], [46, 91], [79, 32], [13, 70]],
   "booths": {"attack": [116, 16], "hero": [118, 42], "shop": [117, 62]},
+  "sight": "hide",
   "yard": [28, 111, 36, 14],
   "ground": [
    {"shape": "ring", "at": [46, 51], "size": [25, 25], "width": 5, "terrain": "Snow", "rough": 0.4},
@@ -31,12 +33,15 @@
  },
  "rules": {
   "goal": 2200,
-  "spawn": {"seconds": 1.5},
+  "spawn": {"kind": "random", "seconds": 1.5},
+  "fair": "even",
+  "reset": {"price": 0, "keep": false},
+  "merge": "auto",
   "tickets": {"every": 50, "bonus_every": 500, "bonus": 2},
-  "buy": {"price": 400},
+  "shop": [{"sells": "chooser", "count": 1, "price": 400, "pad": "시민 구입, 미네랄 {price}", "done": "\u0007시민 +1.\u0002 \u0003영웅 비콘\u0002으로 보내세요."}],
   "draw": {"weights": [9, 5, 2]},
   "upgrade": {"levels": 15, "ore": 60, "step": 20},
-  "computer": {"think": 45}
+  "computer": {"think": 45, "rush": 14, "guard": 4}
  },
  "units": {
   "portrait": "마인",
@@ -71,7 +76,7 @@
    {"from": {"광부": 3}, "to": "공성"}
   ],
   "specials": [
-   {"kills": 550, "hero": "폭풍"}, {"kills": 1100, "hero": "공성"}, {"kills": 1650, "hero": "여왕벌"}
+   {"kills": 550, "hero": "폭풍", "at": "center"}, {"kills": 1100, "hero": "공성", "at": "center"}, {"kills": 1650, "hero": "여왕벌", "at": "center"}
   ],
   "core": {"unit": "Terran Bunker", "name": "벙커", "hp": 30000, "armor": 26},
   "chooser": {"unit": "Terran Civilian", "name": "시민"},
@@ -101,14 +106,13 @@
   "special": "\u0003{kills}킬 보너스:\u0002 \u0004{name}\u0002 가운데 섬에서 데려가세요.",
   "merged": "\u0004{name}\u0002 \u0007완성!\u0002 집에서 나왔습니다.",
   "no_money": "\u0006돈이 모자랍니다.\u0002 시민 한 명에 미네랄 \u0004{price}\u0002, SCV로 캐세요.",
-  "bought": "\u0007시민 +1.\u0002 \u0003영웅 비콘\u0002으로 보내세요.",
   "out_me": "\u0006{core}가 터졌습니다. 탈락입니다.\u0002 옆집이 약할 때 먼저 치거나 터렛을 지어 두면 오래 버팁니다.",
   "out_other": "\u0004{player}번 집\u0002이 \u0006무너졌습니다.\u0002 그쪽 다리가 비었습니다.",
   "won": "\u0004{goal}킬\u0002을 가장 먼저 채웠습니다. \u0007승리!\u0002",
   "won_last": "남은 벙커는 하나뿐입니다. \u0007승리!\u0002",
   "lost": "\u0006{goal}킬을 먼저 채운 사람이 나왔습니다.\u0002 순위표 1등의 집을 옆집과 같이 노려 보세요.",
   "pad_attack": "이 집으로 돌격", "pad_center": "가운데 섬으로", "pad_draw": "영웅 비콘",
-  "pad_reset": "부대 바꾸기 (지금 부대는 사라짐)", "pad_buy": "시민 구입, 미네랄 {price}",
+  "pad_reset": "부대 바꾸기 (지금 부대는 사라짐)",
   "building_names": {"Protoss Nexus": "미네랄 내는 곳", "Terran Engineering Bay": "마린·파이어뱃·SCV 업글", "Terran Armory": "탱크·골리앗·벌처·배틀 업글",
    "Zerg Evolution Chamber": "저글링·히드라·울트라 업글",
    "Zerg Spire": "뮤탈·가디언 업글",

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import random
 import re
+from itertools import compress
 
 CYCLE = 2 / 23.8                # 하이퍼 트리거로 한 바퀴 도는 초
 
@@ -29,19 +30,65 @@ def parse(text: str) -> list[tuple[list[int], list, list]]:
     return out
 
 
-def run(text: str, core: str, seats: int, humans: list[int], first_computer: int, falls: dict[int, float],
-        kills: dict[int, int] | None = None, minutes: float = 5, stops: bool = False) -> dict[int, tuple[str, float]]:
-    """{자리: (Victory 나 Defeat, 때)}. falls 는 {자리: 벙커가 부서지는 초}, kills 는 {자리: 1분 뒤의 킬}.
+class Rows:
+    """트리거마다 막고 있는 조건을 기억한다. 죽음 수나 스위치에 막힌 트리거는 그 값이 바뀔 때까지 다시 보지 않는다.
 
-    stops 면 벙커가 부서진 컴퓨터의 트리거가 거기서 멈춘다고 치고 돌린다.
+    트리거가 수천 개라 바퀴마다 다 보면 한 판에 몇십 초가 걸린다. 도는 차례는 그대로다."""
+
+    def __init__(self, rows, players, ready):
+        self.rows = {p: [([ready(n, a, p) for n, a in row[1]], row[2], any(n == "Preserve Trigger" for n, _ in row[2]))
+                         for row in rows if p in row[0]] for p in players}
+        self.awake = {p: bytearray(b"\1" * len(r)) for p, r in self.rows.items()}
+        self.spent, self.waiting = set(), {}
+
+    def due(self, me):
+        """지금 조건이 맞는 트리거의 동작들. 앞 트리거의 동작이 끝난 뒤에 다음 것을 본다."""
+        awake = self.awake[me]
+        for i in compress(range(len(awake)), awake):
+            conditions, actions, again = self.rows[me][i]
+            for key, test in conditions:
+                if not test():
+                    if key is not None:
+                        awake[i] = 0
+                        self.waiting.setdefault(key, []).append((me, i))
+                    break
+            else:
+                if not again:
+                    awake[i] = 0
+                    self.spent.add((me, i))
+                yield actions
+
+    def changed(self, key) -> None:
+        for me, i in self.waiting.pop(key, ()):
+            self.awake[me][i] = 1
+
+    def all_again(self) -> None:
+        """누가 나가거나 지면 그 자리의 값이 0 으로 읽힌다. 모두 다시 본다."""
+        for me, awake in self.awake.items():
+            for i in range(len(awake)):
+                awake[i] = (me, i) not in self.spent
+
+
+def run(text: str, core: str, seats: int, humans: list[int], first_computer: int, falls: dict[int, float],
+        kills: dict | None = None, minutes: float = 5, stops: bool = False, chooser: str = "", stand: dict | None = None,
+        ore: dict[int, int] | None = None, own: dict | None = None, leave: dict[int, float] | None = None, seen: dict | None = None) -> dict[int, tuple[str, float]]:
+    """{자리: (Victory 나 Defeat, 때)}. falls 는 {자리: 벙커가 부서지는 초}, kills 는 {자리: 1분 뒤의 킬} 이나 {자리: [(초, 킬), ...]}.
+
+    stand 는 {(자리, 로케이션): 올려 둔 시민의 수} 로 30초 뒤에 올라가고, ore 는 {자리: 가진 미네랄}, own 은 {(자리, 유닛): 가진 수}, leave 는 {사람: 나가는 초} 다.
+    seen 을 주면 made(만든 유닛), says(글), ore, stand 를 담아 준다. stops 면 벙커가 부서진 컴퓨터의 트리거가 거기서 멈춘다고 치고 돌린다.
     """
     rows, rng = parse(text), random.Random(1)
     players = [*humans, *range(first_computer, seats + 1)]
     deaths: dict[tuple, int] = {}
     switches: dict[str, bool] = {}
     bunkers = {p: 1 for p in players}
+    kills = {p: v if isinstance(v, list) else [(60, v)] for p, v in (kills or {}).items()}
+    score = lambda p: max([n for at, n in kills.get(p, ()) if now > at], default=0)
+    put, stand, ore, own, clock = {}, dict(stand or {}), dict(ore or {}), dict(own or {}), [0.0]
+    seen = {} if seen is None else seen
+    seen.update(made=[], says=[], ore=ore, stand=put)
     done: dict[int, tuple[str, float]] = {}
-    spent, now = set(), 0.0
+    now = 0.0
     live = lambda p: p in players and done.get(p, ("",))[0] not in ("Defeat", "Left")
     who = lambda name, me: me if name == "Current Player" else int(name.split()[1]) if re.match(r"Player \d+$", name) else 0
     fits = lambda how, a, b: {"At least": a >= b, "At most": a <= b, "Exactly": a == b}[how]
@@ -54,37 +101,77 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
         if name == "Deaths":
             return fits(a[2], deaths.get((who(a[0], me), a[1]), 0) if live(who(a[0], me)) else 0, int(a[3]))
         if name == "Command":
-            return fits(a[2], bunkers.get(who(a[0], me), 0) if a[1] == core else 0, int(a[3]))
+            return fits(a[2], bunkers.get(who(a[0], me), 0) if a[1] == core else own.get((who(a[0], me), a[1]), 0), int(a[3]))
         if name == "Kill":
-            return fits(a[2], (kills or {}).get(who(a[0], me), 0) if now > 60 else 0, int(a[3]))
+            return fits(a[2], score(who(a[0], me)), int(a[3]))
+        if name == "Most Kills":
+            return score(me) >= max(score(p) for p in players)
+        if name == "Countdown Timer":
+            return fits(a[0], clock[0], int(a[1]))
+        if name == "Accumulate":
+            return fits(a[1], ore.get(who(a[0], me), 0), int(a[2]))
         if name == "Switch":
             return switches.get(a[0], False) == (a[1].lower() == "set")
         if name == "Bring":
-            return fits(a[3], 0, int(a[4]))
+            return fits(a[3], put.get((who(a[0], me), a[2]), 0) if a[1] == chooser else 0, int(a[4]))
         return False
 
+    def ready(name, a, me):                 # 조건의 대부분인 죽음 수와 스위치는 미리 풀어 둔다. 안 그러면 한 판에 몇십 초가 걸린다
+        if name == "Switch":
+            want = a[1].lower() == "set"
+            return a[0], lambda: switches.get(a[0], False) == want
+        if name != "Deaths":
+            return None, lambda: true(name, a, me)
+        key, n = (who(a[0], me), a[1]), int(a[3])
+        got = (lambda: deaths.get(key, 0)) if key[0] == me else lambda: deaths.get(key, 0) if live(key[0]) else 0
+        return key, {"At least": lambda: got() >= n, "At most": lambda: got() <= n, "Exactly": lambda: got() == n}[a[2]]
+
+    table = Rows(rows, players, ready)
     while now < minutes * 60 and any(h not in done for h in humans):
         now += CYCLE
+        clock[0] = max(0.0, clock[0] - CYCLE / .672)
+        if now >= 30 and stand:
+            put.update(stand)
+            stand.clear()
+        for p, at in (leave or {}).items():
+            if now >= at and p not in done:
+                done[p], bunkers[p] = ("Left", round(now, 1)), 0
+                table.all_again()
         for p, at in falls.items():
             if now >= at:
                 bunkers[p] = 0
         for me in players:
             if me in done or (stops and me >= first_computer and not bunkers[me]):
                 continue
-            for i, (owners, conditions, actions) in enumerate(rows):
-                if me not in owners or (i, me) in spent or not all(true(n, a, me) for n, a in conditions):
-                    continue
-                if not any(n == "Preserve Trigger" for n, _ in actions):
-                    spent.add((i, me))
+            for actions in table.due(me):
                 for name, a in actions:
                     if name == "Set Deaths" and live(who(a[0], me)):
                         key, n = (who(a[0], me), a[1]), int(a[3])
                         old = deaths.get(key, 0)
                         deaths[key] = max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[a[2]])
+                        if deaths[key] != old:
+                            table.changed(key)
                     elif name == "Set Switch":
                         switches[a[0]] = rng.random() < .5 if a[1].startswith("random") else a[1] == "set"
+                        table.changed(a[0])
+                    elif name == "Create Unit":
+                        seen["made"].append((me, a[1], int(a[2]), a[3], round(now, 1)))
+                        own[me, a[1]] = own.get((me, a[1]), 0) + int(a[2])
+                    elif name == "Display Text Message":
+                        seen["says"].append((me, a[-1], round(now, 1)))
+                    elif name == "Set Countdown Timer":
+                        clock[0] = float(a[1])
+                    elif name == "Set Resources":
+                        ore[me] = max(0, ore.get(me, 0) + int(a[2]) * {"Add": 1, "Subtract": -1}[a[1]])
+                    elif name == "Remove Unit At Location" and a[1] == chooser:
+                        put[me, a[3]] = max(0, put.get((me, a[3]), 0) - int(a[2]))
+                    elif name == "Remove Unit At Location" and a[2] != "All":
+                        own[me, a[1]] = max(0, own.get((me, a[1]), 0) - int(a[2]))
+                    elif name == "Move Unit" and a[1] == chooser:
+                        put.pop((me, a[3]), None)
                     elif name in ("Victory", "Defeat"):
                         done[me] = (name, round(now, 1))
+                        table.all_again()
     return done
 
 
@@ -103,7 +190,7 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
     switches: dict[str, bool] = {}
     done: dict[int, tuple[str, float]] = {}
     seen = {"made": [], "orders": [], "deaths": deaths, "rooms": rooms, "says": []}
-    spent, now = set(), 0.0
+    now = 0.0
     falls, leave, stand = falls or {}, leave or {}, stand or {}
     kills = {p: v if isinstance(v, tuple) else (60, v) for p, v in (kills or {}).items()}
     ids = {f"Player {n}": n for n in range(1, 13)}
@@ -134,36 +221,38 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
         return name == "Bring" and fits(a[3], bring(a, me), int(a[4]))
 
     def ready(name, a, me):                 # 죽음 수 조건이 대부분이라 미리 풀어 둔다
+        if name == "Switch":
+            want = a[1].lower() == "set"
+            return a[0], lambda: switches.get(a[0], False) == want
         if name != "Deaths":
-            return lambda: true(name, a, me)
+            return None, lambda: true(name, a, me)
         key, n = (who(a[0], me), a[1]), int(a[3])
         got = (lambda: deaths.get(key, 0)) if key[0] == me else lambda: deaths.get(key, 0) if live(key[0]) else 0
-        return {"At least": lambda: got() >= n, "At most": lambda: got() <= n, "Exactly": lambda: got() == n}[a[2]]
+        return key, {"At least": lambda: got() >= n, "At most": lambda: got() <= n, "Exactly": lambda: got() == n}[a[2]]
 
-    mine = {p: [(i, [ready(n, a, p) for n, a in row[1]], row[2], any(n == "Preserve Trigger" for n, _ in row[2]))
-                for i, row in enumerate(rows) if p in row[0]] for p in players}
+    table = Rows(rows, players, ready)
     while now < minutes * 60 and any(h not in done for h in humans):
         now += CYCLE
         for p, at in leave.items():
             if now >= at and p not in done:
                 done[p] = ("Left", round(now, 1))
+                table.all_again()
                 rooms.update({r: 0 for r, own in rooms.items() if own == p})
         rooms.update({r: 0 for r, at in falls.items() if now >= at})
         for me in players:
             if me in done:
                 continue
-            for i, conditions, actions, again in mine[me]:
-                if (i, me) in spent or not all(test() for test in conditions):
-                    continue
-                if not again:
-                    spent.add((i, me))
+            for actions in table.due(me):
                 for name, a in actions:
                     if name == "Set Deaths" and live(who(a[0], me)):
                         key, n = (who(a[0], me), a[1]), int(a[3])
                         old = deaths.get(key, 0)
                         deaths[key] = max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[a[2]])
+                        if deaths[key] != old:
+                            table.changed(key)
                     elif name == "Set Switch":
                         switches[a[0]] = rng.random() < .5 if a[1].startswith("random") else a[1] == "set"
+                        table.changed(a[0])
                     elif name == "Create Unit":
                         seen["made"].append((me, a[1], a[3], round(now, 1)))
                         if a[1] == core:
@@ -174,6 +263,7 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
                         seen["says"].append((me, a[-1], round(now, 1)))
                     elif name in ("Victory", "Defeat"):
                         done.setdefault(me, (name, round(now, 1)))
+                        table.all_again()
         if any(end == "Victory" for end, _ in done.values()):
             for p in humans:
                 done.setdefault(p, ("Defeat", round(now, 1)))
