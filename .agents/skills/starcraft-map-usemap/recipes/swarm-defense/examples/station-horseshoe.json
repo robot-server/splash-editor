@@ -1,0 +1,132 @@
+{
+ "_설명": "예시 설계 2. 우주 정거장, 세 명. 말굽처럼 휜 길이 가운데 있고 기지는 바깥 세 쪽에 있다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
+ "concept": "정거장 한가운데 말굽 모양 복도를 고장난 로봇이 돌고, 바깥 세 쪽 기지가 안쪽을 보고 쏜다",
+ "worries": ["내 기지 앞을 지킬까, 말굽 안쪽 빈터로 들어가 양쪽 길을 함께 쏠까", "복도 위에서 쫓아가며 잡다가 정비선이 오면 언제 뺄까", "가스를 큰 유닛에 쓸까, 업그레이드에 쓸까"],
+ "land": {
+  "size": [128, 128],
+  "tileset": "platform",
+  "seed": 11,
+  "road": {"ground": "Solar Array", "width": 8, "corners": [[38, 32], [90, 32], [90, 90], [73, 90], [73, 56], [55, 56], [55, 90], [38, 90]]},
+  "bases": [{"at": [17, 60], "open": "오른쪽"}, {"at": [111, 60], "open": "왼쪽"}, {"at": [64, 111], "open": "위"}],
+  "mines": {"patches": 9, "gas": 2, "shape": "뒷줄", "ore": 50000},
+  "features": [
+   {"kind": "풀밭", "line": [[20, 40], [20, 84]], "width": 18},
+   {"kind": "풀밭", "line": [[108, 40], [108, 84]], "width": 18},
+   {"kind": "풀밭", "line": [[46, 106], [82, 106]], "width": 16},
+   {"kind": "못", "line": [[4, 6], [40, 6]], "width": 14},
+   {"kind": "못", "line": [[88, 6], [124, 6]], "width": 14},
+   {"kind": "못", "line": [[6, 100], [26, 122]], "width": 20},
+   {"kind": "못", "line": [[122, 100], [102, 122]], "width": 20},
+   {"kind": "언덕", "line": [[56, 13], [72, 13]], "width": 12},
+   {"kind": "못", "line": [[64, 43], [64, 45]], "width": 6},
+   {"kind": "언덕", "line": [[14, 24], [22, 26]], "width": 9},
+   {"kind": "언덕", "line": [[114, 24], [106, 26]], "width": 9}
+  ],
+  "dress": 70
+ },
+ "queen": {"unit": "Gantrithor (Carrier)", "label": "고장난 정비선", "from": 3, "crush": [6, 6]},
+ "foes": {
+  "Fenix (Zealot)": {"label": "청소 로봇", "hp": 51, "armor": 0},
+  "Jim Raynor (Vulture)": {"label": "배달 로봇", "hp": 67, "armor": 0},
+  "Raszagal (Corsair)": {"label": "감시 드론", "hp": 63, "armor": 0},
+  "Fenix (Dragoon)": {"label": "경비 로봇", "hp": 126, "armor": 3},
+  "Tassadar/Zeratul (Archon)": {"label": "누전 덩어리", "hp": 169, "armor": 2},
+  "Mojo (Scout)": {"label": "공격 드론", "hp": 126, "armor": 2}
+ },
+ "clock": 180,
+ "stages": [
+  {"lay": [{"unit": "Fenix (Zealot)", "count": 2, "every": 4}], "say": "아직은 몇 대 안 됩니다. 시계가 도는 동안 \u0003일꾼과 건물\u0002을 늘리세요."},
+  {"lay": [{"unit": "Fenix (Zealot)", "count": 3, "every": 2}], "say": "\u0006시계가 끝났습니다.\u0002 ${queen가} 로봇을 쏟아 냅니다."},
+  {
+   "from": 0.16,
+   "lay": [{"unit": "Jim Raynor (Vulture)", "count": 4, "every": 3}, {"unit": "Raszagal (Corsair)", "count": 2, "every": 4}],
+   "say": "\u0004${Raszagal (Corsair)이}\u0002 날아다닙니다. \u0003하늘을 때리는 유닛\u0002이 있어야 합니다."
+  },
+  {
+   "from": 0.36,
+   "lay": [{"unit": "Fenix (Dragoon)", "count": 2, "every": 3}, {"unit": "Fenix (Zealot)", "count": 4, "every": 4}],
+   "say": "\u0004${Fenix (Dragoon)는}\u0002 방어가 높습니다. \u0003한 대가 센 유닛\u0002이나 \u0003업그레이드\u0002가 필요합니다."
+  },
+  {
+   "from": 0.56,
+   "lay": [
+    {"unit": "Mojo (Scout)", "count": 2, "every": 4},
+    {"unit": "Jim Raynor (Vulture)", "count": 3, "every": 3},
+    {"unit": "Raszagal (Corsair)", "count": 2, "every": 5}
+   ],
+   "say": "\u0004${Mojo (Scout)이}\u0002 섞였습니다. \u0003하늘에 신경 쓰세요.\u0002"
+  },
+  {
+   "from": 0.78,
+   "lay": [
+    {"unit": "Tassadar/Zeratul (Archon)", "count": 1, "every": 2},
+    {"unit": "Fenix (Dragoon)", "count": 2, "every": 3},
+    {"unit": "Mojo (Scout)", "count": 2, "every": 5}
+   ],
+   "say": "\u0006거의 다 왔습니다.\u0002 제일 단단한 것들만 나옵니다. 남은 돈을 모두 쓰세요."
+  }
+ ],
+ "goal": [950, 1800, 2650],
+ "limit": [150, 250, 350],
+ "purse": [
+  {"kills": 100, "ore": -400, "gas": 0, "warn": 15, "warning": "${queen이} 미네랄을 노립니다. 곧 \u0004${ore}\u0002 빠지니 \u0003미리 쓰세요.\u0002", "say": "\u0006${queen이} 미네랄을 가져갔습니다.\u0002 미네랄 \u0004-${ore}\u0002"},
+  {"kills": 220, "ore": 400, "gas": 300, "say": "\u0007부품을 팔았습니다.\u0002 미네랄 \u0004+${ore}\u0002, 가스 \u0004+${gas}\u0002", "warn": 10},
+  {
+   "kills": 380,
+   "ore": -300,
+   "gas": -500,
+   "warn": 20,
+   "warning": "${queen이} 이번에는 가스를 노립니다. 가스 \u0004${gas를}\u0002 \u0003쓸 곳을 찾으세요.\u0002",
+   "say": "\u0006${queen이} 돈을 가져갔습니다.\u0002 미네랄 \u0004-${ore}\u0002, 가스 \u0004-${gas}\u0002"
+  }
+ ],
+ "start": {"ore": 400, "gas": 0},
+ "works": {"price": 0.6, "seconds": 4, "unit_seconds": 2, "worker": 40, "supply": 60, "hatchery": 70},
+ "upgrades": {"levels": 3, "ore": 100, "gas": 125, "more": 75, "seconds": 20},
+ "arms": {
+  "terran": {
+   "Terran Marine": {"minerals": 75, "gas": 0, "damage": [3, 1]},
+   "Terran Firebat": {"minerals": 90, "gas": 20, "damage": [11, 2]},
+   "Terran Vulture": {"minerals": 120, "gas": 0, "damage": [20, 4]},
+   "Terran Siege Tank (Tank Mode)": {"minerals": 250, "gas": 190, "damage": [12, 2], "siege": [22, 4]},
+   "Terran Wraith": {"minerals": 150, "gas": 80, "damage": [18, 3], "air": [20, 4]},
+   "Terran Valkyrie": {"minerals": 260, "gas": 150, "damage": [4, 1]}
+  },
+  "zerg": {
+   "Zerg Hydralisk": {"minerals": 80, "gas": 30, "damage": [23, 5]},
+   "Zerg Mutalisk": {"minerals": 130, "gas": 100, "damage": [49, 9]},
+   "Zerg Guardian": {"minerals": 90, "gas": 80, "damage": [230, 43]},
+   "Zerg Ultralisk": {"minerals": 190, "gas": 120, "damage": [152, 31]},
+   "Zerg Sunken Colony": {"minerals": 190, "gas": 0, "damage": [65, 0]}
+  },
+  "protoss": {
+   "Protoss Zealot": {"minerals": 80, "gas": 0, "damage": [7, 2]},
+   "Protoss Dragoon": {"minerals": 130, "gas": 35, "damage": [12, 3]},
+   "Protoss Reaver": {"minerals": 250, "gas": 160, "damage": [46, 0]},
+   "Protoss Corsair": {"minerals": 130, "gas": 80, "damage": [3, 1]},
+   "Protoss Scout": {"minerals": 120, "gas": 50, "damage": [65, 13], "air": [26, 5]}
+  }
+ },
+ "text": {
+  "title": "고장난 로봇 막기",
+  "description": "정거장 복도를 도는 로봇을 다 같이 부수는 디펜스입니다. 너무 많이 쌓이면 집니다. 세 종족 중에 골라서 하세요. 1~3명",
+  "forces": ["정거장 수리반", "고장난 로봇", "정비선"],
+  "briefing": ["정거장의 정비선이 고장났습니다.", "정비선은 복도를 돌면서 로봇을 계속 만들어 냅니다.", "로봇은 우리를 때리지 않습니다. 하지만 복도가 꽉 차면 끝입니다.", "종족에 맞는 기지를 짓고 로봇을 부수세요."],
+  "objectives": "\u0003고장난 로봇 막기\u0002\n\n\u0007승리:\u0002 로봇 \u0004${goal}대\u0002를 부숩니다.\n\u0006패배:\u0002 복도에 로봇이 \u0004${limit}대\u0002 쌓입니다.\n\n복도 위에 있는 유닛은 \u0003정비선\u0002이 지나가면 부서집니다. 건물은 안전합니다.\n복도에는 건물을 지을 수 없습니다.",
+  "start": "로봇이 복도로 나왔습니다. \u0003일꾼부터 붙이고\u0002 병력을 복도 옆에 세우세요.",
+  "rule": "지금 \u0004${people}명\u0002입니다. 로봇 \u0007${goal}대\u0002를 부수면 승리, \u0006${limit}대\u0002가 쌓이면 패배입니다.",
+  "tips": [
+   {"at": 35, "say": "정비선이 다가오면 \u0003복도 위의 유닛을 옆으로 빼세요.\u0002 닿으면 바로 부서집니다."},
+   {"at": 70, "say": "\u0003말굽 안쪽 빈터\u0002에 서면 양쪽 복도를 다 쏠 수 있습니다. 아래에서 걸어 들어가세요."},
+   {"at": 105, "say": "로봇은 정비선 뒤에 많이 몰려 있습니다. \u0003지나가고 나서\u0002 들어가면 많이 잡습니다."}
+  ],
+  "alarms": [
+   {"at": 0.55, "say": "\u0003로봇이 ${alive}대를 넘었습니다.\u0002 ${limit}대가 되면 집니다."},
+   {"at": 0.8, "say": "\u0006로봇이 ${alive}대를 넘었습니다!\u0002 있는 돈으로 당장 더 뽑으세요."}
+  ],
+  "progress": "이제 \u0004${left}대\u0002 남았습니다.",
+  "victory": "\u0007로봇이 모두 멈췄습니다. 승리!",
+  "defeat": "\u0006복도가 로봇으로 꽉 찼습니다. 패배했습니다.",
+  "board": "부순 로봇"
+ }
+}

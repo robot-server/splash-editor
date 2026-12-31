@@ -1,0 +1,138 @@
+{
+ "_설명": "예시 설계 1. 정글, 네 명. 모서리마다 안으로 꺾인 바깥 길을 벌떼가 돌고 기지는 안쪽에 있다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
+ "concept": "숲을 빙 두른 길로 벌떼가 돌고, 가운데 모여 앉은 네 기지가 바깥을 보고 쏜다",
+ "worries": ["길가에 안전하게 세울까, 길 위에 세워 더 많이 잡고 여왕벌이 오면 비킬까", "일꾼을 더 붙일까, 지금 병력을 뽑을까", "여왕벌이 돈을 빼앗기 전에 무엇에 쓸까"],
+ "land": {
+  "size": [128, 128],
+  "tileset": "jungle",
+  "seed": 4,
+  "road": {
+   "ground": "Ruins",
+   "width": 8,
+   "corners": [[24, 8], [104, 8], [104, 24], [120, 24], [120, 104], [104, 104], [104, 119], [24, 119], [24, 104], [8, 104], [8, 24], [24, 24]]
+  },
+  "bases": [{"at": [28, 42], "open": "왼쪽"}, {"at": [100, 42], "open": "오른쪽"}, {"at": [100, 86], "open": "오른쪽"}, {"at": [28, 86], "open": "왼쪽"}],
+  "mines": {"patches": 10, "gas": 2, "shape": "말굽", "ore": 50000},
+  "features": [
+   {"kind": "풀밭", "line": [[40, 28], [40, 100]], "width": 34},
+   {"kind": "풀밭", "line": [[88, 28], [88, 100]], "width": 34},
+   {"kind": "풀밭", "line": [[64, 20], [64, 108]], "width": 18},
+   {"kind": "못", "line": [[64, 44], [64, 56]], "width": 13},
+   {"kind": "못", "line": [[64, 74], [64, 84]], "width": 13},
+   {"kind": "언덕", "line": [[52, 65], [76, 65]], "width": 9},
+   {"kind": "언덕", "line": [[3, 3], [10, 8]], "width": 10},
+   {"kind": "언덕", "line": [[125, 3], [118, 8]], "width": 10},
+   {"kind": "언덕", "line": [[125, 125], [118, 120]], "width": 10},
+   {"kind": "언덕", "line": [[3, 125], [10, 120]], "width": 10},
+   {"kind": "언덕", "line": [[52, 24], [76, 24]], "width": 6},
+   {"kind": "언덕", "line": [[52, 104], [76, 104]], "width": 6}
+  ],
+  "dress": 90
+ },
+ "queen": {"unit": "Protoss Shuttle", "label": "여왕벌", "from": 0, "crush": [7, 7]},
+ "foes": {
+  "Zerg Zergling": {"label": "꿀벌", "hp": 96, "armor": 0},
+  "Devouring One (Zergling)": {"label": "말벌", "hp": 192, "armor": 2},
+  "Infested Terran": {"label": "땅벌", "hp": 153, "armor": 0},
+  "Kukulza (Mutalisk)": {"label": "나는 말벌", "hp": 216, "armor": 2},
+  "Zerg Defiler": {"label": "장수말벌", "hp": 431, "armor": 4},
+  "Zerg Scourge": {"label": "독벌", "hp": 115, "armor": 0}
+ },
+ "clock": 200,
+ "stages": [
+  {"lay": [{"unit": "Zerg Zergling", "count": 2, "every": 5}], "say": "시계가 끝날 때까지는 조금씩 나옵니다. \u0003일꾼부터 늘리고\u0002 병력을 뽑으세요."},
+  {"lay": [{"unit": "Zerg Zergling", "count": 4, "every": 3}], "say": "\u0006시계가 끝났습니다.\u0002 이제 \u0004${Zerg Zergling가}\u0002 훨씬 많이 나옵니다."},
+  {
+   "from": 0.14,
+   "lay": [{"unit": "Zerg Zergling", "count": 3, "every": 2}, {"unit": "Devouring One (Zergling)", "count": 1, "every": 3}],
+   "say": "\u0004${Devouring One (Zergling)가}\u0002 섞여 나옵니다. 곧 하늘로도 오니 \u0003대공을 준비하세요.\u0002"
+  },
+  {
+   "from": 0.28,
+   "lay": [{"unit": "Infested Terran", "count": 4, "every": 4}, {"unit": "Zerg Scourge", "count": 3, "every": 4}],
+   "say": "\u0004${Zerg Scourge가}\u0002 \u0003하늘로\u0002 돕니다. 땅만 때리는 유닛으로는 못 잡습니다."
+  },
+  {
+   "from": 0.45,
+   "lay": [{"unit": "Devouring One (Zergling)", "count": 3, "every": 3}, {"unit": "Kukulza (Mutalisk)", "count": 2, "every": 3}],
+   "say": "\u0004${Kukulza (Mutalisk)는}\u0002 빠르고 단단합니다. \u0003대공을 더 뽑으세요.\u0002"
+  },
+  {
+   "from": 0.6,
+   "lay": [{"unit": "Zerg Defiler", "count": 1, "every": 2}, {"unit": "Infested Terran", "count": 4, "every": 3}],
+   "say": "\u0006${Zerg Defiler가}\u0002 나왔습니다. 약한 총으로는 오래 걸립니다."
+  },
+  {
+   "from": 0.8,
+   "lay": [
+    {"unit": "Zerg Defiler", "count": 1, "every": 2},
+    {"unit": "Devouring One (Zergling)", "count": 3, "every": 3},
+    {"unit": "Kukulza (Mutalisk)", "count": 2, "every": 4}
+   ],
+   "say": "\u0006마지막입니다.\u0002 전부 한꺼번에 나옵니다. 남은 돈을 다 쓰세요!"
+  }
+ ],
+ "goal": [1000, 1950, 2900, 3800],
+ "limit": [185, 290, 365, 425],
+ "purse": [
+  {
+   "kills": 120,
+   "ore": -300,
+   "gas": -150,
+   "warn": 12,
+   "warning": "${queen가} 곧 돈을 훔쳐 갑니다. \u0003미네랄과 가스를 얼른 쓰세요.\u0002",
+   "say": "\u0006${queen가} 돈을 훔쳐 갔습니다.\u0002 미네랄 \u0004-${ore}\u0002, 가스 \u0004-${gas}\u0002"
+  },
+  {"kills": 350, "ore": -600, "gas": -300, "warn": 15, "warning": "${queen가} 또 돈을 노립니다. \u0003지금 쓰세요.\u0002",
+   "say": "\u0006${queen가} 돈을 훔쳐 갔습니다.\u0002 미네랄 \u0004-${ore}\u0002, 가스 \u0004-${gas}\u0002"},
+  {"kills": 600, "ore": 600, "gas": 400, "say": "\u0007벌집을 찾아냈습니다.\u0002 미네랄 \u0004+${ore}\u0002, 가스 \u0004+${gas}\u0002", "warn": 10}
+ ],
+ "start": {"ore": 300, "gas": 100},
+ "works": {"price": 0.5, "seconds": 3, "unit_seconds": 3, "worker": 50, "supply": 50, "hatchery": 80},
+ "upgrades": {"levels": 2, "ore": 150, "gas": 150, "more": 100, "seconds": 15},
+ "arms": {
+  "terran": {
+   "Terran Marine": {"minerals": 60, "gas": 0, "damage": [6, 1]},
+   "Terran Firebat": {"minerals": 70, "gas": 30, "damage": [18, 5]},
+   "Terran Goliath": {"minerals": 120, "gas": 50, "damage": [13, 3], "air": [11, 4]},
+   "Terran Siege Tank (Tank Mode)": {"minerals": 200, "gas": 150, "damage": [23, 5], "siege": [46, 11]},
+   "Terran Battlecruiser": {"minerals": 420, "gas": 330, "damage": [73, 18], "air": [83, 18]}
+  },
+  "zerg": {
+   "Zerg Hydralisk": {"minerals": 90, "gas": 30, "damage": [17, 4]},
+   "Zerg Lurker": {"minerals": 60, "gas": 70, "damage": [39, 10]},
+   "Zerg Mutalisk": {"minerals": 130, "gas": 110, "damage": [34, 9]},
+   "Zerg Ultralisk": {"minerals": 180, "gas": 120, "damage": [86, 20]}
+  },
+  "protoss": {
+   "Protoss Zealot": {"minerals": 100, "gas": 0, "damage": [11, 4]},
+   "Protoss Dragoon": {"minerals": 110, "gas": 35, "damage": [23, 5]},
+   "Protoss Archon": {"minerals": 90, "gas": 120, "damage": [34, 9]},
+   "Protoss Carrier": {"minerals": 400, "gas": 250, "damage": [11, 3]},
+   "Protoss Photon Cannon": {"minerals": 260, "gas": 0, "damage": [12, 0]}
+  }
+ },
+ "text": {
+  "title": "벌떼 소탕",
+  "description": "숲길을 도는 벌떼가 너무 쌓이기 전에 잡는 협동 디펜스입니다. 종족은 마음대로 고르세요. 1~4명",
+  "forces": ["벌떼 소탕대", "벌떼", "여왕벌"],
+  "briefing": ["숲을 두른 길에 벌떼가 나타났습니다.", "벌은 길을 따라 계속 돕니다. 놔두면 점점 쌓입니다.", "여왕벌이 지나가는 자리마다 새 벌이 나옵니다.", "기지를 짓고 병력을 뽑아 길가에 세우세요."],
+  "objectives": "\u0003벌떼 소탕\u0002\n\n\u0007승리:\u0002 벌 \u0004${goal}마리\u0002를 잡습니다.\n\u0006패배:\u0002 살아 있는 벌이 \u0004${limit}마리\u0002가 됩니다.\n\n\u0003여왕벌\u0002이 지나갈 때 길 위에 있는 유닛은 죽습니다. 건물은 괜찮습니다.\n내 유닛과 건물은 벌에게 맞지 않습니다.",
+  "start": "\u0003벌이 길을 돌기 시작했습니다.\u0002 일꾼을 늘리면서 길가에 병력을 세우세요.",
+  "rule": "\u0004${people}명\u0002이라 \u0007${goal}마리\u0002를 잡으면 이기고, \u0006${limit}마리\u0002가 쌓이면 집니다.",
+  "tips": [
+   {"at": 40, "say": "\u0003여왕벌\u0002은 잡을 수 없습니다. 가까이 오면 \u0003길 위의 유닛을 빼세요.\u0002"},
+   {"at": 75, "say": "벌은 뭉쳐서 돕니다. \u0003한꺼번에 때리는 유닛\u0002을 섞으면 훨씬 빨리 줄어듭니다."},
+   {"at": 120, "say": "다른 사람 기지 앞에도 병력을 세울 수 있습니다. \u0003비어 있는 길\u0002을 채우세요."}
+  ],
+  "alarms": [
+   {"at": 0.5, "say": "\u0003벌이 ${alive}마리를 넘었습니다.\u0002 ${limit}마리면 집니다."},
+   {"at": 0.7, "say": "\u0006벌이 ${alive}마리를 넘었습니다.\u0002 병력을 더 뽑으세요. ${limit}마리면 집니다."},
+   {"at": 0.88, "say": "\u0006위험합니다! 벌이 ${alive}마리가 넘습니다.\u0002 돈을 모두 쓰세요."}
+  ],
+  "progress": "앞으로 \u0004${left}마리\u0002만 더 잡으면 이깁니다.",
+  "victory": "\u0007벌떼를 모두 몰아냈습니다. 이겼습니다!",
+  "defeat": "\u0006벌이 너무 많이 쌓였습니다. 졌습니다.",
+  "board": "잡은 벌"
+ }
+}
