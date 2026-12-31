@@ -2,8 +2,7 @@
 
 
 def draw(g):
-    p = g.place
-    lane = g.join(g.road(p["lane"], g.width - .6, .6), g.blob([72, 40], 7.5, 6.5), g.blob(p["core"], 8, 7))
+    lane = g.join(g.road(g.lanes[0]["line"], g.width - .6, .6), g.blob([72, 40], 7.5, 6.5), g.blob(g.cores[0], 8, 7))
     halls = [g.room([2, 2, 30, 26]), g.room([43, 2, 65, 26])]
     host, camp = g.room([73, 2, 95, 14]), g.room([71, 17.5, 91, 28])
     rooms = g.join(*halls, host, camp)
@@ -14,7 +13,7 @@ def draw(g):
     g.paint("Mud", g.blob([72, 40], 5.5, 4.5))
     for seat in g.seats:
         g.paint("Flagstones", g.blob(seat["at"], seat["size"][0] * .42, seat["size"][1] * .42, .5))
-    g.paint("Flagstones", g.blob(p["core"], 5, 4.5, .4))
+    g.paint("Flagstones", g.blob(g.cores[0], 5, 4.5, .4))
     g.paint("Flagstones", g.grow(halls[0], -2.5))
     g.paint("Mud", g.grow(halls[1], -2.5))
     g.paint("Crushed Rock", g.grow(host, -2))

@@ -1,4 +1,4 @@
-"""적을 보고 세트를 고르면 자리가 랜덤으로 정해지는 물량 막기 맵을 만든다.
+"""적을 보고 세트를 고르면 자리가 랜덤으로 정해지는, 길을 함께 막는 맵을 만든다.
 
     python3 recipe.py --design 설계.json out.scx [--cast 유닛=바꿀유닛 ...] [--add 더할것.json]
                       [--extra-triggers 더할것.txt] [--keep-rejected]
@@ -11,6 +11,7 @@ SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요�
 import argparse
 import itertools
 import json
+import math
 import os
 import struct
 import subprocess
@@ -44,13 +45,16 @@ PHASE, STAGE, WAVE, TICK, HOST, MODE, BUSY, LOST, DONE, MOVE, ORDER, ALERT, LEFT
     "Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport", "Terran Refinery", "Terran Armory",
     "Terran Engineering Bay", "Terran Supply Depot", "Terran Bunker", "Terran Science Facility", "Protoss Forge",
     "Protoss Pylon", "Protoss Assimilator", "Protoss Stargate")
+LIVES, STALL, TURN = "Zerg Greater Spire", "Zerg Creep Colony", "Zerg Spore Colony"      # 지나가도 되는 남은 수, 다 내보낸 뒤 지난 주기, 중간 점에서 다시 보내는 박자
 LOBBY, NEW, PREP, FIGHT, REST = 1, 2, 3, 4, 5
 MORE = 9                      # SAW 의 값: 나간 사람의 몫을 받아 다시 알릴 때
-MODES = {"easy": 1, "normal": 2, "hard": 3}
-SEAT_SWITCHES, BOX_SWITCHES = (1, 2, 3), (4, 5, 6)
+SEAT_SWITCHES, BOX_SWITCHES = (1, 2, 3), (4, 5, 6)           # 상자는 여덟 가지까지
 SET_BEACONS, HOST_BEACON = [194, 195, 196, 197, 198], 199
-SIGNS = {"easy": 216, "normal": 217, "hard": 218, "go": 219}     # 방장 비콘 위에 세우는 푯말
+SIGNS, GO_SIGN = (216, 217, 218, 128), 219       # 난이도 비콘과 시작 비콘 위에 세우는 푯말
+PRICE = 176                   # 값만큼 남은 미네랄
+GIVE_UP = 240                 # 다 내보낸 뒤 이만큼(초) 지나도 남은 적은 어딘가에 낀 것이라 치운다
 CYCLES = 1000 / 84            # 하이퍼 트리거가 1초에 도는 수
+SIGHT = 10                    # 시야를 밝히는 유닛이 보는 타일
 ALIVE = 24                    # 사람이 있다고 보는 남은 주기
 CASTERS = (34, 67)            # 마나를 가득 채워 만드는 유닛
 
@@ -104,13 +108,24 @@ def clock(seconds):
     return f"Set Countdown Timer(Set To, {scmap.game_ticks(seconds)})"
 
 
+def runs(numbers):
+    """이어진 번호끼리 묶는다: [1, 2, 4] → [(1, 2), (4, 4)]."""
+    out = []
+    for n in numbers:
+        if out and out[-1][1] == n - 1:
+            out[-1] = (out[-1][0], n)
+        else:
+            out.append((n, n))
+    return out
+
+
 class Maker:
     """설계 하나를 트리거와 배치로 바꾼다."""
 
     def __init__(self, design, extra=()):
         self.d, self.extra = design, []
-        self.men = range(1, design.n + 1)
-        self.all = ", ".join(f'"Player {p}"' for p in self.men)
+        self.people, self.seats = range(1, design.people + 1), range(1, design.n + 1)
+        self.all, self.fill = ", ".join(f'"Player {p}"' for p in self.people), bool(design.rules.get("fill"))
         for name in extra:
             with open(name, encoding="utf-8") as f:
                 self.extra.append(f.read().strip())
@@ -120,17 +135,19 @@ class Maker:
     def add(self, owner, conditions, actions, keep=True):
         owner = owner if owner.startswith('"') else f'"{owner}"'
         rows = list(actions) + (["Preserve Trigger()"] if keep else [])
-        if len(conditions) > 16 or len(rows) > 64:
+        if len(conditions) > 16 or sum(a.count(");\n\t") + 1 for a in rows) > 64:
             raise RecipeError("트리거 한 개에 들어갈 수 있는 줄을 넘었습니다.")
         self.out.append(f"Trigger({owner}){{\nConditions:\n" + "".join(f"\t{c};\n" for c in conditions)
                         + "\nActions:\n" + "".join(f"\t{a};\n" for a in rows) + "}")
 
     def show(self, text, /, **extra):
-        return f'Display Text Message(Always Display, "{self.d.line(text, **extra)}")'
+        """글을 띄운다. 설계의 sounds 에 같은 이름이 있으면 소리도 함께 낸다."""
+        path = self.d.data.get("sounds", {}).get(text)
+        return f'Display Text Message(Always Display, "{self.d.line(text, **extra)}")' + (f';\n\tPlay WAV("{scmap.wav_trigger_literal(path)}", 0)' if path else "")
 
-    def create(self, set_id):
+    def create(self, group):
         out = []
-        for key, n in self.d.group(set_id).items():
+        for key, n in group.items():
             caster = self.d.units[key]["id"] in CASTERS
             out.append(f'Create Unit{" with Properties" if caster else ""}({ME}, "{self.d.name(key)}", {n}, "camp"{", 1" if caster else ""})')
         return out
@@ -151,44 +168,54 @@ class Maker:
         self.host()
         self.choose()
         self.draw()
-        if self.d.build:
-            self.d.build.triggers(self)
+        for job in (self.d.build, self.d.shop):
+            if job:
+                job.triggers(self)
         self.fight_side()
         self.system()
         return scmap.TRIGGER_SEP.join(self.out + self.d.extra_triggers + self.extra + scmap.hyper_triggers(FOE))
 
     def arrive(self):
         add, show, d = self.add, self.show, self.d
-        for p in self.men:
+        for p in self.people:
             add(f"Player {p}", ["Always()"], [setd(*here(p), ALIVE)])
             for q in range(d.n + 1):
                 add(f"Player {p}", [isd(*share(p), q)], [setd("Current Player", QUOTA, q)])
-        for p in self.men:
-            others = [q for q in self.men if q != p]
+        board = [f'Leader Board Points("{d.line("lives")}", Custom)', f'Set Score({ME}, Set To, {self.lives(d.usual)}, Custom)'] if d.leaks else [f'Leader Board Kills("{d.line("kills")}", "Any unit")']
+        for p in self.people:
+            others = [q for q in self.people if q != p]
             add(f"Player {p}", ["Always()"],
                 [f'Set Alliance Status("Player {q}", Allied Victory)' for q in others]
                 + [f'Set Alliance Status("{LIFE}", Allied Victory)', f'Set Alliance Status("{FOE}", Enemy)']
                 + [f'Run AI Script("+Vi{q - 1}")' for q in others]
-                + ["Leaderboard Computer Players(disabled)", f'Leader Board Kills("{d.line("kills")}", "Any unit")',
-                   f'Set Mission Objectives("{d.line("objectives")}")', 'Center View("host")', show("start")], keep=False)
+                + ([f'Set Resources({ME}, Set To, {d.shop.o["start"]}, ore)'] if d.shop else [])
+                + ["Leaderboard Computer Players(disabled)"] + board
+                + [f'Set Mission Objectives("{d.line("objectives")}")', 'Center View("host")', show("start")], keep=False)
+        # 이기는 것은 모두에게 한 바퀴에 준다. 한 사람이라도 먼저 이기면 나머지는 진 것이 된다
         add(self.all, [isd(FOE, LOST, 1)], [show("defeat"), "Defeat()"], keep=False)
         add(self.all, [isd(FOE, DONE, 1)], [show("victory"), "Victory()"], keep=False)
 
+    def lives(self, mode):
+        """이 난이도에서 지나가도 되는 수."""
+        return max(1, round(self.d.leaks * self.d.modes[mode - 1]["life"] / 100))
+
     def host(self):
-        """방장: 난이도와 시작 신호. 방장은 남아 있는 가장 앞 번호다.
+        """방장: 난이도(둘 이상일 때)와 시작 신호. 방장은 남아 있는 가장 앞 번호다.
 
         방장 유닛은 고르는 유닛과 같은 종류다. 섞이지 않게 만들었는지는 죽음 수로 세고, 거둘 때는 고르는 방 안의 것만 거둔다.
         """
         add, show, man = self.add, self.show, self.d.name("picker")
         on = lambda place: f'Bring({ME}, "{man}", "{place}", At least, 1)'
         back = lambda place: f'Move Unit({ME}, "{man}", All, "{place}", "host")'
-        for p in self.men:
+        for p in self.people:
             add(f"Player {p}", [isd(FOE, HOST, p), isd("Current Player", CAPTAIN, 0)],
                 [f'Create Unit({ME}, "{man}", 1, "host")', setd("Current Player", CAPTAIN, 1), show("host"), 'Center View("host")'])
             add(f"Player {p}", [isd("Current Player", CAPTAIN, 1), f'Bring({ME}, "{man}", "Anywhere", Exactly, 0)'], [setd("Current Player", CAPTAIN, 0)])
-        for name, mode in MODES.items():
-            add(self.all, [isd(FOE, PHASE, LOBBY), isd(FOE, MODE, 0), on(name)], [setd(FOE, MODE, mode), back(name)])
-            add(self.all, [isd(FOE, MODE, mode)], [show(name)], keep=False)
+        for i, mode in enumerate(self.d.modes, 1):
+            score = [f'Set Score({ME}, Set To, {self.lives(i)}, Custom)'] if self.d.leaks else []
+            if len(self.d.modes) > 1:
+                add(self.all, [isd(FOE, PHASE, LOBBY), isd(FOE, MODE, 0), on(f"mode{i}")], [setd(FOE, MODE, i), back(f"mode{i}")])
+            add(self.all, [isd(FOE, MODE, i)], [show(mode["say"], life=mode["life"])] + score, keep=False)
         add(self.all, [isd(FOE, PHASE, PREP), on("go"), atl(FOE, BUSY, 1)], [show("not_ready"), back("go")])
         add(self.all, [isd(FOE, PHASE, PREP), on("go"), isd(FOE, BUSY, 0)], [setd(FOE, PHASE, FIGHT), back("go")])
         add(self.all, [on("go")], [back("go")])
@@ -202,17 +229,22 @@ class Maker:
             + [setd("Current Player", v, 0) for v in (SAW, PICK, DRAWN)])
         fresh = [isd(FOE, PHASE, PREP), isd("Current Player", SAW, 0)]
         for i, st in enumerate(d.stages, 1):
-            says = [show("last" if i == len(d.stages) else "stage", stage=i, foes=d.foe_text(st))]
-            says += [show(st["tip"])] if st.get("tip") else []
+            says = [show(st["tip"])] if st.get("tip") else []
+            says += [show("hold", seconds=scmap.game_ticks(st["hold"]))] if "hold" in st else []
             if i > 1 and st["hall"] != d.stages[i - 2]["hall"]:
                 says.append(show("new_hall"))
-            add(self.all, fresh + [isd(FOE, STAGE, i)], says)
+            for when, more in self.by_more(st):
+                add(self.all, fresh + [isd(FOE, STAGE, i)] + when, [show("last" if i == len(d.stages) else "stage", stage=i, foes=d.foe_text(st, more))])
+            if says:
+                add(self.all, fresh + [isd(FOE, STAGE, i)], says)
         for h, hall in enumerate(d.halls, 1):
             turns = [i for i, st in enumerate(d.stages, 1) if st["hall"] == h]
-            now = [atl(FOE, STAGE, turns[0]), atm(FOE, STAGE, turns[-1])]
+            # 방을 번갈아 쓰기도 하므로 이어진 단계끼리 묶는다
+            spans = [[atl(FOE, STAGE, a), atm(FOE, STAGE, b)] for a, b in runs(turns)]
             rows = [show("box_line" if "random" in d.sets[s] else "set_line", n=j, note=d.say(d.sets[s]["note"]), set=d.set_text(s))
                     for j, s in enumerate(hall["sets"], 1)]
-            add(self.all, fresh + now, rows + [f'Create Unit({ME}, "{man}", 1, "hall{h}")', f'Center View("hall{h}")'])
+            for now in spans:
+                add(self.all, fresh + now, rows + [f'Create Unit({ME}, "{man}", 1, "hall{h}")', f'Center View("hall{h}")'])
             for j, sid in enumerate(hall["sets"], 1):
                 here = f"pick{h}_{j}"
                 on, back = f'Bring({ME}, "{man}", "{here}", At least, 1)', f'Move Unit({ME}, "{man}", All, "{here}", "hall{h}")'
@@ -220,24 +252,32 @@ class Maker:
                 took = [setd("Current Player", PICK, 1), setd("Current Player", DRAWN, 0), back]
                 ends = d.outcomes(sid)
                 if len(ends) == 1:
-                    add(self.all, go, self.create(sid) + took)
-                else:
-                    bits = BOX_SWITCHES[:len(ends).bit_length() - 1]
+                    add(self.all, go, self.create(d.group(sid)) + took)
+                else:                                    # 나온 번호가 없는 번호면 비콘에 선 채로 다음 주기에 다시 뽑힌다
+                    bits = BOX_SWITCHES[:(len(ends) - 1).bit_length()]
                     add(self.all, go, [f'Set Switch("Switch {b}", randomize)' for b in bits])
                     for n, end in enumerate(ends):
                         add(self.all, go + [f'Switch("Switch {b}", {"set" if n >> k & 1 else "not set"})' for k, b in enumerate(bits)],
-                            self.create(end) + took + [show("box", set=d.set_text(end))])
+                            self.create(d.group(end)) + took + [show("box", set=d.set_text(end))])
                 add(self.all, [on, isd("Current Player", QUOTA, 0), isd("Current Player", PICK, 0)], [show("no_more"), back])
             # 싸움이 시작됐는데 아직 안 고른 몫은 첫 세트가 나간다
-            add(self.all, now + [isd(FOE, PHASE, FIGHT), isd("Current Player", PICK, 0), atl("Current Player", QUOTA, 1)],
-                self.create(hall["sets"][0]) + [setd("Current Player", PICK, 1), setd("Current Player", DRAWN, 0), show("auto")])
-        for q in self.men:
+            for now in spans:
+                add(self.all, now + [isd(FOE, PHASE, FIGHT), isd("Current Player", PICK, 0), atl("Current Player", QUOTA, 1)],
+                    self.create(d.group(hall["sets"][0])) + [setd("Current Player", PICK, 1), setd("Current Player", DRAWN, 0), show("auto")])
+        for q in self.seats:
             add(self.all, fresh + [isd("Current Player", QUOTA, q)], [show("choose", left=q)])
         add(self.all, fresh, [setd("Current Player", SAW, 1)])
-        # 고르는 동안 나간 사람의 몫을 받았으면 몇 번 더 고르는지 다시 알린다
-        for q in self.men:
-            add(self.all, [isd("Current Player", SAW, MORE), isd("Current Player", QUOTA, q)], [show("choose", left=q)])
-        add(self.all, [isd("Current Player", SAW, MORE)], [setd("Current Player", SAW, 1)])
+        if self.fill:                                    # 고르는 동안 나간 사람의 몫을 받았으면 몇 번 더 고르는지 다시 알린다
+            for q in self.seats:
+                add(self.all, [isd("Current Player", SAW, MORE), isd("Current Player", QUOTA, q)], [show("choose", left=q)])
+            add(self.all, [isd("Current Player", SAW, MORE)], [setd("Current Player", SAW, 1)])
+
+    def by_more(self, st):
+        """적의 수가 갈리는 난이도마다 (조건, 배수). 모두 같으면 조건이 없다."""
+        size = lambda m: self.d.beats(st, m.get("more", 1))
+        if all(size(m) == size(self.d.modes[0]) for m in self.d.modes):
+            return [([], self.d.modes[0].get("more", 1))]
+        return [([isd(FOE, MODE, i)], m.get("more", 1)) for i, m in enumerate(self.d.modes, 1)]
 
     def draw(self):
         """자리 뽑기. 스위치로 번호를 내고, 없는 번호나 찬 자리면 다음 주기에 다시 뽑는다."""
@@ -245,9 +285,9 @@ class Maker:
         bits = SEAT_SWITCHES[:max(1, (d.n - 1).bit_length())]
         wait = isd("Current Player", PICK, 1)
         add(self.all, [wait], [f'Set Switch("Switch {b}", randomize)' for b in bits])
-        for k in self.men:
+        for k in self.seats:
             roll = [f'Switch("Switch {b}", {"set" if (k - 1) >> i & 1 else "not set"})' for i, b in enumerate(bits)]
-            for p in self.men:
+            for p in self.people:
                 add(f"Player {p}", [wait, isd(*owner(k), 0)] + roll,
                     [setd(*owner(k), p), setd("Current Player", DRAWN, k), setd("Current Player", PICK, 2)] + [setd(*x, 1, "Subtract") for x in (("Current Player", QUOTA), share(p))])
         for k, seat in enumerate(d.seats, 1):
@@ -262,7 +302,7 @@ class Maker:
             add(self.all, [isd("Current Player", PICK, 0), isd("Current Player", DRAWN, k), f'Bring({ME}, "Men", "camp", At least, 1)'],
                 [f'Move Unit({ME}, "Men", All, "camp", "seat{k}")'])
             # 자리를 벗어나면 되돌린다. Any unit 으로 적으면 시야를 밝히는 유닛까지 끌려간다
-            for p in self.men:
+            for p in self.people:
                 add(f"Player {p}", [isd(*owner(k), p)],
                     [f'Move Unit({ME}, "Men", All, "{side}{k}", "seat{k}")' for side in ("front", "back")])
 
@@ -272,78 +312,127 @@ class Maker:
         add(self.all, [isd(FOE, PHASE, PREP), isd("Current Player", SAW, 1), isd(FOE, BUSY, 0)], [show("ready"), setd("Current Player", SAW, 2)])
         now = [isd(FOE, PHASE, FIGHT), atm("Current Player", SAW, 2)]
         for k, seat in enumerate(d.seats, 1):
-            for p in self.men:
+            for p in self.people:
                 add(self.all, now + [isd(*owner(k), p)], [show("lineup", seat=d.say(seat["name"]), player=d.theme["players"][p - 1])])
         add(self.all, now, [show("fight"), setd("Current Player", SAW, 3)])
-        close = [isd(FOE, PHASE, FIGHT), f'Bring("{FOE}", "Any unit", "core", At least, 1)', isd(FOE, ALERT, 0)]
-        add(self.all, close, [show("leak"), 'Minimap Ping("core")'])
-        add(FOE, close, [setd(FOE, ALERT, round(20 * CYCLES))])
+        for c in range(1, len(d.cores) + 1):
+            close = [isd(FOE, PHASE, FIGHT), f'Bring("{FOE}", "Men", "core{c}", At least, 1)', isd(FOE, ALERT, 0)]
+            add(self.all, close, [show("leak"), f'Minimap Ping("core{c}")'])
+            if d.lose == "all":
+                add(self.all, ["Elapsed Time(At least, 3)", self.fallen(c)], [show("core_down"), f'Minimap Ping("core{c}")'], keep=False)
+        for c in range(1, len(d.cores) + 1):
+            add(FOE, [isd(FOE, PHASE, FIGHT), isd(FOE, ALERT, 0), f'Bring("{FOE}", "Men", "core{c}", At least, 1)'], [setd(FOE, ALERT, round(20 * CYCLES))])
         add(FOE, [atl(FOE, ALERT, 1)], [setd(FOE, ALERT, 1, "Subtract")])
         for i in range(1, len(d.stages)):
-            add(self.all, [isd(FOE, PHASE, REST), isd(FOE, STAGE, i), atm("Current Player", SAW, 3)], [show("clear", stage=i), setd("Current Player", SAW, 4)])
+            add(self.all, [isd(FOE, PHASE, REST), isd(FOE, STAGE, i), atm("Current Player", SAW, 3)],
+                [show("clear", stage=i), setd("Current Player", SAW, 4)] + ([f'Set Resources({ME}, Add, {d.shop.o["pay"]}, ore)'] if d.shop else []))
+
+    def fallen(self, c):
+        return f'Bring("{LIFE}", "{self.d.name("core")}", "core{c}", At most, 0)'
 
     def system(self):
         add, d, r = self.add, self.d, self.d.rules
-        core, wall = d.name("core"), d.name("wall")
+        core = d.name("core")
         gone = lambda p: ["Elapsed Time(At least, 3)", isd(*here(p), 0)]
-        add(FOE, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in self.men] + [f'Set Alliance Status("{LIFE}", Enemy)', setd(FOE, PHASE, LOBBY), clock(r["lobby"] + 4)], keep=False)
-        add(LIFE, ["Always()"], [f'Set Alliance Status("Player {p}", Allied Victory)' for p in self.men] + [f'Set Alliance Status("{FOE}", Enemy)'], keep=False)
-        for p in self.men:
+        many = len(d.modes) > 1
+        add(FOE, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in self.people] + [f'Set Alliance Status("{LIFE}", Enemy)', setd(FOE, PHASE, LOBBY)]
+            + ([clock(r["lobby"] + 4)] if many else [setd(FOE, MODE, 1)]), keep=False)
+        add(LIFE, ["Always()"], [f'Set Alliance Status("Player {p}", Allied Victory)' for p in self.people] + [f'Set Alliance Status("{FOE}", Enemy)'], keep=False)
+        for p in self.people:
             add(FOE, [atl(*here(p), 1)], [setd(*here(p), 1, "Subtract")])
         # 나간 사람의 유닛은 그 순간 중립이 된다. 싸우지도 않으면서 자리를 차지하므로 바로 치운다
         rows = self.clear_left()
         for i in range(0, len(rows), 60):
             add(FOE, ["Always()"], rows[i:i + 60])
-        # 나간 사람의 몫은 방장에게 넘긴다
-        for p in self.men:
+        # 나간 사람의 자리는 빈다. 빈 자리를 나눠 맡는 맵이면(fill) 그 몫을 방장에게 넘긴다
+        give = lambda n: [setd(FOE, POOL, n, "Add")] if self.fill else []
+        for p in self.people:
             add(FOE, gone(p) + [isd(FOE, HOST, p)], [setd(FOE, HOST, 0)])
             for n in range(d.n, 0, -1):
-                add(FOE, gone(p) + [isd(*share(p), n)], [setd(*share(p), 0), setd(FOE, POOL, n, "Add")])
-            for k in self.men:
-                add(FOE, gone(p) + [isd(*owner(k), p)], [setd(*owner(k), 0), setd(FOE, POOL, 1, "Add")])
-        for p in self.men:
+                add(FOE, gone(p) + [isd(*share(p), n)], [setd(*share(p), 0)] + give(n))
+            for k in self.seats:
+                add(FOE, gone(p) + [isd(*owner(k), p)], [setd(*owner(k), 0)] + give(1))
+        for p in self.people:
             add(FOE, [isd(FOE, HOST, 0), atl(*here(p), 1)], [setd(FOE, HOST, p)])
-        for p in self.men:
+        for p in self.people if self.fill else ():
             add(FOE, [isd(FOE, HOST, p), isd(FOE, POOL, 1), isd(FOE, PHASE, PREP), atl(f"Player {p}", SAW, 1)], [setd(f"Player {p}", SAW, MORE)])
             add(FOE, [isd(FOE, HOST, p), atl(FOE, POOL, 1)], [setd(*share(p), 1, "Add"), setd(FOE, POOL, 1, "Subtract")])
         # 난이도
-        add(FOE, [isd(FOE, PHASE, LOBBY), isd(FOE, MODE, 0), "Elapsed Time(At least, 5)", "Countdown Timer(At most, 0)"], [setd(FOE, MODE, MODES["normal"])])
         lobby = [isd(FOE, PHASE, LOBBY)]
-        for i, w in enumerate(d.place["walls"], 1):
-            add(FOE, lobby + [atl(FOE, MODE, 2 if w["keep"] == "easy" else 3)], [f'Remove Unit At Location("{LIFE}", "{wall}", All, "wall{i}")'], keep=False)
-        for mode, life in ((2, r["normal_life"]), (3, r["hard_life"])):
-            add(FOE, lobby + [isd(FOE, MODE, mode)], [f'Modify Unit Hit Points("{LIFE}", "{core}", {life}, 0, "core")'], keep=False)
-        add(FOE, lobby + [atl(FOE, MODE, 1)], [f'Remove Unit At Location("{NEUTRAL}", "Any unit", All, "{m}")' for m in MODES] + [setd(FOE, PHASE, NEW)], keep=False)
-        # 새 단계: 자리 수만큼의 몫을 있는 사람에게 돌아가며 나눈다
+        if many:
+            add(FOE, lobby + [isd(FOE, MODE, 0), "Elapsed Time(At least, 5)", "Countdown Timer(At most, 0)"], [setd(FOE, MODE, d.usual)])
+        for i, mode in enumerate(d.modes, 1):
+            does = [f'Remove Unit At Location("{LIFE}", "{d.name("wall")}", All, "wall{w}")' for w in range(1, len(d.place["walls"]) + 1) if w not in mode["walls"]]
+            if d.leaks:
+                does.append(setd(FOE, LIVES, self.lives(i)))
+            elif mode["life"] < 100:
+                does += [f'Modify Unit Hit Points("{LIFE}", "{core}", {mode["life"]}, 0, "core{c}")' for c in range(1, len(d.cores) + 1)]
+            if does:
+                add(FOE, lobby + [isd(FOE, MODE, i)], does, keep=False)
+        signs = [f'Remove Unit At Location("{NEUTRAL}", "Any unit", All, "mode{i}")' for i in range(1, len(d.modes) + 1)] if many else []
+        add(FOE, lobby + ["Elapsed Time(At least, 3)", atl(FOE, MODE, 1)], signs + [setd(FOE, PHASE, NEW)], keep=False)
+        # 새 단계: 저마다 정한 횟수만큼 고른다. fill 이면 자리 수만큼의 몫을 있는 사람에게 돌아가며 나눈다
         new = isd(FOE, PHASE, NEW)
-        add(FOE, [new], [setd(FOE, STAGE, 1, "Add"), setd(FOE, WAVE, 1), setd(FOE, TICK, 0), setd(FOE, LEFT, d.n), setd(FOE, POOL, 0), setd(FOE, ORDER, 0), clock(r["prep"])]
-            + [setd(*v(k), 0) for k in self.men for v in (owner, share)])
+        add(FOE, [new], [setd(FOE, STAGE, 1, "Add"), setd(FOE, WAVE, 0), setd(FOE, TICK, 0), setd(FOE, STALL, 0), setd(FOE, LEFT, d.n), setd(FOE, POOL, 0), setd(FOE, ORDER, 0), clock(r["prep"])]
+            + [setd(*owner(k), 0) for k in self.seats] + [setd(*share(p), 0) for p in self.people])
         add(FOE, [new, isd(FOE, STAGE, 1)], [clock(r["prep_first"])])
-        for _turn, p in itertools.product(self.men, self.men):
+        for p in () if self.fill else self.people:
+            add(FOE, [new, atl(*here(p), 1)], [setd(*share(p), d.picks)])
+        for _turn, p in itertools.product(self.seats, self.people) if self.fill else ():
             add(FOE, [new, atl(FOE, LEFT, 1), atl(*here(p), 1)], [setd(*share(p), 1, "Add"), setd(FOE, LEFT, 1, "Subtract")])
         add(FOE, [new], [setd(FOE, PHASE, PREP)])
         add(FOE, ["Always()"], [setd(FOE, BUSY, 0)])
-        for p in self.men:
+        for p in self.people:
             for what in (share(p), (f"Player {p}", PICK)):
                 add(FOE, [atl(*what, 1), atl(*here(p), 1)], [setd(FOE, BUSY, 1)])
         add(FOE, [isd(FOE, PHASE, PREP), "Countdown Timer(At most, 0)"], [setd(FOE, PHASE, FIGHT)])
-        # 적: 묶음을 차례로 내보낸다
-        fight = isd(FOE, PHASE, FIGHT)
+        # 적: 묶음을 차례로 내보낸다. 버티는 단계는 시계가 다 갈 때까지 되풀이한다
+        fight, men = isd(FOE, PHASE, FIGHT), f'Command("{FOE}", "Men", At most, 0)'
         add(FOE, [atl(FOE, TICK, 1)], [setd(FOE, TICK, 1, "Subtract")])
         for i, st in enumerate(d.stages, 1):
-            w = 0
-            for key, size, times in st["waves"]:
-                for _ in range(times):
-                    w += 1
-                    add(FOE, [fight, isd(FOE, STAGE, i), isd(FOE, WAVE, w), isd(FOE, TICK, 0)],
-                        [f'Create Unit("{FOE}", "{d.name(key)}", {size}, "gate")', setd(FOE, WAVE, 1, "Add"), setd(FOE, TICK, round(st["gap"] * CYCLES)), setd(FOE, MOVE, 1), clock(0)])
-            clear = [fight, isd(FOE, STAGE, i), isd(FOE, WAVE, w + 1), isd(FOE, TICK, 0), f'Command("{FOE}", "Men", At most, 0)', isd(FOE, LOST, 0)]
-            add(FOE, clear, [setd(FOE, DONE, 1), setd(FOE, PHASE, 0)] if i == len(d.stages) else [setd(FOE, PHASE, REST), clock(r["rest"])])
-        add(FOE, [fight, atl(FOE, MOVE, 1)], [f'Order("{FOE}", "Any unit", "gate", "core", attack)', setd(FOE, MOVE, 0)])
-        # 멈춘 적이 없게 가끔 다시 보낸다
+            now, count = [fight, isd(FOE, STAGE, i)], len(d.beats(st))
+            over = [setd(FOE, DONE, 1), setd(FOE, PHASE, 0)] if i == len(d.stages) else [setd(FOE, PHASE, REST), clock(r["rest"])]
+            if "hold" in st:
+                add(FOE, now + [atl(FOE, WAVE, 1), "Countdown Timer(At most, 0)", isd(FOE, LOST, 0)], [f'Remove Unit("{FOE}", "Men")'] + over)
+                add(FOE, now + [isd(FOE, WAVE, count + 1)], [setd(FOE, WAVE, 1)])
+            else:
+                add(FOE, now + [isd(FOE, WAVE, count + 1), isd(FOE, TICK, 0), men, isd(FOE, LOST, 0)], over)
+                add(FOE, now + [isd(FOE, WAVE, count + 1)], [setd(FOE, STALL, 1, "Add")])
+            add(FOE, now + [isd(FOE, WAVE, 0)], [setd(FOE, WAVE, 1), clock(st.get("hold", 0))])
+            wide = [d.beats(st, m) for _w, m in self.by_more(st)]
+            for w in range(count):
+                step = [setd(FOE, WAVE, 1, "Add"), setd(FOE, TICK, round(st["gap"] * CYCLES)), setd(FOE, MOVE, 1)]
+                same = len(wide) == 1
+                for (when, _m), beats in zip(self.by_more(st), wide):
+                    add(FOE, now + [isd(FOE, WAVE, w + 1), isd(FOE, TICK, 0)] + when, [f'Create Unit("{FOE}", "{d.name(key)}", {size}, "gate{lane}")' for key, size, lane in beats[w]] + step)
+        order = lambda place, goal: f'Order("{FOE}", "Any unit", "{place}", "{goal}", attack)'
+        goals = {j: [n for n, _at in d.goals(j)] for j in range(1, len(d.lanes) + 1)}
+        add(FOE, [fight, atl(FOE, MOVE, 1)], [order(f"gate{j}", g[0]) for j, g in goals.items()] + [setd(FOE, MOVE, 0)])
+        turns = list(dict.fromkeys(order(a, b) for g in goals.values() for a, b in zip(g, g[1:])))
+        if turns:                                        # 중간 점에 닿은 적을 다음 점으로 보낸다. 너무 자주 시키면 때리지 못한다
+            add(FOE, [fight], [setd(FOE, TURN, 1, "Add")])
+            add(FOE, [fight, atl(FOE, TURN, round(CYCLES))], turns + [setd(FOE, TURN, 0)])
+        # 멈춘 적이 없게 가끔 다시 보내고, 그래도 끼어서 안 오는 적은 치워 단계가 멈추지 않게 한다
         add(FOE, [fight], [setd(FOE, ORDER, 1, "Add")])
-        add(FOE, [fight, atl(FOE, ORDER, round(8 * CYCLES))], [f'Order("{FOE}", "Any unit", "Anywhere", "core", attack)', setd(FOE, ORDER, 0)])
-        add(FOE, ["Elapsed Time(At least, 3)", isd(FOE, DONE, 0), f'Bring("{LIFE}", "{core}", "core", At most, 0)'], [setd(FOE, LOST, 1), setd(FOE, PHASE, 0)], keep=False)
+        again = [order(n, goal) for n, _box, goal in d.legs()] or [order("Anywhere", "core1")]
+        add(FOE, [fight, atl(FOE, ORDER, round(8 * CYCLES))], again + [setd(FOE, ORDER, 0)])
+        add(FOE, [fight, atl(FOE, STALL, round(GIVE_UP * CYCLES))], [f'Remove Unit("{FOE}", "Men")', setd(FOE, STALL, 0)])
+        # 지는 길
+        early, end = ["Elapsed Time(At least, 3)", isd(FOE, DONE, 0)], [setd(FOE, LOST, 1), setd(FOE, PHASE, 0)]
+        cores = range(1, len(d.cores) + 1)
+        if d.leaks:
+            for c in cores:
+                for n in (10, 1):
+                    add(FOE, [f'Bring("{FOE}", "Men", "core{c}", At least, {n})'], [f'Remove Unit At Location("{FOE}", "Men", {n}, "core{c}")', setd(FOE, LIVES, n, "Subtract")]
+                        + [f'Set Score("Player {p}", Subtract, {n}, Custom)' for p in self.people])
+            add(FOE, early + [atl(FOE, STAGE, 1), isd(FOE, LIVES, 0)], end, keep=False)
+        elif d.lose == "all":
+            add(FOE, early + [self.fallen(c) for c in cores], end, keep=False)
+            for c in cores:                              # 부서진 곳으로 온 적은 그대로 지나간 것으로 친다. 안 치우면 단계가 안 끝난다
+                add(FOE, [fight, self.fallen(c)], [f'Remove Unit At Location("{FOE}", "Men", All, "core{c}")'])
+        else:
+            for c in cores:
+                add(FOE, early + [self.fallen(c)], end, keep=False)
         add(FOE, [isd(FOE, PHASE, REST), "Countdown Timer(At most, 0)"], [setd(FOE, PHASE, NEW)])
 
     def briefing(self):
@@ -359,33 +448,58 @@ class Maker:
 
         def put(unit, x, y, owner):
             out.append((unit, round(x * 32), round(y * 32), owner))
-        p, watch = d.place, []
-        total = sum(r[1] for r in P.along(p["lane"]))
-        watch += [d.lane_point(total * i / max(1, round(total / 12)))[0] for i in range(max(1, round(total / 12)) + 1)]
-        watch += [p["host"]["start"], p["board"][0], p["board"][-1], ground.middle(p["camp"])] + [h[k][i] for h in d.halls for k in ("beacons", "shows") for i in (0, -1)]
-        for q in self.men:
+        p = d.place
+        for q in self.people:
             put(214, *p["host"]["start"], q)
-            for x, y in watch:
+            for x, y in self.eyes():
                 put(101, x, y, q)
-        put(214, *p["core"], 7)
-        put(214, *ground.middle(p["gate"]), 8)
-        core = d.units["core"]["id"]
+        put(214, *d.cores[0], 7)
+        put(214, *ground.middle(d.lanes[0]["gate"]), 8)
+        # 라이프 건물. 지나가는 수를 세는 맵에서는 아무도 안 때리는 표지일 뿐이라 중립으로 둔다
+        core, owner_ = d.units["core"]["id"], 12 if d.leaks else 7
         size = d.stats[str(core)]
-        put(core, int(p["core"][0]) + (.5 if size["place_w"] % 2 else 0), int(p["core"][1]) + (.5 if size["place_h"] % 2 else 0), 7)
+        for x, y in d.cores:
+            put(core, int(x) + (.5 if size["place_w"] % 2 else 0), int(y) + (.5 if size["place_h"] % 2 else 0), owner_)
         for w in p["walls"]:
             for at in w["at"]:
                 put(d.units["wall"]["id"], *at, 7)
-        for name, unit in SIGNS.items():
-            put(HOST_BEACON, *p["host"][name], 12)
-            put(unit, p["host"][name][0], p["host"][name][1] - 1, 12)
+        signs = [(at, unit) for at, unit in zip(p["host"].get("modes", []) if len(d.modes) > 1 else [], SIGNS)] + [(p["host"]["go"], GO_SIGN)]
+        for (x, y), unit in signs:
+            put(HOST_BEACON, x, y, 12)
+            put(unit, x, y - 1, 12)
+        for it in d.shop.items if d.shop else ():
+            put(HOST_BEACON, *it["beacon"], 12)
+            put(PRICE, *it["tag"], 12)
         for hall in d.halls:
             for j in range(len(hall["sets"])):
-                put(SET_BEACONS[j], *hall["beacons"][j], 12)
+                put(SET_BEACONS[j % len(SET_BEACONS)], *hall["beacons"][j], 12)
         for rows in d.samples():
             for row in rows:
                 put(*row, 12)
         out += [(u, round(x * 32), round(y * 32), o) for u, x, y, o in d.extra_units]
         return out
+
+    def eyes(self):
+        """처음부터 밝혀 둘 자리. 고르는 방, 방장 자리, 자리판, 대기실, 지킬 곳은 늘 보이고, 나머지는 rules.sight 가 정한다."""
+        d, p, out = self.d, self.d.place, []
+        if d.rules["sight"] == "all":
+            step = lambda n: [SIGHT * .7 + i * (n - SIGHT * 1.4) / max(1, math.ceil((n - SIGHT * 1.4) / (SIGHT * 1.35))) for i in range(math.ceil((n - SIGHT * 1.4) / (SIGHT * 1.35)) + 1)]
+            return [(x, y) for y in step(d.h) for x in step(d.w)]
+        if d.rules["sight"] == "lane":
+            for j, row in enumerate(d.lanes, 1):
+                total = sum(x[1] for x in P.along(row["line"]))
+                n = max(1, round(total / 12))
+                out += [d.lane_point(total * i / n, j)[0] for i in range(n + 1)]
+        elif d.rules["sight"] == "seats":
+            out += [tuple(s["at"]) for s in d.seats]
+        out += [tuple(at) for at in d.cores] + [tuple(p["host"]["start"]), *(tuple(at) for at in p["host"].get("modes", []) + [p["host"]["go"]]), tuple(p["board"][0]), tuple(p["board"][-1]), ground.middle(p["camp"])]
+        for hall in d.halls:
+            out += [tuple(b) for b in hall["beacons"]] + [tuple(hall["shows"][i]) for i in (0, -1)] + ([tuple(at) for at in d.shop.spots(hall)] if d.shop else [])
+        kept = []                                       # 바로 옆 것은 뺀다
+        for at in out:
+            if all(math.dist(at, x) > 4 for x in kept):
+                kept.append(at)
+        return kept
 
     def names(self):
         """맵에 보이는 유닛 이름."""
@@ -393,21 +507,23 @@ class Maker:
         out = {d.name(k): d.label(k) for k in d.units}
         out.update({name(P.SIEGE[u["id"]]): d.label(k) for k, u in d.units.items() if u["id"] in P.SIEGE})
         out[name(P.MINE)] = d.say("name_mark")
-        out.update({name(u): d.say("name_set", n=j) for j, u in enumerate(SET_BEACONS[:max(len(h["sets"]) for h in d.halls)], 1)})
-        out.update({name(u): d.say("name_" + k) for k, u in SIGNS.items()})
+        most = max(len(h["sets"]) for h in d.halls)      # 비콘 종류가 다섯뿐이라 여섯째부터는 이름을 함께 쓴다
+        out.update({name(u): d.say("name_set", n="·".join(str(n) for n in range(j, most + 1, len(SET_BEACONS)))) for j, u in enumerate(SET_BEACONS[:most], 1)})
+        out.update({name(u): m["name"] for m, u in zip(d.modes if len(d.modes) > 1 else [], SIGNS)})
+        out[name(GO_SIGN)] = d.say("name_go")
         out[name(HOST_BEACON)] = d.say("name_host")
         return out
 
     def definitions(self):
-        """유닛 번호 → (체력, 실드, 방어, 무기, 피해)."""
+        """유닛 번호 → (체력, 실드, 방어, {무기: 피해})."""
         out = {}
         for spec in self.d.units.values():
-            gun = self.d.body(spec["id"])["ground_weapon"]
-            row = (spec["hp"], spec.get("shields", 0), spec["armor"])
-            out[spec["id"]] = row + (gun, spec.get("hit"))
+            body, row = self.d.body(spec["id"]), (spec["hp"], spec.get("shields", 0), spec["armor"])
+            hits = {g: h for g, h in ((body["ground_weapon"], spec.get("hit")), (body["air_weapon"], spec.get("hit_air"))) if g != P.NONE and h is not None}
+            out[spec["id"]] = row + (hits,)
             if spec["id"] in P.SIEGE:
                 big = P.SIEGE[spec["id"]]
-                out[big] = row + (self.d.body(big)["ground_weapon"], siege_hit(spec["hit"]))
+                out[big] = row + ({self.d.body(big)["ground_weapon"]: spec.get("siege", siege_hit(spec["hit"]))},)
         return out
 
 
@@ -429,7 +545,7 @@ def read_sections(blob):
 
 def techs(design):
     """맵에 나오는 유닛이 쓰는 기술만."""
-    mine = {k for s in design.sets.values() for k in s.get("units", {})}
+    mine = {k for s in design.sets.values() for k in s.get("units", {})} | (design.shop.sold() if design.shop else set())
     return sorted({t for k in mine for t in design.row(design.units[k]["id"]).get("tech", [])})
 
 
@@ -437,7 +553,7 @@ def fill_tables(sections, maker):
     """배치, 능력치, 생산·업그레이드·기술, 유닛 프리셋을 채운다. 나머지 섹션은 건드리지 않는다."""
     table = {name: body for name, body in sections}
     unix = table["UNIx"]
-    for unit, (hp, shields, armor, gun, hit) in maker.definitions().items():
+    for unit, (hp, shields, armor, hits) in maker.definitions().items():
         unix[unit] = 0
         struct.pack_into("<I", unix, 228 + unit * 4, hp * 256)
         struct.pack_into("<H", unix, 228 * 5 + unit * 2, shields)
@@ -445,7 +561,7 @@ def fill_tables(sections, maker):
         struct.pack_into("<H", unix, 228 * 8 + unit * 2, 24)             # 뽑는 건물이 없어 쓰이지 않는 값
         struct.pack_into("<HH", unix, 228 * 10 + unit * 2, 0, 0)
         struct.pack_into("<H", unix, 228 * 12 + unit * 2, 0)
-        if hit is not None and gun != P.NONE:
+        for gun, hit in hits.items():
             struct.pack_into("<H", unix, 228 * 16 + gun * 2, hit)
             struct.pack_into("<H", unix, 228 * 16 + 260 + gun * 2, 0)
     job = maker.d.build
@@ -470,11 +586,28 @@ def fill_tables(sections, maker):
     # 프리셋 1: 마나를 가득 채운다
     table["UPRP"][:20] = struct.pack("<HHBBBBIHHI", 0, 8, 0, 100, 100, 100, 0, 0, 0, 0)
     table["UPUS"][0] = 1
-    fixed = {101, 214}
+    fixed, price = {101, 214}, [it["price"] for it in maker.d.shop.items] if maker.d.shop else []
     table["UNIT"][:] = b"".join(
-        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16 * (owner == 12), 3 if unit in fixed else 7,
-                    owner - 1, 100, 100, 100, 0, 0, 16 * (owner == 12), 0, 0)      # 16 은 무적. 견본과 비콘
+        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16 * (owner == 12), 3 if unit in fixed else 7 | 16 * (unit == PRICE),
+                    owner - 1, 100, 100, 100, price.pop(0) if unit == PRICE else 0, 0, 16 * (owner == 12), 0, 0)      # 16 은 무적. 견본과 비콘
         for n, (unit, x, y, owner) in enumerate(maker.units()))
+
+
+def coverage(eyes, w, h):
+    """이 점들(픽셀)에서 SIGHT 타일까지 밝힐 때 보이는 땅의 비율."""
+    lit = {(x, y) for ex, ey in eyes for y in range(max(0, int(ey / 32 - SIGHT)), min(h, int(ey / 32 + SIGHT) + 1)) for x in range(max(0, int(ex / 32 - SIGHT)), min(w, int(ex / 32 + SIGHT) + 1))
+           if math.hypot(x + .5 - ex / 32, y + .5 - ey / 32) <= SIGHT}
+    return len(lit) / (w * h)
+
+
+def first_sight(s, stats):
+    """저장된 맵에서 1번 사람이 시작하자마자 보는 땅의 비율. 가리개(MASK), 자기 유닛, 시야를 함께 쓰는 세력(FORC 의 8)의 유닛을 모두 센다."""
+    w, h = struct.unpack_from("<HH", s["DIM "])
+    if any(not v & 1 for v in s["MASK"]):
+        return 1.0
+    force = s["FORC"]
+    share = {p for p in range(8) if p == 0 or force[p] == force[0] and force[16 + force[0]] & 8}
+    return coverage([struct.unpack_from("<HH", s["UNIT"], o + 4) for o in range(0, len(s["UNIT"]), 36) if s["UNIT"][o + 16] in share and struct.unpack_from("<H", s["UNIT"], o + 8)[0] != 214], w, h)
 
 
 def read_back(path, maker, faults):
@@ -490,11 +623,9 @@ def read_back(path, maker, faults):
     unix = s["UNIx"]
     ids = {u["id"]: k for k, u in maker.d.units.items()}
     for unit, want in maker.definitions().items():
-        gun = want[3]
-        got = (struct.unpack_from("<I", unix, 228 + unit * 4)[0] / 256, struct.unpack_from("<H", unix, 228 * 5 + unit * 2)[0], unix[228 * 7 + unit])
-        hit = struct.unpack_from("<H", unix, 228 * 16 + gun * 2)[0] if gun != P.NONE else None
-        if got != want[:3] or hit != want[4] or unix[unit]:
-            faults.add("저장한 맵", f"units.{ids.get(unit, unit)}", f"설계 {want[:3] + want[4:]} 와 맵 {got + (hit,)} 가 다릅니다")
+        got = (struct.unpack_from("<I", unix, 228 + unit * 4)[0] / 256, struct.unpack_from("<H", unix, 228 * 5 + unit * 2)[0], unix[228 * 7 + unit], {g: struct.unpack_from("<H", unix, 228 * 16 + g * 2)[0] for g in want[3]})
+        if got != want or unix[unit]:
+            faults.add("저장한 맵", f"units.{ids.get(unit, unit)}", f"설계 {want} 와 맵 {got} 가 다릅니다")
     units = [struct.unpack_from("<HHH", s["UNIT"], o + 4) + (s["UNIT"][o + 16] + 1,) for o in range(0, len(s["UNIT"]), 36)]
     if sorted((u, x, y, p) for x, y, u, p in units) != sorted(maker.units()):
         faults.add("저장한 맵", "배치", "놓으려던 유닛과 맵의 유닛이 다릅니다")
@@ -502,6 +633,10 @@ def read_back(path, maker, faults):
     for name, b in maker.d.locations().items():
         if tuple(round(v * 32) for v in b) not in boxes:
             faults.add("저장한 맵", f"로케이션 {name}", "맵에 없거나 자리가 다릅니다")
+    seen = first_sight(s, maker.d.stats)
+    want = coverage([(x * 32, y * 32) for x, y in maker.eyes()], maker.d.w, maker.d.h)
+    if abs(seen - want) > .02:
+        faults.add("저장한 맵", "rules.sight", f"처음 보이는 땅이 맵의 {seen * 100:.0f}% 인데 설계대로면 {want * 100:.0f}% 여야 합니다. 세력의 시야 공유나 미리 놓은 유닛을 보세요")
     if len(s["TRIG"]) // 2400 != len(maker.out) + len(maker.d.extra_triggers) + sum(t.count("Trigger(") - t.count("Preserve Trigger(") for t in maker.extra) + 3:
         faults.add("저장한 맵", "트리거", f"만든 수와 맵의 수가 다릅니다 (맵 {len(s['TRIG']) // 2400}개)")
 
@@ -509,8 +644,8 @@ def read_back(path, maker, faults):
 def build(design, out, extra=(), judge=True, keep=False):
     """맵을 만들고 모든 검사를 거친다. 하나라도 어긋나면 맵을 남기지 않는다."""
     import balance
-    work, faults = os.path.abspath(out) + ".making.scx", P.Faults()
-    faults.rows += design.faults.rows
+    work, faults = os.path.abspath(out) + ".making.scx", P.Faults(design.faults.bend)
+    faults.rows, faults.notes = design.faults.rows[:], design.faults.notes[:]
     chk, report = work + ".chk", {}
     try:
         cli, trims = ground.build(design, work, install())
@@ -522,11 +657,12 @@ def build(design, out, extra=(), judge=True, keep=False):
         if faults and not keep:
             faults.stop()
         cli.set_map_name(design.say("title"), design.say("description"))
-        scmap.setup_usemap_players(cli, design.n, [7, 8], "terran", "zerg")
+        scmap.setup_usemap_players(cli, design.people, [7, 8], "terran", "zerg")
         cli.edit("player", "set", work, "7", "--race", "terran", "--slot", "computer", "--force", "2")
         cli.edit("player", "set", work, "8", "--race", "zerg", "--slot", "computer", "--force", "3")
         for n, name in enumerate(("force_us", "force_life", "force_foe"), 1):
-            cli.edit("force", "set", work, str(n), "--name", design.say(name), "--random-allies", "off", "--randomize-start", "off")
+            cli.edit("force", "set", work, str(n), "--name", design.say(name), "--random-allies", "on" if n == 1 else "off", "--allied-victory", "on" if n == 1 else "off",
+                     "--shared-vision", "on" if n == 1 else "off", "--randomize-start", "off")
         for name, box in design.locations().items():
             cli.edit("location", "add", work, *(str(round(v * 32)) for v in box), "--name", name)
         cli.edit("unitdef", "sync-weapons", work, install())
@@ -552,7 +688,7 @@ def build(design, out, extra=(), judge=True, keep=False):
                 print(f"지형을 볼 수 있게 남겼습니다. 놀이에 쓰지 마세요: {bad}", file=sys.stderr)
             faults.stop()
         os.replace(work, out)
-        return {**report, "triggers": len(maker.out), "doodads": trims}
+        return {**report, "triggers": len(maker.out), "doodads": trims, "notes": faults.told(), "seen": coverage([(x * 32, y * 32) for x, y in maker.eyes()], design.w, design.h)}
     finally:
         for path in (work, chk):
             if os.path.exists(path):
@@ -566,7 +702,7 @@ def format_table():
     for name, kind, lo, hi, optional, text in P.FORMAT["rows"]:
         size = "" if lo is None else f"{lo}~{hi}" + ("자" if kind == "글" else "개" if kind.endswith("들") else "")
         out.append(f"| `{name}` | {kind} | {size} | {'예' if optional else '아니요'} | {text} |")
-    out += ["", "| theme 의 칸 | 언제 나오고 무엇을 알리나 |", "|---|---|"] + [f"| `{k}` | {v} |" for k, v in P.FORMAT["theme"].items()]
+    out += ["", "| theme 의 칸 | 언제 나오고 무엇을 알리나 |", "|---|---|"] + [f"| `{k}` | {v} |" for k, v in {**P.FORMAT["theme"], **P.FORMAT["theme_when"]}.items()]
     return "\n".join(out)
 
 
@@ -613,8 +749,9 @@ def main():
         return print(unit_list(unit_table()))
     if not a.design:
         raise RecipeError("설계가 없습니다. 이 레시피는 골격이라 정해진 맵이 없습니다.\nNOTES.md 의 '새 맵을 설계하는 순서' 를 따라 아래를 정해 설계 파일로 적고 --design 으로 주세요.\n"
-                          "  1. concept: 컨셉 한 문장\n  2. map: 크기, 타일셋, 지형 파일\n  3. places: 길, 자리 3~6개, 라이프, 바리케이드, 방장 자리\n"
-                          "  4. units, sets, halls: 유닛 능력치, 고를 세트, 고르는 방\n  5. stages: 단계마다 적과 정답 세트\n  6. rules, theme: 시간과 글\n칸 목록은 --format 으로 봅니다.")
+                          "  1. concept: 컨셉 한 문장\n  2. rules: 몇 명이 몇 번 고르나, 어떻게 지나, 난이도 목록\n  3. map: 크기, 타일셋, 지형 파일(붓이나 네모 타일)\n"
+                          "  4. places: 길과 지킬 곳, 자리, 바리케이드, 방장 자리\n  5. units, sets, halls: 유닛 능력치, 고를 세트, 고르는 방\n"
+                          "  6. stages: 단계마다 적과 나오는 방식, 정답 세트\n  7. theme, sounds: 글과 소리\n칸 목록은 --format 으로 봅니다.")
     if not a.out or not a.out.lower().endswith(".scx"):
         raise RecipeError("만들 맵의 경로를 .scx 로 적어 주세요.")
     if any("=" not in c for c in a.cast):
@@ -622,7 +759,9 @@ def main():
     design = P.Design(a.design, unit_table(), dict(c.split("=", 1) for c in a.cast), a.add)
     report = build(design, a.out, a.extra_triggers, keep=a.keep_rejected)
     print(report.pop("table", ""))
-    print(f"{design.n}자리, {len(design.stages)}단계, 트리거 {report['triggers']}개, 장식 {report['doodads']}개 → {a.out}")
+    if report["notes"]:
+        print("알려 둘 것(거절하지 않음)\n" + report["notes"])
+    print(f"사람 {design.people}명, 자리 {design.n}개, 길 {len(design.lanes)}개, 처음 보이는 땅 {report['seen'] * 100:.0f}%, {len(design.stages)}단계, 트리거 {report['triggers']}개, 장식 {report['doodads']}개 → {a.out}")
 
 
 if __name__ == "__main__":

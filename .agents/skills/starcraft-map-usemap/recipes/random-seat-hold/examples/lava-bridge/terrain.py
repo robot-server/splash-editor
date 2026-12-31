@@ -2,8 +2,7 @@
 
 
 def draw(g):
-    p = g.place
-    bridge = g.join(g.road(p["lane"], g.width - 2, .4), g.blob([p["gate"][0] + 6, p["gate"][1] + 4], 9, 6), g.blob(p["core"], 9, 6.5))
+    bridge = g.join(g.road(g.lanes[0]["line"], g.width - 2, .4), g.blob([g.lanes[0]["gate"][0] + 6, g.lanes[0]["gate"][1] + 4], 9, 6), g.blob(g.cores[0], 9, 6.5))
     halls = [g.room([3, 28, 28, 54]), g.room([68, 66, 93, 92])]
     host, camp = g.room([70, 14, 93, 27]), g.room([5, 78, 25, 90])
     rooms = g.join(*halls, host, camp)
@@ -17,9 +16,9 @@ def draw(g):
     g.paint("Shale", g.patches(bridge, .5, 1.5))
     for seat in g.seats:
         g.paint("Broken Rock", g.blob(seat["at"], 4, 3.6, .4))
-    g.paint("Broken Rock", g.blob(p["core"], 5, 4, .4))
-    g.paint("Dirt", g.blob(p["core"], 3, 2.5))
-    g.paint("Lava", g.blob([p["gate"][0] + 6, p["gate"][1] + 4], 5, 3.5))
+    g.paint("Broken Rock", g.blob(g.cores[0], 5, 4, .4))
+    g.paint("Dirt", g.blob(g.cores[0], 3, 2.5))
+    g.paint("Lava", g.blob([g.lanes[0]["gate"][0] + 6, g.lanes[0]["gate"][1] + 4], 5, 3.5))
     g.paint("Shale", g.grow(halls[0], -2.5))
     g.paint("Broken Rock", g.grow(halls[1], -2.5))
     g.paint("Shale", g.grow(host, -2))

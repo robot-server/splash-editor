@@ -1,10 +1,32 @@
 {
  "concept": "용암 위 곧은 다리에 다섯이 한 줄로 서서, 앞이 뚫리면 바로 다음 자리가 받는다",
- "map": {"size": [96, 128], "tileset": "ashworld", "base": "Magma", "terrain": "terrain.py", "seed": 21},
+ "rules": {
+  "people": 5,
+  "picks": 1,
+  "party": 5,
+  "guard": "building",
+  "sight": "lane",
+  "lobby": 20,
+  "prep_first": 80,
+  "prep": 55,
+  "rest": 5,
+  "usual": 2,
+  "modes": [
+   {"name": "쉽게", "say": "\\x07쉽게\\x02 갑니다. 알 \\x04두 줄\\x02이 길을 늦추고 ${core} 체력도 가득합니다.", "life": 100, "walls": [1, 2], "target": "easy"},
+   {"name": "보통으로", "say": "\\x03보통\\x02입니다. 알은 \\x04넷째 칸 뒤\\x02에만 있고 ${core} 체력은 \\x04${life}%\\x02입니다.", "life": 75, "walls": [2], "target": "normal"},
+   {"name": "어렵게", "say": "\\x06어렵게\\x02 갑니다. 알이 없고 ${core} 체력도 \\x04${life}%\\x02로 시작합니다.", "life": 54, "walls": [], "target": "hard"}
+  ]
+ },
+ "map": {
+  "size": [96, 128],
+  "tileset": "ashworld",
+  "base": "Magma",
+  "terrain": "terrain.py",
+  "seed": 21
+ },
  "places": {
-  "gate": [42, 5, 54, 13],
-  "core": [48, 119],
-  "lane": [[48, 8], [45, 34], [51, 66], [46, 96], [48, 121]],
+  "cores": [[48, 119]],
+  "lanes": [{"gate": [42, 5, 54, 13], "line": [[48, 8], [45, 34], [51, 66], [46, 96], [48, 121]]}],
   "width": 10,
   "seats": [
    {"at": [45.5, 30], "size": [8, 8], "name": "다리 입구", "note": "적이 처음 닿는 곳입니다. 오래 버티는 게 제일 중요합니다."},
@@ -13,25 +35,11 @@
    {"at": [47.3, 86], "size": [8, 8], "name": "넷째 칸", "note": "여기까지 온 덩치부터 잡으세요."},
    {"at": [46.6, 104], "size": [8, 7], "name": "라이프 앞", "note": "마지막입니다. 한 마리도 흘리지 마세요."}
   ],
-  "walls": [{"keep": "easy", "at": [[44, 43], [45.5, 43], [47, 43], [48.5, 43]]}, {"keep": "normal", "at": [[45, 94], [46.5, 94], [48, 94], [49.5, 94]]}],
+  "walls": [{"at": [[44, 43], [45.5, 43], [47, 43], [48.5, 43]]}, {"at": [[45, 94], [46.5, 94], [48, 94], [49.5, 94]]}],
   "camp": [9, 81, 21, 87],
   "board": [[88, 18], [88, 21], [91, 18], [91, 21], [85, 24]],
-  "host": {"start": [81, 22], "easy": [76, 19], "normal": [80, 18], "hard": [84, 19], "go": [76, 24]}
+  "host": {"start": [81, 22], "modes": [[76, 19], [80, 18], [84, 19]], "go": [76, 24]}
  },
- "halls": [
-  {
-   "start": [15.5, 41],
-   "sets": ["spit", "torch", "claw", "wheel", "chest1"],
-   "beacons": [[8, 41], [11, 46], [15.5, 47.5], [20, 46], [23, 41]],
-   "shows": [[8, 35.5], [8.5, 50], [15.5, 34], [22.5, 50], [23, 35.5]]
-  },
-  {
-   "start": [80.5, 79],
-   "sets": ["needle", "steel", "blaze", "beast", "chest2"],
-   "beacons": [[73, 79], [76, 74], [80.5, 72.5], [85, 74], [88, 79]],
-   "shows": [[73, 84.5], [73.5, 70], [80.5, 86], [87.5, 70], [88, 84.5]]
-  }
- ],
  "units": {
   "picker": {"id": 15, "hp": 60, "armor": 0},
   "core": {"id": 146, "name": "마지막 성큰", "hp": 1200, "armor": 200, "hit": 60},
@@ -66,23 +74,81 @@
   "beast": {"units": {"torr": 2, "medic": 1}, "note": "앞을 막는 데는 최고"},
   "chest2": {"random": ["blaze", "steel", "needle", "wheel"], "note": "골리앗과 벌처면 꽝"}
  },
+ "halls": [
+  {
+   "start": [15.5, 41],
+   "sets": ["spit", "torch", "claw", "wheel", "chest1"],
+   "beacons": [[8, 41], [11, 46], [15.5, 47.5], [20, 46], [23, 41]],
+   "shows": [[8, 35.5], [8.5, 50], [15.5, 34], [22.5, 50], [23, 35.5]]
+  },
+  {
+   "start": [80.5, 79],
+   "sets": ["needle", "steel", "blaze", "beast", "chest2"],
+   "beacons": [[73, 79], [76, 74], [80.5, 72.5], [85, 74], [88, 79]],
+   "shows": [[73, 84.5], [73.5, 70], [80.5, 86], [87.5, 70], [88, 84.5]]
+  }
+ ],
  "stages": [
-  {"hall": 1, "waves": [["ling", 18, 6]], "gap": 1.3, "answer": ["torch", "torch", "spit", "claw", "wheel"], "tip": "\\x04저글링\\x02만 옵니다. 비콘과 다리를 눈에 익히세요."},
-  {"hall": 1, "waves": [["ling", 24, 7], ["zeal", 10, 4]], "gap": 2.1, "answer": ["torch", "torch", "torch", "torch", "wheel"], "tip": "\\x04질럿\\x02은 저글링보다 \\x06훨씬 아픕니다.\\x02"},
-  {"hall": 1, "waves": [["goon", 22, 5], ["ling", 16, 3]], "gap": 1.5, "answer": ["spit", "wheel", "wheel", "wheel", "wheel"], "tip": "\\x04드라군\\x02이 먼저 와서 \\x06멀리서\\x02 쏩니다."},
+  {
+   "hall": 1,
+   "waves": [["ling", 18, 6]],
+   "flow": "order",
+   "gap": 1.3,
+   "answer": ["torch", "torch", "spit", "claw", "wheel"],
+   "tip": "\\x04저글링\\x02만 옵니다. 비콘과 다리를 눈에 익히세요."
+  },
+  {
+   "hall": 1,
+   "waves": [["ling", 24, 7], ["zeal", 10, 4]],
+   "flow": "mix",
+   "gap": 2.1,
+   "answer": ["torch", "torch", "torch", "torch", "wheel"],
+   "tip": "\\x04질럿\\x02은 저글링보다 \\x06훨씬 아픕니다.\\x02"
+  },
+  {
+   "hall": 1,
+   "waves": [["goon", 22, 5], ["ling", 16, 3]],
+   "flow": "order",
+   "gap": 1.5,
+   "answer": ["spit", "wheel", "wheel", "wheel", "wheel"],
+   "tip": "\\x04드라군\\x02이 먼저 와서 \\x06멀리서\\x02 쏩니다."
+  },
   {
    "hall": 1,
    "waves": [["goon", 18, 3], ["ling", 16, 2], ["giant", 10, 2]],
+   "flow": "order",
    "gap": 1.4,
    "answer": ["wheel", "wheel", "wheel", "wheel", "claw"],
    "tip": "맨 뒤의 \\x04아콘\\x02은 한꺼번에 여럿을 때립니다. \\x06뭉쳐 있지 마세요.\\x02"
   },
-  {"hall": 2, "waves": [["goon", 26, 4], ["ling", 28, 3]], "gap": 1.5, "answer": ["needle", "needle", "steel", "steel", "beast"], "tip": "\\x04드라군\\x02이 앞에 오고 \\x04저글링\\x02이 뒤따릅니다."},
-  {"hall": 2, "waves": [["ling", 20, 1], ["goon", 24, 3], ["giant", 14, 3]], "gap": 1.8, "answer": ["steel", "steel", "steel", "steel", "needle"], "tip": "\\x04아콘\\x02이 \\x06더 많이\\x02 옵니다."},
-  {"hall": 2, "waves": [["ling", 34, 5], ["zeal", 24, 5]], "gap": 1.3, "answer": ["blaze", "blaze", "blaze", "blaze", "needle"], "tip": "\\x04질럿\\x02이 많습니다. \\x03불로 태우는 부대\\x02가 제일 낫습니다."},
+  {
+   "hall": 2,
+   "waves": [["goon", 26, 4], ["ling", 28, 3]],
+   "flow": "order",
+   "gap": 1.5,
+   "answer": ["needle", "needle", "steel", "steel", "beast"],
+   "tip": "\\x04드라군\\x02이 앞에 오고 \\x04저글링\\x02이 뒤따릅니다."
+  },
+  {
+   "hall": 2,
+   "waves": [["ling", 20, 1], ["goon", 24, 3], ["giant", 14, 3]],
+   "flow": "mix",
+   "gap": 1.8,
+   "answer": ["steel", "steel", "steel", "steel", "steel"],
+   "tip": "\\x04아콘\\x02이 \\x06더 많이\\x02 옵니다."
+  },
+  {
+   "hall": 2,
+   "waves": [["ling", 34, 5], ["zeal", 24, 5]],
+   "flow": "order",
+   "gap": 1.3,
+   "answer": ["blaze", "blaze", "blaze", "blaze", "needle"],
+   "tip": "\\x04질럿\\x02이 많습니다. \\x03불로 태우는 부대\\x02가 제일 낫습니다."
+  },
   {
    "hall": 2,
    "waves": [["ling", 20, 2], ["goon", 28, 4], ["giant", 12, 2]],
+   "flow": "order",
    "gap": 1.6,
    "answer": ["needle", "needle", "steel", "steel", "steel"],
    "tip": "\\x04드라군\\x02이 큰 무리로 옵니다. \\x06붙는 부대\\x02는 앞에서 녹습니다."
@@ -90,12 +156,12 @@
   {
    "hall": 2,
    "waves": [["ling", 32, 5], ["zeal", 14, 4], ["goon", 16, 3], ["giant", 7, 3]],
+   "flow": "mix",
    "gap": 1.5,
    "answer": ["needle", "blaze", "blaze", "blaze", "blaze"],
    "tip": "네 종류가 차례로 옵니다. \\x04아콘\\x02이 맨 뒤입니다. \\x03끝까지\\x02 자리를 지키세요."
   }
  ],
- "rules": {"lobby": 20, "prep_first": 80, "prep": 55, "rest": 5, "normal_life": 75, "hard_life": 40},
  "theme": {
   "title": "\u0007용암 다리\u0002 ${ling} 막기 (자리 랜덤)",
   "description": "부대는 내가 고르고 자리는 운! 다리 위에 한 줄로 서서 ${stages}단계를 버팁니다. 1~5인.",
@@ -108,16 +174,10 @@
   "briefing": ["다리 하나에 칸이 다섯 개 있습니다.", "부대를 고르면 칸은 랜덤으로 정해집니다. 앞 칸은 버티는 부대, 뒤 칸은 빨리 잡는 부대가 좋습니다.", "앞 칸이 뚫리면 다음 칸 차례입니다. 다 같이 똑같은 부대만 고르지 마세요."],
   "name_set": "${n}번 부대",
   "name_host": "밟는 곳",
-  "name_easy": "쉽게",
-  "name_normal": "보통으로",
-  "name_hard": "어렵게",
   "name_go": "바로 시작",
   "name_mark": "내 칸 표시",
   "start": "\\x03용암 다리입니다.\\x02 방장이 난이도를 정하면 시작합니다.",
   "host": "\\x03난이도를 정해 주세요.\\x02 푯말 아래 비콘에 올라가면 됩니다. \\x03'바로 시작'\\x02은 모두 고른 뒤에 쓰세요.",
-  "easy": "\\x07쉽게\\x02 갑니다. 알 \\x04두 줄\\x02이 길을 늦추고 ${core} 체력도 가득합니다.",
-  "normal": "\\x03보통\\x02입니다. 알은 \\x04넷째 칸 뒤\\x02에만 있고 ${core} 체력은 \\x04${normal_life}%\\x02입니다.",
-  "hard": "\\x06어렵게\\x02 갑니다. 알이 없고 ${core} 체력도 \\x04${hard_life}%\\x02로 시작합니다.",
   "stage": "\\x03[${stage}단계]\\x02 이번에 오는 적: ${foes}",
   "last": "\\x06[${stage}단계 - 끝]\\x02 이번에 오는 적: ${foes}",
   "new_hall": "\\x03고르는 곳\\x02이 바뀌었습니다. 부대가 더 세집니다.",

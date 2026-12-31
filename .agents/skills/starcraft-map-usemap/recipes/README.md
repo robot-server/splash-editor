@@ -24,7 +24,7 @@
 | [room-escape](room-escape/NOTES.md) | 칸에 한 명씩, 또는 다 같이 컨트롤 시험을 보고 모두 깨면 다음 방으로 간다. 방 구성과 목숨 방식, 마지막 방(보스·버티기)을 고른다 | 1~7 | 모의로 4~9분, 방 수에 따라 |
 | [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 먼저 보고 피해 숨어든다. 구하기, 훔치기, 달아나기를 골라 섞고 갈림길과 경보도 둔다 | 1~6 | 난이도와 길이는 설계가 정함, 예시는 모의로 4~7분 |
 | [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
-| [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
+| [random-seat-hold](random-seat-hold/NOTES.md) | 적을 보고 세트를 고르면 자리가 랜덤으로 정해지고, 길 하나나 여럿을 나눠 막는다 | 1~6 | 예시 11~24분(모의), 보스는 고르기 |
 | [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 2~60라운드, 예시 7분부터, 보스는 설계 |
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [random-draw-defense](random-draw-defense/NOTES.md) | 랜덤으로 뽑은 유닛을 합쳐 키우며 길을 도는 적을 막는다 | 1~6 | 12~75분, 보스는 설계 |
