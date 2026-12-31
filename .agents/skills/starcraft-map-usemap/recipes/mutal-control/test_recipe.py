@@ -70,6 +70,35 @@ class Flow(unittest.TestCase):
         self.assertEqual(w.ended["Player 1"], "Victory")
         self.assertFalse(any("탈락해서" in t for _n, who, t in w.texts if who == "Player 2"))
 
+    def test_any_seat_alone(self):
+        """빈자리가 어디든 혼자 끝까지 간다. 게임이 무시할 자리에는 아무것도 쓰지 않는다."""
+        for p in range(1, self.game["players"] + 1):
+            for win, want in ((1., "Victory"), (0., "Defeat")):
+                w = play(self.text, self.game, [p], win=win, seed=p, limit=30000)
+                self.assertEqual((w.ended, w.ignored), ({f"Player {p}": want}, []))
+
+    def test_someone_leaves(self):
+        """도중에 나가도 남은 사람은 제 진행을 잇고, 혼자 남으면 이긴다."""
+        for when in (1, 40, 90, 130, 400, 1500):        # 시작, 추첨, 싸움, 결과
+            w = play(self.text, self.game, [2, 5], win=.9, seed=when, leave={2: when})
+            self.assertEqual((w.ended, w.gone, w.ignored), ({"Player 5": "Victory"}, {"Player 2"}, []))
+            w = play(self.text, self.game, [3, 4, 6], win={3: 1., 4: 1., 6: 0.}, seed=when, leave={3: when})
+            self.assertEqual((w.ended, w.ignored), ({"Player 4": "Victory", "Player 6": "Defeat"}, []))
+        w = play(self.text, self.game, [1, 2, 3, 4, 5, 6], win=.8, seed=9, leave={1: 300, 4: 700})
+        self.assertEqual((set(w.ended) | w.gone, w.ignored), ({f"Player {p}" for p in range(1, 7)}, []))
+
+    def test_simulator_ignores_dead_slots(self):
+        """시험 도구가 게임처럼 무시하는지. 그러지 않으면 위의 시험이 아무 뜻이 없다."""
+        put = lambda who: f'Set Deaths("{who}", "Ion Cannon", Set To, 5)'
+        make = lambda who: f'Create Unit("{who}", "Terran Marine", 1, "Anywhere")'
+        slots = ["Player 1", "Player 2", "Player 3", "Player 8", "Player 9", "Player 12"]
+        w = simulate.World(rules.trig(["Player 8"], ["Always()"], [f(s) for s in slots for f in (put, make)]), [1, 3])
+        w.leave(3)
+        w.step()
+        self.assertEqual({k[0] for k in w.deaths}, {"Player 1", "Player 8"})
+        self.assertEqual({k[0] for k, v in w.units.items() if v}, {"Player 1", "Player 8"})
+        self.assertEqual(len(w.ignored), 8)
+
     def test_fresh_squad_and_one_phase_per_turn(self):
         seen, wing = [], ("Player 1", self.game["roles"]["wing"]["unit"])
 
@@ -114,7 +143,7 @@ class Flow(unittest.TestCase):
                 w.units[("Player 1", rules.GIVE_UP)] = ["start 1"]
             did.append(w.now)
         w = play(self.text, self.game, [1, 2], win=1., watch=watch)
-        self.assertTrue(any("포기했습니다" in t for _n, _w, t in w.texts))
+        self.assertTrue(any("이번 단계를" in t and "포기" in t for _n, _w, t in w.texts))
         self.assertEqual(w.stock[("Player 1", "gas")] < self.game["lives_cap"], True)
         self.assertEqual(w.count("Player 1", rules.GIVE_UP), 0)
 
@@ -223,6 +252,16 @@ class Refuse(unittest.TestCase):
                 check.land = real
             self.assertEqual(os.listdir(tmp), ["x-REJECTED.scx"])
 
+    def test_values_in_dead_slots(self):
+        extra = 'Trigger("Player 8"){\nConditions:\n\tAlways();\n\nActions:\n\tSet Deaths("Player 10", "Ion Cannon", Set To, 1);\n}'
+        text, game = logic(extra=extra)
+        self.assertIn("Set Deaths(Player 10)", str(check.flow(text, game)))
+
+    def test_colors(self):
+        self.assertIn("이기는 조건에 초록", self.broken(text=lambda t: t.update(objectives="\u0003제목\u0002 20단계면 승리")))
+        self.assertIn("글 won 에 색이 없습니다", self.broken(text=lambda t: t.update(won="다음 단계로 갑니다")))
+        self.assertIn("쓰지 않는 색 \\u001f", self.broken(text=lambda t: t.update(stars="\u001f별 {stars}")))
+
     def test_words(self):
         self.assertIn("won", self.broken(text=lambda t: t.pop("won")))
         self.assertIn("번역투", self.broken(text=lambda t: t.update(won="당신은 승리하였습니다")))
@@ -294,7 +333,7 @@ class Maps(unittest.TestCase):
                 if isinstance(v, list):
                     return [mark(x) for x in v]
                 count[0] += 1
-                return f"ZZ{count[0]}"
+                return "".join(c for c in v if ord(c) < 32 and c != "\n") + f"ZZ{count[0]}"      # 색은 남긴다
             data = mark(data)
             data["unit_names"] = {r: f"UU{r}" for r in recipe.load(FIRST)["roles"]}
             with open(os.path.join(here, "text.json"), "w", encoding="utf-8") as f:

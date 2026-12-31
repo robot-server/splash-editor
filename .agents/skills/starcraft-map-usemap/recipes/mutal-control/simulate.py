@@ -3,6 +3,9 @@
 게임이 아니다. 유닛은 "누구의 무엇이 어느 로케이션에 있다" 로만 세고, 한 바퀴에 사람과
 Player 7, 8 의 트리거를 차례로 한 번씩 돈다. 로케이션 이름의 끝 숫자가 그 싸움터의 번호다.
 모르는 조건이나 동작을 만나면 멈춘다.
+
+게임처럼 무시하는 것: P9~P12, 안 쓰는 자리, 아무도 안 들어온 사람 자리, 끝났거나 나간 사람 자리의
+Set Deaths 와 Create Unit. 무시한 것은 `ignored` 에 남는다. 읽으면 0 이거나 옛 값이다.
 """
 from __future__ import annotations
 
@@ -45,6 +48,22 @@ class World:
         self.mine = {me: [t for t in self.triggers if me in t["owners"]]
                      for me in self.present + ["Player 7", "Player 8"]}
         self.texts, self.ended, self.now = [], {}, 0
+        self.gone: set[str] = set()                     # 도중에 나간 사람
+        self.ignored: list[tuple[str, str, str]] = []   # (트리거 주인, 동작, 무시된 자리)
+
+    def active(self, who: str) -> bool:
+        """이 자리에 지금 누가 있는가. 맵의 컴퓨터는 Player 7 과 8 뿐이다."""
+        if not re.fullmatch(r"Player ([1-9]|1[0-2])", who):
+            raise ValueError(f"흉내 낼 수 없는 플레이어: {who}")
+        return who in ("Player 7", "Player 8") or who in self.present and who not in self.ended and who not in self.gone
+
+    def leave(self, p: int) -> None:
+        """사람이 나간다. 유닛은 주인을 잃고 트리거는 멈춘다."""
+        me = f"Player {p}"
+        self.gone.add(me)
+        for key in self.units:
+            if key[0] == me:
+                self.units[key] = []
 
     @staticmethod
     def within(at: str | None, spot: str) -> bool:
@@ -84,6 +103,9 @@ class World:
 
     def act(self, me: str, name: str, a: list[str]) -> None:
         a = [me if x == "Current Player" else x for x in a]
+        if name in ("Set Deaths", "Create Unit") and not self.active(a[0]):
+            self.ignored.append((me, name, a[0]))
+            return
         if name in ("Set Deaths", "Set Resources"):
             table, key = (self.deaths, (a[0], a[1])) if name == "Set Deaths" else (self.stock, (a[0], a[3]))
             how, n = (a[2], int(a[3])) if name == "Set Deaths" else (a[1], int(a[2]))
@@ -127,7 +149,7 @@ class World:
         for me in self.present + ["Player 7", "Player 8"]:
             for t in self.mine[me]:
                 key = t["key"]
-                if key and self.deaths.get((me, key[0]), 0) != key[1] or me in t["spent"] or me in self.ended:
+                if key and self.deaths.get((me, key[0]), 0) != key[1] or me in t["spent"] or me in self.ended or me in self.gone:
                     continue
                 if all(self.holds(me, *c) for c in t["if"]):
                     for c in t["do"]:
@@ -138,18 +160,24 @@ class World:
 
 
 def play(text: str, wing: str, nest: str, counters: dict, fight: int, present, seed=0, win=.7, late=False,
-         limit=60000, watch=None, hold=40) -> World:
+         limit=60000, watch=None, hold=40, leave=None) -> World:
     """승산 win 으로 싸움을 가르며 모두 끝날 때까지 돈다. 싸움은 hold 바퀴 걸린다. watch(world) 는 바퀴마다 불린다.
 
-    win 은 수 하나이거나 {사람 번호: 승산} 이다."""
+    win 은 수 하나이거나 {사람 번호: 승산} 이다. leave 는 {사람 번호: 나가는 바퀴} 다."""
     w = World(text, present, seed, late, [(f"Player {p}", nest, f"start {p}") for p in present])
     dice, since = random.Random(seed + 1), dict.fromkeys(present, 0)
-    while len(w.ended) < len(w.present) and w.now < limit:
+    leave = leave or {}
+    while len(set(w.ended) | w.gone) < len(w.present) and w.now < limit:
+        for p, when in leave.items():
+            if w.now == when and f"Player {p}" not in w.ended:
+                w.leave(p)
         w.step()
         if watch:
             watch(w)
         for p in present:
             me = f"Player {p}"
+            if me in w.ended or me in w.gone:
+                continue
             since[p] = since[p] + 1 if w.deaths.get((me, counters["phase"]), 0) == fight else 0
             if since[p] != hold:
                 continue                     # 아직 싸우는 중으로 친다

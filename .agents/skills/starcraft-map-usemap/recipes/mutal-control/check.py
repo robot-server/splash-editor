@@ -222,10 +222,15 @@ def odds(plan: dict, rows: dict) -> list[tuple[str, str]]:
 
 def flow(text: str, plan: dict) -> list[tuple[str, str]]:
     """트리거를 그대로 돌려 승리와 패배가 모두 나고 멈추지 않는지 본다."""
-    out, wing = [], plan["roles"]["wing"]["unit"]
+    out, wing, last = [], plan["roles"]["wing"]["unit"], plan["players"]
     run = lambda **kw: simulate.play(text, wing, rules.NEST, rules.COUNTERS, rules.FIGHT, limit=30000, **kw)
     for win, want in ((1., "Victory"), (0., "Defeat")):
         w = run(present=[1], win=win)
         if w.ended.get("Player 1") != want:
             out.append((f"늘 {'이기는' if win else '지는'} 판이 {want} 로 끝나지 않습니다", "얹은 트리거가 phase 나 목숨을 건드리는지 보세요"))
+        lost = sorted({f"{act}({who})" for _me, act, who in w.ignored})
+        if lost:
+            out.append((f"게임이 무시하는 자리에 쓰는 동작: {', '.join(lost)}", "빈자리와 Player 9~12 에는 안 먹힙니다. 판 전체의 값은 Player 8 의 죽은 수 칸에 두세요"))
+    if run(present=[last], win=1.).ended.get(f"Player {last}") != "Victory":        # 앞자리가 비어도 되는가
+        out.append((f"Player {last} 자리에 혼자 앉으면 끝나지 않습니다", "얹은 트리거가 Player 1 이 있다고 보는지 살피세요"))
     return out

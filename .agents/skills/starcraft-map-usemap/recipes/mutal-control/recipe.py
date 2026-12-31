@@ -409,7 +409,9 @@ def slots() -> str:
     rows += ["briefing | 시작 전 브리핑 | 2~5줄 목록 | 160 |", "levels.<id>, bosses.<id> | 번호·보스가 나왔을 때 | title 과 tip | 110 |",
              "unit_names.<역할> | 유닛 이름 | 바꾸고 싶을 때만 | |", "",
              "어디서나 쓰는 자리표: 역할 이름({wing} 등), {goal} {players} {squad} {lives} {lives_cap} {boss_from} {stars_max} {top}",
-             "조사는 {wing:을/를} {wing:이/가} {wing:으로/로} 처럼 적으면 받침에 맞춰 고릅니다."]
+             "조사는 {wing:을/를} {wing:이/가} {wing:으로/로} 처럼 적으면 받침에 맞춰 고릅니다.", "",
+             "게임 안 글의 색: \\u0002 기본, \\u0003 노랑(제목·할 일), \\u0004 흰색(이름·숫자), \\u0006 빨강(위험·실패), \\u0007 초록(획득·승리)",
+             "색이 꼭 있어야 하는 칸: " + ", ".join(f"{k}({', '.join(v.values())})" for k, v in words.WANT.items())]
     return "\n".join(rows)
 
 

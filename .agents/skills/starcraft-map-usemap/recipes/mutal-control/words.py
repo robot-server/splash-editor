@@ -42,6 +42,13 @@ SLOTS = {
     "defeat": ("목숨을 다 썼을 때", "졌다는 것", 60, ()),
 }
 ENGLISH = re.compile(r"[A-Z][A-Za-z/ ]+ \([A-Z][A-Za-z ]*\)|\b(Terran|Zerg|Protoss) [A-Z][a-z]+")     # 데이터 이름 그대로인 유닛
+# 게임 안 글에 쓰는 색. 2 기본, 3 노랑(제목·할 일), 4 흰색(이름·숫자), 6 빨강(위험·실패), 7 초록(획득·승리)
+COLORS = {"\x02", "\x03", "\x04", "\x06", "\x07"}
+LOBBY = {"title", "description", "force_players", "force_props", "force_foes", "give_up_name"}     # 색 표가 다른 화면
+WANT = {**dict.fromkeys(("stars_full", "gift_life", "gift_mineral", "won", "won_boss", "champion", "survivor"), {"\x07": "초록(\\u0007)"}),
+        **dict.fromkeys(("draw_boss", "summon", "strike", "lost", "give_up", "defeat"), {"\x06": "빨강(\\u0006)"}),
+        **dict.fromkeys(("intro", "start", "upgrade_ready"), {"\x03": "노랑(\\u0003)"}),
+        "objectives": {"\x03": "제목에 노랑(\\u0003)", "\x07": "이기는 조건에 초록(\\u0007)", "\x06": "지는 조건에 빨강(\\u0006)"}}
 GROUPS = ("levels", "bosses", "unit_names", "extra")
 STIFF = {r"[가-힣]\((을|를|이|가|은|는|와|과|로|으로)\)": "조사를 괄호로 적었습니다. {wing:을/를} 처럼 적으세요",
          r"당신|하십시오|시겠습니까|되어집니다|에 의해": "번역투입니다. 스타 하는 사람이 하는 말로 바꾸세요"}
@@ -138,6 +145,13 @@ def problems(data: dict, game: dict) -> list[tuple[str, str]]:
     except ValueError as e:
         return [(str(e), "자리표 이름을 고치세요")]
     for where, line, most in shown:
+        if where not in LOBBY and not where.startswith("briefing"):
+            odd = sorted({f"\\u{ord(c):04x}" for c in line if ord(c) < 32 and c != "\n"} - {f"\\u{ord(c):04x}" for c in COLORS})
+            if odd:
+                out.append((f"글 {where} 에 쓰지 않는 색 {', '.join(odd)}", "게임 안 글에는 \\u0002 \\u0003 \\u0004 \\u0006 \\u0007 만 씁니다"))
+            lack = [how for code, how in WANT.get(where, {}).items() if code not in line]
+            if lack:
+                out.append((f"글 {where} 에 색이 없습니다", f"{', '.join(lack)}을 넣으세요. 색만 봐도 좋은 일인지 나쁜 일인지 갈려야 합니다"))
         bare = plain(line)
         if len(bare) > most:
             out.append((f"글 {where} 이 {len(bare)}자입니다", f"{most}자 안으로 줄이세요. 싸우면서 읽을 수 있어야 합니다"))
