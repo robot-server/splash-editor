@@ -1,7 +1,7 @@
 """다 만든 유즈맵을 한 번에 검사한다: python3 check_map.py 맵.scx ...   (SC_INSTALL 필요, 결과가 하나라도 나쁘면 1)
 
-안 나오는 이름, 못 쓰는 버튼, 벽에 걸려 유닛이 안 나오는 자리, 조각난 바닥 그림, 게임에서 겪은 버그, 게임이 무시하는 변수 자리, 색 없는 글, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
-import os, struct, subprocess, sys
+안 나오는 이름, 못 쓰는 버튼, 벽에 걸려 유닛이 안 나오는 자리, 벽에 닿게 미리 놓은 유닛, 값이 안 보이는 상점, 조각난 바닥 그림, 게임에서 겪은 버그, 게임이 무시하는 변수 자리, 색 없는 글, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
+import json, os, re, struct, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -65,6 +65,79 @@ def plain_texts(s):
     return sum(bool(hue[x] & {3, 6, 7}) or len(hue[x]) > 1 for x in used[TEXT]), len(used[TEXT]), sum(not hue[x] - {2} for x in used[GOAL])
 
 
+def no_room(path, s):
+    """미리 놓은 땅 유닛 가운데 몸이 벽에 닿아 시작할 때 "유닛을 놓을 수 없다" 는 글이 뜰 것: [(이름, 타일 x, 타일 y)].
+
+    OpenBW 의 place_completed_unit 과 find_unit_placement 를 따른다. 건물과 비콘은 자리를 보지 않으니 겹쳐 쌓거나 벽 위에 놓아도 된다.
+    앞서 놓인 것과 겹친 유닛은 둘레의 빈 자리로 옮겨지므로 세지 않는다. 사용자가 게임에서 글을 본 맵이 이 규칙에 걸렸다."""
+    w, h = struct.unpack_from("<HH", s["DIM "])
+    cli = scmap.Cli(path)
+    out = subprocess.run([scmap.find_cli(), "unit-stats", cli.install, "--json"], capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL)
+    stats, walk = json.loads(out.stdout), scmap.walk_grid(cli, struct.unpack_from("<H", s["ERA "])[0] & 7, 0, 0, w, h)
+    placed, bad = [], []
+    for o in range(0, len(s.get("UNIT", b"")) - 35, 36):
+        x, y, unit = struct.unpack_from("<HHH", s["UNIT"], o + 4)
+        if unit == 214:                                                    # Start Location
+            continue
+        v = stats[str(unit)]
+        building, powerup = v["flags"] & 1, v["flags"] & 1 << 11
+        left, top, right, bottom = v["body"]
+        l, t, r, b = x - left, y - top, x + right, y + bottom
+        if v["flyer"]:
+            continue
+        if not building and not any(l <= R and r >= L and t <= B and b >= T and (not powerup or solid) for L, T, R, B, solid in placed):
+            inside = l >= 0 and t >= 0 and r < w * 32 and b < h * 32 - 32
+            if not inside or not all(walk[j][i] for j in range(t // 8, b // 8 + 1) for i in range(l // 8, r // 8 + 1)):
+                bad.append((v["name"], x // 32, y // 32))
+        placed.append((l, t, r, b, building or powerup))
+    return bad
+
+
+SHOP_NEAR, SHOP_SIZE = 6 * 32, 16 * 32          # 비콘에서 이 안에 값이 보여야 한다. 이보다 큰 로케이션은 상점으로 안 본다
+
+
+def shown_units(s):
+    """놓여 있는 유닛마다 (x, y, 보이는 숫자들). 숫자는 지은 이름에 든 것과, 미네랄·가스통의 남은 양이다."""
+    d, rows, out = s.get("UNIx") or s["UNIS"], table(s), []
+    at = 228 * 14                                                                # 기본값 1, 체력 4, 실드 2, 방어 1, 시간 2, 미네랄 2, 가스 2 바이트 뒤가 이름
+    for o in range(0, len(s.get("UNIT", b"")) - 35, 36):
+        x, y, u = struct.unpack_from("<HHH", s["UNIT"], o + 4)
+        k = struct.unpack_from("<H", d, at + 2 * u)[0] if u < 228 else 0
+        name = rows[k - 1] if 0 < k <= len(rows) and not d[u] else ""
+        name = name.decode("utf-8", "replace") if isinstance(name, bytes) else name
+        nums = {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", re.sub(r"[\x00-\x1f]", " ", name))}
+        if u in (110, 149, 157, 176, 177, 178, 188):                             # 정제소 셋, 미네랄 셋, 가스 간헐천
+            nums.add(struct.unpack_from("<I", s["UNIT"], o + 20)[0])
+        out.append((x, y, nums))
+    return out
+
+
+def hidden_prices(s):
+    """값이 안 보이는 상점: ([(로케이션 이름, 값들)], 맵 어디에도 안 보이는 값들).
+
+    유닛을 올리면 미네랄이나 가스가 빠지는 로케이션을 상점으로 본다. 값이 여럿이면(단계마다 다름) 하나만 보여도 된다. 1 은 셈에 쓰는 값이라 뺀다.
+    둘째 것은 상점인지 알 수 없는 트리거에서 나온 값이라 사람이 본다."""
+    t, cost, every = s.get("TRIG", b""), {}, set()
+    for o in range(0, len(t) - 2399, 2400):
+        pay = {struct.unpack_from("<I", t, a + 20)[0] for a in range(o + 320, o + 2368, 32) if t[a + 26] == 26 and t[a + 27] == 9} - {0, 1}
+        every |= pay
+        for c in range(o, o + 320, 20):
+            where, _, n = struct.unpack_from("<III", t, c)
+            if pay and t[c + 15] == 3 and t[c + 14] != 1 and n:                   # Bring, At most 아님, 1기 이상
+                cost.setdefault(where, set()).update(pay)
+    units, rows, bad = shown_units(s), table(s), []
+    for where, pay in sorted(cost.items()):
+        x0, y0, x1, y1, k = struct.unpack_from("<IIIIH", s["MRGN"], 20 * (where - 1))
+        (x0, x1), (y0, y1) = sorted((x0, x1)), sorted((y0, y1))
+        if x1 - x0 > SHOP_SIZE or y1 - y0 > SHOP_SIZE:
+            continue
+        if not any(nums & pay for x, y, nums in units if x0 - SHOP_NEAR <= x <= x1 + SHOP_NEAR and y0 - SHOP_NEAR <= y <= y1 + SHOP_NEAR):
+            name = rows[k - 1] if 0 < k <= len(rows) else str(where)
+            bad.append((name.decode("utf-8", "replace") if isinstance(name, bytes) else name, sorted(pay)))
+    told = {p for _, pay in bad for p in pay} | {n for *_, nums in units for n in nums}
+    return bad, sorted(every - told)
+
+
 def check(path):
     """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
     bad, look = [], []
@@ -79,6 +152,16 @@ def check(path):
         bad.append("벽에 걸려 유닛이 안 나오는 자리(spawn_spots.py 로 옮길 곳을 본다): " + "; ".join(map(spawn_spots.tell, stuck[:4]))
                    + (f" 등 {len(stuck)}곳" if len(stuck) > 4 else ""))
     s = load(path)
+    tight = no_room(path, s)
+    if tight:
+        bad.append('미리 놓은 유닛이 벽에 닿아 시작하자마자 "유닛을 놓을 수 없다" 는 글이 뜬다. 벽에서 몸이 들어갈 만큼 떼어 놓는다: '
+                   + ", ".join(f"{n} ({x},{y})" for n, x, y in tight[:6]) + (f" 등 {len(tight)}기" if len(tight) > 6 else ""))
+    shops, unseen = hidden_prices(s)
+    if shops:
+        bad.append("값이 안 보이는 상점 " + f"{len(shops)}곳: " + "; ".join(f"{n} {'·'.join(map(str, v[:4]))}" for n, v in shops[:6])
+                   + ". 견본 유닛 이름에 값을 넣거나(파이어뱃 250원) 비콘 옆에 남은 양이 값과 같은 미네랄을 놓는다")
+    if unseen:
+        look.append(f"빠져나가는 돈인데 이름에도 미네랄 양에도 안 보이는 값: {', '.join(map(str, unseen[:8]))}. 사는 값이면 그 자리에서 보이게 한다")
     late, empty, born = dead_slots(s)
     if late:
         bad.append(f"P9~P12 의 데스 값을 바꾸는 액션 {late}개. 게임이 무시한다. 변수는 컴퓨터 칸에 둔다")
