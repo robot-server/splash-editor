@@ -60,6 +60,10 @@ class Game:
     def who(self, word, me):
         return me if word == "Current Player" else int(word.split()[-1])
 
+    def seated(self, who):
+        """게임이 죽음 수를 바꿔 주는 자리인가. 빈 사람 자리, 나가거나 진 사람 자리, 맵에서 안 쓰는 자리의 Set Deaths 는 조용히 무시된다."""
+        return who == FOE or who in self.present and who not in self.result
+
     @staticmethod
     def compare(value, how, number):
         return {"At least": value >= int(number), "At most": value <= int(number), "Exactly": value == int(number)}[how]
@@ -103,7 +107,8 @@ class Game:
 
     def act(self, me, name, a):
         if name == "Set Deaths":
-            self.change(self.deaths, (self.who(a[0], me), a[1]), a[2], a[3])
+            if self.seated(self.who(a[0], me)):
+                self.change(self.deaths, (self.who(a[0], me), a[1]), a[2], a[3])
         elif name == "Set Score":
             self.change(self.score, self.who(a[0], me), a[1], a[2])
         elif name == "Set Resources":
@@ -316,6 +321,33 @@ class Flow(unittest.TestCase):
         self.assertNotIn(3, g.removed)
         self.assertEqual(g.came("nest-attic3"), total(plan.nests[plan.order["attic3"]]["bursts"]))
 
+    def test_anyone_may_leave(self):
+        """누가 언제 나가도 남은 사람은 끝까지 한다. 나간 사람 몫의 적은 몇 바퀴 안에 끊기고, 남은 사람 몫은 그대로 나온다."""
+        for plan in self.plans + [paired(p) for p in (DESERT, HARBOR)]:
+            everyone = list(plan.seats)
+            for gone in everyone:
+                for when in (5, 300):
+                    with self.subTest(design=plan.d["concept"][:10], second=bool(plan.second), gone=gone, when=when):
+                        g = Game(plan, everyone, schedule(plan), leave={gone: when}).run()
+                        self.assertEqual(g.result, dict.fromkeys([p for p in everyone if p != gone], "Victory"))
+                        for nest, at in schedule(plan):
+                            if at > when + 10 and not plan.nests[plan.order[nest]].get("stream"):
+                                self.assertEqual(g.came("nest-" + nest), total(plan.nests[plan.order[nest]]["bursts"]) * (len(everyone) - 1), nest)
+
+    def test_variables_live_where_the_game_keeps_them(self):
+        """죽음 수를 바꾸는 자리는 늘 있는 적(Player 8)과 자기 자신뿐이다. 변수끼리도, 맵에 놓은 유닛과도 겹치지 않는다."""
+        for plan in self.plans + [paired(p) for p in (DESERT, HARBOR)]:
+            text = plan.triggers()
+            self.assertEqual(set(re.findall(r'Set Deaths\("([^"]+)", "([^"]+)"', text)) - {("Player 8", u) for u in (recipe.ALIVE, recipe.DONE, *plan.hold().values())},
+                             {("Current Player", recipe.IDLE)})
+            self.assertEqual(set(re.findall(r'\tDeaths\("([^"]+)"', text)), {"Player 8", "Current Player"})
+            used = [recipe.IDLE, recipe.ALIVE, recipe.DONE, *plan.hold().values()]
+            self.assertEqual(len(used), len(set(used)))
+            self.assertFalse(set(used) & ({plan.name(n) for n, *_ in plan.units()} | {f["unit"] for f in plan.foes.values()}))
+        shy = recipe.Plan(STATS, DESERT, extra={"units": [["Dark Swarm", 40, 100, 12]], "triggers": ['Deaths("Player 8", "Cave (Unused)", Exactly, 0)']})
+        self.assertFalse({"Dark Swarm", "Cave (Unused)"} & set(shy.hold().values()))
+        self.assertGreaterEqual(len(recipe.SPARE), 5 + 32 + 1)      # 가장 큰 설계도 담는다
+
     def test_any_order_in_a_room(self):
         plan = self.plans[1]
         order = [n["id"] for n in plan.nests]
@@ -459,6 +491,20 @@ class Refused(unittest.TestCase):
         self.refuse("그대로 있습니다", lambda d: d["texts"].update(start="마린으로 막으세요"))
         self.refuse("너무 깁니다", lambda d: d["texts"].update(victory="승리 " * 40))
         self.refuse("이야기가 없습니다", lambda d: d["texts"].update(objectives=d["texts"]["objectives"].replace("${heal_pad}", "저기")))
+
+    def test_colors(self):
+        """임무 목표와 알림에 색이 없거나, 안 쓰는 색이 있으면 거절한다. 브리핑에는 색이 없다."""
+        plain = lambda s: recipe.COLOR.sub("", s)
+        self.refuse("objectives 에 색이 없습니다", lambda d: d["texts"].update(objectives=plain(d["texts"]["objectives"])))
+        self.refuse("objectives 에 빨강 이 없습니다", lambda d: d["texts"].update(objectives=d["texts"]["objectives"].replace("\\x06", "\\x04")))
+        self.refuse("locked 에 색이 없습니다", lambda d: d["texts"].update(locked=plain(d["texts"]["locked"])))
+        self.refuse("안 쓰는 색 코드가 있습니다: 11", lambda d: d["texts"].update(victory="\\x11승리!"))
+        self.refuse("briefing 에는 색을 넣지 않습니다", lambda d: d["texts"]["briefing"].append("\\x03이기세요."))
+        self.refuse("괄호 안에 적어야", lambda d: d["texts"].update(locked="\\x04${nest}\\x02를 먼저 부수세요"))
+        with self.assertRaisesRegex(recipe.RecipeError, "guide 에 색이 없습니다"):
+            paired(DESERT, None, lambda s: s["texts"].update(guide=plain(s["texts"]["guide"])))
+        for path in (DESERT, HARBOR):
+            self.assertIsNone(recipe.COLOR.search(paired(path).briefing()))
 
     def gate(self, why, change, path=DESERT):
         plan = recipe.Plan(STATS, spoiled(path, change))
@@ -754,6 +800,16 @@ class Built(unittest.TestCase):
             found = " ".join(recipe.reread(other, path))
             self.assertIn("스위치를 보는 번호", found)
             self.assertIn("스위치를 켜는 번호", found)
+
+    def test_lost_variables(self):
+        """맵에 없는 자리의 죽음 수를 바꾸는 동작과, 적은 것과 다른 유닛에 들어간 변수를 찾아낸다."""
+        path, plan = self.paths[1], self.plans[1]
+        other = copy.deepcopy(plan)
+        other.hold = lambda: {k: recipe.SPARE[-1 - i] for i, k in enumerate(plan.hold())}
+        self.assertIn("변수로 쓰는 유닛", " ".join(recipe.reread(other, path)))
+        lost = 'Trigger("Player 8"){\nConditions:\n\tAlways();\n\nActions:\n\tSet Deaths("Player 7", "Zerg Egg", Set To, 1);\n}'
+        with self.assertRaisesRegex(recipe.RecipeError, "맵에 없는 자리의 죽음 수"):
+            recipe.build(recipe.Plan(STATS, HARBOR, extra={"triggers": [lost]}), os.path.join(self.dir.name, "lost.scx"), gate=False)
 
     def test_second_values(self):
         """둘째 병종과 그 영웅의 값, 스위치 번호도 저장한 맵에서 다시 읽어 견준다."""

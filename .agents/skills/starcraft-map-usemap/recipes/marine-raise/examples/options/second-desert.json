@@ -6,8 +6,8 @@
    "price": 2200, "hp": 900, "hit": 80, "bonus": 10, "seconds": 11,
    "elite": {"name": "구이 몬태그", "price": 4200, "hp": 4, "hit": 3, "armor": 3},
    "texts": {
-    "guide": "- ${second}: ${hero} 뽑는 건물에서 같이 뽑습니다. 미네랄 ${second_price}, 인구는 나눠 씁니다.\n  ${second_role}.\n- ${second} 1기를 ${elite_pad} 비콘에 올리면 미네랄 ${second_elite_price로} ${second_elite를} 만듭니다.\n  두 종류가 같이 올라가면 안 바뀝니다.",
-    "tip": {"seconds": 230, "text": "인구가 정해져 있으니 ${hero}만 뽑지 말고 ${second}도 섞어 보세요.\n${second_role}."},
-    "made": "\\x03${second} 한 기가 ${second_elite로} 바뀌었습니다!",
+    "guide": "- \\x03${second}\\x02: ${hero} 뽑는 건물에서 같이 뽑습니다. 미네랄 \\x04${second_price}\\x02, 인구는 나눠 씁니다.\n  ${second_role}.\n- ${second} 1기를 \\x03${elite_pad} 비콘\\x02에 올리면 미네랄 \\x04${second_elite_price로}\\x02 \\x04${second_elite를}\\x02 만듭니다.\n  두 종류가 같이 올라가면 안 바뀝니다.",
+    "tip": {"seconds": 230, "text": "인구가 정해져 있으니 ${hero}만 뽑지 말고 \\x03${second}\\x02도 섞어 보세요.\n${second_role}."},
+    "made": "\\x07${second} 한 기가 ${second_elite로} 바뀌었습니다!",
     "both": "\\x06두 종류가 같이 올라와 있어 안 바뀝니다.\\x02 영웅으로 만들 쪽만 올리세요."}}}
 }

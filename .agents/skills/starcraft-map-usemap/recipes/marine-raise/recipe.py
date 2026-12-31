@@ -37,12 +37,22 @@ START_LEVEL, TOP_LEVEL = 3, 255   # 3단계에서 시작하면 공·방업에 �
 MULTIPLY = {1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1), 4: (1, 1, 1)}   # 공격 형태 → 소·중·대형
 PARTICLES = {"를": ("을", "를"), "가": ("이", "가"), "는": ("은", "는"), "로": ("으로", "로")}
 DING = r"sound\\Misc\\PRescue.wav"                     # 스타에 원래 있는 소리
-# 죽음 수를 변수로 쓰는 유닛. 이 맵에 나타나지 않는 것만 고른다
-PRESENT, IDLE = "Dark Swarm", "Disruption Web"         # 사람 칸: 자리에 있으면 1 이상 / 부대도 돈도 없이 지난 바퀴 수
-ALIVE, DONE = "Scanner Sweep", "Cantina (Unused)"      # Player 8 칸: 버티는 사람이 있으면 1 이상 / 보스를 잡으면 1
-CLOCKS = ("Cave-in (Unused)", "Ruins (Unused)", "Cave (Unused)", "Repair Bay (Unused)")          # 건물마다: 부서진 뒤 시계
-TIMERS = ("Mining Platform (Unused)", "Khadarin Crystal Formation (Unused)", "Starbase (Unused)",
-          "Mercenary Gunship (Unused)", "Cargo Ship (Unused)")                                   # 건물마다: 다음에 보낼 때까지
+# 죽음 수를 변수로 쓴다. 게임은 빈 자리와 나간 사람 자리의 Set Deaths 를 조용히 무시한다. 그래서 모두가 보는 값은 늘 있는 적(Player 8) 칸에만 두고,
+# 사람 칸에는 자기만 쓰는 IDLE 하나를 둔다
+COLOR = re.compile(r"\\x([0-9A-Fa-f]{2})|([\x01-\x08\x0b-\x1f])")      # 글 속의 색: 이스케이프로 적은 것과 코드 그대로인 것
+IDLE = "Disruption Web"                                # 사람 칸: 부대도 돈도 없이 지난 바퀴 수
+ALIVE, DONE = "Scanner Sweep", "Cantina (Unused)"      # 버티는 사람이 있으면 1 이상 / 보스를 잡으면 1
+# 자리마다 하나, 건물마다 하나, 보스에 하나를 여기서 앞에서부터 나눠 준다(Plan.hold). 죽음 수가 저절로 오르지 않는 것들이고, 맵에 놓은 것은 건너뛴다
+# "Unused Zerg Building 2"(153)는 splash-cli 가 145로 읽어 다른 변수와 겹치므로 넣지 않는다
+SPARE = ("Dark Swarm", "Cave-in (Unused)", "Ruins (Unused)", "Cave (Unused)", "Repair Bay (Unused)", "Mining Platform (Unused)",
+         "Khadarin Crystal Formation (Unused)", "Starbase (Unused)", "Mercenary Gunship (Unused)", "Cargo Ship (Unused)",
+         "Independent Command Center (Unused)", "Independent Starport (Unused)", "Independent Jump Gate (Unused)", "Floor Hatch (Unused)",
+         "Unused Zerg Building 1", "Unused Protoss Building 1", "Unused Protoss Building 2",
+         "Left Upper Level Door", "Right Upper Level Door", "Left Pit Door", "Right Pit Door", "Floor Missile Trap", "Floor Gun Trap",
+         "Left Wall Missile Trap", "Left Wall Flame Trap", "Right Wall Missile Trap", "Right Wall Flame Trap", "Zerg Marker", "Terran Marker",
+         "Protoss Marker", "Young Chrysalis", "Psi Emitter", "Data Disc", "Khaydarin Crystal", "Mineral Cluster Type 1", "Mineral Cluster Type 2",
+         "Protoss Vespene Gas Orb Type 1", "Protoss Vespene Gas Orb Type 2", "Zerg Vespene Gas Sac Type 1", "Zerg Vespene Gas Sac Type 2",
+         "Terran Vespene Gas Tank Type 1", "Terran Vespene Gas Tank Type 2")
 SPOTS = {"producer": (0, 0), "forge": (5, 0), "kit": ((0, 4), (6, 4), (6, 2)), "supply": (3, 4)}          # 마당(10×7) 안 건물 자리
 PADS = {"exchange": "Terran Beacon", "elite": "Protoss Beacon", "heal": "Terran Flag Beacon"}
 COURIER, MAILBOX, WARP = "Terran Civilian", "Zerg Beacon", "Warp Gate"
@@ -555,15 +565,21 @@ class Plan:
     def switch(self, nest):
         return f"Switch {self.order[nest] + 1}"
 
-    def slot(self, table, i):
-        """건물 번호 → 죽음 수 칸 (플레이어, 유닛)."""
-        return f'"Player {i % 8 + 1}", "{table[i // 8]}"'
+    def hold(self):
+        """{자리 번호, 건물 id, "boss": 죽음 수를 변수로 쓰는 유닛}. 모두 적(Player 8) 칸이다. 더 얹은 것이 쓰는 유닛은 피한다."""
+        placed = {self.name(n) for n, *_ in self.units()} | {f["unit"] for f in self.foes.values()}
+        free = [u for u in SPARE if u not in placed and not any(f'"{u}"' in text for text in self.extra["triggers"])]
+        keys = [*self.seats, *(n["id"] for n in self.nests), "boss"]
+        if len(free) < len(keys):
+            raise RecipeError(f"변수로 쓸 유닛이 {len(keys) - len(free)}개 모자랍니다. nests 를 줄이거나, 더 얹은 것에서 쓰는 특수 유닛(문, 함정, 이름에 Unused 가 붙은 것)을 줄이세요.")
+        return dict(zip(keys, free))
 
     def state(self):
         """더 얹는 사람이 볼 표."""
         rows = [f"{n['id']}\t{n['label']}\t{self.switch(n['id'])}\tnest-{n['id']} burst-{n['id']}" for n in self.nests]
         free = f"\n빈 스위치: {len(self.nests) + 1}~256\n로케이션: " + ", ".join(self.locations())
-        return "이름\t건물\t부수면 켜지는 스위치\t로케이션\n" + "\n".join(rows) + free
+        held = "\n죽음 수를 변수로 쓰는 유닛: " + ", ".join([IDLE, ALIVE, DONE, *self.hold().values()])
+        return "이름\t건물\t부수면 켜지는 스위치\t로케이션\n" + "\n".join(rows) + free + held
 
     def burst_tick(self, nest, b):
         return 1 + round(b * nest.get("gap", 9) / CYCLE)
@@ -576,7 +592,7 @@ class Plan:
         return self.d["options"]["second"]["texts"]
 
     def triggers(self):
-        d, h, out = self.d, self.hero, []
+        d, h, out, held = self.d, self.hero, [], self.hold()
         healer = self.name(h["healer"])
         boss = self.foes[self.boss["foe"]]["unit"]
         foe, me, last = f'"Player {FOE}"', '"Current Player"', self.nests[self.order[d["final"]]]
@@ -599,7 +615,7 @@ class Plan:
             return f'Set Deaths({who}, "{unit}", {how}, {n})'
 
         def here(p):
-            return var(PRESENT, "At least", 1, f'"Player {p}"')
+            return var(held[p], "At least", 1)
 
         def spawn(group, place):
             return [f'Create Unit({foe}, "{self.foes[k]["unit"]}", {n}, "{place}")' for k, n in group.items()]
@@ -611,8 +627,8 @@ class Plan:
             return f'Switch("{self.switch(nest)}", {"set" if yes else "not set"})'
 
         # 사람: 자리 확인과 시작
-        add(humans, ["Always()"], [put(PRESENT, "Set To", 4, me)], keep=True)
         for p in self.seats:
+            add(f'"Player {p}"', ["Always()"], [put(held[p], "Set To", 4)], keep=True)
             friends = [q for q in self.seats if q != p]
             add(f'"Player {p}"', ["Always()"],
                 [f'Set Alliance Status("Player {q}", Allied Victory)' for q in friends]
@@ -685,35 +701,34 @@ class Plan:
 
         # 적: 시작
         add(foe, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in self.seats] + [put(ALIVE, "Set To", 8)])
-        # 적: 건물이 부서지면 스위치를 켜고 시계를 돌린다
-        for i, n in enumerate(self.nests):
+        # 적: 건물이 부서지면 스위치를 켜고 시계를 돌린다. 시계 하나를 부서지기 전에는 다음에 보낼 때까지, 부서진 뒤에는 쏟아지는 차례를 세는 데 쓴다
+        for n in self.nests:
             add(foe, ["Elapsed Time(At least, 5)", f'Bring({foe}, "{n["unit"]}", "nest-{n["id"]}", At most, 0)'],
-                [f'Set Switch("{self.switch(n["id"])}", set)', f"Set Deaths({self.slot(CLOCKS, i)}, Set To, 1)"])
+                [f'Set Switch("{self.switch(n["id"])}", set)', put(held[n["id"]], "Set To", 1)])
         # 적: 살아 있는 건물이 때맞춰 적을 보낸다. 마지막 줄은 보스다
         room = f'Command({foe}, "Men", At most, {d.get("foe_limit", 700)})'
-        streams = [(i, n["stream"], f"nest-{n['id']}", [broken(n["id"], False)]) for i, n in enumerate(self.nests) if n.get("stream")]
+        streams = [(held[n["id"]], n["stream"], f"nest-{n['id']}", [broken(n["id"], False)]) for n in self.nests if n.get("stream")]
         if self.boss.get("stream"):
-            streams.append((len(self.nests), self.boss["stream"], "boss", [f'Command({foe}, "{boss}", At least, 1)']))
-        for i, s, place, alive in streams:
-            clock = self.slot(TIMERS, i)
+            streams.append((held["boss"], self.boss["stream"], "boss", [f'Command({foe}, "{boss}", At least, 1)']))
+        for clock, s, place, alive in streams:
             when = alive + ([broken(s["after"])] if s.get("after") else [])
             if s.get("first"):
                 when.append(f"Elapsed Time(At least, {scmap.game_ticks(s['first'])})")
             for p in self.seats:
-                add(foe, when + [f"Deaths({clock}, Exactly, 0)", here(p), room], spawn(s["foes"], place) + [march(place)], keep=True)
-            add(foe, when + [f"Deaths({clock}, Exactly, 0)"], [f"Set Deaths({clock}, Set To, {max(1, round(s['every'] / CYCLE))})"], keep=True)
-            add(foe, [f"Deaths({clock}, At least, 1)"], [f"Set Deaths({clock}, Subtract, 1)"], keep=True)
+                add(foe, when + [var(clock, "Exactly", 0), here(p), room], spawn(s["foes"], place) + [march(place)], keep=True)
+            add(foe, when + [var(clock, "Exactly", 0)], [put(clock, "Set To", max(1, round(s["every"] / CYCLE)))], keep=True)
+            add(foe, alive + [var(clock, "At least", 1)], [put(clock, "Subtract", 1)], keep=True)
         # 적: 부서진 자리에서 몇 번에 나눠 쏟아진다
-        for i, n in enumerate(self.nests):
-            clock, end = self.slot(CLOCKS, i), self.burst_tick(n, len(n["bursts"]))
+        for n in self.nests:
+            clock, end, fell = held[n["id"]], self.burst_tick(n, len(n["bursts"])), broken(n["id"])
             for b, group in enumerate(n["bursts"]):
                 for p in self.seats:
-                    add(foe, [f"Deaths({clock}, Exactly, {self.burst_tick(n, b)})", here(p)],
+                    add(foe, [fell, var(clock, "Exactly", self.burst_tick(n, b)), here(p)],
                         spawn(group, f"nest-{n['id']}") + [march(f"burst-{n['id']}")])
             if n is last:
-                add(foe, [f"Deaths({clock}, Exactly, {end})"], [f'Create Unit({foe}, "{boss}", {self.boss.get("count", 1)}, "boss")'])
-                add(foe, [f"Deaths({clock}, At least, {end + 2})", f'Command({foe}, "{boss}", At most, 0)'], [put(DONE, "Set To", 1)])
-            add(foe, [f"Deaths({clock}, At least, 1)", f"Deaths({clock}, At most, {end + 1})"], [f"Set Deaths({clock}, Add, 1)"], keep=True)
+                add(foe, [fell, var(clock, "Exactly", end)], [f'Create Unit({foe}, "{boss}", {self.boss.get("count", 1)}, "boss")'])
+                add(foe, [fell, var(clock, "At least", end + 2), f'Command({foe}, "{boss}", At most, 0)'], [put(DONE, "Set To", 1)])
+            add(foe, [fell, var(clock, "At least", 1), var(clock, "At most", end + 1)], [put(clock, "Add", 1)], keep=True)
         if self.boss.get("shield"):
             add(foe, [f'Bring({foe}, "{boss}", "boss", At least, 1)'], [f'Modify Unit Shield Points({foe}, "{boss}", 100, 0, "boss")'], keep=True)
         # 적: 정해진 때 본진에 나타나는 무리와, 처음 발을 디디면 나오는 무리
@@ -726,15 +741,16 @@ class Plan:
             for p in self.seats:
                 add(foe, [f'Bring("Force 1", "Men", "trap{i}", At least, 1)', here(p)], spawn(trap["foes"], f"trap{i}") + [march(f"trap{i}")])
         for p in self.seats:
-            add(foe, [here(p)], [f'Set Deaths("Player {p}", "{PRESENT}", Subtract, 1)'], keep=True)
+            add(foe, [here(p)], [put(held[p], "Subtract", 1)], keep=True)
             # 처음부터 빈 자리의 부대와 건물은 치운다. 나중에 나간 사람의 것은 그대로 둔다
-            add(foe, ["Elapsed Time(At least, 12)", "Elapsed Time(At most, 40)", f'Deaths("Player {p}", "{PRESENT}", Exactly, 0)'],
+            add(foe, ["Elapsed Time(At least, 12)", "Elapsed Time(At most, 40)", var(held[p], "Exactly", 0)],
                 [f'Remove Unit("Player {p}", "Any unit")'])
         add(foe, [var(ALIVE, "At least", 1)], [put(ALIVE, "Subtract", 1)], keep=True)
         return scmap.TRIGGER_SEP.join(out + self.extra["triggers"])
 
     def briefing(self):
-        return scmap.briefing_text([self.line(t) for t in self.d["texts"]["briefing"]], self.objectives(), 7000,
+        # 브리핑 화면에는 색을 넣지 않는다
+        return scmap.briefing_text([self.line(t) for t in self.d["texts"]["briefing"]], COLOR.sub("", self.objectives()), 7000,
                                    [(self.name(self.hero["id"]), 0)])
 
 
@@ -915,6 +931,16 @@ def reread(plan, path):
         want = [int(n) for n in re.findall(name + r'\("Switch (\d+)"', text)]
         if got != want:
             out.append(f"스위치를 {what} 번호가 {sum(a != b for a, b in zip(got, want)) + abs(len(got) - len(want))}곳 다르다(splash-cli 를 새로 빌드하세요)")
+    # 죽음 수를 바꾸는 동작(45)이 게임이 무시하는 자리를 가리키지 않는지, 골격의 변수가 적은 유닛 그대로 들어갔는지 본다. 자리는 0부터, 13이 Current Player 다
+    alive = {FOE - 1, 13, *(p - 1 for p in plan.seats)}
+    sets = [(t, struct.unpack_from("<I", trig, at + 16)[0], struct.unpack_from("<H", trig, at + 24)[0])
+            for t in range(0, len(trig) - 2399, 2400) for at in range(t + 320, t + 2368, 32) if trig[at + 26] == 45]
+    lost = sum(who < 12 and who not in alive for _t, who, _u in sets)
+    if lost:
+        out.append(f"맵에 없는 자리의 죽음 수를 바꾸는 동작이 {lost}개 있다(게임이 무시한다. Player {FOE} 칸을 쓰세요)")
+    want = [(FOE - 1 if who == f"Player {FOE}" else 13, plan.number(unit)) for who, unit in re.findall(r'Set Deaths\("([^"]+)", "([^"]+)"', text)]
+    if [(who, unit) for t, who, unit in sets if t in ends] != want:
+        out.append("변수로 쓰는 유닛이나 자리가 적은 것과 다르다")
     placed = [struct.unpack_from("<IHHH", table["UNIT"], i)[1:] for i in range(0, len(table["UNIT"]), 36)]
     if sorted(placed) != sorted((x, y, n) for n, x, y, *_ in plan.units()):
         out.append("놓인 유닛이 다르다")

@@ -16,6 +16,8 @@ TEXTS = ("title", "description", "objectives", "briefing", "forces", "board", "s
 NAMES = ("exchange_pad", "elite_pad", "heal_pad")
 DEAR, STURDY = 10, 30                    # 한 기 값이 첫 업글의 몇 배, 첫 적에게 몇 대
 PRICE_GAP = (.75, 1.5)                    # 둘째 병종의 값은 키우는 유닛 값의 이 안에서
+COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}       # 게임 안 글에 쓰는 색
+NOTICES = ("start", "broken", "broken_final", "locked", "warp_open", "elite_made", "mailed", "wiped", "victory", "defeat")
 FLOOR = (.18, .65)                        # 걷는 땅의 비율
 
 
@@ -186,15 +188,36 @@ def words(plan):
         for word, text in (("second", more["guide"]), ("second_elite", more["guide"]), ("elite_pad", more["guide"]), ("second", more["tip"]["text"])):
             need("${" + word in text, f"options.second.texts 의 글에 ${{{word}}} 이야기가 없습니다. guide 는 무엇을 어떻게 뽑고 영웅으로 바꾸는지, tip 은 언제 쓰는지 적으세요: {text[:30]}")
     for text in flat:
+        plan.say(text, nest="", score=0, inside="")
+        text = recipe.COLOR.sub("", text)          # 색은 화면에 글자로 나오지 않는다
         need(not re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로", text), f"조사는 ${{hero를}} 처럼 붙여 적으세요: {text[:30]}")
         need(not re.search(r"\$\{\w+\}(을|를|이|가|은|는|으로|로)(?=[ ,.!?]|$)", text), f"조사는 ${{hero를}} 처럼 괄호 안에 적어야 받침에 맞게 바뀝니다: {text[:30]}")
         for label in labels:
             need(label not in text, f"글에 '{label}' 이 그대로 있습니다. 유닛을 바꾸면 틀리니 자리표시(${{hero}}, ${{healer}})로 적으세요: {text[:30]}")
         need(all(len(line) <= 90 for line in text.split("\n")), f"한 줄이 너무 깁니다(90자 아래로): {text[:30]}")
-        plan.say(text, nest="", score=0, inside="")
+    colors(plan)
     guide = " ".join([t["start"], t["objectives"], *t["briefing"], *(tip["text"] for tip in t["tips"])])
     for word, what in (("exchange_pad", "점수를 돈으로 바꾸는 비콘"), ("healer", "치료 유닛"), ("elite_pad", "영웅으로 바꾸는 비콘"), ("heal_pad", "회복 자리")):
         need("${" + word in guide, f"안내문 어디에도 {what}(${{{word}}}) 이야기가 없습니다. start, tips, objectives 가운데 한 곳에 적으세요.")
+
+
+def colors(plan):
+    """임무 목표와 알림에는 색이 있어야 하고, 정한 다섯 가지만 쓴다. 대기실과 브리핑에는 넣지 않는다."""
+    t = plan.d["texts"]
+    used = lambda text: {int(a, 16) if a else ord(b) for a, b in recipe.COLOR.findall(text)}
+    said = {k: t[k] for k in ("objectives", *NOTICES) if t.get(k)}
+    said.update({f"tips[{i}]": tip["text"] for i, tip in enumerate(t["tips"])})
+    if plan.second:
+        more = plan.second_texts()
+        said.update({"options.second.texts." + k: v for k, v in (("guide", more["guide"]), ("tip", more["tip"]["text"]), ("made", more["made"]), ("both", more["both"]))})
+    for key, text in said.items():
+        odd = sorted(used(text) - set(COLORS))
+        need(not odd, f"{key} 에 안 쓰는 색 코드가 있습니다: {', '.join(f'{c:02x}' for c in odd)}. " + ", ".join(f"{c:02x} {n}" for c, n in COLORS.items()) + " 만 쓰세요.")
+        need(key.startswith("tips") or used(text) - {2}, f"{key} 에 색이 없습니다. 눈에 먼저 들어와야 할 낱말을 색으로 띄우세요. NOTES 의 \"글\" 표를 보세요: {text[:30]}")
+    lack = [COLORS[c] for c in (3, 6, 7) if c not in used(t["objectives"])]
+    need(not lack, f"objectives 에 {', '.join(lack)} 이 없습니다. 이기는 조건은 초록(\\\\x07), 지는 조건은 빨강(\\\\x06), 비콘과 할 일은 노랑(\\\\x03)으로 띄우세요.")
+    for key in ("description", "board", "briefing", "forces"):
+        need(not any(used(text) for text in ([t[key]] if isinstance(t[key], str) else t[key])), f"{key} 에는 색을 넣지 않습니다. 대기실, 점수판, 브리핑 화면은 색이 다르게 나옵니다.")
 
 
 # --- 그려진 땅 ---
