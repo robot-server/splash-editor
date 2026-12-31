@@ -16,7 +16,9 @@
   "Protoss Zealot": 4.0, "Protoss Dragoon": 5.0, "Protoss Archon": 4.9, "Gui Montag (Firebat)": 4.0, "Alan Schezar (Goliath)": 4.6,
   "Jim Raynor (Marine)": 4.0, "Jim Raynor (Vulture)": 6.4, "Edmund Duke (Tank Mode)": 4.0, "Torrasque (Ultralisk)": 5.1,
   "Infested Kerrigan (Infested Terran)": 4.0, "Hunter Killer (Hydralisk)": 3.7, "Devouring One (Zergling)": 5.5, "Fenix (Zealot)": 4.0,
-  "Fenix (Dragoon)": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Infested Duran": 4.0, "Sarah Kerrigan (Ghost)": 4.0, "Samir Duran (Ghost)": 4.0, "Tassadar (Templar)": 3.2
+  "Fenix (Dragoon)": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Infested Duran": 4.0, "Sarah Kerrigan (Ghost)": 4.0, "Samir Duran (Ghost)": 4.0, "Tassadar (Templar)": 3.2,
+  "Zerg Mutalisk": 6.7, "Zerg Guardian": 2.5, "Terran Wraith": 6.7, "Protoss Scout": 5.0, "Terran Battlecruiser": 2.5,
+  "Kukulza (Mutalisk)": 6.7, "Kukulza (Guardian)": 2.5, "Artanis (Scout)": 5.0, "Tom Kazansky (Wraith)": 6.7, "Norad II (Battlecruiser)": 2.5
  },
  "splash": {
   "_설명": "모의에서 한 발이 평균 몇 마리에게 맞는 셈인지(가정)",
@@ -28,7 +30,7 @@
   "Jim Raynor (Marine)": [0], "Gui Montag (Firebat)": [0], "Edmund Duke (Tank Mode)": [5], "Terran Vulture": [3], "Jim Raynor (Vulture)": [3]
  },
  "blocked": [
-  {"names": ["Zerg Mutalisk", "Zerg Guardian", "Terran Wraith", "Protoss Scout", "Terran Battlecruiser", "Protoss Carrier", "Protoss Corsair"], "why": "하늘을 나는 유닛은 저글링 같은 적이 못 때려서 라운드가 끝나지 않습니다"},
+  {"names": ["Zerg Mutalisk", "Zerg Guardian", "Terran Wraith", "Protoss Scout", "Terran Battlecruiser", "Protoss Carrier", "Protoss Corsair"], "roles": ["ours", "mage"], "why": "우리 편이 하늘을 날면 땅만 때리는 적이 못 잡아 라운드가 끝나지 않습니다"},
   {"names": ["Zerg Lurker", "Terran Siege Tank (Siege Mode)"], "why": "버로우나 시즈를 해야 싸우는데 트리거로 시킬 수 없습니다"},
   {"names": ["Protoss Reaver", "Warbringer (Reaver)"], "why": "트리거로 만들면 스캐럽이 없어 공격하지 못합니다"},
   {"names": ["Zerg Broodling", "Infested Terran", "Zerg Scourge"], "why": "스스로 죽는 유닛입니다"},

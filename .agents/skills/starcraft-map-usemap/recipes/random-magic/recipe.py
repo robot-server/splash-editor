@@ -1,6 +1,7 @@
 """설계 파일을 받아 랜덤 부대와 랜덤 마법으로 막는 유즈맵을 만든다.
 
     python3 recipe.py --design 설계.json out.scx [--role ling=히드라] [--extra-triggers 글.txt] [--extra-objects 자리.json] [--options 선택.json]
+        [--against 먼저_만든_설계.json] [--draft]
 
 정해진 맵은 없다. 설계가 최소 품질에 못 미치면 까닭을 알려 주고 맵을 내보내지 않는다.
 SPLASH_CLI(splash-cli 경로)와 SC_INSTALL(StarCraft 설치 폴더)이 필요하다. 설계하는 법은 NOTES.md.
@@ -20,9 +21,10 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "mapgen")]
 import land                                                 # noqa: E402
+import likeness                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
-from design import COOLDOWN, KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
+from design import COOLDOWN, CORE, KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
 from simulate import Ground                                 # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
@@ -60,9 +62,10 @@ def dress(cli, d, seed=11):
     used |= {(x + a, y + b) for x, y in d.places["towers"] for a in range(-1, 12) for b in range(-1, 9)}
     # 부대가 나오거나 적이 나오는 곳, 뽑는 방에는 놓지 않는다
     p = d.places
-    clear = [p["camp"], p["portal"], [*p["hall"], 8, 6], *p["gates"], *(pen["at"] for _r, _k, pen in d.pens), *([*r["enter"], 6, 4] for r in p["rooms"])]
+    clear = [p["camp"], *p["gates"], *([p["goal"]] if d.aim == "goal" else []), *([[*p["hall"], 8, 6], *(pen["at"] for _r, _k, pen in d.pens)] if not d.auto else []),
+             *([p["portal"], *([*r["enter"], 6, 4] for r in p["rooms"])] if d.rules["draw"] == "rooms" else []), *([x, y, 5, 5] for x, y in p.get("shop", []))]
     used |= {(a, b) for x0, y0, x1, y1 in map(d.box, clear) for a in range(x0 // 32, x1 // 32 + 1) for b in range(y0 // 32, y1 // 32 + 1)}
-    rows, want = [], d.width * d.height // 80
+    rows, want = [], round(d.width * d.height / 80 * d.map.get("decor", 1))
     for _ in range(want * 40):
         if len(rows) >= want:
             break
@@ -93,6 +96,12 @@ def make_land(d, path):
         raise RecipeError(str(e)) from None
     # CLI 는 지형 그림을 아무거나 고르고 그림마다 걷는 칸이 조금 다르다. 같은 설계에서 같은 땅이 나오게 0번 그림으로 맞춘 뒤 흩는다
     cli.paste_tiles(0, 0, [[v >> 4 << 4 for v in row] for row in cli.tiles(0, 0, d.width, d.height)])
+    spec = d.tiles()
+    if spec:
+        try:
+            land.lay(cli, d.map["tileset"], spec, d.width, d.height)
+        except ValueError as e:
+            raise RecipeError(str(e)) from None
     scmap.scatter_tile_variants(cli, d.map["tileset"], random.Random(5), 1)
     dress(cli, d)
     return cli, scmap.walk_grid(cli, d.map["tileset"], 0, 0, d.width, d.height)
@@ -119,7 +128,7 @@ def definitions(d):
         if unit == "Terran Siege Tank (Tank Mode)":          # 시즈를 해도 같은 몸이다
             out[d.ids["Terran Siege Tank (Siege Mode)"]] = {"hp": row.get("hp"), "armor": row.get("armor"), "guns": {}}
     for name, (unit, _key, _need) in d.buttons.items():
-        out[d.ids[unit]] = {"minerals": d.rules["price"] if name == "buy" else 0, "seconds": d.rules["press_time"], "guns": {}}
+        out[d.ids[unit]] = {"minerals": d.cost(name), "seconds": d.rules["press_time"], "guns": {}}
     return out
 
 
@@ -181,7 +190,7 @@ def read_back(d, chk):
             bad.append(f"{unit} 의 damage: 게임 기본값 {gun['ground_damage']} 이어야 하는데 맵은 다릅니다")
     for name, (unit, _key, _need) in d.buttons.items():
         n = d.ids[unit]
-        price, real = d.rules["price"] if name == "buy" else 0, struct.unpack_from("<H", unix, 228 * 10 + n * 2)[0]
+        price, real = d.cost(name), struct.unpack_from("<H", unix, 228 * 10 + n * 2)[0]
         frames, wait = max(1, round(d.rules["press_time"] * FRAMES)), struct.unpack_from("<H", unix, 228 * 8 + n * 2)[0]
         if real != price:
             bad.append(f"{name} 버튼({unit})의 값: 설계 {price}, 맵 {real}")
@@ -193,11 +202,12 @@ def read_back(d, chk):
 
 def read_clock(d, triggers):
     """저장된 맵의 트리거 글에서 화면 시계와 안내문의 초를 다시 읽어 견준다. 마법이 이어지는 시간은 시계가 없으니 뺀다."""
-    want = d.rules["draw_time"]
+    want = 0 if d.auto else d.rules["draw_time"]
     clocks = [int(n) for n in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", triggers)]
     bad = [f"화면 시계가 {n} 에서 시작합니다. rules.draw_time 은 {want} 입니다" for n in sorted(set(clocks) - {0, want})]
-    if clocks.count(want) < len(d.rounds):
-        bad.append(f"화면 시계를 {want} 로 맞추는 라운드가 {clocks.count(want)}개뿐입니다. 라운드는 {len(d.rounds)}개입니다")
+    drawing = 0 if d.auto else sum(d.picks(row) > 0 for row in d.rounds)
+    if clocks.count(want) < drawing:
+        bad.append(f"화면 시계를 {want} 로 맞추는 라운드가 {clocks.count(want)}개뿐입니다. 뽑는 라운드는 {drawing}개입니다")
     tips = [plain(d.tip(s)) for s in d.spells] + ([plain(d.slow_says(k)) for k in ("on", "off")] if d.slow else [])
     mine = [plain(t) for t in re.findall(r'"([^"]*)"', d.extra_triggers)]      # 더 얹은 트리거의 글은 뽑는 시계와 상관없다
     for text in dict.fromkeys(re.findall(r'"([^"]*초[^"]*)"', triggers)):
@@ -222,28 +232,46 @@ def read_slow(d, triggers):
 def shown_names(d):
     """맵에 보이는 유닛 이름."""
     t = d.texts
-    out = {d.tower["unit"]: t["tower_name"], d.mage["unit"]: d.mage["name"], **{b[0]: t[k + "_name"] for k, b in d.buttons.items()}}
+    out = {d.tower["unit"]: t["tower_name"], d.mage["unit"]: d.mage["name"],
+           **{b[0]: s["name"] if d.choose else t[k + "_name"] for (k, b), s in zip(d.buttons.items(), d.spells if d.choose else d.buttons)}}
+    out |= {x["show"]: f"{x['name']} {x['price']}원" for x in d.rules.get("shop", [])}       # 사기 전에 값이 보이게
+    if d.rules["lose"] == "core":
+        out[d.rules["core"]["unit"]] = d.rules["core"]["name"]
     out |= {r["unit"]: r["name"] for r in d.foes.values()} | {s["sign"]: s["name"] for s in d.spells if "sign" in s}
     return {k: d.fill(v) for k, v in (out | {s["summon"]["unit"]: s["summon"]["name"] for s in d.spells if "summon" in s}).items()}
+
+
+def sounds(cli, d):
+    """스타에 없는 소리를 적으면 게임에서 조용하다."""
+    want = {f"sounds.{k}": v for k, v in d.data.get("sounds", {}).items()} | {f"spells.{s['id']}.sound": s["sound"] for s in d.spells if s.get("sound")}
+    bad = [f"{k} 는 없는 때입니다. 쓸 수 있는 것: boss, fight, clear, win, lose" for k in d.data.get("sounds", {}) if k not in ("boss", "fight", "clear", "win", "lose")]
+    for where, path in want.items():
+        try:
+            cli.run("has-asset", cli.install, path)
+        except scmap.CliError:
+            bad.append(f"{where}: 설치본에 {path} 가 없습니다. 스타에 원래 있는 소리를 splash-cli has-asset 으로 찾아 적으세요.")
+    return bad
 
 
 def build(d, out, check=True, tell=print, draft=False):
     """맵을 만든다. 품질이 모자라면 RecipeError 를 내고 아무것도 남기지 않는다. draft 면 눈으로 볼 거절본을 남긴다."""
     if d.slow:
         tell(f"options.eud_slow 를 켰습니다. 이 맵은 EUD 를 씁니다: 적 무기 {len(d.slow_guns())}개의 공격 간격(weapons.dat cooldown).")
+    for line in d.notes():
+        tell("참고: " + line)
     work = os.path.abspath(out) + ".making.scx"
     chk = work + ".chk"
     try:
         cli, grid = make_land(d, work)
         ground = Ground(grid, d)
-        bad = quality.look_at_ground(cli, d, grid) + quality.look_at_path(d, ground)
+        bad = quality.look_at_ground(cli, d, grid, tell) + quality.look_at_path(d, ground, tell) + sounds(cli, d)
         if check and not bad:
             tell("싸움을 모의로 돌려 봅니다.")
             bad = quality.look_at_games(d, ground, tell)
         if bad and not draft:
             quality.refuse(bad)
         cli.set_map_name(d.fill(d.texts["title"]), d.description())
-        scmap.setup_usemap_players(cli, len(d.seats), [7, 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
+        scmap.setup_usemap_players(cli, len(d.seats), [*([CORE] if d.rules["lose"] == "core" else []), 7, 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
         for n, name in enumerate(d.texts["forces"], 1):
             cli.edit("force", "set", work, str(n), "--name", d.fill(name), "--random-allies", "off")
         cli.edit("player", "set", work, "8", "--force", "3")
@@ -290,6 +318,7 @@ def main():
     p.add_argument("--extra-triggers", help="맨 뒤에 붙일 트리거 글")
     p.add_argument("--extra-objects", help="더할 로케이션과 유닛 JSON")
     p.add_argument("--options", help="켤 선택 항목 JSON({\"options\": {...}}). 설계의 options 에 얹는다")
+    p.add_argument("--against", action="append", default=[], help="닮았는지 견줄 다른 설계 JSON(먼저 만든 맵). 여러 번 쓸 수 있다")
     p.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 이름에 거절됨을 적은 맵을 남긴다")
     args = p.parse_args()
     if not args.design:
@@ -308,6 +337,7 @@ def main():
         raise RecipeError(f"{args.options} 는 options 한 칸만 담은 파일이어야 합니다.")
     d = Design(args.design, unit_table(), dict(r.split("=", 1) for r in args.role), read_json(args.extra_objects) if args.extra_objects else None, more,
                options=options["options"])
+    likeness.refuse(d, args.design, args.against, print)
     build(d, args.out, draft=args.draft)
     print(f"부대 {len(d.squads)}가지, 마법 {len(d.spells)}가지, {len(d.rounds)}라운드 → {args.out} ({time.time() - began:.0f}초)")
 

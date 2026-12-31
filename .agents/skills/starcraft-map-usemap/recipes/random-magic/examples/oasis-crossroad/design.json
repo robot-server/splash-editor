@@ -1,7 +1,15 @@
 {
  "concept": "세 갈래 길 한가운데 오아시스에서, 이번에는 어느 길로 올지 모르는 도적단을 뽑은 부대와 주술로 막는다.",
  "seats": 3,
- "map": {"width": 128, "height": 96, "tileset": 5, "base": "Tar", "terrain": "terrain.py", "race": "protoss", "foe_race": "terran"},
+ "map": {
+  "width": 128,
+  "height": 96,
+  "tileset": 5,
+  "base": "Tar",
+  "terrain": "terrain.py",
+  "race": "protoss",
+  "foe_race": "terran"
+ },
  "places": {
   "hall": [105, 60],
   "portal": [114, 60, 4, 3],
@@ -51,30 +59,30 @@
   "tyrant": {"name": "모래 폭군", "unit": "Tassadar/Zeratul (Archon)", "class": "boss", "hp": 162, "shields": 486, "armor": 1, "damage": 9}
  },
  "rounds": [
-  {"foes": {"thug": 4}, "waves": 2, "gate": 1},
-  {"foes": {"worm": 1, "thug": 2}, "waves": 2, "gate": 2},
-  {"foes": {"torch": 2}, "waves": 2, "gate": 3},
-  {"foes": {"thug": 4}, "waves": 3},
-  {"foes": {"worm": 2}, "waves": 2},
-  {"foes": {"thug": 4}, "waves": 1, "gate": 2, "boss": "leader"},
-  {"foes": {"worm": 1, "thug": 2}, "waves": 3},
-  {"foes": {"wagon": 1, "thug": 2}, "waves": 2, "gate": 1},
-  {"foes": {"torch": 2, "worm": 1}, "waves": 2},
-  {"foes": {"thug": 6}, "waves": 3},
-  {"foes": {"rhino": 1, "thug": 3}, "waves": 1},
-  {"foes": {"torch": 1, "thug": 2}, "waves": 2, "gate": 3, "boss": "leader"},
-  {"foes": {"worm": 2, "thug": 1}, "waves": 3},
-  {"foes": {"torch": 2, "thug": 4}, "waves": 2},
-  {"foes": {"wagon": 1, "worm": 1}, "waves": 2},
-  {"foes": {"thug": 5}, "waves": 4},
-  {"foes": {"rhino": 1, "thug": 2}, "waves": 2},
-  {"foes": {"worm": 2, "thug": 2}, "waves": 2, "gate": 1, "boss": "leader"},
-  {"foes": {"torch": 2, "worm": 1}, "waves": 3},
-  {"foes": {"rhino": 1, "torch": 1}, "waves": 2},
-  {"foes": {"worm": 2, "thug": 2}, "waves": 4},
-  {"foes": {"wagon": 1, "rhino": 1}, "waves": 2},
-  {"foes": {"torch": 2, "thug": 4}, "waves": 3},
-  {"foes": {"worm": 2, "thug": 4}, "waves": 2, "boss": "tyrant"}
+  {"foes": {"thug": 8}, "waves": 2, "gate": 1},
+  {"foes": {"worm": 2, "thug": 4}, "waves": 2, "gate": 2},
+  {"foes": {"torch": 4}, "waves": 2, "gate": 3},
+  {"foes": {"thug": 8}, "waves": 3},
+  {"foes": {"worm": 4}, "waves": 2},
+  {"foes": {"thug": 8}, "waves": 1, "gate": 2, "boss": "leader"},
+  {"foes": {"worm": 2, "thug": 4}, "waves": 3},
+  {"foes": {"wagon": 2, "thug": 4}, "waves": 2, "gate": 1},
+  {"foes": {"torch": 4, "worm": 2}, "waves": 2},
+  {"foes": {"thug": 12}, "waves": 3},
+  {"foes": {"rhino": 2, "thug": 6}, "waves": 1},
+  {"foes": {"torch": 2, "thug": 4}, "waves": 2, "gate": 3, "boss": "leader"},
+  {"foes": {"worm": 4, "thug": 2}, "waves": 3},
+  {"foes": {"torch": 4, "thug": 8}, "waves": 2},
+  {"foes": {"wagon": 2, "worm": 2}, "waves": 2},
+  {"foes": {"thug": 10}, "waves": 4},
+  {"foes": {"rhino": 2, "thug": 4}, "waves": 2},
+  {"foes": {"worm": 4, "thug": 4}, "waves": 2, "gate": 1, "boss": "leader"},
+  {"foes": {"torch": 4, "worm": 2}, "waves": 3},
+  {"foes": {"rhino": 2, "torch": 2}, "waves": 2},
+  {"foes": {"worm": 4, "thug": 4}, "waves": 4},
+  {"foes": {"wagon": 2, "rhino": 2}, "waves": 2},
+  {"foes": {"torch": 4, "thug": 8}, "waves": 3},
+  {"foes": {"worm": 4, "thug": 8}, "waves": 2, "boss": "tyrant"}
  ],
  "squads": {
   "blades": {"name": "질럿 넷", "weight": 2, "units": {"Protoss Zealot": 4}},
@@ -132,26 +140,8 @@
    "sign": "Terran Valkyrie",
    "burst": true
   },
-  {
-   "id": "twister",
-   "name": "회오리",
-   "tip": "휩쓸린 적은 처음 나온 길 끝으로 돌아갑니다.",
-   "weight": 3,
-   "size": [14, 12],
-   "delay": 0.4,
-   "send": true,
-   "sign": "Terran Science Vessel"
-  },
-  {
-   "id": "spring",
-   "name": "샘물",
-   "tip": "{mage} 둘레의 아군이 모두 낫습니다.",
-   "weight": 3,
-   "size": [14, 14],
-   "delay": 0,
-   "mend": 100,
-   "sign": "Yggdrasill (Overlord)"
-  },
+  {"id": "twister", "name": "회오리", "tip": "휩쓸린 적은 처음 나온 길 끝으로 돌아갑니다.", "weight": 3, "size": [14, 12], "delay": 0.4, "send": true, "sign": "Terran Science Vessel"},
+  {"id": "spring", "name": "샘물", "tip": "{mage} 둘레의 아군이 모두 낫습니다.", "weight": 3, "size": [14, 14], "delay": 0, "mend": 100, "sign": "Yggdrasill (Overlord)"},
   {
    "id": "scorpion",
    "name": "전갈 떼",
@@ -183,7 +173,16 @@
    "summon": {"unit": "Fenix (Zealot)", "name": "미라 거인", "count": 1, "hp": 1600, "shields": 0, "armor": 4, "damage": 20}
   }
  ],
+ "difficulty": {"level": "normal", "players": 2, "minutes": [12, 25]},
  "rules": {
+  "draw": "rooms",
+  "keep": false,
+  "picks": 1,
+  "hand": 2,
+  "pick": "random",
+  "lose": "wipe",
+  "end": "rounds",
+  "per_kill": 1,
   "price": 8,
   "start_minerals": 8,
   "round_minerals": 0,
@@ -192,10 +191,7 @@
   "warn": 4,
   "wave_gap": 12,
   "rest": 3,
-  "press_time": 0.5,
-  "boss_heads": 3,
-  "solo_squads": 2,
-  "solo_foes": 1.7
+  "press_time": 0.5
  },
  "units": {
   "Protoss Zealot": {"hp": 90, "shields": 60},
