@@ -35,6 +35,9 @@ from scmap import CliError  # noqa: E402
 
 BODY = 4                      # 길을 잴 때의 몸집(미니타일)
 PAD = "Terran Beacon"         # 영웅을 고르는 비콘
+# 값 표시: 비콘 옆에 놓는 미네랄. 남은 양이 값이고 이름에도 값이 나온다. 이름은 종류마다 하나라 승급과 부적을 나눈다
+TAGS = {"promote": "Mineral Field (Type 1)", "charm": "Mineral Field (Type 2)"}
+TAG_FAR = 4                   # 비콘 한가운데에서 값 표시까지 이 칸 안
 INN = "Protoss Flag Beacon"   # 마을의 쉬는 곳. 고르는 비콘과 이름이 달라야 해서 종류를 나눈다
 HURT = 40                     # 되찾기 전 마을 건물의 체력 %. 불은 붙어 보이고, 3분의 1 아래로 타서 무너지지는 않는다
 
@@ -162,6 +165,14 @@ def layout(design: dict, stats: dict, cli) -> dict:
                 put += [(name, *yard.near(name, near), KEEP, True, 100 if key == "home" else HURT) for _ in range(count)]
             return put
         units += attempt(f"{key}.houses", build_town) or []
+    for key, price, _ in rules.shops(design):
+        x, y = spots[key]
+        # 표식이 오가는 남쪽보다 뒤쪽과 옆을 먼저 본다. 그림이 위로 솟아 비콘을 가리지 않는다
+        beside = [(x, y - 2), (x + 1, y - 2), (x + 4, y), (x - 2, y), (x + 4, y + 1), (x - 2, y + 1), (x, y - 3), (x + 4, y - 1), (x - 2, y - 1), (x, y + 3), (x + 1, y + 3)]
+        beside = [s for s in beside if all(terrain.line_gap(*s, line) > 2 for line in lines)] + beside
+        tag = attempt(f"{key} 비콘 옆의 값 표시", lambda: yard.near(TAGS[key.split()[0]], beside, 0))
+        if tag:
+            units.append((TAGS[key.split()[0]], *tag, 12, False, 100, price))
     if bad:
         raise Rejected(bad)
 
@@ -285,6 +296,18 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
             have[f"damage {w}"], want[f"damage {w}"] = short(228 * 16 + 2 * w) + START_LEVEL * up, s["damage"]
             have[f"bonus {w}"], want[f"bonus {w}"] = short(228 * 16 + 260 + 2 * w), up
         bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in want if have[k] != want[k]]
+    return bad + hidden_prices(path, design, raw)
+
+
+def hidden_prices(path: str, design: dict, raw: bytes) -> list[str]:
+    """저장한 맵에서 사기 전에 값이 안 보이는 비콘. 옆 미네랄의 남은 양을 다시 읽어 견준다."""
+    fields, bad, pos = [u for u in scmap.Cli(path).units() if u["type_name"] in TAGS.values()], [], sections(raw)[b"UNIx"]
+    spots = dict(zip(("promote first", "promote second"), design["promote"]["at"]))
+    spots.update({"charm": c["at"] for k, c in design.get("options", {}).items() if k == "charm"})
+    for key, price, _ in rules.shops(design):
+        x, y = (v * 32 + 16 for v in spots[key])
+        if not any(u["resource"] == price and not raw[pos + u["type"]] and math.dist((x, y), (u["x"], u["y"])) <= TAG_FAR * 32 + 16 for u in fields):
+            bad.append(f"{key} 비콘 옆에 값 {price} 이 안 보입니다. 남은 양이 값과 같은 미네랄을 놓아야 합니다")
     return bad
 
 
@@ -375,6 +398,7 @@ def set_units(cli, design: dict, stats: dict) -> None:
     charm = design.get("options", {}).get("charm")
     if charm:
         signs[charm["sign"]] = charm["name"]
+    signs.update({TAGS[key.split()[0]]: shown for key, _, shown in rules.shops(design)})
     for name, shown in signs.items():
         unit(name, shown)
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
@@ -416,7 +440,8 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         busy = plan["busy"] if plan else {(x, y) for p in [design["home"], *design["villages"], *design["zones"]]
                                           for x in range(p["at"][0] - 3, p["at"][0] + 4) for y in range(p["at"][1] - 3, p["at"][1] + 4)}
         found["지형"] = terrain.looks(design, cli, area, busy) if area else ["terrain: 시작 마을(home.heal)에 설 수 없습니다"]
-        put = lambda rows: [f"unit {x} {y} {stats[u]['id']} {p - 1} {hp} 100 100 0 0 {16 if safe else 0} -1 nydus" for u, x, y, p, safe, hp in rows]
+        put = lambda rows: [f"unit {x} {y} {stats[u]['id']} {p - 1} {hp} 100 100 {left[0] if left else 0} 0 {16 if safe else 0} -1 nydus"
+                            for u, x, y, p, safe, hp, *left in rows]
         if any(found.values()):
             if draft:
                 cli.set_map_name("쓰면 안 되는 맵 (지형만)", "설계가 거절됐습니다. 지형을 보는 용도입니다")
@@ -432,7 +457,7 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         for force, key in ((1, "people"), (2, "foes")):
             cli.edit("force", "set", tmp, str(force), "--name", text["forces"][key], "--random-allies", "off")
         set_units(cli, design, stats)
-        more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False), 100)
+        more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False), 100, u.get("resource", 0))
                 for u in extra.get("units", [])]
         hall = [int(v * 32 + 16) for v in design["hall"]["at"]]
         begin = [("Start Location", *hall, p, False, 100) for p in [*range(1, n + 1), KEEP, FOE]]

@@ -71,6 +71,14 @@ def charm_words(design: dict) -> dict:
     return {"charm": c["name"], "price": c["price"], "max": c["max"], "shop": design["text"]["places"][c["village"]]["name"]}
 
 
+def shops(design: dict) -> list[tuple[str, int, str]]:
+    """돈을 쓰는 비콘마다 (로케이션, 값, 옆에 놓을 값 표시의 이름)."""
+    base, charm = common(design), design.get("options", {}).get("charm")
+    cost = fill(design["text"]["names"]["cost"], **base)
+    return [(f"promote {order}", design["promote"]["gold"], cost) for order in ("first", "second")] + (
+        [("charm", charm["price"], fill(charm["text"]["cost"], **base, **charm_words(design)))] if charm else [])
+
+
 def group_text(design: dict, group) -> str:
     return ", ".join(f"{D.shown(design, k)} {n}" for k, n in group)
 

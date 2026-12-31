@@ -58,7 +58,7 @@
 
 보스와 싸우다(마지막 싸움도) 영웅이 쓰러지면 그 자리에서 다 나은 몸으로 살아나고 하나 준다. 작은 싸움에서는 닳지 않는다. 원본은 정해진 적을 잡으면 하나 줍는 것이라 고를 것이 없어, 골드로 사게 했다.
 
-`options.charm` 의 칸(모두 적는다): `village`(구하면 가게가 열리는 마을) `at`(비콘 타일. 그 마을 안) `price`(10 이상. 승급 값의 절반쯤) `max`(1~3) `name` `sign`(`Terran Flag Beacon` 이나 `Zerg Flag Beacon`), 글 `text.shop`(임무 목표에 붙는 줄) `bought` `poor` `full` `used`. 쓸 수 있는 값은 `{charm}` `{price}` `{max}` `{shop}`(마을 이름), `bought` 에 `{have}`, `used` 에 `{name}`.
+`options.charm` 의 칸(모두 적는다): `village`(구하면 가게가 열리는 마을) `at`(비콘 타일. 그 마을 안) `price`(10 이상. 승급 값의 절반쯤) `max`(1~3) `name` `sign`(`Terran Flag Beacon` 이나 `Zerg Flag Beacon`), 글 `text.shop`(임무 목표에 붙는 줄) `cost`(값 표시의 이름. `{price}` 를 꼭 넣는다) `bought` `poor` `full` `used`. 쓸 수 있는 값은 `{charm}` `{price}` `{max}` `{shop}`(마을 이름), `bought` 에 `{have}`, `used` 에 `{name}`.
 기준: 부적을 다 사면 마지막 싸움(모자란 레벨로)의 승률이 10%p 넘게 올라야 한다. 안 사고도 깰 수 있는지는 뼈대의 기준이 그대로 잰다. 예: `examples/desert.json`.
 
 `G7chRB22`, `q2x2b8Vf` 도 읽었다. 영웅 하나가 지도에서 바로 싸우는 맵이라 이 뼈대에 맞는 요소가 없었다.
@@ -192,7 +192,7 @@ JSON 하나다. 자리는 모두 **타일** `[x, y]`(왼쪽 위가 0,0), 시간�
 | 칸 | 언제 | 무엇을 |
 |---|---|---|
 | `title` `description` `forces`(`people` `foes`) `briefing`(목록) | 시작 전 | 제목, 세 줄 요약, 상황과 할 일 서너 화면 |
-| `names` | 유닛 이름 | `home` `token` `lab`(강화 건물) `folk`(주민) `pad`(고르는 비콘) `beacon`(쉬는 비콘) `promote` `portal` `gate`, 건물마다 `houses`. 주민 유닛을 바꾸려면 `folk_unit`(빼면 `Terran SCV`) |
+| `names` | 유닛 이름 | `home` `token` `lab`(강화 건물) `folk`(주민) `pad`(고르는 비콘) `beacon`(쉬는 비콘) `promote` `portal` `gate` `cost`(승급 값 표시의 이름. `{need_gold}` `{need_exp}` 를 꼭 넣는다), 건물마다 `houses`. 주민 유닛을 바꾸려면 `folk_unit`(빼면 `Terran SCV`) |
 | `classes.<id>` | 고를 때 | `name` `up`(승급한 이름) `hint`(무엇에 강하고 약한지) |
 | `places.<마을>` | 다가갈 때, 구했을 때 | `name` `boss` `hint`(보스 대처법) `next`(이제 어디로) |
 | `places.<지역>` | 처음 들어갈 때 | `name` `hint`. `{level}` 을 쓸 수 있다 |
@@ -209,6 +209,8 @@ JSON 하나다. 자리는 모두 **타일** `[x, y]`(왼쪽 위가 0,0), 시간�
 `wiped`(보스가 돌아감)와 `lose`(내가 짐)는 이어서 함께 나온다. 같은 말을 되풀이하지 않는다.
 어디서나: `{home}` `{token}` `{lab}` `{portal}` `{villages}` `{boss_level}`(마지막 싸움의 레벨) `{seconds}` `{need_exp}` `{need_gold}` `{town}`(승급하는 마을) `{lose_exp}` `{last}`. 조사는 `{이름|을}` 로 적는다(이 을 은 과 으로). 숫자도 받침이 달라지니 `{level|은}` 으로 적는다. `{level}은` 은 거절된다.
 좋은 예: "멀리서 쏩니다. 빨리 붙으세요." 나쁜 예: "어둠이 마을을 삼켰노라." (할 일이 없다)
+
+**값은 사기 전에 그 자리에서 보인다.** 승급 비콘 둘과 부적 비콘 옆에 미네랄이 저절로 놓인다. 남은 양이 골드 값이고, 누르면 이름에 값(승급은 경험치도)이 나온다. 숫자는 설계의 `promote` 와 `options.charm.price` 에서 오니 글에 따로 적지 않는다. 비콘 둘레 4칸 안에 평평한 2x1칸이 있어야 하고, 저장한 맵에서 값이 안 보이면 거절된다. `--extra-triggers` 로 가게를 더하면 `--extra-objects` 로 비콘 옆에 `{"unit": "Mineral Field (Type 3)", "at": [x, y], "owner": 12, "resource": 값}` 을 놓는다. 강화는 건물 버튼에 값이 나온다. 회복은 공짜다.
 
 ## 사용자가 이렇게 말하면
 

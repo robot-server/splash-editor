@@ -402,7 +402,7 @@ class Rules(unittest.TestCase):
         d = example(self.NAME)
         v = d["villages"][0]
         charm = {"at": [v["at"][0], v["at"][1] - 4], "village": v["id"], "price": 50, "max": 2, "name": "부활 부적", "sign": "Terran Flag Beacon",
-                 "text": {"shop": "{charm}: {price}골드", "bought": "{charm} {have}/{max}", "poor": "부족", "full": "가득", "used": "{name} 부활"}}
+                 "text": {"shop": "{charm}: {price}골드", "cost": "{charm} {price}골드", "bought": "{charm} {have}/{max}", "poor": "부족", "full": "가득", "used": "{name} 부활"}}
         change = lambda d: d.setdefault("options", {}).update(charm=charm)
         t = Table(self.NAME, (1,), change)
         t.g.boxes["charm"] = [charm["at"][0] * 32, charm["at"][1] * 32, charm["at"][0] * 32 + 64, charm["at"][1] * 32 + 64]
@@ -440,6 +440,21 @@ class Maps(unittest.TestCase):
         for name in EXAMPLES:
             _, buttons, *_ = check_buttons.reach(compare_maps.load(made(name)))
             self.assertEqual([k for k in buttons if k[3]], [])
+
+    def test_prices_are_shown(self):
+        """사는 비콘마다 옆 미네랄의 남은 양과 이름이 설계의 값과 같다. 값만 바꾼 설계로 재면 안 보인다고 알린다."""
+        for name in EXAMPLES:
+            d, path = example(name), made(name)
+            sold = rules.shops(d)
+            self.assertEqual(recipe.read_back(path, d, STATS), [])
+            fields = [u for u in scmap.Cli(path).units() if "Mineral" in u["type_name"]]
+            self.assertEqual(sorted(u["resource"] for u in fields), sorted(p for _, p, _ in sold))
+            for key, price, shown in sold:
+                self.assertIn(str(price), shown)
+                info = scmap.Cli(path).run("unitdef", "get", path, str(STATS[recipe.TAGS[key.split()[0]]]["id"]))
+                self.assertIn(shown, info)
+            d["promote"]["gold"] += 5
+            self.assertEqual(sum("안 보입니다" in x for x in recipe.read_back(path, d, STATS)), 2)
 
     def test_texts_come_from_design(self):
         """글마다 표시를 붙이면 표시 없는 한글이 하나도 없어야 한다."""
@@ -555,6 +570,10 @@ class Broken(unittest.TestCase):
         self.refuse(lambda d: d["text"].update(goal_choose=plain(d["text"]["goal_choose"])), "text.goal_choose 에 색이 없습니다")
         self.assertNotRegex(rules.briefing(example(EXAMPLES[0])), r"\\x0[2-7]")
 
+    def test_price_names(self):
+        self.refuse(lambda d: d["text"]["names"].pop("cost"), "text.names.cost")
+        self.refuse(lambda d: d["text"]["names"].update(cost="승급 {need_gold}골드"), "need_exp")
+
     def test_room(self):
         self.refuse(lambda d: d["zones"][0].update(at=list(d["home"]["at"])), "겹칩니다")
         self.refuse(lambda d: d["arena"].update(at=[2, 2]), "맵 밖")
@@ -629,13 +648,15 @@ class Command(unittest.TestCase):
         """추가 트리거와 추가 배치가 붙는다."""
         d = example(EXAMPLES[0])
         x, y = d["home"]["at"]
-        things = {"units": [{"unit": "Khalis Crystal", "at": [x, y + 3], "owner": 12, "invincible": True}],
+        things = {"units": [{"unit": "Khalis Crystal", "at": [x, y + 3], "owner": 12, "invincible": True},
+                            {"unit": "Mineral Field (Type 3)", "at": [x + 3, y + 3], "owner": 12, "resource": 75}],
                   "locations": [{"name": "gift", "box": [x - 1, y + 2, x + 2, y + 5]}]}
         extra = ('Trigger("Player 1"){\nConditions:\n\tBring("Current Player", "Men", "gift", At least, 1);\n\tDeaths("Player 8", "{our phase}", Exactly, 0);\n\n'
                  'Actions:\n\tSet Resources("Current Player", Add, 50, ore);\n\tSet Deaths("Current Player", "{free 1}", Set To, 1);\n}')
         out = os.path.join(FOLDER.name, "extra.scx")
         recipe.build(out, d, STATS, extra, things, measured=True)
         self.assertIn("gift", boxes_of(out))
+        self.assertIn(75, [u["resource"] for u in scmap.Cli(out).units()])
         self.assertIn('"gift"', scmap.Cli(out).trigger_text())
 
 

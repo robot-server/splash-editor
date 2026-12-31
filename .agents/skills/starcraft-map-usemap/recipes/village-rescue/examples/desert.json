@@ -303,6 +303,7 @@
    "sign": "Terran Flag Beacon",
    "text": {
     "shop": "\u0003부적\u0002: {shop}에서 {charm|을} \u0004{price}\u0002골드에 팝니다. 보스와 싸우다 쓰러진 영웅을 그 자리에서 살립니다.",
+    "cost": "{charm} {price}골드",
     "bought": "\u0007{charm|을} 샀습니다. \u0004{have}/{max}개",
     "poor": "\u0002{charm}: 골드 \u0004{price}\u0002. 보스와 싸우다 쓰러진 영웅을 그 자리에서 한 번 살립니다.",
     "full": "\u0002{charm|은} \u0004{max}\u0002개까지만 가질 수 있습니다.",
@@ -325,6 +326,7 @@
    "pad": "동료 찾기",
    "beacon": "쉼터",
    "promote": "승급 도장",
+   "cost": "승급에 골드 {need_gold}, 경험치 {need_exp}",
    "portal": "도적 소굴",
    "gate": "도적 바리케이드",
    "houses": {

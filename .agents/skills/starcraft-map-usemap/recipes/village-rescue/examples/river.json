@@ -379,6 +379,7 @@
    "pad": "영웅 고르기",
    "beacon": "쉬는 곳",
    "promote": "훈련장",
+   "cost": "승급: 골드 {need_gold}, 경험치 {need_exp}",
    "portal": "여왕 굴 입구",
    "gate": "고치 벽",
    "houses": {

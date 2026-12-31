@@ -39,7 +39,7 @@ MAY = {"gate", "escort"}
 TEXT = ("title", "description", "forces", "names", "classes", "places", "foes", "briefing", "board", "goal_choose", "intro", "picked",
         "first", "same", "mixed", "goal", "battle", "win", "lose", "fallen", "heal", "level", "lair", "boss", "rescued", "wiped",
         "promoted", "poor", "open", "gather", "last", "out", "won", "lost")
-NAMES = ("home", "token", "lab", "folk", "pad", "beacon", "promote", "portal", "gate")
+NAMES = ("home", "token", "lab", "folk", "pad", "beacon", "promote", "portal", "gate", "cost")
 
 GUIDE = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
 
@@ -203,6 +203,8 @@ def shape(design: dict) -> list[str]:
             if text.get("goal") and c not in text["goal"]]
     if need:
         bad.append(f"text.goal 에 색이 없습니다: {', '.join(need)}. 그 낱말만 물들이고 \\u0002 로 되돌리세요")
+    if any(f"{{{k}}}" not in text.get("names", {}).get("cost", "{need_gold}{need_exp}") for k in ("need_gold", "need_exp")):
+        bad.append("text.names.cost 는 승급 비콘 옆 값 표시의 이름입니다. {need_gold} 와 {need_exp} 를 모두 넣으세요")
     if text.get("goal_choose") and not set(text["goal_choose"]) & set("\x03\x04\x06\x07"):
         bad.append("text.goal_choose 에 색이 없습니다. 밟을 비콘을 \\u0003 노랑으로 띄우고 \\u0002 로 되돌리세요")
     if len(text.get("foes", {}).get("last", [])) != len(design.get("final", {}).get("bosses", [])):
@@ -391,7 +393,9 @@ def parts(design: dict, stats: dict) -> list[str]:
                 bad.append("options.charm.sign 은 Terran Flag Beacon 이나 Zerg Flag Beacon 입니다. 다른 비콘은 이미 다른 이름으로 씁니다")
             if not 1 <= charm["max"] <= 3 or charm["price"] < 10:
                 bad.append("options.charm: max 는 1~3, price 는 10 이상입니다")
-            bad += [f"options.charm.text.{k} 가 비었습니다" for k in ("shop", "bought", "poor", "full", "used") if not charm["text"].get(k)]
+            bad += [f"options.charm.text.{k} 가 비었습니다" for k in ("shop", "cost", "bought", "poor", "full", "used") if not charm["text"].get(k)]
+            if "{price}" not in charm["text"].get("cost", "{price}"):
+                bad.append("options.charm.text.cost 는 비콘 옆 값 표시의 이름입니다. {price} 를 넣으세요")
     return bad
 
 
