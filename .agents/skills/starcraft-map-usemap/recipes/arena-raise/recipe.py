@@ -26,7 +26,7 @@ import land                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
 import spawn_spots                                          # noqa: E402
-from design import ORE, STEPS, Design, RecipeError, read_json    # noqa: E402
+from design import KNOW, ORE, STEPS, Design, RecipeError, read_json    # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
 SEED = int(os.environ.get("SPLASH_SEED", "7"))
@@ -50,7 +50,7 @@ def unit_table():
 # --- 지형 ---
 
 def layers(d):
-    """설계 폴더의 지형 파일에서 layers(가로, 세로) 를 부른다."""
+    """설계 폴더의 지형 파일에서 layers(가로, 세로) 를 부른다. [(지형 이름, 칸)] 이고, 이름 앞에 = 가 붙은 것은 네모 칸으로 깐다."""
     path = os.path.join(d.folder, d.map["terrain"])
     if not os.path.exists(path):
         raise RecipeError(f"지형 파일이 없습니다: {path}. land.py 의 함수로 layers(w, h) 를 적으세요.")
@@ -65,15 +65,17 @@ def dress(cli, d):
     rng, kinds = random.Random(SEED), scmap.group_terrain_name(d.map["tileset"])
     walk, grid, pool = scmap.doodad_walk_table(d.map["tileset"]), cli.tiles(0, 0, d.width, d.height), {}
     for item in cli.doodad_catalogue():
+        if item["h"] == 1 and item["kind"].endswith("Jungle") or item["kind"].endswith("Compound"):
+            continue                             # 정글 풀밭의 한 줄짜리와 사막 건물터의 장식은 바탕색이 달라 네모로 튄다
         if item["w"] * item["h"] <= 30 and (item["kind"] in ("Water", "Tar", "Ice") or walk.get(item["id"], {}).get("walk")):
             pool.setdefault(item["kind"], []).append(item)
     eyes = d.ids["Map Revealer"]
     used = {(x // 32 + a, y // 32 + b) for u, x, y, *_ in d.units() if u != eyes for a in range(-3, 4) for b in range(-3, 4)}
-    keep = ("yard", "fresh", "pick", "gate", "bossgate", "stand", "up", "fuse", "foe", "boss", "recruit", "heal")
+    keep = ("yard", "fresh", "pick", "gate", "bossgate", "stand", "up", "fuse", "foe", "boss", "recruit", "heal", "hire")
     for name, (x0, y0, x1, y1) in d.locations().items():
         if re.sub(r"\d+$", "", name) in keep:
             used |= {(a, b) for a in range(x0 // 32 - 1, x1 // 32 + 2) for b in range(y0 // 32 - 1, y1 // 32 + 2)}
-    rows, want = [], d.width * d.height // 90
+    rows, want = [], d.width * d.height * d.map.get("doodads", 11) // 1000       # doodads 는 1000칸에 놓을 장식의 수
     for _ in range(want * 40):
         if len(rows) >= want:
             break
@@ -99,14 +101,30 @@ def make_land(d, path):
     """땅을 그리고 걷기 격자를 돌려준다."""
     cli = scmap.new_map(path, d.width, d.height, d.map["tileset"], d.map["base"], melee=False, install=install())
     try:
-        land.paint(cli, layers(d))
+        all_layers = layers(d)
+        land.paint(cli, all_layers)
     except ValueError as e:
         raise RecipeError(str(e)) from None
     # CLI 는 지형 그림을 아무거나 고르고 그림마다 걷는 칸이 조금 다르다. 같은 설계에서 같은 땅이 나오게 0번 그림으로 맞춘 뒤 흩는다
     cli.paste_tiles(0, 0, [[v >> 4 << 4 for v in row] for row in cli.tiles(0, 0, d.width, d.height)])
     scmap.scatter_tile_variants(cli, d.map["tileset"], random.Random(SEED), 1)
+    try:
+        land.lay(cli, d.map["tileset"], all_layers, SEED, d.width, d.height)
+    except ValueError as e:
+        raise RecipeError(str(e)) from None
     dress(cli, d)
     return cli, scmap.walk_grid(cli, d.map["tileset"], 0, 0, d.width, d.height)
+
+
+def path_of(d):
+    """땅을 그려 문에서 병사들이 서는 곳까지 걷는 거리를 잰다. 땅이 아직 없거나 거절되면 None(모의가 어림한다)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            cli, grid = make_land(d, os.path.join(tmp, "path.scx"))
+            bad, path, _notes = quality.look_at_ground(cli, d, grid)
+        except (RecipeError, scmap.CliError):
+            return None
+    return None if bad else path
 
 
 # --- CHK ---
@@ -145,7 +163,7 @@ def fill_tables(sections, d):
     pupx[61 * 24:61 * 26] = bytes(61 * 2)
     pupx[61 * 26:] = b"\1" * (61 * 12)
     ptex = table["PTEx"]
-    ptex[44 * 24:44 * 26] = bytes(44 * 2)
+    ptex[44 * 24:44 * 26] = bytes(n in {KNOW["tech"][t] for t in d.tech} for n in range(44)) * 2        # 설계의 tech 만 처음부터 배운 채로 연다
     ptex[44 * 26:] = b"\1" * (44 * 12)
     plain = {d.ids[n] for n in ("Map Revealer", "Start Location")}
     table["UNIT"][:] = b"".join(
@@ -181,7 +199,7 @@ def read_back(d, path):
         bad.append(f"{shop} 비콘 둘레에 값이 안 보입니다: {', '.join(map(str, prices))}")
     text = cli.trigger_text()
     clocks = {int(n) for n in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)}
-    want = {d.rules["time"], d.rules["boss_time"], d.rules["prep_time"]}
+    want = {d.rules["prep_time"], *(d.clock(n) for n in range(len(d.foes) + bool(d.bosses)))}
     if not want <= clocks:
         bad.append(f"화면 시계가 설계와 다릅니다: 설계 {sorted(want)}, 맵 {sorted(clocks)}")
     if re.search(r"Memory(?: Masked)?\(", text) and not re.search(r"Memory", d.extra_triggers):
@@ -190,16 +208,17 @@ def read_back(d, path):
         raise RecipeError("저장된 맵의 수치가 설계와 다릅니다.\n" + "\n".join("  - " + b for b in bad))
 
 
-def build(d, out, check=True, tell=print, draft=False, land_only=False):
+def build(d, out, check=True, tell=print, draft=False, land_only=False, against=()):
     """맵을 만든다. 품질이 모자라면 RecipeError 를 내고 아무것도 남기지 않는다. draft 면 눈으로 볼 거절본을 남긴다."""
     work = os.path.abspath(out) + ".making.scx"
     chk = work + ".chk"
     try:
         cli, grid = make_land(d, work)
-        bad, path = quality.look_at_ground(cli, d, grid)
+        bad, path, more = quality.look_at_ground(cli, d, grid)
+        d.notes += more
         if check:
             tell(f"문에서 병사들이 서는 곳까지 평균 {path:.0f}타일. 싸움을 모의로 돌려 봅니다.")
-            bad += quality.look_at_games(d, path, tell)
+            bad += quality.look_at_games(d, path, tell) + quality.copied(d, against)
         if bad and not draft and not land_only:
             quality.refuse(bad)
         cli.set_map_name(d.fill(d.texts["title"]), d.fill(d.texts["description"]))
@@ -234,6 +253,8 @@ def build(d, out, check=True, tell=print, draft=False, land_only=False):
             tell(f"눈으로 볼 거절본을 남겼습니다: {out}")
             quality.refuse(bad)
         os.replace(work, out)
+        for note in dict.fromkeys(d.notes):
+            tell("볼 것: " + note)
         tell(f"남은 죽음 수 칸: 사람 {len(t.pools[True])}개, P8 {len(t.pools[False])}개. 스위치는 쓰지 않는다. 로케이션 {len(d.locations())}개, 트리거 {len(t.out) + 3}개.")
     finally:
         for path in (work, chk):
@@ -250,6 +271,7 @@ def main():
     p.add_argument("--unit", action="append", default=[], metavar="지금유닛=새유닛", help="설계의 유닛 하나를 바꾼다(영문 이름이나 한국어 이름)")
     p.add_argument("--extra-triggers", help="맨 뒤에 붙일 트리거 글")
     p.add_argument("--extra-objects", help="더할 로케이션과 유닛 JSON")
+    p.add_argument("--against", action="append", default=[], metavar="설계.json", help="예시 말고 이 설계와도 닮았는지 본다")
     p.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 이름에 거절됨을 적은 맵을 남긴다")
     args = p.parse_args()
     if not args.design:
@@ -266,8 +288,14 @@ def main():
     d = Design(args.design, unit_table(), swaps=dict(r.split("=", 1) for r in args.unit),
                extra=read_json(args.extra_objects) if args.extra_objects else None, extra_triggers=more)
     if args.check:
-        quality.refuse(quality.look_at_games(d))
-        print(f"통과했습니다({time.time() - began:.0f}초). 땅은 맵을 만들 때 봅니다.")
+        path = path_of(d)
+        if path is None:
+            print("땅이 아직 안 되어 걷는 거리를 어림했습니다. --land 로 땅을 먼저 보세요.")
+        bad = quality.look_at_games(d, path) + quality.copied(d, args.against)
+        for note in dict.fromkeys(d.notes):
+            print("볼 것: " + note)
+        quality.refuse(bad)
+        print(f"통과했습니다({time.time() - began:.0f}초). 맵을 만들어도 됩니다.")
         return
     if args.land:
         out = os.path.splitext(args.out)[0] + "-땅만-쓰지마세요.scx"
@@ -277,8 +305,8 @@ def main():
             raise RecipeError("땅을 고쳐야 합니다.\n" + "\n".join(f"  - {b}" for b in bad))
         print("땅은 통과했습니다.")
         return
-    build(d, args.out, draft=args.draft)
-    print(f"상대 {len(d.foes)}종, 갈래 {len(d.classes)}개, 보스 {len(d.bosses)}종 → {args.out} ({time.time() - began:.0f}초)")
+    build(d, args.out, draft=args.draft, against=args.against)
+    print(f"상대 {len(d.foes)}개, 갈래 {len(d.classes)}개, 보스 {len(d.bosses)}종 → {args.out} ({time.time() - began:.0f}초)")
 
 
 if __name__ == "__main__":

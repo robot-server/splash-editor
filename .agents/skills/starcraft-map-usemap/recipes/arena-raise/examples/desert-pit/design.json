@@ -22,30 +22,19 @@
   "repeats": 4,
   "repeat_pay": 100,
   "boss_bonus": 3000,
-  "foe_hp": [
-   100,
-   100,
-   100,
-   100,
-   100,
-   100
+  "party": 4,
+  "difficulty": "보통",
+  "minutes": [
+   15,
+   28
   ],
-  "boss_hp": [
-   23,
-   75,
-   56,
-   94,
-   75,
-   100
-  ],
-  "boss_sets": [
-   1,
-   1,
-   2,
-   2,
-   3,
-   3
-  ]
+  "retries": 0,
+  "chooser": "first",
+  "share": "last_hit",
+  "heal_price": 0,
+  "repeat_each": 1,
+  "boss_order": "together",
+  "needs": 10
  },
  "soldier": {
   "unit": "Terran Marine",
@@ -64,25 +53,25 @@
      "unit": "Protoss Zealot",
      "name": "칼잡이",
      "price": 800,
-     "hp": 2600,
+     "hp": 2283,
      "armor": 8,
-     "damage": 20
+     "damage": 19
     },
     {
      "unit": "Fenix (Zealot)",
      "name": "쌍칼 고수",
      "price": 2200,
-     "hp": 10500,
+     "hp": 9220,
      "armor": 17,
-     "damage": 62
+     "damage": 58
     }
    ],
    "fuse": {
     "unit": "Infested Kerrigan (Infested Terran)",
     "name": "칼날 폭풍",
-    "hp": 21000,
+    "hp": 18441,
     "armor": 26,
-    "damage": 200
+    "damage": 188
    }
   },
   {
@@ -93,25 +82,25 @@
      "unit": "Terran Ghost",
      "name": "저격수",
      "price": 800,
-     "hp": 1200,
+     "hp": 1346,
      "armor": 3,
-     "damage": 64
+     "damage": 68
     },
     {
      "unit": "Samir Duran (Ghost)",
      "name": "명사수",
      "price": 2200,
-     "hp": 3700,
+     "hp": 4149,
      "armor": 6,
-     "damage": 175
+     "damage": 185
     }
    ],
    "fuse": {
     "unit": "Sarah Kerrigan (Ghost)",
     "name": "백발백중",
-    "hp": 14500,
+    "hp": 16260,
     "armor": 20,
-    "damage": 470
+    "damage": 498
    }
   },
   {
@@ -122,25 +111,25 @@
      "unit": "Protoss Dragoon",
      "name": "포병",
      "price": 800,
-     "hp": 1200,
+     "hp": 1166,
      "armor": 3,
-     "damage": 65
+     "damage": 64
     },
     {
      "unit": "Fenix (Dragoon)",
      "name": "중포병",
      "price": 2200,
-     "hp": 4300,
+     "hp": 4178,
      "armor": 8,
-     "damage": 98
+     "damage": 97
     }
    ],
    "fuse": {
     "unit": "Edmund Duke (Tank Mode)",
     "name": "거포",
-    "hp": 11000,
+    "hp": 10687,
     "armor": 18,
-    "damage": 310
+    "damage": 306
    }
   },
   {
@@ -151,25 +140,25 @@
      "unit": "Terran Firebat",
      "name": "불꾼",
      "price": 800,
-     "hp": 1700,
+     "hp": 1906,
      "armor": 4,
-     "damage": 12
+     "damage": 13
     },
     {
      "unit": "Gui Montag (Firebat)",
      "name": "큰불꾼",
      "price": 2200,
-     "hp": 8000,
+     "hp": 8971,
      "armor": 12,
-     "damage": 50
+     "damage": 53
     }
    ],
    "fuse": {
     "unit": "Protoss Archon",
     "name": "불덩이",
-    "hp": 11500,
+    "hp": 12896,
     "armor": 20,
-    "damage": 112
+    "damage": 119
    }
   }
  ],
@@ -178,145 +167,145 @@
    "unit": "Zerg Broodling",
    "name": "모래벌레 떼",
    "tip": "약하지만 쉬지 않고 몰려온다",
-   "count": 3,
+   "count": 8,
    "gap": 2,
    "reward": 8,
    "bonus": 250,
-   "hp": 14,
+   "hp": 36,
    "armor": 0,
-   "damage": 5
+   "damage": 9
   },
   {
    "unit": "Zerg Zergling",
    "name": "들개 떼",
    "tip": "빠르게 달려들어 물어뜯는다",
-   "count": 4,
+   "count": 12,
    "gap": 2,
    "reward": 9,
    "bonus": 300,
-   "hp": 20,
+   "hp": 27,
    "armor": 0,
-   "damage": 5
+   "damage": 6
   },
   {
    "unit": "Terran Vulture",
    "name": "오토바이 도둑",
    "tip": "빠르고 멀리서 쏜다. 작은 병사에게 아프다",
-   "count": 3,
+   "count": 9,
    "gap": 2.5,
    "reward": 17,
    "bonus": 350,
-   "hp": 31,
+   "hp": 51,
    "armor": 1,
-   "damage": 7
+   "damage": 9
   },
   {
    "unit": "Zerg Hydralisk",
    "name": "가시 등뼈",
    "tip": "멀리서 가시를 쏜다. 큰 병사에게 아프다",
-   "count": 4,
+   "count": 12,
    "gap": 2.5,
    "reward": 18,
    "bonus": 400,
-   "hp": 31,
+   "hp": 56,
    "armor": 2,
-   "damage": 6
+   "damage": 9
   },
   {
    "unit": "Devouring One (Zergling)",
    "name": "굶주린 들개",
    "tip": "한꺼번에 많이 온다. 여럿을 치는 병사가 좋다",
-   "count": 7,
+   "count": 20,
    "gap": 2,
    "reward": 12,
    "bonus": 450,
-   "hp": 18,
+   "hp": 30,
    "armor": 3,
-   "damage": 4
+   "damage": 5
   },
   {
    "unit": "Jim Raynor (Marine)",
    "name": "용병 소총수",
    "tip": "작고 단단하다. 멀리서 빠르게 쏜다",
-   "count": 4,
+   "count": 12,
    "gap": 2.5,
    "reward": 30,
    "bonus": 500,
-   "hp": 59,
+   "hp": 138,
    "armor": 5,
-   "damage": 9
+   "damage": 15
   },
   {
    "unit": "Terran Goliath",
    "name": "걷는 기관포",
    "tip": "크고 방어가 높다. 포병이 좋다",
-   "count": 3,
+   "count": 9,
    "gap": 3,
    "reward": 85,
    "bonus": 600,
-   "hp": 180,
+   "hp": 111,
    "armor": 8,
-   "damage": 18
+   "damage": 13
   },
   {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "가시 사냥꾼",
    "tip": "빠르게 쏘고 많이 온다",
-   "count": 6,
+   "count": 16,
    "gap": 2.5,
    "reward": 46,
    "bonus": 700,
-   "hp": 83,
+   "hp": 126,
    "armor": 8,
-   "damage": 14
+   "damage": 18
   },
   {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "전차 부대",
    "tip": "한 방이 크다. 붙어서 부수면 쉽다",
-   "count": 3,
+   "count": 8,
    "gap": 3,
    "reward": 145,
    "bonus": 800,
-   "hp": 352,
+   "hp": 456,
    "armor": 10,
-   "damage": 55
+   "damage": 64
   },
   {
    "unit": "Zerg Ultralisk",
    "name": "코끼리 떼",
    "tip": "아주 크고 오래 버틴다. 포병이 좋다",
-   "count": 2,
+   "count": 6,
    "gap": 3,
    "reward": 270,
    "bonus": 1000,
-   "hp": 1140,
+   "hp": 1445,
    "armor": 14,
-   "damage": 59
+   "damage": 68
   }
  ],
  "bosses": [
   {
    "unit": "Torrasque (Ultralisk)",
    "name": "철갑 거수",
-   "hp": 80000,
-   "armor": 42,
-   "damage": 257
+   "hp": 50300,
+   "armor": 52,
+   "damage": 804
   },
   {
    "unit": "Tassadar/Zeratul (Archon)",
    "name": "번개 덩어리",
-   "shields": 20000,
-   "hp": 58500,
-   "armor": 36,
-   "damage": 198
+   "shields": 12600,
+   "hp": 50300,
+   "armor": 46,
+   "damage": 619
   },
   {
    "unit": "Infested Duran",
    "name": "그림자 총잡이",
-   "hp": 80000,
-   "armor": 38,
-   "damage": 237
+   "hp": 50300,
+   "armor": 48,
+   "damage": 741
   }
  ],
  "picker": {
@@ -491,6 +480,11 @@
     4,
     4
    ]
+  ],
+  "reveal": [
+   "prep",
+   "pickroom",
+   "ring"
   ]
  },
  "texts": {

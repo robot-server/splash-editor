@@ -1,7 +1,7 @@
 """싸움과 한 판을 모의로 돌려 난이도를 잰다. quality.py 가 쓴다.
 
 싸움은 투기장 가운데에 뭉쳐 선 병사들과 문마다 걸어오는 상대다. 무기의 간격과 사거리, 방어를 뺀 뒤 곱하는 일반형·폭발형·진동형과
-크기의 배율, 남는 피해가 버려지는 것, 칼을 든 상대가 한 번에 둘러설 수 있는 수, 다친 병사를 뒤로 빼는 것까지 셈한다. 사람의 치고 빠지기, 길막힘, 유닛끼리의 겹침은
+크기의 배율, 하늘을 때릴 수 있는지, 남는 피해가 버려지는 것, 칼을 든 상대가 한 번에 둘러설 수 있는 수, 다친 병사를 뒤로 빼는 것까지 셈한다. 사람의 치고 빠지기, 길막힘, 유닛끼리의 겹침은
 모른다. 그래서 숫자는 설계끼리, 방식끼리 견주는 데 쓴다.
 
 한 판은 준비실에서 돈을 쓰고 상대를 고르는 일을 되풀이한다. 노는 방식은 네 가지를 섞어 적는다.
@@ -24,25 +24,24 @@ PREP_SECONDS = 35            # 준비실에서 쓰는 시간(가정). 한 판의
 
 class Kind:
     """유닛 한 종류의 싸움 능력치."""
-    __slots__ = ("name", "hp", "shield", "armor", "damage", "hits", "type", "size", "cool", "reach", "speed", "splash", "r", "melee", "worth", "flow", "row")
+    __slots__ = ("name", "hp", "shield", "armor", "damage", "guns", "size", "cool", "reach", "speed", "splash", "r", "melee", "fly", "worth", "row", "gold")
 
     def __init__(self, d, row, worth=0):
         s, g = d.stats[str(d.ids[row["unit"]])], d.gun(row["unit"])
+        air = d.gun(row["unit"], "air")
         self.row, self.name = row, row["name"]
         self.hp, self.shield, self.armor, self.damage = row["hp"], row.get("shields", 0), row["armor"], row["damage"]
-        self.hits, self.type, self.size = max(1, g["ground_hits"]), g["ground_dmg_type"], s["size"]
-        self.cool = (g["ground_cooldown"] + 1) / FPS
-        self.reach = g["ground_range"] / 32
+        self.guns = {False: (max(1, g["ground_hits"]), g["ground_dmg_type"]), True: (max(1, air["air_hits"]), air["air_dmg_type"]) if air else None}     # 땅과 하늘을 때리는 무기
+        self.size, self.cool, self.reach = s["size"], (g["ground_cooldown"] + 1) / FPS, g["ground_range"] / 32
         self.speed = KNOW["speeds"][row["unit"]] * FPS / 32
-        self.splash = KNOW["splash"].get(row["unit"], 0)
-        self.r = max(s["body"]) / 32
-        self.melee = self.reach < 1.5
-        self.worth = worth
-        self.flow = row["count"] / row["gap"] * (self.hp + self.shield) if "count" in row else 0      # 한 사람 몫으로 1초에 들어오는 체력
+        self.splash, self.r = KNOW["splash"].get(row["unit"], 0), max(s["body"]) / 32
+        self.fly, self.melee = s["flyer"], self.reach < 1.5
+        self.worth, self.gold = worth, d.score(row["unit"])
 
     def shot(self, foe):
-        """한 번 휘두를 때 상대의 체력을 얼마나 깎는가(방패는 배율을 안 받지만 어림에서는 같게 본다)."""
-        return max(.5, (self.damage - foe.armor)) * FACTOR.get(self.type, {}).get(foe.size, 1.0) * self.hits
+        """한 번 휘두를 때 상대의 체력을 얼마나 깎는가(방패는 배율을 안 받지만 어림에서는 같게 본다). 못 때리면 0."""
+        gun = self.guns[foe.fly]
+        return max(.5, (self.damage - foe.armor)) * FACTOR.get(gun[1], {}).get(foe.size, 1.0) * gun[0] if gun else 0
 
 
 class Unit:
@@ -59,19 +58,23 @@ class Balance:
         steps = [(abs(g[0] - x), abs(g[1] - y)) for g in d.places["gates"]]
         self.path = round(path or sum(max(s) + .41 * min(s) for s in steps) / len(steps))
         self.base = Kind(d, d.soldier, d.soldier["price"])
-        self.line = []                           # 갈래마다 단계들, 맨 뒤는 합친 병사
+        self.line, self.fused = [], []           # 갈래마다 돈으로 오르는 단계들, 합친 병사(없으면 None)
         for c in d.classes:
             worth, row = d.soldier["price"], []
             for t in c["tiers"]:
                 worth += t["price"]
                 row.append(Kind(d, t, worth))
-            row.append(Kind(d, c["fuse"], worth * 2 + c["fuse"].get("price", 0)))
+            self.fused.append(Kind(d, c["fuse"], worth * 2 + c["fuse"].get("price", 0)) if c.get("fuse") else None)
             self.line.append(row)
-        self.foes = [Kind(d, f) for f in d.foes]
-        self.bosses = [Kind(d, b) for b in d.bosses]
+        kinds = {r["name"]: Kind(d, r) for r in d.theirs()}
+        self.bosses, self.party, self.last = [kinds[b["name"]] for b in d.bosses], d.rules["party"], len(d.foes)
+        # 싸움마다 나오는 것: [(처음 나오는 때, 간격, 횟수, 한 번에 몇, 종류)]
+        self.waves = [[(d.rules["ready"] + w["start"], w["gap"], w["times"], w["count"], kinds[w["row"]["name"]]) for w in d.waves(n)] for n in range(self.last + bool(d.bosses))]
+        self.seconds = [d.clock(n) * scmap.GAME_TIME_UNIT for n in range(len(self.waves))]
+        self.lead = [kinds[d.lead(n)["name"]] for n in range(self.last)]
+        self.gold = [[d.rate(n, t) / d.step(n) for t in range(1, d.tries() + 1)] for n in range(self.last)]      # 킬 점수 1점의 돈
+        self.hired = [(price, next(k for k in [self.base, *(k for row in self.line for k in row), *filter(None, self.fused)] if k.name == row["name"])) for _at, row, price in d.recruits()]
         self.shots = {}
-        self.seconds = d.rules["time"] * scmap.GAME_TIME_UNIT
-        self.boss_seconds = d.rules["boss_time"] * scmap.GAME_TIME_UNIT
 
     def shot(self, a, b):
         key = (a.name, b.name)
@@ -79,40 +82,51 @@ class Balance:
             self.shots[key] = a.shot(b)
         return self.shots[key]
 
+    def team(self, army):
+        """설계한 인원이 모두 같은 병사를 가진 편."""
+        return [army] * self.party
+
     # --- 싸움 ---
 
-    def fight(self, armies, n, seed=0, heads=None):
-        """armies 는 사람마다 병사 종류의 목록, n 은 상대 번호(0부터, len(foes) 면 보스). 결과: 남은 병사, 잡은 수, 걸린 시간."""
-        d, rng, heads = self.d, random.Random(seed), heads or len(armies)
-        boss = n == len(self.foes)
+    def coming(self, n, heads):
+        """그 싸움에 나오는 차례: [(때, 종류, 몇, 체력 비율)]. 보스는 따로 나온다."""
+        size, part = self.d.scaled("count", heads), self.d.scaled("foe_hp", heads) / 100 if n < self.last else 1
+        return sorted(((at + i * gap, kind, count * size, part) for at, gap, times, count, kind in self.waves[n] for i in range(times)), key=lambda e: -e[0])
+
+    def fight(self, armies, n, seed=0):
+        """armies 는 사람마다 병사 종류의 목록, n 은 상대 번호(0부터, len(foes) 면 보스). 결과: 남은 병사, 번 킬 점수, 걸린 시간."""
+        d, rng, heads = self.d, random.Random(seed), len(armies)
+        boss, ready, end = n == self.last, self.d.rules["ready"], self.seconds[n]
         mine = [Unit(k, k.hp + k.shield, 0, rng.uniform(0, k.cool), p) for p, army in enumerate(armies) for k in army]
-        foes, kills, came = [], [0] * len(armies), 0
-        ready, end = d.rules["ready"], self.boss_seconds if boss else self.seconds
-        part = d.hp_part("boss_hp" if boss else "foe_hp", heads) / 100
-        now, wave, most = 0.0, ready, 0
-        if not boss:
-            kind, count, gap = self.foes[n], d.foes[n]["count"] * heads, d.foes[n]["gap"]
+        foes, gold, came, due = [], [0] * len(armies), 0, self.coming(n, heads)
+        part = d.scaled("boss_hp", heads) / 100
+        steps = [] if not boss else [self.bosses] if d.rules["boss_order"] == "together" else [[b] for b in self.bosses]
+        now, most, after, big, whole = 0.0, 0, ready, set(), 0
         while now < end and mine:
             now += DT
-            if boss:
-                if now - DT < ready <= now:
-                    foes = [Unit(k, (k.hp + k.shield) * part, self.path + rng.uniform(-2, 2), 0) for k in self.bosses * d.rules["boss_sets"][heads - 1]]
-                if now >= ready and not foes:
+            if boss and now >= after and not any(f.k in big for f in foes):
+                if not steps:
                     break
-            elif now >= wave:
-                wave += gap
-                foes += [Unit(kind, kind.hp * part + kind.shield, self.path + rng.uniform(-3, 3), 0) for _ in range(count)]
-                most, came = max(most, len(foes)), came + count
+                big = set(steps.pop(0))          # 하나씩 나오면 앞의 보스가 쓰러지고 잠깐 뒤에 나온다
+                new = [Unit(k, (k.hp + k.shield) * part, self.path + rng.uniform(-2, 2), 0) for k in big for _ in range(d.scaled("boss_sets", heads))]
+                foes += new
+                whole += sum(f.hp for f in new)
+            while due and due[-1][0] <= now:
+                _at, kind, count, less = due.pop()
+                foes += [Unit(kind, kind.hp * less + kind.shield, self.path + rng.uniform(-3, 3), 0) for _ in range(count)]
+                most, came = max(most, len(foes)), came + count * kind.gold
             if not foes:
+                if not due and not boss:
+                    break                        # 더 나올 것이 없고 다 잡았다
                 continue
             # 병사들이 뭉친 크기. 칼을 든 상대는 둘레에 설 수 있는 만큼만 붙는다
             size = sum((2 * u.k.r + .15) ** 2 for u in mine)
             around = math.sqrt(size / math.pi)
             slots = 2 * math.pi * around + 2 * math.pi * foes[0].k.r + 2
-            touching, live = 0.0, len(mine)
+            touching = 0.0
             for f in foes:
                 k = f.k
-                if k.melee:
+                if k.melee and not k.fly:
                     room = touching + 2 * k.r + .1 <= slots
                     stop = 0 if room else 1.0 + 2 * k.r
                 else:
@@ -121,7 +135,7 @@ class Balance:
                     f.far = max(stop, f.far - k.speed * DT)
                     if f.far > stop:
                         continue
-                if k.melee:
+                if k.melee and not k.fly:
                     if not room:
                         continue
                     touching += 2 * k.r + .1
@@ -144,9 +158,11 @@ class Balance:
                     other = rng.choice(mine)
                     other.hp -= self.shot(k, other.k) * .5
             # 병사들이 때린다. 가까운 것부터 저마다 고른다
-            near = sorted((f for f in foes if f.far <= 8), key=lambda f: f.far)
+            close = sorted((f for f in foes if f.far <= 8), key=lambda f: f.far)
+            low = [f for f in close if not f.k.fly]
             for u in mine:
                 k = u.k
+                near = close if k.guns[True] else low
                 if now < u.next or not near:
                     continue
                 g, walk = u.goal, 0.0
@@ -171,42 +187,59 @@ class Balance:
                     hurt += [f for f in near[:12] if f is not g and f.hp > 0][:more]
                 for f in hurt:
                     f.hp -= self.shot(k, f.k)
-                    if f.hp <= 0:
-                        kills[u.owner] += 1
+                    if f.hp <= 0 and f.k not in big:
+                        gold[u.owner] += f.k.gold
             if any(f.hp <= 0 for f in foes):
                 foes = [f for f in foes if f.hp > 0]
             if any(u.hp <= 0 for u in mine):
                 mine = [u for u in mine if u.hp > 0]
+            if boss and not steps and not any(f.k in big for f in foes) and now > after:
+                break
+            if boss and steps and big and not any(f.k in big for f in foes):
+                after, big = now + ready, set()
         left = [[u.k for u in mine if u.owner == p] for p in range(len(armies))]
-        return {"left": left, "kills": kills, "time": now, "share": 1.0 if boss else sum(kills) / max(1, came), "won": bool(mine) and not (boss and foes), "most": most,
-                "health": sum(u.hp for u in mine) / max(1, sum(k.hp + k.shield for a in armies for k in a)),
-                "rest": sum(max(0, f.hp) for f in foes) / (part * sum(k.hp + k.shield for k in self.bosses) * d.rules["boss_sets"][heads - 1]) if boss else 0}
+        alive = [f for f in foes if f.k in big]
+        won = bool(mine) and not (boss and (alive or steps) or not boss and self.d.goal(n) == "clear" and (foes or due))
+        total = part * sum(k.hp + k.shield for k in self.bosses) * d.scaled("boss_sets", heads) if boss else 1
+        rest = (sum(max(0, f.hp) for f in alive) + part * d.scaled("boss_sets", heads) * sum(k.hp + k.shield for s in steps for k in s)) / total if boss else 0
+        came -= sum(f.k.gold for f in foes if f.far > 8 and f.k not in big)       # 아직 못 온 것은 놓친 것으로 치지 않는다
+        share = 1.0 if boss else min(1.0, sum(gold) / max(1, came))
+        if d.rules["share"] == "even":
+            gold = [sum(gold)] * len(gold)
+        return {"left": left, "gold": gold, "time": now, "share": share, "won": won, "most": most,
+                "health": sum(u.hp for u in mine) / max(1, sum(k.hp + k.shield for a in armies for k in a)), "rest": rest}
 
     # --- 힘의 어림 ---
 
-    def power(self, army, foe):
-        """그 상대에게 군대가 얼마나 센가: 초마다 깎는 양 × 버티는 양."""
+    def power(self, army, goal):
+        """그 상대에게 군대가 얼마나 센가: 초마다 깎는 양 × 버티는 양. goal 은 (종류, 한 사람 몫으로 1초에 들어오는 체력)."""
+        foe, flow = goal
         hurt = stand = 0.0
         for k in army:
-            s = self.shot(k, foe)
-            whole = foe.hp + foe.shield
-            hurt += min(whole, whole / math.ceil(whole / s)) / k.cool * (1 + k.splash * .8)
+            s, whole = self.shot(k, foe), foe.hp + foe.shield
+            if s:
+                hurt += min(whole, whole / math.ceil(whole / s)) / k.cool * (1 + k.splash * .8)
             stand += (k.hp + k.shield) / self.shot(foe, k)
-        slow = min(1.0, hurt / foe.flow) ** 2 if foe.flow else 1.0      # 들어오는 만큼 못 잡으면 쌓여서 무너진다
-        return hurt * stand * slow
+        return hurt * stand * (min(1.0, hurt / flow) ** 2 if flow else 1.0)      # 들어오는 만큼 못 잡으면 쌓여서 무너진다
+
+    def flow(self, n):
+        """n 번째 상대: [((종류, 1초에 들어오는 체력), 무게)]. 섞여 나오면 들어오는 체력에 따라 무게를 나눈다."""
+        rows = [((k, c * (k.hp + k.shield) / (gap if times > 1 else 10) / self.party), c * times * (k.hp + k.shield)) for _at, gap, times, c, k in self.waves[n]]
+        total = sum(w for _g, w in rows)
+        return [(g, w / total) for g, w in rows]
 
     def goals(self, n, open_=None):
         """돈을 쓸 때 보는 상대와 무게. 가까운 상대 셋을 보고, 뒤로 갈수록 보스를 더 본다. n 은 이긴 상대의 수."""
-        last = len(self.foes)
-        near = self.foes[n:n + 3] if open_ is None else [self.foes[k] for k in open_[:3]]
-        heavy = .15 + 1.2 * (n / last) ** 2 + (2 if n >= last else 0)
-        return [(f, 1.0) for f in near] + [(b, heavy / len(self.bosses)) for b in self.bosses]
+        heavy = .15 + 1.2 * (n / self.last) ** 2 + (2 if n >= self.d.needs() else 0)
+        near = [k for k in (range(n, min(n + 3, self.last)) if open_ is None else open_[:3])]
+        out = [(g, w) for k in near for g, w in self.flow(k)] + [((b, 0), heavy / len(self.bosses)) for b in self.bosses]
+        return out or [(g, w) for g, w in self.flow(self.last - 1)]
 
     def moves(self, army, build, merge):
         """할 수 있는 일: (값, 새 군대, 이름). 돈이 모자란 것도 돌려준다."""
-        d, out, done = self.d, [], set()
-        if len(army) < d.rules["cap"]:
-            out.append((d.soldier["price"], army + [self.base], "병사"))
+        out, done = [], set()
+        if len(army) < self.d.rules["cap"]:
+            out += [(price, army + [k], "병사" if k is self.base else k.name) for price, k in self.hired]
         for k in army:
             if k.name in done:
                 continue
@@ -214,22 +247,22 @@ class Balance:
             rest = list(army)
             rest.remove(k)
             for c in build:
-                line = self.line[c]
-                steps = [self.base, *line[:-1]]
+                line, one = self.line[c], self.fused[c]
+                steps = [self.base, *line]
                 if k in steps[:-1]:
                     new = steps[steps.index(k) + 1]
                     out.append((new.row["price"], rest + [new], new.name))
-                if k is line[-2] and k in rest and merge != "never":
+                if one and k is line[-1] and k in rest and merge != "never":
                     two = list(rest)
                     two.remove(k)
-                    out.append((line[-1].row.get("price", 0), two + [line[-1]], line[-1].name))
+                    out.append((one.row.get("price", 0), two + [one], one.name))
         return out
 
     def spend(self, army, money, goals, build, merge="good", book=None):
         """돈을 쓴다. 힘이 값에 견주어 가장 많이 느는 일을 고른다. 그것이 조금 비싸면 다음 판까지 모은다."""
         total = sum(w for _f, w in goals)
         worth = lambda a: sum(w * math.log(max(1e-9, self.power(a, f))) for f, w in goals) / total
-        fused = {line[-1].name for line in self.line}
+        fused = {k.name for k in self.fused if k}
         while True:
             now, able, wish = worth(army), None, 0.0
             for price, new, name in self.moves(army, build, merge):
@@ -252,63 +285,72 @@ class Balance:
 
     # --- 한 판 ---
 
-    def play(self, heads=1, build=(0,), merge="good", pick="good", seed=0):
-        d, r, rng = self.d, self.d.rules, random.Random(seed * 77 + heads)
+    def play(self, heads=None, build=(0,), merge="good", pick="good", seed=0):
+        d, r, last = self.d, self.d.rules, self.last
+        heads = heads or self.party
+        rng = random.Random(seed * 77 + heads)
         armies, money, lives = [[self.base] * r["start_soldiers"] for _ in range(heads)], [r["start_minerals"]] * heads, [r["revives"]] * heads
-        seen, again, log, book, clock = [0] * len(self.foes), r["repeats"], [], {}, 0.0
+        seen, again, retries, log, book, clock, paid = [0] * last, r["repeats"], r["retries"], [], {}, 0.0, False
+        def out(won, boss=None):
+            return {"won": won, "round": len(log), "cleared": sum(s > 0 for s in seen), "boss": boss, "log": log, "book": book, "minutes": clock / 60, "armies": armies, "money": money,
+                    "boss_time": boss["time"] if boss else 0, "again": again, "retries": r["retries"] - retries}
         while True:
             open_ = [n for n, s in enumerate(seen) if s == 0]
-            repeat = [n for n, s in enumerate(seen) if s == 1] if again else []
+            done = last - len(open_)
+            if done >= d.needs():
+                if not d.bosses:
+                    return out(True)
+                if not paid:
+                    money, paid = [m + r["boss_bonus"] for m in money], True
+            repeat = [n for n, s in enumerate(seen) if 0 < s < d.tries()] if again else []
             for p in range(heads):
-                armies[p], money[p] = self.spend(armies[p], money[p], self.goals(len(self.foes) - len(open_), open_), build, merge, book)
+                armies[p], money[p] = self.spend(armies[p], money[p], self.goals(done, open_), build, merge, book)
             clock += PREP_SECONDS
-            n = self.choose(armies, open_, repeat, pick, rng)
-            if n is None:
-                out = self.fight(armies, len(self.foes), rng.random())
-                clock += out["time"]
-                return {"won": out["won"], "round": len(log) + 1, "cleared": len(self.foes), "boss": out, "log": log, "book": book, "minutes": clock / 60,
-                        "armies": armies, "money": money, "boss_time": out["time"], "again": again}
-            turn = 1 if seen[n] == 0 else 2
-            out = self.fight(armies, n, rng.random())
-            clock += out["time"] + 2
-            log.append((n, turn, out["health"], [len(a) for a in armies], out["most"]))
-            if not out["won"]:
-                return {"won": False, "round": len(log), "cleared": sum(s > 0 for s in seen), "boss": None, "log": log, "book": book,
-                        "minutes": clock / 60, "armies": armies, "money": money, "boss_time": 0, "again": again}
-            seen[n], again = turn, again - (turn == 2)
-            f = d.foes[n]
+            n = self.choose(armies, open_, repeat, pick, rng, done >= d.needs())
+            fight = self.fight(armies, last if n is None else n, rng.random())
+            clock += fight["time"] + 2
+            if n is None and fight["won"]:
+                return out(True, fight)
+            if n is not None:
+                turn = seen[n] + 1
+                log.append((n, turn, fight["health"], [len(a) for a in armies], fight["most"]))
+                again -= turn > 1
+                for p in range(heads):
+                    money[p] += fight["gold"][p] * self.gold[n][turn - 1] + (d.foes[n]["bonus"] if turn == 1 and fight["won"] else 0)
+                    money[p] -= min(money[p], r["heal_price"])
+                if fight["won"]:
+                    seen[n] = turn
+            armies = fight["left"]
+            if not fight["won"]:
+                if not retries:
+                    return out(False, fight if n is None else None)
+                retries -= 1                     # 모두 졌으면 준비실로 돌아가 첫 병사를 다시 받는다
+                armies = [a or [self.base] * r["start_soldiers"] for a in armies]
             for p in range(heads):
-                money[p] += out["kills"][p] * d.pay(f, turn) + (f["bonus"] if turn == 1 else 0)
-                armies[p] = out["left"][p]
                 if not armies[p] and lives[p]:
                     lives[p] -= 1
                     armies[p] = [self.base]
-                if turn == 1 and all(seen):
-                    money[p] += r["boss_bonus"]
 
-    def choose(self, armies, open_, repeat, pick, rng):
-        """다음 상대. None 이면 보스."""
+    def choose(self, armies, open_, repeat, pick, rng, ready):
+        """다음 상대. None 이면 보스. ready 는 보스가 열렸는지."""
         if pick == "low":                       # 쉬운 것부터, 재도전도 가장 쉬운 것에 다 쓴다
-            return repeat[0] if repeat else open_[0] if open_ else None
+            return repeat[0] if repeat else open_[0] if open_ and not (ready and self.bosses) else None if ready and self.bosses else open_[0]
         if pick == "blind":
             some = open_ + (repeat if rng.random() < .3 else [])
-            return rng.choice(some) if some else None
+            return None if ready and self.bosses and (not some or rng.random() < .3) else rng.choice(some)
         some = armies[:2]
         worth = lambda group: sum(k.worth for a in group for k in a)
         before = max(1, worth(some))
 
-        def test(n, turn):
-            """(남는 장사인가, 너끈한가). 앞의 두 사람 군대로 견주어 본다. 사람이 상대의 설명과 앞판의 여유를 보고 하는 어림을 대신한다."""
-            f, runs = self.d.foes[n], [self.fight(some, n, rng.random(), heads=len(some)) for _ in range(2)]
-            lost = sum(before - worth(r["left"]) for r in runs) / 2
-            gain = sum(sum(r["kills"]) for r in runs) / 2 * self.d.pay(f, turn) + (f["bonus"] * len(some) if turn == 1 else 0)
+        def test(n):
+            """(남는 장사인가, 너끈한가). 사람이 상대의 설명과 앞판의 여유를 보고 하는 어림을 대신한다."""
+            f, turn, runs = self.d.foes[n], 1 if n in open_ else 2, [self.fight(armies, n, rng.random()) for _ in range(2)]
+            lost = sum(before - worth(r["left"][:2]) for r in runs) / 2
+            gain = sum(sum(r["gold"][:2]) for r in runs) / 2 * self.gold[n][turn - 1] + (f["bonus"] * len(some) if turn == 1 else 0)
             return gain - lost, all(r["won"] for r in runs) and lost <= .3 * before
-        first = {n: test(n, 1) for n in open_[:3]}
-        safe = [n for n, (_net, ok) in first.items() if ok]
-        if safe:
-            return max(safe, key=lambda n: first[n][0])
-        second = {n: test(n, 2) for n in repeat[-4:]}
-        paid = [n for n, (net, ok) in second.items() if ok and net > 0]
-        if paid:
-            return max(paid, key=lambda n: second[n][0])
-        return open_[0] if open_ else None
+        for group in (open_[:3], repeat[-4:]):
+            seen = {n: test(n) for n in group}
+            safe = [n for n, (net, ok) in seen.items() if ok and (n in open_ or net > 0)]
+            if safe:
+                return max(safe, key=lambda n: seen[n][0])
+        return None if ready and self.bosses else open_[0] if open_ else None

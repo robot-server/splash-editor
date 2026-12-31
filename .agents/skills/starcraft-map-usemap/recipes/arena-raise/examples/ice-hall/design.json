@@ -14,7 +14,7 @@
   "time": 75,
   "ready": 5,
   "prep_time": 180,
-  "boss_time": 300,
+  "boss_time": 420,
   "start_minerals": 1500,
   "start_soldiers": 1,
   "cap": 6,
@@ -22,27 +22,19 @@
   "repeats": 3,
   "repeat_pay": 100,
   "boss_bonus": 3500,
-  "foe_hp": [
-   100,
-   100,
-   100,
-   100,
-   100
+  "party": 3,
+  "difficulty": "보통",
+  "minutes": [
+   12,
+   25
   ],
-  "boss_hp": [
-   37,
-   100,
-   100,
-   86,
-   62
-  ],
-  "boss_sets": [
-   1,
-   1,
-   1,
-   2,
-   3
-  ]
+  "retries": 0,
+  "chooser": "first",
+  "share": "last_hit",
+  "heal_price": 0,
+  "repeat_each": 1,
+  "boss_order": "together",
+  "needs": 8
  },
  "soldier": {
   "unit": "Protoss Zealot",
@@ -135,33 +127,33 @@
      "unit": "Zerg Hydralisk",
      "name": "투창병",
      "price": 600,
-     "hp": 1150,
+     "hp": 1101,
      "armor": 3,
-     "damage": 46
+     "damage": 45
     },
     {
      "unit": "Hunter Killer (Hydralisk)",
      "name": "큰창병",
      "price": 1400,
-     "hp": 2900,
+     "hp": 2777,
      "armor": 7,
-     "damage": 104
+     "damage": 102
     },
     {
      "unit": "Protoss Dragoon",
      "name": "창 던지는 기계",
      "price": 2800,
-     "hp": 6000,
+     "hp": 5746,
      "armor": 11,
-     "damage": 380
+     "damage": 372
     }
    ],
    "fuse": {
     "unit": "Fenix (Dragoon)",
     "name": "거대 투창기",
-    "hp": 16500,
+    "hp": 15800,
     "armor": 22,
-    "damage": 650
+    "damage": 636
    }
   }
  ],
@@ -170,120 +162,120 @@
    "unit": "Zerg Zergling",
    "name": "눈쥐 떼",
    "tip": "작고 빠르다. 처음 싸우기 좋다",
-   "count": 3,
+   "count": 9,
    "gap": 2,
    "reward": 10,
    "bonus": 300,
-   "hp": 15,
+   "hp": 29,
    "armor": 0,
-   "damage": 4
+   "damage": 5
   },
   {
    "unit": "Terran Firebat",
    "name": "불 뿜는 병사",
    "tip": "가까이 붙으면 뜨겁다. 멀리서 쏘면 쉽다",
-   "count": 2,
+   "count": 6,
    "gap": 2.5,
    "reward": 22,
    "bonus": 350,
-   "hp": 66,
+   "hp": 100,
    "armor": 1,
-   "damage": 7
+   "damage": 8
   },
   {
    "unit": "Terran Vulture",
    "name": "썰매 부대",
    "tip": "멀리서 쏘고 빠르다. 작은 병사에게 아프다",
-   "count": 3,
+   "count": 9,
    "gap": 2.5,
    "reward": 24,
    "bonus": 450,
-   "hp": 84,
+   "hp": 75,
    "armor": 2,
-   "damage": 13
+   "damage": 12
   },
   {
    "unit": "Devouring One (Zergling)",
    "name": "이빨 떼",
    "tip": "쉴 틈 없이 몰려든다. 빨리 쏘는 병사가 좋다",
-   "count": 8,
+   "count": 24,
    "gap": 2,
    "reward": 11,
    "bonus": 550,
-   "hp": 22,
+   "hp": 32,
    "armor": 2,
-   "damage": 7
+   "damage": 9
   },
   {
    "unit": "Terran Ghost",
    "name": "숨은 저격수",
    "tip": "아주 멀리서 쏜다. 작은 병사에게 아프다",
-   "count": 4,
+   "count": 12,
    "gap": 2.5,
    "reward": 36,
    "bonus": 700,
-   "hp": 30,
+   "hp": 21,
    "armor": 4,
-   "damage": 11
+   "damage": 8
   },
   {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "얼음 전차",
    "tip": "크고 단단하다. 투창대가 좋다",
-   "count": 3,
+   "count": 9,
    "gap": 3,
    "reward": 88,
    "bonus": 850,
-   "hp": 220,
+   "hp": 184,
    "armor": 10,
-   "damage": 45
+   "damage": 41
   },
   {
    "unit": "Jim Raynor (Vulture)",
    "name": "썰매 대장들",
    "tip": "빠르고 많이 온다. 고루 키운 병사가 좋다",
-   "count": 5,
+   "count": 15,
    "gap": 2.5,
    "reward": 56,
    "bonus": 1000,
-   "hp": 162,
+   "hp": 134,
    "armor": 8,
-   "damage": 30
+   "damage": 26
   },
   {
    "unit": "Protoss Archon",
    "name": "얼음 정령",
    "tip": "아주 크고 여럿을 한꺼번에 때린다. 투창대가 좋다",
-   "count": 2,
+   "count": 6,
    "gap": 3,
    "reward": 230,
    "bonus": 1300,
-   "hp": 1272,
+   "hp": 932,
    "armor": 14,
-   "damage": 79
+   "damage": 65
   }
  ],
  "bosses": [
   {
    "unit": "Edmund Duke (Tank Mode)",
    "name": "포격 대장",
-   "hp": 80000,
-   "armor": 60,
-   "damage": 1206
+   "hp": 62000,
+   "armor": 95,
+   "damage": 4211
   },
   {
    "unit": "Alexei Stukov (Ghost)",
    "name": "저격 대장",
-   "hp": 53333,
-   "armor": 50,
-   "damage": 747
+   "hp": 62000,
+   "armor": 80,
+   "damage": 2609
   },
   {
    "unit": "Sarah Kerrigan (Ghost)",
    "name": "그림자 대장",
-   "hp": 58721,
-   "armor": 55,
-   "damage": 804
+   "hp": 62000,
+   "armor": 85,
+   "damage": 2807
   }
  ],
  "picker": {
@@ -441,6 +433,11 @@
     4,
     5
    ]
+  ],
+  "reveal": [
+   "prep",
+   "pickroom",
+   "ring"
   ]
  },
  "texts": {

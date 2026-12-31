@@ -12,17 +12,18 @@ SETUP, PREP, GO, FIGHT, AFTER = 1, 2, 3, 4, 5       # 판의 단계
 # 사람 칸에는 그 사람이 없으면 안 읽는 값만 둔다.
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 유닛만 고른다. 죽음 수는 플레이어마다 따로라 P8 과 사람이 같은 칸을 나눠 쓴다
 SPARE = [203, 205, 206, 207, 208, 209, 210, 211, 212, 213, 190, 200, 201, 126, 127, 128, 129, 216, 217, 218, 219, 220, 221, 222, 223,
-         224, 225, 226, 227, 189, 150, 148, 147, 175, 202, 105]
+         224, 225, 226, 227, 189, 150, 148, 147, 175, 202, 105, *range(106, 126), *range(130, 145), 146, 151, 152, 154, 155, 156, 158, 159, *range(160, 175)]
 MINE = ("life", "wait", "told", "news", "lead", "back")     # 사람 칸. 나머지는 P8 칸
-NEWS = {"prep": 1, "fight": 2, "clear": 3, "clear_again": 4}
+NEWS = {"prep": 1, "fight": 2, "clear": 3, "clear_again": 4, "retry": 5, "boss_next": 6}
+WON, LOST, LATE, LATE_FOE = 1, 2, 3, 4       # over 의 값: 이김, 모두 쓰러짐, 보스 시간이 끝남, 다 잡기 시간이 끝남
 BATCH = (64, 16, 4, 1)            # 킬 점수를 돈으로 바꿀 때 한꺼번에 세는 마릿수
 
 
 class Triggers:
     def __init__(self, design, cycle=CYCLE):
         self.d, self.cycle, self.slots, self.out = design, cycle, {}, []
-        used = {u[0] for u in design.extra["units"]}
-        pool = [design.stats[str(i)]["name"] for i in SPARE if design.stats[str(i)]["name"] not in used]
+        used = {design.stats[str(u[0])]["name"] for u in design.units()}
+        pool = [name for name in (design.stats[str(i)]["name"] for i in SPARE) if name not in used and name not in design.extra_triggers]
         self.pools = {True: pool, False: list(pool)}
         self.players = [f"Player {p}" for p in design.seats]
         self.humans = ", ".join(f'"{p}"' for p in self.players)
@@ -78,11 +79,13 @@ class Triggers:
         return f'Move Unit("{who}", "{unit}", All, "{start}", "{end}")'
 
     def say(self, key, **extra):
+        if not self.t.get(key, "").strip():
+            return None
         text = self.d.fill(self.t[key], **extra).replace("\n", "\\r\\n")
         return f'Display Text Message(Always Display, "{text}")'
 
     def add(self, owner, when, do, keep=True):
-        rows = list(do) + (["Preserve Trigger()"] if keep else [])
+        rows = [a for a in do if a] + (["Preserve Trigger()"] if keep else [])      # 비워 둔 글은 안 띄운다
         if len(when) > 16 or len(rows) > 64:
             raise RecipeError("트리거 하나에 들어갈 수 있는 줄(조건 16, 액션 64)을 넘었습니다.")
         self.out.append(f'Trigger({owner if owner.startswith(chr(34)) else chr(34) + owner + chr(34)}){{\nConditions:\n'
@@ -115,23 +118,29 @@ class Triggers:
             others = [q for q in self.players if q != me]
             self.add(me, [], [f'Set Alliance Status("{q}", Allied Victory)' for q in others]
                      + [f'Set Alliance Status("{FOE}", Enemy)'] + [f'Run AI Script("+Vi{int(q[-1]) - 1}")' for q in others]
-                     + [self.money(ME, "Set To", self.r["start_minerals"]), self.set_(ME, "life", self.r["revives"] + 1), 'Center View("yard")',
+                     + [self.money(ME, "Set To", self.r["start_minerals"]), self.set_(ME, "life", self.r["revives"]), 'Center View("yard")',
                         f'Set Mission Objectives("{self.d.fill(self.t["objectives"])}")'.replace("\n", "\\r\\n"),
                         f'Leader Board Kills("{self.d.fill(self.t["kills"])}", "Any unit")', "Leaderboard Computer Players(disabled)",
                         self.say("start")], keep=False)
-        self.add(self.humans, [self.eq(FOE, "over", 1)], [self.say("victory"), "Victory()"], keep=False)
-        self.add(self.humans, [self.eq(FOE, "over", 2)], [self.say("defeat"), "Defeat()"], keep=False)
-        self.add(self.humans, [self.eq(FOE, "over", 3)], [self.say("timeout"), "Defeat()"], keep=False)
+        for code, key in ((WON, "victory"), (LOST, "defeat"), (LATE, "timeout"), (LATE_FOE, "late")):
+            if key in ("victory", "defeat") or code == LATE and self.d.bosses or code == LATE_FOE and self.t.get("late"):
+                self.add(self.humans, [self.eq(FOE, "over", code)], [self.say(key), "Victory()" if code == WON else "Defeat()"], keep=False)
         self.add(self.humans, [self.is_(ME, "wait", "At least", 1)], [self.set_(ME, "wait", 1, "Subtract")])
 
     def _pay(self):
-        """잡은 만큼 돈을 준다. 킬 점수를 깎으며 세므로 마지막에 때린 사람이 받는다. 재도전은 값이 다르다."""
-        d = self.d
-        for n, f in enumerate(d.foes, 1):
-            for turn in (1, 2) if self.r["repeats"] else (1,):
+        """잡은 만큼 돈을 준다. 막타(last_hit)면 킬 점수를 깎으며 세어 때린 사람에게, 똑같이(even)면 죽은 상대를 세어 모두에게 준다."""
+        d, even = self.d, self.r["share"] == "even"
+        for n in range(len(d.foes)):
+            for turn in range(1, d.tries() + 1):
+                now = [self.eq(FOE, "opp", n + 1), self.eq(FOE, "turn", turn)]
                 for k in BATCH:
-                    self.add(self.humans, [self.eq(FOE, "opp", n), self.eq(FOE, "turn", turn), f'Score("{ME}", Kills, At least, {d.score(f["unit"]) * k})'],
-                             [f'Set Score("{ME}", Subtract, {d.score(f["unit"]) * k}, Kills)', self.money(ME, "Add", d.pay(f, turn) * k)])
+                    if not even:
+                        self.add(self.humans, now + [f'Score("{ME}", Kills, At least, {d.step(n) * k})'],
+                                 [f'Set Score("{ME}", Subtract, {d.step(n) * k}, Kills)', self.money(ME, "Add", d.rate(n, turn) * k)])
+                        continue
+                    for row in {w["row"]["unit"]: w["row"] for w in d.waves(n)}.values():
+                        self.add(FOE, now + [f'Deaths("{FOE}", "{row["unit"]}", At least, {k})'],
+                                 [f'Set Deaths("{FOE}", "{row["unit"]}", Subtract, {k})'] + [self.money(p, "Add", d.pay(n, turn, row) * k) for p in self.players])
 
     def make(self, unit, count=1):
         """새 병사를 세운다. 자리를 먼저 비우므로 벽만 없으면 반드시 나온다."""
@@ -147,17 +156,21 @@ class Triggers:
                 self.add(self.humans, [self.at(ME, unit, place), self.is_(ME, shop, "At most", k - 1)], [self.set_(ME, shop, k), say])
             self.add(self.humans, [self.is_(ME, shop, "At least", 1), self.at(ME, "Men", place, "At most", 0)], [self.set_(ME, shop, 0)])
 
-        # 새 병사
-        on, price = self.at(ME, "Men", "recruit"), d.soldier["price"]
-        talk("shop_recruit", "recruit_talk", [("Men", self.say("recruit_talk", price=price))])
-        self.add(self.humans, [on, free, self.at(ME, "Men", "prep", "At least", r["cap"])], [self.say("recruit_full"), back("recruit"), pause(1)])
-        self.add(self.humans, [on, free, self.ore("At least", price)],
-                 [back("recruit"), self.money(ME, "Subtract", price), *self.make(d.soldier["unit"]), self.say("recruit_done"), pause(1)])
-        self.add(self.humans, [on, free], [self.say("poor", price=price), back("recruit"), pause(1)])
-        # 회복은 공짜다. 한 명만 밟아도 내 병사가 모두 낫는다
-        self.add(self.humans, [self.at(ME, "Men", "heal"), free],
-                 [f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "prep")', f'Modify Unit Shield points("{ME}", "Men", 100, 0, "prep")',
+        # 병사 사기
+        for place, row, price in d.recruits():
+            on = self.at(ME, "Men", place)
+            talk("shop_" + place, place + "_talk", [("Men", self.say("recruit_talk", soldier=row["name"], price=price))])
+            self.add(self.humans, [on, free, self.at(ME, "Men", "prep", "At least", r["cap"])], [self.say("recruit_full"), back(place), pause(1)])
+            self.add(self.humans, [on, free, self.ore("At least", price)],
+                     [back(place), self.money(ME, "Subtract", price), *self.make(row["unit"]), self.say("recruit_done", soldier=row["name"]), pause(1)])
+            self.add(self.humans, [on, free], [self.say("poor", price=price), back(place), pause(1)])
+        # 회복. 한 명만 밟아도 내 병사가 모두 낫는다
+        on, price = [self.at(ME, "Men", "heal"), free], r["heal_price"]
+        self.add(self.humans, on + ([self.ore("At least", price)] if price else []),
+                 ([self.money(ME, "Subtract", price)] if price else []) + [f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "prep")', f'Modify Unit Shield points("{ME}", "Men", 100, 0, "prep")',
                   back("heal"), self.say("heal"), pause(1)])
+        if price:
+            self.add(self.humans, on, [self.say("poor", price=price), back("heal"), pause(1)])
         # 갈래: 비콘에 한 명만 올리면 다음 단계로 바뀐다
         for i, c in enumerate(d.classes, 1):
             up, near, steps = f"up{i}", f"talk{i}", [d.soldier, *c["tiers"]]
@@ -172,12 +185,15 @@ class Triggers:
                           self.say("class_done", to=b["name"]), pause(1)])
                 self.add(self.humans, mine, [self.say("poor", price=b["price"]), back(up), pause(1)])
             self.add(self.humans, [*alone, self.at(ME, steps[-1]["unit"], up)],
-                     [self.say("class_top", **{"from": steps[-1]["name"], "fused": c["fuse"]["name"]}), back(up), pause(1)])
+                     [self.say("class_top", **{"from": steps[-1]["name"], "fused": c["fuse"]["name"]}) if c.get("fuse") else self.say("class_end", **{"from": steps[-1]["name"]}),
+                      back(up), pause(1)])
             self.add(self.humans, [self.at(ME, "Men", up), free], [self.say("class_other", **{"class": c["name"]}), back(up), pause(1)])
         # 합치기: 두 비콘에 같은 끝 단계 병사를 하나씩
-        pairs = "\n".join(f"{c['tiers'][-1]['name']} 둘 → {c['fuse']['name']}" + (f" ({c['fuse']['price']})" if c["fuse"].get("price") else "") for c in d.classes)
+        if not d.fusing():
+            return
+        pairs = "\n".join(f"{c['tiers'][-1]['name']} 둘 → {c['fuse']['name']}" + (f" ({c['fuse']['price']})" if c["fuse"].get("price") else "") for c in d.fusing())
         talk("shop_fuse", "fuse_talk", [("Men", self.say("fuse_talk", list=pairs))])
-        for c in d.classes:
+        for c in d.fusing():
             top, new = c["tiers"][-1]["unit"], c["fuse"]
             both = [free] + [self.at(ME, u, f"fuse{n}", "Exactly", 1) for n in (1, 2) for u in ("Men", top)]
             price = new.get("price", 0)
@@ -200,22 +216,28 @@ class Triggers:
                 self.add(self.humans, [ready, self.at(ME, self.pick, place), *when, self.is_(ME, "told", how, n)], [self.set_(ME, "told", code), say])
 
         for n, f in enumerate(d.foes, 1):
-            seen, on = f"seen{n}", [ready, self.at(ME, self.pick, f"foe{n}")]
-            shut = self.say("foe_closed", foe=f["name"])
-            look(n, f"look{n}", [self.eq(FOE, seen, 0)], self.say("foe_new", foe=f["name"], tip=f["tip"], reward=f["reward"], bonus=f["bonus"]))
-            for left in range(1, r["repeats"] + 1):
-                look(n, f"look{n}", [self.eq(FOE, seen, 1), self.eq(FOE, "again", left)], self.say("foe_again", foe=f["name"], reward=d.pay(f, 2), left=left))
-            look(n, f"look{n}", [self.eq(FOE, seen, 1), self.eq(FOE, "again", 0)], shut)
-            look(n, f"look{n}", [self.eq(FOE, seen, 2)], shut)
+            seen, on, last = f"seen{n}", [ready, self.at(ME, self.pick, f"foe{n}")], d.tries() - 1
+            shut, clock = self.say("foe_closed", foe=f["name"]), d.clock(n - 1)
+            look(n, f"look{n}", [self.eq(FOE, seen, 0)], self.say("foe_new", foe=f["name"], tip=f["tip"], reward=d.pay(n - 1), bonus=f["bonus"], time=clock))
+            some = [(s, s) for s in range(1, last + 1)] if isinstance(r["repeat_pay"], list) else [(1, last)] if last else []      # 이긴 횟수에 따라 값이 다르면 따로 알린다
+            for low, high in some:
+                now = [self.eq(FOE, seen, low)] if low == high else [self.is_(FOE, seen, "At least", low), self.is_(FOE, seen, "At most", high)]
+                for left in range(1, r["repeats"] + 1):
+                    look(n, f"look{n}", now + [self.eq(FOE, "again", left)], self.say("foe_again", foe=f["name"], reward=d.pay(n - 1, low + 1), left=left, time=clock))
+            if last:
+                look(n, f"look{n}", [self.is_(FOE, seen, "At least", 1), self.eq(FOE, "again", 0)], shut)
+            look(n, f"look{n}", [self.is_(FOE, seen, "At least", last + 1)], shut)
             start = lambda turn: [self.set_(FOE, "opp", n), self.set_(FOE, "turn", turn), self.set_(FOE, "phase", GO)]
-            self.add(self.humans, on + [self.eq(FOE, seen, 1), self.is_(FOE, "again", "At least", 1)], start(2) + [self.set_(FOE, "again", 1, "Subtract")])
+            for won in range(1, last + 1):
+                self.add(self.humans, on + [self.eq(FOE, seen, won), self.is_(FOE, "again", "At least", 1)], start(won + 1) + [self.set_(FOE, "again", 1, "Subtract")])
             self.add(self.humans, on + [self.eq(FOE, seen, 0)], start(1))
             self.add(self.humans, on, [home])
-        look(99, "boss_look", [], self.say("boss_look"))
-        on = [ready, self.at(ME, self.pick, "boss")]
-        self.add(self.humans, on + [self.is_(FOE, "won", "At least", self.last)], [self.set_(FOE, "opp", self.last + 1), self.set_(FOE, "phase", GO)])
-        for won in range(self.last):
-            self.add(self.humans, on + [self.eq(FOE, "won", won)], [self.say("boss_locked", left=self.last - won), home])
+        if d.bosses:
+            look(99, "boss_look", [], self.say("boss_look"))
+            on = [ready, self.at(ME, self.pick, "boss")]
+            self.add(self.humans, on + [self.is_(FOE, "won", "At least", d.needs())], [self.set_(FOE, "opp", self.last + 1), self.set_(FOE, "phase", GO)])
+            for won in range(d.needs()):
+                self.add(self.humans, on + [self.eq(FOE, "won", won)], [self.say("boss_locked", left=d.needs() - won), home])
         self.add(self.humans, [self.is_(ME, "told", "At least", 1), self.at(ME, self.pick, "pick")], [self.set_(ME, "told", 0)])
 
     def _news(self):
@@ -224,12 +246,19 @@ class Triggers:
         self.add(self.humans, [self.eq(ME, "news", NEWS["prep"])], [self.say("prep"), 'Center View("yard")', done])
         self.add(self.humans, [self.eq(ME, "lead", 1)], [self.say("leader"), 'Minimap Ping("pick")', self.set_(ME, "lead", 0)])
         for n, f in enumerate(d.foes, 1):
-            here = self.eq(FOE, "opp", n)
-            self.add(self.humans, [self.eq(ME, "news", NEWS["fight"]), here], [self.say("fight", foe=f["name"]), 'Center View("ring")', done])
+            here, key = self.eq(FOE, "opp", n), "fight" if d.goal(n - 1) == "hold" else "fight_clear"
+            self.add(self.humans, [self.eq(ME, "news", NEWS["fight"]), here], [self.say(key, foe=f["name"], time=d.clock(n - 1)), 'Center View("ring")', done])
             self.add(self.humans, [self.eq(ME, "news", NEWS["clear"]), here], [self.say("clear", foe=f["name"], bonus=f["bonus"]), done])
-            self.add(self.humans, [self.eq(ME, "news", NEWS["clear_again"]), here], [self.say("clear_again", foe=f["name"]), done])
-        self.add(self.humans, [self.eq(ME, "news", NEWS["fight"])], [self.say("boss_fight"), 'Center View("ring")', done])
-        self.add(self.humans, [self.eq(FOE, "won", self.last), self.eq(FOE, "phase", PREP)], [self.say("boss_open")], keep=False)
+            if d.tries() > 1:
+                self.add(self.humans, [self.eq(ME, "news", NEWS["clear_again"]), here], [self.say("clear_again", foe=f["name"]), done])
+        for left in range(self.r["retries"]):
+            self.add(self.humans, [self.eq(ME, "news", NEWS["retry"]), self.eq(FOE, "retry", left)], [self.say("retry", left=left), done])
+        if d.bosses:
+            self.add(self.humans, [self.eq(ME, "news", NEWS["fight"])], [self.say("boss_fight"), 'Center View("ring")', done])
+            self.add(self.humans, [self.is_(FOE, "won", "At least", d.needs()), self.eq(FOE, "phase", PREP)], [self.say("boss_open")], keep=False)
+            if self.r["boss_order"] == "in_turn":
+                for i, b in enumerate(d.bosses[1:], 1):
+                    self.add(self.humans, [self.eq(ME, "news", NEWS["boss_next"]), self.eq(FOE, "bosses", 2 * i + 1)], [self.say("boss_next", boss=b["name"]), done])
 
     # --- 판을 돌리는 P8 ---
 
@@ -237,7 +266,7 @@ class Triggers:
         d, r, foe, everyone, last = self.d, self.r, FOE, self.players, self.last
         phase, begun = lambda n: self.eq(foe, "phase", n), "Elapsed Time(At least, 3)"
         here = lambda p: self.is_(foe, self.seat(p), "At least", 1)
-        self.add(foe, [], [f'Set Alliance Status("{q}", Enemy)' for q in everyone] + [self.set_(foe, "again", r["repeats"])], keep=False)
+        self.add(foe, [], [f'Set Alliance Status("{q}", Enemy)' for q in everyone] + [self.set_(foe, "again", r["repeats"]), self.set_(foe, "retry", r["retries"])], keep=False)
         # 지금 있는 사람을 센다. 나간 사람의 것은 치운다(중립으로 남은 병사도)
         self.add(foe, [self.is_(foe, "gap", "At least", 1)], [self.set_(foe, "gap", 1, "Subtract")])
         self.add(foe, [], [self.set_(foe, "heads", 0)])
@@ -247,92 +276,138 @@ class Triggers:
         self.add(foe, [], [f'Remove Unit At Location("{NEUTRAL}", "Men", All, "{place}")' for place in ("arena", "yard")])
         self.add(foe, [begun, phase(0), self.is_(foe, "heads", "At least", 1)], [self.set_(foe, "phase", SETUP), self.set_(foe, "first", 1)], keep=False)
 
-        # 1 준비실로 돌아온다. 다 잃은 사람은 정해진 횟수만큼 첫 병사를 다시 받는다
+        # 1 준비실로 돌아온다. 다 잃은 사람은 정해진 횟수만큼 첫 병사를 다시 받는다. first 는 처음이나 졌다가 다시 할 때다
         for p in everyone:
-            make = lambda n: [self.shift(q, "Men", "fresh", "yard") for q in everyone] + [f'Create Unit("{p}", "{d.soldier["unit"]}", {n}, "fresh")',
-                                                                                         self.set_(p, "life", 1, "Subtract")]
+            make = lambda n: [self.shift(q, "Men", "fresh", "yard") for q in everyone] + [f'Create Unit("{p}", "{d.soldier["unit"]}", {n}, "fresh")']
             none = [phase(SETUP), here(p), self.has(p, "Men", "At most", 0)]
             self.add(foe, [phase(SETUP), here(p)], [self.shift(p, "Men", "arena", "yard"), self.set_(p, "news", NEWS["prep"]), self.set_(p, "told", 0)])
             self.add(foe, none + [self.eq(foe, "first", 1)], make(r["start_soldiers"]))
-            self.add(foe, none + [self.eq(foe, "first", 0), self.is_(p, "life", "At least", 1), self.has(p, "Men", "At most", 0)],
-                     make(1) + [self.set_(p, "back", 1)])
-        self.add(foe, [phase(SETUP)], [self.set_(foe, "phase", PREP), self.set_(foe, "opp", 0), self.set_(foe, "first", 0),
+            self.add(foe, none + [self.eq(foe, "first", 0), self.is_(p, "life", "At least", 1)], make(1) + [self.set_(p, "life", 1, "Subtract"), self.set_(p, "back", 1)])
+        self.add(foe, [phase(SETUP)], [self.set_(foe, "phase", PREP), self.set_(foe, "opp", 0), self.set_(foe, "first", 0), self.set_(foe, "picked", 0),
                                        f'Set Countdown Timer(Set To, {r["prep_time"]})'])
         for left in range(r["revives"]):
             self.add(self.humans, [self.eq(ME, "back", 1), self.eq(ME, "life", left)], [self.say("revive", left=left), self.set_(ME, "back", 0)])
         self.add(self.humans, [phase(PREP), self.has(ME, "Men", "At most", 0), self.eq(ME, "life", 0)], [self.say("out")], keep=False)
-        self.add(foe, [phase(PREP), self.eq(foe, "won", last)], [self.money(p, "Add", r["boss_bonus"]) for p in everyone], keep=False)
-
+        if d.bosses:
+            self.add(foe, [phase(PREP), self.is_(foe, "won", "At least", d.needs())], [self.money(p, "Add", r["boss_bonus"]) for p in everyone], keep=False)
         for p in everyone:                       # 자리가 없어 못 돌아온 병사가 있으면 마저 데려온다
             self.add(foe, [phase(PREP), self.at(p, "Men", "arena")], [self.shift(p, "Men", "arena", "yard")])
 
-        # 2 가장 앞자리에 있는 사람이 시민을 받는다. 그 사람이 나가면 다음 사람이 받는다
-        for i, p in enumerate(everyone):
-            self.add(foe, [phase(PREP), here(p), self.has(p, self.pick, "At most", 0)] + [self.eq(foe, self.seat(q), 0) for q in everyone[:i]],
-                     [f'Create Unit("{p}", "{self.pick}", 1, "pick")', self.set_(p, "lead", 1)])
-        late = [phase(PREP), "Countdown Timer(At most, 0)"]
-        if r["prep_time"]:                       # 시간이 다 되면 안 깬 상대 가운데 맨 앞의 것과 싸운다
-            for n in range(1, last + 2):
-                self.add(foe, late + [self.is_(foe, f"seen{k}", "At least", 1) for k in range(1, n)] + ([self.eq(foe, f"seen{n}", 0)] if n <= last else []),
+        # 2 고르는 사람이 시민을 받는다. 그 사람이 나가면 다음 사람이 받는다
+        give = lambda p: [f'Create Unit("{p}", "{self.pick}", 1, "pick")', self.set_(p, "lead", 1)]
+        gone = lambda seats: [self.eq(foe, self.seat(q), 0) for q in seats]
+        if r["chooser"] == "first":
+            for i, p in enumerate(everyone):
+                self.add(foe, [phase(PREP), here(p), self.has(p, self.pick, "At most", 0)] + gone(everyone[:i]), give(p))
+        else:                                    # 돌아가며: 지난번에 고른 자리(chose) 다음부터 있는 사람을 찾는다
+            for i, p in enumerate(everyone, 1):
+                self.add(foe, [phase(PREP), self.eq(foe, "chose", i), self.eq(foe, "picked", 1)] + gone([p]), [self.set_(foe, "picked", 0)])
+            for was in range(len(everyone) + 1):
+                for k in range(1, len(everyone) + 1):
+                    i = (was + k - 1) % len(everyone)
+                    between = [everyone[(was + j - 1) % len(everyone)] for j in range(1, k)]
+                    self.add(foe, [phase(PREP), self.eq(foe, "picked", 0), self.eq(foe, "chose", was), here(everyone[i])] + gone(between),
+                             give(everyone[i]) + [self.set_(foe, "picked", 1), self.set_(foe, "chose", i + 1)])
+        if r["prep_time"]:                       # 시간이 다 되면 안 깬 상대 가운데 맨 앞의 것과 싸운다. 다 깼으면 보스다
+            late = [phase(PREP), "Countdown Timer(At most, 0)"]
+            for n in range(1, last + 1 + bool(d.bosses)):
+                self.add(foe, late + ([self.eq(foe, f"seen{n}", 0)] if n <= last else [self.is_(foe, "won", "At least", d.needs())]),
                          [self.set_(foe, "opp", n), self.set_(foe, "turn", 1), self.set_(foe, "phase", GO)] + [self.set_(p, "lead", 2) for p in everyone])
             self.add(self.humans, [self.eq(ME, "lead", 2)], [self.say("auto"), self.set_(ME, "lead", 0)])
 
         # 3 모두 투기장으로 옮긴다
-        boss, plain_foe = self.eq(foe, "opp", last + 1), self.is_(foe, "opp", "At most", last)
+        fights = [(n + 1, d.waves(n)) for n in range(last + bool(d.bosses))]
+        most = max(len(w) for _n, w in fights)
         go = [f'Remove Unit("{p}", "{self.pick}")' for p in everyone] + [f'Set Score("{p}", Set To, 0, Kills)' for p in everyone] \
-            + [self.set_(p, "news", NEWS["fight"]) for p in everyone] + [self.set_(foe, "gap", self.ticks(r["ready"])), self.set_(foe, "nudge", 0)]
-        for n in range(1, last + 1):
-            self.add(foe, [phase(GO), self.eq(foe, "opp", n)], [f'Remove Unit At Location("{NEUTRAL}", "{FLAG}", 1, "look{n}")'])
-        self.add(foe, [phase(GO), plain_foe], go + [f'Set Countdown Timer(Set To, {r["time"]})', self.set_(foe, "phase", FIGHT)])
-        self.add(foe, [phase(GO), boss], go + [f'Set Countdown Timer(Set To, {r["boss_time"]})', self.set_(foe, "bosses", 1), self.set_(foe, "phase", FIGHT)])
+            + [self.set_(p, "news", NEWS["fight"]) for p in everyone] + [self.set_(foe, "gap", self.ticks(r["ready"])), self.set_(foe, "nudge", 0), self.set_(foe, "phase", FIGHT)]
+        for n, waves in fights:
+            clean = {w["row"]["unit"] for w in waves} if r["share"] == "even" else ()
+            each = [self.set_(foe, f"wait{k}", self.ticks(r["ready"] + w["start"])) for k, w in enumerate(waves, 1)] \
+                + [self.set_(foe, f"left{k}", waves[k - 1]["times"] if k <= len(waves) else 0) for k in range(1, most + 1)]
+            self.add(foe, [phase(GO), self.eq(foe, "opp", n)], each + [f'Set Deaths("{foe}", "{u}", Set To, 0)' for u in clean]
+                     + ([self.set_(foe, "bosses", 1)] if n > last else []) + [f"Set Countdown Timer(Set To, {d.clock(n - 1)})"] + go)
         for i, p in enumerate(everyone, 1):      # 한 번에 못 옮긴 병사가 있으면 자리가 날 때마다 마저 옮긴다
             self.add(foe, [phase(FIGHT), self.at(p, "Men", "prep")], [self.shift(p, "Men", "prep", f"stand{i}")])
 
-        # 4 상대가 문마다 나눠 계속 나온다. 사람마다 자기 몫만큼 나온다
-        gates, wave = range(1, len(d.places["gates"]) + 1), [phase(FIGHT), self.eq(foe, "gap", 0)]
-        for n, f in enumerate(d.foes, 1):
-            for p in everyone:
-                self.add(foe, wave + [self.eq(foe, "opp", n), here(p)],
-                         [f'Create Unit("{foe}", "{f["unit"]}", {k}, "gate{g}")' for g, k in zip(gates, self.d.split(f["count"])) if k])
-            for heads in d.seats:
-                if d.hp_part("foe_hp", heads) < 100:
-                    self.add(foe, wave + [self.eq(foe, "opp", n), self.eq(foe, "heads", heads)],
-                             [f'Modify Unit Hit Points("{foe}", "{f["unit"]}", {d.hp_part("foe_hp", heads)}, 0, "gate{g}")' for g in gates])
+        # 4 상대가 나온다. 한 싸움에 네 갈래(waves)까지 따로 시간을 재며 나온다. 어느 문에서 나오는지도 저마다 정한다
+        doors = range(1, len(d.places["gates"]) + 1)
         march = lambda places: [f'Order("{foe}", "Men", "{place}", "ring", attack)' for place in places]
-        self.add(foe, wave + [plain_foe], march(f"gate{g}" for g in gates))
-        for n, f in enumerate(d.foes, 1):
-            self.add(foe, wave + [self.eq(foe, "opp", n)], [self.set_(foe, "gap", self.ticks(f["gap"]))])
-        come = wave + [boss, self.eq(foe, "bosses", 1)]
-        spots = [(b["unit"], f"bossgate{i}") for i, b in enumerate(d.bosses, 1)]
-        for heads in d.seats:
-            self.add(foe, come + [self.eq(foe, "heads", heads)], [f'Create Unit("{foe}", "{unit}", {r["boss_sets"][heads - 1]}, "{place}")' for unit, place in spots])
-        for heads in d.seats:
-            if d.hp_part("boss_hp", heads) < 100:
-                self.add(foe, come + [self.eq(foe, "heads", heads)],
-                         [f'Modify Unit {what}("{foe}", "{unit}", {d.hp_part("boss_hp", heads)}, 0, "{place}")' for unit, place in spots
-                          for what in ("Hit Points", "Shield points")])
-        self.add(foe, come, march(place for _u, place in spots) + [self.set_(foe, "bosses", 2)])
+        for k in range(1, most + 1):
+            self.add(foe, [phase(FIGHT), self.is_(foe, f"wait{k}", "At least", 1)], [self.set_(foe, f"wait{k}", 1, "Subtract")])
+        for n, waves in fights:
+            for k, w in enumerate(waves, 1):
+                come, unit = [phase(FIGHT), self.eq(foe, "opp", n), self.eq(foe, f"wait{k}", 0), self.is_(foe, f"left{k}", "At least", 1)], w["row"]["unit"]
+                turns = w["gates"] == "turns"
+                for g in doors if turns else (0,):
+                    gates = [g] if turns else list(doors) if w["gates"] == "all" else w["gates"]
+                    now = come + ([self.eq(foe, "door", g - 1)] if turns else [])
+                    born = [f'Create Unit("{foe}", "{unit}", {c}, "gate{at}")' for at, c in zip(gates, d.split(w["count"], gates)) if c]
+                    if (r["scale"] or {}).get("count"):
+                        for p in everyone:
+                            self.add(foe, now + [here(p)], born)
+                    else:
+                        self.add(foe, now, born)
+                    for heads in d.seats:
+                        if n <= last and d.scaled("foe_hp", heads) < 100:
+                            self.add(foe, now + [self.eq(foe, "heads", heads)], [f'Modify Unit Hit Points("{foe}", "{unit}", {d.scaled("foe_hp", heads)}, 0, "gate{at}")' for at in gates])
+                    self.add(foe, now, march(f"gate{at}" for at in gates) + [self.set_(foe, f"wait{k}", self.ticks(w["gap"])), self.set_(foe, f"left{k}", 1, "Subtract")]
+                             + ([self.set_(foe, "door", g % len(doors))] if turns else []))
+        if d.bosses:
+            self._bosses(phase, march)
         self.add(foe, [phase(FIGHT)], [self.set_(foe, "nudge", 1, "Add")])       # 멈춰 선 상대가 없게 가끔 모두 다시 보낸다
         self.add(foe, [phase(FIGHT), self.is_(foe, "nudge", "At least", self.ticks(6))], [self.set_(foe, "nudge", 0), *march(["arena"])])
 
-        # 5 다 쓰러지면 지고, 시간까지 버티면 이긴다
-        fighting = [phase(FIGHT), self.eq(foe, "over", 0)]
-        self.add(foe, fighting + [self.is_(foe, "heads", "At least", 1)] + [self.has(p, "Men", "At most", 0) for p in everyone], [self.set_(foe, "over", 2)])
-        fighting = fighting + ["Countdown Timer(At most, 0)"]
-        for n, f in enumerate(d.foes, 1):
-            rest = [self.set_(foe, "phase", AFTER), self.set_(foe, "gap", self.ticks(2))]
-            self.add(foe, fighting + [self.eq(foe, "opp", n), self.eq(foe, "turn", 1)],
-                     rest + [self.set_(foe, f"seen{n}", 1), self.set_(foe, "won", 1, "Add")] + [self.money(p, "Add", f["bonus"]) for p in everyone]
-                     + [self.set_(p, "news", NEWS["clear"]) for p in everyone])
-            self.add(foe, fighting + [self.eq(foe, "opp", n), self.eq(foe, "turn", 2)],
-                     rest + [self.set_(foe, f"seen{n}", 2)] + [self.set_(p, "news", NEWS["clear_again"]) for p in everyone])
-        self.add(foe, [phase(AFTER)], [f'Kill Unit At Location("{foe}", "Any unit", All, "arena")'])
+        # 5 다 쓰러지거나 시간 안에 못 잡으면 진다(retries 가 남았으면 준비실로 돌아간다). 시간까지 버티거나 정한 수를 다 잡으면 이긴다
+        fighting, done = [phase(FIGHT), self.eq(foe, "over", 0)], "Countdown Timer(At most, 0)"
+        after = [self.set_(foe, "phase", AFTER), self.set_(foe, "gap", self.ticks(2))]
+        def lose(when, code):
+            if r["retries"]:
+                self.add(foe, fighting + when + [self.is_(foe, "retry", "At least", 1)],
+                         after + [self.set_(foe, "retry", 1, "Subtract"), self.set_(foe, "first", 1)] + [self.set_(p, "news", NEWS["retry"]) for p in everyone])
+            self.add(foe, fighting + when, [self.set_(foe, "over", code)])
+        lose([self.is_(foe, "heads", "At least", 1)] + [self.has(p, "Men", "At most", 0) for p in everyone], LOST)
+        for n, waves in fights[:last]:
+            f, now = d.foes[n - 1], fighting + [self.eq(foe, "opp", n)]
+            flag = [f'Remove Unit At Location("{NEUTRAL}", "{FLAG}", 1, "look{n}")', self.set_(foe, f"seen{n}", 1, "Add")]
+            empty = [self.eq(foe, f"left{k}", 0) for k in range(1, len(waves) + 1)] + [self.has(foe, "Men", "At most", 0)]
+            for how in ([done], empty) if d.goal(n - 1) == "hold" else (empty,):      # 버티기도 더 나올 것이 없고 다 잡았으면 기다리지 않는다
+                self.add(foe, now + how + [self.eq(foe, "turn", 1)], after + flag + [self.set_(foe, "won", 1, "Add")] + [self.money(p, "Add", f["bonus"]) for p in everyone]
+                         + [self.set_(p, "news", NEWS["clear"]) for p in everyone])
+                if d.tries() > 1:
+                    self.add(foe, now + how, after + flag + [self.set_(p, "news", NEWS["clear_again"]) for p in everyone])
+            if d.goal(n - 1) == "clear":
+                lose([self.eq(foe, "opp", n), done], LATE_FOE)
+        if d.bosses:
+            lose([self.eq(foe, "opp", last + 1), done], LATE)
+        clear = "Remove" if r["share"] == "even" else "Kill"       # 똑같이 나누면 죽은 수로 돈을 주므로 남은 상대는 죽이지 않고 지운다
+        self.add(foe, [phase(AFTER)], [f'{clear} Unit At Location("{foe}", "Any unit", All, "arena")'])
+        if not d.bosses:
+            self.add(foe, [phase(AFTER), self.is_(foe, "won", "At least", d.needs()), self.eq(foe, "over", 0)], [self.set_(foe, "over", WON)])
         self.add(foe, [phase(AFTER), self.eq(foe, "gap", 0)], [self.set_(foe, "phase", SETUP)])
-        self.add(foe, [phase(FIGHT), self.eq(foe, "over", 0), boss, self.eq(foe, "bosses", 2)] + [self.has(foe, b["unit"], "At most", 0) for b in d.bosses],
-                 [self.set_(foe, "over", 1)])
-        self.add(foe, fighting + [boss], [self.set_(foe, "over", 3)])
+
+    def _bosses(self, phase, march):
+        """보스를 낸다. 한꺼번에(together)나 하나씩(in_turn). bosses 가 홀수면 나올 차례, 짝수면 나와서 싸우는 중이다."""
+        d, r, foe = self.d, self.r, FOE
+        spots = [(b["unit"], f"bossgate{i}") for i, b in enumerate(d.bosses, 1)]
+        steps = [spots] if r["boss_order"] == "together" else [[s] for s in spots]
+        fight = [phase(FIGHT), self.eq(foe, "over", 0), self.eq(foe, "opp", self.last + 1), self.eq(foe, "gap", 0)]
+        for i, some in enumerate(steps, 1):
+            come = fight + [self.eq(foe, "bosses", 2 * i - 1)]
+            sets = {d.scaled("boss_sets", h) for h in d.seats}
+            for heads in d.seats if len(sets) > 1 else (0,):
+                self.add(foe, come + ([self.eq(foe, "heads", heads)] if heads else []), [f'Create Unit("{foe}", "{unit}", {d.scaled("boss_sets", heads) if heads else max(sets)}, "{place}")' for unit, place in some])
+            for heads in d.seats:
+                if d.scaled("boss_hp", heads) < 100:
+                    self.add(foe, come + [self.eq(foe, "heads", heads)], [f'Modify Unit {what}("{foe}", "{unit}", {d.scaled("boss_hp", heads)}, 0, "{place}")' for unit, place in some
+                                                                          for what in ("Hit Points", "Shield points")])
+            self.add(foe, come, march(place for _u, place in some) + [self.set_(foe, "bosses", 2 * i)])
+            gone = fight + [self.eq(foe, "bosses", 2 * i)] + [self.has(foe, unit, "At most", 0) for unit, _place in some]
+            if i == len(steps):
+                self.add(foe, gone, [self.set_(foe, "over", WON)])
+            else:
+                self.add(foe, gone, [self.set_(foe, "bosses", 2 * i + 1), self.set_(foe, "gap", self.ticks(r["ready"]))] + [self.set_(p, "news", NEWS["boss_next"]) for p in self.players])
 
     def briefing(self):
         lines = [bare(self.d.fill(x)).replace("\n", "\\r\\n") for x in self.t["briefing"]]
         return scmap.briefing_text(lines, bare(self.d.fill(self.t["objectives"])).replace("\n", "\\r\\n"), 7000,
-                                   [(self.d.soldier["unit"], 0), (self.d.bosses[0]["unit"], 3)])
+                                   [(self.d.soldier["unit"], 0), ((self.d.bosses or [self.d.lead(len(self.d.foes) - 1)])[0]["unit"], 3)])
