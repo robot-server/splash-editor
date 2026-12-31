@@ -10,6 +10,7 @@ import copy
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ import recipe
 import rules
 import simulate
 import tune
-from recipe import scmap
+from recipe import compare_maps, scmap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EX = os.path.join(HERE, "examples")
@@ -61,6 +62,11 @@ def heard(w, who, text):
 
 def run(*args):
     return subprocess.run([sys.executable, os.path.join(HERE, "recipe.py"), *args], capture_output=True, text=True)
+
+
+def short(d, n=3):
+    """앞의 섬 몇 개만 남긴 설계. 흐름을 빨리 돌려 볼 때 쓴다."""
+    return {**d, "missions": d["missions"][:n]}
 
 
 class Form(unittest.TestCase):
@@ -173,6 +179,17 @@ class Form(unittest.TestCase):
         self.assertGreater(len(rows), 60)
         self.assertEqual([r for r in rows if r not in notes], [])
 
+    def test_objectives_need_color(self):
+        """임무 목표에 이기는 색과 지는 색이 없으면 거절한다. 같은 글을 쓰는 대기실에는 색이 안 들어간다."""
+        for d in DESIGNS.values():
+            self.assertEqual([b for b in recipe.shape(d, STATS) if "objectives" in b], [])
+            bad = recipe.shape(changed(d, lambda d: d["text"].update(objectives=re.sub(r"[\x01-\x08]", "", d["text"]["objectives"]))), STATS)
+            self.assertTrue([b for b in bad if b.startswith("text.objectives") and "초록" in b and "빨강" in b], bad)
+            goal = re.search(r"Mission Objectives\((.*)\);", recipe.briefing(d, recipe.Say(d)))[1]
+            self.assertNotRegex(goal, r"\\x0[1-8]")
+            used = {c for t in re.findall(r"(?:Display Text Message|Set Mission Objectives)\((.*)\);", rules.Rules(d, recipe.Say(d)).build()) for c in re.findall(r"\\x(..)", t)}
+            self.assertLessEqual(used, {"02", "03", "04", "06", "07"})
+
     def test_cells_do_not_clash(self):
         used = [*rules.VARS.values(), *rules.SPARE]
         self.assertEqual(len(set(used)), len(used))
@@ -193,6 +210,62 @@ class Flow(unittest.TestCase):
                     fought = collections.Counter(s for _t, s, phase in w.trail if phase == rules.FIGHT)
                     self.assertEqual(fought, {n: 1 for n in range(1, len(d["missions"]) + 1)})
                     self.assertEqual(w.var("party"), size)
+
+    # unseen 의 알은 P12 것이라 체력도 P12 를 가리켜 채운다. 배운 맵도 같다. 이것 말고는 게임이 무시하는 자리를 쓰지 않는다
+    KNOWN = {("Modify Unit Hit Points", "Player 12", m["units"]["dummy"]) for d in DESIGNS.values() for m in d["missions"] if m["kind"] == "unseen"}
+
+    def test_world_ignores_what_the_game_ignores(self):
+        text = "\n".join(rules.trig([rules.SYSTEM], [], [f'Set Deaths("Player {p}", "Terran Barracks", Set To, 5)', f'Create Unit("Player {p}", "Zerg Egg", 1, "a")'])
+                         for p in (1, 2, 3, 8, 9, 12))
+        w = simulate.World(text, {"a": (0, 0, 1, 1)}, [], BUILDINGS, (1, 3))
+        w.leave("Player 3")
+        w.step()
+        self.assertEqual({p for (p, _), n in w.deaths.items() if n}, {"Player 1", "Player 8"})
+        self.assertEqual({u[0] for u in w.units}, {"Player 1", "Player 8"})
+        self.assertEqual({p for _k, p, _u in w.lost}, {f"Player {p}" for p in (2, 3, 9, 12)})
+
+    def test_empty_seats_change_nothing(self):
+        """혼자 어느 자리에 앉아도, 사이가 비어도 끝까지 간다."""
+        for d in DESIGNS.values():
+            n = d["players"]
+            for present in [(p,) for p in range(1, n + 1)] + [(2, n), (1, 3, n)]:
+                w = simulate.play(world(short(d), present), short(d))
+                self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in present})
+                self.assertEqual((w.var("party"), w.lost - self.KNOWN), (len(present), set()))
+        w = simulate.play(world(LAVA, (3,)), LAVA)               # 섬을 모두 지나며 무시되는 줄이 더 없는지
+        self.assertEqual((w.ended, w.lost), ({"Player 3": "Victory"}, {k for k in self.KNOWN if k[2] == pick(LAVA, "embers")["units"]["dummy"]}))
+
+    def test_leaving_in_the_middle(self):
+        """누가 언제 나가도 남은 사람이 이어 가고, 다음 섬부터 사람 수에 맞춘다. 남은 사람이 죽으면 바로 진다."""
+        d = short(LAVA)
+        for who in (1, 2, 5):
+            for phase in (rules.COUNT, rules.SPAWN, rules.HOLD, rules.FIGHT, rules.DEAD):
+                w, party = world(d, (1, 2, 5)), {}
+                while len(w.ended) < len(w.present) and w.t < 20000:
+                    now = w.var("stage"), w.var("phase")
+                    if now == (2, phase) and not w.gone:
+                        w.leave(f"Player {who}")
+                    if now[1] == rules.FIGHT and w.var("beat") > 12:
+                        if phase == rules.DEAD and now[0] == 2:          # 나간 사람 말고 모두 죽는다
+                            for form_ in missions.forms(d["missions"][1]):
+                                w.drop(rules.TEAM, form_)
+                        elif w.t % 6 == 0:
+                            simulate.clear(w, d["missions"][now[0] - 1])
+                    party[now[0]] = w.var("party")
+                    w.step()
+                self.assertEqual(set(w.ended.values()), {"Defeat" if phase == rules.DEAD else "Victory"}, (who, phase))
+                self.assertEqual((len(w.gone), w.lost), (1, set()), (who, phase))
+                if phase != rules.DEAD:
+                    self.assertEqual((party[1], party[3]), (3, 2))
+
+    def test_last_one_alive_leaves(self):
+        """살아 있던 한 사람이 나가면 남은 사람은 시간이 다 되길 기다리지 않고 진다."""
+        def move(w, m):
+            if len(w.present) == 2:
+                w.drop("Player 2", m["units"]["hero"])
+                w.leave("Player 1")
+        w = simulate.play(world(LAVA, (1, 2)), LAVA, move)
+        self.assertEqual((w.ended, w.var("why")), ({"Player 2": "Defeat"}, 1))
 
     def test_every_line_is_shown_once(self):
         d, w = LAVA, simulate.play(world(LAVA, (1, 2)), LAVA)
@@ -278,6 +351,22 @@ class Flow(unittest.TestCase):
         for p in w.present:
             said = [s for _t, q, s in w.said if q == p and s in [rules.esc(d["text"][k]) for k in ("three", "two", "one", "go")]]
             self.assertEqual(said, [rules.esc(d["text"][k]) for k in ("three", "two", "one", "go")])
+
+    def test_signal_goes_to_the_first_seat(self):
+        """신호 유닛은 늘 하나다. 1번 자리가 비면 다음 사람이 받고, 가진 사람이 나가면 남은 사람이 받는다."""
+        d, signal = LAVA, LAVA["room"]["units"]["signal"]
+        w = world(d, (2, 4, 6))
+        for left in ((2, 4, 6), (4, 6), (6,)):
+            for _ in range(20):
+                w.step()
+            self.assertEqual([u[0] for u in w.units if u[1] == signal and u[0] != "Player 12"], [f"Player {left[0]}"])
+            self.assertTrue(all(u[4] for u in w.find(rules.TEAM, signal)))
+            w.said.clear()
+            w.put(w.find(rules.TEAM, signal), "signal")
+            for _ in range(50):
+                w.step()
+            self.assertEqual({p for _t, p, s in w.said if s == rules.esc(d["text"]["go"])}, {f"Player {p}" for p in left})
+            w.leave(f"Player {left[0]}")
 
     def test_extra_triggers_keep_the_flow(self):
         base = simulate.play(world(LAVA), LAVA)
@@ -498,7 +587,7 @@ class Tune(unittest.TestCase):
         self.assertIn("맞쏘지 말고 마인을", text)
         self.assertNotIn(rules.esc(recipe.Say(LAVA)("stage", mission=pick(LAVA, "convoy"), number=7)), text)
         self.assertIn(rules.esc(recipe.Say(LAVA)("stage", mission=LAVA["missions"][0], number=1)), text)
-        self.assertIn("평소보다 멀리 쏘거나", text)
+        self.assertIn(rules.esc(d["options"]["eud_islands"]["objectives"]), text)
         self.assertNotRegex(text, r"\{[a-z_]+(\|[^}]*)?\}")
 
     def test_simulated_fight_uses_the_new_values(self):
@@ -541,6 +630,51 @@ class Maps(unittest.TestCase):
             other = changed(ICE, lambda d: d["stats"].setdefault(hero, {}).update(hp=77))
             bad = recipe.reread(cli, other, STATS, recipe.locations(ICE), recipe.fixed_units(ICE))
             self.assertTrue([b for b in bad if hero in b and "77" in b], bad)
+
+    def test_spikes_come_out_burrowed(self):
+        """가시는 버로우한 채 나와야 쏜다. 저장한 맵의 바이트로 프리셋 자리, 유효 표시, 만드는 주인의 기술을 본다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, d in DESIGNS.items():
+                path, people = os.path.join(tmp, name + ".scx"), range(d["players"])
+                recipe.build(path, d, STATS)
+                chk = compare_maps.load(path)
+                trig, uprp, tech = chk["TRIG"], chk["UPRP"], chk["PTEx"]
+                made = {struct.unpack_from("<IIH", trig, a + 16) for t in range(0, len(trig), 2400)
+                        for a in range(t + 320, t + 2368, 32) if trig[a + 26] == 11}      # (주인, M, 유닛)
+                self.assertEqual({unit for _p, _m, unit in made}, {103})
+                for owner, m, _unit in made:
+                    row = struct.unpack_from("<HHBBBBIHHI", uprp, 20 * (m - 1))           # M 은 1부터, 자리는 0부터
+                    self.assertEqual((row[8] & 2, row[0] & 2), (2, 2), f"{name}: M {m} 의 자리 {m - 1} 에 버로우 값과 유효 표시")
+                    # 사용 가능, 연구됨, 기본값을 쓰는지
+                    self.assertEqual([tech[(k + owner) * 44 + 11] for k in (0, 12, 26)], [1, 0, 0], f"{name}: P{owner + 1} 의 버로우")
+                for p in range(8):       # 사람에게는 유닛이 원래 쓰는 것만. 만드는 주인에게는 버로우만, 연구 없이 열린다
+                    may, done = ({t for t in range(44) if tech[(k + p) * 44 + t]} for k in (0, 12))
+                    want = recipe.techs(d, STATS) if p in people else set()
+                    self.assertEqual((may, done), (want | {11 for owner, _m, _u in made if owner == p}, want), f"{name}: P{p + 1}")
+                self.assertEqual(recipe.armed(path), [])
+            cli = scmap.Cli(path)
+            for may, done, words in (("1", "1", "열려 있지 않습니다"), ("1,8", "1,8", "스스로 땅에 숨을")):
+                cli.edit("tech", "set", path, "11", "--available", may, "--researched", done)
+                self.assertTrue([b for b in recipe.armed(path) if "P8" in b and words in b], recipe.armed(path))
+            cli.edit("preset", "set", path, "0", "--clear")
+            self.assertTrue([b for b in recipe.armed(path) if "UPRP 0번" in b])
+
+    def test_guns_can_be_loaded(self):
+        """리버를 채우는 주인에게 스캐럽이 열려 있어야 트리거가 채운다. 사람의 생산 버튼은 늘지 않는다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.scx")
+            recipe.build(path, LAVA, STATS)
+            chk = compare_maps.load(path)
+            trig, puni = chk["TRIG"], chk["PUNI"]
+            fed = {struct.unpack_from("<I", trig, a + 16)[0] for t in range(0, len(trig), 2400) for a in range(t + 320, t + 2368, 32)
+                   if trig[a + 26] == 53 and trig[a + 24] in (81, 83)}
+            self.assertEqual(fed, {7})
+            can = {STATS[u]["id"] for m in LAVA["missions"] for u in missions.makes(m)}
+            for p in range(8):
+                self.assertEqual({u for u in range(228) if puni[p * 228 + u]}, can if p < LAVA["players"] else {85} if p in fed else set(), p + 1)
+                self.assertFalse(any(puni[(13 + p) * 228:(14 + p) * 228]))
+            scmap.Cli(path).edit("unitdef", "set", path, "85", "--buildable", "none")
+            self.assertTrue([b for b in recipe.armed(path) if "스캐럽" in b and "P8" in b])
 
     def test_eud_islands_map(self):
         """켠 맵에 EUD 가 적기로 한 만큼만 들어가고, 맵 설명에서 알린다. 끈 맵에는 한 줄도 없다."""

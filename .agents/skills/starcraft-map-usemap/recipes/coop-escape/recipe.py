@@ -21,12 +21,14 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
+import compare_maps  # noqa: E402
 import form  # noqa: E402
 import likeness  # noqa: E402
 import missions  # noqa: E402
@@ -52,6 +54,7 @@ TEXTS = {
     "wiped": "섬에서 모두 죽었을 때. {title} {lost}", "timeout": "시간이 다 됐을 때. {title} {lost}", "won": "모든 섬을 빠져나왔을 때",
     "board": "점수판 제목", "forces": "세력 이름 셋(사람, 표시, 적)", "pads": "발판 이름 shield, heal, signal, well",
 }
+BURROW, SCARAB = 11, 85    # 기술 번호, 유닛 번호
 CLOCKS = re.compile(r"\d+ ?(?:초|분)(?!의)")
 MISSION_TEXTS = {"title": "섬 이름", "goal": "할 일 한 줄", "tip": "요령 한 줄", "lost": "졌을 때 왜 졌는지, 다음에 뭘 할지"}
 SOUNDS = {"enter": "섬에 들어갈 때", "token": "기술병을 받을 때", "shield": "무적", "heal": "회복", "warn": "경고", "good": "샘 성공",
@@ -130,6 +133,8 @@ def shape(d: dict, stats: dict) -> list[str]:
     for where, text in [(f"text.{k}", str(v)) for k, v in d["text"].items()] + [(f"missions[{m['id']}].text.{k}", v) for m in d["missions"] for k, v in m["text"].items()]:
         if CLOCKS.search(text):
             bad.append(f"{where}: '{CLOCKS.search(text)[0]}' 라고 적으면 화면 시계와 어긋납니다. 시계는 실제보다 1.5배 빨리 줄어듭니다. 제한 시간은 {{clock}} 으로 적으세요(6:00 처럼 나옵니다)")
+        elif where == "text.objectives" and not {"\x06", "\x07"} <= set(text):
+            bad.append("text.objectives: 이기는 조건에 초록(\\u0007), 지는 조건에 빨강(\\u0006)을 넣으세요. 여러 줄이 기본색뿐이면 무엇을 봐야 할지 안 보입니다")
     bad += [f"text.pads.{k}: 빠졌습니다. {PADS[k]} 에 붙는 이름" for k in PADS if not d["text"]["pads"].get(k)]
     bad += [f"text.pads.{k}: 모르는 칸입니다" for k in d["text"]["pads"] if k not in PADS]
     if len(d["text"]["forces"]) != 3 or len(set(d["text"]["forces"])) != 3:
@@ -354,12 +359,13 @@ class Say:
 
 
 def briefing(d: dict, say: Say) -> str:
+    goal = re.sub(r"[\x01-\x08\x0e-\x1f]", "", say("objectives"))      # 대기실은 색이 달라 빼고 넣는다
     who, body = 'Briefing("All players"){\n', [f'\tShow Portrait("{d["missions"][0]["units"]["hero"]}", 0);\n']
     for i, line in enumerate(d["text"]["briefing"]):
         line = say.fill(line, say.base, f"briefing[{i}]")
         ms = 3000 + 90 * len(line)           # 글자 수만큼 읽을 시간을 준다
         body.append(f'\tText Message("{rules.esc(line)}", {ms});\n\tWait({ms + 500});\n')
-    return rules.SEP.join([f'{who}\tMission Objectives("{rules.esc(say("objectives"))}");\n}}', who + "".join(body) + "}"])
+    return rules.SEP.join([f'{who}\tMission Objectives("{rules.esc(goal)}");\n}}', who + "".join(body) + "}"])
 
 
 # --- 조립 ---
@@ -421,7 +427,6 @@ def fixed_units(d: dict) -> list[tuple[str, float, float, int, bool]]:
         out.append((name, (origin[0] + p[0]) * 32 + w * 16, (origin[1] + p[1]) * 32 + h * 16, owner, safe))
     for key in ("shield", "heal", "signal"):
         put(PADS[key], room["at"], room[key], 7)
-    put(room["units"]["signal"], room["at"], room["caller"], 1)
     halls = missions.halls(d)
     if any(spot is None for *_x, spot in halls):
         raise Refused({"자리": [f"room.build: {len(room.get('build', []))}자리뿐입니다. {', '.join(dict.fromkeys(n for n, *_x in halls))} 을 사람마다 하나씩, 모두 {len(halls)}자리가 필요합니다"]})
@@ -463,15 +468,22 @@ def buttons(cli, d: dict, stats: dict) -> None:
     """모두 닫고, 섬에서 쓰는 기술과 생산만 연다."""
     people = ",".join(str(p) for p in range(1, d["players"] + 1))
     on = techs(d, stats)
+    # 가시는 버로우한 채 나와야 쏜다. 만드는 주인에게 기술이 막혀 있으면 버로우하지 않은 채 나올 수 있다.
+    # 러커는 연구 없이 버로우한다. 연구까지 켜면 그 주인의 히드라와 저글링이 스스로 숨을 수 있어 사용 가능만 연다.
+    digs = [rules.SYSTEM.split()[-1]] if any("spike" in m["units"] for m in d["missions"]) else []
     for t in range(44):
         who = people if t in on else "none"
+        may = ",".join([people] * (t in on) + digs * (t == BURROW)) or "none"
         free = ["--default-costs", "off", "--energy", "0"] if t == 21 and t in on else []     # 리콜은 마력을 안 쓴다
-        cli.edit("tech", "set", cli.path, str(t), *free, "--available", who, "--researched", who, "--uses-default", "none")
+        cli.edit("tech", "set", cli.path, str(t), *free, "--available", may, "--researched", who, "--uses-default", "none")
     for u in range(61):
         cli.edit("upgrade", "set", cli.path, str(u), "--start-level", "0", "--max-level", "0")
     can = {stats[u]["id"] for m in d["missions"] for u in missions.makes(m)}
+    # 스캐럽이 막힌 주인의 리버는 게임에서 트리거로 채워지지 않았다. 리버 자체는 막혀 있어도 된다.
+    feeds = [rules.SYSTEM.split()[-1]] if any(m["kind"] == "barrage" for m in d["missions"]) else []
     for u in range(228):
-        cli.edit("unitdef", "set", cli.path, str(u), "--buildable", people if u in can else "none", "--uses-default", "none")
+        who = ",".join([people] * (u in can) + feeds * (u == SCARAB)) or "none"
+        cli.edit("unitdef", "set", cli.path, str(u), "--buildable", who, "--uses-default", "none")
 
 
 def ground(draft: str, d: dict, where: dict):
@@ -496,6 +508,34 @@ def survey(d: dict) -> list[str]:
         return ground(os.path.join(tmp, "survey.scx"), d, locations(d))[1]
 
 
+def armed(path: str) -> list[str]:
+    """저장한 맵에서 러커를 만드는 트리거와 리버를 채우는 트리거를 찾아, 게임에서 정말 쏠지 바이트로 본다.
+
+    트리거의 프리셋 번호 M 은 1부터라 게임은 UPRP 의 M-1 자리를 읽는다."""
+    chk = compare_maps.load(path)
+    trig, uprp, tech, bad = chk["TRIG"], chk["UPRP"], chk["PTEx"], set()
+    may_make = chk["PUNI"]                                 # 플레이어마다 228칸 x 12, 기본값 228칸, 기본값을 쓰는지 228칸 x 12
+    for a in (t + 320 + 32 * i for t in range(0, len(trig), 2400) for i in range(64)):
+        owner, m, unit, kind = struct.unpack_from("<IIHB", trig, a + 16)
+        if kind == 53 and unit in (81, 83):                # Modify Unit Hanger Count, 리버
+            if owner > 11 or not may_make[(13 + owner) * 228 + SCARAB] and not may_make[owner * 228 + SCARAB]:
+                bad.add(f"리버를 채우는 P{owner + 1} 에게 스캐럽 생산이 막혀 있습니다. 리버가 채워지지 않아 쏘지 못합니다")
+        if (kind, unit) != (11, 103):                      # Create Unit with Properties, 러커
+            continue
+        valid, on = (struct.unpack_from("<H", uprp, 20 * (m - 1) + k)[0] & 2 if 1 <= m <= 64 else 0 for k in (0, 14))
+        if not on:
+            bad.add(f"러커를 만드는 트리거의 프리셋 {m}번(UPRP {m - 1}번 자리)에 버로우가 없습니다")
+        elif not valid:
+            bad.add(f"프리셋 {m}번의 버로우에 유효 표시가 없어 게임이 무시합니다. splash-cli 가 오래됐습니다. 새로 빌드하세요")
+        # PTEx: 플레이어마다 사용 가능 44칸 x 12, 연구됨 44칸 x 12, 기본값 88칸, 기본값을 쓰는지 44칸 x 12
+        may, done, default = (tech[(k + owner) * 44 + BURROW] for k in (0, 12, 26)) if owner < 12 else (0, 0, 0)
+        if not may or default:
+            bad.add(f"러커를 만드는 P{owner + 1} 에게 버로우 기술이 열려 있지 않습니다")
+        elif done:
+            bad.add(f"러커를 만드는 P{owner + 1} 에게 버로우가 연구돼 있습니다. 그 주인의 다른 저그(히드라, 저글링)가 스스로 땅에 숨을 수 있습니다. 사용 가능만 켜세요")
+    return sorted(bad)
+
+
 def reread(cli, d: dict, stats: dict, where: dict, fixed: list, extra: str = "") -> list[str]:
     """저장한 맵을 다시 읽어 설계와 견준다. 모의가 본 수치와 게임이 볼 수치가 같아야 한다."""
     bad, keys = [], {"체력": "hp", "방패": "shields", "방어력": "armor", "생산 시간": "build_time", "미네랄": "minerals", "가스": "gas"}
@@ -515,7 +555,7 @@ def reread(cli, d: dict, stats: dict, where: dict, fixed: list, extra: str = "")
     want, have = [row for rows in tune.memory(d, stats) for row in rows] + tune.read(rules.fill(extra, d)), tune.read(cli.trigger_text())
     if sorted(want) != sorted(have):
         bad.append(f"options: EUD 로 적을 칸은 {len(want)}개인데 맵에는 {len(have)}개이거나 값이 다릅니다")
-    return bad
+    return bad + armed(cli.path)
 
 
 def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_objects: dict | None = None, draft_only: bool = False) -> list[str]:
@@ -559,7 +599,7 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
         for key, pad in PADS.items():
             cli.edit("unitdef", "set", draft, pad, "--name", d["text"]["pads"][key])
         cli.edit("unitdef", "sync-weapons", draft, cli.install)
-        cli.edit("preset", "set", draft, "1", "--burrowed", "on")
+        cli.edit("preset", "set", draft, "0", "--burrowed", "on")     # CLI 는 0부터, 트리거는 1부터 센다. 트리거의 1번이 이 자리다
         buttons(cli, d, stats)
 
         ox, oy = d["room"]["at"]

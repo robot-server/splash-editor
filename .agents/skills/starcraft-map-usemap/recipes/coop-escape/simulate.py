@@ -1,6 +1,7 @@
 """트리거 글을 그대로 읽어 바퀴마다 돌려 본다. 진행, 승패, 점수, 안내가 도배되지 않는지를 본다.
 
-지형과 전투는 없다. 유닛은 자리만 있고, 적을 잡는 일은 play 의 각본이 대신한다. 난이도는 balance.py 가 본다.
+게임이 무시하는 것도 따라 한다: 안 쓰는 자리, 빈 사람 자리, 나갔거나 끝난 사람, P9~P12 를 가리킨 동작은 아무 일도 하지
+않고 읽으면 0 이다. 그런 줄은 lost 에 모은다. 지형과 전투는 없다. 유닛은 자리만 있고, 적을 잡는 일은 play 의 각본이 대신한다. 난이도는 balance.py 가 본다.
 """
 from __future__ import annotations
 
@@ -47,9 +48,28 @@ class World:
         # [주인, 종류, x, y, 무적]
         self.units = [[f"Player {o}", n, x / 32, y / 32, s] for n, x, y, o, s in fixed if o > 6 or o in present]
         self.clock, self.t, self.ended, self.said, self.trail = 0, 0, {}, [], []
+        self.gone, self.lost = [], set()     # 나간 사람, 게임이 무시한 (동작이나 조건, 자리, 유닛)
 
     def var(self, name):
         return self.deaths.get((rules.SYSTEM, rules.VARS[name]), 0)
+
+    def leave(self, who):
+        """도중에 나간다. 유닛은 중립이 되고 그 자리는 더 쓸 수 없다."""
+        self.present.remove(who)
+        self.gone.append(who)
+        for u in self.units:
+            if u[0] == who:
+                u[0] = "Player 12"
+
+    def live(self, who):
+        return who in (rules.PROPS, rules.SYSTEM) or who in self.present and who not in self.ended
+
+    def heeds(self, kind, a, who):
+        """게임이 이 자리를 보는가. 세력은 살아 있는 사람만 센다."""
+        if who == rules.TEAM or self.live(who):
+            return True
+        self.lost.add((kind, who, next((x for x in a[1:] if x[:1].isalpha()), "")))
+        return False
 
     def inside(self, u, where):
         if where == "Anywhere":
@@ -58,7 +78,7 @@ class World:
         return x <= u[2] <= x + a and y <= u[3] <= y + b
 
     def find(self, who, unit, where="Anywhere"):
-        owners = self.present if who == rules.TEAM else [who]
+        owners = [p for p in self.present if p not in self.ended] if who == rules.TEAM else [who]
         return [u for u in self.units if u[0] in owners and (unit in (u[1], "Any unit") or unit == "Men" and u[1] not in self.buildings)
                 and self.inside(u, where)]
 
@@ -79,6 +99,9 @@ class World:
         if kind == "Countdown Timer":
             return COMPARE[a[0]](self.clock, int(a[1]))
         who = me if a[0] == rules.ME else a[0]
+        if not self.heeds(kind, a, who):
+            n = {"Deaths": 2, "Score": 2, "Command": 2, "Bring": 3}[kind]
+            return COMPARE[a[n]](0, int(a[n + 1]))
         if kind == "Deaths":
             return COMPARE[a[2]](self.deaths.get((who, a[1]), 0), int(a[3]))
         if kind == "Score":
@@ -107,6 +130,8 @@ class World:
             self.said.append((self.t, me, a[1]))
         else:
             who = me if a[0] == rules.ME else a[0]
+            if not self.heeds(kind, a, who):
+                return
             if kind == "Set Deaths":
                 self.deaths[who, a[1]] = self.change(self.deaths.get((who, a[1]), 0), a[2], int(a[3]))
             elif kind == "Set Score":
@@ -143,7 +168,7 @@ class World:
         for who, items in self.order.items():
             for item in items:
                 t, live = item
-                if live and who not in self.ended and all(self.test(who, k, a) for k, a in t["if"]):
+                if live and who not in self.gone and who not in self.ended and all(self.test(who, k, a) for k, a in t["if"]):
                     item[1] = t["keep"]
                     for k, a in t["do"]:
                         self.act(who, k, a)

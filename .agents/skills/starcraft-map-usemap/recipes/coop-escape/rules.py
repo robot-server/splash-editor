@@ -24,6 +24,7 @@ VARS = {
     "beat": "Overmind Cocoon", "lock": "Terran Academy", "guard": "Stasis Cell/Prison", "call": "Zerg Overmind",
     "news": "Zerg Defiler Mound", "show": "Zerg Queen's Nest", "why": "Zerg Evolution Chamber", "ai": "Warp Gate",
     "m1": "Protoss Fleet Beacon", "m2": "Protoss Observatory", "m3": "Protoss Arbiter Tribunal",
+    "lead": "Terran Armory",
 }
 SPARE = ("Protoss Forge", "Protoss Stargate", "Protoss Gateway", "Terran Barracks", "Terran Bunker")
 NEWS = {"shield": 1, "heal": 2, "room": 3}
@@ -182,10 +183,14 @@ class Rules:
         self.sys([], [self.set_("show", 0)])
         self.sys([self.is_("guard", 1)], [f'Set Invincibility("{TEAM}", "Men", "Anywhere", disabled)'])
         self.sys([], [self.put("guard", "Subtract", 1), f'Set Invincibility("{TEAM}", "{token}", "room", enabled)'])
-        # 방장이 신호 유닛을 발판에 올리면 모두에게 셋, 둘, 하나를 센다
+        # 맨 앞자리 사람이 신호 유닛을 받아, 발판에 올리면 모두에게 셋, 둘, 하나를 센다. 가진 사람이 나가면
+        # lead 가 0 이 되어 남은 사람 가운데 맨 앞이 새로 받는다. 1번 자리가 비어 있어도 된다.
         lead = u["signal"]
-        self.human.append(trig(["Player 1"], [f'Bring("{ME}", "{lead}", "signal", At least, 1)'],
-                               [f'Move Unit("{ME}", "{lead}", All, "signal", "caller")', self.set_("call", 46)]))
+        self.people_([f'Command("{ME}", "{lead}", At least, 1)'], [self.set_("lead", 12)])
+        self.people_([self.is_("lead", 0)], [self.set_("lead", 12), f'Create Unit("{ME}", "{lead}", 1, "caller")'])
+        self.sys([], [self.put("lead", "Subtract", 1), f'Set Invincibility("{TEAM}", "{lead}", "room", enabled)'])
+        self.people_([f'Bring("{ME}", "{lead}", "signal", At least, 1)'],
+                     [f'Move Unit("{ME}", "{lead}", All, "signal", "caller")', self.set_("call", 46)])
         for at, key in ((46, "three"), (34, "two"), (22, "one"), (10, "go")):
             self.people_([self.is_("call", at)], [self.text(key), self.wav("count")])
         self.sys([], [self.put("call", "Subtract", 1)])
