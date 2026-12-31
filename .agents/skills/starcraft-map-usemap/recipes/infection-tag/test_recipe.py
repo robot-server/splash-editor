@@ -30,10 +30,12 @@ import simulate  # noqa: E402
 
 EX = os.path.join(HERE, "examples")
 EXTRAS = os.path.join(HERE, "extras")
-DESIGNS = [os.path.join(EX, n) for n in sorted(os.listdir(EX)) if n.endswith(".json")]     # options/ 는 설계가 아니라 조각이다
+ALL = [os.path.join(EX, n) for n in sorted(os.listdir(EX)) if n.endswith(".json")]     # options/ 는 설계가 아니라 조각이다
 DECKS = os.path.join(EX, "orbital-decks.json")
+HALLS = os.path.join(EX, "night-hospital.json")            # 걷는 복도, 고치고 나가기
 VACCINE = os.path.join(EX, "options", "vaccine-orbital-decks.json")
 LAB = os.path.join(EX, "underground-lab.json")
+DESIGNS = [DECKS, LAB]                                     # 뼈대만 쓰는 두 예시. 고르는 규칙은 Modes 가 본다
 RUSH = os.path.join(EX, "options", "eud-rush-orbital-decks.json")
 MARK = "@"
 HANGUL = re.compile("[가-힣]")
@@ -43,14 +45,15 @@ READY = all(os.environ.get(k) for k in ("SPLASH_CLI", "SC_INSTALL"))
 
 def marked(data):
     """플레이어가 보는 글 앞에 모두 표시를 붙인다. 설계를 거치지 않은 글이 있으면 표시가 없어 드러난다."""
-    mark = lambda v: {k: mark(x) for k, x in v.items()} if isinstance(v, dict) else [mark(x) for x in v] if isinstance(v, list) else MARK + v
+    mark = lambda v: {k: mark(x) for k, x in v.items()} if isinstance(v, dict) else [mark(x) for x in v] if isinstance(v, list) else None if v is None else MARK + v
     data = copy.deepcopy(data)
     data["text"] = mark(data["text"])
     for v in data.get("options", {}).values():
         v["text"] = mark(v["text"])
         for row in (v, v["exit"]) if "exit" in v else ():
             row["name"] = MARK + row["name"]
-    for row in [data["runner"], *data["forms"], *data["blockers"], *data.get("scenery", []), *(d[e] for d in data["doors"] for e in "ab")]:
+    data["goal"]["text"] = mark(data["goal"].get("text", {}))
+    for row in [data["runner"], *data["events"], *[v for v in data["goal"].values() if isinstance(v, dict)], *data["forms"], *data["blockers"], *data.get("scenery", []), *(d[e] for d in data["doors"] for e in "ab")]:
         for key in ("name", "say"):
             if row.get(key):
                 row[key] = MARK + row[key]
@@ -71,12 +74,17 @@ class World:
     SPEED = {k: v * recipe.FPS / 32 / recipe.CYCLES for k, v in {**{u: r[0] for u, r in recipe.RUNNERS.items()}, **recipe.ZOMBIES}.items()}
 
     def __init__(self, people, design=LAB, seed=1, extras=(), options=None):
-        data = recipe.read(design)
+        data = copy.deepcopy(design) if isinstance(design, dict) else recipe.read(design)
         if options:
             data["options"] = recipe.read(options)["options"]
             for v in data["options"].values():
                 v["text"] = {k: [f"#{k}{i}#" for i in range(len(x))] if isinstance(x, list) else f"#{k}#" + "".join(re.findall(r"\{번호\}", x)) for k, x in v["text"].items()}
-        data["text"]["messages"] = {k: f"#{k}#" + "".join(re.findall(r"\{[^}]*\}", v)) for k, v in data["text"]["messages"].items()}
+        keyed = lambda k, v: None if v is None else f"#{k}#" + "".join(re.findall(r"\{[^}]*\}", v))
+        data["text"]["messages"] = {k: keyed(k, v) for k, v in data["text"]["messages"].items()}
+        data["goal"]["text"] = {k: keyed(f"goal_{k}", v) for k, v in data["goal"].get("text", {}).items()}
+        for n, e in enumerate(data["events"]):
+            if "say" in e:
+                e["say"] = f"#event{n}#"
         self.D = D = recipe.Design(data)
         self.text = recipe.Script(D).build()
         self.forms = [f["unit"] for f in D.forms]
@@ -112,6 +120,7 @@ class World:
                 self.live[who].append(one)
         self.deaths, self.switch, self.money, self.said, self.ended = {}, {}, {}, [], {}
         self.ally, self.centers, self.memory = {}, [], {}
+        self.vision, self.pings = {}, []             # (보는 사람, 누구의 시야) -> 나누는가, 미니맵에 찍힌 것
         self.timer = self.clock = 0.0
 
     @staticmethod
@@ -198,6 +207,12 @@ class World:
                 u.owner = a[1]
         elif name == "Set Alliance Status":
             self.ally[me, a[0]] = a[1]
+        elif name == "Run AI Script":
+            self.vision[me, f"Player {int(a[0][3]) + 1}"] = a[0][0] == "+"
+        elif name == "Minimap Ping":
+            self.pings.append((me, a[0]))
+        elif name == "Remove Unit At Location":
+            self.drop(self.reach(a[0], a[1], a[3]))
         elif name == "Center View":
             self.centers.append((me, a[0]))
         elif name == "Move Unit":
@@ -300,7 +315,7 @@ class Flow(unittest.TestCase):
             self.assertEqual([len(w.find(h, "Any unit")) for h in recipe.HUMANS], [1, 0, 0, 0, 0, 0])
             w.begin()
             self.assertEqual(w.roles(1), ["Player 1"])
-            self.assertEqual([u.kind for u in w.find(P8, "Men")], [w.forms[w.D.d["alone"][0]["form"]]])
+            self.assertEqual([u.kind for u in w.find(P8, "Men")], [w.forms[w.D.computer["waves"][0]["form"]]])
             self.assertEqual(w.heard("Player 1", "go"), 1)
 
     def test_computer_never_stands_still(self):
@@ -352,7 +367,7 @@ class Flow(unittest.TestCase):
         w.drop(w.find(P8, "Men"))
         w.run(1)
         self.assertFalse(w.ended)
-        self.assertEqual([u.kind for u in w.find(P8, "Men")], [w.forms[w.D.d["alone"][1]["form"]]])
+        self.assertEqual([u.kind for u in w.find(P8, "Men")], [w.forms[w.D.computer["waves"][1]["form"]]])
         self.assertEqual(w.heard("Player 1", "more"), 1)
         w.drop(w.find(P8, "Men"))
         w.run(1)
@@ -499,14 +514,17 @@ class Flow(unittest.TestCase):
                 self.assertEqual(seen, set(w.people))                  # 한 명도 빠짐없이 감염자로 나왔다
 
     def test_computer_zombie_is_on_the_infected_side(self):
-        """둘이 할 때 나중에 나오는 컴퓨터 술래는 감염된 사람과 동맹이고 남은 대원과는 적이다."""
+        """여럿일 때 컴퓨터 술래는 설계가 바랄 때만 나온다. 나오면 감염된 사람과 동맹이고 남은 대원과는 적이다."""
+        waves = [{"at": 0, "form": 0}, {"at": 60, "form": 1}]
         for path in DESIGNS:
-            w = World(2, path, seed=1).begin()
-            host, p = w.roles(2)[0], w.roles(1)[0]
-            w.go((-9, -9), host)
-            w.go((-20, -9), p)
-            self.assertTrue(w.run(400, lambda: w.find(P8, "Men")))
-            self.assertEqual([w.ally[pair] for pair in ((P8, host), (host, P8), (P8, p), (p, P8))], ["Ally", "Ally", "Enemy", "Enemy"])
+            for computer, come in (({"when": "alone"}, False), ({"when": "alone", "upto": 2}, True), ({"when": "always"}, True)):
+                w = World(2, remade(path=path, computer={**computer, "waves": waves}), seed=1).begin()
+                host, p = w.roles(2)[0], w.roles(1)[0]
+                w.go((-9, -9), host)
+                w.go((-20, -9), p)
+                self.assertEqual(w.run(90, lambda: w.find(P8, "Men")), come, computer)
+                if come:
+                    self.assertEqual([w.ally[pair] for pair in ((P8, host), (host, P8), (P8, p), (p, P8))], ["Ally", "Ally", "Enemy", "Enemy"])
 
     def test_clock_matches_text(self):
         """글이 나온 순간의 화면 시계가 글에 적힌 시간이다."""
@@ -874,7 +892,7 @@ class Vaccine(unittest.TestCase):
         self.assertEqual(told(), [])
         for key, v in with_vaccine()["options"]["vaccine"]["text"].items():
             if key not in ("objectives", "briefing"):
-                self.assertLessEqual(len(recipe.plain(v)), 50, key)
+                self.assertLessEqual(len(recipe.plain(v or "")), 50, key)
         for where, change in {
                 "unit": lambda v: v.update(unit="Terran Civilian"), "exit.unit": lambda v: v["exit"].update(unit="Terran Barracks"),
                 "spots": lambda v: v.update(spots=v["spots"][:3]), "exit.at": lambda v: v["exit"].update(at=v["exit"]["at"][:1]),
@@ -906,20 +924,345 @@ class Vaccine(unittest.TestCase):
         data["starts"] = data["starts"][:people]
         D = recipe.Design(data)
         W = simulate.World(D, Refuse.grid(self, D))
-        alone = {how: simulate.rate(simulate.measure(W, [how], 1, games)) for how in simulate.BAND}
-        return simulate.judge_vaccine(D, W, games, alone)
+        data["players"] = min(data["players"], people)
+        return simulate.judge_vaccine(D, W, games, simulate.rate(simulate.measure(W, ["보통", "잘함", "서투름"], data["players"], games)))
 
     def test_judge(self):
-        """예시는 기준을 넘고, 너무 이른 것과 너무 늦어 쓸모없는 것은 거절한다."""
+        """예시는 정한 난이도 안이고, 너무 이른 것은 알려 준다."""
         lines, bad = self.judged()
-        self.assertEqual(bad, [], "\n".join(lines))
+        self.assertEqual([x for x in bad if x[0] != "알림"], [], "\n".join(lines))
         self.assertIn("만에 끝납니다", recipe.grouped(self.judged(lambda v: v.update(appear="7:30"), 10, 2)[1]))
-        self.assertIn("써도 나아지지 않습니다", recipe.grouped(self.judged(lambda v: v.update(appear="1:10"), simulate.GAMES, 2)[1]))
+
+
+def remade(change=None, path=LAB, **parts):
+    """첫 예시의 방과 문에 다른 규칙을 얹은 설계. 칸은 통째로 바꾸고, change 로 더 고친다."""
+    data = recipe.read(path)
+    data.update(copy.deepcopy(parts))
+    if change:
+        change(data)
+    return data
+
+
+SITES = {"unit": "Terran Beacon", "name": "꺼진 발전기", "at": [[31, 9], [50, 28], [33, 50], [10, 41]]}
+GATES = {"unit": "Protoss Beacon", "name": "승강기", "at": [[53, 50], [12, 56]]}
+WORDS = {"fixing": "여기 서 있으면 고쳐집니다.", "fixed": "{초록}하나 고쳤습니다. {기본}{수}곳 남았습니다.", "open": "{초록}승강기가 열렸습니다! {기본}{탈출시간} 안에 타세요.",
+         "hunt": "{빨강}승강기를 막으세요!", "out": "{초록}빠져나왔습니다!", "win": "{초록}연구소에서 나왔습니다!", "late": "{빨강}못 빠져나왔습니다.", "lose": "{빨강}대원이 빠져나갔습니다."}
+said = lambda *keys: {k: WORDS[k] for k in keys}
+FIX = {"kind": "fix", "sites": SITES, "need": 3, "hold": 5, "exits": GATES, "last": "1:00", "enough": 1, "text": WORDS}
+ESCAPE = {"kind": "escape", "exits": GATES, "last": "1:00", "enough": 1, "text": said("open", "hunt", "out", "win", "late", "lose")}
+REPAIR = {"kind": "fix", "sites": SITES, "need": 2, "hold": 5, "text": said("fixing", "fixed", "win", "late", "lose")}
+rules = lambda **k: {"first": 1, "caught": "infected", "respawn": 0, "vision": "none", "board": "crew", **k}
+COOP = {"rules": rules(first=0, caught="out"), "computer": {"when": "always", "waves": [{"at": 0, "form": 0}, {"at": 120, "form": 1}]}}
+
+
+class Modes(unittest.TestCase):
+    """설계가 고르는 목표, 규칙, 사건, 길."""
+
+    def far(self, w):
+        """감염자를 맵 밖으로 치우고, 닿아도 안 잡히게 해 한 가지만 본다."""
+        for k, p in enumerate(w.people):
+            w.deaths[p, recipe.VAR["safe"]] = 10 ** 6
+            if w.var(p, "role") == 2:
+                w.go((-9 - 5 * k, -9), p)
+        return w
+
+    def test_fix_then_leave(self):
+        """세 곳을 고치면 나가는 곳이 열린다. 나간 사람은 이기고 못 나간 사람과 감염자는 진다. 고치다 떠나도 고친 만큼은 남는다."""
+        for late in (False, True):
+            w = self.far(World(4, remade(goal=FIX), seed=1).begin())
+            (p, q, r), host = w.roles(1), w.roles(2)[0]
+            w.go(w.mid(GATES["at"][0]), r)                             # 열리기 전에는 닿아도 못 나간다
+            w.go(w.mid(SITES["at"][0]), p)
+            w.run(3)
+            self.assertEqual((w.var(P8, "fixed"), w.var(r, "role"), w.heard(p, "goal_fixing")), (0, 1, 1))
+            w.go(w.empty(0), p)
+            w.run(1)
+            w.go(w.mid(SITES["at"][0]), p)
+            w.run(2.5)
+            self.assertEqual((w.var(P8, "fixed"), [w.heard(x, "goal_fixed") for x in w.people]), (1, [1] * 4))
+            self.assertEqual(len(w.find(P7, SITES["unit"])), 0)        # 비콘은 맵이 놓는다. 해석기에는 없으니 지우라는 말만 있었는지 아래에서 본다
+            for k in (1, 2):
+                w.go(w.mid(SITES["at"][k]), q)
+                w.run(6)
+            self.assertEqual((w.var(P8, "gate"), w.var(r, "role"), w.heard(host, "goal_hunt"), w.heard(p, "goal_open")), (1, 4, 1, 1))
+            self.assertAlmostEqual(w.timer, 60 - 0.5 / recipe.TIMER_UNIT, delta=9)
+            self.assertFalse(w.body(r))
+            self.assertIn((p, "gate 1"), w.pings)
+            w.go(w.mid(GATES["at"][1]), p)
+            if late:
+                w.go(w.empty(0), q)
+                w.run(45)
+            else:
+                w.go(w.mid(GATES["at"][1]), q)
+                w.run(1)
+            self.assertEqual(w.ended, {p: "Victory", r: "Victory", q: "Defeat" if late else "Victory", host: "Defeat"})
+            self.assertEqual(w.heard(q, "goal_late"), int(late))
+
+    def test_fix_in_time_or_lose(self):
+        w = self.far(World(3, remade(goal=REPAIR), seed=1).begin())    # 나가는 곳이 없으면 다 고치는 순간 이긴다
+        p = w.roles(1)[0]
+        for k in (0, 1):
+            w.go(w.mid(SITES["at"][k]), p)
+            w.run(6)
+        self.assertEqual(w.ended, {x: "Victory" if w.var(x, "role") == 1 else "Defeat" for x in w.people})
+        for goal in (REPAIR, FIX):                                     # 시간이 다 되면 감염자가 이긴다
+            w = self.far(World(3, remade(goal=goal), seed=1).begin())
+            w.run(5)
+            w.timer = 1
+            w.run(2)
+            self.assertEqual(w.ended, {x: "Defeat" if w.var(x, "role") == 1 else "Victory" for x in w.people})
+
+    def test_escape_opens_when_the_clock_ends(self):
+        for enough in (1, 2):
+            w = self.far(World(4, remade(goal={**ESCAPE, "enough": enough}), seed=1).begin())
+            w.run(5)
+            self.assertEqual(w.var(P8, "gate"), 0)
+            w.timer = 1
+            w.run(1.5)
+            self.assertEqual((w.var(P8, "gate"), w.ended), (1, {}))
+            p, *rest = w.roles(1)
+            w.go(w.mid(GATES["at"][0]), p)
+            w.run(1)
+            self.assertFalse(w.ended)                                  # 남은 사람이 있으니 아직 안 끝난다
+            for x in rest:                                             # 나머지는 모두 잡힌다
+                w.deaths[x, recipe.VAR["safe"]] = 0
+                w.go((w.me(w.roles(2)[0]).x, -9), x)
+                w.run(2)
+            w.run(2)
+            self.assertEqual(w.ended[p], "Victory")                    # 나간 사람은 어떻게 끝나든 이긴다
+            self.assertEqual({w.ended[x] for x in w.people if x != p}, {"Defeat"} if enough == 1 else {"Victory"})
+
+    def test_first_infected_count(self):
+        for people, first, want in ((6, 2, 2), (6, 3, 3), (3, 3, 2), (2, 2, 1)):
+            for seed in range(3):
+                w = World(people, remade(rules=rules(first=first)), seed).begin()
+                w.run(0.5)
+                self.assertEqual(len(w.roles(2)), want, (people, first, seed))
+                self.assertEqual([w.heard(p, "picked") for p in w.roles(2)], [1] * want)
+
+    def test_together_against_the_computer(self):
+        """아무도 안 뽑히고 컴퓨터만 쫓는다. 잡히면 빠지지만, 남은 사람이 버티면 함께 이긴다."""
+        for people in (1, 4, (2, 5)):
+            w = World(people, remade(**COOP)).begin()
+            self.assertEqual((w.roles(2), len(w.find(P8, "Men"))), ([], 1))
+            foe, n = w.find(P8, "Men")[0], len(w.people)
+            if n > 1:
+                p, *rest = w.people
+                w.go((foe.x, foe.y), p)
+                w.run(0.3)
+                self.assertEqual((w.var(p, "role"), w.body(p), w.heard(p, "caught")), (3, [], 1))
+                for x in rest:
+                    w.deaths[x, recipe.VAR["safe"]] = 10 ** 6
+                w.run(4)
+                w.timer = 1
+                w.run(2)
+                self.assertEqual(w.ended, {x: "Victory" for x in w.people})
+            w = World(people, remade(**COOP)).begin()                  # 모두 잡히면 모두 진다
+            foe = w.find(P8, "Men")[0]
+            for p in w.people:
+                w.go((foe.x, foe.y), p)
+                w.run(0.3)
+            w.run(4)
+            self.assertEqual(w.ended, {p: "Defeat" for p in w.people})
+
+    def test_computer_chases_the_one_it_sees(self):
+        """대원이 여럿이면 저마다 제 방에 있는 대원을 쫓는다."""
+        w = World(4, remade(**COOP), seed=2).begin()
+        foe = w.find(P8, "Men")[0]
+        for p in w.people:
+            w.deaths[p, recipe.VAR["safe"]] = 10 ** 6
+            w.go(w.empty(0), p)
+        room = w.D.room_of[w.D.cell_at((int(foe.x), int(foe.y)))]
+        w.go(w.empty(room), "Player 3")
+        w.run(4)
+        self.assertLess(math.dist((foe.x, foe.y), (w.me("Player 3").x, w.me("Player 3").y)), 1.5)
+
+    def test_respawn(self):
+        for gone in (False, True):
+            w = self.far(World(3, remade(rules=rules(respawn=10)), seed=1).begin())
+            host = w.roles(2)[0]
+            w.money[host, "gas"] = w.D.forms[1]["catches"]
+            w.run(4)
+            self.assertEqual(w.me(host).kind, w.forms[1])
+            w.drop(w.body(host))
+            w.run(5)
+            self.assertEqual((w.var(host, "role"), w.ended, w.heard(host, "zombie_dead")), (3, {}, 1))      # 다 죽었다고 끝나지 않는다
+            if gone:                                                   # 기다리다 나가면 돌아올 감염자가 없으니 끝난다
+                w.leave(host)
+                w.run(2)
+                self.assertEqual(w.ended, {p: "Victory" for p in w.people})
+                continue
+            w.run(5.7)
+            self.assertEqual([u.kind for u in w.body(host)], [w.forms[1]])                                  # 진화한 단계 그대로 둥지에서
+            self.assertLess(math.dist((w.me(host).x, w.me(host).y), w.box["nest"][:2]), 2)
+            self.assertEqual((w.var(host, "role"), w.ended), (2, {}))
+
+    def test_shared_sight(self):
+        w = World(4, remade(rules=rules(vision="both"), events=[{"at": "5:00", "do": "vision", "vision": "infected", "say": "불이 꺼졌습니다."}]), seed=1).begin()
+        self.far(w)
+        w.run(1)
+        sees = lambda a, b: w.vision.get((a, b), False)
+        host, crew = w.roles(2)[0], w.roles(1)
+        self.assertTrue(all(sees(a, b) for a in crew for b in crew if a != b))
+        self.assertFalse(any(sees(host, b) for b in crew))
+        p = crew[0]
+        w.deaths[p, recipe.VAR["safe"]] = 0
+        w.go((w.me(host).x, w.me(host).y), p)
+        w.run(1)
+        self.assertEqual((sees(p, host), sees(host, p), [sees(p, x) for x in crew[1:]]), (True, True, [False] * 2))
+        w.timer = 300
+        w.run(1)
+        self.assertFalse(sees(crew[1], crew[2]) or sees(crew[2], crew[1]))      # 정전 뒤에는 대원끼리 못 본다
+        self.assertTrue(sees(p, host))
+        self.assertNotIn('"-Vi', World(2).text)                        # 안 쓰면 시야를 끊는 트리거도 없다
+
+    def test_things_happen_on_the_clock(self):
+        tank = "Terran Siege Tank (Tank Mode)"
+        events = [{"at": "3:00", "do": "open", "doors": [0], "say": "문이 열렸습니다."}, {"at": "6:00", "do": "props", "props": [{"unit": tank, "at": [31, 9]}], "to": "crew", "say": "전차가 왔습니다."},
+                  {"at": "5:00", "do": "close", "doors": [0, 3], "say": "문이 닫혔습니다."}, {"at": "2:00", "do": "reveal", "every": "0:30", "to": "infected", "say": "대원이 보입니다."},
+                  {"at": "1:20", "do": "hunter", "form": 2, "say": "하나 더 나왔습니다."}]
+        w = self.far(World(3, remade(events=events), seed=1).begin())
+        self.assertEqual([e["at"] for e in w.D.events], ["6:00", "5:00", "3:00", "2:00", "1:20"])
+        p, host, count = w.roles(1)[0], w.roles(2)[0], lambda: sum(u.kind == tank for u in w.units)
+        tanks = count()
+        at = lambda clock: (setattr(w, "timer", recipe.ticks(clock) + .5), w.run(1.5))
+        door = lambda: (w.go(w.side(0, "in"), p), w.run(.3), (w.me(p).x, w.me(p).y) == w.side(1, "out"))[-1]
+        self.assertTrue(door())
+        at("6:00")
+        self.assertEqual((count(), w.heard(p, "event1"), w.heard(host, "event1")), (tanks + 1, 1, 0))
+        at("5:00")
+        self.assertFalse(door())
+        self.assertEqual((w.var(P8, "stage"), (p, "exit 0") in w.pings), (1, True))
+        at("3:00")
+        self.assertTrue(door())
+        w.pings.clear()
+        for clock in ("2:00", "1:30"):
+            at(clock)
+        self.assertEqual((w.heard(host, "event3"), w.heard(p, "event3")), (2, 0))
+        self.assertEqual(sorted(x for x in w.pings if x[0] == host), sorted((host, f"body {q[-1]}") for q in w.roles(1) for _ in range(2)))
+        self.assertFalse([x for x in w.pings if x[0] == p])
+        at("1:20")
+        self.assertEqual([u.kind for u in w.find(P8, "Men")], [w.forms[2]])
+
+    def test_computer_goes_around_a_closed_door(self):
+        """문이 닫히면 컴퓨터 술래가 다른 길로 돌아온다. 닫힌 문 앞에 서 있지 않는다."""
+        for shut in ([1], [2, 5]):
+            w = World(1, remade(events=[{"at": "7:00", "do": "close", "doors": shut, "say": "닫혔습니다."}])).begin()
+            w.deaths["Player 1", recipe.VAR["safe"]] = 10 ** 6
+            w.run(24)
+            self.assertEqual(w.var(P8, "stage"), 1)
+            w.orders.clear()
+            for n in range(6):
+                w.go(w.empty(n))
+                w.run(20)
+            used = {int(to.split()[1]) // 2 for _w, to, _h in w.orders if to.startswith("door")}
+            self.assertTrue(used)
+            self.assertFalse(used & set(shut), (shut, used))
+
+    def test_walking_ways(self):
+        """걷는 길에는 옮기는 트리거가 없고, 길 가운데 숨은 대원도 찾아가며, 길을 막은 유닛도 부순다."""
+        w = World(1, HALLS).begin()
+        walks = [k for k, d in enumerate(w.D.d["doors"]) if d.get("walk")]
+        self.assertTrue(walks)
+        for k in walks:
+            self.assertNotIn(f'"door {2 * k}", "exit', w.text)
+        k = walks[0]
+        x, y, a, b = w.D.necks[k]
+        w.deaths["Player 1", recipe.VAR["safe"]] = 10 ** 6
+        w.go((x + a / 2, y + b / 2))
+        foe = w.find(P8, "Men")[0]
+        c = w.D.sides[2 * k]["cell"]
+        foe.x, foe.y, foe.goal = *w.mid(w.D.middle(c)), None
+        w.run(6)
+        self.assertLess(math.dist((foe.x, foe.y), (w.me().x, w.me().y)), 1.5)
+
+    def test_computer_breaks_a_block_that_is_still_mine(self):
+        """대원이 방에 남아 막은 유닛이 아직 대원 것일 때도 부순다."""
+        w = World(1).begin()
+        i = next(i for i, s in enumerate(w.D.sides) if s["door"] == 0)
+        block, foe = w.find(P7, w.blocks[0])[0], w.find(P8, "Men")[0]
+        block.owner, (block.x, block.y) = "Player 1", w.side(i, "mouth")
+        w.go(w.mid(w.D.middle(w.D.sides[i]["cell"])))
+        w.deaths["Player 1", recipe.VAR["safe"]] = 10 ** 6
+        foe.x, foe.y, foe.goal = *w.side(i, "out"), None
+        w.orders.clear()
+        w.run(0.5)
+        self.assertEqual(block.owner, "Player 1")
+        self.assertIn((f"front {i}", f"mouth {i}", "attack"), w.orders)
+
+    def test_doors_for_one_side_and_one_way(self):
+        def change(d):
+            d["doors"][0]["for"], d["doors"][3]["for"], d["doors"][6]["oneway"] = "crew", "infected", True
+        w = self.far(World(3, remade(change), seed=1).begin())
+        p, host = w.roles(1)[0], w.roles(2)[0]
+
+        def through(i, who):
+            w.go(w.side(i, "in"), who)
+            w.run(.3)
+            return (w.me(who).x, w.me(who).y) == w.side(i ^ 1, "out")
+        self.assertEqual([through(i, p) for i in (0, 1, 6, 7, 12, 13)], [True, True, False, False, True, False])
+        self.assertEqual([through(i, host) for i in (0, 1, 6, 7, 12, 13)], [False, False, True, True, True, False])
+
+    def test_fewer_seats_and_board(self):
+        w = World(3, remade(lambda d: (d.update(starts=d["starts"][:3], players=3), d["rules"].update(board="caught"), d["forms"].pop(), d["text"].update(objectives="{노랑}대원{기본}: 버티세요.")))).begin()
+        self.assertEqual((w.D.humans, len(w.forms), len(w.roles(2))), (recipe.HUMANS[:3], 2, 1))
+        self.assertNotIn("Player 4", w.text)
+        self.assertIn('Leader Board Resources("', w.text)
+
+    def test_notices_can_be_turned_off(self):
+        quiet = {"hide": None, "left": None, "minute": None, "borrow": None, "got": None}
+        w = World(4, remade(lambda d: d["text"]["messages"].update(quiet)), seed=1).begin()
+        w.run(3)
+        w.timer = 61
+        w.run(2)
+        self.assertFalse(any(w.heard(p, k) for p in w.people for k in quiet))
+        got = recipe.plan_problems(recipe.Design(remade(lambda d: d["text"]["messages"].update(caught=None))))
+        self.assertEqual([x for _k, x, _m in got], ["text.messages.caught"])
+
+    def test_every_mode_ends(self):
+        """어떤 규칙이든 혼자서도 여럿이서도, 아무것도 안 해도 끝이 난다."""
+        for goal in ({"kind": "survive"}, ESCAPE, FIX, REPAIR):
+            for more in ({}, COOP, {"rules": rules(respawn=8, first=2)}):
+                for seats in (1, (3, 6)):
+                    w = World(seats, remade(goal=goal, **more), seed=3).begin()
+                    for _ in range(3):
+                        w.run(4)
+                        w.timer = min(w.timer, 1)
+                    self.assertTrue(w.run(8, lambda: len(w.ended) == len(w.people)), (goal["kind"], more, seats))
+
+
+class Wishes(unittest.TestCase):
+    """사용자가 할 법한 말을 코드는 그대로 두고 설계만 고쳐 들어준다. NOTES.md '이런 말이 나오면' 표와 같다."""
+
+    def test_wishes(self):
+        text = lambda d, **k: d["text"]["messages"].update(**k)
+        goals = lambda d: d["text"].update(objectives="{노랑}대원{기본}: {초록}시간이 0이 될 때까지{기본} 버티세요.|{빨강}닿으면 끝입니다.")
+        wishes = {
+            "넷이서 컴퓨터만 피하게": lambda d: (d.update(copy.deepcopy(COOP)), d.update(starts=d["starts"][:4], players=4), d["forms"].pop(), goals(d)),
+            "발전기 고치고 탈출하는 걸로": lambda d: d.update(goal=copy.deepcopy(FIX)),
+            "헬기 오면 타고 나가야 이기게": lambda d: d.update(goal=copy.deepcopy(ESCAPE)),
+            "총 없이 도망만": lambda d: (d["runner"].update(unit="Terran Civilian", damage=0), text(d, win_kill=None)),
+            "감염자는 울트라로, 문 말고 걸어서": lambda d: (d["forms"][2].update(unit="Zerg Ultralisk"), [x.update(walk=2) for x in d["doors"]]),
+            "15분짜리로 길게": lambda d: d["numbers"].update(survive="22:00"),
+            "아주 어렵게, 감염자는 되살아나게": lambda d: (d.update(difficulty="아주 어려움"), d["rules"].update(respawn=15, first=2)),
+            "중간에 정전되고 문도 닫히게": lambda d: (d["rules"].update(vision="crew"), d.update(events=[{"at": "4:00", "do": "vision", "vision": "none", "say": "{빨강}불이 나갔습니다!"},
+                                            {"at": "3:00", "do": "close", "doors": [3], "say": "{빨강}문이 하나 닫혔습니다."}])),
+            "막는 유닛 없이, 진화도 없이": lambda d: (d.update(blockers=[], props=[], forms=d["forms"][:1], computer={"when": "alone", "waves": [{"at": 0, "form": 0}]}), text(d, borrow=None, more=None), goals(d)),
+            "네모난 건물로, 2분마다 위치 뜨게": lambda d: (d["ground"].update(how="rect"), [r.pop("cut", None) for r in d["rooms"]],
+                                            d.update(events=[{"at": "6:00", "do": "reveal", "every": "2:00", "to": "infected", "say": "{노랑}대원 위치가 보입니다."}])),
+        }
+        self.assertEqual(len(wishes), 10)
+        for said_, change in wishes.items():
+            data = remade(change)
+            bad = recipe.shape_problems(data)
+            self.assertEqual(bad, [], (said_, recipe.grouped(bad)))
+            bad = [x for x in recipe.plan_problems(recipe.Design(data)) if not (said_.startswith("감염자는 울트라") and x[1].startswith("doors"))]
+            self.assertEqual(bad, [], (said_, recipe.grouped(bad)))      # 걷는 길은 두 끝이 마주 봐야 하니 문 자리는 새로 짜야 한다
 
 
 class Data(unittest.TestCase):
     def test_no_eud_and_variables_do_not_collide(self):
-        for path in DESIGNS:
+        for path in ALL:
             w = World(1, path)
             self.assertNotRegex(w.text, "EUD|Memory")
             self.assertLess(max(int(n) for n in re.findall(r'Deaths\([^)]*, (\d+)\)', w.text)), 100000)
@@ -931,23 +1274,23 @@ class Data(unittest.TestCase):
             self.assertEqual(len({recipe.VAR[k] for k in part}), len(part))
 
     def test_all_korean_comes_from_the_design(self):
-        for path in DESIGNS:
+        for path in ALL:
             text = recipe.Script(recipe.Design(marked(recipe.read(path)))).build()
             for s in re.findall(r'"((?:[^"\\]|\\.)*)"', text):
                 if HANGUL.search(s):
                     self.assertIn(MARK, s)
 
     def test_examples_pass_and_differ(self):
-        for path in DESIGNS:
+        for path in ALL:
             data = recipe.read(path)
             self.assertEqual(recipe.shape_problems(data), [])
             D = recipe.Design(data)
-            self.assertEqual(recipe.plan_problems(D) + recipe.copy_problems(D, path), [])
+            self.assertEqual([x for x in recipe.plan_talk(D) + recipe.copy_problems(D, path) if x[0] != "알림"], [])
             for key, v in data["text"]["messages"].items():
-                self.assertLessEqual(len(recipe.plain(v)), 50, key)
+                self.assertLessEqual(len(recipe.plain(v or "")), 50, key)
 
     def test_location_count(self):
-        for path in DESIGNS:
+        for path in ALL:
             w = World(1, path)
             self.assertEqual(len(w.box), w.D.places())
 
@@ -988,6 +1331,14 @@ class Refuse(unittest.TestCase):
         got = self.told(change)
         self.assertIn(where, [w for _k, w, _m in got], recipe.grouped(got))
 
+    def assertHint(self, where, change):
+        """거절하지 않고 알려만 준다."""
+        data = recipe.read(LAB)
+        change(data)
+        got = recipe.plan_talk(recipe.Design(data))
+        self.assertIn(("알림", where), [(k, w) for k, w, _m in got], recipe.grouped(got))
+        self.assertEqual([x for x in got if x[0] != "알림"], [], recipe.grouped(got))
+
     def test_hidden_names(self):
         """이름을 적고 "기본값 사용" 을 켜 둔 유닛을 찾아낸다. 이름이 없는 유닛은 켜져 있어도 된다."""
         x = bytearray(4168)
@@ -1022,17 +1373,30 @@ class Refuse(unittest.TestCase):
         self.assertTold("size", lambda d: d.update(size=[80, 64]))
         self.assertTold("forms[1].unit", lambda d: d["forms"][1].update(zealot))                 # 같은 유닛에 다른 능력치
         self.assertTold("runner.unit", lambda d: d["runner"].update(unit="Terran Medic"))
-        self.assertTold("forms[].unit", lambda d: d["forms"][2].update(unit="Fenix (Zealot)") or d["forms"].reverse())
-        self.assertTold("forms[0].hp", lambda d: d["forms"][0].update(hp=60000))
-        self.assertTold("blockers[0].hp", lambda d: d["blockers"][0].update(hp=50))
-        self.assertTold("numbers.survive", lambda d: d["numbers"].update(survive="1:30"))
-        self.assertTold("alone[].form", lambda d: d["alone"][1].update(form=0))
-        self.assertTold("rooms[0]", lambda d: d.update(doors=[x for i, x in enumerate(d["doors"]) if i not in (1, 12)]))
+        self.assertTold("forms[].unit", lambda d: d["forms"][2].update(unit="Zerg Ultralisk"))      # 한 칸 문을 못 지난다
+        self.assertTold("forms[2].unit", lambda d: d["forms"][2].update(unit="Zerg Hydralisk"))
+        self.assertTold("numbers.survive", lambda d: d["numbers"].update(survive="1:20"))
+        self.assertTold("computer.waves[].form", lambda d: d["computer"]["waves"][1].update(form=0))
+        self.assertTold("goal.exits", lambda d: d.update(goal={"kind": "escape", "last": "1:00", "enough": 1}))
+        self.assertTold("goal.need", lambda d: d.update(goal={**copy.deepcopy(REPAIR), "need": 9}))
+        self.assertTold("goal.text.open", lambda d: d.update(goal={**ESCAPE, "text": {k: v for k, v in ESCAPE["text"].items() if k != "open"}}))
+        self.assertTold("rules.first", lambda d: d["rules"].update(first=0))
+        self.assertTold("players", lambda d: d.update(players=9))
+        self.assertTold("events[0].doors", lambda d: d.update(events=[{"at": "3:00", "do": "close", "say": "닫힙니다."}]))
+        self.assertTold("events[0].say", lambda d: d.update(events=[{"at": "3:00", "do": "say", "say": "2분 남았습니다."}]))
+        self.assertTold("events[0].form", lambda d: d.update(events=[{"at": "3:00", "do": "hunter", "form": 0, "say": "나왔습니다."}]))
+        self.assertTold("doors", lambda d: d.update(events=[{"at": "3:00", "do": "close", "doors": [0, 1, 12], "say": "닫힙니다."}]))      # 창고가 끊긴다
+        self.assertTold("doors[0].walk", lambda d: d["doors"][1].update(walk=1) or d["doors"][0].update(walk=9))
+        self.assertHint("forms[0].hp", lambda d: d["forms"][0].update(hp=60000))
+        self.assertHint("numbers.survive", lambda d: d["numbers"].update(survive="4:20"))
+        self.assertHint("rooms[0]", lambda d: d.update(doors=[x for i, x in enumerate(d["doors"]) if i not in (1, 12)]))
+        self.assertHint("events", lambda d: None)
+        self.assertHint("computer.upto", lambda d: d["computer"].update(upto=2))
         self.assertTold("doors", lambda d: d.update(doors=[x for i, x in enumerate(d["doors"]) if i not in (0, 1, 12)]))   # 길이 끊긴다
         self.assertTold("doors[0].a", lambda d: d["doors"][0]["a"].update(at=[12, 40]))
-        self.assertTold("props", lambda d: d.update(props=d["props"][:2]))
-        self.assertTold("rooms", lambda d: [r.pop("cut", None) for r in d["rooms"]])
-        self.assertTold("ground.patches", lambda d: (d["ground"].update(patches=[]), d.update(scenery=[])))
+        self.assertHint("props", lambda d: d.update(props=d["props"][:2]))
+        self.assertHint("rooms", lambda d: [r.pop("cut", None) for r in d["rooms"]])
+        self.assertHint("ground.patches", lambda d: (d["ground"].update(patches=[]), d.update(scenery=[])))
         self.assertTold("text.messages.go", lambda d: d["text"]["messages"].update(go="{빨강} "))
         self.assertTold("text.messages.go", lambda d: d["text"]["messages"].update(go="{없는자리}초"))
         self.assertTold("text.messages.got", lambda d: d["text"]["messages"].update(got="대원을(를) 잡았습니다"))
@@ -1060,7 +1424,9 @@ class Refuse(unittest.TestCase):
             for door in data["doors"]:
                 for e in "ab":
                     door[e].update(at=[w - 1 - door[e]["at"][0], door[e]["at"][1]], wall={"W": "E", "E": "W"}.get(door[e]["wall"], door[e]["wall"]))
-            self.assertEqual({w for _k, w, _m in recipe.copy_problems(recipe.Design(data), "new.json")}, {"rooms", "text", "forms, blockers"})
+            self.assertEqual({w for _k, w, _m in recipe.copy_problems(recipe.Design(data), "new.json")}, {"rooms", "text", "forms, blockers", ""})
+            data["bend"] = {"copy": "사용자가 앞의 맵을 뒤집어 달라고 했다"}
+            self.assertEqual({k for k, _w, _m in recipe.copy_problems(recipe.Design(data), "new.json")}, {"알림"})
 
     def grid(self, D):
         """방과 문만 있는 걷기 표. 지형을 만들지 않고 난이도만 잰다."""
@@ -1076,10 +1442,8 @@ class Refuse(unittest.TestCase):
             change(data)
             D = recipe.Design(data)
             return recipe.grouped(simulate.judge(D, self.grid(D), 40)[1])
-        easy = judge(lambda d: (d["hunter"].update(wander=20, clue=99), d.update(alone=d["alone"][:1])))
-        self.assertRegex(easy, "너무 쉽습니다|되풀이해도")
-        hard = judge(lambda d: (d["forms"][0].update(unit="Fenix (Zealot)"), d.update(props=d["props"][:1])))
-        self.assertRegex(hard, "너무 어렵습니다")
+        self.assertRegex(judge(lambda d: d.update(difficulty="아주 어려움")), "보다 쉽습니다")       # 같은 맵도 고른 난이도에 따라 갈린다
+        self.assertRegex(judge(lambda d: (d["forms"][0].update(unit="Fenix (Zealot)"), d.update(props=d["props"][:1]))), "보다 어렵습니다")
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 없어 맵을 만들지 않는다")
@@ -1153,7 +1517,7 @@ class Rush(unittest.TestCase):
         for where, change in (("options.eud_rush.speeds", rush(speeds=[110])), ("options.eud_rush.speeds", rush(speeds=[104, 125])),
                               ("options.eud_rush.speeds", rush(speeds=[125, 110])), ("options.eud_rush.speeds", rush(speeds=[110, 160])),
                               ("options.eud_rush.speeds", lambda d: d["forms"][2].update(unit="Fenix (Zealot)")),      # 질럿과 자리가 같다
-                              ("hunter.clue", rush(clue=13)), ("options.eud_rush.text.evolve", text(evolve=["하나"])),
+                              ("hunter.clue", rush(clue=31)), ("options.eud_rush.text.evolve", text(evolve=["하나"])),
                               ("options.eud_rush.text.description", text(description="빠른 맵입니다."))):
             got = told(change)
             self.assertIn(where, [w for _k, w, _m in got], recipe.grouped(got))
@@ -1243,6 +1607,31 @@ class Maps(unittest.TestCase):
         self.assertRegex(early, r"props\[\d+\]\.at: Protoss Dragoon .*벽에 닿아.*가까운 빈 자리는 \[\d+, \d+\]")
         late = told("ground_problems", shove)
         self.assertRegex(late, r"Protoss Dragoon .*벽에 닿아.*가까운 빈 자리는 \[\d+, \d+\]")
+
+    def test_unit_table_matches_the_installation(self):
+        """유닛 표의 무기 간격, 사거리, 몸 크기가 설치본과 같다. 속도는 설치본에 없어 못 견준다."""
+        table = {row["name"]: row for row in json.loads(self.cli("unit-stats", os.environ["SC_INSTALL"], "--json")).values()}
+        for unit, (_speed, swing, reach, small) in recipe.FACTS.items():
+            row = table[unit]
+            quick = 2 if unit == "Devouring One (Zergling)" else 1      # 타고난 업그레이드로 두 배 빨리 때린다
+            want = row["ground_cooldown"] // max(1, row["ground_hits"]) // quick
+            self.assertEqual((swing, reach, small), (want, row["ground_range"], row["body"][0] + row["body"][2] < 32), unit)
+            self.assertFalse(row["flyer"] or row["permanent_cloak"], unit)
+        self.assertFalse(set(recipe.FACTS) & set(recipe.VAR.values()))
+
+    def test_new_kinds_of_maps(self):
+        """타일로 깐 건물과 걷는 길, 고치기와 빠져나가기, 사건이 든 맵이 저장까지 된다. 난이도는 여기서 재지 않는다."""
+        judge, simulate.judge = simulate.judge, lambda *_a, **_k: ("", [])
+        self.addCleanup(setattr, simulate, "judge", judge)
+        for path in (HALLS, os.path.join(EX, "jungle-boat.json")):
+            data = recipe.read(path)
+            self.make(data)
+            units = self.cli("unit", "list", self.out, "--limit", "999")
+            for part in ("sites", "exits"):
+                if part in data["goal"]:
+                    self.assertEqual(units.count(data["goal"][part]["unit"]), len(data["goal"][part]["at"]))
+            slots = self.cli("player", "list", self.out)
+            self.assertEqual(len(re.findall(r"P [1-6] .*사람|P [1-6] .*열림", slots)), len(data["starts"]), slots)
 
     def test_vaccine_map(self):
         """켠 맵이 만들어지고 비콘·이름·트리거가 들어간다. 난이도는 Vaccine.test_judge 에서 재므로 여기서는 건너뛴다."""
