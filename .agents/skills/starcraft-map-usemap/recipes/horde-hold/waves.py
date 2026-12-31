@@ -1,21 +1,20 @@
 """단계 목록을 무리로 펴고, 적 유닛의 능력치를 정한다. 맵과 모의가 함께 쓴다."""
 
-HORDE_SIZE = 12
 FRAMES = 1000 / 42          # Fastest 1초의 프레임 수
 
 
-def wave_list(stages, hordes):
-    """단계 목록 → 무리 목록. 한 줄에 오는 부대 수의 합이 정확히 hordes 다.
+def wave_list(stages, hordes, gates):
+    """단계 목록 → 무리 목록. 한 자리에 오는 부대 수의 합이 정확히 hordes 다.
 
     size 는 [첫 무리, 마지막 무리] 의 크기 비율이다. 부대 수를 바꿔도 단계의 흐름은 그대로다.
+    여러 쪽에서 오는 단계는 한 무리를 쪽마다 나눈다. 남는 부대는 무리마다 돌아가며 맡는다.
     """
     rows = []
     for s, stage in enumerate(stages):
         first, last = stage["size"]
         n = stage["waves"]
         for i in range(n):
-            rows.append({"stage": s, "first": i == 0, "weight": first + (last - first) * i / max(1, n - 1),
-                         "boss": stage.get("boss", 0), "escort": stage.get("escort", 0)})
+            rows.append({"stage": s, "first": i == 0, "last": i == n - 1, "weight": first + (last - first) * i / max(1, n - 1)})
     total, used, acc = sum(r["weight"] for r in rows), 0, 0.0
     for r in rows:
         acc += r["weight"] * hordes / total
@@ -23,16 +22,26 @@ def wave_list(stages, hordes):
         used += r["size"]
     rows[-1]["size"] += hordes - used
     if min(r["size"] for r in rows) < 1:
-        raise ValueError(f"부대 수 {hordes} 는 무리 {len(rows)}번에 나누기에 너무 적습니다.")
+        raise ValueError(f"hordes {hordes} 는 무리 {len(rows)}번에 나누기에 너무 적습니다.")
+    for i, r in enumerate(rows):
+        stage = stages[r["stage"]]
+        used = stage.get("from") or gates[:1]
+        share, more = divmod(r["size"], len(used))
+        r["split"] = {g: share + ((k - i) % len(used) < more) for k, g in enumerate(used)}
+        r["extra"] = {k: v for k, v in stage.get("with", {}).items()}
+        if r["last"]:
+            for k, v in stage.get("end_with", {}).items():
+                r["extra"][k] = r["extra"].get(k, 0) + v
+        r["once"] = stage.get("once", {}) if r["last"] else {}
     return rows
 
 
 def caps(stages, rows):
-    """단계마다 한 줄에 이만큼 남으면 다음 무리가 온다. next_when 은 그 단계 무리 크기에 대한 비율이다."""
+    """단계마다 한 자리에 이만큼 남으면 다음 무리가 온다. next_when 은 그 단계 무리 크기에 대한 비율이다. 안 적었으면 None."""
     out = []
     for s, stage in enumerate(stages):
-        mine = [r["size"] * HORDE_SIZE for r in rows if r["stage"] == s]
-        out.append(round(stage["next_when"] * sum(mine) / len(mine)))
+        mine = [r["size"] * sum(stage["horde"].values()) for r in rows if r["stage"] == s]
+        out.append(round(stage["next_when"] * sum(mine) / len(mine)) if "next_when" in stage else None)
     return out
 
 
@@ -46,11 +55,12 @@ def weapon_of(stats, unit, air=False):
             s[key + "_dmg_type"], s["splash_outer"])
 
 
-def enemy_stats(stats, unit, role, strength=1.0):
-    """역할의 세기(체력, 초당 피해)를 고른 유닛에 옮긴다: 체력과 한 번 타격의 피해.
+def enemy_stats(stats, unit, spec, strength=1.0):
+    """설계의 세기(체력, 초당 피해)를 고른 유닛에 옮긴다: 체력과 한 번 타격의 피해.
 
-    사거리·속도·공격 주기는 유닛 것을 그대로 쓰므로, 나머지 차이는 strength 를 모의로 맞춰 메운다.
+    fixed 인 적은 적은 체력을 그대로 쓴다. 나머지는 모의가 맞춘 strength 만큼 바뀐다.
     """
     _weapon, _reach, cooldown, hits, _kind, _splash = weapon_of(stats, unit)
-    damage = max(1, round(role["dps"] * strength ** .6 * cooldown / FRAMES / hits))
-    return {"hp": max(1, round(role["hp"] * strength ** .6)), "damage": damage, "armor": role["armor"]}
+    much = 1 if spec.get("fixed") else strength ** .6
+    return {"hp": max(1, round(spec["hp"] * much)), "damage": max(1, round(spec["dps"] * much * cooldown / FRAMES / hits)),
+            "armor": spec.get("armor", 0)}

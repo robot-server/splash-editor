@@ -10,24 +10,18 @@
 
 | 레시피 | 플레이어가 하는 일 | 사람 | 한 판과 보스 |
 |---|---|---|---|
-| [bomb-dodge](bomb-dodge/NOTES.md) | 박자를 보고 터지는 폭탄 사이로 지나가 끝까지 간다 | 1~6 | 15~20스테이지 |
 | [vulture-control](vulture-control/NOTES.md) | 유닛 한두 기로 거리를 벌리며 쏴서 단계마다 오는 적을 넘긴다. 벌처가 기본이고 다른 유닛도 된다 | 1~6 | 1~40단계, 예시 4~10분(모의) |
-| [mutal-control](mutal-control/NOTES.md) | 뽑힌 번호의 적을 새로 받은 공중 편대로 치고 빠지며 잡는다 | 1~6 | 8~60분 |
 | [turn-control](turn-control/NOTES.md) | 한 명씩 차례로 나가 판마다 다른 부대로 적을 다 잡고, 못 깨면 다음 사람이 이어받는다 | 1~6 | 5~40분, 예시 7~8분 |
 | [stack-control](stack-control/NOTES.md) | 다음 적을 보고 가스로 세 종족의 부대를 사서, 잃지 않게 아끼며 라운드를 깬다 | 1~6 | 12~30라운드, 예시 13~16분(모의) |
 | [lottery-control](lottery-control/NOTES.md) | 다음 적을 보고 복권을 긁을지 아낄지 정하고, 나온 유닛으로 한 단계씩 싸운다 | 1~6 | 모의로 12~34분, 12~30단계 |
 | [control-and-hold](control-and-hold/NOTES.md) | 판마다 정해진 유닛을 한두 기씩 받아, 벌판 컨트롤 세 판과 길목 막기 세 판을 번갈아 깬다 | 1~6 | 예시 10~13분, 보스 있음 |
 | [control-maker](control-maker/NOTES.md) | 돌아가며 컨트롤 판을 만들고, 만든 사람까지 다 같이 깨며 끝까지 버틴다 | 1~6 | 예시 18~29분(모의) |
-| [random-magic](random-magic/NOTES.md) | 라운드마다 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 15분 이상, 예시 17~21분, 보스 있음 |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 | 1~7 | 6~50분 |
-| [coop-escape](coop-escape/NOTES.md) | 섬마다 다른 과제를 다 같이 풀고 다음 섬으로 빠져나간다 | 1~6 | 5~15분 |
 | [room-escape](room-escape/NOTES.md) | 칸에 한 명씩 들어가 컨트롤 시험을 보고, 모두 깨면 다음 방으로 간다 | 1~7 | 3~10분 |
 | [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 피해 숨어들어 무기를 줍고, 갇힌 사람을 데리고 나온다 | 1~6 | 모의로 5~11분, 보스 3~4 |
-| [horde-hold](horde-hold/NOTES.md) | 나란히 늘어선 기지에서 떼로 오는 적을 정해진 부대 수만큼 버틴다 | 1~7 | 7~35분, 대장 있음 |
+| [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
-| [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 20~60분, 보스 있음 |
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
-| [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 | 1~6 | 25~70분, 기한 있는 보스 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
 | [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~6 | 예시 10~16분(모의), 큰 것 잡기는 고르기 |
@@ -36,7 +30,6 @@
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
 | [arena-raise](arena-raise/NOTES.md) | 상대를 골라 투기장에서 버티고, 번 돈으로 병사를 올리고 합쳐 보스 셋을 잡는다 | 1~6 | 예시 18~22분, 보스 셋 |
 | [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다 | 1~6 | 12~45분, 우두머리 있음 |
-| [hunt-rpg](hunt-rpg/NOTES.md) | 사방의 적 기지를 사냥하며 진화하고 물건을 모아 탈출한다 | 1~5 | 15~75분 |
 | [village-rescue](village-rescue/NOTES.md) | 영웅 둘을 데리고 지도를 다니며 부딪친 적과 싸움터에서 싸워 마을을 하나씩 되찾는다 | 1~4 | 모의로 32~54분, 마을마다 보스, 한 번뿐인 마지막 싸움 |
 | [role-coop](role-coop/NOTES.md) | 마을 경영, 약탈 부족, 영웅으로 역할을 나눠 구역을 열고 마법사를 잡는다. 빈 역할은 컴퓨터가 맡는다 | 1~6 | 모의로 20~41분, 보스 있음 |
 | [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |
