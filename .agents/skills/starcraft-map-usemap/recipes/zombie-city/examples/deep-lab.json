@@ -1,0 +1,156 @@
+{
+  "title": "지하 7층 탈출",
+  "description": "감염된 지하 연구소에서 승강기까지 올라갑니다.\n부대는 없습니다. 병과를 고르고 넷이서 뚫고 나가세요.\n1~5인 협동. 어렵습니다.",
+  "concept": "부대도 대장도 없이 병과가 다른 경비원 넷이, 비상 폭파가 걸린 지하 연구소를 뚫고 화물 승강기까지 달린다.",
+  "dilemmas": [
+    "의무병 곁에 붙어 있을까, 카드 키를 찾으러 갈라질까.",
+    "감염 덩어리부터 부술까, 거기서 나오는 것부터 잡을까.",
+    "폭파 시계가 돌 때 뒤처진 사람을 기다릴까, 먼저 달릴까."
+  ],
+  "players": 5,
+  "party": 4,
+  "level": "hard",
+  "minutes": [3, 9],
+  "map": {"tileset": 0, "size": [96, 96], "floor": "Asphalt", "seed": 41},
+  "land": {
+    "halls": {
+      "bunk": ["b", 5, 76, 20, 15],
+      "power": ["b", 35, 73, 26, 19],
+      "dock": ["b", 71, 75, 20, 16],
+      "lab": ["b", 35, 43, 26, 20],
+      "cells": ["b", 5, 45, 18, 16],
+      "files": ["b", 73, 43, 18, 18],
+      "control": ["b", 33, 9, 30, 21],
+      "armory": ["b", 5, 11, 16, 15]
+    },
+    "corridors": [
+      ["r", 3, 20, 84, 40, 84],
+      ["r", 3, 56, 84, 76, 84],
+      ["r", 3, 48, 60, 48, 76],
+      ["r", 3, 18, 53, 40, 53],
+      ["r", 3, 56, 53, 78, 53],
+      ["r", 3, 48, 26, 48, 48],
+      ["r", 3, 18, 19, 38, 19]
+    ],
+    "floors": {"bunk": "Dirt", "cells": "Mud", "files": "Dirt", "armory": "Mud", "dock": "Dirt"},
+    "marks": [["Rocky Ground", 0.62]],
+    "paint": [["Dirt", ["b", 43, 14, 12, 10]]],
+    "decor": 0.04,
+    "ruins": {"units": [], "count": 0, "at": [["Terran Machine Shop", 9, 49], ["Terran Machine Shop", 9, 57], ["Terran Control Tower", 87, 47], ["Terran Control Tower", 87, 57], ["Terran Physics Lab", 39, 47], ["Terran Covert Ops", 57, 47], ["Terran Science Facility", 48, 12]]}
+  },
+  "camp": {"start": [13, 86]},
+  "heroes": [
+    {"unit": "Terran Marine"},
+    {"unit": "Terran Firebat"},
+    {"unit": "Terran Ghost"},
+    {"unit": "Terran Medic"},
+    {"unit": "Jim Raynor (Marine)", "start": false},
+    {"unit": "Gui Montag (Firebat)", "start": false}
+  ],
+  "crew": "pick",
+  "pick": {"seconds": 30, "pads": [[8, 81], [12, 81], [16, 81], [20, 81]]},
+  "units": {"find": "Data Disc", "kit": "Khaydarin Crystal", "wall": "Terran Supply Depot"},
+  "army": {},
+  "lose": {},
+  "foes": {"staff": "Infested Kerrigan (Infested Terran)", "rat": "Zerg Zergling", "guard": "Samir Duran (Ghost)", "robot": "Terran Goliath", "chief": "Infested Duran"},
+  "small": ["staff", "rat"],
+  "stats": {
+    "Terran Marine": {"hp": 760, "armor": 1, "damage": 34},
+    "Terran Firebat": {"hp": 1150, "armor": 3, "damage": 22},
+    "Terran Ghost": {"hp": 560, "armor": 0, "damage": 95},
+    "Terran Medic": {"hp": 820, "armor": 2},
+    "Jim Raynor (Marine)": {"hp": 980, "armor": 2, "damage": 52},
+    "Gui Montag (Firebat)": {"hp": 1500, "armor": 4, "damage": 34},
+    "Infested Kerrigan (Infested Terran)": {"hp": 95, "armor": 0, "damage": 19},
+    "Zerg Zergling": {"hp": 32, "armor": 0, "damage": 8},
+    "Samir Duran (Ghost)": {"hp": 240, "armor": 1, "damage": 26},
+    "Terran Goliath": {"hp": 9000, "armor": 5, "damage": 48},
+    "Infested Duran": {"hp": 7000, "armor": 3, "damage": 60},
+    "Zerg Spawning Pool": {"hp": 2600, "armor": 2},
+    "Zerg Hydralisk Den": {"hp": 2600, "armor": 2}
+  },
+  "names": {
+    "Terran Marine": "소총수",
+    "Terran Firebat": "화염방사병",
+    "Terran Ghost": "저격수",
+    "Terran Medic": "의무병",
+    "Jim Raynor (Marine)": "중기관총 사수",
+    "Gui Montag (Firebat)": "중화염병",
+    "Terran Civilian": "경비원",
+    "Data Disc": "보안 카드",
+    "Khaydarin Crystal": "구급함",
+    "Terran Supply Depot": "방화문",
+    "Terran Beacon": "카드 자리",
+    "Protoss Beacon": "병과 고르기",
+    "Terran Flag Beacon": "장비 고르기",
+    "Infested Kerrigan (Infested Terran)": "감염된 연구원",
+    "Zerg Zergling": "실험 쥐",
+    "Samir Duran (Ghost)": "감염된 경비",
+    "Terran Goliath": "고장 난 경비 로봇",
+    "Infested Duran": "감염된 보안 실장",
+    "Zerg Spawning Pool": "큰 감염 덩어리",
+    "Zerg Hydralisk Den": "감염 덩어리"
+  },
+  "death": {"as": "wait", "revive": "every"},
+  "skills": [
+    {"by": {"offer": "power", "at": [42, 80]}, "kind": "guard", "every": 22, "power": 4, "name": "방패", "text": "\u0007방패를 들었습니다.\u0002 가끔 잠깐 동안 안 맞습니다."},
+    {"by": {"offer": "power", "at": [54, 80]}, "kind": "heal", "every": 40, "name": "자가 치료기", "text": "\u0007자가 치료기를 달았습니다.\u0002 때때로 체력이 가득 찹니다."},
+    {"by": {"section": "lab"}, "kind": "unit", "to": "Jim Raynor (Marine)", "for": ["Terran Marine"], "name": "중기관총", "text": "\u0007중기관총\u0002으로 바꿨습니다. 훨씬 세집니다."},
+    {"by": {"section": "lab"}, "kind": "unit", "to": "Gui Montag (Firebat)", "for": ["Terran Firebat"], "name": "중화염방사기", "text": "\u0007중화염방사기\u0002로 바꿨습니다. 더 오래 버팁니다."},
+    {"by": {"item": [12, 17]}, "kind": "sweep", "every": 12, "power": 4, "name": "수류탄 상자", "text": "\u0007수류탄\u0002을 챙겼습니다. 가까운 것 넷에게 저절로 던집니다."},
+    {"by": {"kills": 35}, "kind": "heal", "every": 0, "name": "진통제", "text": "\u0007진통제\u0002를 맞았습니다. 체력이 가득 찼습니다."}
+  ],
+  "offers": {"power": "\u0003비콘 둘 가운데 하나\u0002만 고르세요. 왼쪽 \u0004방패\u0002, 오른쪽 \u0004자가 치료기\u0002."},
+  "sections": [
+    {
+      "id": "power", "kind": "raze", "stop": [48, 84], "trip": [36, 84], "loop": 60, "hunt": "people",
+      "nests": {"door": [64, 84]},
+      "targets": [["Zerg Hydralisk Den", 42, 77], ["Zerg Spawning Pool", 55, 89]],
+      "kits": [[22, 79]],
+      "gate": [[45, 68], [51, 68]],
+      "waves": [[1, "rat", 11, "#0"], [14, "staff", 9, "#1"], [30, "rat", 14, "#0"], [38, "staff", 6, "door"], [46, "staff", 9, "#1"]],
+      "text": {"title": "발전실", "goal": "동쪽 \u0003발전실\u0002로 가서 \u0004감염 덩어리\u0002 둘을 부수세요.", "begin": "\u0006덩어리에서 계속 나옵니다!\u0002 부순 덩어리에서는 더 안 나옵니다.", "done": "\u0007발전실을 되찾았습니다.\u0002 북쪽 \u0003방화문\u0002이 열렸습니다."}
+    },
+    {
+      "id": "lab", "kind": "seek", "stop": [48, 53], "loop": 66, "hunt": "people",
+      "nests": {"n": [48, 42], "s": [48, 66]},
+      "sleepers": [["staff", 8, [12, 55]], ["guard", 3, [83, 52]]],
+      "finds": [[9, 53], [84, 54]],
+      "need": 2,
+      "kits": [[57, 58]],
+      "gate": [[45, 37], [51, 37]],
+      "waves": [[3, "staff", 17, "n"], [18, "rat", 23, "s"], [34, "guard", 4, "n"], [40, "rat", 17, "@people"], [52, "staff", 17, "s"]],
+      "text": {"title": "실험실", "goal": "북쪽 \u0003실험실\u0002로 가세요. 양쪽 방에서 \u0004{find}\u0002 두 장을 찾아야 합니다.", "begin": "\u0003서쪽 방\u0002과 \u0003동쪽 방\u0002입니다. \u0006발밑에서도 나오니\u0002 멈춰 있지 마세요.", "done": "\u0007카드를 다 모았습니다.\u0002 북쪽 \u0003통제실\u0002로 가세요."}
+    },
+    {
+      "id": "control", "kind": "boss", "stop": [48, 22], "loop": 70, "hunt": "people",
+      "nests": {"s": [48, 38], "w": [26, 19]},
+      "bosses": [{"foe": "robot", "at": [38, 14]}, {"foe": "chief", "at": [59, 15]}],
+      "kits": [[36, 26], [60, 26]],
+      "gate": [[66, 81], [66, 87]],
+      "waves": [[8, "staff", 14, "s"], [24, "rat", 20, "w"], [42, "guard", 4, "s"], [52, "staff", 13, "@people"]],
+      "text": {"title": "통제실", "goal": "\u0003통제실\u0002에 \u0006{boss|과}\u0002 \u0006{boss1|이}\u0002 있습니다. 둘 다 잡으세요.", "begin": "\u0006둘이 함께 옵니다!\u0002 하나씩 떼어 내세요. 서쪽 방에 \u0004수류탄\u0002이 있습니다.", "done": "\u0007둘 다 잡았습니다.\u0002 \u0006비상 폭파가 시작됩니다!\u0002 남쪽으로 달리세요!"}
+    },
+    {
+      "id": "lift", "kind": "run", "stop": [82, 83], "seconds": 75, "late": "die", "hunt": "people",
+      "nests": {"a": [48, 54], "b": [48, 85], "c": [38, 56], "d": [63, 84]},
+      "kits": [[48, 70]],
+      "waves": [[1, "staff", 17, "a"], [4, "rat", 17, "c"], [10, "staff", 17, "b"], [18, "rat", 23, "d"], [26, "rat", 20, "@people"], [36, "staff", 14, "d"], [48, "rat", 23, "@people"]],
+      "text": {"title": "화물 승강기", "goal": "남동쪽 \u0003화물 승강기\u0002까지 달리세요. 발전실 \u0003동쪽 문\u0002이 열렸습니다.", "begin": "폭파까지 \u0004{clock}\u0002! \u0006못 온 사람은 두고 갑니다.\u0002", "done": "\u0007승강기가 올라갑니다!\u0002"}
+    }
+  ],
+  "text": {
+    "objectives": "\u0003지하 7층 탈출\u0002\n\n\u0007이기는 법\u0002\n감염된 연구소를 지나 \u0004화물 승강기\u0002에 탑니다. 한 명만 타도 이깁니다.\n\n\u0006지는 법\u0002\n모두 쓰러지면 집니다. 도와줄 부대는 없습니다.\n\n\u0003알아 둘 것\u0002\n- 쓰러지면 구역이 끝날 때 다시 일어납니다.\n- \u0004{hero4}\u0002이 곁에 있으면 체력이 찹니다.\n- \u0004{kit}\u0002: 한 사람이 한 번씩 씁니다.\n- 서쪽 창고에 \u0004수류탄 상자\u0002가 있습니다.",
+    "briefing": ["지하 연구소의 문이 잠겼고, 안에서 감염이 퍼졌습니다.", "남은 것은 여러분뿐입니다. 병과를 하나씩 고르세요.", "통제실을 되찾으면 비상 폭파가 시작됩니다. 그때부터는 달려야 합니다."],
+    "intro": "\u0003지하 7층\u0002\n\u0004화물 승강기\u0002까지 가야 삽니다. 할 일은 \u0004F2\u0002 에 있습니다.",
+    "pick": "\u0003비콘에 올라가\u0002 병과를 고르세요. 안 고르면 자리 순서대로 정해집니다.",
+    "board": "처치 수",
+    "forces": ["경비대", "감염체"],
+    "down": "\u0006쓰러졌습니다.\u0002 남은 사람이 이 구역을 넘기면 다시 일어납니다.",
+    "revived": "\u0007다시 일어났습니다.\u0002 동료 곁입니다.",
+    "kit": "\u0007체력이 다 찼습니다.\u0002",
+    "found": "\u0003보안 카드\u0002 \u0004{found} / {need}\u0002",
+    "lost_all": "\u0006모두 쓰러졌습니다.\u0002 의무병과 떨어지지 말고 \u0004구급함\u0002을 아껴 쓰세요.",
+    "won": "\u0007살아서 나왔습니다!\u0002"
+  }
+}

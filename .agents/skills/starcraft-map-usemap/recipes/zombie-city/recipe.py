@@ -31,6 +31,7 @@ import form  # noqa: E402
 import land  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
+import simulate  # noqa: E402
 import spawn_spots  # noqa: E402
 from scmap import CliError  # noqa: E402
 
@@ -59,13 +60,16 @@ def josa(word: str, kind: str) -> str:
 
 
 class Say:
-    """설계에서 글을 꺼내 자리표를 채운다. {commander|이} 처럼 적으면 받침에 맞는 조사가 붙는다."""
+    """설계에서 글을 꺼내 자리표를 채운다. {commander|이} 처럼 적으면 받침에 맞는 조사가 붙는다. 설계에 없는 글은 빈 글이다."""
 
     def __init__(self, d: dict):
-        self.d = d
-        self.base = {r: d["names"].get(u, u) for r, u in d["units"].items()}
-        self.base.update({f: d["names"].get(u, u) for f, u in d["foes"].items()}, bites=d["infection"]["bites"], hold=d["infection"]["seconds"],
-                         players=d["players"], count=len(d["sections"]))
+        self.d, names = d, d["names"]
+        self.base = {r: names.get(u, u) for r, u in d["units"].items()}
+        self.base.update({f: names.get(u, u) for f, u in d["foes"].items()}, players=d["players"], count=len(d["sections"]), hero=names.get(d["heroes"][0]["unit"], ""))
+        self.base.update({f"hero{i}": names.get(h["unit"], "") for i, h in enumerate(d["heroes"], 1)})
+        self.base.update({k: d["death"][k] for k in ("bites",) if k in d["death"]})
+        if d["lose"]["below"]:
+            self.base["below"] = d["lose"]["below"][1]
 
     def fill(self, text: str, table: dict, where: str) -> str:
         def one(m):
@@ -83,43 +87,47 @@ class Say:
         if section:
             if "seconds" in section:
                 table["clock"] = f"{section['seconds'] // 60}:{section['seconds'] % 60:02d}"
-            if "guard" in section:
-                table["guard"] = d["names"].get(section["guard"]["unit"], "")
-            if "boss" in section:
-                table["boss"] = table[section["boss"]["foe"]]
+            for k in ("guard", "cargo"):
+                if k in section:
+                    table[k] = d["names"].get(section[k]["unit"], "")
+            table.update({f"boss{i or ''}": self.base[b["foe"]] for i, b in enumerate(section["bosses"])})
+            table.update({f"target{i or ''}": d["names"].get(t[0], "") for i, t in enumerate(section["targets"])})
             table["title"] = section["text"]["title"]
-            if key in section["text"]:
-                return self.fill(section["text"][key], table, f"sections[{section['id']}].text.{key}")
-        head, _, tail = key.partition(" ")
+            if key in form.SECTION_TEXT:
+                return self.fill(section["text"].get(key, ""), table, f"sections[{section['id']}].text.{key}")
+        head, *tail = key.split(" ")
         if head == "skill":
-            s = d["skills"][int(tail)]
-            return self.fill(s["text"], dict(table, name=s["name"], kills=s["kills"]), f"skills[{tail}].text")
+            s = d["skills"][int(tail[0])]
+            return self.fill(s["text"], dict(table, name=s["name"], to=d["names"].get(s.get("to"), "")), f"skills[{tail[0]}].text")
+        if head == "offer":
+            return self.fill(d["offers"][tail[0]], table, f"offers.{tail[0]}")
         if head in ("ask", "way"):
-            fork = d["options"]["fork"]
-            text = fork["ask"] if head == "ask" else fork["ways"][tail]["text"]
-            return self.fill(text, dict(table, a=fork["ways"]["a"]["name"], b=fork["ways"]["b"]["name"]), f"options.fork {key}")
-        return self.fill(d["text"][key], table, f"text.{key}")
+            fork = next(f for f in d["options"]["forks"] if f["section"] == tail[0])
+            text = fork["ask"] if head == "ask" else fork["ways"][tail[1]]["text"]
+            return self.fill(text, dict(table, a=fork["ways"]["a"]["name"], b=fork["ways"]["b"]["name"]), f"options.forks[{tail[0]}] {key}")
+        return self.fill(d["text"].get(key, ""), table, f"text.{key}")
 
 
 def every_text(d) -> list[tuple[str, str]]:
     """플레이어가 보는 모든 글을 자리표를 채워 낸다."""
-    say, out = Say(d), []
-    for key in form.TEXTS:
+    say, out, on = Say(d), [], form.used(d)
+    for key in d["text"]:
+        if not on & set(form.TEXTS[key][1].split()):      # 이 설계에서는 안 나오는 글
+            continue
         if key == "forces":
             out += [("text.forces", t) for t in d["text"]["forces"]]
         elif key == "briefing":
             out += [(f"text.briefing[{i}]", say.fill(t, say.base, f"text.briefing[{i}]")) for i, t in enumerate(d["text"]["briefing"])]
         else:
             out.append((f"text.{key}", say(key, n=3, found=1, need=3)))
-    out += [(f"skills[{i}].text", say(f"skill {i}")) for i in range(len(d["skills"]))]
-    out += [(f"sections[{s['id']}].text.{k}", say(k, s)) for s in d["sections"] for k in form.SECTION_TEXT]
-    if "fork" in d.get("options", {}):
-        out += [("options.fork." + k, say(k)) for k in ("ask", "way a", "way b")]
+    out += [(f"skills[{i}].text", say(f"skill {i}")) for i in range(len(d["skills"]))] + [(f"offers.{k}", say(f"offer {k}")) for k in d["offers"]]
+    out += [(f"sections[{s['id']}].text.{k}", say(k, s)) for s in d["sections"] for k in s["text"]]
+    out += [(f"options.forks[{f['section']}] {k}", say(k)) for f in d["options"]["forks"] for k in (f"ask {f['section']}", f"way {f['section']} a", f"way {f['section']} b")]
     return out + [("title", d["title"]), ("description", d["description"])] + [(f"names.{u}", t) for u, t in d["names"].items()]
 
 
 def briefing(d: dict, say: Say) -> str:
-    who, body = 'Briefing("All players"){\n', [f'\tShow Portrait("{d["units"]["hero"]}", 0);\n']
+    who, body = 'Briefing("All players"){\n', [f'\tShow Portrait("{d["heroes"][0]["unit"]}", 0);\n']
     for i, line in enumerate(d["text"]["briefing"]):
         line = say.fill(line, say.base, f"text.briefing[{i}]")
         ms = 3000 + 90 * len(line)
@@ -143,27 +151,32 @@ def gate_spots(s) -> list[tuple[float, float]]:
 
 
 def locations(d: dict) -> dict[str, tuple]:
-    out = {"start": box(d["camp"]["start"], 5, 4), "hq": box(d["camp"]["army"], 4, 3), "hunt": box(d["camp"]["army"], 3)}
+    camp = d["camp"]
+    out = {"start": box(camp["start"], 5, 4), "hq": box(camp["army"], 4, 3), "feet": box(camp["start"], 3)}
     for i in range(1, d["players"] + 1):
-        out[f"me{i}"], out[f"near{i}"] = box(d["camp"]["start"], 2), box(d["camp"]["start"], 9, 7)
-    fork = d.get("options", {}).get("fork")
-    for key, way in (fork["ways"] if fork else {}).items():
-        out[f"fork {key}"], out[f"via {key}"] = box(way["sign"], 3, 2), box(way["via"], 7, 6)
+        out[f"me{i}"], out[f"near{i}"] = box(camp["start"], 2), box(camp["start"], 9, 7)
+    if d["crew"] == "pick":
+        out.update({f"pad{k}": box(p, 3, 2) for k, p in enumerate(d["pick"]["pads"])})
+    out.update({f"item{k}": box(s["by"].get("item") or s["by"]["at"], 3, 2) for k, s in enumerate(d["skills"]) if "item" in s["by"] or "at" in s["by"]})
+    cargo = next((s["cargo"]["at"] for s in d["sections"] if "at" in s.get("cargo", {})), None)
+    if cargo:
+        out["cargo"] = box(cargo, 10, 8)
+    forks = {f["section"]: f for f in d["options"]["forks"]}
     for n, s in enumerate(d["sections"], 1):
-        put = {"stop": box(s["stop"], 8, 6), "trip": box(s.get("trip", s["stop"]), 12, 10)}
+        put = {"stop": box(s["stop"], 9, 7) if s["kind"] == "run" else box(s["stop"], 8, 6), "trip": box(s.get("trip") or s.get("cargo", {}).get("at") or s["stop"], 12, 10)}
         put.update({f"nest {k}": box(p, 4) for k, p in s["nests"].items()})
-        put.update({f"sleep{i}": box(p, 4) for i, (_f, _n, p) in enumerate(s.get("sleepers", []))})
-        put.update({f"kit{i}": box(p, 2) for i, p in enumerate(s.get("kits", []))})
-        put.update({f"barrel{i}": box(p, *d["barrel"]["blast"]) for i, p in enumerate(s.get("barrels", []))})
-        put.update({f"people{i}": box(p[:2], 6, 5) for i, p in enumerate(s.get("people", []))})
-        put.update({f"find{i}": box(p, 3, 2) for i, p in enumerate(s.get("finds", []))})
+        for key, name, size in (("kits", "kit", (2, 2)), ("barrels", "barrel", tuple(d["barrel"]["blast"])), ("people", "people", (6, 5)), ("finds", "find", (3, 2))):
+            put.update({f"{name}{i}": box(p[:2], *size) for i, p in enumerate(s[key])})
+        put.update({f"sleep{i}": box(p, 4) for i, (_f, _n, p) in enumerate(s["sleepers"])})
+        put.update({f"target{i}": box(p[1:], 6, 5) for i, p in enumerate(s["targets"])})
+        put.update({f"den{i}": box(b["at"], 4) for i, b in enumerate(s["bosses"])})
         if "guard" in s:
             put["guard"] = box(s["guard"]["at"], 7, 6)
-        if "boss" in s:
-            put["den"] = box(s["boss"]["at"], 4)
         if "gate" in s:
             xs, ys = zip(*gate_spots(s))
             put["gate"] = (min(xs) - 1.5, min(ys) - 1.5, max(xs) - min(xs) + 4, max(ys) - min(ys) + 4)
+        for key, way in forks[s["id"]]["ways"].items() if s["id"] in forks else []:
+            put[f"fork {key}"], put[f"via {key}"] = box(way["sign"], 3, 2), box(way["via"], 7, 6)
         out.update({f"s{n} {k}": v for k, v in put.items()})
     w, h = d["map"]["size"]
     clip = {}
@@ -180,26 +193,42 @@ def fixed_units(d: dict) -> list[tuple]:
     def put(name, p, owner, safe=False):
         out.append((name, round((p[0] + .5) * 32), round((p[1] + .5) * 32), owner, safe))
     x, y = d["camp"]["army"]
-    put(u["commander"], (x, y), 7)
-    troop = [name for name, n in d["army"].items() for _ in range(n)]
-    ring = sorted(((dx * 1.5, dy * 1.5) for dx in range(-4, 5) for dy in range(-3, 4) if abs(dx) + abs(dy) > 1), key=lambda c: (c[0] ** 2 + c[1] ** 2 * 1.6, c))
-    for name, (dx, dy) in zip(troop, ring):
+    ring = sorted(((dx * 1.5, dy * 1.5) for dx in range(-5, 6) for dy in range(-4, 5) if abs(dx) + abs(dy) > 1), key=lambda c: (c[0] ** 2 + c[1] ** 2 * 1.6, c))
+    if "commander" in u:
+        put(u["commander"], (x, y), 7)
+    for name, (dx, dy) in zip([name for name, n in d["army"].items() for _ in range(n)], ring):
         put(name, (x + dx, y + dy), 7)
-    fork = d.get("options", {}).get("fork")
-    for way in (fork["ways"] if fork else {}).values():
-        put(rules.MARKS["fork"], way["sign"], 6, True)
+    if d["crew"] == "pick":                  # 비콘 뒤에 견본이 선다
+        for hero, (px, py) in zip([h["unit"] for h in d["heroes"] if h["start"]], d["pick"]["pads"]):
+            put(rules.MARKS["pick"], (px, py), 6, True)
+            put(hero, (px, py - 2), 6, True)
+    for s in d["skills"]:
+        if "item" in s["by"]:
+            put(rules.MARKS["find"], s["by"]["item"], 6, True)
+            put(u["find"], s["by"]["item"], 6, True)
+        elif "at" in s["by"]:
+            put(rules.MARKS["offer"], s["by"]["at"], 6, True)
+            if s["kind"] == "unit":
+                put(s["to"], (s["by"]["at"][0], s["by"]["at"][1] - 2), 6, True)
+    for f in d["options"]["forks"]:
+        for way in f["ways"].values():
+            put(rules.MARKS["fork"], way["sign"], 6, True)
     for s in d["sections"]:
         for key, role, safe in (("kits", "kit", True), ("barrels", "barrel", False), ("vehicles", "vehicle", False)):
-            for p in s.get(key, []):
+            for p in s[key]:
                 put(u[role], p, 6, safe)
-        for p in s.get("finds", []):
+        for p in s["finds"]:
             put(rules.MARKS["find"], p, 6, True)
             put(u["find"], p, 6, True)
-        for px, py, n in s.get("people", []):
+        for px, py, n, _unit in s["people"]:
             for i in range(min(n, 5)):
                 put(u["civilian"], (px + (i % 3 - 1) * 1.1, py + (i // 3) * 1.2), 6)
+        for name, px, py in s["targets"]:
+            put(name, (px, py), 8, True)
         if "guard" in s:
             put(s["guard"]["unit"], s["guard"]["at"], 7, True)
+        if "at" in s.get("cargo", {}):
+            put(s["cargo"]["unit"], s["cargo"]["at"], 7, True)
         if "gate" in s:
             for p in gate_spots(s):
                 put(u["wall"], p, 6, True)
@@ -251,8 +280,8 @@ def tables(cli, d, stats) -> None:
     upgrades, techs = table[b"PUPx"], table[b"PTEx"]
     upgrades[:] = bytes(61 * 26) + bytes(61 * 12)
     techs[:] = bytes(len(techs))
-    for t in cast.techs(d):                  # 연구가 끝난 채로 연다
-        for p in range(n):
+    for t in cast.techs(d):                  # 연구가 끝난 채로 연다. 부대의 의무병도 치료해야 하니 7번도 연다
+        for p in [*range(n), 6]:
             techs[p * 44 + t] = techs[528 + p * 44 + t] = 1
     with tempfile.TemporaryDirectory() as tmp:
         path, made = os.path.join(tmp, "b.chk"), os.path.join(tmp, "b.scx")
@@ -289,7 +318,7 @@ def place(cli, units) -> None:
 
 
 def ground(path, d, where):
-    """땅을 그리고 잰다. (맵, 폐건물 목록, 잰 거리, 어긋난 것)"""
+    """땅을 그리고 잰다. (맵, 폐건물 목록, 잰 거리, 못 노는 것, 알려 줄 것)"""
     w, h = d["map"]["size"]
     cli = scmap.new_map(path, w, h, d["map"]["tileset"], terrain=d["map"]["floor"], melee=False)
     land.paint(cli, d)
@@ -298,8 +327,8 @@ def ground(path, d, where):
     keep += [(x / 32 - 2, y / 32 - 2, 4, 4) for _n, x, y, *_ in fixed]
     ruins = land.ruins(cli, d, keep, unit_stats())
     land.decorate(cli, d, keep + [(x / 32 - a / 2 - 1, y / 32 - b / 2 - 1, a + 2, b + 2) for _n, x, y, a, b in ruins])
-    faults, far = land.check(cli, d, where, fixed, ruins, unit_stats())
-    return cli, ruins, far, faults
+    faults, far, notes = land.check(cli, d, fixed, ruins, unit_stats())
+    return cli, ruins, far, faults, notes
 
 
 _STATS = None
@@ -375,9 +404,11 @@ def reread(cli, d, stats) -> list[str]:
 def fields() -> str:
     head = ["| 칸 | 꼴 | 쓸 수 있는 값 | 필요 | 뜻 |", "|---|---|---|---|---|"]
     out = ["**맨 바깥**", "", *head, *form.table(form.TOP), "", "**기술 하나** (`skills`)", "", *head, *form.table(form.SKILL), "",
-           "**구역 하나** (`sections`)", "", *head, *form.table(form.SECTION), "", "**갈림길** (`options.fork`)", "", *head, *form.table(form.FORK),
-           "", "**글** (`text`)", "", "| 칸 | 언제, 무엇 |", "|---|---|", *(f"| `{k}` | {v} |" for k, v in form.TEXTS.items()),
-           "", "**소리** (`sounds`, 빼도 됨). 고를 것: " + ", ".join(cast.SOUND_NAMES) + ". 칸: " + ", ".join(rules.SOUNDS)]
+           "**구역 하나** (`sections`)", "", *head, *form.table(form.SECTION), "", "**갈림길 하나** (`options.forks`)", "", *head, *form.table(form.FORK),
+           "", "**글** (`text`)", "", "| 칸 | 언제, 무엇 | 필요 |", "|---|---|---|",
+           *(f"| `{k}` | {when} | {'꼭' if need == 'always' else ' 나 '.join(need.split()) + ' 를 쓸 때'} |" for k, (when, need) in form.TEXTS.items()),
+           "", "**소리** (`sounds`, 빼도 됨). 게임 안의 소리 파일 경로를 적는다. 칸과 기본값: " + ", ".join(f"{k} `{v}`" for k, v in rules.SOUNDS.items()),
+           "", "**일부러 벗어나기** (`bend`)", "", *(f"- `{k}`: {v}" for k, v in form.BENDS.items())]
     return "\n".join(out)
 
 
@@ -401,18 +432,26 @@ def make(args) -> None:
         raise Refused({"형식": faults})
     form.expand(d)
     stats = unit_stats()
-    groups = {"구성": cast.judge(d, stats) + quality.design(d, stats), "글": quality.words(d)}
+    groups = {"구성": cast.judge(d, stats)}
+    groups["구성"] += quality.design(d, stats, not groups["구성"])
+    if not groups["구성"]:
+        groups["글"] = quality.words(d)
     examples = os.path.join(HERE, "examples")
     for path in [os.path.join(examples, f) for f in sorted(os.listdir(examples)) if f.endswith(".json")] + args.unlike:
         other = form.load(path)
         if "sections" in other and os.path.realpath(path) != os.path.realpath(args.design):
             groups.setdefault("닮음", []).extend(quality.likeness(d, other, os.path.basename(path)))
+    if "similar" in d["bend"]:
+        groups.pop("닮음", None)
     extra = ""
     if args.extra_triggers:
         with open(args.extra_triggers, encoding="utf-8") as f:
             extra = f.read()
     more = form.load(args.extra_objects) if args.extra_objects else None
-    where = locations(d)
+    try:
+        where = locations(d)
+    except KeyError as e:                    # 역할이 빠져 자리를 못 잡는다. 까닭은 구성에 있다
+        raise Refused(groups) if groups["구성"] else e
     if len(where) + len((more or {}).get("locations", [])) > 254:
         groups["구성"].append(f"sections: 로케이션이 {len(where)}개입니다(254개까지). 떼가 나오는 곳이나 놓는 것을 줄이세요")
     target = args.look or args.out
@@ -420,11 +459,19 @@ def make(args) -> None:
         draft = os.path.join(tmp, os.path.basename(tmp) + ".scx")
         far = None
         try:
-            cli, ruins, far, groups["지형"] = ground(draft, d, where)
+            cli, ruins, far, groups["지형"], notes = ground(draft, d, where)
+            d["notes"] += notes
+            for key, path in d["sounds"].items():
+                try:
+                    cli.run("has-asset", cli.install, path)
+                except CliError:
+                    groups["구성"].append(f"sounds.{key}: 설치본에 {path} 가 없습니다. splash-cli has-asset 으로 있는 소리를 찾아 적으세요")
         except (KeyError, IndexError, CliError) as e:
             if not groups["구성"]:
                 raise
             groups["지형"] = [f"구성이 틀려 땅을 재지 못했습니다({type(e).__name__} {e})"]
+        if d["notes"]:
+            print("[알림] 막지는 않습니다. 바란 대로인지 보세요\n  - " + "\n  - ".join(d["notes"]))
         if args.look and far is not None:
             place(cli, fixed_units(d) + [(name, x, y, 12, True) for name, x, y, _a, _b in ruins])
             cli.set_map_name("[쓰지 마세요] " + d["title"])
@@ -437,7 +484,11 @@ def make(args) -> None:
         if not groups["구성"] and far is not None:
             table = balance.measure(d, stats, far, args.games)
             print(balance.report(d, table), flush=True)
-            groups["난이도"] = balance.judge(d, table)
+            groups["난이도"], more_notes = balance.judge(d, table)
+            if more_notes:
+                print("[알림] 난이도\n  - " + "\n  - ".join(more_notes))
+        if not groups["구성"] and not groups.get("글"):
+            groups["진행"] = simulate.dead_end(d)
         failed = Refused(groups)
         if failed.faults:
             raise failed
