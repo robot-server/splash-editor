@@ -13,6 +13,7 @@
 | [bomb-dodge](bomb-dodge/NOTES.md) | 박자를 보고 터지는 폭탄 사이로 지나가 끝까지 간다 | 1~6 | 15~20스테이지 |
 | [vulture-control](vulture-control/NOTES.md) | 벌처 한 대로 거리를 벌리며 쏴서 단계마다 오는 적을 다 잡는다 | 1~6 | 7~12단계 |
 | [mutal-control](mutal-control/NOTES.md) | 뽑힌 번호의 적을 새로 받은 공중 편대로 치고 빠지며 잡는다 | 1~6 | 8~60분 |
+| [turn-control](turn-control/NOTES.md) | 한 명씩 차례로 나가 판마다 다른 부대로 적을 다 잡고, 못 깨면 다음 사람이 이어받는다 | 1~6 | 5~40분, 예시 7~8분 |
 | [control-maker](control-maker/NOTES.md) | 돌아가며 컨트롤 판을 만들고, 만든 사람까지 다 같이 깨며 끝까지 버틴다 | 1~6 | 예시 18~29분(모의) |
 | [random-magic](random-magic/NOTES.md) | 라운드마다 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 15분 이상, 예시 17~21분, 보스 있음 |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 | 1~7 | 6~50분 |

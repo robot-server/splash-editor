@@ -1,0 +1,95 @@
+{
+  "concept": "두세 기로 몇 배 많은 적을 잡는 소수 컨트롤 시험. 한 명이 하는 동안 나머지는 옆에서 보고 배운다.",
+  "choices": [
+    "거리를 벌리며 천천히 잡을까, 적이 흩어진 틈에 한 번에 붙을까",
+    "마법과 스팀팩을 처음에 다 쓸까, 적이 뭉칠 때까지 참을까",
+    "가운데 언덕 둘을 끼고 돌까, 넓은 쪽으로 끌고 나갈까"
+  ],
+  "people": 6,
+  "map": {"size": [96, 96], "tileset": 4},
+  "terrain": {
+    "base": "Water", "path": "Dirt", "pad": "Dirt", "pad_size": [4, 2],
+    "order": ["Dirt", "Mud", "Jungle", "Ruins", "High Dirt"],
+    "shapes": [
+      {"type": "Dirt", "outline": "leaf", "box": [3, 8, 25, 26]}, {"type": "Jungle", "outline": "oval", "box": [7, 12, 21, 22]},
+      {"type": "Dirt", "outline": "oval", "box": [4, 38, 24, 58]}, {"type": "Jungle", "outline": "oval", "box": [8, 42, 20, 54]},
+      {"type": "Dirt", "outline": "round", "box": [4, 72, 24, 90]}, {"type": "Ruins", "outline": "oval", "box": [9, 77, 19, 85]}
+    ]
+  },
+  "decor": [[3, 6, 26, 28], [3, 36, 26, 60], [3, 70, 26, 92]],
+  "arena": {
+    "box": [32, 4, 72, 62], "mine": [52, 48], "foe": [52, 18],
+    "look": {"shape": "hourglass", "floor": "Dirt", "marks": [
+      {"type": "Mud", "at": [0, 0], "size": [9, 20]}, {"type": "Jungle", "at": [-10, 18], "size": [4, 5]}, {"type": "Jungle", "at": [10, 18], "size": [4, 5]},
+      {"type": "Ruins", "at": [0, 0], "size": [3, 4]}, {"type": "High Dirt", "at": [-9, 0], "size": [2, 2]}, {"type": "High Dirt", "at": [9, 0], "size": [2, 2]}
+    ]}
+  },
+  "lobby": {
+    "box": [32, 70, 72, 92], "beacon": [52, 81], "shape": "octagon",
+    "marks": [{"type": "Mud", "at": [0, 0], "size": [11, 6]}, {"type": "Ruins", "at": [0, 0], "size": [5, 3]}],
+    "spots": [[42, 77], [62, 85], [62, 77], [42, 85], [41, 81], [63, 81]]
+  },
+  "line": [[84, 56], [84, 46], [84, 36], [84, 26], [84, 16], [84, 6]],
+  "marker": "Terran Civilian",
+  "stages": [
+    {"title": "메딕은 뒤에", "tip": "스팀팩을 쓰고 메딕을 마린 뒤에 세우세요.", "mine": {"Terran Marine": 6, "Terran Medic": 1}, "foes": {"Zerg Zergling": 13}},
+    {"title": "치고 빠지기", "tip": "한 대 쏘고 바로 빠지세요. 저글링이 붙으면 위험합니다.", "mine": {"Terran Vulture": 2}, "foes": {"Zerg Zergling": 6}},
+    {"title": "드라군 셋", "tip": "저글링에 둘러싸이지 말고 계속 물러나면서 쏘세요.", "mine": {"Protoss Dragoon": 3}, "foes": {"Zerg Zergling": 7}},
+    {"title": "스톰 두 방", "tip": "히드라가 뭉쳤을 때 스톰을 쓰세요.", "mine": {"Protoss High Templar": 2, "Terran Marine": 6}, "foes": {"Zerg Hydralisk": 12}},
+    {"title": "질럿 끌고 다니기", "tip": "질럿이 느립니다. 한 대 쏘고 한 걸음 물러나세요.", "mine": {"Zerg Hydralisk": 8}, "foes": {"Protoss Zealot": 5}},
+    {"title": "락다운", "tip": "골리앗에 락다운을 걸고 안 걸린 것부터 잡으세요.", "mine": {"Terran Ghost": 6}, "foes": {"Terran Goliath": 5}, "fight": 230},
+    {"title": "레이스 대 뮤탈", "tip": "레이스가 더 멀리서 쏩니다. 다친 레이스는 뒤로 빼세요.", "mine": {"Terran Wraith": 6}, "foes": {"Zerg Mutalisk": 8}},
+    {"title": "불길 앞으로", "tip": "저글링이 뭉쳐서 올 때 한 줄로 서서 태우세요.", "mine": {"Terran Firebat": 5, "Terran Medic": 2}, "foes": {"Zerg Zergling": 22}},
+    {"title": "리버 세 기", "tip": "스캐럽은 계속 채워집니다. 리버 셋을 붙여 두세요.", "mine": {"Protoss Reaver": 3}, "foes": {"Zerg Hydralisk": 23}},
+    {"title": "벌처 셋 대 히드라", "tip": "히드라가 멈출 때 들어가서 한 대 쏘고 나오세요.", "mine": {"Terran Vulture": 3}, "foes": {"Zerg Hydralisk": 3}},
+    {"title": "아콘을 피해라", "tip": "아콘 둘을 끌고 다니면서 질럿부터 잡으세요.", "mine": {"Terran Marine": 10, "Terran Medic": 2}, "foes": {"Protoss Archon": 2, "Protoss Zealot": 4}},
+    {"title": "벌처와 골리앗", "tip": "벌처로 질럿을 돌리고 골리앗은 뒤에서 쏘세요.", "mine": {"Terran Vulture": 4, "Terran Goliath": 2}, "foes": {"Protoss Zealot": 8}},
+    {"title": "스카웃 편대", "tip": "다섯 기를 뭉쳐서 뮤탈을 하나씩 줄이세요.", "mine": {"Protoss Scout": 5}, "foes": {"Zerg Mutalisk": 8}, "fight": 220},
+    {"title": "마지막, 벌처 두 대", "tip": "질럿 셋입니다. 넓게 돌면서 한 대씩 쏘세요.", "mine": {"Terran Vulture": 2}, "foes": {"Protoss Zealot": 3}}
+  ],
+  "chances": 4,
+  "seconds": {"line": 20, "ready": 6, "fight": 180, "rest": 4, "ending": 10},
+  "sounds": {"stage": "sound\\Misc\\Transmission.wav", "win": "sound\\Misc\\TRescue.wav", "lose": "sound\\Misc\\Buzz.wav"},
+  "theme": {
+    "title": "\u0004한 명씩 소수 컨트롤",
+    "description": "한 명씩 나와서 적은 유닛으로 많은 적을 잡습니다. 다음 판은 다음 사람이 합니다. 1~6인용이고 혼자서도 됩니다.",
+    "forces": {"people": "컨트롤 할 사람", "computer": "상대"},
+    "objectives": "\u0003한 명씩 소수 컨트롤\n\u0002차례가 오면 받은 유닛으로 적을 다 잡으세요.\n\u0007승리: \u0004{total}판\u0002을 다 깨기\n\u0006패배: \u0002모두 합쳐 \u0004{chances}번\u0002 실패\n\u0002못 깨면 다음 사람이 같은 판을 합니다.\n\u0002경기장 밖으로 나간 유닛은 죽습니다.",
+    "briefing": [
+      "한 번에 한 명만 싸웁니다.",
+      "비콘에 먼저 올라간 사람부터 차례가 정해집니다.",
+      "판마다 받는 유닛도 적도 다릅니다. 한 판이 끝나면 다음 사람 차례입니다.",
+      "실패는 다 같이 {chances}번까지입니다. 내 차례가 아닐 때 다음 판을 어떻게 깰지 봐 두세요."
+    ],
+    "board": "깬 판",
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색"],
+    "marker": "차례표",
+    "beacon": "줄 서는 곳",
+    "names": {
+      "Terran Vulture": "벌처", "Terran Marine": "마린", "Terran Medic": "메딕", "Terran Firebat": "파이어뱃", "Terran Wraith": "레이스",
+      "Terran Ghost": "고스트", "Terran Goliath": "골리앗",
+      "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라", "Zerg Mutalisk": "뮤탈",
+      "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss High Templar": "하이템플러", "Protoss Archon": "아콘", "Protoss Reaver": "리버",
+      "Protoss Scout": "스카웃"
+    },
+    "messages": {
+      "welcome": "\u0003시민을 비콘에 올리세요. 먼저 올라간 사람부터 합니다.",
+      "place": "\u0007내 차례는 {place}번째입니다.",
+      "stage": "\u0003{n}/{total}판. {title}\n\u0004{mine} \u0002대 \u0004{foe}",
+      "turn": "\u0007내 차례입니다! \u0003{n}/{total}판. {title}\n\u0004내 유닛: {mine}\n\u0006적: {foe}\n\u0002{tip}",
+      "next": "\u0003다음은 내 차례입니다. 잘 봐 두세요.",
+      "go": "\u0003적이 옵니다!",
+      "win": "\u0007깼습니다!",
+      "win_other": "\u0007{color} 성공!",
+      "wiped": "\u0006유닛을 다 잃었습니다. 같은 판을 다시 합니다.",
+      "timeout": "\u0006시간이 다 됐습니다. 같은 판을 다시 합니다.",
+      "hand_over": "\u0002다음 사람 차례입니다. 나는 맨 뒤로 갑니다.",
+      "lose_other": "\u0006{color} 실패. 같은 판을 다음 사람이 합니다.",
+      "left": "\u0003남은 기회 \u0004{left}번",
+      "last": "\u0006마지막 기회입니다. 이번에 못 깨면 모두 집니다!",
+      "gone": "\u0002하던 사람이 나갔습니다. 기회는 안 줄고 같은 판을 다시 합니다.",
+      "victory": "\u0007{total}판을 다 깼습니다! 모두 승리!",
+      "defeat": "\u0006기회를 다 썼습니다. 모두 졌습니다."
+    }
+  }
+}

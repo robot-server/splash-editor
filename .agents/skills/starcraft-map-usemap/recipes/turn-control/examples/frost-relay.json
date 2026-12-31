@@ -1,0 +1,92 @@
+{
+  "concept": "큰 부대를 넘겨받아 한 번에 굴리는 물량 컨트롤 이어달리기. 뭉치면 녹고 펼치면 이긴다.",
+  "choices": [
+    "부대를 넓게 펼쳐 둘러쌀까, 비스듬한 길목에서 맞을까",
+    "앞줄이 녹는 동안 무엇을 먼저 점사할까",
+    "못 깬 판을 이어받으면 앞사람과 똑같이 할까, 자리를 바꿀까"
+  ],
+  "people": 4,
+  "map": {"size": [96, 64], "tileset": 7},
+  "terrain": {
+    "base": "Water", "path": "Dirt", "pad": "Dirt", "pad_size": [4, 2],
+    "order": ["Dirt", "Mud", "Crushed Rock", "Flagstones", "High Dirt"],
+    "shapes": [
+      {"type": "Dirt", "outline": "round", "box": [68, 47, 94, 62]}, {"type": "Crushed Rock", "outline": "oval", "box": [73, 50, 89, 59]}
+    ]
+  },
+  "decor": [[66, 46, 95, 63]],
+  "arena": {
+    "box": [3, 15, 61, 61], "mine": [17, 48], "foe": [47, 28],
+    "look": {"shape": "oval", "floor": "Dirt", "marks": [
+      {"type": "Mud", "at": [0, 0], "size": [22, 6], "once": true}, {"type": "Crushed Rock", "at": [-15, 10], "size": [6, 5], "once": true},
+      {"type": "Crushed Rock", "at": [15, -10], "size": [6, 5], "once": true}, {"type": "Flagstones", "at": [0, 0], "size": [6, 4], "once": true},
+      {"type": "High Dirt", "at": [-9, -11], "size": [2, 1], "once": true}, {"type": "High Dirt", "at": [9, 11], "size": [2, 1], "once": true}
+    ]}
+  },
+  "lobby": {
+    "box": [66, 14, 94, 42], "beacon": [80, 28], "shape": "oval", "floor": "Dirt",
+    "marks": [{"type": "Flagstones", "at": [0, 0], "size": [5, 5]}],
+    "spots": [[73, 24], [87, 24], [73, 32], [87, 32]]
+  },
+  "line": [[10, 7], [26, 7], [42, 7], [58, 7]],
+  "marker": "Terran Civilian",
+  "stages": [
+    {"title": "바이오닉 펼치기", "tip": "반달 모양으로 서서 스팀팩을 쓰세요.", "mine": {"Terran Marine": 12, "Terran Medic": 2}, "foes": {"Zerg Zergling": 27}},
+    {"title": "드라군 물러나며 쏘기", "tip": "다 같이 한 발 쏘고 다 같이 물러나세요.", "mine": {"Protoss Dragoon": 11}, "foes": {"Protoss Zealot": 11}},
+    {"title": "불길 벽", "tip": "다친 파벳은 뒤로 빼서 메딕에게 맡기세요.", "mine": {"Terran Firebat": 10, "Terran Medic": 3}, "foes": {"Protoss Zealot": 14}},
+    {"title": "탱크 둘 지키기", "tip": "탱크를 시즈 모드로 바꾸고 마린이 앞을 막으세요.", "mine": {"Terran Marine": 8, "Terran Medic": 2, "Terran Siege Tank (Tank Mode)": 2}, "foes": {"Zerg Hydralisk": 16, "Zerg Zergling": 8}},
+    {"title": "스톰으로 녹이기", "tip": "질럿이 앞에서 잡아 두는 동안 스톰을 뒤쪽에 쓰세요.", "mine": {"Protoss High Templar": 4, "Protoss Zealot": 6}, "foes": {"Zerg Hydralisk": 20}},
+    {"title": "스카웃 열둘", "tip": "뮤탈 하나를 다 같이 쏘고 다음으로 넘어가세요.", "mine": {"Protoss Scout": 12}, "foes": {"Zerg Mutalisk": 18}},
+    {"title": "벌처 떼", "tip": "히드라가 쏘기 전에 한 줄로 들어가서 쏘고 나오세요.", "mine": {"Terran Vulture": 8}, "foes": {"Zerg Hydralisk": 8}},
+    {"title": "히드라 산개", "tip": "아콘이 오면 흩어지고, 질럿부터 줄이세요.", "mine": {"Zerg Hydralisk": 16}, "foes": {"Protoss Zealot": 9, "Protoss Archon": 1}},
+    {"title": "시즈 라인", "tip": "탱크를 나눠서 펼치고 마린은 탱크 사이에 세우세요.", "mine": {"Terran Siege Tank (Tank Mode)": 5, "Terran Marine": 8}, "foes": {"Protoss Dragoon": 12}},
+    {"title": "레이스 편대", "tip": "스카웃 하나씩 점사하고, 맞는 레이스는 빼세요.", "mine": {"Terran Wraith": 11}, "foes": {"Protoss Scout": 10}},
+    {"title": "메카닉", "tip": "벌처로 질럿을 옆으로 끌고 골리앗은 계속 쏘세요.", "mine": {"Terran Vulture": 6, "Terran Goliath": 4}, "foes": {"Protoss Zealot": 13}},
+    {"title": "아콘 셋", "tip": "아콘 앞에 뭉쳐 있으면 녹습니다. 넓게 물러나세요.", "mine": {"Terran Marine": 14, "Terran Medic": 3}, "foes": {"Protoss Archon": 3, "Protoss Zealot": 5}},
+    {"title": "마지막, 다 섞인 부대", "tip": "탱크부터 펼치고, 파벳으로 앞을 막으세요.", "mine": {"Terran Marine": 8, "Terran Medic": 2, "Terran Firebat": 3, "Terran Siege Tank (Tank Mode)": 2}, "foes": {"Zerg Hydralisk": 20, "Zerg Zergling": 10}}
+  ],
+  "chances": 3,
+  "seconds": {"line": 15, "ready": 9, "fight": 180, "rest": 5, "ending": 12},
+  "theme": {
+    "title": "\u0004이어받는 물량전",
+    "description": "열 기가 넘는 부대를 한 명씩 돌아가며 굴립니다. {total}판을 깨면 승리. 1~4인용이고 혼자서도 됩니다.",
+    "forces": {"people": "우리 편", "computer": "몰려오는 적"},
+    "objectives": "\u0003이어받는 물량전\n\u0002한 명씩 큰 부대를 받아 싸웁니다.\n\u0002지면 다음 사람이 똑같은 부대로 다시 합니다.\n\u0007승리: \u0004{total}판\u0002까지 이기기\n\u0006패배: \u0002다 같이 \u0004{chances}번\u0002 지기",
+    "briefing": [
+      "유닛이 많이 나오는 컨트롤 맵입니다.",
+      "줄 선 차례대로 한 명씩 경기장에 나갑니다.",
+      "부대가 나오면 잠깐 준비 시간이 있습니다. 번호부터 지정하고 진형을 잡으세요.",
+      "한 사람이 져도 끝은 아닙니다. 다음 사람이 같은 판을 이어서 합니다.",
+      "다 같이 {chances}번 지면 게임이 끝납니다."
+    ],
+    "board": "이긴 횟수",
+    "colors": ["레드", "블루", "틸", "퍼플"],
+    "marker": "대기 번호",
+    "beacon": "번호표",
+    "names": {
+      "Terran Marine": "마린", "Terran Medic": "메딕", "Terran Firebat": "파벳", "Terran Vulture": "벌처", "Terran Wraith": "레이스",
+      "Terran Siege Tank (Tank Mode)": "탱크", "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라", "Zerg Mutalisk": "뮤탈",
+      "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss High Templar": "하템", "Protoss Archon": "아콘",
+      "Terran Goliath": "골리앗", "Protoss Scout": "스카웃"
+    },
+    "messages": {
+      "welcome": "\u0003가운데 비콘을 밟으면 번호를 받습니다. 빠른 순서입니다.",
+      "place": "\u0004{place}번 받았습니다.",
+      "stage": "\u0002[{n}/{total}] \u0004{title}\n\u0002{mine}\n\u0002상대는 {foe}",
+      "turn": "\u0003나가세요! [{n}/{total}] {title}\n\u0004{mine}\n\u0006상대는 {foe}\n\u0002{tip}",
+      "next": "\u0002이 다음이 나입니다.",
+      "go": "\u0006준비 끝! 상대가 움직입니다.",
+      "win": "\u0007이겼습니다!",
+      "win_other": "\u0007{color} 승리! 다음 판으로 넘어갑니다.",
+      "wiped": "\u0006전멸했습니다. 이 판을 못 넘었습니다.",
+      "timeout": "\u0006너무 오래 걸렸습니다. 시계가 0이 되면 진 것으로 칩니다.",
+      "hand_over": "\u0002뒷사람에게 넘깁니다. 다시 줄을 섰습니다.",
+      "lose_other": "\u0006{color} 패배. 같은 부대로 한 번 더 합니다.",
+      "left": "\u0002기회 {left}번 남음",
+      "last": "\u0006이제 지면 끝입니다!",
+      "gone": "\u0002싸우던 사람이 나갔습니다. 이 판은 처음부터 다시 합니다.",
+      "victory": "\u0007마지막 판까지 이겼습니다!",
+      "defeat": "\u0006{chances}번 다 졌습니다. 다시 도전해 보세요."
+    }
+  }
+}
