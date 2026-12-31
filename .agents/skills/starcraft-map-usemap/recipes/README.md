@@ -29,6 +29,7 @@
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
 | [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다 | 1~6 | 12~45분, 우두머리 있음 |
 | [hunt-rpg](hunt-rpg/NOTES.md) | 사방의 적 기지를 사냥하며 진화하고 물건을 모아 탈출한다 | 1~5 | 15~75분 |
+| [village-rescue](village-rescue/NOTES.md) | 영웅 둘을 데리고 지도를 다니며 부딪친 적과 싸움터에서 싸워 마을을 하나씩 되찾는다 | 1~4 | 모의로 32~54분, 마을마다 보스, 한 번뿐인 마지막 싸움 |
 | [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |
 | [infection-tag](infection-tag/NOTES.md) | 닿으면 감염된다. 문을 막고 달아나며 시간까지 버틴다 | 1~6 | 3~8분 |
 | [random-blood](random-blood/NOTES.md) | 랜덤 유닛으로 싸워 킬을 모으고 영웅을 뽑아 합치는 난투 | 컴퓨터까지 5~8 | 15~60분 |

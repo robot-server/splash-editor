@@ -1,0 +1,463 @@
+{
+ "concept": "사막 한가운데 우물터에서 네 갈래 길로 나가 도적에게 빼앗긴 마을을 되찾는다. 어느 길부터 갈지 고른다.",
+ "worries": ["쉬운 마을부터 갈까, 골드를 많이 주는 어려운 마을부터 갈까", "골드로 승급부터 할까, 마지막 싸움에 쓸 부적을 사 둘까", "큰 적에게 센 영웅과 작은 적에게 센 영웅을 어떻게 짝지을까"],
+ "players": 3,
+ "size": [128, 128],
+ "terrain": {
+  "tileset": 5,
+  "base": "High Dirt",
+  "seed": 4,
+  "doodads": 420,
+  "layers": [
+   {
+    "paint": "Dirt",
+    "rough": 2.2,
+    "shapes": [
+     {"places": 2.4},
+     {"roads": 3.6}
+    ]
+   },
+   {
+    "paint": "Dirt",
+    "shapes": [
+     {"halls": 1}
+    ]
+   },
+   {
+    "paint": "Sand Dunes",
+    "patches": 0.5,
+    "grain": [0.12, 0.4],
+    "on": ["Dirt"],
+    "edge": 2
+   },
+   {
+    "paint": "Tar",
+    "rough": 1.2,
+    "on": ["Dirt", "Sand Dunes"],
+    "edge": 2,
+    "clear": 1.2,
+    "shapes": [
+     {"oval": [12, 68, 4, 3]},
+     {"oval": [88, 58, 4, 3]},
+     {"oval": [53, 31, 4, 3]}
+    ]
+   },
+   {
+    "paint": "Dried Mud",
+    "patches": 0.42,
+    "grain": [0.25, 0.6],
+    "on": ["Dirt"],
+    "edge": 2
+   },
+   {
+    "paint": "Rocky Ground",
+    "rough": 1,
+    "on": ["Dirt"],
+    "edge": 2,
+    "shapes": [
+     {"roads": 1.3}
+    ]
+   },
+   {
+    "paint": "Crags",
+    "patches": 0.36,
+    "grain": [0.3, 0.7],
+    "on": ["Sand Dunes"],
+    "edge": 2,
+    "clear": 1
+   }
+  ]
+ },
+ "roads": [["home", "pass_w", 3], ["pass_w", "well", 3], ["home", "pass_s", -3], ["pass_s", "kiln", 3], ["pass_w", "dunes", 0], ["dunes", "pass_s", 0], ["home", "pass_e", 3], ["pass_e", "mint", -3], ["home", "pass_n", -3], ["pass_n", "fort", 3], ["pass_n", "portal", 2]],
+ "token": "Terran Civilian",
+ "gate_unit": "Terran Supply Depot",
+ "hall": {
+  "at": [111, 58],
+  "size": [17, 18]
+ },
+ "rooms": {
+  "size": [13, 10],
+  "at": [[111, 81], [111, 99], [111, 117]]
+ },
+ "arena": {
+  "at": [111, 12],
+  "size": [20, 13]
+ },
+ "final": {
+  "at": [111, 34],
+  "size": [22, 15],
+  "portal": [47, 9],
+  "level": 18,
+  "gather": 20,
+  "escort": [["blade", 2]],
+  "bosses": [
+   {"unit": "Tassadar/Zeratul (Archon)", "hp": 5536, "armor": 2, "damage": 29, "shields": 3690},
+   {"unit": "Infested Kerrigan (Infested Terran)", "hp": 7996, "armor": 1, "damage": 22}
+  ]
+ },
+ "home": {
+  "at": [47, 63],
+  "radius": 8,
+  "heal": [44, 66],
+  "houses": [["Terran Starport", 1], ["Terran Academy", 1], ["Terran Bunker", 2]]
+ },
+ "villages": [
+  {
+   "id": "well",
+   "at": [17, 103],
+   "radius": 8,
+   "heal": [13, 106],
+   "lair": [18, 95],
+   "level": 5,
+   "houses": [["Terran Refinery", 1], ["Terran Bunker", 2]],
+   "boss": {"unit": "Fenix (Zealot)", "hp": 3650, "armor": 1, "damage": 17, "shields": 730},
+   "exp": 800,
+   "gold": 40
+  },
+  {
+   "id": "kiln",
+   "at": [80, 104],
+   "radius": 8,
+   "heal": [84, 108],
+   "lair": [72, 103],
+   "level": 9,
+   "houses": [["Terran Factory", 1], ["Terran Bunker", 1], ["Terran Academy", 1]],
+   "boss": {"unit": "Aldaris (Templar)", "hp": 5629, "armor": 1, "damage": 23, "shields": 649},
+   "escort": [["blade", 2]],
+   "exp": 1500,
+   "gold": 120
+  },
+  {
+   "id": "mint",
+   "at": [80, 20],
+   "radius": 8,
+   "heal": [84, 17],
+   "lair": [81, 29],
+   "level": 12,
+   "houses": [["Terran Barracks", 1], ["Terran Bunker", 2]],
+   "boss": {"unit": "Fenix (Dragoon)", "hp": 6494, "armor": 1, "damage": 52, "shields": 866},
+   "escort": [["blade", 2]],
+   "exp": 2400,
+   "gold": 160,
+   "gate": {
+    "road": ["home", "pass_e"],
+    "after": ["well", "kiln"]
+   }
+  },
+  {
+   "id": "fort",
+   "at": [16, 21],
+   "radius": 8,
+   "heal": [12, 18],
+   "lair": [24, 22],
+   "level": 15,
+   "houses": [["Terran Command Center", 1], ["Terran Bunker", 2]],
+   "boss": {"unit": "Alexei Stukov (Ghost)", "hp": 9999, "armor": 1, "damage": 53},
+   "escort": [["blade", 2]],
+   "exp": 3200,
+   "gold": 160,
+   "gate": {
+    "road": ["home", "pass_n"],
+    "after": ["well", "kiln"]
+   }
+  }
+ ],
+ "zones": [
+  {
+   "id": "pass_w",
+   "at": [17, 64],
+   "radius": 8,
+   "level": 1,
+   "packs": [
+    {"mark": "blade", "roam": 3, "group": [["blade", 3]], "gold": 10}
+   ]
+  },
+  {
+   "id": "dunes",
+   "at": [32, 83],
+   "radius": 6,
+   "level": 4,
+   "packs": [
+    {"mark": "walker", "roam": 2, "group": [["walker", 1], ["blade", 2]], "gold": 14}
+   ]
+  },
+  {
+   "id": "pass_s",
+   "at": [50, 102],
+   "radius": 8,
+   "level": 7,
+   "packs": [
+    {"mark": "blade", "roam": 2, "group": [["blade", 6]], "gold": 18},
+    {"mark": "walker", "roam": 2, "group": [["walker", 3]], "gold": 22}
+   ]
+  },
+  {
+   "id": "pass_e",
+   "at": [82, 63],
+   "radius": 8,
+   "level": 10,
+   "packs": [
+    {"mark": "gunner", "roam": 3, "group": [["gunner", 3]], "gold": 30},
+    {"mark": "walker", "roam": 1, "group": [["walker", 3], ["gunner", 1]], "gold": 34}
+   ]
+  },
+  {
+   "id": "pass_n",
+   "at": [47, 26],
+   "radius": 8,
+   "level": 13,
+   "packs": [
+    {"mark": "spirit", "roam": 2, "group": [["spirit", 2]], "gold": 42},
+    {"mark": "gunner", "roam": 2, "group": [["gunner", 4]], "gold": 40}
+   ]
+  }
+ ],
+ "foes": {
+  "blade": {"unit": "Protoss Zealot", "hp": 140, "armor": 0, "damage": 13, "shields": 30},
+  "walker": {"unit": "Protoss Dragoon", "hp": 280, "armor": 0, "damage": 46, "shields": 60},
+  "gunner": {"unit": "Infested Duran", "hp": 544, "armor": 0, "damage": 57},
+  "spirit": {"unit": "Protoss Archon", "hp": 356, "armor": 0, "damage": 48, "shields": 600}
+ },
+ "classes": [
+  {
+   "id": "wolf",
+   "pad": [104, 55],
+   "stages": [
+    {"unit": "Zerg Zergling", "hp": 560, "armor": 0, "damage": 7, "bonus": 1},
+    {"unit": "Devouring One (Zergling)", "hp": 1000, "armor": 1, "damage": 12, "bonus": 2}
+   ]
+  },
+  {
+   "id": "spine",
+   "pad": [108, 55],
+   "stages": [
+    {"unit": "Zerg Hydralisk", "hp": 580, "armor": 0, "damage": 23, "bonus": 3},
+    {"unit": "Hunter Killer (Hydralisk)", "hp": 1040, "armor": 1, "damage": 40, "bonus": 5}
+   ]
+  },
+  {
+   "id": "tusk",
+   "pad": [112, 55],
+   "stages": [
+    {"unit": "Zerg Ultralisk", "hp": 820, "armor": 0, "damage": 15, "bonus": 2},
+    {"unit": "Torrasque (Ultralisk)", "hp": 1500, "armor": 1, "damage": 26, "bonus": 3}
+   ]
+  },
+  {
+   "id": "wagon",
+   "pad": [116, 55],
+   "stages": [
+    {"unit": "Terran Goliath", "hp": 640, "armor": 0, "damage": 18, "bonus": 3},
+    {"unit": "Alan Schezar (Goliath)", "hp": 1160, "armor": 1, "damage": 33, "bonus": 5}
+   ]
+  },
+  {
+   "id": "scout",
+   "pad": [105, 61],
+   "stages": [
+    {"unit": "Terran Marine", "hp": 640, "armor": 0, "damage": 14, "bonus": 2},
+    {"unit": "Jim Raynor (Marine)", "hp": 1140, "armor": 1, "damage": 24, "bonus": 3}
+   ]
+  },
+  {
+   "id": "torch",
+   "pad": [110, 61],
+   "stages": [
+    {"unit": "Terran Firebat", "hp": 740, "armor": 0, "damage": 11, "bonus": 2},
+    {"unit": "Gui Montag (Firebat)", "hp": 1320, "armor": 1, "damage": 19, "bonus": 3}
+   ]
+  },
+  {
+   "id": "hawk",
+   "pad": [115, 61],
+   "stages": [
+    {"unit": "Terran Ghost", "hp": 580, "armor": 0, "damage": 31, "bonus": 5},
+    {"unit": "Sarah Kerrigan (Ghost)", "hp": 1040, "armor": 1, "damage": 56, "bonus": 8}
+   ]
+  }
+ ],
+ "growth": {
+  "levels": [700, 1600, 2700, 4000, 5600, 7500, 9700, 12200, 15000, 18200, 21800, 25800, 30200, 35200, 40800, 47000, 54000, 62000, 71000, 81000],
+  "attack": 10,
+  "armor": 11
+ },
+ "promote": {
+  "village": "kiln",
+  "at": [[77, 110], [83, 99]],
+  "exp": 14000,
+  "gold": 350
+ },
+ "crowd": [45, 68, 100],
+ "swarm": [1.0, 2.4, 3.6],
+ "fall": {
+  "exp": 200,
+  "hp": 10
+ },
+ "options": {
+  "charm": {
+   "at": [21, 108],
+   "village": "well",
+   "price": 180,
+   "max": 2,
+   "name": "부활 부적",
+   "sign": "Terran Flag Beacon",
+   "text": {
+    "shop": "\u0003부적\u0002: {shop}에서 {charm|을} \u0004{price}\u0002골드에 팝니다. 보스와 싸우다 쓰러진 영웅을 그 자리에서 살립니다.",
+    "bought": "\u0007{charm|을} 샀습니다. \u0004{have}/{max}개",
+    "poor": "\u0002{charm}: 골드 \u0004{price}\u0002. 보스와 싸우다 쓰러진 영웅을 그 자리에서 한 번 살립니다.",
+    "full": "\u0002{charm|은} \u0004{max}\u0002개까지만 가질 수 있습니다.",
+    "used": "\u0007{charm|이} {name|을} 살렸습니다!"
+   }
+  }
+ },
+ "text": {
+  "title": "\u0004사막의 \u0003네 마을",
+  "description": "네 갈래 길 끝의 마을을 되찾아라\n영웅 둘을 키우는 RPG\n1~3인 협동",
+  "forces": {
+   "people": "현상금 사냥꾼",
+   "foes": "도적단"
+  },
+  "names": {
+   "home": "가운데 우물터",
+   "token": "일행",
+   "lab": "정비소",
+   "folk": "주민",
+   "pad": "동료 찾기",
+   "beacon": "쉼터",
+   "promote": "승급 도장",
+   "portal": "도적 소굴",
+   "gate": "도적 바리케이드",
+   "houses": {
+    "Terran Starport": "역참",
+    "Terran Academy": "여관",
+    "Terran Bunker": "움막",
+    "Terran Refinery": "큰 우물",
+    "Terran Factory": "가마",
+    "Terran Barracks": "조폐소",
+    "Terran Command Center": "성채"
+   }
+  },
+  "classes": {
+   "wolf": {
+    "name": "들개",
+    "up": "늑대왕",
+    "hint": "빠르게 물어뜯습니다. 방어가 높은 적에게는 약합니다."
+   },
+   "spine": {
+    "name": "가시꾼",
+    "up": "왕가시",
+    "hint": "멀리서 큰 적에게 셉니다. 작은 적에게는 절반만 들어갑니다."
+   },
+   "tusk": {
+    "name": "코뿔소",
+    "up": "철갑 코뿔소",
+    "hint": "체력이 가장 많습니다. 앞에 세우세요."
+   },
+   "wagon": {
+    "name": "전투 마차",
+    "up": "철갑 마차",
+    "hint": "튼튼하고 사거리도 깁니다."
+   },
+   "scout": {
+    "name": "정찰병",
+    "up": "특급 정찰병",
+    "hint": "어떤 적에게나 고르게 통합니다."
+   },
+   "torch": {
+    "name": "횃불잡이",
+    "up": "화염 대장",
+    "hint": "뭉친 작은 적을 한꺼번에 태웁니다. 큰 적에는 약합니다."
+   },
+   "hawk": {
+    "name": "명궁",
+    "up": "신궁",
+    "hint": "사거리가 가장 깁니다. 큰 적에는 약합니다."
+   }
+  },
+  "places": {
+   "well": {
+    "name": "샘마을",
+    "boss": "쌍칼 두목",
+    "hint": "붙어서 두 번씩 벱니다. 멀리서 쏘는 영웅은 뒤에 두세요.",
+    "next": "여기서 부활 부적도 팝니다."
+   },
+   "kiln": {
+    "name": "가마마을",
+    "boss": "사막 주술사",
+    "hint": "발이 느립니다. 방어를 올리고 붙어서 때리세요.",
+    "next": "이제 여기 도장에서 승급할 수 있습니다."
+   },
+   "mint": {
+    "name": "은전마을",
+    "boss": "강철 거미",
+    "hint": "큰 영웅이 많이 아픕니다. 작은 영웅을 앞에 세우세요.",
+    "next": "북쪽 요새마을도 살펴보세요."
+   },
+   "fort": {
+    "name": "요새마을",
+    "boss": "외눈 저격수",
+    "hint": "멀리서 한 방이 아픕니다. 빨리 붙으세요.",
+    "next": "동쪽 은전마을도 살펴보세요."
+   },
+   "pass_w": {
+    "name": "서쪽 길",
+    "hint": "레벨 {level}부터 싸울 만합니다. 칼잡이만 나옵니다."
+   },
+   "dunes": {
+    "name": "모래 언덕",
+    "hint": "레벨 {level|은} 되어야 합니다. 네발 포대부터 부수세요."
+   },
+   "pass_s": {
+    "name": "남쪽 길",
+    "hint": "레벨 {level|은} 되어야 합니다. 칼잡이가 여섯씩 몰려옵니다."
+   },
+   "pass_e": {
+    "name": "동쪽 길",
+    "hint": "레벨 {level|은} 되어야 합니다. 장총 도적은 사거리가 깁니다."
+   },
+   "pass_n": {
+    "name": "북쪽 길",
+    "hint": "레벨 {level|은} 되어야 합니다. 모래 정령은 둘을 함께 때립니다."
+   }
+  },
+  "foes": {
+   "blade": "칼잡이",
+   "walker": "네발 포대",
+   "gunner": "장총 도적",
+   "spirit": "모래 정령",
+   "last": ["모래 폭풍", "도적왕"]
+  },
+  "briefing": [
+   "도적단이 사막의 마을 {villages}곳을 차지했습니다.\n{home}에서 네 갈래 길이 갈라집니다.",
+   "영웅 둘을 데리고 다닙니다.\n길에서 도적과 마주치면 싸움터로 옮겨 싸웁니다.",
+   "서쪽과 남쪽 마을부터 되찾으세요.\n둘을 되찾으면 동쪽과 북쪽 길이 열립니다.",
+   "골드로 승급하거나 부활 부적을 살 수 있습니다.\n{portal|은} 마을을 다 찾으면 열리고, 들어가면 한 번에 끝을 봐야 합니다."
+  ],
+  "board": "\u0003공적",
+  "goal_choose": "\u0003비콘\u0002에 올라가 영웅 \u0004둘\u0002을 고르세요\n같은 영웅은 둘이 못 고릅니다",
+  "intro": "\u0003같이 다닐 영웅 둘을 고르세요. \u0002비콘에 올라가면 됩니다.\n큰 적에 센 영웅과 작은 적에 센 영웅을 섞으면 편합니다.",
+  "picked": "\u0007{name} 합류! \u0002{hint}\n{left}",
+  "first": "\u0003서쪽 길부터 가 보세요. \u0002도적과 부딪치면 바로 싸웁니다.\n쉼터 비콘에 서면 체력이 찹니다.",
+  "same": "\u0002두 영웅이 강화를 함께 받습니다. \u0003레벨마다 강화 점수 1",
+  "mixed": "\u0002두 영웅의 강화가 따로입니다. \u0003레벨마다 강화 점수 2",
+  "goal": "\u0007승리\u0002: 마을 \u0004{villages}\u0002곳을 되찾고 {portal}에서 \u0004{last|을}\u0002 잡으세요.\n\u0006패배\u0002: {portal}에서 모두 쓰러지면 끝입니다.\n\u0003싸움터\u0002: 하나를 같이 씁니다. 누가 싸우고 있으면 들어가 도울 수 있습니다.\n\u0003쉼터\u0002: 되찾은 마을에서 서 있으면 체력이 찹니다. 지면 마지막 쉼터로 돌아옵니다.\n\u0003정비소\u0002: 레벨이 오르면 받은 가스를 공격이나 방어에 쓰세요.\n\u0003도장\u0002: {town}에서 경험치 \u0004{need_exp}\u0002, 골드 \u0004{need_gold}\u0002에 승급\n영웅이 쓰러지면 경험치 \u0004{lose_exp|을}\u0002 잃습니다.",
+  "battle": "\u0003도적과 마주쳤습니다! \u0004{foes}",
+  "win": "\u0007물리쳤습니다. \u0004골드 +{gold}",
+  "lose": "\u0006당했습니다. \u0002마지막 쉼터에서 다시 일어났습니다.",
+  "fallen": "\u0006{name} 쓰러짐! \u0002경험치 -{lose_exp}. 다시 일어났지만 체력이 바닥입니다.",
+  "heal": "\u0007푹 쉬었습니다. \u0002체력이 가득 찼습니다.",
+  "level": "\u0003레벨 {level} 달성! \u0002강화 점수 {points}점을 정비소에서 쓰세요.",
+  "lair": "\u0003{name} 입구에 {boss|이} 있습니다.\n\u0002레벨 \u0004{level}\u0002 이상이면 해볼 만합니다. {hint}\n건드리면 모두 불려 옵니다.",
+  "boss": "\u0006{boss} 등장! \u0002길에 있던 사람이 모두 불려 왔습니다.",
+  "rescued": "\u0007{name} 되찾기 성공! \u0004경험치 +{exp}, 골드 +{gold}\n\u0002쉼터가 열렸습니다. {next}",
+  "wiped": "\u0006{boss}에게 모두 당했습니다. \u0002{name} 입구로 돌아가 체력을 다시 채웠습니다.",
+  "promoted": "\u0007{name} 승급! \u0004이제부터 {up}입니다.",
+  "poor": "\u0002승급에는 경험치 \u0004{need_exp|과}\u0002 골드 \u0004{need_gold|이}\u0002 듭니다.\n아래 비콘은 처음 고른 영웅, 위 비콘은 나중에 고른 영웅입니다.",
+  "open": "\u0007네 마을을 모두 되찾았습니다! \u0002북쪽 길 위 {portal|이} 열렸습니다.\n레벨 \u0004{boss_level}\u0002 이상, 승급과 부적을 챙기고 가세요.",
+  "gather": "\u0003{seconds}초 뒤 모두 {portal|으로} 들어갑니다. \u0002체력은 다 채워 줍니다.",
+  "last": "\u0006{last} 등장! \u0002여기서 쓰러지면 부적 없이는 못 일어납니다.",
+  "out": "\u0006두 영웅이 모두 쓰러졌습니다. \u0002남은 사람을 지켜보세요. 이기면 같이 이깁니다.",
+  "won": "\u0007도적왕을 잡았습니다! \u0002사막의 네 마을이 다시 문을 열었습니다.",
+  "lost": "\u0006아무도 남지 않았습니다. \u0002부적을 사 두고 레벨을 더 올려 다시 도전하세요."
+ }
+}
