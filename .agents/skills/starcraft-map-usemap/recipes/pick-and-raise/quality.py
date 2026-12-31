@@ -344,6 +344,8 @@ def _texts(d, stats) -> list[str]:
             need = set(MUST.get(k, ())) if part == "messages" else set(slots)
             if need - used:
                 bad(f"text.{part}.{k} 에 {{{'}, {'.join(sorted(need - used))}}} 가 들어가야 합니다.")
+    if set(re.findall(r"\{(\w+)", tx["leaderboard"])) != {"score", "ore"}:
+        bad("text.leaderboard 에 {score} 와 {ore} 를 넣어 킬 점수 얼마가 돈 얼마가 되는지 늘 보이게 하세요. 예: 킬 점수 ({score}점 = {ore}원)")
     for z in d["zones"]:
         if z["spot"] not in tx["zones"]:
             bad(f"text.zones.{z['spot']} 에 구역 이름을 적어 주세요.")

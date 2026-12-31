@@ -5,7 +5,7 @@
   "yard": [{"unit": "Protoss Nexus", "dx": 31, "dy": 0}],
   "options": {
    "merge": {
-    "at": [96, 45],
+    "at": [96, 46],
     "size": [4, 3],
     "seconds": 3,
     "marker": "Terran Flag Beacon",

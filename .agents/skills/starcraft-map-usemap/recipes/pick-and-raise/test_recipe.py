@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -207,7 +208,7 @@ class Built:
         self.path = os.path.join(self.dir.name, "map.scx")
         self.design = recipe.prepare(design, S, **kw)
         got = recipe.build(self.path, self.design, S, quiet=True, check=check)
-        self.cli, self.items = got["cli"], got["board"].items
+        self.cli, self.board, self.items, self.boxes = got["cli"], got["board"], got["board"].items, got["zones"]
         # 되읽은 트리거는 이 유닛들만 유닛 표와 다른 이름으로 적는다.
         self.text = self.cli.trigger_text().replace("Edmund Duke (Siege Tank)", "Edmund Duke (Tank Mode)") \
             .replace("Norad II (Crashed Battlecruiser)", "Norad II (Crashed)") \
@@ -1159,6 +1160,91 @@ class Options(unittest.TestCase):
                 change(o["design"]["options"])
                 d = recipe.prepare(load("one-road"), S, extras=[o])
                 self.assertRegex("\n".join(optional.play_faults(d, S, balance.survey(d, S, (1,), ("think",)))), why)
+
+
+class Prices(unittest.TestCase):
+    """돈을 쓰는 자리마다 값이 그 자리에서 보인다."""
+
+    def every(self):
+        """예시 둘과 합체를 켠 둘"""
+        yield from ((n, m) for n, m in MAPS.items())
+        for n, p in OPTIONS.items():
+            m = Built(EXAMPLES[n], extras=[p])
+            with m.dir:
+                yield n + "+merge", m
+
+    def fields(self, m):
+        """저장된 맵에 놓인 미네랄 (x, y, 남은 양, 주인)"""
+        u = m.chk()[b"UNIT"]
+        rows = [struct.unpack_from("<IHHHHHHBBBBI", u, o) for o in range(0, len(u), 36)]
+        return [(r[1], r[2], r[11], r[7] + 1) for r in rows if r[3] in recipe.FIELDS]
+
+    def test_every_price_is_next_to_its_beacon(self):
+        for n, m in self.every():
+            with self.subTest(n):
+                d, ores = m.design, self.fields(m)
+                sold = recipe.shops(d)
+                self.assertEqual(sorted(o[2] for o in ores), sorted(p for g in sold.values() for *_, p in g))
+                self.assertEqual({o[3] for o in ores}, {recipe.NEUTRAL}, "주인이 없어야 한다")
+                self.assertEqual({p for *_, p in sold["hero"]}, {h["price"] for h in d["heroes"].values()})
+                for p in range(1, d["players"]["humans"] + 1):
+                    self.assertEqual([x[2] for x in sold[f"trade:{p}"]], [d["rules"]["trade"]])
+                for key, goods in sold.items():
+                    l, t, r, b = m.boxes[key]
+                    near = [o for o in ores if l - 192 <= o[0] <= r + 192 and t - 192 <= o[1] <= b + 192]
+                    self.assertLessEqual({p for *_, p in goods}, {o[2] for o in near}, key)
+
+    def test_each_sample_stands_over_its_own_price(self):
+        """견본 바로 아래 미네랄이 그 유닛의 값이고, 바치는 유닛도 곁에 선다."""
+        for n, m in self.every():
+            with self.subTest(n):
+                still = [i for i in m.items if i[1] == recipe.NEUTRAL and i[0] not in recipe.FIELDS]
+                for key, goods in recipe.shops(m.design).items():
+                    for unit, parts, price in goods:
+                        if unit is None:
+                            continue
+                        # 합체에 바치는 영웅은 견본이 둘이라, 제 값 위에 선 것이 하나 있으면 된다.
+                        mine = [i for i in still if i[0] == unit]
+                        self.assertTrue(all(i[4] for i in mine), "견본은 무적이다")
+                        over = [i[2:4] for i in mine if any(
+                            o[2] == price and 0 < o[1] - i[3] < 64 and abs(o[0] - i[2]) < 32 for o in self.fields(m))]
+                        self.assertEqual(len(over), 1, S[str(unit)]["name"])
+                        for u, c in collections.Counter(parts).items():
+                            self.assertEqual(sum(i[0] == u and math.dist(i[2:4], over[0]) < 192 and 0 < over[0][0] - i[2]
+                                                 and abs(over[0][1] - i[3]) < 64 for i in still), c)
+
+    def test_prices_follow_the_design(self):
+        d = load("one-road")
+        d["heroes"]["ling"]["price"], d["rules"]["trade"], d["exchange"] = 1111, 777, {"score": 300, "ore": 40}
+        m = Built(d)
+        with m.dir:
+            got = [o[2] for o in self.fields(m)]
+            self.assertEqual((got.count(1111), got.count(777), got.count(1000)), (1, d["players"]["humans"], 0))
+            self.assertRegex(m.text, r'Leader Board Points\("[^"]*300[^"]*40')
+
+    def test_hidden_prices_and_blocked_home_are_found(self):
+        m = MAPS["one-road"]
+        self.assertEqual(recipe.hidden_prices(m.items, m.boxes, m.design), [])
+        less = [i for i in m.items if not (i[0] in recipe.FIELDS and i[6] == 2400)]
+        self.assertRegex("".join(recipe.hidden_prices(less, m.boxes, m.design)), "영웅 비콘: 2400")
+        self.assertEqual(recipe.cut_off(m.board, m.boxes, m.design), [])
+        l, t, r, b = m.boxes["hero"]
+        keep = list(m.board.used)
+        m.board.used += [((l + r) / 2 + dx, (t + b) / 2 + dy, w, h) for dx, dy, w, h in
+                         ((0, -80, 100, 16), (0, 80, 100, 16), (-100, 0, 16, 100), (100, 0, 16, 100))]
+        try:
+            self.assertIn("영웅 비콘", recipe.cut_off(m.board, m.boxes, m.design))
+        finally:
+            m.board.used[:] = keep
+
+    def test_no_room_no_map(self):
+        o = recipe.read_json(OPTIONS["two-fronts"])
+        o["design"]["options"]["merge"]["at"] = [96, 48]
+        with self.assertRaisesRegex(CliError, "값을 보여 줄 자리"):
+            Built(EXAMPLES["two-fronts"], extras=[o])
+        d = load("one-road")
+        d["text"]["leaderboard"] = "점수"
+        self.assertRegex("\n".join(quality.design_faults(recipe.prepare(d, S), S)), "얼마가 되는지")
 
 
 TRAPS = {"one-road": os.path.join(EXTRAS, "trap.json"), "two-fronts": os.path.join(EXTRAS, "trap-protoss.json")}

@@ -48,6 +48,8 @@ import spawn_spots  # noqa: E402
 TILE = 32
 NEUTRAL = 12
 REVEALER = 101          # Map Revealer. 둘레 10타일을 보여 준다
+FIELDS = (176, 177, 178)       # 미네랄 셋. 남은 양을 값과 같게 두면 눌렀을 때 값이 보인다
+SHOP_NEAR = 6           # 돈을 쓰는 비콘에서 이 안(타일)에 값이 모두 보여야 한다. check_map.py 의 기준과 같다
 TRIES = 14              # 지형이 샐 때 고쳐 그려 보는 횟수
 BEATS = 12              # 하이퍼 트리거가 1초에 도는 횟수(어림값, 게임에서 재 보지 못했다)
 LOST = 40               # 패배 스위치. 1~20 은 구역이 쓴다
@@ -424,6 +426,136 @@ def box_at(x, y, w, h):
     return int((x - w / 2) * TILE), int((y - h / 2) * TILE), int((x + w / 2) * TILE), int((y + h / 2) * TILE)
 
 
+def shops(design) -> dict:
+    """돈을 쓰는 비콘 → 파는 것 [(나오는 유닛, [바치는 유닛], 값)]. 비콘 이름은 게임에서 눌러 볼 수 있는지 몰라 값을 안 맡긴다."""
+    table, humans = balance.roles(design), design["players"]["humans"]
+    out = {"hero": [(h["unit"], [], h["price"]) for h in design["heroes"].values()]}
+    if optional.on(design, "merge"):
+        out["merge"] = [(s["unit"], [table[r]["unit"] for r, n in s["of"].items() for _ in range(n)], s["price"])
+                        for s in optional.on(design, "merge")["into"].values()]
+    if humans > 1:
+        out.update({f"trade:{p}": [(None, [], design["rules"]["trade"])] for p in range(1, humans + 1)})
+    return out
+
+
+def show_prices(board, zones, design, stats):
+    """비콘마다 곁에 값을 보여 준다: 견본 유닛을 세우고 바로 아래에 남은 양이 값과 같은 미네랄을 놓는다.
+
+    한 칸은 가로 3, 세로 3 타일이다. 위에 견본, 아래에 미네랄이 있고, 바치는 유닛이 있으면 왼쪽에 두 줄로 선다.
+    """
+    pads, sold = {k: zones[k] for k in shops(design)}, shops(design)
+    l, t, r, b = zones["exit"]
+    exit_ = (l - TILE, t - TILE, r + TILE, b + TILE)           # 새 유닛이 나오는 자리는 비워 둔다
+    side = {k: math.ceil(max(math.ceil(len(p) / 2) for _, p, _ in g) * 1.5) for k, g in sold.items()}
+    ok = {}
+
+    def stands(key, x, y, unit, parts):
+        """한 칸에 세울 견본과 바칠 유닛의 (유닛, 픽셀 x, y)"""
+        return [(u, int((x + .75 + j // 2 * 1.5) * TILE), int((y + .8 + j % 2 * 1.4) * TILE)) for j, u in enumerate(parts)] \
+            + ([(unit, int((x + side[key] + 1.5) * TILE), int((y + .9) * TILE))] if unit is not None else [])
+
+    def firm(key, x, y, i):
+        """견본이 설 땅과 미네랄 놓을 땅이 단단한가"""
+        if (key, x, y, i) not in ok:
+            unit, parts, _ = sold[key][i]
+            px, py = ore_at(key, x, y, unit)
+            ok[key, x, y, i] = board.clear(px, py, 32, 16) and board.buildable(px, py, 2, 1) and all(
+                board.clear(a, b, body_half(stats, u), body_half(stats, u)) for u, a, b in stands(key, x, y, unit, parts))
+        return ok[key, x, y, i]
+
+    def ore_at(key, x, y, unit):
+        return snap(x + side[key], y + (2 if unit is not None else 0), 2, 1)
+
+    def lay(order, gap):
+        """비콘마다 칸 자리. 다 못 놓으면 못 놓은 비콘."""
+        shut, out, wide = [exit_], {}, int(TILE * gap)
+        for key in order:
+            goods, lone = sold[key], sold[key][0][0] is None
+            w, h = (2, 1) if lone else (3 + side[key], 3)
+            near = [pads[key], *((l - wide, t - wide, r + wide, b + wide) for k, (l, t, r, b) in pads.items() if k != key)]
+            l, t, r, b = (v / TILE for v in pads[key])
+            reach = [(x, y) for x in range(math.ceil(l - SHOP_NEAR), math.floor(r + SHOP_NEAR))
+                     for y in range(math.ceil(t - SHOP_NEAR), math.floor(b + SHOP_NEAR) - h + 2)]
+            # 한 줄로 못 세우면 두 줄, 세 줄로 나누고, 줄마다 비콘에서 가장 가까운 빈자리를 찾는다.
+            for rows in range(1, len(goods) + 1):
+                cells, took = [], []
+                for g in range(rows):
+                    n, first = len(goods) // rows + (g < len(goods) % rows), len(cells)
+                    for x, y in sorted(reach, key=lambda c: math.hypot(c[0] + n * w / 2 - (l + r) / 2, c[1] + h / 2 - (t + b) / 2)):
+                        cx, cy, hw, hh = x * TILE + n * w * 16, y * TILE + h * 16, n * w * 16, h * 16
+                        if (x + n * w - 2) * TILE <= pads[key][2] + SHOP_NEAR * TILE and board.free(cx, cy, hw, hh, 0) and all(
+                                abs(cx - (l + r) / 2) >= hw + (r - l) / 2 or abs(cy - (t + b) / 2) >= hh + (b - t) / 2
+                                for l, t, r, b in [*shut, *near, *took]) and all(firm(key, x + i * w, y, first + i) for i in range(n)):
+                            took.append((x * TILE, y * TILE - lone * TILE, (x + n * w) * TILE, (y + h) * TILE))
+                            cells += [(x + i * w, y) for i in range(n)]
+                            break
+                    else:
+                        break
+                if len(cells) == len(goods):
+                    break
+            else:
+                return key
+            shut += took
+            out[key] = cells
+        return out
+
+    # 돈 보내기 값부터 제 비콘에 붙인다. 다른 비콘에 붙으면 그 비콘의 값으로 보이니 한 칸 반을 띄우고, 자리가 없을 때만 좁힌다.
+    trade, big = [k for k in sold if k.startswith("trade")], [k for k in sold if not k.startswith("trade")]
+    for gap in (1.5, 1, .5):
+        for rest in (big, big[::-1]):
+            got = lay([*trade, *rest], gap)
+            if isinstance(got, dict):
+                kinds = iter(FIELDS * 40)
+                for key, cells in got.items():
+                    for (x, y), (unit, parts, price) in zip(cells, sold[key]):
+                        for u, px, py in stands(key, x, y, unit, parts):
+                            board.put(u, NEUTRAL, px, py, body_half(stats, u), body_half(stats, u), True)
+                        board.put(next(kinds), NEUTRAL, *ore_at(key, x, y, unit), 32, 16)
+                        board.items[-1] = (*board.items[-1], 100, price)
+                return
+    raise CliError(f"'{zone_names(design)[got]}' 옆에 값을 보여 줄 자리({len(sold[got])}칸)가 없습니다. home 을 넓히거나 비콘을 "
+                   "벽과 다른 비콘에서 떼어 놓으세요. 값이 안 보이는 상점은 만들지 않습니다.")
+
+
+def hidden_prices(items, zones, design) -> list[str]:
+    """값이 안 보이는 상점. 다 놓은 뒤에 다시 잰다."""
+    out = []
+    for key, goods in shops(design).items():
+        l, t, r, b = zones[key]
+        near = {i[6] for i in items if i[0] in FIELDS and len(i) > 6 and l - SHOP_NEAR * TILE <= i[2] <= r + SHOP_NEAR * TILE
+                and t - SHOP_NEAR * TILE <= i[3] <= b + SHOP_NEAR * TILE}
+        lack = sorted({price for *_, price in goods} - near)
+        if lack:
+            out.append(f"{zone_names(design)[key]}: {', '.join(map(str, lack))}")
+    return out
+
+
+def cut_off(board, zones, design) -> list[str]:
+    """새 유닛이 나오는 자리에서 걸어갈 수 없게 된 비콘과 길. 놓은 것이 본진을 막지 않는지 본다."""
+    step, body = 16, 14
+    ok = lambda x, y: board.clear(x, y, body, body) and all(abs(x - a) >= hw + body or abs(y - b) >= hh + body for a, b, hw, hh in walls)
+    pads = [zones[k] for k in shops(design)]
+    walls = [u for u in board.used if not any(l <= u[0] <= r and t <= u[1] <= b for l, t, r, b in pads)]
+    l, t, r, b = zones["exit"]
+    seen, todo = set(), [((l + r) // 2 // step, (t + b) // 2 // step)]
+    L, T, R, B = zones["home"]
+    while todo:
+        c = todo.pop()
+        x, y = c[0] * step, c[1] * step
+        if c in seen or not (L - 160 <= x <= R + 160 and T - 160 <= y <= B + 160) or not ok(x, y):
+            continue
+        seen.add(c)
+        todo += [(c[0] + 1, c[1]), (c[0] - 1, c[1]), (c[0], c[1] + 1), (c[0], c[1] - 1)]
+    near = lambda x, y, d: any(abs(a * step - x) <= d and abs(c * step - y) <= d for a, c in seen)
+    out = [zone_names(design)[k] for k in shops(design) if not near((zones[k][0] + zones[k][2]) / 2, (zones[k][1] + zones[k][3]) / 2, 16)]
+    for road in design["terrain"]["roads"]:
+        if "home" in road["between"]:
+            pts = road["points"] if road["between"][0] == "home" else road["points"][::-1]
+            if not near(pts[0][0] * TILE, pts[0][1] * TILE, 48):
+                out.append("길 " + "–".join(road["between"]))
+    return out
+
+
 def furnish(cli, design, stats) -> tuple[Board, dict]:
     """건물, 비콘, 적을 모두 놓는다. 돌려주는 것은 로케이션 상자(픽셀)."""
     spots, pl, mark = design["terrain"]["clearings"], design["places"], design["markers"]
@@ -491,6 +623,11 @@ def furnish(cli, design, stats) -> tuple[Board, dict]:
         for k, (l2, t2, r2, b2) in zones.items():
             if k.startswith(("hero", "exit", "trade")) and l < r2 and l2 < r and t < b2 and t2 < b:
                 raise CliError(f"합체 자리가 '{zone_names(design)[k]}' 과 겹칩니다. options.merge.at 을 떼어 놓거나 size 를 줄이세요.")
+    show_prices(board, zones, design, stats)
+    for what, bad in (("값이 안 보이는 상점이 있습니다", hidden_prices(board.items, zones, design)),
+                      ("본진에 놓은 것이 길을 막습니다", cut_off(board, zones, design))):
+        if bad:
+            raise CliError(f"{what}: {'; '.join(bad)}. home 을 넓히거나 비콘을 서로 떼어 놓으세요.")
     for z in design["zones"]:
         _garrison(board, zones, design, stats, z)
     for e in design["players"]["enemies"]:
@@ -795,7 +932,8 @@ def build_triggers(design, stats) -> list[str]:
     # 지금 있는 사람 수. 사람마다 1 을 더하고, 적이 모두 읽은 뒤 맨 끝에서 0 으로 되돌린다. 나간 사람과 빈자리는
     # 트리거가 안 돌아 저절로 빠진다. 한 박자에 P1 부터 차례로 도니 적은 늘 다 더한 값을 읽는다.
     out.append(trig(humans, ["Always()"], [mark(boss, "present", "Add", 1)], True))
-    out.append(trig(humans, ["Always()"], [f'Leader Board Points("{lit(tx["leaderboard"])}", Kills)'], True))
+    out.append(trig(humans, ["Always()"], [
+        f'Leader Board Points("{lit(fill(tx["leaderboard"], **design["exchange"]))}", Kills)'], True))
 
     # --- 처음 유닛 고르기: 비콘에 올라가면 그 유닛으로 시작한다
     for k in design["places"]["picks"]:
@@ -1087,6 +1225,9 @@ def _build(out, design, stats, install, quiet) -> dict:
                     row = bytearray(unit_record(i, x, y, u, o, stats[str(u)], inv))
                     if more:
                         row[17] = more[0]             # 체력 %
+                    if len(more) > 1:                 # 미네랄에 남은 양
+                        struct.pack_into("<H", row, 14, 19)
+                        struct.pack_into("<I", row, 20, more[1])
                     rows.append(bytes(row))
                 sec[1] = bytearray(b"".join(rows))
         write_stats(sections, design, stats)
