@@ -1,49 +1,114 @@
 {
   "concept": "하늘과 땅이 섞인 적을 내서, 대공과 지상 가운데 무엇을 덜 챙겼는지 서로 찌른다.",
-  "choices": [
-    "공중만 넣으면 대공이 있는 사람은 쉽게 깬다. 땅을 얼마나 섞어야 유닛 고르기가 어려워질까.",
-    "내 편에 손이 많이 가는 유닛을 줄까. 나도 그 유닛으로 깨야 한다.",
-    "격납고 복도에서 맞을까, 활주로 구멍을 끼고 돌까."
-  ],
+  "choices": ["공중만 넣으면 대공이 있는 사람은 쉽게 깬다. 땅을 얼마나 섞어야 유닛 고르기가 어려워질까.", "내 편에 손이 많이 가는 유닛을 줄까. 나도 그 유닛으로 깨야 한다.", "격납고 복도에서 맞을까, 활주로 구멍을 끼고 돌까."],
   "people": 5,
-  "map": {"size": [256, 128], "tileset": 1},
-  "terrain": {"base": "Space", "order": ["Platform", "Plating", "Solar Array", "Rusty Pit", "High Platform"],
-    "shapes": [{"type": "Platform", "shape": "octagon", "box": [170, 92, 206, 122]}, {"type": "Platform", "shape": "octagon", "box": [216, 92, 252, 122]},
-      {"type": "Solar Array", "shape": "box", "box": [180, 100, 196, 114]}, {"type": "Rusty Pit", "shape": "oval", "box": [224, 98, 244, 116]}]},
-  "decor": [[164, 86, 256, 128], [92, 0, 164, 128]],
-  "grounds": [
-    {"name": "활주로", "size": [40, 36], "a": [9, 9], "b": [31, 27],
-     "at": [[2, 4], [48, 4], [2, 46], [48, 46], [2, 88]],
-     "look": {"shape": "round", "floor": "Platform", "marks": [
-       {"type": "Solar Array", "at": [-9, 7], "size": [4, 4]}, {"type": "Plating", "at": [8, -8], "size": [4, 2], "shape": "box"},
-       {"type": "Space", "at": [0, 0], "size": [5, 3]}]}},
-    {"name": "격납고", "size": [40, 36], "a": [8, 18], "b": [32, 18],
-     "at": [[168, 4], [214, 4], [168, 46], [214, 46], [48, 88]],
-     "look": {"shape": "cross", "floor": "Platform", "marks": [
-       {"type": "Plating", "at": [0, 0], "size": [10, 3], "shape": "box"}, {"type": "Rusty Pit", "at": [0, -11], "size": [4, 3]},
-       {"type": "Rusty Pit", "at": [0, 11], "size": [4, 3]}]}}
-  ],
-  "hall": {"box": [96, 2, 160, 126], "floor": "Platform", "shop_floor": "Platform", "pen_floor": "Plating", "mine_floor": "Solar Array", "foe_floor": "Plating",
-    "shop": [100, 8, 157, 18], "yard": [104, 28, 152, 40], "pen_mine": [102, 50, 121, 62], "pen_foe": [135, 50, 154, 62],
-    "supply": [138, 112, 156, 120], "console": [128, 84],
-    "buttons": {"start": [128, 76], "mine": [114, 82], "foe": [142, 82], "ground": [119, 92], "flip": [137, 92]},
-    "seats": [106, 115], "give_up": [122, 115]},
+  "goals": ["kill"],
+  "orders": ["rush"],
+  "turn": "seat",
+  "watch": "all",
+  "rules": {
+    "win": {"by": "lives", "start": 4, "turns": 30},
+    "score": {"clear": 0, "fail": -1, "nobody": -1, "nobody_rest": 0, "all_clear": 0, "per_fail": 0, "late": -1},
+    "purse": null,
+    "cap": 20,
+    "make": 135,
+    "ready": 12,
+    "fight": 120,
+    "rest": 5
+  },
   "roster": {
-    "Terran Marine": 50, "Terran Goliath": 125, "Terran Wraith": 200, "Terran Valkyrie": 300, "Terran Battlecruiser": 600,
-    "Zerg Hydralisk": 90, "Zerg Mutalisk": 160, "Protoss Dragoon": 160, "Protoss Reaver": 300, "Protoss Scout": 260, "Protoss Corsair": 160,
+    "Terran Marine": 50,
+    "Terran Goliath": 125,
+    "Terran Wraith": 200,
+    "Terran Valkyrie": 300,
+    "Terran Battlecruiser": 600,
+    "Zerg Hydralisk": 90,
+    "Zerg Mutalisk": 160,
+    "Protoss Dragoon": 160,
+    "Protoss Reaver": 300,
+    "Protoss Scout": 260,
+    "Protoss Corsair": 160,
     "Protoss Zealot": 100
   },
-  "rules": {"lives": 4, "cap": 20, "make": 135, "ready": 12, "fight": 120, "rest": 5, "max_turns": 30},
-  "solo": {"boards": [
-    {"name": "레이스 넷", "foe": {"Terran Wraith": 4}, "purse": 475, "ground": 1},
-    {"name": "보병 상륙", "foe": {"Terran Marine": 10, "Terran Goliath": 1}, "purse": 650, "ground": 2},
-    {"name": "뮤탈 떼", "foe": {"Zerg Mutalisk": 6}, "purse": 850, "ground": 1, "flip": 1},
-    {"name": "리버 화력", "foe": {"Protoss Reaver": 2, "Protoss Zealot": 4}, "purse": 750, "ground": 2},
-    {"name": "하늘과 땅", "foe": {"Protoss Scout": 2, "Zerg Hydralisk": 6}, "purse": 950, "ground": 1},
-    {"name": "커세어 엄호", "foe": {"Protoss Corsair": 3, "Protoss Dragoon": 4}, "purse": 1050, "ground": 2, "flip": 1},
-    {"name": "로봇 군단", "foe": {"Terran Goliath": 6, "Terran Wraith": 2}, "purse": 950, "ground": 1},
-    {"name": "기함", "foe": {"Terran Battlecruiser": 2, "Terran Marine": 6}, "purse": 1200, "ground": 2}
-  ]},
+  "map": {"size": [256, 128], "tileset": 1},
+  "terrain": {
+    "base": "Space",
+    "order": ["Platform", "Plating", "Solar Array", "Rusty Pit", "High Platform"],
+    "shapes": [
+      {"type": "Platform", "shape": "octagon", "box": [170, 92, 206, 122]},
+      {"type": "Platform", "shape": "octagon", "box": [216, 92, 252, 122]},
+      {"type": "Solar Array", "shape": "box", "box": [180, 100, 196, 114]},
+      {"type": "Rusty Pit", "shape": "oval", "box": [224, 98, 244, 116]}
+    ],
+    "way": "isom"
+  },
+  "decor": [[164, 86, 256, 128], [92, 0, 164, 128]],
+  "grounds": [
+    {
+      "name": "활주로",
+      "size": [40, 36],
+      "a": [9, 9],
+      "b": [31, 27],
+      "at": [[2, 4], [48, 4], [2, 46], [48, 46], [2, 88]],
+      "look": {
+        "shape": "round",
+        "floor": "Platform",
+        "marks": [
+          {"type": "Solar Array", "at": [-9, 7], "size": [4, 4]},
+          {"type": "Plating", "at": [8, -8], "size": [4, 2], "shape": "box"},
+          {"type": "Space", "at": [0, 0], "size": [5, 3]}
+        ]
+      }
+    },
+    {
+      "name": "격납고",
+      "size": [40, 36],
+      "a": [8, 18],
+      "b": [32, 18],
+      "at": [[168, 4], [214, 4], [168, 46], [214, 46], [48, 88]],
+      "look": {
+        "shape": "cross",
+        "floor": "Platform",
+        "marks": [
+          {"type": "Plating", "at": [0, 0], "size": [10, 3], "shape": "box"},
+          {"type": "Rusty Pit", "at": [0, -11], "size": [4, 3]},
+          {"type": "Rusty Pit", "at": [0, 11], "size": [4, 3]}
+        ]
+      }
+    }
+  ],
+  "hall": {
+    "box": [96, 2, 160, 126],
+    "floor": "Platform",
+    "mine_floor": "Solar Array",
+    "foe_floor": "Plating",
+    "shop": [100, 8, 157, 18],
+    "yard": [104, 28, 152, 40],
+    "pen_mine": [102, 50, 121, 62],
+    "pen_foe": [135, 50, 154, 62],
+    "supply": [138, 112, 156, 120],
+    "console": [128, 84],
+    "buttons": {"start": [128, 76], "mine": [114, 82], "foe": [142, 82], "ground": [119, 92], "flip": [137, 92]},
+    "seats": [106, 115],
+    "give_up": [122, 115],
+    "looks": {"shop": {"floor": "Platform"}, "pen_mine": {"floor": "Plating"}, "pen_foe": {"floor": "Plating"}}
+  },
+  "solo": {
+    "lives": 4,
+    "level": "normal",
+    "order": "listed",
+    "retry": true,
+    "boards": [
+      {"name": "레이스 넷", "foe": {"Terran Wraith": 4}, "purse": 475, "ground": 1},
+      {"name": "보병 상륙", "foe": {"Terran Marine": 10, "Terran Goliath": 1}, "purse": 650, "ground": 2},
+      {"name": "뮤탈 떼", "foe": {"Zerg Mutalisk": 6}, "purse": 850, "ground": 1, "flip": 1},
+      {"name": "리버 화력", "foe": {"Protoss Reaver": 2, "Protoss Zealot": 4}, "purse": 750, "ground": 2},
+      {"name": "하늘과 땅", "foe": {"Protoss Scout": 2, "Zerg Hydralisk": 6}, "purse": 950, "ground": 1},
+      {"name": "커세어 엄호", "foe": {"Protoss Corsair": 3, "Protoss Dragoon": 4}, "purse": 1050, "ground": 2, "flip": 1},
+      {"name": "로봇 군단", "foe": {"Terran Goliath": 6, "Terran Wraith": 2}, "purse": 950, "ground": 1},
+      {"name": "기함", "foe": {"Terran Battlecruiser": 2, "Terran Marine": 6}, "purse": 1200, "ground": 2}
+    ]
+  },
   "text": {
     "title": "\u0003내 컨트롤 깨 봐: 우주 정거장",
     "description": "공중전 위주로 판을 짜서 서로 풀어 보는 맵입니다. 1~5명. 혼자면 컴퓨터가 낸 문제를 풉니다.",
@@ -59,11 +124,34 @@
     "board": "목숨",
     "forces": {"people": "문제 내는 사람들", "computer": "문제 유닛"},
     "colors": ["레드", "블루", "틸", "퍼플", "오렌지"],
-    "names": {"Terran Marine": "마린", "Terran Goliath": "골리앗", "Terran Wraith": "레이스", "Terran Valkyrie": "발키리", "Terran Battlecruiser": "배틀",
-      "Zerg Hydralisk": "히드라", "Zerg Mutalisk": "뮤탈", "Protoss Dragoon": "드라군", "Protoss Reaver": "리버", "Protoss Scout": "스카웃",
-      "Protoss Corsair": "커세어", "Protoss Zealot": "질럿"},
-    "labels": {"civilian": "내 시민", "start_spot": "출발점", "button": "올라가면 눌림", "to_mine": "우리 유닛으로", "to_foe": "적 유닛으로", "start": "이대로 출제",
-      "clear_mine": "우리 유닛 지우기", "clear_foe": "적 유닛 지우기", "ground": "맵 고르기", "flip": "출발점 맞바꾸기", "give_up": "이번 문제 포기", "supply": "보급"},
+    "names": {
+      "Terran Marine": "마린",
+      "Terran Goliath": "골리앗",
+      "Terran Wraith": "레이스",
+      "Terran Valkyrie": "발키리",
+      "Terran Battlecruiser": "배틀",
+      "Zerg Hydralisk": "히드라",
+      "Zerg Mutalisk": "뮤탈",
+      "Protoss Dragoon": "드라군",
+      "Protoss Reaver": "리버",
+      "Protoss Scout": "스카웃",
+      "Protoss Corsair": "커세어",
+      "Protoss Zealot": "질럿"
+    },
+    "labels": {
+      "civilian": "내 시민",
+      "start_spot": "출발점",
+      "button": "올라가면 눌림",
+      "to_mine": "우리 유닛으로",
+      "to_foe": "적 유닛으로",
+      "start": "이대로 출제",
+      "ground": "맵 고르기",
+      "flip": "출발점 맞바꾸기",
+      "give_up": "이번 문제 포기",
+      "supply": "보급",
+      "mine": "우리 유닛 지우기",
+      "foe": "적 유닛 지우기"
+    },
     "messages": {
       "your_turn": "\u0003문제를 낼 차례입니다. \u0002시계가 0이 되기 전에 끝내세요.\n\u0004우리 유닛\u0002은 마당 왼쪽 끝, \u0004적\u0002은 오른쪽 끝에 넣습니다.\n\u0002끝나면 시민을 \u0003이대로 출제\u0002 비콘으로 보내세요.",
       "their_turn": "\u0004{color}\u0002 차례입니다. 문제를 내고 있습니다.",
@@ -71,7 +159,7 @@
       "solo_board": "\u0003문제 {n}. \u0004{name}\n\u0006나올 적: \u0004{foe}\n\u0002예산 \u0004{purse}",
       "foe_fixed": "\u0006그건 못 바꿉니다. \u0002혼자 할 때는 \u0004우리 유닛\u0002만 고릅니다.",
       "not_foe": "\u0006이 유닛은 적으로 못 넣습니다.",
-      "full": "\u0006꽉 찼습니다. \u0002한쪽에 \u0004{cap}기\u0002까지입니다.",
+      "full": "\u0006꽉 찼습니다. \u0002한쪽에 \u0004{room}기\u0002까지입니다.",
       "not_ready": "\u0006아직 한쪽이 비어 있습니다.",
       "cleared_mine": "\u0004우리 유닛\u0002을 지웠습니다. 다시 고르세요.",
       "cleared_foe": "\u0004적 유닛\u0002을 지웠습니다. 다시 고르세요.",
@@ -89,7 +177,6 @@
       "solo_fail": "\u0006틀렸습니다. \u0004목숨 -1\n\u0002조합을 바꿔 보세요.",
       "solo_clear": "\u0007통과! \u0002다음 문제를 준비합니다.",
       "kept": "\u0007목숨은 그대로입니다.",
-      "lost_life": "\u0006푼 사람이 있는데 나는 못 풀었습니다. \u0004목숨 -1",
       "own_trap": "\u0006푼 사람이 없습니다.\n\u0002문제를 낸 내 \u0004목숨 -1",
       "nobody": "\u0003푼 사람이 없습니다.\n\u0002문제를 낸 사람 목숨만 깎입니다.",
       "out": "\u0006목숨을 다 썼습니다.\n\u0002문제는 못 내지만 풀 수는 있습니다.",
@@ -97,7 +184,10 @@
       "lose": "\u0006졌습니다. \u0002다음에는 더 어려운 문제를 내 보세요.",
       "tie": "\u0003무승부입니다. \u0004{max_turns}번\u0002을 다 돌았는데 남은 목숨이 같습니다.",
       "solo_win": "\u0007이겼습니다! \u0004문제 {boards}개\u0002를 모두 풀었습니다.",
-      "solo_lose": "\u0006졌습니다. \u0002목숨을 다 썼습니다. 처음부터 다시 풀어 보세요."
-    }
+      "solo_lose": "\u0006졌습니다. \u0002목숨을 다 썼습니다. 처음부터 다시 풀어 보세요.",
+      "lost": "\u0006푼 사람이 있는데 나는 못 풀었습니다. \u0004목숨 -1"
+    },
+    "goals": {"kill": "적을 다 잡으세요"},
+    "orders": {"rush": "쫓아옵니다"}
   }
 }

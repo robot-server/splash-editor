@@ -1,0 +1,197 @@
+{
+  "concept": "버려진 건물에서 버티고, 뚫고, 부수는 임무를 서로 내서 점수를 겨룬다.",
+  "choices": ["무슨 임무로 낼까. 버티기는 자리가, 뚫기는 발이, 부수기는 화력이 있어야 한다.", "적 예산을 다 쓸까 남길까. 남이 못 깬 만큼 점수를 받지만 나도 못 깨면 점수가 깎인다.", "비싼 영웅 하나로 갈까, 싼 유닛 여럿으로 갈까."],
+  "people": 4,
+  "goals": {"hold": {"time": 70}, "reach": {"time": 80}, "raze": {"unit": "Power Generator", "hp": 1400}},
+  "orders": ["rush", "pour", "guard"],
+  "turn": "seat",
+  "watch": "own",
+  "rules": {
+    "win": {"by": "points", "goal": 10, "turns": 16},
+    "score": {"clear": 1, "fail": 0, "nobody": -1, "nobody_rest": 0, "all_clear": 0, "per_fail": 1, "late": -1},
+    "purse": {"mine": 700, "foe": 900},
+    "cap": [12, 22],
+    "make": 100,
+    "ready": 8,
+    "fight": 90,
+    "rest": 5
+  },
+  "roster": {
+    "Terran Marine": {"price": 50, "from": "shelf", "hp": 55},
+    "Terran Medic": {"price": 80, "from": "shelf"},
+    "Terran Goliath": {"price": 150, "from": "shelf"},
+    "Gui Montag (Firebat)": {"price": 260, "hp": 220, "name": "방화범"},
+    "Jim Raynor (Vulture)": {"price": 320, "name": "폭주족"},
+    "Sarah Kerrigan (Ghost)": {"price": 380, "name": "저격수"},
+    "Zerg Zergling": {"price": 30, "from": "shelf"},
+    "Infested Terran": {"price": 130, "side": "foe"},
+    "Protoss Zealot": {"price": 110, "from": "shelf"},
+    "Zerg Ultralisk": {"price": 400, "from": "shelf", "side": "foe", "hp": 500}
+  },
+  "map": {"size": [192, 128], "tileset": 0},
+  "terrain": {"base": "없음", "way": "rect"},
+  "grounds": [
+    {
+      "name": "복도",
+      "size": [40, 28],
+      "a": [7, 13],
+      "b": [33, 13],
+      "at": [[2, 50], [48, 50], [94, 50], [140, 50]],
+      "look": {
+        "shape": "box",
+        "floor": "Asphalt",
+        "wall": true,
+        "marks": [
+          {"type": "벽", "at": [-7, -7], "size": [2, 5]},
+          {"type": "벽", "at": [-7, 8], "size": [2, 4]},
+          {"type": "벽", "at": [1, 0], "size": [2, 5]},
+          {"type": "벽", "at": [8, -8], "size": [1, 4]},
+          {"type": "벽", "at": [8, 7], "size": [1, 5]},
+          {"type": "Dirt", "at": [13, 8], "size": [3, 3]}
+        ]
+      }
+    },
+    {
+      "name": "창고",
+      "size": [40, 28],
+      "a": [7, 21],
+      "b": [33, 6],
+      "at": [[2, 88], [48, 88], [94, 88], [140, 88]],
+      "look": {
+        "shape": "box",
+        "floor": "Dirt",
+        "wall": true,
+        "marks": [
+          {"type": "Mud", "at": [0, 0], "size": [10, 6]},
+          {"type": "벽", "at": [-6, -6], "size": [4, 1]},
+          {"type": "벽", "at": [-6, 4], "size": [4, 1]},
+          {"type": "벽", "at": [7, -3], "size": [4, 1]},
+          {"type": "벽", "at": [7, 6], "size": [4, 1]}
+        ]
+      }
+    }
+  ],
+  "hall": {
+    "box": [2, 2, 150, 44],
+    "floor": "Asphalt",
+    "mine_floor": "Grass",
+    "foe_floor": "Mud",
+    "yard": [6, 6, 46, 16],
+    "pen_mine": [4, 24, 24, 36],
+    "pen_foe": [30, 24, 52, 36],
+    "console": [80, 11],
+    "buttons": {"start": [80, 6], "mine": [70, 10], "foe": [90, 10], "goal": [70, 16], "order": [80, 16], "ground": [90, 16], "flip": [98, 12]},
+    "shelf": [66, 20, 96, 30],
+    "seats": [116, 12],
+    "give_up": [126, 12],
+    "looks": {
+      "yard": {"wall": false},
+      "pen_mine": {"floor": "Dirt"},
+      "pen_foe": {"floor": "Dirt"},
+      "desk": {"marks": [{"type": "Dirt", "at": [0, 8], "size": [16, 5]}]},
+      "seats": {"floor": "Grass"}
+    }
+  },
+  "solo": {
+    "lives": 4,
+    "level": "hard",
+    "order": "random",
+    "retry": false,
+    "boards": [
+      {"name": "발톱 막기", "foe": {"Zerg Zergling": 14, "Protoss Zealot": 4}, "purse": 230, "ground": 1, "goal": "hold", "order": "pour"},
+      {"name": "자폭병 복도", "foe": {"Infested Terran": 4, "Terran Marine": 7}, "purse": 240, "ground": 1, "goal": "reach", "order": "guard"},
+      {"name": "발전기 끄기", "foe": {"Protoss Zealot": 5}, "purse": 375, "ground": 2, "goal": "raze", "order": "guard"},
+      {"name": "총알 세례", "foe": {"Terran Marine": 13}, "purse": 650, "ground": 2, "goal": "hold", "order": "rush"},
+      {"name": "골리앗 순찰", "foe": {"Terran Goliath": 4}, "purse": 425, "ground": 2, "goal": "reach", "order": "rush", "flip": 1},
+      {"name": "큰 놈 둘", "foe": {"Zerg Ultralisk": 2, "Zerg Zergling": 6}, "purse": 900, "ground": 1, "goal": "hold", "order": "rush"},
+      {"name": "마지막 발전기", "foe": {"Terran Goliath": 2, "Protoss Zealot": 3, "Zerg Zergling": 8}, "purse": 525, "ground": 1, "goal": "raze", "order": "pour"}
+    ]
+  },
+  "sounds": {"your_turn": "sound\\Misc\\TRescue.wav", "ready": "sound\\Misc\\Button.wav", "fail": "sound\\Misc\\Buzz.wav"},
+  "text": {
+    "title": "폐건물 임무 내기",
+    "description": "버티기, 뚫기, 부수기 임무를 서로 내고 점수를 겨룹니다. 1~4명.",
+    "objectives": "\u0003폐건물 임무 내기\n\u0002차례가 오면 \u0004임무\u0002와 \u0004적\u0002을 정해서 냅니다. 낸 사람도 같이 합니다.\n\u0002깨면 \u0004{score_clear}점\u0002. 내 임무면 못 깬 사람 수만큼 더 받습니다.\n\u0006내 임무를 아무도 못 깨면 -{score_nobody}점\n\u0007먼저 {goal}점을 모으면 승리",
+    "briefing": [
+      "임무는 세 가지입니다. 시간까지 살아남기, 저쪽 끝까지 가기, 발전기 부수기.",
+      "진열대 비콘에 시민을 세워 두면 유닛이 나옵니다. 값은 옆에 있는 미네랄 양입니다.",
+      "마당 왼쪽 풀밭으로 보내면 우리 편, 오른쪽 진흙으로 보내면 적입니다.",
+      "우리 편은 {purse_mine}원, 적은 {purse_foe}원까지 넣을 수 있습니다.",
+      "혼자 하면 임무 {boards}개가 섞여서 나옵니다. 못 깨도 다음 임무로 넘어갑니다. 목숨은 {solo_lives}개입니다."
+    ],
+    "board": "점수 (혼자면 목숨)",
+    "forces": {"people": "대원", "computer": "건물 안의 적"},
+    "colors": ["빨강", "파랑", "청록", "보라"],
+    "names": {
+      "Terran Marine": "마린",
+      "Terran Medic": "메딕",
+      "Terran Goliath": "골리앗",
+      "Gui Montag (Firebat)": "방화범",
+      "Jim Raynor (Vulture)": "폭주족",
+      "Sarah Kerrigan (Ghost)": "저격수",
+      "Zerg Zergling": "저글링",
+      "Infested Terran": "자폭병",
+      "Protoss Zealot": "질럿",
+      "Zerg Ultralisk": "울트라"
+    },
+    "labels": {
+      "civilian": "대원",
+      "start_spot": "출입구",
+      "button": "발판",
+      "to_mine": "우리 편",
+      "to_foe": "적",
+      "start": "임무 내기",
+      "mine": "우리 편 다시",
+      "foe": "적 다시",
+      "goal": "임무 바꾸기",
+      "order": "적 행동 바꾸기",
+      "ground": "건물 바꾸기",
+      "flip": "출입구 맞바꾸기",
+      "give_up": "이번 임무 포기",
+      "raze": "발전기"
+    },
+    "goals": {"hold": "시계가 0이 될 때까지 살아남기", "reach": "걸어서 반대쪽 출입구까지 가기", "raze": "발전기 부수기"},
+    "orders": {"rush": "쫓아온다", "pour": "조금씩 계속 나온다", "guard": "제자리를 지킨다"},
+    "messages": {
+      "your_turn": "\u0003임무를 낼 차례입니다.\n\u0002대원을 진열대에 세워 유닛을 사고, 마당 \u0004양 끝\u0002으로 보내세요.\n\u0002다 됐으면 대원을 \u0003임무 내기\u0002에 올리세요.",
+      "their_turn": "\u0004{color}\u0002 차례입니다. 임무를 만들고 있습니다.",
+      "full": "\u0006더 못 넣습니다. \u0002한쪽에 \u0004{room}기\u0002까지입니다.",
+      "over": "\u0006예산 초과. \u0002이쪽에는 \u0004{budget}원\u0002까지 넣을 수 있습니다.",
+      "poor": "\u0006돈이 모자랍니다. \u0004{price}원\u0002이 듭니다.",
+      "not_ready": "\u0006아직 못 냅니다. \u0002우리 편과 적이 하나씩은 있어야 합니다.",
+      "bad_mix": "\u0006이렇게는 못 냅니다.\n\u0002살아남기 임무인데 적이 가만히 있습니다. 적 행동을 바꾸세요.",
+      "not_foe": "\u0006그 유닛은 우리 편으로만 쓸 수 있습니다.",
+      "not_mine": "\u0006그 유닛은 적으로만 쓸 수 있습니다.",
+      "cleared_mine": "\u0002우리 편을 \u0004모두 뺐습니다.",
+      "cleared_all": "\u0002양쪽을 모두 비우고 돈을 \u0004처음으로\u0002 돌렸습니다.",
+      "goal": "\u0003임무: \u0004{task}",
+      "order": "\u0003적: \u0004{act}",
+      "ground": "\u0003건물: \u0004{name}",
+      "flip0": "\u0002우리는 \u0004서쪽 출입구\u0002에서 시작합니다.",
+      "flip1": "\u0002우리는 \u0004동쪽 출입구\u0002에서 시작합니다.",
+      "late": "\u0006시간 안에 못 냈습니다. \u0004-{score_late}점",
+      "late_other": "\u0004{color}\u0002 차례가 그냥 지나갔습니다.",
+      "ready": "\u0003임무: \u0004{task}\n\u0006적: \u0004{act}\n\u0002시계가 0이 되면 시작합니다.",
+      "clear": "\u0007임무 성공!",
+      "wiped": "\u0006모두 쓰러졌습니다.",
+      "time_up": "\u0006시간이 끝났습니다. 임무 실패.",
+      "gave_up": "\u0006이번 임무를 포기했습니다.",
+      "kept": "\u0007+{score_clear}점",
+      "trapped": "\u0007못 깬 사람이 {n}명입니다. \u0004+{n}점",
+      "lost": "\u0006이번에는 점수가 없습니다.",
+      "own_trap": "\u0006내가 낸 임무를 아무도 못 깼습니다. \u0004-{score_nobody}점",
+      "nobody": "\u0003아무도 못 깼습니다. \u0002점수는 그대로입니다.",
+      "win": "\u0007점수가 가장 높습니다. 승리!",
+      "lose": "\u0006다른 대원 점수가 더 높습니다. 졌습니다.",
+      "tie": "\u0003점수가 같습니다. 무승부.",
+      "solo_rule": "\u0003혼자 하는 임무입니다. \u0002적은 이미 정해져 있습니다.\n\u0002임무마다 주는 돈으로 우리 편만 고르세요.",
+      "solo_board": "\u0003{name}\n\u0002할 일: \u0004{task}\n\u0006적: \u0004{foe} \u0002({act})\n\u0002쓸 돈: \u0004{purse}원",
+      "foe_fixed": "\u0006혼자 할 때는 못 바꿉니다. \u0002우리 편만 고르세요.",
+      "late_solo": "\u0006준비 시간이 지났습니다. \u0004목숨 -1",
+      "solo_fail": "\u0006임무 실패. \u0004목숨 -1\n\u0002다음 임무로 넘어갑니다.",
+      "solo_clear": "\u0007성공! \u0002다음 임무로 갑니다.",
+      "solo_win": "\u0007임무 {boards}개를 다 마쳤습니다. 승리!",
+      "solo_lose": "\u0006목숨을 다 썼습니다. 졌습니다."
+    }
+  }
+}

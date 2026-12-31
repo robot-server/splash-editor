@@ -1,5 +1,5 @@
 {
- "_": "내 편이나 적으로 넣을 수 있는 유닛의 사실. from 은 뽑는 건물('건물+애드온'), needs 는 있어야 하는 건물, price 는 권하는 값(혼자 하기의 예산에 쓴다. brood 가 있으면 한 번에 그만큼 나오는 값), foe 가 false 면 컴퓨터가 제대로 못 써서 적으로 못 넣는다. support 는 혼자서는 상대를 못 잡는 유닛. tech·upgrade 는 처음부터 끝내 둔다. energy 는 싸움을 시작할 때의 마나(%). speed(픽셀/프레임)·reach(사업으로 는 사거리)·body(몸집 반지름)는 전투 어림에만 쓴다.",
+ "_": "명단에 넣을 수 있는 유닛의 사실. from 은 뽑는 건물('건물+애드온')이나 shelf(진열대에서 산다), needs 는 있어야 하는 건물, like 는 나머지를 물려받을 유닛, price 는 권하는 값(brood 가 있으면 한 번에 그만큼 나오는 값), foe 가 false 면 컴퓨터가 제대로 못 써서 적으로 못 넣는다(roster 의 side 로 바꿀 수 있다). support 는 혼자서는 상대를 못 잡는 유닛. tech·upgrade 는 처음부터 끝내 둔다. energy 는 시작할 때의 마나(%), hangar 는 실어 두는 수. speed(픽셀/프레임)·reach(사업으로 는 사거리)·body(몸집 반지름)는 전투 어림에만 쓴다. 여기 없는 유닛은 설계의 units 에 같은 꼴로 적는다.",
  "units": {
   "Terran Marine": {
    "from": "Terran Barracks",
@@ -306,7 +306,7 @@
     "Protoss Templar Archives"
    ],
    "price": 200,
-   "foe": false,
+   "foe": true,
    "tech": [],
    "upgrade": [],
    "speed": 4.9,
@@ -358,6 +358,205 @@
    "reach": 0,
    "body": 14,
    "flyer": true
+  },
+  "Protoss Carrier": {
+   "from": "Protoss Stargate",
+   "needs": [
+    "Protoss Fleet Beacon"
+   ],
+   "price": 550,
+   "foe": true,
+   "tech": [],
+   "upgrade": [
+    43
+   ],
+   "speed": 3.3,
+   "reach": 0,
+   "body": 32,
+   "flyer": true,
+   "hangar": 8
+  },
+  "Protoss Observer": {
+   "from": "Protoss Robotics Facility",
+   "needs": [
+    "Protoss Observatory"
+   ],
+   "price": 100,
+   "foe": false,
+   "tech": [],
+   "upgrade": [
+    38,
+    39
+   ],
+   "speed": 5,
+   "reach": 0,
+   "body": 10,
+   "flyer": true,
+   "support": true
+  },
+  "Zerg Guardian": {
+   "from": "shelf",
+   "needs": [],
+   "price": 250,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 2.5,
+   "reach": 0,
+   "body": 16,
+   "flyer": true
+  },
+  "Zerg Scourge": {
+   "from": "Zerg Hive",
+   "needs": [
+    "Zerg Spire"
+   ],
+   "price": 100,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 6.7,
+   "reach": 0,
+   "body": 12,
+   "flyer": true,
+   "brood": 2
+  },
+  "Infested Terran": {
+   "from": "shelf",
+   "needs": [],
+   "price": 150,
+   "foe": true,
+   "tech": [],
+   "upgrade": [],
+   "speed": 5.8,
+   "reach": 0,
+   "body": 9
+  },
+  "Jim Raynor (Marine)": {
+   "like": "Terran Marine",
+   "price": 300
+  },
+  "Gui Montag (Firebat)": {
+   "like": "Terran Firebat",
+   "price": 300
+  },
+  "Sarah Kerrigan (Ghost)": {
+   "like": "Terran Ghost",
+   "price": 400,
+   "tech": [
+    1,
+    10
+   ]
+  },
+  "Samir Duran (Ghost)": {
+   "like": "Terran Ghost",
+   "price": 350,
+   "tech": [
+    1,
+    10
+   ]
+  },
+  "Alexei Stukov (Ghost)": {
+   "like": "Terran Ghost",
+   "price": 400,
+   "tech": [
+    1,
+    10
+   ]
+  },
+  "Jim Raynor (Vulture)": {
+   "like": "Terran Vulture",
+   "price": 400
+  },
+  "Alan Schezar (Goliath)": {
+   "like": "Terran Goliath",
+   "price": 450
+  },
+  "Edmund Duke (Tank Mode)": {
+   "like": "Terran Siege Tank (Tank Mode)",
+   "price": 700,
+   "becomes": [
+    "Edmund Duke (Siege Mode)"
+   ],
+   "tech": [
+    5
+   ]
+  },
+  "Tom Kazansky (Wraith)": {
+   "like": "Terran Wraith",
+   "price": 600
+  },
+  "Norad II (Battlecruiser)": {
+   "like": "Terran Battlecruiser",
+   "price": 1100
+  },
+  "Hyperion (Battlecruiser)": {
+   "like": "Terran Battlecruiser",
+   "price": 1200
+  },
+  "Devouring One (Zergling)": {
+   "like": "Zerg Zergling",
+   "price": 150
+  },
+  "Hunter Killer (Hydralisk)": {
+   "like": "Zerg Hydralisk",
+   "price": 300
+  },
+  "Kukulza (Mutalisk)": {
+   "like": "Zerg Mutalisk",
+   "price": 500
+  },
+  "Kukulza (Guardian)": {
+   "like": "Zerg Guardian",
+   "price": 600
+  },
+  "Torrasque (Ultralisk)": {
+   "like": "Zerg Ultralisk",
+   "price": 900
+  },
+  "Infested Kerrigan (Infested Terran)": {
+   "like": "Terran Marine",
+   "price": 800,
+   "tech": [],
+   "upgrade": [],
+   "reach": 0
+  },
+  "Fenix (Zealot)": {
+   "like": "Protoss Zealot",
+   "price": 400
+  },
+  "Fenix (Dragoon)": {
+   "like": "Protoss Dragoon",
+   "price": 450
+  },
+  "Zeratul (Dark Templar)": {
+   "like": "Protoss Dark Templar",
+   "price": 800
+  },
+  "Tassadar (Templar)": {
+   "like": "Protoss High Templar",
+   "price": 500,
+   "becomes": [],
+   "foe": false
+  },
+  "Tassadar/Zeratul (Archon)": {
+   "like": "Protoss Dragoon",
+   "price": 1000,
+   "upgrade": [],
+   "reach": 0,
+   "body": 14
+  },
+  "Mojo (Scout)": {
+   "like": "Protoss Scout",
+   "price": 700
+  },
+  "Warbringer (Reaver)": {
+   "like": "Protoss Reaver",
+   "price": 700
+  },
+  "Gantrithor (Carrier)": {
+   "like": "Protoss Carrier",
+   "price": 1200
   }
  },
  "size": {
@@ -435,6 +634,14 @@
   ],
   "Zerg Defiler Mound": [
    4,
+   2
+  ],
+  "Protoss Fleet Beacon": [
+   3,
+   2
+  ],
+  "Protoss Observatory": [
+   3,
    2
   ]
  }
