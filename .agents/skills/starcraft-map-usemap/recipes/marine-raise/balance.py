@@ -30,7 +30,8 @@ PAIRED = {                       # 둘째 병종(options.second)이 있을 때 �
     "섞어 뽑기만": ("hero second", "ready"),
     "섞어 돌격": ("hero elite second second_elite level armor healer", "always"),
 }
-MINUTES = (15, 60)               # 혼자서 섞어 하기가 끝나는 시간의 범위
+RANKED = {"윗단계 없이": ("hero level armor elite healer", "ready")}       # 영웅 단계(options.ranks)가 있을 때 더 해 보는 것
+MINUTES = (15, 60)               # 정한 인원(party)이 섞어 하기로 끝나는 시간의 범위
 STALL = 5                        # 건물 하나를 부수고 다음 하나까지 가장 오래 걸려도 되는 분
 BOUGHT = 30                      # 섞어 하기 한 판에 한 사람이 뽑는 수. 넘으면 키우는 유닛이 아니라 소모품이다
 FRONT = 2                        # 붙어 싸우는 병종과 멀리서 쏘는 병종을 섞으면, 앞에 선 쪽이 한 기당 이만큼 더 맞는다
@@ -42,6 +43,9 @@ def rough(plan):
     """그리기 전에 쓰는 거리 어림."""
     d, rooms = plan.d, {r["id"]: r for r in plan.d["rooms"]}
     line = {b: (a, pts) for a, b, pts, _w in terrain.roads(d["rooms"])}
+    for r in d["rooms"]:                    # 언덕은 길 대신 램프로 올라간다
+        if r.get("ramp"):
+            line[r["id"]] = (r["from"], [terrain.middle(rooms[r["from"]]), r["ramp"]["at"], terrain.middle(r)])
 
     def trail(room):
         return [] if room == "home" else trail(line[room][0]) + [room]
@@ -80,13 +84,21 @@ class Army:
 
 
 class War:
-    def __init__(self, plan, far, players=1, style="섞어 하기", skill=.8, seed=0, limit=6000):
+    def __init__(self, plan, far, players=1, style="섞어 하기", skill=.8, seed=0, limit=6000, level=None):
         d = plan.d
+        self.q = players if plan.scale else plan.party          # 적은 이 사람 수만큼 나온다
         self.plan, self.far, self.p, self.skill, self.limit, self.style = plan, far, players, skill, limit, style
-        buys, self.when = {**STYLES, **PAIRED}[style]
+        buys, self.when = {**STYLES, **PAIRED, **RANKED}[style]
+        self.left_at = 0                        # 본진을 나설 때까지 치운 떼 수
+        self.ranks, self.top = plan.ranks, 0          # top 은 윗단계까지 올린 영웅 수
+        rows = {r["name"]: r for r in plan.levels["rows"]} if plan.levels else {}
+        row = rows.get(level, {})
+        self.rate = row.get("percent", 100) / 100 * (plan.crowd["percent"][players - 1] / 100 if plan.crowd else 1)
         self.buys, self.rng, self.t = set(buys.split()), random.Random(seed), 0.0
         h = plan.hero
-        self.h, self.eh = h, h["hp"] * d["elite"]["hp"]
+        self.h = h
+        if self.ranks and "elite" in self.buys and style not in RANKED:
+            self.buys.add("top")
         self.gap = plan.gun(h["id"])["ground_cooldown"] / recipe.FRAMES
         self.melee = plan.gun(h["id"])["ground_range"] < 64
         self.level = self.armor = self.bought = 0
@@ -106,10 +118,24 @@ class War:
         self.coming, self.waves, self.core = [], [], {n["id"]: n["hp"] for n in plan.nests}
         self.posts = {n["id"]: {} for n in plan.nests}
         for key, x, y in d["posts"]:
-            self.add(self.posts[min(plan.nests, key=lambda n: math.dist(n["at"], (x, y)))["id"]], {key: 1})
+            if not d["hordes"]:
+                self.add(self.posts[min(plan.nests, key=lambda n: math.dist(n["at"], (x, y)))["id"]], {key: 1})
+        self.mobs, self.cleared = {n["id"]: [] for n in plan.nests}, []
+        for k, h in enumerate(d["hordes"], 1):                   # 깔린 떼는 같은 방의 가까운 건물로 가는 길에 한 무리씩 만난다
+            near = [n for n in plan.nests if terrain.depth(plan.rooms[n["room"]], *h["at"]) > 0] or plan.nests
+            nest = min(near, key=lambda n: math.dist(n["at"], h["at"]))
+            more = 1 + (k * row.get("hordes", 0) // 100 > (k - 1) * row.get("hordes", 0) // 100)          # 어려운 난이도는 고른 떼를 한 번 더 깐다
+            group = {f: (n - n // 2 + n // 2 * self.q) * more for f, n in h["foes"].items()}
+            for key, x, y in d["posts"]:        # 성큰은 가장 가까운 무리와 함께 만난다
+                if min(d["hordes"], key=lambda o: math.dist(o["at"], (x, y))) is h:
+                    group[key] = group.get(key, 0) + 1
+            self.mobs[nest["id"]].append((-math.dist(nest["at"], h["at"]), len(self.mobs[nest["id"]]), group))
+        for rows in self.mobs.values():
+            rows.sort()
+        self.free = d["elite"].get("after")
         self.traps = {n["id"]: {} for n in plan.nests}
         for t in d["traps"]:
-            self.add(self.traps[min(plan.nests, key=lambda n: math.dist(n["at"], t["at"]))["id"]], t["foes"], players)
+            self.add(self.traps[min(plan.nests, key=lambda n: math.dist(n["at"], t["at"]))["id"]], t["foes"], self.q)
         self.raids = [(r["seconds"], r["foes"]) for r in d["raids"]]
         self.timer = {}
         self.boss = self.result = None
@@ -131,14 +157,24 @@ class War:
         for k, n in group.items():
             where[k] = where.get(k, 0) + n * times * (self.foes[k]["hp"] + (self.plan.boss.get("shield", 0) if k == self.plan.boss["foe"] else 0))
 
+    def lifted(self, key, least=0):
+        """영웅 한 기의 평균 값. 윗단계로 올린 몫만큼 섞는다."""
+        e, all_ = self.plan.d["elite"], self.home.e + self.field.e
+        base = e.get(key, least)
+        return base + (self.ranks.get(key, least) - base) * min(1, self.top / all_) if self.ranks and all_ else base
+
+    @property
+    def eh(self):
+        return self.h["hp"] * self.lifted("hp")
+
     def hit(self, elite, armor, mult, level=None):
-        h, e = self.h, self.plan.d["elite"]
-        more = (h["bonus"] * (self.level if level is None else level) + h["hit"]) * (e["hit"] if elite else 1)
+        h = self.h
+        more = (h["bonus"] * (self.level if level is None else level) + h["hit"]) * (self.lifted("hit") if elite else 1)
         return max(.5, (more - armor) * mult) * (1 if elite else h.get("hits", 1))
 
     def hurt(self, f, extra, armor=None):
         mine = self.h["base_armor"] + recipe.START_LEVEL + (self.armor if armor is None else armor)
-        return max(.5, (f["raw"] - (self.plan.d["elite"].get("armor", 0) + recipe.START_LEVEL + self.armor if extra else mine)) * f["times"]) * f["hits"]
+        return max(.5, (f["raw"] - (self.lifted("armor") + recipe.START_LEVEL + self.armor if extra else mine)) * f["times"]) * f["hits"]
 
     def hit2(self, elite, armor, mult, level=None):
         """둘째 병종의 한 번. 키우는 유닛과 같은 식이다."""
@@ -268,7 +304,7 @@ class War:
 
     def body(self, army):
         """부대의 덩치. 키우는 유닛 몇 기 몫의 체력인지로 센다."""
-        out = army.n + army.e * self.plan.d["elite"]["hp"]
+        out = army.n + army.e * self.lifted("hp")
         return out + (army.m * self.s["hp"] + army.f * self.fh) / self.h["hp"] if self.s else out
 
     def outlook(self, key):
@@ -281,12 +317,23 @@ class War:
         for group in (self.posts[key], self.traps[key], self.here[key]):
             for k, v in group.items():
                 foes[k] = foes.get(k, 0) + v
+        crowd = [g for _d, _i, g in self.mobs[key]]
+        if crowd:                               # 다음 한 무리만 본다. 끊어 먹고 돌아올 수 있다
+            foes = {k: v for k, v in self.here[key].items()}
+            self.add(foes, crowd[0])
         flows = [n["stream"] for n in self.plan.nests if n.get("stream") and self.active(n, True)]
         for g in [c[2] for c in self.coming] + [s["foes"] for s in flows]:
-            self.add(foes, g, self.p)
+            self.add(foes, g, self.q)
         waves, fell = [(b * nest.get("gap", 9), g) for b, g in enumerate(nest["bursts"])], None
+        if crowd:
+            while army.size() and foes and self.t < start + 60:
+                self.t += DT
+                self.clash(army, foes, None, 0, self.skill * self.sure)
+                ore -= self.heal(army, ore)
+            self.quiet, (self.t, self.mend) = False, keep
+            return self.body(army) / max(1, before) if not foes else 0
         if key == self.plan.d["final"]:
-            waves.append((len(waves) * nest.get("gap", 9), {self.plan.boss["foe"]: self.plan.boss.get("count", 1) / self.p}))
+            waves.append((len(waves) * nest.get("gap", 9), {self.plan.boss["foe"]: self.plan.boss.get("count", 1) / self.q}))
         foes = {k: v for k, v in foes.items() if v > 0}
         again = key in self.broken
         if again:
@@ -295,13 +342,13 @@ class War:
             self.t += DT
             for s in flows:
                 if (self.t - start) % s["every"] < DT and (s is not nest.get("stream") or fell is None):
-                    self.add(foes, s["foes"], self.p)
+                    self.add(foes, s["foes"], self.q)
             core = self.clash(army, foes, core, nest["armor"], self.skill * self.sure)
             if core is not None and core <= 0:
                 fell, core = self.t, None
             if fell is not None:
                 while waves and self.t >= fell + waves[0][0]:
-                    self.add(foes, waves.pop(0)[1], self.p)
+                    self.add(foes, waves.pop(0)[1], self.q)
                 if not waves and (not foes or not again and self.t > fell + 60):
                     break
             ore -= self.heal(army, ore)
@@ -316,29 +363,39 @@ class War:
         self.queue = min(self.queue + DT * p / h["seconds"], 2 * p)
         if self.s:
             return self.shop2()
+        if self.free and "elite" in self.buys and set(self.free) <= set(self.broken) and self.home.n and self.at == "home":
+            self.home.e, self.elites, self.home.n = self.home.e + self.home.n, self.elites + self.home.n, 0
         n, e = self.home.n + self.field.n, self.home.e + self.field.e
+        self.top = min(self.top, e)
         u, weight = d["upgrade"], d["elite"]["hp"] * d["elite"]["hit"]
+        first = self.ranks and self.ranks.get("first")          # 돈을 내고 영웅으로 바꾸는 길
         strength = n + e * math.sqrt(weight)
         near = [self.foes[k] for g in self.coming_groups() for k in g] or [self.foes[k] for k in list(self.foes)[:2]]
         soft = sum(1 - self.hurt(f, False, self.armor + 1) / self.hurt(f, False) for f in near) / len(near)
         sharp = sum(self.hit(False, f["armor"], f["mine"], self.level + 1) / self.hit(False, f["armor"], f["mine"]) - 1 for f in near) / len(near)
         prices = {"hero": h["price"], "level": (u["first"] + u["step"] * self.level) * p, "armor": (u["first"] + u["step"] * self.armor) * p,
-                  "elite": d["elite"]["price"]}
+                  "elite": first or d["elite"]["price"] or 1}
         gains = {"hero": 2 * h.get("batch", 1) / max(1, strength), "level": sharp, "armor": soft, "elite": 2 * (math.sqrt(weight) - 1) / max(1, strength)}
+        if self.ranks:
+            prices["top"], gains["top"] = self.ranks["price"], 2 * (math.sqrt(self.ranks["hp"] * self.ranks["hit"]) - math.sqrt(weight)) / max(1, strength)
         can = {k for k in prices if k in self.buys}
+        if self.at != "home" or self.top >= self.home.e or n + e < h["cap"] * p * .9:          # 새로 뽑는 편이 싸다. 부대를 채운 뒤에 윗단계로 올린다
+            can.discard("top")
         if n >= h["cap"] * p:
             can.discard("hero")
         if self.style == "업글만" and n + e < h["start"] * p:
             can.add("hero")
-        if self.at != "home" or self.home.n < 1:
+        if self.free and not first or self.at != "home" or self.home.n < 1:
             can.discard("elite")
-        if n + e < 3 * p and "hero" in can:
+        if n + e < (1 if self.free else 3 * p) and "hero" in can:
             can = {"hero"}
         if not can:
             return
         best = max(can, key=lambda k: gains[k] / prices[k])
         # 나가 있을 때는 치료할 돈을 남긴다
         spare = self.ore - (d["healer"]["price"] * 3 * p if "healer" in self.buys and self.at != "home" else 0)
+        if self.free and "healer" in self.buys and self.at == "home" and self.level >= 10:
+            spare -= 2 * d["healer"]["price"] * p        # 멀리 나가기 전에 메딕 두 번 뽑을 돈은 남긴다
         if spare < prices[best] or best == "hero" and self.queue < 1:
             return
         self.ore -= prices[best]
@@ -346,6 +403,8 @@ class War:
             self.queue -= 1
             self.home.n += h.get("batch", 1)
             self.bought += 1
+        elif best == "top":
+            self.top += 1
         elif best == "elite":
             self.home.n, self.home.e, self.elites = self.home.n - 1, self.home.e + 1, self.elites + 1
         else:
@@ -417,7 +476,7 @@ class War:
         """환전 비콘에 올라간다. 작은 묶음부터 바꾼다."""
         for points, ore in self.plan.d["exchange"]:
             if self.score / self.p >= points:
-                self.score, self.ore = self.score - points * self.p, self.ore + ore * self.p
+                self.score, self.ore = self.score - points * self.p, self.ore + ore * self.rate * self.p
                 self.income.append((self.t, ore))
 
     # --- 흐름 ---
@@ -463,7 +522,7 @@ class War:
         for w in [w for w in self.waves if w[0] <= self.t]:
             self.waves.remove(w)
             if self.at == w[1] and not self.walk and self.field.size():
-                self.add(self.here[w[1]], w[2], 1 if self.plan.boss["foe"] in w[2] else p)       # 보스는 몇 명이든 한 번만 나온다
+                self.add(self.here[w[1]], w[2], 1 if self.plan.boss["foe"] in w[2] else self.q)       # 보스는 몇 명이든 한 번만 나온다
             elif self.plan.boss["foe"] in w[2]:
                 self.add(self.here[w[1]], w[2], 1)
             else:
@@ -471,11 +530,11 @@ class War:
         for c in [c for c in self.coming if c[0] <= self.t]:
             self.coming.remove(c)
             if c[1] == "home" or c[1] == (self.goal if self.walk else self.at) and self.field.size():
-                self.add(self.here[c[1]], c[2], p)
+                self.add(self.here[c[1]], c[2], self.q)
             else:
                 self.coming.append((self.t + self.far[c[1]] / 3, "home", c[2]))
         while self.raids and self.raids[0][0] <= self.t:
-            self.add(self.here["home"], self.raids.pop(0)[1], p)
+            self.add(self.here["home"], self.raids.pop(0)[1], self.q)
         self.shop()
         self.at_home()
         self.lead()
@@ -505,6 +564,11 @@ class War:
             if self.goal != "home" and self.here[self.goal] and army.size():
                 self.clash(army, self.here[self.goal])          # 가다가 만난 적부터 잡는다
                 self.ore -= self.heal(army, self.ore)
+                if self.mobs.get(self.goal) and self.when != "always" and army.size() and self.sore(army, .62):
+                    back, foes = self.goal, self.here[self.goal]          # 다치면 하던 싸움을 끊고 메딕에게 돌아간다. 쫓아오는 적은 거기서 잡는다
+                    self.coming.append((self.t + self.far[back] / 3, "home", {k: math.ceil(v / self.foes[k]["hp"]) / self.q for k, v in foes.items() if k != "sunken"}))
+                    foes.clear()
+                    self.go("home", self.far[back])
                 return
             self.walk = max(0, self.walk - DT)
             if self.walk:
@@ -525,6 +589,8 @@ class War:
             target = self.target()
             if self.here["home"] and self.when != "always" or not target or not self.home.size() or self.t % 4 >= DT:
                 return
+            if self.plan.d["hordes"] and self.when != "always" and self.score / self.p >= self.plan.d["exchange"][0][0]:
+                return                           # 고스트 옆에서 가진 점수를 다 바꾸고 나선다
             if self.when == "always" or self.brave(target):
                 self.field, self.home = self.home, Army()
                 self.go(target, self.far[target])
@@ -532,7 +598,7 @@ class War:
         key, foes = self.at, self.here[self.at]
         if not army.size():
             for k in [k for k in foes if k != self.plan.boss["foe"]]:            # 보스는 그 자리를 지킨다
-                self.coming.append((self.t + self.far[key] / 3, "home", {k: math.ceil(foes.pop(k) / self.foes[k]["hp"]) / self.p}))
+                self.coming.append((self.t + self.far[key] / 3, "home", {k: math.ceil(foes.pop(k) / self.foes[k]["hp"]) / self.q}))
             self.at = "home"
             return
         for k, v in self.posts[key].items():
@@ -541,11 +607,25 @@ class War:
         self.ore -= self.heal(army, self.ore)
         if foes and self.when != "always" and army.strong() < .4 * self.left and self.ore < self.plan.d["healer"]["price"] * self.p:
             army.n, army.m = math.ceil(army.n * .7), math.ceil(army.m * .7)          # 가망이 없으면 물러난다. 뒤에 처진 유닛은 잃는다
-            self.coming.append((self.t + self.far[key] / 3, "home", {k: math.ceil(v / self.foes[k]["hp"]) / self.p for k, v in foes.items()
+            self.coming.append((self.t + self.far[key] / 3, "home", {k: math.ceil(v / self.foes[k]["hp"]) / self.q for k, v in foes.items()
                                                                      if k not in {x[0] for x in self.plan.d["posts"]} and k != self.plan.boss["foe"]}))
             for k in self.coming[-1][2]:
                 del foes[k]
             self.go("home", self.far[key])
+            return
+        if self.mobs[key]:
+            if foes:
+                self.clash(army, foes)
+                if self.when != "always" and army.size() and (self.flush() or self.sore(army, .62)):
+                    self.mobs[key].insert(0, (0, 0, {k: math.ceil(v / self.foes[k]["hp"]) for k, v in foes.items()}))      # 남은 적은 제자리로 돌아간다
+                    foes.clear()
+                    self.go("home", self.far[key])
+                return
+            if self.when != "always" and (self.flush() or self.sore(army, .48) or not self.brave(key)):
+                self.go("home", self.far[key])
+            else:
+                self.add(self.here[key], self.mobs[key].pop(0)[2])
+                self.cleared.append((f"{key} 앞 떼", self.t))
             return
         if key not in self.broken:
             self.core[key] = self.clash(army, foes, self.core[key], self.nest(key)["armor"])
@@ -568,6 +648,18 @@ class War:
         else:
             self.go(target, self.far["gap", key, target])
 
+    def flush(self):
+        """돌아가 바꿀 만큼 점수가 모였는가. 업글 여덟 번이면서 한 기 값의 1/3은 되어야 먼 길을 되돌아간다. 나온 김에 한 무리는 잡고 간다."""
+        (points, ore), u = self.plan.d["exchange"][0], self.plan.d["upgrade"]
+        score, enough = self.score / self.p, max(8 * (u["first"] + u["step"] * min(self.level, self.armor)), self.h["price"] / 3)
+        if self.field.e or self.level >= 40:     # 영웅이 있거나 업글이 되면 웬만해서는 안 다친다. 넉넉히 모아서 간다
+            enough = max(enough, 3 * self.h["price"])
+        return score >= points and score * ore / points > enough and len(self.cleared) > self.left_at
+
+    def sore(self, army, part):
+        """물러날 만큼 다친 유닛이 있는가. 부대 전체의 상처가 아니라, 가장 먼저 쓰러질 한 기를 본다."""
+        return army.n > 0 and army.wound > part * self.bears(army)[0]
+
     def brave(self, target):
         if self.when == "late" and self.t < 600 + 420 * len(self.broken) / 3:
             return False
@@ -575,6 +667,8 @@ class War:
 
     def go(self, where, length):
         self.left, warp = self.field.strong(), self.plan.d["warp"]
+        if self.at == "home":
+            self.left_at = len(self.cleared)
         if self.at == "home" and warp and warp["after"] in self.broken:
             length = min(length, 15 + (self.far["gap", warp["after"], where] if where != warp["after"] else 0))
         speed = min([self.h["speed"]] + ([self.s["speed"]] if self.s and self.field.m + self.field.f else []))      # 느린 쪽에 맞춰 간다
@@ -599,13 +693,13 @@ class War:
         return self
 
 
-def play(plan, far, players, style, skill, tries):
-    games = [War(plan, far, players, style, skill, seed).run() for seed in range(tries)]
+def play(plan, far, players, style, skill, tries, level=None):
+    games = [War(plan, far, players, style, skill, seed, level=level).run() for seed in range(tries)]
     won = [g for g in games if g.result == "승"]
     mean = lambda v: sum(v) / max(1, len(v))
     why = max((g.why for g in games if g.why), key=[g.why for g in games].count, default="")
     second = f"둘째 {mean([g.bought2 for g in games]) / players:.0f}번·영웅 {mean([g.elites2 for g in games]) / players:.0f} " if plan.second else ""
-    text = (f"{players}인 {style:<7} 솜씨 {skill:.2f}  이김 {len(won)}/{tries}  {mean([g.t for g in games]) / 60:4.1f}분  많을 때 {mean([g.peak for g in games]) / players:.0f}기  "
+    text = (f"{players}인 {style:<7} {level + ' ' if level else ''}솜씨 {skill:.2f}  이김 {len(won)}/{tries}  {mean([g.t for g in games]) / 60:4.1f}분  많을 때 {mean([g.peak for g in games]) / players:.0f}기  "
             f"영웅 {mean([g.elites for g in games]) / players:.0f} {second}치료 {mean([g.heals for g in games]):.0f}번 공업 {mean([g.level for g in games]):.0f} 방업 {mean([g.armor for g in games]):.0f}  {why}")
     return len(won) / tries, mean([g.t for g in won or games]) / 60, text, games
 
@@ -617,7 +711,8 @@ def pace(plan, games):
         return []
     out, stalls, rushes = [], [], []
     for g in won:
-        steps = [("시작", 0), *g.broken.items(), ("보스", g.t)]
+        # 깔린 떼를 한 무리 치운 것도 나아간 것이다
+        steps = [("시작", 0), *sorted([*g.broken.items(), *getattr(g, "cleared", [])], key=lambda s: s[1]), ("보스", g.t)]
         stalls.append(max(((b[1] - a[1]) / 60, a[0], b[0]) for a, b in zip(steps, steps[1:])))
         falls = list(g.broken.items())
         n = RUSH[0] - 1
@@ -631,7 +726,7 @@ def pace(plan, games):
     if bought > BOUGHT:
         out.append(f"한 사람이 {bought:.0f}번이나 새로 뽑습니다({BOUGHT}번 아래로). 한 기 한 기가 소모품이 됩니다. hero.price 와 hero.hp 를 함께 올리고 hero.cap 을 줄이세요.")
     fast, _i, names = sorted(rushes)[len(won) // 2]
-    if fast < RUSH[1]:
+    if fast < (RUSH[1] if not plan.d["hordes"] else RUSH[1] / 2):
         out.append(f"건물 {RUSH[0]}채({', '.join(names)})가 {fast:.1f}분 만에 무너집니다({RUSH[1]}분 넘게). "
                    f"이 건물들의 bursts 를 늘리거나 hp 를 올리고, 앞 건물의 score 를 줄이세요.")
     return out
@@ -704,15 +799,17 @@ def useful(rows):
 def gate(plan, far, tries=5):
     """난이도가 범위 안인지 본다. 어긋나면 고칠 방향을 적어 거절한다."""
     want, lines, paces, full = plan.d["difficulty"], [], [], plan.d["players"]
+    main = 1 if plan.scale else plan.party          # 난이도를 맞추는 사람 수. 사람 수에 따라 적이 늘지 않으면 혼자는 그만큼 어렵다
     low, high = want.get("minutes", MINUTES)
 
-    def test(style, players=1, skill=.8):
-        rate, minutes, text, games = play(plan, far, players, style, skill, tries)
+    def test(style, players=None, skill=.8, level=None):
+        players = players or main
+        rate, minutes, text, games = play(plan, far, players, style, skill, tries, level)
         lines.append(text)
-        if style in ("섞어 하기", "두 병종 섞기") and rate >= .6:
+        if style in ("섞어 하기", "두 병종 섞기") and rate >= .6 and not level and players >= main:
             found = pace(plan, games)
             # 진행 빠르기는 설계에 적힌 유닛으로 맞춘다. 유닛을 바꾼 판은 알려 주기만 한다
-            if plan.switched:
+            if plan.switched or not plan.scale and players != main:          # 진행은 정한 인원으로 맞춘다. 다른 인원은 알려 주기만 한다
                 lines.extend("  알림: " + f for f in found)
             else:
                 paces.extend(f"{players}인: {f}" for f in found)
@@ -721,26 +818,28 @@ def gate(plan, far, tries=5):
     def need(ok, why):
         if not ok:
             raise recipe.RecipeError(why + "\n" + "\n".join(lines))
-    def advise(ok, why, note=None):
+    def advise(ok, why, note=None, soft=False):
         """고를 것들의 값어치는 설계에 적힌 유닛으로 맞춘다. 유닛을 바꾼 판은 부대가 적어 크게 흔들리므로 알려 주기만 한다."""
-        if plan.switched and not ok:
+        if (plan.switched or soft) and not ok:
             lines.append("  알림: " + why)
         else:
             need(ok, why)
         if ok and note:
             lines.append(note)
     rate, minutes = test("섞어 하기")
-    need(rate >= .6, "혼자서 끝까지 깨지 못합니다. 쏟아지는 적(bursts)을 줄이거나, 앞쪽 건물의 score 와 stream 의 적을 늘려 돈이 더 들어오게 하세요.")
+    need(rate >= .6, f"{main}명이 끝까지 깨지 못합니다. 쏟아지는 적(bursts)을 줄이거나, 앞쪽 건물의 score 와 stream 의 적을 늘려 돈이 더 들어오게 하세요.")
     need(low <= minutes, f"너무 빨리 끝납니다({minutes:.0f}분, {low}분 넘게). 건물을 늘리거나 뒤쪽 적의 hp·hit 을 올리세요.")
     need(minutes <= high, f"너무 오래 걸립니다({minutes:.0f}분, {high}분 안으로). 뒤쪽 건물의 score 를 올리거나 적의 hp 를 낮추세요.")
-    if full > 1:
+    if main > 1:                                # 혼자는 봐주지 않는다. 아주 잘하는 사람이 깰 길이 있는지만 본다
+        need(test("섞어 하기", 1, .95)[0] > 0, "혼자서는 아주 잘해도 깰 길이 없습니다. 첫 건물의 stream 이나 첫 방의 떼를 조금 줄여 시작은 되게 하세요. 혼자라고 돈을 더 주지는 않습니다.")
+    if full > main:
         need(test("섞어 하기", full)[0] >= .6, f"{full}명이 모이면 깨지 못합니다. 좁은 방에 적이 몰리는 건물의 bursts 를 줄이세요.")
     need(not paces, "진행이 고르지 않습니다. " + " ".join(paces))
     need(test("무조건 돌격")[0] <= .4, "생각 없이 밀기만 해도 이깁니다. 쏟아지는 적을 늘리거나 시작 미네랄을 줄이세요.")
     need(test("뽑기만")[0] <= .4, "업글도 영웅도 없이 뽑기만 해도 이깁니다. 뒤쪽 적의 hit·armor 를 올리거나 hero.cap 을 줄이세요.")
-    need(test("업글만")[0] <= .4, "처음 부대에 업글만 해도 이깁니다. 쏟아지는 수를 늘리거나 업글 값(step)을 올리세요.")
+    need(plan.d["elite"].get("after") or test("업글만")[0] <= .4, "처음 부대에 업글만 해도 이깁니다. 쏟아지는 수를 늘리거나 업글 값(step)을 올리세요.")
     late, slow = test("오래 모으기")
-    advise(late <= .6 or slow >= minutes * 1.25, "본진에서 오래 모으기만 하는 편이 낫습니다. 첫 건물의 stream 을 줄이거나 뒤쪽 건물의 score 를 올리세요.")
+    advise(late <= .6 or slow >= minutes * 1.25, "본진에서 오래 모으기만 하는 편이 낫습니다. 첫 건물의 stream 을 줄이거나 뒤쪽 건물의 score 를 올리세요.", soft=bool(plan.d["hordes"]))
     for style, what, fix in (("업글 없이", "공·방업", "upgrade 값을 낮추거나 뒤쪽 적의 armor·hit 을 올리세요"),
                              ("치료 없이", "치료 유닛", "healer 값을 낮추거나 쏟아지는 적의 hit 을 올리세요"),
                              ("영웅 없이", "영웅", "elite 값을 낮추거나 hp·hit 배수를 올리거나 hero.cap 을 줄이세요")):
@@ -748,7 +847,25 @@ def gate(plan, far, tries=5):
         if what == "영웅":        # 뒤로 가면 키우는 유닛만으로는 못 버텨야 한다
             advise(without <= .4, "영웅 없이도 이깁니다. 뒤쪽 적의 hit 을 올려 키우는 유닛은 금방 죽게 하고, 영웅은 elite.armor 를 크게 해 버티게 하세요.")
         else:
-            advise(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.")
+            advise(without < rate or spent >= minutes * 1.04, f"{what} 없이도 똑같이 이깁니다. 고를 까닭이 없으니 {fix}.", soft=bool(plan.d["hordes"]) and what == "치료 유닛")      # 떼를 끊어 먹는 설계는 돌아가면 공짜로 낫는다
+    if plan.ranks:
+        slower = test("윗단계 없이")[1]
+        advise(slower >= minutes, f"영웅 단계 없이 하는 편이 빠릅니다({slower:.0f}분, 쓰면 {minutes:.0f}분). options.ranks 의 price 를 낮추거나 hp·hit 을 올리세요.", soft=True)
+    if plan.levels:
+        spent = {plan.levels["usual"]: minutes}
+        for row in plan.levels["rows"]:
+            name = row["name"]
+            if name == plan.levels["usual"]:
+                continue
+            for players in dict.fromkeys((main, full)):
+                rate_, took = test("섞어 하기", players, level=name)
+                need(rate_ >= .6, f"난이도 '{name}' 은 {players}명이 깨지 못합니다. options.levels 에서 그 줄의 percent 를 올리거나 hordes 를 줄이세요.")
+                need(took <= high * 1.3, f"난이도 '{name}' 은 {players}명이 {took:.0f}분 걸립니다({high * 1.3:.0f}분 안으로). percent 를 올리거나 hordes 를 줄이세요.")
+                if players == main:
+                    spent[name] = took
+        rows = sorted(plan.levels["rows"], key=lambda r: (-r["percent"], r.get("hordes", 0)))
+        times = [spent[r["name"]] for r in rows]
+        need(times[-1] >= times[0] * 1.15, "난이도를 골라도 별로 다르지 않습니다(" + ", ".join(f"{r['name']} {spent[r['name']]:.0f}분" for r in rows) + "). options.levels 의 percent 와 hordes 를 더 벌리세요.")
     if plan.second:
         gate_second(plan, far, test, need, advise, minutes, (low, high))
         need(not paces, "두 병종을 섞었을 때 진행이 고르지 않습니다. " + " ".join(paces))
@@ -759,10 +876,10 @@ def gate_second(plan, far, test, need, advise, minutes, span):
     """둘째 병종을 켰을 때: 그것만으로도, 섞어도 깨고, 뽑기만으로는 못 깨고, 둘 다 저마다 쓸 때가 있다."""
     where, spent = "options.second", {}
     for style in ("둘째만", "두 병종 섞기"):
-        for players in dict.fromkeys((1, plan.d["players"])):
+        for players in dict.fromkeys((1 if plan.scale else plan.party, plan.d["players"])):
             rate, took = test(style, players)
             need(rate >= .6, f"{players}명이 {style} 로 하면 깨지 못합니다. {where} 의 hp 나 hit 을 올리거나 price 를 낮추세요.")
-            if players == 1:
+            if players == (1 if plan.scale else plan.party):
                 spent[style] = took
                 need(span[0] <= took <= span[1], f"{style} 로 하면 {took:.0f}분 걸립니다({span[0]}~{span[1]}분). {where} 의 hp·hit·price 를 고치세요.")
     for style in ("둘째 뽑기만", "섞어 뽑기만", "섞어 돌격"):
@@ -789,7 +906,7 @@ def main():
     a = p.parse_args()
     stats = json.load(open(a.stats, encoding="utf-8")) if a.stats else recipe.unit_table()
     plan = recipe.Plan(stats, recipe.with_options(a.design, a.options), a.unit)
-    styles = {**STYLES, **(PAIRED if plan.second else {})}
+    styles = {**STYLES, **(PAIRED if plan.second else {}), **(RANKED if plan.ranks else {})}
     far = rough(plan)
     for players in map(int, a.players.split(",")):
         for style in (a.only.split(",") if a.only else styles):

@@ -4,8 +4,8 @@
   "second": {
    "unit": "파이어뱃", "name": "파이어뱃",
    "role": "적 여럿을 한꺼번에 때립니다. 몰려오는 적에게 좋고 큰 적과 건물에는 약합니다",
-   "price": 6500, "hp": 7500, "hit": 35, "bonus": 4, "seconds": 13,
-   "elite": {"name": "구이 몬태그", "price": 9500, "hp": 5.5, "hit": 4, "armor": 120},
+   "price": 6500, "hp": 7500, "armor": 3, "hit": 35, "bonus": 4, "seconds": 13,
+   "elite": {"name": "구이 몬태그", "price": 9500, "hp": 5.5, "hit": 4, "armor": 123},
    "texts": {
     "guide": "\\x03${second}\\x02: ${hero} 옆 버튼으로 뽑습니다. 미네랄 \\x04${second_price}\\x02. 인구는 같이 씁니다.\n${second_role}.\n${second} 1기 + 미네랄 \\x04${second_elite_price}\\x02 = \\x04${second_elite}\\x02.\n\\x03${elite_pad} 비콘\\x02에는 한 종류만 올려야 됩니다.",
     "tip": {"seconds": 270, "text": "\\x03${second}\\x02도 뽑을 수 있습니다. 1기에 미네랄 \\x04${second_price}\\x02.\n${second_role}."},

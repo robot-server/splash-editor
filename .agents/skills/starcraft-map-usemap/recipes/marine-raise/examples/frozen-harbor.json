@@ -1,7 +1,7 @@
 {
  "_설명": "예시 설계 2. 본진이 위쪽 가운데에 있고 줄기가 아래로 내려간다. 줄기 양옆 섬을 둘 다 비워야 다음 다리가 열린다. 섬은 폭 13~16칸의 긴 띠다.",
  "concept": "얼어붙은 호수 위 항구를 프로토스에게 빼앗겼다. 다리로 이어진 섬을 하나씩 되찾으며 호수 끝의 넥서스까지 내려간다.",
- "players": 3, "unit": "마린", "size": [96, 96],
+ "players": 3, "party": 2, "unit": "마린", "size": [96, 96],
  "land": {
   "tileset": "Ice", "wall": "Water", "floor": "Dirt", "seed": 8, "doodads": 90,
   "wall_marks": [["Snow", 12, 0.3]],
@@ -21,9 +21,9 @@
  "mail": {"at": [84, 11], "r": [10, 7], "corner": 4, "floor": "Grass", "amount": 900},
  "warp": {"at": [61, 19], "to": [47, 66], "after": "dock1"},
  "start_ore": 0,
- "hero": {"start": 2, "hp": 7000, "hit": 35, "bonus": 4, "price": 6000, "seconds": 12, "cap": 11},
+ "hero": {"start": 2, "hp": 7000, "armor": 3, "hit": 35, "bonus": 4, "price": 6000, "seconds": 12, "cap": 11},
  "healer": {"price": 500, "seconds": 2},
- "elite": {"price": 9000, "hp": 6, "hit": 4, "armor": 120},
+ "elite": {"price": 9000, "hp": 6, "hit": 4, "armor": 123},
  "upgrade": {"first": 90, "step": 20},
  "special": {"price": 150, "seconds": 15},
  "exchange": [[800, 260], [3000, 1030], [8000, 2880], [25000, 8400]],
