@@ -34,6 +34,18 @@ def handout(d: dict, key: str, people: int) -> int:
     return row[min(people, len(row)) - 1]
 
 
+def takers(d: dict, u: int) -> int:
+    """그 업그레이드를 받는 유닛이 복권의 몇 칸인가."""
+    ups = {p["unit"]: fight.upgrades_of(p["unit"]) for p in d["pool"] if p["unit"] in fight.dat()}
+    return sum(p["weight"] for p in d["pool"] if p["unit"] in ups and (u in ups[p["unit"]][0] or u == ups[p["unit"]][1]))
+
+
+def mains(d: dict) -> list[int]:
+    """받는 유닛이 많아 살 만한 업그레이드. 난이도 셈의 사람은 이것만 산다."""
+    all_slots = d["blank"] + sum(p["weight"] for p in d["pool"])
+    return [u for u in d["upgrades"]["ids"] if takers(d, u) >= all_slots * .15]
+
+
 def crowd(d: dict, stage: dict, people: int) -> dict[str, int]:
     """그 사람 수일 때 나오는 적. 단계마다 나눠 주는 복권을 모두 합친 수가 는 만큼 grow 를 곱해 더 나온다."""
     more = handout(d, "each", people) * people / handout(d, "each", 1) - 1
@@ -178,18 +190,18 @@ class Game:
         return any(self.change(p, False) for p in range(self.n))
 
     def shop(self) -> None:
-        up = self.d["upgrades"]
+        up, ids = self.d["upgrades"], mains(self.d)
         for p in range(self.n):                 # 업그레이드는 저마다 산다. 어림에서는 사람들의 평균을 모두에게 준다
-            while self.lab and up["ids"]:
+            while self.lab and ids:
                 level = self.ups.get("bought", {}).get(p, 0)
-                price = up["cost"] + up["step"] * (level // len(up["ids"]))
-                if self.ore[p] < price or level >= up["max"] * len(up["ids"]):
+                price = up["cost"] + up["step"] * (level // len(ids))
+                if self.ore[p] < price or level >= up["max"] * len(ids):
                     break
                 self.ore[p] -= price
                 self.ups.setdefault("bought", {})[p] = level + 1
         mean = sum(self.ups.get("bought", {}).values()) / self.n
-        for i, u in enumerate(up["ids"]):
-            self.ups[u] = min(up["max"], int((mean + len(up["ids"]) - 1 - i) // len(up["ids"])))
+        for i, u in enumerate(ids):
+            self.ups[u] = min(up["max"], int((mean + len(ids) - 1 - i) // len(ids)))
 
     def play(self) -> tuple[bool, int]:
         for s, stage in enumerate(self.d["stages"]):

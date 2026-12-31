@@ -20,11 +20,16 @@ LABS = {7: ("Terran Engineering Bay", "Terran Science Facility", "보병 공업"
         0: ("Terran Engineering Bay", "Terran Science Facility", "보병 방업"),
         8: ("Terran Armory", "Terran Science Facility", "차량 공업"),
         1: ("Terran Armory", "Terran Science Facility", "차량 방업"),
+        9: ("Terran Armory", "Terran Science Facility", "공중 공업"),
+        2: ("Terran Armory", "Terran Science Facility", "공중 방업"),
         13: ("Protoss Forge", "Protoss Templar Archives", "지상 공업"),
-        5: ("Protoss Forge", "Protoss Templar Archives", "지상 방업")}
+        5: ("Protoss Forge", "Protoss Templar Archives", "지상 방업"),
+        14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon", "프로토스 공중 공업"),
+        6: ("Protoss Cybernetics Core", "Protoss Fleet Beacon", "프로토스 공중 방업")}
 LIFTS = ("Terran Engineering Bay", "Terran Science Facility")
 FEET = {"Terran Engineering Bay": (4, 3), "Terran Science Facility": (4, 3), "Terran Armory": (3, 2),
-        "Protoss Forge": (3, 2), "Protoss Templar Archives": (3, 2), "Protoss Pylon": (2, 2)}
+        "Protoss Forge": (3, 2), "Protoss Templar Archives": (3, 2), "Protoss Cybernetics Core": (3, 2), "Protoss Fleet Beacon": (3, 2),
+        "Protoss Pylon": (2, 2)}
 
 NEED = ("concept", "dilemmas", "players", "map", "places", "units", "tickets", "pool", "blank", "bonus", "pay",
         "upgrades", "prep", "stages", "text")
@@ -291,15 +296,25 @@ def check_rules(d: dict) -> dict[str, list[str]]:
     number(rows, "pay.ore", d["pay"]["ore"], 1, 500)
     number(rows, "pay.start", d["pay"]["start"], 0, 1000)
     up = d["upgrades"]
-    if not 1 <= len(up["ids"]) <= 4 or len(set(up["ids"])) < len(up["ids"]):
-        rows.append("upgrades.ids 는 서로 다른 번호 1~4개입니다")
+    if not 1 <= len(up["ids"]) <= len(LABS) or len(set(up["ids"])) < len(up["ids"]):
+        rows.append(f"upgrades.ids 는 서로 다른 번호 1~{len(LABS)}개입니다")
     for u in up["ids"]:
         if u not in LABS:
             rows.append(f"업그레이드 {u} 은 쓸 수 없습니다. " + ", ".join(f"{k} {v[2]}" for k, v in LABS.items()))
             continue
-        who = [p for p in known if u in fight.upgrades_of(p["unit"])[0] or u == fight.upgrades_of(p["unit"])[1]]
-        if (got := sum(p["weight"] for p in who)) < slots(d) * .15:
-            rows.append(f"{LABS[u][2]}({u}): 이것을 받는 유닛이 전체 {slots(d)}칸(꽝도 셈) 가운데 {got}칸입니다. 15% 가 안 됩니다. 사도 쓸 일이 드뭅니다")
+        if not balance.takers(d, u):
+            rows.append(f"{LABS[u][2]}({u}): 받는 유닛이 하나도 안 나옵니다. 빼세요")
+    if not balance.mains(d):
+        rows.append("받는 유닛이 15% 가 안 됩니다. upgrades.ids 에 많이 나오는 유닛의 업그레이드가 하나는 있어야 살 만합니다")
+    for u, (lab, _, name) in LABS.items():      # 나온 유닛의 공업이나 방업이 안 되면 고장으로 보인다
+        who = [called(d, p["unit"]) for p in known if u in fight.upgrades_of(p["unit"])[0] or u == fight.upgrades_of(p["unit"])[1]]
+        if who and u not in up["ids"]:
+            rows.append(f"{name}({u}): {', '.join(who)} 이 나오는데 살 수 없습니다. upgrades.ids 에 {u} 을 넣으세요")
+    if all(u in LABS for u in up["ids"]):       # 파일런에서 멀면 전기가 끊겨 못 산다
+        spots = [(b, x, y) for b, x, y in yard({**d, "places": {**d["places"], "yards": [[0, 0]]}}, 0)]
+        for _, px, py in [k for k in spots if k[0] == "Protoss Pylon"]:
+            if far := [b for b, x, y in spots if b.startswith("Protoss") and (abs(x - px) > 6 or abs(y - py) > 3.5)]:
+                rows.append(f"{', '.join(far)} 이 파일런에서 멀어 전기가 안 들어옵니다. 프로토스 번호를 upgrades.ids 의 뒤쪽에 모으거나 yard_columns 를 바꾸세요")
     number(rows, "upgrades.cost", up["cost"], 1, 1000)
     number(rows, "upgrades.step", up["step"], 0, 1000)
     number(rows, "upgrades.max", up["max"], 1, 12)

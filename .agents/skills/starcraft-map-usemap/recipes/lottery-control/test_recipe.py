@@ -78,8 +78,11 @@ class Quick(unittest.TestCase):
             "바로 앞 단계와": lambda d: d["stages"].insert(1, dict(d["stages"][0], tip="다시")),
             "공중 적만": lambda d: d.update(stages=[s for s in d["stages"] if not all(fight.dat()[u]["flyer"] for u in s["foes"])]),
             "단계는 12~30개": lambda d: d.update(stages=d["stages"][:8]),
-            "15% 가 안 됩니다": lambda d: d["upgrades"].update(ids=[0, 1, 5, 13], max=2) or d.update(pool=[
-                {"unit": "Zerg Hydralisk", "weight": 12}, {"unit": "Terran Goliath", "weight": 6}, {"unit": "Zerg Mutalisk", "weight": 5}, {"unit": "Terran Marine", "weight": 1}]),
+            "15% 가 안 됩니다": lambda d: d["upgrades"].update(ids=[9]),
+            "파일런에서 멀어": lambda d: d["upgrades"].update(ids=[13, 7, 8, 9]) or d["places"].update(yard_columns=1),
+            "보병 방업(0)": lambda d: d["upgrades"]["ids"].remove(0),
+            "받는 유닛이 하나도": lambda d: d["upgrades"].update(ids=[7, 8, 9, 13, 14]),
+            "공중 공업(9): 레이스": lambda d: d["upgrades"].update(ids=[7, 8, 13]),
             "시간을 숫자로": lambda d: d["text"].update(call="30초 뒤에 시작합니다"),
             "모르는 자리표": lambda d: d["text"].update(won="{score}점"),
             "같은 tip": lambda d: d["stages"][3].update(tip=d["stages"][2]["tip"]),
