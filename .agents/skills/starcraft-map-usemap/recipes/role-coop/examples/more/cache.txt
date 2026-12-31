@@ -1,0 +1,21 @@
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
+Conditions:
+	Deaths("Player 8", "{phase}", Exactly, 1);
+	Deaths("Player 8", "{stage}", At least, 2);
+	Deaths("Player 8", "{free 1}", Exactly, 0);
+	Bring("Current Player", "Men", "nest 1 1", At least, 1);
+
+Actions:
+	Set Deaths("Player 8", "{free 1}", Set To, 1);
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
+Conditions:
+	Deaths("Player 8", "{free 1}", At least, 1);
+
+Actions:
+	Set Resources("Current Player", Add, 200, ore and gas);
+	Display Text Message(Always Display, "\x07숨은 상자를 찾았습니다.\x02 모두 미네랄과 가스를 200씩 받습니다.");
+}
