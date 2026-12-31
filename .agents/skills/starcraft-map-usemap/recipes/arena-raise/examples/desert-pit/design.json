@@ -1,0 +1,545 @@
+{
+ "concept": "사막 한가운데 둥근 모래판. 상대 열 무리를 골라 하나씩 버티고, 번 돈으로 병사를 네 갈래로 키워 마지막 셋을 잡는다. 고민: 지금 병사로 누구까지 버티나, 새 병사를 더 살까 있는 병사를 올릴까, 끝까지 키운 둘을 하나로 합칠까.",
+ "map": {
+  "width": 128,
+  "height": 96,
+  "tileset": 5,
+  "base": "Tar",
+  "terrain": "terrain.py",
+  "race": "terran",
+  "foe_race": "zerg"
+ },
+ "seats": 6,
+ "rules": {
+  "time": 60,
+  "ready": 4,
+  "prep_time": 150,
+  "boss_time": 300,
+  "start_minerals": 1000,
+  "start_soldiers": 1,
+  "cap": 8,
+  "revives": 2,
+  "repeats": 4,
+  "repeat_pay": 100,
+  "boss_bonus": 3000,
+  "foe_hp": [
+   100,
+   100,
+   100,
+   100,
+   100,
+   100
+  ],
+  "boss_hp": [
+   23,
+   75,
+   56,
+   94,
+   75,
+   100
+  ],
+  "boss_sets": [
+   1,
+   1,
+   2,
+   2,
+   3,
+   3
+  ]
+ },
+ "soldier": {
+  "unit": "Terran Marine",
+  "name": "신입 총잡이",
+  "price": 500,
+  "hp": 520,
+  "armor": 2,
+  "damage": 9
+ },
+ "classes": [
+  {
+   "name": "칼잡이",
+   "tip": "붙어서 벤다. 체력과 방어가 높다",
+   "tiers": [
+    {
+     "unit": "Protoss Zealot",
+     "name": "칼잡이",
+     "price": 800,
+     "hp": 2600,
+     "armor": 8,
+     "damage": 20
+    },
+    {
+     "unit": "Fenix (Zealot)",
+     "name": "쌍칼 고수",
+     "price": 2200,
+     "hp": 10500,
+     "armor": 17,
+     "damage": 62
+    }
+   ],
+   "fuse": {
+    "unit": "Infested Kerrigan (Infested Terran)",
+    "name": "칼날 폭풍",
+    "hp": 21000,
+    "armor": 26,
+    "damage": 200
+   }
+  },
+  {
+   "name": "저격수",
+   "tip": "멀리서 쏜다. 작은 상대에 강하고 큰 상대에 약하다",
+   "tiers": [
+    {
+     "unit": "Terran Ghost",
+     "name": "저격수",
+     "price": 800,
+     "hp": 1200,
+     "armor": 3,
+     "damage": 64
+    },
+    {
+     "unit": "Samir Duran (Ghost)",
+     "name": "명사수",
+     "price": 2200,
+     "hp": 3700,
+     "armor": 6,
+     "damage": 175
+    }
+   ],
+   "fuse": {
+    "unit": "Sarah Kerrigan (Ghost)",
+    "name": "백발백중",
+    "hp": 14500,
+    "armor": 20,
+    "damage": 470
+   }
+  },
+  {
+   "name": "포병",
+   "tip": "한 방이 아프다. 큰 상대에 강하고 작은 상대에 약하다",
+   "tiers": [
+    {
+     "unit": "Protoss Dragoon",
+     "name": "포병",
+     "price": 800,
+     "hp": 1200,
+     "armor": 3,
+     "damage": 65
+    },
+    {
+     "unit": "Fenix (Dragoon)",
+     "name": "중포병",
+     "price": 2200,
+     "hp": 4300,
+     "armor": 8,
+     "damage": 98
+    }
+   ],
+   "fuse": {
+    "unit": "Edmund Duke (Tank Mode)",
+    "name": "거포",
+    "hp": 11000,
+    "armor": 18,
+    "damage": 310
+   }
+  },
+  {
+   "name": "불꾼",
+   "tip": "짧은 불길로 여럿을 함께 태운다. 떼로 오는 상대에 강하다",
+   "tiers": [
+    {
+     "unit": "Terran Firebat",
+     "name": "불꾼",
+     "price": 800,
+     "hp": 1700,
+     "armor": 4,
+     "damage": 12
+    },
+    {
+     "unit": "Gui Montag (Firebat)",
+     "name": "큰불꾼",
+     "price": 2200,
+     "hp": 8000,
+     "armor": 12,
+     "damage": 50
+    }
+   ],
+   "fuse": {
+    "unit": "Protoss Archon",
+    "name": "불덩이",
+    "hp": 11500,
+    "armor": 20,
+    "damage": 112
+   }
+  }
+ ],
+ "foes": [
+  {
+   "unit": "Zerg Broodling",
+   "name": "모래벌레 떼",
+   "tip": "약하지만 쉬지 않고 몰려온다",
+   "count": 3,
+   "gap": 2,
+   "reward": 8,
+   "bonus": 250,
+   "hp": 14,
+   "armor": 0,
+   "damage": 5
+  },
+  {
+   "unit": "Zerg Zergling",
+   "name": "들개 떼",
+   "tip": "빠르게 달려들어 물어뜯는다",
+   "count": 4,
+   "gap": 2,
+   "reward": 9,
+   "bonus": 300,
+   "hp": 20,
+   "armor": 0,
+   "damage": 5
+  },
+  {
+   "unit": "Terran Vulture",
+   "name": "오토바이 도둑",
+   "tip": "빠르고 멀리서 쏜다. 작은 병사에게 아프다",
+   "count": 3,
+   "gap": 2.5,
+   "reward": 17,
+   "bonus": 350,
+   "hp": 31,
+   "armor": 1,
+   "damage": 7
+  },
+  {
+   "unit": "Zerg Hydralisk",
+   "name": "가시 등뼈",
+   "tip": "멀리서 가시를 쏜다. 큰 병사에게 아프다",
+   "count": 4,
+   "gap": 2.5,
+   "reward": 18,
+   "bonus": 400,
+   "hp": 31,
+   "armor": 2,
+   "damage": 6
+  },
+  {
+   "unit": "Devouring One (Zergling)",
+   "name": "굶주린 들개",
+   "tip": "한꺼번에 많이 온다. 여럿을 치는 병사가 좋다",
+   "count": 7,
+   "gap": 2,
+   "reward": 12,
+   "bonus": 450,
+   "hp": 18,
+   "armor": 3,
+   "damage": 4
+  },
+  {
+   "unit": "Jim Raynor (Marine)",
+   "name": "용병 소총수",
+   "tip": "작고 단단하다. 멀리서 빠르게 쏜다",
+   "count": 4,
+   "gap": 2.5,
+   "reward": 30,
+   "bonus": 500,
+   "hp": 59,
+   "armor": 5,
+   "damage": 9
+  },
+  {
+   "unit": "Terran Goliath",
+   "name": "걷는 기관포",
+   "tip": "크고 방어가 높다. 포병이 좋다",
+   "count": 3,
+   "gap": 3,
+   "reward": 85,
+   "bonus": 600,
+   "hp": 180,
+   "armor": 8,
+   "damage": 18
+  },
+  {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "가시 사냥꾼",
+   "tip": "빠르게 쏘고 많이 온다",
+   "count": 6,
+   "gap": 2.5,
+   "reward": 46,
+   "bonus": 700,
+   "hp": 83,
+   "armor": 8,
+   "damage": 14
+  },
+  {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "전차 부대",
+   "tip": "한 방이 크다. 붙어서 부수면 쉽다",
+   "count": 3,
+   "gap": 3,
+   "reward": 145,
+   "bonus": 800,
+   "hp": 352,
+   "armor": 10,
+   "damage": 55
+  },
+  {
+   "unit": "Zerg Ultralisk",
+   "name": "코끼리 떼",
+   "tip": "아주 크고 오래 버틴다. 포병이 좋다",
+   "count": 2,
+   "gap": 3,
+   "reward": 270,
+   "bonus": 1000,
+   "hp": 1140,
+   "armor": 14,
+   "damage": 59
+  }
+ ],
+ "bosses": [
+  {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "철갑 거수",
+   "hp": 80000,
+   "armor": 42,
+   "damage": 257
+  },
+  {
+   "unit": "Tassadar/Zeratul (Archon)",
+   "name": "번개 덩어리",
+   "shields": 20000,
+   "hp": 58500,
+   "armor": 36,
+   "damage": 198
+  },
+  {
+   "unit": "Infested Duran",
+   "name": "그림자 총잡이",
+   "hp": 80000,
+   "armor": 38,
+   "damage": 237
+  }
+ ],
+ "picker": {
+  "unit": "Terran Civilian",
+  "name": "중개인"
+ },
+ "places": {
+  "prep": [
+   20.5,
+   49,
+   41,
+   74
+  ],
+  "yard": [
+   21,
+   48,
+   8,
+   8
+  ],
+  "fresh": [
+   21,
+   34,
+   4,
+   3
+  ],
+  "recruit": [
+   11,
+   25
+  ],
+  "heal": [
+   31,
+   25
+  ],
+  "classes": [
+   [
+    10,
+    41
+   ],
+   [
+    32,
+    41
+   ],
+   [
+    10,
+    57
+   ],
+   [
+    32,
+    57
+   ]
+  ],
+  "fuse": [
+   [
+    17,
+    74
+   ],
+   [
+    25,
+    74
+   ]
+  ],
+  "pickroom": [
+   112,
+   48,
+   32,
+   74
+  ],
+  "pick": [
+   112,
+   40
+  ],
+  "foes": [
+   [
+    104,
+    24
+   ],
+   [
+    104,
+    31
+   ],
+   [
+    104,
+    38
+   ],
+   [
+    104,
+    45
+   ],
+   [
+    104,
+    52
+   ],
+   [
+    120,
+    24
+   ],
+   [
+    120,
+    31
+   ],
+   [
+    120,
+    38
+   ],
+   [
+    120,
+    45
+   ],
+   [
+    120,
+    52
+   ]
+  ],
+  "boss": [
+   112,
+   68
+  ],
+  "arena": [
+   69,
+   48,
+   48,
+   86
+  ],
+  "ring": [
+   69,
+   48,
+   12,
+   12
+  ],
+  "gates": [
+   [
+    69,
+    16,
+    5,
+    4
+   ],
+   [
+    69,
+    80,
+    5,
+    4
+   ],
+   [
+    55,
+    34,
+    4,
+    4
+   ],
+   [
+    84,
+    62,
+    4,
+    4
+   ]
+  ],
+  "boss_gates": [
+   [
+    69,
+    16,
+    5,
+    4
+   ],
+   [
+    56,
+    64,
+    4,
+    4
+   ],
+   [
+    83,
+    32,
+    4,
+    4
+   ]
+  ]
+ },
+ "texts": {
+  "title": "모래판 투기장",
+  "description": "상대를 골라 {time}초를 버티고, 번 돈으로 병사를 키우세요. 1~6명 협동.",
+  "objectives": "\\x03투기장에서 살아남으세요\n\\x07승리\\x02: 상대 \\x04{foes}\\x02무리를 모두 이기고 마지막 셋을 잡기\n\\x06패배\\x02: 모두 쓰러지기. 죽은 병사는 돌아오지 않습니다.\n이긴 상대와 다시 싸울 수 있는 것은 다 합쳐 \\x04{repeats}번\\x02입니다. 상대마다 한 번씩만 됩니다.\n끝까지 키운 같은 병사 둘은 합칠 수 있습니다.\n회복은 공짜입니다.",
+  "kills": "잡은 수",
+  "start": "\\x03병사를 키워 투기장에서 살아남으세요.\n\\x02비콘에 병사를 올리면 돈으로 키웁니다. 회복은 공짜입니다.",
+  "prep": "\\x03준비실입니다. \\x02회복하고 병사를 키우세요.",
+  "leader": "\\x03당신이 상대를 고릅니다. \\x02오른쪽 방의 시민을 상대 앞에 세우면 설명이 나오고, 비콘을 밟으면 바로 시작합니다.",
+  "fight": "\\x06{foe}\\x02 등장! 시계가 0이 될 때까지 버티세요.",
+  "clear": "\\x07{foe} 이겼습니다! \\x02모두 미네랄 \\x04{bonus}\\x02을 받습니다.",
+  "clear_again": "\\x07{foe} 또 이겼습니다! \\x02재도전은 보너스가 없습니다.",
+  "auto": "\\x06고를 시간이 끝났습니다. \\x02아직 못 이긴 상대가 나옵니다.",
+  "foe_new": "\\x03{foe}\\x02: {tip}\n한 마리 \\x04{reward}\\x02, 이기면 모두 \\x04{bonus}\\x02",
+  "foe_again": "\\x03{foe}\\x02: 이미 이겼습니다. 재도전은 한 마리 \\x04{reward}\\x02, 보너스 없음\n남은 재도전 \\x04{left}번",
+  "foe_closed": "\\x03{foe}\\x02: \\x06더 싸울 수 없습니다. \\x02다른 상대를 고르세요.",
+  "boss_locked": "\\x06아직 {left}무리가 남았습니다. \\x02모두 이겨야 열립니다.",
+  "boss_look": "\\x06마지막 상대\\x02: {bosses}\n셋이 한꺼번에 나옵니다. \\x04{boss_time}초\\x02 안에 모두 잡아야 합니다.",
+  "boss_open": "\\x07모든 상대를 이겼습니다! \\x02모두 미네랄 \\x04{boss_bonus}\\x02을 받습니다.\n준비가 되면 시민을 \\x03맨 아래 비콘\\x02에 올리세요.",
+  "boss_fight": "\\x06마지막 싸움입니다! \\x02\\x04{boss_time}초\\x02 안에 모두 잡으세요.",
+  "recruit_talk": "\\x03새 {soldier}\\x02: 미네랄 \\x04{price}\\x02 (준비실에 {cap}명까지)",
+  "recruit_done": "\\x07{soldier} 한 명을 얻었습니다.",
+  "recruit_full": "\\x06병사는 {cap}명까지입니다. \\x02키우거나 합치세요.",
+  "heal": "\\x07내 병사가 모두 회복했습니다.",
+  "poor": "\\x06미네랄이 부족합니다. \\x02(\\x04{price}\\x02 필요)",
+  "class_talk": "\\x03{class}\\x02: {tip}\n{from} → \\x04{to}\\x02, 미네랄 \\x04{price}",
+  "class_done": "\\x07{to} 완성!",
+  "class_top": "{from}, 끝까지 키웠습니다. \\x03둘을 합치면 {fused}!",
+  "class_other": "\\x06{class} 비콘에는 신입이나 같은 갈래만 올릴 수 있습니다.",
+  "one_only": "\\x06한 명만 올리세요.",
+  "fuse_talk": "\\x03같은 병사 둘을 비콘에 하나씩 올리면 하나로 합칩니다.\n\\x02{list}",
+  "fuse_done": "\\x07{to} 탄생!",
+  "fuse_bad": "\\x06끝까지 키운 같은 병사 둘이 필요합니다.",
+  "revive": "\\x03병사를 모두 잃어 신입 한 명을 새로 받았습니다. \\x02남은 기회 \\x04{left}번",
+  "out": "\\x06병사를 모두 잃었습니다. \\x02동료를 응원하세요.",
+  "victory": "\\x07마지막 상대까지 모두 쓰러뜨렸습니다. 승리!",
+  "defeat": "\\x06모두 쓰러졌습니다. \\x02버틸 수 있는 상대부터 고르고, 싸움 전에 꼭 회복하세요.",
+  "timeout": "\\x06{boss_time}초 안에 못 잡았습니다. \\x02재도전으로 돈을 더 벌고 병사를 합쳐 보세요.",
+  "forces": [
+   "투기장 병사",
+   "상대"
+  ],
+  "briefing": [
+   "사막에 투기장이 열렸습니다.",
+   "상대 {foes}무리가 기다립니다. 누구와 먼저 싸울지는 직접 고릅니다.",
+   "시계가 0이 될 때까지 한 명이라도 살아 있으면 이깁니다.",
+   "번 돈으로 병사를 더 사거나, 있는 병사를 키우세요.",
+   "모두 이기면 마지막 상대 셋이 한꺼번에 나옵니다."
+  ]
+ }
+}

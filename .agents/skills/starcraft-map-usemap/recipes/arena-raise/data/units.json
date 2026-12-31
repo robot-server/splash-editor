@@ -1,0 +1,131 @@
+{
+ "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), splash 는 한 번 때릴 때 곁의 몇 마리가 더 맞는 셈인지(가정, 모의에만 쓴다)다.",
+ "labels": {
+  "Terran Marine": "마린",
+  "Terran Firebat": "파이어뱃",
+  "Terran Medic": "메딕",
+  "Terran Ghost": "고스트",
+  "Terran Vulture": "벌처",
+  "Terran Goliath": "골리앗",
+  "Terran Siege Tank (Tank Mode)": "탱크",
+  "Terran Civilian": "시민",
+  "Zerg Zergling": "저글링",
+  "Zerg Hydralisk": "히드라",
+  "Zerg Ultralisk": "울트라",
+  "Protoss Zealot": "질럿",
+  "Protoss Dragoon": "드라군",
+  "Protoss Archon": "아칸",
+  "Gui Montag (Firebat)": "구이 몬탁",
+  "Alan Schezar (Goliath)": "알란 셰자르",
+  "Jim Raynor (Marine)": "짐 레이너",
+  "Jim Raynor (Vulture)": "레이너 벌처",
+  "Edmund Duke (Tank Mode)": "듀크 탱크",
+  "Torrasque (Ultralisk)": "토라스크",
+  "Infested Kerrigan (Infested Terran)": "감염된 케리건",
+  "Hunter Killer (Hydralisk)": "헌터 킬러",
+  "Devouring One (Zergling)": "디바우링 원",
+  "Fenix (Zealot)": "피닉스 질럿",
+  "Fenix (Dragoon)": "피닉스 드라군",
+  "Tassadar/Zeratul (Archon)": "큰 아칸",
+  "Infested Duran": "감염된 듀란",
+  "Sarah Kerrigan (Ghost)": "케리건",
+  "Samir Duran (Ghost)": "듀란",
+  "Tassadar (Templar)": "태사다르",
+  "Zerg Broodling": "브루들링",
+  "Alexei Stukov (Ghost)": "스투코프"
+ },
+ "speeds": {
+  "Terran Marine": 4.0,
+  "Terran Firebat": 4.0,
+  "Terran Ghost": 4.0,
+  "Terran Vulture": 6.4,
+  "Terran Goliath": 4.6,
+  "Terran Siege Tank (Tank Mode)": 4.0,
+  "Zerg Zergling": 5.5,
+  "Zerg Hydralisk": 3.7,
+  "Zerg Ultralisk": 5.1,
+  "Protoss Zealot": 4.0,
+  "Protoss Dragoon": 5.0,
+  "Protoss Archon": 4.9,
+  "Gui Montag (Firebat)": 4.0,
+  "Alan Schezar (Goliath)": 4.6,
+  "Jim Raynor (Marine)": 4.0,
+  "Jim Raynor (Vulture)": 6.4,
+  "Edmund Duke (Tank Mode)": 4.0,
+  "Torrasque (Ultralisk)": 5.1,
+  "Infested Kerrigan (Infested Terran)": 4.0,
+  "Hunter Killer (Hydralisk)": 3.7,
+  "Devouring One (Zergling)": 5.5,
+  "Fenix (Zealot)": 4.0,
+  "Fenix (Dragoon)": 5.0,
+  "Tassadar/Zeratul (Archon)": 5.0,
+  "Infested Duran": 4.0,
+  "Sarah Kerrigan (Ghost)": 4.0,
+  "Samir Duran (Ghost)": 4.0,
+  "Tassadar (Templar)": 3.2,
+  "Zerg Broodling": 6.0,
+  "Alexei Stukov (Ghost)": 4.0
+ },
+ "splash": {
+  "Terran Firebat": 0.7,
+  "Gui Montag (Firebat)": 0.7,
+  "Protoss Archon": 1.0,
+  "Tassadar/Zeratul (Archon)": 1.2
+ },
+ "blocked": [
+  {
+   "names": [
+    "Infested Terran",
+    "Zerg Scourge"
+   ],
+   "why": "터지면서 스스로 죽어 킬 점수가 안 들어온다"
+  },
+  {
+   "names": [
+    "Zerg Broodling"
+   ],
+   "roles": [
+    "ours"
+   ],
+   "why": "시간이 지나면 저절로 죽는다"
+  },
+  {
+   "names": [
+    "Protoss Dark Templar",
+    "Protoss Dark Templar (Hero)",
+    "Zeratul (Dark Templar)",
+    "Protoss Observer"
+   ],
+   "why": "안 보이는 유닛이라 디텍터가 없으면 때릴 수 없다"
+  },
+  {
+   "names": [
+    "Zerg Lurker",
+    "Terran Siege Tank (Siege Mode)",
+    "Edmund Duke (Siege Mode)"
+   ],
+   "why": "버로우나 시즈를 해야 싸우는데 트리거로 시킬 수 없다"
+  },
+  {
+   "names": [
+    "Protoss Reaver",
+    "Warbringer (Reaver)"
+   ],
+   "why": "트리거로 만들면 스캐럽이 없어 못 때린다"
+  },
+  {
+   "names": [
+    "Aldaris (Templar)"
+   ],
+   "why": "Create Unit 으로 만들어지지 않는다"
+  },
+  {
+   "names": [
+    "Terran SCV",
+    "Zerg Drone",
+    "Protoss Probe"
+   ],
+   "why": "일꾼은 적을 봐도 스스로 싸우지 않는다"
+  }
+ ]
+}

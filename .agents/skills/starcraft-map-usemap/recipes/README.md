@@ -27,6 +27,7 @@
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
+| [arena-raise](arena-raise/NOTES.md) | 상대를 골라 투기장에서 버티고, 번 돈으로 병사를 올리고 합쳐 보스 셋을 잡는다 | 1~6 | 예시 18~22분, 보스 셋 |
 | [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다 | 1~6 | 12~45분, 우두머리 있음 |
 | [hunt-rpg](hunt-rpg/NOTES.md) | 사방의 적 기지를 사냥하며 진화하고 물건을 모아 탈출한다 | 1~5 | 15~75분 |
 | [village-rescue](village-rescue/NOTES.md) | 영웅 둘을 데리고 지도를 다니며 부딪친 적과 싸움터에서 싸워 마을을 하나씩 되찾는다 | 1~4 | 모의로 32~54분, 마을마다 보스, 한 번뿐인 마지막 싸움 |

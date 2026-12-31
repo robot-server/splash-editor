@@ -1,0 +1,250 @@
+{
+ "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, max 는 글자 수다.",
+ "title": {
+  "when": "방 목록과 로딩 화면",
+  "max": 30
+ },
+ "description": {
+  "when": "방 정보. 무슨 놀이이고 몇 명이 하는지",
+  "max": 120
+ },
+ "objectives": {
+  "when": "임무 목표(F10). 이기는 법과 규칙 전체",
+  "must": [
+   "foes",
+   "repeats"
+  ],
+  "max": 600
+ },
+ "kills": {
+  "when": "오른쪽 위 순위표 제목",
+  "max": 20
+ },
+ "start": {
+  "when": "시작 직후 모두에게. 먼저 무엇을 하는지",
+  "max": 200
+ },
+ "prep": {
+  "when": "준비실로 돌아올 때마다 모두에게",
+  "max": 100
+ },
+ "leader": {
+  "when": "상대를 고르는 사람에게만. 시민으로 고른다는 것",
+  "max": 120
+ },
+ "fight": {
+  "when": "투기장에 들어갈 때",
+  "must": [
+   "foe"
+  ],
+  "may": [
+   "time"
+  ],
+  "max": 120
+ },
+ "clear": {
+  "when": "시간까지 버텼을 때",
+  "must": [
+   "foe"
+  ],
+  "may": [
+   "bonus"
+  ],
+  "max": 120
+ },
+ "clear_again": {
+  "when": "재도전에서 버텼을 때. 보너스는 없다",
+  "must": [
+   "foe"
+  ],
+  "max": 120
+ },
+ "auto": {
+  "when": "준비 시간이 다 되어 상대가 저절로 정해질 때(prep_time 이 0 이면 안 나온다)",
+  "max": 80
+ },
+ "foe_new": {
+  "when": "시민이 아직 안 깬 상대 앞에 섰을 때. 힘을 가늠할 정보",
+  "must": [
+   "foe",
+   "tip",
+   "reward",
+   "bonus"
+  ],
+  "max": 160
+ },
+ "foe_again": {
+  "when": "깬 상대 앞에 섰고 재도전이 남았을 때",
+  "must": [
+   "foe",
+   "reward",
+   "left"
+  ],
+  "max": 160
+ },
+ "foe_closed": {
+  "when": "더 고를 수 없는 상대 앞에 섰을 때",
+  "must": [
+   "foe"
+  ],
+  "max": 100
+ },
+ "boss_locked": {
+  "when": "아직 다 못 깼는데 보스를 고르려 할 때",
+  "must": [
+   "left"
+  ],
+  "max": 100
+ },
+ "boss_look": {
+  "when": "시민이 보스 앞에 섰을 때",
+  "must": [
+   "bosses"
+  ],
+  "may": [
+   "boss_time"
+  ],
+  "max": 160
+ },
+ "boss_open": {
+  "when": "상대를 모두 깼을 때. 보너스와 할 일",
+  "must": [
+   "boss_bonus"
+  ],
+  "max": 160
+ },
+ "boss_fight": {
+  "when": "보스와 싸우기 시작할 때",
+  "must": [
+   "boss_time"
+  ],
+  "may": [
+   "bosses"
+  ],
+  "max": 120
+ },
+ "recruit_talk": {
+  "when": "새 병사 비콘에 다가갔을 때",
+  "must": [
+   "soldier",
+   "price"
+  ],
+  "may": [
+   "cap"
+  ],
+  "max": 120
+ },
+ "recruit_done": {
+  "when": "새 병사를 샀을 때",
+  "must": [
+   "soldier"
+  ],
+  "max": 80
+ },
+ "recruit_full": {
+  "when": "더 못 살 때",
+  "must": [
+   "cap"
+  ],
+  "max": 80
+ },
+ "heal": {
+  "when": "회복 비콘을 밟았을 때",
+  "max": 80
+ },
+ "poor": {
+  "when": "돈이 모자랄 때",
+  "must": [
+   "price"
+  ],
+  "max": 80
+ },
+ "class_talk": {
+  "when": "갈래 비콘에 다가갔을 때. 다음 단계와 값",
+  "must": [
+   "class",
+   "to",
+   "price",
+   "tip"
+  ],
+  "may": [
+   "from"
+  ],
+  "max": 160
+ },
+ "class_done": {
+  "when": "한 단계 올랐을 때",
+  "must": [
+   "to"
+  ],
+  "max": 80
+ },
+ "class_top": {
+  "when": "끝까지 키운 병사를 또 올렸을 때",
+  "must": [
+   "from"
+  ],
+  "may": [
+   "fused"
+  ],
+  "max": 120
+ },
+ "class_other": {
+  "when": "다른 갈래의 병사를 올렸을 때",
+  "must": [
+   "class"
+  ],
+  "max": 100
+ },
+ "one_only": {
+  "when": "비콘에 둘 이상 올라갔을 때",
+  "max": 80
+ },
+ "fuse_talk": {
+  "when": "합치기 자리에 다가갔을 때. 무엇 둘이 무엇이 되는지",
+  "must": [
+   "list"
+  ],
+  "max": 400
+ },
+ "fuse_done": {
+  "when": "합쳤을 때",
+  "must": [
+   "to"
+  ],
+  "max": 80
+ },
+ "fuse_bad": {
+  "when": "두 비콘의 병사가 달라서 못 합칠 때",
+  "max": 100
+ },
+ "revive": {
+  "when": "다 잃은 사람이 새 병사를 받을 때",
+  "must": [
+   "left"
+  ],
+  "may": [
+   "soldier"
+  ],
+  "max": 120
+ },
+ "out": {
+  "when": "다 잃었고 받을 병사도 없을 때",
+  "max": 100
+ },
+ "victory": {
+  "when": "보스를 다 잡았을 때",
+  "max": 100
+ },
+ "defeat": {
+  "when": "모두 쓰러졌을 때. 왜 졌는지",
+  "max": 120
+ },
+ "timeout": {
+  "when": "보스를 시간 안에 못 잡았을 때",
+  "must": [
+   "boss_time"
+  ],
+  "max": 120
+ }
+}
