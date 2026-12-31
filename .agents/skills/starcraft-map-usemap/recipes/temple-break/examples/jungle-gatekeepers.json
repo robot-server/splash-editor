@@ -1,0 +1,678 @@
+{
+ "concept": "밀림 절벽 사이 두 길을 문지기 포탑이 막고 있다. 지상군과 공중군이 짝을 맞춰 문을 뚫는다.",
+ "dilemmas": [
+  "지상군과 공중군을 팀에서 몇 명씩 맡을까",
+  "문지기 넷 가운데 셋을 어느 길로 부술까",
+  "레벨 보상을 물량에 쓸까 업그레이드에 쓸까"
+ ],
+ "title": "밀림 문지기",
+ "about": "지상군이나 공중군을 맡아 문지기를 뚫고 상대 신전을 부수는 3대3. 팀마다 컴퓨터가 함께 싸웁니다.",
+ "minutes": [
+  6,
+  25
+ ],
+ "land": {
+  "size": [
+   128,
+   96
+  ],
+  "tileset": 4,
+  "base": "Water",
+  "field": [
+   0,
+   40,
+   128,
+   56
+  ],
+  "turn": "x",
+  "seed": 21,
+  "doodads": 0,
+  "paint": [
+   {
+    "shape": "box",
+    "terrain": "Dirt",
+    "tile": false,
+    "each": true,
+    "at": [
+     16,
+     68
+    ],
+    "size": [
+     30,
+     44
+    ],
+    "rough": 1
+   },
+   {
+    "shape": "path",
+    "terrain": "Dirt",
+    "tile": false,
+    "each": true,
+    "points": [
+     [
+      18,
+      54
+     ],
+     [
+      40,
+      52
+     ],
+     [
+      64,
+      55
+     ]
+    ],
+    "width": 14,
+    "rough": 1
+   },
+   {
+    "shape": "path",
+    "terrain": "Dirt",
+    "tile": false,
+    "each": true,
+    "points": [
+     [
+      18,
+      82
+     ],
+     [
+      40,
+      84
+     ],
+     [
+      64,
+      81
+     ]
+    ],
+    "width": 14,
+    "rough": 1
+   },
+   {
+    "shape": "path",
+    "terrain": "Dirt",
+    "tile": false,
+    "each": false,
+    "points": [
+     [
+      64,
+      50
+     ],
+     [
+      64,
+      86
+     ]
+    ],
+    "width": 10
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Jungle",
+    "tile": false,
+    "each": true,
+    "at": [
+     12,
+     68
+    ],
+    "size": [
+     10,
+     10
+    ],
+    "rough": 1
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Rocky Ground",
+    "tile": false,
+    "each": true,
+    "at": [
+     42,
+     53
+    ],
+    "size": [
+     7,
+     5
+    ]
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Rocky Ground",
+    "tile": false,
+    "each": true,
+    "at": [
+     42,
+     83
+    ],
+    "size": [
+     7,
+     5
+    ]
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Mud",
+    "tile": false,
+    "each": false,
+    "at": [
+     64,
+     68
+    ],
+    "size": [
+     5,
+     7
+    ]
+   }
+  ],
+  "place": {
+   "core": [
+    9,
+    68
+   ],
+   "home": [
+    20,
+    68
+   ],
+   "scrap": [
+    8,
+    86
+   ],
+   "altar": [
+    24,
+    86
+   ],
+   "fronts": {
+    "tower": [
+     [
+      36,
+      50
+     ],
+     [
+      38,
+      85
+     ]
+    ],
+    "thorn": [
+     [
+      30,
+      57
+     ],
+     [
+      32,
+      79
+     ]
+    ]
+   }
+  },
+  "lanes": [
+   [
+    64,
+    54
+   ],
+   [
+    64,
+    82
+   ]
+  ],
+  "lobby": [
+   [
+    0,
+    0,
+    128,
+    38
+   ]
+  ],
+  "lobby_base": "없음",
+  "room_floor": [
+   "Dirt",
+   "Jungle"
+  ],
+  "room_shape": "rows"
+ },
+ "teams": [
+  {
+   "name": "표범 부대",
+   "humans": 3,
+   "computers": 1
+  },
+  {
+   "name": "악어 부대",
+   "humans": 3,
+   "computers": 1
+  }
+ ],
+ "fill": "always",
+ "break": {
+  "core": {
+   "unit": "Xel'Naga Temple",
+   "hp": 45000,
+   "shields": 0,
+   "armor": 2
+  },
+  "fronts": {
+   "tower": {
+    "unit": "Protoss Photon Cannon",
+    "hp": 4000,
+    "shields": 2000,
+    "armor": 1,
+    "damage": 25,
+    "outpost": false,
+    "points": 1500,
+    "points_to": "team"
+   },
+   "thorn": {
+    "unit": "Zerg Sunken Colony",
+    "hp": 7000,
+    "shields": 0,
+    "armor": 2,
+    "damage": 35,
+    "outpost": false,
+    "points": 2000,
+    "points_to": "team"
+   }
+  },
+  "need": 3
+ },
+ "squads": {
+  "g_1": {
+   "name": "저글링 9",
+   "units": {
+    "Zerg Zergling": 9
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "g_2": {
+   "name": "질럿 2, 히드라 1",
+   "units": {
+    "Protoss Zealot": 2,
+    "Zerg Hydralisk": 1
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "g_3": {
+   "name": "마린 4, 메딕 1",
+   "units": {
+    "Terran Marine": 4,
+    "Terran Medic": 1
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "g_4": {
+   "name": "골리앗 2, 벌처 1",
+   "units": {
+    "Terran Goliath": 2,
+    "Terran Vulture": 1
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "g_5": {
+   "name": "드라군 3",
+   "units": {
+    "Protoss Dragoon": 3
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "k_1": {
+   "name": "뮤탈 3",
+   "units": {
+    "Zerg Mutalisk": 3
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "k_2": {
+   "name": "레이스 2, 마린 2",
+   "units": {
+    "Terran Wraith": 2,
+    "Terran Marine": 2
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "k_3": {
+   "name": "스카우트 1, 드라군 1",
+   "units": {
+    "Protoss Scout": 1,
+    "Protoss Dragoon": 1
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "k_4": {
+   "name": "커세어 2, 저글링 5",
+   "units": {
+    "Protoss Corsair": 2,
+    "Zerg Zergling": 5
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "k_5": {
+   "name": "뮤탈 1, 히드라 3",
+   "units": {
+    "Zerg Mutalisk": 1,
+    "Zerg Hydralisk": 3
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "gg_1": {
+   "name": "울트라 3, 저글링 4",
+   "units": {
+    "Zerg Ultralisk": 3,
+    "Zerg Zergling": 4
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "gg_2": {
+   "name": "질럿 3, 아칸 1",
+   "units": {
+    "Protoss Zealot": 3,
+    "Protoss Archon": 1
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "gg_3": {
+   "name": "마린 10, 메딕 3",
+   "units": {
+    "Terran Marine": 10,
+    "Terran Medic": 3
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "gg_4": {
+   "name": "탱크 3, 골리앗 2",
+   "units": {
+    "Terran Siege Tank (Tank Mode)": 3,
+    "Terran Goliath": 2
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "gg_5": {
+   "name": "드라군 7",
+   "units": {
+    "Protoss Dragoon": 7
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "kk_1": {
+   "name": "뮤탈 8",
+   "units": {
+    "Zerg Mutalisk": 8
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "kk_2": {
+   "name": "배틀크루저 2",
+   "units": {
+    "Terran Battlecruiser": 2
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "kk_3": {
+   "name": "캐리어 1, 질럿 2",
+   "units": {
+    "Protoss Carrier": 1,
+    "Protoss Zealot": 2
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "kk_4": {
+   "name": "가디언 3, 저글링 6",
+   "units": {
+    "Zerg Guardian": 3,
+    "Zerg Zergling": 6
+   },
+   "gas": 0,
+   "computer": true
+  },
+  "kk_5": {
+   "name": "스카우트 3, 히드라 3",
+   "units": {
+    "Protoss Scout": 3,
+    "Zerg Hydralisk": 3
+   },
+   "gas": 0,
+   "computer": true
+  }
+ },
+ "rooms": {
+  "ground1": [
+   "g_1",
+   "g_2",
+   "g_3",
+   "g_4",
+   "g_5"
+  ],
+  "air1": [
+   "k_1",
+   "k_2",
+   "k_3",
+   "k_4",
+   "k_5"
+  ],
+  "ground2": [
+   "gg_1",
+   "gg_2",
+   "gg_3",
+   "gg_4",
+   "gg_5"
+  ],
+  "air2": [
+   "kk_1",
+   "kk_2",
+   "kk_3",
+   "kk_4",
+   "kk_5"
+  ]
+ },
+ "styles": [
+  {
+   "name": "지상군",
+   "note": "문지기를 몸으로 뚫습니다",
+   "show": "Zerg Ultralisk",
+   "rooms": [
+    "ground1",
+    "ground2"
+   ]
+  },
+  {
+   "name": "공중군",
+   "note": "길을 무시하고 옆을 칩니다",
+   "show": "Protoss Scout",
+   "rooms": [
+    "air1",
+    "air2"
+   ]
+  }
+ ],
+ "start": {
+  "count": 2,
+  "max": 6,
+  "respawn": 4
+ },
+ "halls": {
+  "camp": {
+   "name": "막사",
+   "pads": [
+    {
+     "name": "물량",
+     "show": "Terran Marine",
+     "gives": {
+      "count": 1
+     }
+    },
+    {
+     "name": "업그레이드 돈 250",
+     "show": "Terran SCV",
+     "gives": {
+      "ore": 250
+     }
+    }
+   ]
+  }
+ },
+ "levels": [
+  {
+   "points": 2000,
+   "times": 3,
+   "halls": [
+    "camp"
+   ]
+  },
+  {
+   "points": 4000,
+   "times": 1,
+   "halls": [
+    "camp"
+   ],
+   "gives": {
+    "room": 1
+   }
+  },
+  {
+   "points": 7000,
+   "times": 5,
+   "halls": [
+    "camp"
+   ]
+  },
+  {
+   "points": 12000,
+   "times": 20,
+   "halls": [
+    "camp"
+   ]
+  }
+ ],
+ "merges": [
+  {
+   "from": "Zerg Mutalisk",
+   "count": 3,
+   "to": "Kukulza (Mutalisk)"
+  },
+  {
+   "from": "Zerg Zergling",
+   "count": 6,
+   "to": "Torrasque (Ultralisk)"
+  }
+ ],
+ "upgrade": {
+  "levels": 8,
+  "ore": 125,
+  "step": 25
+ },
+ "crew": {
+  "drafter": "Terran Civilian",
+  "token": "Terran SCV",
+  "pads": {
+   "squad": "Terran Beacon",
+   "hall": "Zerg Beacon",
+   "scrap": "Terran Flag Beacon",
+   "altar": "Protoss Flag Beacon"
+  }
+ },
+ "computer": {
+  "level": "보통",
+  "smart": 0.8,
+  "delay": 0,
+  "gather": 4,
+  "think": 4,
+  "defend": 4,
+  "retreat": [
+   [
+    2,
+    6
+   ]
+  ],
+  "hold": 10,
+  "regroup": 3,
+  "extra": 0
+ },
+ "names": {
+  "Zerg Zergling": "저글링",
+  "Protoss Zealot": "질럿",
+  "Zerg Hydralisk": "히드라",
+  "Terran Marine": "마린",
+  "Terran Medic": "메딕",
+  "Terran Goliath": "골리앗",
+  "Terran Vulture": "벌처",
+  "Protoss Dragoon": "드라군",
+  "Zerg Mutalisk": "뮤탈",
+  "Terran Wraith": "레이스",
+  "Protoss Scout": "스카우트",
+  "Protoss Corsair": "커세어",
+  "Zerg Ultralisk": "울트라",
+  "Protoss Archon": "아칸",
+  "Terran Siege Tank (Tank Mode)": "탱크",
+  "Terran Battlecruiser": "배틀크루저",
+  "Protoss Carrier": "캐리어",
+  "Zerg Guardian": "가디언",
+  "Kukulza (Mutalisk)": "영웅 뮤탈",
+  "Torrasque (Ultralisk)": "영웅 울트라",
+  "Spider Mine": "스파이더 마인",
+  "Terran Siege Tank (Siege Mode)": "시즈 탱크",
+  "Protoss Interceptor": "인터셉터",
+  "Xel'Naga Temple": "밀림 신전",
+  "Zerg Sunken Colony": "문지기 가시",
+  "Terran Civilian": "시민",
+  "Terran SCV": "보급병",
+  "Terran Beacon": "부대 비콘",
+  "Zerg Beacon": "막사 비콘",
+  "Terran Flag Beacon": "부대 버리는 곳",
+  "Protoss Flag Beacon": "합치는 곳",
+  "Protoss Forge": "프로토스 지상 공방",
+  "Protoss Pylon": "파일런",
+  "Protoss Cybernetics Core": "프로토스 공중 공방",
+  "Terran Engineering Bay": "테란 보병 공방",
+  "Terran Armory": "테란 기계 공방",
+  "Zerg Evolution Chamber": "저그 지상 공방",
+  "Zerg Spire": "저그 공중 공방",
+  "Protoss Photon Cannon": "문지기 포탑"
+ },
+ "text": {
+  "goal": "\u0003밀림 문지기\u0002\n문지기 \u0004{need}개\u0002를 부수면 \u0004{core}\u0002의 무적이 풀립니다.\n\u0007상대 {core}을 부수면 승리\n\u0006우리 {core}이 부서지면 패배",
+  "briefing": [
+   "지상군과 공중군 가운데 하나를 맡습니다. 팀원과 나눠 맡으면 좋습니다.",
+   "문지기는 가까이 온 적을 쏩니다. 넷 가운데 셋만 부수면 됩니다."
+  ],
+  "start": "\u0004{team}\u0002입니다. \u0003문지기\u0002부터 뚫으세요.",
+  "pick_style": "\u0003맡을 부대를 고르세요.",
+  "styled": "\u0007{name}\u0002을 맡았습니다. {note}.",
+  "draft": "\u0003시민 {count}명\u0002을 비콘에 올리세요.",
+  "go": "\u0007{name}\u0002 출발",
+  "level": "\u0007보급병이 왔습니다.\u0002 \u0003{hall}\u0002에서 하나를 고르세요.",
+  "room": "\u0007큰 부대를 부를 수 있습니다.",
+  "got": "\u0007{name}\u0002 받음",
+  "full": "\u0004{name}\u0002은 더 안 됩니다.",
+  "scrapped": "\u0006부대를 버렸습니다.",
+  "front": "\u0006{team} {name} 파괴!",
+  "points": "\u0007문지기 점수 +{points}",
+  "unlocked": "\u0003{team} {core}의 무적이 풀렸습니다!",
+  "merged": "\u0007{name}\u0002로 합쳤습니다.",
+  "seat": "\u0004{seat}번\u0002 자리는 컴퓨터가 맡습니다.",
+  "out": "\u0006{team}의 신전이 무너졌습니다.",
+  "win": "\u0007승리!",
+  "lose": "\u0006패배.",
+  "board": "\u0003레벨",
+  "tips": [
+   "\u0003도움말\u0002: 저글링 \u0004여섯\u0002이나 뮤탈 \u0004셋\u0002을 합치는 곳에 모으면 영웅이 됩니다."
+  ],
+  "late": "\u0006해가 집니다.\u0002 부대를 잃으면 \u0004{seconds}초\u0002 뒤에 다시 짭니다."
+ },
+ "late": {
+  "minutes": 14,
+  "respawn": 30
+ }
+}

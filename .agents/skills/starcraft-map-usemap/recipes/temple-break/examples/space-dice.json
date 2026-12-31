@@ -1,0 +1,511 @@
+{
+ "concept": "우주 정거장의 두 다리 위에서 무엇이 나올지 모르는 부대로 넥서스를 바로 친다.",
+ "dilemmas": [
+  "지상, 기계, 하늘 가운데 어느 주사위를 굴릴까",
+  "다리 하나에 모일까, 나눠서 빈 넥서스를 노릴까"
+ ],
+ "title": "랜덤 넥서스 정거장",
+ "about": "랜덤 부대로 상대 넥서스를 바로 부수는 짧은 2대2. 빈자리마다 컴퓨터가 하나씩 들어갑니다.",
+ "minutes": [
+  4,
+  12
+ ],
+ "land": {
+  "size": [
+   96,
+   96
+  ],
+  "tileset": 1,
+  "base": "Space",
+  "field": [
+   0,
+   32,
+   96,
+   64
+  ],
+  "turn": "half",
+  "seed": 11,
+  "doodads": 0,
+  "paint": [
+   {
+    "shape": "ellipse",
+    "terrain": "Platform",
+    "tile": false,
+    "each": true,
+    "at": [
+     16,
+     64
+    ],
+    "size": [
+     16,
+     20
+    ],
+    "rough": 0.8
+   },
+   {
+    "shape": "path",
+    "terrain": "Platform",
+    "tile": false,
+    "each": true,
+    "points": [
+     [
+      16,
+      50
+     ],
+     [
+      34,
+      44
+     ],
+     [
+      58,
+      44
+     ]
+    ],
+    "width": 13,
+    "rough": 0.6
+   },
+   {
+    "shape": "path",
+    "terrain": "Platform",
+    "tile": false,
+    "each": true,
+    "points": [
+     [
+      36,
+      46
+     ],
+     [
+      44,
+      64
+     ]
+    ],
+    "width": 9
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Dark Platform",
+    "tile": false,
+    "each": true,
+    "at": [
+     12,
+     64
+    ],
+    "size": [
+     8,
+     9
+    ]
+   },
+   {
+    "shape": "ellipse",
+    "terrain": "Plating",
+    "tile": false,
+    "each": true,
+    "at": [
+     42,
+     44
+    ],
+    "size": [
+     8,
+     4
+    ]
+   }
+  ],
+  "place": {
+   "core": [
+    10,
+    64
+   ],
+   "home": [
+    21,
+    62
+   ],
+   "scrap": [
+    14,
+    78
+   ]
+  },
+  "lanes": [
+   [
+    48,
+    43
+   ],
+   [
+    48,
+    64
+   ],
+   [
+    48,
+    85
+   ]
+  ],
+  "lobby": [
+   [
+    0,
+    0,
+    96,
+    32
+   ]
+  ],
+  "lobby_base": "없음",
+  "room_floor": [
+   "Platform",
+   "Dark Platform"
+  ],
+  "room_shape": "line"
+ },
+ "teams": [
+  {
+   "name": "푸른 정거장",
+   "humans": 2,
+   "computers": 2
+  },
+  {
+   "name": "붉은 정거장",
+   "humans": 2,
+   "computers": 2
+  }
+ ],
+ "fill": "empty",
+ "break": {
+  "core": {
+   "unit": "Protoss Nexus",
+   "hp": 8000,
+   "shields": 0,
+   "armor": 1
+  }
+ },
+ "squads": {
+  "g1": {
+   "name": "지상 랜덤",
+   "any": [
+    [
+     2,
+     {
+      "Zerg Zergling": 10
+     }
+    ],
+    [
+     2,
+     {
+      "Protoss Zealot": 4
+     }
+    ],
+    [
+     2,
+     {
+      "Zerg Hydralisk": 5
+     }
+    ],
+    [
+     2,
+     {
+      "Terran Marine": 6,
+      "Terran Medic": 1
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  },
+  "m1": {
+   "name": "기계 랜덤",
+   "any": [
+    [
+     3,
+     {
+      "Terran Vulture": 5
+     }
+    ],
+    [
+     3,
+     {
+      "Terran Goliath": 3
+     }
+    ],
+    [
+     2,
+     {
+      "Terran Siege Tank (Tank Mode)": 1,
+      "Terran Vulture": 2
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  },
+  "s1": {
+   "name": "하늘 랜덤",
+   "any": [
+    [
+     3,
+     {
+      "Zerg Mutalisk": 3
+     }
+    ],
+    [
+     3,
+     {
+      "Terran Wraith": 3
+     }
+    ],
+    [
+     2,
+     {
+      "Protoss Scout": 2
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  },
+  "g2": {
+   "name": "지상 랜덤",
+   "any": [
+    [
+     2,
+     {
+      "Zerg Zergling": 20
+     }
+    ],
+    [
+     2,
+     {
+      "Protoss Zealot": 8
+     }
+    ],
+    [
+     2,
+     {
+      "Zerg Hydralisk": 10
+     }
+    ],
+    [
+     2,
+     {
+      "Terran Marine": 11,
+      "Terran Medic": 3
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  },
+  "m2": {
+   "name": "기계 랜덤",
+   "any": [
+    [
+     2,
+     {
+      "Terran Vulture": 10
+     }
+    ],
+    [
+     3,
+     {
+      "Terran Goliath": 7
+     }
+    ],
+    [
+     3,
+     {
+      "Terran Siege Tank (Tank Mode)": 3,
+      "Terran Goliath": 1
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  },
+  "s2": {
+   "name": "하늘 랜덤",
+   "any": [
+    [
+     3,
+     {
+      "Zerg Mutalisk": 7
+     }
+    ],
+    [
+     3,
+     {
+      "Terran Wraith": 7
+     }
+    ],
+    [
+     2,
+     {
+      "Protoss Scout": 5
+     }
+    ]
+   ],
+   "gas": 0,
+   "computer": true
+  }
+ },
+ "rooms": {
+  "small": [
+   "g1",
+   "m1",
+   "s1"
+  ],
+  "big": [
+   "g2",
+   "m2",
+   "s2"
+  ]
+ },
+ "styles": [
+  {
+   "name": "랜덤",
+   "note": "무엇이 나올지 모릅니다",
+   "show": "Terran Marine",
+   "rooms": [
+    "small",
+    "big"
+   ]
+  }
+ ],
+ "start": {
+  "count": 2,
+  "max": 6,
+  "respawn": 2
+ },
+ "halls": {
+  "gift": {
+   "name": "보상",
+   "pads": [
+    {
+     "name": "물량",
+     "show": "Zerg Zergling",
+     "gives": {
+      "count": 1
+     }
+    },
+    {
+     "name": "울트라 둘",
+     "show": "Zerg Ultralisk",
+     "gives": {
+      "units": {
+       "Zerg Ultralisk": 2
+      }
+     }
+    },
+    {
+     "name": "뮤탈 여섯",
+     "show": "Zerg Mutalisk",
+     "gives": {
+      "units": {
+       "Zerg Mutalisk": 6
+      }
+     }
+    }
+   ]
+  }
+ },
+ "levels": [
+  {
+   "points": 1500,
+   "times": 2,
+   "halls": [
+    "gift"
+   ]
+  },
+  {
+   "points": 3000,
+   "times": 1,
+   "halls": [],
+   "gives": {
+    "room": 1
+   }
+  },
+  {
+   "points": 5000,
+   "times": 3,
+   "halls": [
+    "gift"
+   ]
+  },
+  {
+   "points": 9000,
+   "times": 20,
+   "halls": [
+    "gift"
+   ]
+  }
+ ],
+ "upgrade": {
+  "levels": 0,
+  "ore": 100,
+  "step": 0
+ },
+ "crew": {
+  "drafter": "Terran Civilian",
+  "token": "Protoss Probe",
+  "pads": {
+   "squad": "Zerg Flag Beacon",
+   "hall": "Terran Beacon",
+   "scrap": "Protoss Beacon"
+  }
+ },
+ "computer": {
+  "level": "아주 어려움",
+  "smart": 0,
+  "delay": 0,
+  "gather": 2,
+  "think": 3,
+  "defend": 6,
+  "retreat": [],
+  "hold": 6,
+  "regroup": 0,
+  "extra": 1
+ },
+ "names": {
+  "Zerg Zergling": "저글링",
+  "Protoss Zealot": "질럿",
+  "Zerg Hydralisk": "히드라",
+  "Terran Marine": "마린",
+  "Terran Medic": "메딕",
+  "Terran Vulture": "벌처",
+  "Terran Goliath": "골리앗",
+  "Terran Siege Tank (Tank Mode)": "탱크",
+  "Zerg Mutalisk": "뮤탈",
+  "Terran Wraith": "레이스",
+  "Protoss Scout": "스카우트",
+  "Zerg Ultralisk": "울트라",
+  "Spider Mine": "스파이더 마인",
+  "Terran Siege Tank (Siege Mode)": "시즈 탱크",
+  "Protoss Nexus": "넥서스",
+  "Terran Civilian": "시민",
+  "Protoss Probe": "보상 표",
+  "Zerg Flag Beacon": "주사위 비콘",
+  "Terran Beacon": "보상 비콘",
+  "Protoss Beacon": "부대 버리는 곳",
+  "Terran SCV": "일꾼"
+ },
+ "text": {
+  "goal": "\u0003랜덤 넥서스\u0002\n\u0007상대 {core}를 먼저 부수면 승리\n\u0006우리 {core}를 잃으면 패배",
+  "briefing": [
+   "비콘마다 나오는 종류만 정해져 있고, 무엇이 나올지는 랜덤입니다.",
+   "앞 건물이 없습니다. 바로 상대 넥서스를 칠 수 있습니다."
+  ],
+  "start": "\u0004{team}\u0002입니다. \u0003넥서스\u0002를 바로 노리세요.",
+  "draft": "\u0003주사위 {count}번\u0002을 굴리세요.",
+  "go": "\u0007{name}\u0002 도착",
+  "level": "\u0007보상!\u0002 \u0004{hall}\u0002 방에서 하나를 고르세요.",
+  "room": "\u0007이제 부대가 두 배로 나옵니다.",
+  "got": "\u0007{name}\u0002 받았습니다.",
+  "full": "\u0004{name}\u0002은 끝까지 찼습니다.",
+  "scrapped": "\u0006부대를 버렸습니다.",
+  "seat": "\u0004{seat}번\u0002은 컴퓨터가 싸웁니다.",
+  "out": "\u0006{team} 넥서스가 터졌습니다!",
+  "win": "\u0007승리했습니다!",
+  "lose": "\u0006패배했습니다.",
+  "board": "\u0003레벨",
+  "tips": [],
+  "late": "\u0006연장전!\u0002 이제 부대가 죽으면 \u0004{seconds}초\u0002 동안 못 굴립니다."
+ },
+ "late": {
+  "minutes": 6,
+  "respawn": 25
+ }
+}
