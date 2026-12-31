@@ -29,6 +29,7 @@
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 | 1~6 | 25~70분, 기한 있는 보스 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
+| [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~6 | 예시 10~16분(모의), 큰 것 잡기는 고르기 |
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
