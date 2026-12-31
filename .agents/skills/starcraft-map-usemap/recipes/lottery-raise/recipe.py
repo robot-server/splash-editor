@@ -35,7 +35,7 @@ SYS, GUARD = "Player 8", "Player 7"             # 적과 시계를 맡는 컴퓨
 TICKS = 12                                      # 하이퍼 트리거에서 1초에 도는 바퀴 수로 잡은 값
 GAME_SECOND = .672                              # Elapsed Time 의 1 이 흐르는 실제 초 (Fastest)
 ROLL = 128
-HP_LIMIT = 2 ** 31 // 256 // 100                # 체력을 %로 바꿀 때 32비트를 넘지 않는 값 (83886)
+HP_LIMIT = 2 ** 31 // 256 - 1                   # 체력은 256배로 저장된다. 부호 있는 32비트에 들어가는 값 (8388607)
 PADS = {"draw": "Terran Beacon", "merge": "Zerg Beacon", "bank": "Protoss Beacon", "buy": "Terran Flag Beacon",
         "jump": "Protoss Flag Beacon", "home": "Zerg Flag Beacon"}
 HEALER = "Terran Medic"                         # 회복 자리의 표지
@@ -77,6 +77,8 @@ SPARE_POOL = ["Khalis Crystal", "Uraj Crystal", "Khaydarin Crystal", "Psi Emitte
               "Xel'Naga Temple", "Zerg Creep Colony", "Zerg Spawning Pool"]
 OWN = ("req", "roll", "pair", "take", "sum", "hint", "alive", "used", "stall", "news")
 SHARED = ("people", "alive_all", "lost", "left", "heal")
+BOSS_SHARED = ("duel", "clock", "called")        # 보스 곁에 사람이 있음, 부하를 부를 때까지, 방금 불렀음
+BOSS_NEAR = 9                                    # 보스 자리에서 이만큼(타일) 안에 사람이 오면 부하를 부르기 시작한다
 # 선택 항목(options). 적은 것만 켜지고, 적지 않으면 아래 이름은 맵 어디에도 안 나온다.
 SKILL_OWN = ("cast", "cool")
 # 스킬 건물 -> 다른 건물 없이 뽑을 수 있는 유닛. 테란 건물은 떠서 날아갈 수 있어 뺐다. 모두 파일런 전기와 프로토스 인구를 쓴다.
@@ -142,6 +144,17 @@ def fill(text: str, values: dict) -> str:
     return re.sub(r"\{(\w+)(?::(\w+))?\}", one, text)
 
 
+COLORS = {"02": "기본색", "03": "노랑(할 일, 제목, 비콘)", "04": "흰색(이름, 숫자, 가격)", "06": "빨강(경고, 실패, 보스)", "07": "초록(성공, 획득)"}
+
+
+def sayings(row, where: str) -> dict[str, str]:
+    """겹겹이 든 칸에서 글만 모은다."""
+    if isinstance(row, str):
+        return {where: row}
+    pairs = row.items() if isinstance(row, dict) else enumerate(row, 1) if isinstance(row, list) else ()
+    return {k: v for key, value in pairs for k, v in sayings(value, f"{where}.{key}").items()}
+
+
 def raw(text: str) -> str:
     """\\x03 처럼 적은 색을 실제 글자로. 유닛 이름과 맵 이름은 CLI 인자로 들어간다."""
     return re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), text)
@@ -162,6 +175,7 @@ TEXTS = {
     "merge_hint": "합치기 비콘에 하나만 올림", "bank_poor": "환전 비콘에 섰는데 골드가 모자람",
     "buy_done": "뽑기권을 삼 {price}", "buy_poor": "뽑기권 살 돈이 모자람 {price}",
     "jump_done": "순간이동함 {region}", "jump_poor": "순간이동할 돈이 모자람 {price}", "gift_done": "돈을 보냄 {seat} {amount}",
+    "gift_empty": "빈자리나 나간 사람의 비콘에 올라감. 돈은 그대로다 {seat}",
     "revive": "다 죽어서 한 번 살려 줌", "out": "다시 다 죽음. 남은 사람을 응원", "ambush": "매복 {region}",
     "clear": "목표를 부숨 {region} {target} {bonus}", "left": "그다음 줄. 남은 목표 수 {left}",
     "win": "이김", "lose": "모두 쓰러짐", "reward": "보상을 받음 {why} {prize}", "board": "점수판 이름",
@@ -170,9 +184,9 @@ NAMES = ("draw_ticket", "rare_ticket", "pad_draw", "pad_merge", "pad_bank", "pad
          "weapon_shop", "annex")
 PLAIN = ("title", "description", "noun", "currency", "gold", "objectives")
 TOP = {"concept", "choices", "players", "map", "ground", "base", "start", "tickets", "odds", "merge", "unique_from", "grades",
-       "melee_hp", "characters", "upgrade", "bank", "prices", "enemies", "regions", "hp_percent", "rewards", "texts", "names",
+       "melee_hp", "characters", "upgrade", "bank", "prices", "enemies", "regions", "mob_percent", "rewards", "texts", "names",
        "lanes", "forces", "briefing", *PLAIN}
-MORE = {"options", "unique_merge_from"}                                    # 안 적어도 되는 칸
+MORE = {"options", "unique_merge_from", "boss", "few"}                                    # 안 적어도 되는 칸
 
 TODO = """설계 파일이 없으면 맵을 만들지 않습니다. 아래를 정해 JSON 하나로 쓴 다음 --design 으로 주세요.
 순서와 고를 수 있는 폭은 NOTES.md 의 "새 맵을 설계하는 순서" 에 있습니다.
@@ -243,6 +257,18 @@ def unit_stats() -> dict:
     return {int(k): v for k, v in json.loads(proc.stdout).items()}
 
 
+def crowd_reach(foe: dict, n: int) -> int:
+    """n 마리를 촘촘히 세울 때 자리에서 가장 멀리 가는 타일."""
+    if foe["still"]:
+        return math.ceil(1.6 * math.sqrt(n) + 4)
+    return 3 + math.ceil(math.sqrt(n) * body_radius(foe["size"], foe["place"][0]) / 2.2)
+
+
+def body_radius(size: int, width: int) -> int:
+    """몸 반지름 (8픽셀 칸)."""
+    return 1 if size == 1 else 2 if size == 2 or width == 1 else 3
+
+
 class Design:
     """설계와 설치본의 유닛 자료를 묶어, 캐릭터와 적의 실제 수치를 정한다. 말이 안 되는 설계는 여기서 멈춘다."""
 
@@ -273,7 +299,16 @@ class Design:
         self.stars = max(k["stars"] for k in self.kinds)
         self.minions = {k["skill"]["unit"]: k for k in self.kinds if k["skill"].get("type") == "summon"}
         self.skill = None
-        _, _, _, self.pools, _ = together(self.read_options, self.check_cast, self.check_regions, self.make_pools, self.check_rest)
+        self.boss, wrong = None, []
+        try:                                        # 명단을 볼 때 보스의 유닛도 봐야 해서 먼저 읽고, 틀린 까닭은 다른 것과 함께 알린다
+            self.boss = self.read_boss()
+        except RecipeError as e:
+            wrong.append(e)
+
+        def boss_is_fine():
+            if wrong:
+                raise wrong[0]
+        *_, self.pools, _ = together(self.read_options, boss_is_fine, self.check_cast, self.check_regions, self.make_pools, self.check_rest)
         self.check_roles()
 
     # --- 꼴 ---
@@ -302,6 +337,16 @@ class Design:
             lack = [k for k in need if not str(p[key].get(k, "")).strip()]
             if lack:
                 raise RecipeError(f"{key} 에 빈 글이 있습니다: " + ", ".join(f"{k}({TEXTS[k]})" if k in TEXTS else k for k in lack))
+        lack = [c for c in COLORS if c != "02"]
+        told = {"objectives": p["objectives"], **{f"texts.{k}": v for k, v in p["texts"].items()}, **{f"names.{k}": v for k, v in p["names"].items()},
+                **{f"grades {n}번째 color": g.get("color", "") for n, g in enumerate(p["grades"], 1)}}
+        for row, where in ((p.get("boss"), "boss"), (p.get("few"), "few"), (p.get("options"), "options")):
+            told.update(sayings(row, where))
+        odd = [f"{where}(\\x{c})" for where, text in told.items() for c in re.findall(r"\\x(..)", str(text)) if c.upper() not in COLORS]
+        if odd:
+            raise RecipeError("글자 색은 " + ", ".join(f"\\x{c} {what}" for c, what in COLORS.items()) + " 만 씁니다: " + ", ".join(odd))
+        if not any(f"\\x{c}" in p["objectives"] for c in lack):
+            raise RecipeError("objectives 에 색이 없습니다. 제목은 \\x03, 이기는 조건은 \\x07, 지는 조건은 \\x06, 숫자와 이름은 \\x04 로 띄우고 \\x02 로 돌아옵니다")
         lack = [k for k in (*PLAIN, "concept") if not str(p[k]).strip()] + ([] if p["briefing"] else ["briefing"])
         if lack or len(p["choices"]) < 2:
             raise RecipeError(f"빈 글이 있습니다: {', '.join(lack) or 'choices 는 둘 넘게 적습니다'}")
@@ -410,6 +455,8 @@ class Design:
             raise RecipeError(f"enemies.{role}: hp 가 있어야 하고 unit, hp, damage, armor 만 적습니다")
         if f["guns"] and "damage" not in spec:
             raise RecipeError(f"enemies.{role}: 때리는 유닛이니 damage 를 적습니다")
+        if any(not isinstance(spec.get(k, 0), int) or spec.get(k, 0) < 0 for k in ("hp", "damage", "armor")) or spec["hp"] < 1:
+            raise RecipeError(f"enemies.{role}: hp, damage, armor 는 정수로 적습니다")
         if spec["hp"] > HP_LIMIT:
             raise RecipeError(f"enemies.{role}: 체력은 {HP_LIMIT} 까지입니다")
         for side in f["guns"].values():
@@ -418,6 +465,64 @@ class Design:
             raise RecipeError(f"enemies.{role}: armor 는 0~255 입니다")
         f.update(hp=spec["hp"], armor=spec.get("armor", 0))
         return f
+
+    def read_boss(self) -> dict | None:
+        """마지막 보스. 하나뿐이라 수로 난이도를 맞출 수 없다. 사람이 적으면 fewer 의 다른 유닛이 나온다.
+
+        능력치는 종류마다 하나라, 사람 수마다 체력을 다르게 하려면 종류가 달라야 한다.
+        """
+        if "boss" not in self.plan:
+            return None
+        b, role = self.plan["boss"], self.regions[-1]["target"]["role"]
+        if not isinstance(b, dict) or {k for k in b if not k.startswith("_")} != {"fewer", "call"} or not isinstance(b["fewer"], list) or not isinstance(b["call"], dict):
+            raise RecipeError('boss 는 {"fewer": [...], "call": {...}} 꼴입니다')
+        if role not in self.foes or self.foes[role]["still"]:
+            raise RecipeError("boss: 맨 뒤 구역의 목표가 움직이는 유닛일 때만 씁니다")
+        whole, bad, bodies, last = lambda v, lo, hi: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi, [], [], 0
+        for n, spec in enumerate(b["fewer"], 1):
+            if not isinstance(spec, dict) or set(spec) - {"upto", "unit", "hp", "damage", "armor"} or not {"upto", "unit", "hp"} <= set(spec) or not whole(spec["upto"], last + 1, 5):
+                bad.append(f"boss.fewer {n}번째: upto(1~5, 앞의 것보다 크게), unit, hp 를 적고 damage 와 armor 는 뺄 수 있습니다(보스의 것과 같아짐)")
+                break
+            last = spec["upto"]
+            base = {"damage": self.plan["enemies"][role].get("damage", 0), "armor": self.foes[role]["armor"]}
+            bodies.append(self.enemy(role, base | {k: v for k, v in spec.items() if k != "upto"}) | {"upto": last})
+            if bodies[-1]["still"] or bodies[-1]["flyer"]:
+                bad.append(f"boss.fewer {n}번째: 걸어 다니는 유닛이어야 합니다: {spec['unit']}")
+        c = b["call"]
+        if set(c) != {"mob", "count", "every", "cap", "say"}:
+            bad.append("boss.call: mob, count, every, cap, say 를 모두 적습니다")
+        else:
+            if c["mob"] not in self.foes or self.foes[c["mob"]]["still"] or c["mob"] == role:
+                bad.append(f"boss.call.mob: enemies 에 있는 움직이는 졸개여야 합니다: {c['mob']}")
+            for key, hi in (("count", 12), ("cap", 40)):
+                if not isinstance(c[key], list) or len(c[key]) < self.people or not all(whole(v, 1, hi) for v in c[key]) or c[key] != sorted(c[key]):
+                    bad.append(f"boss.call.{key}: 사람 수마다 하나씩, 1~{hi}, 뒤로 갈수록 커야 합니다")
+            if not bad and any(n > m for n, m in zip(c["count"], c["cap"])):
+                bad.append("boss.call.cap 은 count 보다 작을 수 없습니다")
+            if not whole(c["every"], 8, 120):
+                bad.append("boss.call.every 는 8~120초입니다")
+            if not str(c["say"]).strip():
+                bad.append("boss.call.say: 빈 글입니다")
+        if bad:
+            raise RecipeError("\n".join(bad))
+        return {"role": role, "bodies": bodies, "call": c}
+
+    def share(self, count: int, people: int) -> int:
+        """이 사람 수일 때 나오는 적의 수. 체력은 깎지 않고 수로 난이도를 맞춘다."""
+        return max(1, round(count * self.plan["mob_percent"][people - 1] / 100))
+
+    def brood(self, count: int, people: int) -> int:
+        """소굴에서 나오는 수. 돈을 벌 곳이라 무리의 절반만큼만 줄인다."""
+        return max(1, round(count * (100 + self.plan["mob_percent"][people - 1]) / 200))
+
+    def last_boss(self) -> str | None:
+        """맨 뒤 구역의 목표가 움직이는 유닛이면 그 역할."""
+        role = self.regions[-1]["target"]["role"]
+        return None if self.foes[role]["still"] else role
+
+    def body(self, people: int) -> dict:
+        """이 사람 수일 때 나오는 보스."""
+        return next((x for x in self.boss["bodies"] if people <= x["upto"]), self.foes[self.boss["role"]])
 
     def check_cast(self) -> None:
         """같은 종류의 유닛과 무기는 이름과 능력치가 하나뿐이라 두 역할이 나눠 쓸 수 없다."""
@@ -434,8 +539,9 @@ class Design:
             if owner.setdefault(key, name) != name:
                 raise RecipeError(fill("{a:과} {b:이} ", {"a": name, "b": owner[key]}) + f"같은 {what}을 씁니다. "
                                   "이름과 능력치는 종류마다 하나뿐이라 나눌 수 없습니다")
-        for who in [*self.kinds, *self.foes.values()]:
-            name = who.get("name") or self.plan["names"][who["role"]]
+        bodies = self.boss["bodies"] if self.boss else []
+        for who in [*self.kinds, *self.foes.values(), *bodies]:
+            name = who.get("name") or self.plan["names"][who["role"]] + (f"({who['upto']}인까지)" if "upto" in who else "")
             claim(("유닛", who["id"]), name, f"유닛({who['unit']})")
             for g in who["guns"].values():
                 claim(("무기", g["weapon"]), name, f"무기({who['unit']})")
@@ -622,7 +728,7 @@ class Design:
         if not self.roles:
             return
         crowd = collections.defaultdict(set)        # 속도 표는 생김새가 같은 유닛이 나눠 쓴다
-        for unit in [k["unit"] for k in self.kinds] + [f["unit"] for f in self.foes.values()] + list(self.minions) + list(self.plan["tickets"].values()) \
+        for unit in [k["unit"] for k in self.kinds] + [f["unit"] for f in [*self.foes.values(), *(self.boss["bodies"] if self.boss else [])]] + list(self.minions) + list(self.plan["tickets"].values()) \
                 + [u["unit"] for u in self.units if u["unit"] in self.ids]:
             crowd[self.stats[self.ids[unit]]["flingy"]].add(unit)
         for k in self.kinds:
@@ -741,12 +847,19 @@ class Design:
             if u.get("unit") not in self.ids or not (0 <= u["x"] < w and 0 <= u["y"] < h):
                 raise RecipeError(f"더 얹는 유닛의 이름이나 자리가 틀렸습니다: {u}")
 
+    def inside_map(self, box: tuple) -> tuple:
+        (x, y, w, h), (width, height) = box, self.plan["map"]["size"]
+        left, top = max(0, x), max(0, y)
+        return left, top, min(width, x + w) - left, min(height, y + h) - top
+
     def locations(self, own=True) -> dict[str, tuple]:
         """맵에 넣는 구역 전부. 구역마다 goal, nest, out, amb, from, home, jump 에 번호가 붙는다."""
         out = {k: tuple(v) for k, v in self.plan["base"]["places"].items()}
         around = lambda at, r: (at[0] - r, at[1] - r, 2 * r, 2 * r)
         for i, r in enumerate(self.regions, 1):
             out[f"zone{i}"], out[f"goal{i}"] = tuple(r["zone"]), around(r["target"]["at"], 3)
+            for n, g in enumerate(r["groups"], 1):      # 무리가 선 자리. 사람이 적으면 여기서 덜어 낸다
+                out[f"mobs{i}_{n}"] = self.inside_map(around(g["at"], max(crowd_reach(self.foes[m], k) for m, k in g["mobs"].items())))
             for n, nest in enumerate(r.get("nests", ()), 1):
                 out[f"nest{i}_{n}"], out[f"out{i}_{n}"] = around(nest["at"], 3), around(nest["out"], 2)
             if r.get("ambush"):
@@ -755,6 +868,9 @@ class Design:
                 out[f"home{i}"] = (r["home"][0] - 1, r["home"][1] - 1, 3, 3)
             if r.get("jump"):
                 out[f"jump{i}"] = around(r["jump"], 1)
+        if self.boss:
+            out["duel"] = around(self.regions[-1]["target"]["at"], BOSS_NEAR)
+            out["prey"] = around(self.regions[-1]["target"]["at"], 1)       # 보스와 싸우는 사람을 따라간다
         x, y, *_ = self.plan["base"]["places"]["arrive"]
         out["near"] = (x, y, 5, 5)                  # 능력을 쓸 때 캐릭터를 따라다닌다
         if self.skill:
@@ -805,12 +921,18 @@ class Design:
 
     def check_rest(self) -> None:
         p = self.plan
-        if len(p["hp_percent"]) != p["players"] and len(p["hp_percent"]) < p["players"]:
-            raise RecipeError("hp_percent 는 1인부터 사람 수만큼 적습니다")
+        if len(p["mob_percent"]) < p["players"]:
+            raise RecipeError("mob_percent 는 1인부터 사람 수만큼 적습니다")
         if not 2 <= p.get("unique_merge_from", 2) <= 2 * self.stars:
             raise RecipeError(f"unique_merge_from 은 합치는 두 캐릭터의 별 합계라 2~{2 * self.stars} 입니다")
-        if not all(5 <= v <= 100 for v in p["hp_percent"]) or sorted(p["hp_percent"]) != p["hp_percent"]:
-            raise RecipeError("hp_percent 는 5~100 이고 사람이 늘수록 커져야 합니다")
+        if not all(10 <= v <= 100 for v in p["mob_percent"]) or sorted(p["mob_percent"]) != p["mob_percent"]:
+            raise RecipeError("mob_percent 는 10~100 이고 사람이 늘수록 커져야 합니다")
+        few = p.get("few")
+        if few is not None:
+            fine = isinstance(few, dict) and set(few) == {"draw", "say"} and isinstance(few["draw"], list) and len(few["draw"]) >= p["players"] \
+                and all(isinstance(v, int) and 0 <= v <= 12 for v in few["draw"]) and few["draw"] == sorted(few["draw"], reverse=True) and str(few["say"]).strip()
+            if not fine:
+                raise RecipeError('few 는 {"draw": 1인부터 더 주는 뽑기권(0~12, 사람이 늘수록 작게), "say": 글} 꼴입니다')
         if p["start"]["draw"] + p["start"].get("rare", 0) < 1:
             raise RecipeError("start 에 뽑기권이 하나는 있어야 시작합니다")
         up = p["upgrade"]
@@ -826,7 +948,7 @@ class Design:
         if sum(bool(r.get("jump")) for r in self.regions) < 2:
             raise RecipeError("순간이동으로 떨어질 곳(jump)이 두 구역에는 있어야 랜덤입니다")
         # 안 쓰는 유닛 이름을 변수로 쓴다
-        busy = {k["unit"] for k in self.kinds} | {f["unit"] for f in self.foes.values()} | set(p["tickets"].values()) \
+        busy = {k["unit"] for k in self.kinds} | {f["unit"] for f in [*self.foes.values(), *(self.boss["bodies"] if self.boss else [])]} | set(p["tickets"].values()) \
             | set(self.minions) | set(self.shop_buildings()) | {HEALER, *PADS.values()} | {u["unit"] for u in self.units} \
             | {g["unit"] for g in p["base"].get("guards", ())} \
             | ({self.skill["unit"], *(c["effect"]["unit"] for c in self.skill["casts"])} if self.skill else set())
@@ -913,7 +1035,7 @@ class Script:
         self.pool_id = {name: i + 1 for i, name in enumerate(design.pools)}
         self.skilled = [k for k in design.kinds if k["skill"].get("type") in ("summon", "shield", "energy")]
         self.nests = [(i, n, nest) for i, r in enumerate(design.regions, 1) for n, nest in enumerate(r.get("nests", ()), 1)]
-        shared = [*SHARED, *(f"skill{k['index']}" for k in self.skilled), *(f"nest{i}_{n}" for i, n, _ in self.nests)]
+        shared = [*SHARED, *(BOSS_SHARED if design.boss else ()), *(f"skill{k['index']}" for k in self.skilled), *(f"nest{i}_{n}" for i, n, _ in self.nests)]
         own = OWN + (SKILL_OWN if design.skill else ())
         if max(len(own), len(shared)) > len(design.spare):
             raise RecipeError(f"변수로 쓸 유닛이 모자랍니다. 능력이나 소굴을 {len(shared) - len(design.spare)}개 줄이세요")
@@ -955,6 +1077,11 @@ class Script:
     @staticmethod
     def on(unit, place, n=1, how="At least", who=ME):
         return f'Bring({who}, "{unit}", "{place}", {how}, {n})'
+
+    @staticmethod
+    def here(q, yes=True):
+        """그 자리에 사람이 있는가. 사람은 처음부터 Map Revealer 와 작업장을 갖고, 빈자리와 나간 사람은 아무것도 없다."""
+        return f'Command("{q}", "Any unit", {"At least, 1" if yes else "Exactly, 0"})'
 
     @staticmethod
     def rich(n, how="At least"):
@@ -1020,6 +1147,12 @@ class Script:
                      + [f'Set Mission Objectives("{quoted(self.d.say(p["objectives"]))}")',
                         f'Leader Board Points("{quoted(self.d.text("board"))}", Kills and razings)',
                         "Leaderboard Computer Players(disabled)", 'Center View("tickets")', self.show("intro")], once=True)
+        if p.get("few"):                            # 사람이 적으면 뽑기권을 더 준다
+            for crowd, people in self.by_people():
+                n = p["few"]["draw"][people - 1]
+                if n:
+                    said = quoted(self.d.say(p["few"]["say"], n=n))
+                    self.add(self.people, ["Elapsed Time(At least, 2)", crowd], [*self.give({"draw": n}), f'Display Text Message(Always Display, "{said}")'], once=True)
         self.add(self.people, [self.mine("news", "At least", 1)], [self.let("news", "Set To", 0)])
         self.add(self.people, [self.mine("hint", "At least", 1)], [self.let("hint", "Subtract", 1)])
 
@@ -1098,7 +1231,8 @@ class Script:
             others = [o for o in self.people if o != q]
             for k in self.d.kinds:
                 if k["stars"] >= big and others:
-                    self.add(others, [f'Deaths("{q}", "{self.own["news"]}", Exactly, {k["index"] + 1})'],
+                    # 나간 사람의 칸은 아무도 못 지운다. 안 보면 같은 글이 끝없이 나온다
+                    self.add(others, [f'Deaths("{q}", "{self.own["news"]}", Exactly, {k["index"] + 1})', self.here(q)],
                              [self.show("news", seat=n, stars=self.d.title_of(k), name=k["name"])])
 
     def bank(self):
@@ -1130,7 +1264,8 @@ class Script:
         n = self.p["prices"]["gift"]
         for to, q in enumerate(self.people, 1):
             others = [o for o in self.people if o != q]
-            if others:
+            if others:                              # 빈자리나 나간 사람에게 주면 돈만 사라진다
+                self.add(others, [self.on("Men", f"gift{to}"), self.here(q, False)], [self.aside(f"gift{to}"), self.show("gift_empty", seat=to)])
                 self.add(others, [self.on("Men", f"gift{to}"), self.rich(n)],
                          [self.pay(n), f'Set Resources("{q}", Add, {n}, ore)', self.aside(f"gift{to}"),
                           self.show("gift_done", seat=to, amount=n)])
@@ -1242,36 +1377,60 @@ class Script:
         self.add(SYS, [], [self.put("alive_all", "Set To", 0)])
 
     def by_people(self):
-        return [(self.sys("people", "Exactly", n), self.p["hp_percent"][n - 1]) for n in range(1, len(self.people) + 1)]
+        return [(self.sys("people", "Exactly", n), n) for n in range(1, len(self.people) + 1)]
 
-    def make(self, unit, n, place, percent):
-        return [f'Create Unit("{SYS}", "{unit}", {n}, "{place}")'] + (
-            [f'Modify Unit Hit Points("{SYS}", "{unit}", {percent}, 0, "{place}")'] if percent < 100 else [])
+    def make(self, unit, n, place):
+        return f'Create Unit("{SYS}", "{unit}", {n}, "{place}")'
 
     def war(self):
-        """적진: 사람 수에 맞춘 체력, 소굴, 매복, 구역 끝."""
-        for crowd, percent in self.by_people():
-            if percent < 100:
-                self.add(SYS, ["Elapsed Time(At least, 2)", crowd],
-                         [f'Modify Unit Hit Points("{SYS}", "{what}", {percent}, 0, {HERE_ALL})' for what in ("Men", "Buildings")], once=True)
+        """적진: 사람 수에 맞춘 적의 수, 소굴, 매복, 구역 끝. 적의 체력은 깎지 않는다."""
+        for crowd, people in self.by_people():      # 무리는 정원에 맞춰 세워 두고, 사람이 적으면 시작하자마자 덜어 낸다
+            less = [f'Remove Unit At Location("{SYS}", "{self.d.foes[m]["unit"]}", {k - self.d.share(k, people)}, "mobs{i}_{n}")'
+                    for i, r in enumerate(self.d.regions, 1) for n, g in enumerate(r["groups"], 1)
+                    for m, k in g["mobs"].items() if k > self.d.share(k, people)]
+            for at in range(0, len(less), 60):
+                self.add(SYS, ["Elapsed Time(At least, 2)", crowd], less[at:at + 60], once=True)
         for i, n, nest in self.nests:
             clock, mob = f"nest{i}_{n}", self.d.foes[nest["mob"]]["unit"]
             stands = self.on(self.d.foes[nest["role"]]["unit"], clock, who=f'"{SYS}"')
             self.add(SYS, [stands, "Elapsed Time(At least, 5)"], [self.put(clock, "Add", 1)])
-            for crowd, percent in self.by_people():
+            for crowd, people in self.by_people():
+                count, cap = self.d.brood(nest["count"], people), self.d.brood(nest["cap"], people)
                 self.add(SYS, [stands, crowd, self.sys(clock, "At least", round(nest["every"] * TICKS)),
-                               f'Command("{SYS}", "{mob}", At most, {nest["cap"] - nest["count"]})'],
-                         [self.put(clock, "Set To", 0), *self.make(mob, nest["count"], f"out{i}_{n}", percent)]
+                               f'Command("{SYS}", "{mob}", At most, {max(0, cap - count)})'],
+                         [self.put(clock, "Set To", 0), self.make(mob, count, f"out{i}_{n}")]
                          + ([f'Order("{SYS}", "{mob}", "out{i}_{n}", "front", attack)'] if nest.get("march") else []))
         for i, r in enumerate(self.d.regions, 1):
             if r.get("ambush"):
-                for crowd, percent in self.by_people():
-                    acts = [a for m, n in r["ambush"]["mobs"].items() for a in self.make(self.d.foes[m]["unit"], n, f"from{i}", percent)]
+                for crowd, people in self.by_people():
+                    acts = [self.make(self.d.foes[m]["unit"], self.d.share(n, people), f"from{i}") for m, n in r["ambush"]["mobs"].items()]
                     self.add(SYS, [self.switch(self.sprung[i]), crowd],
                              acts + [f'Order("{SYS}", "Men", "from{i}", "amb{i}", attack)'], once=True)
             foe = self.d.foes[r["target"]["role"]]
-            fallen = self.on(foe["unit"], f"goal{i}", 0, "Exactly", f'"{SYS}"') if foe["still"] else f'Command("{SYS}", "{foe["unit"]}", Exactly, 0)'
-            self.add(SYS, ["Elapsed Time(At least, 5)", fallen], [self.turn(self.done[i]), self.put("left", "Subtract", 1)], once=True)
+            fallen = [self.on(foe["unit"], f"goal{i}", 0, "Exactly", f'"{SYS}"') if foe["still"] else f'Command("{SYS}", "{foe["unit"]}", Exactly, 0)']
+            if self.d.boss and i == len(self.d.regions):
+                fallen += [f'Command("{SYS}", "{b["unit"]}", Exactly, 0)' for b in self.d.boss["bodies"]]
+                self.duel(f"goal{i}")
+            self.add(SYS, ["Elapsed Time(At least, 5)", *fallen], [self.turn(self.done[i]), self.put("left", "Subtract", 1)], once=True)
+
+
+    def duel(self, goal):
+        """마지막 보스. 사람 수를 센 다음 맞는 보스를 하나 내보내고, 사람이 곁에 오면 부하를 부른다."""
+        call = self.d.boss["call"]
+        mob = self.d.foes[call["mob"]]["unit"]
+        for crowd, n in self.by_people():
+            unit, count, cap = self.d.body(n)["unit"], call["count"][n - 1], call["cap"][n - 1]
+            self.add(SYS, ["Elapsed Time(At least, 3)", crowd], [f'Create Unit("{SYS}", "{unit}", 1, "{goal}")'], once=True)
+            self.add(SYS, [crowd, f'Command("{SYS}", "{unit}", At least, 1)', self.sys("clock", "At least", round(call["every"] * TICKS)),
+                           self.on(mob, "duel", cap - count, "At most", f'"{SYS}"')],
+                     [self.put("clock", "Set To", 0), self.put("called", "Set To", 2), self.make(mob, count, goal),
+                      f'Order("{SYS}", "{mob}", "{goal}", "prey", attack)'])
+        names = self.p["names"]
+        self.add(self.people, [self.on("Men", "duel")], [f'Move Location({ME}, "Men", "duel", "prey")', self.put("duel", "Set To", 1)])
+        said = quoted(self.d.say(call["say"], mob=names[call["mob"]], boss=names[self.d.boss["role"]]))
+        self.add(self.people, [self.sys("called", "Exactly", 1)], [f'Display Text Message(Always Display, "{said}")'])
+        self.add(SYS, [self.sys("called", "At least", 1)], [self.put("called", "Subtract", 1)])
+        self.add(SYS, [self.sys("duel", "Exactly", 1)], [self.put("clock", "Add", 1), self.put("duel", "Set To", 0)])
 
 
 def briefing(design: Design) -> str:
@@ -1317,7 +1476,7 @@ class Placer:
     def crowd(self, name, unit, n, at, owner=8):
         """at 둘레에 n 마리를 촘촘히 세운다."""
         row = self.d.stats[self.d.ids[unit]]
-        r = 1 if row["size"] == 1 else 2 if row["size"] == 2 or row["place_w"] == 1 else 3      # 몸 반지름 (8픽셀 칸)
+        r = body_radius(row["size"], row["place_w"])
         cx, cy, left, reach = at[0] * 4, at[1] * 4, n, 4 * (3 + math.ceil(math.sqrt(n) * r / 2.2))
         spots = sorted(((i * i + j * j, cx + i, cy + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)))
         for _, x, y in spots:
@@ -1360,6 +1519,8 @@ class Placer:
         for r in d.regions:
             foe, at = d.foes[r["target"]["role"]], r["target"]["at"]
             self.put(foe["unit"], *at, 8) if foe["still"] else self.crowd(r["id"], foe["unit"], 1, at)
+            if d.boss and r is d.regions[-1]:           # 자리가 있는지만 보고 비워 둔다. 트리거가 사람 수에 맞는 보스를 내보낸다
+                self.rows.pop()
             for nest in r.get("nests", ()):
                 self.put(d.foes[nest["role"]]["unit"], *nest["at"], 8)
             if r.get("home"):
@@ -1449,6 +1610,8 @@ def numbers(design: Design) -> list[dict]:
             [(g["weapon"], s["damage"], 0) for g in design.guns(unit).values()])
     for role, f in design.foes.items():
         add(f"enemies.{role}", f["unit"], design.plan["names"][role], f["hp"], 0, f["armor"], fire(f))
+    for f in design.boss["bodies"] if design.boss else ():
+        add(f"boss.fewer({f['upto']}인까지)", f["unit"], design.plan["names"][f["role"]], f["hp"], 0, f["armor"], fire(f))
     # 이름만 짓는 비콘·건물·뽑기권. 기본값을 꺼야 이름이 게임에 나오고, 끄면 원래 능력치도 함께 적어야 한다.
     def plain(who, unit, label=None, guns=()):
         s = design.stats[design.ids[unit]]
@@ -1680,7 +1843,7 @@ def build(out: str | None, design: Design, games: int = 16, keep: str | None = N
             raise RecipeError("이 설계로는 맵을 내보내지 않습니다." + "".join(
                 f"\n[{kind}]\n" + "\n".join(f"  - {line}" for line in lines)
                 for kind, lines in (("땅: map, ground, base, regions 의 자리", land), ("유닛 자리: regions, base", seats),
-                                    ("난이도: grades, enemies, hp_percent, 돈", hard)) if lines)
+                                    ("난이도: grades, enemies, mob_percent, 돈", hard)) if lines)
                               + (f"\n눈으로 볼 맵을 남겼습니다(놀 수 없음): {keep}" if keep else ""))
         if not out:
             return far

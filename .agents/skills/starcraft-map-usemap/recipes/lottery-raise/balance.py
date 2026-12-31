@@ -57,6 +57,8 @@ class Player:
         self.kills, self.got, self.used = collections.Counter(), set(), False
         self.tickets = collections.Counter({k: v for k, v in sim.p["start"].items() if k != "ore"})
         self.ore += sim.p["start"].get("ore", 0)
+        if sim.p.get("few"):
+            self.tickets["draw"] += sim.p["few"]["draw"][sim.n - 1]
         self.bought = 0
 
     def rows(self, pool):
@@ -178,8 +180,8 @@ class Player:
             if not hit:
                 continue
             crew = self.sim.crew()
-            saved = sum(n * self.sim.d.foes[row[0]]["hp"] * self.sim.scale
-                        / max(1e-6, sum(self.sim.ours(p, u.kind, self.sim.d.foes[row[0]]) for p, u in crew)) for row, n in hit)
+            saved = sum(n * self.sim.life[row[0]]
+                        / max(1e-6, sum(self.sim.ours(p, u.kind, self.sim.foes[row[0]]) for p, u in crew)) for row, n in hit)
             # 싸움을 4초 넘게 줄이거나, 다쳤는데 1초는 줄일 때 쓴다. 아니면 아낀다.
             if how == "wise" and saved < (1 if sum(u.hp for _, u in crew) < .7 * whole else 4):
                 continue
@@ -224,12 +226,18 @@ class Player:
 class Sim:
     def __init__(self, design, far, people, skill="good", luck="normal", seed=0):
         self.d, self.p, self.n, self.rng, self.t = design, design.plan, people, random.Random(seed), 0.
-        self.scale = self.p["hp_percent"][people - 1] / 100
+        self.foes = dict(design.foes)
+        self.boss, self.call = design.last_boss(), None
+        if design.boss:                             # 보스는 사람 수마다 정한 체력 그대로이고 부하를 부른다
+            c = design.boss["call"]
+            self.foes[self.boss], self.call = design.body(people), (c["mob"], c["count"][people - 1], c["every"], c["cap"][people - 1])
+        self.life = {m: f["hp"] for m, f in self.foes.items()}
+        self.wound, self.duel = self.life.get(self.boss, 0), 0.      # 물러나도 보스가 다친 것은 남는다. 보스와 싸운 초
         self.regions = sorted(design.regions, key=lambda r: far.get(r["id"], 50))
         self.far = {r["id"]: far.get(r["id"], 50) for r in self.regions}
         self.camps, self.hurt = {}, {}
         for r in self.regions:
-            rows = [dict(g["mobs"]) for g in r["groups"]] + [{r["target"]["role"]: 1}]
+            rows = [self.fit(g["mobs"]) for g in r["groups"]] + [{r["target"]["role"]: 1}]
             self.camps[r["id"]] = rows
         self.sprung, self.marks, self.falls = set(), [], 0
         self.heroes = {c["character"] for c in design.skill["casts"]} if design.skill else set()
@@ -237,9 +245,13 @@ class Sim:
         self.look_ahead()
         self.idle = 0
 
+    def fit(self, mobs):
+        """사람 수에 맞춘 적의 수."""
+        return {m: self.d.share(n, self.n) for m, n in mobs.items()}
+
     def look_ahead(self):
         """남은 적의 평균 방어와 피해. 무엇을 키울지 고를 때 본다."""
-        left = [(self.d.foes[m], n) for r in self.regions[:len(self.marks) + 2] for c in self.camps[r["id"]] for m, n in c.items()]
+        left = [(self.foes[m], n) for r in self.regions[:len(self.marks) + 2] for c in self.camps[r["id"]] for m, n in c.items()]
         total = sum(n * f["hp"] for f, n in left) or 1
         armor = sum(f["armor"] * n * f["hp"] for f, n in left) / total
         hits = [(max(g["damage"] for g in f["guns"].values()), n) for f, n in left if f["guns"]]
@@ -276,11 +288,16 @@ class Sim:
             return 0.
         time = 0.
         for m, n in camp.items():
-            fire = sum(self.ours(p, u.kind, self.d.foes[m]) for p, u in crew)
+            fire = sum(self.ours(p, u.kind, self.foes[m]) for p, u in crew)
             if not fire:
                 return 0.
-            time += n * self.d.foes[m]["hp"] * self.scale / fire
-        pain = sum(min(n * pull, 6 * len(crew)) * sum(self.theirs(self.d.foes[m], p, u.kind) for p, u in crew) / len(crew) for m, n in camp.items())
+            time += n * self.life[m] / fire
+        call = self.call if self.boss in camp else None
+        if call:                                    # 보스를 때리는 동안 나오는 부하도 잡아야 한다
+            fire = sum(self.ours(p, u.kind, self.foes[call[0]]) for p, u in crew)
+            time += time // call[2] * call[1] * self.life[call[0]] / max(1, fire)
+            camp = {**camp, call[0]: camp.get(call[0], 0) + call[1]}
+        pain = sum(min(n * pull, 6 * len(crew)) * sum(self.theirs(self.foes[m], p, u.kind) for p, u in crew) / len(crew) for m, n in camp.items())
         return sum(u.hp for _, u in crew) / max(1e-6, pain * time * .55)
 
     # --- 싸움 ---
@@ -289,25 +306,42 @@ class Sim:
         """camp 를 다 잡으면 True. 물러나면 남은 만큼 camp 에 남긴다."""
         s = self.players[0].s
         stop = s["retreat"] if stop is None else stop
-        rows = [[m, n, self.d.foes[m]["hp"] * self.scale] for m, n in camp.items() if n > 0]
+        rows = [[m, n, self.life[m]] for m, n in camp.items() if n > 0]
+        call = self.call if self.boss in camp else None
+        for row in rows:
+            if row[0] == self.boss:
+                row[2] = self.wound
         # 때리는 적부터 잡고 건물은 나중에
-        rows.sort(key=lambda r: (not self.d.foes[r[0]]["guns"], self.d.foes[r[0]]["still"], self.d.foes[r[0]]["hp"]))
+        rows.sort(key=lambda r: (not self.foes[r[0]]["guns"], self.foes[r[0]]["still"], self.foes[r[0]]["hp"]))
         whole = sum(u.kind["hp"] for _, u in self.crew())
-        ours = {(id(p), id(u.kind), m): self.ours(p, u.kind, self.d.foes[m]) for p, u in self.crew() for m, *_ in rows}
-        begin, more = self.t, 0.
+        ours = {(id(p), id(u.kind), m): self.ours(p, u.kind, self.foes[m]) for p, u in self.crew() for m, *_ in rows}
+        begin, more, wait = self.t, 0., 0.
+        if call:
+            ours |= {(id(p), id(u.kind), call[0]): self.ours(p, u.kind, self.foes[call[0]]) for p, u in self.crew()}
         while rows and self.crew():
             self.t += STEP
+            if self.boss in camp:
+                self.duel += STEP
+            if call:
+                wait += STEP
+                here = next((x for x in rows if x[0] == call[0]), None)
+                if wait >= call[2] and (here[1] if here else 0) <= call[3] - call[1]:
+                    wait = 0.
+                    if here:
+                        here[1] += call[1]
+                    else:                           # 부하부터 잡는다
+                        rows.insert(0, [call[0], call[1], self.life[call[0]]])
             if extra:
                 more += STEP * extra[1]
                 if more >= 1 and extra[0]:
                     n = int(more)
                     more -= n
                     crew = self.crew()
-                    hit = self.d.foes[extra[0]]
+                    hit = self.foes[extra[0]]
                     for _ in range(n):              # 소굴에서 나온 적 하나를 잡는 동안 맞는 몫
                         fire = sum(self.ours(p, u.kind, hit) for p, u in crew) or 1
                         p, u = self.rng.choice(crew)
-                        u.hp -= self.theirs(hit, p, u.kind) * min(10, hit["hp"] * self.scale / fire + 1)
+                        u.hp -= self.theirs(hit, p, u.kind) * min(10, self.life[extra[0]] / fire + 1)
                         self.pay(extra[0], crew)
             for p in self.players:
                 p.cast(rows, s["pull"], whole)
@@ -327,12 +361,12 @@ class Sim:
                 while row[2] <= 0 and row in rows:
                     self.pay(row[0], crew)
                     row[1] -= 1
-                    row[2] += self.d.foes[row[0]]["hp"] * self.scale
+                    row[2] += self.life[row[0]]
                     if row[1] <= 0:
                         rows.remove(row)
             width = 7 * len(crew)
             for m, n, _ in rows:
-                foe = self.d.foes[m]
+                foe = self.foes[m]
                 if not foe["guns"] or width <= 0:
                     continue
                 n = min(max(1, math.ceil(n * s["pull"])), width)
@@ -343,6 +377,7 @@ class Sim:
                         break
                     p, u = self.rng.choices(alive, [2 if u.kind["melee"] else 1 for _, u in alive])[0]
                     u.hp -= self.theirs(foe, p, u.kind) * STEP * n / min(3, n)
+            self.wound = next((x[2] for x in rows if x[0] == self.boss), self.wound)
             self.bury()
             if sum(u.hp for _, u in self.crew()) < stop * whole or self.t - begin > 600:
                 camp.clear()
@@ -365,7 +400,7 @@ class Sim:
     def pay(self, role, crew):
         """마지막으로 때린 한 사람이 점수를 갖는다."""
         p, _ = self.rng.choice(crew)
-        p.gold += self.d.foes[role]["score"]
+        p.gold += self.foes[role]["score"]
         p.kills[role] += 1
 
     # --- 한 판 ---
@@ -403,8 +438,8 @@ class Sim:
         """소굴에서 나오는 약한 적을 잡아 골드를 모은다."""
         before = sum(p.gold + p.ore * 10 for p in self.players)
         alive = [x for x in nests if self.camps[x[1]] or True]
-        for dist, rid, nest in sorted(alive, key=lambda x: -self.d.foes[x[2]["mob"]]["score"]):
-            wave = {nest["mob"]: nest["count"]}
+        for dist, rid, nest in sorted(alive, key=lambda x: -self.foes[x[2]["mob"]]["score"]):
+            wave = {nest["mob"]: self.d.brood(nest["count"], self.n)}
             if self.margin(wave) > 2.5:
                 self.t += dist / SPEED * 2
                 stop = self.t + 60
@@ -432,10 +467,10 @@ class Sim:
         whole = len(r["groups"]) + 1
         step = self.far[r["id"]] / whole
         self.t += self.far[r["id"]] * (.4 + .6 * (whole - len(camps)) / whole) / SPEED
-        nest = next(((n["mob"], n["count"] / n["every"]) for n in r.get("nests", ())), None)
+        nest = next(((n["mob"], self.d.brood(n["count"], self.n) / n["every"]) for n in r.get("nests", ())), None)
         if r.get("ambush") and r["id"] not in self.sprung:
             self.sprung.add(r["id"])
-            surprise = dict(r["ambush"]["mobs"])
+            surprise = self.fit(r["ambush"]["mobs"])
             if not self.fight(surprise, stop=min(s["retreat"], .25)):
                 camps.insert(0, surprise)
                 self.t += self.far[r["id"]] / SPEED
@@ -457,7 +492,7 @@ class Sim:
         return {"how": how, "t": self.t, "marks": self.marks, "falls": self.falls,
                 "level": max((max(p.weapon.values(), default=0) for p in self.players), default=0),
                 "stars": max((u.kind["stars"] for _, u in self.crew()), default=0), "bought": sum(p.bought for p in self.players),
-                "casts": sum(p.casts for p in self.players)}
+                "duel": self.duel, "casts": sum(p.casts for p in self.players)}
 
 
 def trial(design, far, people, games, skill="good", luck="normal", seed=0) -> dict:
@@ -476,18 +511,18 @@ def trial(design, far, people, games, skill="good", luck="normal", seed=0) -> di
             "marks": [statistics.median(r["marks"][i] for r in won) / 60 for i in range(len(design.regions))] if won else [],
             "reach": statistics.median(len(r["marks"]) for r in runs), "falls": statistics.median(r["falls"] for r in runs),
             "level": statistics.median(r["level"] for r in runs), "stars": statistics.median(r["stars"] for r in runs),
-            "casts": statistics.mean(r["casts"] for r in runs)}
+            "duel": middle([r["duel"] for r in won]), "casts": statistics.mean(r["casts"] for r in runs)}
 
 
 def line(x, people, skill, luck="normal") -> str:
     return (f"{people}인 {WORDS[skill]:4} {'운 최악' if luck == 'worst' else '운 보통'} | 이김 {x['win']:4.0%}  전멸 {x['wipe']:4.0%}  안 끝남 {x['time']:4.0%} | "
             f"{x['minutes']:5.1f}분, 끝낸 구역 {x['reach']:.0f}, 업글 {x['level']:.0f}, 쓰러짐 {x['falls']:.0f}"
             + (" | " + " ".join(f"{m:.0f}" for m in x["marks"]) if x["marks"] else "")
-            + (f" | 스킬 {x['casts']:.1f}번" if x["casts"] else ""))
+            + (f" | 보스 {x['duel']:.0f}초" if x["duel"] > 0 else "") + (f" | 스킬 {x['casts']:.1f}번" if x["casts"] else ""))
 
 
 # 최소 품질의 기준. 근거는 NOTES.md 에 있다.
-RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 12, "share": .4, "rush": 1, "kill": 6,
+RULE = {"good": .8, "poor": .35, "worst": .5, "habit": .25, "shortest": 20, "longest": 70, "first": 12, "gap": 12, "share": .4, "rush": 1, "kill": 10, "boss": (45, 120),
         "drop": .1, "cast": .3}         # 선택 항목: 써서 떨어져도 되는 승률, 스킬을 쓸 만한 때가 한 판에 오는 수
 
 
@@ -498,7 +533,7 @@ def first_kill(design, far) -> float:
     if not mobs:
         return 0.
     foe = design.foes[mobs[0]]
-    return max(foe["hp"] * sim.scale / max(.01, sim.ours(sim.players[0], k, foe)) for k in design.kinds if k["stars"] == 1)
+    return max(foe["hp"] / max(.01, sim.ours(sim.players[0], k, foe)) for k in design.kinds if k["stars"] == 1)
 
 
 def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
@@ -509,14 +544,16 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
         x = trial(design, far, people, n, skill, luck)
         report.append(line(x, people, skill, luck))
         return x
+    duels = {}
     crowds = sorted({1, design.people} | ({(design.people + 1) // 2} if design.people > 2 else set()))
     for people in crowds:
         x = run(people, "good")
+        duels[people] = x["duel"]
         if games < 64 and x["win"] >= RULE["good"] and (x["gap"] > RULE["gap"] or x["share"] > RULE["share"] or not RULE["shortest"] <= x["minutes"] <= RULE["longest"]):
             x = run(people, "good", n=64)                       # 판이 적으면 가운데 값이 흔들린다. 걸리면 늘려서 정한다
         if x["win"] < RULE["good"]:
             bad.append(f"{people}인이 잘해도 {x['win']:.0%} 만 이깁니다({RULE['good']:.0%} 는 되어야 합니다). "
-                       f"막힌 곳은 {x['reach'] + 1:.0f}번째 구역입니다. 그 구역 적의 armor 나 수를 줄이거나 hp_percent 의 {people}인 몫을 낮추세요")
+                       f"막힌 곳은 {x['reach'] + 1:.0f}번째 구역입니다. 그 구역 적의 armor 나 수를 줄이거나 mob_percent 의 {people}인 몫을 낮추세요")
             continue
         if not RULE["shortest"] <= x["minutes"] <= RULE["longest"]:
             way = "적의 체력이나 수를 늘리세요" if x["minutes"] < RULE["shortest"] else "적의 체력을 줄이거나 환전 비율을 올리세요"
@@ -528,6 +565,14 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
                        f"{RULE['share']:.0%} 안쪽으로 줄이세요. 그 구역 무리의 damage 를 먼저 낮추고, 안 풀리면 armor 를 낮추거나 앞 구역 bonus 를 올리세요")
         if x["rush"] < RULE["rush"]:
             bad.append(f"{people}인이 {x['fast']}번째 구역을 {x['rush'] * 60:.0f}초 만에 지나갑니다. {RULE['rush']}분은 걸리게 무리를 늘리거나 앞 구역과 합치세요")
+    if design.last_boss():                          # 보스는 사람 수마다 다르니 모든 사람 수로 잰다
+        for people in range(1, design.people + 1):
+            took, (low, high) = duels[people] if people in duels else run(people, "good")["duel"], RULE["boss"]
+            if took < low:
+                bad.append(f"{people}인이 마지막 보스를 {took:.0f}초 만에 잡습니다. {low}초는 버텨야 합니다. "
+                           + ("boss.fewer 나 그 역할의 hp 를 올리세요" if design.boss else "boss 를 적어 사람 수마다 체력을 정하세요. 체력이 하나면 사람 수마다 시간이 크게 달라집니다"))
+            elif took > high:
+                bad.append(f"{people}인이 마지막 보스와 {took:.0f}초 싸웁니다. {high}초 안쪽이 되게 hp 나 boss.call 의 count 를 줄이세요")
     slow = first_kill(design, far)
     if slow > RULE["kill"]:
         bad.append(f"막 뽑은 별 1 이 처음 나오는 졸개 하나를 잡는 데 {slow:.0f}초 걸립니다({design.people}인). {RULE['kill']}초 안쪽이 되게 그 졸개의 hp 를 낮추세요. "
@@ -536,7 +581,10 @@ def verdict(design, far, games=16) -> tuple[list[str], list[str]]:
         x = run(people, "poor")
         if x["win"] < RULE["poor"]:
             bad.append(f"{people}인이 서툴게 하면 {x['win']:.0%} 만 이깁니다. 초반 구역을 쉽게 하거나 보상을 늘리세요")
-    if run(1, "good", "worst")["win"] < RULE["worst"]:
+    x = run(1, "good", "worst")
+    if .25 <= x["win"] < RULE["worst"] and games < 64:          # 판이 적으면 59% 도 31% 로 나온다. 애매하면 늘려서 정한다
+        x = run(1, "good", "worst", n=64)
+    if x["win"] < RULE["worst"]:
         bad.append("뽑기 운이 나쁘면 이길 수 없습니다. 합치기의 성공 몫이나 별 1 의 능력치를 올리세요")
     for habit in HABITS:
         x = run(1, habit)
