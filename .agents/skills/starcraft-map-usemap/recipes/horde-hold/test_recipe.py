@@ -3,6 +3,7 @@
 트리거는 이 파일의 작은 해석기로 돌린다. 싸움은 정해진 비율로 잡는 것으로 대신하므로
 진행이 멈추지 않는지, 승패와 돈이 맞게 나는지만 본다. 난이도는 balance.py 가 본다.
 """
+import json
 import os
 import re
 import subprocess
@@ -55,7 +56,7 @@ class Game:
         self.time, self.hunt, self.foes, self.said, self.most, self.calls = 0.0, 1, [], [], 0, []
 
     def who(self, word, me):
-        return me if word == "Current Player" else int(word[-1])
+        return me if word == "Current Player" else int(word.split()[-1])
 
     def count(self, seat):
         return 8 if self.walls.get(seat, 0) > 0 and seat in self.present else 0
@@ -88,6 +89,9 @@ class Game:
             old, n = table.get(key, 0), int(number)
             table[key] = max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[how])
         if name == "Set Deaths":
+            # 게임은 비어 있거나 나간 사람 자리와 P9~P12 의 칸을 바꾸지 않는다. 읽으면 옛 값이 나온다
+            if self.who(a[0], me) not in self.present | {8}:
+                return
             change(self.deaths, (self.who(a[0], me), a[1]), a[2], a[3])
             if a[:2] == ["Player 8", recipe.WAVE]:
                 self.calls.append((int(a[3]), len(self.foes)))
@@ -199,6 +203,36 @@ class Flow(unittest.TestCase):
         self.assertEqual(g.result, {1: "Victory"})
         self.assertLess(g.made[3], plan.hordes * waves.HORDE_SIZE)
 
+    def test_player_leaves_any_time(self):
+        """무리가 막 나오는 순간에 나가도 그 줄에서 적이 끝없이 나오지 않고 남은 사람은 이긴다."""
+        for path, seats, gone in ((PONDS, [1, 4], 4), (RIDGES, [1, 2, 3, 4, 5], 3)):
+            plan, start = make(path), []
+            g = Game(plan, seats, lambda s, t: .6)
+            act = g.act
+
+            def watch(me, name, a):
+                if name == "Set Deaths" and a[:2] == ["Player 8", recipe.WAVE]:
+                    start.append(g.time)
+                act(me, name, a)
+            g.act = watch
+            g.run()
+            for when in start[2::9]:
+                with self.subTest(design=os.path.basename(path), when=when):
+                    g = Game(plan, seats, lambda s, t: .6, leave={gone: when + .01}).run()
+                    self.assertEqual(g.result, {s: "Victory" for s in seats if s != gone})
+                    self.assertLess(g.made[gone], plan.hordes * waves.HORDE_SIZE)
+
+    def test_values_live_in_the_computer_slot(self):
+        """게임은 빈 자리, 나간 자리, P9~P12 의 값을 바꾸지 않는다. 변수는 모두 컴퓨터 칸에 있고 서로 겹치지 않는다."""
+        for path in (PONDS, RIDGES):
+            for row in parse(make(path).triggers()):
+                for name, a in row["do"]:
+                    if name == "Set Deaths":
+                        self.assertEqual(a[0], "Player 8")
+        cells = [*recipe.HERE_NOW, *recipe.QUEUE, recipe.WAVE, recipe.GO, recipe.HEADS, recipe.ALERT, recipe.SHAKE]
+        self.assertEqual(len(set(cells)), len(cells))
+        self.assertFalse({STATS_NAME[c]["name"] for c in cells} & {STATS[str(r["id"])]["name"] for r in recipe.load("units.json")["enemies"]})
+
     def test_money_comes_only_from_kills(self):
         plan = make()
         g = Game(plan, [2], lambda s, t: .6).run()
@@ -216,8 +250,8 @@ class Flow(unittest.TestCase):
         self.assertEqual(g.result, {1: "Victory", 2: "Victory"})
         self.assertEqual(g.made[1], plan.hordes * waves.HORDE_SIZE)
         said = [text for me, text in g.said if me == 2]
-        self.assertEqual(sum("셋이 한꺼번에 옵니다. 다른" in text for text in said), 1)
-        self.assertEqual(sum("미네랄 100을" in text for text in said), 1)
+        self.assertEqual(sum("다른 적은 적으니" in text for text in said), 1)
+        self.assertEqual(sum("미네랄 100" in text for text in said), 1)
 
 
 class Choices(unittest.TestCase):
@@ -325,6 +359,22 @@ class BadDesigns(unittest.TestCase):
         self.refuse("조사는", lambda d: d["text"].update(start="${unit}이 옵니다"))
         self.refuse("한꺼번에", lambda d: d.update(hordes=600))
 
+
+    def test_colors(self):
+        """목표와 승패에 정한 색이 없거나, 다른 색이거나, 색을 못 쓰는 화면에 넣으면 거절한다."""
+        def plain(d):
+            d["text"] = json.loads(re.sub(r"\\u000[2-7]", "", json.dumps(d["text"])))
+        with self.assertRaises(recipe.RecipeError) as e:
+            make(PONDS, plain)
+        for where in ("objectives", "victory", "breach", "out", "defeat"):
+            self.assertIn(where + ":", str(e.exception))
+        self.refuse("start: .*u0011", lambda d: d["text"].update(start="\x11곧 옵니다"))
+        self.refuse("title: ", lambda d: d["text"].update(title="\x03막기"))
+        self.refuse("3번째.say: 대장", lambda d: d["stages"][2].update(say="\x03${boss가} 옵니다"))
+        self.refuse("절반", lambda d: ([s.update(say="옵니다") for s in d["stages"] if "${boss" not in s["say"]],
+                                     d["text"].update(start="시작", progress="막는 중", tips=[{"at": 9, "say": "안내"}] * 4)))
+        self.assertNotRegex(make(PONDS).briefing(), r"\\x0")
+        self.assertIn(r"\x03", make(PONDS).triggers())
 
     def test_every_wrong_cell_is_told(self):
         """어느 칸이 틀렸는지 모두 한꺼번에 알린다."""

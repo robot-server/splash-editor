@@ -236,6 +236,19 @@ JSON 하나다. 자리는 타일, 시간은 실제 초(Fastest)다. "빼도 됨"
 쉬운 말로 플레이어가 할 일만 적는다. 좋은 예: "앞 무리를 줄여야 다음 무리가 옵니다." 나쁜 예: "어둠의 물결이 운명을 시험한다."
 자리표시: `${unit}` `${boss}` `${escort}` `${hordes}` `${seats}`, 단계와 progress 에서는 `${left}` `${done}`. 조사는 `${unit를}` 처럼 괄호 안에 적는다.
 
+**색.** 게임 안 글(`objectives`, `start`, `tips`, `say`, `progress`, `breach`, `out`, `victory`, `defeat`)에만 넣는다. 한 글에 두세 가지까지, 띄운 말 뒤에는
+`\u0002` 로 돌아온다. 제목·대기실·브리핑·순위판에 넣으면 거절된다(`objectives` 의 색은 브리핑에서 저절로 빠진다). 알리는 글의 절반은 색으로 띄운다.
+
+| 코드 | 색 | 어디에 |
+|---|---|---|
+| `\u0002` | 기본 | 바탕 |
+| `\u0003` | 노랑 | 목표의 제목, 단계 시작, 호위, 할 일 |
+| `\u0004` | 흰색 | 남은 부대 수, 뽑을 유닛 |
+| `\u0006` | 빨강 | 대장 등장, 뚫림, 내 기지 탈락, 패배, 지는 조건 |
+| `\u0007` | 초록 | 막은 부대, 숨 돌릴 때, 승리, 이기는 조건 |
+
+좋은 예: `\u0006${boss가} 나왔습니다.\u0002 \u0004골리앗\u0002으로 먼저 잡으세요.` 나쁜 예: 한 글을 통째로 빨갛게 칠하기, 낱말마다 색을 바꾸기.
+
 | 칸 | 언제 |
 |---|---|
 | title, description, forces, names, board | 방 목록, 세력 이름, 유닛 이름, 킬 순위판 |
@@ -247,7 +260,10 @@ JSON 하나다. 자리는 타일, 시간은 실제 초(Fastest)다. "빼도 됨"
 ## 더 얹을 때
 
 - 예: `examples/add.json`(대장 단계 끼우기), `examples/event.txt`(무리 12번째에 돈 주기).
-- 쓰는 죽음 수: `Dark Swarm`, `Disruption Web`(모든 플레이어), Player 8 의 `Nuclear Missile`, `Scanner Sweep`, `Terran Civilian`. 스위치는 하나도 안 쓴다.
+- 쓰는 죽음 수는 모두 Player 8 의 칸이다: `Dark Swarm`, `Disruption Web`, `Nuclear Missile`, `Scanner Sweep`, `Terran Civilian`,
+  자리마다 하나씩 `Cave`~`Independent Jump Gate`(사람이 있나)와 문·벽 함정 일곱(그 줄에서 나올 부대 수). 이름은 `recipe.py` 위쪽에 있다. 스위치는 하나도 안 쓴다.
+- **더하는 변수도 Player 8 의 칸에 둔다.** 게임은 비었거나 나간 사람 자리와 P9~P12 의 `Set Deaths` 를 무시한다. 대기열을 사람 칸에
+  두었을 때는 무리가 나오는 순간에 누가 나가면 그 줄에서 적이 끝없이 나왔다(시험 도구로 26번 가운데 13번).
 - 지금 무리 번호는 Player 8 의 `Dark Swarm` 죽음 수다.
 - 로케이션: `nest1~`, `end1~`, `lane1~`, `view1~`, `hunt`(움직인다).
 - 건드리면 깨지는 것: 킬 점수(돈으로 바꾼다), Player 8 의 유닛 수(다음 무리 조건). Player 8 에게 안 죽는 유닛을 주면 진행이 멈춘다.

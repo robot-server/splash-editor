@@ -5,5 +5,5 @@ Conditions:
 
 Actions:
 	Set Resources("Current Player", Add, 100, ore);
-	Display Text Message(Always Display, "절반 가까이 막았습니다. 병력을 더 뽑으라고 미네랄 100을 드립니다.");
+	Display Text Message(Always Display, "절반 가까이 막았습니다. 병력을 더 뽑으라고 \x07미네랄 100\x02을 드립니다.");
 }

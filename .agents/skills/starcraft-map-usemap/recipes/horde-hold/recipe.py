@@ -28,8 +28,12 @@ import waves     # noqa: E402
 
 FOE = "Player 8"
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 유닛만 고른다
-HERE_NOW = "Dark Swarm"        # 플레이어별: 자리에 사람이 있으면 1 이상
-QUEUE = "Disruption Web"       # 플레이어별: 그 줄에서 나올 부대 수
+# 모두 Player 8 의 칸이다. 게임은 비었거나 나간 사람 자리와 P9~P12 의 값을 바꾸지 않는다. 그런 자리에 두면 나간 줄에서
+# 적이 끝없이 나온다. 그래서 자리마다 다른 유닛 번호를 쓴다
+HERE_NOW = ["Cave (Unused)", "Cave-in (Unused)", "Cantina (Unused)", "Mining Platform (Unused)", "Independent Command Center (Unused)",
+            "Independent Starport (Unused)", "Independent Jump Gate (Unused)"]      # 자리에 사람이 있으면 1 이상
+QUEUE = ["Left Upper Level Door", "Right Upper Level Door", "Left Pit Door", "Right Pit Door", "Left Wall Missile Trap",
+         "Left Wall Flame Trap", "Right Wall Missile Trap"]                         # 그 줄에서 나올 부대 수
 WAVE = "Dark Swarm"            # Player 8: 지금까지 나온 무리 번호
 GO = "Disruption Web"          # Player 8: 다음 무리를 불러도 되면 1
 HEADS = "Nuclear Missile"      # Player 8: 지금 남아 있는 사람 수
@@ -44,6 +48,9 @@ UNIT_LIMIT = 1500              # 게임이 한꺼번에 담는 유닛 1700 에�
 TEXTS = {"title": str, "description": str, "forces": list, "names": dict, "board": str, "briefing": list,
          "objectives": str, "start": str, "tips": list, "progress": str, "breach": str, "out": str,
          "victory": str, "defeat": str}
+COLORS = {"\x02": "\\u0002(기본)", "\x03": "\\u0003(노랑)", "\x04": "\\u0004(흰색)", "\x06": "\\u0006(빨강)", "\x07": "\\u0007(초록)"}
+NO_COLOR = {"title", "description", "forces", "names", "board", "briefing"}       # 화면마다 색이 달라 넣지 않는다
+MUST_COLOR = {"objectives": "\x03\x07\x06", "victory": "\x07", "breach": "\x06", "out": "\x06", "defeat": "\x06"}
 FIELDS = {"concept", "worries", "difficulty", "foe", "hordes", "stages", "money", "kit", "upgrades", "base",
           "land", "text"}
 
@@ -273,10 +280,37 @@ class Plan:
             elif isinstance(v, (list, dict)):
                 for x in v.values() if isinstance(v, dict) else v:
                     yield from walk(x)
+        self._colors()
         for text in [*walk(t), *(s["say"] for s in self.design["stages"])]:
-            bad = re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|\$\{(unit|boss|escort)\}(이|가|을|를|은|는|와|과|으로|로)(?![가-힣])", text)
+            bad = re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|\$\{(unit|boss|escort)\}[\x02-\x07]?(이|가|을|를|은|는|와|과|으로|로)(?![가-힣])", text)
             if bad or not text.strip():
                 raise RecipeError(f"글을 고치세요: '{text[:30]}'. 조사는 괄호 안에 ${{unit를}} 처럼 적으면 받침에 맞게 나옵니다.")
+
+    def _colors(self):
+        """중요한 말이 색으로 갈리는지 본다. 색의 뜻은 NOTES.md 의 '글' 표에 있다."""
+        t, faults = self.text, []
+        told = {k: t[k] for k in ("start", "progress", "breach", "out", "victory", "defeat")}
+        told.update({f"tips 의 {i}번째": tip["say"] for i, tip in enumerate(t["tips"], 1)})
+        stages = {f"stages 의 {i}번째.say": s["say"] for i, s in enumerate(self.design["stages"], 1)}
+        for where, text in {**told, **stages, "objectives": t["objectives"]}.items():
+            odd = sorted({f"\\u{ord(c):04x}" for c in text if c < " " and c not in COLORS and c != "\n"})
+            if odd:
+                faults.append(f"{where}: {', '.join(odd)} 은 쓰지 않습니다. {' '.join(COLORS.values())} 만 씁니다")
+            lack = [COLORS[c] for c in MUST_COLOR.get(where, "") if c not in text]
+            if lack:
+                faults.append(f"{where}: {', '.join(lack)} 이 없습니다")
+        for (where, text), s in zip(stages.items(), self.design["stages"]):
+            if "${boss" in text and s.get("boss") and "\x06" not in text:
+                faults.append(f"{where}: 대장이 나오는 글에 {COLORS[chr(6)]} 이 없습니다")
+        for key in sorted(NO_COLOR):
+            if re.search(r"\\u00[01]", json.dumps(t[key])):
+                faults.append(f"{key}: 이 화면에서는 색이 다르게 나오므로 색 코드를 넣지 않습니다")
+        both = [*told.values(), *stages.values()]
+        lit = sum(any(c in x for c in "\x03\x06\x07") for x in both)
+        if lit * 2 < len(both):
+            faults.append(f"알리는 글 {len(both)}개 가운데 색으로 띄운 것이 {lit}개뿐입니다. 절반은 넘기세요")
+        if faults:
+            raise RecipeError("글자 색을 고치세요(text 와 stages 의 say).\n  - " + "\n  - ".join(faults))
 
     def _stages(self):
         if not 3 <= len(self.stages) <= 10:
@@ -427,8 +461,8 @@ class Plan:
         return text
 
     def line(self, text, **extra):
-        """트리거에 넣을 글. 줄바꿈은 이스케이프로 적는다."""
-        return self.say(text, **extra).replace("\n", "\\r\\n")
+        """트리거에 넣을 글. 줄바꿈과 색은 이스케이프로 적는다."""
+        return re.sub(r"[\x02-\x07]", lambda m: f"\\x{ord(m[0]):02X}", self.say(text, **extra).replace("\n", "\\r\\n"))
 
     # --- 배치 ---
 
@@ -510,7 +544,8 @@ class Plan:
             return f'Deaths("{FOE}", "{WAVE}", {how}, {number})'
 
         # 사람: 자리 표시와 시작
-        add(humans, ["Always()"], [f'Set Deaths("Current Player", "{HERE_NOW}", Set To, 4)'], keep=True)
+        for p in seats:
+            add(f"Player {p}", ["Always()"], [f'Set Deaths("{FOE}", "{HERE_NOW[p - 1]}", Set To, 4)'], keep=True)
         for p in seats:
             others = [q for q in seats if q != p]
             add(f"Player {p}", ["Always()"],
@@ -526,7 +561,7 @@ class Plan:
         add(humans, ["Elapsed Time(At least, 5)"]
             + [f'Command("Player {p}", "Buildings", At most, 0)' for p in seats], [show(self.text["defeat"]), "Defeat()"])
         add(humans, [wave_is("Exactly", count), f'Command("{FOE}", "Men", At most, 0)']
-            + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in seats], [show(self.text["victory"]), "Victory()"])
+            + [f'Deaths("{FOE}", "{QUEUE[p - 1]}", Exactly, 0)' for p in seats], [show(self.text["victory"]), "Victory()"])
         # 사람: 잡은 만큼 받는 미네랄. 큰 단위부터 바꿔 한 번에 127마리까지 처리한다
         score = self.stats[str(self.roles["main"]["id"])]["destroy_score"]
         for bit in range(6, -1, -1):
@@ -555,8 +590,8 @@ class Plan:
         add(FOE, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in seats])
         add(FOE, ["Always()"], [f'Set Deaths("{FOE}", "{HEADS}", Set To, 0)'], keep=True)
         for p in seats:
-            add(FOE, [f'Deaths("Player {p}", "{HERE_NOW}", At least, 1)'],
-                [f'Set Deaths("{FOE}", "{HEADS}", Add, 1)', f'Set Deaths("Player {p}", "{HERE_NOW}", Subtract, 1)'], keep=True)
+            add(FOE, [f'Deaths("{FOE}", "{HERE_NOW[p - 1]}", At least, 1)'],
+                [f'Set Deaths("{FOE}", "{HEADS}", Add, 1)', f'Set Deaths("{FOE}", "{HERE_NOW[p - 1]}", Subtract, 1)'], keep=True)
         # 컴퓨터: 남은 적이 정해진 수 아래로 줄면 다음 무리를 부른다. 기준은 남아 있는 사람 수에 맞춘다
         first = 0
         for s, cap in enumerate(self.caps):        # 지금 나와 있는 무리의 단계를 따른다. 새 단계의 기준은 새 단계 무리가 나온 뒤부터다
@@ -565,28 +600,28 @@ class Plan:
                 add(FOE, [f'Elapsed Time(At least, {scmap.game_ticks(self.design["money"]["first_wait"])})',
                           wave_is("At least", first), wave_is("At most", min(last, count - 1)),
                           f'Deaths("{FOE}", "{HEADS}", Exactly, {n})', f'Command("{FOE}", "Men", At most, {cap * n})']
-                    + [f'Deaths("Player {p}", "{QUEUE}", Exactly, 0)' for p in seats],
+                    + [f'Deaths("{FOE}", "{QUEUE[p - 1]}", Exactly, 0)' for p in seats],
                     [f'Set Deaths("{FOE}", "{GO}", Set To, 1)'], keep=True)
             first = last + 1
         for i, w in enumerate(self.waves, 1):
             acts = [f'Set Deaths("{FOE}", "{WAVE}", Set To, {i})', f'Set Deaths("{FOE}", "{GO}", Set To, 0)']
             for p in seats:
-                acts.append(f'Set Deaths("Player {p}", "{QUEUE}", Add, {w["size"]})')
+                acts.append(f'Set Deaths("{FOE}", "{QUEUE[p - 1]}", Add, {w["size"]})')
                 for role in ("boss", "escort"):
                     if w[role]:
                         acts.append(f'Create Unit("{FOE}", "{self.name(self.roles[role]["id"])}", {w[role]}, "nest{p}")')
             add(FOE, [f'Deaths("{FOE}", "{GO}", Exactly, 1)', wave_is("Exactly", i - 1)], acts)
         for p in seats:
-            add(FOE, ["Elapsed Time(At least, 3)", f'Deaths("Player {p}", "{HERE_NOW}", Exactly, 0)'],
-                [f'Set Deaths("Player {p}", "{QUEUE}", Set To, 0)', f'Remove Unit("Player {p}", "Any unit")',
+            add(FOE, ["Elapsed Time(At least, 3)", f'Deaths("{FOE}", "{HERE_NOW[p - 1]}", Exactly, 0)'],
+                [f'Set Deaths("{FOE}", "{QUEUE[p - 1]}", Set To, 0)', f'Remove Unit("Player {p}", "Any unit")',
                  f'Remove Unit At Location("{FOE}", "Any unit", All, "nest{p}")'], keep=True)
         # 컴퓨터: 줄마다 부대가 나와 기지로 걸어간다. 밀린 부대가 많으면 한꺼번에 더 나온다
         for p in seats:
             for n in (3, 1):
-                add(FOE, [f'Deaths("Player {p}", "{QUEUE}", At least, {n})', f'Bring("{FOE}", "Men", "nest{p}", At most, 40)',
+                add(FOE, [f'Deaths("{FOE}", "{QUEUE[p - 1]}", At least, {n})', f'Bring("{FOE}", "Men", "nest{p}", At most, 40)',
                           f'Command("{FOE}", "Men", At most, {UNIT_LIMIT - 36})'],
                     [f'Create Unit("{FOE}", "{main}", {waves.HORDE_SIZE * n}, "nest{p}")',
-                     f'Set Deaths("Player {p}", "{QUEUE}", Subtract, {n})'], keep=True)
+                     f'Set Deaths("{FOE}", "{QUEUE[p - 1]}", Subtract, {n})'], keep=True)
             add(FOE, [f'Bring("{FOE}", "Men", "nest{p}", At least, 1)'],
                 [f'Order("{FOE}", "Men", "nest{p}", "end{p}", attack)'], keep=True)
         # 컴퓨터: 하나라도 기지 뒤까지 들어오면 떼 전체가 남은 건물로 몰린다
@@ -610,7 +645,8 @@ class Plan:
         return scmap.TRIGGER_SEP.join(out + self.more_triggers)
 
     def briefing(self):
-        return scmap.briefing_text([self.line(t) for t in self.text["briefing"]], self.line(self.text["objectives"]), 7000,
+        goal = re.sub(r"[\x02-\x07]", "", self.text["objectives"])       # 브리핑 화면은 색이 다르다
+        return scmap.briefing_text([self.line(t) for t in self.text["briefing"]], self.line(goal), 7000,
                                    [(self.name(self.roles["main"]["id"]), 0)])
 
     # --- 표 ---
