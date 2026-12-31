@@ -5,10 +5,19 @@
     "속업을 일찍 하면 떼는 쉽지만 총 쏘는 적과 싸울 때 공업과 방업이 하나 모자란다.",
     "가운데 잘록한 곳에서 맞을지, 넓은 아래쪽으로 끌고 내려올지."
   ],
-  "size": [96, 96],
-  "tileset": 5,
+  "goal": {"people": 1, "skill": "보통", "win": "쉬움"},
+  "rules": {
+    "lives": 0,
+    "rest": 0,
+    "heal": true,
+    "revive": true,
+    "regroup": true,
+    "sight": "arena",
+    "mines": false,
+    "start_ore": 0
+  },
   "players": 4,
-  "reward": 2,
+  "crew": [{"role": "player", "count": 1}],
   "roles": {
     "player": {"unit": "Jim Raynor (Vulture)", "stats": {"hp": 85, "shields": 0, "armor": 0}},
     "bug": {"unit": "Zerg Broodling", "stats": {"hp": 30, "shields": 0, "armor": 0}},
@@ -18,14 +27,11 @@
     "archon": {"unit": "Protoss Archon", "stats": {"hp": 10, "shields": 200, "armor": 0}},
     "boss": {"unit": "Hunter Killer (Hydralisk)", "stats": {"hp": 60, "shields": 0, "armor": 28}}
   },
+  "size": [96, 96],
+  "tileset": 5,
+  "seed": 3,
+  "palette": {"wall": "isom:High Dirt", "floor": "isom:Dirt", "path": "isom:Sand Dunes", "pad": "isom:Rocky Ground"},
   "places": {"start": [44, 72, 8, 8], "foe": [44, 14, 8, 8]},
-  "shops": {
-    "at": [[4, 18], [78, 18], [4, 64], [78, 64]],
-    "size": [14, 14],
-    "attack": [4, 3],
-    "facility": [9, 7],
-    "speed": [4, 9]
-  },
   "terrain": [
     {
       "draw": "poly",
@@ -48,26 +54,26 @@
       ],
       "with": "floor"
     },
-    {
-      "draw": "line",
-      "points": [[48, 18], [60, 28], [50, 42], [40, 54], [36, 68], [48, 76]],
-      "width": 6,
-      "with": "path"
-    },
+    {"draw": "line", "points": [[48, 18], [60, 28], [50, 42], [40, 54], [36, 68], [48, 76]], "width": 6, "with": "path"},
     {"draw": "oval", "at": [48, 76], "size": [9, 7], "with": "pad"},
-    {"draw": "oval", "at": [48, 18], "size": [9, 7], "with": "pad"},
-    {"draw": "checker", "box": [2, 36, 14, 24], "cell": 2, "with": "path"},
-    {"draw": "checker", "box": [80, 36, 14, 24], "cell": 2, "with": "path"},
-    {"draw": "rect", "box": [4, 18, 14, 14], "with": "path"},
-    {"draw": "rect", "box": [78, 18, 14, 14], "with": "path"},
-    {"draw": "rect", "box": [4, 64, 14, 14], "with": "path"},
-    {"draw": "rect", "box": [78, 64, 14, 14], "with": "path"}
+    {"draw": "oval", "at": [48, 18], "size": [9, 7], "with": "pad"}
   ],
+  "decor": [{"on": "Dirt", "count": 14}, {"on": "Sand Dunes", "count": 10}, {"on": "High Dirt", "count": 60}],
+  "shop": {
+    "lines": [{"kind": "attack", "price": 1}, {"kind": "armor", "price": 1}, {"kind": "speed", "price": 1}],
+    "at": [[4, 18], [78, 18], [4, 64], [78, 64]],
+    "size": [14, 5]
+  },
+  "reward": 2,
   "stages": [
     {"title": "벌레 떼", "tip": "몰려들기 전에 \u0003뒤로 빠지며\u0002 줄이세요.", "foes": [{"role": "bug", "count": 8}]},
     {"title": "파이어뱃", "tip": "불은 짧습니다. \u0003한 걸음 밖\u0002에서 쏘면 안 맞습니다.", "foes": [{"role": "fire", "count": 12}]},
     {"title": "히드라 정찰조", "tip": "가시를 쏩니다. 한 마리씩 끊어 잡으세요. \u0003방업\u0002이 듣습니다.", "foes": [{"role": "hydra", "count": 3}]},
-    {"title": "일꾼 부대", "tip": "작고 단단하고 빠릅니다. \u0003공업\u0002과 \u0003속업\u0002이 있어야 편합니다.", "foes": [{"role": "probe", "count": 14}]},
+    {
+      "title": "일꾼 부대",
+      "tip": "작고 단단하고 빠릅니다. \u0003공업\u0002과 \u0003속업\u0002이 있어야 편합니다.",
+      "foes": [{"role": "probe", "count": 14}]
+    },
     {"title": "히드라 부대", "tip": "수가 늘었습니다. \u0003방업\u0002 없이 오래 버티지 마세요.", "foes": [{"role": "hydra", "count": 5}]},
     {
       "title": "아칸과 벌레",
@@ -85,6 +91,7 @@
       "foes": [{"role": "boss", "count": 1}]
     }
   ],
+  "sounds": {},
   "text": {
     "title": "\u0004협곡 벌처 컨트롤",
     "description": "벌처 한 대로 추격대 {stages}부대를 막으세요. 1~{players}인.\n이길 때마다 미네랄 {reward}으로 강화합니다.",

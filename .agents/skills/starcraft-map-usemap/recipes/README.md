@@ -11,7 +11,7 @@
 | 레시피 | 플레이어가 하는 일 | 사람 | 한 판과 보스 |
 |---|---|---|---|
 | [bomb-dodge](bomb-dodge/NOTES.md) | 박자를 보고 터지는 폭탄 사이로 지나가 끝까지 간다 | 1~6 | 15~20스테이지 |
-| [vulture-control](vulture-control/NOTES.md) | 벌처 한 대로 거리를 벌리며 쏴서 단계마다 오는 적을 다 잡는다 | 1~6 | 7~12단계 |
+| [vulture-control](vulture-control/NOTES.md) | 유닛 한두 기로 거리를 벌리며 쏴서 단계마다 오는 적을 넘긴다. 벌처가 기본이고 다른 유닛도 된다 | 1~6 | 1~40단계, 예시 4~10분(모의) |
 | [mutal-control](mutal-control/NOTES.md) | 뽑힌 번호의 적을 새로 받은 공중 편대로 치고 빠지며 잡는다 | 1~6 | 8~60분 |
 | [turn-control](turn-control/NOTES.md) | 한 명씩 차례로 나가 판마다 다른 부대로 적을 다 잡고, 못 깨면 다음 사람이 이어받는다 | 1~6 | 5~40분, 예시 7~8분 |
 | [stack-control](stack-control/NOTES.md) | 다음 적을 보고 가스로 세 종족의 부대를 사서, 잃지 않게 아끼며 라운드를 깬다 | 1~6 | 12~30라운드, 예시 13~16분(모의) |
@@ -29,7 +29,6 @@
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 | 1~6 | 25~70분, 기한 있는 보스 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
-| [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~4 | 예시 14~16분, 보스 없음 |
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
@@ -43,7 +42,6 @@
 | [infection-tag](infection-tag/NOTES.md) | 닿으면 감염된다. 문을 막고 달아나며 시간까지 버틴다 | 1~6 | 3~8분 |
 | [taunt-teams](taunt-teams/NOTES.md) | 시민은 돈줄과 벙커로 버티며 술래를 괴롭히고, 술래는 졸개를 모아 시민을 다 잡는다 | 1~7 (시민 5, 술래 2) | 모의로 5~14분, 길면 17분 |
 | [land-grab](land-grab/NOTES.md) | 내 칸마다 저절로 나오는 병력으로 옆 칸을 비우고 건물을 세워 땅을 넓힌다. 컴퓨터도 스스로 땅을 넓힌다 | 1~7, 컴퓨터 상대 있음 | 설계가 정함(예시 모의로 3~15분) |
-| [random-blood](random-blood/NOTES.md) | 랜덤 유닛으로 싸워 킬을 모으고 영웅을 뽑아 합치는 난투 | 컴퓨터까지 5~8 | 15~60분 |
 | [quiz](quiz/NOTES.md) | 문제를 보고 시간 안에 답이라고 생각하는 땅으로 걸어간다. 읽고 풀기, 세기, 듣기, 찍기 | 1~7 | 예시 3분, 만든 맵 6~7분(모의), 보스 없음 |
 
 맞는 것이 없으면 가까운 것을 억지로 쓰지 않는다. 없다고 말하고, 재미가 검증된 맵을 하나 정해 [새 레시피를 만드는 기준](AUTHORING.md)대로

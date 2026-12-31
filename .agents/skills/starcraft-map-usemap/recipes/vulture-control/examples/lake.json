@@ -1,0 +1,129 @@
+{
+  "concept": "호수 한가운데 고립된 드라군들. 물가 사방에서 사냥꾼이 쫓아온다.",
+  "dilemmas": ["체력이 저절로 안 찬다. 미네랄을 회복에 쓸지 강화에 쓸지.", "쫓아오는 적은 물웅덩이를 돌아 따돌린다. 셋이 뭉칠지 흩어질지.", "죽으면 끝까지 구경이다. 앞에 설 사람을 누가 할지."],
+  "goal": {"people": 3, "skill": "잘함", "win": "어려움"},
+  "rules": {
+    "lives": 0,
+    "rest": 0,
+    "heal": false,
+    "revive": false,
+    "regroup": false,
+    "sight": "arena",
+    "mines": false,
+    "start_ore": 0
+  },
+  "players": 3,
+  "crew": [{"role": "goon", "count": 1}],
+  "roles": {
+    "goon": {"unit": "Protoss Dragoon", "stats": {"hp": 120, "shields": 60, "damage": 30, "bonus": 4}},
+    "ling": {"unit": "Zerg Zergling", "stats": {"hp": 30}},
+    "ultra": {"unit": "Zerg Ultralisk", "stats": {"hp": 160, "armor": 2, "damage": 15}},
+    "hydra": {"unit": "Zerg Hydralisk"},
+    "spike": {"unit": "Zerg Lurker", "stats": {"hp": 90}},
+    "fast": {"unit": "Devouring One (Zergling)", "stats": {"hp": 45, "armor": 1, "damage": 6}},
+    "hunter": {"unit": "Hunter Killer (Hydralisk)", "stats": {"hp": 90, "armor": 2, "damage": 14}},
+    "king": {"unit": "Torrasque (Ultralisk)", "stats": {"hp": 600, "armor": 4, "damage": 35}}
+  },
+  "size": [96, 96],
+  "tileset": 4,
+  "seed": 5,
+  "palette": {"water": "isom:Water", "dirt": "isom:Dirt", "grass": "isom:Jungle", "stone": "isom:Rocky Ground", "ruin": "Ruins"},
+  "places": {
+    "start": [44, 45, 8, 6],
+    "north": [45, 10, 6, 5],
+    "south": [45, 81, 6, 5],
+    "west": [10, 45, 5, 6],
+    "east": [81, 45, 5, 6]
+  },
+  "terrain": [
+    {"draw": "oval", "at": [48, 48], "size": [42, 42], "with": "dirt"},
+    {"draw": "oval", "at": [48, 48], "size": [14, 11], "with": "stone"},
+    {"draw": "line", "points": [[48, 8], [48, 30]], "width": 9, "with": "grass", "mirror": "y"},
+    {"draw": "line", "points": [[8, 48], [28, 48]], "width": 10, "with": "grass", "mirror": "x"},
+    {"draw": "oval", "at": [27, 26], "size": [8, 6], "with": "water", "mirror": "x"},
+    {"draw": "oval", "at": [30, 69], "size": [9, 5], "with": "water"},
+    {"draw": "oval", "at": [68, 71], "size": [5, 8], "with": "water"},
+    {"draw": "rect", "box": [44, 45, 8, 6], "with": "ruin"}
+  ],
+  "decor": [
+    {"on": "Dirt", "count": 26, "max": 9},
+    {"on": "Jungle", "count": 10, "max": 9},
+    {"on": "Water", "count": 16, "max": 16}
+  ],
+  "shop": {
+    "lines": [
+      {"kind": "attack", "price": 2, "step": 1, "max": 4},
+      {"kind": "armor", "price": 2, "step": 1, "max": 4},
+      {"kind": "range", "price": 0, "start": 1, "max": 1}
+    ],
+    "at": [[2, 2], [2, 86], [82, 2]],
+    "size": [12, 8],
+    "beacons": [{"sell": "heal", "price": 2, "at": [56, 42]}]
+  },
+  "reward": 3,
+  "stages": [
+    {
+      "title": "북쪽 저글링",
+      "tip": "물가로 \u0006몰리지\u0002 말고 크게 도세요.",
+      "foes": [{"role": "ling", "count": 16, "at": ["north"], "how": "hunt"}]
+    },
+    {
+      "title": "동서 협공",
+      "tip": "양쪽에서 한꺼번에 옵니다. \u0003한쪽부터\u0002 정리하세요.",
+      "foes": [{"role": "ling", "count": 11, "at": ["east", "west"], "how": "hunt"}]
+    },
+    {
+      "title": "히드라 사냥조",
+      "tip": "끝까지 쫓아옵니다. \u0003웅덩이를 끼고\u0002 쏘세요.",
+      "foes": [{"role": "hydra", "count": 9, "at": ["south"], "how": "hunt"}]
+    },
+    {
+      "title": "묻힌 가시",
+      "tip": "가시는 안 움직입니다. \u0003한 마리씩\u0002 돌아가며 때리세요.",
+      "foes": [
+        {"role": "spike", "count": 2, "at": ["east", "west"], "how": "burrow"},
+        {"role": "ling", "count": 12, "at": ["north", "south"], "how": "hunt", "after": {"left": 3}}
+      ]
+    },
+    {
+      "title": "사방의 울트라",
+      "tip": "느린 쪽이 없습니다. \u0006가운데 서 있으면\u0002 갇힙니다.",
+      "foes": [{"role": "ultra", "count": 2, "at": ["north", "east", "south", "west"], "how": "hunt"}]
+    },
+    {
+      "title": "정예 저글링",
+      "tip": "\u0003방업\u0002을 했다면 버틸 만합니다.",
+      "reward": 5,
+      "foes": [
+        {"role": "fast", "count": 5, "at": ["north", "south"], "how": "hunt"},
+        {"role": "fast", "count": 5, "at": ["east", "west"], "how": "hunt", "after": {"left": 3}}
+      ]
+    },
+    {
+      "title": "사냥꾼 여덟",
+      "tip": "사거리가 깁니다. \u0003한 명을 함께\u0002 때리세요.",
+      "reward": 5,
+      "foes": [{"role": "hunter", "count": 2, "at": ["north", "east", "south", "west"], "how": "hunt"}]
+    },
+    {
+      "title": "\u0006토라스크 둘",
+      "tip": "둘을 다 잡으면 끝입니다. \u0006가까이 붙으면\u0002 바로 죽습니다.",
+      "foes": [{"role": "king", "count": 1, "at": ["north", "south"], "how": "hunt"}]
+    }
+  ],
+  "sounds": {"cleared": "sound\\Misc\\ZRescue.wav", "victory": "sound\\Misc\\PRescue.wav"},
+  "text": {
+    "title": "호수 드라군 컨트롤",
+    "description": "사방에서 쫓아오는 적을 드라군 한 기씩 몰아 잡으세요. 1~{players}인, 어려움.",
+    "forces": {"players": "드라군", "foes": "사냥꾼"},
+    "objectives": "\u0003호수 드라군 컨트롤\u0002\n\u0004{stages}단계\u0002를 모두 깨면 \u0007승리\u0002합니다.\n\n- 체력은 저절로 안 찹니다. 가운데 옆 비콘에서 미네랄 \u00042\u0002로 채웁니다.\n- 미네랄로 맵 구석 건물에서 공업과 방업을 합니다. 사거리업은 처음부터 돼 있습니다.\n- 죽은 사람은 돌아오지 않습니다. 모두 죽으면 \u0006패배\u0002합니다.",
+    "briefing": ["드라군들이 호수 가운데 갇혔습니다.", "적은 끝까지 쫓아옵니다.\n웅덩이를 끼고 돌면서 쏘세요.", "체력은 저절로 차지 않습니다.\n미네랄을 회복에 쓸지 강화에 쓸지 고르세요."],
+    "intro": "곧 \u0003북쪽\u0002에서 저글링이 옵니다.",
+    "cleared": "\u0007모두 잡았습니다! \u0002미네랄 \u0004+{reward}\u0002.",
+    "sold_heal": "\u0007체력을 채웠습니다. \u0002미네랄 \u0004{price}\u0002 사용.",
+    "short": "\u0006미네랄이 부족합니다 \u0002(\u0004{price}\u0002 필요).",
+    "failed": "\u0006드라군이 모두 쓰러졌습니다.",
+    "victory": "\u0007사냥꾼을 모두 잡았습니다! \u0002호수를 빠져나갑니다.",
+    "stage_line": "\u0003{number}/{stages} \u0004{title}\u0002\n{tip}"
+  }
+}
