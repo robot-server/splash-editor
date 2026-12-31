@@ -29,8 +29,8 @@
  "victory": "{흰색}${steps}단계{기본}를 모두 버텼습니다. {초록}승리!",
  "defeat": "{빨강}라이프가 0이 되었습니다.{기본} {흰색}${step}단계{기본}까지 버텼습니다.",
  "names": {
-  "coin": "코인", "starter": "시작용 ${starter}", "start_pad": "시작 발판", "pad": "코인 올리는 발판",
+  "coin": "코인 {흰색}(${kills}킬마다 1개)", "starter": "시작용 ${starter}", "start_pad": "시작 발판", "pad": "코인 올리는 발판",
   "unit": "${unit} {노랑}(코인 ${coins})", "minerals": "미네랄 ${amount} {노랑}(코인 ${coins})", "lives": "라이프 +${amount} {노랑}(코인 ${coins})",
-  "energy": "마나 가득 채우기 {노랑}(코인 ${coins})", "draws": ["꽝 없는 뽑기 {노랑}(코인 ${coins})", "꽝 있는 큰 뽑기 {노랑}(코인 ${coins})"]
+  "energy": "마나 가득 채우기 {노랑}(코인 ${coins})", "draws": ["꽝 없는 뽑기 {노랑}(코인 ${coins})", "꽝 ${blank}% 큰 뽑기 {노랑}(코인 ${coins})"]
  }
 }

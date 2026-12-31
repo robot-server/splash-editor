@@ -32,16 +32,16 @@
  "victory": "섬을 끝까지 지켰습니다. {초록}승리!",
  "defeat": "{흰색}${step}단계{기본}에서 {빨강}유적을 빼앗겼습니다.",
  "names": {
-  "coin": "돈 (${coin})",
+  "coin": "돈 (${coin}) {흰색}${kills}킬마다 1마리",
   "starter": "시작 버튼 (${starter})",
   "start_pad": "여기 올리면 시작",
   "pad": "물건 사는 발판",
-  "unit": "${unit}  {노랑}${coins}마리",
-  "minerals": "미네랄 ${amount}  {노랑}${coins}마리",
-  "lives": "라이프 ${amount}  {노랑}${coins}마리",
-  "energy": "마나 채우기  {노랑}${coins}마리",
+  "unit": "${unit} {노랑}(${coin} ${coins}마리)",
+  "minerals": "미네랄 ${amount} {노랑}(${coin} ${coins}마리)",
+  "lives": "라이프 +${amount} {노랑}(${coin} ${coins}마리)",
+  "energy": "마나 채우기 {노랑}(${coin} ${coins}마리)",
   "draws": [
-   "뽑기  {노랑}${coins}마리"
+   "뽑기, 꽝 ${blank}% {노랑}(${coin} ${coins}마리)"
   ]
  }
 }

@@ -498,6 +498,19 @@ class Shape(unittest.TestCase):
         s["text"]["leak"] = "{빨강}" + "가" * 44 + "{기본}"
         recipe.Design(STATS, s)
 
+    def test_price_names(self):
+        """견본 이름에 값이 빠진 설계는 거절한다. 꽝이 있는 뽑기는 꽝이 얼마나 나오는지도 적는다."""
+        for key, must in recipe.PRICED.items():
+            for word in must:
+                def drop(s):
+                    n = s["text"]["names"]
+                    n[key] = [x.replace("${" + word + "}", "?") for x in n[key]] if key == "draws" else n[key].replace("${" + word + "}", "?")
+                self.refused(drop, f"text.names.{key}: 사기 전에 값이 보이도록 ${{{word}}}")
+        for name in NAMES:
+            s = source(name)
+            for i, pad in enumerate(p for p in s["hall"]["pads"] if p["gives"] == "draw"):
+                self.assertEqual("${blank}" in s["text"]["names"]["draws"][i], [] in pad["prizes"], (name, i))
+
     def test_units(self):
         first = next(iter(source()["units"]))
         for word in ("뮤탈", "메딕", "시즈 탱크", "없는유닛", "럴커"):
@@ -570,6 +583,24 @@ class Choices(unittest.TestCase):
             self.assertNotIn("\\x", talk)
             self.assertIn("\\x03폭탄", shown)
             self.assertLessEqual({ord(c) for v in d.names().values() for c in v if ord(c) < 32}, {2, 3, 4, 6, 7})
+
+    def test_signs(self):
+        """같은 것을 다른 값에 파는 발판은 견본이 달라 이름이 섞이지 않는다. 값을 바꾸면 이름도 바뀐다."""
+        for name in NAMES:
+            s = source(name)
+            s["hall"]["pads"] += [{"at": [64, 90], "gives": "minerals", "coins": 7}, {"at": [64, 95], "gives": "minerals", "coins": 7},
+                                  {"at": [64, 100], "gives": "lives", "coins": 9, "amount": 11, "stock": 22}]
+            next(iter(s["units"].values()))["coins"] = 12
+            d = recipe.Design(STATS, s, strict=False)
+            signs, names = d.signs(), d.names()
+            self.assertEqual((len(signs), signs[-3]), (len(d.pads), signs[-2]))
+            self.assertEqual(len(set(signs)), len(signs) - 1)
+            for number, p in zip(signs, d.pads):
+                told = re.findall(r"\d+", recipe.bare(names[d.name(number)]))
+                self.assertIn(str(d.price(p)), told)
+                if p["gives"] == "minerals":
+                    self.assertIn(str(p["coins"] * d.eco["minerals_per_coin"]), told)
+        self.assertNotIn(36, recipe.SPARE_SIGNS)
 
     def test_swap(self):
         """유닛을 바꾸면 트리거·견본·능력치·업그레이드 건물·글이 함께 바뀐다."""
@@ -889,6 +920,19 @@ class Built(unittest.TestCase):
                 body = bytearray(sections[name])
                 body[at] ^= 1
                 self.assertTrue(recipe.compare(d, list({**sections, name: body}.items())), (name, at))
+
+    def test_price_in_map(self):
+        """저장된 맵의 발판마다 견본 이름에 값이 있다. 이름이 안 보이거나 값이 다르면 알아챈다."""
+        for d, _path, sections in self.maps.values():
+            self.assertEqual(recipe.hidden(d, list(sections.items())), [])
+            for i, number in enumerate(d.signs(), 1):
+                body = bytearray(sections["UNIx"])
+                body[number] = 1                                  # 기본값을 쓰면 지은 이름이 게임에 안 나온다
+                self.assertIn(f"hall.pads[{i}]", str(recipe.compare(d, list({**sections, "UNIx": body}.items()))))
+            pad = next(p for p in d.pads if p["gives"] == "energy")
+            pad["coins"] += 5
+            self.assertIn("값이 안 보입니다", str(recipe.hidden(d, list(sections.items()))))
+            pad["coins"] -= 5
 
     def test_clock_in_map(self):
         """저장된 맵의 시계가 달라지거나 글의 시간이 시계와 다르면 알아챈다."""

@@ -59,6 +59,7 @@ STORM, STORM_WEAPON = 19, 84
 SIZE_FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1), 4: (1, 1, 1)}   # 폭발형, 진동형, 일반형 → 소형, 중형, 대형
 SIGNS = {"minerals": 220, "lives": 36, "energy": 129}          # 발판 뒤에 세우는 물건
 DRAW_SIGNS = [218, 217, 216, 219]
+SPARE_SIGNS = [221, 222, 223, 224, 225, 226, 227]     # 같은 것을 파는 발판이 또 있을 때. 이름은 유닛 종류마다 하나라 물건이 같으면 값이 섞인다
 PAD, START_PAD = 195, 196
 PARTICLES = {"를": ("을", "를"), "가": ("이", "가"), "는": ("은", "는"), "로": ("으로", "로"), "와": ("과", "와")}
 
@@ -95,9 +96,10 @@ TEXT = {
     "victory": ("이겼을 때", 44, 2),
     "defeat": ("졌을 때. ${step} 단계까지 갔는지 알려 준다", 44, 2),
 }
-NAMES = {"coin": "코인으로 쓰는 유닛", "starter": "시작 발판에 올리는 유닛", "start_pad": "시작 발판", "pad": "사는 발판",
-         "unit": "파는 유닛의 이름표. ${unit} ${coins}", "minerals": "미네랄 발판의 물건", "lives": "라이프 발판의 물건",
-         "energy": "마나 발판의 물건", "draws": "뽑기 물건의 이름 목록(뽑기 발판 차례대로)"}
+NAMES = {"coin": "코인으로 쓰는 유닛. ${kills} 킬마다 하나 나온다는 것도 적는다", "starter": "시작 발판에 올리는 유닛", "start_pad": "시작 발판", "pad": "사는 발판",
+         "unit": "파는 유닛의 이름표. ${unit} ${coins}", "minerals": "미네랄 발판의 물건. ${amount} ${coins}", "lives": "라이프 발판의 물건. ${amount} ${coins}",
+         "energy": "마나 발판의 물건. ${coins}", "draws": "뽑기 물건의 이름 목록(뽑기 발판 차례대로). ${coins}, 꽝이 있으면 ${blank}(꽝이 나올 확률 %)"}
+PRICED = {"coin": ("kills",), "unit": ("unit", "coins"), "minerals": ("amount", "coins"), "lives": ("amount", "coins"), "energy": ("coins",), "draws": ("coins",)}
 
 
 class RecipeError(Exception):
@@ -506,6 +508,9 @@ class Design:
                         wrong.append(f"hall.pads[{i}].prizes: 유닛은 한 번에 {CROWD}기까지만 줄 수 있습니다. 지금: {prize}")
         if gives.count("draw") > len(DRAW_SIGNS):
             wrong.append(f"hall.pads: 뽑기 발판은 {len(DRAW_SIGNS)}개까지입니다")
+        plain = {(p["gives"], p.get("coins"), p.get("amount")) for p in self.pads if p["gives"] in SIGNS}
+        if len(plain) - len({w[0] for w in plain}) > len(SPARE_SIGNS):
+            wrong.append(f"hall.pads: 미네랄·라이프·마나 발판이 너무 많아 값을 보여 줄 견본이 모자랍니다. 종류마다 하나를 빼고 {len(SPARE_SIGNS)}개까지 더 놓을 수 있습니다")
         sold = {p["unit"] for p in self.pads if p["gives"] == "unit"}
         for key in self.guns:
             if key not in sold:
@@ -573,6 +578,15 @@ class Design:
                 continue
             if not names.get(key):
                 wrong.append(f"text.names.{key} 가 비었습니다: {what}")
+        # 값은 사기 전에 그 자리에서 보여야 한다. 견본 이름이 곧 값표다
+        blanks = [100 * p["prizes"].count([]) for p in self.pads if p["gives"] == "draw"]
+        for key, must in PRICED.items():
+            value = names.get(key) or []
+            for i, part in enumerate(value if isinstance(value, list) else [value]):
+                need = must + (("blank",) if key == "draws" and i < len(blanks) and blanks[i] else ())
+                gone = [w for w in need if f"${{{w}}}" not in part]
+                if gone:
+                    wrong.append(f"text.names.{key}: 사기 전에 값이 보이도록 {', '.join(f'${{{w}}}' for w in gone)} 를 이름에 넣으세요. 숫자를 직접 적지 않습니다")
         if len(names.get("draws", [])) < sum(p["gives"] == "draw" for p in self.pads):
             wrong.append("text.names.draws 는 뽑기 발판 수만큼 적어야 합니다")
         if len(self.text.get("forces", [])) != 2 or len(set(self.text["forces"])) != 2:
@@ -642,6 +656,21 @@ class Design:
         """트리거에 넣을 글. 줄바꿈은 이스케이프로 적는다."""
         return escape(self.fill(text, **more)).replace("\n", "\\r\\n")
 
+    def signs(self):
+        """발판마다 뒤에 세울 견본의 유닛 번호. 견본의 이름이 값표라 파는 것이나 값이 다르면 번호도 달라야 한다."""
+        out, draws, spare, mine = [], iter(DRAW_SIGNS), iter(SPARE_SIGNS), {}
+        for p in self.pads:
+            kind, what = p["gives"], (p["gives"], p.get("coins"), p.get("amount"))
+            if kind == "unit":
+                out.append(self.caster["id"] if p["unit"] == "caster" else self.guns[p["unit"]]["id"])
+            elif kind == "draw":
+                out.append(next(draws))
+            else:
+                if what not in mine:
+                    mine[what] = SIGNS[kind] if SIGNS[kind] not in mine.values() else next(spare, None)
+                out.append(mine[what])
+        return out
+
     def names(self):
         """맵에 보이는 유닛 이름. 파는 유닛에는 값도 붙인다."""
         n = self.text["names"]
@@ -652,13 +681,12 @@ class Design:
             out[self.caster["id"]] = self.fill(n["unit"], unit=self.caster["label"], coins=self.caster["coins"])
         for f in self.foes.values():
             out[f["id"]] = f["label"]
-        draws = iter(zip(DRAW_SIGNS, n["draws"]))
-        for p in self.pads:
+        draws = iter(n["draws"])
+        for number, p in zip(self.signs(), self.pads):
             if p["gives"] == "draw":
-                number, text = next(draws)
-                out[number] = self.fill(text, coins=p["coins"])
+                out[number] = self.fill(next(draws), coins=p["coins"], blank=round(100 * p["prizes"].count([]) / len(p["prizes"])))
             elif p["gives"] != "unit":
-                out[SIGNS[p["gives"]]] = self.fill(n[p["gives"]], coins=p["coins"], amount=p.get("amount", self.eco["minerals_per_coin"] * p["coins"]))
+                out[number] = self.fill(n[p["gives"]], coins=p["coins"], amount=p.get("amount", self.eco["minerals_per_coin"] * p["coins"]))
         return {self.name(k): self.fill(v) for k, v in out.items()}
 
     # --- 자리 ---
@@ -713,14 +741,11 @@ class Design:
         row = list(self.buildings())
         for i, (number, x, y, wide, high) in enumerate(row):
             put(number, x + wide / 2, y + high / 2, i // (len(row) // len(self.lanes)) + 1, True)
-        draws = iter(DRAW_SIGNS)
         put(START_PAD, *self.hall["start"], 12, True)
-        for p in self.pads:
+        for number, p in zip(self.signs(), self.pads):
             x, y = p["at"]
             dx, dy = p.get("sign", self.hall.get("sign", [0, -2]))
             put(PAD, x, y, 12, True)
-            number = (next(draws) if p["gives"] == "draw" else SIGNS[p["gives"]] if p["gives"] != "unit"
-                      else self.caster["id"] if p["unit"] == "caster" else self.guns[p["unit"]]["id"])
             put(number, x + dx, y + dy, 12, True)
         for p in self.seats:
             put(START, *self.lanes[p - 1]["spawn"], p + 4)
@@ -1040,9 +1065,33 @@ def eud_cells(trig):
     return out
 
 
+def shown(sections):
+    """저장된 맵에서 유닛 종류마다 보이는 이름. 기본값을 쓰는 종류는 뺀다."""
+    table = {name: bytes(body) for name, body in sections}
+    wide, body = (4, table["STRx"]) if "STRx" in table else (2, table["STR "])
+    out = {}
+    for number in range(228):
+        at = int.from_bytes(table["UNIx"][228 * 14 + number * 2:][:2], "little")
+        if at and not table["UNIx"][number]:
+            start = int.from_bytes(body[at * wide:][:wide], "little")
+            out[number] = body[start:body.index(b"\0", start)].decode("utf-8", "replace")
+    return out
+
+
+def hidden(d, sections):
+    """값이 안 보이는 발판. 견본의 이름에 드는 코인 수와 받는 양이 그대로 있어야 한다."""
+    names, wrong = shown(sections), []
+    for i, (number, p) in enumerate(zip(d.signs(), d.pads), 1):
+        told = [int(n) for n in re.findall(r"\d+", bare(names.get(number, "")))]
+        want = [d.price(p)] + ([p["amount"]] if p["gives"] == "lives" else [p["coins"] * d.eco["minerals_per_coin"]] if p["gives"] == "minerals" else [])
+        if any(want.count(n) > told.count(n) for n in want):
+            wrong.append(f"hall.pads[{i}]: 값이 안 보입니다. 견본 이름 '{bare(names.get(number, ''))}' 에 {', '.join(map(str, want))} 이 있어야 합니다")
+    return wrong
+
+
 def compare(d, sections):
     """저장된 맵을 설계와 견준다. 설계의 칸마다 맵에서 다시 읽은 값이 다르면 말로 돌려준다."""
-    table, wrong = dict((name, bytes(body)) for name, body in sections), []
+    table, wrong = dict((name, bytes(body)) for name, body in sections), hidden(d, sections)
 
     def word(name, at, size=2):
         return int.from_bytes(table[name][at:at + size], "little")
