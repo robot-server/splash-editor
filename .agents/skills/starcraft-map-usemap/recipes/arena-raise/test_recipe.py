@@ -2,6 +2,7 @@
 
 규칙(Rules), 설계 거절(Refusals), 난이도(Balance), 만든 맵(Maps) 네 묶음이다. 따로 돌리려면 python3 test_recipe.py Rules 처럼 적는다.
 """
+import json
 import os
 import re
 import subprocess
@@ -13,7 +14,7 @@ sys.dont_write_bytecode = True
 import recipe                                               # noqa: E402
 import quality                                              # noqa: E402
 from balance import Balance                                 # noqa: E402
-from design import Design, RecipeError, plain, read_json    # noqa: E402
+from design import ORE, Design, RecipeError, plain, read_json    # noqa: E402
 from play import World                                      # noqa: E402
 from triggers import AFTER, CYCLE, FIGHT, PREP                      # noqa: E402
 
@@ -142,7 +143,7 @@ class Rules(unittest.TestCase):
     def test_extra_triggers_from_the_notes_work(self):
         with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:
             more = re.search(r"```text\n(.*?)```", f.read(), re.S)[1]
-        w = World(design(extra={"locations": {"tent": [30, 34, 3, 3]}, "units": []}, extra_triggers=more), (1,), .2)
+        w = World(design(extra={"locations": {"tent": [9, 48, 3, 3]}, "units": []}, extra_triggers=more), (1,), .2)
         w.run(4)
         w.ore[1] = 500
         w.put(self.mine(w)[0], "tent")
@@ -447,6 +448,31 @@ class Refusals(unittest.TestCase):
         self.refuse(lambda d: d["places"]["gates"].append([110, 48, 4, 4]), "상자 밖")
         self.refuse(lambda d: d["places"]["gates"].append([69, 20]), "places.gates 는 [x, y, 가로, 세로]")
 
+    def test_prices_are_shown_at_every_shop(self):
+        """값마다 견본 바로 뒤에 남은 양이 같은 미네랄이 있다. 설계의 값을 바꾸면 따라 바뀐다."""
+        def ores(d):
+            return [(x, y, n) for u, x, y, _o, _s, n in d.units() if u == d.ids[ORE]]
+        for name in EXAMPLES:
+            data = source(name)
+            want = [data["soldier"]["price"], *(t["price"] for c in data["classes"] for t in c["tiers"])]
+            self.assertEqual(sorted(n for *_, n in ores(design(name=name))), sorted(want))
+            data["soldier"]["price"] = 123
+            data["classes"][0]["tiers"][0]["price"] = 234
+            for i, c in enumerate(data["classes"]):
+                c["fuse"]["price"] = 3000 + i
+            d = design(data, name)
+            shown = ores(d)
+            self.assertEqual(d.unseen(shown), [])
+            self.assertLessEqual({123, 234, 3000, 3001, 3002}, {n for *_, n in shown})
+            for t in [t for c in d.classes for t in d.ladder(c)]:       # 그 값의 견본이 바로 앞에 서 있다
+                spots = [(x, y) for u, x, y, *_ in d.units() if u == d.ids[t["unit"]]]
+                self.assertTrue(any(n == t["price"] and abs(x - a) <= 24 and 0 < b - y <= 80 for x, y, n in shown for a, b in spots), t["name"])
+            for gone in {n for *_, n in shown}:
+                self.assertTrue(d.unseen([o for o in shown if o[2] != gone]), gone)
+
+    def test_ore_in_the_way_is_refused(self):
+        self.refuse(lambda d: d["places"].update(yard=[21, 48, 8, 8], fresh=[11, 20, 4, 3]), "미네랄", "fresh")
+
     def test_texts(self):
         self.refuse(lambda d: d["texts"].update(poor=""), "poor")
         self.refuse(lambda d: d["texts"].update(poor="돈이 없습니다"), "{price}")
@@ -595,9 +621,10 @@ class Maps(unittest.TestCase):
             self.assertEqual(chk[0]["TRIG"], chk[1]["TRIG"])
 
     def test_swapped_unit_and_extras(self):
-        extra = {"locations": {"tent": [30, 34, 3, 3]}, "units": [["Terran Supply Depot", 30, 34, 12, True]]}
         with open(os.path.join(HERE, "NOTES.md"), encoding="utf-8") as f:       # 설명서에 적은 예가 그대로 도는지 본다
-            more = re.search(r"```text\n(.*?)```", f.read(), re.S)[1]
+            notes = f.read()
+        more = re.search(r"```text\n(.*?)```", notes, re.S)[1]
+        extra = json.loads(re.search(r"```json\n(\{\"locations.*?)```", notes, re.S)[1])
         path = self.built("desert-pit", swaps={"파이어뱃": "Alexei Stukov (Ghost)"}, extra=extra, extra_triggers=more)
         text = recipe.scmap.Cli(path).trigger_text()
         self.assertIn('"Alexei Stukov (Ghost)"', text)

@@ -47,7 +47,7 @@ class World:
         self.deaths, self.ore, self.score, self.said, self.over = {}, dict.fromkeys(range(1, 9), 0), dict.fromkeys(range(1, 9), 0), [], {}
         self.clock, self.time, self.spent = 0.0, 0.0, set()
         skip = ("Map Revealer", "Start Location")
-        self.units = [Unit(self.names[u], o, x, y) for u, x, y, o, _s in design.units() if self.names[u] not in skip]
+        self.units = [Unit(self.names[u], o, x, y) for u, x, y, o, *_ in design.units() if self.names[u] not in skip]
 
     # --- 시험이 쓰는 손 ---
 

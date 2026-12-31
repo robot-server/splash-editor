@@ -8,6 +8,7 @@ import re
 HERE = os.path.dirname(os.path.realpath(__file__))
 SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
 BEACON, FLAG, GATE = "Terran Beacon", "Flag", "Protoss Beacon"
+ORE, NEAR = "Mineral Field (Type 1)", 6           # 값을 보이는 미네랄(남은 양이 값이다). 가게 비콘에서 이 칸 수 안에 있어야 한다
 QUIET_TEXTS = ("title", "description", "kills", "objectives")      # 강조한 글을 셀 때 빼는 것. 임무 목표는 따로 본다
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*초")
 LACK = ("concept", "map", "seats", "rules", "soldier", "classes", "foes", "bosses", "picker", "places", "texts")
@@ -142,7 +143,7 @@ class Design:
 
     def _check(self):
         said = []
-        for title, look in (("목록", self._check_lists), ("유닛", self._check_units), ("자리", self._check_places), ("글", self._check_texts)):
+        for title, look in (("목록", self._check_lists), ("유닛", self._check_units), ("자리", self._check_places), ("값", self._check_prices), ("글", self._check_texts)):
             self.wrong = []
             try:
                 look()
@@ -331,30 +332,38 @@ class Design:
     # --- 놓는 유닛 ---
 
     def units(self):
-        """처음부터 놓는 유닛: (번호, x, y, 주인, 무적). 좌표는 픽셀이다. 표시 유닛은 모두 중립(12)이다."""
+        """처음부터 놓는 유닛: (번호, x, y, 주인, 무적, 미네랄의 남은 양). 좌표는 픽셀이다. 표시 유닛은 모두 중립(12)이다."""
         p, out = self.places, []
-        def put(unit, x, y, owner=12, safe=True):
-            out.append((self.ids[unit], round(x * 32), round(y * 32), owner, safe))
+        def put(unit, x, y, owner=12, safe=True, amount=0):
+            out.append((self.ids[unit], round(x * 32), round(y * 32), owner, safe, amount))
+        def shelf(line, x, y):
+            """견본을 작은 것부터 몸이 안 겹치게 한 줄로 세우고, 값이 있으면 바로 뒤에 남은 양이 값과 같은 미네랄을 놓는다."""
+            half = [max(max(self.stats[str(self.ids[t["unit"]])]["body"][:3:2]) / 32 + .35, bool(t.get("price"))) for t in line]
+            at = round(x - sum(half) + half[0]) - half[0]
+            for t, w in zip(line, half):
+                put(t["unit"], at + w, y)
+                if t.get("price"):
+                    put(ORE, round(at + w), math.floor(y - 1.5) + .5, safe=False, amount=t["price"])
+                at += 2 * w
         for i in self.seats:
             x, y = p["yard"][0] + (i - 1 - (len(self.seats) - 1) / 2) * .5, p["yard"][1]
             put("Start Location", x, y, i, False)
         put("Start Location", p["ring"][0], p["ring"][1], 8, False)
         for at in [p["recruit"], p["heal"], *p["classes"], *p["fuse"], *p["foes"], p["boss"]]:
             put(BEACON, *at)
-        put(self.soldier["unit"], p["recruit"][0], p["recruit"][1] - 2.2)
+        shelf([self.soldier], p["recruit"][0], p["recruit"][1] - 2.2)
         put(p.get("heal_unit", "Terran Medic"), p["heal"][0], p["heal"][1] - 2.2)
         for c, (x, y) in zip(self.classes, p["classes"]):
-            line = self.ladder(c)                # 작은 것부터 큰 것까지 몸이 안 겹치게 한 줄로 세운다
-            half = [max(self.stats[str(self.ids[t["unit"]])]["body"][:3:2]) / 32 + .35 for t in line]
-            at = x - sum(half)
-            for t, w in zip(line, half):
-                put(t["unit"], at + w, y - 2.2)
-                at += 2 * w
+            shelf([*c["tiers"], {**c["fuse"], "price": 0}], x, y - 2.2)      # 합치는 값은 합치기 자리에서 보인다
         (ax, ay), (bx, by) = p["fuse"]            # 끝 단계 둘과 합친 하나를 세워 무엇을 하는 곳인지 보인다
         top, new = self.classes[0]["tiers"][-1]["unit"], self.classes[0]["fuse"]["unit"]
         put(top, ax, ay - 2.2)
         put(top, bx, by - 2.2)
-        put(new, (ax + bx) / 2, min(ay, by) - 2.2)
+        paid = [c["fuse"] for c in self.classes if c["fuse"].get("price")]
+        if paid:                                 # 합치는 데 돈이 들면 무엇이 얼마인지 한 줄 뒤에 세운다
+            shelf(paid, (ax + bx) / 2, min(ay, by) - 4.4)
+        else:
+            put(new, (ax + bx) / 2, min(ay, by) - 2.2)
         for x, y, _w, _h in p["gates"]:          # 상대가 나오는 문
             put(GATE, x, y)
         for f, (x, y) in zip(self.foes, p["foes"]):
@@ -368,9 +377,39 @@ class Design:
         for i in self.seats:
             for x, y in eyes:
                 put("Map Revealer", x, y, i, False)
-        for unit, x, y, owner, safe in self.extra["units"]:
-            put(unit, x, y, owner, safe)
+        for row in self.extra["units"]:          # [이름, x, y, 주인, 무적, 미네랄의 남은 양(빼도 됨)]
+            put(*row)
         return out
+
+    def shops(self):
+        """돈을 받는 비콘 → 그 자리에서 보여야 하는 값들."""
+        out = {"recruit": {self.soldier["price"]}, **{f"up{i}": {t["price"] for t in c["tiers"]} for i, c in enumerate(self.classes, 1)}}
+        out.update(dict.fromkeys(("fuse1", "fuse2"), {c["fuse"].get("price", 0) for c in self.classes}))
+        return {k: v - {0} for k, v in out.items() if v - {0}}
+
+    def unseen(self, ores):
+        """ores([(x, y, 남은 양)], 픽셀)로 값이 안 보이는 가게: [(비콘, 안 보이는 값들)]."""
+        boxes, out, r = self.locations(), [], NEAR * 32
+        for shop, prices in self.shops().items():
+            x0, y0, x1, y1 = boxes[shop]
+            lack = prices - {n for x, y, n in ores if x0 - r <= x <= x1 + r and y0 - r <= y <= y1 + r}
+            if lack:
+                out.append((shop, sorted(lack)))
+        return out
+
+    def _check_prices(self):
+        """값을 보이는 미네랄이 비콘이나 비워 둘 자리를 막지 않는지."""
+        boxes, ore, beacon = self.locations(), self.ids[ORE], self.ids[BEACON]
+        ores = [(x - 32, y - 16, x + 32, y + 16) for u, x, y, *_ in self.units() if u == ore]
+        solid = [("비콘", (x - 48, y - 32, x + 48, y + 32)) for u, x, y, *_ in self.units() if u == beacon] + [(k, boxes[k]) for k in ("yard", "fresh")]
+        cross = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for i, a in enumerate(ores):
+            for name, b in solid + [("다른 미네랄", b) for b in ores[:i]]:
+                if cross(a, b):
+                    self.wrong.append(f"값을 보이는 미네랄(타일 {a[0] / 32 + 1:g}, {a[1] / 32 + .5:g})이 {name} 자리와 겹칩니다. 가게 비콘의 위쪽을 4칸 넘게 비우고, "
+                                      "단계가 셋인 갈래끼리는 가로로 9칸 넘게 벌리세요.")
+        for shop, prices in self.unseen([(x, y, n) for u, x, y, _o, _s, n in self.units() if u == ore]):
+            self.wrong.append(f"{shop} 비콘 둘레에 값이 안 보입니다: {', '.join(map(str, prices))}")
 
     # --- 글 ---
 

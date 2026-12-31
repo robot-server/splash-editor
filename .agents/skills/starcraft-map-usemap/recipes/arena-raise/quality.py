@@ -6,7 +6,7 @@ import statistics
 
 import scmap
 from balance import Balance
-from design import BEACON, FLAG, GATE, RecipeError
+from design import BEACON, FLAG, GATE, ORE, RecipeError
 
 SCOUT, GAMES, FULL, MIDDLE = 10, 24, 10, 6     # 갈래 조합마다 놀아 보는 판, 가장 나은 조합으로 다시 재는 판, 가득 찬 방에서 재는 판
 GOOD = .6                            # 잘 맞는 조합으로 생각하고 놀 때 이기는 비율의 바닥
@@ -292,13 +292,15 @@ def look_at_ground(cli, d, grid):
     # 놓는 유닛이 설 자리
     tiles, cells = scmap.tileset_tiles(cli, d.map["tileset"]), cli.tiles(0, 0, d.width, d.height)
     skip = {d.ids[n] for n in ("Map Revealer", "Start Location", FLAG)}
-    for unit, x, y, _owner, _safe in d.units():
+    for unit, x, y, *_ in d.units():
         s = d.stats[str(unit)]
         if unit in skip or s["flyer"]:
             continue
         l, t, r, b = (24, 16, 24, 16) if s["name"] in (BEACON, GATE) else s["body"]
         if not all(0 <= a < len(grid[0]) and 0 <= c < len(grid) and grid[c][a] for a in range((x - l) // 8, (x + r) // 8 + 1) for c in range((y - t) // 8, (y + b) // 8 + 1)):
             bad.append(f"{s['name']} 을 놓을 수 없는 땅입니다: 타일 ({x / 32:.1f}, {y / 32:.1f}). 자리를 옮기거나 그곳을 평지로 그리세요.")
+        if s["name"] == ORE and not all(tiles.get(cells[b][a], (0, 0, 0))[2] for a in ((x - 16) // 32, (x + 16) // 32) for b in (y // 32,)):
+            bad.append(f"값을 보이는 미네랄이 건물을 못 짓는 바닥에 있습니다: 타일 ({x / 32:.1f}, {y / 32:.1f}). 가게 비콘의 위쪽에는 바위나 진흙처럼 못 짓는 지형을 그리지 마세요.")
     kinds = scmap.group_terrain_name(d.map["tileset"])
     count = collections.Counter(kinds[v >> 4] for row in cells for v in row if v >> 4 in kinds)
     top, most = count.most_common(1)[0]

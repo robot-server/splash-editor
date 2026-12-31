@@ -26,7 +26,7 @@ import land                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
 import spawn_spots                                          # noqa: E402
-from design import STEPS, Design, RecipeError, read_json    # noqa: E402
+from design import ORE, STEPS, Design, RecipeError, read_json    # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
 SEED = int(os.environ.get("SPLASH_SEED", "7"))
@@ -68,7 +68,7 @@ def dress(cli, d):
         if item["w"] * item["h"] <= 30 and (item["kind"] in ("Water", "Tar", "Ice") or walk.get(item["id"], {}).get("walk")):
             pool.setdefault(item["kind"], []).append(item)
     eyes = d.ids["Map Revealer"]
-    used = {(x // 32 + a, y // 32 + b) for u, x, y, _o, _s in d.units() if u != eyes for a in range(-3, 4) for b in range(-3, 4)}
+    used = {(x // 32 + a, y // 32 + b) for u, x, y, *_ in d.units() if u != eyes for a in range(-3, 4) for b in range(-3, 4)}
     keep = ("yard", "fresh", "pick", "gate", "bossgate", "stand", "up", "fuse", "foe", "boss", "recruit", "heal")
     for name, (x0, y0, x1, y1) in d.locations().items():
         if re.sub(r"\d+$", "", name) in keep:
@@ -149,8 +149,8 @@ def fill_tables(sections, d):
     ptex[44 * 26:] = b"\1" * (44 * 12)
     plain = {d.ids[n] for n in ("Map Revealer", "Start Location")}
     table["UNIT"][:] = b"".join(
-        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16 * safe, 3 if unit in plain else 7, owner - 1, 100, 100, 100, 0, 0, 0, 16 * safe, 0)
-        for n, (unit, x, y, owner, safe) in enumerate(d.units()))      # 16 은 무적
+        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16 * safe, 3 if unit in plain else 17 if amount else 7, owner - 1, 100, 100, 100, amount, 0, 0, 16 * safe, 0)
+        for n, (unit, x, y, owner, safe, amount) in enumerate(d.units()))      # 앞의 16 은 무적, 17 은 주인과 남은 양을 쓴다는 표시
 
 
 def read_back(d, path):
@@ -160,7 +160,8 @@ def read_back(d, path):
     try:
         cli.run("chk", path, chk)
         with open(chk, "rb") as f:
-            unix = {name: bytes(body) for name, body in read_sections(f.read())}["UNIx"]
+            table = {name: bytes(body) for name, body in read_sections(f.read())}
+        unix, placed = table["UNIx"], table["UNIT"]
     finally:
         if os.path.exists(chk):
             os.unlink(chk)
@@ -175,6 +176,9 @@ def read_back(d, path):
             v = struct.unpack_from("<H", unix, 228 * 16 + gun * 2)[0]
             if v != row["damage"]:
                 bad.append(f"{row['name']} 의 damage: 설계 {row['damage']}, 맵 {v}")
+    rows = [struct.unpack_from("<HHHHHHBBBBI", placed, o + 4) for o in range(0, len(placed) - 35, 36)]
+    for shop, prices in d.unseen([(r[0], r[1], r[10]) for r in rows if r[2] == d.ids[ORE] and r[5] & 16]):
+        bad.append(f"{shop} 비콘 둘레에 값이 안 보입니다: {', '.join(map(str, prices))}")
     text = cli.trigger_text()
     clocks = {int(n) for n in re.findall(r"Set Countdown Timer\(Set To, (\d+)\)", text)}
     want = {d.rules["time"], d.rules["boss_time"], d.rules["prep_time"]}
