@@ -1,0 +1,21 @@
+Trigger("Player 8"){
+Conditions:
+	Deaths("Player 8", "@round@", Exactly, 13);
+	Deaths("Player 8", "@phase@", Exactly, 2);
+	Deaths("Player 8", "@my_once@", Exactly, 0);
+
+Actions:
+	Set Deaths("Player 8", "@my_once@", Set To, 1);
+	Create Unit("Player 7", "Terran Civilian", 3, "cheer");
+}
+
+//-----------------------------------------------------------------//
+
+Trigger("Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6"){
+Conditions:
+	Deaths("Player 8", "@my_once@", Exactly, 1);
+
+Actions:
+	Display Text Message(Always Display, "\x07절반을 넘겼습니다.\x02 구경꾼이 왔습니다.");
+	Minimap Ping("cheer");
+}
