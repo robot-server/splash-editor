@@ -37,6 +37,7 @@
 | [village-rescue](village-rescue/NOTES.md) | 영웅 둘을 데리고 지도를 다니며 부딪친 적과 싸움터에서 싸워 마을을 하나씩 되찾는다 | 1~4 | 모의로 32~54분, 마을마다 보스, 한 번뿐인 마지막 싸움 |
 | [role-coop](role-coop/NOTES.md) | 마을 경영, 약탈 부족, 영웅으로 역할을 나눠 구역을 열고 마법사를 잡는다. 빈 역할은 컴퓨터가 맡는다 | 1~6 | 모의로 20~41분, 보스 있음 |
 | [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |
+| [zombie-city](zombie-city/NOTES.md) | 군인 한 명으로 부대와 함께 좀비 도시를 구역마다 뚫고, 죽으면 좀비가 되어 아군을 물고 돌아온다 | 1~5 | 모의로 10~12분, 보스 있음 |
 | [infection-tag](infection-tag/NOTES.md) | 닿으면 감염된다. 문을 막고 달아나며 시간까지 버틴다 | 1~6 | 3~8분 |
 | [random-blood](random-blood/NOTES.md) | 랜덤 유닛으로 싸워 킬을 모으고 영웅을 뽑아 합치는 난투 | 컴퓨터까지 5~8 | 15~60분 |
 

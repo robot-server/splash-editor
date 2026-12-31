@@ -1,0 +1,168 @@
+{
+  "title": "얼어붙은 항구 도시",
+  "description": "눈에 갇힌 항구 도시를 걸어서 빠져나갑니다.\n부대와 함께 좀비 떼를 뚫고 쇄빙선이 있는 부두까지 가세요.\n1~5인 협동.",
+  "concept": "겨울 폭풍으로 끊긴 항구 도시에서, 소대가 약과 연료를 모아 쇄빙선을 움직이고 빠져나간다.",
+  "dilemmas": ["부대 옆에서 쏠까, 물건을 찾으러 갈까. 내가 빠지면 부대가 얇아진다.",
+               "연료통과 장갑차를 지금 쓸까, 큰 떼가 올 때까지 둘까.",
+               "좀비가 되면 우리 병사를 물어 바로 돌아올까, 다음 구역까지 기다릴까."],
+  "players": 5,
+  "map": {"tileset": 6, "size": [128, 128], "floor": "Dirt", "seed": 11},
+  "land": {
+    "rooms": {
+      "landing": ["i", 108, 112, 8, 9],
+      "market": ["i", 68, 108, 9, 8],
+      "clinic": ["i", 24, 106, 8, 8],
+      "ward_w": ["i", 7, 94, 4, 5],
+      "ward_s": ["i", 40, 122, 4, 5],
+      "ward_n": ["i", 46, 90, 5, 4],
+      "ward_c": ["i", 6, 120, 4, 4],
+      "tram": ["o", 20, 62, 12, 9],
+      "square": ["i", 28, 22, 10, 9],
+      "garage": ["i", 6, 40, 4, 4],
+      "arcade": ["i", 70, 18, 7, 9],
+      "depot": ["b", 98, 6, 24, 18],
+      "tank_e": ["i", 120, 44, 4, 4],
+      "tank_n": ["i", 88, 34, 4, 5],
+      "tank_s": ["i", 114, 70, 4, 5],
+      "backlot": ["i", 94, 88, 4, 4],
+      "dock": ["i", 68, 62, 11, 12]
+    },
+    "streets": [
+      ["r", 4.5, 108, 112, 88, 104, 68, 108],
+      ["r", 4.5, 68, 108, 46, 104, 24, 106],
+      ["r", 3.6, 24, 106, 7, 94], ["r", 3.6, 24, 106, 40, 122], ["r", 3.6, 46, 104, 46, 90], ["r", 3.6, 24, 106, 6, 120],
+      ["r", 4.5, 24, 104, 30, 84, 20, 62],
+      ["r", 4.5, 20, 62, 34, 42, 28, 22], ["r", 3.6, 28, 40, 6, 40],
+      ["r", 4.5, 28, 22, 48, 14, 70, 18],
+      ["r", 4.5, 70, 18, 86, 14, 108, 16],
+      ["r", 4.5, 108, 20, 104, 40, 98, 54, 82, 60],
+      ["r", 3.6, 104, 38, 120, 44], ["r", 3.6, 104, 40, 88, 34], ["r", 3.6, 100, 52, 114, 70],
+      ["r", 4, 68, 74, 64, 86], ["r", 3.6, 68, 108, 80, 94, 94, 88]
+    ],
+    "walls": [["Outpost", null]],
+    "marks": [["Snow", 0.3], ["Rocky Snow", 0.6]],
+    "paint": [["Snow", ["i", 68, 62, 7, 7]], ["Grass", ["i", 28, 22, 5, 5]], ["Snow", ["i", 108, 112, 5, 5]]],
+    "decor": 0.07,
+    "ruins": {"units": ["Terran Academy", "Terran Barracks", "Terran Control Tower", "Terran Armory", "Terran Machine Shop"], "count": 16, "roofs": 14}
+  },
+  "camp": {"start": [114, 113], "army": [105, 111]},
+  "units": {
+    "hero": "Jim Raynor (Marine)", "soldier": "Terran Marine", "commander": "Alan Schezar (Goliath)", "risen": "Devouring One (Zergling)",
+    "vehicle": "Terran Siege Tank (Tank Mode)", "barrel": "Terran Vespene Gas Tank Type 1", "civilian": "Terran Civilian",
+    "find": "Data Disc", "kit": "Khaydarin Crystal", "wall": "Terran Supply Depot"
+  },
+  "army": {"Terran Marine": 9, "Terran Ghost": 2},
+  "foes": {"walker": "Infested Kerrigan (Infested Terran)", "runner": "Zerg Zergling", "spitter": "Zerg Hydralisk", "crow": "Zerg Mutalisk",
+           "brute": "Zerg Ultralisk", "captain": "Torrasque (Ultralisk)"},
+  "small": ["walker", "runner"],
+  "stats": {
+    "Jim Raynor (Marine)": {"hp": 1040, "armor": 1, "damage": 50},
+    "Terran Marine": {"hp": 430, "armor": 0, "damage": 20},
+    "Terran Ghost": {"hp": 380, "armor": 0, "damage": 60},
+    "Alan Schezar (Goliath)": {"hp": 5200, "armor": 4, "damage": 55},
+    "Devouring One (Zergling)": {"hp": 1900, "armor": 0, "damage": 62},
+    "Terran Siege Tank (Tank Mode)": {"hp": 2400, "armor": 3, "damage": 190},
+    "Terran Vespene Gas Tank Type 1": {"hp": 1, "armor": 0},
+    "Infested Kerrigan (Infested Terran)": {"hp": 88, "armor": 0, "damage": 15},
+    "Zerg Zergling": {"hp": 45, "armor": 0, "damage": 8},
+    "Zerg Hydralisk": {"hp": 130, "armor": 1, "damage": 26},
+    "Zerg Mutalisk": {"hp": 150, "armor": 0, "damage": 24},
+    "Zerg Ultralisk": {"hp": 1400, "armor": 4, "damage": 52},
+    "Torrasque (Ultralisk)": {"hp": 32000, "armor": 6, "damage": 76},
+    "Terran Comsat Station": {"hp": 4200, "armor": 1}
+  },
+  "names": {
+    "Jim Raynor (Marine)": "대원", "Terran Marine": "소대원", "Terran Ghost": "저격수", "Alan Schezar (Goliath)": "소대장",
+    "Devouring One (Zergling)": "감염된 대원", "Terran Siege Tank (Tank Mode)": "제설 장갑차", "Terran Vespene Gas Tank Type 1": "난방유 통",
+    "Terran Civilian": "숨은 시민", "Data Disc": "약품 상자", "Khaydarin Crystal": "구급상자", "Terran Supply Depot": "막아 둔 컨테이너", "Terran Beacon": "물건 자리",
+    "Infested Kerrigan (Infested Terran)": "언 좀비", "Zerg Zergling": "들개", "Zerg Hydralisk": "침 뱉는 좀비", "Zerg Mutalisk": "까마귀 떼",
+    "Zerg Ultralisk": "거대 좀비", "Torrasque (Ultralisk)": "부두의 괴물", "Terran Comsat Station": "무전기"
+  },
+  "infection": {"seconds": 60, "bites": 3, "returns": 3},
+  "vehicle": {"crush": 2},
+  "barrel": {"blast": [10, 8]},
+  "skills": [
+    {"kills": 20, "kind": "sweep", "every": 14, "power": 2, "name": "수류탄", "text": "\u0007수류탄을 배웠습니다.\u0002 가까운 좀비에게 저절로 던집니다."},
+    {"kills": 55, "kind": "guard", "every": 24, "power": 3, "name": "방탄복", "text": "\u0007방탄복을 입었습니다.\u0002 가끔 잠깐 동안 안 맞습니다."},
+    {"kills": 95, "kind": "heal", "every": 60, "name": "응급 처치", "text": "\u0007응급 처치를 배웠습니다.\u0002 때때로 체력이 가득 찹니다."}
+  ],
+  "sections": [
+    {
+      "id": "market", "kind": "march", "stop": [68, 108], "trip": [88, 105],
+      "nests": {"w": [50, 104], "n": [92, 88]},
+      "sleepers": [["walker", [3, 1], [76, 106]]],
+      "waves": [[1, "walker", [10, 5], "w"], [15, "runner", [10, 5], "n"], [32, "walker", [14, 5], "w"], [50, "runner", [15, 6], "n"], [54, "walker", [9, 4], "w"], [76, "walker", [15, 8], "n"]],
+      "barrels": [[78, 106], [62, 106]], "people": [[79, 95, 3]], "kits": [[100, 107]], "muster": [8, 2],
+      "text": {"title": "어시장", "goal": "서쪽 \u0003어시장\u0002까지 \u0004{commander|을}\u0002 따라가세요. 노란 통은 \u0004A\u0002 를 누르고 찍으면 터집니다.", "begin": "\u0006앞쪽 골목\u0002에서 좀비가 몰려옵니다!", "done": "\u0007어시장을 지났습니다.\u0002 살아남은 시민이 부대에 들어왔습니다."}
+    },
+    {
+      "id": "clinic", "kind": "seek", "stop": [24, 106],
+      "nests": {"e": [50, 104], "n": [30, 86]},
+      "sleepers": [["walker", [3, 1], [8, 96]], ["walker", [3, 1], [38, 120]], ["runner", [4, 1], [46, 91]], ["walker", [2, 1], [8, 118]]],
+      "waves": [[4, "walker", [14, 5], "n"], [24, "runner", [15, 5], "e"], [38, "spitter", [2, 1], "n"], [46, "walker", [12, 5], "e"]], "loop": 66,
+      "finds": [[7, 94], [40, 122], [46, 89], [6, 120]], "need": [2, 4], "kits": [[30, 110]], "barrels": [[29, 98]],
+      "gate": [[22, 82], [36, 82]], "muster": [8, 2],
+      "text": {"title": "병원", "goal": "서쪽 \u0003병원\u0002으로 가서 \u0004{find|을}\u0002 찾으세요. 부대는 병원에서 버팁니다.", "begin": "\u0006좀비가 옵니다.\u0002 미니맵에 \u0003반짝이는 곳\u0002에 \u0004{find|이}\u0002 있습니다. 나눠서 가세요.", "done": "\u0007{find|을} 다 모았습니다.\u0002 \u0003북쪽 길\u0002이 열렸습니다."}
+    },
+    {
+      "id": "tram", "kind": "march", "stop": [20, 62], "trip": [26, 76],
+      "nests": {"n": [32, 46], "s": [30, 88], "w": [8, 40]},
+      "waves": [[1, "spitter", [4, 1], "n"], [4, "walker", [16, 6], "n"], [20, "runner", [19, 8], "s"], [38, "crow", [4, 3], "w"], [42, "walker", [18, 8], "n"], [62, "runner", [19, 9], "s"], [66, "spitter", [4, 3], "n"], [86, "walker", [21, 9], "n"]],
+      "barrels": [[27, 53], [28, 74]], "vehicles": [[13, 60]], "muster": [8, 2], "mend": true,
+      "text": {"title": "전차 종점", "goal": "북쪽 \u0003전차 종점\u0002으로 갑니다. 버려진 \u0004{vehicle|이}\u0002 있습니다. 다가가면 올라탑니다.", "begin": "\u0006{crow}\u0002까지 날아옵니다!", "done": "\u0007종점을 비웠습니다.\u0002 부대가 상처를 치료했습니다."}
+    },
+    {
+      "id": "square", "kind": "hold", "stop": [28, 22], "seconds": 180,
+      "nests": {"s": [32, 44], "e": [50, 14], "w": [8, 40]},
+      "waves": [[2, "walker", [13, 6], "s"], [20, "runner", [17, 8], "e"], [38, "walker", [17, 8], "s"], [54, "crow", [5, 3], "w"], [60, "spitter", [4, 3], "e"], [78, "brute", [1, 0], "s"], [82, "runner", [19, 9], "e"], [102, "walker", [19, 9], "s"], [118, "crow", [6, 3], "w"], [130, "spitter", [5, 3], "e"], [136, "runner", [21, 9], "s"], [156, "walker", [21, 10], "e"]],
+      "guard": {"unit": "Terran Comsat Station", "at": [33, 19]},
+      "barrels": [[31, 32], [40, 16]], "kits": [[20, 23]], "people": [[7, 40, 3]], "muster": [8, 2], "mend": true,
+      "text": {"title": "시청 광장", "goal": "북쪽 \u0003시청 광장\u0002으로 가서 자리를 잡으세요. \u0004{guard|으로}\u0002 쇄빙선을 부릅니다.", "begin": "\u0004{clock}\u0002 동안 \u0004{guard|을}\u0002 지키세요. \u0006부서지면 집니다!\u0002", "done": "\u0007쇄빙선이 부두로 옵니다.\u0002 연료만 채우면 됩니다."}
+    },
+    {
+      "id": "arcade", "kind": "march", "stop": [70, 18], "trip": [50, 14],
+      "nests": {"e": [88, 14], "n": [78, 12], "w": [36, 28]},
+      "waves": [[1, "walker", [13, 6], "e"], [14, "brute", [1, 0], "e"], [20, "runner", [16, 6], "w"], [40, "spitter", [5, 2], "e"], [46, "walker", [14, 6], "w"], [66, "brute", [0, 1], "e"], [70, "runner", [17, 7], "e"], [90, "walker", [18, 6], "n"]],
+      "barrels": [[78, 17], [58, 15]], "muster": [8, 2],
+      "text": {"title": "지하상가 입구", "goal": "동쪽 \u0003{title}\u0002까지 밀고 갑니다. \u0006{brute|은}\u0002 연료통으로 잡으세요.", "begin": "\u0006{brute|이} 옵니다.\u0002 앞에 서지 마세요!", "done": "\u0007상가를 뚫었습니다.\u0002 동쪽 \u0003유류 창고\u0002가 가깝습니다."}
+    },
+    {
+      "id": "depot", "kind": "seek", "stop": [108, 18],
+      "nests": {"w": [88, 14], "s": [102, 46]},
+      "sleepers": [["spitter", [1, 1], [119, 43]], ["walker", [4, 1], [89, 34]], ["walker", [4, 2], [114, 69]]],
+      "waves": [[3, "walker", [14, 6], "w"], [22, "runner", [17, 6], "s"], [40, "crow", [4, 3], "w"], [50, "spitter", [4, 1], "s"], [56, "walker", [14, 5], "w"]], "loop": 76,
+      "finds": [[120, 44], [88, 34], [114, 70]], "need": [2, 3], "kits": [[114, 12]], "vehicles": [[102, 10]], "barrels": [[106, 28]],
+      "gate": [[90, 48], [96, 62]], "muster": [8, 2], "mend": true,
+      "text": {"title": "유류 창고", "goal": "동쪽 \u0003유류 창고\u0002로 갑니다. 둘레에서 \u0004{find|을}\u0002 더 찾아 배에 실으세요.", "begin": "\u0006좀비가 몰려옵니다.\u0002 미니맵에 \u0003반짝이는 곳\u0002을 뒤지세요.", "done": "\u0007다 실었습니다.\u0002 이제 \u0003부두\u0002로 갑니다."}
+    },
+    {
+      "id": "dock", "kind": "boss", "stop": [74, 60], "trip": [84, 60],
+      "nests": {"s": [64, 85], "w": [56, 62], "e": [100, 50]},
+      "waves": [[6, "walker", [7, 5], "s"], [24, "runner", [8, 6], "e"], [44, "spitter", [3, 3], "s"], [58, "walker", [7, 6], "w"], [74, "crow", [3, 3], "e"]], "loop": 90,
+      "boss": {"foe": "captain", "at": [60, 64], "alone": 45},
+      "barrels": [[68, 66], [68, 56], [80, 62]], "kits": [[84, 58]],
+      "text": {"title": "부두", "goal": "남서쪽 \u0003부두\u0002로 갑니다. \u0006{boss|이}\u0002 배를 막고 있습니다. 잡아야 떠날 수 있습니다.", "begin": "\u0006{boss|이} 옵니다!\u0002 연료통 쪽으로 물러나며 떼부터 줄이세요.", "done": "\u0007{boss|을} 잡았습니다.\u0002 배에 타세요!"}
+    }
+  ],
+  "text": {
+    "objectives": "\u0003얼어붙은 항구 도시\u0002\n\n\u0007이기는 법\u0002\n\u0004{commander|과}\u0002 함께 구역 \u0004{count}\u0002곳을 지나 \u0004{captain|을}\u0002 잡습니다.\n\n\u0006지는 법\u0002\n\u0004{commander|이}\u0002 죽거나, 지키던 건물이 부서지거나, 모두 쓰러지면 집니다.\n\n\u0003알아 둘 것\u0002\n- 연료통: \u0004A\u0002 를 누르고 찍으면 터져서 둘레의 좀비가 죽습니다.\n- \u0004{vehicle}\u0002: 다가가면 탑니다. {walker|과} {runner|은} 밟혀 죽습니다.\n- \u0004{kit}\u0002: 사람마다 한 번씩 씁니다.\n- 죽으면 \u0006좀비\u0002가 됩니다. \u0004{soldier|을} {bites}명\u0002 물면 사람으로 돌아옵니다.",
+    "briefing": ["폭풍으로 항구 도시가 끊겼고, 그 안에 좀비가 퍼졌습니다.", "소대가 도시를 걸어서 지나 부두로 갑니다. 여러분은 그 소대의 대원입니다.",
+                 "{commander|이} 앞장섭니다. {commander|이} 죽으면 끝입니다.", "곁에서 지키는 사람과 물건을 찾는 사람을 나누세요.", "죽어도 끝이 아닙니다. 좀비가 되어도 돌아올 길이 있습니다."],
+    "intro": "\u0003얼어붙은 항구 도시\u0002\n\u0004{commander|을}\u0002 지키며 부두까지 가세요. 할 일은 \u0004F2\u0002 에서 다시 볼 수 있습니다.",
+    "board": "잡은 좀비", "forces": ["소대", "좀비"],
+    "turned": "\u0006좀비가 됐습니다!\u0002 \u0004{soldier|을} {bites}명\u0002 물면 사람으로 돌아옵니다. 시간이 지나면 쓰러집니다.",
+    "ally_turned": "\u0006누가 좀비가 됐습니다.\u0002 \u0004{soldier|을}\u0002 물러 옵니다.",
+    "returned": "\u0007사람으로 돌아왔습니다!\u0002",
+    "rotten": "\u0006쓰러졌습니다.\u0002 이 구역이 끝나면 다시 살아납니다.",
+    "revived": "\u0007다시 살아났습니다.\u0002 \u0004{commander}\u0002 곁에서 시작합니다.",
+    "board_on": "\u0007{vehicle}에 탔습니다.\u0002 좀비를 밟고 지나가세요.",
+    "board_off": "\u0006{vehicle|이} 부서졌습니다.\u0002 걸어서 싸웁니다.",
+    "kit": "\u0007체력이 가득 찼습니다.\u0002 이 상자는 다시 못 씁니다.",
+    "rescued": "\u0007시민을 구했습니다.\u0002 \u0004{n}명\u0002이 총을 들고 부대로 갑니다.",
+    "found": "\u0003찾은 물건\u0002 \u0004{found} / {need}\u0002",
+    "lost_commander": "\u0006{commander|이} 죽었습니다.\u0002 떼가 몰리면 \u0004{commander}\u0002 앞을 막아 주세요.",
+    "lost_guard": "\u0006지키던 건물이 부서졌습니다.\u0002 건물 쪽으로 오는 떼부터 잡으세요.",
+    "lost_all": "\u0006모두 쓰러졌습니다.\u0002 다치면 부대 뒤로 물러나고 구급상자를 쓰세요.",
+    "won": "\u0007도시를 빠져나왔습니다!\u0002"
+  }
+}
