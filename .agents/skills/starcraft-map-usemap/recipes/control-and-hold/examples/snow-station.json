@@ -1,0 +1,184 @@
+{
+  "concept": "저그가 들어온 눈밭 기지에서 방을 옮겨 다니며 싸우고, 발전기를 지키다가, 마지막에는 구조선이 올 때까지 선착장에서 버틴다.",
+  "worries": [
+    "이번 방에서는 다 잡나, 지키나, 버티나? 목표에 따라 어디에 설지가 다르다",
+    "적이 어느 문으로 다음에 오나? 문마다 나눠 설까, 모여 있다가 옮겨 갈까?",
+    "목숨 세 개를 어려운 방에 쓸까? 여기서 무리하면 마지막 방에서 모자란다"
+  ],
+  "people": 4,
+  "goal": {
+    "people": 3,
+    "win": "보통",
+    "minutes": [7, 16]
+  },
+  "map": {
+    "size": [128, 96],
+    "tileset": "ice",
+    "base": "Snow",
+    "draw": "rect",
+    "seed": 11,
+    "dress": 110
+  },
+  "places": {
+    "hangar": {
+      "name": "격납고",
+      "box": [8, 8, 52, 38],
+      "shape": "box",
+      "floor": "Outpost",
+      "patch": "High Dirt",
+      "edge": "building",
+      "mine": [13, 23],
+      "foe": {
+        "north": [46, 13],
+        "south": [46, 33]
+      },
+      "holes": [
+        [22, 13, 26, 17],
+        [33, 21, 37, 25],
+        [22, 29, 26, 33]
+      ]
+    },
+    "reactor": {
+      "name": "발전실",
+      "box": [64, 8, 118, 42],
+      "shape": "octagon",
+      "floor": "High Dirt",
+      "inner": "High Grass",
+      "edge": "building",
+      "mine": [91, 31],
+      "guard": [91, 24],
+      "foe": {
+        "west": [69, 25],
+        "east": [113, 25],
+        "north": [91, 12]
+      },
+      "holes": [
+        [78, 15, 82, 19],
+        [100, 15, 104, 19],
+        [78, 31, 82, 35],
+        [100, 31, 104, 35]
+      ]
+    },
+    "hall": {
+      "name": "복도",
+      "box": [8, 54, 84, 84],
+      "shape": "box",
+      "floor": "Dirt",
+      "patch": "Rocky Snow",
+      "edge": "building",
+      "mine": [14, 60],
+      "foe": {
+        "first": [37, 60],
+        "second": [58, 78],
+        "last": [77, 60]
+      },
+      "holes": [
+        [26, 53, 29, 74],
+        [47, 64, 50, 85],
+        [66, 53, 69, 74]
+      ]
+    },
+    "dock": {
+      "name": "선착장",
+      "box": [94, 54, 120, 88],
+      "shape": "box",
+      "floor": "Rocky Snow",
+      "patch": "Dirt",
+      "edge": "building",
+      "mine": [107, 71],
+      "foe": {
+        "nw": [98, 58],
+        "ne": [115, 58],
+        "sw": [98, 84],
+        "se": [115, 84]
+      }
+    }
+  },
+  "rules": {
+    "lives": 3,
+    "fail": "retry"
+  },
+  "clock": {
+    "first": 20,
+    "gap": 10,
+    "ready": 5,
+    "limit": 180
+  },
+  "faster": [
+    "마린",
+    "골리앗"
+  ],
+  "units": {
+    "골리앗": {
+      "hp": 150
+    },
+    "노라드": {
+      "name": "고장 난 전함",
+      "hp": 600,
+      "armor": 3
+    },
+    "몬탁": {
+      "name": "불 뿜는 대장",
+      "hp": 600,
+      "armor": 2
+    }
+  },
+  "buildings": {
+    "발전기": {
+      "unit": "Power Generator",
+      "hp": 700,
+      "armor": 1
+    }
+  },
+  "sounds": {
+    "round": "sound\\Misc\\Buzz.wav",
+    "clear": "sound\\Misc\\PRescue.wav"
+  },
+  "text": {
+    "title": "\\x04눈밭 기지 탈출 컨트롤",
+    "description": "방을 옮겨 다니며 다 잡기, 발전기 지키기, 버티기를 합니다. 방마다 유닛을 새로 받습니다. 1~4명, 목숨 3개.",
+    "objectives": "\\x03눈밭 기지에서 빠져나가기\\r\\n\\x02방마다 할 일이 다릅니다. 시작할 때 나오는 글을 보세요.\\r\\n\\x07마지막 선착장에서 끝까지 버티면\\x02 이깁니다.\\r\\n다 죽거나 발전기가 부서지면 목숨을 하나 씁니다.\\r\\n\\x06목숨이 없을 때 또 지면\\x02 끝납니다.",
+    "start": "\\x03격납고, 복도, 발전실, 선착장\\x02을 오가며 싸웁니다.\\r\\n방마다 유닛을 새로 받고, 지면 그 방을 다시 합니다.\\r\\n다시 할 수 있는 횟수는 \\x043번\\x02입니다.",
+    "round": "\\x03{n}/{rounds} {kind}\\r\\n{goal}\\x02우리: \\x04{mine}\\r\\n\\x02적: \\x06{foes}\\r\\n\\x02{tip}",
+    "final": "\\x06마지막 방 {kind}\\r\\n{goal}\\x02우리: \\x04{mine}\\r\\n\\x02적: \\x06{foes}\\r\\n\\x02{tip}",
+    "goals": {
+      "kill": "\\x07적을 다 잡으세요\\r\\n",
+      "survive": "\\x07{seconds}초 동안 버티세요\\r\\n",
+      "target": "\\x07{target}만 잡으면 됩니다\\r\\n",
+      "guard": "\\x06{guard}가 부서지면 집니다\\r\\n"
+    },
+    "clear": "\\x07방을 비웠습니다.\\x02 다음 방으로 갑니다.",
+    "line": "기지 밖으로 너무 나가서 \\x06유닛이 터졌습니다.",
+    "retry": "\\x06막지 못했습니다.\\x02 같은 방을 다시 합니다. 남은 목숨 \\x04{left}",
+    "lost": "\\x06발전기가 부서졌습니다.\\x02 목숨도 다 썼습니다.",
+    "victory": "\\x07구조선이 왔습니다!\\x02 모두 빠져나갔습니다.",
+    "defeat": "\\x06모두 쓰러졌습니다.\\x02 어려운 방에 목숨을 아껴 두세요.",
+    "timeout": "\\x06너무 오래 걸렸습니다.\\x02 숨어 있지 말고 싸우세요.",
+    "kills": "\\x03잡은 적",
+    "briefing": [
+      "저그와 반란군이 눈밭 기지에 들어왔습니다.",
+      "방마다 정해진 유닛을 받아 싸웁니다. 다 잡는 방, 발전기를 지키는 방, 버티는 방이 있습니다.",
+      "지면 그 방을 다시 합니다. 모두 합쳐 세 번까지입니다.",
+      "선착장에서 구조선이 올 때까지 버티면 이깁니다."
+    ],
+    "forces": [
+      "기지 사람들",
+      "발전기",
+      "침입자"
+    ]
+  },
+  "rounds": [
+    {"where": "hangar", "mine": [{"마린": 3}], "foes": {"저글링": 14}, "how": "roam", "tip": "상자를 등지고 모여서 쏘세요"},
+    {"where": "hangar", "mine": [{"드라군": 2}], "foes": [{"units": {"질럿": 8}, "from": ["north"]}, {"units": {"질럿": 8}, "from": ["south"], "after": {"left": 2}}], "how": "roam", "tip": "상자를 끼고 돌며 쏘세요. 반대쪽에서 또 옵니다"},
+    {"where": "hall", "mine": [{"탱크": 1, "마린": 1}], "foes": [{"units": {"히드라": 4}, "from": ["first"]}, {"units": {"파이어뱃": 5}, "from": ["second"]}, {"units": {"골리앗": 3}, "from": ["last"]}], "how": "stay", "tip": "적은 방마다 기다립니다. 모퉁이마다 시즈하고 나가세요", "limit": 220},
+    {"where": "reactor", "mine": [{"파이어뱃": 1, "마린": 2}, {"메딕": 1, "마린": 2}], "foes": [{"units": {"저글링": 7}, "from": ["west"]}, {"units": {"저글링": 7}, "from": ["east"], "after": 14}, {"units": {"히드라": 4}, "from": ["north"], "after": 28}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "왼쪽, 오른쪽, 위 차례로 옵니다. 미리 옮기세요"},
+    {"where": "reactor", "mine": [{"골리앗": 2}], "foes": [{"units": {"뮤탈": 4}, "from": ["north"], "hp": {"뮤탈": 85}}, {"units": {"벌처": 3}, "from": ["west", "east"], "after": 15}, {"units": {"뮤탈": 4}, "from": ["west", "east"], "after": 35, "hp": {"뮤탈": 85}}], "goal": {"kind": "survive", "seconds": 70, "guard": "발전기"}, "how": "push", "tip": "발전기 곁을 떠나지 말고 가까운 적부터 쏘세요"},
+    {"where": "hangar", "mine": [{"히드라": 3}], "foes": {"몬탁": 1, "파이어뱃": 7}, "goal": {"kind": "target", "units": ["몬탁"]}, "how": "roam", "tip": "대장만 잡으면 됩니다. 물러나며 대장만 쏘세요", "hard": "고비"},
+    {"where": "hall", "mine": [{"아칸": 1}], "foes": [{"units": {"마린": 8}, "from": ["first"]}, {"units": {"탱크": 3}, "from": ["second"], "hp": {"탱크": 90}}, {"units": {"마린": 8, "탱크": 1}, "from": ["last"]}], "how": "stay", "tip": "탱크에는 바로 붙으세요. 멀리 있으면 녹습니다"},
+    {"where": "dock", "mine": [{"벌처": 2}], "foes": [{"units": {"질럿": 16, "저글링": 8}, "from": ["nw", "se"]}, {"units": {"질럿": 16, "저글링": 8}, "from": ["ne", "sw"], "after": 20}], "goal": {"kind": "survive", "seconds": 50}, "how": "push", "tip": "다 못 잡아도 됩니다. 계속 돌면서 시간을 버세요", "hard": "쉬움"},
+    {"where": "reactor", "mine": [{"러커": 2}, {"탱크": 1, "마린": 2}], "foes": [{"units": {"질럿": 6}, "from": ["west"]}, {"units": {"질럿": 6}, "from": ["east"], "after": {"left": 1}}, {"units": {"히드라": 6}, "from": ["north"], "after": {"left": 2}}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "발전기 옆에 자리를 잡고 거의 다 잡으면 방향을 바꾸세요"},
+    {"where": "hangar", "mine": [{"레이스": 2}], "foes": [{"units": {"스커지": 5}, "from": ["south"], "hp": {"스커지": 90}}, {"units": {"뮤탈": 7}, "from": ["north"], "after": 6}], "how": "roam", "tip": "스커지를 먼저 떨어뜨리고 뮤탈을 하나씩 잡으세요"},
+    {"where": "hall", "mine": [{"골리앗": 1, "드라군": 1}], "foes": [{"units": {"히드라": 4}, "from": ["first"], "hp": {"히드라": 85}}, {"units": {"마린": 5}, "from": ["second"]}, {"units": {"노라드": 1}, "from": ["last"]}], "goal": {"kind": "target", "units": ["노라드"]}, "how": "stay", "tip": "끝방의 전함만 부수면 됩니다. 앞방에서 다치지 마세요"},
+    {"where": "dock", "mine": [{"탱크": 1, "마린": 3}, {"골리앗": 2, "메딕": 1}, {"파이어뱃": 2, "마린": 3}], "foes": [{"units": {"저글링": 11}, "from": ["nw", "ne"]}, {"units": {"히드라": 6}, "from": ["sw", "se"], "after": 18}, {"units": {"저글링": 15}, "from": ["nw", "ne", "sw", "se"], "after": 38}, {"units": {"히드라": 6, "울트라": 1}, "from": ["nw", "se"], "after": 60}], "goal": {"kind": "survive", "seconds": 100}, "how": "push", "tip": "가운데에 둥글게 서서 구조선이 올 때까지 버티세요", "hard": "고비"}
+  ]
+}

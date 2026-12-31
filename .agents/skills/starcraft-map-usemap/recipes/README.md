@@ -16,6 +16,7 @@
 | [turn-control](turn-control/NOTES.md) | 한 명씩 차례로 나가 판마다 받은 부대로 잡기, 부수기, 버티기, 데려다주기를 한다. 협동이거나 점수 내기 | 1~6 | 2~60판, 예시 7~11분(모의) |
 | [stack-control](stack-control/NOTES.md) | 다음 적을 보고 가스로 세 종족의 부대를 사서, 잃지 않게 아끼며 라운드를 깬다 | 1~6 | 12~30라운드, 예시 13~16분(모의) |
 | [lottery-control](lottery-control/NOTES.md) | 다음 적을 보고 복권을 긁을지 아낄지 정하고, 나온 유닛으로 한 단계씩 싸운다 | 1~6 | 모의로 12~34분, 12~30단계 |
+| [control-and-hold](control-and-hold/NOTES.md) | 판마다 정해진 유닛을 새로 받아, 자리를 옮겨 가며 다 잡기·막기·버티기·대장 잡기를 한다 | 1~6 | 예시 7~14분(모의), 보스는 고르기 |
 | [control-maker](control-maker/NOTES.md) | 돌아가며 컨트롤 판을 만들고, 만든 사람까지 다 같이 깨며 끝까지 버틴다 | 1~6 | 예시 18~29분(모의) |
 | [random-magic](random-magic/NOTES.md) | 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 설계가 정함, 예시 8~23분, 보스는 설계 |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨뤄 점수를 모은다. 토너먼트, 리그, 이긴 사람이 남는 연전 가운데 고른다 | 1~7 | 예시 9~23분(모의) |
