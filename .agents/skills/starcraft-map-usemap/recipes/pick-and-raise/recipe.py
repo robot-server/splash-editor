@@ -47,12 +47,13 @@ import spawn_spots  # noqa: E402
 
 TILE = 32
 NEUTRAL = 12
+REVEALER = 101          # Map Revealer. 둘레 10타일을 보여 준다
 TRIES = 14              # 지형이 샐 때 고쳐 그려 보는 횟수
 BEATS = 12              # 하이퍼 트리거가 1초에 도는 횟수(어림값, 게임에서 재 보지 못했다)
 LOST = 40               # 패배 스위치. 1~20 은 구역이 쓴다
 # 죽음 수를 숫자 칸으로 빌려 쓰는 유닛. 맵에 놓이지 않은 것만 골라 쓴다.
 SPARE = [89, 90, 93, 94, 95, 96, 107, 108, 115, 117, 118, 120, 134, 143, 136, 159, 172, 157, 149, 110, 125, 146,
-         163, 171, 145, 153, 158, 161]
+         163, 171, 158, 161]        # 145 와 153 은 CLI 가 되읽을 때 섞여 안 쓴다
 
 TODO = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
 
@@ -433,6 +434,10 @@ def furnish(cli, design, stats) -> tuple[Board, dict]:
         w, h = s["box"] if "box" in s else ((s["r"] + 1) * 2 * s.get("stretch", 1), (s["r"] + 1) * 2)
         l, t, r, b = box_at(s["x"], s["y"], w, h)
         zones[name] = (max(0, l), max(0, t), min(board.w * TILE, r), min(board.h * TILE, b))
+    # 맵은 검게 가려진 채 시작한다. 고르는 방과 본진은 처음부터 비콘이 다 보여야 한다. 리빌러는 유닛으로 안 센다.
+    for p in range(1, humans + 1):
+        for name in ("hall", "home"):
+            board.put(REVEALER, p, spots[name]["x"] * TILE, spots[name]["y"] * TILE, 0, 0, True, solid=False)
     # 생산 건물: 무적이고, 걸어서 갈 수 없는 곳에 사람마다 한 줄씩
     for p, (x, y) in enumerate(pl["yards"][:humans], 1):
         for i, s in enumerate(design["yard"]):
@@ -743,7 +748,7 @@ def build_triggers(design, stats) -> list[str]:
                 for a in (f'Set Alliance Status("{o}", Allied Victory)', f'Run AI Script("+Vi{q - 1}")')]
         out.append(trig(h, ["Always()"], [
             f'Set Resources("{h}", Set To, 0, ore and gas)', ore(h, "Set To", design["start"]["ore"]),
-            mark(boss, "present", "Add", 1), *ties, f'Set Mission Objectives("{lit(objectives(design))}")',
+            *ties, f'Set Mission Objectives("{lit(objectives(design))}")',
             f'Center View("{Z["hall"]}")', *say(msg["welcome"])]))
     for f in foes:
         out.append(trig(f, ["Always()"], [
@@ -751,6 +756,9 @@ def build_triggers(design, stats) -> list[str]:
             *([mark(boss, "alive", "Set To", 6 * BEATS)] if f == boss else []),
             *[mark(f, "clock:" + z["spot"], "Set To", round(z["every"] * BEATS / 2))
               for z in zones if f"Player {z['enemy']}" == f]]))
+    # 지금 있는 사람 수. 사람마다 1 을 더하고, 적이 모두 읽은 뒤 맨 끝에서 0 으로 되돌린다. 나간 사람과 빈자리는
+    # 트리거가 안 돌아 저절로 빠진다. 한 박자에 P1 부터 차례로 도니 적은 늘 다 더한 값을 읽는다.
+    out.append(trig(humans, ["Always()"], [mark(boss, "present", "Add", 1)], True))
     out.append(trig(humans, ["Always()"], [f'Leader Board Points("{lit(tx["leaderboard"])}", Kills)'], True))
 
     # --- 처음 유닛 고르기: 비콘에 올라가면 그 유닛으로 시작한다
@@ -908,6 +916,7 @@ def build_triggers(design, stats) -> list[str]:
                     [f'Set Switch("Switch {LOST}", set)']))
     out.append(trig(humans, [f'Switch("Switch {LOST}", set)'], [*say(msg["defeat"]), "Defeat()"]))
     out += extra_triggers(design, stats)
+    out.append(trig(f"Player {max(enemies)}", ["Always()"], [mark(boss, "present", "Set To", 0)], True))
     # 기다리는 동작이 든 트리거는 적 쪽에만, 맨 뒤에 둔다.
     out += scmap.hyper_triggers(boss)
     return out
@@ -1020,7 +1029,8 @@ def _build(out, design, stats, install, quiet) -> dict:
         cli.edit("unitdef", "set", cli.path, str(design["markers"]["merge"]), "--name", optional.on(design, "merge")["name"])
     blocks = build_triggers(design, stats)
     cli.apply_triggers(scmap.TRIGGER_SEP.join(blocks))
-    cli.apply_briefing(scmap.briefing_text([lit(t) for t in tx["briefing"]], lit(objectives(design)), hold_ms=8000))
+    cli.apply_briefing(scmap.briefing_text([lit(t) for t in tx["briefing"]], lit(re.sub(r"<[0-9A-Fa-f]{1,2}>", "", objectives(design))),
+                                             hold_ms=8000))     # 브리핑 화면은 색이 달라 색을 뺀다
     tell(f"  유닛 {len(board.items)}, 로케이션 {len(zones) + 1}, 트리거 {len(blocks)}")
     return {"cli": cli, "board": board, "zones": zones, "triggers": blocks, "stats": stats}
 

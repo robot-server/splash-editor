@@ -9,6 +9,7 @@
 """
 import copy
 import json
+import math
 import os
 import re
 import subprocess
@@ -29,10 +30,15 @@ EXAMPLES = {n: os.path.join(HERE, "examples", n + ".json") for n in ("one-road",
 
 
 class Game:
-    """트리거 해석기. 한 `tick` 이 모든 플레이어의 트리거를 한 번씩 훑는다."""
+    """트리거 해석기. 한 `tick` 이 모든 플레이어의 트리거를 한 번씩 훑는다.
+
+    게임처럼 빈자리, 나가거나 진 사람, 맵에 없는 자리, P9~P12 에 하는 일은 무시하고, 물으면 0 으로 답한다.
+    무시한 `Set Deaths` 와 `Create Unit` 은 `lost` 에 남는다.
+    """
 
     def __init__(self, text, places, units, stats, present, design):
-        self.places, self.present, self.d = places, present, design
+        self.places, self.present, self.d = places, sorted(present), design
+        self.left, self.lost = set(), []
         self.row = {r["name"]: r for r in stats.values()}
         self.men = {n for n, r in self.row.items() if r["staredit_group"] & 8}
         self.eggs = {stats[str(u)]["name"] for u in bw.EGGS}
@@ -61,7 +67,15 @@ class Game:
         return out
 
     def who(self, name, me):
-        return [me] if name == "Current Player" else self.humans if name == self.team else [int(name.split()[-1])]
+        ps = [me] if name == "Current Player" else self.humans if name == self.team else [int(name.split()[-1])]
+        return [p for p in ps if p in self.foes or (p in self.present and p not in self.left)]
+
+    def leave(self, p):
+        """도중에 나간다. 남은 유닛은 중립이 된다."""
+        self.left.add(p)
+        for u in self.units:
+            if u["p"] == p:
+                u["p"] = 12
 
     def inside(self, u, zone):
         l, t, r, b = self.places[zone]
@@ -90,16 +104,16 @@ class Game:
         if name == "always":
             return True
         if name == "deaths":
-            return self.cmp(self.deaths.get((self.who(a[0], me)[0], a[1]), 0), a[2], a[3])
+            return self.cmp(sum(self.deaths.get((p, a[1]), 0) for p in self.who(a[0], me)), a[2], a[3])
         if name == "bring":
             return self.cmp(self.count(self.who(a[0], me), a[1], a[3], a[2]), a[3], a[4])
         if name == "command":
             return self.cmp(self.count(self.who(a[0], me), a[1], a[2]), a[2], a[3])
         if name == "accumulate":
-            return self.cmp(self.res.get((self.who(a[0], me)[0], a[3]), 0), a[1], a[2])
+            return self.cmp(sum(self.res.get((p, a[3]), 0) for p in self.who(a[0], me)), a[1], a[2])
         if name == "score":
             assert a[1] == "Kills"
-            return self.cmp(self.score.get(self.who(a[0], me)[0], 0), a[2], a[3])
+            return self.cmp(sum(self.score.get(p, 0) for p in self.who(a[0], me)), a[2], a[3])
         if name == "switch":
             return (a[0] in self.sw) == (a[1].lower() == "set")
         if name == "elapsed time":
@@ -112,14 +126,19 @@ class Game:
 
     def act(self, name, a, me):
         mid = lambda z: ((self.places[z][0] + self.places[z][2]) // 2, (self.places[z][1] + self.places[z][3]) // 2)
+        if name in ("set deaths", "create unit") and not self.who(a[0], me):
+            self.lost.append((name, a))
         if name == "set deaths":
-            self.change(self.deaths, (self.who(a[0], me)[0], a[1]), a[2], a[3])
+            for p in self.who(a[0], me):
+                self.change(self.deaths, (p, a[1]), a[2], a[3])
         elif name == "set score":
             assert a[3] == "Kills"
-            self.change(self.score, self.who(a[0], me)[0], a[1], a[2])
+            for p in self.who(a[0], me):
+                self.change(self.score, p, a[1], a[2])
         elif name == "set resources":
             for kind in (("ore", "gas") if a[3] == "ore and gas" else (a[3],)):
-                self.change(self.res, (self.who(a[0], me)[0], kind), a[1], a[2])
+                for p in self.who(a[0], me):
+                    self.change(self.res, (p, kind), a[1], a[2])
         elif name == "order":
             x, y = mid(a[3])
             for u in self.find(self.who(a[0], me), a[1], a[2]):
@@ -129,9 +148,8 @@ class Game:
             self.sw.add(a[0])
         elif name == "create unit":
             x, y = mid(a[3])
-            if self.jam and self.who(a[0], me)[0] in self.humans:
-                return                       # 나올 자리가 없으면 게임은 아무것도 안 만든다
-            self.units += [dict(p=self.who(a[0], me)[0], u=a[1], x=x, y=y) for _ in range(int(a[2]))]
+            self.units += [dict(p=p, u=a[1], x=x, y=y) for p in self.who(a[0], me) for _ in range(int(a[2]))
+                           if not (self.jam and p in self.humans)]   # 나올 자리가 없으면 아무것도 안 만든다
         elif name == "move unit":
             x, y = mid(a[4])
             for u in self.find(self.who(a[0], me), a[1], a[3]):
@@ -155,7 +173,7 @@ class Game:
         for _ in range(n):
             self.time += .084
             for me in [*self.present, *self.foes]:
-                if me in self.over:
+                if me in self.over or me in self.left:
                     continue
                 for own, conds, acts, spent in self.rules:
                     if me in own and me not in spent and all(self.test(c, a, me) for c, a in conds):
@@ -163,6 +181,9 @@ class Game:
                             self.act(c, a, me)
                         if ("preserve trigger", []) not in acts:
                             spent.add(me)
+            for p, how in self.over.items():         # 진 사람은 그 박자가 끝나면 나간 것이다
+                if how == "defeat" and p not in self.left:
+                    self.leave(p)
 
     def kill(self, units, by=None):
         for u in units:
@@ -376,6 +397,82 @@ class Flow(unittest.TestCase):
                 g.tick(round(z["every"] * recipe.BEATS))
                 self.assertEqual(len(g.find(z["enemy"])) - before, sum(balance.wave(m.design, z, n).values()), n)
 
+    def test_any_seats_play_to_the_end(self):
+        """혼자 아무 자리에나 앉아도, P1 이나 가운데가 비어도 고르기, 물결, 영웅, 승리와 패배가 된다."""
+        for m in self.each():
+            full, z = m.design["players"]["humans"], m.design["zones"][0]
+            for team in ([1], [2], [3], [full], [2, 4], [1, full], list(range(2, full + 1))):
+                with self.subTest(team=team):
+                    g, picks = m.game(team), [*m.design["places"]["picks"]] * 2
+                    g.tick(130)
+                    for p, k in zip(team, picks):
+                        m.pick(g, p, k)
+                        self.assertEqual(len(g.find(p, m.unit(k), m.names["home"])), m.design["roster"][k]["pick"])
+                    me, before = team[0], len(g.find(z["enemy"]))
+                    m.put(g, g.find(me, "Men", m.names["home"]), z["spot"])
+                    g.tick(round(z["every"] * recipe.BEATS))
+                    self.assertEqual(len(g.find(z["enemy"])) - before, sum(balance.wave(m.design, z, len(team)).values()))
+                    k, h = next(iter(m.design["heroes"].items()))
+                    m.buy(g, me, h["from"])
+                    g.res[me, "ore"] = h["price"]
+                    m.put(g, g.find(me, m.unit(h["from"]))[:1], "hero")
+                    g.tick(60)
+                    self.assertEqual(len(g.find(me, m.unit("hero." + k))), 1)
+                    sweep(m, g, team)
+                    self.assertEqual(g.over, {p: "victory" for p in team})
+                    self.assertEqual(g.lost, [], "게임이 무시하는 자리에 적는 값이 없다")
+                    g = m.game(team)
+                    g.tick(130)
+                    g.kill([u for p in team for u in g.find(p, "Men") if u["u"] == S[str(m.design["walker"])]["name"]])
+                    g.tick(120)
+                    self.assertEqual(g.over, {p: "defeat" for p in team})
+
+    def test_leaving_does_not_break_the_rest(self):
+        """도중에 나가면 물결이 남은 사람 수에 맞게 줄고, 남은 사람은 끝까지 하거나 진다."""
+        for m in self.each():
+            z, full = m.design["zones"][0], m.design["players"]["humans"]
+            keys = [*m.design["places"]["picks"]] * 2
+            for gone, stay in (([1], [2]), ([2], [1, 3]), ([1, 2], [full])):
+                for picked in (True, False):
+                    with self.subTest(gone=gone, stay=stay, picked=picked):
+                        g = m.game([*gone, *stay])
+                        g.tick(130)
+                        for p, k in zip([*(gone if picked else []), *stay], keys):
+                            m.pick(g, p, k)
+                        m.put(g, g.find(stay[0], "Men", m.names["home"]), z["spot"])
+                        g.tick(round(z["every"] * recipe.BEATS))
+                        for p in gone:
+                            g.leave(p)
+                        g.tick(2)
+                        before = len(g.find(z["enemy"]))
+                        g.tick(round(z["every"] * recipe.BEATS))
+                        self.assertEqual(len(g.find(z["enemy"])) - before, sum(balance.wave(m.design, z, len(stay)).values()))
+                        g.res[stay[0], "ore"] = 5000
+                        m.put(g, g.find(stay[0], "Men", m.names[z["spot"]]), f"trade:{gone[0]}")
+                        g.tick(60)
+                        self.assertEqual(g.res[stay[0], "ore"], 5000, "나간 사람에게 돈이 새지 않는다")
+                        self.assertEqual(g.over, {})
+                        if picked:
+                            sweep(m, g, stay)
+                        else:
+                            g.kill([u for p in stay for u in g.find(p, "Men", m.names["all"]) if u["y"] and u["u"] in
+                                    {S[str(v)]["name"] for v in recipe.living(m.design)}])
+                            g.tick(120)
+                        self.assertEqual(g.over, {p: "victory" if picked else "defeat" for p in stay})
+                        self.assertEqual(g.lost, [])
+
+    def test_the_game_ignores_empty_seats(self):
+        """해석기가 빈자리, 나간 사람, P12 를 게임처럼 무시하는지 본다."""
+        m = MAPS["one-road"]
+        g = m.game([2, 3])
+        g.leave(3)
+        for who in ("Player 1", "Player 3", "Player 6", "Player 12"):
+            g.act("set deaths", [who, "Scantid (Desert)", "Set To", "5"], 7)
+            g.act("create unit", [who, "Terran Marine", "2", m.names["home"]], 7)
+            self.assertTrue(g.test("deaths", [who, "Scantid (Desert)", "Exactly", "0"], 7))
+            self.assertTrue(g.test("command", [who, "Any unit", "Exactly", "0"], 7))
+        self.assertEqual((len(g.lost), g.find([1, 3, 6, 12], "Terran Marine")), (8, []))
+
     def test_defeat_only_when_every_unit_is_gone(self):
         for m in self.each():
             g = m.game([1, 3])
@@ -437,6 +534,18 @@ class Flow(unittest.TestCase):
         self.assertEqual(g.res[1, "ore"], 9999)
         g.tick(2 * recipe.BEATS)
         self.assertEqual(len(g.find(1, m.unit("hero.guard"))), 1)
+
+    def test_beacons_are_seen_from_the_start(self):
+        """검게 가려진 맵에서도 고르는 비콘과 본진 비콘이 어느 자리에서나 처음부터 보인다."""
+        for m in self.each():
+            pads = [m.names[z] for z in m.names if z.startswith(("pick:", "trade:")) or z in ("hero", "exit")]
+            for p in range(1, m.design["players"]["humans"] + 1):
+                eyes = [(i[2], i[3]) for i in m.items if i[0] == recipe.REVEALER and i[1] == p]
+                for z in pads:
+                    l, t, r, b = m.zones[z]
+                    far = min(math.dist(e, ((l + r) / 2, (t + b) / 2)) for e in eyes) / 32
+                    self.assertLessEqual(far, S[str(recipe.REVEALER)]["sight"], (p, z))
+            self.assertFalse(S[str(recipe.REVEALER)]["staredit_group"] & 8, "유닛(Men)으로 세면 안 된다")
 
     def test_sending_ore(self):
         for m in self.each():
@@ -553,6 +662,22 @@ class Words(unittest.TestCase):
             m.pick(g, 1, "ling")
             sweep(m, g, [1])
             self.assertEqual(g.over, {1: "victory"})
+
+    def test_goal_has_color_in_the_game_only(self):
+        """임무 목표는 제목, 승리, 패배가 색으로 갈리고 브리핑에는 색이 없다. 색이 없는 설계는 거절한다."""
+        for n, m in MAPS.items():
+            raw = os.path.join(m.dir.name, "x.brf")
+            goal = re.findall(r'Set Mission Objectives\("(.*?)"\);', m.text)
+            self.assertTrue(goal and all({"\\x03", "\\x07", "\\x06"} <= set(re.findall(r"\\x0\d", t)) for t in goal), n)
+            m.cli.run("briefing", "show", m.path, raw, "--install", os.environ["SC_INSTALL"])
+            with open(raw, encoding="utf-8") as f:
+                self.assertNotRegex(f.read(), r"\\x0[3-7]")
+        for why, change in (("이기는 조건을 초록", lambda t: t.update(objectives=t["objectives"].replace("<7>", ""))),
+                            ("지는 조건을 빨강", lambda t: t.update(objectives=t["objectives"].replace("<6>", "<2>"))),
+                            ("<2> <3> <4> <6> <7> 뿐", lambda t: t["messages"].update(sweep=["<11>끝까지 가세요"]))):
+            d = load("one-road")
+            change(d["text"])
+            self.assertRegex("\n".join(quality.design_faults(recipe.prepare(d, S), S)), why)
 
     def test_josa(self):
         self.assertEqual(recipe.fill("{a|을} {b|을} {a|은}", a="검객단", b="질풍대"), "검객단을 질풍대를 검객단은")
@@ -873,6 +998,26 @@ class Options(unittest.TestCase):
             self.heal(m, g)
             g.tick(50)
             self.assertEqual((g.score[1], g.res[1, "ore"]), (50000, before))
+
+    def test_options_in_any_seat_and_after_leaving(self):
+        """P1 이 비고 한 명이 나간 뒤에도 합체와 회복이 되고, 무시되는 자리에 적는 값이 없다."""
+        for m in self.on.values():
+            g = m.game([2, 3])
+            g.tick(130)
+            for p in (2, 3):
+                m.pick(g, p, next(iter(m.design["places"]["picks"])))
+            g.leave(2)
+            k, s = next(iter(m.design["options"]["merge"]["into"].items()))
+            self.load(g, m, s, p=3)
+            g.res[3, "ore"] = s["price"]
+            g.tick(5 * recipe.BEATS)
+            self.assertEqual(len(g.find(3, m.unit("merge." + k))), 1)
+            for u in g.find(3, "Men"):
+                u.update(hp=10)
+            m.put(g, g.find(3, m.unit("merge." + k)), m.design["zones"][0]["spot"])
+            self.heal(m, g, 3)
+            self.assertEqual({u["hp"] for u in g.find(3, m.unit("merge." + k))}, {100})
+            self.assertEqual((g.lost, g.over), ([], {}))
 
     def test_heal_waits_between_uses(self):
         for m, g in self.each():

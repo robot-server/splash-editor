@@ -353,6 +353,15 @@ def _texts(d, stats) -> list[str]:
         for line in s.split("\n"):
             if len(_plain(line)) > 60:
                 bad(f"한 줄이 너무 깁니다(60자까지): {line[:40]}…  두 줄로 나누세요.")
+        odd = set(re.findall(r"<([0-9A-Fa-f]{1,2})>", s)) - {"2", "3", "4", "6", "7"}
+        if odd:
+            bad(f"글에 쓰는 색은 <2> <3> <4> <6> <7> 뿐입니다. {', '.join(f'<{c}>' for c in sorted(odd))} 을 바꾸세요: {s[:30]}")
+    for c, what in (("3", "제목이나 할 일을 노랑 <3>"), ("7", "이기는 조건을 초록 <7>"), ("6", "지는 조건을 빨강 <6>")):
+        if f"<{c}>" not in tx["objectives"]:
+            bad(f"text.objectives 에 색이 모자랍니다. {what} 으로 적으세요.")
+    for k, o in d.get("options", {}).items():
+        if not re.search("<[3467]>", o["text"]["objective"]):
+            bad(f"options.{k}.text.objective 에 색이 없습니다. 비콘이나 할 일은 <3>, 이름과 값은 <4> 로 띄우고 <2> 로 돌아오세요.")
     if not 2 <= len(tx["briefing"]) <= 6:
         bad("text.briefing 은 2~6장입니다.")
     return out
