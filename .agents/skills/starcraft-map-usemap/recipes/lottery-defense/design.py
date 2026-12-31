@@ -77,7 +77,7 @@ NEED = {k: v[2] for k, v in FIELDS[""].items() if not v[0]}
 TEXTS = {"title": (), "description": ("waves", "players"), "forces": (), "names": (), "tickets": (), "blank": (), "citizens": ("n",),
          "minerals": ("n",), "many": ("name", "n"), "pad": ("ticket", "cost"), "odds_line": ("ticket", "cost", "odds"),
          "odds_item": ("prize", "n"), "join": (), "messages": (), "objectives": (), "briefing": ()}
-MESSAGES = {"start": ("kills",), "wave": ("n", "name", "clock"), "wave_last": ("n", "name", "clock"), "next": ("name",),
+MESSAGES = {"start": (), "wave": ("n", "name", "clock"), "wave_last": ("n", "name", "clock"), "next": ("name",),
             "prize": ("ticket", "prize"), "blank": ("ticket",), "pity": ("blanks", "citizens"), "aid": (), "jackpot": ("prize",),
             "warn": ("count", "limit"), "leaderboard": ("limit",), "won": (), "lost": ("limit",)}
 COLORS = {"\x02": "기본", "\x03": "노랑", "\x04": "흰색", "\x06": "빨강", "\x07": "초록"}
@@ -153,6 +153,14 @@ class Design:
     def show(self, t):
         """복권 앞에 세울 견본 유닛."""
         return self.unit(t["show"]) if t["show"] in self.roles() else t["show"]
+
+    def pad_name(self, t):
+        """비콘의 이름. 역할이 아닌 견본(미네랄 덩이 등)도 이 이름을 쓴다. 역할 유닛의 이름은 당첨된 유닛에도 붙어서 값을 못 넣는다."""
+        return self.text(self.theme["pad"], ticket=self.ticket_name(t), cost=t["cost"])
+
+    def signs(self, t):
+        """복권의 이름과 값이 이름으로 나오는 유닛."""
+        return [t["pad"], *([self.show(t)] if t["show"] not in self.roles() and self.show(t) not in {self.unit(r) for r in self.roles()} else [])]
 
     def find_unit(self, text):
         if text.isdigit() and int(text) in self.by_id:
@@ -272,7 +280,7 @@ class Design:
         return names[role] if role in names else self.unit_names.get(unit, unit)
 
     def text(self, s, **kw):
-        base = {"waves": len(self.waves), "players": self.players, "citizen": self.name("citizen"), "blanks": self.d["pity"]["blanks"], "citizens": self.d["pity"]["citizens"]}
+        base = {"waves": len(self.waves), "players": self.players, "kills": self.d["kills_per_citizen"], "citizen": self.name("citizen"), "blanks": self.d["pity"]["blanks"], "citizens": self.d["pity"]["citizens"]}
         return s.format(**{**base, **kw})
 
     @staticmethod
@@ -585,7 +593,7 @@ def line_faults(where, x, may, blank=False):
     """글 한 토막의 문제. may 는 늘 쓸 수 있는 것 말고 이 글에서 더 쓸 수 있는 칸이다."""
     if not x.strip() and not blank:
         yield f"{where}: 빈 글이 있습니다"
-    odd = {f for _, f, _, _ in string.Formatter().parse(x) if f} - {"waves", "players", "citizen", "blanks", "citizens"} - set(may)
+    odd = {f for _, f, _, _ in string.Formatter().parse(x) if f} - {"waves", "players", "kills", "citizen", "blanks", "citizens"} - set(may)
     if odd:
         yield f"{where}: 쓸 수 없는 칸 {{{', '.join(sorted(odd))}}}"
     if re.search(r"\d\s*(분|초)", x):
@@ -645,6 +653,8 @@ def _texts(c):
             yield from line_faults(f"theme {key}", x, TEXTS.get(key) or MESSAGES.get(key.partition(".")[2]) or (), key == "join")
     if not isinstance(th["messages"]["start"], list) or not 3 <= len(th["messages"]["start"]) <= 6:
         yield "messages.start 는 3~6줄입니다. 무엇을 하고 어떻게 이기고 지는지 알려 줍니다"
+    if "{cost}" not in th["pad"] or "{ticket}" not in th["pad"]:
+        yield "pad 에는 {ticket} 과 {cost} 가 있어야 합니다. 비콘을 누르면 이 이름이 나옵니다. 긁기 전에 시민이 몇 명 드는지 알아야 합니다"
     if "{limit}" not in th["messages"]["warn"] or "{limit}" not in th["messages"]["leaderboard"]:
         yield "warn 과 leaderboard 에는 {limit} 가 있어야 언제 지는지 압니다"
     yield from _colors(c)

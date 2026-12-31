@@ -510,6 +510,17 @@ class GateTest(unittest.TestCase):
         for key, x in (("title", "\x03눈"), ("briefing", ["\x03적"]), ("tickets", {"unit": "\x03유닛"})):
             self.refused(f"theme.*{key}|^{key}|{key}: 색 부호", lambda d: d["theme"].update({key: {**d["theme"][key], **x} if isinstance(x, dict) else x}))
 
+    def test_hidden_prices_are_refused(self):
+        """드는 시민 수가 비콘 이름에 없거나, 얹은 상점의 값이 근처에 안 보이면 거절한다."""
+        self.refused("pad 에는", lambda d: d["theme"].update(pad="{ticket}"))
+        c = load()
+        trigs, objects = extra(c, "sure-shop")
+        self.assertEqual(list(recipe.hidden_prices(c, trigs, objects)), [])
+        for change in (lambda o: o["unit_settings"][0].update(name="영웅 탱크 바로 사기"), lambda o: o["units"][0].update(x=60)):
+            o = copy.deepcopy(objects)
+            change(o)
+            self.assertRegex("\n".join(recipe.hidden_prices(c, trigs, o)), "sure pad: 드는 값 8 이")
+
     def test_bad_land(self):
         paint = lambda d, **kw: d["map"]["paint"].append({"wobble": 0, **kw})
 
@@ -681,6 +692,22 @@ class MapTest(unittest.TestCase):
             self.assertGreater(len(lines), 60)
             self.assertEqual([ln for ln in lines if "§" not in ln], [])
             self.assertEqual([ln for ln in lines if "{" in ln], [])
+
+    def test_prices_are_seen_on_the_spot(self):
+        """비콘과 견본 미네랄을 누르면 드는 시민 수가 나온다. 표시 유닛을 누르면 사람 수마다의 값이 모두 나온다."""
+        for path, argv in [*((p, ()) for p in DESIGNS), (SNOW, ("--options", PIECE)), (SNOW, ("--options", EUD))]:
+            c = load(path, *argv)
+            with tempfile.TemporaryDirectory() as tmp:
+                cli, _, _ = self.make(tmp, c)
+                name = lambda u: re.search(r"표시 이름: (.*) \[맵 이름\]", cli.run("unitdef", "get", cli.path, u))[1]
+                for t in c.tickets:
+                    for unit in c.signs(t):
+                        self.assertIn(str(t["cost"]), re.findall(r"\d+", name(unit)))
+                for k, x in c.options.items():
+                    want = x["cost"] if "cost" in x else [min(x["prices"].values()), max(x["prices"].values())]
+                    self.assertLessEqual(set(map(str, want)), set(re.findall(r"\d+", name(x["unit"]))), k)
+                piles = {r["type_name"]: r["resource"] for r in cli.units() if r["type_name"] in recipe.MINERALS}
+                self.assertEqual(piles, {c.show(t): t["cost"] for t in c.tickets if c.show(t) in recipe.MINERALS})
 
     def test_swapped_map_leaves_nothing_behind(self):
         old = load()
@@ -997,6 +1024,7 @@ class OptionTest(unittest.TestCase):
                 ("options.heal: 모르는 선택 항목", lambda o: o.update(heal={})), ("options.cut.cost: 빠졌습니다", lambda o: o["cut"].pop("cost")),
                 ("options.cut.price: 모르는 칸", put("cut", price=3)), ("options.cut.percent: 정수", put("cut", percent="40")),
                 ("options.cut.at: \\[x, y\\]", put("cut", at=[1])), ("options.cut.text.heal: 빠졌습니다", lambda o: o["cut"]["text"].pop("heal")),
+                ("\\{costs\\} 가 있어야", text("cut", name="깎기")), ("\\{range\\} 가 있어야", text("sell", name="되팔기")),
                 ("options.cut.cost: 1명~4명", put("cut", cost=[10, 20])), ("줄지 않게", put("cut", cost=[90, 50, 60, 70])),
                 ("options.cut.percent: 20~40", put("cut", percent=80)), ("options.cut.uses: 1~5", put("cut", uses=30)),
                 ("options.cut.rest: 30~300", put("cut", rest=5)), ("크리터", put("cut", unit="Ursadon (Ice World Critter)")),
@@ -1122,6 +1150,8 @@ class EudTest(unittest.TestCase):
             w.walk(1, "eud_haste")
             w.cycle(self.x["rest"] * design.TICK + 3)
             now = self.cooldowns(w)
+            if level + 1 < len(self.x["cooldown"]):                             # 오를 때마다 다음 값을 알린다
+                self.assertEqual(w.said[me][-1], self.say("next", cost=options.price(c, 1, level + 1)))
             self.assertEqual((w.ore[me], w.deaths["Player 8", rules.V_HASTE]), (0, level + 1))
             self.assertTrue(all(options.SHORTEST <= now[k] < last[k] for k in last))
             last = now

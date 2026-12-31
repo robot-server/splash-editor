@@ -27,15 +27,15 @@ FIELDS = {
     "sell": {"prices": (0, dict), "keep": (0, int), "stay": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)}}
 # 글 → 쓸 수 있는 칸
 TEXTS = {
-    "cut": {"name": (), "start": ("cost", "percent", "uses"), "heal": ("percent",), "goal": ("percent", "uses"), "done": ("percent", "left"),
+    "cut": {"name": ("costs",), "start": ("cost", "percent", "uses"), "heal": ("percent",), "goal": ("percent", "uses"), "done": ("percent", "left"),
             "poor": ("cost",), "wait": (), "empty": ("uses",)},
-    "eud_haste": {"name": (), "about": (), "start": ("cost", "levels", "faster"), "goal": ("levels", "faster"), "paid": ("cost",),
-                  "done": ("level", "levels", "faster"), "poor": ("cost",), "wait": (), "top": ("levels",)},
-    "sell": {"name": (), "start": ("keep",), "goal": ("prices", "keep"), "item": ("name", "price"), "done": ("name", "price"),
+    "eud_haste": {"name": ("costs",), "about": (), "start": ("cost", "levels", "faster"), "goal": ("levels", "faster"), "paid": ("cost",),
+                  "done": ("level", "levels", "faster"), "next": ("cost",), "poor": ("cost",), "wait": (), "top": ("levels",)},
+    "sell": {"name": ("range",), "start": ("keep",), "goal": ("prices", "keep"), "item": ("name", "price"), "done": ("name", "price"),
              "last": ("keep",), "no": ()}}
-MUST = {"cut": {"start": "cost", "heal": "percent", "goal": "percent", "done": "left", "poor": "cost"},
-        "eud_haste": {"start": "cost", "goal": "levels", "paid": "cost", "done": "level", "poor": "cost"},
-        "sell": {"goal": "prices", "item": "price", "done": "price", "last": "keep"}}
+MUST = {"cut": {"name": "costs", "start": "cost", "heal": "percent", "goal": "percent", "done": "left", "poor": "cost"},
+        "eud_haste": {"name": "costs", "start": "cost", "goal": "levels", "paid": "cost", "done": "level", "next": "cost", "poor": "cost"},
+        "sell": {"name": "range", "goal": "prices", "item": "price", "done": "price", "last": "keep"}}
 NO_COLOR, GOALS = ("name", "about"), ("goal", "item")          # 유닛 이름과 맵 설명에는 색을 안 넣는다. 임무 목표는 따로 본다
 KINDS = {str: "글", int: "정수", list: "목록", dict: "묶음"}
 
@@ -93,8 +93,10 @@ def box(x):
 
 def say(c, name, key, /, **kw):
     x = c.options[name]
-    base = {"cut": lambda: {"percent": x["percent"], "uses": x["uses"]}, "sell": lambda: {"keep": x["keep"]},
-            "eud_haste": lambda: {"levels": len(x["cooldown"]), "faster": faster(x["cooldown"][-1])}}[name]()
+    costs = lambda: "·".join(map(str, x["cost"]))                # 사람 수마다의 값. 중립 미네랄의 양은 트리거로 못 바꿔서 이름에 모두 적는다
+    base = {"cut": lambda: {"costs": costs(), "percent": x["percent"], "uses": x["uses"]},
+            "sell": lambda: {"keep": x["keep"], "range": "~".join(map(str, sorted({min(x["prices"].values()), max(x["prices"].values())})))},
+            "eud_haste": lambda: {"costs": costs(), "levels": len(x["cooldown"]), "faster": faster(x["cooldown"][-1])}}[name]()
     return c.text(x["text"][key], **{**base, **kw})
 
 

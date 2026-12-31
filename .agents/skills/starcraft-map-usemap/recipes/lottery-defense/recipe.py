@@ -27,6 +27,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", 
 import fix_names     # noqa: E402
 
 NEUTRAL = 12
+MINERALS = {"Mineral Field (Type 1)", "Mineral Field (Type 2)", "Mineral Field (Type 3)"}
+NEAR = 6                                                        # 얹은 상점의 값이 보여야 하는 거리(타일)
 UNIX_WEAPONS = {"UNIx": 130, "UNIS": 100}                       # 구역마다 들어 있는 무기 수
 
 
@@ -68,7 +70,29 @@ def load_extra(c, triggers_path=None, objects_path=None):
     for x in objects["unit_settings"]:
         if x["unit"] in used:
             raise CliError(f"{x['unit']} 설정은 레시피가 이미 씁니다. 설계에서 바꾸세요")
+    blind = list(hidden_prices(c, trigs, objects))
+    if blind:
+        raise design.refuse(blind, "값이 안 보이는 상점이 있습니다")
     return trigs, objects
+
+
+def hidden_prices(c, trigs, objects):
+    """얹은 상점 가운데 근처 유닛의 이름에 값이 없는 곳. 유닛을 올리면 돈이나 시민이 빠지는 자리를 상점으로 본다."""
+    names = {x["unit"]: x.get("name", "") for x in objects["unit_settings"]}
+    boxes, seen = {**c.boxes(), **{x["name"]: x["box"] for x in objects["locations"]}}, set()
+    for t in trigs:
+        pay = set(re.findall(r'Set Resources\([^)]*Subtract, (\d+)', t))
+        pay |= set(re.findall(rf'Remove Unit At Location\("[^"]+", "{re.escape(c.unit("citizen"))}", (\d+)', t))
+        for where in re.findall(r'Bring\("[^"]+", "[^"]+", "([^"]+)", (?:At least|Exactly), [1-9]', t) if pay else ():
+            if where not in boxes or (where, *sorted(pay)) in seen:
+                continue
+            seen.add((where, *sorted(pay)))
+            a, b, x, y = boxes[where]
+            shown = {n for u in objects["units"] if a - NEAR <= u["x"] <= x + NEAR and b - NEAR <= u["y"] <= y + NEAR
+                     for n in re.findall(r"\d+", design.plain(names.get(u["unit"], "")))}
+            if not pay <= shown:
+                yield (f"{where}: 드는 값 {', '.join(sorted(pay - shown, key=int))} 이 근처에 안 보입니다. {NEAR}칸 안에 견본 유닛을 세우고 "
+                       "unit_settings 의 name 에 값을 넣으세요")
 
 
 # --- 맵 조립 ---
@@ -103,6 +127,10 @@ def build(c, path, extra=((), None)):
         put(x["unit"], *x["at"], NEUTRAL)
     for x in objects["units"]:
         put(x["unit"], x["x"], x["y"], x["owner"])
+    costs = {c.show(t): t["cost"] for t in c.tickets if c.show(t) in MINERALS}
+    for row in cli.units():                                                    # 견본 미네랄이 1500 으로 나오면 값으로 읽힌다. 드는 시민 수로 맞춘다
+        if row["type_name"] in costs:
+            cli.set_resource(row["index"], costs[row["type_name"]])
     scmap.reveal_for_all(cli, c.players)
 
     # 유닛 능력치. 하나만 고쳐도 그 유닛의 모든 칸이 쓰이므로 다 채운다
@@ -119,7 +147,8 @@ def build(c, path, extra=((), None)):
     for w in c.waves:
         settings(w["unit"], c.name(w["id"]), w["hp"], 0, 0)
     for t in c.tickets:
-        cli.edit("unitdef", "set", path, t["pad"], "--name", c.text(c.theme["pad"], ticket=c.ticket_name(t), cost=t["cost"]))
+        for unit in c.signs(t):
+            cli.edit("unitdef", "set", path, unit, "--name", c.pad_name(t))
     for name, x in c.options.items():
         settings(x["unit"], options.say(c, name, "name"))
     for x in objects["unit_settings"]:
@@ -224,7 +253,7 @@ def verify(cli, c, extra=((), None)):
         yield from same(f"{role} 의 (체력, 방패, 방어)", (struct.unpack_from("<I", unix, 228 + i * 4)[0] // 256,
                                                   struct.unpack_from("<H", unix, 228 * 5 + i * 2)[0], unix[228 * 7 + i]), (hp, shield, armor))
         names[c.unit(role)] = c.name(role)
-    names.update({t["pad"]: c.text(c.theme["pad"], ticket=c.ticket_name(t), cost=t["cost"]) for t in c.tickets})
+    names.update({unit: c.pad_name(t) for t in c.tickets for unit in c.signs(t)})
     names.update({x["unit"]: options.say(c, name, "name") for name, x in c.options.items()})
     for unit, name in names.items():
         got = re.search(r"표시 이름: (.*) \[맵 이름\]", cli.run("unitdef", "get", cli.path, unit))
@@ -241,6 +270,10 @@ def verify(cli, c, extra=((), None)):
     want.update(x for t in c.tickets for x in (t["pad"], c.show(t)))
     want.update(x["unit"] for x in c.options.values())
     want.update(x["unit"] for x in objects.get("units", []))
+    amount = {struct.unpack_from("<H", sec["UNIT"], at + 8)[0]: struct.unpack_from("<I", sec["UNIT"], at + 20)[0] for at in range(0, len(sec["UNIT"]), 36)}
+    for t in c.tickets:
+        if c.show(t) in MINERALS:
+            yield from same(f"복권 {t['id']} 의 견본 미네랄의 양", amount[c.stats[c.show(t)]["id"]], t["cost"])
     for unit, n in want.items():
         yield from same(f"{unit} 의 수", have[c.stats[unit]["id"]], n)
     boxes = {**c.boxes(), **{x["name"]: x["box"] for x in objects.get("locations", [])}}

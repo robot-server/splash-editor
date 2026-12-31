@@ -94,7 +94,7 @@ def _setup(c):
         yield trig(people, [_seated(k)], [put(ME, V_PAY, "Set To", c.d["start"]["citizens"]),
                                           f'Leader Board Control At Location("{c.say("leaderboard", limit=c.d["limit"][k - 1])}", "Men", "Anywhere")',
                                           "Leaderboard Computer Players(enabled)",
-                                          *(f'Display Text Message(Always Display, "{c.text(s, kills=c.d["kills_per_citizen"])}")' for s in c.theme["messages"]["start"]),
+                                          *(f'Display Text Message(Always Display, "{c.text(s)}")' for s in c.theme["messages"]["start"]),
                                           *(f'Display Text Message(Always Display, "{s}")' for s in options.start_lines(c, k))],
                    once=True)
     if "Zerg Hive" in c.yard():                 # 하이브가 라바를 낳는다. 뽑을 것이 없으니 치운다
@@ -251,6 +251,9 @@ def _haste(c):
     for i, percent in enumerate(x["cooldown"], 1):
         yield trig(people, [deaths(ENEMY, V_LOCK, "Exactly", rest - 1), deaths(SYSTEM, V_HASTE, "Exactly", i)],
                    [play("prize"), _option(c, "eud_haste", "done", level=i, faster=options.faster(percent))])
+        for k in range(1, c.players + 1) if i < top else ():      # 표시 유닛의 이름에는 첫 값만 있으니 오를 때마다 다음 값을 알린다
+            yield trig(people, [deaths(ENEMY, V_LOCK, "Exactly", rest - 1), deaths(SYSTEM, V_HASTE, "Exactly", i), _seated(k)],
+                       [_option(c, "eud_haste", "next", cost=options.price(c, k, i))])
     yield trig(SYSTEM, [deaths(ENEMY, V_LOCK, "At least", 1)], [put(ENEMY, V_LOCK, "Subtract", 1)])
     # 0단계도 적는다. 어떤 값에서 시작하든 원래 간격으로 맞춘다
     for level in range(top + 1):
