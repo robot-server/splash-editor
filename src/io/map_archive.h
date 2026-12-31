@@ -691,13 +691,20 @@ public:
         bool inTransit = false;
         bool hallucinated = false;
         bool invincible = false;
+
+        /// 켜진 상태마다 유효 표시도 켜져 있는지 (읽기 전용). 꺼져 있으면
+        /// 게임이 그 상태를 무시할 수 있다. 다시 저장하면 바로잡힌다.
+        bool statesApplied = true;
     };
 
     /// 프리셋 64자리를 모두 돌려준다.
     std::vector<UnitPreset> unitPresets() const;
 
-    /// 프리셋 하나를 바꾼다.
+    /// 프리셋 하나를 바꾼다. 뜻을 모르는 비트는 그대로 둔다.
     Result setUnitPreset(std::size_t index, const UnitPreset & preset);
+
+    /// 프리셋 하나를 모두 0 으로 비운다. 유효 표시까지 지운다.
+    Result clearUnitPreset(std::size_t index);
 
     // --- 한꺼번에 손보기 ---
 

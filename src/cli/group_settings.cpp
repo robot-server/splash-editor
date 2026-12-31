@@ -520,6 +520,8 @@ int presetList(Args & args)
             if (preset.inTransit)    std::cout << "  [떠 있음]";
             if (preset.hallucinated) std::cout << "  [환영]";
             if (preset.invincible)   std::cout << "  [무적]";
+            if (!preset.statesApplied)
+                std::cout << "  (유효 표시가 없어 게임이 무시할 수 있는 상태가 있습니다)";
             std::cout << "\n";
         }
         std::cout << "  프리셋 " << presets.size() << "자리  (* 는 트리거가 쓰지 않는 것)\n";
@@ -566,6 +568,11 @@ int presetSet(Args & args)
             preset.index = keep;
             preset.used = used;
             changed = true;
+            if (auto r = archive.clearUnitPreset(index); !r)
+            {
+                std::cerr << "프리셋 비우기 실패: " << r.message << "\n";
+                return false;
+            }
         }
 
         // 값을 주면 "이 값을 쓴다" 표시도 함께 켠다.
@@ -585,6 +592,10 @@ int presetSet(Args & args)
         if (lifted)       assign(preset.inTransit, *lifted, changed);
         if (hallucinated) assign(preset.hallucinated, *hallucinated, changed);
         if (invincible)   assign(preset.invincible, *invincible, changed);
+
+        // 값은 같아도 유효 표시가 빠진 자리라면 다시 적어 바로잡는다.
+        if (!preset.statesApplied && (cloaked || burrowed || lifted || hallucinated || invincible))
+            changed = true;
 
         if (!(clear || ownerText || hp || shield || energy || resource || hangar ||
             cloaked || burrowed || lifted || hallucinated || invincible))
@@ -1077,7 +1088,8 @@ std::vector<Group> settingsGroups()
             {"set",  "<맵> <번호> [--clear] [--owner P] [--hp %] [--shield %] [--energy %] "
                      "[--resource N] [--hangar N] [--cloaked on|off] [--burrowed on|off] "
                      "[--lifted on|off] [--hallucinated on|off] [--invincible on|off] -o <출력맵>",
-                     "프리셋 하나를 정한다.", presetSet},
+                     "프리셋 하나를 정한다. 번호는 0부터이고, 트리거의 Create Unit with "
+                     "Properties 에는 여기에 1을 더한 번호를 적는다.", presetSet},
         }},
         Group{"unitdef", "맵이 정하는 유닛 능력치 (UNIS·UNIx)", {
             {"get", "<맵> <유닛>", "유닛 설정을 보여 준다.", unitdefGet},

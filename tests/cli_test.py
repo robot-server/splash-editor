@@ -311,5 +311,48 @@ class TriggerApplyDiagnosis(CliCase):
         self.assertEqual(spawn_spots.find(made), [])
 
 
+class UnitPresets(CliCase):
+    """프리셋(CUWP) 한 자리: 상태 유효, 값 유효, 소유자, 체력, 방패, 마나, 자원, 격납고, 상태, 나머지."""
+    ROW = struct.Struct("<HHBBBBIHHI")
+
+    def preset(self, row, *options):
+        sections = self.base_chk()
+        body = bytearray(20 * 64)
+        self.ROW.pack_into(body, 20, *row)
+        sections = [(n, b) for n, b in sections if n != b"UPRP"] + [(b"UPRP", bytes(body))]
+        made, out_map, chk = self.write_chk(sections), self.path("out.scx"), self.path("out.chk")
+        code, out, err = run("preset", "set", made, "1", *options, "-o", out_map)
+        self.assertEqual(code, 0, out + err)
+        code, _, err = run("chk", out_map, chk)
+        self.assertEqual(code, 0, err)
+        with open(chk, "rb") as f:
+            after = dict(split_sections(f.read()))[b"UPRP"]
+        self.assertEqual(after[:20] + after[40:], bytes(20 * 63))     # 다른 자리는 그대로
+        return self.ROW.unpack_from(after, 20), out
+
+    def test_state_is_marked_valid(self):
+        for i, option in enumerate(("--cloaked", "--burrowed", "--lifted", "--hallucinated", "--invincible")):
+            row, _ = self.preset((0,) * 10, option, "on")
+            self.assertEqual((row[0], row[8]), (1 << i, 1 << i), option)
+
+    def test_other_bits_survive(self):
+        # 체력만 바꿨는데 무적의 유효 표시와 뜻을 모르는 비트가 지워지던 일이 있었다.
+        before = (0x8018, 0x4002, 255, 100, 100, 100, 7, 3, 0x2010, 0x12345678)
+        row, _ = self.preset(before, "--hp", "77")
+        self.assertEqual(row, before[:3] + (77,) + before[4:])
+
+    def test_turning_off_keeps_valid(self):
+        row, _ = self.preset((0x18, 0, 0, 100, 100, 100, 0, 0, 0x10, 0), "--invincible", "off")
+        self.assertEqual((row[0], row[8]), (0x18, 0))
+
+    def test_same_value_repairs_missing_valid(self):
+        row, out = self.preset((0, 0, 0, 100, 100, 100, 0, 0, 0x10, 0), "--invincible", "on")
+        self.assertEqual((row[0], row[8]), (0x10, 0x10), out)
+
+    def test_clear_empties_everything_known(self):
+        row, _ = self.preset((0x18, 2, 0, 50, 100, 100, 0, 0, 0x10, 9), "--clear")
+        self.assertEqual((row[0], row[1], row[8], row[9]), (0, 0, 0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

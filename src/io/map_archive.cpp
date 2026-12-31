@@ -639,6 +639,16 @@ Result MapArchive::open(const std::string & filePath)
 
 // -------------------------------------------------- 유닛 속성 프리셋
 
+namespace {
+
+/// 뜻을 아는 상태 비트: 은폐·버로우·떠 있음·환영·무적.
+constexpr std::uint16_t kPresetStates = 0x1F;
+
+/// 뜻을 아는 값 비트: 소유자·체력·방패·마나·자원·격납고.
+constexpr std::uint16_t kPresetFields = 0x3F;
+
+} // namespace
+
 std::vector<MapArchive::UnitPreset> MapArchive::unitPresets() const
 {
     std::vector<UnitPreset> out;
@@ -680,6 +690,8 @@ std::vector<MapArchive::UnitPreset> MapArchive::unitPresets() const
             preset.inTransit = cuwp.isInTransit();
             preset.hallucinated = cuwp.isHallucinated();
             preset.invincible = cuwp.isInvincible();
+            preset.statesApplied =
+                (cuwp.unitStateFlags & ~cuwp.validUnitStateFlags & kPresetStates) == 0;
 
             out.push_back(preset);
         }
@@ -700,7 +712,9 @@ Result MapArchive::setUnitPreset(std::size_t index, const UnitPreset & preset)
     MapFile & map = *impl_->mapFile;
     try
     {
-        Chk::Cuwp cuwp {};
+        // 있던 자리에서 시작한다. 새로 만들면 뜻을 모르는 비트와, 맵이 이미
+        // 적어 둔 유효 표시까지 0 이 된다.
+        Chk::Cuwp cuwp = map.getCuwp(index);
 
         using Field = Chk::Cuwp::ValidField;
         std::uint16_t fields = 0;
@@ -710,7 +724,8 @@ Result MapArchive::setUnitPreset(std::size_t index, const UnitPreset & preset)
         if (preset.setEnergy)    fields |= Field::Energy;
         if (preset.setResources) fields |= Field::Resources;
         if (preset.setHangar)    fields |= Field::Hangar;
-        cuwp.validUnitFieldFlags = fields;
+        cuwp.validUnitFieldFlags = static_cast<std::uint16_t>(
+            (cuwp.validUnitFieldFlags & ~kPresetFields) | fields);
 
         cuwp.owner = preset.owner;
         cuwp.hitpointPercent = preset.hitpointPercent;
@@ -719,15 +734,16 @@ Result MapArchive::setUnitPreset(std::size_t index, const UnitPreset & preset)
         cuwp.resourceAmount = preset.resourceAmount;
         cuwp.hangarAmount = preset.hangarAmount;
 
-        // 상태는 "정할지"와 "값"을 함께 적는다. 정하지 않은 상태는 게임이
-        // 유닛 기본값을 그대로 쓴다.
-        cuwp.validUnitStateFlags = 0;
-        cuwp.unitStateFlags = 0;
         cuwp.setCloaked(preset.cloaked);
         cuwp.setBurrowed(preset.burrowed);
         cuwp.setInTransit(preset.inTransit);
         cuwp.setHallucinated(preset.hallucinated);
         cuwp.setInvincible(preset.invincible);
+
+        // 켠 상태에는 유효 표시도 켠다. MappingCore 의 setXxx 는 값만 바꾸는데,
+        // 값만 켜진 자리는 실제 맵에 하나도 없었다(쓰는 자리 2178개 가운데 0개).
+        // 끌 때는 유효 표시를 남긴다 — 원래 에디터가 적는 꼴이 그렇다.
+        cuwp.validUnitStateFlags |= cuwp.unitStateFlags & kPresetStates;
 
         map.setCuwp(index, cuwp);
 
@@ -742,6 +758,19 @@ Result MapArchive::setUnitPreset(std::size_t index, const UnitPreset & preset)
     {
         return Result::failure(std::string("유닛 속성 프리셋을 바꾸지 못했습니다: ") + e.what());
     }
+    return Result::success();
+}
+
+Result MapArchive::clearUnitPreset(std::size_t index)
+{
+    if (!impl_->isOpen())
+        return Result::failure("열린 맵이 없습니다.");
+    if (index >= 64)
+        return Result::failure("프리셋 번호가 범위를 벗어났습니다.");
+
+    impl_->mapFile->setCuwp(index, Chk::Cuwp {});
+    impl_->undoSteps.clear();
+    impl_->redoSteps.clear();
     return Result::success();
 }
 
