@@ -131,7 +131,7 @@ def build(c, path, extra=((), None)):
 
     cli.apply_triggers(scmap.TRIGGER_SEP.join([*rules.triggers(c), *extra_trigs]))
     cli.apply_briefing(scmap.briefing_text([c.text(s) for s in c.theme["briefing"]],
-                                           "\r\n".join(c.text(s) for s in c.theme["objectives"]), portraits=[(c.unit("citizen"), 0)]))
+                                           design.plain("\r\n".join(c.text(s) for s in c.theme["objectives"])), portraits=[(c.unit("citizen"), 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
     patch_chk(cli, c)
     return cli

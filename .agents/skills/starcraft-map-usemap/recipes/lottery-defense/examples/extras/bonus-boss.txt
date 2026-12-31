@@ -4,7 +4,7 @@ Conditions:
 
 Actions:
 	Create Unit("Player 7", "Infested Kerrigan (Infested Terran)", 1, "cave 1");
-	Set Deaths("Player 8", "Terran Physics Lab", Set To, 1);
+	Set Deaths("Player 8", "Zerg Creep Colony", Set To, 1);
 }
 
 //-----------------------------------------------------------------//
@@ -14,7 +14,7 @@ Conditions:
 	Deaths("Player 8", "Terran Command Center", Exactly, 6);
 
 Actions:
-	Display Text Message(Always Display, "보너스 보스가 나왔습니다. 잡으면 모두 시민 5명을 받습니다.");
+	Display Text Message(Always Display, "\x06보너스 보스가 나왔습니다! \x02잡으면 모두 \x04시민 5명\x02을 받습니다.");
 }
 
 //-----------------------------------------------------------------//
@@ -22,19 +22,19 @@ Actions:
 Trigger("Player 8"){
 Conditions:
 	Deaths("Player 7", "Infested Kerrigan (Infested Terran)", At least, 1);
-	Deaths("Player 8", "Terran Physics Lab", Exactly, 1);
+	Deaths("Player 8", "Zerg Creep Colony", Exactly, 1);
 
 Actions:
-	Set Deaths("Player 8", "Terran Physics Lab", Set To, 2);
+	Set Deaths("Player 8", "Zerg Creep Colony", Set To, 2);
 }
 
 //-----------------------------------------------------------------//
 
 Trigger(@ALL@){
 Conditions:
-	Deaths("Player 8", "Terran Physics Lab", Exactly, 2);
+	Deaths("Player 8", "Zerg Creep Colony", Exactly, 2);
 
 Actions:
 	Set Deaths("Current Player", "Terran Academy", Add, 5);
-	Display Text Message(Always Display, "보너스 보스를 잡았습니다! 시민 5명이 옵니다.");
+	Display Text Message(Always Display, "\x07보너스 보스를 잡았습니다! \x04시민 5명\x02이 옵니다.");
 }

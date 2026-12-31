@@ -80,6 +80,8 @@ TEXTS = {"title": (), "description": ("waves", "players"), "forces": (), "names"
 MESSAGES = {"start": ("kills",), "wave": ("n", "name", "clock"), "wave_last": ("n", "name", "clock"), "next": ("name",),
             "prize": ("ticket", "prize"), "blank": ("ticket",), "pity": ("blanks", "citizens"), "aid": (), "jackpot": ("prize",),
             "warn": ("count", "limit"), "leaderboard": ("limit",), "won": (), "lost": ("limit",)}
+COLORS = {"\x02": "기본", "\x03": "노랑", "\x04": "흰색", "\x06": "빨강", "\x07": "초록"}
+GOAL_COLORS = {"\x03": "할 일", "\x07": "이기는 조건", "\x06": "지는 조건"}
 
 
 def strings(x):
@@ -597,6 +599,36 @@ def line_faults(where, x, may, blank=False):
         yield f"{where}: 한 줄은 70자까지입니다. 화면에서 잘립니다: {x[:30]!r}…"
 
 
+def plain(x):
+    """색 부호를 뺀 글. 줄바꿈은 남긴다."""
+    return re.sub(r"[\x00-\x09\x0b\x0c\x0e-\x1f]", "", x)
+
+
+def _colors(c):
+    """게임 안 글이 색만 봐도 갈리는가. 색의 뜻은 NOTES.md 의 "글자 색" 에 있다."""
+    th, picked = c.theme, c.options.items()
+    told = {f"messages.{k}": "".join(strings(v)) for k, v in th["messages"].items() if k in MESSAGES and k not in ("start", "leaderboard")}
+    told.update({f"messages.start 의 {i}번째": x for i, x in enumerate(th["messages"]["start"], 1)})
+    told.update({f"options.{n}.text.{k}": s for n, x in picked for k, s in x["text"].items() if k not in options.NO_COLOR + options.GOALS})
+    goal = "".join(strings(th["objectives"]))
+    ingame = [*told.items(), ("objectives", goal), ("odds_line", th["odds_line"]),
+              *((f"options.{n}.text.{k}", x["text"][k]) for n, x in picked for k in options.GOALS if k in x["text"])]
+    for where, x in ingame:
+        odd = sorted({ch for ch in x if plain(ch) == ""} - set(COLORS))
+        if odd:
+            yield f"{where}: {', '.join(f'0x{ord(ch):02X}' for ch in odd)} 은 쓰지 않습니다. 게임 안 글의 색은 {', '.join(f'0x{ord(k):02X} {v}' for k, v in COLORS.items())} 뿐입니다"
+    outside = [*((k, x) for k in TEXTS if k not in ("messages", "objectives", "odds_line") for x in strings(th[k])), ("messages.leaderboard", th["messages"]["leaderboard"]),
+               *((f"options.{n}.text.{k}", x["text"][k]) for n, x in picked for k in options.NO_COLOR if k in x["text"])]
+    for where in dict.fromkeys(where for where, x in outside if plain(x) != x):
+        yield f"{where}: 색 부호를 빼세요. 대기실·브리핑·순위표는 색이 다르게 나오고, 이름은 다른 글 속에 끼어 색이 샙니다"
+    lack = [f"{what} {COLORS[ch]}(0x{ord(ch):02X})" for ch, what in GOAL_COLORS.items() if ch not in goal]
+    if lack:
+        yield f"objectives: 임무 창에서 이기고 지는 법이 색으로 갈려야 합니다. 없는 것: {', '.join(lack)}"
+    lit = sum(any(ch in x for ch in GOAL_COLORS) for x in told.values())
+    if lit * 2 < len(told):
+        yield f"알리는 글 {len(told)}개 가운데 노랑·빨강·초록으로 띄운 것이 {lit}개뿐입니다. 절반은 넘기세요"
+
+
 def _texts(c):
     th, d = c.theme, c.d
     miss = [k for k in TEXTS if k not in th] + [f"messages.{k}" for k in MESSAGES if k not in th.get("messages", {})]
@@ -615,6 +647,7 @@ def _texts(c):
         yield "messages.start 는 3~6줄입니다. 무엇을 하고 어떻게 이기고 지는지 알려 줍니다"
     if "{limit}" not in th["messages"]["warn"] or "{limit}" not in th["messages"]["leaderboard"]:
         yield "warn 과 leaderboard 에는 {limit} 가 있어야 언제 지는지 압니다"
+    yield from _colors(c)
 
 
 # --- 예시와 견주기 ---

@@ -61,7 +61,9 @@ def inside(at, where):
 
 
 class World:
-    """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다."""
+    """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다.
+
+    게임처럼 P9~P12, 빈자리, 나간 사람 자리에 하는 일은 조용히 무시한다. 읽으면 0 이거나 나가기 전의 값이다."""
 
     def __init__(self, c, seated=(1,), seed=0, extra=()):
         self.c, self.rng = c, random.Random(seed)
@@ -70,6 +72,7 @@ class World:
         self.switch, self.timer = {}, 0
         self.said, self.ended, self.cuts = collections.defaultdict(list), {}, []
         self.memory = {}                                        # 주소의 EPD → (값, 마스크)
+        self.ignored = collections.Counter()                    # 게임이 무시한 일: (동작, 자리, 유닛이나 자원) → 번
         self.players = [f"Player {p}" for p in (*seated, 7, 8)]
         self.mine = {me: [] for me in self.players}
         for t in [*rules.triggers(c), *extra]:
@@ -126,7 +129,17 @@ class World:
                     self.deaths[FOE, key[1]] += n
         return got
 
+    def leave(self, p):
+        """사람이 나간다. 그 자리의 트리거는 멈추고, 값은 그대로 남아 더 바뀌지 않는다. 유닛은 중립이 된다."""
+        me = f"Player {p}"
+        self.players.remove(me)
+        for key in [k for k in self.units if k[0] == me]:
+            self.units["Player 12", key[1], key[2]] += self.units.pop(key)
+
     def act(self, me, name, a):
+        if name in ("Create Unit", "Set Deaths", "Set Resources", "Set Score") and a[0] not in self.players:
+            self.ignored[name, a[0], a[1]] += 1
+            return
         change = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
         if name == "Create Unit":
             self.units[a[0], a[1], a[3]] += int(a[2])
@@ -350,11 +363,65 @@ class RuleTest(unittest.TestCase):
         w = self.world(seated=(1, 2))
         for i in range(len(self.c.waves)):
             if i == 4:
-                w.players.remove("Player 2")
+                w.leave(2)
             w.open_wave()
         w.timer = 0
         w.cycle(3)
         self.assertEqual(w.ended, {"Player 1": "Victory"})
+
+    def test_any_seats(self):
+        """누가 어느 자리에 앉든(P1 이 비어도, 중간이 비어도) 준비물이 오고, 다 나오고, 이기고 진다."""
+        for path in DESIGNS:
+            c = load(path)
+            n = c.players
+            seats = [*((p,) for p in range(1, n + 1)), (2, 4), (n - 1, n), tuple(range(2, n + 1)), tuple(range(1, n + 1))]
+            for s in seats:
+                w, foe = self.world(c, seated=s), (FOE, c.waves[0]["unit"], "way 0")
+                self.assertEqual({p: w.citizens(p) for p in s}, dict.fromkeys(s, c.d["start"]["citizens"]), s)
+                self.assertEqual(w.open_wave(), c.total(c.waves[0], len(s)), s)
+                self.assertFalse([k for k in w.ignored if k[2] not in (rules.V_END, rules.V_NEWS)], s)
+                w.units[foe] = c.d["limit"][len(s) - 1]
+                w.cycle(3)
+                self.assertEqual(w.ended, {f"Player {p}": "Defeat" for p in s})
+            for s in ((3,), (n,), (2, 4)):
+                self.assertEqual(self.finish(c, seated=s).ended, {f"Player {p}": "Victory" for p in s})
+
+    def test_someone_leaves_at_any_time(self):
+        """누가 언제 나가도 남은 사람은 그대로 간다. 적의 수와 한도는 시작한 사람 수로 그대로고, 잭팟과 끝도 온다."""
+        for path in DESIGNS:
+            c = load(path)
+            everyone = range(1, c.players + 1)
+            for gone, when in [((1,), 0), ((1,), 3), ((c.players,), 1), (tuple(range(2, c.players + 1)), 2), (tuple(range(1, c.players)), 2)]:
+                for win in (True, False) if when == 0 else (False,):
+                    w, stay = self.world(c, seated=tuple(everyone)), [p for p in everyone if p not in gone]
+                    for i, x in enumerate(c.waves[:None if win else 4]):
+                        if i == when:
+                            for p in gone:
+                                w.leave(p)
+                        self.assertEqual(w.open_wave(), c.total(x, c.players), (gone, i))
+                    have = w.citizens(stay[0])
+                    w.kill(stay[0], c.d["kills_per_citizen"])
+                    w.cycle(3)
+                    self.assertEqual(w.citizens(stay[0]), have + 1)
+                    self.assertEqual(w.ended, {})
+                    if win:
+                        w.timer = 0
+                    else:
+                        w.units[FOE, c.waves[0]["unit"], "way 0"] = c.d["limit"][-1]
+                    w.cycle(3)
+                    self.assertEqual(w.ended, {f"Player {p}": "Victory" if win else "Defeat" for p in stay})
+
+    def test_dead_slots_are_ignored(self):
+        """도구 자체를 본다. 빈자리, 나간 자리, P9~P12 에 적은 값은 안 남는다."""
+        w = self.world(seated=(2, 3))
+        for who in ("Player 1", "Player 9", "Player 12"):
+            w.act("Player 8", "Set Deaths", [who, rules.V_PAY, "Set To", "7"])
+            w.act("Player 8", "Create Unit", [who, "Terran Marine", "1", "cave 1"])
+            self.assertEqual((w.deaths[who, rules.V_PAY], w.count(who, "Any unit")), (0, 0))
+        w.act("Player 8", "Set Deaths", ["Player 3", rules.V_PAY, "Set To", "7"])
+        w.leave(3)
+        w.act("Player 8", "Set Deaths", ["Player 3", rules.V_PAY, "Set To", "0"])
+        self.assertEqual((w.deaths["Player 3", rules.V_PAY], w.count("Player 3", "Any unit")), (7, 0))
 
     # -- 골격 위에 얹기 --
 
@@ -431,6 +498,17 @@ class GateTest(unittest.TestCase):
         self.refused("조사", lambda d: say(d, "시민을(를) 냅니다"))
         self.refused("빈 글", lambda d: say(d, " "))
         self.refused("쓸 수 없는 칸", lambda d: say(d, "{nothing}"))
+
+    def test_colors(self):
+        """이기고 지는 법이 색으로 안 갈리거나, 안 쓰는 부호나 자리에 색을 넣으면 거절한다."""
+        def text(change):
+            return lambda d: change(d["theme"], d["theme"]["messages"])
+        self.refused("지는 조건 빨강", text(lambda t, m: t.update(objectives=[x.replace("\x06", "\x02") for x in t["objectives"]])))
+        self.refused("할 일 노랑.*이기는 조건 초록", text(lambda t, m: t.update(objectives=[design.plain(x) for x in t["objectives"]])))
+        self.refused("0x11 은 쓰지 않습니다", text(lambda t, m: m.update(wave="\x11{n}: {name}")))
+        self.refused("절반은 넘기세요", text(lambda t, m: m.update({k: design.plain(x) if isinstance(x, str) else list(map(design.plain, x)) for k, x in m.items()})))
+        for key, x in (("title", "\x03눈"), ("briefing", ["\x03적"]), ("tickets", {"unit": "\x03유닛"})):
+            self.refused(f"theme.*{key}|^{key}|{key}: 색 부호", lambda d: d["theme"].update({key: {**d["theme"][key], **x} if isinstance(x, dict) else x}))
 
     def test_bad_land(self):
         paint = lambda d, **kw: d["map"]["paint"].append({"wobble": 0, **kw})
@@ -723,6 +801,26 @@ class OptionTest(unittest.TestCase):
         only = copy.deepcopy(self.c.d)
         del only["options"]["sell"]
         self.assertFalse([t for t in plain if t not in rules.triggers(design.make(only)) and "Create Unit" in t])
+
+    # -- 빈자리와 나간 사람 --
+
+    def test_options_work_from_any_seat(self):
+        """P1 이 비었거나 나갔어도 깎기와 되팔기가 된다."""
+        for seats, gone in (((3,), ()), ((2, 4), ()), ((1, 2, 3, 4), (1, 4))):
+            w = self.world(seats)
+            for p in gone:
+                w.leave(p)
+            p, x, cost = [s for s in seats if s not in gone][-1], self.cut, self.cut["cost"][len(seats) - 1]
+            me = f"Player {p}"
+            w.units[FOE, self.c.waves[0]["unit"], "way 0"] = 9
+            w.ore[me] = cost
+            self.assertEqual(self.ask(w, p), options.say(self.c, "cut", "done", left=x["uses"] - 1))
+            self.assertEqual((w.ore[me], len(w.cuts)), (0, len(self.c.waves)))
+            role, price = options.by_price(self.c)[0]
+            w.units[me, self.c.unit(role), "sell"] = 1
+            w.deaths[me, rules.V_ARMY] = self.sell["keep"] + 1
+            w.cycle(self.sell["stay"] * design.TICK + 3)
+            self.assertEqual((w.ore[me], w.count(me, self.c.unit(role))), (price, 0))
 
     # -- 체력 깎기 --
 

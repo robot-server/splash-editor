@@ -36,6 +36,7 @@ TEXTS = {
 MUST = {"cut": {"start": "cost", "heal": "percent", "goal": "percent", "done": "left", "poor": "cost"},
         "eud_haste": {"start": "cost", "goal": "levels", "paid": "cost", "done": "level", "poor": "cost"},
         "sell": {"goal": "prices", "item": "price", "done": "price", "last": "keep"}}
+NO_COLOR, GOALS = ("name", "about"), ("goal", "item")          # 유닛 이름과 맵 설명에는 색을 안 넣는다. 임무 목표는 따로 본다
 KINDS = {str: "글", int: "정수", list: "목록", dict: "묶음"}
 
 
