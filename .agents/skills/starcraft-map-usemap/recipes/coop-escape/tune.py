@@ -90,14 +90,15 @@ def cells(t: dict, new: int) -> list[tuple[int, int, int]]:
 
 
 def memory(d: dict, stats: dict) -> list[list[tuple[int, int, int]]]:
-    """섬마다 들어갈 때 적을 칸. 첫 섬에서는 바꿀 칸을 모두 적고, 그 뒤로는 값이 달라지는 칸만 적는다."""
+    """섬마다 들어갈 때 적을 칸. 첫 섬에서는 바꿀 칸을 모두 적고, 그 뒤로는 값이 달라지는 칸만 적는다.
+    차례를 섞으면 앞 섬이 무엇인지 모르므로 늘 모두 적는다."""
     tuned = [target(d, m, stats) for m in d["missions"]] if option(d) else []
     base = {(epd, mask): v for t in tuned if t for epd, v, mask in cells(t, 0)}
     now, out = {}, []
     for t in tuned:
         want = {**base, **{(epd, mask): v for epd, v, mask in (cells(t, 1) if t else [])}}
         out.append([(epd, v, mask) for (epd, mask), v in want.items() if now.get((epd, mask)) != v])
-        now = want
+        now = {} if d.get("route") else want
     return out or [[] for _ in d["missions"]]
 
 
@@ -159,8 +160,8 @@ def judge(d: dict, stats: dict, extra: str = "", objects: dict | None = None) ->
         if unit not in stats:
             continue                         # 없는 유닛은 구성 검사가 알린다
         t = target(d, m, stats)
-        if unit in HIDDEN or stats[unit]["subunit1"] != NO_SUBUNIT or not t:
-            why = "표에 없는 사거리를 게임이 따로 더해서" if unit in HIDDEN else "여기서 사람을 쏘는 무기가 없어서" if not t else "포탑이 따로 쏴서"
+        if unit in HIDDEN or stats[unit]["subunit1"] != NO_SUBUNIT or not t or t["range"][0] < SHORT:
+            why = "근접 무기라 사거리를 늘려도 닿지 않아" if t and t["range"][0] < SHORT else "표에 없는 사거리를 게임이 따로 더해서" if unit in HIDDEN else "여기서 사람을 쏘는 무기가 없어서" if not t else "포탑이 따로 쏴서"
             bad.append(f"{spot}: {unit} 은 {why} 바꿀 수 없습니다. missions[{name}].units 를 바꾸거나 이 섬을 빼세요")
             continue
         bad += values(spot, t, stats[unit]) + shared(spot, d, m, t, stats, guests)
@@ -185,15 +186,12 @@ def values(spot: str, t: dict, row: dict) -> list[str]:
 
 def shared(spot: str, d: dict, m: dict, t: dict, stats: dict, guests: set) -> list[str]:
     """표는 무기마다 하나다. 그 섬에서 같은 무기를 쓰는 다른 유닛이 있으면 함께 바뀐다."""
-    ours = {*missions.ours(m), *missions.makes(m), *d["room"]["units"].values()}
-    here, bad = ours | set(m["units"].values()) | {r["unit"] for r in m.get("relief", [])} | guests, []
+    ours = {*missions.ours(m), *missions.makes(m), *d.get("room", {}).get("units", {}).values()}
+    here, bad = ours | set(missions.names(m)) | {r["unit"] for r in m.get("relief", [])} | guests, []
     for unit in sorted(here - {t["unit"]}):
         if unit in stats and t["weapon"] in arms(unit, stats).values():
             side = "사람이 쓰는" if unit in ours else "얹은" if unit in guests else "같이 나오는"
             bad.append(f"{spot}: {side} {unit} 이 {t['unit']} 과 같은 무기를 써서 함께 바뀝니다. missions[{m['id']}] 에서 하나를 다른 유닛으로 바꾸거나 이 섬을 빼세요")
     if t["unit"] in ours:
         bad.append(f"{spot}: 사람도 {t['unit']} 을 써서 함께 바뀝니다. 적을 다른 유닛으로 바꾸거나 이 섬을 빼세요")
-    for o in d["missions"]:                  # 방공 건물은 처음부터 서 있어 다른 섬에 있을 때도 살아 있다
-        if o is not m and o["kind"] == m["kind"] == "raid" and o["units"].get("gun") == t["unit"]:
-            bad.append(f"{spot}: {o['id']} 섬에 미리 서 있는 {t['unit']} 도 함께 바뀌어 이 섬까지 쏠 수 있습니다. 한쪽 gun 을 다른 건물로 바꾸세요")
     return bad

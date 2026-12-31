@@ -1,4 +1,4 @@
-"""섬마다 솜씨와 사람 수를 바꿔 가며 깰 수 있는지 셈한다. 게임을 돌리는 것이 아니라 어림이다.
+"""설계가 정한 사람 수(aim)와 난이도(difficulty)에 맞는지 셈한다. 게임을 돌리는 것이 아니라 어림이다.
 
 유닛을 점으로 보고 위치·사거리·공격 주기·피해 종류로 싸움을 돌린다. 한 걸음은 트리거 한 바퀴
 (약 0.084초, 게임 2프레임)다. 물은 돌아가지만 몸끼리 부딪치는 것은 없다. 솜씨는 손이 따라오는 데 걸리는
@@ -18,18 +18,15 @@ import tune
 from missions import placed
 
 SKILLS = {
-    "서툼": {"react": 6, "slip": .22, "dodge": .60, "aim": .6},
     "보통": {"react": 4, "slip": .10, "dodge": .78, "aim": .8},
     "능숙": {"react": 3, "slip": .04, "dodge": .90, "aim": .92},
     "외길": {"react": 4, "slip": .10, "dodge": .10, "aim": .6},
     "버릇": {"react": 4, "slip": .10, "dodge": .78, "aim": .8},     # 보통 솜씨인데 선택 항목으로 바뀐 적을 원래 값인 줄 알고 움직인다
 }
-# 섬 하나를 빠져나올 확률의 폭: (솜씨, 사람 수) → 최소, 최대. 까닭은 NOTES 의 "난이도 기준"
-TARGET = {("보통", "혼자"): (.60, 1), ("보통", "둘"): (.60, 1), ("보통", "넷"): (.60, 1), ("보통", "모두"): (.60, 1), ("외길", "혼자"): (0, .75), ("외길", "모두"): (0, .80)}
-SIZES = {"혼자": lambda n: 1, "둘": lambda n: min(2, n), "넷": lambda n: min(4, n), "모두": lambda n: n}
-RUN = {**{("보통", s): (.12, .97) for s in SIZES}, ("외길", "혼자"): (0, .02), ("외길", "모두"): (0, .02)}
-EASY = ("chase",)                            # 요령 없이도 깨지는 과제. 앞쪽 몸풀기로만 쓴다
-SECONDS = (6, 180)                          # 보통 솜씨로 한 섬에 걸리는 시간의 바닥과 천장
+# 난이도마다: 보통 솜씨로 섬 하나를 깰 확률의 바닥, 한 판을 끝까지 갈 확률의 폭, 서서 쏘기만 해도 끝까지 갈 확률의 천장.
+# 사람 수는 설계의 aim 이고, 다시 하기와 되살리기를 넣어 셈한다. 까닭은 NOTES 의 "난이도 기준"
+LEVELS = {"easy": (.75, (.55, 1), 1), "normal": (.5, (.2, .92), .15), "hard": (.3, (.04, .5), .03), "brutal": (.1, (.002, .15), .005)}
+SECONDS = (4, 240)                           # 보통 솜씨로 한 섬에 걸리는 시간이 이 밖이면 알려 준다
 FACTOR = {1: (.5, .75, 1), 2: (1, .5, .25)}  # 폭발형, 진동형이 소·중·대형에 주는 피해
 BODY = .9                                    # 사거리는 몸 끝에서 재므로 두 몸의 반지름을 더한다
 UNITS = recipe.UNITS
@@ -37,7 +34,7 @@ UNITS = recipe.UNITS
 
 class Body:
     __slots__ = ("name", "x", "y", "hp", "sh", "full", "fsh", "v", "fly", "size", "armor", "gun", "cd", "busy", "think", "go",
-                 "moving", "safe", "who", "award", "n", "energy", "awake", "tag", "aim", "run", "guess")
+                 "moving", "safe", "who", "award", "n", "energy", "awake", "tag", "aim", "run", "guess", "bag")
 
     def __init__(self, row, over, x, y, who=0):
         self.name, self.x, self.y, self.who = row["name"], x, y, who
@@ -50,6 +47,7 @@ class Body:
         self.cd = self.busy = self.think = 0
         self.go, self.moving, self.safe, self.award = None, False, False, row["destroy_score"]
         self.n, self.energy, self.awake, self.tag, self.aim, self.run = 1, 200, False, 0, None, False
+        self.bag = 0                         # 과제마다 다르게 쓰는 것: 남은 치료, 남은 마인, 부화 중인 알
         self.guess = 0                       # 사람이 이 적의 사거리를 얼마나 더 길게 알고 있는가
 
     @staticmethod
@@ -67,30 +65,36 @@ def gap(a, b):
 
 
 class World:
-    def __init__(self, d, stats, m, party, skill, tokens, rng):
+    def __init__(self, d, stats, m, party, skill, tokens, rng, lives=0):
         self.d, self.stats, self.m, self.party, self.rng, self.k = d, stats, m, party, rng, SKILLS[skill]
         self.naive = skill == "외길"
         self.u, (self.w, self.h) = m["units"], m["size"]
         self.tuned = tune.target(d, m, stats)    # 선택 항목으로 바꾼 적의 무기
         self.known = self.tuned and {k: self.tuned[k][skill != "버릇"] for k in ("range", "seek")}     # 사람이 알고 있는 값
-        self.land = [[terrain.inside(m["land"], x / 2, y / 2) > .5 for x in range(self.w * 2 + 2)] for y in range(self.h * 2 + 2)]
+        flat = terrain.floor(m) if terrain.square(d, m) else None
+        self.land = [[(x // 2, y // 2) in flat if flat is not None else terrain.inside(m["land"], x / 2, y / 2) > .5 for x in range(self.w * 2 + 2)] for y in range(self.h * 2 + 2)]
         grid = [(x + .5, y + .5) for x in range(2, self.w - 2, 3) for y in range(2, self.h - 2, 3)]
         self.havens, self.skies = [p for p in grid if self.dry(*p)], grid
         self.fields, self.ways = {}, {}
         self.t, self.tokens, self.score, self.foes, self.done, self.won = 0, list(tokens), [0] * party, [], False, False
         x, y = m["start"]
         squad = rules.squad(m, d["players"])[party - 1]
+        men, self.rests, self.fresh = missions.heroes(m), [], lambda h: None
+        self.lives, revive = lives, d.get("revive")
+        self.waits = revive and not revive["lives"]
         if squad > 1:                        # 여럿을 한 손으로 부리면 그만큼 굼뜨다
             self.k = {**self.k, "react": self.k["react"] + squad - 1}
         def born(who):                       # 물 위에는 안 나온다
             for _ in range(20):
-                b = self.body("hero", x + rng.uniform(-1.5, 1.5), y + rng.uniform(-1, 1), who)
+                b = self.body(men[who % len(men)], x + rng.uniform(-1.5, 1.5), y + rng.uniform(-1, 1), who)
                 if b.fly or self.dry(b.x, b.y):
                     break
             return b
-        self.heroes = [born(p)
-                       for p in range(party) for _ in range(squad)]
-        self.limit = m["limit"] * rules.CLOCK
+        self.born, self.squad = born, squad
+        everyone = [born(p) for p in range(party) for _ in range(squad)]
+        self.aides = [h for h in everyone if h.name in m.get("support", [])]      # 메딕처럼 돕기만 하는 유닛
+        self.heroes = [h for h in everyone if h not in self.aides]
+        self.limit = (m["limit"] or 900) * rules.CLOCK
         self.idle = self.wait = 0
 
     # --- 재료 ---
@@ -188,7 +192,7 @@ class World:
             amount -= took
         if amount > 0:
             b.hp -= max(.5, amount * FACTOR.get(kind, (1, 1, 1))[b.size - 1] - b.armor)
-        if b.hp <= 0 and by is not None and by.who >= 0:
+        if b.hp <= 0 and by is not None and by.who >= 0 and "kill" in self.m.get("score", {}):
             self.score[by.who] += b.award / self.m["score"]["kill"][0] * self.m["score"]["kill"][1]
 
     def shoot(self, a, b, stop=2):
@@ -280,35 +284,75 @@ class World:
         while self.t < self.limit:
             self.t += 1
             kind.send(None)
-            alive = [h for h in self.heroes if h.hp > 0]
-            if len(alive) != len(self.heroes):
-                self.heroes[:] = alive
+            for h in [h for h in self.heroes if h.hp <= 0]:
+                self.heroes.remove(h)
+                if not any(o.who == h.who for o in self.heroes):
+                    self.rests.append((self.t, h.who))
             self.foes[:] = [f for f in self.foes if f.hp > 0]
+            self.mend()
             self.skill()
             if self.done:
                 self.won = True
                 break
-            if not self.heroes:
+            if not self.heroes and (self.waits or not self.lives or not self.rests):
                 break
         return self.won, self.t
 
+    def back(self, who):
+        """죽은 사람이 시작 자리에서 다시 나온다."""
+        for _ in range(self.squad):
+            h = self.born(who)
+            self.fresh(h)
+            self.heroes.append(h)
+
+    def mend(self):
+        """되살리기와 돕는 유닛."""
+        for row in [r for r in self.rests if self.lives and self.t - r[0] >= self.d["revive"]["ticks"]] if self.d.get("revive") else []:
+            self.rests.remove(row)
+            self.lives -= self.lives < 99
+            self.back(row[1])
+        for a in self.aides if self.heroes else []:
+            h = min(self.heroes, key=lambda h: h.hp / h.full)
+            if gap(a, h) > 2:
+                self.step(a, h.x, h.y)
+            elif h.hp < h.full and a.energy > 0:
+                h.hp, a.energy = min(h.full, h.hp + .8), a.energy - .4
+
     def skill(self):
-        """활약 점수가 차면 기술병. 많이 다치면 회복을 쓴다."""
-        points = self.d["skills"]["points"]
-        for p in range(self.party):
-            while self.score[p] >= points:
-                self.score[p] -= points
-                self.tokens[p] += 1
-        if self.naive or not self.heroes or not sum(self.tokens) or self.t % 6:
+        """활약 점수가 차면 기술병. 크게 다치면 회복, 누가 죽었으면 되살리기, 적이 많으면 폭격. 나머지 둘은 셈에 안 넣는다."""
+        skills = self.d.get("skills")
+        if not skills:
             return
-        if min((h.hp + h.sh) / (h.full + h.fsh) for h in self.heroes) < .45 or sum(h.hp for h in self.heroes) < .6 * sum(h.full for h in self.heroes):
-            p = max(range(self.party), key=lambda p: self.tokens[p])
-            self.tokens[p] -= 1
-            for h in self.heroes:
-                h.hp, h.sh = h.full, h.fsh
+        for p in range(self.party):
+            while self.score[p] >= skills["points"]:
+                self.score[p] -= skills["points"]
+                self.tokens[p] += 1
+        if self.naive or not self.heroes or self.t % 6:
+            return
+        p = max(range(self.party), key=lambda p: self.tokens[p])
+        for pad in skills["pads"]:
+            if self.tokens[p] < pad["cost"]:
+                continue
+            some = [h for h in self.heroes if pad.get("who") != "me" or h.who == p]
+            prey = [f for f in self.foes if f.name in missions.prey(self.m)]
+            hurt = some and (min((h.hp + h.sh) / (h.full + h.fsh) for h in some) < .45 or sum(h.hp for h in some) < .6 * sum(h.full for h in some))
+            if pad["effect"] == "heal" and hurt:
+                for h in some:
+                    h.hp, h.sh = h.full, h.fsh
+            elif pad["effect"] == "revive" and self.rests:
+                for _t, who in self.rests:
+                    self.back(who)
+                self.rests.clear()
+            elif pad["effect"] == "strike" and len(prey) >= pad["kills"]:
+                for f in prey[:pad["kills"]]:
+                    f.hp = 0
+            else:
+                continue
+            self.tokens[p] -= pad["cost"]
+            return
 
     def risk(self, box):
-        if self.m["score"].get("risk"):
+        if self.m.get("score", {}).get("risk"):
             for h in self.heroes:
                 if box[0] <= h.x < box[0] + box[2] and box[1] <= h.y < box[1] + box[3]:
                     self.score[h.who] += self.m["score"]["risk"]
@@ -392,7 +436,7 @@ class World:
                     goal.go, goal.moving = None, False
             elif self.heroes:
                 self.shoot(goal, min(self.heroes, key=lambda h: gap(h, goal)))
-            for h in self.heroes:            # 솜씨와 상관없이 다 같이 붙는 것이 답이다(EASY 의 까닭)
+            for h in self.heroes:            # 솜씨와 상관없이 다 같이 붙는 것이 답이다
                 self.tick_body(h)
                 if not h.busy and not self.shoot(h, goal) and gap(h, goal) > .6:
                     self.step(h, goal.x, goal.y)
@@ -404,20 +448,21 @@ class World:
         m, eggs = self.m, [p for p, _ in placed(self.m["eggs"])]
         for _ in range(self.n("count")):
             self.foe("foe", m["den"], self.n("foe_hp")).sh = 0
-        heal = {id(h): 100 for h in self.heroes}
+        self.fresh = lambda h: setattr(h, "bag", 100 * ("helper" in self.u))      # 메딕에게 남은 치료
+        [self.fresh(h) for h in self.heroes]
         yield
         while True:
             self.rush()
             for h in self.heroes:
-                if h.hp < h.full and heal[id(h)] > 0:
-                    h.hp, heal[id(h)] = min(h.full, h.hp + .5), heal[id(h)] - .25
+                if h.hp < h.full and h.bag > 0:
+                    h.hp, h.bag = min(h.full, h.hp + .5), h.bag - .25
                 self.tick_body(h)
                 if h.busy:
                     continue
                 ex, ey = min(eggs, key=lambda e: math.hypot(e[0] - h.x, e[1] - h.y))
                 d = math.hypot(ex - h.x, ey - h.y)
                 near = [f for f in self.foes if math.hypot(f.x - ex, f.y - ey) < 1.9 or gap(f, h) < 1.5 and d < 2.4]
-                if d <= 2 and h.cd <= 0 and (near or self.naive):
+                if d <= max(2, h.reach(h)) and h.cd <= 0 and (near or self.naive):
                     dmg, hits, _r, wait, kind = h.gun["ground"]
                     for f in near:
                         if self.rng.random() < self.k["aim"] * .5:      # 안 보이니 절반은 헛친다
@@ -435,7 +480,7 @@ class World:
 
     def do_bomber(self):
         m, boss, drop, prey = self.m, self.foe("boss", self.m["den"], self.n("boss_hp"), 0), 0, None
-        half = m["near"] / 2
+        half, burst = m["near"] / 2, self.u["bomb"] == missions.SUICIDER
         yield
         while True:
             if self.t % 15 == 1 and self.heroes:
@@ -446,9 +491,11 @@ class World:
             drop -= 1
             if drop <= 0 and any(abs(h.x - boss.x) < half and abs(h.y - boss.y) < half for h in self.heroes):
                 b = self.foe("bomb", (boss.x, boss.y), spread=.5)
-                b.hp, drop = 1, m["drop"]
+                b.hp, drop = 1 if burst else b.hp, m["drop"]
             bombs = [f for f in self.foes if f is not boss]
-            for b in bombs:
+            if not burst:
+                self.rush(bombs)
+            for b in bombs if burst else []:
                 h = min(self.heroes, key=lambda h: gap(h, b), default=None)
                 if h and gap(h, b) < 1.1:
                     b.hp = 0
@@ -473,18 +520,28 @@ class World:
             yield
 
     def do_kite(self):
-        m, gone = self.m, 0
+        m, gone, gates, mix = self.m, 0, self.m["gates"], self.m.get("mix_count", 0)
+        drip = m["flow"] == "drip"
+        total = self.n("count") * m["waves"] if drip else m["waves"]
         yield
         while True:
-            if gone < m["waves"] and len(self.foes) <= 1:
-                for i in range(self.n("count")):
-                    self.foe("foe", m["gates"][i % len(m["gates"])])
+            if drip and gone < total and self.t % m["gap"] == 0:
+                self.foe("foe", gates[gone % len(gates)])
+                gone += 1
+                for k in range(1, mix + 1):
+                    if gone == max(1, total * k // mix):
+                        self.foe("mix", gates[k % len(gates)])
+            elif not drip and gone < total and len(self.foes) <= 1:
+                for role, n in (("foe", self.n("count")), ("mix", mix)):
+                    for i in range(n):
+                        self.foe(role, gates[(gone if m["flow"] == "turns" else i) % len(gates)])
                 gone += 1
             self.rush()
-            for h in self.heroes:            # 장전되는 동안은 늘 거리를 벌린다
-                self.micro(h, self.foes, None, min(5.0, h.gun["ground"][2]))
+            for h in self.heroes:            # 더 빠르면 장전되는 동안 거리를 벌리고, 아니면 서서 앞의 것부터 쏜다
+                quick = not self.foes or h.v > 1.15 * max(f.v for f in self.foes)
+                self.micro(h, self.foes, None if quick else [], min(5.0, h.gun["ground"][2]))
             self.risk(m.get("danger", (0, 0, 0, 0)))
-            self.done = gone == m["waves"] and not [f for f in self.foes if f.hp > 0]
+            self.done = gone >= total and not [f for f in self.foes if f.hp > 0]
             yield
 
     def do_raid(self):
@@ -601,7 +658,9 @@ class World:
         wake = self.tuned["seek"][1] + 1.5 if self.tuned else 5.5     # 이만큼 다가가면 적이 알아챈다
         out = min((self.known["seek"] + 1.5 if self.tuned else 5.5) + 1, r - 1)      # 들키지 않을 만큼 떨어져 마인을 깐다
         lane = (den[0] + (sx - den[0]) * out / r, den[1] + (sy - den[1]) * out / r)
-        mines, left = [], {id(h): 0 if self.naive else 3 for h in self.heroes}
+        mines = []
+        self.fresh = lambda h: setattr(h, "bag", 0 if self.naive else 3)       # 남은 마인
+        [self.fresh(h) for h in self.heroes]
         yield
         while True:
             hot = [f for f in self.foes if f.awake]
@@ -619,15 +678,15 @@ class World:
                         if gap(o, f) < 1.6:
                             self.hurt(o, 125 if o is f else 62, 1, x[3])
             for h in self.heroes:
-                if left[id(h)]:
+                if h.bag:
                     self.tick_body(h)
-                    a = left[id(h)] * 2.1 + h.who
+                    a = h.bag * 2.1 + h.who
                     spot = lane[0] + math.cos(a) * 1.6, lane[1] + math.sin(a) * 1.6
                     self.step(h, *spot, .4)
                     if not h.moving and self.t % (self.k["react"] + 6) == 0:
                         mines.append([*spot, 14, h])
-                        left[id(h)] -= 1
-                elif self.naive or not any(left[id(o)] for o in self.heroes):
+                        h.bag -= 1
+                elif self.naive or not any(o.bag for o in self.heroes):
                     self.micro(h, self.foes, None, 1.2, lure=bool(self.tuned and mines))
             self.risk(m.get("danger", (0, 0, 0, 0)))
             self.done = not self.foes
@@ -684,9 +743,10 @@ class World:
         m, boss = self.m, self.foe("boss", self.m["den"], self.n("boss_hp"), 0)
         cap, each = m["cap"], self.body("hero", 0, 0).hp
         hatch = max(8, self.d["stats"].get(missions.LURKER, {}).get("build_time", self.stats[missions.LURKER]["build_time"]) / 2)
-        egg = {id(h): [0, 0] for h in self.heroes}         # 남은 바퀴, 알 수
-        for h in self.heroes:
-            h.full = each * cap
+        def fresh(h):                        # bag: 남은 바퀴, 알 수
+            h.full, h.bag = each * cap, [0, 0]
+        self.fresh = fresh
+        [fresh(h) for h in self.heroes]
         yield
         while True:
             boss.sh = boss.fsh * self.n("shield") / 100
@@ -699,7 +759,7 @@ class World:
             shot = 0
             for h in self.heroes:
                 n = max(1, math.ceil(h.hp / each))
-                e = egg[id(h)]
+                e = h.bag
                 quiet = self.t % m["wave"] < m["wave"] - hatch * .6 and not wild
                 if not self.naive and not e[0] and n < cap and quiet and self.rng.random() > self.k["slip"]:
                     e[1] = max(1, n - 1) if n > 1 else 1
@@ -732,8 +792,10 @@ class World:
             x.gun = {"ground": None, "air": None}
         spots = [(p[0] + 1, p[1] + 4) if self.dry(p[0] + 1, p[1] + 4) else (p[0] + 1, p[1] - 2) for p, _ in placed(m["nests"])]
         carry = self.body("helper", 0, 0).v
-        for h in self.heroes:                # tag: 있는 방(-1 은 시작), energy: 아비터가 가 있는 방, think: 그리로 가는 바퀴
+        def fresh(h):                        # tag: 있는 방(-1 은 시작), energy: 아비터가 가 있는 방, think: 그리로 가는 바퀴
             h.tag, h.energy, h.think = -1, h.who % len(nests), 45
+        self.fresh = fresh
+        [fresh(h) for h in self.heroes]
         yield
         while True:
             cycle += 1
@@ -779,15 +841,17 @@ class World:
 
     def do_ace(self):
         m, sent, cool = self.m, 0, 0
-        total, alive = self.n("total"), self.n("alive")
+        total, alive, ram = self.n("total"), self.n("alive"), self.u["foe"] == "Zerg Scourge"
         yield
         while True:
             cool -= 1
             if sent < total and len(self.foes) < alive and cool <= 0:
                 self.foe("foe", self.rng.choice(m["gates"]))
                 sent, cool = sent + 1, 3
-            for f in self.foes:
+            for f in self.foes if ram else []:
                 self.ram(f)
+            if not ram:
+                self.rush()
             for h in self.heroes:
                 bad = [f for f in self.foes if f.hp > 0]
                 self.tick_body(h)
@@ -806,94 +870,174 @@ class World:
             yield
 
 
-def measure(d: dict, stats: dict, games: int, who=(("보통", "혼자"), ("보통", "둘"), ("보통", "넷"), ("보통", "모두"), ("외길", "혼자"), ("외길", "모두"))) -> dict:
-    """섬을 차례로 games 번씩 돈다. 진 섬도 다음 섬은 이어서 재서 섬마다 확률을 낸다."""
+    def do_shelling(self):
+        """표시가 뜬 칸에서 나온다. 늦으면 죽는다. 외길은 아무 데나 서 있는 사람이다."""
+        m, cells = self.m, [p for p, _ in placed(self.m["cells"])]
+        end, turn, now, seen = m["rest"] + m["warn"], 0, [], 0
+        a, b = m["wide"] / 2, m["tall"] / 2
+
+        def hit(x, y, more=0.0):
+            return any(abs(x - cells[c - 1][0] - .5) < a + more and abs(y - cells[c - 1][1] - .5) < b + more for c in now)
+        yield
+        while True:
+            beat = self.t % (end + 2)
+            if beat == m["rest"]:
+                now = m["drops"][turn % len(m["drops"])] if m["order"] == "turn" else self.rng.choice(m["drops"])
+                turn, seen = turn + 1, self.t
+                for h in self.heroes:        # 알아채는 데 걸리는 바퀴. 실수하면 한참 늦는다
+                    h.think, h.go = self.k["react"] + (m["warn"] if self.naive or self.rng.random() < self.k["slip"] * .5 else self.rng.randrange(4)), None
+            for h in self.heroes:
+                if now and self.t - seen >= h.think and hit(h.x, h.y, .5):
+                    if h.go is None or hit(*h.go, .5):
+                        safe = [p for p in self.havens if not hit(*p, .5)]
+                        h.go = min(safe, key=lambda p: math.hypot(p[0] - h.x, p[1] - h.y), default=(h.x, h.y))
+                    self.step(h, *h.go)
+                if beat == end and hit(h.x, h.y):
+                    h.hp = 0
+            if beat == end:
+                now = []
+            self.risk(m.get("danger", (0, 0, 0, 0)))
+            self.done = self.t >= m["limit"] * rules.CLOCK - 1 and any(h.hp > 0 for h in self.heroes)
+            yield
+
+    def do_run(self):
+        """앞을 지나는 것이 멀어질 때까지 기다렸다가 간다."""
+        m, ends = self.m, [p for p, _ in placed(self.m["lanes"])]
+        lanes = [(ends[i], ends[i + 1]) for i in range(0, len(ends), 2)]
+        cars = [self.foe("foe", p, spread=0) for p, _q in lanes]
+        for c in cars:
+            c.tag = 1
+        reach = m["touch"] / 2 + .5
+        yield
+        while True:
+            for c, lane in zip(cars, lanes):
+                self.step(c, *lane[c.tag])
+                if math.hypot(c.x - lane[c.tag][0], c.y - lane[c.tag][1]) < .3:
+                    c.tag = 1 - c.tag
+            for h in self.heroes:
+                h.think -= 1
+                if h.think <= 0:             # 몇 걸음 앞에서 부딪칠지 본다
+                    h.think, look = self.k["react"], self.k["react"] + 10
+                    gx, gy = self.way(h, *m["exit"])
+                    L = math.hypot(gx - h.x, gy - h.y) or 1
+                    risky = not self.naive and self.rng.random() > self.k["slip"] and any(
+                        math.hypot(h.x + (gx - h.x) / L * h.v * k - c.x - (lane[c.tag][0] - c.x) / (math.hypot(lane[c.tag][0] - c.x, lane[c.tag][1] - c.y) or 1) * c.v * k,
+                                   h.y + (gy - h.y) / L * h.v * k - c.y - (lane[c.tag][1] - c.y) / (math.hypot(lane[c.tag][0] - c.x, lane[c.tag][1] - c.y) or 1) * c.v * k) < reach + .4
+                        for c, lane in zip(cars, lanes) for k in range(0, look, 2))
+                    close = [c for c in cars if gap(c, h) < reach + 1.6]
+                    h.go = self.flee(h, close) if risky and close else None if risky else tuple(m["exit"])
+                if h.go:
+                    self.step(h, *h.go)
+                if any(gap(c, h) < reach for c in cars):
+                    h.hp = 0
+            self.risk(m.get("danger", (0, 0, 0, 0)))
+            self.done = any(h.hp > 0 and abs(h.x - m["exit"][0]) < 2 and abs(h.y - m["exit"][1]) < 1.6 for h in self.heroes)
+            yield
+
+
+def crowd(d: dict) -> list[tuple[str, int]]:
+    """잴 것: 정한 인원의 보통 솜씨와 외길, 혼자 하는 능숙한 사람. 사람 수에 맞춰 바꾸는 맵이면 양 끝도 잰다."""
+    out = [("보통", d["aim"]), ("외길", d["aim"]), ("능숙", 1)]
+    return out + ([(s, n) for s, n in (("보통", 1), ("보통", d["players"])) if n != d["aim"]] if d.get("scaling") else [])
+
+
+def stock(d: dict, left: float | None = None) -> float:
+    """섬에 들어갈 때 남은 목숨. 뽑는 맵은 재는 섬이 실제보다 많으니 그만큼 늘려 잡는다."""
+    revive = d.get("revive")
+    if not revive:
+        return 0
+    if not revive["lives"]:
+        return 99
+    full = revive["lives"] * len(d["missions"]) / rules.length(d)
+    return revive["lives"] if revive.get("refill") else round(full) if left is None else left
+
+
+def measure(d: dict, stats: dict, games: int, who=None) -> dict:
+    """섬을 적은 차례로 games 번씩 돈다. 진 섬도 다음 섬은 이어서 재서 섬마다 확률을 낸다."""
     out = {}
-    for skill, size in who:
-        party = SIZES[size](d["players"])
+    for skill, party in who or crowd(d):
         rows = [{"won": 0, "time": [], "slow": 0, "wait": []} for _ in d["missions"]]
-        spent = 0
         for g in range(games):
-            tokens, rng = [0] * party, random.Random(g * 7919 + party)
+            tokens, rng, lives = [0] * party, random.Random(g * 7919 + party), stock(d)
             for row, m in zip(rows, d["missions"]):
-                w = World(d, stats, m, party, skill, tokens, rng)
+                w = World(d, stats, m, party, skill, tokens, rng, stock(d, lives))
                 won, t = w.play()
                 row["won"] += won
                 row["time"].append(t * rules.TICK)
                 row["slow"] += not won and bool(w.heroes)
                 row["wait"].append(w.wait * rules.TICK)
-                spent += sum(w.tokens)
-                tokens = w.tokens if won else [0] * party
-        out[skill, size] = [{"rate": r["won"] / games, "sec": sorted(r["time"])[len(r["time"]) // 2], "late": sorted(r["time"])[int(len(r["time"]) * .9)],
-                             "slow": r["slow"] / games, "wait": sorted(r["wait"])[int((len(r["wait"]) - 1) * .9)]} for r in rows]
+                tokens, lives = (w.tokens, w.lives) if won else ([0] * party, stock(d) // 2)      # 지면 절반쯤 남은 데서 이어 잰다
+        out[skill, party] = [{"rate": r["won"] / games, "sec": sorted(r["time"])[len(r["time"]) // 2], "slow": r["slow"] / games,
+                              "wait": sorted(r["wait"])[int((len(r["wait"]) - 1) * .9)]} for r in rows]
     return out
 
 
-def chance(rows) -> float:
-    return math.prod(r["rate"] for r in rows)
+def chance(d: dict, rows) -> float:
+    """한 판을 끝까지 갈 확률. 뽑는 섬은 가운데 확률로 보고, 다시 할 횟수를 함께 센다."""
+    first, pool, draw, last = rules.order(d)
+    rate = [r["rate"] for r in rows]
+    mean = sum(rate[n - 1] for n in pool) / len(pool) if pool else 0
+    steps = [rate[n - 1] for n in first] + [mean] * draw + [rate[n - 1] for n in last]
+    left = d.get("retry", {}).get("times", 0)
+    now = {left: 1.0}                        # 남은 횟수 → 확률
+    for p in steps:
+        out = {}
+        for k, v in now.items():
+            for fails in range(k + 1):
+                out[k - fails] = out.get(k - fails, 0) + v * (1 - p) ** fails * p
+        now = out
+    return sum(now.values())
 
 
-def judge(d: dict, table: dict) -> list[str]:
-    """최소 품질에 못 미치는 것과, 설계의 어느 칸을 고칠지. 같은 섬의 같은 문제는 사람 수를 묶어 한 줄로 적는다."""
-    found, runs = {}, []                     # (섬, 문제) → [(사람 수, 값)]
-
-    def note(m, what, size, value):
-        found.setdefault((m["id"], what), []).append((size, value))
-    for key, rows in table.items():
-        (skill, size), (low, high) = key, TARGET.get(key, (0, 1))
-        if size == "넷" and d["players"] <= 4 or size == "둘" and d["players"] <= 2 or size == "모두" and d["players"] == 1:
-            continue                         # 모두(혼자)와 같은 줄이다
-        mid = sorted(r["sec"] for r in rows)[len(rows) // 2]
+def judge(d: dict, table: dict) -> tuple[list[str], list[str]]:
+    """(거절할 것, 알려 줄 것). 고른 난이도와 어긋나거나 아예 못 깨는 것만 거절한다."""
+    floor_, (low, high), lazy = LEVELS[d["difficulty"]]
+    bad, tips, alone, level = [], [], [], d["difficulty"]
+    endless = d.get("retry", {}).get("times", 0) >= 20
+    for (skill, party), rows in table.items():
         for m, r in zip(d["missions"], rows):
-            if r["rate"] < low:
-                note(m, "hard", size, f"{r['rate']:.0%}")
-            if r["rate"] > high and m["kind"] not in EASY:
-                note(m, "easy", size, f"{r['rate']:.0%}")
-            if skill != "보통":
-                continue
-            if r["slow"] > .2:
-                note(m, "slow", size, f"{r['slow']:.0%}")
-            if r["wait"] > 45:
-                note(m, "wait", size, f"{r['wait']:.0f}초")
-            if r["sec"] < SECONDS[0]:
-                note(m, "short", size, f"{r['sec']:.1f}초")
-            elif r["sec"] > min(SECONDS[1], mid * 6):
-                note(m, "long", size, f"{r['sec']:.0f}초")
-        low, high = RUN.get(key, (0, 1))
-        p = chance(rows)
-        if not low <= p <= high:
+            who = f"missions[{m['id']}]({m['kind']})"
+            hard, slow = missions.KNOBS[m["kind"]]
+            if skill == "능숙":
+                if not m["limit"] and r["slow"] > .5:
+                    bad.append(f"{who}: 제한 시간이 없는데 혼자서는 이기지도 지지도 않습니다. limit 을 적거나 {slow} 를 낮추세요")
+                elif not r["rate"]:
+                    alone.append(m["id"])
+            elif skill == "보통":
+                if r["rate"] < floor_:
+                    bad.append(f"{who}: {party}명이 보통 솜씨로 {r['rate']:.0%} 깹니다. {level} 은 {floor_:.0%} 이상입니다. 고칠 칸: {hard}")
+                if r["slow"] > .25:
+                    bad.append(f"{who}: {party}명일 때 제한 시간이 {r['slow']:.0%} 의 판에서 다 됩니다. limit 을 늘리거나 {slow} 를 낮추세요")
+                if not SECONDS[0] <= r["sec"] <= SECONDS[1]:
+                    tips.append(f"{who}: 한 번 깨는 데 {r['sec']:.0f}초쯤 걸립니다. {'무엇을 하는 섬인지 알 틈이 없을 수 있습니다' if r['sec'] < SECONDS[0] else '한 곳에 오래 머뭅니다'}. 바꿀 칸: {slow}")
+                if r["wait"] > 45:
+                    tips.append(f"{who}: 할 일 없이 {r['wait']:.0f}초 넘게 기다리는 판이 열에 하나 있습니다. count 나 odds 를 낮추세요")
+            elif r["rate"] > .8 and level != "easy":
+                tips.append(f"{who}: 서서 쏘거나 따라가기만 해도 {r['rate']:.0%} 깹니다. 요령은 '{missions.SPEC[m['kind']]['trick']}' 입니다. 요령이 필요하게 하려면 {hard}")
+        p = chance(d, rows)
+        if skill == "보통" and not low <= p and not endless:
             worst = min(zip(rows, d["missions"]), key=lambda x: x[0]["rate"])[1]["id"]
-            best = [m["id"] for r, m in zip(rows, d["missions"]) if r["rate"] >= 1]
-            runs.append(f"한 판: {size} {skill} 끝까지 갈 확률 {p:.1%} (기준 {low:.0%}~{high:.0%}). " + (
-                f"가장 낮은 missions[{worst}] 부터 쉽게 고치세요" if p < low else f"질 일이 거의 없습니다. 늘 깨지는 섬 가운데 뒤쪽 것({', '.join(best[-3:])})을 어렵게 하세요"))
-    kinds, bad = {m["id"]: m["kind"] for m in d["missions"]}, []
-    for (name, what), rows in found.items():
-        hard, slow = missions.KNOBS[kinds[name]]
-        sizes = {s for s, _v in rows}
-        side = "[혼자, 모두] 의 앞 숫자" if sizes == {"혼자"} else "뒤 숫자" if "혼자" not in sizes else "두 숫자 다"
-        seen = ", ".join(f"{s} {v}" for s, v in rows)
-        bad.append(f"missions[{name}]({kinds[name]}): " + {
-            "hard": f"너무 어렵습니다. 보통 솜씨 탈출률 {seen} (기준 60% 이상). 고칠 칸: {hard} — {side}",
-            "easy": f"컨트롤 없이도 깨집니다. 서서 쏘기만 해도 {seen} (기준 혼자 75%, 모두 80% 이하). 요령은 '{missions.SPEC[kinds[name]]['trick']}' 입니다. 고칠 칸: {hard} — {side}",
-            "slow": f"제한 시간이 자주 다 됩니다({seen}). limit 을 늘리거나 {slow} 를 낮추세요 — {side}",
-            "wait": f"할 일 없이 {seen} 넘게 기다리는 판이 열에 하나 있습니다. count 를 줄이거나 odds 를 낮추세요",
-            "short": f"너무 빨리 끝납니다. {seen} ({SECONDS[0]}초 이상). 무엇을 하는 섬인지 알 틈도 없습니다. 올릴 칸: {slow} — {side}",
-            "long": f"한 곳에서 오래 막힙니다. {seen} ({SECONDS[1]}초, 다른 섬 가운데값의 6배까지). 낮출 칸: {slow} — {side}"}[what])
-    bad += runs
-    mid = table.get(("보통", "모두"))
-    if mid and len(mid) >= 8:
-        front, back = [chance(x) ** (1 / len(x)) for x in (mid[:len(mid) // 2], mid[len(mid) // 2:])]
+            bad.append(f"한 판: {party}명이 보통 솜씨로 끝까지 갈 확률이 {p:.1%} 입니다. {level} 은 {low:.1%}~{high:.0%} 입니다. 가장 낮은 missions[{worst}] 부터 쉽게 하거나 retry 를 늘리거나, 바라는 난이도에 맞게 difficulty 를 바꾸세요")
+        elif skill == "보통" and p > high and not endless:
+            bad.append(f"한 판: {party}명이 보통 솜씨로 끝까지 갈 확률이 {p:.0%} 입니다. {level} 은 {low:.1%}~{high:.0%} 입니다. 섬을 어렵게 하거나 retry 를 줄이거나, 바라는 난이도에 맞게 difficulty 를 바꾸세요")
+        elif skill == "외길" and p > lazy and not endless:
+            bad.append(f"한 판: 컨트롤 없이 서서 쏘기만 해도 {p:.1%} 는 끝까지 갑니다. {level} 은 {lazy:.1%} 까지입니다. 알림에 적힌 섬에 피하거나 준비해야 하는 것을 더하세요")
+    rows = table.get(("보통", d["aim"]))
+    if rows and len(rows) >= 6 and not d.get("route"):
+        front, back = [math.prod(r["rate"] for r in x) ** (1 / len(x)) for x in (rows[:len(rows) // 2], rows[len(rows) // 2:])]
         if front < back - .12:
-            bad.append(f"missions 의 차례: 앞 절반(섬마다 평균 {front:.0%})이 뒤 절반({back:.0%})보다 훨씬 어렵습니다. 순서를 바꾸거나 앞쪽을 쉽게 하세요")
-    return bad
+            tips.append(f"missions 의 차례: 앞 절반(섬마다 평균 {front:.0%})이 뒤 절반({back:.0%})보다 어렵습니다. 일부러 그런 것이 아니면 차례를 바꾸세요")
+    if alone:
+        tips.append(f"혼자: 아주 잘하는 사람도 모의에서 {', '.join(alone)} 을 못 깼습니다. {d['aim']}명에 맞춘 맵이면 괜찮습니다. 혼자 하는 사람도 끝을 보게 하려면 그 섬의 적이나 목표 체력을 낮추세요")
+    return bad, tips
 
 
 def report(d: dict, table: dict) -> str:
     keys = list(table)
-    lines = ["섬마다 탈출률 (보통은 걸리는 시간)", "  " + f"{'섬':<22}" + "  ".join(f"{b} {a}" for a, b in keys)]
+    lines = [f"섬마다 깨는 비율과 걸리는 시간 ({d['difficulty']}, {d['aim']}명 기준)", "  " + f"{'섬':<22}" + "  ".join(f"{b}명 {a:<6}" for a, b in keys)]
     for i, m in enumerate(d["missions"]):
-        cells = [f"{table[k][i]['rate']:>4.0%}" + (f" {table[k][i]['sec']:>4.0f}초" if k[0] != "외길" else "      ") for k in keys]
-        lines.append(f"  {i + 1:>2} {m['id']:<10}{m['kind']:<9} " + "  ".join(cells))
-    lines.append("  한 판                  " + "  ".join(f"{chance(table[k]):>5.1%}    " for k in keys))
-    total = sum(r["sec"] for r in table.get(("보통", "모두"), []))
-    return "\n".join(lines + [f"  모두 모였을 때 보통 솜씨로 {total / 60 + len(d['missions']) * d['hold_ticks'] * rules.TICK / 60:.0f}분쯤"])
+        lines.append(f"  {i + 1:>2} {m['id']:<10}{m['kind']:<9} " + "  ".join(f"{table[k][i]['rate']:>4.0%} {table[k][i]['sec']:>4.0f}초" for k in keys))
+    lines.append("  한 판(다시 하기 포함)  " + "  ".join(f"{chance(d, table[k]):>6.1%}    " for k in keys))
+    rows = table.get(("보통", d["aim"]), [])
+    total = sum(r["sec"] for r in rows) / max(1, len(rows)) * rules.length(d)
+    return "\n".join(lines + [f"  {d['aim']}명이 한 번도 안 지면 {total / 60 + rules.length(d) * d['hold_ticks'] * rules.TICK / 60:.0f}분쯤"])

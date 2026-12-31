@@ -1,7 +1,7 @@
 Trigger({{people}}){
 Conditions:
-	Deaths({{phase}}, Exactly, {{ENTER}});
-	Deaths({{stage}}, At least, 2);
+	Deaths({{phase}}, Exactly, {{PICK}});
+	Deaths({{stage}}, At least, 1);
 	Deaths({{beat}}, At most, 160);
 
 Actions:

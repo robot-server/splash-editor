@@ -29,11 +29,12 @@ from recipe import compare_maps, scmap
 HERE = os.path.dirname(os.path.abspath(__file__))
 EX = os.path.join(HERE, "examples")
 NAMES = ("lava-islands", "ice-islands")
-DESIGNS = {n: form.load(os.path.join(EX, n + ".json")) for n in NAMES}
-LAVA, ICE = (DESIGNS[n] for n in NAMES)
+ALL_NAMES = (*NAMES, "lab-rooms", "crystal-draw")
+EVERY = {n: form.load(os.path.join(EX, n + ".json")) for n in ALL_NAMES}
+DESIGNS = {n: EVERY[n] for n in NAMES}
+LAVA, ICE, LAB, DRAW = (EVERY[n] for n in ALL_NAMES)
 STATS = recipe.unit_stats()
 BUILDINGS = {n for n, r in STATS.items() if r["id"] > 105}
-ALL = [("보통", "혼자"), ("보통", "모두")]
 
 
 def read(name):
@@ -66,7 +67,18 @@ def run(*args):
 
 def short(d, n=3):
     """앞의 섬 몇 개만 남긴 설계. 흐름을 빨리 돌려 볼 때 쓴다."""
-    return {**d, "missions": d["missions"][:n]}
+    return {**{k: v for k, v in d.items() if k != "route"}, "missions": d["missions"][:n]}
+
+
+def only(d, *idents, **more):
+    """고른 섬만 남긴 설계"""
+    d = {**{k: v for k, v in d.items() if k != "route"}, "missions": [copy.deepcopy(pick(d, i)) for i in idents], **more}
+    return d
+
+
+def told(w, who, text):
+    """화면에 뜬 글 가운데 이 말이 든 것의 수"""
+    return sum(p == who and text in s for _t, p, s in w.said)
 
 
 class Form(unittest.TestCase):
@@ -105,12 +117,11 @@ class Form(unittest.TestCase):
         kite, storm, tower = (next(m["id"] for m in LAVA["missions"] if m["kind"] == k) for k in ("kite", "storm", "towers"))
         for edit, words in (
                 (lambda d: d["map"].update(size=[100, 100]), ("map.size", "표준 크기")),
-                (unit(kite, "hero", "Terran Marine"), (f"missions[{kite}].units", "1.3배")),
                 (unit(storm, "hero", "Terran Marine"), (f"missions[{storm}].units.hero", "쓸 수 없습니다")),
                 (unit(tower, "boss", "Protoss Carrier"), (f"missions[{tower}].units.boss", "쓸 수 없습니다")),
-                (lambda d: d.update(missions=d["missions"][:5]), ("missions:", "8~16개")),
+                (lambda d: d.update(missions=d["missions"][:1]), ("missions:", "2~20개")),
                 (lambda d: d["missions"].insert(1, {**copy.deepcopy(d["missions"][0]), "id": "again"}),
-                 ("missions 의 kind", "되풀이")),
+                 ("missions[again]", "모두 같습니다")),
                 (lambda d: d["names"].pop("Terran Goliath"), ("names.Terran Goliath", "빠졌습니다")),
                 (lambda d: d["stats"].update({"Zerg Drone": {"hp": 1}}), ("stats.Zerg Drone", "안 나오는")),
                 (lambda d: d["keep_closed"].clear(), (f"missions[{storm}]", "keep_closed")),
@@ -126,8 +137,8 @@ class Form(unittest.TestCase):
         first = LAVA["missions"][0]["id"]
         bad = recipe.shape(changed(LAVA, lambda d: d["missions"][0].update(limit=357)), STATS)
         self.assertTrue([b for b in bad if f"missions[{first}].limit" in b and "30 단위" in b], bad)
-        bad = recipe.shape(changed(LAVA, lambda d: d["missions"][0]["text"].update(tip="4분 안에 깨세요.")), STATS)
-        self.assertTrue([b for b in bad if f"missions[{first}].text.tip" in b and "{clock}" in b], bad)
+        tips = recipe.taste(changed(LAVA, lambda d: d["missions"][0]["text"].update(tip="4분 안에 깨세요.")))
+        self.assertTrue([b for b in tips if f"missions[{first}].text.tip" in b and "{clock}" in b], tips)
         d = changed(LAVA, lambda d: (d["missions"][0].update(limit=390), d["missions"][0]["text"].update(tip="시계 {clock} 안에 깨세요.")))
         text = rules.Rules(d, recipe.Say(d)).build()
         self.assertIn("시계 6:30 안에", text)
@@ -142,7 +153,8 @@ class Form(unittest.TestCase):
         self.assertGreater(len(likeness.judge(LAVA, LAVA, "예시")), 4)
         found = likeness.compare(changed(LAVA, flip), LAVA)
         self.assertGreaterEqual(len(found["모양"]), len(LAVA["missions"]) - 1)
-        self.assertEqual(likeness.judge(ICE, LAVA, "예시") + likeness.judge(LAVA, ICE, "예시"), [])
+        for a in EVERY.values():
+            self.assertEqual([b for o in EVERY.values() if o is not a for b in likeness.judge(a, o, "예시")], [])
 
     def mirror(self, s, w):
         if s[0] == "-":
@@ -193,9 +205,11 @@ class Form(unittest.TestCase):
     def test_cells_do_not_clash(self):
         used = [*rules.VARS.values(), *rules.SPARE]
         self.assertEqual(len(set(used)), len(used))
-        for d in DESIGNS.values():
-            here = recipe.cast(d) | set(recipe.PADS.values()) | {n for n, *_ in recipe.fixed_units(d)}
-            self.assertFalse(here & set(used), "맵에 나오는 유닛의 죽음 수를 값으로 쓴다")
+        own = {rules.GUARD, rules.RANK, rules.FALL, rules.SWAP}
+        self.assertFalse(own & set(used))
+        for d in EVERY.values():
+            here = recipe.cast(d) | set(recipe.BEACONS) | {n for n, *_ in recipe.fixed_units(d)}
+            self.assertFalse(here & (own | set(used)), "맵에 나오는 유닛의 죽음 수를 값으로 쓴다")
 
 
 class Flow(unittest.TestCase):
@@ -210,9 +224,6 @@ class Flow(unittest.TestCase):
                     fought = collections.Counter(s for _t, s, phase in w.trail if phase == rules.FIGHT)
                     self.assertEqual(fought, {n: 1 for n in range(1, len(d["missions"]) + 1)})
                     self.assertEqual(w.var("party"), size)
-
-    # unseen 의 알은 P12 것이라 체력도 P12 를 가리켜 채운다. 배운 맵도 같다. 이것 말고는 게임이 무시하는 자리를 쓰지 않는다
-    KNOWN = {("Modify Unit Hit Points", "Player 12", m["units"]["dummy"]) for d in DESIGNS.values() for m in d["missions"] if m["kind"] == "unseen"}
 
     def test_world_ignores_what_the_game_ignores(self):
         text = "\n".join(rules.trig([rules.SYSTEM], [], [f'Set Deaths("Player {p}", "Terran Barracks", Set To, 5)', f'Create Unit("Player {p}", "Zerg Egg", 1, "a")'])
@@ -231,9 +242,9 @@ class Flow(unittest.TestCase):
             for present in [(p,) for p in range(1, n + 1)] + [(2, n), (1, 3, n)]:
                 w = simulate.play(world(short(d), present), short(d))
                 self.assertEqual(w.ended, {f"Player {p}": "Victory" for p in present})
-                self.assertEqual((w.var("party"), w.lost - self.KNOWN), (len(present), set()))
+                self.assertEqual((w.var("party"), w.lost), (len(present), set()))
         w = simulate.play(world(LAVA, (3,)), LAVA)               # 섬을 모두 지나며 무시되는 줄이 더 없는지
-        self.assertEqual((w.ended, w.lost), ({"Player 3": "Victory"}, {k for k in self.KNOWN if k[2] == pick(LAVA, "embers")["units"]["dummy"]}))
+        self.assertEqual((w.ended, w.lost), ({"Player 3": "Victory"}, set()))
 
     def test_leaving_in_the_middle(self):
         """누가 언제 나가도 남은 사람이 이어 가고, 다음 섬부터 사람 수에 맞춘다. 남은 사람이 죽으면 바로 진다."""
@@ -272,6 +283,7 @@ class Flow(unittest.TestCase):
         for who in w.present:
             said = [s for _t, p, s in w.said if p == who]
             self.assertEqual(len(said), len(set(said)), who)
+            said = [s for s in said if s != rules.esc(d["text"]["room"])]
             self.assertEqual(len(said), len(d["missions"]) + 2)        # 시작, 섬마다 하나, 탈출
 
     def test_doing_nothing_ends_in_defeat(self):
@@ -307,7 +319,7 @@ class Flow(unittest.TestCase):
         """섬을 떠나면 그 섬의 유닛이 남지 않는다. 방의 유닛과 표시는 그대로다."""
         for d in DESIGNS.values():
             w = simulate.play(world(d, (1, 2)), d)
-            room = set(d["room"]["units"].values()) | set(recipe.PADS.values()) | {n for n, *_ in missions.halls(d)}
+            room = set(d["room"]["units"].values()) | {"Map Revealer"} | set(recipe.BEACONS) | {n for n, *_ in missions.halls(d)}
             left = {u[1] for u in w.units if u[0] != "Player 12"} - room
             self.assertLessEqual(left, {n for n, *_ in recipe.fixed_units(d)})
 
@@ -329,15 +341,15 @@ class Flow(unittest.TestCase):
         return simulate.play(world(d, (1, 2)), d, move), seen["safe"]
 
     def test_score_buys_a_token_and_a_pad_helps_everyone(self):
-        w, safe = self.token("shield")
-        self.assertEqual([heard(w, p, LAVA["text"]["shield"]) for p in w.present], [1, 1])
+        w, safe = self.token("pad1")
+        self.assertEqual([heard(w, p, LAVA["skills"]["pads"][0]["text"]) for p in w.present], [1, 1])
         on = [b for b, flags in safe if flags and all(flags)]
         self.assertTrue(on)
-        self.assertLess(max(on) - min(on), LAVA["skills"]["shield_ticks"] + 6)
+        self.assertLess(max(on) - min(on), LAVA["skills"]["pads"][0]["ticks"] + 6)
         self.assertFalse(any(safe[-1][1]))
         self.assertLess(w.score["Player 1", "Custom"], LAVA["skills"]["points"])
-        w, _ = self.token("heal")
-        self.assertEqual([heard(w, p, LAVA["text"]["heal"]) for p in w.present], [1, 1])
+        w, _ = self.token("pad2")
+        self.assertEqual([heard(w, p, LAVA["skills"]["pads"][1]["text"]) for p in w.present], [1, 1])
 
     def test_leader_can_count_down(self):
         d, signal = LAVA, LAVA["room"]["units"]["signal"]
@@ -385,74 +397,369 @@ class Flow(unittest.TestCase):
         self.assertEqual((w.ended, heard(w, "Player 1", "\x04구석에서")), ({"Player 1": "Victory"}, 1))
 
 
-class Quality(unittest.TestCase):
-    """최소 품질에 못 미치는 설계를 거절하는지. 예시 설계를 한 군데씩 망쳐 본다."""
+class Open(unittest.TestCase):
+    """설계가 고르는 것마다 트리거가 정말 그렇게 도는지."""
 
-    def judge(self, d, who):
+    def fight(self, d, step, present=(1, 2), seed=0, limit=9000):
+        """싸우는 동안 바퀴마다 step(w, 섬) 을 부르며 끝까지 돌린다."""
+        w = world(d, present, seed)
+        while len(w.ended) < len(w.present) and w.t < limit:
+            if w.var("phase") == rules.FIGHT and w.var("beat") > 12:
+                step(w, d["missions"][w.var("stage") - 1])
+            w.step()
+        return w
+
+    def test_failing_an_island_starts_it_over(self):
+        d, fails = only(ICE, "harbor", "hatchery"), []
+
+        def step(w, m):
+            if m["id"] == "hatchery" and len(fails) < 2:
+                fails.append(len(w.find(rules.PROPS, m["units"]["target"])))
+                w.drop(rules.TEAM, m["units"]["hero"])
+            else:
+                simulate.clear(w, m)
+        w = self.fight(d, step)
+        self.assertEqual(set(w.ended.values()), {"Victory"})
+        self.assertEqual(collections.Counter(s for _t, s, p in w.trail if p == rules.FIGHT), {1: 1, 2: 3})
+        self.assertEqual(fails, [len(pick(ICE, "hatchery")["eggs"])] * 2)         # 다시 하면 알도 처음 수대로 선다
+        self.assertEqual((told(w, "Player 1", "남은 기회 \\x041번"), told(w, "Player 1", "남은 기회 \\x040번")), (1, 1))
+        w = self.fight(d, lambda w, m: w.drop(rules.TEAM, m["units"]["hero"]))
+        self.assertEqual((set(w.ended.values()), sum(p == rules.FIGHT for _t, _s, p in w.trail)), ({"Defeat"}, d["retry"]["times"] + 1))
+        w = self.fight({**d, "retry": {"times": 99}}, lambda w, m: w.drop(rules.TEAM, m["units"]["hero"]), limit=4000)
+        self.assertEqual(w.ended, {})
+
+    def test_the_dead_come_back_while_lives_last(self):
+        d, hero = only(DRAW, "duel", "pass", revive={"ticks": 36, "lives": 2}), pick(DRAW, "duel")["units"]["hero"]
+        got = []
+
+        def step(w, m):
+            men = w.find("Player 2", hero)
+            if m["id"] == "duel" and men and len(got) < 3:
+                w.drop("Player 2", hero)
+                got.append(w.t)
+            if m["id"] != "duel" or len(got) == 3 and w.t > got[-1] + 80:
+                simulate.clear(w, m)
+        w = self.fight(d, step)
+        self.assertEqual((set(w.ended.values()), told(w, "Player 2", "되살아났습니다"), w.var("lives")), ({"Victory"}, 2, 0))
+        self.assertTrue(all(36 <= b - a < 60 for a, b in zip(got, got[1:])), got)
+        w = self.fight(d, lambda w, m: w.drop(rules.TEAM, m["units"]["hero"]))     # 모두 죽어도 목숨이 남으면 기다린다
+        self.assertEqual((set(w.ended.values()), told(w, "Player 1", "되살아났습니다") + told(w, "Player 2", "되살아났습니다")), ({"Defeat"}, 2))
+
+    def test_islands_are_drawn_without_repeats(self):
+        ids, seen = [m["id"] for m in DRAW["missions"]], set()
+        for seed in range(4):
+            w = simulate.play(world(DRAW, (1, 2), seed), DRAW)
+            went = [ids[s - 1] for _t, s, p in w.trail if p == rules.FIGHT]
+            self.assertEqual((set(w.ended.values()), len(went), len(set(went))), ({"Victory"}, 7, 7))
+            self.assertEqual((went[0], went[-1]), ("landing", "thief"))
+            self.assertEqual([told(w, "Player 1", f"가운데 {k}번째") for k in range(1, 8)], [1] * 7)
+            seen.add(tuple(went))
+        self.assertGreater(len(seen), 2)
+
+    def buy(self, effect, step, present=(1, 2), **more):
+        """발판을 하나만 두고, 첫 사람이 기술병을 얻어 발판에 올린다."""
+        d = only(DRAW, "duel", "pass", revive=None)
+        d.pop("revive")
+        d["skills"] = {"points": 400, "pads": [{"effect": effect, "at": [8, 7], "name": "{cost}", "text": "샀다", "sound": "Button", "cost": 2, **more}]}
+        token, log, got = d["room"]["units"]["token"], [], []
+
+        def go(w, m):
+            if m["id"] == "duel" and w.var("beat") < 20:
+                w.score["Player 1", "Custom"] = 400
+            elif m["id"] == "duel" and w.var("beat") == 40:
+                have = w.find("Player 1", token)
+                w.put(have[:1], "pad1")      # 하나로는 모자라다
+                got.append(len(have))
+            elif m["id"] == "duel" and w.var("beat") == 60:
+                self.assertEqual(told(w, "Player 1", "샀다"), 0)
+                w.put(w.find("Player 1", token)[:2], "pad1")
+            step(w, m, log)
+        w = self.fight(d, go, present)
+        self.assertGreater(got[0], 2)
+        return w, log
+
+    def test_pads_do_what_they_say(self):
+        def dead(w, m, log):
+            if w.var("beat") == 30:
+                w.drop("Player 2", m["units"]["hero"])
+            if w.var("beat") in (58, 66):
+                log.append(len(w.find("Player 2", m["units"]["hero"])))
+            if w.var("beat") > 90:
+                simulate.clear(w, m)
+        w, log = self.buy("revive", dead)
+        self.assertEqual((log[:2], told(w, "Player 2", "샀다")), ([0, 1], 1))
+
+        def strike(w, m, log):
+            if w.var("beat") in (59, 62):
+                log.append(len(w.find(rules.SYSTEM, m["units"]["foe"])))
+            if w.var("beat") > 90:
+                simulate.clear(w, m)
+        w, log = self.buy("strike", strike, kills=3)
+        self.assertLessEqual(log[1], log[0] - 2)          # 그 사이 새로 하나 나올 수 있다
+
+        def calm(w, m, log):
+            log.append((w.var("beat"), w.var("calm")))
+            if w.var("beat") > 120:
+                simulate.clear(w, m)
+        w, log = self.buy("calm", calm, ticks=30)
+        on = [b for b, v in log if v]
+        self.assertTrue(28 <= max(on) - min(on) <= 32, on)
+
+        def mine(w, m, log):
+            log.append([bool(u[4]) for p in ("Player 1", "Player 2") for u in w.find(p, m["units"]["hero"])] if 62 < w.var("beat") < 70 else None)
+            if w.var("beat") > 120:
+                simulate.clear(w, m)
+        w, log = self.buy("shield", mine, ticks=20, who="me")
+        self.assertIn([True, False], log)
+        self.assertEqual((told(w, "Player 1", "샀다"), told(w, "Player 2", "샀다")), (1, 0))
+
+    def test_people_get_different_units(self):
+        d, seen = only(LAB, "kennel", "corridor"), {}
+
+        def step(w, m):
+            seen.setdefault(m["id"], [sorted({u[1] for u in w.find(p, "Men")}) for p in w.present])
+            simulate.clear(w, m)
+        self.fight(d, step, (2, 3, 4))
+        self.assertEqual(seen["kennel"], [["Terran Marine"], ["Terran Ghost"], ["Terran Medic"]])
+        seen.clear()
+        self.fight(d, step, (4,))                         # 혼자면 어느 자리에서도 첫째 것을 받는다
+        self.assertEqual(seen["kennel"], [["Terran Marine"]])
+
+        def last(w, m):                                   # 메딕만 남으면 진 것이다
+            w.drop(rules.TEAM, "Terran Marine")
+            w.drop(rules.TEAM, "Terran Ghost")
+        self.assertEqual(self.fight({**d, "retry": {"times": 1}}, last, (1, 2, 3)).var("why"), 1)
+
+    def test_swap_pad_changes_the_unit_once(self):
+        d, log = only(DRAW, "landing", "duel"), []
+
+        def step(w, m):
+            if m["id"] != "landing" or w.var("beat") > 60:
+                return simulate.clear(w, m)
+            if w.var("beat") in (20, 40):
+                w.put(w.find("Player 1", "Men"), f"s1 swap{2 if w.var('beat') == 20 else 1}")
+            if w.var("beat") in (30, 50):
+                log.append([u[1] for u in w.find("Player 1", "Men") if u[1] != d["room"]["units"]["token"]])
+        self.fight(d, step)
+        self.assertEqual(log, [["Alan Schezar (Goliath)"]] * 2)
+
+    def test_bombs_kill_only_the_marked_cells(self):
+        d, log = only(LAB, "press", "corridor", retry={"times": 1}), {}
+
+        def step(w, m):
+            if m["id"] != "press":
+                return simulate.clear(w, m)
+            zone = w.boxes["s1 zone"]
+            for p, spot in (("Player 1", "s1 cell1"), ("Player 2", None)):
+                for u in w.find(p, "Men"):
+                    x, y, a, b = w.boxes[spot] if spot else (zone[0], zone[1], .2, .2)
+                    u[2:4] = x + a / 2, y + b / 2
+            log.setdefault("mark", len(w.find(rules.SYSTEM, m["units"]["mark"])) or None) if w.find(rules.SYSTEM, m["units"]["mark"]) else None
+            log[w.var("beat")] = [len(w.find(p, "Men")) for p in ("Player 1", "Player 2")]
+        w = self.fight(d, step)
+        self.assertEqual((set(w.ended.values()), log["mark"]), ({"Victory"}, len(pick(LAB, "press")["drops"][0])))
+        first = min(b for b, v in log.items() if b != "mark" and v[0] == 0)
+        self.assertAlmostEqual(first, pick(LAB, "press")["rest"] + pick(LAB, "press")["warn"], delta=4)
+        self.assertTrue(all(v[1] == 1 for b, v in log.items() if b != "mark"))
+        self.assertAlmostEqual(max(b for b in log if b != "mark"), pick(LAB, "press")["limit"] * rules.CLOCK, delta=12)       # 시계가 0 이 되면 깬다
+
+    def test_running_into_a_patrol_kills(self):
+        d = only(LAB, "corridor", "press")
+
+        def step(w, m):
+            if m["id"] != "corridor":
+                return simulate.clear(w, m)
+            if w.var("beat") == 20:
+                w.put(w.find("Player 1", "Men"), "s1 post2")
+            if w.var("beat") == 30:
+                self.assertEqual([len(w.find(p, "Men")) for p in ("Player 1", "Player 2")], [0, 1])
+                w.put(w.find("Player 2", "Men"), "s1 exit")
+        self.assertEqual(set(self.fight(d, step).ended.values()), {"Victory"})
+
+    def test_only_the_current_island_is_lit(self):
+        for mode, left in (("now", 1), ("been", 2)):
+            lit = []
+
+            def step(w, m):
+                lit.append({n for n in (1, 2) if w.find(rules.PROPS, "Map Revealer", f"s{n} zone")})
+                simulate.clear(w, m)
+            self.fight(only(LAB, "corridor", "press", sight={"mode": mode}), step)
+            self.assertEqual((lit[0], len(lit[-1])), ({1}, left))
+        for d in EVERY.values():                          # 섬마다 어느 칸도 리빌러 시야(10타일) 안이다
+            for m in d["missions"]:
+                (w, h), eyes = m["size"], missions.eyes(m)
+                self.assertLessEqual(max(min(((x - a) ** 2 + (y - b) ** 2) ** .5 for a, b in eyes) for x in range(w + 1) for y in range(h + 1)), 11.4, m["id"])
+
+    def test_ways_the_swarm_arrives(self):
+        gates = len(pick(LAB, "kennel")["gates"])
+        for flow, more in (("burst", {}), ("turns", {}), ("drip", {"gap": 6})):
+            d = only(LAB, "kennel", "corridor")
+            d["missions"][0].update(flow=flow, count=6, waves=2, mix_count=2, **more)
+            seen, total = [], collections.Counter()
+            old = simulate.World.put
+
+            def put(w, units, where, old=old):
+                if where.startswith("s1 gate"):
+                    seen.append((where, len(units)))
+                    total.update(u[1] for u in units)
+                old(w, units, where)
+            simulate.World.put = put
+            try:
+                w = simulate.play(world(d, (1,)), d)
+            finally:
+                simulate.World.put = old
+            self.assertEqual(set(w.ended.values()), {"Victory"})
+            self.assertEqual(dict(total), {"Zerg Zergling": 12, "Zerg Hydralisk": 2 if flow == "drip" else 4}, flow)
+            self.assertEqual(len({g for g, _n in seen}), min(gates, 2) if flow == "turns" else gates, flow)
+            if flow == "drip":
+                self.assertEqual({n for _g, n in seen}, {1})
+
+    def test_what_a_user_may_ask_for(self):
+        """코드를 안 고치고 설계만 바꿔서 된다. 말 → 바꾼 칸. NOTES 의 표와 같다."""
+        def drop(*keys):
+            return lambda d: [d.pop(k, None) for k in keys]
+
+        def plain(d):                                     # 상점도 방도 없이
+            d["missions"] = [m for m in d["missions"] if m["kind"] not in missions.BUILDINGS]
+            [d.pop(k) for k in ("skills", "room")]
+            [d["text"].pop(k) for k in ("token", "board", "three", "two", "one", "go")]
+            d["text"]["marks"].pop("signal")
+            [d["sounds"].pop(k) for k in ("token", "count")]
+            d["text"].update({k: "\u0007이기고 \u0006진다" for k in ("objectives", "intro")}, briefing=["가자"])
+
+        def same(d):
+            d["missions"] = [{**copy.deepcopy(pick(LAVA, "stampede")), "id": f"wave{i}", "at": [2 + 34 * i, 2], "count": 5 + i, "flow": f, **g} for i, (f, g) in enumerate((("burst", {}), ("turns", {}), ("drip", {"gap": 10})))]
+            d["bend"] = {"kinds": "치고 빠지기 섬만 계속하고 싶어"}
+        asks = {
+            "섬 다섯 개짜리로 짧게": (LAVA, lambda d: d.update(missions=d["missions"][:5])),
+            "치고 빠지기 섬만 계속": (LAVA, same),
+            "마지막에 도망자 잡기": (LAVA, lambda d: d["missions"].append(d["missions"].pop(2))),
+            "전멸해도 세 번까지 그 섬부터 다시": (LAVA, lambda d: (d.update(retry={"times": 3}), d["text"].update(again="{left}"), d["sounds"].update(bad="Buzz"))),
+            "죽으면 30초 뒤에 살아나게, 팀 목숨 다섯 개": (LAVA, lambda d: (d.update(revive={"ticks": 357, "lives": 5}), d["text"].update(back="왔다"))),
+            "할 때마다 섬 순서가 섞이게": (LAVA, lambda d: (d.update(route={"first": [], "last": ["sky"]}), d["text"].update(step="{number}", stage="{title}")),),
+            "기술 방 없이 순수 컨트롤로": (LAVA, plain),
+            "점수로 죽은 사람을 살리게": (LAVA, lambda d: d["skills"]["pads"][1].update(effect="revive")),
+            "신호 기능은 빼 줘": (LAVA, lambda d: ([d["room"].pop(k) for k in ("signal", "caller")], d["room"]["units"].pop("signal"), d["names"].pop("Jim Raynor (Marine)"), d["text"]["marks"].pop("signal"),
+                                                 [d["text"].pop(k) for k in ("three", "two", "one", "go")], d["sounds"].pop("count"), d["text"].update(objectives="\u0007이기고 \u0006진다"))),
+            "시간 제한은 없애 줘": (LAVA, lambda d: ([m.update(limit=None) for m in d["missions"]], d["text"].pop("timeout"))),
+            "우주 기지 말고 네모난 방으로": (LAB, lambda d: d["map"].update(tileset=6, ground=[["Dirt", 0.3]])),
+            "처음부터 다 보이게": (LAVA, lambda d: d.update(sight={"mode": "all", "why": "처음 하는 사람이 길을 미리 보고 싶어 한다"})),
+            "사람 수에 맞춰 적을 바꿔 줘": (LAVA, lambda d: (d.update(scaling="혼자 할 때는 적게 나오게 해 줘"), pick(d, "stampede").update(count=[3, 12]))),
+        }
+        for ask, (base, edit) in asks.items():
+            d = changed(base, edit)
+            team = recipe.cast(d)
+            d["names"], d["stats"] = ({k: v for k, v in d[part].items() if k in team} for part in ("names", "stats"))
+            self.assertEqual(form.check(d) + recipe.shape(d, STATS), [], ask)
+            for present in ((1,), (1, 2)):
+                w = simulate.play(world(d, present), d)
+                self.assertEqual((set(w.ended.values()), w.lost), ({"Victory"}, set()), ask)
+
+    def test_wrong_choices_are_refused(self):
+        for base, edit, words in (
+                (LAVA, lambda d: pick(d, "stampede").update(count=[3, 12]), ("missions[stampede].count", "scaling")),
+                (LAVA, lambda d: d.update(sight={"mode": "all"}), ("sight.mode", "sight.why")),
+                (LAVA, lambda d: d.update(difficulty="쉬움"), ("difficulty", "easy")),
+                (LAVA, lambda d: d["skills"]["pads"][0].update(name="모두 무적"), ("skills.pads[1].name", "{cost}")),
+                (LAVA, lambda d: d["skills"]["pads"][0].pop("ticks"), ("skills.pads[1]", "ticks")),
+                (LAVA, lambda d: d.pop("room"), ("room", "skills")),
+                (LAVA, lambda d: d.update(bend={"boss": "없이"}), ("bend", "풀 수 있는 것은")),
+                (LAVA, lambda d: d["missions"].__setitem__(slice(None), [{**copy.deepcopy(pick(d, "stampede")), "id": f"w{i}", "count": 3 + i} for i in range(4)]), ("missions 의 kind", "bend.kinds")),
+                (DRAW, lambda d: d["route"].update(draw=30), ("route", "draw")),
+                (DRAW, lambda d: d["text"].update(stage="{number}"), ("text.stage", "text.step")),
+                (DRAW, lambda d: pick(d, "landing").pop("swaps"), ("missions[landing].share", "swaps")),
+                (LAB, lambda d: pick(d, "press")["drops"].append(list(range(1, 10))), ("missions[press].drops", "피할 데")),
+                (LAB, lambda d: pick(d, "grid")["units"].update(mark="Protoss Observer"), ("missions[grid].units.mark", "안 보입니다")),
+                (LAB, lambda d: pick(d, "corridor")["lanes"].extend([[10, 5], [18, 5]]), ("missions[corridor].lanes", "겹칩니다")),
+                (LAB, lambda d: pick(d, "kennel").update(support=["Terran Marine"]), ("missions[kennel].support", "첫째")),
+                (LAB, lambda d: pick(d, "kennel").update(flow="drip"), ("missions[kennel].flow", "gap")),
+                (LAB, lambda d: d["map"].update(tileset=3), ("map.paint", "rect"))):
+            bad = recipe.shape(changed(base, edit), STATS)
+            self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
+
+
+class Quality(unittest.TestCase):
+    """고른 난이도에 안 맞거나 못 노는 설계를 거절하는지. 예시 설계를 한 군데씩 망쳐 본다."""
+
+    def judge(self, d, who=None):
         return balance.judge(d, balance.measure(d, STATS, 10, who))
 
-    def one(self, kind, edit, who=(("보통", "혼자"), ("외길", "혼자"))):
-        d = copy.deepcopy(LAVA)
-        d["missions"] = [m for m in d["missions"] if m["kind"] == kind]
+    def one(self, ident, edit, base=LAVA):
+        d = copy.deepcopy(only(base, ident))
         edit(d, d["missions"][0])
-        return [b for b in self.judge(d, who) if b.startswith("missions[")]
+        return self.judge(d, (("보통", d["aim"]), ("외길", d["aim"])))
 
     def test_too_hard(self):
-        bad = self.one("kite", lambda d, m: m.update(count=[24, 40]))
-        self.assertTrue([b for b in bad if "너무 어렵습니다" in b and "count" in b], bad)
+        bad, _ = self.one("stampede", lambda d, m: m.update(count=40))
+        self.assertTrue([b for b in bad if "missions[stampede]" in b and "50% 이상" in b and "count" in b], bad)
 
     def test_too_easy(self):
-        bad = self.one("kite", lambda d, m: (m.update(count=[1, 1]), d["stats"].setdefault(m["units"]["hero"], {}).update(hp=2000)))
-        self.assertTrue([b for b in bad if "컨트롤 없이도" in b], bad)
+        bad, tips = self.one("stampede", lambda d, m: (m.update(count=4), d["stats"].setdefault(m["units"]["hero"], {}).update(hp=2000)))
+        self.assertTrue([b for b in bad if b.startswith("한 판") and "서서 쏘기만" in b], bad)
+        self.assertTrue([t for t in tips if "missions[stampede]" in t and "서서 쏘거나" in t], tips)
+        bad, _ = self.one("stampede", lambda d, m: (d.update(difficulty="easy"), m.update(count=4), d["stats"].setdefault(m["units"]["hero"], {}).update(hp=2000)))
+        self.assertEqual(bad, [])                         # 쉬운 맵을 바라면 그대로 만든다
 
     def test_drags_on(self):
-        bad = self.one("barrage", lambda d, m: d["stats"].setdefault(m["units"]["target"], {}).update(hp=9000))
-        self.assertTrue([b for b in bad if "오래 막힙니다" in b or "제한 시간" in b], bad)
+        bad, tips = self.one("dropship", lambda d, m: d["stats"].setdefault(m["units"]["target"], {}).update(hp=9000))
+        self.assertTrue([b for b in bad if "제한 시간" in b], bad)
 
     def test_unbeatable_run(self):
-        d = changed(LAVA, lambda d: [d["stats"].setdefault(m["units"]["hero"], {}).update(hp=5, shields=0) for m in d["missions"]])
-        self.assertTrue([b for b in self.judge(d, ALL) if b.startswith("한 판")])
+        d = changed(LAVA, lambda d: [d["stats"].setdefault(missions.heroes(m)[0], {}).update(hp=5, shields=0) for m in d["missions"]])
+        self.assertTrue([b for b in self.judge(d, (("보통", 4),))[0] if b.startswith("한 판")])
+
+    def test_retry_and_level_change_the_verdict(self):
+        """같은 섬이라도 다시 할 횟수가 많으면 끝까지 갈 확률이 오르고, 난이도를 바꾸면 기준이 바뀐다."""
+        rows = [{"rate": .6}] * 5
+        p = [balance.chance({**short(LAVA, 5), "retry": {"times": n}}, rows) for n in (0, 2, 6)]
+        self.assertAlmostEqual(p[0], .6 ** 5)
+        self.assertTrue(p[0] < p[1] < p[2] < 1)
+        d = {**DRAW, "retry": {"times": 0}}
+        self.assertAlmostEqual(balance.chance(d, [{"rate": .5}] + [{"rate": 1}] * 8 + [{"rate": .5}]), .25)
+
+    def test_heads_do_not_change_the_enemy(self):
+        """보정을 안 켜면 몇 명이 하든 트리거가 사람 수를 보지 않는다."""
+        party = f'"{rules.VARS["party"]}", Exactly'
+        for d in EVERY.values():
+            text = rules.Rules(d, recipe.Say(d)).build()
+            self.assertEqual({b.split("{")[0] for b in text.split("Trigger(") if party in b and f'"{rules.VARS["phase"]}", Exactly, {rules.COUNT})' not in b}, set())
+        self.assertIn(party, rules.Rules(changed(LAVA, lambda d: pick(d, "stampede").update(count=[3, 12])), recipe.Say(LAVA)).build().replace(f'"{rules.VARS["phase"]}", Exactly, {rules.COUNT})', ""))
 
     def test_no_single_trick_wins(self):
         for d in DESIGNS.values():
-            table = balance.measure(d, STATS, 10, (("외길", "혼자"), ("외길", "모두")))
-            for rows in table.values():
-                self.assertLess(balance.chance(rows), .02)
+            rows = balance.measure(d, STATS, 10, (("외길", d["aim"]),))
+            self.assertLess(balance.chance(d, rows["외길", d["aim"]]), .02)
 
-    def ground(self, edit):
-        return recipe.survey(changed(LAVA, edit))
+    def ground(self, edit, base=LAVA):
+        return recipe.survey(changed(base, edit))
 
     def test_broken_path(self):
-        ident = next(m["id"] for m in LAVA["missions"] if m["kind"] == "chase")
-
         def cut(d):
-            m = pick(d, ident)
-            (x, y), (w, h) = m["start"], m["size"]
+            m = pick(d, "biker")
+            (x, y), _size = m["start"], m["size"]
             m["land"] = [["o", x, y, 5, 4]]
-        bad = self.ground(cut)
-        self.assertTrue([b for b in bad if f"missions[{ident}].land" in b and "끊겼습니다" in b], bad)
+        bad, _tips = self.ground(cut)
+        self.assertTrue([b for b in bad if "missions[biker].land" in b and "끊겼습니다" in b], bad)
 
-    def test_joined_islands_and_broken_ring(self):
-        ident = next(m["id"] for m in LAVA["missions"] if m["kind"] == "kite")
-
-        def fill(d):
-            m = pick(d, ident)
-            m["land"] = [s for s in m["land"] if s[0] != "-"]
-        bad = self.ground(fill)
-        self.assertTrue([b for b in bad if ident in b and "고리" in b], bad)
-
-    def test_square_islands(self):
+    def test_square_and_plain_islands_are_allowed(self):
+        """네모난 섬, 고리가 아닌 kite, 한 가지 바닥은 취향이다. 알려 줄 수는 있어도 거절하지 않는다."""
         def box(d):
-            for m in d["missions"]:
-                w, h = m["size"]
-                m["land"] = [["r", h / 2, h / 2, h / 2, w - h / 2, h / 2]] if w > h else [["o", w / 2, h / 2, w / 2, h / 2]]
-        self.assertTrue(self.ground(box))
+            m = pick(d, "stampede")
+            m.update(land=[["b", 1, 1, m["size"][0] - 2, m["size"][1] - 2]], ground=[], start=[8, 14])
+        bad, _tips = self.ground(box)
+        self.assertFalse([b for b in bad if "네모" in b or "고리" in b or "ground" in b], bad)
+
+    def test_rect_rooms_do_not_leak(self):
+        """rect 방은 이어질 곳은 이어지고 방끼리는 막힌다. 벽을 뚫으면 잡는다."""
+        self.assertEqual(self.ground(lambda d: None, LAB)[0], [])
+        bad, _ = self.ground(lambda d: pick(d, "vats").update(land=[["b", 3, 2, 22, 5], ["b", 11, 10, 14, 8]]), LAB)
+        self.assertTrue([b for b in bad if "missions[vats].land" in b and "끊겼습니다" in b], bad)
 
 
 # 설치본의 arr\\weapons.dat 를 따로 읽어 옮긴 원래 값: 무기 번호 → (사거리 픽셀, 공격 간격 프레임)
 WEAPONS = {0: (128, 15), 1: (160, 15), 2: (224, 22), 3: (192, 22), 4: (160, 30), 5: (160, 22), 16: (160, 30), 18: (160, 30), 19: (192, 30), 21: (192, 30),
            23: (192, 22), 29: (224, 15), 38: (128, 15), 39: (160, 15), 46: (256, 30), 47: (256, 30), 48: (96, 30), 49: (96, 30), 52: (224, 15), 66: (128, 30),
-           69: (96, 22), 73: (128, 30), 75: (128, 30), 77: (160, 45), 78: (160, 45), 112: (192, 22), 113: (192, 22), 114: (128, 30), 116: (192, 22)}
+           69: (96, 22), 70: (64, 20), 71: (64, 20), 73: (128, 30), 75: (128, 30), 77: (160, 45), 78: (160, 45), 112: (192, 22), 113: (192, 22), 114: (128, 30), 116: (192, 22)}
 PIECES = {n: json.loads(read(f"options/eud-islands-{n.split('-')[0]}.json")) for n in NAMES}
 
 
@@ -487,7 +794,7 @@ class Tune(unittest.TestCase):
                     continue                 # 건물이나 특수 유닛
                 d = {"missions": [{**m, "units": {**m["units"], role: unit}}], "options": {"eud_islands": {"islands": {m["id"]: {"range": 5, "cooldown": 20}}}}}
                 t = tune.target(d, d["missions"][0], STATS)
-                if t:
+                if t and t["range"][0] >= tune.SHORT:
                     self.assertEqual((t["range"][0], t["cooldown"][0]), WEAPONS[t["weapon"]], unit)
                     self.assertEqual(t["seek"][0], max([row["target_range"], *(row[k + "_range"] // 32 for k in tune.arms(unit, STATS))]), unit)
                     seen.add(t["weapon"])
@@ -562,7 +869,7 @@ class Tune(unittest.TestCase):
                 (lambda d: (unit("shield", foe="Norad II (Battlecruiser)", boss="Arcturus Mengsk (Battlecruiser)")(d), isle("shield", range=4, cooldown=20)(d)),
                  ("shield", "같이 나오는 Arcturus")),                              # 이름은 달라도 무기 번호가 같다
                 (lambda d: (unit("convoy", foe="Jim Raynor (Marine)")(d), isle("convoy", range=7, cooldown=25)(d)), ("convoy", "사람도 Jim Raynor")),
-                (lambda d: d["missions"].append({**copy.deepcopy(pick(d, "spores")), "id": "again"}), ("spores", "again 섬에 미리 서 있는"))):
+                (unit("convoy", foe="Protoss Zealot"), ("convoy", "근접 무기"))):
             bad = tune.judge(on("lava-islands", edit), STATS)
             self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
         for name in NAMES:
@@ -597,11 +904,18 @@ class Tune(unittest.TestCase):
         self.assertEqual(w.body("foe", 5, 5).gun["ground"][2:4], (6, 22.5))
         self.assertEqual(w.body("hero", 5, 5).gun["ground"][2], 5)
 
-        def only(d):
+        def hard(d):
             d["options"]["eud_islands"]["islands"]["shield"].update(range=6, cooldown=40)
             d["missions"] = [pick(d, "shield")]
-        bad = balance.judge(on("lava-islands", only), balance.measure(on("lava-islands", only), STATS, 6, (("보통", "혼자"),)))
-        self.assertTrue([b for b in bad if "missions[shield]" in b and "너무 어렵습니다" in b], bad)
+        d = on("lava-islands", hard)
+        bad, _ = balance.judge(d, balance.measure(d, STATS, 6, (("보통", 1),)))
+        self.assertTrue([b for b in bad if "missions[shield]" in b and "이상입니다" in b], bad)
+
+    def test_shuffled_islands_write_every_cell(self):
+        """차례를 섞으면 앞 섬을 모르니 섬마다 모든 칸을 적는다."""
+        d = on("lava-islands", lambda d: d.update(route={"first": [], "last": []}))
+        rows = tune.memory(d, STATS)
+        self.assertEqual({len(r) for r in rows}, {len(rows[0])})
 
 
 class Maps(unittest.TestCase):
@@ -711,11 +1025,16 @@ class Maps(unittest.TestCase):
             if isinstance(v, list):
                 return [brand(x) for x in v]
             return "\n".join(mark + line if line else line for line in v.split("\n"))
-        d = copy.deepcopy(LAVA)
-        for key in ("title", "description", "names", "text"):
-            d[key] = brand(d[key])
-        for m in d["missions"]:
-            m["text"] = brand(m["text"])
+        for d in (copy.deepcopy(LAVA), copy.deepcopy(DRAW)):
+            for key in ("title", "description", "names", "text"):
+                d[key] = brand(d[key])
+            for m in d["missions"]:
+                m["text"] = brand(m["text"])
+            for pad in d["skills"]["pads"]:
+                pad.update(name=brand(pad["name"]), text=brand(pad["text"]))
+            self.marked(d, mark)
+
+    def marked(self, d, mark):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "marked.scx")
             recipe.build(path, d, STATS)

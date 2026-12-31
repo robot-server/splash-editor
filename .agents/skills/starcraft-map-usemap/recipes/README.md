@@ -19,6 +19,7 @@
 | [control-and-hold](control-and-hold/NOTES.md) | 판마다 정해진 유닛을 한두 기씩 받아, 벌판 컨트롤 세 판과 길목 막기 세 판을 번갈아 깬다 | 1~6 | 예시 10~13분, 보스 있음 |
 | [control-maker](control-maker/NOTES.md) | 돌아가며 컨트롤 판을 만들고, 만든 사람까지 다 같이 깨며 끝까지 버틴다 | 1~6 | 예시 18~29분(모의) |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 | 1~7 | 6~50분 |
+| [coop-escape](coop-escape/NOTES.md) | 섬이나 방마다 다른 과제를 다 같이 풀고 다음 곳으로 빠져나간다 | 1~6 | 2~20곳 |
 | [room-escape](room-escape/NOTES.md) | 칸에 한 명씩 들어가 컨트롤 시험을 보고, 모두 깨면 다음 방으로 간다 | 1~7 | 3~10분 |
 | [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 피해 숨어들어 무기를 줍고, 갇힌 사람을 데리고 나온다 | 1~6 | 모의로 5~11분, 보스 3~4 |
 | [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
