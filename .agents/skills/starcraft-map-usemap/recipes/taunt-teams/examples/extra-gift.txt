@@ -1,0 +1,11 @@
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5"){
+Conditions:
+	Deaths("Player 8", "{var:phase}", Exactly, 1);
+	Command("Current Player", "{unit:civilian}", At least, 1);
+	Countdown Timer(At most, {clock:12:00});
+
+Actions:
+	Set Resources("Current Player", Add, 100, ore);
+	Create Unit("Current Player", "{unit:builder}", 1, "gate");
+	Display Text Message(Always Display, "\x02\x07살아남은 사람에게 선물! 100원과 건축가 하나");
+}
