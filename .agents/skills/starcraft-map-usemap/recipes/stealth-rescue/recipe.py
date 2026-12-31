@@ -100,7 +100,7 @@ def slips(P: form.Plan, land, i: int) -> bool:
     a = P.areas[i]
     l, t, r, b = P.stats[P.d["props"]["gate"]]["body"]
     (ox, oy), (w, h) = a["at"], a["size"]
-    body = P.forms[0].row["body"]
+    body = min((f.row["body"] for f in P.forms), key=lambda b: b[0] + b[2])
     shut = [[not land.fine[y][x] for x in range(int(ox) * 4, int(ox + w) * 4)] for y in range(int(oy) * 4, int(oy + h) * 4)]
     for cx, cy in door(P, i):
         for y in range((cy - t) // 8, (cy + b) // 8 + 1):
@@ -128,8 +128,8 @@ def slips(P: form.Plan, land, i: int) -> bool:
 def watched(P: form.Plan, F, land, i: int) -> set:
     """이 구역의 순찰이 한 번이라도 볼 수 있는 칸."""
     out = set()
-    for at, u, nodes, count, _pace in P.patrols:
-        if at != i or u.flies or not max(count):
+    for at, u, nodes, count, *_r in P.patrols:
+        if at != i or u.flies or not form.by(count, P.d["crew"]):
             continue
         beat = set()
         for a in nodes:
@@ -146,9 +146,9 @@ def watched(P: form.Plan, F, land, i: int) -> set:
     return out
 
 
-def terrain_faults(P: form.Plan, land, W) -> list[str]:
-    """그린 땅을 다시 읽어 설계대로인지 본다."""
-    bad, owner = [], {}
+def terrain_faults(P: form.Plan, land, W) -> tuple[list[str], list[str]]:
+    """그린 땅을 다시 읽어 설계대로인지 본다. (못 노는 것, 알아 둘 것)."""
+    bad, tips, owner = [], [], {}
     for i, a in enumerate(P.areas):
         who, F = f"areas[{a['id']}]", W[i]
         pool, track = F.pools[0], F.pools[2]
@@ -162,12 +162,12 @@ def terrain_faults(P: form.Plan, land, W) -> list[str]:
             if t not in home:
                 lost.append(f"{key} {p}")
                 far_side = land.pool(*t)                    # 끊긴 저쪽 땅과 이쪽 땅 사이에 낀 벽 조각이 범인이다
-                for k, (x, y, w, h) in enumerate(a.get("cover", [])):
+                for name, (x, y, w, h) in [(f"{key_}[{k}]", b) for key_ in ("cover", "pit") for k, b in enumerate(a.get(key_, []))]:
                     x, y = P.at(i, (x, y))
                     ring = {(u, v) for u in range(int(x) - 4, int(x + w) + 5) for v in range(int(y) - 3, int(y + h) + 4)}
                     if ring & far_side and ring & pool:
-                        cut.add(f"cover[{k}]")
-            elif key in ("out", "panel", "target") or key.startswith("pickup"):
+                        cut.add(name)
+            elif key in ("out", "panel", "target") or key.startswith(("pickup", "loot", "doors", "lures")):
                 over = [c for c in scmap.footprint_cells(*t, 3, 2) if not (0 <= c[0] < land.w and 0 <= c[1] < land.h and land.free[c[1]][c[0]])]
                 if over:
                     bad.append(f"{who}.{key}: {p} 의 비콘(3x2타일)이 벽에 걸립니다. 벽에서 1~2타일 더 떼세요")
@@ -194,9 +194,9 @@ def terrain_faults(P: form.Plan, land, W) -> list[str]:
                     bad.append(f"{who}.field: {r + 1}째 줄 옆으로 돌아갈 틈이 있습니다. 지뢰밭 너비({f['columns'] * form.CELL[0]}타일)에 맞춰 floor 를 좁히세요")
                 if stuck:
                     bad.append(f"{who}.field: {r + 1}째 줄 {stuck[0] + 1}째 칸이 벽에 걸립니다. floor 를 넓히거나 field.at 을 옮기세요")
-        if a["kind"] in ("sneak", "hostage"):
+        if a["kind"] in ("sneak", "hostage", "steal"):
             seen = watched(P, F, land, i)
-            here, goals = watch.tile(P.at(i, a["in"])), [watch.tile(P.at(i, p)) for p in [a["out"], *a.get("pickup", {}).get("spots", []), *a.get("cells", [])]]
+            here, goals = watch.tile(P.at(i, a["in"])), [watch.tile(P.at(i, p)) for p in [a["out"], *a.get("pickup", {}).get("spots", []), *a.get("loot", {}).get("spots", []), *a.get("cells", [])]]
             free, todo = {here}, [here]
             while todo:
                 x, y = todo.pop()
@@ -206,15 +206,18 @@ def terrain_faults(P: form.Plan, land, W) -> list[str]:
                         todo.append(q)
             if here in seen:
                 bad.append(f"{who}.in: 순찰의 눈에 드는 자리입니다. 들어온 사람이 숨 돌릴 데가 있어야 합니다. 순찰 자리를 떼거나 벽 조각을 세우세요")
-            if all(g in free for g in goals):
-                bad.append(f"{who}.guards: 순찰이 한 번도 못 보는 길로 다 됩니다. 보고 피할 일이 없습니다. 순찰 자리(nodes)를 길목으로 옮기세요")
+            if all(g in free for g in goals) and not a.get("eyes"):
+                tips.append(f"{who}.guards: 순찰이 한 번도 못 보는 길로 다 됩니다. 보고 피할 일이 없습니다. 순찰 자리(nodes)를 길목으로 옮겨 보세요")
+        ways = {q for q in pool if sum((q[0] + x, q[1] + y) in pool for x in range(-4, 5) for y in range(-4, 5)) == 81}
+        if len(ways) > 180:
+            tips.append(f"{who}.floor: 벽에서 4타일 넘게 떨어진 칸이 {len(ways)}개입니다. 텅 빈 벌판이면 숨을 데가 없습니다. 벽 조각을 세우거나 방을 나누세요")
     for i, b in P.boss.items():
         if b.flies:
             for p in P.areas[i]["boss"]["spots"]:
                 near = [P.areas[k]["id"] for q, k in owner.items() if k != i and watch.far(q, P.at(i, p)) < b.notice + 4]
                 if near:
                     bad.append(f"areas[{P.areas[i]['id']}].boss.spots: {p} 가 {near[0]} 구역과 가깝습니다. 나는 보스는 벽 너머도 봅니다. {b.notice + 4}타일 넘게 떼세요")
-    return bad
+    return bad, tips
 
 
 # --- 닮음 ---
@@ -231,12 +234,15 @@ def likeness(d: dict, other: dict, name: str) -> list[str]:
         return tuple(sorted(out))
     bad, mine = [], [shape(a, 0) for a in d["areas"]]
     same = max(sum((collections.Counter(mine) & collections.Counter(shape(a, t) for a in other["areas"])).values()) for t in range(4))
-    if same * 3 > len(mine):
+    if same * 3 > len(mine) and same > 1:
         bad.append(f"areas: 구역 {len(mine)}개 가운데 {same}개의 floor 가 {name} 과 같은 모양입니다(뒤집은 것 포함). 3분의 1 이하가 되게 새로 그리세요")
+    flow = lambda x: [(round((b["at"][0] - a["at"][0]) / 24), round((b["at"][1] - a["at"][1]) / 24)) for a, b in zip(x["areas"], x["areas"][1:])]
+    if len(d["areas"]) > 4 and len(d["areas"]) == len(other["areas"]) and flow(d) == flow(other):
+        bad.append(f"areas[].at: 구역이 이어지는 모양이 {name} 과 같습니다. 구도를 바꾸세요")
     order = lambda x: [a.get("boss", {}).get("style", a["kind"]) for a in x["areas"]]
     if order(d) == order(other):
         bad.append(f"areas: 구역의 차례가 {name} 과 똑같습니다. 보스와 구역의 차례를 바꾸세요")
-    words = lambda x: [form.TAG.sub("", v).strip() for v in [x["title"], x["description"], *x["briefing"], *x["text"].values(), *(a["enter"] for a in x["areas"]), *(a[k]["say"] for a in x["areas"] for k in ("pickup", "boss") if k in a)]]
+    words = lambda x: [form.TAG.sub("", v).strip() for v in [x["title"], x["description"], *x["briefing"], *x["text"].values(), *(a["enter"] for a in x["areas"]), *(a[k]["say"] for a in x["areas"] for k in ("pickup", "loot", "boss") if k in a)]]
     a, b = words(d), set(words(other))
     hit = sum(v in b for v in a)
     if hit * 5 > len(a):
@@ -257,10 +263,11 @@ def placed(P: form.Plan) -> list[tuple]:
             x, y = P.at(i, at)
             out.append((unit, int(x * 32 + 16), int(y * 32 + 16), safe))
         put(p["out"], a["out"])
-        for q in a.get("pickup", {}).get("spots", []):
+        for q in (*a.get("pickup", {}).get("spots", []), *a.get("loot", {}).get("spots", [])):
             put(p["spot"], q)
-        for q in a.get("food", []):
-            put(p["food"], q)
+        for key, rows in (("door", [x["at"] for x in a.get("doors", [])]), ("food", a.get("food", [])), ("extra", a.get("extra", [])), ("lure", a.get("lures", []))):
+            for q in rows:
+                put(p[key], q)
         for key in ("panel", "target"):
             if key in a:
                 put(p[key], a[key])
@@ -285,7 +292,7 @@ def briefing(d: dict, R: rules.Rules) -> str:
 def settings(cli, P: form.Plan, stats: dict, hits: dict[int, int]) -> None:
     d, path = P.d, cli.path
     for n in range(1, 9):                                    # 물건과 인질의 주인(P8)은 중립이고 사람과 같은 세력이라 처음부터 동맹이다
-        cli.edit("player", "set", path, str(n), "--race", "테란", "--slot", "열림" if n <= 6 else "컴퓨터" if n == 7 else "중립", "--force", "2" if n == 7 else "1")
+        cli.edit("player", "set", path, str(n), "--race", "테란", "--slot", "열림" if n <= d["players"] else "사용 안 함" if n < 7 else "컴퓨터" if n == 7 else "중립", "--force", "2" if n == 7 else "1")
     for n, name in enumerate(d["forces"], 1):
         on = "on" if n == 1 else "off"
         cli.edit("force", "set", path, str(n), "--name", name, "--allied-victory", on, "--shared-vision", on, "--random-allies", on, "--randomize-start", "off")
@@ -293,13 +300,17 @@ def settings(cli, P: form.Plan, stats: dict, hits: dict[int, int]) -> None:
     zero = ["--shields", "0", "--minerals", "0", "--gas", "0", "--build-time", "1"]
     for unit, v in P.units().items():
         cli.edit("unitdef", "set", path, unit, "--default", "off", "--name", v["name"], "--hp", str(v["hp"]), "--armor", str(v["armor"]), *zero, *base)
-    for key in ("weapon", "food", "spot", "out", "panel", "target", "plate", "gate"):
+    for key in form.PROPS:
+        if key not in d["props"]:
+            continue
         row = stats[d["props"][key]]
         cli.edit("unitdef", "set", path, d["props"][key], "--default", "off", "--name", d["props"][key + "_name"], *(x for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")
                  for x in ("--" + k.replace("_", "-"), str(row[k]))), *base)
     cli.edit("unitdef", "sync-weapons", path, cli.install)   # 피해를 모두 원래 값으로 덮는다. 바꾼 피해는 이 뒤에 적는다
+    people, skills = ",".join(map(str, range(1, d["players"] + 1))), {form.SKILLS[k] for k in d.get("skills", [])}
     for t in range(44):
-        cli.edit("tech", "set", path, str(t), "--uses-default", "none", "--available", "none", "--researched", "none")
+        who = people if t in skills else "none"
+        cli.edit("tech", "set", path, str(t), "--uses-default", "none", "--available", who, "--researched", who)
     for u in range(61):
         cli.edit("upgrade", "set", path, str(u), "--start-level", "0", "--max-level", "0")
     hurt(cli, hits)
@@ -377,7 +388,7 @@ def build(out: str, P: form.Plan, stats: dict, extra: str = "", more: dict | Non
         for name, (x, y, a, b) in where.items():
             cli.edit("location", "add", path, *(str(int(v * 32)) for v in (x, y, x + a, y + b)), "--name", name)
         x, y = P.at(0, P.areas[0]["in"])
-        for n in range(1, 9):
+        for n in [*range(1, d["players"] + 1), 7, 8]:
             cli.edit("unit", "place", path, "Start Location", str(int(x * 32 + 16)), str(int(y * 32 + 16)), "--owner", str(n))
         for loc in more.get("locations", []):
             cli.edit("location", "add", path, *(str(int(v * 32)) for v in (loc["x"], loc["y"], loc["x"] + loc["w"], loc["y"] + loc["h"])), "--name", loc["name"])
@@ -405,6 +416,7 @@ def build(out: str, P: form.Plan, stats: dict, extra: str = "", more: dict | Non
 def guide() -> str:
     out = ["설계 파일이 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다.", "NOTES.md 의 '새 맵을 설계하는 순서' 를 따라 JSON 하나를 쓰고 --design 으로 주세요.", "", "구역의 종류(areas[].kind)"]
     out += [f"  {k:8s} {v}" for k, v in form.KINDS.items()] + ["", "보스의 요령(areas[].boss.style)"] + [f"  {k:8s} {v}" for k, v in form.STYLES.items()]
+    out += ["", "난이도(difficulty): " + ", ".join(form.LEVELS), "일부러 푸는 검사(bend. 사용자가 바랄 때만 까닭을 적는다)"] + [f"  {k:8s} {v}" for k, v in form.BEND.items()]
     out += ["", "글 칸(text)"] + [f"  {k:14s} {v}" for k, v in form.WORDS.items()] + ["", "소리 칸(sounds): " + ", ".join(form.SOUNDS)] + [f"  {k:8s} {v}" for k, v in form.SOUND.items()]
     out += ["", "타일셋: 이름, 벽, 바닥에 얹는 것(map.ground), 벽 위에 얹는 것(map.top)"]
     out += [f"  {n} {name:12s} {wall:14s} {', '.join(soft)} / {', '.join(top) or '없음'}" for n, (name, wall, _f, soft, top) in ground.SETS.items()]
@@ -443,15 +455,18 @@ def make(args) -> None:
     bad = form.shape(d)
     if bad:
         raise Refused({"형식": bad})
-    groups = {"구성": form.judge(d, stats), "닮음": [], "땅": [], "난이도": []}
+    groups, tips = {"구성": form.judge(d, stats), "닮음": [], "땅": [], "난이도": []}, []
     examples = os.path.join(HERE, "examples")
     for path in [os.path.join(examples, f) for f in sorted(os.listdir(examples)) if f.endswith(".json")] + args.unlike:
         other = form.load(path)
-        if "areas" in other and os.path.realpath(path) != os.path.realpath(args.design):
+        if "areas" in other and os.path.realpath(path) != os.path.realpath(args.design) and "alike" not in d.get("bend", {}):
             groups["닮음"] += likeness(d, other, os.path.basename(path))
     try:                                                     # 종류나 유닛이 틀리면 뒤를 잴 수 없다
         P = form.Plan(d, stats)
+        tips = form.advise(d, stats)
     except (KeyError, ValueError, IndexError, TypeError):
+        if not groups["구성"]:
+            raise
         raise Refused(groups) from None
     groups["구성"] += damages(P)[1]
     more = form.load(args.extra_objects) if args.extra_objects else {}
@@ -470,7 +485,8 @@ def make(args) -> None:
         try:
             land = ground.Land(dig(os.path.join(tmp, os.path.basename(tmp) + ".scx"), d), scmap, d)
             W = [watch.Field(land, P, i) for i in range(len(P.areas))]
-            groups["땅"] = terrain_faults(P, land, W)
+            groups["땅"], more_tips = terrain_faults(P, land, W)
+            tips += more_tips
         except (CliError, KeyError, IndexError, ValueError) as e:
             if not groups["구성"]:
                 raise
@@ -489,10 +505,13 @@ def make(args) -> None:
         print(watch.look(P, W, [i for i, k in enumerate(ids) if (k in args.look or "all" in args.look) and k not in torn], args.people, args.games))
         return
     if not groups["구성"] and not groups["땅"]:
-        report, groups["난이도"] = watch.judge(P, W)
+        report, groups["난이도"], more_tips = watch.judge(P, W)
+        tips += more_tips
         print(report, flush=True)
     elif not groups["난이도"]:
         print("구성과 땅이 맞아야 난이도를 잽니다.")
+    if tips:
+        print("알림(거절하지 않습니다. 뜻한 것이면 그대로 두세요)\n  - " + "\n  - ".join(dict.fromkeys(tips)))
     if any(groups.values()):
         if args.draft and args.out:
             path = args.out[:-4] + "-draft.scx"

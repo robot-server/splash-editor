@@ -20,6 +20,7 @@
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨뤄 점수를 모은다. 토너먼트, 리그, 이긴 사람이 남는 연전 가운데 고른다 | 1~7 | 예시 9~23분(모의) |
 | [coop-escape](coop-escape/NOTES.md) | 섬이나 방마다 다른 과제를 다 같이 풀고 다음 곳으로 빠져나간다 | 1~6 | 2~20곳 |
 | [room-escape](room-escape/NOTES.md) | 칸에 한 명씩 들어가 컨트롤 시험을 보고, 모두 깨면 다음 방으로 간다 | 1~7 | 3~10분 |
+| [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 먼저 보고 피해 숨어든다. 구하기, 훔치기, 달아나기를 골라 섞고 갈림길과 경보도 둔다 | 1~6 | 난이도와 길이는 설계가 정함, 예시는 모의로 4~7분 |
 | [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
 | [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 2~60라운드, 예시 7분부터, 보스는 설계 |

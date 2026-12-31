@@ -5,7 +5,8 @@
     skilled  잘함. 더 자주 보고 더 멀리 내다본다
     rush     막무가내. 보지 않고 곧장 달린다
     knows    답을 아는 사람. 무기, 인질, 안전한 칸, 진짜 보스를 다 알지만 순찰을 보지 않고 달린다
-knows 가 이기면 한 번 외운 뒤에는 할 것이 없는 맵이다. 게임이 아니라 어림이므로 숫자는 견주는 데만 쓴다.
+knows 가 이기면 한 번 외운 뒤에는 할 것이 없는 맵이다. 기준은 설계가 고른 난이도(form.LEVELS)와 인원(crew)이다. 혼자일 때는 알려 주기만 한다.
+갈림길에서는 안 가 본 쪽을 먼저 고른다. 기술(skills)과 미끼(lures)는 안 쓴다. 게임이 아니라 어림이므로 숫자는 견주는 데만 쓴다.
 """
 from __future__ import annotations
 
@@ -14,10 +15,10 @@ import math
 import random
 
 import form
-from form import by
+from form import LEVELS, by
 from rules import pick
 
-DT, LIMIT = .25, 1500                      # 한 걸음의 초, 이보다 길면 못 끝낸 것으로 센다
+DT, LIMIT = .25, 2400                      # 한 걸음의 초, 이보다 길면 못 끝낸 것으로 센다
 REACH = .6                                 # 거리는 몸의 가장자리끼리 잰다. 가운데끼리는 이만큼 더 멀다
 NEAR = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 EYES = {"careful": (1.0, 7, 14, .35), "skilled": (.5, 10, 25, .45)}      # 다시 보는 간격, 내다보는 타일, 참는 초, 먼저 싸움을 걸 만한 손해
@@ -121,10 +122,11 @@ class Agent(Body):
     def __init__(self, unit, at, how, lives):
         super().__init__(unit, at)
         self.how, self.lives, self.area, self.no, self.down, self.out = how, lives, 0, 0, 0.0, False
+        self.been, self.aboard = {0}, 0.0
         self.fresh()
 
     def fresh(self):
-        self.checked, self.eaten, self.patience, self.plan, self.think, self.hide, self.known, self.watched = set(), set(), 0.0, None, 0.0, None, {}, 0.0
+        self.checked, self.eaten, self.patience, self.plan, self.think, self.hide, self.known, self.watched, self.exit = set(), set(), 0.0, None, 0.0, None, {}, 0.0, None
 
 
 class Room:
@@ -134,19 +136,22 @@ class Room:
         P, a, rng = G.P, G.P.areas[i], G.rng
         self.G, self.i, self.a, self.F, self.kind = G, i, a, G.W[i], a["kind"]
         self.done, self.shut, self.foes, self.pal, self.met, self.loose = a["kind"] in ("sneak", "mines"), "gate" in a, [], None, False, False
+        self.alert, self.squad, self.noise = 0.0, [], None
+        self.loot = rng.randrange(len(a["loot"]["spots"])) if "loot" in a else None
+        self.eyes = [(P.at(i, e["box"][:2]) + tuple(e["box"][2:]), e) for e in a.get("eyes", [])]
         self.item = rng.randrange(len(a["pickup"]["spots"])) if "pickup" in a else None
         self.cell = rng.randrange(len(a["cells"])) if "cells" in a else None
         self.safe = [rng.randrange(a["field"]["columns"]) for _ in range(a["field"]["rows"])] if "field" in a else []
         self.missile, self.fly, self.boss, self.fakes, self.t = None, 0.0, None, [], 0.0
         seed = rng.randrange(4)
-        for p, (at, unit, nodes, count, pace) in enumerate(P.patrols):
+        for p, (at, unit, nodes, count, pace, line) in enumerate(P.patrols):
             if at != i:
                 continue
             boss = unit is P.boss.get(i)
             for _ in range(by(count, G.people)):
                 k = seed % len(nodes) if boss else (seed + p) % len(nodes)
                 b = Body(unit, nodes[k])
-                b.nodes, b.node, b.pace, b.beat = nodes, k, pace, rng.uniform(0, pace)
+                b.nodes, b.node, b.pace, b.beat, b.line = nodes, k, pace, rng.uniform(0, pace), line
                 b.lane = tile(nodes[k]) in self.F.pools[2]
                 self.foes.append(b)
                 if boss:
@@ -165,7 +170,7 @@ class Room:
                 self.boss.nodes, self.boss.node, self.boss.pace, self.boss.beat = [self.boss.at], 0, 99, 0
                 self.foes.append(self.boss)
             for b in (self.boss, *self.fakes):
-                b.hp = b.unit.hp * a["boss"]["share"][G.people - 1] / 100
+                b.hp = b.unit.hp * by(a["boss"].get("share", 100), G.people) / 100
         self.guide = [P.banks(i)[0], 0, 0.0, 1] if "field" in a else None       # 자리, 다음 줄, 쉰 시간, 방향
 
     def way(self, b):
@@ -175,9 +180,55 @@ class Room:
     def sees(self, b, p):
         return b.unit.flies or self.F.land.sees(tile(b.at), tile(p))
 
+    def lit(self, soon=0.0):
+        """지금(soon 초 안에) 켜져 있는 감시 드론의 상자."""
+        out = []
+        for box, e in self.eyes:
+            turn = self.t % (e["on"] + e["off"])
+            if turn < e["on"] or turn + soon > e["on"] + e["off"]:
+                out.append((box, e))
+        return out
+
+    def ring(self, at):
+        """경보. 이미 울리고 있으면 자리와 시간만 새로 잡는다."""
+        G, al = self.G, self.G.P.d.get("alarm")
+        if self.i not in G.P.loud:
+            return
+        self.noise = at
+        if self.alert <= 0:
+            G.rings += 1
+            n = by(al["count"], G.people)
+            for _ in range(n):
+                f = Body(G.P.backup, G.P.at(self.i, self.a["out"]))
+                f.squad, f.nodes, f.node, f.pace, f.beat = True, [f.at], 0, 99, 0
+                self.foes.append(f)
+        self.alert = al["last"]
+
+    def alarms(self, team):
+        """들킴을 게임과 같은 방법으로 잰다: 거리, 드론."""
+        G, al = self.G, self.G.P.d.get("alarm", {})
+        for a in team:
+            if a.hp <= 0:
+                continue
+            for (x, y, w, h), e in self.lit():
+                if x <= a.at[0] + .5 <= x + w and y <= a.at[1] + .5 <= y + h:
+                    if e["does"] == "죽음":
+                        a.hp = 0
+                    else:
+                        self.ring(a.at)
+            if self.i in G.P.loud and al.get("near") and any(max(abs(f.at[0] - a.at[0]), abs(f.at[1] - a.at[1])) <= al["near"] + 1 for f in self.foes):
+                self.ring(a.at)
+        if self.alert > 0:
+            self.alert = max(0, self.alert - DT)
+
     def run(self, team):
         """적 쪽 한 걸음."""
         self.t += DT
+        self.alarms(team)
+        rage = self.a.get("boss", {}).get("rage")
+        if rage and not self.done and self.t >= rage["after"] and self.boss.pace != rage["pace"]:
+            self.boss.pace = rage["pace"]
+            self.release(self.G.P.at(self.i, self.a["out"]), rage["call"])
         G, rng = self.G, self.G.rng
         prey = [b for b in team if b.hp > 0] + [b for b in (self.pal, self.missile) if b and b.hp > 0]
         shown = [q for q in prey if any(far(f.at, q.at) <= f.unit.sight and self.sees(f, q.at) for f in self.foes)]
@@ -205,24 +256,39 @@ class Room:
                     f.go(self.F, self.pal.at, self.way(f))
                 continue
             f.way = (0, 0)
+            if getattr(f, "squad", False):                  # 증원. 소리 난 곳으로 가고, 꺼지면 승강기로 돌아가 사라진다
+                home = f.nodes[0]
+                if self.alert > 0 or far(f.at, home) > 1.2:
+                    f.go(self.F, self.noise if self.alert > 0 else home, self.way(f))
+                else:
+                    f.hp = -1
+                continue
             if far(f.at, f.nodes[f.node]) > 1:
                 f.go(self.F, f.nodes[f.node], self.way(f))
             elif f.beat >= f.pace:
                 f.beat = 0
                 if len(f.nodes) > 1:
-                    f.node = pick(f.node, rng.randrange(4), len(f.nodes))
+                    f.node = (f.node + 1) % len(f.nodes) if getattr(f, "line", False) else pick(f.node, rng.randrange(4), len(f.nodes))
         dead = [f for f in self.foes if f.hp <= 0]
+        if self.G.P.d.get("alarm", {}).get("kill") and any(hasattr(f, "line") and f is not self.boss for f in dead):
+            self.ring(next(f.at for f in dead if hasattr(f, "line")))
         self.foes = [f for f in self.foes if f.hp > 0]
         for f in dead:
             if f in self.fakes and self.boss.hp > 0:
-                at = G.P.at(self.i, rng.choice(self.a["boss"]["spots"]))
-                self.release(at, 2)
+                punish = self.a["boss"].get("punish")
+                if punish == "개":
+                    self.release(G.P.at(self.i, rng.choice(self.a["boss"]["spots"])), 2)
+                elif punish == "경보":
+                    self.ring(f.at)
         if self.boss and self.boss.hp <= 0 and not self.done:
             self.done = True
             self.foes = [f for f in self.foes if f not in self.fakes]
         if self.met and not self.loose:
             self.loose = True
-            self.release(G.P.at(self.i, rng.choice(self.a["dogs"]["from"])), by(self.a["dogs"]["count"], G.people))
+            if "dogs" in self.a:
+                self.release(G.P.at(self.i, rng.choice(self.a["dogs"]["from"])), by(self.a["dogs"]["count"], G.people))
+            if self.a.get("wake"):
+                self.ring(self.pal.at if self.pal else self.G.P.at(self.i, self.a["in"]))
         if self.pal and self.pal.hp <= 0:
             self.pal, self.done = None, True
             G.lost += 1
@@ -262,14 +328,14 @@ class Game:
         """only 를 주면 그 구역에서 재투입 없이 시작해 승강기를 타는 데서 끝난다."""
         self.only = only
         self.P, self.W, self.rng, self.people, self.how = P, W, rng, people, how
-        self.rooms, self.t, self.saved, self.lost, self.end = {}, 0.0, 0, 0, None
+        self.rooms, self.t, self.saved, self.lost, self.end, self.rings, self.bomb = {}, 0.0, 0, 0, None, 0, None
         self.noticed, self.marks = {}, {0: 0.0}
-        self.room = sum(a["kind"] == "hostage" for a in P.areas) - P.d["need"]
+        self.room = sum(a["kind"] == "hostage" for a in P.areas) - P.d.get("need", 0)
         start = P.at(0, P.areas[0]["in"])
-        self.team = [Agent(P.forms[0], (start[0] + k % 3 - 1, start[1] + k // 3), how, P.d["lives"][people - 1]) for k in range(people)]
+        self.team = [Agent(P.forms[0], (start[0] + k % 3 - 1, start[1] + k // 3), how, by(P.d["lives"], people)) for k in range(people)]
         if only is not None:
             for a in self.team:
-                a.area, a.no, a.lives = only, P.held[only], 0
+                a.area, a.no, a.lives = only, min(P.enters[only]), 0
                 a.unit = P.forms[a.no]
                 a.hp, a.at = a.unit.hp, tuple(map(float, P.at(only, P.areas[only]["in"])))
             self.marks, self.room = {only: 0.0}, 0
@@ -278,7 +344,7 @@ class Game:
 
     def open(self):
         stay, away = self.P.d["lift"]
-        return self.t % (stay + away) < stay
+        return not away or self.t % (stay + away) < stay
 
     def play(self):
         while self.end is None:
@@ -299,8 +365,10 @@ class Game:
             for i in here:
                 if i not in self.rooms:
                     self.rooms[i] = Room(self, i)
+                    if "escape" in self.P.d and self.P.no[self.P.d["escape"]["from"]] == i and self.only is None:
+                        self.bomb = self.t + self.P.d["escape"]["clock"] * .67
             for i, R in self.rooms.items():
-                if i in here or R.loose:
+                if i in here or R.loose or R.alert > 0:
                     R.run(here.get(i, []))
             for i, crew in here.items():
                 for a in crew:
@@ -309,40 +377,87 @@ class Game:
             for a in self.team:
                 if a.hp <= 0 and a.down <= 0 and not a.out:
                     self.die(a)
+            if self.end is None and self.P.d["win"] == "모두" and any(a.aboard > self.t for a in self.team) and all(a.out or a.aboard > self.t for a in self.team):
+                self.end = "win"
+            if self.end:
+                break
             if self.lost > self.room:
                 self.end = "인질"
+            elif self.P.d.get("alarm", {}).get("limit") and self.rings >= self.P.d["alarm"]["limit"] and self.only is None:
+                self.end = "경보"
+            elif self.bomb is not None and self.t > self.bomb:
+                self.end = "제한 시간"
             elif all(a.out for a in self.team):
                 self.end = "전멸"
             elif self.t > (LIMIT if self.only is None else 240):
                 self.end = "시간"
         return {"win": self.end == "win", "why": self.end, "time": self.t, "area": max(a.area for a in self.team), "noticed": self.noticed, "marks": self.marks,
-                "deaths": self.fallen, "lives": sum(a.lives for a in self.team)}
+                "deaths": self.fallen, "rings": self.rings, "lives": sum(a.lives for a in self.team)}
 
     fallen = ()
 
     def die(self, a):
         self.fallen = (*self.fallen, a.area)
         a.hurt = None
+        if self.P.d.get("alarm", {}).get("fall"):
+            self.rooms[a.area].ring(a.at)
         if a.lives:
-            a.lives, a.down = a.lives - 1, 4.0
+            a.lives, a.down = a.lives - 1, float(self.P.d.get("respawn", 4))
         else:
             a.out = True
 
+    def ready(self, i, a, x, sure=False):
+        """이 승강기가 열리는가. sure 면 이 구역의 할 일은 마칠 것으로 친다."""
+        done = lambda k: k in self.rooms and self.rooms[k].done or self.P.areas[k]["kind"] in ("sneak", "mines") or sure and k == i
+        if not all(done(k) for k in x["need"]) or x["arm"] and a.no < self.P.gives[i] and not sure:
+            return False
+        if x["to"] is None and self.only is None and self.saved + (sure and self.P.areas[i]["kind"] == "hostage" and not self.rooms[i].done) < self.P.d.get("need", 0):
+            return False
+        return sure or not (self.P.d.get("alarm", {}).get("lock") and self.rooms[i].alert > 0)
+
+    def choose(self, a):
+        """나갈 승강기. 열리는 문들을 따라가 가장 가까운 안 가 본 구역이나 끝 쪽을 고른다. 비기면 아무거나."""
+        i, best = a.area, []
+        ways = [x for x in self.P.exits(i) if self.ready(i, a, x, True)]
+        if self.only is not None or len(ways) < 2:
+            return ways[0] if ways else self.P.exits(i)[0]
+        for x in ways:
+            seen, now, n = {i}, [x["to"]], 0
+            while now:
+                if any(j is None or j not in a.been for j in now):
+                    best.append((n, self.rng.random(), x))
+                    break
+                seen |= set(now)
+                now, n = [y["to"] for j in now for y in self.P.exits(j) if self.ready(j, a, y, j not in self.rooms or not self.rooms[j].done) and y["to"] not in seen], n + 1
+        return min(best, key=lambda r: r[:2])[2] if best else self.rng.choice(ways)
+
+    def gate(self, a):
+        """이 사람이 가려는 승강기의 자리."""
+        if a.exit is None:
+            a.exit = self.choose(a)
+        return self.P.at(a.area, a.exit["at"])
+
     def ride(self, a, R):
         """승강기에 섰다."""
-        if not self.open() or not R.done or "pickup" in R.a and a.no < self.P.form_no[R.a["pickup"]["form"]]:
+        x = a.exit
+        if x is None or not self.open() or not self.ready(R.i, a, x):
             return
-        if a.area == (len(self.P.areas) - 1 if self.only is None else self.only):
+        if self.only is not None or x["to"] is None:
+            if self.only is None and self.P.d["win"] == "모두":
+                a.aboard = self.t + 2
+                return
             self.end = "win"
             return
-        a.area += 1
+        a.area = x["to"]
+        a.been.add(a.area)
         self.marks.setdefault(a.area, self.t)
         a.at = tuple(map(float, self.P.at(a.area, self.P.areas[a.area]["in"])))
         a.at = (a.at[0] + self.rng.randrange(-1, 2), a.at[1])
         a.fresh()
         a.aim = a.hurt = None
-        if self.P.areas[a.area]["kind"] == "mines":
-            a.no, a.unit = 0, self.P.forms[0]
+        if a.area in self.P.strip and a.no > self.P.strip[a.area]:
+            a.no = self.P.strip[a.area]
+            a.unit = self.P.forms[a.no]
             a.hp = a.unit.hp
 
 
@@ -428,7 +543,7 @@ def want(G, R, a):
     if R.kind == "mines":
         f, bank = spec["field"], P.banks(i)
         y = a.at[1]
-        down = P.at(i, spec["out"])[1] > P.at(i, spec["in"])[1]
+        down = G.gate(a)[1] > P.at(i, spec["in"])[1]
         rows = list(range(f["rows"])) if down else list(range(f["rows"]))[::-1]
         ahead = [r for r in rows if (P.step(i, r, 0)[1] - y) * (1 if down else -1) > .4]
         for r in rows:                                     # 정비병이 줄을 밟는 것을 본다
@@ -447,15 +562,17 @@ def want(G, R, a):
                     return ((x, sy - strip), True)          # 줄 앞에서 칸을 맞춘다
                 return ((x, sy + strip * .75), True)
             return ((bank[0][0], P.step(i, r, 0)[1] - strip), True)        # 가운데 서야 양쪽 끝 칸이 다 보인다
-    if "pickup" in spec and a.no < P.form_no[spec["pickup"]["form"]]:
+    if i in P.gives and a.no < P.gives[i]:
         return hunt(G, R, a, [P.at(i, p) for p in spec["pickup"]["spots"]], R.item, knows)
+    if R.kind == "steal" and not R.done:
+        return hunt(G, R, a, [P.at(i, p) for p in spec["loot"]["spots"]], R.loot, knows)
     if R.kind == "hostage" and not R.done:
         if not R.met:
             return hunt(G, R, a, [P.at(i, p) for p in spec["cells"]], R.cell, knows)
-        return (P.at(i, spec["out"]), True)
+        return (G.gate(a), True)
     if R.kind == "boss" and not R.done:
         return (lair(G, R, a), False)
-    return (P.at(i, spec["out"]), True)
+    return (G.gate(a), True)
 
 
 def hunt(G, R, a, spots, real, knows):
@@ -575,6 +692,14 @@ def sneak(G, R, a, goal, seen, hunters, eyes):
     F, land, ban = R.F, R.F.land, banned(G, R, a)
     goal = F.near(goal, R.shut)
     foes = [f for f in seen if f.unit.damage]
+    lit, near = R.lit(2.0), G.P.d.get("alarm", {}).get("near", 0) + 1.6 if R.i in G.P.loud and "near" in G.P.d["alarm"] else 0
+    burn = lambda q: any(x - .8 <= q[0] + .5 <= x + w + .8 and y - .8 <= q[1] + .5 <= y + h + .8 for (x, y, w, h), _e in lit)
+    if lit and not hunters and not foes and any(burn(q) for q in [F.near(a.at, R.shut), *route(R, a, goal, lambda q: 500 if q in ban else 6 if burn(q) else 0)[:5]]):
+        here = F.near(a.at, R.shut)                         # 드론이 꺼지기를 기다린다. 밑에 서 있으면 비킨다
+        if burn(here):
+            d = F.dist(here, R.shut)
+            a.go(F, min((q for q, n in d.items() if n < 14 and not burn(q) and q not in ban), key=lambda q: d[q], default=here), R.shut)
+        return
     if not foes and not hunters:
         a.patience = max(0, a.patience - DT / 2)
         a.hide = False
@@ -594,9 +719,11 @@ def sneak(G, R, a, goal, seen, hunters, eyes):
         ahead = [((f.at[0] + f.way[0] * 4, f.at[1] + f.way[1] * 4), f) for f in foes]
 
         def risk(q):
-            r = 500 if q in ban else 0
+            r = 500 if q in ban else 20 if burn(q) else 0
             for p, f in ahead:
                 d = min(far(p, q), far(f.at, q))
+                if d < near:
+                    r += 14
                 n = f.unit.notice + REACH
                 if d < n + 2.4 and (f.unit.flies or land.sees(tile(f.at), q)):
                     r += 14 if d < n + .6 else 3
@@ -653,15 +780,21 @@ def steer(G, R, m, goal, how):
 
 def touch(G, R, a):
     P, i, spec = G.P, R.i, R.a
-    if "pickup" in spec and a.no < P.form_no[spec["pickup"]["form"]] and far(a.at, P.at(i, spec["pickup"]["spots"][R.item])) < 1.3:
-        a.no = P.form_no[spec["pickup"]["form"]]
+    if R.kind == "steal" and not R.done and far(a.at, P.at(i, spec["loot"]["spots"][R.loot])) < 1.3:
+        R.done, a.plan, a.exit = True, None, None
+    for k, p in enumerate(spec.get("extra", [])):
+        if ("extra", k) not in a.eaten and far(a.at, P.at(i, p)) < 1.3:
+            a.eaten.add(("extra", k))
+            a.lives += 1
+    if i in P.gives and a.no < P.gives[i] and far(a.at, P.at(i, spec["pickup"]["spots"][R.item])) < 1.3:
+        a.no = P.gives[i]
         a.unit = P.forms[a.no]
         a.hp, a.plan = a.unit.hp, None
     if R.kind == "hostage" and not R.met and far(a.at, P.at(i, spec["cells"][R.cell])) < 1.8:
         R.met, R.pal = True, Body(P.hostage, P.at(i, spec["cells"][R.cell]))
         R.pal.boss = a
     if R.pal and R.pal.boss is a:
-        out = P.at(i, spec["out"])
+        out = G.gate(a)
         if far(R.pal.at, a.at) > 1.2 or far(a.at, out) < 2:
             R.pal.go(R.F, out if far(a.at, out) < 2 else a.at, R.shut)
         if far(R.pal.at, out) < 1.6 and G.open():
@@ -675,7 +808,7 @@ def touch(G, R, a):
                 x, y, w, h = P.cell(i, r, c)
                 if c != R.safe[r] and x - .25 <= a.at[0] + .5 <= x + w + .25 and y - .25 <= a.at[1] + .5 <= y + h + .25:
                     a.hp = 0
-    if a.hp > 0 and far(a.at, P.at(i, spec["out"])) < 1.4:
+    if a.hp > 0 and a.exit and far(a.at, G.gate(a)) < 1.4:
         G.ride(a, R)
 
 
@@ -685,12 +818,17 @@ def measure(P, W, how, people, games, seed=1, only=None):
 
 # -- 재기 --
 
-GOALS = {                                                    # (사람, 솜씨): (판 수, 가장 낮은 승률, 가장 높은 승률)
-    (1, "careful"): (30, 25, 80), (1, "skilled"): (16, 45, 100), (1, "rush"): (16, 0, 10), (1, "knows"): (16, 0, 15),
-    (3, "careful"): (10, 35, 97), (6, "careful"): (8, 35, 100), (6, "rush"): (8, 0, 40)}
+GAMES = {"careful": 24, "skilled": 16, "rush": 12, "knows": 12}                       # 정한 인원으로 잴 판 수
 TITLE = {"careful": "보통", "skilled": "잘함", "rush": "막무가내", "knows": "답을 알고 달림"}
-EASY = 70                                                    # 막무가내가 구역 하나를 지나는 비율의 한계(재투입 없이)
-PLAY = (300, 1200)                                           # 이긴 판의 가운데 시간(초)
+EASY = 70                                                    # 막무가내가 구역 하나를 지나는 비율이 이보다 높으면 알린다(재투입 없이)
+
+
+def goals(d) -> dict:
+    """(사람, 솜씨) → (판 수, 가장 낮은 승률, 가장 높은 승률). 설계가 고른 난이도와 인원에서 온다."""
+    low, high, able, rush, knows = LEVELS[d["difficulty"]]
+    bend = d.get("bend", {})
+    return {(d["crew"], "careful"): (GAMES["careful"], low, high), (d["crew"], "skilled"): (GAMES["skilled"], able, 100),
+            (d["crew"], "rush"): (GAMES["rush"], 0, 100 if "rush" in bend else rush), (d["crew"], "knows"): (GAMES["knows"], 0, 100 if {"rush", "memorize"} & set(bend) else knows)}
 
 
 def _job(args):
@@ -702,54 +840,64 @@ def rate(rows) -> float:
     return 100 * sum(r["win"] for r in rows) / len(rows)
 
 
-def judge(P, W, seed=1) -> tuple[str, list[str]]:
-    """전체를 돌려 기준과 견준다. (표, 어긋난 것). 기준 가까이에서 떨어지면 세 배를 더 돌려 다시 본다."""
+def judge(P, W, seed=1) -> tuple[str, list[str], list[str]]:
+    """전체를 돌려 고른 난이도와 견준다. (표, 어긋난 것, 알아 둘 것). 기준 가까이에서 떨어지면 두 배를 더 돌려 다시 본다."""
     from concurrent.futures import ProcessPoolExecutor
-    keys, bad, out = list(GOALS), [], ["사람  솜씨            승률   이긴 판의 시간   진 까닭"]
+    d, want = P.d, goals(P.d)
+    crew, keys, bad, tips = d["crew"], list(want), [], []
+    out = [f"난이도 {d['difficulty']}, {crew}명 기준", "사람  솜씨            승률   이긴 판의 시간   진 까닭"]
+    solo = [] if crew == 1 else [(1, "skilled")]
     with ProcessPoolExecutor(2) as pool:                     # 한 컴퓨터에서 여럿이 돌 수 있어 둘까지만 쓴다
-        table = dict(zip(keys, pool.map(_job, [(P, W, how, n, GOALS[n, how][0], seed) for n, how in keys])))
-        again = [k for k in keys if not GOALS[k][1] <= rate(table[k]) <= GOALS[k][2] and GOALS[k][1] - 15 <= rate(table[k]) <= GOALS[k][2] + 15]
-        for k, rows in zip(again, pool.map(_job, [(P, W, k[1], k[0], GOALS[k][0] * 3, seed + 1) for k in again])):
+        table = dict(zip([*keys, *solo], pool.map(_job, [(P, W, how, n, want.get((n, how), (12,))[0], seed) for n, how in [*keys, *solo]])))
+        again = [k for k in keys if not want[k][1] <= rate(table[k]) <= want[k][2] and want[k][1] - 15 <= rate(table[k]) <= want[k][2] + 15]
+        for k, rows in zip(again, pool.map(_job, [(P, W, k[1], k[0], want[k][0] * 2, seed + 1) for k in again])):
             table[k] = table[k] + rows
     for (n, how), rows in table.items():
-        won, low, high = sorted(r["time"] for r in rows if r["win"]), *GOALS[n, how][1:]
-        why = {}
+        won, why = sorted(r["time"] for r in rows if r["win"]), {}
         for r in rows:
             if not r["win"]:
                 why[r["why"]] = why.get(r["why"], 0) + 1
         out.append(f"{n}명   {TITLE[how]:12s} {rate(rows):4.0f}%   {f'{won[len(won) // 2] / 60:.1f}분' if won else '-':8s} {', '.join(f'{k} {v}' for k, v in sorted(why.items()))}")
+        if (n, how) not in want:
+            if not won:
+                tips.append("혼자서는 잘하는 사람도 12판을 다 졌습니다. 진행은 막히지 않지만 혼자 깨기는 아주 어렵습니다")
+            continue
+        low, high = want[n, how][1:]
         if rate(rows) < low:
-            bad.append(f"{n}명 {TITLE[how]}: 승률 {rate(rows):.0f}% 로 너무 어렵습니다({low}% 이상). 아래 표에서 많이 죽는 구역의 순찰 수나 피해를 줄이거나 lives[{n - 1}] 을 늘리세요")
+            bad.append(f"{TITLE[how]}: 승률 {rate(rows):.0f}%. '{d['difficulty']}' 은 {low}% 이상입니다. 아래 표에서 많이 죽는 구역의 순찰이나 피해를 줄이거나, lives 를 늘리거나, difficulty 를 올려 적으세요")
         if rate(rows) > high:
-            fix = "순찰을 보지 않아도 됩니다. 길목에 순찰을 두고 피해를 올리세요" if how in ("rush", "knows") else "보스의 share, 순찰의 count 를 올리거나 lives 를 줄이세요"
-            bad.append(f"{n}명 {TITLE[how]}: 승률 {rate(rows):.0f}% 로 너무 쉽습니다({high}% 이하). {fix}")
-    solo = table[1, "careful"]
-    won = sorted(r["time"] for r in solo + table[1, "skilled"] if r["win"])
-    if won and not PLAY[0] <= won[len(won) // 2] <= PLAY[1]:
-        bad.append(f"이긴 판이 {won[len(won) // 2] / 60:.1f}분입니다. {PLAY[0] // 60}~{PLAY[1] // 60}분이 되게 구역 수나 길이를 고치세요")
-    out += ["", "혼자 보통일 때   도착  사망/도착  들킴/도착  걸린 초   답을 알고 달릴 때 들킴"]
+            fix = "순찰을 보지 않아도 됩니다. 길목에 순찰을 두고 피해를 올리세요. 뜻한 것이면 bend 에 까닭을 적으세요" if how in ("rush", "knows") else "순찰의 count, 피해, 보스의 hp 를 올리거나 lives 를 줄이거나, difficulty 를 낮춰 적으세요"
+            bad.append(f"{TITLE[how]}: 승률 {rate(rows):.0f}%. '{d['difficulty']}' 은 {high}% 이하입니다. {fix}")
+    main = table[crew, "careful"]
+    won = sorted(r["time"] / 60 for r in main + table[crew, "skilled"] if r["win"])
+    if won and not d["minutes"] * .6 <= won[len(won) // 2] <= d["minutes"] * 1.6:
+        tips.append(f"minutes: {d['minutes']}분을 바랐는데 이긴 판이 {won[len(won) // 2]:.1f}분입니다. 구역 수나 길이로 맞추세요")
+    if "alarm" in d:
+        out.append(f"보통일 때 한 판에 울린 경보 {sum(r['rings'] for r in main) / len(main):.1f}번")
+    out += ["", "보통일 때      도착  사망/도착  들킴/도착  걸린 초   안 보고 달릴 때 들킴"]
     for i, a in enumerate(P.areas):
-        came = [r for r in solo if i in r["marks"]]
-        blind = [r for r in table[1, "knows"] + table[1, "rush"] if i in r["marks"]]
+        came = [r for r in main if i in r["marks"]]
+        blind = [r for r in table[crew, "knows"] + table[crew, "rush"] if i in r["marks"]]
         n = max(1, len(came))
         died = sum(r["deaths"].count(i) for r in came) / n
-        spent = sorted(r["marks"].get(i + 1, r["time"]) - r["marks"][i] for r in came) or [0]
+        spent = sorted(min([t for t in r["marks"].values() if t > r["marks"][i]], default=r["time"]) - r["marks"][i] for r in came) or [0]
         caught = sum(r["noticed"].get(i, 0) > 0 for r in blind) / max(1, len(blind))
         out.append(f"  {a['id']:12s} {len(came):4d} {died:9.2f} {sum(r['noticed'].get(i, 0) for r in came) / n:9.1f} {spent[len(spent) // 2]:8.0f}   {f'{caught:.0%}' if blind else '-'}")
-        if len(came) >= 6 and died > 1.5:
-            bad.append(f"areas[{a['id']}]: 혼자 들어가면 {died:.1f}번 죽습니다. 여기서 판이 끝납니다. 순찰 수, 피해, 보스 share[0] 을 줄이세요")
-        if len(blind) >= 6 and a["kind"] == "sneak" and caught < .5:
-            bad.append(f"areas[{a['id']}].guards: 보지 않고 달려도 {1 - caught:.0%} 는 안 들킵니다. 순찰 자리를 길목으로 옮기거나 하나 더 두세요")
+        if len(came) >= 6 and died > 1.5 * crew:
+            tips.append(f"areas[{a['id']}]: 여기서 {died:.1f}번 죽습니다. 판이 이 구역에서 갈립니다. 뜻한 고비가 아니면 순찰 수나 피해를 줄이세요")
         reckless = sum(r["deaths"].count(i) for r in blind) / max(1, len(blind))
-        if len(came) >= 6 and len(blind) >= 6 and a["kind"] == "sneak" and died > reckless + .15:
-            bad.append(f"areas[{a['id']}]: 살피며 가면 {died:.1f}번, 그냥 달리면 {reckless:.1f}번 죽습니다. 기다릴 데가 없습니다. 벽 조각(cover)이나 돌아가는 길을 하나 더 내세요")
-        if len(came) >= 6 and spent[len(spent) // 2] > 200:
-            bad.append(f"areas[{a['id']}]: {spent[len(spent) // 2]:.0f}초 걸립니다. 200초 안이 되게 줄이세요")
+        if len(came) >= 6 and len(blind) >= 6 and a["kind"] == "sneak" and died > reckless + .15 * crew:
+            tips.append(f"areas[{a['id']}]: 살피며 가면 {died:.1f}번, 그냥 달리면 {reckless:.1f}번 죽습니다. 기다릴 데가 없습니다. 벽 조각(cover)이나 돌아가는 길을 더해 보세요")
+        if len(came) >= 6 and spent[len(spent) // 2] > 240:
+            tips.append(f"areas[{a['id']}]: {spent[len(spent) // 2]:.0f}초 걸립니다. 한 구역에 4분이 넘으면 지칩니다")
     for i, a in enumerate(P.areas[1:], 1):                    # 뒤쪽 구역은 막무가내가 거의 못 와서 따로 재 본다. 첫 구역은 배우는 곳이라 뺀다
-        easy = rate(measure(P, W, "rush", 1, 24, seed, i))
-        if easy > EASY:
-            bad.append(f"areas[{a['id']}]: 보지 않고 달려도 {easy:.0f}% 지나갑니다({EASY}% 이하). 순찰을 길목으로 옮기거나 하나 더 두고, 보스면 share 나 damage 를 올리세요")
-    return "\n".join(out), bad
+        easy = rate(measure(P, W, "rush", 1, 16, seed, i))
+        if easy > EASY and "rush" not in d.get("bend", {}):
+            tips.append(f"areas[{a['id']}]: 보지 않고 달려도 {easy:.0f}% 지나갑니다. 쉬어 가는 구역이 아니면 순찰을 길목으로 옮기거나 하나 더 두세요")
+    stuck = [f"{r['why']}" for rows in table.values() for r in rows if r["why"] == "시간"]
+    if len(stuck) * 4 > sum(map(len, table.values())):
+        bad.append("모의가 네 판에 한 판 넘게 40분 안에 못 끝냈습니다. 갈 곳을 못 찾거나 기다리다 끝나는 구역이 있습니다")
+    return "\n".join(out), bad, tips
 
 
 def look(P, W, areas, people, games) -> str:
