@@ -11,6 +11,7 @@ import contextlib
 import copy
 import io
 import json
+import math
 import os
 import re
 import tempfile
@@ -789,6 +790,13 @@ class Designs(unittest.TestCase):
         d = moving()
         quality.check_play(d, recipe.load_land(d, os.path.join(EXAMPLES, "volcano")), STATS)
 
+    def test_fuse_button_shows_what_it_takes(self):
+        self.refuse(r"theme\.names\.fuse: 합치는 데 몇 마리.*need_weasel", lambda d: d["theme"]["names"].update(fuse="합치기"))
+        self.refuse("모르는 칸.*need_wolf", lambda d: d["theme"]["names"].update(fuse="{need_weasel}+{need_wildcat}+{need_wolf}"))
+        d = load("volcano")
+        self.assertEqual(recipe.names_of(d)["fuse"], "모여서 전설 되기 (새끼 2+어른 2, 도깨비는 1+3)")
+        self.assertIn("도깨비는 1+3", recipe.triggers(d, STATS, recipe.Slots()))
+
     def test_bad_words(self):
         self.refuse("theme.win: 빈 글", lambda d: d["theme"].update(win=""))
         self.refuse("모르는 칸", lambda d: d["theme"].update(win="{bosss|을} 잡았습니다"))
@@ -874,6 +882,31 @@ class Maps(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "함께 속도나 사거리가"):
             moves.check_extra(d, STATS, "Zerg Zergling")
         moves.check_extra(d, STATS, "Jim Raynor (Vulture)")      # 타조는 사거리만 바꾸고 레이너 벌처의 무기는 다르다
+
+    def test_no_unit_touches_a_wall(self):
+        """고르는 발판 위의 전시 동물이 바닥 이음매에 걸린 채 나간 적이 있다. 이제 저장하지 않는다."""
+        d = load()
+        d["backstage"]["choices"] = [[x, y - 1] for x, y in d["backstage"]["choices"]]
+        with self.assertRaisesRegex(ValueError, r"backstage\.choices\[1\]: Protoss Zealot 이 타일 \(115, 57\)"):
+            self.make(d)
+        self.assertEqual(os.listdir(self.dir.name), [])
+
+    def test_prices_are_seen_before_paying(self):
+        """부활 발판마다 남은 양이 값과 같은 미네랄이 있고, 고르는 발판은 처음부터 보인다. 값을 바꾸면 따라 바뀐다."""
+        d = load()
+        d["prices"]["revive"] = 13
+        cli = self.make(d)
+        tags = [u for u in cli.units() if u["type"] == STATS[recipe.PRICE_TAG]["id"]]
+        self.assertEqual(sorted((u["x"], u["y"]) for u in tags), sorted((32 * x, 32 * (y - 3) + 16) for x, y in d["backstage"]["revives"]))
+        recipe.check_prices(cli)
+        eyes = [u for u in cli.units() if u["type"] == STATS["Map Revealer"]["id"]]
+        for x, y in d["backstage"]["choices"]:
+            for i in range(1, d["seats"] + 1):
+                self.assertTrue(any(u["owner"] == i and math.dist((u["x"] / 32, u["y"] / 32), (x, y)) <= 8 for u in eyes), (i, x, y))
+        for u in tags:                         # 옆 발판의 표시도 가까워서 모두 틀려야 걸린다
+            cli.edit("unit", "set", cli.path, str(u["index"]), "--resource", "12")
+        with self.assertRaisesRegex(ValueError, "값이 안 보이는 상점.*revive 1 먹이 13"):
+            recipe.check_prices(cli)
 
     def test_look_at_a_refused_design(self):
         """거절된 설계도 지형은 볼 수 있다. 진짜 맵은 안 나온다."""

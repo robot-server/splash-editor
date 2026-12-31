@@ -13,6 +13,7 @@ import argparse
 import copy
 import importlib.util
 import json
+import math
 import os
 import re
 import struct
@@ -54,6 +55,8 @@ TRIGGER_NAMES = {
     "Protoss Dark Templar (Hero)": "Dark Templar (Hero)", "Raszagal (Corsair)": "Raszagal (Dark Templar)",
     "Gerard DuGalle (BattleCruiser)": "Gerard DuGalle (Ghost)",
 }
+PRICE_TAG = "Mineral Field (Type 1)"          # 발판 옆에 놓는 값 표시. 남은 양이 값이다
+EYE_REACH = 7                                 # 리빌러(시야 10) 하나로 발판까지 다 보이는 거리 (타일)
 LURKER_TECH = 32
 # 일부러 막는 기술과 까닭: 마인(3)은 값싼 새끼 하나로 큰 동물 셋을 잡게 해 준다. 시즈 모드(5)는 다른 유닛으로 바뀌어 죽은 것으로 세어진다. 은신(10)과 버로우(11)는
 # 야생에 탐지가 없어 숨기만 하면 다치지 않는다. 배운 맵도 버로우와 시즈 모드를 사람에게 막아 두었다.
@@ -275,6 +278,11 @@ def check_theme(design: dict) -> None:
     for key in lost:
         bad.add("글", f"theme.{key}", "빈 글입니다. NOTES.md 의 '글 칸' 표를 보고 쓰세요")
     known = {*text_values(design), "zones", "zone", "line", "name", "food", "seat", "needs", "count"}
+    if not lost and design["lines"][0].get("fuse"):
+        shown = set(re.findall(r"\d+", names_of(design)["fuse"]))
+        if hidden := [k for k, n in fuse_needs(design).items() if n and str(n) not in shown]:
+            bad.add("글", "theme.names.fuse", "합치는 데 몇 마리가 드는지 버튼에서 안 보입니다. 이름에 넣으세요: "
+                    + ", ".join(f"{{{k}}}" for k in hidden))
     goal = theme.get("objectives", "")
     if isinstance(goal, str) and goal.strip() and (dull := [name for c, name in ((3, "제목은 노랑"), (7, "이기는 조건은 초록"), (6, "지는 조건은 빨강"))
                                                             if chr(c) not in goal]):
@@ -469,10 +477,21 @@ def check_units(design: dict, stats: dict) -> None:
 
 # --- 트리거 ---
 
+def fuse_needs(design: dict) -> dict[str, int]:
+    """합칠 때 드는 마릿수: need_<동물 id>."""
+    return {f"need_{s['id']}": n for line in design["lines"] if line.get("fuse") for s, n in zip(line["stages"], line["fuse"]["needs"])}
+
+
+def names_of(design: dict) -> dict[str, str]:
+    """theme.names. 버튼 이름에 적은 {need_<동물 id>} 를 마릿수로 바꾼다. 먹이 값은 게임이 버튼에 보여 주지만 마릿수는 안 보여 준다."""
+    needs = fuse_needs(design)
+    return {k: re.sub(r"\{(need_\w+)\}", lambda m: str(needs.get(m[1], m[0])), v) for k, v in design["theme"]["names"].items()}
+
+
 def text_values(design: dict) -> dict:
     """모든 글에서 쓸 수 있는 값. 이름은 id 로, 값은 clone clones breed evolve fuse revive 로, 버튼 이름은 b_ 를 붙인다."""
-    names, prices, cell = design["theme"]["names"], design["prices"], design["cell"]
-    return {**names, "clone": cell["clone_food"], "clones": cell["clones"], "breed": prices["breed"],
+    names, prices, cell = names_of(design), design["prices"], design["cell"]
+    return {**names, **fuse_needs(design), "clone": cell["clone_food"], "clones": cell["clones"], "breed": prices["breed"],
             "evolve": prices["evolve"][0], "evolve2": prices["evolve"][-1], "revive": prices["revive"],
             "fuse": prices.get("fuse", 0), "b_evolve": names["evolve1"], "b_evolve2": names.get("evolve2", ""),
             "b_breed": names["breed"], "b_fuse": names.get("fuse", "")}
@@ -480,7 +499,7 @@ def text_values(design: dict) -> dict:
 
 def triggers(design: dict, stats: dict, slots: Slots) -> str:
     import moves
-    theme, names, known = design["theme"], design["theme"]["names"], forms(design)
+    theme, names, known = design["theme"], names_of(design), forms(design)
     seats, lines, prices, cell = design["seats"], design["lines"], design["prices"], design["cell"]
     people, folk = [f"Player {i}" for i in range(1, seats + 1)], theme["forces"]["people"]
     unit = {k: body(stats, f) for k, f in known.items()}
@@ -831,7 +850,7 @@ def button_prices(design: dict) -> list[tuple[str, str, int]]:
 
 
 def set_units(cli, design: dict, stats: dict) -> None:
-    names, cell, prices, damage, done = design["theme"]["names"], design["cell"], design["prices"], {}, {}
+    names, cell, prices, damage, done = names_of(design), design["cell"], design["prices"], {}, {}
 
     def put(unit, name, hp, armor=0, minerals=0, seconds=1, build=False, weapon=None):
         row = find_unit(stats, unit)
@@ -1010,6 +1029,15 @@ def place_units(cli, design: dict, land, stats: dict) -> None:
     for spot in (*back["choices"], *back["revives"], design["gate"]["in"], design["gate"]["out"]):
         place("Terran Beacon", spot, 12)
     place("Terran Flag Beacon", design["spring"], 12)
+    for x, y in back["revives"]:               # 남은 양이 값이다. 눌러 보면 숫자가 나온다
+        cli.place(PRICE_TAG, x, y - 3, owner=12, sub_y=16, check=False)
+    eyes = []
+    for spot in back["choices"]:               # 안 가 본 곳은 검으니 고르는 발판을 밝혀 둔다
+        if all(math.dist(spot, e) > EYE_REACH for e in eyes):
+            eyes.append(spot)
+    for spot in eyes:
+        for i in range(1, seats + 1):
+            place("Map Revealer", spot, i)
     for k, z in enumerate(births(design)):     # 고르는 발판 옆에 무엇이 되는지 세워 둔다
         x, y = back["choices"][k]
         place(design["lines"][z["line"] - 1]["stages"][0]["unit"], (x, y - 3), 12)
@@ -1020,8 +1048,32 @@ def place_units(cli, design: dict, land, stats: dict) -> None:
             cli.stamp_footprint(name, *spot)
         place(name, spot, 8)
     for row in cli.units():
-        if row["type"] != stats["Start Location"]["id"] and row["owner"] != 8:
+        if row["type"] == stats[PRICE_TAG]["id"]:
+            cli.edit("unit", "set", cli.path, str(row["index"]), "--resource", str(design["prices"]["revive"]), "--invincible", "on")
+        elif row["type"] != stats["Start Location"]["id"] and row["owner"] != 8:
             cli.edit("unit", "set", cli.path, str(row["index"]), "--invincible", "on")
+
+
+def check_room(cli, design: dict) -> None:
+    """미리 놓은 땅 유닛의 몸이 벽이나 바닥 이음매의 못 걷는 곳에 닿으면, 시작하자마자 "유닛을 놓을 수 없다" 는 글이 뜨고 안 나온다."""
+    import check_map
+    back, bad = design["backstage"], spec.Faults()
+    where = {(x, y - 3): f"backstage.choices[{k}]" for k, (x, y) in enumerate(back["choices"])}      # 발판 위에 세워 두는 동물
+    where |= {(back["start"][0] - design["seats"] // 2 + i, back["start"][1] + 1): "backstage.start" for i in range(1, design["seats"] + 1)}
+    where |= {tuple(design["boss"]["at"]): "boss.at"}
+    where |= {tuple(s): f"boss.guards.at[{k}]" for k, s in enumerate(design["boss"].get("guards", {}).get("at", []))}
+    for name, x, y in check_map.no_room(cli.path, check_map.load(cli.path)):
+        bad.add("놓을 수 없는 유닛", where.get((x, y), "--extra-objects"), f"{name} 이 타일 ({x}, {y}) 에서 벽에 닿습니다. 시작하자마자 "
+                "\"유닛을 놓을 수 없다\" 는 글이 뜨고 안 나옵니다. 한두 타일 옮기세요")
+    bad.stop()
+
+
+def check_prices(cli) -> None:
+    """올라서면 먹이가 빠지는 자리마다 값이 가까이에 보여야 한다."""
+    import check_map
+    if hidden := check_map.hidden_prices(check_map.load(cli.path))[0]:
+        raise ValueError("값이 안 보이는 상점이 있습니다: " + "; ".join(f"{name} 먹이 {', '.join(map(str, cost))}" for name, cost in hidden)
+                         + f". 6타일 안에 남은 양이 값과 같은 {PRICE_TAG} 를 놓거나 유닛 이름에 값을 넣으세요")
 
 
 def add_extras(cli, extras: dict, design: dict, stats: dict) -> None:
@@ -1047,7 +1099,7 @@ def extra_triggers(paths: list[str], design: dict, stats: dict) -> list[str]:
             text = f.read()
         text = text.replace("{people}", people).replace("{wild}", f'"{WILD}"')
         text = re.sub(r"\{unit:(\w+)\}", lambda m: body(stats, known[m[1]]), text)
-        text = re.sub(r"\{name:(\w+)\}", lambda m: design["theme"]["names"][m[1]], text)
+        text = re.sub(r"\{name:(\w+)\}", lambda m: names_of(design)[m[1]], text)
         out.append(text.strip())
     return out
 
@@ -1063,7 +1115,8 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
     try:
         cli = scmap.new_map(tmp, *land.SIZE, land.TILESET, terrain=land.VOID, melee=False)
         terrain.paint(cli, land)
-        terrain.decorate(cli, land, [b[1:] for b in boxes(design) if not any(b[0] == z["id"] for z in design["zones"])])
+        terrain.decorate(cli, land, [b[1:] for b in boxes(design) if not any(b[0] == z["id"] for z in design["zones"])]
+                         + [(x, y - 3, 4, 4) for x, y in design["backstage"]["revives"]])      # 값 미네랄 자리
         opt = moves.option(design)
         about = theme["description"] + ("\n" + opt["description"] if opt else "")
         cli.set_map_name(theme["title"], fill(about, **text_values(design)))
@@ -1080,6 +1133,8 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, design, stats)]))
         cli.apply_briefing(briefing(design))
         quality.check_walk(cli, design, land)
+        check_room(cli, design)
+        check_prices(cli)
         check_saved(cli, design, stats)
         if opt:
             moves.check_map(cli, design, stats)

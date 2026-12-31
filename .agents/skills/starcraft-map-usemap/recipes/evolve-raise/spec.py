@@ -119,7 +119,7 @@ FORMAT = {
     "backstage.nest": ("자리", YES, None, None, "오버로드가 모여 있는 자리"),
     "backstage.choices": ("자리들", YES, 2, 6, "태어날 곳을 고르는 발판. births 가 있는 구역 차례대로. 위로 3타일에 동물을 세워 둔다"),
     "backstage.messengers": ("자리들", YES, 1, 6, "고른 뒤 심부름꾼이 서는 자리. 사람마다 하나"),
-    "backstage.revives": ("자리들", YES, 1, 6, "부활 발판. 사람마다 하나"),
+    "backstage.revives": ("자리들", YES, 1, 6, "부활 발판. 사람마다 하나. 위로 3타일에 값 미네랄을 놓는다"),
     "theme": ("묶음", YES, None, None, "화면에 나오는 글 전부. 아래 '글 칸' 표"),
     "options": ("묶음", NO, None, None, "선택 항목. 안 적으면 모두 꺼진다. 아래 '선택 항목'"),
     "options.eud_forms": ("묶음", NO, None, None, "모습마다 이동 속도와 사거리. EUD 를 쓰므로 사용자가 원할 때만 적는다"),
