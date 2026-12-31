@@ -267,7 +267,7 @@ class Plan:
         return out
 
     def uses_ticket(self):
-        gives = [s["reward"] or {} for s in self.sites]
+        gives = [s["reward"] or {} for s in self.sites] + [f["reward"] for f in self.d["feats"]]
         return bool(self.draw and (self.d["start"]["tickets"] or any(w == "ticket" for p in self.pools.values() for w, *_ in p) or any(g.get("tickets") for g in gives)))
 
     def runners(self):

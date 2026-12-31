@@ -39,6 +39,7 @@ class War:
         self.here = {"home": {}, **{s["id"]: {} for s in plan.sites}}
         self.core = {s["id"]: s["hp"] for s in plan.sites}
         self.coming, self.waves, self.clock, self.mend, self.trip = [], [], {}, 0.0, 0
+        self.idle, self.kills, self.paid, self.lives = 0.0, {}, set(), d["start"]["revive"]
         self.raids = sorted((r["seconds"], r["foes"]) for r in d["raids"])
         self.sure = self.rng.uniform(.9, 1.1)
         start = d["start"]
@@ -175,7 +176,14 @@ class War:
         return self.body(k) * (.6 + .12 * army[k])
 
     def earn(self, key, n):
-        self.score += n * self.foes[key]["score"] * (0 if self.quiet else 1)
+        if self.quiet:
+            return
+        self.score += n * self.foes[key]["score"]
+        self.kills[key] = self.kills.get(key, 0) + n
+        for i, f in enumerate(self.d["feats"]):
+            if f["foe"] == key and i not in self.paid and self.kills[key] / self.p >= f["kills"]:
+                self.paid.add(i)
+                self.reward(f["reward"])
     quiet = False
 
     def sore(self, army, wound, part):
@@ -383,6 +391,13 @@ class War:
         self.lead()
         prices = [self.kinds[k]["price"] for k in (self.plan.train or {}).get("units", [])] + ([self.plan.draw["price"]] if self.plan.draw and self.plan.draw["price"] else [])
         if not self.home and not self.field and not self.tickets and (not prices or self.ore < min(prices) * self.p):
+            if self.lives:
+                self.lives -= 1
+                start = self.d["start"]
+                one = start["picks"][0] if start["how"] == "pick" else {}
+                self.home = {k: n * self.p for k, n in (start["give"] or ({one["unit"]: one.get("count", 1)} if one else {})).items()}
+                self.tickets = self.p if start["how"] == "draw" else 0
+                return
             self.result, self.why = "패", f"{len(self.broken)}채 부수고 모두 쓰러짐"
         elif self.t >= self.limit:
             self.result, self.why = "패", f"{len(self.broken)}채 부수고 시간이 다 됨"
@@ -426,11 +441,15 @@ class War:
             return
         if self.at == "home":
             target = self.target()
+            if not target and not self.waves and not self.boss and self.home:
+                self.result = "승"
             if self.here["home"] and self.when != "always" or not target or not self.home or self.t % 4 >= DT:
                 return
             if self.when != "always" and self.score / self.p >= self.d["exchange"][0][0]:
                 return                                           # 가진 점수를 다 바꾸고 나선다
+            self.idle += 4
             if self.when == "always" or self.brave(target):
+                self.idle = 0
                 self.field, self.home, self.wound = self.home, {}, dict(self.resting)
                 self.resting.clear()
                 self.trip = len(self.cleared)
@@ -489,7 +508,7 @@ class War:
             return False
         self.broken[key] = 0
         after = self.target()
-        ready = not after or self.outlook(after) >= .7
+        ready = not after or self.outlook(after) >= .85
         del self.broken[key]
         return not ready
 
@@ -518,7 +537,9 @@ class War:
     def brave(self, target):
         if self.when == "late" and self.t < 600 + 420 * len(self.broken) / 3:
             return False
-        return self.outlook(target) >= .7
+        near = self.d["heal"]["home"] and self.far[target] < 60          # 가까우면 다쳐도 돌아와 공짜로 낫는다
+        need = (.5 if near else .7) - (.1 * self.idle // 30 * .5 if self.at == "home" else 0)      # 오래 기다려도 나아질 것이 없으면 부딪쳐 본다
+        return self.idle > 150 or self.outlook(target) >= max(.2, need)
 
     def go(self, where):
         spot = self.goal if self.walk else self.at               # 가던 길에 돌아서면 가던 곳에서부터 잰다
@@ -543,6 +564,20 @@ class War:
             lay(w["foes"], self.q)
         guess, crowd = self.skill * self.sure, self.mobs[key]
         won = False
+        if not crowd and key not in self.broken and any(w["how"] == "inside" for w in s["spawn"]):      # 부수지는 못해도 버티며 벌 수는 있는가
+            stand, hurt_, pile = dict(army), {}, dict(foes)
+            while stand and self.t < start + 40:
+                self.t += DT
+                for w in flows:
+                    if (self.t - start) % w["every"] < DT:
+                        for k, n in w["foes"].items():
+                            pile[k] = pile.get(k, 0) + n * self.q * self.pool(self.foes[k])
+                self.clash(stand, hurt_, pile, skill=guess)
+            self.t = start
+            size = sum(v / self.pool(self.foes[k]) for k, v in pile.items())
+            if self.strength(stand, near) >= .8 * before and size <= 8 * self.q:
+                self.quiet, (self.t, self.mend, self.heals) = False, keep
+                return .75
         if crowd:
             lay(crowd[0][2], 1)
             while army and foes and self.t < start + 60:
@@ -577,18 +612,22 @@ class War:
         return self.strength(army, near) / max(.01, before) if won else 0
 
     def smash(self, key):
-        s, r = self.site(key), self.site(key)["reward"] or {}
+        s = self.site(key)
         self.broken[key] = self.t
-        self.score += r.get("score", 0) * self.p
-        self.ore += r.get("ore", 0) * self.p
-        self.tickets += r.get("tickets", 0) * self.p
-        for k, n in (r.get("units") or {}).items():
-            self.home[k] = self.home.get(k, 0) + n * self.p
+        self.reward(s["reward"])
         self.waves += [(self.t + b * s["gap"], key, g, False) for b, g in enumerate(s["burst"])]
         b = self.d["end"]["boss"]
         if self.d["end"]["win"] == "boss" and b["after"] == key:
             self.boss = key
             self.waves.append((self.t + len(s["burst"]) * s["gap"], key, {b["foe"]: b["count"]}, True))
+
+    def reward(self, r):
+        r = r or {}
+        self.score += r.get("score", 0) * self.p
+        self.ore += r.get("ore", 0) * self.p
+        self.tickets += r.get("tickets", 0) * self.p
+        for k, n in (r.get("units") or {}).items():
+            self.home[k] = self.home.get(k, 0) + n * self.p
 
     def run(self):
         while not self.result:

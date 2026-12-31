@@ -29,7 +29,7 @@ class Script:
         used = {p.stats[n]["name"] for n, *_ in p.units()} | {u["unit"] for u in [*p.foes.values(), *p.ours.values()]}
         free = [u for u in P.COUNTERS if u not in used and f'"{u}"' not in p.more]
         keys = ["idle"] + (["req", "roll", "cool"] if p.pools else []) + (["take", "pair"] if any(r.get("stars") for r in (p.merge or {}).get("rules", [])) else [])
-        keys += (["heroes"] if self.d["hero_limit"] else []) + (["dwell"] if p.gift else [])
+        keys += (["heroes"] if self.d["hero_limit"] else []) + (["dwell"] if p.gift else []) + (["lives"] if self.d["start"]["revive"] else [])
         keys += [f"here{s}" for s in p.seats] + ["alive", "done", "boss"] + (["level"] if p.levels else []) + (["count"] if p.crowd else [])
         keys += [f"fall-{s['id']}" for s in p.sites] + [f"spawn-{s['id']}-{i}" for s in p.sites for i in range(len(s["spawn"]))]
         keys += [f"paid-{s['id']}" for s in p.trapped()] + [f"skill-{k}" for k, u in p.ours.items() if u["skill"]]
@@ -154,7 +154,7 @@ class Script:
     def pick(self):
         for i, (k, n, _at) in enumerate(self.p.picks()[0], 1):
             self.add(self.people, [self.bring(P.RUNNER, f"pick{i}")], [self.drop(P.RUNNER, "All", "hall"), self.make(self.unit(k), n), 'Center View("arrive")',
-                                                                         self.show("picked", unit=self.p.ours[k]["name"]), f'Play WAV("{DING}", 0)'])
+                                                                         self.show("picked", unit=self.p.ours[k]["name"]), f'Play WAV("{DING}", 0)'], bool(self.d["start"]["revive"]))
 
     def lottery(self):
         """뽑기와 합치기. 신청(req)을 받아 주사위를 굴리고, 눈에 맞는 것을 준다. 꽝도 여기서 나온다."""
@@ -287,6 +287,9 @@ class Script:
                 self.add(self.people, [self.ask(f"paid-{s['id']}", "At least", 1)], [*self.give(s["reward"]), self.show("cleared", site=s["name"], prize=prize), f'Play WAV("{DING}", 0)'])
             if not s["need"]:
                 self.add(self.people, [self.fell(s["id"], False), 'Bring("Force 1", "Men", "room-%s", At least, 1)' % s["room"]], [self.show("trap", site=s["name"], prize=prize), f'Minimap Ping("site-{s["id"]}")'])
+        for f in self.d["feats"]:
+            foe = p.foes[f["foe"]]
+            self.add(self.people, [f'Kill({ME}, "{foe["unit"]}", At least, {f["kills"]})'], [*self.give(f["reward"]), self.show("feat", foe=foe["name"], kills=f["kills"], prize=p.prize(f["reward"])), f'Play WAV("{DING}", 0)'])
         for i in range(1, len(self.d["traps"]) + 1):
             self.add(self.people, [f'Bring("Force 1", "Men", "trap{i}", At least, 1)'], [self.show("ambush"), f'Minimap Ping("trap{i}")'])
         for r in self.d["raids"]:
@@ -349,6 +352,10 @@ class Script:
         alive += [self.bring(P.RUNNER, "hall")] if d["start"]["how"] == "pick" else []
         for one in alive:
             self.add(self.people, [one], [self.put("idle", "Set To", 0)], True)
+        if d["start"]["revive"]:                     # 다시 일으켜 주면 쓰러진 것으로 세지 않는다
+            again = {"given": lambda: [self.make(self.unit(k), n) for k, n in d["start"]["give"].items()], "draw": lambda: [self.make(p.ticket)], "pick": lambda: [self.make(P.RUNNER, 1, "hall"), 'Center View("hall")']}
+            self.add(self.people, [self.mine("idle", "At least", 5), self.mine("lives", "At most", d["start"]["revive"] - 1), "Elapsed Time(At least, 15)"],
+                     [self.put("lives", "Add", 1), self.put("idle", "Set To", 0), *again[d["start"]["how"]](), self.show("revive")], True)
         self.add(self.people, [self.mine("idle", "At most", wait)], [self.let("alive", "Set To", 4), self.put("idle", "Add", 1)], True)
         self.add(self.people, ["Elapsed Time(At least, 20)", self.ask("alive", "Exactly", 0), self.ask("done", "Exactly", 0)], [self.show("defeat"), "Defeat()"])
         self.add(self.people, [self.ask("done", "At least", 1)], [self.show("victory"), "Victory()"])

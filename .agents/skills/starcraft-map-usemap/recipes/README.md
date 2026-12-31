@@ -30,6 +30,7 @@
 | [random-draw-defense](random-draw-defense/NOTES.md) | 싼 뽑기와 비싼 구매를 섞고 유닛을 합쳐 길을 막는다 | 1~6 | 25~70분, 기한 있는 보스 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적이 출구에 닿기 전에 안쪽 터에서 잡는다 | 1명부터 | 6~16분 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~4 | 예시 14~16분, 보스 없음 |
+| [unit-raise](unit-raise/NOTES.md) | 유닛을 받아(정해 주기, 골라서, 랜덤) 뽑고 합치고 키우며 적 건물을 부수고 끝까지 민다. 아래 키우기 셋(marine, pick, lottery)을 합친 것이라 키우기는 여기부터 본다 | 1~6 | 설계가 정함(예시 모의로 20~50분) |
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |

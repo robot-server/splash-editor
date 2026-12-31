@@ -1,0 +1,1072 @@
+{
+ "concept": "눈보라 속에서 랜덤으로 불러낸 용사들을 합치고 키워, 제단 셋을 부수고 얼음 괴수를 잡는다.",
+ "dilemmas": [
+  "둘을 합칠까, 머릿수를 지킬까. 합치면 꽝이 나올 수도 있다",
+  "미네랄로 더 뽑을까, 업그레이드를 할까",
+  "어느 제단부터 갈까"
+ ],
+ "players": 5,
+ "party": 3,
+ "size": [
+  128,
+  96
+ ],
+ "difficulty": {
+  "level": "보통",
+  "minutes": [
+   20,
+   70
+  ]
+ },
+ "start": {
+  "how": "draw",
+  "ore": 0,
+  "tickets": 3,
+  "revive": 1
+ },
+ "recruit": {
+  "draw": {
+   "at": [
+    56,
+    57
+   ],
+   "price": 800,
+   "pool": {
+    "gunner": 16,
+    "blade": 16,
+    "rider": 14,
+    "torch": 14,
+    "walker": 9,
+    "strider": 9,
+    "eye": 8,
+    "storm": 3,
+    "hero2": 3,
+    "none": 4,
+    "ticket": 4
+   }
+  },
+  "merge": {
+   "at": [
+    72,
+    57
+   ],
+   "price": 100,
+   "rules": [
+    {
+     "stars": 1,
+     "count": 2,
+     "give": {
+      "walker": 25,
+      "strider": 25,
+      "eye": 25,
+      "storm": 4,
+      "hero2": 4,
+      "none": 10,
+      "ticket": 7
+     }
+    },
+    {
+     "stars": 2,
+     "count": 2,
+     "give": {
+      "storm": 38,
+      "hero2": 38,
+      "legend1": 5,
+      "legend2": 4,
+      "none": 15
+     }
+    },
+    {
+     "stars": 3,
+     "count": 2,
+     "give": {
+      "legend1": 44,
+      "legend2": 44,
+      "none": 12
+     }
+    }
+   ]
+  }
+ },
+ "upgrade": {
+  "first": 60,
+  "step": 14,
+  "max": 100
+ },
+ "exchange": [
+  [
+   1000,
+   200
+  ],
+  [
+   10000,
+   2000
+  ]
+ ],
+ "heal": {
+  "home": 1,
+  "field": {
+   "score": 200,
+   "at": [
+    [
+     84,
+     33
+    ],
+    [
+     27,
+     33
+    ]
+   ]
+  }
+ },
+ "units": {
+  "gunner": {
+   "unit": "Terran Marine",
+   "name": "소총수",
+   "stars": 1,
+   "hp": 900,
+   "armor": 1,
+   "hit": 26,
+   "bonus": 3,
+   "note": "멀리서 쏩니다. 공중도 때립니다."
+  },
+  "blade": {
+   "unit": "Protoss Zealot",
+   "name": "검사",
+   "stars": 1,
+   "hp": 1500,
+   "armor": 3,
+   "hit": 22,
+   "bonus": 3,
+   "note": "튼튼합니다. 앞에 세우세요."
+  },
+  "rider": {
+   "unit": "Terran Vulture",
+   "name": "오토바이",
+   "stars": 1,
+   "hp": 950,
+   "armor": 1,
+   "hit": 52,
+   "bonus": 6,
+   "note": "빠릅니다. 큰 적에게는 약합니다."
+  },
+  "torch": {
+   "unit": "Terran Firebat",
+   "name": "화염병",
+   "stars": 1,
+   "hp": 1500,
+   "armor": 3,
+   "hit": 17,
+   "bonus": 2,
+   "note": "붙어서 여럿을 태웁니다."
+  },
+  "walker": {
+   "unit": "Terran Goliath",
+   "name": "골리앗",
+   "stars": 2,
+   "hp": 2600,
+   "armor": 5,
+   "hit": 54,
+   "bonus": 7,
+   "note": "공중에 아주 셉니다."
+  },
+  "strider": {
+   "unit": "Protoss Dragoon",
+   "name": "드라군",
+   "stars": 2,
+   "hp": 2500,
+   "armor": 5,
+   "hit": 96,
+   "bonus": 12,
+   "note": "큰 적에게 셉니다."
+  },
+  "eye": {
+   "unit": "Terran Ghost",
+   "name": "저격수",
+   "stars": 2,
+   "hp": 2000,
+   "armor": 3,
+   "hit": 84,
+   "bonus": 10,
+   "note": "아주 멀리서 쏩니다."
+  },
+  "storm": {
+   "unit": "Protoss Archon",
+   "name": "아칸",
+   "stars": 3,
+   "hp": 6400,
+   "armor": 8,
+   "hit": 150,
+   "bonus": 18,
+   "note": "둘레까지 함께 때립니다.",
+   "skill": {
+    "type": "shield",
+    "every": 15
+   },
+   "shield": 600
+  },
+  "hero2": {
+   "unit": "Jim Raynor (Vulture)",
+   "name": "질주하는 레이너",
+   "stars": 3,
+   "hp": 5600,
+   "armor": 8,
+   "hit": 190,
+   "bonus": 22,
+   "note": "아주 빠르고 한 방이 셉니다."
+  },
+  "legend1": {
+   "unit": "Tassadar/Zeratul (Archon)",
+   "name": "빛의 아칸",
+   "stars": 4,
+   "hp": 15000,
+   "armor": 14,
+   "hit": 340,
+   "bonus": 40,
+   "note": "혼자서도 떼를 막습니다.",
+   "shield": 2000
+  },
+  "legend2": {
+   "unit": "Alan Schezar (Goliath)",
+   "name": "앨런 셰자르",
+   "stars": 4,
+   "hp": 13500,
+   "armor": 14,
+   "hit": 330,
+   "bonus": 40,
+   "note": "멀리서 다 부숩니다."
+  }
+ },
+ "foes": {
+  "wolf": {
+   "unit": "Zerg Zergling",
+   "name": "눈늑대",
+   "hp": 170,
+   "armor": 1,
+   "hit": 16
+  },
+  "spit": {
+   "unit": "Zerg Hydralisk",
+   "name": "가시벌레",
+   "hp": 360,
+   "armor": 3,
+   "hit": 52
+  },
+  "fang": {
+   "unit": "Devouring One (Zergling)",
+   "name": "큰 늑대",
+   "hp": 800,
+   "armor": 6,
+   "hit": 46
+  },
+  "bat": {
+   "unit": "Zerg Mutalisk",
+   "name": "얼음 박쥐",
+   "hp": 560,
+   "armor": 4,
+   "hit": 44
+  },
+  "hunter": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "왕가시벌레",
+   "hp": 1900,
+   "armor": 12,
+   "hit": 210
+  },
+  "horn": {
+   "unit": "Zerg Ultralisk",
+   "name": "뿔괴수",
+   "hp": 7000,
+   "armor": 18,
+   "hit": 260
+  },
+  "spine": {
+   "unit": "Zerg Sunken Colony",
+   "name": "얼음 촉수",
+   "hp": 1100,
+   "armor": 6,
+   "hit": 150
+  },
+  "beast": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "얼음 괴수",
+   "hp": 180000,
+   "armor": 40,
+   "hit": 900
+  }
+ },
+ "land": {
+  "tileset": "Ice",
+  "style": "isom",
+  "wall": "High Snow",
+  "floor": "Snow",
+  "seed": 21,
+  "doodads": 150,
+  "blots": [
+   [
+    "Dirt",
+    0.18,
+    1.5
+   ],
+   [
+    "Moguls",
+    0.3,
+    1.5
+   ],
+   [
+    "High Dirt",
+    0.2,
+    2,
+    1
+   ],
+   [
+    "High Grass",
+    0.5,
+    3,
+    1
+   ]
+  ],
+  "paint": [
+   [
+    "Water",
+    {
+     "at": [
+      108,
+      58
+     ],
+     "r": [
+      3,
+      1.4
+     ],
+     "corner": 2
+    }
+   ]
+  ]
+ },
+ "rooms": [
+  {
+   "id": "home",
+   "at": [
+    64,
+    52
+   ],
+   "r": [
+    11,
+    9
+   ],
+   "corner": 5
+  },
+  {
+   "id": "ford",
+   "points": [
+    [
+     47,
+     26
+    ],
+    [
+     64,
+     19
+    ],
+    [
+     82,
+     26
+    ],
+    [
+     78,
+     35
+    ],
+    [
+     62,
+     38
+    ],
+    [
+     50,
+     35
+    ]
+   ],
+   "from": "home",
+   "width": 15,
+   "laid": [
+    {
+     "foes": {
+      "wolf": 5
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "spine": 1
+   },
+   "clutter": 2
+  },
+  {
+   "id": "lake",
+   "points": [
+    [
+     88,
+     44
+    ],
+    [
+     104,
+     37
+    ],
+    [
+     124,
+     43
+    ],
+    [
+     124,
+     58
+    ],
+    [
+     106,
+     64
+    ],
+    [
+     90,
+     59
+    ]
+   ],
+   "from": "home",
+   "width": 11,
+   "laid": [
+    {
+     "foes": {
+      "wolf": 5,
+      "spit": 1
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "spit": 3
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "woods",
+   "points": [
+    [
+     48,
+     72
+    ],
+    [
+     66,
+     67
+    ],
+    [
+     84,
+     72
+    ],
+    [
+     86,
+     82
+    ],
+    [
+     66,
+     89
+    ],
+    [
+     46,
+     83
+    ]
+   ],
+   "from": "home",
+   "width": 15,
+   "laid": [
+    {
+     "foes": {
+      "wolf": 6
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "spit": 2,
+      "wolf": 2
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "cave",
+   "points": [
+    [
+     6,
+     7
+    ],
+    [
+     26,
+     4
+    ],
+    [
+     42,
+     8
+    ],
+    [
+     40,
+     18
+    ],
+    [
+     22,
+     24
+    ],
+    [
+     6,
+     19
+    ]
+   ],
+   "from": "ford",
+   "width": 11,
+   "laid": [
+    {
+     "foes": {
+      "fang": 3
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "spit": 3
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "peak",
+   "points": [
+    [
+     88,
+     7
+    ],
+    [
+     108,
+     4
+    ],
+    [
+     126,
+     9
+    ],
+    [
+     126,
+     22
+    ],
+    [
+     106,
+     27
+    ],
+    [
+     88,
+     20
+    ]
+   ],
+   "from": "lake",
+   "high": 1,
+   "ramp": {
+    "at": [
+     104,
+     33
+    ],
+    "down": "left"
+   },
+   "laid": [
+    {
+     "foes": {
+      "fang": 3,
+      "spit": 1
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "bat": 3
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "glacier",
+   "points": [
+    [
+     97,
+     74
+    ],
+    [
+     110,
+     70
+    ],
+    [
+     126,
+     76
+    ],
+    [
+     124,
+     89
+    ],
+    [
+     108,
+     93
+    ],
+    [
+     95,
+     87
+    ]
+   ],
+   "from": "woods",
+   "width": 11,
+   "laid": [
+    {
+     "foes": {
+      "fang": 3
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "hunter": 2
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "throne",
+   "points": [
+    [
+     3,
+     46
+    ],
+    [
+     20,
+     41
+    ],
+    [
+     38,
+     46
+    ],
+    [
+     41,
+     58
+    ],
+    [
+     22,
+     65
+    ],
+    [
+     3,
+     60
+    ]
+   ],
+   "from": "cave",
+   "width": 16,
+   "lock": [
+    "altar1",
+    "altar2",
+    "altar3"
+   ],
+   "laid": [
+    {
+     "foes": {
+      "hunter": 2,
+      "fang": 2
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "horn": 1,
+      "fang": 2
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 4
+   },
+   "clutter": 4
+  }
+ ],
+ "home": {
+  "start": [
+   64,
+   53
+  ],
+  "heal": [
+   58,
+   48.5
+  ],
+  "exchange": [
+   71,
+   48.5
+  ]
+ },
+ "base": {
+  "at": [
+   23,
+   84
+  ],
+  "r": [
+   20,
+   9
+  ],
+  "high": 1
+ },
+ "sites": [
+  {
+   "id": "den1",
+   "room": "ford",
+   "unit": "Zerg Hatchery",
+   "name": "늑대 굴",
+   "at": [
+    66,
+    25
+   ],
+   "hp": 5200,
+   "armor": 4,
+   "reward": {
+    "score": 5000,
+    "tickets": 1
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "wolf": 2
+     },
+     "every": 9
+    }
+   ]
+  },
+  {
+   "id": "den2",
+   "room": "lake",
+   "unit": "Zerg Lair",
+   "name": "가시 둥지",
+   "at": [
+    114,
+    50
+   ],
+   "hp": 8000,
+   "armor": 8,
+   "reward": {
+    "score": 6000,
+    "tickets": 1
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "wolf": 2,
+      "spit": 1
+     },
+     "every": 11,
+     "after": "den1"
+    }
+   ],
+   "burst": [
+    {
+     "spit": 4
+    }
+   ]
+  },
+  {
+   "id": "altar1",
+   "room": "woods",
+   "unit": "Xel'Naga Temple",
+   "name": "얼음 제단",
+   "at": [
+    66,
+    79
+   ],
+   "hp": 12000,
+   "armor": 10,
+   "reward": {
+    "score": 10000,
+    "tickets": 2
+   },
+   "burst": [
+    {
+     "wolf": 10
+    },
+    {
+     "spit": 5
+    }
+   ]
+  },
+  {
+   "id": "altar2",
+   "room": "cave",
+   "unit": "Protoss Temple",
+   "name": "바람 제단",
+   "at": [
+    20,
+    12
+   ],
+   "hp": 16000,
+   "armor": 14,
+   "reward": {
+    "score": 14000,
+    "tickets": 2
+   },
+   "burst": [
+    {
+     "fang": 6
+    }
+   ]
+  },
+  {
+   "id": "den3",
+   "room": "peak",
+   "unit": "Zerg Greater Spire",
+   "name": "날개 둥지",
+   "at": [
+    96,
+    13
+   ],
+   "hp": 12000,
+   "armor": 14,
+   "reward": {
+    "score": 9000,
+    "tickets": 1
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "bat": 2,
+      "fang": 1
+     },
+     "every": 12,
+     "after": "den2"
+    }
+   ],
+   "burst": [
+    {
+     "bat": 4
+    }
+   ]
+  },
+  {
+   "id": "altar3",
+   "room": "glacier",
+   "unit": "Stasis Cell/Prison",
+   "name": "서리 제단",
+   "at": [
+    114,
+    82
+   ],
+   "hp": 20000,
+   "armor": 18,
+   "reward": {
+    "score": 18000,
+    "tickets": 3
+   },
+   "burst": [
+    {
+     "hunter": 4
+    },
+    {
+     "fang": 6
+    }
+   ]
+  },
+  {
+   "id": "gate",
+   "room": "throne",
+   "unit": "Zerg Overmind",
+   "name": "얼어붙은 심장",
+   "at": [
+    14,
+    53
+   ],
+   "hp": 34000,
+   "armor": 24,
+   "reward": {
+    "score": 30000,
+    "tickets": 2
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "hunter": 1,
+      "fang": 2
+     },
+     "every": 11,
+     "after": "den3"
+    }
+   ],
+   "burst": [
+    {
+     "hunter": 5
+    },
+    {
+     "horn": 2,
+     "fang": 5
+    }
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "at": [
+    84,
+    51
+   ],
+   "foes": {
+    "wolf": 6
+   }
+  },
+  {
+   "at": [
+    90,
+    80
+   ],
+   "foes": {
+    "fang": 4
+   }
+  },
+  {
+   "at": [
+    18,
+    33
+   ],
+   "foes": {
+    "hunter": 2,
+    "fang": 2
+   }
+  }
+ ],
+ "feats": [
+  {
+   "foe": "wolf",
+   "kills": 60,
+   "reward": {
+    "tickets": 1
+   }
+  },
+  {
+   "foe": "fang",
+   "kills": 40,
+   "reward": {
+    "tickets": 2
+   }
+  }
+ ],
+ "raids": [
+  {
+   "seconds": 420,
+   "at": [
+    64,
+    42
+   ],
+   "foes": {
+    "wolf": 8
+   },
+   "say": "\\x06곧 북쪽에서 늑대 떼가 옵니다!\\x02"
+  },
+  {
+   "seconds": 900,
+   "at": [
+    76,
+    52
+   ],
+   "foes": {
+    "fang": 5
+   },
+   "say": "\\x06곧 동쪽에서 큰 늑대가 옵니다!\\x02"
+  }
+ ],
+ "end": {
+  "win": "boss",
+  "boss": {
+   "foe": "beast",
+   "at": [
+    27,
+    53
+   ],
+   "after": "gate",
+   "spawn": {
+    "foes": {
+     "fang": 3
+    },
+    "every": 14
+   }
+  }
+ },
+ "names": {
+  "exchange": "환전 상인",
+  "heal": "치료사",
+  "draw": "소환사",
+  "merge": "합성술사",
+  "ticket": "소환권",
+  "clutter": {
+   "Zerg Creep Colony": "얼음 혹",
+   "Zerg Spore Colony": "얼음 버섯",
+   "Zerg Extractor": "언 웅덩이",
+   "Zerg Nydus Canal": "굴 입구"
+  }
+ },
+ "texts": {
+  "title": "뽑아 키우기 - 눈보라 산",
+  "description": "랜덤으로 뽑은 용사를 합치고 키워서 얼음 괴수를 잡으세요. 합치기는 꽝이 있습니다. 1~5인.",
+  "forces": [
+   "용사들",
+   "얼음 괴물"
+  ],
+  "board": "점수",
+  "briefing": [
+   "소환권 3장으로 시작합니다. 소환사 앞에 세우면 랜덤으로 용사가 나옵니다.",
+   "별이 같은 용사 둘을 합성술사에게 데려가면 더 센 용사가 나옵니다. 꽝도 있습니다.",
+   "제단 셋을 부수면 얼어붙은 심장으로 가는 길이 열립니다."
+  ],
+  "objectives": "\\x03할 일\\x02: \\x04제단 3곳\\x02을 부수고 서쪽의 \\x04${gate}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 용사가 없고 뽑을 돈도 없으면 패배\n\n\\x03${draw}\\x02: 소환권을 세우거나, 용사를 데려가 미네랄 \\x04${draw_price}\\x02을 내면 하나 뽑습니다.\n\\x03${merge}\\x02: 별이 같은 용사 \\x04둘\\x02을 데려가면 합칩니다.\n\\x03${exchange}\\x02: 점수 \\x04${points}\\x02점을 미네랄 \\x04${ore로}\\x02 바꿉니다.\n\\x03${heal}\\x02: 옆에 있으면 다 낫습니다. 밖에서는 점수 \\x04${field_score}\\x02점이 듭니다.",
+  "start": "\\x03소환권을 소환사 앞에 세우세요.\\x02 용사가 랜덤으로 나옵니다.",
+  "tips": [
+   {
+    "seconds": 50,
+    "text": "별이 같은 용사 둘을 \\x03합성술사\\x02에게 데려가면 더 센 용사가 나옵니다."
+   },
+   {
+    "seconds": 150,
+    "text": "업그레이드 건물은 \\x03벽 너머\\x02에 있습니다."
+   }
+  ],
+  "got": "\\x03${stars}\\x02 \\x04${unit}\\x02 등장! ${note}",
+  "ticket": "\\x07소환권이 나왔습니다!\\x02",
+  "blank": "\\x06꽝!\\x02 아무것도 안 나왔습니다.",
+  "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
+  "locked": "\\x06얼음에 막혀 있습니다.\\x02 제단 셋을 모두 부숴야 합니다.",
+  "ambush": "\\x06눈 속에서 괴물이 튀어나옵니다!\\x02",
+  "revive": "\\x03소환권을 한 장 더 드립니다.\\x02 이번이 마지막입니다.",
+  "feat": "\\x07${foe} ${kills}마리!\\x02 \\x04${prize}\\x02",
+  "boss": "\\x06${boss가} 깨어났습니다!\\x02",
+  "victory": "\\x07${boss를} 잡았습니다. 승리!",
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다치면 바로 돌아오세요."
+ }
+}

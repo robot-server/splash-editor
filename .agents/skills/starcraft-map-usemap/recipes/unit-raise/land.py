@@ -124,7 +124,7 @@ def tiled(d):
     """rect: 타일 표. 방은 반듯하고, 방 위쪽에는 벽의 앞면을 세운다."""
     land, (w, h), number, lines = d["land"], d["size"], TILESETS.index(d["land"]["tileset"]), roads(d["rooms"])
     ids = lambda name: (0, 0) if name == "없음" else tuple(g << 4 for g in flat(number, name))
-    wall, floor = ids(land["wall"]), {n: ids(n) for n in {land["floor"], *(r.get("floor") or land["floor"] for r in d["rooms"])}}
+    wall, floor = ids(land["wall"]), {n: ids(n) for n in {land["floor"], land["trim"] or land["floor"], *(r.get("floor") or land["floor"] for r in d["rooms"])}}
     noise = [([*row, 0][:4], ripple(land["seed"] + 80 + i), ids(row[0])) for i, row in enumerate(land["blots"])]
     grid, open_ = [[wall[x % 2] for x in range(w)] for _ in range(h)], set()
     for y in range(h):
@@ -139,6 +139,8 @@ def tiled(d):
                 for (_n, least, off, _up), wave, pair in noise:
                     if deep > off and wave(a / 3, y / 3) > least:
                         grid[y][x] = pair[x % 2]
+                if land["trim"] and 0 < deep <= 2 and road <= 0:
+                    grid[y][x] = floor[land["trim"]][x % 2]
     if number in FRONTS:
         a, b, c, e = FRONTS[number]
         for x, y in open_:
@@ -263,6 +265,7 @@ class Ground:
         """건물, 떼, 지키는 적, 장식 건물의 자리. plan 에 적어 넣고, 못 놓은 것을 글로 돌려준다."""
         d, plan, bad = self.d, self.plan, []
         self.busy = {(a + i, b + j) for a, b in self.ramps for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        self.nudge()
         start = d["home"]["start"]
         self.keep = [tuple(p) for p in ((d["heal"]["field"] or {}).get("at", []))] + [tuple(t["at"]) for t in d["traps"]] + [tuple(p) for w in d["warps"] for p in (w["at"], w["to"])]
         placed = []
@@ -296,6 +299,12 @@ class Ground:
                         continue
                     if f & self.busy or not (self.fits(f) if s["place_w"] * s["place_h"] > 1 else f <= self.far):
                         continue
+                    if unit == "Protoss Photon Cannon":              # 파일런이 곁에 있어야 쏜다
+                        side = next((q for q in ((c[0] + 2, c[1]), (c[0] - 2, c[1]), (c[0], c[1] + 2), (c[0], c[1] - 2)) if self.fits(e := self.foot("Protoss Pylon", q)) and not e & (self.busy | f)), None)
+                        if not side:
+                            continue
+                        plan.clutter.append(("Protoss Pylon", *side))
+                        self.busy |= self.foot("Protoss Pylon", side)
                     spread.append(c)
                     self.busy |= self.foot(unit, c, 1)
                     (plan.posts.append((key, *c)) if kind == "guard" else plan.clutter.append((unit, *c)))
@@ -320,6 +329,22 @@ class Ground:
                 bad.append(f"방 {r['id']} 이 좁아 깔린 떼 {len(groups)}무리를 못 놓았습니다. rooms 의 laid.groups 를 줄이거나 방을 넓히세요.")
         plan.hordes.sort(key=lambda g: self.home.get((g["at"][0] * 2, g["at"][1] * 2), 0))
         return bad
+
+    def nudge(self):
+        """서 있는 사람과 적이 나오는 자리가 벽에 걸리면 가까운 빈 땅으로 조금 옮긴다."""
+        d = self.d
+        spots = [(d["home"], k) for k in ("start", "heal", "exchange", "hero") if d["home"][k]] + [(d["recruit"][k], "at") for k in ("draw", "merge") if d["recruit"][k]]
+        spots += [((d["heal"]["field"] or {})["at"], i) for i in range(len((d["heal"]["field"] or {}).get("at", [])))] + [(t, "at") for t in d["traps"] + d["raids"]]
+        spots += [(d["end"]["boss"], "at")] if d["end"]["boss"] else []
+        for box_, key in spots:
+            x, y = box_[key]
+            room = 1 if box_ is d["home"] or box_ in (d["recruit"]["draw"], d["recruit"]["merge"]) else 2
+            if self.wall.get((int(x), int(y)), 0) > room:
+                continue
+            near_ = [c for a in range(-5, 6) for b in range(-5, 6) if self.wall.get(c := (int(x) + a, int(y) + b), 0) > room]
+            if near_:
+                cx, cy = min(near_, key=lambda c: math.dist(c, (x, y)))
+                box_[key] = [cx + .5, cy + .5]
 
     def pinched(self, c):
         return max((self.wall.get((c[0] + a, c[1] + b), 0) for a in range(-4, 5) for b in range(-4, 5)), default=0) < 4

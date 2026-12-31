@@ -1,0 +1,1121 @@
+{
+ "concept": "사막에 버려진 벌레 떼가 인간 기지의 발전소 셋을 꺼뜨리고 살아남는다. 하나를 골라 시작해 동료를 불러 모으고 합쳐서 키운다.",
+ "dilemmas": [
+  "셋을 합쳐 큰 놈 하나로 만들까, 떼로 밀까",
+  "공장을 살려 두고 벌까, 부수고 갈까",
+  "센 적이 지키는 추락한 수송선을 건드릴까"
+ ],
+ "players": 4,
+ "party": 3,
+ "size": [
+  96,
+  96
+ ],
+ "difficulty": {
+  "level": "보통",
+  "minutes": [
+   18,
+   60
+  ]
+ },
+ "start": {
+  "how": "pick",
+  "ore": 200,
+  "picks": [
+   {
+    "unit": "ling",
+    "count": 6
+   },
+   {
+    "unit": "hydra",
+    "count": 3
+   },
+   {
+    "unit": "ultra",
+    "count": 1
+   }
+  ],
+  "hall": {
+   "at": [
+    11,
+    75
+   ],
+   "r": [
+    8.5,
+    5
+   ],
+   "high": 1
+  }
+ },
+ "recruit": {
+  "draw": {
+   "at": [
+    77,
+    91
+   ],
+   "price": 650,
+   "pool": {
+    "ling": 34,
+    "hydra": 38,
+    "ultra": 16,
+    "ticket": 8
+   }
+  },
+  "merge": {
+   "at": [
+    91,
+    91
+   ],
+   "price": 0,
+   "rules": [
+    {
+     "of": {
+      "ling": 4
+     },
+     "give": {
+      "red": 1
+     }
+    },
+    {
+     "of": {
+      "hydra": 3
+     },
+     "give": {
+      "hunter": 1
+     }
+    },
+    {
+     "of": {
+      "ultra": 2
+     },
+     "give": {
+      "torr": 1
+     }
+    }
+   ]
+  }
+ },
+ "heroes": [
+  {
+   "unit": "queen",
+   "by": "goal",
+   "from": "hydra",
+   "after": [
+    "plant1",
+    "plant2"
+   ]
+  }
+ ],
+ "hero_limit": 1,
+ "upgrade": {
+  "first": 120,
+  "step": 25,
+  "max": 50,
+  "seconds": 3,
+  "extra": 300
+ },
+ "exchange": [
+  [
+   500,
+   60
+  ],
+  [
+   5000,
+   600
+  ]
+ ],
+ "heal": {
+  "home": 1,
+  "field": {
+   "score": 150,
+   "at": [
+    [
+     66,
+     62
+    ],
+    [
+     50,
+     10
+    ]
+   ]
+  }
+ },
+ "units": {
+  "ling": {
+   "unit": "Zerg Zergling",
+   "name": "저글링",
+   "hp": 210,
+   "armor": 1,
+   "hit": 17,
+   "bonus": 2,
+   "note": "싸고 빠릅니다. 넷을 합치면 큰 이빨."
+  },
+  "hydra": {
+   "unit": "Zerg Hydralisk",
+   "name": "히드라",
+   "hp": 470,
+   "armor": 1,
+   "hit": 30,
+   "bonus": 4,
+   "note": "멀리서 쏩니다. 셋을 합치면 헌터 킬러."
+  },
+  "ultra": {
+   "unit": "Zerg Ultralisk",
+   "name": "울트라",
+   "hp": 2400,
+   "armor": 4,
+   "hit": 62,
+   "bonus": 7,
+   "note": "튼튼합니다. 둘을 합치면 토라스크."
+  },
+  "red": {
+   "unit": "Devouring One (Zergling)",
+   "name": "큰 이빨",
+   "hp": 1500,
+   "armor": 4,
+   "hit": 58,
+   "bonus": 6,
+   "note": "떼를 헤집습니다."
+  },
+  "hunter": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "헌터 킬러",
+   "hp": 2300,
+   "armor": 6,
+   "hit": 105,
+   "bonus": 12,
+   "note": "한 방이 셉니다."
+  },
+  "torr": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "토라스크",
+   "hp": 8500,
+   "armor": 10,
+   "hit": 190,
+   "bonus": 18,
+   "note": "웬만해서는 안 죽습니다.",
+   "skill": {
+    "type": "heal",
+    "every": 25
+   }
+  },
+  "queen": {
+   "unit": "Infested Kerrigan (Infested Terran)",
+   "name": "케리건",
+   "hp": 6500,
+   "armor": 12,
+   "hit": 210,
+   "bonus": 18
+  }
+ },
+ "foes": {
+  "gun": {
+   "unit": "Terran Marine",
+   "name": "소총병",
+   "hp": 90,
+   "armor": 1,
+   "hit": 12
+  },
+  "fire": {
+   "unit": "Terran Firebat",
+   "name": "화염방사병",
+   "hp": 170,
+   "armor": 2,
+   "hit": 14
+  },
+  "car": {
+   "unit": "Terran Vulture",
+   "name": "벌처",
+   "hp": 320,
+   "armor": 3,
+   "hit": 56
+  },
+  "mech": {
+   "unit": "Terran Goliath",
+   "name": "골리앗",
+   "hp": 900,
+   "armor": 9,
+   "hit": 64
+  },
+  "ship": {
+   "unit": "Terran Wraith",
+   "name": "레이스",
+   "hp": 650,
+   "armor": 6,
+   "hit": 48
+  },
+  "tank": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "탱크",
+   "hp": 900,
+   "armor": 7,
+   "hit": 100
+  },
+  "ace": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "특공대",
+   "hp": 2600,
+   "armor": 14,
+   "hit": 120
+  }
+ },
+ "land": {
+  "tileset": "Desert",
+  "style": "isom",
+  "wall": "High Dirt",
+  "floor": "Dirt",
+  "seed": 15,
+  "doodads": 130,
+  "blots": [
+   [
+    "Sand Dunes",
+    -0.05,
+    1.2
+   ],
+   [
+    "Dried Mud",
+    0.36,
+    1.5
+   ],
+   [
+    "Rocky Ground",
+    0.46,
+    2
+   ],
+   [
+    "High Sand Dunes",
+    0.1,
+    2,
+    1
+   ]
+  ],
+  "paint": [
+   [
+    "Compound",
+    {
+     "at": [
+      34,
+      60
+     ],
+     "r": [
+      1.8,
+      0.9
+     ],
+     "corner": 2
+    }
+   ],
+   [
+    "Compound",
+    {
+     "at": [
+      90,
+      36
+     ],
+     "r": [
+      1.6,
+      0.8
+     ],
+     "corner": 2
+    }
+   ]
+  ]
+ },
+ "rooms": [
+  {
+   "id": "home",
+   "at": [
+    84,
+    86
+   ],
+   "r": [
+    10,
+    8.5
+   ],
+   "corner": 5
+  },
+  {
+   "id": "camp",
+   "points": [
+    [
+     67,
+     58
+    ],
+    [
+     82,
+     52
+    ],
+    [
+     95,
+     57
+    ],
+    [
+     95,
+     68
+    ],
+    [
+     82,
+     72
+    ],
+    [
+     67,
+     68
+    ]
+   ],
+   "from": "home",
+   "width": 15,
+   "laid": [
+    {
+     "foes": {
+      "gun": 3
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "tank": 1
+   },
+   "clutter": 2
+  },
+  {
+   "id": "canyon",
+   "points": [
+    [
+     29,
+     56
+    ],
+    [
+     45,
+     51
+    ],
+    [
+     59,
+     56
+    ],
+    [
+     58,
+     67
+    ],
+    [
+     44,
+     72
+    ],
+    [
+     29,
+     67
+    ]
+   ],
+   "from": "camp",
+   "width": 11,
+   "laid": [
+    {
+     "foes": {
+      "gun": 3,
+      "fire": 1
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "car": 2
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "tank": 2
+   },
+   "clutter": 3
+  },
+  {
+   "id": "mesa",
+   "points": [
+    [
+     26,
+     28
+    ],
+    [
+     44,
+     23
+    ],
+    [
+     62,
+     28
+    ],
+    [
+     63,
+     39
+    ],
+    [
+     46,
+     43
+    ],
+    [
+     26,
+     38
+    ]
+   ],
+   "from": "canyon",
+   "high": 1,
+   "ramp": {
+    "at": [
+     41,
+     49
+    ],
+    "down": "right"
+   },
+   "laid": [
+    {
+     "foes": {
+      "gun": 4,
+      "fire": 2
+     },
+     "groups": 7
+    },
+    {
+     "foes": {
+      "mech": 1,
+      "gun": 2
+     },
+     "groups": 6
+    }
+   ],
+   "guards": {
+    "tank": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "depot",
+   "points": [
+    [
+     73,
+     28
+    ],
+    [
+     84,
+     22
+    ],
+    [
+     95,
+     27
+    ],
+    [
+     95,
+     40
+    ],
+    [
+     84,
+     45
+    ],
+    [
+     73,
+     40
+    ]
+   ],
+   "from": "camp",
+   "width": 15,
+   "laid": [
+    {
+     "foes": {
+      "car": 2,
+      "fire": 1
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "mech": 1
+     },
+     "groups": 6
+    }
+   ],
+   "guards": {
+    "tank": 2
+   },
+   "clutter": 3
+  },
+  {
+   "id": "port",
+   "points": [
+    [
+     58,
+     6
+    ],
+    [
+     76,
+     2
+    ],
+    [
+     95,
+     7
+    ],
+    [
+     93,
+     13
+    ],
+    [
+     76,
+     17
+    ],
+    [
+     58,
+     14
+    ]
+   ],
+   "from": "depot",
+   "width": 14,
+   "laid": [
+    {
+     "foes": {
+      "mech": 2
+     },
+     "groups": 7
+    },
+    {
+     "foes": {
+      "ship": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "tank": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "works",
+   "points": [
+    [
+     2,
+     6
+    ],
+    [
+     18,
+     3
+    ],
+    [
+     38,
+     7
+    ],
+    [
+     38,
+     16
+    ],
+    [
+     20,
+     20
+    ],
+    [
+     2,
+     16
+    ]
+   ],
+   "from": "port",
+   "width": 11,
+   "laid": [
+    {
+     "foes": {
+      "mech": 2,
+      "fire": 2
+     },
+     "groups": 8
+    },
+    {
+     "foes": {
+      "ace": 1,
+      "mech": 1
+     },
+     "groups": 6
+    }
+   ],
+   "guards": {
+    "tank": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "vault",
+   "points": [
+    [
+     0,
+     42
+    ],
+    [
+     10,
+     38
+    ],
+    [
+     20,
+     43
+    ],
+    [
+     20,
+     57
+    ],
+    [
+     10,
+     62
+    ],
+    [
+     0,
+     58
+    ]
+   ],
+   "from": "canyon",
+   "width": 12,
+   "via": [
+    [
+     22,
+     58
+    ]
+   ],
+   "laid": [
+    {
+     "foes": {
+      "ace": 1,
+      "fire": 2
+     },
+     "groups": 3
+    }
+   ],
+   "guards": {
+    "tank": 2
+   },
+   "clutter": 1
+  }
+ ],
+ "home": {
+  "start": [
+   84,
+   87
+  ],
+  "heal": [
+   78,
+   82
+  ],
+  "exchange": [
+   90,
+   82
+  ]
+ },
+ "base": {
+  "at": [
+   46,
+   88
+  ],
+  "r": [
+   18,
+   7
+  ],
+  "high": 1
+ },
+ "desk": {
+  "at": [
+   12,
+   89
+  ],
+  "r": [
+   10,
+   6
+  ],
+  "high": 1
+ },
+ "sites": [
+  {
+   "id": "barracks",
+   "room": "camp",
+   "unit": "Terran Barracks",
+   "name": "병영",
+   "at": [
+    84,
+    60
+   ],
+   "hp": 2600,
+   "armor": 4,
+   "reward": {
+    "ore": 500,
+    "tickets": 1
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "gun": 1
+     },
+     "every": 10
+    },
+    {
+     "how": "inside",
+     "foes": {
+      "gun": 1,
+      "fire": 1
+     },
+     "every": 7,
+     "limit": 20
+    }
+   ]
+  },
+  {
+   "id": "factory",
+   "room": "canyon",
+   "unit": "Terran Factory",
+   "name": "군수 공장",
+   "at": [
+    44,
+    61
+   ],
+   "hp": 4200,
+   "armor": 6,
+   "reward": {
+    "ore": 900,
+    "tickets": 1
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "car": 1,
+      "gun": 1
+     },
+     "every": 7,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "car": 4
+    }
+   ]
+  },
+  {
+   "id": "plant1",
+   "room": "mesa",
+   "unit": "Terran Science Facility",
+   "name": "발전소",
+   "at": [
+    54,
+    34
+   ],
+   "hp": 10000,
+   "armor": 15,
+   "reward": {
+    "ore": 1200,
+    "tickets": 2
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "gun": 2,
+      "fire": 1
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "gun": 6,
+     "fire": 3
+    }
+   ]
+  },
+  {
+   "id": "depotc",
+   "room": "depot",
+   "unit": "Terran Command Center",
+   "name": "사령부",
+   "at": [
+    84,
+    33
+   ],
+   "hp": 7000,
+   "armor": 10,
+   "reward": {
+    "ore": 1200,
+    "tickets": 2
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "car": 1,
+      "gun": 1
+     },
+     "every": 12,
+     "after": "barracks"
+    }
+   ],
+   "burst": [
+    {
+     "mech": 3
+    }
+   ]
+  },
+  {
+   "id": "plant2",
+   "room": "port",
+   "unit": "Terran Science Facility",
+   "name": "발전소",
+   "at": [
+    70,
+    9
+   ],
+   "hp": 10000,
+   "armor": 15,
+   "reward": {
+    "ore": 1600,
+    "tickets": 2
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "mech": 1,
+      "ship": 1
+     },
+     "every": 9,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "ship": 4,
+     "mech": 2
+    }
+   ]
+  },
+  {
+   "id": "plant3",
+   "room": "works",
+   "unit": "Terran Science Facility",
+   "name": "발전소",
+   "at": [
+    14,
+    11
+   ],
+   "hp": 10000,
+   "armor": 15,
+   "reward": {
+    "ore": 2000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "mech": 1,
+      "car": 1
+     },
+     "every": 12,
+     "after": "depotc"
+    },
+    {
+     "how": "inside",
+     "foes": {
+      "mech": 1,
+      "fire": 2
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "ace": 3,
+     "mech": 3
+    },
+    {
+     "ace": 3
+    }
+   ]
+  },
+  {
+   "id": "silo",
+   "room": "vault",
+   "unit": "Norad II (Crashed)",
+   "name": "추락한 수송선",
+   "at": [
+    8,
+    49
+   ],
+   "hp": 2200,
+   "armor": 3,
+   "reward": {
+    "ore": 9000,
+    "units": {
+     "ultra": 1
+    }
+   },
+   "burst": [
+    {
+     "ace": 6,
+     "mech": 4
+    }
+   ],
+   "need": 0,
+   "pay": "cleared"
+  }
+ ],
+ "traps": [
+  {
+   "at": [
+    62,
+    61
+   ],
+   "foes": {
+    "fire": 3
+   }
+  },
+  {
+   "at": [
+    84,
+    46
+   ],
+   "foes": {
+    "gun": 5
+   }
+  },
+  {
+   "at": [
+    48,
+    11
+   ],
+   "foes": {
+    "ace": 2
+   }
+  }
+ ],
+ "raids": [
+  {
+   "seconds": 600,
+   "at": [
+    84,
+    76
+   ],
+   "foes": {
+    "car": 4
+   },
+   "say": "\\x06곧 벌처 부대가 본진으로 옵니다!\\x02"
+  }
+ ],
+ "end": {
+  "win": "sites",
+  "sites": [
+   "plant1",
+   "plant2",
+   "plant3"
+  ]
+ },
+ "options": {
+  "levels": {
+   "rows": [
+    {
+     "name": "쉬움",
+     "unit": "Terran SCV",
+     "at": [
+      5,
+      86
+     ],
+     "percent": 150
+    },
+    {
+     "name": "보통",
+     "unit": "Protoss Probe",
+     "at": [
+      9,
+      86
+     ],
+     "percent": 100
+    },
+    {
+     "name": "어려움",
+     "unit": "Protoss Dark Templar",
+     "at": [
+      13,
+      86
+     ],
+     "percent": 85,
+     "laid": 40
+    }
+   ],
+   "usual": "보통",
+   "wait": 30
+  },
+  "gift": {
+   "amount": 500,
+   "at": [
+    [
+     4,
+     92.5
+    ],
+    [
+     4,
+     89.5
+    ],
+    [
+     20,
+     92.5
+    ],
+    [
+     20,
+     89.5
+    ]
+   ]
+  }
+ },
+ "names": {
+  "exchange": "환전 벌레",
+  "heal": "치료 벌레",
+  "draw": "부화사",
+  "merge": "융합사",
+  "ticket": "부화권",
+  "runner": "심부름꾼",
+  "clutter": {
+   "Terran Supply Depot": "보급고",
+   "Terran Engineering Bay": "엔지니어링 베이",
+   "Terran Academy": "아카데미",
+   "Terran Refinery": "정제소",
+   "Terran Bunker": "빈 벙커"
+  }
+ },
+ "texts": {
+  "title": "벌레 키우기 - 꺼지는 사막",
+  "description": "저글링, 히드라, 울트라 가운데 하나로 시작해 동료를 뽑고 합쳐서 발전소 셋을 부수세요. 1~4인.",
+  "forces": [
+   "벌레 떼",
+   "인간 기지"
+  ],
+  "board": "점수",
+  "briefing": [
+   "하나를 골라 시작합니다. 심부름꾼을 원하는 유닛 앞에 세우세요.",
+   "부화사에게 미네랄을 내면 동료가 랜덤으로 나옵니다. 같은 유닛끼리 합치면 영웅이 됩니다.",
+   "발전소 셋을 모두 부수면 이깁니다."
+  ],
+  "objectives": "\\x03할 일\\x02: \\x04발전소 3곳\\x02 부수기\n\\x07승리\\x02: 발전소 셋을 모두 부수면 승리\n\\x06패배\\x02: 모두 유닛이 없고 뽑을 돈도 없으면 패배\n\n\\x03${draw}\\x02: 부화권을 세우거나 미네랄 \\x04${draw_price}\\x02 만큼 내면 동료가 나옵니다.\n\\x03${merge}\\x02: 저글링 \\x044\\x02, 히드라 \\x043\\x02, 울트라 \\x042\\x02마리를 데려가면 합칩니다. 꽝은 없습니다.\n\\x03${exchange}\\x02: 점수 \\x04${points}\\x02점을 미네랄 \\x04${ore로}\\x02 바꿉니다.\n발전소 \\x042곳\\x02을 부수면 히드라 한 마리가 \\x03${exchange}\\x02 앞에서 \\x04케리건\\x02이 됩니다.\n\\x06추락한 수송선\\x02: 안 부숴도 됩니다. 부수면 아주 센 적이 나오고, 다 잡으면 큰돈을 받습니다.",
+  "start": "\\x03심부름꾼을 원하는 유닛 앞에 세우세요.\\x02",
+  "tips": [
+   {
+    "seconds": 90,
+    "text": "공장이 있는 곳에서는 적이 계속 나옵니다. \\x03돈이 필요하면 살려 두세요.\\x02"
+   },
+   {
+    "seconds": 240,
+    "text": "같은 유닛이 모이면 \\x03${merge}\\x02에게 데려가세요."
+   }
+  ],
+  "picked": "\\x07${unit를}\\x02 골랐습니다. 북쪽 야영지로 가세요.",
+  "got": "\\x07${unit} 등장!\\x02 ${note}",
+  "ticket": "\\x07부화권이 한 장 더 나왔습니다!\\x02",
+  "hero": "\\x07${unit} 등장!\\x02",
+  "broken": "\\x07${site} 파괴!\\x02 \\x04${prize}\\x02",
+  "ambush": "\\x06매복이다!\\x02",
+  "trap": "\\x06${site}:\\x02 부수면 아주 센 적이 나옵니다. 다 잡으면 \\x04${prize}\\x02",
+  "cleared": "\\x07다 잡았습니다!\\x02 모두 \\x04${prize}\\x02",
+  "choose": "왼쪽 아래에서 \\x03난이도\\x02도 고를 수 있습니다. \\x04${wait}\\x02초 안에 안 고르면 보통입니다.",
+  "chosen": "난이도는 \\x04${level}\\x02입니다.",
+  "sent": "\\x07${to}번 자리에 미네랄 ${gift를} 보냈습니다.\\x02",
+  "victory": "\\x07발전소가 모두 꺼졌습니다. 승리!\\x02",
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 셋이 모이면 합쳐 보세요."
+ }
+}

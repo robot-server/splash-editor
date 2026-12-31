@@ -38,6 +38,7 @@ TABLE = """
 |traps|목록|=[]|밟으면 적이 나오는 자리
 |raids|목록|=[]|정한 때 본진에 나타나는 무리
 |warps|목록|=[]|지름길
+|feats|목록|=[]|몇 마리 잡으면 저마다 받는 것
 |end|표|*|끝맺음
 |options|표|={}|선택 항목. levels, crowd, gift
 |names|표|*|서 있는 사람과 장식 건물의 이름
@@ -50,6 +51,7 @@ start|give|무리|=null|given: {유닛: 수}
 start|picks|목록|=null|pick: [{"unit", "count"}] 고를 유닛
 start|hall|표|=null|pick: 고르는 방 {"at", "r", "high"}. 견본 유닛이 한 줄로 서고, 심부름꾼을 앞에 세우면 고른 것이다
 start|tickets|정수|=0|draw: 뽑기권 수
+start|revive|정수|=0|모두 잃고 돈도 없을 때 다시 일으켜 주는 횟수. 시작할 때처럼 다시 받거나, 고르거나, 뽑기권 한 장을 받는다
 recruit|train|표|=null|건물에서 뽑기
 recruit|draw|표|=null|뽑기권이나 돈으로 랜덤 뽑기
 recruit|merge|표|=null|유닛을 합치기
@@ -106,6 +108,7 @@ land|seed|정수|=1|물결과 얼룩을 바꾸는 번호
 land|doodads|정수|=60|바위와 풀 수
 land|blots|목록|=[]|[[지형, 드문 정도 -1~1, 벼랑에서 떨어진 칸, 언덕이면 1], …] 바닥 얼룩
 land|paint|목록|=[]|[[지형, 모양], …] 정한 자리에 칠한다
+land|trim|글|=null|rect: 방 가장자리에 두 칸 두르는 바닥
 land|reveal|목록|=[]|처음부터 보이게 할 자리들. 시작 구역은 늘 보인다
 rooms[]|id|글|*|방 이름
 rooms[]|at|자리|=null|가운데. r 과 함께
@@ -151,7 +154,7 @@ sites[].spawn[]|how|글|*|march 본진으로 쳐들어온다, inside 우리가 �
 sites[].spawn[]|foes|무리|*|한 번에 나오는 무리. 한 명 몫
 sites[].spawn[]|every|수|*|몇 초마다
 sites[].spawn[]|after|글|=null|이 건물이 부서져야 시작
-sites[].spawn[]|first|수|=0|시작하고 몇 초 뒤부터
+sites[].spawn[]|first|수|=6|시작하고 몇 초 뒤부터
 sites[].spawn[]|limit|정수|=24|inside: 그 방에 이만큼 있으면 쉰다
 traps[]|at|자리|*|자리
 traps[]|size|수|=3|한 변(타일)
@@ -164,6 +167,9 @@ warps[]|at|자리|*|들어가는 자리
 warps[]|to|자리|*|나오는 자리
 warps[]|name|글|*|이름
 warps[]|after|글|=null|이 건물을 부수면 열린다
+feats[]|foe|글|*|적의 이름표
+feats[]|kills|정수|*|잡은 수
+feats[]|reward|표|*|받는 것 {"score", "ore", "tickets", "units"}
 end|win|글|*|boss 보스를 잡으면, sites 건물을 다 부수면, wipe 적이 하나도 없으면
 end|sites|목록|=[]|sites: 부숴야 하는 건물들. 비우면 need 가 1 인 것 모두
 end|boss|표|=null|boss: {"foe", "at", "count", "after": 건물 id, "spawn": {foes, every}}
@@ -220,6 +226,8 @@ choose|난이도를 고르라고. ${wait}|levels
 chosen|난이도가 정해졌을 때. ${level}|levels
 crowd|사람 수 환전. ${count}, ${points}, ${ore}|crowd
 sent|돈을 보냈을 때. ${to}|gift
+revive|쓰러졌다가 다시 시작할 때|revive
+feat|정한 수만큼 잡았을 때. ${foe}, ${kills}, ${prize}|feats
 """
 SHAPES = {
     "수": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),

@@ -70,6 +70,7 @@ def people(p, need):
         known(need, ours, {r["unit"]: 1 for r in start["picks"]}, "start.picks")
         need(start["hall"]["r"][0] * 2 >= 3 * len(start["picks"]) + 2 and start["hall"]["r"][1] >= 3.5, "start.hall 이 좁습니다. 견본마다 가로 3타일, 세로 반지름 3.5 넘게 잡으세요.")
     need(how != "draw" or (start["tickets"] and p.draw), "start.how 가 draw 면 start.tickets 와 recruit.draw 가 있어야 합니다.")
+    need(0 <= start["revive"] <= 9, "start.revive 는 0~9 입니다.")
     need(p.train or p.draw or p.merge, "recruit 에 train, draw, merge 가운데 하나는 있어야 합니다.")
     for k in (p.train or {}).get("units", []):
         need(k in ours and ours[k]["price"], f"recruit.train.units 의 {k} 가 units 에 없거나 price 가 없습니다.")
@@ -138,6 +139,10 @@ def foes(p, need, under, ids):
             known(need, p.foes, w["foes"], where + ".spawn")
             need(w["how"] in ("march", "inside") and w["every"] >= 2, f"{where}.spawn: how 는 march 나 inside, every 는 2초 이상입니다.")
             need(not w["after"] or w["after"] in ids and w["after"] != s["id"], f"{where}.spawn.after 는 다른 건물의 id 입니다.")
+    for i, f in enumerate(d["feats"]):
+        known(need, p.foes, {f["foe"]: 1}, f"feats[{i}]")
+        known(need, p.ours, f["reward"].get("units") or {}, f"feats[{i}].reward.units")
+        need(not f["reward"].get("tickets") or p.draw, f"feats[{i}]: 뽑기권을 주려면 recruit.draw 가 있어야 합니다.")
     for g in [*d["traps"], *d["raids"]]:
         known(need, p.foes, g["foes"], "traps·raids")
     for r in d["rooms"]:
@@ -166,6 +171,10 @@ def extras(p, need):
     d = p.d
     if p.levels or p.gift:
         need(d["desk"], "options 의 levels 와 gift 는 desk(따로 떨어진 작은 구역)가 있어야 합니다.")
+    if d["desk"]:                                    # 심부름꾼이 처음부터 그 앞에 서 있으면 저절로 골라지거나 돈이 간다
+        marks = [r.get("at") for r in (p.levels or {}).get("rows", [])] + list((p.gift or {}).get("at", []))
+        need(all(m and math.dist(m, s) >= 3 for m in marks for s in p.desk_seats()), f"options 의 levels·gift 자리가 심부름꾼이 서 있는 곳({', '.join(f'{x:.0f},{y:.0f}' for x, y in p.desk_seats())})과 3타일보다 가깝습니다.")
+        need(all(math.dist(a, b) >= 2.5 for i, a in enumerate(marks) for b in marks[:i] if a and b), "options 의 levels·gift 자리끼리 2.5타일 넘게 띄우세요.")
     if p.levels:
         rows, names = p.levels["rows"], [r.get("name") for r in p.levels["rows"]]
         if need(2 <= len(rows) <= 4 and all(r.get("name") and r.get("unit") in p.ids and r.get("at") and r.get("percent") for r in rows), "options.levels.rows 는 2~4줄이고 name, unit, at, percent 가 있어야 합니다."):
@@ -187,7 +196,7 @@ def words(p, need):
     froms = {h["from"] for h in d["heroes"] if h["by"] == "ore"}
     on = {"": True, "train": p.train, "pick": d["start"]["how"] == "pick", "luck": any(w in p.ours for w in luck), "ticket": "ticket" in luck, "none": "none" in luck, "heroes": d["heroes"],
           "mixed": len(froms) > 1, "lock": any(r["lock"] for r in d["rooms"]), "traps": d["traps"], "optional": any(not s["need"] or s["pay"] == "cleared" for s in p.sites), "boss": d["end"]["win"] == "boss",
-          "warps": any(w["after"] for w in d["warps"]), "levels": p.levels, "crowd": p.crowd, "gift": p.gift}
+          "warps": any(w["after"] for w in d["warps"]), "levels": p.levels, "crowd": p.crowd, "gift": p.gift, "revive": d["start"]["revive"], "feats": d["feats"]}
     lost = [f"texts.{name}({what})" for name, what, when in design.WORDS if on[when] and not t.get(name)]
     unknown = [k for k in t if k not in {w[0] for w in design.WORDS} and not k.startswith("_")]
     want = {"hero": bool(froms), "draw": p.draw, "merge": p.merge, "ticket": p.uses_ticket(), "runner": p.runners()}
@@ -195,7 +204,7 @@ def words(p, need):
     if not need(not lost, "글이 비었습니다: " + ", ".join(lost)) or not need(not unknown, f"texts 에 모르는 칸이 있습니다: {', '.join(unknown)}"):
         return
     need(len(t["forces"]) == 2, "texts.forces 는 [우리 편, 적 편] 입니다.")
-    more = {k: "" for k in ("site", "prize", "unit", "stars", "note", "sites", "warp", "level", "to", "count")}
+    more = {k: "" for k in ("site", "prize", "unit", "stars", "note", "sites", "warp", "level", "to", "count", "foe", "kills")}
     flat = [(k, v) for k, v in t.items() if isinstance(v, str)] + [("briefing", v) for v in t["briefing"]] + [("tips", v["text"]) for v in t.get("tips", [])] + [("raids", r["say"]) for r in d["raids"] if r["say"]]
     for key, text in flat:
         try:
@@ -234,8 +243,8 @@ def notes(p):
     """거절하지 않고 알려 줄 것."""
     d, out = p.d, []
     if p.filled:                                     # 같은 칸은 한 번만 말한다
-        seen = dict.fromkeys(re.sub(r"\[\d+\](\([^)]*\))?", "[]", f) for f in p.filled)
-        out.append("안 적어서 이렇게 했습니다: " + ", ".join(re.sub(r"^(units|foes)\.\w+", r"\1", f) for f in seen if not f.endswith((".need = 1", ".width = 8")))[:600])
+        short = (re.sub(r"^(units|foes)\.\w+", r"\1", re.sub(r"\[\d+\](\([^)]*\))?", "[]", f)) for f in p.filled)
+        out.append("안 적어서 이렇게 했습니다: " + ", ".join(dict.fromkeys(f for f in short if not f.endswith((".need = 1", ".width = 8", ".first = 6")))))
     if len({w["how"] for s in p.sites for w in s["spawn"]}) <= 1 and not any(r["laid"] for r in d["rooms"]) and not d["traps"]:
         out.append("적이 나오는 방식이 한 가지뿐입니다.")
     if p.scale or p.crowd:
