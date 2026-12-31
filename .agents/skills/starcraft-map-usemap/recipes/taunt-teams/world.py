@@ -10,7 +10,7 @@ import collections
 import math
 import re
 
-from design import BUNKER, CYCLE, PICKER, SPEED, UPGRADES
+from design import CYCLE, UPGRADES
 
 FRAMES = 31                            # 트리거 한 바퀴의 프레임. 반으로 나눠 걷고 싸운다
 STEP = FRAMES / 2
@@ -20,7 +20,7 @@ BIG = 9999
 
 class Unit:
     __slots__ = ("kind", "own", "x", "y", "hp", "sh", "max", "smax", "armor", "size", "dmg", "bonus", "hits", "cool", "range", "dtype", "speed", "ready", "goal", "fight",
-                 "target", "inside", "load", "building", "done", "safe", "born", "grows")
+                 "target", "inside", "load", "building", "done", "safe", "born", "grows", "plate")
 
     def tile(self):
         return int(self.x) // 32, int(self.y) // 32
@@ -95,20 +95,21 @@ def parse(text):
 
 
 COMPARE = {"At least": lambda a, n: a >= n, "At most": lambda a, n: a <= n, "Exactly": lambda a, n: a == n}
-SILENT = {"Display Text Message", "Play WAV", "Center View", "Minimap Ping", "Set Mission Objectives", "Leader Board Control", "Set Alliance Status",
-          "Run AI Script", "Wait", "Set Invincibility", "No Actions"}
+SILENT = {"Display Text Message", "Play WAV", "Center View", "Minimap Ping", "Set Mission Objectives", "Leader Board Control", "Leader Board Resources",
+          "Leader Board Points", "Set Alliance Status", "Wait", "No Actions", "Talking Portrait", "Transmission"}
 
 
 class World:
-    def __init__(self, triggers, places, ground, stats, spec, preplaced, here, limit_unit, rng, log=None):
-        """places: 이름 → 픽셀 네모, spec: 유닛 → 능력치, preplaced: [(유닛, 주인, x, y)], here: 사람이 앉은 자리 번호들"""
+    def __init__(self, triggers, places, ground, stats, spec, preplaced, here, limit_unit, rng, log=None, speeds=(), citizens=5, picker=""):
+        """places: 이름 → 픽셀 네모, spec: 유닛 → 능력치, preplaced: [(유닛, 주인, x, y)], here: 사람이 앉은 자리 번호들, citizens: 시민 자리 수(P1 부터)"""
+        self.speeds, self.citizens, self.picker, self.eyes = dict(speeds), citizens, picker, {}
         self.ground, self.stats, self.spec, self.rng, self.log = ground, stats, spec, rng, log
         self.places = {k: list(v) for k, v in places.items()}
         self.places["Anywhere"] = [0, 0, ground.w * 32, ground.h * 32]
         self.here, self.units, self.by = set(here), [], collections.defaultdict(list)
         self.active = {*here, 8}                     # 트리거가 값을 적을 수 있는 자리. 나가면 빠진다
         self.deaths, self.switch = collections.Counter(), collections.defaultdict(bool)
-        self.ore, self.score, self.level, self.busy = [0] * 13, [0] * 13, [0] * 13, [None] * 13
+        self.ore, self.score, self.level, self.busy = [0] * 13, [0] * 13, [{} for _ in range(13)], [None] * 13
         self.time, self.timer, self.timer_left, self.result, self.said = 0.0, None, 0.0, {}, collections.Counter()
         self.unit_time = limit_unit
         self.bar_units = {}
@@ -148,9 +149,9 @@ class World:
         u.armor, u.size = s.get("armor", 0), st["size"]
         u.dmg, u.bonus, u.hits = s.get("damage", 0), s.get("bonus", 0), max(1, st["ground_hits"])
         u.cool, u.range, u.dtype = max(1, st["ground_cooldown"]), st["ground_range"], st["ground_dmg_type"] or 3
-        u.speed, u.ready, u.goal, u.fight, u.target, u.inside, u.load = SPEED.get(kind, 0), 0.0, None, True, None, None, []
-        u.building, u.done, u.safe, u.born = st["staredit_group"] in (18, 20, 50) or kind == BUNKER, True, own > 8 or kind == PICKER, self.time
-        u.grows = st["ground_dmg_upgrade"] in (UPGRADES["citizen"][0], UPGRADES["tagger"][0])      # 상점 건물의 업그레이드가 듣는 무기인가
+        u.speed, u.ready, u.goal, u.fight, u.target, u.inside, u.load = self.speeds.get(kind, 0), 0.0, None, True, None, None, []
+        u.building, u.done, u.safe, u.born = kind not in self.speeds, True, own > 8 or kind == self.picker, self.time
+        u.grows, u.plate = st["ground_dmg_upgrade"], st["armor_upgrade"]      # 듣는 업그레이드 번호: 무기, 방어
         self.units.append(u)
         self.by[own, kind].append(u)
         return u
@@ -243,10 +244,23 @@ class World:
             def run():
                 W.ore[own] = n if how == "Set To" else W.ore[own] + n if how == "Add" else max(0, W.ore[own] - n)
         elif name == "Set Score":
-            own = self.who(a[0], me)
+            own, kills = self.who(a[0], me), a[3] == "Kills"
 
             def run():
-                W.score[own] = 0
+                if kills:
+                    W.score[own] = 0
+        elif name == "Run AI Script":                # 켜는 사람이 그 자리의 눈을 빌린다
+            on, seat = a[0][:3] == "+Vi", int(a[0][3:]) + 1 if a[0][1:3] == "Vi" else 0
+
+            def run():
+                (W.eyes.setdefault(me, set()).add if on else W.eyes.setdefault(me, set()).discard)(seat)
+        elif name == "Set Invincibility":
+            own, kind, where, on = self.who(a[0], me), a[1], a[2], a[3] == "enabled"
+
+            def run():
+                for u in W.mine(own, kind):
+                    if W.inbox(u, where):
+                        u.safe = on
         elif name == "Set Switch":
             key, how = a
 
@@ -388,14 +402,14 @@ class World:
             u.x, u.y, here, left = tx, ty, step, left - gap
 
     def hit(self, a, b, shots):
-        level = self.level[a.own] if a.grows else 0
+        level, plate = self.level[a.own].get(a.grows, 0), self.level[b.own].get(b.plate, 0)
         for _ in range(a.hits):
             raw = a.dmg + a.bonus * level
             shield = min(b.sh, raw * shots)
             b.sh -= shield
             rest = shots - shield / raw if raw else 0
             if rest > 0:
-                b.hp -= rest * max(.5, (raw - b.armor) * FACTOR[a.dtype][min(2, max(0, b.size - 1))])
+                b.hp -= rest * max(.5, (raw - b.armor - plate) * FACTOR[a.dtype][min(2, max(0, b.size - 1))])
         if b.hp <= 0:
             self.drop(b, a)
 
@@ -404,7 +418,7 @@ class World:
 
     def foes(self, own):
         """own 의 적. 컴퓨터는 빈 편을 맡는다."""
-        side = lambda p: "C" if p <= 5 else "T" if p <= 7 else self.pc_side
+        side = lambda p: "C" if p <= self.citizens else "T" if p <= 7 else self.pc_side
         return [u for u in self.units if u.own <= 8 and u.own != own and side(u.own) != side(own) and not u.safe and not u.inside]
 
     def fight(self, frames):
@@ -421,7 +435,7 @@ class World:
                 if u.goal and not u.inside:
                     self.walk(u, frames, shut)
                 continue
-            key = 0 if u.own <= 5 or (u.own == 8 and self.pc_side == "C") else 1
+            key = 0 if u.own <= self.citizens or (u.own == 8 and self.pc_side == "C") else 1
             if key not in teams:
                 teams[key] = self.foes(u.own)
             if t is None and u.fight:                # 가까운 적을 스스로 친다. 싸우는 유닛, 시민과 일꾼, 건물 차례다(OpenBW 의 unit_target_attack_priority)
@@ -430,8 +444,8 @@ class World:
                 for f in teams[key]:
                     if f.hp > 0:
                         d = abs(f.x - u.x) + abs(f.y - u.y)
-                        if d < look * 1.4 and (g := math.hypot(f.x - u.x, f.y - u.y)) < look and (best is None or (g := g + (0 if f.dmg > 3 else 2000 if f.building else 1000)) < best[0]):
-                            best = (g if g > 999 or f.dmg > 3 else g + (2000 if f.building else 1000), f)
+                        if d < look * 1.4 and (g := math.hypot(f.x - u.x, f.y - u.y)) < look and (best is None or (g := g + (0 if f.dmg > 2 else 2000 if f.building else 1000)) < best[0]):
+                            best = (g if g > 999 or f.dmg > 2 else g + (2000 if f.building else 1000), f)
                 t = best[1] if best else None
             if t is not None:
                 gap = math.hypot(t.x - u.x, t.y - u.y)
@@ -474,8 +488,8 @@ class World:
         if self.timer is not None:
             self.timer_left = max(0.0, self.timer_left - CYCLE / self.unit_time)
         for p, job in enumerate(self.busy):
-            if job and self.time >= job:
-                self.level[p] += 1
+            if job and self.time >= job[0]:
+                self.level[p][job[1]] = self.level[p].get(job[1], 0) + 1
                 self.busy[p] = None
 
     def attach_barriers(self, rows, kinds):
