@@ -111,12 +111,12 @@ class Build:
 
     # --- 트리거 ---
 
-    def clean(self, who="Current Player"):
+    def clean(self):
         """건물을 치우는 액션. 벙커에 든 유닛이 밖으로 나와야 부대를 거둘 수 있어서 부대보다 먼저 치운다."""
-        return [f'Remove Unit("{who}", "{self.d.name(k)}")' for k in ("work", "frame") if k in self.added]
+        return [f'Remove Unit("Current Player", "{self.d.name(k)}")' for k in ("work", "frame") if k in self.added]
 
     def triggers(self, maker):
-        from recipe import FOE, NEUTRAL, FIGHT, PHASE, PICK as CHOSE, PREP, REST, isd, setd
+        from recipe import FOE, FIGHT, PHASE, PICK as CHOSE, PREP, REST, isd, setd
         d, add, me = self.d, maker.add, "Current Player"
         ore = lambda n: f'Set Resources("{me}", Set To, {n}, ore)'
         bring = lambda what, place, how, n: f'Bring("{me}", "{what}", "{place}", {how}, {n})'
@@ -126,8 +126,6 @@ class Build:
         # 싸움이 시작되면 건물 값보다 적은 돈만 남아 더 못 짓는다
         add(maker.all, [isd(FOE, PHASE, FIGHT), isd(me, PAID, 1)], [ore(self.repair), setd(me, PAID, 2), maker.show(self.o["text"]["fight"])])
         add(maker.all, [isd(FOE, PHASE, REST)], self.clean() + [setd(me, SWAP, 0)])
-        # 나간 사람의 건물은 중립이 되어 남는다. 자리를 이어받은 사람의 건물과 함께 길을 막지 않게 바로 치운다
-        add(FOE, ["Always()"], self.clean(NEUTRAL))
         if not self.swaps:
             return
         frame, work = d.name("frame"), d.name("work")

@@ -545,7 +545,7 @@ def judge(design, grid, faults, games=12):
             for i in stages:
                 if design.stages[i]["hall"] == h:
                     alone[i].append(f"{sid} {sum(rows[i]) / len(rows[i]):.2f}")
-            result[f"{h}:{sid}"], words[f"{h}:{sid}"] = game(rows), f"{h}번 방에서 늘 {design.set_text(sid)}"
+            result[f"{h}:{sid}"], words[f"{h}:{sid}"] = game(rows), f"{h}번 방에서 늘 {P.plain(design.set_text(sid))}"
     # 한 단계의 정답을 그 방 끝까지 되풀이
     stale = []
     for i in stages:
@@ -669,7 +669,7 @@ def main():
     field = Field(design, grid)
     for i in a.find:
         rows = find(field, i - 1)
-        print(f"{i}단계: {design.foe_text(design.stages[i - 1])}")
+        print(f"{i}단계: {P.plain(design.foe_text(design.stages[i - 1]))}")
         for loss, picks in rows if a.all else rows[:6] + rows[-2:]:
             print(f"  {loss:.2f}  {json_list(picks)}")
         sets = sorted({s for _l, p in rows for s in p})

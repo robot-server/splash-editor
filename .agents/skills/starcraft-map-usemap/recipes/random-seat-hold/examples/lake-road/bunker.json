@@ -11,9 +11,9 @@
     "cannon": {"units": {"duke": 1, "raynor": 4}, "note": "벙커를 지어야 제값을 함"}
    },
    "text": {
-    "start": "\\x03${worker}가 있습니다.\\x02 ${work}를 ${limit}채까지 지을 수 있습니다. 서플라이를 지으면 ${work}로 바뀝니다. 시작하면 더 못 짓습니다.",
-    "fight": "이제 ${work}를 못 짓습니다. 남은 미네랄은 ${repair}입니다. ${worker}로 ${work}를 고칠 때 쓰세요.",
-    "objective": "- ${worker}가 든 세트를 고르면 준비 시간에 ${work}를 ${limit}채까지 짓습니다. 단계가 끝나면 ${work}도 사라집니다."
+    "start": "\\x03${worker}가 있습니다.\\x02 ${work}를 \\x04${limit}채\\x02까지 지을 수 있습니다. \\x03서플라이\\x02를 지으면 ${work}로 바뀝니다. 시작하면 더 못 짓습니다.",
+    "fight": "이제 ${work}를 \\x06못 짓습니다.\\x02 남은 미네랄은 \\x04${repair}\\x02입니다. ${worker}로 ${work}를 고칠 때 쓰세요.",
+    "objective": "- \\x04${worker}가 든 세트\\x02를 고르면 준비 시간에 \\x04${work}를 ${limit}채\\x02까지 짓습니다. 단계가 끝나면 ${work}도 사라집니다."
    }
   }
  }

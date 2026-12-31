@@ -31,16 +31,21 @@ PEOPLE = range(1, 7)
 FOE, LIFE, NEUTRAL = "Player 8", "Player 7", "Player 12"
 ME = '"Current Player"'
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 건물만 고른다.
-# 사람마다 (Player 1~6 이 사람 번호)
-HERE_NOW, SAW, PICK, DRAWN, QUOTA, CAPTAIN = "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den", "Zerg Defiler Mound", "Zerg Evolution Chamber"
-# 자리마다 (Player 1~6 이 자리 번호)
-OWNER = "Protoss Gateway"
+# 게임은 빈 사람 칸과 나간 사람 칸(P9~P12 도)에 적는 것을 무시한다. 그래서 사람 칸에는 그 사람이 있을 때만 쓰는 값을 두고,
+# 나간 뒤에도 봐야 하는 값과 자리의 값은 늘 있는 컴퓨터 칸에 둔다.
+# 사람마다 (그 사람의 칸). QUOTA 는 share 를 바퀴마다 베껴 둔 것이다
+SAW, PICK, DRAWN, QUOTA, CAPTAIN = "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den", "Zerg Defiler Mound", "Zerg Evolution Chamber"
+# 사람마다 (컴퓨터 칸, 사람 번호 차례)
+MAN = ("Protoss Cybernetics Core", "Protoss Templar Archives", "Protoss Citadel of Adun", "Protoss Observatory", "Protoss Fleet Beacon", "Protoss Robotics Facility")
+# 자리마다 (컴퓨터 칸, 자리 번호 차례)
+SPOT = ("Protoss Arbiter Tribunal", "Protoss Robotics Support Bay", "Protoss Shield Battery", "Terran Nuclear Silo", "Terran Covert Ops", "Terran Physics Lab")
 # 맵 전체 (Player 8)
 PHASE, STAGE, WAVE, TICK, HOST, MODE, BUSY, LOST, DONE, MOVE, ORDER, ALERT, LEFT, POOL = (
     "Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport", "Terran Refinery", "Terran Armory",
     "Terran Engineering Bay", "Terran Supply Depot", "Terran Bunker", "Terran Science Facility", "Protoss Forge",
     "Protoss Pylon", "Protoss Assimilator", "Protoss Stargate")
 LOBBY, NEW, PREP, FIGHT, REST = 1, 2, 3, 4, 5
+MORE = 9                      # SAW 의 값: 나간 사람의 몫을 받아 다시 알릴 때
 MODES = {"easy": 1, "normal": 2, "hard": 3}
 SEAT_SWITCHES, BOX_SWITCHES = (1, 2, 3), (4, 5, 6)
 SET_BEACONS, HOST_BEACON = [194, 195, 196, 197, 198], 199
@@ -80,6 +85,21 @@ def setd(who, what, n, how="Set To"):
     return f'Set Deaths("{who}", "{what}", {how}, {n})'
 
 
+def here(p):
+    """p 번 사람이 아직 있나: 그 사람의 트리거가 도는 동안 채워진다."""
+    return LIFE, MAN[p - 1]
+
+
+def share(p):
+    """p 번 사람이 앞으로 더 골라야 하는 횟수."""
+    return FOE, MAN[p - 1]
+
+
+def owner(k):
+    """k 번 자리의 주인 번호."""
+    return LIFE, SPOT[k - 1]
+
+
 def clock(seconds):
     return f"Set Countdown Timer(Set To, {scmap.game_ticks(seconds)})"
 
@@ -117,9 +137,13 @@ class Maker:
 
     def troops(self):
         """단계가 끝나면 거두는 유닛 이름."""
-        ids = {self.d.units[k]["id"] for s in self.d.sets.values() for k in s.get("units", {})}
-        ids |= {P.SIEGE[i] for i in ids if i in P.SIEGE} | {P.MINE}
-        return [self.d.stats[str(i)]["name"] for i in sorted(ids)]
+        return [self.d.stats[str(i)]["name"] for i in self.d.troops()]
+
+    def clear_left(self):
+        """나간 사람이 남긴 유닛을 치우는 액션. 건물, 부대, 고르는 유닛 차례다. 견본과 겹치는 종류는 견본 둘레를 뺀 곳에서만 치운다."""
+        alone, shared, free = self.d.left_behind()
+        return [f'Remove Unit At Location("{NEUTRAL}", "{self.d.stats[str(u)]["name"]}", All, "{place}")'
+                for units, places in ((alone, ["Anywhere"]), (shared, [f"free{i}" for i in range(1, len(free) + 1)])) for u in units for place in places]
 
     def triggers(self):
         self.out = []
@@ -135,7 +159,10 @@ class Maker:
 
     def arrive(self):
         add, show, d = self.add, self.show, self.d
-        add(self.all, ["Always()"], [setd("Current Player", HERE_NOW, ALIVE)])
+        for p in self.men:
+            add(f"Player {p}", ["Always()"], [setd(*here(p), ALIVE)])
+            for q in range(d.n + 1):
+                add(f"Player {p}", [isd(*share(p), q)], [setd("Current Player", QUOTA, q)])
         for p in self.men:
             others = [q for q in self.men if q != p]
             add(f"Player {p}", ["Always()"],
@@ -207,6 +234,10 @@ class Maker:
         for q in self.men:
             add(self.all, fresh + [isd("Current Player", QUOTA, q)], [show("choose", left=q)])
         add(self.all, fresh, [setd("Current Player", SAW, 1)])
+        # 고르는 동안 나간 사람의 몫을 받았으면 몇 번 더 고르는지 다시 알린다
+        for q in self.men:
+            add(self.all, [isd("Current Player", SAW, MORE), isd("Current Player", QUOTA, q)], [show("choose", left=q)])
+        add(self.all, [isd("Current Player", SAW, MORE)], [setd("Current Player", SAW, 1)])
 
     def draw(self):
         """자리 뽑기. 스위치로 번호를 내고, 없는 번호나 찬 자리면 다음 주기에 다시 뽑는다."""
@@ -217,8 +248,8 @@ class Maker:
         for k in self.men:
             roll = [f'Switch("Switch {b}", {"set" if (k - 1) >> i & 1 else "not set"})' for i, b in enumerate(bits)]
             for p in self.men:
-                add(f"Player {p}", [wait, isd(f"Player {k}", OWNER, 0)] + roll,
-                    [setd(f"Player {k}", OWNER, p), setd("Current Player", DRAWN, k), setd("Current Player", PICK, 2), setd("Current Player", QUOTA, 1, "Subtract")])
+                add(f"Player {p}", [wait, isd(*owner(k), 0)] + roll,
+                    [setd(*owner(k), p), setd("Current Player", DRAWN, k), setd("Current Player", PICK, 2)] + [setd(*x, 1, "Subtract") for x in (("Current Player", QUOTA), share(p))])
         for k, seat in enumerate(d.seats, 1):
             word = dict(seat=d.say(seat["name"]), note=d.say(seat["note"]))
             got = [isd("Current Player", PICK, 2), isd("Current Player", DRAWN, k)]
@@ -232,7 +263,7 @@ class Maker:
                 [f'Move Unit({ME}, "Men", All, "camp", "seat{k}")'])
             # 자리를 벗어나면 되돌린다. Any unit 으로 적으면 시야를 밝히는 유닛까지 끌려간다
             for p in self.men:
-                add(f"Player {p}", [isd(f"Player {k}", OWNER, p)],
+                add(f"Player {p}", [isd(*owner(k), p)],
                     [f'Move Unit({ME}, "Men", All, "{side}{k}", "seat{k}")' for side in ("front", "back")])
 
     def fight_side(self):
@@ -242,7 +273,7 @@ class Maker:
         now = [isd(FOE, PHASE, FIGHT), atm("Current Player", SAW, 2)]
         for k, seat in enumerate(d.seats, 1):
             for p in self.men:
-                add(self.all, now + [isd(f"Player {k}", OWNER, p)], [show("lineup", seat=d.say(seat["name"]), player=d.theme["players"][p - 1])])
+                add(self.all, now + [isd(*owner(k), p)], [show("lineup", seat=d.say(seat["name"]), player=d.theme["players"][p - 1])])
         add(self.all, now, [show("fight"), setd("Current Player", SAW, 3)])
         close = [isd(FOE, PHASE, FIGHT), f'Bring("{FOE}", "Any unit", "core", At least, 1)', isd(FOE, ALERT, 0)]
         add(self.all, close, [show("leak"), 'Minimap Ping("core")'])
@@ -254,23 +285,27 @@ class Maker:
     def system(self):
         add, d, r = self.add, self.d, self.d.rules
         core, wall = d.name("core"), d.name("wall")
-        gone = lambda p: ["Elapsed Time(At least, 3)", isd(f"Player {p}", HERE_NOW, 0)]
+        gone = lambda p: ["Elapsed Time(At least, 3)", isd(*here(p), 0)]
         add(FOE, ["Always()"], [f'Set Alliance Status("Player {p}", Enemy)' for p in self.men] + [f'Set Alliance Status("{LIFE}", Enemy)', setd(FOE, PHASE, LOBBY), clock(r["lobby"] + 4)], keep=False)
         add(LIFE, ["Always()"], [f'Set Alliance Status("Player {p}", Allied Victory)' for p in self.men] + [f'Set Alliance Status("{FOE}", Enemy)'], keep=False)
         for p in self.men:
-            add(FOE, [atl(f"Player {p}", HERE_NOW, 1)], [setd(f"Player {p}", HERE_NOW, 1, "Subtract")])
-        # 나간 사람: 부대를 거두고, 그 몫을 방장에게 넘긴다
+            add(FOE, [atl(*here(p), 1)], [setd(*here(p), 1, "Subtract")])
+        # 나간 사람의 유닛은 그 순간 중립이 된다. 싸우지도 않으면서 자리를 차지하므로 바로 치운다
+        rows = self.clear_left()
+        for i in range(0, len(rows), 60):
+            add(FOE, ["Always()"], rows[i:i + 60])
+        # 나간 사람의 몫은 방장에게 넘긴다
         for p in self.men:
             add(FOE, gone(p) + [isd(FOE, HOST, p)], [setd(FOE, HOST, 0)])
-            add(FOE, gone(p) + [f'Bring("Player {p}", "Any unit", "Anywhere", At least, 1)'], [f'Remove Unit("Player {p}", "Any unit")'])
             for n in range(d.n, 0, -1):
-                add(FOE, gone(p) + [isd(f"Player {p}", QUOTA, n)], [setd(f"Player {p}", QUOTA, 0), setd(FOE, POOL, n, "Add")])
+                add(FOE, gone(p) + [isd(*share(p), n)], [setd(*share(p), 0), setd(FOE, POOL, n, "Add")])
             for k in self.men:
-                add(FOE, gone(p) + [isd(f"Player {k}", OWNER, p)], [setd(f"Player {k}", OWNER, 0), setd(FOE, POOL, 1, "Add")])
+                add(FOE, gone(p) + [isd(*owner(k), p)], [setd(*owner(k), 0), setd(FOE, POOL, 1, "Add")])
         for p in self.men:
-            add(FOE, [isd(FOE, HOST, 0), atl(f"Player {p}", HERE_NOW, 1)], [setd(FOE, HOST, p)])
+            add(FOE, [isd(FOE, HOST, 0), atl(*here(p), 1)], [setd(FOE, HOST, p)])
         for p in self.men:
-            add(FOE, [isd(FOE, HOST, p), atl(FOE, POOL, 1)], [setd(f"Player {p}", QUOTA, 1, "Add"), setd(FOE, POOL, 1, "Subtract")])
+            add(FOE, [isd(FOE, HOST, p), isd(FOE, POOL, 1), isd(FOE, PHASE, PREP), atl(f"Player {p}", SAW, 1)], [setd(f"Player {p}", SAW, MORE)])
+            add(FOE, [isd(FOE, HOST, p), atl(FOE, POOL, 1)], [setd(*share(p), 1, "Add"), setd(FOE, POOL, 1, "Subtract")])
         # 난이도
         add(FOE, [isd(FOE, PHASE, LOBBY), isd(FOE, MODE, 0), "Elapsed Time(At least, 5)", "Countdown Timer(At most, 0)"], [setd(FOE, MODE, MODES["normal"])])
         lobby = [isd(FOE, PHASE, LOBBY)]
@@ -282,15 +317,15 @@ class Maker:
         # 새 단계: 자리 수만큼의 몫을 있는 사람에게 돌아가며 나눈다
         new = isd(FOE, PHASE, NEW)
         add(FOE, [new], [setd(FOE, STAGE, 1, "Add"), setd(FOE, WAVE, 1), setd(FOE, TICK, 0), setd(FOE, LEFT, d.n), setd(FOE, POOL, 0), setd(FOE, ORDER, 0), clock(r["prep"])]
-            + [setd(f"Player {k}", v, 0) for k in self.men for v in (OWNER, QUOTA)])
+            + [setd(*v(k), 0) for k in self.men for v in (owner, share)])
         add(FOE, [new, isd(FOE, STAGE, 1)], [clock(r["prep_first"])])
         for _turn, p in itertools.product(self.men, self.men):
-            add(FOE, [new, atl(FOE, LEFT, 1), atl(f"Player {p}", HERE_NOW, 1)], [setd(f"Player {p}", QUOTA, 1, "Add"), setd(FOE, LEFT, 1, "Subtract")])
+            add(FOE, [new, atl(FOE, LEFT, 1), atl(*here(p), 1)], [setd(*share(p), 1, "Add"), setd(FOE, LEFT, 1, "Subtract")])
         add(FOE, [new], [setd(FOE, PHASE, PREP)])
         add(FOE, ["Always()"], [setd(FOE, BUSY, 0)])
         for p in self.men:
-            for what in (QUOTA, PICK):
-                add(FOE, [atl(f"Player {p}", what, 1), atl(f"Player {p}", HERE_NOW, 1)], [setd(FOE, BUSY, 1)])
+            for what in (share(p), (f"Player {p}", PICK)):
+                add(FOE, [atl(*what, 1), atl(*here(p), 1)], [setd(FOE, BUSY, 1)])
         add(FOE, [isd(FOE, PHASE, PREP), "Countdown Timer(At most, 0)"], [setd(FOE, PHASE, FIGHT)])
         # 적: 묶음을 차례로 내보낸다
         fight = isd(FOE, PHASE, FIGHT)
@@ -314,7 +349,7 @@ class Maker:
     def briefing(self):
         t, d = self.d.theme, self.d
         top = max(d.units, key=lambda k: sum(d.foes(st).get(k, 0) for st in d.stages))
-        return scmap.briefing_text([d.line(x) for x in t["briefing"]], d.line("objectives"), 7000, [(d.name(top), 0)])
+        return scmap.briefing_text([d.line(x) for x in t["briefing"]], P.plain(d.line("objectives")), 7000, [(d.name(top), 0)])
 
     # --- 배치와 표 ---
 
@@ -344,12 +379,11 @@ class Maker:
             put(HOST_BEACON, *p["host"][name], 12)
             put(unit, p["host"][name][0], p["host"][name][1] - 1, 12)
         for hall in d.halls:
-            for j, sid in enumerate(hall["sets"]):
+            for j in range(len(hall["sets"])):
                 put(SET_BEACONS[j], *hall["beacons"][j], 12)
-                rows = [k for k, n in d.group(sid).items() for _ in range(min(n, 6))][:12]
-                wide = 4 if len(rows) > 4 else max(1, len(rows))
-                for i, key in enumerate(rows):
-                    put(d.units[key]["id"], hall["shows"][j][0] + (i % wide - (wide - 1) / 2) * 1.2, hall["shows"][j][1] + (i // wide - (len(rows) - 1) // wide / 2) * 1.2, 12)
+        for rows in d.samples():
+            for row in rows:
+                put(*row, 12)
         out += [(u, round(x * 32), round(y * 32), o) for u, x, y, o in d.extra_units]
         return out
 

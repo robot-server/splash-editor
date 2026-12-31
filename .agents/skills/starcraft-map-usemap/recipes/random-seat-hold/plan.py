@@ -10,7 +10,12 @@ NONE = 130                          # 무기 없음
 FIXED = ("picker", "core", "wall")
 SIEGE = {5: 30, 23: 25}             # 탱크 → 편 모습
 MINE = 13
+ROOM = 2                            # 처음부터 중립인 유닛 둘레로 비워 두는 타일
 SIDES = (64, 96, 128)
+COLOR = re.compile(r"\\x([01][0-9a-fA-F])|([\x01-\x08\x0b\x0c\x0e-\x1f])")        # 글 안의 색 코드
+COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}
+# 색으로 띄워야 하는 글. 나머지(이름, 대기실, 브리핑)에는 색이 없어도 된다
+LIT = ("start", "host", "stage", "last", "new_hall", "choose", "box", "seat", "seat_last", "ready", "not_ready", "auto", "fight", "leak", "clear", "victory", "defeat")
 PARTICLES = {"을": ("을", "를"), "를": ("을", "를"), "이": ("이", "가"), "가": ("이", "가"), "은": ("은", "는"), "는": ("은", "는"),
              "으로": ("으로", "로"), "로": ("으로", "로")}
 ADDABLE = {"sets", "halls", "stages", "units", "theme", "locations", "place", "triggers", "options"}
@@ -98,7 +103,8 @@ def shape_fault(kind, v, lo, hi):
     if kind == "글":
         if not isinstance(v, str) or not v.strip():
             return "글이 비었습니다"
-        return None if inside(len(v)) else f"글은 {size}자여야 합니다 (지금 {len(v)}자)"
+        long = len(plain(v))                                # 색 코드는 화면에 안 보인다
+        return None if inside(long) else f"글은 {size}자여야 합니다 (지금 {long}자)"
     if kind == "점":
         return None if spot(v) and (lo is None or all(inside(x) for x in v)) else "[가로, 세로] 꼴이어야 합니다" + (f", 값은 {size}" if lo else "") + f" (지금 {v})"
     if kind == "크기":
@@ -168,6 +174,33 @@ def check_format(design, faults):
 
 
 # --- 설계 ---
+
+def colors(text):
+    """글에 쓴 색 번호들."""
+    return {int(m[1], 16) if m[1] else ord(m[2]) for m in COLOR.finditer(text)}
+
+
+def plain(text):
+    """색 코드를 뺀 글."""
+    return COLOR.sub("", text)
+
+
+def around_holes(w, h, holes):
+    """맵에서 구멍들을 뺀 나머지를 겹치지 않는 네모로 나눈다."""
+    ys = sorted({0, h, *(min(max(v, 0), h) for a in holes for v in (a[1], a[3]))})
+    done, live = [], {}
+    for top, low in zip(ys, ys[1:]):
+        x, spans = 0, []
+        for a in sorted(a for a in holes if a[1] < low and top < a[3]):
+            if a[0] > x:
+                spans.append((x, a[0]))
+            x = max(x, a[2])
+        if x < w:
+            spans.append((x, w))
+        done += [box for span, box in live.items() if span not in spans]
+        live = {s: [s[0], live[s][1] if s in live else top, s[1], low] for s in spans}       # 위 칸과 폭이 같으면 잇는다
+    return done + list(live.values())
+
 
 def along(line):
     """꺾은선의 토막마다 (시작 거리, 길이, 시작점, 방향)."""
@@ -455,6 +488,38 @@ class Design:
             a[cut] = b[(cut + 2) % 4]
         return a
 
+    def troops(self):
+        """세트에서 나오는 유닛 번호. 시즈 모드로 바뀐 것과 자리 표시도 넣는다."""
+        ids = {self.units[k]["id"] for s in self.sets.values() for k in s.get("units", {})}
+        return sorted(ids | {SIEGE[i] for i in ids if i in SIEGE} | {MINE})
+
+    def samples(self):
+        """비콘 옆에 세우는 견본: 방마다 [(유닛 번호, x, y)]."""
+        out = []
+        for hall in self.halls:
+            out.append([])
+            for (x, y), sid in zip(hall["shows"], hall["sets"]):
+                rows = [k for k, n in self.group(sid).items() for _ in range(min(n, 6))][:12]
+                wide = 4 if len(rows) > 4 else max(1, len(rows))
+                out[-1] += [(self.units[k]["id"], x + (i % wide - (wide - 1) / 2) * 1.2, y + (i // wide - (len(rows) - 1) // wide / 2) * 1.2) for i, k in enumerate(rows)]
+        return out
+
+    def left_behind(self):
+        """도중에 나간 사람이 남기는 유닛: (맵 어디서나 치울 번호, 처음부터 중립인 것도 있어 free 네모에서만 치울 번호, 그 네모들).
+
+        나간 사람의 유닛은 중립이 되어 견본과 주인이 같아진다. 그래서 처음부터 중립인 유닛의 둘레를 뺀 나머지 땅을 네모로 나눈다.
+        """
+        works = [self.units[k]["id"] for k in ("work", "frame") if self.build and k in self.build.added]
+        ids = works + self.troops() + [self.units["picker"]["id"]]
+        still = self.samples() + [[(u, x, y)] for u, x, y, owner in self.extra_units if owner == 12]
+        still = [rows for rows in ([r for r in rows if r[0] in ids] for rows in still) if rows]
+        shared = {u for rows in still for u, _x, _y in rows}
+        holes = []
+        for rows in still:                                  # 타일에 맞춰 넓혀야 실처럼 가는 네모가 안 생긴다
+            xs, ys = [x for _u, x, _y in rows], [y for _u, _x, y in rows]
+            holes.append([math.floor(min(xs) - ROOM), math.floor(min(ys) - ROOM), math.ceil(max(xs) + ROOM), math.ceil(max(ys) + ROOM)])
+        return [u for u in ids if u not in shared], [u for u in ids if u in shared], around_holes(self.w, self.h, holes) if holes else []
+
     def locations(self):
         """이름 → [왼쪽, 위, 오른쪽, 아래] 타일."""
         def around(p, w, h=None):
@@ -478,6 +543,7 @@ class Design:
                 out[f"pick{i}_{j}"] = around(b, 1.5, 1)
         if self.build:
             self.build.locations(out)
+        out.update({f"free{i}": box for i, box in enumerate(self.left_behind()[2], 1)})
         clash = set(out) & set(self.places)
         if clash:
             raise RecipeError("이미 쓰는 로케이션 이름입니다: " + ", ".join(sorted(clash)))
@@ -523,6 +589,12 @@ class Design:
         if core_at < total - 6:
             f.add("자리", "places.core", "길 끝에 있지 않습니다. places.lane 의 마지막 점과 맞추세요")
         boxes = self.locations()
+        free = [b for n, b in boxes.items() if n.startswith("free") and n not in self.places]
+        for name, where in [("camp", "places.camp")] + [(f"seat{k}", f"places.seats.{k}.at") for k in range(1, self.n + 1)]:
+            a = boxes[name]
+            covered = sum(max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1])) for b in free)
+            if free and covered < (a[2] - a[0]) * (a[3] - a[1]) - 1e-6:
+                f.add("자리", where, f"견본이나 처음부터 중립인 유닛과 {ROOM}타일 안으로 붙어 있습니다. 도중에 나간 사람의 부대를 가려 치울 수 없으니 벌리세요")
         for z in self.zones():
             for other in ["gate", "core"] + [f"seat{k}" for k in range(1, self.n + 1)]:
                 a, b = boxes[z], boxes[other]
@@ -569,6 +641,15 @@ class Design:
                 f.add("글", where, "아직 안 쓴 글 같습니다. 맵에 맞는 문장을 쓰세요")
             if '"' in text:
                 f.add("글", where, "큰따옴표는 쓸 수 없습니다")
+        for where, text in texts:
+            odd = colors(text) - set(COLORS)
+            if odd:
+                f.add("글", where, "쓰지 않는 색입니다: " + ", ".join(f"\\x{n:02x}" for n in sorted(odd)) + ". 쓸 수 있는 것: " + ", ".join(f"\\x{n:02x} {w}" for n, w in COLORS.items()))
+        if not {3, 6, 7} <= colors(self.theme["objectives"]):
+            f.add("글", "theme.objectives", "임무 목표에 색이 모자랍니다. 제목은 \\x03(노랑), 이기는 조건은 \\x07(초록), 지는 조건은 \\x06(빨강)으로 띄우고 \\x02 로 돌아오세요")
+        for key in LIT:
+            if not {3, 6, 7} & colors(self.theme[key]):
+                f.add("글", f"theme.{key}", "알리는 글인데 색이 없습니다. 중요한 말에 \\x03(알림), \\x06(경고, 실패), \\x07(성공) 가운데 하나를 쓰고 \\x02 로 돌아오세요")
         need = {"stage": ("foes",), "last": ("foes",), "set_line": ("n", "set", "note"), "box_line": ("n", "note"), "count": ("name", "n"), "choose": ("left",),
                 "box": ("set",), "seat": ("seat", "left"), "seat_last": ("seat",), "lineup": ("seat", "player"), "name_set": ("n",)}
         for key, words in need.items():
