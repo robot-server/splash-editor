@@ -13,6 +13,7 @@ SPLASH_CLI 와 SC_INSTALL 이 필요하다. 설계하는 순서는 NOTES.md 에 
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import struct
@@ -164,7 +165,39 @@ def compare(d, sections, s):
     memory = [struct.unpack_from("<II", trig, a + 16) for t in range(0, len(trig) - 2399, 2400) for a in range(t + 320, t + 2368, 32) if trig[a + 26] == 45 and struct.unpack_from("<I", trig, a + 16)[0] > 26]
     if sorted(memory) != sorted(s.memory()):
         bad.append(f"EUD 자리가 {sorted(memory)} 입니다. 설계는 {sorted(s.memory())} 입니다")
+    pairs, want = len(sharing(table)), d.people * (d.people - 1) * d.share
+    if pairs != want:
+        bad.append(f"land.share: 시야를 나누는 짝이 {pairs}쌍입니다. 설계대로면 {want}쌍입니다")
     return bad
+
+
+def sharing(table):
+    """저장된 맵에서 시야를 나누는 (보는 사람, 보여 주는 사람) 짝. 세력 깃발(FORC)과 트리거의 +Vi 를 함께 본다."""
+    force, people = table["FORC"], [p for p in range(1, 9) if table["OWNR"][p - 1] == 6]
+    pairs = {(a, b) for a in people for b in people if a != b and force[a - 1] == force[b - 1] and force[16 + force[a - 1]] & 8}
+    trig = table["TRIG"]
+    for t in range(0, len(trig) - 2399, 2400):
+        owners = [p for p in people if trig[t + 2372 + p - 1] or trig[t + 2372 + 17] or trig[t + 2372 + 18 + force[p - 1]]]
+        for a in range(t + 320, t + 2368, 32):
+            if trig[a + 26] == 15 and trig[a + 20:a + 23] == b"+Vi":
+                other = trig[a + 23] - 47
+                pairs |= {pair for p in owners if other in people and other != p for pair in ((p, other), (other, p))}      # 어느 쪽이 보든 새는 것이다
+    return pairs
+
+
+def sight(d, sections):
+    """저장된 맵에서 사람마다 처음부터 보는 칸. 맵에 놓인 유닛의 시야를 재고, 시야를 나누는 사람의 것을 더한다. 언덕이 가리는 것은 안 잰다."""
+    table = {name: bytes(body) for name, body in sections}
+    own = {p: set() for p in range(1, d.people + 1)}
+    for o in range(0, len(table["UNIT"]) - 35, 36):
+        x, y, n = struct.unpack_from("<HHH", table["UNIT"], o + 4)
+        p = table["UNIT"][o + 16] + 1
+        if p in own and n != 214:
+            far = kit.stats()[n]["sight"]
+            own[p] |= {(i, j) for i in range(max(0, x // 32 - far), min(d.wide, x // 32 + far + 1)) for j in range(max(0, y // 32 - far), min(d.high, y // 32 + far + 1))
+                       if math.dist((i + .5, j + .5), (x / 32, y / 32)) <= far}
+    pairs = sharing(table)
+    return {p: own[p].union(*(own[b] for a, b in pairs if a == p and b in own)) for p in own}
 
 
 def placed(d, sections, grid):
@@ -241,7 +274,7 @@ def finish(d, cli, s, out, sketch=False):
         if sketch:
             return
         for n, name in enumerate(d.text["forces"], 1):
-            cli.edit("force", "set", work, str(n), "--name", d.fill(name), "--random-allies", "off")
+            cli.edit("force", "set", work, str(n), "--name", d.fill(name), "--random-allies", "off", "--shared-vision", "on" if d.share else "off")
         for n, shown in names(d).items():
             cli.edit("unitdef", "set", work, str(n), "--name", shown)
         cli.apply_triggers(s.text())

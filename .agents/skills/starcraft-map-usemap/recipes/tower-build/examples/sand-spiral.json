@@ -15,6 +15,7 @@
   "tileset": "Desert",
   "base": "Tar",
   "seed": 5,
+  "share": true,
   "doodads": 35,
   "paint": [
    {

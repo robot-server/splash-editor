@@ -35,6 +35,7 @@ FORM = [
     ("land.pylons", 1, "list", (1, 60), "프로토스만: 처음부터 있는 파일런 [x, y, 자리 번호]"),
     ("land.shed", 1, "list", (4, 4), "버튼을 열어 주는 건물을 늘어놓을 곳 [왼, 위, 오른, 아래]. 필요한 건물이 있을 때만"),
     ("land.see", 1, "list", (1, 60), "처음부터 밝힐 곳 [x, y]. 빼면 자기 길과 상점만 밝힌다"),
+    ("land.share", 1, "bool", None, "true 면 같은 편이 보는 곳도 함께 보인다. 길을 함께 막는 맵에서 켠다. 빼면 자기가 보는 곳만"),
     ("land.decor", 1, "list", (0, 200), "무적으로 세워 두는 장식 [유닛, x, y]"),
     ("seats", 0, "list", (1, PEOPLE), "자리마다 한 줄"),
     ("seats[].at", 0, "spot", None, "일꾼이 나오고 시작하는 자리"),
@@ -533,6 +534,7 @@ class Design:
         """겹쳐 짓기. 건물끼리만 겹친다. 유닛인 시즈 탱크와 콜로니에서 키우는 것은 안 된다."""
         o = self.d.get("options") or {}
         self.stack, self.eud = o.get("stack"), bool(o.get("eud_stack"))
+        self.share = bool(self.d["land"].get("share"))
         on = [t for t in self.towers if t["way"] == "crew" or t["way"] == "becomes" and self.arms[t["becomes"]]["id"] in kit.FIXED]
         if self.stack:
             s = self.stack

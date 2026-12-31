@@ -15,6 +15,7 @@
   "tileset": "Ice",
   "base": "Water",
   "seed": 7,
+  "share": true,
   "doodads": 40,
   "paint": [
    {

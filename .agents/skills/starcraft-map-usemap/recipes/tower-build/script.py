@@ -269,7 +269,9 @@ class Script:
         for p in self.seats:
             others = [q for q in self.seats if q != p]
             acts = [f'Set Alliance Status("Player {q}", Allied Victory)' for q in others] + [f'Set Alliance Status("{HOST}", Enemy)']
-            acts += [f'Run AI Script("+Vi{q - 1}")' for q in others] + [f'Center View("seat {p}")']
+            if d.share:
+                acts += [f'Run AI Script("+Vi{q - 1}")' for q in others]
+            acts.append(f'Center View("seat {p}")')
             start = dict(d.d["pay"]["start"])
             start["worker"] = start.get("worker", 0) + d.d["builder"]["start"]
             if d.shop and d.shop["money"] != "token":

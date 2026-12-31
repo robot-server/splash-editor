@@ -56,6 +56,7 @@ def pick(test):
     return next(d for d in EXAMPLES.values() if test(d))
 
 
+OWN = pick(lambda d: d["rules"]["open"] == "자기 길")
 ZERG = pick(lambda d: d["builder"]["race"] == "저그")
 TOSS = pick(lambda d: d["builder"]["race"] == "프로토스")
 TERRAN = pick(lambda d: d["builder"]["race"] == "테란")
@@ -271,6 +272,30 @@ def sayings():
 
 # --- 저장된 맵 ---
 
+def stored(data, path):
+    d = design.Design(data)
+    cli, _ground = land.build(d, path)
+    recipe.finish(d, cli, script.Script(d), path)
+    return d, cli, path
+
+
+def shown(name, d, cli, path):
+    """저장된 맵의 FORC 깃발, 트리거, 놓인 유닛으로 한 사람에게 처음부터 보이는 넓이를 잰다."""
+    cli.run("chk", path, path + ".chk")
+    with open(path + ".chk", "rb") as f:
+        sections = recipe.read_sections(f.read())
+    seen = recipe.sight(d, sections)
+    size = {p: round(100 * len(s) / d.wide / d.high) for p, s in seen.items()}
+    print(f"        {name}: 처음 보이는 넓이 {size} %")
+    if d.share:
+        ok(f"{name}: 모두가 같은 곳을 본다", len({frozenset(s) for s in seen.values()}) == 1, str(size))
+    elif d.rules["open"] == "자기 길":
+        peek = {(p, i) for i, lane in enumerate(d.lanes, 1) for p in seen if lane["seat"] != p for x, y in [*lane["path"], d.seats[lane["seat"] - 1]["at"]] if (int(x), int(y)) in seen[p]}
+        ok(f"{name}: 남의 길과 자리가 하나도 안 보인다", not peek, f"(사람, 길) {sorted(peek)}")
+        ok(f"{name}: 자기 길은 모두 보인다", all((int(x), int(y)) in seen[lane["seat"]] for lane in d.lanes for x, y in lane["path"]))
+        ok(f"{name}: 한 사람에게 맵의 3분의 1 넘게 보이지 않는다", max(size.values()) <= 33, str(size))
+
+
 def saved():
     """예시마다 맵을 만들어 저장된 값까지 본다. 난이도는 '모의' 갈래와 --check 가 본다."""
     with tempfile.TemporaryDirectory() as folder:
@@ -286,6 +311,8 @@ def saved():
                 bad.append(str(e))
             ok(f"{name}: 만들고 다시 읽은 값이 설계와 같다", not bad, str(bad[:2])[:400])
             ok(f"{name}: 저장한 맵이 다시 저장해도 같다", "통과" in cli.run("roundtrip", path))
+            shown(name, d, cli, path)
+        shown("여섯 방에 시야 공유를 켠 것", *stored(but(OWN, land__share=True), os.path.join(folder, "share.scx")))
         room = ZERG["shop"]["rooms"][0]
         d = design.Design(but(ZERG, land__decor=[["짐 레이너", room["pads"][0][0], 82.2]]))
         path = os.path.join(folder, "wall.scx")
