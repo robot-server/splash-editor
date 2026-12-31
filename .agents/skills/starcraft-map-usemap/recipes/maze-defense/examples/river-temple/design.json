@@ -30,11 +30,11 @@
  "upgrade": {"minerals": 8, "more": 4, "start": 3, "top": 50},
  "economy": {"start_coins": 10, "kills_per_coin": 10, "minerals_per_coin": 20, "lives": 40, "ready_clock": 120},
  "stages": [
-  {"id": "scout",  "foe": "프로브",        "hp": 127,   "armor": 2,  "steps": [46, 70, 100], "clock": 50, "gap": 0.5,  "news": "${scout}: 작고 빠릅니다. ${walker로} 충분히 잡습니다."},
-  {"id": "cannon", "foe": "드라군",        "hp": 228,  "armor": 10, "steps": [70, 85, 100], "clock": 50, "gap": 0.8,  "news": "${cannon}: 큰 적입니다. ${spit를} 섞기 시작하세요."},
-  {"id": "horde",  "foe": "디바우링 원",   "hp": 188,  "armor": 5,  "steps": [44, 79, 100], "clock": 50, "gap": 0.34, "news": "${horde}: 아주 많이 옵니다! ${bike와} 스톰이 좋습니다."},
-  {"id": "storm",  "foe": "아콘",          "hp": 464, "armor": 44, "steps": [83, 95, 100], "clock": 50, "gap": 0.85,  "news": "${storm}: 방어력이 아주 높습니다.\n${walker로}는 잘 안 죽습니다. ${spit를} 키우세요."},
-  {"id": "guard",  "foe": "질럿",          "hp": 948,  "armor": 5,  "steps": [48, 86, 100], "clock": 50, "gap": 0.5,  "news": "${guard}: 마지막 적입니다. 작지만 체력이 아주 많습니다.\n모두 모아서 쏘세요!"}
+  {"id": "scout",  "foe": "프로브",        "hp": 127,   "armor": 2,  "steps": [46, 70, 100], "clock": 50, "gap": 0.5,  "news": "{흰색}${scout}{기본}: 작고 빠릅니다. {노랑}${walker로}{기본} 충분히 잡습니다."},
+  {"id": "cannon", "foe": "드라군",        "hp": 228,  "armor": 10, "steps": [70, 85, 100], "clock": 50, "gap": 0.8,  "news": "{흰색}${cannon}{기본}: 큰 적입니다. {노랑}${spit를}{기본} 섞기 시작하세요."},
+  {"id": "horde",  "foe": "디바우링 원",   "hp": 188,  "armor": 5,  "steps": [44, 79, 100], "clock": 50, "gap": 0.34, "news": "{흰색}${horde}{기본}: {빨강}아주 많이{기본} 옵니다! {노랑}${bike와} 스톰{기본}이 좋습니다."},
+  {"id": "storm",  "foe": "아콘",          "hp": 464, "armor": 44, "steps": [83, 95, 100], "clock": 50, "gap": 0.85,  "news": "{흰색}${storm}{기본}: {빨강}방어력이 아주 높습니다.{기본}\n${walker로}는 잘 안 죽습니다. {노랑}${spit를}{기본} 키우세요."},
+  {"id": "guard",  "foe": "질럿",          "hp": 948,  "armor": 5,  "steps": [48, 86, 100], "clock": 50, "gap": 0.5,  "news": "{흰색}${guard}{기본}: 마지막 적입니다. 작지만 {빨강}체력이 아주 많습니다.{기본}\n모두 모아서 쏘세요!"}
  ],
  "plan": {"guns": {"walker": 1, "spit": 1}, "upgrade": 0.5, "caster": 25},
  "text": "text.json"

@@ -32,11 +32,11 @@
  "upgrade": {"minerals": 4, "more": 2, "start": 3, "top": 60},
  "economy": {"start_coins": 9, "kills_per_coin": 10, "minerals_per_coin": 10, "lives": 30, "ready_clock": 90},
  "stages": [
-  {"id": "pack",   "foe": "저글링",      "hp": 138,  "armor": 1,  "steps": [41, 53, 70, 100], "clock": 40, "gap": 0.5, "news": "${pack}: 작고 빠릅니다. ${rifle로} 충분히 잡습니다."},
-  {"id": "shell",  "foe": "헌터 킬러",   "hp": 255,  "armor": 10, "steps": [68, 76, 85, 100], "clock": 40, "gap": 0.8, "news": "${shell}: 방어력이 있습니다. ${heavy를} 섞기 시작하세요."},
-  {"id": "swarm",  "foe": "디바우링 원", "hp": 157,  "armor": 3,  "steps": [24, 64, 79, 100], "clock": 40, "gap": 0.38, "news": "${swarm}: 아주 많이 옵니다! 빨리 쏘는 유닛과 스톰이 좋습니다."},
-  {"id": "plate",  "foe": "울트라",      "hp": 524,  "armor": 35, "steps": [83, 88, 95, 100], "clock": 40, "gap": 0.88, "news": "${plate}: 방어력이 아주 높습니다. ${rifle로}는 잘 안 죽습니다."},
-  {"id": "boss",   "foe": "페닉스",      "hp": 918, "armor": 8, "steps": [55, 62, 85, 100], "clock": 40, "gap": 0.5, "news": "${boss}: 체력이 아주 많습니다. 모두 모아서 쏘세요!"}
+  {"id": "pack",   "foe": "저글링",      "hp": 138,  "armor": 1,  "steps": [41, 53, 70, 100], "clock": 40, "gap": 0.5, "news": "{흰색}${pack}{기본}: 작고 빠릅니다. {노랑}${rifle로}{기본} 충분히 잡습니다."},
+  {"id": "shell",  "foe": "헌터 킬러",   "hp": 255,  "armor": 10, "steps": [68, 76, 85, 100], "clock": 40, "gap": 0.8, "news": "{흰색}${shell}{기본}: 방어력이 있습니다. {노랑}${heavy를}{기본} 섞기 시작하세요."},
+  {"id": "swarm",  "foe": "디바우링 원", "hp": 157,  "armor": 3,  "steps": [24, 64, 79, 100], "clock": 40, "gap": 0.38, "news": "{흰색}${swarm}{기본}: {빨강}아주 많이{기본} 옵니다! {노랑}빨리 쏘는 유닛과 스톰{기본}이 좋습니다."},
+  {"id": "plate",  "foe": "울트라",      "hp": 524,  "armor": 35, "steps": [83, 88, 95, 100], "clock": 40, "gap": 0.88, "news": "{흰색}${plate}{기본}: {빨강}방어력이 아주 높습니다.{기본} ${rifle로}는 잘 안 죽습니다."},
+  {"id": "boss",   "foe": "페닉스",      "hp": 918, "armor": 8, "steps": [55, 62, 85, 100], "clock": 40, "gap": 0.5, "news": "{흰색}${boss}{기본}: {빨강}체력이 아주 많습니다.{기본} 모두 모아서 쏘세요!"}
  ],
  "plan": {"guns": {"rifle": 1, "heavy": 1}, "upgrade": 0.5, "caster": 20},
  "text": "text.json"

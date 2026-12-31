@@ -91,6 +91,10 @@ class Game:
         now = table.get(key, 0)
         table[key] = max(0, {"Set To": number, "Add": now + number, "Subtract": now - number}[how])
 
+    def here(self, player):
+        """값을 적을 수 있는 칸인가. 게임은 P9~P12, 아무도 안 들어온 자리, 나가거나 진 사람의 자리에 하는 Set Deaths 와 Create Unit 을 무시한다."""
+        return 5 <= player <= 8 or player in self.seats and player not in self.result
+
     def who(self, word, me):
         return me if word == "Current Player" else int(word.split()[-1])
 
@@ -127,7 +131,8 @@ class Game:
         elif name in ("Victory", "Defeat"):
             self.result.setdefault(me, name)
         elif name == "Set Deaths":
-            self.change(self.deaths, (self.who(a[0], me), a[1]), a[2], int(a[3]))
+            if self.here(self.who(a[0], me)):
+                self.change(self.deaths, (self.who(a[0], me), a[1]), a[2], int(a[3]))
         elif name == "Set Resources":
             self.change(self.ore if a[3] == "ore" else self.gas, self.who(a[0], me), a[1], int(a[2]))
         elif name == "Set Score":
@@ -142,7 +147,7 @@ class Game:
             self.energy += 1
         elif name in ("Create Unit", "Create Unit with Properties"):
             x, y = self.middle(a[3])
-            for _ in range(int(a[2])):
+            for _ in range(int(a[2]) if self.here(self.who(a[0], me)) else 0):
                 self.units.append({"owner": self.who(a[0], me), "kind": a[1], "x": x, "y": y, "to": None, "far": 0})
                 self.born.append((round(self.time, 1), self.who(a[0], me), a[1]))
         elif name == "Order":
@@ -258,6 +263,23 @@ class Flow(unittest.TestCase):
         g = Game(d, (1, 2), kill=40, leave={2: at}).run()
         self.assertEqual(g.result, {1: "Victory"})
         self.assertFalse([t for t, who, _k in g.born if who == 6 and t > at + 3])
+
+    def test_empty_and_left_seats(self):
+        """몇 자리가 비었거나 누가 나가도, 나간 자리에는 적이 안 나오고 남은 사람은 이긴다. 누가 있는지는 컴퓨터 칸에 적는다."""
+        for name in NAMES:
+            d = short(name)
+            top, at = len(d.lanes), recipe.real(d.eco["ready_clock"]) + 15
+            for seats, leave in (((1, top), {1: at}), (tuple(range(1, top + 1)), {1: at, 2: at + 5}), ((2, 3), {3: 5})):
+                g = Game(d, seats, kill=40, leave=leave).run()
+                self.assertEqual(g.result, dict.fromkeys(set(seats) - set(leave), "Victory"), (name, seats))
+                for p, gone in leave.items():
+                    self.assertFalse([t for t, who, _k in g.born if who == p + 4 and t > gone + 3])
+                self.assertEqual({who - 4 for _t, who, _k in g.born if who > 4} - set(seats), set())
+            # 남의 칸에 적는 값은 모두 컴퓨터(5~8) 칸에 있다
+            for who, _c, actions in parse(d.triggers()):
+                for word, a in actions:
+                    if word == "Set Deaths":
+                        self.assertRegex(a[0], r"^(Current Player|Player [5-8])$")
 
     def test_start(self):
         """시작 발판을 밟으면 바로, 아무도 안 밟으면 준비 시간이 끝날 때 시작한다."""
@@ -460,6 +482,22 @@ class Shape(unittest.TestCase):
         self.refused(lambda s: s["text"]["names"].pop("coin"), "text.names.coin")
         self.refused(lambda s: s["text"].update(leak="가" * 80), "너무 깁니다")
 
+    def test_color(self):
+        """임무 목표와 알리는 글에 색이 없거나, 모르는 색이거나, 대기실 글에 색을 쓰면 거절한다. 색 표시는 글자 수에 안 들어간다."""
+        for color in ("노랑", "초록", "빨강"):
+            self.refused(lambda s: s["text"].update(objectives=s["text"]["objectives"].replace("{" + color + "}", "")), "text.objectives: 임무 목표에 색이 모자랍니다")
+        for key in recipe.LOUD:
+            self.refused(lambda s: s["text"].update({key: recipe.TAG.sub("", s["text"][key])}), f"text.{key}: 알리는 글인데 색이 없습니다")
+        for key in ("title", "description"):
+            self.refused(lambda s: s["text"].update({key: "{노랑}막기"}), f"text.{key}: 여기에는 색을 쓰지 않습니다")
+        self.refused(lambda s: s["text"]["briefing"].__setitem__(0, "{초록}막으세요"), "text.briefing: 여기에는")
+        self.refused(lambda s: s["text"].update(leak="{파랑}놓쳤습니다"), "text.leak: 모르는 색입니다: 파랑")
+        self.refused(lambda s: s["text"].update(leak="놓쳤습니다"), "text.leak: 모르는 색입니다")
+        self.refused(lambda s: s["text"].update(tip_place="{노랑}가{흰색}나{빨강}다{초록}라"), "색을 4가지")
+        s = source()
+        s["text"]["leak"] = "{빨강}" + "가" * 44 + "{기본}"
+        recipe.Design(STATS, s)
+
     def test_units(self):
         first = next(iter(source()["units"]))
         for word in ("뮤탈", "메딕", "시즈 탱크", "없는유닛", "럴커"):
@@ -521,6 +559,18 @@ class Choices(unittest.TestCase):
             shown = d.triggers() + d.briefing() + "".join(d.names().values())
             self.assertNotRegex(shown, r"[을은이]\((를|는|가)\)|으\(로\)|\$\{")
 
+    def test_color_codes(self):
+        """색은 정한 다섯 코드로만 나가고, 표시가 화면에 그대로 보이거나 브리핑에 들어가지 않는다."""
+        for name in NAMES:
+            d = recipe.Design(STATS, source(name), extra_triggers='{노랑}폭탄')
+            shown, talk = d.triggers(), d.briefing()
+            self.assertNotRegex(shown + talk + "".join(d.names().values()), r"\{(" + "|".join(recipe.COLORS) + r")\}")
+            self.assertEqual({x.lower() for x in re.findall(r"\\x([0-9A-Fa-f]{2})", shown)}, {"02", "03", "04", "06", "07"})
+            self.assertNotRegex(shown + talk, r"[-]")
+            self.assertNotIn("\\x", talk)
+            self.assertIn("\\x03폭탄", shown)
+            self.assertLessEqual({ord(c) for v in d.names().values() for c in v if ord(c) < 32}, {2, 3, 4, 6, 7})
+
     def test_swap(self):
         """유닛을 바꾸면 트리거·견본·능력치·업그레이드 건물·글이 함께 바뀐다."""
         old, new = recipe.Design(STATS, source("snow-canyon")), recipe.Design(STATS, source("snow-canyon"), {"rifle": "히드라"})
@@ -536,6 +586,25 @@ class Choices(unittest.TestCase):
         foe = recipe.Design(STATS, source("snow-canyon"), {"pack": "프로브"})
         self.assertIn("Protoss Probe", foe.triggers())
         self.assertNotEqual(foe.foes["pack"]["hp"], old.foes["pack"]["hp"])
+
+    def test_start_upgrade(self):
+        """start_upgrade 는 그 유닛의 사거리 업그레이드다. 번호는 저장소의 업그레이드 이름표에서, 원래 사거리는 설치본에서 읽어 맞춘다.
+
+        번호가 틀리면 모의는 늘어난 사거리로 재는데 게임의 유닛은 짧게 쏜다.
+        """
+        with open(os.path.join(recipe.ROOT, "src", "io", "map_archive.cpp"), encoding="utf-8") as f:
+            names = re.findall(r'"([^"]+)"', re.search(r"kUpgradeNames \{(.*?)\};", f.read(), re.S)[1])
+        self.assertEqual(len(names), 61)
+        # 유닛 → (사거리 업그레이드, 늘어나는 타일). 페닉스 드라군은 업그레이드 없이 타고난다
+        longer = {0: ("U238 Shells", 1), 38: ("Grooved Spines", 1), 66: ("Singularity Charge", 2)}
+        born = {78: 2}
+        d = recipe.Design(STATS, source())
+        for row in d.roster["guns"]:
+            with self.subTest(row["label"]):
+                name, more = longer.get(row["id"], (None, born.get(row["id"], 0)))
+                self.assertEqual(names[row["start_upgrade"]] if "start_upgrade" in row else None, name)
+                own = max(STATS[str(i)]["ground_range"] for i in d.parts(row["id"]))
+                self.assertEqual(row["range"], own // 32 + more)
 
     def test_same_unit(self):
         """안 바꾼 설계는 적은 수치가 그대로 들어간다."""
@@ -621,7 +690,7 @@ class Roles(unittest.TestCase):
         """골리앗은 몸이 적을 찾고 포탑이 쏜다. 둘 다 적어야 사거리와 찾는 거리가 맞는다."""
         def change(r):
             r.update(units={"walker": {"cooldown": 60, "range": 9}, "spit": {"cooldown": 15, "range": 5}}, stages={})
-            r["text"] = {"description": "EUD 맵", "objectives": "${walker} ${spit}"}
+            r["text"] = {"description": "EUD 맵", "objectives": "{노랑}${walker} ${spit} {초록}승리 {빨강}패배"}
         d = recipe.Design(STATS, roled(change, "river-temple"))
         seek = [recipe.epd(recipe.SEEK_RANGE + i) for i in (3, 4)]
         for at, shift in seek:
@@ -869,6 +938,8 @@ class Built(unittest.TestCase):
             self.assertFalse(any(s["PUNI"][228 * 12:228 * 13]))                       # 만들 수 있는 유닛은 없다
             tops = s["PUPx"][61 * 24:61 * 25]
             self.assertEqual({i for i in range(61) if tops[i] > 1}, set(d.labs))      # 쓰는 공격 업그레이드만 여러 단계다
+            ready = {g["start_upgrade"] for g in d.guns.values() if "start_upgrade" in g}
+            self.assertEqual({i for i in range(61) if s["PUPx"][61 * 25 + i]}, ready | set(d.labs))   # 사거리 업그레이드는 다 된 채 시작한다
 
     def test_different(self):
         """예시끼리 유닛 자리와 로케이션이 겹치지 않는다."""

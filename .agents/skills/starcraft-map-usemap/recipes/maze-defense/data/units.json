@@ -5,7 +5,7 @@
   {"id": 1,  "label": "고스트",     "range": 7, "room": 0.5},
   {"id": 2,  "label": "벌처",       "range": 5, "room": 1},
   {"id": 3,  "label": "골리앗",     "range": 6, "room": 1},
-  {"id": 38, "label": "히드라",     "range": 5, "start_upgrade": 28, "room": 0.6},
+  {"id": 38, "label": "히드라",     "range": 5, "start_upgrade": 30, "room": 0.6},
   {"id": 53, "label": "헌터 킬러",  "range": 5, "room": 0.6},
   {"id": 66, "label": "드라군",     "range": 6, "start_upgrade": 33, "room": 1.2},
   {"id": 78, "label": "페닉스 드라군", "range": 6, "room": 1.2},

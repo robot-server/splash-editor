@@ -39,7 +39,8 @@ CROWD = 12                    # 나온 자리에 이만큼 서 있으면 더 내
 SPOILED = "못쓰는맵"            # 거절된 설계를 눈으로 보려고 남기는 맵의 이름 앞에 붙인다
 
 # 죽음 수를 변수로 쓰는 칸. 이 맵에 나타나지 않는 유닛만 고른다.
-HERE_NOW = "Dark Swarm"                   # 사람: 자리에 사람이 있으면 1 이상
+# 사람 칸에는 그 사람이 스스로 쓰는 값만 둔다. 아무도 없거나 나간 자리와 9~12번 칸에 하는 Set Deaths 는 게임이 무시한다.
+HERE_NOW = "Dark Swarm"                   # 적: 이 레인에 사람이 있으면 1 이상. 사람이 늘 채우고 적이 깎는다
 QUIET = "Disruption Web"                  # 사람: 안내 글을 다시 띄울 때까지 남은 바퀴 수
 DRAW = "Scanner Sweep"                    # 사람: 지금 뽑는 뽑기의 번호
 LANE_WAIT = "Norad II (Crashed)"          # 적: 다음 적이 나올 때까지 남은 바퀴 수
@@ -60,6 +61,12 @@ SIGNS = {"minerals": 220, "lives": 36, "energy": 129}          # 발판 뒤에 �
 DRAW_SIGNS = [218, 217, 216, 219]
 PAD, START_PAD = 195, 196
 PARTICLES = {"를": ("을", "를"), "가": ("이", "가"), "는": ("은", "는"), "로": ("으로", "로"), "와": ("과", "와")}
+
+# 글에 {노랑} 처럼 적는 색과 게임 안의 코드. 쓰는 기준은 recipes/README.md 의 '글 > 색' 이다
+COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "빨강": 6, "초록": 7}
+TAG = re.compile(r"(?<!\$)\{(" + "|".join(COLORS) + r")\}")
+PLAIN = ("title", "description", "forces", "briefing")       # 색을 안 쓰는 글. 화면마다 같은 코드가 다른 색으로 나온다
+LOUD = ("begin", "step", "last", "leak", "low", "poor", "victory", "defeat")      # 색만 봐도 무슨 일인지 갈려야 하는 글
 
 # 설계가 적어야 하는 글: 언제 보이는지, 한 줄에 들어가는 글자 수, 줄 수
 TEXT = {
@@ -159,6 +166,16 @@ def unit_table():
     if out.returncode:
         raise RecipeError("설치본을 읽지 못했습니다: " + out.stderr.decode("utf-8", "replace").strip())
     return json.loads(out.stdout)
+
+
+def bare(text):
+    """색 표시를 뺀 글. 길이를 재거나 색을 안 쓰는 화면에 넣을 때 쓴다."""
+    return re.sub(r"[\x01-\x09\x0b-\x1f]", "", TAG.sub("", text))
+
+
+def escape(text):
+    """색 코드를 트리거 글에 적는 꼴로."""
+    return re.sub(r"[\x01-\x09\x0b-\x1f]", lambda m: f"\\x{ord(m[0]):02X}", text)
 
 
 def real(clock):
@@ -534,14 +551,16 @@ class Design:
                 wrong.append(f"{at} 가 비었습니다: {when}")
                 continue
             for part in value if isinstance(value, list) else [value]:
-                rows = part.split("\n")
+                rows = bare(part).split("\n")
                 if not part.strip():
                     wrong.append(f"{at} 에 빈 글이 있습니다: {when}")
-                if len(rows) > lines or any(len(re.sub(r"[\x01-\x1f]", "", r)) > width for r in rows):
+                if len(rows) > lines or any(len(r) > width for r in rows):
                     wrong.append(f"{at} 가 너무 깁니다. {width}자씩 {lines}줄까지입니다")
         for s in self.data["stages"]:
-            if not s["news"].strip() or len(s["news"]) > 80 or any(len(r) > 48 for r in s["news"].split("\n")):
+            news = bare(s["news"])
+            if not news.strip() or len(news) > 80 or any(len(r) > 48 for r in news.split("\n")):
                 wrong.append(f"stages.{s['id']}.news 는 48자씩 2줄까지입니다. 새 적의 특징과 무엇으로 잡는지를 적습니다")
+        wrong += self._paint(mine)
         # 화면에 시계가 떠 있으니 글의 시간도 시계의 숫자여야 한다. 직접 적은 숫자는 설계를 고치면 어긋난다
         for at, part in [(f"text.{k}", x) for k in TEXT for x in (self.text.get(k) if isinstance(self.text.get(k), list) else [self.text.get(k) or ""])] \
                 + [(f"stages.{s['id']}.news", s["news"]) for s in self.data["stages"]]:
@@ -558,6 +577,31 @@ class Design:
             wrong.append("text.names.draws 는 뽑기 발판 수만큼 적어야 합니다")
         if len(self.text.get("forces", [])) != 2 or len(set(self.text["forces"])) != 2:
             wrong.append("text.forces 는 서로 다른 이름 두 개여야 합니다")
+        return wrong
+
+    def _paint(self, mine):
+        """색이 기준대로인지. 색이 하나도 없으면 이기는 법도 급한 알림도 보통 글에 묻힌다."""
+        wrong, rows = [], []
+        for key in TEXT:
+            value, at = self.text.get(key) or "", f"options.eud_roles.text.{key}" if key in mine else f"text.{key}"
+            rows += [(key, at, part) for part in (value if isinstance(value, list) else [value])]
+        rows += [("news", f"stages.{s['id']}.news", s["news"]) for s in self.data["stages"]]
+        for key, value in self.text.get("names", {}).items():
+            rows += [("names", f"text.names.{key}", part) for part in (value if isinstance(value, list) else [value])]
+        for key, at, part in rows:
+            tags = re.findall(r"(?<!\$)\{([^}]*)\}", part)
+            strange = [t for t in tags if t not in COLORS]
+            if strange or re.search(r"[\x01-\x09\x0b-\x1f]", part):
+                wrong.append(f"{at}: 모르는 색입니다{': ' + ', '.join(strange) if strange else ''}. {{{'}, {'.join(COLORS)}}} 로 적으세요")
+            used = {t for t in tags if t in COLORS} - {"기본"}
+            if key in PLAIN and tags:
+                wrong.append(f"{at}: 여기에는 색을 쓰지 않습니다. 이 화면에서는 같은 코드가 다른 색으로 나옵니다")
+            if key == "objectives" and not {"노랑", "초록", "빨강"} <= used:
+                wrong.append(f"{at}: 임무 목표에 색이 모자랍니다. 제목은 {{노랑}}, 이기는 조건은 {{초록}}, 지는 조건은 {{빨강}} 으로 띄우고 {{기본}} 으로 돌아오세요")
+            if key in LOUD and part and not used:
+                wrong.append(f"{at}: 알리는 글인데 색이 없습니다. 중요한 말에 {{노랑}}(알림), {{빨강}}(경고, 실패), {{초록}}(성공) 가운데 하나를 쓰세요")
+            if key != "objectives" and len(used) > 3:
+                wrong.append(f"{at}: 색을 {len(used)}가지 썼습니다. 한 글에 세 가지까지만 쓰세요")
         return wrong
 
     # --- 글 ---
@@ -588,6 +632,7 @@ class Design:
                 base = str(values[word[:-1]])
                 return base + particle(base, PARTICLES[word[-1]])
             raise RecipeError(f"모르는 자리표시입니다: ${{{word}}}")
+        text = TAG.sub(lambda m: chr(COLORS[m[1]]), text)
         text = re.sub(r"\$\{([^}]+)\}", swap, text)
         if '"' in text and not quotes:
             raise RecipeError("글에는 큰따옴표를 쓸 수 없습니다: " + text[:30])
@@ -595,7 +640,7 @@ class Design:
 
     def line(self, text, **more):
         """트리거에 넣을 글. 줄바꿈은 이스케이프로 적는다."""
-        return self.fill(text, **more).replace("\n", "\\r\\n")
+        return escape(self.fill(text, **more)).replace("\n", "\\r\\n")
 
     def names(self):
         """맵에 보이는 유닛 이름. 파는 유닛에는 값도 붙인다."""
@@ -723,7 +768,8 @@ class Design:
         started = "Elapsed Time(At least, 5)"
 
         # 사람: 시작
-        add(humans, ["Always()"], [put(me, HERE_NOW, "Set To", 24)], keep=True)
+        for p in self.seats:
+            add(f"Player {p}", ["Always()"], [put(f"Player {p + 4}", HERE_NOW, "Set To", 24)], keep=True)
         for p in self.seats:
             others = [q for q in self.seats if q != p]
             add(f"Player {p}", ["Always()"],
@@ -817,8 +863,8 @@ class Design:
         for p in self.seats:
             foe = f"Player {p + 4}"
             # 사람이 없는 레인은 비운다. 도중에 나간 자리도 같다
-            add(foe, [f'Deaths("Player {p}", "{HERE_NOW}", At least, 1)'], [put(f"Player {p}", HERE_NOW, "Subtract", 1)], keep=True)
-            add(foe, ["Elapsed Time(At least, 3)", have(f"Player {p}", HERE_NOW, "Exactly", 0)],
+            add(foe, [have(foe, HERE_NOW, "At least", 1)], [put(foe, HERE_NOW, "Subtract", 1)], keep=True)
+            add(foe, ["Elapsed Time(At least, 3)", have(foe, HERE_NOW, "Exactly", 0)],
                 [put(foe, LANE_WAIT, "Set To", 24), f'Remove Unit("{foe}", "Men")'], keep=True)
         add(lanes, [have(me, LANE_WAIT, "At least", 1)], [put(me, LANE_WAIT, "Subtract", 1)], keep=True)
         add(lanes, [have(me, SWEEP, "At least", 1)], [put(me, SWEEP, "Subtract", 1)], keep=True)
@@ -835,7 +881,7 @@ class Design:
                 [f'Remove Unit At Location("{foe}", "Men", 1, "{p} exit")', *lives("Subtract", 1), put(MASTER, LEAKED, "Set To", 1)], keep=True)
         add(lanes, [have(MASTER, STEP, "Exactly", count + 1), f'Command("{me}", "Men", At most, 0)'], [put(me, CLEAR, "Set To", 1)])
         if self.extra_triggers.strip():
-            out.append(self.fill(self.extra_triggers, quotes=True).strip().strip("/-").strip())
+            out.append(re.sub(r"[\x02-\x07]", lambda m: escape(m[0]), self.fill(self.extra_triggers, quotes=True)).strip().strip("/-").strip())
         if self.roles:
             add(MASTER, ["Always()"], [f"Set Memory Masked({at}, Set To, {value}, {mask})" for at, value, mask in self.memory()])
         out += scmap.hyper_triggers(MASTER)
@@ -867,7 +913,7 @@ class Design:
                                               show(t["won"], unit=gun["label"], amount=prize[1]), done], keep=True)
 
     def briefing(self):
-        return scmap.briefing_text([self.line(x) for x in self.text["briefing"]], self.line(self.text["objectives"]),
+        return scmap.briefing_text([self.line(x) for x in self.text["briefing"]], self.line(bare(self.text["objectives"])),
                                    6500, [(self.name(next(iter(self.guns.values()))["id"]), 0)])
 
     # --- 표 ---
