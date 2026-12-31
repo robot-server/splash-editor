@@ -1,0 +1,18 @@
+{
+ "_speed": "걸음(픽셀/프레임). 설치본 표에 속도가 없는 유닛만 적었다. 업그레이드 전 값이고, 영웅은 대개 속도 업그레이드가 붙어 있어 더 빠를 수 있다",
+ "speed": {"Terran Marine": 4, "Jim Raynor (Marine)": 4, "Terran Ghost": 4, "Sarah Kerrigan (Ghost)": 4, "Samir Duran (Ghost)": 4, "Alexei Stukov (Ghost)": 4,
+  "Terran Firebat": 4, "Gui Montag (Firebat)": 4, "Terran Medic": 4, "Terran Goliath": 4.57, "Alan Schezar (Goliath)": 4.57, "Terran Civilian": 4, "Infested Terran": 5.82,
+  "Terran Siege Tank (Tank Mode)": 4, "Edmund Duke (Tank Mode)": 4, "Zerg Zergling": 5.49, "Devouring One (Zergling)": 5.49, "Zerg Hydralisk": 3.66,
+  "Hunter Killer (Hydralisk)": 3.66, "Zerg Ultralisk": 5.12, "Torrasque (Ultralisk)": 5.12, "Zerg Broodling": 6, "Infested Kerrigan (Infested Terran)": 4,
+  "Protoss Zealot": 4, "Fenix (Zealot)": 4, "Protoss Dragoon": 5, "Fenix (Dragoon)": 5, "Protoss Dark Templar": 4.92, "Zeratul (Dark Templar)": 4.92, "Protoss Archon": 5},
+ "_sounds": "설치본의 sound\\misc 에 있는 것. 게임에서 들어 보지는 않았다",
+ "sounds": ["Buzz", "Button", "PError", "PRescue", "TRescue", "ZRescue", "Transmission", "YouWin", "YouLose", "ZOvTra01", "PPwrDown"],
+ "_marks": "표시로 쓰는 물건. 다른 유닛과 겹쳐도 생기고 길을 막지 않는다",
+ "marks": ["Flag", "Young Chrysalis", "Psi Emitter", "Data Disc", "Khaydarin Crystal"],
+ "workers": ["Terran SCV", "Zerg Drone", "Protoss Probe"],
+ "gates": ["Terran Machine Shop", "Terran Control Tower", "Terran Physics Lab", "Protoss Photon Cannon", "Protoss Shield Battery", "Zerg Creep Colony", "Zerg Spore Colony"],
+ "_never": "혼자 돌아다니거나, 이 놀이에서 쓰면 트리거가 어긋나는 유닛",
+ "never": ["Rhynadon (Badlands Critter)", "Bengalaas (Jungle Critter)", "Scantid (Desert Critter)", "Kakaru (Twilight Critter)", "Ragnasaur (Ashworld Critter)",
+  "Ursadon (Ice World Critter)", "Protoss Carrier", "Gantrithor (Carrier)", "Protoss Reaver", "Warbringer (Reaver)", "Protoss Scarab", "Protoss Interceptor", "Zerg Larva",
+  "Zerg Lurker", "Spider Mine", "Map Revealer", "Nuclear Missile", "Infested Terran", "Cargo Ship (Unused)", "Mercenary Gunship (Unused)"]
+}

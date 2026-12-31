@@ -16,6 +16,7 @@
 | [random-magic](random-magic/NOTES.md) | 라운드마다 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 15분 이상, 예시 17~21분, 보스 있음 |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨루며 대진표를 올라간다 | 1~7 | 6~50분 |
 | [coop-escape](coop-escape/NOTES.md) | 섬마다 다른 과제를 다 같이 풀고 다음 섬으로 빠져나간다 | 1~6 | 5~15분 |
+| [room-escape](room-escape/NOTES.md) | 칸에 한 명씩 들어가 컨트롤 시험을 보고, 모두 깨면 다음 방으로 간다 | 1~7 | 3~10분 |
 | [horde-hold](horde-hold/NOTES.md) | 나란히 늘어선 기지에서 떼로 오는 적을 정해진 부대 수만큼 버틴다 | 1~7 | 7~35분, 대장 있음 |
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
 | [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 20~60분, 보스 있음 |
