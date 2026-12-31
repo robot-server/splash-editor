@@ -72,7 +72,8 @@ BEAT = 48                                     # 되풀이하는 일(치료, 배�
 ENDING = 5 * LOOPS                            # 승패 글을 읽을 시간
 CHOOSE_SECONDS = 60                           # 이만큼 안 고르면 첫 자리로 정한다
 
-# 값은 이 맵에 나올 수 없는 건물과 유닛의 죽음 수에 적는다.
+# 값은 이 맵에 나올 수 없는 건물과 유닛의 죽음 수에 적는다. 빈자리, 나간 사람, P9~P12 의 죽음 수는 게임이 바꿔 주지 않으므로
+# 남의 칸에 적을 때는 그 사람이 있는지 먼저 본다. 있다는 표시는 컴퓨터인 P7 의 칸에 둔다 (n번 자리는 SLOTS 의 n번째).
 SLOTS = ["Terran Machine Shop", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Control Tower",
          "Terran Covert Ops", "Terran Physics Lab", "Terran Science Facility", "Terran Academy", "Terran Starport", "Terran Factory",
          "Terran Barracks", "Terran Refinery", "Terran Bunker", "Terran Supply Depot",
@@ -250,6 +251,7 @@ THEME = {
     "need_item": "name count", "need_join": "",
 }
 TEXT_LIMIT = 260                              # 한 번에 띄우는 글자 수. 넘으면 화면에서 다 못 읽는다
+COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}      # 게임 안 글에 쓰는 색 코드
 
 
 def check_theme(design: dict) -> None:
@@ -273,7 +275,14 @@ def check_theme(design: dict) -> None:
     for key in lost:
         bad.add("글", f"theme.{key}", "빈 글입니다. NOTES.md 의 '글 칸' 표를 보고 쓰세요")
     known = {*text_values(design), "zones", "zone", "line", "name", "food", "seat", "needs", "count"}
+    goal = theme.get("objectives", "")
+    if isinstance(goal, str) and goal.strip() and (dull := [name for c, name in ((3, "제목은 노랑"), (7, "이기는 조건은 초록"), (6, "지는 조건은 빨강"))
+                                                            if chr(c) not in goal]):
+        bad.add("글", "theme.objectives", f"색이 모자랍니다: {', '.join(dull)}. \\u0003 노랑, \\u0007 초록, \\u0006 빨강, \\u0002 기본색")
     for key, text in every_text(theme, "theme") + every_text(design.get("options", {}), "options"):
+        if odd := sorted({ord(c) for c in text if ord(c) < 32 and c != "\n"} - set(COLORS)):
+            bad.add("글", key, f"안 쓰는 색 코드입니다: {', '.join(f'{c:#04x}' for c in odd)}. 쓰는 것은 "
+                    + ", ".join(f"{c:#04x} {name}" for c, name in COLORS.items()))
         for word, mark in re.findall(r"\{([^{}|]*)\|?([^{}]*)\}", text):
             if word not in known or mark not in ("", *"이가을를은는과와로"):
                 bad.add("글", key, f"모르는 칸이 있습니다: {{{word}{'|' + mark if mark else ''}}}. "
@@ -496,6 +505,9 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
     def bring(who, what, where, how="At least", n=1):
         return f'Bring("{who}", "{what}", "{where}", {how}, {n})'
 
+    def here(j):
+        return f'Deaths("{NURSE}", "{SLOTS[j - 1]}", At least, 1)'
+
     def ore(how, n):
         return f'Set Resources("{ME}", {how}, {n}, ore)'
 
@@ -519,6 +531,8 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
                say(theme["choose"], zones=", ".join(theme["zone_names"][z["id"]] for z in homes))], keep=False)
     add(NURSE, ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people]
         + [f'Set Alliance Status("{WILD}", Enemy)'], keep=False)
+    for i, p in enumerate(people, 1):          # 바퀴마다 P8 이 하나씩 줄인다. 나가면 바로 0 이 된다
+        add(p, ["Always()"], [f'Set Deaths("{NURSE}", "{SLOTS[i - 1]}", Set To, 2)'])
     add(people, ["Always()"], [put("served", "Set To", 0), gone(LARVA),
                                f'Order("{ME}", "{EYE}", "Anywhere", "nest", move)'])
 
@@ -640,10 +654,10 @@ def triggers(design: dict, stats: dict, slots: Slots) -> str:
     for j, q in enumerate(people, 1):
         others = [p for p in people if p != q]
         if others:
-            add(others, [var("dead", "Exactly", 1, q), var("empty", "Exactly", 2 * LOOPS, q), var("dead", "Exactly", 0)],
+            add(others, [here(j), var("dead", "Exactly", 1, q), var("empty", "Exactly", 2 * LOOPS, q), var("dead", "Exactly", 0)],
                 [say(theme["dead_ask"], seat=j), f'Minimap Ping("revive {j}")'])
             for p in others:                   # 돈을 내면 심부름꾼은 제자리로 돌아간다. 서 있으면 다음에 저절로 내게 된다
-                add(p, [bring(ME, MESSENGER, f"revive {j}"), var("dead", "Exactly", 1, q),
+                add(p, [bring(ME, MESSENGER, f"revive {j}"), here(j), var("dead", "Exactly", 1, q),
                         var("back", "Exactly", 0, q), f'Accumulate("{ME}", At least, {prices["revive"]}, ore)'],
                     [ore("Subtract", prices["revive"]), put("back", "Set To", 1, q),
                      f'Move Unit("{ME}", "{MESSENGER}", All, "revive {j}", "messenger {people.index(p) + 1}")'])
@@ -680,6 +694,7 @@ def wild_triggers(design, stats, slots, people, folk) -> list[str]:
 
     add(WILD, ["Always()"], [f'Set Alliance Status("{NURSE}", Enemy)', "Leaderboard Computer Players(disable)",
                              f'Leader Board Points("{esc(theme["board"])}", Custom)'], keep=False)
+    add(WILD, ["Always()"], [f'Set Deaths("{NURSE}", "{SLOTS[i]}", Subtract, 1)' for i in range(seats)])
     add(WILD, ["Always()"], [put("beat", "Add", 1)])
     add(WILD, [var("beat", "At least", BEAT)], [put("beat", "Set To", 0)])
     add(WILD, [var("beat", "Exactly", 0)], [f'Modify Unit Hit Points("{folk}", "Men", 100, 0, "spring")'])
@@ -764,7 +779,7 @@ def briefing(design: dict) -> str:
         line = fill(line, **values)
         ms = 2500 + 90 * len(line)
         body_.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
-    goal = esc(fill(theme["objectives"], **values))
+    goal = esc(re.sub("[\x01-\x09]", "", fill(theme["objectives"], **values)))      # 브리핑 화면은 색이 다르게 나와 빼고 적는다
     return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body_) + "}"])
 
 

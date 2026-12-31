@@ -14,6 +14,6 @@ Conditions:
 	Switch("Switch 1", set);
 
 Actions:
-	Display Text Message(Always Display, "\x04북쪽 샘에 {name:plankton} 떼가 몰려왔습니다!\x02 먼저 먹는 사람이 임자입니다.");
+	Display Text Message(Always Display, "\x03북쪽 샘에 {name:plankton} 떼가 몰려왔습니다!\x02 먼저 먹는 사람이 임자입니다.");
 	Minimap Ping("feast");
 }

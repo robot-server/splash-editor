@@ -18,8 +18,6 @@ TABLES = {"movementControl": (0x6C9858, 1), "topSpeed": (0x6C9EF8, 4), "accelera
           "haltDistance": (0x6C9930, 4), "turnSpeed": (0x6C9E20, 1), "maxRange": (0x657470, 4), "seekRange": (0x662DB8, 1)}
 DEATHS = 0x58A364
 FRAME = simulate.FPS / 32                     # 한 프레임에 1픽셀이면 1초에 몇 타일인가
-# simulate.SPEED 와 다른 것. BWAPI 의 속도 표와 OpenBW 의 update_unit_speed_upgrades 에서 읽었다 (한 프레임에 가는 픽셀)
-SPEED = {"Devouring One (Zergling)": 5.5, "Torrasque (Ultralisk)": 5.1, "Fenix (Zealot)": 6.0}
 QUICK = {"Fenix (Zealot)", "Hunter Killer (Hydralisk)"}      # 속도 업그레이드를 타고난 유닛. 게임이 최고 속도에 1.5 를 곱한다
 SLOWEST_QUICK = 853                           # 그때 이보다 느려지지 않는다 (픽셀의 1/256)
 FAR = {"Fenix (Dragoon)": 64}                 # 게임이 사거리에 늘 더하는 픽셀
@@ -53,7 +51,7 @@ def usual(stats: dict, unit: str) -> tuple[float, float]:
     row = recipe.find_unit(stats, unit)
     name = row["name"]
     gun = row if row["ground_weapon"] < 130 else {r["id"]: r for r in stats.values()}.get(row["subunit1"], row)
-    return SPEED.get(name, simulate.SPEED.get(name, 4.0)) * FRAME, (gun["ground_range"] + FAR.get(name, 0)) / 32
+    return simulate.SPEED.get(name, 4.0) * FRAME, (gun["ground_range"] + FAR.get(name, 0)) / 32
 
 
 def top_speed(name: str, speed: float) -> int:

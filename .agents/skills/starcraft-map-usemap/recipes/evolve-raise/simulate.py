@@ -19,9 +19,11 @@ from collections import deque
 import recipe
 
 FPS = 23.8
-# 한 프레임에 가는 픽셀. 설치본 표로는 걸음 애니메이션으로 움직이는 유닛의 속도를 알 수 없어 따로 적는다
+# 한 프레임에 가는 픽셀. 설치본 표로는 걸음 애니메이션으로 움직이는 유닛의 속도를 알 수 없어 BWAPI 의 속도 표에서 읽었다. 속도 업그레이드를
+# 타고난 것은 OpenBW 의 update_unit_speed_upgrades 를 따른다: 헌터 킬러와 피닉스 질럿은 1.5배, 디바우링 원과 토라스크는 아니다
 SPEED = {"Terran Vulture": 6.4, "Jim Raynor (Vulture)": 6.4, "Terran Goliath": 4.6, "Alan Schezar (Goliath)": 4.6,
-         "Zerg Zergling": 5.5, "Devouring One (Zergling)": 8.2, "Zerg Ultralisk": 5.1, "Torrasque (Ultralisk)": 7.7,
+         "Zerg Zergling": 5.5, "Devouring One (Zergling)": 5.5, "Zerg Ultralisk": 5.1, "Torrasque (Ultralisk)": 5.1,
+         "Fenix (Zealot)": 6.0,
          "Zerg Hydralisk": 3.7, "Hunter Killer (Hydralisk)": 5.5, "Protoss Dragoon": 5.0, "Fenix (Dragoon)": 5.0,
          "Protoss Archon": 5.0, "Tassadar/Zeratul (Archon)": 5.0}
 LIMIT = 60 * 60                               # 이때까지 안 끝나면 "안 끝남"

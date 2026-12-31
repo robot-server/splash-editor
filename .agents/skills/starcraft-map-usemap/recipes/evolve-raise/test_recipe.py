@@ -42,11 +42,19 @@ def moving(change=None):
     return d
 
 
+def seats_of(humans):
+    return list(humans) if isinstance(humans, (list, tuple)) else list(range(1, humans + 1))
+
+
 class World:
-    """트리거 글을 그대로 읽어 돌리는 작은 해석기. 유닛은 (주인, 종류, 로케이션) 이고 스스로 싸우지 않는다."""
+    """트리거 글을 그대로 읽어 돌리는 작은 해석기. 유닛은 (주인, 종류, 로케이션) 이고 스스로 싸우지 않는다.
+
+    humans 는 사람 수이거나 사람이 앉은 자리 번호의 목록이다. 빈자리, 나간 사람, P9~P12 의 죽음 수는 게임처럼 못 바꾼다
+    (OpenBW 의 trigger_players_pred, player_slot_active). 읽으면 0 이거나 나가기 전 값이다."""
 
     def __init__(self, text, folk, humans):
-        self.folk, self.humans = folk, [f"Player {i}" for i in range(1, humans + 1)]
+        self.folk, self.humans = folk, [f"Player {i}" for i in seats_of(humans)]
+        self.ignored = []                      # 게임이 무시한 Set Deaths 와 Create Unit
         self.units, self.dead, self.ore, self.score = [], {}, {}, {}
         self.switch, self.clock, self.time, self.said, self.over, self.orders = set(), 0, 0.0, [], {}, []
         self.kills, self.inv, self.hp, self.roamed = {}, set(), [], set()
@@ -106,8 +114,21 @@ class World:
     def change(self, table, key, how, n):
         table[key] = {"Set To": n, "Add": table.get(key, 0) + n, "Subtract": max(0, table.get(key, 0) - n)}[how]
 
+    def there(self, who):
+        """게임이 살아 있는 자리로 치는가."""
+        return who in (*self.humans, "Player 7", "Player 8")
+
+    def leave(self, i, units=True):
+        """i 번 사람이 나간다. 트리거가 멈추고 값은 그대로 굳는다. units 가 참이면 유닛도 사라진다."""
+        me = f"Player {i}"
+        self.humans = [p for p in self.humans if p != me]
+        if units:
+            self.units = [u for u in self.units if u[0] != me]
+
     def act(self, name, a, me):
-        if name == "Set Deaths":
+        if name in ("Set Deaths", "Create Unit") and not all(map(self.there, self.who(a[0], me))):
+            self.ignored.append((me, name, *a))
+        elif name == "Set Deaths":
             self.change(self.dead, (*self.who(a[0], me), a[1]), a[2], a[3])
         elif name == "Set Resources":
             self.change(self.ore, me, a[1], a[2])
@@ -198,11 +219,11 @@ def world(humans=1, design=None, extra=(), pick=True):
     w.units = [["Player 8", w.unit["boss"], ["island"]]]
     for i in range(1, design["seats"] + 1):
         w.units += [["Player 7", u, [f"lab {i}"]] for u, _, _, own in recipe.lab_units(design, STATS) if not own]
-        if i <= humans:
+        if i in seats_of(humans):
             w.units.append([f"Player {i}", recipe.MESSENGER, []])
     w.loop(3)
     if pick:
-        for i in range(1, humans + 1):
+        for i in seats_of(humans):
             go(w, i, recipe.MESSENGER, f"choose {(i - 1) % len(recipe.births(design)) + 1}")
         w.loop(2)
     return w
@@ -391,6 +412,87 @@ class Rules(unittest.TestCase):
                 w.loop(3)
                 self.assertEqual((w.count("Player 1", body), w.ore["Player 2"]), (1, 2))
                 self.assertEqual(w.count("Player 2", recipe.MESSENGER, "messenger 2"), 1)
+
+    def test_any_seat(self):
+        """P1 이 비어도, 가운데 자리가 비어도 처음부터 끝까지 된다."""
+        for d in self.each():
+            last = d["seats"]
+            for seats in ([last], [2, last], [1, 3, last]):
+                with self.subTest(seats=seats):
+                    w = world(seats, d)
+                    w.loop(60 * recipe.LOOPS)
+                    self.assertFalse(w.over)
+                    for i in seats:
+                        self.assertEqual(w.count(f"Player {i}", recipe.CELL), 1)
+                    now = {recipe.wild_id(r): w.count("Player 8", w.unit[r["form"]], r["zone"]) for r in d["wild"]
+                           if r.get("from", "start") == "start"}
+                    self.assertEqual(now, {recipe.wild_id(r): r["count"][len(seats) - 1] for r in d["wild"]
+                                           if r.get("from", "start") == "start"})
+                    grow(w, last, 1)
+                    self.assertEqual(w.count(f"Player {last}", w.unit[d["lines"][0]["stages"][0]["id"]]), 1)
+                    v = copy.deepcopy(w)
+                    v.kill(f"Player {last}", v.unit["boss"])
+                    v.loop(recipe.ENDING + 5)
+                    self.assertEqual(v.over, {f"Player {i}": "Victory" for i in seats})
+                    w.units = [u for u in w.units if u[0] in ("Player 7", "Player 8") or u[1] in (*BUILDINGS, recipe.MESSENGER)]
+                    w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+                    self.assertEqual(w.over, {f"Player {i}": "Defeat" for i in seats})
+                    self.assertEqual((w.ignored, v.ignored), ([], []))
+
+    def fallen(self, d, seats, out):
+        """out 번이 전멸해 동료를 기다리는 판."""
+        w = world(seats, d)
+        w.units = [u for u in w.units if u[0] != f"Player {out}" or u[1] in (*BUILDINGS, recipe.MESSENGER)]
+        w.loop(3 * recipe.LOOPS)
+        return w
+
+    def test_far_seats_revive_each_other(self):
+        for d in self.each():
+            last = d["seats"]
+            for payer, out in ((2, last), (last, 2)):
+                w = self.fallen(d, [2, last], out)
+                w.ore[f"Player {payer}"] = d["prices"]["revive"]
+                go(w, payer, recipe.MESSENGER, f"revive {out}")
+                w.loop(3)
+                self.assertEqual((w.count(f"Player {out}", recipe.CELL), w.ore[f"Player {payer}"], w.ignored), (1, 0, []))
+
+    def test_someone_leaves(self):
+        for d in self.each():
+            for units in (True, False):
+                # 전멸한 채 나간 사람을 살리려고 먹이를 내지 않는다. 살려 달라는 글도 더 안 나온다
+                w = self.fallen(d, 2, 1)
+                w.leave(1, units)
+                w.loop(2 * recipe.LOOPS)
+                said, w.ore["Player 2"] = len(w.said), 50
+                go(w, 2, recipe.MESSENGER, "revive 1")
+                w.loop(3 * recipe.LOOPS)
+                self.assertEqual((w.ore["Player 2"], w.ignored, len(w.said)), (50, [], said))
+                self.assertFalse(w.over)
+                # 글이 나가는 바로 그 바퀴에 나가도 되풀이하지 않는다
+                ask = recipe.esc(recipe.fill(d["theme"]["dead_ask"], **recipe.text_values(d), seat=1))
+                w = world(2, d)
+                w.units = [u for u in w.units if u[0] != "Player 1" or u[1] in (*BUILDINGS, recipe.MESSENGER)]
+                w.loop(2 * recipe.LOOPS - 2)
+                self.assertEqual(w.heard("Player 2", ask), 0)
+                for at in range(5):
+                    w.loop(1)
+                    v = copy.deepcopy(w)
+                    v.leave(1, units)
+                    v.loop(recipe.LOOPS)
+                    self.assertLessEqual(v.heard("Player 2", ask), 3, f"{at}바퀴 뒤에 나감")
+                self.assertEqual(w.heard("Player 2", ask), 1)
+                # 살아 있던 사람이 나가도 남은 사람은 그대로 하고, 남은 사람이 전멸하면 끝난다
+                w = world(3, d)
+                w.leave(1, units)
+                w.loop(10 * recipe.LOOPS)
+                self.assertFalse(w.over)
+                v = copy.deepcopy(w)
+                v.kill("Player 2", v.unit["boss"])
+                v.loop(recipe.ENDING + 5)
+                self.assertEqual(v.over, {"Player 2": "Victory", "Player 3": "Victory"})
+                w.units = [u for u in w.units if u[0] in ("Player 1", "Player 7", "Player 8") or u[1] in (*BUILDINGS, recipe.MESSENGER)]
+                w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+                self.assertEqual((w.over, w.ignored), ({"Player 2": "Defeat", "Player 3": "Defeat"}, []))
 
     def test_endings(self):
         for d in self.each():
@@ -692,6 +794,10 @@ class Designs(unittest.TestCase):
         self.refuse("모르는 칸", lambda d: d["theme"].update(win="{bosss|을} 잡았습니다"))
         self.refuse("너무 깁니다", lambda d: d["theme"].update(win="가" * 300))
         self.refuse("괄호", lambda d: d["theme"].update(win="왕을(를) 잡았습니다"))
+        self.refuse("theme.objectives: 색이 모자랍니다: 제목은 노랑, 이기는 조건은 초록, 지는 조건은 빨강", lambda d: d["theme"].update(
+            objectives="{boss|을} 잡으면 이깁니다. 모두 죽으면 집니다."))
+        self.refuse("0x11.*쓰는 것은", lambda d: d["theme"].update(win="\x11이겼습니다\x02"))
+        self.assertNotRegex(recipe.briefing(load()), r"\\x0[1-7]")       # 브리핑 화면은 색이 다르다
 
 
 def marked(value, tag="◆"):
