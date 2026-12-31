@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -221,7 +222,7 @@ def briefing(theme: dict, fill: dict, portrait: str) -> str:
         line = line.format(**fill)
         ms = 2500 + 80 * len(line)
         body.append(f'\tText Message("{engine.esc(line)}", {ms});\n\tWait({ms + 300});\n')
-    goal = engine.esc(theme["objectives"].format(**fill))
+    goal = engine.esc(re.sub(r"[\x00-\x09\x0b-\x1f]", "", theme["objectives"].format(**fill)))    # 색은 게임 안에서만
     return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body) + "}"])
 
 

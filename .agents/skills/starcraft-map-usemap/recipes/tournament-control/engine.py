@@ -21,24 +21,41 @@ MARCH = 4                    # 컴퓨터에게 공격 명령을 다시 내리는
 GAUGE = 4                    # 처음에 이만큼의 게임 시간 동안 바퀴 수를 재서 시계를 맞춘다
 MOST_PERIOD = 32
 
-# 값을 적어 두는 죽음 수. 이 맵에 나올 수 없는 건물만 쓴다.
+# 값을 적어 두는 죽음 수. 게임은 P9~P12 의 죽음 수를 바꾸는 액션을 말없이 무시하므로 P1~P8 칸만 쓴다.
+# 나간 사람의 칸도 믿지 않는다. 사람 칸은 그 사람의 트리거만 고치고, 남이 볼 값은 늘 있는 컴퓨터(P8) 칸에 둔다.
+# 이 맵에서 P8 이나 사람이 가질 일이 없는 것만 골랐으니 정말 죽어서 값이 오르는 일도 없다(다크스웜은 디파일러가 만들어 뺐다).
 MINE_VARS = dict(zip(
-    ("beat", "stage", "half", "make", "army", "in", "fell", "won"),
-    ("Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den",
+    ("stage", "half", "make", "army", "in", "fell", "won"),
+    ("Zerg Lair", "Zerg Hive", "Zerg Nydus Canal", "Zerg Hydralisk Den",
      "Zerg Defiler Mound", "Zerg Greater Spire", "Zerg Queen's Nest")))
-BUILDINGS = (
+VAR_UNITS = (
     "Terran Command Center", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Supply Depot",
     "Terran Refinery", "Terran Barracks", "Terran Academy", "Terran Factory", "Terran Starport",
     "Terran Control Tower", "Terran Science Facility", "Terran Covert Ops", "Terran Physics Lab",
     "Terran Machine Shop", "Terran Engineering Bay", "Terran Armory", "Terran Missile Turret", "Terran Bunker",
     "Protoss Nexus", "Protoss Robotics Facility", "Protoss Pylon", "Protoss Assimilator", "Protoss Observatory",
     "Protoss Gateway", "Protoss Photon Cannon", "Protoss Citadel of Adun", "Protoss Cybernetics Core",
-    "Protoss Templar Archives", "Protoss Forge", "Protoss Stargate")
+    "Protoss Templar Archives", "Protoss Forge", "Protoss Stargate", "Protoss Fleet Beacon",
+    "Protoss Arbiter Tribunal", "Protoss Robotics Support Bay", "Protoss Shield Battery",
+    "Zerg Hatchery", "Zerg Evolution Chamber", "Zerg Ultralisk Cavern", "Zerg Spire", "Zerg Spawning Pool",
+    "Zerg Creep Colony", "Zerg Spore Colony", "Zerg Sunken Colony", "Zerg Extractor", *MINE_VARS.values(),
+    "Infested Command Center", "Ion Cannon", "Zerg Overmind (With Shell)", "Zerg Overmind",
+    "Mature Crysalis", "Zerg Cerebrate", "Zerg Cerebrate Daggoth", "Stasis Cell/Prison", "Khaydarin Crystal Formation",
+    "Protoss Temple", "Xel'Naga Temple", "Warp Gate", "Psi Disrupter", "Power Generator", "Overmind Cocoon",
+    "Zerg Marker", "Terran Marker", "Protoss Marker", "Zerg Beacon", "Terran Beacon", "Protoss Beacon",
+    "Zerg Flag Beacon", "Terran Flag Beacon", "Protoss Flag Beacon", "Floor Missile Trap", "Floor Gun Trap",
+    "Left Wall Missile Trap", "Left Wall Flame Trap", "Right Wall Missile Trap", "Right Wall Flame Trap",
+    "Left Upper Level Door", "Right Upper Level Door", "Left Pit Door", "Right Pit Door",
+    "Mineral Field (Type 1)", "Mineral Field (Type 2)", "Mineral Field (Type 3)", "Vespene Geyser",
+    "Flag", "Young Chrysalis", "Psi Emitter", "Data Disc", "Khaydarin Crystal", "Uraj Crystal", "Khalis Crystal",
+    "Mineral Chunk (Type 1)", "Mineral Chunk (Type 2)", "Vespene Orb (Protoss Type 1)", "Vespene Orb (Protoss Type 2)",
+    "Vespene Sac (Zerg Type 1)", "Vespene Sac (Zerg Type 2)", "Vespene Tank (Terran Type 1)", "Vespene Tank (Terran Type 2)")
 MAIN_VARS = ("main", "goto", "clock", "cup", "set", "solo", "lone", "humans", "goal", "top",
              "passes", "period", "count", "tick", "march", "cside", "carmy", "cfell")
+MAN_VARS = tuple(f"beat{p}" for p in range(1, MOST_PEOPLE + 1))
 NODE_VARS = ("st", "go", "t", "draws", "over", "kill", "cpu", "in0", "in1", "fell0", "fell1")
-HOST_VARS = {name: (f"Player {8 + i // len(BUILDINGS)}", BUILDINGS[i % len(BUILDINGS)]) for i, name in enumerate(
-    MAIN_VARS + tuple(f"{v}{n}" for n in range(1, MOST_PEOPLE + 1) for v in NODE_VARS))}
+HOST_VARS = {name: (HOST, unit) for name, unit in zip(
+    MAIN_VARS + MAN_VARS + tuple(f"{v}{n}" for n in range(1, MOST_PEOPLE + 1) for v in NODE_VARS), VAR_UNITS)}
 
 
 # --- 트리거 글 ---
@@ -62,6 +79,11 @@ def var(name: str, n: int, how: str = "Exactly", who: str | None = None) -> str:
 def put(name: str, n: int, how: str = "Set To", who: str | None = None) -> str:
     owner, unit = slot(name, who)
     return f'Set Deaths("{owner}", "{unit}", {how}, {n})'
+
+
+def here(man: str) -> str:
+    """아직 게임에 있는 사람인지. 나간 사람의 stage 는 옛 값이 남으므로 남의 stage 를 볼 때 늘 함께 본다."""
+    return var(f"beat{man.split()[1]}", 1, "At least")
 
 
 def none_left(who: str, kinds) -> list[str]:
@@ -168,17 +190,18 @@ class Script:
         for n, k, side, men in self.seats():
             self.result(n, k, side, men, playing)
         self.finish()
-        add(self.men, ["Always()"], [put("beat", BEAT), put("humans", 1, "Add")])       # 늘 맨 끝
+        for p, man in enumerate(self.men, 1):
+            add(man, ["Always()"], [put(f"beat{p}", BEAT), put("humans", 1, "Add")])    # 늘 맨 끝
 
     def prepare(self) -> None:
         """대기실에 부대가 나온다. 상대와 두 부대를 알린다."""
         add, b = self.add, self.b
         for n, k, side, men in self.seats():
-            here = [var("main", RUN), var("stage", k), var(f"st{n}", PREP)]
-            add(men, here, [put("half", side + 1), put("make", 1), put("fell", 0), put("in", 0)] + self.mark("wait", n, side))
+            now = [var("main", RUN), var("stage", k), var(f"st{n}", PREP)]
+            add(men, now, [put("half", side + 1), put("make", 1), put("fell", 0), put("in", 0)] + self.mark("wait", n, side))
             for q in b.half(n, 1 - side):
-                add(men, here + [var("stage", k, who=f"Player {q}")], [self.say("versus", color=self.theme["colors"][q - 1])])
-            add(men, here + [var(f"cpu{n}", 2 - side)], [self.say("versus_computer")])
+                add(men, now + [var("stage", k, who=f"Player {q}"), here(f"Player {q}")], [self.say("versus", color=self.theme["colors"][q - 1])])
+            add(men, now + [var(f"cpu{n}", 2 - side)], [self.say("versus_computer")])
         made = var("make", 1)
         for q, (sides, _) in enumerate(self.sets, 1):
             for h in (0, 1):
@@ -231,7 +254,7 @@ class Script:
         add(men, mine(DRAW), leave + [self.say("draw")])
         if last:                                     # 우승자의 stage 는 이 바퀴에 먼저 올랐을 수도 있다
             for man in men:
-                add([m for m in self.men if m != man], [playing, var(f"st{n}", won), var("stage", k, "At least", who=man)],
+                add([m for m in self.men if m != man], [playing, var(f"st{n}", won), var("stage", k, "At least", who=man), here(man)],
                     [self.say("champion_other", color=self.theme["colors"][int(man[-1]) - 1])])
         rise = [put("stage", k + 1)] + self.mark("won", n, side) + up
         add(men, mine(won), leave + [f'Set Score("{ME}", Add, {self.d["win_points"]}, Custom)',
@@ -263,10 +286,10 @@ class Script:
             + ["Leaderboard Computer Players(disable)",
                f'Leader Board Points("{esc(self.theme["board"].format(**self.fill))}", Custom)'], keep=False)
 
-        # 나간 사람: 박자가 끊기면 유닛을 치우고 대진에서 뺀다.
-        at(["Always()"], [put("beat", 1, "Subtract", who=p) for p in self.men])
-        for p in self.men:
-            at([var("beat", 0, who=p)], [put("stage", 0, who=p), f'Kill Unit("{p}", "Any unit")'])
+        # 나간 사람: 박자가 끊기면 유닛을 치운다. 대진에서는 here() 가 뺀다.
+        at(["Always()"], [put(f"beat{p}", 1, "Subtract") for p in range(1, b.people + 1)])
+        for p, man in enumerate(self.men, 1):
+            at([var(f"beat{p}", 0)], [f'Kill Unit("{man}", "Any unit")'])
         self.keep_time()
         self.computer_army()
         for n in range(1, b.final + 1):
@@ -334,7 +357,7 @@ class Script:
             at([st(s)], [put(f"in0{n}", 0), put(f"in1{n}", 0)])
             for side in (0, 1):
                 for p in b.half(n, side):
-                    at([st(s), var("stage", k, who=f"Player {p}")], [put(f"in{side}{n}", 1)])
+                    at([st(s), var("stage", k, who=f"Player {p}"), here(f"Player {p}")], [put(f"in{side}{n}", 1)])
         solo, who = var("solo", 1), lambda l, r: [var(f"in0{n}", l), var(f"in1{n}", r)]
         at([st(OPEN)] + who(0, 0), [go(DONE)])
         at([st(OPEN)] + who(1, 1), [go(PREP)])

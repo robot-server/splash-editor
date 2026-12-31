@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import unittest
+import unittest.mock
 
 import recipe
 import bracket
@@ -105,9 +106,37 @@ class Flow(unittest.TestCase):
     def test_variables_do_not_clash(self):
         slots = list(engine.HOST_VARS.values())
         self.assertEqual(len(slots), len(set(slots)))
-        mine = set(engine.MINE_VARS.values())
-        self.assertEqual(len(engine.MINE_VARS), len(mine))
-        self.assertFalse(set(self.designs[FOUR][1]["fighters"]) & (mine | {u for _, u in slots}))
+        names = engine.MAIN_VARS + engine.MAN_VARS + tuple(f"{v}{n}" for n in range(1, 8) for v in engine.NODE_VARS)
+        self.assertEqual(set(engine.HOST_VARS), set(names))
+        self.assertEqual(len(engine.MINE_VARS), len(set(engine.MINE_VARS.values())))
+        # 정말 죽어서 값이 오를 수 있는 유닛은 변수로 쓰지 않는다: 나오는 유닛, 변한 유닛, 표시 유닛, 유닛이 만들어 내는 것
+        for design, units in self.designs.values():
+            alive = set(units["fighters"]) | {b for f in units["fighters"].values() for b in f.get("becomes", [])}
+            alive |= set(design["markers"].values()) | {"Dark Swarm", "Disruption Web", "Spider Mine", "Scanner Sweep", "Zerg Broodling",
+                                                        "Start Location", "Map Revealer", "Lurker Egg", "Protoss Dark Archon"}
+            self.assertFalse(alive & (set(engine.VAR_UNITS) | set(engine.MINE_VARS.values())))
+
+    def test_variables_live_where_the_game_keeps_them(self):
+        """죽음 수는 P1~P8 칸에만, 사람 칸은 그 사람의 트리거만 고친다. 남의 stage 는 아직 있는지와 함께 본다."""
+        for name in (FOUR, EIGHT):
+            for row in self.rules[name].rows:
+                for call, a in row["do"]:
+                    if call == "Set Deaths":
+                        self.assertTrue(a[0] == "Player 8" or a[0] == engine.ME and 8 not in row["owners"], row)
+                seen = {(a[0], a[1]) for call, a in row["when"] if call == "Deaths" and a[2:] != ["Exactly", "0"]}
+                for who, unit in seen:
+                    if unit == engine.MINE_VARS["stage"] and who not in (engine.ME, "Player 8"):
+                        self.assertIn(engine.HOST_VARS[f"beat{who.split()[1]}"], seen)
+
+    def test_old_slots_stop_the_flow(self):
+        """모의가 게임처럼 P9~P12 에 적은 것을 버린다. 변수를 거기로 옮기면 멈춘다."""
+        design, units = self.designs[FOUR]
+        moved = {k: ("Player 9" if k.startswith("st") else who, unit) for k, (who, unit) in engine.HOST_VARS.items()}
+        with unittest.mock.patch.object(engine, "HOST_VARS", moved):
+            rules = bracket.Rules(design, units)
+            game = bracket.Game(rules, [1, 2]).run(1500)
+        self.assertFalse(game.result)
+        self.assertFalse(any(who > 8 for who, _ in game.deaths))
 
     def test_nothing_without_a_design(self):
         self.assertEqual(recipe.main(["out.scx"]), 2)
@@ -185,6 +214,18 @@ class Refuse(unittest.TestCase):
             self.refused(why, quality.texts(self.d))
         del m["champion_other"]
         self.refused("champion_other", quality.texts(self.d))
+
+    def test_colors(self):
+        said = self.d["theme"]["messages"]
+        for change, why in ((lambda t: t.update(objectives=re.sub(r"[\x02-\x07]", "", t["objectives"])), "objectives: 노랑"),
+                            (lambda t: t["messages"].update(win="이겼습니다"), "messages.win: 초록"),
+                            (lambda t: t["messages"].update(lose="\x07졌습니다"), "messages.lose: 빨강"),
+                            (lambda t: t["messages"].update(go="\x11시작"), "messages.go: 색 코드는"),
+                            (lambda t: t.update(messages={k: "\x02" + re.sub(r"[\x02-\x07]", "", v) for k, v in said.items()}), "강조한 글이 0개")):
+            d = copy.deepcopy(self.d)
+            change(d["theme"])
+            with self.subTest(why=why):
+                self.refused(why, quality.texts(d))
 
     def test_plan(self):
         for change, why in ((lambda d: d["arenas"][1].update(box=[28, 20, 66, 48]), "겹칩니다"),
@@ -293,6 +334,13 @@ class Map(unittest.TestCase):
             broken[at] = value
             with self.subTest(why=why):
                 self.assertTrue(any(why in x for x in quality.named(self.cli, bytes(broken), names)))
+
+    def test_dead_slots_in_extra_triggers(self):
+        """얹은 트리거가 게임이 무시하는 칸에 변수를 두면 알아챈다."""
+        path = os.path.join(self.dir.name, "slots.scx")
+        with self.assertRaisesRegex(RuntimeError, "P9~P12"):
+            recipe.build(path, self.d, self.units, checked=True, extra_triggers=(
+                'Trigger("Player 8"){\nConditions:\n\tAlways();\n\nActions:\n\tSet Deaths("Player 12", "Protoss Scout", Set To, 1);\n}'))
 
     def test_no_wandering_unit_for_people(self):
         """얹은 트리거가 사람에게 크리터를 주어도 알아챈다."""

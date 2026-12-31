@@ -36,6 +36,11 @@ NOT_MARKERS = {"Zerg Broodling": "조금 지나면 저절로 죽습니다", "Zer
                **dict.fromkeys(("Terran SCV", "Zerg Drone", "Protoss Probe"), "못 쓰는 건설 버튼이 뜹니다")}
 SECONDS = {"ready": (3, 15), "fight": (40, 180), "overtime": (.6, 4), "result": (2, 8), "rest": (2, 12), "ending": (4, 15)}
 LONGEST_LINE = 45
+# 게임 안 글의 색: 기본, 노랑(제목·알림), 흰색(숫자·이름), 빨강(지는 것), 초록(이기는 것). 화면이 다른 글은 뺀다
+COLORS, PLAIN = "\x02\x03\x04\x06\x07\n", ("title", "description", "briefing", "forces")
+MUST_COLOR = {"objectives": "\x03\x06\x07"} | {f"messages.{k}": "\x07" for k in ("win", "champion", "victory")} | {
+    f"messages.{k}": "\x06" for k in ("lose", "draw_out", "defeat", "solo_fail")}
+COLOR_NAMES = {"\x03": "노랑 \\u0003(제목)", "\x06": "빨강 \\u0006(지는 것)", "\x07": "초록 \\u0007(이기는 것)"}
 # 칸마다 꼭 있어야 하는 것과 있어도 되는 것. 뜻과 단위는 NOTES.md 의 '설계 파일 형식' 에 있다
 FORMS = {
     "map": ("size tileset", ""),
@@ -151,6 +156,8 @@ def cards(d: dict, units: dict) -> list[str]:
                         u, "units.json 에 없습니다. 쓰려면 설계의 units.fighters 에 그 유닛의 사실을 한 줄 적으세요"))
                 elif u not in names:
                     bad.append(f"theme.names 에 {u} 의 이름을 적어 주세요")
+                if u in engine.VAR_UNITS:
+                    bad.append(f"{i}번 조합의 {u}: 진행에 쓰는 변수 자리라 죽으면 대진이 깨집니다. 다른 유닛을 고르세요")
                 if not isinstance(n, int) or n < 1:
                     bad.append(f"{i}번 조합의 {u}: 수는 1 이상의 정수여야 합니다")
             if sum(army.values()) > 24:
@@ -208,10 +215,18 @@ def texts(d: dict) -> list[str]:
             fields = {f for _, f, _, _ in string.Formatter().parse(v) if f is not None}
             for f in fields - allowed.get(path, COMMON):
                 bad.append(f"theme.{path}: {{{f}}} 는 이 칸에 채워 넣을 수 없는 값입니다")
-            for line in v.split("\n"):
+            if not path.startswith(PLAIN) and set(re.findall(r"[\x00-\x1f]", v)) - set(COLORS):
+                bad.append(f"theme.{path}: 색 코드는 \\u0002(기본) \\u0003(노랑) \\u0004(흰색) \\u0006(빨강) \\u0007(초록) 만 씁니다")
+            for c in MUST_COLOR.get(path, ""):
+                if c not in v:
+                    bad.append(f"theme.{path}: {COLOR_NAMES[c]} 이 없습니다. NOTES.md '8. 글' 의 색 표대로 넣으세요")
+            for line in re.sub(r"\{(goal|win|solo_cups|max_cups|draws|cup)\}", "000", v).split("\n"):    # 숫자가 들어간 길이로 잰다
                 if len(re.sub(r"[\x00-\x1f]", "", line)) > LONGEST_LINE and not path.startswith(("description", "briefing")):
                     bad.append(f"theme.{path}: 한 줄이 {LONGEST_LINE}자를 넘습니다. 줄을 나누세요")
     walk("", theme)
+    lit = sum(any(c in v for c in "\x03\x06\x07") for v in theme["messages"].values())
+    if lit * 2 < len(theme["messages"]):
+        bad.append(f"theme.messages: {len(theme['messages'])}개 가운데 색으로 강조한 글이 {lit}개뿐입니다. 시작·상대·결과는 노랑, 초록, 빨강으로 띄우세요")
     return bad
 
 
@@ -419,6 +434,9 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dic
         got = armies_of(rows, 8, lambda at: at in (layout.seat(n, 0), layout.seat(n, 1)))
         if got != {army(layout.cpu_army(c, s, units), d["cpu_size"][b.round_of(n) - 1]) for c in d["cards"] for s in SIDES}:
             bad.append(f"맵에서 경기 {n} 의 컴퓨터 부대가 cards 와 cpu_size 로 셈한 것과 다릅니다")
+    lost = sum(name == "Set Deaths" and a[0] in ("Player 9", "Player 10", "Player 11", "Player 12") for row in every for name, a in row["do"])
+    if lost:
+        bad.append(f"P9~P12 의 죽음 수를 바꾸는 액션이 {lost}개 있습니다. 게임이 무시합니다. P8 의 빈 칸을 쓰세요")
     # 표시 유닛, 그리고 사람에게 저 혼자 움직이는 유닛을 주지 않는지 (얹은 트리거까지)
     if {a[1] for row in rows for name, a in row["do"] if name == "Create Unit" and a[3].startswith("mark ")} != set(d["markers"].values()):
         bad.append("맵에서 대진표에 서는 유닛이 markers 와 다릅니다")

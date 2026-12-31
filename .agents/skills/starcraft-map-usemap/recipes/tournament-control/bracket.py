@@ -116,6 +116,9 @@ class Game:
     def act(self, me, name, a):
         if name == "Set Deaths":
             key, n = (self.who(a[0], me), a[1]), int(a[3])
+            # P9~P12 의 죽음 수는 게임이 못 바꾼다. 비었거나 나간 사람의 칸도 바뀌는지 모르므로 안 바뀐다고 본다.
+            if key[0] > 8 or key[0] < 8 and key[0] not in self.present:
+                return
             old = self.deaths.get(key, 0)
             self.deaths[key] = n if a[2] == "Set To" else old + n if a[2] == "Add" else max(0, old - n)
             return
