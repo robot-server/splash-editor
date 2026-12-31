@@ -9,23 +9,28 @@ from __future__ import annotations
 
 import copy
 
-from design import SLOTS, TEXT, Problems, values
+from design import SLOTS, TEXT, Problems, board, values
 
 TEAM, ONE = "team", "one"        # 목표 킬을 팀이 합쳐서 채우나, 한 사람이 채우나
 SIDES = 4                        # 게임의 세력은 넷까지다
 CALL_BITS = (16, 17, 18, 19)     # 컴퓨터가 팀원의 뜻을 따를지, 팀원 집을 도울지
 # 뼈대의 SLOTS 에 더 쓰는 값. 역시 이 맵에 나올 수 없는 건물이다
 MORE = {
-    "home": "Warp Gate",                    # 방마다: 0 부서짐, 1 주인이 있음, 2 빈자리를 컴퓨터가 맡음
+    "home": "Warp Gate",                    # 컴퓨터의 방: 0 부서짐, 1 주인이 있음
+    # 사람 자리의 방은 비었거나 주인이 나갔을 수 있다. 게임은 그런 자리의 칸을 안 받으므로, 그 방을 맡을 컴퓨터의
+    # 칸에 맡은 차례대로 적는다. home 의 2 는 빈자리를 컴퓨터가 맡았다는 뜻이다
+    "home1": "Zerg Hatchery", "home2": "Zerg Lair", "home3": "Zerg Hive",
+    "type1": "Zerg Nydus Canal", "type2": "Zerg Hydralisk Den", "type3": "Zerg Defiler Mound",
+    "aim1": "Zerg Queen's Nest", "aim2": "Zerg Ultralisk Cavern", "aim3": "Zerg Spawning Pool",
     "load": "Psi Disrupter",                # 컴퓨터가 맡은 빈자리의 수
     "heed": "Power Generator",              # 이번에는 1 팀원의 비콘을 따른다, 2 공격받는 팀원 집을 돕는다, 3 둘 다
     "fresh": "Zerg Overmind",               # 팀 합계에 아직 안 넣은 킬 묶음
-    "tally": "Zerg Overmind (With Shell)",  # 팀 합계 (킬 묶음의 수). 팀의 첫 자리 칸에 적는다
+    "tally": "Zerg Overmind (With Shell)",  # 팀 합계 (킬 묶음의 수). 팀의 첫 컴퓨터 칸에 적는다
     "warn": "Zerg Cerebrate",               # 팀원 집 알림을 다시 띄울 때까지
     "idle": "Zerg Cerebrate Daggoth",       # 우리 팀이 다 부서지고 지난 바퀴
     "flip": "Protoss Temple",               # 순위표를 바꿀 때까지
-    "how": "Xel'Naga Temple",               # P12: 1 킬로 이김, 2 마지막까지 남아서 이김
-    "show": "Khaydarin Crystal Formation",  # P12: 이제 승패를 낸다
+    "how": "Xel'Naga Temple",               # 마지막 컴퓨터 칸(board): 1 킬로 이김, 2 마지막까지 남아서 이김
+    "show": "Khaydarin Crystal Formation",  # 마지막 컴퓨터 칸(board): 이제 승패를 낸다
 }
 HUNT, STOP = 99, 99              # aim: 상대 방이 부서져 남은 곳을 고르는 중. act: 제 방이 부서져 영웅을 더 안 뽑음
 FLIP = 10.0                      # 팀 합계와 한 사람 킬을 번갈아 보여 주는 간격 (초)
@@ -171,6 +176,7 @@ class Teams:
         self.spec, self.text = t, t["text"]
         self.humans, self.seats = design["players"]["humans"], sum(design["players"].values())
         self.sides = [sorted(s["seats"]) for s in t["sides"]]
+        self.whole = board(design)          # 판 전체의 값을 적는 자리
         self.names = [s["name"] for s in t["sides"]]
         self.side = {n: i for i, side in enumerate(self.sides, 1) for n in side}      # 팀 번호는 1번부터
         self.goal, self.every = t["goal"], design["rules"]["tickets"]["every"]
@@ -203,6 +209,19 @@ class Teams:
         """공격 비콘의 주인. 팀의 첫 컴퓨터로 맞춰 같은 팀이면 비콘 색이 같다."""
         return min(m for m in self.sides[self.side[n] - 1] if m > self.humans)
 
+    def spot(self, name: str, room: int) -> tuple[str, str]:
+        """방 하나의 값(home, type, aim)을 적는 (이름, 자리). 늘 뛰고 있는 컴퓨터의 칸만 쓴다."""
+        bot = self.stand.get(room)
+        return (f"{name}{self.covers(bot).index(room) + 1}", seat(bot)) if bot else (name, seat(room))
+
+    def var(self, name: str, how: str, n: int, room: int) -> str:
+        name, who = self.spot(name, room)
+        return var(name, how, n, who)
+
+    def put(self, name: str, how: str, n: int, room: int) -> str:
+        name, who = self.spot(name, room)
+        return put(name, how, n, who)
+
     def top(self) -> int:
         """한 자리가 채울 수 있는 가장 많은 킬. 여기까지 시민을 준다."""
         return self.goal if self.sum else self.goal * (1 + max(len(self.covers(n)) for n in range(1, self.seats + 1)))
@@ -217,7 +236,6 @@ def of(design: dict) -> Teams | None:
 
 ME = "Current Player"
 SLOT = {**SLOTS, **MORE}
-P12 = "Player 12"
 
 
 def var(name: str, how: str, n: int, who: str = ME) -> str:
@@ -240,20 +258,20 @@ def bonds(t: Teams, n: int) -> list[str]:
 def start(t: Teams, kit) -> None:
     """동맹을 맺고, 사람이 안 들어온 방을 컴퓨터가 맡는다."""
     for n in range(1, t.seats + 1):
-        kit.add([seat(n)], ["Always()"], bonds(t, n) + [put("on", "Set To", 1), put("home", "Set To", 1)], keep=False)
+        kit.add([seat(n)], ["Always()"], bonds(t, n) + [put("on", "Set To", 1), t.put("home", "Set To", 1, n)], keep=False)
         # 사람은 메뉴에서 동맹을 바꿀 수 있어 계속 되돌린다
         kit.add([seat(n)], [kit.pulse], bonds(t, n))
     for bot in range(t.humans + 1, t.seats + 1):
         for i, n in enumerate(t.covers(bot), 1):
             # 들어온 사람은 첫 바퀴에 on 을 켠다. 벙커가 있는지는 5 부터 보므로 그 전에 세운다
             kit.add([seat(bot)], ["Elapsed Time(At least, 2)", "Elapsed Time(At most, 4)", var("on", "Exactly", 0, seat(n))],
-                    [kit.create(kit.core, 1, f"base {n}"), put("home", "Set To", 2, seat(n)), put("load", "Add", 1)], keep=False)
+                    [kit.create(kit.core, 1, f"base {n}"), t.put("home", "Set To", 2, n), put("load", "Add", 1)], keep=False)
             # 맡은 방마다 다른 유닛이 나온다. 그래야 방마다 따로 움직일 수 있다
             for k in range(len(kit.squads)):
                 j = (k + i) % len(kit.squads)
-                kit.add([seat(bot)], [kit.playing, var("type", "Exactly", k + 1), var("home", "Exactly", 2, seat(n)),
-                                      var("type", "Exactly", 0, seat(n))],
-                        [put("type", "Set To", j + 1, seat(n)), kit.create(kit.squads[j], 1, f"pen {n}"),
+                kit.add([seat(bot)], [kit.playing, var("type", "Exactly", k + 1), t.var("home", "Exactly", 2, n),
+                                      t.var("type", "Exactly", 0, n)],
+                        [t.put("type", "Set To", j + 1, n), kit.create(kit.squads[j], 1, f"pen {n}"),
                          f'Set Invincibility("{ME}", "{kit.squads[j]}", "pen {n}", enable)'], keep=False)
 
 
@@ -262,7 +280,7 @@ def spawn(t: Teams, kit) -> None:
     for n in range(1, t.seats + 1):
         for room, state in ((n, 1), *((r, 2) for r in t.covers(n))):
             for k, unit in enumerate(kit.squads, 1):
-                kit.add([seat(n)], [kit.playing, kit.pulse, var("type", "Exactly", k, seat(room)), var("home", "Exactly", state, seat(room))],
+                kit.add([seat(n)], [kit.playing, kit.pulse, var("type", "Exactly", k) if room == n else t.var("type", "Exactly", k, room), t.var("home", "Exactly", state, room)],
                         [kit.create(unit, 1, f"base {room}")])
 
 
@@ -271,39 +289,39 @@ def count(t: Teams, kit) -> None:
     for side in t.sides:
         who = [seat(n) for n in side]
         kit.add(who, [var("fresh", "At least", 1)],
-                [put("fresh", "Subtract", 1), put("tally", "Add", 1, who[0])]
+                [put("fresh", "Subtract", 1), put("tally", "Add", 1, seat(t.flag(side[0])))]
                 + [f'Set Score("{w}", Add, {t.every}, Custom)' for w in who])
 
 
 def think(t: Teams, kit) -> None:
     """컴퓨터는 이따금 갈 곳을 다시 고른다. 팀원의 비콘을 따르거나, 공격받는 팀원 집을 돕거나, 상대 방을 친다.
 
-    맡은 방도 한 사람처럼 따로 움직인다. 방 r 의 유닛과 갈 곳은 r번 자리의 칸(type, aim)에 적고, 영웅은 제 방과 함께 간다.
+    맡은 방도 한 사람처럼 따로 움직인다. 방의 유닛과 갈 곳은 spot 이 정한 칸(type, aim)에 적고, 영웅은 제 방과 함께 간다.
     """
     bots = range(t.humans + 1, t.seats + 1)
-    alarm = lambda room: [var("home", "At least", 1, seat(room)), kit.bring("Men", f"room {room}", "At least", kit.alarm, "Foes")]
+    alarm = lambda room: [t.var("home", "At least", 1, room), kit.bring("Men", f"room {room}", "At least", kit.alarm, "Foes")]
     to = lambda room: f"room {room}" if room else "center"
     now = [kit.playing, var("think", "At least", kit.every)]
     kit.add([seat(n) for n in bots], [kit.playing], [put("think", "Add", 1)])
     for n in bots:
         me, foes, rooms = [seat(n)], t.foes(n), [n, *t.covers(n)]
-        aim = lambda room, spots=rooms: [put("aim", "Set To", room, seat(r)) for r in spots]
+        aim = lambda room, spots=rooms: [t.put("aim", "Set To", room, r) for r in spots]
         kit.add(me, now, kit.shuffle(kit.aim_bits) + kit.shuffle(CALL_BITS) + aim(0) + [put("heed", "Set To", 0)])
         for value in range(16):
             heed = (value < t.spec["follow"]) + 2 * (value >= 16 - t.spec["guard"])
             if heed:
                 kit.add(me, now + kit.bits(CALL_BITS, value), [put("heed", "Set To", heed)])
         for i, r in enumerate(rooms):
-            here = lambda how, k, r=r: var("aim", how, k, seat(r))
+            here = lambda how, k, r=r: t.var("aim", how, k, r)
             for value in range(16):
                 room = t.pick(foes, value, i)
                 if room:
-                    kit.add(me, now + kit.bits(kit.aim_bits, value) + [var("home", "At least", 1, seat(room))], aim(room, [r]))
+                    kit.add(me, now + kit.bits(kit.aim_bits, value) + [t.var("home", "At least", 1, room)], aim(room, [r]))
             # 부서진 상대 방이 있으면 가운데서 기다리지 않고 남은 방으로 몰려간다. 안 그러면 양쪽이 끝없이 쌓는다
             for room in foes:
-                kit.add(me, now + [here("Exactly", 0), var("home", "Exactly", 0, seat(room))], aim(HUNT, [r]))
+                kit.add(me, now + [here("Exactly", 0), t.var("home", "Exactly", 0, room)], aim(HUNT, [r]))
             for room in reversed(foes):
-                kit.add(me, now + [here("Exactly", HUNT), var("home", "At least", 1, seat(room))], aim(room, [r]))
+                kit.add(me, now + [here("Exactly", HUNT), t.var("home", "At least", 1, room)], aim(room, [r]))
             kit.add(me, now + [here("Exactly", HUNT)], aim(0, [r]))
         for room in reversed(t.mates(n)):
             kit.add(me, now + [var("heed", "At least", 2)] + alarm(room), aim(room, [n]))
@@ -311,19 +329,19 @@ def think(t: Teams, kit) -> None:
         for mate in reversed([m for m in t.mates(n) if m <= t.humans]):
             for room in range(t.seats + 1):
                 kit.add(me, now + [var("heed", "Exactly", 1), kit.bring(kit.chooser, f"aim {room}", "At least", 1, seat(mate))]
-                        + ([var("home", "At least", 1, seat(room))] if room else []), aim(room))
+                        + ([t.var("home", "At least", 1, room)] if room else []), aim(room))
         # 명령한다. 나온 유닛은 벙커 옆에서 다음 명령을 기다리지 않고 바로 떠난다
         for r in rooms:
             for room in range(t.seats + 1):
-                gone = var("aim", "Exactly", room, seat(r))
+                gone = t.var("aim", "Exactly", room, r)
                 for k, unit in enumerate(kit.squads, 1):
-                    kit.add(me, now + [gone, var("type", "Exactly", k, seat(r))], [kit.order(unit, "field", to(room))])
+                    kit.add(me, now + [gone, t.var("type", "Exactly", k, r)], [kit.order(unit, "field", to(room))])
                 if r == n:
                     kit.add(me, now + [gone], [kit.order(u, "field", to(room)) for u in kit.heroes])
                 if r != room:
                     kit.add(me, [kit.playing, kit.pulse, gone], [kit.order("Men", f"base {r}", to(room))])
             for k, unit in enumerate(kit.squads, 1):        # 제 방에 적이 들어오면 돌아와 막는다
-                kit.add(me, [kit.playing, kit.pulse, var("type", "Exactly", k, seat(r))] + alarm(r),
+                kit.add(me, [kit.playing, kit.pulse, t.var("type", "Exactly", k, r)] + alarm(r),
                         aim(r, [r]) + [kit.order(u, "field", to(r)) for u in (unit, *(kit.heroes if r == n else ()))])
         kit.add(me, now, [put("think", "Set To", 0)])
     people = [seat(n) for n in range(1, t.humans + 1)]
@@ -343,8 +361,8 @@ def finish(t: Teams, kit) -> None:
     for bot in range(t.humans + 1, t.seats + 1):
         for room in (bot, *t.covers(bot)):
             for k, unit in enumerate(kit.squads, 1):
-                kit.add([seat(bot)], [ready, var("home", "Exactly", 0, seat(room)), var("type", "Exactly", k, seat(room))],
-                        [put("type", "Set To", 0, seat(room)), f'Kill Unit("{ME}", "{unit}")']
+                kit.add([seat(bot)], [ready, t.var("home", "Exactly", 0, room), t.var("type", "Exactly", k, room)],
+                        [t.put("type", "Set To", 0, room), f'Kill Unit("{ME}", "{unit}")']
                         + ([put("act", "Set To", STOP)] + [f'Kill Unit("{ME}", "{u}")' for u in kit.heroes] if room == bot else []),
                         keep=False)
     gone = lambda rooms: ["Elapsed Time(At least, 10)"] + [f'Command("{seat(n)}", "{kit.core}", At most, 0)' for n in rooms]
@@ -352,12 +370,12 @@ def finish(t: Teams, kit) -> None:
         # 방이 부서졌는지
         for state, owner in ((1, n), (2, t.stand.get(n))):
             if owner:
-                kit.add(everyone, [ready, var("home", "Exactly", state, seat(n)), kit.bring(kit.core, f"base {n}", "At most", 0, seat(owner))],
-                        [put("home", "Set To", 0, seat(n))], keep=False)
+                kit.add(everyone, [ready, t.var("home", "Exactly", state, n), kit.bring(kit.core, f"base {n}", "At most", 0, seat(owner))],
+                        [t.put("home", "Set To", 0, n)], keep=False)
         for slot, group in (("mate_out", t.mates(n)), ("foe_out", t.foes(n))):
             told = [seat(m) for m in group if m <= t.humans]
             if told:
-                kit.add(told, [ready, var("home", "Exactly", 0, seat(n))],
+                kit.add(told, [ready, t.var("home", "Exactly", 0, n)],
                         [kit.say(t.text[slot], player=n), f'Minimap Ping("room {n}")'], keep=False)
         # 가진 벙커가 하나도 없으면 탈락한다. 나간 사람도 같은 조건에 걸린다. 탈락한 사람은 시민 하나를 다시 받아,
         # 팀이 끝날 때까지 비콘으로 컴퓨터 팀원에게 갈 곳을 알릴 수 있다
@@ -379,11 +397,11 @@ def finish(t: Teams, kit) -> None:
     else:
         kit.add(everyone, ["Always()"], [kills, "Leaderboard Computer Players(enable)"], keep=False)
     # 이긴 팀을 정한다
-    going = var("over", "Exactly", 0, P12)
+    going = var("over", "Exactly", 0, t.whole)
     for s, side in enumerate(t.sides, 1):
-        won = lambda how: [put("over", "Set To", s, P12), put("how", "Set To", how, P12)]
+        won = lambda how: [put("over", "Set To", s, t.whole), put("how", "Set To", how, t.whole)]
         if t.sum:
-            kit.add(everyone, [going, var("tally", "At least", t.goal // t.every, seat(side[0]))], won(1), keep=False)
+            kit.add(everyone, [going, var("tally", "At least", t.goal // t.every, seat(t.flag(side[0])))], won(1), keep=False)
         for n in side if not t.sum else ():         # 빈자리까지 맡은 컴퓨터는 그 수만큼 더 잡아야 한다
             for load in range(len(t.covers(n)) + 1):
                 kit.add([seat(n)], [going, kit.playing, var("load", "Exactly", load),
@@ -395,19 +413,19 @@ def finish(t: Teams, kit) -> None:
         kit.add(me, gone(t.sides[s - 1]), [kit.say(t.text["lost_all"])], keep=False)
         kit.add(me, [going] + gone(t.sides[s - 1]), [put("idle", "Add", 1)])
         kit.add(me, [going, var("idle", "At least", kit.cycles(kit.leaving))], ["Defeat()"], keep=False)
-        kit.add(me, [var("over", "At least", 1, P12)], [put("end", "Add", 1)])
+        kit.add(me, [var("over", "At least", 1, t.whole)], [put("end", "Add", 1)])
         others = [o for o in range(1, len(t.sides) + 1) if o != s]
         told = var("end", "At least", 2)
         for how, slot in ((1, "won"), (2, "won_last")):
-            kit.add(me, [var("over", "Exactly", s, P12), var("how", "Exactly", how, P12), told], [kit.say(kit.text[slot])], keep=False)
+            kit.add(me, [var("over", "Exactly", s, t.whole), var("how", "Exactly", how, t.whole), told], [kit.say(kit.text[slot])], keep=False)
         for o in others:
-            kit.add(me, [var("over", "Exactly", o, P12), var("how", "Exactly", 1, P12), told], [kit.say(kit.text["lost"])], keep=False)
+            kit.add(me, [var("over", "Exactly", o, t.whole), var("how", "Exactly", 1, t.whole), told], [kit.say(kit.text["lost"])], keep=False)
         # 한 사람이 이기는 바퀴에 아직 이기지 않은 사람은 모두 진다. 그래서 팀원이 같은 바퀴에 이겨야 한다. 앞자리일수록
         # 먼저 신호를 올리게 두 바퀴씩 띄우면, 신호를 올린 사람보다 앞에서 도는 사람이 없어 모두가 같은 바퀴에 본다
-        kit.add(me, [var("end", "At least", kit.cycles(kit.ending) + 2 * (n - 1))], [put("show", "Set To", 1, P12)], keep=False)
-        kit.add(me, [var("show", "Exactly", 1, P12), var("over", "Exactly", s, P12)], ["Victory()"], keep=False)
+        kit.add(me, [var("end", "At least", kit.cycles(kit.ending) + 2 * (n - 1))], [put("show", "Set To", 1, t.whole)], keep=False)
+        kit.add(me, [var("show", "Exactly", 1, t.whole), var("over", "Exactly", s, t.whole)], ["Victory()"], keep=False)
         for o in others:
-            kit.add(me, [var("show", "Exactly", 1, P12), var("over", "Exactly", o, P12)], ["Defeat()"], keep=False)
+            kit.add(me, [var("show", "Exactly", 1, t.whole), var("over", "Exactly", o, t.whole)], ["Defeat()"], keep=False)
 
 
 # --- 세력 --------------------------------------------------------------------

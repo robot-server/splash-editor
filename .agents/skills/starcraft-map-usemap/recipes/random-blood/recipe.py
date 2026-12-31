@@ -19,6 +19,7 @@ import json
 import math
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -32,7 +33,7 @@ import scmap  # noqa: E402
 import grades  # noqa: E402
 import simulate  # noqa: E402
 import teams  # noqa: E402
-from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, SLOTS, Problems, Refused, apply_units, bodies,  # noqa: E402, F401
+from design import (BUILDS, DEPOT, FIRST_LEVEL, LABS, SLOTS, Problems, Refused, apply_units, board, bodies,  # noqa: E402, F401
                     booth_boxes, check, drawable, dress, fail, guns_of, load_json, named, open_techs, show_names,
                     upgrades, values, with_options, yard_items)
 from scmap import CliError  # noqa: E402
@@ -40,7 +41,6 @@ from scmap import CliError  # noqa: E402
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import fix_names     # noqa: E402
 
-NEUTRAL = "Player 12"        # 판 전체의 값을 적는 곳
 ME = "Current Player"
 CYCLE = 2 / 23.81            # 하이퍼 트리거가 있을 때 트리거 한 바퀴의 초
 START = 9                    # 첫 유닛을 정하는 때 (Elapsed Time, 약 6초). 안내를 읽을 틈이다
@@ -422,6 +422,7 @@ def triggers(design: dict) -> str:
     seats = humans + design["players"]["computers"]
     everyone = [f"Player {i}" for i in range(1, seats + 1)]
     people, computers = everyone[:humans], everyone[humans:]
+    whole = board(design)                   # 판 전체의 값을 적는 자리
     names, fixed = show_names(design), values(design)
     heroes, squads = units["heroes"], units["squads"]
     unit = {r: s["unit"] for r, s in named(units).items()}
@@ -592,16 +593,16 @@ def triggers(design: dict) -> str:
     add(everyone, ["Always()"], [f'Leader Board Kills("{esc(text["board"].format(**fixed))}", "Any unit")',
                                 "Leaderboard Computer Players(enable)"], keep=False)
     add(people, [var("bye", "At least", 1)], [put("bye", "Add", 1)])
-    add(people, [var("bye", "At least", cycles(LEAVING)), var("over", "Exactly", 0, NEUTRAL)], ["Defeat()"], keep=False)
+    add(people, [var("bye", "At least", cycles(LEAVING)), var("over", "Exactly", 0, whole)], ["Defeat()"], keep=False)
 
     # 먼저 목표 킬을 채우거나 혼자 남으면 이긴다
-    going = [playing, var("over", "Exactly", 0, NEUTRAL)]
+    going = [playing, var("over", "Exactly", 0, whole)]
     add(everyone, going + [f'Kill("{ME}", "Any unit", At least, {goal})'],
-        [put("over", "Set To", 1, NEUTRAL), put("won", "Set To", 1)], keep=False)
+        [put("over", "Set To", 1, whole), put("won", "Set To", 1)], keep=False)
     for p in people:
         add([p], going + ["Elapsed Time(At least, 10)"] + [f'Command("{q}", "{core}", At most, 0)' for q in everyone if q != p],
-            [put("over", "Set To", 1, NEUTRAL), put("won", "Set To", 2)], keep=False)
-    add(people, [var("over", "At least", 1, NEUTRAL)], [put("end", "Add", 1)])
+            [put("over", "Set To", 1, whole), put("won", "Set To", 2)], keep=False)
+    add(people, [var("over", "At least", 1, whole)], [put("end", "Add", 1)])
     told = var("end", "At least", 2)
     for won, line in ((1, "won"), (2, "won_last"), (0, "lost")):
         add(people, [var("won", "Exactly", won), told], [say(text[line])], keep=False)
@@ -820,6 +821,14 @@ def check_extra(extra: dict, design: dict, stats: dict, ids: dict) -> Problems:
                                                  for i, row in enumerate(extra.get(part, []), 1)])
 
 
+def check_cells(more: str) -> Problems:
+    """더 얹는 트리거가 게임이 무시하는 칸에 적지 않는지. 적어도 맵은 만들어지고 게임에서만 안 돈다."""
+    p = Problems("더 얹기")
+    for who in sorted(set(re.findall(r'Set Deaths\(\s*"?(Player (?:9|1[0-2]))\b', more))):
+        p.need(False, "--extra-triggers", f"게임은 {who} 의 Set Deaths 를 무시합니다. 값은 Player 1~8 의 안 쓰는 칸에 적으세요")
+    return p
+
+
 def add_locations(cli, design: dict, more: list[dict]) -> None:
     where = spots(design)
     w, h = design["map"]["size"]
@@ -896,6 +905,7 @@ def build(out: str, design: dict, stats: dict, extra: dict | None = None, extra_
     known = len(ids) == len(named(design["units"]))
     if known:
         wrong += check_extra(extra, design, stats, ids)
+    wrong += check_cells(extra_triggers)
     plan, text, humans = design["map"], design["text"], design["players"]["humans"]
     computers = design["players"]["computers"]
     looks = extra.get("looks", [])

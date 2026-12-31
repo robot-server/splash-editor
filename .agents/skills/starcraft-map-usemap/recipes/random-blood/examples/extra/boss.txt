@@ -1,7 +1,7 @@
 Trigger("Player 8"){
 Conditions:
 	Elapsed Time(At least, 714);
-	Deaths("Player 12", "Terran Supply Depot", Exactly, 0);
+	Deaths("Player 8", "Terran Supply Depot", Exactly, 0);
 
 Actions:
 	Create Unit("Player 12", "Ursadon (Ice World Critter)", 1, "center");

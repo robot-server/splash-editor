@@ -293,7 +293,11 @@ python3 simulate.py --design my-design.json --balance   # 기본 유닛의 hp �
 
 맵마다 새로 쓴다. 코드에는 화면 글이 한 줄도 없다. 게임하는 사람끼리 쓰는 말로 짧게, 소리 내어 읽어 어색하지
 않게 쓴다. 비유나 설정 놀이는 하지 않는다. `을(를)` 처럼 조사를 겹쳐 쓰면 검사가 막는다. 이름 뒤에 조사가
-붙지 않게 "조합 성공! {name}" 처럼 쓴다. `\u0004` 같은 글자는 색이다(02 기본, 04 흰색, 06 빨강, 07 초록).
+붙지 않게 "조합 성공! {name}" 처럼 쓴다. `\u0004` 같은 글자는 색이다(02 기본, 03 노랑, 04 흰색, 06 빨강, 07 초록). 맵 제목 말고는 이 다섯만 쓴다.
+
+색만 봐도 무슨 일인지 갈리게 한다. 임무 목표는 제목 노랑, 이기는 조건 초록, 지는 조건 빨강이고 셋 중 하나라도 없으면 거절한다.
+알림은 할 일과 보너스 노랑, 얻은 것 초록, 부족하거나 진 것 빨강, 숫자와 이름 흰색이다. 문장을 통째로 칠하지 말고 한두 낱말만 칠한 뒤
+`\u0002` 로 돌아온다. 한 글에 세 가지까지다. 대기실과 브리핑에는 색을 넣지 않는다.
 
 | 칸 | 언제 나오나 | 알려야 하는 것 | 길이 |
 |---|---|---|---|
@@ -409,7 +413,7 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 | 무엇 | 쓰는 것 | 비어 있는 것 |
 |---|---|---|
 | 스위치 | 1~15 (유닛 1~4, 등급 5~8, 영웅 9~11, 컴퓨터 12~15). 팀전이면 16~19 도 | 16~256 (팀전이면 20~256) |
-| 죽음 수 | `design.py` 의 `SLOTS` (테란 건물 14종). `Terran Supply Depot` 만 P12, 나머지는 플레이어마다. 팀전이면 `teams.py` 의 `MORE` 10종도 | 맵에 안 나오는 다른 유닛 |
+| 죽음 수 | `design.py` 의 `SLOTS` (테란 건물 14종). `Terran Supply Depot` 은 마지막 컴퓨터(자리 수가 8이면 `Player 8`)의 칸 하나만 쓰고, 나머지는 플레이어마다. 팀전이면 `teams.py` 의 `MORE` 19종도 | 맵에 안 나오는 다른 유닛 |
 | 로케이션 | `field` `center` `room n` `base n` `aim n` `pen n` `attack home` `tickets` `hero booth` `shop home` `pad draw` `pad reset` `pad buy` | 그 밖의 이름 |
 | 컴퓨터 | 컴퓨터마다 하이퍼 트리거를 돈다. 탈락과 승패는 모두가 저마다 본다 | |
 
@@ -421,11 +425,15 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
 | 방금 탈락한 플레이어 n | `Deaths("Player n", "Terran Comsat Station", At least, 1)` |
 | 유닛이 처음 정해진 뒤 | `Deaths("Current Player", "Terran Control Tower", At least, 1)` |
 | 킬이 얼마를 넘음 | `Kill("Current Player", "Any unit", At least, 1000)` |
-| 판이 끝남 | `Deaths("Player 12", "Terran Supply Depot", At least, 1)` |
+| 판이 끝남 | `Deaths("Player 8", "Terran Supply Depot", At least, 1)`. 8 은 마지막 컴퓨터의 자리 번호다 |
 | 영웅 뽑기를 한 번 더 주기 | 동작 `Set Deaths("Current Player", "Terran Starport", Add, 1)` |
 
 **건드리면 깨지는 것**
 
+- `Player 9`~`Player 12` 에는 `Set Deaths` 가 먹지 않는다. 읽으면 늘 0 이다. 맵은 만들어지고 에디터 검사도 지나는데 게임에서만
+  안 돈다. "판이 끝남" 을 여기에 적었을 때는 이긴 사람이 정해져도 판이 끝나지 않았다. 얹는 트리거에 있으면 레시피가 거절한다.
+- 빈자리나 나간 사람의 칸도 믿지 않는다. OpenBW 는 뛰는 자리만 대상으로 친다. 남이 읽는 값은 컴퓨터 칸에 둔다. 팀전은 빈방의
+  유닛, 갈 곳, 상태와 팀 합계를 그 팀 컴퓨터의 칸에 적는다(`Teams.spot`). `trigger_run.py` 도 그런 자리에 적은 것은 버린다.
 - 사람 트리거에서 `Wait` 를 쓰면 하이퍼 트리거와 엉켜 그 사람의 트리거가 모두 멈춘다. 시간은 죽음 수로 센다.
 - 벙커를 다른 플레이어에게 주거나 옮기면 탈락한다. `SLOTS` 의 건물을 만들어도 안 된다.
 - 설계가 쓰는 유닛의 이름과 능력치는 `looks` 가 아니라 설계에서 고친다.
@@ -675,7 +683,7 @@ python3 recipe.py --design my-design.json --options examples/options/eud-grades-
   같은 바퀴에 이긴다. 먼저 탈락하거나 나간 사람이 있어도 끝나고, 나간 사람의 킬은 팀 합계에 남는다. 세 팀에 한 사람 목표로도 끝난다.
 - `eud_grades` 를 켠 `lake` 를 지었다. 모의 검사와 `eud check` 를 지났고 EUD 는 24자리다. 맵 검사기가 막는 문제가 없고 버튼은 17개, 0개로
   끈 맵과 같다. 저장한 맵의 EUD 를 주소에서 되짚어, 정한 무기와 유닛의 칸만 바뀌고 기본 유닛과 캐논은 그대로인 것을 보았다. 팀전과 함께 켠 맵도 같다.
-- `test_recipe.py` 60개를 모두 지난다.
+- `test_recipe.py` 64개를 모두 지난다.
 
 못 한 것:
 

@@ -3,6 +3,9 @@
 싸움은 없다. 벙커가 언제 부서지고 누가 몇 킬인지만 정해 주면 죽음 수, 벙커 수, 킬, 지난 시간, 스위치 조건으로 도는
 트리거를 게임과 같은 차례(플레이어 1번부터, 위에서 아래로)로 돌린다. 로케이션을 보는 조건은 늘 거짓이거나 0기로 본다.
 팀전은 방마다 벙커의 주인이 다를 수 있어 run_teams 로 따로 돌린다.
+
+죽음 수는 뛰는 중인 1~8번 자리에만 적힌다. P9~P12, 아무도 없는 자리, 나갔거나 진 자리에 적으면 무시되고 읽으면 0 이다.
+P9~P12 는 게임에서 겪었고, 나머지는 OpenBW 의 player_slot_active 를 보고 나쁜 쪽으로 잡은 것이다.
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
     bunkers = {p: 1 for p in players}
     done: dict[int, tuple[str, float]] = {}
     spent, now = set(), 0.0
+    live = lambda p: p in players and done.get(p, ("",))[0] not in ("Defeat", "Left")
     who = lambda name, me: me if name == "Current Player" else int(name.split()[1]) if re.match(r"Player \d+$", name) else 0
     fits = lambda how, a, b: {"At least": a >= b, "At most": a <= b, "Exactly": a == b}[how]
 
@@ -48,7 +52,7 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
         if name == "Elapsed Time":
             return fits(a[0], now / .672, int(a[1]))
         if name == "Deaths":
-            return fits(a[2], deaths.get((who(a[0], me), a[1]), 0), int(a[3]))
+            return fits(a[2], deaths.get((who(a[0], me), a[1]), 0) if live(who(a[0], me)) else 0, int(a[3]))
         if name == "Command":
             return fits(a[2], bunkers.get(who(a[0], me), 0) if a[1] == core else 0, int(a[3]))
         if name == "Kill":
@@ -73,7 +77,7 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
                 if not any(n == "Preserve Trigger" for n, _ in actions):
                     spent.add((i, me))
                 for name, a in actions:
-                    if name == "Set Deaths":
+                    if name == "Set Deaths" and live(who(a[0], me)):
                         key, n = (who(a[0], me), a[1]), int(a[3])
                         old = deaths.get(key, 0)
                         deaths[key] = max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[a[2]])
@@ -103,6 +107,7 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
     falls, leave, stand = falls or {}, leave or {}, stand or {}
     kills = {p: v if isinstance(v, tuple) else (60, v) for p, v in (kills or {}).items()}
     ids = {f"Player {n}": n for n in range(1, 13)}
+    live = lambda p: p in players and done.get(p, ("",))[0] not in ("Defeat", "Left")
     who = lambda name, me: me if name == "Current Player" else ids.get(name, 0)
     fits = lambda how, a, b: {"At least": a >= b, "At most": a <= b, "Exactly": a == b}[how]
 
@@ -132,8 +137,8 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
         if name != "Deaths":
             return lambda: true(name, a, me)
         key, n = (who(a[0], me), a[1]), int(a[3])
-        return {"At least": lambda: deaths.get(key, 0) >= n, "At most": lambda: deaths.get(key, 0) <= n,
-                "Exactly": lambda: deaths.get(key, 0) == n}[a[2]]
+        got = (lambda: deaths.get(key, 0)) if key[0] == me else lambda: deaths.get(key, 0) if live(key[0]) else 0
+        return {"At least": lambda: got() >= n, "At most": lambda: got() <= n, "Exactly": lambda: got() == n}[a[2]]
 
     mine = {p: [(i, [ready(n, a, p) for n, a in row[1]], row[2], any(n == "Preserve Trigger" for n, _ in row[2]))
                 for i, row in enumerate(rows) if p in row[0]] for p in players}
@@ -153,7 +158,7 @@ def run_teams(text: str, core: str, seats: int, humans: list[int], first_compute
                 if not again:
                     spent.add((i, me))
                 for name, a in actions:
-                    if name == "Set Deaths":
+                    if name == "Set Deaths" and live(who(a[0], me)):
                         key, n = (who(a[0], me), a[1]), int(a[3])
                         old = deaths.get(key, 0)
                         deaths[key] = max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[a[2]])

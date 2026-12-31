@@ -200,6 +200,14 @@ class Core(unittest.TestCase):
         self.refuse("units.build[1].unit", lambda d: d["units"]["core"].update(unit=d["units"]["build"][0]["unit"]))
         self.refuse("units", lambda d: d["units"]["heroes"]["사수"].update(unit="Jim Raynor (Vulture)"))
 
+    def test_colors(self):
+        """임무 목표에 색이 없거나 안 쓰는 색이 있으면 거절한다."""
+        plain = lambda s: re.sub("[\x02-\x07]", "", s)
+        at = lambda d: [p for _, p, _ in problems(d)]
+        self.assertIn("text.objectives", at(load(change=lambda d: d["text"].update(objectives=plain(d["text"]["objectives"])))))
+        self.assertIn("text.won", at(load(change=lambda d: d["text"].update(won="\x11{goal}킬! 승리!"))))
+        self.assertIn("options.teams.text.objectives", at(team_play(lambda t: t["text"].update(objectives=plain(t["text"]["objectives"])))))
+
     def test_text(self):
         self.refuse("text.merged", lambda d: d["text"].update(merged="{name}을(를) 얻었습니다"))
         self.refuse("text.won", lambda d: d["text"].update(won="{goals}킬 승리"))
@@ -250,7 +258,7 @@ class TeamsFormat(unittest.TestCase):
             self.assertEqual(R.triggers(plain), R.triggers(empty))
             self.assertEqual(R.briefing(plain), R.briefing(empty))
             for name in G.MORE.values():
-                self.assertNotIn(name, R.triggers(plain))
+                self.assertNotIn(f'"{name}"', R.triggers(plain))
 
     def test_examples_pass(self):
         self.assertEqual(problems(team_play()), [])
@@ -327,6 +335,13 @@ class TeamsMap(unittest.TestCase):
             D.FORMAT, G.FORMAT = limits
         self.assertGreater(len(shown), 60)
         self.assertEqual([s for s in shown if MARK not in s], [])
+
+    def test_shared_values_sit_on_computers(self):
+        """빈자리나 나간 사람의 칸에는 적히지 않는다. 남이 읽거나 쓰는 값은 컴퓨터 칸에만 둔다."""
+        mine = {G.SLOT[n] for n in ("on", "bye")}       # 뛰는 사람만 켜는 값이라 0 으로 읽히면 "없음" 이 맞다
+        for text, humans, seats in ((self.text, 5, 8), (self.three, 3, 6)):
+            for who, unit in re.findall(r'Deaths\("Player (\d+)", "([^"]+)"', text):
+                self.assertTrue(unit in mine or humans < int(who) <= seats, (who, unit))
 
     def test_empty_seats_are_held_by_their_team(self):
         _, _, seen = self.run_map([1, 4], minutes=.5)
@@ -514,7 +529,7 @@ class GradesMap(unittest.TestCase):
             self.assertEqual([hit(g) for g in (36, 39, 70, 64)], [13, 41, 120, 7])      # 16 의 80%, 37 의 110%, 57 의 210%, 기본 질럿
             text = "\n".join(strings(path))
             for part in ("EUD를 쓰는 맵입니다", "A급 : 사거리가 세 칸 깁니다", "미네랄을 캡니다. 파일런과 캐논도 짓습니다. 빨리 때립니다"):
-                self.assertIn(part, text.replace("\r", ""))
+                self.assertIn(part, re.sub("[\x02-\x07\r]", "", text))      # 색은 빼고 본다
 
     def test_off_map_has_no_eud(self):
         path = make("plain", load())
@@ -663,6 +678,24 @@ class Map(unittest.TestCase):
         self.assertEqual(run(falls={}, kills={7: goal}), {1: "Defeat", 2: "Defeat"})
         self.assertEqual(run(falls={1: 20}, minutes=1), {1: "Defeat"})
         self.assertEqual(run(falls={8: 20, 7: 20}, kills={1: goal - 1}, minutes=2), {})
+
+    def test_values_stay_where_the_game_keeps_them(self):
+        """게임은 P9~P12 의 Set Deaths 를 무시한다. 판 전체의 값은 마지막 컴퓨터의 칸 하나에만 있고 다른 값과 겹치지 않는다."""
+        for path in (self.lake, self.frost):
+            text = trigger_text(path)
+            self.assertEqual(re.findall(r'Set Deaths\("Player (?:9|1[0-2])"', text), [])
+        self.assertEqual({*re.findall(rf'Deaths\("([^"]+)", "{D.SLOTS["over"]}"', trigger_text(self.lake))}, {"Player 8"})
+        self.assertEqual({*re.findall(rf'Deaths\("([^"]+)", "{D.SLOTS["over"]}"', trigger_text(self.frost))}, {"Player 6"})
+        self.assertTrue(R.check_cells('Set Deaths("Player 11", "Terran Marine", Set To, 1);'))
+        self.assertFalse(R.check_cells('Set Deaths("Player 1", "Terran Marine", Set To, 1);\nDeaths("Player 11", "Terran Marine", Exactly, 0);'))
+
+    def test_a_player_who_left_does_not_stop_the_end(self):
+        d = load()
+        text, seats, goal = trigger_text(self.lake), sum(d["players"].values()), d["rules"]["goal"]
+        run = lambda **k: {p: r for p, (r, _) in T.run(text, "Terran Bunker", seats, [1, 2], 6, **k).items()}
+        # 2번이 먼저 떨어져 나간 뒤에도 1번이 혼자 남거나 목표를 채우면 이긴다
+        self.assertEqual(run(falls={2: 12, 8: 60, 7: 62, 6: 64}, minutes=2), {1: "Victory", 2: "Defeat"})
+        self.assertEqual(run(falls={2: 12}, kills={1: goal}, minutes=2), {1: "Victory", 2: "Defeat"})
 
     def test_only_computers_wait(self):
         d = load()["players"]

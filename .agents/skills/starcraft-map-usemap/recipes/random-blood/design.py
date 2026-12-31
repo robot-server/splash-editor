@@ -42,15 +42,21 @@ SLOTS = {
     "roll": "Terran Science Facility", "tier": "Terran Academy", "owed": "Terran Starport",
     "aim": "Terran Factory", "think": "Terran Barracks", "won": "Terran Refinery",
     "end": "Terran Command Center",
-    "over": "Terran Supply Depot",            # 판 전체의 값이라 P12 칸에 적는다
+    "over": "Terran Supply Depot",            # 판 전체의 값이라 마지막 컴퓨터의 칸(board)에만 적는다
 }
 # 벙커 대신 지킬 수 있는 건물. 테란의 다른 건물은 날아오르거나 위의 숫자 칸이고, 저그 건물은 체력이 저절로 차거나
 # 라바와 크립을 만든다
 CORES = ("Terran Bunker", "Protoss Pylon", "Protoss Gateway", "Protoss Robotics Facility", "Protoss Observatory",
          "Protoss Citadel of Adun", "Protoss Templar Archives", "Protoss Stargate", "Protoss Fleet Beacon",
          "Protoss Arbiter Tribunal", "Protoss Robotics Support Bay")
+HUES = "\x02\x03\x04\x06\x07"        # 글에 쓰는 색: 기본, 노랑, 흰색, 빨강, 초록
 CRASHING = ("Zerg Lurker", "Infested Terran", "Zerg Scourge")
 SIZES = (64, 96, 128, 192, 256)
+
+def board(design: dict) -> str:
+    """판 전체의 값을 적는 자리. 마지막 컴퓨터다. 게임은 P9~P12 의 Set Deaths 를 무시하고 읽으면 늘 0 이라 거기에는 못 적는다."""
+    return f"Player {sum(design['players'].values())}"
+
 
 # --- 형식 --------------------------------------------------------------------
 # (칸, 꼴, 가장 작은 값, 가장 큰 값, 단위, 뜻). 칸의 [] 는 목록의 한 줄, * 는 마음대로 짓는 이름이다.
@@ -607,6 +613,12 @@ def check_text(design: dict) -> Problems:
             p.need(v in used, at, f"{{{v}}} 를 넣어 꼭 알려야 합니다")
         for v in used - common - more:
             p.need(False, at, f"{{{v}}} 는 이 칸에서 쓸 수 없습니다. 쓸 수 있는 값: {', '.join(sorted(common | more))}")
+        if at.rpartition(".")[2] != "title":
+            odd = sorted({f"\\u{ord(c):04x}" for c in line if c < " " and c not in "\n" + HUES})
+            p.need(not odd, at, f"안 쓰는 색 {', '.join(odd)} 이 있습니다. 02 기본, 03 노랑, 04 흰색, 06 빨강, 07 초록만 씁니다")
+        if at in ("text.objectives", "options.teams.text.objectives"):
+            p.need(all(c in line for c in "\x03\x06\x07"), at, "색이 모자랍니다. 제목은 \\u0003(노랑), 이기는 조건은 "
+                   "\\u0007(초록), 지는 조건은 \\u0006(빨강)으로 칠하고 \\u0002 로 돌아오세요")
     tiers = max(h["tier"] for h in units["heroes"].values())
     p.need(len(text["ranks"]) >= tiers, "text.ranks", f"{tiers}등급까지 이름을 적으세요")
     names = show_names(design)
