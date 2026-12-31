@@ -25,7 +25,7 @@ from pathlib import Path
 import boss
 import course
 import pace
-from design import ASKED, GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, scmap
+from design import ASKED, GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, plain, scmap
 
 CLOCK, BOMBER = "Player 7", "Player 8"
 # 맵에 나오지 않는 유닛의 죽음 수를 셈에 쓴다.
@@ -219,7 +219,7 @@ def triggers(d: Design, spare: int = 0, extra: str = "") -> str:
 
 def briefing(d: Design) -> str:
     lines = [f'\tShow Portrait({quote(d.units["runner"])}, 0);',
-             f'\tMission Objectives({quote(d.text["objectives"])});']
+             f'\tMission Objectives({quote(plain(d.text["objectives"]))});']     # 브리핑에는 색을 넣지 않는다
     for text in [*d.text["briefing"], *([d.boss["text"]["briefing"].format(name=d.boss["text"]["name"])] if d.boss else []),
                  *([d.eud_speed["text"]["briefing"]] if d.eud_speed else [])]:
         pause = 1500 + 90 * len(text)

@@ -21,7 +21,7 @@ import design
 import lane
 import pace
 import recipe
-from design import ACTIONS, LOCATIONS, Design, Refused
+from design import ACTIONS, LOCATIONS, Design, Refused, plain
 from sketch import Sketch, turn
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
@@ -263,6 +263,32 @@ class Refusing(unittest.TestCase):
                             ("그대로 있습니다", {"welcome": SPIRAL.text["welcome"]})):
             with self.subTest(why=why):
                 self.refused(why, text={**text, **change})
+
+    def test_colors(self):
+        """임무 목표는 이기고 지는 법이 색으로 갈리고, 색만 지워 예시를 베낀 글도 걸린다. 색 코드는 길이에 안 센다."""
+        text = CLIMB.text
+        for why, change in (("색을 넣으세요", {"objectives": plain(text["objectives"])}), ("지는 조건 빨강", {"objectives": text["objectives"].replace("\x06", "\x02")}),
+                            ("0x11", {"win": "\x11도착!"}), ("그대로 있습니다", {"welcome": plain(SPIRAL.text["welcome"])})):
+            with self.subTest(why=why):
+                self.refused(why, text={**text, **change})
+        long = CLIMB.changed(text={**text, "lose": "\x06" + "가" * 20 + "\x02" + "나" * 20})
+        long.faults = []
+        long.check_text()
+        self.assertEqual(long.faults, [])
+
+    def test_every_message_has_a_color_and_the_briefing_none(self):
+        """게임 안 글은 예시마다 색이 있고, 세 가지를 넘지 않는다. 브리핑과 대기실 글에는 없다."""
+        for d in (SPIRAL, with_boss(), with_speed()):
+            said = re.findall(r'Display Text Message\(Always Display, "(.*?)"\);', recipe.triggers(d, extra=CHASER + "\n\n" + PRIZE))
+            self.assertGreater(len(said), 28)
+            for line in said:
+                colors = set(re.findall(r"\\x(\d\d)", line))
+                self.assertTrue(colors - {"02"}, line)
+                self.assertLessEqual(colors, {"02", "03", "04", "06", "07"}, line)
+                self.assertLessEqual(len(colors - {"02"}), 3, line)
+            self.assertNotIn("\\x", recipe.briefing(d))
+            for key in ("title", "description", "force_players", "force_bombs", "runner_name"):
+                self.assertEqual(d.text[key], plain(d.text[key]))
 
     def test_copied_example(self):
         with self.assertRaises(Refused) as caught:
@@ -567,27 +593,40 @@ def with_speed(base=CLIMB, more=None, **values):
 
 
 class Play:
-    """사람 쪽 트리거를 한 판정씩 돌려 본다. 유닛은 만들어진 때의 topSpeed 를 지니고 다닌다.
+    """사람과 컴퓨터의 트리거를 한 판정씩 돌려 본다. 유닛은 만들어진 때의 topSpeed 를 지니고 다닌다.
 
-    지우거나 죽은 유닛은 그 판정이 끝날 때까지 Command 셈에 남는다. OpenBW 의 kill_unit 이 죽는 명령만 걸고 다음 프레임에 치우기 때문이다."""
+    지우거나 죽은 유닛은 그 판정이 끝날 때까지 Command 셈에 남는다. OpenBW 의 kill_unit 이 죽는 명령만 걸고 다음 프레임에 치우기 때문이다.
+    아무도 없는 자리에 Set Deaths 와 Create Unit 을 하면 게임이 무시한다. 여기서도 버리고 lost 에 적는다. 없는 자리는
+    안 들어온 사람, 나갔거나 진 사람, P9~P12 다. Wait 가 든 트리거(하이퍼 트리거, 폭탄)는 돌리지 않는다. 죽이는 것은 시험이 한다."""
     NUMBER = {"At least": int.__ge__, "At most": int.__le__, "Exactly": int.__eq__}
 
     def __init__(self, d, text, people):
-        self.d, self.people = d, people
+        self.d, self.people = d, sorted(people)
         self.rows, self.done = [], set()
         for b in blocks(text):
             owners, conditions, actions = re.match(r"(?s)Trigger\((.*?)\)\{\nConditions:\n(.*?)\nActions:\n(.*)\}", b).groups()
             lines = lambda part: [re.match(r"(?s)\t([\w ]+)\((.*)\)$", v).groups() for v in part.split(";\n") if v.strip()]
             split = lambda rows: [(name, [v.strip().strip('"') for v in re.findall(r'"[^"]*"|[^,"]+', args) if v.strip()]) for name, args in rows]
-            self.rows.append((re.findall(r'"([^"]+)"', owners), split(lines(conditions)), split(lines(actions))))
+            if "\tWait(" not in actions:
+                self.rows.append((re.findall(r'"([^"]+)"', owners), split(lines(conditions)), split(lines(actions))))
         self.switch, self.deaths, self.bank, self.memory = set(), {}, {}, {}
-        self.units, self.time = [], 0       # [주인, 자리, 빠르기, 살아 있나]
+        self.units, self.time = [], 0       # [주인, 자리, 빠르기, 살아 있나, 종류]
+        self.lost, self.over, self.hurt = [], {}, []    # 무시된 액션, 사람마다 이겼나 졌나, 맞춘 체력(%)
+
+    def there(self):
+        """게임이 트리거를 돌리고 값을 받아 주는 자리."""
+        return [*(p for p in self.people if p not in self.over), recipe.CLOCK, recipe.BOMBER]
+
+    def leave(self, who):
+        """나간 사람의 유닛은 그 사람 것이 아니게 된다. 스위치와 남의 값은 그대로다."""
+        self.over[who] = "left"
+        self.units = [u for u in self.units if u[0] != who]
 
     def who(self, name, me):
         return self.people if name == self.d.text["force_players"] else [me if name == "Current Player" else name]
 
-    def count(self, names, how, want, where=None):
-        found = [u for u in self.units if u[0] in names and (where is None or u[3] and u[1] == where)]
+    def count(self, names, kind, how, want, where=None):
+        found = [u for u in self.units if u[0] in names and u[4] == kind and (where is None or u[3] and u[1] == where)]
         return self.NUMBER[how](len(found), int(want))
 
     def holds(self, me, name, a):
@@ -602,14 +641,16 @@ class Play:
         if name == "Accumulate":
             return self.NUMBER[a[1]](self.bank.get((me, a[3]), 0), int(a[2]))
         if name == "Command":
-            return self.count(self.who(a[0], me), a[2], a[3])
+            return self.count(self.who(a[0], me), a[1], a[2], a[3])
         if name == "Bring":
-            return self.count(self.who(a[0], me), a[3], a[4], a[2])
+            return self.count(self.who(a[0], me), a[1], a[3], a[4], a[2])
         raise AssertionError(name)
 
     def act(self, me, name, a):
         add = lambda box, key, how, value: box.update({key: value if how == "Set To" else max(0, box.get(key, 0) + (value if how == "Add" else -value))})
-        if name == "Set Memory Masked":
+        if name in ("Set Deaths", "Create Unit") and (gone := [p for p in self.who(a[0], me) if p not in self.there()]):
+            self.lost.append((name, gone, a))
+        elif name == "Set Memory Masked":
             mask = int(a[3], 0)
             self.memory[int(a[0])] = self.memory.get(int(a[0]), 0) & ~mask | int(a[2]) & mask
         elif name == "Set Switch":
@@ -619,24 +660,30 @@ class Play:
         elif name == "Set Resources":
             add(self.bank, (me, a[3]), a[1], int(a[2]))
         elif name == "Create Unit":
-            self.units += [[me, a[3], self.memory.get(TOP), True] for _ in range(int(a[2]))]
+            self.units += [[*self.who(a[0], me), a[3], self.memory.get(TOP), True, a[1]] for _ in range(int(a[2]))]
         elif name in ("Remove Unit", "Move Unit"):
             for u in self.units:
-                if u[0] == me and u[3]:
+                if u[0] in self.who(a[0], me) and u[4] == a[1] and u[3] and (name == "Remove Unit" or a[3] in ("Anywhere", u[1])):
                     u[3], u[1] = (False, u[1]) if name == "Remove Unit" else (True, a[4])
+        elif name == "Modify Unit Hit Points":
+            self.hurt.append(int(a[2]))
+        elif name in ("Victory", "Defeat"):
+            self.over[me] = name
 
     def turn(self):
-        for me in self.people:
+        for me in self.there():
             for i, (owners, conditions, actions) in enumerate(self.rows):
-                if me in owners and (me, i) not in self.done and all(self.holds(me, *c) for c in conditions):
+                if me in owners and me not in self.over and (me, i) not in self.done and all(self.holds(me, *c) for c in conditions):
                     if not any(name == "Preserve Trigger" for name, _ in actions):
                         self.done.add((me, i))
                     for action in actions:
                         self.act(me, *action)
-        if self.time >= recipe.OPEN_AFTER and not self.switch & {f"Switch{n}" for n in self.d.steps}:
-            self.switch.add("Switch1")      # P8 이 연다
         self.units = [u for u in self.units if u[3]]
         self.time += 1
+
+    def mine(self, who=None):
+        """사람이 가진 조종 유닛."""
+        return [u for u in self.units if u[0] in ([who] if who else self.people)]
 
 
 TOP = (pace.DAT["topSpeed"][0] + 4 * pace.WALK["Zerg Zergling"][0] - pace.DEATHS) // 4
@@ -646,7 +693,6 @@ def play_through(d, text, seed, people=6):
     """아무나 죽고 아무나 먼저 닿는 한 판. 스테이지마다 (번호, 넘어가기 전 사람마다 몇 마리, 넘어간 뒤 유닛들)."""
     rng, seen = random.Random(seed), []
     game = Play(d, text, [f"Player {n}" for n in rng.sample(range(1, 7), people)])
-    game.people.sort()
     for _ in range(recipe.OPEN_AFTER + 2):
         game.turn()
     for n in d.steps:
@@ -666,6 +712,95 @@ def play_through(d, text, seed, people=6):
 
 def speed_of(d, n):
     return round(course.RUNNERS[d.units["runner"]][0] * d.pace(n) * 256)
+
+
+class Seats(unittest.TestCase):
+    """혼자, 몇 자리 비움, 도중에 나감. 비거나 나간 자리에 적은 값은 게임이 버린다."""
+    KINDS = {"뼈대": lambda: CLIMB, "보스": lambda: with_boss(), "빠르기": lambda: with_speed(), "둘 다": lambda: with_speed(more={"boss": BOSS})}
+
+    def start(self, d, seats):
+        game = Play(d, recipe.triggers(d), [f"Player {n}" for n in seats])
+        for _ in range(recipe.OPEN_AFTER + 2):
+            game.turn()
+        self.assertEqual({p: len(game.mine(p)) for p in game.people}, dict.fromkeys(game.people, 1))
+        self.assertEqual({game.bank[p, "ore"] for p in game.people}, {d.lives[len(seats) - 1]})
+        return game
+
+    def finish(self, game, leaving=None):
+        """한 명씩 다음 안전지대에 닿으며 끝까지 간다. leaving 은 {스테이지: 거기서 나가는 사람}."""
+        d = game.d
+        for n in d.steps:
+            self.assertIn(f"Switch{n}", game.switch)
+            if n in (leaving or {}):
+                game.leave(leaving[n])
+                game.turn()
+            if d.boss and d.boss["stage"] == n:
+                for _ in range(recipe.SETTLED + 2):
+                    game.turn()
+                self.assertEqual(sum(u[4] == d.boss["unit"] for u in game.units), 1)
+                game.mine()[0][1] = f"entry {n + 1}"        # 보스가 살아 있으면 못 넘어간다
+                game.turn()
+                self.assertEqual((f"Switch{n}" in game.switch, game.mine()[0][1]), (True, f"entry {n}"))
+                game.units = [u for u in game.units if u[4] != d.boss["unit"]]
+                game.turn()
+            game.mine()[-1][1] = "goal" if n == len(d.steps) else f"entry {n + 1}"
+            game.turn()
+            game.turn()
+        left = set((leaving or {}).values())
+        self.assertEqual(game.over, {p: "left" if p in left else "Victory" for p in game.people})
+        self.assertEqual(game.lost, [])
+
+    def test_any_seats_can_win(self):
+        some = [(n,) for n in range(1, 7)] + [(1, 2), (3, 6), (2, 4, 5), (1, 3, 5, 6), (2, 3, 4, 5, 6), (1, 2, 3, 4, 5, 6)]
+        for kind, make in self.KINDS.items():
+            for seats in some:
+                with self.subTest(kind=kind, seats=seats):
+                    game = self.start(make(), seats)
+                    self.finish(game)
+                    self.assertEqual(game.hurt, [boss.shown(BOSS["hp"], len(seats))[0]] if game.d.boss else [])
+
+    def test_the_rest_go_on_when_someone_leaves(self):
+        for kind, make in self.KINDS.items():
+            for seats, leaving in (((1, 4), {3: 1}), ((1, 4), {9: 4}), ((2, 3, 6), {5: 2, 13: 3}), ((1, 2, 3, 4, 5, 6), {2: 1, 12: 6, 13: 2, 14: 3, 18: 4})):
+                with self.subTest(kind=kind, seats=seats, leaving=leaving):
+                    self.finish(self.start(make(), seats), {n: f"Player {p}" for n, p in leaving.items()})
+
+    def test_the_rest_can_still_lose(self):
+        """목숨을 다 쓰고 모두 죽으면 남은 사람은 진다. 산 사람이 나가서 아무도 안 남아도 진다."""
+        for seats, gone in (((5,), None), ((1, 2), None), ((1, 6), 1), ((2, 3, 4, 5), 3)):
+            with self.subTest(seats=seats, gone=gone):
+                game = self.start(CLIMB, seats)
+                if gone:
+                    game.leave(f"Player {gone}")
+                for _ in range(CLIMB.lives[len(seats) - 1] + 1):
+                    self.assertNotIn("Defeat", game.over.values())
+                    game.units = []
+                    game.turn()
+                for _ in range(recipe.LOSE_AFTER + 1):
+                    game.turn()
+                self.assertEqual(game.over, {p: "left" if p == f"Player {gone}" else "Defeat" for p in game.people})
+                self.assertEqual(game.lost, [])
+
+    def test_the_tool_ignores_empty_seats(self):
+        """위의 시험이 헛돌지 않는지 본다. 판 전체의 값을 빈자리나 P9~P12 에 두면 걸려야 한다."""
+        d = with_boss()
+        text = recipe.triggers(d)
+        for seat in ("Player 1", "Player 9", "Player 12"):
+            with self.subTest(seat=seat):
+                broken = text.replace(f'Deaths("{recipe.CLOCK}"', f'Deaths("{seat}"')
+                self.assertNotEqual(broken, text)
+                game = Play(d, broken, ["Player 2", "Player 5"])
+                for _ in range(recipe.OPEN_AFTER + 2):
+                    game.turn()
+                with self.assertRaises(AssertionError):
+                    self.finish(game)
+                self.assertTrue(game.lost)
+
+    def test_only_present_seats_are_written(self):
+        """맵에서 값을 적거나 유닛을 만드는 자리는 트리거를 돌리는 사람 자신이거나 컴퓨터 P7, P8 뿐이다."""
+        for kind, make in self.KINDS.items():
+            seats = set(re.findall(r'(?:Set Deaths|Create Unit)\("(.*?)"', recipe.triggers(make())))
+            self.assertLessEqual(seats, {"Current Player", recipe.CLOCK, recipe.BOMBER}, kind)
 
 
 class Speed(unittest.TestCase):

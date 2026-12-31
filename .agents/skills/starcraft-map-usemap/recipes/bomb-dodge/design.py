@@ -40,6 +40,17 @@ TEXT = {
     "lives": (50, "lives", ""), "stage": (30, "n name", ""), "checkpoint": (40, "", "bodies"),
     "respawn": (40, "", ""), "out": (50, "", ""), "win": (40, "", ""), "lose": (40, "", ""),
 }
+# 게임 안에 나오는 글과, 거기 쓰는 색 코드(기본색, 노랑, 흰색, 빨강, 초록). 대기실과 브리핑은 색이 다르게 나와서 넣지 않는다.
+INGAME = {*(f"text.{k}" for k in ("welcome", "objectives", "lives", "stage", "checkpoint", "respawn", "out", "win", "lose")),
+          *(f"options.boss.text.{k}" for k in ("appear", "blocked", "down")), *(f"options.eud_speed.text.{k}" for k in ("faster", "slower"))}
+COLORS = "\x02\x03\x04\x06\x07"
+GOAL = {"\x03": "제목 노랑(0x03)", "\x07": "이기는 조건 초록(0x07)", "\x06": "지는 조건 빨강(0x06)"}
+
+
+def plain(text: str) -> str:
+    """색 코드를 뺀 글. 줄바꿈은 남긴다."""
+    return re.sub(r"[\x00-\x09\x0b-\x1f]", "", text)
+
 
 # 최소 품질. 근거는 NOTES.md "기준값" 절에 있다.
 LIMITS = {
@@ -519,8 +530,8 @@ class Design:
             if not isinstance(value, str) or (not value.strip() and name != "text.runner_name"):
                 bad(f"{name} 이 비었습니다")
                 continue
-            if len(value) > size:
-                bad(f"{name} 이 {len(value)}자입니다. {size}자 안으로 줄이세요")
+            if len(plain(value)) > size:        # 색 코드는 안 보이니 세지 않는다
+                bad(f"{name} 이 {len(plain(value))}자입니다. {size}자 안으로 줄이세요")
             fields = set(re.findall(r"\{(\w*)\}", value))
             if not set(must.split()) <= fields <= set((must + " " + may).split()):
                 bad(f"{name} 에 넣을 값은 {{{'}, {'.join((must + ' ' + may).split()) or ''}}} 입니다. 지금은 {sorted(fields)}")
@@ -530,6 +541,10 @@ class Design:
                 value.encode("cp949")
             except UnicodeEncodeError as e:
                 bad(f"{name} 에 맵에 못 적는 글자가 있습니다: {value[e.start:e.end]}")
+            if name in INGAME and (odd := {c for c in value if c < " " and c != "\n"} - set(COLORS)):
+                bad(f"{name} 에 안 쓰는 색 코드 {', '.join(f'0x{ord(c):02X}' for c in sorted(odd))} 가 있습니다. 게임 안 글에는 0x02 0x03 0x04 0x06 0x07 만 씁니다")
+        if left := [what for code, what in GOAL.items() if code not in str(self.text.get("objectives"))]:
+            bad(f"text.objectives 에 색을 넣으세요: {', '.join(left)}. 임무 창에서 이기고 지는 법이 색으로 갈려야 합니다 (NOTES.md \"글자 색\")")
         names = list(self.names.values())
         if len(set(names)) != len(names):
             bad("스테이지 이름이 겹칩니다. 무엇이 다른지 이름으로 알려 주세요")
@@ -538,7 +553,7 @@ class Design:
         """예시를 베껴 조금 고친 설계를 막는다. 예시 파일 자체는 그대로 만들 수 있다."""
         def said(raw):
             values = [*raw["text"].values(), *(s.get("name", "") for s in raw["stages"])]
-            return {v for value in values for v in (value if isinstance(value, list) else [value]) if len(v) > 5}
+            return {plain(v) for value in values for v in (value if isinstance(value, list) else [value]) if len(plain(v)) > 5}
 
         def lanes(raw):
             d = Design(raw, loose=True)
@@ -552,7 +567,7 @@ class Design:
             if "options" in other and not (self.path and Path(self.path).resolve().parent == file.resolve().parent):
                 for name, mine in (("boss", self.boss), ("eud_speed", self.eud_speed)):
                     theirs = other["options"].get(name, {}).get("text", {}).values()
-                    if mine and (shared := {v for v in theirs if len(v) > 5} & set(mine["text"].values())):
+                    if mine and (shared := {plain(v) for v in theirs if len(plain(v)) > 5} & set(map(plain, mine["text"].values()))):
                         self.faults.append(f"예시 {file.stem} 의 글이 options 에 그대로 있습니다: {sorted(shared)[0]!r}. 새로 쓰세요")
             if "map" not in other:
                 continue
