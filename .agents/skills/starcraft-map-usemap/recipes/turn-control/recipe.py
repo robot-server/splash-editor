@@ -23,22 +23,23 @@ import scmap  # noqa: E402
 import engine  # noqa: E402
 import fight  # noqa: E402
 import layout  # noqa: E402
+import plan  # noqa: E402
 import quality  # noqa: E402
 import spawn_spots  # noqa: E402
 
 GUIDE = """설계가 필요합니다. 이 레시피는 정해진 맵을 만들지 않습니다.
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파일 하나에 적으세요.
   1. 컨셉 한 문장과 고민 두세 가지      concept, choices
-  2. 사람 수와 판 수, 기회              people, stages, chances
-  3. 맵 크기, 타일셋, 구도              map, arena, lobby, line
-  4. 지형                               terrain, arena.look, decor
-  5. 판마다 받는 부대와 적              stages
+  2. 난이도와 규칙                      difficulty, rules(차례, 넘기는 때, 기회나 목숨, 끝맺음)
+  3. 사람 수, 맵 크기, 타일셋, 구도     people, map, arena 나 arenas, lobby, line
+  4. 지형 (붓으로, 네모로, 섞어서)      terrain, look, decor
+  5. 판: 받는 부대, 적이 나오는 법, 목표  stages, levels, stats
   6. 시간                               seconds
   7. 모든 글, 줄 서는 유닛, 소리        theme, marker, sounds
 그다음: python3 recipe.py --design 설계.json --check"""
 
-FORM, STAGES, TEXTS, PLAN = "설계 형식", "판: stages", "글: theme, stages[].title, stages[].tip", "구도: map, arena, lobby, line, marker"
-HARD, FLOW, GROUND = "난이도: stages, chances", "차례와 길이: people, seconds, stages", "지형: terrain, arena.look, lobby"
+FORM, STAGES, TEXTS, PLAN = "설계 형식", "판과 규칙: stages, rules", "글: theme, stages[].title, stages[].tip", "구도: map, arena, lobby, line, marker"
+HARD, FLOW, GROUND = "난이도: difficulty, stages, rules", "차례: people, seconds, stages", "지형: terrain, look, lobby"
 
 
 class Refused(ValueError):
@@ -79,24 +80,25 @@ def load(path: str) -> tuple[dict, dict]:
 
 
 def examine(design: dict, units: dict, extra: str = "", games: int = 16, ground: str | None = None) -> dict:
-    """잴 수 있는 것을 모두 재고, 어긋난 것을 종류별로 한꺼번에 알린다(Refused).
+    """잴 수 있는 것을 모두 재고, 못 노는 것을 종류별로 한꺼번에 알린다(Refused). 취향은 report["notes"] 로 알려 주기만 한다.
 
     ground 를 주면 거기에 지형을 깔아 땅까지 잰다. 한 종류가 어긋나도 나머지는 계속 잰다.
     """
-    form = quality.shape(design)
-    if form:                                     # 칸이 비면 다른 것을 잴 수 없다
+    if form := quality.shape(design):            # 칸이 비면 다른 것을 잴 수 없다
         raise Refused({FORM: form})
-    bad, report = {STAGES: quality.stages(design, units), TEXTS: quality.texts(design)}, {}
-    unknown = quality.looks(design)
-    bad[PLAN] = unknown + quality.plan(design)
+    d = plan.norm(design)
+    bad, report = {STAGES: quality.stages(d, units), TEXTS: quality.texts(d)}, {"design": d, "notes": d["_notes"]}
+    unknown = quality.looks(d)
+    bad[PLAN] = unknown or quality.layout_plan(d)
     if ground and not unknown:
-        bad[GROUND] = lay(ground, design, units)
-        bad[FORM] = quality.sounds(scmap.Cli(ground), design)
+        bad[GROUND] = lay(ground, d, units)
+        bad[FORM] = quality.sounds(scmap.Cli(ground), d)
     if not bad[STAGES]:
-        bad[HARD], report = quality.balance(design, units, games)
+        bad[HARD], more = quality.balance(d, units, games)
+        report |= more
         if not bad[TEXTS]:
-            bad[FLOW], more = quality.flow(design, units, report["stages"], extra)
-            report |= more | {"design": design}
+            bad[FLOW], more = quality.flow(d, units, report["stages"], extra)
+            report |= more
     if any(bad.values()):
         raise Refused(bad)
     return report
@@ -106,9 +108,11 @@ def examine(design: dict, units: dict, extra: str = "", games: int = 16, ground:
 
 def lay(path: str, design: dict, units: dict) -> list[str]:
     """지형과 장식을 깔고, 걸리는 것을 돌려준다."""
-    w, h = design["map"]["size"]
+    (w, h), land = design["map"]["size"], design["terrain"]["base"]
+    if land in (layout.WALL, layout.VOID):       # 붓이 아는 지형으로 새 맵을 만들고 그 위에 네모로 깐다
+        land = next(iter(layout.names(design["map"]["tileset"])))
     for _ in range(3):                           # 절벽 조각이 만들 때마다 조금씩 달라 가끔만 걸리는 자리가 있다
-        cli = scmap.new_map(path, w, h, design["map"]["tileset"], terrain=design["terrain"]["base"], melee=False)
+        cli = scmap.new_map(path, w, h, design["map"]["tileset"], terrain=land, melee=False)
         layout.lay_terrain(cli, design)
         layout.decorate(cli, design)
         bad = quality.terrain(cli, design, units)
@@ -127,14 +131,17 @@ def furnish(path: str, design: dict) -> None:
         x, y = spot
         cli.place(unit, int(x), int(y), owner=owner, sub_x=int(x % 1 * 32), sub_y=int(y % 1 * 32), check=False)
 
-    put_at(design["lobby"].get("beacon_unit", "Terran Beacon"), design["lobby"]["beacon"], 12)
+    home = [layout.pad_at(design, at) for at in design["line"]]
+    if design["rules"]["order"] == "beacon":
+        put_at(design["lobby"].get("beacon_unit", "Terran Beacon"), design["lobby"]["beacon"], 12)
+        home = design["lobby"]["spots"]
     spots = layout.lookouts(design)
-    for p, spot in enumerate(design["lobby"]["spots"], 1):
+    for p, spot in enumerate(home, 1):
         put_at("Start Location", spot, p)
         put_at(design["marker"], spot, p)
         for at in spots:
             put_at("Map Revealer", at, p)
-    put_at("Start Location", design["arena"]["foe"], 7)
+    put_at("Start Location", next(iter(design["arenas"][0]["foes"].values())), 7)
 
 
 def set_players(cli, design: dict) -> None:
@@ -147,25 +154,39 @@ def set_players(cli, design: dict) -> None:
         cli.edit("player", "set", cli.path, str(p), "--color", str(p - 1))
 
 
-def seen_units(design: dict, *sides: str) -> list[str]:
-    """맵에 나오는 전투 유닛."""
-    return sorted({u for s in design["stages"] for side in sides or ("mine", "foes") for u in s[side]})
+def seen_units(d: dict, side: str | None = None) -> list[str]:
+    """맵에 나오는 유닛. side 는 mine 이나 foes."""
+    return sorted({u for s in d["stages"] for one, army in (("mine", s["mine"]), ("foes", plan.foes(s))) if side in (None, one) for u in army})
 
 
-def tool_tables(design: dict, units: dict) -> dict[bytes, bytes]:
-    """사람이 받는 유닛의 기술과 업그레이드만 처음부터 끝내 두고, 적과 나머지 기술·업그레이드·생산은 모두 막는 표."""
-    kinds = [units["fighters"][u] for u in seen_units(design, "mine")]
+def upgrades(d: dict, units: dict, side: str) -> bytes:
+    """그 편의 업그레이드 단계 61칸. speed 는 속도·사거리·마나, weapon 과 armor 는 그 유닛들의 공업과 방업이다."""
+    want, out = d["levels"][side], bytearray(61)
+    for u in seen_units(d, side):
+        row = fight.row_of(u)
+        for i in units["fighters"].get(u, {}).get("upgrade", []) if want.get("speed") else []:
+            out[i] = 1
+        if row["armor_upgrade"] < 60:
+            out[row["armor_upgrade"]] = want.get("armor", 0)
+        for kind in ("ground", "air"):
+            gun = fight.gun_of(u, kind)
+            if gun and gun[f"{kind}_dmg_upgrade"] < 60:
+                out[gun[f"{kind}_dmg_upgrade"]] = want.get("weapon", 0)
+    return bytes(out)
+
+
+def tool_tables(d: dict, units: dict) -> dict[bytes, bytes]:
+    """사람이 받는 유닛의 기술만 끝내 두고, 업그레이드는 levels 대로 시작하게 하고, 나머지 기술·업그레이드·생산은 모두 막는 표."""
     n = layout.MOST_PEOPLE
-    table = lambda key, size: bytes(any(i in k.get(key, []) for k in kinds) for i in range(size)) * n + bytes(size * (12 - n))
-    techs, ups = table("tech", 44), table("upgrade", 61)
+    techs = bytes(any(i in units["fighters"][u].get("tech", []) for u in seen_units(d, "mine")) for i in range(44)) * n + bytes(44 * (12 - n))
+    ups = upgrades(d, units, "mine") * n + upgrades(d, units, "foes") + bytes(61 * (11 - n))
     return {b"PTEx": techs * 2 + bytes(44 * 2 + 44 * 12),                        # 가능, 끝남, 기본값, 기본값 사용
             b"PUPx": ups * 2 + bytes(61 * 2 + 61 * 12),                          # 최대, 시작, 기본값, 기본값 사용
             b"PUNI": bytes(228 * 12 + 228 + 228 * 12)}                           # 아무것도 못 만든다
 
 
-def set_tools(cli, tables: dict[bytes, bytes]) -> None:
-    """CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값은 고치지 못한다. 그래서 표를 통째로 적는다."""
-    tables = dict(tables)
+def rewrite(cli, change) -> None:
+    """CHK 를 꺼내 change(이름, 바이트) 가 돌려준 것으로 섹션을 바꿔 넣는다. 크기는 그대로여야 하고, None 이면 그대로 둔다."""
     chk, packed = cli.path + ".chk", cli.path + ".tools.scx"
     try:
         cli.run("chk", cli.path, chk)
@@ -174,14 +195,12 @@ def set_tools(cli, tables: dict[bytes, bytes]) -> None:
         at = 0
         while at + 8 <= len(raw):
             name, size = bytes(raw[at:at + 4]), int.from_bytes(raw[at + 4:at + 8], "little")
-            if name in tables:
-                table = tables.pop(name)
-                if len(table) != size:
+            new = change(name, bytes(raw[at + 8:at + 8 + size]))
+            if new is not None:
+                if len(new) != size:
                     raise ValueError(f"{name.decode()} 의 크기가 다릅니다: {size}")
-                raw[at + 8:at + 8 + size] = table
+                raw[at + 8:at + 8 + size] = new
             at += 8 + size
-        if tables:
-            raise ValueError("기술·업그레이드·생산 표가 없는 맵입니다")
         with open(chk, "wb") as f:
             f.write(raw)
         cli.run("roundtrip", chk, packed)
@@ -192,21 +211,44 @@ def set_tools(cli, tables: dict[bytes, bytes]) -> None:
                 os.unlink(path)
 
 
+def set_tools(cli, d: dict, tables: dict[bytes, bytes]) -> None:
+    """CLI 는 한 번에 하나씩만 고치고 기술의 맵 기본값과 무기 피해는 고치지 못한다. 그래서 표를 통째로 적는다."""
+    def change(name, body):
+        if name != b"UNIx":
+            return tables.get(name)
+        body = bytearray(body)
+        for u, own in d["stats"].items():
+            for kind in ("ground", "air"):
+                gun = fight.gun_of(u, kind)
+                if not gun:
+                    continue
+                for at, key in ((3648, "damage"), (3908, "bonus")):
+                    if key in own:
+                        body[at + gun[f"{kind}_weapon"] * 2:at + gun[f"{kind}_weapon"] * 2 + 2] = own[key].to_bytes(2, "little")
+                turret = fight.row_of(u)["subunit1"]
+                if turret != 228 and {"damage", "bonus"} & set(own):               # 포탑의 기본값도 꺼야 포탑 무기의 피해가 먹는다
+                    body[turret] = 0
+        return bytes(body)
+    rewrite(cli, change)
+
+
 def unit_names(design: dict, units: dict) -> dict[str, str]:
     """맵에 나오는 유닛(합쳐진 모습, 줄 서는 유닛, 비콘까지)과 지은 이름."""
     theme = design["theme"]
     names = {u: theme["names"][u] for u in seen_units(design)}
     for u in list(names):
-        for later in units["fighters"][u].get("becomes", []):
+        for later in units["fighters"].get(u, {}).get("becomes", []):
             names.setdefault(later, theme["names"].get(later, theme["names"][u]))
-    return names | {design["marker"]: theme["marker"], design["lobby"].get("beacon_unit", "Terran Beacon"): theme["beacon"]}
+    return names | {design["marker"]: theme["marker"]} | (
+        {design["lobby"].get("beacon_unit", "Terran Beacon"): theme["beacon"]} if design["rules"]["order"] == "beacon" else {})
 
 
-def set_names(cli, names: dict[str, str]) -> None:
-    """이름을 짓고, 게임이 그 이름을 읽도록 기본값 사용을 끈다. 그러면 맵에 적힌 능력치를 쓰므로 원래 값을 함께 적는다."""
+def set_names(cli, d: dict, names: dict[str, str]) -> None:
+    """이름을 짓고, 게임이 그 이름을 읽도록 기본값 사용을 끈다. 그러면 맵에 적힌 능력치를 쓰므로 원래 값이나 stats 의 값을 함께 적는다."""
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     for n, row in fight.raw_table().items():
         if row["name"] in names:
+            row = row | {k: v for k, v in d["stats"].get(row["name"], {}).items() if k in ("hp", "shields", "armor")}
             values = [str(row[k]) for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")]
             flags = ("--hp", "--shields", "--armor", "--build-time", "--minerals", "--gas")
             cli.edit("unitdef", "set", cli.path, n, "--default", "off", "--name", names[row["name"]],
@@ -237,7 +279,10 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
     """checked 는 examine 을 이미 거친 설계를 다시 만들 때. keep_refused 면 거절돼도 지형만 깐 맵을 남긴다."""
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
-    tmp, theme, report = out + ".part.scx", design["theme"], {}
+    if form := quality.shape(design):
+        raise Refused({FORM: form})
+    design = plan.norm(design)
+    tmp, theme, report = out + ".part.scx", design["theme"], {"design": design, "notes": design["_notes"]}
     try:
         try:
             if not checked:
@@ -253,8 +298,8 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
         cli = scmap.Cli(tmp)
         cli.set_map_name(theme["title"], theme["description"].format(**script.fill))
         set_players(cli, design)
-        set_names(cli, names)
-        set_tools(cli, tables)
+        set_names(cli, design, names)
+        set_tools(cli, design, tables)
         add_extra(cli, extra or {})
         cli.apply_triggers(script.text(extra_triggers))
         cli.apply_briefing(briefing(theme, script.fill, next(iter(design["stages"][0]["mine"]))))
@@ -276,27 +321,29 @@ def refused_name(out: str) -> str:
 def tell_pads(design: dict) -> None:
     """차례 칸은 붓이 닿는 점으로 당겨진다. 적은 자리와 다르면 알린다."""
     for k, at in enumerate(design["line"], 1):
-        if tuple(at) != layout.snap(at):
-            print(f"차례 칸 line[{k}] 은 {at} 가 아니라 {list(layout.snap(at))} 에 생깁니다")
+        if tuple(at) != layout.pad_at(design, at):
+            print(f"차례 칸 line[{k}] 은 {at} 가 아니라 {list(layout.pad_at(design, at))} 에 생깁니다")
 
 
 def show(report: dict) -> None:
-    if "stages" not in report:
-        return
-    print(fight.HEAD)
-    for r in report["stages"]:
-        print(fight.line(r, report["design"]))
-    clear, (lo, hi) = report["clear"], quality.CLEAR_STEADY
-    print(f"끝까지 깨는 비율(기준은 웬만큼 {100 * lo:.0f}~{100 * hi:.0f}%): " + ", ".join(f"{name} {100 * clear[hand]:.0f}%" for name, hand in quality.PEOPLE))
-    print(f"끝까지 깨면 {report['whole']:.0f}분. 한 차례 평균 {report['turn']:.0f}초(준비 포함)")
-    print("다음 차례까지 평균: " + ", ".join(f"{p}명 {w:.0f}초" for p, w in report["wait"].items()) + f". 제한 시간은 가장 긴 판이 실제 {report['worst']:.0f}초")
+    d = report["design"]
+    if "stages" in report:
+        print(fight.HEAD)
+        for r in report["stages"]:
+            print(fight.line(r, d))
+        if report["clear"]:
+            print("끝까지 가는 비율: " + ", ".join(f"손놀림 {h:g} 이면 {100 * p:.0f}%" for h, p in report["clear"].items()) + f" (이 맵을 할 사람은 {plan.levels(d)[2]:g})")
+        print(f"끝까지 깨면 {report['whole']:.0f}분. 한 차례 평균 {report['turn']:.0f}초(준비 포함)")
+        print("다음 차례까지 평균: " + ", ".join(f"{p}명 {w:.0f}초" for p, w in report["wait"].items()))
+    for text in report["notes"]:
+        print("알림:", text)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일 (JSON)")
-    ap.add_argument("--similar", action="store_true", help="예시와 비슷해도 만든다 (사용자가 예시를 조금 고쳐 달라고 했을 때만)")
+    ap.add_argument("--against", action="append", default=[], metavar="설계.json", help="앞서 만든 설계와도 견준다. 여러 번 적을 수 있다")
     ap.add_argument("--check", action="store_true", help="맵을 만들지 않고 재기만 한다")
     ap.add_argument("--terrain-only", action="store_true", help="구도와 지형만 재고 지형만 깐 맵을 남긴다")
     ap.add_argument("--keep-refused", action="store_true", help="거절돼도 지형을 볼 수 있게 '이름-거절됨.scx' 를 남긴다")
@@ -308,11 +355,13 @@ def main(argv=None) -> int:
         return 2
     try:
         design, units = load(args.design)
+        if form := quality.shape(design):
+            raise Refused({FORM: form})
+        design = plan.norm(design)
         if args.terrain_only:
-            form = quality.shape(design) or quality.looks(design)
-            if form:
+            if form := quality.looks(design):
                 raise Refused({FORM: form})
-            bad = {PLAN: quality.plan(design), GROUND: lay(args.out, design, units)}
+            bad = {PLAN: quality.layout_plan(design), GROUND: lay(args.out, design, units)}
             if any(bad.values()):
                 os.replace(args.out, refused_name(args.out))
                 print(f"지형을 고쳐야 합니다. 눈으로 볼 수 있게 남겼습니다(쓰지 마세요): {refused_name(args.out)}\n{Refused(bad)}", file=sys.stderr)
@@ -320,8 +369,9 @@ def main(argv=None) -> int:
             tell_pads(design)
             print(f"지형 통과: {args.out} (지형만 있는 맵입니다)")
             return 0
-        if not args.similar and not quality.shape(design) and (same := quality.copied(design, examples())):
-            raise Refused({"예시와 너무 같음": same})
+        others = {f"예시 {name}": plan.norm(x) for name, x in examples().items()} | {path: plan.norm(load_json(path)) for path in args.against}
+        if "similar" not in design["bend"] and (same := quality.copied(design, others)):
+            raise Refused({"너무 같음": same})
         extra_triggers = ""
         if args.extra_triggers:
             with open(args.extra_triggers, encoding="utf-8") as f:

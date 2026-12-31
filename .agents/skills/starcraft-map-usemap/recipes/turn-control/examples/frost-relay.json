@@ -18,9 +18,9 @@
   "arena": {
     "box": [3, 15, 61, 61], "mine": [17, 48], "foe": [47, 28],
     "look": {"shape": "oval", "floor": "Dirt", "marks": [
-      {"type": "Mud", "at": [0, 0], "size": [22, 6], "once": true}, {"type": "Crushed Rock", "at": [-15, 10], "size": [6, 5], "once": true},
-      {"type": "Crushed Rock", "at": [15, -10], "size": [6, 5], "once": true}, {"type": "Flagstones", "at": [0, 0], "size": [6, 4], "once": true},
-      {"type": "High Dirt", "at": [-9, -11], "size": [2, 1], "once": true}, {"type": "High Dirt", "at": [9, 11], "size": [2, 1], "once": true}
+      {"type": "Mud", "at": [0, 0], "size": [22, 6]}, {"type": "Crushed Rock", "at": [-15, 10], "size": [6, 5]},
+      {"type": "Crushed Rock", "at": [15, -10], "size": [6, 5]}, {"type": "Flagstones", "at": [0, 0], "size": [6, 4]},
+      {"type": "High Dirt", "at": [-9, -11], "size": [2, 1]}, {"type": "High Dirt", "at": [9, 11], "size": [2, 1]}
     ]}
   },
   "lobby": {
@@ -45,7 +45,9 @@
     {"title": "아콘 셋", "tip": "아콘 앞에 뭉쳐 있으면 녹습니다. 넓게 물러나세요.", "mine": {"Terran Marine": 14, "Terran Medic": 3}, "foes": {"Protoss Archon": 3, "Protoss Zealot": 5}},
     {"title": "마지막, 다 섞인 부대", "tip": "탱크부터 펼치고, 파벳으로 앞을 막으세요.", "mine": {"Terran Marine": 8, "Terran Medic": 2, "Terran Firebat": 3, "Terran Siege Tank (Tank Mode)": 2}, "foes": {"Zerg Hydralisk": 20, "Zerg Zergling": 10}}
   ],
-  "chances": 3,
+  "difficulty": "보통",
+  "rules": {"order": "beacon", "wins": 1, "tries": 1, "on_fail": "again", "chances": 3, "win": "together"},
+  "levels": {"mine": {"speed": true}, "foes": {}},
   "seconds": {"line": 15, "ready": 9, "fight": 180, "rest": 5, "ending": 12},
   "theme": {
     "title": "\u0004이어받는 물량전",
