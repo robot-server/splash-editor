@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 
 # 걷기 동작이 iscript 로 정해지는 유닛은 units.dat 에 속도가 없다(값 1). 그런 유닛은
 # "오버로드의 몇 배" 라는 비공식 측정표(staredit.net/209894, 가속 포함 열)를 설치본의
@@ -452,7 +453,7 @@ def problems(found: dict, design: dict) -> list[str]:
         return ["속도를 모르는 유닛이 있어 난이도를 잴 수 없습니다: " + ", ".join(found["unknown"])
                 + ". 다른 유닛으로 바꾸세요"]
     c, out, best = found["clear"], [], found["stages"]["잘 고름"]
-    name = lambda n: f"{n + 1}단계({design['stages'][n]['title']})"
+    name = lambda n: f"{n + 1}단계({re.sub('[' + chr(1) + '-' + chr(31) + ']', '', design['stages'][n]['title'])})"
     worst = min(range(len(best)), key=lambda n: best[n][0])
     if c["잘 고름"] < HARD:
         out.append(f"너무 어렵습니다: 강화를 잘 골라도 {c['잘 고름']:.0%} 만 깹니다. {name(worst)} 승률이 "

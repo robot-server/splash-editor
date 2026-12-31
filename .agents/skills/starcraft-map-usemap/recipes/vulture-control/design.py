@@ -21,7 +21,12 @@ PRICE = 1                                     # 강화 한 번의 값. 셋 다 �
 TEXTS = ("title", "description", "objectives", "intro", "cleared", "failed", "victory", "stage_line")
 LENGTH = {"title": 30, "intro": 80, "cleared": 80, "failed": 80,
           "victory": 80, "description": 160, "objectives": 400}
-COLORS = set("\x02\x03\x04\x05\x06\x07\x0e\x11\n")
+COLORS = set("\x02\x03\x04\x06\x07\n")
+HUES = {"\x03": "노랑(\\u0003)", "\x06": "빨강(\\u0006)", "\x07": "초록(\\u0007)"}
+# 색만 봐도 갈려야 하는 글: 칸 -> (색, 그 색으로 띄울 것). 뜻은 ../README.md 의 색 표와 같다.
+VIVID = {"objectives": (("\x03", "제목"), ("\x07", "이기는 조건"), ("\x06", "지는 조건")),
+         "intro": (("\x03", "적이 오는 곳"),), "stage_line": (("\x03", "몇 단계인지 알리는 말"),), "cleared": (("\x07", "깼다는 말"),),
+         "failed": (("\x06", "졌다는 말"),), "victory": (("\x07", "이겼다는 말"),)}
 PLACEHOLDERS = {"stages", "players", "reward"}
 
 
@@ -299,6 +304,12 @@ def check_text(d: dict) -> list[str]:
         limit = LENGTH.get(key, 60 if key.endswith(("title", "tip")) else 160)
         if len(plain) > limit:
             out.append(f"글: {key} 이 {len(plain)}자로 깁니다({limit}자까지)")
+    need = [(key, text.get(key, ""), *row) for key, rows_ in VIVID.items() for row in rows_]
+    need += [(f"{len(d['stages'])}단계 title", d["stages"][-1].get("title", ""), "\x06", "마지막 적")] if d["stages"] else []
+    out += [f"글: {key} 에 색이 모자랍니다. {what}을 {HUES[hue]}으로 띄우고 \\u0002 로 돌아오세요"
+            for key, value, hue, what in need if hue not in value]
+    if sum(any(h in s.get("tip", "") for h in HUES) for s in d["stages"]) * 2 < len(d["stages"]):
+        out.append("글: 단계의 tip 이 절반 넘게 한 색입니다. 할 일이나 듣는 강화를 노랑(\\u0003), 조심할 것을 빨강(\\u0006)으로 띄우세요")
     for key in ("title", "tip"):
         if f"{{{key}}}" not in text.get("stage_line", ""):
             out.append(f"글: stage_line 에 {{{key}}} 가 없어 다음 단계에 무엇이 오는지 안 보입니다")

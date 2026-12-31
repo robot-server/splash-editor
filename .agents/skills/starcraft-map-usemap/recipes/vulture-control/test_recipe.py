@@ -48,12 +48,23 @@ class Sim:
         self.inside = set()                 # (플레이어, 로케이션)
         self.humans = [f"Player {i}" for i in humans]
         self.units, self.deaths = {}, {}
+        self.ignored = []                   # 게임이 무시했을 액션
         self.ore, self.log, self.end, self.cycle = {}, [], {}, 0
         self.spent, self.where = set(), {}
 
     def count(self, p, unit):
         return sum(n for (q, u), n in self.units.items()
                    if q == p and unit in ("Any unit", u))
+
+    def live(self, p):
+        """게임이 받아 주는 자리인가: 지금 들어와 있는 사람과 8번 컴퓨터뿐이다.
+        P9~P12, 안 쓰는 자리, 빈 사람 자리, 나갔거나 진 사람 자리에 하는 일은 무시된다."""
+        return p == recipe.SYSTEM or p in self.humans and self.end.get(p) != "Defeat"
+
+    def leave(self, p):
+        """판 도중에 나간다. 트리거가 멈추고 유닛은 중립이 되며, 데스 값은 옛 값으로 남는다."""
+        self.humans.remove(p)
+        self.kill([p])
 
     def ok(self, me, c):
         name, a = c
@@ -76,6 +87,9 @@ class Sim:
 
     def act(self, me, name, a):
         who = me if a and a[0] == "Current Player" else a[0] if a else None
+        if str(who).startswith("Player ") and not self.live(who):
+            self.ignored.append((name, *a))
+            return
         if name == "Create Unit":
             self.units[who, a[1]] = self.units.get((who, a[1]), 0) + int(a[2])
         elif name == "Move Unit":
@@ -95,7 +109,7 @@ class Sim:
 
     def step(self):
         self.cycle += 1
-        for p in self.humans + [recipe.SYSTEM]:
+        for p in [p for p in self.humans if self.live(p)] + [recipe.SYSTEM]:
             for i, (owners, conds, acts) in enumerate(self.t):
                 if p in owners and (i, p) not in self.spent and all(self.ok(p, c) for c in conds):
                     for name, a in acts:
@@ -123,7 +137,7 @@ class Flow(unittest.TestCase):
     def test_win_every_stage(self):
         for d in (FIELD, CANYON):
             me = d["roles"]["player"]["unit"]
-            for humans in ([1], [3], [1, 2, 3]):
+            for humans in ([1], [3], [2, 4], [1, 2, 3], list(range(1, d["players"] + 1))):
                 s, purse = Sim(d, humans), 0
                 for n, stage in enumerate(d["stages"], 1):
                     self.assertEqual(s.until_fight(), n)
@@ -165,6 +179,61 @@ class Flow(unittest.TestCase):
                 for _ in range(3):
                     s.step()
                 self.assertEqual(s.end, {p: "Defeat" for p in s.humans})
+
+    def test_someone_leaves(self):
+        """누가 언제 나가도 남은 사람은 끝까지 깨고, 남은 사람이 다 죽으면 진다."""
+        for d in (FIELD, CANYON):
+            for gone in ("Player 1", "Player 3"):
+                for steps in range(6):              # 깬 직후의 박자마다 나가 본다
+                    s = Sim(d, [1, 3])
+                    s.until_fight()
+                    s.kill([recipe.SYSTEM])
+                    for _ in range(steps):
+                        s.step()
+                    s.leave(gone)
+                    for n in range(2, len(d["stages"]) + 1):
+                        self.assertEqual(s.until_fight(), n)
+                        self.assertEqual(s.count(recipe.SYSTEM, "Any unit"), crowd(d["stages"][n - 1]))
+                        s.kill([recipe.SYSTEM])
+                    for _ in range(5):
+                        s.step()
+                    self.assertEqual(s.end, {p: "Victory" for p in s.humans})
+                s = Sim(d, [1, 3])
+                s.until_fight()
+                s.leave(gone)
+                s.step()
+                self.assertFalse(s.end)             # 한 명이 나갔다고 남은 사람이 지지 않는다
+                s.kill(s.humans)
+                for _ in range(3):
+                    s.step()
+                self.assertEqual(s.end, {p: "Defeat" for p in s.humans})
+
+    def test_nothing_is_kept_in_dead_slots(self):
+        """값을 두는 칸은 8번뿐이고, 얹는 예시도 자기 칸만 쓴다."""
+        for d in (FIELD, CANYON):
+            for owners, conds, acts in parse(recipe.triggers(d, SLOTS)):
+                for name, a in conds + acts:
+                    if name in ("Deaths", "Set Deaths"):
+                        self.assertEqual(a[0], recipe.SYSTEM)
+            s = Sim(d, [2], [read("bonus.txt"), read("heal.txt")])
+            for _ in d["stages"]:
+                s.until_fight()
+                s.kill([recipe.SYSTEM])
+            s.step(), s.step()
+            self.assertEqual(s.end, {"Player 2": "Victory"})
+            self.assertLessEqual({x[0] for x in s.ignored}, {"Set Alliance Status"})      # 빈자리와의 동맹은 없어도 된다
+
+    def test_the_tool_ignores_what_the_game_ignores(self):
+        s = Sim(FIELD, [2])
+        for who in ("Player 1", "Player 7", "Player 9", "Player 12"):
+            s.act(recipe.SYSTEM, "Set Deaths", [who, "x", "Set To", "3"])
+            s.act(recipe.SYSTEM, "Create Unit", [who, "Terran Marine", "1", "start"])
+            self.assertEqual((s.deaths.get((who, "x"), 0), s.count(who, "Any unit")), (0, 0))
+        self.assertEqual(len(s.ignored), 8)
+        s.act("Player 2", "Set Deaths", ["Current Player", "x", "Set To", "3"])
+        s.leave("Player 2")
+        s.act(recipe.SYSTEM, "Set Deaths", ["Player 2", "x", "Set To", "0"])
+        self.assertEqual(s.deaths["Player 2", "x"], 3)
 
     def test_simultaneous_death_counts_as_clear(self):
         s = Sim(FIELD, [1])
@@ -341,6 +410,18 @@ class Rejects(unittest.TestCase):
         self.assertIn("깁니다", self.why(lambda d: d["text"].update(intro="가" * 200)))
         self.assertIn("속업이 없는 맵", self.why(lambda d: d["roles"]["player"].update(unit="Terran Marine")))
 
+    def test_colors(self):
+        """이기고 지는 것과 할 일이 색으로 갈린다."""
+        for key, (hue, *_) in {"intro": "\x03", "stage_line": "\x03", "cleared": "\x07", "failed": "\x06", "victory": "\x07"}.items():
+            self.assertIn(f"{key} 에 색이 모자랍니다", self.why(lambda d: d["text"].update({key: d["text"][key].replace(hue, "\x02")})))
+        for hue, what in (("\x03", "제목을 노랑"), ("\x07", "이기는 조건을 초록"), ("\x06", "지는 조건을 빨강")):
+            self.assertIn(what, self.why(lambda d: d["text"].update(objectives=d["text"]["objectives"].replace(hue, "\x02"))))
+        self.assertIn("마지막 적을 빨강", self.why(lambda d: d["stages"][-1].update(title="대장")))
+        self.assertIn("tip 이 절반 넘게", self.why(lambda d: [s.update(tip="잡으세요.") for s in d["stages"]]))
+        self.assertIn("조절 문자", self.why(lambda d: d["text"].update(intro="\x03위쪽\x11을 보세요")))
+        for d in (FIELD, CANYON):
+            self.assertIsNone(re.search(r"\\x0", recipe.briefing(d)))        # 브리핑은 색이 다르게 나온다
+
     def test_terrain_from_python(self):
         """지형을 파이썬으로 그린 설계도 같은 검사를 거친다."""
         with tempfile.TemporaryDirectory() as folder:
@@ -432,6 +513,7 @@ class Josa(unittest.TestCase):
             for reward in (1, 2):
                 d = dict(copy.deepcopy(d), reward=reward)
                 for text in (recipe.triggers(d, SLOTS), recipe.briefing(d)):
+                    text = re.sub(r"\\x[0-9A-F]{2}", "", text)
                     self.assertIsNone(re.search(r"2(을|이|은|과|으로)(?![가-힣])|1(를|가|는|와|으로)(?![가-힣])", text))
 
 

@@ -153,6 +153,11 @@ def fill(text: str, **kw) -> str:
     return josa(text.format(**kw))
 
 
+def plain(text: str) -> str:
+    """색을 뺀 글. 브리핑 화면은 같은 코드라도 색이 다르게 나온다."""
+    return re.sub(r"[\x01-\x09\x0b-\x1f]", "", text)
+
+
 # --- 트리거 ---
 
 def triggers(d: dict, slots: dict) -> str:
@@ -289,12 +294,12 @@ def check_extra(extra: dict, d: dict, stats: dict) -> None:
 
 def briefing(d: dict) -> str:
     who = 'Briefing("All players"){\n'
-    goal = esc(fill(d["text"]["objectives"], **values(d)))
+    goal = esc(plain(fill(d["text"]["objectives"], **values(d))))
     out = [f'{who}\tMission Objectives("{goal}");\n}}']
     body = [f'\tShow Portrait("{d["roles"]["player"]["unit"]}", 0);\n']
     for line in d["text"]["briefing"]:
         # 글자 수만큼 읽을 시간을 준다. 글보다 조금 길게 쉬어 다음 글과 겹치지 않는다.
-        line = fill(line, **values(d))
+        line = plain(fill(line, **values(d)))
         ms = 3000 + 90 * len(line)
         body.append(f'\tText Message("{esc(line)}", {ms});\n\tWait({ms + 500});\n')
     out.append(who + "".join(body) + "}")
