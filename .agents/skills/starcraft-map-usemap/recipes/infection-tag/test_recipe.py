@@ -63,7 +63,8 @@ class Unit:
 
 
 class World:
-    """트리거를 도는 순서 그대로 돌린다. 유닛은 벽 없이 곧장 걷는다. 단위는 타일이다."""
+    """트리거를 도는 순서 그대로 돌린다. 유닛은 벽 없이 곧장 걷는다. 단위는 타일이다.
+    people 은 사람 수(P1 부터 앉는다)나 앉은 자리 번호들이다. 게임처럼 빈자리와 나간 사람 칸에 하는 일은 무시한다(live_slot)."""
 
     LINE = re.compile(r"^\t(.+?)\((.*)\);$", re.M)
     ARG = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|([^,"]+))')
@@ -94,8 +95,10 @@ class World:
                 else:
                     for loc in json.load(f)["locations"]:
                         maker.area(loc["name"], *loc["rect"])
-        self.people = [f"Player {i}" for i in range(1, people + 1)]
-        self.units += [Unit(f"Player {i}", self.runner, *self.mid(at)) for i, at in enumerate(data["starts"], 1)]
+        self.people = [f"Player {i}" for i in (range(1, people + 1) if isinstance(people, int) else people)]
+        self.p12 = True                                                  # 게임이 P12 의 유닛을 트리거로 만질 수 있는가. 확인되지 않았다
+        self.units += [Unit(f"Player {i}", self.runner, *self.mid(at)) for i, at in enumerate(data["starts"], 1)
+                       if f"Player {i}" in self.people]                  # 게임은 빈자리의 유닛을 놓지 않는다
         self.units += [Unit(P7, p["unit"], *self.mid(p["at"])) for p in data["props"]]
         self.live = {w: [] for w in [*recipe.HUMANS, P7, P8]}
         for block in self.text.split(recipe.SEP.strip()):
@@ -121,8 +124,23 @@ class World:
     def isa(self, u, kind):
         return kind in (u.kind, "Any unit") or kind == "Men" and u.kind not in (*recipe.ITEMS, *recipe.EXITS)   # 줍는 물건과 비콘은 Men 이 아니다
 
+    def live_slot(self, who):
+        """트리거가 만질 수 있는 칸인가. 빈자리와 나간 사람 칸에는 죽음 수도 자원도 유닛도 안 먹히고, 유닛을 세면 0 이다."""
+        return who in self.people or who in (P7, P8) or who == "Player 12" and self.p12
+
+    def leave(self, who):
+        """게임에서 나간다. 그 사람의 트리거는 멎고 유닛은 P12 것이 되고 죽음 수는 옛 값으로 남는다."""
+        self.people.remove(who)
+        for u in self.units:
+            if u.owner == who:
+                u.owner = "Player 12"
+
+    def reach(self, who, kind, where="Anywhere"):
+        """트리거가 찾는 유닛."""
+        return [u for u in self.find(who, kind, where) if self.live_slot(u.owner)]
+
     def find(self, who, kind, where="Anywhere"):
-        out = [u for u in self.units if (u.owner == who or who == "Force 1" and u.owner != P8) and self.isa(u, kind)]
+        out = [u for u in self.units if (u.owner == who or who == "Force 1" and u.owner not in (P8, "Player 12")) and self.isa(u, kind)]
         if where == "Anywhere":
             return out
         x, y, w, h = self.box[where]
@@ -139,9 +157,9 @@ class World:
         if name == "Deaths":
             return test(self.deaths.get((a[0], a[1]), 0), a[2], a[3])
         if name == "Bring":
-            return test(len(self.find(a[0], a[1], a[2])), a[3], a[4])
+            return test(len(self.reach(a[0], a[1], a[2])), a[3], a[4])
         if name == "Command":
-            return test(len(self.find(a[0], a[1])), a[2], a[3])
+            return test(len(self.reach(a[0], a[1])), a[2], a[3])
         if name == "Switch":
             return self.switch.get(a[0], False) == (a[1] == "set")
         if name == "Accumulate":
@@ -155,6 +173,8 @@ class World:
     def act(self, me, name, a):
         a = [me if x == recipe.ME else x for x in a]
         change = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
+        if name in ("Set Deaths", "Set Resources", "Create Unit") and (not self.live_slot(a[0]) or a[0] == "Player 12"):
+            return
         if name == "Set Deaths":
             self.deaths[a[0], a[1]] = change(self.deaths.get((a[0], a[1]), 0), a[2], a[3])
         elif name == "Set Switch":
@@ -166,23 +186,23 @@ class World:
         elif name == "Create Unit":
             self.units += [Unit(a[0], a[1], *self.box[a[3]][:2]) for _ in range(int(a[2]))]
         elif name == "Remove Unit":
-            self.drop(self.find(a[0], a[1]))
+            self.drop(self.reach(a[0], a[1]))
         elif name == "Give Units to Player":
-            for u in self.find(a[0], a[2], a[4]):
+            for u in self.reach(a[0], a[2], a[4]):
                 u.owner = a[1]
         elif name == "Set Alliance Status":
             self.ally[me, a[0]] = a[1]
         elif name == "Center View":
             self.centers.append((me, a[0]))
         elif name == "Move Unit":
-            for u in self.find(a[0], a[1], a[3]):
+            for u in self.reach(a[0], a[1], a[3]):
                 u.x, u.y, u.goal = *self.box[a[4]][:2], None
         elif name == "Move Location":
-            got = self.find(a[0], a[1], a[2])
+            got = self.reach(a[0], a[1], a[2])
             if got:
                 self.box[a[3]][:2] = [got[0].x, got[0].y]
         elif name == "Order":
-            for u in self.find(a[0], a[1], a[2]):
+            for u in self.reach(a[0], a[1], a[2]):
                 u.goal = tuple(self.box[a[3]][:2])
                 self.orders.append((a[2], a[3], a[4]))
         elif name == "Display Text Message":
@@ -246,7 +266,11 @@ class World:
         """첫 술래가 나온 직후까지 돌린다."""
         assert self.run(60, lambda: self.var(P8, "phase") == recipe.PLAY)
         self.run(0.3)
+        assert self.run(1, lambda: self.var(P8, "draw") == 0 and all(self.body(p) for p in self.people))
         return self
+
+    def body(self, who):
+        return [u for u in self.units if u.owner == who and u.kind in (self.runner, *self.forms)]
 
     def roles(self, n):
         return [p for p in self.people if self.var(p, "role") == n]
@@ -362,7 +386,7 @@ class Flow(unittest.TestCase):
                 while w.money.get((host, "gas"), 0) < need:
                     p = w.roles(1)[0]
                     w.go((w.me(p).x, w.me(p).y), host)
-                    self.assertTrue(w.run(3, lambda: w.var(p, "role") == 2))
+                    self.assertTrue(w.run(3, lambda: w.var(p, "role") == 2 and w.body(p)))
                     w.go(w.empty(1), p)
                 w.run(0.3)
                 self.assertEqual(w.me(host).kind, w.forms[want], path)
@@ -448,6 +472,36 @@ class Flow(unittest.TestCase):
                     same = w.var(a, "role") == w.var(b, "role")
                     self.assertEqual(w.ally[a, b], "Ally" if same else "Enemy", (a, b))
 
+    def test_infected_are_allies_before_they_appear(self):
+        """감염자가 생기는 순간에 이미 다른 감염자, 컴퓨터 술래와 서로 동맹이다. 적인 채로 생기면 곁의 감염자와 때리기 시작하고,
+        때리던 유닛은 나중에 동맹이 되어도 멈추지 않는다."""
+        for path in DESIGNS:
+            for people, seed in ((2, 0), (2, 1), (3, 0), (4, 1), (6, 2)):
+                w, seen = World(people, path, seed), set()
+                for c in range(recipe.CYCLES * 60):
+                    w.cycle()
+                    infected = [p for p in w.people if w.var(p, "role") == 2]
+                    for p in infected:
+                        if p in seen or not w.body(p):
+                            continue
+                        seen.add(p)
+                        for q in [x for x in infected if x != p] + [P8]:
+                            self.assertEqual((w.ally.get((p, q)), w.ally.get((q, p))), ("Ally", "Ally"), (path, people, p, q))
+                    if c % 24 == 0 and seen and w.roles(1):             # 감염자 하나를 남은 대원 곁에 붙인다
+                        p = w.me(w.roles(1)[0])
+                        w.go((p.x + 1, p.y), sorted(seen)[0])
+                self.assertEqual(seen, set(w.people))                  # 한 명도 빠짐없이 감염자로 나왔다
+
+    def test_computer_zombie_is_on_the_infected_side(self):
+        """둘이 할 때 나중에 나오는 컴퓨터 술래는 감염된 사람과 동맹이고 남은 대원과는 적이다."""
+        for path in DESIGNS:
+            w = World(2, path, seed=1).begin()
+            host, p = w.roles(2)[0], w.roles(1)[0]
+            w.go((-9, -9), host)
+            w.go((-20, -9), p)
+            self.assertTrue(w.run(400, lambda: w.find(P8, "Men")))
+            self.assertEqual([w.ally[pair] for pair in ((P8, host), (host, P8), (P8, p), (p, P8))], ["Ally", "Ally", "Enemy", "Enemy"])
+
     def test_clock_matches_text(self):
         """글이 나온 순간의 화면 시계가 글에 적힌 시간이다."""
         for path in DESIGNS:
@@ -470,13 +524,87 @@ class Flow(unittest.TestCase):
         self.assertEqual([w.heard(p, "left") for p in w.people], [1] * 4)
         gone = w.roles(1)[0]
         block = w.find(P7, w.blocks[0])[0]
-        w.people.remove(gone)
-        block.owner = "Player 12"
-        for u in w.find(gone, "Any unit"):
-            u.owner = "Player 12"
+        block.owner = gone                                             # 유닛을 빌린 채 나갔다
+        w.leave(gone)
         w.run(1)
         self.assertEqual((len(w.find("Player 12", "Any unit")), block.owner, w.var(P8, "crew")), (0, P7, 2))
         self.assertEqual([w.heard(p, "left") for p in w.people], [2] * 3)
+
+    def test_any_seats_play_the_same(self):
+        """사람이 P1 부터 차례로 앉지 않아도 감염자가 한 명 나오고, 모두 감염되거나 시간이 다 되면 끝난다."""
+        for path in DESIGNS:
+            for seats in ((3,), (6,), (2, 5), (3, 4, 6)):
+                w = World(seats, path, seed=sum(seats)).begin()
+                self.assertEqual(w.var(P8, "people"), len(seats))
+                self.assertEqual((len(w.roles(2)), bool(w.find(P8, "Men"))), (0, True) if len(seats) == 1 else (1, False), (path, seats))
+                for p in w.people:                                     # 시간이 다 된다
+                    w.deaths[p, recipe.VAR["safe"]] = 10 ** 6
+                w.run(4)
+                w.timer = 1
+                self.assertTrue(w.run(4, lambda: len(w.ended) == len(seats)))
+                self.assertEqual({p for p, how in w.ended.items() if how == "Victory"}, set(w.roles(1)))
+                if len(seats) > 1:                                     # 모두 감염시킨다
+                    w = World(seats, path, seed=sum(seats)).begin()
+                    host = w.roles(2)[0]
+                    for _ in seats[1:]:
+                        w.go((w.me(w.roles(1)[0]).x, w.me(w.roles(1)[0]).y), host)
+                        w.run(3)
+                    w.run(3)
+                    self.assertEqual(w.ended, {p: "Victory" for p in w.people}, (path, seats))
+
+    def test_leaving_before_the_draw(self):
+        """준비 시간에 나간 사람은 뽑히지 않고 인원에도 안 들어간다. 혼자 남으면 컴퓨터 술래가 맡는다."""
+        for path in DESIGNS:
+            for seats, gone in ((3, 1), (6, 4), (2, 1), ((2, 5, 6), 2)):
+                for seed in range(4):
+                    for p12 in (bool(seed % 2),):
+                        w = World(seats, path, seed)
+                        w.p12 = p12
+                        w.run(6)
+                        for p in w.people[:gone]:
+                            w.leave(p)
+                        w.begin()
+                        left, at = len(w.people), (path, seats, gone, seed, p12)
+                        self.assertEqual(w.var(P8, "people"), left, at)
+                        self.assertEqual((len(w.roles(2)), bool(w.find(P8, "Men"))), (0, True) if left == 1 else (1, False), at)
+                        for p in w.people:
+                            w.deaths[p, recipe.VAR["safe"]] = 10 ** 6
+                        w.run(8)
+                        self.assertEqual((w.var(P8, "phase"), w.ended), (recipe.PLAY, {}), at)
+
+    def test_leaving_while_playing(self):
+        """놀다가 나가도 남은 사람이 끝까지 간다. 감염되는 바로 그 순간에 나가도 그렇다."""
+        for p12 in (True, False):
+            for wait in range(4):                                      # 닿은 뒤 몇 바퀴 만에 나가는가
+                w = World((2, 3, 5, 6), seed=1).begin()
+                w.p12 = p12
+                w.run(3)
+                host, p = w.roles(2)[0], w.roles(1)[0]
+                w.go((w.me(p).x, w.me(p).y), host)
+                self.assertTrue(w.run(3, lambda: w.var(p, "role") == 2))
+                for _ in range(wait):
+                    w.cycle()
+                w.leave(p)
+                for q in w.people:
+                    w.deaths[q, recipe.VAR["safe"]] = 10 ** 6
+                w.run(2)
+                self.assertEqual((w.var(P8, "crew"), w.var(P8, "foes"), w.var(P8, "phase")), (2, 1, recipe.PLAY))
+                w.leave(host)                                          # 감염자가 아무도 안 남으면 대원이 이긴다
+                w.run(2)
+                self.assertEqual(w.ended, {q: "Victory" for q in w.people}, (p12, wait))
+            w = World((2, 4, 5), seed=1).begin()                       # 대원이 모두 나가면 감염자가 이긴다
+            w.p12 = p12
+            w.run(3)
+            for q in w.roles(1):
+                w.leave(q)
+            w.run(4)
+            self.assertEqual(w.ended, {q: "Victory" for q in w.people})
+
+    def test_objectives_without_color_are_refused(self):
+        for change in (lambda d: d["text"].update(objectives="{기본}대원은 끝까지 버티세요.|감염자는 모두 잡으세요."),
+                       lambda d: d["options"]["eud_rush"]["text"].update(objectives="숙주가 빨라집니다.")):
+            got = [m for _k, _w, m in recipe.plan_problems(recipe.Design(with_rush(change)))]
+            self.assertEqual(len([m for m in got if "색이 없습니다" in m]), 1, got)
 
     def test_messages_do_not_flood(self):
         """문을 드나들고 유닛을 빌리며 돌아다녀도 같은 글이 바퀴마다 되풀이되지 않는다."""
@@ -594,9 +722,7 @@ class Vaccine(unittest.TestCase):
                 elif how == "죽음":
                     w.drop([w.me(p)])
                 else:
-                    w.people.remove(p)
-                    for u in w.find(p, "Any unit"):
-                        u.owner = "Player 12"
+                    w.leave(p)
                 self.assertTrue(w.run(3, lambda: self.items(w)), how)
                 w.run(0.5)
                 self.assertEqual((len(self.items(w)), w.var(P8, "holder")), (1, 0), how)

@@ -42,11 +42,14 @@ FORMS = 3                              # 진화 단계 수의 한계. 컴퓨터 
 VAR = {
     "here": "Disruption Web", "role": "Dark Swarm", "form": "Protoss Scarab", "safe": "Mutalisk Cocoon",
     "tell": "Overmind Cocoon", "seen": "Terran Valkyrie", "fresh": "Zerg Egg",
+    "born": "Protoss Reaver",                               # 감염자로 다시 나올 차례. BORN_* 와 WAIT
     "news": "Protoss Arbiter",                              # 선택 항목 vaccine: 새로 알릴 일
     "phase": "Dark Swarm", "people": "Disruption Web", "crew": "Terran Valkyrie", "foes": "Zerg Egg",
     "beat": "Scanner Sweep", "prey": "Protoss Scarab", "draw": "Mutalisk Cocoon", "waves": "Overmind Cocoon",
+    "coming": "Protoss Reaver",                             # 감염자로 다시 나올 사람이 있는 동안 남는 바퀴 수
     "holder": "Protoss Arbiter",                            # 선택 항목 vaccine: 든 사람의 번호. 0 이면 없다
 }
+BORN_HERE, BORN_WAIT, BORN_START = 1, 2, 3                # 잡힌 자리에 / 한 바퀴 더 기다렸다 그 자리에 / 시작 자리에
 # 컴퓨터 술래 하나마다: 갈 곳, 쫓는 시간, 다시 정할 때까지, 단서까지, 막힌 문을 부수는 시간
 HUNTER = ["goal", "mem", "think", "clue", "jam"]
 for _h, _row in enumerate((("Protoss Interceptor", "Nuclear Missile", "Lurker Egg", "Spider Mine", "Zerg Scourge"),
@@ -342,6 +345,10 @@ def text_problems(D):
             bad.append(("글", where, "시간은 '분' 이나 '초' 로 끝나 조사가 달라집니다. '{버틸시간} 동안', '{준비시간} 뒤' 처럼 쓰세요."))
         if re.search(r"[을를이가은는와과으로]\([을를이가은는와과으로]\)", text):
             bad.append(("글", where, "조사를 괄호로 적었습니다. 받침에 맞게 고르거나 조사가 필요 없게 쓰세요."))
+    for where, text in [("text.objectives", t["objectives"]), *[(f"options.{k}.text.objectives", v["text"]["objectives"])
+                                                                for k, v in (("vaccine", D.vaccine), ("eud_rush", D.rush)) if v]]:
+        if not re.search(r"\{(%s)\}" % "|".join(c for c in COLORS if c != "기본"), text):
+            bad.append(("글", where, "임무 목표에 색이 없습니다. 제목은 {노랑}, 이기는 조건은 {초록}, 지는 조건은 {빨강}, 이름과 숫자는 {흰색} 으로 적고 {기본} 으로 돌아오세요."))
     if "{수}" not in t["messages"]["left"]:
         bad.append(("글", "text.messages.left", "남은 대원 수 {수} 가 없습니다."))
     if D.vaccine and "{번호}" not in D.vaccine["text"]["taken"]:
@@ -705,13 +712,24 @@ class Script:
     def give_back(self, who):
         return [f'Give Units to Player("{who}", "{PROPS}", "{b["unit"]}", All, "Anywhere")' for b in self.D.blockers]
 
-    def infect(self, who, where):
+    def infect(self, who, born):
+        """대원을 치우고 감염자로 바꾼다. 새 유닛은 births 가 만든다. 여기서 바로 만들면 아직 적인 곁의 감염자와 서로 때리기
+        시작하고, 때리던 유닛은 나중에 동맹이 되어도 멈추지 않는다."""
         return [put(who, "role", "Set To", 2), put(who, "form", "Set To", 0), put(who, "fresh", "Set To", cycles(3)),
-                *self.give_back(who), f'Remove Unit("{who}", "{self.run}")',
-                f'Create Unit("{who}", "{self.forms[0]}", 1, "{where}")', f'Set Resources("{who}", Set To, 0, gas)']
+                *self.give_back(who), f'Remove Unit("{who}", "{self.run}")', put(who, "born", "Set To", born),
+                put(FOE, "coming", "Set To", 3), f'Set Resources("{who}", Set To, 0, gas)']
+
+    def births(self):
+        """모두가 sides 로 동맹을 맺은 뒤에 감염자를 만든다. 트리거는 P1 부터 P8 까지 차례로 도니, 자기 차례에 바뀌면 다음 바퀴에,
+        P8 이 바꾸면(첫 술래) 그다음 바퀴에 모두 끝나 있다."""
+        for i, h in enumerate(HUMANS, 1):
+            for born, where in ((BORN_HERE, f"body {i}"), (BORN_START, "start")):
+                self.add(h, [is_(h, "born", "Exactly", born)],
+                         [put(h, "born", "Set To", 0), f'Create Unit("{h}", "{self.forms[0]}", 1, "{where}")'])
+        self.add(HUMANS, [is_(ME, "born", "Exactly", BORN_WAIT)], [put(ME, "born", "Set To", BORN_HERE)])
 
     def build(self):
-        for step in (*([self.rush] if self.D.rush else []), self.setup, self.bodies, self.doors, self.borrow, self.sides, self.contact, self.zombies,
+        for step in (*([self.rush] if self.D.rush else []), self.setup, self.bodies, self.doors, self.borrow, self.sides, self.births, self.contact, self.zombies,
                      self.notices, self.ending, *([self.vaccine] if self.D.vaccine else []), self.clock, self.hunt):
             step()
         self.out += scmap.hyper_triggers(FOE)
@@ -777,7 +795,10 @@ class Script:
             for mine, theirs in ((1, 2), (2, 1), (2, 2)):
                 self.add(others, [is_(ME, "role", "Exactly", mine), is_(h, "role", "Exactly", theirs)],
                          [f'Set Alliance Status("{h}", {"Ally" if mine == theirs else "Enemy"})'], keep=False)
-        self.add(HUMANS, [is_(ME, "role", "Exactly", 2)], [f'Set Alliance Status("{PROPS}", Enemy)'], keep=False)
+            # 컴퓨터 술래도 같은 편이다. 둘이 할 때는 감염된 사람과 함께 나온다.
+            self.add(FOE, [is_(h, "role", "Exactly", 2)], [f'Set Alliance Status("{h}", Ally)'], keep=False)
+        self.add(HUMANS, [is_(ME, "role", "Exactly", 2)],
+                 [f'Set Alliance Status("{PROPS}", Enemy)', f'Set Alliance Status("{FOE}", Ally)'], keep=False)
         # 죽은 술래는 구경한다.
         self.add(HUMANS, [is_(ME, "role", "Exactly", 3)],
                  [*[f'Run AI Script("+Vi{i}")' for i in range(len(HUMANS))], self.say("zombie_dead")], keep=False)
@@ -792,13 +813,13 @@ class Script:
             gap = [put(x, "safe", "Set To", cycles(1)) for x in others]
             for o in others:
                 self.add(h, [*runner, is_(o, "role", "Exactly", 2), f'Bring("{o}", "Men", "body {i}", At least, 1)'],
-                         [*self.infect(h, f"body {i}"), *gap, f'Set Resources("{o}", Add, 1, gas)',
+                         [*self.infect(h, BORN_HERE), *gap, f'Set Resources("{o}", Add, 1, gas)',
                           put(o, "tell", "Set To", 1), self.say("caught"), self.play("caught")])
             self.add(h, [*runner, f'Bring("{FOE}", "Men", "body {i}", At least, 1)'],
-                     [*self.infect(h, f"body {i}"), self.say("caught"), self.play("caught")])
+                     [*self.infect(h, BORN_HERE), self.say("caught"), self.play("caught")])
             # 다른 까닭으로 죽은 대원은 시작 자리에서 술래로 돌아온다.
             self.add(h, [self.phase(PLAY), is_(h, "role", "Exactly", 1), self.has(h, self.run, "Exactly", 0)],
-                     [*self.infect(h, "start"), 'Center View("start")', self.say("caught")])
+                     [*self.infect(h, BORN_START), 'Center View("start")', self.say("caught")])
 
     # -- 술래: 잡은 수가 차면 진화한다. 총에 맞아 죽으면 끝이다 -----------------
     def zombies(self):
@@ -811,7 +832,7 @@ class Script:
                          [put(h, "form", "Set To", k), *[f'Remove Unit("{h}", "{u}")' for u in self.forms],
                           f'Create Unit("{h}", "{f["unit"]}", 1, "body {i}")',
                           'Display Text Message(Always Display, "%s")' % rich(self.evolve[k], **self.values), self.play("evolve")])
-        self.add(HUMANS, [me2, self.phase(PLAY), self.has(ME, "Men", "Exactly", 0)], [put(ME, "role", "Set To", 3)])
+        self.add(HUMANS, [me2, self.phase(PLAY), is_(ME, "born", "Exactly", 0), self.has(ME, "Men", "Exactly", 0)], [put(ME, "role", "Set To", 3)])
 
     # -- 알림 --------------------------------------------------------
     def notices(self):
@@ -894,17 +915,23 @@ class Script:
         for people in (is_(FOE, "people", "At least", 2), is_(FOE, "waves", "At least", len(waves))):
             self.add(FOE, [*settled, is_(FOE, "foes", "Exactly", 0), people],
                      [put(FOE, "phase", "Set To", NO_ZOMBIE), "Pause Timer()"], keep=False)
-        self.add(FOE, [self.phase(PREP), f"Elapsed Time(At least, {head})", is_(FOE, "people", "At least", 2)],
+        # 준비하는 동안 나간 사람을 빼고 다시 센다. 나간 사람 칸의 role 은 1 인 채 남으므로 대원이 있는지까지 본다.
+        begin = [self.phase(PREP), f"Elapsed Time(At least, {head})"]
+        here = lambda h: [is_(h, "role", "Exactly", 1), self.has(h, self.run)]
+        self.add(FOE, begin, [put(FOE, "people", "Set To", 0)], keep=False)
+        for h in HUMANS:
+            self.add(FOE, [*begin, *here(h)], [put(FOE, "people", "Add", 1)], keep=False)
+        self.add(FOE, [*begin, is_(FOE, "people", "At least", 2)],
                  [put(FOE, "draw", "Set To", 1)], keep=False)
-        self.add(FOE, [self.phase(PREP), f"Elapsed Time(At least, {head})"],
+        self.add(FOE, begin,
                  [put(FOE, "phase", "Set To", PLAY), f'Set Countdown Timer(Set To, {self.D.clock["survive"]})'], keep=False)
         # 첫 술래: 스위치 셋으로 한 명을 뽑아 서 있던 자리에서 바꾼다. 빈 자리면 다음 바퀴에 다시 뽑는다.
         waiting = [self.phase(PLAY), is_(FOE, "draw", "At least", 1)]
         self.add(FOE, waiting, [f'Set Switch("draw {b}", randomize)' for b in range(3)])
         for j, h in enumerate(HUMANS):
             gap = [put(x, "safe", "Set To", cycles(2)) for x in HUMANS if x != h]
-            self.add(FOE, [*waiting, *[sw(f"draw {b}", bool(j >> b & 1)) for b in range(3)], is_(h, "role", "Exactly", 1)],
-                     [put(FOE, "draw", "Set To", 0), *self.infect(h, f"body {j + 1}"), put(h, "tell", "Set To", 2), *gap])
+            self.add(FOE, [*waiting, *[sw(f"draw {b}", bool(j >> b & 1)) for b in range(3)], *here(h)],
+                     [put(FOE, "draw", "Set To", 0), *self.infect(h, BORN_WAIT), put(h, "tell", "Set To", 2), *gap])
         self.add(HUMANS, [is_(ME, "tell", "Exactly", 2)], [put(ME, "tell", "Set To", 0), self.say("picked"), self.play("caught")])
         # 혼자면 컴퓨터가 술래를 맡는다. 사람이 alone_upto 명까지면 뒤쪽 컴퓨터 술래가 나와 거든다.
         self.add(FOE, [self.phase(PLAY), is_(FOE, "people", "At least", 2)], [put(FOE, "waves", "Set To", 1)], keep=False)
@@ -920,6 +947,8 @@ class Script:
         for h in HUMANS:
             self.add(FOE, [is_(h, "role", "Exactly", 1), self.has(h, self.run)], [put(FOE, "crew", "Add", 1)])
             self.add(FOE, [is_(h, "role", "Exactly", 2), self.has(h, "Men")], [put(FOE, "foes", "Add", 1)])
+        # 곧 나올 감염자도 센다. 그 사람 칸의 born 을 보면, 그 순간 나갔을 때 값이 남아 감염자가 영영 있는 셈이 된다.
+        self.add(FOE, [is_(FOE, "coming", "At least", 1)], [put(FOE, "coming", "Subtract", 1), put(FOE, "foes", "Add", 1)])
         self.add(FOE, [self.has(FOE, "Men")], [put(FOE, "foes", "Add", 1)])
 
     # -- 컴퓨터 술래. 유닛 종류가 서로 달라 하나씩 따로 시킬 수 있다 --------------
