@@ -5,23 +5,277 @@
  "dilemmas": [
   "돈을 지원금에 먼저 넣을까, 당장 먹을 식량과 탄약을 살까. 지원금은 뒤로 갈수록 이득이지만 오늘 밤이 힘들어진다.",
   "총을 쏠까 도망칠까. 잡을 때마다 탄약이 줄고, 붙으면 감염된다.",
-  "해가 지기 전에 한 동네 더 갈까, 자리를 잡고 밤을 준비할까. 소굴은 물자가 많지만 안에서는 낮에도 좀비가 나온다."
+  "집을 하나 더 뒤질까, 자리를 잡고 밤을 준비할까. 문을 부수는 동안 해가 진다. 소굴은 물자가 많지만 안에서는 낮에도 좀비가 나온다."
  ],
  "map": {
-  "tileset": 7,
+  "tileset": 0,
   "size": [
    128,
    128
   ],
-  "ground": 8,
+  "ground": 2,
   "legend": {
-   ",": 2,
-   "~": 5,
-   "=": 11,
-   "#": 16
+   ".": 2,
+   ",": 6,
+   "~": 5
   },
-  "order": ",~=#",
+  "order": ",~",
   "rows": "old-town.txt",
+  "rooms": "old-town-rooms.json",
+  "flat": {
+   "-": "Dirt",
+   "=": "Asphalt",
+   "_": "Structure",
+   "#": "없음"
+  },
+  "floor": "Mud",
+  "step": "Grass",
+  "doors": {
+   "wide": "Terran Supply Depot",
+   "hp": 160
+  },
+  "furniture": {
+   "Terran Physics Lab": 17,
+   "Terran Covert Ops": 17,
+   "Terran Comsat Station": 14
+  },
+  "signs": [
+   [
+    141,
+    99,
+    5
+   ],
+   [
+    140,
+    104,
+    20
+   ],
+   [
+    142,
+    110,
+    19
+   ],
+   [
+    141,
+    124,
+    5
+   ],
+   [
+    140,
+    122,
+    10
+   ],
+   [
+    150,
+    100,
+    17
+   ],
+   [
+    151,
+    113,
+    21
+   ],
+   [
+    153,
+    108,
+    5
+   ],
+   [
+    285,
+    38,
+    39
+   ],
+   [
+    286,
+    62,
+    39
+   ],
+   [
+    287,
+    24,
+    38
+   ],
+   [
+    293,
+    60,
+    25
+   ],
+   [
+    292,
+    20,
+    77
+   ],
+   [
+    296,
+    102,
+    51
+   ],
+   [
+    140,
+    4,
+    24
+   ],
+   [
+    141,
+    26,
+    28
+   ],
+   [
+    142,
+    40,
+    24
+   ],
+   [
+    140,
+    56,
+    28
+   ],
+   [
+    141,
+    76,
+    24
+   ],
+   [
+    142,
+    88,
+    28
+   ],
+   [
+    140,
+    104,
+    24
+   ],
+   [
+    141,
+    120,
+    28
+   ],
+   [
+    142,
+    6,
+    50
+   ],
+   [
+    140,
+    18,
+    54
+   ],
+   [
+    141,
+    54,
+    50
+   ],
+   [
+    142,
+    62,
+    54
+   ],
+   [
+    140,
+    78,
+    54
+   ],
+   [
+    141,
+    86,
+    50
+   ],
+   [
+    142,
+    100,
+    50
+   ],
+   [
+    140,
+    118,
+    54
+   ],
+   [
+    141,
+    8,
+    80
+   ],
+   [
+    142,
+    28,
+    76
+   ],
+   [
+    140,
+    38,
+    76
+   ],
+   [
+    141,
+    60,
+    80
+   ],
+   [
+    142,
+    74,
+    80
+   ],
+   [
+    140,
+    100,
+    80
+   ],
+   [
+    141,
+    106,
+    76
+   ],
+   [
+    142,
+    122,
+    80
+   ],
+   [
+    140,
+    30,
+    14
+   ],
+   [
+    141,
+    34,
+    44
+   ],
+   [
+    142,
+    30,
+    66
+   ],
+   [
+    140,
+    66,
+    10
+   ],
+   [
+    141,
+    70,
+    36
+   ],
+   [
+    142,
+    66,
+    64
+   ],
+   [
+    140,
+    92,
+    18
+   ],
+   [
+    141,
+    96,
+    40
+   ],
+   [
+    142,
+    92,
+    70
+   ]
+  ],
   "street": [
    0,
    0,
@@ -30,22 +284,17 @@
   ],
   "seed": 7,
   "decor": {
-   "Flagstones": [
-    26,
-    16
-   ],
-   "Crushed Rock": [
+   "Dirt": [
     40,
     6
    ],
-   "Dirt": [
+   "Grass": [
     14,
-    16
+    6
    ],
-   "Basilica": [
-    26,
-    56,
-    "solid"
+   "Structure": [
+    10,
+    2
    ]
   }
  },
@@ -194,7 +443,7 @@
   "food_warn": 120
  },
  "hunger": 0.8,
- "absent_loot": 0.14,
+ "absent_loot": 0.13,
  "pickups": {
   "cash": [
    80,
@@ -374,218 +623,122 @@
  },
  "starts": [
   [
-   10,
-   14
+   14,
+   26
   ],
   [
-   54,
-   12
+   80,
+   26
   ],
   [
    116,
-   30
+   27
   ],
   [
-   10,
-   70
+   14,
+   78
   ],
   [
-   62,
-   82
+   52,
+   79
   ],
   [
-   112,
-   70
+   116,
+   78
   ]
  ],
  "rescue": [
-  62,
-  50
+  51,
+  40
  ],
  "gates": [
+  [
+   3,
+   2
+  ],
+  [
+   33,
+   2
+  ],
+  [
+   69,
+   2
+  ],
+  [
+   94,
+   2
+  ],
+  [
+   124,
+   2
+  ],
   [
    3,
    27
   ],
   [
-   44,
-   3
-  ],
-  [
-   78,
-   6
-  ],
-  [
-   96,
-   3
-  ],
-  [
    124,
-   3
-  ],
-  [
-   124,
-   31
-  ],
-  [
-   124,
-   46
-  ],
-  [
-   124,
-   68
-  ],
-  [
-   124,
-   90
-  ],
-  [
-   88,
-   92
-  ],
-  [
-   52,
-   92
-  ],
-  [
-   25,
-   90
+   26
   ],
   [
    3,
-   76
+   53
+  ],
+  [
+   124,
+   53
   ],
   [
    3,
-   50
+   79
+  ],
+  [
+   124,
+   79
+  ],
+  [
+   33,
+   93
+  ],
+  [
+   69,
+   93
+  ],
+  [
+   94,
+   93
   ]
  ],
  "areas": [
   {
-   "name": "공원",
+   "name": "북서 주택가",
    "box": [
     0,
     0,
-    24,
-    22
-   ],
-   "items": {
-    "cash": 6,
-    "ammo": 8,
-    "food": 20,
-    "heal": 1
-   },
-   "recruits": {
-    "police": 1
-   }
-  },
-  {
-   "name": "북쪽 큰길",
-   "box": [
-    44,
-    8,
-    76,
-    18
-   ],
-   "items": {
-    "cash": 6,
-    "ammo": 10,
-    "food": 18,
-    "heal": 1,
-    "cure": 1
-   },
-   "recruits": {
-    "nurse": 1,
-    "police": 1
-   }
-  },
-  {
-   "name": "시장",
-   "box": [
-    74,
-    22,
-    108,
-    46
-   ],
-   "items": {
-    "cash": 9,
-    "ammo": 10,
-    "food": 27,
-    "heal": 1,
-    "cure": 1
-   },
-   "recruits": {
-    "police": 2
-   }
-  },
-  {
-   "name": "강 건너 주택가",
-   "box": [
-    104,
-    14,
-    128,
-    38
-   ],
-   "items": {
-    "cash": 6,
-    "ammo": 8,
-    "food": 16,
-    "heal": 1
-   },
-   "recruits": {
-    "firefighter": 1
-   }
-  },
-  {
-   "name": "서쪽 주택가",
-   "box": [
-    8,
-    24,
-    24,
-    56
-   ],
-   "items": {
-    "cash": 7,
-    "ammo": 10,
-    "food": 21,
-    "heal": 1,
-    "cure": 1
-   },
-   "recruits": {
-    "police": 1,
-    "firefighter": 1
-   }
-  },
-  {
-   "name": "강변 창고",
-   "box": [
-    28,
-    16,
-    46,
-    56
-   ],
-   "items": {
-    "cash": 6,
-    "ammo": 12,
-    "food": 14,
-    "heal": 1
-   },
-   "recruits": {
-    "hunter": 1
-   }
-  },
-  {
-   "name": "광장",
-   "box": [
-    52,
-    36,
-    78,
-    56
+    30,
+    30
    ],
    "items": {
     "cash": 5,
-    "ammo": 8,
-    "food": 12,
+    "ammo": 6,
+    "food": 17
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "학교",
+   "box": [
+    30,
+    0,
+    72,
+    30
+   ],
+   "items": {
+    "cash": 3,
+    "ammo": 6,
+    "food": 14,
     "heal": 1,
     "cure": 1
    },
@@ -594,88 +747,261 @@
    }
   },
   {
-   "name": "병원 앞",
+   "name": "윗동네",
    "box": [
-    78,
-    46,
-    100,
-    76
+    72,
+    0,
+    92,
+    30
    ],
    "items": {
-    "cash": 6,
-    "ammo": 9,
-    "food": 16,
-    "heal": 3,
-    "cure": 2
+    "cash": 5,
+    "ammo": 5,
+    "food": 13,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "공원",
+   "box": [
+    96,
+    0,
+    128,
+    30
+   ],
+   "items": {
+    "cash": 2,
+    "ammo": 4,
+    "food": 8
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "시장",
+   "box": [
+    0,
+    28,
+    30,
+    50
+   ],
+   "items": {
+    "cash": 7,
+    "ammo": 6,
+    "food": 24,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "광장",
+   "box": [
+    36,
+    28,
+    66,
+    50
+   ],
+   "items": {
+    "cash": 5,
+    "ammo": 6,
+    "food": 9,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "병원",
+   "box": [
+    66,
+    28,
+    98,
+    56
+   ],
+   "items": {
+    "cash": 2,
+    "ammo": 5,
+    "food": 8,
+    "heal": 4,
+    "cure": 3
    },
    "recruits": {
     "nurse": 2
    }
   },
   {
-   "name": "남서쪽 골목",
+   "name": "마당집 골목",
    "box": [
-    0,
-    64,
+    96,
     28,
-    80
+    128,
+    50
    ],
    "items": {
-    "cash": 7,
-    "ammo": 10,
-    "food": 21,
+    "cash": 6,
+    "ammo": 6,
+    "food": 17,
     "heal": 1
    },
    "recruits": {
-    "police": 2
+    "firefighter": 1
+   }
+  },
+  {
+   "name": "창고 단지",
+   "box": [
+    0,
+    54,
+    30,
+    76
+   ],
+   "items": {
+    "cash": 4,
+    "ammo": 10,
+    "food": 14
+   },
+   "recruits": {
+    "hunter": 1
+   }
+  },
+  {
+   "name": "아파트",
+   "box": [
+    30,
+    54,
+    72,
+    82
+   ],
+   "items": {
+    "cash": 6,
+    "ammo": 5,
+    "food": 18,
+    "heal": 1,
+    "cure": 1
+   },
+   "recruits": {
+    "police": 1
+   }
+  },
+  {
+   "name": "경찰서와 소방서",
+   "box": [
+    66,
+    54,
+    98,
+    82
+   ],
+   "items": {
+    "cash": 3,
+    "ammo": 14,
+    "food": 6,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1,
+    "firefighter": 2
+   }
+  },
+  {
+   "name": "공장",
+   "box": [
+    96,
+    54,
+    128,
+    76
+   ],
+   "items": {
+    "cash": 5,
+    "ammo": 12,
+    "food": 9,
+    "cure": 1
+   },
+   "recruits": {
+    "firefighter": 1
+   }
+  },
+  {
+   "name": "남서 끝",
+   "box": [
+    0,
+    80,
+    30,
+    96
+   ],
+   "items": {
+    "cash": 5,
+    "ammo": 6,
+    "food": 13,
+    "heal": 1
+   },
+   "recruits": {
+    "police": 1
    }
   },
   {
    "name": "기차역",
    "box": [
-    38,
-    72,
-    74,
-    94
+    36,
+    80,
+    66,
+    96
    ],
    "items": {
-    "cash": 7,
-    "ammo": 10,
-    "food": 20,
-    "heal": 1,
-    "cure": 1
+    "cash": 4,
+    "ammo": 6,
+    "food": 12
    },
    "recruits": {
-    "firefighter": 1,
-    "police": 1
+    "nurse": 1
    }
   },
   {
-   "name": "공장 지대",
+   "name": "역앞",
    "box": [
-    104,
-    54,
-    127,
-    94
+    66,
+    80,
+    98,
+    96
    ],
    "items": {
-    "cash": 7,
-    "ammo": 14,
-    "food": 15,
-    "heal": 1
+    "cash": 5,
+    "ammo": 5,
+    "food": 10,
+    "heal": 1,
+    "cure": 1
+   }
+  },
+  {
+   "name": "정비소 거리",
+   "box": [
+    96,
+    80,
+    128,
+    96
+   ],
+   "items": {
+    "cash": 5,
+    "ammo": 7,
+    "food": 8
    },
    "recruits": {
-    "police": 1,
-    "firefighter": 1
+    "police": 1
    }
   },
   {
    "name": "하수도",
    "box": [
-    4,
-    106,
-    38,
-    120
+    0,
+    104,
+    30,
+    124
    ],
    "items": {
     "cash": 8,
@@ -695,10 +1021,10 @@
   {
    "name": "지하 연구소",
    "box": [
-    50,
-    104,
-    82,
-    122
+    46,
+    100,
+    84,
+    126
    ],
    "items": {
     "cash": 8,
@@ -720,29 +1046,29 @@
   {
    "name": "하수도",
    "door": [
-    20,
-    90
+    4,
+    60
    ],
    "outside": [
-    21,
-    84
+    10,
+    64
    ],
    "inside": [
-    8,
-    110
+    5,
+    108
    ],
    "exit": [
-    8,
-    116
+    5,
+    115
    ],
    "nest": [
-    33,
-    114
+    25,
+    118
    ],
    "box": [
     0,
     104,
-    44,
+    30,
     124
    ],
    "pack": {
@@ -756,29 +1082,29 @@
   {
    "name": "지하 연구소",
    "door": [
-    108,
-    92
+    101,
+    62
    ],
    "outside": [
-    112,
-    88
+    106,
+    63
    ],
    "inside": [
-    54,
+    52,
     117
    ],
    "exit": [
-    54,
+    52,
     110
    ],
    "nest": [
     78,
-    116
+    115
    ],
    "box": [
     46,
     100,
-    86,
+    84,
     126
    ],
    "pack": {
@@ -795,8 +1121,8 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    12,
-    4
+    64,
+    18
    ],
    "drop": {
     "cash": 4
@@ -805,8 +1131,8 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    60,
-    8
+    63,
+    47
    ],
    "drop": {
     "cash": 4
@@ -815,8 +1141,8 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    100,
-    34
+    125,
+    43
    ],
    "drop": {
     "cash": 4
@@ -825,8 +1151,8 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    22,
-    52
+    40,
+    58
    ],
    "drop": {
     "cash": 4
@@ -835,8 +1161,8 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    80,
-    70
+    64,
+    84
    ],
    "drop": {
     "cash": 4
@@ -845,42 +1171,20 @@
   {
    "unit": "Terran Machine Shop",
    "at": [
-    118,
-    80
-   ],
-   "drop": {
-    "cash": 4
-   }
-  },
-  {
-   "unit": "Terran Control Tower",
-   "at": [
-    41,
-    3
-   ],
-   "drop": {
-    "food": 3,
-    "cash": 1
-   }
-  },
-  {
-   "unit": "Terran Control Tower",
-   "at": [
-    104,
-    28
-   ],
-   "drop": {
-    "food": 3,
-    "cash": 1
-   }
-  },
-  {
-   "unit": "Terran Control Tower",
-   "at": [
-    14,
+    125,
     62
    ],
    "drop": {
+    "cash": 4
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    54,
+    6
+   ],
+   "drop": {
     "food": 3,
     "cash": 1
    }
@@ -888,8 +1192,19 @@
   {
    "unit": "Terran Control Tower",
    "at": [
-    59,
-    76
+    18,
+    32
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    125,
+    17
    ],
    "drop": {
     "food": 3,
@@ -900,7 +1215,7 @@
    "unit": "Terran Control Tower",
    "at": [
     90,
-    90
+    32
    ],
    "drop": {
     "food": 3,
@@ -910,8 +1225,19 @@
   {
    "unit": "Terran Control Tower",
    "at": [
-    46,
-    40
+    51,
+    73
+   ],
+   "drop": {
+    "food": 3,
+    "cash": 1
+   }
+  },
+  {
+   "unit": "Terran Control Tower",
+   "at": [
+    79,
+    89
    ],
    "drop": {
     "food": 3,
@@ -921,8 +1247,8 @@
   {
    "unit": "Terran Nuclear Silo",
    "at": [
-    90,
-    8
+    8,
+    6
    ],
    "drop": {
     "ammo": 4
@@ -931,8 +1257,8 @@
   {
    "unit": "Terran Nuclear Silo",
    "at": [
-    36,
-    56
+    27,
+    73
    ],
    "drop": {
     "ammo": 4
@@ -941,8 +1267,8 @@
   {
    "unit": "Terran Nuclear Silo",
    "at": [
-    120,
-    60
+    80,
+    69
    ],
    "drop": {
     "ammo": 4
@@ -951,8 +1277,8 @@
   {
    "unit": "Terran Nuclear Silo",
    "at": [
-    45,
-    83
+    110,
+    84
    ],
    "drop": {
     "ammo": 4
@@ -961,179 +1287,103 @@
  ],
  "props": [
   {
-   "unit": "Terran Barracks",
-   "at": [
-    28,
-    16
-   ]
-  },
-  {
-   "unit": "Terran Barracks",
-   "at": [
-    84,
-    40
-   ]
-  },
-  {
    "unit": "Terran Academy",
    "at": [
-    16,
-    40
+    47,
+    19
    ]
   },
   {
-   "unit": "Terran Academy",
+   "unit": "Terran Science Facility",
+   "at": [
+    76,
+    32
+   ]
+  },
+  {
+   "unit": "Terran Barracks",
+   "at": [
+    75,
+    58
+   ]
+  },
+  {
+   "unit": "Terran Factory",
    "at": [
     112,
-    80
-   ]
-  },
-  {
-   "unit": "Terran Factory",
-   "at": [
-    102,
-    54
-   ]
-  },
-  {
-   "unit": "Terran Factory",
-   "at": [
-    6,
-    30
-   ]
-  },
-  {
-   "unit": "Terran Science Facility",
-   "at": [
-    90,
-    54
-   ]
-  },
-  {
-   "unit": "Terran Science Facility",
-   "at": [
-    48,
-    84
+    59
    ]
   },
   {
    "unit": "Terran Starport",
    "at": [
-    114,
-    10
-   ]
-  },
-  {
-   "unit": "Terran Armory",
-   "at": [
-    70,
-    26
-   ]
-  },
-  {
-   "unit": "Terran Armory",
-   "at": [
-    22,
-    70
+    50,
+    88
    ]
   },
   {
    "unit": "Terran Command Center",
    "at": [
-    60,
-    43
-   ]
-  },
-  {
-   "unit": "Terran Bunker",
-   "at": [
-    74,
-    66
-   ]
-  },
-  {
-   "unit": "Terran Bunker",
-   "at": [
-    36,
-    46
-   ]
-  },
-  {
-   "unit": "Terran Bunker",
-   "at": [
-    92,
-    20
-   ]
-  },
-  {
-   "unit": "Terran Bunker",
-   "at": [
-    18,
-    81
+    51,
+    32
    ]
   },
   {
    "unit": "Protoss Pylon",
    "at": [
-    6,
-    8
+    45,
+    41
    ]
   },
   {
    "unit": "Protoss Pylon",
    "at": [
-    18,
-    16
+    58,
+    41
    ]
   },
   {
-   "unit": "Protoss Pylon",
+   "unit": "Terran Bunker",
    "at": [
-    70,
-    40
+    48,
+    51
    ]
   },
   {
-   "unit": "Protoss Pylon",
+   "unit": "Terran Bunker",
    "at": [
-    98,
-    74
+    108,
+    51
    ]
   },
   {
-   "unit": "Terran Comsat Station",
+   "unit": "Terran Bunker",
    "at": [
-    120,
-    14
+    84,
+    77
    ]
   },
   {
-   "unit": "Terran Comsat Station",
+   "unit": "Terran Bunker",
    "at": [
-    54,
-    88
-   ]
-  },
-  {
-   "unit": "Terran Comsat Station",
-   "at": [
-    9,
-    61
+    22,
+    25
    ]
   }
  ],
  "prop_names": {
   "Terran Beacon": "밟는 곳",
+  "Terran Academy": "학교 강단",
+  "Terran Science Facility": "병원 접수대",
   "Terran Barracks": "경찰서",
-  "Terran Academy": "학교",
-  "Terran Factory": "정비소",
-  "Terran Science Facility": "병원",
-  "Terran Starport": "버스 터미널",
-  "Terran Armory": "철물점",
+  "Terran Factory": "공장 기계",
+  "Terran Starport": "매표소",
   "Terran Command Center": "시청",
-  "Terran Bunker": "검문소",
   "Protoss Pylon": "광장 조형물",
-  "Terran Comsat Station": "방송국"
+  "Terran Physics Lab": "낡은 기계",
+  "Terran Covert Ops": "사물함",
+  "Terran Comsat Station": "발전기",
+  "Terran Bunker": "검문소"
  },
  "box_names": {
   "Terran Machine Shop": [
@@ -1331,10 +1581,10 @@
   "infected": "좀비"
  },
  "leaderboard": "남은 식량",
- "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건에 다가가면 줍습니다. 금고·자판기·무기 상자는 A로 찍어 부수면 물건이 나옵니다.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 집니다.",
+ "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건은 대부분 건물 안에 있고 다가가면 줍습니다. {흰색}막힌 문, 금고, 자판기, 무기 상자{기본}는 A로 찍어 부수세요.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 집니다.",
  "briefing": [
   "{노랑}도시에 좀비가 퍼졌습니다.|{기본}60분 뒤 가운데 광장으로 구조선이 옵니다.",
-  "각자 탈출자 한 명으로 시작합니다.|바닥에 있는 돈, 탄약, 식량은 다가가면 줍습니다.",
+  "각자 탈출자 한 명으로 시작합니다.|건물의 문을 부수고 들어가 돈, 탄약, 식량을 주우세요.",
   "좀비를 잡을 때마다 탄약이 줄어듭니다.|식량은 가만히 있어도 줄고, 다 떨어지면 죽습니다.",
   "낮에는 길에 좀비가 없습니다. 이때 물자를 모으세요.|밤에는 사방에서 좀비가 찾아옵니다.",
   "좀비가 오래 붙어 있으면 감염됩니다.|3분 안에 치료제를 못 구하면 죽습니다.",
@@ -1349,7 +1599,7 @@
  ],
  "messages": {
   "prices": "{노랑}상점 값{기본}  식량 {흰색}250{기본}, 탄약 {흰색}250{기본}, 치료 {흰색}350{기본}, 치료제 {흰색}450{기본}, 지원금 {흰색}400{기본}|지뢰 {흰색}80{기본}, 수리 로봇 {흰색}500{기본}, 자동 포탑 {흰색}700{기본}, 부활 {흰색}800{기본} (첫 번은 공짜)",
-  "start": "{노랑}낮에는 길이 안전합니다. 돈, 탄약, 식량부터 주우세요.|{기본}상점은 지도 오른쪽 아래에 있습니다. 심부름꾼을 단축키로 지정해 두면 편합니다.",
+  "start": "{노랑}건물 안에 물건이 많습니다. 막힌 문은 A로 찍어 부수고 들어가세요.|{기본}상점은 지도 오른쪽 아래에 있습니다. 심부름꾼을 단축키로 지정해 두면 편합니다.",
   "day": "{초록}날이 밝았습니다. 길에 있던 좀비가 다 죽었습니다.",
   "night": "{빨강}{밤}번째 밤입니다. 좀비가 몰려옵니다.",
   "got_cash": "{초록}돈 +{수}",

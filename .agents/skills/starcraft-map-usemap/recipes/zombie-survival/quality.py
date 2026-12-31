@@ -18,6 +18,7 @@ import re
 import struct
 
 import form
+import rooms as city  # 방 그리기. 이 파일에서는 rooms 라는 이름을 다른 데 쓴다
 from engine import (BARRACKS, BEACON, BUNKER, CLOCK, COLORS, GHOST, ITEMS, TOWER, allot, core_box, core_share, leavers, night_memory, option,
                     option_units, plain, portion, scmap, sign, total)
 import compare_maps  # engine 이 scripts 폴더를 길에 넣은 다음이라야 찾는다
@@ -80,6 +81,9 @@ GOOD = {("익숙한 사람", 1): (50, 98), ("서툰 사람", 1): (10, 85), ("익
 GAP = 25                        # 익숙한 사람이 혼자일 때와 여럿일 때의 차이 한계(%)
 LAZY = 20                       # 한 가지 방법만 되풀이했을 때 이겨도 되는 한계(%)
 OPEN_MAX = 24                   # 벽 하나 없는 정사각형 빈터의 한계(타일)
+ROOM_LAND = 300                 # 거리 이만큼(칸)에 방 하나. 원본은 230칸쯤에 하나다
+INDOORS = 0.8                   # 거리의 물자와 동료 가운데 방 안에 두는 몫
+YARD, YARD_MAX = 12, 15         # 12x12 넘게 트인 땅은 거리의 15% 까지. 방이 있는 원본 셋은 4~5% 다
 ROAD_MIN, ROAD_GOOD = 3, 5      # 길 너비(타일). 이보다 좁으면 거절한다 / 이 너비가 넘는 것이 좋다
 SUPPLY = 0.5                    # 여럿이 다 주웠을 때 식량이 먹을 양의 몇 할은 되어야 하는가
 SAME_LAND, SAME_TEXT = 0.45, 3  # 예시와 지형이 이만큼 겹치거나 문장이 이만큼 넘게 같으면 베낀 것으로 본다
@@ -160,6 +164,7 @@ def texts(d):
     out += [(f"names.{k}", d.get("names", {}).get(k)) for k in d.get("units", {})]
     out += [(f"prop_names.{k}", v) for k, v in d.get("prop_names", {}).items()]
     out += [(f"box_names.{k}", v[0]) for k, v in d.get("box_names", {}).items()]
+    out += [("map.doors.name", d["map"]["doors"]["name"])] if (d["map"].get("doors") or {}).get("name") else []
     out += [(f"settings.{x['unit']}", x["name"]) for x in d.get("settings", [])]
     out += [(f"forces.{k}", d.get("forces", {}).get(k)) for k in ("survivors", "infected")]
     out += [(f"shop.{i.get('key')}.bought", i.get("bought")) for i in d.get("shop", {}).get("items", [])]
@@ -386,12 +391,21 @@ def check_form(d, rep=None):
     wrong = [f"{i + 1}번째 줄이 {len(r)}칸" for i, r in enumerate(m["rows"]) if len(r) != w // 2]
     if len(m["rows"]) != h // 2 or wrong:
         rep.no("지형", f"map.rows 는 {w // 2}칸 x {h // 2}줄이어야 합니다 (지금 {len(m['rows'])}줄{', ' + ', '.join(wrong[:4]) if wrong else ''}).", fatal=True)
-    unknown = ({ch for r in m["rows"] for ch in r} | set(m["order"])) - set(m["legend"]) - {"."}
+    unknown = ({ch for r in m["rows"] for ch in r} | set(m["order"])) - set(m["legend"]) - set(m.get("flat", {})) - {"."}
     if unknown:
         rep.no("지형", f"map.legend 에 없는 글자가 있습니다: {sorted(unknown)}", fatal=True)
+    for why in city.faults(d):
+        rep.no("방", why)
+    if not m.get("rooms") and not m.get("open_field"):
+        rep.no("방", "map.rooms 가 없습니다. 이 놀이는 방을 하나씩 부수고 들어가 뒤지는 도시입니다. sketch.py 의 City 로 집과 가게를 그리세요. "
+               "일부러 벌판으로 만들 때만 map.open_field 를 true 로 적습니다.")
+    if (m.get("doors") or {}).get("wide") == units.get("barricade") and units.get("barricade"):
+        full = d["stats"]["barricade"]["hp"]
+        if not 0.4 * full <= m["doors"]["hp"] <= full:
+            rep.no("방", f"map.doors.hp 는 바리케이드 체력 {full} 의 40~100% 로 적으세요. 테란 건물은 1/3 아래면 불이 붙어 저절로 무너집니다.")
     if m["legend"].get(".", m["ground"]) != m["ground"]:
         rep.no("지형", f"legend 의 '.' 은 ground({m['ground']}) 와 같은 번호여야 합니다. 비워 둔 칸은 ground 그대로 남습니다.")
-    unpainted = {ch for r in m["rows"] for ch in r} - set(m["order"]) - {"."}
+    unpainted = {ch for r in m["rows"] for ch in r} - set(m["order"]) - set(m.get("flat", {})) - {"."}
     if unpainted:
         rep.no("지형", f"map.order 에 없는 글자는 칠해지지 않습니다: {sorted(unpainted)}")
     outside = [(n, at) for n, at in [("rescue", d["rescue"]), *[(f"starts {i + 1}번째", s) for i, s in enumerate(d["starts"])],
@@ -513,7 +527,10 @@ def check_fresh(d, rep):
         with open(rows, encoding="utf-8") as f:
             land = [r.rstrip("\n") for r in f if r.strip() and not r.startswith(";")]
         other.setdefault("dens", [])
-        mine = "".join(d["map"]["rows"])
+        if isinstance(other["map"].get("rooms"), str):
+            with open(os.path.join(here, other["map"]["rooms"]), encoding="utf-8") as f:
+                other["map"].update(json.load(f))
+        land, mine = city.picture(other["map"], land), "".join(city.picture(d["map"], d["map"]["rows"]))
         near = max((alike(mine, "".join(t)) for t in turned(land) if len(t) == len(d["map"]["rows"]) and len(t[0]) == len(d["map"]["rows"][0])), default=0)
         same = len(say(d) & say(other))
         rep.note(f"예시 {name[:-5]} 와 견주면: 지형이 {100 * near:.0f}% 겹치고 같은 문장이 {same}개")
@@ -689,6 +706,7 @@ def fixed_spots(d):
         out += [("설계도", at, 2) for at in option(d, "build")["spots"]] + [("배럭", at, 3) for at in option(d, "build")["barracks"]]
     if option(d, "core"):
         out += [("핵", option(d, "core")["at"], 4), ("핵을 지키는 적", option(d, "core")["guard"]["at"], 2)]
+    out += [("문", at, 2) for _unit, at in city.doors(d)]
     return out + [("상자", b["at"], 3) for b in d["boxes"]] + [("건물", b["at"], 3) for b in d["props"]]
 
 
@@ -772,6 +790,7 @@ def check_spots(d, b, rep):
     todo += [(f"소굴 {x['name']} {k}", BEACON, x[k]) for x in d["dens"] for k in ("door", "exit")]
     todo += [(f"{k} {i}번째", x["unit"], x["at"]) for k in ("boxes", "props") for i, x in enumerate(d[k], 1)]
     todo += [("extra_units", u.get(x["unit"], x["unit"]), x["at"]) for x in d["extra_units"]]
+    todo += [(f"문 {i}번째", unit, at) for i, (unit, at) in enumerate(city.doors(d), 1)]
     if option(d, "build"):
         todo += [("options.build.barracks", BARRACKS, at) for at in option(d, "build")["barracks"]]
     if option(d, "core"):
@@ -788,6 +807,32 @@ def check_spots(d, b, rep):
                 rep.no("자리", f"{what} {tuple(at)} 가 {taken[cell]} 과 겹칩니다.")
                 break
             taken[cell] = f"{what} {tuple(at)}"
+
+
+def check_rooms(d, g, base, rep):
+    """방이 넉넉한가, 다 들어갈 수 있는가, 거리가 휑하지 않은가."""
+    x0, y0, x1, y1 = d["map"]["street"]
+    rooms = [r for r in d["map"]["rooms"] if x0 <= r["box"][0] < x1 and y0 <= r["box"][1] < y1]
+    need = round((x1 - x0) * (y1 - y0) / ROOM_LAND)
+    shut = [f"{r.get('name', '방')} {tuple(r['box'][:2])}" for r in rooms if not city.inside(r) & set(base)]
+    size, wide = {}, set()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if (x, y) in base:
+                size[x, y] = 1 + min(size.get((x - 1, y), 0), size.get((x, y - 1), 0), size.get((x - 1, y - 1), 0))
+                if size[x, y] >= YARD:
+                    wide |= {(x - i, y - j) for i in range(YARD) for j in range(YARD)}
+    share = 100 * len(wide) / max(1, sum(x0 <= x < x1 and y0 <= y < y1 for x, y in base))
+    locked = sum(any(city.closed(o) for o in r.get("doors", [])) and all(city.closed(o) for o in r["doors"]) for r in rooms)
+    rep.note(f"방: {len(rooms)}개(기준 {need}개), 문을 부숴야 들어가는 방 {locked}개, {YARD}x{YARD} 넘게 트인 땅이 거리의 {share:.0f}%")
+    if len(rooms) < need:
+        rep.no("방", f"거리에 방이 {len(rooms)}개입니다. {need}개는 있어야 합니다({ROOM_LAND}칸에 하나). 빈 땅에 집을 줄지어 놓으세요.")
+    if shut:
+        rep.no("방", f"들어갈 수 없는 방이 있습니다: {', '.join(shut[:6])}{' 등' if len(shut) > 6 else ''}. 문을 내거나, 문 앞을 막은 벽을 치우세요.")
+    if share > YARD_MAX:
+        rep.no("방", f"{YARD}x{YARD}칸 넘게 트인 땅이 거리의 {share:.0f}% 입니다. {YARD_MAX}% 아래여야 골목을 돌아다니는 도시가 됩니다. 넓은 데에 방이나 담을 놓으세요.")
+    if locked * 3 < len(rooms):
+        rep.no("방", f"부수고 들어가는 방이 {locked}개뿐입니다. 셋에 하나는 문을 닫아 두어야 뒤질 곳을 고르게 됩니다.")
 
 
 def check_map(d, b, rep=None):
@@ -872,17 +917,20 @@ def check_map(d, b, rep=None):
         rep.no("지형", f"({corner[0] - best + 1},{corner[1] - best + 1}) 부터 {best}x{best} 타일이 텅 비어 있습니다. {OPEN_MAX}x{OPEN_MAX} 보다 큰 빈터에는 건물이나 벽을 넣으세요.")
     if not 20 <= share <= 65:
         rep.no("지형", f"거리에서 막힌 땅이 {share:.0f}% 입니다. 20~65% 여야 골목이 생기고 돌아다닐 데도 남습니다.")
-    if len(lumps) < 6 or len({(w, h) for _n, w, h in lumps}) < 5 or odd * 4 < len(lumps):
+    if d["map"].get("rooms"):
+        check_rooms(d, g, base, rep)
+    elif len(lumps) < 6 or len({(w, h) for _n, w, h in lumps}) < 5 or odd * 4 < len(lumps):
         rep.no("지형", f"벽 덩어리 {len(lumps)}개 가운데 네모가 아닌 것이 {odd}개입니다. 여섯 개 넘게, 크기도 다섯 가지 넘게, "
                "넷에 하나는 꺾인 모양으로 그리세요. 이어진 물은 통째로 한 덩이로 셉니다.")
     letters = collections.Counter(ch for r in d["map"]["rows"] for ch in r)
-    if sum(1 for n in letters.values() if n * 50 >= sum(letters.values())) < 4:
+    if not d["map"].get("rooms") and sum(1 for n in letters.values() if n * 50 >= sum(letters.values())) < 4:
         rep.no("지형", "맵의 2% 를 넘는 바닥 종류가 네 가지보다 적습니다. 길·맨땅·물처럼 동네를 알아볼 바닥을 더 쓰세요.")
     # 물자 놓을 자리
     rng = random.Random(d["map"]["seed"])
     luck = {(x, y): rng.random() for y in range(g.h) for x in range(g.w)}     # 경계 타일이 조금 달라져도 나머지 자리는 그대로다
     busy = keep_clear(d, [])
-    plan, goods = [], []
+    plan, goods, lot = [], [], city.indoors(d)
+    locked = {n for n, r in enumerate(d["map"].get("rooms", [])) if all(city.closed(o) for o in r.get("doors", []))}
     for a in d["areas"]:
         ax0, ay0, ax1, ay1 = a["box"]
         den = next((x for x in d["dens"] if x["box"][0] <= ax0 and ax1 <= x["box"][2] and x["box"][1] <= ay0 and ay1 <= x["box"][3]), None)
@@ -891,6 +939,19 @@ def check_map(d, b, rep=None):
                  if (x, y) in reach and g.roomy(x, y) and (x, y) not in busy]
         cells.sort(key=luck.get)
         spots, mine = [], []
+        lots, held = collections.defaultdict(list), collections.Counter()          # 방마다 빈 칸, 방마다 놓은 수
+        for c in cells:
+            lots[lot.get(c)].append(c)
+
+        def take():
+            """다음 자리. 다섯에 넷은 방 안에, 덜 놓인 방부터 고른다."""
+            rooms = sorted((k for k in lots if k is not None), key=lambda k: (held[k], luck[lots[k][-1]] if lots[k] else 0))
+            for k in [*rooms, None] if rooms and rng.random() < INDOORS else [None, *rooms]:
+                while lots.get(k) and lots[k][-1] in busy:
+                    lots[k].pop()
+                if lots.get(k):
+                    held[k] += 1
+                    return lots[k].pop()
         wanted = {**a.get("items", {}), **a.get("recruits", {}), **a.get("foes", {})}
         strange = [r for r in wanted if r not in d["units"]]
         if strange:
@@ -898,12 +959,10 @@ def check_map(d, b, rep=None):
         if any(r in d["foes"] and n for r, n in wanted.items()) and not den:
             rep.no("물자", f"areas 의 {a['name']} 은 거리인데 적이 있습니다. 첫 낮은 안전해야 하니 적은 소굴에만 두세요.")
         for role in [r for r, n in wanted.items() if r not in strange for _ in range(n)]:
-            while cells and cells[-1] in busy:
-                cells.pop()
-            if not cells:
+            at = take()
+            if at is None:
                 break
-            at = cells.pop()
-            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if at not in lot or not dx or not dy}      # 방 안에서는 비스듬히 붙어도 된다
             spots.append(at)
             mine.append((role, at))
         want = sum(n for r, n in wanted.items() if r not in strange)
@@ -938,7 +997,8 @@ def check_map(d, b, rep=None):
         if mine:
             mid = [sum(p[1][i] for p in mine) / len(mine) for i in (0, 1)]
             at = min((p[1] for p in mine), key=lambda q: abs(q[0] - mid[0]) + abs(q[1] - mid[1]))
-            nodes.append({"name": a["name"], "at": tuple(den["outside"]) if den else at, "den": den, "goods": collections.Counter(p[0] for p in mine)})
+            nodes.append({"name": a["name"], "at": tuple(den["outside"]) if den else at, "den": den, "goods": collections.Counter(p[0] for p in mine),
+                          "shut": len({lot[p[1]] for p in mine if lot.get(p[1]) in locked})})
     if not nodes:
         rep.no("물자", "areas 에 물자를 하나도 놓지 못했습니다.", fatal=True)
         rep.pause()
@@ -1104,6 +1164,8 @@ def check_paths(d, b):
     base = g.far(d["starts"][0])
     rep = Report()
     cut = [tuple(at) for at in [*d["starts"], *d["gates"], d["rescue"], *[x["door"] for x in d["dens"]]] if tuple(at) not in base]
+    x0, y0, x1, y1 = d["map"]["street"]
+    cut += [f"{r.get('name', '방')} {tuple(r['box'][:2])}" for r in d["map"].get("rooms", []) if x0 <= r["box"][0] < x1 and y0 <= r["box"][1] < y1 and not city.inside(r) & set(base)]
     if cut:
         rep.no("길", f"장식이 길을 막았습니다: {cut}. map.seed 를 바꾸세요.")
     rep.finish()
@@ -1161,6 +1223,8 @@ class Game:
         self.rng.shuffle(order)
         self.team = [self.person(len(self.nodes) + i) for i in order[:people]]
         self.dps = {r: self.power(u) for r, u in d["units"].items()}
+        dmg, hits, rate = self.dps["hero"][:3]
+        self.knock = (d["map"].get("doors") or {"hp": 0})["hp"] / max(1, (dmg - 1) * hits * rate) + 2       # 문 하나 부수고 들어가는 초
         # eud_night: 사거리보다 짧아진 시야만큼 다가오는 적을 못 쏘는 초. 적이 제일 느릴 때(한 프레임 3.6픽셀)로 넉넉히 잡는다
         dark, self.blind = option(d, "eud_night"), {}
         # 시야가 안 준 동료가 곁에 있으면 앞을 봐 주니 그대로 쏜다
@@ -1433,6 +1497,9 @@ class Game:
         k = max((k for k in want if bag[k]), key=lambda k: want[k] * self.rng.uniform(0.5, 1.5), default=None)
         if k is None:
             return
+        if n["shut"] and bag is n["goods"] and self.rng.random() < n["shut"] / max(1, sum(bag.values())):       # 새 방이면 문부터 부순다
+            n["shut"] -= 1
+            p["work"] += self.knock / self.skill
         bag[k] -= 1
         if k in ("cash", "ammo", "food"):
             p["money" if k == "cash" else k] += portion(d, self.rng.choice(d["pickups"][k]), self.absent)

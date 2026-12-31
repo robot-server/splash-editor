@@ -137,6 +137,7 @@ def used_units(d):
     """맵에 한 번이라도 나올 수 있는 유닛. 이들의 죽음 수는 변수로 못 쓴다."""
     return ({u for u, *_rest in option_units(d)} | ({BARRACKS} if option(d, "build") else set()) |
             {*d["units"].values(), BEACON, GHOST, "Map Revealer", "Start Location"}
+            | {u for k, u in (d["map"].get("doors") or {}).items() if k in ("wide", "side")}
             | {sign(d, i) for i in d["shop"]["items"]} | {b["unit"] for b in d["boxes"]} | {p["unit"] for p in d["props"]}
             | {x["unit"] for x in d.get("extra_units", [])})
 

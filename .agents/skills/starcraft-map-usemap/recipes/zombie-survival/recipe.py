@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import engine  # noqa: E402
 import quality  # noqa: E402
+import rooms  # noqa: E402
 from engine import ALLY, BARRACKS, BEACON, FOE, FRAMES, GHOST, ITEMS, plain, rich, scmap  # noqa: E402
 
 sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
@@ -117,9 +118,14 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
     if isinstance(rows, str):
         with open(os.path.join(folder, rows), encoding="utf-8") as f:
             d["map"]["rows"] = [r.rstrip("\n") for r in f if r.strip() and not r.startswith(";")]
+    if isinstance(d.get("map", {}).get("rooms"), str):         # 방과 점선은 따로 둔 파일에서 읽어도 된다
+        d["map"].update(read(os.path.join(folder, d["map"]["rooms"])))
     for key in ("props", "dens", "boxes", "locations", "extra_units", "settings"):
         d.setdefault(key, [])
     d["_path"] = os.path.realpath(path)
+    if isinstance(d.get("map", {}).get("rooms"), list) and not rooms.faults(d):      # 잘못 그린 방은 검사가 알려 준다
+        d["props"] += rooms.furnish(d)
+        d["map"].pop("furniture", None)                        # 한 번 놓았으면 끝이다. 읽은 설계를 다시 저장해 읽어도 늘지 않는다
     return d
 
 
@@ -163,8 +169,12 @@ class Builder:
                 for i, c in enumerate(row):
                     if c == ch:
                         strokes += [(2 * i, j, self.m["legend"][ch], 1) for j in (2 * r, 2 * r + 1) if (i + j) % 2 == 0]
-        self.c.isom_batch(strokes)
+        if strokes:
+            self.c.isom_batch(strokes)
         self.c._tile_grid = None
+        if self.m.get("flat") or self.m.get("rooms"):
+            scmap.settle_tile_variants(self.c, self.m["tileset"], self.m["seed"])
+            rooms.Painter(self.c, self.d).paint()
 
     def decorate(self, busy):
         """길을 막지 않는 두대드를 흩는다. 바닥이 모두 같은 자리에만 놓아 경계가 잘리지 않는다."""
@@ -173,14 +183,17 @@ class Builder:
         kind = [[ground.get(t >> 4) for t in row] for row in self.c.tiles(0, 0, self.w, self.h)]
         walk = scmap.doodad_walk_table(ts)
         rules, pool = self.m.get("decor", {}), {}
-        for x in self.c.doodad_catalogue():
+        shape = {x["id"]: x for x in self.c.doodad_catalogue()}
+        for i, x, y in self.m.get("signs", []):              # 자리를 정해 둔 장식: 간판, 나무, 돌탑
+            scmap.place_doodad(self.c, i, x, y, shape[i]["w"], shape[i]["h"])
+        for x in shape.values():
             if x["kind"] in rules and x["w"] * x["h"] <= rules[x["kind"]][1]:
                 if walk.get(x["id"], {}).get("walk") or rules[x["kind"]][2:] == ["solid"]:
                     pool.setdefault(x["kind"], []).append(x)
         left = {k: v[0] for k, v in rules.items()}
         cells = [(x, y) for y in range(1, self.h - 9) for x in range(1, self.w - 9)]
         rng.shuffle(cells)
-        busy = set(busy)
+        busy = set(busy) | {(x + a, y + b) for i, x, y in self.m.get("signs", []) for a in range(-1, shape[i]["w"] + 1) for b in range(-1, shape[i]["h"] + 1)}
         for x, y in cells:
             k = kind[y][x]
             if not left.get(k) or not pool.get(k):
@@ -238,6 +251,9 @@ class Builder:
             self.define(unit, plain(name), self.plain_stats(unit), "none")
         for unit, (name, hp) in d.get("box_names", {}).items():
             self.define(unit, plain(name), {"hp": hp}, "none")
+        gate = self.m.get("doors") or {}
+        for unit in {gate.get("wide"), gate.get("side")} - {None, self.u.get("barricade")}:
+            self.define(unit, plain(gate["name"]), {"hp": gate["hp"]}, "none")
         for unit, name, st, made in engine.option_units(d):
             self.define(unit, plain(name), st or self.plain_stats(unit), people if made else "none")
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
@@ -290,6 +306,11 @@ class Builder:
             self.put(x["unit"], x["at"], 12)
         for unit in self.c.units()[solid:]:                      # 부술 까닭이 없는 건물
             self.c.edit("unit", "set", self.c.path, str(unit["index"]), "--invincible", "on")
+        for unit, at in rooms.doors(d):                         # 부숴야 들어가는 문. 바리케이드와 같은 건물이면 체력을 깎아 세운다
+            self.put(unit, at, 12)
+            if unit == u.get("barricade"):
+                share = round(100 * self.m["doors"]["hp"] / d["stats"]["barricade"]["hp"])
+                self.c.edit("unit", "set", self.c.path, str(len(self.c.units()) - 1), "--hp", str(share))
         for role, at in plan:
             grid = 0 if role in ITEMS else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
             self.raw(u[role], at, 8 if role in d["foes"] else 12, grid, grid)

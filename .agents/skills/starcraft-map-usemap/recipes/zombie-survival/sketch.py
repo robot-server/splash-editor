@@ -14,6 +14,7 @@
     g.block(10, 5, 16, 8, "#")                      # 건물터. 둘을 겹치면 ㄱ자가 된다
     g.save("town.txt", ["설명 한 줄"])
 """
+import json
 import math
 import os
 import sys
@@ -62,6 +63,49 @@ class Sketch:
     def save(self, path, notes=()):
         with open(path, "w", encoding="utf-8") as f:
             f.write("".join(f"; {n}\n" for n in notes) + "\n".join("".join(r) for r in self.rows) + "\n")
+
+
+class City(Sketch):
+    """방이 줄지어 붙은 도시. 길과 마당은 글자로, 방은 타일 좌표로 적는다. 다 그리면 save 가 밑그림과 map.rooms 를 함께 낸다.
+
+        c = City(64, 64, "-")                                # 바탕은 골목
+        c.road(0, 24, 127, 29)                               # 타일 좌표. 양 끝을 모두 칠한다. 짝수에서 시작해 홀수에서 끝난다
+        c.row(0, 4, [10, 10, 8], 9, "n", "집")               # 왼쪽부터 너비 10, 10, 8 인 집 셋. 문은 위쪽
+        c.room(36, 56, 20, 10, [["s", 3], ["n", 12, "open"]], inner=[[44, 60, 2, 3]], name="마트")
+        c.save("town.txt", ["설명"]); print(json.dumps(c.rooms, ensure_ascii=False))
+    """
+
+    def __init__(self, w, h, ground="-"):
+        super().__init__(w, h, ground)
+        self.rooms, self.lanes = [], []
+
+    def fill(self, x0, y0, x1, y1, ch):
+        self.block(x0 // 2, y0 // 2, x1 // 2, y1 // 2, ch)
+
+    def road(self, x0, y0, x1, y1, ch="=", lane=True):
+        self.fill(x0, y0, x1, y1, ch)
+        w, h = x1 - x0 + 1, y1 - y0 + 1
+        if lane and min(w, h) >= 4:
+            self.lanes.append([x0, y0 + h // 2, x1, y0 + h // 2] if w > h else [x0 + w // 2, y0, x0 + w // 2, y1])
+
+    def room(self, x, y, w, h, doors, inner=(), name="집", **more):
+        self.rooms.append({"name": name, "box": [x, y, w, h], "doors": [list(o) for o in doors], **({"inner": [list(i) for i in inner]} if inner else {}), **more})
+
+    def save(self, path, notes=()):
+        """밑그림은 path 에, 방과 점선은 이름 뒤에 -rooms.json 을 붙인 파일에 적는다. 설계의 map.rows 와 map.rooms 에 두 이름을 적는다."""
+        super().save(path, notes)
+        with open(os.path.splitext(path)[0] + "-rooms.json", "w", encoding="utf-8") as f:
+            f.write('{"rooms": [\n ' + ",\n ".join(json.dumps(r, ensure_ascii=False) for r in self.rooms) + '\n],\n"lanes": ' + json.dumps(self.lanes) + "}\n")
+
+    def row(self, x, y, widths, h, side, name="집", back=0, **more):
+        """집 한 줄. side 는 앞문이 난 쪽. back 번째마다 뒷문도 낸다. 문 자리는 집마다 조금씩 다르게 한다."""
+        for n, w in enumerate(widths):
+            k = 2 + (x // 2 + y + n) % max(1, w - 6)
+            doors = [[side, k]]
+            if back and n % back == back - 1:
+                doors.append([{"n": "s", "s": "n"}[side], w - 3 - k if w - 3 - k >= 1 else 2])
+            self.room(x, y, w, h, doors, name=f"{name} {n + 1}", **more)
+            x += w
 
 
 def types(tileset):

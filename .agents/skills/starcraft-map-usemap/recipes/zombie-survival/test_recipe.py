@@ -25,6 +25,7 @@ import engine  # noqa: E402
 import form  # noqa: E402
 import quality  # noqa: E402
 import recipe  # noqa: E402
+import rooms  # noqa: E402
 
 EX = os.path.join(HERE, "examples")
 TOWN, MINE = os.path.join(EX, "old-town.json"), os.path.join(EX, "snow-mine.json")
@@ -643,6 +644,38 @@ class Form(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "미리 놓아 둘 데가 없습니다"):
                 quality.stash(d, Land(rooms))
 
+    def test_bad_rooms_are_told(self):
+        for change, word in (
+                (lambda m: m.pop("rooms"), "map.rooms 가 없습니다"),
+                (lambda m: m["rooms"][0].update(box=[1, 4, 10, 9]), "짝수여야"),
+                (lambda m: m["rooms"][1].update(box=[8, 4, 10, 9]), "겹칩니다"),
+                (lambda m: m["rooms"][0].update(doors=[["n", 8]]), "벽을 벗어납니다"),
+                (lambda m: m["rooms"][0].update(floor="Snow"), "바닥 Snow 은 타일셋 0 에 없습니다"),
+                (lambda m: m["doors"].pop("wide"), "map.doors.wide 에"),
+                (lambda m: m["doors"].update(hp=100), "40~100%"),
+                (lambda m: m["flat"].update({"=": "Snow"}), "map.flat 의 = = Snow"),
+                (lambda m: m.update(tileset=1, flat={}), "벽으로 쓸 건물 지형이 없습니다")):
+            d = design()
+            change(d["map"])
+            with self.assertRaisesRegex(SystemExit, word):
+                quality.check_form(d)
+
+    def test_furniture_leaves_the_way_open(self):
+        d = recipe.load(TOWN)
+        want = sum(recipe.read(TOWN)["map"]["furniture"].values())
+        names = set(recipe.read(TOWN)["map"]["furniture"])
+        placed = [x for x in d["props"] if x["unit"] in names]
+        self.assertGreater(len(placed), 0.8 * want)
+        self.assertEqual(d["props"], recipe.load(TOWN)["props"], "같은 설계는 같은 자리에 놓인다")
+        foot = {(x["at"][0] - i, x["at"][1] - j) for x in placed for i in (0, 1) for j in (0, 1)}
+        self.assertEqual(len(foot), 4 * len(placed))
+        for r in d["map"]["rooms"]:
+            if r["box"][1] < 96:
+                self.assertTrue(rooms.whole(rooms.inside(r) - foot), r)
+                for door in r["doors"]:
+                    x, y, w, h = rooms.door_cells(r, door)
+                    self.assertFalse(foot & {(i, j) for i in range(x, x + w) for j in range(y - 1, y + h + 1)}, (r, door))
+
     def test_format_page_matches_the_table(self):
         with open(os.path.join(HERE, "FORMAT.md"), encoding="utf-8") as f:
             self.assertEqual(f.read(), form.table(), "python3 form.py > FORMAT.md 로 다시 쓰세요")
@@ -1008,7 +1041,7 @@ class Maps(unittest.TestCase):
     def test_cut_road(self):
         def wall(d):
             d["props"], d["boxes"] = [], [x for x in d["boxes"] if not 50 < x["at"][0] < 74]   # 건물 자리 탓에 거절되지 않게
-            d["map"]["rows"] = [r[:30] + "##" + r[32:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
+            d["map"]["rows"] = [r[:34] + "##" + r[36:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
         self.refused("걸어갈 수 없습니다", self.spoil(wall))
 
     def test_rejection_shows_numbers_and_keeps_the_land(self):
@@ -1024,13 +1057,59 @@ class Maps(unittest.TestCase):
     def test_narrow_road(self):
         def thin(d):
             d["props"], d["boxes"] = [], [x for x in d["boxes"] if not 50 < x["at"][0] < 74]
-            d["map"]["rows"] = [r[:30] + ("##" if not 22 <= i <= 25 else r[30:32]) + r[32:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
+            d["map"]["rows"] = [r[:34] + ("##" if i != 26 else r[34:36]) + r[36:] if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
         self.refused("타일보다 좁습니다", self.spoil(thin), games="6")
 
     def test_empty_field(self):
         def field(d):
-            d["map"]["rows"] = ["." * 64 if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
-        self.refused("비어 있습니다|벽 덩어리", self.spoil(field))
+            d["map"]["rows"] = ["=" * 64 if i < 48 else r for i, r in enumerate(d["map"]["rows"])]
+            d["map"]["rooms"] = [r for r in d["map"]["rooms"] if r["box"][1] >= 80]
+        code, said = self.make(self.spoil(field), "--check", games="6")
+        self.assertNotEqual(code, 0)
+        for word in ("비어 있습니다", "방이 1?[0-9]개입니다", "트인 땅이 거리의 [0-9]+% 입니다"):
+            self.assertRegex(said, word)
+
+    def test_shut_rooms(self):
+        def shut(d):
+            for r in d["map"]["rooms"][:3]:
+                r["doors"] = []
+            for r in d["map"]["rooms"][3:]:
+                r["doors"] = [[*o[:2], "open"] for o in r["doors"]]
+            d["boxes"], d["props"] = [x for x in d["boxes"] if x["at"][1] > 24], []
+        code, said = self.make(self.spoil(shut), "--check", games="6")
+        self.assertNotEqual(code, 0)
+        for word in ("들어갈 수 없는 방이 있습니다: 북쪽 집 1", "부수고 들어가는 방이 [0-3]개뿐"):
+            self.assertRegex(said, word)
+
+    def test_walls_hold_and_doors_open(self):
+        """방은 벽으로 다 막히고 문으로만 드나든다. 타일셋 다섯에서 실제 타일로 본다."""
+        for tileset, floor, step in ((0, "Mud", "Grass"), (4, "Dirt", "Jungle"), (5, "Dirt", "Dried Mud"), (6, "Dirt", "Snow"), (7, "Dirt", "Mud")):
+            c = engine.scmap.Cli(os.path.join(self.tmp.name, f"r{tileset}.scx"))
+            c.run("new", c.path, "64", "64", str(tileset), "--install", c.install, "--terrain", "2")
+            boxes = [([4, 4, 10, 9], []), ([20, 4, 10, 9], [["n", 3]]), ([36, 4, 10, 9], [["s", 4]]), ([4, 20, 10, 9], [["w", 3]]), ([20, 20, 10, 9], [["e", 2]])]
+            d = {"units": {}, "map": {"tileset": tileset, "size": [64, 64], "rows": ["-" * 32] * 32, "flat": {"-": step}, "floor": floor, "step": step, "seed": 3, "street": [0, 0, 64, 64],
+                                      "doors": {"wide": "a", "side": "b"}, "rooms": [{"box": b, "doors": o} for b, o in boxes]}}
+            self.assertEqual(rooms.faults(d), [])
+            rooms.Painter(c, d).paint()
+            grid = engine.scmap.walk_grid(c, tileset, 0, 0, 64, 64)
+            for box, doors in boxes:
+                way = engine.scmap.walk_reachable(grid, (4 * 60 + 1, 4 * 60 + 1), (4 * (box[0] + 4) + 1, 4 * (box[1] + 3) + 1))
+                self.assertEqual(way, bool(doors), (tileset, box, doors))
+
+    def test_doors_are_saved(self):
+        code, said = self.make(TOWN, games="30")
+        self.assertEqual(code, 0, said)
+        c, d = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx")), recipe.load(TOWN)
+        spots = {tuple(at) for _u, at in rooms.doors(d)}
+        saved = [u for u in c.units() if u["type_name"] == d["map"]["doors"]["wide"] and u["owner"] == 12]
+        self.assertEqual({(u["x"] // 32, u["y"] // 32) for u in saved}, spots)
+        unit = quality.compare_maps.load(c.path)["UNIT"]
+        full = {(unit[o + 14] & 2, unit[o + 17]) for o in range(0, len(unit), 36) if unit[o + 8] == 109 and unit[o + 16] == 11}      # 체력을 쓴다는 표시, 체력 %
+        self.assertEqual(full, {(2, round(100 * d["map"]["doors"]["hp"] / d["stats"]["barricade"]["hp"]))}, "새로 짓는 바리케이드보다 약한 문이다")
+        home, items = rooms.indoors(d), {d["units"][k] for k in engine.ITEMS}
+        street = [u for u in c.units() if u["type_name"] in items and u["owner"] == 12 and u["y"] < 96 * 32]
+        within = sum((u["x"] // 32, u["y"] // 32) in home for u in street)
+        self.assertGreater(within, 0.6 * len(street), "물자의 대부분은 방 안에 있다")
 
     def test_too_easy(self):
         self.refused("가 탈출합니다|이깁니다", TOWN, "--set", "stats.hero.hp=3000")
