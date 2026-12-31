@@ -8,15 +8,15 @@ import random
 import statistics
 
 import army
+import design
 
-# 기준. 근거는 NOTES 의 "품질 기준"에 있다
-GOOD = (.40, .92)                    # 잘 고르고 손놀림이 보통일 때 끝까지 가는 비율
-PLAIN = .35                          # 잘 골라도 어택땅만 하면 이 아래
-MONO_UNIT, MONO_RACE = .12, .25      # 한 유닛만, 한 종족만 살 때 이 아래
+# 설계가 고른 난이도마다: 잘 고르고 손놀림이 보통인 사람이 끝까지 가는 비율, 어택땅만 하는 사람의 위쪽 끝, 잘하는 사람의 아래쪽 끝.
+# 앞의 것과 맨 뒤의 것은 어긋나면 거절하고, 나머지는 알려 준다. 근거는 NOTES 의 "난이도와 품질"에 있다
+GOAL = {"쉬움": ((.75, 1.), 1., .8), "보통": ((.4, .9), .35, .5), "어려움": ((.12, .55), .15, .3), "아주 어려움": ((0., .25), .05, .06)}
+MONO_UNIT, MONO_RACE = .12, .25      # 한 유닛만, 한 종족만 살 때 이 아래. 쉬움에서는 알리기만 한다
 BLIND = .25                          # 아무거나 살 때는 잘 고를 때보다 이만큼 낮다
 HURT = (.06, .06)                    # 초반에 많이 잃은 사람: 끝까지 가는 비율이 이 위이고, 안 잃은 사람보다 이만큼 낮다
 REACH = .7                           # 초반에 많이 잃은 사람의 절반은 전체 라운드의 이만큼까지는 간다
-LAST = 20                            # 마지막 라운드의 싸움은 이 초보다 길다
 SECONDS = (4, 130)                   # 라운드 싸움 시간의 가운데 값
 
 
@@ -27,6 +27,7 @@ class Side:
         self.d, self.gas, self.ups = d, d["start_gas"], {}
         self.army: list[army.One] = []
         self.bought, self.passes, self.healed, self.hired = {}, 0, 0, 0
+        self.got = frozenset(x for x, price in d["extras"].items() if not price)
 
     def spec(self, key: str) -> dict:
         own, row = self.d["units"][key], army.stats()[self.d["units"][key]["unit"]]
@@ -34,9 +35,9 @@ class Side:
         gun = g.get("ground") or g.get("air")
         at = (self.ups.get(gun["ground_dmg_upgrade"], 0) if gun else 0, self.ups.get(row["armor_upgrade"], 0))
         memo = self.d.setdefault("_specs", {})
-        if (key, *at) not in memo:
-            memo[key, *at] = dict(army.spec(own["unit"], own, True, *at), key=key)
-        return memo[key, *at]
+        if (key, *at, self.got) not in memo:
+            memo[key, *at, self.got] = dict(army.spec(own["unit"], own, True, *at, self.got), key=key)
+        return memo[key, *at, self.got]
 
     def refresh(self) -> None:
         """강화한 만큼 있던 유닛도 세진다."""
@@ -44,19 +45,28 @@ class Side:
             u.s = self.spec(u.s["key"])
 
     def seats(self, race: str) -> float:
-        return sum(self.d["cost"][u.s["key"]]["supply"] for u in self.army
-                   if u.s["key"] in self.d["cost"] and self.d["cost"][u.s["key"]]["race"] == race)
+        return sum(army.stats()[u.s["name"]]["supply"] / 2 for u in self.army if u.s["name"].lower().startswith(race))
 
     def can(self, key: str) -> bool:
+        """비콘으로 사는 것은 게임이 인구를 안 본다."""
         c = self.d["cost"][key]
-        return c["price"] <= self.gas and self.seats(c["race"]) + c["supply"] * c["pair"] <= self.d["room"][c["race"]]
+        return c["price"] <= self.gas and (not c["race"] or self.seats(c["race"]) + c["supply"] <= self.d["room"][c["race"]])
 
     def buy(self, key: str) -> None:
         c = self.d["cost"][key]
         self.gas -= c["price"]
         self.bought[key] = self.bought.get(key, 0) + 1
-        s = self.spec(key)
-        self.army += [army.One(s) for _ in range(c["pair"])]
+        self.gain(c["units"])
+
+    def gain(self, units) -> None:
+        self.army += [army.One(self.spec(k)) for k, n in units for _ in range(n)]
+
+    def learn(self, name: str) -> None:
+        self.gas -= self.d["extras"][name]
+        self.got |= {name}
+
+    def spend(self, what) -> None:
+        {"good": self.buy, "line": self.improve, "extra": self.learn}[what[0]](what[1])
 
     def price(self, line: int) -> int | None:
         up, lv = self.d["lines"][line], self.ups.get(line, 0)
@@ -82,11 +92,17 @@ class Side:
                 cure -= gain
 
 
-def foes_of(d: dict, n: int) -> list[tuple[dict, int]]:
+def waves_of(d: dict, n: int) -> list[tuple]:
+    """army.fight 이 받는 꼴의 적: [(앞 무리 뒤 몇 초, [(값, 수, 나오는 자리, 서 있는가)])]"""
     memo = d.setdefault("_foes", {})
     if n not in memo:
-        memo[n] = [(army.spec(d["units"][f["unit"]]["unit"], d["units"][f["unit"]], False), f["count"]) for f in d["rounds"][n]["foes"]]
+        one = lambda f: (army.spec(d["units"][f["unit"]]["unit"], d["units"][f["unit"]], False), f["count"], d["gates"][f.get("gate", "foe")], f.get("move") == "stand")
+        memo[n] = [(after, [one(f) for f in group]) for after, group in design.waves(d["rounds"][n])]
     return memo[n]
+
+
+def foes_of(d: dict, n: int) -> list[tuple[dict, int]]:
+    return [row[:2] for _, group in waves_of(d, n) for row in group]
 
 
 # --- 무엇을 살지 어림하기 ---
@@ -127,7 +143,7 @@ def strength(mine: list[tuple[dict, float]], foes: list[tuple[dict, int]]) -> fl
                     got += w * pair[0] * (1 + .35 * min(m - 1, 4) if pair[1] else 1)
                     weight += w
             if weight:
-                cap[2 if ground and sky else 1 if sky else 0] += n * got / weight * (1.35 if kite and a["reach"] > 100 else 1.)
+                cap[2 if ground and sky else 1 if sky else 0] += n * got / weight * (1.35 if kite and a["reach"] > 100 else 1.) * .85 ** a["lack"]
         air = sum(w for (b, _), w in zip(b_side, work) if b["fly"])
         land = total - air
         need = [total / (sum(cap) or 1e-9)]
@@ -147,25 +163,26 @@ def strength(mine: list[tuple[dict, float]], foes: list[tuple[dict, int]]) -> fl
 AHEAD = (1., .6, .35)                # 다음 라운드, 그다음, 그다음을 보는 무게
 
 
-def allowed(d: dict, way: str) -> tuple[list, list]:
-    """그 방식으로 살 수 있는 유닛과 강화. way: smart, any, unit:이름, race:종족."""
+def allowed(d: dict, way: str) -> tuple[list, list, list]:
+    """그 방식으로 살 수 있는 것, 강화, 업그레이드. way: smart, any, good:파는 것, race:종족."""
     kind, _, only = way.partition(":")
     goods = [k for k, c in d["cost"].items() if kind in ("smart", "any") or only in (k, c["race"])]
-    used = {l for k in goods for l in d["cost"][k]["lines"]}
-    return goods, [l for l in d["lines"] if l in used]
+    used, names = {l for k in goods for l in d["cost"][k]["lines"]}, {d["units"][u]["unit"] for k in goods for u, _ in d["cost"][k]["units"]}
+    return goods, [l for l in d["lines"] if l in used], [x for x, price in d["extras"].items() if price and names & set(army.EXTRAS[x][2])]
 
 
-def offers_of(side: Side, goods, lines) -> list[tuple]:
+def offers_of(side: Side, goods, lines, extras) -> list[tuple]:
     return [("good", k) for k in goods if side.can(k)] + \
-           [("line", l) for l in lines if side.price(l) is not None and side.price(l) <= side.gas]
+           [("line", l) for l in lines if side.price(l) is not None and side.price(l) <= side.gas] + \
+           [("extra", x) for x in extras if x not in side.got and side.d["extras"][x] <= side.gas]
 
 
-def draft(side: Side, ahead: list, goods, lines, rng, spread: float) -> list[tuple]:
+def draft(side: Side, ahead: list, allow, rng, spread: float) -> list[tuple]:
     """상성 셈으로 가스를 쓰는 안 하나. spread 만큼 물건마다 좋아하는 정도를 흔들어 서로 다른 안이 나온다."""
     d, log = side.d, []
-    taste = {k: math.exp(rng.uniform(-spread, spread)) for k in (*goods, *lines)}
+    taste = {k: math.exp(rng.uniform(-spread, spread)) for part in allow for k in part}
     for _ in range(60):
-        offers = offers_of(side, goods, lines)
+        offers = offers_of(side, *allow)
         if not offers:
             break
         count: dict = {}
@@ -173,18 +190,20 @@ def draft(side: Side, ahead: list, goods, lines, rng, spread: float) -> list[tup
             count[u.s["key"]] = count.get(u.s["key"], 0) + (.5 + .5 * u.hp / u.full)
 
         def value(kind=None, what=None):
-            have = dict(count)
+            have, ups, got = dict(count), dict(side.ups), side.got
             if kind == "good":
-                have[what] = have.get(what, 0) + d["cost"][what]["pair"]
-            if kind == "line":
+                for k, n in d["cost"][what]["units"]:
+                    have[k] = have.get(k, 0) + n
+            elif kind == "line":
                 side.ups[what] = side.ups.get(what, 0) + 1
+            elif kind == "extra":
+                side.got = got | {what}
             mine = [(side.spec(k), c) for k, c in have.items()]
-            if kind == "line":
-                side.ups[what] -= 1
+            side.ups, side.got = ups, got
             return sum(w * strength(mine, f) for w, f in ahead)
         base, best = value(), None
         for kind, what in offers:
-            cost = d["cost"][what]["price"] if kind == "good" else side.price(what)
+            cost = d["cost"][what]["price"] if kind == "good" else d["extras"][what] if kind == "extra" else side.price(what)
             gain = (value(kind, what) - base) / cost * taste[what]
             if best is None or gain > best[0]:
                 best = (gain, kind, what)
@@ -193,8 +212,8 @@ def draft(side: Side, ahead: list, goods, lines, rng, spread: float) -> list[tup
         what = best[1:] if best[0] > 0 else rng.choice([o for o in offers if o[0] == "good"] or offers)
         times = 1 + int(side.gas / d["cost"][what[1]]["price"] / 7) if what[0] == "good" else 1       # 많이 살 때는 몇 기씩 묶어 산다
         for _ in range(times):
-            if what[0] == "line" or side.can(what[1]):
-                (side.buy if what[0] == "good" else side.improve)(what[1])
+            if what[0] != "good" or side.can(what[1]):
+                side.spend(what)
                 log.append(tuple(what))
     side.refresh()
     return log
@@ -202,29 +221,28 @@ def draft(side: Side, ahead: list, goods, lines, rng, spread: float) -> list[tup
 
 def copy_of(side: Side) -> Side:
     new = Side(side.d)
-    new.gas, new.ups, new.passes = side.gas, dict(side.ups), side.passes
+    new.gas, new.ups, new.passes, new.got = side.gas, dict(side.ups), side.passes, side.got
     new.army = [army.One(u.s, u.hp, u.sh, u.juice) for u in side.army]
     return new
 
 
 def worth(side: Side) -> float:
     """싸우고 남은 것의 값: 살아남은 유닛, 강화, 안 쓴 가스."""
-    cost = side.d["cost"]
-    left = sum((cost[u.s["key"]]["price"] / cost[u.s["key"]]["pair"] if u.s["key"] in cost else 40) * (.4 + .6 * u.hp / u.full) for u in side.army)
-    return left + side.gas + sum(side.d["lines"][l]["price"] * n for l, n in side.ups.items())
+    left = sum(side.d["value"].get(u.s["key"], max(side.d["value"].values())) * (.4 + .6 * u.hp / u.full) for u in side.army)
+    return left + side.gas + sum(side.d["lines"][l]["price"] * n for l, n in side.ups.items()) + sum(side.d["extras"][x] for x in side.got)
 
 
-PLANS = 4                            # 잘 고르는 사람이 라운드마다 머릿속으로 견주는 안의 수. 한 가지만 사는 사람은 고를 것이 적어 셋
+PLANS = 6                            # 잘 고르는 사람이 라운드마다 머릿속으로 견주는 안의 수. 한 가지만 사는 사람은 고를 것이 적어 셋
 
 
 def shop(side: Side, n: int, way: str, hand: float, rng) -> list[tuple]:
     """n 번째 라운드 앞에서 가스를 쓴다. 산 차례를 돌려준다. 아무거나 사는 사람 말고는 안 몇 개를 견줘 덜 잃는 것을 고른다."""
     d, log = side.d, []
-    goods, lines = allowed(d, way)
+    allow = allowed(d, way)
     if way == "any":
-        while offers := offers_of(side, goods, lines):
+        while offers := offers_of(side, *allow):
             what = rng.choice(offers)
-            (side.buy if what[0] == "good" else side.improve)(what[1])
+            side.spend(what)
             log.append(what)
         side.refresh()
         return log
@@ -233,12 +251,13 @@ def shop(side: Side, n: int, way: str, hand: float, rng) -> list[tuple]:
 
     def test(trial):
         side_ = copy_of(trial)
-        foes = [army.One(s) for s, c in ahead[0][1] for _ in range(c)]
-        won = bool(side_.army) and army.fight(side_.army, foes, *d["field"], hand, rng)[0]
-        return worth(side_) if won else -500 - .1 * sum(f.hp for f in foes)
+        rest: list = []
+        won = bool(side_.army) and army.fight(side_.army, waves_of(d, n), *d["field"], hand, rng, d["rules"]["limit"] or 240, rest)[0]
+        return worth(side_) if won else -500 - .1 * sum(f.hp for f in rest)
     for k in range(PLANS if way == "smart" else 3):
         trial = copy_of(side)
-        plan = draft(trial, ahead, goods, lines, rng, .9 if k else 0)
+        some = allow if k < 2 or len(allow[0]) < 3 else (rng.sample(allow[0], rng.choice((1, 1, 2, 3))), *allow[1:])      # 몇 가지로 몰아 사는 안도 견준다
+        plan = draft(trial, ahead, some, rng, .9 if k else 0)
         have = collections.Counter(u.s["key"] for u in trial.army)
         after = strength([(trial.spec(key), c) for key, c in have.items()], ahead[1][1]) if len(ahead) > 1 and have else 0
         plans.append([test(trial) + 6 * after, plan, trial])
@@ -248,7 +267,7 @@ def shop(side: Side, n: int, way: str, hand: float, rng) -> list[tuple]:
             row[0] = (row[0] + test(row[2])) / 2
     best = max(plans[:2], key=lambda p: p[0])
     for what in best[1]:
-        (side.buy if what[0] == "good" else side.improve)(what[1])
+        side.spend(what)
     side.refresh()
     return best[1]
 
@@ -278,26 +297,40 @@ def play(d: dict, way="smart", hand=.5, seed=0, hurt_at=None, use="mix", trace=N
     rng, side = random.Random(f"{seed}-{way}-{hurt_at}"), Side(d)
     wide, far = d["field"]
     out = {"win": False, "round": 0, "seconds": [], "worst": [], "log": side.bought, "side": side}
-    for n in range(len(d["rounds"])):
+    lives, n = d["rules"]["lives"], 0
+    while n < len(d["rounds"]):
         bought = shop(side, n, way, hand, rng)
         spend_passes(side, n, use)
-        if not side.army:
-            return out
-        foes = [army.One(s) for s, c in foes_of(d, n) for _ in range(c)]
-        # 사람은 늘 똑같이 잘하지 않는다. 손놀림이 오르내리고, 여덟 판에 한 번쯤은 한눈을 판다
-        now = max(0., min(.95, rng.gauss(hand, .15))) * (.25 if rng.random() < .12 else 1) if hand else 0.
-        before = len(side.army)
-        won, seconds = army.fight(side.army, foes, wide, far, now, rng)
-        out["seconds"].append(seconds)
+        won, before, seconds = False, len(side.army), 0.
+        if side.army:
+            # 사람은 늘 똑같이 잘하지 않는다. 손놀림이 오르내리고, 여덟 판에 한 번쯤은 한눈을 판다
+            now = max(0., min(.95, rng.gauss(hand, .15))) * (.25 if rng.random() < .12 else 1) if hand else 0.
+            won, seconds = army.fight(side.army, waves_of(d, n), wide, far, now, rng, limit=d["rules"]["limit"] or 240)
+        if len(out["seconds"]) == n:
+            out["seconds"].append(seconds)
         if trace is not None:
             trace.append((n + 1, bought, before, len(side.army) if won else 0, seconds, side.gas))
         if not won:
-            return out
-        out["round"] = n + 1
+            lives -= 1
+            if not lives:
+                return out
+            side.gas += d["rules"]["retry_gas"]
+            side.rest()
+            continue
+        n += 1
+        out["round"] = n
         out["worst"].append(1 - len(side.army) / before)
-        side.gas += d["rounds"][n].get("gas", 0)
+        r = d["rounds"][n - 1]
+        side.gas += r.get("gas", 0) + (d["pay"].get("flawless", 0) if len(side.army) == before else 0)
+        if "kills" in d["pay"]:                       # 다 잡아야 깨니 점수는 늘 같다
+            side.gas += sum(army.stats()[s["name"]]["destroy_score"] * c for s, c in foes_of(d, n - 1)) * d["pay"]["kills"]["gas"] // d["pay"]["kills"]["points"]
         side.passes += 1
-        if hurt_at == n + 1:
+        gift = r.get("reward", {})
+        side.gain(gift.get("units", []))
+        if gift.get("heal"):
+            for u in side.army:
+                u.hp, u.sh = u.full, u.s["sh"]
+        if hurt_at == n:
             rng.shuffle(side.army)
             del side.army[max(1, round(len(side.army) * .4)):]
         side.rest()
@@ -309,23 +342,29 @@ def _job(args) -> dict:
     d, way, hand, seed, hurt_at, use = args
     r = play(d, way, hand, seed, hurt_at, use)
     side = r.pop("side")
-    r["ups"], r["left"], r["healed"], r["hired"] = dict(side.ups), side.gas, side.healed, side.hired
+    r["got"], r["ups"], r["left"], r["healed"], r["hired"] = side.got, dict(side.ups), side.gas, side.healed, side.hired
     return r
+
+
+def races(d: dict) -> list[str]:
+    """한 종족만 사도 되는지 볼 종족. 한 종족만 파는 상점이면 볼 것이 없다."""
+    got = list(dict.fromkeys(c["race"] for c in d["cost"].values() if c["race"]))
+    return got if len(got) > 1 else []
 
 
 def ways(d: dict) -> dict:
     """잴 것: 이름 -> (사는 방식, 손놀림, 많이 잃는 라운드, 치료권 쓰는 법)."""
-    early = max(2, round(len(d["rounds"]) / 5))
+    early = max(1, round(len(d["rounds"]) / 5))
     out = {"잘 고름, 보통": ("smart", army.HANDS["보통"], None, "mix"),
            "잘 고름, 잘함": ("smart", army.HANDS["잘함"], None, "mix"),
            "잘 고름, 어택땅": ("smart", army.HANDS["어택땅"], None, "mix"),
            "아무거나, 보통": ("any", army.HANDS["보통"], None, "mix"),
            f"{early}라운드 뒤 60% 잃음": ("smart", army.HANDS["보통"], early, "mix")}
-    for race in {c["race"]: 0 for c in d["cost"].values()}:
+    for race in races(d):
         out[f"{army.RACES[race]}만"] = (f"race:{race}", army.HANDS["보통"], None, "mix")
     for key, c in d["cost"].items():
-        if any(army.guns(d["units"][key]["unit"]).values()):
-            out[f"{d['units'][key]['name']}만"] = (f"unit:{key}", army.HANDS["보통"], None, "mix")
+        if any(army.guns(d["units"][u]["unit"]) for u, _ in c["units"]):
+            out[f"{c['name']}만"] = (f"good:{key}", army.HANDS["보통"], None, "mix")
     if d["options"].get("passes"):
         for use, what in (("none", "치료권 안 씀"), ("heal", "치료에만 씀"), ("hire", "용병에만 씀")):
             out[what] = ("smart", army.HANDS["보통"], None, use)
@@ -336,16 +375,16 @@ def survey(d: dict, games=24, workers=2, only=None, again=2) -> dict:
     """모든 방식을 재서 {이름: [판 결과]}. 기준 가까이에 걸린 것은 판을 늘려 다시 잰다."""
     todo, out = ways(d), {}
     d = {k: v for k, v in d.items() if k not in ("_specs", "_foes")}
-    first = lambda name: games if name in ("잘 고름, 보통", "잘 고름, 어택땅") or name.endswith("잃음") else max(8, games // 3)
+    first = lambda name: games if name.startswith("잘 고름") or name.endswith("잃음") else max(8, games // 3)
 
     def limits(name):
         good = rate(out.get("잘 고름, 보통", [{"win": 1}]))
         if name == "잘 고름, 보통":
-            return GOOD
+            return GOAL[d["level"]][0]
         if name == "잘 고름, 어택땅":
-            return PLAIN, good - .15
+            return (GOAL[d["level"]][1],)
         if name == "잘 고름, 잘함":
-            return good - .1,
+            return (GOAL[d["level"]][2],)
         if name.endswith("잃음"):
             return HURT[0], good - HURT[1]
         if name == "아무거나, 보통":
@@ -373,7 +412,7 @@ def survey(d: dict, games=24, workers=2, only=None, again=2) -> dict:
 
 def tune(d: dict, workers=2, games=6) -> str:
     """rounds 의 gas 를 모두 몇 배로 하면 어떻게 되는지. 셋이 함께 기준에 드는 줄을 고르면 된다."""
-    names = [k for k in ways(d) if k in ("잘 고름, 보통", "잘 고름, 어택땅") or k.endswith("잃음")]
+    names = [k for k in ways(d) if k.startswith("잘 고름") or k.endswith("잃음")]
     base = {k: v for k, v in d.items() if k not in ("_specs", "_foes")}
     grid = (.85, .93, 1., 1.08, 1.18)
     jobs = [(x, name, (dict(base, start_gas=round(d["start_gas"] * x), rounds=[dict(r, gas=round(r["gas"] * x)) if "gas" in r else r for r in d["rounds"]]),
@@ -387,7 +426,8 @@ def tune(d: dict, workers=2, games=6) -> str:
         out.append(f"x{x:<6g}" + "   ".join(f"{rate(got[x, n]):>{len(n) + 4}.0%}" for n in names))
     lost = collections.Counter(r["round"] + 1 for (x, n), rows in got.items() if n == names[0] for r in rows if not r["win"])
     out.append("잘 고르고도 진 라운드: " + (", ".join(f"{n}라운드 {c}번" for n, c in sorted(lost.items())) or "없음"))
-    out.append(f"바라는 것: {names[0]} {GOOD[0]:.0%}~{GOOD[1]:.0%}, {names[1]} {PLAIN:.0%} 이하, {names[2]} {HURT[0]:.0%} 이상")
+    (low, high), plain, best = GOAL[d["level"]]
+    out.append(f"{d['level']} 에서 바라는 것: 보통 {low:.0%}~{high:.0%}, 잘함 {best:.0%} 이상, 어택땅 {plain:.0%} 이하")
     return "\n".join(out)
 
 
@@ -412,77 +452,75 @@ def table(d: dict, got: dict) -> str:
             out.append(f"  {n + 1:2}  {died:4.0%}  {sec:4.0f}초  {statistics.mean(lost) if lost else 1:4.0%}")
         runs = [r for name in got if name.startswith("잘 고름") for r in got[name]]
         out.append("산 것(잘 고른 판의 평균): " + ", ".join(
-            f"{d['units'][k]['name']} {statistics.mean(r['log'].get(k, 0) for r in runs):.1f}" for k in d["cost"]))
+            f"{d['cost'][k]['name']} {statistics.mean(r['log'].get(k, 0) for r in runs):.1f}" for k in d["cost"]))
         out.append("강화(평균 단계): " + ", ".join(
             f"{d['lines'][l]['name']} {statistics.mean(r['ups'].get(l, 0) for r in runs):.1f}" for l in d["lines"]))
+        if any(d["extras"].values()):
+            out.append("업그레이드(산 비율): " + ", ".join(f"{x} {statistics.mean(x in r['got'] for r in runs):.0%}" for x, price in d["extras"].items() if price))
         total = [sum(r["seconds"]) + 40 * len(r["seconds"]) for r in main if r["win"]]
         if total:
             out.append(f"한 판: 싸움과 고르는 시간(라운드마다 40초로 잡음)을 더해 {statistics.median(total) / 60:.0f}분쯤")
     return "\n".join(out)
 
 
-def problems(d: dict, got: dict) -> list[str]:
-    """기준에 어긋난 것과 고칠 칸."""
-    out, main = [], got["잘 고름, 보통"]
-    good = rate(main)
+def problems(d: dict, got: dict) -> tuple[list[str], list[str]]:
+    """(거절할 것, 알려 줄 것). 고른 난이도와 다르거나 고를 것이 없는 맵만 거절한다."""
+    out, look, main = [], [], got["잘 고름, 보통"]
+    (low, high), limit, best = GOAL[d["level"]]
+    good, plain, skilled = rate(main), rate(got["잘 고름, 어택땅"]), rate(got["잘 고름, 잘함"])
     dead = [r["round"] + 1 for r in main if not r["win"]]
     wall = max(set(dead), key=dead.count) if dead else None
-    if good < GOOD[0]:
-        out.append(f"너무 어렵습니다. 잘 골라도 {good:.1%} 만 끝까지 갑니다({GOOD[0]:.0%} 이상). 가장 많이 지는 곳은 {wall}라운드입니다. "
+    if good < low:
+        out.append(f"'{d['level']}' 치고 너무 어렵습니다. 잘 골라도 {good:.1%} 만 끝까지 갑니다({low:.0%} 이상). 가장 많이 지는 곳은 {wall}라운드입니다. "
                    "rounds 의 그 적 수를 줄이거나 앞 라운드들의 gas 를 늘리세요")
-    if good > GOOD[1]:
-        out.append(f"너무 쉽습니다. 잘 고르면 {good:.1%} 가 끝까지 갑니다({GOOD[1]:.0%} 이하). 뒤쪽 라운드의 count 를 늘리거나 gas 를 줄이세요")
-    plain, skilled = rate(got["잘 고름, 어택땅"]), rate(got["잘 고름, 잘함"])
-    if plain > PLAIN or plain > good - .15:
-        out.append(f"어택땅만 해도 {plain:.1%} 가 끝까지 갑니다({PLAIN:.0%} 이하, 보통 손놀림보다 15%p 넘게 낮게). "
-                   "쏘고 빠지면 덜 잃는 적(느린 근접, 사거리가 짧은 적)을 늘리세요")
+    if good > high:
+        out.append(f"'{d['level']}' 치고 너무 쉽습니다. 잘 고르면 {good:.1%} 가 끝까지 갑니다({high:.0%} 이하). 뒤쪽 라운드의 count 를 늘리거나 gas 를 줄이세요")
+    if skilled < best:
+        out.append(f"손놀림이 좋은 사람도 {skilled:.1%} 만 끝까지 갑니다('{d['level']}' 은 {best:.0%} 이상). 깰 길이 거의 없습니다")
+    if plain > limit:
+        look.append(f"어택땅만 해도 {plain:.1%} 가 끝까지 갑니다('{d['level']}' 은 {limit:.0%} 아래가 어울립니다). 쏘고 빠지면 덜 잃는 적(느린 근접, 사거리가 짧은 적)을 늘리면 내려갑니다")
     if skilled < good - .1:
-        out.append(f"손놀림이 좋은 사람({skilled:.1%})이 보통({good:.1%})보다 못 갑니다. 피할 수 없는 적이 너무 많습니다")
+        look.append(f"손놀림이 좋은 사람({skilled:.1%})이 보통({good:.1%})보다 못 갑니다. 피할 수 없는 적이 많습니다")
     any_ = rate(got["아무거나, 보통"])
-    if any_ > good - BLIND:
-        out.append(f"아무거나 사도 {any_:.1%} 가 끝까지 갑니다(잘 고를 때보다 {BLIND * 100:.0f}%p 넘게 낮게). 라운드마다 약한 유닛이 뚜렷하게 하세요")
+    if any_ > good - BLIND and good > BLIND:
+        look.append(f"아무거나 사도 {any_:.1%} 가 끝까지 갑니다. 라운드마다 약한 유닛이 뚜렷하면 고르는 맛이 커집니다")
+    mono = out if d["level"] != "쉬움" and "mono" not in d["bend"] else look
+    how = ". 사용자가 그런 맵을 바라면 그 말을 bend.mono 에 적으세요" if mono is out else ""
     for key, c in d["cost"].items():
-        name = f"{d['units'][key]['name']}만"
-        if name in got and rate(got[name]) > MONO_UNIT:
-            out.append(f"{name} 사도 {rate(got[name]):.1%} 가 끝까지 갑니다({MONO_UNIT:.0%} 이하). shop.goods 의 price 를 올리거나, "
-                       "그 유닛이 못 잡는 적을 넣거나, shop.supply 의 그 종족을 줄이세요")
-    for race in {c["race"]: 0 for c in d["cost"].values()}:
+        name = f"{c['name']}만"
+        if name in got and rate(got[name]) > MONO_UNIT and len(d["cost"]) > 1:
+            mono.append(f"{name} 사도 {rate(got[name]):.1%} 가 끝까지 갑니다({MONO_UNIT:.0%} 이하). shop.goods 의 price 를 올리거나, "
+                        "그 유닛이 못 잡는 적을 넣거나, 인구를 줄이세요" + how)
+    for race in races(d):
         name = f"{army.RACES[race]}만"
         if rate(got[name]) > MONO_RACE:
-            out.append(f"{name} 사도 {rate(got[name]):.1%} 가 끝까지 갑니다({MONO_RACE:.0%} 이하). shop.supply.{race} 를 줄이거나 "
-                       "그 종족의 강화 max 를 낮추세요")
+            mono.append(f"{name} 사도 {rate(got[name]):.1%} 가 끝까지 갑니다({MONO_RACE:.0%} 이하). shop.supply.{race} 를 줄이거나 "
+                        "그 종족의 강화 max 를 낮추세요" + how)
     late = next(k for k in got if k.endswith("잃음"))
-    back = rate(got[late])
-    if back < HURT[0]:
-        out.append(f"{late} 사람은 {back:.1%} 만 끝까지 갑니다({HURT[0]:.0%} 이상). 되살아날 길이 없습니다. "
-                   "초반에 많이 주는 라운드(gas)를 한둘 두거나 바로 다음 라운드들을 덜 가파르게 하세요")
-    far = statistics.median(r["round"] for r in got[late]) / len(d["rounds"])
-    if far < REACH:
-        out.append(f"{late} 사람의 절반이 전체의 {far:.1%} 도 못 갑니다({REACH:.0%} 이상). 바로 다음 라운드들의 count 를 줄이세요")
-    if back > good - HURT[1]:
-        out.append(f"{late} 사람도 {back:.1%} 가 끝까지 갑니다(안 잃으면 {good:.1%}). 유닛을 아낀 보람이 없습니다. 뒤 라운드의 gas 를 줄이세요")
+    back, far = rate(got[late]), statistics.median(r["round"] for r in got[late]) / len(d["rounds"])
+    if back < HURT[0] and good > .3 or far < REACH and d["level"] != "아주 어려움":
+        look.append(f"{late} 사람은 {back:.1%} 만 끝까지 가고, 절반이 전체의 {far:.0%} 까지 갑니다. 되살아날 길을 넓히려면 초반에 많이 주는 라운드를 두거나, "
+                    "바로 다음 라운드들을 덜 가파르게 하거나, rules.lives 를 늘리세요")
+    if back > good - HURT[1] and good > HURT[1]:
+        look.append(f"{late} 사람도 {back:.1%} 가 끝까지 갑니다(안 잃으면 {good:.1%}). 유닛을 아낀 보람이 적습니다")
     runs = [r for name in ("잘 고름, 보통", "잘 고름, 잘함", "잘 고름, 어택땅") for r in got[name]]
-    for key in d["cost"]:
-        if sum(r["log"].get(key, 0) > 0 for r in runs) < .15 * len(runs):
-            out.append(f"{d['units'][key]['name']} 은(는) 잘 고르는 사람이 거의 안 삽니다. 값(price)을 내리거나 그 유닛이 답이 되는 라운드를 넣으세요")
-    for line, up in d["lines"].items():
-        if sum(r["ups"].get(line, 0) > 0 for r in runs) < .1 * len(runs):
-            out.append(f"강화 '{up['name']}' 은(는) 거의 아무도 안 합니다. price 를 내리거나 shop.upgrades 에서 빼세요")
+    idle = [c["name"] for key, c in d["cost"].items() if sum(r["log"].get(key, 0) > 0 for r in runs) < .15 * len(runs)]
+    if idle:
+        look.append(f"잘 고르는 사람이 거의 안 삽니다: {', '.join(idle)}. 값(price)을 내리거나 그 유닛이 답이 되는 라운드를 넣으세요")
+    idle = [up["name"] for line, up in d["lines"].items() if sum(r["ups"].get(line, 0) > 0 for r in runs) < .1 * len(runs)]
+    idle += [x for x, price in d["extras"].items() if price and sum(x in r["got"] for r in runs) < .1 * len(runs)]
+    if idle:
+        look.append(f"거의 아무도 안 하는 강화: {', '.join(idle)}. 값을 내리거나 빼세요")
     for n in range(len(d["rounds"])):
         here = [r["seconds"][n] for r in main if len(r["seconds"]) > n]
-        if len(here) >= 4:
-            mid = statistics.median(here)
-            if not SECONDS[0] <= mid <= SECONDS[1]:
-                out.append(f"{n + 1}라운드 싸움이 {mid:.1f}초입니다({SECONDS[0]}~{SECONDS[1]}초). count 나 적의 hp 를 고치세요")
-    ends = [r["seconds"][-1] for r in main if r["win"]]
-    if ends and statistics.median(ends) < LAST:
-        out.append(f"마지막 라운드가 {statistics.median(ends):.0f}초 만에 끝납니다({LAST}초 이상). 마지막 적의 hp 나 count 를 늘리세요")
+        if len(here) >= 4 and not SECONDS[0] <= statistics.median(here) <= SECONDS[1]:
+            look.append(f"{n + 1}라운드 싸움이 {statistics.median(here):.1f}초입니다")
+    if d["rules"]["limit"] and any(statistics.median(x) > .8 * d["rules"]["limit"] for n in range(len(d["rounds"])) if (x := [r["seconds"][n] for r in main if len(r["seconds"]) > n])):
+        look.append("시간 제한에 빠듯한 라운드가 있습니다. 적을 찾아 걷는 시간은 모의에 없으니 rules.limit 를 넉넉히 잡으세요")
     if d["options"].get("passes"):
         none, heal, hire = (rate(got[k]) for k in ("치료권 안 씀", "치료에만 씀", "용병에만 씀"))
-        if none < .2:
-            out.append(f"치료권을 안 쓰면 {none:.1%} 만 끝까지 갑니다(20% 이상). 치료권이 있어야만 깨집니다")
         if good < none + .05:
-            out.append(f"치료권을 써도({good:.1%}) 안 쓸 때({none:.1%})와 거의 같습니다. hire 를 줄이거나 용병을 세게 하세요")
+            look.append(f"치료권을 써도({good:.1%}) 안 쓸 때({none:.1%})와 거의 같습니다. hire 를 줄이거나 용병을 세게 하세요")
         if abs(heal - hire) > .45:
-            out.append(f"치료에만 쓸 때 {heal:.1%}, 용병에만 쓸 때 {hire:.1%} 로 한쪽이 늘 낫습니다. options.passes 의 heal, hire 를 고치세요")
-    return out
+            look.append(f"치료에만 쓸 때 {heal:.1%}, 용병에만 쓸 때 {hire:.1%} 로 한쪽이 늘 낫습니다")
+    return out, look

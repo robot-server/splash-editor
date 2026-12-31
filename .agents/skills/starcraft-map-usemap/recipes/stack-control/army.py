@@ -17,29 +17,59 @@ FPS, DT = 23.8, 6                    # 가장 빠름의 초당 프레임, 모의
 REST = 75                            # 라운드 사이에 쉬는 초. 실제로는 얼마든지 쉴 수 있어 어려운 쪽으로 잡는다
 FACTOR = {1: (1, .5, .75, 1), 2: (1, 1, .5, .25), 3: (1, 1, 1, 1), 0: (1, 1, 1, 1)}   # 폭발·진동·일반, 크기마다
 
-# 파는 유닛. maker: 나오는 건물, needs: 더 있어야 하는 건물, tech/upgrade: 처음부터 끝나 있는 것,
-# fast: 그 업그레이드가 끝난 걷는 속도(픽셀/프레임), reach: 사거리 업그레이드로 는 픽셀, armor: 방어 업그레이드 몫
+# 건물에서 뽑아 파는 유닛. maker: 나오는 건물, needs: 더 있어야 하는 건물. 나머지는 업그레이드가 끝났을 때의 값이다:
+# fast 걷는 속도(픽셀/프레임), reach 는 사거리(픽셀), air_reach 하늘 사거리, cooldown, armor.
+# 비콘으로 파는 유닛은 여기 없어도 된다(영웅, 배틀크루저, 아콘 따위)
 GOODS = {
-    "Terran Marine": {"race": "terran", "maker": "Terran Barracks", "needs": [], "tech": [0], "upgrade": [16], "fast": 4, "reach": 32},
-    "Terran Firebat": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy"], "tech": [0], "upgrade": [], "fast": 4},
-    "Terran Medic": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy"], "tech": [34], "upgrade": [], "fast": 4},
-    "Terran Ghost": {"race": "terran", "maker": "Terran Barracks", "tech": [], "upgrade": [], "fast": 4,
-                     "needs": ["Terran Academy", "Terran Science Facility", "Terran Covert Ops"]},
-    "Terran Vulture": {"race": "terran", "maker": "Terran Factory", "needs": [], "tech": [], "upgrade": [17], "fast": 10},
-    "Terran Goliath": {"race": "terran", "maker": "Terran Factory", "needs": ["Terran Armory"], "tech": [], "upgrade": [54], "fast": 4.6, "air_reach": 96},
-    "Terran Siege Tank (Tank Mode)": {"race": "terran", "maker": "Terran Factory", "needs": ["Terran Machine Shop"], "tech": [5], "upgrade": [], "fast": 4},
-    "Zerg Zergling": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Spawning Pool"], "tech": [], "upgrade": [27, 28], "fast": 8.2, "pair": 2, "cooldown": 6},
-    "Zerg Hydralisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Hydralisk Den"], "tech": [], "upgrade": [29, 30], "fast": 5.5, "reach": 32},
-    "Zerg Ultralisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Ultralisk Cavern"], "tech": [], "upgrade": [52, 53], "fast": 7.7, "armor": 2},
-    "Protoss Zealot": {"race": "protoss", "maker": "Protoss Gateway", "needs": [], "tech": [], "upgrade": [34], "fast": 6},
-    "Protoss Dragoon": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Cybernetics Core"], "tech": [], "upgrade": [33], "fast": 5, "reach": 64},
+    "Terran Marine": {"race": "terran", "maker": "Terran Barracks", "needs": [], "reach": 32},
+    "Terran Firebat": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy"]},
+    "Terran Medic": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy"]},
+    "Terran Ghost": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy", "Terran Science Facility", "Terran Covert Ops"]},
+    "Terran Vulture": {"race": "terran", "maker": "Terran Factory", "needs": [], "fast": 10},
+    "Terran Goliath": {"race": "terran", "maker": "Terran Factory", "needs": ["Terran Armory"], "air_reach": 96},
+    "Terran Siege Tank (Tank Mode)": {"race": "terran", "maker": "Terran Factory", "needs": ["Terran Machine Shop"]},
+    "Terran Wraith": {"race": "terran", "maker": "Terran Starport", "needs": ["Terran Factory"]},
+    "Zerg Zergling": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Spawning Pool"], "fast": 8.2, "pair": 2, "cooldown": 6},
+    "Zerg Hydralisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Hydralisk Den"], "fast": 5.5, "reach": 32},
+    "Zerg Ultralisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Ultralisk Cavern"], "fast": 7.7, "armor": 2},
+    "Zerg Mutalisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Spire"]},
+    "Protoss Zealot": {"race": "protoss", "maker": "Protoss Gateway", "needs": [], "fast": 6},
+    "Protoss Dragoon": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Cybernetics Core"], "reach": 64},
+    "Protoss Dark Templar": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Citadel of Adun", "Protoss Templar Archives"]},
+    "Protoss Scout": {"race": "protoss", "maker": "Protoss Stargate", "needs": ["Protoss Cybernetics Core"]},
 }
+# 한 번 하면 끝나는 업그레이드: 종류, 번호, 받는 유닛, 연구 건물, GOODS 의 어느 값을 켜는가
+EXTRAS = {
+    "stim": ("tech", 0, ("Terran Marine", "Terran Firebat"), "Terran Academy", "drug"),
+    "siege": ("tech", 5, ("Terran Siege Tank (Tank Mode)",), "Terran Machine Shop", "siege"),
+    "marine_range": ("up", 16, ("Terran Marine",), "Terran Academy", "reach"),
+    "vulture_speed": ("up", 17, ("Terran Vulture",), "Terran Machine Shop", "fast"),
+    "goliath_range": ("up", 54, ("Terran Goliath",), "Terran Machine Shop", "air_reach"),
+    "zergling_speed": ("up", 27, ("Zerg Zergling",), "Zerg Spawning Pool", "fast"),
+    "zergling_attack": ("up", 28, ("Zerg Zergling",), "Zerg Spawning Pool", "cooldown"),
+    "hydra_speed": ("up", 29, ("Zerg Hydralisk",), "Zerg Hydralisk Den", "fast"),
+    "hydra_range": ("up", 30, ("Zerg Hydralisk",), "Zerg Hydralisk Den", "reach"),
+    "ultra_armor": ("up", 52, ("Zerg Ultralisk",), "Zerg Ultralisk Cavern", "armor"),
+    "ultra_speed": ("up", 53, ("Zerg Ultralisk",), "Zerg Ultralisk Cavern", "fast"),
+    "dragoon_range": ("up", 33, ("Protoss Dragoon",), "Protoss Cybernetics Core", "reach"),
+    "zealot_speed": ("up", 34, ("Protoss Zealot",), "Protoss Citadel of Adun", "fast"),
+}
+HEAL = 34                            # 메딕의 치료. 늘 켠다
 RACES = {"terran": "테란", "zerg": "저그", "protoss": "프로토스"}
 # 유닛 강화: 번호 -> (연구 건물, 2단계부터 있어야 하는 건물)
 LINES = {7: ("Terran Engineering Bay", "Terran Science Facility"), 0: ("Terran Engineering Bay", "Terran Science Facility"),
          8: ("Terran Armory", "Terran Science Facility"), 1: ("Terran Armory", "Terran Science Facility"),
+         9: ("Terran Armory", "Terran Science Facility"), 2: ("Terran Armory", "Terran Science Facility"),
          10: ("Zerg Evolution Chamber", None), 11: ("Zerg Evolution Chamber", None), 3: ("Zerg Evolution Chamber", None),
-         13: ("Protoss Forge", "Protoss Templar Archives"), 5: ("Protoss Forge", "Protoss Templar Archives")}
+         12: ("Zerg Spire", None), 4: ("Zerg Spire", None),
+         13: ("Protoss Forge", "Protoss Templar Archives"), 5: ("Protoss Forge", "Protoss Templar Archives"),
+         14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon"), 6: ("Protoss Cybernetics Core", "Protoss Fleet Beacon")}
+
+
+def race_of(name: str) -> str:
+    return next(r for r in RACES if name.lower().startswith(r))
+
+
 # 걷는 속도(픽셀/프레임). units.dat 에 값이 없는 몸(flingy)만 적는다
 SPEED = {78: 4, 73: 4, 74: 4, 77: 4, 9: 4, 75: 4.6, 82: 4, 15: 5.5, 8: 3.7, 14: 5.1, 1: 6, 49: 4, 40: 5, 188: 4.9}
 SPLASH = {"Terran Firebat": 28, "Gui Montag (Firebat)": 28, "Protoss Archon": 26, "Tassadar/Zeratul (Archon)": 26}
@@ -80,8 +110,8 @@ def foe_fault(name: str) -> str | None:
         return "더미 유닛입니다"
     if row["id"] > 104:
         return "움직이지 않습니다. 적은 스스로 걸어와야 합니다"
-    if row["permanent_cloak"] or name in ("Zerg Lurker", "Protoss Dark Templar (Hero)"):
-        return "숨은 유닛은 쓰지 않습니다. 찾을 방법을 사지 않은 사람은 그 자리에서 막힙니다"
+    if name == "Zerg Lurker":
+        return "컴퓨터가 스스로 땅에 묻지 않아 서 있기만 합니다"
     if not guns(name).get("ground"):
         return "땅에 있는 유닛을 때리지 못합니다. 라운드가 안 끝나거나 공짜 라운드가 됩니다"
     if name.endswith("(Siege Mode)") or name in ("Spider Mine", "Protoss Scarab", "Protoss Interceptor", "Infested Terran"):
@@ -91,14 +121,16 @@ def foe_fault(name: str) -> str | None:
     return None
 
 
-def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0) -> dict:
-    """싸움에 쓰는 값. mine 이면 처음부터 끝나 있는 업그레이드를 붙인다."""
-    row, fact = stats()[name], GOODS.get(name, {}) if mine else {}
+def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0, got=frozenset()) -> dict:
+    """싸움에 쓰는 값. got 은 끝난 업그레이드(EXTRAS 의 이름)다. 적에게는 아무것도 안 붙는다."""
+    on = {what for x, (*_, who, _lab, what) in EXTRAS.items() if x in got and name in who} if mine else set()
+    row, fact = stats()[name], {k: v for k, v in GOODS.get(name, {}).items() if k in on}
     out = {"name": name, "hp": own["hp"], "sh": own["shields"], "size": row["size"], "fly": row["flyer"],
            "armor": own["armor"] + fact.get("armor", 0) + armor_up,
            "speed": fact.get("fast") or (row["speed"] / 256 if row["speed"] > 1 else SPEED.get(row["flingy"], 4)),
            "r": 7 + 4 * row["size"], "splash": SPLASH.get(name, 0), "heal": name == "Terran Medic", "guns": [None, None],
-           "zerg": row["regenerates_hp"], "flesh": name in FLESH, "drug": mine and name in ("Terran Marine", "Terran Firebat"),
+           "zerg": row["regenerates_hp"], "flesh": name in FLESH, "drug": "drug" in on,
+           "lack": sum(name in who for _, _, who, _, what in EXTRAS.values() if what != "siege") - len(on - {"siege"}) if mine else 0,
            "siege": None}
     for k, kind in enumerate(("ground", "air")):
         g = guns(name).get(kind)
@@ -107,7 +139,7 @@ def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0) -> dict:
             reach = g[f"{kind}_range"] + fact.get("reach", 0) + (fact.get("air_reach", 0) if kind == "air" else 0)
             out["guns"][k] = (damage + bonus * weapon_up, max(1, g[f"{kind}_hits"] or 1), FACTOR[g[f"{kind}_dmg_type"]],
                               fact.get("cooldown") or g["ground_cooldown"] or 22, reach)
-    if mine and name.endswith("(Tank Mode)"):
+    if "siege" in on:
         damage, bonus = own["siege"]
         out["siege"] = (damage + bonus * weapon_up, 1, FACTOR[1], 75, 384)
     out["reach"] = max((g[4] for g in out["guns"] if g), default=0)
@@ -120,13 +152,13 @@ def bite(gun, to: dict) -> float:
 
 
 class One:
-    __slots__ = ("s", "hp", "sh", "x", "y", "ready", "aim", "look", "stim", "juice", "crowd", "dug", "full")
+    __slots__ = ("s", "hp", "sh", "x", "y", "ready", "aim", "look", "stim", "juice", "crowd", "dug", "full", "hold")
 
     def __init__(self, s: dict, hp=None, sh=None, juice=100):
         self.s, self.hp, self.sh, self.juice = s, s["hp"] if hp is None else hp, s["sh"] if sh is None else sh, juice
         self.full = s["hp"]
         self.x = self.y = self.ready = self.stim = self.crowd = 0.
-        self.aim, self.look, self.dug = None, 0, False
+        self.aim, self.look, self.dug, self.hold = None, 0, False, False
 
 
 def hurt(to: One, gun, share=1.) -> None:
@@ -143,8 +175,24 @@ def hurt(to: One, gun, share=1.) -> None:
 HANDS = {"어택땅": 0., "보통": .5, "잘함": .85}
 
 
-def fight(mine: list, foes: list, wide: float, far: float, hand: float, rng, limit=150) -> tuple[bool, float]:
-    """(다 잡았는가, 걸린 초). mine 의 체력은 싸운 뒤의 값으로 남는다. 자리는 우리가 x=0 근처, 적이 x=far 다."""
+def _enter(group: list, wide: float, rng) -> list:
+    """적 한 무리 [(값, 수, 나오는 자리 (x, y), 서서 기다리는가)] 를 자리에 세운다."""
+    out = []
+    size = sum(n for _, n, *_ in group)
+    for s, n, (gx, gy), hold in group:
+        for _ in range(n):
+            u = One(s)
+            u.x, u.y = gx + math.copysign(rng.uniform(0, 40 + 5 * size), gx), gy + rng.uniform(-.7, .7) * wide / 2
+            u.ready, u.look, u.hold = rng.uniform(0, 10), rng.randrange(3), hold
+            out.append(u)
+    return out
+
+
+def fight(mine: list, waves: list, wide: float, far: float, hand: float, rng, limit=240, rest: list | None = None) -> tuple[bool, float]:
+    """(다 잡았는가, 걸린 초). mine 의 체력은 싸운 뒤의 값으로 남는다. 자리는 우리가 x=0 근처, 앞의 적이 x=far 다.
+    rest 를 주면 못 잡은 적을 담는다. waves 는 [(앞 무리가 나온 뒤 몇 초, 무리)]. 싸움터가 비면 다음 무리가 바로 온다. 초가 None 이면 빌 때만 온다."""
+    todo, came = list(waves[1:]), 0
+    foes = _enter(waves[0][1], wide, rng)
     half, frame = wide / 2, 0
     rank = sorted(mine, key=lambda u: u.s["reach"] if not u.s["heal"] else 150)
     for k, u in enumerate(rank):                    # 근접이 앞, 총이 뒤에 줄을 선다
@@ -152,13 +200,14 @@ def fight(mine: list, foes: list, wide: float, far: float, hand: float, rng, lim
         u.x, u.y = -(k // per) * 26., (k % per - per / 2) * 34 + rng.uniform(-8, 8)
         u.ready = u.stim = u.look = 0
         u.aim, u.dug = None, bool(u.s["siege"]) and rng.random() < hand + .3
-    for u in foes:
-        u.x, u.y = far + rng.uniform(0, 40 + 5 * len(foes)), rng.uniform(-.7, .7) * half
-        u.ready, u.look, u.aim = rng.uniform(0, 10), rng.randrange(3), None
     back = -far * .45                                # 뒤로 빠질 수 있는 끝. 싸움터를 크게 돌며 빠지는 것까지 친다
-    met = not hand                                   # 어택땅은 기다리지 않고 하나씩 달려 나간다
-    while mine and foes and frame < limit * FPS:
+    met = not hand or all(u.hold for u in foes)       # 어택땅은 기다리지 않고 하나씩 달려 나간다. 서 있는 적에게는 가야 한다
+    slow = min((u.s["speed"] for u in mine), default=4)
+    while mine and (foes or todo) and frame < limit * FPS:
         frame += DT
+        if todo and (not foes or todo[0][0] is not None and frame - came >= todo[0][0] * FPS):
+            foes += _enter(todo.pop(0)[1], wide, rng)
+            came = frame
         for side, others, ours in ((mine, foes, True), (foes, mine, False)):
             for u in others:
                 u.crowd = 0
@@ -221,20 +270,26 @@ def fight(mine: list, foes: list, wide: float, far: float, hand: float, rng, lim
                                     hits += 1
                                     dead |= o.hp <= 0
                         dead |= aim.hp <= 0
-                    elif ours and hand and not u.dug and u.ready > DT and u.x > back and rng.random() < hand:
+                    elif ours and hand and not u.dug and u.ready > DT and (u.x if dx >= 0 else -u.x) > back and rng.random() < hand:
                         bad = a["guns"][s["fly"]]
                         low = u.hp + u.sh < .35 * (u.full + s["sh"])
                         threat = bad[4] if bad else 0
                         if low or s["reach"] > threat + 30 and gap < threat + 90:
                             step = min(s["speed"] * DT, 60) * (1.5 if u.stim > 0 else 1)     # 쏘고 빠지기, 약한 유닛 빼기
-                            u.x -= step
+                            u.x -= math.copysign(step, dx)
                             u.y = max(-half, min(half, u.y - dy / d * step * .5))
                 elif not u.dug:
+                    if u.hold:                       # 서 있는 적은 보이거나 맞을 때까지 안 움직인다
+                        if gap > 230 and u.hp >= u.full and u.sh >= s["sh"]:
+                            continue
+                        u.hold = False
                     # 손이 있으면 적이 다가올 때까지 줄을 지키다 한꺼번에 나간다
                     if ours and not met and gap > 240 and frame < 40 * FPS:
                         continue
                     met = True
                     step = s["speed"] * DT * (1.5 if u.stim > 0 else 1)
+                    if ours and hand and aim.hold and gap > 300:      # 서 있는 적에게는 발을 맞춰 함께 간다
+                        step = slow * DT
                     step = min(step, max(0., gap - gun[4] + 6))
                     u.x += dx / d * step
                     u.y += dy / d * step
@@ -243,8 +298,10 @@ def fight(mine: list, foes: list, wide: float, far: float, hand: float, rng, lim
                 if not others:
                     break
         if not any(u.s["reach"] for u in mine):
-            return False, frame / FPS
-    return not foes, frame / FPS
+            break
+    if rest is not None:
+        rest += foes
+    return bool(mine) and not foes and not todo, frame / FPS
 
 
 def _nurse(me: One, side: list) -> None:

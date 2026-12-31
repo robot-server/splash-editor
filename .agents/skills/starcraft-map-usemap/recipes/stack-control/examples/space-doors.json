@@ -1,0 +1,154 @@
+{
+  "concept": "문이 셋인 우주 기지 홀을 용병 부대로 지킨다. 적이 어느 문으로 나뉘어 올지 보고 세트로 사람을 모은다.",
+  "dilemmas": ["싼 소총 세트를 여럿 부를까, 비싼 정예를 하나 부를까.", "홀 가운데에 서서 세 문을 다 볼까, 우리 복도로 물러나 한쪽만 볼까.", "목숨이 남았으니 모아 두었다가 다음 라운드에 크게 살까."],
+  "level": "보통",
+  "players": 4,
+  "rules": {"win": "together", "lives": 3, "retry_gas": 60, "prep": 75, "limit": 180, "watch": "after", "light": "field", "board": "kills"},
+  "pay": {"kills": {"points": 400, "gas": 1}},
+  "sounds": {"clear": "staredit\\wav\\unit win.wav"},
+  "land": {
+    "size": [128, 128],
+    "tileset": "space",
+    "base": "Space",
+    "seed": 31,
+    "dress": 160,
+    "seat": {
+      "size": [62, 40],
+      "floor": "tile:Platform",
+      "shape": [{"rect": [14, 8, 34, 25]}, {"rect": [2, 14, 14, 12]}, {"rect": [46, 14, 14, 12]}, {"rect": [26, 1, 10, 9]}, {"rect": [26, 31, 10, 8]}],
+      "holes": {"terrain": "void", "shape": [{"rect": [20, 12, 3, 3]}, {"rect": [39, 12, 3, 3]}, {"rect": [20, 26, 3, 3]}, {"rect": [39, 26, 3, 3]}]},
+      "paint": [
+        {"terrain": "tile:Plating", "shape": [{"rect": [18, 12, 26, 17]}]},
+        {"terrain": "tile:Dark Platform", "shape": [{"rect": [26, 8, 10, 25]}, {"rect": [2, 17, 58, 6]}]},
+        {"terrain": "tile:Solar Array", "shape": [{"rect": [28, 17, 6, 6]}]}
+      ],
+      "muster": [4, 16, 8, 7],
+      "front": [16, 0, 46, 40],
+      "foe": [50, 16, 8, 7],
+      "gates": {"위": [27, 2, 8, 6], "아래": [27, 32, 8, 6]}
+    },
+    "seats": [[2, 1], [64, 0], [2, 63], [64, 62]],
+    "shop": {
+      "size": [62, 20],
+      "floor": "tile:Platform",
+      "shape": [{"rect": [1, 1, 60, 18]}],
+      "paint": [{"terrain": "tile:Plating", "shape": [{"rect": [3, 8, 40, 4]}]}, {"terrain": "tile:Dark Platform", "shape": [{"rect": [3, 13, 40, 5]}]}],
+      "terran": {"at": [47, 3], "wide": 12},
+      "wait": [23, 15],
+      "go": [33, 15]
+    },
+    "shops": [[2, 41], [64, 40], [2, 103], [64, 102]]
+  },
+  "units": {
+    "gun": {"unit": "Terran Marine", "name": "소총병", "hp": 50, "damage": 7},
+    "fire": {"unit": "Terran Firebat", "name": "화염병", "hp": 58, "damage": 8},
+    "aid": {"unit": "Terran Medic", "name": "의무병", "hp": 70},
+    "eye": {"unit": "Terran Ghost", "name": "저격병", "hp": 55, "damage": 18},
+    "walker": {"unit": "Terran Goliath", "name": "골리앗", "hp": 140, "damage": 14},
+    "cap": {"unit": "Jim Raynor (Marine)", "name": "기지 대장", "hp": 260, "armor": 2, "damage": 20},
+    "crawl": {"unit": "Infested Kerrigan (Infested Terran)", "name": "감염된 지휘관", "hp": 520, "armor": 2, "damage": 30},
+    "ling": {"unit": "Zerg Zergling", "name": "저글링", "hp": 40},
+    "spit": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 80},
+    "big": {"unit": "Zerg Ultralisk", "name": "울트라", "hp": 400, "damage": 22},
+    "hunter": {"unit": "Hunter Killer (Hydralisk)", "name": "큰 히드라", "hp": 170, "damage": 18},
+    "wild": {"unit": "Devouring One (Zergling)", "name": "사나운 저글링", "hp": 90, "damage": 12}
+  },
+  "shop": {
+    "goods": [
+      {"pack": [["gun", 4]], "name": "소총병 넷", "price": 40, "at": [6, 9]},
+      {"pack": [["fire", 2], ["aid", 1]], "name": "화염 조", "price": 52, "at": [13, 9]},
+      {"unit": "aid", "price": 14, "at": [20, 9]},
+      {"pack": [["eye", 2]], "name": "저격 조", "price": 28, "at": [27, 9]},
+      {"unit": "walker", "price": 24, "at": [34, 9]},
+      {"unit": "cap", "price": 50, "at": [41, 9]}
+    ],
+    "upgrades": [{"line": 7, "name": "보병 무기", "price": 30, "more": 10, "max": 3}, {"line": 0, "name": "보병 갑옷", "price": 30, "more": 10, "max": 3}],
+    "extras": {"stim": "ready", "marine_range": "ready", "goliath_range": "none"}
+  },
+  "start_gas": 100,
+  "rounds": [
+    {
+      "gas": 60,
+      "foes": [{"unit": "ling", "count": 11}],
+      "more": [{"after": 15, "foes": [{"unit": "ling", "count": 7, "gate": "위"}]}],
+      "hint": "잠시 뒤 위쪽 문에서도 나옵니다."
+    },
+    {
+      "gas": 70,
+      "foes": [{"unit": "spit", "count": 5}],
+      "more": [{"after": 20, "foes": [{"unit": "ling", "count": 9, "gate": "아래"}]}],
+      "hint": "히드라는 멀리서 쏩니다. 먼저 붙으세요."
+    },
+    {
+      "gas": 110,
+      "foes": [{"unit": "ling", "count": 12, "gate": "위"}, {"unit": "wild", "count": 6, "gate": "아래"}],
+      "hint": "위와 아래에서 같이 옵니다. 앞문은 비었습니다."
+    },
+    {
+      "gas": 80,
+      "foes": [{"unit": "hunter", "count": 4}],
+      "more": [{"after": "clear", "foes": [{"unit": "wild", "count": 7, "gate": "위"}, {"unit": "spit", "count": 4, "gate": "아래"}]}],
+      "hint": "앞을 잡으면 두 문이 열립니다."
+    },
+    {
+      "gas": 90,
+      "foes": [{"unit": "big", "count": 3}, {"unit": "hunter", "count": 1}],
+      "more": [{"after": 25, "foes": [{"unit": "ling", "count": 12, "gate": "아래"}]}],
+      "hint": "울트라는 저격병과 골리앗으로 쏘세요."
+    },
+    {
+      "gas": 120,
+      "foes": [{"unit": "spit", "count": 8, "gate": "위"}, {"unit": "spit", "count": 8, "gate": "아래"}],
+      "more": [{"after": 20, "foes": [{"unit": "wild", "count": 11}]}],
+      "hint": "양쪽에서 쏩니다. 한쪽부터 빨리 치세요."
+    },
+    {
+      "gas": 110,
+      "foes": [{"unit": "crawl", "count": 1}],
+      "more": [{"after": "clear", "foes": [{"unit": "ling", "count": 16, "gate": "위"}, {"unit": "ling", "count": 16, "gate": "아래"}]}],
+      "hint": "지휘관을 잡으면 저글링이 쏟아집니다."
+    },
+    {
+      "foes": [{"unit": "wild", "count": 11}],
+      "more": [
+        {"after": 20, "foes": [{"unit": "hunter", "count": 7, "gate": "위"}, {"unit": "big", "count": 3, "gate": "아래"}]},
+        {"after": 25, "foes": [{"unit": "spit", "count": 14}, {"unit": "wild", "count": 6, "gate": "위"}, {"unit": "wild", "count": 6, "gate": "아래"}]}
+      ],
+      "hint": "세 번 나뉘어 옵니다. 모은 가스를 다 쓰세요."
+    }
+  ],
+  "text": {
+    "title": "우주 기지 용병 부르기",
+    "description": "비콘에서 용병을 세트로 사서 문 셋으로 오는 적을 {last}번 막습니다. 목숨은 셋입니다. 1~4명, 저마다 따로 싸웁니다.",
+    "forces": {"players": "기지 경비", "foes": "침입자"},
+    "briefing": [
+      "기지 홀에는 문이 셋 있습니다. 적은 그 문으로 나뉘어 옵니다.",
+      "시민으로 비콘을 밟으면 용병이 싸움터로 바로 갑니다. 값은 비콘 위 가스통에 적혀 있습니다.",
+      "사는 시간은 75초입니다. 먼저 끝나면 출전 비콘을 밟으세요.",
+      "전멸해도 두 번까지 다시 할 수 있습니다."
+    ],
+    "goal": "\u0003용병 부르기\u0002\n- 비콘에서 용병을 사서 \u0007{last}라운드를 다 막으면\u0002 이깁니다.\n- 살아남은 용병은 다음 라운드에도 남습니다.\n- 적을 잡으면 가스가 들어옵니다.\n- \u0006목숨 셋을 다 잃으면\u0002 집니다.",
+    "intro": "가스 \u0004{gas}\u0002으로 용병을 부르세요. 값은 가스통을 누르면 보입니다.\n\u000375초\u0002 뒤 적이 옵니다. 빨리 부르려면 \u0003출전 비콘\u0002을 밟으세요.",
+    "next": "\u0003{number}라운드\u0002: {foes}\n{hint}",
+    "foe": "{name} \u0004{count}\u0002",
+    "then": ", \u0003이어서\u0002 {foes}",
+    "wave": "\u0006또 옵니다!\u0002 {foes}",
+    "cleared": "\u0007{number}라운드를 막았습니다.\u0002 가스 \u0004+{gas}",
+    "no_cross": "\u0006적이 오기 전\u0002에는 복도에서 기다립니다.",
+    "no_army": "\u0006용병이 없습니다.\u0002 비콘에서 먼저 부르세요.",
+    "empty": "\u0006용병이 다 쓰러졌습니다!\u0002 가스가 있으면 지금 부르세요.",
+    "lost": "목숨을 다 잃었습니다. \u0006기지를 빼앗겼습니다.",
+    "retry": "\u0006목숨이 하나 줄었습니다.\u0002 남은 기회 \u0004{left}\u0002번. 가스 \u0004{gas}\u0002을 받고 같은 라운드를 다시 합니다.",
+    "broke": "용병도 가스도 없습니다. \u0006기지를 빼앗겼습니다.",
+    "hurry": "\u0006{seconds}초 안에\u0002 다 잡지 못하면 목숨을 잃습니다.",
+    "late": "\u0006시간이 다 됐습니다.",
+    "soon": "\u0003{seconds}초 뒤\u0002 적이 들어옵니다.",
+    "short": "\u0006가스가 모자랍니다.\u0002 {name} 값은 \u0004{price}\u0002입니다.",
+    "price": "용병 값",
+    "won": "\u0007기지를 지켰습니다!\u0002 \u0004{last}라운드\u0002를 다 막았습니다.",
+    "wait": "다른 홀에서 아직 싸웁니다. \u0003끝날 때까지\u0002 지켜보세요. 모두 끝나면 이깁니다.",
+    "board": "잡은 적",
+    "starter": "경비 시민",
+    "beacons": {"go": "출전", "buy": "용병 부르기"}
+  }
+}

@@ -1,7 +1,10 @@
 {
   "concept": "밀림에 난 둥근 연못가를 하나씩 맡았다. 연못을 돌며 쏘면 덜 잃지만 하늘에서 오는 적은 연못을 그냥 넘어온다.",
   "dilemmas": ["연못을 돌며 쏠 수 있는 빠른 벌처를 살까, 버티고 설 질럿과 울트라를 살까.", "라운드 셋에 한 번쯤 가스가 두 배로 나온다. 그때 몰아 살 것을 정해 두고 지금은 아낄까.", "고스트는 멀리서 쏘지만 큰 적에게 약하다. 다음 적을 보고 어느 쪽을 늘릴까."],
+  "level": "보통",
   "players": 6,
+  "rules": {"win": "together", "lives": 1, "prep": 0, "limit": 0, "watch": "after", "light": "field", "board": "round"},
+  "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
     "size": [128, 128],
     "tileset": "jungle",
@@ -151,6 +154,7 @@
       {"unit": "zeal", "price": 31},
       {"unit": "goon", "price": 38}
     ],
+    "extras": "ready",
     "upgrades": [
       {"line": 7, "name": "보병 총", "price": 32, "more": 8, "max": 6},
       {"line": 0, "name": "보병 갑옷", "price": 32, "more": 8, "max": 6},

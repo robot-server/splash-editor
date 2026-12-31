@@ -1,0 +1,192 @@
+{
+  "concept": "벼랑 사이로 굽이치는 모래 골짜기를 부대로 훑는다. 적은 굽이마다 자리를 잡고 기다리니 내가 가서 친다. 먼저 끝까지 훑은 사람이 이긴다.",
+  "dilemmas": ["다음 굽이까지 바로 밀까, 실드와 체력이 찰 때까지 쉴까. 쉬는 동안 옆 사람은 앞서간다.", "속도와 사거리 업그레이드를 먼저 살까, 유닛 수를 늘릴까.", "한 기도 안 잃으면 보너스를 받는다. 조심할까 빨리 갈까."],
+  "level": "어려움",
+  "players": 3,
+  "rules": {"win": "race", "lives": 1, "prep": 0, "limit": 0, "watch": "always", "light": "none", "board": "round"},
+  "pay": {"flawless": 12},
+  "sounds": {"clear": "staredit\\wav\\unit win.wav"},
+  "land": {
+    "size": [128, 128],
+    "tileset": "desert",
+    "base": "High Dirt",
+    "seed": 12,
+    "dress": 420,
+    "ground": [
+      {
+        "terrain": "High Sand Dunes",
+        "shape": [
+          {"oval": [30, 64, 26, 3], "rough": 1},
+          {"oval": [63, 28, 2.5, 20], "rough": 1},
+          {"oval": [94, 62, 24, 3], "rough": 1},
+          {"oval": [63, 100, 2.5, 20], "rough": 1}
+        ]
+      }
+    ],
+    "seat": {
+      "size": [62, 62],
+      "floor": "Dirt",
+      "shape": [{"line": [[10, 10], [45, 10], [49, 20], [45, 31], [14, 31], [12, 41], [14, 51.5], [47, 51.5]], "wide": 13.5}],
+      "paint": [
+        {
+          "terrain": "Sand Dunes",
+          "shape": [{"oval": [30, 10, 10, 5], "rough": 1}, {"oval": [31, 31, 9, 5], "rough": 1}, {"oval": [26, 51, 9, 5], "rough": 1}]
+        },
+        {"terrain": "Dried Mud", "shape": [{"oval": [49, 20, 5, 6], "rough": 1}, {"oval": [13, 42, 5, 6], "rough": 1}]},
+        {"terrain": "Crags", "shape": [{"oval": [46, 52, 6, 5], "rough": 1}]}
+      ],
+      "muster": [6, 7, 8, 6],
+      "front": [19, 0, 43, 62],
+      "foe": [42, 48, 8, 7],
+      "gates": {"첫 굽이": [41, 9, 8, 6], "둘째 굽이": [20, 29, 8, 6]}
+    },
+    "seats": [[2, 1], [2, 65], [64, 66]],
+    "shop": {
+      "size": [60, 20],
+      "floor": "Dirt",
+      "shape": [{"rect": [3, 2, 54, 16]}],
+      "paint": [
+        {"terrain": "Dried Mud", "shape": [{"oval": [47, 12, 6, 3.5], "rough": 1}]},
+        {"terrain": "Sand Dunes", "shape": [{"oval": [17, 14, 11, 3], "rough": 1}]}
+      ],
+      "zerg": {"at": [6, 5], "wide": 18, "hives": 3},
+      "protoss": {"at": [26, 5], "wide": 13},
+      "overlords": [43, 5],
+      "wait": [45, 13],
+      "go": [52, 13]
+    },
+    "shops": [[66, 1], [66, 21], [66, 41]]
+  },
+  "units": {
+    "ling": {"unit": "Zerg Zergling", "name": "저글링", "hp": 45},
+    "hyd": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 80, "damage": 10},
+    "muta": {"unit": "Zerg Mutalisk", "name": "뮤탈", "hp": 110, "damage": 9},
+    "zeal": {"unit": "Protoss Zealot", "name": "질럿", "hp": 90, "shields": 80},
+    "goon": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 85, "shields": 60, "damage": 17},
+    "dark": {"unit": "Protoss Dark Templar", "name": "다크 템플러", "hp": 70, "shields": 50, "damage": 32},
+    "rine": {"unit": "Terran Marine", "name": "사막 소총수", "hp": 55, "damage": 7},
+    "bat": {"unit": "Terran Firebat", "name": "사막 화염병", "hp": 70, "damage": 9},
+    "gol": {"unit": "Terran Goliath", "name": "초소 골리앗", "hp": 130, "damage": 13},
+    "tank": {"unit": "Terran Siege Tank (Tank Mode)", "name": "초소 탱크", "hp": 170, "damage": 32},
+    "car": {"unit": "Terran Vulture", "name": "순찰 벌처", "hp": 90, "damage": 22},
+    "wrath": {"unit": "Terran Wraith", "name": "순찰 레이스", "hp": 110, "damage": 10},
+    "vet": {"unit": "Gui Montag (Firebat)", "name": "초소 대장", "hp": 240, "armor": 3, "damage": 18},
+    "ally": {"unit": "Fenix (Zealot)", "name": "떠돌이 검사", "hp": 180, "shields": 180, "damage": 24}
+  },
+  "shop": {
+    "goods": [
+      {"unit": "ling", "price": 10},
+      {"unit": "hyd", "price": 18},
+      {"unit": "muta", "price": 24},
+      {"unit": "zeal", "price": 16},
+      {"unit": "goon", "price": 29},
+      {"unit": "dark", "price": 26}
+    ],
+    "supply": {"zerg": 8, "protoss": 16},
+    "upgrades": [
+      {"line": 11, "name": "저그 원거리 공격", "price": 26, "more": 4, "max": 4},
+      {"line": 3, "name": "저그 방어", "price": 26, "more": 4, "max": 3},
+      {"line": 13, "name": "프로토스 공격", "price": 30, "more": 4, "max": 4}
+    ],
+    "extras": {"zergling_speed": 18, "zergling_attack": 25, "hydra_speed": 20, "hydra_range": 25, "zealot_speed": 25, "dragoon_range": 30}
+  },
+  "start_gas": 90,
+  "rounds": [
+    {
+      "gas": 46,
+      "foes": [{"unit": "rine", "count": 3, "gate": "첫 굽이", "move": "stand"}, {"unit": "rine", "count": 4, "gate": "둘째 굽이", "move": "stand"}],
+      "hint": "적은 굽이마다 서 있습니다. 하나씩 치세요."
+    },
+    {
+      "gas": 50,
+      "foes": [{"unit": "bat", "count": 4, "gate": "첫 굽이", "move": "stand"}, {"unit": "rine", "count": 4, "move": "stand"}],
+      "hint": "화염병은 멀리서 쏘아 잡으세요."
+    },
+    {"gas": 54, "foes": [{"unit": "rine", "count": 4, "gate": "둘째 굽이", "move": "stand"}, {"unit": "car", "count": 3}], "hint": "벌처는 가만히 있지 않고 찾아옵니다."},
+    {
+      "gas": 60,
+      "reward": {"units": [["ally", 1]]},
+      "foes": [
+        {"unit": "gol", "count": 2, "gate": "첫 굽이", "move": "stand"},
+        {"unit": "rine", "count": 7, "gate": "둘째 굽이", "move": "stand"},
+        {"unit": "gol", "count": 2, "move": "stand"}
+      ],
+      "hint": "다 훑으면 떠돌이 검사가 합류합니다."
+    },
+    {
+      "gas": 60,
+      "foes": [
+        {"unit": "tank", "count": 2, "gate": "둘째 굽이", "move": "stand"},
+        {"unit": "bat", "count": 4, "gate": "첫 굽이", "move": "stand"},
+        {"unit": "rine", "count": 2, "gate": "둘째 굽이", "move": "stand"}
+      ],
+      "hint": "탱크는 멀리 쏩니다. 붙어서 잡으세요."
+    },
+    {"gas": 64, "foes": [{"unit": "wrath", "count": 5}, {"unit": "rine", "count": 8, "move": "stand"}], "hint": "레이스가 먼저 날아옵니다. 하늘을 쏠 유닛이 있어야 합니다."},
+    {
+      "gas": 70,
+      "foes": [{"unit": "gol", "count": 5, "gate": "첫 굽이", "move": "stand"}, {"unit": "tank", "count": 2, "move": "stand"}],
+      "more": [{"after": 30, "foes": [{"unit": "car", "count": 5, "gate": "둘째 굽이"}]}],
+      "hint": "싸우는 동안 벌처가 뒤늦게 나옵니다."
+    },
+    {
+      "gas": 110,
+      "foes": [{"unit": "bat", "count": 10, "gate": "첫 굽이", "move": "stand"}, {"unit": "rine", "count": 12, "gate": "둘째 굽이", "move": "stand"}],
+      "hint": "가스를 많이 주는 라운드입니다."
+    },
+    {
+      "gas": 76,
+      "reward": {"heal": true},
+      "foes": [{"unit": "tank", "count": 4, "gate": "둘째 굽이", "move": "stand"}, {"unit": "rine", "count": 9, "move": "stand"}],
+      "hint": "깨면 부대가 모두 회복됩니다."
+    },
+    {
+      "gas": 80,
+      "foes": [{"unit": "wrath", "count": 8}, {"unit": "gol", "count": 5, "gate": "첫 굽이", "move": "stand"}, {"unit": "bat", "count": 8, "move": "stand"}],
+      "hint": "하늘과 땅이 함께 있습니다."
+    },
+    {
+      "gas": 84,
+      "foes": [
+        {"unit": "vet", "count": 1, "gate": "첫 굽이", "move": "stand"},
+        {"unit": "tank", "count": 3, "gate": "둘째 굽이", "move": "stand"},
+        {"unit": "bat", "count": 9},
+        {"unit": "rine", "count": 6, "move": "stand"}
+      ],
+      "hint": "화염병이 달려옵니다. 물러나며 쏘고, 초소 대장은 나중에 치세요."
+    },
+    {
+      "foes": [
+        {"unit": "gol", "count": 4, "gate": "첫 굽이", "move": "stand"},
+        {"unit": "tank", "count": 4, "gate": "둘째 굽이", "move": "stand"},
+        {"unit": "vet", "count": 1, "move": "stand"},
+        {"unit": "bat", "count": 12}
+      ],
+      "hint": "마지막 골짜기입니다. 먼저 훑는 사람이 이깁니다."
+    }
+  ],
+  "text": {
+    "title": "모래 골짜기 훑기",
+    "description": "골짜기 굽이마다 기다리는 적을 부대로 훑습니다. {last}번을 먼저 다 훑은 사람이 이깁니다. 1~3명.",
+    "forces": {"players": "골짜기 부대", "foes": "초소를 차린 적"},
+    "briefing": ["골짜기를 하나씩 맡습니다. 적은 오지 않고 굽이마다 서서 기다립니다.", "라운드를 깰 때마다 가스를 받아 저그와 프로토스 유닛을 삽니다. 한 기도 안 잃으면 더 받습니다.", "옆 골짜기가 보입니다. 먼저 {last}라운드를 끝낸 사람이 이깁니다."],
+    "goal": "\u0003골짜기 훑기\u0002\n- 가스로 유닛을 뽑고 시민을 비콘에 올리면 적이 자리를 잡습니다.\n- 적을 찾아가 다 잡으면 다음 라운드입니다.\n- \u0007{last}라운드를 가장 먼저 끝내면\u0002 이깁니다.\n- \u0006부대가 전멸하거나 남이 먼저 끝내면\u0002 집니다.",
+    "intro": "가스 \u0004{gas}\u0002으로 부대를 뽑으세요. 뽑은 유닛은 골짜기 입구로 옮겨집니다.\n준비되면 \u0003시민을 비콘에\u0002 올리세요.",
+    "next": "\u0003{number}라운드\u0002  {foes}\n{hint}",
+    "foe": "{name} \u0004{count}기\u0002",
+    "then": ", \u0003뒤늦게\u0002 {foes}",
+    "wave": "\u0006더 나왔습니다!\u0002 {foes}",
+    "cleared": "\u0007{number}라운드를 다 훑었습니다.\u0002 가스 \u0004{gas}\u0002을 받았습니다.",
+    "reward": "\u0007{units}기\u0002가 부대에 들어왔습니다.",
+    "flawless": "\u0007한 기도 잃지 않았습니다.\u0002 가스 \u0004{gas}\u0002을 더 받았습니다.",
+    "no_cross": "\u0006비콘을 밟기 전\u0002에는 입구에서 나갈 수 없습니다.",
+    "no_army": "\u0006입구에 유닛이 없습니다.\u0002 먼저 뽑으세요.",
+    "empty": "\u0006부대가 전멸했습니다!\u0002 가스가 있으면 지금 뽑아야 합니다.",
+    "lost": "골짜기에 아무도 남지 않았습니다. \u0006패배입니다.",
+    "broke": "남은 부대도 가스도 없습니다. \u0006패배입니다.",
+    "won": "\u0007가장 먼저 끝까지 훑었습니다!\u0002 승리입니다.",
+    "board": "훑은 라운드 (끝 {last})",
+    "starter": "길잡이 시민",
+    "beacons": {"go": "골짜기로"}
+  }
+}

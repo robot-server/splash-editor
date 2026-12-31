@@ -6,7 +6,10 @@
     "한 종족만 강화해서 세게 갈까, 인구가 차기 전에 다른 종족 강화도 시작할까.",
     "치료권을 지금 써서 다친 탱크를 살릴까, 참고 모아 용병을 부를까."
   ],
+  "level": "보통",
   "players": 4,
+  "rules": {"win": "together", "lives": 1, "prep": 0, "limit": 0, "watch": "after", "light": "field", "board": "round"},
+  "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
     "size": [128, 128],
     "tileset": "ice",
@@ -171,6 +174,7 @@
       {"unit": "zealot", "price": 15},
       {"unit": "dragoon", "price": 19}
     ],
+    "extras": "ready",
     "upgrades": [
       {"line": 7, "name": "보병 공격", "price": 20, "more": 6, "max": 5},
       {"line": 0, "name": "보병 방어", "price": 20, "more": 6, "max": 5},
