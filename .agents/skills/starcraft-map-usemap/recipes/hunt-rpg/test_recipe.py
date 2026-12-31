@@ -950,6 +950,40 @@ class Maps(unittest.TestCase):
             for unit in O.units(design):                    # 이름을 지은 것은 기본값이 꺼져 있어야 게임에 나온다
                 self.assertEqual(raw[pos + STATS[unit]["id"]], 0, unit)
 
+    def test_prices_show_beside_the_beacon(self):
+        design = copy.deepcopy(Options.SHOP)
+        for good, price in ((design["options"]["supplies"]["items"][0], 4), (design["options"]["mates"]["kinds"][0], 5)):
+            good["price"] = price                       # 값을 바꾸면 이름도 따라 바뀐다
+        cli, _ = self.make(design)
+        name = lambda unit: cli.run("unitdef", "get", cli.path, str(STATS[unit]["id"]))
+        self.assertIn("회복 구슬 4점", name(Options.ORB))
+        self.assertIn("용병 드라군 5점", name(Options.GUARD))
+        cli.edit("unitdef", "set", cli.path, str(STATS[Options.GUARD]["id"]), "--name", "용병 드라군")
+        bad = recipe.read_back(cli.path, design, STATS)
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("options 의 guard", bad[0])
+
+    def test_units_have_room_to_stand(self):
+        """벽에 몸이 닿은 땅 유닛은 게임에서 안 나온다. 장식까지 놓은 맵에서 재고, 걸리면 맵을 내보내지 않는다."""
+        floor = [[1] * 40 for _ in range(40)]
+        floor[20][20] = 0
+        look = lambda *units: recipe.no_room(STATS, floor, [(n, x, y, D.SHIP, False) for n, x, y in units])
+        self.assertEqual(look(("Terran Marine", 164, 172)), [("Terran Marine", 5, 5)])
+        self.assertEqual(look(("Terran Marine", 100, 100), ("Terran Wraith", 164, 172), ("Terran Bunker", 164, 172), ("Terran Beacon", 164, 172)), [])
+        self.assertEqual(look(("Terran Marine", 100, 308)), [("Terran Marine", 3, 9)])          # 맵 아래 끝
+        cli, _ = self.make(JUNGLE)
+        grid = scmap.walk_grid(cli, JUNGLE["terrain"]["tileset"], 0, 0, *JUNGLE["size"])
+        self.assertEqual(recipe.no_room(STATS, grid, [(u["type_name"], u["x"], u["y"]) for u in cli.units()]), [])
+        # 못 걷는 곳에 세운 수비병은 자리까지 알려 주며 거절한다
+        x, y = next((x, y) for y in range(30, 90) for x in range(30, 90) if not any(grid[4 * y + j][4 * x + i] for j in range(4) for i in range(4)))
+        design = copy.deepcopy(JUNGLE)
+        design["ship"]["guards"][2]["at"][0] = [x, y]
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "x.scx")
+            with self.assertRaisesRegex(D.Rejected, re.escape(f"[{x}, {y}]")):
+                recipe.build(path, design, STATS, measured=True)
+            self.assertFalse(os.listdir(folder))
+
     def test_more_on_top(self):
         things = json.loads(extra("cache.json"))
         cli, _ = self.make(JUNGLE, extra("cache.txt"), things)

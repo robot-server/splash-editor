@@ -285,7 +285,48 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
             have["bonus"], want["bonus"] = short(228 * 16 + 260 + 2 * w), up
             bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("damage", "bonus") if have[k] != want[k]]
         bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("기본값 사용", "hp + shields", "armor") if have[k] != want[k]]
+    return bad + hidden_prices(path, design, stats)
+
+
+NEAR = 6 * 32                 # 견본이 비콘에서 이 안(픽셀)에 있어야 그 비콘의 값으로 읽힌다
+
+
+def hidden_prices(path: str, design: dict, stats: dict) -> list[str]:
+    """값이 안 보이는 상점. 비콘 옆에 견본이 있고 그 이름에 값이 있어야 한다."""
+    cli, bad = scmap.Cli(path), []
+    units = cli.units() if O.goods(design) else []
+    for g in O.goods(design):
+        name = re.search(r"표시 이름: *(.*)", cli.run("unitdef", "get", path, str(stats[g["unit"]]["id"])))[1]
+        x, y = (v * 32 + 16 for v in g["pad"])
+        beside = any(u["type_name"] == g["unit"] and math.hypot(u["x"] - x, u["y"] - y) <= NEAR for u in units)
+        if not beside or str(g["price"]) not in re.findall(r"\d+", name):
+            bad.append(f"options 의 {g['id']}: 비콘 {g['pad']} 옆에 값 {g['price']} 이 안 보입니다(견본 {'있음' if beside else '없음'}, 이름 {name})")
     return bad
+
+
+def no_room(stats: dict, grid, units: list) -> list[tuple[str, int, int]]:
+    """미리 놓은 땅 유닛 가운데 몸이 벽에 닿는 것. 게임은 "유닛을 놓을 수 없다" 는 글을 띄우고 그 유닛을 뺀다.
+
+    OpenBW 의 place_completed_unit, find_unit_placement 를 따른다. 건물과 비콘은 자리를 안 보고, 앞서 놓인 것과
+    겹친 유닛은 둘레의 빈 자리로 옮겨진다. units 는 (유닛, x, y, ...) 를 맵에 적는 차례대로 적은 것이다.
+    """
+    high, wide = len(grid), len(grid[0])
+    placed, bad = [], []
+    for name, x, y, *_ in units:
+        row = stats[name]
+        if name == "Start Location" or row["flyer"]:
+            continue
+        building, powerup = row["flags"] & 1, row["flags"] & 1 << 11
+        left, top, right, bottom = row["body"]
+        l, t, r, b = x - left, y - top, x + right, y + bottom
+        if not building and not any(l <= R and r >= L and t <= B and b >= T and (not powerup or solid) for L, T, R, B, solid in placed):
+            # 맵 아래쪽 한 칸은 게임이 못 쓰는 곳이다
+            inside = l >= 0 and t >= 0 and r < wide * 8 and b < high * 8 - 32
+            if not inside or not all(grid[j][i] for j in range(t // 8, b // 8 + 1) for i in range(l // 8, r // 8 + 1)):
+                bad.append((name, x // 32, y // 32))
+        placed.append((l, t, r, b, building or powerup))
+    return bad
+
 
 def techs(design: dict) -> set[int]:
     """여는 기술: 나오는 유닛이 연구 없이 쓰는 것."""
@@ -361,7 +402,8 @@ def set_units(cli, design: dict, stats: dict) -> None:
         bonus = spec.get("bonus", 0)
         for w in D.weapons(stats, spec["unit"]):
             damage[w] = (spec["damage"] - START_LEVEL * bonus, bonus)
-        shown = rules.shown(spec) if re.split(r"[ .]", where)[0] in ("classes", "foes", "options") else label.get(spec["unit"])
+        # 파는 것은 이름에 값을 붙인다. 이름은 종류마다 하나라 산 뒤에도 그대로 보인다
+        shown = O.tag(spec) if "price" in spec else rules.shown(spec) if re.split(r"[ .]", where)[0] in ("classes", "foes", "options") else label.get(spec["unit"])
         # 실드가 없는 유닛으로 바꾸면 그만큼을 체력에 얹는다
         shields = spec.get("shields", 0)
         bare = shields if not stats[spec["unit"]]["shields"] else 0
@@ -373,7 +415,7 @@ def set_units(cli, design: dict, stats: dict) -> None:
     for name in sorted({n for c in design["classes"] for n in D.labs_of(stats, c)}):
         unit(name, label["lab"])
     for good in O.items(design):
-        unit(good["unit"], good["name"])
+        unit(good["unit"], O.tag(good))
     for name, sign in O.signs(design).items():
         unit(name, sign)
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
@@ -422,7 +464,12 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
                 terrain.paste(cli, [f"unit {x} {y} {stats[u]['id']} {p - 1} 100 100 100 0 0 0 -1 nydus" for u, x, y, p, _ in put])
                 os.replace(tmp, draft)
             raise Rejected(found)
-        terrain.decorate(cli, design, plan["busy"], want=ground.get("doodads", 500))
+        more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False))
+                for u in extra.get("units", [])]
+        # 장식에도 못 걷는 조각이 있다. 걸어 다니는 유닛이 설 자리와 그 둘레 한 칸에는 놓지 않는다
+        stand = {(x // 32 + i, y // 32 + j) for name, x, y, *_ in plan["units"] + more if not D.fixed(stats, name)
+                 for j in (-1, 0, 1) for i in (-1, 0, 1)}
+        terrain.decorate(cli, design, plan["busy"] | stand, want=ground.get("doodads", 500))
         base, text = rules.common(design), design["text"]
         cli.set_map_name(fill(text["title"], **base), fill(text["description"], **base).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [SHIP, KEEP, FOE], "terran", "zerg")
@@ -431,15 +478,19 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         for force, key in ((1, "people"), (2, "foes")):
             cli.edit("force", "set", tmp, str(force), "--name", text["forces"][key], "--random-allies", "off")
         set_units(cli, design, stats)
-        more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False))
-                for u in extra.get("units", [])]
         sx, sy = ship["start"]
         begin = [("Start Location", sx * 32 + 16, sy * 32 + 16, p, False) for p in [*range(1, n + 1), SHIP, KEEP, FOE]]
         rooms = list(plan["boxes"].items())
         rooms += [(row["name"], [int(v * 32) for v in row["box"]]) for row in extra.get("locations", [])]
+        put = begin + plan["units"] + more
+        # 장식까지 놓인 땅에서 잰다
+        tight = no_room(stats, scmap.walk_grid(cli, ground["tileset"], 0, 0, wide, high), put)
+        if tight:
+            raise Rejected({"자리": [f"{'ship.guards' if name in {g['unit'] for g in ship['guards']} else '미리 놓은'} {name} 자리 [{x}, {y}] 는 "
+                                   "몸이 벽에 닿아 게임에서 안 나옵니다. 벽에서 한 칸 넘게 떼어 놓으세요" for name, x, y in tight]})
         # 숫자 여섯 칸은 체력·실드·마나 %, 자원, 격납고, 상태다. 상태 16 은 무적이다
         terrain.paste(cli, [f"unit {x} {y} {stats[name]['id']} {owner - 1} 100 100 100 0 0 {16 if safe else 0} -1 nydus"
-                            for name, x, y, owner, safe in begin + plan["units"] + more]
+                            for name, x, y, owner, safe in put]
                       + [f"location {b[0]} {b[1]} {b[2]} {b[3]} {plan['flags'].get(key, 0)} {key}" for key, b in rooms])
         taken = [u["unit"] for u in extra.get("units", [])]
         slot = rules.slots(design, taken)

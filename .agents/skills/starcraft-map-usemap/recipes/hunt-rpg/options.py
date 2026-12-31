@@ -69,6 +69,11 @@ def goods(design: dict) -> list[dict]:
             + [{**k, "spot": f"shop {k['id']}", "text": opt["mates"]["text"], "safe": False} for k in kinds(design)])
 
 
+def tag(good: dict) -> str:
+    """값을 붙인 이름. 비콘 옆 견본의 이름으로 쓴다. 누르면 사기 전에 값이 보인다."""
+    return f"{good['name']} {good['price']}점"
+
+
 def signs(design: dict) -> dict[str, str]:
     """비콘 유닛 -> 보일 이름."""
     return {o["beacon"]: o["sign"] for o in on(design).values()}
@@ -326,7 +331,7 @@ def lines(design: dict) -> list[tuple[dict, dict]]:
     out = []
     for key, o in on(design).items():
         rows = o["items"] if key == "supplies" else o["kinds"]
-        out.append((o["text"], {"goods": ", ".join(f"{r['name']} {r['price']}점" for r in rows), "sign": o["sign"],
+        out.append((o["text"], {"goods": ", ".join(tag(r) for r in rows), "sign": o["sign"],
                                 "max": o.get("max", sum(r.get("max", 0) for r in rows)), "rest": o.get("rest", 0)}))
     return out
 
