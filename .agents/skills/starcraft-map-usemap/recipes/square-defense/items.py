@@ -87,7 +87,7 @@ def furnish(des, put, define):
             put(USE, land.shop_xy(des, c, *k["pad"]), 12)
             l, t, r, b = sign_box(des, c, k)
             put(k["sign"], ((l + r) / 2, (t + b) / 2), 12)
-    define(o["token"]["unit"], o["token"]["name"])
+    define(o["token"]["unit"], des.say("tag_price", name=o["token"]["name"], price=o["buy"]["price"]) if "buy" in o else o["token"]["name"])
     for k in o["kinds"]:
         define(k["sign"], k["name"])
         if "caster" in k:

@@ -110,13 +110,13 @@ def furnish(des, cli):
                  "--build-time", str(st["build_time"]), "--minerals", str(st["minerals"]), "--gas", str(st["gas"]),
                  *(["--name", name] if name else []))
     for role, unit in des.crew.items():
-        define(unit, des.name(role))
+        define(unit, des.tag(role))
     for role, d in des.guns.items():
         # 스팀팩은 체력을 10씩 쓴다. 무적이라 체력이 줄 일이 달리 없으니 체력이 곧 쓸 수 있는 횟수다
-        define(d["unit"], des.name(role), des.rules["stim_uses"] * 10 + 10 if SKILLS.get(d["unit"]) == STIM else None)
+        define(d["unit"], des.tag(role), des.rules["stim_uses"] * 10 + 10 if SKILLS.get(d["unit"]) == STIM else None)
         for unit in (d["unit"], SIEGED.get(d["unit"])):
             if unit != d["unit"] and unit:
-                define(unit, des.name(role))
+                define(unit, des.tag(role))
             if unit and des.stats[unit]["subunit1"] < 228:          # 포탑 유닛의 무기는 포탑 쪽 설정을 따른다
                 define(des.by_id[des.stats[unit]["subunit1"]]["name"], None)
     for role, f in des.foes.items():

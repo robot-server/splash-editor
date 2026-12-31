@@ -85,19 +85,19 @@ class Player:
         self.buy, self.want, self.good, self.upgrade, self.fixed = buy, line, good, upgrade, trade
         if line == "?":                                        # 계열 하나는 정하지만 무엇이 좋은지는 모르는 사람
             self.want = rng.choice(self.des.buildings())
-        self.ore, self.level, self.line = self.des.rules["start_ore"], 0, None
+        self.ore, self.level, self.lines = self.des.rules["start_ore"], collections.Counter(), []      # 강화할 수 있는 계열과 그 단계
         self.units, self.purse, self.kills, self.done = collections.Counter(), collections.Counter(), 0, 0
         self.gifts = list(self.des.rewards().items())
         self.used = collections.Counter()
         self.taste = {r: rng.lognormvariate(0, .15) for r in self.des.guns}      # 사람마다 어림이 조금씩 다르다
 
     def lv(self, role):
-        return self.level if self.t.line[role] == self.line else 0
+        return self.level[self.t.line[role]]
 
-    def power(self, foe, units, up=0):
-        return sum(n * self.t.kps(r, foe, self.lv(r) + up * (self.t.line[r] == self.line)) for r, n in units.items())
+    def power(self, foe, units, up=None):
+        return sum(n * self.t.kps(r, foe, self.lv(r) + (self.t.line[r] == up)) for r, n in units.items())
 
-    def strain(self, n, units, up=0):
+    def strain(self, n, units, up=None):
         """이번과 다음 두 라운드의 적을 다 잡는 데 걸리는 시간의 어림(로그). 작을수록 좋다."""
         out, near = 0, {n, n + 1, n + 2} & set(self.due)
         crowd = self.eye[0] if near else 1                      # 보스만 보는 사람도 보스가 멀면 남들처럼 산다
@@ -112,8 +112,8 @@ class Player:
     def add(self, role, count):
         self.units[role] += count
         self.used[role] += 1
-        if self.line is None:
-            self.line = self.t.line[role]
+        if self.t.line[role] not in self.lines and len(self.lines) < self.des.rules["upgrade"]["lines"]:
+            self.lines.append(self.t.line[role])
 
     def spend_tickets(self, n):
         rules = self.des.rules
@@ -133,7 +133,7 @@ class Player:
                         if "ore" in t:
                             return rate * t["ore"] / t.get("need", 1)
                         d = base - self.strain(n, self.units + collections.Counter({t["hero"]: t["count"]}))
-                        return d * self.taste[t["hero"]] * (1.6 if self.t.line[t["hero"]] == (self.want or self.line) else 1)
+                        return d * self.taste[t["hero"]] * (1.6 if self.t.line[t["hero"]] in ([self.want] if self.want else self.lines) else 1)
                     t = max(ways, key=worth)
                 self.purse[i] -= t.get("need", 1)
                 lucky = self.rng.random() < .5 ** rules["luck_switches"]
@@ -148,12 +148,13 @@ class Player:
         out, up = [], self.des.rules["upgrade"]
         for r in self.des.shop:
             cost = self.des.price(r, n)
-            if cost and not (self.line is None and self.want and self.t.line[r] != self.want):
+            if cost and not (not self.lines and self.want and self.t.line[r] != self.want):
                 gain = base - self.strain(n, self.units + collections.Counter({r: 1}))
                 out.append((gain * self.taste[r] / cost, cost, r))
-        if self.upgrade and self.line and self.level < up["levels"] - START_LEVEL:
-            out.append(((base - self.strain(n, self.units, 1)) / up["ore"], up["ore"], "up"))
-        return max(out, default=(0, 0, None))
+        for line in self.lines if self.upgrade else ():
+            if self.level[line] < up["levels"] - START_LEVEL:
+                out.append(((base - self.strain(n, self.units, line)) / up["ore"], up["ore"], ("up", line)))
+        return max(out, key=lambda x: (x[0], x[1], str(x[2])), default=(0, 0, None))
 
     def shop(self, n):
         n = max(1, n)
@@ -174,7 +175,7 @@ class Player:
                 if self.want:                                   # 못 쏘는 적이 있으면 그것을 쏘는 유닛부터 산다
                     need = [a for a in (False, True) if not any(self.des.gun(r, a) for r in self.units)]
                     pool = [r for r in pool if need and self.des.gun(r, need[0])] or pool
-                pool += ["up"] * bool(self.upgrade and self.line and self.buy == "any") * max(1, len(pool))
+                pool += ["up"] * bool(self.upgrade and self.lines and self.buy == "any") * max(1, len(pool))
                 if not pool:
                     return
                 what = self.rng.choice(pool)
@@ -182,8 +183,9 @@ class Player:
             if what is None or self.ore < cost:
                 return
             self.ore -= cost
-            if what == "up":
-                self.level = min(self.level + 1, self.des.rules["upgrade"]["levels"] - START_LEVEL); self.used["up"] += 1
+            if what == "up" or isinstance(what, tuple):        # 생각 없이 올리는 사람은 가진 계열 가운데 아무거나 올린다
+                line = what[1] if isinstance(what, tuple) else self.lines[0] if len(self.lines) == 1 else self.rng.choice(self.lines)
+                self.level[line] = min(self.level[line] + 1, self.des.rules["upgrade"]["levels"] - START_LEVEL); self.used["up"] += 1
             else:
                 self.add(what, 1)
 
@@ -204,7 +206,7 @@ class Game:
         new = copy.copy(self)
         new.me = copy.copy(self.me)
         new.live, new.hurt, new.peaks, new.slain = self.live.copy(), self.hurt.copy(), self.peaks[:], dict(self.slain)
-        for k in ("units", "purse", "used"):
+        for k in ("units", "purse", "used", "level", "lines"):
             setattr(new.me, k, getattr(self.me, k).copy())
         if self.kit:
             new.kit = copy.copy(self.kit)

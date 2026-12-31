@@ -54,10 +54,12 @@ TEXTS = {
     "title": "", "description": "", "team": "", "enemy": "", "board": "", "briefing": "limit rounds luck",
     "start": "limit rounds luck", "goal": "limit rounds luck", "shop_line": "name price kind range air",
     "round": "n rounds ground wave", "round_boss": "n rounds wave boss ore", "last": "limit", "boss_down": "boss ore",
-    "warn": "n limit", "poor": "price", "bought": "name", "closed": "name", "early": "name n", "raised": "name price",
+    "warn": "n limit", "poor": "price", "bought": "name price", "closed": "name", "early": "name n", "raised": "name price",
     "line": "building", "ticket": "ticket kills", "ticket_bought": "ticket", "ticket_short": "ticket count",
     "hero": "name count", "cash": "ore", "lucky_hero": "name count", "lucky_cash": "ore",
     "lost_stack": "limit", "lost_end": "", "wait": "", "won": "",
+    "tag_price": "name price", "tag_ticket": "name tickets", "prices": "",
+    "trade_line": "ticket count list", "trade_item": "name count", "trade_ore": "ore",
 }
 WORDS = ("small", "medium", "large", "air", "tough", "normal", "concussive", "explosive", "air_yes", "air_no", "wave")
 # 선택 항목의 글. 항목 → 칸 → (채워지는 값, 꼭 들어가야 하는 값). NOTES.md 의 "선택 항목" 표와 같다.
@@ -66,6 +68,7 @@ OPTION_TEXTS = {"boss_deadline": {"start": ("rounds", "rounds"), "goal": ("round
                 "items": {"start": ("token max", ""), "goal": ("token", ""), "line": ("token name need what", "name what"),
                           "box": ("token carrier", "carrier"), "got": ("token", ""), "bought": ("token price", ""), "full": ("token max", "max"),
                           "rest": ("token seconds", "seconds"), "short": ("token name need", "need"), "empty": ("token name", ""), "over": ("token caster", "caster")}}
+BEND = {"one_side", "bosses", "length"}      # 사용자가 바라면 풀 수 있는 뼈대의 검사
 BOX = "options.items.carrier"      # 선택 항목 items 를 켰을 때 상자를 든 적의 역할 이름
 NAMES = ("runner", "broker", "small", "big", "pad_shop", "pad_trade", "pad_cash", "pad_vendor", *LINES)
 
@@ -143,6 +146,39 @@ class Design:
 
     def name(self, key):
         return self.texts["names"][key]
+
+    def cost(self, d):
+        """상점 품목의 값. 도중에 바뀌면 '80~110' 으로 적는다."""
+        both = sorted({d["price"], d.get("late", d)["price"]})
+        return "~".join(map(str, both))
+
+    def tag(self, role):
+        """게임에서 유닛을 누르면 보이는 이름. 비콘 위 견본을 눌러 값을 알 수 있게, 사는 것은 값을, 영웅은 드는 교환권을 붙인다."""
+        sold = {v["ticket"]: v["price"] for v in self.vendor}
+        if role in self.shop:
+            return self.say("tag_price", name=self.name(role), price=self.cost(self.shop[role]))
+        if role in sold:
+            return self.say("tag_price", name=self.name(role), price=sold[role])
+        if role in self.heroes:
+            kinds = dict.fromkeys(self.name(t["ticket"]) for t in self.trade if t.get("hero") == role)
+            return self.say("tag_ticket", name=self.name(role), tickets="·".join(kinds))
+        return self.name(role)
+
+    def costs(self):
+        """값 목록 글에 채우는 값: 파는 유닛의 id 와 파는 교환권(small, big) → 값."""
+        return {**{r: self.cost(d) for r, d in self.shop.items()}, **{v["ticket"]: v["price"] for v in self.vendor}}
+
+    def price_list(self):
+        """값 목록. 무엇을 어떻게 묶을지는 설계의 글이 정하고 여기서는 값만 채운다."""
+        return self.say("prices", **self.costs())
+
+    def trade_lines(self):
+        """교환권마다 무엇으로 바꾸는지 한 줄씩."""
+        groups = {}
+        for t in self.trade:
+            what = self.say("trade_ore", ore=t["ore"]) if "ore" in t else self.say("trade_item", name=self.name(t["hero"]), count=t["count"])
+            groups.setdefault((t["ticket"], t.get("need", 1)), []).append(what)
+        return [self.say("trade_line", ticket=self.name(k), count=n, list=", ".join(v)) for (k, n), v in groups.items()]
 
     def say(self, key, **kw):
         s = self.texts[key]
@@ -244,6 +280,7 @@ class Design:
 # --- 설계 파일의 형식 ------------------------------------------------------
 # 칸 | 꼴 | 꼭 | 단위와 뜻. NOTES.md 의 "설계 파일 형식" 표와 같다(테스트가 견준다). [] 는 여러 개, * 는 스스로 짓는 이름이다.
 FORMAT = """
+bend.* | 글 | - | 뼈대의 검사 가운데 풀 것과 까닭(사용자가 한 말). one_side 한 라운드에 지상만이나 공중만, bosses 보스 수, length 라운드 수와 판 길이
 concept.line | 글 | 꼭 | 컨셉 한 문장. 맵에는 안 나온다
 concept.choices | 글들 | 꼭 | 플레이어가 계속 하는 고민 2~3개
 land.size | 수 둘 | 꼭 | 맵의 가로, 세로 타일. 64·96·128·192·256
@@ -316,8 +353,10 @@ rules.kills[].ore | 정수 | - | 받을 미네랄
 rules.kills[].ticket | 글 | - | 받을 교환권. small 이나 big
 rules.luck_switches | 정수 | 꼭 | 덤 확률. 1 이면 1/2, 2 면 1/4, 3 이면 1/8
 rules.upgrade.ore | 정수 | 꼭 | 강화 한 번의 미네랄. 늘 같다
+rules.upgrade.lines | 정수 | 꼭 | 강화할 수 있는 계열 수. 1 이면 처음 뽑은 유닛의 건물만 남고, 계열 수만큼이면 다 남는다
 rules.upgrade.percent | 수 | 꼭 | 강화 한 번에 느는 피해. 시작 피해의 %
 rules.upgrade.levels | 정수 | 꼭 | 가장 높은 단계. 3단계에서 시작한다
+rules.price_rounds | 정수들 | - | 값 목록(text.prices)을 다시 띄울 라운드. 안 적으면 시작할 때만
 rules.stim_uses | 정수 | 꼭 | 스팀팩을 몇 번 쓸 수 있는지. 스팀팩이 있는 유닛의 체력이 된다
 foes.*.unit | 유닛 | 꼭 | 적의 유닛 이름. 한 유닛은 한 번만
 foes.*.hp | 정수 | 꼭 | 체력. 유닛마다 하나라 라운드마다 다르게 못 준다
@@ -390,7 +429,7 @@ def misfits(data) -> list[str]:
             at = at.setdefault(k, {})
         at[parts[-1]] = (shape, must == "꼭")
     for key in TEXTS:                                            # 한 줄 글이거나 여러 줄 글
-        tree["text"][key] = (None, True)
+        tree["text"][key] = (None, key != "line")                # line 은 강화 계열을 다 남기면 뜰 일이 없다
     must = lambda node: node[1] if isinstance(node, tuple) else any(must(v) for v in node.values())
     bad = []
 
@@ -419,7 +458,7 @@ def misfits(data) -> list[str]:
             for k, sub in node.items():
                 if k in v:
                     walk(v[k], sub, f"{where}.{k}" if where else k)
-                elif must(sub) and k not in ("concept", "late", "options", "boss_deadline", "items"):
+                elif must(sub) and k not in ("concept", "late", "options", "boss_deadline", "items", "bend"):
                     bad.append(f"{where + '.' if where else ''}{k}: 칸이 빠졌습니다")
     walk(data, tree, "")
     if not bad:
@@ -591,7 +630,9 @@ def problems(des: Design) -> list[str]:
             bad.append(f"foes.{foe}: 나는 적인데 공중을 쏘는 상점 유닛이 없습니다")
 
     # 라운드와 규칙
-    used, last = {}, len(des.rounds)
+    used, last, bend = {}, len(des.rounds), des.data.get("bend", {})
+    if set(bend) - BEND:
+        bad.append(f"bend: 풀 수 있는 것은 {', '.join(sorted(BEND))} 입니다. 다른 기준은 놀 수 있는지를 재는 것이라 못 풉니다")
     lone = {f for f in des.foes if f != BOX}
     for n in range(1, last + 1):
         r = des.round(n)
@@ -601,8 +642,8 @@ def problems(des: Design) -> list[str]:
                 return bad + [f"rounds {n}라운드: 모르는 적 {foe}"]
             lone.discard(foe)
         flying = {des.stats[des.foes[f]["unit"]]["flyer"] for f in wave}
-        if len(flying) < 2:
-            bad.append(f"rounds {n}라운드: 지상 적과 나는 적이 함께 나와야 합니다. 둘 다 막을 궁리를 하는 것이 이 놀이입니다")
+        if len(flying) < 2 and "one_side" not in bend:
+            bad.append(f"rounds {n}라운드: 지상 적과 나는 적이 함께 나와야 합니다. 둘 다 막을 궁리를 하는 것이 이 놀이입니다. 사용자가 바라면 bend.one_side 에 까닭을 적으세요")
         if len(wave) > 4:
             bad.append(f"rounds {n}라운드: 한 라운드의 적은 네 종류까지입니다")
         if r["seconds"] - r["spawn_seconds"] > 40 or r["seconds"] < r["spawn_seconds"] + 5:
@@ -617,14 +658,14 @@ def problems(des: Design) -> list[str]:
                 bad.append(f"rounds {n}라운드: 보스를 잡은 보상 boss_ore 가 없습니다")
     if lone:
         bad.append("foes: 어느 라운드에도 안 나오는 적이 있습니다: " + ", ".join(sorted(lone)))
-    if not 12 <= last <= 40:
-        bad.append(f"rounds: {last}개입니다. 원본처럼 길게 커 가는 맛이 나려면 12~40 라운드가 필요합니다")
-    if "boss" not in des.round(last):
-        bad.append("마지막 라운드에는 보스가 있어야 합니다")
-    if len(used) < last // 6:
+    if not (3 <= last <= 60 if "length" in bend else 12 <= last <= 40):
+        bad.append(f"rounds: {last}개입니다. 원본처럼 길게 커 가는 맛이 나려면 12~40 라운드가 필요합니다. 사용자가 바라면 bend.length 에 까닭을 적으세요 (그래도 3~60)")
+    if "boss" not in des.round(last) and "bosses" not in bend:
+        bad.append("마지막 라운드에는 보스가 있어야 합니다. 사용자가 바라면 bend.bosses 에 까닭을 적으세요")
+    if len(used) < last // 6 and "bosses" not in bend:
         bad.append(f"보스가 {len(used)}번뿐입니다. 여섯 라운드에 한 번은 나와야 긴장이 오릅니다")
     total = sum(des.round(n)["seconds"] for n in range(1, last + 1)) + rules["prep_seconds"] + rules["final_seconds"]
-    if not 20 * 60 <= total <= 60 * 60:
+    if not 20 * 60 <= total <= 60 * 60 and "length" not in bend:
         bad.append(f"한 판이 {total / 60:.0f}분입니다. 20~60분이어야 합니다 (원본은 46분쯤)")
     if not 30 <= rules["prep_seconds"] <= 90:
         bad.append("rules.prep_seconds 는 30~90 입니다. 처음 유닛을 사고 세울 시간입니다")
@@ -636,6 +677,10 @@ def problems(des: Design) -> list[str]:
     if not 1 <= rules["luck_switches"] <= 3:
         bad.append("luck_switches 는 1~3 입니다 (덤 확률 1/2, 1/4, 1/8)")
     up = rules["upgrade"]
+    if not 1 <= up["lines"] <= len(des.buildings()):
+        bad.append(f"rules.upgrade.lines: 강화할 수 있는 계열 수는 1~{len(des.buildings())} 입니다. 고르는 맛을 살리려면 적게, 자유롭게 섞게 하려면 모두 남깁니다")
+    if any(not 1 <= n <= last for n in rules.get("price_rounds", [])):
+        bad.append(f"rules.price_rounds: 1~{last} 라운드를 적으세요")
     if not 0 < up["percent"] <= 33 or not START_LEVEL < up["levels"] <= 255:
         bad.append("upgrade: percent 는 1~33, levels 는 4~255 입니다")
     if not any("ticket" in k for k in rules["kills"]):
@@ -706,9 +751,12 @@ def bad_texts(des):
     """빈 글, 모르는 칸, 빠진 칸, 넣을 수 없는 글자."""
     bad, t = [], des.texts
     need = dict(TEXTS)
+    if des.rules["upgrade"]["lines"] >= len(des.buildings()):       # 건물이 안 없어지니 알릴 것도 없다
+        need.pop("line")
     for key in need:
         if not t.get(key):
-            bad.append(f"text.{key}: 글이 비어 있습니다")
+            bad.append(f"text.{key}: 글이 비어 있습니다" + (f". 강화 건물이 {len(des.buildings())}채인데 rules.upgrade.lines 가 {des.rules['upgrade']['lines']} 이라 나머지가 없어집니다."
+                                                       " 그때 알릴 글을 쓰거나 lines 를 늘려 모두 남기세요" if key == "line" else ""))
     for key in WORDS:
         if key not in t.get("words", {}):
             bad.append(f"text.words.{key}: 글이 없습니다")
@@ -717,6 +765,10 @@ def bad_texts(des):
             bad.append(f"text.names.{key}: 이름이 없습니다")
     if bad:
         return bad
+    need["prices"] = " ".join(des.costs())                   # {마린의 id} 꼴로 적은 자리에 값이 들어간다
+    hidden = [k for k in des.costs() if "{" + k + "}" not in " ".join([t["prices"]] if isinstance(t["prices"], str) else t["prices"])]
+    if hidden:
+        bad.append(f"text.prices: 값이 안 보이는 품목이 있습니다. {', '.join('{' + k + '}' for k in hidden)} 을(를) 넣으세요. 사기 전에 값을 알아야 합니다")
     for key, allowed in need.items():
         for s in t[key] if isinstance(t[key], list) else [t[key]]:
             for _, name, _, _ in string.Formatter().parse(s):
@@ -727,7 +779,7 @@ def bad_texts(des):
                     bad.append(f"text.{key}: [{name}] 이라는 이름이 names 에 없습니다")
     # 지금 무엇을 해야 하는지 알려 주는 글에 빠지면 안 되는 말
     for key, must in (("start", "[runner]"), ("ticket", "{ticket}"), ("warn", "{limit}"), ("lost_stack", "{limit}"),
-                      ("poor", "{price}"), ("round", "{wave}")):
+                      ("poor", "{price}"), ("bought", "{price}"), ("tag_price", "{price}"), ("tag_ticket", "{tickets}"), ("round", "{wave}")):
         s = " ".join(t[key]) if isinstance(t[key], list) else t[key]
         if must not in s:
             bad.append(f"text.{key}: {must} 이(가) 들어가야 무엇을 할지 알 수 있습니다")

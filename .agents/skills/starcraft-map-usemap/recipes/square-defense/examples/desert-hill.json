@@ -155,8 +155,8 @@
     "start_ore": 500,
     "kills": [{"every": 50, "ore": 25}, {"every": 250, "ticket": "small"}, {"every": 600, "ticket": "big"}],
     "luck_switches": 2,
-    "upgrade": {"ore": 80, "percent": 25, "levels": 120},
-    "stim_uses": 15
+    "upgrade": {"lines": 1, "ore": 80, "percent": 25, "levels": 120},
+    "price_rounds": [1, 2], "stim_uses": 15
   },
   "foes": {
     "g1": {"unit": "Zerg Zergling", "hp": 30},
@@ -341,7 +341,7 @@
     "boss_down": "<w>{boss}<d>을(를) 잡았습니다! <g>+{ore}원",
     "warn": "적이 <r>{n}마리<d> 쌓였습니다. <w>{limit}마리<d>면 집니다!",
     "poor": "<r>미네랄이 부족합니다<d> (<w>{price}<d> 필요)",
-    "bought": "<g>구매<d> <w>{name}",
+    "bought": "<g>구매<d> <w>{name}<d> (-{price}원)",
     "closed": "<w>{name}<d>은(는) 이제 <r>안 팝니다.",
     "early": "<w>{name}<d>은(는) <y>{n}라운드까지만<d> 팝니다.",
     "raised": "<w>{name}<d> 값이 <y>{price}원<d>으로 올랐습니다.",
@@ -356,6 +356,12 @@
     "lost_stack": "<r>졌습니다.<d> 적이 <w>{limit}마리<d> 쌓였습니다.",
     "lost_end": "<r>졌습니다.<d> 시간 안에 적을 다 못 잡았습니다.",
     "wait": "<g>다 비웠습니다!<d> 남은 사람이 끝날 때까지 <y>기다리세요.",
-    "won": "<g>승리!<d> 끝까지 막았습니다."
+    "won": "<g>승리!<d> 끝까지 막았습니다.",
+    "tag_price": "{name} ({price}원)",
+    "tag_ticket": "{name} ({tickets})",
+    "prices": ["<y>값<d> (비콘 위 유닛을 눌러도 보입니다)", "<w>엔베<d>: 마린 <w>{marine}<d>, 고스트 <w>{ghost}", "<w>아머리<d>: 골리앗 <w>{goliath}<d>, 탱크 <w>{tank}", "<w>에볼<d>: 히드라 <w>{hydra}<d>, 러커 <w>{lurker}", "교환권: 작은 것 <w>{small}<d>, 큰 것 <w>{big}"],
+    "trade_line": "<w>{ticket} {count}장<d>: {list}",
+    "trade_item": "{name} {count}기",
+    "trade_ore": "미네랄 {ore}원"
   }
 }

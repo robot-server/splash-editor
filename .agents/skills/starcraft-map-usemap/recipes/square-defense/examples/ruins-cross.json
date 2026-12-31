@@ -146,7 +146,7 @@
   "shop": [
     {"id": "vulture", "unit": "Terran Vulture", "price": 50, "dps": 34, "until": 12},
     {"id": "goliath", "unit": "Terran Goliath", "price": 70, "dps": 36, "air_dps": 44},
-    {"id": "tank", "unit": "Terran Siege Tank (Tank Mode)", "price": 110, "dps": 85},
+    {"id": "tank", "unit": "Terran Siege Tank (Tank Mode)", "price": 90, "dps": 110},
     {"id": "dragoon", "unit": "Protoss Dragoon", "price": 80, "dps": 66, "late": {"round": 14, "price": 110}},
     {"id": "hydra", "unit": "Zerg Hydralisk", "price": 60, "dps": 36},
     {"id": "lurker", "unit": "Zerg Lurker", "price": 100, "dps": 70}
@@ -177,10 +177,10 @@
     "spawn_gap_seconds": 0.6,
     "round": {"spawn_seconds": 44, "seconds": 78, "ore": 50},
     "start_ore": 450,
-    "stim_uses": 10,
+    "price_rounds": [14], "stim_uses": 10,
     "kills": [{"every": 40, "ore": 20}, {"every": 220, "ticket": "small"}, {"every": 550, "ticket": "big"}],
     "luck_switches": 2,
-    "upgrade": {"ore": 75, "percent": 20, "levels": 150}
+    "upgrade": {"lines": 3, "ore": 75, "percent": 20, "levels": 150}
   },
   "foes": {
     "g1": {"unit": "Zerg Zergling", "hp": 23},
@@ -344,7 +344,7 @@
     },
     "start": [
       "<y>유닛 사는 법<d> <w>[runner]<d>을(를) <y>비콘<d> 위로 보내세요.",
-      "첫 유닛을 사면 그 유닛의 <y>업그레이드 건물<d>만 남습니다.",
+      "업그레이드 건물은 <y>모두<d> 쓸 수 있습니다. 여러 유닛을 섞어도 됩니다.",
       "내 구역에 <w>{limit}마리<d>가 쌓이면 <r>탈락<d>입니다."
     ],
     "briefing": [
@@ -367,11 +367,10 @@
     "boss_down": "<w>{boss}<d> 처치! <g>+{ore}원",
     "warn": "<r>위험!<d> <w>{n}마리<d>째 쌓였습니다. (<w>{limit}마리<d>면 탈락)",
     "poor": "<r>돈이 모자랍니다.<d> <w>{price}원<d>이 있어야 합니다.",
-    "bought": "<w>{name} 1기<d> <g>나왔습니다.",
+    "bought": "<w>{name} 1기<d> <g>나왔습니다.<d> (-{price}원)",
     "closed": "<w>{name}<d> 판매가 <r>끝났습니다.",
     "early": "<w>{name}<d> 판매는 <y>이번 라운드가 마지막<d>입니다.",
     "raised": "<w>{name}<d> 값이 <y>{price}원<d>이 됐습니다.",
-    "line": "<w>{building}<d>에서 <y>공격력<d>을 올릴 수 있습니다. 다른 건물은 사라졌습니다.",
     "ticket": "<y>{kills}킬 보상<d> <g>{ticket} +1",
     "ticket_bought": "<g>구매<d> <w>{ticket} 1장",
     "ticket_short": "<r>모자랍니다.<d> <w>{ticket} {count}장<d>이 필요합니다.",
@@ -382,6 +381,12 @@
     "lost_stack": "<r>탈락했습니다.<d> 적 <w>{limit}마리<d>가 쌓였습니다.",
     "lost_end": "<r>패배!<d> 시간이 끝났는데 적이 남아 있습니다.",
     "wait": "<g>내 구역은 끝!<d> 다른 사람이 다 막으면 함께 이깁니다. <y>잠시만 기다리세요.",
-    "won": "<g>승리!<d> 전부 막아 냈습니다."
+    "won": "<g>승리!<d> 전부 막아 냈습니다.",
+    "tag_price": "{name} {price}원",
+    "tag_ticket": "{name} - {tickets}",
+    "prices": ["<y>가격표<d> 벌처 <w>{vulture}<d>, 골리앗 <w>{goliath}<d>, 탱크 <w>{tank}<d>, 드라군 <w>{dragoon}<d>, 히드라 <w>{hydra}<d>, 러커 <w>{lurker}", "교환권은 작은 것 <w>{small}<d>, 큰 것 <w>{big}<d>입니다."],
+    "trade_line": "<w>{ticket} {count}장<d> → {list}",
+    "trade_item": "{name} {count}기",
+    "trade_ore": "{ore}원"
   }
 }

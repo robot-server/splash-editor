@@ -80,6 +80,7 @@ def triggers(des: Design) -> list[str]:
         f'Set Mission Objectives("{goals(des)}")', "Leaderboard Computer Players(disabled)",
         f'Leader Board Kills("{des.say("board")}", "Men")',
         *(msg(des.text(s, **common)) for s in des.texts["start"]),
+        msg(des.price_list()),
         *([late("start", rounds=des.due_rounds())] if due else []),
         *([msg(des.option_say("items", "start", token=des.items["token"]["name"], max=des.items["max"]))] if des.items else [])], once=True))
     out.append(trig(humans, ["Always()"], [f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)',
@@ -165,6 +166,7 @@ def triggers(des: Design) -> list[str]:
         kw = dict(n=n, rounds=last, wave=des.wave(n))
         acts.append(say("round_boss", boss=des.name(r["boss"]), ore=r["boss_ore"], **kw) if "boss" in r else
                     say("round", ground=des.size_of(next(iter(r["foes"]))), **kw))
+        acts += [msg(des.price_list())] * (n in rules.get("price_rounds", []))
         acts += [say("last", limit=rules["stack_limit"])] * (n == last)
         for key, k in (("now", n), ("next", n + 1)):
             if k in due:
@@ -184,14 +186,22 @@ def triggers(des: Design) -> list[str]:
             out.append(trig(humans, [f'Kill("{ME}", "{des.foes[r["boss"]]["unit"]}", At least, 1)'],
                             [ore("Add", r["boss_ore"]), say("boss_down", boss=des.name(r["boss"]), ore=r["boss_ore"])], once=True))
 
-    # 처음 산 유닛의 강화 건물만 남긴다
-    for i, b in enumerate(des.buildings(), 1):
-        gone = [x for x in des.buildings() if x != b] + ["Protoss Pylon"] * (b != "Protoss Forge" and "Protoss Forge" in des.buildings())
-        for role, d in des.guns.items():
-            if des.building(role) == b:
-                out.append(trig(humans, [has(ME, "line", "Exactly", 0), f'Command("{ME}", "{d["unit"]}", At least, 1)'],
-                                [put(ME, "line", "Set To", i), *(f'Remove Unit("{ME}", "{x}")' for x in gone),
-                                 say("line", building=des.name(b))]))
+    # 먼저 가진 계열부터 rules.upgrade.lines 개까지만 강화 건물을 남긴다. line 칸은 고른 계열을 비트로 모은 값이다. 모두 남기면 트리거가 없다.
+    all_, keep = des.buildings(), rules["upgrade"]["lines"]
+    for mask in range(1 << len(all_)) if keep < len(all_) else ():
+        if mask.bit_count() >= keep:
+            continue
+        for i, b in enumerate(all_):
+            if mask >> i & 1:
+                continue
+            new = mask | 1 << i
+            left = [x for k, x in enumerate(all_) if new >> k & 1]
+            gone = [x for x in all_ if x not in left] + ["Protoss Pylon"] * ("Protoss Forge" in all_ and "Protoss Forge" not in left)
+            done = [*(f'Remove Unit("{ME}", "{x}")' for x in gone), say("line", building=", ".join(map(des.name, left)))] * (new.bit_count() == keep)
+            for role, d in des.guns.items():
+                if des.building(role) == b:
+                    out.append(trig(humans, [has(ME, "line", "Exactly", mask), f'Command("{ME}", "{d["unit"]}", At least, 1)'],
+                                    [put(ME, "line", "Set To", new), *done]))
     for copy, s in enumerate(des.land["shops"], 1):
         out += shop(des, V, copy, s["people"])
     return out + items.triggers(des, V)
@@ -226,7 +236,7 @@ def shop(des, V, copy, people):
             for p in people:
                 out.append(trig(f"Player {p}", [on(run, key), rich(cost), *when],
                                 [back(run, key, "home"), ore("Subtract", cost),
-                                 f'Create Unit("{ME}", "{d["unit"]}", 1, "{at(p, "in")}")', say("bought", name=des.name(role))]))
+                                 f'Create Unit("{ME}", "{d["unit"]}", 1, "{at(p, "in")}")', say("bought", name=des.name(role), price=cost)]))
 
     # 덤은 원래 몫을 주기 전에 본다. 스위치는 바퀴마다 섞인다.
     bits = [f'Switch("Switch{i}", set)' for i in range(1, rules["luck_switches"] + 1)]
@@ -268,10 +278,9 @@ def goals(des):
     w, lines = des.texts["words"], [des.text(s, **des.common()) for s in des.texts["goal"]]
     if des.due():
         lines.append(des.option_say("boss_deadline", "goal", rounds=des.due_rounds()))
-    lines += items.lines(des)
     kinds = {1: "explosive", 2: "concussive", 3: "normal"}
     for role, d in des.shop.items():
         g, a = des.gun(role), des.gun(role, True)
         lines.append(des.text(des.texts["shop_line"], name=des.name(role), price=d["price"], kind=w[kinds[(g or a)["type"]]],
                               range=round((g or a)["range"] / 32), air=w["air_yes" if a else "air_no"]))
-    return "\\r\\n".join(lines)
+    return "\\r\\n".join(lines + des.trade_lines() + items.lines(des))      # 값이 먼저 보이게 유닛을 위에 둔다
