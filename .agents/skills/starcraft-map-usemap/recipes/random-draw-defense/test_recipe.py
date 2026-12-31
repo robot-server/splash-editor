@@ -71,7 +71,11 @@ def example(d, name):
 
 
 class World:
-    """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다."""
+    """트리거를 플레이어 차례로, 위에서 아래로 돌린다. 앉은 사람만 돈다.
+
+    게임처럼 P9~P12, 빈 자리, 끝난 사람과 나간 사람의 데스 값, 돈, 점수를 바꾸는 일은 버리고 lost 에 적어 둔다.
+    P9~P12 로 유닛을 만드는 것, P12 유닛을 Remove/Kill 로 지우는 것도 버린다.
+    """
 
     def __init__(self, d, seated=(1,), seed=0, extra=()):
         self.d, self.rng, self.seated = d, random.Random(seed), seated
@@ -81,7 +85,7 @@ class World:
         self.switch, self.timer = {}, 0
         self.said, self.ended = collections.defaultdict(list), {}
         self.players = [f"Player {p}" for p in (*seated, 7, 8)]
-        self.boss = d.commander
+        self.boss, self.left, self.lost, self.opened = d.commander, set(), [], 0
         trigs = []
         for t in [*_triggers.triggers(d), *extra]:
             head, conds, acts = re.fullmatch(
@@ -151,8 +155,31 @@ class World:
     IGNORED = {"Order", "Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points", "Wait",
                "Preserve Trigger", "Center View", "Minimap Ping", "Set Alliance Status", "Run AI Script", "Comment"}
 
+    def playing(self, who):
+        """값을 적을 수 있는 자리인가. 컴퓨터 둘과, 앉아서 아직 안 끝난 사람뿐이다."""
+        return who in self.players and who not in self.left and who not in self.ended
+
+    def ignored(self, name, a):
+        """게임이 조용히 버리는 일인가."""
+        if name in ("Set Deaths", "Set Resources", "Set Score"):
+            return not self.playing(a[0])
+        late = {f"Player {p}" for p in range(9, 13)}
+        return (name in ("Create Unit", "Create Unit with Properties") and a[0] in late
+                or name in ("Remove Unit", "Kill Unit", "Remove Unit At Location") and a[0] == "Player 12")
+
+    def leave(self, p):
+        """사람이 도중에 나간다. 트리거가 멈추고, 칸의 값은 그대로 굳고, 유닛은 주인을 잃는다."""
+        self.left.add(f"Player {p}")
+        for (who, unit, at), n in list(self.units.items()):
+            if who == f"Player {p}":
+                self.units["Player 12", unit, at] += n
+                self.units[who, unit, at] = 0
+
     def act(self, me, name, a):
         a = [me if x == "Current Player" else x for x in a]
+        if self.ignored(name, a):
+            self.lost.append((me, name, *a))
+            return
         calc = lambda old, how, n: {"Set To": int(n), "Add": old + int(n), "Subtract": max(0, old - int(n))}[how]
         some = lambda n: None if n == "All" else int(n)
         if name in ("Create Unit", "Create Unit with Properties"):
@@ -192,7 +219,7 @@ class World:
             for me in self.players:
                 done = set()
                 for i, (conds, acts) in enumerate(self.mine[me]):
-                    if me in self.ended:
+                    if me in self.ended or me in self.left:
                         break
                     if all(self.cond(me, *c) for c in conds):
                         for c in acts:
@@ -203,10 +230,12 @@ class World:
                     self.mine[me] = [t for i, t in enumerate(self.mine[me]) if i not in done]
 
     # -- 사람이 하는 일 --
-    def start(self, mode=1):
+    def start(self, mode=1, by=0):
+        """by 번째로 앉은 사람이 난이도를 고른다."""
+        p = self.seated[by]
         self.cycle()
-        self.step(self.seated[0], f"mode{mode}"); self.cycle(2)
-        self.put(f"Player {self.seated[0]}", self.take(f"Player {self.seated[0]}", self.boss, f"mode{mode}"), "desk")
+        self.step(p, f"mode{mode}"); self.cycle(2)
+        self.put(f"Player {p}", self.take(f"Player {p}", self.boss, f"mode{mode}"), "desk")
         return self
 
     @property
@@ -215,6 +244,8 @@ class World:
 
     def next_round(self, kill=None, bosses=True):
         """카운트다운을 0 으로 두고 라운드 하나를 연다. kill 에 적은 사람의 길만 비운다."""
+        self.opened += 1
+        assert self.opened < 100, "라운드가 안 넘어간다"
         self.timer = 0
         for _ in range(8):
             self.cycle()
@@ -410,6 +441,88 @@ class RuleTest(unittest.TestCase):
             w.next_round(bosses=False)
             self.assertEqual(w.ended, {"Player 1": "Defeat"})
 
+    def everyone(self):
+        """예시 둘을 선택 항목까지 켜고 끈 것."""
+        return [*self.both(), *(opted(n, quicken=True) for n in EXAMPLES)]
+
+    def test_any_seats_play_to_the_end(self):
+        """P1 이 비어도, 가운데가 비어도 끝까지 가고 이긴다. 받는 돈은 어디에 앉든 같고, 버려지는 값이 없다."""
+        for d in self.everyone():
+            top = d.players
+            for seats in {(1,), (2,), (top,), (1, top), (2, top) if top > 2 else (2,), tuple(d.humans)}:
+                with self.subTest(d.text["title"], seats=seats):
+                    w = World(d, seated=seats).start(by=-1)
+                    self.assertEqual(w.deaths["Player 8", _design.V_MODE], 1)
+                    for i in range(1, len(d.rounds) + 1):
+                        w.next_round()
+                        self.assertEqual((w.round, w.ended, w.lost), (i, {}, []))
+                        for p in d.humans:                            # 앉은 사람의 길에만 나온다
+                            self.assertEqual(w.kills[f"Player {p}"], 4 * i if p in seats else 0)
+                    self.assertEqual(len({w.ore[f"Player {p}"] for p in seats}), 1)
+                    w.timer = 0; w.cycle(2)
+                    self.assertEqual((w.ended, w.lost), ({f"Player {p}": "Victory" for p in seats}, []))
+
+    def test_leaving_does_not_stop_the_rest(self):
+        """난이도를 고르기 전, 적이 나오는 도중, 보스가 있을 때 나가도 남은 사람은 끝까지 간다."""
+        for d in self.everyone():
+            boss = d.bosses[0]
+            for when in ("choose", "spawning", "boss"):
+                for gone in ((1,), tuple(range(2, d.players + 1)), tuple(range(1, d.players))):
+                    with self.subTest(d.text["title"], when=when, gone=gone):
+                        rest = [p for p in d.humans if p not in gone]
+                        w = World(d, seated=tuple(d.humans))
+                        if when == "choose":
+                            w.cycle(); [w.leave(p) for p in gone]
+                            w.timer = 0; w.cycle(3)                   # 아무도 안 골라도 가운데로 간다
+                        else:
+                            w.start()
+                            while w.round < (boss["from"] if when == "boss" else 2):
+                                w.next_round(bosses=False)
+                            if when == "spawning":
+                                w.timer = 0; w.cycle(3)               # 넷 가운데 둘이 나왔다
+                            [w.leave(p) for p in gone]
+                        came = {p: w.count("Player 7", "Men", f"P{p} arena") for p in gone}
+                        if when == "spawning":
+                            self.assertEqual(set(came.values()), {2})
+                        w.cycle(8)
+                        while w.round < len(d.rounds):
+                            w.next_round(kill=rest)
+                            self.assertEqual((w.ended, w.lost), ({}, []))
+                        for p in gone:                                # 나간 사람의 길에는 더 안 나온다
+                            self.assertEqual(w.count("Player 7", "Men", f"P{p} arena"), came[p])
+                        w.timer = 0; w.cycle(2)
+                        self.assertEqual((w.ended, w.lost), ({f"Player {p}": "Victory" for p in rest}, []))
+
+    def test_boss_health_counts_only_who_is_left(self):
+        for d in self.both():
+            w = World(d, seated=tuple(d.humans)).start(mode=len(d.modes))
+            w.next_round(); w.leave(1)
+            while w.round < d.bosses[0]["from"]:
+                w.next_round(kill=range(2, d.players + 1), bosses=False)
+            self.assertEqual(w.hp[d.bosses[0]["unit"]], round(100 * (d.players - 1) / d.players))
+
+    def test_last_one_falling_after_others_left_ends_it(self):
+        """나간 사람을 기다리지 않고 바로 끝난다."""
+        for d in self.both():
+            w = World(d, seated=tuple(d.humans)).start()
+            w.next_round()
+            [w.leave(p) for p in range(1, d.players)]
+            w.units["Player 7", d.rounds[0]["unit"], f"P{d.players} c0"] += d.rules["lane_limit"]
+            w.cycle(3)
+            self.assertEqual((w.ended, w.lost), ({f"Player {d.players}": "Defeat"}, []))
+
+    def test_nothing_is_sent_to_an_empty_seat(self):
+        """빈 자리와 나간 사람에게는 돈도 유닛도 안 간다. 내 것이 줄지도 않는다."""
+        for d in self.both():
+            for left in (False, True):
+                w, n = World(d, seated=(1, 2) if left else (1,)).start(), d.rules["gift_ore"]
+                if left:
+                    w.leave(2)
+                w.ore["Player 1"] = n
+                w.step(1, "send2"); w.cycle(3)
+                w.units["Player 1", d.unit_of("b1"), "gift2"] = 1; w.cycle(3)
+                self.assertEqual((w.ore["Player 1"], w.count("Player 1", d.unit_of("b1"), "gift2"), w.lost), (n, 1, []))
+
     def test_boss_button_and_exit(self):
         for d in self.both():
             w, unit = World(d).start(), d.owned()["b1"]
@@ -493,6 +606,30 @@ class RefuseTest(unittest.TestCase):
             for title in ("[유닛]", "[배치]", "[규칙과 수치]", "[글]"):
                 self.assertIn(title, r.stderr)
             self.assertEqual([f for f in os.listdir(tmp) if f.endswith(".scx")], ["x-쓰면안됨.scx"])
+
+    def test_colors(self):
+        """이기고 지는 말이 색으로 갈리지 않거나, 다른 색 코드를 쓰거나, 절반 넘게 색이 없으면 거절한다."""
+        def goals(f):
+            return lambda x: x["text"].update(objectives=[f(s) for s in x["text"]["objectives"]])
+
+        def dull(x):
+            x["text"]["messages"] = {k: v if k == "start" else _design.plain(v) for k, v in x["text"]["messages"].items()}
+        for word, change in (("제목 노랑.*이기는 조건 초록.*지는 조건 빨강", goals(_design.plain)),
+                             (r"색을 넣으세요: 지는 조건 빨강\(.{6}\)\.", goals(lambda s: s.replace("\x06", "\x02"))),
+                             ("0x11", lambda x: x["text"]["messages"].update(won="\x11이겼습니다")),
+                             ("색으로 강조하지 않은 것이 .*drawn", dull)):
+            with self.subTest(word), self.assertRaisesRegex(CliError, word):
+                changed(FIRST, change)
+
+    def test_every_text_in_the_game_has_a_color_and_the_briefing_none(self):
+        for name in EXAMPLES:
+            d = opted(name)
+            extra = [t for x in ("bonus-enemy", "hero-shop") for t in example(d, x)[0]]
+            for s in re.findall(r'Display Text Message\(Always Display, "(.*?)"\);', "\n".join([*_triggers.triggers(d), *extra]), re.S):
+                s = re.sub(r"\\x(\d\d)", lambda m: chr(int(m[1], 16)), s)
+                self.assertTrue(_design.lit(s), s)
+                self.assertLessEqual(len(set(s) & set("\x03\x04\x06\x07")), 3, s)
+            self.assertEqual([s for s in d.text["briefing"] if _design.plain(s) != s], [])
 
     def test_one_wall_and_empty_rounds(self):
         d = design()
@@ -914,6 +1051,28 @@ class MapTest(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2)[0], w["damage"], r)
         stim = d.stats[d.unit_of("a1")]["id"]                # 체력이 곧 스팀팩 횟수다
         self.assertEqual(struct.unpack_from("<I", unix, 228 + stim * 4)[0] / 256, 10 * (d.stims("a1") + 1))
+
+    def test_enemies_come_out_with_the_chosen_health(self):
+        """난이도마다 게임이 읽을 프리셋에 그 난이도의 체력이 있다.
+
+        트리거의 프리셋 번호 M 은 1부터라, 게임은 UPRP 의 M-1 번째 자리(하나에 20바이트)를 읽는다.
+        """
+        for d in (*map(design, EXAMPLES), *map(opted, EXAMPLES)):
+            with self.subTest(d.text["title"], options=bool(d.options)), tempfile.TemporaryDirectory() as tmp:
+                cli = _build.build(d, os.path.join(tmp, "m.scx"))
+                sections, seen = _build.sections(cli), collections.defaultdict(set)
+                for t in re.split(r"^//-+//\s*$", cli.trigger_text(), flags=re.M):
+                    slots = re.findall(r"Create Unit with Properties\([^;]*,\s*(\d+)\s*\);", t)
+                    if slots:
+                        mode, = re.findall(rf'Deaths\("{_design.SYSTEM}", "{_design.V_MODE}", Exactly, (\d+)\)', t)
+                        seen[int(mode)] |= {int(m) for m in slots}
+                got = {}
+                for mode, slots in seen.items():
+                    m, = slots                                  # 난이도 하나는 프리셋 하나만 쓴다
+                    valid, = struct.unpack_from("<H", sections["UPRP"], (m - 1) * 20 + 2)
+                    got[mode] = sections["UPRP"][(m - 1) * 20 + 5] if valid & 2 else None      # 2: 체력을 정한다
+                self.assertEqual(got, {i: m["hp"] for i, m in enumerate(d.modes, 1)})
+                self.assertEqual({i for i in range(64) if sections["UPUS"][i]}, {m - 1 for slots in seen.values() for m in slots})
 
     def test_saved_value_that_differs_is_caught(self):
         """같은 유닛에 체력을 다르게 적으면 마지막 값만 남는다. 앞에서 못 거르더라도 다시 읽을 때 걸려야 한다."""

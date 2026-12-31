@@ -672,6 +672,38 @@ MESSAGES = ("choose", "mode", "home", "drawn", "picked", "bought", "broke", "mer
             "boss_fail", "warn", "lost", "all_lost", "won", "gift_sent", "gift_got", "leaderboard", "stim")
 
 
+# 게임 안 글에 쓰는 색: 기본색, 노랑, 흰색, 빨강, 초록. 임무 목표에는 노랑, 초록, 빨강이 다 있어야 한다.
+COLORS = "\x02\x03\x04\x06\x07"
+GOAL_COLORS = {"\x03": "제목 노랑(\\u0003)", "\x07": "이기는 조건 초록(\\u0007)", "\x06": "지는 조건 빨강(\\u0006)"}
+
+
+def plain(s):
+    """색 코드를 뺀 글. 줄바꿈은 남긴다."""
+    return re.sub(r"[\x00-\x09\x0b\x0c\x0e-\x1f]", "", s)
+
+
+def lit(s):
+    """색으로 강조한 글인가. 노랑, 빨강, 초록이 있거나 두 색을 섞었으면 그렇다."""
+    hue = set(s) & set(COLORS)
+    return bool(hue & set("\x03\x06\x07")) or len(hue) > 1
+
+
+def check_colors(d):
+    t, bad = d.text, []
+    odd = {c for s in strings([t, d.modes, d.options]) for c in s if c < " " and c not in "\r\n" + COLORS}
+    if odd:
+        bad.append(f"글에 안 쓰는 색 코드가 있습니다: {', '.join(f'0x{ord(c):02X}' for c in sorted(odd))}. 0x02 0x03 0x04 0x06 0x07 만 씁니다")
+    left = [what for code, what in GOAL_COLORS.items() if code not in "".join(t["objectives"])]
+    if left:
+        bad.append(f"text.objectives 에 색을 넣으세요: {', '.join(left)}. 임무 목표에서 이기고 지는 법이 색으로 갈려야 합니다")
+    said = {f"{k}": s for k, s in t["messages"].items() if k not in ("start", "leaderboard")}
+    said.update({f"start[{i}]": s for i, s in enumerate(t["messages"]["start"])})
+    dull = [k for k, s in said.items() if not lit(s)]
+    if len(dull) * 2 > len(said):
+        bad.append(f"text.messages 글 {len(said)}개 가운데 색으로 강조하지 않은 것이 {len(dull)}개입니다: {', '.join(dull)}. NOTES.md 의 '글' 에 있는 색 표대로 넣으세요")
+    return bad
+
+
 def check_text(d):
     t, bad = d.text, []
     lacking = [k for k in MESSAGES if not str(t["messages"].get(k, "")).strip()]
@@ -696,6 +728,7 @@ def check_text(d):
             bad.append(f"text.unit_names 에 {d.button(k)} 가 없습니다. 글의 {{b_{k}}} 에 들어갑니다")
     if bad:
         return bad
+    bad += check_colors(d)
     for role in [*d.owned(), "core", *(r["id"] for r in d.rounds), *(b["id"] for b in d.bosses)]:
         if not re.search("[가-힣]", d.name(role)) and re.search("[a-z]{3}", d.name(role)):
             bad.append(f"{role}: {d.name(role)} 를 부르는 이름이 없습니다. text.unit_names 에 적으세요")

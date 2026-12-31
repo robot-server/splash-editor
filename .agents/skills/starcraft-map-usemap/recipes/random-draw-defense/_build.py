@@ -9,7 +9,7 @@ import struct
 import _options
 import _terrain
 import scmap  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
-from _design import (BURROW, BUTTONS, CliError, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
+from _design import (BURROW, BUTTONS, CliError, plain, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
 from _triggers import LOCATED, loc, objectives, triggers
 
 # units.dat 의 이름 → 트리거 글이 쓰는 이름. 맵을 다시 읽어 견줄 때만 쓴다.
@@ -172,7 +172,8 @@ def finish(d, cli, extra_trigs, objects):
             "--minerals", upgrade_costs(x)[0], "--mineral-factor", x["step"], "--gas", 0, "--gas-factor", 0,
             "--time", upgrade_costs(x)[4], "--time-factor", 0)))
     for i, m in enumerate(d.modes, 1):
-        cli.edit("preset", "set", path, str(i), "--hp", str(m["hp"]))
+        # CLI 의 프리셋 번호는 0부터, 트리거의 번호는 1부터다. 트리거의 i 번이 읽는 자리는 i - 1 이다.
+        cli.edit("preset", "set", path, str(i - 1), "--hp", str(m["hp"]))
     # 얹은 것. 상자와 자리는 타일 단위다.
     for x in objects["locations"]:
         area(x["name"], x["box"])
@@ -186,7 +187,8 @@ def finish(d, cli, extra_trigs, objects):
                  "--gas", str(st["gas"]), *(("--name", x["name"]) if "name" in x else ()))
 
     cli.apply_triggers(scmap.TRIGGER_SEP.join([*triggers(d), *extra_trigs]))
-    cli.apply_briefing(scmap.briefing_text([d.fill(s) for s in d.text["briefing"]], d.fill(d.text["objectives"][0]),
+    cli.apply_briefing(scmap.briefing_text([d.fill(s) for s in d.text["briefing"]],
+                                           plain(d.fill(d.text["objectives"][0])),      # 브리핑은 색이 다르게 나온다
                                            portraits=[(d.commander, 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
     patch_chk(cli, {d.weapon(r)["weapon"]: saved_damage(d, r) for r in d.defenders}, d.open_techs(), d.players,

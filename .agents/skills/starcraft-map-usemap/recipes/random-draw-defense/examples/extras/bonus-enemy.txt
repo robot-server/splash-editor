@@ -6,7 +6,7 @@ Conditions:
 Actions:
 	Set Deaths("Current Player", "Terran Science Facility", Set To, 3);
 	Set Resources("Current Player", Add, 40, ore);
-	Display Text Message(Always Display, "보너스 적을 잡았습니다! 미네랄 +40");
+	Display Text Message(Always Display, "\x07보너스 적을 잡았습니다! 미네랄 +40");
 }
 
 //-----------------------------------------------------------------//
@@ -30,5 +30,5 @@ Conditions:
 Actions:
 	Create Unit("Player 7", "Ragnasaur (Ashworld Critter)", 1, "P@P@ c0");
 	Set Deaths("Current Player", "Terran Science Facility", Set To, 1);
-	Display Text Message(Always Display, "보너스 적이 나왔습니다. 잡으면 미네랄 40을 줍니다.");
+	Display Text Message(Always Display, "\x03보너스 적이 나왔습니다.\x02 잡으면 \x04미네랄 40\x02을 줍니다.");
 }

@@ -7,7 +7,7 @@ Actions:
 	Remove Unit At Location("Current Player", "@commander@", 1, "hero");
 	Set Resources("Current Player", Subtract, 40, ore);
 	Create Unit("Current Player", "@b1@", 1, "P@P@ out");
-	Display Text Message(Always Display, "한 단계 높은 유닛으로 바꿨습니다.");
+	Display Text Message(Always Display, "\x07한 단계 높은 유닛\x02으로 바꿨습니다.");
 	Preserve Trigger();
 }
 
@@ -20,6 +20,6 @@ Conditions:
 
 Actions:
 	Move Unit("Current Player", "@commander@", All, "hero", "spare");
-	Display Text Message(Always Display, "미네랄이 부족합니다. (40 필요)");
+	Display Text Message(Always Display, "\x06미네랄이 부족합니다. \x04(40 필요)");
 	Preserve Trigger();
 }
