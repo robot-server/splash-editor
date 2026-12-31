@@ -14,34 +14,27 @@
 | [vulture-control](vulture-control/NOTES.md) | 유닛 한두 기로 거리를 벌리며 쏴서 단계마다 오는 적을 넘긴다. 벌처가 기본이고 다른 유닛도 된다 | 1~6 | 1~40단계, 예시 4~10분(모의) |
 | [mutal-control](mutal-control/NOTES.md) | 공중 편대로 치고 빠지며 단계를 넘는다. 단계는 뽑거나 정해진 차례로, 목표는 다 잡기·버티기 중에 고른다 | 1~6 | 설계가 정함, 예시는 모의로 5분부터 |
 | [turn-control](turn-control/NOTES.md) | 한 명씩 차례로 나가 판마다 받은 부대로 잡기, 부수기, 버티기, 데려다주기를 한다. 협동이거나 점수 내기 | 1~6 | 2~60판, 예시 7~11분(모의) |
-| [stack-control](stack-control/NOTES.md) | 다음 적을 보고 가스로 세 종족의 부대를 사서, 잃지 않게 아끼며 라운드를 깬다 | 1~6 | 12~30라운드, 예시 13~16분(모의) |
-| [lottery-control](lottery-control/NOTES.md) | 다음 적을 보고 복권을 긁을지 아낄지 정하고, 나온 유닛으로 한 단계씩 싸운다 | 1~6 | 모의로 12~34분, 12~30단계 |
 | [control-and-hold](control-and-hold/NOTES.md) | 판마다 정해진 유닛을 새로 받아, 자리를 옮겨 가며 다 잡기·막기·버티기·대장 잡기를 한다 | 1~6 | 예시 7~14분(모의), 보스는 고르기 |
-| [control-maker](control-maker/NOTES.md) | 돌아가며 컨트롤 판을 만들고, 만든 사람까지 다 같이 깨며 끝까지 버틴다 | 1~6 | 예시 18~29분(모의) |
 | [random-magic](random-magic/NOTES.md) | 랜덤 부대와 랜덤 마법으로 몰려오는 적을 막는다 | 1~6 | 설계가 정함, 예시 8~23분, 보스는 설계 |
 | [tournament-control](tournament-control/NOTES.md) | 받은 부대로 1:1 컨트롤을 겨뤄 점수를 모은다. 토너먼트, 리그, 이긴 사람이 남는 연전 가운데 고른다 | 1~7 | 예시 9~23분(모의) |
 | [coop-escape](coop-escape/NOTES.md) | 섬이나 방마다 다른 과제를 다 같이 풀고 다음 곳으로 빠져나간다 | 1~6 | 2~20곳 |
-| [room-escape](room-escape/NOTES.md) | 칸에 한 명씩 들어가 컨트롤 시험을 보고, 모두 깨면 다음 방으로 간다 | 1~7 | 3~10분 |
 | [stealth-rescue](stealth-rescue/NOTES.md) | 순찰을 먼저 보고 피해 숨어든다. 구하기, 훔치기, 달아나기를 골라 섞고 갈림길과 경보도 둔다 | 1~6 | 난이도와 길이는 설계가 정함, 예시는 모의로 4~7분 |
 | [horde-hold](horde-hold/NOTES.md) | 저마다 제 기지에서 병력을 뽑아 떼로 오는 적을 버틴다. 오는 쪽, 구도, 종족은 설계가 정한다 | 1~7 | 7~35분, 다 막기·버티기·대장 잡기 |
 | [random-seat-hold](random-seat-hold/NOTES.md) | 세트를 고르면 자리가 랜덤으로 정해지고, 한 줄 길을 함께 막는다 | 1~6 | 예시 19~24분 |
 | [square-defense](square-defense/NOTES.md) | 내 구역을 도는 적이 쌓이기 전에 잡는다. 진 사람만 떨어진다 | 1~7 | 2~60라운드, 예시 7분부터, 보스는 설계 |
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [random-draw-defense](random-draw-defense/NOTES.md) | 랜덤으로 뽑은 유닛을 합쳐 키우며 길을 도는 적을 막는다 | 1~6 | 12~75분, 보스는 설계 |
+| [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적을 안쪽 터에서 막는다. 섞여 오는 떼, 보스, 시간 버티기, 라이프를 함께 쓰나 따로 쓰나를 설계가 고른다 | 1~4 | 예시 8~11분(3~60분) |
 | [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~6 | 예시 10~16분(모의), 큰 것 잡기는 고르기 |
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |
 | [pick-and-raise](pick-and-raise/NOTES.md) | 유닛 하나를 골라 키우고, 병력이 나오는 게이트를 부수며 민다 | 1~5 | 예시 28~75분 |
 | [lottery-raise](lottery-raise/NOTES.md) | 랜덤으로 뽑은 캐릭터를 합치고 키워 이어진 적진을 민다 | 1~6 | 20~70분 |
-| [arena-raise](arena-raise/NOTES.md) | 상대를 골라 투기장에서 버티고, 번 돈으로 병사를 올리고 합쳐 보스 셋을 잡는다 | 1~6 | 예시 18~22분, 보스 셋 |
 | [evolve-raise](evolve-raise/NOTES.md) | 작은 것부터 잡아먹고, 먹은 것에 따라 진화한다. 보스 잡기, 먹이 모으기, 다 자라기, 버티기 가운데 고른다 | 1~6 | 길이와 난이도는 설계가 정함, 예시 18~40분 |
 | [hunt-rpg](hunt-rpg/NOTES.md) | 본거지에서 나가 사냥하며 진화하고, 지키는 적을 뚫어 물건을 모은다 | 1~5 | 5~120분, 예시 10~60분, 끝맺음은 설계 |
 | [village-rescue](village-rescue/NOTES.md) | 영웅 한둘이나 셋을 데리고 지도를 다니며, 부딪친 적과 싸움터에서 싸워 마을을 되찾는다. 마을마다 보스의 요령과 얻는 것이 다르다 | 1~6 | 예시 14~45분(모의), 마을마다 보스, 끝맺음은 설계(마지막 싸움, 시계, 쓰러진 횟수) |
-| [role-coop](role-coop/NOTES.md) | 마을 경영, 약탈 부족, 영웅으로 역할을 나눠 구역을 열고 마법사를 잡는다. 빈 역할은 컴퓨터가 맡는다 | 1~6 | 모의로 20~41분, 보스 있음 |
 | [zombie-survival](zombie-survival/NOTES.md) | 물자를 줍고 자리를 잡아 밤마다 세지는 좀비를 버틴다 | 1~6 | 시계 35~75분(실제 25~50분) |
-| [zombie-city](zombie-city/NOTES.md) | 군인 한 명으로 부대와 함께 좀비 도시를 구역마다 뚫고, 죽으면 좀비가 되어 아군을 물고 돌아온다 | 1~5 | 모의로 10~12분, 보스 있음 |
 | [infection-tag](infection-tag/NOTES.md) | 닿으면 잡힌다. 길을 막고 달아나며 버티거나, 고치거나, 빠져나간다. 사람끼리도, 다 같이 컴퓨터를 상대로도 된다 | 1~6 | 2~20분, 설계가 정함 |
-| [taunt-teams](taunt-teams/NOTES.md) | 시민은 돈줄과 벙커로 버티며 술래를 괴롭히고, 술래는 졸개를 모아 시민을 다 잡는다 | 1~7 (시민 5, 술래 2) | 모의로 5~14분, 길면 17분 |
 | [land-grab](land-grab/NOTES.md) | 내 칸마다 저절로 나오는 병력으로 옆 칸을 비우고 건물을 세워 땅을 넓힌다. 컴퓨터도 스스로 땅을 넓힌다 | 1~7, 컴퓨터 상대 있음 | 설계가 정함(예시 모의로 3~15분) |
 | [temple-break](temple-break/NOTES.md) | 시민을 비콘에 올려 부대를 짜 싸우고, 다 죽으면 다시 짜며, 팀끼리 상대 신전이나 넥서스를 부순다 | 1~6, 빈자리는 컴퓨터가 싸운다 | 모의로 7~20분, 보스 없음 |
 | [random-blood](random-blood/NOTES.md) | 끝없이 나오는 유닛으로 싸워 킬을 모은다. 랜덤 유닛, 한 유닛(뮤탈·저글링·질럿), 킬로 진화하는 블러드를 섞어 짠다 | 1~7, 컴퓨터까지 3~8 | 예시 10~32분(모의) |
