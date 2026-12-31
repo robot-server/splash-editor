@@ -16,7 +16,7 @@ GAS = {"terran": "Terran Refinery", "zerg": "Zerg Extractor", "protoss": "Protos
 
 # 싸우는 유닛. need: 뽑는 곳과 있어야 하는 건물, reach: (땅, 하늘) 사거리 타일(사거리 업그레이드가 된 값), beat: 공격 간격(프레임),
 # kind: 피해 형식, area: 한 대가 덮는 넓이(제곱 타일, 0 이면 하나만), road: 길 위에 서야 때린다, chase: 길 위에서 적을 쫓으며 때리는 길이(타일, 어림), gun: 피해를 적는 유닛,
-# hits: 한 번에 때리는 수, kids: 안에 든 유닛 수(맵 유닛 수에 들어간다), still: 건물이라 인구를 안 쓴다
+# spell: 마법만 쓰는 유닛이 처음부터 아는 기술(모의에 안 셈), twin: 라바 하나에서 나오는 수, hits: 한 번에 때리는 수, kids: 안에 든 유닛 수(맵 유닛 수에 들어간다), still: 건물이라 인구를 안 쓴다
 ARMS = {
     "Terran Marine": dict(race="terran", need=["Terran Barracks"], reach=(5, 5), beat=15, kind="일반"),
     "Terran Firebat": dict(race="terran", need=["Terran Barracks", "Terran Academy"], reach=(1, 0), beat=22, kind="진동", area=1.6, road=True, chase=5),
@@ -26,7 +26,10 @@ ARMS = {
     "Terran Wraith": dict(race="terran", need=["Terran Starport"], reach=(5, 5), beat=30, kind="일반", air_kind="폭발"),
     "Terran Valkyrie": dict(race="terran", need=["Terran Starport", "Terran Control Tower", "Terran Armory"], reach=(0, 6), beat=64, kind="폭발", area=5.0, hits=8),
     "Terran Battlecruiser": dict(race="terran", need=["Terran Starport", "Terran Control Tower", "Terran Physics Lab"], reach=(6, 6), beat=30, kind="일반"),
+    "Terran Ghost": dict(race="terran", need=["Terran Barracks", "Terran Academy", "Terran Covert Ops"], reach=(7, 7), beat=22, kind="진동"),
+    "Terran Science Vessel": dict(race="terran", need=["Terran Starport", "Terran Control Tower", "Terran Science Facility"], spell=[7]),
     "Terran Missile Turret": dict(race="terran", need=["Terran Engineering Bay"], reach=(0, 7), beat=15, kind="폭발", still=True),
+    "Zerg Zergling": dict(race="zerg", need=["Zerg Spawning Pool"], reach=(1, 0), beat=8, kind="일반", road=True, chase=12, twin=2),
     "Zerg Hydralisk": dict(race="zerg", need=["Zerg Hydralisk Den"], reach=(5, 5), beat=15, kind="폭발"),
     "Zerg Lurker": dict(race="zerg", need=["Zerg Hydralisk Den"], base="Zerg Hydralisk", reach=(6, 0), beat=37, kind="일반", area=4.0),
     "Zerg Mutalisk": dict(race="zerg", need=["Zerg Spire"], reach=(3, 3), beat=30, kind="일반", area=1.2, road=True, chase=14),
@@ -34,7 +37,10 @@ ARMS = {
     "Zerg Devourer": dict(race="zerg", need=["Zerg Greater Spire"], base="Zerg Mutalisk", reach=(0, 6), beat=100, kind="폭발", area=3.0),
     "Zerg Ultralisk": dict(race="zerg", need=["Zerg Ultralisk Cavern"], reach=(1, 0), beat=15, kind="일반", road=True, chase=12),
     "Zerg Sunken Colony": dict(race="zerg", need=["Zerg Creep Colony"], reach=(7, 0), beat=32, kind="폭발", still=True),
+    "Zerg Spore Colony": dict(race="zerg", need=["Zerg Creep Colony", "Zerg Evolution Chamber"], reach=(0, 7), beat=15, kind="일반", still=True),
     "Protoss Zealot": dict(race="protoss", need=["Protoss Gateway"], reach=(1, 0), beat=22, kind="일반", hits=2, road=True, chase=10),
+    "Protoss Dark Templar": dict(race="protoss", need=["Protoss Gateway", "Protoss Templar Archives"], reach=(1, 0), beat=30, kind="일반", road=True, chase=9),
+    "Protoss High Templar": dict(race="protoss", need=["Protoss Gateway", "Protoss Templar Archives"], spell=[19]),
     "Protoss Dragoon": dict(race="protoss", need=["Protoss Gateway", "Protoss Cybernetics Core"], reach=(6, 6), beat=30, kind="폭발"),
     "Protoss Archon": dict(race="protoss", need=["Protoss Gateway", "Protoss Templar Archives"], from_two="Protoss High Templar", pair=2, reach=(2, 2), beat=20, kind="일반", area=2.4, road=True, chase=8),
     "Protoss Reaver": dict(race="protoss", need=["Protoss Robotics Facility", "Protoss Robotics Support Bay"], reach=(8, 0), beat=60, kind="일반", area=5.0, gun=85, kids=5),
@@ -48,7 +54,7 @@ AFTER = {
     "Terran Refinery": [], "Terran Supply Depot": [], "Terran Barracks": [], "Terran Engineering Bay": [], "Terran Academy": ["Terran Barracks"],
     "Terran Factory": ["Terran Barracks"], "Terran Machine Shop": ["Terran Factory"], "Terran Armory": ["Terran Factory"],
     "Terran Starport": ["Terran Factory"], "Terran Control Tower": ["Terran Starport"], "Terran Science Facility": ["Terran Starport"],
-    "Terran Physics Lab": ["Terran Science Facility"], "Terran Missile Turret": ["Terran Engineering Bay"],
+    "Terran Physics Lab": ["Terran Science Facility"], "Terran Covert Ops": ["Terran Science Facility"], "Terran Missile Turret": ["Terran Engineering Bay"],
     "Zerg Extractor": [], "Zerg Spawning Pool": [], "Zerg Evolution Chamber": [], "Zerg Hydralisk Den": ["Zerg Spawning Pool"],
     "Zerg Creep Colony": ["Zerg Spawning Pool"], "Zerg Lair": ["Zerg Spawning Pool"], "Zerg Spire": ["Zerg Lair"], "Zerg Queen's Nest": ["Zerg Lair"],
     "Zerg Hive": ["Zerg Queen's Nest"], "Zerg Greater Spire": ["Zerg Spire", "Zerg Hive"], "Zerg Ultralisk Cavern": ["Zerg Hive"],
@@ -67,14 +73,14 @@ UPGRADES = {
     11: ("원거리 공격", "Zerg Evolution Chamber", "Zerg Lair", "Zerg Hive"), 12: ("비행 공격", "Zerg Spire", "Zerg Lair", "Zerg Hive"),
     13: ("지상 공격", "Protoss Forge", "Protoss Templar Archives", None), 14: ("공중 공격", "Protoss Cybernetics Core", "Protoss Fleet Beacon", None),
 }
-ARM_UP = {"Terran Marine": 7, "Terran Firebat": 7, "Terran Vulture": 8, "Terran Goliath": 8, "Terran Siege Tank (Tank Mode)": 8, "Terran Wraith": 9,
+ARM_UP = {"Terran Ghost": 7, "Zerg Zergling": 10, "Protoss Dark Templar": 13, "Terran Marine": 7, "Terran Firebat": 7, "Terran Vulture": 8, "Terran Goliath": 8, "Terran Siege Tank (Tank Mode)": 8, "Terran Wraith": 9,
           "Terran Valkyrie": 9, "Terran Battlecruiser": 9, "Zerg Hydralisk": 11, "Zerg Lurker": 11, "Zerg Mutalisk": 12, "Zerg Guardian": 12,
           "Zerg Devourer": 12, "Zerg Ultralisk": 10, "Protoss Zealot": 13, "Protoss Dragoon": 13, "Protoss Archon": 13, "Protoss Scout": 14,
           "Protoss Corsair": 14}
 # 처음부터 돼 있는 사거리·속도 업그레이드와 기술. 버튼이 남지 않는다
-READY = {"Terran Marine": [16], "Terran Vulture": [17], "Terran Goliath": [54], "Zerg Hydralisk": [29, 30], "Zerg Ultralisk": [53],
+READY = {"Zerg Zergling": [27, 28], "Terran Marine": [16], "Terran Vulture": [17], "Terran Goliath": [54], "Zerg Hydralisk": [29, 30], "Zerg Ultralisk": [53],
          "Protoss Zealot": [34], "Protoss Dragoon": [33]}
-TECHS = {"Terran Siege Tank (Tank Mode)": [5], "Zerg Lurker": [32]}
+TECHS = {"Protoss Archon": [23], "Terran Siege Tank (Tank Mode)": [5], "Zerg Lurker": [32, 11]}
 SIEGE = 30
 
 # 적으로 쓸 수 있는 유닛과 이동 속도(픽셀/프레임). 플레이어가 뽑을 수 없는 것만 쓴다
@@ -93,20 +99,15 @@ for _name, _speed in (("Terran Marine", 4.0), ("Terran Firebat", 4.0), ("Terran 
                       ("Protoss Scout", 5.0), ("Protoss Corsair", 6.7), ("Protoss Carrier", 3.3)):
     FOES[_name] = _speed
 del FOES["Zerg Drone"], FOES["Terran Civilian"]
-# 산란하는 큰 것. 날아다니고 플레이어도 적도 안 쓰는 것만 고른다
-QUEENS = {"Protoss Shuttle": 4.43, "Terran Dropship": 5.47, "Zerg Queen": 6.67, "Matriarch (Queen)": 6.67, "Terran Science Vessel": 5.0,
-          "Magellan (Science Vessel)": 5.0, "Protoss Scout": 5.0, "Mojo (Scout)": 5.0, "Protoss Carrier": 3.33, "Gantrithor (Carrier)": 3.33,
-          "Zerg Devourer": 5.0, "Kukulza (Mutalisk)": 6.67}
+# 산란하는 큰 것. 날거나 걷는다. 플레이어도 적도 안 쓰는 것만 고른다. 숨거나 남을 숨기는 것(아비터, 옵저버)은 뺐다
+QUEENS = {"Protoss Shuttle": 4.43, "Terran Dropship": 5.47, "Zerg Queen": 6.67, "Matriarch (Queen)": 6.67, "Terran Science Vessel": 5.0, "Magellan (Science Vessel)": 5.0,
+          "Protoss Scout": 5.0, "Mojo (Scout)": 5.0, "Artanis (Scout)": 5.0, "Protoss Carrier": 3.33, "Gantrithor (Carrier)": 3.33, "Zerg Devourer": 5.0, "Kukulza (Mutalisk)": 6.67,
+          "Zerg Guardian": 2.5, "Kukulza (Guardian)": 2.5, "Terran Battlecruiser": 2.5, "Norad II (Battlecruiser)": 2.5, "Hyperion (Battlecruiser)": 2.5, "Zerg Overlord": .83,
+          "Zerg Ultralisk": 5.12, "Torrasque (Ultralisk)": 5.12, "Protoss Archon": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Fenix (Dragoon)": 5.0, "Alan Schezar (Goliath)": 4.57,
+          "Infested Kerrigan (Infested Terran)": 4.0, "Hunter Killer (Hydralisk)": 3.66, "Protoss Reaver": 1.78, "Warbringer (Reaver)": 1.78}
 
 # 피해 형식 × 상대 크기(1 작음, 2 중간, 3 큼)
 SCALE = {"일반": (1, 1, 1), "폭발": (.5, .75, 1), "진동": (1, .5, .25)}
-
-# 타일셋: 번호, 바닥(지을 수 있음), 길로 쓸 지형(걷지만 못 지음. 맨땅과 걸어서 이어지는 것만. Rusty Pit, Ice, Structure 는 가장자리가 막히고, Rocky Ground, Rocky Snow, Crevices 는 바닥과 색이 비슷해 어디까지 길인지 안 보인다), 막는 지형, 언덕, 꾸밈 바닥, 기지 바닥
-GROUNDS = {
-    "platform": (1, "Platform", ("Solar Array",), "Space", "High Platform", "Plating", "Dark Platform"),
-    "jungle": (4, "Dirt", ("Ruins",), "Water", "High Dirt", "Jungle", "Jungle"),
-    "desert": (5, "Dirt", ("Crags",), "Tar", "High Dirt", "Sand Dunes", "Sand Dunes"),
-}
 
 # 게임이 한꺼번에 담는 유닛 수와, 그 가운데 우리가 셈에 넣는 몫
 CAP = 1700
