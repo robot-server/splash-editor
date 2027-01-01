@@ -58,7 +58,10 @@ def load(path: str) -> dict:
             raise ValueError(f"{path}: 두 번 적은 칸이 있습니다: {', '.join(sorted(twice))}")
         return dict(pairs)
     with open(path, encoding="utf-8") as f:
-        return json.load(f, object_pairs_hook=once)
+        d = json.load(f, object_pairs_hook=once)
+    if isinstance(d, dict) and "questions" in d:
+        d.setdefault("players", bank.SEATS)
+    return d
 
 
 # --- 자리 ---
@@ -72,7 +75,8 @@ def locations(d: dict) -> dict[str, tuple]:
             if "view" in b:
                 out[spot(name, k, "view")] = (ox + b["view"][0] - 1, oy + b["view"][1] - 1, 2, 2)
             for x in b["lands"]:
-                out[spot(name, k, x["id"])] = (ox + x["box"][0], oy + x["box"][1], *x["box"][2:])
+                zx, zy, zw, zh = bank.zone(x)
+                out[spot(name, k, x["id"])] = (ox + zx, oy + zy, zw, zh)
                 if "inner" in x:
                     out[spot(name, k, x["id"] + " inner")] = (ox + x["inner"][0], oy + x["inner"][1], *x["inner"][2:])
             for key, (x, y, w, h) in b["places"].items():
@@ -194,6 +198,28 @@ def reread(cli, d: dict, stats: dict, where: dict, fixed: list) -> list[str]:
     return bad + [f"로케이션이 다릅니다: {n} {seen.get(n)}" for n, (x, y, a, b) in where.items() if seen.get(n) != tuple(int(v * 32) for v in (x, y, x + a, y + b))]
 
 
+def compiled(path: str, logic: str, stats: dict) -> list[str]:
+    """저장된 트리거의 유닛 번호가 쓴 글과 같은지 하나씩 견준다.
+
+    값을 유닛의 죽은 수에 적으므로 이름 하나가 다른 유닛으로 저장되면 두 값이 섞여 놀이가 멈춘다. 글로만 돌려 보는 모의에서는 안 보인다."""
+    import struct
+    from compare_maps import load as chk
+    raw, blocks = chk(path)["TRIG"], re.findall(r"^Trigger\(.*?^\}", logic, re.M | re.S)
+    if len(raw) // 2400 != len(blocks):
+        return [f"트리거 {len(blocks)}개를 썼는데 맵에는 {len(raw) // 2400}개입니다"]
+    unit = re.compile(r'^\t(?:Deaths|Bring|Set Deaths|Create Unit|Kill Unit At Location|Remove Unit At Location|Remove Unit|Move Unit|Order|Set Invincibility)\("[^"]*", "([^"]*)"', re.M)
+    bad = set()
+    for i, block in enumerate(blocks):
+        o, (conds, acts) = i * 2400, block.split("\nActions:\n")
+        have = [struct.unpack_from("<H", raw, o + c * 20 + 12)[0] for c in range(16) if raw[o + c * 20 + 15] in (3, 15)]
+        have += [struct.unpack_from("<H", raw, o + 320 + a * 32 + 24)[0] for a in range(64) if raw[o + 320 + a * 32 + 26] in (22, 23, 24, 25, 39, 43, 44, 45, 46)]
+        want = unit.findall(conds) + unit.findall(acts)
+        if len(have) != len(want):
+            bad.add(f"{i + 1}번 트리거의 유닛 수가 다릅니다({len(want)} → {len(have)})")
+        bad |= {f"{w}({stats[w]['id']}) 이 {h} 번 유닛으로 저장됐습니다" for w, h in zip(want, have) if stats[w]["id"] != h}
+    return sorted(bad)
+
+
 def build(out: str, d: dict, stats: dict, extra="", more=None, draft=False) -> dict:
     """맵을 만들고 {글 수, 트리거 수 …} 를 돌려준다."""
     if not out.lower().endswith(".scx"):
@@ -233,6 +259,9 @@ def build(out: str, d: dict, stats: dict, extra="", more=None, draft=False) -> d
         for u in more.get("units", []):
             cli.place(u["unit"], u["x"], u["y"], owner=u["owner"])
         cli.apply_triggers(logic)
+        wrong = compiled(path, logic, stats)
+        if wrong:
+            raise CliError("트리거가 쓴 대로 저장되지 않았습니다:\n  - " + "\n  - ".join(wrong[:10]))
         cli.apply_briefing(briefing(d, say))
         fix_names.apply(path)
         if not cli.roundtrip():

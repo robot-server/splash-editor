@@ -1,0 +1,822 @@
+{
+ "concept": "용병 하나를 골라, 외계인이 차지한 우주 정거장에 내려 구역마다 병력을 찍어 내는 공장을 부수며 함교까지 간다.",
+ "dilemmas": [
+  "공장을 살려 두고 돈을 더 벌까, 지금 부수고 나아갈까",
+  "적 기지를 먼저 칠까, 공장부터 부술까",
+  "유닛을 늘릴까, 업그레이드를 할까, 영웅을 만들까"
+ ],
+ "size": [
+  128,
+  96
+ ],
+ "difficulty": {
+  "level": "보통",
+  "minutes": [
+   20,
+   75
+  ]
+ },
+ "grow": 1.8,
+ "grow_laid": 1.2,
+ "start": {
+  "how": "pick",
+  "ore": 300,
+  "picks": [
+   {
+    "unit": "rifle",
+    "count": 3
+   },
+   {
+    "unit": "flame",
+    "count": 2
+   },
+   {
+    "unit": "sniper",
+    "count": 3
+   },
+   {
+    "unit": "mech",
+    "count": 2
+   }
+  ],
+  "hall": {
+   "at": [
+    17,
+    86
+   ],
+   "r": [
+    13,
+    7
+   ],
+   "corner": 60
+  }
+ },
+ "recruit": {
+  "train": {
+   "units": [
+    "rifle",
+    "flame",
+    "sniper",
+    "mech"
+   ]
+  }
+ },
+ "supply": 24,
+ "hero_limit": 1,
+ "heroes": [
+  {
+   "unit": "h_rifle",
+   "by": "ore",
+   "from": "rifle",
+   "price": 1700
+  },
+  {
+   "unit": "h_flame",
+   "by": "ore",
+   "from": "flame",
+   "price": 1900
+  },
+  {
+   "unit": "h_mech",
+   "by": "ore",
+   "from": "mech",
+   "price": 2300
+  }
+ ],
+ "upgrade": {
+  "first": 10,
+  "step": 10,
+  "extra": 500
+ },
+ "exchange": [
+  [
+   500,
+   80
+  ],
+  [
+   5000,
+   800
+  ]
+ ],
+ "heal": {
+  "home": 1
+ },
+ "units": {
+  "rifle": {
+   "unit": "Terran Marine",
+   "name": "소총수",
+   "hp": 330,
+   "armor": 1,
+   "hit": 22,
+   "bonus": 4,
+   "price": 600,
+   "seconds": 8
+  },
+  "flame": {
+   "unit": "Terran Firebat",
+   "name": "화염병",
+   "hp": 620,
+   "armor": 3,
+   "hit": 20,
+   "bonus": 4,
+   "price": 750,
+   "seconds": 9
+  },
+  "sniper": {
+   "unit": "Terran Ghost",
+   "name": "저격수",
+   "hp": 300,
+   "armor": 1,
+   "hit": 46,
+   "bonus": 8,
+   "price": 800,
+   "seconds": 10
+  },
+  "mech": {
+   "unit": "Terran Goliath",
+   "name": "골리앗",
+   "hp": 900,
+   "armor": 4,
+   "hit": 42,
+   "bonus": 8,
+   "price": 1100,
+   "seconds": 12
+  },
+  "h_rifle": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "짐 레이너",
+   "hp": 2200,
+   "armor": 8,
+   "hit": 90,
+   "bonus": 14
+  },
+  "h_flame": {
+   "unit": "Gui Montag (Firebat)",
+   "name": "구이 몬태그",
+   "hp": 3600,
+   "armor": 10,
+   "hit": 60,
+   "bonus": 10
+  },
+  "h_mech": {
+   "unit": "Alan Schezar (Goliath)",
+   "name": "앨런 셰자르",
+   "hp": 4000,
+   "armor": 10,
+   "hit": 140,
+   "bonus": 20
+  }
+ },
+ "foes": {
+  "zeal": {
+   "unit": "Protoss Zealot",
+   "name": "질럿",
+   "hp": 100,
+   "shield": 40,
+   "armor": 1,
+   "hit": 11
+  },
+  "goon": {
+   "unit": "Protoss Dragoon",
+   "name": "드라군",
+   "hp": 342,
+   "shield": 120,
+   "armor": 3,
+   "hit": 57
+  },
+  "fire": {
+   "unit": "Protoss Archon",
+   "name": "아칸",
+   "hp": 720,
+   "shield": 1000,
+   "armor": 4,
+   "hit": 99
+  },
+  "scout": {
+   "unit": "Protoss Scout",
+   "name": "정찰기",
+   "hp": 768,
+   "shield": 240,
+   "armor": 4,
+   "hit": 38
+  },
+  "elite": {
+   "unit": "Fenix (Dragoon)",
+   "name": "정예 드라군",
+   "hp": 3240,
+   "shield": 900,
+   "armor": 9,
+   "hit": 270
+  },
+  "cannon": {
+   "unit": "Protoss Photon Cannon",
+   "name": "포토 캐논",
+   "hp": 1008,
+   "shield": 400,
+   "armor": 6,
+   "hit": 75
+  }
+ },
+ "land": {
+  "tileset": "Space Platform",
+  "style": "rect",
+  "wall": "Space",
+  "floor": "Platform",
+  "trim": "Dark Platform",
+  "seed": 3,
+  "doodads": 70,
+  "blots": [
+   [
+    "Solar Array",
+    0.72,
+    3
+   ]
+  ]
+ },
+ "rooms": [
+  {
+   "id": "home",
+   "at": [
+    64,
+    85
+   ],
+   "r": [
+    13,
+    8
+   ],
+   "corner": 60
+  },
+  {
+   "id": "dock",
+   "at": [
+    64,
+    61
+   ],
+   "r": [
+    12,
+    8
+   ],
+   "corner": 60,
+   "from": "home",
+   "width": 8
+  },
+  {
+   "id": "west",
+   "at": [
+    26,
+    61
+   ],
+   "r": [
+    13,
+    9
+   ],
+   "corner": 60,
+   "from": "dock",
+   "width": 8,
+   "floor": "Plating",
+   "laid": [
+    {
+     "foes": {
+      "zeal": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 2
+   },
+   "clutter": 2
+  },
+  {
+   "id": "east",
+   "at": [
+    102,
+    59
+   ],
+   "r": [
+    13,
+    9
+   ],
+   "corner": 60,
+   "from": "dock",
+   "width": 8,
+   "floor": "Plating",
+   "laid": [
+    {
+     "foes": {
+      "goon": 1
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 2
+   },
+   "clutter": 2
+  },
+  {
+   "id": "lab",
+   "at": [
+    26,
+    33
+   ],
+   "r": [
+    14,
+    9
+   ],
+   "corner": 60,
+   "from": "west",
+   "width": 8,
+   "laid": [
+    {
+     "foes": {
+      "zeal": 3,
+      "goon": 1
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "reactor",
+   "at": [
+    102,
+    33
+   ],
+   "r": [
+    14,
+    9
+   ],
+   "corner": 60,
+   "from": "east",
+   "width": 8,
+   "floor": "Plating",
+   "laid": [
+    {
+     "foes": {
+      "goon": 2,
+      "zeal": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "hub",
+   "at": [
+    64,
+    36
+   ],
+   "r": [
+    14,
+    8
+   ],
+   "corner": 60,
+   "from": "dock",
+   "width": 10,
+   "floor": "Plating",
+   "laid": [
+    {
+     "foes": {
+      "fire": 1,
+      "goon": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 3
+   },
+   "clutter": 2
+  },
+  {
+   "id": "bridge",
+   "at": [
+    64,
+    10
+   ],
+   "r": [
+    24,
+    7
+   ],
+   "corner": 60,
+   "from": "hub",
+   "width": 10,
+   "floor": "Plating",
+   "laid": [
+    {
+     "foes": {
+      "elite": 1,
+      "goon": 2
+     },
+     "groups": 6
+    },
+    {
+     "foes": {
+      "fire": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "cannon": 5
+   },
+   "clutter": 4
+  },
+  {
+   "id": "colony",
+   "at": [
+    17,
+    10
+   ],
+   "r": [
+    15,
+    8.5
+   ],
+   "corner": 60,
+   "from": "lab",
+   "width": 8
+  }
+ ],
+ "home": {
+  "start": [
+   64,
+   87
+  ],
+  "heal": [
+   56,
+   82
+  ],
+  "exchange": [
+   72,
+   82
+  ],
+  "hero": [
+   72,
+   89
+  ]
+ },
+ "base": {
+  "at": [
+   105,
+   83.5
+  ],
+  "r": [
+   21,
+   12.5
+  ],
+  "corner": 60
+ },
+ "sites": [
+  {
+   "id": "g_dock",
+   "room": "dock",
+   "unit": "Warp Gate",
+   "name": "부두 관문",
+   "at": [
+    66,
+    57
+   ],
+   "hp": 6500,
+   "armor": 12,
+   "reward": {
+    "ore": 900
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "zeal": 1
+     },
+     "every": 7,
+     "limit": 20
+    }
+   ]
+  },
+  {
+   "id": "g_west",
+   "room": "west",
+   "unit": "Power Generator",
+   "name": "질럿 공장",
+   "at": [
+    22,
+    58
+   ],
+   "hp": 3000,
+   "armor": 8,
+   "reward": {
+    "ore": 900
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "zeal": 2
+     },
+     "every": 6,
+     "limit": 20
+    }
+   ]
+  },
+  {
+   "id": "g_east",
+   "room": "east",
+   "unit": "Stasis Cell/Prison",
+   "name": "드라군 공장",
+   "at": [
+    106,
+    56
+   ],
+   "hp": 3200,
+   "armor": 9,
+   "reward": {
+    "ore": 1000
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "goon": 1,
+      "zeal": 1
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ]
+  },
+  {
+   "id": "g_lab",
+   "room": "lab",
+   "unit": "Psi Disrupter",
+   "name": "실험실",
+   "at": [
+    16,
+    30
+   ],
+   "hp": 15600,
+   "armor": 14,
+   "reward": {
+    "ore": 1500
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "zeal": 2,
+      "goon": 1
+     },
+     "every": 7,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "fire": 1,
+     "zeal": 4
+    }
+   ]
+  },
+  {
+   "id": "g_reactor",
+   "room": "reactor",
+   "unit": "Ion Cannon",
+   "name": "정찰기 격납고",
+   "at": [
+    112,
+    30
+   ],
+   "hp": 16250,
+   "armor": 15,
+   "reward": {
+    "ore": 1500
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "scout": 1,
+      "goon": 1
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "goon": 5
+    }
+   ]
+  },
+  {
+   "id": "g_hub",
+   "room": "hub",
+   "unit": "Xel'Naga Temple",
+   "name": "중앙 관문",
+   "at": [
+    64,
+    31
+   ],
+   "hp": 22750,
+   "armor": 20,
+   "reward": {
+    "ore": 2200
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "goon": 2,
+      "fire": 1
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "fire": 2,
+     "goon": 4
+    }
+   ]
+  },
+  {
+   "id": "g_core",
+   "room": "bridge",
+   "unit": "Protoss Temple",
+   "name": "함교",
+   "at": [
+    64,
+    9
+   ],
+   "hp": 52000,
+   "armor": 34,
+   "reward": {
+    "ore": 3000
+   },
+   "spawn": [
+    {
+     "how": "inside",
+     "foes": {
+      "elite": 1,
+      "goon": 2
+     },
+     "every": 8,
+     "limit": 20
+    }
+   ],
+   "burst": [
+    {
+     "elite": 3
+    },
+    {
+     "fire": 3,
+     "elite": 2
+    }
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "at": [
+    26,
+    46
+   ],
+   "foes": {
+    "zeal": 3
+   }
+  },
+  {
+   "at": [
+    102,
+    46
+   ],
+   "foes": {
+    "zeal": 4,
+    "goon": 1
+   }
+  }
+ ],
+ "end": {
+  "win": "wipe"
+ },
+ "towns": [
+  {
+   "name": "점령군 기지",
+   "race": "protoss",
+   "at": [
+    16,
+    10
+   ],
+   "workers": 8,
+   "minerals": 8,
+   "buildings": {
+    "Protoss Pylon": 3,
+    "Protoss Gateway": 2
+   }
+  }
+ ],
+ "desk": {
+  "at": [
+   40.5,
+   87
+  ],
+  "r": [
+   9,
+   5
+  ],
+  "corner": 60
+ },
+ "options": {
+  "gift": {
+   "amount": 200,
+   "at": [
+    [
+     35,
+     83.2
+    ],
+    [
+     40.5,
+     83.2
+    ],
+    [
+     46,
+     83.2
+    ],
+    [
+     35,
+     85.8
+    ],
+    [
+     40.5,
+     85.8
+    ],
+    [
+     46,
+     85.8
+    ]
+   ]
+  }
+ },
+ "names": {
+  "exchange": "환전 요원",
+  "heal": "회복 담당",
+  "hero": "훈련 교관",
+  "runner": "용병 카드",
+  "clutter": {
+   "Protoss Forge": "포지",
+   "Protoss Citadel of Adun": "시타델",
+   "Protoss Fleet Beacon": "플릿 비콘",
+   "Protoss Cybernetics Core": "코어"
+  }
+ },
+ "texts": {
+  "title": "골라 키우기 - 우주 정거장",
+  "description": "용병 하나를 골라 시작합니다. 적을 잡아 돈을 벌고 유닛을 늘려서 구역마다 있는 공장과 북서쪽 적 기지를 모두 부수세요. 1~${players}인.",
+  "forces": [
+   "용병단",
+   "점령군"
+  ],
+  "board": "점수",
+  "briefing": [
+   "용병 하나를 골라 시작합니다. 카드를 원하는 용병 앞에 세우세요.",
+   "공장이 있는 구역에 들어가면 적이 계속 나옵니다. 잡으면 돈이 되고, 공장을 부수면 멈춥니다.",
+   "북서쪽에는 적 기지가 있습니다. 스스로 병력을 뽑아서 쳐들어옵니다.",
+   "적을 하나도 남기지 않으면 이깁니다."
+  ],
+  "objectives": "\\x03할 일\\x02: 구역마다 있는 \\x04공장\\x02과 북서쪽 \\x04적 기지\\x02를 부수고 적을 모두 잡기\n\\x07승리\\x02: 적 유닛과 건물이 하나도 없으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n공장 구역에 있으면 적이 계속 나옵니다. \\x03돈을 벌 때는 살려 두세요.\\x02\n\\x03환전 요원\\x02: 옆에 서 있으면 점수를 미네랄로 바꿉니다.\n\\x03회복 담당\\x02: 옆에 서 있으면 다 낫습니다.\n\\x03훈련 교관\\x02: 유닛을 데려가면 영웅으로 바꿔 줍니다. 한 번에 한 명만 가질 수 있습니다.\n\\x03용병 카드\\x02: 아래쪽 작은 방의 카드를 같은 편 비콘에 세우면 돈을 보냅니다.",
+  "start": "\\x03카드를 원하는 용병 앞에 세우세요.\\x02 그 용병으로 시작합니다.",
+  "tips": [
+   {
+    "seconds": 60,
+    "text": "공장을 부수면 적이 멈춥니다. \\x03돈이 모자라면 조금 더 버티세요.\\x02"
+   },
+   {
+    "seconds": 120,
+    "text": "\\x06북서쪽 적 기지가 병력을 모으고 있습니다.\\x02 오래 두면 쳐들어옵니다."
+   },
+   {
+    "seconds": 200,
+    "text": "\\x03훈련 교관\\x02에게 유닛을 데려가면 영웅이 됩니다. 이름에 값이 있습니다."
+   }
+  ],
+  "arrived": "새 용병이 도착했습니다.",
+  "picked": "\\x07${unit를}\\x02 골랐습니다. 북쪽 부두로 가세요.",
+  "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
+  "hero": "\\x07${unit} 합류!",
+  "sent": "\\x04${to}번\\x02에게 돈을 보냈습니다.",
+  "ambush": "\\x06매복!\\x02",
+  "victory": "\\x07정거장을 되찾았습니다. 승리!",
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02도 올려 보세요.",
+  "healed": "\\x07모두 회복했습니다!",
+  "traded": "\\x07미네랄 +${gain}!",
+  "mixed": "\\x06여럿이 같이 서 있어 안 바뀝니다.\\x02 바꿀 유닛만 세우세요."
+ }
+}

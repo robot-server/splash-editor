@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import bank  # noqa: E402
 import scmap  # noqa: E402
 
 SIZES = (64, 96, 128, 192, 256)
@@ -64,7 +65,7 @@ def glyph(mark: dict, box) -> tuple[list[tuple[int, int]], tuple | None]:
     for a, b in DOTS:
         if w * a + 2 <= box[2] and h * b + 1 <= box[3]:
             ox, oy = box[0] + (box[2] - w * a) / 2, int(box[1] + (box[3] - h * b) / 2)
-            ox = int(ox) - int(ox) % 2
+            ox = round(ox / 2) * 2
             return [(ox + i * a + p, oy + j * b + q) for j, r in enumerate(rows) for i, c in enumerate(r) if c == "#" for p in range(a) for q in range(b)], (a, b)
     return [], None
 
@@ -147,7 +148,7 @@ class Painter:
         name = scmap.group_terrain_name(self.ts)
         rows, used, lines = [[name.get(v >> 4) for v in r] for r in self.cli.tiles(0, 0, self.w, self.h)], set(), []
         rng = random.Random(f"{self.seed}:장식")
-        stage = []                           # 사람이 오가는 데에는 작은 것만. 큰 것은 못 지나가는 것처럼 보인다
+        stage = []                           # 무대에는 장식을 안 놓는다. 못 지나가는 것처럼 보이고 구역이 흐려진다
         for b in self.d["boards"].values():
             r = [x["box"] for x in b["lands"]]
             x0, y0 = min(p[0] for p in r), min(p[1] for p in r)
@@ -158,7 +159,7 @@ class Painter:
                 if not pool or rng.random() > much * .2:
                     continue
                 row = rng.choice(pool)
-                if row["w"] * row["h"] > 2 and any(bx - 1 <= x <= bx + bw and by - 1 <= y <= by + bh for bx, by, bw, bh in stage):
+                if any(bx - 4 <= x <= bx + bw + 2 and by - 5 <= y <= by + bh + 2 for bx, by, bw, bh in stage):
                     continue
                 cells = [(x + i, y + j) for i in range(row["w"]) for j in range(row["h"])]
                 if any(rows[b][a] != row["kind"] or (a, b) in used for a, b in cells) or any(bx <= a < bx + bw and by <= b < by + bh for bx, by, bw, bh in keep for a, b in cells):
@@ -238,14 +239,23 @@ def survey(cli, d: dict, under=None) -> tuple[list[str], list[str], dict]:
             if goal:
                 stay = d["rules"]["gather"] == "stay"
                 cross = 0.0
-                if stay:                     # 가운데로 안 모으면 땅에서 땅까지가 더 멀다
+                if stay:                     # 서 있던 땅 한가운데에서 다른 땅에 두 칸 들어설 때까지
                     for land in b["lands"]:
                         x, y, a, c = land["box"]
                         there = far(grid, ox + x + a / 2, oy + y + c / 2)
-                        cross = max([cross] + [there.get((int((ox + o["box"][0] + o["box"][2] / 2) * 4), int((oy + o["box"][1] + o["box"][3] / 2) * 4)), 0) for o in b["lands"]])
+                        for o in b["lands"]:
+                            if o is not land:
+                                x, y, a, c = o["box"]
+                                inside_o = [v for (i, j), v in there.items() if x + 1 <= i / 4 - ox <= x + a - 1 and y + 1 <= j / 4 - oy <= y + c - 1]
+                                cross = max(cross, min(inside_o, default=0))
                 reach[name] = max(reach.get(name, 0), max(goal), cross)
                 if max(goal) - min(goal) > 3.5 and not stay:
                     bad.append(f"{where}.start: 가까운 땅은 {min(goal):.0f}칸, 먼 땅은 {max(goal):.0f}칸입니다. 차이를 3칸 안으로 맞추세요. 헷갈릴 때 모두 가까운 데로 갑니다")
+            sides = [bank.zone(x) for x in b["lands"]]
+            for i, p in enumerate(sides):    # 사이가 멀면 마음을 못 바꾼다
+                near = min(max(p[0] - q[0] - q[2], q[0] - p[0] - p[2], p[1] - q[1] - q[3], q[1] - p[1] - p[3]) for j, q in enumerate(sides) if j != i)
+                if near > 3:
+                    bad.append(f"{where}.lands[{b['lands'][i]['id']}]: 가장 가까운 땅과 {near:.0f}칸 떨어져 있습니다. 두 칸쯤으로 붙이세요(3칸 이하). 멀면 끝까지 왔다 갔다 하지 못합니다")
             total = sum(1 for _ in home) / 16
             if area < total * .2:
                 bad.append(f"{where}: 걸어 다닐 수 있는 {total:.0f}칸 가운데 답이 되는 땅은 {area / total:.0%} 뿐입니다(20% 이상). 빈 벌판을 줄이거나 땅을 키우세요")
@@ -259,6 +269,40 @@ def survey(cli, d: dict, under=None) -> tuple[list[str], list[str], dict]:
                 floor = collections.Counter(under[j][i] for j in range(oy, min(h, oy + 40)) for i in range(ox, min(w, ox + 40)) if (i * 4 + 2, j * 4 + 2) in home)
                 if len([n for n, c in floor.items() if c > sum(floor.values()) * .05]) < 2:
                     look.append(f"{where}: 바닥이 한 가지뿐이라 밋밋합니다. 땅과 가운데의 바닥을 다르게 하세요")
+                floors = []
+                for land in b["lands"]:      # 어디부터 그 땅인지 색으로 보여야 한다
+                    x, y, a, c = land["box"]
+                    x0, y0, x1, y1 = math.floor(ox + x), math.floor(oy + y), math.ceil(ox + x + a), math.ceil(oy + y + c)
+                    inner = collections.Counter(under[j][i] for j in range(max(0, y0), min(h, y1)) for i in range(max(0, x0), min(w, x1)))
+                    rim = collections.Counter(under[j][i] for j in range(max(0, y0 - 1), min(h, y1 + 1)) for i in range(max(0, x0 - 1), min(w, x1 + 1))
+                                              if not (x0 <= i < x1 and y0 <= j < y1) and (i * 4 + 2, j * 4 + 2) in home)
+                    main, many = inner.most_common(1)[0]
+                    floors.append(main)
+                    if many < sum(inner.values()) * .9:
+                        bad.append(f"{where}.lands[{land['id']}]: 땅의 바닥이 {many / sum(inner.values()):.0%} 만 {main} 입니다. box 와 똑같은 네모를 tile 로 칠해 땅 전체를 한 바닥으로 만드세요")
+                    for name2, n2 in rim.items():
+                        if name2 not in [*names(ts), VOID]:
+                            continue                         # 벽과 절벽은 그 자체가 경계다
+                        gap = scmap._color_dist(color(ts, main), color(ts, name2)) if main in [*names(ts), VOID] else 0
+                        if n2 > sum(rim.values()) * .15 and gap < 30:
+                            bad.append(f"{where}.lands[{land['id']}]: 바닥 {main} 과 둘레의 {name2} 이 비슷해 어디까지가 그 땅인지 안 보입니다(색 차이 {gap:.0f}, 30 이상). 바닥을 바꾸거나 다른 색 테두리를 한 칸 두르세요")
+                for land in b["lands"]:      # 테두리를 둘러 놓고 그 위에 선 사람을 떨어뜨리면 억울하다
+                    def ring(k):
+                        x, y, a, c = land["box"]
+                        x0, y0, x1, y1 = math.floor(ox + x) - k, math.floor(oy + y) - k, math.ceil(ox + x + a) + k, math.ceil(oy + y + c) + k
+                        return collections.Counter(under[j][i] for j in range(max(0, y0), min(h, y1)) for i in range(max(0, x0), min(w, x1))
+                                                   if not (x0 < i < x1 - 1 and y0 < j < y1 - 1) and (i * 4 + 2, j * 4 + 2) in home)
+                    first = ring(1)
+                    if not first:
+                        continue
+                    frame, thick = first.most_common(1)[0][0], 0
+                    while thick < 4 and ring(thick + 1)[frame] > sum(ring(thick + 1).values()) * .8:
+                        thick += 1
+                    wide = ring(1)[frame] >= 2 * (land["box"][2] + land["box"][3])          # 네 둘레를 다 둘렀다
+                    if wide and 0 < thick < 4 and not ring(thick + 1)[frame] and bank.zone(land)[2] < land["box"][2] + 2 * thick - .01:
+                        bad.append(f"{where}.lands[{land['id']}].edge: 둘레에 {frame} 테두리가 {thick}칸 있습니다. 거기 선 사람도 이 땅을 고른 것으로 치게 edge 에 {thick} 를 적으세요")
+                if len(set(floors)) < 2:
+                    look.append(f"{where}: 땅이 모두 {floors[0]} 입니다. 땅마다 바닥색을 다르게 하면 글자를 안 봐도 구별됩니다")
                 for land in b["lands"]:
                     if "mark" not in land:
                         continue

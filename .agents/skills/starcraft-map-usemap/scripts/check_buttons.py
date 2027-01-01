@@ -5,8 +5,9 @@
   할 수 없음 : 요구하는 건물을 가질 길이 없다(처음부터, 또는 몇 단계부터).
   소용없음   : 그 업그레이드·기술을 쓰는 유닛을 가질 길이 없거나, 오르는 값이 0 이거나,
                지어도 쓸 버튼이 없는 애드온이다.
-못 보는 것: 돈·인구·크립·파일런 때문에 못 하는 것, 만든 유닛이 놀이에 쓸모 있는지, 조건이 영영
-안 맞는 트리거, 붙일 본 건물이 없는 애드온. -v 로 남은 버튼까지 보고 사람이 판단한다. 나쁜 버튼이 있으면 종료 코드 1."""
+  꺼져 있음   : 미리 놓은 프로토스 건물에 같은 주인의 파일런 힘이 안 닿는다. 버튼이 보여도 안 눌린다.
+못 보는 것: 돈·인구·크립 때문에 못 하는 것, 게임 중에 지은 건물의 파일런, 만든 유닛이 놀이에 쓸모 있는지, 조건이 영영
+안 맞는 트리거, 붙일 본 건물이 없는 애드온. 오래 걸리는 업그레이드는 "참고" 로 알려만 준다. -v 로 남은 버튼까지 보고 사람이 판단한다. 나쁜 버튼이 있으면 종료 코드 1."""
 import json, os, re, struct, subprocess, sys
 from pathlib import Path
 
@@ -151,6 +152,53 @@ def reach(s):
             out.setdefault((parent, "생산", t, "소용없음"), set()).add(p + 1)
     return humans, out, unsure, blocked
 
+def slow(s, out, humans, limit=2):
+    """눌러서 끝날 때까지 limit 초를 넘는 업그레이드와 기술 {(종류, 번호): 초}. 가장 빠름 기준(초당 23.81프레임)."""
+    pu, late = s["PUPx"], {}
+    for (_b, kind, i, why) in out:
+        if why or kind not in ("업그레이드", "기술"): continue
+        x, n = (s["UPGx"], 61) if kind == "업그레이드" else (s["TECx"], 44)
+        if x[i]: late[kind, i] = None; continue             # 게임 기본값: 공·방업은 2분이 넘는다
+        at = lambda c: struct.unpack_from("<H", x, n + n % 2 + (c * n + i) * 2)[0]
+        frames = at(2)
+        if kind == "업그레이드":
+            top = max(pu[1464+i] if pu[1586+p*61+i] else pu[p*61+i] for p in humans)
+            frames = at(4) + max(0, top - 1) * at(5)
+        if frames / 23.81 > limit: late[kind, i] = frames / 23.81
+    return late
+
+POWERED = {155, 159, 160, 163, 164, 165, 166, 167, 169, 170, 171}     # 파일런 힘이 있어야 켜지고 누를 버튼이 있는 건물
+
+def dark(s, out, humans):
+    """누를 버튼이 있는데 꺼져 있는 미리 놓은 프로토스 건물 [(종류, 주인, 타일 x, 타일 y)]. 사람 것과, 컴퓨터가 들고 있다가 넘겨주는 것을 본다.
+
+    힘이 닿는 자리는 OpenBW 의 is_in_psionic_matrix_range 를 따른다: 파일런에서 가로 8칸, 세로 5칸, 모서리는 깎인다. 주인이 같아야 한다."""
+    use, given, pylons, found = {k[0] for k in out if not k[3] and k[1] in ("업그레이드", "기술", "생산")} & POWERED, set(), [], []
+    for o in range(0, len(s["TRIG"]) - 2399, 2400):
+        for q in range(o + 320, o + 2368, 32):
+            act, t = s["TRIG"][q + 26], struct.unpack_from("<H", s["TRIG"], q + 24)[0]
+            if act == 48: given |= {t} if t < 228 else POWERED
+            elif act in (44, 11) and t == 156:                            # 트리거가 세워 주는 파일런: 누구 것이든 된다고 본다
+                l, t_, r, b = struct.unpack_from("<4i", s["MRGN"], (struct.unpack_from("<I", s["TRIG"], q)[0] - 1) * 20)
+                pylons.append(((l + r) // 2, (t_ + b) // 2, None))
+    placed = [(*struct.unpack_from("<HHH", s["UNIT"], o + 4), s["UNIT"][o + 16]) for o in range(0, len(s["UNIT"]) - 35, 36)]
+    pylons += [(x, y, p) for x, y, t, p in placed if t == 156]
+    for x, y, t, p in placed:
+        if t not in use or not (p in humans or p < 8 and t in given): continue
+        if not any(q in (p, None) and abs(x - a) < 256 and abs(y - b) < 160 and abs(x - a) // 32 < (8, 8, 7, 6, 3)[abs(y - b) // 32] for a, b, q in pylons):
+            found.append((t, p + 1, x // 32, y // 32))
+    return found
+
+def levels(s, out):
+    """누를 수 있는 공격·방어·실드 업그레이드 가운데 0 이 아닌 단계에서 시작하는 것과 255 가 아닌 단계에서 막힌 것 {번호: (시작, 최대)}."""
+    pu, odd = s["PUPx"], {}
+    for (_b, kind, i, why), ps in out.items():
+        if why or kind != "업그레이드" or i > 15: continue
+        for p in (p - 1 for p in ps):
+            top, now = (pu[1464+i], pu[1525+i]) if pu[1586+p*61+i] else (pu[p*61+i], pu[732+p*61+i])
+            if now or top != 255: odd[i] = (now, top)
+    return odd
+
 def main():
     args = sys.argv[1:]; verbose = "-v" in args; files = [a for a in args if a != "-v"]
     label = {"업그레이드": names("upgrade"), "기술": names("tech"), "쓰는 기술": names("tech"), "생산": names("unit", "types")}; total = 0
@@ -164,6 +212,14 @@ def main():
                 rows.setdefault((label["생산"].get(b, str(b)), kind, why), []).append(label[kind].get(i, str(i)) + who)
             for (b, kind, why), v in rows.items(): print(f"   [{why or title}] {b} {kind}: {', '.join(v)}")
         s = load(f); same = [k for k in out if not k[3] and ((k[1] == "업그레이드" and s["UPGx"][k[2]]) or (k[1] == "기술" and s["TECx"][k[2]]) or (k[1] == "생산" and s["UNIx"][k[2]]))]
+        off = dark(s, out, humans); total += len(off)
+        for t, p, x, y in off: print(f"   [꺼져 있음] P{p} 의 {label['생산'].get(t, t)} ({x}, {y}): 같은 주인의 파일런이 가까이 없어 버튼이 안 눌린다. 파일런에서 가로 7칸, 세로 2칸 안에 둔다")
+        odd = levels(s, out)
+        if odd: print("   참고: 0~255 단계가 아닌 공·방업(사용자가 바랐거나 낮게 막을 까닭이 적혀 있지 않으면 0 에서 시작해 255 까지 연다. 요구 건물이 필요하다는 것은 3 에서 시작할 이유가 아니다): "
+                      + ", ".join(f"{label['업그레이드'].get(i, i)} {a}~{b}" for i, (a, b) in sorted(odd.items())))
+        late = slow(s, out, humans)
+        if late: print(f"   참고: 바로 안 끝나는 업그레이드·기술 {len(late)}개(컨셉에 필요한 것이 아니면 1초 안에 끝나게 한다): "
+                       + ", ".join(f"{label[k].get(i, i)} {'게임 기본값' if v is None else f'{v:.0f}초'}" for (k, i), v in sorted(late.items())))
         if same: print(f"   참고: 값이 게임 기본값 그대로인 버튼 {len(same)}개(잘못은 아니다. 이 맵에 맞는 값인지 본다): " + ", ".join(sorted({label[k[1]].get(k[2], str(k[2])) for k in same})))
         for (t, i), ps in sorted(blocked.items()):
             print(f"   확인: {label['생산'].get(t, t)}: 원래 쓰는 {label['기술'].get(i, i)} 기술이 사용 불가로 막혀 있다. 일부러 막은 것인지 본다")

@@ -1,0 +1,369 @@
+{
+ "유닛 목소리": {
+  "Terran Marine": [
+   "sound\\Terran\\Marine\\TMaYes00.wav",
+   "sound\\Terran\\Marine\\TMaYes01.wav",
+   "sound\\Terran\\Marine\\TMaPss00.wav",
+   "sound\\Terran\\Marine\\TMaPss01.wav",
+   "sound\\Terran\\Marine\\TMaWht00.wav",
+   "sound\\Terran\\Marine\\TMaWht01.wav",
+   "sound\\Terran\\Marine\\TMaRdy00.wav",
+   "sound\\Terran\\Marine\\TMaDth00.wav",
+   "sound\\Terran\\Marine\\TMaDth01.wav"
+  ],
+  "Terran Ghost": [
+   "sound\\Terran\\Ghost\\TGhYes00.wav",
+   "sound\\Terran\\Ghost\\TGhYes01.wav",
+   "sound\\Terran\\Ghost\\TGhPss00.wav",
+   "sound\\Terran\\Ghost\\TGhPss01.wav",
+   "sound\\Terran\\Ghost\\TGhWht00.wav",
+   "sound\\Terran\\Ghost\\TGhWht01.wav",
+   "sound\\Terran\\Ghost\\TGhRdy00.wav",
+   "sound\\Terran\\Ghost\\TGhDth00.wav",
+   "sound\\Terran\\Ghost\\TGhDth01.wav"
+  ],
+  "Terran SCV": [
+   "sound\\Terran\\SCV\\TSCYes00.wav",
+   "sound\\Terran\\SCV\\TSCYes01.wav",
+   "sound\\Terran\\SCV\\TSCPss00.wav",
+   "sound\\Terran\\SCV\\TSCPss01.wav",
+   "sound\\Terran\\SCV\\TSCWht00.wav",
+   "sound\\Terran\\SCV\\TSCWht01.wav",
+   "sound\\Terran\\SCV\\TSCRdy00.wav",
+   "sound\\Terran\\SCV\\TSCDth00.wav",
+   "sound\\Terran\\SCV\\TSCErr00.wav",
+   "sound\\Terran\\SCV\\TSCErr01.wav"
+  ],
+  "Terran Vulture": [
+   "sound\\Terran\\Vulture\\TVuYes00.wav",
+   "sound\\Terran\\Vulture\\TVuYes01.wav",
+   "sound\\Terran\\Vulture\\TVuPss00.wav",
+   "sound\\Terran\\Vulture\\TVuPss01.wav",
+   "sound\\Terran\\Vulture\\TVuWht00.wav",
+   "sound\\Terran\\Vulture\\TVuWht01.wav",
+   "sound\\Terran\\Vulture\\TVuRdy00.wav",
+   "sound\\Terran\\Vulture\\TVuDth00.wav"
+  ],
+  "Terran Goliath": [
+   "sound\\Terran\\Goliath\\TGoYes00.wav",
+   "sound\\Terran\\Goliath\\TGoYes01.wav",
+   "sound\\Terran\\Goliath\\TGoPss00.wav",
+   "sound\\Terran\\Goliath\\TGoPss01.wav",
+   "sound\\Terran\\Goliath\\TGoWht00.wav",
+   "sound\\Terran\\Goliath\\TGoWht01.wav",
+   "sound\\Terran\\Goliath\\TGoRdy00.wav",
+   "sound\\Terran\\Goliath\\TGoDth00.wav"
+  ],
+  "Terran Siege Tank": [
+   "sound\\Terran\\Tank\\TTaYes00.wav",
+   "sound\\Terran\\Tank\\TTaYes01.wav",
+   "sound\\Terran\\Tank\\TTaPss00.wav",
+   "sound\\Terran\\Tank\\TTaPss01.wav",
+   "sound\\Terran\\Tank\\TTaWht00.wav",
+   "sound\\Terran\\Tank\\TTaWht01.wav",
+   "sound\\Terran\\Tank\\TTaRdy00.wav",
+   "sound\\Terran\\Tank\\TTaDth00.wav"
+  ],
+  "Terran Wraith": [
+   "sound\\Terran\\Phoenix\\TPhYes00.wav",
+   "sound\\Terran\\Phoenix\\TPhYes01.wav",
+   "sound\\Terran\\Phoenix\\TPhPss00.wav",
+   "sound\\Terran\\Phoenix\\TPhPss01.wav",
+   "sound\\Terran\\Phoenix\\TPhWht00.wav",
+   "sound\\Terran\\Phoenix\\TPhWht01.wav",
+   "sound\\Terran\\Phoenix\\TPhRdy00.wav",
+   "sound\\Terran\\Phoenix\\TPhDth00.wav"
+  ],
+  "Terran Battlecruiser": [
+   "sound\\Terran\\Battle\\TBaYes00.wav",
+   "sound\\Terran\\Battle\\TBaYes01.wav",
+   "sound\\Terran\\Battle\\TBaPss00.wav",
+   "sound\\Terran\\Battle\\TBaPss01.wav",
+   "sound\\Terran\\Battle\\TBaWht00.wav",
+   "sound\\Terran\\Battle\\TBaWht01.wav",
+   "sound\\Terran\\Battle\\TBaRdy00.wav",
+   "sound\\Terran\\Battle\\TBaDth00.wav"
+  ],
+  "Terran Dropship": [
+   "sound\\Terran\\Dropship\\TDrYes00.wav",
+   "sound\\Terran\\Dropship\\TDrYes01.wav",
+   "sound\\Terran\\Dropship\\TDrPss00.wav",
+   "sound\\Terran\\Dropship\\TDrPss01.wav",
+   "sound\\Terran\\Dropship\\TDrWht00.wav",
+   "sound\\Terran\\Dropship\\TDrWht01.wav",
+   "sound\\Terran\\Dropship\\TDrRdy00.wav",
+   "sound\\Terran\\Dropship\\TDrDth00.wav"
+  ],
+  "Terran Science Vessel": [
+   "sound\\Terran\\Vessel\\TVeYes00.wav",
+   "sound\\Terran\\Vessel\\TVeYes01.wav",
+   "sound\\Terran\\Vessel\\TVePss00.wav",
+   "sound\\Terran\\Vessel\\TVePss01.wav",
+   "sound\\Terran\\Vessel\\TVeWht00.wav",
+   "sound\\Terran\\Vessel\\TVeWht01.wav",
+   "sound\\Terran\\Vessel\\TVeRdy00.wav",
+   "sound\\Terran\\Vessel\\TVeDth00.wav"
+  ],
+  "Terran Firebat": [
+   "sound\\Terran\\Firebat\\TFbYes00.wav",
+   "sound\\Terran\\Firebat\\TFbYes01.wav",
+   "sound\\Terran\\Firebat\\TFbPss00.wav",
+   "sound\\Terran\\Firebat\\TFbPss01.wav",
+   "sound\\Terran\\Firebat\\TFbWht00.wav",
+   "sound\\Terran\\Firebat\\TFbWht01.wav",
+   "sound\\Terran\\Firebat\\TFbRdy00.wav",
+   "sound\\Terran\\Firebat\\TFbDth00.wav",
+   "sound\\Terran\\Firebat\\TFbDth01.wav"
+  ],
+  "Terran Medic": [
+   "sound\\Terran\\Medic\\TMdYes00.wav",
+   "sound\\Terran\\Medic\\TMdYes01.wav",
+   "sound\\Terran\\Medic\\TMdPss00.wav",
+   "sound\\Terran\\Medic\\TMdPss01.wav",
+   "sound\\Terran\\Medic\\TMdWht00.wav",
+   "sound\\Terran\\Medic\\TMdWht01.wav",
+   "sound\\Terran\\Medic\\TMdRdy00.wav",
+   "sound\\Terran\\Medic\\TMdDth00.wav"
+  ],
+  "Terran Civilian": [
+   "sound\\Terran\\Civilian\\TCvYes00.wav",
+   "sound\\Terran\\Civilian\\TCvYes01.wav",
+   "sound\\Terran\\Civilian\\TCvPss00.wav",
+   "sound\\Terran\\Civilian\\TCvPss01.wav",
+   "sound\\Terran\\Civilian\\TCvWht00.wav",
+   "sound\\Terran\\Civilian\\TCvWht01.wav",
+   "sound\\Terran\\Civilian\\TCvRdy00.wav",
+   "sound\\Terran\\Civilian\\TCvDth00.wav"
+  ],
+  "Zerg Zergling": [
+   "sound\\Zerg\\Zergling\\ZZeYes00.wav",
+   "sound\\Zerg\\Zergling\\ZZeYes01.wav",
+   "sound\\Zerg\\Zergling\\ZZePss00.wav",
+   "sound\\Zerg\\Zergling\\ZZePss01.wav",
+   "sound\\Zerg\\Zergling\\ZZeWht00.wav",
+   "sound\\Zerg\\Zergling\\ZZeWht01.wav",
+   "sound\\Zerg\\Zergling\\ZZeRdy00.wav",
+   "sound\\Zerg\\Zergling\\ZZeDth00.wav"
+  ],
+  "Zerg Hydralisk": [
+   "sound\\Zerg\\Hydra\\ZHyYes00.wav",
+   "sound\\Zerg\\Hydra\\ZHyYes01.wav",
+   "sound\\Zerg\\Hydra\\ZHyPss00.wav",
+   "sound\\Zerg\\Hydra\\ZHyPss01.wav",
+   "sound\\Zerg\\Hydra\\ZHyWht00.wav",
+   "sound\\Zerg\\Hydra\\ZHyWht01.wav",
+   "sound\\Zerg\\Hydra\\ZHyRdy00.wav",
+   "sound\\Zerg\\Hydra\\ZHyDth00.wav"
+  ],
+  "Zerg Ultralisk": [
+   "sound\\Zerg\\Ultra\\ZUlYes00.wav",
+   "sound\\Zerg\\Ultra\\ZUlYes01.wav",
+   "sound\\Zerg\\Ultra\\ZUlPss00.wav",
+   "sound\\Zerg\\Ultra\\ZUlPss01.wav",
+   "sound\\Zerg\\Ultra\\ZUlWht00.wav",
+   "sound\\Zerg\\Ultra\\ZUlWht01.wav",
+   "sound\\Zerg\\Ultra\\ZUlRdy00.wav",
+   "sound\\Zerg\\Ultra\\ZUlDth00.wav"
+  ],
+  "Zerg Mutalisk": [
+   "sound\\Zerg\\Mutalid\\ZMuYes00.wav",
+   "sound\\Zerg\\Mutalid\\ZMuYes01.wav",
+   "sound\\Zerg\\Mutalid\\ZMuPss00.wav",
+   "sound\\Zerg\\Mutalid\\ZMuPss01.wav",
+   "sound\\Zerg\\Mutalid\\ZMuWht00.wav",
+   "sound\\Zerg\\Mutalid\\ZMuWht01.wav",
+   "sound\\Zerg\\Mutalid\\ZMuRdy00.wav",
+   "sound\\Zerg\\Mutalid\\ZMuDth00.wav"
+  ],
+  "Zerg Drone": [
+   "sound\\Zerg\\Drone\\ZDrYes00.wav",
+   "sound\\Zerg\\Drone\\ZDrYes01.wav",
+   "sound\\Zerg\\Drone\\ZDrPss00.wav",
+   "sound\\Zerg\\Drone\\ZDrPss01.wav",
+   "sound\\Zerg\\Drone\\ZDrWht00.wav",
+   "sound\\Zerg\\Drone\\ZDrWht01.wav",
+   "sound\\Zerg\\Drone\\ZDrRdy00.wav",
+   "sound\\Zerg\\Drone\\ZDrDth00.wav",
+   "sound\\Zerg\\Drone\\ZDrErr00.wav"
+  ],
+  "Zerg Overlord": [
+   "sound\\Zerg\\Overlord\\ZOvYes00.wav",
+   "sound\\Zerg\\Overlord\\ZOvYes01.wav",
+   "sound\\Zerg\\Overlord\\ZOvPss00.wav",
+   "sound\\Zerg\\Overlord\\ZOvPss01.wav",
+   "sound\\Zerg\\Overlord\\ZOvWht00.wav",
+   "sound\\Zerg\\Overlord\\ZOvWht01.wav",
+   "sound\\Zerg\\Overlord\\ZOvRdy00.wav",
+   "sound\\Zerg\\Overlord\\ZOvDth00.wav"
+  ],
+  "Zerg Defiler": [
+   "sound\\Zerg\\Defiler\\ZDeYes00.wav",
+   "sound\\Zerg\\Defiler\\ZDeYes01.wav",
+   "sound\\Zerg\\Defiler\\ZDePss00.wav",
+   "sound\\Zerg\\Defiler\\ZDePss01.wav",
+   "sound\\Zerg\\Defiler\\ZDeWht00.wav",
+   "sound\\Zerg\\Defiler\\ZDeWht01.wav",
+   "sound\\Zerg\\Defiler\\ZDeRdy00.wav",
+   "sound\\Zerg\\Defiler\\ZDeDth00.wav"
+  ],
+  "Zerg Queen": [
+   "sound\\Zerg\\Queen\\ZQuYes00.wav",
+   "sound\\Zerg\\Queen\\ZQuYes01.wav",
+   "sound\\Zerg\\Queen\\ZQuPss00.wav",
+   "sound\\Zerg\\Queen\\ZQuPss01.wav",
+   "sound\\Zerg\\Queen\\ZQuWht00.wav",
+   "sound\\Zerg\\Queen\\ZQuWht01.wav",
+   "sound\\Zerg\\Queen\\ZQuRdy00.wav",
+   "sound\\Zerg\\Queen\\ZQuDth00.wav",
+   "sound\\Zerg\\Queen\\ZQuDth01.wav"
+  ],
+  "Infested Terran": [
+   "sound\\Zerg\\BugGuy\\ZBGYes00.wav",
+   "sound\\Zerg\\BugGuy\\ZBGYes01.wav",
+   "sound\\Zerg\\BugGuy\\ZBGPss00.wav",
+   "sound\\Zerg\\BugGuy\\ZBGPss01.wav",
+   "sound\\Zerg\\BugGuy\\ZBGWht00.wav",
+   "sound\\Zerg\\BugGuy\\ZBGWht01.wav",
+   "sound\\Zerg\\BugGuy\\ZBGRdy00.wav"
+  ],
+  "Protoss Zealot": [
+   "sound\\Protoss\\Zealot\\PZeYes00.wav",
+   "sound\\Protoss\\Zealot\\PZeYes01.wav",
+   "sound\\Protoss\\Zealot\\PZePss00.wav",
+   "sound\\Protoss\\Zealot\\PZePss01.wav",
+   "sound\\Protoss\\Zealot\\PZeWht00.wav",
+   "sound\\Protoss\\Zealot\\PZeWht01.wav",
+   "sound\\Protoss\\Zealot\\PZeRdy00.wav",
+   "sound\\Protoss\\Zealot\\PZeDth00.wav"
+  ],
+  "Protoss Dragoon": [
+   "sound\\Protoss\\Dragoon\\PDrYes00.wav",
+   "sound\\Protoss\\Dragoon\\PDrYes01.wav",
+   "sound\\Protoss\\Dragoon\\PDrPss00.wav",
+   "sound\\Protoss\\Dragoon\\PDrPss01.wav",
+   "sound\\Protoss\\Dragoon\\PDrWht00.wav",
+   "sound\\Protoss\\Dragoon\\PDrWht01.wav",
+   "sound\\Protoss\\Dragoon\\PDrRdy00.wav",
+   "sound\\Protoss\\Dragoon\\PDrDth00.wav"
+  ],
+  "Protoss High Templar": [
+   "sound\\Protoss\\Templar\\PTeYes00.wav",
+   "sound\\Protoss\\Templar\\PTeYes01.wav",
+   "sound\\Protoss\\Templar\\PTePss00.wav",
+   "sound\\Protoss\\Templar\\PTePss01.wav",
+   "sound\\Protoss\\Templar\\PTeWht00.wav",
+   "sound\\Protoss\\Templar\\PTeWht01.wav",
+   "sound\\Protoss\\Templar\\PTeRdy00.wav",
+   "sound\\Protoss\\Templar\\PTeDth00.wav"
+  ],
+  "Protoss Dark Templar": [
+   "sound\\Protoss\\DarkTemplar\\PDTYes00.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTYes01.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTPss00.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTPss01.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTWht00.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTWht01.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTRdy00.wav",
+   "sound\\Protoss\\DarkTemplar\\PDTDth00.wav"
+  ],
+  "Protoss Probe": [
+   "sound\\Protoss\\Probe\\PPrYes00.wav",
+   "sound\\Protoss\\Probe\\PPrYes01.wav",
+   "sound\\Protoss\\Probe\\PPrPss00.wav",
+   "sound\\Protoss\\Probe\\PPrPss01.wav",
+   "sound\\Protoss\\Probe\\PPrWht00.wav",
+   "sound\\Protoss\\Probe\\PPrWht01.wav",
+   "sound\\Protoss\\Probe\\PPrRdy00.wav",
+   "sound\\Protoss\\Probe\\PPrDth00.wav",
+   "sound\\Protoss\\Probe\\PPrErr00.wav",
+   "sound\\Protoss\\Probe\\PPrErr01.wav"
+  ],
+  "Protoss Archon": [
+   "sound\\Protoss\\Archon\\PArYes00.wav",
+   "sound\\Protoss\\Archon\\PArYes01.wav",
+   "sound\\Protoss\\Archon\\PArPss00.wav",
+   "sound\\Protoss\\Archon\\PArPss01.wav",
+   "sound\\Protoss\\Archon\\PArWht00.wav",
+   "sound\\Protoss\\Archon\\PArWht01.wav",
+   "sound\\Protoss\\Archon\\PArRdy00.wav",
+   "sound\\Protoss\\Archon\\PArDth00.wav"
+  ],
+  "Protoss Reaver": [
+   "sound\\Protoss\\Trilobyte\\PTrYes00.wav",
+   "sound\\Protoss\\Trilobyte\\PTrYes01.wav",
+   "sound\\Protoss\\Trilobyte\\PTrPss00.wav",
+   "sound\\Protoss\\Trilobyte\\PTrPss01.wav",
+   "sound\\Protoss\\Trilobyte\\PTrWht00.wav",
+   "sound\\Protoss\\Trilobyte\\PTrWht01.wav",
+   "sound\\Protoss\\Trilobyte\\PTrRdy00.wav",
+   "sound\\Protoss\\Trilobyte\\PTrDth00.wav"
+  ],
+  "Protoss Carrier": [
+   "sound\\Protoss\\Carrier\\PCaYes00.wav",
+   "sound\\Protoss\\Carrier\\PCaYes01.wav",
+   "sound\\Protoss\\Carrier\\PCaPss00.wav",
+   "sound\\Protoss\\Carrier\\PCaPss01.wav",
+   "sound\\Protoss\\Carrier\\PCaWht00.wav",
+   "sound\\Protoss\\Carrier\\PCaWht01.wav",
+   "sound\\Protoss\\Carrier\\PCaRdy00.wav",
+   "sound\\Protoss\\Carrier\\PCaDth00.wav",
+   "sound\\Protoss\\Carrier\\PCaDth01.wav"
+  ],
+  "Protoss Shuttle": [
+   "sound\\Protoss\\Shuttle\\PShYes00.wav",
+   "sound\\Protoss\\Shuttle\\PShYes01.wav",
+   "sound\\Protoss\\Shuttle\\PShPss00.wav",
+   "sound\\Protoss\\Shuttle\\PShPss01.wav",
+   "sound\\Protoss\\Shuttle\\PShWht00.wav",
+   "sound\\Protoss\\Shuttle\\PShWht01.wav",
+   "sound\\Protoss\\Shuttle\\PShRdy00.wav",
+   "sound\\Protoss\\Shuttle\\PShDth00.wav"
+  ],
+  "Protoss Scout": [
+   "sound\\Protoss\\Scout\\PScYes00.wav",
+   "sound\\Protoss\\Scout\\PScYes01.wav",
+   "sound\\Protoss\\Scout\\PScPss00.wav",
+   "sound\\Protoss\\Scout\\PScPss01.wav",
+   "sound\\Protoss\\Scout\\PScWht00.wav",
+   "sound\\Protoss\\Scout\\PScWht01.wav",
+   "sound\\Protoss\\Scout\\PScRdy00.wav",
+   "sound\\Protoss\\Scout\\PScDth00.wav"
+  ],
+  "Protoss Arbiter": [
+   "sound\\Protoss\\Arbiter\\PAbYes00.wav",
+   "sound\\Protoss\\Arbiter\\PAbYes01.wav",
+   "sound\\Protoss\\Arbiter\\PAbPss00.wav",
+   "sound\\Protoss\\Arbiter\\PAbPss01.wav",
+   "sound\\Protoss\\Arbiter\\PAbWht00.wav",
+   "sound\\Protoss\\Arbiter\\PAbWht01.wav",
+   "sound\\Protoss\\Arbiter\\PAbRdy00.wav",
+   "sound\\Protoss\\Arbiter\\PAbDth00.wav"
+  ]
+ },
+ "그 밖": [
+  "sound\\Misc\\Button.wav",
+  "sound\\Misc\\Buzz.wav",
+  "sound\\Misc\\Transmission.wav",
+  "sound\\Misc\\TRescue.wav",
+  "sound\\Misc\\PRescue.wav",
+  "sound\\Misc\\ZRescue.wav",
+  "sound\\Misc\\YouWin.wav",
+  "sound\\Misc\\YouLose.wav",
+  "sound\\Misc\\Explo1.wav",
+  "sound\\Misc\\explo4.wav",
+  "sound\\Bullet\\tnsHit00.wav",
+  "sound\\Bullet\\TNsFir00.wav",
+  "sound\\Bullet\\tnsfir00.wav",
+  "sound\\Bullet\\TMaFir00.wav",
+  "sound\\Bullet\\TTaFi200.wav",
+  "sound\\Terran\\Advisor\\TAdUpd00.wav",
+  "sound\\Terran\\Advisor\\tadupd03.wav",
+  "sound\\glue\\swishin.wav",
+  "sound\\glue\\countdown.wav",
+  "sound\\Terran\\Bldg\\tcswht00.wav",
+  "sound\\Zerg\\Bldg\\ZHAWht00.wav",
+  "sound\\Protoss\\Bldg\\PNeWht00.wav",
+  "sound\\Misc\\TPwrDown.wav",
+  "sound\\Terran\\Frigate\\AfterOn.wav"
+ ]
+}

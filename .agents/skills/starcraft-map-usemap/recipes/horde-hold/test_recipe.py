@@ -1,4 +1,4 @@
-"""떼 막기 레시피 검사: python3 test_recipe.py [Flow Choices BadDesigns Built]   (SPLASH_CLI 와 SC_INSTALL 이 있어야 한다)
+"""떼 막기 레시피 검사: python3 test_recipe.py [Flow Choices BadDesigns AnyUnit Built Rebuilt]   (SPLASH_CLI 와 SC_INSTALL 이 있어야 한다)
 
 트리거는 이 파일의 작은 해석기로 돌린다. 싸움은 정해진 비율로 잡는 것으로 대신하므로
 진행이 멈추지 않는지, 승패와 돈이 맞게 나는지만 본다. 난이도는 balance.py 가 본다.
@@ -14,6 +14,7 @@ import unittest
 import design     # 도구 폴더를 불러올 수 있게 해 주므로 맨 앞에 둔다
 import balance
 import recipe
+import roster
 import rules
 import scmap
 
@@ -23,7 +24,7 @@ PONDS, RIDGES, STATION, RAIDERS = ALL = [os.path.join(design.EXAMPLES, f"design-
 ADD, EVENT = os.path.join(design.EXAMPLES, "add.json"), os.path.join(design.EXAMPLES, "event.txt")
 CYCLE = rules.CYCLE
 SILENT = ("Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points",
-          "Leader Board Kills", "Remove Unit", "Minimap Ping", "Preserve Trigger", "Play WAV")
+          "Leader Board Kills", "Remove Unit", "Minimap Ping", "Preserve Trigger", "Play WAV", "Modify Unit Hanger Count")
 
 
 def make(path=PONDS, change=None, **how):
@@ -53,8 +54,9 @@ class Game:
         self.present, self.deaths, self.result = set(seats), {}, {}
         self.score, self.custom = {}, {}
         self.walls = {p: 100.0 for p in seats}
-        self.ore, self.made = dict.fromkeys(plan.seats, 0), dict.fromkeys(plan.seats, 0)
+        self.ore, self.made = dict.fromkeys(plan.seats, 0), dict.fromkeys(plan.lanes, 0)
         self.time, self.hunt, self.foes, self.said, self.most, self.calls, self.kinds, self.back, self.earned = 0.0, 1, [], [], 0, [], {}, 0, 0
+        self.help, self.hunted = True, 0
 
     def who(self, word, me):
         return me if word == "Current Player" else int(word.split()[-1])
@@ -82,7 +84,7 @@ class Game:
         if name == "Command":
             return cmp(sum(a[1] in ("Men", f[0]) for f in self.foes) if who == 8 else self.count(who), a[2], a[3])
         if name == "Bring":
-            return cmp(len(self.near(a[2])) if who == 8 else self.count(who), a[3], a[4])
+            return cmp(len(self.near(a[2], a[1])) if who == 8 else self.count(who), a[3], a[4])
         raise AssertionError(f"모르는 조건 {name}")
 
     def act(self, me, name, a):
@@ -109,9 +111,10 @@ class Game:
             self.walls[self.who(a[0], me)] = 30.0
             self.back += 1
         elif name == "Order":
-            for f in list(self.foes) if a[2] == "Anywhere" else self.near(a[2]):
+            for f in list(self.foes) if a[2] == "Anywhere" else self.near(a[2], a[1]):
                 if a[3] == "hunt":
                     if f[2] == "end" and self.count(f[1]) == 0:
+                        self.hunted += 1
                         f[1:] = [self.hunt, "way", 4]
                 elif f[2].startswith("nest"):
                     f[2:] = ["way", 8]
@@ -121,7 +124,7 @@ class Game:
         elif name == "Kill Unit":
             self.walls[self.who(a[0], me)] = 0
         elif name == "Remove Unit At Location":
-            gone = self.near(a[3])[:None if a[2] == "All" else int(a[2])]
+            gone = self.near(a[3], a[1])[:None if a[2] == "All" else int(a[2])]
             if a[2] == "All":                 # 빈 줄에 나온 것은 같은 바퀴에 치워진다
                 self.made[int(a[3][-1])] -= len(gone)
             self.foes = [f for f in self.foes if not any(f is g for g in gone)]
@@ -143,7 +146,7 @@ class Game:
         alive = [p for p in sorted(self.present) if self.count(p)]
         for seat in self.present:
             # 모든 줄에서 나오는 맵이면 빈 줄은 살아 있는 첫 사람이 대신 막는다
-            mine = {seat} | ({p for p in self.plan.seats if not self.count(p)} if self.plan.shared and alive[:1] == [seat] else set())
+            mine = {seat} | ({p for p in self.plan.lanes if not self.count(p)} if self.help and self.plan.shared and alive[:1] == [seat] else set())
             field = [f for f in self.foes if f[1] in mine and (f[2] == "end" or f[2] == "way" and f[3] <= 0)]
             gone = field[:round(len(field) * self.kill(seat, self.time) + .49)] if self.count(seat) else []
             self.foes = [f for f in self.foes if not any(f is g for g in gone)]
@@ -180,6 +183,14 @@ def smaller(d):
     d["hordes"] = max(sum(s["waves"] for s in d["stages"]) + 5, d["hordes"] // 3)
 
 
+def original(d):
+    """사람 없는 줄에도 보내고 늘 주인 없는 줄을 하나 두는 배운 맵의 방식(선택 항목). 땅은 그리지 않는 시험에만 쓴다."""
+    smaller(d)
+    d["empty_lanes"] = "나옴"
+    d["land"]["spare"] = [[96, 32]]
+    d["land"]["gates"]["앞"].append([107, 87])
+
+
 class Flow(unittest.TestCase):
     def test_every_party_wins(self):
         """누가 어디 앉든, 혼자든 여럿이든 시작이 되고 끝까지 간다."""
@@ -192,28 +203,47 @@ class Flow(unittest.TestCase):
                     self.assertEqual(g.result, dict.fromkeys(sorted(set(seats)), "Victory"))
                     self.assertLess(g.most, design.UNIT_LIMIT + 60)
                     if plan.design["win"]["how"] == "다 막기":
-                        for p in plan.seats:
+                        for p in plan.lanes:          # 있는 사람의 줄에서만, 줄마다 같은 수가 나온다
                             self.assertEqual(g.made[p], lane_total(plan) if p in seats else 0)
 
-    def test_foes_do_not_depend_on_headcount(self):
-        """적의 수와 시작 돈은 몇 명이 하든 같다. 줄마다 오는 맵은 빈 줄에서만 안 나온다."""
-        for path in (PONDS, STATION):
+    def test_only_lanes_with_players(self):
+        """인원 보정: 혼자, 절반, 가득 어느 쪽이든 있는 사람의 줄에서만 나온다. 줄마다 나오는 수와 받는 돈은 같다."""
+        for path in ALL:
             plan = make(path, smaller)
-            few, many = (Game(plan, seats, lambda s, t: .7).run() for seats in ([1], list(plan.seats)))
-            once = sum(sum(w["once"].values()) for w in plan.waves)
-            if plan.shared:
-                self.assertEqual(sum(few.made.values()), sum(many.made.values()))
-            else:
-                self.assertEqual(few.made[1], many.made[1])
-            self.assertLessEqual(abs(sum(many.made.values()) - lane_total(plan) * len(plan.seats) - once), 0)
-            self.assertNotIn("headcount", plan.design)
+            for seats in ([4], [1, 3, 5, 7], list(plan.seats)):
+                with self.subTest(design=os.path.basename(path), seats=seats):
+                    g = Game(plan, seats, lambda s, t: .7).run(600)
+                    each = {p: n for p, n in g.made.items() if n}
+                    self.assertEqual(sorted(each), seats)
+                    if not plan.lone:
+                        self.assertEqual(len(set(each.values())), 1)
+            text = rules.triggers(plan)
+            self.assertEqual(text.count(f'Set Resources("Current Player", Set To, {plan.design["money"]["start"]}, ore)'), 7)
+        with self.assertRaisesRegex(design.RecipeError, "headcount"):       # 돈을 더 주던 칸은 없앴다
+            make(PONDS, lambda d: d.update(headcount={"start": [2] + [1] * 6}))
 
-    def test_headcount_is_an_option(self):
-        """사용자가 바랄 때만 켜는 인원 보정."""
-        def on(d):
-            d["headcount"] = {"start": [2, 1, 1, 1, 1, 1], "next_when": [1] * 6}
-        plain, helped = (Game(make(PONDS, c), [1], lambda s, t: 0).run(12) for c in (None, on))
-        self.assertEqual(helped.ore[1] - plain.ore[1], make().design["money"]["start"])
+    def test_original_lanes_are_an_option(self):
+        """적으면 배운 맵처럼 빈 줄에서도 나온다. 주인 없는 줄이 새면 떼가 사람들의 기지로 몰린다."""
+        plan = make(PONDS, original)
+        self.assertEqual(len(plan.lanes), 8)
+        g = Game(plan, [1, 2], lambda s, t: .7).run()
+        self.assertEqual(g.result, {1: "Victory", 2: "Victory"})
+        self.assertEqual(g.made, dict.fromkeys(plan.lanes, lane_total(plan)))
+        g = Game(plan, list(plan.seats), lambda s, t: .9)
+        g.help = False                # 아무도 빈 줄을 안 본다
+        g.run(700)
+        self.assertTrue(g.hunted)
+        with self.assertRaisesRegex(design.RecipeError, "spare"):
+            make(PONDS, lambda d: (original(d), d.pop("empty_lanes")))
+
+    def test_players_see_the_horde(self):
+        self.assertEqual(rules.triggers(make()).count('Run AI Script("+Vi7")'), 7)
+        self.assertNotIn('"+Vi7"', rules.triggers(make(PONDS, lambda d: d.update(see_foes=False))))
+
+    def test_what_counts_as_lost(self):
+        """일꾼, 벙커, 배럭, 팩토리, 아카데미, 아머리를 다 잃으면 탈락한다. 커맨드 센터는 안 친다."""
+        row = next(b for b in rules.triggers(make()).split(scmap.TRIGGER_SEP) if 'Kill Unit("Player 1", "Buildings")' in b)
+        self.assertEqual(set(re.findall(r'Command\("Player 1", "Terran ([^"]+)"', row)), {"SCV", "Bunker", "Barracks", "Factory", "Academy", "Armory"})
 
     def test_stages_send_what_they_say(self):
         """단계마다 적은 적이 적은 쪽에서 나온다."""
@@ -262,13 +292,37 @@ class Flow(unittest.TestCase):
         self.assertGreater(len(g.calls), len(plan.waves) + 5)
 
     def test_killing_the_boss_wins(self):
-        """대장은 사람 수와 상관없이 하나이고, 그것만 잡으면 다른 적이 남아도 이긴다."""
+        """대장은 셋마다 하나다. 사람이 늘면 체력이 아니라 수가 는다. 다 잡으면 다른 적이 남아도 이긴다."""
         plan = make(STATION, smaller)
         queen = plan.name(plan.foes["여왕벌"]["id"])
-        for seats in ([3], [1, 2, 3, 4]):
+        for seats, count in (([3], 1), ([1, 2, 5, 6], 2), ([1, 2, 3, 4, 5, 6, 7], 3)):
             g = Game(plan, seats, lambda s, t: .7).run()
-            self.assertEqual(g.kinds[queen], 1)
+            self.assertEqual(g.kinds[queen], count)
             self.assertEqual(g.result, dict.fromkeys(seats, "Victory"))
+
+    def test_boss_does_not_vanish(self):
+        """대장을 기지로 들여보내거나 대장이 온 줄의 사람이 나가도 대장은 안 사라진다. 남은 기지로 가고, 잡아야 이긴다."""
+        plan = make(STATION, lambda d: (smaller(d), d["breach"].update(lives=2000)))
+        queen = plan.name(plan.foes["여왕벌"]["id"])
+        for leaves in (False, True):
+            g = Game(plan, [1, 2, 5], None)
+            act, born = g.act, []
+
+            def watch(me, name, a):
+                left = sum(f[0] == queen for f in g.foes)
+                act(me, name, a)
+                if name == "Create Unit" and a[1] == queen:
+                    born.append(g.time)
+                    g.walls[1] = 2.0          # 첫 줄 기지는 대장을 못 막고 곧 무너진다
+                    if leaves:
+                        g.leave = {1: g.time + 1}
+                if name == "Remove Unit At Location":
+                    self.assertEqual(sum(f[0] == queen for f in g.foes), left)
+            g.act, g.kill = watch, lambda s, t: 0 if born and s == 1 else .7
+            g.run()
+            self.assertEqual({s: g.result.get(s) for s in (2, 5)}, {2: "Victory", 5: "Victory"})
+            self.assertGreater(g.hunted, 0)
+            self.assertGreater(g.time, born[0] + 20)
 
     def test_leaks_cost_lives(self):
         g = Game(make(STATION), [1, 2, 3, 4], lambda s, t: 0).run()
@@ -277,14 +331,14 @@ class Flow(unittest.TestCase):
         self.assertEqual(g.custom[1], 0)
 
     def test_undefended_loses(self):
-        for path, seats in ((PONDS, [3]), (PONDS, [1, 2, 3, 4, 5, 6]), (RIDGES, [2, 4])):
+        for path, seats in ((PONDS, [3]), (PONDS, [1, 2, 3, 4, 5, 6, 7]), (RIDGES, [2, 4])):
             g = Game(make(path), seats, lambda s, t: 0).run()
             self.assertEqual(g.result, dict.fromkeys(seats, "Defeat"))
 
     def test_one_base_falls(self):
         """한 기지가 무너져도 남은 사람이 이어 간다. 뚫은 적은 남은 기지로 간다. 몰림과 그대로 모두 그렇다."""
         for how in ("몰림", "그대로"):
-            g = Game(make(PONDS, lambda d, how=how: (smaller(d), d["breach"].update(how=how))), [1, 2, 5], lambda s, t: 0 if s == 2 else .7).run()
+            g = Game(make(PONDS, lambda d, how=how: (smaller(d), d.update(breach={"how": how}))), [1, 2, 5], lambda s, t: 0 if s == 2 else .7).run()
             self.assertEqual(g.walls[2], 0)
             self.assertEqual(g.result, {1: "Victory", 2: "Victory", 5: "Victory"})
             self.assertTrue(any("뚫렸" in text for _me, text in g.said))
@@ -297,7 +351,7 @@ class Flow(unittest.TestCase):
 
     def test_player_leaves_any_time(self):
         """무리가 막 나오는 순간에 나가도 그 줄에서 적이 끝없이 나오지 않고 남은 사람은 이긴다."""
-        for path, seats, gone in ((PONDS, [1, 4], 4), (RIDGES, [1, 2, 3], 3), (STATION, [1, 2, 3, 4], 2), (RAIDERS, [1, 2, 3], 1)):
+        for path, seats, gone in ((PONDS, [1, 7], 7), (RIDGES, [1, 2, 6], 6), (STATION, [1, 2, 3, 4, 5, 6, 7], 7), (RAIDERS, [1, 5, 7], 1)):
             plan = make(path, smaller)
             start = [t for _n, _left, t in Game(plan, seats, lambda s, t: .7).run().calls]
             for when in start[2::12]:
@@ -322,7 +376,7 @@ class Flow(unittest.TestCase):
         """잡은 만큼, 무리마다, 때마다. 큰 적은 파괴 점수에 비례해 더 준다."""
         plan = make(PONDS, lambda d: (smaller(d), d["money"].update(per_wave=7, every={"seconds": 20, "minerals": 3})))
         g = Game(plan, [2], lambda s, t: .7).run()
-        kills = g.earned // plan.base_score * 2
+        kills = (g.earned - g.score[2]) // plan.base_score * 2          # 이기는 순간 아직 안 바꾼 점수는 뺀다
         got = g.ore[2] - plan.design["money"]["start"] - kills - 7 * (len(plan.waves) - 1)
         self.assertLess(abs(got - 3 * g.time / 20), 12)
 
@@ -346,7 +400,7 @@ class Choices(unittest.TestCase):
                     d["foes"] = {"졸병": {**d["foes"]["졸병"], "unit": row["label"]}}
                     for s in d["stages"]:
                         s.pop("with", None)
-                        s["say"] = "\x03다음 무리입니다."
+                        s["say"], s["horde"] = "\x03다음 무리입니다.", {"졸병": 12}
                     if row.get("hidden"):
                         d["sides"]["테란 기지"]["builds"].append("Terran Missile Turret")
                         d["kit"]["Terran Missile Turret"] = {"hp": 200, "minerals": 9, "seconds": 9}
@@ -356,8 +410,10 @@ class Choices(unittest.TestCase):
                 parse(rules.triggers(plan))
 
     def test_refused_words(self):
-        for word in ("럴커", "메딕", "없는유닛"):
-            with self.assertRaises(design.RecipeError):
+        """게임이 막는 것만 거절하고 까닭을 알린다."""
+        for word, why in (("없는유닛", "모르겠습니다"), ("Terran Barracks", "건물"), ("시즈모드 탱크", "Tank Mode"), ("Zerg Larva", "움직이지"), ("Goliath Turret", "움직이지"),
+                          ("멩스크", "트리거로 만들 수 없"), ("Protoss Interceptor", "혼자")):
+            with self.assertRaisesRegex(design.RecipeError, why):
                 make(swap={"졸병": word})
         self.assertEqual(make(swap={"졸병": "드라군"}).foes["졸병"]["label"], "드라군")
 
@@ -368,7 +424,7 @@ class Choices(unittest.TestCase):
     def test_buttons_follow_the_side(self):
         """여는 버튼은 자리마다 다르다. 쓰는 유닛을 빼면 그 유닛에만 필요한 업그레이드도 함께 닫혀야 한다."""
         plan = make(STATION)
-        self.assertIn("Protoss Zealot", plan.opened(2))
+        self.assertIn("Protoss Zealot", plan.opened(3))
         self.assertNotIn("Protoss Zealot", plan.opened(1))
         self.assertEqual(set(plan.loadout["테란 부두"]["upgrades"]), {"7", "8"})
         self.assertEqual(set(plan.loadout["프로토스 부두"]["upgrades"]), {"13", "14", "33"})
@@ -440,26 +496,104 @@ class BadDesigns(unittest.TestCase):
 
     def test_one_unit_wins_unless_asked(self):
         def cheap(d):
-            d["kit"]["Terran Goliath"]["minerals"] = 12
+            d["kit"]["Terran Goliath"].update(minerals=12, bonus=12)
         self.refuse("골리앗만 뽑아도", cheap)
         plan = make(PONDS, lambda d: (cheap(d), d.update(bend={"balance": "골리앗이 압도적으로 센 맵으로"})))
         balance.judge(plan)
         self.assertTrue(any("골리앗만 뽑아도" in n for n in plan.notes))
         self.refuse("못 풉니다", lambda d: d.update(bend={"strength": "그냥 만들어 달라"}))
 
+    def test_upgrades_finish_at_once(self):
+        """안 적으면 바로 끝나고, 1초를 넘기려면 까닭이 있어야 한다."""
+        for path in ALL:
+            plan = make(path)
+            for row in [*plan.upgrades.values(), *(t for t in plan.design["techs"].values() if t != "처음부터")]:
+                self.assertLessEqual(row["seconds"], 1)
+
+        def slow(d):
+            d["upgrades"]["8"]["seconds"], d["techs"]["5"] = 30, {"minerals": 50, "seconds": 20}
+        self.refuse(r"(?s)upgrades\.8\.seconds.*techs\.5\.seconds", slow)
+        make(PONDS, lambda d: (slow(d), d.update(bend={"research": "연구를 기다리는 동안 버티는 맵으로"})))
+
+    def test_no_seat_is_left_over(self):
+        """적이 쓰는 한 자리를 뺀 일곱이 기본이다. 적게 하려면 까닭이 있어야 한다. 늘어난 자리도 이기고 지고 탈락한다."""
+        def six(d):
+            d["land"]["bases"].pop()
+            d["seats"].pop()
+            d["land"]["gates"] = {k: v[:6] + v[7:] for k, v in d["land"]["gates"].items()}
+        self.refuse("7개까지", six)
+        make(PONDS, lambda d: (six(d), d.update(bend={"seats": "여섯이서만 할 거라고 했다"})))
+        for path in ALL:
+            plan = make(path, lambda d: d.pop("party"))
+            self.assertEqual((len(plan.seats), plan.party), (7, 4))
+            text = rules.triggers(plan)
+            for p in plan.seats:
+                self.assertIn(f'Command("Player {p}", "Buildings", At most, 0)', text)
+                self.assertIn(f'Kill Unit("Player {p}", "Buildings")', text)
+                self.assertIn(f'Center View("view{p}")', text)
+
+    def test_original_is_the_default(self):
+        """아무 말이 없으면 배운 맵의 방식이 나온다. 떼가 오는 줄만 사용자가 정한 대로 있는 사람의 줄이다."""
+        for path in (PONDS, RIDGES):
+            d, plan = design.load(path), make(path)
+            self.assertFalse(set(design.USUAL) & set(d))
+            self.assertTrue(not plan.shared and plan.design["win"]["how"] == "다 막기" and plan.design["breach"]["how"] == "몰림")
+            self.assertEqual({k: u["levels"] for k, u in plan.upgrades.items() if k in "78"}, {"7": 255, "8": 255})
+            self.assertIn("Terran Ghost", plan.opened(1))
+            self.assertTrue(all(plan.design["techs"][k] != "처음부터" for k in ("0", "5", "10")))
+
+    def test_upgrades_are_endless(self):
+        """공격·방어·실드는 안 적으면 255단계다. 막으려면 까닭이 있어야 한다. 마지막 값과 피해가 넘치지 않는다."""
+        for path in ALL:
+            plan = make(path)
+            for key, row in plan.upgrades.items():
+                rule = plan.rules["upgrades"][key]
+                self.assertEqual(row["levels"], rule["most"])
+                if rule["kind"] in ("공격", "방어") and rule["most"] > 1:
+                    self.assertEqual(row["levels"], 255)
+                    self.assertGreater(row["more"], 0)
+                    for name in set(rule["for"]) & set(plan.kit):
+                        self.assertLess(plan.kit[name]["damage"] + 255 * plan.kit[name]["bonus"], 65536)
+
+        def three(d):
+            d["upgrades"]["7"]["levels"] = 3
+        self.refuse(r"upgrades\.7\.levels", three)
+        make(PONDS, lambda d: (three(d), d.update(bend={"levels": "공업은 3단계까지만 하자고 했다"})))
+        self.refuse("65535", lambda d: d["upgrades"]["7"].update(minerals=3000, more=250))
+        self.refuse("가장 싼 병력", lambda d: d["upgrades"]["7"].update(more=40))       # 값을 가파르게 올려 성장을 막지 않는다
+        self.refuse(r"upgrades\.7\.start", lambda d: d["upgrades"]["7"].update(start=3))
+
+    def test_growth_matters(self):
+        """업그레이드를 안 한 사람은 막히고, 방어만 올려도 그냥 이기지는 않는다. 뒤쪽 적이 약하면 거절한다."""
+        for path in ALL:
+            plan = make(path)
+            strong = [max(f["spec"]["hp"] for k, f in plan.foes.items() if k in plan.stages[i]["horde"]) for i in (0, -1)]
+            self.assertGreater(strong[1], strong[0] * 1.5)
+        plan = make(PONDS)
+        for _base, _rows, plain in balance.ways(plan).values():
+            self.assertLess(plain, balance.GROWN)
+
+        def weak(d):          # 올려도 세지지 않는 업그레이드
+            for row in d["kit"].values():
+                if "bonus" in row:
+                    row["bonus"] = 0
+                if "siege" in row:
+                    row["siege"][1] = 0
+        self.refuse("업그레이드를 안 해도", weak)
+
     def test_length(self):
         def short(d):
-            d["hordes"], d["stages"] = 40, d["stages"][:3]
-            d["foes"].pop("호위")
+            d["hordes"], d["stages"] = 20, d["stages"][:2]
+            d["foes"] = {"졸병": d["foes"]["졸병"]}
         self.refuse("한 판이", short)
 
     def test_land(self):
         def wall(d):
-            d["land"]["features"].append({"kind": "언덕", "line": [[0, 44], [128, 44]], "width": 12})
+            d["land"]["features"].append({"kind": "언덕", "line": [[0, 44], [192, 44]], "width": 12})
         self.refuse("걸어갈 수 없습니다|막혔습니다", wall, build=True)
         self.refuse("빈 벌판", lambda d: d["land"].update(features=[], dress=0), build=True)
-        self.refuse("겹칩니다", lambda d: d["land"]["bases"][1].update(at=[15, 8]))
-        self.refuse("25타일보다", lambda d: d["land"]["gates"]["앞"].__setitem__(0, [13, 20]))
+        self.refuse("겹칩니다", lambda d: d["land"]["bases"][1].update(at=[30, 8]))
+        self.refuse("25타일보다", lambda d: d["land"]["gates"]["앞"].__setitem__(0, [27, 20]))
         self.refuse("지을 수 있는 바닥이 하나도", lambda d: d["land"].update(tileset="installation"))
         self.refuse("벼랑", lambda d: d["land"].update(how="rect"))
         with tempfile.TemporaryDirectory() as folder:
@@ -469,14 +603,28 @@ class BadDesigns(unittest.TestCase):
             self.assertEqual(len(os.listdir(folder)), 1)
 
     def test_dead_buttons_and_dead_ends(self):
-        self.refuse("쓰는 유닛이나", lambda d: d["upgrades"].update({"17": {"levels": 1, "minerals": 9, "more": 0, "seconds": 9}}))
-        self.refuse("Science Facility", lambda d: d["upgrades"]["7"].update(levels=3))
+        self.refuse("쓰는 유닛이나", lambda d: d["upgrades"].update({"17": {"levels": 1, "minerals": 9, "more": 0}}))
+        def no_lab(d):
+            side = d["sides"]["테란 기지"]
+            side["lab"] = [b for b in side["lab"] if b[0] not in ("Terran Science Facility", "Terran Covert Ops")]
+        self.refuse("(?s)고스트.*Covert Ops.*Science Facility", no_lab)
         self.refuse("하늘", lambda d: (d["foes"]["호위"].update(unit="뮤탈"), d["sides"]["테란 기지"].update(trains=["Terran Firebat", "Terran SCV"], start={"Terran SCV": 3}, builds=["Terran Bunker"]),
                                      d.update(upgrades={}, techs={}), [d["kit"].pop(k) for k in ("Terran Marine", "Terran Medic", "Terran Goliath", "Terran Siege Tank (Tank Mode)", "Terran Machine Shop")]))
         self.refuse("숨는 적", lambda d: d["foes"]["호위"].update(unit="다크 템플러"))
         self.refuse("한꺼번에", lambda d: d.update(hordes=900))
         self.refuse("전력", lambda d: d["sides"]["프로토스 부두"]["buildings"].__delitem__(slice(0, 11)), STATION, build=True)
         self.refuse("마지막 단계", lambda d: d["win"].update(foe="큰벌레"), STATION)
+
+    def test_labs_are_kept_apart(self):
+        """연구만 하는 건물은 기지나 떼가 지나는 길에 섞지 않는다. 그래도 적이 걸어서 닿아 부술 수 있어야 게임이 끝난다."""
+        def mixed(d):
+            side = d["sides"]["테란 기지"]
+            side["buildings"].append(side["lab"].pop(0))
+        self.refuse("Academy.*lab", mixed)
+        self.refuse("3타일 안", lambda d: [b.__setitem__(2, -3) for b in d["sides"]["테란 기지"]["lab"]], build=True)
+        self.refuse("떼가 걸어오는 길", lambda d: [b.__setitem__(2, 30) for b in d["sides"]["테란 기지"]["lab"]], build=True)
+        self.refuse("기지에 두는", lambda d: d["sides"]["테란 기지"]["lab"].append(d["sides"]["테란 기지"]["buildings"].pop()))
+        make(PONDS, lambda d: (mixed(d), d.update(bend={"lab": "기지가 통째로 섞여 있는 옛날 느낌으로"})))
 
     def test_words(self):
         self.refuse("victory", lambda d: d["text"].update(victory=""))
@@ -522,6 +670,200 @@ class BadDesigns(unittest.TestCase):
             design.Plan.guns = real
 
 
+def fleet(d):
+    """배틀크루저와 베슬을 뽑고 케리건과 카잔스키로 시작하며, 감염된 케리건과 럴커가 온다."""
+    s = d["sides"]["테란 기지"]
+    s["buildings"] = [b for b in s["buildings"] if b[0] != "Terran Factory"] + [["Terran Starport", 3, 12], ["Terran Factory", -4, 12]]
+    s["lab"] += [["Terran Science Facility", 10.5, -10], ["Terran Physics Lab", 13, -10]]
+    s["trains"] += ["Terran Battlecruiser", "Terran Science Vessel"]
+    s["builds"].append("Terran Control Tower")
+    s["start"].update({"Sarah Kerrigan (Ghost)": 1, "Tom Kazansky (Wraith)": 1})
+    d["kit"].update({"Terran Battlecruiser": {"hp": 700, "armor": 3, "minerals": 190, "seconds": 16, "damage": 110, "bonus": 14}, "Terran Science Vessel": {"hp": 250, "minerals": 60, "seconds": 10},
+                     "Sarah Kerrigan (Ghost)": {"hp": 400, "armor": 2, "damage": 60, "bonus": 6}, "Tom Kazansky (Wraith)": {"hp": 500, "armor": 2, "damage": 50, "bonus": 6},
+                     "Terran Starport": {"hp": 1600, "armor": 1}, "Terran Control Tower": {"hp": 700, "minerals": 60, "seconds": 10}, "Terran Physics Lab": {"hp": 700, "armor": 1}})
+    d["upgrades"].update({"9": {"minerals": 30}, "2": {"minerals": 30}})
+    d["techs"]["7"] = {"minerals": 50}
+    d["foes"]["대장"].update(unit="감염된 케리건", label="감염된 케리건")
+    d["foes"]["호위"].update(unit="러커", label="럴커")
+
+
+def deep(d):
+    """저그는 럴커와 가디언, 프로토스는 리버와 캐리어와 다크 템플러. 모조와 하이페리온이 오고 베슬이 섞인다."""
+    z, p = d["sides"]["저그 둥지"], d["sides"]["프로토스 신전"]
+    z["lab"] = [["Zerg Greater Spire" if b[0] == "Zerg Spire" else b[0], *b[1:]] for b in z["lab"]]
+    z["trains"] += ["Zerg Lurker", "Zerg Guardian"]
+    p["buildings"] += [["Protoss Robotics Facility", -3, 11], ["Protoss Stargate", 3.5, 11]]
+    p["lab"] += [["Protoss Fleet Beacon", -15, 13], ["Protoss Robotics Support Bay", -18, 9], ["Protoss Pylon", -18, 12]]
+    p["trains"] += ["Protoss Reaver", "Protoss Carrier", "Protoss Dark Templar"]
+    d["kit"].update({"Zerg Greater Spire": d["kit"].pop("Zerg Spire"), "Zerg Lurker": {"hp": 220, "armor": 1, "minerals": 40, "seconds": 8, "damage": 34, "bonus": 8},
+                     "Zerg Guardian": {"hp": 260, "armor": 1, "minerals": 50, "seconds": 10, "damage": 70, "bonus": 14},
+                     "Protoss Reaver": {"hp": 150, "shields": 150, "minerals": 110, "seconds": 12, "damage": 120, "bonus": 25},
+                     "Protoss Carrier": {"hp": 400, "shields": 300, "armor": 3, "minerals": 200, "seconds": 18, "damage": 14, "bonus": 3},
+                     "Protoss Dark Templar": {"hp": 100, "shields": 60, "minerals": 120, "seconds": 9, "damage": 70, "bonus": 10},
+                     **{n: {"hp": 600, "shields": 600, "armor": 1} for n in ("Protoss Robotics Facility", "Protoss Stargate", "Protoss Fleet Beacon", "Protoss Robotics Support Bay")}})
+    d["upgrades"]["35"] = {"minerals": 30}
+    d["foes"]["쇳덩이"].update(unit="모조", label="모조")
+    d["foes"]["두목 전함"].update(unit="하이페리온", label="하이페리온")
+    d["foes"]["약탈 비행기"] = {"unit": "베슬", "label": "베슬", "hp": 260}
+
+
+class AnyUnit(unittest.TestCase):
+    """예시에 없는 유닛도 우리 편으로 뽑고, 처음에 놓고, 적으로 쓸 수 있다."""
+
+    def test_every_unit_as_a_foe(self):
+        """게임이 막지 않는 유닛은 모두 적으로 쓸 수 있다. 목숨을 깎는 맵이면 못 때리는 유닛도 떼가 된다."""
+        seen = 0
+        for word in design.load("units.json")["names"]:
+            name = STATS[word]["name"]
+            if roster.cannot(name, "create"):
+                continue
+
+            def change(d, word=word):
+                d["breach"] = {"how": "목숨", "lives": 30}
+                d["foes"] = {"졸병": {**d["foes"]["졸병"], "unit": word, "hp": 90}}
+                for s in d["stages"]:
+                    s.pop("with", None)
+                    s["say"], s["horde"] = "\x03다음 무리입니다.", {"졸병": 1}
+                d["sides"]["테란 기지"]["builds"].append("Terran Missile Turret")
+                d["kit"]["Terran Missile Turret"] = {"hp": 200, "minerals": 9, "seconds": 9}
+            with self.subTest(unit=name):
+                if name in ("Terran SCV", "Terran Medic"):       # 우리 편이 쓰는데 같은 모습의 영웅도 없다
+                    with self.assertRaisesRegex(design.RecipeError, "같은 유닛"):
+                        make(PONDS, change)
+                    continue
+                plan = make(PONDS, change)
+                self.assertNotIn(plan.name(plan.foes["졸병"]["id"]), plan.kit)
+                parse(rules.triggers(plan))
+                balance.Sim(plan, 1, ["보통"]).run()
+                seen += 1
+        self.assertGreater(seen, 39)
+
+    def test_harmless_horde(self):
+        """때리지 않는 적만 오는 단계는 가만히 있어도 안 지므로 거절하고, 때리는 적과 섞으면 받는다."""
+        with self.assertRaisesRegex(design.RecipeError, "기지를 부수지 못합니다"):
+            make(swap={"졸병": "메딕"})
+        plan = make(RAIDERS, deep)
+        self.assertTrue(any("때리지 않습니다" in t for t in plan.notes))
+
+    def test_heroes_only_start(self):
+        """영웅은 처음에 놓아 줄 수 있지만 건물에서 뽑지는 못한다."""
+        def train(d):
+            fleet(d)
+            d["sides"]["테란 기지"]["trains"].append("Tom Kazansky (Wraith)")
+        with self.assertRaisesRegex(design.RecipeError, "카잔스키.*건물에서 못 뽑습니다.*start"):
+            make(RIDGES, train)
+
+    def test_what_a_unit_needs(self):
+        """모자란 건물은 이름을 알려 주고, 탄과 기술은 스스로 챙긴다."""
+        def no_lab(d):
+            fleet(d)
+            d["sides"]["테란 기지"]["lab"].pop()
+        with self.assertRaisesRegex(design.RecipeError, "배틀크루저.*Terran Physics Lab"):
+            make(RIDGES, no_lab)
+
+        def no_hydra(d):
+            deep(d)
+            d["sides"]["저그 둥지"]["trains"].remove("Zerg Hydralisk")
+        with self.assertRaisesRegex(design.RecipeError, "럴커.*Zerg Hydralisk"):
+            make(RAIDERS, no_hydra)
+        plan = make(RAIDERS, deep)
+        self.assertEqual(plan.loadout["저그 둥지"]["techs"]["32"], "처음부터")
+        self.assertIn("11", plan.loadout["저그 둥지"]["born"])
+        seat = plan.design["seats"].index("프로토스 신전") + 1
+        self.assertLessEqual({"Protoss Scarab", "Protoss Interceptor"}, plan.opened(seat))
+        self.assertIn(f'Modify Unit Hanger Count("Player {seat}", "Protoss Reaver"', rules.triggers(plan))
+
+    def test_every_unit_we_train(self):
+        """표에 있는 유닛은 종족마다 한꺼번에 다 뽑을 수 있고, 표에 없는 유닛은 처음에 놓아 줄 수 있다."""
+        kit = design.load("kit.json")
+        units, buildings = {**kit["fighters"], **kit["support"]}, kit["buildings"]
+        body, gun, price = {"hp": 200}, {"damage": 20, "bonus": 2}, {"minerals": 50, "seconds": 5}
+
+        def everything(race, home, path):
+            def change(d):
+                s = d["sides"][home]
+                s["trains"] = [n for n, r in units.items() if r["race"] == race]
+                have, todo = {b[0] for b in design.owned(s)} | set(s["builds"]), [b for n in s["trains"] for b in [units[n]["at"][-1], *units[n]["needs"]]]
+                while todo:
+                    b = todo.pop()
+                    if b not in have:
+                        have.add(b)
+                        todo += buildings[b]["needs"]
+                        row = d["kit"].setdefault(b, dict(body))
+                        if buildings[b]["job"] == "부속":
+                            s["builds"].append(b)
+                            row.update(price)
+                        else:
+                            s["lab" if buildings[b]["job"] == "기술" else "buildings"].append([b, 0, 0])
+                for n in s["trains"]:
+                    d["kit"].setdefault(n, {**body, **(gun if n in kit["fighters"] else {}), **({} if units[n].get("merge") else price)})
+            return change
+        for race, home, path in (("테란", "테란 기지", RIDGES), ("저그", "저그 둥지", RAIDERS), ("프로토스", "프로토스 신전", RAIDERS)):
+            with self.subTest(race=race):
+                plan = make(path, everything(race, home, path))
+                self.assertEqual(set(plan.loadout[home]["trains"]), {n for n, r in units.items() if r["race"] == race})
+                balance.Sim(plan, 1, ["보통"], {"skip": ()}, as_side=home).run()
+        for number, called in design.load("units.json")["names"].items():
+            name = STATS[number]["name"]
+            if name in units or roster.cannot(name):
+                continue
+
+            def start(d, name=name, number=number):
+                d["sides"]["테란 기지"]["start"][name] = 1
+                d["kit"][name] = {**body, **(gun if any(design.waves.weapon_of(STATS, int(number), air)[0] != 130 for air in (False, True)) else {})}
+            with self.subTest(start=name):
+                plan = make(PONDS, start)
+                self.assertEqual(plan.label(name), called[0])
+                parse(rules.triggers(plan))
+
+    def test_seen_or_not(self):
+        """숨은 우리 유닛은 탐지하는 적이 있을 때만 맞는다."""
+        plan = make(RAIDERS, deep)
+        for air in (False, True):
+            self.assertTrue(balance.Fighter(plan, "Protoss Carrier", plan.design["sides"]["프로토스 신전"]).guns[air])
+        side, lost = plan.design["seats"][1], {}
+        for seen in (False, True):
+            sim = balance.Sim(plan, 1, ["보통"], as_side="프로토스 신전")
+            lane = sim.lanes[0]
+            lane.army = {n: 20.0 * (n == "Protoss Dark Templar") for n in lane.army}
+            lane.foes = [["정예 총잡이", 30.0, 0]] + [["약탈 비행기", 1.0, 0]] * seen
+            lane.fight()
+            lost[seen] = 20 - lane.army["Protoss Dark Templar"]
+        self.assertEqual(lost[False], 0, side)
+        self.assertGreater(lost[True], 0)
+
+    def test_cells_move_away(self):
+        """설계에 나온 유닛은 변수 칸으로 쓰지 않는다."""
+        for plan in (make(RIDGES, fleet), make(PONDS, lambda d: d["foes"].update(졸병={**d["foes"]["졸병"]}), swap={"호위": "시민"})):
+            used = set(re.findall(r'Set Deaths\("[^"]+", "([^"]+)"', rules.triggers(plan)))
+            self.assertFalse(used & {*plan.kit, *(plan.name(f["id"]) for f in plan.foes.values())})
+
+    def test_plays_to_the_end(self):
+        for path, change in ((RIDGES, fleet), (RAIDERS, deep)):
+            plan = make(path, lambda d, change=change: (smaller(d), change(d)))
+            g = Game(plan, [1, 2], lambda s, t: .7).run()
+            self.assertEqual(g.result, {1: "Victory", 2: "Victory"})
+
+    def test_map_has_the_units(self):
+        """맵까지 만들어 저장본에서 그 유닛을 찾는다. 능력치와 열린 버튼은 build 가 저장본과 견준다."""
+        with tempfile.TemporaryDirectory() as folder:
+            for path, change, start, foes in ((RIDGES, fleet, "Sarah Kerrigan (Ghost)", (51, 103)), (RAIDERS, deep, None, (80, 28, 9))):
+                plan, out = make(path, change), os.path.join(folder, "m.scx")
+                recipe.build(plan, out)
+                chk = os.path.join(folder, "m.chk")
+                subprocess.run([scmap.find_cli(), "chk", out, chk], check=True, capture_output=True)
+                with open(chk, "rb") as f:
+                    table = dict((n, bytes(b)) for n, b in recipe.read_sections(f.read()))
+                word = lambda body, at: int.from_bytes(body[at:at + 2], "little")
+                trig = table["TRIG"]
+                made = {word(trig, a + 24) for at in range(0, len(trig) - 2399, 2400) for a in range(at + 320, at + 2368, 32) if trig[a + 26] == 44}
+                self.assertLessEqual(set(foes), made)
+                if start:
+                    units = table["UNIT"]
+                    got = [units[at + 16] + 1 for at in range(0, len(units), 36) if word(units, at + 8) == plan.ids[start]]
+                    self.assertEqual(sorted(got), list(plan.seats))
+
+
 class Built(unittest.TestCase):
     paths = ALL
 
@@ -549,6 +891,15 @@ class Built(unittest.TestCase):
         """저장된 맵의 수치가 설계와 다르면 거절한다."""
         for plan, path in self.made.values():
             recipe.compare(plan, path)
+            for seat, m in plan.sites.items():          # 연구 건물은 생산 건물과 3타일 넘게 떨어져 있다
+                names = [b[0] for b in m["buildings"][:m["base"]]]
+                self.assertFalse([n for n in names if plan.rules["buildings"][n]["job"] == "기술"])
+                self.assertTrue(m["buildings"][m["base"]:])
+            if plan.links:          # 코버트 옵스는 사이언스 퍼실리티에 붙어 있어야 연구할 수 있다
+                self.assertEqual(len(plan.links), len(plan.seats))
+                units = plan.units()
+                for a, b in plan.links:
+                    self.assertEqual((units[b][1] - units[a][1], units[b][2] - units[a][2]), (96, 16))
             name = next(iter(plan.kit))
             old = plan.design["kit"][name]["hp"]
             try:
@@ -561,6 +912,22 @@ class Built(unittest.TestCase):
 
 class Rebuilt(unittest.TestCase):
     cli = Built.cli
+
+    def test_levels_follow_the_design(self):
+        """사용자가 "업글은 20까지만, 2단계에서 시작" 이라고 하면 그대로 나온다. 글의 단계도 따라간다."""
+        def twenty(d):
+            for key in ("7", "8"):
+                d["upgrades"][key].update(levels=20, start=2)
+            d["bend"] = {"levels": "업글은 20까지만"}
+        plan = make(PONDS, twenty)
+        self.assertIn("20단계", rules.triggers(plan))
+        self.assertNotIn("255단계", rules.triggers(plan))
+        with tempfile.TemporaryDirectory() as folder:
+            out = os.path.join(folder, "m.scx")
+            recipe.build(plan, out)          # 저장한 맵을 다시 읽어 최대와 시작 단계를 견준다
+            plan.loadout["테란 기지"]["upgrades"]["7"]["start"] = 0
+            with self.assertRaisesRegex(design.RecipeError, "업그레이드"):
+                recipe.compare(plan, out)
 
     def test_same_design_same_map(self):
         with tempfile.TemporaryDirectory() as folder:

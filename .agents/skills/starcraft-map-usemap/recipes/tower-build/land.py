@@ -212,7 +212,6 @@ class Ground:
         self.fact = [[self.facts.get(t, blank) for t in row] for row in self.tiles]
         self.grid = scmap.walk_grid(cli, d.tileset, 0, 0, d.wide, d.high)
         self.room = clearance(self.grid)
-        self.piles = {(x - 1, y - 1) for x, y in d.stack["spots"]} if d.stack else set()
         self.free = {(x, y) for y in range(d.high) for x in range(d.wide) if self.fact[y][x][2] and self.fact[y][x][4] == 0xFFFF}
         if d.race == "저그":            # 크립은 못 짓는 땅에도, 그 바로 윗줄에도 안 퍼진다
             self.free = {(x, y) for x, y in self.free if y == d.high - 1 or self.fact[y + 1][x][2]}
@@ -255,12 +254,12 @@ class Ground:
         return out
 
     def _lanes(self):
-        """길: 지을 수 있는 칸을 모두 건물로 막아도 끝까지 이어지는지 본다. 이것이 이 레시피가 길막기를 막는 방법이다."""
+        """길 위에 짓는 맵은 길의 너비가 정말 짓는 땅인지, 길과 짓는 땅을 나누는 맵은 짓는 땅을 다 막아도 길이 이어지는지 본다."""
         d = self.d
         walkers = [f["body"] for f in d.foes.values() if not f["flies"]]
-        body = max(walkers, default=0) + bool(d.eud)      # 자리를 한 칸으로 줄이면 건물 몸이 옆 칸으로 조금 나온다
+        body = max(walkers, default=0)
         shut = [row[:] for row in self.grid]
-        for x, y in self.free | set(self.props):
+        for x, y in (self.free if d.sealed else set()) | set(self.props):
             for my in range(4):
                 shut[y * 4 + my][x * 4:x * 4 + 4] = [0] * 4
         room = clearance(shut)
@@ -269,28 +268,55 @@ class Ground:
             stops = lane["path"] + ([lane["path"][0]] if lane["loop"] else [])
             self.lines.append(stops)
             if not walkers:
+                if not d.apart:
+                    self._planted(i, lane, stops)
                 continue
-            at = [self.snap(p, body, room) for p in stops]
+            at = [self.snap(p, body, room, int(lane["wide"] * 2 + 4) if d.edge else 6) for p in stops]      # 띠를 남기는 맵은 꺾이는 곳 옆의 띠에서 잰다
             for n, (p, s) in enumerate(zip(stops, at), 1):
                 if s is None:
                     x, y = int(p[0]), int(p[1])
-                    self.faults.append(f"lanes[{i}].path 의 {n}번째 {p}: 가까이에 지을 수 없으면서 가장 큰 적이 설 만한 땅이 없습니다. 여기는 {self.kinds.get(self.tiles[y][x] >> 4, '경계나 벽')} 입니다. "
-                                       "길은 걷지만 못 짓는 지형으로 너비 3타일 넘게 까세요")
+                    self.faults.append(f"lanes[{i}].path 의 {n}번째 {p}: 가까이에 {'지을 수 없으면서 ' if d.sealed else ''}가장 큰 적이 설 만한 땅이 없습니다. 여기는 {self.kinds.get(self.tiles[y][x] >> 4, '경계나 벽')} 입니다. "
+                                       + ("길은 걷지만 못 짓는 지형으로 너비 3타일 넘게 까세요" if d.apart else "land.edge 만큼 길 양옆을 걷지만 못 짓는 지형으로 까세요" if d.edge else "길을 넓히거나 미리 놓은 건물을 치우세요"))
             if None in at:
                 continue
             area = flood(room, at[0], body)
             self.road |= {(x // 4, y // 4) for x, y in area}
             for n, (a, b) in enumerate(zip(at, at[1:]), 1):
                 if b not in area:
-                    self.faults.append(f"lanes[{i}].path: {n}번째 {stops[n - 1]} 에서 {n + 1}번째 {stops[n]} 까지, 짓는 땅을 모두 포탑으로 채우면 길이 막힙니다. 못 짓는 땅을 너비 {(2 * body + 1) / 4 + .5:.1f}타일 넘게 이으세요")
+                    self.faults.append(f"lanes[{i}].path: {n}번째 {stops[n - 1]} 에서 {n + 1}번째 {stops[n]} 까지, " + (f"짓는 땅을 모두 포탑으로 채우면 길이 막힙니다. 못 짓는 땅을 너비 {(2 * body + 1) / 4 + .5:.1f}타일 넘게 이으세요" if d.sealed else "걸어서 이어지지 않습니다"))
                     break
                 went, line = far(area, a, b), math.dist(stops[n - 1], stops[n])
-                if went > line * 1.3 + 4:
+                if went > line * 1.3 + 4 and not d.edge:       # 띠만 따라가면 멀리 돈다. 실제로는 길 한가운데로 걷는다
                     self.faults.append(f"lanes[{i}].path: {stops[n - 1]} 에서 {stops[n]} 까지 곧게는 {line:.0f}타일인데 길을 따라 걸으면 {went:.0f}타일입니다. 꺾이는 곳을 빠짐없이 적으세요")
+            if not d.apart:
+                self._planted(i, lane, stops)
         # 자기 길마다 조건이 비슷해야 한다
         own = [sum(math.dist(a, b) for a, b in zip(s, s[1:])) for s, l in zip(self.lines, d.lanes) if "seat" in l]
         if d.rules["open"] == "자기 길" and own and max(own) > min(own) * 1.25:
             self.faults.append(f"lanes: 자리마다 길 길이가 {min(own):.0f}~{max(own):.0f}타일로 많이 다릅니다. 앉은 자리에 따라 난이도가 갈리니 25% 안으로 맞추세요")
+
+    def _planted(self, i, lane, stops):
+        """길 위에 짓는 맵: 적이 걷는 너비가 그대로 짓는 땅인가, 나오는 곳과 지키는 곳은 못 짓는 땅인가."""
+        from script import DOOR
+        half, on, all_ = lane["wide"] / 2 - self.d.edge, 0, 0
+        seen = set()
+        for a, b in zip(stops, stops[1:]):
+            n = max(1, round(math.dist(a, b)))
+            ux, uy = (b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)
+            for k in range(n + 1):
+                for s in range(-int(half), int(half) + 1):
+                    x, y = a[0] + (b[0] - a[0]) * k / n - uy * s, a[1] + (b[1] - a[1]) * k / n + ux * s
+                    if min(math.dist((x, y), e) for e in (stops[0], stops[-1])) > DOOR + 4:
+                        seen.add((int(x), int(y)))
+        all_ = [c for c in seen if 0 <= c[0] < self.wide and 0 <= c[1] < self.high]
+        on = sum(c in self.free for c in all_) / max(1, len(all_))
+        self.planted = min(getattr(self, "planted", 1), on)
+        if on < .75:
+            self.faults.append(f"lanes[{i}]: 길 너비 {2 * half:g} 가운데 {on:.0%} 에만 지을 수 있습니다. 적이 지나가는 길이 곧 포탑을 짓는 땅이어야 합니다. 길을 짓는 지형으로 너비만큼 까세요(75% 넘게)")
+        for p, what in ((stops[0], "적이 나오는 곳"), (stops[-1], "적이 가는 끝")):
+            cells = {(int(p[0]) + x, int(p[1]) + y) for x in range(-DOOR, DOOR) for y in range(-DOOR, DOOR)}
+            if not lane["loop"] and len(cells & self.free) > len(cells) * .1:
+                self.faults.append(f"lanes[{i}].path {p}: {what}에 포탑을 지을 수 있습니다. 둘레 {DOOR}타일은 못 짓는 지형으로 까세요")
 
     def _sites(self):
         """자리마다 포탑을 지을 수 있는 곳(왼쪽 위 칸)."""
@@ -327,14 +353,9 @@ class Ground:
                     grown |= new
                     todo += [c for c in new if c in near]
             spots = self._anchors(grown if d.race == "저그" else self.free, near)
-            for x, y in sorted(self.piles):
-                foot = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
-                if not all(c in self.free for c in foot):
-                    self.faults.append(f"options.stack.spots [{x + 1}, {y + 1}]: 네 칸 가운데 못 짓는 칸이 있습니다")
-                elif (x, y) in near and d.race != "저그" or all(c in grown for c in foot) and (x, y) in near:
-                    spots.append((x, y))
-                elif d.rules["open"] != "자기 길":
-                    self.faults.append(f"options.stack.spots [{x + 1}, {y + 1}]: {p}번 자리에서 지으러 갈 수 없습니다")
+            if d.race == "프로토스" and not d.eud and not d.d["builder"].get("pylon"):      # 미리 놓은 파일런의 힘이 닿는 곳만
+                mine = [v[:2] for v in d.d["land"].get("pylons", []) if v[2] == p]
+                spots = [(x, y) for x, y in spots if any(powered(*v, x + 1, y + 1) for v in mine)]
             self.first.append(len(self._pack(first)))
             self.spots.append(spots)
             need = 6 if d.race == "저그" else 0
@@ -345,8 +366,6 @@ class Ground:
         self.walk = starts
 
     def _anchors(self, cells, near):
-        if self.d.eud:
-            return sorted(c for c in cells if c in near and c not in self.props)
         return sorted((x, y) for x, y in cells if (x, y) in near and all(c in cells and c not in self.props for c in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))))
 
     @staticmethod
@@ -392,6 +411,21 @@ class Ground:
             if any(set(walk) & set(s) for s in self.walk):
                 self.notes.append(f"shop.rooms[{i}]: 상점과 짓는 땅이 걸어서 이어집니다. 일부러 그런 것이 아니면 사이를 막으세요")
 
+        for i, r in enumerate(d.stack["places"] if d.stack else [], 1):
+            at = self.snap(r["wait"], 2)
+            walk = flood(self.room, at, 1) if at else set()
+            self.shop_cells |= {(x // 4, y // 4) for x, y in walk}
+            for k in ("off", "on"):
+                if self.snap(r[k], 1) not in walk:
+                    self.faults.append(f"options.stack.places[{i}].{k} {r[k]}: wait 에서 걸어갈 수 없습니다")
+                if abs(r[k][0] - r["wait"][0]) < 3.1 and abs(r[k][1] - r["wait"][1]) < 2.6:
+                    self.faults.append(f"options.stack.places[{i}].{k} {r[k]}: wait 에 선 유닛이 비콘을 밟습니다. 가로 3.1칸이나 세로 2.6칸 넘게 떼세요")
+                if math.dist(r[k], r["wait"]) > 5:
+                    self.faults.append(f"options.stack.places[{i}].{k} {r[k]}: wait 에서 너무 멉니다. 자주 오가는 곳이니 5칸 안에 두세요")
+                near = min((math.dist(r[k], (x + 1, y + 1)) for s in self.spots for x, y in s), default=99)
+                if near < kit.stats()[194]["sight"] + 1.5:      # 시야를 꺼도 비콘 둘레는 보인다. 보이는 칸에는 안 겹친다
+                    self.faults.append(f"options.stack.places[{i}].{k} {r[k]}: 포토 짓는 땅에서 {near:.0f}칸입니다. 시야를 꺼도 비콘 둘레 8칸은 보여서 거기에는 못 겹칩니다. 더 떼세요")
+
     def _look(self):
         count = collections.Counter(self.kinds.get(t >> 4) or ("없음" if not t >> 4 else "경계와 두대드") for row in self.tiles for t in row)
         area = self.wide * self.high
@@ -409,10 +443,10 @@ def fixtures(d):
     out, land = [], d.d["land"]
     for x, y in land.get("creep", []):
         out.append((kit.COLONY, x, y, 8))
-    if d.stack:                    # 겹쳐 놓는 것은 script.units 가 층수만큼 되풀이한다
-        out += [(d.dummy()[0], x, y, d.dummy()[1]) for x, y in d.stack["spots"]]
     for x, y, who in land.get("pylons", []):
         out.append((kit.PYLON, x, y, who))
+    for x, y in d.hearts["at"] if d.hearts else []:
+        out.append((d.hearts["id"], x, y, 12))
     if d.need:
         l, t, r, _b = land["shed"]
         x, y, tall = l, t, 0
@@ -426,13 +460,15 @@ def fixtures(d):
     for p, seat in enumerate(d.seats, 1):
         if d.d.get("upgrades"):
             x, y = seat["labs"]
-            for house in dict.fromkeys(kit.LABS[u["id"]][1] for u in d.d["upgrades"]):
+            ups, power = [u["id"] for u in d.d["upgrades"]], None
+            for house in [*dict.fromkeys(kit.LABS[n][1] for n in ups), *dict.fromkeys(kit.REQUIRED[n] for n in ups)]:      # 강화 건물 옆에 2단계부터 찾는 건물까지 한 줄로
                 w, h = kit.stats()[house]["place_w"], kit.stats()[house]["place_h"]
                 out.append((house, x + w / 2, y + h / 2, p))
-                x += w + 1
-                if house in (166, 164):
-                    out.append((kit.PYLON, x + 1, y + 1, p))
+                if house in kit.POWERED and not (power and powered(*power, x + w / 2, y + h / 2)):
+                    power = (x + w + 2, y + 1)
+                    out.append((kit.PYLON, *power, p))
                     x += 3
+                x += w + 1
     return out
 
 

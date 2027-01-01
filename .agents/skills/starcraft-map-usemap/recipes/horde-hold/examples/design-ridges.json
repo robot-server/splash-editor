@@ -1,33 +1,30 @@
 {
- "_설명": "예시 설계 2. 기지 다섯이 오른쪽에 활처럼 휘어 서고, 언덕 둘 사이의 고갯목 세 곳에서 떼가 나온다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
- "concept": "고갯목 세 곳으로 쏟아지는 질럿 떼를, 활처럼 휘어 선 다섯 기지가 벌처와 탱크로 받아 낸다",
- "worries": ["벌처로 질럿을 앞에서 끊을까, 뒤에서 탱크로 한꺼번에 쏠까", "뒤에서 쏘는 드라군을 잡을 골리앗을 언제 늘릴까", "업그레이드를 먼저 할까, 벙커를 하나 더 지을까"],
+ "_설명": "예시 설계 2. 노는 방식은 1번과 같고 구도와 유닛이 다르다. 일곱 기지가 오른쪽에 활처럼 선다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
+ "concept": "고갯목 세 곳으로 쏟아지는 질럿 떼를 활처럼 휘어 선 일곱 기지가 벌처와 탱크로 받아 낸다",
+ "worries": ["벌처로 질럿을 앞에서 끊을까, 뒤에서 탱크로 한꺼번에 쏠까", "마인을 내 앞에 깔까, 옆 기지와 만나는 자리에 깔까", "공업을 올릴까, 유닛을 더 뽑을까"],
  "difficulty": "보통",
  "party": 4,
- "empty_lanes": "비움",
- "hordes": 160,
+ "hordes": 130,
  "foes": {
   "졸병": {"unit": "질럿", "hp": 110, "dps": 14, "armor": 1, "label": "질럿"},
   "대장": {"unit": "아콘", "label": "성난 아콘", "hp": 2000, "dps": 45, "armor": 6},
-  "호위": {"unit": "드라군", "hp": 260, "dps": 14, "armor": 1, "label": "드라군"}
+  "호위": {"unit": "드라군", "hp": 260, "dps": 14, "armor": 1, "label": "드라군"},
+  "정예": {"unit": "피닉스(질럿)", "hp": 260, "dps": 30, "armor": 8}
  },
  "stages": [
   {"waves": 4, "size": [1, 1.5], "horde": {"졸병": 12}, "next_when": 0.1, "say": "\u0003${졸병가} 고갯목으로 들어옵니다.\u0002 \u0004벙커\u0002부터 채우세요."},
-  {"waves": 5, "size": [1.4, 2], "horde": {"졸병": 12}, "next_when": 0.15, "say": "\u0003벌처\u0002를 뽑아 두세요. \u0004마인\u0002도 바로 쓸 수 있습니다."},
+  {"waves": 5, "size": [1.4, 2], "horde": {"졸병": 12}, "next_when": 0.15, "say": "\u0003벌처\u0002를 뽑아 두세요. \u0004마인\u0002은 머신샵에서 연구합니다."},
   {"waves": 6, "size": [2, 3], "horde": {"졸병": 12}, "with": {"호위": 1}, "next_when": 0.2, "say": "\u0003${호위가} 뒤따라옵니다.\u0002 멀리서 쏘니 \u0004골리앗\u0002이나 \u0004탱크\u0002로 잡으세요."},
   {"waves": 3, "size": [3, 3], "horde": {"졸병": 12}, "with": {"대장": 2}, "next_when": 0.2, "say": "\u0006${대장가} 나왔습니다.\u0002 \u0004골리앗\u0002으로 먼저 잡으세요. 남은 부대: \u0004${left}"},
-  {"waves": 7, "size": [5, 8], "horde": {"졸병": 12}, "with": {"대장": 2, "호위": 14}, "next_when": 0.4, "say": "\u0003여기부터 세 고갯목이 모두 꽉 찹니다.\u0002 옆 기지도 봐주세요."},
-  {"waves": 6, "size": [8, 10], "horde": {"졸병": 12}, "with": {"대장": 5, "호위": 24}, "next_when": 0.4, "say": "\u0006이제 \u0004${left}부대\u0006 남았습니다.\u0002 끝까지 버티세요!"}
+  {"waves": 7, "size": [5, 8], "horde": {"졸병": 12}, "with": {"대장": 2, "호위": 11}, "next_when": 0.3, "say": "\u0003여기부터 세 고갯목이 모두 꽉 찹니다.\u0002 옆 기지도 봐주세요."},
+  {"waves": 7, "size": [8, 10], "horde": {"정예": 12}, "with": {"대장": 4, "호위": 14}, "next_when": 0.25, "say": "\u0006${정예가} 나옵니다.\u0002 이제 \u0004${left}부대\u0002 남았습니다. 공업을 계속 올리세요!"}
  ],
- "win": {"how": "다 막기"},
- "breach": {"how": "몰림"},
- "out": {"when": "다 잃으면"},
  "money": {"start": 350, "per_kill": 3, "first_wait": 30, "by": "졸병"},
  "kit": {
-  "Terran Marine": {"hp": 55, "armor": 0, "minerals": 15, "seconds": 4, "damage": 8, "bonus": 2},
+  "Terran Marine": {"hp": 55, "armor": 0, "minerals": 19, "seconds": 4, "damage": 8, "bonus": 2},
   "Terran Vulture": {"hp": 200, "armor": 1, "minerals": 22, "seconds": 6, "damage": 44, "bonus": 6},
-  "Terran Goliath": {"hp": 220, "armor": 2, "minerals": 100, "seconds": 9, "damage": 36, "bonus": 6},
-  "Terran Siege Tank (Tank Mode)": {"hp": 190, "armor": 1, "minerals": 100, "seconds": 12, "damage": 35, "bonus": 6, "siege": [110, 20]},
+  "Terran Goliath": {"hp": 220, "armor": 2, "minerals": 70, "seconds": 9, "damage": 42, "bonus": 6},
+  "Terran Siege Tank (Tank Mode)": {"hp": 190, "armor": 1, "minerals": 85, "seconds": 12, "damage": 35, "bonus": 6, "siege": [110, 20]},
   "Terran SCV": {"hp": 450, "armor": 1, "minerals": 40, "seconds": 8},
   "Terran Bunker": {"hp": 1300, "armor": 1, "minerals": 100, "seconds": 20},
   "Terran Machine Shop": {"hp": 900, "minerals": 60, "seconds": 12},
@@ -35,16 +32,23 @@
   "Terran Barracks": {"hp": 1600, "armor": 1},
   "Terran Factory": {"hp": 1600, "armor": 1},
   "Terran Armory": {"hp": 1100, "armor": 1},
-  "Terran Supply Depot": {"hp": 450, "armor": 1}
+  "Terran Supply Depot": {"hp": 450, "armor": 1},
+  "Terran Ghost": {"hp": 80, "minerals": 34, "seconds": 6, "damage": 46, "bonus": 4},
+  "Terran Science Facility": {"hp": 1200, "armor": 1},
+  "Terran Covert Ops": {"hp": 700, "armor": 1},
+  "Terran Academy": {"hp": 900, "armor": 1},
+  "Terran Engineering Bay": {"hp": 1200, "armor": 1}
  },
  "upgrades": {
-  "8": {"levels": 1, "minerals": 150, "more": 0, "seconds": 40},
-  "1": {"levels": 1, "minerals": 180, "more": 0, "seconds": 40},
-  "17": {"levels": 1, "minerals": 100, "more": 0, "seconds": 30}
+  "7": {"minerals": 25, "more": 17},
+  "8": {"minerals": 30, "more": 17},
+  "17": {"minerals": 50}
  },
  "techs": {
-  "3": "처음부터",
-  "5": "처음부터"
+  "0": {"minerals": 25},
+  "3": {"minerals": 30},
+  "5": {"minerals": 40},
+  "10": {"minerals": 80}
  },
  "sides": {
   "테란 기지": {
@@ -53,57 +57,65 @@
     ["Terran Supply Depot", -6, 0], ["Terran Supply Depot", -4, 0], ["Terran Supply Depot", -2, 0], ["Terran Supply Depot", 0, 0],
     ["Terran Supply Depot", 2, 0], ["Terran Supply Depot", 4, 0], ["Terran Supply Depot", 6, 0], ["Terran Supply Depot", -7, 4],
     ["Terran Supply Depot", -7, 7], ["Terran Supply Depot", -7, 10], ["Terran Supply Depot", 7, 4], ["Terran Supply Depot", 7, 7],
-    ["Terran Supply Depot", 7, 10], ["Terran Command Center", -3, 5], ["Terran Barracks", 2, 5], ["Terran Factory", -3, 12],
-    ["Terran Armory", 2, 12], ["Terran Bunker", -3, 18], ["Terran Bunker", 3, 18]
+    ["Terran Supply Depot", 7, 10], ["Terran Command Center", -3, 5], ["Terran Barracks", 3, 5], ["Terran Factory", -2, 12],
+    ["Terran Bunker", -3, 18], ["Terran Bunker", 3, 18]
    ],
-   "start": {"Terran SCV": 3, "Terran Marine": 12},
-   "trains": ["Terran Marine", "Terran Vulture", "Terran Goliath", "Terran Siege Tank (Tank Mode)", "Terran SCV"],
+   "lab": [["Terran Academy", -6, -10], ["Terran Armory", -3, -10], ["Terran Engineering Bay", 0.5, -10], ["Terran Science Facility", 4.5, -10], ["Terran Covert Ops", 4.5, -13]],
+   "start": {"Terran SCV": 3, "Terran Marine": 12, "Terran Ghost": 1},
+   "trains": ["Terran Marine", "Terran Ghost", "Terran Vulture", "Terran Goliath", "Terran Siege Tank (Tank Mode)", "Terran SCV"],
    "builds": ["Terran Bunker", "Terran Machine Shop"]
   }
  },
- "seats": ["테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지"],
+ "seats": ["테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지"],
  "land": {
-  "size": [96, 128],
+  "size": [96, 192],
   "tileset": "desert",
   "how": "isom",
   "seed": 9,
-  "dress": 110,
+  "dress": 150,
   "bases": [
-   {"at": [85, 14], "front": "왼쪽"},
-   {"at": [89, 39], "front": "왼쪽"},
-   {"at": [91, 64], "front": "왼쪽"},
-   {"at": [89, 89], "front": "왼쪽"},
-   {"at": [85, 114], "front": "왼쪽"}
+   {"at": [76, 30], "front": "왼쪽"},
+   {"at": [79, 52], "front": "왼쪽"},
+   {"at": [81, 74], "front": "왼쪽"},
+   {"at": [82, 96], "front": "왼쪽"},
+   {"at": [81, 118], "front": "왼쪽"},
+   {"at": [79, 140], "front": "왼쪽"},
+   {"at": [76, 162], "front": "왼쪽"}
   ],
-  "gates": {"앞": [[6, 14], [15, 39], [8, 64], [15, 89], [6, 114]]},
+  "gates": {"앞": [[7, 30], [11, 52], [8, 74], [11, 96], [8, 118], [11, 140], [7, 162]]},
   "features": [
-   {"kind": "언덕", "line": [[36, 30], [34, 45]], "width": 10},
-   {"kind": "언덕", "line": [[34, 83], [36, 98]], "width": 10},
-   {"kind": "못", "line": [[27, 3], [35, 3]], "width": 5},
-   {"kind": "못", "line": [[27, 125], [35, 125]], "width": 5},
-   {"kind": "풀밭", "line": [[52, 4], [58, 38], [60, 64], [58, 90], [52, 124]], "width": 9},
-   {"kind": "풀밭", "line": [[20, 58], [44, 70]], "width": 8}
+   {"kind": "언덕", "line": [[36, 44], [33, 76]], "width": 9},
+   {"kind": "언덕", "line": [[33, 118], [36, 150]], "width": 9},
+   {"kind": "못", "line": [[22, 95], [31, 98]], "width": 6},
+   {"kind": "언덕", "line": [[46, 4], [94, 5]], "width": 14},
+   {"kind": "언덕", "line": [[46, 188], [94, 187]], "width": 14},
+   {"kind": "풀밭", "line": [[50, 18], [54, 60], [56, 96], [54, 132], [50, 174]], "width": 9},
+   {"kind": "풀밭", "line": [[16, 80], [42, 86]], "width": 7},
+   {"kind": "풀밭", "line": [[14, 112], [34, 106]], "width": 6},
+   {"kind": "풀밭", "line": [[4, 18], [26, 14]], "width": 7},
+   {"kind": "풀밭", "line": [[4, 174], [26, 179]], "width": 7}
   ]
  },
  "text": {
   "title": "고갯목 ${졸병} ${hordes}부대",
-  "description": "고갯목 세 곳에서 나오는 ${졸병} ${hordes}부대를 함께 막는 맵입니다. 혼자서도 됩니다.",
-  "forces": ["기지 다섯", "고갯목의 적"],
+  "description": "고갯목에서 나오는 ${졸병} ${hordes}부대를 함께 막습니다. 1~7명.",
+  "forces": ["기지 일곱", "고갯목의 적"],
   "names": {"Terran Supply Depot": "보급 창고", "Terran SCV": "수리공"},
   "board": "처치한 적",
-  "briefing": ["적은 왼쪽 고갯목 세 곳에서 나옵니다.", "적을 잡아야 돈이 들어옵니다. 다른 수입은 없습니다.", "앞에 온 적을 줄여야 다음 적이 나옵니다. 급하면 천천히 잡아도 됩니다.", "다섯 기지가 모두 무너지면 집니다."],
-  "objectives": "\u0003고갯목에서 나오는 적을 막으세요.\n\u0007승리: \u0004${hordes}부대\u0002를 끝까지 막으면 이깁니다.\n\u0006패배: \u0002다섯 기지가 모두 무너지면 집니다.",
-  "start": "벙커 두 채에 \u0004마린\u0002을 넣으세요. \u0003첫 부대가 곧 나옵니다.",
+  "briefing": ["적은 왼쪽에서, 사람이 있는 줄마다 나옵니다.", "적을 잡아야 돈이 들어옵니다. 다른 수입은 없습니다.", "한 기지라도 뚫리면 모두의 기지로 몰려옵니다. 서로 도우세요.", "모든 기지가 무너지면 집니다."],
+  "objectives": "\u0003고갯목에서 나오는 적을 막으세요.\n\u0007승리: \u0004${hordes}부대\u0002를 끝까지 막으면 이깁니다.\n\u0006패배: \u0002모든 기지가 무너지면 집니다.",
+  "start": "벙커 두 채에 \u0004마린\u0002을 넣으세요. \u0003첫 부대가 곧 나옵니다.\u0002 사람 없는 줄은 비어 있습니다.",
   "tips": [
-   {"at": 60, "say": "\u0004수리공\u0002이 \u0003벙커\u0002를 고치고 새로 지을 수 있습니다."},
+   {"at": 40, "say": "\u0004마인\u0002은 떼가 지나는 \u0003고갯목 앞\u0002에 깔면 좋습니다."},
+   {"at": 95, "say": "공업은 \u0003기지 뒤 오른쪽 끝 건물 줄\u0002에서 \u0004${levels}단계\u0002까지 올립니다."},
    {"at": 150, "say": "\u0004탱크\u0002는 팩토리에 \u0003머신샵\u0002을 달아야 나옵니다."},
-   {"at": 260, "say": "돈이 남으면 아머리에서 \u0003메카닉 공격\u0002을 올리세요."}
+   {"at": 230, "say": "\u0004고스트\u0002는 클로킹을 연구하면 적이 찾지 못합니다."}
   ],
   "progress": "지금까지 \u0007${done}부대\u0002. \u0004${left}부대\u0002 남았습니다.",
   "breach": "\u0006기지 안까지 들어왔습니다!\u0002 적이 가까운 기지로 한꺼번에 갑니다.",
   "out": "\u0006내 기지는 무너졌습니다.\u0002 다른 기지가 버티면 이길 수 있습니다.",
   "victory": "고갯목이 조용해졌습니다. \u0007이겼습니다!",
-  "defeat": "다섯 기지가 모두 무너졌습니다. \u0006졌습니다.",
+  "defeat": "모든 기지가 무너졌습니다. \u0006졌습니다.",
   "progress_every": 3
  }
 }

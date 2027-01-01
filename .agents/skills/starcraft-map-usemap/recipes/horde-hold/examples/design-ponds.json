@@ -1,34 +1,31 @@
 {
- "_설명": "예시 설계 1. 기지 여섯이 위쪽에 곧게 늘어서고, 벌판 가운데 못 세 개가 떼를 갈랐다가 기지 앞에서 다시 합친다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
- "concept": "못 사이로 갈라져 오는 저글링 떼를, 나란히 선 여섯 기지가 서로 옆을 봐주며 버틴다",
- "worries": ["마린을 더 뽑아 지금 떼를 막을까, 돈을 모아 시즈탱크로 갈까", "대장이 오기 전에 골리앗을 몇 기나 세워 둘까", "내 앞이 비었을 때 옆 기지를 도우러 갈까, 벙커를 더 지을까"],
+ "_설명": "예시 설계 1. 배운 맵의 방식이고, 떼는 지금 있는 사람의 줄에서만 온다(안 적은 칸이 그 방식). 일곱 기지가 나란히 선다. 베끼지 말고 NOTES.md 의 순서로 새로 정한다",
+ "concept": "못 사이로 갈라져 오는 저글링 떼를 나란히 선 일곱 기지가 저마다 막으면서, 뚫리려는 옆 기지를 돕는다",
+ "worries": ["병력을 더 뽑을까, 공업을 한 단계 더 올릴까", "옆 기지를 도우러 갈까, 내 앞을 더 두껍게 할까", "대장이 오기 전에 골리앗과 고스트를 얼마나 모을까"],
  "difficulty": "보통",
  "party": 4,
- "empty_lanes": "비움",
  "hordes": 170,
  "foes": {
-  "졸병": {"unit": "저글링", "hp": 60, "dps": 9, "armor": 0, "label": "저글링"},
-  "대장": {"unit": "울트라리스크", "label": "우두머리 울트라", "hp": 2200, "dps": 60, "armor": 4},
-  "호위": {"unit": "헌터 킬러", "label": "가시 히드라", "hp": 170, "dps": 20, "armor": 1}
+  "졸병": {"unit": "저글링", "hp": 60, "dps": 6, "armor": 0, "label": "저글링"},
+  "대장": {"unit": "울트라리스크", "label": "우두머리 울트라", "hp": 2200, "dps": 60, "armor": 6},
+  "호위": {"unit": "헌터 킬러", "label": "가시 히드라", "hp": 170, "dps": 20, "armor": 5},
+  "어금니": {"unit": "디바우링 원", "hp": 150, "dps": 14, "armor": 5}
  },
  "stages": [
-  {"waves": 5, "size": [1, 1.6], "horde": {"졸병": 12}, "next_when": 0.1, "say": "\u0003${졸병가} 몰려옵니다.\u0002 \u0004마린\u0002부터 뽑으세요."},
+  {"waves": 5, "size": [0.8, 1.4], "horde": {"졸병": 12}, "next_when": 0.1, "say": "\u0003${졸병가} 몰려옵니다.\u0002 \u0004마린\u0002부터 뽑으세요."},
   {"waves": 6, "size": [1.8, 3], "horde": {"졸병": 12}, "next_when": 0.25, "say": "\u0003떼가 커집니다.\u0002 앞 무리를 줄여야 다음 무리가 옵니다."},
   {"waves": 4, "size": [3, 3.5], "horde": {"졸병": 12}, "with": {"대장": 1}, "next_when": 0.2, "say": "\u0006${대장가}\u0002 섞여 옵니다. \u0004골리앗\u0002을 세우세요. 남은 부대: \u0004${left}"},
   {"waves": 2, "size": [3, 3], "horde": {"졸병": 12}, "next_when": 0.2, "say": "\u0007잠깐 뜸해집니다.\u0002 벙커를 고치고 병력을 채우세요."},
-  {"waves": 9, "size": [6, 8], "horde": {"졸병": 12}, "with": {"대장": 1, "호위": 4}, "next_when": 0.5, "say": "\u0003${호위가}\u0002 뒤에서 쏩니다. \u0004시즈탱크\u0002로 먼저 잡으세요."},
-  {"waves": 7, "size": [8, 10], "horde": {"졸병": 12}, "with": {"대장": 2, "호위": 6}, "next_when": 0.5, "say": "\u0006마지막입니다.\u0002 \u0004${left}부대\u0002만 더 막으면 이깁니다."}
+  {"waves": 9, "size": [6, 8], "horde": {"졸병": 12}, "with": {"대장": 1, "호위": 4}, "next_when": 0.4, "say": "\u0003${호위가}\u0002 뒤에서 쏩니다. \u0004시즈탱크\u0002로 먼저 잡으세요."},
+  {"waves": 7, "size": [8, 10], "horde": {"어금니": 12}, "with": {"대장": 2, "호위": 6}, "next_when": 0.35, "say": "\u0006단단한 ${어금니가} 옵니다.\u0002 공업을 올린 병력으로 막으세요. \u0004${left}부대\u0002만 더 막으면 이깁니다."}
  ],
- "win": {"how": "다 막기"},
- "breach": {"how": "몰림"},
- "out": {"when": "다 잃으면"},
  "money": {"start": 120, "per_kill": 2, "first_wait": 25, "by": "졸병"},
  "kit": {
-  "Terran Marine": {"hp": 50, "armor": 0, "minerals": 10, "seconds": 4, "damage": 7, "bonus": 2},
+  "Terran Marine": {"hp": 50, "armor": 0, "minerals": 11, "seconds": 4, "damage": 7, "bonus": 1},
   "Terran Firebat": {"hp": 90, "armor": 1, "minerals": 14, "seconds": 5, "damage": 6, "bonus": 2},
   "Terran Medic": {"hp": 80, "armor": 1, "minerals": 16, "seconds": 5},
-  "Terran Goliath": {"hp": 240, "armor": 2, "minerals": 55, "seconds": 8, "damage": 34, "bonus": 5},
-  "Terran Siege Tank (Tank Mode)": {"hp": 170, "armor": 1, "minerals": 55, "seconds": 12, "damage": 25, "bonus": 5, "siege": [80, 15]},
+  "Terran Goliath": {"hp": 240, "armor": 2, "minerals": 62, "seconds": 8, "damage": 34, "bonus": 5},
+  "Terran Siege Tank (Tank Mode)": {"hp": 170, "armor": 1, "minerals": 48, "seconds": 12, "damage": 25, "bonus": 5, "siege": [95, 18]},
   "Terran SCV": {"hp": 400, "armor": 1, "minerals": 25, "seconds": 8},
   "Terran Bunker": {"hp": 1200, "armor": 1, "minerals": 60, "seconds": 20},
   "Terran Machine Shop": {"hp": 900, "minerals": 40, "seconds": 12},
@@ -38,16 +35,20 @@
   "Terran Engineering Bay": {"hp": 1200, "armor": 1},
   "Terran Academy": {"hp": 900, "armor": 1},
   "Terran Armory": {"hp": 1000, "armor": 1},
-  "Terran Supply Depot": {"hp": 500, "armor": 1}
+  "Terran Supply Depot": {"hp": 500, "armor": 1},
+  "Terran Ghost": {"hp": 70, "minerals": 20, "seconds": 6, "damage": 40, "bonus": 4},
+  "Terran Science Facility": {"hp": 1200, "armor": 1},
+  "Terran Covert Ops": {"hp": 700, "armor": 1}
  },
  "upgrades": {
-  "7": {"levels": 1, "minerals": 120, "more": 0, "seconds": 40},
-  "8": {"levels": 1, "minerals": 160, "more": 0, "seconds": 40},
-  "16": {"levels": 1, "minerals": 90, "more": 0, "seconds": 30}
+  "7": {"minerals": 20, "more": 11},
+  "8": {"minerals": 25, "more": 10},
+  "16": {"minerals": 40}
  },
  "techs": {
-  "0": "처음부터",
-  "5": "처음부터",
+  "0": {"minerals": 20},
+  "5": {"minerals": 30},
+  "10": {"minerals": 60},
   "34": "처음부터"
  },
  "sides": {
@@ -57,52 +58,56 @@
     ["Terran Supply Depot", -5, 0], ["Terran Supply Depot", -2, 0], ["Terran Supply Depot", 1, 0], ["Terran Supply Depot", 4, 0],
     ["Terran Supply Depot", -5, 2], ["Terran Supply Depot", -2, 2], ["Terran Supply Depot", 1, 2], ["Terran Supply Depot", 4, 2],
     ["Terran Supply Depot", -5, 4], ["Terran Supply Depot", -2, 4], ["Terran Supply Depot", 1, 4], ["Terran Supply Depot", 4, 4],
-    ["Terran Command Center", -4, 8], ["Terran Engineering Bay", 2, 8], ["Terran Academy", -4, 12], ["Terran Armory", 2, 12],
-    ["Terran Barracks", -4, 16], ["Terran Factory", 1, 16], ["Terran Bunker", 0, 21]
+    ["Terran Command Center", -4, 8], ["Terran Factory", 1.5, 8], ["Terran Barracks", -2, 12], ["Terran Bunker", 0, 17]
    ],
-   "start": {"Terran SCV": 3, "Terran Marine": 6},
-   "trains": ["Terran Marine", "Terran Firebat", "Terran Medic", "Terran Goliath", "Terran Siege Tank (Tank Mode)", "Terran SCV"],
+   "lab": [["Terran Academy", -6.5, -6], ["Terran Armory", -3.5, -6], ["Terran Engineering Bay", 0, -6], ["Terran Science Facility", 4, -6], ["Terran Covert Ops", 7, -6]],
+   "start": {"Terran SCV": 3, "Terran Marine": 6, "Terran Ghost": 1},
+   "trains": ["Terran Marine", "Terran Firebat", "Terran Medic", "Terran Ghost", "Terran Goliath", "Terran Siege Tank (Tank Mode)", "Terran SCV"],
    "builds": ["Terran Bunker", "Terran Machine Shop"]
   }
  },
- "seats": ["테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지"],
+ "seats": ["테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지", "테란 기지"],
  "land": {
-  "size": [128, 96],
+  "size": [192, 96],
   "tileset": "jungle",
   "how": "isom",
   "seed": 4,
-  "dress": 110,
+  "dress": 150,
   "bases": [
-   {"at": [13, 6], "front": "아래"},
-   {"at": [33, 6], "front": "아래"},
-   {"at": [53, 6], "front": "아래"},
-   {"at": [73, 6], "front": "아래"},
-   {"at": [93, 6], "front": "아래"},
-   {"at": [113, 6], "front": "아래"}
+   {"at": [30, 9], "front": "아래"},
+   {"at": [52, 9], "front": "아래"},
+   {"at": [74, 9], "front": "아래"},
+   {"at": [96, 9], "front": "아래"},
+   {"at": [118, 9], "front": "아래"},
+   {"at": [140, 9], "front": "아래"},
+   {"at": [162, 9], "front": "아래"}
   ],
-  "gates": {"앞": [[13, 84], [33, 86], [53, 84], [73, 86], [93, 84], [113, 86]]},
+  "gates": {"앞": [[30, 86], [52, 86], [74, 86], [96, 86], [118, 86], [140, 86], [162, 86]]},
   "features": [
-   {"kind": "못", "line": [[21, 50], [32, 55]], "width": 6},
-   {"kind": "못", "line": [[63, 52], [63, 62]], "width": 7},
-   {"kind": "못", "line": [[94, 55], [105, 50]], "width": 6},
-   {"kind": "언덕", "line": [[2, 62], [2, 74]], "width": 10},
-   {"kind": "언덕", "line": [[126, 62], [126, 74]], "width": 10},
-   {"kind": "풀밭", "line": [[4, 42], [40, 38], [88, 38], [124, 42]], "width": 9},
-   {"kind": "풀밭", "line": [[8, 72], [50, 74], [90, 72], [120, 76]], "width": 8}
+   {"kind": "못", "line": [[37, 51], [46, 55]], "width": 6},
+   {"kind": "못", "line": [[80, 55], [89, 51]], "width": 6},
+   {"kind": "못", "line": [[107, 60], [108, 64]], "width": 5},
+   {"kind": "못", "line": [[126, 51], [134, 55]], "width": 6},
+   {"kind": "못", "line": [[150, 58], [157, 54]], "width": 5},
+   {"kind": "언덕", "line": [[6, 12], [5, 76]], "width": 18},
+   {"kind": "언덕", "line": [[185, 12], [187, 76]], "width": 18},
+   {"kind": "풀밭", "line": [[20, 42], [62, 38], [130, 38], [172, 42]], "width": 9},
+   {"kind": "풀밭", "line": [[22, 72], [74, 74], [134, 72], [170, 76]], "width": 8}
   ]
  },
  "text": {
   "title": "${졸병} ${hordes}부대 막기",
-  "description": "나란히 선 기지에서 ${졸병} ${hordes}부대를 막습니다. 1~${seats}인.",
+  "description": "나란히 선 기지에서 ${졸병} ${hordes}부대를 막습니다. 1~7명.",
   "forces": ["지키는 편", "${졸병} 떼"],
   "names": {"Terran Supply Depot": "창고", "Terran Bunker": "앞벙커"},
   "board": "잡은 수",
-  "briefing": ["${졸병} ${hordes}부대가 아래에서 올라옵니다.", "잡으면 미네랄을 받습니다. 그 돈으로 병력을 뽑으세요.", "기지가 하나라도 남아 있으면 지지 않습니다. 옆 기지도 도와주세요."],
+  "briefing": ["${졸병이} 사람이 있는 줄마다 아래에서 올라옵니다.", "한 기지라도 뚫리면 떼가 남은 기지로 모두 몰려옵니다. 옆 기지도 살펴보세요.", "잡으면 미네랄을 받습니다. 병력을 뽑고, 남는 돈으로 공업을 계속 올리세요."],
   "objectives": "\u0003${졸병} 떼를 막으세요.\n\u0007승리: \u0004${hordes}부대\u0002를 모두 막으면 이깁니다.\n\u0006패배: \u0002모두의 건물이 없어지면 집니다.",
-  "start": "\u0003곧 ${졸병가} 옵니다.\u0002 벙커에 마린을 넣고 SCV를 뒤에 세워 고치세요.",
+  "start": "\u0003곧 ${졸병이} 옵니다.\u0002 벙커에 마린을 넣으세요. \u0004사람 없는 줄\u0002에는 안 옵니다.",
   "tips": [
-   {"at": 70, "say": "\u0004SCV\u0002로 \u0003벙커\u0002를 더 지을 수 있습니다."},
-   {"at": 170, "say": "팩토리에 \u0003머신샵\u0002을 달면 \u0004시즈탱크\u0002가 나옵니다. 시즈모드는 바로 쓸 수 있습니다."}
+   {"at": 100, "say": "공업은 \u0003맨 위 건물 줄\u0002에서 \u0004${levels}단계\u0002까지 올립니다. 돈이 남으면 계속 올리세요."},
+   {"at": 170, "say": "팩토리에 \u0003머신샵\u0002을 달면 \u0004시즈탱크\u0002가 나옵니다. 시즈모드는 머신샵에서 연구합니다."},
+   {"at": 240, "say": "\u0004고스트\u0002는 코버트 옵스에서 \u0003클로킹\u0002을 연구하면 숨을 수 있습니다."}
   ],
   "progress": "\u0007${done}부대를 막았습니다.\u0002 남은 부대: \u0004${left}",
   "breach": "\u0006뚫렸습니다!\u0002 적이 남은 기지로 몰려갑니다. \u0003지도의 신호\u0002를 보세요.",
