@@ -633,6 +633,14 @@ class Refused(unittest.TestCase):
         with self.subTest(why=why), self.assertRaisesRegex(recipe.RecipeError, why):
             recipe.Plan(STATS, spoiled(path, change))
 
+    def test_research_is_instant(self):
+        """연구는 누르면 바로 끝난다. 시간을 두려면 까닭을 적어야 한다."""
+        self.refuse("upgrade.why 에 까닭", lambda d: d["special"].update(seconds=15))
+        self.refuse("upgrade.why 에 까닭", lambda d: d["upgrade"].update(seconds=5))
+        for path in (DESERT, HARBOR, JUNGLE):
+            d = recipe.load(path)
+            self.assertEqual((d["upgrade"].get("seconds", 0), d["special"].get("seconds", 0)), (0, 0))
+
     def test_shape(self):
         """원본의 핵심에서 벗어나거나 끝까지 갈 수 없는 짜임."""
         def flat(d):

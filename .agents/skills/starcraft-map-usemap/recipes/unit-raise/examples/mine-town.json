@@ -1,0 +1,1111 @@
+{
+ "concept": "벌레가 삼킨 광산 마을에 해병 한 명만 살아남았다. 정신체 다섯을 부수고 언덕 위 굴에 있는 여왕을 잡는다.",
+ "dilemmas": [
+  "돈을 새 해병에 쓸까, 공업과 방업에 쓸까",
+  "한 무리만 더 잡을까, 돌아가 고치고 바꿀까",
+  "어느 정신체부터 칠까"
+ ],
+ "size": [
+  96,
+  96
+ ],
+ "difficulty": {
+  "level": "보통",
+  "minutes": [
+   15,
+   60
+  ]
+ },
+ "grow": 1.3,
+ "grow_laid": 0.28,
+ "start": {
+  "how": "given",
+  "ore": 0,
+  "give": {
+   "marine": 1
+  }
+ },
+ "recruit": {
+  "train": {
+   "units": [
+    "marine",
+    "flame",
+    "ghost"
+   ]
+  }
+ },
+ "build": {
+  "worker": {
+   "name": "SCV",
+   "hp": 1600,
+   "price": 500,
+   "seconds": 1
+  },
+  "floor": "Rocky Ground",
+  "list": [
+   {
+    "unit": "Terran Supply Depot",
+    "name": "서플라이 디팟",
+    "hp": 10000,
+    "price": 3000,
+    "seconds": 10
+   },
+   {
+    "unit": "Terran Missile Turret",
+    "name": "미사일 터렛",
+    "hp": 10000,
+    "price": 2000,
+    "seconds": 10,
+    "hit": 150
+   },
+   {
+    "unit": "Terran Bunker",
+    "name": "벙커",
+    "hp": 20000,
+    "price": 4000,
+    "seconds": 10
+   }
+  ]
+ },
+ "supply": 6,
+ "heroes": [
+  {
+   "unit": "ace",
+   "by": "goal",
+   "from": "marine",
+   "after": [
+    "tower1",
+    "tower2",
+    "tower3",
+    "tower4",
+    "tower5"
+   ]
+  }
+ ],
+ "upgrade": {
+  "first": 10,
+  "step": 10
+ },
+ "exchange": [
+  [
+   1000,
+   300
+  ],
+  [
+   10000,
+   3000
+  ]
+ ],
+ "heal": {
+  "home": 1,
+  "healer": {
+   "unit": "Terran Medic",
+   "name": "메딕",
+   "price": 250,
+   "seconds": 5
+  },
+  "field": {
+   "score": 100,
+   "at": [
+    [
+     59.5,
+     34.5
+    ],
+    [
+     12,
+     63
+    ]
+   ]
+  }
+ },
+ "units": {
+  "marine": {
+   "unit": "Terran Marine",
+   "name": "해병",
+   "hp": 3200,
+   "armor": 10,
+   "hit": 26,
+   "bonus": 5,
+   "price": 5200,
+   "seconds": 10
+  },
+  "flame": {
+   "unit": "Terran Firebat",
+   "name": "파벳",
+   "hp": 4200,
+   "armor": 12,
+   "hit": 40,
+   "bonus": 6,
+   "price": 6000,
+   "seconds": 10
+  },
+  "ghost": {
+   "unit": "Terran Ghost",
+   "name": "고스트",
+   "hp": 9000,
+   "armor": 20,
+   "hit": 90,
+   "bonus": 12,
+   "price": 24000,
+   "seconds": 12
+  },
+  "ace": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "짐 레이너",
+   "hp": 16000,
+   "armor": 150,
+   "hit": 130,
+   "bonus": 25
+  }
+ },
+ "foes": {
+  "dog": {
+   "unit": "Zerg Zergling",
+   "name": "저글링",
+   "hp": 80,
+   "armor": 2,
+   "hit": 15
+  },
+  "spit": {
+   "unit": "Zerg Hydralisk",
+   "name": "히드라",
+   "hp": 150,
+   "armor": 2,
+   "hit": 60
+  },
+  "red": {
+   "unit": "Devouring One (Zergling)",
+   "name": "붉은 저글링",
+   "hp": 420,
+   "armor": 7,
+   "hit": 109
+  },
+  "brute": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "헌터 킬러",
+   "hp": 1440,
+   "armor": 10,
+   "hit": 598
+  },
+  "muta": {
+   "unit": "Zerg Mutalisk",
+   "name": "뮤탈리스크",
+   "hp": 300,
+   "armor": 5,
+   "hit": 120
+  },
+  "ultra": {
+   "unit": "Zerg Ultralisk",
+   "name": "울트라",
+   "hp": 9200,
+   "armor": 30,
+   "hit": 4200
+  },
+  "spine": {
+   "unit": "Zerg Sunken Colony",
+   "name": "성큰",
+   "hp": 500,
+   "armor": 15,
+   "hit": 200
+  },
+  "queen": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "토라스크",
+   "hp": 180000,
+   "armor": 80,
+   "hit": 10000
+  }
+ },
+ "land": {
+  "tileset": "Badlands",
+  "style": "isom",
+  "wall": "High Dirt",
+  "floor": "Dirt",
+  "seed": 7,
+  "doodads": 130,
+  "blots": [
+   [
+    "Grass",
+    -0.15,
+    1
+   ],
+   [
+    "Rocky Ground",
+    0.34,
+    1.2
+   ],
+   [
+    "Mud",
+    0.42,
+    2
+   ],
+   [
+    "High Grass",
+    0.05,
+    2,
+    1
+   ]
+  ],
+  "paint": [
+   [
+    "Structure",
+    {
+     "at": [
+      24,
+      31
+     ],
+     "r": [
+      1.6,
+      0.8
+     ],
+     "corner": 2
+    }
+   ],
+   [
+    "Structure",
+    {
+     "at": [
+      73,
+      79
+     ],
+     "r": [
+      1.6,
+      0.8
+     ],
+     "corner": 2
+    }
+   ]
+  ]
+ },
+ "rooms": [
+  {
+   "id": "home",
+   "at": [
+    86,
+    9
+   ],
+   "r": [
+    9,
+    8
+   ],
+   "corner": 6
+  },
+  {
+   "id": "yard",
+   "points": [
+    [
+     70,
+     23
+    ],
+    [
+     83,
+     18
+    ],
+    [
+     96,
+     22
+    ],
+    [
+     96,
+     33
+    ],
+    [
+     83,
+     37
+    ],
+    [
+     70,
+     32
+    ]
+   ],
+   "from": "home",
+   "width": 8,
+   "laid": [
+    {
+     "foes": {
+      "dog": 6
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 1
+   },
+   "clutter": 2
+  },
+  {
+   "id": "quarry",
+   "points": [
+    [
+     42,
+     23
+    ],
+    [
+     56,
+     18
+    ],
+    [
+     66,
+     24
+    ],
+    [
+     64,
+     35
+    ],
+    [
+     53,
+     41
+    ],
+    [
+     41,
+     36
+    ],
+    [
+     37,
+     29
+    ]
+   ],
+   "from": "yard",
+   "width": 10,
+   "laid": [
+    {
+     "foes": {
+      "dog": 6
+     },
+     "groups": 4
+    },
+    {
+     "foes": {
+      "dog": 4,
+      "spit": 2
+     },
+     "groups": 5
+    }
+   ],
+   "guards": {
+    "spine": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "mesa",
+   "points": [
+    [
+     48,
+     50
+    ],
+    [
+     61,
+     45
+    ],
+    [
+     74,
+     50
+    ],
+    [
+     88,
+     45
+    ],
+    [
+     96,
+     48
+    ],
+    [
+     96,
+     60
+    ],
+    [
+     82,
+     64
+    ],
+    [
+     66,
+     61
+    ],
+    [
+     50,
+     62
+    ]
+   ],
+   "from": "yard",
+   "high": 1,
+   "ramp": {
+    "at": [
+     82,
+     41
+    ],
+    "down": "up_right"
+   },
+   "laid": [
+    {
+     "foes": {
+      "spit": 4,
+      "dog": 3
+     },
+     "groups": 7
+    },
+    {
+     "foes": {
+      "dog": 8
+     },
+     "groups": 6
+    }
+   ],
+   "guards": {
+    "spine": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "valley",
+   "points": [
+    [
+     0,
+     22
+    ],
+    [
+     14,
+     18
+    ],
+    [
+     28,
+     23
+    ],
+    [
+     31,
+     34
+    ],
+    [
+     18,
+     41
+    ],
+    [
+     0,
+     38
+    ]
+   ],
+   "from": "quarry",
+   "width": 10,
+   "laid": [
+    {
+     "foes": {
+      "spit": 4,
+      "dog": 4
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "red": 3
+     },
+     "groups": 4
+    }
+   ],
+   "guards": {
+    "spine": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "sump",
+   "points": [
+    [
+     0,
+     51
+    ],
+    [
+     16,
+     47
+    ],
+    [
+     31,
+     52
+    ],
+    [
+     37,
+     62
+    ],
+    [
+     24,
+     68
+    ],
+    [
+     0,
+     65
+    ]
+   ],
+   "from": "valley",
+   "width": 15,
+   "laid": [
+    {
+     "foes": {
+      "red": 4
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "spit": 5
+     },
+     "groups": 3
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  },
+  {
+   "id": "flats",
+   "points": [
+    [
+     46,
+     73
+    ],
+    [
+     60,
+     68
+    ],
+    [
+     76,
+     73
+    ],
+    [
+     96,
+     68
+    ],
+    [
+     96,
+     82
+    ],
+    [
+     80,
+     88
+    ],
+    [
+     62,
+     84
+    ],
+    [
+     48,
+     86
+    ]
+   ],
+   "from": "sump",
+   "width": 10,
+   "via": [
+    [
+     40,
+     74
+    ]
+   ],
+   "laid": [
+    {
+     "foes": {
+      "red": 4
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "brute": 2,
+      "spit": 3
+     },
+     "groups": 3
+    }
+   ],
+   "guards": {
+    "spine": 4
+   },
+   "clutter": 4
+  },
+  {
+   "id": "lair",
+   "points": [
+    [
+     0,
+     78
+    ],
+    [
+     14,
+     74
+    ],
+    [
+     28,
+     79
+    ],
+    [
+     36,
+     84
+    ],
+    [
+     36,
+     96
+    ],
+    [
+     0,
+     96
+    ]
+   ],
+   "from": "sump",
+   "high": 1,
+   "ramp": {
+    "at": [
+     18,
+     71
+    ],
+    "down": "up_right"
+   },
+   "lock": [
+    "tower1",
+    "tower2",
+    "tower3",
+    "tower4",
+    "tower5"
+   ],
+   "laid": [
+    {
+     "foes": {
+      "brute": 3,
+      "red": 4
+     },
+     "groups": 7
+    },
+    {
+     "foes": {
+      "ultra": 2,
+      "red": 3
+     },
+     "groups": 5
+    },
+    {
+     "foes": {
+      "brute": 5
+     },
+     "groups": 3
+    }
+   ],
+   "guards": {
+    "spine": 3
+   },
+   "clutter": 3
+  }
+ ],
+ "home": {
+  "start": [
+   87,
+   11
+  ],
+  "heal": [
+   90,
+   6
+  ],
+  "exchange": [
+   82,
+   6
+  ]
+ },
+ "base": {
+  "at": [
+   36,
+   7.5
+  ],
+  "r": [
+   36,
+   7.5
+  ],
+  "high": 1
+ },
+ "sites": [
+  {
+   "id": "mine1",
+   "room": "yard",
+   "unit": "Infested Command Center",
+   "name": "감염된 광산",
+   "at": [
+    83,
+    29
+   ],
+   "hp": 2200,
+   "armor": 12,
+   "reward": {
+    "score": 10000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "dog": 2
+     },
+     "every": 8
+    }
+   ]
+  },
+  {
+   "id": "vat",
+   "room": "quarry",
+   "unit": "Zerg Defiler Mound",
+   "name": "독 웅덩이",
+   "at": [
+    52,
+    30
+   ],
+   "hp": 1600,
+   "armor": 20,
+   "reward": {
+    "score": 6000
+   }
+  },
+  {
+   "id": "tower1",
+   "room": "quarry",
+   "unit": "Zerg Cerebrate",
+   "name": "정신체",
+   "at": [
+    60,
+    24
+   ],
+   "hp": 3800,
+   "armor": 55,
+   "reward": {
+    "score": 45000
+   },
+   "burst": [
+    {
+     "dog": 12,
+     "spit": 3
+    }
+   ]
+  },
+  {
+   "id": "tower2",
+   "room": "mesa",
+   "unit": "Zerg Cerebrate",
+   "name": "정신체",
+   "at": [
+    90,
+    53
+   ],
+   "hp": 3800,
+   "armor": 55,
+   "reward": {
+    "score": 45000
+   },
+   "burst": [
+    {
+     "spit": 8
+    }
+   ]
+  },
+  {
+   "id": "mine2",
+   "room": "mesa",
+   "unit": "Zerg Lair",
+   "name": "레어",
+   "at": [
+    70,
+    55
+   ],
+   "hp": 2400,
+   "armor": 15,
+   "reward": {
+    "score": 10000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "dog": 3,
+      "spit": 1
+     },
+     "every": 10,
+     "after": "mine1"
+    }
+   ],
+   "burst": [
+    {
+     "dog": 8
+    }
+   ]
+  },
+  {
+   "id": "tower3",
+   "room": "valley",
+   "unit": "Zerg Cerebrate",
+   "name": "정신체",
+   "at": [
+    8,
+    28
+   ],
+   "hp": 3800,
+   "armor": 55,
+   "reward": {
+    "score": 45000
+   },
+   "burst": [
+    {
+     "red": 8
+    }
+   ]
+  },
+  {
+   "id": "mine3",
+   "room": "sump",
+   "unit": "Zerg Hatchery",
+   "name": "해처리",
+   "at": [
+    20,
+    57
+   ],
+   "hp": 2600,
+   "armor": 18,
+   "reward": {
+    "score": 10000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "red": 2,
+      "spit": 2,
+      "muta": 1
+     },
+     "every": 10,
+     "after": "mine2"
+    }
+   ],
+   "burst": [
+    {
+     "red": 6
+    }
+   ]
+  },
+  {
+   "id": "tower4",
+   "room": "sump",
+   "unit": "Zerg Cerebrate",
+   "name": "정신체",
+   "at": [
+    7,
+    58
+   ],
+   "hp": 3800,
+   "armor": 55,
+   "reward": {
+    "score": 45000
+   },
+   "burst": [
+    {
+     "red": 6,
+     "brute": 1,
+     "muta": 3
+    }
+   ]
+  },
+  {
+   "id": "tower5",
+   "room": "flats",
+   "unit": "Zerg Cerebrate",
+   "name": "정신체",
+   "at": [
+    90,
+    76
+   ],
+   "hp": 3800,
+   "armor": 55,
+   "reward": {
+    "score": 45000
+   },
+   "burst": [
+    {
+     "brute": 3,
+     "red": 3
+    }
+   ]
+  },
+  {
+   "id": "vat2",
+   "room": "flats",
+   "unit": "Zerg Defiler Mound",
+   "name": "독 웅덩이",
+   "at": [
+    66,
+    78
+   ],
+   "hp": 1600,
+   "armor": 20,
+   "reward": {
+    "score": 6000
+   }
+  },
+  {
+   "id": "hive",
+   "room": "lair",
+   "unit": "Zerg Hive",
+   "name": "하이브",
+   "at": [
+    30,
+    90
+   ],
+   "hp": 12600,
+   "armor": 90,
+   "reward": {
+    "score": 40000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "red": 5,
+      "brute": 1,
+      "muta": 2
+     },
+     "every": 11,
+     "after": "mine3"
+    }
+   ],
+   "burst": [
+    {
+     "brute": 6,
+     "red": 6
+    }
+   ]
+  },
+  {
+   "id": "nest",
+   "room": "lair",
+   "unit": "Mature Crysalis",
+   "name": "거대 번데기",
+   "at": [
+    8,
+    86
+   ],
+   "hp": 25200,
+   "armor": 95,
+   "reward": {
+    "score": 80000
+   },
+   "spawn": [
+    {
+     "how": "march",
+     "foes": {
+      "brute": 2,
+      "ultra": 1
+     },
+     "every": 12,
+     "after": "hive"
+    }
+   ],
+   "burst": [
+    {
+     "brute": 7
+    },
+    {
+     "ultra": 5,
+     "red": 6
+    }
+   ]
+  }
+ ],
+ "traps": [
+  {
+   "at": [
+    34,
+    29
+   ],
+   "foes": {
+    "dog": 8
+   }
+  },
+  {
+   "at": [
+    24,
+    44
+   ],
+   "foes": {
+    "spit": 5
+   }
+  },
+  {
+   "at": [
+    56,
+    77
+   ],
+   "foes": {
+    "brute": 2,
+    "red": 3
+   }
+  }
+ ],
+ "end": {
+  "win": "boss",
+  "boss": {
+   "foe": "queen",
+   "at": [
+    18,
+    88
+   ],
+   "after": "nest",
+   "spawn": {
+    "foes": {
+     "brute": 3,
+     "ultra": 1
+    },
+    "every": 8
+   }
+  }
+ },
+ "names": {
+  "exchange": "환전 요원",
+  "heal": "메딕",
+  "clutter": {
+   "Zerg Creep Colony": "크립 콜로니",
+   "Zerg Spore Colony": "스포어",
+   "Zerg Evolution Chamber": "에볼루션 챔버",
+   "Zerg Hydralisk Den": "히드라덴",
+   "Zerg Spire": "스파이어"
+  }
+ },
+ "texts": {
+  "title": "마린 키우기 - 광산 마을",
+  "description": "해병 한 명으로 시작해 벌레가 삼킨 광산 마을을 되찾는 맵. 정신체 5기를 모두 부수면 여왕의 굴이 열립니다. 1~${players}인.",
+  "forces": [
+   "해병대",
+   "벌레"
+  ],
+  "board": "점수",
+  "briefing": [
+   "해병 한 명과 미네랄 0원으로 시작합니다. 메딕 옆에서 저그를 잡으세요.",
+   "점수가 쌓이면 환전 요원에게 가서 미네랄로 바꾸고, 공업과 방업부터 올리세요.",
+   "맵에 흩어진 정신체 5기를 모두 부수면 여왕의 굴로 가는 길이 열립니다."
+  ],
+  "objectives": "\\x03할 일\\x02: \\x04정신체 5기\\x02를 부수고 언덕 위 굴의 \\x04${nest}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n\\x03메딕\\x02: 옆에 서 있으면 체력이 다 찹니다. 밖에 있는 메딕은 점수를 받습니다.\n\\x03환전 요원\\x02: 옆에 서 있으면 점수를 미네랄로 바꿉니다.\n\\x03메딕 뽑기\\x02: 바로 사라지면서 내 부대 전체가 낫습니다.\n\\x03짐 레이너\\x02: 정신체를 다 부순 뒤 해병을 환전 요원에게 데려가면 공짜로 바뀝니다.\n\\x03${worker}\\x02: 커맨드 센터에서 뽑아 서플라이, 터렛, 벙커를 짓습니다. \\x06돌밭에는 못 짓습니다.",
+  "start": "\\x03메딕 옆에서 저그를 잡으세요.\\x02 점수가 모이면 \\x03환전 요원\\x02에게 가세요.",
+  "tips": [
+   {
+    "seconds": 40,
+    "text": "뽑고 업글하는 건물은 \\x03벽 너머\\x02에 있습니다. 부대 번호로 지정해 두세요."
+   },
+   {
+    "seconds": 130,
+    "text": "돈이 생기면 \\x03공업과 방업\\x02부터 하세요. 처음에는 몇십 원밖에 안 합니다."
+   },
+   {
+    "seconds": 240,
+    "text": "\\x03${worker}\\x02로 \\x04벙커\\x02와 \\x04터렛\\x02을 지어 두면 쳐들어오는 적을 막기 쉽습니다. 메딕과 환전 요원 둘레 \\x06돌밭에는 못 짓습니다."
+   }
+  ],
+  "arrived": "\\x07${unit} 도착!",
+  "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
+  "hero": "\\x07${unit} 합류!",
+  "locked": "\\x06막혀 있습니다.\\x02 \\x04정신체 5기\\x02를 모두 부숴야 합니다.",
+  "ambush": "\\x06매복이다!\\x02 땅속에서 저그가 튀어나옵니다.",
+  "boss": "\\x06${boss가} 나타났습니다!",
+  "victory": "\\x07${boss} 처치! 승리!",
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02을 더 하고 나가 보세요.",
+  "healed": "\\x07체력이 다 찼습니다!",
+  "aided": "\\x07체력이 다 찼습니다!",
+  "cured": "\\x07메딕이 부대 전체를 치료했습니다!",
+  "traded": "\\x07미네랄 +${gain}!"
+ }
+}

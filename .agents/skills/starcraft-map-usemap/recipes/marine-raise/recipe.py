@@ -63,7 +63,7 @@ COMMANDER = "Alexei Stukov (Ghost)"           # 영웅 단계(options.ranks)를 
 KIN = ("id", "elite", "apex")                 # 싸우는 우리 유닛
 NEEDS = ("concept", "players", "size", "land", "rooms", "home", "hero", "healer", "elite", "upgrade", "start_ore", "exchange",
          "foes", "nests", "final", "boss", "names", "texts")
-OPTIONAL = {"unit": "마린", "posts": [], "raids": [], "traps": [], "hordes": [], "clutter": [], "aid": [], "base": None, "mail": None, "warp": None, "party": 3, "scale": 0, "special": {"price": 0, "seconds": 20},
+OPTIONAL = {"unit": "마린", "posts": [], "raids": [], "traps": [], "hordes": [], "clutter": [], "aid": [], "base": None, "mail": None, "warp": None, "party": 3, "scale": 0, "special": {"price": 0},
             "difficulty": {}, "options": {}}
 ASK = """설계 파일이 없어 맵을 만들지 않았습니다. 레시피는 골격이고 맵의 내용은 그때마다 새로 짭니다.
 NOTES.md 의 "새 맵을 설계하는 순서"를 따라 아래를 정해 JSON 으로 적고 --design 으로 주세요.
@@ -988,7 +988,7 @@ def fill_tables(sections, plan):
     first = u["first"] - u["step"] * START_LEVEL
     drill = [s[k] for s in plan.squads for k in ("weapon", "armor")]
     costs = {i: (first, u["step"], u.get("seconds", 0)) for i in drill}
-    costs.update({i: (sp["price"], 0, sp["seconds"]) for s in plan.squads for i in s["upgrades"]})
+    costs.update({i: (sp["price"], 0, sp.get("seconds", 0)) for s in plan.squads for i in s["upgrades"]})
     upgx, pupx = table["UPGx"], table["PUPx"]
     pupx[:] = bytes(61 * 26) + bytes(61 * 12)
     for i, (base, step, seconds) in costs.items():
@@ -1002,7 +1002,7 @@ def fill_tables(sections, plan):
     ptex[:] = bytes(len(ptex))
     for i in dict.fromkeys(i for s in plan.squads for i in s["techs"]):
         tecx[i] = 0
-        for column, value in enumerate((sp["price"], 0, round(sp["seconds"] * FRAMES), 0)):
+        for column, value in enumerate((sp["price"], 0, round(sp.get("seconds", 0) * FRAMES), 0)):
             struct.pack_into("<H", tecx, 44 + column * 88 + i * 2, value)
         for p in range(seats):
             ptex[p * 44 + i] = 1

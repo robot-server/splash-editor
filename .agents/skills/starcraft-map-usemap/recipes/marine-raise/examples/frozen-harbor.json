@@ -25,7 +25,7 @@
  "healer": {"price": 500, "seconds": 2},
  "elite": {"price": 9000, "hp": 6, "hit": 4, "armor": 123},
  "upgrade": {"first": 90, "step": 20},
- "special": {"price": 150, "seconds": 15},
+ "special": {"price": 150},
  "exchange": [[800, 260], [3000, 1030], [8000, 2880], [25000, 8400]],
  "foes": {
   "zealot": {"unit": "Protoss Zealot", "name": "질럿", "hp": 90, "armor": 1, "hit": 20},

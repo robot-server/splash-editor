@@ -24,7 +24,7 @@
  "healer": {"price": 400, "seconds": 2},
  "elite": {"price": 9000, "hp": 6, "hit": 4, "armor": 123},
  "upgrade": {"first": 100, "step": 20},
- "special": {"price": 200, "seconds": 20},
+ "special": {"price": 200},
  "exchange": [[1000, 450], [2000, 930], [5000, 2300], [10000, 4200], [30000, 12000]],
  "foes": {
   "ling": {"unit": "Zerg Zergling", "name": "저글링", "hp": 75, "armor": 0, "hit": 8},

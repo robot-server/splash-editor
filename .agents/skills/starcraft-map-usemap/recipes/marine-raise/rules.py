@@ -123,6 +123,8 @@ def structure(plan):
     u, rates = d["upgrade"], [ore / points for points, ore in d["exchange"]]
     need(u["first"] >= u["step"] > 0 and u["first"] + 252 * u["step"] <= 65535,
          "upgrade 는 step 이 1 이상, first 가 step 이상, first + 252×step 이 65535 이하여야 합니다. 오를수록 비싸지고 끝없이 오릅니다.")
+    slow = max(u.get("seconds", 0), d["special"].get("seconds", 0))
+    need(0 <= slow <= 1 or u.get("why"), f"업그레이드가 {slow}초 걸립니다. 누르면 바로 끝나는 것이 기본입니다. upgrade.seconds 와 special.seconds 를 빼세요. 기다리는 것이 이 맵의 컨셉이면 upgrade.why 에 까닭을 적으세요.")
     need(d["exchange"] == sorted(d["exchange"]) and max(rates) <= 2 * min(rates), "exchange 는 작은 점수부터 적고, 비율은 두 배 넘게 벌어지지 않게 하세요.")
     after = d["elite"].get("after")
     if after:
