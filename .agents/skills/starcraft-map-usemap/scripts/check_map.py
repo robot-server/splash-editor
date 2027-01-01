@@ -1,7 +1,7 @@
 """다 만든 유즈맵을 한 번에 검사한다: python3 check_map.py 맵.scx ...   (SC_INSTALL 필요, 결과가 하나라도 나쁘면 1)
 
 안 나오는 이름, 못 쓰는 버튼, 벽에 걸려 유닛이 안 나오는 자리, 벽에 닿게 미리 놓은 유닛, 값이 안 보이는 상점, 조각난 바닥 그림, 게임에서 겪은 버그, 게임이 무시하는 변수 자리, 색 없는 글, 다시 저장해도 같은지, verify_map 을 본다. 통과했다고 재미있는 맵은 아니다."""
-import json, os, re, struct, subprocess, sys
+import functools, json, os, re, struct, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -201,6 +201,44 @@ def never_made(s):
     return out
 
 
+def dark_builds(s):
+    """컴퓨터가 트리거로 세우려는 건물 가운데, 그 자리가 컴퓨터에게 안 가 본 검은 땅이라 안 설 수 있는 것: {(유닛, 플레이어): 로케이션들}.
+
+    OpenBW 는 건물의 주인이 안 가 본 칸이 하나라도 있으면 세우지 않는다(can_place_building 의 explored). 실제 게임의 리플레이에서는 검은 땅에도
+    선 일이 있어 늘 그런 것은 아니다. 가리개를 걷어서 잃는 것이 없으니 걷어 두게 한다.
+    사람은 그 자리에 유닛을 데려가는 일이 많아 컴퓨터 것만 본다. 컴퓨터의 가리개를 걷으면 선다: splash-cli fog all 맵 7,8 off"""
+    t, rows, facts = s.get("TRIG", b""), table(s), {r["id"]: r for r in unit_facts.table().values()}
+    wide, high = struct.unpack_from("<2H", s["DIM "])
+    mask, owner, units, out = s.get("MASK", b""), s["OWNR"], s.get("UNIT", b""), {}
+    eyes = {}
+    for o in range(0, len(units) - 35, 36):
+        x, y, n = struct.unpack_from("<3H", units, o + 4)
+        eyes.setdefault(units[o + 16], []).append((x // 32, y // 32, facts[n]["sight"] if n in facts else 0))
+
+    @functools.lru_cache(maxsize=None)
+    def known(who, x, y):
+        k = y * wide + x
+        return k < len(mask) and not mask[k] >> who & 1 or any((x - a) ** 2 + (y - b) ** 2 <= r * r for a, b, r in eyes.get(who, ()))
+
+    for o in range(0, len(t) - 2399, 2400):
+        runs = [i for i in range(8) if t[o + 2372 + i] or t[o + 2372 + 17]]
+        for a in range(o + 320, o + 2368, 32):
+            row = facts.get(struct.unpack_from("<H", t, a + 24)[0])
+            spot, who = struct.unpack_from("<I", t, a)[0], struct.unpack_from("<I", t, a + 16)[0]
+            if t[a + 26] not in (11, 44) or t[a + 28] & 2 or not spot or not row or not row["flags"] & 1:
+                continue
+            left, top, right, bottom = struct.unpack_from("<4I", s["MRGN"], 20 * (spot - 1))
+            w, h = max(1, row["place_w"]), max(1, row["place_h"])
+            x, y = ((left + right) // 2 - w * 16) // 32, ((top + bottom) // 2 - h * 16) // 32
+            cells = [(i, j) for i in range(max(0, x), min(wide, x + w)) for j in range(max(0, y), min(high, y + h))]
+            for one in [who] if who < 8 else runs if who == 13 else range(8) if who == 17 else ():
+                if owner[one] == 5 and not all(known(one, *c) for c in cells):
+                    k = struct.unpack_from("<H", s["MRGN"], 20 * (spot - 1) + 16)[0]
+                    name = rows[k - 1] if 0 < k <= len(rows) else str(spot)
+                    out.setdefault((row["name"], one + 1), []).append(name.decode("utf-8", "replace") if isinstance(name, bytes) else name)
+    return out
+
+
 def check(path):
     """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
     bad, look = [], []
@@ -228,6 +266,10 @@ def check(path):
     never = never_made(s)
     if never:
         bad.append("트리거로 만들어도 게임에 안 나오는 유닛(미리 놓고 옮기거나 다른 유닛을 쓴다): " + ", ".join(f"{n} {k}번" for n, k in never.items()))
+    dark = dark_builds(s)
+    if dark:
+        bad.append("컴퓨터에게 검은 땅이라 트리거로 세워도 안 설 수 있는 건물(splash-cli fog all 맵 컴퓨터번호 off 로 컴퓨터 것만 걷는다): "
+                   + ", ".join(f"P{p} {n} {len(at)}번({at[0]})" for (n, p), at in list(dark.items())[:6]))
     away = turned_away(s)
     if away:
         bad.append(f"돈이 모자라면 돌려보내는 상점 {len(away)}곳: {', '.join(away[:6])}. 그대로 세워 두고 돈이 모이면 바로 사지게 한다")
