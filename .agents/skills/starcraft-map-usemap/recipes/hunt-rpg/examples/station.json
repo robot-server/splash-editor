@@ -1,12 +1,12 @@
 {
   "concept": "우주 정거장 맨 아래 격납고에서 실험체들이 깨어났다. 보안 카드 세 장을 모아 맨 위 함교를 지키는 여왕을 잡아야 나간다.",
   "worries": ["왼쪽 통로로 올라갈까 오른쪽 통로로 올라갈까", "어떤 몸으로 진화할까", "남은 목숨을 언제 걸까"],
-  "players": 4,
   "size": [96, 128],
-  "aim": {"heads": 4, "level": "어려움", "minutes": [20, 50]},
+  "aim": {"heads": 3, "level": "어려움", "minutes": [25, 90]},
   "terrain": {
     "tileset": 1, "base": "Space", "seed": 41, "doodads": 90,
     "rects": [
+      {"floor": "Dark Platform", "box": [6, 2, 26, 17]}, {"floor": "Platform", "box": [8, 3, 22, 15]},
       {"floor": "Dark Platform", "box": [4, 94, 56, 32]}, {"floor": "Platform", "box": [6, 96, 52, 28]}, {"floor": "Plating", "box": [18, 104, 28, 18]},
       {"floor": "Dark Platform", "box": [64, 96, 30, 28]}, {"floor": "Platform", "box": [66, 98, 26, 24]}, {"floor": "Plating", "box": [74, 104, 10, 12]},
       {"floor": "Dark Platform", "box": [10, 60, 38, 26]}, {"floor": "Platform", "box": [12, 62, 34, 22]}, {"floor": "Plating", "box": [22, 66, 14, 14]},
@@ -30,74 +30,77 @@
       {"unit": "Zerg Sunken Colony", "hp": 500, "armor": 2, "damage": 45, "at": [[24, 97], [33, 97], [55, 104], [55, 114]]}
     ]
   },
-  "growth": {"point_every": 1600, "points": 20, "evolve": [4500, 17000], "attack": 14, "armor": 14,
+  "labs": [9, 4, 19, 13],
+  "growth": {"point_every": 1600, "evolve": [3800, 12500],
              "fork": {"at": [[26, 119], [37, 119]], "beacon": "Protoss Beacon", "sign": "진화 고르기"}},
   "lives": {"count": 3, "seconds": 15},
+  "ai": false,
   "raid": {"first": 240, "every": 150, "turn": true,
            "gates": [{"at": [29, 66], "foes": {"guard": 5}}, {"at": [79, 104], "foes": {"guard": 4, "burner": 2}, "from": 600}]},
-  "roam": [{"foe": "patrol", "cap": 3, "every": 40, "leg": 16, "path": [[54, 72], [77, 82], [81, 52], [49, 36], [21, 54]], "until": "armory"}],
+  "crowd": [1, 1.9, 2.8, 3.6, 4.4, 5.2],
+  "roam": [{"foe": "patrol", "cap": 1, "every": 80, "leg": 16, "path": [[54, 72], [77, 82], [81, 52], [49, 36], [21, 54]], "until": "armory"}],
   "foes": {
     "guard": {"unit": "Terran Marine", "name": "경비병", "hp": 90, "armor": 0, "damage": 18},
     "burner": {"unit": "Terran Firebat", "name": "화염병", "hp": 190, "armor": 1, "damage": 36},
-    "walker": {"unit": "Terran Goliath", "name": "경비 로봇", "hp": 420, "armor": 2, "damage": 56},
-    "patrol": {"unit": "Gui Montag (Firebat)", "name": "순찰대", "hp": 260, "armor": 1, "damage": 42}
+    "walker": {"unit": "Terran Goliath", "name": "경비 로봇", "hp": 420, "armor": 2, "damage": 70},
+    "patrol": {"unit": "Gui Montag (Firebat)", "name": "순찰대", "hp": 200, "armor": 1, "damage": 42}
   },
   "buildings": {
     "Terran Barracks": {"hp": 1350, "armor": 2},
     "Terran Command Center": {"hp": 2300, "armor": 3},
     "Protoss Pylon": {"hp": 300, "shields": 100, "armor": 1},
-    "Protoss Photon Cannon": {"hp": 300, "shields": 100, "armor": 1, "damage": 56},
+    "Protoss Photon Cannon": {"hp": 180, "shields": 100, "armor": 1, "damage": 64},
     "Terran Supply Depot": {"hp": 600, "armor": 1}
   },
   "bases": [
     {"id": "quarters", "at": [29, 72], "radius": 9, "nest": "Terran Barracks", "first": true,
-     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 1], ["Terran Supply Depot", 2]], "spawn": [{"foe": "guard", "cap": 14, "every": 5}]},
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 1], ["Terran Supply Depot", 2]], "spawn": [{"foe": "guard", "cap": 8, "every": 6}]},
     {"id": "cargo", "at": [80, 109], "radius": 10, "nest": "Terran Barracks",
      "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2], ["Terran Supply Depot", 3]],
-     "spawn": [{"foe": "guard", "cap": 8, "every": 6}, {"foe": "burner", "cap": 5, "every": 12}]},
+     "spawn": [{"foe": "guard", "cap": 5, "every": 6}, {"foe": "burner", "cap": 3, "every": 12}]},
     {"id": "power", "at": [76, 70], "radius": 11, "nest": "Terran Command Center", "nest_at": [70, 65], "spawn_at": [76, 78],
      "buildings": [["Protoss Pylon", 4, [[86, 64], [86, 72], [80, 63], [80, 70]]],
                    ["Protoss Photon Cannon", 9, [[83, 62], [88, 62], [83, 65], [88, 66], [83, 69], [88, 70], [83, 73], [88, 74], [77, 66]]]],
-     "spawn": [{"foe": "burner", "cap": 9, "every": 10}]},
+     "spawn": [{"foe": "burner", "cap": 5, "every": 10}]},
     {"id": "lab", "at": [21, 35], "radius": 11, "nest": "Terran Command Center", "nest_at": [28, 30], "spawn_at": [21, 43],
      "buildings": [["Protoss Pylon", 4, [[11, 29], [11, 37], [17, 28], [17, 35]]],
                    ["Protoss Photon Cannon", 9, [[8, 27], [14, 26], [8, 31], [14, 31], [8, 35], [14, 35], [8, 39], [14, 39], [20, 31]]]],
-     "spawn": [{"foe": "guard", "cap": 10, "every": 6}, {"foe": "walker", "cap": 3, "every": 28}]},
+     "spawn": [{"foe": "guard", "cap": 6, "every": 6}, {"foe": "walker", "cap": 2, "every": 28}]},
     {"id": "armory", "at": [77, 33], "radius": 11, "nest": "Terran Command Center", "nest_at": [69, 28], "spawn_at": [76, 41],
      "buildings": [["Protoss Pylon", 4, [[86, 26], [86, 34], [80, 26], [80, 33]]],
                    ["Protoss Photon Cannon", 10, [[83, 24], [88, 24], [83, 28], [88, 28], [83, 32], [88, 32], [83, 36], [88, 36], [77, 28], [77, 32]]]],
-     "spawn": [{"foe": "walker", "cap": 6, "every": 24}]}
+     "spawn": [{"foe": "walker", "cap": 3, "every": 24}]}
   ],
-  "finale": {"kind": "boss", "unit": "Infested Kerrigan (Infested Terran)", "name": "실험체 여왕", "hp": 9000, "armor": 3, "damage": 120,
+  "finale": {"kind": "boss", "unit": "Infested Kerrigan (Infested Terran)", "name": "실험체 여왕", "hp": 9000, "armor": 3, "damage": 160,
              "at": [49, 12], "with": {"walker": 3}, "comes": 60},
   "disk": {"unit": "Data Disc"},
   "disks": [{"at": [86, 67], "base": "power"}, {"at": [11, 33], "base": "lab"}, {"at": [86, 30], "base": "armory"}],
   "classes": [
-    {"id": "claw", "pad": [20, 107], "lab": [11, 110], "stages": [
+    {"id": "claw", "seats": 2, "pad": [20, 107], "stages": [
       {"unit": "Zerg Zergling", "hp": 640, "armor": 3, "damage": 15, "bonus": 1},
       [{"unit": "Devouring One (Zergling)", "name": "칼날", "hp": 950, "armor": 5, "damage": 34, "bonus": 2},
        {"unit": "Zerg Ultralisk", "name": "뿔", "hp": 1500, "armor": 7, "damage": 44, "bonus": 2}],
       {"unit": "Torrasque (Ultralisk)", "hp": 2100, "armor": 8, "damage": 95, "bonus": 5}]},
-    {"id": "blade", "pad": [25, 101], "lab": [14, 100], "stages": [
-      {"unit": "Protoss Zealot", "hp": 400, "shields": 120, "armor": 4, "damage": 16, "bonus": 1},
+    {"id": "blade", "seats": 2, "pad": [25, 101], "stages": [
+      {"unit": "Protoss Zealot", "hp": 520, "shields": 120, "armor": 5, "damage": 19, "bonus": 1},
       [{"unit": "Fenix (Zealot)", "name": "검사", "hp": 750, "shields": 250, "armor": 6, "damage": 34, "bonus": 2},
        {"unit": "Protoss Archon", "name": "번개", "hp": 200, "shields": 800, "armor": 3, "damage": 40, "bonus": 2}],
       {"unit": "Tassadar/Zeratul (Archon)", "hp": 700, "shields": 1100, "armor": 8, "damage": 85, "bonus": 4}]},
-    {"id": "sniper", "pad": [37, 101], "lab": [47, 100], "stages": [
-      {"unit": "Terran Ghost", "hp": 420, "armor": 3, "damage": 54, "bonus": 3},
+    {"id": "sniper", "seats": 2, "pad": [37, 101], "stages": [
+      {"unit": "Terran Ghost", "hp": 460, "armor": 3, "damage": 54, "bonus": 3},
       [{"unit": "Sarah Kerrigan (Ghost)", "name": "저격수", "hp": 700, "armor": 4, "damage": 130, "bonus": 8},
        {"unit": "Samir Duran (Ghost)", "name": "돌격수", "hp": 1050, "armor": 6, "damage": 90, "bonus": 6}],
       {"unit": "Alexei Stukov (Ghost)", "hp": 1500, "armor": 7, "damage": 320, "bonus": 16}]},
-    {"id": "rider", "pad": [42, 107], "lab": [51, 110], "stages": [
+    {"id": "rider", "seats": 2, "pad": [42, 107], "stages": [
       {"unit": "Terran Vulture", "hp": 460, "armor": 3, "damage": 52, "bonus": 3},
       {"unit": "Jim Raynor (Vulture)", "hp": 900, "armor": 5, "damage": 120, "bonus": 8},
       {"unit": "Alan Schezar (Goliath)", "hp": 1700, "armor": 7, "damage": 105, "bonus": 6}]}
   ],
   "text": {
     "title": "\u0004정거장 탈출 \u0007RPG",
-    "description": "괴물이 되어 정거장을 뚫고 나가세요\n카드 {disks}장을 모으고 여왕을 잡으면 승리\n1~4인 협동, 목숨 {lives}개",
+    "description": "괴물이 되어 정거장을 뚫고 나가세요\n카드 {disks}장을 모으고 여왕을 잡으면 승리\n1~{players}인 협동, 목숨 {lives}개",
     "forces": {"people": "실험체", "foes": "경비대"},
-    "names": {"ship": "격납고", "chooser": "깨어난 사람", "lab": "변이 장치", "disk": "보안 카드", "Terran Barracks": "경비 초소", "Terran Command Center": "경비 본부",
+    "names": {"ship": "격납고", "chooser": "깨어난 사람", "lab": "변이 장치", "upgrade": "변이 장치 켜기", "disk": "보안 카드", "Terran Barracks": "경비 초소", "Terran Command Center": "경비 본부",
               "Protoss Pylon": "발전기", "Protoss Photon Cannon": "자동 포탑", "Terran Supply Depot": "창고", "Zerg Sunken Colony": "촉수"},
     "classes": {
       "claw": {"name": "짐승", "hint": "빠르게 달라붙습니다. 진화할 때 빠른 몸과 튼튼한 몸 중에서 고릅니다."},
@@ -122,9 +125,9 @@
     "goal_choose": "\u0003비콘에 올라가 몸 고르기\n\u0002{classes}",
     "picked": "\u0007{name|을} 골랐습니다. \u0004{hint}",
     "first": "\u0003시작! \u0004{easy}부터 가세요. 격납고 위쪽 통로로 나가면 됩니다.\n오른쪽 통로는 화물칸으로 이어집니다.",
-    "goal": "\u0007카드 {disks}장을 모으고 여왕 처치\n\u0002- 카드는 \u0004발전실, 연구실, 무기고\u0002에 있습니다.\n\u0002- 다 모으면 맨 위 \u0004함교\u0002에 여왕이 나옵니다.\n\u0002- 점수 \u0004{every}점\u0002마다 강화 1점 (\u0004격납고 왼쪽 아래\u0002)\n\u0002- 점수 \u0004{evolve}점\u0002에 진화. 처음 진화는 \u0004아래쪽 두 비콘\u0002에서 고릅니다.\n\u0006- 목숨 {lives}개를 모두가 다 쓰면 집니다.",
-    "upgrade": "\u0004여기 서 있으면 변이 장치를 쓸 수 있습니다.\n공격과 방어 중에서 골라 올리세요.",
-    "point": "\u0007강화 점수를 얻었습니다. \u0004({count}/{points})",
+    "goal": "\u0007카드 {disks}장을 모으고 여왕 처치\n\u0002- 카드는 \u0004발전실, 연구실, 무기고\u0002에 있습니다.\n\u0002- 다 모으면 맨 위 \u0004함교\u0002에 여왕이 나옵니다.\n\u0002- 점수 \u0004{every}점\u0002마다 강화 1점 (\u0004격납고 왼쪽 아래 비콘\u0002)\n\u0002- 점수 \u0004{evolve}점\u0002에 진화. 처음 진화는 \u0004아래쪽 두 비콘\u0002에서 고릅니다.\n\u0006- 목숨 {lives}개를 모두가 다 쓰면 집니다.",
+    "upgrade": "\u0004여기 서 있으면 \u0003북서쪽 발판\u0004에 있는 변이 장치를 쓸 수 있습니다.\n화면에 나온 내 장치를 눌러 공격이나 방어를 올리세요.",
+    "point": "\u0007강화 점수를 얻었습니다.",
     "evolved": "\u0007{name|으로} 변했습니다!",
     "fork": "\u0003진화할 때가 됐습니다. \u0004격납고 아래쪽 왼쪽 비콘은 {way1}, 오른쪽 비콘은 {way2}입니다.",
     "enter": "\u0004{name}에 들어왔습니다. 적: {foe}\n{hint}",

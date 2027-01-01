@@ -3,18 +3,16 @@
     "supplies": {
       "bag": [61, 51], "use": [67, 51], "beacon": "Zerg Beacon", "sign": "무전실", "max": 1, "rest": 60,
       "items": [
-        {"id": "backup", "effect": "call", "unit": "Protoss Dark Archon", "name": "호출기", "price": 4, "pad": [64, 74],
+        {"id": "backup", "effect": "call", "unit": "Unclean One (Defiler)", "name": "호출기", "price": 4, "pad": [64, 74],
          "used": "\u0007지원 로봇이 곁에 내려왔습니다. \u0004다음 호출은 {rest}초 뒤에 됩니다.",
-         "call": {"unit": "Terran Goliath", "name": "지원 로봇", "hp": 750, "armor": 1, "damage": 90, "count": 3, "seconds": 45,
+         "call": {"unit": "Terran Goliath", "name": "지원 로봇", "hp": 1000, "armor": 1, "damage": 160, "count": 3, "seconds": 45,
                   "over": "\u0004{name|이} 돌아갔습니다."}}
       ],
       "text": {
         "guide": "\u0004섬 남쪽 비콘에서 강화 점수로 호출기를 살 수 있습니다: {goods}\n캐논 앞에서 호출기를 북쪽 비콘에 올리면 로봇 셋이 와서 대신 맞고 쏩니다.",
         "goal": "\u0002- \u0004{goods}\u0002. 하나만 들고 있을 수 있고 {rest}초에 한 번 씁니다.",
         "bought": "\u0007{name} 준비됐습니다. \u0004강화 {price}번 몫을 썼습니다. 북쪽 비콘에 올리면 바로 옵니다.",
-        "poor": "\u0006강화 {price}번 몫이 있어야 {name|을} 받습니다.",
         "full": "\u0006{name|을} 이미 들고 있습니다. 쓰고 나서 다시 오세요.",
-        "back": "\u0007호출에 쓴 강화 한 번이 돌아왔습니다.",
         "rest": "\u0006아직 못 부릅니다. \u0004{rest}초에 한 번만 됩니다."
       }
     }
