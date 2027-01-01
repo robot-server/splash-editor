@@ -263,6 +263,8 @@ python3 recipe.py --design 맞춘설계.json 새맵.scx
 
 ## 옛 레시피 다섯에서 안 옮긴 것
 
+옛 레시피는 지웠다. 필요하면 git 이력의 `b30e0be` 에서 꺼내 본다.
+
 | 옛 것 | 안 옮긴 것 | 대신 |
 |---|---|---|
 | `square-defense` | 스톰을 쓰는 물건, 적을 한곳에 모으는 물건 | 물건은 토큰으로 `bomb` `weaken`. 스톰은 `units.spells` |

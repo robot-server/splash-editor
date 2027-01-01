@@ -1,5 +1,0 @@
-{
-  "locations": [{"name": "hero", "box": [54.5, 55.4, 57.5, 57.4]}],
-  "units": [{"unit": "Zerg Beacon", "x": 56, "y": 56.4, "owner": 12},
-            {"unit": "Mineral Field (Type 3)", "x": 50, "y": 56.5, "owner": 12, "resource": 40}]
-}
