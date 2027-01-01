@@ -7,6 +7,7 @@ check_play  한 판을 짧게 모의해 난이도와 "한 가지 방법만으로
 """
 from __future__ import annotations
 
+import bisect
 import collections
 import copy
 import itertools
@@ -19,8 +20,8 @@ import struct
 
 import form
 import rooms as city  # 방 그리기. 이 파일에서는 rooms 라는 이름을 다른 데 쓴다
-from engine import (BARRACKS, BEACON, BUNKER, CLOCK, COLORS, GEAR, GHOST, ITEMS, PRICE, TOWER, allot, core_box, core_share, gear, gear_memory, leavers, night_memory, option, scale,
-                    option_units, plain, portion, scmap, sign, total)
+from engine import (AT_ONCE, BAYS, BEACON, CRAFT, HEAVY, PYLON, TOP, CLOCK, COLORS, GEAR, GHOST, ITEMS, PRICE, SEATS, allot, bay, craft, core_box, gear, gear_memory, labs, flock, levels, more, most, night_memory, option, packs, scaled,
+                    option_units, plain, power, scmap, sign, swarm, total, unit_facts, unlock, upgrade_time, upgrades)
 import compare_maps  # engine 이 scripts 폴더를 길에 넣은 다음이라야 찾는다
 
 # ------------------------------------------------------------------ 기준값 (까닭은 NOTES.md). 시간은 모두 화면 시계의 초다
@@ -33,24 +34,24 @@ RANGE = {
     "hunger": (0.35, 1.5, "식량은 가만히 있어도 줄어야 한다"),
     "infection.contact": (3, 15, "스치기만 해도 감염되거나, 붙어 있어도 괜찮으면 안 된다"),
     "infection.time": (90, 360, "치료제를 구하러 갈 시간은 있고 마음은 급해야 한다"),
-    "party": (2, 6, "여럿이 함께 하는 협동 놀이다"),
     "revive.grace": (20, 90, "혼자 하는 사람이 부활시키러 갈 시간이다"),
     "stipend.max": (3, 15, "지원금은 여러 번 올려야 쓸모가 커진다"),
-    "upgrade.levels": (3, 20, "장비는 여러 번 올릴 수 있어야 한다"),
 }
 OPTION_RANGE = {                # 선택 항목을 켰을 때만 본다
-    "options.build.free": (0, 2, "일꾼이 많으면 벙커가 쉬지 않고 고쳐진다"),
-    "options.build.bunker.hp": (300, 3000, "금방 부서지면 지을 까닭이 없고, 안 부서지면 밤이 무섭지 않다"),
-    "options.build.bunker.armor": (0, 3, "방어력이 높으면 흔한 적이 아예 못 부순다"),
-    "options.build.bunker.cost": (100, 600, "지원금이나 장비와 견줘 고민이 되는 값이어야 한다"),
-    "options.build.bunker.ammo": (0, 60, "탄약이 바닥나면 벙커 안에서도 못 쏜다"),
-    "options.build.bunker.build": (10, 60, "떼가 온 다음에 지으면 늦어야 한다"),
-    "options.build.bunker.limit": (1, 2, "여러 개를 이어 지으면 밤마다 거기만 있게 된다"),
-    "options.build.tower.hp": (80, 400, "길을 통째로 막는 벽이 되면 안 된다"),
-    "options.build.tower.armor": (0, 3, "길을 통째로 막는 벽이 되면 안 된다"),
-    "options.build.tower.cost": (50, 300, "값이 없으면 벽처럼 이어 짓는다"),
-    "options.build.tower.build": (5, 60, "짓는 동안 일꾼을 지켜야 한다"),
-    "options.build.tower.limit": (1, 4, "많으면 길을 막는 벽이 된다"),
+    "build.free": (0, 2, "일꾼이 많으면 벙커가 쉬지 않고 고쳐진다"),
+    "build.shelter.hp": (300, 3000, "금방 부서지면 지을 까닭이 없고, 안 부서지면 밤이 무섭지 않다"),
+    "build.shelter.armor": (0, 3, "방어력이 높으면 흔한 적이 아예 못 부순다"),
+    "build.shelter.cost": (100, 600, "지원금이나 장비와 견줘 고민이 되는 값이어야 한다"),
+    "build.shelter.ammo": (0, 60, "탄약이 바닥나면 벙커 안에서도 못 쏜다"),
+    "build.shelter.build": (10, 60, "떼가 온 다음에 지으면 늦어야 한다"),
+    "build.shelter.limit": (1, 2, "여러 개를 이어 지으면 밤마다 거기만 있게 된다"),
+    "build.tower.hp": (80, 400, "길을 통째로 막는 벽이 되면 안 된다"),
+    "build.tower.armor": (0, 3, "길을 통째로 막는 벽이 되면 안 된다"),
+    "build.tower.cost": (50, 300, "값이 없으면 벽처럼 이어 짓는다"),
+    "build.tower.build": (5, 60, "짓는 동안 일꾼을 지켜야 한다"),
+    "build.tower.limit": (1, 4, "많으면 길을 막는 벽이 된다"),
+    "bomb.size": (3, 6, "한 칸만 날리면 쓸모가 없고, 넓으면 산 사람이 못 피한다"),
+    "bomb.fuse": (5, 12, "내려놓고 물러날 시간은 있어야 한다"),
     "options.eud_night.sight": (4, 8, "너무 짧으면 총을 쏘기도 전에 물리고, 길면 낮과 다를 것이 없다"),
     "options.core.hp": (500, 30000, "들어가자마자 부서지거나 끝까지 안 부서지면 안 된다"),
     "options.core.armor": (0, 100, "처음 장비를 막되 다 올리면 듣는 값이어야 한다"),
@@ -58,7 +59,6 @@ OPTION_RANGE = {                # 선택 항목을 켰을 때만 본다
     "options.core.guard.every": (4, 20, "핵을 치는 동안 계속 나와야 한다"),
     "options.core.guard.cap": (4, 20, "혼자서도 감당할 수 있어야 한다"),
 }
-NO_BUNKER = {"Infested Duran"}  # 벙커에 못 타는 주인공 (docs/unit/heroes.md)
 # 핵으로 못 쓰는 건물: 애벌레가 나오거나, 자원 건물이거나, 드나드는 굴이다
 NO_CORE = {"Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Extractor", "Protoss Assimilator", "Zerg Nydus Canal"}
 RUSH = 5                        # 공격을 한 번도 안 올리고 핵으로 달려가 부술 수 있는 한계(%)
@@ -68,6 +68,7 @@ SKILLS = (("익숙한 사람", 1.0), ("서툰 사람", 0.6))
 SIEGES = (300, 450, 600)        # 핵을 몇 초 쏴야 깨질 만큼 세졌을 때 치러 가는가. 짧을수록 오래 준비한다
 FAIR = 45                       # 선택 항목은 익숙한 사람이 이만큼(%) 이기는 크기로 떼를 줄이고 견준다
 SHELTER = (30, 200, 400)        # 벙커까지 이만큼(초) 안이면 돌아간다, 이만큼 넘는 탄약과 식량이 있으면 밤을 벙커에서 넘긴다
+REBUILD = 8                     # 지을 수 있는 수에 끝이 없으면(원본) 이만큼(초)보다 먼 벙커로는 안 돌아가고 선 자리에 새로 짓는다
 SHELTERED = 20                  # 같은 밤을 벙커 안에서 버티면 적어도 한 경우는 이만큼(%포인트) 더 살아야 한다
 BUILD_GAIN = 35                 # 벙커를 써서 더 이겨도 되는 한계(%포인트)
 BUILD_LOSS = 10                 # 벙커를 써서 덜 이겨도 되는 한계(%포인트)
@@ -76,9 +77,9 @@ FULL = 30                       # ZOMBIE_GAMES 가 이보다 적으면 빨리 �
 BUILD_GAMES = 150               # 벙커를 견주는 판 수. 30판으로는 차이를 못 가린다
 BRIGHT = 3                      # 밤에도 시야가 이만큼 더 긴 동료나 감시탑이 하나는 있어야 고를 것이 생긴다
 CORE_GAIN = 10                  # 핵을 노리는 쪽이 기다리는 쪽보다 이만큼 넘게(%) 더 이기면 기다릴 까닭이 없다
-GOOD = {"익숙한 사람": (50, 98), "서툰 사람": (8, 80)}   # 설계가 정한 인원(party)일 때 탈출한 사람의 비율(%). 자리가 다 찼을 때는 아래쪽만 본다
-ALONE = {"익숙한 사람": (50, 98), "서툰 사람": (10, 85)}  # 사람 수 보정(scale)을 켰을 때만 보는, 혼자일 때의 비율(%)
-GAP = 25                        # 보정을 켰을 때 익숙한 사람이 혼자일 때와 여럿일 때의 차이 한계(%)
+GOOD = {"익숙한 사람": (50, 98), "서툰 사람": (8, 80)}   # 탈출한 사람의 비율(%). 혼자, 자리의 절반, 다 찼을 때 모두 이 안이어야 한다
+ONLY = 15                       # 공격이나 방어 하나만 올리는 것이 고루 올리는 것보다 이만큼(%포인트) 넘게 나으면 안 된다
+EASY = 10                       # 혼자가 여럿보다 이만큼(%포인트) 넘게 더 이기면 안 된다. 혼자가 더 어려운 것은 괜찮다
 STUCK = 50                      # 혼자라도 이만큼(%)의 판에서는 첫 밤을 넘겨 아침을 봐야 한다. 혼자 이기는 비율은 기준으로 삼지 않는다
 LAZY = 20                       # 한 가지 방법만 되풀이했을 때 이겨도 되는 한계(%)
 OPEN_MAX = 24                   # 벽 하나 없는 정사각형 빈터의 한계(타일)
@@ -98,9 +99,9 @@ ITEM_COLOR = {"Mineral Cluster Type 1": "파랑", "Mineral Cluster Type 2": "파
               "Psi Emitter": "은색", "Data Disc": "흰색"}
 
 
-def crowd(d):
-    """떼의 상한에 곱하는 수. 설계가 정한 인원이고, 보정(scale.horde)을 켰으면 자리가 다 찼을 때를 본다."""
-    return d["players"] if scale(d, "horde") else d["party"]
+def half(d):
+    """자리의 절반. 난이도는 혼자, 절반, 다 찼을 때를 모두 잰다."""
+    return max(2, d["players"] // 2)
 
 
 class Bad(SystemExit):
@@ -152,7 +153,7 @@ def player_units(d):
     if option(d, "build"):
         roles.add(option(d, "build")["builder"])
     units = {d["units"][r] for r in roles if r in d["units"]}
-    if "Terran SCV" in units and "barricade" in d["units"]:
+    if units & set(CRAFT) and "barricade" in d["units"]:
         units.add(d["units"]["barricade"])
     units |= {unit for unit, _name, _st, made in option_units(d) if made}
     return units | {x["unit"] for x in d["extra_units"] if x["owner"] <= d["players"]}
@@ -164,7 +165,7 @@ def texts(d):
     """(어디, 글) 목록. 맵에 나타나는 글은 여기 다 있다."""
     out = [(k, d.get(k)) for k in ("title", "description", "objectives", "leaderboard")]
     out += [(f"briefing {i + 1}번째", t) for i, t in enumerate(d.get("briefing", []))]
-    out += [(f"messages.{k}", d.get("messages", {}).get(k)) for k in MESSAGES]
+    out += [(f"messages.{k}", d.get("messages", {}).get(k)) for k in MESSAGES if k != "all_dead" or d["revive"].get("grace")]
     out += [(f"names.{k}", d.get("names", {}).get(k)) for k in d.get("units", {})]
     out += [(f"prop_names.{k}", v) for k, v in d.get("prop_names", {}).items()]
     out += [(f"box_names.{k}", v[0]) for k, v in d.get("box_names", {}).items()]
@@ -178,7 +179,8 @@ def texts(d):
     for key in ("build", "core", "eud_night", "eud_gear"):
         x = option(d, key)
         if x:
-            out += [(f"options.{key}.text.{k}", v) for k, v in x["text"].items()]
+            out += [(f"{'' if key == 'build' else 'options.'}{key}.text.{k}", v) for k, v in x["text"].items()]
+    out += [(f"bomb.text.{k}", v) for k, v in (d.get("bomb") or {"text": {}})["text"].items()]
     out += [(f"options 의 {u} 이름", name) for u, name, _st, _made in option_units(d)]
     return out
 
@@ -186,11 +188,11 @@ def texts(d):
 def times(d):
     """글에 적어도 되는 시간 (칸, 화면 시계의 초)."""
     c = d["clock"]
-    more = [(p, dig(d, p)) for p in ("options.build.bunker.build", "options.build.tower.build", "options.core.guard.every")]
+    more = [(p, dig(d, p)) for p in ("build.shelter.build", "build.tower.build", "options.core.guard.every", "revive.grace", "bomb.fuse")]
     return [(p, v) for p, v in more if v] + [("clock.timer", total(d)), ("clock.soon", c["soon"] * 60), ("clock.day", c["day"]), ("clock.night", c["night"]),
             ("infection.time", d["infection"]["time"]), ("infection.warn", d["infection"]["warn"]),
-            ("infection.contact", d["infection"]["contact"]), ("revive.grace", d["revive"]["grace"]),
-            ("stipend.every", d["stipend"]["every"]), ("upgrade.seconds", d["upgrade"]["seconds"])]
+            ("infection.contact", d["infection"]["contact"]),
+            ("stipend.every", d["stipend"]["every"]), *[("upgrade.seconds", upgrade_time(d))] * (upgrade_time(d) > AT_ONCE)]
 
 
 def clock_words(text):
@@ -251,18 +253,43 @@ def check_form(d, rep=None):
         rep.no("규칙", "dilemmas 가 두 개보다 적습니다. 플레이어가 무엇을 두고 고르는지 먼저 적으세요.")
     for path, (lo, hi, why) in RANGE.items():
         v = dig(d, path)
-        if not lo <= v <= hi:
+        if v is not None and not lo <= v <= hi:
             rep.no("수치", f"{path} = {v} 는 {lo}~{hi} 를 벗어납니다. {why}.")
-    if d["party"] > d["players"]:
-        rep.no("수치", f"party = {d['party']} 는 자리 수 players({d['players']}) 를 넘습니다. 난이도를 맞출 인원을 적으세요.")
-    if (loot := scale(d, "loot")) is not None and not 0.05 <= loot <= 0.25:
-        rep.no("수치", f"scale.loot = {loot} 는 0.05~0.25 를 벗어납니다. 보정을 안 하려면 칸을 지우세요.")
-    weak, heart = scale(d, "core_alone"), option(d, "core")
-    if weak is not None and not heart:
-        rep.no("수치", "scale.core_alone 은 options.core 를 켰을 때만 씁니다. 칸을 지우세요.")
-    elif weak is not None and not heart["hp"] * 0.1 <= weak <= heart["hp"]:
-        rep.no("수치", f"scale.core_alone = {weak} 은 options.core.hp({heart['hp']}) 의 10~100% 로 적으세요.")
-    for path in ("clock.day", "clock.night", "hunger", "chase", "infection.contact", "infection.time", "stipend.every", "stipend.amount",
+    wait, slow = upgrade_time(d), d["upgrade"].get("slow", "").strip()
+    if wait <= 0:
+        rep.no("수치", f"upgrade.seconds = {wait} 는 0보다 커야 합니다. 바로 끝나게 하려면 칸을 지우세요.")
+    elif wait > AT_ONCE and not slow:
+        rep.no("수치", f"upgrade.seconds = {wait} 면 누르고 기다려야 합니다. 바로 끝나게 칸을 지우거나, 기다림이 컨셉에 왜 필요한지 upgrade.slow 에 적으세요.")
+    elif wait <= AT_ONCE and slow:
+        rep.no("수치", "upgrade.slow 는 upgrade.seconds 가 1초를 넘을 때만 적습니다. 칸을 지우세요.")
+    fewer = (d.get("without") or {}).get("seats", "").strip()
+    if d["players"] < SEATS and not fewer:
+        rep.no("규칙", f"players = {d['players']} 이면 자리가 {SEATS - d['players']}개 남습니다. 칸을 지워 {SEATS}명으로 하고 시작 자리와 건물을 늘리거나, 사용자가 바란 것이면 without.seats 에 까닭을 적으세요.")
+    elif d["players"] >= SEATS and fewer:
+        rep.no("규칙", "자리를 다 열었는데 without.seats 에 줄인 까닭을 적었습니다. 지우세요.")
+    by = (d.get("scale") or {}).get("by")
+    if by is not None and (len(by) != d["players"] or by[0] != 1 or any(b <= a for a, b in zip(by, by[1:])) or by[-1] > 8):
+        rep.no("수치", f"scale.by = {by} 는 인원마다 하나씩 {d['players']}개를 적습니다. 첫 수는 1 이고 사람이 늘 때마다 커져야 하며 8 까지입니다.", fatal=True)
+        rep.pause()                                 # 뒤에서 인원마다의 수를 꺼내 쓴다
+    (low, top), why = levels(d), d["upgrade"].get("why", "").strip()
+    if not 0 <= low < top <= TOP or low != int(low) or top != int(top):
+        rep.no("수치", f"upgrade.start = {low}, levels = {top} 입니다. 0 <= start < levels <= {TOP} 인 정수여야 합니다.")
+    elif (low, top) != (0, TOP) and not why:
+        rep.no("수치", f"장비가 {low}단계에서 시작해 {top}단계에서 막힙니다. start 와 levels 를 지우면 0에서 {TOP}단계까지 오릅니다. 플레이어가 세져서 쉬우면 막지 말고 뒤쪽 밤에 더 센 적을 내보내세요. "
+               "사용자가 그렇게 바랐거나 막아야 놀이가 되면 upgrade.why 에 까닭을 적으세요.")
+    elif (low, top) == (0, TOP) and why:
+        rep.no("수치", "upgrade.why 는 upgrade.start 나 levels 를 바꿨을 때만 적습니다. 칸을 지우세요.")
+    if ("chase" in d) != ("sight" in d) or d.get("chase", 1) <= 0:
+        rep.no("수치", "chase 와 sight 는 함께 적거나 함께 뺍니다. 빼면 좀비가 저마다 사람을 찾아가고(원본), 적으면 떼를 한 사람씩 돌아가며 보냅니다.", fatal=True)
+    for key, what in (("bomb", "상점에서 사서 둘레의 모든 것을 날리는 폭탄"), ("build", "로봇으로 감시탑을 짓고, 설계도를 주우면 벙커도 짓는 것")):
+        why = (d.get("without") or {}).get(key, "").strip()
+        if not d.get(key) and not why:
+            rep.no("규칙", f"{key} 가 없습니다. {what}은 원본에 늘 있는 장치입니다. FORMAT.md 를 보고 적거나, 사용자가 빼 달라고 했으면 without.{key} 에 까닭을 적으세요.")
+        elif d.get(key) and why:
+            rep.no("규칙", f"{key} 를 적어 놓고 without.{key} 에 뺀 까닭도 적었습니다. 하나를 지우세요.")
+    if set(d.get("without") or {}) - {"bomb", "build", "seats"}:
+        rep.no("규칙", "without 에는 bomb, build, seats 만 적습니다.")
+    for path in ("clock.day", "clock.night", "hunger", "infection.contact", "infection.time", "stipend.every", "stipend.amount",
                  "start.ammo", "start.food"):
         if dig(d, path) <= 0:
             rep.no("수치", f"{path} 는 0보다 커야 합니다.", fatal=True)
@@ -284,7 +311,9 @@ def check_form(d, rep=None):
     if lack:
         rep.no("글", f"objectives 에 {', '.join(lack)} 이 없습니다. 제목은 {{노랑}}, 이기는 조건은 {{초록}}, 지는 조건은 {{빨강}} 으로 칠하고 {{기본}} 으로 돌아오세요.")
     for k in d["messages"]:
-        if k not in MESSAGES:
+        if k == "all_dead" and not d["revive"].get("grace"):
+            rep.no("글", "messages.all_dead 는 revive.grace 를 적었을 때만 나옵니다. 지금은 모두 죽는 순간 지니 지우세요.")
+        elif k not in MESSAGES:
             rep.no("글", f"messages.{k} 는 쓰이지 않는 칸입니다. FORMAT.md 의 글 표를 보세요.")
     for k in SOUNDS:
         if k not in d["sounds"]:
@@ -302,7 +331,7 @@ def check_form(d, rep=None):
     for role in (*ITEMS, *gear(d)):
         colors[ITEM_COLOR.get(units[role])].append(role)
     if option(d, "build"):
-        colors[ITEM_COLOR.get(option(d, "build")["item"]["unit"])].append("options.build.item")
+        colors[ITEM_COLOR.get(option(d, "build")["item"]["unit"])].append("build.item")
     for color, roles in colors.items():
         if color and len(roles) > 1:
             free = [f"{n}({c})" for n, c in ITEM_COLOR.items() if c not in colors and "Type 2" not in n]
@@ -321,7 +350,8 @@ def check_form(d, rep=None):
         twice[u].append("options")
     named = set(twice) | set(units.values())
     for key, used in (("props", d["props"]), ("extra_units", d["extra_units"]), ("비콘", [{"unit": BEACON}]), ("값을 보여 주는 미네랄", [{"unit": PRICE}]),
-                      ("options.build.barracks", [{"unit": BARRACKS}] * bool(option(d, "build")))):
+                      ("build.unlock", [{"unit": unlock(d)}] * bool(unlock(d))), ("shop.labs", [{"unit": bay(d)["lab"]}] * bool(labs(d))),
+                      ("장비 건물을 켜는 파일런", [{"unit": PYLON}] * (units.get("upgrader") == "Protoss Forge"))):
         bare = {x["unit"] for x in used} - named - set(units)
         if bare:
             rep.no("유닛", f"{key} 에 쓴 {', '.join(sorted(bare))} 의 이름이 없습니다. prop_names 에 적으세요. 안 적으면 스타의 원래 이름이 그대로 보입니다.")
@@ -342,13 +372,15 @@ def check_form(d, rep=None):
     for ok, why in core:
         if not ok:
             rep.no("규칙", why)
+    paid = (option(d, "eud_gear") or {}).get("bay", True)
     if not len(d["starts"]) == d["players"] == len(d["shop"]["desks"]):
         rep.no("규칙", f"starts({len(d['starts'])}개)와 shop.desks({len(d['shop']['desks'])}개)는 사람 수({d['players']})만큼 있어야 합니다.", fatal=True)
+    if paid and len(labs(d)) != (d["players"] if levels(d)[1] > 1 else 0):
+        rep.no("규칙", f"shop.labs 가 {len(labs(d))}개입니다. 장비는 0단계에서 시작하고 2단계부터 {bay(d)['lab']} 가 있어야 하니 사람 수({d['players']})만큼 적으세요. 한 단계뿐이면 지우세요.", fatal=True)
     if not all(len(d["pickups"][k]) == 4 for k in ("cash", "ammo", "food")):
         rep.no("규칙", "pickups 의 cash·ammo·food 는 네 가지 양을 적습니다.", fatal=True)
-    prices = re.findall(r"\d+", d["messages"].get("prices", ""))
     gives = [k for i in d["shop"]["items"] for k in i["give"]]
-    for k in ("food", "ammo", "cure", "heal", "stipend"):
+    for k in ("food", "ammo", "cure", "heal", "stipend", *["bomb"] * bool(d.get("bomb"))):
         if k not in gives:
             rep.no("상점", f"상점에 {k} 가 없습니다. 주워서 못 구한 것을 돈으로 사는 길이 있어야 합니다.", fatal=k == "stipend")
     for i in d["shop"]["items"]:
@@ -356,18 +388,14 @@ def check_form(d, rep=None):
         if unknown or i["cost"] <= 0 or not i["give"]:
             rep.no("상점", f"상점 물건 {i['key']} 의 값이나 주는 것이 이상합니다: {sorted(unknown)}", fatal=True)
             continue
-        if any("SCV" in units.get(k, "") for k in i["give"]) and "barricade" not in units:
-            rep.no("상점", "SCV 를 팔려면 지을 것(barricade 역할)이 있어야 합니다. 없으면 건설 버튼이 쓸모없습니다.")
+        if any(units.get(k) in CRAFT for k in i["give"]) and "barricade" not in units:
+            rep.no("상점", "일꾼을 팔려면 지을 것(barricade 역할)이 있어야 합니다. 없으면 건설 버튼이 쓸모없습니다.")
         if units.get(next(iter(i["give"]))) == "Spider Mine" and not i.get("sign"):
             rep.no("상점", f"상점 물건 {i['key']} 에 sign(견본 유닛)을 적으세요. 지뢰는 땅에 묻혀 견본으로 안 보입니다.")
-        if str(i["cost"]) not in prices:
-            rep.no("상점", f"messages.prices 에 {i['key']} 의 값 {i['cost']} 이 없습니다. 비콘에는 글자가 없어 값표를 꼭 알려야 합니다.")
     beacons = [*[(i["key"], i["at"]) for i in d["shop"]["items"]], ("부활", d["shop"]["revive"])]
     for (a, p), (b, q) in itertools.combinations(beacons, 2):
         if max(abs(p[0] - q[0]), abs(p[1] - q[1])) < 5:
             rep.no("상점", f"상점 비콘 {a} 와 {b} 가 {max(abs(p[0] - q[0]), abs(p[1] - q[1]))}칸 떨어졌습니다. 곁에 가면 뜨는 값이 서로 섞이니 가로나 세로로 5칸 넘게 떼세요.")
-    if str(d["revive"]["cost"]) not in prices:
-        rep.no("상점", f"messages.prices 에 부활 값 {d['revive']['cost']} 이 없습니다.")
     keys = [i["key"] for i in d["shop"]["items"]]
     if len(set(keys)) != len(keys):
         rep.no("상점", "상점 물건의 key 가 겹칩니다.")
@@ -386,8 +414,8 @@ def check_form(d, rep=None):
         bad = (set(n["pack"]) | set(n.get("special", {}))) - set(d["foes"])
         if bad:
             rep.no("밤", f"{i}번째 밤에 모르는 적이 있습니다: {sorted(bad)}", fatal=True)
-        if n["cap"] * crowd(d) > 400:
-            rep.no("밤", f"{i}번째 밤의 상한 {n['cap']} x {crowd(d)}명은 400 을 넘습니다. 유닛이 너무 많으면 더 만들어지지 않습니다.")
+        if most(d, n["cap"], d["players"]) > 400:
+            rep.no("밤", f"{i}번째 밤의 상한은 {d['players']}명이면 {most(d, n['cap'], d['players'])}마리라 400 을 넘습니다. 유닛이 너무 많으면 더 만들어지지 않습니다.")
     round_, turn = c["day"] + c["night"], total(d) % (c["day"] + c["night"])
     if turn <= c["day"] + 22:
         day, night = fit_night(c)
@@ -464,7 +492,7 @@ def check_form(d, rep=None):
 
 def friends(d):
     """사람이 움직이는 역할. 주인공, 거리에서 합류하는 동료, 상점에서 사는 동료."""
-    sold = [r for item in d["shop"]["items"] for r in item["give"] if r not in (*ITEMS, "stipend")]
+    sold = [r for item in d["shop"]["items"] for r in item["give"] if r not in (*ITEMS, "stipend", "bomb")]
     return list(dict.fromkeys(r for r in ("hero", *d["recruits"], *sold) if r in d["units"]))
 
 
@@ -480,19 +508,39 @@ def check_options(d, rep):
             rep.no("선택 항목", f"{path} = {v} 는 정수로 적으세요.")
     if build:
         sold = any(build["builder"] in i["give"] for i in d["shop"]["items"])
-        if d["units"].get(build["builder"]) != "Terran SCV" or build["builder"] not in d["stats"] or build["builder"] not in d["names"]:
-            rep.no("선택 항목", f"options.build.builder = {build['builder']} 는 units·stats·names 에 있는 Terran SCV 역할이어야 합니다. 벙커와 감시탑은 SCV 만 짓습니다.", fatal=True)
-        if not sold and build["free"] < 1:
-            rep.no("선택 항목", "설계도를 주워도 지을 일꾼이 없습니다. options.build.free 를 1 이상으로 하거나 상점에서 일꾼을 파세요.")
-        if not 1 <= len(build["spots"]) <= d["players"]:
-            rep.no("선택 항목", f"options.build.spots 는 1~{d['players']}개입니다. 한 사람이 하나씩만 주우니 더 있으면 남습니다.")
-        if len(build["barracks"]) != d["players"]:
-            rep.no("선택 항목", f"options.build.barracks 는 사람 수({d['players']})만큼 적으세요. 사람마다 배럭 하나가 있어야 벙커 버튼이 열립니다.", fatal=True)
-        if build.get("tower") and not build["text"].get("tower_full"):
-            rep.no("선택 항목", "options.build.text.tower_full 이 없습니다. 감시탑이 넘쳐 헐릴 때 까닭을 알려야 합니다.")
-        if d["units"]["hero"] in NO_BUNKER:
-            rep.no("선택 항목", f"{d['units']['hero']} 은 벙커에 못 탑니다. 주인공을 바꾸거나 options.build 를 빼세요.")
-        for unit in (BUNKER, TOWER):
+        kit, worker = craft(d), d["units"].get(build["builder"])
+        if worker not in CRAFT or build["builder"] not in d["stats"] or build["builder"] not in d["names"]:
+            rep.no("선택 항목", f"build.builder = {build['builder']} 는 units·stats·names 에 있는 일꾼 역할이어야 합니다. Terran SCV 는 벙커와 감시탑을, Protoss Probe 는 포톤 캐논을 짓습니다."
+                   + (" 드론은 지으면 사라지고 크립 위에만 지을 수 있어 거리에서 못 씁니다." if worker == "Zerg Drone" else ""), fatal=True)
+        if not sold and build.get("free", 0) < 1:
+            rep.no("선택 항목", "설계도를 주워도 지을 일꾼이 없습니다. build.free 를 1 이상으로 하거나 상점에서 일꾼을 파세요.")
+        lost, plans = set(build["where"]) - {a["name"] for a in d["areas"]}, sum(build["where"].values())
+        if lost or plans < 1:
+            rep.no("선택 항목", f"build.where 에는 areas 의 이름마다 설계도의 수를 적습니다. 모르는 동네 {sorted(lost)}, 모두 {plans}개.", fatal=True)
+        elif plans < d["players"]:
+            rep.note(f"설계도가 {plans}개라 {d['players']}명이 다 못 가집니다. 누가 주울지 정하게 하려는 것이면 글에 적으세요. 원본은 여섯 명에 열다섯 개입니다.")
+        if build["shelter"].get("limit") and not build["text"].get("shelter_full"):
+            rep.no("선택 항목", "build.text.shelter_full 이 없습니다. 벙커를 더 못 지을 때 까닭을 알려야 합니다.")
+        if unlock(d) and len(build.get("unlock", [])) != d["players"]:
+            rep.no("선택 항목", f"build.unlock 은 사람 수({d['players']})만큼 적으세요. 사람마다 {unlock(d)} 하나가 있어야 {kit['shelter']} 버튼이 열립니다.", fatal=True)
+        if not unlock(d):                                      # 포지가 장비 건물이라 포톤 캐논 버튼이 처음부터 열려 있다
+            if "locked" not in build["text"] or build["builder"] in d["recruits"]:
+                rep.no("선택 항목", f"{kit['unlock']} 가 장비 건물이라 {kit['shelter']} 버튼이 처음부터 열립니다. 설계도가 쓸모 있게 build.text.locked 를 적어 설계도를 줍기 전에는 일꾼을 안 팔고, 일꾼을 recruits 에서 빼세요.")
+            if build["shelter"].get("limit"):
+                rep.no("선택 항목", f"{kit['unlock']} 가 장비 건물이라 거둘 수 없어 build.shelter.limit 을 못 지킵니다. 지우세요.")
+        if build.get("tower") and not kit["tower"]:
+            rep.no("선택 항목", f"{worker} 가 조건 없이 지을 망루가 없습니다. build.tower 를 지우고 글에서도 빼세요. 바리케이드({kit['wall']})가 시야를 밝힙니다.")
+        if not kit["enter"] and d["units"].get("barricade") != kit["wall"]:
+            rep.no("선택 항목", f"{kit['shelter']} 은 {kit['wall']} 곁에만 지을 수 있습니다. barricade 역할을 {kit['wall']} 로 두세요.")
+        if (build.get("tower") or {}).get("limit") and not build["text"].get("tower_full"):
+            rep.no("선택 항목", "build.text.tower_full 이 없습니다. 감시탑이 넘쳐 헐릴 때 까닭을 알려야 합니다.")
+        early = build.get("tower") and kit["tower"] and ("locked" not in build["text"] or build["builder"] in d["recruits"])      # 일꾼을 설계도보다 먼저 얻을 수 있는가
+        if early and plain(build["tower"]["name"]) in plain(build["text"]["got"]):
+            rep.no("선택 항목", f"build.text.got 에 {plain(build['tower']['name'])} 이 나옵니다. 감시탑은 엔지니어링 베이가 있어 설계도를 줍기 전에도 지을 수 있으니, 여기에는 벙커만 적으세요.")
+        if kit["enter"] and (d["units"]["upgrader"] != "Terran Engineering Bay" or d["units"]["hero"] == "Infested Duran"):
+            rep.no("선택 항목", f"{d['units']['hero']} 은 벙커에 못 탑니다. 벙커에는 테란 보병만 들어갑니다. 짓는 일꾼(build.builder 역할)을 Protoss Probe 로 바꿔 포톤 캐논을 짓게 하거나, "
+                   "주인공을 바꾸거나, build 를 빼고 without.build 에 까닭을 적으세요.")
+        for unit in {kit["shelter"], kit["tower"]} - {None}:
             if any(x["unit"] == unit for x in [*d["props"], *d["boxes"]]):
                 rep.no("선택 항목", f"{unit} 을 props 나 boxes 에도 썼습니다. 직접 지은 것과 구별되지 않고 능력치도 하나뿐이니 그 건물을 다른 종류로 바꾸세요.")
     if core:
@@ -586,35 +634,57 @@ def check_units(d, stats, rep=None):
         if unit not in stats and units.get(unit) not in stats:
             rep.no("유닛", f"모르는 유닛입니다: {unit} ({role}). NOTES.md 의 유닛 표에 있는 이름을 그대로 적으세요.", fatal=True)
     rep.pause()
+    for line in d.get("_followed", []):
+        rep.note(line)
     walks = lambda s: not s["flyer"] and not s["staredit_group"] & 0x10
+    made = {"hero", "shopper", *d["foes"], d["final_form"], *[k for i in d["shop"]["items"] for k in i["give"] if k not in ITEMS]}      # 트리거가 만드는 역할
+    sees = [u for u in player_units(d) if u in stats and stats[u]["detector"]]
     for role, unit in units.items():
-        s = stats[unit]
-        if role in ("hero", *d["foes"], d["final_form"]):
-            if not walks(s) or not s["ground_damage"]:
+        s, gun = stats[unit], unit_facts.gun(unit)
+        if role in made and unit_facts.limits(unit):
+            rep.no("유닛", f"{role}: {unit} 은 {'. '.join(unit_facts.limits(unit))}.")
+        elif role in ("hero", *d["foes"], d["final_form"]):
+            if not walks(s) or not gun or unit_facts.pace(unit) == 0:
                 rep.no("유닛", f"{role}: {unit} 은 걸어 다니며 지상을 때리는 유닛이 아닙니다. 조종 유닛과 적은 그래야 합니다.")
             elif unit == "Zerg Broodling":
                 rep.no("유닛", f"{role}: 미리 놓은 브루들링은 저절로 죽습니다. 저글링을 쓰세요.")
-            elif role in d["foes"] and s["permanent_cloak"]:
-                rep.no("유닛", f"{role}: {unit} 은 눈에 안 보여 피할 수 없습니다.")
-            elif role in d["biters"] and s["ground_range"] > 40:
+            elif role in d["foes"] and s["permanent_cloak"] and not sees:
+                rep.no("유닛", f"{role}: {unit} 은 눈에 안 보여 피할 수 없습니다. 탐지할 것을 더하면 쓸 수 있습니다: 감시탑(build.tower)을 켜거나 상점에서 Terran Science Vessel, Protoss Observer, Zerg Overlord 를 파세요.")
+            elif role in d["biters"] and gun["range"] > 40:
                 rep.no("유닛", f"{role}: {unit} 은 멀리서 때려 감염시키지 못합니다. 붙어서 때리는 유닛을 쓰세요.")
-            elif role in d["foes"] and s["ground_damage"] >= 200:
-                rep.no("유닛", f"{role}: {unit} 의 한 방({s['ground_damage']})에 조종 유닛이 죽습니다.")
+            elif role in d["foes"] and gun["damage"] >= 200:
+                rep.no("유닛", f"{role}: {unit} 의 한 방({gun['damage']})에 조종 유닛이 죽습니다.")
             elif role in d["foes"] and unit in ("Zerg Drone", "Terran SCV", "Protoss Probe"):
                 rep.note(f"주의: {role} 에 쓴 {unit} 은 일꾼이라 때려도 쫓아오지 않고 도망갈 수 있고, 바로 곁에 와야 싸웁니다. 저글링 쪽이 낫습니다.")
         elif role in d["recruits"] and not walks(s):
             rep.no("유닛", f"{role}: 동료는 걸어 다니는 유닛이어야 합니다 ({unit}).")
         elif role in (*ITEMS, *GEAR) and unit not in ITEM_COLOR:
             rep.no("유닛", f"{role}: {unit} 은 줍는 물건으로 쓸 수 없습니다. 쓸 수 있는 것: {', '.join(ITEM_COLOR)}")
-    fixed = {"shopper": ("Terran Civilian",), "upgrader": ("Terran Engineering Bay",), "barricade": ("Terran Supply Depot",)}
-    for role, ok in fixed.items():
-        if role in units and units[role] not in ok:
-            rep.no("유닛", f"{role} 은 {ok[0]} 만 됩니다. " + {"shopper": "싸우지 않고 버튼이 없는 유닛이어야 상점에서 헷갈리지 않습니다.",
-                   "upgrader": "보병 공격·방어 업그레이드 버튼이 있는 건물입니다.", "barricade": "SCV 가 조건 없이 짓는 건물입니다."}[role])
+    for role in sorted({"hero", *d["foes"], d["final_form"], *d["recruits"]} & set(units)):       # 모의가 잘 못 재는 것. 막지 않고 알려 준다
+        unit = units[role]
+        why = [unit_facts.rough(unit)] * bool(unit_facts.rough(unit)) + ["숨는 적입니다. 탐지할 것이 있는지 보세요"] * (role in d["foes"] and (stats[unit]["permanent_cloak"] or unit == "Zerg Lurker"))
+        if role == "hero" and unit == "Infested Duran":
+            why.append("방어는 저그 갑피라 엔지니어링 베이의 방어 단추가 안 듣습니다")
+        if why:
+            rep.note(f"게임에서 확인하세요: {role} 에 쓴 {unit}. {'. '.join(why)}.")
+    if d.get("_weapon"):                                      # 보병 맵의 메딕·탱크는 늘 그랬으니 보병이 아닌 주인공일 때만 알린다
+        other = [f"{r}({units[r]})" for r in d["recruits"] if r in units and (g := unit_facts.gun(units[r])) and stats[g["owner"]]["ground_dmg_upgrade"] != d["_weapon"]]
+        if other:
+            rep.note(f"동료 {', '.join(other)} 은 주인공과 계열이 달라 공격 단계가 안 오릅니다. 혼자가 어려우면 {units['hero']} 과 같은 계열로 바꾸세요.")
+    shopper = units["shopper"]
+    why = (["날아다녀 상점을 벗어납니다"] * stats[shopper]["flyer"] or ["움직이지 못합니다"] * (not walks(stats[shopper]) or not unit_facts.pace(shopper))
+           or ["저 혼자 돌아다녀 비콘을 제멋대로 밟습니다"] * any(w in shopper for w in unit_facts.STRAY) or ["몸집이 커서 대기실에 여럿이 못 섭니다"] * (stats[shopper]["place_w"] > 1))
+    if why:
+        rep.no("유닛", f"shopper: {shopper} 은 {why[0]}. 비콘까지 걸어가 가만히 서는 유닛을 쓰세요 (예: Terran Civilian, Protoss High Templar).")
+    if "barricade" in units:
+        walls = {x["wall"]: who for who, x in CRAFT.items()}
+        if units["barricade"] not in walls:
+            rep.no("유닛", f"barricade: {units['barricade']} 은 일꾼이 조건 없이 짓는 건물이 아닙니다. " + ", ".join(f"{who} 는 {wall}" for wall, who in walls.items()) + " 를 짓습니다.")
     if not stats[units["rescue"]]["flyer"]:
         rep.no("유닛", "rescue 는 땅의 적이 때리지 못하는 공중 유닛이어야 합니다.")
-    if stats[units["hero"]]["ground_dmg_upgrade"] != 7:
-        rep.no("유닛", "hero 는 엔지니어링 베이의 보병 공격 업그레이드를 받는 유닛이어야 합니다. 아니면 장비 버튼이 쓸모없습니다.")
+    arm = unit_facts.gun(units["hero"])
+    if arm and stats[arm["owner"]]["ground_dmg_upgrade"] not in bay(d)["weapon"] or units["upgrader"] not in BAYS:
+        rep.no("유닛", f"hero: {units['hero']} 의 공격을 올려 줄 건물이 없어 장비 버튼이 쓸모없습니다. 공격 업그레이드가 있는 유닛을 쓰세요(일꾼과 스캐럽을 쏘는 리버는 안 됩니다).")
     both = [u for u, n in collections.Counter(units.values()).items() if n > 1]
     if both:
         rep.no("유닛", f"두 역할이 같은 유닛을 씁니다: {both}")
@@ -624,7 +694,7 @@ def check_units(d, stats, rep=None):
         rep.no("유닛", f"골격이 다른 데 쓰는 유닛입니다: {sorted(clash)}")
     scenery = {b["unit"] for b in [*d["boxes"], *d["props"]]} & set(units.values())
     if scenery:
-        rep.no("유닛", f"상자·건물과 역할이 같은 유닛을 씁니다: {sorted(scenery)}")
+        rep.no("유닛", f"상자·건물과 역할이 같은 유닛을 씁니다: {sorted(scenery)}. boxes 나 props 의 그 건물을 다른 종류로 바꾸세요")
     for b in {b["unit"] for b in d["boxes"]} & {b["unit"] for b in d["props"]}:
         rep.no("유닛", f"{b} 를 boxes 와 props 에 함께 썼습니다. 부서지는 것과 안 부서지는 것이 똑같이 보입니다.")
     try:
@@ -643,8 +713,10 @@ def check_option_units(d, stats, rep):
         elif unit in taken:
             rep.no("선택 항목", f"{unit}({plain(name)}) 은 이미 다른 데 쓰는 유닛입니다. 다른 유닛을 고르세요.")
     rep.pause()
+    if d.get("bomb") and (d["bomb"]["unit"] not in (*ITEM_COLOR, "Flag") or not stats.get(d["bomb"]["unit"], {}).get("staredit_avail", 2) & 2):
+        rep.no("유닛", f"bomb.unit: {d['bomb']['unit']} 은 폭탄으로 못 씁니다. 살 때 트리거로 만드니 만들 수 있는 물건을 쓰세요: {', '.join(u for u in (*ITEM_COLOR, "Flag") if stats.get(u, {}).get('staredit_avail', 0) & 2)}")
     if build and build["item"]["unit"] not in ITEM_COLOR:
-        rep.no("선택 항목", f"options.build.item: {build['item']['unit']} 은 줍는 물건으로 쓸 수 없습니다. 쓸 수 있는 것: {', '.join(ITEM_COLOR)}")
+        rep.no("선택 항목", f"build.item: {build['item']['unit']} 은 줍는 물건으로 쓸 수 없습니다. 쓸 수 있는 것: {', '.join(ITEM_COLOR)}")
     if core:
         s = stats[core["unit"]]
         if (s["staredit_group"] & 0x12) != 0x10 or not s["staredit_avail"] & 2 or s["ground_damage"] or s["flyer"] or s["invincible"] or core["unit"] in NO_CORE:
@@ -666,7 +738,7 @@ def check_option_units(d, stats, rep):
         if same:
             rep.no("선택 항목", f"options.eud_night.units 의 {', '.join(same)} 은 원래 시야가 {night}타일 이하라 줄지 않습니다. 빼세요.")
         if not [r for r in day if r not in dark["units"] and day[r] >= night + BRIGHT] and not (build and build.get("tower")):
-            rep.no("선택 항목", f"밤에 앞을 봐 줄 동료가 없습니다. 낮 시야가 {night + BRIGHT}타일 이상인 동료 하나를 options.eud_night.units 에서 빼거나 감시탑(options.build.tower)을 켜세요. "
+            rep.no("선택 항목", f"밤에 앞을 봐 줄 동료가 없습니다. 낮 시야가 {night + BRIGHT}타일 이상인 동료 하나를 options.eud_night.units 에서 빼거나 감시탑(build.tower)을 켜세요. "
                    "누구를 데리고 밤에 나갈지 고르게 하려는 것입니다.")
 
 
@@ -703,7 +775,8 @@ class Ground:
         self.flat = [[bool((p := b.c._prop_at(x, y)) and p[2]) for x in range(self.w)] for y in range(self.h)]
         self.open = [row[:] for row in self.land]
         build, core = option(d, "build"), option(d, "core")
-        more = [{"unit": BARRACKS, "at": at} for at in build["barracks"]] if build else []
+        more = [{"unit": unlock(d), "at": at} for at in build["unlock"]] if unlock(d) else []
+        more += [{"unit": bay(d)["lab"], "at": at} for at in labs(d)] + [{"unit": PYLON, "at": at} for at in power(d)]
         more += [core] if core else []
         for x in [*d["boxes"], *d["props"], *more, *[{"unit": d["units"]["upgrader"], "at": at} for at in d["shop"]["desks"]]]:
             s = b.stats[x["unit"]]
@@ -738,8 +811,10 @@ def fixed_spots(d):
     out += [("책상", s, 3) for s in d["shop"]["desks"]]
     for den in d["dens"]:
         out += [("소굴", den[k], 3) for k in ("door", "exit", "inside", "outside", "nest")]
-    if option(d, "build"):
-        out += [("설계도", at, 2) for at in option(d, "build")["spots"]] + [("배럭", at, 3) for at in option(d, "build")["barracks"]]
+    out += [("사이언스 퍼실리티", s, 3) for s in labs(d)]
+    out += [("파일런", at, 2) for at in power(d)]
+    if unlock(d):
+        out += [("배럭", at, 3) for at in option(d, "build")["unlock"]]
     if option(d, "core"):
         out += [("핵", option(d, "core")["at"], 4), ("핵을 지키는 적", option(d, "core")["guard"]["at"], 2)]
     out += [("문", at, 2) for _unit, at in city.doors(d)]
@@ -826,15 +901,15 @@ def price_spots(d):
 def check_spots(d, b, rep):
     """건물과 비콘이 적어 둔 자리에 그대로 놓이는지 본다. 못 놓으면 가까운 빈 자리를 알려 준다."""
     u = d["units"]
-    todo = [("장비 건물", u["upgrader"], at) for at in d["shop"]["desks"]]
+    todo = [("장비 건물", u["upgrader"], at) for at in d["shop"]["desks"]] + [("shop.labs", bay(d)["lab"], at) for at in labs(d)]
     todo += [("구조 비콘", BEACON, d["rescue"]), ("부활 비콘", BEACON, d["shop"]["revive"])] + [(f"상점 {i['key']}", BEACON, i["at"]) for i in d["shop"]["items"]]
     todo += [(f"값 {cost}", PRICE, at) for at, cost in price_spots(d)]
     todo += [(f"소굴 {x['name']} {k}", BEACON, x[k]) for x in d["dens"] for k in ("door", "exit")]
     todo += [(f"{k} {i}번째", x["unit"], x["at"]) for k in ("boxes", "props") for i, x in enumerate(d[k], 1)]
     todo += [("extra_units", u.get(x["unit"], x["unit"]), x["at"]) for x in d["extra_units"]]
     todo += [(f"문 {i}번째", unit, at) for i, (unit, at) in enumerate(city.doors(d), 1)]
-    if option(d, "build"):
-        todo += [("options.build.barracks", BARRACKS, at) for at in option(d, "build")["barracks"]]
+    if unlock(d):
+        todo += [("build.unlock", unlock(d), at) for at in option(d, "build")["unlock"]]
     if option(d, "core"):
         todo += [("options.core", option(d, "core")["unit"], option(d, "core")["at"])]
     taken = {}
@@ -849,6 +924,28 @@ def check_spots(d, b, rep):
                 rep.no("자리", f"{what} {tuple(at)} 가 {taken[cell]} 과 겹칩니다.")
                 break
             taken[cell] = f"{what} {tuple(at)}"
+    if u["upgrader"] == "Protoss Forge":
+        d["_power"] = power_spots(d, b, taken, rep)
+
+
+PSI = (8, 8, 7, 6, 3)           # 파일런의 힘이 닿는 가로 칸 수. 세로로 몇 칸 떨어졌는지마다 (OpenBW 의 is_in_psionic_matrix_range)
+
+
+def power_spots(d, b, taken, rep):
+    """포지마다 켜 줄 파일런의 자리. 책상 곁에서 비어 있고 상점의 비콘과 대기실을 안 막는 가장 가까운 데다."""
+    full, out, x0, y0, x1, y1 = set(taken), [], *d["map"]["street"]
+    for (x, y), r in [(d["shop"]["lobby"], 3), (d["shop"]["revive"], 3), *[(i["at"], 3) for i in d["shop"]["items"]]]:
+        full |= {(x + i, y + j) for i in range(-r, r + 1) for j in range(-r, r + 1)}
+    for n, (x, y) in enumerate(d["shop"]["desks"], 1):
+        near = sorted(((x + i, y + j) for j in range(-3, 4) for i in range(-6, 7) if abs(i) < PSI[abs(j)] - 1), key=lambda p: (abs(p[0] - x) + 2 * abs(p[1] - y), p))
+        spot = next((p for p in near if not set(scmap.footprint_cells(*p, 2, 2)) & full and not (x0 <= p[0] < x1 and y0 <= p[1] < y1)
+                     and b.c.nearest_legal(PYLON, *p, b.w, b.h) == p), None)
+        if spot is None:
+            rep.no("자리", f"{n}번째 장비 건물 {(x, y)} 을 켤 파일런을 둘 데가 없습니다. 곁에 2x2 빈 땅이 있게 shop.desks 를 옮기세요.")
+            continue
+        out.append(spot)
+        full |= set(scmap.footprint_cells(*spot, 2, 2))
+    return out
 
 
 def locked_rooms(d, g):
@@ -1010,7 +1107,7 @@ def check_map(d, b, rep=None):
                     held[k] += 1
                     return lots[k].pop()
         wanted = {**a.get("items", {}), **{k: option(d, "eud_gear")[k]["where"][a["name"]] for k in gear(d) if option(d, "eud_gear")[k]["where"].get(a["name"])},
-                  **a.get("recruits", {}), **a.get("foes", {})}
+                  **({"module": n} if (n := (option(d, "build") or {"where": {}})["where"].get(a["name"])) else {}), **a.get("recruits", {}), **a.get("foes", {})}
         strange = [r for r in wanted if r not in d["units"]]
         if strange:
             rep.no("물자", f"areas 의 {a['name']} 에 모르는 역할이 있습니다: {', '.join(strange)}")
@@ -1018,12 +1115,12 @@ def check_map(d, b, rep=None):
             rep.no("물자", f"areas 의 {a['name']} 은 거리인데 적이 있습니다. 첫 낮은 안전해야 하니 적은 소굴에만 두세요.")
         turn = [r for r, n in wanted.items() if r not in strange for _ in range(n)]
         if lot:                                                 # 사람부터 세운다. 물건은 그 둘레를 비우고 놓는다
-            turn.sort(key=lambda r: (r in ITEMS, r in GEAR))
+            turn.sort(key=lambda r: (r in ITEMS, r in (*GEAR, "module")))
         for role in turn:
             at = take()
             if at is None:
                 break
-            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if at not in lot or role not in (*ITEMS, *GEAR) or not dx or not dy}      # 방 안의 물건끼리는 비스듬히 붙어도 된다
+            busy |= {(at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if at not in lot or role not in (*ITEMS, *GEAR, "module") or not dx or not dy}      # 방 안의 물건끼리는 비스듬히 붙어도 된다
             spots.append(at)
             mine.append((role, at))
         want = sum(n for r, n in wanted.items() if r not in strange)
@@ -1038,7 +1135,7 @@ def check_map(d, b, rep=None):
         rep.no("물자", f"도시에 있는 동료가 {helpers}명입니다. 사람마다 둘은 돌아가게 {2 * d['players']}명 넘게 두세요.")
     if min(count[k] for k in ITEMS) == 0:
         rep.no("물자", f"거리에 없는 물자가 있습니다: {[k for k in ITEMS if not count[k]]}")
-    if len(plan) + len(stock(d)) + len(d["boxes"]) + len(d["props"]) + max(n["cap"] for n in d["nights"]) * crowd(d) > 1400:
+    if len(plan) + len(stock(d)) + len(d["boxes"]) + len(d["props"]) + max(most(d, n["cap"], d["players"]) for n in d["nights"]) > 1400:
         rep.no("물자", "유닛이 1400개를 넘을 수 있습니다. 스타는 1700개까지라 여유가 있어야 떼가 나옵니다.")
     check_supply(d, count, rep)
     # 자리마다 조건이 같은가
@@ -1064,7 +1161,7 @@ def check_map(d, b, rep=None):
         rep.no("물자", "areas 에 물자를 하나도 놓지 못했습니다.", fatal=True)
         rep.pause()
     for x in d["boxes"]:                                       # 부수면 나오는 것은 가까운 동네 몫으로 친다
-        if x.get("drop"):
+        if x.get("drop") and not heavy(d, x):
             n = min(nodes, key=lambda q: abs(q["at"][0] - x["at"][0]) + abs(q["at"][1] - x["at"][1]))
             n.setdefault("boxed", collections.Counter()).update(x["drop"])
     spots = [*[n["at"] for n in nodes], *map(tuple, d["starts"]), tuple(d["rescue"])]
@@ -1084,19 +1181,11 @@ def den_at(d, at):
 def check_option_spots(d, g, base, shop, inside, rep):
     """설계도에는 갈 수 있고, 배럭에는 못 가고, 핵은 소굴 깊이 있어야 한다."""
     build, core = option(d, "build"), option(d, "core")
-    if build:
-        near = [g.far(s) for s in d["starts"]]
-        for at in map(tuple, build["spots"]):
-            den = den_at(d, at)
-            if at not in (inside[den["name"]] if den else base) or not g.roomy(*at):
-                rep.no("선택 항목", f"options.build.spots {at} 는 걸어서 못 가거나 물건을 못 놓는 자리입니다.")
-            elif not den and min(t.get(at, 999) for t in near) < 25:
-                rep.no("선택 항목", f"options.build.spots {at} 가 시작 자리에서 {min(t.get(at, 999) for t in near)}칸입니다. 찾으러 나설 만큼 25칸 넘게 떼거나 소굴에 두세요.")
-        x0, y0, x1, y1 = d["map"]["street"]
-        for at in map(tuple, build["barracks"]):
-            around = {(at[0] + dx, at[1] + dy) for dx in range(-3, 4) for dy in range(-3, 4)}
-            if x0 <= at[0] < x1 and y0 <= at[1] < y1 or around & (set(base) | set(shop)) or any(around & set(room) for room in inside.values()):
-                rep.no("선택 항목", f"options.build.barracks {at} 는 거리·상점·소굴에서 닿지 않는 땅에 두세요. 좀비가 치거나 길을 막습니다.")
+    x0, y0, x1, y1 = d["map"]["street"]
+    for what, at in [*[("build.unlock", tuple(s)) for s in (build["unlock"] if unlock(d) else [])], *[("shop.labs", tuple(s)) for s in labs(d)]]:
+        around = {(at[0] + dx, at[1] + dy) for dx in range(-3, 4) for dy in range(-3, 4)}
+        if x0 <= at[0] < x1 and y0 <= at[1] < y1 or around & (set(base) | set(shop)) or any(around & set(room) for room in inside.values()):
+            rep.no("자리", f"{what} {at} 는 거리·상점·소굴에서 닿지 않는 땅에 두세요. 좀비가 치거나 길을 막습니다.")
     if core:
         den = next(x for x in d["dens"] if x["name"] == core["den"])
         room, (x, y) = inside[den["name"]], core["at"]
@@ -1118,7 +1207,7 @@ def option_nodes(d, rep):
         same = [i for i, n in enumerate(nodes) if (n["den"] and n["den"]["name"]) == (den and den["name"])]
         return min(same, key=lambda i: 0 if den else abs(nodes[i]["at"][0] - at[0]) + abs(nodes[i]["at"][1] - at[1]), default=None)
     if build:
-        d["_geo"]["plans"] = [node(at) for at in build["spots"]]
+        d["_geo"]["plans"] = [i for i, n in enumerate(nodes) for _ in range(n["goods"]["module"])]
     if core:
         d["_geo"]["core"] = node(core["at"])
     if None in [*d["_geo"].get("plans", []), d["_geo"].get("core", 0)]:
@@ -1132,6 +1221,11 @@ def stock(d):
     for box in d["boxes"]:
         n.update(box.get("drop", {}))
     return sorted(n.elements())
+
+
+def heavy(d, box):
+    """폭탄으로 여는 창고인가. 모의는 폭탄을 안 쓰니 여기 든 것은 못 얻는 것으로 친다."""
+    return d["box_names"][box["unit"]][1] >= HEAVY
 
 
 STASH_GAP = 4          # 창고는 사람이 걸어갈 수 있는 데서 이만큼(타일)은 떨어져야 한다. 줍는 로케이션이 2x2 다
@@ -1197,17 +1291,17 @@ def check_triggers(d, stats, text):
 
 def check_supply(d, count, rep):
     """사람 수에 견줘 물자가 넉넉한지 셈으로 먼저 본다. 모의를 돌리기 전에 무엇이 모자랄지 안다."""
-    people, party, loot = d["players"], d["party"], scale(d, "loot") or 0
+    people = d["players"]
     have = collections.Counter({k: count[k] for k in ("cash", "ammo", "food")})
     for b in d["boxes"]:
-        have.update({k: n for k, n in b["drop"].items() if k in have})
+        if not heavy(d, b):
+            have.update({k: n for k, n in b["drop"].items() if k in have})
     mean = {k: sum(d["pickups"][k]) / 4 for k in have}
     eat = total(d) / d["hunger"]
     price = next((i for i in d["shop"]["items"] if "food" in i["give"]), None)
     shares = {}
-    for n in sorted({1, party, people}):
-        left = max(0.0, 1 - loot * (people - n))
-        each = {k: have[k] * left * mean[k] / n for k in have}
+    for n in sorted({1, half(d), people}):
+        each = {k: have[k] * mean[k] / n for k in have}
         shares[n] = (d["start"]["food"] + each["food"]) / eat
         rep.note(f"물자({'혼자' if n == 1 else f'{n}명이면 한 사람에'}): 돈 {d['start']['money'] + each['cash']:.0f}, 탄약 {d['start']['ammo'] + each['ammo']:.0f}, "
                  f"식량 {d['start']['food'] + each['food']:.0f} (먹을 양 {eat:.0f} 의 {100 * shares[n]:.0f}%)")
@@ -1266,15 +1360,16 @@ def real(d):
     d["infection"]["time"] *= CLOCK
     d["infection"]["contact"] *= CLOCK
     d["stipend"]["every"] *= CLOCK
-    d["revive"]["grace"] *= CLOCK
+    d["revive"]["grace"] = d["revive"].get("grace", 0) * CLOCK
     for x in [*d["nights"], *[n["den"]["pack"] for n in {id(n["den"]): n for n in d["_geo"]["nodes"] if n["den"]}.values()]]:
         x["every"] *= CLOCK
     if d.get("options"):
         d["options"] = copy.deepcopy(d["options"])
         if option(d, "core"):
             option(d, "core")["guard"]["every"] *= CLOCK
-        if option(d, "build"):
-            option(d, "build")["bunker"]["build"] *= CLOCK
+    if option(d, "build"):
+        d["build"] = copy.deepcopy(d["build"])
+        d["build"]["shelter"]["build"] *= CLOCK
     return d
 
 
@@ -1286,7 +1381,7 @@ def beat(t, every):
 class Game:
     """동네 사이를 걷고, 줍고, 싸우고, 사는 것만 1초씩 흉내 낸다. 화면 조작은 skill 하나로 뭉뚱그린다."""
 
-    def __init__(self, d, stats, people, seed, skill=1.0, stay=None, shop=True, helpers=True, fight=True, build=None, core=None, once=False, siege=450):
+    def __init__(self, d, stats, people, seed, skill=1.0, stay=None, shop=True, helpers=True, fight=True, build=None, core=None, once=False, siege=450, only=None):
         self.d, self.s, self.rng = d, stats, random.Random(seed)
         self.skill, self.stay, self.buys, self.helpers, self.fight = skill, stay, shop, helpers, fight
         geo = d["_geo"]
@@ -1296,17 +1391,18 @@ class Game:
         for item in d["shop"]["items"]:
             for k, v in item["give"].items():
                 self.cost.setdefault(k, (item["cost"], v, item.get("limit", 99), item["key"]))
+        self.hold = {k: i["hold"] for i in d["shop"]["items"] for k in i["give"] if i.get("hold")}
         self.rescue_at = len(self.nodes) + d["players"]
-        self.absent = d["players"] - people                    # 보정(scale.loot)을 켰을 때만 이만큼 주울 때의 양이 준다
-        there = [(i, r) for i, n in enumerate(self.nodes) for r in [*d["recruits"], *gear(d)] for _ in range(n["goods"][r])]
-        for r, n in leavers(d, collections.Counter(r for _i, r in there), self.absent).items():
-            for i, _r in self.rng.sample([x for x in there if x[1] == r], n):
-                self.nodes[i]["goods"][r] -= 1
         self.whole = self.lying()
         order = list(range(d["players"]))
         self.rng.shuffle(order)
         self.team = [self.person(len(self.nodes) + i) for i in order[:people]]
         self.dps = {r: self.power(u) for r, u in d["units"].items()}
+        if d.get("_weapon"):                                  # 보병이 아닌 주인공이면 같은 계열의 동료만 공격 단계가 오른다. 보병 맵은 맞춰 둔 셈을 그대로 쓴다
+            for r in self.dps:
+                g = unit_facts.gun(d["units"][r])
+                if not g or stats[g["owner"]]["ground_dmg_upgrade"] != d["_weapon"]:
+                    self.dps[r] = (*self.dps[r][:4], 0, self.dps[r][5])
         dmg, hits, rate = self.dps["hero"][:3]
         self.knock = (d["map"].get("doors") or {"hp": 0})["hp"] / max(1, (dmg - 1) * hits * rate) + 2       # 문 하나 부수고 들어가는 초
         # eud_night: 사거리보다 짧아진 시야만큼 다가오는 적을 못 쏘는 초. 적이 제일 느릴 때(한 프레임 3.6픽셀)로 넉넉히 잡는다
@@ -1319,16 +1415,20 @@ class Game:
             self.blind[r] = max(0, lost) * 32 / 3.6 / 23.8
         # 선택 항목. build: use 찾아서 쓴다, given 처음부터 벙커를 갖고 시작한다. core: hunt 준비해서 간다, rush 공격을 안 올리고 간다
         # once: 지뢰를 한 번 터지면 없어지는 것으로 센다. 끄면 상점 유닛은 모두 동료로 친다(뼈대의 모의가 이렇다)
-        self.once, self.siege, self.aim, self.first = once, siege, 0, False
+        self.once, self.siege, self.aim, self.first, self.only = once, siege, 0, False, only       # only: 이 장비만 올린다
         self.bay = (option(d, "eud_gear") or {}).get("bay", True)
         self.build, self.core, self.night, self.dusk, self.broke = build and option(d, "build"), core, False, False, None
+        self.walls = craft(d)["enter"]                        # 지은 것에 들어가 버티는가(벙커), 곁에 서서 함께 쏘는가(포톤 캐논)
+        self.cannon = None if self.walls else self.power(craft(d)["shelter"])
+        self.up = upgrades(d)["weapon"]
+        self.walk = 2.6 * ((unit_facts.pace(d["units"]["hero"]) or 4) / 4 if d.get("_weapon") else 1)       # 1초에 몇 칸. 보병은 모두 같은 빠르기라 그대로다
         self.plans = list(geo.get("plans", ()))
         if build == "given":
             for p in self.team:
                 p.update(plan=True, robot=1)
         if core:
             self.whole_heart = option(d, "core")["hp"]
-            self.heart = self.whole_heart * core_share(d, self.absent) / 100
+            self.heart = self.whole_heart
             self.regen = 0.37 if stats[option(d, "core")["unit"]].get("regenerates_hp") else 0
 
     def lying(self):
@@ -1339,7 +1439,7 @@ class Game:
         st = self.d["start"]
         return {"at": home, "home": home, "road": 0, "money": st["money"], "ammo": st["ammo"], "food": st["food"],
                 "hp": self.d["stats"]["hero"]["hp"], "pals": [], "foes": {}, "coming": [], "sick": 0, "bite": 0.0, "stipend": 0,
-                "plan": False, "seek": False, "mines": 0, "robot": 0, "bunker": None, "inside": False, "raid": False, "gun": 0, "armor": 0, "work": 0, "dead": 0, "lives": 0, "out": False, "bought": collections.Counter(), "why": None, "met": 0, "log": []}
+                "plan": False, "seek": False, "mines": 0, "robot": 0, "bunker": None, "inside": False, "raid": False, "gun": levels(self.d)[0], "armor": levels(self.d)[0], "desk": math.inf, "work": 0, "dead": 0, "lives": 0, "out": False, "bought": collections.Counter(), "why": None, "met": 0, "log": []}
 
     def fit(self, kind, foe):
         """피해 종류와 몸집. 진동형은 큰 적에게, 폭발형은 작은 적에게 덜 듣는다."""
@@ -1350,13 +1450,17 @@ class Game:
         x = self.s[unit]
         if x["subunit1"] != 228 and not x["ground_damage"]:           # 골리앗·탱크는 포탑이 쏜다
             x = RAW.get(str(x["subunit1"]), x)
+        if unit in unit_facts.AMMO:                                     # 리버는 스캐럽이 때린다
+            g = unit_facts.gun(unit)
+            return g["damage"], g["hits"], 23.8 / g["cooldown"], g["range"], g["bonus"], g["type"]
         return x["ground_damage"], max(1, x["ground_hits"]), 23.8 / max(1, x["ground_cooldown"]), x["ground_range"], x["ground_bonus"], x["ground_dmg_type"]
 
     def buy(self, p, what):
         if what not in self.cost or not self.buys:
             return False
         cost, n, limit, key = self.cost[what]
-        if p["money"] < cost or p["bought"][key] >= limit:
+        builder = self.build and what == self.build["builder"]
+        if p["money"] < cost or p["bought"][key] >= limit or sum(x[0] == what for x in p["pals"]) + (p["robot"] if builder else 0) >= self.hold.get(what, 99):
             return False
         p["money"] -= cost
         p["bought"][key] += 1
@@ -1387,23 +1491,30 @@ class Game:
             pay = left / st["every"] * st["amount"]
             if p["stipend"] < st["max"] and p["stipend"] < 9 * self.skill ** 1.5 and pay > 1.6 * self.cost["stipend"][0] and self.buy(p, "stipend"):
                 return
-            up = d["upgrade"]
-            if self.bay and self.core == "hunt" and p["gun"] < min(up["levels"], p["armor"] + 3) and p["money"] >= up["weapon"] + 300:
-                p["money"] -= up["weapon"]                     # 핵을 노리면 공격을 앞세운다
+            desk = self.bay and left <= p["desk"]              # 앞의 것이 끝나야 다음 것을 누른다
+            if desk and self.core == "hunt" and p["gun"] < min(levels(d)[1], p["armor"] + 3) and p["money"] >= d["upgrade"]["weapon"] + 300:
+                p["money"] -= d["upgrade"]["weapon"]                     # 핵을 노리면 공격을 앞세운다
                 p["gun"] += 1
+                p["desk"] = left - upgrade_time(d) * CLOCK
                 return
-            for k, key in (("gun", "weapon"), ("armor", "armor")) if self.bay else ():
+            for k, key in (("gun", "weapon"), ("armor", "armor")) if desk else ():
                 if k == "gun" and self.core == "rush":
                     continue
-                if p[k] < up["levels"] and p[k] <= min(p["gun"], p["armor"]) and p["money"] >= up[key] + 500:
-                    p["money"] -= up[key]
+                if self.only and k != self.only:
+                    continue
+                if p[k] < levels(d)[1] and (self.only or p[k] <= min(p["gun"], p["armor"])) and p["money"] >= d["upgrade"][key] + 500:
+                    p["money"] -= d["upgrade"][key]
                     p[k] += 1
+                    p["desk"] = left - upgrade_time(d) * CLOCK
                     return
             for what in self.cost:
                 if self.once and p["mines"] >= 6 and d["units"].get(what) == "Spider Mine":
                     continue
-                if what not in (*ITEMS, "stipend") and d["units"].get(what) in self.s and p["money"] >= self.cost[what][0] + 600 and self.buy(p, what):
+                if what not in (*ITEMS, "stipend", "bomb") and d["units"].get(what) in self.s and p["money"] >= self.cost[what][0] + 600 and self.buy(p, what):
                     return
+        if self.build and p["plan"] and not self.build["shelter"].get("limit") and self.stay is None and p["at"] != self.rescue_at and left < 1.1 * d["clock"]["night"]:
+            p.update(inside=False, road=self.dist[p["at"]][self.rescue_at] / self.walk, at=self.rescue_at)      # 마지막 밤은 구조 자리에 새 벙커를 짓고 기다린다
+            return
         if self.build and self.shelter(p, left):
             return
         if self.stay == "home":
@@ -1413,24 +1524,25 @@ class Game:
             go = self.rescue_at
         if go is not None:
             if p["at"] != go:
-                p["road"], p["at"] = self.dist[p["at"]][go] / 2.6, go
+                p["road"], p["at"] = self.dist[p["at"]][go] / self.walk, go
             return
         if self.build and self.find_plan(p) or self.core and self.raid(p, left):
             return
         want = {"cash": 1.0, "ammo": 3.0 if p["ammo"] < 60 else 0.8, "food": 3.5 if p["food"] < 400 else 1.0,
                 "heal": 6 if p["hp"] < 0.5 * hp else 0.1, "cure": 40 if p["sick"] else 0.02, **{k: 6.0 for k in gear(d)}}
         best = None
+        last = not d["revive"]["grace"] and not any(q is not p and not q["dead"] and not q["out"] for q in self.team)      # 내가 죽으면 그 자리에서 진다
         for i, n in enumerate(self.nodes):
-            strong = p["hp"] > 0.7 * hp and len(p["pals"]) >= 2 and p["ammo"] > 80
+            strong = p["hp"] > 0.7 * hp and len(p["pals"]) >= (4 if last else 2) and p["ammo"] > 80                          # 그럴 때는 동료를 더 모아서 소굴에 간다
             if n["den"] and (not strong or p["sick"]):
                 continue
             worth = sum(min(12, n["goods"][k]) * v for k, v in want.items()) + (sum(4 * n["goods"][r] for r in d["recruits"]) if self.helpers else 0)
             worth += 0.6 * sum(min(12, n["boxed"][k]) * v for k, v in want.items())
             if worth > 0.3:
-                score = worth / (self.dist[p["at"]][i] / 2.6 + 12) * self.rng.uniform(0.7, 1.3)
+                score = worth / (self.dist[p["at"]][i] / self.walk + 12) * self.rng.uniform(0.7, 1.3)
                 best = max(best or (0, 0), (score, i))
         if best and best[1] != p["at"]:
-            p["road"], p["at"] = self.dist[p["at"]][best[1]] / 2.6, best[1]
+            p["road"], p["at"] = self.dist[p["at"]][best[1]] / self.walk, best[1]
             if self.nodes[best[1]]["den"]:
                 self.enter(p, self.nodes[best[1]])
         elif best:
@@ -1444,14 +1556,14 @@ class Game:
         go = min(self.plans, key=lambda i: (bool(self.nodes[i]["den"]), self.dist[p["at"]][i]))      # 거리에 있는 것부터
         if p["at"] == go:
             self.plans.remove(go)
-            p.update(plan=True, seek=False, robot=self.build["free"], work=2 / self.skill)
+            p.update(plan=True, seek=False, robot=p["robot"] + self.build.get("free", 0), work=2 / self.skill)
             return True
         if self.night or len(p["pals"]) < 2 or p["ammo"] < 80 or p["food"] < 200 or p["hp"] < 0.7 * self.d["stats"]["hero"]["hp"]:
             return False                                       # 낮에, 동료가 있고 급한 것이 없을 때 간다
         if self.nodes[go]["den"] and len(p["pals"]) < 4 or sum(q["seek"] for q in self.team if q is not p) >= len(self.plans):
             return False                                       # 소굴은 동료를 더 모아서 간다. 여럿이면 한 장에 한 사람만 간다
         p["seek"] = True
-        p["road"], p["at"] = self.dist[p["at"]][go] / 2.6, go
+        p["road"], p["at"] = self.dist[p["at"]][go] / self.walk, go
         if self.nodes[go]["den"]:
             self.enter(p, self.nodes[go])
         return True
@@ -1461,13 +1573,14 @@ class Game:
 
         앞쪽 밤에는 물자를 줍다가 떼에 밀릴 때만 들어간다. 판의 절반이 지나고 탄약과 식량이 쌓였으면 해 지기 전에 들어가 밤을 넘긴다.
         """
-        b, hp, clock = self.build["bunker"], self.d["stats"]["hero"]["hp"], self.d["clock"]
-        if not p["plan"] or left < 60 and self.stay is None:
+        b, hp, clock = self.build["shelter"], self.d["stats"]["hero"]["hp"], self.d["clock"]
+        if not p["plan"] or left < 60 and self.stay is None and p["at"] != self.rescue_at:
             p["inside"] = False
             return False
-        if not p["robot"] and self.build["builder"] in self.cost and self.buy(p, self.build["builder"]):
+        mine = lambda: [x for x in p["pals"] if x[0] == self.build["builder"]]           # 데리고 다니던 일꾼에게 짓게 한다
+        if not p["robot"] and (mine() or self.build["builder"] in self.cost and self.buy(p, self.build["builder"])):
             p["robot"] = 1
-            p["pals"] = [x for x in p["pals"] if x[0] != self.build["builder"]]
+            p["pals"].remove(mine()[0])
         den = p["at"] < len(self.nodes) and self.nodes[p["at"]]["den"]
         crowd, home = sum(p["foes"].values()) + sum(sum(x[1].values()) for x in p["coming"]), p["bunker"]
         far, ammo, food = SHELTER
@@ -1478,10 +1591,12 @@ class Game:
         if not (self.stay or settle or pushed) or den and not home:
             p["inside"] = False
             return False
+        if home and home["at"] != p["at"] and not b.get("limit") and self.stay is None and self.dist[p["at"]][home["at"]] / self.walk > REBUILD:
+            home = None                                        # 지을 수 있는 수에 끝이 없으면(원본) 선 자리에 새로 짓는다
         if home and home["at"] != p["at"]:
-            if self.stay or self.dist[p["at"]][home["at"]] / 2.6 > far:
+            if self.stay or self.dist[p["at"]][home["at"]] / self.walk > far:
                 return False
-            p["inside"], p["road"], p["at"] = False, self.dist[p["at"]][home["at"]] / 2.6, home["at"]
+            p["inside"], p["road"], p["at"] = False, self.dist[p["at"]][home["at"]] / self.walk, home["at"]
             return True
         if not home and p["robot"] and p["money"] >= b["cost"] and p["ammo"] > b.get("ammo", 0) + 30 and (self.stay != "rescue" or p["at"] == self.rescue_at):
             p["money"] -= b["cost"]
@@ -1490,13 +1605,14 @@ class Game:
         if not home:
             p["inside"] = False
             return False
-        p["inside"] = home["wait"] <= 0
-        p["work"] = 1
-        return True
+        if self.walls:
+            p["inside"] = home["wait"] <= 0
+            p["work"] = 1
+        return True                                            # 포톤 캐논이면 밖에서 함께 쏜다. 두 손이 비어 있다
 
     def behind_wall(self, p):
         """벙커 안에 있는 1초. 적은 벙커를 치고, 일꾼은 밖에서 고치다 죽을 수 있다."""
-        d, b, home = self.d, self.build["bunker"], p["bunker"]
+        d, b, home = self.d, self.build["shelter"], p["bunker"]
         room, hurt = 14, 0.0
         for r, n in sorted(p["foes"].items(), key=lambda x: -self.dps[x[0]][3]):
             dmg, hits, rate, reach, _b, kind = self.dps[r]
@@ -1525,7 +1641,7 @@ class Game:
                 unit = RAW.get(str(unit["subunit1"]), unit)
             if not unit["ground_damage"]:
                 continue
-            up = 3 + p["gun"] if unit["ground_dmg_upgrade"] == 7 else 0             # 보병이 아니면 엔지니어링 베이의 공격이 안 오른다
+            up = p["gun"] if unit["ground_dmg_upgrade"] == self.up else 0       # 주인공과 계열이 다르면 장비 건물의 공격이 안 오른다
             size = self.s[core["unit"]]["size"]
             soft = {1: (1, .5, .75, 1), 2: (1, 1, .5, .25)}.get(unit["ground_dmg_type"], (1, 1, 1, 1))[size]
             out += eff * max(0.5, unit["ground_damage"] + unit["ground_bonus"] * up - core["armor"]) * soft * max(1, unit["ground_hits"]) * 23.8 / max(1, unit["ground_cooldown"])
@@ -1537,7 +1653,7 @@ class Game:
         away = min((i for i, n in enumerate(self.nodes) if not n["den"]), key=lambda i: self.dist[spot][i])
         if p["raid"]:
             if p["hp"] < 0.4 * hp or p["ammo"] < 15 or p["sick"] or p["food"] < 60:
-                p.update(raid=False, road=self.dist[spot][away] / 2.6 + 4, at=away)
+                p.update(raid=False, road=self.dist[spot][away] / self.walk + 4, at=away)
             else:
                 p["work"] = 1
             return True
@@ -1545,9 +1661,9 @@ class Game:
         ready = fit(p)
         if ready and self.core == "hunt":                      # 갈 만한 사람이 다 같이 가서 siege 초 안에 깨지면 간다
             ready = self.heart / sum(self.strike(q) for q in self.team if q["raid"] or fit(q)) < self.siege
-        if not ready or left < self.dist[p["at"]][spot] / 2.6 + 90:
+        if not ready or left < self.dist[p["at"]][spot] / self.walk + 90:
             return False
-        p.update(raid=True, road=self.dist[p["at"]][spot] / 2.6 if p["at"] != spot else 0, at=spot)
+        p.update(raid=True, road=self.dist[p["at"]][spot] / self.walk if p["at"] != spot else 0, at=spot)
         self.enter(p, self.nodes[spot])
         return True
 
@@ -1555,35 +1671,49 @@ class Game:
         """핵 곁에서의 1초. 지키는 적이 많으면 그쪽을 먼저 쏜다."""
         g, crowd = option(self.d, "core")["guard"], sum(p["foes"].values())
         here = [q for q in self.team if q["raid"] and q["road"] <= 0 and not q["dead"]]
-        if p is here[0] and beat(t, g["every"]) and sum(sum(q["foes"].values()) for q in here) < g["cap"]:
-            for r, n in g["foes"].items():                     # 몇 명이 와 있든 같은 수가 나와 아무에게나 붙는다
-                for _ in range(n):
+        if p is here[0] and beat(t, g["every"]) and sum(sum(q["foes"].values()) for q in here) < most(self.d, g["cap"], len(self.team)):
+            for r, n in g["foes"].items():                     # 게임에 남아 있는 사람 수만큼 더 나와 와 있는 사람 아무에게나 붙는다
+                for _ in range(max(1, round(n * more(self.d, len(self.team))))):
                     q = self.rng.choice(here)
                     q["foes"][r] = q["foes"].get(r, 0) + 1
         if p["ammo"] > 0:
             self.heart -= self.strike(p) * (1 if crowd < 1 else 0.5 if crowd <= 5 else 0.15)
 
     def horde(self, live, spec, t, dusk):
-        """거리에 떼를 내보낸다. party 무리가 거리에 있는 사람에게 돌아가며 가고, 상한은 모두 합쳐 cap x party 마리다.
+        """거리에 떼를 내보낸다. 게임에 남아 있는 사람 수에 맞춘 무리(packs)가 나오고, 상한은 모두 합쳐 most(cap) 마리다.
 
-        몇 명이 하든 같다. 보정(scale.horde)을 켰으면 party 대신 살아 있는 사람 수다. 소굴 안에 있는 사람에게는 안 간다.
+        좀비가 저마다 찾아가는 맵(원본, swarm)에서는 한 마리씩 아무 유닛이나 골라 간다. 동료가 많은 사람에게 더 많이 간다. 그 사람이 소굴에 있거나
+        상점의 심부름꾼을 골랐으면 못 닿고 한참 헤매다 다른 사람을 고른다. 스크립트의 속은 몰라서 이 모의는 어림이다.
+        죽어서 기다리는 사람도 센다. 소굴 안에 있는 사람에게는 안 간다.
         """
-        many = len(live) if scale(self.d, "horde") else self.d["party"]
+        size = len(self.team)
+        many, top = packs(self.d, size), most(self.d, spec["cap"], size)
+        pack, special = flock(self.d, spec["pack"], size), flock(self.d, spec.get("special") or {}, size)
         out = [p for p in live if not (p["at"] < len(self.nodes) and self.nodes[p["at"]]["den"])]
         if not out:
             return
         def send(when, what):
+            if swarm(self.d):
+                flock = [(p, 1 + len(p["pals"]) + p["robot"]) for p in live]
+                lost = len(self.team) + sum(n for p, n in flock if p not in out)          # 못 닿는 것: 심부름꾼과 소굴 안 사람
+                for r in [r for r, n in what.items() for _ in range(n)]:
+                    late = when
+                    while self.rng.random() * (sum(n for _p, n in flock) + len(self.team)) < lost and late < when + 120:
+                        late += self.delay
+                    p = self.rng.choices([p for p, _n in flock if p in out], [n for p, n in flock if p in out])[0]
+                    bisect.insort(p["coming"], (late + self.rng.uniform(0, 8), {r: 1}), key=lambda x: x[0])
+                return
             self.aim += 1
             out[self.aim % len(out)]["coming"].append((when, what))
         if beat(t, spec["every"]):
             crowd = sum(sum(p["foes"].values()) + sum(sum(x[1].values()) for x in p["coming"]) for p in out)
             for _ in range(many):
-                if crowd < spec["cap"] * many:
-                    send(t + self.delay * self.rng.uniform(0.5, 1.4), spec["pack"])
-                    crowd += sum(spec["pack"].values())
+                if crowd < top:
+                    send(t + self.delay * self.rng.uniform(0.5, 1.4), pack)
+                    crowd += sum(pack.values())
         if dusk and spec.get("special"):
             for _ in range(many):
-                send(t + self.delay, spec["special"])
+                send(t + self.delay, special)
 
     def enter(self, p, n):
         for r in self.d["foes"]:
@@ -1609,7 +1739,7 @@ class Game:
             p["work"] += self.knock / self.skill
         bag[k] -= 1
         if k in ("cash", "ammo", "food"):
-            p["money" if k == "cash" else k] += portion(d, self.rng.choice(d["pickups"][k]), self.absent)
+            p["money" if k == "cash" else k] += self.rng.choice(d["pickups"][k])
         elif k == "heal":
             p["hp"] = d["stats"]["hero"]["hp"]
         elif k in GEAR:
@@ -1625,8 +1755,10 @@ class Game:
             p["bite"] = max(0, p["bite"] - 1)
             return
         aim = (0.55 if busy else 0.9) * (0.75 + 0.25 * self.skill)
-        up = 3 + p["gun"]
+        up = p["gun"]
         shot = [(self.dps["hero"], aim)] + [(self.dps[r], 0.6) for r, _h in p["pals"]]
+        home = p["bunker"]
+        guard = home if self.build and not self.walls and home and home["at"] == p["at"] and home["wait"] <= 0 and p["road"] <= 0 else None      # 곁에 선 포톤 캐논
         if self.blind and self.night and not p["inside"] and not any(r in self.eyes for r, _h in p["pals"]):
             shot = [(gun, eff * min(1, max(0, 1 + p["met"] - self.blind.get(r, 0))))
                     for (gun, eff), r in zip(shot, ["hero", *[r for r, _h in p["pals"]]])]
@@ -1643,9 +1775,16 @@ class Game:
                 p["ammo"] -= killed
                 if foes[r] <= 0.02:
                     del foes[r]
+            if guard and foes:                                   # 공격 단계가 안 듣고, 잡은 만큼 탄약은 똑같이 준다
+                dmg, hits, rate, _r, _bonus, kind = self.cannon
+                r = max(foes, key=foes.get)
+                killed = min(foes[r], max(0.5, dmg - d["stats"][r].get("armor", 0)) * self.fit(kind, r) * hits * rate * 0.9 / d["stats"][r]["hp"])
+                foes[r] -= killed
+                p["ammo"] -= killed
+                if foes[r] <= 0.02:
+                    del foes[r]
             p["ammo"] = max(0, p["ammo"])
-        home = p["bunker"]
-        if self.build and home and home["at"] == p["at"] and home["wait"] <= 0 and p["road"] <= 0 and p["ammo"] > 15 and not p["sick"]:
+        if self.build and self.walls and home and home["at"] == p["at"] and home["wait"] <= 0 and p["road"] <= 0 and p["ammo"] > 15 and not p["sick"]:
             if size >= 3 and (len(p["pals"]) < 4 or p["hp"] < 0.7 * hero["hp"]):      # 곁에 벙커가 있으면 줍다가도 바로 들어간다
                 p["inside"] = True
         if p["inside"]:
@@ -1663,9 +1802,15 @@ class Game:
             touch = min(n, room)
             room -= touch
             miss = (0.55 if reach > 40 else 0.26) / self.skill * (1.6 if busy or p["ammo"] <= 0 else 1)
-            hurt += touch * max(0.5, dmg - hero.get("armor", 0) - 3 - p["armor"]) * hits * rate * min(0.9, miss)
+            hurt += touch * max(0.5, dmg - hero.get("armor", 0) - p["armor"]) * hits * rate * min(0.9, miss)
             if r in d["biters"]:
                 biters += touch
+        if guard:                                              # 포톤 캐논도 동료 하나처럼 나눠 맞는다
+            share = hurt / (2 + len(p["pals"]))
+            guard["hp"] -= share
+            hurt -= share
+            if guard["hp"] <= 0:
+                p["bunker"] = None
         mine = hurt / (1 + 0.9 * len(p["pals"]))
         p["hp"] -= mine
         rest = hurt - mine
@@ -1708,8 +1853,8 @@ class Game:
                 if den and beat(t, den["pack"]["every"]) and sum(p["foes"].values()) < den["pack"]["cap"]:
                     for r, n in den["pack"]["foes"].items():
                         p["foes"][r] = p["foes"].get(r, 0) + n
-                if p["coming"] and p["coming"][0][0] <= t:
-                    p["met"] = 0
+                while p["coming"] and p["coming"][0][0] <= t:
+                    p["met"] = 0 if not p["foes"] or not swarm(d) else p["met"]
                     for r, n in p["coming"].pop(0)[1].items():
                         p["foes"][r] = p["foes"].get(r, 0) + n
                 if self.build and p["bunker"]:
@@ -1753,7 +1898,7 @@ class Game:
                 if any(p["out"] for p in self.team):
                     return True, t
                 empty += 1
-                if empty >= d["revive"]["grace"]:
+                if empty >= d["revive"]["grace"]:                    # 안 적었으면 0 이라 모두 죽은 그때 진다
                     return False, t
             else:
                 empty = 0
@@ -1766,7 +1911,7 @@ def rate(d, stats, people, games, detail=None, **how):
     진 때는 화면 시계로 시작하고 몇 분인지다. detail 을 주면 죽은 까닭과 남은 물자를 담는다.
     """
     share, lost, d = 0, [], real(d)
-    box = {"why": collections.Counter(), "when": collections.Counter(), "left": collections.Counter(), "whole": collections.Counter(), "money": 0, "broke": [], "first": 0}
+    box = {"why": collections.Counter(), "when": collections.Counter(), "left": collections.Counter(), "whole": collections.Counter(), "money": 0, "broke": [], "first": 0, "gun": [], "armor": []}
     for s in range(games):
         game = Game(d, stats, people, 1000 * people + s, **how)
         won, t = game.play()
@@ -1776,6 +1921,8 @@ def rate(d, stats, people, games, detail=None, **how):
             box["broke"].append(game.broke / 60 / CLOCK)
         box["left"] += game.lying()
         box["whole"] += game.whole
+        box["gun"] += [p["gun"] for p in game.team]
+        box["armor"] += [p["armor"] for p in game.team]
         for p in game.team:
             box["money"] += p["money"] / people / games
             for night, why in p["log"]:
@@ -1808,36 +1955,48 @@ def check_play(d, stats, rep=None, quick=None):
     few = quick or int(os.environ.get("ZOMBIE_GAMES", 30))
     if any(k in rep.bad for k in ("길", "자리", "물자")):
         rep.note("아래 모의는 길·자리·물자를 고치기 전의 것이라 참고만 하세요.")
-    # 난이도는 설계가 정한 인원(party)에 맞춘다. 사람이 적으면 적은 대로 어렵고 많으면 많은 대로 쉽다.
-    team, party, seen = d["players"], d["party"], {}
-    fitted = any((d.get("scale") or {}).values())
-    for people in sorted({1, party, team}):
+    # 적의 수가 사람 수를 따라가니 혼자, 자리의 절반, 다 찼을 때가 모두 고른 난이도 안이어야 한다.
+    team, some, seen = d["players"], half(d), {}
+    rep.note("인원 보정: " + (f"켜짐. 적의 수만 는다. 혼자 1배, {some}명 {more(d, some):.1f}배, {team}명 {more(d, team):.1f}배" if scaled(d) else f"꺼짐. 몇 명이 하든 {team}명일 때의 적이 나온다"))
+    build = {"build": "use"} if option(d, "build") else {}                     # 벙커는 늘 있는 장치라 쓰는 것으로 잰다
+    if swarm(d) or d.get("bomb"):
+        rep.note("난이도를 못 잰 것: " + ", ".join(["좀비가 저마다 사람을 고르는 스크립트(어림으로 흉내 냈다)"] * swarm(d) + ["상점 폭탄과 폭탄으로 여는 창고(모의는 안 쓴다)"] * bool(d.get("bomb"))) + ". 게임에서 해 보고 맞추세요.")
+    for people in sorted({1, some, team}):
         for name, skill in SKILLS:
             box = {}
-            win, when = rate(d, stats, people, max(4, few // (1 if people == 1 else 2)), box, skill=skill)
+            win, when = rate(d, stats, people, max(4, few // (1 if people == 1 else 2)), box, skill=skill, **build)
             seen[name, people] = win
             rep.note(f"모의 {name} {people}명: {win:.0f}% 탈출. 한 사람이 죽은 수 {sum(box['why'].values()):.1f}"
                      + (f" ({', '.join(f'{k} {v:.1f}' for k, v in box['why'].most_common())}" if box["why"] else "")
                      + (f", 가장 많이 죽은 때 {'낮' if (n := box['when'].most_common(1)[0][0]) == 0 else f'{n}번째 밤'})" if box["when"] else "")
                      + f", 끝났을 때 거리에 남은 물자 {', '.join(f'{label} {100 * box['left'][k] / max(1, box['whole'][k]):.0f}%' for k, label in (('cash', '돈'), ('ammo', '탄약'), ('food', '식량')))}"
                      + f", 남은 돈 {box['money']:.0f}" + (f". 지는 때 {when:.0f}분쯤" if when else ""))
-            lo, hi = GOOD[name] if people == party else ALONE[name] if people == 1 else (GOOD[name][0], 100)
-            if people == 1 and not fitted:                 # 보정을 안 켰으면 혼자는 어려운 것이 맞다. 막히지 않는지만 본다
-                rep.note(f"혼자는 {party}명에 맞춘 떼를 그대로 받아 어렵습니다. 첫 밤을 넘긴 판 {box['first']:.0f}% ({name})")
+            lo, hi = GOOD[name]
+            if people == 1:
+                rep.note(f"혼자서 첫 밤을 넘긴 판 {box['first']:.0f}% ({name}). 끝났을 때 공격 {max(box['gun'] or [0])}단계, 방어 {max(box['armor'] or [0])}단계까지 올렸습니다")
                 if skill == 1.0 and box["first"] < STUCK:
                     rep.no("난이도", f"{name} 혼자면 첫 밤을 넘기는 판이 {box['first']:.0f}% 뿐입니다({STUCK}% 넘게). 시작도 못 해 보니 첫 밤의 cap·pack 을 줄이거나 start.ammo 를 늘리세요.")
-            elif win < lo:
-                rep.no("난이도", f"{name} {people}명: {win:.0f}% 만 탈출합니다({lo}~{hi}% 여야 합니다). {advice(d, when, box, False)}")
+            if people == 1 and not scaled(d):
+                continue                                       # 보정을 껐으면 혼자는 어려운 것이 맞다
+            if win < lo:
+                rep.no("난이도", f"{name} {people}명: {win:.0f}% 만 탈출합니다({lo}~{hi}% 여야 합니다). {advice(d, when, box, False)}" + (f" 이 인원만 어려우면 scale.by 의 {people}번째 수를 내리세요." if people > 1 else ""))
             elif win > hi:
                 rep.no("난이도", f"{name} {people}명: {win:.0f}% 가 탈출합니다({lo}~{hi}% 여야 합니다). {advice(d, when, box, True)}")
-    gap = seen["익숙한 사람", 1] - seen["익숙한 사람", team]
-    if fitted and abs(gap) > GAP:
-        rep.no("난이도", f"사람 수 보정(scale)을 켰는데 익숙한 사람이 혼자면 {seen['익숙한 사람', 1]:.0f}%, {team}명이면 {seen['익숙한 사람', team]:.0f}% 탈출합니다. "
-               f"차이는 {GAP}% 안이어야 합니다. scale.loot 을 {'올리세요' if gap > 0 else '내리세요'}.")
+    good = SKILLS[0][0]
+    if round(seen[good, 1]) > round(min(seen[good, some], seen[good, team])) + EASY:
+        rep.no("난이도", f"{good}이 혼자면 {seen[good, 1]:.0f}%, {some}명이면 {seen[good, some]:.0f}%, {team}명이면 {seen[good, team]:.0f}% 탈출합니다. 혼자가 여럿보다 쉬우면 안 됩니다({EASY}%포인트까지). "
+               "nights 의 cap 과 pack 을 올리고 scale.by 의 뒤쪽 수를 내리세요.")
+    for k, what in (("armor", "방어"), ("gun", "공격")):
+        box = {}
+        win, _when = rate(d, stats, some, max(6, few // 2), box, only=k, **build)
+        top = sorted(box.get(k) or [0])[-1]
+        rep.note(f"모의 {what}만 올리기 {some}명: {win:.0f}% 탈출, 많게는 {top}단계")
+        if win > seen[good, some] + ONLY:
+            rep.no("난이도", f"{what}만 올려도 {win:.0f}% 가 이깁니다. 고루 올린 {seen[good, some]:.0f}% 보다 {ONLY}%포인트 넘게 높습니다. 값을 올리지 말고 뒤쪽 밤에 " + ("한 방이 센 적을 섞으세요." if k == "armor" else "체력과 방어력이 높은 적을 섞으세요."))
     for name, how in (("시작 자리에서 버티기", {"stay": "home"}), ("구조 자리에서 버티기", {"stay": "rescue"}),
                       ("싸우지 않고 줍기만", {"fight": False}), ("상점 안 쓰기", {"shop": False})):
-        win, _when = rate(d, stats, party, max(6, few // 3), **how)
-        rep.note(f"모의 {name} {party}명: {win:.0f}% 탈출")
+        win, _when = rate(d, stats, some, max(6, few // 3), **{**build, **how})
+        rep.note(f"모의 {name} {some}명: {win:.0f}% 탈출")
         if win > LAZY:
             rep.no("난이도", f"{name}만 해도 {win:.0f}% 가 이깁니다({LAZY}% 까지). " + {
                 "시작 자리에서 버티기": "처음 식량·탄약을 줄이거나 hunger 를 빠르게 하세요.",
@@ -1845,7 +2004,7 @@ def check_play(d, stats, rep=None, quick=None):
                 "싸우지 않고 줍기만": "적의 수나 피해를 늘리세요.",
                 "상점 안 쓰기": "거리의 식량·탄약을 줄여 돈을 쓸 까닭을 만드세요."}[name])
     if option(d, "build") or option(d, "core"):
-        fair = {party: fair_horde(d, stats, party, few)}
+        fair = {some: fair_horde(d, stats, some, few)}
         if option(d, "build"):
             play_build(d, stats, rep, few, fair)
         if option(d, "core"):
@@ -1899,7 +2058,7 @@ def one_night(d, stats, night, pals, gun, bunker, games=5):
         p, g.night = g.team[0], True
         p.update(money=0, ammo=400, food=900, gun=gun, armor=gun, pals=[[kinds[k % len(kinds)], d["stats"][kinds[k % len(kinds)]]["hp"]] for k in range(pals)])
         if bunker:
-            p["bunker"], p["inside"] = {"at": p["at"], "hp": g.build["bunker"]["hp"], "wait": 0}, True
+            p["bunker"], p["inside"] = {"at": p["at"], "hp": g.build["shelter"]["hp"], "wait": 0}, g.walls
         for t in range(int(d["clock"]["night"])):
             if beat(t, spec["every"]) and sum(p["foes"].values()) < spec["cap"]:
                 for r, n in spec["pack"].items():
@@ -1915,14 +2074,14 @@ def play_build(d, stats, rep, few, fair):
     """벙커를 쓰면 판 전체로 더 이기고, 벙커만으로는 못 이겨야 한다. 안 써도 깰 수 있는지는 뼈대의 모의가 본다."""
     best, helps, first = 0, {}, next(iter(fair.values()))
     for night in range(len(d["nights"])):
-        gun, got = min(d["upgrade"]["levels"], night), []
+        gun, got = min(levels(d)[1], levels(d)[0] + night), []
         for pals in (0, 2, 4):
             bare, safe = (one_night(first[0], stats, night, pals, gun, x) for x in (False, True))
             got.append(f"동료 {pals}명 {bare:.0f} → {safe:.0f}%")
             best = max(best, safe - bare)
         rep.note(f"모의 {night + 1}번째 밤을 한자리에서 버티기(떼 {first[1]}배, 장비 {gun}단계), 벙커 없이 → 벙커 안: {', '.join(got)}")
     if best < SHELTERED:
-        rep.no("선택 항목", f"벙커에 들어가도 밤을 넘기는 비율이 많아야 {best:.0f}%포인트 오릅니다({SHELTERED}%포인트는 넘어야 합니다). options.build.bunker 의 hp·armor 를 올리세요.")
+        rep.no("선택 항목", f"벙커에 들어가도 밤을 넘기는 비율이 많아야 {best:.0f}%포인트 오릅니다({SHELTERED}%포인트는 넘어야 합니다). build.shelter 의 hp·armor 를 올리세요.")
     for people, (less, size, _was) in fair.items():
         games = BUILD_GAMES if few >= FULL else few
         for name, skill in SKILLS:
@@ -1930,20 +2089,20 @@ def play_build(d, stats, rep, few, fair):
             rep.note(f"모의 건설 {name} {people}명(떼 {size}배, {games}판): 안 쓰면 {before:.0f}%, 쓰면 {win:.0f}% 탈출")
             helps[name] = win - before
             if win > before + BUILD_GAIN:
-                rep.no("선택 항목", f"벙커를 쓰면 {name} {people}명이 {before:.0f}% 에서 {win:.0f}% 로 뜁니다({BUILD_GAIN}%포인트까지). 벙커를 안 짓는 사람이 손해니 options.build.bunker 의 hp 를 줄이거나 cost·ammo 를 올리세요.")
+                rep.no("선택 항목", f"벙커를 쓰면 {name} {people}명이 {before:.0f}% 에서 {win:.0f}% 로 뜁니다({BUILD_GAIN}%포인트까지). 벙커를 안 짓는 사람이 손해니 build.shelter 의 hp 를 줄이거나 cost·ammo 를 올리세요.")
             if win < before - BUILD_LOSS:
-                rep.no("선택 항목", f"벙커를 쓰면 {name} {people}명이 {before:.0f}% 에서 {win:.0f}% 로 떨어집니다({BUILD_LOSS}%포인트까지). 지을수록 손해니 options.build.bunker 의 cost·ammo 를 내리거나 hp 를 올리세요.")
+                rep.no("선택 항목", f"벙커를 쓰면 {name} {people}명이 {before:.0f}% 에서 {win:.0f}% 로 떨어집니다({BUILD_LOSS}%포인트까지). 지을수록 손해니 build.shelter 의 cost·ammo 를 내리거나 hp 를 올리세요.")
     if few < FULL:
         rep.note(f"판 수가 적어(ZOMBIE_GAMES {few}) 벙커로 승률이 오르는지는 가리지 않았습니다. {FULL} 이상으로 다시 만들어 확인하세요.")
     elif max(helps.values()) <= BUILD_HELP:
         rep.no("선택 항목", f"벙커를 써도 판 전체 승률이 {', '.join(f'{k} {v:+.0f}' for k, v in helps.items())}%포인트입니다. 한쪽은 {BUILD_HELP}%포인트 넘게 올라야 합니다. "
-               "options.build.spots 를 더 가까이 두거나, 벙커의 cost·ammo 를 내리거나 hp 를 올리세요. 그래도 안 되면 build 를 빼세요.")
+               "build.where 를 늘리거나, 벙커의 cost·ammo 를 내리거나 hp 를 올리세요. 그래도 안 되면 build 를 빼세요.")
     for name, stay in (("시작 자리", "home"), ("구조 자리", "rescue")):
         for what, world in (("", d), (f", 떼 {first[1]}배", first[0])):
-            win, _when = rate(world, stats, d["party"], max(6, few // 3), stay=stay, build="given", once=True)
-            rep.note(f"모의 {name}에서 벙커만 지키기 {d['party']}명(처음부터 지을 수 있다고 쳐서{what}): {win:.0f}% 탈출")
+            win, _when = rate(world, stats, half(d), max(6, few // 3), stay=stay, build="given", once=True)
+            rep.note(f"모의 {name}에서 벙커만 지키기 {half(d)}명(처음부터 지을 수 있다고 쳐서{what}): {win:.0f}% 탈출")
             if win > LAZY:
-                rep.no("선택 항목", f"{name}에서 벙커만 지켜도 {win:.0f}% 가 이깁니다({LAZY}% 까지). options.build.bunker 의 hp·limit 을 줄이거나 값을 올리세요.")
+                rep.no("선택 항목", f"{name}에서 벙커만 지켜도 {win:.0f}% 가 이깁니다({LAZY}% 까지). build.shelter 의 hp·limit 을 줄이거나 값을 올리세요.")
 
 
 def play_core(d, stats, rep, few, fair, seen):
@@ -1955,8 +2114,8 @@ def play_core(d, stats, rep, few, fair, seen):
     core, timer = option(d, "core"), d["clock"]["timer"]
     g = Game(real(d), stats, 1, 0)
     for people, (less, size, was) in fair.items():
-        whole, need = core["hp"] * core_share(d, d["players"] - people) / 100, []
-        for gun in (0, d["upgrade"]["levels"] // 2, d["upgrade"]["levels"]):
+        whole, need = core["hp"], []
+        for gun in (0, 5, 10):
             g.team[0].update(gun=gun, pals=[[r, 1] for r in d["recruits"]])
             need.append(f"{gun}단계 {show_time(whole / people / g.strike(g.team[0]) / CLOCK)}")
         rep.note(f"핵 {people}명: 체력 {whole:.0f}. 저마다 동료를 종류마다 하나씩 데리고 쉬지 않고 쏘면 공격 {', '.join(need)}")
@@ -2027,13 +2186,17 @@ def check_saved(d, c):
     units = {v["name"]: {**v, "id": int(k)} for k, v in json.loads(c.run("unit-stats", c.install, "--json")).items()}
     plan = [(epd, value, mask) for epd, night, day, mask in night_memory(d, units) for value in (night, day)]
     found = [tuple(int(v, 0) for v in row) for row in re.findall(r"Set Memory Masked\((\w+), Set To, (\w+), (\w+)\)", text)]
-    plan += [gear_memory(i, k) for k in gear(d) for i in range(1, d["players"] + 1)]
+    plan += [gear_memory(d, i, k) for k in gear(d) for i in range(1, d["players"] + 1)]
     found += [tuple(int(v, 0) for v in row) for row in re.findall(r"Set Memory\((\w+), Add, (\w+)\)", text)]
     if sorted(found) != sorted(plan) or len(re.findall(r"\bMemory\b", text)) != len(plan):
         rep.no("저장본", f"EUD 로 적는 자리가 설계와 다릅니다. 있어야 할 것 {sorted(plan)}, 저장된 것 {sorted(found)}. 끈 맵에는 하나도 없어야 합니다.")
+    for n in upgrades(d).values():
+        got = re.search(r"시작 (\d+), 최대 (\d+)", c.run("upgrade", "get", c.path, str(n)))
+        if not got or tuple(map(int, got.groups())) != levels(d):
+            rep.no("저장본", f"{n}번 업그레이드가 {got and got.group()} 입니다. 설계는 시작 {levels(d)[0]}, 최대 {levels(d)[1]} 입니다.")
     want = {d["units"][r]: (st["hp"], st.get("armor", 0), d["names"][r]) for r, st in d["stats"].items()}
     want.update({d["units"].get(x["unit"], x["unit"]): (x["hp"], x.get("armor", 0), x["name"]) for x in d.get("settings", [])})
-    want.update({u: (hp, 0, name) for u, (name, hp) in d.get("box_names", {}).items()})
+    want.update({u: (hp, (armor or [0])[0], name) for u, (name, hp, *armor) in d.get("box_names", {}).items()})
     want.update({u: (st["hp"], st.get("armor", 0), name) for u, name, st, _made in option_units(d) if st})
     names = {u: name for u, name, _st, _made in option_units(d)} | {d["units"][r]: n for r, n in d["names"].items() if r in d["units"]} | d.get("prop_names", {}) | {u: v[2] for u, v in want.items()}
     hidden = [f"{unit}({plain(name)})" for unit, name in names.items()

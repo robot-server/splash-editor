@@ -6,10 +6,10 @@
    "at": [116, 119],
    "unit": "Overmind Cocoon",
    "name": "좀비 둥지",
-   "hp": 9000,
-   "armor": 19,
+   "hp": 9100,
+   "armor": 16,
    "reach": 10,
-   "guard": {"at": [104, 114], "every": 7, "cap": 14, "foes": {"miner": 2, "wolf": 1, "spitter": 1}},
+   "guard": {"at": [104, 114], "every": 5, "cap": 20, "foes": {"miner": 2, "wolf": 1, "spitter": 1}},
    "text": {
     "goal": "{초록}2번 갱도 안쪽의 좀비 둥지를 부숴도 이깁니다.",
     "briefing": "{노랑}2번 갱도 맨 안쪽에 좀비 둥지가 있습니다.|{기본}부수면 헬기를 안 기다려도 이깁니다. 처음 총으로는 안 깨지니 공격부터 올리세요.",

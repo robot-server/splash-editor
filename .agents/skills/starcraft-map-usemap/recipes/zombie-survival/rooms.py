@@ -177,8 +177,7 @@ def furnish(d):
         return []
     keep = set()                                 # 다른 것이 놓인 자리와 그 둘레
     spots = [*d["starts"], *d["gates"], d["rescue"], *[x[k] for x in d["dens"] for k in ("door", "outside")], *[x["at"] for x in [*d["boxes"], *d["props"], *d.get("extra_units", [])]]]
-    build = (d.get("options") or {}).get("build")
-    for x, y in [*spots, *(build["spots"] if build else [])]:
+    for x, y in spots:
         keep |= {(i, j) for i in range(x - 3, x + 4) for j in range(y - 3, y + 4)}
     rng, rooms = random.Random(f"{m['seed']}:가구"), [r for r in m["rooms"] if m["street"][1] <= r["box"][1] < m["street"][3] and m["street"][0] <= r["box"][0] < m["street"][2]]
     left, out, turn = {id(r): inside(r) for r in rooms}, [], []

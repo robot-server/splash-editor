@@ -32,7 +32,7 @@
    "rooms": 60,
    "locked": 0.85,
    "open": 0.06,
-   "indoors": 0.8
+   "indoors": 0.9
   },
   "floor": "Mud",
   "step": "Grass",
@@ -305,9 +305,6 @@
   }
  },
  "players": 6,
- "party": 4,
- "sight": 24,
- "chase": 7,
  "units": {
   "hero": "Jim Raynor (Marine)",
   "shopper": "Terran Civilian",
@@ -330,7 +327,8 @@
   "mine": "Spider Mine",
   "robot": "Terran SCV",
   "barricade": "Terran Supply Depot",
-  "turret": "Zerg Lurker"
+  "turret": "Zerg Lurker",
+  "brute": "Fenix (Zealot)"
  },
  "names": {
   "hero": "탈출자",
@@ -354,7 +352,8 @@
   "mine": "발목 지뢰",
   "robot": "수리 로봇",
   "barricade": "철판 바리케이드",
-  "turret": "자동 포탑"
+  "turret": "자동 포탑",
+  "brute": "덩치 큰 좀비"
  },
  "recruits": [
   "police",
@@ -368,7 +367,8 @@
   "dog",
   "spitter",
   "giant",
-  "mutant"
+  "mutant",
+  "brute"
  ],
  "biters": [
   "walker",
@@ -379,7 +379,7 @@
  "stats": {
   "hero": {
    "hp": 150,
-   "armor": 1
+   "armor": 2
   },
   "shopper": {
    "hp": 40
@@ -435,6 +435,10 @@
   },
   "mine": {
    "hp": 20
+  },
+  "brute": {
+   "hp": 130,
+   "armor": 1
   }
  },
  "clock": {
@@ -445,7 +449,7 @@
  },
  "start": {
   "money": 300,
-  "ammo": 80,
+  "ammo": 140,
   "food": 700,
   "ammo_warn": 15,
   "food_warn": 120
@@ -483,14 +487,11 @@
  },
  "upgrade": {
   "weapon": 1200,
-  "armor": 1000,
-  "levels": 8,
-  "seconds": 7
+  "armor": 1000
  },
  "revive": {
   "cost": 800,
-  "food": 400,
-  "grace": 45
+  "food": 400
  },
  "shop": {
   "lobby": [
@@ -614,12 +615,12 @@
      98,
      119
     ],
-    "cost": 500,
-    "limit": 1,
+    "cost": 400,
     "give": {
      "robot": 1
     },
-    "bought": "{초록}수리 로봇이 왔습니다. 바리케이드를 지어 골목을 막으세요."
+    "bought": "{초록}수리 로봇이 왔습니다. 바리케이드로 골목을 막고 감시탑으로 멀리 보세요.|{기본}감시탑은 총을 안 쏩니다.",
+    "hold": 1
    },
    {
     "key": "turret",
@@ -633,7 +634,46 @@
      "turret": 1
     },
     "bought": "{초록}자동 포탑이 왔습니다. 버로우(U)해야 쏩니다."
+   },
+   {
+    "key": "bomb",
+    "label": "폭탄 하나",
+    "at": [
+     111,
+     119
+    ],
+    "cost": 1000,
+    "give": {
+     "bomb": 1
+    },
+    "bought": "{초록}폭탄을 발밑에 놓았습니다. {빨강}8초 뒤에 터집니다.{기본} 빨리 물러나세요."
    }
+  ],
+  "labs": [
+   [
+    34,
+    119
+   ],
+   [
+    38,
+    119
+   ],
+   [
+    42,
+    119
+   ],
+   [
+    34,
+    123
+   ],
+   [
+    38,
+    123
+   ],
+   [
+    42,
+    123
+   ]
   ]
  },
  "starts": [
@@ -1300,6 +1340,39 @@
    "drop": {
     "ammo": 4
    }
+  },
+  {
+   "unit": "Terran Armory",
+   "at": [
+    7,
+    62
+   ],
+   "drop": {
+    "ammo": 5,
+    "food": 3
+   }
+  },
+  {
+   "unit": "Terran Armory",
+   "at": [
+    84,
+    86
+   ],
+   "drop": {
+    "ammo": 5,
+    "food": 3
+   }
+  },
+  {
+   "unit": "Terran Armory",
+   "at": [
+    122,
+    71
+   ],
+   "drop": {
+    "ammo": 5,
+    "food": 3
+   }
   }
  ],
  "props": [
@@ -1311,7 +1384,7 @@
    ]
   },
   {
-   "unit": "Terran Science Facility",
+   "unit": "Protoss Gateway",
    "at": [
     76,
     32
@@ -1360,28 +1433,28 @@
    ]
   },
   {
-   "unit": "Terran Bunker",
+   "unit": "Protoss Forge",
    "at": [
     48,
     51
    ]
   },
   {
-   "unit": "Terran Bunker",
+   "unit": "Protoss Forge",
    "at": [
     108,
     51
    ]
   },
   {
-   "unit": "Terran Bunker",
+   "unit": "Protoss Forge",
    "at": [
     84,
     77
    ]
   },
   {
-   "unit": "Terran Bunker",
+   "unit": "Protoss Forge",
    "at": [
     22,
     25
@@ -1392,7 +1465,6 @@
   "Mineral Field (Type 1)": "값",
   "Terran Beacon": "밟는 곳",
   "Terran Academy": "학교 강단",
-  "Terran Science Facility": "병원 접수대",
   "Terran Barracks": "경찰서",
   "Terran Factory": "공장 기계",
   "Terran Starport": "매표소",
@@ -1401,7 +1473,9 @@
   "Terran Physics Lab": "낡은 기계",
   "Terran Covert Ops": "사물함",
   "Terran Comsat Station": "발전기",
-  "Terran Bunker": "검문소"
+  "Protoss Forge": "검문소",
+  "Protoss Gateway": "병원 접수대",
+  "Terran Science Facility": "무기 연구소"
  },
  "box_names": {
   "Terran Machine Shop": [
@@ -1415,31 +1489,36 @@
   "Terran Nuclear Silo": [
    "탄약 보관함",
    300
+  ],
+  "Terran Armory": [
+   "잠긴 군수 창고",
+   3500,
+   5
   ]
  },
  "nights": [
   {
-   "cap": 8,
-   "every": 13,
+   "cap": 11,
+   "every": 20,
    "pack": {
     "walker": 2
    },
    "warn": "{노랑}첫 떼는 작습니다. 탄약을 아끼세요."
   },
   {
-   "cap": 11,
+   "cap": 20,
    "every": 13,
    "pack": {
-    "walker": 2,
+    "walker": 3,
     "dog": 1
    }
   },
   {
-   "cap": 14,
+   "cap": 32,
    "every": 12,
    "pack": {
-    "walker": 2,
-    "dog": 2
+    "walker": 4,
+    "dog": 4
    },
    "special": {
     "dog": 6
@@ -1447,29 +1526,29 @@
    "warn": "{노랑}좀비 개가 많습니다. 뛰어서는 못 따돌립니다."
   },
   {
-   "cap": 16,
+   "cap": 57,
    "every": 12,
    "pack": {
-    "walker": 3,
-    "spitter": 1
+    "walker": 7,
+    "spitter": 2
    }
   },
   {
-   "cap": 20,
+   "cap": 71,
    "every": 12,
    "pack": {
-    "walker": 3,
-    "dog": 2,
-    "spitter": 1
+    "walker": 7,
+    "dog": 5,
+    "spitter": 2
    }
   },
   {
-   "cap": 24,
+   "cap": 88,
    "every": 10,
    "pack": {
-    "walker": 4,
-    "dog": 1,
-    "spitter": 2
+    "walker": 10,
+    "dog": 2,
+    "spitter": 5
    },
    "special": {
     "giant": 1
@@ -1477,69 +1556,75 @@
    "warn": "{빨강}거대 좀비가 옵니다. 붙지 말고 멀리서 쏘세요."
   },
   {
-   "cap": 27,
+   "cap": 100,
    "every": 10,
    "pack": {
-    "walker": 6,
-    "dog": 2,
-    "spitter": 2
+    "walker": 14,
+    "dog": 5,
+    "spitter": 5
    }
   },
   {
-   "cap": 30,
+   "cap": 111,
    "every": 10,
    "pack": {
-    "walker": 5,
-    "dog": 2,
-    "spitter": 3
+    "walker": 10,
+    "dog": 5,
+    "spitter": 7,
+    "brute": 1
    },
    "special": {
     "mutant": 1
-   }
+   },
+   "warn": "{빨강}덩치 큰 좀비가 섞여 옵니다. 방어를 올려도 아프니 먼저 잡으세요."
   },
   {
-   "cap": 33,
+   "cap": 123,
    "every": 10,
    "pack": {
-    "walker": 5,
-    "dog": 3,
-    "spitter": 3
+    "walker": 8,
+    "dog": 7,
+    "spitter": 7,
+    "brute": 2
    },
    "special": {
     "dog": 10
    }
   },
   {
-   "cap": 36,
+   "cap": 134,
    "every": 9,
    "pack": {
-    "walker": 6,
-    "dog": 3,
-    "spitter": 3
+    "walker": 10,
+    "dog": 7,
+    "spitter": 7,
+    "brute": 2
    },
    "special": {
     "giant": 1
    }
   },
   {
-   "cap": 40,
+   "cap": 148,
    "every": 9,
    "pack": {
-    "walker": 7,
-    "dog": 3,
-    "spitter": 3
+    "walker": 11,
+    "dog": 7,
+    "spitter": 7,
+    "brute": 3
    },
    "special": {
     "mutant": 2
    }
   },
   {
-   "cap": 43,
+   "cap": 162,
    "every": 9,
    "pack": {
-    "walker": 7,
-    "dog": 4,
-    "spitter": 4
+    "walker": 9,
+    "dog": 10,
+    "spitter": 10,
+    "brute": 4
    },
    "special": {
     "giant": 1,
@@ -1592,6 +1677,10 @@
   "rescue": [
    "sound\\Terran\\Dropship\\TDrRdy00.wav",
    1500
+  ],
+  "boom": [
+   "sound\\Misc\\explolrg.wav",
+   1500
   ]
  },
  "forces": {
@@ -1599,14 +1688,14 @@
   "infected": "좀비"
  },
  "leaderboard": "남은 식량",
- "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건은 대부분 건물 안에 있고 다가가면 줍습니다. {흰색}막힌 문, 금고, 자판기, 탄약 보관함{기본}은 A로 찍어 부수세요.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 집니다.",
+ "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건은 대부분 건물 안에 있고 다가가면 줍습니다. {흰색}막힌 문, 금고, 자판기, 탄약 보관함{기본}은 A로 찍어 부수세요.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 그 자리에서 집니다.",
  "briefing": [
   "{노랑}도시에 좀비가 퍼졌습니다.|{기본}60분 뒤 가운데 광장으로 구조선이 옵니다.",
   "각자 탈출자 한 명으로 시작합니다.|건물의 문을 부수고 들어가 돈, 탄약, 식량을 주우세요.",
   "좀비를 잡을 때마다 탄약이 줄어듭니다.|식량은 가만히 있어도 줄고, 다 떨어지면 죽습니다.",
   "낮에는 길에 좀비가 없습니다. 이때 물자를 모으세요.|밤에는 사방에서 좀비가 찾아옵니다.",
   "좀비가 오래 붙어 있으면 감염됩니다.|3분 안에 치료제를 못 구하면 죽습니다.",
-  "심부름꾼을 비콘에 올리면 물건을 삽니다.|죽으면 심부름꾼을 부활 비콘에 올리세요. 첫 번째는 공짜입니다."
+  "심부름꾼을 비콘에 올리면 물건을 삽니다.|죽으면 심부름꾼을 부활 비콘에 올리세요. 첫 번째는 공짜입니다.|{빨강}모두 죽으면 바로 집니다.{기본} 한 명은 꼭 살아 있어야 합니다."
  ],
  "settings": [
   {
@@ -1616,7 +1705,6 @@
   }
  ],
  "messages": {
-  "prices": "{노랑}상점 값{기본}  식량 {흰색}250{기본}, 탄약 {흰색}250{기본}, 치료 {흰색}350{기본}, 치료제 {흰색}450{기본}, 지원금 {흰색}400{기본}|지뢰 {흰색}80{기본}, 수리 로봇 {흰색}500{기본}, 자동 포탑 {흰색}700{기본}, 부활 {흰색}800{기본} (첫 번은 공짜)",
   "start": "{노랑}건물 안에 물건이 많습니다. 막힌 문은 A로 찍어 부수고 들어가세요.|{기본}상점은 지도 오른쪽 아래에 있습니다. 심부름꾼을 단축키로 지정해 두면 편합니다.",
   "day": "{초록}날이 밝았습니다. 길에 있던 좀비가 다 죽었습니다.",
   "night": "{빨강}{밤}번째 밤입니다. 좀비가 몰려옵니다.",
@@ -1637,20 +1725,106 @@
   "turned": "{빨강}치료가 늦어 변이 좀비가 됐습니다.",
   "dead": "{빨강}죽었습니다. 심부름꾼을 부활 비콘에 올리세요.",
   "revived": "{초록}살아났습니다. 식량 {수}도 받았습니다.",
-  "price_tag": "{노랑}{이름}{기본}은 {흰색}{값}원{기본}입니다. 비콘에 올리면 삽니다.",
-  "revive_tag": "{노랑}부활{기본}은 {흰색}{값}원{기본}입니다. 첫 번째는 공짜입니다.",
-  "poor": "{빨강}돈이 부족합니다. {흰색}{값}원{기본}이 필요합니다.",
-  "no_need": "지금은 필요 없습니다.",
-  "sold_out": "{빨강}더 살 수 없습니다.",
-  "dead_shop": "{빨강}먼저 부활하세요.",
+  "revive_tag": "{노랑}부활 비콘{기본}입니다. 죽었을 때 심부름꾼을 올리세요. 첫 번째는 공짜입니다.",
   "stipend": "{초록}지원금 {수}원이 들어왔습니다.",
   "den_in": "{빨강}{이름}에 들어왔습니다. 여기는 낮에도 좀비가 나옵니다.",
   "den_out": "{초록}밖으로 나왔습니다.",
   "rescue_soon": "{노랑}{분}분 뒤 구조선이 옵니다. 가운데 광장으로 가세요.",
   "rescue": "{초록}구조선이 왔습니다! 광장 비콘으로 가면 탑니다.",
-  "all_dead": "{빨강}모두 죽었습니다. {초}초 안에 한 명이라도 부활하지 못하면 집니다.",
   "boarded": "{초록}구조선에 탔습니다. 남은 사람을 기다립니다.",
   "win": "{초록}탈출했습니다!",
-  "lose": "{빨강}살아남은 사람이 없습니다."
+  "lose": "{빨강}살아남은 사람이 없습니다.",
+  "shop_tag": "{노랑}{이름}{기본}을 팝니다.",
+  "no_need": "지금은 필요 없습니다.",
+  "sold_out": "{빨강}더 살 수 없습니다.",
+  "dead_shop": "{빨강}먼저 부활하세요."
+ },
+ "bomb": {
+  "unit": "Khaydarin Crystal",
+  "name": "폭탄",
+  "size": 4,
+  "fuse": 8,
+  "text": {
+   "tick": "{빨강}폭탄이 곧 터집니다. 물러나세요!",
+   "goal": "{흰색}폭탄{기본}은 둘레의 모든 것을 날립니다. 총으로 안 열리는 {흰색}잠긴 군수 창고{기본}도 열립니다.",
+   "busy": "{빨강}앞에 산 폭탄이 터진 다음에 또 살 수 있습니다."
+  }
+ },
+ "build": {
+  "item": {
+   "unit": "Young Chrysalis",
+   "name": "벙커 설계도"
+  },
+  "where": {
+   "학교": 1,
+   "공원": 1,
+   "시장": 1,
+   "광장": 1,
+   "병원": 1,
+   "창고 단지": 2,
+   "아파트": 1,
+   "경찰서와 소방서": 1,
+   "공장": 2,
+   "기차역": 1,
+   "정비소 거리": 1,
+   "하수도": 1,
+   "지하 연구소": 1
+  },
+  "builder": "robot",
+  "unlock": [
+   [
+    4,
+    100
+   ],
+   [
+    8,
+    100
+   ],
+   [
+    12,
+    100
+   ],
+   [
+    16,
+    100
+   ],
+   [
+    20,
+    100
+   ],
+   [
+    24,
+    100
+   ]
+  ],
+  "shelter": {
+   "name": "벙커",
+   "hp": 2600,
+   "armor": 2,
+   "cost": 150,
+   "build": 10
+  },
+  "tower": {
+   "name": "감시탑",
+   "hp": 200,
+   "cost": 80,
+   "build": 12
+  },
+  "text": {
+   "goal": "수리 로봇은 바리케이드와 감시탑을 짓습니다. {흰색}벙커 설계도{기본}를 주우면 벙커도 지을 수 있습니다.",
+   "briefing": "{노랑}벙커 설계도는 도시 곳곳에 있습니다.|{기본}하나만 주우면 됩니다. 로봇은 상점에서 사거나 거리에서 찾으세요.",
+   "got": "{초록}벙커 설계도를 주웠습니다. 이제 수리 로봇으로 벙커를 지을 수 있습니다.|{기본}벙커에 들어가면 좀비에게 물리지 않습니다.",
+   "again": "설계도는 이미 있습니다. 다른 사람이 줍게 두세요."
+  }
+ },
+ "scale": {
+  "by": [
+   1,
+   1.4,
+   1.8,
+   1.93,
+   2.07,
+   2.2
+  ]
  }
 }

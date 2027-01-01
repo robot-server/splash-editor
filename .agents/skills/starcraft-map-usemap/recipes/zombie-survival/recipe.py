@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 import engine  # noqa: E402
 import quality  # noqa: E402
 import rooms  # noqa: E402
-from engine import ALLY, BARRACKS, BEACON, FOE, FRAMES, GHOST, ITEMS, PRICE, plain, rich, scmap  # noqa: E402
+from engine import ALLY, BEACON, FOE, FRAMES, GHOST, ITEMS, PRICE, PYLON, plain, rich, scmap, unit_facts, upgrade_time  # noqa: E402
 
 sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
 import spawn_spots  # noqa: E402
@@ -43,7 +43,7 @@ NOTES.md 의 "새 맵을 설계하는 순서" 대로 아래를 정합니다.
   6. clock, nights       전체 시간, 낮밤 길이, 밤마다 나올 떼
   7. pickups, hunger, infection, stipend, shop, revive  물자가 들고 나는 양
   8. title, briefing, messages …  컨셉에 맞춰 새로 쓴 글
-examples/ 의 두 설계는 보고 배우는 것입니다. 베껴서 조금 고치지 마세요."""
+examples/ 의 세 설계는 보고 배우는 것입니다. 베껴서 조금 고치지 마세요."""
 
 # 유닛이 쓰는 기술. FREE 는 연구 없이 쓰는 것이라 "사용 불가" 로 막으면 못 쓴다.
 # LEARN 은 연구해야 쓰는 것 가운데 이 놀이에서 쓸모 있는 것만 적었다. 연구된 상태로 준다.
@@ -61,7 +61,11 @@ FREE = {"Jim Raynor (Marine)": [0], "Gui Montag (Firebat)": [0], "Terran Medic":
         "Protoss Dark Archon": [29], "Danimoth (Arbiter)": [21, 22], "Raszagal (Corsair)": [25]}
 LEARN = {"Terran Marine": [0], "Terran Firebat": [0], "Terran Siege Tank (Tank Mode)": [5],
          "Terran Vulture": [3], "Protoss High Templar": [19]}
-UPGRADES = {"weapon": 7, "armor": 0}
+BURROWS = {"Zerg Drone", "Zerg Zergling", "Zerg Hydralisk", "Zerg Lurker", "Zerg Defiler", "Infested Terran", *[u for u, t in FREE.items() if 11 in t]}      # 기술 11(버로우)이 열리면 땅에 숨는 유닛
+# 엔지니어링 베이의 공격을 받는 걷는 유닛. 설치본을 읽지 않고도 계열을 아는 것들이다. 이 밖의 유닛은 공용 표(unit_facts)에서 찾는다
+INFANTRY = {"Terran Marine", "Jim Raynor (Marine)", "Terran Ghost", "Samir Duran (Ghost)", "Infested Duran", "Sarah Kerrigan (Ghost)", "Alexei Stukov (Ghost)",
+            "Terran Firebat", "Gui Montag (Firebat)"}
+RENAMED = {"bunker": "shelter", "barracks": "unlock"}            # build 의 옛 칸 이름
 
 
 # ------------------------------------------------------------------ 설계 읽기
@@ -81,22 +85,79 @@ def merge(base, more, path=""):
             continue
         if isinstance(value, dict) and isinstance(base.get(key), dict):
             merge(base[key], value, f"{path}{key}.")
-        elif isinstance(value, list) and isinstance(base.get(key), list) and key not in ("street", "size", "rescue"):
+        elif isinstance(value, list) and isinstance(base.get(key), list) and key not in ("street", "size", "rescue", "by"):
             base[key] = base[key] + value
         else:
             base[key] = value
     return base
 
 
+def renew(d):
+    """옛 이름으로 적은 칸(build.bunker, build.barracks, build.text.bunker_full)을 지금 이름으로 옮긴다. 뜻과 값은 그대로다."""
+    build = d.get("build")
+    if isinstance(build, dict):
+        for old, new in RENAMED.items():
+            if old in build and new not in build:
+                build[new] = build.pop(old)
+        text = build.get("text")
+        if isinstance(text, dict) and "bunker_full" in text and "shelter_full" not in text:
+            text["shelter_full"] = text.pop("bunker_full")
+    return d
+
+
+def follow(d):
+    """주인공의 계열과 일꾼의 종족에 맞는 건물이 따라오게 한다. 바꾼 것은 d["_followed"] 에 적어 화면에 알린다.
+
+    장비 건물은 주인공의 무기가 오르는 것이라야 단추가 쓸모 있고, 바리케이드는 일꾼이 지을 수 있는 것이라야 한다.
+    """
+    units, said = d.get("units"), []
+    if not isinstance(units, dict) or not isinstance(units.get("hero"), str):
+        return
+    d.pop("_weapon", None), d.pop("_hides", None)
+    hero, want = units["hero"], "Terran Engineering Bay"
+    if hero not in INFANTRY:
+        up, table = None, unit_facts.table()
+        if hero in table and unit_facts.gun(hero):
+            up = table[unit_facts.gun(hero)["owner"]]["ground_dmg_upgrade"]
+        want = next((b for b, x in engine.BAYS.items() if up in x["weapon"]), None)
+        if want:
+            d["_weapon"] = up
+            try:
+                known = quality.player_units(d)
+            except (KeyError, TypeError, AttributeError):        # 칸이 빠진 설계다. 검사가 알려 준다
+                known = {hero}
+            if table[hero]["permanent_cloak"] or hero in BURROWS and any(11 in FREE.get(u, []) + LEARN.get(u, []) for u in known | {hero}):
+                d["_hides"] = True
+                said.append(f"주인공 {hero} 은 숨을 수 있어 좀비에게 사람의 시야를 줬습니다. 숨어도 보고 때립니다.")
+    old = units.get("upgrader")
+    if want and old != want:
+        names, was = d.setdefault("prop_names", {}), engine.BAYS.get(old, engine.BAYS["Terran Engineering Bay"])["lab"]
+        units["upgrader"] = want
+        lab = engine.BAYS[want]["lab"]
+        if was in names:
+            names.setdefault(lab, names[was])                   # 2단계부터 있어야 하는 건물도 지은 이름을 물려받는다
+        said.append(f"장비 건물을 {want} 로 맞췄습니다. {hero} 의 공격은 거기서 오릅니다. 2단계부터 있어야 하는 건물은 {lab} 입니다.")
+    walls = {x["wall"]: who for who, x in engine.CRAFT.items()}
+    worker = units.get((d.get("build") or {}).get("builder")) if isinstance(d.get("build"), dict) else None
+    if worker not in engine.CRAFT:                                # 건설을 뺀 맵에서도 일꾼이 바리케이드를 쌓는다
+        worker = next((units[r] for r in units if units[r] in engine.CRAFT and r not in d.get("foes", [])), None)
+    if worker and units.get("barricade") in walls and walls[units["barricade"]] != worker:
+        units["barricade"] = engine.CRAFT[worker]["wall"]
+        said.append(f"바리케이드를 {units['barricade']} 로 맞췄습니다. {worker} 가 조건 없이 짓는 건물입니다.")
+    d["_followed"] = said
+
+
 def load(path, adds=(), units=(), horde=1.0, settings=()):
-    d = read(path)
+    d = renew(read(path))
     folder = os.path.dirname(os.path.abspath(path))
     for name in adds:
-        merge(d, read(name))
+        merge(d, renew(read(name)))
     for pair in settings:                          # clock.timer=50 처럼 숫자 하나를 바꾼다
         where, _, value = pair.partition("=")
         *up, last = where.split(".")
-        if up == ["scale"]:                        # 사람 수 보정은 예시에 없는 칸이다. 사용자가 바랄 때 여기서 켤 수 있다
+        if up[:1] == ["build"]:                    # 옛 칸 이름으로 적어도 된다
+            up = [RENAMED.get(k, k) for k in up]
+        if up == ["scale"]:                        # 인원 보정은 기본이 켜짐이라 설계에 없을 수 있다. 여기서 끄거나 바꾼다
             d.setdefault("scale", {}).setdefault(last, 0)
         spot = d
         for k in up:
@@ -116,6 +177,7 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
             for pack in (n["pack"], n.get("special", {})):
                 for k in pack:
                     pack[k] = max(1, round(pack[k] * horde))
+    d.setdefault("players", engine.SEATS)            # 안 적으면 낼 수 있는 자리를 다 연다
     rows = d.get("map", {}).get("rows")
     if isinstance(rows, str):
         with open(os.path.join(folder, rows), encoding="utf-8") as f:
@@ -129,6 +191,10 @@ def load(path, adds=(), units=(), horde=1.0, settings=()):
         one = (engine.option(d, "eud_gear") or {}).get(kind)
         if isinstance(one, dict) and "unit" in one and "name" in one:
             d["units"][kind], d["names"][kind] = one["unit"], one["name"]
+    for role, one in (("bomb", d.get("bomb")), ("module", (d.get("build") or {}).get("item") if isinstance(d.get("build"), dict) else None)):      # 폭탄과 설계도도 역할이다
+        if isinstance(one, dict) and "unit" in one and "name" in one:
+            d["units"][role], d["names"][role] = one["unit"], one["name"]
+    follow(d)
     if isinstance(d.get("map", {}).get("rooms"), list) and not rooms.faults(d):      # 잘못 그린 방은 검사가 알려 준다
         d["props"] += rooms.furnish(d)
         d["map"].pop("furniture", None)                        # 한 번 놓았으면 끝이다. 읽은 설계를 다시 저장해 읽어도 늘지 않는다
@@ -245,10 +311,10 @@ class Builder:
         up = d["upgrade"]
         for n in range(61):
             c.edit("upgrade", "set", c.path, str(n), "--start-level", "0", "--max-level", "0")
-        for key, n in UPGRADES.items():
-            c.edit("upgrade", "set", c.path, str(n), "--default-costs", "off", "--start-level", "3",
-                   "--max-level", str(3 + up["levels"]), "--minerals", str(up[key]), "--mineral-factor", "0",
-                   "--gas", "0", "--gas-factor", "0", "--time", str(round(up["seconds"] * FRAMES)), "--time-factor", "0")
+        for key, n in engine.upgrades(d).items():
+            c.edit("upgrade", "set", c.path, str(n), "--default-costs", "off", "--start-level", str(engine.levels(d)[0]),
+                   "--max-level", str(engine.levels(d)[1]), "--minerals", str(up[key]), "--mineral-factor", "0",
+                   "--gas", "0", "--gas-factor", "0", "--time", str(max(1, round(upgrade_time(d) * FRAMES))), "--time-factor", "0")
         techs = {t for u in mine for t in FREE.get(u, []) + LEARN.get(u, [])}
         for n in range(44):
             on = people if n in techs else "none"
@@ -260,8 +326,8 @@ class Builder:
             self.define(x["unit"], plain(x["name"]), x, "none")
         for unit, name in d.get("prop_names", {}).items():
             self.define(unit, plain(name), self.plain_stats(unit), "none")
-        for unit, (name, hp) in d.get("box_names", {}).items():
-            self.define(unit, plain(name), {"hp": hp}, "none")
+        for unit, (name, hp, *armor) in d.get("box_names", {}).items():
+            self.define(unit, plain(name), {"hp": hp, "armor": (armor or [0])[0]}, "none")
         gate = self.m.get("doors") or {}
         for unit in {gate.get("wide"), gate.get("side")} - {None, self.u.get("barricade")}:
             self.define(unit, plain(gate["name"]), {"hp": gate["hp"]}, "none")
@@ -300,6 +366,13 @@ class Builder:
             self.raw("Start Location", at, i)
             if (engine.option(d, "eud_gear") or {}).get("bay", True):
                 self.put(u["upgrader"], d["shop"]["desks"][i - 1], 7)
+                self.steel()
+        for at in engine.power(d):                               # 포지를 켜는 파일런
+            self.put(PYLON, at, 7)
+            self.steel()
+        for at in engine.labs(d):
+            self.put(engine.bay(d)["lab"], at, 7)
+            self.steel()
         self.raw("Start Location", d["shop"]["lobby"], 7)
         self.raw("Start Location", d["gates"][0], 8)
         self.put(BEACON, d["shop"]["revive"], 7)
@@ -324,7 +397,7 @@ class Builder:
                 share = round(100 * self.m["doors"]["hp"] / d["stats"]["barricade"]["hp"])
                 self.c.edit("unit", "set", self.c.path, str(len(self.c.units()) - 1), "--hp", str(share))
         for role, at in plan:
-            grid = 0 if role in (*ITEMS, *engine.GEAR) else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
+            grid = 0 if role in (*ITEMS, *engine.GEAR, "module") else 16                    # 물건은 2x2 라 격자 선 위가 가운데다
             self.raw(u[role], at, 8 if role in d["foes"] else 12, grid, grid)
         self.option_objects()
         for x in d["extra_units"]:
@@ -332,15 +405,17 @@ class Builder:
         for role, at in d["_stash"]:                             # 상자에서 나올 것. 한 칸에 하나씩 놓는다
             self.raw(u[role], at, 12)
 
+    def steel(self):
+        """방금 놓은 유닛을 무적으로 한다. 좀비가 저마다 노릴 것을 고르니 상점의 건물은 못 부수게 둔다."""
+        self.c.edit("unit", "set", self.c.path, str(len(self.c.units()) - 1), "--invincible", "on")
+
     def option_objects(self):
-        """선택 항목이 놓는 것: 설계도, 넘겨줄 배럭, 소굴의 핵."""
+        """넘겨줄 배럭(일꾼에 따라 포지)과 소굴의 핵을 놓는다."""
         build, core = engine.option(self.d, "build"), engine.option(self.d, "core")
-        if build:
-            for at in build["spots"]:
-                self.raw(build["item"]["unit"], at, 12, 0, 0)
+        if engine.unlock(self.d):
             first = len(self.c.units())
-            for at in build["barracks"]:
-                self.put(BARRACKS, at, 7)
+            for at in build["unlock"]:
+                self.put(engine.unlock(self.d), at, 7)
             for unit in self.c.units()[first:]:
                 self.c.edit("unit", "set", self.c.path, str(unit["index"]), "--invincible", "on")
         if core:
@@ -370,8 +445,15 @@ class Builder:
         for i, at in enumerate(d["starts"], 1):
             self.area(f"home {i}", at, 2, 2)
             self.area(f"body {i}", at, 2, 2)
-            self.area(f"near {i}", at, d["sight"], d["sight"])
+            if d.get("sight"):
+                self.area(f"near {i}", at, d["sight"], d["sight"])
+            if d.get("bomb"):
+                self.area(f"blast {i}", at, d["bomb"]["size"], d["bomb"]["size"])
             self.area(f"desk {i}", d["shop"]["desks"][i - 1], 4, 3)
+        for i, at in enumerate(engine.labs(d), 1):
+            self.area(f"lab {i}", at, 4, 3)
+        for i, at in enumerate(engine.power(d), 1):
+            self.area(f"power {i}", at, 2, 2)
         for g, at in enumerate(d["gates"]):
             self.area(f"gate {g}", at, 4, 4)
         self.area("spawn", d["gates"][0], 4, 4)
@@ -395,7 +477,7 @@ class Builder:
         for x in d["locations"]:
             self.area(x["name"], x["at"], *x["size"])
         build, core = engine.option(d, "build"), engine.option(d, "core")
-        for i, at in enumerate(d["starts"] if build and build.get("tower") else (), 1):
+        for i, at in enumerate(d["starts"] if build and engine.craft(d)["tower"] and (build.get("tower") or {}).get("limit") else (), 1):
             self.area(f"site {i}", at, 7, 7)
         if core:
             self.box("core area", *[32 * v for v in engine.core_box(d)])
