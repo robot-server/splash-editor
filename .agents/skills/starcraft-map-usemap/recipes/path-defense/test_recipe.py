@@ -2,6 +2,7 @@
 """python3 test_recipe.py            모두 (10분쯤)
 python3 test_recipe.py Rules     맵을 굽지 않고 트리거만 돌리는 것 (빠르다)
 python3 test_recipe.py Refuse Maps  거절하는 것 / 예시로 맵을 굽는 것 (8분쯤)"""
+import collections
 import copy
 import glob
 import json
@@ -641,6 +642,33 @@ class Rules(Base):
         self.step(w, d["ready"] + 1)
         queue = lambda x: x.deaths["Player 1", x.plan.slot("me", "queue0")[1]]
         self.assertLess(queue(alone), queue(w) * .7, "보정을 켰을 때만 적이 준다")
+
+    def test_kill_income_never_dries(self):
+        """나올 수 있는 적을 다 잡아도 잡은 수로 받는 것이 도중에 끊기지 않는다. 앞 적이 비키면 나오는 무리도 그만큼 센다."""
+        for name in EXAMPLES:
+            p = planning.Plan(design(name))
+            most = sum(p.pulses(i, g, max(m["count"] for m in p.levels)) * g["burst"] * max(1, len(p.doors_of(g))) for i, w in enumerate(p.waves) for g in w["groups"])
+            for x in p.d["income"]["kills"]:
+                if not x.get("upto"):
+                    self.assertGreater(max(p.income_marks()), most - x["every"], name)
+        d = design("sewer-spiral")
+        w = table(d, (1, 3))
+        self.step(w, 1)
+        owe = lambda: w.deaths["Player 3", w.plan.slot("me", "owe coin")[1]]
+        for kills in (1380, 2100, 2400):                         # 1380 은 예전에 코인이 끊기던 수
+            before, done = owe() + self.have(w, 3, "coin"), w.kills["Player 3"]["Zerg Zergling"]
+            w.kills["Player 3"]["Zerg Zergling"] = kills
+            self.step(w, .2)
+            self.assertEqual(owe() + self.have(w, 3, "coin") - before, kills // 15 - done // 15)
+        born = collections.Counter()
+        w = table(d, (1,))
+        add = w.add
+        def count(owner, name, n, where):
+            born["foe"] += n * (owner == "Player 7")
+            add(owner, name, n, where)
+        w.add = count
+        self.step(w, d["ready"] + d["waves"][0]["seconds"])
+        self.assertAlmostEqual(born["foe"] / sum(w.plan.born(0, g) for g in w.plan.waves[0]["groups"]), 1, delta=.1)
 
     def test_annex(self):
         """강화와 버튼 건물은 터 밖의 떨어진 땅에 겹치지 않게 모이고, 프로토스 건물은 모두 파일런 곁에 있다."""

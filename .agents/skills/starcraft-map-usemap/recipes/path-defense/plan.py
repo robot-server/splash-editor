@@ -7,7 +7,7 @@ import functools
 import math
 
 import form
-from common import BEACONS, DAMAGE, FLOATS, FOE, FPS, LINES, MINE, SIEGED, SIGNS, SPARE, SPEED, SPELLS, SWARM, SYS, TILESETS, RecipeError, by_id, deep, ticks, unit_table
+from common import BEACONS, CYCLE, DAMAGE, FLOATS, FOE, FPS, LINES, MINE, SIEGED, SIGNS, SPARE, SPEED, SPELLS, SWARM, SYS, TILESETS, RecipeError, by_id, cycles, deep, ticks, unit_table
 
 SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. 마나는 "mana 유닛이름표" 로 적는다. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
@@ -533,12 +533,12 @@ class Plan:
         return max(1, int((long - g["start"]) / g["gap"]) + 1)
 
     def pace(self, g):
-        """실제로 나오는 간격(초). 앞 적이 비켜야 나오는 무리는 문을 벗어나는 데 걸리는 시간보다 빨리 못 나온다."""
+        """실제로 나오는 간격(초). room 마리 이하일 때 나오니 문에는 room + 1 마리까지 함께 있다. 문을 벗어나는 시간 동안 그만큼이 나온다."""
         if not g["room"]:
             return g["gap"]
         r, _c = (self.doors_of(g) or self.doors[:1])[0]
         slow = min(SPEED.get(self.foes[f]["unit"], self.stats[self.foes[f]["unit"]]["speed"] / 256 if self.stats[self.foes[f]["unit"]]["speed"] > 8 else 4.0) for f in g["foes"])
-        return max(g["gap"], (self.roads[r]["width"] / 2 + .5) * 32 / slow / FPS * g["burst"] / g["room"])
+        return max(cycles(g["gap"]) * CYCLE, (self.roads[r]["width"] / 2 + .5) * 32 / slow / FPS * g["burst"] / (g["room"] + 1))
 
     def born(self, i, g, percent=100):
         """이 무리의 모든 수(터 하나)."""
@@ -570,7 +570,8 @@ class Plan:
 
     def income_marks(self):
         """저마다 잡은 수로 받는 것: {잡은 수: [받는 것, ...]}."""
-        total = sum(self.born(i, g, max(m["count"] for m in self.levels)) for i, w in enumerate(self.waves) for g in w["groups"])
+        most = max(m["count"] for m in self.levels)       # 나올 수 있는 가장 많은 수까지 준다. 어림한 수에서 끊으면 잘 잡는 사람이 도중에 못 받는다
+        total = sum(self.pulses(i, g, most) * g["burst"] * max(1, len(self.doors_of(g))) for i, w in enumerate(self.waves) for g in w["groups"])
         out = collections.defaultdict(list)
         for x in self.d["income"]["kills"]:
             for n in range(x["every"], min(x.get("upto") or total, total) + 1, x["every"]):

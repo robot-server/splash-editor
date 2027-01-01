@@ -373,7 +373,9 @@ class Triggers:
         for n, gives in plan.income_marks().items():
             for g in gives:
                 loud = any(k != "ore" and k not in plan.tokens for k in g)      # 자주 오는 돈과 토큰은 조용히 준다
-                self.add(who, [f'Kill("{ME}", "Men", At least, {n})'], self.gift(p, g) + (self.tell("income", what=plan.what(g)) if loud else []), once=True)
+                if not loud and p > 1:                        # 돈과 토큰은 사람마다 같은 글이라 트리거 하나를 모두가 쓴다
+                    continue
+                self.add(who if loud else self.humans, [f'Kill("{ME}", "Men", At least, {n})'], self.gift(p, g) + (self.tell("income", what=plan.what(g)) if loud else []), once=True)
         mine = ME if plan.each else self.us
         for x in self.d["income"]["packs"]:
             self.add(who, [f'Kill("{mine}", "{plan.foes[f]["unit"]}", At least, {n})' for f, n in x["foes"].items()], self.gift(p, x["give"]) + self.tell("pack", what=plan.what(x["give"])), once=True)
