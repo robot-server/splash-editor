@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 
-from design import SLOTS, TEXT, Problems, board, uses, values
+from design import SLOTS, TEXT, Problems, board, table, uses, values
 
 TEAM, ONE = "team", "one"        # 목표 킬을 팀이 합쳐서 채우나, 한 사람이 채우나
 SIDES = 4                        # 게임의 세력은 넷까지다
@@ -19,7 +19,7 @@ MORE = {
     "home": "Warp Gate",                    # 컴퓨터의 방: 0 부서짐, 1 주인이 있음
     # 사람 자리의 방은 비었거나 주인이 나갔을 수 있다. 게임은 그런 자리의 칸을 안 받으므로, 그 방을 맡을 컴퓨터의
     # 칸에 맡은 차례대로 적는다. home 의 2 는 빈자리를 컴퓨터가 맡았다는 뜻이다
-    "home1": "Zerg Hatchery", "home2": "Zerg Lair", "home3": "Zerg Hive",
+    "home1": "Zerg Hatchery", "home2": "Zerg Lair", "home3": "Stasis Cell/Prison",
     "type1": "Zerg Nydus Canal", "type2": "Zerg Hydralisk Den", "type3": "Zerg Defiler Mound",
     "aim1": "Zerg Queen's Nest", "aim2": "Zerg Ultralisk Cavern", "aim3": "Zerg Spawning Pool",
     "load": "Psi Disrupter",                # 컴퓨터가 맡은 빈자리의 수
@@ -70,7 +70,7 @@ FORMAT += [(f"options.teams.text.{slot}", "글" + ("?" if slot == "board_team" e
 FORMAT += [(f"options.teams.text.{slot}", "글" + ("" if slot in AGAIN else "?"), 1, size, "자",
             "들어갈 값: " + " ".join(f"`{{{v}}}`" for v in AGAIN.get(slot, must)) if AGAIN.get(slot, must) else "")
            for slot, (when, must, size) in TEXT.items()
-           if slot not in ("people", "computers", "out_other") and when not in ("stages", "priced", "minutes")]
+           if slot not in ("people", "computers", "alone", "out_other") and when not in ("stages", "priced", "minutes")]
 FORMAT += [("options.teams.text.briefing", "목록", 3, 8, "개", "시작 전 안내"),
            ("options.teams.text.briefing[]", "글", 5, 90, "자", "한 문장이나 두 문장"),
            ("options.teams.text.tips", "목록?", 3, 12, "개", "빼면 뼈대의 도움말"),
@@ -123,13 +123,17 @@ def check(design: dict) -> Problems:
     p, t = Problems("팀전"), spec(design)
     if not t:
         return p
-    humans, seats = design["players"]["humans"], sum(design["players"].values())
+    humans, seats = design["players"]["humans"], (design["players"]["humans"] + design["players"]["computers"])
     every, sizes = design["rules"]["tickets"]["every"], [len(s["seats"]) for s in t["sides"]]
     at, on = "options.teams.", uses(design)
     lacks = [why for ok, why in ((on["random"], "rules.spawn.kind 가 random"), (on["core"], "units.core"), (on["draw"], "rules.draw"),
                                  (on["goal"], "rules.goal"), (not on["minutes"], "rules.minutes 는 빼기"), (not on["priced"], "영웅의 price 는 빼기"),
-                                 ("phases" not in design["rules"]["spawn"], "rules.spawn.phases 는 빼기")) if not ok]
+                                 ("phases" not in design["rules"]["spawn"], "rules.spawn.phases 는 빼기"), (on["aims"], "rules.drive 는 빼거나 beacon"), (on["bots"], "players.computers 1 이상")) if not ok]
     if not p.need(not lacks, "options.teams", f"팀전은 랜덤 유닛과 벙커가 있는 판에서만 켤 수 있습니다. 필요한 것: {', '.join(lacks)}"):
+        return p
+    row = table().get(design["units"]["core"]["unit"])
+    if row and not p.need(row["staredit_avail"] & 2 and not row["flags"] & 0x20000, "units.core.unit", "팀전은 빈자리의 건물을 트리거로 세우는데 이 건물은 그렇게 못 세웁니다. "
+                          "크립이 필요 없는 건물로 바꾸세요"):
         return p
     seen: dict[int, int] = {}
     for i, side in enumerate(t["sides"], 1):
@@ -185,7 +189,7 @@ class Teams:
     def __init__(self, design: dict):
         t = spec(design)
         self.spec, self.text = t, t["text"]
-        self.humans, self.seats = design["players"]["humans"], sum(design["players"].values())
+        self.humans, self.seats = design["players"]["humans"], (design["players"]["humans"] + design["players"]["computers"])
         self.sides = [sorted(s["seats"]) for s in t["sides"]]
         self.whole = board(design)          # 판 전체의 값을 적는 자리
         self.names = [s["name"] for s in t["sides"]]

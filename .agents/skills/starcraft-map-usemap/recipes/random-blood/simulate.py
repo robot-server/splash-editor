@@ -21,7 +21,8 @@ import statistics
 
 import grades
 import teams
-from design import LEVELS, dress, forms, minds, priced, top_kills, uses
+from design import LEVELS, RIVALS, dress, forms, minds, priced, top_kills, sight, uses
+import unit_facts             # design 이 scripts 를 찾는 길을 넣은 뒤에 읽는다
 
 STEP = 2.0                    # 한 번에 셈하는 초
 FRAMES = 23.81                # Fastest 의 1초
@@ -31,6 +32,7 @@ FRONT = 40                    # 한 곳에서 한 편이 한꺼번에 싸우는 
 FRONT_AIR = 90                # 공중 유닛은 겹쳐서 날아 앞줄이 훨씬 넓다 (어림값)
 WORKERS = 4                   # 팀전의 모의를 나눠 돌리는 프로세스 수
 LIMIT = 100 * 60              # 이 시간이 지나도 안 끝나면 안 끝나는 판으로 본다
+LAUNCHED = 4                  # 캐리어가 띄우는 인터셉터의 수 (맵이 채우는 만큼)
 FACTOR = {0: (1, 1, 1, 1), 1: (0, .5, .75, 1.0), 2: (0, 1.0, .5, .25), 3: (0, 1, 1, 1), 4: (0, 1, 1, 1)}
 # 공중만 때리는 무기의 쿨다운 {번호: 프레임}. 커세어와 발키리. unit-stats 가 공중 쿨다운을 안 내서 널리 알려진 값을 적었다
 AIR_ONLY = {100: 8, 103: 64}
@@ -71,12 +73,21 @@ class Kind:
         flak = row if row["air_weapon"] < 130 else turret
         self.role, self.hp = role, float(spec["hp"])
         self.armor = spec["armor"] + level
-        self.damage = spec["damage"] + level * spec.get("bonus", 1)
+        self.damage = spec.get("damage", 0) + level * spec.get("bonus", 1)
         self.type, self.size = gun["ground_dmg_type"], row["size"]
         self.rate = gun["ground_hits"] * FRAMES / max(1, gun["ground_cooldown"])
         self.melee = gun["ground_range"] < 60
         self.splash = 2 if gun.get("splash_outer", 0) > 0 else 0
         self.flyer, self.antiair = row["flyer"], flak["air_weapon"] < 130
+        self.once = spec["unit"] in unit_facts.DIES        # 한 번 때리면 죽는다
+        mine = gun["ground_weapon"] < 130
+        if not mine and flak["air_weapon"] not in AIR_ONLY:                     # 탄을 쏘거나 무기가 없는 유닛. 공용 표에서 찾는다
+            arms = {k: unit_facts.gun(spec["unit"], k) for k in ("ground", "air")}
+            first, mine = arms["ground"] or arms["air"], bool(arms["ground"])
+            self.antiair, self.melee, self.rate = bool(arms["air"]), False, 0.0
+            if first:
+                crew = LAUNCHED if first["owner"] == "Protoss Interceptor" else 1
+                self.rate, self.type, self.splash = crew * first["hits"] * FRAMES / first["cooldown"], first["type"], 2 if first["splash"] else 0
         if gun["ground_weapon"] >= 130 and flak["air_weapon"] in AIR_ONLY:      # 공중만 때리는 유닛
             self.rate, self.type = flak["air_hits"] * FRAMES / AIR_ONLY[flak["air_weapon"]], flak["air_dmg_type"]
             self.melee, self.splash = False, 2
@@ -86,9 +97,11 @@ class Kind:
             self.rate = gun["ground_hits"] * FRAMES / grades.interval(max(1, gun["ground_cooldown"]), grade)
             if gun["ground_range"] >= grades.GUN:      # 멀리서 쏘면 다가가느라 쉬는 시간이 준다 (어림값)
                 self.busy = min(.95, max(.6, self.busy + FARTHER * grade["range"]))
-        self.antiground = gun["ground_weapon"] < 130
+        self.antiground = mine
+        if self.once:
+            self.rate = self.busy = 1.0                # versus 가 한 방의 피해가 된다
         # 움직임 표가 1 인 유닛은 걸음 그림이 속도를 정해서 표에 값이 없다
-        pace = row["speed"] / 256 if row["speed"] > 1 else next((v for k, v in SPEED.items() if k in spec["unit"]), 4)
+        pace = row["speed"] / 256 if row["speed"] > 1 else next((v for k, v in SPEED.items() if k in spec["unit"]), None) or unit_facts.pace(spec["unit"]) or 4
         self.speed = pace * FRAMES / 32
         self.hero = "tier" in spec
         self.tier = spec.get("tier", 0)
@@ -123,7 +136,7 @@ class World:
     def __init__(self, design, stats, walks):
         design = dress(design)
         units, self.rules = design["units"], design["rules"]
-        self.on, level = uses(design), 3 if "upgrade" in design["rules"] else 0
+        self.on, level = uses(design), design["rules"].get("upgrade", {}).get("start", 0)
         by_name = {row["name"]: row for row in stats.values()}
         self.kinds = {}
         for part in ("squads", "heroes"):
@@ -141,20 +154,24 @@ class World:
         self.pools = [[self.kinds[r] for r, h in units["heroes"].items() if h.get("tier") == t and h.get("draw", True)]
                       for t in range(1, len(self.rules["draw"]["weights"]) + 1)] if self.on["draw"] else []
         self.menu = [(units["heroes"][r]["price"], self.kinds[r]) for r in priced(design)]
-        self.minds = minds(design)
+        self.minds = minds(design) or [{"think": 30, "rush": 10, "guard": 0}]        # 컴퓨터가 없으면 "컴퓨터처럼" 만 이 값을 쓴다
         self.merges = [(m["from"], self.kinds[m["to"]]) for m in units["merges"]]
         self.specials = sorted(((s["kills"], self.kinds[s["hero"]], s["at"]) for s in units["specials"]), key=lambda s: s[0])
         self.core = units.get("core", {"hp": math.inf, "armor": 0})
         spots = [design["map"]["center"][:2], *design["map"]["rooms"]]
         self.air = {(a, b): math.hypot(p[0] - q[0], p[1] - q[1]) for a, p in enumerate(spots) for b, q in enumerate(spots)}
         self.walks = walks
+        # 한 유닛을 끌면 부대가 그 유닛보다 먼저 닿지 못한다. 나는 유닛은 곧장 가고 걷는 유닛은 길로 간다
+        ahead = by_name[units["leader"]["unit"]] if self.on["leader"] else None
+        self.lead = (ahead["speed"] / 256 if ahead["speed"] > 1 else unit_facts.pace(ahead["name"]) or 4) * FRAMES / 32 if ahead else math.inf
+        self.route = walks if ahead and not ahead["flyer"] else self.air
         self.humans = design["players"]["humans"]
         self.computers = design["players"]["computers"]
         self.teams = teams.of(design)                  # 팀전이 꺼져 있으면 None
         self.top = self.teams.top() if self.teams else top_kills(design)         # 킬 보상을 받는 가장 많은 킬. 팀전은 한 사람 몫을 넘어도 준다
         # 게임은 1700기까지만 받는다. 시야를 밝히는 유닛과 건물, 영웅 자리를 뺀 만큼 기본 유닛이 쌓일 수 있다
         w, h = design["map"]["size"]
-        self.room = 1700 - ((w // 18) * (h // 18) if design["map"]["sight"] == "all" else 9) * self.humans - 150
+        self.room = 1700 - ((w // 18) * (h // 18) if sight(design) == "all" else 9) * self.humans - 150
         self.vs = {(a, b): a.versus(b) for a in self.kinds.values() for b in self.kinds.values()}
         # 벙커는 큰 건물이다. 방어를 뺀 피해가 그대로 들어간다
         self.siege = {k: k.rate * k.busy * max(.5, (k.damage - self.core["armor"]) * FACTOR[k.type][3])
@@ -284,6 +301,8 @@ class Game:
         if plan.get("raid") and easy:           # 부수지 못해도 만만한 방에서 갓 나온 유닛을 잡아 킬을 번다
             return min(easy)[1]
         middle = force(here.get(0, ()))
+        if self.w.on["rivals"]:                 # 저마다 적이라 가운데의 모두가 나만 치지는 않는다. 가장 센 한 편과 견준다. 안 그러면 여덟이 모두 집에만 있는다
+            middle = max((force([u for u in here.get(0, ()) if u.team == t]) for t in alive), default=0)
         if not middle and min(weak)[0] < ours and any(u.team == team for u in here.get(0, ())):
             return min(weak)[1]                 # 가운데에 싸울 사람이 없으면 기다리지 않고 가장 빈 방으로 간다. 안 그러면 여럿이 눈치만 본다
         return 0 if ours > middle else team
@@ -429,13 +448,26 @@ class Game:
                 # 상대가 적으면 남는 손이 벙커를 때린다
                 spare = us if not foes else us[3 * len(foes):]
                 if host is not None and host != t and spare and self.on[node]:
-                    self.core[node] -= STEP * sum(w.siege[u.kind] for u in spare)
+                    self.core[node] -= sum(w.siege[u.kind] * (1 if u.kind.once else STEP) for u in spare)
+                    for u in spare:
+                        if u.kind.once and w.siege[u.kind]:
+                            u.hp = 0
                     if self.core[node] <= 0:
                         self.fall(node)
                 for u in us:
                     if not foes:
                         break
                     left = STEP
+                    if u.kind.once:                 # 부딪혀 죽는다. 둘레도 함께 다친다
+                        hurt = [v for v in (foes[int(rng.random() * len(foes))] for _ in range(3)) if v.hp > 0 and w.vs[u.kind, v.kind]]
+                        for v in dict.fromkeys(hurt):
+                            v.hp -= w.vs[u.kind, v.kind]
+                            if v.hp <= 0:
+                                v.hp = 0
+                                self.kills[self.boss[u.team]] += 1
+                        if hurt:
+                            u.hp = 0
+                        continue
                     for _ in range(4):              # 남는 시간은 다음 표적에 쓴다
                         v = foes[int(rng.random() * len(foes))]
                         rate = w.vs[u.kind, v.kind]
@@ -470,6 +502,8 @@ class Game:
             if u.to is None and u.node != u.goal and leaves:
                 u.to = u.goal if u.kind.flyer or w.direct(u.node, u.goal) else 0
                 u.eta = (w.air if u.kind.flyer else w.walks)[u.node, u.to] / u.kind.speed
+                if u.team <= w.humans:
+                    u.eta = max(u.eta, w.route[u.node, u.to] / w.lead)
         if self.half is None and max(self.kills.values()) * 2 >= w.rules.get("goal", math.inf) or self.half is None and self.now * 2 >= w.rules.get("minutes", math.inf) * 60 * .672:
             self.half = dict(self.kills)
 
@@ -596,6 +630,15 @@ def play_won(world, plan, seed) -> bool:
     """play 의 seed 번째 판을 이겼는지."""
     me = seed % world.humans + 1
     return Game(world, seed, [me, *range(world.humans + 1, world.humans + world.computers + 1)], {me: plan}).run() == me
+
+
+def play_rivals(world, plan, rest, people, seed):
+    """사람끼리 한 판. 자리를 섞어 people 명을 앉히고, 첫 사람만 plan 대로, 나머지는 rest 대로 한다. (판, 이긴 자리, 첫 사람) 을 돌려준다."""
+    crew = random.Random(seed * 7919 + people).sample(range(1, world.humans + 1), people)
+    game = Game(world, seed, crew, {t: plan if t == crew[0] else rest for t in crew})
+    won = game.run()
+    game.units, game.w = [], None           # 다른 프로세스에서 돌려받을 때 가볍게
+    return game, won, crew[0]
 
 
 def duel(world, a, b, seconds=300) -> float:
@@ -755,6 +798,9 @@ def judge(design, stats, walks, games=GAMES) -> dict:
     if world.teams:
         judge_teams(world, design, wrong, lines, max(10, games * 6 // 10))
         return {"why": why, "lines": lines}
+    if design["play"]["level"] == RIVALS:
+        judge_rivals(world, design, wrong, lines, games)
+        return {"why": why, "lines": lines}
     on, aim, level = world.on, design["play"], LEVELS[design["play"]["level"]]
     low, high = aim["minutes"]
     long = "rules.goal" if on["goal"] else "rules.minutes" if on["minutes"] else "units.core"
@@ -813,6 +859,65 @@ def judge(design, stats, walks, games=GAMES) -> dict:
         rows = {name: [next(flat) for _ in range(some)] for name in ways}
         judge_grades(world, design, rows, [w == me for _, w, me in results], wrong, lines)
     _, minutes, _, stuck, results = play(world, {"go": "random"}, few, solo=False, seed=500)
+    judge_full(world, design, results, minutes, stuck, wrong, lines)
+    return {"why": why, "lines": lines}
+
+
+def judge_rivals(world, design, wrong, lines, games) -> None:
+    """컴퓨터가 없는 판. 견줄 컴퓨터가 없으므로 모두 잘할 때의 길이와, 한 가지만 되풀이하는 사람이 제 몫(1/사람 수)보다 자주 이기는지를 본다."""
+    on, aim, n = world.on, design["play"], design["play"]["people"]
+    low, high = aim["minutes"]
+    long = "rules.goal" if on["goal"] else "rules.minutes" if on["minutes"] else "units.core"
+    some, few, fair = max(10, games * 6 // 10), max(10, games * 3 // 10), 1 / n
+    best = PLANS["때를 봄"]
+    run = lambda plan, people, count, seed=0: spread(world, play_rivals, [(plan, best, people, seed + g) for g in range(count)])
+    rate = lambda got: statistics.fmean(w == me for _, w, me in got)
+    if on["minutes"] or not on["core"]:         # 킬만 겨루는 판이면 부수지 못할 방도 털 만하다
+        raid = PLANS["때를 보며 방도 털기"]
+        if rate(run(raid, n, some)) > fair:
+            best = raid
+    crowd = run(best, n, games)
+    minutes, stuck = [g.now / 60 for g, *_ in crowd], sum(w is None for _, w, _ in crowd)
+    mid = statistics.median(minutes)
+    lines.append(f"사람 {n}명이 모두 잘하면: 한 판 중앙 {mid:.0f}분, 탈락 평균 {statistics.fmean(len(g.outs) for g, *_ in crowd):.1f}명. 한 사람의 몫은 {fair:.0%}")
+    if not low <= mid <= high:
+        wrong(long, f"{n}명이 하는 한 판이 {mid:.0f}분입니다 (play.minutes 는 {low:g}~{high:g}분). "
+              + ("목표나 지키는 건물의 체력을 올리세요" if mid < low else "목표를 낮추거나 spawn.seconds 를 줄이세요"))
+    pair = run(best, 2, few, 300) if n > 2 else crowd
+    stuck += sum(w is None for _, w, _ in pair) if n > 2 else 0
+    lines.append(f"  두 명만 하면: 한 판 중앙 {statistics.median(g.now for g, *_ in pair) / 60:.0f}분, 가장 긴 판 {max(g.now for g, *_ in pair) / 60:.0f}분")
+    if stuck:
+        wrong(long, f"{stuck}판이 {LIMIT // 60}분이 지나도 안 끝납니다. 목표를 낮추거나 units.core 를 약하게 하거나 rules.minutes 를 두세요")
+    if on["tickets"]:
+        pace(crowd, wrong, lines)
+    lead = [max(g.half, key=g.half.get) == w for g, w, _ in crowd if g.half]
+    if lead:
+        lines.append(f"  절반이 지났을 때 1등이 그대로 이긴 판 {statistics.fmean(lead):.0%} (클수록 앞선 사람이 계속 앞선다)")
+    for name in DULL:                       # 남은 모두 때를 보며 한다
+        got = rate(run(PLANS[name], n, games if name == DULL[0] else few))
+        lines.append(f"  한 사람이 '{name}' 만 되풀이: {got:.0%}")
+        if got > fair + (.1 if name == DULL[0] else .15):
+            if on["core"]:
+                wrong("units.core", f"'{name}' 만 되풀이해도 {got:.0%} 이깁니다 (제 몫은 {fair:.0%}). 지키는 건물이나 영웅의 수치를 고쳐 대가가 생기게 하세요")
+            else:
+                lines.append("    지킬 것이 없는 판이라 막지는 않는다")
+    for name, buy in BUYS.items() if world.menu else ():
+        got = rate(run({**best, "buy": buy}, n, some))
+        lines.append(f"  한 사람이 '{name}' 삼: {got:.0%}")
+        if got > fair + .2:
+            wrong("units.heroes", f"'{name}' 사면 {got:.0%} 이겨 고를 것이 없습니다 (제 몫은 {fair:.0%}). 그 영웅을 약하게 하거나 다른 값의 영웅을 세게 하세요")
+    ways = grade_ways(world, design, "judge")
+    if ways:
+        judge_grades(world, design, {name: [w == me for _, w, me in run(plan, n, some)] for name, plan in ways.items()},
+                     [w == me for _, w, me in crowd], wrong, lines)
+    full = crowd if n == world.humans else run(best, world.humans, few, 500)
+    judge_full(world, design, full, [g.now / 60 for g, *_ in full], sum(w is None for _, w, _ in full), wrong, lines)
+
+
+def judge_full(world, design, results, minutes, stuck, wrong, lines) -> None:
+    """자리가 다 찼을 때. results 는 (판, 이긴 자리, 첫 사람)."""
+    on, (low, high) = world.on, design["play"]["minutes"]
+    long = "rules.goal" if on["goal"] else "rules.minutes" if on["minutes"] else "units.core"
     fell = statistics.fmean(len(g.outs) for g, *_ in results)
     mid = statistics.median(minutes)
     lines.append(f"다 찼을 때 ({world.humans + world.computers}자리): 한 판 중앙 {mid:.0f}분, 탈락 평균 {fell:.1f}명, 조합 한 사람 "
@@ -837,7 +942,6 @@ def judge(design, stats, walks, games=GAMES) -> dict:
         wrong("units.core", "지키는 건물이 한 번도 부서지지 않아 지킬 까닭이 없습니다. hp 나 armor 를 낮추세요")
     if on["random"]:
         squads_fair(world, design, wrong, lines)
-    return {"why": why, "lines": lines}
 
 
 def judge_teams(world, design, wrong, lines, games) -> None:
@@ -956,7 +1060,12 @@ def main() -> None:
         done = play_teams(world, [({g % world.humans + 1: TEAM_PLANS[name.strip()]}, g) for g in range(args.games)])
         rate = statistics.fmean(won == world.teams.side[g % world.humans + 1] for g, (_, won) in enumerate(done))
         print(f"{rate:4.0%}  {name}  중앙 {statistics.median(g.now for g, _ in done) / 60:.0f}분  안 끝남 {sum(won is None for _, won in done)}", flush=True)
-    for name in args.plans.split(",") if not world.teams else ():
+    for name in args.plans.split(",") if design["play"]["level"] == RIVALS else ():
+        n = design["play"]["people"]
+        done = spread(world, play_rivals, [(PLANS[name.strip()], PLANS["때를 봄"], n, g) for g in range(args.games)])
+        print(f"{statistics.fmean(w == me for _, w, me in done):4.0%}  {name}  (제 몫 {1 / n:.0%})  중앙 {statistics.median(g.now for g, *_ in done) / 60:.0f}분  "
+              f"안 끝남 {sum(w is None for _, w, _ in done)}", flush=True)
+    for name in args.plans.split(",") if not world.teams and design["play"]["level"] != RIVALS else ():
         rate, minutes, outs, stuck, results = play(world, PLANS[name.strip()], args.games)
         luck = statistics.fmean(sum(g.luck[me]) / max(1, len(g.luck[me])) for g, _, me in results)
         half = [(g, w) for g, w, _ in results if g.half]

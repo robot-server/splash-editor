@@ -71,11 +71,13 @@ class Rows:
 
 def run(text: str, core: str, seats: int, humans: list[int], first_computer: int, falls: dict[int, float],
         kills: dict | None = None, minutes: float = 5, stops: bool = False, chooser: str = "", stand: dict | None = None,
-        ore: dict[int, int] | None = None, own: dict | None = None, leave: dict[int, float] | None = None, seen: dict | None = None) -> dict[int, tuple[str, float]]:
+        ore: dict[int, int] | None = None, own: dict | None = None, leave: dict[int, float] | None = None, seen: dict | None = None, vessel: str = "") -> dict[int, tuple[str, float]]:
     """{자리: (Victory 나 Defeat, 때)}. falls 는 {자리: 벙커가 부서지는 초}, kills 는 {자리: 1분 뒤의 킬} 이나 {자리: [(초, 킬), ...]}.
 
+    컴퓨터가 없는 판이면 first_computer 를 seats + 1 로 준다.
     stand 는 {(자리, 로케이션): 올려 둔 시민의 수} 로 30초 뒤에 올라가고, ore 는 {자리: 가진 미네랄}, own 은 {(자리, 유닛): 가진 수}, leave 는 {사람: 나가는 초} 다.
-    seen 을 주면 made(만든 유닛), says(글), ore, stand 를 담아 준다. stops 면 벙커가 부서진 컴퓨터의 트리거가 거기서 멈춘다고 치고 돌린다.
+    seen 을 주면 made(만든 유닛), says(글), ore, stand, orders(누가 무엇을 어느 로케이션으로, 그때 그 로케이션이 어디 있나, 때)를 담아 준다.
+    vessel 은 부대를 모는 유닛의 이름이다. 로케이션이 이 유닛을 따라가면 "베슬 n" 에, 그 유닛이 없으면 게임처럼 맵 한가운데로 간다. stops 면 벙커가 부서진 컴퓨터의 트리거가 거기서 멈춘다고 치고 돌린다.
     """
     rows, rng = parse(text), random.Random(1)
     players = [*humans, *range(first_computer, seats + 1)]
@@ -86,7 +88,8 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
     score = lambda p: max([n for at, n in kills.get(p, ()) if now > at], default=0)
     put, stand, ore, own, clock = {}, dict(stand or {}), dict(ore or {}), dict(own or {}), [0.0]
     seen = {} if seen is None else seen
-    seen.update(made=[], says=[], ore=ore, stand=put)
+    seen.update(made=[], says=[], ore=ore, stand=put, orders=[])
+    lead, place = set(players if vessel else ()), {}
     done: dict[int, tuple[str, float]] = {}
     now = 0.0
     live = lambda p: p in players and done.get(p, ("",))[0] not in ("Defeat", "Left")
@@ -110,6 +113,8 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
             return fits(a[0], clock[0], int(a[1]))
         if name == "Accumulate":
             return fits(a[1], ore.get(who(a[0], me), 0), int(a[2]))
+        if name == "Opponents":
+            return fits(a[1], sum(p != me and live(p) for p in players), int(a[2]))
         if name == "Switch":
             return switches.get(a[0], False) == (a[1].lower() == "set")
         if name == "Bring":
@@ -159,6 +164,12 @@ def run(text: str, core: str, seats: int, humans: list[int], first_computer: int
                         own[me, a[1]] = own.get((me, a[1]), 0) + int(a[2])
                     elif name == "Display Text Message":
                         seen["says"].append((me, a[-1], round(now, 1)))
+                    elif name == "Move Location":
+                        place[a[3]] = f"베슬 {who(a[0], me)}" if a[1] == vessel and who(a[0], me) in lead else "맵 한가운데"
+                    elif name == "Order":
+                        seen["orders"].append((me, a[1], a[2], a[3], place.get(a[3], a[3]), round(now, 2)))
+                    elif name == "Kill Unit" and a[1] in ("Men", "Any unit", vessel):
+                        lead.discard(who(a[0], me))
                     elif name == "Set Countdown Timer":
                         clock[0] = float(a[1])
                     elif name == "Set Resources":

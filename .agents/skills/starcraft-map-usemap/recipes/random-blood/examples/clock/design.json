@@ -6,25 +6,31 @@
   "1등이면 지키며 시간을 보낼까, 더 벌릴까. 2등부터는 1등의 파일런을 노린다"
  ],
  "play": {"level": "보통", "people": 2, "minutes": [7, 14]},
- "players": {"humans": 2, "computers": 2},
+ "players": {"humans": 6, "computers": 2},
  "map": {
-  "size": [128, 96], "tileset": 5, "base": "Tar", "floor": "Dirt",
+  "size": [192, 96], "tileset": 5, "base": "Tar", "floor": "Dirt",
   "layers": ["Dirt", "Dried Mud", "Sand Dunes", "Rocky Ground", "Crags"],
-  "field": [0, 0, 84, 96], "center": [42, 48, 12],
-  "rooms": [[14, 18], [70, 78], [70, 18], [14, 78]],
-  "booths": {"attack": [112, 13], "hero": [113, 43], "shop": [113, 72]},
-  "sight": "hide",
+  "field": [0, 0, 134, 96], "center": [67, 48, 12],
+  "rooms": [[18, 23], [116, 73], [18, 73], [116, 23], [47, 17], [87, 79], [47, 79], [87, 17]],
+  "booths": {"attack": [170, 13], "hero": [170, 35], "shop": [170, 53]}, "yard": [162, 67, 15, 24],
+  "sight": "center",
   "ground": [
-   {"shape": "path", "points": [[14, 18], [42, 24], [70, 18]], "width": 10, "terrain": "Dirt", "rough": 0.6},
-   {"shape": "path", "points": [[14, 78], [42, 72], [70, 78]], "width": 10, "terrain": "Dirt", "rough": 0.6},
-   {"shape": "path", "points": [[42, 24], [42, 72]], "width": 14, "terrain": "Dried Mud", "rough": 0.6},
-   {"shape": "box", "at": [42, 48], "size": [30, 20], "terrain": "Sand Dunes", "rough": 0.8},
-   {"shape": "ellipse", "at": [30, 48], "size": [4, 3], "terrain": "Rocky Ground"},
-   {"shape": "ellipse", "at": [54, 48], "size": [4, 3], "terrain": "Rocky Ground"},
-   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [12, 11], "terrain": "Dirt", "rough": 0.4},
-   {"each": "room", "shape": "ring", "at": [0, 0], "size": [6, 5.5], "width": 2.5, "terrain": "Dried Mud"},
-   {"shape": "ellipse", "at": [42, 24], "size": [5, 3.5], "terrain": "Crags"},
-   {"shape": "ellipse", "at": [42, 72], "size": [5, 3.5], "terrain": "Crags"}
+   {"shape": "path", "points": [[18, 23], [33, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[47, 17], [36, 32], [33, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[18, 73], [33, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[47, 79], [36, 64], [33, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[116, 23], [101, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[87, 17], [98, 32], [101, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[116, 73], [101, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[87, 79], [98, 64], [101, 48]], "width": 9, "terrain": "Dirt", "rough": 0.6},
+   {"shape": "path", "points": [[33, 48], [101, 48]], "width": 11, "terrain": "Dried Mud", "rough": 0.6},
+   {"shape": "box", "at": [67, 48], "size": [26, 14], "terrain": "Sand Dunes", "rough": 0.8},
+   {"shape": "ellipse", "at": [56, 48], "size": [3.5, 2.5], "terrain": "Rocky Ground"},
+   {"shape": "ellipse", "at": [78, 48], "size": [3.5, 2.5], "terrain": "Rocky Ground"},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [9.5, 8.5], "terrain": "Dirt", "rough": 0.4},
+   {"each": "room", "shape": "ring", "at": [0, 0], "size": [5.5, 5], "width": 2.5, "terrain": "Dried Mud"},
+   {"shape": "ellipse", "at": [33, 48], "size": [5, 3.5], "terrain": "Crags"},
+   {"shape": "ellipse", "at": [101, 48], "size": [5, 3.5], "terrain": "Crags"}
   ]
  },
  "rules": {
@@ -38,19 +44,19 @@
    {"sells": "chooser", "count": 1, "price": 250, "step": 50, "pad": "시민 한 명 더 (미네랄 {price}부터)", "done": "\u0007시민 한 명\u0002을 더 받았습니다. 다음 값은 \u0004{next}\u0002입니다."}
   ],
   "income": {"kills": {"every": 20, "ore": 24}, "time": {"every": 20, "ore": 20}},
-  "upgrade": {"levels": 12, "ore": 100, "step": 25, "armor": {"ore": 75, "step": 20}},
+  "upgrade": {"ore": 100, "step": 25, "armor": {"ore": 75, "step": 20}},
   "computer": {"think": 30, "rush": 9, "guard": 8, "each": [{"rush": 16, "guard": 3}, {"rush": 13, "guard": 3}]},
   "times": {"tips": 50, "leave": 15}
  },
  "units": {
   "portrait": "거물",
-  "squads": {"저글링": {"unit": "Zerg Zergling", "name": "저글링", "count": 4, "hp": 45, "armor": 0, "damage": 5}},
+  "squads": {"저글링": {"unit": "Zerg Zergling", "name": "저글링", "count": 4, "hp": 45, "armor": 3, "damage": 8}},
   "heroes": {
-   "이빨": {"tier": 1, "unit": "Devouring One (Zergling)", "name": "우두머리 저글링", "note": "작지만 잘 안 죽습니다", "hp": 700, "armor": 3, "damage": 14},
-   "독침": {"tier": 1, "unit": "Zerg Hydralisk", "name": "히드라", "note": "뒤에서 쏩니다", "hp": 480, "armor": 2, "damage": 30},
-   "뿔": {"tier": 2, "unit": "Zerg Ultralisk", "name": "울트라", "note": "맨 앞에서 버팁니다", "hp": 1900, "armor": 5, "damage": 34, "bonus": 3},
-   "사냥꾼": {"draw": false, "unit": "Hunter Killer (Hydralisk)", "name": "사냥꾼 히드라", "note": "건물도 금방 부숩니다", "hp": 1700, "armor": 5, "damage": 90, "bonus": 5},
-   "거물": {"draw": false, "unit": "Torrasque (Ultralisk)", "name": "토라스크", "note": "저글링 떼 한가운데서도 버팁니다", "hp": 5200, "armor": 8, "damage": 75, "bonus": 5}
+   "이빨": {"tier": 1, "unit": "Devouring One (Zergling)", "name": "우두머리 저글링", "note": "작지만 잘 안 죽습니다", "hp": 700, "armor": 6, "damage": 17},
+   "독침": {"tier": 1, "unit": "Zerg Hydralisk", "name": "히드라", "note": "뒤에서 쏩니다", "hp": 480, "armor": 5, "damage": 33},
+   "뿔": {"tier": 2, "unit": "Zerg Ultralisk", "name": "울트라", "note": "맨 앞에서 버팁니다", "hp": 1900, "armor": 8, "damage": 43, "bonus": 3},
+   "사냥꾼": {"draw": false, "unit": "Hunter Killer (Hydralisk)", "name": "사냥꾼 히드라", "note": "건물도 금방 부숩니다", "hp": 1700, "armor": 8, "damage": 105, "bonus": 5},
+   "거물": {"draw": false, "unit": "Torrasque (Ultralisk)", "name": "토라스크", "note": "저글링 떼 한가운데서도 버팁니다", "hp": 5200, "armor": 11, "damage": 90, "bonus": 5}
   },
   "merges": [
    {"from": {"독침": 2}, "to": "사냥꾼"},
@@ -63,7 +69,7 @@
  },
  "text": {
   "title": "\u0004저글링 블러드 10분 승부\u0002",
-  "description": "저글링만 나옵니다. 시계로 {minutes}분이 지났을 때 킬이 가장 많으면 승리! 1~2인용",
+  "description": "저글링만 나옵니다. 시계로 {minutes}분이 지났을 때 킬이 가장 많으면 승리! 1~6인용",
   "people": "선수", "computers": "컴퓨터 선수",
   "board": "킬 1등이 이깁니다",
   "objectives": "\u0003승리\u0002\n\u0007시계가 0이 될 때 킬 1등\u0002 (시계로 \u0004{minutes}분\u0002)\n모두 탈락시켜도 이깁니다.\n\n\u0003패배\u0002\n내 {core}이 \u0006부서지면 탈락\u0002\n\n\u0003영웅\u0002\n\u0004{every}킬\u0002마다 시민 하나. 뽑기 비콘이나 조합 비콘에 씁니다.\n\n\u0003조합 (재료를 살려 두고 시민을 조합 비콘에)\u0002\n{recipes}",
@@ -71,7 +77,7 @@
   "briefing": [
    "모두 저글링으로 싸우는 짧은 판입니다. 시계로 {minutes}분 뒤에 킬이 가장 많으면 이깁니다.",
    "뒤로 갈수록 저글링이 더 빨리 나옵니다.",
-   "킬을 하면 미네랄이 들어옵니다. 저글링을 사거나 방 안의 건물에서 업그레이드하세요.",
+   "킬을 하면 미네랄이 들어옵니다. 저글링을 사거나 오른쪽 아래 챔버에서 업그레이드하세요.",
    "{core}이 부서지면 그 자리에서 탈락입니다."
   ],
   "intro": "\u0003시계가 끝날 때까지 킬을 모으세요!\u0002 {core}이 부서지면 끝입니다. 갈 곳은 \u0004오른쪽 위 비콘\u0002에서 정합니다.",
@@ -79,7 +85,6 @@
   "drawn": "\u0007{rank}\u0002 \u0004{name}\u0002! {note}",
   "special": "\u0003{kills}킬 보상!\u0002 \u0004{name}\u0002 한 마리가 집에 왔습니다.",
   "merged": "\u0007합체 완료!\u0002 \u0004{name}\u0002 출동.",
-  "no_money": "\u0006돈이 부족합니다.\u0002 \u0004{price}\u0002 있어야 합니다.",
   "out_me": "\u0006{core}이 부서져 탈락했습니다.\u0002 집에 저글링 몇 마리는 남겨 두세요.",
   "out_other": "\u0004{player}번 선수\u0002 \u0006탈락!\u0002",
   "won_last": "혼자 남았습니다. \u0007승리!\u0002",
@@ -87,7 +92,7 @@
   "lost": "\u0006패배했습니다.\u0002",
   "lost_time": "\u0003시간 끝!\u0002 \u00061등을 놓쳤습니다.\u0002 뒤로 갈수록 저글링이 몰리니 업그레이드를 먼저 해 보세요.",
   "pad_attack": "이 집 치기", "pad_center": "모래 언덕으로", "pad_draw": "영웅 뽑기", "pad_merge": "영웅 조합",
-  "building_names": {"Zerg Evolution Chamber": "저글링과 영웅 업그레이드"},
+  "building_names": {"Zerg Evolution Chamber": "저글링과 영웅 업그레이드", "Zerg Hive": "2단계부터 필요한 건물"},
   "ranks": ["보통", "특급"],
   "tips": [
    "저글링은 \u0004모아서\u0002 보내세요. 네 마리씩 보내면 상대 킬만 늘려 줍니다.",

@@ -5,12 +5,12 @@
   "가운데 큰 싸움에 낄까, 비어 있는 옆 섬에서 갓 나온 뮤탈을 잡을까. 옆 섬에 오래 있으면 주인이 뭉쳐서 돌아온다"
  ],
  "play": {"level": "보통", "people": 3, "minutes": [8, 25]},
- "players": {"humans": 4, "computers": 3},
+ "players": {"humans": 5, "computers": 3},
  "map": {
   "size": [128, 128], "tileset": 1, "base": "Space", "floor": "Platform",
   "layers": ["Platform", "Dark Platform", "Plating", "Solar Array"],
   "field": [0, 0, 98, 128], "center": [49, 64, 14],
-  "rooms": [[49, 22], [82, 38], [90, 73], [67, 102], [31, 102], [8, 73], [16, 38]],
+  "rooms": [[65, 25], [88, 48], [65, 103], [33, 103], [10, 48], [88, 80], [10, 80], [33, 25]],
   "booths": {"attack": [115, 13], "hero": [114, 45]},
   "sight": "center",
   "ground": [
@@ -25,7 +25,7 @@
   ]
  },
  "rules": {
-  "goal": 1500,
+  "goal": 1200,
   "spawn": {"kind": "one", "seconds": 2.6},
   "tickets": {"every": 50},
   "computer": {"think": 20, "rush": 5, "guard": 6, "tickets": 1, "each": [{"rush": 8}, {"rush": 2, "guard": 10}, {"rush": 5}]},
@@ -51,7 +51,7 @@
  },
  "text": {
   "title": "\u0004뮤탈 블러드 하늘섬\u0002",
-  "description": "모두 뮤탈! 먼저 {goal}킬 하면 승리. 킬로 받은 시민으로 영웅을 골라 부르세요. 1~4인용",
+  "description": "모두 뮤탈! 먼저 {goal}킬 하면 승리. 킬로 받은 시민으로 영웅을 골라 부르세요. 1~5인용",
   "people": "사람", "computers": "컴퓨터",
   "board": "먼저 {goal}킬",
   "objectives": "\u0003이기는 법\u0002\n\u0007먼저 {goal}킬\u0002. 섬을 뺏겨도 탈락은 없습니다.\n\n\u0003지는 때\u0002\n\u0006다른 사람이 먼저 채우면 패배\u0002\n\n\u0003시민\u0002\n\u0004{every}킬\u0002마다 한 명. 모아서 비콘에 올리면 영웅으로 바뀝니다.\n\n\u0003영웅 값\u0002\n{prices}",

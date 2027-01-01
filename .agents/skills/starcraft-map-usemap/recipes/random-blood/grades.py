@@ -85,7 +85,8 @@ def dress(design: dict) -> dict:
     for h in heroes.values():
         g = of(design, h.get("tier", 0)) if "tier" in h else None
         if g:
-            h["damage"] = max(1, round(h["damage"] * g.get("damage", 100) / 100))
+            if "damage" in h:
+                h["damage"] = max(1, round(h["damage"] * g.get("damage", 100) / 100))
             h["bonus"] = round(h.get("bonus", 1) * g.get("damage", 100) / 100) or min(1, h.get("bonus", 1))
     for slot, gap in (("description", " "), ("objectives", "\n\n")):
         text[slot] += gap + e["text"][slot]
@@ -171,7 +172,7 @@ def triggers(design: dict, stats: dict, ids: dict) -> list[str]:
     """시작할 때 한 번 적는다. 어느 자리가 비어도 적히게 모두가 적는다. 같은 값을 다시 적어도 그대로다."""
     from recipe import trig
     rows = [f"Set Memory Masked({epd}, Set To, {value}, {mask})" for _, _, epd, value, mask in memory(design, stats, ids)]
-    everyone = [f"Player {i}" for i in range(1, sum(design["players"].values()) + 1)]
+    everyone = [f"Player {i}" for i in range(1, (design["players"]["humans"] + design["players"]["computers"]) + 1)]
     return [trig(everyone, ["Always()"], rows[i:i + ACTIONS], keep=False) for i in range(0, len(rows), ACTIONS)]
 
 
@@ -220,6 +221,12 @@ def check(design: dict, stats: dict, ids: dict) -> Problems:
                    f"{j + 1}등급과 거의 같아 알아챌 수 없습니다. interval 을 15 이상 벌리거나 range 를 다르게 하세요")
     p.need(any(g["interval"] != 100 or g["range"] for g in grades), at + "grades", "바뀌는 것이 하나도 없습니다")
     if len(ids) < len(fighters(design["units"])):
+        return p
+    import unit_facts
+    for r, h in heroes.items():
+        why = "무기가 없어" if guns_of(stats, ids[r]) == (None, None) else "탄을 쏘아" if h["unit"] in unit_facts.AMMO else "한 번 때리면 죽어" if h["unit"] in unit_facts.DIES else None
+        p.need(not why, f"units.heroes.{r}.unit", f"{names[r]} 은 {why} 공격 간격을 바꿀 수 없습니다. 다른 유닛을 쓰거나 이 항목을 끄세요")
+    if p:
         return p
     p += clash(design, stats, ids)
     for t, g in enumerate(grades, 1):

@@ -18,6 +18,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -32,6 +33,8 @@ import trigger_run as T  # noqa: E402
 LAKE, FROST, SKY, EVOLVE, CLOCK = (os.path.join(HERE, "examples", n, "design.json") for n in ("lake", "frost", "sky", "evolve", "clock"))
 ALL = LAKE, FROST, SKY, EVOLVE, CLOCK
 MARK = "§"
+VESSEL = os.path.join(HERE, "examples", "evolve", "vessel.json")     # 같은 진화 블러드를 베슬로 모는 판
+PEOPLE = os.path.join(HERE, "examples", "lake", "people.json")       # 같은 호수를 컴퓨터 없이 여덟 사람이 하는 판
 TEAMS = os.path.join(HERE, "examples", "options", "teams-lake.json")
 GRADES = os.path.join(HERE, "examples", "options", "eud-grades-lake.json")
 BOSS = os.path.join(HERE, "examples", "extra")
@@ -65,8 +68,8 @@ def team_play(change=None, path=LAKE) -> dict:
 
 
 def three_teams(t: dict) -> None:
-    """frost 를 두 명씩 세 팀으로. 한 사람이 목표를 채워야 이긴다."""
-    t.update(sides=[{"name": f"{n}팀", "seats": s} for n, s in enumerate(([1, 4], [2, 5], [3, 6]), 1)], kills="one", goal=600)
+    """frost 를 세 팀으로. 한 사람이 목표를 채워야 이긴다."""
+    t.update(sides=[{"name": f"{n}팀", "seats": s} for n, s in enumerate(([1, 2, 6], [3, 4, 7], [5, 8]), 1)], kills="one", goal=600)
     t["text"].pop("board_team")
     t["text"]["how"] = "한 사람이 혼자 채워야 합니다"
 
@@ -171,7 +174,7 @@ class Format(unittest.TestCase):
             d["map"]["size"] = [120, 128]
             d["rules"]["goal"] = 3010
             d["text"]["ticket"] = "시민을 받았습니다"
-            d["units"]["squads"]["근접"]["unit"] = "Protoss Dark Templar"
+            d["units"]["squads"]["근접"]["unit"] = "Zerg Egg"
         got = [p for _, p, _ in problems(load(change=change))]
         for at in ("map.size", "rules.goal", "text.ticket", "units.squads.근접.unit"):
             self.assertIn(at, got)
@@ -189,6 +192,16 @@ class Core(unittest.TestCase):
     def refuse(self, at, change, path=LAKE):
         self.assertIn(at, [p for _, p, _ in problems(load(path, change))])
 
+    def test_no_seat_is_left_empty(self):
+        """여덟 자리를 다 쓰는 것이 기본이다. 덜 쓰려면 까닭을 적는다."""
+        for path in ALL:
+            self.assertEqual(sum(load(path)["players"].values()), 8, path)
+        def less(d):
+            d["players"]["humans"] -= 1
+            d["map"]["rooms"].pop()
+        self.refuse("players.why", less)
+        self.assertEqual(problems(load(change=lambda d: (less(d), d["players"].update(why="넷이서 하자고 했다")))), [])
+
     def test_rules_that_need_each_other(self):
         self.refuse("rules.revive", lambda d: d["rules"].update(revive=True))
         self.refuse("rules.tickets", lambda d: d["rules"].pop("tickets"))
@@ -198,6 +211,9 @@ class Core(unittest.TestCase):
         self.refuse("rules.goal", lambda d: (d["rules"].pop("goal"), d["units"].pop("core")))              # 이기는 길이 없다
         self.refuse("rules.spawn.phases", lambda d: d["rules"]["spawn"].update(phases=[{"after": 5, "times": 1}, {"after": 3, "times": 1}]))
         self.refuse("map.sight_why", lambda d: d["map"].update(sight="all"))
+        self.assertEqual(problems(load(change=lambda d: d["map"].pop("sight"))), [])                        # 안 적으면 가운데가 보인다
+        self.refuse("map.yard", lambda d: d["map"].pop("yard"), CLOCK)                                       # 업그레이드 건물은 싸우는 땅 밖이 기본이다
+        self.refuse("map.yard_why", lambda d: d["map"].update(yard_why="챔버를 지키는 놀이라서"), CLOCK)
         self.refuse("text.new_squad", lambda d: d["text"].pop("new_squad"))
         self.refuse("rules.income", lambda d: d["rules"].pop("income"), CLOCK)                              # 쓸 곳은 있는데 들어올 길이 없다
         self.refuse("rules.spawn.lines", lambda d: d["rules"]["spawn"].pop("lines"), EVOLVE)
@@ -230,11 +246,10 @@ class Core(unittest.TestCase):
         self.refuse("map.ground[1]", lambda d: d["map"]["ground"][0].pop("size"))
 
     def test_units(self):
-        for unit in ("Infested Kerrigan (Infested Terran)", "Zerg Lurker", "Terran Medic", "Terran Siege Tank (Siege Mode)",
-                     "Zerg Broodling", "Protoss Reaver"):
+        for unit in ("Zerg Lurker", "Terran Medic", "Terran Siege Tank (Siege Mode)", "Zerg Broodling", "Protoss Interceptor"):
             self.refuse("units.squads.근접.unit", lambda d: d["units"]["squads"]["근접"].update(unit=unit))
         self.refuse("units.squads.저격.unit", lambda d: d["units"]["squads"]["근접"].update(unit="Zerg Hydralisk"))
-        for unit in ("Terran Missile Turret", "Terran Barracks", "Terran Command Center", "Zerg Hatchery"):
+        for unit in ("Terran Machine Shop", "Terran Barracks", "Terran Command Center", "Zerg Extractor"):
             self.refuse("units.core.unit", lambda d: d["units"]["core"].update(unit=unit))
         self.refuse("units.build[1].unit", lambda d: d["units"]["core"].update(unit=d["units"]["build"][0]["unit"]))
         self.refuse("units", lambda d: d["units"]["heroes"]["사수"].update(unit="Jim Raynor (Vulture)"))
@@ -291,7 +306,8 @@ class Asked(unittest.TestCase):
         self.fits(LAKE, change)
 
     def test_paid_reset_keeps_units(self):
-        d = self.fits(LAKE, lambda d: d["rules"].update(reset={"price": 100, "keep": True}))
+        d = self.fits(LAKE, lambda d: (d["rules"].update(reset={"price": 100, "keep": True}),
+                                         d["text"].update(pad_reset="유닛 바꾸기 (미네랄 {price})")))
         self.assertNotIn('Kill Unit("Current Player", "Protoss Zealot")', R.triggers(D.dress(d)))
 
     def test_nobody_falls(self):
@@ -352,51 +368,52 @@ class Mixed(unittest.TestCase):
     def test_units_evolve_with_kills_for_people_and_computers(self):
         d, seen = load(EVOLVE), {}
         unit = {r: s["unit"] for r, s in d["units"]["squads"].items()}
-        T.run(self.evolve, "Protoss Gateway", 6, [1], 4, {}, minutes=4, seen=seen, chooser="Terran Civilian",
-              kills={p: [(60, 90), (120, 230), (180, 500)] for p in (1, 5)})
+        T.run(self.evolve, "Protoss Gateway", 8, [1], 6, {}, minutes=4, seen=seen, chooser="Terran Civilian",
+              kills={p: [(60, 90), (120, 230), (180, 500)] for p in (1, 7)})
         lines = [[(unit[s["squad"]], s["count"], s["kills"]) for s in line["steps"]] for line in d["units"]["lines"].values()]
-        for p in (1, 5):
+        for p in (1, 7):
             rows = [(u, n, at) for who, u, n, where, at in seen["made"] if who == p and where.startswith("base")]
             line = next(x for x in lines if x[0][0] == rows[0][0])
             for lo, hi, kills in ((10, 60, 0), (62, 120, 90), (122, 180, 230), (183, 240, 500)):
                 want = [(u, n) for u, n, k in line if k <= kills][-1]
                 self.assertEqual({(u, n) for u, n, at in rows if lo < at < hi}, {want}, (p, kills))
         idle = {}
-        T.run(self.evolve, "Protoss Gateway", 6, [1], 4, {}, minutes=4, seen=idle)
-        self.assertEqual({len({u for who, u, *_ in idle["made"] if who == p}) for p in (1, 4, 5, 6)}, {1})      # 킬이 없으면 시간이 가도 안 바뀐다
+        T.run(self.evolve, "Protoss Gateway", 8, [1], 6, {}, minutes=4, seen=idle)
+        self.assertEqual({len({u for who, u, *_ in idle["made"] if who == p}) for p in (1, 6, 7, 8)}, {1})      # 킬이 없으면 시간이 가도 안 바뀐다
 
     def test_interval_of_each_step(self):
         seen = {}
-        T.run(self.evolve, "Protoss Gateway", 6, [1], 4, {}, minutes=3, seen=seen)
-        for p in (1, 4, 5, 6):
+        T.run(self.evolve, "Protoss Gateway", 8, [1], 6, {}, minutes=3, seen=seen)
+        for p in (1, 6, 7, 8):
             when = [at for who, *_, where, at in seen["made"] if who == p and where.startswith("base")]
             gaps = [b - a for a, b in zip(when, when[1:])]
             self.assertAlmostEqual(sum(gaps) / len(gaps), 2.4 if [u for who, u, *_ in seen["made"] if who == p][0] == "Zerg Zergling" else 1.8, delta=.15)
 
     def test_more_often_late(self):
         seen = {}
-        T.run(self.clock, "Protoss Pylon", 4, [1], 3, {}, minutes=9, seen=seen)
+        T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=9, seen=seen)
         when = [at / 60 for who, _, n, where, at in seen["made"] if who == 1 and n == 4]
         early, late = (sum(a < x < a + 1 for x in when) for a in (2, 8))
         self.assertAlmostEqual(late / early, 1 / .6, delta=.2)
 
     def test_time_is_up(self):
         d = load(CLOCK)["rules"]["minutes"] * 60 * .672 / 60
-        run = lambda **k: {p: r for p, (r, _) in T.run(self.clock, "Protoss Pylon", 4, [1, 2], 3, k.pop("falls", {}), minutes=d + .5, **k).items()}
-        self.assertEqual(run(kills={1: 50, 2: 80, 3: 60}), {1: "Defeat", 2: "Victory"})
-        self.assertEqual(run(kills={1: 50, 2: 80, 3: 90}), {1: "Defeat", 2: "Defeat"})
-        self.assertEqual(run(kills={1: 700, 2: 80, 3: 900, 4: 40}, falls={3: 100}), {1: "Victory", 2: "Defeat"})       # 1등이 떨어졌으면 남은 1등
-        self.assertEqual(run(kills={1: 700, 2: 900, 4: 40}, leave={2: 200}), {1: "Victory", 2: "Left"})
-        self.assertEqual(run(falls={2: 60, 3: 70, 4: 80}, kills={2: 500}), {1: "Victory", 2: "Defeat"})               # 혼자 남으면 바로
-        got = T.run(self.clock, "Protoss Pylon", 4, [1], 3, {}, minutes=d + 1)
+        run = lambda **k: {p: r for p, (r, _) in T.run(self.clock, "Protoss Pylon", 8, [1, 2], 7, k.pop("falls", {}), minutes=d + .5, **k).items()}
+        self.assertEqual(run(kills={1: 50, 2: 80, 7: 60}), {1: "Defeat", 2: "Victory"})
+        self.assertEqual(run(kills={1: 50, 2: 80, 7: 90}), {1: "Defeat", 2: "Defeat"})
+        self.assertEqual(run(kills={1: 700, 2: 80, 7: 900, 8: 40}, falls={7: 100}), {1: "Victory", 2: "Defeat"})       # 1등이 떨어졌으면 남은 1등
+        self.assertEqual(run(kills={1: 700, 2: 900, 8: 40}, leave={2: 200}), {1: "Victory", 2: "Left"})
+        self.assertEqual(run(falls={2: 60, 7: 70, 8: 80}, kills={2: 500}), {1: "Victory", 2: "Defeat"})               # 혼자 남으면 바로
+        got = T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=d + 1)
         self.assertEqual(len(got), 1)                                                                                  # 아무도 킬이 없어도 끝난다
 
     def test_nobody_falls_without_a_core(self):
-        run = lambda **k: {p: r for p, (r, _) in T.run(self.sky, "", 7, [1, 2], 5, {}, **k).items()}
-        self.assertEqual(run(kills={1: 1499}, minutes=2), {})
-        self.assertEqual(run(kills={1: 1500}, minutes=2), {1: "Victory", 2: "Defeat"})
-        self.assertEqual(run(kills={6: 1500}, minutes=2), {1: "Defeat", 2: "Defeat"})
-        self.assertEqual(run(kills={1: [(90, 1500)]}, leave={2: 40}, minutes=2), {1: "Victory", 2: "Left"})
+        run = lambda **k: {p: r for p, (r, _) in T.run(self.sky, "", 8, [1, 2], 6, {}, **k).items()}
+        goal = load(SKY)["rules"]["goal"]
+        self.assertEqual(run(kills={1: goal - 1}, minutes=2), {})
+        self.assertEqual(run(kills={1: goal}, minutes=2), {1: "Victory", 2: "Defeat"})
+        self.assertEqual(run(kills={6: goal}, minutes=2), {1: "Defeat", 2: "Defeat"})
+        self.assertEqual(run(kills={1: [(90, goal)]}, leave={2: 40}, minutes=2), {1: "Victory", 2: "Left"})
 
     def test_heroes_for_the_right_price(self):
         d = load(SKY)
@@ -405,14 +422,14 @@ class Mixed(unittest.TestCase):
             for put, bought in ((spec["price"], 1), (spec["price"] - 1, 0)):
                 seen = {}
                 if put:
-                    T.run(self.sky, "", 7, [1], 5, {}, minutes=1, chooser="Terran Civilian", stand={(1, f"buy {n}"): put}, seen=seen)
+                    T.run(self.sky, "", 8, [1], 6, {}, minutes=1, chooser="Terran Civilian", stand={(1, f"buy {n}"): put}, seen=seen)
                     self.assertEqual([u for p, u, *_ in seen["made"] if p == 1].count(spec["unit"]), bought, role)
                     self.assertEqual(seen["stand"][1, f"buy {n}"], 0 if bought else put)
                     self.assertTrue([s for p, s, _ in seen["says"] if p == 1 and ("도착" if bought else "모자랍니다") in s])
 
     def test_computers_buy_heroes_too(self):
         d, seen = load(SKY), {}
-        T.run(self.sky, "", 7, [1], 5, {}, minutes=4, kills={6: [(60, 400), (120, 900), (150, 1400)]}, seen=seen)
+        T.run(self.sky, "", 8, [1], 6, {}, minutes=4, kills={6: [(60, 400), (120, 900), (150, 1400)]}, seen=seen)
         heroes = {h["unit"]: h.get("price", 0) for h in d["units"]["heroes"].values()}
         spent = [heroes[u] for p, u, *_ in seen["made"] if p == 6 and u in heroes]
         self.assertGreater(len(spent), 3)
@@ -422,11 +439,11 @@ class Mixed(unittest.TestCase):
         """난이도로 고른 덤은 컴퓨터만 받고, 몇 명이 하든 같다."""
         text = lambda n: R.triggers(D.dress(load(SKY, lambda d: d["rules"]["computer"].update(tickets=n))))
         heroes = {h["unit"]: h.get("price", 0) for h in load(SKY)["units"]["heroes"].values()}
-        for humans in ([1], [1, 2, 3, 4]):
+        for humans in ([1], [1, 2, 3, 4, 5]):
             spent = []
             for n in (0, 2):
                 seen = {}
-                T.run(text(n), "", 7, humans, 5, {}, minutes=3, kills={p: [(60, 500), (90, 1000)] for p in (1, 6)}, seen=seen)
+                T.run(text(n), "", 8, humans, 6, {}, minutes=3, kills={p: [(60, 500), (90, 1000)] for p in (1, 6)}, seen=seen)
                 spent.append(sum(heroes.get(u, 0) for p, u, *_ in seen["made"] if p == 6))
                 self.assertEqual(sum(u == "Terran Civilian" for p, u, *_ in seen["made"] if p == 1), 20)
             self.assertLessEqual(spent[0], 20)
@@ -434,41 +451,462 @@ class Mixed(unittest.TestCase):
 
     def test_shop_takes_the_price_once(self):
         seen, item = {}, load(CLOCK)["rules"]["shop"]
-        T.run(self.clock, "Protoss Pylon", 4, [1], 3, {}, minutes=.6, chooser="Terran Civilian", stand={(1, "shop 1"): 1}, ore={1: 1000}, seen=seen)
+        T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=.6, chooser="Terran Civilian", stand={(1, "shop 1"): 1}, ore={1: 1000}, seen=seen)
         self.assertEqual([n for p, _, n, *_ in seen["made"] if p == 1].count(item[0]["count"]), 1)
         paid = {}
         for ore_ in (item[1]["price"] - 60, item[1]["price"] + 60):
             seen = {}
-            T.run(self.clock, "Protoss Pylon", 4, [1], 3, {}, minutes=.55, chooser="Terran Civilian", stand={(1, "shop 2"): 1}, ore={1: ore_}, seen=seen)
+            T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=.55, chooser="Terran Civilian", stand={(1, "shop 2"): 1}, ore={1: ore_}, seen=seen)
             paid[ore_] = ore_ - seen["ore"][1]
-            self.assertNotIn((1, "shop 2"), seen["stand"])                       # 사든 못 사든 돌아간다
+            self.assertEqual((1, "shop 2") in seen["stand"], paid[ore_] <= 0)     # 사면 돌아가고, 모자라면 그대로 서 있는다
         self.assertEqual([v > 0 for v in paid.values()], [False, True])
 
+    def test_short_of_money_just_waits(self):
+        """모자라면 말없이 서 있다가 돈이 모이는 순간 하나만 사고 돌아간다."""
+        item = load(CLOCK)["rules"]["shop"][0]
+        seen = {}
+        T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=.55, chooser="Terran Civilian", stand={(1, "shop 1"): 1}, ore={1: 20}, seen=seen)
+        before = [s for p, s, at in seen["says"] if p == 1 and at > 30]
+        self.assertEqual((seen["stand"].get((1, "shop 1")), before), (1, []))
+        T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=4, chooser="Terran Civilian", stand={(1, "shop 1"): 1}, ore={1: 20}, seen=seen)
+        bought = [at for p, _, n, _, at in seen["made"] if p == 1 and n == item["count"]]
+        self.assertEqual(len(bought), 1)
+        self.assertGreater(bought[0], 31)
+        self.assertNotIn((1, "shop 1"), seen["stand"])
+        self.assertIn("text.pad_reset", [p for _, p, _ in problems(load(EVOLVE, lambda d: d["text"].update(pad_reset="계열 바꾸기")))])   # 값은 비콘 이름에만 있다
+
     def test_merge_waits_for_the_beacon(self):
-        own = {(1, "Zerg Hydralisk"): 2, (3, "Zerg Hydralisk"): 2}
+        own = {(1, "Zerg Hydralisk"): 2, (7, "Zerg Hydralisk"): 2}
         for stand, people in (({}, 0), ({(1, "pad merge"): 1}, 1)):
             seen = {}
-            T.run(self.clock, "Protoss Pylon", 4, [1], 3, {}, minutes=.7, chooser="Terran Civilian", stand=stand, own=own, seen=seen)
+            T.run(self.clock, "Protoss Pylon", 8, [1], 7, {}, minutes=.7, chooser="Terran Civilian", stand=stand, own=own, seen=seen)
             made = [p for p, u, *_ in seen["made"] if u == "Hunter Killer (Hydralisk)"]
-            self.assertEqual((made.count(1), made.count(3)), (people, 1))       # 컴퓨터는 저절로
+            self.assertEqual((made.count(1), made.count(7)), (people, 1))       # 컴퓨터는 저절로
 
     def test_no_counter_on_a_seat_that_may_be_empty(self):
-        for text, humans, seats in ((self.sky, 4, 7), (self.evolve, 3, 6), (self.clock, 2, 4)):
+        for text, humans, seats in ((self.sky, 5, 8), (self.evolve, 5, 8), (self.clock, 6, 8)):
             for who, unit in re.findall(r'Deaths\("Player (\d+)", "([^"]+)"', text):
                 self.assertTrue(unit in {D.SLOTS[n] for n in ("on", "bye")} or humans < int(who) <= seats, (who, unit))
 
+    def test_upgrade_buildings_stay_out_of_the_fight(self):
+        """업그레이드 건물은 떨어진 마당에 있다. 까닭을 적은 설계만 제 방에 놓는다."""
+        why = lambda d: (d["map"].pop("yard"), d["map"].update(yard_why="집을 지키는 챔버라서"))
+        make("yard-why", load(CLOCK, why))
+        for name, home in (("clock", False), ("yard-why", True)):
+            labs = [r for r in R.scmap.Cli(os.path.join(TMP.name, name + ".scx")).units() if r["type_name"] == "Zerg Evolution Chamber"]
+            self.assertEqual(sorted(r["owner"] for r in labs), [1, 2, 3, 4, 5, 6])
+            fx, fy, fw, fh = load(CLOCK)["map"]["field"]
+            for r in labs:
+                self.assertEqual(fx <= r["x"] / 32 < fx + fw and fy <= r["y"] / 32 < fy + fh, home, name)
+
     def test_unseen_ground_starts_black(self):
-        """밝혀 둔 곳은 비콘 자리와 설계가 고른 가운데뿐이다."""
+        """밝혀 둔 곳은 비콘 자리와 업그레이드 마당, 설계가 고른 가운데뿐이다."""
         for name, path in (("sky", SKY), ("evolve", EVOLVE), ("clock", CLOCK)):
             d = load(path)
-            boxes = [*D.booth_boxes(d).values()]
-            if d["map"]["sight"] == "center":
+            boxes = [*D.booth_boxes(d).values(), *([d["map"]["yard"]] if "yard" in d["map"] else [])]
+            if D.sight(d) == "center":
                 x, y, s = d["map"]["center"]
                 boxes.append([x - s / 2, y - s / 2, s, s])
             eyes = [r for r in R.scmap.Cli(os.path.join(TMP.name, name + ".scx")).units() if r["type_name"] == "Map Revealer"]
             self.assertTrue(eyes)
+            self.assertEqual(D.sight(d), "center")
+            for who in range(1, d["players"]["humans"] + 1):        # 가운데는 모두에게 늘 보인다. 리빌러는 열 칸을 밝힌다
+                self.assertTrue(any(r["owner"] == who and abs(r["x"] / 32 - d["map"]["center"][0]) <= 3 and abs(r["y"] / 32 - d["map"]["center"][1]) <= 3 for r in eyes), (name, who))
             for r in eyes:
                 self.assertTrue(any(x - 1 <= r["x"] / 32 <= x + w + 1 and y - 1 <= r["y"] / 32 <= y + h + 1 for x, y, w, h in boxes), (name, r["x"] / 32, r["y"] / 32))
+
+
+class Drive(unittest.TestCase):
+    """부대를 모는 법(rules.drive): 베슬, 공격 비콘, 손으로만."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = make("vessel", load(VESSEL))
+        cls.text = trigger_text(cls.path)
+        cls.troops = {s["unit"] for s in load(VESSEL)["units"]["squads"].values()}
+
+    def drive(self, humans=(1, 2, 3), falls=None, **kw):
+        seen = {}
+        got = T.run(self.text, "Protoss Gateway", 8, list(humans), 6, falls or {}, seen=seen, vessel="Terran Science Vessel", **{"minutes": 1.5, **kw})
+        return got, seen
+
+    def test_examples_and_choices(self):
+        self.assertEqual(problems(load(VESSEL)), [])
+        at = lambda change, path=VESSEL: [p for _, p, _ in problems(load(path, change))]
+        self.assertIn("rules.drive", at(lambda d: d["rules"].update(drive="베슬")))
+        self.assertIn("units.leader", at(lambda d: d["units"].pop("leader")))
+        self.assertIn("units.leader", at(lambda d: d["rules"].update(drive="hand")))
+        self.assertIn("units.leader.unit", at(lambda d: d["units"]["leader"].update(unit="Zerg Egg")))
+        self.assertIn("units.leader.spell", at(lambda d: d["units"]["leader"].update(spell="emp")))
+        self.assertIn("map.booths.attack", at(lambda d: (d["rules"].pop("drive"), d["units"].pop("leader"))))     # 안 적으면 공격 비콘이다
+        self.assertIn("rules.computer.guard", at(lambda d: d["rules"]["computer"].update(guard=5)))             # 베슬 다섯만으로 컴퓨터가 묶인다
+        self.assertIn("text.intro", at(lambda d: d["text"].update(intro="싸우세요. {core} 파괴 = 탈락")))
+        d = team_play()
+        d["rules"]["drive"] = "hand"
+        self.assertIn("options.teams", [p for _, p, _ in problems(d)])
+
+    def test_other_bloods_are_told_and_not_refused(self):
+        def put(d):
+            d["rules"]["drive"] = "leader"
+            d["units"]["leader"] = {"unit": "Magellan (Science Vessel)", "name": "베슬"}
+            d["text"]["intro"] = "{leader}을 끌면 부대가 따라옵니다"
+            d["text"]["objectives"] += " {leader}"
+        d = load(SKY, put)
+        self.assertEqual(problems(d), [])
+        self.assertTrue([n for n in D.notes(d) if "진화 블러드에서 쓰는" in n])
+        self.assertFalse([n for n in D.notes(load(VESSEL)) if "진화 블러드에서 쓰는" in n])
+        self.assertIn('"Magellan (Science Vessel)"', R.triggers(D.dress(d)))
+
+    def test_troops_follow_the_vessel_of_their_owner(self):
+        """배운 맵과 같이 51프레임마다 모든 기본 유닛이 제 베슬이 있는 곳으로 어택땅 한다."""
+        got, seen = self.drive()
+        for p in (1, 2, 3):
+            mine = [o for o in seen["orders"] if o[0] == p]
+            self.assertEqual({(a, to, where) for _, _, a, to, where, _ in mine}, {("Anywhere", f"drive {p}", f"베슬 {p}")})
+            when = sorted({at for *_, at in mine})
+            self.assertEqual({o[1] for o in mine}, self.troops)
+            gaps = [b - a for a, b in zip(when, when[1:])]
+            self.assertAlmostEqual(sum(gaps) / len(gaps), 51 / 23.81, delta=.1)
+            self.assertEqual(len(mine), len(when) * len(self.troops))
+        self.assertIn(", attack)", next(r for r in self.text.split("\n") if '"drive 1", ' in r and "Order(" in r))
+
+    def test_no_orders_after_a_player_is_out(self):
+        """탈락하거나 나간 뒤에는 명령이 없다. 로케이션이 맵 한가운데로 튀어 부대가 그리로 가는 일도 없다."""
+        for how in ({"falls": {2: 30}}, {"leave": {2: 30}}):
+            got, seen = self.drive(**how)
+            late = [o for o in seen["orders"] if o[0] == 2 and o[-1] > 30.1]
+            self.assertEqual(late, [], how)
+            self.assertNotIn("맵 한가운데", {where for *_, where, _ in seen["orders"]})
+            self.assertTrue([o for o in seen["orders"] if o[0] == 1 and o[-1] > 60])
+        got, seen = self.drive(humans=(1,))                       # 빈자리의 부대는 없다
+        self.assertEqual({o[0] for o in seen["orders"] if o[3].startswith("drive")}, {1})
+
+    def test_one_unhurt_vessel_each_and_no_attack_beacons(self):
+        d, rows = load(VESSEL), R.scmap.Cli(self.path).units()
+        mine = [r for r in rows if r["type_name"] == "Terran Science Vessel"]
+        self.assertEqual(sorted(r["owner"] for r in mine), [1, 2, 3, 4, 5])
+        raw, body = read(self.path)
+        state = {raw[at + 16] + 1: struct.unpack_from("<H", raw, at + 26)[0] for at in range(body["UNIT"], body["UNIT"] + 36 * len(rows), 36)
+                 if struct.unpack_from("<H", raw, at + 8)[0] == 9}
+        self.assertTrue(all(v & 16 for v in state.values()), state)     # 무적
+        self.assertFalse([r for r in rows if r["type_name"] in ("Terran Beacon", "Terran Flag Beacon")])
+        self.assertNotIn('"aim ', self.text)
+        self.assertNotIn('"pen ', self.text)
+        for p, row in zip((1, 2, 3, 4, 5), sorted(mine, key=lambda r: r["owner"])):
+            x, y = d["map"]["rooms"][p - 1]
+            self.assertAlmostEqual(((row["x"] / 32 - x) ** 2 + (row["y"] / 32 - y) ** 2) ** .5, 6, delta=.1)     # 집 앞
+        for offset in (24, 25):                                          # 베슬의 기술 하나만 열린다
+            self.assertEqual([n for n in range(44) if raw[body["PTEx"] + offset * 44 + n]], [6])
+
+    def test_by_hand(self):
+        d = load(VESSEL, lambda d: (d["rules"].update(drive="hand"), d["units"].pop("leader"),
+                                    d["text"].update({k: d["text"][k].replace("{leader}", "유닛") for k in ("intro", "objectives")},
+                                                     briefing=[b.replace("{leader}", "유닛") for b in d["text"]["briefing"]])))
+        self.assertEqual(problems(d), [])
+        text = R.triggers(D.dress(d))
+        self.assertNotIn("Move Location", text)
+        self.assertEqual({h for h in re.findall(r'Trigger\("Player (\d)"\)\{(?:(?!Trigger\().)*?Order\(', text, re.S)}, {"6", "7", "8"})     # 컴퓨터만
+
+
+class Units(unittest.TestCase):
+    """유닛은 이름으로 막지 않는다. 게임이 막는 것과 놀이가 안 되는 것만 막고, 챙길 것은 레시피가 챙긴다."""
+
+    def mixed(self, d):
+        """숨는 유닛, 탄을 쏘는 유닛, 자폭, 마법, 드론이 짓는 건물을 한꺼번에."""
+        u, names = d["units"], d["text"]["building_names"]
+        u["squads"]["근접"].update(unit="Protoss Dark Templar", name="다크")
+        u["squads"]["화염"].update(unit="Protoss Reaver", name="리버", damage=60)
+        u["squads"]["기동"].update(unit="Infested Terran", name="자폭병", damage=200)
+        u["heroes"]["일꾼"].update(unit="Zerg Drone", name="드론")
+        u["heroes"]["대포"].update(unit="Gantrithor (Carrier)", name="캐리어")
+        u["heroes"]["가시"].update(unit="Zerg Lurker", name="러커")
+        u["heroes"]["이빨"].update(unit="Terran Medic", name="메딕", energy=True)
+        u["heroes"]["이빨"].pop("damage"), u["heroes"]["이빨"].pop("bonus")
+        u["core"].update(unit="Terran Supply Depot", name="서플라이")
+        u["chooser"].update(unit="Terran Ghost", name="고스트")
+        u["depot"]["unit"] = "Zerg Hatchery"
+        u["build"] = [{"unit": "Zerg Sunken Colony", "name": "성큰", "ore": 175, "hp": 900, "armor": 4, "damage": 50},
+                      {"unit": "Zerg Spore Colony", "name": "스포어", "ore": 125, "hp": 700, "armor": 3, "damage": 20}]
+        names.update({"Zerg Hatchery": "해처리", "Zerg Spawning Pool": "스포닝 풀", "Zerg Creep Colony": "크립 콜로니"})
+        d["rules"]["computer"]["guard"] = 8
+        d["map"].update(yard=[1, 1, 20, 96])
+        d["map"]["booths"]["attack"] = [17, 114]
+
+    def test_every_role_takes_other_units(self):
+        d = load(LAKE, self.mixed)
+        path = make("mixed-units", d)
+        cli = R.scmap.Cli(path)
+        rows, text = cli.units(), trigger_text(path)
+        own = lambda name: sorted(r["owner"] for r in rows if r["type_name"] == name)
+        self.assertEqual(own("Terran Supply Depot"), list(range(1, 9)))
+        self.assertEqual(own("Zerg Hatchery"), [1, 2, 3, 4, 5])
+        self.assertEqual(own("Protoss Observer"), list(range(1, 9)))            # 숨는 유닛이 있으면 모두 탐지 유닛을 받는다
+        self.assertEqual(own("Zerg Spawning Pool"), [1, 2, 3, 4, 5])
+        self.assertEqual(own("Protoss Nexus"), [])
+        for unit in ("Protoss Dark Templar", "Protoss Reaver", "Infested Terran"):
+            self.assertRegex(text, rf'Create Unit\("Current Player", "{unit}"')
+        for unit in ("Protoss Reaver", "Gantrithor (Carrier)"):
+            self.assertIn(f'Modify Unit Hanger Count("Current Player", "{unit}"', text)
+        self.assertIn('Order("Current Player", "Protoss Observer", "field"', text)
+        raw, at = read(path)
+        ids = {row["name"]: int(n) for n, row in STATS.items()}
+        can = {n for n in range(228) if raw[at["PUNI"] + 12 * 228 + n]}
+        self.assertEqual(can, {ids[n] for n in ("Zerg Creep Colony", "Zerg Sunken Colony", "Zerg Spore Colony", "Protoss Scarab", "Protoss Interceptor")})
+        ore = lambda n: struct.unpack_from("<H", raw, at["UNIx"] + R.ORE + 2 * ids[n])[0]
+        self.assertEqual([ore("Zerg Creep Colony") + ore(n) for n in ("Zerg Sunken Colony", "Zerg Spore Colony")], [175, 125])       # 둘을 더하면 설계의 값
+        self.assertEqual([n for n in range(44) if raw[at["PTEx"] + 24 * 44 + n] and n in (11, 24, 30, 34)], [11, 24, 30, 34])
+        for name in {u for _, u in re.findall(r'(Set )?Deaths\("[^"]+", "([^"]+)"', text)}:
+            self.assertNotIn(name, {r["type_name"] for r in rows} | {"Zerg Sunken Colony", "Zerg Spore Colony", "Zerg Creep Colony"})
+        got = {p: r for p, (r, _) in T.run(text, "Terran Supply Depot", 8, [1, 2], 6, {p: 20 + 5 * p for p in range(2, 9)}, minutes=3).items()}
+        self.assertEqual(got, {1: "Victory", 2: "Defeat"})
+        self.assertTrue([n for n in D.notes(D.dress(d)) if "게임에서 확인하세요" in n])
+        world = M.World(d, STATS, R.sketch(d).walks())
+        kills = M.Game(world, 3, range(1, 9), {t: {"go": "center"} for t in range(1, 9)}, {t: r for t, r in enumerate(list(d["units"]["squads"]) * 1, 1)})
+        while kills.now < 240:
+            kills.step()
+        self.assertTrue(all(kills.kills.values()), kills.kills)                 # 어느 유닛을 받아도 킬을 한다
+
+    def test_a_walking_leader(self):
+        def change(d):
+            d["units"]["leader"].update(unit="Fenix (Zealot)", name="피닉스")
+            d["units"]["leader"].pop("spell", None)
+            d["units"]["core"].update(unit="Zerg Spawning Pool", name="스포닝 풀")
+        path = make("walker", load(VESSEL, change))
+        raw, at = read(path)
+        self.assertEqual(sorted(r["owner"] for r in R.scmap.Cli(path).units() if r["type_name"] == "Fenix (Zealot)"), [1, 2, 3, 4, 5])
+        gun = D.guns_of(STATS, 77)[0]
+        self.assertEqual(struct.unpack_from("<H", raw, at["UNIx"] + R.GUN + 2 * gun)[0], 0)      # 다치지 않는 유닛은 때려도 안 아프다
+        seen = {}
+        T.run(trigger_text(path), "Zerg Spawning Pool", 8, [1, 2], 6, {}, minutes=1, seen=seen, vessel="Fenix (Zealot)")
+        self.assertEqual({where for p, *_, where, _ in seen["orders"] if p == 2}, {"베슬 2"})
+
+    def test_old_names_still_work(self):
+        """units.vessel, rules.drive 의 vessel, {vessel} 로 적은 설계도 같은 맵이 된다."""
+        def back(node):
+            if isinstance(node, dict):
+                return {("vessel" if k == "leader" else k): back(v) for k, v in node.items()}
+            return [back(v) for v in node] if isinstance(node, list) else "vessel" if node == "leader" else node.replace("{leader}", "{vessel}") if isinstance(node, str) else node
+        new, old = load(VESSEL), back(load(VESSEL))
+        self.assertIn("vessel", old["units"])
+        self.assertEqual(problems(old), [])
+        self.assertEqual(R.triggers(D.dress(old)), R.triggers(D.dress(new)))
+        self.assertEqual(R.briefing(D.dress(old)), R.briefing(D.dress(new)))
+
+    def test_still_refused(self):
+        at = lambda change, path=LAKE: [p for _, p, _ in problems(load(path, change))]
+        put = lambda part, role, unit, **more: lambda d: (d["units"][part][role] if role else d["units"][part]).update(unit=unit, **more)
+        for unit in ("Terran Barracks", "Terran Comsat Station", "Terran Refinery", "Terran Beacon", "Terran Marine"):
+            self.assertIn("units.core.unit", at(put("core", None, unit)), unit)
+        for unit in ("Terran Civilian", "Zerg Lurker", "Zerg Broodling", "Protoss Photon Cannon", "Terran Medic"):
+            self.assertIn("units.squads.근접.unit", at(put("squads", "근접", unit)), unit)
+        for unit in ("Kakaru (Twilight Critter)", "Terran Wraith", "Zerg Hatchery"):
+            self.assertIn("units.chooser.unit", at(put("chooser", None, unit)), unit)
+        self.assertIn("units.depot.unit", at(put("depot", None, "Protoss Gateway")))
+        self.assertIn("units.leader.unit", at(put("leader", None, "Zerg Zergling"), VESSEL))                   # 나오는 유닛과 같다
+        self.assertIn("units.leader.spell", at(put("leader", None, "Zerg Overlord", spell="matrix"), VESSEL))
+        self.assertIn("units.detector.unit", at(lambda d: d["units"].update(detector={"unit": "Terran Dropship"})))
+        self.assertIn("units.heroes.이빨.damage", at(lambda d: d["units"]["heroes"]["이빨"].pop("damage")))
+        build = lambda *units: lambda d: d["units"].update(build=[{"unit": u, "name": u[:20], "ore": 100, "hp": 500, "armor": 1, **({"damage": 20} if u in ("Zerg Sunken Colony", "Protoss Photon Cannon") else {})} for u in units])
+        self.assertIn("units.build[1].unit", at(build("Terran Refinery")))
+        self.assertIn("units.build[1].unit", at(build("Terran Bunker")))                                     # SCV 를 얻을 길이 없고 지키는 건물이다
+        self.assertIn("units.build", at(build("Protoss Photon Cannon")))                                     # 파일런이 없다
+        drone = lambda d: (d["units"]["heroes"]["일꾼"].update(unit="Zerg Drone"), build("Zerg Sunken Colony")(d))
+        self.assertIn("units.depot.unit", at(drone))                                                          # 크립이 없다
+        self.assertIn("rules.computer.guard", at(put("squads", "근접", "Protoss Dark Templar")))
+
+    def test_a_cell_saved_under_another_number_stops_the_map(self):
+        """CLI 는 Unused Zerg Building 2(153번)를 145번으로 저장한다. 그런 칸이 있으면 맵을 만들지 않는다."""
+        self.assertEqual(len({*D.SLOTS.values()}), len(D.SLOTS))
+        wrong = {**D.SLOTS, "steps": "Unused Zerg Building 2"}
+        with unittest.mock.patch.object(R, "SLOTS", wrong), self.assertRaises(D.Refused) as e:
+            make("bad-cell", load(CLOCK))
+        self.assertIn("Unused Zerg Building 2", [at for _, at, _ in e.exception.problems])
+        self.assertFalse(os.path.exists(os.path.join(TMP.name, "bad-cell.scx")))
+
+    def test_every_spare_cell_is_real(self):
+        """쓰는 칸과 대신 쓰는 칸이 저장한 맵에서도 그 번호여야 한다."""
+        path, cells = make("spares", load(CLOCK)), [*D.SPARES, *G.SLOT.values()]
+        cli = R.scmap.Cli(path)
+        cli.apply_triggers(R.scmap.TRIGGER_SEP.join(R.trig(["Player 1"], ["Always()"], [f'Set Deaths("Player 1", "{n}", Set To, 1)']) for n in cells))
+        raw, at = read(path)
+        ids = {row["name"]: int(n) for n, row in STATS.items()}
+        self.assertEqual([struct.unpack_from("<H", raw, at["TRIG"] + 2400 * i + 320 + 24)[0] for i in range(len(cells))], [ids[n] for n in cells])
+        self.assertFalse({*D.SPARES} & {*G.SLOT.values()})
+
+
+class Rivals(unittest.TestCase):
+    """컴퓨터가 없는 판(players.computers 0). 어느 자리가 비거나 나가도 돌아야 한다."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = trigger_text(make("people", load(PEOPLE)))
+        cls.goal = load(PEOPLE)["rules"]["goal"]
+
+    def go(self, humans, falls=None, seen=None, text=None, core="Terran Bunker", minutes=4, **k):
+        got = T.run(text or self.text, core, 8, humans, 9, falls or {}, minutes=minutes, seen=seen, **k)
+        return {p: r for p, (r, _) in got.items()}
+
+    def test_format(self):
+        at = lambda change, path=PEOPLE: [p for _, p, _ in problems(load(path, change))]
+        self.assertEqual(at(None), [])
+        self.assertIn("rules.computer", at(lambda d: d["rules"].update(computer={"think": 30, "rush": 8, "guard": 3})))
+        self.assertIn("play.level", at(lambda d: d["play"].update(level="보통")))
+        self.assertIn("play.people", at(lambda d: d["play"].update(people=1)))
+        self.assertIn("text.alone", at(lambda d: d["text"].pop("alone")))
+        self.assertIn("text.description", at(lambda d: d["text"].update(description="먼저 {goal}킬")))
+        self.assertIn("rules.computer", at(lambda d: d["rules"].pop("computer"), LAKE))
+        self.assertIn("play.level", at(lambda d: d["play"].update(level="사람끼리"), LAKE))
+        self.assertIn("text.computers", at(lambda d: d["text"].pop("computers"), LAKE))
+        self.assertIn("options.teams", [p for _, p, _ in problems(team_play(path=PEOPLE))])
+
+    def test_nothing_rests_on_one_seat(self):
+        """판 전체의 값이 어느 한 자리에 있으면 그 자리가 비었을 때 멈춘다. 남의 칸에 적는 것은 살아 있는지와 탈락뿐이다."""
+        wrote = {u for _, u in re.findall(r'Set Deaths\("Player (\d+)", "([^"]+)"', self.text)}
+        self.assertLessEqual(wrote, {D.SLOTS[n] for n in ("on", "bye")})
+        self.assertNotIn(D.SLOTS["over"], self.text)
+        for n in range(1, 9):
+            self.assertRegex(self.text, rf'Trigger\("Player {n}"\){{\nConditions:\n\tAlways\(\);\n\nActions:\n\tWait\(0\)')   # 저마다 하이퍼 트리거를 돈다
+
+    def test_first_to_the_goal(self):
+        for humans in ([1, 2], [3, 8], [2, 5, 7], [1, 2, 3, 4, 5, 6, 7, 8]):
+            for best in humans:
+                want = {p: "Victory" if p == best else "Defeat" for p in humans}
+                self.assertEqual(self.go(humans, kills={p: self.goal if p == best else 300 for p in humans}, minutes=2), want, humans)
+
+    def test_last_one_standing(self):
+        for humans in ([1, 2], [7, 8], [1, 4, 8], [1, 2, 3, 4, 5, 6, 7, 8]):
+            for last in humans:
+                falls = {p: 40 + 10 * i for i, p in enumerate(q for q in humans if q != last)}
+                self.assertEqual(self.go(humans, falls), {p: "Victory" if p == last else "Defeat" for p in humans}, (humans, last))
+
+    def test_anyone_may_leave(self):
+        for first in (1, 4, 8):
+            rest = [p for p in (1, 4, 8) if p != first]
+            got = self.go([1, 4, 8], leave={first: 30}, kills={rest[0]: [(60, self.goal)]})                     # 나간 뒤에 목표를 채운다
+            self.assertEqual(got, {first: "Left", rest[0]: "Victory", rest[1]: "Defeat"})
+            got = self.go([1, 4, 8], leave={first: 30, rest[1]: 50})                                            # 모두 나가고 혼자 남는다
+            self.assertEqual(got, {first: "Left", rest[1]: "Left", rest[0]: "Victory"})
+        self.assertEqual(self.go([2, 3], {2: 40, 3: 40}), {2: "Defeat", 3: "Defeat"})                            # 한꺼번에 부서져도 끝난다
+
+    def test_alone_nothing_ends(self):
+        seen = {}
+        self.assertEqual(self.go([5], seen=seen, minutes=1), {})
+        self.assertEqual(sum("혼자 들어왔습니다" in s for _, s, _ in seen["says"]), 1)
+        self.assertTrue([u for p, u, *_ in seen["made"] if p == 5])
+        self.go([5, 6], seen=seen, minutes=1)
+        self.assertFalse([s for _, s, _ in seen["says"] if "혼자 들어왔습니다" in s])
+
+    def test_same_pace_whoever_is_here(self):
+        count = []
+        for humans in ([1, 2], [6, 8], [1, 2, 3, 4, 5, 6, 7, 8]):
+            seen = {}
+            self.go(humans, seen=seen, minutes=1.5)
+            count.append(sum(w.startswith("base") for p, _, _, w, _ in seen["made"] if p == humans[-1]))
+        self.assertLessEqual(max(count) - min(count), 1)
+
+    def test_last_one_knocked_out_is_not_told_of_kills(self):
+        seen = {}
+        self.go([1, 2], {2: 40}, seen=seen)
+        says = [s for p, s, _ in seen["says"] if p == 2]
+        self.assertTrue([s for s in says if "탈락!" in s])
+        self.assertFalse([s for s in says if "먼저" in s and "킬 했습니다" in s])
+
+    def test_the_same_with_computers(self):
+        """컴퓨터가 있는 판도 마지막에 떨어진 사람에게 킬이나 시간으로 졌다는 글을 띄우지 않는다. 킬로 졌을 때는 띄운다."""
+        for path in (LAKE, FROST, EVOLVE, VESSEL, CLOCK):
+            d = load(path)
+            humans, seats = d["players"]["humans"], (d["players"]["humans"] + d["players"]["computers"])
+            text, lost = R.triggers(D.dress(d)), [d["text"][k].format(**D.values(d)) for k in ("lost", "lost_time") if k in d["text"]]
+            go = lambda **k: {p: r for p, (r, _) in T.run(text, d["units"]["core"]["unit"], seats, [1, 2], humans + 1, minutes=3, vessel=d["units"].get("leader", {}).get("unit", ""), **k).items()}
+            told = lambda seen: [s for p, s, _ in seen["says"] if p == 2 and any(R.esc(x) in s for x in lost)]
+            seen = {}
+            self.assertEqual(go(falls={p: 30 + 5 * p for p in range(2, seats + 1) if p != 2} | {2: 90}, seen=seen), {1: "Victory", 2: "Defeat"}, path)
+            self.assertFalse(told(seen), path)
+            if "goal" in d["rules"]:
+                seen = {}
+                self.assertEqual(go(falls={}, kills={1: d["rules"]["goal"]}, seen=seen), {1: "Victory", 2: "Defeat"}, path)
+                self.assertEqual(len(told(seen)), 1, path)
+
+    def test_other_bloods_without_computers(self):
+        """시간으로 끝나는 판과 지킬 건물이 없는 판도 컴퓨터 없이 돈다."""
+        def no_bots(d):
+            d["players"].update(humans=8, computers=0)
+            d["play"].update(level="사람끼리", people=2)
+            d["rules"].pop("computer")
+            d["text"].update(alone="혼자입니다.", won_last="끝까지 남았습니다.", description=d["text"]["description"] + " 2~{humans}명")
+            d["map"].pop("yard", None)
+            d["map"].update(yard_why="시험이라서")
+        clock, sky = load(CLOCK, lambda d: no_bots(d)), load(SKY, lambda d: no_bots(d))
+        for d in (clock, sky):
+            self.assertEqual([x for x in problems(d) if x[1] != "map.yard_why"], [])
+        text, d = R.triggers(D.dress(clock)), clock["rules"]["minutes"] * .672
+        go = lambda humans, **k: {p: r for p, (r, _) in T.run(text, "Protoss Pylon", 8, humans, 9, k.pop("falls", {}), minutes=d + .5, **k).items()}
+        self.assertEqual(go([1, 4], kills={1: 50, 4: 80}), {1: "Defeat", 4: "Victory"})
+        self.assertEqual(go([1, 2, 4], kills={1: 50, 2: 700, 4: 900}, leave={4: 200}), {1: "Defeat", 2: "Victory", 4: "Left"})
+        self.assertEqual(go([1, 2, 3], kills={1: 5, 2: 70}, falls={3: 90}), {1: "Defeat", 2: "Victory", 3: "Defeat"})
+        text = R.triggers(D.dress(sky))
+        go = lambda humans, **k: {p: r for p, (r, _) in T.run(text, "", 8, humans, 9, {}, minutes=2, **k).items()}
+        self.assertEqual(go([2, 7], kills={7: sky["rules"]["goal"]}), {2: "Defeat", 7: "Victory"})
+        self.assertEqual(go([2, 7], leave={7: 40}), {2: "Victory", 7: "Left"})
+        self.assertEqual(go([2, 7]), {})
+
+
+class Upgrades(unittest.TestCase):
+    """업그레이드는 설계가 고른다. 넣을지, 무엇을, 몇 단계에서 몇 단계까지, 얼마에, 얼마 동안."""
+
+    def rows(self, up, path=CLOCK, **more):
+        d = load(path, lambda d: d["rules"].update(upgrade=up, **more) if up else d["rules"].pop("upgrade"))
+        ids, wrong = D.check(d, STATS)
+        return d, ids, [p for _, p, _ in wrong]
+
+    def saved(self, name, d, n):
+        """저장한 맵에 적힌 (시작, 최대, 첫 값, 오르는 값, 프레임)."""
+        make(name, d)
+        raw, at = R.read_chk(R.scmap.Cli(os.path.join(TMP.name, name + ".scx")))
+        word = lambda k: int.from_bytes(raw[at["UPGx"] + 62 + k * 122 + 2 * n:][:2], "little")
+        return raw[at["PUPx"] + 25 * 61 + n], raw[at["PUPx"] + 24 * 61 + n], word(0), word(1), word(4)
+
+    def test_default_is_zero_to_255(self):
+        d, ids, wrong = self.rows({"ore": 100, "step": 25})
+        d["text"]["building_names"]["Zerg Hive"] = "2단계부터 필요한 건물"
+        self.assertEqual(problems(d), [])
+        self.assertEqual(D.yard_items(d, STATS, ids), ["Zerg Evolution Chamber", "Zerg Hive"])                    # 2, 3단계의 요구 건물을 함께 놓는다
+        self.assertEqual(self.saved("up0", d, 10), (0, 255, 100, 25, 24))
+
+    def test_other_levels_need_a_reason(self):
+        up = {"ore": 100, "step": 10, "start": 5, "max": 20, "seconds": 30}
+        self.assertIn("rules.upgrade.why", self.rows(up)[2])
+        d, ids, wrong = self.rows({**up, "why": "사용자가 20까지만이라고 했다"})
+        self.assertEqual((wrong, D.yard_items(d, STATS, ids)), ([], ["Zerg Evolution Chamber"]))
+        self.assertEqual(self.saved("up5", d, 10), (5, 20, 50, 10, 714))
+        for bad, at in (({"start": 20}, "rules.upgrade"), ({"step": 30}, "rules.upgrade.ore"), ({"ore": 20000, "step": 500, "start": 0, "max": 255}, "rules.upgrade.step")):
+            self.assertIn(at, self.rows({**up, "why": "시험이라서 적는다", **bad})[2])
+
+    def test_pick_which(self):
+        d, ids, _ = self.rows({"ore": 100, "step": 5, "kinds": ["attack"]})
+        self.assertEqual(sorted(D.upgrade_rows(d, STATS, ids)), [10, 11])
+        d, ids, _ = self.rows({"ore": 100, "step": 5, "each": {"Zerg Missile Attacks": {"off": True}, "Zerg Carapace": {"ore": 300, "step": 0}}})
+        got = D.upgrade_rows(d, STATS, ids)
+        self.assertEqual((sorted(got), got[3]["ore"], got[10]["ore"]), ([3, 10], 300, 100))
+        self.assertIn("rules.upgrade.each.Zerg Flyer Attacks", self.rows({"ore": 100, "step": 5, "each": {"Zerg Flyer Attacks": {"ore": 50}}})[2])
+        self.assertIn("rules.upgrade.each.공업", self.rows({"ore": 100, "step": 5, "each": {"공업": {"ore": 50}}})[2])
+
+    def test_without_upgrades(self):
+        d, ids, wrong = self.rows(None)
+        self.assertEqual((wrong, D.yard_items(d, STATS, ids)), ([], []))
+        d["map"].pop("yard")
+        self.assertEqual(problems(d), [])
+        d, ids, wrong = self.rows(None, LAKE)                                                                      # 캐논을 지으려면 포지는 있어야 한다
+        self.assertEqual((wrong, D.yard_items(d, STATS, ids)), ([], ["Protoss Forge", "Protoss Pylon"]))
+
+    def test_speed_and_range(self):
+        for value, want in (("done", 1), ("off", 0)):
+            d, _, wrong = self.rows(load(CLOCK)["rules"]["upgrade"], boosts=value)
+            self.assertEqual(wrong, [])
+            make("boost" + value, d)
+            raw, at = R.read_chk(R.scmap.Cli(os.path.join(TMP.name, f"boost{value}.scx")))
+            self.assertEqual((raw[at["PUPx"] + 24 * 61 + 27], raw[at["PUPx"] + 25 * 61 + 27]), (want, want))      # 저글링 속업
+        self.assertIn("rules.boosts", self.rows(load(CLOCK)["rules"]["upgrade"], boosts="half")[2])
 
 
 class Terrain(unittest.TestCase):
@@ -550,11 +988,15 @@ class TeamsFormat(unittest.TestCase):
         d["units"]["squads"] = dict(list(d["units"]["squads"].items())[:3])
         self.assertIn("units.squads", [p for _, p, _ in problems(d)])
 
-    def test_extras_cannot_use_its_counters(self):
-        row = {"units": [{"unit": G.MORE["home"], "at": [5, 5]}]}
-        for d, wrong in ((load(), False), (team_play(), True)):
-            ids, _ = D.check(d, STATS)
-            self.assertEqual(any("숫자를 세는" in why for *_, why in R.check_extra(row, d, STATS, ids)), wrong)
+    def test_counters_step_aside_for_extras(self):
+        """더 놓는 유닛이 숫자를 적는 칸이면 그 칸만 옮긴다. 그 유닛의 죽음을 세는 더 얹은 트리거는 그대로 둔다."""
+        for d, unit in ((load(), D.SLOTS["think"]), (team_play(), D.SLOTS["think"]), (team_play(), G.MORE["home"])):
+            d = D.dress(d)
+            plain, moved = R.triggers(d), R.triggers(d, [unit])
+            new = D.dodge(d, [unit])[unit]
+            self.assertIn(f'", "{unit}"', plain)
+            self.assertNotIn(f'", "{unit}"', moved)
+            self.assertEqual(moved.replace(new, unit), plain)
 
 
 class TeamsMap(unittest.TestCase):
@@ -598,7 +1040,7 @@ class TeamsMap(unittest.TestCase):
     def test_shared_values_sit_on_computers(self):
         """빈자리나 나간 사람의 칸에는 적히지 않는다. 남이 읽거나 쓰는 값은 컴퓨터 칸에만 둔다."""
         mine = {G.SLOT[n] for n in ("on", "bye")}       # 뛰는 사람만 켜는 값이라 0 으로 읽히면 "없음" 이 맞다
-        for text, humans, seats in ((self.text, 5, 8), (self.three, 3, 6)):
+        for text, humans, seats in ((self.text, 5, 8), (self.three, 5, 8)):
             for who, unit in re.findall(r'Deaths\("Player (\d+)", "([^"]+)"', text):
                 self.assertTrue(unit in mine or humans < int(who) <= seats, (who, unit))
 
@@ -668,17 +1110,18 @@ class TeamsMap(unittest.TestCase):
 
     def test_three_teams_and_one_killer(self):
         core = load(FROST)["units"]["core"]["unit"]
-        run = lambda humans, **k: {p: r for p, (r, _) in T.run_teams(self.three, core, 6, humans, 4, **k)[0].items()}
-        self.assertEqual(run([1, 2, 3], kills={1: 599, 4: 599}, minutes=2), {})             # 합쳐서는 안 된다
-        self.assertEqual(run([1, 2, 3], kills={5: 600}), {1: "Defeat", 2: "Victory", 3: "Defeat"})
-        self.assertEqual(run([1, 2], kills={6: 600}), {1: "Defeat", 2: "Defeat"})           # 사람이 적어도 목표는 같다
+        run = lambda humans, **k: {p: r for p, (r, _) in T.run_teams(self.three, core, 8, humans, 6, **k)[0].items()}
+        self.assertEqual(run([1, 3, 5], kills={1: 599, 6: 599}, minutes=2), {})             # 합쳐서는 안 된다
+        self.assertEqual(run([1, 3, 5], kills={7: 600}), {1: "Defeat", 3: "Victory", 5: "Defeat"})
+        self.assertEqual(run([1, 3], kills={8: 600}), {1: "Defeat", 3: "Defeat"})           # 사람이 적어도 목표는 같다
         # 인원수 보정(cover_goal)은 적었을 때만 켜진다. 빈방까지 맡은 컴퓨터는 그만큼 더 잡아야 한다
         text = R.triggers(D.dress(team_play(lambda t: (three_teams(t), t.update(cover_goal=True)), FROST)))
-        run = lambda humans, **k: {p: r for p, (r, _) in T.run_teams(text, core, 6, humans, 4, **k)[0].items()}
-        self.assertEqual(run([1, 2], kills={6: 600}, minutes=2), {})
-        self.assertEqual(run([1, 2], kills={6: 1200}), {1: "Defeat", 2: "Defeat"})
-        self.assertEqual(run([1, 2, 3], falls={1: 15, 4: 20}, minutes=2), {1: "Defeat"})    # 다 부서진 팀만 나간다
-        self.assertEqual(run([2, 3], falls={1: 15, 4: 20, 2: 25, 5: 30}, minutes=2), {2: "Defeat", 3: "Victory"})
+        run = lambda humans, **k: {p: r for p, (r, _) in T.run_teams(text, core, 8, humans, 6, **k)[0].items()}
+        self.assertEqual(run([1, 3], kills={8: 600}, minutes=2), {})
+        self.assertEqual(run([1, 3], kills={8: 1200}), {1: "Defeat", 3: "Defeat"})
+        first = {1: 15, 2: 15, 6: 20}
+        self.assertEqual(run([1, 3, 5], falls=first, minutes=2), {1: "Defeat"})             # 다 부서진 팀만 나간다
+        self.assertEqual(run([3, 5], falls={**first, 3: 25, 4: 25, 7: 30}, minutes=2), {3: "Defeat", 5: "Victory"})
 
 
 class TeamsBalance(unittest.TestCase):
@@ -789,7 +1232,7 @@ class GradesMap(unittest.TestCase):
         for d, path in self.maps:
             raw, body = read(path)
             hit = lambda g: struct.unpack_from("<H", raw, body["UNIx"] + R.GUN + 2 * g)[0]
-            self.assertEqual([hit(g) for g in (36, 39, 70, 64)], [13, 41, 120, 7])      # 16 의 80%, 37 의 110%, 57 의 210%, 기본 질럿
+            self.assertEqual([hit(g) for g in (36, 39, 70, 64)], [18, 54, 158, 10])      # 22 의 80%, 49 의 110%, 75 의 210%, 기본 질럿
             text = "\n".join(strings(path))
             for part in ("EUD를 쓰는 맵입니다", "A급 : 사거리가 세 칸 깁니다", "미네랄을 캡니다. 파일런과 캐논도 짓습니다. 빨리 때립니다"):
                 self.assertIn(part, re.sub("[\x02-\x07\r]", "", text))      # 색은 빼고 본다
@@ -929,7 +1372,7 @@ class Map(unittest.TestCase):
         """상대 벙커가 어떤 차례로 부서지든, 킬이 모자라도 혼자 남으면 이긴다."""
         for path, d in ((self.lake, load()), (self.frost, load(FROST))):
             text, core = trigger_text(path), d["units"]["core"]["unit"]
-            humans, seats = d["players"]["humans"], sum(d["players"].values())
+            humans, seats = d["players"]["humans"], (d["players"]["humans"] + d["players"]["computers"])
             bots = list(range(humans + 1, seats + 1))
             for stops in (False, True):         # 떨어진 컴퓨터의 트리거가 멈춘다고 쳐도
                 for order in itertools.permutations(bots):
@@ -943,7 +1386,7 @@ class Map(unittest.TestCase):
 
     def test_first_to_the_goal_wins_and_the_fallen_lose(self):
         d = load()
-        text, seats, goal = trigger_text(self.lake), sum(d["players"].values()), d["rules"]["goal"]
+        text, seats, goal = trigger_text(self.lake), (d["players"]["humans"] + d["players"]["computers"]), d["rules"]["goal"]
         run = lambda **k: {p: r for p, (r, _) in T.run(text, "Terran Bunker", seats, [1, 2], 6, **k).items()}
         self.assertEqual(run(falls={}, kills={2: goal}), {1: "Defeat", 2: "Victory"})
         self.assertEqual(run(falls={}, kills={7: goal}), {1: "Defeat", 2: "Defeat"})
@@ -956,13 +1399,13 @@ class Map(unittest.TestCase):
             text = trigger_text(path)
             self.assertEqual(re.findall(r'Set Deaths\("Player (?:9|1[0-2])"', text), [])
         self.assertEqual({*re.findall(rf'Deaths\("([^"]+)", "{D.SLOTS["over"]}"', trigger_text(self.lake))}, {"Player 8"})
-        self.assertEqual({*re.findall(rf'Deaths\("([^"]+)", "{D.SLOTS["over"]}"', trigger_text(self.frost))}, {"Player 6"})
+        self.assertEqual({*re.findall(rf'Deaths\("([^"]+)", "{D.SLOTS["over"]}"', trigger_text(self.frost))}, {"Player 8"})
         self.assertTrue(R.check_cells('Set Deaths("Player 11", "Terran Marine", Set To, 1);'))
         self.assertFalse(R.check_cells('Set Deaths("Player 1", "Terran Marine", Set To, 1);\nDeaths("Player 11", "Terran Marine", Exactly, 0);'))
 
     def test_a_player_who_left_does_not_stop_the_end(self):
         d = load()
-        text, seats, goal = trigger_text(self.lake), sum(d["players"].values()), d["rules"]["goal"]
+        text, seats, goal = trigger_text(self.lake), (d["players"]["humans"] + d["players"]["computers"]), d["rules"]["goal"]
         run = lambda **k: {p: r for p, (r, _) in T.run(text, "Terran Bunker", seats, [1, 2], 6, **k).items()}
         # 2번이 먼저 떨어져 나간 뒤에도 1번이 혼자 남거나 목표를 채우면 이긴다
         self.assertEqual(run(falls={2: 12, 8: 60, 7: 62, 6: 64}, minutes=2), {1: "Victory", 2: "Defeat"})
@@ -985,7 +1428,7 @@ class Map(unittest.TestCase):
                     self.assertNotIn("Bring(", block)
                     self.assertNotIn("Command(", block)
                     self.assertIn("Preserve Trigger", block)
-        self.assertEqual(found, len(d["units"]["squads"]) * sum(d["players"].values()))
+        self.assertEqual(found, len(d["units"]["squads"]) * (d["players"]["humans"] + d["players"]["computers"]))
         got = problems(load(change=lambda d: d["rules"]["spawn"].update(cap=30)))
         self.assertIn("rules.spawn.cap", [p for _, p, _ in got])
 
@@ -1024,7 +1467,7 @@ class Map(unittest.TestCase):
         for extra, at in (({"looks": [{"unit": "Terran Bunker", "hp": 5}]}, "looks[1].unit"),
                           ({"looks": [{"unit": "Zerg Broodling", "hp": 5}, {"unit": "Zerg Broodling", "hp": 6}]}, "looks[2].unit"),
                           ({"locations": [{"name": "center", "at": [1, 1], "size": [2, 2]}]}, "locations[1].name"),
-                          ({"unit": []}, "unit"), ({"units": [{"unit": "Terran Barracks", "at": [9, 9]}]}, "units[1].unit"), ({"units": [{"unit": "Zerg Egg", "at": [1, 1], "x": 1}]}, "units[1]")):
+                          ({"unit": []}, "unit"), ({"units": [{"unit": "Zerg Egg", "at": [1, 1], "x": 1}]}, "units[1]")):
             d = load()
             got = R.check_extra(extra, d, STATS, D.check(d, STATS)[0])
             self.assertIn(at, [p for _, p, _ in got])
