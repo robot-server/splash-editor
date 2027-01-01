@@ -1,9 +1,9 @@
 {
- "concept": "우주 정거장 카지노. 승객이 복권을 긁어 경비를 데려오고, 둘레 복도를 도는 밀항자를 다 같이 바깥 갑판에서 막는다.",
+ "concept": "우주 정거장 카지노. 승객이 복권을 긁어 경비를 데려오고, 둘레 복도를 도는 밀항자를 다 같이 바깥 갑판에서 막는다. 승객을 그림대로 세우면 특별 요원이 나온다.",
  "dilemmas": [
   "싼 복권으로 한 기 더 세울까, 승객을 모아 큰 복권을 긁을까",
-  "승객 복권으로 불려 볼까, 지금 막는 데 쓸까",
-  "미네랄을 누구의 강화에 쓸까"
+  "승객 여덟을 모아 그림대로 세울까, 지금 막는 데 쓸까",
+  "특별 요원 여덟을 다 모으러 갈까, 센 유닛을 더 뽑을까"
  ],
  "players": 4,
  "ready": 25,
@@ -193,43 +193,79 @@
    },
    {
     "how": "flat",
-    "terrain": "Platform",
+    "terrain": "Solar Array",
     "on": "hall",
-    "box": [
-     0,
-     0,
-     30,
-     24
+    "poly": [
+     [
+      6,
+      0
+     ],
+     [
+      32,
+      0
+     ],
+     [
+      38,
+      6
+     ],
+     [
+      38,
+      28
+     ],
+     [
+      32,
+      34
+     ],
+     [
+      6,
+      34
+     ],
+     [
+      0,
+      28
+     ],
+     [
+      0,
+      6
+     ]
     ]
    },
    {
     "how": "flat",
-    "terrain": "Solar Array",
+    "terrain": "Platform",
     "on": "hall",
-    "box": [
+    "poly": [
      [
-      0,
-      0,
-      30,
+      6,
       1
      ],
      [
-      0,
-      23,
-      30,
-      24
+      32,
+      1
      ],
      [
-      0,
-      0,
-      2,
-      24
+      37,
+      6
      ],
      [
-      28,
-      0,
-      30,
-      24
+      37,
+      28
+     ],
+     [
+      32,
+      33
+     ],
+     [
+      6,
+      33
+     ],
+     [
+      1,
+      28
+     ],
+     [
+      1,
+      6
      ]
     ]
    },
@@ -238,10 +274,10 @@
     "terrain": "Plating",
     "on": "hall",
     "box": [
-     9,
-     8,
-     21,
-     16
+     12,
+     13,
+     26,
+     21
     ]
    }
   ]
@@ -317,48 +353,48 @@
   "yard": [
    [
     30,
-    7,
-    42,
-    12
+    4,
+    47,
+    14
    ],
    [
-    55,
-    7,
-    67,
-    12
+    49,
+    4,
+    66,
+    14
    ],
    [
     30,
-    83,
-    42,
-    88
+    82,
+    47,
+    92
    ],
    [
-    55,
-    83,
-    67,
-    88
+    49,
+    82,
+    66,
+    92
    ]
   ]
  },
  "hall": {
   "size": [
-   30,
-   24
+   38,
+   34
   ],
   "spots": [
    {
     "at": [
-     33,
-     36
+     29,
+     31
     ]
    }
   ],
   "desk": [
-   9,
-   9,
-   21,
-   15
+   13,
+   14,
+   25,
+   20
   ]
  },
  "tokens": {
@@ -369,24 +405,39 @@
  },
  "units": {
   "guard": {
-   "unit": "Jim Raynor (Marine)",
+   "unit": "Terran Marine",
    "name": "경비원",
-   "power": 9
+   "power": 13
   },
   "scope": {
    "unit": "Terran Ghost",
    "name": "저격 경비",
-   "power": 13
+   "power": 15
   },
   "mech": {
    "unit": "Terran Goliath",
    "name": "경비 로봇",
-   "power": 34
+   "power": 14
   },
   "cannon": {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "갑판포",
-   "power": 54
+   "power": 17
+  },
+  "marshal": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "경비대장",
+   "power": 70
+  },
+  "spider": {
+   "unit": "Fenix (Dragoon)",
+   "name": "경비 거미",
+   "power": 75
+  },
+  "duke": {
+   "unit": "Edmund Duke (Tank Mode)",
+   "name": "보안대장",
+   "power": 80
   },
   "jet": {
    "unit": "Tom Kazansky (Wraith)",
@@ -394,20 +445,60 @@
    "power": 60,
    "air": 80
   },
-  "duke": {
-   "unit": "Edmund Duke (Tank Mode)",
-   "name": "보안대장",
-   "power": 180
+  "ray": {
+   "unit": "Zerg Mutalisk",
+   "name": "날개 로봇",
+   "power": 64
   },
   "flag": {
    "unit": "Norad II (Battlecruiser)",
    "name": "호위함",
-   "power": 330
+   "power": 240
+  },
+  "p1": {
+   "unit": "Samir Duran (Ghost)",
+   "name": "변장 요원",
+   "power": 150
+  },
+  "p2": {
+   "unit": "Protoss Scout",
+   "name": "추적기",
+   "power": 170
+  },
+  "p3": {
+   "unit": "Protoss Carrier",
+   "name": "드론 모함",
+   "power": 180
+  },
+  "p4": {
+   "unit": "Jim Raynor (Vulture)",
+   "name": "고속 순찰대",
+   "power": 150
+  },
+  "p5": {
+   "unit": "Kukulza (Guardian)",
+   "name": "중폭격기",
+   "power": 170
+  },
+  "p6": {
+   "unit": "Artanis (Scout)",
+   "name": "황금 전투기",
+   "power": 260
+  },
+  "p7": {
+   "unit": "Alexei Stukov (Ghost)",
+   "name": "저격 명수",
+   "power": 150
+  },
+  "p8": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "독침 괴물",
+   "power": 170
   },
   "queen": {
    "unit": "Hyperion (Battlecruiser)",
    "name": "총통함",
-   "power": 1000
+   "power": 2600
   }
  },
  "pads": [
@@ -415,7 +506,7 @@
    "id": "cheap",
    "at": [
     5,
-    4
+    5
    ],
    "name": "경비 복권",
    "pay": {
@@ -423,125 +514,19 @@
    },
    "draw": [
     [
-     8,
+     3,
      {
       "guard": 1
      }
     ],
     [
-     5,
+     3,
      {
       "scope": 1
      }
     ],
     [
-     3,
-     {
-      "guard": 2
-     }
-    ]
-   ],
-   "show": "Terran Firebat"
-  },
-  {
-   "id": "coin",
-   "at": [
-    15,
-    4
-   ],
-   "name": "미네랄 복권",
-   "pay": {
-    "rider": 1
-   },
-   "draw": [
-    [
-     6,
-     {
-      "ore": 15
-     }
-    ],
-    [
      5,
-     {
-      "ore": 30
-     }
-    ],
-    [
-     4,
-     {
-      "ore": 50
-     }
-    ],
-    [
-     1,
-     {
-      "ore": 200
-     },
-     "big"
-    ]
-   ],
-   "beacon": "Zerg Beacon"
-  },
-  {
-   "id": "crowd",
-   "at": [
-    25,
-    4
-   ],
-   "name": "승객 복권",
-   "pay": {
-    "rider": 2
-   },
-   "draw": [
-    [
-     6,
-     null
-    ],
-    [
-     6,
-     {
-      "rider": 2
-     }
-    ],
-    [
-     3,
-     {
-      "rider": 3
-     }
-    ],
-    [
-     1,
-     {
-      "rider": 6
-     },
-     "big"
-    ]
-   ],
-   "beacon": "Protoss Beacon",
-   "pity": {
-    "blanks": 3,
-    "give": {
-     "rider": 2
-    }
-   }
-  },
-  {
-   "id": "mid",
-   "at": [
-    7,
-    20
-   ],
-   "name": "장비 복권",
-   "pay": {
-    "rider": 3
-   },
-   "draw": [
-    [
-     3,
-     null
-    ],
-    [
-     6,
      {
       "mech": 1
      }
@@ -551,74 +536,329 @@
      {
       "cannon": 1
      }
+    ]
+   ],
+   "show": "Terran Firebat"
+  },
+  {
+   "id": "coin",
+   "at": [
+    12,
+    5
+   ],
+   "name": "미네랄 복권",
+   "pay": {
+    "rider": 1
+   },
+   "draw": [
+    [
+     4,
+     null
+    ],
+    [
+     3,
+     {
+      "ore": 10
+     }
+    ],
+    [
+     3,
+     {
+      "ore": 20
+     }
+    ],
+    [
+     3,
+     {
+      "ore": 50
+     }
     ],
     [
      2,
      {
-      "jet": 1
+      "ore": 120
      }
+    ],
+    [
+     1,
+     {
+      "ore": 300
+     },
+     "big"
     ]
    ],
-   "beacon": "Terran Flag Beacon",
-   "pity": {
-    "blanks": 2,
-    "give": {
-     "mech": 1
-    }
-   }
+   "beacon": "Zerg Beacon"
   },
   {
-   "id": "top",
+   "id": "mid",
    "at": [
-    22,
-    20
+    19,
+    5
    ],
-   "name": "특등 복권",
+   "name": "영웅 복권",
    "pay": {
-    "rider": 6
+    "rider": 2
    },
    "draw": [
     [
-     28,
-     null
-    ],
-    [
-     17,
+     1,
      {
-      "jet": 1
+      "marshal": 1
      }
     ],
     [
-     12,
+     1,
+     {
+      "spider": 1
+     }
+    ],
+    [
+     1,
      {
       "duke": 1
      }
     ],
     [
-     6,
-     {
-      "flag": 1
-     },
-     "big"
+     1,
+     null
+    ]
+   ],
+   "beacon": "Terran Flag Beacon",
+   "show": "none"
+  },
+  {
+   "id": "many",
+   "at": [
+    26,
+    5
+   ],
+   "name": "물량 복권",
+   "pay": {
+    "rider": 3
+   },
+   "draw": [
+    [
+     3,
+     null
     ],
     [
-     1,
+     4,
      {
-      "queen": 1
+      "guard": 5
+     }
+    ],
+    [
+     4,
+     {
+      "mech": 4
+     }
+    ],
+    [
+     3,
+     {
+      "cannon": 4
+     }
+    ],
+    [
+     2,
+     {
+      "scope": 6
+     }
+    ]
+   ],
+   "beacon": "Terran Flag Beacon",
+   "show": "none"
+  },
+  {
+   "id": "sky",
+   "at": [
+    33,
+    5
+   ],
+   "name": "공중 복권",
+   "pay": {
+    "rider": 3
+   },
+   "draw": [
+    [
+     4,
+     null
+    ],
+    [
+     5,
+     {
+      "jet": 1
+     }
+    ],
+    [
+     5,
+     {
+      "ray": 1
+     }
+    ],
+    [
+     2,
+     {
+      "flag": 1
      },
      "big"
     ]
    ],
    "beacon": "Protoss Flag Beacon",
    "show": "none"
+  },
+  {
+   "id": "crowd",
+   "at": [
+    5,
+    13
+   ],
+   "name": "승객 복권",
+   "pay": {
+    "rider": 4
+   },
+   "draw": [
+    [
+     8,
+     null
+    ],
+    [
+     4,
+     {
+      "rider": 4
+     }
+    ],
+    [
+     3,
+     {
+      "rider": 6
+     }
+    ],
+    [
+     1,
+     {
+      "rider": 20
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "last",
+   "at": [
+    33,
+    28
+   ],
+   "name": "총통함 부르기",
+   "pay": {
+    "rider": 1
+   },
+   "give": {
+    "queen": 1
+   },
+   "own": {
+    "p1": 1,
+    "p2": 1,
+    "p3": 1,
+    "p4": 1,
+    "p5": 1,
+    "p6": 1,
+    "p7": 1,
+    "p8": 1
+   },
+   "stock": 1,
+   "beacon": "Protoss Flag Beacon",
+   "show": "none"
+  }
+ ],
+ "patterns": [
+  {
+   "name": "특별 요원",
+   "put": {
+    "mid": 1,
+    "many": 2,
+    "sky": 2,
+    "crowd": 3
+   },
+   "draw": [
+    [
+     1,
+     {
+      "p1": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p2": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p3": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p4": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p5": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p6": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p7": 1
+     },
+     "big"
+    ],
+    [
+     1,
+     {
+      "p8": 1
+     },
+     "big"
+    ]
+   ],
+   "picture": [
+    13,
+    22
+   ]
+  }
+ ],
+ "guides": [
+  {
+   "at": [
+    6,
+    28
+   ],
+   "text": "\u0003특별 요원\u0002은 오른쪽 그림처럼 승객 여덟을 세우면 나옵니다.\n영웅 복권 \u00041명\u0002, 물량 복권 \u00042명\u0002, 공중 복권 \u00042명\u0002, 승객 복권 \u00043명\u0002.\n여덟 가지를 다 모으고 \u0003총통함 부르기\u0002에 승객을 올리면 총통함이 옵니다."
   }
  ],
  "upgrade": {
-  "ore": 60,
-  "step": 12,
-  "percent": 14,
-  "levels": 25,
-  "seconds": 1
+  "ore": 1,
+  "step": 1,
+  "percent": 12,
+  "levels": 60
  },
  "income": {
   "start": {
@@ -631,70 +871,66 @@
      "rider": 1
     }
    }
-  ],
-  "idle": {
-   "seconds": 25,
-   "token": "rider"
-  }
+  ]
  },
  "foes": {
   "larvae": {
    "unit": "Zerg Zergling",
    "name": "벌레",
-   "hp": 92
+   "hp": 209
   },
   "stow": {
    "unit": "Gui Montag (Firebat)",
    "name": "밀항자",
-   "hp": 415
+   "hp": 890
   },
   "crabby": {
    "unit": "Zerg Defiler",
    "name": "집게벌레",
-   "hp": 249
+   "hp": 499
   },
   "drone": {
    "unit": "Protoss Corsair",
    "name": "떠돌이 드론",
-   "hp": 477
+   "hp": 1026
   },
   "droid": {
    "unit": "Protoss Dragoon",
    "name": "고장 난 로봇",
-   "hp": 2328,
+   "hp": 6000,
    "armor": 3
   },
   "brute": {
    "unit": "Zerg Ultralisk",
    "name": "화물 괴수",
-   "hp": 5186,
+   "hp": 13392,
    "armor": 6
   },
   "spirit": {
    "unit": "Protoss Archon",
    "name": "전기 유령",
-   "hp": 2059,
+   "hp": 5898,
    "armor": 4
   },
   "chief": {
    "unit": "Alan Schezar (Goliath)",
    "name": "밀수단장",
-   "hp": 2665,
+   "hp": 11930,
    "armor": 5,
-   "boss": 1,
-   "prize": {
-    "rider": 4
-   }
+   "boss": 1
   }
+ },
+ "options": {
+  "board": "kills",
+  "follow": 1
  },
  "lose": {
   "who": "all",
-  "pile": 150,
+  "pile": 200,
   "warn": [
-   75,
-   115
-  ],
-  "grace": 6
+   100,
+   150
+  ]
  },
  "win": {
   "by": [
@@ -704,7 +940,7 @@
  },
  "text": {
   "title": "우주 카지노 복권 막기",
-  "description": "1~4인 협동. 승객으로 복권을 긁어 경비를 얻고, 복도를 도는 밀항자를 다 같이 막으세요. 150마리 쌓이면 집니다.",
+  "description": "1~4인 협동. 승객으로 복권을 긁어 경비를 얻고, 복도를 도는 밀항자를 다 같이 막으세요. 200마리 쌓이면 집니다.",
   "forces": [
    "카지노 경비",
    "밀항자"
@@ -716,13 +952,14 @@
   ],
   "objectives": [
    "\u0003할 일\u0002: 승객을 비콘에 값만큼 올려 복권 긁기. 적 \u0004${every1}마리\u0002에 승객 한 명",
-   "\u0004경비 복권\u0002 꽝 없음 / \u0004미네랄 복권\u0002 강화할 돈 / \u0004승객 복권\u0002 16번에 1번은 6명",
-   "\u0004장비 복권\u0002 꽝 3/16, 순찰정 2/16 / \u0004특등 복권\u0002 꽝 28/64, 보안대장 12/64, 호위함 6/64, 총통함 1/64",
-   "\u0003강화\u0002: 내 갑판 건물에서. 처음 \u0004${upgrade}\u0002, 오를 때마다 \u0004${step}\u0002 더",
+   "\u0004미네랄 복권\u0002 꽝 4/16, 300원 1/16 / \u0004영웅 복권\u0002 꽝 1/4",
+   "\u0004물량 복권\u0002 꽝 3/16 / \u0004공중 복권\u0002 꽝 4/16, 호위함 2/16 / \u0004승객 복권\u0002 꽝 8/16, 20명 1/16",
+   "\u0003특별 요원\u0002: 승객 여덟을 그림대로 나눠 세우기. 여덟 가지를 다 모으면 \u0004총통함\u0002",
+   "\u0003강화\u0002: 내 갑판 건물에서 \u0004미네랄 ${upgrade}\u0002부터",
    "\u0007이기는 법\u0002: ${waves}라운드가 끝날 때까지 버티기",
    "\u0006지는 법\u0002: 복도에 적이 \u0004${limit}마리\u0002 쌓이면 다 같이 집니다"
   ],
-  "board": "복도의 적",
+  "board": "잡은 수",
   "start": [
    "\u0003승객\u0002을 비콘에 올리면 복권을 긁습니다. 값은 옆 물건을 누르면 나옵니다.",
    "경비는 \u0003바깥 갑판\u0002에 나옵니다. 난간에 붙여 세우세요.",
@@ -739,57 +976,48 @@
   "crowded": "\u0006나올 자리가 꽉 찼습니다.\u0002 경비를 옮기세요",
   "blank": "\u0006꽝!\u0002",
   "big": "\u0003대박!\u0002 누가 \u0004${what}\u0002 당첨",
-  "pity": "꽝이 이어져 \u0007${what}\u0002 드립니다",
-  "idle": "\u0007승객 한 명\u0002이 도우러 왔습니다",
+  "sold_out": "\u0006한 번만 됩니다\u0002",
+  "need_own": "\u0006아직 다 못 모았습니다.\u0002 필요: ${what}",
+  "guide_pad": "올라가면 설명이 나옵니다",
   "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
   "last": "\u0006마지막 라운드!\u0002 \u0004${foes}\u0002. 시계가 0이 되면 이깁니다",
   "next": "\u0003다음\u0002 \u0004${foes}\u0002",
   "rest": "\u0007잠깐 조용합니다.\u0002 다음 떼를 준비하세요",
-  "given": "\u0007${what}\u0002 도착",
   "warn": "\u0006적이 ${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",
-  "grace": "\u0006${limit}마리를 넘었습니다!\u0002 지금 줄이지 못하면 집니다",
-  "boss": "\u0006${name} 등장!\u0002 잡으면 모두 승객을 받습니다",
+  "boss": "\u0006${name} 등장!\u0002 여럿이 모아 쏘세요",
   "boss_dead": "\u0007${name를} 잡았습니다.\u0002 ${what}",
   "won": "\u0007카지노를 지켰습니다!\u0002",
   "lost": "\u0006복도가 꽉 찼습니다.\u0002 초반에는 경비 복권을 더 긁어 보세요",
   "sounds": {
    "big": "sound\\Misc\\TRescue.wav",
-   "warn": "sound\\Misc\\Buzz.wav",
-   "grace": "sound\\Misc\\Buzz.wav"
+   "warn": "sound\\Misc\\Buzz.wav"
   }
  },
  "waves": [
   {
    "seconds": 45,
-   "give": null,
    "press": 0.2,
    "groups": [
     {
      "foe": "larvae",
-     "count": 60,
-     "gap": 0.7
+     "count": 64,
+     "gap": 0.6
     }
    ]
   },
   {
    "seconds": 45,
-   "give": {
-    "rider": 2
-   },
    "press": 0.3,
    "groups": [
     {
      "foe": "stow",
-     "count": 60,
-     "gap": 0.7
+     "count": 66,
+     "gap": 0.6
     }
    ]
   },
   {
    "seconds": 50,
-   "give": {
-    "rider": 2
-   },
    "press": 0.45,
    "groups": [
     {
@@ -804,34 +1032,28 @@
   },
   {
    "seconds": 50,
-   "give": {
-    "rider": 2
-   },
    "press": 0.4,
    "groups": [
     {
      "foe": "crabby",
-     "count": 60,
-     "gap": 0.75,
+     "count": 66,
+     "gap": 0.68,
      "door": 2
     }
    ]
   },
   {
    "seconds": 50,
-   "give": {
-    "rider": 3
-   },
    "press": 0.5,
    "groups": [
     {
      "foe": "stow",
-     "count": 40,
-     "gap": 1
+     "count": 44,
+     "gap": 0.9
     },
     {
      "foe": "drone",
-     "count": 34,
+     "count": 36,
      "gap": 1.2,
      "door": 2
     }
@@ -839,27 +1061,21 @@
   },
   {
    "seconds": 30,
-   "give": {
-    "rider": 3
-   },
    "press": 0.3,
    "groups": []
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 2
-   },
    "press": 0.55,
    "groups": [
     {
      "foe": "droid",
-     "count": 46,
-     "gap": 1.1
+     "count": 50,
+     "gap": 1
     },
     {
      "foe": "larvae",
-     "count": 60,
+     "count": 64,
      "gap": 0.6,
      "start": 15,
      "door": 2
@@ -868,24 +1084,18 @@
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 2
-   },
    "press": 0.5,
    "groups": [
     {
      "foe": "drone",
-     "count": 70,
-     "gap": 0.7,
+     "count": 76,
+     "gap": 0.65,
      "door": 2
     }
    ]
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 3
-   },
    "press": 0.6,
    "groups": [
     {
@@ -895,31 +1105,25 @@
     },
     {
      "foe": "stow",
-     "count": 70,
-     "gap": 0.7,
+     "count": 76,
+     "gap": 0.65,
      "door": 2
     }
    ]
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 2
-   },
    "press": 0.55,
    "groups": [
     {
      "foe": "brute",
-     "count": 36,
-     "gap": 1.4
+     "count": 38,
+     "gap": 1.3
     }
    ]
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 2
-   },
    "press": 0.75,
    "groups": [
     {
@@ -934,57 +1138,45 @@
   },
   {
    "seconds": 55,
-   "give": {
-    "rider": 3
-   },
    "press": 0.5,
    "groups": [
     {
      "foe": "spirit",
-     "count": 32,
-     "gap": 1.6
+     "count": 34,
+     "gap": 1.5
     },
     {
      "foe": "drone",
-     "count": 32,
-     "gap": 1.5,
+     "count": 34,
+     "gap": 1.4,
      "door": 2
     }
    ]
   },
   {
    "seconds": 30,
-   "give": {
-    "rider": 3
-   },
    "press": 0.35,
    "groups": []
   },
   {
    "seconds": 60,
-   "give": {
-    "rider": 2
-   },
    "press": 0.7,
    "groups": [
     {
      "foe": "droid",
-     "count": 50,
-     "gap": 1.1
+     "count": 54,
+     "gap": 1
     },
     {
      "foe": "brute",
-     "count": 24,
-     "gap": 2.2,
+     "count": 25,
+     "gap": 2.1,
      "door": 2
     }
    ]
   },
   {
    "seconds": 60,
-   "give": {
-    "rider": 3
-   },
    "press": 0.75,
    "groups": [
     {
@@ -994,7 +1186,7 @@
     },
     {
      "foe": "larvae",
-     "count": 100,
+     "count": 104,
      "gap": 1,
      "burst": 2,
      "start": 5,
@@ -1004,26 +1196,23 @@
   },
   {
    "seconds": 60,
-   "give": {
-    "rider": 3
-   },
    "press": 0.85,
    "groups": [
     {
      "foe": "spirit",
-     "count": 36,
-     "gap": 1.5
+     "count": 38,
+     "gap": 1.4
     },
     {
      "foe": "brute",
-     "count": 30,
-     "gap": 1.8,
+     "count": 32,
+     "gap": 1.7,
      "door": 2
     },
     {
      "foe": "stow",
-     "count": 60,
-     "gap": 0.9
+     "count": 64,
+     "gap": 0.85
     }
    ]
   }

@@ -5,9 +5,10 @@ import os
 import re
 import struct
 
-from common import FPS, NEUTRAL, RecipeError, scmap
+from common import FPS, NEUTRAL, SIEGED, SPELLS, RecipeError, scmap
 from triggers import triggers
 import form
+from plan import PICTURE
 import fix_names     # noqa: E402  common 이 스킬의 scripts 폴더를 연다
 
 # units.dat 의 이름 → 트리거 글이 쓰는 이름. 맵을 다시 읽어 견줄 때만 쓴다
@@ -17,7 +18,7 @@ OTHER = {
     "Cantina (Unused)": "Cantina", "Mining Platform (Unused)": "Mining Platform", "Ruins (Unused)": "Ruins", "Khadarin Crystal Formation (Unused)": "Kyadarin Crystal Formation",
     "Independent Command Center (Unused)": "Independent Command Center", "Independent Starport (Unused)": "Independent Starport", "Independent Jump Gate (Unused)": "Jump Gate"}
 SIZE = {"PUNI": (228, 13), "UPGR": (46, 26), "PUPx": (61, 26), "PTEC": (24, 26), "PTEx": (44, 26)}        # 칸 수와, 0 으로 비울 줄 수. 그 뒤 12줄은 "기본값을 따른다" 표시다
-BURROW = 11
+BURROW, ARCHON, HEAL = 11, 23, 34
 
 
 def sections(path, cli):
@@ -67,7 +68,8 @@ def layout(plan, ground):
     put = lambda unit, at, owner, ore=0, safe=False: out.append((unit, at, owner, ore, safe))
     look = d["map"]["look"]
     for p in plan.humans:
-        home = plan.desk(p) if plan.halls else plan.place(plan.lane(p), *plan.build["bases"][p - 1]["at"]) if plan.build else plan.drop(p)
+        # 종족을 대기실에서 고르는 자리에는 게임이 시작 자리에 본건물과 일꾼 넷을 놓아 준다
+        home = plan.place(plan.lane(p), *plan.build["bases"][p - 1]["at"]) if plan.build else plan.desk(p) if plan.halls else plan.drop(p)
         put("Start Location", home, p)
         for unit, at in plan.props(p):
             put(unit, at, p)
@@ -85,6 +87,10 @@ def layout(plan, ground):
                 put("Map Revealer", at, p)
         if plan.arena and "arena" in look:
             put("Map Revealer", plan.arena_place(*plan.arena["boss"]), p)
+    for n in plan.lanes:
+        for k, v in plan.units.items():
+            for at in plan.posts(n, k):                    # 아직 아무도 안 켠 포탑. 주인이 없어 쏘지 않는다
+                put(v["unit"], at, NEUTRAL)
     if not plan.each:                                     # 함께 쓰는 길은 그 둘레만 밝힌다. 리빌러도 맵의 유닛 수에 들어가 아껴 놓는다
         spots = []
         for x, y in (q for r in range(len(plan.roads)) for q in ground.track(1, r, 1)):
@@ -95,7 +101,9 @@ def layout(plan, ground):
                 put("Map Revealer", at, p)
     for key, kind in plan.field_beacons().items():
         for n in plan.lanes:
-            put(kind, mid(f"L{n} {'send' if key == 'arena' else key}"), NEUTRAL) if key != "arena" or plan.arena.get("send") else None
+            at = {"arena": "send", "gift": "give"}.get(key, key)
+            if f"L{n} {at}" in rows:
+                put(kind, mid(f"L{n} {at}"), NEUTRAL)
     if plan.arena:
         put(plan.field_beacons()["arena"], mid("arena_out"), NEUTRAL)
     signs = plan.signs()
@@ -103,7 +111,8 @@ def layout(plan, ground):
         pads = [(p["id"], mid(f"H{n} {p['id']}"), p["beacon"], plan.sample(p)) for p in plan.pads]
         sends = [(f"send{q}", mid(f"H{n} send{q}")) for q in plan.humans] if d["options"].get("send") else []
         modes = [(f"mode{i}", mid(f"H{n} mode{i}")) for i in range(1, len(d["modes"]) + 1)]
-        taken = [(x - 2, y - 1.5, x + 2, y + 1.5) for _k, (x, y), *_r in pads + sends + modes] + [rows[f"P{p} desk"] for p in plan.halls[n - 1]]
+        more = [(k, mid(f"H{n} {k}")) for k in [f"guide{i}" for i in range(1, len(plan.guides) + 1)] + ["skip"] * bool(plan.skip)]
+        taken = [(x - 2, y - 1.5, x + 2, y + 1.5) for _k, (x, y), *_r in pads + sends + modes + more] + [rows[f"P{p} desk"] for p in plan.halls[n - 1]]
         for key, at, kind, show in pads:
             put(kind, at, NEUTRAL)
             for unit, far, sign in ((show, 2.4, False), (signs[key][0], 2.6, True)):
@@ -123,6 +132,16 @@ def layout(plan, ground):
             put(signs["send"][0], got[0], NEUTRAL, signs["send"][1] if signs["send"][0].startswith("Mineral Field") else 0)
         for _key, at in modes:
             put(plan.mode_beacon, at, 8)
+        kinds = plan.field_beacons()
+        for k in [f"guide{i}" for i in range(1, len(plan.guides) + 1)] + ["skip"] * bool(plan.skip):
+            put(kinds[k.rstrip("0123456789")], mid(f"H{n} {k}"), NEUTRAL)
+        for x in plan.patterns if d["hall"] else ():       # 어디에 몇을 세우는지 작게 세워 둔 그림
+            spot = {p["id"]: p["at"] for p in plan.pads}
+            for k, many in x["put"].items() if x["picture"] else ():
+                for i in range(many):
+                    put(plan.tokens[plan.pay_of(x)]["unit"], plan.hall_place(n, x["picture"][0] + spot[k][0] * PICTURE + (i - (many - 1) / 2) * .9, x["picture"][1] + spot[k][1] * PICTURE), NEUTRAL)
+    for q in plan.humans if plan.gift else ():
+        put(plan.field_beacons()["gift"], mid(f"gift{q}"), NEUTRAL)
     for k, m in enumerate(plan.mothers):
         put(m["unit"], mid(f"nest{k}"), 8, 0, not m["hp"])
     if plan.build:
@@ -160,9 +179,9 @@ def units(plan):
     price = {p["id"]: p for p in plan.pads}
     for key, (unit, n) in plan.signs().items():
         name = price[key]["name"] if key in price else ""
-        put(unit, plan.say("sign", name=name, price=plan.price(price[key]["pay"])) if key in price else plan.price({"ore": n}))
+        put(unit, plan.say("sign", name=name, price=plan.tag(price[key])) if key in price else plan.price({"ore": n}))
     for k, kind in {**{f"pad {b}": b for b in {p["beacon"] for p in plan.pads}}, **plan.field_beacons()}.items():
-        text = {"mix": "merge_pad", "sell": "sell_pad"}.get(k, "beacon")
+        text = {"mix": "merge_pad", "sell": "sell_pad", "guide": "guide_pad", "skip": "skip_pad", "gift": "gift_pad"}.get(k, "beacon")
         if text in plan.text:
             put(kind, plan.say(text))
     if plan.buttons:
@@ -194,10 +213,10 @@ def bake(plan, cli, ground, extra=()):
             cli.run("has-asset", cli.install, sound)          # 없는 소리는 게임에서 조용히 안 난다
         except scmap.CliError:
             raise RecipeError(f"text.sounds.{key}: 설치본에 {sound} 가 없습니다. `splash-cli has-asset` 으로 있는 소리를 찾아 적으세요")
-    scmap.setup_usemap_players(cli, plan.people, [7, 8], plan.race[0], "zerg")
+    scmap.setup_usemap_players(cli, plan.people, [7, 8], plan.races[0], "zerg")
     for p, race in enumerate(plan.race, 1):
-        if race != plan.race[0]:
-            cli.edit("player", "set", path, str(p), "--race", race)
+        if race != plan.race[0] or race == "pick":
+            cli.edit("player", "set", path, str(p), "--race", "userselect" if race == "pick" else race)
     for i, name in enumerate(plan.say("forces"), 1):
         # 시야를 나누면 남의 터까지 처음부터 다 보인다. 함께 막는 맵이나 설계가 바랄 때만 켠다
         share = i == 2 or not plan.each or "all" in d["map"]["look"]
@@ -227,24 +246,54 @@ def bake(plan, cli, ground, extra=()):
 
 
 def opened(plan):
-    """사람이 만들 수 있는 유닛의 번호, 여는 업그레이드 {번호: 단계}, 여는 기술, 처음부터 돼 있는 업그레이드."""
+    """사람이 만들 수 있는 유닛의 번호, 여는 업그레이드 {번호: 단계}, 처음부터 아는 기술, 처음부터 돼 있는 업그레이드, 연구해야 하는 기술."""
     makes = {plan.stats[x["unit"]]["id"] for x in plan.pressed().values()}
     ups = {n: x["levels"] for x in plan.lines.values() for n in x["numbers"]}
     techs = {BURROW} if any(u["unit"] == "Zerg Lurker" for u in plan.units.values()) else set()
-    ready = set()
+    techs |= {SPELLS[n][0] for n in plan.spells()}
+    ready, study = set(), set()
     if plan.build:
         import base
         makes |= {plan.stats[u]["id"] for u in base.opened(plan)}
         for k in plan.build["arms"]:
             techs |= set(base.TECHS.get(plan.units[k]["unit"], []))
             ready |= set(base.READY.get(plan.units[k]["unit"], []))
-    return makes, ups, techs, ready
+        study = {SPELLS[n][0] for n in plan.build["techs"]}
+        techs |= {t for n, t in (("Protoss Archon", ARCHON), ("Terran Medic", HEAL)) if n in plan.build["extra"]}
+    return makes, ups, techs, ready, study
+
+
+def lessons(plan):
+    """기술 번호 → (미네랄, 가스, 프레임, 마나). 연구는 누르면 바로 끝난다."""
+    out = {SPELLS[n][0]: (0, 0, 1, round(x["mana"])) for n, x in plan.spells().items()}
+    for n, x in (plan.build["techs"] if plan.build else {}).items():
+        out[SPELLS[n][0]] = (round(x.get("ore", 0)), round(x.get("gas", 0)), frames(x.get("seconds", 0)), round(x.get("mana", SPELLS[n][1])))
+    return out
+
+
+def shots(plan):
+    """기술의 무기 번호 → 피해. 사람이 안 적은 것도 원래 값을 적는다. 0 으로 비어 있으면 피해가 0 이 될 수 있다."""
+    out = {w: round(damage) for _i, _m, w, damage, _who in SPELLS.values() if w is not None}
+    out |= {SPELLS[n][2]: round(x["damage"]) for n, x in plan.spells().items() if SPELLS[n][2] is not None}
+    for n, x in (plan.build["extra"] if plan.build else {}).items():
+        for side in ("ground", "air"):
+            if x.get("damage") and plan.stats[n][f"{side}_weapon"] < 130:
+                out[plan.stats[n][f"{side}_weapon"]] = round(x["damage"])
+    for role in plan.fighters:                             # 시즈 모드는 다른 무기다. 탱크 모드의 피해에 원래의 비율을 곱한다
+        g = plan.weapon(role)
+        if plan.units[role]["unit"] in SIEGED and g:
+            out[SIEGED[plan.units[role]["unit"]][0]] = min(65535, round(g["damage"] * SIEGED[plan.units[role]["unit"]][1]))
+    return out
+
+
+def frames(seconds):
+    return max(1, round(seconds * FPS))
 
 
 def costs(plan):
     """업그레이드 번호 → (미네랄, 증가, 가스, 증가, 프레임, 증가)."""
-    secs = plan.d["upgrade"].get("seconds", 1) if plan.d["upgrade"] else 1
-    return {n: (round(x["ore"]), round(x["step"]), 0, 0, max(1, round(secs * FPS)), 0) for x in plan.lines.values() for n in x["numbers"]}
+    secs = plan.d["upgrade"].get("seconds", 0) if plan.d["upgrade"] else 0
+    return {n: (round(x["ore"]), round(x["step"]), 0, 0, frames(secs), 0) for x in plan.lines.values() for n in x["numbers"]}
 
 
 def fill(plan, table, values, things):
@@ -263,14 +312,26 @@ def fill(plan, table, values, things):
             if "UNIS" in table and g["weapon"] < 100:
                 struct.pack_into("<H", table["UNIS"], 228 * 16 + g["weapon"] * 2, g["damage"])
                 struct.pack_into("<H", table["UNIS"], 228 * 16 + 200 + g["weapon"] * 2, plan.bonus(g))
-    makes, ups, techs, ready = opened(plan)
+    for w, damage in shots(plan).items():
+        struct.pack_into("<H", unix, 228 * 16 + w * 2, damage)
+        if "UNIS" in table and w < 100:
+            struct.pack_into("<H", table["UNIS"], 228 * 16 + w * 2, damage)
+    for role in plan.fighters:
+        g = plan.weapon(role)
+        if plan.units[role]["unit"] in SIEGED and g:
+            struct.pack_into("<H", unix, 228 * 16 + 260 + SIEGED[plan.units[role]["unit"]][0] * 2, round(plan.bonus(g) * SIEGED[plan.units[role]["unit"]][1]))
+    makes, ups, techs, ready, study = opened(plan)
     table["PUNI"][:] = grid("PUNI", {i: {0: 1} for i in makes}, plan.people)
     for tag in ("UPGR", "PUPx"):
         if tag in table:
             table[tag][:] = grid(tag, {**{i: {0: 1, 12: 1} for i in ready}, **{i: {0: n, 12: 0} for i, n in ups.items()}}, plan.people)
     for tag in ("PTEC", "PTEx"):
         if tag in table:
-            table[tag][:] = grid(tag, {i: {0: 1, 12: 1} for i in techs}, plan.people)
+            table[tag][:] = grid(tag, {**{i: {0: 1, 12: 0} for i in study}, **{i: {0: 1, 12: 1} for i in techs}}, plan.people)
+    for n, row in lessons(plan).items():
+        table["TECx"][n] = 0
+        for column, value in enumerate(row):
+            struct.pack_into("<H", table["TECx"], 44 + column * 88 + n * 2, value)
     for n, row in costs(plan).items():
         table["UPGx"][n] = 0
         for column, value in enumerate(row):
@@ -296,12 +357,16 @@ def differs(plan, cli, made):
     for k in plan.fighters:
         for g in plan.guns(k):
             same(f"units.{k}", (g["damage"], plan.bonus(g)), tuple(struct.unpack_from("<H", unix, 3648 + w + g["weapon"] * 2)[0] for w in (0, 260)))
+    for n, row in lessons(plan).items():
+        same(f"기술 {n}번", row, tuple(struct.unpack_from("<H", got["TECx"], 44 + 88 * i + n * 2)[0] for i in range(4)))
+    for w, damage in shots(plan).items():
+        same(f"무기 {w}번", damage, struct.unpack_from("<H", unix, 3648 + w * 2)[0])
     for n, row in costs(plan).items():
         same(f"upgrade {n}번", row, tuple(struct.unpack_from("<H", got["UPGx"], 62 + 122 * i + n * 2)[0] for i in range(6)))
 
     def tidy(text):
         text = re.sub(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", lambda m: f"\\x{ord(m.group()):02X}", text)
-        for ours, theirs in OTHER.items():
+        for ours, theirs in {**OTHER, "Spider Mine": "Vulture Spider Mine"}.items():
             text = text.replace(f'"{ours}"', f'"{theirs}"')
         text = text.replace("\\r", "").replace("\\n", " ").replace("\r", "")
         return collections.Counter(filter(None, (re.sub(r"\s+", " ", t).strip() for t in re.split(r"^//-+//\s*$", text, flags=re.M))))

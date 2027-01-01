@@ -2,8 +2,8 @@
  "concept": "도시 밑 하수도. 소용돌이로 감긴 물길을 따라 괴물이 들어온다. 안쪽 정비실에서 사람들이 마지막 출구를 지킨다.",
  "dilemmas": [
   "코인으로 유닛을 살까, 미네랄로 바꿔 강화할까",
-  "라이프를 미리 사 둘까, 그 코인으로 막을까",
-  "긴 길로 오는 적과 뒷문으로 질러 오는 적 가운데 어디에 세울까"
+  "강화할 돈 50원을 걸고 500원을 노려 볼까",
+  "마법 유닛을 사서 직접 쏠까, 쏘는 유닛을 늘릴까"
  ],
  "players": 3,
  "ready": 30,
@@ -230,10 +230,10 @@
    14.5
   ],
   "yard": [
-   14,
-   19,
-   27,
-   26
+   12,
+   18,
+   28,
+   24.5
   ]
  },
  "hall": {
@@ -256,6 +256,10 @@
    23
   ]
  },
+ "runner": {
+  "unit": "Terran Medic",
+  "name": "정비반장"
+ },
  "tokens": {
   "coin": {
    "unit": "Terran Firebat",
@@ -266,7 +270,7 @@
   "guard": {
    "unit": "Terran Marine",
    "name": "경비",
-   "power": 9
+   "power": 12
   },
   "scope": {
    "unit": "Terran Ghost",
@@ -276,25 +280,64 @@
   "walker": {
    "unit": "Terran Goliath",
    "name": "보행기",
-   "power": 34
+   "power": 21
+  },
+  "crab": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "길들인 악어",
+   "power": 23
   },
   "tank": {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "포차",
-   "power": 56
+   "power": 48
+  },
+  "strider": {
+   "unit": "Fenix (Dragoon)",
+   "name": "네발 포대",
+   "power": 52
   },
   "duke": {
    "unit": "Edmund Duke (Tank Mode)",
    "name": "대형 포차",
-   "power": 120
+   "power": 95
+  },
+  "storm": {
+   "unit": "Tassadar (Templar)",
+   "name": "번개 기술자",
+   "spells": {
+    "Psionic Storm": {
+     "mana": 75,
+     "damage": 60
+    }
+   }
+  },
+  "plague": {
+   "unit": "Unclean One (Defiler)",
+   "name": "독 뿌리개",
+   "spells": {
+    "Plague": 100
+   }
+  },
+  "helper": {
+   "unit": "Zerg Sunken Colony",
+   "name": "낡은 포탑",
+   "power": 200,
+   "posts": [
+    [
+     12,
+     15
+    ]
+   ],
+   "until": 4
   }
  },
  "pads": [
   {
    "id": "guard",
    "at": [
-    6,
-    6
+    5,
+    5
    ],
    "name": "경비 1기",
    "pay": {
@@ -307,12 +350,12 @@
   {
    "id": "scope",
    "at": [
-    14,
+    12,
     5
    ],
    "name": "명사수 1기",
    "pay": {
-    "coin": 2
+    "coin": 1
    },
    "give": {
     "scope": 1
@@ -321,78 +364,146 @@
   {
    "id": "walker",
    "at": [
-    24,
+    19,
     5
    ],
    "name": "보행기 1기",
    "pay": {
-    "coin": 3
+    "coin": 1
    },
    "give": {
     "walker": 1
    }
   },
   {
+   "id": "crab",
+   "at": [
+    26,
+    5
+   ],
+   "name": "길들인 악어 1기",
+   "pay": {
+    "coin": 1
+   },
+   "give": {
+    "crab": 1
+   }
+  },
+  {
    "id": "tank",
    "at": [
-    32,
-    6
+    33,
+    5
    ],
    "name": "포차 1기",
    "pay": {
-    "coin": 4
+    "coin": 2
    },
    "give": {
     "tank": 1
    }
   },
   {
+   "id": "strider",
+   "at": [
+    5,
+    12
+   ],
+   "name": "네발 포대 1기",
+   "pay": {
+    "coin": 2
+   },
+   "give": {
+    "strider": 1
+   }
+  },
+  {
    "id": "cash",
    "at": [
-    32,
-    16
+    33,
+    12
    ],
-   "name": "미네랄 70",
+   "name": "미네랄 20",
    "pay": {
     "coin": 1
    },
    "give": {
-    "ore": 70
+    "ore": 20
    },
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  },
+  {
+   "id": "safe",
+   "at": [
+    5,
+    19
+   ],
+   "name": "꽝 없는 상자",
+   "pay": {
+    "coin": 4
+   },
+   "draw": [
+    [
+     6,
+     {
+      "guard": 5
+     }
+    ],
+    [
+     5,
+     {
+      "walker": 5
+     }
+    ],
+    [
+     3,
+     {
+      "strider": 3
+     }
+    ],
+    [
+     2,
+     {
+      "duke": 2
+     },
+     "big"
+    ]
+   ],
    "beacon": "Zerg Beacon",
    "show": "none"
   },
   {
    "id": "box",
    "at": [
-    6,
-    16
+    33,
+    19
    ],
-   "name": "고물 상자",
+   "name": "꽝 있는 상자",
    "pay": {
-    "coin": 3
+    "coin": 5
    },
    "draw": [
     [
-     5,
-     null
-    ],
-    [
      6,
-     {
-      "walker": 1
-     }
+     null
     ],
     [
      4,
      {
-      "tank": 1
+      "tank": 5
      }
     ],
     [
-     1,
+     3,
      {
-      "duke": 1
+      "ore": 200
+     }
+    ],
+    [
+     3,
+     {
+      "duke": 4
      },
      "big"
     ]
@@ -403,51 +514,124 @@
   {
    "id": "life",
    "at": [
-    6,
-    31
+    5,
+    26
    ],
-   "name": "라이프 3",
+   "name": "라이프 2",
    "pay": {
-    "coin": 4
+    "coin": 3
    },
    "give": {
-    "lives": 3
+    "lives": 2
    },
-   "stock": 3,
+   "stock": 5,
    "beacon": "Protoss Beacon",
    "show": "none"
   },
   {
-   "id": "bomb",
+   "id": "gamble",
    "at": [
-    32,
-    31
+    33,
+    26
    ],
-   "name": "폭약: 내 길의 적 없애기",
+   "name": "500원 노리기",
+   "pay": {
+    "ore": 50
+   },
+   "draw": [
+    [
+     5,
+     {
+      "ore": 500
+     },
+     "big"
+    ],
+    [
+     59,
+     null
+    ]
+   ],
+   "beacon": "Protoss Flag Beacon",
+   "show": "none"
+  },
+  {
+   "id": "storm",
+   "at": [
+    5,
+    33
+   ],
+   "name": "번개 기술자",
+   "pay": {
+    "coin": 7
+   },
+   "give": {
+    "storm": 1
+   },
+   "beacon": "Terran Flag Beacon"
+  },
+  {
+   "id": "mana1",
+   "at": [
+    12,
+    33
+   ],
+   "name": "번개 기술자 마나 채우기",
+   "pay": {
+    "coin": 2
+   },
+   "give": {
+    "mana storm": 100
+   },
+   "beacon": "Terran Flag Beacon",
+   "show": "none"
+  },
+  {
+   "id": "plague",
+   "at": [
+    26,
+    33
+   ],
+   "name": "독 뿌리개",
    "pay": {
     "coin": 5
    },
    "give": {
-    "bomb": 1
+    "plague": 1
    },
-   "beacon": "Protoss Beacon",
+   "beacon": "Terran Flag Beacon"
+  },
+  {
+   "id": "mana2",
+   "at": [
+    33,
+    33
+   ],
+   "name": "독 뿌리개 마나 채우기",
+   "pay": {
+    "coin": 2
+   },
+   "give": {
+    "mana plague": 100
+   },
+   "beacon": "Terran Flag Beacon",
    "show": "none"
   }
  ],
  "upgrade": {
-  "ore": 70,
-  "step": 15,
-  "percent": 14,
-  "levels": 30,
-  "seconds": 1
+  "ore": 20,
+  "step": 0,
+  "percent": 20,
+  "levels": 60
  },
  "income": {
   "start": {
-   "coin": 6
+   "coin": 6,
+   "ore": 40,
+   "helper": 1
   },
   "kills": [
    {
-    "every": 8,
+    "every": 15,
     "give": {
      "coin": 1
     }
@@ -458,95 +642,80 @@
   "roach": {
    "unit": "Zerg Zergling",
    "name": "바퀴",
-   "hp": 7
+   "hp": 29
   },
   "slug": {
    "unit": "Zerg Defiler",
    "name": "민달팽이",
-   "hp": 24
-  },
-  "mutant": {
-   "unit": "Infested Kerrigan (Infested Terran)",
-   "name": "감염자",
-   "hp": 13
-  },
-  "croc": {
-   "unit": "Zerg Hydralisk",
-   "name": "하수도 악어",
-   "hp": 89,
-   "armor": 2
+   "hp": 91
   },
   "moth": {
    "unit": "Zerg Mutalisk",
    "name": "나방",
-   "hp": 50
+   "hp": 63
+  },
+  "croc": {
+   "unit": "Zerg Hydralisk",
+   "name": "하수도 악어",
+   "hp": 738,
+   "armor": 2
+  },
+  "mutant": {
+   "unit": "Infested Kerrigan (Infested Terran)",
+   "name": "감염자",
+   "hp": 419,
+   "armor": 2
   },
   "golem": {
    "unit": "Protoss Dragoon",
    "name": "쓰레기 골렘",
-   "hp": 295,
-   "armor": 6,
-   "leak": 2
-  },
-  "swarm": {
-   "unit": "Devouring One (Zergling)",
-   "name": "새끼 악어",
-   "hp": 39
+   "hp": 638,
+   "armor": 5
   },
   "king": {
    "unit": "Zerg Ultralisk",
    "name": "악어 왕",
-   "hp": 68,
-   "armor": 8,
-   "leak": 5,
-   "again": 1,
-   "boss": 1,
-   "prize": {
-    "coin": 4
-   }
-  },
-  "queen": {
-   "unit": "Torrasque (Ultralisk)",
-   "name": "하수도 여왕",
-   "hp": 4359,
-   "armor": 12,
-   "leak": 6,
-   "again": 1,
-   "boss": 1
+   "hp": 803,
+   "armor": 8
   }
+ },
+ "options": {
+  "board": "lives"
  },
  "lose": {
   "who": "all",
-  "lives": 30,
+  "lives": 40,
   "warn": [
-   20,
-   10,
+   25,
+   12,
    5
   ]
  },
  "win": {
   "by": [
-   "boss"
+   "time"
   ],
-  "last": 60
+  "last": 20
  },
  "text": {
   "title": "하수도 소용돌이 미로 막기",
-  "description": "1~3인 협동. 저마다 소용돌이 길 안쪽에서 괴물을 막습니다. 라이프 30을 다 같이 씁니다.",
+  "description": "1~3인 협동. 저마다 소용돌이 길 안쪽에서 괴물을 막습니다. 라이프 40을 다 같이 씁니다.",
   "forces": [
    "정비반",
    "하수도 괴물"
   ],
   "briefing": [
    "코인을 비콘에 값만큼 올리면 유닛을 삽니다. 유닛은 내 정비실에 나옵니다.",
-   "괴물은 소용돌이를 두 바퀴 돌아 출구로 갑니다. 닿으면 모두의 라이프가 줄어듭니다.",
-   "마지막 라운드의 하수도 여왕을 잡으면 이깁니다."
+   "괴물은 앞의 것이 비키는 대로 끝없이 나와 소용돌이를 두 바퀴 돕니다. 닿으면 모두의 라이프가 줄어듭니다.",
+   "끝까지 버티면 다 같이 이깁니다."
   ],
   "objectives": [
    "\u0003할 일\u0002: 코인으로 유닛을 사서 정비실 벽에 붙여 세우기. 적 \u0004${every1}마리\u0002에 코인 하나",
-   "\u0003강화\u0002: 코인을 미네랄로 바꿔 정비실 건물에서. 처음 \u0004${upgrade}\u0002, 오를 때마다 \u0004${step}\u0002 더",
-   "\u0007이기는 법\u0002: 마지막 라운드의 \u0004${queen}\u0002 잡기",
-   "\u0006지는 법\u0002: 라이프 \u0004${lives가}\u0002 다 떨어지면 다 같이 집니다. 보스는 한 번에 여럿 깎고 다시 돕니다"
+   "\u0003강화\u0002: 코인을 미네랄로 바꿔 정비실 건물에서. 한 단계에 늘 \u0004${upgrade}\u0002",
+   "\u0003마법\u0002: \u0004번개 기술자\u0002는 스톰, \u0004독 뿌리개\u0002는 플레이그를 직접 씁니다. 마나는 비콘에서 채웁니다",
+   "\u0004500원 노리기\u0002: 미네랄 50을 걸어 64번에 5번 500원",
+   "\u0007이기는 법\u0002: ${waves}라운드가 끝날 때까지 버티기",
+   "\u0006지는 법\u0002: 누구의 길에서 새든 모두의 라이프가 줄어듭니다. \u0004${lives가}\u0002 다 떨어지면 다 같이 집니다"
   ],
   "board": "라이프",
   "start": [
@@ -569,21 +738,18 @@
   "beacon": "코인을 올리는 곳",
   "got": "\u0007${what}\u0002 받았습니다",
   "poor": "\u0003${price를}\u0002 한꺼번에 올려야 합니다",
+  "fade": "\u0006${name가}\u0002 부서졌습니다. 이제 산 유닛으로 막으세요",
   "crowded": "\u0006정비실이 꽉 찼습니다.\u0002 유닛을 옮기세요",
   "sold_out": "\u0006다 팔렸습니다\u0002",
-  "blank": "\u0006꽝!\u0002 고물뿐입니다",
-  "big": "\u0003고물 상자에서\u0002 \u0004${what}\u0002 나왔습니다!",
+  "blank": "\u0006꽝!\u0002 한 푼도 못 건졌습니다",
+  "big": "\u0003누가 크게 땄습니다!\u0002 \u0004${what}\u0002",
   "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
-  "last": "\u0006마지막 라운드!\u0002 \u0004${queen가}\u0002 옵니다",
+  "last": "\u0006마지막 라운드!\u0002 \u0004${foes}\u0002. 시계가 0이 되면 이깁니다",
   "next": "\u0003다음\u0002 \u0004${foes}\u0002",
   "leak": "\u0006한 마리를 놓쳤습니다!\u0002 놓칠 때마다 라이프가 줄어듭니다",
   "low": "\u0006라이프가 ${left} 아래로 떨어졌습니다!\u0002",
-  "boss": "\u0006${name} 등장!\u0002 출구에 닿아도 다시 돕니다",
-  "boss_dead": "\u0007${name를} 잡았습니다.\u0002 ${what}",
-  "given": "\u0007${what}\u0002 받았습니다",
   "won": "\u0007하수도를 지켰습니다!\u0002",
   "lost": "\u0006라이프가 다 떨어졌습니다.\u0002 첫 코인은 싼 유닛 여럿에 써 보세요",
-  "late": "\u0006여왕을 못 잡았습니다.\u0002 포차와 강화를 더 모아 보세요",
   "sounds": {
    "low": "sound\\Misc\\Buzz.wav",
    "big": "sound\\Misc\\TRescue.wav"
@@ -592,36 +758,93 @@
  "waves": [
   {
    "seconds": 40,
-   "press": 0.5,
+   "press": 0.35,
    "groups": [
     {
      "foe": "roach",
-     "count": 26,
-     "gap": 1
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
   },
   {
    "seconds": 40,
-   "press": 0.6,
+   "press": 0.45,
+   "groups": [
+    {
+     "foe": "roach",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
+    }
+   ]
+  },
+  {
+   "seconds": 40,
+   "press": 0.45,
    "groups": [
     {
      "foe": "slug",
-     "count": 24,
-     "gap": 1.1
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
   },
   {
    "seconds": 40,
-   "press": 0.6,
+   "press": 0.55,
    "groups": [
     {
+     "foe": "slug",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
+    },
+    {
      "foe": "roach",
-     "count": 30,
-     "gap": 1,
-     "burst": 2,
-     "door": "all"
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100,
+     "start": 15,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.45,
+   "groups": [
+    {
+     "foe": "moth",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.55,
+   "groups": [
+    {
+     "foe": "moth",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.55,
+   "groups": [
+    {
+     "foe": "croc",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
   },
@@ -630,15 +853,17 @@
    "press": 0.65,
    "groups": [
     {
-     "foe": "mutant",
-     "count": 26,
-     "gap": 1.2
+     "foe": "croc",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
     },
     {
-     "foe": "roach",
-     "count": 14,
-     "gap": 1,
-     "start": 20,
+     "foe": "slug",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100,
+     "start": 18,
      "door": 2
     }
    ]
@@ -648,75 +873,36 @@
    "press": 0.6,
    "groups": [
     {
-     "foe": "moth",
-     "count": 28,
-     "gap": 1.1
+     "foe": "mutant",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
   },
   {
    "seconds": 45,
-   "press": 0.8,
+   "press": 0.75,
    "groups": [
     {
-     "foe": "swarm",
-     "count": 36,
-     "gap": 1,
-     "burst": 3,
-     "start": 12
-    }
-   ],
-   "give": {
-    "coin": 2
-   }
-  },
-  {
-   "seconds": 45,
-   "press": 0.7,
-   "groups": [
-    {
-     "foe": "croc",
-     "count": 26,
-     "gap": 1.3
+     "foe": "mutant",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
     }
    ]
   },
   {
    "seconds": 50,
-   "press": 0.7,
+   "press": 0.6,
    "groups": [
     {
-     "foe": "king",
-     "count": 1,
-     "gap": 1
-    },
-    {
-     "foe": "slug",
-     "count": 26,
-     "gap": 1.2,
-     "door": 2
+     "foe": "golem",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
-  },
-  {
-   "seconds": 45,
-   "press": 0.7,
-   "groups": [
-    {
-     "foe": "moth",
-     "count": 18,
-     "gap": 1.2
-    },
-    {
-     "foe": "mutant",
-     "count": 20,
-     "gap": 1.5,
-     "door": 2
-    }
-   ],
-   "give": {
-    "coin": 2
-   }
   },
   {
    "seconds": 50,
@@ -724,60 +910,29 @@
    "groups": [
     {
      "foe": "golem",
-     "count": 16,
-     "gap": 2.2
-    }
-   ]
-  },
-  {
-   "seconds": 50,
-   "press": 0.85,
-   "groups": [
-    {
-     "foe": "swarm",
-     "count": 48,
-     "gap": 1,
-     "burst": 4,
-     "start": 15,
-     "door": "all"
-    }
-   ]
-  },
-  {
-   "seconds": 50,
-   "press": 0.8,
-   "groups": [
-    {
-     "foe": "golem",
-     "count": 12,
-     "gap": 2.5
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
     },
-    {
-     "foe": "croc",
-     "count": 20,
-     "gap": 1.6,
-     "door": 2
-    }
-   ],
-   "give": {
-    "coin": 3
-   }
-  },
-  {
-   "seconds": 50,
-   "press": 0.8,
-   "groups": [
     {
      "foe": "moth",
-     "count": 26,
-     "gap": 1.2
-    },
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100,
+     "start": 20,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "press": 0.7,
+   "groups": [
     {
      "foe": "king",
-     "count": 1,
-     "gap": 1,
-     "start": 10,
-     "door": 2
+     "gap": 0.3,
+     "room": 1,
+     "hp": 50
     }
    ]
   },
@@ -786,23 +941,10 @@
    "press": 0.9,
    "groups": [
     {
-     "foe": "queen",
-     "count": 1,
-     "gap": 1
-    },
-    {
-     "foe": "golem",
-     "count": 14,
-     "gap": 2.5,
-     "start": 6
-    },
-    {
-     "foe": "swarm",
-     "count": 40,
-     "gap": 1,
-     "burst": 2,
-     "start": 12,
-     "door": 2
+     "foe": "king",
+     "gap": 0.3,
+     "room": 1,
+     "hp": 100
     }
    ]
   }

@@ -10,7 +10,7 @@ import re
 import tempfile
 import unittest
 
-from common import CYCLE, SYS, RecipeError, scmap
+from common import CYCLE, MINE, SYS, RecipeError, scmap
 import checks
 import form
 import plan as planning
@@ -43,7 +43,7 @@ def table(d, seats=(1,), seed=0, extra=()):
     for k, m in enumerate(p.mothers):
         x, y = p.points(1, m["road"] - 1)[m["from"] - 1]
         units.append((m["unit"], x * 32, y * 32, 8))
-    w = world.World(world.parse(text), {k: [v * 32 for v in b] for k, b in p.locations().items()}, units, seats, seed)
+    w = world.World(world.parse(text), {k: [v * 32 for v in b] for k, b in p.locations().items()}, units, seats, seed, names={MINE: "Spider Mine"})
     w.plan = p
     return w
 
@@ -82,7 +82,8 @@ class Rules(Base):
         before = w.ore["Player 1"]
         self.put(w, 1, "runner", 1, "H1 walker")
         self.step(w, .5)
-        self.assertEqual((self.have(w, 1, "walker"), w.ore["Player 1"]), (1, before - 130))
+        price = next(p for p in w.plan.pads if p["id"] == "walker")["pay"]["ore"]
+        self.assertEqual((self.have(w, 1, "walker"), w.ore["Player 1"]), (1, before - price))
         self.step(w, 3)
         self.assertEqual(self.have(w, 1, "walker"), 1, "한 번 밟으면 한 번만 산다")
         w.ore["Player 1"] = 10
@@ -95,7 +96,8 @@ class Rules(Base):
         w = table(design("desert-fort"))
         self.step(w, 1)
         unit, b = w.pick("Player 1", w.plan.d["runner"]["unit"])[0], w.places["H1 tank"]
-        count = lambda: sum("전차 1기" in s and "220" in s for s in w.said["Player 1"])
+        pad = next(p for p in w.plan.pads if p["id"] == "tank")
+        count = lambda: sum(pad["name"] in s and str(pad["pay"]["ore"]) in s and str(pad["later"]["pay"]["ore"]) in s for s in w.said["Player 1"])
         for _ in range(2):
             unit.x, unit.y = b[0] - 30, (b[1] + b[3]) / 2
             self.step(w, 1)
@@ -104,14 +106,15 @@ class Rules(Base):
         self.assertEqual((count(), self.have(w, 1, "tank")), (1, 0))
 
     def test_token_pad(self):
-        w = table(design("desert-fort"))
+        w = table(design("sewer-spiral"))
         self.step(w, 1)
-        self.put(w, 1, "medal", 1, "H1 ship")
+        w.units = [u for u in w.units if u.owner != "Player 1"]
+        self.put(w, 1, "coin", 1, "H1 tank")
         self.step(w, 1)
-        self.assertEqual((self.have(w, 1, "ship"), self.said(w, 1, "poor")), (0, 1))
-        self.put(w, 1, "medal", 2, "H1 ship")
+        self.assertEqual((self.have(w, 1, "tank"), self.said(w, 1, "poor")), (0, 1))
+        self.put(w, 1, "coin", 2, "H1 tank")
         self.step(w, 1)
-        self.assertEqual((self.have(w, 1, "ship"), self.have(w, 1, "medal")), (1, 0))
+        self.assertEqual((self.have(w, 1, "tank"), self.have(w, 1, "coin")), (1, 0))
 
     def test_kill_income(self):
         w = table(design("desert-fort"), (1, 2))
@@ -126,121 +129,138 @@ class Rules(Base):
         w = table(design("frozen-factory"))
         self.step(w, 1)
         box, total = next(p for p in w.plan.pads if p["id"] == "box"), 1600
-        got = {}
+        got, kinds = {}, [next(iter(g)) for _n, g in box["draw"]]
         for _ in range(total):
             w.ore["Player 1"] = 50
             self.put(w, 1, "runner", 1, "H1 box")
             w.cycle()
-            for k in ("gunner", "sniper", "walker", "bolt", "turret"):
-                n = self.have(w, 1, k)
-                got[k] = got.get(k, 0) + (n > 0)
-                w.units = [u for u in w.units if u.name != w.plan.units[k]["unit"]]
-        for n, give, *_ in box["draw"]:
-            k, = give
-            self.assertAlmostEqual(got[k] / total, n / 16, delta=.04, msg=k)
+            for k in kinds:
+                got[k] = got.get(k, 0) + (self.have(w, 1, k) > 0)
+            w.units = [u for u in w.units if u.name not in {w.plan.units[k]["unit"] for k in kinds}]
+        for n, give in box["draw"]:
+            self.assertAlmostEqual(got[next(iter(give))] / total, n / len(kinds), delta=.04, msg=give)
 
     def test_merge(self):
-        w = table(design("frozen-factory"))
+        w = table(design("magma-veins"))
         self.step(w, 1)
-        self.put(w, 1, "gunner", 3, "L1 mix")
+        self.put(w, 1, "guard", 3, "L1 mix")
         self.step(w, .5)
-        self.assertEqual((self.have(w, 1, "gunner"), self.have(w, 1, "turret")), (0, 1))
-        self.put(w, 1, "gunner", 2, "L1 mix")                    # 하나 모자라면 잠시 뒤 돌려보낸다
+        self.assertEqual((self.have(w, 1, "guard"), self.have(w, 1, "captain")), (0, 1))
+        self.put(w, 1, "guard", 2, "L1 mix")                    # 하나 모자라면 잠시 뒤 돌려보낸다
         self.step(w, 2.5)
-        self.assertEqual((self.have(w, 1, "gunner"), len(w.pick("Player 1", "Men", "L1 mix")), self.said(w, 1, "not_merged")), (2, 0, 1))
-        self.put(w, 1, "gunner", 3, "L1 mix")
-        self.put(w, 1, "sniper", 1, "L1 mix")                    # 남이 끼면 안 합쳐진다
+        self.assertEqual((self.have(w, 1, "guard"), len(w.pick("Player 1", "Men", "L1 mix")), self.said(w, 1, "not_merged")), (2, 0, 1))
+        self.put(w, 1, "guard", 3, "L1 mix")
+        self.put(w, 1, "lamp", 1, "L1 mix")                    # 남이 끼면 안 합쳐진다
         self.step(w, .5)
-        self.assertEqual(self.have(w, 1, "gunner"), 3)
+        self.assertEqual(self.have(w, 1, "guard"), 3)
 
     def test_random_merge_and_sell(self):
-        w = table(design("frozen-factory"))
+        d = design("magma-veins")
+        d["modes"] = []                                        # 비콘의 종류가 여섯뿐이라 파는 비콘에 자리를 내준다
+        d["sell"] = {"at": [20, 10.5], "prices": {"guard": {"ore": 25}}}
+        d["text"].update(sell_pad="팔기", sold="${name} ${what}")
+        w = table(d)
         self.step(w, 1)
-        got = {"blank": 0}
+        ore = w.ore["Player 1"]
+        self.put(w, 1, "guard", 2, "L1 sell")
+        self.step(w, .5)
+        self.assertEqual((self.have(w, 1, "guard"), w.ore["Player 1"]), (0, ore + 50))
+        blank = 0
         for _ in range(400):
-            self.put(w, 1, "bolt", 4, "L1 mix")
+            for k in ("captain", "oracle", "golem"):
+                self.put(w, 1, k, 1, "L1 mix")
             before = self.said(w, 1, "blank")
             self.step(w, .2)
-            got["blank"] += self.said(w, 1, "blank") - before
-        self.assertAlmostEqual(got["blank"] / 400, 6 / 16, delta=.08)
-        w.units = [u for u in w.units if u.name != w.plan.units["gunner"]["unit"]]
-        ore = w.ore["Player 1"]
-        self.put(w, 1, "gunner", 2, "L1 sell")
-        self.step(w, .5)
-        self.assertEqual((self.have(w, 1, "gunner"), w.ore["Player 1"]), (0, ore + 50))
+            blank += self.said(w, 1, "blank") - before
+            w.units = [u for u in w.units if u.name not in {w.plan.units[k]["unit"] for k in ("dragon", "titan")}]
+        self.assertAlmostEqual(blank / 400, 1 / 8, delta=.06)
 
     def test_lottery(self):
         w = table(design("casino-ring"), (1, 2, 3))
         self.step(w, 3)
         start = w.plan.d["income"]["start"]["rider"]
         self.assertEqual([self.have(w, p, "rider") for p in (1, 2, 3)], [start] * 3)
-        pad = next(p for p in w.plan.pads if p["id"] == "top")
+        pad = next(p for p in w.plan.pads if p["id"] == "sky")
         blanks = 0
         for _ in range(500):
-            self.put(w, 1, "rider", 6, "H1 top")
+            self.put(w, 1, "rider", 3, "H1 sky")
             a = self.said(w, 1, "blank")
             w.cycle()
             blanks += self.said(w, 1, "blank") - a
             w.units = [u for u in w.units if u.owner != "Player 1"]
-        self.assertAlmostEqual(blanks / 500, sum(r[0] for r in pad["draw"] if not r[1]) / 64, delta=.08)
+        self.assertAlmostEqual(blanks / 500, sum(r[0] for r in pad["draw"] if not r[1]) / 16, delta=.08)
         self.step(w, 1)
         self.assertGreater(self.said(w, 3, "big"), 0, "큰 당첨은 남에게도 보인다")
 
     def test_pity_and_idle(self):
+        """바랄 때만 켜는 것: 꽝이 이어지면 돌려주기, 토큰이 없으면 하나 주기. 예시에는 없다."""
+        self.assertFalse([n for n in EXAMPLES if design(n)["income"].get("idle") or any(p.get("pity") for p in design(n).get("pads", []))])
         d = design("casino-ring")
-        d["pads"][2]["draw"] = [[2, None]]
+        pad = next(p for p in d["pads"] if p["id"] == "crowd")
+        pad.update(draw=[[2, None]], pity={"blanks": 3, "give": {"rider": 2}})
+        d["income"]["idle"] = {"seconds": 25, "token": "rider"}
+        d["text"].update(pity="꽝이 이어져 ${what}", idle="한 명이 왔습니다")
         w = table(d)
         self.step(w, 1)
         for _ in range(3):
             w.units = [u for u in w.units if u.owner != "Player 1"]
-            self.put(w, 1, "rider", 2, "H1 crowd")
+            self.put(w, 1, "rider", 4, "H1 crowd")
             self.step(w, .2)
         self.assertEqual(self.said(w, 1, "pity"), 1)
         w.units = [u for u in w.units if u.owner != "Player 1"]
-        self.step(w, d["ready"] + d["income"]["idle"]["seconds"] + 2)
+        self.step(w, d["ready"] + 27)
         self.assertGreater(self.said(w, 1, "idle"), 0)
 
     def test_pile(self):
         """쌓이면 진다. 저마다면 그 사람만, 함께면 모두."""
         w = table(design("desert-fort"), (1, 3))
         self.step(w, 1)
-        w.add("Player 7", "Zerg Zergling", 60, "L1 r0 c0")
+        w.add("Player 7", "Zerg Zergling", w.plan.lose["pile"], "L1 r0 c0")
         self.step(w, .5)
         self.assertEqual(w.ended.get("Player 1", [0])[0], "Defeat")
         self.assertNotIn("Player 3", w.ended)
-        w = table(design("casino-ring"), (1, 2))
+        d = design("casino-ring")
+        d["lose"]["grace"] = 6
+        d["text"]["grace"] = "넘었습니다"
+        w = table(d, (1, 2))
         self.step(w, 1)
-        w.add("Player 7", "Zerg Zergling", 150, "L1 r0 c0")
+        w.add("Player 7", "Zerg Zergling", d["lose"]["pile"], "L1 r0 c0")
         self.step(w, 3)
         self.assertFalse(w.ended, "잠깐 넘는 것은 봐준다")
         self.step(w, 5)
         self.assertEqual({k: v[0] for k, v in w.ended.items()}, {"Player 1": "Defeat", "Player 2": "Defeat"})
 
     def test_leak_and_lives(self):
-        """출구에 닿으면 라이프가 준다. 보스는 여럿 깎고 다시 돈다. 라이프는 함께 쓴다."""
-        w = table(design("sewer-spiral"), (1, 2))
+        """출구에 닿으면 라이프가 준다. 다시 도는 것은 여럿 깎고 입구로 간다. 라이프는 함께 쓴다."""
+        d = design("sewer-spiral")
+        d["foes"]["king"].update(again=1, leak=5)
+        w = table(d, (1, 2))
         self.step(w, 1)
-        end = f"L2 r0 c{w.plan.corners(0) - 1}"
+        end, full = f"L2 r0 c{w.plan.corners(0) - 1}", d["lose"]["lives"]
         lives = lambda: w.deaths[w.plan.slot(SYS, "lives")]
         w.add("Player 7", "Zerg Zergling", 3, end)
         self.step(w, .5)
-        self.assertEqual((lives(), len(w.pick("Player 7", "Men")), self.said(w, 2, "leak")), (27, 0, 1))
+        self.assertEqual((lives(), len(w.pick("Player 7", "Men")), self.said(w, 2, "leak")), (full - 3, 0, 1))
         w.add("Player 7", w.plan.foes["king"]["unit"], 1, end)
         self.step(w, .15)
-        self.assertEqual((lives(), len(w.pick("Player 7", "Men", "L2 r0 c0"))), (22, 1))
-        for _ in range(23):
+        self.assertEqual((lives(), len(w.pick("Player 7", "Men", "L2 r0 c0"))), (full - 8, 1))
+        for _ in range(full):
             w.add("Player 7", "Zerg Zergling", 1, end)
-        self.step(w, 3)
+        self.step(w, 5)
         self.assertEqual({v[0] for v in w.ended.values()}, {"Defeat"})
         self.assertEqual(len(w.ended), 2)
 
     def test_lives_stock_and_bomb(self):
-        w = table(design("sewer-spiral"), (1, 2))
+        d = design("sewer-spiral")
+        d["pads"].append({"id": "bomb", "at": [19, 33], "name": "폭약", "pay": {"coin": 5}, "give": {"bomb": 1}})
+        d["foes"]["king"]["boss"] = 1
+        d["text"].update(boss="보스", boss_dead="잡음")
+        w = table(d, (1, 2))
         self.step(w, 1)
-        for _ in range(4):
-            self.put(w, 1, "coin", 4, "H1 life")
+        for _ in range(6):
+            self.put(w, 1, "coin", 3, "H1 life")
             self.step(w, .5)
-        self.assertEqual((w.deaths[w.plan.slot(SYS, "lives")], self.said(w, 1, "sold_out")), (39, 1))
+        self.assertEqual((w.deaths[w.plan.slot(SYS, "lives")], self.said(w, 1, "sold_out")), (d["lose"]["lives"] + 10, 1))
         w.units = [u for u in w.units if u.owner != "Player 1"]
         w.add("Player 7", "Zerg Zergling", 9, "L1 r0 c3")
         w.add("Player 7", w.plan.foes["king"]["unit"], 1, "L1 r0 c3")
@@ -276,7 +296,7 @@ class Rules(Base):
         w = table(d, (1, 2, 3))
         self.step(w, 2)
         for p in (1, 2):
-            w.add("Player 7", "Zerg Zergling", 60, f"L{p} r0 c0")
+            w.add("Player 7", "Zerg Zergling", d["lose"]["pile"], f"L{p} r0 c0")
         self.step(w, 1)
         self.assertEqual({k: v[0] for k, v in w.ended.items()}, {"Player 1": "Defeat", "Player 2": "Defeat", "Player 3": "Victory"})
 
@@ -297,7 +317,7 @@ class Rules(Base):
     def test_mother(self):
         """산란체가 길을 돌며 그 자리에 낳고, 지나가며 길 위의 유닛만 부순다."""
         w = table(design("jungle-hive"), (1,))
-        queen = w.pick("Player 8", "Zerg Queen")[0]
+        queen = w.pick("Player 8", "Matriarch (Queen)")[0]
         self.step(w, 1)
         b = w.places["L1 r0 c3"]
         w.add("Player 1", "Terran Marine", 1, "L1 r0 c3")
@@ -321,7 +341,7 @@ class Rules(Base):
         w.kills["Player 1"]["Zerg Zergling"], w.kills["Player 2"]["Zerg Zergling"] = 50, 45
         self.step(w, 3)
         self.assertEqual(w.deaths[w.plan.slot(SYS, "wave")], 2, "둘이 잡은 것을 더해 다음 단계로 간다")
-        w.kills["Player 2"]["Zerg Zergling"] = 1700
+        w.kills["Player 2"]["Zerg Zergling"] = w.plan.win["kills"]
         self.step(w, 1)
         self.assertEqual({v[0] for v in w.ended.values()}, {"Victory"})
 
@@ -337,81 +357,283 @@ class Rules(Base):
             self.step(w, w.plan.d["ready"] + 5)
             self.assertGreater(len(w.pick("Player 7", "Men")), 0)
 
-    def boss_room(self):
-        """공장 맵에 함께 부수는 보스 방과 합치기·팔기·보내기 버튼을 더한 설계."""
-        d = design("frozen-factory")
-        d["arena"] = {"at": [2, 54], "size": [28, 30], "boss": [14, 8], "enter": [14, 22], "exit": [5, 26],
-                      "bosses": [{"unit": "Zerg Sunken Colony", "name": "핵융합로", "hp": 3000, "from": 1, "until": 2, "fail": {"ore": 50}, "prize": {"ore": 500}},
-                                 {"unit": "Protoss Photon Cannon", "name": "방어탑", "hp": 3000, "from": 3, "until": 4, "fail": "lose", "prize": {"gunner": 2}}]}
-        d["map"]["paint"] += [{"how": "flat", "terrain": "Dirt", "on": "arena", "box": [0, 0, 28, 30]}, {"how": "wall", "on": "arena", "box": [[0, 0, 28, 1], [0, 29, 28, 30], [0, 1, 2, 29], [26, 1, 28, 29]]}]
-        d["merge"]["at"] = d["sell"]["at"] = None
-        d["buttons"] = {"house": {"unit": "Terran Barracks", "at": [11, 26.5], "name": "조종실"}, "hold": [11, 11.5], "food": [10.5, 31],
-                        "mix": {"unit": "Terran Firebat", "name": "합치기"}, "needs": {"Terran Academy": [22.5, 11]}}
-        d["sell"] = {}
-        d["arena"]["send"] = [26, 11.5]
-        d["text"].update(boss_gone="\x06${name}\x02 을 놓쳤습니다")
-        return d
+    def hold(self, w, until):
+        """until 라운드가 열릴 때까지 길의 적만 바로바로 치운다."""
+        while w.deaths[w.plan.slot(SYS, "wave")] < until:
+            w.cycle()
+            w.hand("Player 1", w.pick("Player 7", "Men"))
 
     def test_arena(self):
-        w = table(self.boss_room(), (1, 2))
-        self.step(w, w.plan.d["ready"] + 2)
-        boss = w.pick("Player 7", "Zerg Sunken Colony")
-        self.assertEqual((len(boss), self.said(w, 2, "boss")), (1, 1))
-        self.put(w, 1, "gunner", 2, "L1 send")
+        d = design("frozen-factory")
+        w, (one, two, last) = table(d, (1, 2)), d["arena"]["bosses"]
+        self.hold(w, one["from"])
         self.step(w, .5)
-        self.assertEqual(len(w.pick("Player 1", "Terran Marine", "arena_in")), 2)
+        boss = w.pick("Player 7", one["unit"])
+        self.assertEqual((len(boss), self.said(w, 2, "boss")), (1, 1))
+        self.put(w, 1, "gunner", 2, "L1 hold")
+        w.add("Player 1", "Protoss Arbiter", 1, "P1 drop")
+        self.step(w, .3)
+        self.assertEqual(len(w.pick("Player 1", "Terran Marine", "arena_in")), 2, "버튼을 누르면 올려 둔 유닛이 보스에게 간다")
         ore = w.ore["Player 2"]
         w.hand("Player 1", boss)
         self.step(w, .5)
-        self.assertEqual(w.ore["Player 2"], ore + 500, "상은 모두가 받는다")
+        self.assertEqual(w.ore["Player 2"], ore + one["prize"]["ore"], "상은 모두가 받는다")
         self.put(w, 1, "gunner", 2, "arena_out")
         self.step(w, .5)
         self.assertEqual(len(w.pick("Player 1", "Terran Marine", "P1 drop")), 2)
-        for _ in range(int(130 / CYCLE)):                    # 둘째 보스는 놓치면 다 같이 진다
+        self.hold(w, two["until"])
+        self.assertFalse(w.ended)
+        for _ in range(int(70 / CYCLE)):                    # 둘째 보스는 놓치면 다 같이 진다
             w.cycle()
-            w.hand("Player 1", [u for u in w.pick("Player 7", "Men")])
-        self.step(w, 60)
+            w.hand("Player 1", w.pick("Player 7", "Men"))
         self.assertEqual({v[0] for v in w.ended.values()}, {"Defeat"})
 
+    def test_tricks(self):
+        """보스의 방해: 흩뜨리기, 끌어당기기, 잠시 무적. 보스가 죽으면 멈춘다."""
+        d = design("frozen-factory")
+        d["arena"]["bosses"][0]["tricks"] = [{"do": "scatter", "every": 4}, {"do": "pull", "every": 6}, {"do": "shield", "every": 9, "for": 3}]
+        w = table(d, (1, 2))
+        self.hold(w, 5)
+        self.put(w, 2, "gunner", 3, "arena_in")
+        self.step(w, 5)
+        self.assertEqual((self.said(w, 2, "scatter"), self.said(w, 1, "scatter")), (1, 0), "방에 유닛이 있는 사람에게만 알린다")
+        self.assertEqual(sum(len(w.pick("Player 2", "Terran Marine", f"arena_far{i}")) for i in range(4)), 3)
+        self.step(w, 1.5)
+        self.assertEqual({u.goal for u in w.pick("Player 2", "Terran Marine")}, {"arena_boss"})
+        self.step(w, 3.5)
+        self.assertEqual((self.said(w, 2, "pull"), self.said(w, 2, "shield")), (1, 1))
+        w.hand("Player 2", w.pick("Player 7", "Zerg Sunken Colony"))
+        self.step(w, 1)
+        before = self.said(w, 2, "scatter")
+        self.step(w, 12)
+        self.assertEqual(self.said(w, 2, "scatter"), before)
+
     def test_arena_gone(self):
-        w = table(self.boss_room(), (1,))
-        for _ in range(int((w.plan.d["ready"] + 83) / CYCLE)):
-            w.cycle()
-            w.hand("Player 1", [u for u in w.pick("Player 7", "Men")])
+        d = design("frozen-factory")
+        d["arena"]["bosses"][0]["fail"] = {"ore": 50}
+        d["text"]["boss_gone"] = "\x06${name}\x02 을 놓쳤습니다"
+        w = table(d, (1,))
+        self.hold(w, d["arena"]["bosses"][0]["until"] + 1)
+        self.step(w, .3)
         self.assertEqual((len(w.pick("Player 7", "Zerg Sunken Colony")), self.said(w, 1, "boss_gone"), w.ended), (0, 1, {}))
 
     def test_button(self):
         """버튼으로 나온 유닛은 바로 사라지고, 비콘에 올려 둔 것에 일을 한다."""
-        w = table(self.boss_room(), (1,))
+        w = table(design("frozen-factory"), (1,))
         self.step(w, 1)
-        self.put(w, 1, "gunner", 3, "L1 hold")
+        self.put(w, 1, "gunner", 2, "L1 hold")
+        self.put(w, 1, "bolt", 1, "L1 hold")
         self.step(w, 2)
-        self.assertEqual(self.have(w, 1, "gunner"), 3, "누르기 전에는 아무 일도 없다")
-        w.add("Player 1", "Terran Firebat", 1, "P1 drop")
-        self.step(w, .3)
-        self.assertEqual((self.have(w, 1, "gunner"), self.have(w, 1, "turret"), len(w.pick("Player 1", "Terran Firebat"))), (0, 1, 0))
-        w.add("Player 1", "Terran Firebat", 1, "P1 drop")
-        self.step(w, .3)
+        self.assertEqual(self.have(w, 1, "gunner"), 2, "누르기 전에는 아무 일도 없다")
+        press = lambda unit: (w.add("Player 1", unit, 1, "P1 drop"), self.step(w, .3))
+        press("Protoss Scout")
+        self.assertEqual((self.have(w, 1, "gunner"), self.have(w, 1, "turret"), len(w.pick("Player 1", "Protoss Scout"))), (0, 1, 0))
+        press("Protoss Scout")
         self.assertEqual(self.said(w, 1, "not_merged"), 1)
-        hut = w.pick("Player 1", "Terran Barracks")[0]
-        hut.x += 400
+        self.put(w, 1, "gunner", 2, "L1 hold")
+        ore = w.ore["Player 1"]
+        press("Protoss Corsair")
+        self.assertEqual((self.have(w, 1, "gunner"), w.ore["Player 1"]), (1, ore + 5), "한 번 누르면 하나씩 판다")
+
+    def test_gift(self):
+        """유닛 선물: 남의 비콘이면 그 사람 것이 되어 그 사람 터로 가고, 내 비콘이면 돌아오고, 빈자리에는 못 준다."""
+        w = table(design("frozen-factory"), (1, 2))
+        self.step(w, 1)
+        self.put(w, 1, "gunner", 2, "L1 hold")
+        w.add("Player 1", "Protoss Carrier", 1, "P1 drop")
         self.step(w, .3)
-        self.assertEqual(len(w.pick("Player 1", "Terran Barracks", "P1 lift0")) + len(w.pick("Player 1", "Terran Barracks", "P1 lift1")) + len(w.pick("Player 1", "Terran Barracks", "P1 lift2")), 1, "떠난 건물은 돌아온다")
+        self.assertEqual(len(w.pick("Player 1", "Terran Marine", "gift_in")), 2)
+        self.put(w, 1, "gunner", 1, "gift2")
+        self.step(w, .5)
+        self.assertEqual((self.have(w, 1, "gunner"), len(w.pick("Player 2", "Terran Marine", "P2 drop")), self.said(w, 1, "gift")), (1, 1, 1))
+        self.put(w, 1, "gunner", 1, "gift3")
+        self.step(w, .5)
+        self.assertEqual(len(w.pick("Player 1", "Terran Marine", "gift_in")), 1)
+        self.put(w, 1, "gunner", 1, "gift1")
+        self.step(w, .5)
+        self.assertEqual(len(w.pick("Player 1", "Terran Marine", "P1 drop")), 1)
+
+    def test_host_and_skip(self):
+        """난이도와 다음 라운드는 방장만. 나올 적이 다 나와야 부를 수 있고, 쓰면 잠시 못 쓴다. 기한인 보스가 있으면 안 된다."""
+        d = design("frozen-factory")
+        w = table(d, (1, 2))
+        now = lambda: w.deaths[w.plan.slot(SYS, "wave")]
+        self.step(w, 1)
+        self.put(w, 2, "runner", 1, "H1 mode3")
+        self.step(w, .5)
+        self.assertEqual(w.deaths[w.plan.slot(SYS, "mode")], 0)
+        self.put(w, 1, "runner", 1, "H1 mode3")
+        self.step(w, d["ready"] + 3)
+        self.assertEqual((w.deaths[w.plan.slot(SYS, "mode")], now()), (3, 1))
+        call = lambda p: (self.put(w, p, "runner", 1, "H1 skip"), self.step(w, 3))
+        call(1)
+        self.assertEqual((now(), self.said(w, 1, "skip_wait")), (1, 1), "적이 나오는 중")
+        self.step(w, 26)
+        call(2)
+        self.assertEqual(now(), 1, "방장이 아니다")
+        call(1)
+        self.assertEqual((now(), self.said(w, 1, "skip")), (2, 1))
+        self.hold(w, d["arena"]["bosses"][0]["until"])
+        self.step(w, 36)
+        before = now()
+        call(1)
+        self.assertEqual(now(), before, "지금 시계가 0 이 되면 보스 때문에 진다")
+
+    def test_mine_and_swarm(self):
+        """마인을 심으면 적 2마리, 다크스웜을 뿌리면 3마리가 사라진다. 남의 길과 보스는 그대로다."""
+        w = table(design("frozen-factory"), (1, 2))
+        self.step(w, 1)
+        w.add("Player 7", w.plan.foes["rat"]["unit"], 4, "L1 r0 c1")
+        w.add("Player 7", w.plan.foes["bear"]["unit"], 4, "L1 r0 c1")
+        w.add("Player 7", w.plan.foes["rat"]["unit"], 4, "L2 r0 c1")
+        w.add("Player 1", "Spider Mine", 1, "P1 drop")
+        self.step(w, .5)
+        self.assertEqual((len(w.pick("Player 7", "Men", "L1 zone")), len(w.pick("Player 7", "Men", "L2 zone"))), (6, 4))
+        w.add("Player 12", "Dark Swarm", 1, "L1 r0 c1")
+        self.step(w, .5)
+        self.assertEqual((len(w.pick("Player 7", "Men", "L1 zone")), len(w.pick("Player 7", "Men", "L2 zone")), len(w.pick("Player 12", "Dark Swarm"))), (3, 4, 0))
+
+    def test_fence(self):
+        """길로 나간 유닛은 터로 걸어 돌아온다."""
+        w = table(design("frozen-factory"))
+        self.step(w, 1)
+        self.put(w, 1, "gunner", 2, "L1 r0 c1")
+        self.step(w, .2)
+        self.assertEqual({u.goal for u in w.pick("Player 1", "Terran Marine")}, {"P1 drop"})
+
+    def test_early_sale(self):
+        """초반에만 싸게 판다. 값이 오르고, 끝난 비콘은 견본까지 사라지고, 늦게 여는 비콘은 그 전에 돌려보낸다."""
+        d = design("desert-fort")
+        w = table(d, (1,))
+        pads = {p["id"]: p for p in d["pads"]}
+        w.add("Player 12", "Terran Goliath", 1, "H1 ~walker")
+        w.add("Player 12", "Terran Beacon", 1, "H1 walker")
+        self.step(w, 1)
+        w.add("Player 1", "Terran Medic", 1, "P1 desk")
+        self.put(w, 1, "medal", 1, "H1 trap")
+        self.step(w, .3)
+        self.assertEqual((self.said(w, 1, "early"), self.have(w, 1, "trap"), self.have(w, 1, "medal")), (1, 0, 1))
+        late = pads["walker"]["waves"][1] + 1
+        self.hold(w, late)
+        self.step(w, .3)
+        self.assertEqual((len(w.pick("Player 12", "Terran Goliath")), len(w.pick("Player 12", "Terran Beacon")), self.said(w, 1, "closing") > 0), (0, 0, True))
+        w.ore["Player 1"] = 1000
+        self.put(w, 1, "runner", 1, "H1 walker")
+        self.step(w, .3)
+        self.assertEqual((w.ore["Player 1"], self.said(w, 1, "sold_out")), (1000, 1))
+        self.put(w, 1, "runner", 1, "H1 tank")
+        self.step(w, .3)
+        self.assertEqual(w.ore["Player 1"], 1000 - pads["tank"]["later"]["pay"]["ore"])
+
+    def test_trap_and_swap(self):
+        """훈장으로 길가 포탑을 하나씩 켠다. 내 터의 것만, 있는 만큼만. 기관포 대장은 새것으로 바꾼다."""
+        d = design("desert-fort")
+        next(p for p in d["pads"] if p["id"] == "trap")["waves"] = next(p for p in d["pads"] if p["id"] == "swap")["waves"] = None
+        w = table(d, (1, 2))
+        for p in (1, 2):
+            for x, y in w.plan.posts(p, "trap"):
+                w.units.append(world.Unit("Player 12", "Floor Gun Trap", x * 32, y * 32, w.table))
+        self.step(w, 1)
+        many = len(w.plan.posts(1, "trap"))
+        for k in range(many + 1):
+            self.put(w, 1, "medal", 1, "H1 trap")
+            self.step(w, .3)
+            self.assertEqual(self.have(w, 1, "trap"), min(k + 1, many))
+        self.assertEqual((self.said(w, 1, "sold_out"), len(w.pick("Player 12", "Floor Gun Trap"))), (1, many))
+        self.put(w, 1, "runner", 1, "H1 swap")
+        self.step(w, .3)
+        self.assertEqual((self.said(w, 1, "need_trade"), self.have(w, 1, "boss_w")), (1, 0))
+        self.put(w, 1, "boss_w", 1, "L1 r0 c3")
+        self.put(w, 1, "runner", 1, "H1 swap")
+        self.step(w, .3)
+        self.assertEqual((self.have(w, 1, "boss_w"), len(w.pick("Player 1", "Alan Schezar (Goliath)", "P1 drop"))), (1, 1))
+
+    def test_packs_and_tolls(self):
+        """정한 적을 모두 잡아야 상이 나온다. 잡은 수가 차면 돈을 빼앗긴다."""
+        d = design("desert-fort")
+        w, pack = table(d, (1, 2)), d["income"]["packs"][0]
+        self.step(w, 1)
+        ore, (a, b) = w.ore["Player 1"], [d["foes"][f]["unit"] for f in pack["foes"]]
+        w.kills["Player 1"][a] = pack["foes"]["king"]
+        self.step(w, .3)
+        self.assertEqual(w.ore["Player 1"], ore)
+        w.kills["Player 1"][b] = pack["foes"]["ogre"]
+        self.step(w, .5)
+        self.assertEqual((w.ore["Player 1"], w.ore["Player 2"]), (ore + pack["give"]["ore"], ore))
+        d = design("jungle-hive")
+        w, toll = table(d, (1,)), d["income"]["tolls"][0]
+        self.step(w, 1)
+        ore = w.ore["Player 1"]
+        w.kills["Player 1"]["Zerg Zergling"] = toll["kills"]
+        self.step(w, .5)
+        self.assertEqual((w.ore["Player 1"], self.said(w, 1, "toll")), (max(0, ore - toll["ore"]), 1))
+
+    def test_pattern_and_collection(self):
+        """시민을 그림대로 나눠 세우면 특별 유닛. 여덟을 다 모으고 시민을 올리면 마지막 유닛이 한 번만."""
+        d = design("casino-ring")
+        w, put = table(d, (1,)), d["patterns"][0]["put"]
+        kinds = [next(iter(r[1])) for r in d["patterns"][0]["draw"]]
+        self.step(w, 2)
+        def lay(short=0):
+            w.units = [u for u in w.units if u.name != "Terran Civilian"]
+            for i, (k, n) in enumerate(put.items()):
+                w.add("Player 1", "Terran Civilian", n - (i == 1 and short), f"H1 {k}")
+            self.step(w, .2)
+        lay(1)
+        self.assertEqual(sum(self.have(w, 1, k) for k in kinds), 0, "하나 모자라면 안 나온다")
+        lay()
+        self.assertEqual((sum(self.have(w, 1, k) for k in kinds), self.have(w, 1, "rider")), (1, 0))
+        self.put(w, 1, "rider", 1, "H1 last")
+        self.step(w, .3)
+        self.assertEqual((self.have(w, 1, "queen"), self.said(w, 1, "need_own") > 0, self.have(w, 1, "rider")), (0, True, 1))
+        for k in kinds:
+            self.put(w, 1, k, 1, "P1 drop")
+        self.put(w, 1, "rider", 2, "P1 desk")
+        for k in range(2):
+            self.put(w, 1, "rider", 1, "H1 last")
+            self.step(w, .3)
+        self.assertEqual((self.have(w, 1, "queen"), all(self.have(w, 1, k) for k in kinds)), (1, True))
+        before = len(w.said["Player 1"])
+        self.put(w, 1, "rider", 1, "H1 guide1")
+        self.step(w, .2)
+        self.assertEqual((len(w.said["Player 1"]), len(w.pick("Player 1", "Men", "H1 guide1"))), (before + 1, 0))
+
+    def test_endless_line(self):
+        """앞 적이 문을 비켜야 다음 적이 나온다. 처음에 도와주던 포탑은 정한 라운드에 사라진다."""
+        d = design("sewer-spiral")
+        w = table(d, (1,))
+        x, y = w.plan.posts(1, "helper")[0]
+        w.units.append(world.Unit("Player 12", "Zerg Sunken Colony", x * 32, y * 32, w.table))
+        self.step(w, 1)
+        self.assertEqual(self.have(w, 1, "helper"), 1)
+        most = 0
+        for _ in range(int((d["ready"] + 30) / CYCLE)):
+            w.cycle()
+            most = max(most, len(w.pick("Player 7", "Men", "L1 r0 c0")))
+        self.assertLessEqual(most, 2)
+        self.assertGreater(len(w.pick("Player 7", "Men")), 30)
+        for _ in range(int(60 / CYCLE)):
+            w.cycle()
+            w.hand("Player 1", w.pick("Player 7", "Men"))
+        self.hold(w, d["units"]["helper"]["until"])
+        self.step(w, .3)
+        self.assertEqual((self.have(w, 1, "helper"), self.said(w, 1, "fade")), (0, 1))
 
     def test_send_headcount_keep(self):
         d = design("desert-fort")
-        d["options"] = {"send": {"ore": 100, "at": [[4, 13], [13, 20], [9, 7], [17, 8]]}, "headcount": {"count": [50, 100, 100, 100]}}
+        d["options"] = {"send": {"ore": 100, "at": [[11, 13], [18, 13], [47, 13], [54, 13]]}, "headcount": {"count": [50, 100, 100, 100]}}
         d["upgrade"]["keep"] = 1
         d["text"].update(sent="\x07${n}\x02 보냈습니다 ${to}", received="받음", keep="\x07${name}\x02 만 남습니다")
         w = table(d, (1, 2))
         self.step(w, 1)
         self.put(w, 1, "runner", 1, "H1 send2")
         self.step(w, .3)
-        self.assertEqual((w.ore["Player 1"], w.ore["Player 2"]), (140, 340))
+        start = d["income"]["start"]["ore"]
+        self.assertEqual((w.ore["Player 1"], w.ore["Player 2"]), (start - 100, start + 100))
         self.put(w, 1, "runner", 1, "H1 send3")                  # 빈자리에는 안 보낸다
         self.step(w, .3)
-        self.assertEqual(w.ore["Player 1"], 140)
-        w.add("Player 1", "Terran Ghost", 1, "P1 drop")
+        self.assertEqual(w.ore["Player 1"], start - 100)
+        w.add("Player 1", "Terran Marine", 1, "P1 drop")
         self.step(w, .3)
         self.assertEqual((len(w.pick("Player 1", "Terran Engineering Bay")), len(w.pick("Player 1", "Terran Armory")), len(w.pick("Player 2", "Terran Armory"))), (1, 0, 1))
         alone = table(d, (1,))
@@ -450,21 +672,31 @@ class Refuse(Base):
             ("desert-fort", lambda d: d.pop("lose"), "lose 이 없습니다"),
             ("desert-fort", lambda d: d.update(speed=3), "모르는 칸"),
             ("desert-fort", lambda d: d["units"]["tank"].update(unit="Terran Tank"), "모르는 유닛 이름"),
-            ("desert-fort", lambda d: d["foes"]["dog"].update(unit="Terran Ghost"), "능력치와 이름은 유닛 종류마다"),
+            ("desert-fort", lambda d: d["foes"]["dog"].update(unit="Terran Marine"), "능력치와 이름은 유닛 종류마다"),
             ("desert-fort", lambda d: d["lose"].update(pile=None), "지는 길이 없습니다"),
             ("desert-fort", lambda d: d["lose"].update(lives=20), "닫힌 고리"),
             ("desert-fort", lambda d: d["win"].update(by=["boss"]) or [g.update(foe="dog") for w in d["waves"] for g in w["groups"]], "보스가 없습니다"),
             ("desert-fort", lambda d: d["win"].update(by=["last"]), "혼자일 때 끝이 안 납니다"),
-            ("desert-fort", lambda d: [d["units"][k].update(power=10) for k in ("plane", "ship", "walker", "sniper")] and [d["units"].pop(k) for k in ("plane", "ship", "walker", "sniper")] and d.update(pads=[p for p in d["pads"] if p["id"] in ("tank", "cash")]), "나는 적"),
+            ("desert-fort", lambda d: d.update(units={k: v for k, v in d["units"].items() if k in ("tank", "spine", "trap")}, pads=[p for p in d["pads"] if p["id"] in ("tank", "spine", "trap", "medal")]), "나는 적"),
+            ("desert-fort", lambda d: d["upgrade"].update(seconds=8), "바로 끝나게"),
+            ("desert-fort", lambda d: d["units"]["trap"].pop("posts"), "못 움직입니다"),
+            ("desert-fort", lambda d: d["pads"][4]["later"].update(pay={"medal": 1}), "종류는 pay 와 같아야"),
+            ("desert-fort", lambda d: d["income"]["packs"][0]["foes"].update(king=9), "9마리를 잡으라고"),
+            ("frozen-factory", lambda d: d["units"]["digger"].update(spells={"Psionic Storm": 50}), "을 못 씁니다"),
+            ("frozen-factory", lambda d: d["gift"]["pads"].pop(), "gift.pads: 사람 수"),
+            ("frozen-factory", lambda d: d["arena"]["bosses"][1]["tricks"].append({"do": "dance", "every": 5}), "tricks"),
+            ("casino-ring", lambda d: d["patterns"][0]["put"].update(mid=2), "값보다 적게"),
+            ("jungle-hive", lambda d: d["build"]["extra"].pop("Protoss High Templar"), "쓸 유닛이 없습니다"),
+            ("jungle-hive", lambda d: d["build"]["techs"]["Lockdown"].update(seconds=30), "연구는 누르면 바로"),
             ("desert-fort", lambda d: d["waves"][0]["groups"][0].update(gap=5), "다 나오는 데"),
             ("desert-fort", lambda d: d["runner"].update(unit="Terran SCV"), "일꾼은"),
-            ("desert-fort", lambda d: d["pads"][1].update(at=[5, 5]), "겹칩니다"),
+            ("desert-fort", lambda d: d["pads"][1].update(at=[12, 5]), "겹칩니다"),
             ("desert-fort", lambda d: d["text"].pop("poor"), "text.poor: 없습니다"),
             ("desert-fort", lambda d: d["text"].update(boss="${name}이 왔다"), "받침에 맞게"),
             ("desert-fort", lambda d: d["text"].update(won="${hero} 승리"), "모르는 자리표시"),
             ("desert-fort", lambda d: d["field"]["roads"][0].update(points=[[7, 6], [20, 6], [20, 18], [7, 18]]), "60칸이 넘어야"),
-            ("frozen-factory", lambda d: d["sell"]["prices"].pop("bolt") and d["merge"]["rules"].pop(), "합치는 데도 안 쓰입니다"),
-            ("frozen-factory", lambda d: d["pads"][0]["draw"].append([1, None]), "칸을 모두 더하면 17"),
+            ("frozen-factory", lambda d: d["merge"].update(rules=[r for r in d["merge"]["rules"] if "bolt" not in r["needs"]]) or d["sell"]["prices"].pop("bolt"), "합치는 데도 안 쓰입니다"),
+            ("frozen-factory", lambda d: d["pads"][0]["draw"].append([1, None]), "칸을 모두 더하면 9"),
             ("casino-ring", lambda d: d["pads"][2].update(draw=[[1, {"rider": 2}], [1, {"rider": 3}]], pity=None), "끝없이 늘어납니다"),
             ("casino-ring", lambda d: d["lose"].update(who="me"), "다 같이 집니다"),
             ("sewer-spiral", lambda d: d["lose"].update(lives=None, pile=40), "아무 일도 안 일으킵니다"),
@@ -495,6 +727,7 @@ class Refuse(Base):
         d["text"]["objectives"] = [x for x in d["text"]["objectives"] if "upgrade" not in x]
         d["bend"]["copy"] = "시험"
         d["waves"] = [{**w, "groups": [{"foe": "dog", "count": 20, "gap": 1.5}]} for w in d["waves"][:5]]
+        d["income"]["packs"] = []
         bad, look = self.faults(d)
         self.assertEqual(bad, "")
         self.assertIn("한 종류씩", look)
@@ -516,6 +749,8 @@ class Refuse(Base):
                     v["name"] = mark(v["name"])
             for v in [*d.get("pads", []), *d.get("modes", []), *d.get("mothers", [])] + [d["runner"]] * bool(d.get("runner")):
                 v["name"] = mark(v["name"])
+            for v in d.get("guides", []):
+                v["text"] = mark(v["text"])
             for w in d["waves"]:
                 if w.get("say"):
                     w["say"] = mark(w["say"])
@@ -544,11 +779,6 @@ class Maps(Base):
                 p, _cli, _g, make = self.bake(d)
                 self.assertEqual(world.verify(p, make, full=True), [])
 
-    def test_boss_room(self):
-        d = Rules.boss_room(self)
-        d["bend"]["copy"] = "시험"
-        self.bake(d)
-
     def test_eud(self):
         d = design("sewer-spiral")
         d["bend"]["copy"] = "시험"
@@ -566,9 +796,9 @@ class Maps(Base):
             with tempfile.TemporaryDirectory() as tmp:
                 return "\n".join(land.draw(planning.Plan(d), os.path.join(tmp, "m.scx"))[1].faults)
         cases = [("frozen-factory", lambda d: d["map"]["paint"].append({"how": "flat", "terrain": "없음", "on": "field", "box": [20, 0, 22, 8]}), "막혔거나 좁습니다"),
-                 ("frozen-factory", lambda d: d["map"]["paint"].append({"how": "flat", "terrain": "Snow", "on": "field", "box": [6, 20, 8, 22]}), "길로 걸어 나갈 수 있습니다"),
-                 ("frozen-factory", lambda d: d["field"].update(drop=[20, 20]), "길로 걸어 나갈 수|좁거나 막혔"),
-                 ("casino-ring", lambda d: d["field"].update(yard=[[42, 16, 54, 21]] * 4), "못 걷는 땅에 걸칩니다"),
+                 ("desert-fort", lambda d: d["map"]["paint"].pop(3), "길로 걸어 나갈 수 있습니다"),
+                 ("desert-fort", lambda d: d["field"].update(drop=[9.5, 20]), "좁거나 막혔"),
+                 ("casino-ring", lambda d: d["field"].update(yard=[[40, 14, 57, 24]] * 4), "못 걷는 땅에 걸칩니다"),
                  ("jungle-hive", lambda d: d["map"]["paint"].append({"how": "isom", "terrain": "Dirt", "road": 8}), "길에 건물을 지을 수")]
         for name, change, want in cases:
             with self.subTest(want):

@@ -424,8 +424,7 @@
   "ore": 120,
   "step": 60,
   "percent": 15,
-  "levels": 9,
-  "seconds": 8
+  "levels": 9
  },
  "income": {
   "start": {
@@ -444,29 +443,29 @@
   "guard": {
    "unit": "Terran Marine",
    "name": "호위병",
-   "hp": 95
+   "hp": 104
   },
   "axe": {
    "unit": "Protoss Zealot",
    "name": "도끼병",
-   "hp": 384,
+   "hp": 374,
    "armor": 1
   },
   "eye": {
    "unit": "Protoss Scout",
    "name": "정찰선",
-   "hp": 496
+   "hp": 478
   },
   "walker": {
    "unit": "Protoss Dragoon",
    "name": "돌보행기",
-   "hp": 1358,
+   "hp": 1234,
    "armor": 3
   },
   "ghost": {
    "unit": "Protoss Archon",
    "name": "황혼 망령",
-   "hp": 5410,
+   "hp": 3714,
    "armor": 4
   }
  },
@@ -478,7 +477,7 @@
    "road": 1,
    "from": 1,
    "crush": 5,
-   "hp": 879,
+   "hp": 843,
    "armor": 3,
    "prize": {
     "ore": 400
@@ -492,7 +491,7 @@
    "from": 3,
    "back": 1,
    "crush": 5,
-   "hp": 1642,
+   "hp": 1802,
    "armor": 5,
    "prize": {
     "ore": 400

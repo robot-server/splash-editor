@@ -7,12 +7,12 @@ import collections
 import random
 import re
 
-from common import CYCLE, FPS, SPEED, TICK, unit_table
+from common import CYCLE, FPS, MINE, SPEED, TICK, unit_table
 
 COMPARE = {"At least": lambda a, n: a >= n, "At most": lambda a, n: a <= n, "Exactly": lambda a, n: a == n}
 CHANGE = {"Set To": lambda a, n: n, "Add": lambda a, n: a + n, "Subtract": lambda a, n: max(0, a - n)}
 QUIET = {"Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points", "Leader Board Kills", "Leader Board Control At Location", "Wait", "Preserve Trigger",
-         "Center View", "Minimap Ping", "Play WAV", "Set Alliance Status", "Run AI Script", "Comment", "Set Memory Masked", "Modify Unit Hanger Count", "Modify Unit Hit Points", "Set Invincibility"}
+         "Center View", "Minimap Ping", "Play WAV", "Set Alliance Status", "Run AI Script", "Comment", "Set Memory Masked", "Modify Unit Hanger Count", "Modify Unit Hit Points", "Modify Unit Energy", "Set Invincibility"}
 
 
 class Unit:
@@ -45,7 +45,7 @@ class World:
         """triggers: parse 의 결과, locations: {이름: 픽셀 네모}, units: [(유닛, x, y, 주인)], names: 트리거 글의 이름 → units.dat 의 이름."""
         self.table, self.rng, self.seats = unit_table(), random.Random(seed), list(seats)
         self.places, self.names = {k: list(v) for k, v in locations.items()}, names or {}
-        self.units, self.deaths, self.ore = [], collections.Counter(), collections.Counter()
+        self.units, self.deaths, self.ore, self.gas = [], collections.Counter(), collections.Counter(), collections.Counter()
         self.kills, self.score, self.switch = collections.defaultdict(collections.Counter), collections.Counter(), {}
         self.timer, self.now, self.said, self.ended, self.left, self.lost = 0.0, 0.0, collections.defaultdict(list), {}, set(), []
         self.crew = [f"Player {p}" for p in self.seats]
@@ -88,6 +88,8 @@ class World:
         return what == "Any unit" or u.name == what or what == "Men" and u.men or what == "Buildings" and u.building
 
     def who(self, name):
+        if name == "All players":
+            return [f"Player {n}" for n in range(1, 13)]
         return self.crew if name not in self.players and name != "Player 12" and not name.startswith("Player ") else [name]
 
     def pick(self, who, what, where="Anywhere"):
@@ -135,11 +137,15 @@ class World:
             if not self.alive(a[0]):
                 self.lost.append((me, name, *a))
                 return
-            book, key, how, n = (self.deaths, (a[0], a[1]), a[2], a[3]) if name == "Set Deaths" else (self.ore, a[0], a[1], a[2]) if name == "Set Resources" else (self.score, a[0], a[1], a[2])
+            book, key, how, n = (self.deaths, (a[0], a[1]), a[2], a[3]) if name == "Set Deaths" else (self.ore if a[3] == "ore" else self.gas, a[0], a[1], a[2]) if name == "Set Resources" else (self.score, a[0], a[1], a[2])
             book[key] = CHANGE[how](book[key], int(n))
         elif name in ("Create Unit", "Create Unit with Properties"):
             if a[0] in self.players:
                 self.add(a[0], a[1], int(a[2]), a[3])
+        elif name == "Give Units to Player":
+            for u in some(self.pick(a[0], a[2], a[4]), a[3]):
+                if self.alive(a[1]):
+                    u.owner = a[1]
         elif name == "Move Unit":
             b = self.places[a[4]]
             for u in some(self.pick(a[0], a[1], a[3]), a[2]):
@@ -235,7 +241,7 @@ def load(plan, cli, things):
     """저장된 맵에서 다시 읽은 트리거와 자리로 만드는 법."""
     from bake import OTHER
     rows, places = parse(cli.trigger_text()), {k: [v * 32 for v in b] for k, b in plan.locations().items()}
-    names = {b: a for a, b in OTHER.items()}
+    names = {b: a for a, b in OTHER.items()} | {MINE: "Spider Mine"}
     units = [(u, x * 32, y * 32, o) for u, (x, y), o, _ore, _safe in things if u not in ("Map Revealer", "Start Location")]
     return lambda seats, seed=0: World(rows, places, units, seats, seed, names=names)
 

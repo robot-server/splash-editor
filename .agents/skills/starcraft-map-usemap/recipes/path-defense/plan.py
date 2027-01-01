@@ -7,11 +7,12 @@ import functools
 import math
 
 import form
-from common import BEACONS, DAMAGE, FLOATS, FOE, FPS, LINES, SIGNS, SPARE, SYS, TILESETS, RecipeError, by_id, deep, ticks, unit_table
+from common import BEACONS, DAMAGE, FLOATS, FOE, FPS, LINES, MINE, SIEGED, SIGNS, SPARE, SPEED, SPELLS, SWARM, SYS, TILESETS, RecipeError, by_id, deep, ticks, unit_table
 
-SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
+SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. 마나는 "mana 유닛이름표" 로 적는다. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
 COOLDOWN, MAX_RANGE, SEEK_RANGE, DEATHS = 0x656FB8, 0x657470, 0x662DB8, 0x58A364      # EUD 자리: 무기의 간격(1바이트)과 사거리(4바이트), 유닛이 적을 찾는 거리(1바이트), EPD 0 의 주소
+PICTURE = .3                                       # 나눠 올리는 그림을 상점의 이만큼으로 줄여 그린다
 NEAR = 7.5                                         # 비콘에서 이만큼(지름) 안에 들어서면 무엇을 얼마에 주는지 알린다
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
@@ -40,13 +41,50 @@ class Plan:
         self.ring = all(r["loop"] for r in self.roads)
         self.units, self.foes, self.tokens, self.pads, self.waves = d["units"], d["foes"], d["tokens"], d["pads"], d["waves"]
         self.mothers, self.arena, self.merge, self.sell, self.buttons, self.build = d["mothers"], d["arena"], d["merge"], d["sell"], d["buttons"], d["build"]
-        self.open = d["field"]["open"]
+        self.open, self.fence = d["field"]["open"] == 1, d["field"]["open"] == 2
+        self.gift, self.patterns, self.guides, self.skip = d["gift"], d["patterns"], d["guides"], d["options"].get("skip") or {}
         self.race = (lambda r: r if isinstance(r, list) else [r] * self.people)(self.build["race"]) if self.build else ["terran"] * self.people
+        self.races = ["terran", "zerg", "protoss"] if "pick" in self.race else list(dict.fromkeys(self.race))      # 이 맵에 나올 수 있는 종족
         self.slots = {SYS: {}, FOE: {}, "me": {}}
         self._names()
         for i, w in enumerate(self.waves):
             for g in w["groups"]:
                 g["foes"] = g["foe"] if isinstance(g["foe"], list) else [g["foe"]]
+        # 모의와 검사가 함께 보는 "낼 것과 받을 것". 나눠 올리는 그림도 토큰을 한꺼번에 내는 비콘과 같다
+        self.offers = self.pads + [{"id": f"pattern {k}", "pay": {self.pay_of(x): sum(x["put"].values())}, "give": x["give"], "draw": x["draw"], "pity": None, "stock": None, "waves": None, "later": None, "own": None, "trade": None, "name": x["name"]} for k, x in enumerate(self.patterns)]
+
+    def pay_of(self, pattern):
+        """그림에 올리는 토큰."""
+        return next(iter(next(p for p in self.pads if p["id"] in pattern["put"])["pay"]))
+
+    def cost(self, pad, i):
+        """i 번(1부터) 라운드의 값."""
+        return pad["later"]["pay"] if pad["later"] and i >= pad["later"]["from"] else pad["pay"]
+
+    @functools.cached_property
+    def zaps(self):
+        """한 번 쓸 때마다 길의 적을 없애는 것 [(이름표, 나타나는 유닛, 없앨 수)]."""
+        return [(k, MINE if "Spider Mines" in v["spells"] else SWARM, v["zap"]) for k, v in self.units.items() if v["zap"] and v["spells"]]
+
+    def spells(self):
+        """처음부터 쓸 수 있는 기술 {이름: {mana, damage}}."""
+        out = {}
+        for v in self.units.values():
+            for name, x in (v["spells"] or {}).items():
+                out[name] = {"mana": x if isinstance(x, (int, float)) else x.get("mana", SPELLS[name][1]), "damage": SPELLS[name][3] if isinstance(x, (int, float)) else x.get("damage", SPELLS[name][3])}
+        return out
+
+    def seat_race(self, p):
+        """모의에서 이 사람이 하는 종족. 대기실에서 고르는 자리는 셋을 차례로 맡긴다."""
+        race = self.race[p - 1]
+        return race if race != "pick" else self.__dict__.get("all_race") or self.races[(p - 1) % 3]
+
+    def unsure(self):
+        """모의가 재지 못하는 것의 이름들. 막지는 않고 알려 주기만 한다."""
+        out = [self.name(k) for k, v in self.units.items() if v["spells"]]
+        out += ["직접 연구하는 기술"] * bool(self.build and self.build["techs"]) + ["벙커와 포탑, 마법 유닛"] * bool(self.build and self.build["extra"])
+        out += ["보스 건물"] * bool(self.arena) + ["다음 라운드 부르기"] * bool(self.skip) + ["유닛 선물"] * bool(self.gift) + ["모아서 얻는 마지막 유닛"] * any(p["own"] for p in self.pads)
+        return out
 
     # --- 이름이 맞는지. 여기서 틀리면 뒤를 셈할 수 없어 바로 멈춘다 ---
 
@@ -68,7 +106,16 @@ class Plan:
         ids = {"units": self.units, "foes": self.foes}
         keys = [k for g in (self.units, self.tokens) for k in g]
         bad += [f"이름표 {k} 를 units 와 tokens 에 두 번 적었습니다" for k, n in collections.Counter(keys + list(SPECIAL)).items() if n > 1]
-        known = set(keys) | set(SPECIAL)
+        known = set(keys) | set(SPECIAL) | {f"mana {k}" for k, v in self.units.items() if v["spells"]}
+        ids_ = {p["id"] for p in self.pads}
+        for i, x in enumerate(self.patterns):
+            bad += [f"patterns[{i}].put: pads 에 없는 {k}" for k in x["put"] if k not in ids_]
+        for p in self.pads:
+            bad += [f"pads.{p['id']}.{w}: units 에 없는 {k}" for w in ("own", "trade") for k in p[w] or {} if k not in self.units]
+        for i, x in enumerate(d["income"]["packs"]):
+            bad += [f"income.packs[{i}].foes: foes 에 없는 {k}" for k in x.get("foes", {"(빈칸)": 1}) if k not in self.foes]
+        for where, names in [(f"units.{k}.spells", v["spells"] or {}) for k, v in self.units.items()] + [("build.techs", self.build.get("techs") or {})]:
+            bad += [f"{where}: 모르는 기술 {n}. 쓸 수 있는 것: {', '.join(SPELLS)}" for n in names if n not in SPELLS]
         for where, give in self.gives():
             bad += [f"{where}: 모르는 것 {k}. 받을 수 있는 것: {', '.join(sorted(known))}" for k in give if k not in known]
         for where, g in self.groups():
@@ -79,6 +126,8 @@ class Plan:
         for p in self.pads:
             if len(p["pay"]) != 1 or not set(p["pay"]) <= {"ore", *self.tokens}:
                 bad.append(f"pads.{p['id']}.pay: 내는 것은 ore 나 토큰 하나입니다({', '.join(self.tokens) or '토큰이 없습니다'})")
+            if p["later"] and (set(p["later"]) != {"from", "pay"} or set(p["later"]["pay"]) != set(p["pay"])):
+                bad.append(f"pads.{p['id']}.later: {{\"from\": 라운드, \"pay\": {{...}}}} 꼴이고, 내는 것의 종류는 pay 와 같아야 합니다")
             if p["beacon"] not in BEACONS:
                 bad.append(f"pads.{p['id']}.beacon: {', '.join(BEACONS)} 가운데 고르세요")
         if bad:
@@ -91,7 +140,8 @@ class Plan:
             out += [(f"pads.{p['id']}", g) for _n, g, _b in outcomes(p) if g] + ([(f"pads.{p['id']}.pity", p["pity"]["give"])] if p["pity"] else [])
         for i, r in enumerate(self.merge.get("rules", [])):
             out += [(f"merge.rules[{i}]", g) for _n, g, _b in outcomes(r) if g]
-        out += [(f"sell.prices.{k}", g) for k, g in self.sell.get("prices", {}).items()]
+        out += [(f"sell.prices.{k}", g) for k, g in self.sell.get("prices", {}).items()] + [(f"patterns[{i}]", g) for i, x in enumerate(self.patterns) for _n, g, _b in outcomes(x) if g]
+        out += [(f"income.packs[{i}]", x.get("give") or {}) for i, x in enumerate(d["income"]["packs"])]
         out += [("income.start", d["income"]["start"])] + [(f"income.{k}[{i}]", x["give"]) for k in ("kills", "seconds") for i, x in enumerate(d["income"][k])]
         out += [(f"foes.{k}.prize", f["prize"]) for k, f in self.foes.items() if f["prize"]] + [(f"waves[{i}].give", w["give"]) for i, w in enumerate(self.waves) if w["give"]]
         out += [(f"mothers.{m['id']}.prize", m["prize"]) for m in self.mothers if m["prize"]]
@@ -256,7 +306,7 @@ class Plan:
             for r, x in enumerate(self.roads):
                 out.update({f"L{n} r{r} c{i}": around(at, x["width"]) for i, at in enumerate(self.points(n, r))})
                 out.update({f"L{n} r{r} s{i}": b for i, (b, _to) in enumerate(self.strips(n, r))})
-            for key, at in (("mix", self.merge.get("at")), ("sell", self.sell.get("at")), ("hold", self.buttons.get("hold")), ("send", self.arena.get("send"))):
+            for key, at in (("mix", self.merge.get("at")), ("sell", self.sell.get("at")), ("hold", self.buttons.get("hold")), ("send", self.arena.get("send")), ("give", self.gift.get("send"))):
                 if at:
                     out[f"L{n} {key}"] = around(self.place(n, *at), PAD)
         for p in self.humans:
@@ -270,6 +320,9 @@ class Plan:
             out[f"H{n} ~{p['id']}"] = around(self.hall_place(n, *p["at"]), NEAR)
         for n in range(1, len(self.halls) + 1):
             out.update({f"H{n} mode{i}": around(self.hall_place(n, *m["at"]), PAD) for i, m in enumerate(self.d["modes"], 1)})
+            out.update({f"H{n} guide{i}": around(self.hall_place(n, *x["at"]), PAD) for i, x in enumerate(self.guides, 1)})
+            if self.skip:
+                out[f"H{n} skip"] = around(self.hall_place(n, *self.skip["at"]), PAD)
             if self.d["options"].get("send"):
                 out.update({f"H{n} send{q}": around(self.hall_place(n, *at), PAD) for q, at in zip(self.humans, self.d["options"]["send"]["at"])})
         out.update({f"cross{k}": b for k, b in enumerate(self.crossings(1) if self.mothers else [])})
@@ -277,10 +330,25 @@ class Plan:
             out[f"nest{k}"] = around(self.points(1, m["road"] - 1)[m["from"] - 1], max(4, m["crush"]))
         if self.arena:
             out.update(arena_boss=around(self.arena_place(*self.arena["boss"]), 7), arena_in=around(self.arena_place(*self.arena["enter"]), DROP), arena_out=around(self.arena_place(*self.arena["exit"]), PAD))
+            if self.tricks():
+                (x, y), (a, b) = self.arena["at"], self.arena["size"]
+                out.update({"arena_all": (x, y, x + a, y + b), **{f"arena_far{i}": around((x + (5 if i % 2 else a - 5), y + (5 if i > 1 else b - 5)), 4) for i in range(4)}})
+        if self.gift:
+            (x, y) = self.gift["at"]
+            out["gift_in"] = around((x + self.gift["enter"][0], y + self.gift["enter"][1]), DROP)
+            out.update({f"gift{q}": around((x + a, y + b), PAD) for q, (a, b) in zip(self.humans, self.gift["pads"])})
         out = {k: (max(0, b[0]), max(0, b[1]), min(w, b[2]), min(h, b[3])) for k, b in out.items()}
         if len(out) > 245:
             raise RecipeError(f"로케이션이 {len(out)}개 필요해 게임의 한도(255)에 가깝습니다. 비스듬한 길을 줄이거나, 꺾이는 점이나 사람 수를 줄이세요")
         return out
+
+    def tricks(self):
+        """보스의 방해 [(보스 번호, 방해)]."""
+        return [(k, t) for k, b in enumerate(self.arena.get("bosses", [])) for t in b.get("tricks") or []]
+
+    def posts(self, lane, role):
+        """미리 서 있는 포탑의 자리."""
+        return [self.place(lane, *q) for q in self.units[role]["posts"] or []]
 
     # --- 변수 칸 ---
 
@@ -339,7 +407,7 @@ class Plan:
                 reach = base.ARMS[row["unit"]][3 if air else 2] * 32
             splash = (s["splash_medium"] + s["splash_outer"]) / 2 if not air or s["air_weapon"] == s["ground_weapon"] else 0
             out = {"weapon": s[f"{side}_weapon"], "damage": damage, "range": reach,
-                   "cooldown": eud.get("cooldown") or cooldown, "hits": hits, "type": kind, "line": s[f"{side}_dmg_upgrade"], "splash": splash}
+                   "cooldown": eud.get("cooldown") or cooldown, "hits": hits, "type": kind, "line": None if row["posts"] else s[f"{side}_dmg_upgrade"], "splash": splash}
         self._guns[key] = out
         return out
 
@@ -393,7 +461,7 @@ class Plan:
 
     def pressed(self):
         """버튼으로 하는 일 → {unit, name}."""
-        return {k: self.buttons[k] for k in ("mix", "sell", "arena") if self.buttons.get(k)} if self.buttons else {}
+        return {k: self.buttons[k] for k in ("mix", "sell", "gift", "arena") if self.buttons.get(k)} if self.buttons else {}
 
     def props(self, p):
         """사람마다 놓는 건물 모두 [(유닛, (x, y))]: 강화 건물과 버튼 건물. 기지를 짓는 맵의 본건물은 base 가 놓는다."""
@@ -427,9 +495,20 @@ class Plan:
         long = self.waves[i]["seconds"] + (self.win["last"] if i == len(self.waves) - 1 and not {"clear", "boss"} & set(self.win["by"]) else 0)      # 치우는 판이 아니면 끝까지 나온다
         return max(1, int((long - g["start"]) / g["gap"]) + 1)
 
+    def pace(self, g):
+        """실제로 나오는 간격(초). 앞 적이 비켜야 나오는 무리는 문을 벗어나는 데 걸리는 시간보다 빨리 못 나온다."""
+        if not g["room"]:
+            return g["gap"]
+        r, _c = (self.doors_of(g) or self.doors[:1])[0]
+        slow = min(SPEED.get(self.foes[f]["unit"], self.stats[self.foes[f]["unit"]]["speed"] / 256 if self.stats[self.foes[f]["unit"]]["speed"] > 8 else 4.0) for f in g["foes"])
+        return max(g["gap"], (self.roads[r]["width"] / 2 + .5) * 32 / slow / FPS * g["burst"] / g["room"])
+
     def born(self, i, g, percent=100):
         """이 무리의 모든 수(터 하나)."""
-        return self.pulses(i, g, percent) * g["burst"] * max(1, len(self.doors_of(g)))
+        n = self.pulses(i, g, percent)
+        if g["room"]:                                      # 문이 비는 만큼만 나온다
+            n = min(n, int((self.clock(i) * .672 - g["start"]) / self.pace(g)) + 1)
+        return n * g["burst"] * max(1, len(self.doors_of(g)))
 
     @functools.cached_property
     def levels(self):
@@ -458,7 +537,8 @@ class Plan:
         out = collections.defaultdict(list)
         for x in self.d["income"]["kills"]:
             for n in range(x["every"], min(x.get("upto") or total, total) + 1, x["every"]):
-                out[n].append(x["give"])
+                if n >= x.get("from", 0):
+                    out[n].append(x["give"])
         if len(out) > 700:
             raise RecipeError(f"income.kills: 받는 때가 {len(out)}번이라 트리거가 너무 많습니다. every 를 {math.ceil(total / 600)} 이상으로 하고 주는 것을 그만큼 늘리세요")
         return dict(sorted(out.items()))
@@ -489,7 +569,13 @@ class Plan:
 
     def price(self, pay):
         (k, n), = pay.items()
+        if not n:
+            return form.say(self.text["free"], {})
         return form.say(self.text["ore"], {"n": n}) if k == "ore" else form.say(self.text["token"], {"n": n, "name": self.name(k)})
+
+    def tag(self, pad):
+        """비콘의 값. 도중에 바뀌면 그것까지."""
+        return self.price(pad["pay"]) + (form.say(self.text["later"], {"n": pad["later"]["from"], "price": self.price(pad["later"]["pay"])}) if pad["later"] else "")
 
     def what(self, give, spare=""):
         """받는 것을 글로."""
@@ -499,7 +585,7 @@ class Plan:
                 out.append(form.say(self.text.get("ore") or "${n}", {"n": n}))
             elif k in ("lives", "gas"):
                 out.append(form.say(self.text["life" if k == "lives" else "gas"], {"n": n}))
-            elif k not in SPECIAL:
+            elif k not in SPECIAL and not k.startswith("mana "):
                 out.append(form.say(self.text["item"], {"name": self.name(k), "n": n}))
         return self.text["join"].join(out) or spare
 
@@ -510,7 +596,7 @@ class Plan:
 
     def flags(self):
         """이 설계에서 나올 글의 갈래."""
-        d, out, rows = self.d, set(), [x for p in self.pads for x in outcomes(p)] + [x for r in self.merge.get("rules", []) for x in outcomes(r)]
+        d, out, rows = self.d, set(), [x for p in self.offers for x in outcomes(p)] + [x for r in self.merge.get("rules", []) for x in outcomes(r)]
         put = lambda k, ok: out.add(k) if ok else None
         put("ore", any("ore" in g for _w, g in self.gives()) or any("ore" in p["pay"] for p in self.pads)); put("pads", self.pads); put("tokens", self.tokens); put("stock", any(p["stock"] for p in self.pads)); put("blank", any(not g for _n, g, _b in rows))
         put("big", any(b for *_x, b in rows)); put("pity", any(p["pity"] for p in self.pads)); put("merge", self.merge); put("merge_pad", self.merge.get("at"))
@@ -520,6 +606,13 @@ class Plan:
         put("give_lives", any("lives" in g for _w, g in self.gives())); put("give_gas", any("gas" in g for _w, g in self.gives()))
         bosses = self.boss_groups()
         put("boss", bosses or self.arena); put("gone", any(g["must"] not in (None, "lose") for *_x, g, _f in bosses) or any(b.get("fail", "lose") != "lose" for b in self.arena.get("bosses", [])))
+        pads, last = self.pads, len(self.waves)
+        put("later", any(p["later"] for p in pads)); put("free", any(not n for p in pads for n in p["pay"].values())); put("own", any(p["own"] for p in pads)); put("trade", any(p["trade"] for p in pads))
+        put("early", any(p["waves"] and p["waves"][0] > 1 for p in pads)); put("closing", any(p["waves"] and p["waves"][1] < last for p in pads)); put("stock", any(p["waves"] and p["waves"][1] < last for p in pads) or any(self.units[k]["posts"] for p in pads for _n, g, _b in outcomes(p) for k in g or {} if k in self.units))
+        put("guide", self.guides); put("skip", self.skip); put("packs", d["income"]["packs"]); put("tolls", d["income"]["tolls"]); put("zap", self.zaps); put("until", any(v["until"] for v in self.units.values())); put("gift", self.gift)
+        for _k, t in self.tricks():
+            out.add(t["do"])
+        put("give_gas", any("gas" in x for x in d["income"]["tolls"])); put("ore", d["income"]["tolls"])
         put("keep", d["upgrade"] and d["upgrade"]["keep"]); put("modes", d["modes"]); put("send", d["options"].get("send")); put("mother_dead", any(m["hp"] for m in self.mothers))
         put("late", "time" not in self.win["by"])
         return out
@@ -543,7 +636,7 @@ class Plan:
         """터의 비콘이 쓰는 종류."""
         used = {p["beacon"] for p in self.pads}
         free = [b for b in reversed(BEACONS) if b not in used] + list(reversed(BEACONS))
-        want = [k for k, ok in (("mix", self.merge.get("at")), ("sell", self.sell.get("at")), ("hold", self.buttons), ("arena", self.arena)) if ok]
+        want = [k for k, ok in (("mix", self.merge.get("at")), ("sell", self.sell.get("at")), ("hold", self.buttons), ("arena", self.arena), ("gift", self.gift), ("guide", self.guides), ("skip", self.skip)) if ok]
         return dict(zip(want, free))
 
     def memory(self):

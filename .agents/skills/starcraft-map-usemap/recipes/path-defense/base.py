@@ -4,7 +4,7 @@
 """
 import functools
 
-from common import FPS
+from common import FPS, SPELLS
 
 WORKER = {"terran": "Terran SCV", "zerg": "Zerg Drone", "protoss": "Protoss Probe"}
 HALL = {"terran": "Terran Command Center", "zerg": "Zerg Hatchery", "protoss": "Protoss Nexus"}
@@ -32,6 +32,9 @@ AFTER = {
     "Terran Science Facility": ["Terran Starport"], "Terran Physics Lab": ["Terran Science Facility"], "Terran Covert Ops": ["Terran Science Facility"],
     "Zerg Extractor": [], "Zerg Spawning Pool": [], "Zerg Evolution Chamber": [], "Zerg Hydralisk Den": ["Zerg Spawning Pool"], "Zerg Lair": ["Zerg Spawning Pool"], "Zerg Spire": ["Zerg Lair"],
     "Zerg Queen's Nest": ["Zerg Lair"], "Zerg Hive": ["Zerg Queen's Nest"], "Zerg Greater Spire": ["Zerg Spire", "Zerg Hive"], "Zerg Ultralisk Cavern": ["Zerg Hive"],
+    "Terran Bunker": ["Terran Barracks"], "Terran Missile Turret": ["Terran Engineering Bay"], "Zerg Defiler Mound": ["Zerg Hive"],
+    "Zerg Creep Colony": ["Zerg Spawning Pool"], "Zerg Sunken Colony": ["Zerg Creep Colony"], "Zerg Spore Colony": ["Zerg Creep Colony", "Zerg Evolution Chamber"],
+    "Protoss Photon Cannon": ["Protoss Forge"], "Protoss Shield Battery": ["Protoss Gateway"],
     "Protoss Assimilator": [], "Protoss Pylon": [], "Protoss Gateway": ["Protoss Pylon"], "Protoss Forge": ["Protoss Pylon"], "Protoss Cybernetics Core": ["Protoss Gateway"],
     "Protoss Citadel of Adun": ["Protoss Cybernetics Core"], "Protoss Templar Archives": ["Protoss Citadel of Adun"], "Protoss Robotics Facility": ["Protoss Cybernetics Core"],
     "Protoss Robotics Support Bay": ["Protoss Robotics Facility"], "Protoss Stargate": ["Protoss Cybernetics Core"], "Protoss Fleet Beacon": ["Protoss Stargate"],
@@ -39,6 +42,14 @@ AFTER = {
 # 처음부터 돼 있는 사거리·속도 업그레이드와 기술. 버튼이 남지 않는다
 READY = {"Zerg Zergling": [27, 28], "Terran Marine": [16], "Terran Vulture": [17], "Terran Goliath": [54], "Zerg Hydralisk": [29, 30], "Zerg Ultralisk": [53], "Protoss Zealot": [34], "Protoss Dragoon": [33]}
 TECHS = {"Zerg Lurker": [32, 11]}
+# 직접 연구하는 기술: (종족, 연구하는 건물)
+STUDY = {"Stim Packs": ("terran", "Terran Academy"), "Lockdown": ("terran", "Terran Covert Ops"), "EMP Shockwave": ("terran", "Terran Science Facility"), "Spider Mines": ("terran", "Terran Machine Shop"),
+         "Tank Siege Mode": ("terran", "Terran Machine Shop"), "Irradiate": ("terran", "Terran Science Facility"), "Yamato Gun": ("terran", "Terran Physics Lab"),
+         "Plague": ("zerg", "Zerg Defiler Mound"), "Ensnare": ("zerg", "Zerg Queen's Nest"), "Psionic Storm": ("protoss", "Protoss Templar Archives")}
+# 짓거나 뽑을 수 있지만 모의가 못 재는 것: (종족, 있어야 하는 건물). 벙커와 포탑은 그 자체가 건물이다. 아콘은 하이 템플러 둘을 합친다
+EXTRA = {"Terran Medic": ("terran", ["Terran Barracks", "Terran Academy"]), "Terran Bunker": ("terran", ["Terran Bunker"]), "Terran Science Vessel": ("terran", ["Terran Starport", "Terran Control Tower", "Terran Science Facility"]),
+         "Protoss High Templar": ("protoss", ["Protoss Gateway", "Protoss Templar Archives"]), "Zerg Defiler": ("zerg", ["Zerg Defiler Mound"]), "Zerg Queen": ("zerg", ["Zerg Queen's Nest"]),
+         "Protoss Archon": ("protoss", ["Protoss Templar Archives"]), **{n: (n.split()[0].lower(), [n]) for n in ("Terran Missile Turret", "Zerg Creep Colony", "Zerg Sunken Colony", "Zerg Spore Colony", "Protoss Photon Cannon", "Protoss Shield Battery")}}
 # 본건물 가운데에서 잰 미네랄(2x1)과 가스(4x2)의 자리 (옆, 뒤)
 ROWS = [(s, 6.5) for s in (-1, 1, -3, 3, -5, 5)] + [(s * 7, b + .5) for b in (4, 3) for s in (1, -1)] + [(-7, 6.5), (7, 6.5)] + [(s * 7, b + .5) for b in (2, 1) for s in (1, -1)]
 WELLS = [(9, -3), (-9, -3)]
@@ -68,6 +79,7 @@ def arms(plan, race=None):
 def buildings(plan, race):
     """짓게 열어 줄 건물."""
     need = [b for k in arms(plan, race) for b in ARMS[plan.units[k]["unit"]][1]] + [GAS[race]] * (gas(plan) > 0) + ([SUPPLY[race]] if race != "zerg" else [])
+    need += [b for n in plan.build["techs"] if STUDY[n][0] == race for b in [STUDY[n][1]]] + [b for n in plan.build["extra"] if EXTRA[n][0] == race for b in EXTRA[n][1]]
     for house, x in plan.lines.items():
         if house.lower().startswith(race):
             need += [house] + ([x["needs"]] if x["levels"] > 1 else [])
@@ -87,13 +99,15 @@ def price(plan, unit):
 def opened(plan):
     """사람이 만들 수 있는 것과 능력치: {유닛: (미네랄, 가스, 초)}."""
     out, b = {}, plan.build
-    for race in set(plan.race):
+    for race in plan.races:
         for n in [WORKER[race]] * bool(b["mines"]) + [SUPPLY[race]] + sorted(buildings(plan, race)):
             out[n] = (*price(plan, n), b["train"] if n in (WORKER[race], "Zerg Overlord") else b["seconds"])
         if not b["mines"]:
             out[WORKER[race]] = (*price(plan, WORKER[race]), b["train"])
     for k, a in b["arms"].items():
         out[plan.units[k]["unit"]] = (round(a["ore"]), round(a.get("gas", 0)), b["train"])
+    for n, a in b["extra"].items():
+        out[n] = (round(a["ore"]), round(a.get("gas", 0)), b["seconds"] if plan.stats[n]["id"] >= 106 else b["train"])
     return out
 
 
@@ -129,9 +143,10 @@ def layout(plan):
     out = []
     for p in plan.humans:
         race, at = plan.race[p - 1], plan.place(p, *plan.build["bases"][p - 1]["at"])
-        out.append((HALL[race], at, p, 0))
-        side = -1 if plan.build["bases"][p - 1]["back"][1] > 0 else 1
-        out += [(WORKER[race], (at[0] - 1.8 + 1.2 * i, at[1] + side * 3), p, 0) for i in range(4)]
+        if race != "pick":                                 # 대기실에서 고르는 자리에는 게임이 본건물과 일꾼을 놓는다. 다른 것을 놓으면 안 나온다
+            out.append((HALL[race], at, p, 0))
+            side = -1 if plan.build["bases"][p - 1]["back"][1] > 0 else 1
+            out += [(WORKER[race], (at[0] - 1.8 + 1.2 * i, at[1] + side * 3), p, 0) for i in range(4)]
         if race == "zerg":
             out.append(("Zerg Overlord", (at[0] + 3, at[1] - 3), p, 0))
         ore, wells = mines(plan, p)
@@ -141,8 +156,8 @@ def layout(plan):
 
 def check(plan):
     bad, look, b = [], [], plan.build
-    if any(r not in HALL for r in plan.race):
-        return ["build.race: terran, zerg, protoss 가운데 고르세요"], look
+    if any(r not in HALL for r in plan.race if r != "pick"):
+        return ["build.race: terran, zerg, protoss, pick 가운데 고르세요"], look
     if len(b["bases"]) != plan.people or len(plan.race) != plan.people:
         bad.append(f"build.bases: 사람 수({plan.people})만큼 적으세요. race 를 목록으로 적으면 그것도 사람 수만큼입니다")
     for i, x in enumerate(b["bases"]):
@@ -152,15 +167,31 @@ def check(plan):
         unit = plan.units[k]["unit"]
         if unit not in ARMS:
             bad.append(f"build.arms.{k}: {unit} 은 건물에서 못 뽑습니다. 뽑을 수 있는 것: {', '.join(ARMS)}")
-        elif ARMS[unit][0] not in plan.race:
+        elif ARMS[unit][0] not in plan.races:
             bad.append(f"build.arms.{k}: {unit} 을 뽑을 종족({ARMS[unit][0]})이 build.race 에 없습니다")
         elif "ore" not in b["arms"][k]:
             bad.append(f"build.arms.{k}.ore: 값을 적으세요")
         elif ARMS[unit][4].get("base") and ARMS[unit][4]["base"] not in {plan.units[j]["unit"] for j in b["arms"]}:
             bad.append(f"build.arms.{k}: {unit} 은 {ARMS[unit][4]['base']} 에서 바뀝니다. 그것도 arms 에 적으세요")
+    for n, x in b["techs"].items():
+        if n not in STUDY:
+            bad.append(f"build.techs: {n} 은 연구하는 기술이 아닙니다. 쓸 수 있는 것: {', '.join(STUDY)}")
+        elif STUDY[n][0] not in plan.races:
+            bad.append(f"build.techs: {n} 을 연구할 종족({STUDY[n][0]})이 없습니다")
+        elif not isinstance(x, dict) or set(x) - {"ore", "gas", "mana", "seconds"} or "ore" not in x:
+            bad.append(f"build.techs.{n}: {{\"ore\": 수, \"gas\": 수, \"mana\": 수}} 꼴입니다")
+        elif x.get("seconds", 0) > 1 and "slow" not in plan.d["bend"]:
+            bad.append(f"build.techs.{n}.seconds: 연구는 누르면 바로 끝나게 합니다. 일부러 오래 걸리게 하려면 bend.slow 에 까닭을 적으세요")
+        elif not ({u["unit"] for u in plan.units.values()} | set(b["extra"])) & set(SPELLS[n][4]):
+            bad.append(f"build.techs: {n} 을 쓸 유닛이 없습니다. build.arms 나 build.extra 에 {', '.join(SPELLS[n][4])} 가운데 하나를 넣으세요")
+    for n, x in b["extra"].items():
+        if n not in EXTRA or EXTRA[n][0] not in plan.races:
+            bad.append(f"build.extra: {n} 은 여기서 못 만듭니다. 쓸 수 있는 것: {', '.join(k for k, v in EXTRA.items() if v[0] in plan.races)}")
+        elif not isinstance(x, dict) or "ore" not in x or set(x) - {"ore", "gas", "damage"}:
+            bad.append(f"build.extra.{n}: {{\"ore\": 수, \"gas\": 수, \"damage\": 한 발의 피해}} 꼴입니다")
     if bad:
         return bad, look
-    for race in set(plan.race):
+    for race in plan.races:
         own = arms(plan, race)
         if not own:
             bad.append(f"build.arms: {race} 가 뽑을 유닛이 없습니다")

@@ -56,8 +56,8 @@ class Painter:
         p, out = self.p, []
         if on == "map" or on == "field" and not p.each:
             return [(lambda x, y: (x, y), (0, 0, self.w, self.h))]
-        if on == "arena":
-            (ax, ay), (w, h) = p.arena["at"], p.arena["size"]
+        if on in ("arena", "gift"):
+            (ax, ay), (w, h) = p.d[on]["at"], p.d[on]["size"]
             return [(lambda x, y: (x - ax, y - ay), (ax, ay, ax + w, ay + h))]
         d = p.d[on]
         for s in d["spots"]:
@@ -67,7 +67,7 @@ class Painter:
 
     def rooms(self):
         """터, 상점, 보스 자리의 네모들. outside 가 비켜 간다."""
-        p, out = self.p, [p_box for on in (["field"] if self.p.each else []) + (["hall"] if self.p.halls else []) + (["arena"] if self.p.arena else []) for _f, p_box in self.frames(on)]
+        p, out = self.p, [p_box for on in (["field"] if self.p.each else []) + (["hall"] if self.p.halls else []) + (["arena"] if self.p.arena else []) + (["gift"] if self.p.gift else []) for _f, p_box in self.frames(on)]
         return out
 
     def shape(self, x):
@@ -112,8 +112,8 @@ class Painter:
 
     def paint(self):
         for i, x in enumerate(self.map["paint"]):
-            if x["on"] in ("hall", "arena") and not self.p.d[x["on"]] or x["on"] not in ("map", "field", "hall", "arena"):
-                raise RecipeError(f"map.paint[{i}].on: map, field, hall, arena 가운데 이 설계에 있는 것을 적으세요")
+            if x["on"] in ("hall", "arena", "gift") and not self.p.d[x["on"]] or x["on"] not in ("map", "field", "hall", "arena", "gift"):
+                raise RecipeError(f"map.paint[{i}].on: map, field, hall, arena, gift 가운데 이 설계에 있는 것을 적으세요")
             try:
                 {"isom": self.isom, "flat": self.flat, "wall": self.wall}[x["how"]](x)
             except KeyError:
@@ -271,7 +271,9 @@ class Ground:
         for q in p.humans:
             out += [(x - p.stats[u]["place_w"] / 2, y - p.stats[u]["place_h"] / 2, x + p.stats[u]["place_w"] / 2, y + p.stats[u]["place_h"] / 2) for u, (x, y) in p.props(q)]
         loc = p.locations()
-        return out + [b for k, b in loc.items() if k.split(" ")[-1] in ("mix", "sell", "hold", "send") and k[0] == "L"]
+        for n in p.lanes:
+            out += [(x - p.stats[v["unit"]]["place_w"] / 2, y - p.stats[v["unit"]]["place_h"] / 2, x + p.stats[v["unit"]]["place_w"] / 2, y + p.stats[v["unit"]]["place_h"] / 2) for k, v in p.units.items() for x, y in p.posts(n, k)]
+        return out + [b for k, b in loc.items() if k.split(" ")[-1] in ("mix", "sell", "hold", "send", "give") and k[0] == "L"]
 
     def measure(self):
         p, bad = self.p, self.faults
@@ -292,8 +294,8 @@ class Ground:
             homes[q] = self.flood(p.drop(q))
             if not self.fits(*p.drop(q), 2):
                 bad.append(f"field.drop: {q}번 사람의 유닛이 나오는 자리 {tuple(round(v) for v in p.drop(q))} 가 좁거나 막혔습니다. 터 안의 트인 곳으로 옮기세요")
-            if not p.open and homes[q] & ground[p.lane(q)]:
-                bad.append(f"field: {q}번 사람의 터에서 길로 걸어 나갈 수 있습니다. 유닛이 길을 막습니다. 사이를 절벽이나 못 걷는 땅으로 끊거나, 일부러면 field.open 을 1 로 하세요")
+            if not p.open and not p.fence and homes[q] & ground[p.lane(q)]:
+                bad.append(f"field: {q}번 사람의 터에서 길로 걸어 나갈 수 있습니다. 유닛이 길을 막습니다. 사이를 절벽이나 못 걷는 땅으로 끊거나, 일부러면 field.open 을 1(나가서 싸운다)이나 2(나가면 돌려보낸다)로 하세요")
         for a in p.humans if p.each else ():
             for b in p.humans:
                 if a < b and homes[a] & homes[b]:
@@ -301,7 +303,7 @@ class Ground:
         self._halls(homes, ground)
         self._bases(homes, ground)
         loc = p.locations()
-        for key in ("mix", "sell", "hold", "send"):
+        for key in ("mix", "sell", "hold", "send", "give"):
             for n in p.lanes:
                 b = loc.get(f"L{n} {key}")
                 q = n if p.each else 1
@@ -329,12 +331,20 @@ class Ground:
                     at = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
                     if self.spot(at) not in floor or not self.fits(*at, 2):
                         self.faults.append(f"hall: {k} 자리({at[0]:.0f}, {at[1]:.0f})로 걸어갈 수 없거나 좁습니다. 상점의 바닥을 넓히거나 자리를 안쪽으로 옮기세요")
+        if p.gift:
+            (x, y), floor = p.gift["at"], self.flood((p.gift["at"][0] + p.gift["enter"][0], p.gift["at"][1] + p.gift["enter"][1]))
+            if not floor or floor & shut:
+                self.faults.append("gift: 선물 방이 막혔거나 터나 길과 걸어서 이어집니다. 방 바닥을 칠하고 사이를 막으세요")
+            self.faults += [f"gift.pads[{i}]: 선물 비콘까지 걸어갈 수 없습니다" for i, (a, b) in enumerate(p.gift["pads"][:p.people]) if self.spot((x + a, y + b)) not in floor]
         if p.arena:
             floor = self.flood(p.arena_place(*p.arena["enter"]))
             if floor & shut:
                 self.faults.append("arena: 보스가 있는 곳이 터나 길과 걸어서 이어집니다. 사이를 막으세요")
             if self.spot(p.arena_place(*p.arena["exit"])) not in floor:
                 self.faults.append("arena.exit: 보낸 유닛이 돌아오는 비콘까지 걸어갈 수 없습니다")
+            for k, b in p.locations().items():
+                if k.startswith("arena_far") and self.spot(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) not in floor:
+                    self.faults.append(f"arena: 유닛을 흩뜨릴 구석({(b[0] + b[2]) / 2:.0f}, {(b[1] + b[3]) / 2:.0f})이 못 걷는 땅입니다. 방의 네 구석에서 5칸 안쪽까지 바닥을 칠하세요")
             at = tuple(map(int, p.arena_place(*p.arena["boss"])))
             for b in p.arena["bosses"]:
                 if self.cli.nearest_legal(b["unit"], *at, self.w, self.h) != at:
@@ -383,6 +393,9 @@ class Ground:
             done[q] = True
             cells = collections.Counter((x // MINI, y // MINI) for x, y in homes[q] if self.room[y][x] > 1)
             self.seats[q] = [(x + .5, y + .5) for (x, y), n in cells.items() if n >= 8 and not any(within(b, x + .5, y + .5) for b in busy)]
+            if p.fence:                                    # 길에 들어서면 돌려보내니 길 밖에만 선다
+                out = [b for r in range(len(p.roads)) for b, _to in p.strips(p.lane(q), r)]
+                self.seats[q] = [c for c in self.seats[q] if not any(within(b, *c, .5) for b in out)]
             if p.open:                                     # 길 위의 칸은 짧은 무기만 쓴다
                 wide = max(r["width"] for r in p.roads) / 2 + .5
                 close = {c for c in self.seats[q] if min(along(*c, p.points(p.lane(q), r), p.roads[r]["loop"]) for r in range(len(p.roads))) <= wide}
@@ -423,6 +436,9 @@ class Ground:
         """두대드를 놓지 않을 칸: 길 가운데, 비콘, 건물, 나오는 곳."""
         p, out = self.p, set()
         boxes = list(self.busy()) + [b for k, b in p.locations().items() if " r" not in k and not k.endswith("zone")]
+        for q in p.humans if p.build else ():              # 본건물이 설 자리와 둘레
+            x, y = p.place(q, *p.build["bases"][q - 1]["at"])
+            boxes.append((x - 4, y - 3, x + 4, y + 4))
         for b in boxes:
             out |= {(x, y) for y in range(math.floor(b[1]) - 1, math.ceil(b[3]) + 1) for x in range(math.floor(b[0]) - 1, math.ceil(b[2]) + 1)}
         for n in p.lanes:

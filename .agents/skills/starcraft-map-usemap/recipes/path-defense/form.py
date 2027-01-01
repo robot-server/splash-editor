@@ -14,7 +14,7 @@ TABLE = """
 |dilemmas|목록|*|플레이어가 계속 하는 고민 2~4가지. 맵에는 안 들어간다
 |players|정수|*|사람 수 1~6
 |target|표|*|난이도와 길이
-|bend|표|={}|검사를 푸는 까닭(사용자가 한 말). copy 예시나 앞 맵과 비슷하게, road 짧은 길, still 길에 선 유닛을 아무것도 안 부수기
+|bend|표|={}|검사를 푸는 까닭(사용자가 한 말). copy 예시나 앞 맵과 비슷하게, road 짧은 길, still 길에 선 유닛을 아무것도 안 부수기, slow 강화나 기술이 1초 넘게 걸리기
 |map|표|*|맵 크기, 타일셋, 땅 그리기
 |field|표|*|적의 길과 유닛이 서는 터
 |hall|표|={}|비콘이 모인 상점. 기지를 지어 뽑기만 하는 맵은 뺀다
@@ -24,6 +24,9 @@ TABLE = """
 |pads|목록|=[]|상점의 비콘. 사기, 뽑기, 복권, 바꾸기가 모두 이것이다
 |merge|표|={}|합치기
 |sell|표|={}|유닛 팔기
+|patterns|목록|=[]|토큰을 여러 비콘에 그림대로 나눠 올리면 나오는 것
+|guides|목록|=[]|올라가면 설명이 뜨는 비콘 [{at, text}]. 상점의 좌표
+|gift|표|={}|유닛을 남에게 넘겨주는 방
 |buttons|표|={}|비콘 대신 건물의 생산 버튼으로 합치고 팔기
 |upgrade|표|={}|공격 강화. 빼면 없다
 |build|표|={}|기지를 지어 병력 뽑기. 빼면 없다
@@ -36,7 +39,7 @@ TABLE = """
 |lose|표|*|지는 법
 |win|표|*|이기는 법
 |modes|목록|=[]|시작할 때 고르는 난이도 2~4개. 비우면 바로 시작한다
-|options|표|={}|선택 항목 {send, headcount}
+|options|표|={}|선택 항목 {skip, host, board, follow, send, headcount}
 |text|표|*|글
 target|people|정수|*|난이도를 맞출 사람 수. 길이 저마다 따로면 1 로 재는 것과 같다
 target|level|글|*|easy, normal, hard, brutal
@@ -67,7 +70,7 @@ field|spots|목록|=null|each: 사람마다 {at: [x, y], flip: h·v·hv}. all �
 field|roads|목록|*|적의 길
 field|drop|목록|*|산 유닛이 나오는 곳. each 는 [x, y], all 은 사람마다 [[x, y], ...] 나 하나
 field|yard|목록|=null|강화 건물을 놓을 네모 [왼, 위, 오른, 아래]. all 은 사람마다 하나씩
-field|open|정수|=0|1 이면 유닛이 길로 걸어 나갈 수 있다. 길을 막으니 길을 쓸고 가는 산란체가 있어야 한다
+field|open|정수|=0|유닛이 길로 걸어 나갈 수 있나. 0 땅이 끊겨 못 나간다, 1 나가서 싸운다(길을 쓸고 가는 산란체가 있어야 한다), 2 나가면 트리거가 터로 돌려보낸다
 field.roads[]|points|목록|*|꺾이는 점 [[x, y], ...]. 고리면 도는 차례, 아니면 입구에서 출구까지
 field.roads[]|loop|정수|*|1 닫힌 고리를 계속 돈다, 0 입구에서 출구로 간다(닿으면 라이프가 준다)
 field.roads[]|width|수|=5|길의 너비. 명령을 내리는 자리의 크기가 된다
@@ -83,16 +86,23 @@ units{}|unit|글|*|영문 유닛 이름. 역할마다 달라야 한다
 units{}|name|글|*|맵에 보이는 이름
 units{}|power|수|=0|강화 전 초당 피해(작은·중간·큰 적의 평균). 0 이면 싸우지 않는 재료다
 units{}|air|수|=null|하늘을 칠 때의 초당 피해. 안 적으면 땅과 같은 비율
+units{}|spells|표|=null|직접 쓰는 기술 {기술 이름: 마나} 나 {기술 이름: {mana, damage}}. 처음부터 쓸 수 있다
+units{}|zap|정수|=0|마인을 하나 심거나 다크스웜을 한 번 뿌릴 때마다 내 길의 적이 이만큼 사라진다(보스는 남는다)
+units{}|posts|목록|=null|못 움직이는 포탑이 미리 서 있는 자리들 [[x, y], ...]. 터의 좌표. 하나 받을 때마다 하나가 켜져 내 것이 된다
+units{}|until|정수|=null|이 라운드가 열리면 사라진다. 처음에만 도와주는 유닛
 units{}|eud|표|=null|{range: 칸, cooldown: 프레임} 사거리와 공격 간격 바꾸기. EUD 를 쓴다
 pads[]|id|글|*|이름표(영문)
 pads[]|at|자리|*|가운데. 상점의 좌표
 pads[]|name|글|*|무엇을 주는가. 값은 저절로 붙는다
-pads[]|pay|묶음|*|내는 것 하나: {"ore": 50} 이나 {"토큰 이름표": 2}
+pads[]|pay|묶음|*|내는 것 하나: {"ore": 50} 이나 {"토큰 이름표": 2}. {"ore": 0} 은 거저
+pads[]|later|표|=null|{from: 라운드, pay: {...}} 그 라운드부터 값이 이렇게 바뀐다. 처음에만 싸게 팔 때
+pads[]|own|묶음|=null|이 유닛들을 가지고 있어야 나온다. 쓰지는 않는다. 다 모으면 마지막 유닛을 주는 수집
+pads[]|trade|묶음|=null|값과 함께 터에서 거둬 가는 유닛. 낡은 것을 새것으로 바꿔 줄 때
 pads[]|give|묶음|=null|받는 것. 아래 "주고받는 것"
 pads[]|draw|목록|=null|give 대신 랜덤: [[칸 수, {받는 것} 이나 null, "big"], ...]. 칸의 합은 2·4·8·16·32·64. null 은 꽝, big 은 모두에게 알린다
-pads[]|pity|표|=null|꽝이 이어지면 돌려주기 {blanks: 번, give: {...}}
+pads[]|pity|표|=null|바랄 때만. 꽝이 이어지면 돌려주기 {blanks: 번, give: {...}}
 pads[]|stock|정수|=null|한 사람이 살 수 있는 횟수
-pads[]|waves|자리|=null|[부터, 까지] 이 라운드에만 판다
+pads[]|waves|자리|=null|[부터, 까지] 이 라운드에만 판다. 끝나면 비콘과 견본이 사라진다
 pads[]|beacon|글|=Terran Beacon|비콘 종류
 pads[]|show|글|=null|곁에 세울 견본. 안 적으면 받는 유닛을 세우고, 없으면 안 세운다. none 은 안 세운다
 merge|at|자리|=null|재료를 올리는 비콘. 터의 좌표. 버튼으로 하면 buttons.hold 를 쓴다
@@ -111,24 +121,41 @@ buttons|needs|묶음|=null|버튼에 필요한 건물 {영문 이름: [x, y]}
 buttons|mix|표|=null|{unit, name} 합치기 버튼
 buttons|sell|표|=null|{unit, name} 팔기 버튼
 buttons|arena|표|=null|{unit, name} 보스에게 보내기 버튼
+buttons|gift|표|=null|{unit, name} 선물 방에 보내기 버튼
+patterns[]|name|글|*|이름. 맵에는 안 보인다
+patterns[]|put|묶음|*|{비콘 이름표: 토큰 수}. 저마다 그 비콘의 값보다 적게. 꼭 이대로 서 있어야 한다
+patterns[]|give|묶음|=null|받는 것
+patterns[]|draw|목록|=null|give 대신 랜덤
+patterns[]|picture|자리|=null|어디에 몇을 세우는지 작게 그려 둘 네모의 왼쪽 위. 상점의 좌표. 비콘의 자리를 3/10 으로 줄여 그린다
+guides[]|at|자리|*|비콘의 자리
+guides[]|text|글|*|올라가면 뜨는 글
+gift|at|자리|*|방의 왼쪽 위
+gift|size|자리|*|가로, 세로
+gift|enter|자리|*|보낸 유닛이 나오는 곳. gift 의 좌표
+gift|pads|목록|*|사람마다의 비콘 [[x, y], ...]. 남의 것을 밟으면 그 사람 유닛이 되고, 내 것을 밟으면 터로 돌아온다
+gift|send|자리|=null|터에서 밟으면 선물 방으로 가는 비콘. 버튼으로 하면 뺀다
 upgrade|ore|수|*|첫 단계의 미네랄
 upgrade|step|수|*|단계마다 더 드는 미네랄
 upgrade|percent|수|*|한 단계에 느는 피해(처음 피해의 %)
 upgrade|levels|정수|*|끝 단계 1~255
-upgrade|seconds|수|=1|한 단계에 걸리는 초
+upgrade|seconds|수|=0|한 단계에 걸리는 초. 0 이면 누르자마자 끝난다. 1초를 넘기려면 bend.slow 에 까닭을 적는다
 upgrade|lines|표|={}|건물마다 다르게 {영문 건물 이름: {ore, step, percent, levels}}
 upgrade|keep|정수|=0|이만큼의 건물만 남는다. 먼저 가진 유닛의 건물이 남는다. 0 이면 모두
-build|race|아무거나|*|terran, zerg, protoss 하나나 사람마다의 목록
+build|race|아무거나|*|terran, zerg, protoss, pick(대기실에서 저마다 고른다) 하나나 사람마다의 목록
 build|bases|목록|*|사람마다 {at: 본건물 가운데, back: 자원이 있는 쪽 [x, y] 방향}
 build|mines|표|={}|{patches, gas, ore} 캐는 맵일 때. 빼면 안 캔다
 build|price|수|=1|건물 값에 곱할 수
 build|seconds|수|=8|건물이 서는 초
 build|train|수|=5|유닛 하나가 나오는 초
 build|arms|표|*|뽑을 유닛 {units 의 이름표: {ore, gas}}
+build|techs|표|={}|직접 연구해 쓰는 기술 {기술 이름: {ore, gas, mana}}. 누르면 바로 끝난다. 연구하는 건물은 저절로 열린다
+build|extra|표|={}|모의가 못 재는 것 {영문 이름: {ore, gas, damage}}. Terran Medic, Terran Bunker, Terran Missile Turret, Terran Science Vessel, Protoss High Templar, Protoss Archon(합체), Protoss Photon Cannon, Protoss Shield Battery, Zerg Creep Colony, Zerg Sunken Colony, Zerg Spore Colony, Zerg Queen, Zerg Defiler
 income|start|묶음|*|시작할 때 저마다 받는 것
-income|kills|목록|=[]|[{every: 마리, give: {...}, upto: 마리}] 저마다 잡은 수로 받는 것
+income|kills|목록|=[]|[{every: 마리, give: {...}, from: 마리, upto: 마리}] 저마다 잡은 수로 받는 것
+income|packs|목록|=[]|[{foes: {적 이름표: 수}, give: {...}}] 저마다(길을 함께 쓰면 모두 더해) 그 적들을 그만큼씩 다 잡아야 받는 상. 한 번씩
+income|tolls|목록|=[]|[{kills: 마리, ore, gas}] 저마다 이만큼 잡으면 돈을 빼앗긴다. 빼앗은 뒤에 알린다
 income|seconds|목록|=[]|[{every: 초, give: {...}}] 시간마다
-income|idle|표|=null|{seconds, token} 그 토큰이 하나도 없이 이만큼 지나면 하나 준다
+income|idle|표|=null|바랄 때만. {seconds, token} 그 토큰이 하나도 없이 이만큼 지나면 하나 준다
 foes{}|unit|글|*|영문 유닛 이름. 적마다 달라야 한다
 foes{}|name|글|*|맵에 보이는 이름
 foes{}|hp|수|*|체력. 어림만 적고 --tune 으로 맞춘다
@@ -147,6 +174,7 @@ waves[].groups[]|foe|아무거나|*|foes 의 이름표. 2개나 4개의 목록�
 waves[].groups[]|count|정수|=null|모두 몇 마리(문마다, 터마다). 안 적으면 라운드가 끝날 때까지
 waves[].groups[]|gap|수|*|몇 초마다
 waves[].groups[]|burst|정수|=1|한 번에 몇 마리
+waves[].groups[]|room|정수|=null|나오는 자리에 적이 이만큼 이하일 때만 나온다. 1 이면 앞 적이 비키는 대로 이어서 나온다. gap 은 작게 적는다
 waves[].groups[]|start|수|=0|라운드가 열리고 몇 초 뒤부터
 waves[].groups[]|door|아무거나|=1|나오는 문의 번호(1부터), 번호 목록, all, 또는 mothers 의 id
 waves[].groups[]|hp|수|=100|foes 의 체력에 대한 %
@@ -167,7 +195,7 @@ arena|boss|자리|*|보스 건물의 가운데. arena 의 좌표
 arena|enter|자리|*|보낸 유닛이 나오는 곳
 arena|exit|자리|*|밟으면 터로 돌아오는 비콘
 arena|send|자리|=null|터에서 밟으면 보스에게 가는 비콘. 버튼으로 하면 뺀다
-arena|bosses|목록|*|{unit, name, hp, armor, from, until: 라운드, fail: lose·leave·{ore}, prize}
+arena|bosses|목록|*|{unit, name, hp, armor, from, until: 라운드, fail: lose·leave·{ore}, prize, tricks: [{do: scatter 유닛 흩뜨리기·pull 보스 앞으로 끌어당기기·shield 잠시 무적·expel 터로 내쫓기, every: 초, for: 무적인 초}]}
 lose|who|글|*|me 저마다, all 다 같이
 lose|pile|정수|=null|이만큼 쌓이면 진다
 lose|grace|수|=0|쌓인 채 이만큼 지나야 진다
@@ -182,6 +210,10 @@ modes[]|level|글|*|easy, normal, hard, brutal
 modes[]|hp|수|=100|적 체력의 % (1~100. 가장 어려운 것을 100 으로)
 modes[]|count|수|=100|적 수의 %
 modes[]|pay|수|=100|라운드마다 받는 미네랄의 %
+options|skip|표|=null|다음 라운드를 바로 부르는 비콘 {at, wait: 다시 부를 때까지의 초}. 상점의 좌표. 나올 적이 다 나온 뒤에만 된다
+options|host|정수|=0|1 이면 난이도와 다음 라운드를 방장(1번)만 고른다
+options|follow|정수|=0|1 이면 비콘에서 유닛을 얻을 때마다 화면이 그 유닛에게 간다
+options|board|글|=null|점수판에 보일 것: kills 잡은 수, pile 쌓인 적, lives 라이프. 안 적으면 지는 법에 맞춘다
 options|send|표|=null|돈 보내기 {ore, at: 사람마다의 비콘 [[x, y], ...]}. 상점의 좌표
 options|headcount|표|=null|사람 수 보정. 사용자가 바랄 때만. {count: [혼자, 둘, ... 일 때 적 수의 %]}
 """
@@ -204,6 +236,17 @@ item|받는 것 하나를 적는 꼴. ${name} ${n}|
 beacon|비콘의 이름|pads
 merge_pad|합치는 비콘의 이름|merge_pad
 sell_pad|파는 비콘의 이름|sell_pad
+later|값이 바뀌는 비콘의 이름 뒤에 붙는 말. ${n} ${price}|later
+free|값이 없는 비콘의 값|free
+early|아직 안 파는 비콘을 밟았을 때. ${n}|early
+opened|도중에 새 비콘이 열릴 때. ${name}|early
+closing|이번 라운드까지만 판다고 알릴 때. ${name}|closing
+need_own|모아야 할 유닛이 모자랄 때. ${what}|own
+need_trade|거둬 갈 유닛이 없을 때. ${what}|trade
+guide_pad|설명이 뜨는 비콘의 이름|guide
+skip|방장이 다음 라운드를 불렀을 때|skip
+skip_wait|아직 못 부를 때|skip
+skip_pad|다음 라운드를 부르는 비콘의 이름|skip
 got|비콘에서 받았을 때. ${what}|pads
 poor|모자랄 때. ${price}|pads
 crowded|유닛이 나올 자리가 꽉 찼을 때|pads
@@ -221,6 +264,16 @@ rest|쉬는 라운드가 열릴 때. ${n} ${clock}|rest
 next|다음 라운드의 적. ${foes}|-
 given|라운드마다 받는 것. ${what}|given
 income|잡은 수나 시간으로 받았을 때. ${what}|-
+pack|정한 적을 다 잡아 상을 받을 때. ${what}|packs
+toll|돈을 빼앗겼을 때. ${what}|tolls
+zap|마인이나 다크스웜으로 적을 없앴을 때. ${name} ${n}|zap
+fade|도와주던 유닛이 사라질 때. ${name}|until
+gift|유닛을 남에게 보냈을 때. ${to}|gift
+gift_pad|사람마다의 선물 비콘의 이름|gift
+scatter|보스가 유닛을 흩뜨릴 때|scatter
+pull|보스가 유닛을 끌어당길 때|pull
+shield|보스가 잠시 무적일 때|shield
+expel|보스가 유닛을 내쫓을 때|expel
 idle|토큰이 없어 하나 받을 때|idle
 warn|쌓였을 때. ${count} ${limit}|pile
 grace|한도를 넘었을 때. ${limit}|grace
@@ -247,14 +300,14 @@ SHAPES = {
     "정수": lambda v: isinstance(v, int) and not isinstance(v, bool),
     "글": lambda v: isinstance(v, str) and bool(v),
     "자리": lambda v: isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(a, (int, float)) for a in v),
-    "묶음": lambda v: isinstance(v, dict) and all(isinstance(a, (int, float, list)) for a in v.values()),
+    "묶음": lambda v: isinstance(v, dict) and all(isinstance(a, (int, float, list)) and not isinstance(a, bool) for a in v.values()),
     "목록": lambda v: isinstance(v, (list, tuple)),
     "표": lambda v: isinstance(v, dict),
     "아무거나": lambda v: True,
 }
 FIELDS = [line.split("|", 4) for line in TABLE.strip().split("\n")]
 WORDS = [line.split("|") for line in TEXTS.strip().split("\n")]
-QUIET = {"on", "wobble", "down", "closed", "how", "burst", "start", "hp", "leak", "armor", "door", "next", "power", "width", "doors", "beacon", "hidden", "boss", "again"}   # 너무 잦아 알리지 않는 기본값
+QUIET = {"on", "wobble", "down", "closed", "how", "burst", "start", "hp", "leak", "armor", "door", "next", "power", "width", "doors", "beacon", "hidden", "boss", "again", "zap", "open"}   # 너무 잦아 알리지 않는 기본값
 
 
 def places(design, spot):

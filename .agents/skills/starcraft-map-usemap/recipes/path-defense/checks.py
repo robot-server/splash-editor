@@ -6,7 +6,7 @@ import os
 import re
 
 import form
-from common import HERE, SIZES, WORKERS
+from common import HERE, SIZES, SPELLS, WORKERS
 from plan import outcomes
 
 NO_FOE = {"Protoss Arbiter", "Danimoth (Arbiter)", "Protoss Observer", "Protoss Dark Templar", "Protoss Dark Templar (Hero)", "Zeratul (Dark Templar)", "Zerg Broodling",
@@ -58,6 +58,16 @@ def _frame(p):
             for q in other["points"] if j != i else ():
                 if tuple(q) not in {tuple(x) for x in pts} and min(_far(q, a, b) for a, b in zip(pts, pts[1:] + (pts[:1] if r["loop"] else []))) < (r["width"] + other["width"]) / 2 - 1:
                     bad.append(f"field.roads[{j}] 의 점 {q} 가 roads[{i}] 위에 있어 적이 길을 바꿉니다. 길이 만나는 곳은 두 길에 같은 점을 적고, 엇갈리는 곳에는 점을 두지 마세요")
+    if d["field"]["open"] not in (0, 1, 2):
+        bad.append("field.open: 0, 1, 2 가운데 하나입니다")
+    if d["upgrade"] and d["upgrade"]["seconds"] > 1 and "slow" not in d["bend"]:
+        bad.append("upgrade.seconds: 강화는 누르면 바로 끝나게 합니다(1초 안). 일부러 오래 걸리게 하려면 bend.slow 에 까닭을 적으세요")
+    for on, rows in ((p.gift, [("gift.enter", p.gift.get("enter"))] + [(f"gift.pads[{i}]", q) for i, q in enumerate(p.gift.get("pads") or [])]),):
+        if on and len(on["pads"]) != p.people:
+            bad.append(f"gift.pads: 사람 수({p.people})만큼 적으세요")
+        bad += [f"{k}: 방({on['size'][0]}x{on['size'][1]}) 안의 자리로 적으세요" for k, q in rows if on and q and not all(1.5 <= a <= b - 1.5 for a, b in zip(q, on["size"]))]
+    if p.gift and not p.gift["send"] and not p.buttons.get("gift"):
+        bad.append("gift.send: 선물 방으로 가는 비콘을 적거나 buttons.gift 를 적으세요")
     if p.open and not any(m["crush"] for m in p.mothers) and "still" not in d["bend"]:
         bad.append("field.open: 유닛이 길로 나가면 적을 막아 세울 수 있습니다. 길을 쓸고 가는 산란체(mothers[].crush)를 두거나, 일부러면 bend.still 에 까닭을 적으세요")
     if d["map"]["tileset"] == "Installation" and (p.build or p.arena):
@@ -77,11 +87,13 @@ def _get(p):
     bad += [f"pads: 이름표 {k} 가 둘입니다" for k, n in ids.items() if n > 1]
     if p.pads and not d["hall"]:
         bad.append("hall: 비콘(pads)이 있으면 상점 자리를 적으세요")
-    if (p.pads or d["modes"]) and d["hall"]:
+    if (p.guides or p.skip) and not d["hall"]:
+        bad.append("hall: guides 와 options.skip 의 비콘은 상점에 있습니다. 상점 자리를 적으세요")
+    if (p.pads or d["modes"] or p.skip or p.guides) and d["hall"]:
         miss = [q for q in p.humans if not p.hall_of(q)]
         if miss:
             bad.append(f"hall.spots: {miss}번 사람이 쓰는 상점이 없습니다. people 에 넣으세요")
-    marks = [(x["id"], x["at"]) for x in p.pads] + [(f"modes {m['name']}", m["at"]) for m in d["modes"]] + [(f"send {i + 1}", q) for i, q in enumerate((d["options"].get("send") or {}).get("at", []))]
+    marks = [(f"guides[{i}]", x["at"]) for i, x in enumerate(p.guides)] + ([("options.skip", p.skip["at"])] if p.skip else []) + [(x["id"], x["at"]) for x in p.pads] + [(f"modes {m['name']}", m["at"]) for m in d["modes"]] + [(f"send {i + 1}", q) for i, q in enumerate((d["options"].get("send") or {}).get("at", []))]
     for i, (a, p1) in enumerate(marks):
         for b, p2 in marks[i + 1:]:
             if abs(p1[0] - p2[0]) < 4.5 and abs(p1[1] - p2[1]) < 4:
@@ -100,10 +112,23 @@ def _get(p):
         elif "Critter" in unit:
             bad.append(f"{where}: 크리터는 저 혼자 돌아다니며 비콘을 밟습니다. 시민을 쓰세요")
     made = collections.Counter(k for _w, g in p.gives() for k in g) + collections.Counter(list(p.build.get("arms", {})))
-    spent = set(pays) | {k for r in p.merge.get("rules", []) for k in r["needs"]} | set(p.sell.get("prices", {}))
+    spent = set(pays) | {k for x in p.pads for k in (*(x["own"] or {}), *(x["trade"] or {}))} | {k for k, v in p.units.items() if v["spells"]} | {k for r in p.merge.get("rules", []) for k in r["needs"]} | set(p.sell.get("prices", {}))
     for k, v in p.units.items():
         if not made[k]:
             bad.append(f"units.{k}: 얻는 길이 없습니다. pads, merge, income.start, build.arms 가운데 한 곳에서 주거나 지우세요")
+        for n, x in (v["spells"] or {}).items():
+            if v["unit"] not in SPELLS[n][4]:
+                bad.append(f"units.{k}.spells: {v['unit']} 은 {n} 을 못 씁니다. 쓸 수 있는 유닛: {', '.join(SPELLS[n][4])}")
+            elif isinstance(x, dict) and ("damage" in x and SPELLS[n][2] is None or set(x) - {"mana", "damage"}):
+                bad.append(f"units.{k}.spells.{n}: mana 와 damage 를 적습니다. damage 는 {', '.join(s for s, r in SPELLS.items() if r[2] is not None)} 에만 됩니다")
+        if v["zap"] and not {"Spider Mines", "Dark Swarm"} & set(v["spells"] or {}):
+            bad.append(f"units.{k}.zap: 마인(Spider Mines)이나 다크스웜(Dark Swarm)을 쓰는 유닛에만 적습니다")
+        if v["posts"] is not None and (not p.each or p.stats[v["unit"]]["id"] < 106):
+            bad.append(f"units.{k}.posts: 길이 저마다 따로인 맵(field.share: each)에서, 못 움직이는 포탑(Floor Gun Trap, Zerg Sunken Colony 따위)에만 적습니다")
+        elif v["posts"] is None and p.stats[v["unit"]]["id"] >= 106:
+            bad.append(f"units.{k}.posts: {v['unit']} 은 못 움직입니다. 미리 서 있을 자리를 적으세요")
+        if v["until"] is not None and not 2 <= v["until"] <= len(p.waves):
+            bad.append(f"units.{k}.until: 2~{len(p.waves)} 라운드 가운데 적으세요")
         if not v["power"] and k not in spent:
             bad.append(f"units.{k}: 싸우지도 않고 합치는 데도 안 쓰입니다. power 를 적거나 merge 의 재료로 쓰세요")
     for k in p.tokens:
@@ -123,14 +148,44 @@ def _get(p):
         if x["pity"] and k in x["pity"]["give"]:
             dry, run = sum(m for m, g, _b in rows if not g) / total, x["pity"]["blanks"]
             back += x["pity"]["give"][k] * dry ** run * (1 - dry) / (1 - dry ** run)          # 꽝이 run 번 이어질 몫
-        if back >= n * .97:
+        if n and back >= n * .97:
             bad.append(f"pads.{x['id']}: {n}을 내고 평균 {back:.2f} 을 돌려받아 끝없이 늘어납니다. 꽝을 늘리거나 값을 올리세요")
-        elif back > n * .85:
+        elif n and back > n * .85:
             look.append(f"pads.{x['id']}: 낸 것의 {back / n:.0%} 를 돌려받습니다. 이것만 되풀이하기 쉽습니다")
         if k in p.tokens and n > 12:
             bad.append(f"pads.{x['id']}.pay: 비콘 위에 {n}기가 함께 서기 어렵습니다. 12 아래로 하세요")
+        if x["later"] and not 2 <= x["later"]["from"] <= len(p.waves):
+            bad.append(f"pads.{x['id']}.later.from: 2~{len(p.waves)} 라운드 가운데 적으세요")
         if x["waves"] and not 1 <= x["waves"][0] <= x["waves"][1]:
             bad.append(f"pads.{x['id']}.waves: [부터, 까지] 입니다")
+    for i, x in enumerate(p.patterns):
+        price = {q["id"]: next(iter(q["pay"].items())) for q in p.pads}
+        over = [k for k, n in x["put"].items() if k in price and n >= price[k][1]]
+        if over:
+            bad.append(f"patterns[{i}].put: {', '.join(over)} 에는 그 비콘의 값보다 적게 세워야 합니다. 값만큼 서면 그 비콘이 먼저 가져갑니다")
+        if len({price[k][0] for k in x["put"]}) != 1 or price[next(iter(x["put"]))][0] == "ore":
+            bad.append(f"patterns[{i}].put: 같은 토큰을 내는 비콘만 적습니다")
+        if bool(x["give"]) == bool(x["draw"]):
+            bad.append(f"patterns[{i}]: give 와 draw 가운데 하나만 적으세요")
+        if len(x["put"]) > 8:
+            bad.append(f"patterns[{i}].put: 비콘은 여덟 곳까지입니다")
+    for i, x in enumerate(d["income"]["packs"]):
+        if set(x) != {"foes", "give"} or not x["foes"]:
+            bad.append(f"income.packs[{i}]: {{\"foes\": {{적: 수}}, \"give\": {{...}}}} 꼴입니다")
+            continue
+        for f, n in x["foes"].items():
+            most = sum(p.born(j, g) / len(g["foes"]) for j, w in enumerate(p.waves) for g in w["groups"] if f in g["foes"])
+            if n > most:
+                bad.append(f"income.packs[{i}]: {p.name(f)} 는 모두 {most:.0f}마리 나오는데 {n}마리를 잡으라고 합니다")
+    for i, x in enumerate(d["income"]["tolls"]):
+        if set(x) - {"kills", "ore", "gas"} or "kills" not in x or not (x.get("ore") or x.get("gas")):
+            bad.append(f"income.tolls[{i}]: {{\"kills\": 마리, \"ore\": 수, \"gas\": 수}} 꼴입니다")
+    off = {"kills", "pile", "lives", None}
+    if d["options"].get("board") not in off or d["options"].get("board") == "lives" and not p.lose["lives"] or d["options"].get("board") == "pile" and not p.lose["pile"]:
+        bad.append("options.board: kills, pile(쌓이면 지는 맵), lives(라이프가 있는 맵) 가운데 하나입니다")
+    if p.skip and set(p.skip) != {"at", "wait"}:
+        bad.append("options.skip: {\"at\": [x, y], \"wait\": 초} 꼴입니다")
+    bad += [f"options: 모르는 칸 {k}. 쓸 수 있는 것: skip, host, board, follow, send, headcount" for k in d["options"] if k not in ("skip", "host", "board", "follow", "send", "headcount") and not k.startswith("_")]
     weaken = [(w, g["weaken"]) for w, g in p.gives() if "weaken" in g]
     bad += [f"{w}: weaken 은 적의 체력을 이 %로 맞춥니다. 10~60 으로 하세요. 그보다 적게 남은 적은 도로 찹니다" for w, n in weaken if not 10 <= n <= 60]
     if weaken:
@@ -151,8 +206,8 @@ def _get(p):
         for k, x in p.pressed().items():
             if x["unit"] in {u["unit"] for u in (*p.units.values(), *p.foes.values(), *p.tokens.values())}:
                 bad.append(f"buttons.{k}.unit: {x['unit']} 은 다른 데 쓰는 유닛입니다. 버튼을 누르면 모두 사라지니 안 쓰는 것으로 하세요")
-        if "mix" in p.pressed() and not p.merge or "sell" in p.pressed() and not p.sell or "arena" in p.pressed() and not p.arena:
-            bad.append("buttons: 버튼이 하는 일(merge, sell, arena)이 설계에 없습니다")
+        if any(k in p.pressed() and not on for k, on in (("mix", p.merge), ("sell", p.sell), ("arena", p.arena), ("gift", p.gift))):
+            bad.append("buttons: 버튼이 하는 일(merge, sell, arena, gift)이 설계에 없습니다")
     return bad, look
 
 
@@ -241,7 +296,7 @@ def _waves(p):
                 bad.append(f"{at}: gap 은 0.08초, burst 는 1~12, hp 는 1~100% 입니다")
                 continue
             if g["count"] and not bad:
-                end = g["start"] + (p.pulses(i, g, max(m["count"] for m in p.levels)) - 1) * g["gap"]
+                end = g["start"] + (p.pulses(i, g, max(m["count"] for m in p.levels)) - 1) * p.pace(g)
                 if end > w["seconds"] - 1:
                     bad.append(f"{at}: 다 나오는 데 {end:.0f}초 걸리는데 라운드는 {w['seconds']}초입니다. gap 을 줄이거나 seconds 를 늘리세요")
             if g["must"] is not None and not any(p.foes[f]["boss"] for f in g["foes"]):
@@ -303,8 +358,10 @@ def _ends(p):
             bad.append(f"mothers.{m['id']}: 산란체는 모두가 함께 막는 맵(field.share: all)의 닫힌 고리에서만 돕니다. road 와 from 은 1부터입니다")
     for i, b in enumerate(p.arena.get("bosses", [])):
         need = {"unit", "name", "hp", "from", "until"}
-        if need - set(b) or set(b) - need - {"armor", "fail", "prize"}:
-            bad.append(f"arena.bosses[{i}]: {', '.join(sorted(need))} 은 꼭, armor fail prize 는 빼도 됩니다")
+        if need - set(b) or set(b) - need - {"armor", "fail", "prize", "tricks"}:
+            bad.append(f"arena.bosses[{i}]: {', '.join(sorted(need))} 은 꼭, armor fail prize tricks 는 빼도 됩니다")
+        elif any(set(t) - {"do", "every", "for"} or t.get("do") not in ("scatter", "pull", "shield", "expel") or not 2 <= t.get("every", 0) <= 600 for t in b.get("tricks") or []):
+            bad.append(f"arena.bosses[{i}].tricks: {{\"do\": scatter·pull·shield·expel, \"every\": 2~600초}} 꼴입니다. shield 에는 for(무적인 초)를 적을 수 있습니다")
         elif not 1 <= b["from"] <= b["until"] <= len(p.waves) or i and b["from"] <= p.arena["bosses"][i - 1]["until"]:
             bad.append(f"arena.bosses[{i}]: from ~ until 은 라운드 번호이고 앞 보스와 겹치지 않게 합니다")
     if p.arena and not p.arena["send"] and not p.buttons.get("arena"):
@@ -333,7 +390,7 @@ def _words(p):
     goal = "".join(t["objectives"])
     if not {"\x03", "\x06", "\x07"} <= set(goal):
         bad.append("text.objectives: 할 일은 \\u0003 노랑, 이기는 법은 \\u0007 초록, 지는 법은 \\u0006 빨강으로 눈에 띄게 하세요. 끝나면 \\u0002 로 돌아옵니다")
-    skip = {"title", "description", "forces", "briefing", "board", "sign", "ore", "token", "join", "item", "life", "beacon", "merge_pad", "sell_pad", "merge_rule", "sounds", "tips", "objectives"}
+    skip = {"title", "description", "forces", "briefing", "board", "sign", "ore", "token", "join", "item", "life", "beacon", "merge_pad", "sell_pad", "merge_rule", "sounds", "tips", "objectives", "later", "free", "gas", "guide_pad", "skip_pad", "gift_pad"}
     dull = [k for k, v in t.items() if k not in skip and not k.startswith("_") and not re.search(r"[\x03\x06\x07]", "".join(v) if isinstance(v, list) else str(v))]
     if dull:
         look.append(f"text: 색이 없는 글 {', '.join(dull)}. 먼저 봐야 할 낱말 하나는 색으로 띄우세요")

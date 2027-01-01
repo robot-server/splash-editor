@@ -35,6 +35,22 @@ SPEED = {
 LINES = {7: ("Terran Engineering Bay", "Terran Science Facility"), 8: ("Terran Armory", "Terran Science Facility"), 9: ("Terran Armory", "Terran Science Facility"),
          10: ("Zerg Evolution Chamber", "Zerg Hive"), 11: ("Zerg Evolution Chamber", "Zerg Hive"), 12: ("Zerg Spire", "Zerg Hive"),
          13: ("Protoss Forge", "Protoss Templar Archives"), 14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon")}
+# 직접 쓰는 기술: 이름 → (번호, 안 적었을 때의 마나, 피해를 적는 무기 번호나 None, 그 피해의 원래 값, 쓰는 유닛)
+SPELLS = {
+    "Stim Packs": (0, 0, None, 0, ("Terran Marine", "Jim Raynor (Marine)", "Terran Firebat", "Gui Montag (Firebat)")),
+    "Lockdown": (1, 100, None, 0, ("Terran Ghost", "Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran")),
+    "EMP Shockwave": (2, 100, None, 0, ("Terran Science Vessel", "Magellan (Science Vessel)")),
+    "Spider Mines": (3, 0, 6, 125, ("Terran Vulture", "Jim Raynor (Vulture)")),
+    "Tank Siege Mode": (5, 0, None, 0, ("Terran Siege Tank (Tank Mode)", "Edmund Duke (Tank Mode)")),
+    "Irradiate": (7, 75, 34, 250, ("Terran Science Vessel", "Magellan (Science Vessel)")),
+    "Yamato Gun": (8, 150, 30, 260, ("Terran Battlecruiser", "Norad II (Battlecruiser)", "Hyperion (Battlecruiser)", "Arcturus Mengsk (Battlecruiser)", "Gerard DuGalle (BattleCruiser)")),
+    "Dark Swarm": (14, 100, None, 0, ("Zerg Defiler", "Unclean One (Defiler)")),
+    "Plague": (15, 150, None, 0, ("Zerg Defiler", "Unclean One (Defiler)")),
+    "Ensnare": (17, 75, None, 0, ("Zerg Queen", "Matriarch (Queen)")),
+    "Psionic Storm": (19, 75, 84, 14, ("Protoss High Templar", "Tassadar (Templar)", "Aldaris (Templar)", "Infested Kerrigan (Infested Terran)")),
+}
+SIEGED = {"Terran Siege Tank (Tank Mode)": (27, 70 / 30), "Edmund Duke (Tank Mode)": (28, 150 / 70)}      # 시즈 모드의 무기 번호와, 탱크 모드에 견준 피해
+MINE, SWARM = "Vulture Spider Mine", "Dark Swarm"                                                          # 트리거 글의 이름
 FLOATS = {"Terran Barracks", "Terran Factory", "Terran Starport", "Terran Engineering Bay", "Terran Science Facility", "Terran Command Center"}
 WORKERS = {"Terran SCV", "Zerg Drone", "Protoss Probe"}
 # 트리거의 변수로 쓰는 죽음 수의 유닛. 맵에 나올 수 없고 저절로 죽지 않는 것만 모았다. 주인(사람, 7번, 8번)이 다르면 같은 유닛을 나눠 쓴다

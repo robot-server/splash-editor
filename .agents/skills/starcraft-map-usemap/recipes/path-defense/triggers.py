@@ -4,11 +4,12 @@
 사람 칸의 변수는 그 사람의 트리거만 바꾼다. 빈자리와 나간 사람의 칸에 쓰는 것은 게임이 무시하기 때문이다. 판 전체의 값은 7번과 8번 칸에만 둔다.
 터가 저마다면 그 사람의 트리거가 자기 길에 적을 내보내고, 함께면 7번이 내보낸다. 그래서 빈자리에는 적이 안 나온다.
 """
-from common import FOE, ME, SYS, RecipeError, cycles, scmap, ticks
+from common import FOE, ME, NEUTRAL, SYS, RecipeError, cycles, scmap, ticks
 from plan import CARRY, CROWD, outcomes
 
 ZERO, HURRY = "Countdown Timer(At most, 0)", 2       # 다 잡으면 시계를 HURRY 로 줄여 다음 라운드를 부른다
 CHOOSE, SWEEP = 25, 2.5                              # 난이도를 고르는 초, 멈춘 적에게 다시 길을 일러 주는 간격(초)
+NOBODY = f"Player {NEUTRAL}"                          # 견본, 비콘, 아직 안 켠 포탑의 주인
 WON, LOST, LATE = 2, 1, 3                            # over 의 값
 
 
@@ -118,9 +119,17 @@ class Triggers:
                 out += [f'Modify Unit Hit Points("{FOE}", "{u}", {n}, 0, "{self.zone(lane)}")' for u in small]
             elif k in self.p.tokens:
                 out.append(self.put("me", f"owe {k}", "Add", n))
+            elif k.startswith("mana "):
+                out.append(f'Modify Unit Energy("{ME}", "{self.p.units[k[5:]]["unit"]}", {n}, 0, "Anywhere")')
+            elif self.p.units[k]["posts"]:                 # 미리 서 있는 포탑을 하나씩 켠다
+                out.append(f'Give Units to Player("{NOBODY}", "{ME}", "{self.p.units[k]["unit"]}", {n}, "{self.zone(lane)}")')
             else:
                 out.append(f'Create Unit("{ME}", "{self.p.units[k]["unit"]}", {n}, "P{p} drop")')
         return out
+
+    def follow(self, p, give):
+        """얻은 유닛에게 화면을 옮긴다."""
+        return [f'Center View("P{p} drop")'] * bool(self.d["options"].get("follow") and any(k in self.p.units and not self.p.units[k]["posts"] for k in give or {}))
 
     def switches(self, low, bits):
         return [f'Switch("Switch{b + 1}", {"set" if bits >> b & 1 else "not set"})' for b in low]
@@ -133,11 +142,14 @@ class Triggers:
             self.shop(p)
             self.income(p)
             self.works(p)
+            self.powers(p)
+            self.gifts(p)
         for n in self.p.lanes:
             self.lane(n)
         self.march()
         self.mothers()
         self.arena()
+        self.tricks()
         self.extras()
         self.ending()
         return self.out
@@ -162,7 +174,7 @@ class Triggers:
             self.add(f"Player {q}", [], [
                 f'Set Mission Objectives("{self.objectives()}")', *self.board(), *lives, ore("Set To", 0), *self.gift(q, d["income"]["start"]),
                 f'Center View("{at}")', *([self.put(SYS, "crowd", "Add", 1)] if "last" in d["win"]["by"] or d["options"].get("headcount") else []), *self.tell("start")], once=True)
-        sizes = [sum(n for n, *_x in outcomes(x)) for x in [*p.pads, *p.merge.get("rules", [])]] + [len(g["foes"]) for _w, g in p.groups() if p.each]
+        sizes = [sum(n for n, *_x in outcomes(x)) for x in [*p.pads, *p.patterns, *p.merge.get("rules", [])]] + [len(g["foes"]) for _w, g in p.groups() if p.each]
         bits = max(sizes, default=1).bit_length() - 1
         for n in {x for x in sizes if x & (x - 1)}:
             raise RecipeError(f"랜덤의 칸을 모두 더하면 {n} 입니다. 2, 4, 8, 16, 32, 64 가운데 하나가 되게 하세요")
@@ -177,16 +189,22 @@ class Triggers:
         if not d["modes"]:
             self.add(FOE, [], [self.put(SYS, "mode", "Set To", 1), self.put(SYS, "go", "Set To", 1)], once=True)
             return
+        hosts = self.hosts()
         self.add(self.humans, [], self.tell("choose", names=p.text["join"].join(m["name"] for m in d["modes"])), once=True)
         for q in p.humans:
             for i, m in enumerate(d["modes"], 1):
                 spot = f"H{p.hall_of(q)} mode{i}"
-                self.add(f"Player {q}", [bring(ME, "Men", spot, "At least", 1), self.has(SYS, "mode", "Exactly", 0)], [self.put(SYS, "mode", "Set To", i)], once=True)
+                if q in hosts:
+                    self.add(f"Player {q}", [bring(ME, "Men", spot, "At least", 1), self.has(SYS, "mode", "Exactly", 0)], [self.put(SYS, "mode", "Set To", i)], once=True)
                 self.add(f"Player {q}", [bring(ME, "Men", spot, "At least", 1)], [move("Men", spot, f"P{q} desk")])
         for i, m in enumerate(d["modes"], 1):
             self.add(self.humans, [self.has(SYS, "mode", "Exactly", i)], self.tell("mode", name=m["name"]), once=True)
         self.add(FOE, [self.has(SYS, "mode", "Exactly", 0), ZERO], [self.put(SYS, "mode", "Set To", (len(d["modes"]) + 1) // 2)], once=True)
         self.add(FOE, [self.has(SYS, "mode", "At least", 1)], begin + [remove(SYS, p.mode_beacon, "All", f"H{n} mode{i}") for n in range(1, len(p.halls) + 1) for i in range(1, len(d["modes"]) + 1)], once=True)
+
+    def hosts(self):
+        """난이도와 다음 라운드를 고를 수 있는 사람들."""
+        return [1] if self.d["options"].get("host") else list(self.p.humans)
 
     def line(self, text):
         from form import say
@@ -195,9 +213,10 @@ class Triggers:
     def board(self):
         """점수판: 라이프, 쌓인 적, 잡은 수 가운데 지는 법에 맞는 것."""
         title, lose = self.p.say("board"), self.d["lose"]
-        if lose["lives"] or (lose["pile"] and self.p.each):
+        show = self.d["options"].get("board") or ("lives" if lose["lives"] else "pile" if lose["pile"] else "kills")
+        if show == "lives" or show == "pile" and self.p.each:
             return ["Leaderboard Computer Players(disabled)", f'Leader Board Points("{title}", Custom)']
-        if lose["pile"]:
+        if show == "pile":
             return ["Leaderboard Computer Players(enabled)", f'Leader Board Control At Location("{title}", "Men", "Anywhere")']
         return ["Leaderboard Computer Players(disabled)", f'Leader Board Kills("{title}", "Men")']
 
@@ -269,49 +288,84 @@ class Triggers:
             return
         desk, quiet, hush = f"P{p} desk", self.has("me", "quiet", "Exactly", 0), self.put("me", "quiet", "Set To", cycles(5))
         self.add(who, [self.has("me", "quiet", "At least", 1)], [self.put("me", "quiet", "Subtract", 1)])
+        self.patterns(p)
+        for i, x in enumerate(plan.guides, 1):
+            spot = f"H{hall} guide{i}"
+            self.add(who, [bring(ME, "Men", spot, "At least", 1)], [move("Men", spot, desk), f'Display Text Message(Always Display, "{self.line(x["text"])}")'])
         for number, pad in enumerate(plan.pads, 1):
             (k, n), spot = next(iter(pad["pay"].items())), f"H{hall} {pad['id']}"
+            change = pad["later"]
             rows = outcomes(pad)
             unit = self.d["runner"]["unit"] if k == "ore" else plan.tokens[k]["unit"]
             # 밟기 전에 무엇인지 알린다. 같은 비콘을 되풀이해 쓰는 동안은 한 번만 뜬다
             for other in (self.has("me", "near", "At most", number - 1), self.has("me", "near", "At least", number + 1)):
                 self.add(who, [bring(ME, unit, f"H{hall} ~{pad['id']}", "At least", 1), other],
-                         [self.put("me", "near", "Set To", number), f'Display Text Message(Always Display, "\x03{pad["name"]}\x02  {plan.price(pad["pay"])}")'])
+                         [self.put("me", "near", "Set To", number), f'Display Text Message(Always Display, "\x03{pad["name"]}\x02  {plan.tag(pad)}")'])
             back = move(unit, spot, desk)
-            on = bring(ME, unit, spot, "At least", 1 if k == "ore" else n)
-            pay = [back, ore("Subtract", n)] if k == "ore" else [remove(ME, unit, n, spot)]
-            able = [f'Accumulate("{ME}", At least, {n}, ore)'] if k == "ore" else []
-            stock = f"stock {pad['id']}"
+            stock, here = f"stock {pad['id']}", bring(ME, unit, spot, "At least", 1)
             if pad["waves"]:
                 lo, hi = pad["waves"]
-                for shut in ([self.wave(lo - 1, "At most")] if lo > 1 else [], [self.wave(hi + 1, "At least")]):
-                    if shut:
-                        self.add(who, [bring(ME, unit, spot, "At least", 1), *shut], [back, *self.tell("sold_out")])
+                if lo > 1:
+                    self.add(who, [here, self.wave(lo - 1, "At most")], [back, *self.tell("early", n=lo)])
+                    self.add(who, [self.wave(lo, "At least")], [f'Minimap Ping("{spot}")', *self.tell("opened", name=pad["name"])], once=True)
+                if hi < self.last:
+                    self.add(who, [here, self.wave(hi + 1, "At least")], [back, *self.tell("sold_out")])
             if pad["stock"]:
-                self.add(who, [bring(ME, unit, spot, "At least", 1), self.has("me", stock, "At least", pad["stock"])], [back, *self.tell("sold_out")])
-                pay.append(self.put("me", stock, "Add", 1))
-            if k == "ore":
-                self.add(who, [on, f'Accumulate("{ME}", At most, {n - 1}, ore)'], [back, *self.tell("poor", price=plan.price(pad["pay"]))])
-            elif n > 1:                                  # 하나씩 걸어오는 동안 되풀이하지 않게 뜸을 들인다
-                self.add(who, [bring(ME, unit, spot, "At least", 1), bring(ME, unit, spot, "At most", n - 1), quiet], [hush, *self.tell("poor", price=plan.price(pad["pay"]))])
-            if any(u in plan.units for _n, g, _b in rows for u in g or {}):
-                self.add(who, [on, bring(ME, "Men", f"P{p} drop", "At least", CROWD)], [back, *self.tell("crowded")])
-            dry = f"dry {pad['id']}"
+                self.add(who, [here, self.has("me", stock, "At least", pad["stock"])], [back, *self.tell("sold_out")])
+            for u in {u for _n, g, _b in rows for u in g or {} if u in plan.units and plan.units[u]["posts"]}:      # 켤 포탑이 안 남았다
+                self.add(who, [here, bring(NOBODY, plan.units[u]["unit"], self.zone(plan.lane(p)), "At most", 0)], [back, *self.tell("sold_out")])
+            for key, word in (("own", "need_own"), ("trade", "need_trade")):
+                for u, m in (pad[key] or {}).items():
+                    self.add(who, [here, f'Command("{ME}", "{plan.units[u]["unit"]}", At most, {m - 1})'], [back, *self.tell(word, what=plan.what(pad[key]))])
+            for when, n in ([([self.wave(change["from"] - 1, "At most")], n), ([self.wave(change["from"], "At least")], change["pay"][k])] if change else [([], n)]):
+                self.sale(p, pad, k, n, when)
+
+    def sale(self, p, pad, k, n, when):
+        """비콘 하나를 한 가지 값으로 파는 트리거. 값이 도중에 바뀌면 when 에 그 라운드의 조건이 온다."""
+        plan, who, spot, desk = self.p, f"Player {p}", f"H{self.p.hall_of(p)} {pad['id']}", f"P{p} desk"
+        unit, rows, stock, price = self.d["runner"]["unit"] if k == "ore" else plan.tokens[k]["unit"], outcomes(pad), f"stock {pad['id']}", plan.price({k: n})
+        quiet, hush, back, here = self.has("me", "quiet", "Exactly", 0), self.put("me", "quiet", "Set To", cycles(5)), move(unit, spot, desk), bring(ME, unit, spot, "At least", 1)
+        on = bring(ME, unit, spot, "At least", 1 if k == "ore" else n)
+        pay = [back, *([ore("Subtract", n)] if n else [])] if k == "ore" else [remove(ME, unit, n, spot)]
+        able = [f'Accumulate("{ME}", At least, {n}, ore)'] if k == "ore" and n else []
+        if pad["stock"]:
+            pay.append(self.put("me", stock, "Add", 1))
+        pay += [remove(ME, plan.units[u]["unit"], m, self.zone(plan.lane(p))) for u, m in (pad["trade"] or {}).items()]
+        if k == "ore" and n:
+            self.add(who, [on, *when, f'Accumulate("{ME}", At most, {n - 1}, ore)'], [back, *self.tell("poor", price=price)])
+        elif n > 1:                                  # 하나씩 걸어오는 동안 되풀이하지 않게 뜸을 들인다
+            self.add(who, [here, *when, bring(ME, unit, spot, "At most", n - 1), quiet], [hush, *self.tell("poor", price=price)])
+        if any(u in plan.units for _n, g, _b in rows for u in g or {}):
+            self.add(who, [on, *when, bring(ME, "Men", f"P{p} drop", "At least", CROWD)], [back, *self.tell("crowded")])
+        dry = f"dry {pad['id']}"
+        for i, low, bits in blocks(rows):
+            _n, give, big = rows[i]
+            acts = [*pay, *self.gift(p, give), *self.follow(p, give)]
+            if give is None:
+                acts += [*([self.put("me", dry, "Add", 1)] if pad["pity"] else []), *self.tell("blank")]
+            else:
+                acts += [*([self.put("me", dry, "Set To", 0)] if pad["pity"] else []), *self.tell("got", what=plan.what(give, pad["name"]))]
+            if big:
+                acts.append(self.put(SYS, "big next", "Set To", self.bigs().index(plan.what(give)) + 1))
+            self.add(who, [on, *when, *able, *self.switches(low, bits)], acts)
+        if pad["pity"]:
+            self.add(who, [self.has("me", dry, "At least", pad["pity"]["blanks"])], [self.put("me", dry, "Set To", 0), *self.gift(p, pad["pity"]["give"]), *self.tell("pity", what=plan.what(pad["pity"]["give"]))])
+
+    def patterns(self, p):
+        """토큰을 여러 비콘에 그림대로 나눠 올리면 나오는 것. 저마다 그 비콘의 값보다 적어 복권은 안 긁힌다."""
+        plan, who, hall = self.p, f"Player {p}", self.p.hall_of(p)
+        for x in plan.patterns:
+            unit, rows = plan.tokens[plan.pay_of(x)]["unit"], outcomes(x)
+            exact = [bring(ME, unit, f"H{hall} {k}", "Exactly", n) for k, n in x["put"].items()]
             for i, low, bits in blocks(rows):
                 _n, give, big = rows[i]
-                acts = [*pay, *self.gift(p, give)]
-                if give is None:
-                    acts += [*([self.put("me", dry, "Add", 1)] if pad["pity"] else []), *self.tell("blank")]
-                else:
-                    acts += [*([self.put("me", dry, "Set To", 0)] if pad["pity"] else []), *self.tell("got", what=plan.what(give, pad["name"]))]
+                acts = [remove(ME, unit, n, f"H{hall} {k}") for k, n in x["put"].items()] + self.gift(p, give) + self.follow(p, give) + (self.tell("got", what=plan.what(give)) if give else self.tell("blank"))
                 if big:
                     acts.append(self.put(SYS, "big next", "Set To", self.bigs().index(plan.what(give)) + 1))
-                self.add(who, [on, *able, *self.switches(low, bits)], acts)
-            if pad["pity"]:
-                self.add(who, [self.has("me", dry, "At least", pad["pity"]["blanks"])], [self.put("me", dry, "Set To", 0), *self.gift(p, pad["pity"]["give"]), *self.tell("pity", what=plan.what(pad["pity"]["give"]))])
+                self.add(who, [*exact, *self.switches(low, bits)], acts)
 
     def bigs(self):
-        return list(dict.fromkeys(self.p.what(g) for pad in self.p.pads for _n, g, b in outcomes(pad) if b))
+        return list(dict.fromkeys(self.p.what(g) for pad in self.p.offers for _n, g, b in outcomes(pad) if b))
 
     def income(self, p):
         """잡은 수와 시간으로 받는 것. 저마다 한 번씩 도는 트리거라 세는 칸이 필요 없다."""
@@ -320,6 +374,12 @@ class Triggers:
             for g in gives:
                 loud = any(k != "ore" and k not in plan.tokens for k in g)      # 자주 오는 돈과 토큰은 조용히 준다
                 self.add(who, [f'Kill("{ME}", "Men", At least, {n})'], self.gift(p, g) + (self.tell("income", what=plan.what(g)) if loud else []), once=True)
+        mine = ME if plan.each else self.us
+        for x in self.d["income"]["packs"]:
+            self.add(who, [f'Kill("{mine}", "{plan.foes[f]["unit"]}", At least, {n})' for f, n in x["foes"].items()], self.gift(p, x["give"]) + self.tell("pack", what=plan.what(x["give"])), once=True)
+        for x in self.d["income"]["tolls"]:
+            lost = {k: x[k] for k in ("ore", "gas") if x.get(k)}
+            self.add(who, [f'Kill("{ME}", "Men", At least, {x["kills"]})'], [f'Set Resources("{ME}", Subtract, {n}, {k})' for k, n in lost.items()] + self.tell("toll", what=plan.what(lost)), once=True)
         for x in self.d["income"]["seconds"]:
             key = f"timer {x['every']}"
             self.add(who, [self.has(SYS, "go", "Exactly", 1)], [self.put("me", key, "Add", 1)])
@@ -392,7 +452,44 @@ class Triggers:
                 for q in plan.humans:
                     if q != p:
                         self.add(who, [bring(ME, unit(k), f"L{q} zone", "At least", 1)], [move(unit(k), f"L{q} zone", drop)])
+        if plan.fence:                                    # 길로 나간 유닛은 터로 걸어 돌아온다
+            for r in range(len(plan.roads)):
+                for i in range(len(plan.strips(lane, r))):
+                    at = f"L{lane} r{r} s{i}"
+                    self.add(who, [bring(ME, "Men", at, "At least", 1)], [order(ME, "Men", at, drop)])
+        for k, v in plan.units.items():
+            if v["until"]:
+                self.add(who, [self.wave(v["until"], "At least")], [f'Kill Unit("{ME}", "{v["unit"]}")', *self.tell("fade", name=v["name"])], once=True)
         self.keep(p)
+
+    def powers(self, p):
+        """마인을 심거나 다크스웜을 뿌리면 그것이 사라지며 길의 적 몇을 데려간다. 보스는 안 데려간다."""
+        plan, who, zone = self.p, f"Player {p}", self.zone(self.p.lane(p))
+        small = [f["unit"] for f in plan.foes.values() if not f["boss"]]
+        for k, sign, n in plan.zaps:
+            owner = "All players" if sign == "Dark Swarm" else ME      # 다크스웜은 뿌린 사람의 것이 아니다
+            self.add(who, [bring(owner, sign, zone, "At least", 1)], [remove(owner, sign, 1, zone), self.put("me", "zap", "Add", n), *self.tell("zap", name=plan.name(k), n=n)])
+        if plan.zaps:
+            for u in small:
+                self.add(who, [self.has("me", "zap", "At least", 1), bring(FOE, u, zone, "At least", 1)], [f'Kill Unit At Location("{FOE}", "{u}", 1, "{zone}")', self.put("me", "zap", "Subtract", 1)])
+            self.add(who, [self.has("me", "zap", "At least", 1), *(bring(FOE, u, zone, "At most", 0) for u in small)], [self.put("me", "zap", "Set To", 0)])
+
+    def gifts(self, p):
+        """선물 방. 남의 비콘을 밟으면 그 사람의 유닛이 되고, 그 사람의 트리거가 자기 터로 데려간다."""
+        plan, who, lane, pressed = self.p, f"Player {p}", self.p.lane(p), self.p.pressed()
+        if not plan.gift:
+            return
+        if "gift" in pressed:
+            self.add(who, [f'Command("{ME}", "{pressed["gift"]["unit"]}", At least, 1)'], [f'Remove Unit("{ME}", "{pressed["gift"]["unit"]}")', move("Men", f"L{lane} hold", "gift_in")])
+        else:
+            self.add(who, [bring(ME, "Men", f"L{lane} give", "At least", 1)], [move("Men", f"L{lane} give", "gift_in")])
+        for q in plan.humans:
+            on = bring(ME, "Men", f"gift{q}", "At least", 1)
+            if q == p:
+                self.add(who, [on], [move("Men", f"gift{q}", f"P{p} drop")])
+            else:
+                self.add(who, [on, self.has(SYS, f"here{q}", "At least", 1)], [f'Give Units to Player("{ME}", "Player {q}", "Men", All, "gift{q}")', *self.tell("gift", to=f"{q}P")])
+                self.add(who, [on], [move("Men", f"gift{q}", "gift_in")])      # 빈자리에는 못 준다
 
     def keep(self, p):
         """강화 건물을 keep 채만 남긴다. line 칸은 가진 계열을 비트로 모은 값이다."""
@@ -466,7 +563,8 @@ class Triggers:
                 pick = self.switches(range(len(g["foes"]).bit_length() - 1), b)
                 # 선택지가 여럿이면 적이 나오는 쪽이 스스로 스위치를 섞는다. 사람 것과 겹치지 않게 뒤 번호를 쓴다
                 pick = [x.replace('"Switch', '"Switch3') for x in pick] if not plan.each else pick
-                self.add(who, [self.wave(i), *mode, self.has(mine, f"queue{k}", "At least", 1), self.has(mine, f"gap{k}", "Exactly", 0), *alive, *pick],
+                free = [bring(FOE, "Men", spots[0], "At most", g["room"])] if g["room"] else []      # 앞 적이 비켜야 다음 적이 나온다
+                self.add(who, [self.wave(i), *mode, self.has(mine, f"queue{k}", "At least", 1), self.has(mine, f"gap{k}", "Exactly", 0), *alive, *free, *pick],
                          [f'Create Unit with Properties("{FOE}", "{plan.foes[f]["unit"]}", {g["burst"]}, "{s}", {plan.presets.index(plan.percent(g, level)) + 1})' for s in spots]
                          + [self.put(mine, f"queue{k}", "Subtract", 1), self.put(mine, f"gap{k}", "Set To", cycles(g["gap"]))] + ([self.put(SYS, "sweep", "Set To", 0)] if mother is not None else []))
 
@@ -594,10 +692,53 @@ class Triggers:
             else:
                 self.add(who, [bring(ME, "Men", f"L{lane} send", "At least", 1)], [move("Men", f"L{lane} send", "arena_in")])
 
+    def tricks(self):
+        """보스가 살아 있는 동안 정한 때마다 하는 방해. 세는 칸은 방해마다 하나이고 보스가 없으면 0 이다."""
+        plan, spots = self.p, [f"arena_far{i}" for i in range(4)]
+        if plan.tricks():
+            self.add(SYS, [], ['Set Switch("Switch33", randomize)', 'Set Switch("Switch34", randomize)'])
+        for j, (k, t) in enumerate(plan.tricks()):
+            key, alive, due = f"trick{j}", self.has(SYS, "boss", "Exactly", 2 * k + 2), cycles(t["every"])
+            self.add(SYS, [alive], [self.put(SYS, key, "Add", 1)])
+            now = [alive, self.has(SYS, key, "Exactly", due)]
+            self.add(self.humans, [alive, self.has(SYS, key, "Exactly", due), bring(ME, "Men", "arena_all", "At least", 1)], self.tell(t["do"]))
+            boss = plan.arena["bosses"][k]["unit"]
+            if t["do"] == "scatter":
+                for i, at in enumerate(spots):
+                    self.add(SYS, [*now, *(f'Switch("Switch{33 + b}", {"set" if i >> b & 1 else "not set"})' for b in (0, 1))], [move("Men", "arena_all", at, who=h) for h in self.humans])
+            elif t["do"] == "pull":
+                self.add(SYS, now, [order(h, "Men", "arena_all", "arena_boss") for h in self.humans])
+            elif t["do"] == "expel":
+                self.add(SYS, now, [move("Men", "arena_all", f"P{p} drop", who=f"Player {p}") for p in plan.humans])
+            else:
+                self.add(SYS, now, [f'Set Invincibility("{FOE}", "{boss}", "arena_all", enabled)'])
+                due += cycles(t.get("for", 5))
+                self.add(SYS, [alive, self.has(SYS, key, "Exactly", due)], [f'Set Invincibility("{FOE}", "{boss}", "arena_all", disabled)'])
+            self.add(SYS, [self.has(SYS, key, "At least", due + 1)], [self.put(SYS, key, "Set To", 0)])      # 8번이 정한 것을 사람들이 다음 바퀴에 본다
+
+    def call(self, p):
+        """다음 라운드 바로 부르기. 나올 적이 다 나왔고, 시계가 0 이 되면 지는 보스가 없을 때만 된다."""
+        plan, who, spot, skip = self.p, f"Player {p}", f"H{self.p.hall_of(p)} skip", self.p.skip
+        on, back, mine = bring(ME, "Men", f"H{self.p.hall_of(p)} skip", "At least", 1), move("Men", spot, f"P{p} desk"), "me" if plan.each else SYS
+        for n in range(1, self.last) if p in self.hosts() else ():
+            risky = [plan.foes[f]["unit"] for i, _k, g, f in plan.boss_groups() if i == n - 1 and g["must"] is not None] + [b["unit"] for b in plan.arena.get("bosses", []) if b["until"] == n]
+            self.add(who, [on, self.wave(n), self.has(SYS, "rested", "Exactly", 0), f"Countdown Timer(At least, {HURRY + 1})", *self.emptied(mine, n), *(bring(FOE, u, "Anywhere", "At most", 0) for u in dict.fromkeys(risky))],
+                     [back, f"Set Countdown Timer(Set To, {HURRY})", self.put(SYS, "rested", "Set To", cycles(skip["wait"])), *self.tell("skip")])
+        self.add(who, [on], [back, *self.tell("skip_wait")])
+
     # --- 나머지 ---
 
     def extras(self):
         plan, d = self.p, self.d
+        for p in plan.humans if plan.skip else ():
+            self.call(p)
+        if plan.skip:
+            self.add(SYS, [self.has(SYS, "rested", "At least", 1)], [self.put(SYS, "rested", "Subtract", 1)])
+        for pad in plan.pads:                               # 판매가 끝난 비콘은 견본과 값까지 치운다. 마지막으로 파는 라운드에 미리 알린다
+            if pad["waves"] and pad["waves"][1] < self.last:
+                hi, show = pad["waves"][1], plan.sample(pad)
+                self.add(self.humans, [self.wave(hi, "At least")], self.tell("closing", name=pad["name"]), once=True)
+                self.add(SYS, [self.wave(hi + 1, "At least")], [x for n in range(1, len(plan.halls) + 1) for x in ([remove(NOBODY, show, "All", f"H{n} ~{pad['id']}")] if show else []) + [remove(NOBODY, pad["beacon"], "All", f"H{n} {pad['id']}")]] + [remove(NOBODY, plan.signs()[pad["id"]][0], "All", "Anywhere")], once=True)
         for i, what in enumerate(self.bigs(), 1):             # 큰 당첨은 7번이 받아 모두에게 한 바퀴 동안 보인다
             self.add(FOE, [self.has(SYS, "big next", "Exactly", i)], [self.put(SYS, "big", "Set To", i), self.put(SYS, "big next", "Set To", 0)])
             self.add(self.humans, [self.has(SYS, "big", "Exactly", i)], self.tell("big", what=what))
@@ -611,7 +752,7 @@ class Triggers:
                     self.add(f"Player {p}", [on, rich, there], [move(unit, spot, desk), ore("Subtract", send["ore"]), ore("Add", send["ore"], f"Player {q}"), *self.tell("sent", n=send["ore"], to=f"{q}P")])
                 self.add(f"Player {p}", [on], [move(unit, spot, desk), *(self.tell("poor", price=plan.price({"ore": send["ore"]})) if p != q else [])])
         # 사람이 있다는 표시. 나가거나 진 사람의 길을 치운다. 적이 남으면 맵의 유닛 수만 먹는다
-        if plan.each or send:
+        if plan.each or send or plan.gift:
             for p in plan.humans:
                 self.add(f"Player {p}", [], [self.put(SYS, f"here{p}", "Set To", 24)])
                 self.add(SYS, [self.has(SYS, f"here{p}", "At least", 1)], [self.put(SYS, f"here{p}", "Subtract", 1)])

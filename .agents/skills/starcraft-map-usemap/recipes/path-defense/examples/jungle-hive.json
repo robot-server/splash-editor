@@ -1,9 +1,9 @@
 {
- "concept": "밀림 한가운데 땅콩 모양 옛길을 여왕벌이 돌며 벌레를 낳는다. 네 기지가 길가에 진을 치고 여왕벌을 피해 가며 줄인다.",
+ "concept": "밀림 한가운데 땅콩 모양 옛길을 여왕벌이 돌며 벌레를 낳고 돈을 빼앗는다. 저마다 고른 종족으로 지은 네 기지가 길가에 진을 치고 여왕벌을 피해 가며 줄인다.",
  "dilemmas": [
   "일꾼을 더 늘릴까, 지금 병력을 뽑을까",
   "길 위에서 센 유닛으로 쓸어 담을까, 여왕벌이 올 때마다 빼는 것이 귀찮으니 길가에 세울까",
-  "나는 벌레가 섞이기 전에 무엇을 갖출까"
+  "여왕벌이 돈을 빼앗기 전에 무엇에 먼저 쓸까. 병력, 기술, 강화"
  ],
  "players": 4,
  "ready": 75,
@@ -241,52 +241,82 @@
   "rifle": {
    "unit": "Terran Marine",
    "name": "소총수",
-   "power": 9
+   "power": 8
   },
   "flame": {
    "unit": "Terran Firebat",
    "name": "방역반",
    "power": 22
   },
+  "snipe": {
+   "unit": "Terran Ghost",
+   "name": "저격수",
+   "power": 16
+  },
+  "bike": {
+   "unit": "Terran Vulture",
+   "name": "지뢰 오토바이",
+   "power": 18
+  },
   "walker": {
    "unit": "Terran Goliath",
    "name": "보행 전차",
-   "power": 22,
+   "power": 18,
    "air": 26
   },
   "tank": {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "전차",
-   "power": 34
+   "power": 28
+  },
+  "ship": {
+   "unit": "Terran Battlecruiser",
+   "name": "전함",
+   "power": 90
   },
   "blade": {
    "unit": "Protoss Zealot",
    "name": "칼잡이",
-   "power": 24
+   "power": 29
   },
   "strider": {
    "unit": "Protoss Dragoon",
    "name": "네발 전차",
-   "power": 24
+   "power": 34
   },
   "mole": {
    "unit": "Protoss Reaver",
    "name": "폭탄벌레차",
-   "power": 30
+   "power": 46
   },
   "hawk": {
    "unit": "Protoss Corsair",
    "name": "매",
-   "power": 16
+   "power": 22
+  },
+  "fang": {
+   "unit": "Zerg Zergling",
+   "name": "송곳니",
+   "power": 20
+  },
+  "spit": {
+   "unit": "Zerg Hydralisk",
+   "name": "침벌레",
+   "power": 38
+  },
+  "spine": {
+   "unit": "Zerg Lurker",
+   "name": "가시벌레",
+   "power": 60
+  },
+  "wing": {
+   "unit": "Zerg Mutalisk",
+   "name": "날개뱀",
+   "power": 42
   }
  },
  "build": {
-  "race": [
-   "terran",
-   "protoss",
-   "protoss",
-   "terran"
-  ],
+  "race": "pick",
   "bases": [
    {
     "at": [
@@ -345,6 +375,13 @@
     "ore": 80,
     "gas": 15
    },
+   "snipe": {
+    "ore": 70,
+    "gas": 40
+   },
+   "bike": {
+    "ore": 80
+   },
    "walker": {
     "ore": 110,
     "gas": 40
@@ -352,6 +389,10 @@
    "tank": {
     "ore": 150,
     "gas": 80
+   },
+   "ship": {
+    "ore": 350,
+    "gas": 200
    },
    "blade": {
     "ore": 90
@@ -367,6 +408,112 @@
    "hawk": {
     "ore": 130,
     "gas": 80
+   },
+   "fang": {
+    "ore": 50
+   },
+   "spit": {
+    "ore": 75,
+    "gas": 20
+   },
+   "spine": {
+    "ore": 70,
+    "gas": 60
+   },
+   "wing": {
+    "ore": 100,
+    "gas": 70
+   }
+  },
+  "techs": {
+   "Stim Packs": {
+    "ore": 150,
+    "gas": 50
+   },
+   "Spider Mines": {
+    "ore": 100,
+    "gas": 50
+   },
+   "Tank Siege Mode": {
+    "ore": 150,
+    "gas": 100
+   },
+   "Lockdown": {
+    "ore": 150,
+    "gas": 100,
+    "mana": 50
+   },
+   "Yamato Gun": {
+    "ore": 100,
+    "gas": 100,
+    "mana": 25
+   },
+   "Irradiate": {
+    "ore": 150,
+    "gas": 100,
+    "mana": 50
+   },
+   "EMP Shockwave": {
+    "ore": 200,
+    "gas": 100,
+    "mana": 50
+   },
+   "Psionic Storm": {
+    "ore": 150,
+    "gas": 150,
+    "mana": 50
+   },
+   "Ensnare": {
+    "ore": 60,
+    "gas": 60,
+    "mana": 50
+   }
+  },
+  "extra": {
+   "Terran Medic": {
+    "ore": 50,
+    "gas": 20
+   },
+   "Terran Bunker": {
+    "ore": 60
+   },
+   "Terran Science Vessel": {
+    "ore": 120,
+    "gas": 150
+   },
+   "Protoss High Templar": {
+    "ore": 60,
+    "gas": 120
+   },
+   "Protoss Archon": {
+    "ore": 0,
+    "damage": 60
+   },
+   "Terran Missile Turret": {
+    "ore": 50,
+    "damage": 40
+   },
+   "Protoss Photon Cannon": {
+    "ore": 90,
+    "damage": 30
+   },
+   "Protoss Shield Battery": {
+    "ore": 60
+   },
+   "Zerg Creep Colony": {
+    "ore": 45
+   },
+   "Zerg Sunken Colony": {
+    "ore": 30,
+    "damage": 60
+   },
+   "Zerg Spore Colony": {
+    "ore": 30,
+    "damage": 30
+   },
+   "Zerg Queen": {
+    "ore": 60,
+    "gas": 60
    }
   }
  },
@@ -374,56 +521,89 @@
   "ore": 100,
   "step": 50,
   "percent": 15,
-  "levels": 12,
-  "seconds": 8
+  "levels": 12
  },
  "income": {
   "start": {
-   "ore": 150
+   "ore": 450,
+   "gas": 200
   },
   "kills": [
    {
-    "every": 100,
+    "every": 50,
+    "from": 350,
+    "upto": 600,
     "give": {
-     "ore": 150
+     "ore": 250,
+     "gas": 100
     }
+   }
+  ],
+  "tolls": [
+   {
+    "kills": 50,
+    "ore": 200,
+    "gas": 100
+   },
+   {
+    "kills": 100,
+    "ore": 200,
+    "gas": 100
+   },
+   {
+    "kills": 150,
+    "ore": 200,
+    "gas": 100
+   },
+   {
+    "kills": 200,
+    "ore": 250,
+    "gas": 100
+   },
+   {
+    "kills": 300,
+    "ore": 250,
+    "gas": 100
    }
   ]
  },
  "foes": {
   "ant": {
-   "unit": "Zerg Zergling",
+   "unit": "Devouring One (Zergling)",
    "name": "개미",
-   "hp": 67
+   "hp": 98
   },
   "beetle": {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "딱정벌레",
-   "hp": 403,
+   "hp": 695,
    "armor": 1
   },
   "wasp": {
-   "unit": "Zerg Mutalisk",
+   "unit": "Kukulza (Mutalisk)",
    "name": "말벌",
-   "hp": 425
+   "hp": 484
   },
   "spider": {
    "unit": "Infested Kerrigan (Infested Terran)",
    "name": "사마귀",
-   "hp": 463,
+   "hp": 571,
    "armor": 2
   },
   "scarab": {
-   "unit": "Zerg Ultralisk",
+   "unit": "Torrasque (Ultralisk)",
    "name": "장수풍뎅이",
-   "hp": 1126,
+   "hp": 1070,
    "armor": 4
   }
+ },
+ "options": {
+  "board": "kills"
  },
  "mothers": [
   {
    "id": "queen",
-   "unit": "Zerg Queen",
+   "unit": "Matriarch (Queen)",
    "name": "여왕벌",
    "road": 1,
    "from": 1,
@@ -448,7 +628,7 @@
  },
  "text": {
   "title": "밀림 옛길 벌레 떼",
-  "description": "1~4인 협동. 기지를 지어 병력을 뽑고, 옛길을 도는 벌레 떼를 줄이세요. 1700마리를 잡으면 이기고 260마리가 쌓이면 집니다.",
+  "description": "1~4인 협동. 종족은 대기실에서 고릅니다. 기지를 지어 병력을 뽑고, 옛길을 도는 벌레 떼를 줄이세요. 1700마리를 잡으면 이기고 260마리가 쌓이면 집니다.",
   "forces": [
    "개척단",
    "벌레 떼"
@@ -460,18 +640,21 @@
   ],
   "objectives": [
    "\u0003할 일\u0002: 기지를 짓고 병력을 뽑아 길가에 세우기. 길에는 건물을 못 짓습니다",
-   "\u0003조심\u0002: \u0004여왕벌\u0002이 지나가면 길 위의 유닛이 부서집니다",
-   "\u0003보상\u0002: 저마다 \u0004${every1}마리\u0002 잡을 때마다 미네랄",
+   "\u0003무기\u0002: \u0004스팀팩, 마인, 시즈, 락다운, 야마토, 이레디에이트, EMP, 스톰, 인스네어\u0002를 연구해 쓰세요. 누르면 바로 끝납니다. 방어 건물도 됩니다",
+   "\u0003조심\u0002: \u0004여왕벌\u0002이 지나가면 길 위의 유닛이 부서집니다. 잡은 수가 늘면 돈도 빼앗아 갑니다",
    "\u0007이기는 법\u0002: 모두 합쳐 \u0004${kills}마리\u0002 잡기",
    "\u0006지는 법\u0002: 길에 \u0004${limit}마리\u0002가 쌓이면 다 같이 집니다"
   ],
-  "board": "길 위의 벌레",
+  "board": "잡은 수",
   "start": [
+   "고른 종족의 \u0003본건물과 일꾼 넷\u0002으로 시작합니다.",
    "\u0003일꾼\u0002으로 미네랄을 캐고 건물을 지으세요.",
    "벌레는 우리를 안 때립니다. \u0006여왕벌\u0002만 피하면 됩니다.",
    "\u0003나는 벌레\u0002가 곧 섞이니 하늘을 쏘는 유닛도 준비하세요."
   ],
   "ore": "미네랄 ${n}",
+  "gas": "가스 ${n}",
+  "toll": "\u0006여왕벌이 돈을 빼앗아 갔습니다!\u0002 \u0004${what}\u0002",
   "join": ", ",
   "item": "${name} ${n}",
   "wave": "\u0003${n}단계\u0002: \u0004${foes}\u0002",
