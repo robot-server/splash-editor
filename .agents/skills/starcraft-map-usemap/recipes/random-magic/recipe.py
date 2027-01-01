@@ -24,7 +24,7 @@ import land                                                 # noqa: E402
 import likeness                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
-from design import COOLDOWN, CORE, KNOW, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
+from design import COOLDOWN, CORE, KNOW, MISSILE, SECONDS, STEPS, Design, RecipeError, plain, read_json     # noqa: E402
 from simulate import Ground                                 # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
@@ -128,7 +128,12 @@ def definitions(d):
         if unit == "Terran Siege Tank (Tank Mode)":          # 시즈를 해도 같은 몸이다
             out[d.ids["Terran Siege Tank (Siege Mode)"]] = {"hp": row.get("hp"), "armor": row.get("armor"), "guns": {}}
     for name, (unit, _key, _need) in d.buttons.items():
-        out[d.ids[unit]] = {"minerals": d.cost(name), "seconds": d.rules["press_time"], "guns": {}}
+        out.setdefault(d.ids[unit], {"guns": {}}).update(minerals=d.cost(name), seconds=d.rules["press_time"])
+    build = d.rules.get("build") or {}
+    for unit in d.workers():
+        out.setdefault(d.ids[unit], {"guns": {}}).update(minerals=d.prices[unit], seconds=build.get("seconds", 10))
+    if d.nuke():
+        out[d.ids[MISSILE]] = {"minerals": d.nuke()["price"], "seconds": d.nuke()["seconds"], "guns": {}}
     return out
 
 
@@ -150,8 +155,9 @@ def fill_tables(sections, d):
         for gun, damage in row["guns"].items():
             struct.pack_into("<H", unix, 228 * 16 + gun * 2, damage)
             struct.pack_into("<H", unix, 228 * 16 + 260 + gun * 2, 0)
-    # 생산은 마법 버튼 셋만 열고 나머지는 모두 막는다. 트리거의 Create Unit 은 이 표를 보지 않는다
-    puni, able = table["PUNI"], {d.ids[b[0]] for b in d.buttons.values()}
+    # 생산은 마법 버튼, 일꾼이 지을 것, 핵만 열고 나머지는 모두 막는다. 트리거의 Create Unit 은 이 표를 보지 않는다
+    able = {d.ids[b[0]] for b in d.buttons.values()} | {n for n, row in definitions(d).items() if "minerals" in row}
+    puni = table["PUNI"]
     puni[228 * 12:228 * 13] = bytes(int(i in able) for i in range(228))
     puni[228 * 13:] = b"\1" * (228 * 12)
     pupx = table["PUPx"]              # 업그레이드 건물이 없으므로 모두 막는다
@@ -232,12 +238,17 @@ def read_slow(d, triggers):
 def shown_names(d):
     """맵에 보이는 유닛 이름."""
     t = d.texts
+    ours = {u for s in d.squads.values() for u in s["units"]}
     out = {d.tower["unit"]: t["tower_name"], d.mage["unit"]: d.mage["name"],
            **{b[0]: s["name"] if d.choose else t[k + "_name"] for (k, b), s in zip(d.buttons.items(), d.spells if d.choose else d.buttons)}}
     out |= {x["show"]: f"{x['name']} {x['price']}원" for x in d.rules.get("shop", [])}       # 사기 전에 값이 보이게
     if d.rules["lose"] == "core":
         out[d.rules["core"]["unit"]] = d.rules["core"]["name"]
     out |= {r["unit"]: r["name"] for r in d.foes.values()} | {s["sign"]: s["name"] for s in d.spells if "sign" in s}
+    if d.nuke() and "silo_name" in t:
+        out["Terran Nuclear Silo"] = t["silo_name"]
+    # 부대에 나오는 유닛은 늘 알던 이름이어야 우리를 고를 수 있다. 같은 유닛이 마법 버튼이나 적이어도 이름을 바꾸지 않는다
+    out = {k: v for k, v in out.items() if k not in ours}
     return {k: d.fill(v) for k, v in (out | {s["summon"]["unit"]: s["summon"]["name"] for s in d.spells if "summon" in s}).items()}
 
 
@@ -271,10 +282,11 @@ def build(d, out, check=True, tell=print, draft=False):
         if bad and not draft:
             quality.refuse(bad)
         cli.set_map_name(d.fill(d.texts["title"]), d.description())
-        scmap.setup_usemap_players(cli, len(d.seats), [*([CORE] if d.rules["lose"] == "core" else []), 7, 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
+        scmap.setup_usemap_players(cli, len(d.seats), [*([CORE] if d.rules["lose"] == "core" else []), 8], d.map.get("race", "terran"), d.map.get("foe_race", "zerg"))
         for n, name in enumerate(d.texts["forces"], 1):
             cli.edit("force", "set", work, str(n), "--name", d.fill(name), "--random-allies", "off")
-        cli.edit("player", "set", work, "8", "--force", "3")
+        if d.rules["lose"] == "core":
+            cli.edit("player", "set", work, "8", "--force", "3")
         cli.edit("unitdef", "sync-weapons", work, install())
         for name, shown in shown_names(d).items():
             cli.edit("unitdef", "set", work, name, "--name", shown)

@@ -1,6 +1,6 @@
 Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
 Conditions:
-	Bring("Current Player", "@mage@", "well", At least, 1);
+	Bring("Current Player", "Men", "well", At least, 1);
 	Deaths("Player 8", "@phase@", Exactly, 2);
 	Deaths("Current Player", "@my_used@", Exactly, 0);
 

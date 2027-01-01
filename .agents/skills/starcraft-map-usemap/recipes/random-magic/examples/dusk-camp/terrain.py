@@ -13,7 +13,7 @@ def layers(w, h):
     fight = join(plain, gates, camp)
     walk = join(fight, rooms, hall)
     river = shore(w, h, fight, 0, 5, 4)
-    towers = where(w, h, lambda x, y: any(a - 1 <= x <= a + 11 for a in (3, 17, 67, 81)) and 21 <= y <= 30 and walk(x, y) < 0)
+    towers = where(w, h, lambda x, y: any(a - 1 <= x <= a + 11 for a in (3, 17, 67, 81)) and 21 <= y <= 41 and walk(x, y) < -2)
     return [("High Crushed Rock", patches(w, h, lambda x, y: -walk(x, y), 5, 13)), ("High Flagstones", towers),
             ("Water", {c for c in river if 60 < c[1] < 102}), ("Dirt", where(w, h, walk)), ("Crushed Rock", patches(w, h, fight, 2, 13)),
             ("Mud", where(w, h, lambda x, y: gates(x, y) > 2.4 or rooms(x, y) > 1.8 and y < 10)),

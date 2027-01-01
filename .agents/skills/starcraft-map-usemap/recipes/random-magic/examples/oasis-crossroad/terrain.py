@@ -11,10 +11,11 @@ def layers(w, h):
     gates, camp = join(*[yard(*g, 8, 6) for g in GATES]), yard(*CAMP, 15, 10)
     fight = join(rough(roads, 21, 1.6), gates, camp)
     rooms = join(*[block(110, y, 28, 13) for y in (12, 36, 84)])
-    hall, shops = yard(108, 60, 11, 6), join(*[block(79, y, 12, 11) for y in (33.5, 55.5, 77.5)])
-    walk = join(fight, rooms, hall, shops)
-    mesa = rough(lambda x, y: min(-fight(x, y) - 8, -rooms(x, y) - 2, -hall(x, y) - 4, -shops(x, y) - 4), 8, 1.5)
-    return [("High Dirt", where(w, h, mesa)), ("High Crags", patches(w, h, mesa, 1, 33)), ("Dirt", where(w, h, walk)),
+    hall = yard(108, 60, 11, 6)
+    walk = join(fight, rooms, hall)
+    shops = where(w, h, lambda x, y: 72 <= x <= 87 and walk(x, y) < -2)                  # 마법 천막은 고원 위에 한 줄로 선다
+    mesa = rough(lambda x, y: min(-fight(x, y) - 8, -rooms(x, y) - 2, -hall(x, y) - 4), 8, 1.5)
+    return [("High Dirt", where(w, h, mesa) | shops), ("High Crags", {(x, y) for x, y in patches(w, h, mesa, 1, 33) if not 68 <= x <= 91}), ("Dirt", where(w, h, walk)),
             ("Sand Dunes", patches(w, h, fight, 2.2, 33) | where(w, h, lambda x, y: rooms(x, y) > 3)),
             ("Rocky Ground", where(w, h, lambda x, y: gates(x, y) > 2.4)),
             ("Dried Mud", where(w, h, lambda x, y: camp(x, y) > 4.5 or hall(x, y) > 2.4))]

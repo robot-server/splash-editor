@@ -3,7 +3,7 @@ import collections
 import statistics
 
 import scmap
-from design import LEVELS, RecipeError
+from design import KNOW, LEVELS, RecipeError
 from simulate import Game
 
 PATH = (28, 130)             # 적이 나오는 곳에서 적이 가는 곳까지(타일). 벗어나면 알려 주고, FAR 를 벗어나면 거절한다
@@ -12,7 +12,7 @@ SAME = 60                    # 한 가지 지형이 이보다 많으면(%) 밋�
 KINDS = 4                    # 지형이 이보다 적으면 알린다
 SPREAD = 4.0                 # 가장 센 부대가 가운데 부대의 몇 배를 넘으면 알리는지
 LIMITS = {"skip": .8, "only": 1.1}       # eud_slow 를 켰을 때: 효과가 없다고 쳐도, 그것만 되풀이해도 smart 가 이기는 비율의 몇 배 안팎이어야 하는지
-GAMES = {"smart": 10, "spam": 6, "skip": 6, "only": 6}
+GAMES = {"smart": 8, "full": 4, "spam": 6, "skip": 6, "only": 6}
 ROUND = (12, 240)            # 한 라운드의 평균 시간(초). 뽑는 시간까지 친다
 WALL = .5                    # 진 판이 한 라운드에 이보다 많이 몰리면 알린다
 IDLE = (15, 40)              # 뽑지도 싸우지도 않는 가장 긴 시간(초). 넘으면 알리고, 뒤의 것을 넘으면 거절한다
@@ -105,7 +105,7 @@ def where_is(d, x, y):
     spots = [(f"places.towers {n}번째", a + 5, b + 3.5) for n, (a, b) in enumerate(p["towers"], 1)] + ([("places.portal", *p["portal"][:2])] if "portal" in p else []) \
         + [(f"places.gates {n}번째", *g[:2]) for n, g in enumerate(p["gates"], 1)] \
         + [(f"places.rooms {r}번째 방의 우리 '{pen['name']}'(at, show)", *pen["at"][:2]) for r, _k, pen in (d.pens if not d.auto else [])] \
-        + [(f"places.shop {n}번째", x, y - 1) for n, (x, y) in enumerate(p.get("shop", []), 1)] + ([("places.core", *p["core"])] if "core" in p else [])
+        + [(f"places.shop {n}번째", x, y - 1) for n, (x, y) in enumerate(p.get("shop", []), 1)] + ([("places.core", *p["core"])] if "core" in p else []) + [("places.creep", *d.creep())]
     return min(spots, key=lambda s: (s[1] - x) ** 2 + (s[2] - y) ** 2)[0]
 
 
@@ -126,21 +126,28 @@ def look_at_path(d, ground, tell=print):
 
 
 def look_at_games(d, ground, tell=print, games=None):
-    """설계가 정한 인원으로 놀려 보고 고른 난이도에 맞는지 본다. 혼자는 시작해서 끝나는지만 본다.
+    """혼자, 절반, 가득 찬 인원으로 놀려 보고 셋 다 고른 난이도에 맞는지 본다. 인원 보정을 껐으면 정한 인원으로만 재고 혼자는 끝나는지만 본다.
     games 는 {인원: 판 수}. 적으면 그만큼만 smart 와 spam 으로 논다."""
-    level, players = d.difficulty["level"], d.difficulty["players"]
+    level, full = d.difficulty["level"], len(d.seats)
+    players = max(1, full // 2) if d.headcount else d.difficulty["players"]           # 막 노는 것과 견주고 라운드 시간을 재는 인원
+    players = max(games) if games else players
     low, high = LEVELS[level]
+    unknown = d.unmeasured()          # 모의가 못 재는 것이 있으면 난이도는 알려 주기만 한다
+    hard = (lambda why: tell("참고(난이도를 다 못 쟀습니다): " + why)) if unknown else (lambda why: bad.append(why))
     spent, lost, bad = collections.defaultdict(list), collections.Counter(), []
     casts, effects, pens = collections.Counter(), collections.Counter(), collections.Counter()
     styles = ("smart", "spam") + (("skip", "only") if d.slow else ())
-    plan = [(h, s, n) for h, n in games.items() for s in styles] if games else [(players, s, GAMES[s]) for s in styles] + ([(1, "smart", 1)] if players > 1 else [])
-    rate = {}
+    plan = [(h, s, n) for h, n in games.items() for s in styles] if games else [(1, "smart", GAMES["smart"] if d.headcount else 1)] * (players > 1) + [(players, s, GAMES[s]) for s in styles] \
+        + ([(full, "smart", GAMES["full"])] if d.headcount and full > players else [])
+    rate, alone = {}, None
     for heads, style, n in plan:
         played = [Game(d, ground, heads, style, k).run() for k in range(n)]
         wins, minutes = sum(g.won for g in played), statistics.mean(g.time for g in played) / 60
         tell(f"  {heads}인 {style:5} {n}판 중 {wins}승, 간 라운드 " + ", ".join(str(g.value(8, 'round')) for g in played) + f", {minutes:.0f}분")
         for g in played:
-            if not g.result:
+            if g.stuck:
+                tell(f"참고: {heads}인 {style} 판이 {g.value(8, 'round')}라운드에서 멈춰 모의를 그만뒀습니다. 남은 유닛: {', '.join(KNOW['labels'].get(u, u) for u in g.stuck)}. 모의가 이 유닛의 기술을 못 써서이고, 게임에서도 멈추는지는 모릅니다.")
+            elif not g.result:
                 bad.append(f"{heads}인 판이 {g.value(8, 'round')}라운드에서 끝나지 않고 멈췄습니다. 적이 가는 곳까지 오는지, 서로 때릴 수 있는지 보세요.")
             if g.longest > IDLE[1]:
                 bad.append(f"할 일 없이 {g.longest:.0f}초를 기다리는 때가 있습니다. warn, rest, wave_gap, 무리의 after 를 줄이세요.")
@@ -148,7 +155,7 @@ def look_at_games(d, ground, tell=print, games=None):
                 tell(f"참고: 할 일 없이 {g.longest:.0f}초를 기다리는 때가 있습니다.")
             if heads == players:
                 marks = [*g.log, (g.time, 0)]
-                for (start, r), (end, _r) in zip(marks, marks[1:]):
+                for (start, r), (end, _r) in zip(marks, marks[1:-1] if g.stuck else marks[1:]):
                     spent[r].append(end - start)
                 lost[g.value(8, "round")] += not g.won
             if style == "smart":
@@ -156,22 +163,30 @@ def look_at_games(d, ground, tell=print, games=None):
                 effects.update(g.effect)
                 pens.update(g.pens)
         if heads != players:
+            some = wins / n
+            if d.headcount and heads != players and not games:
+                if some < low - 1 / n or some > high + 1 / n:          # 판 수가 적으니 한 판 차이는 봐준다
+                    hard(f"difficulty.level 이 {level} 인데 {heads}인이 {n}판 중 {wins}승입니다(이기는 비율 {low:.0%}~{high:.0%}). "
+                         + ("rounds 의 마릿수나 적의 수치를 고치세요." if heads == 1 else "rules.headcount 의 foes 나 boss 를 " + ("줄이세요." if some < low else "올리세요.")))
+                alone = some if heads == 1 else alone
+                if heads == full and alone is not None and alone > some + .3:
+                    hard(f"혼자가 {full}인보다 쉽습니다({alone:.0%}, {some:.0%}). rules.headcount 의 foes 를 줄이고 rounds 를 올리세요.")
             continue
         rate[style] = wins / n
         far = statistics.mean(g.value(8, "round") for g in played)
         if style == "smart":
             best, reach = far, max(g.value(8, "round") for g in played)
             if rate[style] < low or level == "brutal" and not wins and d.rules["end"] == "rounds" and reach < .7 * len(d.rounds):
-                bad.append(f"difficulty.level 이 {level} 인데 {heads}인이 생각하고 놀아도 {n}판 중 {wins}승이고 가장 멀리 간 것이 {reach}라운드입니다(이기는 비율 {low:.0%}~{high:.0%}). "
+                hard(f"difficulty.level 이 {level} 인데 {heads}인이 생각하고 놀아도 {n}판 중 {wins}승이고 가장 멀리 간 것이 {reach}라운드입니다(이기는 비율 {low:.0%}~{high:.0%}). "
                            "적의 hp 와 damage 를 10% 씩 줄이거나, 부대나 마법을 세게 하거나, 난이도를 올리세요.")
             elif rate[style] > high:
-                bad.append(f"difficulty.level 이 {level} 인데 {heads}인이 {n}판 중 {wins}승입니다(이기는 비율 {low:.0%}~{high:.0%}). 적의 hp 와 damage 를 10% 씩 올리거나 난이도를 낮추세요.")
+                hard(f"difficulty.level 이 {level} 인데 {heads}인이 {n}판 중 {wins}승입니다(이기는 비율 {low:.0%}~{high:.0%}). 적의 hp 와 damage 를 10% 씩 올리거나 난이도를 낮추세요.")
             some = [g.time / 60 for g in played if g.won] or [g.time / 60 for g in played]
             long, (least, most) = statistics.mean(some), d.difficulty["minutes"]
             if long > most or long < least and wins:
-                bad.append(f"한 판이 {long:.0f}분인데 difficulty.minutes 는 {least}~{most}분입니다. 라운드 수, 무리 수, 뽑는 시간을 고치거나 minutes 를 고치세요.")
+                hard(f"한 판이 {long:.0f}분인데 difficulty.minutes 는 {least}~{most}분입니다. 라운드 수, 무리 수, 뽑는 시간을 고치거나 minutes 를 고치세요.")
         elif style == "spam" and (rate[style] > rate["smart"] + .1 or level in ("hard", "brutal") and far > best * 1.15):
-            bad.append(f"아무 우리나 고르고 마법을 막 써도({wins}/{n}승, {far:.0f}라운드) 생각하고 노는 것({rate['smart']:.0%}, {best:.0f}라운드)보다 낫습니다. 우리마다 상성을 다르게 하고 마법의 때와 자리가 중요하게 하세요.")
+            hard(f"아무 우리나 고르고 마법을 막 써도({wins}/{n}승, {far:.0f}라운드) 생각하고 노는 것({rate['smart']:.0%}, {best:.0f}라운드)보다 낫습니다. 우리마다 상성을 다르게 하고 마법의 때와 자리가 중요하게 하세요.")
         elif style == "skip" and rate[style] < rate["smart"] * LIMITS[style] - .25:
             bad.append(f"{d.slow['name']} 의 효과가 없으면 {n}판 중 {wins}승뿐입니다. EUD 마법이 없어도 깰 수 있게 다른 마법이나 부대를 세게 하세요.")
         elif style == "only" and rate[style] > rate["smart"] * LIMITS[style]:

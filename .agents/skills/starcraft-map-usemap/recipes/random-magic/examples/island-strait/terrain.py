@@ -10,7 +10,7 @@ def layers(w, h):
     south = road([GATES[1], (26, 84), (32, 68), (42, 60), CAMP], 5.5)
     out = road([CAMP, (60, 56), (70, 50), GOAL], 5.5)
     fight = join(rough(join(north, south, out), 9, 1.4), yard(*GATES[0], 9, 7), yard(*GATES[1], 9, 7), yard(*CAMP, 14, 10), yard(*GOAL, 6, 5))
-    town, docks = rough(yard(110, 27, 19, 23), 4, 1), join(block(97, 65, 14, 11), block(116, 65, 14, 11), block(97, 84, 14, 11), block(116, 84, 14, 11))
+    town, docks = rough(yard(110, 27, 19, 23), 4, 1), join(block(106.5, 63, 41, 10), block(106.5, 75, 41, 10), block(106, 87, 14, 10))
     walk = join(fight, town, docks)
     sea = lambda x, y: -walk(x, y)                                                       # 길에서 떨어진 만큼
     return [("Dirt", patches(w, h, sea, 9, 19)), ("Jungle", patches(w, h, sea, 10.5, 19)), ("Dirt", where(w, h, walk)),
