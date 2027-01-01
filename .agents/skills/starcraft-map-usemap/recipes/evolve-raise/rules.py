@@ -8,7 +8,7 @@ from __future__ import annotations
 import moves
 import recipe
 import scmap
-from recipe import (BEAT, BUTTONS, CHOOSE_SECONDS, ENDING, EYE, FAMILIES, LARVA, LOOPS, ME, MESSENGER, NURSE, SLOTS, SPLIT, SPLITTING, WILD,
+from recipe import (BEAT, ENDING, FAMILIES, LARVA, LOOPS, ME, SPLIT, SPLITTING, WILD,
                     body, esc, family, fill, find_unit, forms, trig)
 
 
@@ -21,8 +21,11 @@ class Rules:
         self.known = forms(design)
         self.unit = {k: body(stats, f) for k, f in recipe.creatures(design).items()}
         self.first = body(stats, self.cell)
+        slots.avoid |= recipe.spoken(design)
+        self.messenger, self.keys = recipe.messenger(design), recipe.button_units(design)
         self.homes, self.button = recipe.births(design), design["grow"]["how"] == "button"
         self.versus, self.goal = design["sides"] == "versus", design["goal"]
+        self.alone = design["sides"] != "together"     # 목표를 이룬 그 사람만 이긴다
         self.bosses = design.get("bosses", [])
 
     # --- 글을 짧게 쓰는 도구 ---
@@ -72,9 +75,8 @@ class Rules:
     def follow(what, spot="birth"):
         return f'Move Location("{ME}", "{what}", "Anywhere", "{spot}")'
 
-    @staticmethod
-    def here(j):
-        return f'Deaths("{NURSE}", "{SLOTS[j - 1]}", At least, 1)'
+    def here(self, j):
+        return self.world(f"here {j}", "At least", 1)
 
     def when(self, at):
         """wild[].from 같은 때를 P8 이 보는 조건으로."""
@@ -83,12 +85,16 @@ class Rules:
         return [self.world(f"stage {at['stage']}", "At least", 1)] if "stage" in at else \
             [f"Elapsed Time(At least, {scmap.game_ticks(at['seconds'])})"]
 
-    def by_count(self, n):
-        """(더할 조건, 값) 목록. scale 이 있을 때만 사람 수마다 다르다."""
-        scale = self.d.get("scale")
-        if not scale:
-            return [([], n)]
-        return [([self.world("humans", "Exactly", k)], max(1, round(n * s / 100))) for k, s in enumerate(scale, 1)]
+    def by_count(self, *rows_):
+        """(지금 있는 사람 수의 조건, 그때의 수들) 목록. 수가 같은 사람 수끼리는 묶는다. 죽어서 기다리는 사람도 세고, 나간 사람은 안 센다."""
+        rows = [[recipe.row_count(self.d, r, k) for r in rows_] for k in range(1, self.seats + 1)]
+        out, first = [], 1
+        for k in range(1, self.seats + 1):
+            if k == self.seats or rows[k] != rows[k - 1]:
+                ask = [self.world("present", "At least", first)] * (first > 1) + [self.world("present", "At most", k)] * (k < self.seats)
+                out.append((ask, rows[k - 1]))
+                first = k + 1
+        return out
 
     # --- 전체 ---
     def text(self) -> str:
@@ -109,6 +115,7 @@ class Rules:
             self.prey(p)
         self.wild()
         for b in self.bosses:
+            self.guarding(b)
             self.waking(b)
         self.judging()
         return scmap.TRIGGER_SEP.join(self.out + scmap.hyper_triggers(WILD))
@@ -119,28 +126,33 @@ class Rules:
             goal = f'Set Mission Objectives("{esc(fill(self.theme["objectives"], **self.fixed))}")'
             start = ['Center View("choose 1")', self.say(self.theme["choose"], zones=", ".join(
                 self.theme["zone_names"][z["id"]] for z in self.homes))] if len(self.homes) > 1 else []
-            self.add(p, ["Always()"], [f'Set Alliance Status("{q}", {"Enemy" if self.versus else "Allied Victory"})' for q in self.people if q != p]
-                     + [f'Set Alliance Status("{NURSE}", Ally)', f'Set Alliance Status("{WILD}", Enemy)',
-                        self.mark("humans", "Add", 1), self.ore("Set To", 0), goal, *start], keep=False)
-            self.add(p, ["Always()"], [f'Set Deaths("{NURSE}", "{SLOTS[i - 1]}", Set To, 2)'])      # P8 이 바퀴마다 줄인다. 나가면 0 이 된다
-        self.add(NURSE, ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in self.people]
-                 + [f'Set Alliance Status("{WILD}", Enemy)'], keep=False)
+            stand = {"rivals": "Ally", "together": "Allied Victory", "versus": "Enemy"}[self.d["sides"]]
+            self.add(p, ["Always()"], [f'Set Alliance Status("{q}", {stand})' for q in self.people if q != p]
+                     + [f'Set Alliance Status("{WILD}", Enemy)', self.mark("humans", "Add", 1), self.ore("Set To", 0), goal, *start], keep=False)
+            self.add(p, ["Always()"], [self.mark(f"here {i}", "Set To", 2), self.mark("present", "Add", 1)])      # P8 이 바퀴마다 줄인다. 나가면 0 이 된다
         self.add(self.people, ["Always()"], [self.put("served", "Set To", 0), self.put("wait", "Subtract", 1), self.gone(LARVA),
-                                             f'Order("{ME}", "{EYE}", "Anywhere", "nest", move)'])
+                                             *([f'Order("{ME}", "{recipe.EYE}", "Anywhere", "nest", move)'] if recipe.eye(self.d) else [])])
 
     def choosing(self):
-        """태어날 곳. 한 곳뿐이면 바로 태어난다. 안 고르고 있으면 첫 자리로 보낸다."""
-        many = len(self.homes) > 1
+        """태어날 곳. 모두 고를 때까지 기다렸다가 함께 태어난다. 한 곳뿐이면 바로 태어난다."""
+        many, limit = len(self.homes) > 1, self.d.get("choose_seconds")
         if many:
-            self.add(self.people, [f"Elapsed Time(At least, {scmap.game_ticks(CHOOSE_SECONDS)})", self.var("line", "Exactly", 0)],
-                     [f'Move Unit("{ME}", "{MESSENGER}", All, "Anywhere", "choose 1")'])
+            if limit:
+                self.add(self.people, [f"Elapsed Time(At least, {scmap.game_ticks(limit)})", self.var("home", "Exactly", 0)],
+                         [f'Move Unit("{ME}", "{self.messenger}", All, "Anywhere", "choose 1")'])
+            for i, p in enumerate(self.people, 1):
+                for k in range(1, len(self.homes) + 1):
+                    self.add(p, [self.bring(self.messenger, f"choose {k}"), self.var("home", "Exactly", 0)],
+                             [self.put("home", "Set To", k), f'Move Unit("{ME}", "{self.messenger}", All, "Anywhere", "messenger {i}")'])
+            self.add(self.people, [self.var("home", "Exactly", 0)], [self.mark("waiting", "Set To", 3)])      # P8 이 바퀴마다 줄인다
         for i, p in enumerate(self.people, 1):
             for k, z in enumerate(self.homes, 1):
                 spot = f"{z['id']} birth {(i - 1) % len(z['births']) + 1}"
-                self.add(p, ([self.bring(MESSENGER, f"choose {k}")] if many else []) + [self.var("line", "Exactly", 0)],
+                self.add(p, ([self.var("home", "Exactly", k), self.world("waiting", "Exactly", 0), "Elapsed Time(At least, 1)"] if many else [])
+                         + [self.var("line", "Exactly", 0)],
                          [self.put("line", "Set To", z["line"]), self.put("home", "Set To", k), self.put("age", "Set To", 0),
                           self.make(self.first, 1, spot), self.ore("Set To", self.cell["start_food"]), f'Center View("{spot}")',
-                          f'Move Unit("{ME}", "{MESSENGER}", All, "Anywhere", "messenger {i}")',
+                          f'Move Unit("{ME}", "{self.messenger}", All, "Anywhere", "messenger {i}")',
                           self.say(self.theme["picked"], zone=self.theme["zone_names"][z["id"]],
                                    line=self.names[self.lines[z["line"] - 1]["stages"][0]["id"]])], keep=False)
         self.add(self.people, [self.var("line", "At least", 1)], [self.put("age", "Add", 1)])
@@ -168,7 +180,7 @@ class Rules:
             ate = [f'Deaths("{foe}", "{u}", At least, 1)', f'Score("{ME}", Kills, At least, {score(u)})']
             took = [f'Set Deaths("{foe}", "{u}", Subtract, 1)', f'Set Score("{ME}", Subtract, {score(u)}, Kills)',
                     self.ore("Add", food), f'Set Score("{ME}", Add, {food}, Custom)', self.mark("eaten", "Add", food)]
-            if form:                                   # 처음 모습일 때 마지막으로 먹은 것이 갈래를 정한다
+            if form and not self.known[form]["stage"]:  # 처음 모습일 때 마지막으로 먹은 새끼가 갈래를 정한다. 다 자란 것은 갈래를 안 바꾼다
                 k = self.known[form]["line"]
                 self.add(self.people, ate + [self.var("grown", "Exactly", 0)],
                          took + [self.put("line", "Set To", k),
@@ -208,7 +220,7 @@ class Rules:
                              self.var("line", "Exactly", k), self.have(self.first)],
                          [self.follow(self.first), *map(self.gone, old), self.make(self.unit[pup], 1, "birth"), self.put("grown", "Set To", 1),
                           self.mark("stage 1", "Set To", 1), self.put("age", "Set To", 0), self.put("wait", "Set To", LOOPS)]
-                         + [f'Give Units to Player("{NURSE}", "{ME}", "{g}", All, "lab {i}")' for g in self.gifts(line)]
+                         + [f'Give Units to Player("{WILD}", "{ME}", "{g}", All, "lab {i}")' for g in self.gifts(line)]
                          + ['Center View("birth")', self.say(self.theme["evolved_first"] + moves.said(self.d, pup), name=self.names[pup])], keep=False)
 
     def next_forms(self):
@@ -230,16 +242,21 @@ class Rules:
         for button, price in dict((recipe.evolve_button(self.d, s), recipe.evolve_price(self.d, s)) for s in range(recipe.steps(self.d))).items():
             self.add(self.people, [free, self.have(button)],
                      [self.gone(button, 1), self.ore("Add", price), done, self.say(self.theme["no_evolve"])])
-        breed = BUTTONS["breed"][0]
+        breed = self.keys["breed"]
         for f in self.known.values():
             pup = self.lines[f["line"] - 1]["stages"][0]["id"]
             self.add(self.people, [free, self.have(breed), self.var("line", "Exactly", f["line"]), self.have(self.unit[f["id"]])],
                      [self.follow(self.unit[f["id"]]), self.gone(breed, 1), self.make(self.unit[pup], 1, "birth"), done,
                       self.say(self.theme["bred"], name=self.names[pup])])
-        self.add(self.people, [free, self.have(breed)], [self.gone(breed, 1), self.ore("Add", self.d["prices"]["breed"]), done])
+        for k, line in enumerate(self.lines, 1):       # 동물이 하나도 없어도 새끼는 칠 수 있다. 먹이만 있으면 혼자서도 다시 일어선다
+            pup = line["stages"][0]["id"]
+            for ask, spot in self.homeward():
+                self.add(self.people, [free, self.have(breed), self.var("line", "Exactly", k), *ask],
+                         [self.gone(breed, 1), self.make(self.unit[pup], 1, spot), done, f'Center View("{spot}")',
+                          self.say(self.theme["bred"], name=self.names[pup])])
         if not recipe.fused(self.d):
             return
-        fuse = BUTTONS["fuse"][0]
+        fuse = self.keys["fuse"]
         for k, line in enumerate(self.lines, 1):
             back = [self.gone(fuse, 1), self.ore("Add", self.d["prices"]["fuse"]), done]
             if not line.get("fuse"):
@@ -252,6 +269,14 @@ class Rules:
                         self.say(self.theme["fused"] + moves.said(self.d, hero), name=self.names[hero])])
             self.add(self.people, [free, self.have(fuse), self.var("line", "Exactly", k)],
                      back + [self.say(self.theme["no_fuse"], needs=recipe.needs_text(self.d, line))])
+
+    def homeward(self):
+        """되살아나는 자리마다 (그 사람을 가리는 조건, 로케이션)."""
+        where = self.d.get("revive", {}).get("where", "home")
+        if where == "spring":
+            return [([], "spring 1")]
+        homes = self.homes if where == "home" else self.homes[:1]
+        return [([self.var("home", "Exactly", k)] if where == "home" else [], f"{z['id']} birth 1") for k, z in enumerate(homes, 1)]
 
     def parts(self, line):
         return [(self.unit[s["id"]], n) for s, n in zip(line["stages"], line["fuse"]["needs"]) if n]
@@ -288,6 +313,18 @@ class Rules:
             for a, b, note, key in (("gate in", "island", "island", "gate_in"), ("gate out", "gate back", "gate back", "gate_out")):
                 self.add(self.people, [self.bring("Men", a)], [f'Move Unit("{ME}", "Men", All, "{a}", "{b}")', f'Center View("{b}")'])
                 self.add(self.people, [self.bring("Men", note)], [self.say(self.theme[key])], keep=False)
+        if self.d.get("healer"):                       # 날아다니는 것을 따라다니는 자리에서 늘 회복한다
+            self.add(self.people, ["Always()"], [f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "healer")'])
+            self.add(self.people, [self.bring("Men", "healer")], [self.say(self.theme["spring"])], keep=False)
+        ours = {self.unit[k] for k in self.known}
+        for who, units in ((self.people, ours), (WILD, {recipe.body(self.stats, f) for p, f in recipe.roles(self.d) if p != "cell"})):
+            for u in sorted(units & set(recipe.unit_facts.AMMO)):      # 스캐럽과 인터셉터는 늘 채워 준다
+                self.add(who, ["Always()"], [f'Modify Unit Hanger Count("{ME}", "{u}", 8, 0, "Anywhere")'])
+        if hidden := recipe.cloaked(self.d, self.stats):      # 숨은 동물이 있으면 서로 시야를 나눠 때릴 수 있게 한다
+            self.add(self.people, ["Always()"], ['Run AI Script("+Vi7")'])
+            for i, p in enumerate(self.people):
+                for u in hidden:
+                    self.out.append(trig(WILD, [self.bring(u, "Anywhere", who=p)], [f'Run AI Script("+Vi{i}")']))
         cost = self.d.get("spring_price")
         for k in range(1, len(self.d.get("springs", [])) + 1):
             self.add(self.people, [self.bring("Men", f"spring {k}"), self.var("sprung", "Exactly", 0)],
@@ -301,13 +338,16 @@ class Rules:
         """전멸과 부활. Command 의 At least 는 다 만들어진 유닛만 센다. 나뉘는 중인 알은 At most 0 이 아닌 것으로만 알 수 있어서,
         살아 있다고 먼저 적고 알도 러커도 없을 때 지운다."""
         people, var, put = self.people, self.var, self.put
-        eggs = (SPLITTING, SPLIT) if self.cell["clone_how"] == "morph" else ()
+        # 아직 안 나온 것이 있으면 죽은 것이 아니다: 나뉘는 알, 만드는 중인 새끼
+        eggs = (SPLITTING, SPLIT) * (self.cell["clone_how"] == "morph") + ((self.keys["breed"],) if self.button else ())
         self.add(people, ["Always()"], [put("alive", "Set To", 1 if eggs else 0)])
         if eggs:
             self.add(people, [self.have(u, "At most", 0) for u in eggs], [put("alive", "Set To", 0)])
             self.add(people, [var("alive", "Exactly", 1)], [put("empty", "Set To", 0)])
         for u in [self.first, *(self.unit[k] for k in self.known)]:
             self.add(people, [self.have(u)], [put("alive", "Set To", 1), put("empty", "Set To", 0)])
+        if self.button:                                # 새끼 칠 먹이가 있으면 아직 진 것이 아니다
+            self.add(people, [var("grown", "Exactly", 1), self.food(self.d["prices"]["breed"])], [put("alive", "Set To", 1), put("empty", "Set To", 0)])
         self.add(people, [var("line", "At least", 1), var("alive", "Exactly", 0)], [put("empty", "Add", 1)])
         self.add(people, [var("empty", "At least", LOOPS)], [put("dead", "Set To", 1)])
         self.add(people, [var("dead", "Exactly", 0)], [self.mark("living", "Set To", 3), self.mark("crowd", "Add", 1)])
@@ -330,18 +370,19 @@ class Rules:
                     self.add(others, gone + [var("empty", "Exactly", 2 * LOOPS, q), var("dead", "Exactly", 0)],
                              [self.say(self.theme["dead_ask"], seat=j), f'Minimap Ping("revive {j}")'])
                 for p in others:                       # 값을 내면 심부름꾼은 제자리로 돌아간다. 서 있으면 다음에 저절로 내게 된다
-                    self.add(p, [self.bring(MESSENGER, f"revive {j}"), *gone, var("back", "Exactly", 0, q), self.food(price)],
+                    self.add(p, [self.bring(self.messenger, f"revive {j}"), *gone, var("back", "Exactly", 0, q), self.food(price)],
                              [self.ore("Subtract", price), put("back", "Set To", 1, q),
-                              f'Move Unit("{ME}", "{MESSENGER}", All, "revive {j}", "messenger {people.index(p) + 1}")'])
-        for h, z in enumerate(self.homes, 1) if how["where"] == "home" else [(0, self.homes[0])]:
-            spot = "spring 1" if how["where"] == "spring" else f"{z['id']} birth 1"
-            back = [var("back", "Exactly", 1)] + ([var("home", "Exactly", h)] if h else [])
-            fresh = [put("back", "Set To", 0), put("dead", "Set To", 0), put("empty", "Set To", 0), f'Center View("{spot}")', self.say(self.theme["revived"])]
-            self.add(people, back + [var("grown", "Exactly", 0)],
-                     [self.make(self.first, 1, spot), self.ore("Add", self.cell["start_food"])] + fresh)
+                              f'Move Unit("{ME}", "{self.messenger}", All, "revive {j}", "messenger {people.index(p) + 1}")'])
+        for ask, spot in self.homeward():
+            back, fresh = [var("back", "Exactly", 1), *ask], [put("back", "Set To", 0), put("dead", "Set To", 0), put("empty", "Set To", 0)]
+            seen = [f'Center View("{spot}")', self.say(self.theme["revived"])]
+            self.add(people, back + [var("grown", "Exactly", 0)], [self.make(self.first, 1, spot), self.ore("Add", self.cell["start_food"])] + fresh + seen)
+            if self.button and price:                  # 다 자란 사람에게는 먹이를 건네준다. 새끼 치기를 누르면 다시 시작한다
+                self.add(people, back + [var("grown", "Exactly", 1)], [self.ore("Add", price), *fresh, self.say(self.theme["gift"])])
+                continue
             for k, line in enumerate(self.lines, 1):
                 self.add(people, back + [var("grown", "Exactly", 1), var("line", "Exactly", k)],
-                         [self.make(self.unit[line["stages"][0]["id"]], 1, spot)] + fresh)
+                         [self.make(self.unit[line["stages"][0]["id"]], 1, spot)] + fresh + seen)
 
     def people_end(self):
         """이기면 함께 이길 사람 모두에게 한 바퀴에 준다."""
@@ -349,16 +390,20 @@ class Rules:
         ends = lambda who, ask, text, end: (self.add(who, ask, [self.say(text)], keep=False), self.add(who, ask + [over], [end], keep=False))
         ends(self.people, [self.world("state", "Exactly", 1)], self.theme["win"], "Victory()")
         ends(self.people, [self.world("state", "Exactly", 2)], self.theme["lost"], "Defeat()")
-        if not self.versus:
+        if not self.alone:
             if self.goal["kind"] == "apex":
                 self.apexes(self.people, 1)
             return
-        kind = self.goal["kind"]                       # 서로 적이면 먼저 이룬 사람만 이긴다. 10 + 자리 번호가 이긴 사람이다
+        kind = self.goal["kind"]                       # 이룬 그 사람만 이긴다. 10 + 자리 번호가 이긴 사람이다
         done = {"food": lambda: [f'Score("{ME}", Custom, At least, {self.goal["food"]})'],
-                "boss": lambda: [f'Kill("{ME}", "{body(self.stats, b)}", At least, 1)' for b in self.bosses[-1:]] + self.all_bosses(),
+                "boss": lambda: self.all_bosses(),
                 "apex": lambda: None}[kind]()
         for i, p in enumerate(self.people, 1):
-            if done:
+            if kind == "boss":                         # 마지막 주인을 잡은 사람. 방금 죽은 주인은 P8 이 아직 "gone" 을 안 적었다
+                for b in self.bosses:
+                    self.add(p, [self.world("state", "Exactly", 0), *done, self.world(f"{b['id']} gone", "Exactly", 0),
+                                 f'Kill("{ME}", "{body(self.stats, b)}", At least, 1)'], [self.mark("state", "Set To", 10 + i)], keep=False)
+            elif done:
                 self.add(p, [self.world("state", "Exactly", 0), *done], [self.mark("state", "Set To", 10 + i)], keep=False)
             else:
                 self.apexes(p, 10 + i)
@@ -366,7 +411,9 @@ class Rules:
             mine = [self.world("state", "Exactly", 10 + i)]
             ends(p, mine, self.theme["win"], "Victory()")
             if others := [q for q in self.people if q != p]:
-                ends(others, mine, self.theme["lost"], "Defeat()")
+                ends(others, mine, fill(self.theme["beaten"], **self.fixed, seat=i), "Defeat()")
+        if not self.versus:
+            return
         alone = [self.world("state", "Exactly", 3)]    # 혼자 살아남았다
         ends(self.people, alone + [self.var("dead", "Exactly", 0)], self.theme["win"], "Victory()")
         ends(self.people, alone + [self.var("dead", "Exactly", 1)], self.theme["lost"], "Defeat()")
@@ -385,11 +432,12 @@ class Rules:
     def clockwork(self):
         board = {"eaten": 'Leader Board Points("{}", Custom)', "food": 'Leader Board Resources("{}", ore)'}.get(self.d["board"])
         clock = self.goal["seconds"] if self.goal["kind"] == "survive" else self.d.get("limit")
-        self.add(WILD, ["Always()"], [f'Set Alliance Status("{NURSE}", Enemy)']
-                 + ([f"Set Countdown Timer(Set To, {scmap.game_ticks(clock)})"] if clock else [])
-                 + (["Leaderboard Computer Players(disable)", board.format(esc(self.theme["board"]))] if board else []), keep=False)
-        self.add(WILD, ["Always()"], [f'Set Deaths("{NURSE}", "{SLOTS[i]}", Subtract, 1)' for i in range(self.seats)])
-        self.add(WILD, ["Always()"], [self.mark("beat", "Add", 1), self.mark("roam", "Add", 1)])
+        once = [f"Set Countdown Timer(Set To, {scmap.game_ticks(clock)})"] if clock else []
+        once += ["Leaderboard Computer Players(disable)", board.format(esc(self.theme["board"]))] if board else []
+        if once:
+            self.add(WILD, ["Always()"], once, keep=False)
+        self.add(WILD, ["Always()"], [self.mark(f"here {i}", "Subtract", 1) for i in range(1, self.seats + 1)])
+        self.add(WILD, ["Always()"], [self.mark("beat", "Add", 1), self.mark("roam", "Add", 1), self.mark("waiting", "Subtract", 1)])
         self.add(WILD, [self.world("beat", "At least", BEAT)], [self.mark("beat", "Set To", 0)])
         if self.d.get("springs") and not self.d.get("spring_price"):
             self.add(WILD, [self.world("beat", "Exactly", 0)], [f'Modify Unit Hit Points("{self.folk}", "Men", 100, 0, "spring {k}")'
@@ -398,18 +446,20 @@ class Rules:
             self.add(WILD, [self.world("beat", "Exactly", 1)], [f'Set Deaths("{who}", "{u}", Set To, 0)' for u in self.meals])
         for k, z in enumerate(self.d["zones"], 1):     # 가끔 다시 돌아다니게 한다
             self.add(WILD, [self.world("roam", "Exactly", k * LOOPS)], [f'Run AI Script At Location("JYDg", "{z["id"]}")'])
+        walkers = [(f"{b['id']} spot", body(self.stats, b), [self.world(f"{b['id']} awake", "Exactly", 0)] if b.get("wakes") else [])
+                   for b in self.bosses if not b.get("stays")]
+        walkers += [("healer", recipe.trigger_name(self.d["healer"]["unit"]), [])] if self.d.get("healer") else []
+        for spot, u, ask in walkers:                   # 회복하는 것과 주인도 돌아다닌다. 자리는 바퀴마다 따라 옮긴다
+            self.add(WILD, ["Always()"], [f'Move Location("{WILD}", "{u}", "Anywhere", "{spot}")'])
+            self.add(WILD, [self.world("roam", "Exactly", 29 * LOOPS), *ask], [f'Run AI Script At Location("JYDg", "{spot}")'])
         self.add(WILD, [self.world("roam", "At least", 30 * LOOPS)], [self.mark("roam", "Set To", 0)])
-        if self.d.get("scale") and self.bosses:
-            for ask, pct in self.by_count(100):
-                self.add(WILD, ask + ["Elapsed Time(At least, 3)"], [f'Modify Unit Hit Points("{WILD}", "{body(self.stats, b)}", {min(100, pct)}, 0, "Anywhere")'
-                                                                      for b in self.bosses], keep=False)
 
     def prey(self, p):
         """정한 수까지 자리를 돌아가며 하나씩 채운다."""
         gid, u, spots = p["id"], body(self.stats, p), p["spots"]
         self.add(WILD, ["Always()"], [self.mark(f"{gid} clock", "Add", 1)])
         self.add(WILD, ["Elapsed Time(At most, 6)"], [self.mark(f"{gid} clock", "Set To", round(p["every"] * LOOPS))])
-        for ask, most in self.by_count(p["count"]):
+        for ask, (most,) in self.by_count(p):
             self.add(WILD, ask + [self.world(f"{gid} clock", "At least", max(1, round(p["every"] * LOOPS * p["count"] / most))),
                                   self.have(u, "At most", most - 1, WILD)], [self.mark(f"{gid} clock", "Set To", 0), self.mark(f"{gid} go", "Set To", 1)])
         for k in range(len(spots)):
@@ -432,8 +482,9 @@ class Rules:
             if row.get("yields"):                      # 누가 그 동물이 되면 야생에서는 더 안 나온다
                 gate = gate + [self.bring(u, "Anywhere", "Exactly", 0, self.folk)]
             at_once = pack * (len(dens) if row.get("all_dens") else 1)
-            for ask, most in self.by_count(row["count"]):
-                total = sum(max(1, round(r["count"] * most / row["count"])) for r in self.d["wild"] if r["form"] == row["form"])
+            kin = [r for r in self.d["wild"] if r["form"] == row["form"]]
+            for ask, (most, *all_) in self.by_count(row, *kin):
+                total = sum(all_)
                 room = max(1, min(at_once, most))
                 here = ask + gate + [self.bring(u, zone, "At most", most - room, WILD), self.have(u, "At most", total - room, WILD),   # 구역 밖으로 끌려 나간 것도 센다
                                      self.world(f"{rid} clock", "At least", max(1, round(row["every"] * LOOPS)))]
@@ -449,6 +500,16 @@ class Rules:
             if when == "start":                        # 시작할 때는 기다리지 않고 채운다
                 self.add(WILD, ["Elapsed Time(At most, 12)"], [self.mark(f"{rid} clock", "Set To", round(row["every"] * LOOPS))])
 
+    def guarding(self, b):
+        """가득 찼을 때의 부하를 미리 놓아 두고, 시작할 때 사람이 적으면 그만큼 없앤다."""
+        g, last = b.get("guards", {}), None
+        for n in range(self.seats, 0, -1) if "solo" in g else ():
+            keep = recipe.guard_count(self.d, g, n)
+            if last is not None and keep < last:
+                self.add(WILD, [self.world("present", "At most", n), "Elapsed Time(At least, 2)", "Elapsed Time(At most, 8)"],
+                         [f'Remove Unit At Location("{WILD}", "{body(self.stats, g)}", All, "{g["id"]} {k}")' for k in range(keep + 1, last + 1)], keep=False)
+            last = keep
+
     def waking(self, b):
         """주인이 일어나 정한 구역을 차례로 친다."""
         if not (w := b.get("wakes")):
@@ -460,17 +521,23 @@ class Rules:
         self.add(WILD, [self.world(f"{name} awake", "Exactly", 1)], [self.mark(f"{name} clock", "Add", 1)])
         for k, zone in enumerate(w["route"]):
             self.add(WILD, [self.world(f"{name} clock", "At least", every), self.world(f"{name} turn", "Exactly", k)],
-                     [f'Order("{WILD}", "{u}", "Anywhere", "{zone}", attack)', self.mark(f"{name} clock", "Set To", 0),
+                     [f'Order("{WILD}", "{x}", "Anywhere", "{zone}", attack)' for x in [u] + [body(self.stats, b["guards"])] * ("guards" in b)]
+                     + [self.mark(f"{name} clock", "Set To", 0),
                       self.mark(f"{name} turn", "Set To", (k + 1) % len(w["route"]))])
 
     def judging(self):
         on, kind = self.world("state", "Exactly", 0), self.goal["kind"]
         half, clock = None, None
-        if not self.versus and kind in ("boss", "food"):
+        if not self.alone and kind in ("boss", "food"):
             won = self.all_bosses() if kind == "boss" else [self.world("eaten", "At least", self.goal["food"])]
             self.add(WILD, [on, *won], [self.mark("state", "Set To", 1)])
+        if self.alone and kind == "boss":
+            for b in self.bosses:
+                self.add(WILD, [f'Deaths("{WILD}", "{body(self.stats, b)}", At least, 1)'], [self.mark(f"{b['id']} gone", "Set To", 1)], keep=False)
+            self.add(WILD, [on, *self.all_bosses()], [self.mark("ownerless", "Add", 1)])      # 잡은 사람이 바로 나가 임자가 없으면 모두 이긴다
+            self.add(WILD, [on, self.world("ownerless", "At least", 2 * LOOPS)], [self.mark("state", "Set To", 1)])
         if kind == "food":
-            half = [self.world("eaten", "At least", self.goal["food"] // 2)] if not self.versus else [f'Score("{ME}", Custom, At least, {self.goal["food"] // 2})']
+            half = [self.world("eaten", "At least", self.goal["food"] // 2)] if not self.alone else [f'Score("{ME}", Custom, At least, {self.goal["food"] // 2})']
         if kind == "survive" or self.d.get("limit"):
             clock = scmap.game_ticks(self.goal["seconds"] if kind == "survive" else self.d["limit"])
             self.add(WILD, [on, "Countdown Timer(At most, 0)", "Elapsed Time(At least, 5)"], [self.mark("state", "Set To", 1 if kind == "survive" else 2)])
@@ -480,7 +547,7 @@ class Rules:
         self.add(WILD, [on, self.world("living", "Exactly", 0), "Elapsed Time(At least, 5)"], [self.mark("state", "Set To", 2)])
         if self.versus:                                # 둘 넘게 시작해 하나만 남으면 그 사람이 이긴다
             self.add(WILD, [on, self.world("humans", "At least", 2), self.world("crowd", "Exactly", 1), "Elapsed Time(At least, 5)"], [self.mark("state", "Set To", 3)])
-        self.add(WILD, ["Always()"], [self.mark("living", "Subtract", 1), self.mark("crowd", "Set To", 0)])
+        self.add(WILD, ["Always()"], [self.mark("living", "Subtract", 1), self.mark("crowd", "Set To", 0), self.mark("present", "Set To", 0)])
         self.add(WILD, [self.world("state", "At least", 1)], [self.mark("ending", "Add", 1)])
 
 

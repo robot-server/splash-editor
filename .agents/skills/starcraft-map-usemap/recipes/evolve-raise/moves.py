@@ -51,7 +51,7 @@ def usual(stats: dict, unit: str) -> tuple[float, float]:
     row = recipe.find_unit(stats, unit)
     name = row["name"]
     gun = row if row["ground_weapon"] < 130 else {r["id"]: r for r in stats.values()}.get(row["subunit1"], row)
-    return simulate.SPEED.get(name, 4.0) * FRAME, (gun["ground_range"] + FAR.get(name, 0)) / 32
+    return simulate.pace(name) * FRAME, (gun["ground_range"] + FAR.get(name, 0)) / 32
 
 
 def top_speed(name: str, speed: float) -> int:
@@ -105,7 +105,7 @@ def others(design: dict, stats: dict) -> list[tuple[str, dict]]:
     """진화 모습 말고 맵에 나오는 것: (설계의 칸이나 하는 일, 유닛 자료)."""
     out = [(path, form["unit"]) for path, form in recipe.roles(design) if not path.startswith("lines[")]
     out += [("이 맵이 쓰는 유닛", u) for u in (recipe.SPLIT, "Lurker Egg", recipe.EYE, recipe.LARVA, *recipe.named(design), *recipe.LAB_PLAN,
-                                        *(b for v in recipe.BUTTONS.values() for b in v))]
+                                        *recipe.BUTTONS.values())]
     found = []
     for path, unit in out:
         try:

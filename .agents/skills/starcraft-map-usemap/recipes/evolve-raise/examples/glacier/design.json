@@ -1,11 +1,9 @@
 {
  "concept": "빙하 한가운데 얼어 있는 우두머리 셋이 차례로 깨어나 눈밭을 덮치기 전에, 갓 깬 새끼들이 무리를 키워 맞선다",
  "terrain": "land.py",
- "seats": 6,
- "party": 4,
  "sides": "together",
  "difficulty": "어려움",
- "minutes": [18, 38],
+ "minutes": [18, 40],
  "goal": {"kind": "boss"},
  "zones": [
   {
@@ -63,7 +61,7 @@
     {"id": "wolfcub", "unit": "Zerg Zergling", "hp": 50, "armor": 0, "damage": 4, "bonus": 1, "food": 4},
     {"id": "wolf", "unit": "Devouring One (Zergling)", "hp": 150, "armor": 1, "damage": 9, "bonus": 1, "food": 8},
     {"id": "bear", "unit": "Zerg Ultralisk", "hp": 420, "armor": 3, "damage": 34, "bonus": 3, "food": 20},
-    {"id": "bigbear", "unit": "Torrasque (Ultralisk)", "hp": 980, "armor": 5, "damage": 88, "bonus": 7, "food": 50}
+    {"id": "bigbear", "unit": "Torrasque (Ultralisk)", "hp": 1127, "armor": 5, "damage": 101, "bonus": 7, "food": 50}
    ]
   },
   {
@@ -85,14 +83,14 @@
     {"id": "ermine", "unit": "Terran Marine", "hp": 69, "armor": 0, "damage": 9, "bonus": 1, "food": 4},
     {"id": "fox", "unit": "Terran Ghost", "hp": 185, "armor": 1, "damage": 44, "bonus": 3, "food": 8},
     {"id": "lynx", "unit": "Jim Raynor (Marine)", "hp": 504, "armor": 3, "damage": 64, "bonus": 4, "food": 20},
-    {"id": "biglynx", "unit": "Samir Duran (Ghost)", "hp": 1008, "armor": 5, "damage": 297, "bonus": 19, "food": 48}
+    {"id": "biglynx", "unit": "Samir Duran (Ghost)", "hp": 1210, "armor": 5, "damage": 356, "bonus": 19, "food": 48}
    ]
   },
   {
    "stages": [
     {"id": "pup", "unit": "Terran Vulture", "hp": 60, "armor": 0, "damage": 18, "bonus": 1, "food": 4},
-    {"id": "seal", "unit": "Terran Goliath", "hp": 200, "armor": 2, "damage": 28, "bonus": 2, "food": 12},
-    {"id": "walrus", "unit": "Terran Siege Tank (Tank Mode)", "hp": 700, "armor": 4, "damage": 190, "bonus": 15, "food": 38}
+    {"id": "seal", "unit": "Terran Goliath", "hp": 235, "armor": 2, "damage": 33, "bonus": 2, "food": 12},
+    {"id": "walrus", "unit": "Terran Siege Tank (Tank Mode)", "hp": 1058, "armor": 4, "damage": 288, "bonus": 15, "food": 38}
    ]
   }
  ],
@@ -101,7 +99,7 @@
   "spots": {"clone": [64, 29]}
  },
  "prices": {"breed": 12, "evolve": [56]},
- "upgrades": {"price": 6, "step": 3, "levels": 12},
+ "upgrades": {"price": 6, "step": 1},
  "revive": {"lives": 2, "where": "home"},
  "wild": [
   {"form": "wolfcub", "zone": "northwest", "count": 8, "every": 14, "pack": 4},
@@ -125,30 +123,33 @@
    "pack": 2,
    "all_dens": true,
    "from": {"stage": 3},
-   "say": "bears"
+   "say": "bears",
+   "more": 4
   },
   {
    "form": "lynx",
    "zone": "west",
    "count": 3,
    "every": 40,
-   "from": {"stage": 3}
+   "from": {"stage": 3},
+   "more": 1
   },
   {
    "form": "walrus",
    "zone": "east",
    "count": 2,
    "every": 50,
-   "from": {"stage": 3}
+   "from": {"stage": 3},
+   "more": 1
   }
  ],
  "bosses": [
   {
    "id": "frost",
    "unit": "Fenix (Dragoon)",
-   "hp": 14500,
+   "hp": 7250,
    "armor": 20,
-   "damage": 185,
+   "damage": 127,
    "at": [54, 54],
    "wakes": {
     "route": [
@@ -159,14 +160,24 @@
     "every": 45,
     "say": "wake1",
     "from": {"seconds": 540}
+   },
+   "stays": true,
+   "guards": {
+    "id": "fang",
+    "unit": "Hunter Killer (Hydralisk)",
+    "hp": 2340,
+    "armor": 4,
+    "damage": 117,
+    "solo": 2,
+    "at": [[53, 52], [55, 57], [56, 50], [51, 54]]
    }
   },
   {
    "id": "gale",
    "unit": "Alan Schezar (Goliath)",
-   "hp": 27000,
+   "hp": 13500,
    "armor": 26,
-   "damage": 225,
+   "damage": 156,
    "at": [74, 54],
    "wakes": {
     "route": [
@@ -177,14 +188,24 @@
     "every": 40,
     "say": "wake2",
     "from": {"seconds": 900}
+   },
+   "stays": true,
+   "guards": {
+    "id": "gust",
+    "unit": "Jim Raynor (Vulture)",
+    "hp": 3072,
+    "armor": 5,
+    "damage": 270,
+    "solo": 2,
+    "at": [[73, 51], [77, 54], [74, 56], [76, 52]]
    }
   },
   {
    "id": "iceking",
    "unit": "Tassadar/Zeratul (Archon)",
-   "hp": 44000,
+   "hp": 22000,
    "armor": 34,
-   "damage": 350,
+   "damage": 242,
    "at": [64, 65],
    "wakes": {
     "route": [
@@ -198,22 +219,32 @@
     "every": 35,
     "say": "wake3",
     "from": {"seconds": 1320}
+   },
+   "stays": true,
+   "guards": {
+    "id": "claw",
+    "unit": "Infested Kerrigan (Infested Terran)",
+    "hp": 6583,
+    "armor": 8,
+    "damage": 337,
+    "solo": 2,
+    "at": [[68, 64], [66, 62], [70, 63], [71, 64]]
    }
   }
  ],
  "springs": [[18, 62], [109, 57]],
  "backstage": {
-  "labs": [[1, 95], [20, 95], [1, 105], [20, 105], [1, 115], [20, 115]],
-  "start": [106, 102],
-  "nest": [120, 102],
-  "yard": [119, 116],
-  "choices": [[98, 101], [98, 108], [98, 115]],
-  "messengers": [[106, 109], [109, 109], [112, 109], [106, 113], [109, 113], [112, 113]]
+  "labs": [[1, 95], [20, 95], [1, 105], [20, 105], [1, 115], [20, 115], [104, 115]],
+  "start": [107, 101],
+  "nest": [121, 104],
+  "yard": [119, 109],
+  "choices": [[97, 102], [97, 109], [97, 116]],
+  "messengers": [[102, 106], [104, 106], [106, 106], [108, 106], [103, 109], [105, 109], [107, 109]]
  },
  "board": "eaten",
  "theme": {
   "title": "빙하가 녹기 전에",
-  "description": "갓 깬 새끼로 시작해서 잡아먹은 짐승으로 자랍니다.\n얼음에서 깨어나는 우두머리 셋을 모두 잡으세요. (1~6인 협동, 어려움)",
+  "description": "갓 깬 새끼로 시작해서 잡아먹은 짐승으로 자랍니다.\n얼음에서 깨어나는 우두머리 셋을 모두 잡으세요. (1~{seats}인 협동, 어려움)",
   "forces": {"people": "눈밭 새끼들", "wild": "빙하의 짐승"},
   "names": {
    "cell": "갓 깬 새끼",
@@ -245,7 +276,10 @@
    "walrus": "바다코끼리",
    "frost": "서리 우두머리",
    "gale": "바람 우두머리",
-   "iceking": "얼음 왕"
+   "iceking": "얼음 왕",
+   "fang": "서리 송곳니",
+   "gust": "바람 사냥꾼",
+   "claw": "얼음 발톱"
   },
   "zone_names": {"northwest": "북서쪽 눈밭", "north": "북쪽 언덕", "northeast": "북동쪽 눈밭", "west": "서쪽 골짜기", "east": "동쪽 골짜기", "south": "남쪽 눈밭"},
   "choose": "\u0003어디서 깨어날까요?\u0002 {messenger|을} \u0003{sign}\u0002에 세우세요.\n위에서부터 \u0004{zones}\u0002. 1분 안에 안 고르면 첫 번째입니다.",
@@ -300,5 +334,7 @@
   ],
   "half": "\u0006빙하가 절반 녹았습니다.\u0002 {minutes}분 안에 우두머리 셋을 다 잡아야 합니다."
  },
- "limit": 2400
+ "limit": 2400,
+ "choose_seconds": 60,
+ "scale": [100, 110, 120, 130, 140, 150, 175]
 }

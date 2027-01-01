@@ -1,9 +1,7 @@
 {
  "concept": "골짜기 바닥의 불씨만 한 것이 산등성이를 넘어 화산 꼭대기까지 올라가며 커지고, 분화구 주인을 잡는다",
  "terrain": "land.py",
- "seats": 6,
- "party": 4,
- "sides": "together",
+ "sides": "rivals",
  "difficulty": "쉬움",
  "minutes": [13, 30],
  "goal": {"kind": "boss"},
@@ -91,34 +89,34 @@
  ],
  "grow": {"how": "button"},
  "prices": {"breed": 10, "evolve": [26], "fuse": 85},
- "upgrades": {"price": 4, "step": 2, "levels": 18},
- "revive": {"price": 10, "where": "home"},
+ "upgrades": {"price": 4, "step": 1},
+ "revive": {"price": 10, "where": "first"},
  "wild": [
-  {"form": "gecko", "zone": "ashvale", "count": 7, "every": 7, "yields": true},
-  {"form": "beetle", "zone": "midvale", "count": 7, "every": 7, "yields": true},
-  {"form": "firefly", "zone": "smokevale", "count": 7, "every": 7, "yields": true},
-  {"form": "emberling", "zone": "ridge", "count": 5, "every": 9, "yields": true},
-  {"form": "ostrich", "zone": "ridge", "count": 5, "every": 9, "yields": true},
-  {"form": "gecko", "zone": "ridge", "count": 5, "every": 9, "yields": true},
-  {"form": "beetle", "zone": "ridge", "count": 5, "every": 9, "yields": true},
-  {"form": "strider", "zone": "ashvale", "count": 2, "every": 25},
-  {"form": "boar", "zone": "midvale", "count": 2, "every": 40},
-  {"form": "scorpion", "zone": "smokevale", "count": 2, "every": 25},
-  {"form": "lynx", "zone": "ridge", "count": 4, "every": 20},
+  {"form": "gecko", "zone": "ashvale", "count": 4, "every": 7, "yields": true},
+  {"form": "beetle", "zone": "midvale", "count": 4, "every": 7, "yields": true},
+  {"form": "firefly", "zone": "smokevale", "count": 4, "every": 7, "yields": true},
+  {"form": "emberling", "zone": "ridge", "count": 3, "every": 9, "yields": true},
+  {"form": "ostrich", "zone": "ridge", "count": 3, "every": 9, "yields": true},
+  {"form": "gecko", "zone": "ridge", "count": 3, "every": 9, "yields": true},
+  {"form": "beetle", "zone": "ridge", "count": 3, "every": 9, "yields": true},
+  {"form": "strider", "zone": "ashvale", "count": 1, "every": 25},
+  {"form": "boar", "zone": "midvale", "count": 1, "every": 40},
+  {"form": "scorpion", "zone": "smokevale", "count": 1, "every": 25},
+  {"form": "lynx", "zone": "ridge", "count": 1, "every": 20},
   {
    "form": "scorpion",
    "zone": "ridge",
-   "count": 3,
+   "count": 1,
    "every": 22,
    "from": {"stage": 2}
   },
-  {"form": "ember", "zone": "peak", "count": 6, "every": 16},
-  {"form": "boar", "zone": "peak", "count": 4, "every": 18},
-  {"form": "strider", "zone": "peak", "count": 4, "every": 18},
+  {"form": "ember", "zone": "peak", "count": 3, "every": 16},
+  {"form": "boar", "zone": "peak", "count": 3, "every": 18},
+  {"form": "strider", "zone": "peak", "count": 3, "every": 18},
   {
    "form": "stormscorpion",
    "zone": "peak",
-   "count": 2,
+   "count": 1,
    "every": 60,
    "from": {"stage": 2},
    "say": "hot"
@@ -126,7 +124,7 @@
   {
    "form": "flamelord",
    "zone": "ridge",
-   "count": 2,
+   "count": 1,
    "every": 90,
    "from": {"seconds": 960},
    "say": "down"
@@ -136,9 +134,9 @@
   {
    "id": "boss",
    "unit": "Zerg Ultralisk",
-   "hp": 12000,
-   "armor": 38,
-   "damage": 95,
+   "hp": 16800,
+   "armor": 57,
+   "damage": 195,
    "at": [108, 14],
    "guards": {
     "id": "guard",
@@ -146,25 +144,25 @@
     "hp": 320,
     "armor": 4,
     "damage": 26,
-    "at": [[104, 19], [111, 19], [113, 13]]
+    "at": [[104, 19], [111, 19], [113, 13], [107, 22], [101, 16], [104, 11], [110, 10], [99, 21]],
+    "solo": 3
    }
   }
  ],
  "gate": {"in": [62, 17], "arrive": [95, 18], "out": [97, 13], "back": [57, 24]},
- "springs": [[66, 49]],
  "backstage": {
-  "labs": [[3, 106], [22, 106], [41, 106], [3, 116], [22, 116], [41, 116]],
-  "start": [90, 116],
-  "nest": [121, 115],
+  "labs": [[3, 106], [22, 106], [41, 106], [3, 116], [22, 116], [41, 116], [80, 117]],
+  "start": [97, 110],
+  "nest": [121, 121],
   "choices": [[76, 112], [82, 112], [88, 112]],
-  "messengers": [[74, 119], [78, 119], [82, 119], [86, 119], [90, 120], [94, 120]],
-  "revives": [[102, 111], [108, 111], [114, 111], [102, 118], [108, 118], [114, 118]],
-  "yard": [84, 125]
+  "messengers": [[92, 113], [95, 113], [98, 113], [92, 115], [95, 115], [98, 115], [101, 113]],
+  "revives": [[105, 111], [110, 111], [115, 111], [120, 111], [104, 118], [109, 118], [114, 118]],
+  "yard": [109, 122]
  },
  "board": "eaten",
  "theme": {
   "title": "불씨에서 화산까지",
-  "description": "작은 불씨 하나로 시작합니다. 잡아먹은 동물로 진화하면서\n산꼭대기까지 올라가 분화구 주인을 잡으세요. (1~6인 협동)",
+  "description": "작은 불씨 하나로 시작합니다. 잡아먹은 동물로 진화하면서 올라가\n분화구 주인을 마지막에 잡은 사람이 이깁니다. (1~{seats}인)",
   "forces": {"people": "불씨들", "wild": "화산 동물"},
   "names": {
    "cell": "불씨",
@@ -177,7 +175,6 @@
    "nest": "연기",
    "hive": "보금자리",
    "sign": "문양",
-   "well": "온천",
    "evolve1": "다 큰 동물로 진화",
    "breed": "새끼 하나 더",
    "fuse": "모여서 전설 되기 (새끼 {need_gecko}+어른 {need_boar}, 도깨비는 {need_emberling}+{need_ember})",
@@ -195,14 +192,15 @@
    "bigember": "푸른 도깨비불",
    "ostrich": "타조",
    "strider": "두발 사냥꾼",
-   "striderking": "두발 대장"
+   "striderking": "두발 대장",
+   "firebird": "온기 새"
   },
   "zone_names": {"ashvale": "왼쪽 잿빛 골짜기", "midvale": "가운데 골짜기", "smokevale": "오른쪽 연기 골짜기", "ridge": "산등성이", "peak": "꼭대기"},
   "events": {
    "hot": "\u0006꼭대기에 {stormscorpion|이} 나왔습니다!\u0002 혼자 올라가지 말고 여럿이 같이 가세요.",
-   "down": "\u0006{flamelord|이} 산등성이까지 내려왔습니다!\u0002 샘에 갈 때 조심하세요. 이제 \u0003주인을 잡으러\u0002 갈 때입니다."
+   "down": "\u0006{flamelord|이} 산등성이까지 내려왔습니다!\u0002 혼자 다니지 마세요. 이제 \u0003주인을 잡으러\u0002 갈 때입니다."
   },
-  "choose": "\u0003어느 골짜기에서 시작할까요?\u0002 {messenger|를} \u0003{sign}\u0002 위에 세우세요.\n왼쪽부터 \u0004{zones}\u0002. 1분이 지나면 첫 번째로 갑니다.",
+  "choose": "\u0003어느 골짜기에서 시작할까요?\u0002 {messenger|를} \u0003{sign}\u0002 위에 세우세요.\n왼쪽부터 \u0004{zones}\u0002. 모두 고르면 함께 태어납니다.",
   "picked": "\u0007{zone}에서 시작합니다.\u0002 다른 동물을 못 잡으면 \u0004{line|이}\u0002 됩니다.",
   "last_meal": "\u0007먹이 +{food}.\u0002 이대로 진화하면 \u0004{name|이}\u0002 됩니다.",
   "evolved_first": "\u0007{name|이} 됐습니다!\u0002 {cell} 시절은 끝났습니다. 새 \u0004{hive|가}\u0002 생겼습니다.",
@@ -214,20 +212,20 @@
   "need_item": "{name} {count}마리",
   "need_join": "와 ",
   "gate_in": "\u0006분화구입니다.\u0002 {guard|이} 셋이나 지킵니다. 힘들면 왼쪽 위 \u0003{sign|로}\u0002 빠져나가세요.",
-  "gate_out": "꼭대기로 돌아왔습니다. 많이 다쳤으면 산등성이 가운데 \u0003온천\u0002으로 내려가세요.",
-  "spring": "\u0007온천입니다.\u0002 깃발 곁에 잠깐 서 있으면 다친 데가 다 낫습니다.",
-  "dead": "\u0006가진 동물이 다 죽었습니다.\u0002 같이 하는 사람이 먹이 \u0004{revive|로}\u0002 살려 줄 수 있습니다.",
+  "gate_out": "꼭대기로 돌아왔습니다. 많이 다쳤으면 \u0003{firebird|를}\u0002 찾으세요.",
+  "spring": "\u0007{firebird|가} 곁에 있습니다.\u0002 옆에 붙어 있으면 다친 데가 바로 낫습니다. 계속 날아다닙니다.",
+  "dead": "\u0006가진 동물이 다 죽었습니다.\u0002 다른 사람이 먹이 \u0004{revive|를}\u0002 내면 다시 시작할 수 있습니다.",
   "dead_ask": "\u0006{seat}번이 전멸했습니다.\u0002 {messenger|를} \u0003{seat}번째 부활 {sign}\u0002에 세우면 먹이 \u0004{revive|를}\u0002 내고 살립니다.",
   "revived": "\u0007다시 불이 붙었습니다!\u0002 이번엔 조심하세요.",
   "lost": "\u0006남은 동물이 하나도 없습니다.\u0002 골짜기에서 새끼를 더 모은 다음에 올라가 보세요.",
-  "win": "\u0007{boss|을} 잡았습니다!\u0002 이 화산은 이제 우리 것입니다.",
-  "objectives": "\u0003분화구 주인 잡기\u0002\n꼭대기 옆 분화구의 \u0007{boss|을} 잡으면 승리\u0002, \u0006전부 죽으면 패배\u0002입니다.\n{cell|를} 누르고 러커 버튼: 둘로 나뉨 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 나뉘면 마지막에 잡은 동물이 됨\n스타게이트: 새끼, 진화, 전설",
+  "win": "\u0007{boss|을} 잡았습니다!\u0002 이 화산의 새 주인입니다.",
+  "objectives": "\u0003분화구 주인 잡기\u0002\n꼭대기 옆 분화구의 \u0007{boss|을} 마지막에 때려잡은 사람만 승리\u0002, \u0006전부 죽으면 패배\u0002입니다.\n{cell|를} 누르고 러커 버튼: 둘로 나뉨 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 나뉘면 마지막에 잡은 동물이 됨\n스타게이트: 새끼, 진화, 전설",
   "board": "잡아먹은 먹이",
   "briefing": [
    "골짜기 바닥에서 {cell} 하나로 시작합니다.",
    "작은 것부터 잡아먹고 {clones}번 나뉘면 마지막에 잡은 동물로 진화합니다.",
    "위로 갈수록 먹이가 많지만 그만큼 위험합니다. 언제 올라갈지 잘 보세요.",
-   "다 큰 동물을 모으면 전설이 됩니다. 전설을 데리고 분화구로 가세요."
+   "다 큰 동물을 모으면 전설이 됩니다. 분화구 주인을 마지막에 때린 사람만 이깁니다."
   ],
   "hints": [
    {
@@ -254,9 +252,12 @@
    {
     "when": "grown",
     "at": 40,
-    "text": "꼭대기 오른쪽 \u0003{sign|로}\u0002 들어가면 분화구입니다. \u0007{boss|을} 잡으면 이깁니다.\u0002\n가죽이 두꺼워서 새끼들로는 상처도 못 냅니다. 전설을 만들어서 가세요.",
+    "text": "꼭대기 오른쪽 \u0003{sign|로}\u0002 들어가면 분화구입니다. \u0007{boss|을} 마지막에 때린 사람이 이깁니다.\u0002\n가죽이 두꺼워서 새끼들로는 상처도 못 냅니다. 전설을 만들어서 가세요.",
     "ping": "gate in"
    }
-  ]
- }
+  ],
+  "gift": "\u0007먹이 {revive|를} 받았습니다.\u0002 {hive}에서 \u0003{b_breed|를}\u0002 누르세요. 새끼부터 다시 키웁니다.",
+  "beaten": "\u0006{seat}번이 {boss|을} 잡아 버렸습니다.\u0002 다음에는 마지막 한 대를 노리세요."
+ },
+ "healer": {"id": "firebird", "unit": "Zerg Queen", "at": [66, 49]}
 }

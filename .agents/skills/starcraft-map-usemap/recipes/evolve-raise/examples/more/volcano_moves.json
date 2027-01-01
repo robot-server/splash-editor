@@ -13,7 +13,7 @@
         {"id": "lynx", "speed": 4.4, "range": 4, "say": "빠릅니다. 사거리가 짧으니 옆으로 돌아가서 치세요."},
         {"id": "flamelord", "speed": 4.6, "say": "도망가는 동물도 따라잡습니다. 바로 붙어서 싸웁니다."},
         {"id": "stormscorpion", "range": 8, "say": "제일 멀리서 쏩니다. 붙으면 불리하니 물러나며 쏘세요."},
-        {"id": "striderking", "speed": 2.4, "range": 7, "say": "느린 대신 멀리서 쏩니다. 샘에는 미리미리 가세요."}
+        {"id": "striderking", "speed": 2.4, "range": 7, "say": "느린 대신 멀리서 쏩니다. 싸울 자리를 미리 잡으세요."}
       ]
     }
   }

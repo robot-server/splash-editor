@@ -17,12 +17,14 @@ EMPTY = .85                                   # 걷는 땅이 맵의 이만큼�
 STRAIGHT = 14                                 # 지형 붓으로 칠한 가장자리가 이보다 길게 곧으면 알려 준다 (타일)
 OPEN = 11                                     # 가장 가까운 벽이 이보다 먼 곳이 있으면 알려 준다 (타일)
 WIDE = 3                                      # 가장 큰 유닛이 지나갈 길의 반지름을 포함한 폭 (타일)
-# party 명이 상식대로 할 때의 승률 띠와, 갈래마다 적어도 이만큼은 이겨야 하는 승률
+# 상식대로 할 때의 승률 띠와, 갈래마다 적어도 이만큼은 이겨야 하는 승률. 1명, 절반, 가득에서 모두 잰다
 BANDS = {"쉬움": (.85, 1, .6), "보통": (.55, .95, .3), "어려움": (.25, .7, .1), "아주 어려움": (.05, .4, .02)}
 LAZY = .34                                    # 한 가지만 되풀이하는 사람은 상식대로 하는 사람의 이만큼을 넘게 이기면 안 된다
 GAP = 150                                     # 먹을 것 없이 지내는 가장 긴 시간 (초)
 STEP = 12                                     # 한 단계에 이보다 오래 걸리면 알려 준다 (분)
+ALONE = .2                                    # 혼자는 띠의 아래쪽보다 이만큼까지 더 어려워도 된다. 여럿일 때보다 쉬우면 안 된다
 GAMES = 12
+RECOUNT = 100
 
 
 def fat(land) -> set[tuple[int, int]]:
@@ -53,6 +55,8 @@ def parts(cells: set) -> dict[tuple[int, int], int]:
 def spots(design: dict) -> dict[str, dict[str, tuple]]:
     """서로 이어져야 하는 자리들을 땅덩이별로 나눈 것."""
     field = {f"springs[{i}]": s for i, s in enumerate(design.get("springs", []))}
+    if design.get("healer"):                   # 날아다니더라도 걸어갈 수 있는 곳에서 시작해야 한다. 안 움직여도 찾아갈 수 있다
+        field["healer.at"] = design["healer"]["at"]
     for k, z in enumerate(design["zones"]):
         for key in ("dens", "births"):
             field |= {f"zones[{k}].{key}[{i}]": s for i, s in enumerate(z.get(key, []))}
@@ -191,7 +195,8 @@ def straight(land) -> tuple[int, str]:
 def check_play(design: dict, land, stats: dict, games: int = GAMES) -> tuple[list[str], list[str]]:
     """모의로 재는 것: 설계가 고른 어려움과 길이에 맞나, 어느 갈래로도 되나, 한 가지만 해서는 안 되나, 혼자 시작이 되나."""
     ground, names, lines, notes = simulate.Map(land), recipe.names_of(design), [], []
-    team, bend, bad = design["party"], design.get("bend", {}), spec.Faults()
+    seats, bend, bad = design["seats"], design.get("bend", {}), spec.Faults()
+    team = (seats + 1) // 2
     run = lambda plan, n=team, only=None, k=games: simulate.play(design, ground, stats, [plan] * n, k, only)
     no = lambda where, why: bad.add("난이도와 시간", where, why)
 
@@ -231,8 +236,19 @@ def check_play(design: dict, land, stats: dict, games: int = GAMES) -> tuple[lis
     r = note(f"{team}명, 막 하기", run("막 하기"))
     if r["lose"] == 0 and design["difficulty"] != "쉬움":
         no("wild[].count, " + knobs, "막 해도 한 번도 안 집니다. 조심할 까닭이 있게 센 동물을 일찍 내보내세요")
-    solo = note("혼자", run("상식대로", 1))
-    if not solo["steps"] or solo["first"] > 15:
+    sizes = {n: note(f"{n}명, 갈래는 저마다", run("상식대로", n, k=2 * games)) for n in sorted({1, team, seats})}
+    for n, r in sizes.items():
+        least = max(0, low - ALONE) if n == 1 else low
+        if not least <= r["win"] <= high:
+            no("wild[].count, " + knobs if n == 1 else "scale, " + knobs, f"{n}명이면 {r['win']:.0%} 이깁니다. {design['difficulty']} 은 {least:.0%}~{high:.0%} 입니다. "
+               f"{'wild[].count 나 주인을' if n == 1 else 'scale 의 비율이나 주인을'} {'올' if r['win'] > high else '내'}리세요")
+    for n in sorted(set(sizes) - {1}):         # 혼자가 절반보다도, 가득보다도 쉬우면 안 된다. 적은 판은 흔들리므로 의심되면 다른 씨앗으로 많이 잰다
+        if sizes[1]["win"] > sizes[n]["win"] + .1:
+            few, more = (simulate.play(design, ground, stats, ["상식대로"] * k, RECOUNT, seed=1000)["win"] for k in (1, n))
+            lines.append(f"{RECOUNT}판씩 다시 잼: 1명 {few:.0%}, {n}명 {more:.0%}")
+            if few > more + .05:
+                no("scale, wild[].more", f"혼자({few:.0%})가 {n}명({more:.0%})보다 쉽습니다. 적이 느는 폭을 줄이거나 혼자일 때의 count 를 올리세요")
+    if not sizes[1]["steps"] or sizes[1]["first"] > 15:
         no("cell, prey", "혼자 하면 첫 진화도 못 합니다. 시작이 막힙니다")
     bad.stop()
     return lines, notes

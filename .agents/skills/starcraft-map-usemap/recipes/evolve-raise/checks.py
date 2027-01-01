@@ -9,7 +9,8 @@ import moves
 import recipe
 import scmap
 import spec
-from recipe import BUTTONS, EYE, FAMILIES, HIVE, HYDRA, LAB_PLAN, LARVA, MESSENGER, NEEDS, REAVERS, SLOTS, SPLIT, find_unit, forms, gun_of
+import unit_facts
+from recipe import FAMILIES, HIVE, HYDRA, LAB_PLAN, LARVA, NEEDS, SLOTS, SPLIT, find_unit, forms, gun_of
 
 COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}      # 게임 안 글에 쓰는 색 코드
 TEXT_LIMIT = 260                              # 한 번에 띄우는 글자 수. 넘으면 화면에서 다 못 읽는다
@@ -29,8 +30,13 @@ def check_rules(design: dict) -> None:
     seats, lines, zones, bend = design["seats"], design["lines"], {z["id"]: z for z in design["zones"]}, design.get("bend", {})
     prices, grow, cell, back, goal = design["prices"], design["grow"], design["cell"], design["backstage"], design["goal"]
     homes, known, all_, steps = recipe.births(design), forms(design), recipe.creatures(design), recipe.steps(design)
-    if design["party"] > seats:
-        no("party", f"seats({seats}) 보다 클 수 없습니다")
+    if seats < spec.SEATS and "seats" not in bend:
+        no("seats", f"빈자리가 {spec.SEATS - seats}개 남습니다. 빼면 {spec.SEATS}명입니다. 사용자가 적은 인원을 바랐으면 그 말을 bend.seats 에 적으세요")
+    if more := recipe.upgrades(design):
+        if (more["levels"], more["start"]) != (255, 0) and "upgrades" not in bend:
+            no("upgrades.levels, upgrades.start", "0단계에서 시작해 255단계까지 여세요. 사람이 세지면 적을 더 세게 하는 것으로 맞춥니다. 사용자가 바랐으면 그 말을 bend.upgrades 에 적으세요")
+        if more["price"] + more["step"] * more["levels"] > 65535 or more["start"] >= more["levels"]:
+            no("upgrades", "마지막 단계의 값이 65535 를 넘거나 시작 단계가 최대 단계보다 낮지 않습니다")
     if len(design["minutes"]) != 2 or design["minutes"][0] >= design["minutes"][-1]:
         no("minutes", "[짧아도, 길어도] 두 수를 작은 것부터 적으세요")
     # 이기는 길
@@ -42,7 +48,7 @@ def check_rules(design: dict) -> None:
             no(f"goal.{need}", f"goal.kind 가 {kind} 라 쓰지 않습니다. 빼세요")
     if kind == "boss" and not design.get("bosses"):
         no("bosses", "goal.kind 가 boss 인데 잡을 주인이 없습니다")
-    if kind == "survive" and (design["sides"] == "versus" or "limit" in design):
+    if kind == "survive" and (design["sides"] != "together" or "limit" in design):
         no("goal.kind", "survive 는 함께(together) 버티는 것이고 limit 과 같이 쓰지 못합니다")
     # 갈래
     if not 2 <= len(lines) <= 12 and not (len(lines) == 1 and "one_line" in bend):
@@ -54,7 +60,7 @@ def check_rules(design: dict) -> None:
             no(f"lines[{i}].fuse.needs", f"단계마다 하나씩 {len(ln['stages'])}개를 적고, 모두 더해 2마리 넘게 하세요")
         both = ln["stages"] + ([ln["fuse"]] if ln.get("fuse") else [])
         for low, high in zip(both, both[1:]):
-            if high["hp"] <= low["hp"] and high["damage"] <= low["damage"]:
+            if high["hp"] <= low["hp"] and high.get("damage", 0) <= low.get("damage", 0):
                 no(f"lines[{i}] 의 {high['id']}", f"{low['id']} 보다 hp 나 damage 가운데 하나는 커야 합니다. 돈을 내고 약해집니다")
     if steps:
         n = len(prices.get("evolve", []))
@@ -66,6 +72,9 @@ def check_rules(design: dict) -> None:
         no("prices.evolve", "진화하는 갈래가 없습니다. 빼세요")
     if recipe.fused(design) != ("fuse" in prices):
         no("prices.fuse", "합치는 갈래(lines[].fuse)가 있으면 적고, 없으면 빼세요")
+    if grow["how"] == "button" and len(have := recipe.button_units(design)) < (need := (min(2, len(prices.get("evolve", []))) if steps else 0) + 1 + recipe.fused(design)):
+        no("grow.how", f"스타게이트 버튼이 {need}개 필요한데 {len(have)}개만 남습니다. 동물이나 심부름꾼이 스타게이트 유닛을 씁니다: "
+           f"{', '.join(sorted(set(recipe.BUTTONS.values()) & recipe.spoken(design)))}. beacon 으로 하거나 prices.evolve 를 하나로 묶으세요")
     # 늘리기와 발판
     if cell["clone_how"] == "morph" and find(cell["unit"]) != HYDRA:
         no("cell.clone_how", f"morph 는 러커로 변하는 {HYDRA} 만 됩니다. auto 나 beacon 을 쓰거나 cell.unit 을 바꾸세요")
@@ -114,10 +123,14 @@ def check_rules(design: dict) -> None:
                 no(f"bosses[{i}].wakes.route", f"없는 구역입니다: {', '.join(wrong)}")
     # 대기실
     many, how = len(homes) > 1, design.get("revive", {})
+    if "choose_seconds" in design and not many:
+        no("choose_seconds", "태어날 구역이 하나라 고르지 않습니다. 빼세요")
     if design["sides"] == "versus" and "price" in how:
         no("revive.price", "서로 적이라 살려 줄 동료가 없습니다. 빼고 lives 를 쓰세요")
     if "revive" in design and not ("price" in how or "lives" in how):
         no("revive", "price 나 lives 가운데 하나는 적으세요")
+    if grow["how"] == "button" and how.get("price", 1e9) < prices["breed"]:
+        no("revive.price", f"다 자란 사람에게는 이 먹이를 건네준다. 새끼 값(prices.breed {prices['breed']})보다 적으면 받아도 새끼를 못 칩니다")
     if how.get("where") == "spring" and not design.get("springs"):
         no("revive.where", "샘(springs)이 없습니다")
     if "spring_price" in design and not design.get("springs"):
@@ -127,9 +140,9 @@ def check_rules(design: dict) -> None:
             no(f"backstage.{key}", f"{n}곳이어야 합니다 (지금 {len(back.get(key, []))}곳)" + ("" if n else ". 쓰지 않으니 빼세요"))
     if bool(design.get("upgrades")) != ("yard" in back):
         no("backstage.yard", "upgrades 가 있으면 적고, 없으면 빼세요")
-    if "scale" in design and len(design["scale"]) != seats:
-        no("scale", f"1~{seats}명일 때의 비율 {seats}개를 적으세요")
-    if len(ids) + 3 * len(design["prey"]) + 3 * sum("wakes" in b for b in design.get("bosses", [])) + 9 + steps > len(SLOTS):
+    if "scale" in design and (len(design["scale"]) != seats or design["scale"][0] != 100 or design["scale"] != sorted(design["scale"])):
+        no("scale", f"1~{seats}명일 때의 비율 {seats}개를 100 부터 줄지 않게 적으세요")
+    if len(ids) + 3 * len(design["prey"]) + 3 * sum("wakes" in b for b in design.get("bosses", [])) + len(design.get("bosses", [])) + 12 + seats + steps > len(set(SLOTS) - recipe.spoken(design)):
         no("wild", f"값을 적어 둘 칸이 모자랍니다. wild {len(ids)}줄, prey {len(design['prey'])}가지를 합쳐 줄이세요")
     bad.stop()
 
@@ -145,10 +158,13 @@ def remarks(design: dict) -> list[str]:
     prices = [design["cell"]["clone_food"], design["prices"]["breed"], *design["prices"].get("evolve", [])[:1]]
     if prices != sorted(prices):
         out.append(f"값이 늘리기, 새끼, 진화 차례로 비싸지 않습니다: {prices}. 늘릴지 키울지 고민이 줄 수 있습니다")
-    if design.get("scale"):
-        out.append("인원수 보정(scale)을 켰습니다. 사용자가 바란 것인지 확인하세요")
+    out.append("인원 보정을 껐습니다. 몇 명이 하든 가득 찼을 때의 수가 나옵니다" if design.get("headcount") == "off" else
+               "인원 보정을 켰습니다. 지금 있는 사람 수(1명부터)마다 야생의 수: " + " ".join(f"{s:.0%}" for s in recipe.crowd(design)))
+    if not design.get("healer") and not design.get("springs"):
+        out.append("회복할 곳이 없습니다. 원본은 날아다니는 것(healer) 곁에서 회복합니다")
     if design["sides"] == "versus":
         out.append("서로 싸우는 것은 모의로 재지 못합니다. 혼자 목표까지 가는 시간만 쟀습니다")
+    out += unit_notes(design)
     if free := spec.unset(design):
         out.append("안 적어서 기본값으로 둔 칸: " + ", ".join(free))
     return ["알림: " + t for t in out] + [f"푼 검사 {k}: {why}" for k, why in design.get("bend", {}).items()]
@@ -162,38 +178,75 @@ def find(name: str) -> str:
 
 def taken(design: dict) -> set[str]:
     """이 설계에서 다른 일에 쓰는 유닛."""
-    out = {MESSENGER, EYE, LARVA, HIVE, SPLIT, "Lurker Egg", "Zerg Lurker Egg", *LAB_PLAN, *NEEDS.values(), "Protoss Pylon", *recipe.named(design)}
-    return out | ({b for v in BUTTONS.values() for b in v} if design["grow"]["how"] == "button" else set())
+    out = {LARVA, HIVE, *LAB_PLAN, *NEEDS.values(), "Protoss Pylon", *recipe.named(design), *recipe.button_units(design).values()}
+    return out | ({SPLIT, "Lurker Egg", "Zerg Lurker Egg"} if design["cell"]["clone_how"] == "morph" else set())
+
+
+def unit_notes(design: dict) -> list[str]:
+    """막지 않고 알려만 주는 유닛: 모의가 힘을 잘 못 재거나, 게임에서 봐야 하는 것."""
+    table, out = unit_facts.table(), []
+    for path, form in recipe.roles(design):
+        name = find_unit(table, form["unit"])["name"]
+        why = [unit_facts.rough(name)] if unit_facts.rough(name) else []
+        why += ["숨어 있어서 서로 시야를 나눠 때리게 했습니다"] if recipe.body(table, form) in recipe.cloaked(design, table) else []
+        why += ["나온 지 75초쯤 지나면 저절로 죽습니다"] if name == "Zerg Broodling" else []
+        why += ["파일런이 있어야 켜지는 건물이라 밑에 하나씩 겹쳐 두었습니다"] if table[name]["flags"] & 0x80000 else []
+        if why:
+            out.append(f"{path} {form['unit']}: {', '.join(w.removesuffix('.') for w in why)}. 게임에서 확인하세요")
+    return out
 
 
 def misfit(design: dict, stats: dict, path: str, row: dict, form: dict) -> str | None:
-    """이 자리에 쓸 수 없는 유닛이면 까닭."""
-    name, gun, guard, grows = row["name"], gun_of(stats, row), path.endswith("guards"), path.startswith("lines")
-    building = bool(row["staredit_group"] & 0x10) or row["speed"] == 0
+    """이 자리에 쓸 수 없는 유닛이면 까닭. 게임이 막는 것과, 그 자리에서는 놀이가 안 되는 것만 막는다."""
+    name, gun, grows, prey = row["name"], gun_of(stats, row), path.startswith("lines"), path.startswith("prey")
+    placed, ours = path.startswith("bosses"), path == "cell" or grows
     if name in scmap.CRASHING_UNITS or row["invincible"]:
         return "놓을 수 없는 유닛입니다"
-    if not guard and (building or name.endswith("(Siege Mode)")):
-        return "움직이지 못합니다"
-    if name in taken(design):
+    if stuck := unit_facts.limits(name, "placed" if placed else "create"):
+        return " ".join(stuck).rstrip(".")
+    if name in taken(design) or recipe.trigger_name(name) in taken(design):
         return "이 맵이 다른 일에 쓰는 유닛입니다"
-    if name in SLOTS:
-        return "이 맵이 이 유닛의 죽음 수에 값을 적어 둡니다. 죽으면 규칙이 어긋납니다"
-    if row["permanent_cloak"] or "Dark Templar" in name:
-        return "숨어 있어서 상대가 때리지 못합니다"
-    if name in ("Infested Terran", "Zerg Infested Terran", "Zerg Scourge"):
-        return "한 번 공격하면 사라집니다"
-    if name in REAVERS or "Carrier" in name:
-        return "스캐럽이나 인터셉터를 만들 버튼이 없습니다"
-    if name == "Zerg Broodling":
-        return "수명이 있어 저절로 죽을 수 있습니다"
-    if not path.startswith("prey") and gun is None:
-        return "지상을 때리는 무기가 없습니다"
-    if row["flyer"] and (path == "cell" or path.startswith("prey")):
-        return "날아다녀서 땅에서만 때리는 동물과 서로 못 건드립니다"
-    if row["destroy_score"] < 1:
+    still = unit_facts.pace(name) == 0
+    if ours and still:
+        return "움직이지 못합니다. 먹이를 찾아갈 수 없습니다"
+    if form.get("wakes") and still:
+        return "움직이지 못하는 주인은 일어나 쳐들어올 수 없습니다. wakes 를 빼세요"
+    if not placed and unit_facts.building(name):
+        return "건물은 잡아도 킬 점수가 안 올라 누가 먹었는지 알 수 없습니다"
+    if (name in unit_facts.DIES or name == "Zerg Broodling") and (ours or path.startswith("bosses") and not path.endswith("guards")):
+        return ("나온 지 75초쯤 지나면" if name == "Zerg Broodling" else "한 번 공격하면") + " 저절로 죽습니다. " + ("남는 동물이 없습니다" if ours else "가만히 있어도 이깁니다")
+    if ours and gun is None and (path == "cell" or path.endswith("stages[0]")):
+        return "지상을 때리는 무기가 없어 아무것도 못 잡습니다"
+    if prey and row["flyer"] and gun_of(stats, find_unit(stats, design["cell"]["unit"]), "air") is None:
+        return f"날아다녀서 처음 모습({design['cell']['unit']})이 못 때립니다. 공중을 때리는 처음 모습을 쓰거나 땅에 있는 먹이를 쓰세요"
+    if row["destroy_score"] < 1 and not placed:
         return "킬 점수가 없어 누가 잡았는지 알 수 없습니다"
     if grows and design.get("upgrades") and recipe.family(stats, form) not in FAMILIES:
         return "공격과 방어 업그레이드를 둘 다 받지 않습니다. 먹이를 쓸 데가 줄어듭니다"
+    return None
+
+
+def picker_fault(design: dict, stats: dict) -> str | None:
+    """심부름꾼으로 못 쓰는 까닭."""
+    unit = design["backstage"].get("messenger", recipe.MESSENGER)
+    try:
+        name = find_unit(stats, unit)["name"]
+    except ValueError:
+        return "없는 이름입니다"
+    busy = {recipe.trigger_name(f["unit"]) for _p, f in recipe.roles(design)} | {LARVA, recipe.EYE, SPLIT, "Lurker Egg", *recipe.button_units(design).values()}
+    busy |= {recipe.trigger_name(design["healer"]["unit"])} if design.get("healer") else set()
+    if stuck := unit_facts.limits(name, "placed"):
+        return " ".join(stuck).rstrip(".")
+    if recipe.trigger_name(name) in busy or name in busy:
+        return "이 맵이 다른 일에 쓰는 유닛입니다. 발판에 올라가면 섞입니다"
+    if unit_facts.pace(name) == 0:
+        return "움직이지 못해 발판에 올릴 수 없습니다"
+    if stats[name]["flyer"]:
+        return "날 수 있어 대기실을 나가 굴을 막거나 싸웁니다. 땅에 있는 유닛을 쓰세요"
+    if "Critter" in name:
+        return "저 혼자 돌아다녀 발판을 밟습니다"
+    if name in recipe.WORKERS and recipe.price_tags(design):
+        return "일꾼은 값을 보여 주는 미네랄을 캐 버립니다"
     return None
 
 
@@ -232,9 +285,23 @@ def check_units(design: dict, stats: dict) -> None:
             if len({recipe.family(stats, s) for s in both}) > 1:
                 bad.add("유닛", f"lines[{k}]", "유닛들이 받는 업그레이드가 다릅니다. 진화하면 산 업그레이드가 소용없어지니 같은 계열로 고르거나 upgrades 를 빼세요: "
                         + ", ".join(f"{s['id']} {FAMILIES.get(recipe.family(stats, s), '없음')}" for s in both))
+    if why := picker_fault(design, stats):
+        bad.add("유닛", "backstage.messenger", f"{design['backstage'].get('messenger', recipe.MESSENGER)}: {why}")
+    if healer := design.get("healer"):
+        try:
+            row = find_unit(stats, healer["unit"])
+        except ValueError:
+            row = None
+        others = {find_unit(stats, f["unit"])["id"] for _p, f in recipe.roles(design) if any(f["unit"] in (k, recipe.trigger_name(k)) for k in stats)}
+        why = "없는 이름입니다" if not row else "무기가 있어 사람을 때립니다" if gun_of(stats, row) is not None or gun_of(stats, row, "air") is not None else \
+            "움직이지 못합니다" if unit_facts.pace(row["name"]) == 0 else \
+            "이 맵이 다른 일에 쓰는 유닛입니다" if row["name"] == LARVA or row["id"] in others or \
+            recipe.trigger_name(row["name"]) in {recipe.messenger(design), recipe.eye(design), *recipe.button_units(design).values()} else None
+        if why:
+            bad.add("유닛", "healer.unit", f"{healer['unit']}: {why}. 원본은 Zerg Queen 입니다")
     # 하늘을 나는 것: 서로 때릴 수 있어야 한다
     up = lambda i: i in fit and gun_of(stats, fit[i], "air") is not None
-    flies = [k for k in forms(design) if k in fit and fit[k]["flyer"]]
+    flies = [k for k in ("cell", *forms(design)) if k in fit and fit[k]["flyer"]]
     if flies:
         hunters = {r["form"] for r in design["wild"] if up(r["form"])}
         safe = [b["id"] for b in design.get("bosses", []) if b["id"] in fit and not up(b["id"]) and not up(b.get("guards", {}).get("id"))]
@@ -258,8 +325,10 @@ def needed(design: dict) -> list[str]:
     out += ["no_evolve"] * (design["grow"]["how"] == "button" and recipe.steps(design) > 0)
     out += ["fused", "no_fuse", "need_item", "need_join"] * recipe.fused(design)
     out += ["cannot_fuse"] * (recipe.fused(design) and not all(ln.get("fuse") for ln in design["lines"]))
-    out += ["gate_in", "gate_out"] * ("gate" in design) + ["spring"] * bool(design.get("springs"))
+    out += ["gate_in", "gate_out"] * ("gate" in design) + ["spring"] * bool(design.get("springs") or design.get("healer"))
     out += ["dead", "dead_ask"] * ("price" in how) + ["revived"] * bool(how)
+    out += ["gift"] * ("price" in how and design["grow"]["how"] == "button")
+    out += ["beaten"] * (design["sides"] != "together")
     return out + ["half"] * (design["goal"]["kind"] in ("food", "survive") or "limit" in design)
 
 
@@ -312,6 +381,10 @@ def check_theme(design: dict) -> None:
     for i, h in enumerate(hints):
         if h.get("ping", "birth") not in places:
             bad.add("글", f"theme.hints[{i}].ping", f"없는 로케이션입니다: {h['ping']}")
+    if not lost and "spring_price" in design:
+        cost, shown = str(design["spring_price"]), lambda text: re.findall(r"\d+", recipe.fill(text, **recipe.text_values(design)) if "{" in text else text)
+        if cost in shown(theme["spring"]):
+            bad.add("글", "theme.spring", "샘의 값을 글로 거듭 띄우면 시끄럽습니다. 값은 이름(names.well 에 {spring_price})과 옆의 미네랄로만 보이게 하세요")
     if not lost:
         if recipe.fused(design):
             shown = set(re.findall(r"\d+", recipe.names_of(design)["fuse"]))

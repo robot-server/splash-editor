@@ -1,9 +1,7 @@
 {
  "concept": "호수를 빙 두른 늪에서 벌레만 한 것이 먹은 동물을 닮아 가며 커지고, 섬에 사는 늪 주인을 잡는다",
  "terrain": "land.py",
- "seats": 4,
- "party": 3,
- "sides": "together",
+ "sides": "rivals",
  "difficulty": "쉬움",
  "minutes": [15, 32],
  "goal": {"kind": "boss"},
@@ -85,25 +83,25 @@
  ],
  "grow": {"how": "button"},
  "prices": {"breed": 8, "evolve": [22, 60], "fuse": 120},
- "upgrades": {"price": 3, "step": 2, "levels": 18},
- "revive": {"price": 8, "where": "home"},
+ "upgrades": {"price": 3, "step": 1},
+ "revive": {"price": 8, "where": "first"},
  "wild": [
-  {"form": "weasel", "zone": "north", "count": 6, "every": 7, "yields": true},
-  {"form": "mantis", "zone": "east", "count": 6, "every": 7, "yields": true},
-  {"form": "skater", "zone": "south", "count": 6, "every": 7, "yields": true},
-  {"form": "stinger", "zone": "west", "count": 6, "every": 7, "yields": true},
-  {"form": "mantis", "zone": "north", "count": 3, "every": 10, "yields": true},
-  {"form": "skater", "zone": "east", "count": 3, "every": 10, "yields": true},
-  {"form": "stinger", "zone": "south", "count": 3, "every": 10, "yields": true},
-  {"form": "weasel", "zone": "west", "count": 3, "every": 10, "yields": true},
-  {"form": "heron", "zone": "north", "count": 3, "every": 18},
-  {"form": "fireant", "zone": "east", "count": 3, "every": 18},
-  {"form": "wildcat", "zone": "south", "count": 3, "every": 18},
-  {"form": "crayfish", "zone": "west", "count": 3, "every": 18},
+  {"form": "weasel", "zone": "north", "count": 4, "every": 7, "yields": true},
+  {"form": "mantis", "zone": "east", "count": 4, "every": 7, "yields": true},
+  {"form": "skater", "zone": "south", "count": 4, "every": 7, "yields": true},
+  {"form": "stinger", "zone": "west", "count": 4, "every": 7, "yields": true},
+  {"form": "mantis", "zone": "north", "count": 2, "every": 10, "yields": true},
+  {"form": "skater", "zone": "east", "count": 2, "every": 10, "yields": true},
+  {"form": "stinger", "zone": "south", "count": 2, "every": 10, "yields": true},
+  {"form": "weasel", "zone": "west", "count": 2, "every": 10, "yields": true},
+  {"form": "heron", "zone": "north", "count": 2, "every": 18},
+  {"form": "fireant", "zone": "east", "count": 2, "every": 18},
+  {"form": "wildcat", "zone": "south", "count": 2, "every": 18},
+  {"form": "crayfish", "zone": "west", "count": 2, "every": 18},
   {
    "form": "hunter",
    "zone": "north",
-   "count": 2,
+   "count": 1,
    "every": 30,
    "from": {"stage": 2},
    "say": "bigger"
@@ -111,28 +109,28 @@
   {
    "form": "rhino",
    "zone": "east",
-   "count": 2,
+   "count": 1,
    "every": 30,
    "from": {"stage": 2}
   },
   {
    "form": "bigcray",
    "zone": "south",
-   "count": 2,
+   "count": 1,
    "every": 30,
    "from": {"stage": 2}
   },
   {
    "form": "turtle",
    "zone": "west",
-   "count": 2,
+   "count": 1,
    "every": 30,
    "from": {"stage": 2}
   },
   {
    "form": "rhinoking",
    "zone": "south",
-   "count": 2,
+   "count": 1,
    "every": 90,
    "from": {"seconds": 1080},
    "say": "king_a"
@@ -140,7 +138,7 @@
   {
    "form": "thunder",
    "zone": "west",
-   "count": 2,
+   "count": 1,
    "every": 90,
    "from": {"seconds": 1500},
    "say": "king_b"
@@ -150,9 +148,9 @@
   {
    "id": "boss",
    "unit": "Tassadar/Zeratul (Archon)",
-   "hp": 9000,
-   "armor": 38,
-   "damage": 120,
+   "hp": 12600,
+   "armor": 57,
+   "damage": 156,
    "at": [50, 62],
    "guards": {
     "id": "guard",
@@ -160,25 +158,25 @@
     "hp": 400,
     "armor": 4,
     "damage": 45,
-    "at": [[44, 60], [56, 60]]
+    "at": [[44, 60], [56, 60], [47, 56], [53, 56], [43, 67], [49, 73]],
+    "solo": 2
    }
   }
  ],
  "gate": {"in": [78, 63], "arrive": [45, 70], "out": [55, 71], "back": [81, 56]},
- "springs": [[50, 21]],
  "backstage": {
-  "labs": [[108, 5], [108, 15], [108, 25], [108, 35]],
-  "start": [117, 69],
-  "nest": [117, 97],
-  "choices": [[110, 61], [115, 61], [120, 61], [125, 61]],
-  "messengers": [[111, 75], [115, 75], [119, 75], [123, 75]],
-  "revives": [[110, 86], [115, 86], [120, 86], [125, 86]],
-  "yard": [112, 95]
+  "labs": [[108, 2], [108, 12], [108, 22], [108, 32], [108, 42], [108, 52], [108, 62]],
+  "start": [117, 93],
+  "nest": [122, 121],
+  "choices": [[110, 85], [115, 85], [120, 85], [125, 85]],
+  "messengers": [[108, 99], [111, 99], [114, 99], [117, 99], [120, 99], [123, 99], [126, 99]],
+  "revives": [[110, 108], [115, 108], [120, 108], [125, 108], [112, 116], [117, 116], [122, 116]],
+  "yard": [112, 121]
  },
  "board": "eaten",
  "theme": {
   "title": "늪의 꼬물이",
-  "description": "꼬물이 하나로 시작해서 먹은 동물로 진화합니다.\n커져서 섬에 있는 늪 주인을 잡으세요. (1~4인 협동)",
+  "description": "꼬물이 하나로 시작해서 먹은 동물로 진화합니다.\n섬에 있는 늪 주인을 마지막에 잡은 사람이 이깁니다. (1~{seats}인)",
   "forces": {"people": "꼬물이 팀", "wild": "늪 동물"},
   "names": {
    "cell": "꼬물이",
@@ -191,7 +189,6 @@
    "nest": "구경꾼",
    "hive": "둥지",
    "sign": "발판",
-   "well": "치유의 샘",
    "evolve1": "큰 동물로 진화",
    "evolve2": "아주 큰 동물로 진화",
    "breed": "새끼 치기",
@@ -211,7 +208,8 @@
    "stinger": "침벌레",
    "fireant": "불개미",
    "hunter": "독침벌",
-   "chief": "말벌 대장"
+   "chief": "말벌 대장",
+   "moth": "약초 나방"
   },
   "zone_names": {"north": "북쪽 바위밭", "east": "동쪽 풀밭", "south": "남쪽 진흙밭", "west": "서쪽 물가"},
   "events": {
@@ -219,7 +217,7 @@
    "king_a": "\u0006남쪽에 {rhinoking|이} 나타났습니다!\u0002 먹이는 많이 주지만 아주 셉니다.",
    "king_b": "\u0006서쪽에 {thunder|이} 나타났습니다!\u0002 오래 끌면 늪이 점점 위험해집니다. \u0003섬\u0002으로 갈 준비를 하세요."
   },
-  "choose": "\u0003태어날 곳을 고르세요.\u0002 {messenger|을} \u0003발판\u0002에 올리면 됩니다.\n왼쪽부터 \u0004{zones}\u0002. 1분 안에 안 고르면 첫 번째로 정해집니다.",
+  "choose": "\u0003태어날 곳을 고르세요.\u0002 {messenger|을} \u0003발판\u0002에 올리면 됩니다.\n왼쪽부터 \u0004{zones}\u0002. 모두 고르면 시작합니다.",
   "picked": "\u0007{zone}에서 태어났습니다.\u0002 아무것도 못 잡아먹으면 나중에 \u0004{line|이}\u0002 됩니다.",
   "last_meal": "\u0007+{food}\u0002 지금 진화하면 \u0004{name|이}\u0002 됩니다.",
   "evolved_first": "\u0007{name|이} 됐습니다!\u0002 이제 갈라지지 않습니다. \u0004{hive|를}\u0002 받았습니다.",
@@ -231,20 +229,20 @@
   "need_item": "{name} {count}마리",
   "need_join": ", ",
   "gate_in": "\u0006섬에 들어왔습니다.\u0002 {guard|이} 먼저 때립니다. 위험하면 오른쪽 \u0003{sign|로}\u0002 나가세요.",
-  "gate_out": "섬에서 나왔습니다. 다친 동물은 \u0003북쪽 샘\u0002에서 쉬게 하세요.",
-  "spring": "\u0007여기는 샘입니다.\u0002 깃발 옆에 있으면 체력이 다 찹니다.",
-  "dead": "\u0006다 죽었습니다.\u0002 팀원이 먹이 \u0004{revive|를}\u0002 내면 다시 태어납니다. 잠깐 기다리세요.",
-  "dead_ask": "\u0006{seat}번 팀원이 다 죽었습니다.\u0002 {messenger|을} \u0003{seat}번째 부활 {sign}\u0002에 올리면 먹이 \u0004{revive|로}\u0002 살릴 수 있습니다.",
+  "gate_out": "섬에서 나왔습니다. 다친 동물은 \u0003{moth}\u0002 곁으로 데려가세요.",
+  "spring": "\u0007{moth|이} 곁에 있습니다.\u0002 가까이 있으면 체력이 바로 다 찹니다. 날아다니니 따라다니세요.",
+  "dead": "\u0006다 죽었습니다.\u0002 다른 사람이 먹이 \u0004{revive|를}\u0002 내면 다시 시작합니다. 잠깐 기다리세요.",
+  "dead_ask": "\u0006{seat}번이 다 죽었습니다.\u0002 {messenger|을} \u0003{seat}번째 부활 {sign}\u0002에 올리면 먹이 \u0004{revive|로}\u0002 살릴 수 있습니다.",
   "revived": "\u0007다시 태어났습니다!\u0002",
   "lost": "\u0006모두 죽었습니다.\u0002 약할 때는 싸우지 말고 도망부터 가세요.",
-  "win": "\u0007{boss|을} 잡았습니다!\u0002 이제 이 늪에서 제일 셉니다.",
-  "objectives": "\u0003늪 주인 잡기\u0002\n\u0007섬에 있는 {boss|을} 잡으면 이깁니다.\u0002 \u0006모두 죽으면 집니다.\u0002\n{cell}에서 러커 버튼: 둘로 갈라짐 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 갈라지면 마지막에 먹은 동물로 진화\n스타게이트 버튼: 새끼 치기, 진화, 합치기",
+  "win": "\u0007{boss|을} 잡았습니다!\u0002 이제 이 늪의 주인입니다.",
+  "objectives": "\u0003늪 주인 잡기\u0002\n\u0007섬에 있는 {boss|을} 마지막에 때려잡은 사람이 이깁니다.\u0002 \u0006모두 죽으면 집니다.\u0002\n{cell}에서 러커 버튼: 둘로 갈라짐 (먹이 \u0004{clone}\u0002)\n\u0004{clones}번\u0002 갈라지면 마지막에 먹은 동물로 진화\n스타게이트 버튼: 새끼 치기, 진화, 합치기",
   "board": "먹은 양",
   "briefing": [
    "{cell} 하나로 시작합니다. 먹고 갈라지면서 버티세요.",
    "{clones}번 갈라지면 마지막에 잡아먹은 동물이 됩니다. 뭘 먹을지 잘 고르세요.",
    "그다음부터는 먹이로 새끼를 치거나, 더 큰 동물로 진화하거나, 힘을 올립니다.",
-   "충분히 커지면 섬에 들어가 {boss|을} 잡으세요."
+   "충분히 커지면 섬에 들어가 {boss|을} 잡으세요. 마지막 한 대를 때린 사람만 이깁니다."
   ],
   "hints": [
    {
@@ -271,9 +269,12 @@
    {
     "when": "grown",
     "at": 40,
-    "text": "호수 가운데 섬에 \u0006{boss|이}\u0002 삽니다. \u0007잡으면 이깁니다.\u0002\n동쪽 풀밭 왼쪽 물가에 있는 \u0003{sign|로}\u0002 들어갑니다. 가죽이 두꺼워서 새끼 이빨은 안 들어갑니다.",
+    "text": "호수 가운데 섬에 \u0006{boss|이}\u0002 삽니다. \u0007마지막 한 대를 때린 사람이 이깁니다.\u0002\n동쪽 풀밭 왼쪽 물가에 있는 \u0003{sign|로}\u0002 들어갑니다. 가죽이 두꺼워서 새끼 이빨은 안 들어갑니다.",
     "ping": "gate in"
    }
-  ]
- }
+  ],
+  "gift": "\u0007먹이 {revive|를} 받았습니다.\u0002 {hive}에서 \u0003{b_breed}\u0002 버튼을 누르면 다시 시작합니다.",
+  "beaten": "\u0006{seat}번이 {boss|을} 먼저 잡았습니다.\u0002 마지막 한 대를 때린 사람이 이깁니다."
+ },
+ "healer": {"id": "moth", "unit": "Zerg Queen", "at": [50, 21]}
 }

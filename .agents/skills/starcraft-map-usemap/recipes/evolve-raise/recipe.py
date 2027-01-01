@@ -26,15 +26,17 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
 sys.path.insert(0, HERE)
 import scmap  # noqa: E402
 import spec  # noqa: E402
+import unit_facts  # noqa: E402
 import terrain  # noqa: E402
 from scmap import CliError  # noqa: E402
 
-NURSE, WILD, SHOW = "Player 7", "Player 8", "Player 12"     # 건물을 맡아 두는 쪽, 야생, 표지판
+WILD = "Player 8"                             # 야생. 사람에게 줄 건물도 그때까지 맡아 둔다. 나머지 일곱 자리는 모두 사람이다
 ME = "Current Player"
 HYDRA, SPLIT, SPLITTING = "Zerg Hydralisk", "Zerg Lurker", "Zerg Lurker Egg"
 MESSENGER, EYE, HIVE, LARVA = "Terran Civilian", "Zerg Overlord", "Zerg Hive", "Zerg Larva"
 # 스타게이트 버튼이 신호다. 나온 유닛은 바로 지우고 그 일을 한다.
-BUTTONS = {"evolve": ["Protoss Scout", "Protoss Carrier"], "breed": ["Protoss Corsair"], "fuse": ["Protoss Arbiter"]}
+BUTTONS = {"evolve1": "Protoss Scout", "evolve2": "Protoss Carrier", "breed": "Protoss Corsair", "fuse": "Protoss Arbiter"}
+PATRON = {"Protoss Carrier": "Protoss Fleet Beacon", "Protoss Arbiter": "Protoss Arbiter Tribunal"}      # 그 버튼이 열리는 데 필요한 건물
 # 업그레이드는 갈래의 유닛이 쓰는 것만 그 건물에서 연다. (방어, 공격) 번호마다 건물
 FAMILIES = {(0, 7): "Terran Engineering Bay", (1, 8): "Terran Armory", (3, 10): "Zerg Evolution Chamber",
             (3, 11): "Zerg Evolution Chamber", (5, 13): "Protoss Forge", (2, 9): "Terran Armory", (4, 12): "Zerg Spire",
@@ -58,7 +60,8 @@ TRIGGER_NAMES = {
 }
 PRICE_TAG = "Mineral Field (Type 1)"          # 발판 옆에 놓는 값 표시. 남은 양이 값이다
 EYE_REACH = 7                                 # 리빌러(시야 10) 하나로 발판까지 다 보이는 거리 (타일)
-LURKER_TECH = 32
+LURKER_TECH, BURROW = 32, 11
+WORKERS = {"Terran SCV", "Zerg Drone", "Protoss Probe"}
 # 일부러 막는 기술과 까닭: 마인(3)은 값싼 새끼 하나로 큰 동물 셋을 잡게 해 준다. 시즈 모드(5)는 다른 유닛으로 바뀌어 죽은 것으로 세어진다. 은신(9, 10)과 버로우(11)는
 # 야생에 탐지가 없어 숨기만 하면 다치지 않는다. 배운 맵도 버로우와 시즈 모드를 사람에게 막아 두었다.
 BLOCKED_TECH = {3, 5, 9, 10, 11}
@@ -73,10 +76,9 @@ NATIVE_TECH = {"Sarah Kerrigan (Ghost)": (1, 10), "Samir Duran (Ghost)": (1, 10)
 LOOPS = 12                                    # 하이퍼 트리거가 1초에 도는 바퀴 수 (Fastest, 2프레임마다)
 BEAT = 48                                     # 되풀이하는 일(치료, 배회)은 이 바퀴 안에서 나눠 한다
 ENDING = 5 * LOOPS                            # 승패 글을 읽을 시간
-CHOOSE_SECONDS = 60                           # 이만큼 안 고르면 첫 자리로 정한다
 
 # 값은 이 맵에 나올 수 없는 건물과 유닛의 죽음 수에 적는다. 빈자리, 나간 사람, P9~P12 의 죽음 수는 게임이 바꿔 주지 않으므로
-# 남의 칸에 적을 때는 그 사람이 있는지 먼저 본다. 있다는 표시는 컴퓨터인 P7 의 칸에 둔다 (n번 자리는 SLOTS 의 n번째).
+# 남의 칸에 적을 때는 그 사람이 있는지 먼저 본다. 있다는 표시(here n)도 P8 의 칸에 둔다.
 SLOTS = ["Terran Machine Shop", "Terran Comsat Station", "Terran Nuclear Silo", "Terran Control Tower",
          "Terran Covert Ops", "Terran Physics Lab", "Terran Academy", "Terran Starport", "Terran Factory",
          "Terran Barracks", "Terran Refinery", "Terran Bunker", "Terran Supply Depot",
@@ -86,7 +88,9 @@ SLOTS = ["Terran Machine Shop", "Terran Comsat Station", "Terran Nuclear Silo", 
          "Protoss Robotics Support Bay", "Zerg Spawning Pool", "Zerg Queen's Nest", "Zerg Nydus Canal", "Zerg Extractor", "Zerg Hatchery",
          "Zerg Lair", "Zerg Greater Spire", "Zerg Hydralisk Den", "Zerg Defiler Mound", "Zerg Creep Colony",
          "Zerg Ultralisk Cavern", "Terran Dropship", "Terran Science Vessel", "Terran Valkyrie", "Protoss Shuttle",
-         "Protoss Observer", "Infested Command Center", "Zerg Overmind", "Zerg Cerebrate", "Ion Cannon", "Psi Disrupter", "Protoss Temple"]
+         "Protoss Observer", "Infested Command Center", "Zerg Overmind", "Zerg Cerebrate", "Ion Cannon", "Psi Disrupter", "Protoss Temple",
+         "Stasis Cell/Prison", "Power Generator", "Xel'Naga Temple", "Warp Gate", "Norad II (Crashed Battlecruiser)", "Jump Gate",
+         "Left Upper Level Door", "Right Upper Level Door", "Left Pit Door", "Right Pit Door", "Floor Missile Trap", "Right Wall Missile Trap"]
 
 
 def load_json(path: str):
@@ -130,6 +134,8 @@ def find_unit(stats: dict, name: str) -> dict:
 def gun_of(stats: dict, row: dict, kind: str = "ground") -> int | None:
     if row["name"] in REAVERS:
         return SCARAB_WEAPON if kind == "ground" else None
+    if row["name"] in unit_facts.AMMO:         # 캐리어의 무기는 인터셉터에 적혀 있다
+        row = stats[unit_facts.AMMO[row["name"]]]
     by_id = {r["id"]: r for r in stats.values()}
     for r in (row, by_id.get(row["subunit1"])):
         if r and r[f"{kind}_weapon"] < 130:
@@ -186,13 +192,15 @@ class Slots:
     def __init__(self):
         self.people: dict[str, str] = {}
         self.world: dict[str, str] = {}
+        self.avoid: set[str] = set()           # 맵에 나오는 유닛. 죽으면 값이 바뀌므로 건너뛴다
 
     def at(self, who: str, name: str) -> str:
         names = self.world if who == WILD else self.people
         if name not in names:
-            if len(names) == len(SLOTS):
-                raise ValueError(f"값을 적어 둘 칸이 모자랍니다({len(SLOTS)}칸). wild 나 prey 의 줄을 줄이세요")
-            names[name] = SLOTS[len(names)]
+            free = [u for u in SLOTS if u not in self.avoid and u not in names.values()]
+            if not free:
+                raise ValueError(f"값을 적어 둘 칸이 모자랍니다({len(names)}칸). wild 나 prey 의 줄을 줄이세요")
+            names[name] = free[0]
         return names[name]
 
 
@@ -236,14 +244,71 @@ def fused(design: dict) -> bool:
     return any(line.get("fuse") for line in design["lines"])
 
 
+def upgrades(design: dict) -> dict | None:
+    """업그레이드 설정. 안 적은 단계는 0 에서 255 까지다."""
+    return {"levels": 255, "start": 0, **design["upgrades"]} if design.get("upgrades") else None
+
+
+def crowd(design: dict) -> list[float]:
+    """지금 있는 사람 수(1명부터)마다 야생의 수에 곱하는 값."""
+    scale = design.get("scale") or [100 + 30 * k for k in range(design["seats"])]
+    return [scale[-1] / 100] * design["seats"] if design.get("headcount") == "off" else [s / 100 for s in scale]
+
+
+def crowded(design: dict, count: int, people: int) -> int:
+    """혼자일 때 count 마리인 것을 people 명이 할 때의 수."""
+    return max(count, round(count * crowd(design)[people - 1]))
+
+
+def row_count(design: dict, row: dict, people: int) -> int:
+    """야생 한 줄이 people 명일 때 몇 마리인가."""
+    if "more" not in row:
+        return crowded(design, row["count"], people)
+    return row["count"] + row["more"] * ((design["seats"] if design.get("headcount") == "off" else people) - 1)
+
+
+def guard_count(design: dict, guards: dict, people: int) -> int:
+    """people 명일 때 주인을 지키는 수. 체력 대신 이 수로 맞춘다."""
+    solo, most = guards.get("solo"), len(guards["at"])
+    people = design["seats"] if design.get("headcount") == "off" else people
+    return most if solo is None else min(most, people - 1 if solo == 0 else crowded(design, solo, people))
+
+
 def evolve_price(design: dict, s: int) -> int:
     prices = design["prices"]["evolve"]
     return prices[min(s, len(prices) - 1)]
 
 
+def spoken(design: dict) -> set[str]:
+    """설계가 고른 유닛 전부 (트리거에 쓰는 이름)."""
+    out = {trigger_name(form["unit"]) for _path, form in roles(design)} | {messenger(design)}
+    return out | ({trigger_name(design["healer"]["unit"])} if design.get("healer") else set())
+
+
+def messenger(design: dict) -> str:
+    """태어날 곳을 고르고 동료를 살릴 때 발판에 올리는 유닛."""
+    return trigger_name(design["backstage"].get("messenger", MESSENGER))
+
+
+def eye(design: dict) -> str | None:
+    """저그 인구를 주는 오버로드. 러커로 변할 때만 꼭 있어야 하므로, 설계가 오버로드를 다른 일에 쓰면 뺀다."""
+    return EYE if design["cell"]["clone_how"] == "morph" or EYE not in spoken(design) else None
+
+
+def button_units(design: dict) -> dict[str, str]:
+    """버튼이 되는 스타게이트 유닛. 설계가 동물로 쓰는 것은 남는 것으로 바꾼다. 모자라면 그 칸이 빠진다."""
+    if design["grow"]["how"] != "button":
+        return {}
+    need = [f"evolve{k + 1}" for k in range(min(2, len(design["prices"].get("evolve", []))) if steps(design) else 0)] + ["breed"] + ["fuse"] * fused(design)
+    used = spoken(design)
+    out = {k: BUTTONS[k] for k in need if BUTTONS[k] not in used}
+    spare = [u for u in BUTTONS.values() if u not in used and u not in out.values()]
+    return out | dict(zip([k for k in need if k not in out], spare))
+
+
 def evolve_button(design: dict, s: int) -> str:
     """값이 하나면 버튼도 하나로 묶는다."""
-    return BUTTONS["evolve"][0 if len(design["prices"]["evolve"]) == 1 else s]
+    return button_units(design)["evolve1" if len(design["prices"]["evolve"]) == 1 else f"evolve{s + 1}"]
 
 
 def body(stats: dict, form: dict) -> str:
@@ -254,8 +319,9 @@ def family(stats: dict, form: dict) -> tuple[int, int]:
     """이 유닛의 방어 업그레이드와 공격 업그레이드 번호."""
     row = find_unit(stats, form["unit"])
     by_id = {r["id"]: r for r in stats.values()}
+    row = {**row, "ground_weapon": 0, "ground_dmg_upgrade": stats[unit_facts.AMMO[row["name"]]]["ground_dmg_upgrade"]} if row["name"] in unit_facts.AMMO else row
     gun = row if row["ground_weapon"] < 130 else by_id.get(row["subunit1"], row)
-    return row["armor_upgrade"], gun["ground_dmg_upgrade"]
+    return row["armor_upgrade"], 13 if row["name"] in REAVERS else gun["ground_dmg_upgrade"]      # 리버는 포지에서 방어만 듣는다
 
 
 def births(design: dict) -> list[dict]:
@@ -284,9 +350,9 @@ def fuse_needs(design: dict) -> dict[str, int]:
 
 
 def names_of(design: dict) -> dict[str, str]:
-    """theme.names. 버튼 이름에 적은 {need_<동물 id>} 를 마릿수로 바꾼다. 먹이 값은 게임이 버튼에 보여 주지만 마릿수는 안 보여 준다."""
-    needs = fuse_needs(design)
-    return {k: re.sub(r"\{(need_\w+)\}", lambda m: str(needs.get(m[1], m[0])), v) for k, v in design["theme"]["names"].items()}
+    """theme.names. 이름에 적은 {need_<동물 id>} 와 {spring_price} 를 수로 바꾼다. 마릿수와 샘의 값은 이름에서 보인다."""
+    needs = {**fuse_needs(design), **({"spring_price": design["spring_price"]} if "spring_price" in design else {})}
+    return {k: re.sub(r"\{(need_\w+|spring_price)\}", lambda m: str(needs.get(m[1], m[0])), v) for k, v in design["theme"]["names"].items()}
 
 
 def text_values(design: dict) -> dict:
@@ -298,7 +364,7 @@ def text_values(design: dict) -> dict:
     clock = goal.get("seconds") if goal["kind"] == "survive" else design.get("limit")
     out |= {"b_evolve": names.get("evolve1"), "b_evolve2": names.get("evolve2"), "b_breed": names.get("breed"), "b_fuse": names.get("fuse"),
             "fuse": prices.get("fuse"), "revive": design.get("revive", {}).get("price"), "lives": design.get("revive", {}).get("lives"),
-            "goal": goal.get("food"), "goal_apex": goal.get("apex"), "spring_price": design.get("spring_price"), "minutes": clock and round(clock / 60)}
+            "seats": design["seats"], "goal": goal.get("food"), "goal_apex": goal.get("apex"), "spring_price": design.get("spring_price"), "minutes": clock and round(clock / 60)}
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -310,13 +376,20 @@ def needs_text(design: dict, line: dict) -> str:
 
 def named(design: dict) -> dict[str, str]:
     """능력치는 그대로 두고 이름만 짓는 것: 유닛과 theme.names 의 칸."""
-    out = {MESSENGER: "messenger", EYE: "nest"}
+    out = {messenger(design): "messenger"} | ({EYE: "nest"} if eye(design) else {})
     out |= {HIVE: "hive"} if design["grow"]["how"] == "button" or design.get("upgrades") else {}
     out |= {"Terran Beacon": "sign"} if len(births(design)) > 1 or design.get("gate") or design["backstage"].get("revives") else {}
     out |= {"Protoss Stargate": "hive"} if design["grow"]["how"] == "button" else {ALTAR: "altar"}
     out |= {ALTAR: "altar"} if design["cell"]["clone_how"] == "beacon" else {}
     out |= {FUSE_ALTAR: "fuse"} if design["grow"]["how"] == "beacon" and fused(design) else {}
+    out |= {trigger_name(design["healer"]["unit"]): design["healer"]["id"]} if design.get("healer") else {}
     return out | ({"Terran Flag Beacon": "well"} if design.get("springs") else {})
+
+
+def cloaked(design: dict, stats: dict) -> list[str]:
+    """숨어 있는 것: 늘 숨는 유닛과 땅에 묻히는 러커."""
+    every = [form for _path, form in roles(design)] + ([design["healer"]] if design.get("healer") else [])
+    return [body(stats, f) for f in every if find_unit(stats, f["unit"])["permanent_cloak"] or trigger_name(f["unit"]) == SPLIT]
 
 
 def briefing(design: dict) -> str:
@@ -377,9 +450,10 @@ def button_prices(design: dict) -> list[tuple[str, str, int]]:
     if design["cell"]["clone_how"] == "morph":
         out.append(("cell.clone_food", SPLIT, design["cell"]["clone_food"]))
     if design["grow"]["how"] == "button":
-        out.append(("prices.breed", BUTTONS["breed"][0], prices["breed"]))
-        out += [(f"prices.evolve[{k}]", u, n) for k, (u, n) in enumerate(zip(BUTTONS["evolve"], prices["evolve"] if steps(design) else []))]
-        out += [("prices.fuse", BUTTONS["fuse"][0], prices["fuse"])] if fused(design) else []
+        unit = button_units(design)
+        out.append(("prices.breed", unit["breed"], prices["breed"]))
+        out += [(f"prices.evolve[{k}]", unit[f"evolve{k + 1}"], n) for k, n in enumerate(prices["evolve"] if steps(design) else [])]
+        out += [("prices.fuse", unit["fuse"], prices["fuse"])] if fused(design) else []
     return out
 
 
@@ -407,12 +481,11 @@ def set_units(cli, design: dict, stats: dict) -> None:
     if SPLIT in price:
         put(SPLIT, names["split"], 125, minerals=price[SPLIT], seconds=cell["clone_seconds"], build=True)
         put("Lurker Egg", names["splitting"], 200, 10)
-    keys = {**dict(zip(BUTTONS["evolve"], ("evolve1", "evolve2"))), BUTTONS["breed"][0]: "breed", BUTTONS["fuse"][0]: "fuse"}
-    for unit, key in keys.items():
-        if unit in price:
-            put(unit, names[key], 100, minerals=price[unit], build=True)
+    for key, unit in button_units(design).items():
+        put(unit, names[key], 100, minerals=price[unit], build=True)
     # 안 쓰는 버튼, 하이브의 애벌레와 캐리어의 버튼, 다른 유닛으로 변하는 버튼을 없앤다
-    for unit in (*keys, SPLIT, LARVA, EYE, "Protoss Interceptor", "Zerg Drone", "Zerg Zergling", "Zerg Scourge", "Zerg Queen", "Zerg Hydralisk",
+    builders = [n for n in stats if unit_facts.building(n)] if spoken(design) & WORKERS else []      # 일꾼이 있으면 짓는 버튼도 없앤다
+    for unit in (*builders, *BUTTONS.values(), SPLIT, LARVA, EYE, "Protoss Interceptor", "Zerg Drone", "Zerg Zergling", "Zerg Scourge", "Zerg Queen", "Zerg Hydralisk",
                  "Zerg Mutalisk", "Zerg Guardian", "Zerg Devourer", "Zerg Defiler", "Zerg Ultralisk", "Zerg Infested Terran", "Zerg Greater Spire", "Terran Covert Ops",
                  "Terran Physics Lab"):
         row = stats.get(unit)
@@ -461,7 +534,7 @@ def check_saved(cli, design: dict, stats: dict) -> int:
         if word(u + 228 * 14, n):
             same(f"{n}번 유닛의 이름이 게임에 안 나옴 (기본값 쓰기)", 0, raw[u + n])
     for up in used_upgrades(design, stats):
-        more = design["upgrades"]
+        more = upgrades(design)
         same(f"upgrades.price ({up}번)", more["price"], word(g + 62, up))
         same(f"upgrades.step ({up}번)", more["step"], word(g + 62 + 122, up))
         same(f"upgrades.levels ({up}번)", more["levels"], raw[p + 61 * 24 + up])
@@ -480,15 +553,15 @@ def native_techs(design: dict, stats: dict) -> set[int]:
 
 
 def set_progress(cli, design: dict, stats: dict) -> None:
-    more, used = design.get("upgrades"), used_upgrades(design, stats)
+    more, used = upgrades(design), used_upgrades(design, stats)
     opened = native_techs(design, stats) | ({LURKER_TECH} if design["cell"]["clone_how"] == "morph" else set())
+    opened |= {BURROW} if any(trigger_name(f["unit"]) == SPLIT for f in forms(design).values()) else set()      # 러커는 묻혀야 때린다
     for up in range(61):
         if up in used:
             cli.edit("upgrade", "set", cli.path, str(up), "--default-costs", "off", "--minerals", str(more["price"]),
                      "--mineral-factor", str(more["step"]), "--gas", "0", "--gas-factor", "0", "--time", "15",
-                     "--time-factor", "0", "--start-level", "0", "--max-level", str(more["levels"]))
-            for p in (7, 8):                   # 야생은 업그레이드하지 않는다
-                cli.edit("upgrade", "set", cli.path, str(up), "--start-level", "0", "--max-level", "0", "--player", str(p))
+                     "--time-factor", "0", "--start-level", str(more["start"]), "--max-level", str(more["levels"]))
+            cli.edit("upgrade", "set", cli.path, str(up), "--start-level", "0", "--max-level", "0", "--player", "8")      # 야생은 하지 않는다
         else:
             cli.edit("upgrade", "set", cli.path, str(up), "--start-level", "0", "--max-level", "0")
     for tech in range(44):
@@ -502,8 +575,7 @@ def lab_units(design: dict, stats: dict) -> list[tuple[str, int, int, bool]]:
     homes = {FAMILIES[family(stats, line["stages"][0])] for line in design["lines"]} if design.get("upgrades") else set()
     want = set(homes)
     if design["grow"]["how"] == "button":
-        want |= {"Protoss Stargate"} | ({"Protoss Fleet Beacon"} if steps(design) > 1 and len(design["prices"]["evolve"]) > 1 else set())
-        want |= {"Protoss Arbiter Tribunal"} if fused(design) else set()
+        want |= {"Protoss Stargate"} | {PATRON[u] for u in button_units(design).values() if u in PATRON}
     want |= {"Protoss Fleet Beacon"} if "Protoss Cybernetics Core" in homes else set()
     if not want:                               # 버튼도 업그레이드도 없으면 건물이 필요 없다
         return []
@@ -558,6 +630,16 @@ def boxes(design: dict) -> list[tuple[str, float, float, float, float]]:
             put(name, gate[key], 3)
     for k, spot in enumerate(design.get("springs", []), 1):
         put(f"spring {k}", spot, 6)
+    for b in design.get("bosses", []):         # 돌아다니는 것을 따라다니는 자리
+        if not b.get("stays"):
+            put(f"{b['id']} spot", b["at"], 3)
+    if design.get("healer"):
+        put("healer", design["healer"]["at"], 3)
+    for b in design.get("bosses", []):         # 사람 수에 따라 없앨 수도 있는 부하의 자리
+        if "solo" in b.get("guards", {}):
+            for k, spot in enumerate(b["guards"]["at"], 1):
+                if k > guard_count(design, b["guards"], 1):
+                    put(f"{b['guards']['id']} {k}", spot, 2)
     return out
 
 
@@ -581,11 +663,11 @@ def place_units(cli, design: dict, land, stats: dict) -> None:
     for i in range(1, 9):
         place("Start Location", back["start"], i)
     for i in range(1, seats + 1):
-        place(MESSENGER, (back["start"][0] - seats // 2 + i, back["start"][1] + 1), i)
-        for k in range(2):
+        place(messenger(design), (back["start"][0] - seats // 2 + i, back["start"][1] + 1), i)
+        for k in range(2 if eye(design) else 0):
             place(EYE, (back["nest"][0] + k, back["nest"][1]), i)
         for unit, x, y, own in lab_units(design, stats):
-            building(unit, back["labs"][i - 1][0] + x, back["labs"][i - 1][1] + y, i if own else 7)
+            building(unit, back["labs"][i - 1][0] + x, back["labs"][i - 1][1] + y, i if own else 8)
         need = {NEEDS[u] for u, *_ in lab_units(design, stats) if u in NEEDS} if design.get("upgrades") else set()
         for unit in sorted(need | ({"Protoss Pylon"} if "Protoss Templar Archives" in need else set())):
             building(unit, back["yard"][0] - (0 if unit == "Protoss Pylon" else 3 if "Science" in unit else -2), back["yard"][1] - 1, i)
@@ -613,10 +695,19 @@ def place_units(cli, design: dict, land, stats: dict) -> None:
         place(b["unit"], b["at"], 8)
         for spot in b.get("guards", {}).get("at", []):
             place(b["guards"]["unit"], spot, 8)
+        for form, spots in ((b, [b["at"]]), (b.get("guards"), b.get("guards", {}).get("at", []))):
+            if form and find_unit(stats, form["unit"])["flags"] & 0x80000:      # 파일런이 있어야 켜지는 건물 밑에 하나씩 겹쳐 둔다
+                for spot in spots:
+                    place("Protoss Pylon", spot, 8)
+                    cli.edit("unit", "set", cli.path, str(max(row["index"] for row in cli.units())), "--invincible", "on")
+    if healer := design.get("healer"):
+        place(healer["unit"], healer["at"], 8)
+        cli.edit("unit", "set", cli.path, str(max(row["index"] for row in cli.units())), "--invincible", "on")
+    held = {find_unit(stats, u)["id"] for u, *_ in lab_units(design, stats)}      # 야생이 맡아 둔 건물도 무적이다
     for row in cli.units():
         if row["type"] == stats[PRICE_TAG]["id"]:
             cli.edit("unit", "set", cli.path, str(row["index"]), "--resource", str(tags[(row["x"], row["y"])]), "--invincible", "on")
-        elif row["type"] != stats["Start Location"]["id"] and row["owner"] != 8:
+        elif row["type"] != stats["Start Location"]["id"] and (row["owner"] != 8 or row["type"] in held):
             cli.edit("unit", "set", cli.path, str(row["index"]), "--invincible", "on")
 
 
@@ -643,7 +734,7 @@ def check_prices(cli) -> None:
                          + f". 6타일 안에 남은 양이 값과 같은 {PRICE_TAG} 를 놓거나 유닛 이름에 값을 넣으세요")
 
 
-def add_extras(cli, extras: dict, design: dict, stats: dict) -> None:
+def add_extras(cli, extras: dict, design: dict, stats: dict, slots=None) -> None:
     """사용자가 얹는 로케이션과 유닛. 자리는 타일 단위다."""
     for loc in extras.get("locations", []):
         x, y, w, h = loc["box"]
@@ -652,8 +743,8 @@ def add_extras(cli, extras: dict, design: dict, stats: dict) -> None:
     for u in extras.get("units", []):
         name = find_unit(stats, u["unit"])["name"]
         moves.check_extra(design, stats, name)
-        if name in SLOTS:
-            raise ValueError(f"--extra-objects 의 {u['unit']}: 이 맵이 이 유닛의 죽음 수에 값을 적어 둡니다. 다른 유닛을 쓰세요")
+        if slots is not None:
+            slots.avoid.add(trigger_name(name))
         cli.place(name, *u["at"], owner=u.get("owner", 12), check=False)
 
 
@@ -692,7 +783,7 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         opt = moves.option(design)
         about = theme["description"] + ("\n" + opt["description"] if opt else "")
         cli.set_map_name(theme["title"], fill(about, **text_values(design)))
-        scmap.setup_usemap_players(cli, seats, [7, 8], "zerg", "zerg")
+        scmap.setup_usemap_players(cli, seats, [8], "zerg", "zerg")
         for force, key in ((1, "people"), (2, "wild")):
             cli.edit("force", "set", tmp, str(force), "--name", theme["forces"][key])
         add_locations(cli, design)
@@ -700,7 +791,7 @@ def build(out: str, design: dict, where: str, stats: dict, more_triggers=(), mor
         set_progress(cli, design, stats)
         place_units(cli, design, land, stats)
         for path in more_objects:
-            add_extras(cli, load_json(path), design, stats)
+            add_extras(cli, load_json(path), design, stats, slots)
         text = rules.triggers(design, stats, slots)
         cli.apply_triggers(scmap.TRIGGER_SEP.join([text, *extra_triggers(more_triggers, design, stats)]))
         cli.apply_briefing(briefing(design))
@@ -759,7 +850,7 @@ def apply_units(design: dict, pairs: list[str]) -> dict:
 ASK = """설계가 없어서 만들지 않았습니다. 이 레시피는 뼈대만 있고 맵은 매번 새로 설계합니다.
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 설계 파일을 쓰고 --design 으로 주세요.
   1 컨셉 한 문장, 이기는 길(goal), 한편인지 서로 적인지(sides), 어려움과 길이
-  2 몇 명까지, 몇 명에 맞출지(party), 지형 파일(둥근 땅인지 네모난 방인지)
+  2 지형 파일(둥근 땅인지 네모난 방인지)
   3 처음 모습과 늘리는 법(cell), 진화 갈래와 단계 수, 버튼인지 발판인지(grow)
   4 작은 먹이, 사람이 될 수 없는 동물, 구역마다 사는 동물과 나오는 방식
   5 주인을 둘지, 어디서 어떻게 싸울지, 값과 업그레이드, 되살아나는 법

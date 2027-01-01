@@ -1,8 +1,6 @@
 {
  "concept": "우주 정거장 사육칸에서 빠져나온 쥐가 다른 표본을 잡아먹고 변해 가며, 정거장이 폐쇄되기 전에 완전체를 모은다",
  "terrain": "land.py",
- "seats": 4,
- "party": 3,
  "sides": "together",
  "difficulty": "보통",
  "minutes": [12, 25],
@@ -50,7 +48,7 @@
    "hp": 8,
    "food": 1,
    "count": 26,
-   "every": 1.6,
+   "every": 1.3,
    "spots": [[10, 15], [17, 14], [25, 14], [39, 7], [47, 11], [14, 28], [22, 35], [8, 51], [30, 41], [37, 31], [47, 32]]
   },
   {
@@ -108,22 +106,23 @@
    "fuse": [44, 71]
   }
  },
- "prices": {"breed": 16, "evolve": [48, 140, 320], "fuse": 400},
+ "prices": {"breed": 16, "evolve": [54, 157, 358], "fuse": 448},
  "revive": {"lives": 3, "where": "spring"},
  "wild": [
-  {"form": "quill", "zone": "samples", "count": 6, "every": 6, "yields": true},
-  {"form": "shell", "zone": "garden", "count": 6, "every": 6, "yields": true},
-  {"form": "roller", "zone": "drain", "count": 5, "every": 7, "yields": true},
-  {"form": "fang", "zone": "cage", "count": 6, "every": 8, "pack": 3},
-  {"form": "spitter", "zone": "garden", "count": 2, "every": 22},
-  {"form": "strider", "zone": "samples", "count": 2, "every": 22},
-  {"form": "failure", "zone": "cold", "count": 3, "every": 30},
+  {"form": "quill", "zone": "samples", "count": 6, "every": 4.5, "yields": true},
+  {"form": "shell", "zone": "garden", "count": 6, "every": 4.5, "yields": true},
+  {"form": "roller", "zone": "drain", "count": 5, "every": 5.25, "yields": true},
+  {"form": "fang", "zone": "cage", "count": 6, "every": 6.0, "pack": 3},
+  {"form": "spitter", "zone": "garden", "count": 2, "every": 22, "more": 2},
+  {"form": "strider", "zone": "samples", "count": 2, "every": 22, "more": 2},
+  {"form": "failure", "zone": "cold", "count": 3, "every": 30, "more": 2},
   {
    "form": "tusk",
    "zone": "cold",
    "count": 2,
    "every": 32,
-   "from": {"stage": 2}
+   "from": {"stage": 2},
+   "more": 2
   },
   {
    "form": "snapper",
@@ -148,7 +147,8 @@
    "count": 1,
    "every": 200,
    "from": {"seconds": 420},
-   "say": "robot"
+   "say": "robot",
+   "more": 2
   }
  ],
  "springs": [[88, 49], [30, 12]],
@@ -156,12 +156,12 @@
  "backstage": {
   "start": [14, 87],
   "nest": [36, 88],
-  "messengers": [[8, 91], [12, 91], [16, 91], [20, 91]]
+  "messengers": [[8, 91], [12, 91], [16, 91], [20, 91], [24, 91], [28, 91], [32, 91]]
  },
  "board": "food",
  "theme": {
   "title": "사육칸을 나온 쥐",
-  "description": "쥐 한 마리로 시작합니다. 잡아먹은 표본으로 변하면서\n24분 안에 다 자란 표본 {goal_apex}마리를 갖추세요. (1~4인 협동)",
+  "description": "쥐 한 마리로 시작합니다. 잡아먹은 표본으로 변하면서\n24분 안에 다 자란 표본 {goal_apex}마리를 갖추세요. (1~{seats}인 협동)",
   "forces": {"people": "쥐들", "wild": "표본과 경비"},
   "names": {
    "cell": "쥐",
@@ -171,7 +171,7 @@
    "nest": "감시 카메라",
    "altar": "변이 발판",
    "fuse": "합체 발판 (빛 표본은 {need_snapper}+{need_glow}, 엄니 표본은 {need_fang}+{need_tusk})",
-   "well": "치료기",
+   "well": "치료기 (먹이 {spring_price})",
    "quill": "가시 표본",
    "spitter": "불뿜는 표본",
    "stalker": "사냥꾼 표본",
@@ -225,7 +225,7 @@
   "need_item": "{name} {count}마리",
   "need_join": ", ",
   "cannot_fuse": "\u0006이 표본은 합치지 않습니다.\u0002 변이 발판에서 끝까지 키우세요.",
-  "spring": "\u0007{well}입니다.\u0002 먹이 \u0004{spring_price}\u0002에 체력이 다 찹니다.",
+  "spring": "\u0007치료기입니다.\u0002 깃발에 서 있으면 체력이 다 찹니다.",
   "revived": "\u0007다시 태어났습니다.\u0002 세 번까지만 됩니다. 조심하세요.",
   "half": "\u0006폐쇄까지 절반 남았습니다.\u0002 다 자란 표본 \u0004{goal_apex}마리\u0002가 있어야 합니다.",
   "events": {
@@ -242,5 +242,6 @@
    "그다음부터는 방마다 있는 발판에서 변합니다. 값은 발판 위에 적혀 있습니다.",
    "24분 안에 다 자란 표본을 {goal_apex}마리 갖추면 이깁니다."
   ]
- }
+ },
+ "scale": [100, 115, 130, 145, 160, 175, 190]
 }

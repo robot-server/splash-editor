@@ -26,6 +26,13 @@ SPEED = {"Terran Vulture": 6.4, "Jim Raynor (Vulture)": 6.4, "Terran Goliath": 4
          "Fenix (Zealot)": 6.0,
          "Zerg Hydralisk": 3.7, "Hunter Killer (Hydralisk)": 5.5, "Protoss Dragoon": 5.0, "Fenix (Dragoon)": 5.0,
          "Protoss Archon": 5.0, "Tassadar/Zeratul (Archon)": 5.0}
+
+
+def pace(name: str) -> float:
+    """한 프레임에 가는 픽셀. 위 표에 없는 유닛은 함께 쓰는 표(scripts/unit_facts.py)에서 읽는다."""
+    return SPEED.get(name) or recipe.unit_facts.pace(name) or 4.0
+
+
 LIMIT = 60 * 60                               # 이때까지 안 끝나면 "안 끝남"
 MEET = 1 / 55                                 # 무서운 동물 한 마리가 돌아다니다 1초에 나를 찾아낼 확률
 
@@ -70,11 +77,16 @@ class Kind:
         self.range, self.type = spec.get("range", gun["ground_range"] / 32), gun["ground_dmg_type"]
         self.hits = max(1, gun["ground_dmg_factor"] * gun["ground_hits"]) if self.damage else 1
         self.many = 2 if gun["splash_outer"] > 20 else 1
+        if row["name"] in recipe.REAVERS:      # 스캐럽은 유닛 표에 없다
+            self.cool, self.range, self.type, self.hits, self.many = 60 / FPS, 8, 0, 1, 2
+        elif row["name"] in recipe.unit_facts.AMMO:      # 인터셉터 여덟이 번갈아 쏜다
+            self.cool, self.range, self.type, self.hits, self.many = 40 / FPS, 8, 0, 8, 1
+        self.down = recipe.gun_of(stats, row) is not None
         self.flies, self.up = row["flyer"], recipe.gun_of(stats, row, "air") is not None
-        self.speed = spec.get("speed", SPEED.get(row["name"], 4.0) * FPS / 32)
+        self.speed = spec.get("speed", pace(row["name"]) * FPS / 32)
 
     def dps(self, foe, attack=0, guard=0):
-        if not self.damage or foe.flies and not self.up:
+        if not self.damage or not (self.up if foe.flies else self.down):
             return 0
         mult = {1: (0, .5, .75, 1), 2: (0, 1, .5, .25)}.get(self.type, (0, 1, 1, 1))[min(3, max(1, foe.size))]
         return self.hits * max(.5, (self.damage + attack * self.bonus - foe.armor - guard) * mult) / self.cool
@@ -133,18 +145,21 @@ class Game:
         self.kinds = {k: kind(f) for k, f in self.forms.items()}
         self.cell = kind({**design["cell"], "id": "cell"})
         self.prey = [{"kind": kind(p), "row": p, "left": float(p["count"])} for p in design["prey"]]
-        part = design["scale"][self.n - 1] / 100 if design.get("scale") else 1
-        self.wild = [{"row": r, "most": max(1, round(r["count"] * part)), "clock": 0.0, "n": 0, "kind": self.kinds[r["form"]],
+        many = lambda row: recipe.row_count(design, row, self.n)
+        for p in self.prey:
+            p["most"] = p["left"] = float(many(p["row"]))
+        self.wild = [{"row": r, "most": many(r), "clock": 0.0, "n": 0, "kind": self.kinds[r["form"]],
                       "zone": next(z for z in design["zones"] if z["id"] == r["zone"])} for r in design["wild"]]
         for w in self.wild:
             w["n"] = w["most"] if w["row"].get("from", "start") == "start" else 0
-        self.bosses = [{"kind": kind(b), "hp": b["hp"] * min(1, part), "row": b, "awake": False, "clock": 0.0,
-                        "guards": [[g, g.hp] for g in [kind(b["guards"])] * len(b["guards"]["at"])] if "guards" in b else []}
+        self.bosses = [{"kind": kind(b), "hp": b["hp"], "row": b, "awake": False, "clock": 0.0,
+                        "guards": [[g, g.hp] for g in [kind(b["guards"])] * recipe.guard_count(design, b["guards"], self.n)] if "guards" in b else []}
                        for b in design.get("bosses", [])]
         self.stage, self.over, self.reach, self.eaten = 0, None, bool(design.get("options", {}).get("eud_forms")), 0
         self.goal, self.end = design["goal"], design["goal"].get("seconds") or design.get("limit")
         homes, self.fixed, self.springs = recipe.births(design), bool(lines), design.get("springs", [])
-        self.how = design.get("revive", {})
+        self.how, self.flew = design.get("revive", {}), -99
+        self.field = [s for z in design["zones"] for s in z["dens"]]
         self.men = []
         for i, name in enumerate(plans):
             line = lines[i] if lines else self.rng.randrange(len(design["lines"])) + 1
@@ -153,7 +168,7 @@ class Game:
             self.men.append({"plan": PLANS[name], "want": line, "line": home["line"], "pos": pos, "home": pos,
                              "pack": [[self.cell, self.cell.hp]], "eggs": [], "births": 0, "grown": False,
                              "food": design["cell"]["start_food"], "levels": [0, 0], "at": 2.0 + i, "lives": self.how.get("lives", 0),
-                             "last_meal": 0.0, "gap": 0.0, "dead": False, "log": {}, "falls": 0})
+                             "last_meal": 0.0, "on_ups": 0, "on_growth": 0, "gap": 0.0, "dead": False, "log": {}, "falls": 0})
 
     def due(self, when):
         return when == "start" or ("stage" in when and self.stage >= when["stage"]) or ("seconds" in when and self.t >= when["seconds"])
@@ -161,7 +176,7 @@ class Game:
     # --- 야생 ---
     def grow_wild(self, dt):
         for p in self.prey:
-            p["left"] = min(p["row"]["count"], p["left"] + dt / p["row"]["every"])
+            p["left"] = min(p["most"], p["left"] + dt / p["row"]["every"] * p["most"] / p["row"]["count"])
         have = {k.id for m in self.men for k, _ in m["pack"]}
         for w in self.wild:
             r = w["row"]
@@ -175,7 +190,7 @@ class Game:
 
     # --- 사람 ---
     def spend(self, m):
-        plan, prices, line, more = m["plan"], self.d["prices"], self.d["lines"][m["line"] - 1], self.d.get("upgrades")
+        plan, prices, line, more = m["plan"], self.d["prices"], self.d["lines"][m["line"] - 1], recipe.upgrades(self.d)
         count = lambda f: sum(k.id == f for k, _ in m["pack"])
         while m["grown"]:
             ids, moved = [s["id"] for s in line["stages"]], False
@@ -208,8 +223,10 @@ class Game:
                 k = m["levels"].index(min(m["levels"]))
                 cost = more["price"] + more["step"] * m["levels"][k]
                 saving = goal or (recipe.evolve_price(self.d, 0) if plan["evolve"] and len(ids) > 1 else 1e9)
-                if m["levels"][k] < more["levels"] and m["food"] >= cost and cost < .4 * saving:
+                if m["levels"][k] < more["levels"] and m["food"] >= cost and cost < .4 * saving \
+                        and (not plan["evolve"] or m["on_ups"] + cost <= .6 * (m["on_growth"] + saving)):     # 진화할 먹이도 모은다
                     m["food"] -= cost
+                    m["on_ups"] += cost
                     m["levels"][k] += 1
                     moved = True
             if not moved:
@@ -227,6 +244,7 @@ class Game:
 
     def gain(self, m, form, price):
         m["food"] -= price
+        m["on_growth"] += price
         m["pack"].append([self.kinds[form], self.kinds[form].hp])
         m["pack"].sort(key=lambda u: -u[0].hp)
         stage = self.forms[form]["stage"] + 1
@@ -268,7 +286,7 @@ class Game:
         m["food"] += amount
         self.eaten += amount
         m["ate"] = m.get("ate", 0) + amount
-        if self.goal["kind"] == "food" and (m["ate"] if self.d["sides"] == "versus" else self.eaten) >= self.goal["food"]:
+        if self.goal["kind"] == "food" and (self.eaten if self.d["sides"] == "together" else m["ate"]) >= self.goal["food"]:
             self.over = "win"
 
     def turn(self, m):
@@ -282,6 +300,8 @@ class Game:
             return 3
         a, g = self.level(m)
         full, slow = sum(k.hp for k, _ in m["pack"]), min(k.speed for k, _ in m["pack"])
+        if self.d.get("healer") and self.t - self.flew > 20:      # 회복하는 것은 여기저기 돌아다닌다
+            self.flew, self.springs = self.t, [self.rng.choice(self.field)]
         if m["grown"] and self.springs and sum(hp for _, hp in m["pack"]) < .55 * full and m["food"] >= self.d.get("spring_price", 0) \
                 and self.rng.random() < m["plan"]["care"]:
             spring = min(self.springs, key=lambda s: self.ground.dist(m["pos"], s))
@@ -329,7 +349,7 @@ class Game:
             if not down:
                 return spent
             self.fed(m, down * kind.food)
-            if not m["grown"] and self.forms[kind.id]["line"]:
+            if not m["grown"] and self.forms[kind.id]["line"] and not self.forms[kind.id]["stage"]:
                 m["line"] = self.forms[kind.id]["line"]
         now = self.t + spent
         m["gap"], m["last_meal"] = max(m["gap"], now - m["last_meal"]), now
@@ -363,12 +383,16 @@ class Game:
                         u[1] = u[0].hp
             door = self.d["gate"]["in"] if self.d.get("gate") and not boss["awake"] else boss["row"]["at"]
             spent = 20 + min(999, self.ground.dist(team[0]["pos"], door)) / 3
-        while boss["guards"] and rested and any(m["pack"] for m in team):
+        while boss["guards"] and any(m["pack"] for m in team):
             for m in team:
                 if boss["guards"] and m["pack"]:
-                    spent += clash(m["pack"], boss["guards"], *self.level(m), reach=self.reach) / len(team)
-            if spent > 900:
+                    spent += clash(m["pack"], boss["guards"], *self.level(m), 900 if rested else 8, self.reach) / len(team)
+            if spent > (900 if rested else 25):        # 쳐들어온 것이면 못 이길 때 흩어진다
                 break
+        if boss["guards"] and not rested:
+            for m in team:
+                m["at"] = self.t + spent
+            return
         while boss["hp"] > 0 and any(m["pack"] for m in team) and spent < 900:
             ours = sum(k.dps(boss["kind"], self.level(m)[0]) for m in team for k, _ in m["pack"])
             if ours <= 0 and rested:
@@ -416,6 +440,8 @@ class Game:
                         m["lives"] -= 1
                     else:
                         payer["food"] -= self.how["price"]
+                        m["food"] += self.how["price"] if m["grown"] and self.d["grow"]["how"] == "button" else 0      # 먹이를 건네받아 새끼를 친다
+                        m["food"] -= self.d["prices"]["breed"] if m["grown"] and self.d["grow"]["how"] == "button" else 0
                     m.update(dead=False, eggs=[], pos=m["home"], at=self.t + 8)
                     kind = self.kinds[self.d["lines"][m["line"] - 1]["stages"][0]["id"]] if m["grown"] else self.cell
                     m["pack"] = [[kind, kind.hp]]
@@ -454,12 +480,13 @@ def main():
     ap.add_argument("--games", type=int, default=8)
     args = ap.parse_args()
     design, where = recipe.load_json(args.design), os.path.dirname(os.path.abspath(args.design))
+    design.setdefault("seats", recipe.spec.SEATS)
     for path in args.patch:
         design = recipe.merge(design, recipe.load_json(path))
     stats, ground = recipe.unit_stats(), Map(recipe.load_land(design, where))
     show = lambda label, r: print(f"{label:22} 승 {r['win']:4.0%} 패 {r['lose']:4.0%} 안 끝남 {r['late']:4.0%} {r['minutes']:5.1f}분  "
                                   f"단계 {' '.join(f'{s:.1f}' for s in r['steps'])}  먹이 공백 {r['gap']:4.0f}초  전멸 {r['falls']:.1f}", flush=True)
-    team = design["party"]
+    team = (design["seats"] + 1) // 2
     for k, line in enumerate(design["lines"], 1):
         show(f"{team}명, {design['theme']['names'][line['stages'][0]['id']]}", play(design, ground, stats, ["상식대로"] * team, args.games, [k] * team))
     for name in PLANS:
