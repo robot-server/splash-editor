@@ -1,0 +1,67 @@
+{
+  "concept": "말굽 섬 안쪽에 뭉친 적을 두고, 가까운 물길로 파고들지 먼 바깥에서 깎을지 고른다.",
+  "worries": [
+    "물길로 들어가면 가깝지만 양팔로 퍼진 적에게 둘러싸인다. 바깥으로 돌까",
+    "공중 적이 물 위까지 따라 나온다. 끌고 나와 먼저 잡을까, 지상군을 먼저 깎을까",
+    "메딕이 붙은 적은 하나씩 몰아서 잡아야 한다. 지금 그럴 틈이 있나"
+  ],
+  "difficulty": "보통",
+  "players": 7,
+  "goal": 14,
+  "lives": 3,
+  "rules": {
+    "order": "once",
+    "finish": "first",
+    "last_one": "win",
+    "refill": "new",
+    "view": "watch",
+    "energy": "full",
+    "spin": "long",
+    "notice": 2.4,
+    "intro": 6,
+    "give_up": true,
+    "board": ["stage", "lives"],
+    "boss_from": 11,
+    "lives_cap": 5
+  },
+  "squad": [["wing", 11]],
+  "stars": 25,
+  "upgrades": {"attack": 255, "armor": 255, "start": 0, "cost": 1, "step": 0},
+  "roles": {
+    "wing": {"unit": "Zerg Mutalisk"},
+    "horse": {"unit": "Protoss Dragoon", "move": "guard"},
+    "sniper": {"unit": "Terran Ghost", "move": "guard"},
+    "medic": {"unit": "Terran Medic", "move": "guard"},
+    "spitter": {"unit": "Zerg Hydralisk", "move": "guard"},
+    "spore": {"unit": "Zerg Spore Colony", "move": "hold"},
+    "swift": {"unit": "Protoss Corsair", "move": "guard"},
+    "scout": {"unit": "Protoss Scout", "move": "guard"},
+    "diver": {"unit": "Zerg Scourge", "move": "guard"},
+    "mother": {"unit": "Unclean One (Defiler)", "stats": {"hp": 500, "armor": 2}, "move": "guard"},
+    "ship": {"unit": "Hyperion (Battlecruiser)", "stats": {"hp": 700, "armor": 2}, "move": "guard"},
+    "ghost": {"unit": "Sarah Kerrigan (Ghost)", "stats": {"hp": 500, "shields": 0, "armor": 1}, "move": "guard"},
+    "archon": {"unit": "Tassadar/Zeratul (Archon)", "stats": {"hp": 150, "shields": 150}, "move": "chase"}
+  },
+  "gift": {"weight": 8, "rewards": [{"give": "life", "count": 1, "weight": 1}, {"give": "ore", "count": 1, "weight": 1}]},
+  "levels": [
+    {"id": "snipers", "weight": 10, "foes": [["sniper", 11]]},
+    {"id": "horses", "weight": 10, "foes": [["horse", 7]]},
+    {"id": "cured", "weight": 10, "foes": [["sniper", 8], ["medic", 3]]},
+    {"id": "divers", "weight": 10, "foes": [["horse", 3], ["diver", 14]]},
+    {"id": "swifts", "weight": 10, "foes": [["swift", 1], ["spitter", 7]]},
+    {"id": "scouts", "weight": 10, "foes": [["scout", 2], ["sniper", 4]]},
+    {"id": "clinic", "weight": 10, "foes": [["spitter", 8], ["medic", 4]]},
+    {"id": "spores", "weight": 10, "foes": [{"role": "spore", "count": 1, "at": ["west", "east", "earm"]}, ["horse", 2]]},
+    {"id": "swarm", "weight": 10, "foes": [["horse", 4], ["spitter", 7]]},
+    {"id": "gang", "weight": 10, "foes": [["sniper", 4], ["horse", 3], ["medic", 2]]},
+    {"id": "skies", "weight": 10, "foes": [["scout", 3], ["diver", 8]]}
+  ],
+  "bosses": [
+    {"id": "mother", "role": "mother", "at": "center", "weight": 2, "guards": [["spitter", 10]], "gimmicks": [{"kind": "summon", "foe": ["diver", 3], "every": 7, "max": 9}], "reward": {"ore": 1}},
+    {"id": "archon", "role": "archon", "at": "center", "weight": 1, "guards": [["sniper", 3]], "gimmicks": [{"kind": "touch", "size": 2}], "reward": {"ore": 1}},
+    {"id": "ship", "role": "ship", "at": "center", "weight": 2, "guards": [["swift", 1], ["sniper", 3]], "gimmicks": [{"kind": "pulse", "percents": [100, 60, 20, 80, 30], "every": 5}], "reward": {"ore": 1}},
+    {"id": "ghost", "role": "ghost", "at": "center", "weight": 2, "guards": [["horse", 2]], "gimmicks": [{"kind": "strike", "size": 5, "every": 7, "most": 11}], "reward": {"ore": 1}}
+  ],
+  "boss_weight": 10,
+  "sounds": {"tick": "sound\\Misc\\Button.wav", "stop": "sound\\Misc\\Buzz.wav", "good": "sound\\Misc\\TRescue.wav"}
+}

@@ -1,0 +1,65 @@
+{
+  "concept": "벌처로 연못을 돌며, 길이 만나는 가운데에 뭉친 적을 끌어내 쏘고 달아난다.",
+  "worries": [
+    "왼쪽 연못으로 돌까, 오른쪽으로 길게 돌까. 반대로 돌면 적과 마주친다",
+    "느린 적은 천천히 깎아도 되는데, 빠른 저글링은 언제 돌아서서 쏠까",
+    "큰 적에게는 벌처가 약하다. 작은 적부터 지울까, 큰 적부터 떼어 낼까"
+  ],
+  "difficulty": "보통",
+  "players": 7,
+  "goal": 12,
+  "lives": 3,
+  "rules": {
+    "order": "once",
+    "finish": "first",
+    "last_one": "win",
+    "refill": "new",
+    "view": "watch",
+    "energy": "full",
+    "spin": "long",
+    "notice": 2.4,
+    "intro": 6,
+    "give_up": true,
+    "board": ["stage", "lives"],
+    "boss_from": 10,
+    "lives_cap": 5
+  },
+  "squad": [["wing", 5]],
+  "stars": 25,
+  "upgrades": {"attack": 255, "armor": 255, "start": 0, "cost": 1, "step": 0},
+  "roles": {
+    "wing": {"unit": "Terran Vulture"},
+    "blade": {"unit": "Protoss Zealot", "move": "guard"},
+    "claw": {"unit": "Zerg Zergling", "move": "guard"},
+    "flame": {"unit": "Terran Firebat", "move": "guard"},
+    "rifle": {"unit": "Terran Marine", "move": "guard"},
+    "nurse": {"unit": "Terran Medic", "move": "guard"},
+    "needle": {"unit": "Zerg Hydralisk", "move": "guard"},
+    "scope": {"unit": "Terran Ghost", "move": "guard"},
+    "horse": {"unit": "Protoss Dragoon", "move": "guard"},
+    "bomb": {"unit": "Infested Terran", "move": "chase"},
+    "brute": {"unit": "Torrasque (Ultralisk)", "stats": {"hp": 400, "armor": 2}, "move": "chase"},
+    "saint": {"unit": "Fenix (Zealot)", "stats": {"hp": 300, "shields": 100, "armor": 2}, "move": "guard"},
+    "cook": {"unit": "Gui Montag (Firebat)", "stats": {"hp": 500, "armor": 2}, "move": "guard"}
+  },
+  "gift": {"weight": 8, "rewards": [{"give": "life", "count": 1, "weight": 1}, {"give": "ore", "count": 1, "weight": 1}]},
+  "levels": [
+    {"id": "blades", "weight": 10, "foes": [["blade", 8]]},
+    {"id": "claws", "weight": 10, "foes": [["claw", 18]]},
+    {"id": "flames", "weight": 10, "foes": [["flame", 10]]},
+    {"id": "troop", "weight": 10, "foes": [["rifle", 14]]},
+    {"id": "bombs", "weight": 10, "foes": [["blade", 5], {"role": "bomb", "count": 2, "at": "far"}]},
+    {"id": "needles", "weight": 10, "foes": [["needle", 6]]},
+    {"id": "ward", "weight": 10, "foes": [["flame", 8], ["nurse", 3]]},
+    {"id": "scopes", "weight": 10, "foes": [["scope", 7], ["claw", 8]]},
+    {"id": "horses", "weight": 10, "foes": [["horse", 2], ["blade", 4]]},
+    {"id": "crowd", "weight": 10, "foes": [["blade", 6], ["claw", 10]]}
+  ],
+  "bosses": [
+    {"id": "brute", "role": "brute", "at": "center", "weight": 3, "guards": [["claw", 6]], "gimmicks": [], "reward": {"ore": 1}},
+    {"id": "saint", "role": "saint", "at": "center", "weight": 3, "guards": [["blade", 4]], "gimmicks": [{"kind": "blink", "every": 10}], "reward": {"ore": 1}},
+    {"id": "cook", "role": "cook", "at": "center", "weight": 2, "guards": [["flame", 6]], "gimmicks": [{"kind": "strike", "size": 4, "every": 8, "most": 5, "mark": "Protoss Probe", "blast": "Terran Battlecruiser"}], "reward": {"ore": 1}}
+  ],
+  "boss_weight": 10,
+  "sounds": {"tick": "sound\\Misc\\Button.wav", "stop": "sound\\Misc\\Buzz.wav", "good": "sound\\Misc\\TRescue.wav"}
+}
