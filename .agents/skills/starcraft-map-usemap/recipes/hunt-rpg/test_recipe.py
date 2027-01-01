@@ -1667,6 +1667,11 @@ class Maps(unittest.TestCase):
             for up in {u for c in design["classes"] for ups in D.upgrades_of(STATS, c) for u in ups}:
                 for p in range(people):
                     self.assertEqual([raw[at[b"PUPx"] + k + p * 61 + up] for k in (0, 732, 1586)], [top, 0, 0], up)
+            self.assertEqual(set(raw[at[b"MASK"]:at[b"MASK"] + design["size"][0] * design["size"][1]]), {0x3F})       # 사람 여섯은 검고 컴퓨터 둘은 걷혔다
+            # 트리거로 세우는 건물: 주인이 가 본 땅이고, 지을 수 있는 평지라야 선다
+            ground = terrain.build_grid(cli, design["terrain"]["tileset"], design["size"])
+            x, y = design["ship"]["upgrade"]
+            self.assertTrue(terrain.flat(ground, x - 1, y - 1, 3, 2))
             starts = [u["owner"] for u in cli.units() if u["type_name"] == "Start Location"]
             self.assertEqual(sorted(starts), [*range(1, people + 1), 7, 8])
             self.assertFalse({u["owner"] for u in cli.units()} - {7, 8, 12, *range(1, people + 1)})

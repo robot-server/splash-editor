@@ -601,6 +601,9 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
             raise Rejected({"트리거": [f"{n} 은 트리거로 만들어도 게임에 안 나옵니다. 맵에 미리 놓고 옮기거나 다른 유닛을 쓰세요" for n in D.unborn(text)]})
         cli.apply_triggers(text)
         cli.apply_briefing(rules.briefing(design))
+        # 게임은 주인이 안 가 본 검은 땅에는 트리거로도 건물을 안 세운다. 추락한 배와 강화 비콘이 그렇다.
+        # 그래서 컴퓨터 것만 가리개를 걷는다. 시야는 지금 보는 것만 나누니 사람 화면은 그대로 검다
+        cli.edit("fog", "all", cli.path, f"{SHIP},{FOE}", "off")
         bad = read_back(tmp, design, stats)
         if bad:
             raise Rejected({"저장한 맵이 설계와 다름": bad})
