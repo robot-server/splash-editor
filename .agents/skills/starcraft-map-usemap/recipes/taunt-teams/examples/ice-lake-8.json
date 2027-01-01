@@ -1,0 +1,273 @@
+{
+ "concept": "얼음 호수 마을에서 시민 여섯이 술래 둘을 골려 먹는다. 여덟 명이 모두 사람이다",
+ "size": [96, 96],
+ "sides": {"citizens": 6, "taggers": 2},
+ "aim": {"win": [0.35, 0.65], "minutes": [6, 18]},
+ "ground": {
+  "tileset": 6,
+  "wall": 9,
+  "floor": 8,
+  "mat": 11,
+  "areas": [
+   [41, 65, 18, 9],
+   [46, 72, 15, 10],
+   [38, 36, 20, 15],
+   [45, 50, 6, 17],
+   [45, 15, 6, 22],
+   [40, 3, 16, 8],
+   [45, 10, 6, 6],
+   [14, 40, 25, 6],
+   [57, 40, 25, 6],
+   [3, 35, 13, 16],
+   [80, 35, 13, 16],
+   [5, 9, 16, 13],
+   [75, 9, 16, 13],
+   [10, 21, 6, 15],
+   [80, 21, 6, 15],
+   [20, 16, 26, 6],
+   [50, 16, 26, 6],
+   [6, 58, 14, 11],
+   [10, 50, 6, 9],
+   [76, 58, 14, 11],
+   [80, 50, 6, 9],
+   [19, 61, 16, 6],
+   [31, 61, 6, 8],
+   [31, 63, 13, 6],
+   [61, 61, 16, 6],
+   [61, 61, 6, 8],
+   [56, 63, 9, 6],
+   [60, 27, 11, 8],
+   [50, 29, 11, 4],
+   [1, 78, 34, 17],
+   [68, 78, 27, 17]
+  ],
+  "patches": [
+   {"rect": [44, 38, 8, 6], "terrain": 4},
+   {"rect": [8, 38, 6, 6], "terrain": 4},
+   {"rect": [10, 11, 6, 5], "terrain": 4},
+   {"rect": [49, 73, 8, 5], "terrain": 4},
+   {"rect": [80, 60, 6, 5], "terrain": 4}
+  ],
+  "dress": 70
+ },
+ "homes": [[48, 75], [53, 75], [58, 75], [48, 79], [53, 79], [58, 79]],
+ "gate": [50, 70],
+ "den": [42, 4, 12, 6],
+ "den_doors": [{"at": [43, 12], "to": [52, 12]}],
+ "shops": {"citizen": [1, 78, 34, 17], "tagger": [68, 78, 27, 17]},
+ "pads": [
+  {"rect": [42, 66, 6, 5], "side": "citizen", "grade": 0},
+  {"rect": [52, 66, 6, 5], "side": "citizen", "grade": 0},
+  {"rect": [39, 45, 6, 5], "side": "citizen", "grade": 1},
+  {"rect": [51, 37, 6, 5], "side": "citizen", "grade": 1},
+  {"rect": [4, 36, 6, 5], "side": "citizen", "grade": 1},
+  {"rect": [7, 61, 6, 5], "side": "citizen", "grade": 1},
+  {"rect": [83, 62, 6, 5], "side": "citizen", "grade": 1},
+  {"rect": [6, 10, 6, 5], "side": "citizen", "grade": 2},
+  {"rect": [85, 44, 6, 5], "side": "citizen", "grade": 2},
+  {"rect": [83, 10, 6, 5], "side": "citizen", "grade": 2},
+  {"rect": [42, 4, 6, 4], "side": "tagger", "grade": 0},
+  {"rect": [68, 16, 6, 5], "side": "tagger", "grade": 0},
+  {"rect": [62, 28, 7, 5], "side": "tagger", "grade": 1},
+  {"rect": [39, 37, 6, 5], "side": "tagger", "grade": 1}
+ ],
+ "pay": {"citizen": [1, 2, 4], "tagger": [1, 3], "names": {"citizen": ["돈줄 +1", "돈줄 +2", "명당 +4"], "tagger": ["술래 돈줄 +1", "술래 명당 +3"]}},
+ "barrier_kinds": [
+  {"unit": "Terran Machine Shop", "name": "통나무 더미", "hp": 350, "armor": 2},
+  {"unit": "Zerg Nydus Canal", "name": "얼음벽", "hp": 800, "armor": 4}
+ ],
+ "barriers": [
+  {"at": [8, 28], "to": [17, 28], "kind": 1},
+  {"at": [30, 14], "to": [30, 23], "kind": 0},
+  {"at": [78, 28], "to": [87, 28], "kind": 0},
+  {"at": [62, 14], "to": [62, 23], "kind": 1},
+  {"at": [8, 54], "to": [17, 54], "kind": 0},
+  {"at": [78, 54], "to": [87, 54], "kind": 0}
+ ],
+ "traps": [{"nook": [61, 27, 10, 8], "mouth": [55, 31]}],
+ "people": {
+  "civilian": {"unit": "Terran Civilian", "name": "시민", "hp": 40, "start": 2},
+  "tagger": {"unit": "Fenix (Zealot)", "name": "술래", "hp": 6800, "shields": 500, "armor": 1, "damage": 12, "bonus": 1},
+  "builder": {"unit": "Terran SCV", "name": "목수", "hp": 60, "damage": 2, "bonus": 0},
+  "worker": {"unit": "Protoss Probe", "name": "짐꾼", "hp": 20, "shields": 20, "damage": 1, "bonus": 0},
+  "shelter": {"unit": "Terran Bunker", "name": "벙커", "hp": 100, "armor": 1, "price": 100, "seconds": 3, "heals": 1},
+  "picker": {"unit": "Zerg Zergling", "name": "구매용"},
+  "shop": "상점",
+  "needed": "있어야 지을 수 있는 건물"
+ },
+ "goods": {
+  "citizen": [
+   {"id": "life", "kind": "life", "limit": 3, "price": 120, "say": "{초록}시민 한 명이 늘었습니다.{기본} 목숨도 하나 늘었어요"},
+   {"id": "builder", "kind": "builder", "price": 80, "say": "{초록}목수가 왔습니다.{기본} 벙커를 지으세요"},
+   {"id": "gun", "kind": "unit", "price": 50, "unit": "Terran Marine", "name": "고무줄총", "hp": 40, "damage": 4, "bonus": 1, "say": "{초록}고무줄총.{기본} 멀리서 콕콕 맞히세요"},
+   {"id": "sling", "kind": "unit", "price": 130, "unit": "Terran Ghost", "name": "눈뭉치", "hp": 50, "damage": 12, "bonus": 2, "say": "{초록}눈뭉치.{기본} 물 건너편에서 던지세요"},
+   {"id": "mg", "kind": "unit", "price": 350, "unit": "Jim Raynor (Marine)", "name": "물대포", "hp": 180, "damage": 16, "bonus": 3, "say": "{초록}물대포!{기본} 이제 좀 아플 겁니다"},
+   {"id": "kite", "kind": "unit", "price": 240, "unit": "Terran Wraith", "name": "꼬리연", "hp": 90, "damage": 9, "bonus": 1, "say": "{초록}꼬리연.{기본} 물도 벽도 넘어갑니다"},
+   {"id": "healer", "kind": "unit", "price": 170, "unit": "Terran Medic", "name": "약손", "hp": 60, "spells": ["치료"], "energy": 100, "say": "{초록}약손.{기본} 다친 유닛 곁에 두세요"},
+   {
+    "id": "balloon",
+    "kind": "unit",
+    "price": 280,
+    "unit": "Magellan (Science Vessel)",
+    "name": "풍선",
+    "hp": 160,
+    "spells": ["EMP", "디펜시브 매트릭스"],
+    "energy": 75,
+    "limit": 2,
+    "say": "{초록}풍선.{기본} EMP 로 실드를 벗기고 보호막을 씌웁니다"
+   },
+   {
+    "id": "storm",
+    "kind": "unit",
+    "price": 420,
+    "unit": "Tassadar (Templar)",
+    "name": "눈보라꾼",
+    "hp": 50,
+    "damage": 6,
+    "shields": 80,
+    "bonus": 1,
+    "spells": ["사이오닉 스톰"],
+    "energy": 50,
+    "say": "{초록}눈보라꾼.{기본} 모여 있는 졸개에게 눈보라를 부르세요"
+   },
+   {"id": "guard", "kind": "guard", "price": 450, "show": "Unclean One (Defiler)", "name": "막기 방지", "say": "{초록}지킬 물건 위로 옮기세요.{기본} 그 물건은 다시 안 막힙니다"},
+   {"id": "raze", "kind": "raze", "price": 600, "show": "Psi Emitter", "name": "술래 단련장 부수기", "say": "{초록}술래는 이제 단련을 못 합니다"},
+   {"id": "drain", "kind": "drain", "price": 500, "show": "Khalis Crystal", "name": "술래 마나 없애기", "say": "{초록}얼음손이 맨손이 됐습니다"}
+  ],
+  "tagger": [
+   {"id": "worker", "kind": "worker", "price": 150, "say": "{초록}돈줄에 세워 두세요.{기본} 약하니 지켜 주세요"},
+   {"id": "kid", "kind": "unit", "price": 70, "unit": "Protoss Zealot", "name": "조수", "hp": 70, "shields": 20, "damage": 4, "bonus": 1, "say": "{초록}조수{기본}가 뛰어나갑니다"},
+   {"id": "crab", "kind": "unit", "price": 200, "unit": "Protoss Dragoon", "name": "작살꾼", "hp": 120, "shields": 60, "damage": 12, "bonus": 2, "say": "{초록}작살꾼.{기본} 멀리서 쏩니다"},
+   {"id": "saw", "kind": "unit", "price": 260, "unit": "Protoss Archon", "name": "얼음 도깨비", "hp": 60, "shields": 220, "damage": 14, "bonus": 2, "say": "{초록}얼음 도깨비.{기본} 뭉친 유닛에 강합니다"},
+   {"id": "crow", "kind": "unit", "price": 190, "unit": "Zerg Mutalisk", "name": "까마귀", "hp": 90, "damage": 7, "bonus": 1, "say": "{초록}까마귀.{기본} 나는 것도 쫓아갑니다"},
+   {
+    "id": "hand",
+    "kind": "unit",
+    "price": 220,
+    "unit": "Protoss Dark Archon",
+    "name": "얼음손",
+    "hp": 60,
+    "shields": 60,
+    "spells": ["마엘스트롬"],
+    "energy": 50,
+    "say": "{초록}얼음손.{기본} 모여 있는 시민을 얼리세요"
+   },
+   {"id": "heal", "kind": "heal", "price": 160, "show": "Uraj Crystal", "name": "술래 회복", "say": "체력과 실드가 {초록}가득{기본} 찼습니다"},
+   {"id": "life", "kind": "life", "price": 550, "limit": 2, "say": "{초록}술래가 한 명 늘었습니다.{기본} 목숨도 하나 늘었어요"},
+   {"id": "lock", "kind": "lock", "price": 450, "rise": 100, "show": "Protoss High Templar", "name": "물건 막기", "say": "{노랑}막을 물건 위로 옮기세요.{기본} 그 물건은 영영 사라집니다"},
+   {"id": "raze", "kind": "raze", "price": 600, "show": "Data Disc", "name": "시민 개조대 부수기", "say": "{초록}시민은 이제 총을 못 고칩니다"},
+   {"id": "drain", "kind": "drain", "price": 500, "show": "Khaydarin Crystal", "name": "시민 마나 없애기", "say": "{초록}풍선도 눈보라꾼도 힘이 빠졌습니다"}
+  ]
+ },
+ "upgrades": {
+  "citizen": [{"kind": "보병 무기", "name": "총알 개조", "price": 120, "step": 20}],
+  "tagger": [{"kind": "프로토스 지상 무기", "name": "주먹 단련", "price": 120, "step": 20}]
+ },
+ "rules": {
+  "release": "+1:00",
+  "sight": {"citizen": ["shop", "home", "pads"], "tagger": ["shop", "home"]},
+  "board": "civilians",
+  "base": {"citizen": 1, "tagger": 2},
+  "start": {"citizen": 0, "tagger": 0},
+  "kill": 5,
+  "trap_left": 30
+ },
+ "events": [
+  {"at": "+11:00", "kind": "open", "lines": [0, 3], "say": "{노랑}길막이 열렸습니다."},
+  {"at": "+15:00", "kind": "open", "lines": [4, 5], "say": "{노랑}길막이 열렸습니다.{기본} 시민 포탈 하나도 열렸습니다"}
+ ],
+ "text": {
+  "title": "호숫가 약올리기 (사람 8명)",
+  "description": "시민 여섯이 술래 둘을 약올립니다. 사람끼리만 합니다. 두 편 모두 한 명은 있어야 합니다.",
+  "citizens": "시민",
+  "taggers": "술래",
+  "goals_citizen": "{노랑}시민이 할 일|{기본}1. 시민을 {흰색}돈줄{기본}에 세우면 돈이 들어옵니다. 벙커 안에 있어도 들어오고, 벙커는 저절로 고쳐집니다.|2. {흰색}왼쪽 아래 상점{기본}에서 유닛을 사세요.|3. {초록}술래를 모두 잡으면{기본} 이깁니다. 시간 제한은 없습니다.|4. {빨강}시민이 모두 잡히면{기본} 집니다.|5. 막힌 물건은 {빨강}다시 못 삽니다.{기본} 아까운 물건은 막기 방지로 지키세요.|6. 어떤 유닛은 {노랑}다른 유닛을 가진 채 사면{기본} 더 센 것이 나옵니다. 물대포를 가진 채 눈뭉치부터 사 보세요.|술래가 구석 명당에 들어가면 {노랑}입구에 벙커{기본}를 지으세요.",
+  "goals_tagger": "{노랑}술래가 할 일|{기본}1. {초록}시민을 모두 잡으면{기본} 이깁니다. 시간 제한은 없습니다.|2. {흰색}술래 돈줄{기본}에 서거나 짐꾼을 세워 돈을 버세요.|3. {흰색}오른쪽 아래 상점{기본}에서 졸개를 사세요.|4. {흰색}물건 막기{기본}를 사면 시민 상점에 표가 나옵니다. 막을 물건 위로 옮기면 {노랑}영영{기본} 못 팝니다. 쓸 때마다 100원씩 비싸집니다.|5. {빨강}술래가 모두 쓰러지면{기본} 집니다. 술래도 더 살 수 있습니다.|6. 벙커는 저절로 고쳐집니다. 졸개를 모아 {노랑}한꺼번에{기본} 때리세요.|구석 명당은 {빨강}입구를 막히면 갇힙니다.",
+  "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색", "흰색", "노랑"],
+  "briefing": ["시민 여섯, 술래 둘이 겨룹니다.", "{노랑}사람끼리 합니다.{기본} 두 편 모두 한 명은 있어야 합니다.", "시민은 돈줄에서 돈을 벌어 술래를 모두 잡으세요.", "술래는 돈을 모아 시민을 모두 잡으세요.", "시간 제한은 없습니다. 한 편이 다 쓰러져야 끝납니다."],
+  "messages": {
+   "start_citizen": "{노랑}시민을 돈줄 비콘에 세우세요.{기본} 술래는 {흰색}{준비}{기본} 뒤에 나옵니다.",
+   "start_tagger": "{흰색}{준비}{노랑} 뒤에 문이 열립니다.{기본} 상점부터 둘러보세요.",
+   "release": "{빨강}술래가 나왔습니다!",
+   "closed": "{빨강}이제 안 파는 물건입니다.",
+   "full": "{빨강}더는 못 삽니다.",
+   "pad": "{초록}돈줄 발견!{기본} 1.3초마다 {흰색}+{돈}원{기본}",
+   "caught": "{빨강}{색} 시민이 다 잡혔습니다.",
+   "out": "{빨강}다 잡혔습니다.{기본} 남은 판을 구경하세요.",
+   "tagger_down": "{초록}{색} 술래가 쓰러졌습니다!",
+   "tagger_out": "{빨강}쓰러졌습니다.{기본} 남은 판을 구경하세요.",
+   "lock": "{빨강}술래가 {흰색}{물건} {빨강}판매를 영영 막았습니다.{기본} 아깝죠?",
+   "guarded": "{빨강}시민이 지켜 둔 물건입니다.{기본} 다른 것을 막으세요",
+   "trap": "{초록}술래가 구석에 갇혔습니다!{기본} 돈도 체력도 털렸네요",
+   "win_kill": "{초록}술래를 잡았습니다.{기본} 시민 승리!",
+   "win_catch": "{초록}시민을 모두 잡았습니다.{기본} 술래 승리!",
+   "lose_kill": "{빨강}시민한테 졌습니다.{기본} 약 오르죠?",
+   "lose_catch": "{빨강}시민이 모두 잡혔습니다.{기본} 술래 승리",
+   "saved": "{흰색}{물건}{초록} 지키기 성공!{기본} 이제 안 막힙니다",
+   "raze": "{흰색}{편}{빨강} 편의 업그레이드 건물이 부서졌습니다!{기본} 올려 둔 것은 남습니다",
+   "drain": "{흰색}{편}{빨강} 편의 마나가 모두 사라졌습니다!",
+   "loot": "{초록}+{돈}원{기본} 챙겼습니다",
+   "alone": "{빨강}상대 편에 사람이 없습니다.{기본} 사람끼리 하는 맵이라 두 편 모두 한 명은 있어야 합니다."
+  },
+  "board": "시민",
+  "price": "{이름} {값}원"
+ },
+ "sounds": {
+  "buy": ["sound\\Misc\\TRescue.wav", 1000],
+  "poor": ["sound\\Misc\\Buzz.wav", 500],
+  "pad": ["sound\\Misc\\Transmission.wav", 500],
+  "alarm": ["sound\\Terran\\Advisor\\TAdUpd00.wav", 1500],
+  "tease": ["sound\\Bullet\\tscFir00.wav", 800],
+  "caught": ["sound\\Zerg\\Advisor\\ZAdUpd02.wav", 1500],
+  "win": ["sound\\Misc\\TRescue.wav", 1000],
+  "lose": ["sound\\Misc\\Buzz.wav", 500]
+ },
+ "combos": {
+  "citizen": [
+   {"buy": "sling", "with": ["mg"], "unit": "Alexei Stukov (Ghost)", "name": "눈대포", "hp": 110, "damage": 30, "bonus": 4, "limit": 4, "say": "{노랑}물대포와 눈뭉치가 만나 눈대포가 됐습니다!"},
+   {"buy": "kite", "with": ["storm"], "unit": "Tom Kazansky (Wraith)", "name": "번개연", "hp": 170, "damage": 16, "bonus": 2, "limit": 3, "say": "{노랑}눈보라를 탄 번개연이 떴습니다!"},
+   {
+    "buy": "builder",
+    "with": ["builder"],
+    "uses": [{"id": "gun", "count": 2}],
+    "unit": "Jim Raynor (Vulture)",
+    "name": "눈썰매",
+    "hp": 130,
+    "damage": 28,
+    "bonus": 3,
+    "say": "{노랑}목수들이 고무줄총 둘로 눈썰매를 만들었습니다!"
+   }
+  ],
+  "tagger": [
+   {"buy": "crow", "with": ["hand"], "unit": "Kukulza (Mutalisk)", "name": "흰올빼미", "hp": 180, "damage": 12, "bonus": 2, "limit": 4, "say": "{노랑}얼음손이 까마귀를 흰올빼미로 바꿨습니다!"},
+   {
+    "buy": "kid",
+    "with": ["saw"],
+    "uses": [{"id": "kid", "count": 2}],
+    "unit": "Devouring One (Zergling)",
+    "name": "썰매개",
+    "hp": 170,
+    "damage": 9,
+    "bonus": 1,
+    "say": "{노랑}조수 둘이 썰매개를 데려왔습니다!"
+   }
+  ]
+ },
+ "portals": [
+  {"at": [8, 67], "to": [48, 60], "side": "citizen", "unit": "Warp Gate", "name": "시민 포탈"},
+  {"at": [86, 58], "to": [48, 47], "side": "citizen", "unit": "Warp Gate", "name": "시민 포탈", "line": 5},
+  {"at": [77, 18], "to": [8, 47], "side": "tagger", "unit": "Protoss Arbiter Tribunal", "name": "술래 포탈"},
+  {"at": [16, 18], "to": [88, 38], "side": "tagger", "unit": "Protoss Arbiter Tribunal", "name": "술래 포탈"}
+ ],
+ "loot": [
+  {"at": [29, 19], "unit": "Terran Vespene Gas Tank Type 1", "name": "떨어진 지갑 +40", "how": "pick", "money": 40},
+  {"at": [68, 42], "unit": "Terran Vespene Gas Tank Type 1", "name": "떨어진 지갑 +40", "how": "pick", "money": 40},
+  {"at": [13, 48], "unit": "Terran Vespene Gas Tank Type 1", "name": "떨어진 지갑 +40", "how": "pick", "money": 40},
+  {"at": [34, 65], "unit": "Mature Crysalis", "name": "눈사람 (부수면 +60)", "how": "break", "money": 60, "hp": 300, "armor": 0},
+  {"at": [64, 65], "unit": "Mature Crysalis", "name": "눈사람 (부수면 +60)", "how": "break", "money": 60, "hp": 300, "armor": 0},
+  {"at": [47, 19], "unit": "Mature Crysalis", "name": "눈사람 (부수면 +60)", "how": "break", "money": 60, "hp": 300, "armor": 0}
+ ],
+ "bend": {
+  "similar": "얼음 호수를 바탕으로 사람 여덟 명이 하는 판을 한 장 만들어 달라고 했다"
+ }
+}

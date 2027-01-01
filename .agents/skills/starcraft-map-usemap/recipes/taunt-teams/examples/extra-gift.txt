@@ -2,7 +2,7 @@ Trigger("Player 1","Player 2","Player 3","Player 4","Player 5"){
 Conditions:
 	Deaths("Player 8", "{var:phase}", Exactly, 1);
 	Command("Current Player", "{unit:civilian}", At least, 1);
-	Countdown Timer(At most, {clock:12:00});
+	Elapsed Time(At least, {clock:12:00});
 
 Actions:
 	Set Resources("Current Player", Add, 100, ore);

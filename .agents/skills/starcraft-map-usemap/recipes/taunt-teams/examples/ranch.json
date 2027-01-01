@@ -87,8 +87,8 @@
   {"rect": [71, 61, 6, 5], "side": "tagger", "grade": 1},
   {"rect": [79, 5, 6, 4], "side": "tagger", "grade": 0}
  ],
- "pay": {"citizen": [2, 3, 5], "tagger": [1, 3], "names": {"citizen": ["우유 +2", "달걀 +3", "치즈 +5"], "tagger": ["늑대 간식 +1", "늑대 고기 +3"]}},
- "barrier_kinds": [{"unit": "Zerg Creep Colony", "name": "덤불", "hp": 300, "armor": 1}, {"unit": "Terran Armory", "name": "나무 울타리", "hp": 900, "armor": 3}],
+ "pay": {"citizen": [4, 6, 8], "tagger": [1, 2], "names": {"citizen": ["우유 +4", "달걀 +6", "치즈 +8"], "tagger": ["늑대 간식 +1", "늑대 고기 +2"]}},
+ "barrier_kinds": [{"unit": "Zerg Nydus Canal", "name": "덤불", "hp": 300, "armor": 1}, {"unit": "Terran Armory", "name": "나무 울타리", "hp": 900, "armor": 3}],
  "barriers": [
   {"at": [8, 24], "to": [19, 25], "kind": 0},
   {"at": [33, 6], "to": [34, 15], "kind": 0},
@@ -97,7 +97,7 @@
  ],
  "people": {
   "civilian": {"unit": "Terran Civilian", "name": "목동", "hp": 90, "start": 2},
-  "tagger": {"unit": "Torrasque (Ultralisk)", "name": "큰 늑대", "hp": 7000, "armor": 2, "damage": 9, "bonus": 3},
+  "tagger": {"unit": "Torrasque (Ultralisk)", "name": "큰 늑대", "hp": 6000, "armor": 2, "damage": 9, "bonus": 3},
   "builder": {"unit": "Protoss Probe", "name": "일꾼", "hp": 30, "shields": 30, "damage": 2, "bonus": 0},
   "worker": {"unit": "Zerg Drone", "name": "사냥감 줍기", "hp": 40, "damage": 1, "bonus": 0},
   "shelter": {"unit": "Protoss Pylon", "name": "안전 등불", "hp": 180, "armor": 1, "price": 70, "seconds": 6, "heals": 3},
@@ -116,7 +116,7 @@
     "unit": "Terran Ghost",
     "name": "사냥꾼",
     "hp": 55,
-    "damage": 9,
+    "damage": 12,
     "bonus": 2,
     "say": "{초록}사냥꾼{기본}이 창고를 지키러 왔습니다"
    },
@@ -128,7 +128,7 @@
     "name": "물풍선 대포",
     "hp": 150,
     "shields": 60,
-    "damage": 22,
+    "damage": 30,
     "bonus": 3,
     "say": "{초록}물풍선 대포!{기본} 멀리서 크게 때립니다"
    },
@@ -140,7 +140,7 @@
    {
     "id": "pup",
     "kind": "unit",
-    "price": 80,
+    "price": 100,
     "unit": "Zerg Zergling",
     "name": "새끼 늑대",
     "count": 3,
@@ -179,8 +179,8 @@
   ]
  },
  "upgrades": {
-  "citizen": [{"kind": "보병 무기", "name": "화살 갈기", "price": 90, "step": 45, "seconds": 15, "levels": 10}],
-  "tagger": [{"kind": "저그 근접 무기", "name": "이빨 갈기", "price": 140, "step": 70, "seconds": 15, "levels": 10}]
+  "citizen": [{"kind": "보병 무기", "name": "화살 갈기", "price": 90, "step": 20}],
+  "tagger": [{"kind": "저그 근접 무기", "name": "이빨 갈기", "price": 140, "step": 20}]
  },
  "rules": {
   "limit": "18:00",
@@ -191,14 +191,13 @@
   "base": {"citizen": 1, "tagger": 5},
   "start": {"citizen": 0, "tagger": 150},
   "kill": 6,
-  "goals": [{"kind": "guard", "unit": "Protoss Temple", "at": [48, 39], "name": "목장 창고", "hp": 45000, "armor": 4, "holds": 150}]
+  "goals": [{"kind": "guard", "unit": "Protoss Temple", "at": [48, 39], "name": "목장 창고", "hp": 60000, "armor": 1, "holds": 150}]
  },
  "events": [
   {"at": "14:00", "kind": "horde", "good": "pup", "count": 4, "say": "{빨강}새끼 늑대 떼가 나타났습니다!"},
-  {"at": "13:00", "kind": "gift", "side": "citizen", "good": "bow", "count": 3, "say": "{초록}이웃 마을에서 사냥꾼을 세 명씩 보냈습니다."},
+  {"at": "13:00", "kind": "gift", "side": "citizen", "good": "bow", "count": 2, "say": "{초록}이웃 마을에서 사냥꾼을 두 명씩 보냈습니다."},
   {"at": "12:00", "kind": "open", "lines": [0, 1], "say": "{노랑}왼쪽과 위쪽 덤불이 걷혔습니다."},
   {"at": "8:00", "kind": "horde", "good": "fast", "count": 5, "say": "{빨강}날쌘 늑대 떼가 나타났습니다!"},
-  {"at": "6:00", "kind": "crumble", "say": "{빨강}안전 등불이 모두 꺼졌습니다!{기본} 이제 창고 앞에 모이세요"},
   {"at": "3:00", "kind": "horde", "good": "spit", "count": 8, "say": "{빨강}마지막 늑대 떼입니다!"}
  ],
  "computer": {
@@ -217,12 +216,12 @@
   ],
   "lives": 7,
   "guards": [
-   {"at": "16:50", "good": "bow", "count": 13},
-   {"at": "14:30", "good": "bow", "count": 14},
-   {"at": "12:00", "good": "bow", "count": 14},
-   {"at": "9:00", "good": "tank", "count": 9},
-   {"at": "6:00", "good": "tank", "count": 9},
-   {"at": "3:30", "good": "tank", "count": 8}
+   {"at": "16:50", "good": "bow", "count": 7},
+   {"at": "14:30", "good": "bow", "count": 8},
+   {"at": "12:00", "good": "bow", "count": 9},
+   {"at": "9:00", "good": "tank", "count": 6},
+   {"at": "6:00", "good": "tank", "count": 7},
+   {"at": "3:30", "good": "tank", "count": 7}
   ]
  },
  "text": {
@@ -243,7 +242,7 @@
    "release": "{빨강}큰 늑대가 굴에서 나왔습니다!",
    "computer_tagger": "늑대 자리가 비어서 {노랑}컴퓨터 늑대{기본}가 나옵니다.",
    "computer_citizen": "목동 자리가 비어서 {노랑}컴퓨터 목동{기본}이 창고를 지킵니다.",
-   "poor": "{빨강}돈이 부족합니다.{기본} 값은 {흰색}{값}원{기본}",
+   "flee": "{초록}다친 늑대가 굴로 달아납니다!{기본} 낫기 전에 잡으세요",
    "closed": "{빨강}지금은 안 팝니다.{기본} 상대가 막았어요",
    "full": "{빨강}더 살 수 없습니다.",
    "pad": "{초록}여기 서 있으면{기본} 계속 {흰색}+{돈}원",

@@ -28,11 +28,11 @@ import rules  # noqa: E402
 import scmap  # noqa: E402
 import spawn_spots  # noqa: E402
 import tiles as squares  # noqa: E402
-from design import (BARRIERS, LEVELS, PAD_BEACONS, PLACES, SHOP_BEACON, SIDES, TIMER_UNIT, UPGRADES, Design, Refused,  # noqa: E402
+from design import (INSIDES, LEVELS, PAD_BEACONS, PLACES, SHOP_BEACON, SIDES, SPELLS, TIMER_UNIT, UPGRADES, Design, Refused, foot,  # noqa: E402
                     copy_problems, plain, plan_problems, read, rich)
 from scmap import Cli, CliError  # noqa: E402
 
-MAKERS = [0, 1, 2, 3, 5, 7, 8, 9, 11, 12, 14, 32, 34, 37, 38, 39, 41, 42, 43, 45, 46, 47, 50, 58, 60, 61, *range(64, 73), 83, 84, 103, *range(106, 126), *range(130, 150), *range(154, 173)]     # 버튼으로 만들 수 있는 것들
+MAKERS = [0, 1, 2, 3, 5, 7, 8, 9, 11, 12, 14, 32, 34, 37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 50, 58, 60, 61, 62, *range(64, 73), 83, 84, 103, *range(106, 126), *range(130, 150), *range(154, 173)]     # 버튼으로 만들 수 있는 것들
 FRAMES = 1 / 0.042
 
 
@@ -157,13 +157,13 @@ class Builder:
             wide = x + 1 + (4 * len(people) if D.works(side) else 0)
             for k, need in enumerate(D.needs(side)): # 가지고만 있으면 된다. 사람마다 하나씩, 한자리에 겹쳐 둔다
                 out += [(need, (wide + 4 * k, y + 1), p) for p in people]
-        return out + ([(D.shelter["unit"], (at[0] - 1, at[1] - 1), i + 1) for i, at in enumerate(self.d["homes"])] if D.shelter else [])
+        return out + ([(D.shelter["unit"], (at[0] - foot(D.shelter["unit"])[0] // 2, at[1] - foot(D.shelter["unit"])[1] // 2), i + 1) for i, at in enumerate(self.d["homes"])] if D.shelter else [])
 
     def walk(self):
         """(미니타일 걷기 표, 걸을 수 있는 타일 묶음). 놓인 장식 건물은 막힌 것으로 친다."""
         self.c._tile_grid = None
         grid = scmap.walk_grid(self.c, self.g["tileset"], 0, 0, self.w, self.h)
-        for s in self.d.get("scenery", []):
+        for s in [*self.d.get("scenery", []), *self.D.portals]:
             for tx, ty in self.feet(s["unit"], s["at"]):
                 for my in range(ty * 4, ty * 4 + 4):
                     grid[my][tx * 4:tx * 4 + 4] = [0] * 4
@@ -197,6 +197,7 @@ class Builder:
         den, gate = snap((x + w // 2, y + h // 2)), snap(d["gate"])
         if not den or not gate:
             return [("지형", "den, gate", "한가운데가 막혔습니다. 바닥(ground.areas)을 넓히세요.")]
+        wide, tall = D.room()
         doors = {t for row in d["den_doors"] for t in self.box(D.cover(row, 0))}
         field, home = self.spreadout(gate, tiles), self.spreadout(den, tiles, doors)
         if den not in field:
@@ -208,8 +209,8 @@ class Builder:
             mid = snap((a + c // 2, b + e // 2))
             if not mid or mid not in field:
                 say(f"pads[{i}]", f"{p['rect']} 에 걸어갈 수 없습니다.")
-            elif p["side"] == "citizen" and D.shelter and not any(all(self.buildable(a + i + k, b + j + m) for k in range(3) for m in range(2)) for i in range(-1, c - 1) for j in range(-1, e)):
-                say(f"pads[{i}]", "은신처를 지을 자리(3x2)가 없습니다. 짓기 되는 바닥을 고르거나 넓히세요.")
+            elif p["side"] == "citizen" and D.shelter and not any(all(self.buildable(a + i + k, b + j + m) for k in range(wide) for m in range(tall)) for i in range(-1, c - wide + 2) for j in range(-1, e - tall + 2)):
+                say(f"pads[{i}]", f"은신처를 지을 자리({wide}x{tall})가 없습니다. 짓기 되는 바닥을 고르거나 넓히세요.")
         shops = {}
         for side, (a, b, c, e) in d["shops"].items():
             got = self.spreadout(snap(D.shop_wait(side)) or (0, 0), tiles)
@@ -241,13 +242,22 @@ class Builder:
                 say(f"traps[{k}].mouth", "입구에 은신처를 지을 수 없는 바닥입니다.")
         kept = [(f"pads[{i}]", p["rect"]) for i, p in enumerate(D.pads)] + [(f"homes[{i}]", [x - 1, y - 3, 3, 4]) for i, (x, y) in enumerate(d["homes"])]
         kept += [("gate", [d["gate"][0] - 1, d["gate"][1] - 1, 3, 3]), ("den", d["den"]), *[(f"shops.{s}", r) for s, r in d["shops"].items()], *[(f"traps[{k}]", t["nook"]) for k, t in enumerate(D.traps)]]
-        for i, s in enumerate(d.get("scenery", [])):
+        for i, p in enumerate(D.portals):           # 들어가는 곳은 그 편이 걸어 닿아야 하고, 나오는 곳은 걸을 수 있어야 한다
+            mouth, out = [t for t in map(tuple, self.box([int(v) for v in D.places()[f"portal {i}"]])) if t in tiles], snap(p["to"])
+            base = self.spreadout(den if p["side"] == "tagger" else gate, tiles)
+            if not out or not any(t in base for t in mouth):
+                say(f"portals[{i}]", "포탈에 걸어가 닿을 수 없거나 나오는 자리가 막혔습니다.")
+        for i, r in enumerate(D.loot):
+            if snap(r["at"]) not in field and not any(t in field for t in self.box([r["at"][0] - 2, r["at"][1] - 2, 5, 5])):
+                say(f"loot[{i}]", "걸어가 닿을 수 없습니다.")
+        for i, s in enumerate([*d.get("scenery", []), *D.portals]):
             feet = set(self.feet(s["unit"], s["at"]))
-            over = [where for where, r in kept if feet & set(self.box(r))]
+            over = [name for name, r in kept if feet & set(self.box(r))]
+            where = f"scenery[{i}].at" if "side" not in s else f"portals[{D.portals.index(s)}].at"
             if over:
-                say(f"scenery[{i}].at", f"{', '.join(over)} 을 덮습니다. 옮기세요.")
+                say(where, f"{', '.join(over)} 을 덮습니다. 옮기세요.")
             elif not all(self.c._prop_at(*t) and self.c._prop_at(*t)[1] for t in feet):
-                say(f"scenery[{i}].at", f"{s['at']} 이 벽이나 물에 걸칩니다. at 은 건물의 왼쪽 위 타일입니다.")
+                say(where, f"{s['at']} 이 벽이나 물에 걸칩니다. at 은 건물의 왼쪽 위 타일입니다.")
         for i, g in enumerate(D.goals):
             if g["kind"] == "guard" and not any(t in field for t in self.box([g["at"][0] - 3, g["at"][1] - 3, 7, 7])):
                 say(f"rules.goals[{i}].at", "걸어서 닿을 수 없습니다.")
@@ -285,7 +295,8 @@ class Builder:
         for i, p in enumerate(D.seats("tagger")):
             put("Start Location", *middle, p)
             put(D.hero, middle[0] + (i % 3 - min(2, D.T - 1) / 2) * 44, middle[1] + i // 3 * 44, p)
-        put("Start Location", *middle, 8)
+        if not D.full:
+            put("Start Location", *middle, 8)
         for side in SIDES:
             u, v = px(D.shop_wait(side))
             for i, p in enumerate(D.seats(side)):
@@ -301,11 +312,17 @@ class Builder:
                 put(D.show(side, g), a * 32 + 48, b * 32 + 30, 12, True)
         kinds = d["barrier_kinds"]
         for row, kind, still in [(r, r["kind"], False) for r in D.barriers] + [(r, 0, True) for r in d["den_doors"]]:
-            bw, bh = BARRIERS[kinds[kind]["unit"]]
+            bw, bh = foot(kinds[kind]["unit"])
             for a, b in D.line(row, kind):
                 build(kinds[kind]["unit"], (a - bw // 2, b - bh // 2), 12, still)
-        for s in d.get("scenery", []):
+        for s in [*d.get("scenery", []), *D.portals]:
             build(s["unit"], s["at"], 12)
+        for r in D.loot:
+            if r["how"] == "pick":
+                put(r["unit"], *px(r["at"]), 12, True)
+            else:
+                st = self.stats[r["unit"]]
+                build(r["unit"], (r["at"][0] - st["place_w"] // 2, r["at"][1] - st["place_h"] // 2), 12, False)
         for g in D.goals:
             if g["kind"] == "guard":
                 st = self.stats[g["unit"]]
@@ -346,8 +363,8 @@ class Builder:
         for n in range(1, 9):
             side = "citizen" if n <= D.C else "tagger" if n <= D.C + D.T else None
             c.edit("player", "set", c.path, str(n), "--race", self.race(D.hero) if side == "tagger" else self.race(D.civilian) if side else "테란",
-                   "--slot", "컴퓨터" if n == 8 else "열림" if side else "사용 안 함", "--force", "1" if side == "citizen" else "2" if side == "tagger" else "3" if n == 8 else "4")
-        for n, key in ((1, "citizens"), (2, "taggers"), (3, "computer")):
+                   "--slot", "열림" if side else "컴퓨터" if n == 8 else "사용 안 함", "--force", "1" if side == "citizen" else "2" if side == "tagger" else "3" if n == 8 else "4")
+        for n, key in ((1, "citizens"), (2, "taggers"), *([] if D.full else [(3, "computer")])):
             c.edit("force", "set", c.path, str(n), "--name", plain(t[key]), "--allied-victory", "on" if n < 3 else "off", "--shared-vision", "on" if n < 3 else "off",
                    "--randomize-start", "off", "--random-allies", "on" if n < 3 else "off")      # 이름과 달리 "같은 세력은 동맹으로 시작" 이다
 
@@ -366,30 +383,46 @@ class Builder:
         P, done, price = D.people, set(), {}
         for side in SIDES:                           # 사기 전에 값이 보이게 이름에 적는다
             for g in D.goods[side]:
-                price[D.show(side, g)] = plain(self.d["text"]["price"], 이름=plain(D.good_name(g)), 값=g["price"])
+                price[D.show(side, g)] = plain(self.d["text"]["price"], 이름=plain(D.good_name(g, side)), 값=f"{g['price']}(쓸 때마다 +{g['rise']})" if "rise" in g else g["price"])
         for _w, unit, spec, name in D.specs():
             self.define(unit, price.pop(unit, name), spec)
             done.add(unit)
         if D.shelter:
             B = D.shelter
             self.define(B["unit"], B["name"], B, (B["price"], B["seconds"]), ",".join(map(str, D.seats("citizen"))) if any(g["kind"] == "builder" for g in D.goods["citizen"]) else "none")
-        for k in [*d["barrier_kinds"], *[g for g in D.goals if g["kind"] == "guard"]]:
+            if D.powered():                          # 파일런 곁에만 지어지는 은신처다. 일꾼이 파일런을 공짜로 짓는다
+                self.define("Protoss Pylon", P["needed"], {}, (0, 1), ",".join(map(str, D.seats("citizen"))))
+                done.add("Protoss Pylon")
+        for k in [*d["barrier_kinds"], *[r for r in D.loot if r["how"] == "break"], *[g for g in D.goals if g["kind"] == "guard"]]:
             self.define(k["unit"], k["name"], k)
-        for unit, name in [*price.items(), (D.picker, P["picker"]["name"]), (SHOP_BEACON, P["shop"]), *[(b, P["needed"]) for s in SIDES for b in (*D.needs(s), *D.power(s))], *[w for s in SIDES for w in D.works(s).items()],
-                           *[(u, n) for s in SIDES for u, n in zip(PAD_BEACONS[s], d["pay"]["names"][s])], *[(s["unit"], s["name"]) for s in d.get("scenery", [])]]:
+        for unit, name in [*price.items(), (D.picker, P["picker"]["name"]), (SHOP_BEACON, P["shop"]), *[(b, P["needed"]) for s in SIDES for b in (*D.needs(s), *D.power(s)) if b != "Protoss Pylon" or not D.powered()], *[w for s in SIDES for w in D.works(s).items()],
+                           *[(u, n) for s in SIDES for u, n in zip(PAD_BEACONS[s], d["pay"]["names"][s])], *[(s["unit"], s["name"]) for s in [*d.get("scenery", []), *D.portals, *[r for r in D.loot if r["how"] == "pick"]]]]:
             self.define(unit, name, {})
             done.add(unit)
-        done |= {k["unit"] for k in d["barrier_kinds"]} | ({D.shelter["unit"]} if D.shelter else set())
+        done |= {k["unit"] for k in d["barrier_kinds"]} | {r["unit"] for r in D.loot} | ({D.shelter["unit"]} if D.shelter else set())
+        for side in SIDES:                           # 안에 든 유닛은 그 편만 공짜로 채운다
+            for _w, unit, spec, name in D.specs():
+                if unit in INSIDES and any(unit == g.get("unit") for g in [*D.goods[side], *D.combos[side], *([{"unit": D.hero}, *D.computer["taggers"]] if side == "tagger" else [])]):
+                    row = self.stats[INSIDES[unit]]
+                    self.define(INSIDES[unit], name, {"hp": row["hp"], "shields": row["shields"], "armor": row["armor"]}, (0, 5), ",".join(map(str, D.seats(side))) if spec.get("hangar") else "none")      # hangar 를 안 적으면 트리거가 채운다(rules.keep)
+                    done.add(INSIDES[unit])
         for n in MAKERS:                             # 버튼은 은신처 짓기 하나만 남긴다
             if self.ids[n]["name"] not in done:
                 c.edit("unitdef", "set", c.path, str(n), "--uses-default", "none", "--buildable", "none")
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")       # 피해를 적기 전에 돌린다. 뒤에 돌리면 덮인다
-        for tech in range(44):
-            c.edit("tech", "set", c.path, str(tech), "--uses-default", "none", "--available", "none", "--researched", "none")
+        cast = {side: {SPELLS[k] for g in [*D.goods[side], *D.combos[side]] for k in g.get("spells", [])} for side in SIDES}
+        for side in SIDES:                           # 러커는 땅에 묻혀야 때린다
+            if "Zerg Lurker" in [g.get("unit") for g in [*D.goods[side], *D.combos[side]]] + [D.hero if side == "tagger" else D.civilian]:
+                cast[side].add(11)
+        for tech in range(44):                       # 마법은 적은 것만, 그 편에게 처음부터 연다
+            own = ",".join(str(p) for side in SIDES if tech in cast[side] for p in D.seats(side)) or "none"
+            c.edit("tech", "set", c.path, str(tech), "--uses-default", "none", "--available", own, "--researched", own)
+        for n, (energy, hangar) in enumerate(D.presets()):
+            c.edit("preset", "set", c.path, str(n), "--hp", "100", "--shield", "100", "--energy", str(energy), "--hangar", str(hangar))
         open_ = {UPGRADES[u["kind"]][0]: u for s in SIDES for u in d["upgrades"][s]}
-        for n, u in open_.items():                   # 0단계에서 시작한다. 2단계부터 있어야 하는 건물은 상점 줄에 놓여 있다
+        for n, u in open_.items():                   # 적지 않았으면 0단계에서 시작한다. 2단계부터 있어야 하는 건물은 상점 줄에 놓여 있다
             c.edit("upgrade", "set", c.path, str(n), "--default-costs", "off", "--minerals", str(u["price"]), "--mineral-factor", str(u["step"]), "--gas", "0", "--gas-factor", "0",
-                   "--time", str(round(u["seconds"] * FRAMES)), "--time-factor", "0", "--start-level", "0", "--max-level", str(u["levels"]))
+                   "--time", str(D.wait(u)), "--time-factor", "0", "--start-level", str(u.get("start", 0)), "--max-level", str(D.most(u)))
         for other in range(61):                      # 안 여는 업그레이드는 없앤다
             if other not in open_:
                 c.edit("upgrade", "set", c.path, str(other), "--start-level", "0", "--max-level", "0")
@@ -419,7 +452,8 @@ class Builder:
         for _w, unit, spec, _n in self.D.specs():
             row = self.stats[unit]
             turret = self.ids.get(row["subunit1"], {}) if row["subunit1"] != 228 else {}
-            for part in (row, turret):
+            held = self.ids[self.number[INSIDES[unit]]] if unit in INSIDES else {}
+            for part in (row, turret, held):
                 for key in ("ground_weapon", "air_weapon"):
                     if part.get(key, 130) < 130:
                         if key == "ground_weapon" or part[key] not in out:
@@ -456,15 +490,29 @@ class Builder:
     def fact_problems(self):
         """설치본의 값으로 유닛이 그 역할을 할 수 있는지 본다. 유닛을 목록으로 막지 않는다."""
         bad = []
+        blind = []
+        for side in SIDES:                           # 방어는 바탕 값에 단계를 더한다. OpenBW 의 셈은 안 넘치지만 게임에서는 못 봐서 한 바이트(255) 안에 둔다
+            for u in self.d["upgrades"][side]:
+                n = UPGRADES[u["kind"]][0]
+                for where, unit, spec, _n in self.D.specs():
+                    if self.stats.get(unit, {}).get("armor_upgrade") == n and spec.get("armor", 0) + self.D.most(u) > 255:
+                        bad.append(("유닛", where + ".armor", f"{u['kind']} {self.D.most(u)}단계를 더하면 255 를 넘습니다. 바탕 방어를 {255 - self.D.most(u)} 이하로 낮추세요."))
         for where, unit, spec, _n in self.D.specs():
             st = self.stats.get(unit)
             if not st:
                 bad.append(("유닛", where, f"{unit} 이라는 유닛이 없습니다."))
                 continue
-            for wrong, why in ((st["flyer"], "날아다녀서 길막과 은신처가 뜻이 없어지고 모의로도 못 잽니다"), (st["permanent_cloak"], "늘 숨어 있어 상대가 피할 수 없습니다"),
-                               (st["ai_human_idle"] != 2, "가만히 있지 않고 혼자 움직입니다"), (spec.get("damage") and st["ground_weapon"] >= 130, "땅을 때릴 무기가 없습니다")):
-                if wrong:
-                    bad.append(("유닛", where, f"{unit} 은 {why}."))
+            armed = st["ground_weapon"] < 130 or st["air_weapon"] < 130 or unit in INSIDES
+            if spec.get("damage") and not armed:
+                bad.append(("유닛", where, f"{unit} 은 무기가 없습니다. damage 를 빼세요."))
+            if armed and "damage" not in spec and where.startswith(("goods", "combos")):
+                bad.append(("유닛", where + ".damage", f"{unit} 은 무기가 있습니다. 피해를 적으세요(안 싸우게 하려면 0)."))
+            if spec.get("spells") and not st["spellcaster"]:
+                bad.append(("유닛", where + ".spells", f"{unit} 은 마법을 못 씁니다."))
+            if st["permanent_cloak"] or unit in INSIDES or not armed and where.startswith(("goods", "combos")):
+                blind.append(_n)                     # 막지 않는다. 봇이 못 재는 것만 알린다
+        if blind:
+            self.D.notes.append(("난이도", f"{', '.join(blind)}의 난이도는 못 쟀습니다. 봇이 다룰 줄 모르는 유닛입니다."))
         return bad
 
     # -- 저장한 맵을 다시 읽어 설계와 견준다 -------------------------------------
@@ -482,7 +530,7 @@ class Builder:
         same = lambda where, want, got: want == got or bad.append(("저장", where, f"설계는 {want} 인데 맵에는 {got} 입니다."))
         x = part[b"UNIx"]
         used = D.C + D.T
-        same("자리", (6,) * used + (0,) * (7 - used) + (5,), tuple(v if v in (5, 6) else 0 for v in part[b"OWNR"][:8]))
+        same("자리", (6,) * 8 if D.full else (6,) * used + (0,) * (7 - used) + (5,), tuple(v if v in (5, 6) else 0 for v in part[b"OWNR"][:8]))
         same("세력", (0,) * D.C + (1,) * D.T, tuple(part[b"FORC"][:used]))
         same("안 가 본 곳을 가림", {255}, set(part[b"MASK"]))
         for where, unit, spec, _n in D.specs() + ([("people.shelter", D.shelter["unit"], D.shelter, "")] if D.shelter else []) + [(f"barrier_kinds[{i}]", k["unit"], k, "") for i, k in enumerate(d["barrier_kinds"])]:
@@ -491,8 +539,13 @@ class Builder:
                  (x[u], struct.unpack_from("<I", x, 228 + 4 * u)[0], struct.unpack_from("<H", x, 1140 + 2 * u)[0], x[1596 + u]))
         for weapon, want in self.weapons().items():
             same(f"무기 {weapon} 의 피해", want, (struct.unpack_from("<H", x, 3648 + 2 * weapon)[0], struct.unpack_from("<H", x, 3908 + 2 * weapon)[0]))
+        for side in SIDES:                           # 시작과 최대 단계가 적은 대로인가
+            for u in d["upgrades"][side]:
+                said = " ".join(self.c.run("upgrade", "get", self.c.path, str(UPGRADES[u["kind"]][0])).split())
+                same(f"{u['kind']} 의 단계", f"시작 {u.get('start', 0)}, 최대 {D.most(u)}", next(iter(re.findall(r"기본 단계 : (시작 \d+, 최대 \d+)", said)), said))
         got = collections.Counter(struct.unpack_from("<H", part[b"UNIT"], k + 8)[0] for k in range(0, len(part[b"UNIT"]), 36))
-        want = {D.hero: D.T, D.picker: used, SHOP_BEACON: sum(map(len, D.goods.values())), **({D.shelter["unit"]: D.C} if D.shelter else {})}
+        sold = lambda u: sum(D.show(side, g) == u for side in SIDES for g in D.goods[side])      # 진열한 것
+        want = {D.hero: D.T + sold(D.hero), D.picker: used + sold(D.picker), SHOP_BEACON: sum(map(len, D.goods.values())), **({D.shelter["unit"]: D.C} if D.shelter else {})}
         for unit, n in want.items():
             same(f"놓인 {unit}", n, got[self.number[unit]])
         text = self.c.trigger_text()
@@ -512,9 +565,11 @@ HABITS = [("시민이 숨기만", ("hide", "normal"), True), ("시민이 돈줄 
 def judge(D, stats, walk, workers=2, games=16):
     """(보고 글, 문제). 설계가 정한 인원과 난이도에 맞는지만 본다. 다른 인원은 끝까지 가는지만 본다. 기준에 가까우면 판을 늘려 다시 본다."""
     aim, out, bad = D.d["aim"], [], []
-    c1, t1 = aim["against_computer"]
+    c1, t1 = aim.get("against_computer", (0, 0))
     full, pc_tags, pc_hides = (D.C, D.T, MID, PLAIN), (c1, 0, MID, PLAIN), (0, t1, MID, PLAIN)
-    band = {full: tuple(aim["win"]), pc_tags: LEVELS[aim["level"]], pc_hides: tuple(round(1 - v, 2) for v in reversed(LEVELS[aim["level"]]))}      # 모두 시민 편 승률로 본다
+    band = {full: tuple(aim["win"])}                 # 모두 시민 편 승률로 본다
+    if not D.full:
+        band.update({pc_tags: LEVELS[aim["level"]], pc_hides: tuple(round(1 - v, 2) for v in reversed(LEVELS[aim["level"]]))})
     guns = {side: any(g["kind"] == "unit" and g["damage"] for g in D.goods[side]) for side in SIDES}
     habits = {(D.C, D.T, MID, style): (name, side) for name, style, side in HABITS if style[0] != "gun" or guns["citizen"]}
     jobs = [(k[0], k[1], s, k[2], k[3]) for k in [*band, *habits] for s in range(games)]
@@ -531,7 +586,7 @@ def judge(D, stats, walk, workers=2, games=16):
     again = [k for k in [*band, *habits] if wrong(k, .08)]
     for k, rows in (play.measure(D.d, stats, [(k[0], k[1], s, k[2], k[3]) for k in again for s in range(games, games * 3)], walk, workers) if again else {}).items():
         got[k] += rows
-    names = {full: f"시민 {D.C} : 술래 {D.T}", pc_tags: f"시민 {c1} : 컴퓨터 술래", pc_hides: f"컴퓨터 시민 : 술래 {t1}"}
+    names = {pc_tags: f"시민 {c1} : 컴퓨터 술래", pc_hides: f"컴퓨터 시민 : 술래 {t1}", full: f"시민 {D.C} : 술래 {D.T}"}
     for k in band:
         out.append(f"  {names[k]}  {play.line(got[k])}")
         if wrong(k):
@@ -547,15 +602,19 @@ def judge(D, stats, walk, workers=2, games=16):
             bad.append(("한 가지만", name, why + " NOTES.md '재고 고친다' 를 보세요.")) if "habits" not in D.bend else D.notes.append((name, why))
     for (c, t) in rest:
         k = (c, t, BEST, PLAIN)
-        if c + t == 1 and not any(r["citizens"] is (c == 1) for r in got[k]):
+        if c + t == 1 and not D.full and not any(r["citizens"] is (c == 1) for r in got[k]):
             D.notes.append((f"혼자({'시민' if c else '술래'})", f"아주 잘하는 봇도 {len(got[k])}판을 모두 집니다. 혼자면 어려운 것이 맞지만, 이길 길이 있는지 직접 해 보세요."))
     every = [r for rows in got.values() for r in rows]
     stuck = sum(r["end"] == "안 끝남" for r in every)
-    if stuck:
+    if stuck and D.timeout:
         bad.append(("끝", "rules", f"{stuck}판이 끝나지 않았습니다. 더 얹은 트리거가 시계나 승패를 건드리는지 보세요."))
+    elif stuck:                                      # 원본처럼 시계로 안 끝나는 맵은 버릇만 되풀이하면 안 끝날 수 있다. 제대로 하는 판은 끝나야 한다
+        slow = sum(r["end"] == "안 끝남" for k in band for r in got[k])
+        why = f"{len(every)}판 중 {stuck}판이 실제 {play.LONGEST // 60}분 안에 안 끝났습니다(제대로 하는 판에서는 {slow}판)."
+        bad.append(("끝", "rules", why + " 술래가 은신처를 부술 힘이나 시민이 술래를 잡을 힘을 키우세요.")) if slow * 20 > sum(len(got[k]) for k in band) else D.notes.append(("끝", why))
     long = sorted(r["time"] / 60 for k in band for r in got[k])
     mid, (low, high) = long[len(long) // 2], aim["minutes"]
-    out.append(f"  한 판: 가운뎃값 {mid:.1f}분, 열에 여덟이 {long[len(long) // 10]:.1f}~{long[len(long) * 9 // 10]:.1f}분. 다른 인원 {len(rest)}가지도 모두 끝까지 간다")
+    out.append(f"  한 판: 가운뎃값 {mid:.1f}분, 열에 여덟이 {long[len(long) // 10]:.1f}~{long[len(long) * 9 // 10]:.1f}분. 다른 인원 {len(rest)}가지도 {'모두 끝까지 간다' if not stuck else f'돌렸다(안 끝난 판 {stuck})'}")
     if not low <= mid <= high:
         why = f"한 판의 가운뎃값이 {mid:.1f}분인데 aim.minutes 는 {low}~{high}분입니다."
         bad.append(("길이", "aim.minutes", why + " rules.limit, people.tagger.hp, 은신처의 hp 를 고치거나 바라는 길이를 고치세요.")) if "length" not in D.bend else D.notes.append(("aim.minutes", why))
@@ -569,10 +628,10 @@ GUIDE = """설계 파일이 없습니다. 이 레시피는 정해진 맵을 만�
 NOTES.md 의 '새 맵을 설계하는 순서' 를 따라 아래를 정해 JSON 으로 적고 --design 으로 주세요.
   1. 컨셉과 고민, 바라는 난이도와 길이      concept, sides, aim
   2. 구도와 지형(붓, 네모, 섞기)           size, ground, homes, gate, den, den_doors, shops
-  3. 돈줄, 길막, 함정                    pads, pay, barrier_kinds, barriers, traps
-  4. 두 편의 유닛, 숨는 법, 상점, 업그레이드  people, goods, upgrades
+  3. 돈줄, 길막, 함정, 포탈, 줍는 돈       pads, pay, barrier_kinds, barriers, traps, portals, loot
+  4. 두 편의 유닛, 숨는 법, 상점, 조합, 업그레이드  people, goods, combos, upgrades
   5. 시계, 끝맺음, 처음 보이는 곳, 도중의 일   rules, events
-  6. 빈 편을 맡는 컴퓨터                  computer
+  6. 빈 편을 맡는 컴퓨터                  computer (sides 를 합쳐 8 로 하면 모두 사람이라 없다)
   7. 글과 소리                          text, sounds
 examples/ 는 보고 배우는 것이지 기본값이 아닙니다. 구도와 수치를 베끼지 말고 새로 정하세요."""
 
@@ -620,8 +679,8 @@ def make(args):
         lost, saved = b.saved_problems()
         if not bad and not lost:                     # 저장한 맵에서 다시 읽은 트리거로 한 판씩 돌려 본다
             arena = play.Arena(D, b.stats, walk, saved)
-            for c, t in ((D.C, D.T), (1, 0), (0, 1)):
-                if play.game(arena, c, t, 0)["end"] == "안 끝남":
+            for c, t in ((D.C, D.T), (1, 1), (D.C, 0), (0, 1)) if D.full else ((D.C, D.T), (1, 0), (0, 1)):
+                if play.game(arena, c, t, 0)["end"] == "안 끝남" and D.timeout:
                     lost.append(("저장", "트리거", f"저장한 맵의 트리거로 돌리면 {c}:{t} 가 끝나지 않습니다."))
         if args.dump_triggers:
             with open(args.dump_triggers, "w", encoding="utf-8") as f:
@@ -637,8 +696,8 @@ def make(args):
         shutil.copyfile(b.c.path, out)
         if bad:
             raise Refused([*bad, ("남긴 맵", out, "눈으로 보기만 하세요.")])
-    print(f"{args.out}: {info['width']}x{info['height']}, 트리거 {info['triggers']}개, 유닛 {info['units']}개, 시민 {D.C} : 술래 {D.T}, 돈줄 {len(D.pads)}곳, "
-          f"시계 {D.rules['limit']} (실제 {D.limit * TIMER_UNIT / 60:.0f}분), EUD 없음")
+    print(f"{args.out}: {info['width']}x{info['height']}, 트리거 {info['triggers']}개, 유닛 {info['units']}개, 시민 {D.C} : 술래 {D.T}{' (모두 사람, 컴퓨터 없음)' if D.full else ''}, 돈줄 {len(D.pads)}곳, "
+          + (f"시계 {D.rules['limit']} (실제 {D.limit * TIMER_UNIT / 60:.0f}분)" if D.limit else "시간 제한 없음") + ", EUD 없음")
     for x in moved:
         print("  유닛이 나올 자리:", x)
 

@@ -82,7 +82,7 @@
   {"rect": [52, 34, 6, 4], "side": "tagger", "grade": 1}
  ],
  "pay": {"citizen": [2, 3, 5], "tagger": [2, 4], "names": {"citizen": ["동전 +2", "지폐 +3", "금고 +5"], "tagger": ["술래 동전 +2", "술래 금고 +4"]}},
- "barrier_kinds": [{"unit": "Terran Control Tower", "name": "상자 더미", "hp": 400, "armor": 2}, {"unit": "Terran Academy", "name": "철문", "hp": 900, "armor": 4}],
+ "barrier_kinds": [{"unit": "Terran Machine Shop", "name": "상자 더미", "hp": 400, "armor": 2}, {"unit": "Terran Academy", "name": "철문", "hp": 900, "armor": 4}],
  "barriers": [
   {"at": [81, 28], "to": [82, 31], "kind": 0},
   {"at": [25, 8], "to": [26, 11], "kind": 0},
@@ -199,8 +199,8 @@
   ]
  },
  "upgrades": {
-  "citizen": [{"kind": "보병 무기", "name": "물총 고치기", "price": 100, "step": 50, "seconds": 18, "levels": 6}],
-  "tagger": [{"kind": "저그 근접 무기", "name": "손톱 갈기", "price": 110, "step": 55, "seconds": 18, "levels": 6}]
+  "citizen": [{"kind": "보병 무기", "name": "물총 고치기", "price": 100, "step": 20}],
+  "tagger": [{"kind": "저그 근접 무기", "name": "손톱 갈기", "price": 110, "step": 20}]
  },
  "rules": {
   "limit": "20:00",
@@ -229,7 +229,7 @@
    {"unit": "Fenix (Dragoon)", "name": "컴퓨터 술래 둘째", "hp": 1800, "shields": 0, "armor": 1, "damage": 9, "bonus": 0, "from": 4}
   ],
   "waves": [
-   {"at": "17:30", "good": "dog", "count": 6},
+   {"at": "17:30", "good": "dog", "count": 8},
    {"at": "15:30", "good": "dog", "count": 8},
    {"at": "13:30", "good": "slinger", "count": 5},
    {"at": "11:00", "good": "tank", "count": 2},
@@ -264,7 +264,7 @@
    "release": "{빨강}술래가 풀려났습니다!",
    "computer_tagger": "술래가 없어서 {노랑}컴퓨터 술래{기본}가 나옵니다.",
    "computer_citizen": "시민이 없어서 {노랑}컴퓨터 시민{기본}이 돈을 모읍니다. 컴퓨터는 {흰색}6000원{기본}이 목표입니다.",
-   "poor": "{빨강}돈이 부족해요.{기본} {흰색}{값}원{기본}입니다",
+   "flee": "{초록}컴퓨터 술래가 쉬러 갑니다!{기본} 지금 때리세요",
    "closed": "술래가 막아서 {빨강}잠깐 못 삽니다.",
    "pad": "{초록}돈줄을 찾았습니다.{기본} 서 있으면 {흰색}+{돈}원{기본}씩",
    "caught": "{빨강}{색} 시민은 더 못 돌아옵니다.",

@@ -3,7 +3,8 @@
 트리거 글을 읽어 조건과 동작을 순서대로 실행하고, 그 위에서 유닛이 실제 지형을 걷고 싸운다. 규칙을 따로 흉내 내지 않아
 트리거를 잘못 적으면 여기서도 잘못 돈다. 모르는 조건이나 동작을 만나면 멈춘다.
 게임이 무시하는 것은 여기서도 무시한다: 빈자리, 나간 사람, P9~P12 의 `Set Deaths` 와 `Create Unit`, 위치 없는 P12 의 `Kill Unit`·`Remove Unit`.
-빼놓은 것: 유닛끼리 부딪힘, 언덕에서 빗나감, 건물이 길을 막는 것(길막은 막는다), 저그 체력 회복."""
+나는 유닛은 벽을 넘어 곧장 가고, 공중을 때릴 무기가 있는 유닛만 맞힌다. 포탈은 그 편의 길에 넣는다.
+빼놓은 것: 유닛끼리 부딪힘, 언덕에서 빗나감, 건물이 길을 막는 것(길막은 막는다), 저그 체력 회복, 마법, 인터셉터와 스캐럽."""
 from __future__ import annotations
 
 import collections
@@ -20,7 +21,7 @@ BIG = 9999
 
 class Unit:
     __slots__ = ("kind", "own", "x", "y", "hp", "sh", "max", "smax", "armor", "size", "dmg", "bonus", "hits", "cool", "range", "dtype", "speed", "ready", "goal", "fight",
-                 "target", "inside", "load", "building", "done", "safe", "born", "grows", "plate")
+                 "target", "inside", "load", "building", "done", "safe", "born", "grows", "plate", "fly", "gnd", "air")
 
     def tile(self):
         return int(self.x) // 32, int(self.y) // 32
@@ -37,7 +38,15 @@ class Ground:
             row = [(x + a, y + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (x + a, y + b) in walk]
             row += [(x + a, y + b) for a in (-1, 1) for b in (-1, 1) if (x + a, y + b) in walk and (x + a, y) in walk and (x, y + b) in walk]
             self.near[x, y] = row
-        self.fields = collections.OrderedDict()
+        self.fields, self.gates, self.doors = collections.OrderedDict(), {}, {}
+
+    def portal(self, who, mouth, out, bars):
+        """who 편의 포탈. 입구 타일에 들어가면 out 으로 나온다. bars: 이것을 막고 있는 길막 번호들"""
+        out = self.snap(out)
+        for t in mouth:
+            if t in self.near:
+                self.doors.setdefault(who, {})[t] = (out, tuple(bars))
+                self.gates.setdefault(who, {}).setdefault(out, []).append((t, tuple(bars)))
 
     def snap(self, at):
         if at in self.near:
@@ -48,9 +57,10 @@ class Ground:
                 return min(ring, key=lambda t: (t[0] - at[0]) ** 2 + (t[1] - at[1]) ** 2)
         return at
 
-    def field(self, goal, shut):
+    def field(self, goal, shut, who=""):
         """goal 까지의 걸음 수. shut 은 서 있는 길막 번호 묶음이고 그 타일은 못 지난다."""
-        key = (goal, shut)
+        gates, doors = self.gates.get(who), self.doors.get(who, {})
+        key = (goal, shut, who if gates else "")
         got = self.fields.get(key)
         if got is None:
             block = set().union(*(self.bars[k] for k in shut)) if shut else set()
@@ -60,6 +70,9 @@ class Ground:
             while edge:
                 d += 1
                 fresh = {n for c in edge for n in near.get(c, ()) if n not in got}
+                if gates:                            # 입구로 걸어 들어가면 나오는 곳에서 이어진다
+                    fresh = {n for n in fresh if n not in doors or any(b in shut for b in doors[n][1])}
+                    fresh |= {t for c in edge for t, bars in gates.get(c, ()) if t not in got and not any(b in shut for b in bars)}
                 got.update(dict.fromkeys(fresh, d))
                 edge = fresh
             for t in block:
@@ -100,14 +113,15 @@ SILENT = {"Display Text Message", "Play WAV", "Center View", "Minimap Ping", "Se
 
 
 class World:
-    def __init__(self, triggers, places, ground, stats, spec, preplaced, here, limit_unit, rng, log=None, speeds=(), citizens=5, picker=""):
-        """places: 이름 → 픽셀 네모, spec: 유닛 → 능력치, preplaced: [(유닛, 주인, x, y)], here: 사람이 앉은 자리 번호들, citizens: 시민 자리 수(P1 부터)"""
+    def __init__(self, triggers, places, ground, stats, spec, preplaced, here, limit_unit, rng, log=None, speeds=(), citizens=5, picker="", full=False):
+        """places: 이름 → 픽셀 네모, spec: 유닛 → 능력치, preplaced: [(유닛, 주인, x, y)], here: 사람이 앉은 자리 번호들, citizens: 시민 자리 수(P1 부터), full: P8 도 사람이다"""
+        self.full = full
         self.speeds, self.citizens, self.picker, self.eyes = dict(speeds), citizens, picker, {}
         self.ground, self.stats, self.spec, self.rng, self.log = ground, stats, spec, rng, log
         self.places = {k: list(v) for k, v in places.items()}
         self.places["Anywhere"] = [0, 0, ground.w * 32, ground.h * 32]
         self.here, self.units, self.by = set(here), [], collections.defaultdict(list)
-        self.active = {*here, 8}                     # 트리거가 값을 적을 수 있는 자리. 나가면 빠진다
+        self.active = {*here} if full else {*here, 8}                     # 트리거가 값을 적을 수 있는 자리. 나가면 빠진다
         self.deaths, self.switch = collections.Counter(), collections.defaultdict(bool)
         self.ore, self.score, self.level, self.busy = [0] * 13, [0] * 13, [{} for _ in range(13)], [None] * 13
         self.time, self.timer, self.timer_left, self.result, self.said = 0.0, None, 0.0, {}, collections.Counter()
@@ -120,7 +134,7 @@ class World:
         self.rows = {p: [] for p in range(1, 9)}
         for who, conds, acts, keep in triggers:
             for p in self.players(who):
-                if p in self.here or p == 8:
+                if p in self.here or p == 8 and not full:
                     self.rows[p].append([[self.cond(c, p) for c in conds if c[0] != "Always"], [self.act(a, p) for a in acts if a[0] not in SILENT],
                                          [a for a in acts if a[0] == "Display Text Message"], keep, p, conds, acts])
         self.folded = False
@@ -149,6 +163,11 @@ class World:
         u.armor, u.size = s.get("armor", 0), st["size"]
         u.dmg, u.bonus, u.hits = s.get("damage", 0), s.get("bonus", 0), max(1, st["ground_hits"])
         u.cool, u.range, u.dtype = max(1, st["ground_cooldown"]), st["ground_range"], st["ground_dmg_type"] or 3
+        u.fly, u.gnd, u.air = bool(st["flyer"]), st["ground_weapon"] < 130, None
+        if st["air_weapon"] < 130:                   # 공중을 때리는 무기: 횟수, 간격, 사거리, 피해 꼴
+            u.air = max(1, st["air_hits"]), st["ground_cooldown"] or 30, st["air_range"], st["air_dmg_type"] or 3      # 공중 무기의 간격은 표에 없어 지상 무기의 것을 쓴다
+        if not u.gnd and not u.air:
+            u.dmg = 0
         u.speed, u.ready, u.goal, u.fight, u.target, u.inside, u.load = self.speeds.get(kind, 0), 0.0, None, True, None, None, []
         u.building, u.done, u.safe, u.born = kind not in self.speeds, True, own > 8 or kind == self.picker, self.time
         u.grows, u.plate = st["ground_dmg_upgrade"], st["armor_upgrade"]      # 듣는 업그레이드 번호: 무기, 방어
@@ -207,6 +226,9 @@ class World:
                 row = self.by[own, kind]
                 return (lambda: not row and n == 0 or test(sum([u.done for u in row]), n))
             return lambda: test(sum(u.done for u in self.mine(own, kind)), n)
+        if name == "Bring" and a[0] == "Foes":       # 컴퓨터의 적은 자리에 앉은 사람 모두다
+            kind, where, test, n = a[1], a[2], COMPARE[a[3]], int(a[4])
+            return lambda: test(sum(u.done and self.inbox(u, where) for p in self.here for u in self.by.get((p, kind), ())), n)
         if name == "Bring":
             own, kind, where, test, n = self.who(a[0], me), a[1], a[2], COMPARE[a[3]], int(a[4])
             loose = a[3] == "At most"                # At most 는 벙커 안의 유닛을 안 센다
@@ -220,6 +242,12 @@ class World:
         if name == "Score":
             own, test, n = self.who(a[0], me), COMPARE[a[2]], int(a[3])
             return lambda: test(self.score[own], n)
+        if name == "Kill":
+            own, kind, test, n = self.who(a[0], me), a[1], COMPARE[a[2]], int(a[3])
+            return lambda: test(self.kills[own, kind], n)
+        if name == "Elapsed Time":
+            test, n = COMPARE[a[0]], int(a[1])
+            return lambda: test(int(self.time / self.unit_time), n)
         if name == "Switch":
             key, on = a[0], a[1] == "set"
             return lambda: self.switch[key] is on
@@ -271,7 +299,10 @@ class World:
 
             def run():
                 W.timer, W.timer_left = n, float(n)
-        elif name == "Create Unit":
+        elif name.lower() in ("modify unit energy", "modify unit hanger count"):    # 마나와 탄은 셈하지 않는다
+            def run():
+                pass
+        elif name in ("Create Unit", "Create Unit with Properties"):
             own, kind, n, where = self.who(a[0], me), a[1], int(a[2]), a[3]
 
             def run():
@@ -287,10 +318,10 @@ class World:
                 for u in list(W.mine(own, kind)) if own in W.active else ():
                     W.drop(u)
         elif name in ("Kill Unit At Location", "Remove Unit At Location"):
-            own, kind, where = self.who(a[0], me), a[1], a[3]
+            own, kind, many, where = self.who(a[0], me), a[1], None if a[2] in ("All", "0") else int(a[2]), a[3]
 
             def run():
-                for u in [u for u in W.mine(own, kind) if W.inbox(u, where)]:
+                for u in [u for u in W.mine(own, kind) if W.inbox(u, where)][:many]:
                     W.drop(u)
         elif name == "Move Unit":
             own, kind, src, dst = self.who(a[0], me), a[1], a[3], a[4]
@@ -376,15 +407,29 @@ class World:
     def walk(self, u, frames, shut):
         """한 타일씩 길을 따라 간다. 길막에 막히면 그 앞까지 간다."""
         left = u.speed * frames
-        field = self.ground.field(u.goal, shut)
+        if u.fly:
+            tx, ty = u.goal[0] * 32 + 16, u.goal[1] * 32 + 16
+            gap = math.hypot(tx - u.x, ty - u.y)
+            if gap <= left:
+                u.x, u.y = tx, ty
+                if not u.target:
+                    u.goal = None
+            else:
+                u.x, u.y = u.x + (tx - u.x) * left / gap, u.y + (ty - u.y) * left / gap
+            return
+        who = "C" if u.own <= self.citizens else "T" if u.own <= 7 or self.full else ""
+        field = self.ground.field(u.goal, shut, who)
         here = self.ground.snap(u.tile())
         if here not in field:                        # 길막 너머다. 길막이 없는 셈 치고 가다가 앞에서 선다
-            field = self.ground.field(u.goal, ())
+            field = self.ground.field(u.goal, (), who)
             if here not in field:
                 u.goal = None
                 return
         wall = {t for k in shut for t in self.ground.bars[k]} if shut else ()
+        doors = self.ground.doors.get(who, ())
         while left > 0:
+            if here in doors and not any(b in shut for b in doors[here][1]):
+                return                               # 포탈에 닿았다. 트리거가 옮긴다
             if here == u.goal:
                 if not u.target:
                     u.goal = None
@@ -403,18 +448,20 @@ class World:
 
     def hit(self, a, b, shots):
         level, plate = self.level[a.own].get(a.grows, 0), self.level[b.own].get(b.plate, 0)
-        for _ in range(a.hits):
+        hits, dtype = (a.air[0], a.air[3]) if b.fly else (a.hits, a.dtype)
+        for _ in range(hits):
             raw = a.dmg + a.bonus * level
             shield = min(b.sh, raw * shots)
             b.sh -= shield
             rest = shots - shield / raw if raw else 0
             if rest > 0:
-                b.hp -= rest * max(.5, (raw - b.armor - plate) * FACTOR[a.dtype][min(2, max(0, b.size - 1))])
+                b.hp -= rest * max(.5, (raw - b.armor - plate) * FACTOR[dtype][min(2, max(0, b.size - 1))])
         if b.hp <= 0:
             self.drop(b, a)
 
     def reach(self, a, b):
-        return a.range + (64 if a.inside else 0) + (28 if a.range < 40 else 16) + (24 if b.building else 0)
+        far = a.air[2] if a.air and (b.fly or not a.gnd) else a.range
+        return far + (64 if a.inside else 0) + (28 if far < 40 else 16) + (24 if b.building else 0)
 
     def foes(self, own):
         """own 의 적. 컴퓨터는 빈 편을 맡는다."""
@@ -429,7 +476,7 @@ class World:
                 continue
             wait, u.ready = u.ready, max(0.0, u.ready - frames)
             t = u.target
-            if t is not None and (t.hp <= 0 or t.inside):
+            if t is not None and (t.hp <= 0 or t.inside or not (u.air if t.fly else u.gnd)):
                 t = u.target = None
             if not u.dmg:
                 if u.goal and not u.inside:
@@ -442,7 +489,7 @@ class World:
                 best = None
                 look = max(self.reach(u, u), 160)
                 for f in teams[key]:
-                    if f.hp > 0:
+                    if f.hp > 0 and (u.air if f.fly else u.gnd):
                         d = abs(f.x - u.x) + abs(f.y - u.y)
                         if d < look * 1.4 and (g := math.hypot(f.x - u.x, f.y - u.y)) < look and (best is None or (g := g + (0 if f.dmg > 2 else 2000 if f.building else 1000)) < best[0]):
                             best = (g if g > 999 or f.dmg > 2 else g + (2000 if f.building else 1000), f)
@@ -451,8 +498,9 @@ class World:
                 gap = math.hypot(t.x - u.x, t.y - u.y)
                 if gap <= self.reach(u, t):
                     if wait < frames:
-                        shots = 1 + int((frames - wait) / u.cool)
-                        u.ready = wait + shots * u.cool - frames
+                        cool = u.air[1] if t.fly else u.cool
+                        shots = 1 + int((frames - wait) / cool)
+                        u.ready = wait + shots * cool - frames
                         self.hit(u, t, shots)
                     if u.fight or u.target:
                         continue
@@ -461,7 +509,7 @@ class World:
                     if gap < 96:                     # 바로 옆이면 곧장 다가간다
                         go = min(u.speed * frames, max(0, gap - self.reach(u, t) * .6))
                         nx, ny = u.x + (t.x - u.x) * go / gap, u.y + (t.y - u.y) * go / gap
-                        if (int(nx) // 32, int(ny) // 32) in self.ground.near and not any((int(nx) // 32, int(ny) // 32) in self.ground.bars[k] for k in shut):
+                        if u.fly or (int(nx) // 32, int(ny) // 32) in self.ground.near and not any((int(nx) // 32, int(ny) // 32) in self.ground.bars[k] for k in shut):
                             u.x, u.y = nx, ny
                             continue
                     u.goal = self.ground.snap((t.tile()[0] & ~1, t.tile()[1] & ~1)) if t.kind not in self.bar_kinds else self.ground.snap(t.tile())
