@@ -5,7 +5,7 @@ import os
 import re
 import struct
 
-from common import FPS, NEUTRAL, SIEGED, SPELLS, RecipeError, scmap
+from common import FPS, NEUTRAL, SIEGED, SPELLS, RecipeError, scmap, unit_facts
 from triggers import triggers
 import form
 import fix_names     # noqa: E402  common 이 스킬의 scripts 폴더를 연다
@@ -15,10 +15,16 @@ OTHER = {
     "Edmund Duke (Tank Mode)": "Edmund Duke (Siege Tank)", "Raszagal (Corsair)": "Raszagal (Dark Templar)", "Gerard DuGalle (BattleCruiser)": "Gerard DuGalle (Ghost)",
     "Protoss Dark Templar (Hero)": "Dark Templar (Hero)", "Disruption Web": "Disruption Field", "Norad II (Crashed)": "Norad II (Crashed Battlecruiser)",
     "Cantina (Unused)": "Cantina", "Mining Platform (Unused)": "Mining Platform", "Ruins (Unused)": "Ruins", "Khadarin Crystal Formation (Unused)": "Kyadarin Crystal Formation",
-    "Independent Command Center (Unused)": "Independent Command Center", "Independent Starport (Unused)": "Independent Starport", "Independent Jump Gate (Unused)": "Jump Gate"}
+    "Independent Command Center (Unused)": "Independent Command Center", "Independent Starport (Unused)": "Independent Starport", "Independent Jump Gate (Unused)": "Jump Gate",
+    "Rhynadon (Badlands Critter)": "Rhynadon (Badlands)", "Bengalaas (Jungle Critter)": "Bengalaas (Jungle)", "Scantid (Desert Critter)": "Scantid (Desert)",
+    "Kakaru (Twilight Critter)": "Kakaru (Twilight)", "Ragnasaur (Ashworld Critter)": "Ragnasaur (Ash World)", "Ursadon (Ice World Critter)": "Ursadon (Ice World)",
+    "Starbase (Unused)": "Unused Terran Bldg type 1", "Repair Bay (Unused)": "Unused Terran Bldg type 2", "Unused Protoss Building 1": "Protoss Unused type 1",
+    "Unused Protoss Building 2": "Protoss Unused type 2", "Cave (Unused)": "Cave", "Cave-in (Unused)": "Cave-in", "Floor Hatch (Unused)": "Floor Hatch (UNUSED)",
+    "Unused Zerg Building 1": "Unused Zerg Bldg"}
 SIZE = {"PUNI": (228, 13), "UPGR": (46, 26), "PUPx": (61, 26), "PTEC": (24, 26), "PTEx": (44, 26)}        # 칸 수와, 0 으로 비울 줄 수. 그 뒤 12줄은 "기본값을 따른다" 표시다
 SEE = 14                                           # 리빌러는 10칸을 본다. 이만큼씩 띄우면 네모가 빈틈없이 덮인다. 맵의 유닛 수에 들어가 아껴 놓는다
-BURROW, ARCHON, HEAL = 11, 23, 34
+BURROW, HEAL = 11, 34
+MELD = {"Protoss Archon": 23, "Protoss Dark Archon": 28}          # 둘을 합치는 기술
 
 
 def sections(path, cli):
@@ -221,6 +227,8 @@ def bake(plan, cli, ground, extra=()):
         # 시야를 나누면 남의 터까지 처음부터 다 보인다. 함께 막는 맵이나 설계가 바랄 때만 켠다
         share = i == 2 or not plan.each or "all" in d["map"]["look"]
         cli.edit("force", "set", path, str(i), "--name", name, "--shared-vision", "on" if share else "off")
+    # 엔진은 주인이 안 가 본 땅에 건물을 세우지 않는다. 컴퓨터의 가리개만 걷는다. 사람의 화면은 그대로 검다
+    cli.edit("fog", "all", path, ",".join(map(str, plan.computers)), "off")
     cli.set_map_name(plan.say("title"), plan.say("description").replace("\\r\\n", "\n"))
     for name, b in plan.locations().items():
         cli.edit("location", "add", path, *(str(round(v * 32)) for v in b), "--name", name)
@@ -255,11 +263,12 @@ def opened(plan):
     if plan.build:
         import base
         makes |= {plan.stats[u]["id"] for u in base.opened(plan)}
-        for k in plan.build["arms"]:
-            techs |= set(base.TECHS.get(plan.units[k]["unit"], []))
-            ready |= set(base.READY.get(plan.units[k]["unit"], []))
-        study = {SPELLS[n][0] for n in plan.build["techs"]}
-        techs |= {t for n, t in (("Protoss Archon", ARCHON), ("Terran Medic", HEAL)) if n in plan.build["extra"]}
+        trained = {plan.units[k]["unit"] for k in plan.build["arms"]} | set(plan.build["extra"])
+        for unit in trained:
+            techs |= set(base.TECHS.get(unit, []))
+            ready |= set(base.READY.get(unit, []))
+        study = {SPELLS[n][0] for n in plan.build["techs"] if base.STUDY[n][1]}
+        techs |= {SPELLS[n][0] for n in plan.build["techs"] if not base.STUDY[n][1]} | {t for n, t in {**MELD, "Terran Medic": HEAL}.items() if n in trained}
     return makes, ups, techs, ready, study
 
 
@@ -279,6 +288,8 @@ def shots(plan):
         for side in ("ground", "air"):
             if x.get("damage") and plan.stats[n][f"{side}_weapon"] < 130:
                 out[plan.stats[n][f"{side}_weapon"]] = round(x["damage"])
+            elif x.get("damage") and unit_facts.gun(n, side):        # 포탑, 인터셉터, 스캐럽에 달린 무기
+                out[unit_facts.gun(n, side)["weapon"]] = round(x["damage"])
     for role in plan.fighters:                             # 시즈 모드는 다른 무기다. 탱크 모드의 피해에 원래의 비율을 곱한다
         g = plan.weapon(role)
         if plan.units[role]["unit"] in SIEGED and g:
@@ -348,6 +359,8 @@ def differs(plan, cli, made):
     """저장된 맵을 다시 읽어 설계의 줄과 하나씩 견준다. 유닛 값은 종류마다 하나라, 같은 유닛에 다른 값을 적으면 마지막 것만 남는다."""
     got, bad = dict((n, b) for n, b in sections(cli.path, cli)), []
     unix = got["UNIx"]
+    if any(b >> (c - 1) & 1 for c in plan.computers for b in got["MASK"]):
+        bad.append("MASK: 컴퓨터에게 가려진 땅이 있어 트리거로 만드는 건물이 안 섭니다")
 
     def same(where, want, have):
         if want != have:

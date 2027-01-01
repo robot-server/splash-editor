@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """python3 test_recipe.py            모두 (10분쯤)
 python3 test_recipe.py Rules     맵을 굽지 않고 트리거만 돌리는 것 (빠르다)
-python3 test_recipe.py Refuse Maps  거절하는 것 / 예시로 맵을 굽는 것 (8분쯤)"""
+python3 test_recipe.py Refuse Maps  거절하는 것 / 예시로 맵을 굽는 것 (8분쯤)
+python3 test_recipe.py Maps.test_example_jungle_hive   예시 하나만 굽는 것. 이름은 예시 파일의 이름이다"""
 import collections
 import copy
 import glob
@@ -11,9 +12,10 @@ import re
 import tempfile
 import unittest
 
-from common import CYCLE, MINE, SYS, RecipeError, scmap
+from common import CYCLE, MINE, SPELLS, SYS, RecipeError, scmap
 import checks
 import form
+from bake import OTHER
 import plan as planning
 import recipe
 import triggers
@@ -48,6 +50,17 @@ def table(d, seats=(1,), seed=0, extra=()):
     w = world.World(world.parse(text), {k: [v * 32 for v in b] for k, b in p.locations().items()}, units, seats, seed, computers=[f"Player {c}" for c in p.computers], names={MINE: "Spider Mine"})
     w.plan = p
     return w
+
+
+def army(d):
+    """jungle-hive 에 전에 못 뽑던 유닛과 못 쓰던 기술을 더한다."""
+    d["bend"]["copy"] = "시험"
+    d["units"]["judge"] = {"unit": "Protoss Arbiter", "name": "심판선", "power": 30}
+    d["units"]["moth"] = {"unit": "Zerg Scourge", "name": "갈귀", "power": 30}
+    d["build"]["arms"].update(judge={"ore": 200, "gas": 100}, moth={"ore": 50, "gas": 50})
+    d["build"]["extra"].update({n: {"ore": 100} for n in ("Protoss Dark Templar", "Protoss Dark Archon", "Protoss Observer", "Terran Dropship", "Terran Comsat Station", "Zerg Queen")})
+    d["build"]["techs"].update({**{n: {"ore": 100} for n in ("Stasis Field", "Mind Control", "Spawn Broodlings")}, "Defensive Matrix": {"mana": 80}, "Scanner Sweep": {}})
+    return d
 
 
 class Base(unittest.TestCase):
@@ -383,6 +396,27 @@ class Rules(Base):
             w.cycle()
             w.hand("Player 1", w.pick(FOES, "Men"))
         self.assertEqual({v[0] for v in w.ended.values()}, {"Defeat"})
+
+    def test_boss_stands(self):
+        """게임처럼 검은 땅에는 건물이 안 선다. 포토는 파일런이 먼저 서야 하고, 못 섰다가도 막던 것이 풀리면 선다."""
+        d = design("frozen-factory")
+        one, two = d["arena"]["bosses"][:2]
+        w = table(d, range(1, 8))
+        wide = d["map"]["size"][0]
+        w.fog = wide, b"\xff" * wide * d["map"]["size"][1]
+        self.hold(w, one["from"])
+        self.step(w, 1)
+        self.assertEqual(w.pick(FOES, one["unit"]), [], "컴퓨터의 가리개를 안 걷으면 안 선다")
+        w.fog = wide, b"\x7f" * wide * d["map"]["size"][1]
+        self.step(w, .5)
+        self.assertEqual(len(w.pick(FOES, one["unit"])), 3)
+        w.hand("Player 1", w.pick(FOES, one["unit"]))
+        self.hold(w, two["from"])
+        self.step(w, .5)
+        self.assertEqual((len(w.pick(FOES, two["unit"])), len(w.pick(FOES, "Protoss Pylon"))), (3, 2))
+        w.hand("Player 1", w.pick(FOES, two["unit"]))
+        self.step(w, .5)
+        self.assertEqual((w.pick(FOES, "Protoss Pylon"), w.pick(FOES, two["unit"])), ([], []), "보스가 부서지면 파일런도 사라지고 다시 안 나온다")
 
     def test_tricks(self):
         """보스의 방해: 흩뜨리기, 끌어당기기, 잠시 무적. 보스가 죽으면 멈춘다."""
@@ -817,6 +851,33 @@ class Rules(Base):
                 self.assertEqual(len(cells), len(set(cells)), name)
                 self.assertTrue(all(b[0] <= x < b[2] and b[1] <= y < b[3] for x, y in cells), name)
 
+    def test_home(self):
+        """모의의 살림이 새로 풀린 유닛까지 짓고 뽑는다."""
+        import base
+        p = planning.Plan(army(design("jungle-hive")))
+
+        class Hand:
+            """돈이 넉넉하고 한 가지만 좋아하는 사람."""
+            seat, s, ups, ore, gas = 1, .9, False, 9e5, 9e5
+
+            def __init__(self, want):
+                self.p, self.want, self.own = p, want, collections.Counter()
+
+            def have(self):
+                return self.own
+
+            def values(self, i):
+                return {"fight": {k: 9 if k == self.want else .01 for k in p.fighters}}
+
+            def place(self, k, n):
+                self.own[k] += n
+        for want, race in (("judge", "protoss"), ("moth", "zerg"), ("tank", "terran")):
+            c = Hand(want)
+            home = base.Home(c, race)
+            for _ in range(1500):
+                home.step(.5, 1, .2)
+            self.assertGreater(c.own[want], 0, want)                  # 아무도 안 죽어 인구가 먼저 찬다. 나오는지만 본다
+
     def test_no_lost_writes(self):
         """빈자리와 나간 사람의 칸에 쓰는 일이 없다. 게임은 그런 것을 조용히 버린다."""
         for name in EXAMPLES:
@@ -870,6 +931,13 @@ class Refuse(Base):
             ("casino-ring", lambda d: d["patterns"][0]["put"].update(mid=2), "값보다 적게"),
             ("jungle-hive", lambda d: d["build"]["extra"].pop("Protoss High Templar"), "쓸 유닛이 없습니다"),
             ("jungle-hive", lambda d: d["build"]["techs"]["Lockdown"].update(seconds=30), "연구는 누르면 바로"),
+            ("jungle-hive", lambda d: d["units"][next(iter(d["build"]["arms"]))].update(unit="Hyperion (Battlecruiser)"), "버튼이 없습니다"),
+            ("jungle-hive", lambda d: d["build"]["extra"].update({"Infested Duran": {"ore": 100}}), "버튼이 없습니다"),
+            ("jungle-hive", lambda d: d["build"]["extra"].update({"Protoss Dark Archon": {"ore": 100}}), "에서 바뀝니다"),
+            ("desert-fort", lambda d: d["units"]["tank"].update(unit="Gerard DuGalle (BattleCruiser)"), "게임이 막습니다"),
+            ("desert-fort", lambda d: d["foes"]["dog"].update(unit="Zerg Broodling"), "저절로 죽어"),
+            ("desert-fort", lambda d: d["foes"]["dog"].update(unit="Terran Siege Tank (Siege Mode)"), "못 걸어"),
+            ("desert-fort", lambda d: d["foes"]["dog"].update(unit="Protoss Scarab"), "게임이 막습니다"),
             ("desert-fort", lambda d: d["waves"][0]["groups"][0].update(gap=5), "다 나오는 데"),
             ("desert-fort", lambda d: d["runner"].update(unit="Terran SCV"), "일꾼은"),
             ("desert-fort", lambda d: d["pads"][1].update(at=[12, 5]), "겹칩니다"),
@@ -955,15 +1023,51 @@ class Maps(Base):
             import check_map
             bad, _look = check_map.check(out)
             self.assertEqual(bad, [])
+            self.text, self.rows = cli.trigger_text(), dict(__import__("bake").sections(out, cli))      # 저장본을 다시 읽은 것
             return p, cli, ground, world.load(p, cli, __import__("bake").layout(p, ground))
 
-    def test_examples(self):
-        for name in EXAMPLES:
-            with self.subTest(name):
-                d = design(name)
-                d["bend"]["copy"] = "시험"
-                p, _cli, _g, make = self.bake(d)
-                self.assertEqual(world.verify(p, make, full=True), [])
+    def example(self, name):
+        d = design(name)
+        d["bend"]["copy"] = "시험"
+        p, _cli, _g, make = self.bake(d)
+        self.assertEqual(world.verify(p, make, full=True), [])
+
+    def test_free_foes(self):
+        """숨는 적, 크리터, 스커지로도 길을 도는 맵이 나온다."""
+        d = design("desert-fort")
+        d["bend"]["copy"] = "시험"
+        for role, unit in (("raider", "Protoss Dark Templar"), ("bike", "Ragnasaur (Ashworld Critter)"), ("crow", "Zerg Scourge")):
+            d["foes"][role]["unit"] = unit
+        p, _cli, _g, make = self.bake(d)
+        text = self.text
+        for f in p.foes.values():
+            self.assertRegex(text, rf'Create Unit[^\n]*"{re.escape(OTHER.get(f["unit"], f["unit"]))}"')
+        self.assertEqual(text.count('"+Vi7"'), 1)
+        self.assertEqual(world.verify(p, make), [])
+
+    def test_free_army(self):
+        """전에 못 뽑던 유닛과 못 쓰던 기술이 저장본에서 열려 있다."""
+        d = army(design("jungle-hive"))
+        p, _cli, _g, make = self.bake(d)
+        makes, techs = self.rows["PUNI"], self.rows["PTEx"]
+        for unit in ("Protoss Arbiter", "Protoss Dark Archon", "Protoss Observer", "Zerg Scourge", "Terran Dropship", "Terran Comsat Station", "Protoss Arbiter Tribunal"):
+            self.assertEqual(makes[p.stats[unit]["id"]], 1, unit)
+        for n, known in (("Stasis Field", 0), ("Mind Control", 0), ("Spawn Broodlings", 0), ("Defensive Matrix", 1), ("Scanner Sweep", 1)):
+            i = SPELLS[n][0]
+            self.assertEqual((techs[i], techs[44 * 12 + i]), (1, known), n)
+        self.assertEqual(world.verify(p, make), [])
+
+    def test_free_boss(self):
+        """변수로 쓰던 유닛을 보스로 세우면 변수가 다른 칸으로 비킨다."""
+        d = design("frozen-factory")
+        d["bend"]["copy"] = "시험"
+        d["arena"]["bosses"][0]["unit"] = "Ion Cannon"
+        d["units"]["digger"].update(unit="Zerg Queen", power=None, spells={"Spawn Broodlings": 100, "Parasite": 20})
+        d["units"]["digger"].pop("zap", None)
+        p, _cli, _g, make = self.bake(d)
+        self.assertIn('"Ion Cannon", 1, "arena_boss"', self.text)
+        self.assertNotIn("Ion Cannon", {u for book in p.slots.values() for u in book.values()})
+        self.assertEqual(world.verify(p, make), [])
 
     def test_eud(self):
         d = design("sewer-spiral")
@@ -990,6 +1094,10 @@ class Maps(Base):
         for name, change, want in cases:
             with self.subTest(want):
                 self.assertRegex(faults(name, change), want)
+
+
+for _name in EXAMPLES:
+    setattr(Maps, "test_example_" + _name.replace("-", "_"), lambda self, name=_name: self.example(name))
 
 
 if __name__ == "__main__":

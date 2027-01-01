@@ -4,10 +4,11 @@
 게임처럼 빈자리, 나간 사람, 끝난 사람, P9~P12 의 죽음 수·돈·점수에 쓰는 것은 버리고 lost 에 적는다.
 """
 import collections
+import math
 import random
 import re
 
-from common import CYCLE, FPS, MINE, SPEED, TICK, unit_table
+from common import CREEP, CYCLE, FPS, MINE, PSI, TICK, pace, unit_table
 
 COMPARE = {"At least": lambda a, n: a >= n, "At most": lambda a, n: a <= n, "Exactly": lambda a, n: a == n}
 CHANGE = {"Set To": lambda a, n: n, "Add": lambda a, n: a + n, "Subtract": lambda a, n: max(0, a - n)}
@@ -24,7 +25,7 @@ class Unit:
         self.building, self.born = bool(s["flags"] & 1), 0.0
         # 물건, 비콘, 리빌러는 Men 이 아니다
         self.men = not self.building and s["id"] < 106 and name not in ("Map Revealer", "Zerg Larva", "Scanner Sweep")
-        self.speed = SPEED.get(name, s["speed"] / 256 if s["speed"] > 8 else 4.0) * CYCLE * FPS
+        self.speed = pace(name) * CYCLE * FPS
 
 
 def parse(text):
@@ -41,8 +42,10 @@ def parse(text):
 
 
 class World:
-    def __init__(self, triggers, locations, units, seats=(1,), seed=0, computers=("Player 7", "Player 8"), names=None):
-        """triggers: parse 의 결과, locations: {이름: 픽셀 네모}, units: [(유닛, x, y, 주인)], names: 트리거 글의 이름 → units.dat 의 이름."""
+    def __init__(self, triggers, locations, units, seats=(1,), seed=0, computers=("Player 7", "Player 8"), names=None, fog=None):
+        """triggers: parse 의 결과, locations: {이름: 픽셀 네모}, units: [(유닛, x, y, 주인)], names: 트리거 글의 이름 → units.dat 의 이름, fog: (가로 칸 수, MASK). 없으면 모두 가 본 땅으로 친다."""
+        self.fog, self.computers, self.failed = fog, set(computers), collections.Counter()
+        self.made = collections.Counter()
         self.table, self.rng, self.seats = unit_table(), random.Random(seed), list(seats)
         self.places, self.names = {k: list(v) for k, v in locations.items()}, names or {}
         self.units, self.deaths, self.ore, self.gas = [], collections.Counter(), collections.Counter(), collections.Counter()
@@ -131,6 +134,32 @@ class World:
             self.units.append(Unit(owner, name, (b[0] + b[2]) / 2 + self.rng.uniform(-8, 8), (b[1] + b[3]) / 2 + self.rng.uniform(-8, 8), self.table))
             self.units[-1].born = self.now
 
+    def stands(self, owner, name, where):
+        """컴퓨터가 트리거로 놓는 건물이 게임에서 서는가(OpenBW can_place_building). 사람 것은 자리를 밟아 본 때를 알 수 없어 보지 않는다.
+
+        가 본 땅이어야 하고, 전력이 있어야 하는 것은 제 파일런이 가까워야 한다. 지금 보고 있는 땅이면 크립과 겹친 건물까지 본다."""
+        s, b = self.table[name], self.places[where]
+        if owner not in self.computers or not s["flags"] & 1:
+            return True
+        w, h, bit = max(1, s["place_w"]), max(1, s["place_h"]), int(owner[7:]) - 1
+        x, y = int((b[0] + b[2]) / 2 - w * 16) // 32, int((b[1] + b[3]) / 2 - h * 16) // 32
+        cells = [(i, j) for i in range(x, x + w) for j in range(y, y + h)]
+        own = [(u.x / 32, u.y / 32, u) for u in self.units if u.owner == owner]
+        sees = lambda i, j: any(math.hypot(ux - i - .5, uy - j - .5) <= self.table[u.name]["sight"] for ux, uy, u in own)
+        if self.fog and any(self.fog[1][j * self.fog[0] + i] >> bit & 1 and not sees(i, j) for i, j in cells):
+            return False
+        if s["flags"] & PSI and not any(u.name == "Protoss Pylon" and abs(ux - x - w / 2) < 7 and abs(uy - y - h / 2) < 3 for ux, uy, u in own):
+            return False
+        halls = [u for u in self.units if u.building and (self.table[u.name]["flags"] & CREEP or u.name in ("Zerg Hatchery", "Zerg Lair", "Zerg Hive")) and u.name != "Zerg Extractor"]
+        for i, j in cells:
+            if sees(i, j):
+                creep = any(abs(u.x / 32 - i - .5) <= 10 and abs(u.y / 32 - j - .5) <= 6 for u in halls)
+                if bool(s["flags"] & CREEP) != creep and (s["flags"] & CREEP or not name.startswith("Zerg")):
+                    return False
+                if any(abs(u.x / 32 - i - .5) < (self.table[u.name]["place_w"] + 1) / 2 and abs(u.y / 32 - j - .5) < (self.table[u.name]["place_h"] + 1) / 2 for u in self.units if u.building and self.table[u.name]["id"] < 194):
+                    return False
+        return True
+
     def act(self, me, name, a):
         some = lambda rows, n: rows if n == "All" else rows[:int(n)]
         if name in ("Set Deaths", "Set Resources", "Set Score"):
@@ -140,8 +169,11 @@ class World:
             book, key, how, n = (self.deaths, (a[0], a[1]), a[2], a[3]) if name == "Set Deaths" else (self.ore if a[3] == "ore" else self.gas, a[0], a[1], a[2]) if name == "Set Resources" else (self.score, a[0], a[1], a[2])
             book[key] = CHANGE[how](book[key], int(n))
         elif name in ("Create Unit", "Create Unit with Properties"):
-            if a[0] in self.players:
+            if a[0] in self.players and not self.stands(a[0], a[1], a[3]):
+                self.failed[a[0], a[1], a[3]] += 1
+            elif a[0] in self.players:
                 self.add(a[0], a[1], int(a[2]), a[3])
+                self.made[a[0], a[1]] += int(a[2])
         elif name == "Give Units to Player":
             for u in some(self.pick(a[0], a[2], a[4]), a[3]):
                 if self.alive(a[1]):
@@ -239,11 +271,12 @@ class World:
 
 def load(plan, cli, things):
     """저장된 맵에서 다시 읽은 트리거와 자리로 만드는 법."""
-    from bake import OTHER
+    from bake import OTHER, sections
     rows, places = parse(cli.trigger_text()), {k: [v * 32 for v in b] for k, b in plan.locations().items()}
     names = {b: a for a, b in OTHER.items()} | {MINE: "Spider Mine"}
     units = [(u, x * 32, y * 32, o) for u, (x, y), o, _ore, _safe in things if u not in ("Map Revealer", "Start Location")]
-    return lambda seats, seed=0: World(rows, places, units, seats, seed, [f"Player {c}" for c in plan.computers], names)
+    fog = cli.info()["width"], dict(sections(cli.path, cli))["MASK"]
+    return lambda seats, seed=0: World(rows, places, units, seats, seed, [f"Player {c}" for c in plan.computers], names, fog)
 
 
 def verify(plan, make, full=False):
@@ -257,7 +290,7 @@ def verify(plan, make, full=False):
             if int(w.now / CYCLE) % 6:
                 return
             rows = [u for u in w.units if u.owner in (foe, "Player 8") and (u.men or u.building) and not any(not m["hp"] and m["unit"] == u.name for m in plan.mothers)]
-            rows = [u for u in rows if w.now - u.born >= delay]
+            rows = [u for u in rows if w.now - u.born >= delay and u.name != "Protoss Pylon"]      # 보스를 켜는 파일런은 무적이다
             if spare and w.deaths[w.wavekey] >= len(plan.waves):
                 rows = rows[:max(0, len([u for u in w.units if u.owner == foe]) - spare)]
             alive = [x for x in w.crew if w.alive(x)]
@@ -275,6 +308,8 @@ def verify(plan, make, full=False):
             bad.append(f"{name} 끝이 안 납니다({w.now:.0f}초까지 봄)")
         elif want and {v[0] for v in w.ended.values()} != {want}:
             bad.append(f"{name} {want} 가 나야 하는데 {w.ended} 입니다")
+        elif want == "Victory" and any(w.made[foe, b["unit"]] < plan.bosses_at(len(seats)) for b in plan.arena.get("bosses", [])):
+            bad.append(f"{name} 안 서는 보스 건물이 있습니다: {dict(w.failed)}")
         elif want == "Victory" and len({v[1] for v in w.ended.values()}) > 1:
             bad.append(f"{name} 이기는 때가 사람마다 다릅니다: {w.ended}")
     if full and plan.people > 1:

@@ -186,7 +186,9 @@ class Triggers:
         for n in {x for x in sizes if x & (x - 1)}:
             raise RecipeError(f"랜덤의 칸을 모두 더하면 {n} 입니다. 2, 4, 8, 16, 32, 64 가운데 하나가 되게 하세요")
         self.add(self.humans, [], [f'Set Switch("Switch{i + 1}", randomize)' for i in range(bits)] + [f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)', self.put(SYS, "alive", "Add", 1)])
-        carry = {v["unit"] for v in p.units.values() if v["unit"] in CARRY}
+        if p.hidden:                                           # 켜는 쪽이 시야를 받는다. 주인이 보는 것은 숨어 있어도 보고 쏜다
+            self.add(self.humans, [], [f'Run AI Script("+Vi{c - 1}")' for c in p.computers], once=True)
+        carry = {u for u in [*(v["unit"] for v in p.units.values()), *(p.build.get("extra") or {})] if u in CARRY}
         if carry:
             self.add(self.humans, [], [f'Modify Unit Hanger Count("{ME}", "{u}", {CARRY[u][4]}, 0, "Anywhere")' for u in carry])
         for x in p.text.get("tips", []):
@@ -699,21 +701,34 @@ class Triggers:
     def arena_due(self):
         for k, b in enumerate(self.p.arena.get("bosses", [])):
             fail, here = b.get("fail", "lose"), [self.wave(b["until"]), ZERO, self.has(SYS, "boss", "Exactly", 2 * k + 2)]
-            self.add(FOE, here, [self.put(SYS, "over", "Set To", LOST)] if fail == "lose" else [remove(FOE, b["unit"], "All", "Anywhere"), self.put(SYS, "boss", "Set To", 0), self.put(SYS, f"gone boss{k}", "Set To", 1)], once=True)
+            self.add(FOE, here, [self.put(SYS, "over", "Set To", LOST)] if fail == "lose" else [remove(FOE, b["unit"], "All", "Anywhere"), *self.unplug(b), self.put(SYS, "boss", "Set To", 0), self.put(SYS, f"gone boss{k}", "Set To", 1)], once=True)
+
+    def unplug(self, b):
+        """보스가 쓰던 파일런을 치운다. 남겨 두면 그 시야 때문에 크립이 있어야 서는 다음 보스가 못 선다."""
+        return [remove(FOE, "Protoss Pylon", "All", at) for at in self.p.psi(b)]
 
     def arena(self):
+        """보스 건물은 자리가 비고 파일런이 서야 놓인다. 못 놓이면 설 때까지 바퀴마다 다시 놓고, 다 서야 싸움이 시작된 것으로 친다."""
         plan, a = self.p, self.p.arena
         for k, b in enumerate(a.get("bosses", [])):
             fail = b.get("fail", "lose")
-            clear = [move("Men", at, "arena_in", who=h) for h in self.humans for at in ("arena_boss", "arena_boss2", "arena_boss3")]        # 보스 자리에 선 유닛을 치운다. 그대로 두면 건물이 안 놓인다
-            for m, level in enumerate(plan.levels, 1):
-                mode = [self.has(SYS, "mode", "Exactly", m)] if len(plan.levels) > 1 else []
-                for q in plan.humans:                      # 체력은 그대로 두고 사람이 많으면 한 채씩 더 나온다
-                    self.add(FOE, [self.wave(b["from"]), *mode, self.has(SYS, "now", "Exactly", q), self.has(SYS, "boss", "Exactly", 0), self.has(SYS, f"dead boss{k}", "Exactly", 0)],
-                             [*clear, *(f'Create Unit with Properties("{FOE}", "{b["unit"]}", 1, "{at}", {plan.presets.index(level["hp"]) + 1})' for at in ("arena_boss", "arena_boss2", "arena_boss3")[:plan.bosses_at(q)]), self.put(SYS, "boss", "Set To", 2 * k + 1)], once=True)
+            clear = lambda at: [move("Men", at, "arena_in", who=h) for h in self.humans]        # 그 자리에 선 유닛을 치운다. 그대로 두면 건물이 안 놓인다
+            self.add(FOE, [self.wave(b["from"]), self.has(SYS, "boss", "Exactly", 0), self.has(SYS, f"dead boss{k}", "Exactly", 0)], [self.put(SYS, "boss", "Set To", 2 * k + 1)], once=True)
+            call = self.has(SYS, "boss", "Exactly", 2 * k + 1)
+            for at in plan.psi(b):
+                self.add(FOE, [call, bring(FOE, "Protoss Pylon", at, "At most", 0)], [*clear(at), f'Create Unit("{FOE}", "Protoss Pylon", 1, "{at}")', f'Set Invincibility("{FOE}", "Protoss Pylon", "{at}", enabled)'])
+            most = plan.bosses_at(plan.people)
+            for i, at in enumerate(("arena_boss", "arena_boss2", "arena_boss3")[:most]):      # 체력은 그대로 두고 사람이 많으면 한 채씩 더 나온다
+                crowd = [self.has(SYS, "now", "At least", next(q for q in plan.humans if plan.bosses_at(q) > i))] * (i > 0)
+                for m, level in enumerate(plan.levels, 1):
+                    mode = [self.has(SYS, "mode", "Exactly", m)] if len(plan.levels) > 1 else []
+                    self.add(FOE, [call, *crowd, *mode, bring(FOE, b["unit"], at, "At most", 0)],
+                             [*clear(at), f'Create Unit with Properties("{FOE}", "{b["unit"]}", 1, "{at}", {plan.presets.index(level["hp"]) + 1})'])
             self.add(self.humans, [self.wave(b["from"])], [*([f'Create Unit("{ME}", "Map Revealer", 1, "arena_boss")'] if k == 0 else []), 'Minimap Ping("arena_boss")', *self.tell("boss", name=b["name"])], once=True)
-            self.add(SYS, [self.has(SYS, "boss", "Exactly", 2 * k + 2), bring(FOE, b["unit"], "Anywhere", "At most", 0)], [self.put(SYS, "boss", "Set To", 0), self.put(SYS, f"prize boss{k}", "Set To", 1), self.put(SYS, f"dead boss{k}", "Set To", 1)], once=True)
-            self.add(SYS, [self.has(SYS, "boss", "Exactly", 2 * k + 1), bring(FOE, b["unit"], "Anywhere", "At least", 1)], [self.put(SYS, "boss", "Set To", 2 * k + 2)], once=True)
+            self.add(SYS, [self.has(SYS, "boss", "Exactly", 2 * k + 2), bring(FOE, b["unit"], "Anywhere", "At most", 0)], [self.put(SYS, "boss", "Set To", 0), *self.unplug(b), self.put(SYS, f"prize boss{k}", "Set To", 1), self.put(SYS, f"dead boss{k}", "Set To", 1)], once=True)
+            for n in range(1, most + 1):
+                few = [self.has(SYS, "now", "At most", max(q for q in plan.humans if plan.bosses_at(q) <= n))] * (n < most)
+                self.add(SYS, [call, *few, bring(FOE, b["unit"], "Anywhere", "At least", n)], [self.put(SYS, "boss", "Set To", 2 * k + 2)], once=True)
             if fail != "lose":
                 self.add(self.humans, [self.has(SYS, f"gone boss{k}", "Exactly", 1)], ([ore("Subtract", fail["ore"])] if fail != "leave" else []) + self.tell("boss_gone", name=b["name"]), once=True)
         for p in plan.humans if a else ():

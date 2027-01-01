@@ -7,7 +7,7 @@ import functools
 import math
 
 import form
-from common import BEACONS, CYCLE, DAMAGE, FLOATS, FOE, FPS, LINES, MINE, SIEGED, SIGNS, SPARE, SPEED, SPELLS, SWARM, SYS, TILESETS, RecipeError, by_id, cycles, deep, ticks, unit_table
+from common import BEACONS, CYCLE, DAMAGE, FLOATS, FOE, FPS, LINES, MINE, SIEGED, SIGNS, SPARE, PSI, SPELLS, SWARM, SYS, TILESETS, RecipeError, by_id, cycles, deep, pace, ticks, unit_facts, unit_table
 
 SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. 마나는 "mana 유닛이름표" 로 적는다. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
@@ -17,6 +17,8 @@ NEAR = 7.5                                         # 판매가 끝나면 비콘�
 FOOD = 10                                          # 버튼 건물 곁에 겹쳐 두는 인구 건물의 수
 HEADS = [100, 190, 275, 355, 430, 500, 570]         # 함께 막는 길의 처음 값. 여럿이면 화력이 모이지만 겹치기도 해서 사람 수보다 조금 덜 는다
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
+BORN = {"Terran Comsat Station": "Scanner Sweep", "Terran Nuclear Silo": "Nuclear Missile"}      # 건물이 만들어 내 저절로 사라지는 것
+HIDERS = {"Protoss Arbiter", "Danimoth (Arbiter)"}                                               # 저는 보이지만 곁의 유닛을 숨긴다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
 CARRY = {"Protoss Carrier": ("Protoss Interceptor", 8, 37, 4, 4), "Gantrithor (Carrier)": ("Protoss Interceptor", 8, 37, 4, 4),
          "Protoss Reaver": ("Protoss Scarab", 8, 60, 1, 5), "Warbringer (Reaver)": ("Protoss Scarab", 8, 60, 1, 5)}
@@ -90,6 +92,7 @@ class Plan:
         """모의가 재지 못하는 것의 이름들. 막지는 않고 알려 주기만 한다."""
         out = [self.name(k) for k, v in self.units.items() if v["spells"]]
         out += ["직접 연구하는 기술"] * bool(self.build and self.build["techs"]) + ["벙커와 포탑, 마법 유닛"] * bool(self.build and self.build["extra"])
+        out += [self.name(k) for k in self.fighters if self.units[k]["unit"] in unit_facts.DIES]
         out += ["보스 건물"] * bool(self.arena) + ["다음 라운드 부르기"] * bool(self.skip) + ["유닛 선물"] * bool(self.gift) + ["모아서 얻는 마지막 유닛"] * any(p["own"] for p in self.pads)
         return out
 
@@ -185,6 +188,10 @@ class Plan:
 
     def hall_box(self, n, b):
         return self._box(functools.partial(self.hall_place, n), b)
+
+    def psi(self, boss):
+        """이 보스를 켤 파일런의 자리들. 보스 자리 셋의 사이라 둘이면 모두 닿는다."""
+        return ["arena_psi1", "arena_psi2"] if self.stats[boss["unit"]]["flags"] & PSI else []
 
     def arena_place(self, x, y):
         return self.arena["at"][0] + x, self.arena["at"][1] + y
@@ -339,6 +346,8 @@ class Plan:
             out[f"nest{k}"] = around(self.points(1, m["road"] - 1)[m["from"] - 1], max(4, m["crush"]))
         if self.arena:
             out.update({f"arena_boss{k}": around(self.arena_place(self.arena["boss"][0] + x, self.arena["boss"][1]), 7) for k, x in ((2, -12), (3, 12))})
+            if any(self.psi(b) for b in self.arena["bosses"]):
+                out.update({at: around(self.arena_place(self.arena["boss"][0] + x, self.arena["boss"][1]), 3) for at, x in (("arena_psi1", -6), ("arena_psi2", 6))})
             out.update(arena_boss=around(self.arena_place(*self.arena["boss"]), 7), arena_in=around(self.arena_place(*self.arena["enter"]), DROP), arena_out=around(self.arena_place(*self.arena["exit"]), PAD))
             if self.tricks():
                 (x, y), (a, b) = self.arena["at"], self.arena["size"]
@@ -406,16 +415,31 @@ class Plan:
 
     # --- 변수 칸 ---
 
+    @functools.cached_property
+    def spare(self):
+        """변수로 쓸 죽음 수의 유닛. 이 맵에 나오는 것은 죽을 때 수가 바뀌니 뺀다."""
+        seen = {v["unit"] for g in (self.units, self.foes, self.tokens) for v in g.values()} | {x["unit"] for x in self.pressed().values()}
+        seen |= {m["unit"] for m in self.mothers} | {b.get("unit") for b in self.arena.get("bosses", [])} | {p["show"] for p in self.pads}
+        made = set(self.build.get("extra") or {}) | ({self.d["runner"]["unit"]} if self.d["runner"] else set())
+        seen |= made | {BORN[n] for n in made if n in BORN}
+        return [u for u in SPARE if u not in seen]
+
+    @functools.cached_property
+    def hidden(self):
+        """늘 숨어 있거나 곁을 숨겨 주는 적들. 있으면 사람들이 적의 시야를 받아 그대로 보고 쏜다."""
+        rows = [self.foes[f] for f in {f for _w, g in self.groups() for f in g["foes"]}] + list(self.mothers) + list(self.arena.get("bosses", []))
+        return sorted({x["name"] for x in rows if x["unit"] in HIDERS or self.stats[x["unit"]]["permanent_cloak"]})
+
     def slot(self, owner, key):
         """(칸의 주인, 유닛). 컴퓨터가 둘이면 8번 칸이 다 찼을 때 7번 칸을 쓴다."""
-        who = owner
-        if owner == SYS and len(self.computers) > 1 and key not in self.slots[SYS] and (key in self.slots[FOE] or len(self.slots[SYS]) >= len(SPARE)):
+        who, spare = owner, self.spare
+        if owner == SYS and len(self.computers) > 1 and key not in self.slots[SYS] and (key in self.slots[FOE] or len(self.slots[SYS]) >= len(spare)):
             who = FOE
         book = self.slots[who]
         if key not in book:
-            if len(book) >= len(SPARE):
+            if len(book) >= len(spare):
                 raise RecipeError("트리거의 변수로 쓸 칸이 모자랍니다. 비콘, 산란체, 무리의 수를 줄이세요")
-            book[key] = SPARE[len(book)]
+            book[key] = spare[len(book)]
         return who, book[key]
 
     # --- 유닛 ---
@@ -458,7 +482,7 @@ class Plan:
             reach = eud["range"] * 32 if eud.get("range") else carry[1] * 32 if carry else s[f"{side}_range"]
             if made:                                  # 뽑는 유닛은 사거리 업그레이드가 처음부터 돼 있다
                 import base
-                reach = base.ARMS[row["unit"]][3 if air else 2] * 32
+                reach = base.ARMS[row["unit"]][3 if air else 2] * 32 if row["unit"] in base.ARMS else reach
             splash = (s["splash_medium"] + s["splash_outer"]) / 2 if not air or s["air_weapon"] == s["ground_weapon"] else 0
             out = {"weapon": s[f"{side}_weapon"], "damage": damage, "range": reach,
                    "cooldown": eud.get("cooldown") or cooldown, "hits": hits, "type": kind, "line": None if row["posts"] else s[f"{side}_dmg_upgrade"], "splash": splash}
@@ -588,7 +612,7 @@ class Plan:
         if not g["room"]:
             return g["gap"]
         r, _c = (self.doors_of(g) or self.doors[:1])[0]
-        slow = min(SPEED.get(self.foes[f]["unit"], self.stats[self.foes[f]["unit"]]["speed"] / 256 if self.stats[self.foes[f]["unit"]]["speed"] > 8 else 4.0) for f in g["foes"])
+        slow = min(pace(self.foes[f]["unit"]) for f in g["foes"])
         return max(cycles(g["gap"]) * CYCLE, (self.roads[r]["width"] / 2 + .5) * 32 / slow / FPS * g["burst"] / (g["room"] + 1))
 
     def born(self, i, g, percent=100):
@@ -608,7 +632,7 @@ class Plan:
             for g in w["groups"]:
                 r = (self.doors_of(g) or self.doors[:1])[0][0]
                 pts = self.roads[r]["points"]
-                slow = min(SPEED.get(self.foes[f]["unit"], 4.0) for f in g["foes"])
+                slow = min(pace(self.foes[f]["unit"]) for f in g["foes"])
                 walk = sum(math.dist(a, b) for a, b in zip(pts, pts[1:])) * 32 / slow / FPS
                 n += min(self.born(i, g), (math.ceil(walk / self.pace(g)) + 1) * g["burst"] * max(1, len(self.doors_of(g))))
             most = max(most, n)

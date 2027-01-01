@@ -6,11 +6,9 @@ import os
 import re
 
 import form
-from common import HERE, SIZES, SPELLS, WORKERS
+from common import ATONCE, HERE, SIZES, SPELLS, WORKERS, unit_facts
 from plan import outcomes
 
-NO_FOE = {"Protoss Arbiter", "Danimoth (Arbiter)", "Protoss Observer", "Protoss Dark Templar", "Protoss Dark Templar (Hero)", "Zeratul (Dark Templar)", "Zerg Broodling",
-          "Zerg Scourge", "Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)", "Spider Mine", "Protoss Interceptor", "Protoss Scarab", "Map Revealer", "Zerg Larva", "Zerg Egg"}
 ALIKE = {"길": .85, "내 유닛": .7, "적의 차례": .5, "얻는 법": .7, "글": .3}
 
 
@@ -132,6 +130,16 @@ def _get(p):
             bad.append(f"{where}: 땅을 걷는 유닛이어야 비콘을 밟습니다")
         elif "Critter" in unit:
             bad.append(f"{where}: 크리터는 저 혼자 돌아다니며 비콘을 밟습니다. 시민을 쓰세요")
+    rows = [(f"units.{k}", v["unit"], "placed" if v["posts"] is not None else "create") for k, v in p.units.items()]
+    rows += [(f"foes.{k}", v["unit"], "create") for k, v in p.foes.items()] + [(f"tokens.{k}", v["unit"], "create") for k, v in p.tokens.items()]
+    rows += ([("runner", d["runner"]["unit"], "create")] if d["runner"] else []) + [(f"mothers.{m['id']}", m["unit"], "placed") for m in p.mothers]
+    rows += [(f"arena.bosses[{i}]", b["unit"], "create") for i, b in enumerate(p.arena.get("bosses", []))]
+    bad += [f"{where}: {unit} 은 게임이 막습니다. {why}" for where, unit, by in rows for why in unit_facts.limits(unit, by)]
+    look += [f"units.{k}: 모의가 {v['unit']} 의 힘을 잘 못 잽니다({unit_facts.rough(v['unit'])}). 게임에서 확인하세요" for k, v in p.units.items() if v["power"] and unit_facts.rough(v["unit"])]
+    look += [f"units.{k}: {v['unit']} 은 나온 지 75초쯤 지나면 저절로 죽습니다" for k, v in p.units.items() if v["unit"] == "Zerg Broodling"]
+    once = sorted(ATONCE & ({n for v in p.units.values() for n in v["spells"] or {}} | set(p.build.get("techs", {}))))
+    if once:
+        look.append(f"{', '.join(once)}: 체력이 많은 적도 한 번에 없앱니다. 보스에게도 듣는지 게임에서 확인하세요")
     made = collections.Counter(k for _w, g in p.gives() for k in g) + collections.Counter(list(p.build.get("arms", {})))
     spent = set(pays) | {k for x in p.pads for k in (*(x["own"] or {}), *(x["trade"] or {}))} | {k for k, v in p.units.items() if v["spells"]} | {k for r in p.merge.get("rules", []) for k in r["needs"]} | set(p.sell.get("prices", {}))
     for k, v in p.units.items():
@@ -276,12 +284,20 @@ def _fight(p):
                 bad.append(f"units.{k}.power: 한 발의 피해가 게임의 한도(65535)를 넘습니다")
     if fliers and not any(p.weapon(k, True) for k in p.fighters):
         bad.append(f"나는 적({', '.join(fliers)})을 칠 수 있는 유닛이 없습니다")
+    if p.hidden:
+        look.append(f"숨는 적({', '.join(p.hidden)})이 있어 사람들에게 적의 시야를 줍니다. 탐지 유닛 없이 보고 쏘지만, 적이 있는 둘레가 모두에게 보입니다")
     if walkers and not any(p.weapon(k) for k in p.fighters):
         bad.append("걷는 적을 칠 수 있는 유닛이 없습니다")
     for k, f in p.foes.items():
         s = p.stats[f["unit"]]
-        if f["unit"] in NO_FOE or s["permanent_cloak"] or s["id"] >= 106 or s["speed"] == 0 or "Critter" in f["unit"]:
-            bad.append(f"foes.{k}: {f['unit']} 은 숨거나, 스스로 죽거나, 못 움직여 적으로 못 씁니다")
+        if unit_facts.building(f["unit"]) or not unit_facts.pace(f["unit"]):
+            bad.append(f"foes.{k}: {f['unit']} 은 못 걸어 길을 못 돕니다. 움직이는 유닛을 쓰세요")
+        elif f["unit"] == "Zerg Broodling":
+            bad.append(f"foes.{k}: Zerg Broodling 은 75초쯤 지나면 저절로 죽어 가만히 있어도 막힙니다. 저글링처럼 안 죽는 유닛을 쓰세요")
+        elif f["unit"] in unit_facts.DIES:
+            look.append(f"foes.{k}: {f['unit']} 은 때리면 죽습니다. 길만 따라 걷는지 게임에서 확인하세요")
+        elif any(w in f["unit"] for w in unit_facts.STRAY):
+            look.append(f"foes.{k}: {f['unit']} 은 저 혼자 돌아다니기도 합니다. 길을 잘 따라 걷는지 게임에서 확인하세요")
         if f["unit"] in WORKERS:
             look.append(f"foes.{k}: 일꾼은 미네랄을 보고 멈출 수 있습니다. 게임에서 확인하세요")
         if not 1 <= f["hp"] <= 8000000 or not 0 <= f["armor"] <= 255:

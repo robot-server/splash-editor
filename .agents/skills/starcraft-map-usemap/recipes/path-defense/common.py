@@ -9,6 +9,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 sys.path.append(os.path.normpath(os.path.join(HERE, "..", "..", "scripts")))
 import scmap     # noqa: E402
+import unit_facts     # noqa: E402
 
 # FOE 는 길을 도는 적의 자리표다. 트리거를 다 짠 뒤 plan.foe 로 바꾼다. 보통은 골격(SYS)과 한 자리를 쓰고, 나눠야 하면 7번이다
 FOE, SYS, NEUTRAL = "<적>", "Player 8", 12             # SYS 판 전체의 값과 산란하는 것, NEUTRAL 견본과 비콘
@@ -19,7 +20,7 @@ TICK = .672                           # 화면 시계와 Elapsed Time 의 1 은 
 SIZES = (64, 96, 128, 192, 256)
 TILESETS = {"Badlands": 0, "Space": 1, "Installation": 2, "Ashworld": 3, "Jungle": 4, "Desert": 5, "Ice": 6, "Twilight": 7}
 DAMAGE = {1: (.5, .75, 1), 2: (1, .5, .25)}        # 폭발형 1, 진동형 2 → 작은·중간·큰 유닛에 들어가는 몫. 나머지는 모두 1
-# 픽셀/프레임. units.dat 은 걷는 유닛의 속도를 애니메이션에 맡겨 1 로 적는다. 표에 없으면 4.0
+# 픽셀/프레임. units.dat 은 걷는 유닛의 속도를 애니메이션에 맡겨 1 로 적는다. 표에 없는 유닛은 pace 가 공용 표에서 찾는다
 SPEED = {
     "Zerg Zergling": 5.5, "Devouring One (Zergling)": 5.5, "Zerg Hydralisk": 3.7, "Hunter Killer (Hydralisk)": 3.7, "Infested Terran": 5.8,
     "Zerg Ultralisk": 5.1, "Torrasque (Ultralisk)": 5.1, "Zerg Lurker": 5.8, "Protoss High Templar": 3.2, "Tassadar (Templar)": 3.2,
@@ -49,7 +50,26 @@ SPELLS = {
     "Plague": (15, 150, None, 0, ("Zerg Defiler", "Unclean One (Defiler)")),
     "Ensnare": (17, 75, None, 0, ("Zerg Queen", "Matriarch (Queen)")),
     "Psionic Storm": (19, 75, 84, 14, ("Protoss High Templar", "Tassadar (Templar)", "Aldaris (Templar)", "Infested Kerrigan (Infested Terran)")),
+    "Scanner Sweep": (4, 50, None, 0, ("Terran Comsat Station",)),
+    "Defensive Matrix": (6, 100, None, 0, ("Terran Science Vessel", "Magellan (Science Vessel)")),
+    "Cloaking Field": (9, 25, None, 0, ("Terran Wraith", "Tom Kazansky (Wraith)")),
+    "Personnel Cloaking": (10, 25, None, 0, ("Terran Ghost", "Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran")),
+    "Burrowing": (11, 0, None, 0, ("Zerg Zergling", "Zerg Hydralisk", "Zerg Lurker", "Zerg Drone", "Zerg Defiler", "Infested Terran", "Unclean One (Defiler)", "Hunter Killer (Hydralisk)", "Devouring One (Zergling)")),
+    "Spawn Broodlings": (13, 150, None, 0, ("Zerg Queen", "Matriarch (Queen)")),
+    "Consume": (16, 0, None, 0, ("Zerg Defiler", "Unclean One (Defiler)", "Infested Kerrigan (Infested Terran)", "Infested Duran")),
+    "Parasite": (18, 75, None, 0, ("Zerg Queen", "Matriarch (Queen)")),
+    "Hallucination": (20, 100, None, 0, ("Protoss High Templar", "Tassadar (Templar)")),
+    "Recall": (21, 150, None, 0, ("Protoss Arbiter", "Danimoth (Arbiter)")),
+    "Stasis Field": (22, 100, None, 0, ("Protoss Arbiter", "Danimoth (Arbiter)")),
+    "Restoration": (24, 50, None, 0, ("Terran Medic",)),
+    "Disruption Web": (25, 125, None, 0, ("Protoss Corsair", "Raszagal (Corsair)")),
+    "Mind Control": (27, 150, None, 0, ("Protoss Dark Archon",)),
+    "Feedback": (29, 50, None, 0, ("Protoss Dark Archon",)),
+    "Optical Flare": (30, 75, None, 0, ("Terran Medic",)),
+    "Maelstrom": (31, 100, None, 0, ("Protoss Dark Archon",)),
+    "Healing": (34, 1, None, 0, ("Terran Medic",)),
 }
+ATONCE = {"Spawn Broodlings", "Mind Control"}          # 체력에 상관없이 적 하나를 바로 없앤다. 체력으로 잰 난이도가 안 맞을 수 있어 알린다
 SIEGED = {"Terran Siege Tank (Tank Mode)": (27, 70 / 30), "Edmund Duke (Tank Mode)": (28, 150 / 70)}      # 시즈 모드의 무기 번호와, 탱크 모드에 견준 피해
 MINE, SWARM = "Vulture Spider Mine", "Dark Swarm"                                                          # 트리거 글의 이름
 FLOATS = {"Terran Barracks", "Terran Factory", "Terran Starport", "Terran Engineering Bay", "Terran Science Facility", "Terran Command Center"}
@@ -64,6 +84,7 @@ SPARE = ["Dark Swarm", "Disruption Web", "Scanner Sweep", "Nuclear Missile", "Te
 SIGNS = ["Mineral Field (Type 1)", "Mineral Field (Type 2)", "Mineral Field (Type 3)", "Khaydarin Crystal", "Uraj Crystal", "Khalis Crystal", "Psi Emitter", "Data Disc",
          "Young Chrysalis", "Flag", "Mineral Cluster Type 1", "Mineral Cluster Type 2", "Protoss Vespene Gas Orb Type 1", "Protoss Vespene Gas Orb Type 2",
          "Zerg Vespene Gas Sac Type 1", "Zerg Vespene Gas Sac Type 2", "Terran Vespene Gas Tank Type 1", "Terran Vespene Gas Tank Type 2"]
+PSI, CREEP = 0x80000, 0x20000                 # units.dat 의 깃발: 파일런이 있어야 하는 건물, 크립이 있어야 하는 건물
 BEACONS = ["Terran Beacon", "Zerg Beacon", "Protoss Beacon", "Terran Flag Beacon", "Zerg Flag Beacon", "Protoss Flag Beacon"]
 
 
@@ -90,6 +111,11 @@ def unit_table():
 @functools.lru_cache(1)
 def by_id():
     return {v["id"]: v for v in unit_table().values()}
+
+
+def pace(name):
+    """걷거나 나는 속도(픽셀/프레임). SPEED 에 있으면 그것을, 없으면 공용 표의 값을 쓴다."""
+    return SPEED.get(name) or unit_facts.pace(name) or 4.0
 
 
 def cycles(seconds):

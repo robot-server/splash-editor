@@ -149,9 +149,9 @@ build|mines|표|={}|{patches, gas, ore} 캐는 맵일 때. 빼면 안 캔다
 build|price|수|=1|건물 값에 곱할 수
 build|seconds|수|=8|건물이 서는 초
 build|train|수|=5|유닛 하나가 나오는 초
-build|arms|표|*|뽑을 유닛 {units 의 이름표: {ore, gas}}
-build|techs|표|={}|직접 연구해 쓰는 기술 {기술 이름: {ore, gas, mana}}. 누르면 바로 끝난다. 연구하는 건물은 저절로 열린다
-build|extra|표|={}|모의가 못 재는 것 {영문 이름: {ore, gas, damage}}. Terran Medic, Terran Bunker, Terran Missile Turret, Terran Science Vessel, Protoss High Templar, Protoss Archon(합체), Protoss Photon Cannon, Protoss Shield Battery, Zerg Creep Colony, Zerg Sunken Colony, Zerg Spore Colony, Zerg Queen, Zerg Defiler
+build|arms|표|*|뽑을 유닛 {units 의 이름표: {ore, gas}}. 게임에 뽑는 버튼이 있는 유닛이면 모두 된다. 영웅은 버튼이 없어 안 된다. 바뀌거나 합쳐져 나오는 것은 바탕이 되는 유닛도 적는다
+build|techs|표|={}|직접 연구해 쓰는 기술 {기술 이름: {ore, gas, mana}}. 누르면 바로 끝난다. 연구하는 건물은 저절로 열린다. 게임에서 연구 없이 쓰는 것(Defensive Matrix, Dark Swarm, Parasite, Feedback, Healing, Scanner Sweep)은 mana 만 적으면 처음부터 쓴다
+build|extra|표|={}|난이도를 잴 때 빼는 것 {영문 이름: {ore, gas, damage}}. 뽑거나 지을 수 있는 유닛과 건물이면 모두 된다: 마법 유닛, 수송선, 옵저버, 벙커와 포탑, 컴샛, 핵 격납고 따위. 합쳐져 나오는 것은 바탕이 되는 유닛도 적는다
 income|start|묶음|*|시작할 때 저마다 받는 것
 income|kills|목록|=[]|[{every: 마리, give: {...}, from: 마리, upto: 마리}] 저마다 잡은 수로 받는 것
 income|packs|목록|=[]|[{foes: {적 이름표: 수}, give: {...}}] 저마다(길을 함께 쓰면 모두 더해) 그 적들을 그만큼씩 다 잡아야 받는 상. 한 번씩

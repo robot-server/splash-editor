@@ -9,7 +9,7 @@ import math
 import random
 
 import base
-from common import DAMAGE, FPS, SPEED, TICK
+from common import DAMAGE, FPS, TICK, pace, unit_facts
 from plan import outcomes
 
 STEP = .5                              # 한 걸음(초)
@@ -19,7 +19,7 @@ BANDS = {"easy": (0, .36), "normal": (.3, .6), "hard": (.5, .8), "brutal": (.7, 
 
 def speed(s):
     """초에 가는 타일."""
-    return SPEED.get(s["name"], s["speed"] / 256 if s["speed"] > 8 else 4.0) * FPS / 32
+    return pace(s["name"]) * FPS / 32
 
 
 class Field:
@@ -95,7 +95,7 @@ class Field:
         if key not in self.hits:
             f = self.kinds[kind]
             g, out = self.p.weapon(role, f["air"]), 0
-            if g:
+            if g and self.p.units[role]["unit"] not in unit_facts.DIES:      # 한 번 때리고 죽는 유닛은 줄곧 쏘는 것으로 세면 너무 세진다. 빼고 잰다
                 one = max(.5, (g["damage"] + self.p.bonus(g) * level - f["armor"]) * DAMAGE.get(g["type"], (1, 1, 1))[f["size"] - 1])
                 out = g["hits"] / math.ceil(f["hp"] * soft / one) if g["hits"] > 2 else 1 / math.ceil(f["hp"] * soft / (one * g["hits"]))
             self.hits[key] = out
@@ -230,8 +230,9 @@ class Player:
         ore, tok = 1e-9, collections.Counter()
         for _house, num, cost, gain in self.raises(i) if self.ups else ():       # 강화에 쓰는 것이 더 나으면 그것이 돈의 값이다
             ore = max(ore, gain / cost)
-        for k, a in (p.build["arms"] if p.build else {}).items():
-            ore = max(ore, .5 * unit[k] / (a["ore"] + a.get("gas", 0) * 1.2))      # 돈이 있어도 라바와 생산 줄이 받쳐 줘야 병력이 된다
+        for k in p.build["arms"] if p.build else ():
+            want, gas = base.spend(p, k)
+            ore = max(ore, .5 * unit[k] / (want + gas * 1.2))      # 돈이 있어도 라바와 생산 줄이 받쳐 줘야 병력이 된다
         def worth(give):
             return sum(n * (ore if k == "ore" else tok[k] if k in p.tokens else unit.get(k, 0)) for k, n in (give or {}).items() if k not in ("lives", "bomb", "weaken", "gas") and not k.startswith("mana "))
         for _ in range(3):

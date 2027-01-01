@@ -9,7 +9,7 @@ import math
 import os
 import random
 
-from common import HERE, TILESETS, RecipeError, scmap
+from common import CREEP, HERE, TILESETS, RecipeError, scmap
 
 MINI = 4                                # 타일 하나는 걷기 칸 4x4
 VOID = "없음"
@@ -343,6 +343,14 @@ class Ground:
                 self.faults.append("gift: 선물 방이 막혔거나 터나 길과 걸어서 이어집니다. 방 바닥을 칠하고 사이를 막으세요")
             self.faults += [f"gift.pads[{i}]: 선물 비콘까지 걸어갈 수 없습니다" for i, (a, b) in enumerate(p.gift["pads"][:p.people]) if self.spot((x + a, y + b)) not in floor]
         if p.arena:
+            need = [b["unit"] for b in p.arena["bosses"] if p.stats[b["unit"]]["flags"] & CREEP]
+            spots = [p.arena_place(p.arena["boss"][0] + x, p.arena["boss"][1]) for x in (0, -12, 12)]
+            if need and any(segment(*q, a, b) < 13 for q in spots for lane in p.lanes for r, road in enumerate(p.roads) for pts in [p.points(lane, r)] for a, b in zip(pts, pts[1:] + (pts[:1] if road["loop"] else []))):
+                self.faults.append(f"arena: {', '.join(need)} 은 적이 그 자리를 보고 있으면 크립이 있어야 섭니다. 보스 자리를 적의 길에서 13칸 넘게 띄우거나 저그가 아닌 건물로 바꾸세요")
+            for x in (-6, 6) if any(p.psi(b) for b in p.arena["bosses"]) else ():
+                at = tuple(map(int, p.arena_place(p.arena["boss"][0] + x, p.arena["boss"][1])))
+                if self.cli.nearest_legal("Protoss Pylon", *at, self.w, self.h) != at:
+                    self.faults.append(f"arena.boss: ({at[0]}, {at[1]}) 바닥에는 보스를 켤 파일런을 못 짓습니다. 보스 자리 양옆을 건물을 지을 수 있는 바닥으로 칠하세요")
             floor = self.flood(p.arena_place(*p.arena["enter"]))
             if floor & shut:
                 self.faults.append("arena: 보스가 있는 곳이 터나 길과 걸어서 이어집니다. 사이를 막으세요")
