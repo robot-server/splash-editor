@@ -51,7 +51,7 @@
     {"id": "swifts", "weight": 10, "foes": [["swift", 1], ["spitter", 7]]},
     {"id": "scouts", "weight": 10, "foes": [["scout", 2], ["sniper", 4]]},
     {"id": "clinic", "weight": 10, "foes": [["spitter", 8], ["medic", 4]]},
-    {"id": "spores", "weight": 10, "foes": [{"role": "spore", "count": 1, "at": ["west", "east", "earm"]}, ["horse", 2]]},
+    {"id": "spores", "weight": 10, "foes": [{"role": "spore", "count": 1, "at": ["warm", "back", "earm"]}, ["horse", 2]]},
     {"id": "swarm", "weight": 10, "foes": [["horse", 4], ["spitter", 7]]},
     {"id": "gang", "weight": 10, "foes": [["sniper", 4], ["horse", 3], ["medic", 2]]},
     {"id": "skies", "weight": 10, "foes": [["scout", 3], ["diver", 8]]}

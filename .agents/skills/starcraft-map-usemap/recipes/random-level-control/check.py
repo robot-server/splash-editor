@@ -392,7 +392,8 @@ def flow(text: str, plan: dict) -> list:
     out, n = [], plan["players"]
     wings = [plan["roles"][r]["unit"] for r, _n in plan["squad"]]
     fight = rules.beats(plan)["FIGHT"]
-    run = lambda **kw: simulate.play(text, wings, rules.NEST, rules.COUNTERS, fight, limit=60000, **kw)
+    yards = rules.yards(plan, {s: (x // 32, y // 32) for s, (x, y) in plan["spots"].items()}) if "spots" in plan else None
+    run = lambda **kw: simulate.play(text, wings, rules.NEST, rules.COUNTERS, fight, limit=60000, yards=yards, **kw)
     cases = [([1], 1., "Victory"), ([1], 0., "Defeat"), ([n], 1., "Victory")]
     if n > 1:
         cases.append(([1, n], {1: 1., n: 0. if plan["rules"]["finish"] != "team" else 1.}, "Victory"))
@@ -400,6 +401,10 @@ def flow(text: str, plan: dict) -> list:
         w = run(present=seats, win=win)
         if w.ended.get(f"Player {seats[0]}") != want or len(w.ended) < len(seats):
             out.append((f"Player {', '.join(map(str, seats))} 이 앉은 판이 끝나지 않거나 거꾸로 끝납니다 ({w.ended or '승패 없음'})", "얹은 트리거가 phase 나 목숨을 건드리는지, Player 1 이 있다고 보는지 살피세요"))
+        down = sorted({f"{unit}({spot}) {why}" for unit, spot, why in w.unbuilt})
+        if down:
+            out.append((f"게임에서 안 서는 건물: {', '.join(down[:4])}", "NOTES.md 의 '자주 망가지는 모습' 을 보고 자리나 차례를 바꾸세요"))
+            break
         lost = sorted({f"{act}({who})" for _me, act, who in w.ignored})
         if lost:
             out.append((f"게임이 무시하는 자리에 쓰는 동작: {', '.join(lost)}", "빈자리와 Player 9~12 에는 안 먹힙니다. 판 전체의 값은 Player 8 의 죽은 수 칸에 두세요"))

@@ -6,11 +6,15 @@ Player 8 의 트리거를 차례로 한 번씩 돈다. 로케이션 이름의 �
 
 게임처럼 무시하는 것: P9~P12, 안 쓰는 자리, 아무도 안 들어온 사람 자리, 끝났거나 나간 사람 자리의
 Set Deaths 와 Create Unit. 무시한 것은 `ignored` 에 남는다. 읽으면 0 이거나 옛 값이다.
+yards(rules.yards)를 주면 컴퓨터의 건물이 게임에서 설 자리인지도 가린다. 안 서는 것은 안 만들고 `unbuilt` 에 남긴다.
 """
 from __future__ import annotations
 
+import math
 import random
 import re
+
+import rules
 
 CALL = re.compile(r'^\t([A-Z][A-Za-z ]*)\((.*)\);$')
 ARG = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|([^,"]+))')
@@ -37,7 +41,7 @@ def parse(text: str) -> list[dict]:
 
 
 class World:
-    def __init__(self, text: str, present, seed=0, late_count=False, placed=()):
+    def __init__(self, text: str, present, seed=0, late_count=False, placed=(), yards=None, black=False):
         self.triggers, self.present = parse(text), [f"Player {p}" for p in present]
         self.rng, self.late = random.Random(seed), late_count
         self.deaths, self.switches, self.stock, self.score = {}, {}, {}, {}
@@ -49,6 +53,10 @@ class World:
                      for me in self.present + ["Player 8"]}
         self.texts, self.ended, self.now = [], {}, 0
         self.won_now = False
+        self.yards, self.black = yards, black           # black 은 컴퓨터의 가리개를 안 걷은 맵
+        self.eyes: dict[str, int] = {}                  # 컴퓨터가 마지막으로 본 바퀴. 보던 것이 사라져도 100프레임쯤은 보이는 채다
+        self.raised: dict[str, int] = {}                # 건물이 선 바퀴
+        self.unbuilt: list[tuple[str, str, str]] = []   # (건물, 로케이션, 까닭)
         self.gone: set[str] = set()                     # 도중에 나간 사람
         self.ignored: list[tuple[str, str, str]] = []   # (트리거 주인, 동작, 무시된 자리)
 
@@ -57,6 +65,26 @@ class World:
         if not re.fullmatch(r"Player ([1-9]|1[0-2])", who):
             raise ValueError(f"흉내 낼 수 없는 플레이어: {who}")
         return who == "Player 8" or who in self.present and who not in self.ended and who not in self.gone
+
+    def refuses(self, unit: str, spot: str) -> str | None:
+        """컴퓨터의 이 건물이 거기 안 서는 까닭. 서면 None."""
+        kind, (name, _, room) = self.yards["kind"][unit], spot.rpartition(" ")
+        at, built = self.yards["at"], {s for (who, u), v in self.units.items() if who == "Player 8" and u in self.yards["kind"] for s in v}
+
+        def gap(s):                                     # 자리를 모르는 것(보스 둘레 등)은 바로 곁으로 친다
+            a, b = at.get(s.rpartition(" ")[0]), at.get(name)
+            return (abs(a[0] - b[0]), abs(a[1] - b[1])) if a and b else (0, 0)
+        near = lambda s: s.rpartition(" ")[2] == room
+        if self.black:
+            return "컴퓨터에게 검은 땅입니다"
+        if spot in built:
+            return "먼저 선 건물과 겹칩니다"
+        if kind == "creep" and any(near(s) and self.now - t <= rules.STALE // 2 and math.hypot(*gap(s)) < rules.SIGHT for s, t in self.eyes.items()):
+            return "컴퓨터가 보고 있는 땅이라 크립이 있어야 합니다"
+        if kind == "power" and not any(near(s) and self.raised.get(s, self.now) < self.now and gap(s)[0] <= 6 and gap(s)[1] <= 3
+                                       for s in self.units.get(("Player 8", "Protoss Pylon"), ())):
+            return "먼저 선 파일런의 힘이 안 닿습니다"
+        return None
 
     def leave(self, p: int) -> None:
         """사람이 나간다. 유닛은 주인을 잃고 트리거는 멈춘다."""
@@ -116,6 +144,17 @@ class World:
             self.switches[a[0]] = {"set": True, "clear": False,
                                    "randomize": self.rng.random() < .5 if a[1] == "randomize" else None}[a[1]]
         elif name == "Create Unit":
+            if self.yards and a[0] == "Player 8":
+                if a[1] in self.yards["kind"]:
+                    for _ in range(int(a[2])):
+                        why = self.refuses(a[1], a[3])
+                        if why:
+                            self.unbuilt.append((a[1], a[3], why))
+                            continue
+                        self.units.setdefault((a[0], a[1]), []).append(a[3])
+                        self.raised[a[3]] = self.eyes[a[3]] = self.now
+                    return
+                self.eyes[a[3]] = self.now
             self.units.setdefault((a[0], a[1]), []).extend([a[3]] * int(a[2]))
         elif name == "Move Unit":
             for key, spots in self.units.items():
@@ -148,6 +187,8 @@ class World:
 
     def step(self) -> None:
         self.counted = {k: len(v) for k, v in self.units.items()}
+        if self.yards:
+            self.eyes.update({s: self.now for (who, _u), v in self.units.items() if who == "Player 8" for s in v})
         for me in self.present + ["Player 8"]:
             for t in self.mine[me]:
                 key = t["key"]
@@ -164,11 +205,11 @@ class World:
 
 
 def play(text: str, wing: list[str], nest: str, counters: dict, fight: int, present, seed=0, win=.7, late=False,
-         limit=60000, watch=None, hold=40, leave=None) -> World:
+         limit=60000, watch=None, hold=40, leave=None, yards=None, black=False) -> World:
     """승산 win 으로 싸움을 가르며 모두 끝날 때까지 돈다. 싸움은 hold 바퀴 걸린다. watch(world) 는 바퀴마다 불린다.
 
     win 은 수 하나이거나 {사람 번호: 승산} 이다. leave 는 {사람 번호: 나가는 바퀴} 다."""
-    w = World(text, present, seed, late, [(f"Player {p}", nest, f"start {p}") for p in present])
+    w = World(text, present, seed, late, [(f"Player {p}", nest, f"start {p}") for p in present], yards, black)
     dice, since, fate = random.Random(seed + 1), dict.fromkeys(present, 0), {}
     leave = leave or {}
     while len(set(w.ended) | w.gone) < len(w.present) and w.now < limit:

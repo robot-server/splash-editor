@@ -115,6 +115,38 @@ class Flow(unittest.TestCase):
             play(made, [2, 5], win=.8, seed=3, limit=3000, watch=watch)
             self.assertTrue(out)
 
+    def test_buildings_stand(self):
+        """해석기가 게임처럼 건물을 가린다. 예시의 건물은 모두 서고, 컴퓨터에게 검은 땅이면 하나도 안 선다."""
+        for source, name in ((POOLS, "Terran Missile Turret"), (STATION, "Terran Missile Turret"), (SKY, "Zerg Spore Colony"), (LAKE, "Zerg Spore Colony")):
+            game, ground, *_ = recipe.read_design(source, STATS)
+            made, yards, seen = logic(source), rules.yards(game, ground.spots), set()
+            for seed in range(4):
+                w = play(made, [1, 7], win=1., seed=seed, yards=yards, watch=lambda w: seen.update(w.units.get(("Player 8", name), ())))
+                self.assertEqual(w.unbuilt, [])
+            self.assertTrue(seen, name)
+        game, ground, *_ = recipe.read_design(STATION, STATS)
+        w = play(self.station, [1], win=1., yards=rules.yards(game, ground.spots), black=True, limit=3000)
+        self.assertIn("검은 땅", str(w.unbuilt))
+
+    def test_when_a_building_refuses(self):
+        """저그 건물은 보고 있는 땅에, 캐논은 파일런 없이나 같은 바퀴에, 무엇이든 겹친 자리에는 안 선다."""
+        kinds = {"Zerg Spore Colony": "creep", "Protoss Pylon": "pylon", "Protoss Photon Cannon": "power", "Terran Missile Turret": "plain"}
+
+        def raise_(*steps):
+            w = simulate.World("", [1], yards={"at": {"a": (10, 10), "b": (18, 10), "c": (40, 10), "a+1": (12, 10)}, "kind": kinds})
+            for turn, unit, spot in steps:
+                w.now = turn
+                w.act("Player 1", "Create Unit", ["Player 8", unit, "1", spot])
+            return [why[:9] for _u, _s, why in w.unbuilt]
+        spore, pylon, cannon, turret, rifle = "Zerg Spore Colony", "Protoss Pylon", "Protoss Photon Cannon", "Terran Missile Turret", "Terran Marine"
+        self.assertEqual(raise_((0, spore, "a 1"), (0, spore, "c 1"), (0, spore, "a 2")), [])
+        self.assertEqual(len(raise_((0, spore, "a 1"), (0, spore, "b 1"))), 1)
+        self.assertEqual(len(raise_((0, rifle, "b 1"), (30, spore, "a 1"))), 1)          # 방금까지 보던 땅
+        self.assertEqual(raise_((0, rifle, "b 1"), (60, spore, "a 1")), [])
+        self.assertEqual(raise_((0, pylon, "a 1"), (1, cannon, "a+1 1"), (1, turret, "b 1")), [])
+        for bad in ([(0, cannon, "a 1")], [(0, pylon, "a 1"), (0, cannon, "a+1 1")], [(0, pylon, "c 1"), (2, cannon, "a 1")], [(0, turret, "a 1"), (0, turret, "a 1")]):
+            self.assertEqual(len(raise_(*bad)), 1, bad)
+
     def test_last_one_standing(self):
         w = play(self.pools, [1, 2], win={1: .7, 2: 0.}, seed=1)
         self.assertEqual(w.ended, {"Player 1": "Victory", "Player 2": "Defeat"})
@@ -527,6 +559,18 @@ class Refuse(unittest.TestCase):
         game["bosses"][2]["gimmicks"] = []                  # 폭격 보스가 없으면 그냥 쓸 수 있다
         self.assertEqual(recipe.resolve(game, STATS)[1], [])
 
+    def test_buildings_that_will_not_stand(self):
+        """게임이 말없이 안 세울 건물은 만들기 전에 거절한다."""
+        spores = lambda at, **kw: lambda d: next(x for x in d["levels"] if x["id"] == "spores").update(foes=[["horse", 2], {"role": "spore", "count": 1, "at": at, **kw}])
+        self.assertIn("안 섭니다", self.broken(spores(["west", "east", "earm"]), source=LAKE))      # 둘이 서로 보인다
+        self.assertIn("안 섭니다", self.broken(spores("warm", after={"left": 1}), source=LAKE))     # 먼저 나온 적이 보고 있다
+        self.assertIn("안 섭니다", self.broken(lambda d: next(x for x in d["levels"] if x["id"] == "spores").update(foes=[["spore", 2, "back"], ["horse", 2]]), source=LAKE))
+
+        def drone(d):
+            d["roles"]["hawk"]["unit"] = "Protoss Photon Cannon"
+            d["roles"]["hawk"]["move"] = "hold"
+        self.assertIn("파일런", self.broken(drone))
+
     def test_cloak_needs_eyes(self):
         def wraith(d):
             d["roles"]["wing"]["unit"], d["roles"]["hawk"]["unit"], d["rules"]["cloak"] = "Terran Wraith", "Protoss Scout", True
@@ -551,6 +595,8 @@ class Refuse(unittest.TestCase):
             def edit(d):
                 for x in d["levels"] + d["bosses"]:
                     for f in x.get("foes", x.get("guards", [])):
+                        if isinstance(f, dict) and f["role"] == "turret":
+                            continue                         # 건물을 늘리면 지을 땅이 모자란 것으로 먼저 거절된다
                         at = 1 if isinstance(f, list) else "count"
                         f[at] = max(1, min(60, int(f[at] * k)))
             return edit
@@ -676,7 +722,7 @@ class Maps(unittest.TestCase):
                   ['Bring("Current Player", "Terran Medic", "Anywhere"'], "Terran Armory"),
                  (PONDS, {"wing": {"unit": "Zeratul (Dark Templar)"}, "blade": {"unit": "Protoss Dark Templar"}, "gun": {"unit": "Protoss Photon Cannon", "move": "hold"},
                           "pylon": {"unit": "Protoss Pylon", "move": "hold"}}, None, {2: [["pylon", 1], ["gun", 2]]}, {"blade": "다크", "gun": "캐논", "pylon": "파일런"},
-                  ['Run AI Script("+Vi7")', 'Run AI Script("+Vi0")', 'Create Unit("Player 8", "Protoss Photon Cannon", 2, "cross 1")'], [], "Protoss Forge"),
+                  ['Run AI Script("+Vi7")', 'Run AI Script("+Vi0")', 'Create Unit("Player 8", "Protoss Pylon", 1, "cross 1")', 'Create Unit("Player 8", "Protoss Photon Cannon", 1, "cross+1 1")', 'Create Unit("Player 8", "Protoss Photon Cannon", 1, "cross+2 1")'], [], "Protoss Forge"),
                  (POOLS, {"wing": {"unit": "Protoss Carrier"}}, None, None, None, ['Modify Unit Hanger Count("Current Player", "Protoss Carrier"'], ["+Vi7"], "Protoss Cybernetics Core")]
         with tempfile.TemporaryDirectory() as tmp:
             for n, (source, roles, squad, level, names, want, never, lab) in enumerate(cases):
@@ -732,6 +778,8 @@ class Maps(unittest.TestCase):
             text = cli.trigger_text()
             self.assertIn('"spare 7", "start 7"', text)
             self.assertNotIn('"spare 7", "start 6"', text)
+            mask = recipe.chunk(cli, "MASK")[0]                 # 컴퓨터에게 검은 땅이면 건물이 안 선다. 사람에게는 모두 검다
+            self.assertEqual({b & 0xFF for b in mask}, {0x7F})
 
     def test_all_arenas_are_the_same(self):
         with tempfile.TemporaryDirectory() as tmp:

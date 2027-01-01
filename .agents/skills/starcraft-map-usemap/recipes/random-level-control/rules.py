@@ -205,6 +205,70 @@ def spread(foes, spots) -> list[tuple[str, int, str]]:
     return out
 
 
+# --- 트리거로 세우는 건물 ---
+# 게임은 건물을 로케이션 한가운데에만 세우고, 안 되면 조용히 안 세운다 (OpenBW trigger_create_unit, can_place_building):
+#   주인이 안 가 본 칸이 있으면 안 선다 → 저장할 때 컴퓨터의 가리개를 걷는다
+#   저그 건물은 그 칸을 주인이 지금 보고 있으면 크립이 있어야 선다 → 맨 먼저, 서로 안 보이는 자리에 세운다
+#   프로토스 건물은 파일런의 힘이 닿아야 한다. 파일런은 선 다음 바퀴부터 힘을 낸다 → 두 바퀴 늦게 세운다
+#   먼저 선 건물과 겹치면 안 선다 → 한 자리에 여럿이면 옆으로 벌려 세운다
+SIGHT = 13                                  # 크립이 드는 건물끼리, 또 적에게서 이만큼(타일) 떨어져야 안 보인다
+STALE = 102                                 # 본 칸이 안 보이는 칸으로 돌아가기까지(프레임)
+SIDES = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
+
+
+def standing(name: str) -> str | None:
+    """세우는 조건: creep(저그), pylon, plain(아무 데나), power(파일런이 있어야). 건물이 아니면 None."""
+    if not unit_facts.building(name):
+        return None
+    flags = unit_facts.table()[name]["flags"]
+    return "creep" if flags & 0x20000 else "power" if flags & 0x80000 else "pylon" if name == "Protoss Pylon" else "plain"
+
+
+def site(spot: str, k: int) -> str:
+    return spot if not k else f"{spot}+{k}"
+
+
+def muster(f: dict, game: dict, spots) -> tuple[list, list, list]:
+    """한 싸움에 나올 것을 (먼저, 두 바퀴 뒤, 떼마다) 로 나눈다. 저마다 [(역할, 수, 로케이션 앞이름)]. 건물은 하나씩 옆으로 벌린다."""
+    used: dict = {}
+
+    def part(rows):
+        kind = {r: standing(game["roles"][r]["unit"]) for r, _n, _s in rows}
+        houses = sorted((x for x in rows if kind[x[0]]), key=lambda x: ("creep", "pylon", "plain", "power").index(kind[x[0]]))
+        early, late = [], []
+        for role, n, spot in houses:
+            for _ in range(n):
+                k = used[spot] = used.get(spot, -1) + 1
+                (late if kind[role] == "power" else early).append((role, 1, site(spot, k)))
+        return early, late, [x for x in rows if not kind[x[0]]]
+    early, late, units = part(spread(f["first"], spots))
+    waves = [sum(part(spread(foes, spots)), []) for _after, foes in f["waves"]]
+    return (early, late + units, waves) if late else (early + units, [], waves)      # 늦게 서는 것이 있으면 적도 그 뒤에 나와 자리를 안 막는다
+
+
+def plots(game: dict, spots) -> dict[str, tuple[int, int]]:
+    """건물을 벌려 세우느라 더 쓰는 로케이션 앞이름 → 그 자리 한가운데에서 옮길 타일."""
+    sizes = [(row["place_w"], row["place_h"]) for s in game["roles"].values() if standing(s["unit"]) for row in [unit_facts.table()[s["unit"]]]]
+    wide, tall = (max([x[i] for x in sizes] or [0]) for i in (0, 1))
+    out = {}
+    for f in fights(game):
+        first, late, waves = muster(f, game, spots)
+        for _role, _n, name in first + late + sum(waves, []):
+            if "+" in name:
+                a, b = SIDES[min(int(name.split("+")[1]), len(SIDES) - 1)]
+                out[name] = (a * wide, b * tall)
+    return out
+
+
+def yards(game: dict, spots: dict) -> dict:
+    """해석기가 건물이 서는지 가릴 때 쓰는 것: 자리의 타일(싸움터 안), 유닛마다의 조건."""
+    at = dict(spots)
+    for name, (a, b) in plots(game, spots).items():
+        x, y = spots[name.split("+")[0]]
+        at[name] = (x + a, y + b)
+    return {"at": at, "kind": {s["unit"]: standing(s["unit"]) for s in game["roles"].values() if standing(s["unit"])}}
+
+
 def build(game: dict, say, ground, extra: str = "", places=()) -> str:
     """game 은 확인을 마친 설계, say(글 칸, **자리값) 은 설계의 글을 꺼낸다."""
     people = [f"Player {i}" for i in range(1, game["players"] + 1)]
@@ -361,8 +425,11 @@ def build(game: dict, say, ground, extra: str = "", places=()) -> str:
         add([p], [spawn], [put("owned", "Set To", 1)])
         for f in battles:
             add([p], [spawn, f["when"]] + ([var("boss", "Exactly", 0)] if f["kind"] == "levels" else []),
-                [f'Create Unit("{SYSTEM}", "{unit[r]}", {n}, "{s} {i}")' for r, n, s in spread(f["first"], spots)]
+                [f'Create Unit("{SYSTEM}", "{unit[r]}", {n}, "{s} {i}")' for r, n, s in muster(f, game, spots)[0]]
                 + ([put("wave", "Set To", len(f["waves"]))] if f["waves"] else []))
+            later = muster(f, game, spots)[1]
+            add([p], [at(now["SPAWN"] + 2), f["when"]] + ([var("boss", "Exactly", 0)] if f["kind"] == "levels" else []),
+                [f'Create Unit("{SYSTEM}", "{unit[r]}", {n}, "{s} {i}")' for r, n, s in later] + [gather(u, i) for u in guards if u in {unit[r] for r, _n, _s in later}])
         # 남의 싸움터로 넘어간 편대는 제자리로 돌려보낸다.
         for j in range(1, len(people) + 1):
             for u in wings if str(j) != i else ():
@@ -392,7 +459,7 @@ def build(game: dict, say, ground, extra: str = "", places=()) -> str:
                 due = var("time", "At least", turns(after["seconds"])) if "seconds" in after else \
                     f'Bring("{SYSTEM}", "Any unit", "{arena}", At most, {after["left"]})'
                 add([p], mine + [var("wave", "Exactly", len(f["waves"]) - k), due],
-                    [f'Create Unit("{SYSTEM}", "{unit[r]}", {n}, "{s} {i}")' for r, n, s in spread(foes, spots)]
+                    [f'Create Unit("{SYSTEM}", "{unit[r]}", {n}, "{s} {i}")' for r, n, s in muster(f, game, spots)[2][k]]
                     + [gather(u, i) for u in guards if u in {unit[r] for r, _n, _s in foes}] + [put("wave", "Subtract", 1), text("wave")])
             clock = f["win"].get("seconds") or f["limit"]
             for left in range(10, clock or 0, 10):

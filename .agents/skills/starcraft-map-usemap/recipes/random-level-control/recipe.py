@@ -28,6 +28,7 @@ import check  # noqa: E402
 import kit  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
+import simulate  # noqa: E402
 import spawn_spots  # noqa: E402
 import unit_facts  # noqa: E402
 import words  # noqa: E402
@@ -198,6 +199,37 @@ def threats(game: dict, ids: dict, stats: dict) -> tuple[list, list]:
     return bad, notes
 
 
+def unbuilt(game: dict, spots: dict) -> list:
+    """적으로 세우는 건물 가운데 게임이 안 세울 것. 싸움마다 나오는 차례대로 세워 본다."""
+    out, yards, now = [], rules.yards(game, spots), rules.beats(game)
+    unit = {r: s["unit"] for r, s in game["roles"].items()}
+    if not yards["kind"]:
+        return out
+    for f in rules.fights(game):
+        where, w = f"{f['kind']}.{f['id']}", simulate.World("", [1], yards=yards)
+        early, late, waves = rules.muster(f, game, spots)
+        for turn, rows in ((0, early), (2, late), *((60 * k, rows) for k, rows in enumerate(waves, 1))):
+            w.now = turn
+            w.eyes.update(dict.fromkeys([s for v in w.units.values() for s in v], turn))       # 뒤에 오는 떼 때는 앞의 적이 아직 남아 보고 있다고 친다
+            for role, n, name in rows:
+                w.act("Player 1", "Create Unit", ["Player 8", unit[role], str(n), name + " 1"])
+        for name, why in dict.fromkeys((name, why) for name, _spot, why in w.unbuilt):
+            out.append((f"{where} 의 {name} 이 게임에서 안 섭니다: {why}",
+                        f"저그 건물은 처음부터, 서로 {rules.SIGHT}타일 넘게 떨어진 자리에 하나씩 두세요" if "크립" in why else "파일런을 같은 자리에 함께 적으세요" if "파일런" in why else "자리를 나누세요"))
+        if any(yards["kind"].get(unit[r]) == "creep" for r, _n, _s in sum(waves, [])):
+            out.append((f"{where}: 뒤에 오는 떼(after)의 저그 건물은 게임에서 안 섭니다", "먼저 나온 적이 돌아다니며 보고 있는 땅이라 크립이 있어야 합니다. after 를 빼서 처음부터 세우거나 터렛으로 바꾸세요"))
+        rows = early + late + sum(waves, [])
+        if any("+" in s and int(s.split("+")[1]) >= len(rules.SIDES) for _r, _n, s in rows):
+            out.append((f"{where}: 한 자리에 건물이 {len(rules.SIDES)}채를 넘습니다", "자리를 나누세요"))
+        if any(yards["kind"].get(unit[r]) == "creep" for r, _n, _s in rows):
+            if any(game["roles"][r].get("hidden") for r, _n in game["squad"]):
+                out.append((f"{where}: 숨는 편대면 저그 건물이 안 섭니다", "적이 사람의 시야를 받아 늘 보고 있는 땅이 됩니다. 터렛으로 바꾸세요"))
+            if 2 * (rules.WON_END - rules.WON + now["SPAWN"] - rules.READY) <= rules.STALE:
+                out.append((f"{where}: 앞 싸움의 적이 보던 땅이 아직 보여 저그 건물이 안 섭니다", "rules.notice 나 spin 을 늘리세요"))
+    tricks = [(b["id"], k["foe"][0]) for b in game["bosses"] for k in b["gimmicks"] if "foe" in k and yards["kind"].get(unit[k["foe"][0]])]
+    return out + [(f"bosses.{b}: 건물({r})은 부하로 부를 수 없습니다", "움직이는 유닛을 적으세요") for b, r in tricks]
+
+
 def resolve(game: dict, stats: dict) -> tuple[dict[str, int], list]:
     """역할마다 유닛 번호를 찾고, 놀이가 깨지는 유닛을 까닭과 함께 막는다."""
     by_name = {row["name"]: int(n) for n, row in stats.items()}
@@ -303,7 +335,7 @@ def read_design(path: str, stats: dict, changes: dict | None = None, extra_text:
     ids, units = ({}, []) if wrong else resolve(game, stats)
     if not wrong and not units:
         units, more = threats(game, ids, stats)
-        units, notes = units + more_faults(game, ids, stats), notes + more
+        units, notes = units + more_faults(game, ids, stats) + unbuilt(game, ground.spots), notes + more
     if filled:
         notes.insert(0, ("안 적은 칸은 배운 맵의 방식으로 채웠습니다: " + ", ".join(filled), "다르게 하려면 그 칸을 적으세요"))
     lines, quiet = ([], []) if wrong else words.problems(text, game)
@@ -334,6 +366,9 @@ def locations(game: dict, ground) -> dict[str, tuple[int, int, int, int]]:
         out[f"start {p}"] = tuple(v * 32 for v in ground.spot_box(p, "start"))
         for s in ground.spots:
             out[f"{s} {p}"] = tuple(v * 32 for v in ground.spot_box(p, s))
+        for name, (a, b) in rules.plots(game, ground.spots).items():      # 한 자리에 건물이 여럿이면 옆으로 벌린 자리
+            left, top, right, bottom = out[f"{name.split('+')[0]} {p}"]
+            out[f"{name} {p}"] = (left + a * 32, top + b * 32, right + a * 32, bottom + b * 32)
         x, y = out[f"start {p}"][:2]
         out[f"wing {p}"] = (x, y, x + 64, y + 64)
         size = lambda b, kind: next((k["size"] for k in b["gimmicks"] if k["kind"] == kind), 2) * 32
@@ -447,6 +482,10 @@ def build(out: str, design: str, stats: dict, extra_triggers="", extra_objects=N
         cli.apply_triggers(logic)
         cli.apply_briefing(words.briefing(text, roles[game["squad"][0][0]]["unit"]))
         notes += [(line, "벽에 걸려 유닛이 안 나올 뻔한 자리를 옮겼습니다") for line in spawn_spots.nudge(draft)]
+        # 게임은 주인이 안 가 본 검은 땅에는 건물을 안 세운다. 컴퓨터 것만 걷는다. 사람 화면은 그대로 검다
+        cli.edit("fog", "all", draft, "8", "off")
+        if any(b & 0x80 for b in chunk(cli, "MASK")[0]):
+            raise CliError("컴퓨터의 가리개가 안 걷혔습니다")
         if not cli.roundtrip():
             raise CliError("다시 저장했더니 CHK 가 달라졌습니다")
         refuse("저장된 맵의 값이 설계와 다릅니다.", saved_values(cli, game, ids, stats, skill))
@@ -501,15 +540,21 @@ def flat_home(cli, ground, wide: int, tall: int) -> list[tuple[str, str]]:
 
 
 def firm_spots(cli, ground, plan) -> list[tuple[str, str]]:
-    """포탑 건물이 나오는 자리는 걷기만 되어서는 모자라고 지을 수 있어야 한다. 아니면 게임이 안 만들 수 있다."""
+    """적으로 세우는 건물이 차지할 칸은 걷기만 되어서는 모자라고 지을 수 있어야 한다. 아니면 게임이 안 만든다."""
     ox, oy = ground.origin(1)
-    out = []
+    out, at, sizes = [], rules.yards(plan, ground.spots)["at"], unit_facts.table()
     for f in plan["fights"]:
-        for role, _n, at in rules.spread(f["first"] + [g for _a, gs in f["waves"] for g in gs], ground.spots):
-            x, y = ground.spots[at]
-            cells = [cli._prop_at(ox + a, oy + b) for a in range(x - 1, x + 2) for b in range(y - 1, y + 2)]
-            if unit_facts.building(plan["roles"][role]["unit"]) and not all(c and c[2] for c in cells):
-                out.append((f"SPOTS 의 자리 {at} 둘레에 지을 수 없는 바닥이 있어 {role} 이 안 나올 수 있습니다", "그 자리 둘레 3x3 을 지을 수 있는 바닥으로 칠하세요. NOTES.md 의 타일셋 표를 보세요"))
+        early, late, waves = rules.muster(f, plan, ground.spots)
+        for role, _n, name in early + late + sum(waves, []):
+            unit = plan["roles"][role]["unit"]
+            if not unit_facts.building(unit):
+                continue
+            (x, y), w, h = at[name], max(3, sizes[unit]["place_w"]), max(3, sizes[unit]["place_h"])      # 로케이션 한가운데에 선다
+            x, y = x - w // 2, y - h // 2
+            inside = x >= 1 and y >= 1 and x + w < ground.w and y + h < ground.h
+            if not inside or not all((c := cli._prop_at(ox + a, oy + b)) and c[2] for a in range(x, x + w) for b in range(y, y + h)):
+                out.append((f"SPOTS 의 자리 {name.split('+')[0]} 둘레에 지을 수 없는 바닥이 있어 {role} 이 안 나올 수 있습니다",
+                            f"그 자리 둘레 {w}x{h} 를 지을 수 있는 바닥으로 칠하세요" + (". 한 자리에 건물이 여럿이면 옆으로 벌려 세우니 그만큼 넓어야 합니다" if "+" in name else "") + ". NOTES.md 의 타일셋 표를 보세요"))
     return sorted(set(out))
 
 
