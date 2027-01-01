@@ -5,10 +5,8 @@
   "승객 여덟을 모아 그림대로 세울까, 지금 막는 데 쓸까",
   "특별 요원 여덟을 다 모으러 갈까, 센 유닛을 더 뽑을까"
  ],
- "players": 4,
  "ready": 25,
  "target": {
-  "people": 4,
   "level": "normal",
   "minutes": [
    12,
@@ -359,6 +357,18 @@
    [
     98,
     86
+   ],
+   [
+    64,
+    28
+   ],
+   [
+    27,
+    64
+   ],
+   [
+    101,
+    64
    ]
   ]
  },
@@ -385,27 +395,45 @@
  "annex": [
   [
    20,
-   6,
+   2,
    58,
-   11
+   7
   ],
   [
    70,
-   6,
+   2,
    108,
-   11
+   7
   ],
   [
    20,
-   117,
+   9,
    58,
-   122
+   14
   ],
   [
    70,
-   117,
+   9,
    108,
-   122
+   14
+  ],
+  [
+   20,
+   115,
+   58,
+   120
+  ],
+  [
+   70,
+   115,
+   108,
+   120
+  ],
+  [
+   45,
+   121,
+   83,
+   126
   ]
  ],
  "tokens": {
@@ -509,7 +537,7 @@
   "queen": {
    "unit": "Hyperion (Battlecruiser)",
    "name": "총통함",
-   "power": 2600
+   "power": 1600
   }
  },
  "pads": [
@@ -868,8 +896,7 @@
  "upgrade": {
   "ore": 1,
   "step": 1,
-  "percent": 12,
-  "levels": 60
+  "percent": 12
  },
  "income": {
   "start": {
@@ -888,59 +915,70 @@
   "larvae": {
    "unit": "Zerg Zergling",
    "name": "벌레",
-   "hp": 209
+   "hp": 296
   },
   "stow": {
    "unit": "Gui Montag (Firebat)",
    "name": "밀항자",
-   "hp": 890
+   "hp": 400
   },
   "crabby": {
    "unit": "Zerg Defiler",
    "name": "집게벌레",
-   "hp": 499
+   "hp": 789
   },
   "drone": {
    "unit": "Protoss Corsair",
    "name": "떠돌이 드론",
-   "hp": 1026
+   "hp": 548
   },
   "droid": {
    "unit": "Protoss Dragoon",
    "name": "고장 난 로봇",
-   "hp": 6000,
+   "hp": 1095,
    "armor": 3
   },
   "brute": {
    "unit": "Zerg Ultralisk",
    "name": "화물 괴수",
-   "hp": 13392,
+   "hp": 2228,
    "armor": 6
   },
   "spirit": {
    "unit": "Protoss Archon",
    "name": "전기 유령",
-   "hp": 5898,
+   "hp": 2738,
    "armor": 4
   },
   "chief": {
    "unit": "Alan Schezar (Goliath)",
    "name": "밀수단장",
-   "hp": 11930,
+   "hp": 3140,
    "armor": 5,
    "boss": 1
   }
  },
  "options": {
   "board": "kills",
-  "follow": 1
+  "follow": 1,
+  "headcount": {
+   "count": [
+    100,
+    244,
+    411,
+    595,
+    745,
+    895,
+    1045
+   ]
+  }
  },
  "lose": {
   "who": "all",
-  "pile": 200,
+  "pile": 50,
   "warn": [
-   100,
-   150
+   25,
+   38
   ]
  },
  "win": {
@@ -951,7 +989,7 @@
  },
  "text": {
   "title": "우주 카지노 복권 막기",
-  "description": "1~4인 협동. 승객으로 복권을 긁어 경비를 얻고, 복도를 도는 밀항자를 다 같이 막으세요. 200마리 쌓이면 집니다.",
+  "description": "1~7인 협동. 승객으로 복권을 긁어 경비를 얻고, 복도를 도는 밀항자를 다 같이 막으세요. 사람이 많을수록 적도 많이 나옵니다.",
   "forces": [
    "카지노 경비",
    "밀항자"
@@ -984,10 +1022,10 @@
   "item": "${name} ${n}",
   "beacon": "승객을 올리는 곳",
   "got": "\u0007당첨!\u0002 \u0004${what}\u0002",
-  "poor": "여기는 \u0003${price가}\u0002 함께 서야 합니다",
   "crowded": "\u0006나올 자리가 꽉 찼습니다.\u0002 경비를 옮기세요",
   "blank": "\u0006꽝!\u0002",
   "big": "\u0003대박!\u0002 누가 \u0004${what}\u0002 당첨",
+  "fewer": "\u0003한 명이 나갔습니다.\u0002 이제 적이 그만큼 덜 나옵니다",
   "sold_out": "\u0006한 번만 됩니다\u0002",
   "need_own": "\u0006아직 다 못 모았습니다.\u0002 필요: ${what}",
   "guide_pad": "올라가면 설명이 나옵니다",
@@ -1012,8 +1050,8 @@
    "groups": [
     {
      "foe": "larvae",
-     "count": 64,
-     "gap": 0.6
+     "count": 16,
+     "gap": 2.4
     }
    ]
   },
@@ -1023,8 +1061,8 @@
    "groups": [
     {
      "foe": "stow",
-     "count": 66,
-     "gap": 0.6
+     "count": 16,
+     "gap": 2.4
     }
    ]
   },
@@ -1034,8 +1072,8 @@
    "groups": [
     {
      "foe": "larvae",
-     "count": 48,
-     "gap": 1,
+     "count": 12,
+     "gap": 4,
      "burst": 3,
      "start": 14,
      "door": "all"
@@ -1048,8 +1086,8 @@
    "groups": [
     {
      "foe": "crabby",
-     "count": 66,
-     "gap": 0.68,
+     "count": 16,
+     "gap": 2.72,
      "door": 2
     }
    ]
@@ -1060,13 +1098,13 @@
    "groups": [
     {
      "foe": "stow",
-     "count": 44,
-     "gap": 0.9
+     "count": 11,
+     "gap": 3.6
     },
     {
      "foe": "drone",
-     "count": 36,
-     "gap": 1.2,
+     "count": 9,
+     "gap": 4.8,
      "door": 2
     }
    ]
@@ -1082,13 +1120,13 @@
    "groups": [
     {
      "foe": "droid",
-     "count": 50,
-     "gap": 1
+     "count": 12,
+     "gap": 4
     },
     {
      "foe": "larvae",
-     "count": 64,
-     "gap": 0.6,
+     "count": 16,
+     "gap": 2.4,
      "start": 15,
      "door": 2
     }
@@ -1100,8 +1138,8 @@
    "groups": [
     {
      "foe": "drone",
-     "count": 76,
-     "gap": 0.65,
+     "count": 19,
+     "gap": 2.6,
      "door": 2
     }
    ]
@@ -1117,8 +1155,8 @@
     },
     {
      "foe": "stow",
-     "count": 76,
-     "gap": 0.65,
+     "count": 19,
+     "gap": 2.6,
      "door": 2
     }
    ]
@@ -1129,8 +1167,8 @@
    "groups": [
     {
      "foe": "brute",
-     "count": 38,
-     "gap": 1.3
+     "count": 10,
+     "gap": 5.2
     }
    ]
   },
@@ -1140,10 +1178,10 @@
    "groups": [
     {
      "foe": "stow",
-     "count": 54,
-     "gap": 1,
+     "count": 14,
+     "gap": 4,
      "burst": 3,
-     "start": 25,
+     "start": 20,
      "door": "all"
     }
    ]
@@ -1154,13 +1192,13 @@
    "groups": [
     {
      "foe": "spirit",
-     "count": 34,
-     "gap": 1.5
+     "count": 8,
+     "gap": 6.0
     },
     {
      "foe": "drone",
-     "count": 34,
-     "gap": 1.4,
+     "count": 8,
+     "gap": 5.6,
      "door": 2
     }
    ]
@@ -1176,13 +1214,13 @@
    "groups": [
     {
      "foe": "droid",
-     "count": 54,
-     "gap": 1
+     "count": 14,
+     "gap": 4
     },
     {
      "foe": "brute",
-     "count": 25,
-     "gap": 2.1,
+     "count": 6,
+     "gap": 8.4,
      "door": 2
     }
    ]
@@ -1193,13 +1231,13 @@
    "groups": [
     {
      "foe": "chief",
-     "count": 2,
-     "gap": 10
+     "count": 1,
+     "gap": 1
     },
     {
      "foe": "larvae",
-     "count": 104,
-     "gap": 1,
+     "count": 26,
+     "gap": 4,
      "burst": 2,
      "start": 5,
      "door": "all"
@@ -1212,19 +1250,19 @@
    "groups": [
     {
      "foe": "spirit",
-     "count": 38,
-     "gap": 1.4
+     "count": 10,
+     "gap": 5.6
     },
     {
      "foe": "brute",
-     "count": 32,
-     "gap": 1.7,
+     "count": 8,
+     "gap": 6.8,
      "door": 2
     },
     {
      "foe": "stow",
-     "count": 64,
-     "gap": 0.85
+     "count": 16,
+     "gap": 3.4
     }
    ]
   }

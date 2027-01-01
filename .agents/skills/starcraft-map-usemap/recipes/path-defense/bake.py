@@ -8,7 +8,6 @@ import struct
 from common import FPS, NEUTRAL, SIEGED, SPELLS, RecipeError, scmap
 from triggers import triggers
 import form
-from plan import PICTURE
 import fix_names     # noqa: E402  common 이 스킬의 scripts 폴더를 연다
 
 # units.dat 의 이름 → 트리거 글이 쓰는 이름. 맵을 다시 읽어 견줄 때만 쓴다
@@ -18,6 +17,7 @@ OTHER = {
     "Cantina (Unused)": "Cantina", "Mining Platform (Unused)": "Mining Platform", "Ruins (Unused)": "Ruins", "Khadarin Crystal Formation (Unused)": "Kyadarin Crystal Formation",
     "Independent Command Center (Unused)": "Independent Command Center", "Independent Starport (Unused)": "Independent Starport", "Independent Jump Gate (Unused)": "Jump Gate"}
 SIZE = {"PUNI": (228, 13), "UPGR": (46, 26), "PUPx": (61, 26), "PTEC": (24, 26), "PTEx": (44, 26)}        # 칸 수와, 0 으로 비울 줄 수. 그 뒤 12줄은 "기본값을 따른다" 표시다
+SEE = 14                                           # 리빌러는 10칸을 본다. 이만큼씩 띄우면 네모가 빈틈없이 덮인다. 맵의 유닛 수에 들어가 아껴 놓는다
 BURROW, ARCHON, HEAL = 11, 23, 34
 
 
@@ -75,17 +75,17 @@ def layout(plan, ground):
             put(unit, at, p)
         if d["runner"]:
             put(d["runner"]["unit"], plan.desk(p), p)
-        for at in spread(d["annex"][p - 1], 10) if d["annex"] else ():
+        for at in spread(d["annex"][p - 1], SEE) if d["annex"] else ():
             put("Map Revealer", at, p)
         own = [rows[f"L{plan.lane(p)} zone"]] if plan.each else []
         if plan.each and "all" in look:
             own = [rows[f"L{n} zone"] for n in plan.lanes]
         for b in own:
-            for at in spread(b, 9):
+            for at in spread(b, SEE):
                 put("Map Revealer", at, p)
         if plan.halls:
             n = plan.hall_of(p)
-            for at in spread(plan.hall_box(n, [0, 0, *d["hall"]["size"]]), 10):
+            for at in spread(plan.hall_box(n, [0, 0, *d["hall"]["size"]]), SEE):
                 put("Map Revealer", at, p)
         if plan.arena and "arena" in look:
             put("Map Revealer", plan.arena_place(*plan.arena["boss"]), p)
@@ -96,7 +96,7 @@ def layout(plan, ground):
     if not plan.each:                                     # 함께 쓰는 길은 그 둘레만 밝힌다. 리빌러도 맵의 유닛 수에 들어가 아껴 놓는다
         spots = []
         for x, y in (q for r in range(len(plan.roads)) for q in ground.track(1, r, 1)):
-            if all(math.dist((x, y), q) > 11 for q in spots):
+            if all(math.dist((x, y), q) > SEE - 1 for q in spots):
                 spots.append((x, y))
         for p in plan.humans:
             for at in spots:
@@ -126,7 +126,7 @@ def layout(plan, ground):
                 taken.append(got[1])
                 put(unit, got[0], NEUTRAL, signs[key][1] if sign and unit.startswith("Mineral Field") else 0)
         for key, at in sends:
-            put(plan.field_beacons().get("sell", "Protoss Flag Beacon"), at, NEUTRAL)
+            put(plan.field_beacons().get("sell", "Protoss Flag Beacon"), at, int(key[4:]))      # 받을 사람의 색이 보이고, 그 자리가 비면 비콘도 없다
             got = ground.free(at, signs["send"][0], taken, far=2.6)
             if not got:
                 raise RecipeError("options.send.at: 비콘 곁에 값을 적은 물건을 놓을 자리가 없습니다. 비콘 사이를 넓히세요")
@@ -137,20 +137,18 @@ def layout(plan, ground):
         kinds = plan.field_beacons()
         for k in [f"guide{i}" for i in range(1, len(plan.guides) + 1)] + ["skip"] * bool(plan.skip):
             put(kinds[k.rstrip("0123456789")], mid(f"H{n} {k}"), NEUTRAL)
-        for x in plan.patterns if d["hall"] else ():       # 어디에 몇을 세우는지 작게 세워 둔 그림
-            spot = {p["id"]: p["at"] for p in plan.pads}
-            for k, many in x["put"].items() if x["picture"] else ():
-                for i in range(many):
-                    put(plan.tokens[plan.pay_of(x)]["unit"], plan.hall_place(n, x["picture"][0] + spot[k][0] * PICTURE + (i - (many - 1) / 2) * .9, x["picture"][1] + spot[k][1] * PICTURE), NEUTRAL)
+        for x, y, many in plan.pictures(n):                # 어디에 몇을 세우는지 작게 세워 둔 그림
+            for i in range(many):
+                put(plan.tokens[plan.pay_of(plan.patterns[0])]["unit"], (x + (i - (many - 1) / 2) * .9, y), NEUTRAL)
     for q in plan.humans if plan.gift else ():
-        put(plan.field_beacons()["gift"], mid(f"gift{q}"), NEUTRAL)
+        put(plan.field_beacons()["gift"], mid(f"gift{q}"), q)
     for k, m in enumerate(plan.mothers):
         put(m["unit"], mid(f"nest{k}"), 8, 0, not m["hp"])
     if plan.build:
         import base
         for unit, at, owner, ore in base.layout(plan):
             put(unit, at, owner, ore)
-    for p in (7, 8):                                      # 컴퓨터의 시작 자리도 걷는 땅이어야 한다
+    for p in plan.computers:                                  # 컴퓨터의 시작 자리도 걷는 땅이어야 한다
         put("Start Location", ground.track(plan.lanes[0], 0)[0], p)
     return out
 
@@ -215,7 +213,7 @@ def bake(plan, cli, ground, extra=()):
             cli.run("has-asset", cli.install, sound)          # 없는 소리는 게임에서 조용히 안 난다
         except scmap.CliError:
             raise RecipeError(f"text.sounds.{key}: 설치본에 {sound} 가 없습니다. `splash-cli has-asset` 으로 있는 소리를 찾아 적으세요")
-    scmap.setup_usemap_players(cli, plan.people, [7, 8], plan.races[0], "zerg")
+    scmap.setup_usemap_players(cli, plan.people, plan.computers, plan.races[0], "zerg")
     for p, race in enumerate(plan.race, 1):
         if race != plan.race[0] or race == "pick":
             cli.edit("player", "set", path, str(p), "--race", "userselect" if race == "pick" else race)
@@ -324,9 +322,10 @@ def fill(plan, table, values, things):
             struct.pack_into("<H", unix, 228 * 16 + 260 + SIEGED[plan.units[role]["unit"]][0] * 2, round(plan.bonus(g) * SIEGED[plan.units[role]["unit"]][1]))
     makes, ups, techs, ready, study = opened(plan)
     table["PUNI"][:] = grid("PUNI", {i: {0: 1} for i in makes}, plan.people)
+    begin = {n: x["start"] for x in plan.lines.values() for n in x["numbers"]}
     for tag in ("UPGR", "PUPx"):
         if tag in table:
-            table[tag][:] = grid(tag, {**{i: {0: 1, 12: 1} for i in ready}, **{i: {0: n, 12: 0} for i, n in ups.items()}}, plan.people)
+            table[tag][:] = grid(tag, {**{i: {0: 1, 12: 1} for i in ready}, **{i: {0: n, 12: begin[i]} for i, n in ups.items()}}, plan.people)
     for tag in ("PTEC", "PTEx"):
         if tag in table:
             table[tag][:] = grid(tag, {**{i: {0: 1, 12: 0} for i in study}, **{i: {0: 1, 12: 1} for i in techs}}, plan.people)

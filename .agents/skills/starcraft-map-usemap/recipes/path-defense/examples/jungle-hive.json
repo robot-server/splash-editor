@@ -1,14 +1,12 @@
 {
- "concept": "밀림 한가운데 땅콩 모양 옛길을 여왕벌이 돌며 벌레를 낳고 돈을 빼앗는다. 저마다 고른 종족으로 지은 네 기지가 길가에 진을 치고 여왕벌을 피해 가며 줄인다.",
+ "concept": "밀림 한가운데 땅콩 모양 옛길을 여왕벌이 돌며 벌레를 낳고 돈을 빼앗는다. 저마다 고른 종족으로 지은 기지들이 길가에 진을 치고 여왕벌을 피해 가며 줄인다.",
  "dilemmas": [
   "일꾼을 더 늘릴까, 지금 병력을 뽑을까",
   "길 위에서 센 유닛으로 쓸어 담을까, 여왕벌이 올 때마다 빼는 것이 귀찮으니 길가에 세울까",
   "여왕벌이 돈을 빼앗기 전에 무엇에 먼저 쓸까. 병력, 기술, 강화"
  ],
- "players": 4,
  "ready": 75,
  "target": {
-  "people": 4,
   "level": "normal",
   "minutes": [
    10,
@@ -17,7 +15,7 @@
  },
  "map": {
   "size": [
-   128,
+   192,
    128
   ],
   "tileset": "Jungle",
@@ -29,9 +27,9 @@
     "how": "isom",
     "terrain": "Water",
     "oval": [
-     64,
-     10,
-     13,
+     58,
+     11,
+     11,
      7
     ],
     "wobble": 1.5
@@ -40,9 +38,9 @@
     "how": "isom",
     "terrain": "Water",
     "oval": [
-     64,
-     118,
-     13,
+     134,
+     11,
+     11,
      7
     ],
     "wobble": 1.5
@@ -51,43 +49,69 @@
     "how": "isom",
     "terrain": "Water",
     "oval": [
-     48,
-     64,
-     8,
-     5
+     58,
+     117,
+     11,
+     7
     ],
-    "wobble": 1
+    "wobble": 1.5
    },
    {
     "how": "isom",
     "terrain": "Water",
     "oval": [
-     80,
+     134,
+     117,
+     11,
+     7
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     70,
      64,
-     8,
+     12,
      5
     ],
-    "wobble": 1
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     122,
+     64,
+     12,
+     5
+    ],
+    "wobble": 1.5
    },
    {
     "how": "isom",
     "terrain": "High Jungle",
     "poly": [
      [
-      2,
-      44
+      190,
+      40
      ],
      [
-      11,
-      48
+      176,
+      46
      ],
      [
-      11,
-      80
+      173,
+      64
      ],
      [
-      2,
-      84
+      176,
+      82
+     ],
+     [
+      190,
+      88
      ]
     ]
    },
@@ -96,20 +120,42 @@
     "terrain": "High Jungle",
     "poly": [
      [
-      126,
-      44
+      2,
+      38
      ],
      [
-      117,
+      22,
+      41
+     ],
+     [
+      22,
+      47
+     ],
+     [
+      2,
       48
-     ],
+     ]
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "High Jungle",
+    "poly": [
      [
-      117,
+      2,
       80
      ],
      [
-      126,
-      84
+      22,
+      81
+     ],
+     [
+      22,
+      87
+     ],
+     [
+      2,
+      90
      ]
     ]
    },
@@ -129,7 +175,19 @@
     "how": "isom",
     "terrain": "Dirt",
     "oval": [
-     109,
+     96,
+     17,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     173,
      17,
      15,
      12,
@@ -153,10 +211,34 @@
     "how": "isom",
     "terrain": "Dirt",
     "oval": [
-     109,
+     96,
      111,
      15,
      12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     173,
+     111,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     15,
+     64,
+     13,
+     13,
      3
     ],
     "wobble": 1.5
@@ -171,42 +253,42 @@
  "field": {
   "share": "all",
   "size": [
-   128,
+   192,
    128
   ],
   "roads": [
    {
     "points": [
      [
-      32,
+      48,
       36
      ],
      [
-      64,
+      96,
       47
      ],
      [
-      96,
+      144,
       36
      ],
      [
-      103,
+      151,
       64
      ],
      [
-      96,
+      144,
       92
      ],
      [
-      64,
+      96,
       81
      ],
      [
-      32,
+      48,
       92
      ],
      [
-      25,
+      41,
       64
      ]
     ],
@@ -224,7 +306,11 @@
     23
    ],
    [
-    109,
+    96,
+    23
+   ],
+   [
+    173,
     23
    ],
    [
@@ -232,8 +318,16 @@
     105
    ],
    [
-    109,
+    96,
     105
+   ],
+   [
+    173,
+    105
+   ],
+   [
+    22,
+    64
    ]
   ]
  },
@@ -330,7 +424,17 @@
    },
    {
     "at": [
-     109,
+     96,
+     15
+    ],
+    "back": [
+     0,
+     -1
+    ]
+   },
+   {
+    "at": [
+     173,
      15
     ],
     "back": [
@@ -350,12 +454,32 @@
    },
    {
     "at": [
-     109,
+     96,
      113
     ],
     "back": [
      0,
      1
+    ]
+   },
+   {
+    "at": [
+     173,
+     113
+    ],
+    "back": [
+     0,
+     1
+    ]
+   },
+   {
+    "at": [
+     13,
+     64
+    ],
+    "back": [
+     -1,
+     0
     ]
    }
   ],
@@ -520,8 +644,7 @@
  "upgrade": {
   "ore": 100,
   "step": 50,
-  "percent": 15,
-  "levels": 12
+  "percent": 50
  },
  "income": {
   "start": {
@@ -571,34 +694,45 @@
   "ant": {
    "unit": "Devouring One (Zergling)",
    "name": "개미",
-   "hp": 98
+   "hp": 39
   },
   "beetle": {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "딱정벌레",
-   "hp": 695,
-   "armor": 1
+   "hp": 281,
+   "armor": 2
   },
   "wasp": {
    "unit": "Kukulza (Mutalisk)",
    "name": "말벌",
-   "hp": 484
+   "hp": 216
   },
   "spider": {
    "unit": "Infested Kerrigan (Infested Terran)",
    "name": "사마귀",
-   "hp": 571,
-   "armor": 2
+   "hp": 255,
+   "armor": 4
   },
   "scarab": {
    "unit": "Torrasque (Ultralisk)",
    "name": "장수풍뎅이",
-   "hp": 1070,
-   "armor": 4
+   "hp": 581,
+   "armor": 9
   }
  },
  "options": {
-  "board": "kills"
+  "board": "kills",
+  "headcount": {
+   "count": [
+    100,
+    222,
+    355,
+    494,
+    585,
+    665,
+    740
+   ]
+  }
  },
  "mothers": [
   {
@@ -612,10 +746,10 @@
  ],
  "lose": {
   "who": "all",
-  "pile": 260,
+  "pile": 46,
   "warn": [
-   120,
-   190
+   23,
+   34
   ],
   "grace": 4
  },
@@ -623,12 +757,12 @@
   "by": [
    "kills"
   ],
-  "kills": 1700,
+  "kills": 425,
   "last": 120
  },
  "text": {
   "title": "밀림 옛길 벌레 떼",
-  "description": "1~4인 협동. 종족은 대기실에서 고릅니다. 기지를 지어 병력을 뽑고, 옛길을 도는 벌레 떼를 줄이세요. 1700마리를 잡으면 이기고 260마리가 쌓이면 집니다.",
+  "description": "1~7인 협동. 종족은 대기실에서 고릅니다. 기지를 지어 병력을 뽑고, 옛길을 도는 벌레 떼를 줄이세요. 사람이 많을수록 벌레도 많이 나옵니다.",
   "forces": [
    "개척단",
    "벌레 떼"
@@ -636,7 +770,7 @@
   "briefing": [
    "일꾼으로 캐고 건물을 지어 병력을 뽑습니다. 벌레는 우리를 때리지 않습니다.",
    "여왕벌이 길을 돌며 벌레를 낳습니다. 가까이 오면 길 위의 유닛을 빼세요. 밟히면 부서집니다.",
-   "넷이 모두 1700마리를 잡으면 이깁니다."
+   "모두 합쳐 정한 수를 잡으면 이깁니다. 몇 마리인지는 임무 목표에 나옵니다."
   ],
   "objectives": [
    "\u0003할 일\u0002: 기지를 짓고 병력을 뽑아 길가에 세우기. 길에는 건물을 못 짓습니다",
@@ -645,6 +779,7 @@
    "\u0007이기는 법\u0002: 모두 합쳐 \u0004${kills}마리\u0002 잡기",
    "\u0006지는 법\u0002: 길에 \u0004${limit}마리\u0002가 쌓이면 다 같이 집니다"
   ],
+  "fewer": "\u0003한 명이 나갔습니다.\u0002 벌레가 덜 나오고, 이제 모두 합쳐 \u0004${kills}마리\u0002를 잡으면 이깁니다",
   "board": "잡은 수",
   "start": [
    "고른 종족의 \u0003본건물과 일꾼 넷\u0002으로 시작합니다.",
@@ -675,13 +810,13 @@
   {
    "seconds": 100,
    "next": {
-    "kills": 90
+    "kills": 22
    },
    "press": 0.3,
    "groups": [
     {
      "foe": "ant",
-     "gap": 1.2,
+     "gap": 4.8,
      "burst": 2,
      "door": "queen"
     }
@@ -690,19 +825,19 @@
   {
    "seconds": 100,
    "next": {
-    "kills": 260
+    "kills": 65
    },
    "press": 0.4,
    "groups": [
     {
      "foe": "ant",
-     "gap": 1.0,
+     "gap": 4.0,
      "burst": 2,
      "door": "queen"
     },
     {
      "foe": "beetle",
-     "gap": 2.4,
+     "gap": 9.6,
      "burst": 1,
      "door": "queen"
     }
@@ -711,19 +846,19 @@
   {
    "seconds": 110,
    "next": {
-    "kills": 480
+    "kills": 120
    },
    "press": 0.5,
    "groups": [
     {
      "foe": "beetle",
-     "gap": 0.9,
+     "gap": 3.6,
      "burst": 1,
      "door": "queen"
     },
     {
      "foe": "wasp",
-     "gap": 2.0,
+     "gap": 8.0,
      "burst": 1,
      "door": "queen"
     }
@@ -732,19 +867,19 @@
   {
    "seconds": 110,
    "next": {
-    "kills": 720
+    "kills": 180
    },
    "press": 0.45,
    "groups": [
     {
      "foe": "ant",
-     "gap": 0.7,
+     "gap": 2.8,
      "burst": 2,
      "door": "queen"
     },
     {
      "foe": "spider",
-     "gap": 2.2,
+     "gap": 8.8,
      "burst": 1,
      "door": "queen"
     }
@@ -753,19 +888,19 @@
   {
    "seconds": 110,
    "next": {
-    "kills": 980
+    "kills": 245
    },
    "press": 0.6,
    "groups": [
     {
      "foe": "wasp",
-     "gap": 0.9,
+     "gap": 3.6,
      "burst": 1,
      "door": "queen"
     },
     {
      "foe": "spider",
-     "gap": 1.5,
+     "gap": 6.0,
      "burst": 1,
      "door": "queen"
     }
@@ -774,19 +909,19 @@
   {
    "seconds": 120,
    "next": {
-    "kills": 1280
+    "kills": 320
    },
    "press": 0.65,
    "groups": [
     {
      "foe": "scarab",
-     "gap": 3.0,
+     "gap": 12.0,
      "burst": 1,
      "door": "queen"
     },
     {
      "foe": "ant",
-     "gap": 0.6,
+     "gap": 2.4,
      "burst": 2,
      "door": "queen"
     }
@@ -799,19 +934,19 @@
    "groups": [
     {
      "foe": "scarab",
-     "gap": 2.4,
+     "gap": 9.6,
      "burst": 1,
      "door": "queen"
     },
     {
      "foe": "spider",
-     "gap": 1.2,
+     "gap": 4.8,
      "burst": 1,
      "door": "queen"
     },
     {
      "foe": "wasp",
-     "gap": 1.2,
+     "gap": 4.8,
      "burst": 1,
      "door": "queen"
     }

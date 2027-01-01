@@ -28,8 +28,10 @@ def check(plan):
 
 def _frame(p):
     d, bad, look = p.d, [], []
-    if not 1 <= p.people <= 6:
-        bad.append("players: 1~6명입니다. 7번과 8번 자리는 적이 씁니다")
+    if not 1 <= p.people <= p.most:
+        bad.append(f"players: 1~{p.most}명입니다. 나머지 자리는 적과 골격이 씁니다")
+    elif p.people < p.most and "players" not in d["bend"]:
+        bad.append(f"players: {p.most}명까지 앉을 수 있는데 {p.people}명입니다. 자리를 남기지 마세요. 땅이 모자라면 맵을 키우고, 사용자가 바라거나 컨셉에 꼭 필요하면 bend.players 에 까닭을 적으세요")
     if any(v not in SIZES for v in d["map"]["size"]):
         bad.append(f"map.size: {', '.join(map(str, SIZES))} 가운데 고르세요")
     if d["field"]["share"] not in ("each", "all"):
@@ -76,6 +78,11 @@ def _frame(p):
             dark = set()
         if dark:
             bad.append(f"{', '.join(sorted(dark))}: 파일런에서 멀어 돌아가지 않습니다. 파일런을 가로 7칸, 세로 3칸 안에 두거나 annex 를 쓰세요")
+    low = [f"{h} {x['start']}~{x['levels']}" for h, x in p.lines.items() if x["levels"] < 255 or x["start"]]
+    if low and "levels" not in d["bend"]:
+        bad.append(f"upgrade: 강화는 0단계에서 시작해 255단계까지 엽니다(지금 {', '.join(low)}). 너무 세지면 뒤 라운드의 적을 키우세요. 사용자가 바랐으면 bend.levels 에 그 말을 적으세요")
+    if any(not 0 <= x["start"] <= x["levels"] <= 255 or x["ore"] + x["step"] * x["levels"] > 65535 for x in p.lines.values()):
+        bad.append("upgrade: start 는 0 이상, levels 는 255 이하이고, 마지막 단계의 값이 65535 를 넘지 않아야 합니다")
     for on, rows in ((p.gift, [("gift.enter", p.gift.get("enter"))] + [(f"gift.pads[{i}]", q) for i, q in enumerate(p.gift.get("pads") or [])]),):
         if on and len(on["pads"]) != p.people:
             bad.append(f"gift.pads: 사람 수({p.people})만큼 적으세요")
@@ -194,6 +201,20 @@ def _get(p):
     for i, x in enumerate(d["income"]["tolls"]):
         if set(x) - {"kills", "ore", "gas"} or "kills" not in x or not (x.get("ore") or x.get("gas")):
             bad.append(f"income.tolls[{i}]: {{\"kills\": 마리, \"ore\": 수, \"gas\": 수}} 꼴입니다")
+    given, table = d["options"].get("headcount"), None
+    if given not in (None, "off"):
+        table = given.get("count") if isinstance(given, dict) and "count" in given and set(given) <= {"count", "off"} else None
+        if not table or len(table) != p.people or any(not 20 <= x <= 2000 for x in table):
+            bad.append(f'options.headcount: {{"count": [혼자, 둘, ... 일 때의 %]}} 를 {p.people}개 적거나, 끄려면 "off" 라고 적으세요')
+        elif not p.each and (table[0] != 100 or table != sorted(table)):
+            bad.append("options.headcount.count: 혼자가 100 이고 사람이 늘수록 커져야 합니다. 바탕은 혼자일 때의 적 수입니다")
+    if not bad and p.heads:
+        look.append("인원 보정 꺼짐: 몇 명이 하든 가득 찬 수의 적이 나옵니다" if p.fixed else f"인원 보정 켜짐(적의 수만): 혼자부터 차례로 {' '.join(f'{x}%' for x in p.heads)}. 쌓임 한도와 잡을 수도 같은 비율입니다")
+        for key in ("title", "description", "briefing"):
+            if any(w in "".join(t) for t in [d["text"].get(key) or ""] for w in ("${limit", "${kills", "${downs")):
+                bad.append(f"text.{key}: 시작하기 전에는 몇 명인지 몰라 한도와 잡을 수를 적을 수 없습니다. 임무 목표에 적으세요")
+    elif not bad:
+        look.append("인원 보정: 저마다 자기 길이라 있는 사람의 길에만 적이 나옵니다. 길마다의 수는 몇 명이든 같습니다")
     off = {"kills", "pile", "lives", None}
     if d["options"].get("board") not in off or d["options"].get("board") == "lives" and not p.lose["lives"] or d["options"].get("board") == "pile" and not p.lose["pile"]:
         bad.append("options.board: kills, pile(쌓이면 지는 맵), lives(라이프가 있는 맵) 가운데 하나입니다")
@@ -324,8 +345,7 @@ def _waves(p):
         bad.append(f"waves: 서로 다른 체력 비율이 {len(p.presets)}가지입니다. 60가지까지입니다")
     if not any(len(w["groups"]) > 1 or any(g["burst"] > 1 or g["start"] for g in w["groups"]) for w in p.waves):
         look.append("적이 늘 한 종류씩 고르게 나옵니다. 섞기(groups 여럿), 몰려나오기(burst), 늦게 나오기(start)를 섞으면 덜 지루합니다")
-    most = max(sum(p.born(i, g) for g in w["groups"]) for i, w in enumerate(p.waves))
-    total = ((p.lose["pile"] or 0) + 12 if p.lose["pile"] else round(most * 1.5)) * len(p.lanes) + 90 * p.people + 250     # 적, 사람마다의 부대, 비콘과 건물과 리빌러
+    total = p.crowd() * len(p.lanes) + 50 * p.people + 150     # 적, 사람마다의 부대와 건물, 비콘과 리빌러. 다 만든 뒤 sim.judge 가 놓인 것과 부대를 세어 한 번 더 본다
     if total > 1600:
         bad.append(f"맵의 유닛이 {total}기까지 늘 수 있어 게임의 한도(1700)에 가깝습니다. lose.pile 이나 적의 수를 줄이세요")
     return bad, look

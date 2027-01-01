@@ -10,7 +10,8 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.normpath(os.path.join(HERE, "..", "..", "scripts")))
 import scmap     # noqa: E402
 
-FOE, SYS, NEUTRAL = "Player 7", "Player 8", 12      # 길을 도는 적, 판 전체의 값과 산란하는 것, 견본과 비콘
+# FOE 는 길을 도는 적의 자리표다. 트리거를 다 짠 뒤 plan.foe 로 바꾼다. 보통은 골격(SYS)과 한 자리를 쓰고, 나눠야 하면 7번이다
+FOE, SYS, NEUTRAL = "<적>", "Player 8", 12             # SYS 판 전체의 값과 산란하는 것, NEUTRAL 견본과 비콘
 ME = "Current Player"
 FPS = 1000 / 42                       # Fastest 1초의 프레임
 CYCLE = 2 / FPS                       # 하이퍼 트리거를 깔았을 때 트리거가 한 바퀴 도는 초
@@ -57,7 +58,8 @@ WORKERS = {"Terran SCV", "Zerg Drone", "Protoss Probe"}
 SPARE = ["Dark Swarm", "Disruption Web", "Scanner Sweep", "Nuclear Missile", "Terran Marker", "Zerg Marker", "Protoss Marker", "Norad II (Crashed)", "Ion Cannon",
          "Psi Disrupter", "Power Generator", "Infested Command Center", "Stasis Cell/Prison", "Protoss Temple", "Xel'Naga Temple", "Warp Gate", "Cantina (Unused)",
          "Mining Platform (Unused)", "Ruins (Unused)", "Khadarin Crystal Formation (Unused)", "Overmind Cocoon", "Independent Command Center (Unused)",
-         "Independent Starport (Unused)", "Independent Jump Gate (Unused)", "Mature Crysalis", "Zerg Overmind", "Zerg Overmind (With Shell)", "Zerg Cerebrate Daggoth", "Zerg Cerebrate"]
+         "Independent Starport (Unused)", "Independent Jump Gate (Unused)", "Mature Crysalis", "Zerg Overmind", "Zerg Overmind (With Shell)", "Zerg Cerebrate Daggoth", "Zerg Cerebrate",
+         "Left Upper Level Door", "Right Upper Level Door", "Left Pit Door", "Right Pit Door", "Left Wall Flame Trap", "Right Wall Flame Trap"]
 # 비콘 옆에 놓고 이름으로 값을 보여 주는 물건. 미네랄은 남은 양도 값과 같게 맞춘다
 SIGNS = ["Mineral Field (Type 1)", "Mineral Field (Type 2)", "Mineral Field (Type 3)", "Khaydarin Crystal", "Uraj Crystal", "Khalis Crystal", "Psi Emitter", "Data Disc",
          "Young Chrysalis", "Flag", "Mineral Cluster Type 1", "Mineral Cluster Type 2", "Protoss Vespene Gas Orb Type 1", "Protoss Vespene Gas Orb Type 2",

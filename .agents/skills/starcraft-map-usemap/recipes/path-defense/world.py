@@ -41,7 +41,7 @@ def parse(text):
 
 
 class World:
-    def __init__(self, triggers, locations, units, seats=(1,), seed=0, allies=None, names=None):
+    def __init__(self, triggers, locations, units, seats=(1,), seed=0, computers=("Player 7", "Player 8"), names=None):
         """triggers: parse 의 결과, locations: {이름: 픽셀 네모}, units: [(유닛, x, y, 주인)], names: 트리거 글의 이름 → units.dat 의 이름."""
         self.table, self.rng, self.seats = unit_table(), random.Random(seed), list(seats)
         self.places, self.names = {k: list(v) for k, v in locations.items()}, names or {}
@@ -49,7 +49,7 @@ class World:
         self.kills, self.score, self.switch = collections.defaultdict(collections.Counter), collections.Counter(), {}
         self.timer, self.now, self.said, self.ended, self.left, self.lost = 0.0, 0.0, collections.defaultdict(list), {}, set(), []
         self.crew = [f"Player {p}" for p in self.seats]
-        self.players = self.crew + ["Player 7", "Player 8"]
+        self.players = self.crew + list(computers)
         for name, x, y, owner in units:
             if owner > 8 or f"Player {owner}" in self.players:
                 self.units.append(Unit(f"Player {owner}", name, x, y, self.table))
@@ -243,20 +243,20 @@ def load(plan, cli, things):
     rows, places = parse(cli.trigger_text()), {k: [v * 32 for v in b] for k, b in plan.locations().items()}
     names = {b: a for a, b in OTHER.items()} | {MINE: "Spider Mine"}
     units = [(u, x * 32, y * 32, o) for u, (x, y), o, _ore, _safe in things if u not in ("Map Revealer", "Start Location")]
-    return lambda seats, seed=0: World(rows, places, units, seats, seed, names=names)
+    return lambda seats, seed=0: World(rows, places, units, seats, seed, [f"Player {c}" for c in plan.computers], names)
 
 
 def verify(plan, make, full=False):
     """이기고 지는 것이 반드시 나는지 본다. 까닭들을 돌려준다. full 이면 자리마다, 도중에 나가는 것까지."""
     bad, longest = [], sum(plan.clock(i) for i in range(len(plan.waves))) * TICK + plan.d["ready"] + 60
-    everyone, foe = list(plan.humans), "Player 7"
+    everyone, foe = list(plan.humans), plan.foe
 
     def killer(delay, spare=0):
         """나온 지 delay 초가 된 적을 모두 잡는 손. spare 면 마지막 라운드의 적을 그만큼 남긴다."""
         def step(w):
             if int(w.now / CYCLE) % 6:
                 return
-            rows = [u for u in w.units if u.owner in (foe, "Player 8") and (u.men or u.building) and not (u.owner == "Player 8" and not any(m["hp"] and m["unit"] == u.name for m in plan.mothers))]
+            rows = [u for u in w.units if u.owner in (foe, "Player 8") and (u.men or u.building) and not any(not m["hp"] and m["unit"] == u.name for m in plan.mothers)]
             rows = [u for u in rows if w.now - u.born >= delay]
             if spare and w.deaths[w.wavekey] >= len(plan.waves):
                 rows = rows[:max(0, len([u for u in w.units if u.owner == foe]) - spare)]

@@ -351,10 +351,9 @@ class Ground:
             for k, b in p.locations().items():
                 if k.startswith("arena_far") and self.spot(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) not in floor:
                     self.faults.append(f"arena: 유닛을 흩뜨릴 구석({(b[0] + b[2]) / 2:.0f}, {(b[1] + b[3]) / 2:.0f})이 못 걷는 땅입니다. 방의 네 구석에서 5칸 안쪽까지 바닥을 칠하세요")
-            at = tuple(map(int, p.arena_place(*p.arena["boss"])))
-            for b in p.arena["bosses"]:
+            for at, b in ((tuple(map(int, p.arena_place(p.arena["boss"][0] + x, p.arena["boss"][1]))), b) for x in (0, -12, 12) for b in p.arena["bosses"]):
                 if self.cli.nearest_legal(b["unit"], *at, self.w, self.h) != at:
-                    self.faults.append(f"arena.boss: 이 바닥에는 {b['unit']} 을 못 지어 보스가 안 나옵니다. 그 자리를 건물을 지을 수 있는 바닥으로 칠하세요")
+                    self.faults.append(f"arena.boss: ({at[0]}, {at[1]}) 바닥에는 {b['unit']} 을 못 지어 보스가 안 나옵니다. 그 자리와 양옆 12칸을 건물을 지을 수 있는 바닥으로 칠하세요")
 
     def _bases(self, homes, ground):
         """본건물과 자원이 설 자리인지, 건물로 길을 막을 수 있는지."""
@@ -442,6 +441,8 @@ class Ground:
         """두대드를 놓지 않을 칸: 길 가운데, 비콘, 건물, 나오는 곳."""
         p, out = self.p, set()
         boxes = list(self.busy()) + [b for k, b in p.locations().items() if " r" not in k and not k.endswith("zone")]
+        for n in range(1, len(p.halls) + 1):               # 나눠 세우는 그림
+            boxes += [(x - 1.5 - m / 2, y - 1, x + 1.5 + m / 2, y + 1) for x, y, m in p.pictures(n)]
         for q in p.humans if p.build else ():              # 본건물이 설 자리와 둘레
             x, y = p.place(q, *p.build["bases"][q - 1]["at"])
             boxes.append((x - 4, y - 3, x + 4, y + 4))

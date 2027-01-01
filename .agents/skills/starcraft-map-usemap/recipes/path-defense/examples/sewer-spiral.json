@@ -5,10 +5,9 @@
   "강화할 돈 50원을 걸고 500원을 노려 볼까",
   "마법 유닛을 사서 직접 쏠까, 쏘는 유닛을 늘릴까"
  ],
- "players": 3,
  "ready": 30,
  "target": {
-  "people": 3,
+  "people": 4,
   "level": "normal",
   "minutes": [
    9,
@@ -17,8 +16,8 @@
  },
  "map": {
   "size": [
-   96,
-   96
+   128,
+   128
   ],
   "tileset": "Badlands",
   "base": "Water",
@@ -175,7 +174,13 @@
    },
    {
     "at": [
-     54,
+     44,
+     2
+    ]
+   },
+   {
+    "at": [
+     86,
      2
     ],
     "flip": "h"
@@ -183,9 +188,29 @@
    {
     "at": [
      2,
-     54
+     44
+    ]
+   },
+   {
+    "at": [
+     86,
+     44
+    ],
+    "flip": "h"
+   },
+   {
+    "at": [
+     2,
+     86
     ],
     "flip": "v"
+   },
+   {
+    "at": [
+     86,
+     86
+    ],
+    "flip": "hv"
    }
   ],
   "roads": [
@@ -249,8 +274,8 @@
   "spots": [
    {
     "at": [
-     55,
-     55
+     45,
+     45
     ]
    }
   ],
@@ -263,22 +288,46 @@
  },
  "annex": [
   [
-   4,
-   42,
-   32,
-   47
+   50,
+   88,
+   78,
+   93
   ],
   [
-   62,
-   42,
-   90,
-   47
+   50,
+   93,
+   78,
+   98
   ],
   [
-   4,
-   49,
-   32,
-   54
+   50,
+   98,
+   78,
+   103
+  ],
+  [
+   50,
+   103,
+   78,
+   108
+  ],
+  [
+   50,
+   108,
+   78,
+   113
+  ],
+  [
+   50,
+   113,
+   78,
+   118
+  ],
+  [
+   50,
+   118,
+   78,
+   123
   ]
  ],
  "runner": {
@@ -645,8 +694,7 @@
  "upgrade": {
   "ore": 20,
   "step": 0,
-  "percent": 20,
-  "levels": 60
+  "percent": 20
  },
  "income": {
   "start": {
@@ -667,40 +715,40 @@
   "roach": {
    "unit": "Zerg Zergling",
    "name": "바퀴",
-   "hp": 21
+   "hp": 38
   },
   "slug": {
    "unit": "Zerg Defiler",
    "name": "민달팽이",
-   "hp": 57
+   "hp": 58
   },
   "moth": {
    "unit": "Zerg Mutalisk",
    "name": "나방",
-   "hp": 49
+   "hp": 38
   },
   "croc": {
    "unit": "Zerg Hydralisk",
    "name": "하수도 악어",
-   "hp": 563,
+   "hp": 346,
    "armor": 2
   },
   "mutant": {
    "unit": "Infested Kerrigan (Infested Terran)",
    "name": "감염자",
-   "hp": 489,
+   "hp": 225,
    "armor": 2
   },
   "golem": {
    "unit": "Protoss Dragoon",
    "name": "쓰레기 골렘",
-   "hp": 874,
+   "hp": 477,
    "armor": 5
   },
   "king": {
    "unit": "Zerg Ultralisk",
    "name": "악어 왕",
-   "hp": 1680,
+   "hp": 842,
    "armor": 8
   }
  },
@@ -724,7 +772,7 @@
  },
  "text": {
   "title": "하수도 소용돌이 미로 막기",
-  "description": "1~3인 협동. 저마다 소용돌이 길 안쪽에서 괴물을 막습니다. 라이프 40을 다 같이 씁니다.",
+  "description": "1~7인 협동. 저마다 소용돌이 길 안쪽에서 괴물을 막습니다. 라이프 40을 다 같이 씁니다.",
   "forces": [
    "정비반",
    "하수도 괴물"
@@ -763,7 +811,6 @@
   "life": "라이프 ${n}",
   "beacon": "코인을 올리는 곳",
   "got": "\u0007${what}\u0002 받았습니다",
-  "poor": "\u0003${price를}\u0002 한꺼번에 올려야 합니다",
   "fade": "\u0006${name가}\u0002 부서졌습니다. 이제 산 유닛으로 막으세요",
   "crowded": "\u0006정비실이 꽉 찼습니다.\u0002 유닛을 옮기세요",
   "sold_out": "\u0006다 팔렸습니다\u0002",
@@ -788,7 +835,7 @@
    "groups": [
     {
      "foe": "roach",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -800,7 +847,7 @@
    "groups": [
     {
      "foe": "roach",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     }
@@ -812,7 +859,7 @@
    "groups": [
     {
      "foe": "slug",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -824,13 +871,13 @@
    "groups": [
     {
      "foe": "slug",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     },
     {
      "foe": "roach",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100,
      "start": 15,
@@ -844,7 +891,7 @@
    "groups": [
     {
      "foe": "moth",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -856,7 +903,7 @@
    "groups": [
     {
      "foe": "moth",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     }
@@ -868,7 +915,7 @@
    "groups": [
     {
      "foe": "croc",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -880,13 +927,13 @@
    "groups": [
     {
      "foe": "croc",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     },
     {
      "foe": "slug",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100,
      "start": 18,
@@ -900,7 +947,7 @@
    "groups": [
     {
      "foe": "mutant",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -912,7 +959,7 @@
    "groups": [
     {
      "foe": "mutant",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     }
@@ -924,7 +971,7 @@
    "groups": [
     {
      "foe": "golem",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -936,13 +983,13 @@
    "groups": [
     {
      "foe": "golem",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     },
     {
      "foe": "moth",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100,
      "start": 20,
@@ -956,7 +1003,7 @@
    "groups": [
     {
      "foe": "king",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 50
     }
@@ -968,7 +1015,7 @@
    "groups": [
     {
      "foe": "king",
-     "gap": 0.3,
+     "gap": 0.7,
      "room": 1,
      "hp": 100
     }

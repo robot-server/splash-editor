@@ -152,6 +152,8 @@ def main(argv=None):
                         data["foes"][k]["hp"] = f["hp"]
                     for m, row in zip(p.d["modes"], data.get("modes", [])):
                         row["hp"] = m["hp"]
+                    if p.heads and not p.each and not p.fixed:
+                        data.setdefault("options", {})["headcount"] = {"count": p.heads}
                     for b, row in zip(p.arena.get("bosses", []), (data.get("arena") or {}).get("bosses", [])):
                         row["hp"] = b["hp"]
                     for m, row in zip(p.mothers, data.get("mothers", [])):
