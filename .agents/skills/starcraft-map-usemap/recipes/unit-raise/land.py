@@ -232,9 +232,9 @@ class Ground:
 
     def bar(self):
         """못 짓는 바닥이 벼랑 옆에 남긴 틈을 메운다. 붓은 벼랑에 붙은 한두 칸을 원래 바닥으로 두는데, 거기에 터렛이 들어간다."""
-        zone = {c for c in self.far if c in self.build and self.shut(c)}
-        if not zone:
+        if not barren(self.d):
             return
+        zone = {c for c in self.far if c in self.build and self.shut(c)}
         name = self.d["build"]["floor"]
         pair = flat(self.number, name)
         if scmap.tileset_tiles(self.cli, self.number)[pair[0] << 4][2]:
@@ -243,7 +243,16 @@ class Ground:
         for x, y in gap:
             self.cli.paste_tiles(x, y, [[(pair[x % 2] << 4) + self.rng.randrange(4)]])
         self.build -= gap
+        base = flat(self.number, self.d["land"]["floor"])
+        for x, y in self.under() & (self.whole - self.build):       # 서 있는 것이 건물이면 그 밑만 지을 수 있는 바닥으로 둔다. 건물이 덮고 있어 다른 것은 못 짓는다
+            self.cli.paste_tiles(x, y, [[base[x % 2] << 4]])
+            self.build.add((x, y))
         self.cli._tile_grid = None
+
+    def under(self):
+        """서 있는 건물(환전소 따위)이 덮는 칸."""
+        spots, field = self.plan.spots(), (self.plan.field or {}).get("at", [])
+        return {c for key, unit in self.plan.keeper.items() if self.plan.stat(unit)["place_w"] > 1 for at in [spots[key], *(field if key == "heal" else [])] for c in self.foot(unit, at)}
 
     def shut(self, c):
         """회복·환전 구역 안의 칸인가."""
@@ -252,7 +261,8 @@ class Ground:
     def room_to_build(self):
         """회복·환전 구역에 걸쳐 지을 수 있는 자리 [(건물, 왼쪽 위 칸)]. 비어 있어야 한다."""
         rows = [(b["unit"], self.plan.stat(b["unit"])) for b in (self.d["build"] or {}).get("list", [])]
-        return [(unit, c) for unit, s in rows for c in self.far for cells in [{(c[0] + i, c[1] + j) for i in range(s["place_w"]) for j in range(s["place_h"])}] if cells <= self.build and any(u in self.far and self.shut(u) for u in cells)]
+        taken = self.under()
+        return [(unit, c) for unit, s in rows for c in self.far for cells in [{(c[0] + i, c[1] + j) for i in range(s["place_w"]) for j in range(s["place_h"])}] if cells <= self.build and not cells & taken and any(u in self.far and self.shut(u) for u in cells)]
 
     def gaps(self, mini, half):
         return {(x, y) for y in range(self.h * 2) for x in range(self.w * 2)
@@ -321,6 +331,11 @@ class Ground:
         bad += [x for t in plan.towns for x in [self.settle_town(t)] if x]
         self.goals = placed + [t["at"] for t in plan.towns]
         block = set().union(*(self.foot(s["unit"], s["at"]) for s in plan.sites), *(self.foot(u, at) for t in plan.towns for u, *at in t["placed"] if plan.stat(u)["place_w"] > 1)) if placed else set()
+        for key, unit in plan.keeper.items():            # 건물을 세워 둔 자리는 길로 치지 않는다
+            if plan.stat(unit)["place_w"] * plan.stat(unit)["place_h"] > 1:
+                for at in [plan.spots()[key]] + ((plan.field or {}).get("at", []) if key == "heal" else []):
+                    block |= self.foot(unit, at)
+                    self.busy |= self.foot(unit, at, 1)
         # 지키는 적과 장식 건물은 벼랑에 붙인다. 길 가운데는 비운다
         plan.posts, plan.clutter, spread = [], [], []
         for r in d["rooms"]:

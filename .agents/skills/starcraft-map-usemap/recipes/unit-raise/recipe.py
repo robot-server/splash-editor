@@ -20,7 +20,7 @@ import land
 import plan as planner
 import rules
 import triggers
-from common import FOE, FRAMES, TILESETS, RecipeError, install, scmap
+from common import FOE, FRAMES, TILESETS, RecipeError, install, scmap, unit_facts
 
 import fix_names      # noqa: E402
 import spawn_spots    # noqa: E402
@@ -69,9 +69,12 @@ def values(p):
             out[n] = {"hp": round(s["hp"] * t["hp"]), "shield": round(s["shields"] * t["hp"]), "armor": s["armor"], "ore": s["minerals"], "seconds": s["build_time"] / FRAMES, "guns": guns}
     if p.healer:
         out[p.number(p.healer["unit"])] = {"hp": 60, "shield": 0, "armor": 0, "ore": p.healer["price"], "seconds": p.healer["seconds"], "guns": {}}
-    for unit, one in [(planner.WORKER, p.build["worker"]), *((b["unit"], b) for b in p.build["list"])] if p.build else []:
+    for unit, one in [(p.worker, p.build["worker"]), *((b["unit"], b) for b in p.build["list"])] if p.build else []:
         n = p.number(unit)
-        out[n] = {"hp": one["hp"], "shield": 0, "armor": p.stats[n]["armor"], "ore": one["price"], "seconds": one["seconds"], "guns": {g: (one["hit"], 0) for g in p.guns(n)} if one.get("hit") else {}}
+        out[n] = {"hp": one["hp"], "shield": one.get("shield") or 0, "armor": p.stats[n]["armor"], "ore": one["price"], "seconds": one["seconds"], "guns": {g: (one["hit"], 0) for g in p.guns(n)} if one.get("hit") else {}}
+    for unit in p.loads():                           # 탄은 트리거가 채운다. 눌러도 돈이 안 들게 둔다
+        s = p.stat(unit_facts.AMMO[unit])
+        out[p.number(s["name"])] = {"hp": s["hp"], "shield": s["shields"], "armor": s["armor"], "ore": 0, "seconds": 1, "guns": {}}
     return out
 
 
@@ -86,7 +89,8 @@ def buttons(p):
         open_["fight"].pop(15, None)
     made = {p.ours[k]["id"] for k in (p.train or {}).get("units", [])} | ({p.number(p.healer["unit"])} if p.healer else set())
     made |= {bw.MORPH[n][0] for n in made if n in bw.MORPH}
-    made |= {p.number(u) for u in (planner.WORKER, *(b["unit"] for b in p.build["list"]))} if p.build else set()
+    made |= {p.number(u) for u in (p.worker, *(b["unit"] for b in p.build["list"]))} if p.build else set()
+    made |= {p.number(unit_facts.AMMO[u["unit"]]) for u in p.ours.values() if u["unit"] in unit_facts.AMMO}      # 탄이 막혀 있으면 트리거로도 안 채워진다
     top = p.d["upgrade"]["max"]
     return made, {i: top if full else 1 for i, full in open_["fight"].items()}, open_["extra"], open_["learn"], open_["free"]
 
