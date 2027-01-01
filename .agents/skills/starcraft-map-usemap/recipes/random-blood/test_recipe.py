@@ -1037,6 +1037,20 @@ class TeamsMap(unittest.TestCase):
         self.assertGreater(len(shown), 60)
         self.assertEqual([s for s in shown if MARK not in s], [])
 
+    def test_computers_know_the_ground_they_build_on(self):
+        """게임은 주인이 안 가 본 땅에 건물을 안 세운다. 컴퓨터의 가리개는 걷고 사람의 것은 그대로 둔다."""
+        for name, d in (("teams", team_play()), ("three", team_play(three_teams, FROST))):
+            raw, at = read(os.path.join(TMP.name, name + ".scx"))
+            w, h = d["map"]["size"]
+            mask, humans = raw[at["MASK"]:at["MASK"] + w * h], d["players"]["humans"]
+            for p in range(1, 9):
+                self.assertEqual({v >> (p - 1) & 1 for v in mask}, {int(p <= humans)}, (name, p))
+        for text in (self.text, self.three):        # 사람이 트리거로 세우는 건물은 없다
+            core = {load()["units"]["core"]["unit"], load(FROST)["units"]["core"]["unit"]}
+            for block in text.split("Trigger(")[1:]:
+                if any(f'Create Unit("Current Player", "{c}"' in block for c in core):
+                    self.assertTrue({int(n) for n in re.findall(r"Player (\d)", block.split("{")[0])} <= {6, 7, 8})
+
     def test_shared_values_sit_on_computers(self):
         """빈자리나 나간 사람의 칸에는 적히지 않는다. 남이 읽거나 쓰는 값은 컴퓨터 칸에만 둔다."""
         mine = {G.SLOT[n] for n in ("on", "bye")}       # 뛰는 사람만 켜는 값이라 0 으로 읽히면 "없음" 이 맞다

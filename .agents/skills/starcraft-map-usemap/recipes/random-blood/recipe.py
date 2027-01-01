@@ -1023,6 +1023,9 @@ def check_saved(cli, design: dict, stats: dict, ids: dict, looks: list[dict]) ->
         more[design["units"]["detector"]["unit"]] = seats
     for name, n in more.items():
         p.need(count(name) >= n, name, f"{n}개여야 하는데 맵에는 {count(name)}개입니다")
+    w, h = design["map"]["size"]
+    dark = [n for n in bots(design) if any(v >> (n - 1) & 1 for v in raw[body["MASK"]:body["MASK"] + w * h])]
+    p.need(not dark, "MASK", f"컴퓨터 {', '.join(map(str, dark))}번에게 검은 땅이 남아 트리거로 세우는 건물이 안 섭니다")
     if teams.spec(design):
         p += teams.check_forces(raw, body["FORC"], teams.of(design))
     return p
@@ -1195,9 +1198,20 @@ def check_bodies(cli, design: dict, stats: dict) -> Problems:
     return p
 
 
+def bots(design: dict) -> list[int]:
+    """컴퓨터의 자리 번호."""
+    humans = design["players"]["humans"]
+    return list(range(humans + 1, humans + design["players"]["computers"] + 1))
+
+
 def light(cli, design: dict) -> None:
-    """처음부터 보이는 곳. 안 가 본 곳은 검은 것이 기본이고, 비콘 자리와 가운데는 늘 밝힌다. 제 방은 제 유닛이 밝힌다."""
+    """처음부터 보이는 곳. 안 가 본 곳은 검은 것이 기본이고, 비콘 자리와 가운데는 늘 밝힌다. 제 방은 제 유닛이 밝힌다.
+
+    컴퓨터의 가리개는 모두 걷는다. 게임은 건물의 주인이 안 가 본 땅에는 트리거로도 건물을 안 세운다(OpenBW 의 can_place_building).
+    가리개는 플레이어마다 따로라 사람의 화면은 그대로 검다."""
     humans, plan = design["players"]["humans"], design["map"]
+    if design["players"]["computers"]:
+        cli.edit("fog", "all", cli.path, ",".join(str(p) for p in bots(design)), "off")
     if sight(design) == "all":
         scmap.reveal_for_all(cli, humans, spacing=18)
         return

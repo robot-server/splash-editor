@@ -519,6 +519,7 @@ python3 recipe.py --design my.json --extra boss.json --extra-triggers boss.txt o
   유닛, 갈 곳, 상태와 팀 합계를 그 팀 컴퓨터의 칸에 적는다(`Teams.spot`). `trigger_run.py` 도 그런 자리에 적은 것은 버린다.
 - 사람 트리거에서 `Wait` 를 쓰면 하이퍼 트리거와 엉켜 그 사람의 트리거가 모두 멈춘다. 시간은 죽음 수로 센다.
 - 숫자를 적는 칸으로 `Unused Zerg Building 2` 를 쓰지 않는다. CLI 가 145번(`Unused Zerg Building 1`)으로 저장해 두 값이 섞인다. 저장한 번호가 다르면 맵을 만들지 않는다.
+- 게임은 건물의 주인이 안 가 본 검은 땅에는 트리거로도 건물을 안 세운다. 컴퓨터의 가리개(MASK)는 레시피가 모두 걷는다. 사람 것으로 건물을 세우는 트리거를 얹으면 그 사람이 먼저 가 본 자리여야 한다.
 - 벙커를 다른 플레이어에게 주거나 옮기면 탈락한다. `SLOTS` 의 건물을 만들어도 안 된다.
 - 설계가 쓰는 유닛의 이름과 능력치는 `looks` 가 아니라 설계에서 고친다.
 - 1초에 12번 도니 `Preserve Trigger` 를 쓰는 `Create Unit` 에는 멈출 조건을 꼭 단다.
@@ -794,7 +795,7 @@ python3 recipe.py --design my-design.json --options examples/options/eud-grades-
   같은 바퀴에 이긴다. 먼저 탈락하거나 나간 사람이 있어도 끝나고, 나간 사람의 킬은 팀 합계에 남는다. 세 팀에 한 사람 목표로도 끝난다.
 - `eud_grades` 를 켠 `lake` 를 지었다. 모의 검사와 `eud check` 를 지났고 EUD 는 24자리다. 맵 검사기가 막는 문제가 없고 버튼은 17개, 0개로
   끈 맵과 같다. 저장한 맵의 EUD 를 주소에서 되짚어, 정한 무기와 유닛의 칸만 바뀌고 기본 유닛과 캐논은 그대로인 것을 보았다. 팀전과 함께 켠 맵도 같다.
-- `test_recipe.py` 122개를 모두 지난다. 사용자가 할 법한 말 열둘을 설계만 고쳐 되는지 보는 시험(`Asked`)이 들어 있다.
+- `test_recipe.py` 123개를 모두 지난다. 사용자가 할 법한 말 열둘을 설계만 고쳐 되는지 보는 시험(`Asked`)이 들어 있다.
 
 못 한 것:
 
