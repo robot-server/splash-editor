@@ -72,8 +72,16 @@ def clear(d=None):
     return d
 
 
+def teams():
+    """맞힌 사람마다 점수를 얻는 팀전. 1, 2번과 3, 4번이 맞선다."""
+    d = new("desert-teams")
+    d["rules"].update(team_count="each", teams=[dict(name="북", people=[1, 2, 5]), dict(name="남", people=[3, 4, 6, 7])])
+    return d
+
+
 def private(d):
     """저마다 따로 쓰는 무대."""
+    d["map"]["size"] = [64, 128]
     b = d["boards"]["얼음판"]
     b["at"] = [[17, 4 + 15 * i] for i in range(d["players"])]
     return d
@@ -106,6 +114,10 @@ def refuse():
     broken("답이 틀렸습니다", lambda d: d["questions"][1].update(proof=dict(left=dict(shown="Zerg Zergling"), op="=", right=4, then="맞다"), show=[dict(at=1, make={"unit": "Zerg Zergling", "n": 3, "in": "왼쪽 금"})]))
     broken("하나씩 모두 적으세요", lambda d: q0(d)["picks"].pop("왼쪽"), "desert-teams")
     broken("똑같은 보기", lambda d: q0(d)["picks"].update(왼쪽="열하나"), "desert-teams")
+    broken("자리가 놉니다", lambda d: d.update(players=4))
+    d = new()
+    d["players"], d["asked"] = 4, {"players": "넷이서만 할 거라고 함"}
+    ok(not faults(d), f"까닭을 적었는데 막습니다 {faults(d)[:2]}")
     broken("tuned_for", lambda d: d.update(tuned_for=9))
     d = new()
     d["rules"]["lives"], d["difficulty"] = 1, "어려움"
@@ -122,7 +134,7 @@ def refuse():
     broken("땅 안이거나", lambda d: d["boards"]["얼음판"].update(start=[5, 6]))
     broken("알아볼 것이 없습니다", lambda d: d["boards"]["얼음판"]["lands"][0].pop("mark"))
     broken("맵 밖", lambda d: d["boards"]["얼음판"].update(at=[[40, 24]]))
-    broken("사람 수(3)만큼", lambda d: d["boards"]["얼음판"].update(at=[[2, 2], [2, 30]]))
+    broken("사람 수(7)만큼", lambda d: d["boards"]["얼음판"].update(at=[[2, 2], [2, 30]]))
     broken("혼자 돌아다니거나", lambda d: d.update(runner="Ursadon (Ice World Critter)", names={"Ursadon (Ice World Critter)": "곰"}))
     broken("설치본에 없습니다", lambda d: d["sounds"].update(win="sound\\Misc\\Nothing.wav"))
     broken("모르는 자리표", lambda d: d["text"].update(right="{name} 님 맞힘"))
@@ -144,6 +156,10 @@ def refuse():
     ok(not bank.likeness(EX["desert-teams"], EX["ice-sums"], "예시"), "두 예시가 닮았습니다")
 
 
+    # 구역이 한눈에 갈려야 한다
+    broken("brush(ISOM)", lambda d: d["map"]["paint"][1].update(how="brush"))
+
+
 # --- 트리거 돌리기 ---
 
 RIGHT, WRONG = (lambda who, c, s: True), (lambda who, c, s: False)
@@ -153,6 +169,11 @@ hears = lambda w, text, who=None: [t for t, p, x in w.said if text in x and (who
 
 def play():
     go = lambda d, **k: engine.run(d, STATS, **k)[0]
+    # 값마다 칸이 다르고, 저장할 때 바뀌는 이름을 안 쓴다
+    for n in EX:
+        cell = rules.cells(new(n), STATS)
+        for who in (rules.OWN, [k for k in cell if k not in rules.OWN]):
+            ok(len({STATS[cell[k]]["id"] for k in who}) == len(who) and "Unused Zerg Building 2" not in cell.values(), f"{n}: 두 값이 한 칸을 씁니다")
     # 어느 자리에 혼자 앉아도 이기고 진다. 죽은 자리에 적는 일이 없다
     for name in EX:
         for p in range(1, EX[name]["players"] + 1):
@@ -266,16 +287,16 @@ def play():
     w = go(d, present=(1, 2, 3), good=lambda who, c, s: who != "Player 3")
     ok(set(ends(w).values()) == {"Defeat"} and w.var("misses") == 3, f"모두 맞혀야 넘김 {ends(w)}")
     # 팀
-    w = go(new("desert-teams"), present=(1, 2, 3), good=lambda who, c, s: who != "Player 3")
+    w = go(teams(), present=(1, 2, 3), good=lambda who, c, s: who != "Player 3")
     ok(ends(w) == {"1": "Victory", "2": "Victory", "3": "Defeat"} and w.score["Player 1"] == w.score["Player 2"], f"팀 {ends(w)} {w.score}")
-    w = go(new("desert-teams"), present=(1, 2))
+    w = go(teams(), present=(1, 2))
     ok(set(ends(w).values()) == {"Victory"}, "상대 팀이 없을 때 목표로 못 이깁니다")
-    d = new("desert-teams")
+    d = teams()
     d["rules"]["team_count"] = "all"
     w = go(d, present=(1, 2, 3), good=lambda who, c, s: who != "Player 2")
     ok(ends(w)["3"] == "Victory" and w.score["Player 1"] == 0, f"팀 모두 {w.score}")
-    a, _ = engine.run(new("desert-teams"), STATS, bet=True)
-    b, _ = engine.run(new("desert-teams"), STATS, good=WRONG, bet=True)
+    a, _ = engine.run(teams(), STATS, bet=True)
+    b, _ = engine.run(teams(), STATS, good=WRONG, bet=True)
     ok(a.score["Player 1"] == 2 * 7 + 2 + 2 * 7 and b.score["Player 1"] == 0 and hears(b, "걸었다가"), f"걸기 {a.score} {b.score}")
     # 패자부활
     d = new()
@@ -331,7 +352,7 @@ def asks():
         return d
 
     def space(d):
-        d["map"].update(tileset=1, base="Space", paint=[{**p, "terrain": {"Ice": "Platform", "Snow": "Dark Platform"}[p["terrain"]]} for p in d["map"]["paint"]])
+        d["map"].update(tileset=1, base="Space", paint=[{**p, "terrain": {"Ice": "Plating", "Snow": "Dark Platform", "Dirt": "Rusty Pit"}[p["terrain"]]} for p in d["map"]["paint"]])
         for x in d["boards"]["얼음판"]["lands"]:
             x["mark"]["terrain"] = "Plating"
         return d
@@ -376,11 +397,12 @@ def asks():
         return d
 
     def eased(d):
-        d["rules"]["lives"], d["difficulty"] = [2, 1], "어려움"
+        d["rules"]["lives"], d["difficulty"] = [2, 1], "보통"
         return d
 
     def together(d):
         clear(d)["rules"]["win"].update(need="all", goal=6, misses=1)
+        d["tuned_for"] = 2
         d["difficulty"] = "아주 어려움"
         return d
     said = {"20문제 넘게 길게 해 줘": eleven, "우주 기지로 해 줘": space, "컴퓨터랑 겨루게 해 줘": rival, "주제는 우리가 투표로 고르게": vote, "마지막 문제는 점수 세 배로": triple,
@@ -412,8 +434,29 @@ def map_():
         got = [x for x in recipe.paint(os.path.join(tmp, "p.scx"), d)[1] if "몸이 벽에" in x]
         ok(len(got) == 1 and "SCV" in got[0], f"벽에 닿은 유닛 {got}")
         d = new()
-        d["map"]["paint"].append(dict(how="tile", terrain="없음", board="얼음판", shape=[["b", 16, 0, 1, 14]]))
+        d["map"]["paint"].append(dict(how="tile", terrain="없음", board="얼음판", shape=[["b", 15, 2, 12, 1], ["b", 15, 11, 12, 1], ["b", 15, 2, 1, 10]]))
         ok(any("걸어서 갈 수 있는 곳이" in x for x in recipe.paint(os.path.join(tmp, "b.scx"), d)[1]), "끊긴 땅이 통과합니다")
+        d = new()
+        d["map"]["paint"][1]["terrain"] = "Ice"          # 왼쪽 땅이 길과 같은 색
+        ok(any("어디까지가 그 땅인지" in x for x in recipe.paint(os.path.join(tmp, "e.scx"), d)[1]), "구역이 안 보이는데 통과합니다")
+        d = new()
+        for x in d["map"]["paint"][2:3] + [d["boards"]["얼음판"]["lands"][1], dict(shape=[d["map"]["paint"][0]["shape"][0]])]:
+            box = x["box"] if "box" in x else x["shape"][0]
+            if "box" in x:
+                box[0] += 4
+            elif box[1] == 13:
+                box[3] += 4
+            else:
+                box[1] += 4
+        ok(any("마음" in x or "왔다 갔다" in x for x in recipe.paint(os.path.join(tmp, "g.scx"), d)[1]), "땅 사이가 먼데 통과합니다")
+        d = new("desert-teams")
+        ok(recipe.locations(d)["천막1 왼쪽"][2:] == (11, 9), "테두리가 답으로 안 들어갑니다")
+        d["boards"]["천막"]["lands"][0].pop("edge")
+        ok(any("테두리가 1칸" in x for x in recipe.paint(os.path.join(tmp, "f.scx"), d)[1]), "답으로 안 치는 테두리가 통과합니다")
+        cli = recipe.scmap.new_map(os.path.join(tmp, "n.scx"), 64, 64, 0, terrain="Dirt", melee=False)
+        text = rules.trig(["Player 8"], ['Deaths("Player 8", "Unused Zerg Building 2", Exactly, 1)'], ['Set Deaths("Player 8", "Terran Academy", Set To, 1)']) + "\n"
+        cli.apply_triggers(text)
+        ok(bool(recipe.compiled(cli.path, text, STATS)), "다른 유닛으로 저장된 칸을 못 잡습니다. CLI 가 고쳐졌으면 이 줄과 rules.cells 의 예외를 지운다")
         out = os.path.join(tmp, "c.scx")
         recipe.build(out, new(), STATS)
         ok(recipe.scmap.Cli(out).info()["width"] == 64, "맵을 다시 못 엽니다")

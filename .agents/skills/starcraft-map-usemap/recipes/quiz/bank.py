@@ -10,6 +10,7 @@ import form
 from form import has
 
 TPS = 23.81 / 2                              # 1초에 트리거가 도는 바퀴
+SEATS = 7                                    # 사람이 앉을 수 있는 가장 많은 자리. 컴퓨터는 P8 하나만 쓴다
 LINES, WIDE, SNUG = 11, 62, 54               # 화면에 남는 줄, 한 줄의 폭(한글 한 자가 2). 남의 유즈맵 41장의 줄 4653개 가운데 95%가 62 안이다
 KNOW = {1: .9, 2: .65, 3: .4, 4: .2}         # 어려움마다 답을 아는 사람의 비율. 짐작한 값이다. 모르면 찍는다
 BANDS = {"쉬움": (.7, 1.0), "보통": (.4, .85), "어려움": (.15, .55), "아주 어려움": (.02, .25)}
@@ -45,6 +46,13 @@ def pace(name, stats):
 
 def lands(d, board):
     return [x["id"] for x in d["boards"][board]["lands"]]
+
+
+def zone(land) -> list:
+    """그 땅을 고른 것으로 치는 네모. 둘레에 두른 테두리까지다."""
+    (x, y, w, h), e = land["box"], land.get("edge", 0)
+    l, t, r, b = e if isinstance(e, list) else [e] * 4
+    return [x - l, y - t, w + l + r, h + t + b]
 
 
 def pools(d):
@@ -230,7 +238,8 @@ def rules(d, stats) -> tuple[list[str], list[str]]:
     bad, look, r, w = [], [], d["rules"], d["rules"]["win"]
     n, by = d["players"], w["by"]
     say = lambda ok, text: None if ok else bad.append(text)
-    say(1 <= n <= 7, "players: 1~7 명입니다. 8번 자리는 컴퓨터가 씁니다")
+    say(1 <= n <= SEATS, f"players: 1~{SEATS} 명입니다. 8번 자리는 컴퓨터가 씁니다")
+    say(n >= SEATS or "players" in d.get("asked", {}), f"players: {n}명이라 {SEATS - n}자리가 놉니다. {SEATS}로 늘리거나 이 칸을 빼세요. 사용자가 적은 인원을 바랐으면 asked.players 에 그 말을 적으세요")
     say(1 <= d["tuned_for"] <= n, f"tuned_for: 1~{n} 명으로 적으세요")
     say(d["difficulty"] in BANDS, f"difficulty: {', '.join(BANDS)} 가운데 고르세요")
     if by not in ("alive", "score", "team", "clear"):
@@ -301,6 +310,8 @@ def rules(d, stats) -> tuple[list[str], list[str]]:
     say(4 <= p["read"] <= 10, "pace.read: 1초에 4~10자로 하세요. 이보다 빠르면 다 못 읽습니다")
     say(1 <= p["ready"] <= 8 and p["after"] <= 8, "pace.ready 는 1~8초, pace.after 는 0~8초로 하세요")
     say(5 <= d["start"]["seconds"] <= 60, "start.seconds: 5~60초로 하세요")
+    if d["start"]["seconds"] + p["ready"] > 12:
+        look.append(f"start.seconds: 첫 문제가 {d['start']['seconds'] + p['ready']:.0f}초 뒤에 뜹니다. 10초 안에 안 뜨면 고장 난 줄 압니다. 줄이고, 긴 설명은 목표창에 적으세요")
     # 차례
     bank, by_id, topics = pools(d), {q["id"]: q for q in d["questions"]}, 0
     say(len(asks(d)) >= 5, f"course: 문제가 {len(asks(d))}번뿐입니다. 5번 이상 내세요")
@@ -466,6 +477,8 @@ def boards(d, stats) -> list[str]:
         w = f"map.paint[{i}]"
         if p["how"] not in ("brush", "tile", "wall") or p["how"] == "brush" and not brush:
             bad.append(f"{w}.how: brush, tile, wall 가운데 고르세요. 타일셋 2 는 brush 를 못 씁니다")
+        if p["how"] == "brush" and "isom" not in d.get("asked", {}):
+            bad.append(f"{w}.how: brush(ISOM)는 경계가 비스듬하고 번져서 어디까지가 어느 땅인지 흐려집니다. tile 로 반듯하게 칠하세요. 사용자가 자연스러운 지형을 바라면 asked.isom 에 그 말을 적으세요")
         if p["how"] == "wall" and m["tileset"] not in ground.WALLS:
             bad.append(f"{w}: 타일셋 {m['tileset']} 에는 건물 벽이 없습니다. 없음 이나 못 걷는 지형으로 막으세요")
         if p["how"] != "wall" and (p.get("terrain") not in kinds or p["how"] == "brush" and p.get("terrain") == ground.VOID):
@@ -489,7 +502,7 @@ def boards(d, stats) -> list[str]:
             bad.append(f"{w}.at: 저마다 따로 쓰는 무대에는 컴퓨터 상대가 설 데가 없습니다. 하나로 하거나 rival 을 빼세요")
         if set(b["places"]) & set(ids) or {"start", "view"} & {*b["places"], *ids}:
             bad.append(f"{w}.places: 땅과 같은 이름이나 start, view 는 못 씁니다")
-        rects = [(x["id"], x["box"]) for x in b["lands"]]
+        rects = [(x["id"], zone(x)) for x in b["lands"]]
         for i, (a, p) in enumerate(rects):
             for c, q in rects[:i]:
                 gap = max(p[0] - q[0] - q[2], q[0] - p[0] - p[2], p[1] - q[1] - q[3], q[1] - p[1] - p[3])

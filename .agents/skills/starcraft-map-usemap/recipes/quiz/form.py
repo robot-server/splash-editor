@@ -39,6 +39,7 @@ TYPES = {
     "acts": (lambda v: isinstance(v, list) and all(isinstance(a, dict) and num(a.get("at")) for a in v), "할 일 목록"),
     "proof": (lambda v: isinstance(v, dict) and set(v) == {"left", "op", "right", "then"} and side(v["left"]) and side(v["right"]) and v["op"] in ("=", "<", ">") and word(v["then"]),
               '{"left", "op", "right", "then"}'),
+    "edge": (lambda v: num(v) and v >= 0 or isinstance(v, list) and len(v) == 4 and all(num(x) and x >= 0 for x in v), "0 이상의 수나 [왼, 위, 오른, 아래]"),
     "need": (lambda v: whole(v) and v > 0 or v in ("half", "most", "all"), "사람 수, half, most, all"),
 }
 STATS = {"hp": "체력", "shields": "방패", "armor": "방어력", "minerals": "미네랄", "gas": "가스", "build_time": "생산 시간(프레임)"}
@@ -68,15 +69,15 @@ STEP = {
     "worth": ("int", 0, "점수를 몇 배로 할지 2~5"), "safe": ("yes", 0, "틀려도 잃지 않는다"), "revive": ("int", 0, "떨어진 사람도 풀고, 맞히면 이 목숨으로 돌아온다")}
 SPEC = {
     "title": ("text", 1, "맵 이름"), "description": ("text", 1, "대기실에서 보이는 설명"), "concept": ("text", 1, "컨셉 한 문장. 맵에는 안 나온다"),
-    "choices": ("texts", 1, "플레이어가 계속 하는 고민 2~3개. 맵에는 안 나온다"), "players": ("int", 1, "사람 수 1~7. 8번 자리는 컴퓨터가 쓴다"),
+    "choices": ("texts", 1, "플레이어가 계속 하는 고민 2~3개. 맵에는 안 나온다"), "players": ("int", 0, "사람 수. 안 적으면 7(8번 자리는 컴퓨터가 쓴다). 적게 하려면 asked.players 에 까닭을 적는다"),
     "difficulty": ("text", 1, "쉬움, 보통, 어려움, 아주 어려움. tuned_for 명이 했을 때의 결과가 이것과 맞는지 본다"),
     "tuned_for": ("int", 1, "몇 명이 하는 것으로 난이도를 맞추나. 사람이 이보다 적어도 봐주지 않고, 많아도 더 어렵게 하지 않는다"),
-    "asked": ("names", 0, "풀 검사 → 까닭(사용자가 한 말). similar 닮음, odds 난이도와 이길 확률, repeat 묶음이 작음"),
+    "asked": ("names", 0, "풀 검사 → 까닭(사용자가 한 말). similar 닮음, odds 난이도와 이길 확률, repeat 묶음이 작음, isom 자연스러운 지형(brush), players 7명보다 적게"),
     "map": ("obj", 1, "맵", {
         "size": ("size", 1, "64 96 128 192 256 가운데"), "tileset": ("int", 1, "0~7. recipe.py --tilesets"), "seed": ("int", 1, "바닥 무늬와 장식만 바꾼다"),
         "base": ("text", 1, "맨 처음 온통 까는 지형. 대개 못 걷는 것. 없음 은 검은 칸"),
         "paint": ("list", 1, "차례로 칠한다. brush 를 먼저 다 칠하고 tile, wall 을 얹는다", {
-            "how": ("text", 1, "brush 자연스러운 경계(ISOM), tile 네모 타일 그대로, wall 건물 벽(못 걷는다)"), "terrain": ("text", 0, "지형 이름이나 없음. wall 은 안 적는다"),
+            "how": ("text", 1, "tile 네모 타일 그대로(기본), wall 건물 벽(못 걷는다), brush 자연스러운 경계(ISOM, asked.isom 이 있을 때만)"), "terrain": ("text", 0, "지형 이름이나 없음. wall 은 안 적는다"),
             "shape": ("shapes", 1, '["b",x,y,w,h] 네모, ["o",x,y,rx,ry] 타원, ["r",반폭,x1,y1,x2,y2..] 길, ["-",도형] 파내기'),
             "board": ("text", 0, "적으면 그 무대의 좌표로, 무대가 놓인 자리마다 칠한다")}),
         "decor": ("num", 1, "장식을 얼마나 흩을지 0(없음)~1. 걷기를 막는 것은 안 놓는다"),
@@ -87,6 +88,7 @@ SPEC = {
         "view": ("spot", 0, "화면을 맞출 곳. 안 적으면 start. 보여 주는 자리와 start 가 한 화면에 들어오게 잡는다"),
         "lands": ("list", 1, "답이 되는 땅 2~8개", {
             "id": ("text", 1, "answer 와 picks 가 부르는 이름"), "name": ("text", 1, "화면에 나오는 이름"), "box": ("box", 1, "무대 좌표"),
+            "edge": ("edge", 0, "둘레 테두리의 두께(타일). 한쪽만 다르면 [왼, 위, 오른, 아래]. 테두리 위에 서 있어도 이 땅을 고른 것으로 친다. 테두리를 둘렀으면 꼭"),
             "inner": ("box", 0, "rules.bet 이 있을 때 거는 자리"), "mark": ("obj", 0, "바닥에 그리는 글자", MARK),
             "sign": ("obj", 0, "이름표 노릇을 하는 유닛", {"unit": ("text", 1, "유닛. 이름은 names 에 적는다"), "at": ("spot", 1, "무대 좌표")})}),
         "places": ("boxes", 1, "show 와 break 가 쓰는 자리. 없으면 {}")}),

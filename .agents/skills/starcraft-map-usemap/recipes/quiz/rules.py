@@ -90,13 +90,15 @@ class Say:
 
 
 def cells(d, stats) -> dict[str, str]:
-    """값 이름 → 그 값을 적어 둘 유닛의 죽은 수. 게임이 만들 수 없는 유닛부터 쓰고, 모자라면 이 맵에 안 나오는 건물을 쓴다."""
+    """값 이름 → 그 값을 적어 둘 유닛의 죽은 수. 이 맵에 안 나오는 건물부터 쓰고, 모자라면 게임이 만들 수 없는 유닛을 쓴다."""
     used = set(bank.cast(d))
-    live = {"Zerg Larva", "Zerg Egg", "Mutalisk Cocoon", "Lurker Egg", "Protoss Interceptor", "Protoss Scarab", "Nuclear Missile", "Scanner Sweep", "Disruption Web", "Dark Swarm", "Start Location", "Map Revealer"}
-    free = [n for n, r in sorted(stats.items(), key=lambda x: x[1]["id"]) if n not in used and n not in live and not r["hero"] and "Turret" not in n
-            and (r["id"] >= 119 and not r["staredit_avail"] & 2)]
-    free += [n for n, r in sorted(stats.items(), key=lambda x: -x[1]["id"]) if n not in used and 106 <= r["id"] <= 201 and r["staredit_avail"] & 2 and not 176 <= r["id"] <= 178 and r["id"] not in range(194, 200)]
-    want = SHARED + [f"{k}{i}" for i in range(1, 9) for k in ("v", "run")] + [f"{k}{t}" for t in range(1, 5) for k in ("th", "tp", "tr", "tw", "tv")]
+    # splash-cli 가 "Unused Zerg Building 2" 를 1 로 저장한다. 두 값이 한 칸이 되어 문제가 영영 안 떴다(2027-01-01)
+    used |= {"Unused Zerg Building 1", "Unused Zerg Building 2", "Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Terran Nuclear Silo", "Start Location"}
+    rows = sorted(stats.items(), key=lambda x: x[1]["id"])
+    free = [n for n, r in rows if n not in used and 106 <= r["id"] <= 175 and r["staredit_avail"] & 2]
+    free += [n for n, r in rows if n not in used and r["id"] >= 119 and not r["staredit_avail"] & 2]
+    wide, teams = max(len(b["lands"]) for b in d["boards"].values()), len(d["rules"].get("teams", []))
+    want = SHARED + [f"{k}{i}" for i in range(1, wide + 1) for k in ("v", "run")] + [f"{k}{t}" for t in range(1, teams + 1) for k in ("th", "tp", "tr", "tw", "tv")]
     if len(free) < len(want):
         raise ValueError("값을 적어 둘 유닛이 모자랍니다. 맵에 나오는 건물 종류를 줄이세요")
     return {**dict(zip(want, free)), **dict(zip(OWN, free))}
@@ -355,7 +357,8 @@ class Rules:
             on = at + [self.eq("rvon", 1), self.eq("kind", QUIZ)]
             unit = self.rival["unit"]
             for name, b in self.board.items():
-                self.sys(new + [self.eq("rvon", 1), self.eq("bd", b)], [f'Move Unit("{SYSTEM}", "{unit}", All, "Anywhere", "{self.spot(name, 1, "start")}")'])
+                for more in [[]] if self.r["gather"] == "each" else [[self.le("lastbd", b - 1)], [self.ge("lastbd", b + 1)]]:
+                    self.sys(new + [self.eq("rvon", 1), self.eq("bd", b)] + more, [f'Move Unit("{SYSTEM}", "{unit}", All, "Anywhere", "{self.spot(name, 1, "start")}")'])
             for lv in sorted({q["level"] for q in d["questions"]}):
                 for j in range(round(self.rival["odds"].get(str(lv), 0) * 8)):
                     self.sys(on + [self.eq("wait", 3), self.eq("lv", lv)] + self.face(j, 3), [self.to("rvok", 1)])
