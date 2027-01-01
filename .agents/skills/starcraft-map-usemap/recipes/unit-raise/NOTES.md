@@ -455,6 +455,8 @@ python3 recipe.py --design 설계.json 새맵.scx
 
 ## 옛 레시피 셋과의 관계
 
+옛 레시피는 지웠다. 필요하면 git 이력의 `b30e0be` 에서 꺼내 본다.
+
 | 옛 것 | 여기서는 | 옮기지 않은 것 |
 |---|---|---|
 | `marine-raise` | `examples/mine-town.json` 의 꼴 | `--unit` 으로 병종을 한꺼번에 바꾸기(설계의 `units` 를 새로 적는다), 둘째 병종의 쓸모를 병종마다 따져 거절하기 |
