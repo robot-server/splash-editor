@@ -1,5 +1,5 @@
 {
- "concept": "얼어붙은 요새의 넓은 연병장에서 여덟 부대를 상대로 시험을 치른다. 세 병과를 세 단계까지 올리고 마지막에 대장 셋을 잡는다. 고민: 비싼 셋째 단계까지 한 명을 밀까 여럿을 고루 올릴까, 다시 싸울 세 번을 누구에게 쓸까, 병사가 줄어드는 합치기를 언제 할까.",
+ "concept": "얼어붙은 요새의 넓은 연병장에서 여덟 부대를 상대로 시험을 치른다. 이긴 부대와도 다시 싸워 돈을 번다. 세 병과를 세 단계까지 올리고 합치고 또 합쳐 대장 셋을 잡는다. 고민: 비싼 셋째 단계까지 한 명을 밀까 여럿을 고루 올릴까, 어느 부대에서 돈을 벌까, 병사가 줄어드는 합치기를 언제 할까.",
  "map": {
   "width": 96,
   "height": 96,
@@ -9,32 +9,29 @@
   "race": "protoss",
   "foe_race": "terran"
  },
- "seats": 5,
  "rules": {
   "time": 75,
   "ready": 5,
-  "prep_time": 180,
-  "boss_time": 420,
   "start_minerals": 1500,
   "start_soldiers": 1,
   "cap": 6,
-  "revives": 1,
-  "repeats": 3,
-  "repeat_pay": 100,
   "boss_bonus": 3500,
-  "party": 3,
   "difficulty": "보통",
   "minutes": [
-   12,
-   25
+   16,
+   28
   ],
-  "retries": 0,
-  "chooser": "first",
-  "share": "last_hit",
-  "heal_price": 0,
-  "repeat_each": 1,
-  "boss_order": "together",
-  "needs": 8
+  "scale": {
+   "guards": [
+    0,
+    41,
+    54,
+    67,
+    105,
+    143,
+    181
+   ]
+  }
  },
  "soldier": {
   "unit": "Protoss Zealot",
@@ -53,34 +50,50 @@
      "unit": "Fenix (Zealot)",
      "name": "돌격병",
      "price": 600,
-     "hp": 2000,
+     "hp": 3285,
      "armor": 7,
-     "damage": 18
+     "damage": 23
     },
     {
      "unit": "Infested Kerrigan (Infested Terran)",
      "name": "돌격대원",
      "price": 1400,
-     "hp": 6000,
+     "hp": 9856,
      "armor": 15,
-     "damage": 70
+     "damage": 90
     },
     {
      "unit": "Zerg Ultralisk",
      "name": "눈밭 코뿔소",
      "price": 2800,
-     "hp": 16500,
+     "hp": 27104,
      "armor": 24,
-     "damage": 155
+     "damage": 199
     }
    ],
-   "fuse": {
-    "unit": "Torrasque (Ultralisk)",
-    "name": "흰 코뿔소왕",
-    "hp": 38000,
-    "armor": 40,
-    "damage": 340
-   }
+   "fuse": [
+    {
+     "unit": "Torrasque (Ultralisk)",
+     "name": "흰 코뿔소왕",
+     "hp": 40000,
+     "armor": 40,
+     "damage": 400
+    },
+    {
+     "unit": "Zerg Guardian",
+     "name": "흰 날개",
+     "hp": 60000,
+     "armor": 48,
+     "damage": 1150
+    },
+    {
+     "unit": "Kukulza (Guardian)",
+     "name": "눈보라 날개",
+     "hp": 80000,
+     "armor": 56,
+     "damage": 3000
+    }
+   ]
   },
   {
    "name": "소총대",
@@ -111,13 +124,29 @@
      "damage": 230
     }
    ],
-   "fuse": {
-    "unit": "Alan Schezar (Goliath)",
-    "name": "쌍기관포",
-    "hp": 18000,
-    "armor": 24,
-    "damage": 500
-   }
+   "fuse": [
+    {
+     "unit": "Alan Schezar (Goliath)",
+     "name": "쌍기관포",
+     "hp": 18000,
+     "armor": 24,
+     "damage": 340
+    },
+    {
+     "unit": "Terran Battlecruiser",
+     "name": "눈보라 포함",
+     "hp": 37000,
+     "armor": 34,
+     "damage": 720
+    },
+    {
+     "unit": "Norad II (Battlecruiser)",
+     "name": "얼음 요새함",
+     "hp": 78000,
+     "armor": 42,
+     "damage": 1500
+    }
+   ]
   },
   {
    "name": "투창대",
@@ -148,13 +177,29 @@
      "damage": 372
     }
    ],
-   "fuse": {
-    "unit": "Fenix (Dragoon)",
-    "name": "거대 투창기",
-    "hp": 15800,
-    "armor": 22,
-    "damage": 636
-   }
+   "fuse": [
+    {
+     "unit": "Fenix (Dragoon)",
+     "name": "거대 투창기",
+     "hp": 17000,
+     "armor": 22,
+     "damage": 450
+    },
+    {
+     "unit": "Protoss Scout",
+     "name": "날아가는 창",
+     "hp": 36000,
+     "armor": 32,
+     "damage": 950
+    },
+    {
+     "unit": "Artanis (Scout)",
+     "name": "번개 창",
+     "hp": 76000,
+     "armor": 40,
+     "damage": 2000
+    }
+   ]
   }
  ],
  "foes": [
@@ -162,34 +207,32 @@
    "unit": "Zerg Zergling",
    "name": "눈쥐 떼",
    "tip": "작고 빠르다. 처음 싸우기 좋다",
-   "count": 9,
+   "count": 3,
    "gap": 2,
    "reward": 10,
-   "bonus": 300,
    "hp": 29,
    "armor": 0,
-   "damage": 5
+   "damage": 5,
+   "fixed": true
   },
   {
    "unit": "Terran Firebat",
    "name": "불 뿜는 병사",
    "tip": "가까이 붙으면 뜨겁다. 멀리서 쏘면 쉽다",
-   "count": 6,
+   "count": 2,
    "gap": 2.5,
    "reward": 22,
-   "bonus": 350,
-   "hp": 100,
+   "hp": 48,
    "armor": 1,
-   "damage": 8
+   "damage": 5
   },
   {
    "unit": "Terran Vulture",
    "name": "썰매 부대",
    "tip": "멀리서 쏘고 빠르다. 작은 병사에게 아프다",
-   "count": 9,
+   "count": 3,
    "gap": 2.5,
    "reward": 24,
-   "bonus": 450,
    "hp": 75,
    "armor": 2,
    "damage": 12
@@ -198,10 +241,9 @@
    "unit": "Devouring One (Zergling)",
    "name": "이빨 떼",
    "tip": "쉴 틈 없이 몰려든다. 빨리 쏘는 병사가 좋다",
-   "count": 24,
+   "count": 8,
    "gap": 2,
    "reward": 11,
-   "bonus": 550,
    "hp": 32,
    "armor": 2,
    "damage": 9
@@ -210,72 +252,68 @@
    "unit": "Terran Ghost",
    "name": "숨은 저격수",
    "tip": "아주 멀리서 쏜다. 작은 병사에게 아프다",
-   "count": 12,
+   "count": 4,
    "gap": 2.5,
    "reward": 36,
-   "bonus": 700,
-   "hp": 21,
+   "hp": 49,
    "armor": 4,
-   "damage": 8
+   "damage": 13
   },
   {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "얼음 전차",
    "tip": "크고 단단하다. 투창대가 좋다",
-   "count": 9,
+   "count": 3,
    "gap": 3,
-   "reward": 88,
-   "bonus": 850,
-   "hp": 184,
+   "reward": 70,
+   "hp": 92,
    "armor": 10,
-   "damage": 41
+   "damage": 27
   },
   {
    "unit": "Jim Raynor (Vulture)",
    "name": "썰매 대장들",
    "tip": "빠르고 많이 온다. 고루 키운 병사가 좋다",
-   "count": 15,
+   "count": 5,
    "gap": 2.5,
-   "reward": 56,
-   "bonus": 1000,
-   "hp": 134,
+   "reward": 44,
+   "hp": 78,
    "armor": 8,
-   "damage": 26
+   "damage": 18
   },
   {
    "unit": "Protoss Archon",
    "name": "얼음 정령",
    "tip": "아주 크고 여럿을 한꺼번에 때린다. 투창대가 좋다",
-   "count": 6,
+   "count": 2,
    "gap": 3,
-   "reward": 230,
-   "bonus": 1300,
-   "hp": 932,
+   "reward": 170,
+   "hp": 1275,
    "armor": 14,
-   "damage": 65
+   "damage": 78
   }
  ],
  "bosses": [
   {
    "unit": "Edmund Duke (Tank Mode)",
    "name": "포격 대장",
-   "hp": 62000,
-   "armor": 95,
-   "damage": 4211
+   "hp": 55400,
+   "armor": 180,
+   "damage": 827
   },
   {
    "unit": "Alexei Stukov (Ghost)",
    "name": "저격 대장",
-   "hp": 62000,
-   "armor": 80,
-   "damage": 2609
+   "hp": 55400,
+   "armor": 150,
+   "damage": 827
   },
   {
    "unit": "Sarah Kerrigan (Ghost)",
    "name": "그림자 대장",
-   "hp": 62000,
-   "armor": 85,
-   "damage": 2807
+   "hp": 55400,
+   "armor": 165,
+   "damage": 827
   }
  ],
  "picker": {
@@ -442,41 +480,36 @@
  },
  "texts": {
   "title": "얼음 요새 시험장",
-  "description": "여덟 부대를 차례로 골라 {time}초씩 버티세요. 병사를 올리고 합쳐 대장 셋까지. 1~5명 협동.",
-  "objectives": "\\x03시험에 통과하는 법\n\\x07이기려면\\x02 부대 \\x04{foes}개\\x02를 모두 이기고 대장 셋을 잡으세요.\n\\x06한 명도 안 남으면 집니다.\\x02 쓰러진 병사는 못 살립니다.\n이긴 부대와 다시 싸우기는 모두 합쳐 \\x04{repeats}번\\x02, 한 부대에 한 번뿐입니다.\n셋째 단계까지 올린 같은 병사 둘은 합칠 수 있습니다.\n값은 비콘 앞 병사마다 \\x03뒤쪽 미네랄의 양\\x02으로 적어 두었습니다.\n치료는 돈이 안 듭니다.",
+  "description": "여덟 부대를 차례로 골라 {time}초씩 버티세요. 병사를 올리고 합쳐 대장까지. 1~7명 협동.",
+  "objectives": "\\x03시험에 통과하는 법\n\\x07이기려면\\x02 부대 \\x04{foes}개\\x02를 모두 이기고 대장을 모두 잡으세요.\n\\x06한 명도 안 남으면 집니다.\\x02 쓰러진 병사는 못 살립니다.\n이긴 부대와 다시 싸우는 데에는 \\x03횟수 제한이 없습니다.\\x02 싸울 때마다 돈을 법니다.\n셋째 단계까지 올린 같은 병사 둘은 합칠 수 있고, 합친 병사도 둘이면 또 합칩니다.\n값은 비콘 앞 병사마다 \\x03뒤쪽 미네랄의 양\\x02으로 적어 두었습니다.\n치료는 돈이 안 듭니다. 사람이 많으면 적도 많이 나옵니다.",
   "kills": "쓰러뜨린 적",
-  "start": "\\x03얼음 요새에 온 것을 환영합니다.\n\\x02병사를 비콘에 올려 병과를 정하세요. 치료 비콘은 공짜입니다.",
+  "start": "\\x03얼음 요새에 온 것을 환영합니다.\n\\x02병사를 비콘에 올려 병과를 정하세요. 치료 비콘은 올라간 병사만 낫습니다. 공짜입니다.",
   "prep": "\\x03대기실로 돌아왔습니다. \\x02치료부터 하세요.",
   "leader": "\\x03이번 부대는 당신이 고릅니다. \\x02심판을 부대 앞으로 데려가면 정보가 보이고, 비콘에 올리면 싸움이 시작됩니다.",
   "fight": "\\x06{foe}\\x02 입장! \\x04{time}초\\x02 동안 버티세요.",
-  "clear": "\\x07{foe} 격파! \\x02모두 \\x04{bonus}\\x02 미네랄을 받았습니다.",
-  "clear_again": "\\x07{foe} 다시 격파! \\x02보너스는 처음 한 번뿐입니다.",
-  "auto": "\\x06기다리는 시간이 끝났습니다. \\x02남은 부대가 바로 들어옵니다.",
-  "foe_new": "\\x03{foe}\n\\x02{tip}\n마리당 \\x04{reward}\\x02, 격파 보너스 \\x04{bonus}",
-  "foe_again": "\\x03{foe}\\x02 (격파함)\n다시 싸우면 마리당 \\x04{reward}\\x02. 다시 싸우기 \\x04{left}번 남음",
-  "foe_closed": "\\x03{foe}\\x02: 이 부대와는 \\x06다시 싸울 수 없습니다.",
+  "clear": "\\x07{foe} 격파! \\x02이 부대와는 또 싸울 수 있습니다.",
+  "clear_again": "\\x07{foe} 다시 격파!",
+  "foe_new": "\\x03{foe}\n\\x02{tip}\n마리당 \\x04{reward}",
+  "foe_again": "\\x03{foe}\\x02 (격파함)\n다시 싸우면 마리당 \\x04{reward}\\x02, 처음과 같습니다.",
   "boss_locked": "\\x06대장은 아직 나오지 않습니다. \\x02이길 부대 \\x04{left}개\\x02가 남았습니다.",
-  "boss_look": "\\x06대장 셋\\x02: {bosses}\n제한 시간 \\x04{boss_time}초\\x02. 한꺼번에 덤빕니다.",
-  "boss_open": "\\x07모든 부대를 격파했습니다! \\x02모두 \\x04{boss_bonus}\\x02 미네랄을 받았습니다.\n끝까지 올린 병사를 합치고, 심판을 \\x03아래쪽 비콘\\x02에 올리세요.",
-  "boss_fight": "\\x06대장 셋이 나왔습니다! \\x02시계가 0이 되기 전에(\\x04{boss_time}초\\x02) 모두 잡으세요.",
-  "recruit_talk": "\\x03{soldier}\\x02 한 명 \\x04{price}\\x02 미네랄. 대기실에 {cap}명까지 둘 수 있습니다.",
+  "boss_look": "\\x06대장들\\x02: {bosses}\n한꺼번에 덤빕니다. 사람이 많으면 더 나옵니다. 시간 제한은 없습니다.",
+  "boss_open": "\\x07모든 부대를 격파했습니다! \\x02모두 \\x04{boss_bonus}\\x02 미네랄을 받았습니다.\n준비가 되면 심판을 \\x03아래쪽 비콘\\x02에 올리세요. 더 벌고 가도 됩니다.",
+  "boss_fight": "\\x06대장들이 나왔습니다! \\x02모두 잡을 때까지 싸웁니다.",
+  "recruit_talk": "\\x03{soldier}\\x02을 뽑는 곳입니다. 대기실에 {cap}명까지 둘 수 있습니다.",
   "recruit_done": "\\x07{soldier} 도착!",
   "recruit_full": "\\x06{cap}명이 꽉 찼습니다. \\x02있는 병사를 올리세요.",
-  "heal": "\\x07모두 치료했습니다.",
-  "poor": "\\x06미네랄이 모자랍니다. \\x04{price}\\x02 필요합니다.",
-  "class_talk": "\\x03{class}\\x02: {tip}\n{from}을 올리면 \\x04{to}\\x02 (\\x04{price}\\x02 미네랄)",
+  "heal": "\\x07치료했습니다.",
+  "class_talk": "\\x03{class}\\x02: {tip}\n{from} → \\x04{to}\\x02",
   "class_done": "\\x07승급! \\x04{to}",
   "class_top": "{from}은 셋째 단계입니다. \\x03둘을 합치면 {fused}!",
   "class_other": "\\x06다른 병과의 병사입니다. \\x02{class}에는 훈련병부터 올리세요.",
   "one_only": "\\x06비콘에는 한 명씩 올리세요.",
   "fuse_talk": "\\x03합치기: 비콘 두 곳에 같은 병사를 한 명씩\n\\x02{list}",
   "fuse_done": "\\x07합체 성공! \\x04{to}",
-  "fuse_bad": "\\x06셋째 단계의 같은 병사 둘만 합칠 수 있습니다.",
-  "revive": "\\x03병사가 다 쓰러져 {soldier} 한 명을 보냈습니다. \\x02이런 도움은 \\x04{left}번\\x02 남았습니다.",
+  "fuse_bad": "\\x06같은 병사 둘이 아닙니다. \\x02셋째 단계까지 올린 병사부터 합칩니다.",
   "out": "\\x06더 받을 병사가 없습니다. \\x02남은 동료를 지켜보세요.",
-  "victory": "\\x07대장 셋을 모두 잡았습니다. 시험 통과!",
+  "victory": "\\x07대장을 모두 잡았습니다. 시험 통과!",
   "defeat": "\\x06전멸했습니다. \\x02약한 부대부터 이기고, 병사가 다치면 치료하고 들어가세요.",
-  "timeout": "\\x06{boss_time}초가 지났습니다. \\x02센 부대와 다시 싸워 돈을 더 벌면 이길 수 있습니다.",
   "forces": [
    "시험 보는 병사",
    "요새 부대"
@@ -484,9 +517,28 @@
   "briefing": [
    "얼음 요새의 시험은 간단합니다. 끝까지 살아 있으면 됩니다.",
    "시험을 볼 부대는 {foes}개입니다. 순서는 마음대로 정하세요.",
-   "이길 때마다 받은 돈으로 병사를 올리세요. 올릴수록 훨씬 세집니다.",
+   "이긴 부대와 다시 싸워도 돈을 받습니다. 그 돈으로 병사를 올리세요.",
    "죽은 병사는 돌아오지 않습니다. 무리한 상대는 나중으로 미루세요.",
-   "부대를 모두 이기면 대장 셋이 기다립니다."
-  ]
- }
+   "부대를 모두 이기면 대장들이 기다립니다."
+  ],
+  "summit": "\\x07합치기의 끝! \\x02건물을 짓는 일꾼 셋과 미네랄, 가스를 아주 많이 드립니다."
+ },
+ "minions": [
+  {
+   "unit": "Infested Duran",
+   "name": "근위 저격수",
+   "hp": 3000,
+   "armor": 60,
+   "damage": 420
+  }
+ ],
+ "boss_waves": [
+  {
+   "who": "근위 저격수",
+   "count": 3,
+   "gap": 8,
+   "from": 4,
+   "gates": "turns"
+  }
+ ]
 }

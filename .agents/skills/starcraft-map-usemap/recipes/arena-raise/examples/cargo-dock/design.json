@@ -10,9 +10,7 @@
   "foe_race": "zerg",
   "doodads": 4
  },
- "seats": 4,
  "rules": {
-  "party": 3,
   "difficulty": "보통",
   "minutes": [
    7,
@@ -32,7 +30,19 @@
   "heal_price": 60,
   "repeats": 2,
   "repeat_each": 1,
-  "repeat_pay": 60
+  "repeat_pay": 60,
+  "heal": "all",
+  "scale": {
+   "foes": [
+    100,
+    284,
+    412,
+    540,
+    675,
+    810,
+    945
+   ]
+  }
  },
  "soldier": {
   "unit": "Terran Marine",
@@ -107,9 +117,9 @@
   {
    "unit": "Fenix (Zealot)",
    "name": "칼잡이 대장",
-   "hp": 14684,
+   "hp": 13809,
    "armor": 8,
-   "damage": 170
+   "damage": 164
   }
  ],
  "foes": [
@@ -122,13 +132,13 @@
    "damage": 5,
    "waves": [
     {
-     "count": 6,
+     "count": 2,
      "gap": 2,
      "gates": "turns"
     }
    ],
    "time": 50,
-   "reward": 19,
+   "reward": 57,
    "bonus": 250,
    "left": 0.85
   },
@@ -141,12 +151,12 @@
    "damage": 15,
    "waves": [
     {
-     "count": 5,
-     "gap": 4
+     "count": 2,
+     "gap": 4.8
     },
     {
      "who": "큰 쥐",
-     "count": 6,
+     "count": 2,
      "gap": 5,
      "from": 6,
      "gates": [
@@ -155,21 +165,21 @@
      ]
     }
    ],
-   "reward": 34,
+   "reward": 102,
    "bonus": 350
   },
   {
    "name": "승강장",
-   "tip": "다섯 번 나온다. 시간 안에 모두 잡아야 한다",
+   "tip": "여섯 번 나온다. 시간 안에 모두 잡아야 한다",
    "unit": "Protoss Zealot",
    "hp": 551,
    "armor": 4,
    "damage": 38,
    "waves": [
     {
-     "count": 7,
+     "count": 2,
      "gap": 6,
-     "times": 5,
+     "times": 6,
      "gates": [
       1,
       2
@@ -178,38 +188,38 @@
    ],
    "goal": "clear",
    "time": 80,
-   "reward": 62,
+   "reward": 186,
    "bonus": 500
   },
   {
    "name": "천장 통로",
    "tip": "날아다닌다. 전차는 못 때린다",
    "unit": "Zerg Mutalisk",
-   "hp": 1269,
+   "hp": 1193,
    "armor": 2,
-   "damage": 74,
+   "damage": 71,
    "waves": [
     {
-     "count": 6,
+     "count": 2,
      "gap": 5,
      "gates": "turns"
     }
    ],
    "time": 60,
-   "reward": 70,
+   "reward": 210,
    "bonus": 600
   },
   {
    "name": "격납고",
    "tip": "마지막에 대장이 칼잡이를 끌고 온다",
    "unit": "Protoss Dragoon",
-   "hp": 2373,
+   "hp": 2232,
    "armor": 6,
-   "damage": 126,
+   "damage": 121,
    "waves": [
     {
-     "count": 5,
-     "gap": 5,
+     "count": 2,
+     "gap": 6,
      "gates": [
       1,
       2
@@ -217,7 +227,7 @@
     },
     {
      "who": "칼잡이 대장",
-     "count": 3,
+     "count": 1,
      "from": 32,
      "gates": [
       3,
@@ -226,31 +236,31 @@
     }
    ],
    "time": 70,
-   "reward": 125,
+   "reward": 375,
    "bonus": 800
   },
   {
    "name": "원자로",
    "tip": "거대한 놈들이 몰려온다. 가장 세고 가장 비싸다",
    "unit": "Zerg Ultralisk",
-   "hp": 7777,
+   "hp": 7313,
    "armor": 9,
-   "damage": 255,
+   "damage": 246,
    "waves": [
     {
-     "count": 3,
+     "count": 1,
      "gap": 6
     },
     {
      "who": "큰 쥐",
-     "count": 10,
+     "count": 3,
      "gap": 10,
      "from": 10,
      "gates": "turns"
     }
    ],
    "time": 100,
-   "reward": 330,
+   "reward": 990,
    "bonus": 1800,
    "left": 0.2
   }
@@ -461,8 +471,8 @@
  ],
  "texts": {
   "title": "화물 부두 경비대",
-  "description": "여섯 구역 가운데 다섯을 지키세요. 돌아가며 구역을 고릅니다. 1~4명 협동.",
-  "objectives": "\\x03화물 부두를 지키세요\n\\x07승리\\x02: \\x04{foes}\\x02구역 가운데 \\x04{needs}\\x02곳을 지키기\n\\x06패배\\x02: 모두 쓰러지기. 세 번까지는 다시 할 수 있습니다.\n구역은 한 명씩 돌아가며 고릅니다. 잡은 돈은 모두 똑같이 받습니다.\n비콘 뒤 \\x03미네랄의 양\\x02이 값입니다.",
+  "description": "여섯 구역 가운데 다섯을 지키세요. 돌아가며 구역을 고릅니다. 1~7명 협동.",
+  "objectives": "\\x03화물 부두를 지키세요\n\\x07승리\\x02: \\x04{foes}\\x02구역 가운데 \\x04{needs}\\x02곳을 지키기\n\\x06패배\\x02: 모두 쓰러지기. 세 번까지는 다시 할 수 있습니다.\n구역은 한 명씩 돌아가며 고릅니다. 잡은 돈은 모두 똑같이 나눕니다. 사람이 많으면 적도 많습니다.\n비콘 뒤 \\x03미네랄의 양\\x02이 값입니다.",
   "kills": "잡은 괴물",
   "start": "\\x03괴물이 부두에 숨어들었습니다.\n\\x02아래 숙소에서 경비원을 올리고, 관제실에서 막을 구역을 고르세요.",
   "prep": "\\x03숙소로 돌아왔습니다. \\x02다음 구역을 준비하세요.",
@@ -474,15 +484,14 @@
   "late": "\\x06괴물이 남은 채 시간이 다 됐습니다. \\x02부두를 빼앗겼습니다.",
   "retry": "\\x06밀려났습니다! \\x02숙소에서 새 경비원으로 다시 시작합니다. 남은 기회 \\x04{left}번",
   "auto": "\\x06너무 오래 걸렸습니다. \\x02아직 못 지킨 구역으로 바로 들어갑니다.",
-  "foe_new": "\\x03{foe}\\x02: {tip}\n한 마리 \\x04{reward}\\x02, 지키면 모두 \\x04{bonus}\\x02, 시계 {time}",
-  "foe_again": "\\x03{foe}\\x02: 지킨 곳입니다. 다시 가면 한 마리 \\x04{reward}\\x02\n다시 갈 수 있는 횟수 \\x04{left}번",
+  "foe_new": "\\x03{foe}\\x02: {tip}\n한 마리 \\x04{reward}\\x02(나눠 받음), 지키면 모두 \\x04{bonus}\\x02, 시계 {time}",
+  "foe_again": "\\x03{foe}\\x02: 지킨 곳입니다. 다시 가면 한 마리 \\x04{reward}\\x02(나눠 받음)\n다시 갈 수 있는 횟수 \\x04{left}번",
   "foe_closed": "\\x03{foe}\\x02: \\x06더 갈 수 없습니다.",
-  "recruit_talk": "\\x03{soldier}\\x02 한 명에 \\x04{price}\\x02",
+  "recruit_talk": "\\x03{soldier}\\x02 뽑기",
   "recruit_done": "\\x07{soldier} 합류!",
   "recruit_full": "\\x06경비대가 {cap}명으로 꽉 찼습니다.",
   "heal": "\\x07모두 고쳤습니다.",
-  "poor": "\\x06미네랄이 모자랍니다. \\x04{price}\\x02이 있어야 합니다.",
-  "class_talk": "\\x03{class} 승급\\x02: {from} → \\x04{to}\\x02, 값 \\x04{price}\n\\x02{tip}",
+  "class_talk": "\\x03{class} 승급\\x02: {from} → \\x04{to}\n\\x02{tip}",
   "class_done": "\\x07승급 완료! \\x04{to}",
   "class_end": "\\x04{from}\\x02: \\x03더 올릴 곳이 없습니다.",
   "class_other": "\\x06{class}만 올라갈 수 있습니다.",

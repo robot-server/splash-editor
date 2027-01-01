@@ -6,6 +6,7 @@ import os
 import re
 
 import scmap
+import unit_facts as facts
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SIZES = (64, 96, 128, 192, 256)                # 표준 맵 크기
@@ -14,31 +15,38 @@ STYLE = {"beacon": "Terran Beacon", "gate": "Protoss Beacon"}
 QUIET_TEXTS = ("title", "description", "kills", "objectives")      # 강조한 글을 셀 때 빼는 것. 임무 목표는 따로 본다
 SECONDS = re.compile(r"(\d+(?:\.\d+)?)\s*초")
 LEVELS = {"쉬움": (.75, 1.0), "보통": (.45, .9), "어려움": (.2, .62), "아주 어려움": (.04, .35)}      # 설계한 인원이 잘 키웠을 때 이기는 비율의 띠
-BEND = {"similar": "예시와 비슷해도 만든다", "reveal": "맵 전체를 처음부터 밝힌다", "repeats": "재도전을 상대 수의 절반 넘게 준다", "frail": "첫 병사가 금방 죽어도 된다",
-        "mindless": "아무나 고르거나 쉬운 상대만 되풀이해도 이길 수 있다", "quick": "보스가 금방 끝나도 된다"}
+MOST = 7                     # 사람이 앉을 수 있는 자리. 여덟 자리 가운데 상대(P8) 하나만 컴퓨터가 쓴다
+BEND = {"similar": "예시와 비슷해도 만든다", "reveal": "맵 전체를 처음부터 밝힌다", "frail": "첫 병사가 금방 죽어도 된다",
+        "mindless": "아무나 고르거나 쉬운 상대만 되풀이해도 이길 수 있다", "quick": "보스가 금방 끝나도 된다", "seats": "사람 자리를 7보다 적게 둔다"}
 # 칸 → (가장 작은 값, 가장 큰 값). 놀 수 없거나 게임이 못 받는 값만 막는다
-RULES = {"time": (15, 400), "ready": (2, 10), "prep_time": (0, 600), "start_minerals": (0, 100000), "start_soldiers": (1, 6), "cap": (1, 16), "revives": (0, 9), "repeats": (0, 30)}
-BOSS_RULES = {"boss_time": (60, 1200), "boss_bonus": (0, 1000000)}
-SOFT = {"retries": 0, "chooser": "first", "share": "last_hit", "heal_price": 0, "boss_order": "together", "repeat_each": 1, "repeat_pay": 100, "scale": None, "needs": None}
-SAID = {"retries": "모두 쓰러지면 바로 진다", "chooser": "가장 앞자리 한 명이 끝까지 고른다", "share": "마지막에 때린 사람이 돈을 받는다", "heal_price": "회복은 공짜다",
-        "boss_order": "보스는 한꺼번에 나온다", "repeat_each": "한 상대와 다시 싸우는 것은 한 번까지다", "repeat_pay": "재도전도 한 마리 값을 그대로 준다", "needs": "상대를 모두 이겨야 한다"}
+RULES = {"time": (15, 400), "ready": (2, 10), "start_minerals": (0, 100000), "start_soldiers": (1, 6), "cap": (1, 16)}
+BOSS_RULES = {"boss_bonus": (0, 1000000)}
+# 안 적으면 이렇게 된다. 모두 배운 맵(원본)의 방식이다. None 은 막지 않는다는 뜻이다
+SOFT = {"repeats": None, "repeat_each": None, "repeat_pay": 100, "prep_time": 0, "boss_time": 0, "revives": 0, "retries": 0, "chooser": "first", "share": "last_hit",
+        "heal": "one", "heal_price": 0, "boss_order": "together", "needs": None, "summit": True, "scale": None, "party": None}
+SAID = {"repeats": "이긴 상대와도 몇 번이고 다시 싸운다", "prep_time": "상대를 고를 때까지 기다린다", "boss_time": "보스전에는 시간 제한이 없다", "revives": "병사를 다 잃은 사람은 구경한다",
+        "retries": "모두 쓰러지면 바로 진다", "chooser": "가장 앞자리 한 명이 끝까지 고른다", "share": "마지막에 때린 사람이 돈을 받는다", "heal": "비콘에 올린 병사만 낫는다",
+        "heal_price": "회복은 공짜다", "boss_order": "보스는 한꺼번에 나온다", "needs": "상대를 모두 이겨야 한다"}
+ENDLESS = 600                # 시간 제한이 없는 보스전을 모의로 잴 때 여기서 끊는다(화면 시계)
+WORKERS = ("Terran SCV", "Zerg Drone", "Protoss Probe")      # 세 번 합친 병사 둘을 또 합치면 받는 것
 FIELDS = {
     "": "concept map seats rules soldier hire classes foes minions bosses boss_waves picker places texts tech decor bend",
     "map": "width height tileset base terrain race foe_race doodads", "soldier": "unit name price hp shields armor damage", "hire": "who price",
     "class": "name tip tiers fuse", "tier": "unit name price hp shields armor damage", "minion": "unit name hp shields armor damage", "boss": "unit name hp shields armor damage",
     "foe": "name tip unit hp shields armor damage count gap gates waves time goal reward bonus left fixed", "wave": "who count gap from to times gates",
     "picker": "unit name", "places": "prep yard fresh recruit heal heal_unit hire classes fuse pickroom pick foes boss arena ring gates boss_gates reveal style",
-    "style": "beacon gate", "scale": "count foe_hp boss_hp boss_sets"}
+    "style": "beacon gate", "scale": "foes bosses guards"}
 STEPS = """설계 파일이 필요합니다: python3 recipe.py --design 설계.json out.scx
 
 정할 것(차례대로):
   1. concept   어떤 투기장인지 한 문장과 플레이어가 계속 할 고민 두세 가지
   2. rules     몇 명(party)에게 얼마나 어렵게(difficulty) 몇 분짜리로(minutes) 만들지, 지면 어떻게 되는지, 누가 고르는지
   3. 끝맺음    보스 없이 몇을 이기면 끝(needs), 보스 하나, 여럿이 한꺼번에, 하나씩 차례로
-  4. classes   어떻게 세지나: 갈래 1~4개, 단계 1~8, 둘을 합치기(있어도 없어도 된다)      5. soldier, hire  돈으로 사는 병사
+  4. classes   어떻게 세지나: 갈래 1~4개, 단계 1~8, 둘을 합치고 또 합치기(셋까지)      5. soldier, hire  돈으로 사는 병사
   6. foes      상대마다 무엇이 어떻게 나오나(waves), 얼마나 버티나(time), 버티기인가 다 잡기인가(goal)
   7. map, places   크기, 타일셋, 지형을 그리는 파이썬 파일(붓으로, 네모 칸으로, 섞어서), 방과 비콘의 자리, 처음부터 밝힐 곳
   8. texts     맵에 나오는 글 전부
+rules 에 안 적은 칸은 배운 맵의 방식이 됩니다(이긴 상대와 몇 번이고 다시 싸우기, 고를 때까지 기다리기, 보스전에 시간 제한 없음).
 무엇을 보고 정하는지는 NOTES.md 의 "새 맵을 설계하는 순서" 에 있습니다. examples/ 는 보고 배우는 것이지 고쳐 쓰는 틀이 아닙니다."""
 
 
@@ -87,15 +95,18 @@ class Design:
         self.data = d = read_json(source) if isinstance(source, str) else copy.deepcopy(source)
         self.folder = folder or (os.path.dirname(self.source) if self.source else HERE)
         self.stats, self.ids, self.notes = stats, {s["name"]: int(i) for i, s in stats.items()}, []
-        lack = [k for k in ("concept", "map", "seats", "rules", "soldier", "classes", "foes", "bosses", "picker", "places", "texts") if k not in d]
+        lack = [k for k in ("concept", "map", "rules", "soldier", "classes", "foes", "bosses", "picker", "places", "texts") if k not in d]
         if lack:
             raise RecipeError("설계에 빠진 항목이 있습니다: " + ", ".join(lack) + "\n\n" + STEPS)
         self.map, self.places, self.texts, self.bend = d["map"], d["places"], d["texts"], d.get("bend", {})
         self.rules = {**SOFT, **d["rules"]}
         self.soldier, self.classes, self.foes, self.bosses, self.picker = d["soldier"], d["classes"], d["foes"], d["bosses"], d["picker"]
         self.minions, self.hire, self.tech, self.decor = d.get("minions", []), d.get("hire", []), d.get("tech", []), d.get("decor", [])
+        for f in self.foes:
+            f.setdefault("bonus", 0)
         self.style = {**STYLE, **self.places.get("style", {})}
-        self.width, self.height, self.seats = self.map["width"], self.map["height"], range(1, d["seats"] + 1)
+        self.width, self.height, self.seats = self.map["width"], self.map["height"], range(1, d.get("seats", MOST) + 1)
+        self.rules["party"] = self.rules["party"] or (len(self.seats) + 1) // 2
         self.extra = {"locations": {}, "units": [], **(extra or {})}
         self.extra_triggers = extra_triggers
         for old, new in (swaps or {}).items():
@@ -119,9 +130,18 @@ class Design:
             r["unit"] = new
 
     @staticmethod
-    def ladder(c):
-        """갈래의 단계들. 앞은 돈으로 오르고, 합치기가 있으면 맨 뒤는 둘을 합쳐 만든 병사다."""
-        return [*c["tiers"], *([c["fuse"]] if c.get("fuse") else [])]
+    def fuses(c):
+        """그 갈래에서 합쳐 만드는 병사들. 앞의 것 둘을 합치면 다음 것이 된다."""
+        f = c.get("fuse") or []
+        return f if isinstance(f, list) else [f]
+
+    def ladder(self, c):
+        """갈래의 단계들. 앞은 돈으로 오르고 뒤는 둘을 합쳐 만든다."""
+        return [*c["tiers"], *self.fuses(c)]
+
+    def summits(self):
+        """세 번 합친 병사 둘을 또 합치면 일꾼 셋과 큰돈을 주는 갈래들."""
+        return [c for c in self.classes if self.rules["summit"] and len(self.fuses(c)) == 3]
 
     def fusing(self):
         return [c for c in self.classes if c.get("fuse")]
@@ -145,17 +165,34 @@ class Design:
         return [("recruit", self.soldier, self.soldier["price"])] + [(f"hire{i}", self.named(h["who"]), h["price"]) for i, h in enumerate(self.hire, 1)]
 
     def parts(self, unit):
-        """몸통과 포탑의 유닛 번호."""
+        """몸통과 포탑, 쏘는 탄(인터셉터, 스캐럽)의 유닛 번호."""
         n = self.ids[unit]
         sub = self.stats[str(n)]["subunit1"]
-        return [n] + ([sub] if sub != 228 else [])
+        return [n] + ([sub] if sub != 228 else []) + ([self.ids[facts.AMMO[unit]]] if unit in facts.AMMO else [])
 
     def guns(self, unit):
         return {self.stats[str(i)][k] for i in self.parts(unit) for k in ("ground_weapon", "air_weapon")} - {130}
 
     def gun(self, unit, kind="ground"):
-        """땅(ground)이나 하늘(air)을 때리는 무기가 달린 유닛 줄. 없으면 None."""
+        """땅(ground)이나 하늘(air)을 때리는 무기가 달린 유닛 줄. 없으면 None. data/units.json 에 없는 유닛은 공용 표에서 읽는다."""
+        if unit not in KNOW["speeds"]:
+            g = facts.gun(unit, kind)
+            return g and {"ground_cooldown": g["cooldown"], "ground_range": g["range"], f"{kind}_hits": g["hits"], f"{kind}_dmg_type": g["type"]}
         return next((self.stats[str(i)] for i in self.parts(unit) if self.stats[str(i)][kind + "_weapon"] != 130), None)
+
+    @staticmethod
+    def pace(unit):
+        """속도(픽셀/프레임). 안 움직이면 0, 모르면 None."""
+        return KNOW["speeds"].get(unit) or facts.pace(unit)
+
+    @staticmethod
+    def hidden(unit):
+        """늘 숨어 있거나 땅에 묻혀 싸워서, 상대에게 보이게 챙겨야 하는 유닛."""
+        return bool(facts.table()[unit]["permanent_cloak"]) or unit == "Zerg Lurker"
+
+    def winged(self):
+        """내 병사 가운데 하늘을 나는 것."""
+        return [r for r in self.ours() if self.flies(r["unit"])]
 
     def flies(self, unit):
         return self.stats[str(self.ids[unit])]["flyer"]
@@ -167,7 +204,7 @@ class Design:
     # --- 싸움의 차례 ---
 
     def clock(self, n):
-        """n 번째 상대(0부터, 맨 뒤 다음은 보스)의 화면 시계."""
+        """n 번째 상대(0부터, 맨 뒤 다음은 보스)의 화면 시계. 보스전에 시간 제한이 없으면 0."""
         return self.rules["boss_time"] if n == len(self.foes) else self.foes[n].get("time", self.rules["time"])
 
     def goal(self, n):
@@ -176,12 +213,12 @@ class Design:
     def waves(self, n):
         """n 번째 싸움에 나오는 것: [{row, count, gap, start, times, gates}]. 시간은 실제 초이고 start 는 준비 시간이 지난 뒤부터다."""
         boss = n == len(self.foes)
-        f, end = {} if boss else self.foes[n], self.clock(n) * scmap.GAME_TIME_UNIT - self.rules["ready"]
+        f, end = {} if boss else self.foes[n], (self.clock(n) or ENDLESS) * scmap.GAME_TIME_UNIT - self.rules["ready"]
         out = []
         for w in self.data.get("boss_waves", []) if boss else f.get("waves") or [f]:
             row = self.named(w["who"]) if "who" in w else f
             start, gap = w.get("from", 0), w.get("gap")
-            times = w.get("times") or (1 if gap is None else max(1, math.ceil((min(end, w.get("to", end)) - start) / gap - 1e-6)))
+            times = w.get("times") or (1 if gap is None else 10000 if boss and not self.clock(n) and "to" not in w else max(1, math.ceil((min(end, w.get("to", end)) - start) / gap - 1e-6)))
             out.append({"row": row, "count": w.get("count", 1), "gap": gap or 1, "start": start, "times": times, "gates": w.get("gates", "all")})
         return out
 
@@ -194,11 +231,21 @@ class Design:
         return math.gcd(*(self.score(w["row"]["unit"]) for w in self.waves(n))) or 1
 
     def tries(self):
-        """한 상대와 싸울 수 있는 횟수."""
-        return 1 + (self.rules["repeat_each"] if self.rules["repeats"] else 0)
+        """한 상대와 싸울 수 있는 횟수. 막지 않으면 None."""
+        some = [v for v in (self.rules["repeats"], self.rules["repeat_each"]) if v is not None]
+        return 1 + min(some) if some else None
+
+    def turns(self):
+        """돈이나 글이 달라지는 판의 수. 1 은 처음, 그다음은 되풀이다. 막지 않으면 맨 뒤의 것이 끝없이 이어진다."""
+        part = self.rules["repeat_pay"]
+        return self.tries() or 1 + (len(part) if isinstance(part, list) else 1)
+
+    def flags(self):
+        """상대마다 세우는 깃발. 횟수를 막았으면 남은 횟수고, 아니면 아직 못 이겼다는 표시 하나다."""
+        return self.tries() if 1 < (self.tries() or 1) <= 6 else 1
 
     def rate(self, n, turn=1):
-        """킬 점수 한 단위의 값. turn 2 부터는 재도전이라 repeat_pay 만큼만 준다. 목록이면 되풀이할수록 바뀐다."""
+        """킬 점수 한 단위의 값. turn 2 부터는 다시 싸우는 것이라 repeat_pay 만큼만 준다. 목록이면 되풀이할수록 바뀐다."""
         one = max(1, round(self.foes[n]["reward"] * self.step(n) / self.score(self.lead(n)["unit"])))
         if turn == 1:
             return one
@@ -210,11 +257,26 @@ class Design:
         return self.rate(n, turn) * self.score((row or self.lead(n))["unit"]) // self.step(n)
 
     def scaled(self, kind, heads):
-        """사람 수에 따른 보정. 적지 않으면 없다: count 는 1벌, foe_hp 와 boss_hp 는 100%, boss_sets 는 1벌."""
-        scale = self.rules["scale"] or {}
-        if kind == "count":
-            return heads if scale.get("count") else 1
-        return scale[kind][heads - 1] if kind in scale else 1 if kind == "boss_sets" else 100
+        """사람 수에 따라 느는 적의 수. 끄면(scale: false) 몇 명이 하든 가득 찬 인원의 것이다. 체력과 피해는 사람 수로 바꾸지 않는다.
+        foes 는 상대의 수(%, 혼자가 100), guards 는 보스전에 함께 나오는 부하의 수(%), bosses 는 보스의 수(한꺼번에면 모두 합쳐, 하나씩이면 차례마다)."""
+        scale, h = self.rules["scale"], len(self.seats) if self.rules["scale"] is False else heads
+        if scale and kind in scale:
+            return scale[kind][h - 1]
+        if kind == "bosses":
+            turns, many = self.rules["boss_order"] == "in_turn", len(self.bosses)
+            return 1 + (h - 1) // 2 if turns else many + h - 1 if self.data.get("boss_waves") else many * h
+        return 100 * h if kind == "foes" else 100 * (h - 1)
+
+    def amount(self, n, w, heads):
+        """n 번째 싸움의 한 줄이 한 번에 내보내는 수. 보스전의 부하는 혼자면 안 나올 수도 있다."""
+        if n == len(self.foes):
+            return round(w["count"] * self.scaled("guards", heads) / 100)
+        return max(1, round(w["count"] * self.scaled("foes", heads) / 100))
+
+    def boss_counts(self, heads):
+        """보스마다 몇이 나오는지. 더 나오는 것은 앞의 보스부터 하나씩이다."""
+        total, many = self.scaled("bosses", heads), len(self.bosses)
+        return [total] * many if self.rules["boss_order"] == "in_turn" else [(total - i + many - 1) // many for i in range(many)]
 
     def needs(self):
         """이 수만큼 이기면 보스가 열린다. 보스가 없으면 이긴다."""
@@ -222,7 +284,8 @@ class Design:
 
     def split(self, n, gates):
         """n 마리를 문마다 나눈다."""
-        return [n // len(gates) + (i < n % len(gates)) for i in range(len(gates))]
+        more = {j * len(gates) // (n % len(gates)) for j in range(n % len(gates))}       # 남는 것은 멀리 떨어진 문부터
+        return [n // len(gates) + (i in more) for i in range(len(gates))]
 
     # --- 검사 ---
 
@@ -242,6 +305,9 @@ class Design:
                 said.append(f"[{title}]\n" + "\n".join("  - " + w for w in dict.fromkeys(self.wrong)))
         if said:
             raise RecipeError("설계를 고쳐야 합니다.\n" + "\n".join(said))
+        many = lambda h: " ".join(f"{w['row']['name']} {self.amount(0, w, h)}" for w in self.waves(0))
+        self.notes.append(f"인원 보정이 꺼져 있습니다. 몇 명이 하든 {len(self.seats)}명일 때의 적이 나옵니다." if self.rules["scale"] is False else
+                          f"인원 보정이 켜져 있습니다. 사람이 늘면 적의 수만 늡니다(첫 상대가 한 번에: 혼자 {many(1)}, {len(self.seats)}명 {many(len(self.seats))}).")
 
     def _check_fields(self):
         """모르는 칸은 조용히 버리지 않고 알려 준다."""
@@ -252,7 +318,7 @@ class Design:
         d = self.data
         look("", d, "설계")
         for kind, row in (("map", self.map), ("soldier", self.soldier), ("picker", self.picker), ("places", self.places), ("style", self.places.get("style", {})),
-                          ("scale", self.rules["scale"] or {})):
+                          ("scale", self.rules["scale"] if isinstance(self.rules["scale"], dict) else {})):
             look(kind, row, kind)
         for kind, rows in (("class", self.classes), ("tier", [t for c in self.classes for t in self.ladder(c)]), ("foe", self.foes), ("minion", self.minions), ("boss", self.bosses),
                            ("hire", self.hire), ("wave", [w for f in self.foes for w in f.get("waves", [])] + d.get("boss_waves", []))):
@@ -269,58 +335,67 @@ class Design:
         bad, r, n = self.wrong.append, self.rules, len(self.seats)
         if self.width not in SIZES or self.height not in SIZES:
             bad(f"map 의 크기 {self.width}×{self.height} 는 표준이 아닙니다. 가로와 세로는 {', '.join(map(str, SIZES))} 가운데서 고르세요.")
-        if not 1 <= n <= 6:
-            bad("seats 는 1~6 입니다. 8번 자리는 컴퓨터가 씁니다.")
+        if not 1 <= n <= MOST:
+            bad(f"seats 는 1~{MOST} 입니다. 8번 자리는 컴퓨터가 씁니다.")
+        elif n < MOST and "seats" not in self.bend:
+            bad(f"seats 가 {n} 이라 자리가 {MOST - n}개 남습니다. 지우면 {MOST}명입니다. 사용자가 그렇게 바랐으면 그 말을 bend.seats 에 적으세요.")
         for key, (low, high) in {**RULES, **(BOSS_RULES if self.bosses else {})}.items():
             if not number(r.get(key), low, high, key != "ready"):
                 bad(f"rules.{key} 를 {low}~{high} 사이의 {'수' if key == 'ready' else '정수'}로 적으세요(지금 {r.get(key)}).")
-        if not self.bosses and (set(BOSS_RULES) | {"boss_order"}) & set(self.data["rules"]):
+        if not self.bosses and {"boss_time", "boss_bonus", "boss_order"} & set(self.data["rules"]):
             bad("보스가 없으면 rules 의 boss_time, boss_bonus, boss_order 를 지우세요.")
         if not number(r.get("party"), 1, n):
-            bad(f"rules.party 에 난이도를 맞출 사람 수를 1~{n} 사이로 적으세요. 적의 수와 세기는 몇 명이 하든 같습니다.")
+            bad(f"rules.party 에 난이도를 맞출 가운데 인원을 1~{n} 사이로 적으세요. 혼자와 가득 찬 인원은 따로 잽니다.")
         if r.get("difficulty") not in LEVELS:
             bad(f"rules.difficulty 는 {', '.join(LEVELS)} 가운데서 고르세요.")
         span = r.get("minutes")
         if not isinstance(span, list) or len(span) != 2 or not all(number(v, 1, 180, False) for v in span) or span[0] > span[1]:
             bad("rules.minutes 에 바라는 한 판의 길이를 [가장 짧게, 가장 길게] 로 적으세요(분).")
-        if 0 < r["prep_time"] < 30:
-            bad("rules.prep_time 은 0(재촉 없음)이나 30 이상입니다. 짧으면 병사를 키우기 전에 싸움이 시작됩니다.")
+        if r["prep_time"] and not number(r["prep_time"], 30, 600):
+            bad(f"rules.prep_time 은 0(고를 때까지 기다린다)이나 30~600 입니다. 짧으면 병사를 키우기 전에 싸움이 시작됩니다: {r['prep_time']}")
+        if r["boss_time"] and not number(r["boss_time"], 60, 1200):
+            bad(f"rules.boss_time 은 0(시간 제한 없음)이나 60~1200 입니다: {r['boss_time']}")
         if not 3 <= len(self.foes) <= 15:
             bad(f"상대(foes)가 {len(self.foes)}개입니다. 고를 것이 있으려면 3개는 있어야 하고, 15개까지 놓을 수 있습니다.")
-        for key, picks in (("chooser", ("first", "turns")), ("share", ("last_hit", "even")), ("boss_order", ("together", "in_turn"))):
+        for key, picks in (("chooser", ("first", "turns")), ("share", ("last_hit", "even")), ("heal", ("one", "all")), ("summit", (True, False)), ("boss_order", ("together", "in_turn"))):
             if r[key] not in picks:
                 bad(f"rules.{key} 는 {', '.join(picks)} 가운데 하나입니다.")
-        for key, low, high in (("retries", 0, 9), ("heal_price", 0, 100000), ("repeat_each", 1, 5)):
-            if not number(r[key], low, high):
-                bad(f"rules.{key} 는 {low}~{high} 사이의 정수입니다: {r[key]}")
+        for key, low, high in (("retries", 0, 9), ("revives", 0, 9), ("heal_price", 0, 100000), ("repeats", 0, 30), ("repeat_each", 1, 5)):
+            if not number(r[key], low, high) and (r[key] is not None or SOFT[key] is not None):
+                bad(f"rules.{key} 는 {low}~{high} 사이의 정수입니다{'. 막지 않으려면 지우세요' if SOFT[key] is None else ''}: {r[key]}")
         if r["needs"] is not None and not number(r["needs"], 1, len(self.foes)):
             bad(f"rules.needs 는 1~{len(self.foes)} 입니다.")
         if not all(number(p, 1, 200) for p in (r["repeat_pay"] if isinstance(r["repeat_pay"], list) and r["repeat_pay"] else [r["repeat_pay"]])):
-            bad("rules.repeat_pay 는 재도전에서 한 마리 값의 % 입니다(1~200). 되풀이할수록 바꾸려면 [80, 50, 20] 처럼 적습니다.")
-        if r["repeats"] > len(self.foes) // 2 and "repeats" not in self.bend:
-            bad(f"rules.repeats 가 {r['repeats']} 입니다. 상대 수의 절반({len(self.foes) // 2})을 넘으면 쉬운 상대만 되풀이하는 것이 정답이 되기 쉽습니다. "
-                "줄이거나, 사용자가 바란 것이면 그 말을 bend.repeats 에 적으세요.")
-        scale = r["scale"] or {}
-        for key in ("foe_hp", "boss_hp", "boss_sets"):
-            v = scale.get(key)
-            if key in scale and (not isinstance(v, list) or len(v) != n or not all(number(p, *((1, 4) if key == "boss_sets" else (5, 100))) for p in v)):
-                bad(f"rules.scale.{key} 는 1명부터 {n}명까지의 {'벌 수(1~4)' if key == 'boss_sets' else '체력(%, 5~100)'} {n}개입니다: {v}")
-        if scale:
-            self.notes.append("사람 수에 따라 적을 바꾸는 보정(rules.scale)이 켜져 있습니다. 사용자가 바란 것이 아니면 지우세요.")
+            bad("rules.repeat_pay 는 다시 싸울 때 한 마리 값의 % 입니다(1~200). 되풀이할수록 바꾸려면 [80, 50, 20] 처럼 적습니다.")
+        scale = r["scale"]
+        if scale not in (None, False) and not isinstance(scale, dict):
+            bad("rules.scale 은 끄려면 false, 늘리는 정도를 바꾸려면 {foes, bosses, guards} 목록입니다. 지우면 보통대로 켜집니다.")
+            return
+        for key, (low, high) in {"foes": (10, 3000), "bosses": (1, 21), "guards": (0, 5000)}.items():
+            v = (scale or {}).get(key)
+            if v is not None and (not isinstance(v, list) or len(v) != n or not all(number(p, low, high) for p in v) or v != sorted(v)):
+                bad(f"rules.scale.{key} 는 혼자일 때부터 {n}명일 때까지의 {'보스 수' if key == 'bosses' else '적의 수(%)'} {n}개이고, 사람이 늘 때 줄면 안 됩니다({low}~{high}): {v}")
+        if not self.wrong and self.bosses and r["boss_order"] == "together" and self.scaled("bosses", 1) < len(self.bosses):
+            bad(f"rules.scale.bosses 는 보스 종류({len(self.bosses)})보다 적을 수 없습니다.")
         if not 1 <= len(self.classes) <= 4:
             bad("갈래(classes)는 1~4개입니다.")
         for c in self.classes:
             if not 1 <= len(c["tiers"]) <= 8:
                 bad(f"갈래 {c['name']}: 돈으로 오르는 단계(tiers)는 1~8개입니다. 합친 병사(fuse)는 따로 적습니다.")
+            if len(self.fuses(c)) > 3:
+                bad(f"갈래 {c['name']}: 합친 병사(fuse)는 이어서 3개까지입니다.")
+        short = [c["name"] for c in self.classes if len(self.fuses(c)) < 3]
+        if short:
+            self.notes.append(f"원본은 합친 병사끼리 또 합쳐 세 번까지 이어집니다. 덜 이어지는 갈래: {', '.join(short)}. 일부러 줄인 것이 아니면 fuse 를 세 개 적으세요.")
         if len(self.bosses) > 3:
             bad("보스(bosses)는 0~3 입니다. 0 이면 상대를 needs 만큼 이겨서 끝납니다.")
         if self.data.get("boss_waves") and not self.bosses:
             bad("boss_waves 는 보스가 있을 때만 씁니다.")
         if len(self.hire) > 4:
             bad("hire 는 4개까지입니다.")
-        silent = [k for k, said in SAID.items() if k not in self.data["rules"] and (self.bosses or k != "boss_order") and (r["repeats"] or not k.startswith("repeat_"))]
+        silent = [k for k, said in SAID.items() if k not in self.data["rules"] and (self.bosses or not k.startswith("boss_")) and not (k == "repeats" and r["repeat_each"])]
         if silent:
-            self.notes.append("안 적어서 이렇게 정했습니다: " + "; ".join(f"{SAID[k]}(rules.{k})" for k in silent))
+            self.notes.append("안 적어서 원본처럼 정했습니다: " + "; ".join(f"{SAID[k]}(rules.{k})" for k in silent))
 
     def _check_fights(self):
         bad, gates = self.wrong.append, len(self.places["gates"])
@@ -354,7 +429,7 @@ class Design:
                     bad(f"{f['name']}: times(몇 번 나오나)는 gap 과 함께 적고 to 와 함께 적지 않습니다.")
             if self.wrong:
                 continue
-            end = self.clock(n) * scmap.GAME_TIME_UNIT - self.rules["ready"]
+            end = self.clock(n) * scmap.GAME_TIME_UNIT - self.rules["ready"] if self.clock(n) else math.inf
             for w in self.waves(n):
                 last = w["start"] + (w["times"] - 1) * w["gap"]
                 if last >= end:
@@ -364,19 +439,25 @@ class Design:
 
     def _check_units(self):
         bad, ours = self.wrong.append, [u["unit"] for u in self.ours()]
-        blocked = {n: (b.get("roles", ["ours", "foe"]), b["why"]) for b in KNOW["blocked"] for n in b["names"]}
+        known = [u for u in (r["unit"] for r in self.rows()) if u in self.ids]
+        air = {"ours": any(self.flies(r["unit"]) for r in self.theirs() if r["unit"] in self.ids), "foe": any(self.flies(u) for u in ours if u in self.ids)}      # 그 편이 하늘에서 때릴 것이 있는지
         for row in self.rows():
             u, side = row["unit"], "ours" if any(row is x for x in self.ours()) else "foe"
             if u not in self.ids:
                 bad(f"{row.get('name')}: 모르는 유닛입니다: {u}")
                 continue
-            if u in blocked and side in blocked[u][0]:
-                bad(f"{row['name']}: {u} 은 쓸 수 없습니다. {blocked[u][1]}.")
-            elif self.flies(u) and side == "ours":
-                bad(f"{row['name']}: {u} 은 하늘을 납니다. 내 병사가 날면 방을 넘어 다녀서 트리거가 어느 방인지 못 가립니다. 땅 유닛으로 바꾸세요.")
-            elif not self.gun(u) or u not in KNOW["speeds"]:
-                bad(f"{row['name']}: {u} 은 땅을 때리는 유닛이 아니거나 data/units.json 의 speeds 에 없습니다.")
-            for key, low, high in (("hp", 1, 80000), ("damage", 1, 5000), ("armor", 0, 200), ("shields", 0, 20000)):
+            why, pace = facts.limits(u), self.pace(u)
+            if why:
+                bad(f"{row['name']}: {u} 은 쓸 수 없습니다. {'. '.join(why)}.")
+            elif not pace:
+                bad(f"{row['name']}: {u} 은 움직이지 못해 준비실과 투기장을 오가거나 병사들 앞까지 올 수 없습니다. 걷거나 나는 유닛으로 바꾸세요.")
+            elif u == "Zerg Broodling" and side == "ours":
+                bad(f"{row['name']}: {u} 은 나온 지 75초쯤 지나면 저절로 죽어서 키울 수 없습니다. 상대로는 쓸 수 있습니다.")
+            elif not self.gun(u) and not self.gun(u, "air"):
+                bad(f"{row['name']}: {u} 은 무기가 없어 못 싸웁니다(마법은 이 맵에서 막혀 있습니다). 때리는 유닛으로 바꾸세요.")
+            elif not self.gun(u) and not air[side]:
+                bad(f"{row['name']}: {u} 은 하늘만 때리는데 {'하늘을 나는 상대' if side == 'ours' else '하늘을 나는 내 병사'}가 없습니다. 땅을 때리는 유닛으로 바꾸거나 그런 유닛을 넣으세요.")
+            for key, low, high in (("hp", 1, 80000), ("damage", 1, 5000), ("armor", 0, 255), ("shields", 0, 20000)):
                 if not number(row.get(key, 0 if key == "shields" else None), low, high):
                     bad(f"{row['name']}: {key} 는 {low}~{high} 사이의 정수입니다: {row.get(key)}")
         if self.wrong:
@@ -385,6 +466,9 @@ class Design:
             for w in self.waves(n):
                 if not self.score(w["row"]["unit"]):
                     bad(f"{f['name']}: {w['row']['unit']} 은 킬 점수가 0 이라 잡아도 돈이 안 들어옵니다.")
+        if self.summits() and set(known) & set(WORKERS):
+            bad(f"{', '.join(sorted(set(known) & set(WORKERS)))} 은 세 번 합친 둘을 또 합치면 받는 일꾼과 겹칩니다. 그것을 쓰려면 rules.summit 을 false 로 적으세요.")
+        self._tell_units()
         used = [r["unit"] for r in self.rows()] + [self.picker["unit"]]
         twice = sorted({u for u in used if used.count(u) > 1})
         if twice:
@@ -402,7 +486,7 @@ class Design:
             if h["who"] not in mine:
                 bad(f"hire 의 who 는 내 병사의 name 입니다: {h['who']}. 쓸 수 있는 것: {', '.join(sorted(mine))}")
         prices = [("새 병사", self.soldier["price"])] + [(t["name"], t["price"]) for c in self.classes for t in c["tiers"]] + [(h["who"], h["price"]) for h in self.hire]
-        for name, p in prices + [(c["fuse"]["name"], c["fuse"].get("price", 0)) for c in self.fusing()]:
+        for name, p in prices + [(f["name"], f.get("price", 0)) for c in self.classes for f in self.fuses(c)]:
             if not number(p, 0, 1000000):
                 bad(f"{name}: price 는 0 이상의 정수입니다: {p}")
         for t in self.tech:
@@ -416,6 +500,10 @@ class Design:
         stand = min(self.soldier["hp"] / max(1, r["damage"] - self.soldier["armor"]) for r in first)
         if stand < 40 and "frail" not in self.bend:
             bad(f"첫 병사가 약합니다. 첫 상대에게 {stand:.0f}대 맞으면 죽습니다. 40대는 버티게 체력을 올리세요(때리는 힘은 약해도 됩니다). 사용자가 약하게 해 달라고 했으면 bend.frail 에 적으세요.")
+        if self.winged():
+            safe = [r["name"] for r in self.theirs() if not self.gun(r["unit"], "air")]
+            self.notes.append(f"하늘을 나는 내 병사({', '.join(r['name'] for r in self.winged())})가 있는 판은 난이도를 대강만 잽니다."
+                              + (f" 이 적들은 하늘을 못 때립니다: {', '.join(safe)}" if safe else ""))
         fliers = [r["name"] for r in self.theirs() if self.flies(r["unit"])]
         if fliers:
             blind = [c["name"] for c in self.classes if not any(self.gun(t["unit"], "air") for t in self.ladder(c))]
@@ -423,6 +511,22 @@ class Design:
                 bad(f"하늘을 나는 상대({', '.join(fliers)})를 때릴 수 있는 병사가 하나도 없습니다.")
             elif blind:
                 self.notes.append(f"하늘을 나는 상대({', '.join(fliers)})를 못 때리는 갈래: {', '.join(blind)}. tip 에 적어 주세요.")
+
+    def _tell_units(self):
+        """거절할 일은 아니지만 알려야 하는 유닛."""
+        named = lambda rows: ", ".join(f"{r['name']}({KNOW['labels'].get(r['unit'], r['unit'])})" for r in rows)
+        mine, foes = self.ours(), self.theirs()
+        for rows, said in (
+                ([r for r in self.rows() if r["unit"] in facts.AMMO], "탄을 쏘는 유닛이라 탄을 저절로 채워 줍니다"),
+                ([r for r in self.rows() if self.hidden(r["unit"])], "숨어서 싸우는 유닛이라 상대가 볼 수 있게 시야를 나눠 줍니다"),
+                ([r for r in mine if r["unit"] == "Zerg Lurker"], "땅에 묻혀야 때리므로 묻는 기술을 열어 둡니다. tip 에 적어 주세요"),
+                ([r for r in foes if r["unit"] == "Zerg Lurker"], "컴퓨터의 러커가 스스로 땅에 묻히는지 확인하지 못했습니다. 안 묻히면 못 때립니다"),
+                ([r for r in self.rows() if r["unit"] in facts.DIES], "때리면 저도 죽습니다. 잡기 전에 터진 상대는 돈이 안 됩니다"),
+                ([r for r in self.rows() if r["unit"] in WORKERS], "일꾼이라 시키지 않으면 싸우지 않을 수 있습니다"),
+                ([r for r in self.rows() if not self.gun(r["unit"])], "하늘만 때립니다"),
+                ([r for r in self.rows() if r["unit"] not in KNOW["speeds"]], "모의가 힘을 대강만 잽니다")):
+            if rows:
+                self.notes.append(f"{named(rows)}: {said}. 게임에서 확인하세요.")
 
     # --- 자리 ---
 
@@ -461,9 +565,17 @@ class Design:
             out[f"bossgate{i}"] = self.box(at)
         for i in self.seats:
             out[f"stand{i}"] = self.box([*self.stand(i), 4, 4])
+        if self.winged():                        # 나는 병사가 싸움을 피해 나갈 수 있는 투기장 바깥. 맵을 네 띠로 나눈다
+            x0, y0, x1, y1 = out["arena"]
+            w, h = self.width * 32, self.height * 32
+            some = [b for b in ((0, 0, w, y0), (0, y1, w, h), (0, y0, x0, y1), (x1, y0, w, y1)) if b[2] - b[0] >= 32 and b[3] - b[1] >= 32]
+            out.update({f"out{i}": b for i, b in enumerate(some, 1)})
         for name, at in self.extra["locations"].items():
             out[name] = self.box(at)
         return out
+
+    def places_out(self):
+        return [k for k in self.locations() if re.fullmatch(r"out\d", k)]
 
     def stand(self, seat):
         """그 자리 사람의 병사가 서는 곳. ring 안에 둥글게 나눈다."""
@@ -550,10 +662,10 @@ class Design:
         p, out = self.places, []
         def put(unit, x, y, owner=12, safe=True, amount=0):
             out.append((self.ids[unit], round(x * 32), round(y * 32), owner, safe, amount))
-        def shelf(line, x, y):
-            """견본을 작은 것부터 몸이 안 겹치게 세우고, 값이 있으면 바로 뒤에 남은 양이 값과 같은 미네랄을 놓는다. 넷이 넘으면 뒤에 한 줄 더 세운다."""
-            for k in range(0, len(line), 4):
-                row = line[k:k + 4]
+        def shelf(line, x, y, most=4):
+            """견본을 작은 것부터 몸이 안 겹치게 세우고, 값이 있으면 바로 뒤에 남은 양이 값과 같은 미네랄을 놓는다. most 를 넘으면 뒤에 한 줄 더 세운다."""
+            for k in range(0, len(line), most):
+                row = line[k:k + most]
                 half = [max(max(self.stats[str(self.ids[t["unit"]])]["body"][:3:2]) / 32 + .35, bool(t.get("price"))) for t in row]
                 at = round(x - sum(half) + half[0]) - half[0]
                 for t, w in zip(row, half):
@@ -571,22 +683,23 @@ class Design:
             shelf([{**row, "price": price}], at[0], at[1] - 2.2)
         shelf([{"unit": p.get("heal_unit", "Terran Medic"), "price": self.rules["heal_price"]}], p["heal"][0], p["heal"][1] - 2.2)
         for c, (x, y) in zip(self.classes, p["classes"]):
-            shelf([*c["tiers"], *([{**c["fuse"], "price": 0}] if c.get("fuse") else [])], x, y - 2.2)      # 합치는 값은 합치기 자리에서 보인다
+            shelf([*c["tiers"], *({**f, "price": 0} for f in self.fuses(c)[:1])], x, y - 2.2)      # 합치는 값과 그다음 합치기는 합치기 자리에서 보인다
         if self.fusing():                        # 끝 단계 둘과 합친 하나를 세워 무엇을 하는 곳인지 보인다
             (ax, ay), (bx, by), c = *p["fuse"], self.fusing()[0]
             put(c["tiers"][-1]["unit"], ax, ay - 2.2)
             put(c["tiers"][-1]["unit"], bx, by - 2.2)
-            paid = [c["fuse"] for c in self.fusing() if c["fuse"].get("price")]
-            if paid:                             # 합치는 데 돈이 들면 무엇이 얼마인지 한 줄 뒤에 세운다
-                shelf(paid, (ax + bx) / 2, min(ay, by) - 4.4)
+            more = [f for c in self.fusing() for i, f in enumerate(self.fuses(c)) if i or f.get("price")]
+            if more:                             # 또 합친 병사와 돈이 드는 합치기는 한 줄 뒤에 세운다
+                paid = [f for f in more if f.get("price")]       # 값은 비콘에서 가까워야 보이므로 돈이 드는 것을 앞줄에 길게 세운다
+                shelf(paid + [f for f in more if not f.get("price")], (ax + bx) / 2, min(ay, by) - 4.4, max(4, min(8, len(paid))))
             else:
-                put(c["fuse"]["unit"], (ax + bx) / 2, min(ay, by) - 2.2)
+                put(self.fuses(c)[0]["unit"], (ax + bx) / 2, min(ay, by) - 2.2)
         for x, y, _w, _h in p["gates"]:          # 상대가 나오는 문
             put(self.style["gate"], x, y)
         for n, (x, y) in enumerate(p["foes"]):
             put(self.lead(n)["unit"], x, y - 1.5)
-            for i in range(self.tries()):        # 깃발은 남은 도전 횟수다. 이길 때마다 하나씩 없앤다
-                put(FLAG, x + (i - (self.tries() - 1) / 2) * min(1.6, 4 / self.tries()), y + 1.4)
+            for i in range(self.flags()):        # 이기면 하나씩 없앤다
+                put(FLAG, x + (i - (self.flags() - 1) / 2) * min(1.6, 4 / self.flags()), y + 1.4)
         for i, b in enumerate(self.bosses):
             put(b["unit"], p["boss"][0] + (i - (len(self.bosses) - 1) / 2) * 2, p["boss"][1] - 2)
         for i in self.seats:
@@ -602,7 +715,7 @@ class Design:
         """돈을 받는 비콘 → 그 자리에서 보여야 하는 값들."""
         out = {**{name: {price} for name, _row, price in self.recruits()}, "heal": {self.rules["heal_price"]}, **{f"up{i}": {t["price"] for t in c["tiers"]} for i, c in enumerate(self.classes, 1)}}
         if self.fusing():
-            out.update(dict.fromkeys(("fuse1", "fuse2"), {c["fuse"].get("price", 0) for c in self.fusing()}))
+            out["fuse_talk"] = {f.get("price", 0) for c in self.fusing() for f in self.fuses(c)}      # 두 비콘을 함께 쓰므로 둘의 둘레에서 본다
         return {k: v - {0} for k, v in out.items() if v - {0}}
 
     def unseen(self, ores):
@@ -633,7 +746,7 @@ class Design:
 
     def values(self):
         r = self.rules
-        return {**{k: r[k] for k in ("time", "cap", "repeats", "prep_time", "retries", "heal_price", "party")}, "boss_time": r.get("boss_time", 0), "boss_bonus": r.get("boss_bonus", 0),
+        return {**{k: r[k] for k in ("time", "cap", "repeats", "prep_time", "retries", "heal_price", "party", "boss_time")}, "boss_bonus": r.get("boss_bonus", 0),
                 "needs": self.needs(), "foes": len(self.foes), "seats": len(self.seats), "bosses": ", ".join(b["name"] for b in self.bosses), "soldier": self.soldier["name"],
                 "classes": len(self.classes), "picker": self.picker["name"]}
 
@@ -641,7 +754,8 @@ class Design:
         """이 설계에서 나올 수 있는 글인지."""
         r = self.rules
         return {"boss": bool(self.bosses), "in_turn": len(self.bosses) > 1 and r["boss_order"] == "in_turn", "no_boss": not self.bosses, "fuse": bool(self.fusing()),
-                "no_fuse": len(self.fusing()) < len(self.classes), "repeats": r["repeats"] > 0, "retries": r["retries"] > 0, "auto": r["prep_time"] > 0, "revives": r["revives"] > 0,
+                "no_fuse": len(self.fusing()) < len(self.classes), "repeats": self.tries() != 1, "limited": self.tries() is not None, "left": self.tries() not in (None, 1), "boss_limit": bool(self.bosses and r["boss_time"]),
+                "bonus": any(f["bonus"] for f in self.foes), "chain": any(len(self.fuses(c)) > 1 for c in self.classes), "summit": bool(self.summits()), "retries": r["retries"] > 0, "auto": r["prep_time"] > 0, "revives": r["revives"] > 0,
                 "hold": any(self.goal(n) == "hold" for n in range(len(self.foes))), "clear": any(self.goal(n) == "clear" for n in range(len(self.foes))), None: True}[rule.get("if")]
 
     def fill(self, text, **extra):
@@ -674,13 +788,17 @@ class Design:
                 if not rule.get("blank"):
                     bad(f"texts.{key} 가 비었습니다. 이 글은 '{rule['when']}' 나옵니다.")
                 continue
-            must, marks = rule.get("must", []), re.findall(r"\{(\w+)\}", text)
+            must, marks = [*rule.get("must", []), *(m for m, when in rule.get("must_if", {}).items() if self.shown({"if": when}))], re.findall(r"\{(\w+)\}", text)
             lack = [m for m in must if m not in marks]
             if lack:
                 bad(f"texts.{key} 에 {', '.join('{' + m + '}' for m in lack)} 를 넣어 주세요. 이 글은 '{rule['when']}' 나옵니다.")
             strange = set(marks) - set(must) - set(rule.get("may", [])) - general
             if strange:
                 bad(f"texts.{key} 에 쓸 수 없는 자리표시가 있습니다: {', '.join(sorted(strange))}")
+            idle = [k for k, on in (("repeats", self.rules["repeats"] is not None), ("prep_time", self.rules["prep_time"]), ("boss_time", self.rules["boss_time"]))
+                    if k in marks and not on]
+            if idle:
+                bad(f"texts.{key}: 이 설계에는 없는 것이라 쓸 수 없는 자리표시입니다: {', '.join('{' + k + '}' for k in idle)}")
             if len(re.sub(r"\\x..|\\n|\{\w+\}|[\x00-\x1f]", "", text)) > rule["max"]:
                 bad(f"texts.{key} 가 깁니다. {rule['max']}자 안으로 줄여 주세요.")
             if '"' in text:

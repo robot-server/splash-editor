@@ -25,11 +25,16 @@ import fix_names                                            # noqa: E402
 import land                                                 # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
+import unit_facts as facts                                  # noqa: E402
 import spawn_spots                                          # noqa: E402
 from design import KNOW, ORE, STEPS, Design, RecipeError, read_json    # noqa: E402
 from triggers import Triggers                               # noqa: E402
 
 SEED = int(os.environ.get("SPLASH_SEED", "7"))
+# 세 번 합친 병사 둘을 또 합쳐 나온 일꾼이 지을 수 있는 건물과 거기서 나오는 유닛. 원본은 모두 열려 있다. 기술이 막혀 할 일이 없는 것(메딕, 사이언스 베슬,
+# 퀸, 디파일러, 템플러, 컴셋)과 늘 회색으로 남는 것(뮤탈의 변태, 핵)은 뺀다
+BUILDS = {0, 1, 2, 3, 5, 7, 8, 11, 12, 32, 58, 37, 38, 39, 41, 42, 43, 47, 60, 61, 64, 65, 66, 69, 70, 71, 72, 73, 83, 84, 85, 106, *range(109, 119), 120,
+          122, 123, 124, 125, *range(131, 136), *range(138, 145), 146, 149, *range(154, 168), *range(169, 173)} - {119}
 
 
 def install():
@@ -149,6 +154,9 @@ def fill_tables(sections, d):
             struct.pack_into("<I", unix, 228 + n * 4, (row["hp"] if n == d.ids[row["unit"]] else s["hp"]) * 256)
             struct.pack_into("<H", unix, 228 * 5 + n * 2, row.get("shields", 0))
             unix[228 * 7 + n] = row["armor"]
+            if row["unit"] in facts.AMMO and n == d.parts(row["unit"])[-1]:      # 탄(인터셉터, 스캐럽)은 제 몸의 값을 그대로 둔다
+                struct.pack_into("<H", unix, 228 * 5 + n * 2, s["shields"])
+                unix[228 * 7 + n] = s["armor"]
             struct.pack_into("<H", unix, 228 * 8 + n * 2, s["build_time"])
             struct.pack_into("<H", unix, 228 * 10 + n * 2, min(65535, row.get("price", 0)))      # 정보 화면에 안 나오지만 값과 맞춰 둔다
             struct.pack_into("<H", unix, 228 * 12 + n * 2, 0)
@@ -157,13 +165,13 @@ def fill_tables(sections, d):
             struct.pack_into("<H", unix, 228 * 16 + 260 + gun * 2, 0)
     # 생산 건물도 업그레이드 건물도 없다. 모두 막아 못 쓰는 버튼이 남지 않게 한다
     puni = table["PUNI"]
-    puni[228 * 12:228 * 13] = bytes(228)
+    puni[228 * 12:228 * 13] = bytes(n in BUILDS for n in range(228)) if d.summits() else bytes(228)      # 세 번 합친 둘을 또 합치면 나오는 일꾼이 건물과 군대를 짓는다
     puni[228 * 13:] = b"\1" * (228 * 12)
     pupx = table["PUPx"]
     pupx[61 * 24:61 * 26] = bytes(61 * 2)
     pupx[61 * 26:] = b"\1" * (61 * 12)
-    ptex = table["PTEx"]
-    ptex[44 * 24:44 * 26] = bytes(n in {KNOW["tech"][t] for t in d.tech} for n in range(44)) * 2        # 설계의 tech 만 처음부터 배운 채로 연다
+    ptex, burrow = table["PTEx"], {11} if any(r["unit"] == "Zerg Lurker" for r in d.ours()) else set()       # 러커는 땅에 묻혀야 때린다
+    ptex[44 * 24:44 * 26] = bytes(n in ({KNOW["tech"][t] for t in d.tech} | burrow) for n in range(44)) * 2        # 설계의 tech 만 처음부터 배운 채로 연다
     ptex[44 * 26:] = b"\1" * (44 * 12)
     plain = {d.ids[n] for n in ("Map Revealer", "Start Location")}
     table["UNIT"][:] = b"".join(

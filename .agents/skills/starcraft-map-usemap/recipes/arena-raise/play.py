@@ -11,7 +11,7 @@ from triggers import CYCLE, Triggers
 
 OPS = {"At least": lambda v, n: v >= n, "At most": lambda v, n: v <= n, "Exactly": lambda v, n: v == n}
 QUIET = {"Set Alliance Status", "Run AI Script", "Set Mission Objectives", "Leader Board Kills", "Leaderboard Computer Players", "Minimap Ping", "Center View",
-         "Preserve Trigger"}
+         "Preserve Trigger", "Modify Unit Hanger Count"}
 
 
 class Unit:

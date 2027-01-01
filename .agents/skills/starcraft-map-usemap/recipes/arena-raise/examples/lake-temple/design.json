@@ -10,9 +10,7 @@
   "foe_race": "protoss",
   "doodads": 14
  },
- "seats": 5,
  "rules": {
-  "party": 4,
   "difficulty": "어려움",
   "minutes": [
    12,
@@ -39,7 +37,19 @@
    70,
    40,
    20
-  ]
+  ],
+  "heal": "all",
+  "scale": {
+   "guards": [
+    0,
+    150,
+    248,
+    345,
+    418,
+    491,
+    564
+   ]
+  }
  },
  "soldier": {
   "unit": "Zerg Hydralisk",
@@ -155,6 +165,13 @@
    "hp": 12,
    "armor": 7,
    "damage": 2
+  },
+  {
+   "unit": "Fenix (Dragoon)",
+   "name": "신전 파수꾼",
+   "hp": 1700,
+   "armor": 20,
+   "damage": 200
   }
  ],
  "foes": [
@@ -167,8 +184,8 @@
    "damage": 8,
    "waves": [
     {
-     "count": 6,
-     "gap": 3,
+     "count": 2,
+     "gap": 4,
      "gates": "turns"
     }
    ],
@@ -185,12 +202,12 @@
    "damage": 10,
    "waves": [
     {
-     "count": 5,
-     "gap": 3
+     "count": 2,
+     "gap": 4.8
     },
     {
      "who": "불춤 대장",
-     "count": 2,
+     "count": 1,
      "from": 28,
      "gates": [
       1
@@ -209,7 +226,7 @@
    "damage": 15,
    "waves": [
     {
-     "count": 8,
+     "count": 2,
      "gap": 4,
      "gates": [
       2,
@@ -223,16 +240,16 @@
   },
   {
    "name": "돌 거인",
-   "tip": "네 번 나온다. 시간 안에 모두 부숴야 한다",
+   "tip": "세 번 나온다. 시간 안에 모두 부숴야 한다",
    "unit": "Terran Goliath",
    "hp": 340,
    "armor": 9,
    "damage": 27,
    "waves": [
     {
-     "count": 6,
+     "count": 2,
      "gap": 8,
-     "times": 4
+     "times": 3
     }
    ],
    "goal": "clear",
@@ -249,13 +266,13 @@
    "damage": 22,
    "waves": [
     {
-     "count": 9,
-     "gap": 4
+     "count": 2,
+     "gap": 3.6
     },
     {
      "who": "반딧불",
-     "count": 14,
-     "gap": 6,
+     "count": 4,
+     "gap": 7,
      "from": 8,
      "gates": "turns"
     }
@@ -273,7 +290,7 @@
    "damage": 111,
    "waves": [
     {
-     "count": 4,
+     "count": 1,
      "gap": 6,
      "gates": [
       1
@@ -281,8 +298,8 @@
     },
     {
      "who": "박쥐 떼",
-     "count": 3,
-     "gap": 9,
+     "count": 1,
+     "gap": 12,
      "from": 12,
      "gates": [
       2,
@@ -303,13 +320,13 @@
    "damage": 171,
    "waves": [
     {
-     "count": 8,
+     "count": 2,
      "gap": 4,
      "to": 12
     },
     {
-     "count": 5,
-     "gap": 5,
+     "count": 1,
+     "gap": 4,
      "from": 22
     }
    ],
@@ -322,31 +339,38 @@
   {
    "unit": "Torrasque (Ultralisk)",
    "name": "땅의 수호신",
-   "hp": 34600,
+   "hp": 9000,
    "armor": 34,
-   "damage": 1052
+   "damage": 299
   },
   {
    "unit": "Kukulza (Mutalisk)",
    "name": "하늘의 수호신",
-   "hp": 17400,
+   "hp": 4500,
    "armor": 26,
-   "damage": 769
+   "damage": 218
   },
   {
    "unit": "Edmund Duke (Tank Mode)",
    "name": "불의 수호신",
-   "hp": 34600,
+   "hp": 9000,
    "armor": 38,
-   "damage": 1700
+   "damage": 482
   }
  ],
  "boss_waves": [
   {
    "who": "반딧불",
-   "count": 8,
+   "count": 5,
    "gap": 10,
    "from": 10,
+   "gates": "turns"
+  },
+  {
+   "who": "신전 파수꾼",
+   "count": 3,
+   "gap": 12,
+   "from": 6,
    "gates": "turns"
   }
  ],
@@ -525,8 +549,8 @@
  ],
  "texts": {
   "title": "호수의 수호신",
-  "description": "일곱 상대 가운데 다섯을 이기고 신전의 수호신 셋을 차례로 잡으세요. 1~5명 협동.",
-  "objectives": "\\x03신전을 열고 수호신을 잡으세요\n\\x07이기기\\x02: 상대 \\x04{needs}\\x02무리를 이기면 신전이 열립니다. 수호신 셋이 하나씩 나옵니다.\n\\x06지기\\x02: 모두 쓰러지거나, 수호신과 싸울 때 시계가 다 되면 집니다.\n다시 싸우면 한 마리 값이 점점 줄어듭니다. 모두 합쳐 \\x04{repeats}번\\x02까지입니다.\n맹수와 활잡이는 끝까지 올린 둘을 합칠 수 있습니다.\n가게 뒤 \\x03미네랄\\x02을 눌러 값을 보세요.",
+  "description": "일곱 상대 가운데 다섯을 이기고 신전의 수호신 셋을 차례로 잡으세요. 1~7명 협동.",
+  "objectives": "\\x03신전을 열고 수호신을 잡으세요\n\\x07이기기\\x02: 상대 \\x04{needs}\\x02무리를 이기면 신전이 열립니다. 수호신 셋이 하나씩 나옵니다.\n\\x06지기\\x02: 모두 쓰러지거나, 수호신과 싸울 때 시계가 다 되면 집니다.\n다시 싸우면 한 마리 값이 점점 줄어듭니다. 모두 합쳐 \\x04{repeats}번\\x02까지입니다.\n맹수와 활잡이는 끝까지 올린 둘을 합칠 수 있습니다.\n사람이 많을수록 상대가 많이 나옵니다.\n가게 뒤 \\x03미네랄\\x02을 눌러 값을 보세요.",
   "kills": "사냥한 수",
   "start": "\\x03사냥꾼이 되어 호수를 지키세요.\n\\x02왼쪽 위 마당에서 사냥꾼을 키웁니다. 하늘을 나는 상대도 있으니 \\x04활잡이\\x02나 \\x04주술사\\x02를 챙기세요.",
   "prep": "\\x03마당에 돌아왔습니다. \\x02다친 사냥꾼은 치료하세요.",
@@ -545,12 +569,11 @@
   "boss_open": "\\x07신전이 열렸습니다! \\x02저마다 미네랄 \\x04{boss_bonus}\n\\x02바로 가도 되고, 남은 상대와 더 싸워도 됩니다.",
   "boss_fight": "\\x06수호신이 깨어났습니다! \\x02시계 \\x04{boss_time}\\x02 안에 끝내세요.",
   "boss_next": "\\x06{boss}\\x02이 내려옵니다!",
-  "recruit_talk": "\\x03{soldier}\\x02: 미네랄 \\x04{price}\\x02, 한 사람이 {cap}명까지",
+  "recruit_talk": "\\x03{soldier}\\x02 뽑기, 한 사람이 {cap}명까지",
   "recruit_done": "\\x07{soldier}가 왔습니다.",
   "recruit_full": "\\x06{cap}명보다 많이 데리고 다닐 수 없습니다.",
   "heal": "\\x07상처가 다 나았습니다.",
-  "poor": "\\x06돈이 부족합니다. \\x02미네랄 \\x04{price}\\x02 필요",
-  "class_talk": "\\x03{class}\\x02 - {tip}\n\\x04{to}\\x02까지 미네랄 \\x04{price}",
+  "class_talk": "\\x03{class}\\x02 - {tip}\n{from} → \\x04{to}",
   "class_done": "\\x07{to}가 되었습니다!",
   "class_top": "\\x03같은 {from} 둘을 합치면 {fused}가 됩니다.",
   "class_end": "\\x03{from}은 끝까지 올렸습니다.",

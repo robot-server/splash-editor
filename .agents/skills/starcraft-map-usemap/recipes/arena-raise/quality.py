@@ -11,6 +11,7 @@ import scmap
 from balance import Balance
 from design import FLAG, HERE, LEVELS, ORE, Design, RecipeError, plain
 
+ALONE = .15                          # 혼자는 여럿보다 이만큼 더 어려워도 된다. 이보다 더 쉬우면 안 된다
 SCOUT, GAMES = 6, 20                 # 갈래 조합마다 놀아 보는 판, 가장 나은 조합으로 다시 재는 판
 CEILING = {"blind": .15, "bare": .05}      # 이렇게 아무 생각 없이 놀아서 이 비율을 넘어 이기면 안 된다("쉬움" 은 빼고)
 WAYS = {"blind": "상대를 아무나 골라도", "bare": "첫 병사만 사 모아도", "never": "한 번도 합치지 않아도"}
@@ -117,12 +118,14 @@ def look_at_classes(b):
 
 
 def look_at_farm(b):
-    """쉬운 상대만 되풀이해서 끝까지 갈 수 있는가: 쉬운 절반을 이기고 재도전까지 모두 거기에 써서 번 돈을 하나도 안 잃고 다 써도 보스를 못 이겨야 한다."""
+    """되풀이 횟수를 막은 맵에서, 쉬운 상대만 되풀이해서 끝까지 갈 수 있는가: 쉬운 절반을 이기고 재도전까지 모두 거기에 써서 번 돈을 하나도 안 잃고 다 써도 보스를 못 이겨야 한다."""
     d, half = b.d, b.last // 2
-    share = 1 if d.rules["share"] == "even" else b.party
+    if d.tries() is None:                        # 원본처럼 막지 않았다. 쉬운 상대로만 버는 것도 한 방법이고, 시간이 그 값이다
+        return [], None, 0
+    share = b.party
     earn = lambda n, turn: sum(times * c * k.gold for _at, _gap, times, c, k in b.waves[n]) * b.gold[n][turn - 1] / share + (d.foes[n]["bonus"] if turn == 1 else 0)
     def total(some):
-        more = sorted((earn(n, t) for n in some for t in range(2, d.tries() + 1)), reverse=True)[:d.rules["repeats"]]
+        more = sorted((earn(n, t) for n in some for t in range(2, d.turns() + 1)), reverse=True)[:d.rules["repeats"]]
         return d.rules["start_minerals"] + sum(earn(n, 1) for n in some) + sum(more)
     money, whole = total(range(half)), total(range(b.last)) + d.rules.get("boss_bonus", 0)
     if not b.bosses:
@@ -164,11 +167,11 @@ def look_at_order(b):
     return [f"어느 갈래로 키워도 상대의 쉽고 어려운 순서가 거의 같습니다(뒤바뀌는 짝 {len(twists)}개). 고르는 재미를 키우려면 크기와 마릿수를 더 벌리세요. 가장 가까운 짝: {'; '.join(hint)}."], twists, table
 
 
-def best_way(b):
+def best_way(b, builds=None):
     """갈래를 하나나 둘씩 섞어 놀려 보고 가장 나은 조합을 찾는다. (조합 → 놀아 본 판, 나은 차례, 가장 나은 조합, 그 조합으로 다시 놀아 본 판).
-    고르는 판과 재는 판을 나눈다. 같은 판으로 재면 운 좋은 것을 고른다. tune.py 도 이것으로 맞춘다."""
+    builds 를 주면 그 조합만 본다. 고르는 판과 재는 판을 나눈다. 같은 판으로 재면 운 좋은 것을 고른다. tune.py 도 이것으로 맞춘다."""
     k = range(len(b.line))
-    builds = [(c,) for c in k] + list(itertools.combinations(k, 2))
+    builds = builds or [(c,) for c in k] + list(itertools.combinations(k, 2))
     scout = {x: [b.play(None, x, seed=s) for s in range(SCOUT)] for x in builds}
     order = sorted(builds, key=lambda x: (-rate(scout[x]), -statistics.mean(g["cleared"] for g in scout[x])))
     for x in order[:3]:                          # 앞의 셋은 더 놀아 보고 고른다
@@ -200,7 +203,11 @@ def look_at_games(d, path=None, tell=print):
         tell(f"  갈래 {c['name']} 이 잘 듣는 상대: {', '.join(best[i]) or '없음'}")
     more, part, farmed = look_at_farm(b)
     (notes if easy else bad).extend(more)
-    tell(f"  쉬운 절반과 재도전으로 버는 돈은 전체의 {part * 100:.0f}%" + (f". 그 돈만으로 보스를 이기는 비율 {farmed * 100:.0f}%" if b.bosses else ""))
+    if part is None:
+        fast = [sum(times * c * k.gold for _at, _gap, times, c, k in b.waves[n]) * b.gold[n][-1] / b.party for n in range(b.last)]
+        tell(f"  이긴 상대와 몇 번이고 다시 싸운다. 한 판에 한 사람이 버는 돈: {', '.join(f["name"] + f" {v:.0f}" for f, v in zip(d.foes, fast))}")
+    else:
+        tell(f"  쉬운 절반과 재도전으로 버는 돈은 전체의 {part * 100:.0f}%" + (f". 그 돈만으로 보스를 이기는 비율 {farmed * 100:.0f}%" if b.bosses else ""))
     said, twists, table = look_at_order(b)
     notes += said
     for line in table:
@@ -238,10 +245,10 @@ def look_at_games(d, path=None, tell=print):
                 notes.append(f"{WAYS[way]} {m}판 중 {len(done)}판을 이깁니다. 합칠 까닭이 있게 하려면 보스의 armor 를 올리세요.")
             continue
         if not done:
-            bad.append(f"{b.party}명이 가장 나은 갈래({called(best)})로 잘 키워도 {m}판 모두 집니다. tune.py --fit 새설계.json --only boss 로 다시 맞추거나 상대를 약하게 하세요.")
+            bad.append(f"{b.party}명이 가장 나은 갈래({called(best)})로 잘 키워도 {m}판 모두 집니다. tune.py --fit 새설계.json --only boss,scale 로 다시 맞추거나 상대를 약하게 하세요.")
         elif not low <= won <= high:
             bad.append(f"난이도를 '{r['difficulty']}'으로 적었는데 {b.party}명이 잘 키우면 {m}판 중 {len(done)}판을 이깁니다({low * 100:.0f}~{high * 100:.0f}% 여야 합니다). "
-                       + ("tune.py --fit 새설계.json --only boss 로 보스를 다시 맞추거나" if b.bosses else "tune.py 로 상대를 다시 맞추거나 needs 를 고치거나") + " difficulty 를 고치세요.")
+                       + ("tune.py --fit 새설계.json --only boss,scale 로 보스와 인원 보정을 다시 맞추거나" if b.bosses else "tune.py 로 상대를 다시 맞추거나 needs 를 고치거나") + " difficulty 를 고치세요.")
         if any(g["log"] and max(row[4] for row in g["log"]) > CROWD for g in played):
             bad.append(f"상대가 한꺼번에 {CROWD}마리 넘게 쌓입니다. count 를 줄이고 hp 를 올리세요.")
         if done:
@@ -251,11 +258,29 @@ def look_at_games(d, path=None, tell=print):
             quick = statistics.mean(g["boss_time"] for g in done) - r["ready"] if b.bosses else 99
             if quick < BOSS_SECONDS and "quick" not in d.bend:
                 bad.append(f"보스를 {quick:.0f}초 만에 잡습니다. 싱겁지 않게 보스의 hp 를 올리세요({BOSS_SECONDS}초 이상). 사용자가 바란 것이면 bend.quick 에 적으세요.")
-    if b.party > 1:                              # 혼자는 더 어려운 것이 맞다. 얼마나 가는지만 알려 준다
-        alone = [b.play(1, best, seed=700 + s) for s in range(6)]
-        tell(f"  혼자   good   6판 중 {sum(g['won'] for g in alone)}승, 이긴 상대 {statistics.mean(g['cleared'] for g in alone):.1f}")
-        if not any(g["cleared"] for g in alone):
-            notes.append("혼자서는 첫 상대도 못 이깁니다. 진행은 되지만 혼자 온 사람은 바로 집니다. 첫 상대만 조금 약하게 하는 것이 좋습니다.")
+    if d.tries() is None:                        # 얼마나 벌고 갈지는 사람이 정한다. 서두르거나 더 벌면 어떻게 되는지 보여 준다
+        for name, times in (("절반만", .5), ("두 배로", 2)):
+            some = [b.play(None, best, seed=500 + s, patience=times) for s in range(8)]
+            tell(f"  {b.party}명이 {name} 벌고 가면 8판 중 {sum(g['won'] for g in some)}승, {statistics.mean(g['minutes'] for g in some):.0f}분")
+    rates = {b.party: None}                      # 같은 난이도가 혼자, 둘, 가득 찬 인원에서도 맞는지 본다
+    for h in dict.fromkeys((1, min(2, len(d.seats)), len(d.seats))):
+        if h == b.party:
+            continue
+        _scout, _order, way, played = best_way(Balance(d, path, h), order[:3] if h > 2 else None)      # 적은 인원에게 좋은 갈래는 다를 수 있어 모두 본다
+        if min(abs(rate(played) - low), abs(rate(played) - high)) < .1:
+            played += [Balance(d, path, h).play(None, way, seed=150 + s) for s in range(GAMES)]
+        won, most = rate(played), max((row[4] for g in played for row in g["log"]), default=0)
+        rates[h] = won
+        who = "혼자" if h == 1 else f"{h}명"
+        tell(f"  {who} good   {len(played)}판 중 {sum(g['won'] for g in played)}승({called(way)}), 이긴 상대 {statistics.mean(g['cleared'] for g in played):.1f}, {statistics.mean(g['minutes'] for g in played):.0f}분, 한꺼번에 산 적 {most}")
+        if not low - (ALONE if h == 1 else 0) <= won <= high:
+            bad.append(f"난이도를 '{r['difficulty']}'으로 적었는데 {who}면 {won * 100:.0f}%를 이깁니다({low * 100:.0f}~{high * 100:.0f}% 여야 합니다). "
+                       + "tune.py --fit 새설계.json --only " + ("scale 로 사람이 늘 때 나오는 수를" if h > 1 else "boss,scale 로 보스와 사람이 늘 때 나오는 수를") + " 다시 맞추세요.")
+        if most > CROWD:
+            bad.append(f"{who}이면 상대가 한꺼번에 {CROWD}마리 넘게 쌓입니다. count 나 rules.scale.foes 를 줄이세요.")
+    rates[b.party] = rate(good)
+    if b.party > 1 and rates.get(1) is not None and rates[1] > max(v for h, v in rates.items() if h > 1) + ALONE:
+        bad.append("혼자 하는 것이 여럿이 하는 것보다 쉽습니다. tune.py --fit 새설계.json --only scale 로 사람이 늘 때 나오는 수를 줄이세요.")
     return list(dict.fromkeys(bad))
 
 

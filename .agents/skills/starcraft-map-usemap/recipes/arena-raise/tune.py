@@ -1,15 +1,16 @@
 """설계의 상대, 갈래, 보스의 세기를 맞춰 준다.
 
     python3 tune.py 설계.json                               표만 본다
-    python3 tune.py 설계.json --fit 새설계.json               상대 → 갈래 → 보스 차례로 모두 맞춘다
-    python3 tune.py 설계.json --fit 새설계.json --only boss    상대와 갈래는 그대로 두고 보스만 맞춘다. 손으로 고친 뒤에 쓴다
+    python3 tune.py 설계.json --fit 새설계.json               상대 → 갈래 → 보스 → 인원 보정 차례로 모두 맞춘다
+    python3 tune.py 설계.json --fit 새설계.json --only boss,scale    상대와 갈래는 그대로 두고 보스와 인원 보정만 맞춘다. 손으로 고친 뒤에 쓴다
     python3 tune.py 설계.json --fit 새설계.json --curve .9,.6,.3,.5   싸움을 이기고 남길 체력. 처음부터 끝까지를 고르게 나눈 점들이다
 
-적힌 생김새(빠른가, 작은가, 방어가 높은가, 값)는 두고 체력과 피해의 크기만 바꾼다. armor, count, gap, 값, 돈은 안 건드린다. 설계한 인원(party)으로 잰다.
+적힌 생김새(빠른가, 작은가, 방어가 높은가, 값)는 두고 체력과 피해의 크기만 바꾼다. armor, count, gap, 값, 돈은 안 건드린다. foes 와 classes 는 가운데 인원(party)으로 잰다.
   foes     첫 병사로 첫 상대를 버티고, 그 뒤로는 그때쯤의 병사가 이기되 남는 체력이 --curve 를 따르게. 상대의 left 를 적으면 그 상대만 그만큼 남긴다.
            fixed 를 true 로 적은 상대는 안 건드린다. 갈래가 둘 이상이면 갈래에 따라 쉬운 쪽이 뒤바뀌는 짝도 만든다
   classes  한 갈래로만 키웠을 때의 성적이 서로 비슷하게. 단계마다 같은 배수로 바꾼다
-  boss     잘 키운 사람이 difficulty 의 띠 가운데만큼 이기게(--win 으로 바꾼다). 보스가 없으면 뒤쪽 상대를 그렇게 맞춘다
+  boss     혼자 잘 키웠을 때 difficulty 의 띠 가운데만큼 이기게(--win 으로 바꾼다). 보스가 없으면 뒤쪽 상대를 그렇게 맞춘다
+  scale    둘, 가운데 인원(party), 가득 찬 인원도 그만큼 이기게, 사람이 늘 때 나오는 수(rules.scale)를 맞춘다. 체력과 피해는 안 건드린다
 맞춘 뒤에도 recipe.py 의 검사는 따로 통과해야 한다.
 """
 import argparse
@@ -25,23 +26,31 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import scmap                                                # noqa: E402
 import quality                                              # noqa: E402
 import recipe                                               # noqa: E402
-from balance import Balance                                 # noqa: E402
-from design import LEVELS, Design, RecipeError, read_json   # noqa: E402
+from balance import PREP_SECONDS, Balance                                 # noqa: E402
+from design import ENDLESS, LEVELS, Design, RecipeError, read_json   # noqa: E402
 
 CURVE = {"쉬움": (.85, .6), "보통": (.75, .4), "어려움": (.65, .3), "아주 어려움": (.55, .22)}      # --curve 를 안 적으면 첫 상대와 마지막 상대에게 남길 체력
 BOSS_HEALTH, BOSS_TIME = .4, .45     # 어림할 때 보스에게 이기고 남길 체력, 시계의 얼마쯤에 잡게 할지
 
 
 SLACK = .88                  # 보스 시계의 이만큼 안에 잡아야 이긴 것으로 친다
-PARTS = ("foes", "classes", "boss")
+PARTS = ("foes", "classes", "boss", "scale")
 KEEP = .8                    # 번 돈 가운데 죽은 병사로 잃지 않고 남는 몫(가정)
 
 
 def budget(b, n, repeats=0):
-    """적힌 차례로 n 개를 이겼을 때까지 한 사람이 번 돈. repeats 는 뒤에서부터 다시 한 수."""
-    d, share = b.d, 1 if b.d.rules["share"] == "even" else b.party
+    """적힌 차례로 n 개를 이겼을 때까지 한 사람이 번 돈. repeats 는 뒤에서부터 다시 싸운 수(상대 수를 넘으면 맨 뒤의 셋을 돌아가며)."""
+    d, share = b.d, b.party
     gold = lambda k, turn: .9 * sum(times * c * kind.gold for _at, _gap, times, c, kind in b.waves[k]) * b.gold[k][turn] / share
-    return sum(gold(k, 0) + d.foes[k]["bonus"] for k in range(n)) + sum(gold(k, 1) for k in range(max(0, n - repeats), n)) + (d.rules.get("boss_bonus", 0) if n >= d.needs() else 0)
+    return sum(gold(k, 0) + d.foes[k]["bonus"] for k in range(n)) + sum(gold(n - 1 - i % min(3, n), 1) for i in range(repeats if n else 0)) + (d.rules.get("boss_bonus", 0) if n >= d.needs() else 0)
+
+
+def farms(d):
+    """보스 앞에 서기까지 다시 싸울 만한 수. 막지 않았으면 바란 길이(minutes)에서 남는 시간만큼이다."""
+    if d.tries() is not None:
+        return d.rules["repeats"] if d.rules["repeats"] is not None else d.rules["repeat_each"] * len(d.foes)
+    one = statistics.mean(d.clock(n) for n in range(len(d.foes))) * scmap.GAME_TIME_UNIT + PREP_SECONDS
+    return max(0, round(statistics.mean(d.rules["minutes"]) * 60 / one) - len(d.foes))
 
 
 def ready_armies(b, n, repeats=0):
@@ -97,9 +106,9 @@ def climb(change, rate, want, low, high):
 def fit(data, table, win=None, parts=PARTS, curve=None, path=None):
     """parts 에 든 것만 맞춘다: 상대, 갈래, 보스. 적힌 생김새는 두고 크기만 바꾼다."""
     data = copy.deepcopy(data)
-    new = lambda: Balance(Design(data, table, folder=HERE), path)
+    new = lambda heads=None: Balance(Design(data, table, folder=HERE), path, heads)
     d, k, bosses, tried = Design(data, table, folder=HERE), range(len(data["classes"])), data["bosses"], set()
-    total, party, again = len(data["foes"]), d.rules["party"], data["rules"]["repeats"]
+    total, party, again, clock = len(data["foes"]), d.rules["party"], farms(d), (d.rules["boss_time"] or ENDLESS) * scmap.GAME_TIME_UNIT
     win, curve = win or statistics.mean(LEVELS[d.rules["difficulty"]]), curve or CURVE[d.rules["difficulty"]]
 
     def rows_of(n):
@@ -159,12 +168,12 @@ def fit(data, table, win=None, parts=PARTS, curve=None, path=None):
                 b["shields"] = min(20000, int(round(shield * tough, -2)))
 
     def rough_boss():
-        """다 키운 군대와 싸울 때 정해진 시간의 절반쯤에 잡히는 체력과 피해를 어림한다."""
+        """혼자 다 키운 군대로 싸울 때 정해진 시간의 절반쯤에 잡히는 체력과 피해를 어림한다."""
         shape = [(b["hp"], b.get("shields", 0), b["damage"]) for b in bosses]
-        armies, seconds, fierce = ready_armies(new(), total, again), data["rules"]["boss_time"] * scmap.GAME_TIME_UNIT, 1.0
+        armies, seconds, fierce = ready_armies(new(1), total, again), clock, 1.0
         for _ in range(3):
-            tough = search(lambda s: set_boss(shape, s, .02), lambda: level(new(), armies, total)[1] <= seconds * BOSS_TIME, .02, 12)
-            fierce = search(lambda s: set_boss(shape, tough, s), lambda: level(new(), armies, total)[0] >= BOSS_HEALTH, .02, 6)
+            tough = search(lambda s: set_boss(shape, s, .02), lambda: level(new(1), armies, total)[1] <= seconds * BOSS_TIME, .02, 12)
+            fierce = search(lambda s: set_boss(shape, tough, s), lambda: level(new(1), armies, total)[0] >= BOSS_HEALTH, .02, 6)
         return [(b["hp"], b.get("shields", 0), b["damage"]) for b in bosses]
 
     def fit_classes():
@@ -179,7 +188,7 @@ def fit(data, table, win=None, parts=PARTS, curve=None, path=None):
             return
         middle = statistics.median(grade(c) for c in k)
         for c in k:
-            rows = [*data["classes"][c]["tiers"], *([data["classes"][c]["fuse"]] if data["classes"][c].get("fuse") else [])]
+            rows = [*data["classes"][c]["tiers"], *(d.fuses(data["classes"][c]))]
             shape = [(r["hp"], r["damage"]) for r in rows]
 
             def change(s):
@@ -190,41 +199,66 @@ def fit(data, table, win=None, parts=PARTS, curve=None, path=None):
             elif grade(c) > middle + .25:
                 climb(change, lambda: grade(c) <= middle + .1, .5, .5, 1.0)
 
-    def finish(change):
+    def finish(change, heads=None, builds=None, top=99.0):
         """처음부터 끝까지 놀려서 이기는 비율을 win 에 맞춘다. 넘으면 올리고 모자라면 내리며, 방향이 바뀔 때마다 폭을 반으로 줄인다."""
         tough, step, before, tried = 1.0, .35, 0, {}
         for _ in range(9):
             change(tough)
-            scout, _order, best, good = quality.best_way(new())       # recipe.py 가 재는 것과 같은 판으로 잰다
-            tried[tough] = rate = quality.rate(good + scout[best])
+            scout, _order, best, good = quality.best_way(new(heads), builds)       # recipe.py 가 재는 것과 같은 판으로 잰다
+            more = [new(heads).play(None, best, seed=700 + s) for s in range(40)] if heads in (1, 2) else []      # 적은 인원은 금방 돌므로 더 놀아 본다
+            tried[tough] = rate = quality.rate(good + scout[best] + more)
             if abs(rate - win) <= .08:
                 break
             way = 1 if rate > win else -1
             step *= .5 if before == -way else 1
-            before, tough = way, tough * (1 + step) ** way
+            before, tough = way, min(top, tough * (1 + step) ** way)
+            if tough in tried:
+                break
         keep = min(tried, key=lambda t: abs(tried[t] - win))
         change(keep)
-        print(f"{party}명이 잘 키웠을 때 이기는 비율: 바란 것 {win * 100:.0f}%, 맞춘 것 {tried[keep] * 100:.0f}%")
+        print(f"{heads or party}명이 잘 키웠을 때 이기는 비율: 바란 것 {win * 100:.0f}%, 맞춘 것 {tried[keep] * 100:.0f}%", flush=True)
+        return keep
+
+    def fit_scale():
+        """둘, 가운데 인원, 가득 찬 인원에서 이기는 비율이 혼자일 때와 같아지게, 사람이 늘 때 나오는 수를 맞춘다.
+        보스가 있으면 함께 나오는 부하(guards)를, 없으면 상대(foes)를 바꾼다. 사이의 인원은 고르게 잇는다."""
+        if data["rules"].get("scale") is False or not (data.get("boss_waves") or not bosses):
+            print("사람이 늘 때 나오는 수는 그대로 둡니다" + ("" if data["rules"].get("scale") is False else ". boss_waves 에 부하를 적으면 그 수로 맞춥니다"))
+            return
+        kind, full = "guards" if bosses else "foes", len(d.seats)
+        scale = data["rules"].setdefault("scale", {})
+        base = [d.scaled(kind, h) for h in d.seats]
+        points = {1: base[0]}
+        for h in sorted({min(2, full), party, full} - {1}):
+            def change(t):
+                points[h] = max(points[1], round(base[h - 1] * t))
+                known = sorted(points)
+                line = []
+                for k in d.seats:                # 아는 인원 사이는 곧게 잇고, 그 너머는 같은 기울기로 늘린다
+                    a, z = next(((a, z) for a, z in zip(known, known[1:]) if a <= k <= z), (known[-2], known[-1]))
+                    line.append(max(points[1], round(points[a] + (points[z] - points[a]) * (k - a) / (z - a))))
+                scale[kind] = [max(line[:k + 1]) for k in range(len(line))]
+            finish(change, h, None if h <= party else quality.best_way(new(party))[1][:3])       # recipe.py 가 고르는 갈래와 같게, 앞 인원을 맞춘 뒤에 고른다
 
     # 갈래 조합마다 실제로 놀려서 보스 앞에 선 군대를 모으고, 그 군대로 보스를 이기는 비율을 맞춘다
     def fit_boss():
         builds = [(c,) for c in k] + list(itertools.combinations(k, 2))
         if not bosses:                           # 보스가 없으면 뒤쪽 절반의 상대를 함께 올리고 내린다
             late = [r for n in range(total // 2, total) if not data["foes"][n].get("fixed") for r in rows_of(n)]
-            finish(scaler(late))
+            finish(scaler(late), 1)
             return
         shape, tough, fierce = rough_boss(), 1.0, 1.0
-        b = new()
+        b = new(1)
         teams = {x: [g["armies"] for g in (b.play(None, x, seed=500 + s) for s in range(6)) if g["boss"]] for x in builds}
-        clock = data["rules"]["boss_time"] * scmap.GAME_TIME_UNIT * SLACK       # 시계가 다 되어 겨우 이기는 것은 이긴 것으로 치지 않는다
+        limit = clock * SLACK                    # 시계가 다 되어 겨우 이기는 것은 이긴 것으로 치지 않는다
 
         def share(groups, fights=2):
-            b = new()
-            runs = [r["won"] and r["time"] < clock for r in (b.fight(a, total, s) for group in groups for a in group for s in range(fights))]
+            b = new(1)
+            runs = [r["won"] and r["time"] < limit for r in (b.fight(a, total, s) for group in groups for a in group for s in range(fights))]
             return sum(runs) / max(1, len(runs))
         best = sorted(teams, key=lambda x: -share([teams[x]], 3))[:3]
         s = climb(lambda s: set_boss(shape, tough * s, fierce * s ** .5), lambda: share([teams[x] for x in best]), win, .4, 2.5)
-        finish(lambda t: set_boss(shape, s * t, s ** .5 * t ** .5))
+        finish(lambda t: set_boss(shape, s * t, s ** .5 * t ** .5), 1)
         if max(b["hp"] for b in bosses) >= 80000:
             print("보스의 체력이 한도에 닿았습니다. 쉬우면 병사의 damage 를 모두 낮추거나 보스의 armor 를 올리세요.")
 
@@ -240,6 +274,8 @@ def fit(data, table, win=None, parts=PARTS, curve=None, path=None):
         fit_order()
     if "boss" in parts:
         fit_boss()
+    if "scale" in parts:
+        fit_scale()
     return data
 
 
@@ -248,7 +284,7 @@ def show(data, table, folder, path=None):
     b = Balance(d, path)
     print("같은 돈으로 섞어 키웠을 때와 한 갈래로만 키웠을 때, 싸운 뒤 남는 체력(%)\n" + f"{'상대':<14}{'hp':>6}{'피해':>5}  {'그때쯤의 병사':<34}{'남는 체력':>6}  " + "  ".join(c["name"] for c in d.classes))
     for n in range(b.last + bool(b.bosses)):
-        armies = ready_armies(b, n, d.rules["repeats"] if n == b.last else 0)
+        armies = ready_armies(b, n, farms(d) if n == b.last else 0)
         cells = [result(b, b.team(one), n, 3)[0] for one in armies[1:]]
         names = {}
         for k in armies[0]:
@@ -261,7 +297,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("design", help="설계 JSON")
     p.add_argument("--fit", metavar="새설계.json", help="맞춘 설계를 적을 곳. 없으면 표만 본다")
-    p.add_argument("--only", metavar="foes,classes,boss", default=",".join(PARTS), help="이것만 맞춘다. 손으로 고친 뒤에는 보통 --only boss")
+    p.add_argument("--only", metavar="foes,classes,boss,scale", default=",".join(PARTS), help="이것만 맞춘다. 손으로 고친 뒤에는 보통 --only boss,scale")
     p.add_argument("--win", type=float, help="잘 키운 사람이 이기는 비율(안 적으면 difficulty 의 띠 가운데)")
     p.add_argument("--curve", type=lambda v: [float(x) for x in v.split(",")], help="상대마다 이기고 남길 체력의 흐름(안 적으면 difficulty 에 따른다)")
     a = p.parse_args()

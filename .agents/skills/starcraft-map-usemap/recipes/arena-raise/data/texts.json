@@ -1,5 +1,5 @@
 {
- "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, max 는 글자 수다. if 는 이 글이 나오는 조건(design.py 의 shown), blank 는 비우면 안 띄우는 글이다.",
+ "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, must_if 는 그 조건일 때만 꼭 넣을 자리표시, max 는 글자 수다. if 는 이 글이 나오는 조건(design.py 의 shown), blank 는 비우면 안 띄우는 글이다.",
  "title": {
   "when": "방 목록과 로딩 화면",
   "max": 30
@@ -50,17 +50,20 @@
   "max": 120
  },
  "clear": {
-  "when": "시간까지 버텼을 때",
+  "when": "그 상대를 처음 이겼을 때",
   "must": [
    "foe"
   ],
   "may": [
    "bonus"
   ],
-  "max": 120
+  "max": 120,
+  "must_if": {
+   "bonus": "bonus"
+  }
  },
  "clear_again": {
-  "when": "재도전에서 버텼을 때. 보너스는 없다",
+  "when": "이미 이긴 상대를 또 이겼을 때",
   "must": [
    "foe"
   ],
@@ -91,34 +94,39 @@
   "must": [
    "foe",
    "tip",
-   "reward",
-   "bonus"
+   "reward"
   ],
   "max": 160,
   "may": [
    "time"
-  ]
+  ],
+  "must_if": {
+   "bonus": "bonus"
+  }
  },
  "foe_again": {
-  "when": "깬 상대 앞에 섰고 재도전이 남았을 때",
+  "when": "이미 이긴 상대 앞에 섰고 또 싸울 수 있을 때. 횟수를 막았으면(repeats, repeat_each) 남은 수도",
   "must": [
    "foe",
-   "reward",
-   "left"
+   "reward"
   ],
   "max": 160,
   "if": "repeats",
   "may": [
    "time"
-  ]
+  ],
+  "must_if": {
+   "left": "limited"
+  }
  },
  "foe_closed": {
-  "when": "더 고를 수 없는 상대 앞에 섰을 때",
+  "when": "횟수를 막은 맵에서 더 고를 수 없는 상대 앞에 섰을 때",
   "must": [
    "foe"
   ],
   "max": 100,
-  "blank": true
+  "blank": true,
+  "if": "limited"
  },
  "boss_locked": {
   "when": "아직 정한 수만큼 못 이겼는데 보스를 고르려 할 때",
@@ -137,7 +145,10 @@
    "boss_time"
   ],
   "max": 160,
-  "if": "boss"
+  "if": "boss",
+  "must_if": {
+   "boss_time": "boss_limit"
+  }
  },
  "boss_open": {
   "when": "보스가 열렸을 때. 보너스와 할 일",
@@ -149,14 +160,15 @@
  },
  "boss_fight": {
   "when": "보스와 싸우기 시작할 때",
-  "must": [
-   "boss_time"
-  ],
+  "must": [],
   "may": [
    "bosses"
   ],
   "max": 120,
-  "if": "boss"
+  "if": "boss",
+  "must_if": {
+   "boss_time": "boss_limit"
+  }
  },
  "boss_next": {
   "if": "in_turn",
@@ -167,10 +179,9 @@
   "max": 100
  },
  "recruit_talk": {
-  "when": "새 병사 비콘에 다가갔을 때",
+  "when": "새 병사 비콘에 다가갔을 때 한 번. 무엇을 사는 곳인지(값은 옆의 미네랄로 보이므로 안 적는다)",
   "must": [
-   "soldier",
-   "price"
+   "soldier"
   ],
   "may": [
    "cap"
@@ -193,23 +204,15 @@
   "max": 80
  },
  "heal": {
-  "when": "회복 비콘을 밟았을 때",
+  "when": "회복 비콘을 밟았을 때(보통은 밟은 병사만 낫는다)",
   "max": 80,
   "blank": true
  },
- "poor": {
-  "when": "돈이 모자랄 때",
-  "must": [
-   "price"
-  ],
-  "max": 80
- },
  "class_talk": {
-  "when": "갈래 비콘에 다가갔을 때. 다음 단계와 값",
+  "when": "갈래 비콘에 다가갔을 때 한 번. 무엇이 되는지(값은 옆의 미네랄로 보이므로 안 적는다)",
   "must": [
    "class",
    "to",
-   "price",
    "tip"
   ],
   "may": [
@@ -226,7 +229,7 @@
   "blank": true
  },
  "class_top": {
-  "when": "끝까지 키운 병사를 또 올렸을 때",
+  "when": "끝까지 키운 병사를 갈래 비콘에 또 올렸을 때",
   "must": [
    "from"
   ],
@@ -259,7 +262,7 @@
   "blank": true
  },
  "fuse_talk": {
-  "when": "합치기 자리에 다가갔을 때. 무엇 둘이 무엇이 되는지",
+  "when": "합치기 자리에 다가갔을 때. 무엇 둘이 무엇이 되는지. {list} 는 갈래마다 한 줄로 저절로 채워진다",
   "must": [
    "list"
   ],
@@ -278,6 +281,11 @@
   "when": "두 비콘의 병사가 달라서 못 합칠 때",
   "max": 100,
   "if": "fuse"
+ },
+ "summit": {
+  "when": "세 번 합친 병사 둘을 또 합쳤을 때. 건물을 짓는 일꾼 셋과 미네랄, 가스를 아주 많이 받는다는 것",
+  "max": 120,
+  "if": "summit"
  },
  "revive": {
   "when": "다 잃은 사람이 새 병사를 받을 때",
@@ -308,6 +316,6 @@
    "boss_time"
   ],
   "max": 120,
-  "if": "boss"
+  "if": "boss_limit"
  }
 }

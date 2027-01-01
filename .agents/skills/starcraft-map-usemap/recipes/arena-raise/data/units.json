@@ -1,5 +1,5 @@
 {
- "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), splash 는 한 번 때릴 때 곁의 몇 마리가 더 맞는 셈인지(가정, 모의에만 쓴다)다. tech 는 열 수 있는 기술과 번호다.",
+ "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다. 여기 없는 유닛은 공용 표 scripts/unit_facts.py 에서 읽는다), splash 는 한 번 때릴 때 곁의 몇 마리가 더 맞는 셈인지(가정, 모의에만 쓴다)다. tech 는 열 수 있는 기술과 번호다.",
  "labels": {
   "Terran Marine": "마린",
   "Terran Firebat": "파이어뱃",
@@ -44,7 +44,24 @@
   "Hyperion (Battlecruiser)": "히페리온",
   "Protoss Scout": "스카우트",
   "Mojo (Scout)": "모조",
-  "Artanis (Scout)": "아르타니스"
+  "Artanis (Scout)": "아르타니스",
+  "Protoss Reaver": "리버",
+  "Warbringer (Reaver)": "워브링어",
+  "Protoss Carrier": "캐리어",
+  "Gantrithor (Carrier)": "간트리서",
+  "Protoss Dark Templar": "다크템플러",
+  "Zeratul (Dark Templar)": "제라툴",
+  "Zerg Lurker": "러커",
+  "Protoss Arbiter": "아비터",
+  "Danimoth (Arbiter)": "다니모스",
+  "Infested Terran": "감염된 테란",
+  "Zerg Scourge": "스커지",
+  "Terran Valkyrie": "발키리",
+  "Protoss Corsair": "커세어",
+  "Zerg Devourer": "디바우러",
+  "Terran SCV": "SCV",
+  "Zerg Drone": "드론",
+  "Protoss Probe": "프로브"
  },
  "speeds": {
   "Terran Marine": 4.0,
@@ -98,62 +115,6 @@
   "Zerg Mutalisk": 0.5,
   "Kukulza (Mutalisk)": 0.5
  },
- "blocked": [
-  {
-   "names": [
-    "Infested Terran",
-    "Zerg Scourge"
-   ],
-   "why": "터지면서 스스로 죽어 킬 점수가 안 들어온다"
-  },
-  {
-   "names": [
-    "Zerg Broodling"
-   ],
-   "roles": [
-    "ours"
-   ],
-   "why": "시간이 지나면 저절로 죽는다"
-  },
-  {
-   "names": [
-    "Protoss Dark Templar",
-    "Protoss Dark Templar (Hero)",
-    "Zeratul (Dark Templar)",
-    "Protoss Observer"
-   ],
-   "why": "안 보이는 유닛이라 디텍터가 없으면 때릴 수 없다"
-  },
-  {
-   "names": [
-    "Zerg Lurker",
-    "Terran Siege Tank (Siege Mode)",
-    "Edmund Duke (Siege Mode)"
-   ],
-   "why": "버로우나 시즈를 해야 싸우는데 트리거로 시킬 수 없다"
-  },
-  {
-   "names": [
-    "Protoss Reaver",
-    "Warbringer (Reaver)"
-   ],
-   "why": "트리거로 만들면 스캐럽이 없어 못 때린다"
-  },
-  {
-   "names": [
-    "Aldaris (Templar)"
-   ],
-   "why": "Create Unit 으로 만들어지지 않는다"
-  },
-  {
-   "names": [
-    "Terran SCV",
-    "Zerg Drone",
-    "Protoss Probe"
-   ],
-   "why": "일꾼은 적을 봐도 스스로 싸우지 않는다"
-  }
- ],
  "tech": {
   "스팀팩": 0,
   "락다운": 1,
