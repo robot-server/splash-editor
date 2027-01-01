@@ -12,6 +12,7 @@ import string
 from collections import Counter, deque
 
 import engine
+import facts
 import fight
 import layout
 import plan
@@ -19,23 +20,22 @@ import turns
 from layout import ARENA, BEACON, GOAL, LOBBY, MINE, loc, pad, scmap
 import spawn_spots
 
-NEED_KEYS = {"concept", "choices", "people", "map", "terrain", "line", "marker", "stages", "seconds", "theme"}
-MAY_KEYS = {"arena", "arenas", "lobby", "decor", "sounds", "units", "rules", "difficulty", "levels", "stats", "bend"}
-BEND = {"similar": "예시나 앞서 만든 맵과 비슷하게", "repeat": "같은 부대를 되풀이", "field": "경기장 크기와 거리", "length": "판 수와 길이",
+NEED_KEYS = {"concept", "choices", "map", "terrain", "line", "marker", "stages", "seconds", "theme"}
+MAY_KEYS = {"people", "arena", "arenas", "lobby", "decor", "sounds", "units", "rules", "difficulty", "levels", "stats", "bend"}
+BEND = {"people": "사람 자리를 줄임", "similar": "예시나 앞서 만든 맵과 비슷하게", "repeat": "같은 부대를 되풀이", "field": "경기장 크기와 거리", "length": "판 수와 길이",
         "wait": "오래 기다림", "steps": "들쭉날쭉한 난이도", "floor": "바닥 한 가지"}
 STAGE = {"n", "title", "mine", "foe", "tip"}
 MESSAGES = {                                    # 글 칸과 채워 넣을 수 있는 값
     "welcome": set(), "place": {"place"}, "stage": STAGE, "turn": STAGE, "next": set(), "go": set(), "win": set(), "win_other": {"color"},
-    "wiped": set(), "hand_over": set(), "lose_other": {"color"}, "gone": set(), "victory": set(), "defeat": set(),
+    "wiped": set(), "hand_over": set(), "lose_other": {"color"}, "gone": set(), "victory": set(), "defeat": set(), "nobody": set(),
     "timeout": set(), "left": {"left"}, "last": {"left"}, "out": set(), "bonus": set(), "wave": set(), "keep_lost": set()}
 COMMON = {"total", "chances", "lives", "people", "line", "ready", "fight"}
 SOUNDS = ("stage", "win", "lose", "victory", "defeat")
 BEACONS = ("Terran Beacon", "Zerg Beacon", "Protoss Beacon")
-SECONDS = {"line": (5, 120), "ready": (2, 60), "rest": (2, 60), "ending": (3, 30)}      # 시계의 숫자
+SECONDS = {"line": (5, 120), "ready": (0, 60), "rest": (2, 60)}      # 시계의 숫자
 FIGHT = (8, 900)
 STAY = 2                                        # unit-stats 의 ai_human_idle: 시키지 않으면 제자리에 서 있다 (크리터는 166)
 LONGEST_LINE = 45
-NO_CREATE = {"Protoss Photon Cannon": "파일런이 없으면 쏘지 못합니다", "Zerg Sunken Colony": "크립 위에만 세워집니다", "Zerg Spore Colony": "크립 위에만 세워집니다"}
 # 칸마다 꼭 있어야 하는 것과 있어도 되는 것. 뜻과 단위는 NOTES.md 의 '설계 파일 형식' 에 있다
 ARENA_FORM = {"": ("box mine foe look", "goal goal_size"), ".look": ("shape floor", "rim rim_width marks"), ".look.marks[]": ("type at size", "shape pair")}
 FORMS = {
@@ -48,11 +48,11 @@ FORMS = {
     "rules": ("", "order wins tries on_fail chances lives bonus win"),
     "levels": ("", "mine foes"), "levels.mine": ("", "speed weapon armor"), "levels.foes": ("", "speed weapon armor"),
     "stats{}": ("", "hp shields armor damage bonus"),
-    "seconds": ("ready fight rest ending", "line"),
+    "seconds": ("rest", "line ready fight"),
     "sounds": ("", " ".join(SOUNDS)),
     "bend": ("", " ".join(BEND)),
     "units": ("fighters", ""),
-    "units.fighters{}": ("", "tech upgrade speed foe_speed reach body energy support stealth detector flyer cpu once hangar becomes"),
+    "units.fighters{}": ("", "tech upgrade speed foe_speed reach body energy support stealth detector flyer cpu once hangar becomes unmeasured leaves carries splash"),
 }
 MOST_STAGES, MOST = 60, 30                      # 트리거가 너무 많아지지 않게, 한 자리에 한꺼번에 설 수 있게
 BAND, STEP = .2, .22                            # 바라는 손놀림에서 이만큼까지 어긋나도 된다. 잇단 두 판의 차이가 이보다 크면 알린다
@@ -112,9 +112,11 @@ def shape(d: dict) -> list[str]:
     bad = bad or forms(d)
     if bad:
         return bad
-    people, rules, names = d["people"], d.get("rules", {}), list(d.get("arenas", {}))
+    people, rules, names = d.get("people", layout.MOST_PEOPLE), d.get("rules", {}), list(d.get("arenas", {}))
     if people not in range(1, layout.MOST_PEOPLE + 1):
-        return [f"people 은 1~{layout.MOST_PEOPLE} 입니다. P7 은 적이면서 진행을 맡는 컴퓨터입니다"]
+        return [f"people 은 1~{layout.MOST_PEOPLE} 입니다. P8 은 적이면서 진행을 맡는 컴퓨터입니다"]
+    if people < layout.MOST_PEOPLE and not str(d.get("bend", {}).get("people", "")).strip():
+        bad.append(f"people 이 {people} 이라 빈자리가 남습니다. {layout.MOST_PEOPLE}명으로 하거나(안 적어도 됩니다), 사용자가 바랐거나 컨셉에 꼭 필요하면 그 까닭을 bend.people 에 적으세요")
     for key, table in (("order", plan.ORDERS), ("on_fail", plan.FAILS), ("win", plan.WINS)):
         if rules.get(key, plan.RULES[key]) not in table:
             bad.append(f"rules.{key} 는 " + ", ".join(f"{k}({v})" for k, v in table.items()) + " 가운데서 고르세요")
@@ -141,7 +143,7 @@ def shape(d: dict) -> list[str]:
         bad.append(f"stages 는 2~{MOST_STAGES}개여야 합니다. 지금 {len(d['stages'])}개")
     for i, s in enumerate(d["stages"], 1):
         at = f"stages[{i}]"
-        limit = s.get("fight", d["seconds"]["fight"])
+        limit = s.get("fight", d["seconds"].get("fight"))
         if limit is not None and not whole(limit, *FIGHT):
             bad.append(f"{at}.fight 는 {FIGHT[0]}~{FIGHT[1]} 이거나 null(제한 없음)입니다")
         if s.get("role", "보통") not in plan.ROLES:
@@ -183,8 +185,6 @@ def rules(d: dict) -> list[str]:
         bad.append("rules.chances(함께 쓰는 기회)와 rules.lives(저마다의 목숨)는 하나만 적으세요")
     if r["bonus"] and not r["chances"]:
         bad.append("rules.bonus 는 기회를 돌려주는 것이라 rules.chances 가 있어야 합니다")
-    if plan.last_try(d) and (r["win"] != "most" or r["on_fail"] != "skip"):
-        bad.append("질 길이 없거나 한 판에서 끝없이 막힙니다. rules.chances 나 rules.lives 를 적거나, on_fail 을 skip, win 을 most 로 하세요")
     if d["people"] > 1 and not r["wins"] and not r["tries"]:
         bad.append("rules.wins 와 rules.tries 가 둘 다 0 이면 첫 사람만 끝까지 합니다. 하나는 1 이상으로 하세요")
     people, n = d["people"], len(d["stages"])
@@ -210,18 +210,17 @@ def stages(d: dict, units: dict) -> list[str]:
                 bad.append(f"stages[{i}].{side}: 부대가 없습니다")
                 clean = False
             for u, n in army.items():
-                if u not in fighters and not (side == "foes" and fight.is_building(u)):
-                    clean, close = False, difflib.get_close_matches(u, fighters, 1)
-                    bad.append(f"stages[{i}].{side} 의 {u}: " + units["blocked"].get(u, "units.json 에 없습니다. " + (f"혹시 {close[0]} 인가요? " if close else "")
-                               + ("" if u in every else "그런 이름의 유닛이 없습니다. ") + "없는 유닛을 쓰려면 설계의 units.fighters 에 그 유닛의 사실을 한 줄 적으세요"))
+                if u not in fighters and (side == "mine" or u in units["blocked"] or u not in every):
+                    clean, close = False, difflib.get_close_matches(u, every, 1)
+                    bad.append(f"stages[{i}].{side} 의 {u}: " + (units["blocked"].get(u) or (
+                        "건물은 사람 부대로 못 줍니다. foes 에 넣거나 유닛으로 바꾸세요" if u in every
+                        else "그런 이름의 유닛이 없습니다. " + (f"혹시 {close[0]} 인가요?" if close else "이름은 scripts/unit_facts.py 로 봅니다"))))
                     continue
-                if u in engine.HOST_VARS.values() or u in engine.MINE_VARS.values():
-                    bad.append(f"stages[{i}].foes 의 {u}: 레시피가 이 건물의 죽음 수를 변수로 씁니다. 다른 건물을 쓰세요")
-                if u in NO_CREATE:
-                    bad.append(f"stages[{i}].foes 의 {u}: {NO_CREATE[u]}. 다른 건물을 쓰세요")
+                if side == "mine" and "Critter" in u:
+                    bad.append(f"stages[{i}].mine 의 {u}: 크리터는 저 혼자 돌아다녀 몰 수가 없습니다. 적이나 부술 목표로는 됩니다")
                 if u not in names:
                     bad.append(f"theme.names 에 {u} 의 이름을 적어 주세요")
-                else:                            # 시즈 모드는 탱크 이름을 그대로 쓰지만 아콘은 제 이름이 있어야 한다
+                elif side == "mine":             # 시즈 모드는 탱크 이름을 그대로 쓰지만 아콘은 제 이름이 있어야 한다
                     bad += [f"theme.names 에 {b} 의 이름도 적어 주세요. {u} 둘이 합쳐지면 나옵니다" for b in fact(u).get("becomes", [])
                             if b.split(" (")[0] != u.split(" (")[0] and b not in names]
             if any(type(n) is not int or n < 1 for h in heaps for n in h.values()):
@@ -229,6 +228,7 @@ def stages(d: dict, units: dict) -> list[str]:
                 bad.append(f"stages[{i}].{side}: 수는 1 이상의 정수여야 합니다")
             elif any(sum(h.values()) > MOST for h in heaps):
                 bad.append(f"stages[{i}].{side}: 한 자리에 {MOST}마리를 넘으면 다 서지 못합니다. 자리나 때를 나누세요")
+    bad += buildings(d)
     bad += [f"stats 의 {u}: 맵에 나오지 않는 유닛입니다" for u in d["stats"] if not any(u in s["mine"] or u in plan.foes(s) for s in d["stages"])]
     if clean:                                    # 능력치 표는 모든 판의 유닛을 함께 읽는다
         bad += [x for i, s in enumerate(d["stages"], 1) for x in duel(d, units, i, s)] + weapons(d)
@@ -242,13 +242,36 @@ def stages(d: dict, units: dict) -> list[str]:
     return list(dict.fromkeys(bad))
 
 
+def buildings(d: dict) -> list[str]:
+    """적의 건물이 정말 서는지. 안 서면 그 판이 나오자마자 깨진다."""
+    bad = []
+    try:
+        engine.moved(d)
+    except ValueError as e:
+        bad.append(f"stages: {e}. 건물 종류를 줄이세요")
+    for i, s in enumerate(d["stages"], 1):
+        a = d["arenas"][s["arena"] - 1]
+        for w in s["waves"]:
+            for u in w["units"]:
+                if facts.needs_power(u):
+                    bad += [f"stages[{i}].foes 의 {u}: 파일런 힘이 안 닿아 서지 않습니다. '{k}' 자리 둘레 여섯 칸 안에 파일런을 둘 자리가 없으니, 그 자리를 경기장 안쪽으로 옮기거나 "
+                            f"arena.foe 에 가까운 자리를 하나 더 적고 Protoss Pylon 을 넣으세요" for k in w["at"] if not plan.powered(a, s, k)]
+                if facts.needs_dark(u):
+                    if w["after"]:
+                        bad.append(f"stages[{i}].foes 의 {u}: 크립이나 가스가 있어야 하는 건물은 싸우는 중에 안 섭니다. after 없는 첫 무리에 넣으세요")
+                    note(d, f"stages[{i}] 의 {u}: 크립이나 가스 없이 트리거로 세웁니다. 게임에서 정말 서는지 보세요. 안 서면 그 판이 바로 깨집니다")
+            if sum(n for u, n in w["units"].items() if fight.is_building(u)) > 1:
+                note(d, f"stages[{i}].foes: 한 자리에 건물이 둘 이상입니다. 겹쳐 서거나 하나만 설 수 있으니 자리를 나누세요")
+    return bad
+
+
 def duel(d: dict, units: dict, i: int, s: dict) -> list[str]:
     """한 판이 목표대로 될 수 있는지."""
     bad, fact, goal, foes = [], lambda u: units["fighters"].get(u, {}), s["goal"], plan.foes(s)
     kind, a, stats = goal["kind"], d["arenas"][s["arena"] - 1], fight.tables(d, units)
     useless = [u for u in foes if (fact(u).get("cpu") is False or fact(u).get("support")) and not fact(u).get("detector")]
     if useless:
-        bad.append(f"stages[{i}].foes 의 {', '.join(useless)}: 컴퓨터가 제대로 못 쓰는 유닛입니다. 다른 유닛으로 바꾸세요")
+        note(d, f"stages[{i}].foes 의 {', '.join(useless)}: 컴퓨터는 이 유닛의 마법이나 기술을 못 씁니다. 걸어오기만 합니다")
     both = {u for w in s["waves"] if w["how"] == "hold" for u in w["units"]} & {u for w in s["waves"] if w["how"] == "attack" for u in w["units"]}
     if both:
         bad.append(f"stages[{i}].foes: {', '.join(sorted(both))} 가 한 판에서 지키기도 하고 쫓아오기도 합니다. 명령은 유닛 종류마다 내려지니 다른 유닛으로 나누세요")
@@ -276,7 +299,14 @@ def duel(d: dict, units: dict, i: int, s: dict) -> list[str]:
         bad.append(f"stages[{i}]: foes 에 숨는 유닛이 있는데 mine 에 볼 유닛이 없습니다. Protoss Observer 나 Zerg Overlord 를 넣으세요")
     if any(fact(u).get("stealth") for u in s["mine"]) and not sees(foes) and s["role"] != "쉬는 판":
         bad.append(f"stages[{i}]: mine 에 숨는 유닛이 있는데 foes 에 볼 유닛이 없습니다. 맞지 않고 이깁니다. Protoss Observer 나 Zerg Overlord 를 넣거나 role 을 쉬는 판으로 하세요")
-    hits = lambda army, side, air: any(stats[side][u]["guns"][air] or u in ("Protoss High Templar", "Zerg Lurker") and not air for u in killers(army))
+    solid = [u for u in killers(must) if fight.row_of(u)["invincible"]]
+    if solid:
+        bad.append(f"stages[{i}].foes 의 {', '.join(solid)}: 무적이라 잡을 수 없습니다")
+
+    def hits(army, side, air) -> bool:
+        """때릴 수 있는 유닛이 있나. 컴퓨터는 마법을 못 쓰고 러커를 땅에 안 묻는다."""
+        able = [u for u in killers(army) if not (side and u in useless and (u == "Zerg Lurker" or not any(stats[1][u]["guns"])))]
+        return any(stats[side][u]["guns"][air] or fact(u).get("unmeasured") or u in ("Protoss High Templar", "Zerg Lurker") and not air for u in able)
     for air in {bool(fact(u).get("flyer")) for u in killers(must)}:
         if not hits(s["mine"], 0, air):
             bad.append(f"stages[{i}].mine: 상대의 {'공중' if air else '지상'} 유닛을 때릴 수 없습니다")
@@ -311,7 +341,7 @@ def texts(d: dict) -> list[str]:
     r, every = d["rules"], d["stages"]
     extra = {"timeout": any(s["fight"] and s["goal"]["kind"] != "survive" for s in every), "left": (r["chances"] or r["lives"] or 0) > 2 or r["bonus"],
              "last": (r["chances"] or r["lives"] or 0) > 1, "out": r["lives"], "bonus": r["bonus"], "keep_lost": any(s["keep"] for s in every),
-             "wave": any(w["after"] for s in every for w in s["waves"])}
+             "wave": any(w["after"] for s in every for w in s["waves"]), "nobody": r["win"] == "most"}
     must = {k for k in MESSAGES if extra.get(k, True)}
     bad += [f"theme.messages.{k} 칸이 없습니다" for k in sorted(must - set(theme["messages"]))]
     bad += [f"theme.messages.{k}: 쓰이지 않는 글입니다" for k in sorted(set(theme["messages"]) - set(MESSAGES))]
@@ -459,14 +489,17 @@ def balance(d: dict, units: dict, games: int = 16) -> tuple[list[str], dict]:
     """판마다 필요한 손놀림이 설계가 고른 난이도에 맞는지, 이 맵을 할 사람들이 끝까지 갈 수 있는지."""
     rows, bad, r_, player = fight.measure(d, units, games), [], d["rules"], plan.levels(d)[2]
     lows, highs = {}, {}
+    blind = {r["stage"] for r in rows if r.get("blind")}
+    for i in sorted(blind):
+        note(d, f"stages[{i}] 의 난이도를 못 쟀습니다: {fight.unmeasured(d, units, d['stages'][i - 1])}. 바라는 난이도만큼이라고 치고 나머지를 쟀습니다. 게임에서 해 보고 수를 맞추세요")
     for i, s in enumerate(d["stages"], 1):
         want = plan.aim(d, i)
         lows[i], highs[i] = {"보통": (want - BAND, want + BAND), "쉬는 판": (0, want + .05), "고비": (want - .05, 1.01)}[s["role"]]
-    for r in rows:                               # 판 수가 적으면 크게 흔들린다. 기준 가까이면 늘려 다시 잰다
+    for r in [r for r in rows if r["stage"] not in blind]:      # 판 수가 적으면 크게 흔들린다. 기준 가까이면 늘려 다시 잰다
         i = r["stage"]
         if min(abs(r["need"] - lows[i]), abs(r["need"] - highs[i])) < .06 or abs(r["wins"][-1][1] - POSSIBLE[d["stages"][i - 1]["role"]]) < .15:
             r |= fight.measure(d, units, 3 * games, [i])[0]
-    for r in rows:
+    for r in [r for r in rows if r["stage"] not in blind]:
         i, s, ask = r["stage"], d["stages"][r["stage"] - 1], f"fight.py --stage {r['stage']} --tune 이 알맞은 수를 알려 줍니다"
         best, need, want = r["wins"][-1][1], r["need"], f"{max(0, lows[r['stage']]):.2f}~{min(1, highs[r['stage']]):.2f}"
         if best < POSSIBLE[s["role"]]:
@@ -478,7 +511,7 @@ def balance(d: dict, units: dict, games: int = 16) -> tuple[list[str], dict]:
         if s["fight"] and s["goal"]["kind"] != "survive" and best >= POSSIBLE[s["role"]] and ROOMY * r["seconds"] > (cap := s["fight"] * scmap.GAME_TIME_UNIT):
             bad.append(f"stages[{i}]: 싸움이 시계 숫자로 평균 {r['seconds'] / scmap.GAME_TIME_UNIT:.0f} 인데 제한이 {cap / scmap.GAME_TIME_UNIT:.0f} 입니다. "
                        f"사람은 모의보다 느리므로 {ROOMY}배는 되어야 합니다. seconds.fight 나 stages[{i}].fight 를 늘리거나 foes 를 줄이세요")
-    plain = [r for r in rows if d["stages"][r["stage"] - 1]["role"] == "보통"]
+    plain = [r for r in rows if d["stages"][r["stage"] - 1]["role"] == "보통" and r["stage"] not in blind]
     for a, b in zip(plain, plain[1:]):
         if abs(b["need"] - a["need"]) > STEP:
             note(d, f"stages[{a['stage']}] 와 [{b['stage']}] 의 필요한 손놀림이 {a['need']:.2f} 에서 {b['need']:.2f} 로 뜁니다", "steps")
@@ -596,7 +629,8 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dic
     if wrong or len(mine) > len(theirs):
         bad.append(f"트리거 {len(wrong) + max(0, len(mine) - len(theirs))}개가 보낸 것과 다르게 저장됐습니다. 첫째: {wrong[:1]}")
     # 판마다의 부대: 설계의 숫자와 맵의 숫자를 바로 견준다. 뒤에 나오는 무리도 같은 판에 더한다
-    every, sees = turns.parse(saved), lambda row, name: next((int(a[3]) for n, a in row["when"] if n == "Deaths" and a[1] == engine.HOST_VARS[name]), None)
+    at = engine.moved(d)
+    every, sees = turns.parse(saved), lambda row, name: next((int(a[3]) for n, a in row["when"] if n == "Deaths" and a[1] == at.get(engine.HOST_VARS[name], engine.HOST_VARS[name])), None)
     got: dict = {}
     for row in every:
         for n, a in row["do"]:

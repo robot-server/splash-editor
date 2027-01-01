@@ -1,6 +1,6 @@
 """차례를 돌리고 판을 넘기는 트리거. 수치·부대·글·자리는 모두 편 설계(plan.norm)에서 받는다.
 
-한 바퀴에서 사람(P1~P6)의 트리거가 먼저, 진행을 맡은 컴퓨터(P7)의 트리거가 나중에 돈다. 단계(st)는 P7 만 바꾸므로
+한 바퀴에서 사람(P1~P7)의 트리거가 먼저, 진행을 맡은 컴퓨터(P8)의 트리거가 나중에 돈다. 단계(st)는 P8 만 바꾸므로
 '한 바퀴짜리' 단계에서는 사람 쪽 트리거가 꼭 한 번씩만 돈다. 하이퍼 트리거와 Wait 는 쓰지 않는다. 한 바퀴는 31프레임이다.
 
 차례는 줄이다. 사람마다 몇 번째에 섰는지(pos)를 갖고, 바퀴마다 자기 칸(slot)에 표시를 남긴다. 앞 칸의 표시가 끊기면 한 칸
@@ -10,11 +10,14 @@
 """
 from __future__ import annotations
 
+import re
+
+import facts
 import layout
 import plan
 from layout import ARENA, BEACON, FOE, GOAL, HUNT, LOBBY, MINE, loc, pad, scmap
 
-ME, HOST, NOBODY = "Current Player", "Player 7", "Player 12"
+ME, HOST, NOBODY = "Current Player", "Player 8", "Player 12"
 CYCLE = 31 / 23.8            # 트리거가 한 바퀴 도는 초 (가장 빠름)
 MARCH = 2                    # 적에게 공격 명령을 다시 내리는 간격 (바퀴)
 BEAT = 3                     # 이만큼의 바퀴 동안 표시가 없으면 빈 칸으로 본다
@@ -30,14 +33,21 @@ WIPED, TIMEOUT, KEEP = 1, 2, 3                     # 못 깬 까닭
 # 값을 적어 두는 죽음 수. 맵에 나올 수 없는 건물만 쓴다. 부술 목표로는 이 건물을 못 쓴다(quality 가 거절한다).
 MINE_VARS = {"pos": "Zerg Hatchery", "told": "Zerg Lair", "lives": "Zerg Hive", "won": "Zerg Spire"}
 HOST_VARS = dict(zip(
-    ("st", "stage", "left", "who", "fell", "why", "go", "open", "march", *(f"slot{k}" for k in range(1, layout.MOST_PEOPLE + 2)),
-     "wave", "tick", "come", "done", "timed", "field", "run", "tried", "streak", "bonus", "top", "pick"),
+    ("st", "stage", "left", "who", "fell", "why", "go", "open", "march", *(f"slot{k}" for k in range(1, 8)),
+     "wave", "tick", "come", "done", "timed", "field", "run", "tried", "streak", "bonus", "top", "slot8"),
     ("Terran Comsat Station", "Terran Nuclear Silo", "Terran Control Tower", "Terran Covert Ops", "Terran Physics Lab", "Terran Machine Shop",
      "Terran Refinery", "Terran Academy", "Terran Armory", "Terran Engineering Bay", "Zerg Extractor", "Zerg Creep Colony", "Zerg Nydus Canal",
      "Zerg Queen's Nest", "Zerg Evolution Chamber", "Zerg Ultralisk Cavern", "Zerg Defiler Mound", "Zerg Greater Spire", "Zerg Hydralisk Den",
      "Zerg Spawning Pool", "Protoss Assimilator", "Protoss Observatory", "Protoss Robotics Support Bay", "Protoss Citadel of Adun",
      "Protoss Fleet Beacon", "Protoss Arbiter Tribunal", "Protoss Cybernetics Core", "Protoss Forge")))
-assert len(set(HOST_VARS)) == 28 == len(set(HOST_VARS.values()))
+assert len(set(HOST_VARS)) == 28 == len(set(HOST_VARS.values())) and f"slot{layout.MOST_PEOPLE + 1}" in HOST_VARS
+# 설계가 위 건물을 판에 세우면 그 칸 대신 쓸 건물. 부서진 수가 변수에 섞이지 않게 한다
+SPARE = ("Terran Science Facility", "Terran Barracks", "Terran Factory", "Terran Starport", "Terran Command Center", "Protoss Gateway", "Protoss Stargate",
+         "Protoss Nexus", "Protoss Robotics Facility", "Protoss Templar Archives", "Protoss Shield Battery", "Infested Command Center", "Warp Gate",
+         "Psi Disrupter", "Power Generator", "Ion Cannon", "Norad II (Crashed)", "Protoss Temple", "Xel'Naga Temple", "Zerg Cerebrate", "Zerg Overmind",
+         "Zerg Cerebrate Daggoth", "Zerg Overmind (With Shell)", "Mature Crysalis", "Overmind Cocoon", "Khaydarin Crystal Formation",
+         "Terran Bunker", "Terran Missile Turret", "Terran Supply Depot", "Protoss Photon Cannon", "Zerg Spore Colony", "Zerg Sunken Colony")
+assert not set(SPARE) & set([*HOST_VARS.values(), *MINE_VARS.values()]) and len(set(SPARE)) == 32
 SWITCHES = ("Switch1", "Switch2", "Switch3")
 
 
@@ -52,6 +62,16 @@ def esc(text: str) -> str:
 
 def slot(name: str, who: str | None = None) -> tuple[str, str]:
     return (who or ME, MINE_VARS[name]) if name in MINE_VARS else (HOST, HOST_VARS[name])
+
+
+def moved(d: dict) -> dict[str, str]:
+    """설계가 판에 쓰는 건물과 겹친 변수 칸 → 대신 쓸 칸. 겹치지 않으면 비어 있다. 옮길 칸이 모자라면 ValueError."""
+    used = {u for s in plan.norm(d)["stages"] for u in plan.foes(s)}
+    clash = [u for u in [*MINE_VARS.values(), *HOST_VARS.values()] if u in used]
+    free = [u for u in SPARE if u not in used]
+    if len(clash) > len(free):
+        raise ValueError(f"판에 나오는 건물이 너무 여러 가지라 변수로 쓸 칸이 {len(clash) - len(free)}개 모자랍니다")
+    return dict(zip(clash, free))
 
 
 def var(name: str, n: int, how: str = "Exactly", who: str | None = None) -> str:
@@ -83,7 +103,7 @@ class Script:
         self.units, self.theme, self.sec, self.rules = units["fighters"], self.d["theme"], self.d["seconds"], self.d["rules"]
         self.people, self.back = self.d["people"], self.d["people"] + 1      # back: 방금 끝낸 사람이 서는 맨 뒤
         self.men = [f"Player {p}" for p in range(1, self.people + 1)]
-        self.marker, self.stages = self.d["marker"], self.d["stages"]
+        self.marker, self.stages, self.moved = self.d["marker"], self.d["stages"], moved(self.d)
         self.fill = {"total": len(self.stages), "chances": self.rules["chances"] or 0, "lives": self.rules["lives"] or 0, "people": self.people,
                      "line": self.sec.get("line", 0), "ready": self.sec["ready"], "fight": self.sec["fight"] or 0}
         self.out: list[str] = []
@@ -114,12 +134,26 @@ class Script:
         fact = lambda u: self.units.get(u, {})                               # 건물은 units.json 에 없다
         return list(dict.fromkeys(x for u in army if not fact(u).get("support") for x in [u] + fact(u).get("becomes", [])))
 
-    def none_left(self, who: str, kinds) -> list[str]:
-        """At most 는 합체 중인 유닛까지 센다. Exactly 는 다 만들어진 것만 세어 아콘이 되는 동안 전멸로 본다."""
-        return [f'Command("{who}", "{u}", At most, 0)' for u in kinds]
+    def shift(self, text: str) -> str:
+        """트리거 글의 변수 칸을 moved 대로 옮기고, 유닛을 저장본이 부르는 이름으로 적는다."""
+        if self.moved:
+            text = re.sub(r'(Deaths\("[^"]+", ")([^"]+)(")', lambda m: m[1] + self.moved.get(m[2], m[2]) + m[3], text)
+        return facts.say(text)
+
+    def none_left(self, who: str, kinds, ring: str | None = None) -> list[str]:
+        """At most 는 합체 중인 유닛까지 센다. Exactly 는 다 만들어진 것만 세어 아콘이 되는 동안 전멸로 본다.
+
+        사람 쪽은 ring(경기장) 안만 센다. 판이 끝날 때 치우는 범위와 같아야 다른 데 남은 유닛 때문에 판이 안 끝나는 일이 없다.
+        """
+        return [f'Bring("{who}", "{u}", "{ring}", At most, 0)' if ring else f'Command("{who}", "{u}", At most, 0)' for u in kinds]
 
     def fallen(self, s: dict) -> list[str]:
-        """이 유닛들이 다 없어지면 그 판은 못 깬 것이다. 닿기와 버티기에서는 싸우지 못하는 유닛도 센다."""
+        """이 유닛들이 다 없어지면 그 판은 못 깬 것이다. 닿기와 버티기에서는 싸우지 못하는 유닛도 센다.
+
+        빼앗거나 낳은 유닛이 남는 판(다크 아콘, 퀸)은 무엇이든 하나라도 살아 있으면 계속한다.
+        """
+        if any(self.units[u].get("leaves") for u in s["mine"]):
+            return ["Men"]
         kinds = self.killers(s["mine"])
         return kinds if kinds and s["goal"]["kind"] in ("kill", "target") else list(dict.fromkeys(self.killers(s["mine"]) + list(s["mine"])))
 
@@ -164,10 +198,10 @@ class Script:
         if self.rules["order"] == "beacon":
             add(men, [var("st", LINE_UP), var("pos", 0), f'Bring("{ME}", "{self.marker}", "{BEACON}", At least, 1)'], join)
         add(men, [var("st", SEAT), var("pos", 0)], join)                    # 안 올라간 사람은 남은 자리에
-        if self.rules["order"] == "random":                                 # 뽑힌 칸의 사람이 맨 뒤로 가기를 되풀이하면 섞인다
+        if self.rules["order"] == "random":                                 # 바퀴마다 저마다 8분의 1로 줄을 선다. 먼저 뽑힌 사람이 앞이다
             settled = [var("st", REST, "At least")]
-            for k in range(1, self.people + 1):
-                add(men, [var("st", SHUFFLE), var("pick", k), var("pos", k)], [put("pos", back), put(f"slot{k}", 0)])
+            add(men, [var("st", SHUFFLE), var("pos", 0)], [f'Set Switch("{w}", randomize)' for w in SWITCHES])
+            add(men, [var("st", SHUFFLE), var("pos", 0)] + [f'Switch("{w}", set)' for w in SWITCHES], join)
         for k in range(1, back + 1):
             add(men, [var("pos", k)], [put(f"slot{k}", BEAT)])
         for k in range(back, 1, -1):                                        # 뒤에서부터 보아 한 바퀴에 끝까지 당겨 선다
@@ -193,7 +227,8 @@ class Script:
                 add(others, [var("st", LOST), var("who", p), watching], [self.say("lose_other", color=color)])
         add(men, [var("st", GONE)], [self.say("gone")])
         add(men, [var("st", WON), playing], [self.say("win"), f'Set Score("{ME}", Add, 1, Custom)'])
-        whys = [(WIPED, "wiped"), (TIMEOUT, "timeout")] + ([(KEEP, "keep_lost")] if any(s["keep"] for s in self.stages) else [])
+        limited = any(s["fight"] and s["goal"]["kind"] != "survive" for s in self.stages)
+        whys = [(WIPED, "wiped")] + ([(TIMEOUT, "timeout")] if limited else []) + ([(KEEP, "keep_lost")] if any(s["keep"] for s in self.stages) else [])
         for why, key in whys:
             add(men, [var("st", LOST), playing, var("why", why)], [self.say(key)])
         if rules["chances"]:
@@ -214,7 +249,9 @@ class Script:
             if not most:                                                    # 0 이면 넘기지 않고 계속한다
                 continue
             enough = [var("st", st), playing] + ([var(spent, most - 1, "At least")] if most > 1 else [])
-            add(men, enough + [var("slot2", 1, "At least")], [self.say("hand_over")])      # 혼자면 넘길 사람이 없다
+            more = [var("stage", len(self.stages) - 1, "At most")] if st == WON or rules["on_fail"] == "skip" else []
+            more += [var("left", 2, "At least")] if st == LOST and rules["chances"] else []
+            add(men, enough + more + [var("slot2", 1, "At least")], [self.say("hand_over")])      # 혼자거나 여기서 끝나면 넘길 사람이 없다
             add(men, enough, [put("pos", self.back), put(f"slot{self.back}", BEAT), put("slot1", 0)])
 
     def deal(self) -> None:
@@ -243,9 +280,10 @@ class Script:
         for a in range(1, len(self.d["arenas"]) + 1):
             ring = loc(ARENA, a)
             add(men, live + [f'Bring("{ME}", "Men", "{ring}", At least, 1)'], [f'Move Location("{ME}", "Men", "{ring}", "{HUNT}")'])
-            for u, n in sorted((u, k["hangar"]) for u, k in self.units.items()
-                               if k.get("hangar") and any(u in s["mine"] for s in self.stages if s["arena"] == a)):
-                add(men, live, [f'Modify Unit Hanger Count("{ME}", "{u}", {n}, 0, "{ring}")'])
+            for owners, who, when, army in ((men, ME, live, lambda s: s["mine"]), (HOST, HOST, LIVE, plan.foes)):
+                for u, n in sorted((u, k["hangar"]) for u, k in self.units.items()
+                                   if k.get("hangar") and any(u in army(s) for s in self.stages if s["arena"] == a)):
+                    add(owners, when, [f'Modify Unit Hanger Count("{who}", "{u}", {n}, 0, "{ring}")'])
             if self.flyers(a):
                 add(men, [var("field", a)], [f'Kill Unit At Location("{ME}", "{u}", All, "{at}")'
                                              for at in layout.fence(self.d, a) for u in self.flyers(a)])
@@ -254,26 +292,38 @@ class Script:
             if goal["kind"] == "reach":
                 kind = goal.get("unit", "Men")
                 add(men, here + [f'Bring("{ME}", "{kind}", "{loc(GOAL, s["arena"])}", At least, {goal.get("need", 1)})'], [put("done", 1)])
-            add(men, here + self.none_left(ME, self.fallen(s)), [put("fell", WIPED)])
+            # 탄 유닛은 경기장 안에서 안 세어진다. 태우는 유닛이 있는 판은 맵 전체를 센다
+            ring = None if any(self.units[u].get("carries") for u in s["mine"]) and not any(self.units[u].get("leaves") for u in s["mine"]) else loc(ARENA, s["arena"])
+            add(men, here + self.none_left(ME, self.fallen(s), ring), [put("fell", WIPED)])
             if s["keep"]:
-                add(men, here + self.none_left(ME, [s["keep"]]), [put("fell", KEEP)])
+                add(men, here + self.none_left(ME, [s["keep"]], ring), [put("fell", KEEP)])
+        for st in (WON, LOST, GONE):                                        # 받은 부대는 어디에 있든 거둔다. 경기장 안은 P8 이 한 번 더 치운다
+            add(men, [var("st", st)], [f'Remove Unit("{ME}", "{u}")' for u in self.handed()])
+
+    def handed(self) -> list[str]:
+        """사람이 갖게 되는 유닛 종류: 받은 것, 그것이 변한 것, 마인을 쓰는 맵이면 마인."""
+        kinds = {x for s in self.stages for u in s["mine"] for x in [u, *self.units.get(u, {}).get("becomes", [])]}
+        return sorted(kinds) + (["Vulture Spider Mine"] if any(3 in self.units.get(u, {}).get("tech", []) for u in kinds) else [])
 
     def ending(self) -> None:
-        """끝맺음. 함께 이길 사람은 모두 같은 바퀴에 Victory 를 받는다. 한 명이라도 이기면 남은 사람은 진다."""
+        """끝맺음. 배운 맵처럼 글과 승패를 한 트리거에서 바로 준다. 시계나 다른 표시를 기다리지 않는다.
+
+        함께 이길 사람은 모두 같은 바퀴에 Victory 를 받는다. 한 명이라도 이기면 남은 사람은 진다.
+        """
         add, men, most = self.add, self.men, self.rules["win"] == "most"
         if most:                                                            # 가장 많이 깬 수를 찾고, 그만큼 깬 사람을 표시한다
             for n in range(1, len(self.stages) + 1):
                 enough = f'Score("{ME}", Custom, At least, {n})'
                 add(men, [var("st", COUNT), enough, var("top", n - 1, "At most")], [put("top", n)])
                 add(men, [var("st", TALLY), enough, var("top", n)], [put("won", 1)])
-        for st, key, end in ((WIN, "victory", "Victory()"), (WIN, "defeat", "Defeat()"), (LOSE, "defeat", "Defeat()")):
-            mine = [var("st", st)] + ([var("won", int(key == "victory"))] if most and st == WIN else [])
-            if st == WIN and key == "defeat" and not most:
-                continue
-            add(men, mine + [var("told", 1, "At most")], [self.say(key), put("told", 2)] + self.play(key))
-            add(men, mine + [var("told", 2), TIME_UP], [end])
+        lost = lambda when, text="defeat": add(men, when, [self.say(text)] + self.play("defeat") + ["Defeat()"], keep=False)
+        add(men, [var("st", WIN)] + ([var("won", 1)] if most else []), [self.say("victory")] + self.play("victory") + ["Victory()"], keep=False)
+        if most:                                                            # 아무도 못 깼으면 더 깬 사람도 없다
+            lost([var("st", WIN), var("won", 0), var("top", 1, "At least")])
+            lost([var("st", WIN), var("won", 0), var("top", 0)], "nobody")
+        lost([var("st", LOSE)])
 
-    # --- 진행(P7) 쪽 ---
+    # --- 진행(P8) 쪽 ---
 
     def host(self) -> None:
         sec, rules, order = self.sec, self.rules, self.rules["order"]
@@ -300,27 +350,26 @@ class Script:
             at([var("st", SEAT)], rest)
             at([var("st", LINE_UP)], [go(SEAT)])
         else:
-            at([var("st", SHUFFLE), var("tick", SHUFFLES, "At least")], rest + [put("pick", 0)])
-            at([var("st", SHUFFLE)], [put("tick", 1, "Add"), put("pick", 1)] + [f'Set Switch("{w}", randomize)' for w in SWITCHES])
-            for bit, w in enumerate(SWITCHES):
-                at([var("st", SHUFFLE), f'Switch("{w}", set)'], [put("pick", 1 << bit, "Add")])
-            at([var("st", SEAT)], [go(SHUFFLE), put("tick", 0)])
-            at([var("st", LINE_UP)], [go(SEAT)])
+            at([var("st", SEAT)], rest)                                     # 그때까지 안 뽑힌 사람은 번호 차례로 뒤에 선다
+            at([var("st", SHUFFLE)], [put("tick", 1, "Add")])
+            at([var("st", SHUFFLE), var("tick", SHUFFLES, "At least")], [go(SEAT), put("tick", 0)])
+            at([var("st", LINE_UP)], [go(SHUFFLE), put("tick", 0)])
+        self.power(at)
         self.goals(at, go)
         self.waves(at, go)
         at([var("st", REST), TIME_UP, var("slot1", 1, "At least")], [go(DEAL)])
         if rules["lives"]:                                                  # 줄에 아무도 없다. 모두 목숨을 썼다
-            at([var("st", REST)] + [var(f"slot{k}", 0) for k in range(1, self.back + 1)], [go(LOSE), clock(sec["ending"])])
+            at([var("st", REST)] + [var(f"slot{k}", 0) for k in range(1, self.back + 1)], [go(LOSE)])
         at(["Always()"], [put(f"slot{k}", 1, "Subtract") for k in range(1, self.back + 1)])     # 늘 맨 끝
 
     def settle(self, at, go) -> None:
         """한 바퀴짜리 단계를 끝낸다. 사람들은 이 바퀴에 이미 보았다. 넘겼으면 slot1 이 비어 있다."""
         rules, total, sec = self.rules, len(self.stages), self.sec
-        rest, end = [go(REST), clock(sec["rest"])], [go(COUNT)] if rules["win"] == "most" else [go(WIN), clock(sec["ending"])]
+        rest, end = [go(REST), clock(sec["rest"])], [go(COUNT)] if rules["win"] == "most" else [go(WIN)]
         clear = [f'Remove Unit("{HOST}", "Men")', f'Remove Unit("{HOST}", "Buildings")'] + [
             f'Remove Unit At Location("{p}", "Men", All, "{loc(ARENA, a)}")' for p in self.men for a in range(1, len(self.d["arenas"]) + 1)]
         if rules["win"] == "most":
-            at([var("st", TALLY)], [go(WIN), clock(sec["ending"])])
+            at([var("st", TALLY)], [go(WIN)])
             at([var("st", COUNT)], [go(TALLY)])
         at([var("st", GONE)], clear + rest + [put("run", 0), put("tried", 0)])      # 나간 사람의 판은 기회를 안 깎고 다음 사람이 한다
         for st, up, zero in ((WON, "run", "tried"), (LOST, "tried", "run")):
@@ -332,7 +381,7 @@ class Script:
             at([var("st", WON), var("streak", rules["bonus"], "At least")], [put("streak", 0), put("left", 1, "Add"), put("bonus", 1)])
         if rules["chances"]:
             at([var("st", LOST)], [put("left", 1, "Subtract")])
-            at([var("st", LOST), var("left", 0)], [go(LOSE), clock(sec["ending"])])
+            at([var("st", LOST), var("left", 0)], [go(LOSE)])
         moves = [WON] + ([LOST] if rules["on_fail"] == "skip" else [])
         for st in moves:
             at([var("st", st), var("stage", total)], end)
@@ -340,10 +389,19 @@ class Script:
         if LOST not in moves:
             at([var("st", LOST)], rest)
 
+    def power(self, at) -> None:
+        """파일런 힘이 있어야 서는 건물. 힘은 파일런이 나온 다음 바퀴부터 있으므로 준비 시간에 세운다."""
+        for i, s in enumerate(self.stages, 1):
+            late = [w for w in s["waves"] if not w["after"]]
+            for u in dict.fromkeys(u for w in late for u in w["units"] if facts.needs_power(u)):
+                at([var("st", PREP), var("stage", i)] + self.none_left(HOST, [u]),
+                   [a for w in late if u in w["units"] for spot in w["at"] for a in self.create(HOST, {u: w["units"][u]}, layout.foe_at(self.d, s["arena"], spot))])
+
     def goals(self, at, go) -> None:
         """판의 목표. 깬 것을 먼저 보므로, 양쪽이 같은 바퀴에 전멸하면 깬 것이다."""
         for i, s in enumerate(self.stages, 1):
-            here, goal, count = LIVE + [var("stage", i)], s["goal"], len(s["waves"])
+            slow = any(facts.needs_power(u) for w in s["waves"] for u in w["units"])      # 준비 시간에 서는 건물이 있으면 싸움이 시작된 뒤에 본다
+            here, goal, count = ([var("st", FIGHT)] if slow else LIVE) + [var("stage", i)], s["goal"], len(s["waves"])
             if goal["kind"] == "kill":
                 at(here + [var("wave", count)] + self.none_left(HOST, self.killers(plan.foes(s))), [go(WON)])
             elif goal["kind"] == "target":
@@ -376,7 +434,9 @@ class Script:
                + ([clock(s["fight"])] if s["fight"] else []))
             first = next((k for k, w in enumerate(s["waves"]) if w["after"]), len(s["waves"]))
             make = lambda w: [a for spot in w["at"] for a in self.create(HOST, w["units"], layout.foe_at(self.d, s["arena"], spot))]
-            at([var("st", DEAL), here], [a for w in s["waves"][:first] for a in make(w)] + [put("wave", first)])
+            start = [w | {"units": {u: n for u, n in w["units"].items() if not facts.needs_power(u) and facts.needs_dark(u) == dark}} for dark in (True, False)
+                     for w in s["waves"][:first]]                           # 크립이 있어야 하는 건물은 아직 아무것도 못 볼 때 먼저 세운다
+            at([var("st", DEAL), here], [a for w in start for a in make(w)] + [put("wave", first)])
             for k in range(first, len(s["waves"])):
                 w = s["waves"][k]
                 when = (var("tick", turns_of(w["after"]["seconds"]), "At least") if "seconds" in w["after"]
@@ -390,4 +450,5 @@ class Script:
         self.out = []
         self.humans()
         self.host()
-        return scmap.TRIGGER_SEP.join(self.out + ([extra.strip()] if extra.strip() else []))
+        self.out = [self.shift(x) for x in self.out]
+        return scmap.TRIGGER_SEP.join(self.out + ([self.shift(extra.strip())] if extra.strip() else []))

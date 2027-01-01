@@ -12,7 +12,7 @@ import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
 
-MOST_PEOPLE = 6              # P7 은 적이면서 진행을 맡는 컴퓨터다
+MOST_PEOPLE = 7              # 여덟 자리에서 컴퓨터 하나(P8)를 뺀 것. P8 은 적이면서 진행을 맡는다
 RING = 2                     # 경기장 네모 밖으로 이만큼까지는 봐준다. 더 나간 유닛은 죽는다
 EYE = 13                     # 시야 유닛 사이의 거리. 시야가 10칸이다
 WALL, VOID = "building", "void"                 # 지형 이름 말고 쓸 수 있는 것: 건물 벽, 검은 칸. 늘 rect 로 깔린다
@@ -31,7 +31,7 @@ def loc(kind: str, a: int) -> str:
 def foe_at(d: dict, a: int, spot: str) -> str:
     """a 번 경기장에서 이름이 spot 인 적 자리."""
     k = list(d["arenas"][a - 1]["foes"]).index(spot)
-    return loc(FOE, a) + ("" if k == 0 else f" {'abcdefgh'[k]}")
+    return loc(FOE, a) + ("" if k == 0 else f" {'abcdefghijklmnopqrstuvwxyz'[k]}")
 
 
 def pad(k: int) -> str:

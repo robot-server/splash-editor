@@ -5,7 +5,7 @@
 
 게임 엔진이 아니다. 싸움은 정해 준 확률과 초로 한쪽이 사라지는 것으로 대신한다. 판마다의 확률과 초는 fight.py 가 잰다.
 트리거가 도는 간격(31프레임)과 차례(P1 부터, 위에서 아래로), 죽은 유닛이 그 바퀴에는 아직 세어지는 것은 게임과 같게 했다.
-게임이 무시하는 일도 똑같이 무시한다. 빈자리, 나간 사람, 이미 진 사람, P8~P12 칸에는 죽음 수가 안 적히고 유닛이 안 나온다. 그 칸의 유닛은 지워지지도 않는다
+게임이 무시하는 일도 똑같이 무시한다. 빈자리, 나간 사람, 이미 진 사람, P9~P12 칸에는 죽음 수가 안 적히고 유닛이 안 나온다. 그 칸의 유닛은 지워지지도 않는다
 (OpenBW 의 trigger_players_pred). 중립(P12) 유닛이 게임에서는 지워질 수도 있어, clears_neutral 로 두 경우를 다 돌려 본다.
 """
 from __future__ import annotations
@@ -15,13 +15,14 @@ import random
 import re
 
 import engine
+import facts
 import fight
 import plan
 from engine import CYCLE
 from layout import ARENA, BEACON, FOE, GOAL, LOBBY, MINE, loc, scmap
 
 SECOND = scmap.GAME_TIME_UNIT            # 시계 한 칸이 실제로 몇 초인가
-HOST = 7
+HOST = 8
 CALL = re.compile(r"^\t([A-Z][^(\n]*)\((.*)\);$", re.M)
 ARGS = re.compile(r'"(?:[^"\\]|\\.)*"|[^,]+')
 SKIP = {"Set Alliance Status", "Center View", "Set Mission Objectives", "Order", "Leaderboard Computer Players", "Leader Board Points",
@@ -36,7 +37,7 @@ def zone(at: str) -> tuple[str, str]:
 
 def parse(text: str) -> list[dict]:
     rows = []
-    for block in text.replace("\r", "").split(scmap.TRIGGER_SEP.strip()):
+    for block in facts.say(text, back=True).replace("\r", "").split(scmap.TRIGGER_SEP.strip()):
         if "{" not in block:
             continue
         owners = [int(n) for n in re.findall(r'"Player (\d+)"', block[:block.index("{")])]
@@ -56,6 +57,7 @@ class Game:
     def __init__(self, rows, design, seats, odds, seconds, seed=0, leave=None, quit=(), late=(), hide=False, both=False,
                  clears_neutral=False):
         self.clears_neutral, self.ignored = clears_neutral, set()
+        self.vars = {k: engine.moved(design).get(u, u) for k, u in (engine.MINE_VARS | engine.HOST_VARS).items()}
         self.rows, self.rng, self.d = rows, random.Random(seed), plan.norm(design)
         self.seats, self.present = sorted(seats), set(seats)
         self.odds, self.seconds, self.leave, self.quit = odds, seconds, dict(leave or {}), set(quit)
@@ -175,7 +177,7 @@ class Game:
     # --- 세상 ---
 
     def var(self, name, who=HOST):
-        return self.deaths.get((who, (engine.MINE_VARS | engine.HOST_VARS)[name]), 0)
+        return self.deaths.get((who, self.vars[name]), 0)
 
     def front(self):
         return [p for p in self.present if self.var("pos", p) == 1 and p not in self.result]
@@ -232,6 +234,8 @@ class Game:
             if w["after"]:
                 break
             for u, n in plan.total(w).items():
+                if facts.needs_power(u):                       # 다음 바퀴에 선다
+                    continue
                 first[u] = first.get(u, 0) + n
         for side, want in ((MINE, s["mine"]), (FOE, first)):
             here, owners = {}, set()

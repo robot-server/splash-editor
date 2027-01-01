@@ -25,7 +25,7 @@ python3 test_recipe.py Rules                                     # 자체 검사
 | `layout.py` | 로케이션, 지형(붓과 네모), 장식, 시야 |
 | `quality.py` | 거절과 알림 |
 | `fight.py` / `turns.py` | 판마다의 전투 어림 / 트리거 글을 그대로 읽어 끝까지 돌려 보는 모의 |
-| `units.json` | 부대에 넣을 수 있는 유닛의 사실, 막은 유닛과 까닭 |
+| `units.json` / `facts.py` | 자주 쓰는 유닛의 손으로 맞춘 값 / 나머지 유닛을 공용 표에서 채우고, 게임이 막는 것을 가린다 |
 | `recipe.py` | 받아서 재고 조립한다 |
 
 **거절과 알림은 다르다.** 거절은 못 노는 것(끝이 안 남, 막힘, 고른 난이도와 다름, 안 읽히는 글, 엔진이 못 하는 것)뿐이다.
@@ -33,22 +33,28 @@ python3 test_recipe.py Rules                                     # 자체 검사
 
 ## 배운 맵
 
-scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이지 지킬 규칙이 아니다.** 사용자의 말이나 컨셉에 따라 바꾼다.
+scmscx id `RkDVhy3z` 의 트리거 87개, 배치, 기술·업그레이드 표를 읽었다(번호는 `trigger list` 의 것). **안 적은 칸은 배운 맵의 방식이 된다.** 다른 방식은 설계에 적을 때만 켜진다.
 
-| 항목 | 배운 맵 | 바꾸는 칸 |
+| 항목 | 배운 맵(기본값) | 고를 수 있는 것 |
 |---|---|---|
-| 편 | 사람 1~6명이 한편, 컴퓨터 하나가 적 | `rules.win` 이 `most` 면 서로 겨룬다 |
-| 차례 | 시민을 비콘에 먼저 올린 차례. 한 판 하면 맨 뒤로 | `rules.order` `wins` `tries` |
-| 부대 | 판마다 다른 부대, 능력치는 기본값, 업그레이드 없음 | `stages[].mine` `stats` `levels` |
-| 적 | 한곳에서 한꺼번에 나와 하던 사람을 쫓는다 | `stages[].foes` 의 `at` `after` `how` |
-| 깨는 법 | 다 잡기 | `stages[].goal` `keep` |
-| 못 깨면 | **모두 진다**(아래) | `rules.chances` `lives` `on_fail` |
-| 끝 | 50판을 다 깨면 모두 승리 | `stages` `rules.win` |
+| 편 | 사람 1~6명이 한편, 컴퓨터가 적(컴퓨터 둘을 쓴다. 이 레시피는 하나라 사람이 **7명**이다) | `rules.win: most` 면 서로 겨룬다 |
+| 차례 | 시민을 비콘에 먼저 올린 차례. 한 판 하면 맨 뒤로(#6~#19) | `rules.order` `wins` `tries` |
+| 부대 | 판마다 다르다. 일꾼, 퀸, 베슬, 다크 아콘, 캐리어, 브루들링처럼 엉뚱한 판이 섞인다(#26~#80) | `stages[].mine` `stats` |
+| 기술 | 사람은 마법과 버로우를 다 쓴다. **마인과 클로킹만 연구가 안 돼 있다**(기술 3, 9, 10) | `units.fighters.<유닛>.tech` |
+| 업그레이드 | 사람은 속업·사업·마나업이 끝나 있고 공·방업은 0. 적은 속업·사업이 없다 | `levels` |
+| 마나와 인터셉터 | 마나 100%. 스캐럽과 인터셉터는 바퀴마다 채운다(#25) | `units.fighters.<유닛>.energy` |
+| 적 | 한곳에서 한꺼번에 나와 하던 사람을 쫓는다(#1) | `stages[].foes` 의 `at` `after` `how` |
+| 깨는 법 | 다 잡기(#24) | `stages[].goal` `keep` |
+| 못 깨면 | **한 명이라도 못 깨면 모두 진다**(#28, 아래) | `rules.chances` `lives` `on_fail` |
+| 끝 | 50판을 다 깨면 바로 `Victory`(#30). 시계를 안 본다 | `stages` `rules.win` |
 | 싸우는 곳 | 벽 없는 네모 하나 | `arena` 나 `arenas` |
 | 시간 | 제한 없음, 준비 시간 없음 | `seconds.fight` `ready` |
 
-배운 맵에는 "실패했습니다" 라고 알리고 실패 수를 세는 트리거가 있어 다음 사람으로 넘어가는 맵처럼 보인다. 그러나 `Kill Unit` 으로 죽인 적은 그 바퀴에는
-아직 수에 잡혀(OpenBW `kill_unit`) "적이 남았고 우리 편이 없으면 모두 패배" 가 같은 바퀴에 맞는다. 게임에서 확인한 것은 아니다.
+**못 깨면 모두 지는 까닭.** "실패했습니다" 라고 알리고 실패 수를 세는 트리거(#20)가 있어 다음 사람으로 넘어가는 맵처럼 보인다. 그러나 "적이 남았고 우리 편과 넘겨줄 부대가 없으면 패배"(#28)는
+여섯 명 모두가 가진 트리거다. 트리거는 P1 부터 도니, 하던 사람보다 앞 번호인 사람은 #20 이 적을 죽이기 전에 이미 진다. 하던 사람이 맨 앞 번호여도 `Kill Unit` 으로 죽인 적은 그 바퀴에는 아직 수에
+잡혀(OpenBW `kill_unit`) 같은 바퀴에 진다. 게임에서 확인한 것은 아니다.
+
+마인만 남으면 지우는 트리거(#54)도 있지만 마인을 깔 수 없는 맵이라 쓰이지 않는다.
 
 ## 새 맵을 설계하는 순서
 
@@ -61,10 +67,10 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 
 | 칸 | 고를 수 있는 것 | 어떤 맛인가 |
 |---|---|---|
-| `order` | `beacon` 먼저 올라간 차례, `seat` 자리 번호, `random` 섞기 | 비콘은 시작이 경주가 된다. 나머지는 대기실이 필요 없다 |
+| `order` | `beacon` 먼저 올라간 차례, `seat` 자리 번호, `random` 섞기(바퀴마다 저마다 8분의 1로 줄을 선다) | 비콘은 시작이 경주가 된다. 나머지는 대기실이 필요 없다 |
 | `wins` | 몇 번 이기면 넘기나. 0 은 질 때까지 | 크면 잘하는 사람이 오래 하고 남은 사람은 오래 기다린다 |
 | `tries` | 한 사람이 같은 판을 몇 번 해 보고 넘기나. 0 은 깰 때까지 | 2 이상이면 스스로 고쳐 볼 틈이 있다 |
-| `chances` / `lives` | 모두가 함께 쓰는 기회 / 저마다의 목숨. 하나만 | 함께 쓰면 내 실패가 모두의 손해다. 저마다면 못하는 사람이 먼저 구경꾼이 된다 |
+| `chances` / `lives` | 모두가 함께 쓰는 기회 / 저마다의 목숨. 하나만. 둘 다 안 적으면 기회 1번(배운 맵) | 1번이면 판마다 모두가 숨죽이고 본다. 함께 쓰면 내 실패가 모두의 손해다. 저마다면 못하는 사람이 먼저 구경꾼이 된다 |
 | `on_fail` | `again` 같은 판을 다시, `skip` 다음 판으로 | `again` 은 이어받기, `skip` 은 막히지 않고 흐른다 |
 | `bonus` | 몇 판을 잇달아 깨면 기회 하나를 돌려주나 | 앞사람이 잘한 것이 뒷사람에게 남는다 |
 | `win` | `together` 끝까지 가면 모두, `most` 가장 많이 깬 사람 | `most` 는 `skip` 과 어울린다. 같으면 함께 이긴다 |
@@ -76,6 +82,8 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 사람 수에 따라 바뀌는 것은 없다. 부대도 적도 기회도 몇 명이 하든 같다.
 
 ### 3. 구도 (`people` `map` `arena` `lobby` `line`)
+
+**사람 자리는 7이다.** 여덟 자리에서 컴퓨터(P8) 하나만 뺀다. 빈자리를 남기지 않는다. 비거나 나간 자리는 줄에서 저절로 빠지므로 몇 명이 하든 그대로 된다.
 
 싸우는 곳이 가장 크고, 줄 서는 칸이 함께 보이면 된다. 경기장 하나를 모든 판이 쓰거나(`arena`), 여럿을 두고 판마다 고른다(`arenas`, `stages[].arena`).
 구도가 싸움을 바꾼다: 마주 보기(거리), 가운데 서서 사방 막기(어디부터 끊나), 긴 복도(뚫고 가기), 기둥이 있는 방(끼고 돌기), 방 여럿(할 일이 바뀐다).
@@ -155,22 +163,36 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 흐름은 컨셉에서 뽑는다. 예: 익히고 비트는 것을 되풀이 / 큰 판 다음 작은 판 / 할 일이 매번 바뀜 / 같은 부대로 적만 바뀜(`bend.repeat`). 앞 두 판은 첫 사람이 바로
 지지 않게 둔다.
 
-쓸 수 있는 유닛(설계에는 영어 이름을 적는다)은 `units.json` 의 `fighters` 에 있다: `Terran Marine` `Terran Firebat` `Terran Medic` `Terran Ghost` `Terran Vulture`
-`Terran Goliath` `Terran Siege Tank (Tank Mode)` `Terran Wraith` `Terran Valkyrie` `Terran Battlecruiser` `Infested Terran` `Zerg Zergling` `Zerg Hydralisk` `Zerg Lurker`
-`Zerg Ultralisk` `Zerg Mutalisk` `Zerg Devourer` `Zerg Scourge` `Zerg Defiler` `Zerg Overlord` `Protoss Zealot` `Protoss Dragoon` `Protoss High Templar` `Protoss Archon`
-`Protoss Dark Templar` `Protoss Reaver` `Protoss Scout` `Protoss Corsair` `Protoss Observer`. 영웅처럼 없는 것은 설계의 `units.fighters` 에 사실을 한 줄 적으면 된다.
+**유닛은 아무것이나 된다.** 사용자가 말한 유닛을 그대로 쓴다. 설계에는 영어 이름을 적는다(`python3 ../../scripts/unit_facts.py` 로 본다). `units.json` 에는 자주 쓰는 39종의 값을 손으로 맞춰 두었고,
+나머지(영웅, 가디언, 아비터 따위)는 `facts.py` 가 공용 표에서 채운다. 값을 바꾸고 싶으면 `units.fighters` 에 바꿀 칸만 적는다.
 
-- 컴퓨터는 마법, 러커, 메딕을 못 쓴다. `foes` 에 넣으면 거절한다. 숨는 유닛이 있으면 반대쪽에 옵저버나 오버로드를 넣는다.
-- 부술 건물은 아무 건물이나 된다. 다만 포토(파일런이 있어야 쏜다), 성큰·스포어(크립)와 레시피가 변수로 쓰는 28가지(`engine.HOST_VARS`)는 거절한다.
-- 벌처의 마인은 막혀 있다. 모의가 못 재고, 깔아 두면 어려운 판이 갑자기 쉬워진다. 열려면 `units.fighters` 의 `Terran Vulture` 에 `"tech": [3]` 을 적는다.
+추천: 쏘고 빠지는 `Terran Vulture` `Protoss Dragoon` `Zerg Hydralisk`, 뭉치고 펼치는 `Terran Marine` `Terran Medic` `Zerg Mutalisk`, 자리를 잡는 `Terran Siege Tank (Tank Mode)` `Zerg Lurker`, 마법을 아끼는
+`Protoss High Templar` `Terran Ghost` `Protoss Dark Archon`, 태우고 내리는 `Protoss Shuttle` + `Protoss Reaver`, 큰 적 `Protoss Archon` `Zerg Ultralisk`.
+
+**못 쓰는 것** (게임이 막는다)
+- 트리거로 못 만드는 것: 인터셉터·스캐럽·라바·알, 포탑만 있는 유닛, 몇몇 영웅(`Raszagal (Corsair)` 등)과 안 쓰는 건물.
+- 애드온(컴샛, 머신 샵 따위)을 적으로 세우는 것: 임자 없는 건물이 되어 그 판이 나오자마자 깨진다.
+- 크리터를 사람에게 주는 것: 저 혼자 돌아다닌다. 적이나 부술 목표로는 된다.
+- 건물을 사람 부대로 주는 것, 무적인 것을 잡아야 하는 판.
+
+- 일꾼(`Terran SCV` `Zerg Drone` `Protoss Probe`), `Zerg Broodling`, `Protoss Carrier`, `Terran Science Vessel`, `Zerg Queen`, `Protoss Dark Archon` 도 쓸 수 있다. **"이걸로 어떻게 깨지" 하는 판을 몇 개 섞는다.**
+  브루들링은 75초쯤 지나면 저절로 죽는다. 일꾼의 건물 짓기 버튼은 열려도 비어 있다(배운 맵도 그렇다). 퀸의 커맨드 센터 감염은 쓸 데가 없어 막았다.
+- **마법, 캐리어, 마인, 클로킹은 어림하지 못한다.** 막지 않고 "난이도를 못 쟀습니다" 라고만 알린다. 그 판은 바라는 난이도만큼이라고 치고 나머지를 잰다. 수는 게임에서 해 보고 맞춘다.
+- 다크 아콘과 퀸이 든 판은 빼앗거나 낳은 유닛까지 다 죽어야 못 깬 것이다. 다른 판은 싸울 수 있는 유닛이 다 죽으면 못 깬 것이다(메딕만 남아 끝없이 도망 다니는 일을 막는다).
+- 컴퓨터는 마법을 못 쓰고 러커를 땅에 안 묻는다. `foes` 에 넣으면 걸어오기만 한다고 알린다. 그런 유닛뿐이라 맞지 않고 이기는 판은 거절한다. 숨는 유닛이 있으면 반대쪽에 옵저버나 오버로드를 넣는다.
+- **부술 건물도 아무것이나 된다.** 레시피가 변수로 쓰는 건물(`engine.HOST_VARS` `MINE_VARS`)이 판에 나오면 그 변수만 다른 칸으로 옮긴다(`engine.moved`).
+  - 파일런 힘이 있어야 서는 건물(게이트웨이, 포토 따위): 곁에 파일런이 없으면 스스로 하나 놓는다. 놓을 자리가 없을 때만 거절한다. `theme.names` 에 `Protoss Pylon` 의 이름이 있어야 한다.
+  - 크립이나 가스가 있어야 하는 건물(성큰, 스파이어, 리파이너리 따위): 컴퓨터가 안 보고 있는 자리면 선다(OpenBW). 그래서 첫 무리에서 가장 먼저 세우고 `seconds.rest` 를 7 이상으로 늘린다. 게임에서 본 것은 아니라 알림이 나온다.
+- 셔틀과 드랍십은 받는 부대에 섞는다. 그 판은 탄 유닛까지 세려고 전멸을 맵 전체에서 본다. 태우고 내리는 재미는 어림하지 못해 난이도를 못 쟀다고 알린다.
+- 마인과 클로킹은 배운 맵처럼 꺼져 있다. 열려면 `units.fighters` 의 `Terran Vulture` 에 `"tech": [3]`, `Terran Wraith` 에 `"tech": [9]`, `Terran Ghost` 에 `"tech": [1, 10]` 을 적는다. 적은 숨은 유닛을 못 보니 클로킹은 `foes` 에 옵저버나 오버로드를 함께 넣는다.
 
 ### 6. 시간 (`seconds` `stages[].fight`)
 
 모두 화면에 보이는 시계의 숫자다. 한 칸이 실제 0.67초쯤이다.
 
-- `fight`: 제한 시간. 어림에서 걸린 시간의 3배보다 짧으면 거절한다. 제한은 숨어서 끄는 것을 막을 뿐이니 넉넉하게 둔다(처음에 60으로 뒀다가 너무 빡빡하다는 말을 들었다).
-  빠르게 깨는 것이 재미인 판만 짧게 적는다. `null` 이면 제한이 없고, 하던 사람이 자리를 비우면 모두가 기다린다.
-- `ready`: 부대가 많을수록 길게. 길면 모두가 그만큼 더 기다린다. `rest`: 결과 글을 읽을 만큼.
+- `fight`: 제한 시간. **안 적으면 없다**(배운 맵). 하던 사람이 자리를 비우면 모두가 기다린다. 적으면 어림에서 걸린 시간의 3배보다 짧은 것을 거절한다. 처음에 60으로 뒀다가 너무 빡빡하다는 말을 들었다.
+  빠르게 깨는 것이 재미인 판만 `stages[].fight` 로 짧게 적는다.
+- `ready`: 안 적으면 받자마자 싸운다(배운 맵). 배운 맵은 두 자리가 55칸 떨어져 있어 걸어오는 동안 준비가 된다. 그보다 가까운 구도면 그만큼 적는다. 부대가 많을수록 길게. 길면 모두가 그만큼 더 기다린다. `rest`: 결과 글을 읽을 만큼.
 
 ### 7. 글, 표시, 소리 (`theme` `marker` `sounds`)
 
@@ -184,14 +206,14 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 |---|---|---|
 | `title` `description` `forces.people` `forces.computer` | 방 목록과 대기실 | 공통 |
 | `objectives` `briefing` `board` | 임무 목표, 시작 전, 순위표(깬 판 수) | 공통 |
-| `colors` | 다른 사람을 부를 때. P1부터 빨강 파랑 청록 보라 주황 갈색 | |
+| `colors` | 다른 사람을 부를 때. P1부터 빨강 파랑 청록 보라 주황 갈색 하양. 사막(타일셋 5)에서는 여섯째가 초록으로 그려진다 | |
 | `marker` `beacon` `names` | 줄 서는 유닛, 비콘(대기실이 있으면), `{영어 이름: 부르는 이름}`. 하이템플러를 쓰면 `Protoss Archon` 도 | |
 | `messages.welcome` `place` | 시작할 때 모두에게, 줄을 선 사람에게 | `{place}` |
 | `messages.stage` `turn` `next` `go` | 판이 시작될 때 구경하는 사람, 하는 사람, 다음 사람. 적이 움직일 때 하는 사람 | `stage` `turn`: `{n}` `{title}` `{mine}` `{foe}` `{tip}` |
 | `messages.win` `win_other` `wiped` `timeout` `lose_other` `hand_over` `gone` | 결과. `_other` 는 구경하던 사람, `hand_over` 는 넘길 때, `gone` 은 하던 사람이 나갔을 때 | `_other`: `{color}` |
 | `messages.left` `last` | 못 깼을 때 남은 기회나 목숨, 마지막 하나 | `{left}` |
 | `messages.out` `bonus` `wave` `keep_lost` | 목숨을 다 썼을 때, 기회를 돌려받을 때, 뒤 무리가 나올 때, 지킬 유닛을 잃었을 때. 그 규칙을 쓸 때만 있으면 된다 | |
-| `messages.victory` `defeat` | 끝 | |
+| `messages.victory` `defeat` `nobody` | 끝. `nobody` 는 `most` 에서 아무도 한 판도 못 깼을 때. `defeat` 에 "더 많이 깬 사람이 있다" 고 쓰면 그때는 틀린 말이 된다 | |
 
 공통 값: `{total}` `{chances}` `{lives}` `{people}` `{line}` `{ready}` `{fight}`.
 
@@ -211,10 +233,10 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 | 칸 | 값 | 빼면 |
 |---|---|---|
 | `concept` / `choices` | 글 / 글 2개 이상. 맵에는 안 들어간다 | |
-| `people` | 1~6 | |
+| `people` | 1~7. 7보다 적으면 `bend.people` 에 까닭을 적어야 한다 | 7 |
 | `difficulty` | 이름이나 `[첫 판, 마지막 판]`(0~1) | 보통 |
 | `rules.order` `wins` `tries` `on_fail` `win` | 위의 표 | `beacon` 1 1 `again` `together` |
-| `rules.chances` `lives` `bonus` | 1~60, 하나는 있어야 한다(`skip` 이면서 `most` 면 없어도 된다) | 없음 |
+| `rules.chances` `lives` `bonus` | 1~60 | 셋 다 없으면 `chances` 1(`skip` 이면서 `most` 면 없음) |
 | `levels.mine` / `foes` | `{speed: true, weapon: 0~, armor: 0~}` 속도·사거리, 공업, 방업 | 사람만 `speed` |
 | `stats.<유닛>` | `hp` `shields` `armor` `damage` `bonus`(공업마다 오르는 값) | 원래 값 |
 | `map.size` / `tileset` | 64, 96, 128, 192, 256 두 개 / 0~7 | |
@@ -222,22 +244,22 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 | `terrain.rect` | 네모로 깔 지형 이름 목록이나 `true` | 모두 붓 |
 | `terrain.pad_size` / `order` / `under` | 차례 칸의 [너비, 높이] / 붓질 차례 / 바탕 위에 바로 못 놓는 지형 밑에 깔 것 | [1, 1] / 나온 차례 / 없음 |
 | `terrain.shapes[]` `links[]` `decor` | 구경거리 땅 `{type, outline, box}` / 길 `[x1, y1, x2, y2, …, 두께]` / 장식 상자들 | 없음 |
-| `arena` 나 `arenas.<이름>` | `box`, `mine` `[x, y]`, `foe` `[x, y]` 나 `{이름: [x, y]}` 8개까지, `goal` `[x, y]`, `goal_size` `[너비, 높이]` | `goal_size` 는 [5, 5] |
+| `arena` 나 `arenas.<이름>` | `box`, `mine` `[x, y]`, `foe` `[x, y]` 나 `{이름: [x, y]}` 26개까지, `goal` `[x, y]`, `goal_size` `[너비, 높이]` | `goal_size` 는 [5, 5] |
 | `….look` | `shape`, `floor`, `rim` `rim_width`(가장자리), `marks[]` `{type, at: 가운데에서 [dx, dy], size: [반너비, 반높이], shape, pair}` | `shape` 는 `oval`. `pair` 가 `true` 면 두 자리를 가르는 줄 건너편에 하나 더 |
 | `lobby` | `box` `beacon` `spots`(사람 수만큼) `shape` `floor` `marks` `beacon_unit`(`Terran Beacon` `Zerg Beacon` `Protoss Beacon`) | `order` 가 `beacon` 일 때만 쓴다 |
 | `line` / `marker` | 차례 칸 `[x, y]` 를 사람 수만큼, 첫째가 하는 사람 / 유닛 이름 | |
 | `stages[]` | 2~60개. `title` `tip` `mine` `foes` + `goal` `keep` `arena` `fight` `role` | 위 5절 |
-| `seconds` | `line`(5~120, 대기실이 있을 때) `ready`(2~60) `fight`(8~900 이나 `null`) `rest`(2~60) `ending`(3~30) | |
+| `seconds` | `line`(5~120, 대기실이 있을 때) `ready`(0~60) `fight`(8~900 이나 `null`) `rest`(2~60) | `ready` 0, `fight` 없음. `rest` 는 꼭 적는다 |
 | `sounds` | `stage` `win` `lose` `victory` `defeat` | 소리 없음 |
 | `theme` | 7절 | |
-| `bend.*` | `similar` `repeat` `field` `length` `wait` `steps` `floor` 에 **사용자가 한 말**을 적는다. 그 알림이 멎고, `similar` 는 닮은 설계도 받는다. 스스로 적지 않는다 | |
-| `units.fighters.<유닛>` | 모의와 검사가 볼 사실: `tech` `upgrade` `speed` `foe_speed` `reach` `body` `energy` `support` `stealth` `detector` `flyer` `cpu` `once` `hangar` `becomes`. 뜻은 `units.json` 맨 위 | `units.json` 그대로 |
+| `bend.*` | `people` `similar` `repeat` `field` `length` `wait` `steps` `floor` 에 **사용자가 한 말**을 적는다. 그 알림이 멎고, `similar` 는 닮은 설계도 받는다. 스스로 적지 않는다 | |
+| `units.fighters.<유닛>` | 모의와 검사가 볼 사실: `tech` `upgrade` `speed` `foe_speed` `reach` `body` `energy` `support` `stealth` `detector` `flyer` `cpu` `once` `hangar` `becomes` `unmeasured` `leaves` `carries` `splash`. 뜻은 `units.json` 맨 위 | `units.json` 그대로 |
 
 ## 거절과 알림
 
 | 거절하는 것 | 기준 | 까닭 |
 |---|---|---|
-| 이기고 지는 것 | 질 길이 있고, 어느 판에서도 끝없이 막히지 않는다 | |
+| 이기고 지는 것 | 기회와 목숨을 함께 적은 것, 첫 사람만 끝까지 하는 것 | |
 | 고른 난이도 | `보통` 은 바라는 손놀림 ±0.2, `쉬는 판` 은 그보다 쉽게, `고비` 는 그보다 어렵게 | 한 판만 튀면 맥이 빠지거나 거기서 끝난다 |
 | 못 깨는 판 | 빈틈없는 손으로 보통 30%, 고비 12% 도 안 되는 것 | |
 | 끝까지 | 이 맵을 할 사람(난이도마다의 손놀림)이 10% 도 못 가는 것 | |
@@ -246,7 +268,7 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 | 땅 | 자리로 못 걸어감, 다른 곳과 이어짐, 부대가 다 못 섬, 건물을 못 짓는 바닥 | |
 | 예시와 같은 것 | 글 20%, 자리 30%, 부대 20%, 유닛 짝 40% 넘게 | 베낀 설계 막기 |
 
-알려 주기만 하는 것: 같은 짝의 되풀이, 넓거나 먼 경기장, 판 수와 길이, 오래 기다림, 잇단 판의 난이도 차, 넓은데 한 가지인 바닥, 너무 쉽게 끝까지 가는 규칙.
+알려 주기만 하는 것: 난이도를 못 잰 판(마법, 캐리어, 마인, 클로킹, 태우기), 컴퓨터가 제대로 못 쓰는 적, 크립 없이 세우는 건물, 제한 시간이 없는 것, 같은 짝의 되풀이, 넓거나 먼 경기장, 판 수와 길이, 오래 기다림, 잇단 판의 난이도 차, 넓은데 한 가지인 바닥, 너무 쉽게 끝까지 가는 규칙.
 
 전투 어림(`fight.py`)은 장애물과 탐지를 모르고 마법은 거칠다. 몸은 겹치지 못하고, 메딕은 손을 안 써도 치료한다. 닿기 판에서는 손이 가는 유닛이 멈추지 않고 달리고, 모시는 유닛은
 부대 뒤에 숨는다고 친다. 숫자는 판끼리 견주는 데 쓴다. 손놀림 0.6 이 실제로 어느 만큼 하는 사람인지는 모른다.
@@ -264,13 +286,13 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 | 사람마다 목숨 3개, 아주 어렵게 | `rules.lives: 3`, `difficulty` |
 | 처음부터 끝까지 벌처만, 적만 바뀌게 | `stages[].mine`, `bend.repeat` |
 | 우주 기지로 네모나게 | `map.tileset: 1`, `terrain.rect: true`, `base: void`, `shape: box` |
-| 시간 제한 없애 줘, 중간에 다 쓸어버리는 보너스 판 | `seconds.fight: null`, `role: 쉬는 판` |
+| 시간 제한 없애 줘, 중간에 다 쓸어버리는 보너스 판 | `seconds.fight` 빼기, `role: 쉬는 판` |
 | 협동 말고 누가 많이 깨나, 30초 안에 깨는 판도 | `rules.on_fail: skip` + `win: most`, 그 판의 `fight` |
 | 적도 발업 저글링, 우리는 3/3업, 줄은 질럿이 | `levels`, `marker` |
 
 ## 비슷한 레시피와 무엇이 다른가
 
-| | 이 레시피 | [tournament-control](../tournament-control/NOTES.md) | [vulture-control](../vulture-control/NOTES.md) |
+| | 이 레시피 | [tournament-control](../tournament-control/NOTES.md) | [coop-stage-control](../coop-stage-control/NOTES.md)(협동 단계 컨트롤) |
 |---|---|---|---|
 | 싸우는 사람 | 한 번에 **한 명** | 경기마다 둘씩 한꺼번에 | 모두 한꺼번에 |
 | 상대 | 컴퓨터. 협동이거나 점수 내기 | 다른 사람 | 컴퓨터 |
@@ -281,23 +303,23 @@ scmscx id `RkDVhy3z` 의 트리거 87개와 배치를 읽었다. **출발점이�
 
 `--extra 파일.json` 은 `{"locations": [{"name", "box"}], "units": [{"unit", "x", "y", "owner"}]}`(타일), `--extra-triggers 파일` 은 SCMDraft 글 꼴이고 골격의 트리거 뒤에 붙는다.
 
-- **쓰는 것**: 사람 칸의 죽음 수 넷(`engine.MINE_VARS`), P7 의 죽음 수 28가지(`engine.HOST_VARS`), Countdown Timer, 사용자 점수(Custom), `random` 일 때 스위치 1~3.
-- **비어 있는 것**: 스위치 4~256, `HOST_VARS` 와 `MINE_VARS` 에 없는 건물의 죽음 수, 미네랄과 가스.
+- **쓰는 것**(설계의 건물과 겹치면 `engine.moved` 가 고른 칸으로 옮겨 간다. 얹는 트리거에 적힌 원래 칸도 함께 바뀐다): 사람 칸의 죽음 수 넷(`engine.MINE_VARS`), P8 의 죽음 수 28가지(`engine.HOST_VARS`), Countdown Timer, 사용자 점수(Custom), `random` 일 때 스위치 1~3.
+- **비어 있는 것**: 스위치 4~256, `HOST_VARS` `MINE_VARS` `SPARE` 에 없는 유닛의 죽음 수, 미네랄과 가스.
 - **때를 알아내는 조건**: 단계는 `engine.var("st", engine.WON)` 처럼 얻는다. `DEAL`(부대가 나옴) `WON` `LOST` `GONE` 은 한 바퀴만 참이라 그대로 걸면 한 번 돈다. 몇 번째 판인지는 `stage`,
-  남은 기회는 `left`, 지금 하는 사람은 `pos` 가 1인 사람이다. P7 에 달면 그 판의 번호가 아직 안 바뀐 때 돈다.
-- **건드리면 깨지는 것**: Countdown Timer, 위 죽음 수, `Wait`, 경기장 안에 사람이나 P7 의 유닛 놓기(판이 끝날 때 지워진다).
-- 빈자리, 나간 사람, P9~P12 칸의 `Set Deaths` 는 게임이 무시한다. 판 전체의 값은 P7 에 둔다.
+  남은 기회는 `left`, 지금 하는 사람은 `pos` 가 1인 사람이다. P8 에 달면 그 판의 번호가 아직 안 바뀐 때 돈다.
+- **건드리면 깨지는 것**: Countdown Timer, 위 죽음 수, `Wait`, 경기장 안에 사람이나 P8 의 유닛 놓기(판이 끝날 때 지워진다).
+- 빈자리, 나간 사람, P9~P12 칸의 `Set Deaths` 는 게임이 무시한다. 판 전체의 값은 P8 에 둔다.
 
 예. 3판을 깨면 기회를 하나 돌려준다. 테스트에 있다.
 
 ```
-Trigger("Player 7"){
+Trigger("Player 8"){
 Conditions:
-	Deaths("Player 7", "Terran Comsat Station", Exactly, 7);
-	Deaths("Player 7", "Terran Nuclear Silo", Exactly, 3);
+	Deaths("Player 8", "Terran Comsat Station", Exactly, 7);
+	Deaths("Player 8", "Terran Nuclear Silo", Exactly, 3);
 
 Actions:
-	Set Deaths("Player 7", "Terran Control Tower", Add, 1);
+	Set Deaths("Player 8", "Terran Control Tower", Add, 1);
 	Preserve Trigger();
 }
 ```
@@ -305,13 +327,23 @@ Actions:
 ## 일부러 이렇게 둔 것
 
 - 하이퍼 트리거와 `Wait` 를 안 쓴다. 트리거는 1.3초쯤마다 돈다. 한 번에 한 명만 싸우고 시계가 하나라 이것으로 충분하다.
-- 차례는 줄 번호와 칸의 표시로 돈다. 사람마다 바퀴마다 P7 에 있는 자기 칸에 표시를 남기고, 표시가 3바퀴(4초쯤) 끊기면 빈 칸으로 본다. 싸우는 동안에는 맨 앞 칸을 채우지
+- 차례는 줄 번호와 칸의 표시로 돈다. 사람마다 바퀴마다 P8 에 있는 자기 칸에 표시를 남기고, 표시가 3바퀴(4초쯤) 끊기면 빈 칸으로 본다. 싸우는 동안에는 맨 앞 칸을 채우지
   않아, 표시가 끊기면 하던 사람이 나간 것이다. 그 판은 기회를 안 깎고 다음 사람이 처음부터 한다.
 - 나간 사람의 유닛은 중립(P12)이 된다. `Remove Unit("Player 12", …)` 로 지우는 곳이 둘 있다(남은 유닛, 비콘). OpenBW 는 이것을 무시한다. 안 지워져도 차례와 승패는 그대로 돈다.
-- 막은 기술: 레이스·고스트 클로킹, 다크아콘 합체, 메딕의 리스토어와 플레어, 커세어의 웹, 벌처의 마인. 쓰려면 설계의 `units` 에서 `tech` 를 늘린다.
+- **승패는 시계나 다른 표시를 안 기다린다.** 결과 글과 `Victory`(`Defeat`)가 한 트리거에 있고 한 번만 돈다. 배운 맵과 같다(아래 "마지막 판 뒤에 멈춘 일").
+- 사람이 전멸했는지는 경기장 안만 센다(`Bring`). 판이 끝나면 받은 부대를 종류마다 맵 전체에서 거두고, 경기장 안은 P8 이 한 번 더 치운다.
 - 이름을 지은 유닛은 비콘까지 "기본값 사용" 을 끄고 능력치와 피해를 함께 적는다.
 - 자리를 비운 사람은 거르지 않는다. 시간이 다 되면 못 깬 것이다.
 - 선택 항목(`options`)과 `eud_` 항목은 없다.
+
+## 마지막 판 뒤에 멈춘 일
+
+점수 내기 맵(`four-sides`)을 혼자 끝까지 했는데 승패가 안 나고 멈췄다. **원인은 못 찾았다.** 잰 것만 적는다.
+
+- 리플레이에 든 맵은 저장본과 같았고, `Victory` 트리거의 조건과 액션은 바이트까지 맞았다.
+- 마지막 판에서 부대가 거의 다 죽은 것으로 보이는 때부터 60초 동안 끝나지 않았다. 차례 모의에서는 14초 뒤에 끝난다. 마지막 글이 떴는지는 모른다.
+- 그래서 의심되는 두 곳을 모두 배운 맵처럼 바꿨다. ① 글을 띄운 뒤 시계가 0이 되기를 기다렸다가 계속 되풀이해 주던 승패를, 글과 함께 바로 한 번 준다 ② 맵 전체를 세던 전멸 판정을 경기장 안만 세고, 치우는 범위를 맵 전체로 넓혔다.
+- 이것으로 고쳐졌는지는 **게임에서 봐야 안다.** 또 멈추면 마지막에 뜬 글을 본다. 승패 글이 떴으면 승패 액션, 안 떴으면 판이 끝나는 판정이 문제다.
 
 ## 확인한 것과 못 한 것
 
@@ -319,15 +351,19 @@ Actions:
 
 | | `river-court` | `frost-relay` | `station-rooms` | `four-sides` |
 |---|---|---|---|---|
-| 사람, 땅 | 6, 정글 붓 | 4, 황혼 붓 | 4, 우주 네모, 방 셋 | 5, 사막 붓, 사방 |
-| 규칙 | 비콘, 기회 4 | 비콘, 기회 3 | 섞기, 이기면 두 판, 목숨 2 | 자리 차례, 못 깨도 넘어감, 많이 깬 사람 승리 |
-| 판 | 14, 다 잡기 | 13, 다 잡기 | 10, 부수기·버티기·호위·보스 | 15, 네 방향과 뒤 무리, 고비 둘 |
-| 필요한 손놀림 | 0.23 → 0.48 | 0.20 → 0.52 | 0.26 → 0.60 | 0.20 → 0.58 |
-| 끝까지 / 꽉 찼을 때 기다림 | 8분 / 159초 | 8분 / 106초 | 7분 / 90초쯤 | 11분 / 183초 |
+| 방식 | **배운 맵** | **배운 맵** | 고른 것 | 고른 것 |
+| 땅 (사람은 모두 7) | 정글 붓 | 황혼 붓 | 우주 네모, 방 셋 | 사막 붓, 사방 |
+| 규칙 | 비콘, 한 번 못 깨면 끝, 제한 없음 | 비콘, 한 번 못 깨면 끝, 제한 없음 | 섞기, 이기면 두 판, 목숨 2 | 자리 차례, 못 깨도 넘어감, 많이 깬 사람 승리 |
+| 판 | 16, 프로브·베슬·다크 아콘·퀸 | 15, SCV·브루들링·캐리어·다크 아콘 떼 | 10, 부수기·버티기·호위·보스 | 15, 네 방향과 뒤 무리, 고비 둘 |
+| 난이도 | 쉬움(잰 판 0 → 0.33) | 쉬움(잰 판 0.04 → 0.41) | 보통(0.26 → 0.60) | 직접 적음(0.20 → 0.58) |
+| 끝까지 / 일곱 명일 때 기다림 | 9분 / 200초쯤 | 9분 / 213초 | 6분 / 두 번 못 하는 사람이 있다 | 11분 / 269초 |
+
+처음 둘은 한 번에 끝나는 대신 판을 쉽게 했다. 이 맵을 할 사람(손놀림 0.45)이 끝까지 가는 비율은 27% 와 21% 다.
 
 `units.json` 의 유닛을 모두 넣고 능력치와 업그레이드를 바꾼 맵, 붓과 네모와 건물 벽을 섞은 맵도 만들어 보았다.
 
-**아직 못 한 것** (게임에서 열어 보지 않았다)
+**아직 못 한 것** (`four-sides` 의 앞 판본 말고는 게임에서 본 기록이 없다)
+- 마지막 판 뒤에 승패가 나는지. 마법 판(베슬, 다크 아콘, 퀸)과 캐리어 판의 난이도.
 - 부술 건물이 트리거로 정말 서는지(못 서면 그 판이 바로 깨진다), 자리를 지키는 적이 가까이 갈 때까지 가만히 있는지, 뒤 무리가 때맞춰 오는지.
 - 두 번째 경기장이 처음 쓸 때 밝아지는지, 보스의 체력과 피해가 적은 대로인지.
 - 하던 사람이 나갔을 때 4초쯤 뒤 넘어가는지, 그 사람의 부대와 시민이 지워지는지.

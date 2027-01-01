@@ -1,7 +1,7 @@
 {
   "concept": "섬 한가운데 서서 사방에서 오는 적을 막고, 못 깨도 넘어가며, 가장 많이 깬 사람이 이기는 점수 내기.",
   "choices": ["네 방향 가운데 어디부터 끊을까", "내 판이 고비면 안전하게 버틸까, 과감하게 나갈까", "앞서가는 사람이 틀리기를 바라며 내 판의 답을 미리 볼까"],
-  "people": 5,
+  "people": 7,
   "map": {"size": [96, 96], "tileset": 5},
   "difficulty": [0.2, 0.6],
   "rules": {"order": "seat", "wins": 1, "tries": 1, "on_fail": "skip", "win": "most"},
@@ -26,7 +26,7 @@
       "marks": [{"type": "Sand Dunes", "at": [0, -20], "size": [14, 7]}, {"type": "Sand Dunes", "at": [0, 20], "size": [14, 7]}, {"type": "Dried Mud", "at": [-16, 0], "size": [6, 12]}, {"type": "Dried Mud", "at": [16, 0], "size": [6, 12]}, {"type": "Rocky Ground", "at": [0, 0], "size": [7, 7]}, {"type": "High Dirt", "at": [-11, -13], "size": [2, 1]}, {"type": "High Dirt", "at": [11, 13], "size": [2, 1]}]
     }
   },
-  "line": [[12, 6], [30, 7], [48, 6], [66, 7], [84, 6]],
+  "line": [[6, 9], [20, 8], [34, 5], [48, 4], [62, 5], [76, 8], [90, 9]],
   "marker": "Terran Civilian",
   "stages": [
     {"title": "앞뒤로 저글링", "tip": "북쪽과 남쪽에서 옵니다. 등 뒤를 비우지 마세요.", "mine": {"Terran Firebat": 4, "Terran Medic": 1}, "foes": [{"units": {"Zerg Zergling": 9}, "at": ["북", "남"]}]},
@@ -36,7 +36,7 @@
     {"title": "쉬는 판! 배틀크루저", "tip": "큰 배로 쓸어버리세요.", "mine": {"Terran Battlecruiser": 3}, "foes": [{"units": {"Terran Marine": 6}, "at": ["북", "동", "남", "서"]}], "role": "쉬는 판"},
     {"title": "드라군 십자", "tip": "가운데서 한 곳만 쏘세요. 나눠 쏘면 늦습니다.", "mine": {"Protoss Dragoon": 9}, "foes": [{"units": {"Protoss Zealot": 3}, "at": ["북", "동", "남", "서"]}]},
     {"title": "50초 버티기", "tip": "한 기만 살아남아도 됩니다. 메딕을 가운데 두세요.", "mine": {"Terran Marine": 12, "Terran Medic": 2}, "foes": [{"units": {"Zerg Zergling": 12}, "at": ["북", "남"]}, {"units": {"Zerg Zergling": 12}, "at": ["동", "서"], "after": {"seconds": 15}}, {"units": {"Zerg Hydralisk": 5}, "at": ["북", "동", "남", "서"], "after": {"seconds": 32}}], "goal": {"kind": "survive", "seconds": 50}},
-    {"title": "스톰 네 방", "tip": "모이는 곳마다 한 방씩. 하이템플러가 먼저 죽으면 끝입니다.", "mine": {"Protoss High Templar": 4, "Protoss Dragoon": 6}, "foes": [{"units": {"Zerg Hydralisk": 5}, "at": ["북", "동", "남", "서"]}]},
+    {"title": "스톰 네 방", "tip": "모이는 곳마다 한 방씩. 하이템플러가 먼저 죽으면 끝입니다.", "mine": {"Protoss High Templar": 4, "Protoss Dragoon": 7}, "foes": [{"units": {"Zerg Hydralisk": 9}, "at": ["북", "동", "남", "서"]}]},
     {"title": "파일런 넷", "tip": "파일런 넷만 부수면 됩니다. 질럿은 피하세요.", "mine": {"Terran Vulture": 4}, "foes": [{"units": {"Protoss Pylon": 1}, "at": ["북", "동", "남", "서"]}, {"units": {"Protoss Zealot": 5}, "at": "북"}], "goal": {"kind": "target", "unit": "Protoss Pylon"}, "fight": 290},
     {"title": "고비! 아콘 포위", "tip": "네 방향에서 아콘이 둘씩 옵니다.", "mine": {"Protoss Dragoon": 12}, "foes": [{"units": {"Protoss Archon": 2}, "at": ["북", "동", "남", "서"]}], "role": "고비"},
     {"title": "골리앗과 레이스", "tip": "레이스는 하늘을, 골리앗은 땅을 맡으세요.", "mine": {"Terran Goliath": 4, "Terran Wraith": 4}, "foes": [{"units": {"Zerg Mutalisk": 6}, "at": "북"}, {"units": {"Protoss Zealot": 5}, "at": "남"}], "fight": 230},
@@ -45,16 +45,16 @@
     {"title": "벌처 넉 대", "tip": "네 방향에서 질럿이 둘씩. 뚫고 나가 줄을 세우세요.", "mine": {"Terran Vulture": 4}, "foes": [{"units": {"Protoss Zealot": 2}, "at": ["북", "동", "남", "서"]}]},
     {"title": "마지막 고비", "tip": "셋이 차례로 옵니다. 한 번에 다 상대하지 마세요.", "mine": {"Terran Marine": 14, "Terran Medic": 2, "Terran Firebat": 2}, "foes": [{"units": {"Zerg Zergling": 28}, "at": "북"}, {"units": {"Zerg Hydralisk": 16}, "at": "동", "after": {"seconds": 12}}, {"units": {"Protoss Archon": 5}, "at": "서", "after": {"seconds": 26}}], "role": "고비"}
   ],
-  "seconds": {"ready": 9, "fight": 180, "rest": 4, "ending": 12},
+  "seconds": {"ready": 9, "fight": 180, "rest": 4},
   "sounds": {"stage": "sound\\Misc\\Transmission.wav", "win": "sound\\Misc\\PRescue.wav", "lose": "sound\\Misc\\Buzz.wav"},
   "theme": {
     "title": "\u0004사방에서 온다",
-    "description": "섬 가운데 혼자 서서 사방의 적을 막습니다. 돌아가며 하고 가장 많이 깬 사람이 이깁니다. 1~5인용입니다.",
+    "description": "섬 가운데 혼자 서서 사방의 적을 막습니다. 돌아가며 하고 가장 많이 깬 사람이 이깁니다. 1~7인용입니다.",
     "forces": {"people": "도전자", "computer": "사방의 적"},
-    "objectives": "\u0003사방에서 온다\n\u0002한 판씩 돌아가며 합니다. 못 깨도 다음 판으로 넘어갑니다.\n\u0007승리: \u0004{total}판\u0002이 끝났을 때 가장 많이 깬 사람\n\u0006패배: \u0002다른 사람보다 적게 깨기",
+    "objectives": "\u0003사방에서 온다\n\u0002한 판씩 돌아가며 합니다. 못 깨도 다음 판으로 넘어갑니다.\n\u0007승리: \u0004{total}판\u0002이 끝났을 때 가장 많이 깬 사람\n\u0006패배: \u0002다른 사람보다 적게 깨거나 한 판도 못 깨기",
     "briefing": ["이번에는 서로 겨룹니다.", "섬 한가운데에 부대를 받고, 적은 사방에서 옵니다.", "깨면 1점. 못 깨도 다음 판으로 넘어갑니다.", "{total}판이 끝나면 점수가 가장 높은 사람이 이깁니다. 같으면 함께 이깁니다."],
     "board": "점수",
-    "colors": ["빨강", "파랑", "청록", "보라", "주황"],
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "초록", "하양"],
     "marker": "도전자",
     "names": {
       "Terran Marine": "마린",
@@ -91,7 +91,8 @@
       "wave": "\u0006다른 쪽에서 더 옵니다!",
       "gone": "\u0003하던 사람이 나갔습니다. \u0002다음 사람이 이 판을 합니다.",
       "victory": "\u0007점수가 가장 높습니다. 이겼습니다!",
-      "defeat": "\u0006더 많이 깬 사람이 있습니다. 졌습니다."
+      "defeat": "\u0006더 많이 깬 사람이 있습니다. 졌습니다.",
+      "nobody": "\u0006한 판도 못 깼습니다. 졌습니다."
     }
   }
 }

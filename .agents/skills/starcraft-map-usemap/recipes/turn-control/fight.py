@@ -3,7 +3,8 @@
 
     python3 fight.py 설계.json [--games 12] [--stage 3] [--tune]
 
-게임 엔진이 아니다. 길막·장애물·탐지·마인은 넣지 않았고 마법은 아주 거칠다. 판끼리 견주는 데만 쓴다.
+게임 엔진이 아니다. 길막·장애물·탐지는 넣지 않았고 마법은 아주 거칠다. 판끼리 견주는 데만 쓴다.
+흉내 내지 못하는 판(unmeasured)은 막지 않고 못 쟀다고만 알린다.
 능력치와 피해 종류·크기 배율은 설치본의 표를, 이동 속도와 사거리는 units.json 의 값을 쓴다.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ import subprocess
 
 import plan
 from layout import scmap
+import unit_facts
 
 DT = 4                                          # 한 걸음의 프레임 수 (가장 빠름에서 1초 = 23.8프레임)
 FPS = 23.8
@@ -27,6 +29,8 @@ SPLASH = {"Terran Firebat": 28, "Protoss Archon": 24, "Terran Siege Tank (Tank M
 AIR_COOLDOWN = {"Terran Goliath": 22, "Terran Wraith": 22, "Terran Valkyrie": 64, "Protoss Scout": 22,
                 "Protoss Corsair": 8, "Zerg Devourer": 100, "Zerg Scourge": 1}                 # CLI 의 표에 없다. 나머지는 지상과 같다
 DUG = {"Terran Siege Tank (Tank Mode)": (70, 384, 75), "Zerg Lurker": (20, 192, 37)}   # 자리를 잡고 쏠 때: 피해, 사거리, 쿨
+COST = {"Protoss High Templar": 75, "Zerg Defiler": 100, "Terran Ghost": 100}            # 스톰, 스웜, 락다운에 드는 마나
+HIDDEN = {3: "마인", 9: "클로킹", 10: "클로킹"}                                          # 열 수는 있지만 흉내 내지 못하는 기술
 LEVELS = (0, .2, .35, .5, .65, .8, 1)       # 손놀림. 0 은 어택땅만, 1 은 반 초마다 모든 유닛에 빈틈없이 손이 가는 것
 WATCH = 260                              # 자리를 지키는 적이 알아채는 거리(픽셀)
 FACTOR = {1: (0, .5, .75, 1), 2: (0, 1, .5, .25), 3: (0, 1, 1, 1), 0: (0, 1, 1, 1)}  # 폭발, 진동, 일반
@@ -68,7 +72,7 @@ def table(d: dict, units: dict, foe: bool = False) -> dict:
             if gun:
                 rise = own.get("bonus", gun[f"{kind}_bonus"]) if gun[f"{kind}_dmg_upgrade"] < 60 else 0
                 guns.append((own.get("damage", gun[f"{kind}_damage"]) + more * rise, max(1, gun[f"{kind}_hits"] or 1), gun[f"{kind}_dmg_type"],
-                             (AIR_COOLDOWN.get(name) if kind == "air" else None) or gun["ground_cooldown"] or 1,
+                             ((AIR_COOLDOWN.get(name) or unit_facts.AIR_COOLDOWN.get(name)) if kind == "air" else None) or gun["ground_cooldown"] or 1,
                              gun[f"{kind}_range"] + (facts.get("reach", 0) if fast else 0)))
             else:
                 guns.append(None)
@@ -76,7 +80,8 @@ def table(d: dict, units: dict, foe: bool = False) -> dict:
         out[name] = {"hp": own.get("hp", row["hp"]), "sh": own.get("shields", row["shields"]),
                      "armor": own.get("armor", row["armor"]) + (thick if row["armor_upgrade"] < 60 else 0), "size": row["size"], "guns": guns,
                      "speed": speed if fast else facts.get("foe_speed", speed), "radius": facts.get("body", max(row["body"])),
-                     "flyer": facts.get("flyer", False), "once": facts.get("once", False)}
+                     "flyer": facts.get("flyer", False), "once": facts.get("once", False), "splash": SPLASH.get(name, facts.get("splash", 0)),
+                     "casts": int(facts.get("energy", 25) / 100 * (250 if fast else 200) / COST[name]) if name in COST else 0}
         if name == "Protoss Reaver":
             out[name]["guns"] = [(100, 1, 0, 60, 256), None]                    # 스캐럽. 표에는 스캐럽 쪽에 적혀 있다
         if name == "Zerg Zergling" and fast:
@@ -100,8 +105,7 @@ class One:
         self.x, self.y, self.hold = at[0] + rng.uniform(-loose, loose), at[1] + rng.uniform(-loose, loose), hold
         self.full, self.ready, self.stim, self.locked = self.hp + self.sh, 0, 0, False
         self.think, self.held, self.nursed = 0, False, False
-        self.splash = SPLASH.get(name, 0)
-        self.cast, self.juice = name in ("Protoss High Templar", "Zerg Defiler", "Terran Ghost"), 400
+        self.cast, self.juice = row["casts"], 400             # 남은 마법 횟수
         self.drug = name in ("Terran Marine", "Terran Firebat")
         self.flesh = self.drug or name in ("Terran Medic", "Terran Ghost")
         self.dug = skilled and name in DUG
@@ -147,18 +151,18 @@ def cast(me: One, foes: list, swarms: list) -> None:
     if not near:
         return
     if me.name == "Terran Ghost":
-        near[0].locked, me.cast = True, False
+        near[0].locked, me.cast = True, me.cast - 1
         return
     groups = [[f for f in near if gap(f, c) < 48] for c in near]
     best = max(groups, key=len)
     if me.name == "Zerg Defiler":
         mid = near[groups.index(best)]
         swarms.append((mid.x, mid.y))
-        me.cast = False
+        me.cast = 0                                       # 어림에서는 스웜이 걷히지 않으므로 한 번이면 된다
     elif len(best) >= 3 or len(near) == len(foes):
         for f in best:
             hurt(f, 65, FACTOR[0])     # 112 를 다 맞지는 않는다. 걸어서 지나가거나 늦게 들어온다
-        me.cast = False
+        me.cast -= 1
 
 
 def turn(mine: list, foes: list, swarms: list, hand: float, room: tuple, rng, goal: tuple | None = None) -> None:
@@ -352,6 +356,14 @@ def need_of(wins: list) -> float:
     return 1.
 
 
+def unmeasured(d: dict, units: dict, s: dict) -> str:
+    """이 판을 어림하지 못하는 까닭. 잴 수 있으면 빈 글."""
+    fact, names = lambda u: units["fighters"].get(u, {}), d["theme"].get("names", {})
+    why = {u: fact(u)["unmeasured"] for u in [*s["mine"], *plan.foes(s)] if fact(u).get("unmeasured")}
+    why |= {u: HIDDEN[t] for u in s["mine"] for t in fact(u).get("tech", []) if t in HIDDEN}
+    return ", ".join(f"{names.get(u, u)}({w})" for u, w in why.items())
+
+
 def measure(design: dict, units: dict, games: int = 16, only=None) -> list[dict]:
     """판마다의 어림. wins: (손놀림, 깨는 비율) 들, need: 필요한 손놀림, seconds: 이 맵을 할 사람의 손으로 걸리는 평균 초."""
     d = plan.norm(design)
@@ -359,6 +371,10 @@ def measure(design: dict, units: dict, games: int = 16, only=None) -> list[dict]
     want = min(LEVELS, key=lambda h: abs(h - plan.levels(d)[2]))
     for i, s in enumerate(d["stages"], 1):
         if only and i not in only:
+            continue
+        if unmeasured(d, units, s):              # 바라는 난이도만큼이라고 친다
+            aim = plan.aim(d, i)
+            out.append({"stage": i, "wins": [(h, min(1., max(0., .5 + 1.5 * (h - aim)))) for h in LEVELS], "need": aim, "seconds": 35., "blind": True})
             continue
         sc = scene(d, units, s)
         got = [rate(sc, stats, h, games) for h in LEVELS]
@@ -423,7 +439,10 @@ def main():
     picked = args.stage or range(1, len(d["stages"]) + 1)
     if args.tune:
         for i in picked:
-            print(f"{i}번 {d['stages'][i - 1]['title']}", flush=True)
+            why = unmeasured(d, units, d["stages"][i - 1])
+            print(f"{i}번 {d['stages'][i - 1]['title']}" + (f": 못 잽니다. {why}" if why else ""), flush=True)
+            if why:
+                continue
             for _, mine, waves in tune(d, units, i)[:4]:
                 print(f"    {json.dumps(mine)} 대 {', '.join(map(json.dumps, waves))}", flush=True)
         return
@@ -441,6 +460,8 @@ HEAD = "판  필요한 손놀림(바라는 값)   깨는 비율: 손놀림 " + "
 
 def line(r: dict, d: dict) -> str:
     s = d["stages"][r["stage"] - 1]
+    if r.get("blind"):
+        return f"{r['stage']:2}   못 쟀음 (바라는 값 {plan.aim(d, r['stage']):.2f})   {s['title']}"
     return (f"{r['stage']:2}   {r['need']:.2f} ({plan.aim(d, r['stage']):.2f})   " + " ".join(f"{100 * w:4.0f}" for _, w in r["wins"])
             + f"   {r['seconds']:4.0f}   {s['title']}" + ("" if s["role"] == "보통" else f" [{s['role']}]"))
 

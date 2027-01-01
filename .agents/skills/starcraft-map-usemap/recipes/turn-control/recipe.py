@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import scmap  # noqa: E402
 import engine  # noqa: E402
+import facts as unit_table  # noqa: E402
 import fight  # noqa: E402
 import layout  # noqa: E402
 import plan  # noqa: E402
@@ -31,7 +32,7 @@ GUIDE = """설계가 필요합니다. 이 레시피는 정해진 맵을 만들�
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파일 하나에 적으세요.
   1. 컨셉 한 문장과 고민 두세 가지      concept, choices
   2. 난이도와 규칙                      difficulty, rules(차례, 넘기는 때, 기회나 목숨, 끝맺음)
-  3. 사람 수, 맵 크기, 타일셋, 구도     people, map, arena 나 arenas, lobby, line
+  3. 사람 수(안 적으면 7), 맵 크기, 구도  people, map, arena 나 arenas, lobby, line
   4. 지형 (붓으로, 네모로, 섞어서)      terrain, look, decor
   5. 판: 받는 부대, 적이 나오는 법, 목표  stages, levels, stats
   6. 시간                               seconds
@@ -72,9 +73,12 @@ def examples() -> dict:
 def load(path: str) -> tuple[dict, dict]:
     """설계를 읽는다. 유닛 자료는 설계의 units 로 덮어쓸 수 있다."""
     design = load_json(path)
-    units = load_json(os.path.join(HERE, "units.json"))
+    units = unit_table.fill(load_json(os.path.join(HERE, "units.json")))
     for name, facts in design.get("units", {}).get("fighters", {}).items():
-        units["fighters"][name] = units["fighters"].get(name, {}) | facts
+        base = units["fighters"].get(name, {})
+        if "speed" in facts and "foe_speed" not in facts:       # 속도를 하나만 적으면 적도 그 속도다
+            base = {k: v for k, v in base.items() if k != "foe_speed"}
+        units["fighters"][name] = base | facts
         units["blocked"].pop(name, None)
     return design, units
 
@@ -141,12 +145,12 @@ def furnish(path: str, design: dict) -> None:
         put_at(design["marker"], spot, p)
         for at in spots:
             put_at("Map Revealer", at, p)
-    put_at("Start Location", next(iter(design["arenas"][0]["foes"].values())), 7)
+    put_at("Start Location", next(iter(design["arenas"][0]["foes"].values())), 8)
 
 
 def set_players(cli, design: dict) -> None:
     people = design["people"]
-    scmap.setup_usemap_players(cli, people, [7], "terran", "zerg")
+    scmap.setup_usemap_players(cli, people, [8], "terran", "zerg")
     for force, key in ((1, "people"), (2, "computer")):
         cli.edit("force", "set", cli.path, str(force), "--name", design["theme"]["forces"][key],
                  "--random-allies", "off", "--allied-victory", "on" if force == 1 else "off", "--shared-vision", "on" if force == 1 else "off")
