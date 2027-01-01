@@ -154,6 +154,40 @@ class Rules(unittest.TestCase):
         W.advance()
         self.assertEqual(W.total[1, "Zerg Overlord"], 0)
 
+    def test_zerg_buildings_rise_on_bare_ground(self):
+        """나르는 유닛이 보고 있는 땅에 크립이 없어도 선다. 그냥 세워서 안 서면 해처리를 세웠다 치워 크립을 남기고 다시 세운다."""
+        d = courier(small())
+        d["money"].update(ore=0, kill=0)
+        A = play.Arena(Design(d), STATS)
+        help_ = [r for r in A.rows if design.CREEP_HELP in str(r)]
+        self.assertEqual(len(help_), 9)
+        for rows, want in ((A.rows, 1), ([r for r in A.rows if r not in help_], 0)):
+            W = World(A.D, rows, A.land, STATS, [1], random.Random(1), A.first, None)
+            W.advance()
+            ship = next(u for u in W.units if u.own == 1 and u.kind == "Zerg Overlord")
+            for _ in range(6):
+                if not ship.dead:
+                    W.shift(ship, *A.D.middle("01"))
+                W.advance()
+            self.assertEqual(W.count["땅 01", 1, "Zerg Sunken Colony"], want)
+            self.assertEqual(W.total[1, design.CREEP_HELP], 0, "해처리는 남지 않는다")
+            self.assertGreater(W.unbuilt[1, "Zerg Sunken Colony"], 0)
+        self.assertIn(design.CREEP_HELP, A.D.stands(), "해처리가 설 바닥까지 본다")
+        self.assertNotIn(design.CREEP_HELP, Design(cast_support(small())).stands())
+        other = rules.Script(Design(cast_support(small()))).build()
+        self.assertNotIn(design.CREEP_HELP, other, "크립이 필요 없는 건물이면 쓰지 않는다")
+
+    def test_computer_builds_only_where_it_has_seen(self):
+        """컴퓨터가 빈자리를 맡는 건물은 가 본 적 없는 땅에 선다. 컴퓨터의 가리개를 걷어야 한다."""
+        d = small()
+        d["empty"] = "컴퓨터"
+        d["rivals"]["기본"]["wait"] = 9000
+        for lifted in (True, False):
+            W = world(d, (1,))
+            W.lifted = lifted
+            W.advance()                                   # 다음 바퀴에는 함께 받은 병력이 그 땅을 보고 스스로 차지할 수 있다
+            self.assertEqual(W.count["땅 02", 8, "Buildings"], int(lifted))
+
     def test_shop_waits_for_money_and_sells_one(self):
         """돈이 모자라면 글 없이 그대로 두고, 모이는 순간 사진다. 사면 제자리로 돌아와 하나만 사진다."""
         d = workers(small())
@@ -1058,9 +1092,20 @@ class Maps(unittest.TestCase):
             r, _out = self.made(d, tmp, "--check")
             self.assertIn("지을 수 없는 바닥", r.stderr)
             d = small()
-            d["ground"]["patches"] = [{"rect": [10, 6, 2, 3], "terrain": "Water"}]
+            d["ground"]["patches"] = [{"rect": [11, 6, 2, 3], "terrain": "Water"}]
             r, _out = self.made(d, tmp, "--check")
             self.assertIn("몸이 벽에 닿습니다", r.stderr)
+            # 건물 자리에 적은 웅덩이는 말없이 덮지 않는다. 성큰 자리든, 크립을 깔 해처리 자리만 걸치든 거절한다
+            for rect in ([8, 7, 2, 2], [10, 6, 2, 3]):
+                d = small()
+                d["ground"]["patches"] = [{"rect": [30, 30, 2, 2], "terrain": "Jungle"}, {"rect": rect, "terrain": "Water"}]
+                r, _out = self.made(d, tmp, "--check")
+                self.assertIn("ground.patches[1]", r.stderr)
+                self.assertIn("cells.00", r.stderr)
+            d = small()                                   # 지을 수 있는 지형이면 건물 자리에 걸쳐도 된다
+            d["ground"]["patches"] = [{"rect": [6, 5, 6, 5], "terrain": "Jungle"}]
+            r, _out = self.made(d, tmp, "--check")
+            self.assertNotIn("지을 수 없는 바닥", r.stderr)
             r = subprocess.run([sys.executable, os.path.join(HERE, "recipe.py"), os.path.join(tmp, "x.scx")], capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertIn("설계 파일이 없습니다", r.stderr)
 

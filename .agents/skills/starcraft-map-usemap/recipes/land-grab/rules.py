@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 
 import unit_facts as facts
-from design import BEACONS, CYCLE, HATCHES, LEFTOVERS, LIFTS, SOUNDS, cycles, rich, ticks
+from design import BEACONS, CREEP_HELP, CYCLE, HATCHES, LEFTOVERS, LIFTS, SOUNDS, cycles, needs_creep, rich, ticks
 
 ME, PC, LEFT = "Current Player", "Player 8", "Player 12"
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
@@ -275,6 +275,12 @@ class Script:
         for c in D.order:
             for k, v in D.kinds.items():
                 self.add(self.seats, [self.is_("site", "Exactly", self.no[c]), self.is_("kind", "Exactly", self.kno[k])], [f'Create Unit("{ME}", "{v["building"]}", 1, "땅 {c}")'])
+        # 저그 건물은 주인이 보고 있는 칸이면 크립이 있어야 선다. 그냥 세워서 안 섰을 때만 해처리를 세웠다 바로 치워 발밑에 크립을 남기고 다시 세운다
+        for c in D.order:
+            for k, v in D.kinds.items():
+                if needs_creep(v["building"]):
+                    self.add(self.seats, [self.is_("site", "Exactly", self.no[c]), self.is_("kind", "Exactly", self.kno[k]), at(ME, "Buildings", f"땅 {c}", "At most", 0)],
+                             [f'Create Unit("{ME}", "{CREEP_HELP}", 1, "땅 {c}")', f'Remove Unit At Location("{ME}", "{CREEP_HELP}", All, "땅 {c}")', f'Create Unit("{ME}", "{v["building"]}", 1, "땅 {c}")'])
         for c in D.order:
             self.add(self.seats, [self.is_("site", "Exactly", self.no[c]), at(ME, "Buildings", f"땅 {c}")],
                      [self.put("done", "Set To", 1), *([self.put("배달 집", "Set To", self.no[c])] if D.courier else []), f'Minimap Ping("땅 {c}")', *([self.put(f"age {c}", "Set To", 0, PC)] if old else [])])

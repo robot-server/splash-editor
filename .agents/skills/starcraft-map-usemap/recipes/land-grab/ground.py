@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import play  # noqa: E402
 import scmap  # noqa: E402
-from design import rects_touch  # noqa: E402
+from design import CREEP_HELP, rects_touch  # noqa: E402
 
 VOID = "없음"                                    # 아무것도 없는 검은 칸. 못 걷는다
 # 타일셋마다 얇은 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽)
@@ -37,7 +37,7 @@ def faults(D):
     g, bad, ok = D.d["ground"], [], names(D.d["ground"]["tileset"]) if D.d["ground"]["tileset"] in range(8) else set()
     if not ok:
         return [("지형", "ground.tileset", "0~7 입니다. 0 황무지, 1 우주, 2 시설, 3 화산재, 4 정글, 5 사막, 6 얼음, 7 황혼")]
-    rows = [(f"ground.{k}", g[k]) for k in ("wall", "cell", "room", "line", "core") if k in g] + [(f"ground.{k}[{i}].terrain", a["terrain"]) for k in ("areas", "patches") for i, a in enumerate(g.get(k, []))]
+    rows = [(f"ground.{k}", g[k]) for k in ("wall", "cell", "room", "line", "core") if k in g] + [("ground.core_on", v) for v in g.get("core_on", {}).values()] + [(f"ground.{k}[{i}].terrain", a["terrain"]) for k in ("areas", "patches") for i, a in enumerate(g.get(k, []))]
     rows += [(f"cells.{c}.floor", v["floor"]) for c, v in D.cells.items() if "floor" in v] + ([("panel.floor", D.d["panel"]["floor"]), ("panel.pad", D.d["panel"]["pad"])] if "panel" in D.d else [])
     for where, name in rows:
         if name not in ok:
@@ -109,8 +109,8 @@ class Painter:
             for r in rooms(D):
                 lay(r, g["room"])
         if "core" in g:
-            for c in D.cells:
-                lay(D.core(c), g["core"])
+            for c, v in D.cells.items():                  # core_on: 그 바닥의 칸에서는 이 지형으로. 칸과 색이 같으면 한가운데가 안 보인다
+                lay(D.core(c), g.get("core_on", {}).get(v.get("floor", g["cell"]), g["core"]))
         for r in g.get("walls", []):
             self.wall(grid, r)
         if "panel" in D.d:
@@ -136,15 +136,17 @@ class Painter:
                 grid[y][x] = ((br if x % 2 else bl) if low else (R if x % 2 else L)) << 4 | look[x // 2]
 
     def flatten(self):
-        """건물이 설 자리에 못 짓는 그림이 섞였으면 그 자리만 평평한 바닥으로 바꾼다."""
+        """건물이 설 자리에 못 짓는 그림이 섞였으면 그 자리만 평평한 바닥으로 바꾼다. 설계가 patches 로 적은 지형은 덮지 않는다. 그 지형이 못 짓는 것이면 problems 가 거절한다."""
         D, grid, fix = self.D, self.c.tiles(0, 0, self.w, self.h), False
+        asked = {t: a["terrain"] for a in self.g.get("patches", []) for t in box(a["rect"])} | {t: None for r in self.g.get("walls", []) for t in box(r)}
         for c, v in D.cells.items():
-            for k in D.kinds.values():
-                for x, y in box(D.foot(c, k["building"])):
+            for b in D.stands():
+                for x, y in box(D.foot(c, b)):
                     t = self.tiles.get(grid[y][x])
                     if not t or not t[2] or t[4] != 0xFFFF:
                         for a in (x - x % 2, x - x % 2 + 1):
-                            grid[y][a] = self.floor(v.get("floor", self.g["cell"]), a, y)
+                            if asked.get((a, y), "") is not None:
+                                grid[y][a] = self.floor(asked.get((a, y)) or v.get("floor", self.g["cell"]), a, y)
                         fix = True
         if fix:
             self.c.paste_tiles(0, 0, grid)
@@ -216,9 +218,11 @@ def problems(cli, D, walk):
     say = lambda where, why: bad.append(("지형", where, why))
     grid = cli.tiles(0, 0, *D.size)
     for c in D.order:
-        for k in D.kinds.values():
-            if not all(tiles.get(grid[y][x], (0,) * 5)[2] for x, y in box(D.foot(c, k["building"]))):
-                say(f"cells.{c}", f"{k['building']} 을 지을 수 없는 바닥입니다. 짓기 되는 지형을 고르거나 칸을 옮기세요.")
+        for b in D.stands():
+            if not all(tiles.get(grid[y][x], (0,) * 5)[2] for x, y in box(D.foot(c, b))):
+                why = " 성큰 같은 저그 건물이 설 크립을 깔려고 잠깐 세우는 건물입니다." if b == CREEP_HELP and b not in [k["building"] for k in D.kinds.values()] else ""
+                over = [i for i, a in enumerate(d["ground"].get("patches", [])) if set(box(a["rect"])) & set(box(D.foot(c, b)))]
+                say(f"cells.{c}", f"{b} 을 지을 수 없는 바닥입니다.{why} " + (f"ground.patches[{', '.join(map(str, over))}] 이(가) 건물 자리와 겹칩니다. 옮기거나 짓기 되는 지형으로 바꾸세요." if over else "짓기 되는 지형을 고르거나 칸을 옮기세요."))
                 break
     whose = {t: c for c, v in D.cells.items() for t in box(v["rect"])}
     # 칸 둘레 다섯 타일까지는 그 칸의 가장자리로 친다. 붓은 바닥을 조금 번지게 칠해서, 그 띠로 옆 다리까지 돌아가는 것을 새는 것으로 잘못 보지 않으려고다

@@ -16,7 +16,10 @@
   "wall": "Water",
   "cell": "Dirt",
   "room": "Raised Jungle",
-  "core": "Rocky Ground",
+  "core": "Dirt",
+  "core_on": {
+   "Dirt": "Mud"
+  },
   "decor": 0.4,
   "areas": [
    {
@@ -627,7 +630,7 @@
  "left": "컴퓨터",
  "rivals": {
   "빈자리": {
-   "army": 85,
+   "army": 33,
    "buys": [
     {
      "unit": "Zerg Hydralisk",
@@ -635,10 +638,10 @@
      "price": 200
     }
    ],
-   "think": 9,
-   "wait": 50,
+   "think": 14,
+   "wait": 90,
    "troops": 7,
-   "send": "옆 칸",
+   "send": "두 칸",
    "wants": [
     "빈 땅",
     "약한 땅",

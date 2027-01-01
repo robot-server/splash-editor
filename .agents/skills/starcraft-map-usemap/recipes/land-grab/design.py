@@ -133,6 +133,15 @@ def mover_problem(u):
     return unit_problem(u) or ("저 혼자 돌아다녀 엉뚱한 땅에 섭니다." if any(w in u for w in facts.STRAY) else None)
 
 
+CREEP_HELP = "Zerg Hatchery"           # 크립 없이 서고, 서는 순간 발밑에 크립을 깐다. 성큰 따위가 안 설 때 잠깐 세웠다 치운다
+CREEPERS = ("Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Creep Colony", "Zerg Spore Colony", "Zerg Sunken Colony")
+
+
+def needs_creep(b):
+    """주인이 지금 보고 있는 칸이면 크립 위라야 서는 건물(OpenBW can_place_building)."""
+    return bool(facts.table().get(b, {}).get("flags", 0) & 0x20000)
+
+
 def powered(b):
     return b in POWERED or b not in SITES and bool(facts.table().get(b, {}).get("flags", 0) & 0x80000)
 
@@ -143,7 +152,7 @@ UNIT = {"name": "글", "hp": "양수", "shields?": "정수", "armor?": "정수",
 PERK = {"ore?": "양수", "cap?": "양수", "extra?": {"unit": "글", "n": "양수", "every": "양수"}, "heal?": "양수"}
 SHAPE = {
     "concept": "글", "size": "자리", "level": "글", "players": "양수", "length": "자리",
-    "ground": {"tileset": "정수", "how": "글", "wall": "글", "cell": "글", "room": "글", "line?": "글", "core?": "글", "areas?": [{"rect": "네모", "terrain": "글"}], "patches?": [{"rect": "네모", "terrain": "글"}],
+    "ground": {"tileset": "정수", "how": "글", "wall": "글", "cell": "글", "room": "글", "line?": "글", "core?": "글", "core_on?": {"*": "글"}, "areas?": [{"rect": "네모", "terrain": "글"}], "patches?": [{"rect": "네모", "terrain": "글"}],
                "walls?": ["네모"], "decor": "비율"},
     "cells": [{"id": "글", "rect": "네모", "floor?": "글", "name?": "글", "kind?": "글", "perk?": PERK, "guard?": {"unit": "글", "n": "양수"}}],
     "roads?": [["글"]],
@@ -371,6 +380,11 @@ class Design:
             return big.get(building, (2, 2) if building in two else (3, 2))
         row = facts.table().get(building, {"place_w": 3, "place_h": 2})
         return row["place_w"], row["place_h"]
+
+    def stands(self):
+        """땅마다 서야 하는 건물. 크립을 깔려고 잠깐 세우는 해처리도 바닥이 있어야 선다."""
+        rows = [k["building"] for k in self.kinds.values()]
+        return rows + [CREEP_HELP] * (CREEP_HELP not in rows and any(needs_creep(b) for b in rows))
 
     def side(self, c):
         """건물을 나르는 유닛이 나오는 자리. 칸 안이지만 터 밖이다. 터에서 나오면 그 칸이 비었을 때 시키지도 않은 건물이 선다."""

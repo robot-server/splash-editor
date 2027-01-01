@@ -105,6 +105,8 @@ class Builder:
         for n in range(1, 9):
             who = D.seats.get(n, {}).get("who")
             c.edit("player", "set", c.path, str(n), "--race", "테란", "--slot", {"사람": "열림", None: "닫힘"}.get(who, "컴퓨터"), "--force", str(force.get(n, 4)))
+        # 건물은 주인이 안 가 본 검은 땅에는 안 선다. 컴퓨터가 빈자리를 맡을 때도 서게 컴퓨터의 가리개만 걷는다. 사람 화면은 그대로 검다
+        c.edit("fog", "all", c.path, ",".join(map(str, sorted([*D.rivals, *D.wilds]))), "off")
         crowded = collections.Counter(force.values())
         team_force = {force[s[0]] for s in D.team_seats.values() if len(s) > 1}
         for n in range(1, 5):
@@ -284,6 +286,13 @@ class Builder:
         for n in D.seats:
             same(f"P{n} 의 자리", 6 if D.seats[n]["who"] == "사람" else 5, part[b"OWNR"][n - 1])
             same(f"P{n} 의 세력", force[n], part[b"FORC"][n - 1] + 1)
+        mask = part.get(b"MASK", b"")
+        for n in [*D.rivals, *D.wilds]:                   # 안 가 본 검은 땅에는 건물이 안 선다
+            if any(v >> (n - 1) & 1 for v in mask):
+                bad.append(("저장", "MASK", f"컴퓨터 P{n} 의 가리개가 남아 있습니다. 안 가 본 땅에 트리거로 세우는 건물이 안 섭니다."))
+        for n in D.humans:
+            if mask and not all(v >> (n - 1) & 1 for v in mask):
+                bad.append(("저장", "MASK", f"사람 P{n} 에게 안 가 본 땅이 처음부터 보입니다."))
         for unit, spec in [*D.units.items(), *((k["building"], k) for k in D.kinds.values())]:
             u = self.number[unit]
             same(f"{unit} 의 능력치", (0, spec["hp"] * 256, spec.get("shields", 0), spec.get("armor", 0)), (x[u], struct.unpack_from("<I", x, 228 + 4 * u)[0], struct.unpack_from("<H", x, 1140 + 2 * u)[0], x[1596 + u]))

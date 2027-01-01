@@ -10,7 +10,7 @@ import math
 import re
 
 import unit_facts as facts
-from design import BEACONS, CYCLE, SPEED, TIMER_UNIT, UPGRADES, flies, speed
+from design import BEACONS, CREEP_HELP, CREEPERS, CYCLE, SPEED, TIMER_UNIT, UPGRADES, flies, needs_creep, speed
 from design import plain as design_plain
 
 FRAMES = 31
@@ -110,6 +110,10 @@ class World:
                         self.fixed[x, y].append(name)
         self.fixed = {k: tuple(v) for k, v in self.fixed.items()}
         self.units, self.count, self.total = [], collections.Counter(), collections.Counter()
+        # 건물이 서는 조건: 크립(타일 → 언제까지), 한가운데를 본 때, 컴퓨터의 가리개를 걷었나, 안 선 횟수
+        self.creep, self.seen, self.lifted, self.unbuilt = {}, {}, True, collections.Counter()
+        self.hearts = {f"땅 {c}": [v * 32 for v in D.mid(c)] for c in D.order}
+        self.eyes = {n: D.team_seats[s["team"]] if s["team"] in D.team_seats and n in D.team_seats[s["team"]] else [n] for n, s in D.seats.items()}
         self.deaths, self.switch = collections.Counter(), collections.defaultdict(bool)
         self.ore, self.score, self.custom, self.razed = [0] * 13, [0] * 13, [0] * 13, [0] * 13
         self.time, self.timer, self.result, self.said = 0.0, 0.0, {}, collections.Counter()
@@ -173,12 +177,14 @@ class World:
                 u.cool, u.range, u.dtype = guns[0]["cooldown"], max(g["range"] for g in guns), guns[0]["type"] or 3
             else:
                 u.dmg = 0
-        u.building = kind in {k["building"] for k in D.kinds.values()} or kind in BEACONS or kind == "Protoss Pylon"
+        u.building = kind in {k["building"] for k in D.kinds.values()} or kind in BEACONS or kind in ("Protoss Pylon", CREEP_HELP)
         u.flyer, u.speed = not u.building and flies(kind), 0 if u.building else speed(kind)
         u.ready, u.goal, u.target, u.dead, u.crowd, u.splash, u.worth, u.idle = 0.0, None, None, False, 0, SPLASH.get(kind, 1.0) if guns is None else 1.5 if any(g["splash"] for g in guns) else 1.0, st["destroy_score"], 0
         u.ups = (st["ground_dmg_upgrade"] if u.hits_ground else st["air_dmg_upgrade"] if u.hits_air else None, None if u.building else st["armor_upgrade"])
         u.bonus = s.get("bonus", 0) * hits
         u.places = ()
+        if kind in CREEPERS:
+            self.creep.update(dict.fromkeys(self.under(kind, x, y), math.inf))
         self.units.append(u)
         self.tally(u, 1)
         return u
@@ -200,6 +206,8 @@ class World:
         if u.dead:
             return
         u.dead = True
+        if u.kind in CREEPERS:                            # 크립은 서서히 걷힌다. 짧게 잡아 한 바퀴만 남는다고 본다
+            self.creep.update(dict.fromkeys(self.under(u.kind, u.x, u.y), self.time + CYCLE))
         self.tally(u, -1)
         self.deaths[u.own, u.kind] += 1
         if killer is not None and killer != 12:
@@ -277,10 +285,41 @@ class World:
         l, t, r, b = self.places[where]
         return (l + r) / 2, (t + b) / 2
 
+    def under(self, kind, x, y):
+        """건물이 덮는 타일."""
+        w, h = self.D.place(kind)
+        left, top = int(x - w * 16) // 32, int(y - h * 16) // 32
+        return [(left + i, top + j) for i in range(w) for j in range(h)]
+
+    def watch(self):
+        """누가 어느 칸의 한가운데를 보고 있나. 한편은 시야를 함께 쓴다. 게임은 본 것을 100프레임마다 다시 셈하므로 그만큼 남는다."""
+        for u in self.units:
+            if u.own > 8 or u.building and u.kind in BEACONS:
+                continue
+            for p in u.places:
+                if p.startswith("땅 "):
+                    x, y = self.hearts[p]
+                    far = self.stats[u.kind]["sight"] * 32 - 48
+                    if (u.x - x) ** 2 + (u.y - y) ** 2 <= far * far:
+                        for own in self.eyes[u.own]:
+                            self.seen[own, p] = self.time
+
+    def stands(self, own, kind, where, x, y):
+        """게임이 그 건물을 세워 주는가(OpenBW can_place_building): 주인이 가 본 땅이고, 지금 보고 있는 칸이면 크립 건물은 크립 위라야 한다."""
+        known = self.seen.get((own, where))
+        if known is None and not (self.lifted and own not in self.D.humans):
+            return False
+        if needs_creep(kind) and known is not None and self.time - known <= 4.2:
+            return all(self.creep.get(t, -1) >= self.time for t in self.under(kind, x, y))
+        return True
+
     def create(self, own, kind, n, where):
         x, y = self.middle(where)
         D = self.D
-        if kind in {k["building"] for k in D.kinds.values()}:
+        if kind == CREEP_HELP or kind in {k["building"] for k in D.kinds.values()}:
+            if not self.stands(own, kind, where, x, y):
+                self.unbuilt[own, kind] += 1
+                return
             w, h = D.place(kind)
             if any(not u.dead and abs(u.x - x) < w * 16 and abs(u.y - y) < h * 16 and (u.building or not u.flyer) for u in self.units):
                 return
@@ -545,6 +584,7 @@ class World:
             if self.time >= when:
                 self.level[key[0], what] += 1
                 del self.studying[key]
+        self.watch()
         self.triggers()
         self.fight()
         self.units = [u for u in self.units if not u.dead]
