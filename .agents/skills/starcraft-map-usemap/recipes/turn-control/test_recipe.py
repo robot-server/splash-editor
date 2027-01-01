@@ -878,6 +878,7 @@ class Map(unittest.TestCase):
         for f in self.FILES:
             cli = self.make(f[:5], *example(f))
             self.assertNotIn("Wait(", cli.trigger_text())
+            self.assertEqual(set(quality.sections(cli)[b"MASK"]), {0x7F}, "사람에게만 검다. 컴퓨터에게도 검으면 건물이 안 설 수 있다")
             self.assertEqual(quality.sections(cli)[b"OWNR"][:8], bytes([6] * 7 + [5]), "사람 일곱과 컴퓨터 하나")
             self.assertTrue(cli.run("eud", "list", cli.path))
 

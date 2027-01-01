@@ -649,6 +649,9 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dic
     bad += [f"로케이션 {name} 의 자리가 설계와 다릅니다: {found.get(name)}" for name, box in layout.boxes(d).items()
             if found.get(name) != tuple(round(v * 32) for v in box)]
     raw = sections(cli)
+    host = 1 << int(engine.HOST.split()[1]) - 1
+    if any(b & host or b & (1 << d["people"]) - 1 != (1 << d["people"]) - 1 for b in raw.get(b"MASK", b"")):
+        bad.append("시야 가리개가 다릅니다. 사람에게는 모두 검고 컴퓨터에게는 모두 걷혀 있어야 합니다")
     bad += [f"{k.decode()} 표가 설계의 유닛과 다릅니다" for k, v in tables.items() if raw.get(k) != v]
     return bad + named(cli, d, raw[b"UNIx"], names)
 

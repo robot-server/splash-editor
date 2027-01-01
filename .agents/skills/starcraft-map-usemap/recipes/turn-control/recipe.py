@@ -304,6 +304,7 @@ def build(out: str, design: dict, units: dict, *, extra: dict | None = None, ext
         set_players(cli, design)
         set_names(cli, design, names)
         set_tools(cli, design, tables)
+        cli.edit("fog", "all", tmp, engine.HOST.split()[1], "off")      # 엔진은 주인이 안 가 본 땅에 건물을 안 세운다. 사람 화면은 그대로 검다
         add_extra(cli, extra or {})
         cli.apply_triggers(script.text(extra_triggers))
         cli.apply_briefing(briefing(theme, script.fill, next(iter(design["stages"][0]["mine"]))))
