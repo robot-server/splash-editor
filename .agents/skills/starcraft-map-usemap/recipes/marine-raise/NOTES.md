@@ -227,9 +227,10 @@ python3 recipe.py --list-terrain "Space Platform"  지형 이름과 걷기·짓�
 | `elite.armor` | 수 |  | 시작 방어 |
 | `upgrade.first` | 수 | 꼭 | 첫 단계 값 |
 | `upgrade.step` | 수 | 꼭 | 단계마다 오르는 값 |
-| `upgrade.seconds` | 수 |  | 연구 초. 기본 0(바로) |
+| `upgrade.seconds` | 수 |  | 공·방업에 걸리는 초. 기본 0(누르자마자 끝난다) |
+| `upgrade.why` | 글 |  | 연구가 1초 넘게 걸려야 하는 까닭. 기다리는 것이 이 맵의 컨셉일 때만 적는다 |
 | `special.price` | 수 | 꼭 | 사거리 업, 스팀팩 같은 한 번짜리 연구 값. 기본 0 |
-| `special.seconds` | 수 | 꼭 | 그 연구 초. 기본 20 |
+| `special.seconds` | 수 |  | 그 연구 초. 기본 0(누르자마자 끝난다) |
 | `foes{}.unit` | 글 | 꼭 | 영문 유닛 이름. 적마다 다른 유닛 |
 | `foes{}.name` | 글 | 꼭 | 맵에 보이는 이름 |
 | `foes{}.hp` | 수 | 꼭 | 체력 |
