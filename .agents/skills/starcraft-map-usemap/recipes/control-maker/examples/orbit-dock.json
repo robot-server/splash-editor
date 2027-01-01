@@ -1,7 +1,7 @@
 {
   "concept": "하늘과 땅이 섞인 적을 내서, 대공과 지상 가운데 무엇을 덜 챙겼는지 서로 찌른다.",
   "choices": ["공중만 넣으면 대공이 있는 사람은 쉽게 깬다. 땅을 얼마나 섞어야 유닛 고르기가 어려워질까.", "내 편에 손이 많이 가는 유닛을 줄까. 나도 그 유닛으로 깨야 한다.", "격납고 복도에서 맞을까, 활주로 구멍을 끼고 돌까."],
-  "people": 5,
+  "people": 7,
   "goals": ["kill"],
   "orders": ["rush"],
   "turn": "seat",
@@ -30,26 +30,28 @@
     "Protoss Corsair": 160,
     "Protoss Zealot": 100
   },
-  "map": {"size": [256, 128], "tileset": 1},
+  "map": {"size": [256, 192], "tileset": 1},
   "terrain": {
     "base": "Space",
     "order": ["Platform", "Plating", "Solar Array", "Rusty Pit", "High Platform"],
     "shapes": [
-      {"type": "Platform", "shape": "octagon", "box": [170, 92, 206, 122]},
-      {"type": "Platform", "shape": "octagon", "box": [216, 92, 252, 122]},
-      {"type": "Solar Array", "shape": "box", "box": [180, 100, 196, 114]},
-      {"type": "Rusty Pit", "shape": "oval", "box": [224, 98, 244, 116]}
+      {"type": "Platform", "shape": "octagon", "box": [170, 150, 206, 180]},
+      {"type": "Platform", "shape": "octagon", "box": [216, 150, 252, 180]},
+      {"type": "Solar Array", "shape": "box", "box": [180, 158, 196, 172]},
+      {"type": "Rusty Pit", "shape": "oval", "box": [224, 156, 244, 174]},
+      {"type": "Platform", "shape": "oval", "box": [104, 138, 152, 182]},
+      {"type": "Plating", "shape": "oval", "box": [116, 149, 140, 171]}
     ],
     "way": "isom"
   },
-  "decor": [[164, 86, 256, 128], [92, 0, 164, 128]],
+  "decor": [[164, 142, 256, 192], [92, 0, 164, 192]],
   "grounds": [
     {
       "name": "활주로",
       "size": [40, 36],
       "a": [9, 9],
       "b": [31, 27],
-      "at": [[2, 4], [48, 4], [2, 46], [48, 46], [2, 88]],
+      "at": [[2, 4], [48, 4], [2, 52], [48, 52], [2, 100], [48, 100], [2, 148]],
       "look": {
         "shape": "round",
         "floor": "Platform",
@@ -65,7 +67,7 @@
       "size": [40, 36],
       "a": [8, 18],
       "b": [32, 18],
-      "at": [[168, 4], [214, 4], [168, 46], [214, 46], [48, 88]],
+      "at": [[168, 4], [214, 4], [168, 52], [214, 52], [168, 100], [214, 100], [48, 148]],
       "look": {
         "shape": "cross",
         "floor": "Platform",
@@ -111,7 +113,7 @@
   },
   "text": {
     "title": "\u0003내 컨트롤 깨 봐: 우주 정거장",
-    "description": "공중전 위주로 판을 짜서 서로 풀어 보는 맵입니다. 1~5명. 혼자면 컴퓨터가 낸 문제를 풉니다.",
+    "description": "공중전 위주로 판을 짜서 서로 풀어 보는 맵입니다. 1~7명. 혼자면 컴퓨터가 낸 문제를 풉니다.",
     "objectives": "\u0003나는 풀고 남은 못 푸는 문제 내기\n\u0002자기 차례에 \u0004우리 유닛\u0002과 \u0004적 유닛\u0002을 골라 문제를 냅니다.\n\u0002낸 사람도 똑같이 풉니다. 시간은 시계로 \u0004{fight}\u0002입니다.\n\u0006못 풀면 목숨 -1, {lives}개를 다 쓰면 탈락\n\u0007끝까지 버틴 한 명이 승리",
     "briefing": [
       "나는 깨고 남은 못 깨는 문제를 내면 됩니다.",
@@ -123,7 +125,7 @@
     ],
     "board": "목숨",
     "forces": {"people": "문제 내는 사람들", "computer": "문제 유닛"},
-    "colors": ["레드", "블루", "틸", "퍼플", "오렌지"],
+    "colors": ["레드", "블루", "틸", "퍼플", "오렌지", "브라운", "화이트"],
     "names": {
       "Terran Marine": "마린",
       "Terran Goliath": "골리앗",

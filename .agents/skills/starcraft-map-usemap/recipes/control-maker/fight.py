@@ -20,6 +20,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 
 from ground import scmap
+import unit_facts
 
 DT, FPS = 6, 23.8            # 한 걸음의 프레임 수, 가장 빠름의 1초
 UNIT_TIME = scmap.GAME_TIME_UNIT
@@ -64,6 +65,9 @@ def table(roster: dict, facts: dict) -> dict:
             gun = next((g for g in (row, turret) if g[f"{kind}_weapon"] < 130 and g[f"{kind}_damage"]), None)
             guns.append(gun and [own.get("damage", gun[f"{kind}_damage"]), max(1, gun[f"{kind}_hits"] or 1), gun[f"{kind}_dmg_type"],
                                  (AIR_COOLDOWN.get(base) if kind == "air" else None) or gun["ground_cooldown"] or 22, gun[f"{kind}_range"] + f["reach"]])
+        if f.get("shared"):                              # 유닛 표에 없는 유닛은 공용 표의 무기로 잰다
+            arms = [unit_facts.gun(name, kind) for kind in ("ground", "air")]
+            guns = [g and [own.get("damage", g["damage"]), g["hits"], g["type"], g["cooldown"], g["range"]] for g in arms]
         if base == "Protoss Reaver":
             guns = [[own.get("damage", 100), 1, 3, 60, 256], None]
         if base == "Protoss Carrier":
@@ -71,7 +75,8 @@ def table(roster: dict, facts: dict) -> dict:
         if base == "Zerg Zergling":
             guns[0][3] = 6                               # 아드레날린
         out[name] = {"hp": own.get("hp", row["hp"]), "sh": own.get("shields", row["shields"]), "armor": own.get("armor", row["armor"]), "size": row["size"],
-                     "guns": guns, "speed": f["speed"], "radius": f["body"], "flyer": f.get("flyer", False), "kin": base}
+                     "guns": guns, "speed": f["speed"], "radius": f["body"], "flyer": f.get("flyer", False), "kin": base,
+                     "burst": max((g["splash"] for g in arms if g), default=0) if f.get("shared") else SPLASH.get(base, 0)}
     return out
 
 
@@ -88,7 +93,7 @@ class One:
         self.name, self.hand, self.guard = self.kin, hand, guard
         self.x, self.y = x + rng.uniform(-90, 90), rng.uniform(-110, 110)
         self.full, self.ready, self.stim, self.locked = self.hp + self.sh, 0, 0, False
-        self.splash = SPLASH.get(self.kin, 0)
+        self.splash = self.burst
         self.boom = self.kin in ("Zerg Scourge", "Infested Terran")
         name = self.kin
         self.cast, self.juice = name in ("Protoss High Templar", "Zerg Defiler", "Terran Ghost"), 400

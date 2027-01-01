@@ -26,7 +26,7 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 | `quality.py` / `fight.py` | 검사 / 전투 어림. 혼자 하는 판을 잰다 |
 | `play.py` | 트리거 글을 그대로 읽어 끝까지 돌려 보는 모의 |
 | `look.py` | 큰 맵도 그림으로. 다른 레시피도 쓴다 |
-| `units.json` | 유닛 53종(영웅 25종)의 사실과 권하는 값 |
+| `units.json` | 유닛 53종(영웅 25종)의 사실과 권하는 값. 없는 유닛은 공용 표(`scripts/unit_facts.py`)에서 읽는다 |
 
 ## 원본에서 배운 것과 고를 수 있는 것
 
@@ -40,7 +40,7 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 | 끝 | `rules.win` | **lives** 목숨이 남은 마지막 한 명 / points 점수를 먼저 채운 사람. 둘 다 정한 차례를 다 돌면 1등 |
 | 돈 | `rules.purse` | **null** 마음껏 / 합쳐서 얼마 / 우리 편과 적 따로 |
 | 차례 | `turn` | **seat** 자리 차례 / random 섞되 다 한 번씩 돌 때까지 두 번 안 걸림 |
-| 유닛 얻기 | `roster.*.from` | **건물에서 뽑기** / shelf 진열대 비콘에 서서 사기 |
+| 유닛 얻기 | `roster.*.from` | **건물에서 뽑기** / shelf 진열대 비콘에 올려 하나씩 사기 |
 | 구경 | `watch` | **all** 남의 경기장도 보임 / own 자기 것만(세력의 시야 공유도 끈다) |
 | 지형 | `way` | isom / rect. 자리마다 따로 |
 
@@ -79,10 +79,13 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 | `score.per_fail` | 만든 사람이 깼을 때 못 깬 사람 하나마다 | 점수 내기에서 어려운 판을 내게 하는 힘 |
 | `purse` | null, `{"total"}`, `{"mine", "foe"}` | 고르는 맛을 크게 하려면 정한다. 명단의 값이 뜻을 갖는다 |
 | `cap` | 한쪽 수. 하나로 적거나 `[우리, 적]` | 사람 수만큼 복사된다. 적은 수 대 떼면 크게 벌린다 |
-| `make` | 만드는 시간 | 나머지가 기다리는 시간이다. 진열대는 하나에 0.5초쯤, 저그는 첫 라바까지 14초쯤 |
+| `make` | 만드는 시간 | 나머지가 기다리는 시간이다. 진열대는 하나 살 때마다 제자리에서 다시 걸어간다(8칸이면 시계 4쯤). 모자라 보이면 알려 준다. 저그는 첫 라바까지 14초쯤 |
 | `ready`, `fight`, `rest` | 준비, 싸움, 결과 보기 | `fight` 는 부대가 만나 끝나는 시간의 두세 배 |
 
-안 적은 `score` 는 0 이고 알림에 나온다. 사람 수에 따라 바뀌는 것은 없다.
+안 적은 `score` 는 0 이고 알림에 나온다.
+
+**인원 보정은 없다.** 저마다 자기 경기장에서 똑같은 판을 따로 풀고, 적은 지금 있는 사람의 경기장에만 나온다. 혼자 하는 판(`solo`)도 마찬가지다.
+함께 싸우는 판이 없어서 적의 수를 사람 수에 맞춰 늘릴 것이 없다.
 
 ### 4. 명단 (`roster`, `units`)
 
@@ -90,15 +93,23 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 
 - `side`: both, mine(우리 편만), foe(적만). 안 적으면 컴퓨터가 쓸 수 있는 것은 both.
 - `from`: 안 적으면 원래 건물. `"shelf"` 면 진열대에서 산다. **영웅은 늘 진열대다.** 견본 옆 미네랄의 남은 양이 값이다.
+  한 번 올리면 하나만 사지고 시민은 제자리로 돌아간다. 돈이 모자라면 글 없이 그대로 서 있고, 돈이 모이면 바로 사진다.
 - 모두 진열대면 `hall.shop` 과 `supply` 가 필요 없고, 진열대가 없으면 `hall.shelf` 를 안 적는다.
 - `hp` 따위를 적은 것만 바뀐다. 피해는 무기마다 하나라, 같은 무기를 쓰는 유닛끼리 다르게 적으면 거절된다. 속업, 사업, 기술은 처음부터 끝나 있다.
-- 메딕, 러커, 디파일러, 하이템플러는 컴퓨터가 못 써서 mine 이다. 러커는 히드라도 명단에 있어야 한다. 컴퓨터는 사람의 시야를 받아 숨은 유닛도 쏜다.
-- `units.json` 에 없는 유닛은 설계의 `units` 에 적는다: `"units": {"Protoss Arbiter": {"foe": false, "speed": 5, "body": 22, "flyer": true}}`. 영웅처럼 닮은 것은 `{"like": "Terran Marine"}`.
-- 저글링과 스커지 값은 **두 마리** 값이다.
+- 메딕, 러커, 디파일러, 하이템플러는 컴퓨터가 잘 못 써서 안 적으면 mine 이다. `side` 를 적으면 적으로도 넣는다. 러커는 히드라도 명단에 있어야 한다. 컴퓨터는 사람의 시야를 받아 숨은 유닛도 쏜다.
+- **움직이는 유닛이면 무엇이든 된다.** `units.json` 은 추천과 권하는 값이다. 거기 없는 유닛(아비터, 아콘, 디바우러, 베슬, 퀸, 일꾼 …)은 값만 적으면 빠르기, 몸집, 무기, 기술을
+  공용 표에서 읽어 진열대에 세우고 `알림:` 으로 알린다. 고치고 싶은 사실만 설계의 `units` 에 적는다: `"units": {"Protoss Arbiter": {"foe": false}}`. 닮은 것은 `{"like": "Terran Marine"}`.
+- 숨는 유닛을 적으로 넣을 수 있는데 우리 편에 탐지 유닛이 없으면 알려 준다. 막지는 않는다.
+- **못 쓰는 것**: 트리거로 못 만드는 유닛(Raszagal, Gerard DuGalle, Arcturus Mengsk, Aldaris …), 못 움직이는 것(건물, 시즈 모드). 마당에서 칸으로 보낼 수 없다.
+  Yggdrasill 은 저그 건물에서 뽑는 맵에서만 안 된다(인구로 쓴다).
+- 저글링과 스커지 값은 **두 마리** 값이다. 진열대에서도 한 번에 두 마리가 나온다.
 
 ### 5. 구도 (`people`, `map`, `grounds`, `hall`)
 
-경기장은 `grounds` 마다 사람 수만큼 필요하다. 사람 1~6명, 맵 1~4가지.
+경기장은 `grounds` 마다 사람 수만큼 필요하다. 맵 1~4가지.
+
+**사람은 7명이 기본이다.** 컴퓨터는 P8 하나뿐이다. `people` 을 안 적으면 7명이고, 적게 하려면 까닭(사용자가 바람, 컨셉에 꼭 필요)을 `people_why` 에 적어야 한다.
+경기장은 크게 하지 말고 수만 늘린다. 자리가 모자라면 `map.size` 를 키운다.
 
 | 칸 | 뜻 | 지킬 것 |
 |---|---|---|
@@ -107,13 +118,14 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 | `grounds[].a`, `b`, `back` | 두 편의 시작 자리, 뒤쪽 자리 둘. 상자 왼쪽 위에서 잰다 | `a` 와 `b` 는 14칸 이상, 끝에서 4칸 이상, 둘레 8x8칸이 정원의 1.3배만큼 비어 있게 |
 | `hall.box` | 공방 전체 | 처음부터 보이는 자리다. 나머지는 가 보기 전에는 검다 |
 | `hall.shop`, `supply` | 건물 상자(왼쪽 위부터 저절로 채운다), 인구 건물 | 12종이면 40x8 |
-| `hall.shelf` | 진열대. 한 칸이 6x5 | `console` 과 한 섬으로 그려진다 |
+| `hall.shelf` | 진열대. 한 칸이 6x5, 줄은 상자 높이에 고르게 벌린다 | `console` 과 한 섬으로 그려진다. 두 줄이면 높이를 20쯤 주고 `console` 을 두 줄 사이에 둔다. 여러 번 사는 싼 유닛을 `roster` 차례로 가까운 칸에 |
 | `hall.yard` | 마당. 왼쪽 끝이 우리 편 칸, 오른쪽 끝이 적 칸 | `pad_width`(안 적으면 5) 둘을 빼고 8칸 이상 |
 | `hall.pen_mine`, `pen_foe` | 넣은 유닛의 견본이 서는 자리 | 정원의 1.2배 이상 |
-| `hall.console`, `buttons`, `seats`, `give_up` | 내 차례에 시민이 서는 점, 비콘, 평소 자리, 포기 비콘 | 비콘끼리 4칸 이상 |
+| `hall.console`, `buttons`, `seats`, `give_up` | 내 차례에 시민이 서는 점, 비콘, 평소 자리, 포기 비콘 | 비콘끼리 4칸 이상. `console` 에서 어느 비콘으로 곧장 가도 다른 비콘을 안 밟게(밟으면 그것이 되고 돌아온다) |
 | `hall.mine_floor`, `foe_floor` | 마당 두 칸의 바닥 | 서로 달라 보이게 |
 | `hall.looks.<자리>` | `shop yard pen_mine pen_foe supply desk seats` 의 `{"way", "shape", "floor", "marks", "wall"}` | 안 적으면 네모에 `hall.floor` |
-| `hall.signs` | 비콘과 이름표로 세울 유닛 | 안 적으면 `recipe.SIGNS` |
+| `hall.picker` | 비콘에 올려 고르는 유닛. 안 적으면 `Terran Civilian` | 걸어 다니고 명단에 없는 유닛. 크리터(혼자 돌아다님)와 나는 유닛(경기장까지 감)은 안 된다. 이름은 `text.labels.civilian`, 글의 '시민' 도 함께 바꾼다 |
+| `hall.signs` | 비콘과 이름표로 세울 유닛 | 안 적으면 `recipe.SIGNS`. 시작 자리(`start_spot`)는 비콘만 |
 
 `buttons` 는 `start mine foe` 가 꼭 있고, 맵·목표·행동이 둘 넘으면 `ground goal order` 가 있어야 한다. `flip`(자리 바꾸기)과 `give_up` 은 빼도 된다.
 
@@ -164,7 +176,7 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 |---|---|
 | `your_turn` / `their_turn` {color} | 차례가 시작될 때 |
 | `ready` {task} {act} | 판이 차려졌을 때 |
-| `full` {room} / `over` {budget} / `poor` {price} / `not_ready` / `bad_mix` | 정원 / 예산 / 돈 부족 / 한쪽이 빔 / 버티기에 안 움직이는 적 |
+| `full` {room} / `over` {budget} / `not_ready` / `bad_mix` | 정원 / 예산 / 한쪽이 빔 / 버티기에 안 움직이는 적 |
 | `not_foe` / `not_mine` | 우리 편 전용 / 적 전용 유닛 |
 | `cleared_mine` / `cleared_foe` / `cleared_all` | 비우기. 돈이 정해진 판은 양쪽을 다 비우고 돈을 돌려준다 |
 | `ground` {name} / `goal` {task} / `order` {act} / `flip0` / `flip1` | 비콘으로 바꿨을 때 |
@@ -177,7 +189,7 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 
 ## 사용자가 이렇게 말하면
 
-모두 코드를 안 고치고 설계만 바꿔 규칙 검사와 진행 모의를 통과했다(`test_recipe.py` 의 `Wishes`).
+모두 코드를 안 고치고 설계만 바꿔 규칙 검사와 진행 모의를 통과했다(`test_recipe.py` 의 `Wishes`, `Units`).
 
 | 말 | 바꾸는 칸 |
 |---|---|
@@ -189,8 +201,9 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 | 우리는 다섯, 적은 스물넷 | `cap: [5, 24]` |
 | 적이 가만히 지키게 | `orders: ["guard"]` |
 | 혼자 할 때 랜덤으로, 아주 어렵게 | `solo.order: random`, `retry: false`, `level: brutal` |
-| 둘이서 짧게, 차례는 랜덤, 남의 판은 안 보이게 | `people: 2`, `make`, `fight`, `turn: random`, `watch: own` |
+| 둘이서 짧게, 차례는 랜덤, 남의 판은 안 보이게 | `people: 2` 와 `people_why`, `make`, `fight`, `turn: random`, `watch: own` |
 | 저글링 체력을 두 배로 | `roster.Zerg Zergling: {"hp": 70}` |
+| 아비터랑 디바우러도 쓰게, 고르는 건 드론으로 | `roster` 에 그 유닛과 값, `hall.picker` |
 
 안 되는 것: 팀끼리 겨루기, 모두 한편으로 협동하기, 한 경기장에서 사람끼리 싸우기. 뼈대가 "저마다 똑같은 판" 이라서다. 사람끼리 싸우는 것은 [tournament-control](../tournament-control/NOTES.md) 이 맞다.
 
@@ -198,7 +211,10 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 
 - `--extra 자리.json`(`{"locations": [{"name", "box"}], "units": [{"unit", "x", "y", "owner"}]}`)과 `--extra-triggers 글.txt`. EUD 는 사용자가 바랄 때 그 말을 `bend.eud` 에 적어야 받는다.
 - 이미 쓰는 것: P8 의 건물·장식 죽음 수(`rules.slots(설계)`), 사용자 점수, Countdown Timer, 미네랄, 랜덤이면 Switch1~3.
-- **값은 P8 칸에만 적는다.** P9~P12, 빈자리, 나간 사람의 칸에 `Set Deaths` 를 하면 게임이 말없이 무시한다. P9~P12 에는 유닛도 직접 못 만든다. 공방과 견본은 중립 자리 P7 것이다.
+- `Unused Zerg Building 2`(153)는 쓰지 않는다. CLI 가 145번으로 적어 `Unused Zerg Building 1` 과 섞인다. 저장본의 유닛 번호가 트리거 글과 다르면 맵을 내보내지 않는다(`recipe.swapped`).
+- **값은 P8 칸에만 적는다.** P9~P12, 빈자리, 나간 사람의 칸에 `Set Deaths` 를 하면 게임이 말없이 무시한다. P9~P12 에는 유닛도 직접 못 만든다.
+- **공방과 견본은 중립 P12 것이다.** 그래서 P7 도 사람이 쓴다. P12 에는 넘겨주고 넘겨받기만 믿는다. 만들기, 지우기, 죽이기는 OpenBW 가 무시하고 옮기기도 믿을 근거가 없어 P8 을 거친다:
+  P8 로 만들어 넘기고(`rules.sample`), P8 로 넘겨받아 지운다(`rules.sweep`). 근거: 받아 둔 맵 67장이 P12 건물을 트리거로 넘긴다(1530번). P12 해처리는 라바를 안 만든다(OpenBW).
 - 지금 상태는 P8 의 `Starbase (Unused)` 죽음 수다. 번호는 `rules.STATES` 의 차례(3 MAKE, 8 FIGHT …). `Wait` 를 P8 트리거에 넣지 않는다.
 
 ## 선택 항목
@@ -213,6 +229,6 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
   - 도착 판정. 시작 자리 로케이션이 땅만 보게 했다(높이 값 56). 걸어서 닿아야 깨지고 공중은 안 된다.
   - 부술 건물(raze)이 트리거로 제대로 서는지, 영웅 견본과 진열대가 생각대로 보이는지.
   - 넘겨받은 건물에서 유닛이 바로 뽑히는지, 애드온이 붙은 채로 넘어오는지, 라바가 나오는 빠르기. 방식은 배운 맵과 같다.
-  - 만들다 나간 사람의 공방을 P12 에서 돌려받는 것.
+  - P12 에 맡긴 공방이 차례마다 사람에게 넘어갔다 돌아오는 것. 만들다 나간 사람의 공방도 같은 길로 돌아온다.
   - 난이도. 전투 어림은 길막과 장애물을 모른다.
 - 알려진 아쉬움: 다크템플러 견본은 숨은 채로 서 있어 안 보인다.

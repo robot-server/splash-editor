@@ -13,6 +13,7 @@ import scmap  # noqa: E402
 
 SIDES, KINDS = ("a", "b"), ("mine", "foe")
 RING = 2                     # 경기장 밖으로 나간 유닛을 잡는 띠의 두께
+MOST_PEOPLE = 7              # 사람 자리. P8 하나만 컴퓨터가 쓴다
 EDGE = 4                     # 경기장을 베낄 때 함께 옮기는 둘레의 바탕
 BUTTONS = ("start", "mine", "foe", "ground", "flip", "goal", "order")
 ZONES = ("shop", "yard", "pen_mine", "pen_foe", "supply", "desk", "seats")          # 공방에 그리는 섬. desk 는 비콘과 진열대가 있는 자리
@@ -117,15 +118,16 @@ def shop_of(design: dict, facts: dict, size: dict) -> list[dict]:
 
 
 def shelf_spots(design: dict, facts: dict) -> list[tuple[str, float, float]]:
-    """진열대 칸마다 (유닛, 비콘 자리). hall.shelf 네모를 왼쪽 위부터 채운다."""
+    """진열대 칸마다 (유닛, 비콘 자리). hall.shelf 네모를 왼쪽 위부터 채운다. 줄은 네모의 높이에 고르게 벌린다."""
     names = [u for u in design["roster"] if facts[u]["from"] == "shelf"]
     if not names:
         return []
     l, t, r, b = design["hall"]["shelf"]
     row = int((r - l) // SHELF[0])
-    if row < 1 or -(-len(names) // row) * SHELF[1] > b - t:
+    lines = -(-len(names) // row) if row else 0
+    if row < 1 or lines * SHELF[1] > b - t:
         raise NoRoom(f"hall.shelf 이 좁습니다. 진열대에 놓을 유닛이 {len(names)}종입니다. 한 칸이 {SHELF[0]}x{SHELF[1]} 이니 상자를 키우세요")
-    return [(u, l + (i % row + .5) * SHELF[0], t + (i // row) * SHELF[1] + 3.5) for i, u in enumerate(names)]
+    return [(u, l + (i % row + .5) * SHELF[0], t + (i // row) * (b - t) / lines + 3.5) for i, u in enumerate(names)]
 
 
 def boxes(design: dict, facts: dict, shop: list[dict]) -> dict[str, tuple]:
@@ -141,7 +143,7 @@ def boxes(design: dict, facts: dict, shop: list[dict]) -> dict[str, tuple]:
         out["shop"] = (l - 2, t - 2, r + 2, b + 2)       # 유닛은 건물 아래로 나온다. 맨 아랫줄에서 나온 것도 잡는다
         out["shop air"] = tuple(hall["shop"])
     out["pen mine"], out["pen foe"] = tuple(hall["pen_mine"]), tuple(hall["pen_foe"])
-    out["console"], out["seats"] = around(hall["console"], 2), around(hall["seats"], 2)
+    out["console"], out["seats"] = around(hall["console"], 2), around(hall["seats"], 2 * hall["gap"] + .4)
     if "give_up" in hall:
         out["give up"] = around(hall["give_up"], 3, 2)
     for b, spot in hall["buttons"].items():
@@ -359,9 +361,9 @@ def decorate(cli, design: dict, facts: dict, seed: int) -> int:
 
 
 def lookouts(design: dict, p: int) -> list[tuple[float, float]]:
-    """그 사람에게 처음부터 밝혀 둘 자리: 공방과, watch 가 all 이면 모든 경기장, own 이면 자기 경기장. 나머지는 검게 남는다."""
-    out, hall, people = [], design["hall"]["box"], range(1, design["people"] + 1)
-    areas = [box_of(design, g, q) for g in range(1, len(design["grounds"]) + 1) for q in people if q == p or design["watch"] == "all"]
+    """그 사람 몫의 리빌러를 놓을 자리: 공방과 자기 경기장. 나머지는 검게 남는다. watch 가 all 이면 세력이 시야를 나눠 지금 있는 사람의 경기장이 다 보인다."""
+    out, hall = [], design["hall"]["box"]
+    areas = [box_of(design, g, p) for g in range(1, len(design["grounds"]) + 1)]
     for l, t, r, b in [*areas, tuple(hall)]:
         nx, ny = max(1, round((r - l) / 15)), max(1, round((b - t) / 15))
         out += [(l + (r - l) * (i + .5) / nx, t + (b - t) * (j + .5) / ny) for i in range(nx) for j in range(ny)]

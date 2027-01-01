@@ -9,6 +9,8 @@ import copy
 import fight
 import ground
 import rules
+from ground import scmap  # noqa: F401  (공통 스크립트 폴더를 길에 올린다)
+import unit_facts
 
 BEND = {"similar": "예시와 비슷해도 만든다", "eud": "얹는 트리거에 EUD 를 받는다"}
 LEVELS = {"easy": (.45, .95), "normal": (.25, .6), "hard": (.1, .35), "brutal": (.01, .15)}      # 짤 수 있는 부대 가운데 이기는 비율
@@ -23,14 +25,31 @@ COMMON = {"lives", "goal", "max_turns", "make", "fight", "ready", "cap", "foe_ca
           *(f"score_{k}" for k in PAY)}
 
 TOP = {"concept", "choices", "people", "map", "terrain", "decor", "grounds", "hall", "roster", "units", "goals", "orders", "turn", "watch", "rules", "solo", "sounds",
-       "text", "bend"}
-NEED = ("concept", "choices", "people", "map", "terrain", "grounds", "hall", "roster", "goals", "orders", "rules", "text")
+       "text", "bend", "people_why"}
+NEED = ("concept", "choices", "map", "terrain", "grounds", "hall", "roster", "goals", "orders", "rules", "text")
 
 
 class Bad(ValueError):
     def __init__(self, rows: list[str]):
         super().__init__("\n".join(rows))
         self.rows = rows
+
+
+def unfit(u: str) -> list[str]:
+    """명단에 넣으면 놀이가 안 되는 까닭. 비어 있으면 어떤 유닛이든 된다."""
+    if not unit_facts.table()[u]["staredit_group"] & 8:
+        return ["건물이나 물건이라 마당에서 칸으로 보낼 수 없습니다"]
+    return unit_facts.limits(u) or ([] if unit_facts.pace(u) else ["스스로 못 움직여 마당에서 칸으로 보낼 수 없습니다"])
+
+
+def borrowed(u: str) -> dict:
+    """유닛 표(units.json)에 없는 유닛의 사실. 공용 표와 버튼 검사의 기술 표에서 가져온다."""
+    import check_buttons as buttons
+    row, armed = unit_facts.table()[u], unit_facts.gun(u) or unit_facts.gun(u, "air")
+    holds = lambda *tables: sorted({i for t in tables for i, who in t.items() if row["id"] in who})
+    return {"speed": unit_facts.pace(u, True), "body": round(sum(row["body"]) / 4), "foe": bool(armed), "flyer": row["flyer"], "support": not armed,
+            "tech": holds(buttons.TUSE, buttons.TFREE), "upgrade": holds(buttons.UUSE), "from": "shelf",
+            **({"energy": 60} if row["spellcaster"] else {}), **({"hangar": 5} if u in unit_facts.AMMO else {})}
 
 
 def messages(d: dict) -> dict[str, set]:
@@ -43,7 +62,7 @@ def messages(d: dict) -> dict[str, set]:
     extra = {"not_foe": ({"mine"} <= sides, set()), "not_mine": ({"foe"} <= sides, set()), "ground": ("ground" in places, {"name"}),
              "flip0": ("flip" in places, set()), "flip1": ("flip" in places, set()), "goal": ("goal" in places, {"task"}), "order": ("order" in places, {"act"}),
              "gave_up": ("give_up" in d["hall"], set()), "out": (win["by"] == "lives", set()), "trapped": (pay["per_fail"], {"n"}),
-             "too_easy": (pay["all_clear"], set()), "poor": ("shelf" in d["hall"], {"price"}), "over": (bool({"mine", "foe"} & set(d["rules"]["purse"] or {})), {"budget"}),
+             "too_easy": (pay["all_clear"], set()), "over": (bool({"mine", "foe"} & set(d["rules"]["purse"] or {})), {"budget"}),
              "cleared_all": (d["rules"]["purse"], set()), "bad_mix": ("hold" in d["goals"] and "guard" in d["orders"], set()), "alone": ("solo" not in d, set())}
     if d["rules"]["purse"]:
         del out["cleared_foe"]
@@ -60,6 +79,14 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
     """(편 설계, 명단 유닛의 사실, 알릴 것). 꼴이 틀리면 Bad 를 낸다."""
     d, bad, notes = copy.deepcopy(raw), [], []
     bad += [f"{k}: 빠졌습니다" for k in NEED if k not in d] + [f"{k}: 모르는 칸입니다" for k in d if k not in TOP]
+    most = ground.MOST_PEOPLE
+    if "people" not in d:
+        d["people"] = most
+        notes.append(f"people 을 안 적어 가장 많은 {most}명으로 만듭니다")
+    if not isinstance(d["people"], int) or isinstance(d["people"], bool) or not 1 <= d["people"] <= most:
+        bad.append(f"people: 1~{most} 입니다")
+    elif d["people"] < most and not str(d.get("people_why", "")).strip():
+        bad.append(f"people: {most}명까지 되는데 {d['people']}명입니다. 빈자리를 남기지 마세요. 사용자가 바랐거나 컨셉에 꼭 필요하면 그 까닭을 people_why 에 적으세요")
     if bad:
         raise Bad(bad)
 
@@ -136,10 +163,14 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
         if u not in fight.by_name():
             bad.append(f"roster.{u}: 그런 유닛이 없습니다. 이름은 units.json 이나 `splash-cli unit types` 의 것을 쓰세요")
             continue
-        lack = {"speed", "body", "foe"} - set(f)
-        if lack:
-            bad.append(f"roster.{u}: units.json 에 없는 유닛입니다. 설계의 units.{u} 에 {', '.join(sorted(lack))} 를 적으세요(like 에 비슷한 유닛 이름을 적어도 됩니다)")
+        why = unfit(u)
+        if why:
+            bad.append(f"roster.{u}: {why[0]}. 다른 유닛으로 바꾸세요")
             continue
+        if {"speed", "body", "foe"} - set(f):
+            f, rough = borrowed(u) | f | {"shared": True}, unit_facts.rough(u)
+            notes.append(f"roster.{u}: 유닛 표에 없어 빠르기, 몸집, 기술을 공용 표에서 읽었습니다"
+                         + (f". 전투 어림이 힘을 잘 못 잽니다({rough})" if rough else "") + ". 게임에서 확인하세요")
         table(f"roster.{u}", e, {"price": int}, {"side": str, "from": str, "name": str, "hp": int, "shields": int, "armor": int, "damage": int})
         f = {"needs": [], "tech": [], "upgrade": [], "reach": 0} | f | ({"from": e["from"]} if "from" in e else {})
         if f.get("from") not in book and f.get("from") != "shelf" and f.get("from", "").split("+")[0] not in units["size"]:
@@ -148,6 +179,13 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
         if e["side"] not in ("both", "mine", "foe"):
             bad.append(f"roster.{u}.side: both, mine, foe 가운데서 고르세요")
         facts[u] = f
+        if e["side"] != "mine" and not (unit_facts.gun(u) or unit_facts.gun(u, "air")):
+            notes.append(f"roster.{u}: 적으로 넣을 수 있는데 스스로 때리는 무기가 없습니다. 게임에서 확인하세요")
+        if e["side"] != "mine" and u == "Zerg Lurker":
+            notes.append(f"roster.{u}: 땅에 묻혀야 때립니다. 컴퓨터가 스스로 묻는지 게임에서 확인하세요")
+    hidden = [u for u in facts if d["roster"][u]["side"] != "mine" and (unit_facts.table()[u]["permanent_cloak"] or u == "Zerg Lurker")]
+    if hidden and not any(unit_facts.table()[u]["detector"] for u in facts if d["roster"][u]["side"] != "foe"):
+        notes.append(f"roster: {', '.join(hidden)} 를 적으로 넣을 수 있는데 우리 편에 숨은 유닛을 보는 것이 없습니다. Protoss Observer, Terran Science Vessel, Zerg Overlord 같은 유닛을 더하세요")
 
     # 공방
     hall = d["hall"]
@@ -155,7 +193,7 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
     spots = {b: list for b in ("start", "mine", "foe", *(k for k, v in (("ground", d["grounds"]), ("goal", d["goals"]), ("order", d["orders"])) if len(v) > 1))}
     table("hall", hall, {"box": list, "floor": str, "yard": list, "pen_mine": list, "pen_foe": list, "console": list, "seats": list, "buttons": dict,
                          **({"shop": list, "supply": list} if made else {}), **({"shelf": list} if shelf else {})},
-          {"give_up": list, "looks": dict, "mine_floor": str, "foe_floor": str, "pad_width": int, "signs": dict, **({} if made else {"shop": list, "supply": list})})
+          {"give_up": list, "looks": dict, "mine_floor": str, "foe_floor": str, "pad_width": int, "signs": dict, "picker": str, **({} if made else {"shop": list, "supply": list})})
     if isinstance(hall.get("buttons"), dict):
         table("hall.buttons", hall["buttons"], spots, {"flip": list})
         if "flip" not in hall["buttons"]:
@@ -168,6 +206,25 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
         hall["looks"] = {k: look(f"hall.looks.{k}", v, {"way": way, "shape": "box", "floor": hall.get("floor", "")}) for k, v in rough.items()}
     hall.setdefault("pad_width", 5)
     hall.setdefault("signs", {})
+    picker = hall.setdefault("picker", rules.CIV)
+    row = unit_facts.table().get(picker)
+    if not row:
+        bad.append(f"hall.picker.{picker}: 그런 유닛이 없습니다. 이름은 `splash-cli unit types` 의 것을 쓰세요")
+    else:
+        why = ["저 혼자 돌아다녀 비콘을 밟습니다"] if any(w in picker for w in unit_facts.STRAY) else unfit(picker) or unit_facts.limits(picker, "placed")
+        if row["flyer"]:
+            why = ["날아서 경기장까지 갈 수 있어 살아 있는 우리 편으로 세어집니다"]
+        if picker in d["roster"] or any(picker in (*f.get("becomes", []), f.get("egg")) for f in facts.values()):
+            why = ["명단에 있는 유닛이라 판을 치울 때 함께 사라집니다"]
+        if why:
+            bad.append(f"hall.picker.{picker}: {why[0]}. 걸어 다니고 명단에 없는 유닛으로 바꾸세요")
+        l, t, r, b = row["body"]
+        hall["gap"] = max(.8, (max(l + r, t + b) + 4) / 32)              # 평소 자리에서 시민끼리의 간격(타일)
+    spot = hall["signs"].get("start_spot", rules.MARK)
+    if not spot.endswith("Beacon"):
+        bad.append(f"hall.signs.start_spot.{spot}: 유닛이 밟고 서는 자리라 비콘이어야 합니다")
+    if rules.FEEDER in d["roster"] and any(f["from"] == "Zerg Hive" for f in facts.values()):
+        bad.append(f"roster.{rules.FEEDER}: 저그 건물에서 뽑는 맵은 이 유닛을 인구로 씁니다. Zerg Overlord 를 쓰거나 저그를 모두 진열대에서 파세요")
     for k, n in (("box", 4), ("shop", 4), ("yard", 4), ("pen_mine", 4), ("pen_foe", 4), ("supply", 4), ("shelf", 4), ("console", 2), ("seats", 2), ("give_up", 2)):
         if k in hall:
             ints(f"hall.{k}", hall[k], n)

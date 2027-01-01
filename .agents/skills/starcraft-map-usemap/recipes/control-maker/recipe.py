@@ -12,6 +12,7 @@ examples/ 는 보고 배우는 것이지 기본값이 아니다.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -46,7 +47,8 @@ GROUND, HARD, TURNS = "지형: terrain, looks", "난이도: solo.boards", "진�
 
 # 비콘마다 곁에 세우는 이름표. 유닛 종류마다 이름을 하나씩만 가질 수 있어 서로 다른 유닛을 쓴다. hall.signs 로 바꾼다
 SIGNS = {"start": "Khalis Crystal", "mine": "Data Disc", "foe": "Psi Emitter", "ground": "Khaydarin Crystal", "flip": "Young Chrysalis",
-         "goal": "Uraj Crystal", "order": "Zerg Flag Beacon", "give_up": "Flag", "button": "Terran Flag Beacon", "to_mine": "Protoss Beacon", "to_foe": "Zerg Beacon"}
+         "goal": "Uraj Crystal", "order": "Zerg Flag Beacon", "give_up": "Flag", "button": "Terran Flag Beacon", "to_mine": "Protoss Beacon", "to_foe": "Zerg Beacon",
+         "start_spot": rules.MARK}
 PRICE_TAG = "Mineral Field (Type 1)"         # 진열대의 값. 남은 양이 값이다
 SUPPLIES, BUILD_TIME = 10, 10                # 종족마다 인구 건물 수, 뽑는 시간(1/15초)
 
@@ -105,7 +107,7 @@ def examine(design: dict, facts: dict, path: str) -> dict:
     bad, notes, report = {RULES: quality.rules(design, facts), TEXTS: quality.texts(design), PLAN: quality.looks(design, facts)}, [], {}
     if not bad[RULES]:
         bad[HARD], notes, report = quality.balance(design, facts)
-        more, length = quality.flow(design)
+        more, length = quality.flow(design, facts)
         notes, report = notes + more, report | length
     if not bad[PLAN]:
         bad[PLAN] = quality.plan(design, facts, UNITS)
@@ -132,46 +134,45 @@ def signs(design: dict) -> dict[str, str]:
 
 
 def standing(design: dict, facts: dict, shop: list[dict]) -> list[tuple]:
-    """처음 놓는 유닛 (유닛, x픽셀, y픽셀, 주인 0~11, 짝의 번호, 자원량). 짝은 애드온이 붙은 건물이다. 공방은 모두 중립 자리 P7 것이다."""
-    hall, out, men, sign = design["hall"], [], range(design["people"]), signs(design)
+    """처음 놓는 유닛 (유닛, x픽셀, y픽셀, 주인 0~11, 짝의 번호, 자원량). 짝은 애드온이 붙은 건물이다. 공방과 견본은 모두 중립 P12 것이다."""
+    hall, out, men, sign, keeper = design["hall"], [], range(design["people"]), signs(design), 11
     px = lambda v: round(v * 32)
     put = lambda unit, spot, who, amount=0, mate=None: out.append((unit, px(spot[0]), px(spot[1]), who, mate, amount))
     for item in shop:
         n = len(out)
         x, y, w, h = (item[k] for k in "xywh")
         mid, pair = (x + w / 2, y + h / 2), bool(item["addon"])
-        put(item["unit"], mid, 6, mate=n + 1 if pair else None)
+        put(item["unit"], mid, keeper, mate=n + 1 if pair else None)
         if pair:
-            put(item["addon"], (x + w + 1, y + 2), 6, mate=n)
+            put(item["addon"], (x + w + 1, y + 2), keeper, mate=n)
         for _ in range(5 if item["unit"] == "Zerg Hive" else 0):           # 라바가 모자라지 않게 겹쳐 둔다
-            put(item["unit"], mid, 6)
+            put(item["unit"], mid, keeper)
     races = sorted({item["unit"].split()[0] for item in shop})
     for i, race in enumerate(races):
         l, t, r, b = hall["supply"]
         for _ in range(SUPPLIES):
-            put(rules.SUPPLY[race], (l + (r - l) * (2 * i + 1) / 6, (t + b) / 2), 6)
+            put(rules.SUPPLY[race], (l + (r - l) * (2 * i + 1) / 6, (t + b) / 2), keeper)
     for name, (x, y) in [*hall["buttons"].items(), *([("give_up", hall["give_up"])] if "give_up" in hall else [])]:
-        put(sign["button"], (x, y), 6)
-        put(sign[name], (x, y - 1.5), 6)
+        put(sign["button"], (x, y), keeper)
+        put(sign[name], (x, y - 1.5), keeper)
     for u, x, y in ground.shelf_spots(design, facts):                       # 견본, 비콘, 값만큼 남은 미네랄
-        put(sign["button"], (x, y), 6)
-        put(u, (x - 1.3, y - 2.2), 6)
-        put(PRICE_TAG, (x + 1.4, y - 2.2), 11, design["roster"][u]["price"])
+        put(sign["button"], (x, y), keeper)
+        put(u, (x - 1.3, y - 2.2), keeper)
+        put(PRICE_TAG, (x + 1.4, y - 2.2), keeper, design["roster"][u]["price"])
     yard, wide = hall["yard"], hall["pad_width"]
     mid = (yard[1] + yard[3]) / 2
-    put(sign["to_mine"], (yard[0] + wide / 2, mid), 6)
-    put(sign["to_foe"], (yard[2] - wide / 2, mid), 6)
+    put(sign["to_mine"], (yard[0] + wide / 2, mid), keeper)
+    put(sign["to_foe"], (yard[2] - wide / 2, mid), keeper)
     for g in range(1, len(design["grounds"]) + 1):
         for p in men:
             for side in ground.sides_of(design):
-                put(rules.MARK, ground.start_spot(design, g, p + 1, side), 6)
+                put(sign["start_spot"], ground.start_spot(design, g, p + 1, side), keeper)
     x, y = hall["seats"]
     for p in men:
         put("Start Location", ((yard[0] + yard[2]) / 2, mid), p)
-        put(rules.CIV, (x + (p % 3 - 1) * .8, y + (p // 3 - .5) * .8), p)
+        put(hall["picker"], (x + (p % 3 - 1) * hall["gap"], y + (p // 3 - 1) * hall["gap"]), p)
         for spot in ground.lookouts(design, p + 1):
             put("Map Revealer", spot, p)
-    put("Start Location", hall["console"], 6)
     put("Start Location", ground.start_spot(design, 1, 1, "b"), 7)
     return out
 
@@ -258,7 +259,7 @@ def set_units(cli, design: dict, facts: dict, shop: list[dict]) -> dict[int, dic
         if u in fight.CARRIED:
             wants[fight.CARRIED[u]] = {"minerals": 0, "gas": 0}
     wants |= {b["addon"]: {"minerals": 0, "gas": 0, "build_time": 45} for b in shop if b["addon"]}
-    names = {rules.CIV: "civilian", rules.MARK: "start_spot", **{sign[k]: k for k in ("button", "to_mine", "to_foe", *hall["buttons"])}}
+    names = {hall["picker"]: "civilian", sign["start_spot"]: "start_spot", **{sign[k]: k for k in ("button", "to_mine", "to_foe", *hall["buttons"])}}
     names |= ({sign["give_up"]: "give_up"} if "give_up" in hall else {}) | ({rules.FEEDER: "supply"} if any(b["unit"] == "Zerg Hive" for b in shop) else {})
     wants |= {u: {"name": label[k]} for u, k in names.items()}
     if "raze" in design["goals"]:
@@ -273,8 +274,8 @@ def set_units(cli, design: dict, facts: dict, shop: list[dict]) -> dict[int, dic
     return done
 
 
-def briefing(text: dict, fill: dict) -> str:
-    who, body = 'Briefing("All players"){\n', ['\tShow Portrait("Terran Civilian", 0);\n']
+def briefing(text: dict, fill: dict, face: str = rules.CIV) -> str:
+    who, body = 'Briefing("All players"){\n', [f'\tShow Portrait("{face}", 0);\n']
     for line in text["briefing"]:
         line = line.format(**fill)
         ms = 2500 + 80 * len(line)
@@ -283,7 +284,35 @@ def briefing(text: dict, fill: dict) -> str:
     return scmap.TRIGGER_SEP.join([f'{who}\tMission Objectives("{goal}");\n}}', who + "".join(body) + "}"])
 
 
-def readback(cli, stats: dict, tables: dict, hits: dict[int, int], triggers: int) -> list[str]:
+CARRIES = {"Bring": 3, "Deaths": 15, "Command": 2, "Kills": 5}                  # 유닛을 가리키는 조건과 동작의 번호
+DOES = {"Kill Unit": 22, "Kill Unit At Location": 23, "Remove Unit": 24, "Remove Unit At Location": 25, "Move Location": 38, "Move Unit": 39, "Create Unit": 44,
+        "Set Deaths": 45, "Order": 46, "Give Units to Player": 48, "Modify Unit Energy": 50, "Modify Unit Hanger Count": 53}
+
+
+def swapped(text: str, saved: bytes) -> list[str]:
+    """트리거 글의 유닛과 저장본의 유닛 번호가 다른 것. CLI 는 어떤 이름을 다른 번호로 적는다(Unused Zerg Building 2 → 145).
+
+    값을 적는 칸이 그렇게 바뀌면 두 값이 한 칸에 섞이는데, 글만 보는 모의는 모른다."""
+    ids = {k: v["id"] for k, v in fight.by_name().items()} | {"Any unit": 229, "Men": 230, "Buildings": 231, "Factories": 232}
+    blocks, bad = re.split(r"^Trigger\(", text, flags=re.M)[1:], collections.Counter()
+    for n, block in enumerate(blocks[:len(saved) // 2400]):
+        when, do = block.split("Conditions:", 1)[1].split("Actions:", 1)
+        row = saved[n * 2400:n * 2400 + 2400]
+        for part, kinds, cells in ((when, CARRIES, [(row[o + 15], row[o + 12:o + 14]) for o in range(0, 320, 20)]),
+                                   (do, DOES, [(row[o + 26], row[o + 24:o + 26]) for o in range(320, 2368, 32)])):
+            wrote = [(name, args) for name, args in (play.split(x.strip().rstrip(";")) for x in part.split("\n") if x.strip().endswith(";")) if name in kinds]
+            got = [(kind, int.from_bytes(unit, "little")) for kind, unit in cells if kind in kinds.values()]
+            if len(wrote) != len(got):
+                bad[f"트리거 {n + 1} 의 조건이나 동작 수가 글과 다릅니다"] += 1
+                continue
+            for (name, args), (kind, unit) in zip(wrote, got):
+                want = next((a for a in args if a in ids), None)
+                if kinds[name] != kind or want is not None and ids[want] != unit:
+                    bad[f"트리거의 {want}({ids.get(want)}) 가 저장본에는 {unit} 번입니다"] += 1
+    return [f"{k} ({n}곳)" for k, n in bad.items()]
+
+
+def readback(cli, people: int, stats: dict, tables: dict, hits: dict[int, int], triggers: str) -> list[str]:
     """저장된 맵을 다시 읽어 적은 것과 같은지 본다."""
     from compare_maps import load as sections
     s, bad = sections(cli.path), []
@@ -295,13 +324,15 @@ def readback(cli, stats: dict, tables: dict, hits: dict[int, int], triggers: int
         got = dict(got) | {"hp": dict(got)["hp"] // 256}
         bad += [f"유닛 {n} 의 {k}: {got[k]} (바라는 값 {v})" for k, v in (now | {"default": 0}).items() if got[k] != v]
     bad += [f"무기 {w} 의 피해가 {v} 이 아닙니다" for w, v in hits.items() if struct.unpack_from("<H", s["UNIx"], 228 * 16 + w * 2)[0] != v]
-    if s["OWNR"][6:8] != b"\x07\x05":
-        bad.append("P7 은 중립, P8 은 컴퓨터 자리여야 합니다")
+    if s["OWNR"][:8] != bytes([6] * people + [0] * (7 - people) + [5]):
+        bad.append(f"P1~P{people} 은 사람, P8 은 컴퓨터 자리여야 합니다: {list(s['OWNR'][:8])}")
     bad += [f"{k.decode()} 표가 다릅니다" for k, v in tables.items() if k != b"UNIT" and s[k.decode()] != v]
     if len(s["UNIT"]) != len(tables[b"UNIT"]):
         bad.append("놓인 유닛 수가 다릅니다")
-    if len(s["TRIG"]) // 2400 != triggers:
-        bad.append(f"트리거가 {len(s['TRIG']) // 2400}개입니다 (바라는 값 {triggers})")
+    count = triggers.count("){\n")
+    if len(s["TRIG"]) // 2400 != count:
+        bad.append(f"트리거가 {len(s['TRIG']) // 2400}개입니다 (바라는 값 {count})")
+    bad += swapped(triggers, s["TRIG"])
     text = cli.trigger_text()
     bad += [f"트리거에 {x} 가 있습니다" for x in ("No Location", "Unknown") if x in text]
     return bad
@@ -343,8 +374,6 @@ def build(out: str, design: dict, facts: dict, *, extra: dict | None = None, ext
             cli.edit("location", "add", tmp, *(str(v) for v in spot["box"]), "--name", spot["name"], "--tiles")
         cli.set_map_name(text["title"], text["description"].format(**script.fill))
         scmap.setup_usemap_players(cli, design["people"], [8], "terran", "zerg")
-        # 공방과 견본을 맡는 P7 은 중립 자리다. 닫힌 자리면 게임이 트리거를 무시한다
-        cli.edit("player", "set", tmp, "7", "--race", "terran", "--slot", "neutral", "--force", "2")
         # 시야 공유는 남의 경기장까지 보여 준다. 구경하는 맵(watch: all)에서만 켠다
         for force, key in ((1, "people"), (2, "computer")):
             cli.edit("force", "set", tmp, str(force), "--name", text["forces"][key], "--random-allies", "off", "--allied-victory", "off",
@@ -354,13 +383,13 @@ def build(out: str, design: dict, facts: dict, *, extra: dict | None = None, ext
         stats, hits = set_units(cli, design, facts, shop), damages(design)
         triggers = script.text(extra_triggers)
         cli.apply_triggers(triggers)
-        cli.apply_briefing(briefing(text, script.fill))
+        cli.apply_briefing(briefing(text, script.fill, script.civ))
         numbers = {line.split(")  ")[-1].strip(): int(line.split()[0]) for line in cli.run("location", "list", tmp).splitlines() if line.split()[:1] and line.split()[0].isdigit()}
         # 뜬 건물을 잡는 자리는 하늘만, 도착을 보는 시작 자리는 땅만 본다
         heights = {numbers[n]: 7 for n in places if n == "shop air"} | {numbers[n]: 56 for n in places if n.startswith("start ")}
         tables = allowed(design, facts, shop) | {b"UNIT": pack_units(standing(design, facts, shop))}
         patch(cli, tables, heights, hits)
-        wrong = readback(cli, stats, tables, hits, triggers.count("){\n"))
+        wrong = readback(cli, design["people"], stats, tables, hits, triggers)
         if wrong:
             raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong[:12]))
         for u in extra.get("units", []):

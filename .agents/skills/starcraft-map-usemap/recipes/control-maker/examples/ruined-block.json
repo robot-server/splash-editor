@@ -1,7 +1,7 @@
 {
   "concept": "버려진 건물에서 버티고, 뚫고, 부수는 임무를 서로 내서 점수를 겨룬다.",
   "choices": ["무슨 임무로 낼까. 버티기는 자리가, 뚫기는 발이, 부수기는 화력이 있어야 한다.", "적 예산을 다 쓸까 남길까. 남이 못 깬 만큼 점수를 받지만 나도 못 깨면 점수가 깎인다.", "비싼 영웅 하나로 갈까, 싼 유닛 여럿으로 갈까."],
-  "people": 4,
+  "people": 7,
   "goals": {"hold": {"time": 70}, "reach": {"time": 80}, "raze": {"unit": "Power Generator", "hp": 1400}},
   "orders": ["rush", "pour", "guard"],
   "turn": "seat",
@@ -11,24 +11,24 @@
     "score": {"clear": 1, "fail": 0, "nobody": -1, "nobody_rest": 0, "all_clear": 0, "per_fail": 1, "late": -1},
     "purse": {"mine": 700, "foe": 900},
     "cap": [12, 22],
-    "make": 100,
+    "make": 150,
     "ready": 8,
     "fight": 90,
     "rest": 5
   },
   "roster": {
-    "Terran Marine": {"price": 50, "from": "shelf", "hp": 55},
-    "Terran Medic": {"price": 80, "from": "shelf"},
-    "Terran Goliath": {"price": 150, "from": "shelf"},
     "Gui Montag (Firebat)": {"price": 260, "hp": 220, "name": "방화범"},
+    "Terran Medic": {"price": 80, "from": "shelf"},
+    "Terran Marine": {"price": 50, "from": "shelf", "hp": 55},
+    "Terran Goliath": {"price": 150, "from": "shelf"},
     "Jim Raynor (Vulture)": {"price": 320, "name": "폭주족"},
     "Sarah Kerrigan (Ghost)": {"price": 380, "name": "저격수"},
+    "Protoss Zealot": {"price": 110, "from": "shelf"},
     "Zerg Zergling": {"price": 30, "from": "shelf"},
     "Infested Terran": {"price": 130, "side": "foe"},
-    "Protoss Zealot": {"price": 110, "from": "shelf"},
     "Zerg Ultralisk": {"price": 400, "from": "shelf", "side": "foe", "hp": 500}
   },
-  "map": {"size": [192, 128], "tileset": 0},
+  "map": {"size": [192, 192], "tileset": 0},
   "terrain": {"base": "없음", "way": "rect"},
   "grounds": [
     {
@@ -36,7 +36,7 @@
       "size": [40, 28],
       "a": [7, 13],
       "b": [33, 13],
-      "at": [[2, 50], [48, 50], [94, 50], [140, 50]],
+      "at": [[2, 50], [48, 50], [94, 50], [140, 50], [2, 86], [48, 86], [94, 86]],
       "look": {
         "shape": "box",
         "floor": "Asphalt",
@@ -56,7 +56,7 @@
       "size": [40, 28],
       "a": [7, 21],
       "b": [33, 6],
-      "at": [[2, 88], [48, 88], [94, 88], [140, 88]],
+      "at": [[140, 86], [2, 122], [48, 122], [94, 122], [140, 122], [2, 158], [48, 158]],
       "look": {
         "shape": "box",
         "floor": "Dirt",
@@ -79,16 +79,16 @@
     "yard": [6, 6, 46, 16],
     "pen_mine": [4, 24, 24, 36],
     "pen_foe": [30, 24, 52, 36],
-    "console": [80, 11],
-    "buttons": {"start": [80, 6], "mine": [70, 10], "foe": [90, 10], "goal": [70, 16], "order": [80, 16], "ground": [90, 16], "flip": [98, 12]},
-    "shelf": [66, 20, 96, 30],
-    "seats": [116, 12],
-    "give_up": [126, 12],
+    "console": [81, 16],
+    "buttons": {"start": [102, 16], "mine": [60, 13.5], "foe": [60, 18.5], "goal": [104, 11], "order": [104, 21], "ground": [111, 13.5], "flip": [111, 18.5]},
+    "shelf": [66, 8, 96, 28],
+    "seats": [126, 12],
+    "give_up": [136, 12],
     "looks": {
       "yard": {"wall": false},
       "pen_mine": {"floor": "Dirt"},
       "pen_foe": {"floor": "Dirt"},
-      "desk": {"marks": [{"type": "Dirt", "at": [0, 8], "size": [16, 5]}]},
+      "desk": {"marks": [{"type": "Dirt", "at": [-4, 0], "size": [16, 10]}]},
       "seats": {"floor": "Grass"}
     }
   },
@@ -110,18 +110,18 @@
   "sounds": {"your_turn": "sound\\Misc\\TRescue.wav", "ready": "sound\\Misc\\Button.wav", "fail": "sound\\Misc\\Buzz.wav"},
   "text": {
     "title": "폐건물 임무 내기",
-    "description": "버티기, 뚫기, 부수기 임무를 서로 내고 점수를 겨룹니다. 1~4명.",
+    "description": "버티기, 뚫기, 부수기 임무를 서로 내고 점수를 겨룹니다. 1~7명.",
     "objectives": "\u0003폐건물 임무 내기\n\u0002차례가 오면 \u0004임무\u0002와 \u0004적\u0002을 정해서 냅니다. 낸 사람도 같이 합니다.\n\u0002깨면 \u0004{score_clear}점\u0002. 내 임무면 못 깬 사람 수만큼 더 받습니다.\n\u0006내 임무를 아무도 못 깨면 -{score_nobody}점\n\u0007먼저 {goal}점을 모으면 승리",
     "briefing": [
       "임무는 세 가지입니다. 시간까지 살아남기, 저쪽 끝까지 가기, 발전기 부수기.",
-      "진열대 비콘에 시민을 세워 두면 유닛이 나옵니다. 값은 옆에 있는 미네랄 양입니다.",
+      "진열대 비콘에 대원을 올리면 유닛이 하나 나오고(저글링은 둘) 대원은 제자리로 돌아옵니다. 값은 옆에 있는 미네랄 양입니다.",
       "마당 왼쪽 풀밭으로 보내면 우리 편, 오른쪽 진흙으로 보내면 적입니다.",
       "우리 편은 {purse_mine}원, 적은 {purse_foe}원까지 넣을 수 있습니다.",
       "혼자 하면 임무 {boards}개가 섞여서 나옵니다. 못 깨도 다음 임무로 넘어갑니다. 목숨은 {solo_lives}개입니다."
     ],
     "board": "점수 (혼자면 목숨)",
     "forces": {"people": "대원", "computer": "건물 안의 적"},
-    "colors": ["빨강", "파랑", "청록", "보라"],
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색", "흰색"],
     "names": {
       "Terran Marine": "마린",
       "Terran Medic": "메딕",
@@ -153,11 +153,10 @@
     "goals": {"hold": "시계가 0이 될 때까지 살아남기", "reach": "걸어서 반대쪽 출입구까지 가기", "raze": "발전기 부수기"},
     "orders": {"rush": "쫓아온다", "pour": "조금씩 계속 나온다", "guard": "제자리를 지킨다"},
     "messages": {
-      "your_turn": "\u0003임무를 낼 차례입니다.\n\u0002대원을 진열대에 세워 유닛을 사고, 마당 \u0004양 끝\u0002으로 보내세요.\n\u0002다 됐으면 대원을 \u0003임무 내기\u0002에 올리세요.",
+      "your_turn": "\u0003임무를 낼 차례입니다.\n\u0002대원을 진열대에 올려 유닛을 사고, 마당 \u0004양 끝\u0002으로 보내세요.\n\u0002다 됐으면 대원을 \u0003임무 내기\u0002에 올리세요.",
       "their_turn": "\u0004{color}\u0002 차례입니다. 임무를 만들고 있습니다.",
       "full": "\u0006더 못 넣습니다. \u0002한쪽에 \u0004{room}기\u0002까지입니다.",
       "over": "\u0006예산 초과. \u0002이쪽에는 \u0004{budget}원\u0002까지 넣을 수 있습니다.",
-      "poor": "\u0006돈이 모자랍니다. \u0004{price}원\u0002이 듭니다.",
       "not_ready": "\u0006아직 못 냅니다. \u0002우리 편과 적이 하나씩은 있어야 합니다.",
       "bad_mix": "\u0006이렇게는 못 냅니다.\n\u0002살아남기 임무인데 적이 가만히 있습니다. 적 행동을 바꾸세요.",
       "not_foe": "\u0006그 유닛은 우리 편으로만 쓸 수 있습니다.",

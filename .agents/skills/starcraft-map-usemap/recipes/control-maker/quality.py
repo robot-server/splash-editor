@@ -9,9 +9,10 @@ import string
 import design as form
 import fight
 import ground
+import unit_facts
 from ground import SIDES, arena, box_of, scmap, start_spot
 
-MOST_PEOPLE, MOST_ROSTER, MOST_UNITS, MOST_PLACES, MOST_SCORE = 6, 24, 1500, 254, 40
+MOST_ROSTER, MOST_UNITS, MOST_PLACES, MOST_SCORE = 24, 1500, 254, 40
 LONGEST_LINE = 46
 
 
@@ -97,6 +98,8 @@ def rules(d: dict, facts: dict) -> list[str]:
             bad.append(f"goals.{g}.time: 20~900 사이로 정하세요")
     raze = d["goals"].get("raze")
     if raze:
+        if raze["unit"] in unit_facts.table() and unit_facts.limits(raze["unit"]):
+            bad.append(f"goals.raze.unit: {raze['unit']}: {unit_facts.limits(raze['unit'])[0]}. 다른 건물로 바꾸세요")
         row = fight.by_name().get(raze["unit"])
         if not row or not row["flags"] & 1 or row["ground_weapon"] < 130 or raze["unit"] in {b.split("+")[0] for f in facts.values() for b in [f["from"], *f["needs"]]}:
             bad.append("goals.raze.unit: 스스로 싸우지 않고 공방에도 없는 건물이어야 합니다 (예: Zerg Cerebrate, Power Generator, Protoss Temple)")
@@ -163,8 +166,6 @@ def looks(d: dict, facts: dict) -> list[str]:
 def plan(d: dict, facts: dict, units: dict) -> list[str]:
     """자리가 겹치지 않고 맵 안에 있는지."""
     bad, (w, h), hall, r = [], d["map"]["size"], d["hall"], d["rules"]
-    if not 1 <= d["people"] <= MOST_PEOPLE:
-        return [f"people: 1~{MOST_PEOPLE} 입니다"]
     if not 1 <= len(d["grounds"]) <= 4:
         return ["grounds: 1~4개입니다"]
     areas = {"hall.box": tuple(hall["box"])}
@@ -215,12 +216,23 @@ def plan(d: dict, facts: dict, units: dict) -> list[str]:
     bad += [f"비콘 {a} 와 {c} 를 4칸 이상 떼세요. 시민이 엉뚱한 것을 밟습니다" for i, a in enumerate(names) for c in names[i + 1:]
             if abs(spots[a][0] - spots[c][0]) < 4 and abs(spots[a][1] - spots[c][1]) < 4]
     bad += [f"비콘 {k}: 시민이 서는 console 에서 3칸 넘게 떼세요" for k, v in spots.items() if k != "give_up" and math.dist(v, hall["console"]) < 3.2]
+    body = unit_facts.table()[hall["picker"]]["body"]
+    wide = max(0, max(body[0] + body[2], body[1] + body[3]) - 19) / 32          # 시민보다 큰 만큼 비콘을 일찍 밟는다
+    for k, v in spots.items():                           # 밟는 순간 사거나 바뀌고 제자리로 돌아오므로, 가는 길에 다른 비콘이 있으면 못 간다
+        over = [a for a, s in spots.items() if a != k and "give_up" not in (a, k) and crosses(hall["console"], v, ground.around(s, 3 + wide, 2 + wide))]
+        if over:
+            bad.append(f"비콘 {k}: console 에서 곧장 걸으면 {', '.join(over)} 를 먼저 밟아 제자리로 돌아옵니다. 자리를 옮기세요")
     if "give_up" in hall and math.dist(hall["seats"], hall["give_up"]) < 5:
         bad.append("hall.give_up: seats 에서 5칸 이상 떼세요")
     most = d["people"] * (sum(r["cap"]) + 1) + sum(len(ground.lookouts(d, p)) for p in range(1, d["people"] + 1)) + sum(r["cap"]) + 150
     if most > MOST_UNITS:
         bad.append(f"한꺼번에 나올 유닛이 {most}기입니다. 게임이 못 만들 수 있으니 {MOST_UNITS}기 아래로 rules.cap, grounds, people 을 줄이거나 watch 를 own 으로 하세요")
     return bad
+
+
+def crosses(a, b, box) -> bool:
+    """a 에서 b 로 곧장 걸으면 네모를 지나는가."""
+    return any(box[0] <= a[0] + (b[0] - a[0]) * i / 99 <= box[2] and box[1] <= a[1] + (b[1] - a[1]) * i / 99 <= box[3] for i in range(100))
 
 
 def flood(grid, spots) -> set:
@@ -318,12 +330,27 @@ def balance(d: dict, facts: dict) -> tuple[list[str], list[str], dict]:
     return bad, notes, {"rows": rows}
 
 
-def flow(d: dict) -> tuple[list[str], dict]:
+def errands(d: dict, facts: dict) -> float:
+    """진열대에서 가장 싼 유닛으로 양쪽을 다 채울 때 시민이 오가는 시간(시계). 하나 살 때마다 제자리에서 다시 걷는다. 시민(속도 4)은 시계 1에 2칸쯤 간다."""
+    spots, r, out = {u: (x, y) for u, x, y in ground.shelf_spots(d, facts)}, d["rules"], 0
+    for side, cap in zip(("mine", "foe"), r["cap"]):
+        sold = [u for u in spots if d["roster"][u]["side"] in ("both", side)]
+        if sold:
+            u = min(sold, key=lambda u: d["roster"][u]["price"])
+            cash = (r["purse"] or {}).get(side, (r["purse"] or {}).get("total", 10 ** 6))
+            out += min(math.ceil(cap / facts[u].get("brood", 1)), cash // d["roster"][u]["price"]) * (math.dist(d["hall"]["console"], spots[u]) * 2 / unit_facts.pace(d["hall"]["picker"]) + .5)
+    return out
+
+
+def flow(d: dict, facts: dict) -> tuple[list[str], dict]:
     """한 판의 길이. 알리기만 한다."""
     party, notes = {n: fight.party(d, n) for n in range(2, d["people"] + 1)}, []
     slow = [n for n, (_, _, stale) in party.items() if stale > .5]
     if slow:
         notes.append(f"{slow[0]}명 넘게 하면 절반 넘는 판이 정한 차례(turns)를 다 써서 끝납니다. 끝까지 가려내려면 turns 를 올리거나 목숨·목표를 줄이세요")
+    walk = errands(d, facts)
+    if walk > .75 * d["rules"]["make"]:
+        notes.append(f"진열대에서 다 사려면 시계로 {walk:.0f} 쯤 걸리는데 rules.make 가 {d['rules']['make']} 입니다. 시간을 늘리거나, 여러 번 사는 싼 유닛을 console 가까이 두세요")
     solo = fight.turn_minutes(d) * len(d["solo"]["boards"]) * 1.2 if "solo" in d else 0
     return notes, {"solo_minutes": solo, "party": party}
 

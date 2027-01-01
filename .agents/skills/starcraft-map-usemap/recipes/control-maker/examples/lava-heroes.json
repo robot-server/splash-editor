@@ -1,7 +1,7 @@
 {
   "concept": "영웅 셋 아래로 마흔 마리까지 오는 떼를 상대하는 판을 낸다. 너무 쉽게 내면 낸 사람이 목숨을 잃는다.",
   "choices": ["어느 영웅을 고를까. 넓게 때리는 영웅은 떼에 세고, 멀리 쏘는 영웅은 지키는 적에 세다.", "몇 마리를 넣을까. 모두 깨도, 아무도 못 깨도 내 목숨이 준다. 한 명만 못 깨게 맞춰야 한다.", "앞뒤에서 오게 할까, 제자리를 지키게 할까."],
-  "people": 3,
+  "people": 7,
   "goals": {"kill": {}, "raze": {"unit": "Zerg Cerebrate", "hp": 2500, "time": 150}},
   "orders": ["flank", "guard", "rush"],
   "turn": "random",
@@ -11,7 +11,7 @@
     "score": {"clear": 0, "fail": -1, "nobody": -1, "nobody_rest": 0, "all_clear": -1, "per_fail": 0, "late": -1},
     "purse": null,
     "cap": [3, 40],
-    "make": 110,
+    "make": 125,
     "ready": 12,
     "fight": 130,
     "rest": 7
@@ -29,8 +29,9 @@
     "Terran Vulture": {"price": 1, "side": "foe"},
     "Protoss Zealot": {"price": 1, "side": "foe"}
   },
-  "map": {"size": [128, 128], "tileset": 3},
-  "terrain": {"base": "Magma", "way": "isom", "order": ["Dirt", "Broken Rock", "Shale", "High Dirt"]},
+  "map": {"size": [256, 128], "tileset": 3},
+  "terrain": {"base": "Magma", "way": "isom", "order": ["Dirt", "Broken Rock", "Shale", "High Dirt"],
+    "shapes": [{"type": "Dirt", "shape": "oval", "box": [218, 12, 250, 38]}, {"type": "Shale", "shape": "oval", "box": [226, 18, 242, 32]}]},
   "grounds": [
     {
       "name": "분화구 둘레",
@@ -38,7 +39,7 @@
       "a": [8, 17],
       "b": [28, 17],
       "back": [[18, 27], [18, 7]],
-      "at": [[2, 50], [46, 50], [90, 50]],
+      "at": [[2, 50], [44, 50], [86, 50], [128, 50], [170, 50], [212, 50], [132, 8]],
       "look": {"shape": "oval", "floor": "Dirt", "marks": [{"type": "Broken Rock", "at": [0, 0], "size": [8, 8]}, {"type": "Magma", "at": [0, 0], "size": [3, 3]}]}
     },
     {
@@ -47,7 +48,7 @@
       "a": [9, 25],
       "b": [27, 9],
       "back": [[18, 28], [18, 6]],
-      "at": [[2, 90], [46, 90], [90, 90]],
+      "at": [[2, 90], [44, 90], [86, 90], [128, 90], [170, 90], [212, 90], [174, 8]],
       "look": {
         "shape": "octagon",
         "floor": "Dirt",
@@ -66,7 +67,7 @@
     "pen_mine": [24, 31, 38, 38],
     "pen_foe": [44, 30, 74, 40],
     "console": [100, 10],
-    "buttons": {"start": [100, 5], "mine": [92, 9], "foe": [108, 9], "goal": [92, 15], "order": [100, 15], "ground": [108, 15]},
+    "buttons": {"start": [100, 5], "mine": [92, 9], "foe": [108, 9], "goal": [92, 15], "order": [116, 12], "ground": [108, 15]},
     "shelf": [85, 19, 115, 24],
     "seats": [52, 22],
     "give_up": [62, 22],
@@ -82,7 +83,7 @@
   },
   "text": {
     "title": "영웅 셋 대 마흔",
-    "description": "영웅 몇 기로 떼를 상대하는 판을 서로 냅니다. 1~3명.",
+    "description": "영웅 몇 기로 떼를 상대하는 판을 서로 냅니다. 1~7명.",
     "objectives": "\u0003영웅 셋 대 마흔\n\u0002영웅은 \u0004{cap}기\u0002, 적은 \u0004{foe_cap}기\u0002까지 넣어 판을 냅니다.\n\u0006못 깨면 목숨 -1\n\u0006내 판을 모두 깨거나 아무도 못 깨면 내 목숨 -1\n\u0007목숨이 남은 마지막 한 명이 승리",
     "briefing": [
       "영웅은 비콘에서, 적은 건물에서 뽑습니다. 돈은 거의 안 듭니다.",
@@ -93,7 +94,7 @@
     ],
     "board": "목숨",
     "forces": {"people": "영웅 부리는 사람", "computer": "떼"},
-    "colors": ["빨강", "파랑", "청록"],
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색", "흰색"],
     "names": {
       "Gui Montag (Firebat)": "불꽃 전사",
       "Jim Raynor (Marine)": "사격왕",
@@ -130,7 +131,6 @@
       "their_turn": "\u0004{color}\u0002에서 판을 짜고 있습니다.",
       "alone": "\u0003혼자입니다. \u0002내가 낸 판을 내가 깨는 연습입니다.\n\u0007{max_turns}판을 버티면 끝납니다.",
       "full": "\u0006자리가 없습니다. \u0004{room}기\u0002까지입니다.",
-      "poor": "\u0006돈이 없습니다. \u0004{price}\u0002 필요합니다.",
       "not_ready": "\u0006영웅과 떼를 다 골라야 합니다.",
       "not_foe": "\u0006영웅은 떼로 못 씁니다. \u0002왼쪽 끝으로 보내세요.",
       "not_mine": "\u0006이 유닛은 떼에만 넣습니다. \u0002오른쪽 끝으로 보내세요.",

@@ -19,7 +19,7 @@ import play
 import quality
 import rules
 from recipe import UNITS
-from rules import CIV, HOST, KEEPER
+from rules import CIV, HOST, KEEPER, LEFT
 
 SWAMP, ORBIT, BLOCK, LAVA = DESIGNS = ("swamp-pass.json", "orbit-dock.json", "ruined-block.json", "lava-heroes.json")
 
@@ -140,20 +140,52 @@ class Workshop(unittest.TestCase):
                 self.assertTrue(game.pick(f"Player {p}", "Terran Marine", ground.start(g, p, side)))
                 self.assertTrue(game.pick(HOST, "Men", ground.start(g, p, "b" if side == "a" else "a")))
 
-
-    def test_shelf_sells_while_standing(self):
+    def test_shelf_sells_one_and_sends_back(self):
+        """한 번 올리면 하나만 사지고 제자리로 돌아간다. 모자라면 글도 없이 그대로 서 있다가 돈이 모이는 바퀴에 사진다."""
         game = at_make(name=BLOCK)
-        n = 1 + list(game.design["roster"]).index("Terran Goliath")
+        shelf, got = f"shelf {1 + list(game.design['roster']).index('Terran Goliath')}", lambda: len(game.pick("Player 1", "Terran Goliath", "yard"))
         cash = game.ore["Player 1"]
-        for _ in range(3 * rules.SELL + 1):
-            game.civilian("Player 1", f"shelf {n}")
-            game.step()
-        got = len(game.pick("Player 1", "Terran Goliath", "yard"))
-        self.assertIn(got, (3, 4))
-        self.assertEqual(cash - game.ore["Player 1"], 150 * got)
-        game.ore["Player 1"] = 10
-        settle(game, rules.SELL + 1)
-        self.assertTrue(game.pick("Player 1", CIV, "console"))                # 돈이 모자라면 돌아온다
+        game.civilian("Player 1", shelf)
+        settle(game, 20)
+        self.assertEqual((got(), cash - game.ore["Player 1"]), (1, 150))
+        self.assertTrue(game.pick("Player 1", CIV, "console"))
+        game.ore["Player 1"] = 149
+        game.civilian("Player 1", shelf)
+        said = len(game.said)
+        settle(game, 20)
+        self.assertEqual((got(), game.ore["Player 1"], len(game.said)), (1, 149, said))
+        self.assertTrue(game.pick("Player 1", CIV, shelf))
+        game.ore["Player 1"] = 150
+        settle(game, 1)
+        self.assertEqual((got(), game.ore["Player 1"]), (2, 0))
+        self.assertTrue(game.pick("Player 1", CIV, "console"))
+
+    def test_shelf_sells_zerglings_in_pairs(self):
+        """저글링 값은 두 마리 값이다. 진열대에서 낸 돈과 예산에 세는 값이 같아야 한다."""
+        game = at_make(name=BLOCK)
+        cash = game.ore["Player 1"]
+        game.civilian("Player 1", f"shelf {1 + list(game.design['roster']).index('Zerg Zergling')}")
+        settle(game, 5)
+        pair = game.pick("Player 1", "Zerg Zergling", "yard")
+        self.assertEqual((len(pair), cash - game.ore["Player 1"]), (2, 30))
+        for u in pair:
+            u[2:] = game.middle("pad foe")
+        settle(game, 4)
+        self.assertEqual((game.var("foes"), game.var("vfoes")), (2, 30))
+
+    def test_maker_leaves_things_behind(self):
+        """만들다 나가면 뽑아 둔 유닛은 치워지고, 진열대의 견본과 공방은 남는다."""
+        for name, unit in ((BLOCK, "Terran Marine"), (SWAMP, "Terran Marine")):
+            game = at_make((1, 2, 3), name=name)
+            show = [KEEPER, unit, *(game.middle("shelf 1") if name == BLOCK else (150, 20))]
+            game.units.append(show)
+            for spot in ("yard", "pad mine", ground.arena(1, 3)):
+                game.send("Player 1", unit, spot)
+            game.leave("Player 1")
+            settle(game, 60)
+            self.assertEqual((game.state(), game.var("my", "Player 2") + game.var("my", "Player 3")), (rules.MAKE, 1))          # 다음 사람이 이어서 만든다
+            self.assertEqual([u for u in game.units if u[1] == unit], [show])
+            self.assertEqual(len({u[0] for u in game.units if u[1] in game.solid} - {LEFT}), int(name == SWAMP))
 
     def test_budgets_per_side(self):
         game = at_make(name=BLOCK)
@@ -199,8 +231,8 @@ class Turns(unittest.TestCase):
             for _ in range(times):
                 game.civilian("Player 1", f"button {button}")
                 game.step()
-        mine = next(u for u, e in game.design["roster"].items() if e["side"] != "foe")
-        foe = next(u for u, e in game.design["roster"].items() if e["side"] != "mine")
+        cheap = lambda side: min((u for u, e in game.design["roster"].items() if e["side"] in ("both", side)), key=lambda u: game.design["roster"][u]["price"])
+        mine, foe = cheap("mine"), cheap("foe")
         game.send("Player 1", mine, "pad mine")
         game.send("Player 1", foe, "pad foe", foes)
         settle(game, foes + 2)
@@ -275,7 +307,7 @@ class Turns(unittest.TestCase):
         text = script(design, facts)
 
         def run(t: str):
-            game = play.Game(design, facts, UNITS, range(1, 7), t)
+            game = play.Game(design, facts, UNITS, range(1, 8), t)
             play.drive(game, play.script(game, lambda w, n: w == "Player 2"), 9000)
         marine = 'Create Unit("Current Player", "Terran Marine", 1, "mine 3")'
         self.assertIn(marine, text)
@@ -293,8 +325,20 @@ class Slots(unittest.TestCase):
         for name in DESIGNS:
             text = script(*load(name))
             self.assertEqual(set(re.findall(r'Set Deaths\("([^"]+)"', text)), {HOST})
-            self.assertFalse(set(re.findall(r'Create Unit\("([^"]+)"', text)) - {HOST, KEEPER, rules.ME})
+            self.assertFalse(set(re.findall(r'Create Unit\("([^"]+)"', text)) - {HOST, rules.ME})
+            self.assertFalse(re.findall(rf'(?:Create|Remove|Kill|Move|Modify|Order)[^("]*\("{KEEPER}", "(?!{rules.MARK})[^\n]*', text))      # P12 것은 넘겨주고 넘겨받기만
             self.assertNotIn(f'"{rules.MINE}"', text)
+
+    def test_saved_unit_numbers_match_the_text(self):
+        """CLI 가 다른 번호로 적는 이름은 칸에 없고, 그런 이름이 섞이면 저장본 검사가 잡는다."""
+        self.assertNotIn("Unused Zerg Building 2", rules.POOL)
+        text, blank = "", bytearray()
+        for n, unit in enumerate(("Unused Zerg Building 1", "Unused Zerg Building 2")):
+            text += f'Trigger("{HOST}"){{\nConditions:\n\tDeaths("{HOST}", "{unit}", Exactly, 1);\n\nActions:\n\tSet Deaths("{HOST}", "{unit}", Set To, 0);\n}}\n'
+            row = bytearray(2400)
+            row[12:16], row[344:347] = bytes([145, 0, 0, 15]), bytes([145, 0, 45])      # 둘 다 145번으로 저장된 맵
+            blank += row
+        self.assertEqual(recipe.swapped(text, bytes(blank)), ["트리거의 Unused Zerg Building 2(153) 가 저장본에는 145 번입니다 (2곳)"])
 
     def test_no_value_rises_by_itself(self):
         """P8 이 가질 수 있는 유닛은 값을 적는 칸에 하나도 없고, 칸끼리도 안 겹친다."""
@@ -348,8 +392,16 @@ class Refusals(unittest.TestCase):
         self.bad(lambda d: d["hall"].update(door=[1, 2]), "hall.door: 모르는 칸")
         self.bad(lambda d: d.update(goals=["win"]), "goals: ")
         self.bad(lambda d: d.update(orders=["rush", "guard"]), "hall.buttons.order: 빠졌습니다")
-        self.bad(lambda d: d["roster"].update({"Protoss Arbiter": 300}), "units.Protoss Arbiter 에")
         self.bad(lambda d: d["text"]["messages"].pop("late"), "text.messages.late: 빠졌습니다")
+
+    def test_every_seat_is_used(self):
+        """안 적으면 가장 많은 7명. 적게 하려면 까닭이 있어야 한다."""
+        self.bad(lambda d: d.update(people=4), "빈자리를 남기지 마세요")
+        self.bad(lambda d: d.update(people=8), "people: 1~7")
+        self.assertEqual(load(change=lambda d: d.pop("people"))[0]["people"], 7)
+        self.assertEqual(load(change=lambda d: d.update(people=4, people_why="사용자가 넷이서 한다고 했다"))[0]["people"], 4)
+        for name in DESIGNS:
+            self.assertEqual(load(name)[0]["people"], 7)
 
     def test_rules_that_cannot_be_played(self):
         self.bad(lambda d: d["roster"].pop("Zerg Hydralisk"), "변태")
@@ -393,6 +445,7 @@ class Refusals(unittest.TestCase):
         self.bad(lambda d: d["hall"]["buttons"].update(mine=[122, 12]), "console 에서 3칸")
         self.bad(lambda d: d["hall"].update(shop=[7, 6, 20, 10]), "hall.shop 이 좁습니다")
         self.bad(lambda d: d["hall"].update(shelf=[66, 20, 78, 26]), "hall.shelf 이 좁습니다", BLOCK)
+        self.bad(lambda d: d["hall"].update(console=[81, 5]), "console 에서 곧장 걸으면", BLOCK)          # 뒷줄로 가다가 앞줄을 산다
         self.bad(lambda d: d["terrain"].update(base="없음"), "붓(isom)으로 못 그립니다")
         self.bad(lambda d: d["grounds"][0]["look"].update(way="rect", wall=True), "벽은 way 가 rect", ORBIT)
 
@@ -426,7 +479,7 @@ class Refusals(unittest.TestCase):
         self.says(bad, "걸어갈 수 없습니다")
 
 
-ALL_TEXT = {k: "\u0003알림" for k in ("goal", "order", "over", "cleared_all", "bad_mix", "alone", "trapped", "too_easy", "not_mine", "not_foe", "poor")}
+ALL_TEXT = {k: "\u0003알림" for k in ("goal", "order", "over", "cleared_all", "bad_mix", "alone", "trapped", "too_easy", "not_mine", "not_foe")}
 
 
 def wish_no_solo(d):
@@ -454,7 +507,7 @@ def wish_purse(d):
 
 def wish_hero(d):
     d["roster"]["Torrasque (Ultralisk)"] = {"price": 700, "name": "대장", "hp": 900, "side": "foe"}
-    d["hall"]["shelf"] = [140, 9, 148, 15]
+    d["hall"]["shelf"] = [140, 14, 148, 20]
     d["text"]["names"]["Torrasque (Ultralisk)"] = "대장"
     d["hall"]["supply"] = [160, 6, 178, 12]
     d["text"]["messages"] |= ALL_TEXT
@@ -476,7 +529,7 @@ def wish_boards(d):
 
 
 def wish_two(d):
-    d["people"], d["text"]["colors"], d["turn"], d["watch"] = 2, d["text"]["colors"][:2], "random", "own"
+    d["people"], d["text"]["colors"], d["turn"], d["watch"], d["people_why"] = 2, d["text"]["colors"][:2], "random", "own", "사용자: 둘이서"
     d["rules"] |= {"make": 45, "fight": 60}
 
 
@@ -503,6 +556,80 @@ class Wishes(unittest.TestCase):
 
     def test_second_half(self):
         self.grant(1)
+
+
+def free_air(d):
+    """표에 없던 유닛: 우리 편 아비터와 아콘, 적 디바우러. 고르는 유닛은 드론."""
+    d["roster"] |= {"Protoss Arbiter": {"price": 300}, "Protoss Archon": 350, "Zerg Devourer": {"price": 200, "side": "foe"}}
+    del d["roster"]["Terran Medic"], d["roster"]["Infested Terran"], d["roster"]["Jim Raynor (Vulture)"], d["solo"]
+    d["text"]["names"] |= {"Protoss Arbiter": "아비터", "Protoss Archon": "아콘", "Zerg Devourer": "디바우러"}
+    d["hall"]["picker"], d["text"]["labels"]["civilian"] = "Zerg Drone", "일꾼"
+    d["text"]["messages"]["alone"] = "혼자입니다."
+
+
+def free_big(d):
+    """고르는 유닛이 시민보다 큰 드라군이고, 적으로 일꾼을 낸다. 시작 자리 비콘도 바꾼다."""
+    d["roster"] |= {"Terran SCV": {"price": 40, "side": "foe"}}
+    d["hall"] |= {"picker": "Protoss Dragoon", "shelf": [66, 8, 102, 28], "signs": {"start_spot": "Zerg Flag Beacon", "order": "Khaydarin Crystal"}}
+    d["hall"]["buttons"] |= {"start": [108, 16], "goal": [110, 11], "order": [110, 21], "ground": [118, 13], "flip": [118, 19]}
+    d["hall"] |= {"console": [84, 16], "seats": [130, 12], "give_up": [140, 12]}
+    d["text"]["names"]["Terran SCV"] = "일꾼"
+
+
+class Units(unittest.TestCase):
+    """어떤 유닛을 말해도 맵이 나온다. 게임이 막거나 놀이가 안 되는 것만 거절한다."""
+
+    def refused(self, change, word):
+        with self.assertRaises(form.Bad) as e:
+            load(BLOCK, change)
+        self.assertTrue(any(word in x for x in e.exception.rows), e.exception.rows)
+
+    def test_what_the_game_cannot_do_is_refused(self):
+        for unit, word in (("Raszagal (Corsair)", "트리거로 만들 수 없습니다"), ("Terran Siege Tank (Siege Mode)", "스스로 못 움직여"), ("Power Generator", "건물이나 물건"), ("Spider Mine", "")):
+            self.refused(lambda d: d["roster"].update({unit: 100}), f"roster.{unit}: {word}")
+        for unit, word in (("Terran Wraith", "날아서"), ("Terran Marine", "명단에 있는"), ("Ursadon (Ice World Critter)", "저 혼자 돌아다녀"), ("Zerg Hive", "건물이나"), ("Nobody", "그런 유닛이")):
+            self.refused(lambda d: d["hall"].update(picker=unit), f"hall.picker.{unit}: {word}")
+        self.refused(lambda d: d["hall"].update(signs={"start_spot": "Flag"}), "비콘이어야")
+
+    def test_care_is_told_not_refused(self):
+        told = lambda change: " / ".join(form.settle((lambda d: (change(d), d)[1])(raw(BLOCK)), UNITS)[2])
+        name = lambda d, u: d["text"]["names"].update({u: u})
+        self.assertIn("숨은 유닛을 보는 것이 없습니다", told(lambda d: (d["roster"].update({"Protoss Dark Templar": {"price": 300, "from": "shelf"}}), name(d, "Protoss Dark Templar"))))
+        self.assertNotIn("숨은 유닛을 보는", told(lambda d: (d["roster"].update({"Protoss Dark Templar": {"price": 300, "from": "shelf"}, "Terran Science Vessel": 200}), name(d, "Protoss Dark Templar"), name(d, "Terran Science Vessel"))))
+        self.assertIn("마법으로 싸웁니다", told(lambda d: (d["roster"].update({"Zerg Queen": 200}), name(d, "Zerg Queen"))))
+
+    def check(self, change):
+        from compare_maps import load as sections
+        design, facts = load(BLOCK, change)
+        self.assertEqual(quality.rules(design, facts) + quality.texts(design) + quality.looks(design, facts) + quality.plan(design, facts, UNITS), [])
+        self.assertEqual(play.rehearse(design, facts, UNITS), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.scx")
+            recipe.build(path, design, facts, checked=True)
+            import check_map
+            self.assertEqual(check_map.check(path)[0], [])
+            s = sections(path)
+        ids, t = {k: v["id"] for k, v in fight.by_name().items()}, s["TRIG"]
+        placed = [(*(int.from_bytes(s["UNIT"][o + i:o + i + 2], "little") for i in (4, 6, 8)), s["UNIT"][o + 16]) for o in range(0, len(s["UNIT"]) - 35, 36)]
+        made = {(int.from_bytes(t[q + 16:q + 20], "little"), int.from_bytes(t[q + 24:q + 26], "little")) for o in range(0, len(t), 2400) for q in range(o + 320, o + 2368, 32) if t[q + 26] == 44}
+        used = {int.from_bytes(t[o + c + 12:o + c + 14], "little") for o in range(0, len(t), 2400) for c in range(0, 320, 20) if t[o + c + 15] == 3}
+        seats = ground.boxes(design, facts, [])["seats"]
+        picker = [(x / 32, y / 32, p) for x, y, u, p in placed if u == ids[design["hall"]["picker"]] and p < 7]
+        self.assertEqual(sorted(p for x, y, p in picker if seats[0] <= x <= seats[2] and seats[1] <= y <= seats[3]), list(range(7)))
+        self.assertIn(ids[design["hall"]["picker"]], used)
+        self.assertNotIn(ids[CIV], used | {u for _, _, u, _ in placed})
+        return design, s, ids, made, placed
+
+    def test_units_outside_the_table(self):
+        design, s, ids, made, placed = self.check(free_air)
+        self.assertTrue({(13, ids["Protoss Arbiter"]), (13, ids["Protoss Archon"]), (7, ids["Zerg Devourer"])} <= made)
+        self.assertTrue({ids["Protoss Arbiter"], ids["Protoss Archon"], ids["Zerg Devourer"]} <= {u for _, _, u, p in placed if p == 11})       # 진열대의 견본
+        self.assertTrue(s["PTEx"][21] and s["PTEx"][22])                      # 아비터의 리콜과 스테이시스
+
+    def test_big_picker_and_worker_foes(self):
+        design, s, ids, made, placed = self.check(free_big)
+        self.assertIn((7, ids["Terran SCV"]), made)
+        self.assertEqual(sum(u == ids["Zerg Flag Beacon"] for _, _, u, _ in placed), 28)
 
 
 def seen(s: dict, p: int) -> set:
@@ -533,6 +660,11 @@ class Maps(unittest.TestCase):
                 recipe.build(path, design, facts, checked=True)
                 s = sections(path)
             self.assertEqual(bool(s["FORC"][16] & 8), watch == "all")
+            self.assertEqual(list(s["OWNR"][:8]), [6] * 7 + [5])
+            units = [(*(int.from_bytes(s["UNIT"][o + i:o + i + 2], "little") for i in (4, 6, 8)), s["UNIT"][o + 16]) for o in range(0, len(s["UNIT"]) - 35, 36)]
+            l, t, r, b = ground.boxes(design, facts, [])["seats"]
+            self.assertEqual(sorted(p for x, y, u, p in units if u == 15 and l * 32 <= x <= r * 32 and t * 32 <= y <= b * 32), list(range(7)))      # 시민이 모두 제자리 안
+            self.assertEqual(sorted(p for *_, u, p in units if u == 214), list(range(8)))
             mid = lambda b: (int((b[0] + b[2]) / 2), int((b[1] + b[3]) / 2))
             for p in range(design["people"]):
                 sight = seen(s, p)
@@ -561,7 +693,7 @@ class Maps(unittest.TestCase):
         from compare_maps import load as sections
 
         def change(d):
-            d["people"], d["text"]["colors"] = 2, d["text"]["colors"][:2]
+            d["people"], d["text"]["colors"], d["people_why"] = 2, d["text"]["colors"][:2], "시험"
             d["roster"]["Terran Marine"] |= {"damage": 11}
         design, facts = load(BLOCK, change)
         more = 'Trigger("Player 1"){\nConditions:\n\tAlways();\n\nActions:\n\tCenter View("lamp");\n}'

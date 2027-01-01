@@ -1,6 +1,6 @@
 """돌아가며 판을 만들고 다 같이 깨는 트리거. 목표, 적의 행동, 셈, 끝맺음, 돈은 모두 설계에서 고른 것만 들어간다.
 
-한 바퀴에서 사람(P1~P6)의 트리거가 먼저, P8(진행을 맡은 컴퓨터)의 트리거가 나중에 돈다. 맵의 상태(main)는
+한 바퀴에서 사람(P1~P7)의 트리거가 먼저, P8(진행을 맡은 컴퓨터)의 트리거가 나중에 돈다. 맵의 상태(main)는
 P8 목록 맨 끝에서만 바뀌므로 '한 바퀴짜리' 상태에서는 사람 쪽 트리거가 꼭 한 번씩만 돈다.
 사람마다 다른 트리거는 그 사람이 있을 때만 돈다. 그래서 빈자리에는 유닛이 아예 생기지 않는다.
 """
@@ -11,7 +11,10 @@ import re
 from ground import KINDS, SIDES, arena, ring_names, scmap, start
 
 ME, HOST = "Current Player", "Player 8"
-KEEPER, LEFT = "Player 7", "Player 12"       # 공방과 견본을 맡는 중립 자리, 나간 사람의 유닛이 가는 자리(여기에는 유닛을 만들 수 없다)
+# 공방과 견본은 중립 P12 가 맡는다. 그래야 사람이 P1~P7 을 다 쓴다. 나간 사람의 유닛도 P12 로 간다.
+# P12 에는 넘겨주고 넘겨받기만 먹힌다. 만들기, 지우기, 죽이기, 옮기기는 게임이 무시할 수 있어 P8 을 거친다(sample, sweep)
+KEEPER = LEFT = "Player 12"
+# 비콘에 올려 고르는 유닛(hall.picker)과 시작 자리 비콘(hall.signs.start_spot)의 기본값, 저그 인구
 CIV, MARK, FEEDER = "Terran Civilian", "Terran Beacon", "Yggdrasill (Overlord)"
 SUPPLY = {"Terran": "Terran Supply Depot", "Protoss": "Protoss Pylon", "Zerg": FEEDER}
 
@@ -21,7 +24,6 @@ SUPPLY = {"Terran": "Terran Supply Depot", "Protoss": "Protoss Pylon", "Zerg": F
 STATES = ("BOOT PICK OPEN MAKE LATE SHUT DEAL READY FIGHT TIMEUP COUNT TALLY REST CLEAN CHECK JUDGE ENDING").split()
 BEAT = 12                    # 이만큼의 바퀴 동안 소식이 없으면 나간 사람으로 본다
 MARCH = 5                    # 적에게 공격 명령을 다시 내리는 간격 (시계 숫자)
-SELL = 6                     # 진열대에 서 있으면 이만큼의 바퀴마다 하나씩 나온다
 FOLK = 50000                 # 마음껏 뽑는 판에서 주는 미네랄
 CLEARED, FAILED, GONE = 1, 2, 3                               # done 의 값
 WON, LOST, TIED = 1, 2, 3                                     # won 의 값
@@ -30,9 +32,10 @@ ORDERS = ("rush", "guard", "pour", "flank")                   # 달려들기, �
 DICE = 3                                                      # 랜덤 차례에 쓰는 스위치 수
 
 # 값을 적어 두는 죽음 수. 모두 컴퓨터(P8) 칸에 둔다. P9~P12 와 사람이 없거나 나간 자리에 적는 것은 게임이 무시한다.
-# P8 이 가질 수 없는 건물과 장식만 쓴다. P8 은 적 유닛과 부술 건물(raze)만 가지므로 죽어서 값이 저절로 오르는 일이 없다.
+# Unused Zerg Building 2(153)는 CLI 가 145번으로 적어 Unused Zerg Building 1 과 섞이므로 넣지 않는다. 저장본의 번호는 recipe.swapped 가 본다.
+# P8 이 가질 수 없는 건물과 장식만 쓴다. P8 은 적 유닛과 부술 건물(raze), 잠깐 거쳐 가는 견본만 가지므로 죽어서 값이 저절로 오르는 일이 없다.
 POOL = """Starbase (Unused)|Repair Bay (Unused)|Norad II (Crashed)|Ion Cannon|Unused Zerg Building 1|Zerg Overmind (With Shell)|Zerg Overmind
-Mature Crysalis|Zerg Cerebrate|Zerg Cerebrate Daggoth|Unused Zerg Building 2|Unused Protoss Building 1|Unused Protoss Building 2|Stasis Cell/Prison
+Mature Crysalis|Zerg Cerebrate|Zerg Cerebrate Daggoth|Unused Protoss Building 1|Unused Protoss Building 2|Stasis Cell/Prison
 Khaydarin Crystal Formation|Protoss Temple|Xel'Naga Temple|Cave (Unused)|Cave-in (Unused)|Cantina (Unused)|Mining Platform (Unused)
 Independent Command Center (Unused)|Independent Starport (Unused)|Independent Jump Gate (Unused)|Ruins (Unused)|Khadarin Crystal Formation (Unused)
 Warp Gate|Psi Disrupter|Zerg Marker|Terran Marker|Protoss Marker|Power Generator|Overmind Cocoon|Floor Missile Trap|Floor Hatch (Unused)
@@ -47,7 +50,7 @@ Terran Machine Shop|Terran Armory|Terran Academy|Terran Science Facility|Terran 
 Protoss Templar Archives|Protoss Cybernetics Core|Protoss Stargate|Protoss Robotics Facility|Protoss Gateway|Zerg Defiler Mound|Zerg Ultralisk Cavern
 Zerg Spire|Zerg Spawning Pool|Zerg Hydralisk Den|Zerg Hive""".replace("\n", "|").split("|")
 MAIN_VARS = ("main", "goto", "maker", "turns", "lone", "fixed", "board", "ground", "flip", "goal", "order", "mine", "foes", "vmine", "vfoes",
-             "left", "play", "someone", "fails", "alive", "here", "top", "tops", "march", "pour", "more", "side", "sell", "steps")
+             "left", "play", "someone", "fails", "alive", "here", "top", "tops", "march", "pour", "more", "side", "steps")
 MEN_VARS = ("beat", "my", "done", "won", "used")              # 사람마다 하나씩. 그 사람이 나가도 진행이 읽고 고칠 수 있다
 MINE = "@"                   # 트리거 주인 자신의 값. add 가 주인마다 따로 적는다
 
@@ -103,6 +106,16 @@ def give(a: str, b: str, unit: str, at: str) -> str:
     return f'Give Units to Player("{a}", "{b}", "{unit}", All, "{at}")'
 
 
+def sample(unit: str, n: int, at: str) -> list[str]:
+    """견본을 세운다. P12 로는 못 만드니 P8 로 만들어 그 자리에서 넘긴다."""
+    return [make(HOST, unit, n, at), give(HOST, KEEPER, unit, at)]
+
+
+def sweep(unit: str, at: str, how=drop) -> list[str]:
+    """P12 의 유닛을 치운다. P12 것은 못 지우니 P8 로 넘겨받아 그 자리에서 지운다."""
+    return [give(KEEPER, HOST, unit, at), how(HOST, unit, at)]
+
+
 def money(how: str, n: int) -> str:
     return f'Set Resources("{ME}", {how}, {n}, ore)'
 
@@ -119,6 +132,7 @@ class Script:
         self.slots, self.men = slots(design), [f"Player {p}" for p in range(1, design["people"] + 1)]
         self.roster, self.r = list(design["roster"]), design["rules"]
         self.solo = design.get("solo")
+        self.civ, self.mark = design["hall"]["picker"], design["hall"]["signs"].get("start_spot", MARK)
         self.boards = self.solo["boards"] if self.solo else []
         self.goals, self.orders = list(design["goals"]), list(design["orders"])
         self.win, self.pay, self.purse = self.r["win"], self.r["score"], self.r["purse"]
@@ -211,8 +225,8 @@ class Script:
                                f'Set Alliance Status("{HOST}", Enemy)', 'Center View("yard")'])
         cash = sum((self.purse or {"free": FOLK}).values())
         for p, man in enumerate(self.men, 1):
-            add(man, [here, var("maker", p)], [self.put("my", 1), kill(KEEPER, "Zerg Larva", "hall"), *(give(KEEPER, ME, u, "hall") for u in self.goods),
-                                               money("Set To", cash), move(ME, CIV, "seats", "console"), *self.say("your_turn", "your_turn")])
+            add(man, [here, var("maker", p)], [self.put("my", 1), *sweep("Zerg Larva", "hall", kill), *(give(KEEPER, ME, u, "hall") for u in self.goods),
+                                               money("Set To", cash), move(ME, self.civ, "seats", "console"), *self.say("your_turn", "your_turn")])
             add([m for m in self.men if m != man], [here, var("maker", p)], self.say("their_turn", color=self.t["colors"][p - 1]))
         if self.solo:
             add(self.men, [here, var("fixed", 1), var("steps", 0)], self.say("solo_rule") + [self.put("steps", 1)])
@@ -235,10 +249,10 @@ class Script:
             if b.get("lifts"):
                 add([has(ME, b["unit"], b["name"], "Exactly", 0)],
                     ([kill(ME, b["addon"], b["name"] + " addon")] if b.get("addon") else []) + [make(ME, b["unit"], 1, b["name"])])
-        for n, u in enumerate(self.shelf, 1):            # 진열대: 비콘에 서 있는 동안 하나씩 마당에 나온다
-            price, at = self.d["roster"][u]["price"], has(ME, CIV, f"shelf {n}", AT_LEAST, 1)
-            add([at, var("sell", 0), f'Accumulate("{ME}", At least, {price}, ore)'], [money("Subtract", price), make(ME, u, 1, "yard"), put("sell", SELL)])
-            add([at, var("sell", 0), f'Accumulate("{ME}", At most, {price - 1}, ore)'], [move(ME, CIV, f"shelf {n}", "console"), *self.say("poor", "fail", price=price)])
+        for n, u in enumerate(self.shelf, 1):            # 진열대: 한 번 사면(저글링과 스커지는 두 마리) 시민이 제자리로 돌아간다. 돈이 모자라면 아무 일도 없고, 모이면 바로 사진다
+            price, at = self.d["roster"][u]["price"], f"shelf {n}"
+            add([has(ME, self.civ, at, AT_LEAST, 1), f'Accumulate("{ME}", At least, {price}, ore)'],
+                [money("Subtract", price), make(ME, u, self.facts[u].get("brood", 1), "yard"), move(ME, self.civ, at, "console")])
         for side, pad, pen, total, letter, value in (("mine", "pad mine", "pen mine", "mine", "m", "vmine"), ("foe", "pad foe", "pen foe", "foes", "f", "vfoes")):
             cap, budget = self.r["cap"][side == "foe"], (self.purse or {}).get(side)
             room = [var("fixed", 0)] if side == "foe" else []
@@ -255,7 +269,7 @@ class Script:
                 if budget:
                     add(room + [here, var(value, budget - price + 1, AT_LEAST)], [move(ME, u, pad, "yard"), *self.say("over", "fail", budget=budget)])
                 add(room + [here, var(total, cap - 1, AT_MOST)] + ([var(value, budget - price, AT_MOST)] if budget else []),
-                    [drop(ME, u, pad, 1), put(f"{letter}{n}", 1, "Add"), put(total, 1, "Add"), make(KEEPER, u, 1, pen)] + ([put(value, price, "Add")] if budget else []))
+                    [drop(ME, u, pad, 1), put(f"{letter}{n}", 1, "Add"), put(total, 1, "Add"), *sample(u, 1, pen)] + ([put(value, price, "Add")] if budget else []))
         self.buttons(add)
 
     def worth(self, u: str) -> int:
@@ -264,18 +278,18 @@ class Script:
         return self.d["roster"][u]["price"] // f.get("brood", 1) + (self.worth(f["from"]) if f["from"] in self.d["roster"] else 0)
 
     def wipe(self, letter: str, total: str, pen: str) -> list[str]:
-        return [self.put(total, 0), self.put("v" + total, 0)] + [self.put(f"{letter}{n}", 0) for n in range(len(self.roster))] + [drop(KEEPER, u, pen) for u in self.roster]
+        return [self.put(total, 0), self.put("v" + total, 0)] + [self.put(f"{letter}{n}", 0) for n in range(len(self.roster))] + sweep("Men", pen)
 
     def buttons(self, add) -> None:
         """시민이 올라가는 비콘. 할 일을 하고 시민을 제자리로 돌려보내므로 한 번만 듣는다."""
         var, put, places = self.var, self.put, self.d["hall"]["buttons"]
-        back = lambda b: move(ME, CIV, b, "console")
-        at = lambda b: has(ME, CIV, b, AT_LEAST, 1)
+        back = lambda b: move(ME, self.civ, b, "console")
+        at = lambda b: has(ME, self.civ, b, AT_LEAST, 1)
         b = "button start"
         full = [var("mine", 1, AT_LEAST), var("foes", 1, AT_LEAST)]
         if "hold" in self.goals and "guard" in self.orders:                       # 아무도 안 오는데 버티기만 하는 판
             add([at(b), var("goal", self.goals.index("hold")), var("order", self.orders.index("guard"))], [back(b), *self.say("bad_mix", "fail")])
-        add([at(b), *full], [put("goto", SHUT), put("play", 1), move(ME, CIV, b, "seats")])
+        add([at(b), *full], [put("goto", SHUT), put("play", 1), move(ME, self.civ, b, "seats")])
         add([at(b)], [back(b), *self.say("not_ready", "fail")])
         b = "button mine"
         yard = [drop(ME, u, "yard") for u in self.roster] + [drop(ME, e, "yard") for e in self.eggs]
@@ -312,8 +326,9 @@ class Script:
         for p, man in enumerate(self.men, 1):
             add([m for m in self.men if m != man], [self.on(LATE), var("maker", p)], self.say("late_other", color=self.t["colors"][p - 1]))
         add(self.men, [self.on(SHUT)], [drop(ME, u, "Anywhere") for u in self.roster + self.eggs] + [
-            kill(ME, "Zerg Larva", "hall"), drop(ME, "Zerg Egg", "hall"), *(give(ME, KEEPER, u, "Anywhere") for u in self.goods),
-            move(ME, CIV, "hall", "seats"), f'Set Resources("{ME}", Set To, 0, ore and gas)'])
+            kill(ME, "Zerg Larva", "hall"), drop(ME, "Zerg Egg", "hall"), *([move(ME, FEEDER, "hall", "supply")] if self.zerg else []),
+            *(give(ME, KEEPER, u, "Anywhere") for u in self.goods),
+            move(ME, self.civ, "hall", "seats"), f'Set Resources("{ME}", Set To, 0, ore and gas)'])
 
     def dealt(self, who: str, u: str, at: str) -> list[str]:
         """유닛 하나와 시작 마나, 실어 둘 것."""
@@ -362,7 +377,7 @@ class Script:
                         # 적은 죽이지 않고 되돌린다. 가장자리로 꾀어 공짜로 잡는 꼼수를 막는다
                         + [move(HOST, "Men", x, f"foe {p}") for x in ring_names(self.d, g, p)])
                     if quit_:
-                        add(man, [self.on(state), where, has(ME, CIV, "give up", AT_LEAST, 1)], [kill(ME, "Men", field), move(ME, CIV, "give up", "seats"), *self.say("gave_up")])
+                        add(man, [self.on(state), where, has(ME, self.civ, "give up", AT_LEAST, 1)], [kill(ME, "Men", field), move(ME, self.civ, "give up", "seats"), *self.say("gave_up")])
                 live = [on, where, var("done", 0)]
                 empty = [has(HOST, "Men", field, "Exactly", 0)] + ([var("more", 0)] if "pour" in self.orders else [])
                 for x in ("kill", "hold"):
@@ -379,7 +394,7 @@ class Script:
                     add(man, [*out, goal("hold")], won + gone)
                 add(man, out, fail("time_up") + gone + [kill(ME, "Men", field)])
         if quit_:
-            add(self.men, [has(ME, CIV, "give up", AT_LEAST, 1)], [move(ME, CIV, "give up", "seats")])
+            add(self.men, [has(ME, self.civ, "give up", AT_LEAST, 1)], [move(ME, self.civ, "give up", "seats")])
 
     def tally(self) -> None:
         """설계가 정한 대로 목숨이나 점수를 셈한다."""
@@ -420,7 +435,7 @@ class Script:
            + [f'Set Alliance Status("{p}", Enemy)' for p in self.men]
            # 사람의 시야를 받아 숨은 유닛도 보고 쏜다
            + [f'Run AI Script("+Vi{p}")' for p in range(len(self.men))], keep=False)
-        at(["Always()"], [put("beat", 1, "Subtract", who=p) for p in self.men] + [put("sell", 1, "Subtract"), drop(LEFT, CIV, "hall")])
+        at(["Always()"], [put("beat", 1, "Subtract", who=p) for p in self.men] + sweep(self.civ, "hall"))
         for p in self.men:
             at([var("beat", 0, who=p)], [put("done", GONE, who=p)])
 
@@ -482,7 +497,7 @@ class Script:
             at([here, var("fixed", 1), var("board", n)],
                [put("ground", b["ground"]), put("flip", b["flip"]), put("goal", self.goals.index(b["goal"])), put("order", self.orders.index(b["order"])),
                 put("foes", sum(b["foe"].values()))] + [put(f"f{self.roster.index(u)}", k) for u, k in b["foe"].items()]
-               + [make(KEEPER, u, k, "pen foe") for u, k in b["foe"].items()])
+               + [x for u, k in b["foe"].items() for x in sample(u, k, "pen foe")])
         at([self.on(MAKE), CLOCK_OUT, var("goto", 0)], [go(LATE)])
         for p, man in enumerate(self.men, 1):                                         # 만들다가 나간 사람
             at([self.on(MAKE), var("maker", p), var("beat", 0, who=man)], [go(SHUT), put("play", 0)])
@@ -491,17 +506,19 @@ class Script:
     def shut(self, go, n_ground) -> None:
         """공방을 거두고, 고른 맵과 자리에 맞춰 시작할 자리를 옮긴다."""
         at, var, put, here = self.host, self.var, self.put, self.on(SHUT)
-        # 만들다 나간 사람이 남긴 공방은 돌려받고, 유닛은 치운다. 진열대의 견본은 KEEPER 것이라 그대로다
-        at([here], [give(LEFT, KEEPER, u, "hall") for u in self.goods])
-        at([here], [drop(LEFT, u, "Anywhere") for u in self.roster + self.eggs])
-        at([here], [kill(who, "Zerg Larva", "hall") for who in (LEFT, KEEPER)] + [drop(who, "Zerg Egg", "hall") for who in (LEFT, KEEPER)]
-           + [drop(KEEPER, u, x) for x in (("yard", "shop") if self.shop else ("yard",)) for u in self.roster] + ([move(KEEPER, FEEDER, "hall", "supply")] if self.zerg else []))
+        # 만들다 나간 사람의 공방은 저절로 P12 것이 된다. 뽑아 둔 유닛만 치운다. 진열대의 견본도 P12 것이라 견본이 없는 자리에서만 치운다
+        if self.zerg:
+            at([here], [give(KEEPER, HOST, FEEDER, "hall"), move(HOST, FEEDER, "hall", "supply"), give(HOST, KEEPER, FEEDER, "hall")])
+        at([here], sweep("Zerg Larva", "hall", kill) + [x for e in dict.fromkeys(["Zerg Egg", *self.eggs]) for x in sweep(e, "hall")]
+           + [x for spot in ("yard", "pad mine", "pad foe", *(["shop"] if self.shop else [])) for x in sweep("Men", spot)])
+        for g in n_ground:
+            at([here], [x for p in range(1, len(self.men) + 1) for x in sweep("Men", arena(g, p))])
         spots = KINDS + (("back",) if "flank" in self.orders else ())
         for g in n_ground:
             for f in (0, 1):
                 where = {"mine": SIDES[f], "foe": SIDES[1 - f], "back": "back" + SIDES[f]}
                 at([here, var("ground", g), var("flip", f)], [
-                    f'Move Location("{KEEPER}", "{MARK}", "{start(g, p, where[kind])}", "{kind} {p}")' for p in range(1, len(self.men) + 1) for kind in spots])
+                    f'Move Location("{KEEPER}", "{self.mark}", "{start(g, p, where[kind])}", "{kind} {p}")' for p in range(1, len(self.men) + 1) for kind in spots])
         at([here, var("play", 1)], [go(DEAL), put("left", max(self.r["cap"]) + 1), put("pour", 0), put("side", 0)])
         if "pour" in self.orders:
             at([here, var("play", 1), var("order", self.orders.index("pour"))], [put("pour", 1)])
@@ -544,7 +561,7 @@ class Script:
         litter = ("Men", "Vulture Spider Mine", *self.eggs)
         for g in n_ground:
             for p, man in enumerate(self.men, 1):
-                at([self.on(CLEAN), var("ground", g)], [drop(who, u, arena(g, p)) for who in (man, HOST, LEFT) for u in litter] + [drop(HOST, "Any unit", arena(g, p))])
+                at([self.on(CLEAN), var("ground", g)], [x for u in litter for x in (*sweep(u, arena(g, p)), drop(man, u, arena(g, p)))] + [drop(HOST, "Any unit", arena(g, p))])
         at([self.on(CLEAN)], [go(CHECK)])
 
     def march(self, at, times: dict) -> None:

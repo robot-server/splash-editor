@@ -12,7 +12,7 @@ import re
 
 import ground
 import rules
-from rules import CIV, HOST, KEEPER, LEFT
+from rules import HOST, KEEPER, LEFT
 
 NUMBER = re.compile(r"^-?\d+$")
 
@@ -39,6 +39,7 @@ class Game:
         shop = ground.shop_of(design, facts, units["size"])
         self.slots, self.facts, self.switches, self.rng = rules.slots(design), facts, collections.Counter(), random.Random(5)
         self.design, self.shop = design, shop
+        self.civ, self.mark = design["hall"]["picker"], design["hall"]["signs"].get("start_spot", rules.MARK)
         self.men = [f"Player {p}" for p in range(1, design["people"] + 1)]
         self.here = {f"Player {p}" for p in here}
         self.box = {k: list(v) for k, v in ground.boxes(design, facts, shop).items()} | {"Anywhere": [0, 0, *design["map"]["size"]]}
@@ -49,9 +50,9 @@ class Game:
         for g in range(1, len(design["grounds"]) + 1):
             for p in range(1, design["people"] + 1):
                 for side in ground.sides_of(design):
-                    self.units.append([KEEPER, rules.MARK, *ground.start_spot(design, g, p, side)])
+                    self.units.append([KEEPER, self.mark, *ground.start_spot(design, g, p, side)])
         for m in self.here:
-            self.units.append([m, CIV, *design["hall"]["seats"]])
+            self.units.append([m, self.civ, *design["hall"]["seats"]])
         self.deaths, self.score, self.ore = collections.Counter(), collections.Counter(), collections.Counter()
         self.clock, self.elapsed, self.passes, self.ended, self.said = 0, 0, 0, {}, []
         self.alive_turn: list = []
@@ -86,7 +87,7 @@ class Game:
         if unit[0] != who or not self.inside(unit, at):
             return False
         building = unit[1] in self.solid
-        return kind == unit[1] or kind == "Any unit" or (kind == "Men" and not building and unit[1] != rules.MARK) or (kind == "Buildings" and building)
+        return kind == unit[1] or kind == "Any unit" or (kind == "Men" and not building and unit[1] != self.mark) or (kind == "Buildings" and building)
 
     def pick(self, who: str, kind: str, at: str) -> list:
         return [u for u in self.units if self.match(u, who, kind, at)]
@@ -124,13 +125,13 @@ class Game:
 
     def active(self, who: str) -> bool:
         """트리거가 값을 적고 유닛을 만들 수 있는 자리인가. P9~P12 와, 사람이 없거나 나간 자리는 게임이 무시한다."""
-        return who in self.here or who in (KEEPER, HOST)
+        return who in self.here or who == HOST
 
     def act(self, me: str, action: tuple) -> None:
         name, a = action
         who = lambda x: me if x == rules.ME else x
-        if name in ("Set Deaths", "Set Score", "Set Resources", "Create Unit") and not self.active(who(a[0])):
-            return
+        if name in ("Set Deaths", "Set Score", "Set Resources", "Create Unit", "Remove Unit At Location", "Kill Unit At Location", "Move Unit") and not self.active(who(a[0])):
+            return                                       # P12 것은 Give Units 로 넘겨줄 수만 있다
         if name == "Set Deaths":
             key = who(a[0]), a[1]
             self.deaths[key] = max(0, {"Set To": 0, "Add": self.deaths[key], "Subtract": self.deaths[key]}[a[2]] + (-1 if a[2] == "Subtract" else 1) * int(a[3]))
@@ -155,7 +156,7 @@ class Game:
             for u in self.pick(who(a[0]), a[2], a[4]):
                 u[0] = who(a[1])
         elif name == "Move Location":
-            found = self.pick(who(a[0]), a[1], a[2])
+            found = self.pick(who(a[0]), a[1], a[2]) if self.active(who(a[0])) else []
             x, y = (found[0][2], found[0][3]) if found else self.middle(a[2])
             l, t, r, b = self.box[a[3]]
             self.box[a[3]] = [x - (r - l) / 2, y - (b - t) / 2, x + (r - l) / 2, y + (b - t) / 2]
@@ -193,7 +194,7 @@ class Game:
 
     def civilian(self, who: str, at: str) -> None:
         for u in self.units:
-            if u[0] == who and u[1] == CIV:
+            if u[0] == who and u[1] == self.civ:
                 u[2:] = self.middle(at)
 
     def send(self, who: str, unit: str, pad: str, n: int = 1) -> None:
@@ -229,7 +230,7 @@ def inspect(game: Game) -> None:
             wrong.append("부술 건물이 남아 있습니다")
         if any(u[1] in game.solid and u[0] != KEEPER for u in game.units):
             wrong.append("공방이 돌아오지 않았습니다")
-        if any(not game.pick(m, CIV, "seats") for m in game.here):
+        if any(not game.pick(m, game.civ, "seats") for m in game.here):
             wrong.append("시민이 자리에 없습니다")
     if wrong:
         raise Broken(f"{rules.STATES[state]}, 차례 {game.var('turns')}: " + ", ".join(dict.fromkeys(wrong)))
