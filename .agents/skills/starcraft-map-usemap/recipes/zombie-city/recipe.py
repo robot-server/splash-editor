@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import struct
@@ -33,6 +34,7 @@ import rules  # noqa: E402
 import scmap  # noqa: E402
 import simulate  # noqa: E402
 import spawn_spots  # noqa: E402
+import unit_facts  # noqa: E402
 from scmap import CliError  # noqa: E402
 
 FRAMES = 15                                  # 생산 시간 한 칸은 1/15초
@@ -67,7 +69,7 @@ class Say:
         self.base = {r: names.get(u, u) for r, u in d["units"].items()}
         self.base.update({f: names.get(u, u) for f, u in d["foes"].items()}, players=d["players"], count=len(d["sections"]), hero=names.get(d["heroes"][0]["unit"], ""))
         self.base.update({f"hero{i}": names.get(h["unit"], "") for i, h in enumerate(d["heroes"], 1)})
-        self.base.update({k: d["death"][k] for k in ("bites",) if k in d["death"]})
+        self.base.update({k: d["death"][k] for k in ("bites", "returns", "lives") if k in d["death"]})
         if d["lose"]["below"]:
             self.base["below"] = d["lose"]["below"][1]
 
@@ -119,7 +121,7 @@ def every_text(d) -> list[tuple[str, str]]:
         elif key == "briefing":
             out += [(f"text.briefing[{i}]", say.fill(t, say.base, f"text.briefing[{i}]")) for i, t in enumerate(d["text"]["briefing"])]
         else:
-            out.append((f"text.{key}", say(key, n=3, found=1, need=3)))
+            out.append((f"text.{key}", say(key, n=3, found=1, need=3, who=1)))
     out += [(f"skills[{i}].text", say(f"skill {i}")) for i in range(len(d["skills"]))] + [(f"offers.{k}", say(f"offer {k}")) for k in d["offers"]]
     out += [(f"sections[{s['id']}].text.{k}", say(k, s)) for s in d["sections"] for k in s["text"]]
     out += [(f"options.forks[{f['section']}] {k}", say(k)) for f in d["options"]["forks"] for k in (f"ask {f['section']}", f"way {f['section']} a", f"way {f['section']} b")]
@@ -143,10 +145,12 @@ def box(p, w, h=None):
     return p[0] + .5 - w / 2, p[1] + .5 - h / 2, w, h
 
 
-def gate_spots(s) -> list[tuple[float, float]]:
-    """바리케이드 하나하나의 가운데(타일). 사이로 작은 유닛도 못 지나가게 겹쳐 세운다."""
+def gate_spots(s, wall) -> list[tuple[float, float]]:
+    """바리케이드 하나하나의 가운데(타일). 사이로 작은 유닛도 못 지나가게 겹쳐 세운다. 작은 건물은 몸 너비만큼 촘촘히 놓는다."""
+    l, t, r, b = unit_stats()[wall]["body"]
+    wide, high = min(2, (l + r) / 32), min(1.4, (t + b) / 32)
     (ax, ay), (bx, by) = s["gate"]
-    n = max(1, round(max(abs(bx - ax) / 2, abs(by - ay) / 1.4)))
+    n = max(1, (math.ceil if wide < 2 or high < 1.4 else round)(max(abs(bx - ax) / wide, abs(by - ay) / high)))
     return [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(n + 1)]
 
 
@@ -166,6 +170,10 @@ def locations(d: dict) -> dict[str, tuple]:
         put = {"stop": box(s["stop"], 9, 7) if s["kind"] == "run" else box(s["stop"], 8, 6), "trip": box(s.get("trip") or s.get("cargo", {}).get("at") or s["stop"], 12, 10)}
         put.update({f"nest {k}": box(p, 4) for k, p in s["nests"].items()})
         for key, name, size in (("kits", "kit", (2, 2)), ("barrels", "barrel", tuple(d["barrel"]["blast"])), ("people", "people", (6, 5)), ("finds", "find", (3, 2))):
+            thing = d["units"].get(name)
+            if name in ("kit", "find") and thing and thing not in rules.LOOSE:      # 몸이 있는 것은 곁에만 서도 닿게 넓힌다
+                l, t, r, b = unit_stats()[thing]["body"]
+                size = (l + r) / 32 + 3, (t + b) / 32 + 3
             put.update({f"{name}{i}": box(p[:2], *size) for i, p in enumerate(s[key])})
         put.update({f"sleep{i}": box(p, 4) for i, (_f, _n, p) in enumerate(s["sleepers"])})
         put.update({f"target{i}": box(p[1:], 6, 5) for i, p in enumerate(s["targets"])})
@@ -173,7 +181,7 @@ def locations(d: dict) -> dict[str, tuple]:
         if "guard" in s:
             put["guard"] = box(s["guard"]["at"], 7, 6)
         if "gate" in s:
-            xs, ys = zip(*gate_spots(s))
+            xs, ys = zip(*gate_spots(s, d["units"]["wall"]))
             put["gate"] = (min(xs) - 1.5, min(ys) - 1.5, max(xs) - min(xs) + 4, max(ys) - min(ys) + 4)
         for key, way in forks[s["id"]]["ways"].items() if s["id"] in forks else []:
             put[f"fork {key}"], put[f"via {key}"] = box(way["sign"], 3, 2), box(way["via"], 7, 6)
@@ -188,7 +196,10 @@ def locations(d: dict) -> dict[str, tuple]:
 
 def fixed_units(d: dict) -> list[tuple]:
     """처음부터 놓는 것: (유닛, 픽셀 x, 픽셀 y, 주인, 무적)."""
-    u, out = d["units"], []
+    u, out, own = d["units"], [], int(rules.props(d)[-1])      # 물건의 주인. 맞거나 쏠 수 있는 것은 중립(12)에 둔다
+
+    def hold(name):
+        return int(rules.keeper(d, name).split()[1])
 
     def put(name, p, owner, safe=False):
         out.append((name, round((p[0] + .5) * 32), round((p[1] + .5) * 32), owner, safe))
@@ -200,29 +211,29 @@ def fixed_units(d: dict) -> list[tuple]:
         put(name, (x + dx, y + dy), 7)
     if d["crew"] == "pick":                  # 비콘 뒤에 견본이 선다
         for hero, (px, py) in zip([h["unit"] for h in d["heroes"] if h["start"]], d["pick"]["pads"]):
-            put(rules.MARKS["pick"], (px, py), 6, True)
-            put(hero, (px, py - 2), 6, True)
+            put(rules.MARKS["pick"], (px, py), own, True)
+            put(hero, (px, py - 2), 12, True)
     for s in d["skills"]:
         if "item" in s["by"]:
-            put(rules.MARKS["find"], s["by"]["item"], 6, True)
-            put(u["find"], s["by"]["item"], 6, True)
+            put(rules.MARKS["find"], s["by"]["item"], own, True)
+            put(u["find"], s["by"]["item"], hold(u["find"]), True)
         elif "at" in s["by"]:
-            put(rules.MARKS["offer"], s["by"]["at"], 6, True)
+            put(rules.MARKS["offer"], s["by"]["at"], own, True)
             if s["kind"] == "unit":
-                put(s["to"], (s["by"]["at"][0], s["by"]["at"][1] - 2), 6, True)
+                put(s["to"], (s["by"]["at"][0], s["by"]["at"][1] - 2), 12, True)
     for f in d["options"]["forks"]:
         for way in f["ways"].values():
-            put(rules.MARKS["fork"], way["sign"], 6, True)
+            put(rules.MARKS["fork"], way["sign"], own, True)
     for s in d["sections"]:
-        for key, role, safe in (("kits", "kit", True), ("barrels", "barrel", False), ("vehicles", "vehicle", False)):
+        for key, role, who in (("kits", "kit", hold), ("barrels", "barrel", 12), ("vehicles", "vehicle", 12)):
             for p in s[key]:
-                put(u[role], p, 6, safe)
+                put(u[role], p, who if who == 12 else who(u[role]), who != 12)
         for p in s["finds"]:
-            put(rules.MARKS["find"], p, 6, True)
-            put(u["find"], p, 6, True)
+            put(rules.MARKS["find"], p, own, True)
+            put(u["find"], p, hold(u["find"]), True)
         for px, py, n, _unit in s["people"]:
             for i in range(min(n, 5)):
-                put(u["civilian"], (px + (i % 3 - 1) * 1.1, py + (i // 3) * 1.2), 6)
+                put(u["civilian"], (px + (i % 3 - 1) * 1.1, py + (i // 3) * 1.2), 12)
         for name, px, py in s["targets"]:
             put(name, (px, py), 8, True)
         if "guard" in s:
@@ -230,8 +241,8 @@ def fixed_units(d: dict) -> list[tuple]:
         if "at" in s.get("cargo", {}):
             put(s["cargo"]["unit"], s["cargo"]["at"], 7, True)
         if "gate" in s:
-            for p in gate_spots(s):
-                put(u["wall"], p, 6, True)
+            for p in gate_spots(s, u["wall"]):
+                put(u["wall"], p, hold(u["wall"]), True)
     return out
 
 
@@ -268,6 +279,14 @@ def tables(cli, d, stats) -> None:
             unix[228 * 7 + part] = min(255, row.get("armor", one["armor"]))
             for at, key in ((8, "build_time"), (10, "minerals"), (12, "gas")):
                 struct.pack_into("<H", unix, 228 * at + part * 2, one[key])
+        if name in unit_facts.AMMO and "damage" in row:          # 피해는 탄 유닛의 무기에 든다. 그 유닛도 기본값을 꺼야 바뀐다
+            own = stats[unit_facts.AMMO[name]]
+            unix[own["id"]] = 0
+            struct.pack_into("<I", unix, 228 + own["id"] * 4, own["hp"] * 256)
+            struct.pack_into("<H", unix, 228 * 5 + own["id"] * 2, own["shields"])
+            unix[228 * 7 + own["id"]] = own["armor"]
+            for at, key in ((8, "build_time"), (10, "minerals"), (12, "gas")):
+                struct.pack_into("<H", unix, 228 * at + own["id"] * 2, own[key])
         if "damage" in row:
             for gun in cast.guns(stats, name):
                 struct.pack_into("<H", unix, 228 * 16 + gun * 2, row["damage"])
@@ -281,7 +300,7 @@ def tables(cli, d, stats) -> None:
     upgrades[:] = bytes(61 * 26) + bytes(61 * 12)
     techs[:] = bytes(len(techs))
     for t in cast.techs(d):                  # 연구가 끝난 채로 연다. 부대의 의무병도 치료해야 하니 7번도 연다
-        for p in [*range(n), 6]:
+        for p in {*range(n), 6}:
             techs[p * 44 + t] = techs[528 + p * 44 + t] = 1
     with tempfile.TemporaryDirectory() as tmp:
         path, made = os.path.join(tmp, "b.chk"), os.path.join(tmp, "b.scx")
@@ -352,9 +371,10 @@ def build(cli, d, stats, where, ruins, extra="", more=None) -> None:
     """땅이 그려진 맵에 유닛, 능력치, 트리거, 글을 넣는다."""
     draft, say, more, n = cli.path, Say(d), more or {}, d["players"]
     cli.set_map_name(d["title"], d["description"].replace("\n", "\r\n"))
-    scmap.setup_usemap_players(cli, n, [6, 7, 8], "terran", "zerg")
-    for p in ("6", "7"):                     # 처음부터 동맹이라야 첫 순간에 서로 안 때린다
-        cli.edit("player", "set", draft, p, "--race", "terran", "--force", "1")
+    computers = [7, 8] if rules.helper(d) else [8]
+    scmap.setup_usemap_players(cli, n, computers, "terran", "zerg")
+    if rules.helper(d):                      # 부대는 처음부터 동맹이라야 첫 순간에 서로 안 때린다
+        cli.edit("player", "set", draft, "7", "--race", "terran", "--force", "1")
     for i, name in enumerate(d["text"]["forces"], 1):
         cli.edit("force", "set", draft, str(i), "--name", name, "--random-allies", "on")     # 이름과 달리 "같은 세력은 동맹으로 시작" 이다
     extra_boxes = {q["name"]: (q["x"], q["y"], q["w"], q["h"]) for q in more.get("locations", [])}
@@ -365,7 +385,7 @@ def build(cli, d, stats, where, ruins, extra="", more=None) -> None:
         cli.edit("unitdef", "set", draft, unit, "--name", name)
     tables(cli, d, stats)
     sx, sy = d["camp"]["start"]
-    starts = [("Start Location", round((sx + .5) * 32), round((sy + .5) * 32), p, False) for p in [*range(1, n + 1), 6, 7, 8]]
+    starts = [("Start Location", round((sx + .5) * 32), round((sy + .5) * 32), p, False) for p in [*range(1, n + 1), *computers]]
     place(cli, starts + fixed_units(d) + [(name, x, y, 12, True) for name, x, y, _a, _b in ruins]
           + [(q["unit"], round(q["x"] * 32), round(q["y"] * 32), q["owner"], bool(q.get("invincible"))) for q in more.get("units", [])])
     cli.apply_triggers(rules.Rules(d, say).build(extra))

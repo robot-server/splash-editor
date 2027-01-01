@@ -1,4 +1,4 @@
-"""난이도 모의. 설계가 정한 인원(party)이 여러 방식으로 끝까지 놀아 보고, 바란 난이도(level)와 길이(minutes)에 맞는지 잰다.
+"""난이도 모의. 혼자, 절반, 가득 찬 인원이 끝까지 놀아 보고, 바란 난이도(level)와 길이(minutes)에 맞는지 잰다.
 
     python3 balance.py 설계.json [--games 60] [--log]      # 지형을 그리지 않고 직선거리로 어림한다. 수치를 고칠 때 빠르다
 
@@ -15,6 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 import cast
 import form
 import rules
+import unit_facts
 
 DT = .5
 SEC = .672                                   # 화면 시계 1초의 실제 초
@@ -26,14 +27,13 @@ STYLES = {
     "대충": (.75, 1.35, frozenset(("bite",))),
     "숨기만": (.45, .3, frozenset(("back",))),
     "구경만": (0, 0, frozenset()),
-    "혼자 아주 잘함": (1.35, .8, ALL),
     "vehicles 없이": (1.0, 1.0, ALL - {"vehicles"}),
     "barrels 없이": (1.0, 1.0, ALL - {"barrels"}),
     "kits 없이": (1.0, 1.0, ALL - {"kits"}),
     "people 없이": (1.0, 1.0, ALL - {"people"}),
 }
-MAIN = ("제대로", "대충", "숨기만", "구경만", "혼자 아주 잘함")
-WIN = {"easy": (.85, 1.0), "normal": (.55, .95), "hard": (.25, .7), "brutal": (.03, .35)}      # level → party 명이 제대로 할 때 이기는 비율
+MAIN = ("제대로", "대충", "숨기만", "구경만")
+WIN = {"easy": (.85, 1.0), "normal": (.55, .95), "hard": (.25, .7), "brutal": (.03, .35)}      # level → 제대로 할 때 이기는 비율
 IDLE = .1                                    # 사람이 아무것도 안 해도 부대가 이기거나 끝없이 버티는 비율
 STUCK = 900                                  # 한 구역에 이보다 오래(실제 초) 걸리면 못 끝낸 것
 SLIP = .03                                   # 0.5초마다 떼에 둘러싸일 확률의 바탕
@@ -52,9 +52,12 @@ class Book:
         for f, name in d["foes"].items():
             row = stats[name]
             self.foe[f] = {"hp": d["stats"][name]["hp"], "pace": cast.pace(stats, name) * PIX, "melee": cast.reach(stats, name) < 64, "air": row["flyer"],
-                           "small": f in d["small"], "rate": cast.rate(stats, name), "hit": {t: cast.hit(d, stats, name, t) for t in self.side}}
+                           "small": f in d["small"], "rate": cast.rate(stats, name), "dies": name in unit_facts.DIES,
+                           "hit": {t: cast.hit(d, stats, name, t) if cast.touches(stats, name, t) else 0 for t in self.side}}
         for t in self.side:
             gun = cast.gun_of(stats, t)
+            if t in cast.SPELLS:                     # 마법의 힘은 어림이다. 1.5초마다 60 을 조금 넓게 깎는다고 친다
+                self.kill.update({(t, f): 1 / math.ceil(d["stats"][name]["hp"] / 60) for f, name in d["foes"].items()})
             if not cast.guns(stats, t):
                 continue
             for f, name in d["foes"].items():
@@ -65,19 +68,20 @@ class Book:
                 for s in d["sections"]:
                     for name, *_at in s["targets"]:
                         self.wreck[t, name] = cast.rate(stats, t) * cast.hit(d, stats, t, name)
-                if "risen" in u and t in cast.troop(d):
-                    self.sting[t] = cast.rate(stats, t) * cast.hit(d, stats, t, u["risen"])
+            if "risen" in u and t in cast.troop(d) and cast.touches(stats, t, u["risen"]):
+                self.sting[t] = cast.rate(stats, t) * cast.hit(d, stats, t, u["risen"])
         if d["death"]["as"] == "turn":
             self.bite = cast.rate(stats, u["risen"]) * cast.hit(d, stats, u["risen"], u["soldier"]) / d["stats"][u["soldier"]]["hp"]
         self.walk = [cast.pace(stats, h) * PIX for h in self.heroes]
         self.pace = {t: cast.pace(stats, t) * PIX for t in self.side if stats[t]["id"] < 106}
-        self.march = min(min((self.pace[t] for t in self.side if t in self.pace and t not in self.heroes and t != u.get("vehicle") and t != u.get("risen")), default=9), min(self.walk))
+        self.march = min(min((self.pace[t] for t in self.side if self.pace.get(t) and t not in self.heroes and t != u.get("vehicle") and t != u.get("risen")), default=9), min(self.walk))
         self.hp = {t: d["stats"][t]["hp"] for t in self.side}
 
 
 class Hero:
     def __init__(self, book, cls):
         self.book, self.cls, self.state, self.car, self.kills, self.away = book, cls, "hero", 0.0, 0.0, 0.0
+        self.turned, self.lives = 0, book.d["death"].get("lives", 0)
         self.kits, self.turns, self.bites, self.rot, self.died, self.goal, self.trap, self.got, self.left = set(), 0, 0.0, 0.0, 0, None, 0.0, {}, 0.0
         self.hp = self.full
 
@@ -96,7 +100,8 @@ class Game:
         self.skill, self.front, self.uses = STYLES[style]
         self.luck = self.rng.gauss(1, .1)
         u, first = self.d["units"], book.first
-        seat = lambda i: first[0] if self.d["crew"] == "same" else first[i % len(first)] if self.d["crew"] == "seat" else self.rng.choice(first)
+        armed = [i for i in first if any(who == book.heroes[i] for who, _f in book.kill)] or first      # 혼자인 사람이 총 없는 의무병을 고르지는 않는다
+        seat = lambda i: first[0] if self.d["crew"] == "same" else first[i % len(first)] if self.d["crew"] == "seat" else self.rng.choice(first if people > 1 else armed)
         self.team = [Hero(book, seat(i)) for i in range(people)]
         self.chief = u.get("commander")
         self.chief_hp = book.hp[self.chief] if self.chief else 0
@@ -109,8 +114,8 @@ class Game:
     def send(self, foe, n, tiles):
         if n:
             f = self.b.foe[foe]
-            t = self.t + max(0, tiles - 5) / f["pace"]
-            self.mob.append([foe, n, t, t + (4 / f["pace"] if f["melee"] else 0)])
+            t = self.t + (max(0, tiles - 5) / f["pace"] if f["pace"] else 0)      # 안 움직이는 것은 우리가 다가간다
+            self.mob.append([foe, n, t, t + (4 / f["pace"] if f["melee"] and f["pace"] else 0)])
 
     def near(self):
         out = {}
@@ -170,6 +175,11 @@ class Game:
         self.suffer(here, near, groups)
         for h in risen:
             self.gnaw(h, groups, turn / len(risen))
+        for h in self.team:
+            if h.state == "wait":
+                h.rot -= DT
+                if h.rot <= 0:
+                    h.state, h.hp = "hero", h.full
 
     def tricks(self, here, near):
         d, b = self.d, self.b
@@ -240,7 +250,6 @@ class Game:
             targets.append(("hero", h, (4.5 if h.car > 0 else 4) * max(self.front, .05) * (.3 if low else 1)))
         if not targets:
             return
-        weight = sum(w for _k, _h, w in targets)
         room = 3.2 * (1 + len(self.troop) + len(here) + 2 * bool(self.prize_unit)) + 3
         for f, n in near.items():
             foe = b.foe[f]
@@ -250,8 +259,12 @@ class Game:
             if foe["melee"]:
                 on = min(on, room)
                 room -= on
+            able = [(kind, h, w) for kind, h, w in targets if self.reached(foe, kind, h, groups)]
+            if not able:
+                continue
+            weight = sum(w for _k, _h, w in able)
             blows = on * foe["rate"] * DT * self.rng.uniform(.55, 1.0) * .8
-            for kind, h, w in targets:
+            for kind, h, w in able:
                 k = blows * w / weight
                 if kind == "chief":
                     self.chief_hp -= k * foe["hit"][self.chief]
@@ -261,8 +274,13 @@ class Game:
                     hurt = k                         # 맞던 한 기가 죽을 때까지 맞는다. 싸우는 유닛이 앞에 서서 두 배 맞는다
                     while hurt > 0 and self.troop:
                         if not any(self.target is t for t in self.troop):
-                            self.target = self.rng.choices(self.troop, [1 if t[0] in rules.UNARMED else 2 for t in self.troop])[0]
+                            self.target = self.rng.choices(self.troop, [1 if rules.meek(t[0]) else 2 for t in self.troop])[0]
                         one = self.target
+                        if not foe["hit"][one[0]]:           # 이 적이 못 때리는 유닛이면 다른 병사가 맞는다
+                            self.target = next((t for t in self.troop if foe["hit"][t[0]]), None)
+                            if self.target is None:
+                                break
+                            one = self.target
                         need = one[1] / foe["hit"][one[0]]
                         one[1] -= min(hurt, need) * foe["hit"][one[0]]
                         hurt -= need
@@ -273,6 +291,8 @@ class Game:
                         h.car -= k * foe["hit"][u["vehicle"]] * self.shield(h)
                     else:
                         self.wound(h, k * foe["hit"][h.unit] * self.shield(h) * (1.15 - .25 * self.skill * self.luck))
+            if foe["dies"]:                          # 한 번 때리고 죽는다
+                self.cut(f, round(min(n, blows)))
         # 실수: 떼에 둘러싸여 3초쯤 여럿에게 한꺼번에 맞는다. 붙은 적이 많을수록, 솜씨가 없을수록 잦다
         close = {f: sum(g[1] for g in self.mob if g[0] == f and g[3] <= self.t) for f in near if b.foe[f]["melee"]}
         many = sum(close.values())
@@ -294,12 +314,22 @@ class Game:
                     h.kits.add(left[0])
                     h.hp, h.away = h.full, 6.0
 
+    def reached(self, foe, kind, h, groups):
+        """이 적이 때릴 수 있는 상대인가. 땅만 때리는 적은 나는 유닛을 못 때린다."""
+        u = self.d["units"]
+        if kind == "troop":
+            return any(foe["hit"][t] for t in groups)
+        return foe["hit"][self.chief if kind == "chief" else self.prize_unit if kind == "prize" else u["vehicle"] if h.car > 0 else h.unit] > 0
+
     def wound(self, h, hurt):
         h.hp -= hurt
         if h.hp <= 0 and h.state == "hero":
             h.died, h.bites, h.away, h.goal = h.died + 1, 0.0, 0.0, None
-            if self.d["death"]["as"] == "turn":
-                h.state, h.rot, h.hp = "risen", self.d["death"]["seconds"] * SEC, self.b.hp[self.d["units"]["risen"]]
+            rule = self.d["death"]
+            if rule["as"] == "turn" and (rule["revive"] == "every" or h.turned < rule["returns"]):
+                h.state, h.rot, h.hp, h.turned = "risen", rule["seconds"] * SEC or math.inf, self.b.hp[self.d["units"]["risen"]], h.turned + 1
+            elif rule["revive"] == "timer" and h.lives:
+                h.state, h.rot, h.lives = "wait", rule["seconds"] * SEC, h.lives - 1
             else:
                 h.state = "out"
 
@@ -315,7 +345,7 @@ class Game:
                     self.troop.remove(prey.pop())
             h.hp -= DT * turn * .55 * sum(self.b.sting.get(t, 0) * n for t, n in groups.items())
         if h.bites >= inf["bites"]:
-            h.state, h.turns, h.hp = "hero", h.turns + 1, h.full
+            h.state, h.turns, h.hp, h.bites = "hero", h.turns + 1, h.full, 0.0
             self.returned += 1
         elif h.hp <= 0 or h.rot <= 0:
             h.state = "out"
@@ -352,8 +382,15 @@ class Game:
 
     def rest(self, s, over):
         d, b, u = self.d, self.b, self.d["units"]
-        back = d["death"]["revive"] == "every" and s["revive"] and d["death"]["as"] != "stay"
+        when = d["death"]["revive"]
+        back = when == "every" and s["revive"] and d["death"]["as"] != "stay"
         for h in self.team:
+            if when == "timer" and s["life"]:
+                h.lives += s["life"]
+                if h.state == "out":
+                    h.state, h.rot, h.lives = "wait", d["death"]["seconds"] * SEC, h.lives - 1
+            if when == "chapter" and s["revive"] and h.state != "out":
+                h.state, h.hp = "hero", h.full
             if h.state != "hero" and back:
                 h.state, h.hp = "hero", h.full
             h.away, h.goal = 0.0, None
@@ -368,7 +405,7 @@ class Game:
         if s["clear"]:
             self.mob = []
         if "muster" in s:
-            self.join(u["soldier"], max(0, rules.amount(s["muster"], self.n) - sum(t == u["soldier"] for t, _hp in self.troop)))
+            self.join(u["soldier"], max(0, s["muster"] - sum(t == u["soldier"] for t, _hp in self.troop)))
         if s["mend"]:
             self.chief_hp = b.hp[self.chief] if self.chief and self.chief_hp > 0 else self.chief_hp
             for one in self.troop:
@@ -402,7 +439,7 @@ class Game:
                 self.join(unit, n)
         guards = [dict() for _ in s["finds"]]
         for f, count, p in s["sleepers"]:
-            n = rules.amount(count, self.n)
+            n = rules.count(d, count, self.n)
             if kind == "seek":
                 k = min(range(len(guards)), key=lambda k: math.dist(s["finds"][k], p))
                 if math.dist(s["finds"][k], p) < 11:
@@ -410,10 +447,9 @@ class Game:
             else:
                 self.send(f, n, max(4, math.dist(p, s["stop"]) * 1.2))
         todo = sorted(range(len(guards)), key=lambda k: b.far["finds"][i][k])
-        goal, found = rules.amount(s["need"], self.n) if kind == "seek" else 0, 0
-        for x in s["bosses"]:
+        goal, found = s["need"] if kind == "seek" else 0, 0
+        for x in [x for x in s["bosses"] if self.n >= x["from"] or not d["headcount"]["on"]]:
             self.send(x["foe"], 1, max(4, math.dist(x["at"], s["stop"]) * 1.2))
-            self.progress[x["foe"]] = 1 - (x.get("alone", 100) + (100 - x.get("alone", 100)) * (self.n - 1) / max(1, d["players"] - 1)) / 100
         walls = {k: d["stats"][t[0]]["hp"] for k, t in enumerate(s["targets"])}
         road = b.far.get("cargo", {}).get(i, 40)
         for h in self.team:
@@ -431,7 +467,7 @@ class Game:
                 if k not in sent and clock >= t:
                     sent.add(k)
                     if spot[0] != "#" or int(spot[1:]) in walls:
-                        self.send(foe, rules.amount(count, self.n), 1 if spot[0] == "@" else b.far["targets"][i][int(spot[1:])] if spot[0] == "#" else nests[spot])
+                        self.send(foe, rules.count(d, count, self.n), 1 if spot[0] == "@" else b.far["targets"][i][int(spot[1:])] if spot[0] == "#" else nests[spot])
             self.step(s)
             hands = [h for h in self.team if h.state == "hero" and h.away <= 0 and self.skill]
             press = min(1, sum(self.near().values()) / 25)
@@ -480,7 +516,7 @@ class Game:
         """달리기: 쓰러지지 않은 사람이 모두 들어왔나. 시간이 다 되면 late 대로."""
         out = [h for h in self.team if h.state == "hero" and h.left > 0]
         if self.t - start < s["seconds"] * SEC:
-            return not out
+            return not out and any(h.state == "hero" for h in self.team)
         if s["late"] == "lose" and out:
             self.lost = f"{s['id']} 늦음"
         for h in out:
@@ -497,7 +533,7 @@ class Game:
             self.lost = f"{s['id']} 지킬 것"
         elif below and sum(t == below[0] for t, _hp in self.troop) < below[1]:
             self.lost = f"{s['id']} 부대"
-        elif not any(h.state in ("hero", "risen") for h in self.team):
+        elif not any(h.state in ("hero", "risen", "wait") for h in self.team):
             self.lost = f"{s['id']} 전멸"
         elif self.t - start > STUCK:
             self.lost = f"{s['id']} 못 끝냄"
@@ -537,16 +573,22 @@ def guess(d) -> dict:
 
 
 def measure(d, stats, far=None, games=60, styles=None, workers=2) -> dict:
-    """방식 → 판의 목록. 인원은 party 이고, '혼자 아주 잘함' 만 한 명이다."""
-    far = far or guess(d)
+    """(방식, 인원) → 판의 목록. 제대로와 구경만은 혼자, 절반, 가득에서 모두 재고 나머지는 절반에서 잰다."""
+    far, (one, half, full) = far or guess(d), sizes(d)
     jobs = []
     for style in styles or STYLES:
         key = style.split(" ")[0]
         if style.endswith("없이") and not any(s[key] for s in d["sections"]):
             continue
-        jobs.append((d, stats, far, style, 1 if style == MAIN[4] else d["party"], range(games if style in MAIN[:1] else max(12, games // 2))))
+        for n in dict.fromkeys((one, half, full)) if style in (MAIN[0], MAIN[3]) else (half,):
+            jobs.append((d, stats, far, style, n, range(games if style in MAIN[:1] else max(12, games // 2))))
     with ProcessPoolExecutor(workers) as pool:
-        return {style: out for style, _n, out in pool.map(_batch, jobs)}
+        return {(style, n): out for style, n, out in pool.map(_batch, jobs)}
+
+
+def sizes(d) -> tuple[int, int, int]:
+    """난이도를 재는 세 인원: 혼자, 절반, 가득."""
+    return 1, (d["players"] + 1) // 2, d["players"]
 
 
 def mean(rows, key):
@@ -562,11 +604,11 @@ def reasons(rows) -> list[tuple[str, float]]:
 
 
 def report(d, table) -> str:
-    out = [f"[모의] {d['party']}명이 할 때. 이긴 비율 / 걸린 분 / 한 사람이 죽은 수 / 킬 / 남은 병사 / 많이 진 곳"]
-    for style, rows in table.items():
+    out = ["[모의] 이긴 비율 / 걸린 분 / 한 사람이 죽은 수 / 킬 / 남은 병사 / 많이 진 곳"]
+    for (style, n), rows in sorted(table.items(), key=lambda x: list(STYLES).index(x[0][0])):
         most = ", ".join(f"{k} {v:.0%}" for k, v in reasons(rows)[:3])
-        out.append(f"  {style:14s} {mean(rows, 'win'):4.0%}  {mean(rows, 'min'):4.1f}분  죽음 {mean(rows, 'died'):.1f}  킬 {mean(rows, 'kills'):3.0f}  병사 {mean(rows, 'troop'):.0f}  {most}")
-    rows = [r for r in table.get("제대로", []) if len(r["took"]) == len(d["sections"])]
+        out.append(f"  {n}명 {style:12s} {mean(rows, 'win'):4.0%}  {mean(rows, 'min'):4.1f}분  죽음 {mean(rows, 'died'):.1f}  킬 {mean(rows, 'kills'):3.0f}  병사 {mean(rows, 'troop'):.0f}  {most}")
+    rows = [r for r in table.get((MAIN[0], sizes(d)[1]), []) if len(r["took"]) == len(d["sections"])]
     if rows:
         out.append("  구역마다 싸운 초: " + ", ".join(f"{s['id']} {sum(r['took'][i] for r in rows) / len(rows):.0f}" for i, s in enumerate(d["sections"])))
     return "\n".join(out)
@@ -578,36 +620,39 @@ FIX = {"대장": "앞 구역에 mend 를 켜거나 muster 와 people 을 늘리�
 
 def judge(d, table) -> tuple[list[str], list[str]]:
     """(거절할 것, 알려 줄 것)"""
-    bad, note, n = [], [], d["party"]
-    rows, (low, high), say = table["제대로"], WIN[d["level"]], form.LEVELS[d["level"]]
-    win, long = mean(rows, "win"), mean([r for r in rows if r["win"]] or rows, "min")
-    worst = reasons(rows)[0][0] if reasons(rows) else ""
-    if "level" not in d["bend"]:
-        if win < low:
+    bad, note, (one, half, full) = [], [], sizes(d)
+    rows, (low, high), say = table[MAIN[0], half], WIN[d["level"]], form.LEVELS[d["level"]]
+    wins = {n: mean(table[MAIN[0], n], "win") for n in dict.fromkeys((one, half, full))}
+    win = wins[half]
+    for n, got in wins.items():
+        worst = reasons(table[MAIN[0], n])[0][0] if reasons(table[MAIN[0], n]) else ""
+        if "level" not in d["bend"] and got < low:
             spot, _, how = worst.partition(" ")
-            bad.append(f"sections[{spot}]: {n}명이 제대로 해도 {win:.0%} 이깁니다. level 이 {say} 이면 {low:.0%}~{high:.0%} 입니다. 여기서 가장 많이 집니다({how}). {FIX.get(how.split(' ')[0], '')}")
-        if win > high:
-            bad.append(f"sections.waves: {n}명이 {win:.0%} 이깁니다. level 이 {say} 이면 {low:.0%}~{high:.0%} 입니다. 뒤쪽 구역의 떼를 늘리거나 센 적을 섞으세요")
-    if win == 0:
-        bad.append("sections: 한 판도 못 이겼습니다. 깰 길이 있어야 합니다")
-    if not d["minutes"][0] <= long <= d["minutes"][1]:
-        bad.append(f"minutes: 끝까지 {long:.1f}분 걸립니다. 바란 것은 {d['minutes'][0]}~{d['minutes'][1]}분입니다. 구역 수나 seconds, 떼의 간격을 고치거나 minutes 를 고치세요")
-    idle = table["구경만"]
-    lazy = sum(r["win"] or r["why"].endswith("못 끝냄") for r in idle) / len(idle)       # 못 끝냈어도 부대가 끝없이 버틴 것은 센다
-    if lazy > IDLE:
-        bad.append(f"army, sections.waves: 사람이 아무것도 안 해도 {lazy:.0%} 이기거나 끝없이 버팁니다. 부대를 줄이거나 떼를 늘려 사람이 할 일을 만드세요")
+            bad.append(f"sections[{spot}]: {n}명이 제대로 해도 {got:.0%} 이깁니다. level 이 {say} 이면 {low:.0%}~{high:.0%} 입니다. 여기서 가장 많이 집니다({how}). {FIX.get(how.split(' ')[0], '')}. "
+                       + ("혼자만 어려우면 waves 의 수를 줄이고 headcount.grow 를 올리세요" if n == one else "여럿이 어려우면 headcount.grow 를 줄이세요"))
+        elif "level" not in d["bend"] and got > high:
+            bad.append(f"sections.waves: {n}명이 {got:.0%} 이깁니다. level 이 {say} 이면 {low:.0%}~{high:.0%} 입니다. " + ("waves 의 수를 늘리세요" if n == one else "headcount.grow 를 올리거나 뒤쪽 구역의 떼를 늘리세요"))
+        if got == 0:
+            bad.append(f"sections: {n}명으로는 한 판도 못 이겼습니다. 깰 길이 있어야 합니다")
+        long = mean([r for r in table[MAIN[0], n] if r["win"]] or table[MAIN[0], n], "min")
+        if not d["minutes"][0] <= long <= d["minutes"][1]:
+            bad.append(f"minutes: {n}명이 끝까지 {long:.1f}분 걸립니다. 바란 것은 {d['minutes'][0]}~{d['minutes'][1]}분입니다. 구역 수나 seconds, 떼의 간격을 고치거나 minutes 를 고치세요")
+        idle = table[MAIN[3], n]
+        lazy = sum(r["win"] or r["why"].endswith("못 끝냄") for r in idle) / len(idle)       # 못 끝냈어도 부대가 끝없이 버틴 것은 센다
+        if lazy > IDLE:
+            bad.append(f"army, sections.waves: {n}명이 아무것도 안 해도 {lazy:.0%} 이기거나 끝없이 버팁니다. 부대를 줄이거나 떼를 늘려 사람이 할 일을 만드세요")
+    if d["headcount"]["on"] and "level" not in d["bend"] and one < half and wins[one] > max(wins[half], wins[full]) + .1:
+        bad.append(f"headcount: 혼자({wins[one]:.0%})가 여럿일 때({wins[half]:.0%}, {wins[full]:.0%})보다 쉽습니다. waves 의 수를 늘리고 grow 를 줄이세요")
     for style, top, what in (("숨기만", .3, "부대 뒤에 숨기만 해도"), ("대충", win * .9, "아무것도 안 쓰고 앞에 서기만 해도")):
-        got = mean(table[style], "win")
+        got = mean(table[style, half], "win")
         if got > top and d["level"] != "easy":
             note.append(f"{what} {got:.0%} 이깁니다. 고를 것이 뜻이 있는지 보세요")
-    if table[MAIN[4]] and mean(table[MAIN[4]], "win") == 0:
-        note.append(f"아주 잘하는 사람도 혼자서는 못 깹니다. {n}명에 맞춘 맵이면 그럴 수 있습니다. 많이 지는 곳: {reasons(table[MAIN[4]])[0][0]}")
     if d["death"]["as"] == "turn":
         died, back = sum(r["deaths"] for r in rows), sum(r["back"] for r in rows)
         note.append(f"한 사람이 한 판에 {mean(rows, 'died'):.1f}번 죽고, 좀비가 된 뒤 {back / max(1, died):.0%} 가 물어서 돌아옵니다")
     kills = mean(rows, "kills")
     note += [f"skills[{i}]: {s['by']['kills']}킬에 배우는데 한 사람이 한 판에 {kills:.0f}킬쯤 합니다. 거의 못 배웁니다" for i, s in enumerate(d["skills"]) if s["by"].get("kills", 0) > kills]
-    for style, got in table.items():
+    for (style, _n), got in table.items():
         if style.endswith("없이") and mean(rows, "score") - mean(got, "score") < .005:
             note.append(f"sections.{style.split(' ')[0]}: 안 써도 결과가 거의 같습니다. 어려운 구역에 놓거나 효과를 키우면 고를 것이 됩니다")
     full = [r for r in rows if len(r["took"]) == len(d["sections"])]
@@ -628,11 +673,13 @@ def main():
     ap.add_argument("design")
     ap.add_argument("--games", type=int, default=40)
     ap.add_argument("--log", action="store_true", help="한 판을 구역마다 적는다")
+    ap.add_argument("--people", type=int, help="--log 에서 몇 명이 하나. 안 적으면 절반")
     args = ap.parse_args()
     d, stats = form.expand(form.load(args.design)), recipe.unit_stats()
     if args.log:
-        g = Game(Book(d, stats, guess(d)), d["party"], "제대로", 1).play()
-        print(f"{d['party']}명: {'이김' if not g.lost else '짐 ' + g.lost} {g.t / 60:.1f}분")
+        n = args.people or sizes(d)[1]
+        g = Game(Book(d, stats, guess(d)), n, "제대로", 1).play()
+        print(f"{n}명: {'이김' if not g.lost else '짐 ' + g.lost} {g.t / 60:.1f}분")
         for name, took, change, chief, states, kills in g.log:
             print(f"  {name:10s} {took:4.0f}초  병사 {change:+d}  대장 {chief:.0f}  {' '.join(states)}  킬 {kills}")
         return

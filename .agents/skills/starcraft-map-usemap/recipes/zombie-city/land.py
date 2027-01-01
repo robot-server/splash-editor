@@ -356,7 +356,7 @@ def check(cli, d, fixed, ruined, stats):
     def mid(p):
         return round((p[0] + .5) * 32), round((p[1] + .5) * 32)
     solid, secs = [shape(n, x, y) for n, x, y, *_ in ruined], d["sections"]
-    gates = [[shape(d["units"]["wall"], *mid(p)) for p in recipe.gate_spots(s)] if "gate" in s else [] for s in secs]
+    gates = [[shape(d["units"]["wall"], *mid(p)) for p in recipe.gate_spots(s, d["units"]["wall"])] if "gate" in s else [] for s in secs]
     solid += [shape(s["guard"]["unit"], *mid(s["guard"]["at"])) for s in secs if "guard" in s]
     big = body_grid(mini, w, h, solid)
     bad, far = [], {"legs": [], "nests": [], "finds": [], "people": [], "targets": [], "vias": {}}

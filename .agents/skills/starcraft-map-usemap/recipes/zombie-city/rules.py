@@ -4,35 +4,48 @@
 구역의 할 일은 KIND 마다 함수 하나(march seek hold boss escort raze run)이고, 끝나면 go 를 DONE 으로 적는다.
 
 한 바퀴(약 0.084초, 2프레임)는 P1 → P8 차례로 돈다. 단계는 P8 의 맨 끝에서만 넘어가므로 어느 트리거든 단계 값을
-꼭 한 바퀴씩 본다. 기다림(Wait)은 P6 의 하이퍼 트리거에만 있고, 나머지는 모두 바퀴 수를 센다.
+꼭 한 바퀴씩 본다. 기다림(Wait)은 P8 의 하이퍼 트리거에만 있고, 나머지는 모두 바퀴 수를 센다.
 판 전체의 값은 P8 칸에, 사람의 값은 그 사람이 제 칸에만 적는다. 게임은 빈 자리나 나간 사람 칸에 적는 것을 무시한다.
 """
 from __future__ import annotations
 
+import functools
+import os
+import sys
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
+import unit_facts  # noqa: E402
+
 SEP = "\n\n//-----------------------------------------------------------------//\n\n"
-ME, PROPS, ARMY, HORDE = "Current Player", "Player 6", "Player 7", "Player 8"
+ME, ARMY, HORDE, NEUTRAL = "Current Player", "Player 7", "Player 8", "Player 12"     # 중립은 트리거를 못 돌리고 값도 못 담는다. Bring 과 Give 로만 다룬다
 CLOCK = 8                                    # 화면 시계 1초는 8바퀴
 TICK = 2 / 23.81                             # 한 바퀴의 실제 초
 INTRO, MOVE, FIGHT, DONE, WON, LOST = range(1, 7)
 INTRO_T, DONE_T, END_T, PULSE, STEP = 90, 56, 70, 96, 16
-HUMAN, RISEN, OUT = 0, 1, 2
+HUMAN, RISEN, OUT = 0, 1, 2                  # wait 에서 RISEN 은 목숨을 쓰고 기다리는 중이다
+GONE_T = 36                                  # 끝난 사람에게 글을 보여 주고 지게 하기까지. 실제 3초
 BY_LEAD, BY_GUARD, BY_ALL, BY_LATE, BY_FEW = range(1, 6)
 
 # 값을 담는 칸. 이 맵에 나올 수 없는 건물의 죽은 수라 저절로 바뀌지 않는다.
 VARS = {"phase": "Protoss Temple", "stage": "Psi Disrupter", "beat": "Power Generator", "go": "Overmind Cocoon", "alive": "Stasis Cell/Prison",
         "pulse": "Protoss Nexus", "crush": "Protoss Pylon", "tripped": "Protoss Assimilator", "found": "Protoss Photon Cannon", "why": "Warp Gate",
-        "way": "Protoss Observatory", "past": "Protoss Gateway", "party": "Protoss Fleet Beacon", "news": "Protoss Forge", "prey": "Protoss Stargate",
+        "way": "Protoss Observatory", "past": "Protoss Gateway", "party": "Protoss Fleet Beacon", "heads": "Ion Cannon", "news": "Protoss Forge", "prey": "Protoss Stargate",
         "seen": "Protoss Arbiter Tribunal", "here": "Protoss Citadel of Adun", "push": "Protoss Cybernetics Core", "step": "Protoss Templar Archives",
         "away": "Protoss Robotics Support Bay", "late": "Protoss Shield Battery", "choosing": "Protoss Robotics Facility",
+        "inside": "Protoss Marker",
         "open0": "Xel'Naga Temple", "open1": "Khaydarin Crystal Formation", "open2": "Zerg Marker", "open3": "Terran Marker"}
 MINE = {"state": "Protoss Temple", "turns": "Psi Disrupter", "rot": "Power Generator", "lost": "Overmind Cocoon", "class": "Stasis Cell/Prison", "birth": "Protoss Nexus",
-        "swap": "Protoss Pylon", "joined": "Protoss Assimilator", **{f"offer{i}": n for i, n in enumerate(("Warp Gate", "Protoss Observatory", "Protoss Gateway", "Protoss Fleet Beacon"))},
+        "swap": "Protoss Pylon", "joined": "Protoss Assimilator", "bit": "Xel'Naga Temple", "lives": "Khaydarin Crystal Formation", **{f"offer{i}": n for i, n in enumerate(("Warp Gate", "Protoss Observatory", "Protoss Gateway", "Protoss Fleet Beacon"))},
         **{f"skill{i}": n for i, n in enumerate(("Protoss Forge", "Protoss Stargate", "Protoss Arbiter Tribunal", "Protoss Citadel of Adun", "Protoss Cybernetics Core",
                                                  "Protoss Templar Archives", "Protoss Robotics Support Bay", "Protoss Shield Battery"))}}
 MARKS = {"find": "Terran Beacon", "fork": "Zerg Beacon", "pick": "Protoss Beacon", "offer": "Terran Flag Beacon"}     # 이름은 종류마다 하나라 쓰임마다 다른 비콘
-CHOOSER = "Terran Civilian"                  # 군인을 고르기 전까지 움직이는 유닛
-UNARMED = {"Terran Civilian"}                # 어택땅 대신 그냥 걷게 한다
-BLAST = "Terran Science Vessel"              # 만들자마자 죽여 폭발만 보여 준다
+CHOOSER = "Terran Civilian"                  # 군인을 고르기 전까지 움직이는 유닛. pick.unit 으로 바꾼다
+BLASTS = ("Terran Science Vessel", "Terran Battlecruiser", "Terran Wraith", "Terran Dropship", "Terran Goliath", "Protoss Arbiter", "Protoss Shuttle")     # 만들자마자 죽여 폭발만 보여 준다. 설계에 안 나오는 첫 번째를 쓴다
+SPARE = ("Zerg Flag Beacon", "Protoss Flag Beacon", "Floor Gun Trap", "Floor Missile Trap", "Left Pit Door", "Right Pit Door", "Left Upper Level Door", "Right Upper Level Door",
+         "Left Wall Missile Trap", "Right Wall Missile Trap", "Left Wall Flame Trap", "Right Wall Flame Trap")     # 설계가 VARS 의 건물을 쓰면 대신 셈에 쓰는 것
+AMMO = {"Protoss Carrier": 8, "Gantrithor (Carrier)": 8}      # 채워 두는 탄. 나머지(리버)는 5
+LARVA = {"Zerg Hatchery", "Zerg Lair", "Zerg Hive"}
+LOOSE = {"Flag", "Young Chrysalis", "Psi Emitter", "Data Disc", "Khaydarin Crystal", "Uraj Crystal", "Khalis Crystal"}        # 바닥에 놓는 물건
 SOUNDS = {k: f"sound\\Misc\\{v}.wav" for k, v in {"start": "Transmission", "ambush": "ZRescue", "done": "TRescue", "turned": "ZOvTra01", "returned": "PRescue",
                                                   "found": "Button", "lose": "YouLose", "win": "YouWin"}.items()}
 
@@ -56,8 +69,76 @@ def ticks(seconds) -> int:
     return round(seconds * CLOCK)
 
 
-def amount(pair, people) -> int:
-    return int(pair[0] + pair[1] * people)
+def helper(d) -> bool:
+    """아군 컴퓨터(P7)가 있어야 하나. 부대, 지킬 것, 짐, 합류하는 병사가 하나도 없으면 그 자리도 사람이 앉는다."""
+    return bool(d["army"] or "commander" in d["units"] or any(s["kind"] == "ally" for s in d["skills"]) or any(s.get(k) for s in d["sections"] for k in ("guard", "cargo", "people", "muster"))
+                or any("gift" in w for f in d.get("options", {}).get("forks", []) for w in f["ways"].values()))
+
+
+def seats(d) -> int:
+    """사람이 앉을 수 있는 가장 많은 자리."""
+    return 6 if helper(d) else 7
+
+
+def props(d) -> str:
+    """물건의 주인. 부대가 있으면 부대의 자리, 없으면 적의 자리를 같이 쓴다. 모두 무적이라 누구도 안 때린다. 맞거나 쏠 수 있는 것(연료통, 빈 차, 견본, 숨은 시민)은 중립이다."""
+    return ARMY if helper(d) else HORDE
+
+
+@functools.cache
+def armed(unit) -> bool:
+    return bool(unit_facts.gun(unit) or unit_facts.gun(unit, "air"))
+
+
+def meek(unit) -> bool:
+    """어택땅 대신 그냥 걷게 할 유닛. 의무병은 어택땅으로 가며 치료한다."""
+    return not armed(unit) and unit != "Terran Medic"
+
+
+def hidden(unit) -> bool:
+    """탐지가 없으면 못 때리는 유닛."""
+    return unit == "Zerg Lurker" or unit_facts.table()[unit]["permanent_cloak"]
+
+
+def keeper(d, unit) -> str:
+    """놓아두는 것의 주인. 쏘거나 돌아다니거나 라바를 낳는 것은 중립이 갖고, 나머지는 물건의 주인이 갖는다."""
+    return props(d) if unit in LOOSE or unit_facts.building(unit) and not armed(unit) and unit not in LARVA else NEUTRAL
+
+
+def chooser(d) -> str:
+    return d.get("pick", {}).get("unit", CHOOSER)
+
+
+def cast_of(d) -> dict[str, list[str]]:
+    """주인 → 그 주인이 움직이는 유닛. ME 는 사람."""
+    u = d["units"]
+    return {ME: [*(h["unit"] for h in d["heroes"]), *(u[r] for r in ("vehicle", "risen") if r in u)], ARMY: troop(d) + ([u["commander"]] if "commander" in u else []), HORDE: list(d["foes"].values())}
+
+
+def blast(d) -> str:
+    return next(b for b in BLASTS if b not in {x for v in cast_of(d).values() for x in v} | {s["cargo"]["unit"] for s in d["sections"] if "cargo" in s})
+
+
+def slots(d) -> dict[str, str]:
+    """값을 담는 칸. 설계가 P8 에서 부수는 건물과 겹치면 남는 칸으로 옮긴다."""
+    taken = {t[0] for s in d["sections"] for t in s["targets"]} | ({d["units"]["wall"]} if "wall" in d["units"] else set())
+    spare = iter(x for x in SPARE if x not in taken)
+    return {k: next(spare) if v in taken else v for k, v in VARS.items()}
+
+
+def count(d, pair, people) -> int:
+    """people 명이 게임에 있을 때 나오는 적의 수. pair 는 [혼자, 가득]. 보정을 끄면 언제나 가득 찬 수다."""
+    low, high = pair
+    if not d["headcount"]["on"] or d["players"] < 2:
+        return high
+    top = d["players"]
+    return round(low + (high - low) * ((grown(d, people) - 1) / (grown(d, top) - 1) if grown(d, top) > 1 else (people - 1) / (top - 1)))
+
+
+def grown(d, people) -> float:
+    """people 명일 때 적이 혼자일 때의 몇 배인가."""
+    grow = d["headcount"]["grow"]
+    return grow[people - 1] if isinstance(grow, list) else 1 + grow * (people - 1)
 
 
 def last_wave(section) -> int:
@@ -87,8 +168,10 @@ class Rules:
     def __init__(self, d, say):
         self.d, self.say, self.u = d, say, d["units"]
         self.people = [f"Player {i}" for i in range(1, d["players"] + 1)]
-        self.crowd = [self.people, [PROPS], [ARMY], [HORDE]]
+        self.props, self.slots, self.chooser, self.blast = props(d), slots(d), chooser(d), blast(d)
+        self.crowd = [self.people, [ARMY], [HORDE]]
         self.out = {id(k): [] for k in self.crowd}
+        self.due = {}
         self.sounds = {**SOUNDS, **d["sounds"]}
         self.heroes = [h["unit"] for h in d["heroes"]]
         self.first = [i for i, h in enumerate(d["heroes"]) if h["start"]]
@@ -110,21 +193,19 @@ class Rules:
             self.out[id(self.crowd[0])].append(trig([p], *make(i)))
 
     def army(self, conds, acts, keep=True):
-        self.add(self.crowd[2], conds, acts, keep)
+        self.add(self.crowd[1], conds, acts, keep)
 
     def horde(self, conds, acts, keep=True):
-        self.add(self.crowd[3], conds, acts, keep)
+        self.add(self.crowd[2], conds, acts, keep)
 
-    @staticmethod
-    def var(name, how, n):
-        return f'Deaths("{HORDE}", "{VARS[name]}", {how}, {n})'
+    def var(self, name, how, n):
+        return f'Deaths("{HORDE}", "{self.slots[name]}", {how}, {n})'
 
     def is_(self, name, n):
         return self.var(name, "Exactly", n)
 
-    @staticmethod
-    def put(name, how, n):
-        return f'Set Deaths("{HORDE}", "{VARS[name]}", {how}, {n})'
+    def put(self, name, how, n):
+        return f'Set Deaths("{HORDE}", "{self.slots[name]}", {how}, {n})'
 
     def set_(self, name, n):
         return self.put(name, "Set To", n)
@@ -154,19 +235,17 @@ class Rules:
     def men(how="At least", n=1, where=None):
         return f'Bring("{ME}", "Men", "{where}", {how}, {n})' if where else f'Command("{ME}", "Men", {how}, {n})'
 
-    @staticmethod
-    def boom(where, n=1):
-        return [f'Create Unit("{PROPS}", "{BLAST}", {n}, "{where}")', f'Kill Unit("{PROPS}", "{BLAST}")']
+    def boom(self, where, n=1):
+        return [f'Create Unit("{self.props}", "{self.blast}", {n}, "{where}")', f'Kill Unit("{self.props}", "{self.blast}")']
 
     @staticmethod
     def side(human: bool):
         """사람 편인지 좀비 편인지. 좀비가 된 사람은 다른 사람과 부대를 적으로 본다."""
-        return [f'Set Alliance Status("Force 1", {"Ally" if human else "Enemy"})', f'Set Alliance Status("{HORDE}", {"Enemy" if human else "Ally"})',
-                f'Set Alliance Status("{PROPS}", Ally)']
+        return [f'Set Alliance Status("Force 1", {"Ally" if human else "Enemy"})', f'Set Alliance Status("{HORDE}", {"Enemy" if human else "Ally"})']
 
     def go_to(self, where, types=None):
         """부대를 보낸다. 짐(cargo)까지 끌려가지 않게 유닛 종류마다 따로 시킨다."""
-        return [f'Order("{ARMY}", "{t}", "Anywhere", "{where}", {"move" if t in UNARMED else "attack"})' for t in types or self.troop]
+        return [f'Order("{ARMY}", "{t}", "Anywhere", "{where}", {"move" if meek(t) else "attack"})' for t in types or self.troop]
 
     # --- 전체 ---
     def build(self, extra: str = "") -> str:
@@ -183,31 +262,58 @@ class Rules:
         out = [t for k in self.crowd for t in self.out[id(k)][:]]
         if extra.strip():                    # 얹은 트리거는 P8 의 단계 넘기기보다 앞에 둔다
             out.append(extra.strip())
-        hyper = trig([PROPS], [], ["Wait(0)"] * 63)
+        hyper = trig([HORDE], [], ["Wait(0)"] * 63)
         return SEP.join(out + self.end + [hyper] * 3) + "\n"
 
     def start(self):
         pick = self.d["crew"] == "pick"
         self.human([], [*self.side(True), f'Set Mission Objectives("{esc(self.say("objectives"))}")', *self.text("intro"),
-                        "Leaderboard Computer Players(disabled)", f'Leader Board Kills("{esc(self.say("board"))}", "Men")', 'Center View("start")', 'Run AI Script("+Vi6")',
-                        *([f'Create Unit("{ME}", "{CHOOSER}", 1, "start")', *self.text("pick")] if pick else [self.my_("birth", "Set To", 1)])], keep=False)
+                        "Leaderboard Computer Players(disabled)", f'Leader Board Kills("{esc(self.say("board"))}", "Men")', 'Center View("start")', *(['Run AI Script("+Vi6")'] if helper(self.d) else []),
+                        *([f'Create Unit("{ME}", "{self.chooser}", 1, "start")', *self.text("pick")] if pick else [self.my_("birth", "Set To", 1)])], keep=False)
         for i, p in enumerate(self.people):  # 자리 번호대로 돌아가며 맡는다. 고르기에서는 안 고른 사람의 것
             c = self.first[i % len(self.first) if self.d["crew"] != "same" else 0]
             if c:
                 self.out[id(self.crowd[0])].append(trig([p], [], [self.my_("class", "Set To", c)], keep=False))
         if pick:
-            idle = f'Command("{ME}", "{CHOOSER}", At least, 1)'
-            take = [f'Remove Unit("{ME}", "{CHOOSER}")', self.my_("birth", "Set To", 1), self.wav("found")]
+            idle = f'Command("{ME}", "{self.chooser}", At least, 1)'
+            take = [f'Remove Unit("{ME}", "{self.chooser}")', self.my_("birth", "Set To", 1), self.wav("found")]
             for k, c in enumerate(self.first):
-                self.human([self.is_("phase", INTRO), f'Bring("{ME}", "{CHOOSER}", "pad{k}", At least, 1)'], [self.my_("class", "Set To", c), *take])
+                self.human([self.is_("phase", INTRO), f'Bring("{ME}", "{self.chooser}", "pad{k}", At least, 1)'], [self.my_("class", "Set To", c), *take])
             self.human([self.is_("phase", INTRO), idle], [self.set_("choosing", 1)])
             self.human([self.var("phase", "At least", MOVE), idle], take)
+        self.supply()
         self.births()
-        self.add(self.crowd[1], [], ['Set Alliance Status("Force 1", Ally)', f'Set Alliance Status("{HORDE}", Ally)'], keep=False)
-        self.army([], ['Set Alliance Status("Force 1", Ally)', f'Set Alliance Status("{HORDE}", Enemy)']
-                  + [f'Run AI Script("+Vi{i}")' for i in range(len(self.people))], keep=False)
-        self.horde([], ['Set Alliance Status("Force 1", Enemy)', f'Set Alliance Status("{PROPS}", Ally)', self.set_("phase", INTRO),
+        if helper(self.d):
+            self.army([], ['Set Alliance Status("Force 1", Ally)', f'Set Alliance Status("{HORDE}", Enemy)']
+                      + [f'Run AI Script("+Vi{i}")' for i in range(len(self.people))], keep=False)
+        self.horde([], ['Set Alliance Status("Force 1", Enemy)', self.set_("phase", INTRO),
                         self.set_("beat", 0)], keep=False)
+
+    def supply(self):
+        """맵이 챙겨야 하는 유닛을 쓸 때만: 탄을 채우고, 숨은 유닛을 볼 수 있게 한다.
+
+        시야를 켜는 쪽이 상대의 시야를 받으면 그 상대의 숨은 유닛도 보인다(OpenBW unit_calculate_detected_flags).
+        """
+        who = cast_of(self.d)
+        for owner, units in who.items():
+            crowd = {ME: self.crowd[0], ARMY: self.crowd[1], HORDE: self.crowd[2]}[owner]
+            for unit in dict.fromkeys(x for x in units if x in unit_facts.AMMO):
+                self.add(crowd, [self.is_("pulse", 2)], [f'Modify Unit Hanger Count("{owner}", "{unit}", {AMMO.get(unit, 5)}, 0, "Anywhere")'])
+        people = [f'Run AI Script("+Vi{i}")' for i in range(len(self.people))]
+        if any(map(hidden, who[HORDE])):
+            self.human([], ['Run AI Script("+Vi7")'], keep=False)
+            if helper(self.d):
+                self.army([], ['Run AI Script("+Vi7")'], keep=False)
+        if any(map(hidden, who[ME] + who[ARMY])):
+            self.horde([], people + (['Run AI Script("+Vi6")'] if helper(self.d) else []), keep=False)
+        if "risen" in self.u and hidden(self.u["risen"]):
+            self.human([], people, keep=False)
+
+    def clear(self, unit, where, how="Remove"):
+        """놓아둔 것을 치운다. 중립 것은 받아서 치운다."""
+        mine = keeper(self.d, unit)
+        take = [] if mine == self.props else [f'Give Units to Player("{mine}", "{self.props}", "{unit}", All, "{where}")']
+        return [*take, f'{how} Unit At Location("{self.props}", "{unit}", All, "{where}")']
 
     def births(self):
         """군인이 나온다. birth 1 은 제자리, 2 는 부대 곁. 무엇이 나올지는 class 가 정한다."""
@@ -219,12 +325,15 @@ class Rules:
     def follow(self):
         """사람과 부대를 따라다니는 자리. 유닛이 없을 때는 옮기지 않는다. 옮기면 맵 한가운데로 튄다."""
         self.each(lambda i: ([self.men()], [f'Move Location("{ME}", "Men", "Anywhere", "{k}{i}")' for k in ("me", "near")]))
-        # 사람 유닛이 아무 까닭으로든 사라지면 쓰러진 것으로 친다. 나올 자리가 막혀 유닛이 안 만들어진 때를 위한 것이다
-        live = [self.my("state", "At most", RISEN), self.var("phase", "At least", MOVE), self.var("phase", "At most", DONE)]
+        # 나올 자리가 막혀 유닛이 안 만들어졌으면 다시 만든다. 죽은 것으로 치면 안 된다
+        turns = self.d["death"]["as"] != "wait"
+        live = [self.my("state", "At most", RISEN if turns else HUMAN), self.var("phase", "At least", MOVE), self.var("phase", "At most", DONE)]
         self.human([*live, self.men("At most", 0)], [self.my_("lost", "Add", 1)])
         self.human([self.men()], [self.my_("lost", "Set To", 0)])
-        self.human([self.my("lost", "At least", 24)], [self.my_("lost", "Set To", 0), self.my_("state", "Set To", OUT)])
-        self.human([self.my("state", "At most", RISEN if self.d["death"]["as"] == "turn" else HUMAN)], [self.set_("alive", 1)])
+        self.human([self.my("lost", "At least", 24), self.my("state", "Exactly", HUMAN)], [self.my_("lost", "Set To", 0), self.my_("birth", "Set To", 2)])
+        if turns:
+            self.human([self.my("lost", "At least", 24), self.my("state", "Exactly", RISEN)], [self.my_("lost", "Set To", 0), f'Create Unit("{ME}", "{self.u["risen"]}", 1, "hq")'])
+        self.human([self.my("state", "At most", HUMAN if self.d["death"]["as"] == "stay" else RISEN)], [self.set_("alive", 1)])
         # 떼가 쫓을 사람. 그 자리가 비었거나 쓰러졌으면 P8 이 다음 사람으로 넘긴다
         self.each(lambda i: ([self.is_("prey", i - 1), self.my("state", "Exactly", HUMAN), self.men()], [f'Move Location("{ME}", "Men", "Anywhere", "feet")', self.set_("seen", 1)]))
         if self.lead:
@@ -236,18 +345,31 @@ class Rules:
             self.human([self.my("state", "Exactly", HUMAN), self.men()], [f'Move Location("{ME}", "Men", "Anywhere", "hq")'])
 
     def death(self):
-        """사람이 죽으면. turn 좀비가 되어 물어서 돌아온다, wait 쓰러져 기다린다, stay 끝까지 좀비 편."""
-        d, how = self.d, self.d["death"]["as"]
+        """사람이 죽으면. turn 좀비가 되어 물어서 돌아온다, wait 목숨을 쓰고 기다린다, stay 끝까지 좀비 편.
+
+        turn 의 기본은 배운 맵 그대로다: 좀비가 되는 것은 returns 번까지고, 좀비로 죽거나 그 뒤에 또 죽으면 그 사람은 진다.
+        revive 가 every 일 때만 좀비로 죽어도 구역이 끝나면 다시 산다.
+        """
+        d, rule = self.d, self.d["death"]
+        how, every = rule["as"], rule["revive"] == "every"
         risen, soldier = self.u.get("risen"), self.u.get("soldier")
-        down = [self.my_("state", "Set To", OUT), *self.side(True), *self.text("down"), 'Center View("hq")']
+        fall = [self.my_("state", "Set To", OUT), self.my_("rot", "Set To", 0), *self.side(True), 'Center View("hq")']
+        down = [*fall, *self.text("down")]
+        timer = how == "wait" and rule["revive"] == "timer"
+        if timer:
+            self.human([], [self.my_("lives", "Set To", rule["lives"])], keep=False)
         for unit in self.heroes:
             dead = [f'Deaths("{ME}", "{unit}", At least, 1)', self.my("state", "Exactly", HUMAN)]
             reset = f'Set Deaths("{ME}", "{unit}", Set To, 0)'
+            if timer:
+                self.human([*dead, self.my("lives", "At least", 1)], [reset, *fall, self.wav("turned")])
             if how == "wait":
                 self.human(dead, [reset, *down, self.wav("turned")])
-            else:
-                self.each(lambda i: (dead, [reset, self.my_("state", "Set To", RISEN), self.my_("rot", "Set To", 0), self.my_("joined", "Set To", 1), *self.side(False),
-                                            f'Create Unit("{ME}", "{risen}", 1, "me{i}")', *self.text("turned"), self.wav("turned"), self.set_("news", 1)]))
+                continue
+            if how == "turn" and not every:
+                self.human([*dead, self.my("turns", "At least", rule["returns"])], [reset, *down, self.wav("turned")])
+            self.each(lambda i: (dead, [reset, self.my_("state", "Set To", RISEN), self.my_("rot", "Set To", 0), self.my_("joined", "Set To", 1), self.my_("turns", "Add", 1), *self.side(False),
+                                        f'Create Unit("{ME}", "{risen}", 1, "me{i}")', *self.text("turned"), self.wav("turned"), self.set_("news", 1)]))
         if how != "wait":
             self.human([f'Deaths("{ME}", "{risen}", At least, 1)', self.my("state", "Exactly", RISEN)], [f'Set Deaths("{ME}", "{risen}", Set To, 0)', *down])
             self.human([self.is_("news", 2)], self.text("ally_turned"))
@@ -255,23 +377,49 @@ class Rules:
         rise = [f'Remove Unit("{ME}", "{risen}")', f'Set Deaths("{ME}", "{risen}", Set To, 0)'] if risen else []
         back = [*rise, self.my_("state", "Set To", HUMAN), self.my_("rot", "Set To", 0), *self.side(True)]
         if how == "turn":
-            live = [self.my("state", "Exactly", RISEN), self.var("phase", "At least", MOVE), self.var("phase", "At most", FIGHT)]
+            self.bite(back)
+        if timer:
+            self.human([self.my("state", "Exactly", OUT), self.my("lives", "At least", 1)],
+                       [self.my_("state", "Set To", RISEN), self.my_("rot", "Set To", 0), self.my_("lives", "Subtract", 1), *self.text("waiting")])
+            self.human([self.my("state", "Exactly", RISEN)], [self.my_("rot", "Add", 1)])
+            self.human([self.my("state", "Exactly", RISEN), self.my("rot", "At least", ticks(rule["seconds"]))],
+                       [*back, self.my_("birth", "Set To", 2), *self.text("revived"), self.wav("returned")])
+        for n, s in enumerate(d["sections"], 1):
+            if timer and s["life"]:
+                self.human([*self.at(n, DONE), self.is_("beat", 8)], [self.my_("lives", "Add", s["life"]), *self.text("life", n=s["life"])])
+            if every and how == "stay":      # 좀비 편은 다음 구역에서 떼와 함께 다시 나온다
+                spot = next((f"s{n} nest {k}" for k in s["nests"]), None)
+                if spot:
+                    self.human([*self.at(n, MOVE), self.is_("beat", 6), self.my("state", "At least", RISEN), self.men("At most", 0)],
+                               [self.my_("state", "Set To", RISEN), *self.side(False), f'Create Unit("{ME}", "{risen}", 1, "{spot}")', f'Center View("{spot}")', *self.text("revived")])
+            elif every and s["revive"]:
+                self.human([*self.at(n, DONE), self.is_("beat", 8), self.my("state", "At least", RISEN)],
+                           [*back, self.my_("birth", "Set To", 2), *self.text("revived"), self.wav("returned")])
+            elif rule["revive"] == "chapter" and s["revive"]:       # 아직 안 진 사람은 모두 새 군인을 받는다. 군인이던 사람은 체력이 찬다
+                self.human([*self.at(n, DONE), self.is_("beat", 8), self.my("state", "Exactly", HUMAN)], [f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "Anywhere")'])
+                self.human([*self.at(n, DONE), self.is_("beat", 8), self.my("state", "Exactly", RISEN)],
+                           [*back, self.my_("birth", "Set To", 2), *self.text("revived"), self.wav("returned")])
+        if rule["out"] == "defeat":
+            gone = self.my("state", "Exactly", OUT)
+            self.human([gone], [self.my_("rot", "Add", 1)])
+            self.human([gone, self.my("rot", "At least", GONE_T)], ["Defeat()"], keep=False)
+            for i, p in enumerate(self.people, 1):
+                self.human([self.my("state", "Exactly", OUT, p)], self.text("ally_out", who=i), keep=False)
+
+    def bite(self, back):
+        """아군을 bites 명 죽이면 군인으로 돌아온다. 부대의 병사도, 다른 사람의 군인도 친다. 죽인 수는 판 내내 쌓인다."""
+        rule, risen, soldier = self.d["death"], self.u["risen"], self.u["soldier"]
+        live = [self.my("state", "Exactly", RISEN), self.var("phase", "At least", MOVE), self.var("phase", "At most", FIGHT)]
+        if rule["seconds"]:
             self.human(live, [self.my_("rot", "Add", 1)])
-            self.human([*live, self.my("rot", "At least", ticks(d["death"]["seconds"]))], [self.my_("rot", "Set To", 0), f'Kill Unit("{ME}", "{risen}")'])
-            for k in range(d["death"]["returns"]):
-                self.human([self.my("state", "Exactly", RISEN), self.my("turns", "Exactly", k), f'Kill("{ME}", "{soldier}", At least, {d["death"]["bites"] * (k + 1)})',
-                            f'Command("{ME}", "{risen}", At least, 1)'],
-                           [*back, self.my_("birth", "Set To", 1), self.my_("turns", "Add", 1), *self.text("returned"), self.wav("returned")])
-        if d["death"]["revive"] == "every":
-            for n, s in enumerate(d["sections"], 1):
-                if how == "stay":            # 좀비 편은 다음 구역에서 떼와 함께 다시 나온다
-                    spot = next((f"s{n} nest {k}" for k in s["nests"]), None)
-                    if spot:
-                        self.human([*self.at(n, MOVE), self.is_("beat", 6), self.my("state", "At least", RISEN), self.men("At most", 0)],
-                                   [self.my_("state", "Set To", RISEN), *self.side(False), f'Create Unit("{ME}", "{risen}", 1, "{spot}")', f'Center View("{spot}")', *self.text("revived")])
-                elif s["revive"]:
-                    self.human([*self.at(n, DONE), self.is_("beat", 8), self.my("state", "At least", RISEN)],
-                               [*back, self.my_("birth", "Set To", 2), *self.text("revived"), self.wav("returned")])
+            self.human([*live, self.my("rot", "At least", ticks(rule["seconds"]))], [self.my_("rot", "Set To", 0), f'Kill Unit("{ME}", "{risen}")'])
+        for k in range(rule["returns"]):
+            goal = rule["bites"] * (k + 1)
+            ways = [[f'Kill("{ME}", "{soldier}", At least, {goal})']]
+            ways += [[*([f'Kill("{ME}", "{soldier}", At least, {goal - n})'] if goal > n else []), f'Kill("{ME}", "{h}", At least, {n})'] for h in self.heroes for n in range(1, goal + 1)]
+            for way in ways:
+                self.human([self.my("state", "Exactly", RISEN), self.my("bit", "Exactly", k), *way, f'Command("{ME}", "{risen}", At least, 1)'],
+                           [*back, self.my_("birth", "Set To", 1), self.my_("bit", "Add", 1), *self.text("returned"), self.wav("returned")])
 
     def allies(self):
         """부대와 떼가 사람마다 적인지 아군인지 바꾼다. 달라진 때에만 바꾼다."""
@@ -285,8 +433,8 @@ class Rules:
     def vehicle(self):
         car = self.u["vehicle"]
         on_foot = [self.my("state", "Exactly", HUMAN), f'Command("{ME}", "{car}", At most, 0)', self.men()]
-        self.each(lambda i: ([f'Bring("{PROPS}", "{car}", "me{i}", At least, 1)', *on_foot, self.var("phase", "At least", MOVE)],
-                             [f'Give Units to Player("{PROPS}", "{ME}", "{car}", 1, "me{i}")', *(f'Remove Unit("{ME}", "{u}")' for u in self.heroes), *self.text("board_on"), self.wav("found")]))
+        self.each(lambda i: ([f'Bring("{NEUTRAL}", "{car}", "me{i}", At least, 1)', *on_foot, self.var("phase", "At least", MOVE)],
+                             [f'Give Units to Player("{NEUTRAL}", "{ME}", "{car}", 1, "me{i}")', *(f'Remove Unit("{ME}", "{u}")' for u in self.heroes), *self.text("board_on"), self.wav("found")]))
         self.each(lambda i: ([f'Deaths("{ME}", "{car}", At least, 1)'],
                              [f'Set Deaths("{ME}", "{car}", Set To, 0)', self.my_("birth", "Set To", 1), *self.boom(f"me{i}"), *self.text("board_off")]))
         if self.d["vehicle"]["crush"] and self.d["small"]:
@@ -347,14 +495,23 @@ class Rules:
                                      [again, *self.boom(f"near{i}"), f'Kill Unit At Location("{HORDE}", "{foe}", {s["power"]}, "near{i}")']))
 
     # --- 구역 ---
-    def spawn(self, conds, foe, count, where):
-        """떼는 P8 이 만든다. bend.headcount 를 켰을 때만 게임에 있는 사람마다 더 만든다."""
-        base, per = count
-        unit = self.d["foes"][foe]
-        if per:
-            self.human(conds, [f'Create Unit("{HORDE}", "{unit}", {per}, "{where}")'])
-        if base:
-            self.horde(conds, [f'Create Unit("{HORDE}", "{unit}", {base}, "{where}")'])
+    def spawn(self, conds, foe, pair, where):
+        """떼 한 무리를 적어 둔다. 같은 때 나오는 것은 pour 가 한 트리거로 묶는다."""
+        self.due.setdefault(tuple(conds), []).append((self.d["foes"][foe], pair, where))
+
+    def pour(self):
+        """P8 이 떼를 만든다. 혼자일 때의 수를 내고, 지금 게임에 남은 사람(party)이 많을수록 더 낸다."""
+        top = len(self.people)
+        for conds, rows in self.due.items():
+            had = [0] * len(rows)
+            for k in range(1, top + 1) if self.d["headcount"]["on"] else [top]:
+                now = [count(self.d, pair, k) for _u, pair, _w in rows]
+                more = [(u, n - h, where) for (u, _p, where), n, h in zip(rows, now, had) if n > h]
+                if more:
+                    self.horde([*conds, *([self.var("party", "At least", k)] if self.d["headcount"]["on"] and k > 1 else [])],
+                               [f'Create Unit("{HORDE}", "{u}", {n}, "{where}")' for u, n, where in more])
+                had = now
+        self.due = {}
 
     def section(self, n, s):
         u, name = self.u, lambda k: f"s{n} {k}"
@@ -393,6 +550,7 @@ class Rules:
             if spot[0] == "#":
                 here.append(f'Bring("{HORDE}", "{s["targets"][int(spot[1:])][0]}", "{where}", At least, 1)')
             self.spawn(here, foe, count, where)
+        self.pour()
         if s["loop"]:
             self.horde([*fight, self.var("beat", "At least", ticks(s["loop"]))], [self.set_("beat", 1)])
         self.hunt(s, fight, name)
@@ -404,14 +562,12 @@ class Rules:
         self.human(done + first, [*self.text("done", s), self.wav("done")] + (["Set Countdown Timer(Set To, 0)"] if "seconds" in s else []))
         clean = [f'Kill Unit("{HORDE}", "Men")'] if s["clear"] else []
         if "gate" in s:
-            clean += self.boom(name("gate"), 2) + [f'Kill Unit At Location("{PROPS}", "{u["wall"]}", All, "{name("gate")}")']
+            clean += self.boom(name("gate"), 2) + self.clear(u["wall"], name("gate"), "Kill")
         if clean:
             self.horde(done + first, clean)
         if "muster" in s:                    # 한 바퀴에 한 명씩, 정한 수가 될 때까지 채운다. 이미 많으면 안 온다
-            for k in range(1, len(self.people) + 1) if s["muster"][1] else [None]:
-                party = [self.is_("party", k)] if k else []
-                self.army([*done, *party, self.var("beat", "At least", 10), f'Command("{ARMY}", "{u["soldier"]}", At most, {amount(s["muster"], k or 0) - 1})'],
-                          [f'Create Unit("{ARMY}", "{u["soldier"]}", 1, "{name("stop")}")'])
+            self.army([*done, self.var("beat", "At least", 10), f'Command("{ARMY}", "{u["soldier"]}", At most, {s["muster"] - 1})'],
+                      [f'Create Unit("{ARMY}", "{u["soldier"]}", 1, "{name("stop")}")'])
         if s["mend"]:
             self.army([*done, self.is_("beat", 1)], [f'Modify Unit Hit Points("{ARMY}", "Men", 100, 0, "Anywhere")'])
 
@@ -437,13 +593,13 @@ class Rules:
         bosses = {b["foe"] for q in self.d["sections"] for b in q["bosses"]}
         for i, _p in enumerate(s["barrels"]):
             spot = name(f"barrel{i}")
-            self.horde([f'Bring("{PROPS}", "{u["barrel"]}", "{spot}", Exactly, 0)', self.var("phase", "At least", MOVE)],
+            self.horde([f'Bring("{NEUTRAL}", "{u["barrel"]}", "{spot}", Exactly, 0)', self.var("phase", "At least", MOVE)],
                        self.boom(spot, 2) + [f'Kill Unit At Location("{HORDE}", "{f}", All, "{spot}")' for k, f in self.d["foes"].items() if k not in bosses], keep=False)
         for i, (_x, _y, count, unit) in enumerate(s["people"]):
             spot = name(f"people{i}")
-            self.human([self.men(where=spot), *mine, f'Bring("{PROPS}", "{u["civilian"]}", "{spot}", At least, 1)'],
-                       [f'Remove Unit At Location("{PROPS}", "{u["civilian"]}", All, "{spot}")', f'Create Unit("{ARMY}", "{unit}", {count}, "{spot}")',
-                        *(f'Order("{ARMY}", "{unit}", "{spot}", "hq", {"move" if unit in UNARMED else "attack"})',), *self.text("rescued", n=count), self.wav("found")])
+            self.human([self.men(where=spot), *mine, f'Bring("{NEUTRAL}", "{u["civilian"]}", "{spot}", At least, 1)'],
+                       [f'Give Units to Player("{NEUTRAL}", "{ARMY}", "{u["civilian"]}", All, "{spot}")', f'Remove Unit At Location("{ARMY}", "{u["civilian"]}", All, "{spot}")', f'Create Unit("{ARMY}", "{unit}", {count}, "{spot}")',
+                        *(f'Order("{ARMY}", "{unit}", "{spot}", "hq", {"move" if meek(unit) else "attack"})',), *self.text("rescued", n=count), self.wav("found")])
 
     def march(self, n, s, name, fight, first, end):
         here = [*fight, self.is_("here", 1)]
@@ -457,18 +613,16 @@ class Rules:
         find = self.u["find"]
         for i, _p in enumerate(s["finds"]):
             spot = name(f"find{i}")
-            left = f'Bring("{PROPS}", "{find}", "{spot}", At least, 1)'
+            left = f'Bring("{keeper(self.d, find)}", "{find}", "{spot}", At least, 1)'
             # 안 가 본 곳은 검게 가려져 있다. 남은 자리를 싸움이 시작될 때와 떼가 한 바퀴 돌 때마다 미니맵에 알린다
             self.human([*fight, self.is_("beat", 2), left], [f'Minimap Ping("{spot}")'])
             self.human([*fight, self.men(where=spot), self.my("state", "Exactly", HUMAN), left],
-                       [f'Remove Unit At Location("{PROPS}", "{find}", All, "{spot}")', f'Remove Unit At Location("{PROPS}", "{MARKS["find"]}", All, "{spot}")',
+                       [*self.clear(find, spot), f'Remove Unit At Location("{self.props}", "{MARKS["find"]}", All, "{spot}")',
                         self.put("found", "Add", 1), self.set_("news", 3)])
         self.human([*fight, self.is_("news", 4)], [self.wav("found")])
-        for k in range(1, len(self.people) + 1) if s["need"][1] else [None]:
-            goal, party = amount(s["need"], k or 0), [self.is_("party", k)] if k else []
-            for f in range(1, goal):
-                self.human([*fight, *party, self.is_("news", 4), self.is_("found", f)], self.text("found", s, found=f, need=goal))
-            self.horde([*fight, *party, self.var("found", "At least", goal)], [end])
+        for f in range(1, s["need"]):
+            self.human([*fight, self.is_("news", 4), self.is_("found", f)], self.text("found", s, found=f, need=s["need"]))
+        self.horde([*fight, self.var("found", "At least", s["need"])], [end])
 
     def hold(self, n, s, name, fight, first, end):
         self.human(fight + first, [f'Set Countdown Timer(Set To, {s["seconds"]})'])
@@ -484,13 +638,13 @@ class Rules:
         self.army(self.at(n, DONE) + first, [f'Set Invincibility("{ARMY}", "{unit}", "{where}", enabled)'])
 
     def boss(self, n, s, name, fight, first, end):
-        top = len(self.people)
         for i, b in enumerate(s["bosses"]):
-            unit, alone = self.d["foes"][b["foe"]], b.get("alone", 100)
-            self.horde([*self.at(n, MOVE), *first], [f'Set Deaths("{HORDE}", "{unit}", Set To, 0)', f'Create Unit("{HORDE}", "{unit}", 1, "{name(f"den{i}")}")'])
-            for k in range(1, top + 1) if alone < 100 else []:      # bend.headcount: 사람이 적으면 깎인 채로 나온다
-                self.horde([*self.at(n, MOVE), self.is_("beat", 3), self.is_("party", k)],
-                           [f'Modify Unit Hit Points("{HORDE}", "{unit}", {round(alone + (100 - alone) * (k - 1) / max(1, top - 1))}, 0, "Anywhere")'])
+            unit = self.d["foes"][b["foe"]]
+            born = [f'Set Deaths("{HORDE}", "{unit}", Set To, 0)', f'Create Unit("{HORDE}", "{unit}", 1, "{name(f"den{i}")}")']
+            few = b["from"] if self.d["headcount"]["on"] else 1
+            self.horde([*self.at(n, MOVE), *first, *([self.var("party", "At least", few)] if few > 1 else [])], born)
+            if few > 1:                      # 사람이 적어 안 나온 보스는 이미 잡은 것으로 친다
+                self.horde([*self.at(n, MOVE), *first, self.var("party", "At most", few - 1)], [f'Set Deaths("{HORDE}", "{unit}", Set To, 1)'])
         self.horde([*fight, *(f'Deaths("{HORDE}", "{self.d["foes"][b["foe"]]}", At least, 1)' for b in s["bosses"])], [end])
 
     def escort(self, n, s, name, fight, first, end):
@@ -518,15 +672,19 @@ class Rules:
         out = [*fight, self.my("state", "Exactly", HUMAN), self.men("Exactly", 0, name("stop"))]
         self.human(fight + first, [f'Set Countdown Timer(Set To, {s["seconds"]})'])
         self.human(out, [self.set_("away", 1)])
-        self.horde([*fight, self.var("beat", "At least", 16), self.is_("away", 0), self.is_("alive", 1)], [end])
+        # 들어온 군인이 하나는 있어야 한다. 좀비가 된 사람만 남았으면 끝난 것이 아니다
+        self.human([*fight, self.my("state", "Exactly", HUMAN), self.men(where=name("stop"))], [self.set_("inside", 1)])
+        self.horde([*fight, self.var("beat", "At least", 16), self.is_("away", 0), self.is_("inside", 1)], [end])
         up = [*fight, self.var("beat", "At least", 16), "Countdown Timer(At most, 0)"]
         if s["late"] == "lose":
-            self.horde([*up, self.is_("away", 1)], [self.set_("go", LOST), self.set_("why", BY_LATE)])
+            for miss in (self.is_("away", 1), self.is_("inside", 0)):
+                self.horde([*up, miss], [self.set_("go", LOST), self.set_("why", BY_LATE)])
             return
         # 못 온 사람만 쓰러진다. 한 바퀴 뒤에 남은 사람이 있으면 넘어간다
         gone = [f'Remove Unit("{ME}", "{x}")' for x in [*self.heroes, *([self.u["vehicle"]] if self.cars else [])]]
         self.human([*out, self.is_("late", 1)], [*gone, self.my_("state", "Set To", OUT), *self.text("down")])
-        self.horde([*fight, self.is_("late", 2), self.is_("alive", 1)], [end])
+        self.horde([*fight, self.is_("late", 2), self.is_("inside", 1)], [end])
+        self.horde([*fight, self.is_("late", 2), self.is_("inside", 0)], [self.set_("go", LOST), self.set_("why", BY_ALL)])
         self.horde([*fight, self.is_("late", 1)], [self.set_("late", 2)])
         self.horde([*up, self.is_("late", 0)], [self.set_("late", 1)])
 
@@ -548,7 +706,7 @@ class Rules:
 
     # --- 늘 도는 것 ---
     def common(self):
-        self.human([self.is_("beat", 0)], [self.put("party", "Add", 1)])
+        self.human([], [self.put("heads", "Add", 1)])         # 지금 게임에 있는 사람. 죽어서 기다리거나 구경하는 사람도 센다
         # 함께 이긴 사람은 한 바퀴에 같이 이긴다. 끝까지 좀비 편이 된 사람은 반대로 이기고 진다
         stay = self.d["death"]["as"] == "stay"
         for phase, us, them in ((LOST, "Defeat()", "Victory()"), (WON, "Victory()", "Defeat()")):
@@ -579,7 +737,9 @@ class Rules:
             sys([*live, f'Command("{ARMY}", "{unit}", At most, {n - 1})'], [self.set_("go", LOST), self.set_("why", BY_FEW)])
         sys([*live, self.var("phase", "At most", FIGHT), self.is_("alive", 0), self.var("beat", "At least", 4), self.is_("go", 0)],
             [self.set_("go", LOST), self.set_("why", BY_ALL)])
-        zero = ["alive", "here", "away", "choosing"]
+        for k in range(1, len(self.people) + 1):
+            sys([self.is_("heads", k)], [self.set_("party", k)])
+        zero = ["heads", "alive", "here", "away", "inside", "choosing"]
         sys([], [*(self.set_(k, 0) for k in zero), *(self.put(k, "Add", 1) for k in ("beat", "pulse", "crush", "step"))])
         sys([self.var("pulse", "At least", PULSE)], [self.set_("pulse", 0), self.put("prey", "Add", 1)])
         sys([self.is_("seen", 0)], [self.put("prey", "Add", 1)])       # 그 자리가 비었거나 쓰러졌다
@@ -594,7 +754,7 @@ class Rules:
         for a, b in ((1, 2), (3, 4), (5, 8), (6, 9)):
             sys([self.is_("news", a)], [self.set_("news", b)])
         for p in (MOVE, FIGHT, DONE, WON, LOST):
-            acts = [self.set_("phase", p), self.set_("go", 0), self.set_("beat", 0), self.set_("party", 0)]
+            acts = [self.set_("phase", p), self.set_("go", 0), self.set_("beat", 0)]
             if p == MOVE:
                 acts += [self.put("stage", "Add", 1), *(self.set_(k, 0) for k in ("tripped", "found", "way", "past", "late", "push"))]
             sys([self.is_("go", p)], acts)
