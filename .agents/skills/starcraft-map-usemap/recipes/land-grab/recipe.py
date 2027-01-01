@@ -24,11 +24,12 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import ground  # noqa: E402
+import unit_facts as facts  # noqa: E402
 import play  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
 import spawn_spots  # noqa: E402
-from design import (BEACONS, FPS, LEVELS, PICKER, TECHS, UPGRADES, Design, Refused, copy_problems, notices, plain, plan_problems, read, rich)  # noqa: E402
+from design import (BEACONS, FPS, LEVELS, TECHS, UPGRADES, Design, Refused, copy_problems, dark_problems, notices, plain, plan_problems, read, rich)  # noqa: E402
 from scmap import Cli, CliError  # noqa: E402
 from world import parse  # noqa: E402
 
@@ -42,7 +43,7 @@ NOTES.md 의 '새 맵을 설계하는 순서' 를 따라 아래를 정해 JSON �
   6. 돈과 뒤집는 장치             money, comeback, landless
   7. 이기는 조건                 win
   8. 컴퓨터가 어떻게 구는가        rivals
-  9. 상점, 작은 지도, 업그레이드   shop, panel, upgrades, techs   (없어도 된다)
+  9. 상점, 작은 지도, 업그레이드   shop, panel, picker, upgrades, techs   (없어도 된다)
  10. 글과 소리                  text, sounds
 examples/ 는 적는 법을 보는 것이지 기본값이 아닙니다."""
 
@@ -66,20 +67,20 @@ class Builder:
         def put(unit, x, y, own, still=False):
             rows.append(f"unit {int(x)} {int(y)} {self.number[unit]} {own - 1} 100 100 100 0 0 {16 if still else 0} -1 nydus")
         for n, s in sorted(D.seats.items()):
-            x, y = D.middle(s["home"][0])
+            x, y = D.middle((s["home"] or D.order)[0])
             put("Start Location", x, y, n)
         a, b, w, h = d.get("upgrades", {"rect": [0, 0, 0, 0]})["rect"]
         for unit, own, x, y in play.preplaced(D):
-            put(unit, x, y, own, unit == PICKER or a * 32 <= x < (a + w) * 32 and b * 32 <= y < (b + h) * 32)
+            put(unit, x, y, own, unit == D.picker or a * 32 <= x < (a + w) * 32 and b * 32 <= y < (b + h) * 32)
         if D.goods:
             for i, (x, y) in enumerate(D.shop_spots()):
                 put(BEACONS[i], x * 32 + 48, y * 32 + 32, 12)
         if D.ups:
-            x, y, _w, _h = d["upgrades"]["rect"]
-            for j, b in enumerate(D.up_buildings()):
+            x, y = D.up_corner()
+            for b, down in D.up_rows()[0]:
                 st = self.stats[b]
                 for i, h in enumerate(D.humans):
-                    put(b, (x + 1 + 4 * i) * 32 + st["place_w"] * 16, (y + 1 + 3 * j) * 32 + st["place_h"] * 16, h, True)
+                    put(b, (x + 1 + 4 * i) * 32 + st["place_w"] * 16, (y + down) * 32 + st["place_h"] * 16, h, True)
         for s in d.get("scenery", []):
             st = self.stats[s["unit"]]
             put(s["unit"], s["at"][0] * 32 + st["place_w"] * 16, s["at"][1] * 32 + st["place_h"] * 16, 12, True)
@@ -122,12 +123,16 @@ class Builder:
         D, d, c, t = self.D, self.d, self.c, self.d["text"]
         for u, s in D.units.items():
             self.define(u, s["name"], s)
+        for shot in dict.fromkeys(facts.AMMO[u] for u in D.units if u in facts.AMMO):      # 피해는 탄이 되는 유닛의 것이라, 그 유닛의 기본값까지 꺼야 적은 피해가 먹는다
+            self.define(shot, {"Protoss Interceptor": "인터셉터", "Protoss Scarab": "스캐럽"}[shot], {})
         for k in D.kinds.values():
             self.define(k["building"], D.site_name(k), k)
         for w in D.carriers:
             self.define(w["unit"], w["name"], w)
+        if D.courier:
+            self.define(D.courier["unit"], D.price_tag(D.courier["name"], D.claim["price"]), D.courier)
         if "picker" in t:
-            self.define(PICKER, t["picker"], {})
+            self.define(D.picker, t["picker"], {})
         for i, g in enumerate(D.goods):
             self.define(BEACONS[i], D.price_tag(g["name"], g["price"]), {})
         names = collections.OrderedDict()
@@ -141,7 +146,7 @@ class Builder:
             self.define(s["unit"], s["name"], {})
         for u in D.ups:
             c.edit("upgrade", "set", c.path, str(UPGRADES[u["what"]][0]), "--default-costs", "off", "--minerals", str(u["price"]), "--mineral-factor", str(u["step"]), "--gas", "0", "--gas-factor", "0",
-                   "--time", str(round(u["seconds"] * FPS)), "--time-factor", "0", "--start-level", "0", "--max-level", str(u["levels"]))
+                   "--time", str(round(u["seconds"] * FPS)), "--time-factor", "0", "--start-level", str(u["start"]), "--max-level", str(u["levels"]))
         c.run("unitdef", "sync-weapons", c.path, c.install, "--in-place")
 
     def weapons(self):
@@ -152,14 +157,19 @@ class Builder:
             for key in ("ground_weapon", "air_weapon"):
                 if self.stats[unit].get(key, 130) < 130:
                     out[self.stats[unit][key]] = (spec["damage"], spec.get("bonus", 0))
-        for w in self.D.carriers:                        # 일꾼은 땅을 세우는 유닛이다. 싸우지 않게 한다
-            if self.stats[w["unit"]].get("ground_weapon", 130) < 130:
-                out[self.stats[w["unit"]]["ground_weapon"]] = (0, 0)
+        for unit, spec in self.D.units.items():           # 인터셉터와 스캐럽은 무기가 딴 유닛에 적혀 있다
+            for g in filter(None, (facts.gun(unit), facts.gun(unit, "air"))) if unit in facts.AMMO else ():
+                out[g["weapon"]] = (spec["damage"], spec.get("bonus", 0))
+        for u in self.D.movers():                         # 일꾼은 땅을 세우는 유닛이다. 싸우지 않게 한다
+            for g in filter(None, (facts.gun(u), facts.gun(u, "air"))):
+                out[g["weapon"]] = (0, 0)
         return out
 
     def patch(self):
         """무기 피해를 적고, 쓰지 않는 생산·업그레이드·기술 버튼을 모두 끈다. 명령으로 하나씩 하면 오래 걸려 CHK 를 고쳐 다시 싼다."""
         ups, techs = {UPGRADES[u["what"]][0] for u in self.D.ups}, {TECHS[t] for t in self.d.get("techs", [])}
+        # 오버로드는 속도 업그레이드 없이는 한 칸을 건너는 데 20초가 넘는다. 나르는 유닛으로 쓰면 처음부터 빠르게 둔다
+        swift = 26 if "Zerg Overlord" in {w["unit"] for w in [*self.D.carriers, *([self.D.courier] if self.D.courier else [])]} else None
         with tempfile.TemporaryDirectory() as tmp:
             chk, new = os.path.join(tmp, "a.chk"), os.path.join(tmp, "a.scx")
             self.c.run("chk", self.c.path, chk)
@@ -178,7 +188,7 @@ class Builder:
                 elif name == b"PUPx":
                     for i in range(61):
                         if i not in ups:
-                            raw[at + 1464 + i] = raw[at + 1525 + i] = 0
+                            raw[at + 1464 + i] = raw[at + 1525 + i] = int(i == swift)
                             for p in range(12):
                                 raw[at + 1586 + p * 61 + i] = 1
                 elif name == b"PTEx":
@@ -207,6 +217,19 @@ class Builder:
             elif any(l <= R and r >= L and t <= B and b >= T for L, T, R, B in bodies):
                 bad.append(("놓기", f"P{own} {unit}", f"타일 ({x // 32}, {y // 32}) 에서 다른 유닛과 겹칩니다. 자리를 떼거나 수를 줄이세요."))
             bodies.append((l, t, r, b))
+        if D.ups:                                        # 지을 수 없는 땅에 걸친 건물은 게임이 안 놓을 수 있다
+            tiles, kinds, (a, b) = self.c.tiles(0, 0, *D.size), scmap.tileset_tiles(self.c, self.d["ground"]["tileset"]), D.up_corner()
+            for what, down in [*D.up_rows()[0], *(("Protoss Pylon", p) for p in D.up_rows()[1])]:
+                w, h = self.stats[what]["place_w"], self.stats[what]["place_h"]
+                for i, own in enumerate(D.humans):
+                    x, y = a + 1 + 4 * i, b + down
+                    if not all(kinds.get(tiles[v][u], (0, 0, 0))[2] for u in range(x, x + w) for v in range(y, y + h)):
+                        bad.append(("놓기", "upgrades.rect", f"P{own} {what} 가 타일 ({x}, {y}) 에서 지을 수 없는 땅에 걸칩니다. 방을 넓히세요."))
+        if D.courier and not self.stats[D.courier["unit"]]["flyer"]:       # 걸어 다니는 나르는 유닛은 나올 자리도 비어 있어야 한다
+            for c in D.order:
+                x, y, _w, _h = D.side(c)
+                if not spawn_spots.stands(grid, self.stats[D.courier["unit"]]["body"], x * 32 + 32, y * 32 + 32):
+                    bad.append(("놓기", f"cells.{c}", f"나르는 유닛이 나올 자리 ({x}, {y}) 가 벽이나 장식에 막혔습니다. 벽을 옮기거나 나는 유닛을 쓰세요."))
         return bad
 
     def script(self, extra=()):
@@ -266,6 +289,8 @@ class Builder:
             same(f"{unit} 의 능력치", (0, spec["hp"] * 256, spec.get("shields", 0), spec.get("armor", 0)), (x[u], struct.unpack_from("<I", x, 228 + 4 * u)[0], struct.unpack_from("<H", x, 1140 + 2 * u)[0], x[1596 + u]))
         for weapon, want in self.weapons().items():
             same(f"무기 {weapon} 의 피해", want, (struct.unpack_from("<H", x, 3648 + 2 * weapon)[0], struct.unpack_from("<H", x, 3908 + 2 * weapon)[0]))
+        name = {n: u for u, n in self.number.items()}
+        bad += dark_problems([(name.get(u), part[b"UNIT"][k + 16] + 1, px, py) for k in range(0, len(part[b"UNIT"]), 36) for px, py, u in [struct.unpack_from("<3H", part[b"UNIT"], k + 4)]])
         got = collections.Counter((struct.unpack_from("<H", part[b"UNIT"], k + 8)[0], part[b"UNIT"][k + 16] + 1) for k in range(0, len(part[b"UNIT"]), 36))
         want = collections.Counter((self.number[u], own) for u, own, _x, _y in play.preplaced(D))
         for key, n in want.items():
@@ -289,6 +314,7 @@ class Builder:
 
 # ------------------------------------------------------------------ 품질: 봇으로 돌려 재기
 
+RARE = .03                             # 안 끝나도 거절하지 않는 비율
 HABIT = .2                             # 가만히 있거나 지키기만 할 때 이기는 비율의 상한
 
 
@@ -296,48 +322,70 @@ def judge(D, stats, walk, text, workers=2, games=12):
     """(보고 글, 문제). 설계가 정한 인원(players)으로 고른 난이도에 맞는가, 몇 명이 앉아도 끝나는가, 가만히 있어도 이기지 않는가."""
     out, bad, H, N = [], [], D.humans, D.d["players"]
     sit_down = lambda n, first, style, people=N: [(play.seated(H, people, i), i, style) for i in range(first, first + n)]
-    alone = max(8, 2 * len(H))
+    duel = D.no_computer()                               # 사람끼리만 하는 판. 누가 이기든 사람이라 난이도가 없고, 혼자나 모두 가만히면 잴 것이 없다
+    alone, still = (0, 0) if duel else (max(8, 2 * len(H)), 6)
     crowd = sit_down(3, 900, "보통", len(H)) if len(H) > N else []
     leave = [(play.seated(H, max(2, N), i), 700 + i, "보통", None, None, (D.d["length"][0] * 30, play.seated(H, max(2, N), i)[i % 2])) for i in range(2)] if len(H) > 1 else []
-    jobs = sit_down(games, 0, "보통") + sit_down(6, 0, "가만히") + sit_down(6, 0, "지키기만") + sit_down(4, 0, "서툼") + sit_down(alone, 300, "보통", 1) + crowd + leave
+    jobs = sit_down(games, 0, "보통") + sit_down(still, 0, "가만히") + sit_down(still, 0, "지키기만") + sit_down(4, 0, "서툼") + sit_down(alone, 300, "보통", 1) + crowd + leave
     got = play.measure(D, stats, jobs, walk, text, workers)
     cut = lambda n: [got.pop(0) for _ in range(n)]
-    main, idle, sit, slow, solo, many, left = cut(games), cut(6), cut(6), cut(4), cut(alone), cut(len(crowd)), cut(len(leave))
+    main, idle, sit, slow, solo, many, left = cut(games), cut(still), cut(still), cut(4), cut(alone), cut(len(crowd)), cut(len(leave))
     low, high = LEVELS[D.d["level"]]
     rate = lambda rows: sum(bool(r["won"]) for r in rows) / max(1, len(rows))
-    if not low + .1 <= rate(main) <= high - .1:          # 가장자리면 판을 늘려 다시 본다
+    if not duel and not low + .1 <= rate(main) <= high - .1:          # 가장자리면 판을 늘려 다시 본다
         main += play.measure(D, stats, sit_down(games * 2, games, "보통"), walk, text, workers)
     if rate(idle) > HABIT or rate(sit) > HABIT:
         more = play.measure(D, stats, sit_down(12, 6, "가만히") + sit_down(12, 6, "지키기만"), walk, text, workers)
         idle, sit = idle + more[:12], sit + more[12:]
     per = lambda: {h: [bool(r["won"]) for r in solo if r["here"][0] == h] for h in H}
     uneven = lambda: max(sum(v) / len(v) for v in per().values()) - min(sum(v) / len(v) for v in per().values())
-    if len(H) > 1 and uneven() > .5:                     # 어느 자리만 유난히 지면 판을 늘려 다시 본다
+    if len(H) > 1 and not duel and uneven() > .5:                     # 어느 자리만 유난히 지면 판을 늘려 다시 본다
         short = [([h], i, "보통") for h, v in per().items() for i in range(500, 500 + max(0, 12 - len(v)))]
         solo += play.measure(D, stats, short, walk, text, workers)
         if uneven() > .5:
             bad.append(("자리", "seats", "혼자 앉은 자리에 따라 승률이 절반 넘게 벌어집니다: " + ", ".join(f"P{h} {sum(v)}/{len(v)}" for h, v in per().items()) + ". 시작 칸 둘레의 이웃 수, 이점, 컴퓨터까지의 거리를 맞추세요."))
-    everyone = main + idle + sit + slow + solo + many + left
+    # 인원 보정을 켠 맵은 혼자, 절반, 가득에서 모두 고른 난이도여야 한다
+    heads = {}
+    if len(H) > 1 and any(r.get("by_people", {}).get("on", bool(r.get("by_people"))) for r in D.d["rivals"].values()):
+        for n in sorted({1, max(1, len(H) // 2), len(H)} - {N}):
+            rows = list(solo) if n == 1 else play.measure(D, stats, sit_down(games, 1000, "보통", n), walk, text, workers)
+            if not low + .1 <= rate(rows) <= high - .1:
+                rows += play.measure(D, stats, sit_down(games * 2, 2000, "보통", n), walk, text, workers)
+            heads[n] = rows
+    # 같은 편 컴퓨터가 있으면 가만히 있어도 그 컴퓨터가 이겨 줄 때가 있다. 직접 하는 것보다 뚜렷이 못하기만 하면 된다
+    helped = any({s in H for s in seats if s in H or s in D.rivals} == {True, False} for seats in D.team_seats.values())
+    everyone = main + idle + sit + slow + solo + many + left + [r for n, rows in heads.items() if n > 1 for r in rows]
     times = sorted(r["minutes"] for r in main)
     mid = times[len(times) // 2]
-    out.append(f"  사람 {N}명(웬만큼 하는 사람)이면 사람 쪽이 {rate(main):.0%} 이김, {len(main)}판 (난이도 '{D.d['level']}' 의 폭 {low:.0%}~{high:.0%}) · 서툰 사람들 {rate(slow):.0%}")
+    if duel:
+        out.append(f"  사람 {N}명끼리 {len(main)}판 모두 승패가 났습니다. 싸우는 컴퓨터가 없어 난이도와 혼자일 때는 재지 않습니다" if all(r["over"] for r in main) else "  사람끼리만 하는 판")
+    else:
+        out.append(f"  사람 {N}명(웬만큼 하는 사람)이면 사람 쪽이 {rate(main):.0%} 이김, {len(main)}판 (난이도 '{D.d['level']}' 의 폭 {low:.0%}~{high:.0%}) · 서툰 사람들 {rate(slow):.0%}")
     out.append(f"  한 판 가운뎃값 {mid:.1f}분, 열에 여덟이 {times[len(times) // 10]:.1f}~{times[len(times) * 9 // 10]:.1f}분")
-    out.append(f"  가만히 {rate(idle):.0%}, 지키기만 {rate(sit):.0%} 이김 · 혼자 {rate(solo):.0%} (기준 아님. 끝까지 가는지만 본다)" + (f" · {len(H)}명 {rate(many):.0%}" if many else ""))
+    if not duel:
+        out.append(f"  가만히 {rate(idle):.0%}, 지키기만 {rate(sit):.0%} 이김 · 혼자 {rate(solo):.0%} (기준 아님. 끝까지 가는지만 본다)" + (f" · {len(H)}명 {rate(many):.0%}" if many else ""))
     out.append(f"  유닛은 가장 많을 때 {max(r['peak'] for r in everyone)}기 (셈한 병력 상한 {D.peak()}기)")
+    if heads:
+        out.append("  인원 보정: " + ", ".join(f"{n}명 {rate(rows):.0%}({len(rows)}판)" for n, rows in sorted({**heads, N: main}.items())))
+    for n, rows in heads.items():
+        if not low <= rate(rows) <= high:
+            bad.append(("난이도", "rivals.by_people", f"사람 {n}명으로 {len(rows)}판에서 {rate(rows):.0%} 이깁니다. 인원 보정을 켰으면 몇 명이 하든 '{D.d['level']}'({low:.0%}~{high:.0%}) 이어야 합니다. by_people 의 {n}번째 값을 " + ("줄이세요." if rate(rows) < low else "늘리세요.")))
     back = turned(main)
     if back:
         out.append(f"  3분의 1쯤에 땅이 가장 많던 자리가 끝에 진 판 {back[0]}/{back[1]} (뒤집기가 되는가)")
-    if not low <= rate(main) <= high:
+    if not duel and not low <= rate(main) <= high:
         weak = rate(main) < low
         bad.append(("난이도", "rivals, level, players", f"사람 {N}명으로 {len(main)}판에서 {rate(main):.0%} 이깁니다. '{D.d['level']}' 이면 {low:.0%}~{high:.0%} 여야 합니다. 컴퓨터의 income, think, wait, army, send 를 " + ("약하게" if weak else "세게") + " 하세요. NOTES.md '컴퓨터의 세기' 를 보세요."))
     if not D.d["length"][0] <= mid <= D.d["length"][1]:
         bad.append(("길이", "length", f"가운뎃값이 {mid:.1f}분이라 고른 {D.d['length'][0]}~{D.d['length'][1]}분을 벗어납니다. 길이는 건물 체력(kinds.hp)과 나오는 간격(every), win 이 정합니다."))
     for name, rows in (("가만히 있기", idle), ("지키기만 하기", sit)):
-        if rate(rows) > HABIT:
+        if rate(rows) > (max(HABIT, rate(main) - .15) if helped else HABIT):
             bad.append(("한 가지만", name, f"{len(rows)}판에서 {rate(rows):.0%} 이깁니다. 땅을 뺏지 않고도 이기는 판입니다. 컴퓨터를 더 부지런하게 하거나 이기는 조건을 올리세요."))
     stuck = [r for r in everyone if not r["over"]]
-    if stuck:
-        bad.append(("끝", "win, landless", f"{len(everyone)}판 가운데 {len(stuck)}판이 {D.d['length'][1] * 1.5:.0f}분 안에 끝나지 않았습니다. win.time 을 넣거나 win.lands 의 수를 낮추세요."))
+    if 0 < len(stuck) <= RARE * len(everyone):              # 제한 시간이 없으면 팽팽한 대치가 드물게 나온다. 알려 주기만 한다
+        out.append(f"  {len(everyone)}판 가운데 {len(stuck)}판은 {D.d['length'][1] * 1.5:.0f}분 안에 안 끝났습니다: " + "; ".join(f"앉은 사람 {r['here']}, 땅 " + " ".join(f"P{p}:{n}" for p, n in r["curve"][-1].items() if n) for r in stuck))
+    elif stuck:
+        bad.append(("끝", "win, landless", f"{len(everyone)}판 가운데 {len(stuck)}판이 {D.d['length'][1] * 1.5:.0f}분 안에 끝나지 않았습니다(" + "; ".join(f"앉은 사람 {r['here']}, 끝날 때 땅 " + " ".join(f"P{p}:{n}" for p, n in r["curve"][-1].items() if n) for r in stuck[:3]) + f"). win.lands 의 수를 낮추거나, rivals 의 later 와 buys 로 뒤로 갈수록 세지게 하세요. 제한 시간(win.time)은 사용자가 바랄 때만 씁니다."))
     if max(r["peak"] for r in everyone) > 1500:
         bad.append(("한도", "cap", "유닛이 1500기를 넘었습니다."))
     said = collections.Counter(re.sub(r"\\x..", "", t) for r in everyone for (_p, t), n in r["said"].items() for _ in range(min(n, 1)))

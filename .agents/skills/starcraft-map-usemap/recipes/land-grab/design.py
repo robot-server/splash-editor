@@ -6,16 +6,20 @@ import difflib
 import json
 import os
 import re
+import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(1, os.path.join(HERE, "..", "..", "scripts"))
+import unit_facts as facts  # noqa: E402
+
 CYCLE = 31 * 0.042                     # 트리거가 한 바퀴 도는 데 걸리는 실제 초(하이퍼 트리거를 안 쓴다)
 TIMER_UNIT = 0.672                     # 화면 시계 1의 실제 초
 FPS = 1 / 0.042
 SIZES = (64, 96, 128, 192, 256)
-PICKER = "Terran Civilian"             # 상점과 작은 지도에서 고르는 유닛. 제자리에서 기다린다
+PICKER = "Terran Civilian"             # 상점과 작은 지도에서 고르는 유닛의 기본값. picker.unit 으로 바꾼다
 COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "빨강": 6, "초록": 7}
 
-# 이동 속도(픽셀/프레임). 맵이 바꿀 수 없다. 널리 알려진 값이고 게임에서 재지는 않았다.
+# 이동 속도(픽셀/프레임). 맵이 바꿀 수 없다. 널리 알려진 값이고 게임에서 재지는 않았다. 쓸 수 있는 유닛의 목록이 아니다. 여기 없는 유닛은 unit_facts 에서 읽는다
 SPEED = {"Terran Marine": 4.0, "Terran Firebat": 4.0, "Terran Ghost": 4.0, "Terran Vulture": 6.4, "Terran Goliath": 4.57,
          "Terran Siege Tank (Tank Mode)": 4.0, "Terran Wraith": 6.67, "Terran Battlecruiser": 2.5, "Terran Valkyrie": 6.6,
          "Zerg Zergling": 5.49, "Zerg Hydralisk": 3.66, "Zerg Ultralisk": 5.12, "Zerg Mutalisk": 6.67, "Zerg Guardian": 2.5, "Zerg Devourer": 5.0,
@@ -27,9 +31,7 @@ SPEED = {"Terran Marine": 4.0, "Terran Firebat": 4.0, "Terran Ghost": 4.0, "Terr
          "Protoss Shuttle": 4.43, "Protoss Observer": 3.33, "Terran Science Vessel": 5.0, "Infested Terran": 5.8, "Terran Medic": 4.0}
 FLYERS = {"Terran Wraith", "Terran Battlecruiser", "Terran Valkyrie", "Zerg Mutalisk", "Zerg Guardian", "Zerg Devourer", "Protoss Scout", "Protoss Corsair",
           "Kukulza (Mutalisk)", "Zerg Overlord", "Terran Dropship", "Protoss Shuttle", "Protoss Observer", "Terran Science Vessel"}
-CARRIERS = ("Terran SCV", "Zerg Drone", "Protoss Probe", "Terran Civilian", "Zerg Overlord", "Terran Dropship", "Protoss Shuttle", "Protoss Observer", "Terran Medic")
-FIGHTERS = tuple(u for u in SPEED if u not in CARRIERS and u != "Terran Science Vessel")
-# 땅에 세울 수 있는 건물: 트리거로 만들 수 있고, 띄울 수 없고, 가스나 애드온이 아니다. 만들 수 있는 유닛 버튼은 레시피가 모두 끈다.
+# 땅에 세워 본 건물. 이 밖의 건물은 site_problem 이 규칙으로 가린다. 만들 수 있는 유닛 버튼은 레시피가 모두 끈다.
 SITES = ("Zerg Hatchery", "Zerg Lair", "Zerg Hive", "Zerg Sunken Colony", "Zerg Spore Colony", "Zerg Creep Colony", "Zerg Hydralisk Den", "Zerg Spawning Pool",
          "Zerg Evolution Chamber", "Zerg Spire", "Zerg Greater Spire", "Zerg Queen's Nest", "Zerg Ultralisk Cavern", "Zerg Cerebrate", "Mature Crysalis",
          "Protoss Nexus", "Protoss Pylon", "Protoss Gateway", "Protoss Forge", "Protoss Cybernetics Core", "Protoss Citadel of Adun", "Protoss Templar Archives",
@@ -40,13 +42,99 @@ POWERED = ("Protoss Gateway", "Protoss Forge", "Protoss Cybernetics Core", "Prot
            "Protoss Observatory", "Protoss Robotics Support Bay", "Protoss Arbiter Tribunal")
 HATCHES = ("Zerg Hatchery", "Zerg Lair", "Zerg Hive")
 BEACONS = ("Terran Beacon", "Protoss Beacon", "Zerg Beacon", "Terran Flag Beacon", "Protoss Flag Beacon", "Zerg Flag Beacon")      # 상점 물건마다 하나. 비콘 이름에 물건과 값을 적는다
-# 사람만 쓰는 업그레이드: 번호와 그것을 파는 건물. 공격력만 있다(방어력은 피해가 작은 유닛을 못 쓰게 만든다)
+# 사람만 쓰는 업그레이드: 번호와 그것을 파는 건물. 컴퓨터는 못 올리므로 방어가 단계마다 1 씩 오르는 것만으로도 크게 벌어진다. 모의로 맞춘다
 UPGRADES = {"보병 공격": (7, "Terran Engineering Bay"), "차량 공격": (8, "Terran Armory"), "저그 근접": (10, "Zerg Evolution Chamber"), "저그 사격": (11, "Zerg Evolution Chamber"),
-            "저그 공중": (12, "Zerg Spire"), "프로토스 지상": (13, "Protoss Forge"), "프로토스 공중": (14, "Protoss Cybernetics Core"), "함선 공격": (9, "Terran Armory")}
+            "저그 공중": (12, "Zerg Spire"), "프로토스 지상": (13, "Protoss Forge"), "프로토스 공중": (14, "Protoss Cybernetics Core"), "함선 공격": (9, "Terran Armory"),
+            "보병 방어": (0, "Terran Engineering Bay"), "차량 방어": (1, "Terran Armory"), "함선 방어": (2, "Terran Armory"), "저그 방어": (3, "Zerg Evolution Chamber"), "저그 공중 방어": (4, "Zerg Spire"),
+            "프로토스 지상 방어": (5, "Protoss Forge"), "프로토스 공중 방어": (6, "Protoss Cybernetics Core")}
+MAX_LEVEL = 255                       # 업그레이드의 끝 단계. 게임이 담을 수 있는 가장 큰 값이고 원본도 이렇게 열어 둔다
+AT_ONCE = .63                         # 업그레이드 한 단계에 걸리는 초(15프레임). 누르면 바로 끝나는 것이 기본이다
+ARMORS = range(7)                      # 방어 업그레이드의 번호
 
-UP_NEEDS = {7: "Terran Science Facility", 8: "Terran Science Facility", 9: "Terran Science Facility", 10: "Zerg Hive", 11: "Zerg Hive", 12: "Zerg Hive", 13: "Protoss Templar Archives", 14: "Protoss Fleet Beacon"}      # 2단계부터 있어야 하는 건물
+UP_NEEDS = {7: "Terran Science Facility", 8: "Terran Science Facility", 9: "Terran Science Facility", 10: "Zerg Hive", 11: "Zerg Hive", 12: "Zerg Hive", 13: "Protoss Templar Archives", 14: "Protoss Fleet Beacon",
+            0: "Terran Science Facility", 1: "Terran Science Facility", 2: "Terran Science Facility", 3: "Zerg Hive", 4: "Zerg Hive", 5: "Protoss Templar Archives", 6: "Protoss Fleet Beacon"}      # 2단계부터 있어야 하는 건물
 LIFTS = ("Terran Engineering Bay", "Terran Science Facility")      # 띄워서 판 위로 가져오면 땅을 세는 데 섞인다. 판에 들어오면 지운다
-TECHS = {"스팀팩": 0, "마인": 3, "시즈 모드": 5, "레이스 은신": 9, "고스트 은신": 10}      # 처음부터 쓸 수 있게 열어 둘 기술
+HIDING = ("마인", "레이스 은신", "고스트 은신", "버로우")      # 숨은 것을 칸에 남기는 기술. 적이 하나라도 있으면 땅이 안 서므로, 볼 수단이 없는 판에서는 그 칸이 영영 막힌다
+# 처음부터 쓸 수 있게 열어 둘 기술: 번호. 스캐너는 컴샛이 있어야 하고 커맨드 센터 감염은 커맨드 센터가 없어 뺐다
+TECHS = {"스팀팩": 0, "락다운": 1, "EMP": 2, "마인": 3, "시즈 모드": 5, "디펜시브 매트릭스": 6, "이레디에이트": 7, "야마토 포": 8, "레이스 은신": 9, "고스트 은신": 10, "버로우": 11,
+         "스폰 브루들링": 13, "다크 스웜": 14, "플레이그": 15, "컨슘": 16, "인스네어": 17, "패러사이트": 18, "사이오닉 스톰": 19, "할루시네이션": 20, "리콜": 21, "스테이시스 필드": 22,
+         "아칸 합체": 23, "리스토레이션": 24, "디스럽션 웹": 25, "마인드 컨트롤": 27, "다크 아칸 합체": 28, "피드백": 29, "옵티컬 플레어": 30, "마엘스트롬": 31, "러커 변태": 32}
+TECH_USERS = {"스팀팩": ("Terran Marine", "Terran Firebat", "Jim Raynor (Marine)", "Gui Montag (Firebat)"), "락다운": ("Terran Ghost", "Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran"),
+              "EMP": ("Terran Science Vessel", "Magellan (Science Vessel)"), "마인": ("Terran Vulture", "Jim Raynor (Vulture)"), "시즈 모드": ("Terran Siege Tank (Tank Mode)", "Edmund Duke (Tank Mode)"),
+              "디펜시브 매트릭스": ("Terran Science Vessel", "Magellan (Science Vessel)"), "이레디에이트": ("Terran Science Vessel", "Magellan (Science Vessel)"),
+              "야마토 포": ("Terran Battlecruiser", "Hyperion (Battlecruiser)", "Norad II (Battlecruiser)", "Gerard DuGalle (BattleCruiser)", "Arcturus Mengsk (Battlecruiser)"),
+              "레이스 은신": ("Terran Wraith", "Tom Kazansky (Wraith)"), "고스트 은신": ("Terran Ghost", "Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran", "Infested Kerrigan (Infested Terran)"),
+              "스폰 브루들링": ("Zerg Queen", "Matriarch (Queen)"), "인스네어": ("Zerg Queen", "Matriarch (Queen)", "Infested Kerrigan (Infested Terran)"), "패러사이트": ("Zerg Queen", "Matriarch (Queen)"),
+              "다크 스웜": ("Zerg Defiler", "Unclean One (Defiler)"), "플레이그": ("Zerg Defiler", "Unclean One (Defiler)"), "컨슘": ("Zerg Defiler", "Unclean One (Defiler)", "Infested Kerrigan (Infested Terran)"),
+              "사이오닉 스톰": ("Protoss High Templar", "Tassadar (Templar)", "Infested Kerrigan (Infested Terran)"), "할루시네이션": ("Protoss High Templar", "Tassadar (Templar)"), "아칸 합체": ("Protoss High Templar",),
+              "리콜": ("Protoss Arbiter", "Danimoth (Arbiter)"), "스테이시스 필드": ("Protoss Arbiter", "Danimoth (Arbiter)"), "리스토레이션": ("Terran Medic",), "옵티컬 플레어": ("Terran Medic",),
+              "디스럽션 웹": ("Protoss Corsair", "Raszagal (Corsair)"), "마인드 컨트롤": ("Protoss Dark Archon",), "피드백": ("Protoss Dark Archon",), "마엘스트롬": ("Protoss Dark Archon",), "다크 아칸 합체": ("Protoss Dark Templar",),
+              "러커 변태": ("Zerg Hydralisk",)}
+MORPHS = {"아칸 합체": "Protoss Archon", "다크 아칸 합체": "Protoss Dark Archon", "러커 변태": "Zerg Lurker"}      # 그 기술로 생기는 유닛. 병력과 똑같이 능력치와 이름을 적는다
+LEFTOVERS = {"마인": "Spider Mine", "스폰 브루들링": "Zerg Broodling"}      # 그 기술로 생겼다 죽는 유닛. 죽음 수를 변수로 쓰면 어긋난다
+SHORT_LIVED = "Zerg Broodling"         # 저절로 죽는다
+
+
+def flies(u):
+    return u in FLYERS if u in SPEED else bool(facts.table()[u]["flyer"])
+
+
+def speed(u):
+    """픽셀/프레임. 표에 있던 유닛은 그 값을 그대로 쓴다(지금 맵의 난이도가 안 바뀌게)."""
+    return SPEED[u] if u in SPEED else facts.pace(u) or 0      # 공용 표에 속도가 없는 것은 깃발이나 수정처럼 움직이지 않는 것이다
+
+
+def hits(u, kind):
+    """땅(ground)이나 하늘(air)을 때리는가."""
+    return facts.gun(u, kind) is not None
+
+
+def fights(u):
+    return hits(u, "ground") or hits(u, "air")
+
+
+def hides(u):
+    return u == "Zerg Lurker" or bool(facts.table()[u]["permanent_cloak"])
+
+
+def unit_problem(u, by="create"):
+    """움직이는 유닛으로 쓸 수 없는 까닭. 없으면 None. 이름 목록으로 막지 않고 게임이 막는 것만 가린다."""
+    if u not in facts.table():
+        near = difflib.get_close_matches(u, facts.table(), 1)
+        return "모르는 유닛입니다." + (f" '{near[0]}' 을 잘못 적었나요?" if near else " 이름은 python3 ../../scripts/unit_facts.py 로 보세요.")
+    why = facts.limits(u, by)
+    if why:
+        return ". ".join(why) + "."
+    if facts.building(u):
+        return "건물입니다. 움직이는 유닛을 적으세요."
+    return None if speed(u) else "움직이지 못해 다른 칸으로 갈 수 없습니다."
+
+
+def site_problem(b):
+    """땅에 세울 수 없는 까닭. 없으면 None."""
+    if b in SITES:
+        return None
+    if b not in facts.table():
+        near = difflib.get_close_matches(b, facts.table(), 1)
+        return "모르는 건물입니다." + (f" '{near[0]}' 을 잘못 적었나요?" if near else "")
+    row, why = facts.table()[b], facts.limits(b)
+    if why:
+        return ". ".join(why) + "."
+    if not facts.building(b):
+        return "건물이 아닙니다."
+    for bit, text in ((0x2, "애드온이라 혼자 서지 못합니다"), (0x20, "띄울 수 있어 땅을 들고 다니게 됩니다"), (0x2000, "자원이거나 가스 위에만 섭니다")):
+        if row["flags"] & bit:
+            return text + "."
+    return "깨지지 않아 아무도 땅을 못 뺏습니다." if row["invincible"] else None
+
+
+def mover_problem(u):
+    """나르는 유닛이나 일꾼으로 쓸 수 없는 까닭."""
+    return unit_problem(u) or ("저 혼자 돌아다녀 엉뚱한 땅에 섭니다." if any(w in u for w in facts.STRAY) else None)
+
+
+def powered(b):
+    return b in POWERED or b not in SITES and bool(facts.table().get(b, {}).get("flags", 0) & 0x80000)
 
 LEVELS = {"쉬움": (.70, 1.0), "보통": (.40, .85), "어려움": (.15, .55), "아주 어려움": (.02, .30)}      # 웬만큼 하는 사람이 players 명 앉았을 때 사람 쪽이 이기는 비율
 WANTS = ("빈 땅", "약한 땅", "앞선 편", "사람", "특별한 땅", "아무 데나")
@@ -59,24 +147,25 @@ SHAPE = {
                "walls?": ["네모"], "decor": "비율"},
     "cells": [{"id": "글", "rect": "네모", "floor?": "글", "name?": "글", "kind?": "글", "perk?": PERK, "guard?": {"unit": "글", "n": "양수"}}],
     "roads?": [["글"]],
-    "seats": [{"seat": "양수", "who": "글", "team": "글", "home": ["글"], "kind?": "글", "troops?": {"unit": "글", "n": "양수"}, "rival?": "글"}],
+    "seats": [{"seat": "양수", "who": "글", "team": "글", "home": ["글"], "kind?": "글", "troops?": {"unit": "글", "n": "양수"}, "rival?": "글", "stand_in?": "정수"}],
     "teams": {"*": {"name": "글"}},
     "kinds": [{"id": "글", "building": "글", "name": "글", "hp": "양수", "armor?": "정수", "damage?": "정수", "unit": "글", "n": "양수", "every": "양수", "next?": "글", "after?": "양수"}],
     "units": {"*": UNIT},
-    "claim": {"how": ["글"], "price": "정수", "need": "양수", "rule": "글", "kind?": "글",
+    "claim": {"how": ["글"], "price": "정수", "need": "양수", "kind?": "글", "courier?": {"unit": "글", "name": "글", "hp": "양수"},
               "carriers?": [{"id": "글", "unit": "글", "name": "글", "hp": "양수", "price": "정수", "gives": "아무"}], "grow?": "글"},
     "money": {"start": "정수", "every": "양수", "ore": "정수", "kill": "정수", "raze": "정수"},
     "cap": {"base": "정수", "land": "양수"},
     "comeback": {"aid?": {"every": "양수", "ore": "양수"}, "mend?": {"every": "양수", "n": "양수"}, "under?": {"lands": "양수", "every": "양수", "ore": "양수"},
                  "refund?": "양수", "reborn?": {"every": "양수", "unit": "글", "n": "양수"}, "upkeep?": {"lands": "양수", "every": "양수", "ore": "양수"}},
-    "win": {"lands?": {"count": "양수", "hold": "양수"}, "crown?": {"cells": ["글"], "seconds": "양수", "how": "글"}, "time?": {"minutes": "양수", "tie": "글"}},
+    "win": {"lands?": {"count": "양수", "hold": "양수", "who?": "글"}, "crown?": {"cells": ["글"], "seconds": "양수", "how": "글", "who?": "글"}, "time?": {"minutes": "양수", "tie": "글"}},
     "landless": "양수",
-    "left": "글",
+    "left": "글", "empty?": "글",
     "rivals": {"*": {"think": "양수", "wait": "정수", "troops": "양수", "send": "글", "wants": ["글"], "weak?": "양수", "guard?": "양수", "stick?": "정수", "miss?": "정수",
-                     "income": "정수", "army?": "양수", "by_people?": {"income?": ["정수"], "army?": ["양수"]}, "grow?": "양수", "buys?": {"unit": "글", "n": "양수", "price": "양수"}}},
+                     "income": "정수", "army?": "양수", "by_people?": {"on?": "참거짓", "army?": ["양수"], "buys?": ["양수"], "troops?": ["정수"]}, "grow?": "양수", "buys?": [{"unit": "글", "n": "양수", "price": "양수", "after?": "정수"}], "later?": [{"after": "양수", "unit": "글"}]}},
     "shop?": {"rect": "네모", "goods": [{"kind": "글", "name": "글", "price": "양수", "unit?": "글", "n?": "양수", "carrier?": "글", "say": "글"}]},
     "panel?": {"rect": "네모", "floor": "글", "pad": "글"},
-    "upgrades?": {"rect": "네모", "rows": [{"what": "글", "name": "글", "building": "글", "price": "양수", "step": "정수", "seconds": "양수", "levels": "양수"}]},
+    "picker?": {"unit": "글"},
+    "upgrades?": {"rect": "네모", "rows": [{"what": "글", "name": "글", "building": "글", "price": "양수", "step": "정수", "start?": "정수", "levels?": "양수", "seconds?": "초", "why?": "글"}]},
     "techs?": ["글"],
     "scenery?": [{"unit": "글", "at": "자리", "name": "글"}],
     "seen?": ["글"],
@@ -89,13 +178,14 @@ SAYS = {
     "start": (lambda D: True, ()), "take": (lambda D: True, ()), "lose_land": (lambda D: True, ()), "landless": (lambda D: True, ()),
     "out": (lambda D: any(len(s) == 1 and s[0] in D.humans for s in D.team_seats.values()), ()), "full": (lambda D: True, ()),
     "gone": (lambda D: True, ()), "win": (lambda D: True, ()), "lose": (lambda D: True, ()),
-    "poor": (lambda D: bool(D.goods), ()), "nospot": (lambda D: bool(D.goods), ()),
-    "grow": (lambda D: any(k.get("next") for k in D.kinds.values()), ()), "failed": (lambda D: "일꾼" in D.how, ()),
+    "nospot": (lambda D: bool(D.goods), ()),
+    "grow": (lambda D: any(k.get("next") for k in D.kinds.values()), ()), "failed": (lambda D: bool({"일꾼", "배달"} & set(D.how)), ()), "foes": (lambda D: bool({"일꾼", "배달"} & set(D.how)), ()),
+    "courier": (lambda D: "배달" in D.how, ()),
     "aid": (lambda D: "aid" in D.back, ()), "reborn": (lambda D: "reborn" in D.back, ()),
     "near_lands": (lambda D: "lands" in D.win, ("편",)), "near_crown": (lambda D: "crown" in D.win, ("편",)), "crown_half": (lambda D: "crown" in D.win, ("편",)),
     "time_left": (lambda D: "time" in D.win, ()), "tie": (lambda D: "time" in D.win and D.win["time"]["tie"] == "연장", ()),
 }
-SOUNDS = ("take", "lose_land", "buy", "poor", "alarm", "win", "lose")
+SOUNDS = ("take", "lose_land", "buy", "alarm", "win", "lose")
 
 
 class Refused(Exception):
@@ -113,6 +203,8 @@ class Refused(Exception):
 whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
 CHECKS = {
     "글": ("글", lambda v: isinstance(v, str) and bool(v.strip())), "정수": ("0 이상의 정수", lambda v: whole(v) and v >= 0), "양수": ("1 이상의 정수", lambda v: whole(v) and v >= 1),
+    "초": ("0.1 이상의 수(초)", lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v >= .1),
+    "참거짓": ("true 또는 false", lambda v: isinstance(v, bool)),
     "비율": ("0~1", lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1),
     "자리": ("[정수, 정수]", lambda v: isinstance(v, list) and len(v) == 2 and all(map(whole, v))),
     "네모": ("[왼쪽, 위, 너비, 높이] (타일)", lambda v: isinstance(v, list) and len(v) == 4 and all(map(whole, v)) and min(v) >= 0 and min(v[2:]) > 0),
@@ -201,9 +293,9 @@ class Design:
         self.order = list(self.cells)
         self.kinds = {k["id"]: k for k in d["kinds"]}
         self.units, self.claim, self.how, self.back, self.win = d["units"], d["claim"], d["claim"]["how"], d["comeback"], d["win"]
-        self.carriers = d["claim"].get("carriers", [])
+        self.carriers, self.courier = d["claim"].get("carriers", []), d["claim"].get("courier") if "배달" in self.how else None
         self.goods = d.get("shop", {}).get("goods", [])
-        self.ups = d.get("upgrades", {}).get("rows", [])
+        self.ups = [{"seconds": AT_ONCE, "levels": MAX_LEVEL, "start": 0, **u} for u in d.get("upgrades", {}).get("rows", [])]
         self.seats = {s["seat"]: s for s in d["seats"]}
         self.humans = [n for n, s in sorted(self.seats.items()) if s["who"] == "사람"]
         self.rivals = [n for n, s in sorted(self.seats.items()) if s["who"] == "컴퓨터"]
@@ -217,7 +309,7 @@ class Design:
     @property
     def flying(self):
         """나오는 유닛이 모두 공중이면 벽이 뜻이 없다."""
-        return all(k["unit"] in FLYERS for k in self.kinds.values())
+        return all(flies(k["unit"]) for k in self.kinds.values())
 
     def neighbours(self):
         """칸마다 맞붙은 칸. roads 를 적으면 그대로, 안 적으면 네모가 두 칸 안으로 붙어 있고 네 칸 넘게 마주 보는 것끼리."""
@@ -275,18 +367,28 @@ class Design:
     def place(building):
         big = {"Zerg Hatchery": (4, 3), "Zerg Lair": (4, 3), "Zerg Hive": (4, 3), "Protoss Nexus": (4, 3), "Protoss Gateway": (4, 3), "Protoss Stargate": (4, 3), "Power Generator": (4, 3), "Stasis Cell/Prison": (4, 3)}
         two = ("Zerg Sunken Colony", "Zerg Spore Colony", "Zerg Creep Colony", "Zerg Spire", "Zerg Greater Spire", "Mature Crysalis", "Protoss Pylon", "Terran Missile Turret")
-        return big.get(building, (2, 2) if building in two else (3, 2))
+        if building in big or building in two or building in SITES:
+            return big.get(building, (2, 2) if building in two else (3, 2))
+        row = facts.table().get(building, {"place_w": 3, "place_h": 2})
+        return row["place_w"], row["place_h"]
+
+    def side(self, c):
+        """건물을 나르는 유닛이 나오는 자리. 칸 안이지만 터 밖이다. 터에서 나오면 그 칸이 비었을 때 시키지도 않은 건물이 선다."""
+        x, y, w, h = self.cells[c]["rect"]
+        a, b, u, v = self.core(c)
+        spots = [(x + w - 3, y + 1), (x + 1, y + 1), (x + w - 3, y + h - 3), (x + 1, y + h - 3)]
+        return next(([i, j, 2, 2] for i, j in spots if i + 2 < a or i > a + u or j + 2 < b or j > b + v), None)
 
     def pads(self):
         """작은 지도: 칸마다 2x2 발판의 왼쪽 위 타일."""
         if "panel" not in self.d:
             return {}
         x, y, w, h = self.d["panel"]["rect"]
-        a, b, c, e = self.board
+        mids = [self.mid(k) for k in self.order]
+        (a, c), (b, e) = ((min(m[i] for m in mids), max(m[i] for m in mids)) for i in (0, 1))
         out = {}
-        for k in self.order:
-            u, v = self.mid(k)
-            out[k] = (x + 1 + round((u - a) / c * (w - 4)), y + 3 + round((v - b) / e * (h - 6)))
+        for k, (u, v) in zip(self.order, mids):           # 방의 테두리 한 타일과 아래 세 타일(병사를 쉬게 할 자리)만 비운다
+            out[k] = (x + 1 + int((u - a) / max(1, c - a) * (w - 4) + .5), y + 1 + int((v - b) / max(1, e - b) * (h - 6) + .5))      # round 는 반을 짝수로 보내 한 줄 안의 간격이 들쭉날쭉해진다
         return out
 
     def places(self):
@@ -294,6 +396,8 @@ class Design:
         out = {"판": self.board}
         for c in self.order:
             out[f"땅 {c}"], out[f"터 {c}"] = self.cells[c]["rect"], self.core(c)
+            if self.courier:
+                out[f"옆 {c}"] = self.side(c) or self.core(c)
         if self.goods:
             x, y, w, h = self.d["shop"]["rect"]
             out["상점"], out["상점 자리"] = [x, y, w, h], [x + w // 2 - 1, y + h - 3, 2, 2]
@@ -349,8 +453,26 @@ class Design:
         """병력으로 쓰는 유닛 종류."""
         rows = [k["unit"] for k in self.kinds.values()] + [c["guard"]["unit"] for c in self.cells.values() if "guard" in c] + [s["troops"]["unit"] for s in self.seats.values() if "troops" in s]
         rows += [c["perk"]["extra"]["unit"] for c in self.cells.values() if c.get("perk", {}).get("extra")] + [g["unit"] for g in self.goods if g["kind"] == "병력"]
-        rows += [r["buys"]["unit"] for r in self.d["rivals"].values() if "buys" in r] + ([self.back["reborn"]["unit"]] if "reborn" in self.back else [])
+        rows += [b["unit"] for r in self.d["rivals"].values() for b in [*r.get("buys", []), *r.get("later", [])]] + ([self.back["reborn"]["unit"]] if "reborn" in self.back else [])
+        rows += [MORPHS[t] for t in self.d.get("techs", []) if t in MORPHS]
         return list(dict.fromkeys(rows))
+
+    @property
+    def picker(self):
+        return self.d.get("picker", {}).get("unit", PICKER)
+
+    def movers(self):
+        """건물을 나르는 유닛과 일꾼."""
+        return [c["unit"] for c in self.carriers] + ([self.courier["unit"]] if self.courier else [])
+
+    def hidden(self):
+        """칸에 숨어서 남을 수 있는 것."""
+        return [u for u in [*self.troops(), *self.movers()] if u in facts.table() and hides(u)] + [t for t in self.d.get("techs", []) if t in HIDING]
+
+    def spotters(self):
+        """사람이 쓸 수 있는 움직이는 탐지 유닛."""
+        rows = [k["unit"] for k in self.kinds.values()] + [g["unit"] for g in self.goods if g["kind"] == "병력"] + self.movers()
+        return [u for u in dict.fromkeys(rows) if facts.table().get(u, {}).get("detector")]
 
     def up_buildings(self):
         """업그레이드를 파는 건물과 2단계부터 필요한 건물."""
@@ -359,7 +481,23 @@ class Design:
 
     def needs_pylon(self):
         """업그레이드 건물이 동력을 먹으면 그 방에 수정탑을 하나씩 놓는다."""
-        return any(b in POWERED for b in self.up_buildings())
+        return any(powered(b) for b in self.up_buildings())
+
+    def up_rows(self):
+        """업그레이드 방의 줄: ([(건물, 위에서 몇 타일)], [파일런이 위에서 몇 타일], 방의 높이). 사람은 가로로 네 타일씩 떼어 선다."""
+        rows, pylons, y = [], [], 1
+        for i, b in enumerate(self.up_buildings()):
+            rows.append((b, y))
+            y += 3
+            if self.needs_pylon() and i % 2 == 0:            # 파일런은 두 줄 사이에 끼운다. 세로로 다섯 타일만 떨어져도 힘이 안 닿아 건물이 꺼진다
+                pylons.append(y)
+                y += 2
+        return rows, pylons, y + 1
+
+    def up_corner(self):
+        """업그레이드 건물 무리의 왼쪽 위 타일. 방이 넉넉하면 가운데에 놓아 비스듬한 벼랑에 걸리지 않게 한다."""
+        x, y, w, h = self.d["upgrades"]["rect"]
+        return x + (w - 4 * len(self.humans) - 2) // 2, y + (h - self.up_rows()[2]) // 2
 
     def group(self, team):
         """그 편을 가리키는 트리거 이름. 여럿이면 세력으로 묶는다."""
@@ -382,6 +520,33 @@ class Design:
             n += 1
             out.update(dict.fromkeys(g, n))
         return out
+
+    def may_win(self, key):
+        """그 조건(lands, crown)으로 이길 수 있는 편. who 가 '사람' 이면 컴퓨터만 있는 편은 처음부터 땅이 많아도 그것으로 못 이긴다."""
+        return [t for t, seats in self.team_seats.items() if self.win[key].get("who") != "사람" or any(s in self.humans for s in seats)]
+
+    def filler(self, seat):
+        """사람 자리가 비었을 때 그 땅을 맡는 컴퓨터. 자리의 stand_in 이 먼저다(0 이면 비워 둔다). 안 적었으면 empty 를 따라 같은 편 컴퓨터끼리, 개인전이면 따로 있는 컴퓨터끼리 돌아가며 나눠 맡는다."""
+        s = self.seats[seat]
+        if "stand_in" in s:
+            return s["stand_in"] or None
+        if self.d.get("empty", "컴퓨터") != "컴퓨터":
+            return None
+        team = self.team_seats[s["team"]]
+        mates = [n for n in team if n in self.rivals]
+        apart = [n for n in self.rivals if not any(h in self.humans for h in self.team_seats[self.seats[n]["team"]])]
+        pool = mates or (apart if len(team) == 1 else [])
+        peers = [h for h in self.humans if (h in team if mates else len(self.team_seats[self.seats[h]["team"]]) == 1)]
+        return pool[peers.index(seat) % len(pool)] if pool else None
+
+    def no_computer(self):
+        """싸우는 컴퓨터가 하나도 없는가. P8 은 판을 세기만 한다."""
+        return not self.wilds and not any(self.seats[n]["home"] for n in self.rivals) and not any(self.filler(h) for h in self.humans)
+
+    def crowd(self, r, key):
+        """사람이 1명, 2명, … 일 때의 값. 안 적었으면 None, 꺼 두었으면 늘 가득 찬 인원의 값."""
+        by = r.get("by_people", {})
+        return by.get(key) and ([by[key][-1]] * len(by[key]) if not by.get("on", True) else by[key])
 
     def peak(self):
         """동시에 있을 수 있는 병력의 셈한 최댓값. 상한은 사람마다 base + 땅 x land 이고 땅은 나눠 갖는다."""
@@ -455,7 +620,9 @@ def plan_problems(D):
             known(where + ".home", h, D.cells, "cells")
             if owned[h] > 1:
                 say(where + ".home", f"{h} 의 주인이 둘입니다.")
-        if not s["home"]:
+        if "stand_in" in s and (s["who"] != "사람" or s["stand_in"] and s["stand_in"] not in D.rivals):
+            say(where + ".stand_in", f"사람 자리에만 적습니다. 그 자리가 비면 맡을 컴퓨터의 번호({', '.join(map(str, D.rivals))})이거나, 비워 두려면 0 입니다.")
+        if not s["home"] and not (s["who"] == "컴퓨터" and (s["seat"] in map(D.filler, D.humans) or s["seat"] == 8 and D.no_computer())):      # 빈자리를 맡는 컴퓨터와 판만 세는 P8 은 제 땅이 없어도 된다
             say(where + ".home", "처음 땅이 없습니다.")
         if s["who"] != "야생" and s["team"] not in d["teams"]:
             say(where + ".team", f"teams 에 {s['team']} 이 없습니다.")
@@ -467,7 +634,11 @@ def plan_problems(D):
         say("seats", "P8 은 컴퓨터나 야생이어야 합니다. 판 전체의 값을 P8 에 적는데, 사람 자리는 비거나 나가면 게임이 적지 않습니다.")
     if not D.humans:
         say("seats", "사람 자리가 없습니다.")
-    for team, seats in D.team_seats.items():
+    if D.no_computer() and d["players"] < 2:
+        say("players", "싸우는 컴퓨터가 없는 맵입니다. 혼자면 상대가 없으니 2명 이상으로 적으세요.")
+    if d["left"] == "컴퓨터" and not D.rivals:
+        say("left", "맡을 컴퓨터가 없습니다. '빈 땅' 으로 적으세요.")
+    for team, seats in D.team_seats.items() if not D.no_computer() else ():
         if any(s in D.humans for s in seats) and not any(s in D.rivals for t, other in D.team_seats.items() if t != team for s in other):
             say("seats", f"{team} 편의 사람이 혼자 앉으면 상대가 없습니다. 다른 편에 컴퓨터를 하나 넘게 두세요.")
     if len({n for n in D.forces().values()}) > 4:
@@ -478,13 +649,15 @@ def plan_problems(D):
     if len({k["building"] for k in D.kinds.values()}) < len(D.kinds):
         say("kinds", "building 이 겹칩니다. 어떤 땅인지 건물 종류로 가립니다.")
     makes = [k["building"] for k in d["kinds"]]
-    if any(b in POWERED for b in makes) and "동력" not in d.get("bend", {}):
-        say("kinds", f"{', '.join(b for b in makes if b in POWERED)} 은 수정탑 동력이 없는 땅에 안 설 수 있습니다. 동력이 필요 없는 것(Protoss Pylon, Protoss Nexus, Warp Gate, Power Generator, Stasis Cell/Prison)을 쓰세요. 게임에서 서는 것을 봤으면 bend.동력 에 적으세요.")
+    if any(powered(b) for b in makes) and "동력" not in d.get("bend", {}):
+        say("kinds", f"{', '.join(b for b in makes if powered(b))} 은 수정탑 동력이 없는 땅에 안 설 수 있습니다. 동력이 필요 없는 것(Protoss Pylon, Protoss Nexus, Warp Gate, Power Generator, Stasis Cell/Prison)을 쓰세요. 게임에서 서는 것을 봤으면 bend.동력 에 적으세요.")
     if any(b.startswith("Zerg ") or b == "Mature Crysalis" for b in makes) and not all(b.startswith("Zerg ") or b == "Mature Crysalis" for b in makes) and "크립" not in d.get("bend", {}):
         say("kinds", "저그 건물과 다른 종족 건물을 섞었습니다. 저그 건물이 부서진 자리에 크립이 남아 다른 종족 건물이 안 섭니다. 한쪽으로 맞추세요. 게임에서 서는 것을 봤으면 bend.크립 에 적으세요.")
     for i, k in enumerate(d["kinds"]):
         where = f"kinds[{i}]({k['id']})"
-        known(where + ".building", k["building"], SITES, "세울 수 있는 건물")
+        why = site_problem(k["building"])
+        if why:
+            say(where + ".building", f"{k['building']} 은(는) 땅에 못 세웁니다. {why}")
         if k.get("next"):
             known(where + ".next", k["next"], D.kinds, "kinds")
             if k["next"] == k["id"]:
@@ -496,28 +669,69 @@ def plan_problems(D):
         if k["every"] < 3:
             say(where + ".every", "3초보다 자주 나오면 유닛이 한자리에 막혀 안 나옵니다.")
     for u in D.troops():
-        if u not in FIGHTERS:
-            say("units", f"{u} 은(는) 병력으로 쓰지 않습니다. 스스로 싸우고 땅을 지킬 수 있는 것: {', '.join(FIGHTERS)}")
+        why = unit_problem(u)
+        if why:
+            say("units", f"{u} 은(는) 병력으로 못 씁니다. {why}")
         elif u not in D.units:
             say(f"units.{u}", "나오는 유닛인데 능력치가 없습니다. 이름, 체력, 피해를 정하세요.")
     for u in D.units:
         if u not in D.troops():
             say(f"units.{u}", "아무 데서도 나오지 않는 유닛입니다. 지우거나 kinds 에 넣으세요.")
-        elif D.units[u]["damage"] < 1:
+        elif D.units[u]["damage"] < 1 and u in facts.table() and fights(u):
             say(f"units.{u}.damage", "0 이면 싸우지 못합니다.")
-    if D.troops() and all(u in FLYERS for u in D.troops()) is False and any(u in FLYERS for u in D.troops()):
-        ground_only = [u for u in D.troops() if u in ("Terran Firebat", "Terran Vulture", "Terran Siege Tank (Tank Mode)", "Zerg Zergling", "Zerg Ultralisk", "Protoss Zealot", "Protoss Dark Templar",
-                                                      "Gui Montag (Firebat)", "Jim Raynor (Vulture)", "Devouring One (Zergling)", "Torrasque (Ultralisk)", "Fenix (Zealot)", "Zeratul (Dark Templar)")]
-        if len(ground_only) == len([u for u in D.troops() if u not in FLYERS]):
-            say("units", "공중 유닛이 있는데 땅에서 공중을 칠 수 있는 유닛이 하나도 없습니다.")
-    if any(u in ("Zerg Devourer", "Terran Valkyrie", "Protoss Corsair") for u in [k["unit"] for k in D.kinds.values()]) and len(D.kinds) == 1:
-        say("kinds", "공중만 치는 유닛만 나오면 건물을 부술 수 없습니다.")
+    men = [u for u in D.troops() if not unit_problem(u)]
+    movers = [u for u in D.movers() if not unit_problem(u)]
+    ground = [u for u in men if not flies(u)]
+    if ground and len(ground) < len(men) and not any(hits(u, "air") for u in ground):
+        say("units", "공중 유닛이 있는데 땅에서 공중을 칠 수 있는 유닛이 하나도 없습니다.")
+    if men and any(flies(u) for u in movers) and not any(hits(u, "air") for u in men):
+        say("claim", f"{', '.join(u for u in movers if flies(u))} 은(는) 날아다니는데 공중을 칠 수 있는 병력이 없습니다. 칸 위에 띄워만 두어도 남이 그 땅을 영영 못 얻습니다. 땅으로 다니는 유닛을 쓰거나 공중을 치는 병력을 넣으세요.")
+    makers = [k["unit"] for k in D.kinds.values() if k["unit"] in men]
+    if makers and not any(hits(u, "ground") and u != "Zerg Lurker" for u in makers):
+        say("kinds", "땅에서 나오는 유닛 가운데 건물을 칠 수 있는 것이 없습니다. 건물을 부술 수 없어 땅을 못 뺏습니다(러커는 컴퓨터가 땅에 묻지 않아 세지 않습니다). 땅을 때리는 유닛이 나오는 건물을 하나 넣으세요.")
+    if D.hidden() and not D.spotters():
+        say("units", f"{', '.join(D.hidden())} 은(는) 숨은 것을 칸에 남깁니다. 적이 하나라도 있으면 땅이 안 서는데 볼 수도 칠 수도 없어 그 칸이 영영 막힙니다. 탐지하는 유닛을 넣으세요: 나르는 유닛을 Zerg Overlord 나 Terran Science Vessel 로 하거나, kinds 나 shop 에 그런 유닛을 넣습니다. 컴퓨터는 레시피가 볼 수 있게 해 줍니다.")
+    guns = {}
+    for u in men:
+        for g in filter(None, (facts.gun(u), facts.gun(u, "air"))) if u in D.units else ():
+            other, spec = guns.setdefault(g["weapon"], (u, (D.units[u]["damage"], D.units[u].get("bonus", 0))))
+            if spec != (D.units[u]["damage"], D.units[u].get("bonus", 0)):
+                say(f"units.{u}.damage", f"{other} 와 같은 무기를 씁니다. 피해와 bonus 를 같게 적으세요. 게임은 무기마다 값을 하나만 갖습니다.")
+    for u in movers:
+        for g in filter(None, (facts.gun(u), facts.gun(u, "air"))):
+            if g["weapon"] in guns:
+                say("claim", f"나르는 유닛이나 일꾼인 {u} 은(는) 병력 {guns[g['weapon']][0]} 와 같은 무기를 씁니다. 나르는 쪽은 안 싸우게 피해를 0 으로 두므로 병력도 못 싸웁니다. 둘 가운데 하나를 바꾸세요.")
+    if D.goods or "panel" in d:
+        row = facts.table().get(D.picker, {})
+        alone = bool(row) and bool(facts.limits(D.picker)) and not row["hero"]      # 라바, 인터셉터처럼 홀로 놓으면 죽거나 제멋대로인 것. 미리 놓기만 되는 영웅은 된다
+        why = unit_problem(D.picker, "placed") or ("혼자 놓아 두면 가만히 있지 않습니다." if alone else None) or ("저 혼자 돌아다녀 비콘을 밟습니다." if any(w in D.picker for w in facts.STRAY) else "75초쯤 지나면 저절로 죽습니다." if D.picker == SHORT_LIVED else None)
+        if why:
+            say("picker.unit", f"{D.picker} 은(는) 고르는 유닛으로 못 씁니다. {why}")
+        elif D.picker in {*D.troops(), *D.movers()}:
+            say("picker.unit", f"고르는 유닛 {D.picker} 이(가) 병력이나 나르는 유닛과 같습니다. 이름은 종류마다 하나뿐이고 명령이 고르는 유닛까지 끌고 갑니다. 서로 다른 유닛을 쓰세요.")
     # 땅을 얻는 법
     for h in D.how:
-        known("claim.how", h, ("밀어내기", "일꾼"), "땅을 얻는 법")
+        known("claim.how", h, ("밀어내기", "일꾼", "배달"), "땅을 얻는 법")
     if not D.how:
-        say("claim.how", "'밀어내기'(병력으로 빈 칸을 차지하고 값을 낸다), '일꾼'(일꾼을 사서 터에 데려간다) 가운데 하나나 둘을 고르세요.")
-    known("claim.rule", D.claim["rule"], ("적 없음", "가장 많음"), "차지하는 조건")
+        say("claim.how", "'배달'(돈이 모이면 나오는 유닛을 고른 칸 한가운데로 데려간다), '일꾼'(일꾼을 사서 터에 데려간다), '밀어내기'(병력이 서 있으면 저절로 선다) 에서 고르세요.")
+    if "배달" in D.how:
+        if len(D.how) > 1:
+            say("claim.how", "'배달' 은 혼자 씁니다. 다른 방법과 섞으면 고르지 않은 칸에도 건물이 서거나 무엇을 데려가야 하는지 헷갈립니다.")
+        if not D.courier:
+            say("claim.courier", "건물을 나르는 유닛이 없습니다. {unit, name, hp} 를 적으세요.")
+        else:
+            why = mover_problem(D.courier["unit"])
+            if why:
+                say("claim.courier.unit", f"{D.courier['unit']} 은(는) 나르는 유닛으로 못 씁니다. {why}")
+            if D.courier["unit"] in D.troops():
+                say("claim.courier.unit", "병력이나 고르는 유닛과 같습니다. 이름은 종류마다 하나뿐이라 가릴 수 없습니다.")
+            if str(D.claim["price"]) in D.courier["name"]:
+                say("claim.courier.name", "값을 적지 마세요. 레시피가 claim.price 를 읽어 이름 뒤에 붙입니다.")
+            for c in D.order:
+                if not D.side(c):
+                    say(f"cells.{c}", "칸이 좁아 나르는 유닛이 터 밖에 나올 자리가 없습니다. 칸을 넓히세요.")
+    elif "courier" in D.claim:
+        say("claim.courier", "how 가 '배달' 일 때만 씁니다.")
     if D.claim.get("kind") is not None:
         known("claim.kind", D.claim["kind"], D.kinds, "kinds")
     elif any("kind" not in c for c in rows):
@@ -529,7 +743,9 @@ def plan_problems(D):
     sold = {g.get("carrier") for g in D.goods if g["kind"] == "일꾼"}
     for i, c in enumerate(D.carriers):
         where = f"claim.carriers[{i}]({c['id']})"
-        known(where + ".unit", c["unit"], CARRIERS, "일꾼으로 쓸 유닛")
+        why = mover_problem(c["unit"])
+        if why:
+            say(where + ".unit", f"{c['unit']} 은(는) 일꾼으로 못 씁니다. {why}")
         if c["id"] not in sold:
             say(where, "상점에서 안 팝니다. shop.goods 에 {\"kind\": \"일꾼\", \"carrier\": \"%s\"} 를 넣으세요." % c["id"])
         gives = c["gives"]
@@ -537,8 +753,8 @@ def plan_problems(D):
             say(where + ".gives", '{"건물 id": 확률} 이고 더해서 100 이어야 합니다. 늘 같은 것이면 {"id": 100} 입니다.')
     if D.carriers and D.goods and len({g["price"] for g in D.goods if g["kind"] == "일꾼"} ^ {c["price"] for c in D.carriers}) > 0:
         say("shop.goods", "일꾼의 price 가 claim.carriers 와 다릅니다.")
-    if len({c["unit"] for c in D.carriers} | set(D.troops())) < len(D.carriers) + len(D.troops()) or any(c["unit"] == PICKER for c in D.carriers):
-        say("claim.carriers", f"일꾼끼리, 또는 병력과 같은 유닛입니다. {PICKER} 은 상점에서 고르는 유닛이라 못 씁니다. 이름은 종류마다 하나뿐이라 가릴 수 없습니다.")
+    if len({c["unit"] for c in D.carriers} | set(D.troops())) < len(D.carriers) + len(D.troops()):
+        say("claim.carriers", f"일꾼끼리, 또는 병력과 같은 유닛입니다. 이름은 종류마다 하나뿐이라 가릴 수 없습니다.")
     # 돈과 한도
     peak = D.peak()
     if peak > 1200:
@@ -557,6 +773,9 @@ def plan_problems(D):
     if "time" in D.win:
         known("win.time.tie", D.win["time"]["tie"], ("연장", "함께"), "비겼을 때")
     known("left", d["left"], ("빈 땅", "컴퓨터"), "나간 사람의 땅을 어떻게 할지")
+    known("empty", d.get("empty", "컴퓨터"), ("빈 땅", "컴퓨터"), "안 들어온 사람의 땅을 어떻게 할지")
+    for key in ("lands", "crown"):
+        known(f"win.{key}.who", D.win.get(key, {}).get("who", "모두"), ("모두", "사람"), "그 조건으로 이길 수 있는 편")
     if "reborn" in D.back and not any(len(s) > 1 for s in D.team_seats.values()):
         say("comeback.reborn", "땅을 모두 잃은 사람이 같은 편 땅에서 되살아나는 장치입니다. 여럿인 편이 없으면 쓸 수 없습니다. aid 나 refund 를 쓰세요.")
     # 컴퓨터
@@ -571,9 +790,11 @@ def plan_problems(D):
             say(f"rivals.{name}.weak", "몇 기까지를 약한 땅으로 볼지 적으세요.")
         known(f"rivals.{name}.send", r["send"], ("옆 칸", "두 칸", "모두"), "보내는 병력")
         by = r.get("by_people", {})
-        for key in by:
+        for key in (k for k in by if k != "on"):
             if len(by[key]) != len(D.humans):
-                say(f"rivals.{name}.by_people.{key}", f"사람이 1명일 때부터 {len(D.humans)}명일 때까지 {len(D.humans)}개 적으세요. 사용자가 인원수 보정을 바랄 때만 쓰는 칸입니다. 아니면 by_people 을 지우세요.")
+                say(f"rivals.{name}.by_people.{key}", f"사람이 1명일 때부터 {len(D.humans)}명일 때까지 {len(D.humans)}개 적으세요.")
+            elif by[key] != sorted(by[key]):
+                say(f"rivals.{name}.by_people.{key}", "사람이 늘 때 컴퓨터의 수가 줄면 안 됩니다. 작은 것부터 적으세요.")
         shares = [r.get("army", 100), *by.get("army", [])]
         if not all(10 <= v <= 300 for v in shares):
             say(f"rivals.{name}.army", "병력 상한의 몇 % 인지 10~300 으로 적으세요.")
@@ -616,14 +837,25 @@ def plan_problems(D):
             for b, (u, v) in pads[:i]:
                 if abs(x - u) < 3 and abs(y - v) < 3:
                     say("panel.rect", f"작은 지도에서 {a} 와 {b} 의 발판이 붙습니다. 방을 넓히세요.")
+        gaps = [min(max(abs(x - u), abs(y - v)) for j, (_b, (u, v)) in enumerate(pads) if j != i) for i, (_a, (x, y)) in enumerate(pads)] if len(pads) > 1 else [3]
+        if sorted(gaps)[len(gaps) // 2] > 5:
+            say("panel.rect", f"발판이 서로 {sorted(gaps)[len(gaps) // 2] - 2}타일씩 떨어져 병사가 옮겨 가는 데 오래 걸립니다. 방을 줄여 세 타일 안으로 붙이세요.")
     for i, u in enumerate(D.ups):
         where = f"upgrades.rows[{i}]"
         known(where + ".what", u["what"], UPGRADES, "업그레이드")
-        if u["what"] in UPGRADES and not any(D.units.get(t, {}).get("bonus") for t in D.troops()):
+        if u["seconds"] > 1 and not u.get("why"):
+            say(where + ".seconds", f"한 단계에 {u['seconds']}초 걸립니다. 유즈맵의 업그레이드는 누르면 바로 끝나야 합니다. seconds 를 지우세요(기본 {AT_ONCE}초). 컨셉 때문에 오래 걸려야 하면 why 에 까닭을 적으세요.")
+        if not 1 <= u["levels"] <= MAX_LEVEL or u["start"] >= u["levels"]:
+            say(where + ".levels", f"끝 단계는 1~{MAX_LEVEL}, 시작 단계는 그보다 작아야 합니다. 지우면 0에서 {MAX_LEVEL}까지입니다.")
+        elif (u["levels"] < MAX_LEVEL or u["start"]) and not u.get("why"):
+            say(where + ".levels", f"{u['start']}~{u['levels']}단계로 정했습니다. 까닭이 없으면 0에서 {MAX_LEVEL}까지 엽니다. 사용자가 정해 준 것이면 그 말을 why 에 적으세요. 쉬워져서 막는 것이면 지우고 컴퓨터를 더 세게 하세요(rivals 의 buys, after).")
+        if u["price"] + u["step"] * u["levels"] > 65535:
+            say(where + ".step", "끝 단계의 값이 65535 를 넘어 게임이 담지 못합니다. step 을 줄이세요.")
+        if u["what"] in UPGRADES and UPGRADES[u["what"]][0] not in ARMORS and not any(D.units.get(t, {}).get("bonus") for t in D.troops()):
             say(where, "units 의 bonus(업그레이드마다 오르는 피해)가 모두 0 이라 올려도 소용이 없습니다.")
     if D.ups:
         need = 4 * len(D.humans) + 2
-        tall = 3 * len(D.up_buildings()) + 2 + 2 * D.needs_pylon()
+        tall = D.up_rows()[2]
         if d["upgrades"]["rect"][2] < need or d["upgrades"]["rect"][3] < tall:
             say("upgrades.rect", f"사람마다 건물을 하나씩 놓으므로 너비 {need}, 높이 {tall} 은 되어야 합니다.")
     for t in d.get("techs", []):
@@ -641,6 +873,19 @@ def plan_problems(D):
         say("cells", f"로케이션이 {len(D.places())}개라 게임 한도 255 에 걸립니다. panel 을 빼거나 칸을 줄이세요.")
     bad += word_problems(D)
     return bad
+
+
+def psi(dx, dy):
+    """파일런에서 그만큼(픽셀) 떨어진 곳에 힘이 닿는가. OpenBW 의 is_in_psionic_matrix_range: 가로 8칸, 세로 5칸, 모서리는 깎인다."""
+    dx, dy = abs(dx), abs(dy)
+    return dx < 256 and dy < 160 and dx // 32 < (8, 8, 7, 6, 3)[dy // 32]
+
+
+def dark_problems(placed):
+    """미리 놓는 건물 [(종류, 주인, 픽셀 x, y)] 가운데 파일런 힘이 안 닿는 것. 버튼이 보여도 눌리지 않는다."""
+    pylons = [(own, x, y) for u, own, x, y in placed if u == "Protoss Pylon"]
+    return [("동력", f"P{own} {u}", f"타일 ({x // 32}, {y // 32}) 에 같은 주인의 파일런 힘이 안 닿아 꺼져 있습니다. 파일런을 가로 7타일, 세로 2타일 안에 두세요.")
+            for u, own, x, y in placed if powered(u) and not any(o == own and psi(x - a, y - b) for o, a, b in pylons)]
 
 
 def word_problems(D):
@@ -690,19 +935,62 @@ def every_text(d):
     return out
 
 
+def unit_notices(D):
+    """새로 쓰는 유닛마다 맵이 챙긴 것과 모의가 못 재는 것. 막지 않고 알려 주기만 한다."""
+    out, men = [], [u for u in D.troops() if not unit_problem(u)]
+    for u in dict.fromkeys([*men, *D.movers(), *([D.picker] if D.goods or "panel" in D.d else [])]):
+        if unit_problem(u, "placed"):
+            continue
+        rows = []
+        if u in facts.AMMO and u in men:
+            rows.append("탄은 레시피가 채웁니다")
+        if u in facts.DIES and u in men:
+            rows.append("때리면 죽습니다")
+        if u == "Zerg Lurker" and u in men:
+            rows.append("땅에 묻혀야 때립니다. 컴퓨터 것은 묻지 않아 못 싸웁니다")
+        if u == SHORT_LIVED:
+            rows.append("75초쯤 지나면 저절로 죽습니다")
+        if hides(u) and u in men:
+            rows.append("숨어 있습니다. 컴퓨터는 볼 수 있게 해 두었고, 사람은 " + ", ".join(D.spotters()) + " (으)로 찾습니다")
+        if u in men and not fights(u):
+            rows.append("무기가 없어 모의에서는 아무 일도 안 합니다")
+        elif u in men and facts.rough(u):
+            rows.append("모의가 힘을 잘 못 잽니다")
+        if u in D.movers() and speed(u) < 2:
+            rows.append("느려서 한 칸 건너는 데 오래 걸립니다")
+        if rows:
+            out.append(f"{u}: " + ". ".join(rows) + ". 게임에서 확인하세요.")
+    for t in D.d.get("techs", []):
+        who = TECH_USERS.get(t)
+        if who and not any(u in who for u in men):
+            out.append(f"기술 '{t}' 을(를) 쓸 유닛이 없습니다. {', '.join(who[:2])} 따위를 넣거나 techs 에서 빼세요.")
+    return out
+
+
 def notices(D):
     """거절하지 않고 알려 주기만 하는 것."""
-    out = []
+    out = unit_notices(D)
     if not D.back:
         out.append("comeback 이 비었습니다. 앞선 사람이 계속 불어나 뒤집기 어려운 판이 됩니다. 일부러 그런 것이면 그대로 두세요.")
+    out.append("빈자리: " + ", ".join(f"P{h} → " + (f"컴퓨터 P{D.filler(h)}" if D.filler(h) else "빈 땅") for h in D.humans) + (". 싸우는 컴퓨터가 없어 혼자 시작하면 바로 이깁니다" if D.no_computer() else ""))
+    if "time" in D.win:
+        out.append(f"제한 시간 {D.win['time']['minutes']}분이 켜져 있습니다. 원본에는 없고 기본은 꺼짐입니다. 사용자가 바란 것이 아니면 win.time 을 지우세요.")
     if not D.win:
-        out.append("win 이 비었습니다. 상대 땅을 모두 없애야 끝납니다. 오래 끌 수 있습니다(모의가 끝나는지 봅니다).")
+        out.append("win 이 비었습니다. 원본처럼 상대 땅을 모두 없애야 끝납니다(모의가 끝나는지 봅니다).")
     if len(D.cells) > 30 and "panel" not in D.d:
         out.append("칸이 서른을 넘는데 작은 지도(panel)가 없습니다. 병력을 일일이 끌고 다녀야 합니다.")
     if D.claim.get("price") == 0 and "일꾼" not in D.how:
         out.append("땅이 공짜라 돈을 쓸 곳이 상점뿐입니다.")
+    if "밀어내기" in D.how:
+        out.append("밀어내기라 돈만 있으면 병력이 지나간 칸에도 건물이 저절로 서고 돈이 나갑니다. 사용자가 저절로 서는 것을 바란 것이 아니면 '배달' 을 쓰세요.")
+    low = [f"{u['name']} {u['start']}~{u['levels']}단계({u['why']})" for u in D.ups if (u["levels"] < MAX_LEVEL or u["start"]) and u.get("why")]
+    if low:
+        out.append("업그레이드 단계를 따로 정했습니다: " + ", ".join(low))
     if any(r.get("by_people") for r in D.d["rivals"].values()):
-        out.append("인원수 보정(by_people)이 켜져 있습니다. 사람 수에 따라 컴퓨터가 세지거나 약해집니다. 사용자가 바란 것이 아니면 지우세요.")
+        on = [n for n, r in D.d["rivals"].items() if r.get("by_people", {}).get("on", True) and r.get("by_people")]
+        out.append("인원 보정이 켜져 있습니다. 사람이 늘수록 컴퓨터의 병력 수만 늡니다: " + ", ".join(on) if on else "인원 보정이 꺼져 있습니다(by_people.on). 몇 명이 하든 가득 찬 인원의 컴퓨터가 나옵니다.")
+    elif len({D.seats[s]["team"] for s in D.humans}) == 1 and len(D.humans) > 1:
+        out.append("사람끼리 한편인데 인원 보정(by_people)이 없습니다. 몇 명이 하든 컴퓨터가 같아 혼자가 훨씬 어렵습니다.")
     return out
 
 
@@ -711,7 +999,7 @@ def notices(D):
 def traits(d):
     """놀이의 짜임새를 낱말로. 겹치는 비율을 잰다."""
     D = Design(d)
-    rows = {f"얻는 법:{h}" for h in D.how} | {f"조건:{D.claim['rule']}", f"커짐:{D.claim.get('grow')}/{any(k.get('after') for k in D.kinds.values())}"}
+    rows = {f"얻는 법:{h}" for h in D.how} | {f"커짐:{D.claim.get('grow')}/{any(k.get('after') for k in D.kinds.values())}"}
     rows |= {f"승리:{k}" for k in D.win} or {"승리:전멸"}
     rows |= {f"뒤집기:{k}" for k in D.back} | {f"유닛:{u}" for u in D.troops()} | {f"건물:{k['building']}" for k in D.kinds.values()}
     rows |= {f"편:{sorted(len(s) for s in D.team_seats.values())}", f"사람:{len(D.humans)}", f"야생:{bool(D.wilds)}", f"상점:{sorted(g['kind'] for g in D.goods)}", f"지도:{'panel' in d}", f"강화:{bool(D.ups)}"}

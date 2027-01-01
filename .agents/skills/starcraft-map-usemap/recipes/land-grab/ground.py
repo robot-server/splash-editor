@@ -161,7 +161,7 @@ class Painter:
         for k in self.c.doodad_catalogue():
             if k["w"] * k["h"] <= 16 and (k["kind"] == self.g["wall"] or walk.get(k["id"], {}).get("walk")):
                 pool[k["kind"]].append(k)
-        used, rows = {t for r in [*(D.core(c, 2) for c in D.cells), *rooms(D), *self.g.get("walls", [])] for t in box([max(0, r[0] - 1), max(0, r[1] - 1), r[2] + 2, r[3] + 2])}, []
+        used, rows = {t for r in [*(D.core(c, 2) for c in D.cells), *(D.side(c) for c in D.cells if D.courier), *rooms(D), *self.g.get("walls", [])] for t in box([max(0, r[0] - 1), max(0, r[1] - 1), r[2] + 2, r[3] + 2])}, []
         for _u, _own, x, y in play.preplaced(D):        # 처음 놓는 유닛의 몸이 기둥이나 바위에 걸리지 않게 비운다
             used |= {(x // 32 + i, y // 32 + j) for i in (-1, 0, 1) for j in (-1, 0, 1)}
         if self.g.get("walls"):                         # 문간에 서 있으면 막힌 것처럼 보인다
@@ -247,7 +247,7 @@ def problems(cli, D, walk):
                     say(f"cells.{a}", f"이웃인 {b} 로 걸어갈 수 없습니다. 길을 내거나 roads 에서 빼세요.")
                 elif met and d.get("roads") and b not in D.roads[a]:
                     say(f"cells.{a}", f"roads 에 없는 {b} 로 다른 칸을 안 거치고 갈 수 있습니다. 벽이 새거나 roads 에 빠졌습니다.")
-    lonely = [("shop", D.places().get("상점 자리")), ("panel", D.places().get("지도 자리"))]
+    lonely = [("shop", D.places().get("상점 자리")), *(("panel", [*D.pads()[D.seats[n]["home"][0]], 2, 2]) for n in D.humans if "panel" in d)]
     board = set().union(*inside.values())
     for name, spot in lonely:
         if spot:

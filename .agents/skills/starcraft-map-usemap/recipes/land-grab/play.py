@@ -18,7 +18,8 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
-from design import CYCLE, PICKER, Design, read  # noqa: E402
+import unit_facts as facts  # noqa: E402
+from design import CYCLE, PICKER, UPGRADES, Design, read  # noqa: E402
 import rules  # noqa: E402
 from world import Land, World, parse  # noqa: E402
 
@@ -72,16 +73,21 @@ def preplaced(D):
             kind = D.kinds[D.kind_of(s["seat"], c)]["building"]
             a, b, w, h = D.foot(c, kind)
             out.append((kind, s["seat"], a * 32 + w * 16, b * 32 + h * 16))
-            row = D.cells[c].get("guard") if s["who"] == "야생" else s.get("troops")
-            for a, b in ring(row["n"]) if row and (i == 0 or s["who"] == "야생") else ():
+            guard = D.cells[c].get("guard") if s["who"] != "사람" else None
+            row = guard or (s.get("troops") if i == 0 and s["who"] != "야생" else None)
+            for a, b in ring(row["n"]) if row else ():
                 out.append((row["unit"], s["seat"], x + int(a), y + int(b)))
     if D.needs_pylon():
-        x, y, _w, h = D.d["upgrades"]["rect"]
-        out += [("Protoss Pylon", n, (x + 2 + 4 * i) * 32, (y + h - 1) * 32) for i, n in enumerate(D.humans)]
-    for k in ("상점 자리", "지도 자리"):
+        x, y = D.up_corner()
+        out += [("Protoss Pylon", n, (x + 2 + 4 * i) * 32, (y + p + 1) * 32) for p in D.up_rows()[1] for i, n in enumerate(D.humans)]
+    for n in D.humans if "panel" in D.d else ():          # 작은 지도의 병사는 저마다 자기 본진 발판에 선 채로 시작한다
+        x, y = D.pads()[D.seats[n]["home"][0]]
+        out.append((D.picker, n, x * 32 + 32, y * 32 + 32))
+    for k in ("상점 자리",):
         if k in D.places():
             x, y, w, h = D.places()[k]
-            out += [(PICKER, n, x * 32 + w * 16 + round((i - (len(D.humans) - 1) / 2) * 20), y * 32 + h * 16) for i, n in enumerate(D.humans)]
+            gap = 20 if D.picker == PICKER else max(20, sum(facts.table()[D.picker]["body"][::2]) + 4)      # 몸이 큰 유닛은 그만큼 떼어 세운다
+            out += [(D.picker, n, x * 32 + w * 16 + round((i - (len(D.humans) - 1) / 2) * gap), y * 32 + h * 16) for i, n in enumerate(D.humans)]
     return out
 
 
@@ -121,13 +127,13 @@ class Hand:
                 continue
             if W.side[u.own] != team:
                 foes[c].append(u)
-            elif u.own == self.me and not u.building and u.kind != PICKER:
+            elif u.own == self.me and not u.building and u.kind != D.picker:
                 men[c].append(u)
             if u.building and c:
                 owner[c] = u.own
         mine = {c for c, o in owner.items() if o == self.me}
         ours = {c for c, o in owner.items() if W.side[o] == team}
-        carriers = [u for row in men.values() for u in row if u.kind in {c["unit"] for c in D.carriers}]
+        carriers = [u for row in men.values() for u in row if u.kind in {c["unit"] for c in [*D.carriers, *([D.courier] if D.courier else [])]}]
         army = [u for row in men.values() for u in row if u.dmg and u.speed and u not in carriers]
         self.trade(mine, owner, army, carriers, foes)
         if self.style == "가만히" or not army:
@@ -137,7 +143,7 @@ class Hand:
         if shaken and self.style != "돌격만":           # 내 땅이 맞고 있으면 이길 만한 곳부터 구한다
             shaken.sort()
             if shaken[0][0] < strong * 1.1:
-                return W.send(army, *self.mid(shaken[0][1]))
+                return self.march(army, shaken[0][1])
         if self.style == "지키기만":
             return
         near = {n for c in mine or D.order for n in D.roads[c]} - ours if mine else set(D.order) - ours
@@ -148,19 +154,26 @@ class Hand:
         def worth(c):
             v = 1.0 + sum(.5 for _k in D.cells[c].get("perk", {})) + (1.5 if c in self.crown else 0) + .15 * sum(n in mine for n in D.roads[c]) + (.4 if c == self.goal else 0)
             if c not in owner:
-                v += 1.2 if ("밀어내기" in D.how and rich) else -.6 if "밀어내기" in D.how else -.2
+                v += -.2 if "일꾼" in D.how and "밀어내기" not in D.how else 1.2 if rich else -.6
             elif D.seats[owner[c]]["who"] == "컴퓨터":
                 v += .5
             return v
         if self.style == "돌격만":
             pick = self.rng.choice(sorted(near))
-            return W.send(army, *self.mid(pick))
+            return self.march(army, pick)
         can = [(worth(c) - self.power(foes[c]) / max(1, strong), c) for c in sorted(near) if self.power(foes[c]) < strong * (.75 if self.style == "보통" else 1.0)]
         if can:
             self.goal = max(can)[1]
-            return W.send(army, *self.mid(self.goal))
+            return self.march(army, self.goal)
         if mine:                                         # 칠 만한 곳이 없으면 앞 칸에 모은다
-            W.send(army, *self.mid(max(sorted(mine), key=lambda c: sum(self.power(foes[n]) for n in D.roads[c]))))
+            self.march(army, max(sorted(mine), key=lambda c: sum(self.power(foes[n]) for n in D.roads[c])))
+
+    def march(self, army, c):
+        """병력을 모두 그 칸으로. 작은 지도가 있으면 병사도 그 칸에 세운다. 안 옮기면 서 있던 칸으로 도로 끌려간다."""
+        self.W.send(army, *self.mid(c))
+        for u in self.W.units if "panel" in self.D.d else ():
+            if u.own == self.me and u.kind == self.D.picker and "지도" in u.places:
+                self.W.shift(u, *self.W.middle(f"발판 {c}"))
 
     def mid(self, c):
         x, y = self.D.mid(c)
@@ -174,24 +187,29 @@ class Hand:
         growable = [c for c in sorted(mine) if D.claim.get("grow") == "일꾼" and not foes[c] and next((k for k in D.kinds.values() if k.get("next") and any(u.kind == k["building"] and u.own == me and f"땅 {c}" in u.places for u in W.units)), None)]
         empty = [c for c in D.order if c not in owner and not any(u.dmg for u in foes[c]) and (not mine or any(n in mine for n in D.roads[c]))]
         for i, u in enumerate(carriers):
-            spots = empty if "일꾼" in D.how and empty else growable
+            spots = empty if {"일꾼", "배달"} & set(D.how) and empty else growable
             if spots:
                 goal = min(spots, key=lambda c: math.hypot(self.mid(c)[0] - u.x, self.mid(c)[1] - u.y) + 300 * (list(self.sent.values()).count(c)))
                 self.sent = {**{k: v for k, v in self.sent.items() if k in carriers}, u: goal}
                 W.send([u], *self.mid(goal))
+        # 땅값은 남기고 업그레이드를 산다. 얻을 빈 칸이 없으면 다 쓴다
+        for row in sorted(D.ups, key=lambda u: W.level[me, UPGRADES[u["what"]][0]]):      # 덜 올린 것부터. 앞의 것만 보면 한 건물의 공업만 오른다
+            level = W.level[me, UPGRADES[row["what"]][0]]
+            if W.ore[me] >= row["price"] + row["step"] * level + (D.claim["price"] if empty else 0):
+                W.study(me, row)
         money, buy = W.ore[me], None
         for i, g in enumerate(D.goods):
             if g["price"] > money:
                 continue
             if g["kind"] == "일꾼" and len(carriers) < 2 and (("일꾼" in D.how and len(empty) > len(carriers)) or len(growable) > len(carriers)):
                 buy = (3, self.rng.random(), i) if buy is None or buy < (3, 0, 0) else max(buy, (3, self.rng.random(), i))
-            elif g["kind"] == "병력" and (money >= g["price"] + (D.claim["price"] if "밀어내기" in D.how else 0) or not empty):
+            elif g["kind"] == "병력" and (money >= g["price"] + (D.claim["price"] if {"밀어내기", "배달"} & set(D.how) else 0) or not empty):
                 buy = max(buy or (0, 0, 0), (1, g["price"], i))
             elif g["kind"] == "회복" and army and sum(u.hp / u.max for u in army) / len(army) < .5 and len(army) > 12:
                 buy = max(buy or (0, 0, 0), (2, 0, i))
         if buy:
             for u in W.units:
-                if u.own == me and u.kind == PICKER and "상점" in u.places:
+                if u.own == me and u.kind == D.picker and "상점" in u.places:
                     x, y = W.middle(f"물건 {buy[2]}")
                     W.shift(u, x, y)
 

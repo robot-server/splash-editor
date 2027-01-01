@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import re
 
-from design import BEACONS, CYCLE, HATCHES, LIFTS, PICKER, SOUNDS, cycles, rich, ticks
+import unit_facts as facts
+from design import BEACONS, CYCLE, HATCHES, LEFTOVERS, LIFTS, SOUNDS, cycles, rich, ticks
 
 ME, PC, LEFT = "Current Player", "Player 8", "Player 12"
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
@@ -27,6 +28,9 @@ POOL = ["Disruption Web", "Dark Swarm", "Protoss Scarab", "Mutalisk Cocoon", "Ov
         "Terran Factory", "Terran Starport", "Infested Command Center", "Terran Command Center", "Zerg Nydus Canal", "Zerg Extractor", "Protoss Assimilator", "Protoss Shield Battery", "Zerg Cerebrate Daggoth",
         "Zerg Overmind (With Shell)", "Zerg Overmind", "Terran Medic", "Infested Terran", "Terran Science Vessel", "Protoss Observer", "Zerg Devourer", "Terran Valkyrie", "Protoss Corsair", "Zerg Guardian",
         "Terran Battlecruiser", "Terran Bunker", "Psi Disrupter", "Power Generator", "Stasis Cell/Prison", "Protoss Temple", "Xel'Naga Temple", "Khaydarin Crystal Formation"]
+AGAIN = 3                            # 병사가 서 있는 동안 몇 바퀴마다 다시 보내나(4초쯤)
+HOVER, COURIER, TOLD = 3, 52, 3      # 나르는 유닛이 터에 머물러야 하는 바퀴 수(3초쯤), 값을 어떻게 치르는지 적는 번호, 나왔다고 글로 알리는 횟수
+SIEGED = "Terran Siege Tank (Siege Mode)"      # 시즈 모드를 연 맵에서 이 칸은 시계로만 쓴다. 시계는 P8 의 칸이라 사람의 탱크가 죽어도 안 어긋난다
 OWN = ["site", "kind", "carr", "later", "done", "grew", "roll", "land", "last", "room", "full", "nag", "out", "spot", "think", "look", "start", "target", "stay"]
 
 
@@ -63,6 +67,13 @@ def order(who, unit, src, dst):
     return f'Order("{who}", "{unit}", "{src}", "{dst}", attack)'
 
 
+LOAD = 5                              # 한 번에 채우는 탄의 수. 게임이 정한 한도(캐리어 4, 리버 5)를 넘지 않는다
+
+
+def loaded(D):
+    return [u for u in D.troops() if u in facts.AMMO]
+
+
 class Script:
     def __init__(self, D):
         self.D, self.d, self.out = D, D.d, []
@@ -72,7 +83,11 @@ class Script:
         self.values = D.values()
         self.no = {c: i for i, c in enumerate(D.order, 1)}
         self.kno = {k: i for i, k in enumerate(D.kinds, 1)}
-        taken = {*D.troops(), *(k["building"] for k in D.kinds.values()), *(c["unit"] for c in D.carriers), PICKER, *BEACONS, *(s["unit"] for s in self.d.get("scenery", [])), *D.up_buildings(), "Protoss Pylon"}
+        taken = {*D.troops(), *(k["building"] for k in D.kinds.values()), *(c["unit"] for c in D.carriers), *([D.courier["unit"]] if D.courier else []), D.picker, *BEACONS, *(s["unit"] for s in self.d.get("scenery", [])), *D.up_buildings(), "Protoss Pylon"}
+        taken |= {facts.AMMO[u] for u in D.troops() if u in facts.AMMO} | {LEFTOVERS[t] for t in self.d.get("techs", []) if t in LEFTOVERS}
+        if "시즈 모드" in self.d.get("techs", []) and "Edmund Duke (Tank Mode)" in D.troops():
+            taken.add("Edmund Duke (Siege Mode)")
+        self.sieges = "시즈 모드" in self.d.get("techs", []) and "Terran Siege Tank (Tank Mode)" in D.troops()
         self.free = [u for u in POOL if u not in taken]
         self.var, self.clocks = {}, {}
         for v in OWN:
@@ -83,7 +98,8 @@ class Script:
         if name not in self.var:
             if not self.free:
                 raise SystemExit("변수로 쓸 유닛 종류가 모자랍니다. kinds 의 after 를 빼거나 칸을 줄이세요.")
-            self.var[name] = self.free.pop(0)
+            skip = self.sieges and self.free[0] == SIEGED and not name.startswith("clock") and len(self.free) > 1
+            self.var[name] = self.free.pop(int(skip))
         return self.var[name]
 
     def is_(self, var, how, n, who=ME):
@@ -142,6 +158,9 @@ class Script:
         if D.win.get("crown", {}).get("how") == "더해서":
             board = f'Leader Board Points("{rich(d["text"]["board"], self.values)}", Custom)'
         self.add(self.humans, [], ["Leaderboard Computer Players(enabled)", board, self.say("start"), f'Set Mission Objectives("{rich(d["text"]["goals"], self.values)}")'], False)
+        if D.hidden():                                   # 컴퓨터가 사람의 시야를 받으면 숨은 유닛도 보고 쏜다
+            for r in D.rivals:
+                self.add(f"Player {r}", [], [f'Run AI Script("+Vi{h - 1}")' for h in D.humans], False)
         for r in D.rivals:
             self.add(f"Player {r}", [], [self.put("think", "Set To", cycles(d["rivals"][D.seats[r]["rival"]]["wait"]) if d["rivals"][D.seats[r]["rival"]]["wait"] else 0)], False)
         for tip in d["text"]["tips"]:
@@ -168,14 +187,14 @@ class Script:
                 self.add(self.seats, [self.is_("last", "At least", n)], back)
         for n in range(len(D.order) + 1):
             self.add(self.seats, [self.is_("land", "Exactly", n)], [self.put("last", "Set To", n)])
-        pickers = ("shop" in d) + ("panel" in d)
+        pickers = ("shop" in d) + ("panel" in d) + bool(D.courier)
         rooms = range(len(D.order) + sum(extra.values()) + 1)
         limit = lambda n: d["cap"]["base"] + n * d["cap"]["land"]
         for n in rooms:
             self.add(self.humans, [self.is_("room", "Exactly", n), f'Command("{ME}", "Men", At least, {limit(n) + pickers})'], [self.put("full", "Set To", 1)])
         for name, r in d["rivals"].items():
             who = [f"Player {n}" for n in D.rivals if D.seats[n]["rival"] == name]
-            by = r.get("by_people", {}).get("army")          # 기본은 꺼짐. 켜면 사람 수마다 상한이 다르다
+            by = D.crowd(r, "army")                          # 사람이 늘면 컴퓨터의 병력 상한이 는다
             for extra_cond, part in ([([self.is_("people", "Exactly", k, PC)], v) for k, v in enumerate(by, 1)] if by else [([], r.get("army", 100))]) if who else ():
                 for n in rooms:
                     self.add(who, [*extra_cond, self.is_("room", "Exactly", n), f'Command("{ME}", "Men", At least, {max(1, limit(n) * part // 100)})'], [self.put("full", "Set To", 1)])
@@ -194,19 +213,36 @@ class Script:
                 self.add(self.humans, [switch(f"주사위{i}")], [self.put("roll", "Add", 2 ** i)])
         for c in D.order:
             self.add(self.seats, [self.is_("later", "Exactly", self.no[c])], [self.put("site", "Set To", self.no[c]), self.put("later", "Set To", 0), self.put("grew", "Set To", 1)])
+        # 어느 방법이든 그 칸에 적이 하나라도 있으면 안 선다. 같은 편은 괜찮다
+        clear = lambda c: at("Foes", "Men", f"땅 {c}", "At most", 0)
+        empty = lambda c: at("All players", "Buildings", f"땅 {c}", "At most", 0)
         # 밀어내기: 빈 칸을 병력으로 차지하고 값을 낸다. 컴퓨터는 늘 이 방법이다
         who = (self.humans if "밀어내기" in D.how else []) + pcs
         for c in D.order:
-            rule = [at("Foes", "Men", f"땅 {c}", "At most", 0)] if C["rule"] == "적 없음" else [f'Commands the Most At("Men", "땅 {c}")']
             kind = D.held_kind(c)
             if who:
-                self.add(who, [at(ME, "Men", f"땅 {c}", "At least", C["need"]), at("All players", "Buildings", f"땅 {c}", "At most", 0), *idle, rich_at_least(C["price"]), *rule],
+                self.add(who, [at(ME, "Men", f"땅 {c}", "At least", C["need"]), empty(c), clear(c), *idle, rich_at_least(C["price"])],
                          [self.put("site", "Set To", self.no[c]), self.put("kind", "Set To", self.kno[kind]), self.put("carr", "Set To", 0)])
+        if D.courier:                                    # 배달: 나르는 유닛이 빈 칸의 터에 머물러야 선다. 지나가기만 해서는 안 선다
+            self.watch("배달", D.courier["unit"], [f"터 {c}" for c in D.order])
+            for c in D.order:
+                self.add(self.humans, [self.is_("배달 지금", "Exactly", self.no[c]), self.is_("배달 머묾", "At least", HOVER), empty(c), clear(c), *idle, rich_at_least(C["price"])],
+                         [self.put("site", "Set To", self.no[c]), self.put("kind", "Set To", self.kno[D.held_kind(c)]), self.put("carr", "Set To", COURIER)])
+        # 적이 남아 못 세우면 왜 안 서는지 한 번 알린다. 숨은 유닛이 막을 때는 이 글이 없으면 모른다
+        movers = [D.courier["unit"]] if D.courier else [w["unit"] for w in D.carriers] if "일꾼" in D.how else []
+        if movers:
+            self.add(self.humans, [], [self.put("막힘 지금", "Set To", 0)])
+            for c in D.order:
+                for u in movers:
+                    self.add(self.humans, [at(ME, u, f"터 {c}"), empty(c), at("Foes", "Men", f"땅 {c}", "At least", 1)], [self.put("막힘 지금", "Set To", 1)])
+            self.add(self.humans, [self.is_("막힘 지금", "Exactly", 0)], [self.put("막힘", "Set To", 0)])
+            self.add(self.humans, [self.is_("막힘 지금", "Exactly", 1)], [self.put("막힘", "Add", 1)])
+            self.add(self.humans, [self.is_("막힘", "Exactly", HOVER)], [self.say("foes")])
         # 일꾼: 빈 칸의 터에 데려가면 세우고, 내 땅의 터에 데려가면 키운다
         for i, w in enumerate(D.carriers, 1):
             for c in D.order:
                 if "일꾼" in D.how:
-                    self.add(self.humans, [at(ME, w["unit"], f"터 {c}"), at("All players", "Buildings", f"땅 {c}", "At most", 0), *idle],
+                    self.add(self.humans, [at(ME, w["unit"], f"터 {c}"), empty(c), clear(c), *idle],
                              [self.put("site", "Set To", self.no[c]), self.put("kind", "Set To", 0), self.put("carr", "Set To", i)])
                 if C.get("grow") == "일꾼":
                     for k, v in growers.items():
@@ -241,13 +277,15 @@ class Script:
                 self.add(self.seats, [self.is_("site", "Exactly", self.no[c]), self.is_("kind", "Exactly", self.kno[k])], [f'Create Unit("{ME}", "{v["building"]}", 1, "땅 {c}")'])
         for c in D.order:
             self.add(self.seats, [self.is_("site", "Exactly", self.no[c]), at(ME, "Buildings", f"땅 {c}")],
-                     [self.put("done", "Set To", 1), f'Minimap Ping("땅 {c}")', *([self.put(f"age {c}", "Set To", 0, PC)] if old else [])])
+                     [self.put("done", "Set To", 1), *([self.put("배달 집", "Set To", self.no[c])] if D.courier else []), f'Minimap Ping("땅 {c}")', *([self.put(f"age {c}", "Set To", 0, PC)] if old else [])])
         did = self.is_("done", "Exactly", 1)
         self.add(self.seats, [did, self.is_("carr", "Exactly", 0)], [ore(ME, "Subtract", C["price"])])
         for name, r in d["rivals"].items():
             who = [f"Player {n}" for n in D.rivals if D.seats[n]["rival"] == name]
             if r.get("grow") and who:
                 self.add(who, [did, self.is_("carr", "Exactly", PAID)], [ore(ME, "Subtract", r["grow"])])
+        if D.courier:
+            self.add(self.humans, [did, self.is_("carr", "Exactly", COURIER)], [ore(ME, "Subtract", C["price"]), f'Remove Unit("{ME}", "{D.courier["unit"]}")'])
         for i, w in enumerate(D.carriers, 1):
             self.add(self.humans, [did, self.is_("carr", "Exactly", i)], [f'Remove Unit At Location("{ME}", "{w["unit"]}", 1, "비켜")'])
         self.add(self.humans, [did, self.is_("grew", "Exactly", 0)], [self.say("take"), *self.play("take")])
@@ -259,18 +297,59 @@ class Script:
         for c in D.order:
             self.add(self.seats, [self.is_("site", "Exactly", self.no[c])], [f'Move Unit("All players", "Men", All, "비켜", "땅 {c}")'])
         self.add(self.seats, [busy], [self.put(v, "Set To", 0) for v in ("site", "kind", "carr", "done", "grew")])
+        if D.courier:
+            self.hand_out()
         if any(b in HATCHES for b in [*(k["building"] for k in D.kinds.values()), *D.up_buildings()]):
             self.add(self.seats, [f'Command("{ME}", "Zerg Larva", At least, 1)'], [f'Remove Unit("{ME}", "Zerg Larva")'])
 
+    def watch(self, key, unit, spots):
+        """고르는 유닛이 어느 자리에 있는지(지금), 거기 몇 바퀴째 있는지(머묾) 센다. 자리를 옮기면 1 부터 다시 센다."""
+        now, was, held = f"{key} 지금", f"{key} 앞", f"{key} 머묾"
+        self.add(self.humans, [], [self.put(now, "Set To", 0)])
+        for n, where in enumerate(spots, 1):
+            self.add(self.humans, [at(ME, unit, where)], [self.put(now, "Set To", n)])
+        self.add(self.humans, [self.is_(now, "Exactly", 0)], [self.put(was, "Set To", 0), self.put(held, "Set To", 0)])
+        for n in range(1, len(spots) + 1):
+            for other in (self.is_(was, "At most", n - 1), self.is_(was, "At least", n + 1)):
+                self.add(self.humans, [self.is_(now, "Exactly", n), other], [self.put(was, "Set To", n), self.put(held, "Set To", 0)])
+        self.add(self.humans, [self.is_(now, "At least", 1)], [self.put(held, "Add", 1)])
+
+    def hand_out(self):
+        """땅값이 모인 사람에게 나르는 유닛을 하나 준다. 가장 나중에 얻은 땅, 다른 내 땅, 땅이 없으면 내 병력이 있는 칸 차례로 나온다. 돈이 모자라지면 거둔다."""
+        D, unit, price = self.D, self.D.courier["unit"], self.D.claim["price"]
+        none = f'Command("{ME}", "{unit}", At most, 0)'
+        self.add(self.humans, [f'Accumulate("{ME}", At most, {price - 1}, ore)', f'Command("{ME}", "{unit}", At least, 1)'], [f'Remove Unit("{ME}", "{unit}")'])
+        rows = [(c, [at(ME, "Buildings", f"땅 {c}"), self.is_("배달 집", "Exactly", self.no[c])]) for c in D.order] + [(c, [at(ME, "Buildings", f"땅 {c}")]) for c in D.order]
+        rows += [(c, [at(ME, "Men", f"땅 {c}"), self.is_("land", "Exactly", 0)]) for c in D.order]
+        for c, near in rows:
+            self.add(self.humans, [rich_at_least(price), none, *near], [f'Create Unit("{ME}", "{unit}", 1, "옆 {c}")', f'Minimap Ping("옆 {c}")', self.put("배달 알림", "Add", 1)])
+        # 처음 몇 번만 글로 알린다. 뒤에는 미니맵 표시만 남긴다
+        for n in range(1, TOLD + 1):
+            self.add(self.humans, [self.is_("배달 알림", "Exactly", n)], [self.say("courier")], False)
+
     def produce(self):
-        room = self.is_("full", "Exactly", 0)
+        """땅의 건물이 병력을 낸다. later 를 적은 컴퓨터는 몇 분이 지나면 같은 건물에서 더 센 유닛이 나온다. 방업을 올린 사람에게 약한 유닛은 피해를 못 준다."""
+        room, turns = self.is_("full", "Exactly", 0), {n: sorted(self.d["rivals"][self.D.seats[n]["rival"]].get("later", []), key=lambda x: x["after"]) for n in self.D.rivals}
+        plain_sides = [s for s in self.sides if not any(s == f"Player {n}" for n, row in turns.items() if row)]
+        waves = [(plain_sides, [], None)] if plain_sides else []
+        for n, row in turns.items():
+            edges = [0, *[cycles(x["after"] * 60) for x in row], None]
+            for i, what in enumerate([None, *[x["unit"] for x in row]] if row else []):
+                waves.append((f"Player {n}", [self.is_("time", "At least", edges[i], PC)] * bool(edges[i]) + ([self.is_("time", "At most", edges[i + 1] - 1, PC)] if edges[i + 1] else []), what))
         for c in self.D.order:
             cell, rows = self.D.cells[c], [(v["every"], v["building"], v["unit"], v["n"]) for v in self.D.kinds.values()]
             more = cell.get("perk", {}).get("extra")
             for every, building, unit, n in rows + ([(more["every"], "Buildings", more["unit"], more["n"])] if more else []):
-                self.add(self.sides, [self.tick(every), room, at(ME, building, f"땅 {c}")], [f'Create Unit("{ME}", "{unit}", {n}, "땅 {c}")'])
+                for who, when, what in waves:
+                    self.add(who, [self.tick(every), room, *when, at(ME, building, f"땅 {c}")], [f'Create Unit("{ME}", "{what or unit}", {n}, "땅 {c}")'])
+                    if what and what != unit:            # 상한이 찼으면 그 땅에 있는 약한 병력을 센 것으로 바꾼다. 안 그러면 약한 병력이 자리를 다 차지해 센 것이 안 나온다
+                        self.add(who, [self.tick(every), self.is_("full", "Exactly", 1), *when, at(ME, building, f"땅 {c}"), at(ME, unit, f"땅 {c}", "At least", n)],
+                                 [f'Remove Unit At Location("{ME}", "{unit}", {n}, "땅 {c}")', f'Create Unit("{ME}", "{what}", {n}, "땅 {c}")'])
+        # 인터셉터와 스캐럽은 채워 주어야 때린다
+        for u in loaded(self.D):
+            self.add(self.seats, [self.tick(5)], [f'Modify Unit Hanger Count("{ME}", "{u}", {LOAD}, 0, "판")'])
         # 야생은 칸마다 처음 지키던 수까지만 다시 채운다. 쌓이면 아무도 못 뚫는 벽이 된다
-        for w in self.D.wilds:
+        for w in [*self.D.wilds, *self.D.rivals]:
             for c in self.D.seats[w]["home"]:
                 g = self.D.cells[c].get("guard")
                 if g:
@@ -283,11 +362,9 @@ class Script:
             if gain:
                 self.add(self.seats, [self.tick(m["every"]), at(ME, "Buildings", f"땅 {c}")], [ore(ME, "Add", gain)])
         for n in D.rivals:
-            r = self.d["rivals"][D.seats[n]["rival"]]
-            by = r.get("by_people", {}).get("income")
-            for extra, more in [([self.is_("people", "Exactly", k, PC)], v) for k, v in enumerate(by, 1)] if by else [([], r["income"])]:
-                if more:
-                    self.add(f"Player {n}", [self.tick(m["every"]), *extra, self.is_("land", "At least", 1)], [ore(ME, "Add", more)])
+            more = self.d["rivals"][D.seats[n]["rival"]]["income"]
+            if more:
+                self.add(f"Player {n}", [self.tick(m["every"]), self.is_("land", "At least", 1)], [ore(ME, "Add", more)])
         for i in range(7, -1, -1) if m["kill"] else ():
             self.add(self.seats, [f'Score("{ME}", Kills, At least, {100 * 2 ** i})'], [f'Set Score("{ME}", Subtract, {100 * 2 ** i}, Kills)', ore(ME, "Add", m["kill"] * 2 ** i)])
         if m["raze"]:
@@ -310,11 +387,14 @@ class Script:
         if "reborn" in B:
             for team, seats in D.team_seats.items():
                 if len(seats) > 1:
-                    self.add([f"Player {s}" for s in seats], [self.tick(B["reborn"]["every"]), none, at(ME, "Men", "판", "At most", 0), at(D.group(team), "Buildings", "판")],
-                             [f'Move Location("{D.group(team)}", "Buildings", "판", "나올 곳")', f'Create Unit("{ME}", "{B["reborn"]["unit"]}", {B["reborn"]["n"]}, "나올 곳")'])
+                    # 나르는 유닛만 남은 것도 병력이 없는 것이다. Men 으로 세면 그 하나 때문에 되살아나지 못한다
+                    alone = [at(ME, u, "판", "At most", 0) for u in D.troops()] if D.courier else [at(ME, "Men", "판", "At most", 0)]
+                    when = [self.tick(B["reborn"]["every"]), none, *alone, at(D.group(team), "Buildings", "판")]
                     people = [f"Player {s}" for s in seats if s in D.humans]
                     if people:
-                        self.add(people, [self.tick(B["reborn"]["every"]), none, at(ME, "Men", "판"), self.is_("out", "At least", 2)], [self.say("reborn")], False)
+                        self.add(people, when, [self.say("reborn")], False)
+                    self.add([f"Player {s}" for s in seats], when,
+                             [f'Move Location("{D.group(team)}", "Buildings", "판", "나올 곳")', f'Create Unit("{ME}", "{B["reborn"]["unit"]}", {B["reborn"]["n"]}, "나올 곳")'])
         # 땅이 하나도 없는 채로 오래 있으면 끝난다. 숨어 다니는 한 기 때문에 판이 안 끝나는 일을 막는다
         late = cycles(d["landless"])
         self.add(self.seats, [some], [self.put("out", "Set To", 0)])
@@ -327,16 +407,16 @@ class Script:
                 self.add(f"Player {s}", gone, [f'Kill Unit At Location("{ME}", "Men", All, "판")', *over], not over)
 
     def shop(self):
+        """한 번 올리면 하나 사고 제자리로 돌아온다. 돈이 모자라면 아무 글 없이 그대로 두고, 모이는 순간 사진다."""
         D, d = self.D, self.d
         if not D.goods:
             return
-        here, back = at(ME, PICKER, "상점"), f'Move Unit("{ME}", "{PICKER}", All, "상점", "상점 자리")'
+        here, back = at(ME, D.picker, "상점"), f'Move Unit("{ME}", "{D.picker}", All, "상점", "상점 자리")'
         self.add(self.humans, [here, self.is_("land", "At least", 1)], [f'Move Location("{ME}", "Buildings", "판", "나올 곳")', self.put("spot", "Set To", 1)])
         self.add(self.humans, [here, self.is_("land", "Exactly", 0), at(ME, "Men", "판")], [f'Move Location("{ME}", "Men", "판", "나올 곳")', self.put("spot", "Set To", 1)])
         for i, g in enumerate(D.goods):
-            on = at(ME, PICKER, f"물건 {i}")
+            on = at(ME, D.picker, f"물건 {i}")
             pay = [ore(ME, "Subtract", g["price"]), self.text(g["say"]), *self.play("buy"), back]
-            self.add(self.humans, [on, f'Accumulate("{ME}", At most, {g["price"] - 1}, ore)'], [self.say("poor", 값=g["price"]), *self.play("poor"), back])
             if g["kind"] == "회복":
                 self.add(self.humans, [on, rich_at_least(g["price"])], [f'Modify Unit Hit Points("{ME}", "Men", 100, 0, "판")', *pay])
                 continue
@@ -348,8 +428,19 @@ class Script:
             self.add(self.humans, [on, rich_at_least(g["price"]), self.is_("spot", "Exactly", 1), *room], [f'Create Unit("{ME}", "{unit}", {n}, "나올 곳")', 'Minimap Ping("나올 곳")', *pay])
 
     def panel(self):
-        for c in self.D.pads():
-            self.add(self.humans, [at(ME, PICKER, f"발판 {c}")], [*[order(ME, u, "판", f"땅 {c}") for u in self.D.troops()], f'Minimap Ping("땅 {c}")', f'Move Unit("{ME}", "{PICKER}", All, "지도", "지도 자리")'])
+        """고른 병사는 올라선 자리에 그대로 둔다. 서 있는 동안 그 칸으로 계속 보내므로 새로 나온 병력도 따라간다. 내려오면 멈춘다.
+        이미 그 칸에 있는 병력에는 다시 명령하지 않는다. 싸우는 유닛에 거듭 명령하면 쏘다 말고 움찔거리고, 도착한 병력을 손으로 움직일 수도 없다."""
+        pads, troops = list(self.D.pads()), self.D.troops()
+        if not pads:
+            return
+        self.watch("지도", self.D.picker, [f"발판 {c}" for c in pads])
+        for n, c in enumerate(pads, 1):
+            here = self.is_("지도 지금", "Exactly", n)
+            self.add(self.humans, [here, self.is_("지도 머묾", "Exactly", 1)], [*[order(ME, u, "판", f"땅 {c}") for u in troops], f'Minimap Ping("땅 {c}")'])
+            rows = [order(ME, u, f"땅 {o}", f"땅 {c}") for o in self.D.order if o != c for u in troops]
+            for i in range(0, len(rows), 60):
+                self.add(self.humans, [here, self.is_("지도 머묾", "At least", 1 + AGAIN)], rows[i:i + 60])
+        self.add(self.humans, [self.is_("지도 머묾", "At least", 1 + AGAIN)], [self.put("지도 머묾", "Set To", 1)])
 
     def flags(self):
         """컴퓨터가 고를 때 보는 표시. 사람의 땅과 땅이 가장 많은 편의 땅."""
@@ -418,18 +509,38 @@ class Script:
                 if len(D.roads[c]) <= 12:
                     self.add(who, [picked, at(ME, "Buildings", f"땅 {c}"), *[at(ME, "Buildings", f"땅 {n}") for n in D.roads[c]]], [order(ME, "Men", f"땅 {c}", "목표")])
         self.add(who, [self.is_("look", "At least", 1)], [self.put("look", "Set To", 0)])
-        if "buys" in r:
-            b = r["buys"]
-            self.add(who, [rich_at_least(b["price"] + C["price"]), self.is_("full", "Exactly", 0), self.is_("land", "At least", 1)],
-                     [f'Move Location("{ME}", "Buildings", "판", "나올 곳")', f'Create Unit("{ME}", "{b["unit"]}", {b["n"]}, "나올 곳")', ore(ME, "Subtract", b["price"])])
+        # 남는 돈으로 병력을 산다. after(분)가 지나면 더 센 것으로 바꾼다. 컴퓨터는 업그레이드를 못 하므로 이것으로 사람을 따라간다
+        rows, by = sorted(r.get("buys", []), key=lambda b: b.get("after", 0)), D.crowd(r, "buys")
+        for i, b in enumerate(rows):
+            when = ([self.is_("time", "At least", cycles(b["after"] * 60), PC)] if b.get("after") else []) + ([self.is_("time", "At most", cycles(rows[i + 1]["after"] * 60) - 1, PC)] if i + 1 < len(rows) else [])
+            for cond, times in [([self.is_("people", "Exactly", k, PC)], v) for k, v in enumerate(by, 1)] if by else [([], 1)]:
+                self.add(who, [*when, *cond, rich_at_least(b["price"] + C["price"]), self.is_("full", "Exactly", 0), self.is_("land", "At least", 1)],
+                         [f'Move Location("{ME}", "Buildings", "판", "나올 곳")', f'Create Unit("{ME}", "{b["unit"]}", {b["n"] * times}, "나올 곳")', ore(ME, "Subtract", b["price"])])
 
     # -- 심판(P8) ---------------------------------------------------------
     def referee(self):
         D, W = self.D, self.D.win
         self.add(PC, [self.is_("gone", "At least", 1, PC)], [self.put("gone", "Set To", 0, PC)])
         self.add(PC, [at(LEFT, "Buildings", "판")], [self.put("gone", "Set To", 1, PC)])
+        fill = {s: D.filler(s) for s in D.humans}
+        for s, n in fill.items():                         # 안 들어온 자리는 컴퓨터가 맡는다. 그 사람이 시작할 때 가질 것을 그대로 준다
+            seat = D.seats[s]
+            if n:
+                make = [f'Create Unit("Player {n}", "{D.kinds[D.kind_of(s, c)]["building"]}", 1, "땅 {c}")' for c in seat["home"]]
+                make += [f'Create Unit("Player {n}", "{seat["troops"]["unit"]}", {seat["troops"]["n"]}, "땅 {seat["home"][0]}")'] if seat.get("troops") else []
+                self.add(PC, [self.is_("time", "Exactly", 0, PC), f'Command("Player {s}", "Any unit", At most, 0)'], make, False)
         if self.d["left"] == "컴퓨터":
-            self.add(PC, [], [f'Give Units to Player("{LEFT}", "Player {D.rivals[0]}", "Any unit", All, "판")'])
+            heirs = {s: n or D.rivals[0] for s, n in fill.items()}
+            if len(set(heirs.values())) == 1:
+                self.add(PC, [], [f'Give Units to Player("{LEFT}", "Player {next(iter(heirs.values()))}", "Any unit", All, "판")'])
+            else:                                         # 편마다 맡는 컴퓨터가 다르다. 방금 나간 자리를 찾아 그 편 컴퓨터에게 준다
+                for s, n in heirs.items():
+                    beat = f"beat {s}"                    # 살아 있는 동안 바퀴마다 P8 의 칸에 1 을 적는다
+                    self.add(f"Player {s}", [], [self.put(beat, "Set To", 1, PC)])
+                    self.add(PC, [self.is_(beat, "Exactly", 0, PC), self.is_(f"here {s}", "Exactly", 1, PC)], [self.put("heir", "Set To", n, PC), self.put(f"here {s}", "Set To", 0, PC)])
+                    self.add(PC, [self.is_(beat, "Exactly", 1, PC)], [self.put(f"here {s}", "Set To", 1, PC), self.put(beat, "Set To", 0, PC)])
+                for n in sorted(set(heirs.values())):
+                    self.add(PC, [self.is_("heir", "Exactly", n, PC)], [f'Give Units to Player("{LEFT}", "Player {n}", "Any unit", All, "판")'])
         else:
             self.add(PC, [], [f'Kill Unit At Location("{LEFT}", "Any unit", All, "판")'])
         counted = any(r.get("by_people") for r in self.d["rivals"].values())
@@ -437,6 +548,11 @@ class Script:
             self.add(PC, [], [self.put("people", "Set To", 0, PC)])
         for h in self.humans if counted else ():
             self.add(PC, [f'Command("{h}", "Any unit", At least, 1)'], [self.put("people", "Add", 1, PC)])
+        for n in D.rivals:                                # 사람이 여럿이면 시작할 때 컴퓨터의 병력을 더 놓는다
+            s = D.seats[n]
+            for k, v in enumerate(D.crowd(self.d["rivals"][s["rival"]], "troops") or [], 1):
+                if v:
+                    self.add(PC, [self.is_("people", "Exactly", k, PC)], [f'Create Unit("Player {n}", "{s["troops"]["unit"]}", {v}, "땅 {s["home"][0]}")'], False)
         teams, begun = list(D.team_seats), self.is_("time", "At least", 4, PC)
         alone = {t: next((f"Player {s}" for s in D.team_seats[t] if s in D.humans), None) for t in teams}
         won = lambda t: [flip(f"이김 {t}"), flip("끝")]
@@ -445,14 +561,14 @@ class Script:
             others = [x for o in teams if o != t for x in (at(D.group(o), "Buildings", "판", "At most", 0), at(D.group(o), "Men", "판", "At most", 0))]
             self.add(PC, [begun, fresh, *others], won(t))
         if "lands" in W:
-            for t in teams:
+            for t in D.may_win("lands"):
                 v, need = f"hold {t}", W["lands"]["count"]
                 self.add(PC, [begun, at(D.group(t), "Buildings", "판", "At most", need - 1)], [self.put(v, "Set To", 0, PC)])
                 self.add(PC, [begun, at(D.group(t), "Buildings", "판", "At least", need)], [self.put(v, "Add", 1, PC)])
                 self.add(PC, [fresh, self.is_(v, "At least", cycles(W["lands"]["hold"]), PC)], won(t))
         if "crown" in W:
             row = W["crown"]
-            for t in teams:
+            for t in D.may_win("crown"):
                 v = f"crown {t}"
                 every = [at(D.group(t), "Buildings", f"땅 {c}") for c in row["cells"]]
                 score = [f'Set Score("Player {s}", Add, 1, Custom)' for s in D.team_seats[t]] if row["how"] == "더해서" else []
@@ -489,9 +605,9 @@ class Script:
         D, W = self.D, self.D.win
         for t in teams:
             name = self.d["teams"][t]["name"]
-            if "lands" in W:
+            if "lands" in W and t in D.may_win("lands"):
                 self.add(self.humans, [self.is_(f"hold {t}", "Exactly", 1, PC)], [self.say("near_lands", 편=name), *self.play("alarm")])
-            if "crown" in W:
+            if "crown" in W and t in D.may_win("crown"):
                 go = W["crown"]["how"] == "이어서"        # 더해서 세면 값이 한자리에 멈춰 있을 수 있어 한 번만 알린다
                 self.add(self.humans, [self.is_(f"crown {t}", "Exactly", 1, PC)], [self.say("near_crown", 편=name), *self.play("alarm")], go)
                 self.add(self.humans, [self.is_(f"crown {t}", "Exactly", max(2, cycles(W["crown"]["seconds"]) // 2), PC)], [self.say("crown_half", 편=name), *self.play("alarm")], go)

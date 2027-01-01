@@ -9,7 +9,8 @@ import collections
 import math
 import re
 
-from design import BEACONS, CYCLE, FLYERS, PICKER, SPEED, TIMER_UNIT
+import unit_facts as facts
+from design import BEACONS, CYCLE, SPEED, TIMER_UNIT, UPGRADES, flies, speed
 from design import plain as design_plain
 
 FRAMES = 31
@@ -21,7 +22,7 @@ SPLASH = {"Terran Siege Tank (Tank Mode)": 1.0, "Terran Firebat": 1.6, "Gui Mont
 
 class Unit:
     __slots__ = ("kind", "own", "x", "y", "hp", "sh", "max", "armor", "size", "dmg", "cool", "range", "dtype", "speed", "ready", "goal", "target", "building", "flyer", "hits_air", "hits_ground",
-                 "places", "crowd", "dead", "splash", "worth", "idle")
+                 "places", "crowd", "dead", "splash", "worth", "idle", "ups", "bonus")
 
 
 def split_args(text):
@@ -112,7 +113,9 @@ class World:
         self.deaths, self.switch = collections.Counter(), collections.defaultdict(bool)
         self.ore, self.score, self.custom, self.razed = [0] * 13, [0] * 13, [0] * 13, [0] * 13
         self.time, self.timer, self.result, self.said = 0.0, 0.0, {}, collections.Counter()
-        self.peak, self.moved_order = 0, 0
+        self.peak, self.moved_order, self.level, self.studying = 0, 0, collections.Counter(), {}
+        for row in D.ups:                                 # 시작 단계는 컴퓨터까지 모두에게 걸린다
+            self.level.update({(p, UPGRADES[row["what"]][0]): row["start"] for p in range(1, 9)})
         for kind, own, x, y in preplaced:
             if own in self.active:
                 self.make(kind, own, x, y)
@@ -153,18 +156,28 @@ class World:
     # -- 유닛 --------------------------------------------------------------
     def make(self, kind, own, x, y):
         D, st, u = self.D, self.stats[kind], Unit()
-        s = D.units.get(kind) or next((k for k in D.kinds.values() if k["building"] == kind), None) or next((c for c in D.carriers if c["unit"] == kind), {})
+        s = D.units.get(kind) or next((k for k in D.kinds.values() if k["building"] == kind), None) or next((c for c in [*D.carriers, *([D.courier] if D.courier else [])] if c["unit"] == kind), {})
         u.kind, u.own, u.x, u.y = kind, own, float(x), float(y)
         u.max = u.hp = float(s.get("hp", st["hp"]))
         u.sh, u.armor, u.size = float(s.get("shields", 0)), s.get("armor", 0), min(2, max(0, st["size"] - 1))
-        hits = max(st["ground_hits"], st["air_hits"], 1)
+        # 표에 없던 유닛은 공용 표의 무기를 쓴다. 포탑, 인터셉터, 스캐럽까지 찾아 준다
+        guns = None if kind in SPEED or kind in BEACONS or any(k["building"] == kind for k in D.kinds.values()) or kind == "Protoss Pylon" else [g for g in (facts.gun(kind), facts.gun(kind, "air")) if g]
+        hits = max(st["ground_hits"], st["air_hits"], 1) if guns is None else max([g["hits"] for g in guns], default=1)
         u.dmg = s.get("damage", 0) * hits
         u.cool = max(1, st["ground_cooldown"] if st["ground_weapon"] < 130 else st["air_cooldown"] if "air_cooldown" in st else 22)
         u.range, u.dtype = max(st["ground_range"], st["air_range"]), st["ground_dmg_type"] or st["air_dmg_type"] or 3
         u.hits_ground, u.hits_air = st["ground_weapon"] < 130, st["air_weapon"] < 130
+        if guns is not None:
+            u.hits_ground, u.hits_air = facts.gun(kind) is not None, facts.gun(kind, "air") is not None
+            if guns:
+                u.cool, u.range, u.dtype = guns[0]["cooldown"], max(g["range"] for g in guns), guns[0]["type"] or 3
+            else:
+                u.dmg = 0
         u.building = kind in {k["building"] for k in D.kinds.values()} or kind in BEACONS or kind == "Protoss Pylon"
-        u.flyer, u.speed = kind in FLYERS, 0 if u.building else SPEED.get(kind, 4.0)
-        u.ready, u.goal, u.target, u.dead, u.crowd, u.splash, u.worth, u.idle = 0.0, None, None, False, 0, SPLASH.get(kind, 1.0), st["destroy_score"], 0
+        u.flyer, u.speed = not u.building and flies(kind), 0 if u.building else speed(kind)
+        u.ready, u.goal, u.target, u.dead, u.crowd, u.splash, u.worth, u.idle = 0.0, None, None, False, 0, SPLASH.get(kind, 1.0) if guns is None else 1.5 if any(g["splash"] for g in guns) else 1.0, st["destroy_score"], 0
+        u.ups = (st["ground_dmg_upgrade"] if u.hits_ground else st["air_dmg_upgrade"] if u.hits_air else None, None if u.building else st["armor_upgrade"])
+        u.bonus = s.get("bonus", 0) * hits
         u.places = ()
         self.units.append(u)
         self.tally(u, 1)
@@ -274,7 +287,7 @@ class World:
             self.make(kind, own, x, y)
             return
         for _ in range(n):
-            turn, far = self.rng.random() * 6.283, self.rng.uniform(70, 110)
+            turn, far = self.rng.random() * 6.283, 0 if where.startswith("옆 ") else self.rng.uniform(70, 110)
             self.make(kind, own, x + math.cos(turn) * far, y + math.sin(turn) * far)
 
     def act(self, c, me):
@@ -345,7 +358,7 @@ class World:
 
             def run():
                 x, y = W.middle(dst)
-                far = 0 if kind == PICKER else 80 if dst != "비켜" else 60
+                far = 0 if kind == self.D.picker else 80 if dst != "비켜" else 60
                 for u in list(W.those(own, kind, src)):
                     turn = W.rng.random() * 6.283
                     W.shift(u, x + math.cos(turn) * far, y + math.sin(turn) * far)
@@ -371,12 +384,26 @@ class World:
                     if n and i >= n:
                         break
                     u.hp = max(1.0, u.max * pct / 100)
+        elif name in ("Modify Unit Hanger Count", "Run AI Script"):      # 탄과 시야는 모의에 없다
+            def run():
+                pass
         elif name in ("Victory", "Defeat"):
             def run():
                 W.result.setdefault(me, name)
         else:
             raise ValueError(f"엔진이 모르는 동작: {name}")
         return run
+
+    def study(self, me, row):
+        """업그레이드 한 단계를 산다. 건물 하나는 한 번에 하나만 연구한다."""
+        what, shop = UPGRADES[row["what"]]
+        done = self.level[me, what]
+        cost = row["price"] + row["step"] * done
+        if done >= row["levels"] or (me, shop) in self.studying or self.ore[me] < cost:
+            return False
+        self.ore[me] -= cost
+        self.studying[me, shop] = (what, self.time + row["seconds"])
+        return True
 
     def send(self, units, x, y):
         goal = self.land.snap((int(x) // 32, int(y) // 32))
@@ -439,7 +466,7 @@ class World:
         packs = collections.defaultdict(list)
         for u in self.units:
             u.crowd = 0
-            if u.own <= 8 and u.kind != PICKER and u.kind not in BEACONS:
+            if u.own <= 8 and u.kind != self.D.picker and u.kind not in BEACONS:
                 packs[int(u.x) // BUCKET, int(u.y) // BUCKET].append(u)
         sides, side = {}, self.side
         for key in packs:                                # 둘레 아홉 묶음에 한 편뿐이면 싸움이 없다
@@ -492,8 +519,8 @@ class World:
                     shots = int(left / u.cool)
                     if shots < 1:
                         break
-                    each = u.dmg * u.splash
-                    hit = max(.5, each * FACTOR[u.dtype][t.size] - t.armor) if t.sh <= 0 else each
+                    each = (u.dmg + u.bonus * self.level[u.own, u.ups[0]]) * u.splash
+                    hit = max(.5, each * FACTOR[u.dtype][t.size] - t.armor - self.level[t.own, t.ups[1]]) if t.sh <= 0 else each
                     need = math.ceil((t.hp + t.sh) / hit)
                     used = min(shots, need)
                     left -= used * u.cool
@@ -514,6 +541,10 @@ class World:
 
     def advance(self):
         """트리거 한 바퀴만큼(실제 1.3초)."""
+        for key, (what, when) in list(self.studying.items()):
+            if self.time >= when:
+                self.level[key[0], what] += 1
+                del self.studying[key]
         self.triggers()
         self.fight()
         self.units = [u for u in self.units if not u.dead]
