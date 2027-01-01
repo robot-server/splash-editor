@@ -138,6 +138,54 @@ def hidden_prices(s):
     return bad, sorted(every - told)
 
 
+def loud_prices(s):
+    """상점 비콘에 서 있는 동안 그 상점의 값을 글로 되풀이해 띄우는 트리거의 글들. 값은 이름이나 미네랄로 보이면 되고, 글로 거듭 띄우면 시끄럽다.
+
+    유닛을 올리는 조건이 있고 Preserve 로 되풀이되며, 글에 그 로케이션에서 빠지는 돈의 수가 들어 있고, 그 트리거가 돈을 받지는 않는 것."""
+    t, rows, cost, found = s.get("TRIG", b""), table(s), {}, []
+    each = []
+    for o in range(0, len(t) - 2399, 2400):
+        acts = [a for a in range(o + 320, o + 2368, 32) if t[a + 26] and not t[a + 28] & 2]
+        pay = {struct.unpack_from("<I", t, a + 20)[0] for a in acts if t[a + 26] == 26 and t[a + 27] == 9} - {0, 1}
+        spots = {struct.unpack_from("<I", t, c)[0] for c in range(o, o + 320, 20) if t[c + 15] == 3 and t[c + 14] != 1 and struct.unpack_from("<I", t, c + 8)[0]}
+        for w in spots if pay else ():
+            cost.setdefault(w, set()).update(pay)
+        if spots and not pay and any(t[a + 26] == 3 for a in acts):
+            each.append((spots, [struct.unpack_from("<I", t, a + 4)[0] for a in acts if t[a + 26] == TEXT]))
+    for spots, texts in each:
+        here = set().union(*(cost.get(w, set()) for w in spots))
+        for n in texts:
+            if 0 < n <= len(rows):
+                x = rows[n - 1]
+                x = re.sub(r"[\x00-\x1f]", " ", x.decode("utf-8", "replace") if isinstance(x, bytes) else x).strip()
+                if here & {int(k.replace(",", "")) for k in re.findall(r"\d[\d,]*", x)} and x not in found:
+                    found.append(x)
+    return found
+
+
+def turned_away(s):
+    """돈이 모자란다고 사람의 유닛을 상점에서 밀어내는 로케이션 이름들. 그대로 두면 돈이 모이는 대로 사진다.
+
+    돈을 받는 로케이션 위의 유닛을 옮기는데 그 트리거가 돈은 안 받고, 돈이 모자란다는 조건(Accumulate At most)이 있거나 모자란다는 글을 띄우는 것."""
+    t, rows, paid, moved = s.get("TRIG", b""), table(s), set(), set()
+    for o in range(0, len(t) - 2399, 2400):
+        acts = [a for a in range(o + 320, o + 2368, 32) if t[a + 26] and not t[a + 28] & 2]
+        spots = {struct.unpack_from("<I", t, c)[0] for c in range(o, o + 320, 20) if t[c + 15] == 3 and t[c + 14] != 1 and struct.unpack_from("<I", t, c + 8)[0]}
+        if any(t[a + 26] == 26 and t[a + 27] == 9 and struct.unpack_from("<I", t, a + 20)[0] > 1 for a in acts):
+            paid |= spots
+            continue
+        said = b" ".join(x if isinstance(x, bytes) else x.encode() for a in acts if t[a + 26] == TEXT for n in [struct.unpack_from("<I", t, a + 4)[0]] if 0 < n <= len(rows) for x in [rows[n - 1]])
+        poor = any(t[c + 15] == 4 and t[c + 14] == 1 for c in range(o, o + 320, 20)) or any(w.encode() in said for w in ("모자", "부족"))
+        if poor:
+            moved |= spots & {struct.unpack_from("<I", t, a)[0] for a in acts if t[a + 26] == 39}
+    out = []
+    for w in sorted(paid & moved):
+        k = struct.unpack_from("<H", s["MRGN"], 20 * (w - 1) + 16)[0]
+        name = rows[k - 1] if 0 < k <= len(rows) else str(w)
+        out.append(name.decode("utf-8", "replace") if isinstance(name, bytes) else name)
+    return out
+
+
 def check(path):
     """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
     bad, look = [], []
@@ -162,6 +210,13 @@ def check(path):
                    + ". 견본 유닛 이름에 값을 넣거나(파이어뱃 250원) 비콘 옆에 남은 양이 값과 같은 미네랄을 놓는다")
     if unseen:
         look.append(f"빠져나가는 돈인데 이름에도 미네랄 양에도 안 보이는 값: {', '.join(map(str, unseen[:8]))}. 사는 값이면 그 자리에서 보이게 한다")
+    away = turned_away(s)
+    if away:
+        bad.append(f"돈이 모자라면 돌려보내는 상점 {len(away)}곳: {', '.join(away[:6])}. 그대로 세워 두고 돈이 모이면 바로 사지게 한다")
+    loud = loud_prices(s)
+    if loud:
+        bad.append(f"상점 값을 글로 되풀이해 띄운다 {len(loud)}가지: " + " / ".join(x[:40] for x in loud[:4])
+                   + ". 값은 견본 이름이나 비콘 옆 미네랄로만 보이고, 돈이 모자라면 아무 글도 안 띄우고 그대로 둔다")
     late, empty, born = dead_slots(s)
     if late:
         bad.append(f"P9~P12 의 데스 값을 바꾸는 액션 {late}개. 게임이 무시한다. 변수는 컴퓨터 칸에 둔다")
