@@ -3,14 +3,17 @@
 노는 방식은 둘이다.
   good   쏘고 빠지고, 약한 적부터 잡고, 다친 유닛을 빼고, 길목 뒤에 자리를 잡는다. 사람이라 반응이 늦고, 맡은 유닛이 많을수록 더 늦다
   plain  다 같이 어택땅만 한다. 시즈를 안 하고, 마법은 처음 보이는 적에게 쓴다
-넣지 않은 것: 언덕과 시야, 투사체가 나는 시간, 유닛이 도는 시간, 실드 회복, 적의 마법.
+언덕 아래에서 위로 쏘면 절반쯤 빗나간다. 시야는 넣지 않았다. 사람은 리빌러로, 적은 사람의 시야를 받아서 양쪽 다 보기 때문이다.
+넣지 않은 것: 투사체가 나는 시간, 유닛이 도는 시간, 실드 회복, 스톰과 힐 말고 다른 마법, 수송, 적의 마법.
 """
 import math
 import random
 
 DT = 4                                  # 한 걸음의 프레임
 TIMER = 16                              # 화면 시계의 1 은 16프레임(실제 0.672초)
+PATIENCE = 450                          # 시간 제한이 없는 판을 여기까지만 돌려 본다(실제 5분)
 SEE = 288                               # 적이 가까운 사람을 무는 거리(픽셀)
+UPHILL = .53                            # 낮은 데서 높은 데로 쏠 때 맞을 확률
 FACTOR = {1: (1, .5, .75, 1), 2: (1, 1, .5, .25), 3: (1, 1, 1, 1), 4: (1, 1, 1, 1)}     # 폭발형, 진동형, 일반형 × 크기
 TURNS = [(math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)) for k in range(16)]
 STORM = (112 / 16, 48, 16)              # 한 걸음 피해, 반지름, 걸음 수(약 2.7초)
@@ -21,13 +24,14 @@ RING = {"corsair": ((40, 1), (70, .5), (100, .25)), "siege": ((10, 1), (25, .5),
 class Land:
     """한 구역의 걷는 칸과 길찾기. 좌표는 픽셀, 칸은 타일이다."""
 
-    def __init__(self, open_tiles, box, mine, gates, guard=None):
-        """gates 는 {이름: [x, y]}. 첫째가 기본으로 보는 곳이다."""
+    def __init__(self, open_tiles, box, mine, gates, guard=None, level=None):
+        """gates 는 {이름: [x, y]}. 첫째가 기본으로 보는 곳이다. level 은 {칸: 높이} 이고 평지면 None 이다."""
+        self.level = level
         self.tiles, self.box = open_tiles, [v * 32 for v in box]
         self.mine, self.gates = [v * 32 for v in mine], {k: [v * 32 for v in at] for k, at in gates.items()}
         self.foe = next(iter(self.gates.values()))
         self.guard = [v * 32 for v in guard] if guard else None
-        self._clear, self._field, self._free = {}, {}, {}
+        self._clear, self._field, self._free, self._near = {}, {}, {}, {}
         self.near = {c: [(c[0] + a, c[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1)
                          if (a or b) and {(c[0] + a, c[1] + b), (c[0] + a, c[1]), (c[0], c[1] + b)} <= open_tiles] for c in open_tiles}
         self._door = {}
@@ -38,7 +42,11 @@ class Land:
 
     def cell(self, p):
         c = (int(p[0]) >> 5, int(p[1]) >> 5)
-        return c if c in self.tiles else min(self.tiles, key=lambda t: (t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2)
+        if c in self.tiles:
+            return c
+        if c not in self._near:
+            self._near[c] = min(self.tiles, key=lambda t: (t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2)
+        return self._near[c]
 
     def field(self, goal):
         """goal 칸까지 남은 거리."""
@@ -113,7 +121,7 @@ class Battle:
     def __init__(self, land, mine, waves, limit, style, seed, hold=False, how="push", goal=None, guard=None):
         """mine 은 [(사람, spec, 수)], waves 는 [(언제, [(spec, 수, 체력 비율, [나오는 곳])])] 이고 언제는 시계의 숫자나 {"left": 남은 적}.
         hold 면 자리를 잡고 막는 판이다. guard 는 지킬 건물의 {hp, shields, armor}."""
-        self.land, self.hold, self.good, self.limit = land, hold, style == "good", limit * TIMER
+        self.land, self.hold, self.good, self.limit = land, hold, style == "good", (limit or PATIENCE) * TIMER
         self.how, self.goal, self.waves = how, goal or {"kind": "kill"}, list(waves)
         self.targets = set(self.goal.get("units", []))
         self.rng = random.Random(seed)
@@ -270,6 +278,10 @@ class Battle:
 
     def fire(self, u, foe, gun):
         damage, hits, factor, cool, _reach = gun
+        level = self.land.level
+        if level and not u.s["fly"] and not foe.s["fly"] and _reach > 40 and level.get((int(u.x) >> 5, int(u.y) >> 5), 0) < level.get((int(foe.x) >> 5, int(foe.y) >> 5), 0) and self.rng.random() > UPHILL:
+            u.ready, u.busy = cool // 2 if u.stim > 0 else cool, 5
+            return
         for _ in range(hits):
             self.hurt(foe, damage, factor)
         u.ready = cool // 2 if u.stim > 0 else cool
@@ -415,14 +427,25 @@ class Battle:
 
     def skilled(self, u, foe, gun, think):
         s, reach = u.s, gun[4]
-        near = [f for f in self.foes if not f.gone and abs(f.x - u.x) < 420 and abs(f.y - u.y) < 420]
-        threat = [f for f in near if self.gun(f, u)]
-        inside = [f for f in near if self.gun(u, f) and self.gap(u, f) <= self.gun(u, f)[4]]
+        threat, inside, worst, tight = [], [], None, 1e9
+        x, y, fly, body, sky, flat = u.x, u.y, s["fly"], s["body"], s["air"], s["ground"]
+        for f in self.foes:                                # 가장 많이 도는 곳이라 한 번에 센다
+            dx, dy = f.x - x, f.y - y
+            if f.gone or not (-420 < dx < 420 and -420 < dy < 420):
+                continue
+            fs = f.s
+            far, theirs = math.hypot(dx, dy) - body - fs["body"], ((fs["dig"] if f.dug else fs)["air" if fly else "ground"])
+            if theirs:
+                threat.append(f)
+                if far - theirs[4] < tight:
+                    worst, tight = f, far - theirs[4]
+            ours = sky if fs["fly"] else flat
+            if ours and far <= ours[4]:
+                inside.append(f)
         if s["stims"] and inside and u.stim <= 0 and u.hp > s["hp"] * .45 and think:
             u.hp, u.stim = u.hp - 10, 220
         # 더 빠르고 더 멀리 쏘면 한 대 맞을 거리에서는 멈추지 않는다. 4초 넘게 못 쐈으면 그냥 쏜다
         if u.ready <= 0 and u.ready > -96 and threat:
-            worst = min(threat, key=lambda f: self.gap(u, f) - self.gun(f, u)[4])
             hit = self.gun(worst, u)[4]
             if reach > hit + 20 and s["speed"] > worst.s["speed"] * 1.05 and self.gap(u, worst) < hit + worst.s["speed"] * 6:
                 if think or u.turn is None:
@@ -437,7 +460,6 @@ class Battle:
                 self.slide(u)
             return
         if threat:
-            worst = min(threat, key=lambda f: self.gap(u, f) - self.gun(f, u)[4])
             hit = self.gun(worst, u)[4]
             close = self.gap(u, worst)
             kite = reach > hit + 20 and s["speed"] > worst.s["speed"] * .8 and u.ready > DT and close < min(reach * .9, hit + 130)

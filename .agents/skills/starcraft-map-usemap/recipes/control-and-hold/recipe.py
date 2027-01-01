@@ -25,7 +25,7 @@ import quality         # noqa: E402
 import scmap           # noqa: E402
 import spawn_spots     # noqa: E402
 from flow import VARS, Flow, presets, share_out                         # noqa: E402
-from plan import FIGHTERS, REFUSED, STEPS, TECHS, Plan, Refused, read, similar, units_of       # noqa: E402
+from plan import FIGHTERS, NAMES, SPELLED, STEPS, TECHS, Plan, Refused, describe, read, similar, units_of       # noqa: E402
 
 os.environ.setdefault("SPLASH_SEED", "7")     # CLI 가 지형 그림을 고르는 난수. 고정해야 잰 땅과 만든 땅이 같다
 SAME_ROUNDS, SAME_LAND = .25, .8          # 예시와 이보다 많이 겹치면 거절한다
@@ -47,9 +47,13 @@ def swap(raw, pairs):
         r["foes"] = [{**g, "units": change(g["units"]), **({"hp": change(g["hp"])} if isinstance(g.get("hp"), dict) else {})} for g in r["foes"]] if isinstance(r["foes"], list) else change(r["foes"])
         if "units" in r.get("goal", {}):
             r["goal"]["units"] = [names.get(u, u) for u in r["goal"]["units"]]
-        r.pop("share", None)
+    def upgrades(u):
+        try:
+            return describe(u, raw.get("units", {}).get(u)).get("up")
+        except ValueError:
+            return None
     raw["units"] = {u: row for u, row in raw.get("units", {}).items() if u not in names}
-    raw["faster"] = list(dict.fromkeys(names.get(u, u) for u in raw.get("faster", []) if FIGHTERS.get(names.get(u, u), {}).get("up")))
+    raw["faster"] = list(dict.fromkeys(names.get(u, u) for u in raw.get("faster", []) if upgrades(names.get(u, u))))
     return raw
 
 
@@ -88,8 +92,8 @@ def sections(blob):
 
 def known(plan):
     """(열어 둘 기술, 켜 둘 업그레이드)."""
-    techs = {t for r in plan.rounds for kit in [*r["mine"], plan.prize] for u in kit for t in FIGHTERS[u].get("tech", [])} | {TECHS[t]["id"] for t in plan.tech}
-    ups = {n for u in plan.raw.get("faster", []) for n in FIGHTERS[u]["up"]}
+    techs = {t for u in plan.used for t in plan.facts[u].get("tech", [])} | {TECHS[t]["id"] for t in plan.tech if any(plan.taught(u, t) for u in plan.used)}
+    ups = {n for u in plan.raw.get("faster", []) for n in plan.facts[u]["up"]}
     return techs, ups
 
 
@@ -97,7 +101,7 @@ def fill(plan, table):
     """능력치, 생산, 업그레이드, 기술, 유닛 배치를 적는다."""
     unix = table["UNIx"]
     for u in plan.used:
-        fact, given = FIGHTERS[u], plan.raw.get("units", {}).get(u, {})
+        fact, given = plan.facts[u], plan.raw.get("units", {}).get(u, {})
         for unit in dict.fromkeys([fact["unit"], fact.get("dig", fact["unit"])]):
             n = plan.ids[unit]
             s = plan.stats[str(n)]
@@ -135,7 +139,7 @@ def fill(plan, table):
 def unit_rows(plan, more):
     """시작 위치뿐이다. 사람 유닛, 적, 시야 유닛은 판마다 트리거가 만든다."""
     x, y = plan.places[plan.rounds[0]["where"]]["mine"]       # 처음 화면이 첫 판의 우리 자리에서 열린다
-    rows = [(214, x * 32, y * 32, owner) for owner in [*range(1, plan.people + 1), 7, 8]]
+    rows = [(214, x * 32, y * 32, owner) for owner in [*range(1, plan.people + 1), *[7] * plan.guarded, 8]]
     for name, x, y, owner in more.get("units", []):
         if name not in plan.ids:
             raise Refused(f"추가 배치: 모르는 유닛입니다: {name}")
@@ -161,7 +165,7 @@ def read_back(plan, cli):
         bad += [f"units.{u}.{k}: 설계 {s[k]}, 맵 {v}" for k, v in real.items() if v != s[k]]
         if unix[n]:
             bad.append(f"units.{u}: 기본값이 켜져 있어 이름과 능력치가 게임에 안 나옵니다")
-        body = plan.body(FIGHTERS[u].get("gun", plan.specs[u]["unit"]))
+        body = plan.body(plan.facts[u].get("gun", plan.specs[u]["unit"]))
         for kind in ("ground", "air"):
             if plan.specs[u][kind]:
                 got = struct.unpack_from("<H", unix, 228 * 16 + body[f"{kind}_weapon"] * 2)[0]
@@ -183,10 +187,10 @@ def read_back(plan, cli):
     slots, said = {v: k for k, v in presets(plan).items()}, cli.trigger_text()
     made = {}
     for block in said.split(scmap.TRIGGER_SEP.strip()):         # {(판, 떼, 사람 수): 나오는 적}
-        n, w, h = (re.search(rf'Deaths\("Player 8", "{VARS[k]}", Exactly, (\d+)\)', block) for k in ("round", "wave", "heads"))
+        n, w, h = (re.search(rf'Deaths\("Player 8", "{VARS[k]}", Exactly, (\d+)\)', block) for k in ("round", "wave", "now"))
         for props, unit, count, where, slot in re.findall(r'Create Unit( with Properties)?\("Player 8", "([^"]+)", (\d+), "([^"]+)"(?:, (\d+))?\)', block):
             if n:
-                made.setdefault((int(n[1]), int(w[1]) if w else 0, int(h[1]) if h else 0), []).append((unit, int(count), where, slots[int(slot)][1] if props else 100))
+                made.setdefault((int(n[1]), int(w[1]) if w else 0, int(h[1]) if h else 0), []).append((SPELLED.get(unit, unit), int(count), where, slots[int(slot)][1] if props else 100))
     want = {}
     for i, r in enumerate(plan.rounds, 1):
         for h in range(1, plan.people + 1) if plan.scale else [0]:
@@ -223,14 +227,15 @@ def build(plan, out, path=None, extra="", more=None, tell=print, draft=False, te
             raise Refused(bad)
         t = plan.text
         cli.set_map_name(t["title"], t["description"])
-        scmap.setup_usemap_players(cli, plan.people, [7, 8], "terran", "zerg")
+        scmap.setup_usemap_players(cli, plan.people, [7, 8] if plan.guarded else [8], "terran", "zerg")
         for n, name in enumerate(t["forces"], 1):
             cli.edit("force", "set", work, str(n), "--name", name, "--random-allies", "off")
-        cli.edit("player", "set", work, "8", "--force", "3")
+        if plan.guarded:
+            cli.edit("player", "set", work, "8", "--force", "3")
         cli.edit("unitdef", "sync-weapons", work, cli.install)     # 바꿀 피해는 이 뒤에 적는다
         for u in plan.used:
-            for unit in dict.fromkeys([plan.specs[u]["unit"], FIGHTERS[u].get("dig", plan.specs[u]["unit"])]):
-                cli.edit("unitdef", "set", work, unit, "--name", plan.name(u))
+            for unit in dict.fromkeys([plan.specs[u]["unit"], plan.facts[u].get("dig", plan.specs[u]["unit"])]):
+                cli.edit("unitdef", "set", work, str(plan.ids[unit]), "--name", plan.name(u))
         for (kind, v), slot in presets(plan).items():         # 트리거의 번호는 1부터, preset set 의 자리는 0부터다
             cli.edit("preset", "set", work, str(slot - 1), *(("--hp", str(v), "--shield", str(v)) if kind == "hp" else ("--hp", "100", "--shield", "100", "--energy", "100")))
         for label in plan.raw.get("buildings", {}):
@@ -243,9 +248,8 @@ def build(plan, out, path=None, extra="", more=None, tell=print, draft=False, te
         table = {n: b for n, b in parts}
         fill(plan, table)
         table["UNIT"][:] = unit_rows(plan, more)
-        for cells in ground.footing(plan).values():              # 주인이 아직 못 본 땅에는 건물이 안 생긴다. P7 에게만 미리 보여 둔다
-            for x, y in cells:
-                table["MASK"][y * plan.size[0] + x] &= ~(1 << 6) & 255
+        seen = 1 << 7 | plan.guarded << 6                        # 주인이 안 가 본 검은 땅에는 건물이 안 선다. 컴퓨터 것만 걷는다. 사람 화면은 그대로 검다
+        table["MASK"][:] = bytes(v & ~seen for v in table["MASK"])
         with open(chk, "wb") as f:
             for name, body in parts:
                 f.write(name.encode("latin1") + struct.pack("<i", len(body)) + body)
@@ -309,10 +313,10 @@ def main():
     stats = unit_table()
     if a.list_units:
         for u, fact in FIGHTERS.items():
-            row = next(r for r in stats.values() if r["name"] == fact["unit"])
-            side = "우리만" if not fact.get("foe", True) else "적만" if not fact.get("mine", True) else "양쪽"
-            print(f"{u}: {fact['unit']}, {side}, 체력 {row['hp']}+{row['shields']} 방어 {row['armor']}, 속도 {fact['speed']}" + (f"→{fact['fast']}(faster)" if "fast" in fact else ""))
-        print("쓸 수 없는 것: " + ", ".join(f"{u}({why})" for u, why in REFUSED.items()))
+            row = next(r for r in stats.values() if r["name"] == fact["unit"].replace("Vulture Spider", "Spider"))
+            print(f"{u}: {fact['unit']}, 체력 {row['hp']}+{row['shields']} 방어 {row['armor']}, 속도 {fact['speed']}" + (f"→{fact['fast']}(faster)" if "fast" in fact else ""))
+        print("더 부를 수 있는 이름: " + ", ".join(f"{u}({unit})" for u, unit in NAMES.items()))
+        print("그 밖의 유닛도 게임의 영어 이름으로 적으면 됩니다: python3 ../../scripts/unit_facts.py")
         return
     if not a.design:
         raise Refused(STEPS)

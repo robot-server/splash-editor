@@ -5,9 +5,7 @@
     "적이 어느 문으로 다음에 오나? 문마다 나눠 설까, 모여 있다가 옮겨 갈까?",
     "목숨 세 개를 어려운 방에 쓸까? 여기서 무리하면 마지막 방에서 모자란다"
   ],
-  "people": 4,
   "goal": {
-    "people": 3,
     "win": "보통",
     "minutes": [7, 16]
   },
@@ -95,6 +93,9 @@
     }
   },
   "rules": {
+    "shut": [
+      "야마토"
+    ],
     "lives": 3,
     "fail": "retry"
   },
@@ -114,12 +115,12 @@
     },
     "노라드": {
       "name": "고장 난 전함",
-      "hp": 600,
+      "hp": 450,
       "armor": 3
     },
     "몬탁": {
       "name": "불 뿜는 대장",
-      "hp": 600,
+      "hp": 120,
       "armor": 2
     }
   },
@@ -136,7 +137,7 @@
   },
   "text": {
     "title": "\\x04눈밭 기지 탈출 컨트롤",
-    "description": "방을 옮겨 다니며 다 잡기, 발전기 지키기, 버티기를 합니다. 방마다 유닛을 새로 받습니다. 1~4명, 목숨 3개.",
+    "description": "방을 옮겨 다니며 다 잡기, 발전기 지키기, 버티기를 합니다. 방마다 유닛을 새로 받습니다. 1~6명, 목숨 3개.",
     "objectives": "\\x03눈밭 기지에서 빠져나가기\\r\\n\\x02방마다 할 일이 다릅니다. 시작할 때 나오는 글을 보세요.\\r\\n\\x07마지막 선착장에서 끝까지 버티면\\x02 이깁니다.\\r\\n다 죽거나 발전기가 부서지면 목숨을 하나 씁니다.\\r\\n\\x06목숨이 없을 때 또 지면\\x02 끝납니다.",
     "start": "\\x03격납고, 복도, 발전실, 선착장\\x02을 오가며 싸웁니다.\\r\\n방마다 유닛을 새로 받고, 지면 그 방을 다시 합니다.\\r\\n다시 할 수 있는 횟수는 \\x043번\\x02입니다.",
     "round": "\\x03{n}/{rounds} {kind}\\r\\n{goal}\\x02우리: \\x04{mine}\\r\\n\\x02적: \\x06{foes}\\r\\n\\x02{tip}",
@@ -168,17 +169,17 @@
     ]
   },
   "rounds": [
-    {"where": "hangar", "mine": [{"마린": 3}], "foes": {"저글링": 14}, "how": "roam", "tip": "상자를 등지고 모여서 쏘세요"},
-    {"where": "hangar", "mine": [{"드라군": 2}], "foes": [{"units": {"질럿": 8}, "from": ["north"]}, {"units": {"질럿": 8}, "from": ["south"], "after": {"left": 2}}], "how": "roam", "tip": "상자를 끼고 돌며 쏘세요. 반대쪽에서 또 옵니다"},
-    {"where": "hall", "mine": [{"탱크": 1, "마린": 1}], "foes": [{"units": {"히드라": 4}, "from": ["first"]}, {"units": {"파이어뱃": 5}, "from": ["second"]}, {"units": {"골리앗": 3}, "from": ["last"]}], "how": "stay", "tip": "적은 방마다 기다립니다. 모퉁이마다 시즈하고 나가세요", "limit": 220},
-    {"where": "reactor", "mine": [{"파이어뱃": 1, "마린": 2}, {"메딕": 1, "마린": 2}], "foes": [{"units": {"저글링": 7}, "from": ["west"]}, {"units": {"저글링": 7}, "from": ["east"], "after": 14}, {"units": {"히드라": 4}, "from": ["north"], "after": 28}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "왼쪽, 오른쪽, 위 차례로 옵니다. 미리 옮기세요"},
-    {"where": "reactor", "mine": [{"골리앗": 2}], "foes": [{"units": {"뮤탈": 4}, "from": ["north"], "hp": {"뮤탈": 85}}, {"units": {"벌처": 3}, "from": ["west", "east"], "after": 15}, {"units": {"뮤탈": 4}, "from": ["west", "east"], "after": 35, "hp": {"뮤탈": 85}}], "goal": {"kind": "survive", "seconds": 70, "guard": "발전기"}, "how": "push", "tip": "발전기 곁을 떠나지 말고 가까운 적부터 쏘세요"},
-    {"where": "hangar", "mine": [{"히드라": 3}], "foes": {"몬탁": 1, "파이어뱃": 7}, "goal": {"kind": "target", "units": ["몬탁"]}, "how": "roam", "tip": "대장만 잡으면 됩니다. 물러나며 대장만 쏘세요", "hard": "고비"},
-    {"where": "hall", "mine": [{"아칸": 1}], "foes": [{"units": {"마린": 8}, "from": ["first"]}, {"units": {"탱크": 3}, "from": ["second"], "hp": {"탱크": 90}}, {"units": {"마린": 8, "탱크": 1}, "from": ["last"]}], "how": "stay", "tip": "탱크에는 바로 붙으세요. 멀리 있으면 녹습니다"},
-    {"where": "dock", "mine": [{"벌처": 2}], "foes": [{"units": {"질럿": 16, "저글링": 8}, "from": ["nw", "se"]}, {"units": {"질럿": 16, "저글링": 8}, "from": ["ne", "sw"], "after": 20}], "goal": {"kind": "survive", "seconds": 50}, "how": "push", "tip": "다 못 잡아도 됩니다. 계속 돌면서 시간을 버세요", "hard": "쉬움"},
-    {"where": "reactor", "mine": [{"러커": 2}, {"탱크": 1, "마린": 2}], "foes": [{"units": {"질럿": 6}, "from": ["west"]}, {"units": {"질럿": 6}, "from": ["east"], "after": {"left": 1}}, {"units": {"히드라": 6}, "from": ["north"], "after": {"left": 2}}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "발전기 옆에 자리를 잡고 거의 다 잡으면 방향을 바꾸세요"},
-    {"where": "hangar", "mine": [{"레이스": 2}], "foes": [{"units": {"스커지": 5}, "from": ["south"], "hp": {"스커지": 90}}, {"units": {"뮤탈": 7}, "from": ["north"], "after": 6}], "how": "roam", "tip": "스커지를 먼저 떨어뜨리고 뮤탈을 하나씩 잡으세요"},
-    {"where": "hall", "mine": [{"골리앗": 1, "드라군": 1}], "foes": [{"units": {"히드라": 4}, "from": ["first"], "hp": {"히드라": 85}}, {"units": {"마린": 5}, "from": ["second"]}, {"units": {"노라드": 1}, "from": ["last"]}], "goal": {"kind": "target", "units": ["노라드"]}, "how": "stay", "tip": "끝방의 전함만 부수면 됩니다. 앞방에서 다치지 마세요"},
-    {"where": "dock", "mine": [{"탱크": 1, "마린": 3}, {"골리앗": 2, "메딕": 1}, {"파이어뱃": 2, "마린": 3}], "foes": [{"units": {"저글링": 11}, "from": ["nw", "ne"]}, {"units": {"히드라": 6}, "from": ["sw", "se"], "after": 18}, {"units": {"저글링": 15}, "from": ["nw", "ne", "sw", "se"], "after": 38}, {"units": {"히드라": 6, "울트라": 1}, "from": ["nw", "se"], "after": 60}], "goal": {"kind": "survive", "seconds": 100}, "how": "push", "tip": "가운데에 둥글게 서서 구조선이 올 때까지 버티세요", "hard": "고비"}
+    {"where": "hangar", "mine": [{"마린": 3}], "foes": {"저글링": [6, 10, 15, 20, 25, 31]}, "how": "roam", "tip": "상자를 등지고 모여서 쏘세요"},
+    {"where": "hangar", "mine": [{"드라군": 2}], "foes": [{"units": {"질럿": [3, 6, 8, 10, 13, 15]}, "from": ["north"]}, {"units": {"질럿": [3, 6, 8, 10, 13, 15]}, "from": ["south"], "after": {"left": 2}}], "how": "roam", "tip": "상자를 끼고 돌며 쏘세요. 반대쪽에서 또 옵니다"},
+    {"where": "hall", "mine": [{"탱크": 1, "마린": 1}], "foes": [{"units": {"히드라": [2, 4, 7, 10, 12, 14]}, "from": ["first"]}, {"units": {"파이어뱃": [1, 5, 9, 12, 15, 18]}, "from": ["second"]}, {"units": {"골리앗": [1, 3, 6, 7, 9, 11]}, "from": ["last"]}], "how": "stay", "tip": "적은 방마다 기다립니다. 모퉁이마다 시즈하고 나가세요", "limit": 220},
+    {"where": "reactor", "mine": [{"파이어뱃": 1, "마린": 2}, {"메딕": 1, "마린": 2}], "foes": [{"units": {"저글링": [2, 6, 9, 12, 15, 18]}, "from": ["west"]}, {"units": {"저글링": [3, 6, 9, 12, 15, 18]}, "from": ["east"], "after": 14}, {"units": {"히드라": [1, 3, 5, 7, 9, 10]}, "from": ["north"], "after": 28}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "왼쪽, 오른쪽, 위 차례로 옵니다. 미리 옮기세요"},
+    {"where": "reactor", "mine": [{"골리앗": 2}], "foes": [{"units": {"뮤탈": [2, 4, 6, 8, 10, 12]}, "from": ["north"], "hp": {"뮤탈": 85}}, {"units": {"벌처": [2, 3, 5, 6, 8, 9]}, "from": ["west", "east"], "after": 15}, {"units": {"뮤탈": [2, 4, 6, 8, 10, 12]}, "from": ["west", "east"], "after": 35, "hp": {"뮤탈": 85}}], "goal": {"kind": "survive", "seconds": 70, "guard": "발전기"}, "how": "push", "tip": "발전기 곁을 떠나지 말고 가까운 적부터 쏘세요"},
+    {"where": "hangar", "mine": [{"히드라": 3}], "foes": {"몬탁": [1, 1, 1, 2, 2, 3], "파이어뱃": [1, 5, 10, 13, 15, 18]}, "goal": {"kind": "target", "units": ["몬탁"]}, "how": "roam", "tip": "대장만 잡으면 됩니다. 물러나며 대장만 쏘세요", "hard": "고비"},
+    {"where": "hall", "mine": [{"아칸": 1}], "foes": [{"units": {"마린": [2, 5, 9, 13, 17, 22]}, "from": ["first"]}, {"units": {"탱크": [1, 2, 3, 5, 6, 8]}, "from": ["second"], "hp": {"탱크": 90}}, {"units": {"마린": [3, 5, 9, 13, 17, 22], "탱크": 1}, "from": ["last"]}], "how": "stay", "tip": "탱크에는 바로 붙으세요. 멀리 있으면 녹습니다"},
+    {"where": "dock", "mine": [{"벌처": 2}], "foes": [{"units": {"질럿": [14, 24, 33, 37, 40, 43], "저글링": [7, 12, 17, 18, 20, 22]}, "from": ["nw", "se"]}, {"units": {"질럿": [14, 24, 33, 37, 40, 43], "저글링": [7, 12, 17, 18, 20, 22]}, "from": ["ne", "sw"], "after": 20}], "goal": {"kind": "survive", "seconds": 50}, "how": "push", "tip": "다 못 잡아도 됩니다. 계속 돌면서 시간을 버세요", "hard": "쉬움"},
+    {"where": "reactor", "mine": [{"탱크": 1, "마린": 3}, {"러커": 2}], "foes": [{"units": {"질럿": [1, 4, 7, 11, 16, 20]}, "from": ["west"]}, {"units": {"질럿": [1, 4, 7, 11, 16, 20]}, "from": ["east"], "after": {"left": 1}}, {"units": {"히드라": [1, 4, 7, 11, 16, 20]}, "from": ["north"], "after": {"left": 2}}], "goal": {"kind": "kill", "guard": "발전기"}, "how": "push", "tip": "발전기 옆에 자리를 잡고 거의 다 잡으면 방향을 바꾸세요"},
+    {"where": "hangar", "mine": [{"레이스": 2}], "foes": [{"units": {"스커지": [2, 3, 5, 7, 9, 11]}, "from": ["south"], "hp": {"스커지": 90}}, {"units": {"뮤탈": [2, 4, 7, 10, 12, 15]}, "from": ["north"], "after": 6}], "how": "roam", "tip": "스커지를 먼저 떨어뜨리고 뮤탈을 하나씩 잡으세요"},
+    {"where": "hall", "mine": [{"골리앗": 1, "드라군": 1}], "foes": [{"units": {"히드라": [1, 4, 6, 8, 10, 12]}, "from": ["first"], "hp": {"히드라": 85}}, {"units": {"마린": [3, 5, 7, 10, 12, 15]}, "from": ["second"]}, {"units": {"노라드": [1, 1, 1, 2, 2, 3]}, "from": ["last"]}], "goal": {"kind": "target", "units": ["노라드"]}, "how": "stay", "tip": "끝방의 전함만 부수면 됩니다. 앞방에서 다치지 마세요"},
+    {"where": "dock", "mine": [{"골리앗": 2, "메딕": 1}, {"탱크": 1, "마린": 3}, {"파이어뱃": 2, "마린": 3}], "foes": [{"units": {"저글링": [5, 7, 10, 13, 17, 20]}, "from": ["nw", "ne"]}, {"units": {"히드라": [2, 4, 6, 7, 9, 11]}, "from": ["sw", "se"], "after": 18}, {"units": {"저글링": [6, 10, 14, 18, 23, 27]}, "from": ["nw", "ne", "sw", "se"], "after": 38}, {"units": {"히드라": [3, 4, 6, 7, 9, 11], "울트라": [0, 1, 1, 1, 2, 2]}, "from": ["nw", "se"], "after": 60}], "goal": {"kind": "survive", "seconds": 100}, "how": "push", "tip": "가운데에 둥글게 서서 구조선이 올 때까지 버티세요", "hard": "고비"}
   ]
 }

@@ -12,6 +12,8 @@ from plan import Refused
 
 AIR, LINE = 3, 3                          # 판 밖으로 날아도 되는 폭, 그 밖에 두른 라인의 두께
 EYE = 12.5                                # 시야 유닛 사이의 간격. 시야가 10칸이라 귀퉁이까지 겹친다
+CALM = 8                                  # 벼랑에서 이만큼은 무늬를 안 섞는다. 섞으면 램프가 맞물릴 자리가 없어진다
+SHORE = 4                                 # 언덕과 바탕 사이에 남기는 낮은 땅의 폭
 EDGE = 2                                  # rect 로 깐 자리의 둘레에 두르는 벽의 두께
 # 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
 WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
@@ -47,7 +49,11 @@ class Place:
         self.rect = raw["draw"] == "rect"
         self.wave = (lambda x, y: 0.) if self.rect else wobble(raw.get("seed", seed))
         self.spots = wobble(raw.get("seed", seed))       # 얼룩이 놓일 자리
-        self.gaps, self.gates = raw.get("gaps", []), raw["foe"]
+        self.gaps, self.gates, self.hill = raw.get("gaps", []), raw["foe"], raw.get("hill")
+
+    def rise(self, x, y):
+        """벼랑에서 몇 칸 위쪽인지. 양수면 언덕이다. 램프마다 벼랑 하나를 긋고, 모든 벼랑의 위쪽인 곳만 언덕이 된다."""
+        return min(-scmap.slope_side(r["down"], *r["at"], x, y) for r in self.hill["ramps"])
 
     def depth(self, x, y):
         l, t, r, b = self.box
@@ -80,12 +86,16 @@ class Place:
         cells = [(x, y) for y in range(t, b + 1) for x in range(l, r + 1)]
         deep = {c: self.depth(*c) for c in cells}
         out = [(self.raw["floor"], {c for c in cells if deep[c] > 0})]
+        if self.hill:
+            out.append((self.hill["floor"], {c for c in cells if deep[c] > SHORE and self.rise(*c) >= 0}))
+            if "top" in self.hill:
+                out.append((self.hill["top"], {c for c in cells if deep[c] > SHORE + 3 and self.rise(*c) > CALM and self.spots(c[0] * 1.1, c[1] * 1.1) > -.1}))
         if "inner" in self.raw:
             home = self.inside() if "wall" in self.raw else {c for c in cells if math.dist(c, self.raw["mine"]) < 6 or "guard" in self.raw and math.dist(c, self.raw["guard"]) < 6}
             out.append((self.raw["inner"], {c for c in home if deep.get(c, 0) > 2.2}))
         if "patch" in self.raw:
-            taken = out[1][1] if len(out) > 1 else set()
-            out.append((self.raw["patch"], {c for c in cells if deep[c] > 3 and self.spots(c[1] * 1.3, c[0] * 1.3) > .16 and not any(
+            taken = out[1][1] if len(out) > 1 and not self.hill else set()
+            out.append((self.raw["patch"], {c for c in cells if deep[c] > 3 and (not self.hill or self.rise(*c) < -CALM) and self.spots(c[1] * 1.3, c[0] * 1.3) > .16 and not any(
                 abs(c[0] - a) < 4 and abs(c[1] - q) < 3 for a, q in taken)}))
         return out
 
@@ -130,9 +140,9 @@ def dress(cli, plan, spots, grid):
             pool.setdefault(item["kind"], []).append(item)
     solid = lambda x, y: not any(grid[y * 4 + b][x * 4 + a] for a in range(4) for b in range(4))
     clear = [(x + a, y + b) for p in spots.values() for x, y in (p.raw["mine"], *p.gates.values(), *([p.raw["guard"]] if "guard" in p.raw else [])) for a in range(-5, 6) for b in range(-4, 5)]
-    clear += [(g["at"][0] + a, g["at"][1] + b) for p in spots.values() for g in p.gaps for a in range(-9, 10) for b in range(-9, 10)]
+    clear += [(g["at"][0] + a, g["at"][1] + b) for p in spots.values() for g in [*p.gaps, *(p.hill or {"ramps": []})["ramps"]] for a in range(-9, 10) for b in range(-9, 10)]
     for p in spots.values():                             # 벽 없는 자리에서는 양쪽이 마주 보는 길을 비운다
-        (x, y), ends = p.raw["mine"], [] if p.gaps else p.gates.values()
+        (x, y), ends = p.raw["mine"], [] if p.gaps or p.hill else p.gates.values()
         clear += [(x + (fx - x) * k / 60 + a, y + (fy - y) * k / 60 + b) for fx, fy in ends for k in range(61) for a in (-3, -2, -1, 0, 1, 2) for b in (-3, -2, -1, 0, 1, 2)]
     used, rows, want = {(int(x), int(y)) for x, y in clear}, [], plan.raw["map"].get("dress", w * h // 70)
     few, floors = max(4, want // 5), {p.raw["floor"] for p in spots.values()}
@@ -204,6 +214,29 @@ def lay(cli, plan, spots):
     cli._tile_grid = None
 
 
+def stairs(cli, plan, spots):
+    """언덕에 램프를 놓는다. 배치 표에 맞고 위아래가 걸어서 이어지는 자리에만 놓이고, 놓인 자리는 p.stairs 에 [x, y, 너비, 높이] 로 남는다."""
+    wrong = []
+    for n, p in spots.items():
+        p.stairs, used = [], set()
+        for i, r in enumerate(p.hill["ramps"] if p.hill else [], 1):
+            (x, y), gap = r["at"], p.rise(*r["at"])
+            if abs(gap) > 1.5:
+                wrong.append(f"places.{n}.hill.ramps[{i}].at: 다른 램프의 벼랑 아래에 있습니다. 같은 쪽으로 내려가는 램프는 가로 2칸에 세로 1칸씩 비스듬히 놓으세요")
+                continue
+            kinds = [e["id"] for e in scmap.slope_ramps(plan.tileset, r["down"]) if (e["high"], e["low"]) == (p.hill["floor"], p.raw["floor"])]
+            spot = scmap.place_slope_ramp(cli, round(x), round(y), r["down"], plan.tileset, kinds, reach=4, avoid=used)
+            if not spot:
+                wrong.append(f"places.{n}.hill.ramps[{i}].at: 램프를 놓지 못했습니다. 둘레 9칸 안에 벼랑 말고 다른 것(물가, holes, 다른 램프)이 없게 옮기세요")
+                continue
+            p.stairs.append([spot[k] for k in ("x", "y", "w", "h")])
+            used |= {(spot["x"] + a, spot["y"] + b) for a in range(spot["w"]) for b in range(spot["h"])}
+    cli._tile_grid = None
+    plan.stairs = {n: p.stairs for n, p in spots.items()}
+    if wrong:
+        raise Refused(wrong)
+
+
 def flat(tileset):
     """지형 이름 → 타일 그룹들."""
     out = {}
@@ -223,6 +256,13 @@ def draw(plan, path):
         wrong.append("map.base: void 는 모든 자리를 rect 로 깔 때만 됩니다. 지형 붓은 이어질 바탕이 있어야 합니다")
     have = flat(plan.tileset)
     for n, p in spots.items():
+        for k in ("floor", "top") if p.hill else ():
+            if k in p.hill and p.hill[k] not in types:
+                wrong.append(f"places.{n}.hill.{k}: 이 타일셋에 없는 지형입니다: {p.hill[k]}. 있는 지형: {', '.join(types)}")
+        if p.hill:
+            pairs = sorted({(e["high"], e["low"]) for e in scmap.slope_ramps(plan.tileset, "left")})
+            if (p.hill["floor"], p.raw["floor"]) not in pairs:
+                wrong.append(f"places.{n}.hill.floor: 맞물리는 램프가 없는 짝입니다. 이 타일셋에서 되는 (언덕, 아래) 는 {', '.join(' / '.join(q) for q in pairs)} 입니다")
         for k in ("floor", "inner", "patch"):
             if k in p.raw and p.raw[k] not in (have if p.rect else types):
                 wrong.append(f"places.{n}.{k}: 이 타일셋에 없는 지형입니다: {p.raw[k]}. 있는 지형: {', '.join(have if p.rect else types)}")
@@ -242,7 +282,10 @@ def draw(plan, path):
     cli.paste_tiles(0, 0, [[v >> 4 << 4 for v in row] for row in cli.tiles(0, 0, *plan.size)])
     scmap.scatter_tile_variants(cli, plan.tileset, random.Random(5), 1)
     lay(cli, plan, spots)
+    stairs(cli, plan, spots)
     dress(cli, plan, spots, scmap.walk_grid(cli, plan.tileset, 0, 0, *plan.size))
+    facts = scmap.tileset_tiles(cli, plan.tileset)
+    plan.levels = [[(facts.get(v) or (0,))[0] for v in row] for row in cli.tiles(0, 0, *plan.size)]
     return cli, scmap.walk_grid(cli, plan.tileset, 0, 0, *plan.size)
 
 
@@ -329,15 +372,22 @@ def survey(plan, grid):
             bad.append(f"{at}: 걷는 땅이 box 밖으로 {over}타일 나갔습니다. 라인에 걸려 죽습니다. " + ("둘레가 새는 것이면 map.base 를 못 걷는 지형으로 하거나 edge 를 벽으로 두르세요" if p.rect or over > 14 else
                        "지형 붓이 번진 것입니다. floor 나 patch, inner 가 바탕과 바로 안 붙는 지형이면 사이에 다른 지형이 끼면서 넓어집니다. 그 지형을 바꾸거나 seed 를 바꾸세요"))
             continue
-        lands[name] = Land(room, p.box, p.raw["mine"], p.gates, p.raw.get("guard"))
+        lands[name] = Land(room, p.box, p.raw["mine"], p.gates, p.raw.get("guard"), {c: plan.levels[c[1]][c[0]] for c in room} if p.hill else None)
         if len(room) < 110:
             bad.append(f"{at}: 걷는 땅이 {len(room)}칸뿐입니다. 싸울 자리가 없습니다. 110칸 넘게 넓히세요")
         elif len(room) < 380:
             plan.notes.append(f"{at}: 걷는 땅이 {len(room)}칸입니다. 좁아서 빠지면서 쏘기 어렵습니다")
-        wide = {c for c in room if {(c[0] + 1, c[1]), (c[0], c[1] + 1), (c[0] + 1, c[1] + 1)} <= room}
-        slim = [k for k, q in gates.items() if q not in flood(wide, mine)]
+        if p.hill:                                       # 램프는 타일 가장자리가 조금씩 막혀 있어 작은 칸으로 잰다. 울트라의 몸이 다섯 칸이다
+            fit = {c for c in flood_fine(grid, mine) if all(c[1] + b < len(grid) and c[0] + a < len(grid[0]) and grid[c[1] + b][c[0] + a] for a in range(5) for b in range(5))}
+            way_ = flood(fit, next(((mine[0] * 4 + a, mine[1] * 4 + b) for a in range(4) for b in range(4) if (mine[0] * 4 + a, mine[1] * 4 + b) in fit), None))
+            slim = [k for k, q in gates.items() if (q[0] * 4, q[1] * 4) not in way_]
+        else:
+            wide = {c for c in room if {(c[0] + 1, c[1]), (c[0], c[1] + 1), (c[0] + 1, c[1] + 1)} <= room}
+            slim = [k for k, q in gates.items() if q not in flood(wide, mine)]
         if slim:
             bad.append(f"{at}: {', '.join(slim)} 에서 오는 길이 2타일보다 좁습니다. 울트라나 탱크가 낍니다")
+        if p.hill:
+            bad += climb(plan, p, room, mine, gates, at, lands[name])
         if not p.gaps:
             continue
         shut = {c for c in room if all(math.dist(c, g["at"]) > g["width"] / 2 + 2 for g in p.gaps)}
@@ -363,16 +413,40 @@ def survey(plan, grid):
     return lands, bad
 
 
+def climb(plan, p, room, mine, gates, at, land):
+    """언덕 위에서 막는 자리인지: 우리는 위, 적은 아래에서 나오고 오르는 길은 램프뿐이다."""
+    bad, high = [], plan.levels[mine[1]][mine[0]]
+    for k, (x, y) in gates.items():
+        if plan.levels[y][x] >= high:
+            bad.append(f"{at}.foe.{k}: 우리 자리보다 낮은 땅이 아닙니다. 벼랑 아래로 옮기세요")
+    near_ = lambda c, q: q[0] - 2 <= c[0] < q[0] + q[2] + 2 and q[1] - 2 <= c[1] < q[1] + q[3] + 2
+    stairs = plan.stairs[p.name]
+    top = flood({c for c in room if not any(near_(c, q) for q in stairs)}, mine)
+    if any(q in top for q in gates.values()):
+        bad.append(f"{at}.hill: 램프 말고도 올라오는 길이 있습니다. 램프를 벼랑 안쪽으로 옮기거나 seed 를 바꾸세요")
+    for i, q in enumerate(stairs, 1):
+        others = {c for c in room if not any(near_(c, o) for o in stairs if o is not q)}
+        if not any(g in flood(others, mine) for g in gates.values()):
+            bad.append(f"{at}.hill.ramps[{i}]: 이 램프로는 못 올라옵니다. 자리를 옮기세요")
+    if len(top) < 110:
+        bad.append(f"{at}.hill: 언덕 위가 {len(top)}칸뿐입니다. 110칸 넘게 넓히세요")
+    for k, q in gates.items():
+        way = len(land.way([v * 32 for v in q], land.mine))
+        if way < 18:
+            plan.notes.append(f"{at}.foe.{k}: 적이 걸어오는 길이 {way}타일입니다. 18타일은 되어야 자리 잡을 틈이 있습니다")
+    return bad
+
+
 def alike(plan, other):
     """벽이나 막힌 덩이가 있는 자리의 모양이 다른 설계와 겹치는 비율. 뒤집거나 돌린 것도 센다. 빈 벌판은 어느 맵이나 비슷해 안 본다."""
     def cells(raw):
         out = []
         for i, (n, p) in enumerate(raw["places"].items()):
-            if "wall" not in p and "holes" not in p:
+            if "wall" not in p and "holes" not in p and "hill" not in p:
                 continue
             p = Place(n, dict(p, foe={}, draw=p.get("draw", raw["map"]["draw"])), raw["map"].get("seed", 1) + 50 * i)
             l, t, r, b = p.box
-            out.append({(x - (l + r) // 2, y - (t + b) // 2) for y in range(t, b + 1) for x in range(l, r + 1) if p.depth(x, y) > 0})
+            out.append({(x - (l + r) // 2, y - (t + b) // 2) for y in range(t, b + 1) for x in range(l, r + 1) if p.depth(x, y) > 0 and (not p.hill or p.rise(x, y) >= 0)})
         return out
     turns = [lambda x, y: (x, y), lambda x, y: (-x, y), lambda x, y: (x, -y), lambda x, y: (-x, -y),
              lambda x, y: (y, x), lambda x, y: (-y, x), lambda x, y: (y, -x), lambda x, y: (-y, -x)]
