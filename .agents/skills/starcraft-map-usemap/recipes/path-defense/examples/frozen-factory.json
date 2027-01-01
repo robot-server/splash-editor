@@ -385,12 +385,12 @@
   "titan": {
    "unit": "Hyperion (Battlecruiser)",
    "name": "공중 포대",
-   "power": 220
+   "power": 200
   },
   "angel": {
    "unit": "Norad II (Battlecruiser)",
    "name": "모함",
-   "power": 640
+   "power": 800
   }
  },
  "pads": [
@@ -630,44 +630,44 @@
   "rat": {
    "unit": "Devouring One (Zergling)",
    "name": "생쥐",
-   "hp": 6
+   "hp": 22
   },
   "thief": {
    "unit": "Terran Ghost",
    "name": "도둑",
-   "hp": 14
+   "hp": 48
   },
   "wolf": {
    "unit": "Zerg Hydralisk",
    "name": "늑대",
-   "hp": 54
+   "hp": 174
   },
   "bear": {
    "unit": "Zerg Ultralisk",
    "name": "곰",
-   "hp": 203,
+   "hp": 1120,
    "armor": 5
   },
   "bat": {
    "unit": "Protoss Scout",
    "name": "드론",
-   "hp": 57
+   "hp": 184
   },
   "yeti": {
    "unit": "Protoss Zealot",
    "name": "설인",
-   "hp": 172
+   "hp": 776
   },
   "truck": {
    "unit": "Protoss Archon",
    "name": "제설차",
-   "hp": 405,
+   "hp": 3220,
    "armor": 10
   },
   "boss1": {
    "unit": "Alan Schezar (Goliath)",
    "name": "해체반장",
-   "hp": 1828,
+   "hp": 1084,
    "armor": 5,
    "boss": 1,
    "prize": {
@@ -677,7 +677,7 @@
   "boss2": {
    "unit": "Torrasque (Ultralisk)",
    "name": "쇄빙기",
-   "hp": 4876,
+   "hp": 13900,
    "armor": 12,
    "boss": 1,
    "prize": {

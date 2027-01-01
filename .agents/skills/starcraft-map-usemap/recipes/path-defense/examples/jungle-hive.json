@@ -394,29 +394,29 @@
   "ant": {
    "unit": "Zerg Zergling",
    "name": "개미",
-   "hp": 64
+   "hp": 67
   },
   "beetle": {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "딱정벌레",
-   "hp": 524,
+   "hp": 403,
    "armor": 1
   },
   "wasp": {
    "unit": "Zerg Mutalisk",
    "name": "말벌",
-   "hp": 330
+   "hp": 425
   },
   "spider": {
    "unit": "Infested Kerrigan (Infested Terran)",
    "name": "사마귀",
-   "hp": 347,
+   "hp": 463,
    "armor": 2
   },
   "scarab": {
    "unit": "Zerg Ultralisk",
    "name": "장수풍뎅이",
-   "hp": 728,
+   "hp": 1126,
    "armor": 4
   }
  },

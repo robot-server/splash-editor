@@ -458,7 +458,7 @@
   "roach": {
    "unit": "Zerg Zergling",
    "name": "바퀴",
-   "hp": 6
+   "hp": 7
   },
   "slug": {
    "unit": "Zerg Defiler",
@@ -468,35 +468,35 @@
   "mutant": {
    "unit": "Infested Kerrigan (Infested Terran)",
    "name": "감염자",
-   "hp": 7
+   "hp": 13
   },
   "croc": {
    "unit": "Zerg Hydralisk",
    "name": "하수도 악어",
-   "hp": 94,
+   "hp": 89,
    "armor": 2
   },
   "moth": {
    "unit": "Zerg Mutalisk",
    "name": "나방",
-   "hp": 47
+   "hp": 50
   },
   "golem": {
    "unit": "Protoss Dragoon",
    "name": "쓰레기 골렘",
-   "hp": 245,
+   "hp": 295,
    "armor": 6,
    "leak": 2
   },
   "swarm": {
    "unit": "Devouring One (Zergling)",
    "name": "새끼 악어",
-   "hp": 66
+   "hp": 39
   },
   "king": {
    "unit": "Zerg Ultralisk",
    "name": "악어 왕",
-   "hp": 94,
+   "hp": 68,
    "armor": 8,
    "leak": 5,
    "again": 1,
@@ -508,7 +508,7 @@
   "queen": {
    "unit": "Torrasque (Ultralisk)",
    "name": "하수도 여왕",
-   "hp": 2236,
+   "hp": 4359,
    "armor": 12,
    "leak": 6,
    "again": 1,

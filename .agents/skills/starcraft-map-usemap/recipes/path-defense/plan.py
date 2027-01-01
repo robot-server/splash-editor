@@ -12,6 +12,7 @@ from common import (BEACONS, CYCLE, DAMAGE, FPS, LINES, SIGNS, SPARE, SPEED, SYS
 
 SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
+COOLDOWN, MAX_RANGE, SEEK_RANGE, DEATHS = 0x656FB8, 0x657470, 0x662DB8, 0x58A364      # EUD 자리: 무기의 간격(1바이트)과 사거리(4바이트), 유닛이 적을 찾는 거리(1바이트), EPD 0 의 주소
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
 CARRY = {"Protoss Carrier": ("Protoss Interceptor", 8, 37, 4, 4), "Gantrithor (Carrier)": ("Protoss Interceptor", 8, 37, 4, 4),
@@ -195,7 +196,37 @@ class Plan:
         return next((k for k, m in enumerate(self.mothers) if m["id"] == g["door"]), None)
 
     def strips(self, lane, r):
-        """토막마다 모퉁이 사이를 덮는 네모들 [(네모, 갈 점)]. 멈춘 적과 산란체가 낳은 적에게 다시 갈 곳을 일러 준다."""
+        """토막마다 모퉁이 사이를 덮는 네모들 [(네모, 갈 점)]. 멈춘 적과 산란체가 낳은 적에게 다시 갈 곳을 일러 준다.
+
+        다른 길과 엇갈리는 자리는 뺀다. 거기서 일러 주면 지나가던 적이 모두 한쪽 길로 몰린다."""
+        out = self._strips(lane, r)
+        for c in self.crossings(lane) if len(self.roads) > 1 else ():
+            cut = []
+            for (x0, y0, x1, y1), to in out:
+                if x1 <= c[0] or c[2] <= x0 or y1 <= c[1] or c[3] <= y0:
+                    cut.append(((x0, y0, x1, y1), to))
+                elif x1 - x0 >= y1 - y0:
+                    cut += [(b, to) for b in ((x0, y0, c[0], y1), (c[2], y0, x1, y1)) if b[2] - b[0] > 1]
+                else:
+                    cut += [(b, to) for b in ((x0, y0, x1, c[1]), (x0, c[3], x1, y1)) if b[3] - b[1] > 1]
+            out = cut
+        return out
+
+    @functools.lru_cache(None)
+    def crossings(self, lane):
+        """두 길이 엇갈리는 네모들. 두 길이 같은 점으로 만나는 곳은 엇갈림이 아니다."""
+        out = []
+        for a in range(len(self.roads)):
+            for b in range(a + 1, len(self.roads)):
+                same = set(self.points(lane, a)) & set(self.points(lane, b))
+                for p, _t in self._strips(lane, a):
+                    for q, _u in self._strips(lane, b):
+                        c = max(p[0], q[0]), max(p[1], q[1]), min(p[2], q[2]), min(p[3], q[3])
+                        if c[2] - c[0] > .5 and c[3] - c[1] > .5 and not any(c[0] <= x <= c[2] and c[1] <= y <= c[3] for x, y in same):
+                            out.append(c)
+        return out
+
+    def _strips(self, lane, r):
         pts, half = self.points(lane, r), self.roads[r]["width"] / 2
         out = []
         for i in range(len(pts)):
@@ -240,6 +271,7 @@ class Plan:
             out.update({f"H{n} mode{i}": around(self.hall_place(n, *m["at"]), PAD) for i, m in enumerate(self.d["modes"], 1)})
             if self.d["options"].get("send"):
                 out.update({f"H{n} send{q}": around(self.hall_place(n, *at), PAD) for q, at in zip(self.humans, self.d["options"]["send"]["at"])})
+        out.update({f"cross{k}": b for k, b in enumerate(self.crossings(1) if self.mothers else [])})
         for k, m in enumerate(self.mothers):
             out[f"nest{k}"] = around(self.points(1, m["road"] - 1)[m["from"] - 1], max(4, m["crush"]))
         if self.arena:
@@ -515,8 +547,23 @@ class Plan:
         return dict(zip(want, free))
 
     def memory(self):
-        """units[].eud 가 바꾸는 자리 [(EPD, 값, 마스크)]. 4단계에서 채운다."""
-        return []
+        """units[].eud 가 바꾸는 자리 [(EPD, 값, 마스크)]: 무기의 공격 간격과 사거리, 유닛이 적을 찾는 거리.
+
+        찾는 거리는 게임이 열릴 때 사거리에서 한 번 셈해 두므로 사거리를 바꾸면 함께 적는다. 골리앗은 몸이 찾고 포탑이 쏘므로 둘 다 적는다."""
+        out = []
+        for k in self.fighters:
+            eud, s = self.units[k]["eud"], self.stat(k)
+            if not eud:
+                continue
+            cells = []
+            for g in self.guns(k):
+                cells += [(COOLDOWN + g["weapon"], g["cooldown"], 0xFF)] * bool(eud.get("cooldown")) + [(MAX_RANGE + g["weapon"] * 4, g["range"], 0xFFFFFFFF)] * bool(eud.get("range"))
+            if eud.get("range"):
+                cells += [(SEEK_RANGE + i, eud["range"], 0xFF) for i in {s["id"], s["subunit1"]} - {228}]
+            for address, value, mask in cells:
+                shift = address % 4 * 8
+                out.append(((address - DEATHS) // 4, value << shift, f"0x{mask << shift:X}"))
+        return out
 
     def sample(self, p):
         """비콘 곁에 세울 견본 유닛. 없으면 None."""

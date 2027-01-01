@@ -150,6 +150,8 @@ def main(argv=None):
                     data = form.load(a.design, a.piece)
                     for k, f in p.foes.items():
                         data["foes"][k]["hp"] = f["hp"]
+                    for m, row in zip(p.d["modes"], data.get("modes", [])):
+                        row["hp"] = m["hp"]
                     for m, row in zip(p.mothers, data.get("mothers", [])):
                         if m["hp"]:
                             row["hp"] = m["hp"]

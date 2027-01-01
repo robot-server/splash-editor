@@ -264,17 +264,20 @@ class Home:
                 return False
         if not ready:
             return False
-        for house, num, cost, gain in c.raises(i) if c.ups and fighting >= 10 else ():
-            b = self.lacking([house] + ([self.p.lines[house]["needs"]] if c.level[num] else []))
-            if c.ore > 250 and (self.raise_(b) if b else self.pay(cost, 0, 1)):
-                if not b:
-                    c.level[num] += 1
-                return True
-
         def worth(k):
             a = self.p.build["arms"][k]
             return fight[k] / (a["ore"] + a.get("gas", 0) * 1.2 + self.food[k] * 12)
         best = max(ready, key=worth)
+        for house, num, cost, gain in c.raises(i) if c.ups and fighting >= 10 and danger < .6 else ():
+            want = [house] + ([self.p.lines[house]["needs"]] if c.level[num] else [])
+            lack = [n for n in closure(want) if n not in self.built and n != SUPPLY[self.race]]
+            if gain / (cost + sum(sum(self.price[n]) for n in lack) / 3) < worth(best):      # 지을 건물 값까지 쳐도 병력보다 나을 때만 올린다
+                continue
+            b = self.lacking(want)
+            if self.raise_(b) if b else self.pay(cost, 0, 1):
+                if not b:
+                    c.level[num] += 1
+                return True
         a, extra = self.p.build["arms"][best], ARMS[self.p.units[best]["unit"]][4]
         if a.get("gas", 0) > c.gas:
             best = next((k for k in sorted(ready, key=worth, reverse=True) if self.p.build["arms"][k].get("gas", 0) <= c.gas and worth(k) > worth(best) * .25), best)

@@ -1,0 +1,689 @@
+{
+ "concept": "황혼의 신전을 두고 돌길 둘이 엇갈린다. 둘이서 둥지를 지어 병력을 뽑고, 잡은 수로 얻은 제물로 가운데 신전에서 고대 괴수를 불러, 길을 도는 수송선 둘을 떨어뜨린다.",
+ "dilemmas": [
+  "제물을 바로 바칠까, 모아서 정해진 괴수를 부를까",
+  "떼를 줄일까, 지나가는 수송선을 쏠까",
+  "두 길이 엇갈리는 곳에 같이 설까, 저마다 한 길을 맡을까"
+ ],
+ "players": 2,
+ "ready": 80,
+ "target": {
+  "people": 2,
+  "level": "hard",
+  "minutes": [
+   6,
+   14
+  ]
+ },
+ "map": {
+  "size": [
+   128,
+   128
+  ],
+  "tileset": "Twilight",
+  "base": "Crushed Rock",
+  "seed": 9,
+  "dress": 0.05,
+  "paint": [
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     16,
+     10,
+     11,
+     7
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     112,
+     118,
+     11,
+     7
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "High Dirt",
+    "poly": [
+     [
+      2,
+      84
+     ],
+     [
+      10,
+      88
+     ],
+     [
+      10,
+      122
+     ],
+     [
+      2,
+      126
+     ]
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "High Dirt",
+    "poly": [
+     [
+      126,
+      2
+     ],
+     [
+      118,
+      6
+     ],
+     [
+      118,
+      40
+     ],
+     [
+      126,
+      44
+     ]
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "Mud",
+    "oval": [
+     100,
+     20,
+     16,
+     13,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Mud",
+    "oval": [
+     28,
+     108,
+     16,
+     13,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     38,
+     44,
+     8,
+     6
+    ],
+    "wobble": 1
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     94,
+     84,
+     8,
+     6
+    ],
+    "wobble": 1
+   },
+   {
+    "how": "flat",
+    "terrain": "Basilica",
+    "road": 7
+   },
+   {
+    "how": "flat",
+    "terrain": "없음",
+    "on": "hall",
+    "box": [
+     0,
+     0,
+     26,
+     14
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Flagstones",
+    "on": "hall",
+    "box": [
+     1,
+     1,
+     25,
+     13
+    ]
+   }
+  ]
+ },
+ "field": {
+  "share": "all",
+  "size": [
+   128,
+   128
+  ],
+  "open": 1,
+  "drop": [
+   [
+    100,
+    27
+   ],
+   [
+    28,
+    101
+   ]
+  ],
+  "roads": [
+   {
+    "points": [
+     [
+      24,
+      30
+     ],
+     [
+      84,
+      30
+     ],
+     [
+      84,
+      74
+     ],
+     [
+      24,
+      74
+     ]
+    ],
+    "loop": 1,
+    "width": 7,
+    "doors": [
+     0
+    ]
+   },
+   {
+    "points": [
+     [
+      48,
+      54
+     ],
+     [
+      108,
+      54
+     ],
+     [
+      108,
+      98
+     ],
+     [
+      48,
+      98
+     ]
+    ],
+    "loop": 1,
+    "width": 7,
+    "doors": [
+     2
+    ]
+   }
+  ]
+ },
+ "hall": {
+  "size": [
+   26,
+   14
+  ],
+  "spots": [
+   {
+    "at": [
+     53,
+     57
+    ]
+   }
+  ],
+  "desk": [
+   8,
+   8,
+   18,
+   12
+  ]
+ },
+ "tokens": {
+  "gift": {
+   "unit": "Terran Medic",
+   "name": "제물"
+  }
+ },
+ "units": {
+  "fang": {
+   "unit": "Zerg Zergling",
+   "name": "송곳니",
+   "power": 11
+  },
+  "spit": {
+   "unit": "Zerg Hydralisk",
+   "name": "침벌레",
+   "power": 15
+  },
+  "spine": {
+   "unit": "Zerg Lurker",
+   "name": "가시벌레",
+   "power": 26
+  },
+  "wing": {
+   "unit": "Zerg Mutalisk",
+   "name": "날개뱀",
+   "power": 18
+  },
+  "old1": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "고대 사냥꾼",
+   "power": 100
+  },
+  "old2": {
+   "unit": "Kukulza (Guardian)",
+   "name": "고대 수호룡",
+   "power": 180
+  },
+  "old3": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "고대 뿔괴수",
+   "power": 360
+  }
+ },
+ "pads": [
+  {
+   "id": "call",
+   "at": [
+    4,
+    5
+   ],
+   "name": "괴수 부르기(랜덤)",
+   "pay": {
+    "gift": 1
+   },
+   "draw": [
+    [
+     2,
+     null
+    ],
+    [
+     4,
+     {
+      "old1": 1
+     }
+    ],
+    [
+     1,
+     {
+      "old2": 1
+     }
+    ],
+    [
+     1,
+     {
+      "old3": 1
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  },
+  {
+   "id": "sure",
+   "at": [
+    13,
+    4
+   ],
+   "name": "고대 사냥꾼",
+   "pay": {
+    "gift": 2
+   },
+   "give": {
+    "old1": 1
+   },
+   "beacon": "Zerg Flag Beacon"
+  },
+  {
+   "id": "gold",
+   "at": [
+    22,
+    5
+   ],
+   "name": "미네랄 120",
+   "pay": {
+    "gift": 1
+   },
+   "give": {
+    "ore": 120
+   },
+   "beacon": "Protoss Beacon",
+   "show": "none"
+  }
+ ],
+ "build": {
+  "race": "zerg",
+  "bases": [
+   {
+    "at": [
+     100,
+     18
+    ],
+    "back": [
+     0,
+     -1
+    ]
+   },
+   {
+    "at": [
+     28,
+     110
+    ],
+    "back": [
+     0,
+     1
+    ]
+   }
+  ],
+  "mines": {
+   "patches": 9,
+   "gas": 1,
+   "ore": 50000
+  },
+  "price": 0.5,
+  "seconds": 5,
+  "train": 4,
+  "arms": {
+   "fang": {
+    "ore": 50
+   },
+   "spit": {
+    "ore": 75,
+    "gas": 20
+   },
+   "spine": {
+    "ore": 60,
+    "gas": 60
+   },
+   "wing": {
+    "ore": 100,
+    "gas": 60
+   }
+  }
+ },
+ "upgrade": {
+  "ore": 120,
+  "step": 60,
+  "percent": 15,
+  "levels": 9,
+  "seconds": 8
+ },
+ "income": {
+  "start": {
+   "ore": 200
+  },
+  "kills": [
+   {
+    "every": 30,
+    "give": {
+     "gift": 1
+    }
+   }
+  ]
+ },
+ "foes": {
+  "guard": {
+   "unit": "Terran Marine",
+   "name": "호위병",
+   "hp": 95
+  },
+  "axe": {
+   "unit": "Protoss Zealot",
+   "name": "도끼병",
+   "hp": 384,
+   "armor": 1
+  },
+  "eye": {
+   "unit": "Protoss Scout",
+   "name": "정찰선",
+   "hp": 496
+  },
+  "walker": {
+   "unit": "Protoss Dragoon",
+   "name": "돌보행기",
+   "hp": 1358,
+   "armor": 3
+  },
+  "ghost": {
+   "unit": "Protoss Archon",
+   "name": "황혼 망령",
+   "hp": 5410,
+   "armor": 4
+  }
+ },
+ "mothers": [
+  {
+   "id": "ship1",
+   "unit": "Protoss Shuttle",
+   "name": "검은 수송선",
+   "road": 1,
+   "from": 1,
+   "crush": 5,
+   "hp": 879,
+   "armor": 3,
+   "prize": {
+    "ore": 400
+   }
+  },
+  {
+   "id": "ship2",
+   "unit": "Terran Dropship",
+   "name": "붉은 수송선",
+   "road": 2,
+   "from": 3,
+   "back": 1,
+   "crush": 5,
+   "hp": 1642,
+   "armor": 5,
+   "prize": {
+    "ore": 400
+   }
+  }
+ ],
+ "lose": {
+  "who": "all",
+  "pile": 180,
+  "warn": [
+   90,
+   135
+  ],
+  "grace": 4
+ },
+ "win": {
+  "by": [
+   "mothers"
+  ],
+  "last": 120
+ },
+ "text": {
+  "title": "황혼 신전의 두 길",
+  "description": "1~2인 협동. 둥지를 지어 병력을 뽑고, 신전에서 고대 괴수를 불러 길을 도는 수송선 두 대를 떨어뜨리세요.",
+  "forces": [
+   "둥지",
+   "황혼 군단"
+  ],
+  "briefing": [
+   "일꾼으로 캐고 병력을 뽑습니다. 적은 우리를 때리지 않고 길만 돕니다.",
+   "적 30마리를 잡을 때마다 가운데 신전에 제물이 하나 옵니다. 비콘에 올리면 고대 괴수를 부릅니다.",
+   "길을 도는 수송선 두 대를 모두 떨어뜨리면 이깁니다."
+  ],
+  "objectives": [
+   "\u0003할 일\u0002: 병력을 뽑아 길가에 세우고, 지나가는 \u0004수송선\u0002을 쏘기",
+   "\u0003신전\u0002: 저마다 \u0004${every1}마리\u0002 잡을 때마다 제물 하나. 랜덤은 8번에 2번이 꽝",
+   "\u0003조심\u0002: 수송선이 지나가면 그 밑 길 위의 유닛이 부서집니다",
+   "\u0007이기는 법\u0002: \u0004${ship1}\u0002 과 \u0004${ship2}\u0002 모두 떨어뜨리기",
+   "\u0006지는 법\u0002: 길에 \u0004${limit}마리\u0002가 쌓이거나, 마지막 단계의 시계가 0이 되면 집니다"
+  ],
+  "board": "길 위의 적",
+  "start": [
+   "둥지는 길 바깥, \u0003신전\u0002은 두 길 가운데 있습니다.",
+   "\u0004침벌레\u0002는 하늘도 쏩니다. 수송선을 떨어뜨리려면 꼭 필요합니다.",
+   "\u0006수송선\u0002이 오면 길 위의 송곳니를 빼세요."
+  ],
+  "sign": "${name}: ${price}",
+  "ore": "미네랄 ${n}",
+  "token": "${name} ${n}개",
+  "join": ", ",
+  "item": "${name} ${n}",
+  "beacon": "제물을 올리는 곳",
+  "got": "\u0007${what}\u0002 나왔습니다",
+  "poor": "여기는 \u0003${price가}\u0002 함께 있어야 합니다",
+  "crowded": "\u0006둥지 앞이 꽉 찼습니다.\u0002 유닛을 옮기세요",
+  "blank": "\u0006아무도 안 나왔습니다\u0002",
+  "big": "\u0003누가 \u0002\u0004${what}\u0002 불러냈습니다!",
+  "wave": "\u0003${n}단계\u0002: \u0004${foes}\u0002",
+  "last": "\u0006마지막 단계!\u0002 시계가 0이 되기 전에 수송선을 모두 떨어뜨리세요",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
+  "warn": "\u0006적이 ${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",
+  "grace": "\u0006${limit}마리를 넘었습니다!\u0002 바로 줄이지 못하면 집니다",
+  "mother": "\u0007${name를} 떨어뜨렸습니다!\u0002 ${what}",
+  "won": "\u0007신전을 되찾았습니다!\u0002",
+  "lost": "\u0006적이 길을 뒤덮었습니다.\u0002 두 길이 엇갈리는 곳에 가시벌레를 모아 보세요",
+  "late": "\u0006수송선을 놓쳤습니다.\u0002 침벌레와 괴수를 더 모아 보세요",
+  "sounds": {
+   "warn": "sound\\Misc\\Buzz.wav",
+   "big": "sound\\Misc\\TRescue.wav"
+  }
+ },
+ "waves": [
+  {
+   "seconds": 70,
+   "press": 0.3,
+   "groups": [
+    {
+     "foe": "guard",
+     "gap": 1.4,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "guard",
+     "gap": 1.4,
+     "burst": 1,
+     "door": "ship2"
+    }
+   ]
+  },
+  {
+   "seconds": 70,
+   "press": 0.4,
+   "groups": [
+    {
+     "foe": "axe",
+     "gap": 1.8,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "guard",
+     "gap": 1.0,
+     "burst": 1,
+     "door": "ship2"
+    }
+   ]
+  },
+  {
+   "seconds": 75,
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "axe",
+     "gap": 1.3,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "eye",
+     "gap": 2.2,
+     "burst": 1,
+     "door": "ship2"
+    }
+   ]
+  },
+  {
+   "seconds": 75,
+   "press": 0.55,
+   "groups": [
+    {
+     "foe": "walker",
+     "gap": 2.6,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "axe",
+     "gap": 1.3,
+     "burst": 1,
+     "door": "ship2"
+    }
+   ]
+  },
+  {
+   "seconds": 80,
+   "press": 0.65,
+   "groups": [
+    {
+     "foe": "eye",
+     "gap": 1.5,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "walker",
+     "gap": 2.2,
+     "burst": 1,
+     "door": "ship2"
+    },
+    {
+     "foe": "guard",
+     "gap": 1,
+     "burst": 1,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "seconds": 90,
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "ghost",
+     "gap": 3.4,
+     "burst": 1,
+     "door": "ship1"
+    },
+    {
+     "foe": "walker",
+     "gap": 1.8,
+     "burst": 1,
+     "door": "ship2"
+    },
+    {
+     "foe": "axe",
+     "gap": 1.5,
+     "burst": 1,
+     "door": "all"
+    }
+   ]
+  }
+ ]
+}

@@ -368,45 +368,45 @@
   "dog": {
    "unit": "Zerg Zergling",
    "name": "들개",
-   "hp": 54
+   "hp": 36
   },
   "raider": {
    "unit": "Terran Firebat",
    "name": "약탈병",
-   "hp": 138
+   "hp": 104
   },
   "bike": {
    "unit": "Terran Vulture",
    "name": "오토바이",
-   "hp": 230
+   "hp": 219
   },
   "ox": {
    "unit": "Zerg Ultralisk",
    "name": "황소",
-   "hp": 968,
+   "hp": 1174,
    "armor": 4
   },
   "crow": {
    "unit": "Zerg Mutalisk",
    "name": "까마귀",
-   "hp": 127
+   "hp": 89
   },
   "drum": {
    "unit": "Protoss Zealot",
    "name": "돌격대",
-   "hp": 313,
+   "hp": 321,
    "armor": 2
   },
   "crab": {
    "unit": "Protoss Dragoon",
    "name": "전갈",
-   "hp": 989,
+   "hp": 856,
    "armor": 6
   },
   "king": {
    "unit": "Torrasque (Ultralisk)",
    "name": "두목",
-   "hp": 1586,
+   "hp": 1416,
    "armor": 8,
    "boss": 1,
    "prize": {
@@ -684,7 +684,7 @@
   "crowded": "\u0006유닛이 나올 자리가 꽉 찼습니다.\u0002 옮겨 세우세요",
   "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
   "last": "\u0006마지막 라운드!\u0002 \u0004${foes}\u0002. 시계가 끝나기 전에 모두 잡으세요",
-  "next": "다음: \u0004${foes}\u0002",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
   "given": "\u0007${what}\u0002 들어왔습니다",
   "income": "\u0007${what}\u0002 받았습니다",
   "warn": "\u0006적이 ${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",

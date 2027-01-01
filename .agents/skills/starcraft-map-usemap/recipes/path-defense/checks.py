@@ -87,8 +87,10 @@ def _get(p):
             if abs(p1[0] - p2[0]) < 4.5 and abs(p1[1] - p2[1]) < 4:
                 bad.append(f"{a} 비콘과 {b} 비콘이 겹칩니다. 가로 4.5칸이나 세로 4칸 넘게 띄우세요")
     pays = {next(iter(x["pay"])) for x in p.pads}
-    if ("ore" in pays or d["options"].get("send") or d["modes"]) and not d["runner"]:
-        bad.append("runner: 미네랄로 사거나 난이도를 고르는 비콘이 있으면 밟고 다닐 심부름꾼을 적으세요")
+    if ("ore" in pays or d["options"].get("send")) and not d["runner"]:
+        bad.append("runner: 미네랄로 사거나 돈을 보내는 비콘이 있으면 밟고 다닐 심부름꾼을 적으세요")
+    if d["modes"] and not d["runner"] and not any(k in p.tokens for k in d["income"]["start"]):
+        bad.append("modes: 난이도 비콘을 밟을 유닛이 없습니다. runner 를 적거나 income.start 에 토큰을 주세요")
     for where, unit in [(f"tokens.{k}", t["unit"]) for k, t in p.tokens.items()] + ([("runner", d["runner"]["unit"])] if d["runner"] else []):
         s = p.stats[unit]
         if unit in WORKERS:
@@ -156,6 +158,15 @@ def _get(p):
 
 def _fight(p):
     bad, look, guns = [], [], {}
+    euds = [k for k in p.units if p.units[k]["eud"]]
+    if euds and "EUD" not in p.text.get("description", ""):
+        bad.append("text.description: units[].eud 는 EUD 를 씁니다. 맵 설명에 EUD 라고 적으세요")
+    for k in euds:
+        e = p.units[k]["eud"]
+        if set(e) - {"range", "cooldown"} or not 1 <= e.get("range", 5) <= 12 or not 5 <= e.get("cooldown", 20) <= 250:
+            bad.append(f"units.{k}.eud: range 1~12칸, cooldown 5~250프레임입니다")
+    if euds:
+        look.append(f"이 맵은 EUD 를 씁니다({', '.join(map(p.name, euds))}). 사용자가 원한다고 했을 때만 켭니다")
     fliers = sorted({p.name(f) for _w, g in p.groups() for f in g["foes"] if p.flies(f)})
     walkers = any(not p.flies(f) for _w, g in p.groups() for f in g["foes"])
     if not p.fighters:

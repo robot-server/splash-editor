@@ -38,14 +38,17 @@ class Field:
             self.door.update({(r, i): v for i, v in enumerate(at)})
         self.length = sum(map(len, self.tracks))
         self.gun = {(k, air): plan.weapon(k, air) for k in plan.units for air in (False, True)}
+        self.chase = {k: .5 if plan.open and self.gun[k, False] and self.gun[k, False]["range"] < 128 else 1 for k in plan.units}      # 길 위에서 쫓아다니는 유닛은 반은 걷느라 못 때린다
         self.lines = {k: (self.gun[k, False] or self.gun[k, True] or {}).get("line") for k in plan.units}
         far = max((g["range"] for k in plan.fighters for g in plan.guns(k)), default=0) / 32 + .4
         some = ground.seats[1][::7]
         self.start = [next((i / len(t) for i, q in enumerate(t) if any(math.dist(c, q) <= far for c in some)), 0) for t in self.tracks]      # 길마다 유닛이 처음 닿는 곳
         self.near, self.rank, self.hits, self.worths, self.onroad = {}, {}, {}, {}, set(ground.road)
         self.kinds = {k: dict(hp=f["hp"], armor=f["armor"], size=plan.stats[f["unit"]]["size"], air=plan.flies(k), speed=speed(plan.stats[f["unit"]]), leak=f["leak"], again=f["again"], boss=f["boss"], prize=f["prize"]) for k, f in plan.foes.items()}
-        self.marks = {n: collections.Counter() for n in ()}
-        self.bag = collections.Counter()
+        for m in plan.mothers:                             # 잡아야 하는 산란체도 무엇을 뽑을지 고를 때 적으로 친다
+            if m["hp"]:
+                x = plan.stats[m["unit"]]
+                self.kinds[f"산란체 {m['id']}"] = dict(hp=m["hp"], armor=m["armor"], size=x["size"], air=x["flyer"], speed=0, leak=0, again=0, boss=1, prize=None)
         self.pays = [(x["every"], x.get("upto") or 10 ** 9, x["give"]) for x in plan.d["income"]["kills"]]
         self.use = collections.Counter(k for r in plan.merge.get("rules", []) for k in r["needs"])
         self.recipes = [(r["needs"], outcomes(r)) for r in plan.merge.get("rules", [])]
@@ -83,15 +86,15 @@ class Field:
             self.near[key] = [bytes(math.dist(c, q) <= reach for q in t) for t in self.tracks]
         return self.near[key]
 
-    def hit(self, role, kind, level):
-        """한 번 쏴서 줄이는 적의 몫(1 이면 한 방). 못 치면 0."""
-        key = role, kind, level
+    def hit(self, role, kind, level, soft=1):
+        """한 번 쏴서 줄이는 적의 몫(1 이면 한 방). 못 치면 0. soft 는 나올 때의 체력 비율이다."""
+        key = role, kind, level, soft
         if key not in self.hits:
             f = self.kinds[kind]
             g, out = self.p.weapon(role, f["air"]), 0
             if g:
                 one = max(.5, (g["damage"] + self.p.bonus(g) * level - f["armor"]) * DAMAGE.get(g["type"], (1, 1, 1))[f["size"] - 1])
-                out = g["hits"] / math.ceil(f["hp"] / one) if g["hits"] > 2 else 1 / math.ceil(f["hp"] / (one * g["hits"]))
+                out = g["hits"] / math.ceil(f["hp"] * soft / one) if g["hits"] > 2 else 1 / math.ceil(f["hp"] * soft / (one * g["hits"]))
             self.hits[key] = out
         return self.hits[key]
 
@@ -102,22 +105,30 @@ class Field:
             for g in w["groups"]:
                 for f in g["foes"]:
                     out[f] += self.p.born(max(0, i - 1) + j, g) / len(g["foes"]) * self.kinds[f]["hp"] * g["hp"] / 100
+        rest = sum(out.values())
+        for m in self.p.mothers:
+            if m["hp"]:
+                out[f"산란체 {m['id']}"] = max(m["hp"] * self.people / 2, .25 * rest)       # 꼭 잡아야 하니 체력이 작아도 잊지 않는다
         total = sum(out.values()) or 1
         return {k: v / total for k, v in out.items()}
 
-    def power(self, role, i, level, seat=1):
-        """이 유닛 하나가 그 무렵의 적에게 내는 초당 체력. 닿는 길의 몫을 곱한다."""
+    def split(self, role, i, level, seat=1):
+        """이 유닛 하나가 그 무렵의 (땅, 하늘) 적에게 내는 초당 체력. 닿는 길의 몫을 곱한다."""
         key = role, i, level
         if key not in self.worths:
             spots, reach = self.spots(role, seat)
             cover = sum(sum(map(sum, self.table(c, reach))) for c in spots[:8]) / 8 / self.length if spots else 0
-            total = 0
+            total = [0, 0]
             for k, share in self.mass(i).items():
-                g = self.p.weapon(role, self.kinds[k]["air"])
+                air = self.kinds[k]["air"]
+                g = self.gun[role, air]
                 if g:
-                    total += share * self.hit(role, k, level) * self.kinds[k]["hp"] / g["cooldown"] * FPS * (1 + g["splash"] / 32)
-            self.worths[key] = total * cover
+                    total[air] += share * self.hit(role, k, level) * self.kinds[k]["hp"] / g["cooldown"] * FPS * (1 + g["splash"] / 32)
+            self.worths[key] = total[0] * cover * self.chase[role], total[1] * cover * self.chase[role]
         return self.worths[key]
+
+    def power(self, role, i, level, seat=1):
+        return sum(self.split(role, i, level, seat))
 
 
 class Player:
@@ -164,7 +175,7 @@ class Player:
             if len(mine) >= GROUPS:
                 min(mine, key=lambda a: a[2])[2] += 1
                 continue
-            free = [c for c in spots if air or c not in self.taken][:1 + int((1 - self.s) * 30)]
+            free = [c for c in spots if air or c not in self.taken][:4 + int((1 - self.s) * 30)]
             if not free:
                 self.bench[role] += 1
                 continue
@@ -188,11 +199,18 @@ class Player:
 
     def values(self, i):
         """지금 저마다의 값: 유닛은 싸우는 힘이나 합쳤을 때의 몫, 토큰과 돈은 그것으로 살 수 있는 가장 좋은 것."""
-        key = i, tuple(sorted(self.level.items())), len(self.army), sum(self.bought.values()) // 4
+        key = i, tuple(sorted(self.level.items())), len(self.army), sum(a[2] for a in self.army) // 4
         if self.best.get("key") == key:
             return self.best
         f, p = self.f, self.p
-        fight = {k: f.power(k, i, self.level[self.line(k)]) for k in p.fighters}
+        parts, mine = {k: f.split(k, i, self.level[self.line(k)]) for k in p.fighters}, [0, 0]
+        for a in self.army:
+            for c in (0, 1):
+                mine[c] += a[2] * parts[a[0]][c]
+        # 땅과 하늘 가운데 모자란 쪽을 메우는 유닛이 더 값지다
+        sky = sum(v for k, v in f.mass(i).items() if f.kinds[k]["air"])
+        lack = [(share / (mine[c] + .15 * sum(mine) + 1e-9)) ** 2 if sum(mine) else 1 for c, share in enumerate((1 - sky, sky))]
+        fight = {k: (g * lack[0] + a * lack[1]) / max(1e-12, sum(lack)) for k, (g, a) in parts.items()}
         unit = {k: fight.get(k, 0.0) for k in p.units}
         for _ in range(4):
             for needs, rows in f.recipes if self.merges else ():
@@ -203,6 +221,8 @@ class Player:
         ore, tok = 1e-9, collections.Counter()
         for _house, num, cost, gain in self.raises(i) if self.ups else ():       # 강화에 쓰는 것이 더 나으면 그것이 돈의 값이다
             ore = max(ore, gain / cost)
+        for k, a in (p.build["arms"] if p.build else {}).items():
+            ore = max(ore, .5 * unit[k] / (a["ore"] + a.get("gas", 0) * 1.2))      # 돈이 있어도 라바와 생산 줄이 받쳐 줘야 병력이 된다
         def worth(give):
             return sum(n * (ore if k == "ore" else tok[k] if k in p.tokens else unit.get(k, 0)) for k, n in (give or {}).items() if k not in ("lives", "bomb", "weaken", "gas"))
         for _ in range(3):
@@ -278,7 +298,7 @@ class Player:
         for house, num, cost, gain in ups:
             if self.busy[house] <= now:
                 rows.append((gain / cost * slack(), "ore", cost, (house, num)))
-        for kind in {r[1] for r in rows}:
+        for kind in sorted({r[1] for r in rows}):
             purse = self.ore if kind == "ore" else self.tok[kind]
             hold = 1 if kind == "ore" else .04                # 토큰을 모으는 동안 아무도 안 늘어나는 것을 조금 깎는다
             mine = sorted(((r[0] * (1 - hold * max(0, r[2] - purse) if kind != "ore" else 1), *r[1:]) for r in rows if r[1] == kind and r[0] > 0), key=lambda r: -r[0])
@@ -315,10 +335,10 @@ class Player:
 
 
 class Pack:
-    __slots__ = ("kind", "road", "at", "n", "must", "fresh", "born")
+    __slots__ = ("kind", "road", "at", "n", "must", "fresh", "born", "soft")
 
-    def __init__(self, kind, road, at, n, must, born=0):
-        self.kind, self.road, self.at, self.n, self.must, self.fresh, self.born = kind, road, at, n, must, True, born
+    def __init__(self, kind, road, at, n, must, born, soft):
+        self.kind, self.road, self.at, self.n, self.must, self.fresh, self.born, self.soft = kind, road, at, n, must, True, born, soft
 
 
 def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None, **how):
@@ -338,10 +358,15 @@ def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None,
     queues, seconds, eff = [], {i: 0.0 for i, _x in enumerate(d["income"]["seconds"])}, .35 + .6 * skill
     danger, mothers, ages = 0.0, mothers_of(field), collections.defaultdict(list)       # ages: 보스가 얼마나 버텼나(초)
     poor = [0.0] * n
-    done = lambda won, why: {"won": won, "wave": wave, "seconds": now, "why": why, "peaks": peaks, "crew": crew, "ages": ages}
+    whole = d["ready"] + sum(plan.clock(i) for i in range(last)) * TICK
+    fell = lambda: {m.row["id"]: (m.gone or now / max(.05, 1 - m.left)) / whole for m in mothers if m.row["hp"]}      # 전체 시간의 몇 할에 떨어지나. 못 잡았으면 이대로 쏠 때의 어림
+    done = lambda won, why: {"won": won, "wave": wave, "seconds": now, "why": why, "peaks": peaks, "crew": crew, "ages": ages, "fell": fell()}
     while now < 9000:
         now += STEP
         clock -= STEP
+        for m in mothers:
+            if m.left <= 0 and m.gone is None:
+                m.gone = now
         alive = sum(q.n for q in packs)
         # 라운드
         nxt = plan.waves[wave - 1]["next"] if wave else "clock"
@@ -384,7 +409,7 @@ def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None,
                 mother = plan.mother_of(g)
                 where = [(mothers[mother].road, mothers[mother].at)] if mother is not None and mothers[mother].left > 0 else [] if mother is not None else [(r, field.door[r, i]) for r, i in plan.doors_of(g)]
                 for r, at in where:
-                    packs.append(Pack(kind, r, at, float(g["burst"]), g["must"] if field.kinds[kind]["boss"] else None, now))
+                    packs.append(Pack(kind, r, at, float(g["burst"]), g["must"] if field.kinds[kind]["boss"] else None, now, plan.percent(g, level) / 100))
             q[2] -= STEP
         # 걷기
         for q in packs:
@@ -424,10 +449,10 @@ def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None,
                     if not g:
                         continue
                     if not left:
-                        left["shots"] = count * eff * STEP * FPS / g["cooldown"]
+                        left["shots"] = count * eff * field.chase[role] * STEP * FPS / g["cooldown"]
                     near = crowd[q.road, int(q.at) >> 2]
                     many = 1 + min(near - 1, g["splash"] / 32 * near * .5) * .7 if g["splash"] and near > 1 else 1
-                    one = field.hit(role, q.kind, c.level[g["line"]])
+                    one = field.hit(role, q.kind, c.level[g["line"]], q.soft)
                     if not one:
                         continue
                     dead = min(q.n, left["shots"] * one * many)
@@ -519,7 +544,7 @@ def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None,
 class Mother:
     def __init__(self, field, row):
         self.row, self.road, self.at = row, row["road"] - 1, float(field.door[row["road"] - 1, row["from"] - 1])
-        self.size, self.left = len(field.tracks[self.road]), 1.0
+        self.size, self.left, self.gone = len(field.tracks[self.road]), 1.0, None
         self.speed = speed(field.p.stats[row["unit"]]) * STEP * 2 * (-1 if row["back"] else 1)
         self.air, self.body = field.p.stats[row["unit"]]["flyer"], field.p.stats[row["unit"]]["size"]
 
@@ -548,19 +573,26 @@ Player.build = None
 
 # --- 난이도 ---
 
-def needed(field, mode=0, seeds=(0, 1), **how):
-    """겨우 이기는 솜씨(0~1). 아무리 잘해도 지면 1.05."""
-    total = 0
-    for seed in seeds:
-        if not play(field, 1, seed, mode, **how)["won"]:
-            total += 1.05
-            continue
-        low, high = -.02, 1.0
-        while high - low > .05:
-            mid = (low + high) / 2
-            low, high = (low, mid) if play(field, max(0, mid), seed, mode, **how)["won"] else (mid, high)
-        total += max(0, high)
-    return total / len(seeds)
+def wins(field, skill, mode=0, tries=None, **how):
+    """이 솜씨로 반 넘게 이기나. 뽑기가 있으면 판마다 많이 달라 여러 판을 본다."""
+    tries = tries or (3 if field.p.build else 7)
+    won = 0
+    for seed in range(tries):
+        won += play(field, skill, seed, mode, **how)["won"]
+        if won * 2 > tries or (won + tries - seed - 1) * 2 < tries:
+            break
+    return won * 2 > tries
+
+
+def needed(field, mode=0, tries=None, **how):
+    """반 넘게 이기는 가장 낮은 솜씨(0~1). 아무리 잘해도 지면 1.05."""
+    if not wins(field, 1, mode, tries, **how):
+        return 1.05
+    low, high = -.02, 1.0
+    while high - low > .04:
+        mid = (low + high) / 2
+        low, high = (low, mid) if wins(field, max(0, mid), mode, tries, **how) else (mid, high)
+    return max(0, high)
 
 
 def word(v):
@@ -570,11 +602,11 @@ def word(v):
 def judge(field, quick=False):
     """(거절할 것, 알릴 것, 보고). 고른 난이도와 길이에 맞는지 본다."""
     p, bad, look, text = field.p, [], [], []
-    seeds = (0,) if quick else (0, 1)
+    seeds, tries = (0, 1), 1 if quick else None
     hard = []
     for m, level in enumerate(p.levels):
         low, high = BANDS[level["level"]]
-        v = needed(field, m, seeds)
+        v = needed(field, m, tries)
         hard.append(v)
         name = f"난이도 {level['name']}" if level["name"] else "이 맵"
         text.append(f"{name}({level['level']}): 필요한 솜씨 {word(v)} (바라는 폭 {low}~{high})")
@@ -584,7 +616,7 @@ def judge(field, quick=False):
         elif v < low - .02:
             bad.append(f"{name}: {level['level']} 보다 쉽습니다(필요한 솜씨 {word(v)}, 바라는 폭 {low}~{high}). --tune 으로 체력을 맞추거나 count 를 늘리거나, 지는 수를 낮추세요")
     top = min(.97, hard[0] + .2)
-    good = play(field, top, 0, 0)
+    good = next((r for r in (play(field, top, seed, 0) for seed in range(7)) if r["won"]), None) or play(field, 1, 0, 0)
     mins, (a, b) = good["seconds"] / 60, p.d["target"]["minutes"]
     text.append(f"이기는 판의 길이 {mins:.1f}분, 가장 벅찬 때 " + " ".join(f"{x:.0%}" for x in good["peaks"]))
     if not a <= mins <= b:
@@ -623,7 +655,7 @@ def judge(field, quick=False):
     ways = [(f"{pad['name']}만 사기", {"only": {pad["id"]}}) for pad in p.pads if "ore" in pad["pay"] or not p.d["runner"]]
     ways += [("강화 안 하기", {"upgrades": False})] * bool(p.lines) + [("안 합치기", {"merges": False})] * bool(field.recipes)
     for name, how in ways if not quick else ():
-        v = needed(field, 0, (0,), **how)
+        v = needed(field, 0, 3, **how)
         text.append(f"  {name}: {word(v)}")
         if v < BANDS[p.levels[0]["level"]][0] - .1:
             bad.append(f"{name}: 이것만 해도 바라는 난이도보다 훨씬 쉽습니다(필요한 솜씨 {word(v)}). 그 비콘이 주는 것을 줄이거나 값을 올리고, 안 듣는 적을 넣으세요")
@@ -635,46 +667,52 @@ def judge(field, quick=False):
 def tune(field, rounds=5, say=print):
     """적의 체력만 옮긴다. 먼저 라운드마다의 press 에 모양을 맞추고, 다음에 모두 같은 배수로 고른 난이도에 옮긴다. plan.foes 를 고친다."""
     p = field.p
-    low, high = BANDS[p.levels[0]["level"]]
-    goal = (low + high) / 2
+    top = max(range(len(p.levels)), key=lambda m: p.levels[m]["hp"])      # 체력이 100% 인 가장 어려운 난이도에 맞추고, 나머지는 체력 비율로 맞춘다
+    goal = sum(BANDS[p.levels[top]["level"]]) / 2
 
     def put(k, hp):
         p.foes[k]["hp"] = field.kinds[k]["hp"] = max(1, round(hp))
         field.fresh()
 
+    bosses = [k for k, f in p.foes.items() if f["boss"]]
+    big = [m for m in p.mothers if m["hp"]]
+
     def scale(times, base):
         for k, hp in base.items():
             put(k, hp * times)
-        for m in p.mothers:
-            if m["hp"]:
-                m["hp"] = max(1, round(big[m["id"]] * times))
-    big = {m["id"]: m["hp"] for m in p.mothers if m["hp"]}
 
-    def fit(lo, hi, turns):
-        """goal 만큼 하는 사람이 세 판에 두 판쯤 이기는 배수를 찾는다."""
-        nonlocal big
-        base = {k: f["hp"] for k, f in p.foes.items()}
-        big = {m["id"]: m["hp"] for m in p.mothers if m["hp"]}
+    def giants():
+        """보스와 산란체는 버티는 시간으로 따로 맞춘다. 떼와 함께 옮기면 보스 하나 때문에 떼가 시시해진다."""
+        for _ in range(3):
+            runs = [play(field, goal + .05, s, top, immortal=True) for s in (0, 1, 2)]
+            for k in bosses:
+                rows = [a / b for x in runs for a, b in x["ages"].get(k, [])]
+                hold = .62 if any(g["must"] == "lose" for *_x, g, f in p.boss_groups() if f == k) else .8      # 못 잡으면 지는 보스는 조금 일찍 쓰러지게
+                put(k, p.foes[k]["hp"] * (max(.5, min(1.8, hold / (sum(rows) / len(rows) + .01))) if rows else .5))
+            for m in big:
+                mean = sum(x["fell"][m["id"]] for x in runs) / len(runs)
+                m["hp"] = field.kinds[f"산란체 {m['id']}"]["hp"] = max(1, round(m["hp"] * max(.5, min(1.8, .7 / mean))))
+                field.fresh()
+
+    def fit(lo, hi, turns, whole=False):
+        """goal 만큼 하는 사람이 반쯤 이기는 배수를 찾는다."""
+        base, ships = {k: f["hp"] for k, f in p.foes.items() if whole or k not in bosses}, [m["hp"] for m in big]
         for _ in range(turns):
             mid = math.sqrt(lo * hi)
             scale(mid, base)
-            lo, hi = (mid, hi) if sum(play(field, goal, s, 0)["won"] for s in (0, 1, 2)) >= 2 else (lo, mid)
+            for m, hp in zip(big if whole else (), ships):
+                m["hp"] = field.kinds[f"산란체 {m['id']}"]["hp"] = max(1, round(hp * mid))
+            lo, hi = (mid, hi) if wins(field, goal, top) else (lo, mid)
         scale(lo, base)
+        for m, hp in zip(big if whole else (), ships):
+            m["hp"] = field.kinds[f"산란체 {m['id']}"]["hp"] = max(1, round(hp * lo))
         return lo
+    giants()
     times = fit(.1, 10, 8)
     say(f"모두 x{times:.2f}")
-    if all(w["press"] is None for w in p.waves):
-        return
-    for turn in range(rounds):
-        peaks = [play(field, goal + .05, s, 0, immortal=True)["peaks"] for s in (0, 1)]
+    for turn in range(rounds if any(w["press"] is not None for w in p.waves) else 0):
+        peaks = [play(field, goal + .05, s, top, immortal=True)["peaks"] for s in (0, 1)]
         pull = collections.defaultdict(list)
-        boss = {k: [] for k, f in p.foes.items() if f["boss"]}
-        for s in (0, 1):
-            for k, rows in play(field, goal + .05, s, 0, immortal=True)["ages"].items():
-                boss[k] += [a / b for a, b in rows]
-        for k, rows in boss.items():
-            hold = .65 if any(g["must"] == "lose" for *_x, g, f in p.boss_groups() if f == k) else .8      # 못 잡으면 지는 보스는 조금 일찍 쓰러지게
-            put(k, p.foes[k]["hp"] * (max(.5, min(1.8, hold / (sum(rows) / len(rows) + .01))) if rows else .5))
         for i, w in enumerate(p.waves):
             total = sum(p.born(i, g) * p.foes[f]["hp"] * g["hp"] / len(g["foes"]) for g in w["groups"] for f in g["foes"]) or 1
             for g in w["groups"]:
@@ -683,9 +721,19 @@ def tune(field, rounds=5, say=print):
                     if w["press"] is not None:
                         pull[f].append((p.born(i, g) * p.foes[f]["hp"] * g["hp"] / len(g["foes"]) / total, (w["press"] + .05) / (have + .05)))
         for f, rows in pull.items():
-            if f in boss:
+            if f in bosses:
                 continue
             mean = math.exp(sum(a * math.log(b) for a, b in rows) / sum(a for a, _b in rows))
             put(f, p.foes[f]["hp"] * max(.6, min(1.6, mean ** .6)))
+        giants()
         times = fit(.5, 2, 5)
         say(f"{turn + 1}번째: 모양을 맞추고 모두 x{times:.2f}, 벅찬 때 " + " ".join(f"{sum(x[i] for x in peaks) / len(peaks):.0%}" for i in range(len(p.waves))))
+    say(f"마지막으로 보스까지 함께 x{fit(.5, 2, 6, True):.2f}")
+    for m, level in enumerate(p.levels):
+        if m != top:
+            lo, hi, aim = 10, 100, sum(BANDS[level["level"]]) / 2
+            while hi - lo > 3:
+                level["hp"] = (lo + hi) // 2
+                lo, hi = (level["hp"], hi) if wins(field, aim, m) else (lo, level["hp"])
+            level["hp"] = lo
+            say(f"난이도 {level['name']}: 체력 {lo}%")

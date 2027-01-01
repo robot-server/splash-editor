@@ -381,33 +381,33 @@
   "mech": {
    "unit": "Terran Goliath",
    "name": "경비 로봇",
-   "power": 22
+   "power": 34
   },
   "cannon": {
    "unit": "Terran Siege Tank (Tank Mode)",
    "name": "갑판포",
-   "power": 34
+   "power": 54
   },
   "jet": {
    "unit": "Tom Kazansky (Wraith)",
    "name": "순찰정",
-   "power": 40,
-   "air": 60
+   "power": 60,
+   "air": 80
   },
   "duke": {
    "unit": "Edmund Duke (Tank Mode)",
    "name": "보안대장",
-   "power": 95
+   "power": 180
   },
   "flag": {
    "unit": "Norad II (Battlecruiser)",
    "name": "호위함",
-   "power": 170
+   "power": 330
   },
   "queen": {
    "unit": "Hyperion (Battlecruiser)",
    "name": "총통함",
-   "power": 520
+   "power": 1000
   }
  },
  "pads": [
@@ -641,45 +641,45 @@
   "larvae": {
    "unit": "Zerg Zergling",
    "name": "벌레",
-   "hp": 42
+   "hp": 92
   },
   "stow": {
    "unit": "Gui Montag (Firebat)",
    "name": "밀항자",
-   "hp": 204
+   "hp": 415
   },
   "crabby": {
    "unit": "Zerg Defiler",
    "name": "집게벌레",
-   "hp": 271
+   "hp": 249
   },
   "drone": {
    "unit": "Protoss Corsair",
    "name": "떠돌이 드론",
-   "hp": 195
+   "hp": 477
   },
   "droid": {
    "unit": "Protoss Dragoon",
    "name": "고장 난 로봇",
-   "hp": 740,
+   "hp": 2328,
    "armor": 3
   },
   "brute": {
    "unit": "Zerg Ultralisk",
    "name": "화물 괴수",
-   "hp": 4792,
+   "hp": 5186,
    "armor": 6
   },
   "spirit": {
    "unit": "Protoss Archon",
    "name": "전기 유령",
-   "hp": 368,
+   "hp": 2059,
    "armor": 4
   },
   "chief": {
    "unit": "Alan Schezar (Goliath)",
    "name": "밀수단장",
-   "hp": 1536,
+   "hp": 2665,
    "armor": 5,
    "boss": 1,
    "prize": {

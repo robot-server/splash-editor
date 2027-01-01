@@ -454,6 +454,8 @@ class Triggers:
         mother = plan.mother_of(g)
         spots = [f"nest{mother}"] if mother is not None else [f"L{n} r{r} c{c}" for r, c in plan.doors_of(g)]
         alive = [f'Command("{SYS}", "{plan.mothers[mother]["unit"]}", At least, 1)'] if mother is not None and plan.mothers[mother]["hp"] else []
+        if mother is not None:                            # 두 길이 엇갈리는 곳에서는 낳지 않는다. 어느 길로 갈지 일러 줄 수 없다
+            alive += [bring(SYS, plan.mothers[mother]["unit"], f"cross{c}", "At most", 0) for c in range(len(plan.crossings(1)))]
         for m, level in enumerate(plan.levels, 1):
             mode = [self.has(SYS, "mode", "Exactly", m)] if len(plan.levels) > 1 else []
             for b, f in enumerate(g["foes"]):
