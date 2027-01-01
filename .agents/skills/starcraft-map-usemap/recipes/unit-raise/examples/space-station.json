@@ -2,11 +2,9 @@
  "concept": "용병 하나를 골라, 외계인이 차지한 우주 정거장에 내려 구역마다 병력을 찍어 내는 공장을 부수며 함교까지 간다.",
  "dilemmas": [
   "공장을 살려 두고 돈을 더 벌까, 지금 부수고 나아갈까",
-  "서쪽 질럿부터 칠까, 동쪽 드라군부터 칠까",
+  "적 기지를 먼저 칠까, 공장부터 부술까",
   "유닛을 늘릴까, 업그레이드를 할까, 영웅을 만들까"
  ],
- "players": 4,
- "party": 3,
  "size": [
   128,
   96
@@ -18,6 +16,8 @@
    75
   ]
  },
+ "grow": 1.8,
+ "grow_laid": 1.2,
  "start": {
   "how": "pick",
   "ore": 300,
@@ -84,10 +84,8 @@
   }
  ],
  "upgrade": {
-  "first": 250,
-  "step": 40,
-  "max": 30,
-  "seconds": 6,
+  "first": 10,
+  "step": 10,
   "extra": 500
  },
  "exchange": [
@@ -137,10 +135,10 @@
   "mech": {
    "unit": "Terran Goliath",
    "name": "골리앗",
-   "hp": 700,
+   "hp": 900,
    "armor": 4,
-   "hit": 34,
-   "bonus": 6,
+   "hit": 42,
+   "bonus": 8,
    "price": 1100,
    "seconds": 12
   },
@@ -163,10 +161,10 @@
   "h_mech": {
    "unit": "Alan Schezar (Goliath)",
    "name": "앨런 셰자르",
-   "hp": 3300,
+   "hp": 4000,
    "armor": 10,
-   "hit": 110,
-   "bonus": 16
+   "hit": 140,
+   "bonus": 20
   }
  },
  "foes": {
@@ -181,42 +179,42 @@
   "goon": {
    "unit": "Protoss Dragoon",
    "name": "드라군",
-   "hp": 190,
-   "shield": 80,
+   "hp": 342,
+   "shield": 120,
    "armor": 3,
-   "hit": 44
+   "hit": 57
   },
   "fire": {
    "unit": "Protoss Archon",
    "name": "아칸",
-   "hp": 300,
-   "shield": 500,
+   "hp": 720,
+   "shield": 1000,
    "armor": 4,
-   "hit": 62
+   "hit": 99
   },
   "scout": {
    "unit": "Protoss Scout",
    "name": "정찰기",
-   "hp": 320,
-   "shield": 120,
+   "hp": 768,
+   "shield": 240,
    "armor": 4,
-   "hit": 24
+   "hit": 38
   },
   "elite": {
    "unit": "Fenix (Dragoon)",
    "name": "정예 드라군",
-   "hp": 900,
-   "shield": 300,
+   "hp": 3240,
+   "shield": 900,
    "armor": 9,
-   "hit": 150
+   "hit": 270
   },
   "cannon": {
    "unit": "Protoss Photon Cannon",
    "name": "포토 캐논",
-   "hp": 420,
-   "shield": 200,
+   "hp": 1008,
+   "shield": 400,
    "armor": 6,
-   "hit": 50
+   "hit": 75
   }
  },
  "land": {
@@ -293,7 +291,7 @@
    "id": "east",
    "at": [
     102,
-    61
+    59
    ],
    "r": [
     13,
@@ -385,10 +383,6 @@
    "from": "dock",
    "width": 10,
    "floor": "Plating",
-   "lock": [
-    "g_west",
-    "g_east"
-   ],
    "laid": [
     {
      "foes": {
@@ -417,11 +411,6 @@
    "from": "hub",
    "width": 10,
    "floor": "Plating",
-   "lock": [
-    "g_lab",
-    "g_reactor",
-    "g_hub"
-   ],
    "laid": [
     {
      "foes": {
@@ -441,6 +430,20 @@
     "cannon": 5
    },
    "clutter": 4
+  },
+  {
+   "id": "colony",
+   "at": [
+    17,
+    10
+   ],
+   "r": [
+    15,
+    8.5
+   ],
+   "corner": 60,
+   "from": "lab",
+   "width": 8
   }
  ],
  "home": {
@@ -464,11 +467,11 @@
  "base": {
   "at": [
    105,
-   85
+   83.5
   ],
   "r": [
    21,
-   9
+   12.5
   ],
   "corner": 60
  },
@@ -476,7 +479,7 @@
   {
    "id": "g_dock",
    "room": "dock",
-   "unit": "Protoss Gateway",
+   "unit": "Warp Gate",
    "name": "부두 관문",
    "at": [
     66,
@@ -501,7 +504,7 @@
   {
    "id": "g_west",
    "room": "west",
-   "unit": "Protoss Robotics Facility",
+   "unit": "Power Generator",
    "name": "질럿 공장",
    "at": [
     22,
@@ -526,11 +529,11 @@
   {
    "id": "g_east",
    "room": "east",
-   "unit": "Protoss Stargate",
+   "unit": "Stasis Cell/Prison",
    "name": "드라군 공장",
    "at": [
     106,
-    58
+    56
    ],
    "hp": 3200,
    "armor": 9,
@@ -552,13 +555,13 @@
   {
    "id": "g_lab",
    "room": "lab",
-   "unit": "Protoss Observatory",
+   "unit": "Psi Disrupter",
    "name": "실험실",
    "at": [
     16,
     30
    ],
-   "hp": 4800,
+   "hp": 15600,
    "armor": 14,
    "reward": {
     "ore": 1500
@@ -584,13 +587,13 @@
   {
    "id": "g_reactor",
    "room": "reactor",
-   "unit": "Protoss Robotics Support Bay",
+   "unit": "Ion Cannon",
    "name": "정찰기 격납고",
    "at": [
     112,
     30
    ],
-   "hp": 5000,
+   "hp": 16250,
    "armor": 15,
    "reward": {
     "ore": 1500
@@ -615,13 +618,13 @@
   {
    "id": "g_hub",
    "room": "hub",
-   "unit": "Protoss Arbiter Tribunal",
+   "unit": "Xel'Naga Temple",
    "name": "중앙 관문",
    "at": [
     64,
     31
    ],
-   "hp": 7000,
+   "hp": 22750,
    "armor": 20,
    "reward": {
     "ore": 2200
@@ -647,13 +650,13 @@
   {
    "id": "g_core",
    "room": "bridge",
-   "unit": "Protoss Nexus",
+   "unit": "Protoss Temple",
    "name": "함교",
    "at": [
     64,
     9
    ],
-   "hp": 16000,
+   "hp": 52000,
    "armor": 34,
    "reward": {
     "ore": 3000
@@ -704,6 +707,64 @@
  "end": {
   "win": "wipe"
  },
+ "towns": [
+  {
+   "name": "점령군 기지",
+   "race": "protoss",
+   "at": [
+    16,
+    10
+   ],
+   "workers": 8,
+   "minerals": 8,
+   "buildings": {
+    "Protoss Pylon": 3,
+    "Protoss Gateway": 2
+   }
+  }
+ ],
+ "desk": {
+  "at": [
+   40.5,
+   87
+  ],
+  "r": [
+   9,
+   5
+  ],
+  "corner": 60
+ },
+ "options": {
+  "gift": {
+   "amount": 200,
+   "at": [
+    [
+     35,
+     83.2
+    ],
+    [
+     40.5,
+     83.2
+    ],
+    [
+     46,
+     83.2
+    ],
+    [
+     35,
+     85.8
+    ],
+    [
+     40.5,
+     85.8
+    ],
+    [
+     46,
+     85.8
+    ]
+   ]
+  }
+ },
  "names": {
   "exchange": "환전 요원",
   "heal": "회복 담당",
@@ -718,7 +779,7 @@
  },
  "texts": {
   "title": "골라 키우기 - 우주 정거장",
-  "description": "용병 하나를 골라 시작합니다. 적을 잡아 돈을 벌고 유닛을 늘려서 구역마다 있는 공장을 모두 부수세요. 1~4인.",
+  "description": "용병 하나를 골라 시작합니다. 적을 잡아 돈을 벌고 유닛을 늘려서 구역마다 있는 공장과 북서쪽 적 기지를 모두 부수세요. 1~${players}인.",
   "forces": [
    "용병단",
    "점령군"
@@ -727,14 +788,19 @@
   "briefing": [
    "용병 하나를 골라 시작합니다. 카드를 원하는 용병 앞에 세우세요.",
    "공장이 있는 구역에 들어가면 적이 계속 나옵니다. 잡으면 돈이 되고, 공장을 부수면 멈춥니다.",
+   "북서쪽에는 적 기지가 있습니다. 스스로 병력을 뽑아서 쳐들어옵니다.",
    "적을 하나도 남기지 않으면 이깁니다."
   ],
-  "objectives": "\\x03할 일\\x02: 구역마다 있는 \\x04공장\\x02을 부수고 적을 모두 잡기\n\\x07승리\\x02: 적 유닛과 건물이 하나도 없으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n공장 구역에 있으면 적이 계속 나옵니다. \\x03돈을 벌 때는 살려 두세요.\\x02\n\\x03환전 요원\\x02: 점수 \\x04${points}\\x02점을 미네랄 \\x04${ore로}\\x02 바꿉니다.\n\\x03회복 담당\\x02: 옆에 서 있으면 다 낫습니다.\n\\x03훈련 교관\\x02: 유닛을 데려가면 영웅으로 바꿔 줍니다. 한 번에 한 명만 가질 수 있습니다.",
+  "objectives": "\\x03할 일\\x02: 구역마다 있는 \\x04공장\\x02과 북서쪽 \\x04적 기지\\x02를 부수고 적을 모두 잡기\n\\x07승리\\x02: 적 유닛과 건물이 하나도 없으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n공장 구역에 있으면 적이 계속 나옵니다. \\x03돈을 벌 때는 살려 두세요.\\x02\n\\x03환전 요원\\x02: 옆에 서 있으면 점수를 미네랄로 바꿉니다.\n\\x03회복 담당\\x02: 옆에 서 있으면 다 낫습니다.\n\\x03훈련 교관\\x02: 유닛을 데려가면 영웅으로 바꿔 줍니다. 한 번에 한 명만 가질 수 있습니다.\n\\x03용병 카드\\x02: 아래쪽 작은 방의 카드를 같은 편 비콘에 세우면 돈을 보냅니다.",
   "start": "\\x03카드를 원하는 용병 앞에 세우세요.\\x02 그 용병으로 시작합니다.",
   "tips": [
    {
     "seconds": 60,
     "text": "공장을 부수면 적이 멈춥니다. \\x03돈이 모자라면 조금 더 버티세요.\\x02"
+   },
+   {
+    "seconds": 120,
+    "text": "\\x06북서쪽 적 기지가 병력을 모으고 있습니다.\\x02 오래 두면 쳐들어옵니다."
    },
    {
     "seconds": 200,
@@ -745,10 +811,12 @@
   "picked": "\\x07${unit를}\\x02 골랐습니다. 북쪽 부두로 가세요.",
   "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
   "hero": "\\x07${unit} 합류!",
-  "mixed": "\\x06여럿이 같이 서 있어 안 바뀝니다.\\x02 바꿀 유닛만 세우세요.",
-  "locked": "\\x06문이 닫혀 있습니다.\\x02 \\x04${sites를}\\x02 부숴야 열립니다.",
+  "sent": "\\x04${to}번\\x02에게 돈을 보냈습니다.",
   "ambush": "\\x06매복!\\x02",
   "victory": "\\x07정거장을 되찾았습니다. 승리!",
-  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02도 올려 보세요."
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02도 올려 보세요.",
+  "healed": "\\x07모두 회복했습니다!",
+  "traded": "\\x07미네랄 +${gain}!",
+  "mixed": "\\x06여럿이 같이 서 있어 안 바뀝니다.\\x02 바꿀 유닛만 세우세요."
  }
 }

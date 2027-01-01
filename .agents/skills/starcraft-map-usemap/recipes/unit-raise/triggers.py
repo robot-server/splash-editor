@@ -11,6 +11,8 @@ from common import CYCLE, FOE, SIDE, RecipeError, scmap
 
 ME, ENEMY, AIDE = '"Current Player"', f'"Player {FOE}"', f'"Player {SIDE}"'
 DING = r"sound\\Misc\\PRescue.wav"
+MEND = r"sound\\Protoss\\BLDG\\PBaAct00.wav"       # 실드 배터리가 채울 때 나는 소리. 메딕 소리(TMedHeal)는 너무 작아 안 들렸다
+COINS = r"sound\\glue\\scorefillend.wav"           # 점수 화면의 숫자가 다 찰 때 나는 소리
 DICE = range(249, 256)            # 주사위로 굴리는 스위치 일곱
 
 
@@ -26,13 +28,14 @@ class Script:
     def counters(self):
         """변수 이름 → 죽음 수를 빌리는 유닛. 앞의 것은 저마다의 칸, 뒤의 것은 적의 칸을 쓴다."""
         p = self.p
-        used = {p.stats[n]["name"] for n, *_ in p.units()} | {u["unit"] for u in [*p.foes.values(), *p.ours.values()]}
+        used = {p.stats[n]["name"] for n, *_ in p.units()} | {u["unit"] for u in [*p.foes.values(), *p.ours.values()]} | set(p.helpers)
         free = [u for u in P.COUNTERS if u not in used and f'"{u}"' not in p.more]
         keys = ["idle"] + (["req", "roll", "cool"] if p.pools else []) + (["take", "pair"] if any(r.get("stars") for r in (p.merge or {}).get("rules", [])) else [])
+        keys += ["put", "sum"] if (p.merge or {}).get("sums") else []
         keys += (["heroes"] if self.d["hero_limit"] else []) + (["dwell"] if p.gift else []) + (["lives"] if self.d["start"]["revive"] else [])
-        keys += [f"here{s}" for s in p.seats] + ["alive", "done", "boss"] + (["level"] if p.levels else []) + (["count"] if p.crowd else [])
+        keys += [f"here{s}" for s in p.seats] + ["alive", "done", "boss"] + (["level"] if p.levels else []) + (["count"] if p.scale else [])
         keys += [f"fall-{s['id']}" for s in p.sites] + [f"spawn-{s['id']}-{i}" for s in p.sites for i in range(len(s["spawn"]))]
-        keys += [f"paid-{s['id']}" for s in p.trapped()] + [f"skill-{k}" for k, u in p.ours.items() if u["skill"]]
+        keys += [f"paid-{s['id']}" for s in p.trapped()] + [f"skill-{k}" for k, u in p.ours.items() if (u["skill"] or {}).get("every")]
         if len(free) < len(keys):
             raise RecipeError(f"변수로 쓸 유닛이 {len(keys) - len(free)}개 모자랍니다. sites 나 그 spawn 을 줄이거나, 장식 건물에서 Unused 가 붙은 것을 빼세요.")
         return dict(zip(keys, free))
@@ -79,12 +82,23 @@ class Script:
     def seat(self, p):
         return self.ask(f"here{p}", "At least", 1)
 
-    def shares(self):
-        """[(몇 명 몫, 걸 조건)]. 적은 몇 명이 앉든 같은 수가 나온다. scale 을 켠 설계만 앉은 사람마다 는다."""
-        return [(1, [self.seat(s)]) for s in self.p.seats] if self.p.scale else [(self.p.party, [])]
+    def waves(self, group, grow=None):
+        """[(무리, 걸 조건, 몇 명일 때)]. 첫 줄은 혼자일 때의 수이고, 다음 줄부터는 그 사람이 있으면 더 나오는 몫이다.
 
-    def spawn(self, group, place, times=1, who=ENEMY):
-        return [self.make(self.p.foes[k]["unit"], int(n * times), place, who) for k, n in group.items()]
+        수는 적이 나오는 그 순간에 게임에 남아 있는 사람(count)으로 정한다. 쓰러져 기다리는 사람도 센다.
+        """
+        p, out = self.p, []
+        if not p.scale:
+            return [({k: p.many(n, 1, grow) for k, n in group.items()}, [], len(p.seats))]
+        for people in p.seats:
+            more = {k: p.many(n, people, grow) - (p.many(n, people - 1, grow) if people > 1 else 0) for k, n in group.items()}
+            more = {k: n for k, n in more.items() if n}
+            if more:
+                out.append((more, [self.ask("count", "At least", people)] if people > 1 else [], people))
+        return out
+
+    def spawn(self, group, place, who=ENEMY):
+        return [self.make(self.p.foes[k]["unit"], n, place, who) for k, n in group.items()]
 
     def march(self, place, who=ENEMY):
         return f'Order({who}, "Men", "{place}", "heal", patrol)'
@@ -104,6 +118,8 @@ class Script:
             self.pick()
         if p.pools:
             self.lottery()
+        if p.jump:
+            self.leap()
         if d["heroes"]:
             self.champions()
         self.ways()
@@ -125,7 +141,7 @@ class Script:
             who, friends = f'"Player {s}"', [q for q in p.seats if q != s]
             self.add(who, [], [self.let(f"here{s}", "Set To", 4)], True)
             self.add(who, [], [f'Set Alliance Status("Player {q}", Allied Victory)' for q in friends] + [f"Set Alliance Status({ENEMY}, Enemy)"]
-                     + ([f"Set Alliance Status({AIDE}, Enemy)"] if p.trapped() else []) + [f'Run AI Script("+Vi{q - 1}")' for q in friends]
+                     + [f'Set Alliance Status("Player {s}", Enemy)' for s in p.computers()[1:]] + [f'Run AI Script("+Vi{q - 1}")' for q in friends]
                      + [f'Center View("{look}")', f'Set Resources({ME}, Set To, {d["start"]["ore"]}, ore)', f'Set Mission Objectives("{p.say("objectives")}")',
                         "Leaderboard Computer Players(disabled)", f'Leader Board Points("{p.say("board")}", Kills)', self.show("start")])
         for tip in d["texts"].get("tips", []):
@@ -134,22 +150,25 @@ class Script:
     # --- 사람: 회복 ---
 
     def healing(self):
+        """서 있는 동안 돌 때마다 낫고, 그때마다 글과 소리로 알린다."""
         p, d = self.p, self.d
-        mend = lambda place: [f'Modify Unit {what} Points({ME}, "Men", 100, 0, "{place}")' for what in ("Hit", "Shield")]
+        mend = lambda place, text: [f'Modify Unit {what} Points({ME}, "Men", 100, 0, "{place}")' for what in ("Hit", "Shield")] + [self.show(text), f'Play WAV("{MEND}", 0)']
         if d["heal"]["home"]:
-            self.add(self.people, [self.bring("Men", "heal")], mend("heal"), True)
+            self.add(self.people, [self.bring("Men", "heal")], mend("heal", "healed"), True)
         if p.healer:                                 # 뽑으면 사라지면서 부대 전체가 낫는다
-            self.add(self.people, [self.bring(p.healer["unit"], "base")], [f'Remove Unit({ME}, "{p.healer["unit"]}")'] + mend("Anywhere"), True)
+            self.add(self.people, [self.bring(p.healer["unit"], "base")], [f'Remove Unit({ME}, "{p.healer["unit"]}")'] + mend("Anywhere", "cured"), True)
         for i in range(1, len((p.field or {}).get("at", [])) + 1):
             self.add(self.people, [self.bring("Men", f"field{i}"), f"Score({ME}, Kills, At least, {p.field['score']})"],
-                     [f"Set Score({ME}, Subtract, {p.field['score']}, Kills)"] + mend(f"field{i}"), True)
+                     [f"Set Score({ME}, Subtract, {p.field['score']}, Kills)"] + mend(f"field{i}", "aided"), True)
 
     # --- 사람: 유닛 늘리기 ---
 
     def recruits(self):
         """따로 떨어진 생산 구역에서 뽑은 유닛은 시작 구역으로 나온다."""
         for k in (self.p.train or {}).get("units", []):
-            self.add(self.people, [self.bring(self.unit(k), "base")], [f'Move Unit({ME}, "{self.unit(k)}", All, "base", "arrive")', self.show("arrived"), f'Play WAV("{DING}", 0)'], True)
+            self.add(self.people, [self.bring(self.unit(k), "base")], [f'Move Unit({ME}, "{self.unit(k)}", All, "base", "arrive")', self.show("arrived", unit=self.p.ours[k]["name"]), f'Play WAV("{DING}", 0)'], True)
+        if self.p.build:
+            self.add(self.people, [self.bring(P.WORKER, "base")], [f'Move Unit({ME}, "{P.WORKER}", All, "base", "arrive")', self.show("arrived", unit=self.p.build["worker"]["name"]), f'Play WAV("{DING}", 0)'], True)
 
     def pick(self):
         for i, (k, n, _at) in enumerate(self.p.picks()[0], 1):
@@ -162,13 +181,16 @@ class Script:
         ids = {name: i for i, name in enumerate(p.pools, 1)}
         self.add(self.people, [self.mine("cool", "At least", 1)], [self.put("cool", "Subtract", 1)], True)
         if p.draw:
-            if p.uses_ticket():
-                self.add(self.people, [self.bring(p.ticket, "draw"), *idle], [self.drop(p.ticket, 1, "draw"), self.put("req", "Set To", ids["draw"])], True)
-            if p.draw["price"]:                      # 서 있는 동안 5초에 한 번씩 뽑는다
+            for card, kind, pool in ((p.ticket, "ticket", "draw"), (p.rare, "rare", "rare")):
+                if p.uses_ticket(kind):
+                    self.add(self.people, [self.bring(card, "draw"), *idle], [self.drop(card, 1, "draw"), self.put("req", "Set To", ids[pool])], True)
+            if p.draw["price"]:                      # 모자라면 그대로 둔다. 뽑으면 원위치해서 한 번 세우면 하나만 뽑힌다
                 fighters = [self.unit(k) for k in p.ours]
                 for unit in fighters:
                     self.add(self.people, [self.bring(unit, "draw"), *idle, self.rich(p.draw["price"])],
-                             [*self.pay(p.draw["price"]), self.put("req", "Set To", ids["draw"]), self.put("cool", "Set To", 4)], True)
+                             [*self.pay(p.draw["price"]), self.put("req", "Set To", ids["draw"]), self.put("cool", "Set To", 4), f'Move Unit({ME}, "Men", All, "draw", "arrive")'], True)
+        if (p.merge or {}).get("sums"):
+            self.pour(ids, idle, p.merge["price"])
         for i, r in enumerate((p.merge or {}).get("rules", []), 1):
             self.fuse(i, r, ids[f"merge{i}"], idle, p.merge["price"])
         asked = self.mine("req", "At least", 1)
@@ -178,16 +200,38 @@ class Script:
         for name, rows in p.pools.items():
             for what, lo, hi in rows:
                 hit = [self.mine("req", "Exactly", ids[name]), self.mine("roll", "At least", lo), self.mine("roll", "At most", hi)]
+                if p.once(name, what):               # 누가 이미 가졌으면 아무 일도 안 일어나고 다음 바퀴에 다시 굴린다
+                    hit.append(f'Command("Force 1", "{self.unit(P.item(what)[0])}", Exactly, 0)')
                 self.add(self.people, hit, [*self.outcome_of(what), self.put("req", "Set To", 0)], True)
 
     def outcome_of(self, what):
         p = self.p
+        if what.startswith("@"):                     # 순간이동. 서 있는 한 명만 간다
+            return [f'Move Unit({ME}, "Men", 1, "jump", "jump{what[1:]}")', f'Center View("jump{what[1:]}")', self.show("jumped", place=p.jump["to"][int(what[1:]) - 1]["name"])]
+        what, n = P.item(what)
         if what == "none":
             return [self.show("blank")]
-        if what == "ticket":
-            return [self.make(p.ticket), self.show("ticket"), 'Center View("arrive")']
+        if what in ("ticket", "rare"):
+            return [self.make(p.ticket if what == "ticket" else p.rare, n), self.show(what), 'Center View("arrive")']
         u = p.ours[what]
-        return [self.make(u["unit"]), self.show("got", unit=u["name"], stars="★" * u["stars"], note=u["note"] or ""), 'Center View("arrive")', f'Play WAV("{DING}", 0)']
+        return [self.make(u["unit"], n), self.show("got", unit=u["name"], stars="★" * u["stars"], note=u["note"] or ""), 'Center View("arrive")', f'Play WAV("{DING}", 0)']
+
+    def leap(self):
+        """돈을 내는 위험한 순간이동. 서 있으면 한 바퀴에 한 명씩, 낼 돈이 있는 동안 간다."""
+        price = self.p.jump["price"]
+        self.add(self.people, [self.bring("Men", "jump"), self.mine("req", "Exactly", 0), self.rich(price)], [*self.pay(price), self.put("req", "Set To", list(self.p.pools).index("jump") + 1)], True)
+
+    def pour(self, ids, idle, price):
+        """원본의 합치기. 별이 있는 유닛을 아무나 하나 넣으면 사라지면서 별이 쌓이고, 둘이 되면 별 합계의 주머니를 굴린다."""
+        p, pay = self.p, [self.rich(price)] if price else []
+        for have in (0, 1):
+            for k, u in p.ours.items():
+                if u["stars"]:
+                    self.add(self.people, [self.bring(u["unit"], "merge"), self.mine("put", "Exactly", have), *idle, *pay],
+                             [self.drop(u["unit"], 1, "merge"), self.put("put", "Add", 1), self.put("sum", "Add", u["stars"])] + ([] if have else [self.show("banked", stars="★" * u["stars"])]), True)
+        for total in p.merge["sums"]:
+            self.add(self.people, [self.mine("put", "At least", 2), self.mine("sum", "Exactly", int(total))],
+                     [self.put("put", "Set To", 0), self.put("sum", "Set To", 0), self.put("cool", "Set To", 3), self.put("req", "Set To", ids[f"sum{total}"]), *self.pay(price)], True)
 
     def fuse(self, i, rule, pool, idle, price):
         """합치기 한 줄. 정한 유닛들이거나(of), 같은 별 아무나 몇 기(stars, count)."""
@@ -242,19 +286,18 @@ class Script:
     # --- 사람: 환전과 길 ---
 
     def rates(self):
-        """[({변수: 값}, 환전 %)]. 난이도와 사람 수를 안 쓰면 한 줄이다."""
-        rows = [({}, 100)]
-        if self.p.levels:
-            rows = [({"level": i}, r["percent"]) for i, r in enumerate(self.p.levels["rows"], 1)]
-        if self.p.crowd:
-            rows = [({**when, "count": i}, rate * c / 100) for when, rate in rows for i, c in enumerate(self.p.crowd["percent"], 1)]
-        return rows
+        """[({변수: 값}, 환전 %)]. 난이도를 안 고르는 맵은 한 줄이다. 사람 수로는 바꾸지 않는다."""
+        return [({"level": i}, r["percent"]) for i, r in enumerate(self.p.levels["rows"], 1)] if self.p.levels else [({}, 100)]
 
     def exchange(self):
-        for points, ore in self.d["exchange"]:
+        greedy = next((u for u in self.p.ours.values() if (u["skill"] or {}).get("type") == "greed"), None)       # 가지고 있으면 더 받는다
+        cases = [(100, [])] if not greedy else [(100, [f'Command({ME}, "{greedy["unit"]}", Exactly, 0)']), (greedy["skill"]["percent"], [f'Command({ME}, "{greedy["unit"]}", At least, 1)'])]
+        for points, ore in reversed(self.d["exchange"]):       # 바꿀 때마다 글과 소리로 알린다
             for when, rate in self.rates():
-                self.add(self.people, [f"Score({ME}, Kills, At least, {points})", self.bring("Men", "exchange"), *(self.ask(k, "Exactly", v) for k, v in when.items())],
-                         [f"Set Score({ME}, Subtract, {points}, Kills)", f"Set Resources({ME}, Add, {max(1, round(ore * rate / 100))}, ore)"], True)
+                for more, held in cases:
+                    gain = max(1, round(ore * rate * more / 10000))
+                    self.add(self.people, [f"Score({ME}, Kills, At least, {points})", self.bring("Men", "exchange"), *(self.ask(k, "Exactly", v) for k, v in when.items()), *held],
+                             [f"Set Score({ME}, Subtract, {points}, Kills)", f"Set Resources({ME}, Add, {gain}, ore)", self.show("traded", gain=gain), f'Play WAV("{COINS}", 0)'], True)
 
     def ways(self):
         p = self.p
@@ -274,7 +317,7 @@ class Script:
     def give(self, reward):
         r = reward or {}
         return ([f"Set Score({ME}, Add, {r['score']}, Kills)"] if r.get("score") else []) + ([f"Set Resources({ME}, Add, {r['ore']}, ore)"] if r.get("ore") else []) \
-            + ([self.make(self.p.ticket, r["tickets"])] if r.get("tickets") else []) + [self.make(self.unit(k), n) for k, n in (r.get("units") or {}).items()]
+            + ([self.make(self.p.ticket, r["tickets"])] if r.get("tickets") else []) + ([self.make(self.p.rare, r["rare"])] if r.get("rare") else []) + [self.make(self.unit(k), n) for k, n in (r.get("units") or {}).items()]
 
     def rewards(self):
         p = self.p
@@ -299,10 +342,7 @@ class Script:
     # --- 선택 항목 ---
 
     def choices(self):
-        p, points, ore = self.p, *self.d["exchange"][0]
-        if p.crowd:
-            for when, rate in self.rates():
-                self.add(self.people, ["Elapsed Time(At least, 12)", *(self.ask(k, "Exactly", v) for k, v in when.items())], [self.show("crowd", count=when["count"], ore=max(1, round(ore * rate / 100)))])
+        p = self.p
         if p.levels:
             rows = p.levels["rows"]
             after = "hall" if self.d["start"]["how"] == "pick" else "arrive"
@@ -310,7 +350,7 @@ class Script:
             for i, r in enumerate(rows, 1):
                 self.add(self.people, [self.ask("level", "Exactly", 0), self.bring(P.RUNNER, f"level{i}")], [self.let("level", "Set To", i)])
                 self.add(self.people, [self.ask("level", "Exactly", i)], [self.show("chosen", level=r["name"]), f'Center View("{after}")'] + ([] if p.gift else [self.drop(P.RUNNER, "All", "desk")]))
-        if p.gift:                                   # 받을 사람의 비콘에 세 바퀴 서 있어야 보낸다
+        if p.gift:                                   # 받을 사람의 비콘에 세 바퀴 서 있어야 보낸다. 보내면 원위치한다
             n, spots = p.gift["amount"], [f"gift{s}" for s in p.seats]
             self.add(self.people, [self.bring(P.RUNNER, at, "At most", 0) for at in spots], [self.put("dwell", "Set To", 0)], True)
             for s, at in zip(p.seats, spots):
@@ -323,16 +363,35 @@ class Script:
         """캐릭터마다 저절로 도는 능력. 시작 구역 안에서는 쉰다."""
         for k, u in self.p.ours.items():
             s = u["skill"]
-            if not s:
+            if not s or s["type"] == "greed":        # 환전 덤은 exchange 에서 준다
+                continue
+            near, here = f"near-{k}", f'Move Location({ME}, "{u["unit"]}", "Anywhere", "near-{k}")'
+            if s["type"] == "erase":
+                self.add(self.people, [f'Command({ME}, "{u["unit"]}", At least, 1)'], [here] + [f'Remove Unit At Location("Foes", "{self.p.foes[f]["unit"]}", All, "{near}")' for f in s["foes"]], True)
                 continue
             ready = [self.ask(f"skill-{k}", "Exactly", 1), f'Command({ME}, "{u["unit"]}", At least, 1)']
-            away, here = [self.bring(u["unit"], "home", "Exactly", 0)], f'Move Location({ME}, "{u["unit"]}", "Anywhere", "near-{k}")'
+            away = [self.bring(u["unit"], "home", "Exactly", 0)]
+            own = lambda unit, how, n: f'Command({ME}, "{unit}", {how}, {n})'
             if s["type"] == "shield":
                 self.add(self.people, ready, [f'Modify Unit Shield Points({ME}, "{u["unit"]}", 100, 0, "Anywhere")'], True)
             elif s["type"] == "energy":
                 self.add(self.people, ready, [f'Modify Unit Energy({ME}, "{u["unit"]}", 100, 0, "Anywhere")'], True)
             elif s["type"] == "heal":
                 self.add(self.people, ready + away, [here, f'Modify Unit Hit Points({ME}, "Men", 100, 0, "near-{k}")'], True)
+            elif s["type"] == "strike":              # 안 죽는 도우미가 한 바퀴 동안 둘레를 때리고 사라진다
+                self.add(self.people, ready + away, [here], True)
+                self.add(self.people, ready + away + [f'Bring("Foes", "Any unit", "{near}", At least, 1)'], [self.make(s["unit"], s["count"], near), f'Set Invincibility({ME}, "{s["unit"]}", "{near}", enabled)',
+                                                                                                         f'Order({ME}, "{s["unit"]}", "{near}", "{near}", attack)'], True)
+                self.add(self.people, [self.ask(f"skill-{k}", "Exactly", 2), own(s["unit"], "At least", 1)], [f'Remove Unit({ME}, "{s["unit"]}")'], True)
+            elif s["type"] == "mine":                # 모이면 거둬서 가까운 적 발밑에 다시 깐다
+                self.add(self.people, ready + away, [here, self.make(s["unit"], s["count"], near)], True)
+                self.add(self.people, [own(u["unit"], "At least", 1), own(s["unit"], "At least", s["cap"])],
+                         [f'Remove Unit({ME}, "{s["unit"]}")', here, f'Move Location("Foes", "Men", "{near}", "{near}")', self.make(s["unit"], s["burst"], near)], True)
+            elif s["type"] == "grow":                # 약한 병사가 모이면 센 병사 하나로
+                chain = [c["unit"] for c in s["chain"]]
+                self.add(self.people, ready + away + [own(chain[-1], "At most", s["cap"] - 1)], [here, self.make(chain[0], s["count"], near)], True)
+                for a, b in zip(chain, chain[1:]):
+                    self.add(self.people, [own(u["unit"], "At least", 1), own(a, "At least", s["need"])], [f'Remove Unit({ME}, "{a}")', here, self.make(b, 1, near)], True)
             else:
                 self.add(self.people, ready + away + [f'Command({ME}, "{s["unit"]}", At most, {s["cap"] - s["count"]})'], [here, self.make(s["unit"], s["count"], f"near-{k}")], True)
             self.add(ENEMY, [], [self.let(f"skill-{k}", "Add", 1)], True)
@@ -341,13 +400,13 @@ class Script:
     # --- 이기고 지기 ---
 
     def outcome(self):
-        """싸울 유닛도, 뽑을 돈도, 뽑기권도 없는 채로 생산 한 번이 끝날 만큼 지나면 쓰러진 것이다. 모두 쓰러지면 진다."""
+        """싸울 유닛도, 그것을 얻을 길(plan.lasting)도 없는 채로 생산 한 번이 끝날 만큼 지나면 쓰러진 것이다. 모두 쓰러지면 진다."""
         p, d = self.p, self.d
         wait = math.ceil((max([p.ours[k]["seconds"] for k in (p.train or {}).get("units", [])] or [0]) + 12) / CYCLE)
         alive = [f'Command({ME}, "{u["unit"]}", At least, 1)' for u in p.ours.values()]
-        prices = [p.ours[k]["price"] for k in (p.train or {}).get("units", [])]
-        alive += [self.rich(min(prices))] if prices else []
-        alive += [f'Command({ME}, "{p.ticket}", At least, 1)'] if p.uses_ticket() else []
+        keep = p.lasting()
+        alive += [self.rich(min(p.ours[k]["price"] for k in p.train["units"]))] if "ore" in keep else []
+        alive += [f'Command({ME}, "{card}", At least, 1)' for card, kind in ((p.ticket, "ticket"), (p.rare, "rare")) if kind in keep]
         alive += [self.mine("req", "At least", 1)] if p.pools else []
         alive += [self.bring(P.RUNNER, "hall")] if d["start"]["how"] == "pick" else []
         for one in alive:
@@ -364,18 +423,27 @@ class Script:
 
     def enemy(self):
         p, d = self.p, self.d
-        trapped = p.trapped()
-        self.add(ENEMY, [], [f'Set Alliance Status("Player {s}", Enemy)' for s in p.seats] + ([f"Set Alliance Status({AIDE}, Ally)"] if trapped else []) + [self.let("alive", "Set To", 8)])
-        if trapped:
-            self.add(AIDE, [], [f'Set Alliance Status("Player {s}", Enemy)' for s in p.seats] + [f"Set Alliance Status({ENEMY}, Ally)"])
+        for c in p.computers():
+            self.add(f'"Player {c}"', [], [f'Set Alliance Status("Player {s}", Enemy)' for s in p.seats] + [f'Set Alliance Status("Player {o}", Ally)' for o in p.computers() if o != c]
+                     + ([self.let("alive", "Set To", 8)] if c == FOE else []))
+        for i, t in enumerate(p.towns, 1):           # 살아 있는 기지. 원본처럼 돈을 잔뜩 주고 스크립트를 계속 부른다
+            who = f'"Player {t["seat"]}"'
+            self.add(who, [], [f"Set Resources({ME}, Set To, 8888888, ore and gas)"])
+            self.add(who, [], [f'Run AI Script At Location("{t["script"] or P.SCRIPTS[t["race"]]}", "town{i}")'], bool(t["again"]))
         if any(p.stats[u["id"]]["cloakable"] or p.stats[u["id"]]["permanent_cloak"] for u in p.ours.values()):
-            self.add(ENEMY, [], [f'Run AI Script("+Vi{s - 1}")' for s in p.seats])      # 적이 사람의 시야를 받으면 숨은 유닛도 보고 쏜다
-        # 처음부터 깔려 있는 떼
-        whole = [(lambda n: n - n // 2, [])] + [(lambda n: n // 2, [self.seat(s)]) for s in p.seats] if p.scale else [(lambda n: p.laid(n, p.party), [])]
+            self.add(", ".join(f'"Player {c}"' for c in p.computers()), [], [f'Run AI Script("+Vi{s - 1}")' for s in p.seats])      # 적이 사람의 시야를 받으면 숨은 유닛도 보고 쏜다
+        if p.scale:                                  # 지금 남아 있는 사람 수. 적을 내는 트리거보다 먼저 센다
+            self.add(ENEMY, [], [self.let("count", "Set To", 0)], True)
+            for s in p.seats:
+                self.add(ENEMY, [self.seat(s)], [self.let("count", "Add", 1)], True)
 
+        # 처음부터 깔려 있는 떼
         def lay(which, when):
-            for part, more in whole:
-                rows = [a for i in which for a in self.spawn({k: part(n) for k, n in p.hordes[i - 1]["foes"].items() if part(n)}, f"horde{i}")]
+            share = {}
+            for i in which:
+                for group, more, people in self.waves(p.hordes[i - 1]["foes"], d["grow_laid"]):
+                    share.setdefault(people, (more, []))[1].extend(self.spawn(group, f"horde{i}"))
+            for more, rows in share.values():
                 for at in range(0, len(rows), 60):
                     self.add(ENEMY, when + more, rows[at:at + 60])
         lay(range(1, len(p.hordes) + 1), ["Elapsed Time(At least, 3)"])
@@ -383,14 +451,11 @@ class Script:
             share = r.get("laid", 0)
             lay([k for k in range(1, len(p.hordes) + 1) if k * share // 100 > (k - 1) * share // 100], [self.ask("level", "Exactly", i)])
         for i, t in enumerate(d["traps"], 1):
-            for times, more in self.shares():
-                self.add(ENEMY, [f'Bring("Force 1", "Men", "trap{i}", At least, 1)', *more], self.spawn(t["foes"], f"trap{i}", times) + [self.march(f"trap{i}")])
+            for group, more, _n in self.waves(t["foes"]):
+                self.add(ENEMY, [f'Bring("Force 1", "Men", "trap{i}", At least, 1)', *more], self.spawn(group, f"trap{i}") + [self.march(f"trap{i}")])
         for i, r in enumerate(d["raids"], 1):
-            for times, more in self.shares():
-                self.add(ENEMY, [f"Elapsed Time(At least, {scmap.game_ticks(r['seconds'])})", *more], self.spawn(r["foes"], f"raid{i}", times) + [self.march(f"raid{i}")])
-        if p.crowd:
-            for s in p.seats:
-                self.add(ENEMY, ["Elapsed Time(At least, 8)", self.seat(s)], [self.let("count", "Add", 1)])
+            for group, more, _n in self.waves(r["foes"]):
+                self.add(ENEMY, [f"Elapsed Time(At least, {scmap.game_ticks(r['seconds'])})", *more], self.spawn(group, f"raid{i}") + [self.march(f"raid{i}")])
         if p.levels:
             usual = next(i for i, r in enumerate(p.levels["rows"], 1) if r["name"] == p.levels["usual"])
             self.add(ENEMY, [self.ask("level", "Exactly", 0), f"Elapsed Time(At least, {scmap.game_ticks(p.levels['wait'])})"], [self.let("level", "Set To", usual)])
@@ -405,15 +470,16 @@ class Script:
                 clock, when = f"spawn-{s['id']}-{i}", [up] + ([self.fell(w["after"])] if w["after"] else [])
                 when += [f"Elapsed Time(At least, {scmap.game_ticks(w['first'])})"] if w["first"] else []
                 if w["how"] == "inside":             # 우리가 방에 있는 동안만 나온다. 나가면 시계도 멈춘다
-                    when += ['Bring("Force 1", "Men", "room-%s", At least, 1)' % s["room"], self.bring("Men", f"room-{s['room']}", "At most", w["limit"], ENEMY)]
-                for times, more in self.shares():
-                    self.add(ENEMY, when + [self.ask(clock, "Exactly", 0), *more, room], self.spawn(w["foes"], here, times) + [self.march(here)], True)
+                    when += ['Bring("Force 1", "Men", "room-%s", At least, 1)' % s["room"]]
+                for group, more, people in reversed(self.waves(w["foes"])):     # 쌓이면 쉰다. 여럿이면 그만큼 더 쌓일 수 있다
+                    full = [self.bring("Men", f"room-{s['room']}", "At most", p.many(w["limit"], people), ENEMY)] if w["how"] == "inside" else []
+                    self.add(ENEMY, when + [self.ask(clock, "Exactly", 0), *more, *full, room], self.spawn(group, here) + [self.march(here)], True)
                 self.add(ENEMY, when + [self.ask(clock, "Exactly", 0)], [self.let(clock, "Set To", max(1, round(w["every"] / CYCLE)))], True)
                 self.add(ENEMY, [self.ask(clock, "At least", 1)], [self.let(clock, "Subtract", 1)], True)
             clock, end, who = f"fall-{s['id']}", self.tick(s, len(s["burst"])), AIDE if s["pay"] == "cleared" else ENEMY
             for b, group in enumerate(s["burst"]):
-                for times, more in self.shares():
-                    self.add(ENEMY, [down, self.ask(clock, "Exactly", self.tick(s, b)), *more], self.spawn(group, here, times, who) + [self.march(f"round-{s['id']}", who)])
+                for part, more, _n in self.waves(group):
+                    self.add(ENEMY, [down, self.ask(clock, "Exactly", self.tick(s, b)), *more], self.spawn(part, here, who) + [self.march(f"round-{s['id']}", who)])
             if who == AIDE:
                 self.add(ENEMY, [down, self.ask(clock, "At least", end + 1), f'Command({AIDE}, "Men", At most, 0)'], [self.let(f"paid-{s['id']}", "Set To", 1)])
             self.add(ENEMY, [down, self.ask(clock, "At least", 1), self.ask(clock, "At most", end + 2)], [self.let(clock, "Add", 1)], True)
@@ -433,8 +499,8 @@ class Script:
             self.add(self.people, [alive], [self.show("boss"), 'Minimap Ping("boss")'])
             self.add(ENEMY, [self.fell(site["id"]), self.ask(clock, "At least", when + 2), f'Command({ENEMY}, "{unit}", At most, 0)'], [self.let("done", "Set To", 1)])
             if b["spawn"]:
-                for times, more in self.shares():
-                    self.add(ENEMY, [alive, self.ask("boss", "Exactly", 0), *more], self.spawn(b["spawn"]["foes"], "boss", times) + [self.march("boss")], True)
+                for group, more, _n in self.waves(b["spawn"]["foes"]):
+                    self.add(ENEMY, [alive, self.ask("boss", "Exactly", 0), *more], self.spawn(group, "boss") + [self.march("boss")], True)
                 self.add(ENEMY, [alive, self.ask("boss", "Exactly", 0)], [self.let("boss", "Set To", max(1, round(b["spawn"]["every"] / CYCLE)))], True)
                 self.add(ENEMY, [self.ask("boss", "At least", 1)], [self.let("boss", "Subtract", 1)], True)
         elif end["win"] == "sites":
@@ -443,7 +509,7 @@ class Script:
                 self.add(ENEMY, list(map(self.fell, goals[at:at + 14])), [self.let("boss", "Add", 1)])
             self.add(ENEMY, [self.ask("boss", "At least", math.ceil(len(goals) / 14))], [self.let("done", "Set To", 1)])
         else:
-            self.add(ENEMY, ["Elapsed Time(At least, 15)", f'Command({ENEMY}, "Any unit", At most, 0)'] + ([f'Command({AIDE}, "Any unit", At most, 0)'] if p.trapped() else []), [self.let("done", "Set To", 1)])
+            self.add(ENEMY, ["Elapsed Time(At least, 15)", *(f'Command("Player {c}", "Any unit", At most, 0)' for c in p.computers())], [self.let("done", "Set To", 1)])
         for s in p.seats:
             self.add(ENEMY, [self.seat(s)], [self.let(f"here{s}", "Subtract", 1)], True)
             # 처음부터 빈 자리의 부대와 건물은 치운다. 나중에 나간 사람의 것은 그대로 둔다

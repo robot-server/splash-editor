@@ -3,13 +3,15 @@
     python3 war.py --design 설계.json [--piece 조각.json] [--players 1,3] [--only 이름,이름] [--log]
 
 무리의 체력과 수로 셈하고 컨트롤은 솜씨 하나로 어림한다. 숫자는 설계끼리, 방식끼리 견주는 데 쓰고 게임에서의
-느낌은 따로 확인한다. 유닛이 몇 종류든, 뽑든 고르든 합치든 같은 식으로 센다. 능력(skill)과 스킬 버튼은 안 센다.
+느낌은 따로 확인한다. 유닛이 몇 종류든, 뽑든 고르든 합치든 같은 식으로 센다. 능력(skill), 순간이동(jump), 스스로 움직이는
+적 기지(towns)는 못 센다. 기지는 부술 건물의 체력으로만 친다.
 """
 import argparse
 import math
 import random
 
 import rules
+from plan import item
 from common import CYCLE, MULTIPLY, RecipeError
 
 DT = .5
@@ -23,21 +25,23 @@ class War:
     def __init__(self, plan, far, players=None, style="제대로", skill=.8, seed=0, limit=7200, level=None, pick=0):
         d = plan.d
         self.plan, self.d, self.far, self.skill, self.limit = plan, d, far, skill, limit
-        self.p = players or plan.party
-        self.q = self.p if plan.scale else plan.party            # 적은 이 사람 수만큼 나온다
+        self.p = players or plan.half
         buys, self.when = STYLES[style]
         self.buys, self.rng, self.t = set(buys.split()), random.Random(seed), 0.0
         row = next((r for r in (plan.levels or {}).get("rows", []) if r["name"] == level), {})
-        self.rate = row.get("percent", 100) / 100 * (plan.crowd["percent"][self.p - 1] / 100 if plan.crowd else 1)
+        self.rate = row.get("percent", 100) / 100
         self.kinds, self.foes = plan.ours, plan.foes
-        self.power, self.armor = {}, {}                          # 업그레이드 번호 → 단계
         self.lines = {k: self.line(u) for k, u in self.kinds.items()}
-        self.ore, self.score, self.tickets, self.queue = d["start"]["ore"] * self.p, 0.0, 0, 0.0
+        self.power, self.armor = ({line[i]: d["upgrade"]["start"] for line in self.lines.values()} if d["upgrade"]["start"] else {} for i in (0, 1))      # 업그레이드 번호 → 단계
+        self.ore, self.score, self.tickets, self.queue, self.rare = d["start"]["ore"] * self.p, 0.0, 0, 0.0, d["start"]["rare"] * self.p
         self.home, self.field, self.wound = {}, {}, {}
         self.at, self.goal, self.walk, self.boss, self.result, self.why = "home", None, 0.0, None, None, ""
         self.broken, self.cleared, self.bought, self.made, self.heals = {}, [], 0, 0, 0
         self.here = {"home": {}, **{s["id"]: {} for s in plan.sites}}
         self.core = {s["id"]: s["hp"] for s in plan.sites}
+        for t in plan.towns:                                     # 컴퓨터가 무엇을 짓고 보낼지는 모른다. 놓인 건물을 부수는 시간만 더한다
+            near = min((s for s in plan.sites if s["need"]), key=lambda s: math.dist(s["at"], t["at"]))
+            self.core[near["id"]] += sum(plan.stat(u)["hp"] + plan.stat(u)["shields"] for u, *_ in t["placed"] if plan.stat(u)["hp"] < 99999)
         self.coming, self.waves, self.clock, self.mend, self.trip = [], [], {}, 0.0, 0
         self.idle, self.kills, self.paid, self.lives = 0.0, {}, set(), d["start"]["revive"]
         self.raids = sorted((r["seconds"], r["foes"]) for r in d["raids"])
@@ -58,14 +62,14 @@ class War:
             near = [s for s in plan.sites if s["room"] == h["room"] and s["need"]] or [s for s in plan.sites if s["need"]]
             site = min(near, key=lambda s: math.dist(s["at"], h["at"]))
             times = 1 + (i * extra // 100 > (i - 1) * extra // 100)
-            group = {k: plan.laid(n, self.q) * times for k, n in h["foes"].items()}
+            group = {k: plan.laid(n, self.p) * times for k, n in h["foes"].items()}
             for key, x, y in plan.posts:
                 if min(plan.hordes, key=lambda o: math.dist(o["at"], (x, y))) is h:
                     group[key] = group.get(key, 0) + 1
             self.mobs[site["id"]].append((-math.dist(site["at"], h["at"]), i, group))
         for t in self.d["traps"]:
             site = min(plan.sites, key=lambda s: math.dist(s["at"], t["at"]))
-            self.mobs[site["id"]].append((-math.dist(site["at"], t["at"]), 0, {k: n * self.q for k, n in t["foes"].items()}))
+            self.mobs[site["id"]].append((-math.dist(site["at"], t["at"]), 0, self.more(t["foes"])))
         if not plan.hordes:
             for key, x, y in plan.posts:
                 site = min(plan.sites, key=lambda s: math.dist(s["at"], (x, y)))
@@ -73,6 +77,10 @@ class War:
                 self.mobs[site["id"]][0][2][key] = self.mobs[site["id"]][0][2].get(key, 0) + 1
         for rows in self.mobs.values():
             rows.sort(key=lambda r: r[:2])
+
+    def more(self, group):
+        """설계에 혼자일 때로 적은 무리가 이 사람 수에서 나오는 수."""
+        return {k: self.plan.many(n, self.p) for k, n in group.items()}
 
     # --- 값 ---
 
@@ -210,12 +218,18 @@ class War:
 
     def gain(self, what):
         """주사위 하나를 굴린다."""
-        roll = self.rng.randrange(128)
-        got = next(w for w, lo, hi in self.plan.pools[what] if lo <= roll <= hi)
+        for _ in range(200):                                     # 팀에 하나뿐인 것을 이미 가졌으면 다시 굴린다
+            roll = self.rng.randrange(128)
+            got = next(w for w, lo, hi in self.plan.pools[what] if lo <= roll <= hi)
+            if not self.plan.once(what, got) or not self.all(item(got)[0]):
+                break
+        got, n = item(got)
         if got == "ticket":
-            self.tickets += 1
+            self.tickets += n
+        elif got == "rare":
+            self.rare += n
         elif got != "none":
-            self.home[got] = self.home.get(got, 0) + 1
+            self.home[got] = self.home.get(got, 0) + n
 
     def offers(self, near):
         """지금 살 수 있는 것들 [(값어치, 값, 하는 일, 이름)]."""
@@ -223,7 +237,13 @@ class War:
         army = {k: self.all(k) for k in {*self.home, *self.field}}
         value = {k: self.worth(k, near) for k in self.kinds}
         whole, out = max(.01, sum(n * value[k] for k, n in army.items())), []
-        mean = lambda pool: sum((hi - lo + 1) / 128 * (value.get(w, 0) if w != "ticket" else value[min(value, key=value.get)]) for w, lo, hi in plan.pools[pool])
+        fair = sorted(value.values())
+
+        def worth(pool, what, n):
+            if what in ("ticket", "rare"):
+                return n * fair[0 if what == "ticket" else len(fair) // 2]
+            return 0 if plan.once(pool, what) and army.get(what) else n * value.get(what, 0)
+        mean = lambda pool: sum((hi - lo + 1) / 128 * worth(pool, *item(w)) for w, lo, hi in plan.pools[pool])
         at_home, limit = self.at == "home", d["hero_limit"] * p or 10 ** 6
         heroes = sum(army.get(k, 0) for k in plan.heroes)
         if "train" in self.buys and plan.train:
@@ -239,6 +259,23 @@ class War:
                 self.bought += 1
                 self.gain("draw")
             out.append((2 * mean("draw") / whole, plan.draw["price"], draw, "뽑기"))
+        if "merge" in self.buys and plan.merge and plan.merge["sums"] and at_home and sum(army.values()) > 2 + p:
+            have, best = [k for k in self.home if self.kinds[k]["stars"]], None
+            pairs = [(a, b) for i, a in enumerate(have) for b in have[i:] if a != b or self.home[a] > 1]
+            for a, b in pairs:                                   # 별이 달라도 아무나 둘. 가장 남는 짝을 찾는다
+                pool = f"sum{self.kinds[a]['stars'] + self.kinds[b]['stars']}"
+                better = mean(pool) - value[a] - value[b]
+                if best is None or better > best[0]:
+                    best = better, a, b, pool
+            if best and best[0] > 0:
+                def pour(best=best):
+                    for k in best[1:3]:
+                        self.home[k] -= 1
+                        if not self.home[k]:
+                            del self.home[k]
+                    self.made += 1
+                    self.gain(best[3])
+                out.append((2 * best[0] / whole, max(1, plan.merge["price"]), pour, "합치기"))
         if "merge" in self.buys and plan.merge and at_home:
             for i, r in enumerate(plan.merge["rules"], 1):
                 parts = dict(r.get("of") or {})
@@ -304,6 +341,9 @@ class War:
         if self.tickets and self.t % 2 < DT:
             self.tickets -= 1
             self.gain("draw")
+        elif self.rare and self.t % 2 < DT:
+            self.rare -= 1
+            self.gain("rare")
         if self.t % 1 >= DT:
             return
         near = self.next_foes()
@@ -364,33 +404,33 @@ class War:
             for i, w in enumerate(s["spawn"]):
                 inside = w["how"] == "inside" and s["id"] not in self.broken and self.field and not self.walk and self.at in self.here and self.at != "home" \
                     and self.site(self.at)["room"] == s["room"] and (not w["after"] or w["after"] in self.broken) \
-                    and sum(v / self.pool(self.foes[k]) for k, v in self.here[self.at].items()) <= w["limit"]
+                    and sum(v / self.pool(self.foes[k]) for k, v in self.here[self.at].items()) <= self.plan.many(w["limit"], self.p)
                 if (inside or self.live(s, w)) and self.t >= self.clock.get((s["id"], i), 0):
                     self.clock[s["id"], i] = self.t + w["every"]
-                    self.put(self.at, w["foes"], self.q) if inside else self.send(s["id"], w["foes"])
+                    self.put(self.at, self.more(w["foes"])) if inside else self.send(s["id"], self.more(w["foes"]))
         b = self.d["end"]["boss"]
         if self.boss and b["spawn"] and self.t >= self.clock.get("boss", 0):
             self.clock["boss"] = self.t + b["spawn"]["every"]
-            self.send(self.boss, b["spawn"]["foes"])
+            self.send(self.boss, self.more(b["spawn"]["foes"]))
         for w in [w for w in self.waves if w[0] <= self.t]:
             self.waves.remove(w)
             if w[3] or self.at == w[1] and self.field and not self.walk:
-                self.put(w[1], w[2], 1 if w[3] else self.q)
+                self.put(w[1], w[2])
             else:
                 self.send(w[1], w[2])
         for c in [c for c in self.coming if c[0] <= self.t]:
             self.coming.remove(c)
             if c[1] == "home" or c[1] == (self.goal if self.walk else self.at) and self.field:
-                self.put(c[1], c[2], self.q)
+                self.put(c[1], c[2])
             else:
                 self.coming.append((self.t + self.far[c[1]] / 3, "home", c[2]))
         while self.raids and self.raids[0][0] <= self.t:
-            self.put("home", self.raids.pop(0)[1], self.q)
+            self.put("home", self.more(self.raids.pop(0)[1]))
         self.shop()
         self.at_home()
         self.lead()
         prices = [self.kinds[k]["price"] for k in (self.plan.train or {}).get("units", [])] + ([self.plan.draw["price"]] if self.plan.draw and self.plan.draw["price"] else [])
-        if not self.home and not self.field and not self.tickets and (not prices or self.ore < min(prices) * self.p):
+        if not self.home and not self.field and not self.tickets and not self.rare and (not prices or self.ore < min(prices) * self.p):
             if self.lives:
                 self.lives -= 1
                 start = self.d["start"]
@@ -457,7 +497,7 @@ class War:
             return
         key, foes = self.at, self.here[self.at]
         if not army:
-            back = {k: math.ceil(v / self.pool(self.foes[k])) / self.q for k, v in foes.items() if self.foes[k]["body"] == 1 and not self.is_boss(k)}
+            back = {k: math.ceil(v / self.pool(self.foes[k])) for k, v in foes.items() if self.foes[k]["body"] == 1 and not self.is_boss(k)}
             for k in back:
                 del foes[k]
             self.coming += [(self.t + self.far[key] / 3, "home", back)] if back else []
@@ -515,7 +555,7 @@ class War:
     def retreat(self, key):
         """싸움을 끊고 돌아간다. 쫓아오는 적은 본진에서 잡는다. 못 움직이는 것은 남는다."""
         foes = self.here[key]
-        chase = {k: math.ceil(v / self.pool(self.foes[k])) / self.q for k, v in foes.items() if self.foes[k]["body"] == 1 and not self.is_boss(k)}
+        chase = {k: math.ceil(v / self.pool(self.foes[k])) for k, v in foes.items() if self.foes[k]["body"] == 1 and not self.is_boss(k)}
         for k in chase:
             del foes[k]
         if chase:
@@ -561,7 +601,7 @@ class War:
                 foes[k] = foes.get(k, 0) + n * times * self.pool(self.foes[k])
         flows = [w for o in self.plan.sites for w in o["spawn"] if self.live(o, w, True)] + [w for w in s["spawn"] if w["how"] == "inside" and key not in self.broken]
         for w in flows:
-            lay(w["foes"], self.q)
+            lay(self.more(w["foes"]), 1)
         guess, crowd = self.skill * self.sure, self.mobs[key]
         won = False
         if not crowd and key not in self.broken and any(w["how"] == "inside" for w in s["spawn"]):      # 부수지는 못해도 버티며 벌 수는 있는가
@@ -570,12 +610,12 @@ class War:
                 self.t += DT
                 for w in flows:
                     if (self.t - start) % w["every"] < DT:
-                        for k, n in w["foes"].items():
-                            pile[k] = pile.get(k, 0) + n * self.q * self.pool(self.foes[k])
+                        for k, n in self.more(w["foes"]).items():
+                            pile[k] = pile.get(k, 0) + n * self.pool(self.foes[k])
                 self.clash(stand, hurt_, pile, skill=guess)
             self.t = start
             size = sum(v / self.pool(self.foes[k]) for k, v in pile.items())
-            if self.strength(stand, near) >= .8 * before and size <= 8 * self.q:
+            if self.strength(stand, near) >= .8 * before and size <= self.plan.many(12, self.p):
                 self.quiet, (self.t, self.mend, self.heals) = False, keep
                 return .75
         if crowd:
@@ -586,7 +626,7 @@ class War:
                 ore -= self.cure(army, wound, ore)
             won = not foes
         else:
-            core, waves = (None if key in self.broken else self.core[key]), [(b * s["gap"], g, self.q) for b, g in enumerate(s["burst"])]
+            core, waves = (None if key in self.broken else self.core[key]), [(b * s["gap"], self.more(g), 1) for b, g in enumerate(s["burst"])]
             b = self.d["end"]["boss"]
             if self.d["end"]["win"] == "boss" and b["after"] == key and key not in self.broken:
                 waves.append((len(waves) * s["gap"], {b["foe"]: b["count"]}, 1))
@@ -598,7 +638,7 @@ class War:
                 self.t += DT
                 for w in flows:
                     if (self.t - start) % w["every"] < DT and (w not in s["spawn"] or fell is None):
-                        lay(w["foes"], self.q)
+                        lay(self.more(w["foes"]), 1)
                 core = self.clash(army, wound, foes, core, s["armor"], guess)
                 if core is not None and core <= 0:
                     fell, core = self.t, None
@@ -615,7 +655,7 @@ class War:
         s = self.site(key)
         self.broken[key] = self.t
         self.reward(s["reward"])
-        self.waves += [(self.t + b * s["gap"], key, g, False) for b, g in enumerate(s["burst"])]
+        self.waves += [(self.t + b * s["gap"], key, self.more(g), False) for b, g in enumerate(s["burst"])]
         b = self.d["end"]["boss"]
         if self.d["end"]["win"] == "boss" and b["after"] == key:
             self.boss = key
@@ -626,6 +666,7 @@ class War:
         self.score += r.get("score", 0) * self.p
         self.ore += r.get("ore", 0) * self.p
         self.tickets += r.get("tickets", 0) * self.p
+        self.rare += r.get("rare", 0) * self.p
         for k, n in (r.get("units") or {}).items():
             self.home[k] = self.home.get(k, 0) + n * self.p
 
@@ -655,13 +696,13 @@ def stalls(games):
 
 
 def gate(plan, far, tries=5):
-    """고른 난이도와 길이에 맞는지 본다. 못 노는 것만 거절하고 나머지는 알린다. 줄들을 돌려준다."""
+    """고른 난이도와 길이에 맞는지 혼자, 절반, 가득 찬 인원에서 모두 본다. 못 노는 것만 거절하고 나머지는 알린다. 줄들을 돌려준다."""
     d, lines = plan.d, []
     skill, least, fails = rules.LEVELS[d["difficulty"]["level"]]
     low, high = d["difficulty"]["minutes"]
 
     def test(style="제대로", players=None, skill_=None, **more):
-        rate, minutes, text, games = play(plan, far, players or plan.party, style, skill_ or skill, tries, **more)
+        rate, minutes, text, games = play(plan, far, players or plan.half, style, skill_ or skill, tries, **more)
         lines.append(text)
         return rate, minutes, games
 
@@ -669,26 +710,25 @@ def gate(plan, far, tries=5):
         if not ok:
             raise RecipeError(why + "\n" + "\n".join(lines))
     picks = range(len(d["start"]["picks"])) if d["start"]["how"] == "pick" else (0,)
-    spent = []
-    for i in picks:
-        rate, minutes, games = test(pick=i)
-        need(rate >= least, f"고른 난이도({d['difficulty']['level']})에서 {plan.party}명이 끝까지 깨지 못합니다. 막힌 곳의 적(burst, laid, spawn)을 줄이거나 앞에서 돈을 더 벌게 하세요.")
-        spent.append(minutes)
-        slow = stalls(games)
-        if slow and slow[0] > STALL:
-            lines.append(f"  알림: {slow[1]} 다음 {slow[2]} 까지 {slow[0]:.0f}분 걸립니다. 그 앞에서 벌이가 모자라거나 그곳이 벅찹니다.")
-    minutes = sum(spent) / len(spent)
-    need(low <= minutes, f"너무 빨리 끝납니다({minutes:.0f}분, {low:.0f}분 넘게). 건물을 늘리거나 뒤쪽 적을 단단하게 하세요.")
-    need(minutes <= high, f"너무 오래 걸립니다({minutes:.0f}분, {high:.0f}분 안으로). 뒤쪽 보상을 늘리거나 적의 체력을 낮추세요.")
-    if len(spent) > 1 and max(spent) > 1.6 * min(spent):
-        lines.append("  알림: 무엇을 고르느냐에 따라 걸리는 시간이 많이 다릅니다.")
+    took = {}
+    for people in sorted({1, plan.half, d["players"]}):
+        spent = []
+        for i in picks:
+            rate, minutes, games = test(players=people, pick=i)
+            need(rate >= least, f"고른 난이도({d['difficulty']['level']})에서 {people}명이 끝까지 깨지 못합니다. 막힌 곳의 적(burst, laid, spawn)을 줄이거나, 여럿일 때만 막히면 grow 를, 혼자일 때만 막히면 설계의 수를 낮추고 grow 를 올리세요.")
+            spent.append(minutes)
+            slow = stalls(games)
+            if slow and slow[0] > STALL:
+                lines.append(f"  알림: {slow[1]} 다음 {slow[2]} 까지 {slow[0]:.0f}분 걸립니다. 그 앞에서 벌이가 모자라거나 그곳이 벅찹니다.")
+        took[people] = sum(spent) / len(spent)
+        need(low <= took[people], f"{people}명이면 너무 빨리 끝납니다({took[people]:.0f}분, {low:.0f}분 넘게). 뒤쪽 적을 세게 하거나 여럿일 때만 그러면 grow 를 올리세요.")
+        need(took[people] <= high, f"{people}명이면 너무 오래 걸립니다({took[people]:.0f}분, {high:.0f}분 안으로). 뒤쪽 보상을 늘리거나 적의 수를 줄이세요.")
+        if len(spent) > 1 and max(spent) > 1.6 * min(spent):
+            lines.append("  알림: 무엇을 고르느냐에 따라 걸리는 시간이 많이 다릅니다.")
+    need(d["players"] == 1 or took[1] >= .85 * took[d["players"]], f"혼자({took[1]:.0f}분)가 가득 찼을 때({took[d['players']]:.0f}분)보다 쉽습니다. grow 를 낮추거나 설계의 수를 올리세요.")
     if fails:
-        need(test(skill_=fails)[0] <= .6, f"'{d['difficulty']['level']}' 치고 쉽습니다. 솜씨 {fails} 로도 이깁니다.")
-    if plan.party > 1:                       # 혼자는 봐주지 않는다. 아주 잘하는 사람이 깰 길이 있는지만 본다
-        need(max(play(plan, far, 1, skill=.98, tries=2, pick=i)[0] for i in picks) > 0, "혼자서는 아주 잘해도 깰 길이 없습니다. 첫 건물이 보내는 적이나 첫 방의 떼를 줄여 시작은 되게 하세요. 혼자라고 돈을 더 주지는 않습니다.")
-        test(players=1, skill_=.95)
-    if d["players"] > plan.party:
-        test(players=d["players"])
+        for people in sorted({1, plan.half, d["players"]}):
+            need(test(players=people, skill_=fails)[0] <= .6, f"'{d['difficulty']['level']}' 치고 쉽습니다. {people}명이 솜씨 {fails} 로도 이깁니다.")
     for r in (plan.levels or {}).get("rows", []):
         if r["name"] != plan.levels["usual"]:
             need(test(level=r["name"])[0] >= .4, f"난이도 고르기의 '{r['name']}' 은 깨지 못합니다. options.levels 의 percent 를 올리거나 laid 를 줄이세요.")
@@ -716,7 +756,7 @@ def main():
     p = planner.Plan(args.design, args.piece)
     with tempfile.TemporaryDirectory() as temp:
         far = recipe.ground(p, temp + "/m.scx")[0]
-    for n in map(int, (args.players or str(p.party)).split(",")):
+    for n in map(int, (args.players or str(p.half)).split(",")):
         for style in args.only.split(","):
             for i in range(len(p.d["start"]["picks"])) if p.d["start"]["how"] == "pick" else (0,):
                 _r, _m, text, games = play(p, far, n, style, args.skill, args.tries, pick=i)

@@ -5,8 +5,6 @@
   "한 무리만 더 잡을까, 돌아가 고치고 바꿀까",
   "어느 정신체부터 칠까"
  ],
- "players": 4,
- "party": 3,
  "size": [
   96,
   96
@@ -18,6 +16,8 @@
    60
   ]
  },
+ "grow": 1.3,
+ "grow_laid": 0.28,
  "start": {
   "how": "given",
   "ore": 0,
@@ -28,9 +28,44 @@
  "recruit": {
   "train": {
    "units": [
-    "marine"
+    "marine",
+    "flame",
+    "ghost"
    ]
   }
+ },
+ "build": {
+  "worker": {
+   "name": "SCV",
+   "hp": 1600,
+   "price": 500,
+   "seconds": 1
+  },
+  "floor": "Rocky Ground",
+  "list": [
+   {
+    "unit": "Terran Supply Depot",
+    "name": "서플라이 디팟",
+    "hp": 10000,
+    "price": 3000,
+    "seconds": 10
+   },
+   {
+    "unit": "Terran Missile Turret",
+    "name": "미사일 터렛",
+    "hp": 10000,
+    "price": 2000,
+    "seconds": 10,
+    "hit": 150
+   },
+   {
+    "unit": "Terran Bunker",
+    "name": "벙커",
+    "hp": 20000,
+    "price": 4000,
+    "seconds": 10
+   }
+  ]
  },
  "supply": 6,
  "heroes": [
@@ -49,8 +84,7 @@
  ],
  "upgrade": {
   "first": 10,
-  "step": 10,
-  "max": 255
+  "step": 10
  },
  "exchange": [
   [
@@ -74,8 +108,8 @@
    "score": 100,
    "at": [
     [
-     60,
-     37
+     59.5,
+     34.5
     ],
     [
      12,
@@ -94,6 +128,26 @@
    "bonus": 5,
    "price": 5200,
    "seconds": 10
+  },
+  "flame": {
+   "unit": "Terran Firebat",
+   "name": "파벳",
+   "hp": 4200,
+   "armor": 12,
+   "hit": 40,
+   "bonus": 6,
+   "price": 6000,
+   "seconds": 10
+  },
+  "ghost": {
+   "unit": "Terran Ghost",
+   "name": "고스트",
+   "hp": 9000,
+   "armor": 20,
+   "hit": 90,
+   "bonus": 12,
+   "price": 24000,
+   "seconds": 12
   },
   "ace": {
    "unit": "Jim Raynor (Marine)",
@@ -122,23 +176,30 @@
   "red": {
    "unit": "Devouring One (Zergling)",
    "name": "붉은 저글링",
-   "hp": 300,
+   "hp": 420,
    "armor": 7,
-   "hit": 78
+   "hit": 109
   },
   "brute": {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "헌터 킬러",
-   "hp": 800,
+   "hp": 1440,
    "armor": 10,
-   "hit": 460
+   "hit": 598
+  },
+  "muta": {
+   "unit": "Zerg Mutalisk",
+   "name": "뮤탈리스크",
+   "hp": 300,
+   "armor": 5,
+   "hit": 120
   },
   "ultra": {
    "unit": "Zerg Ultralisk",
    "name": "울트라",
-   "hp": 4600,
+   "hp": 9200,
    "armor": 30,
-   "hit": 3500
+   "hit": 4200
   },
   "spine": {
    "unit": "Zerg Sunken Colony",
@@ -150,9 +211,9 @@
   "queen": {
    "unit": "Torrasque (Ultralisk)",
    "name": "토라스크",
-   "hp": 90000,
+   "hp": 180000,
    "armor": 80,
-   "hit": 6000
+   "hit": 10000
   }
  },
  "land": {
@@ -264,7 +325,7 @@
      "foes": {
       "dog": 6
      },
-     "groups": 5
+     "groups": 4
     }
    ],
    "guards": {
@@ -311,14 +372,14 @@
      "foes": {
       "dog": 6
      },
-     "groups": 5
+     "groups": 4
     },
     {
      "foes": {
       "dog": 4,
       "spit": 2
      },
-     "groups": 6
+     "groups": 5
     }
    ],
    "guards": {
@@ -381,13 +442,13 @@
       "spit": 4,
       "dog": 3
      },
-     "groups": 9
+     "groups": 7
     },
     {
      "foes": {
       "dog": 8
      },
-     "groups": 7
+     "groups": 6
     }
    ],
    "guards": {
@@ -431,13 +492,13 @@
       "spit": 4,
       "dog": 4
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "red": 3
      },
-     "groups": 5
+     "groups": 4
     }
    ],
    "guards": {
@@ -480,13 +541,13 @@
      "foes": {
       "red": 4
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "spit": 5
      },
-     "groups": 4
+     "groups": 3
     }
    ],
    "guards": {
@@ -543,14 +604,14 @@
      "foes": {
       "red": 4
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "brute": 2,
       "spit": 3
      },
-     "groups": 4
+     "groups": 3
     }
    ],
    "guards": {
@@ -608,20 +669,20 @@
       "brute": 3,
       "red": 4
      },
-     "groups": 8
+     "groups": 7
     },
     {
      "foes": {
       "ultra": 2,
       "red": 3
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "brute": 5
      },
-     "groups": 4
+     "groups": 3
     }
    ],
    "guards": {
@@ -646,11 +707,11 @@
  },
  "base": {
   "at": [
-   47,
+   36,
    7.5
   ],
   "r": [
-   24,
+   36,
    7.5
   ],
   "high": 1
@@ -806,7 +867,8 @@
      "how": "march",
      "foes": {
       "red": 2,
-      "spit": 2
+      "spit": 2,
+      "muta": 1
      },
      "every": 10,
      "after": "mine2"
@@ -835,7 +897,8 @@
    "burst": [
     {
      "red": 6,
-     "brute": 1
+     "brute": 1,
+     "muta": 3
     }
    ]
   },
@@ -884,7 +947,7 @@
     30,
     90
    ],
-   "hp": 7000,
+   "hp": 12600,
    "armor": 90,
    "reward": {
     "score": 40000
@@ -894,7 +957,8 @@
      "how": "march",
      "foes": {
       "red": 5,
-      "brute": 1
+      "brute": 1,
+      "muta": 2
      },
      "every": 11,
      "after": "mine3"
@@ -916,7 +980,7 @@
     8,
     86
    ],
-   "hp": 14000,
+   "hp": 25200,
    "armor": 95,
    "reward": {
     "score": 80000
@@ -937,7 +1001,7 @@
      "brute": 7
     },
     {
-     "ultra": 3,
+     "ultra": 5,
      "red": 6
     }
    ]
@@ -992,7 +1056,7 @@
   }
  },
  "names": {
-  "exchange": "고스트",
+  "exchange": "환전 요원",
   "heal": "메딕",
   "clutter": {
    "Zerg Creep Colony": "크립 콜로니",
@@ -1004,7 +1068,7 @@
  },
  "texts": {
   "title": "마린 키우기 - 광산 마을",
-  "description": "해병 한 명으로 시작해 벌레가 삼킨 광산 마을을 되찾는 맵. 정신체 5기를 모두 부수면 여왕의 굴이 열립니다. 1~4인.",
+  "description": "해병 한 명으로 시작해 벌레가 삼킨 광산 마을을 되찾는 맵. 정신체 5기를 모두 부수면 여왕의 굴이 열립니다. 1~${players}인.",
   "forces": [
    "해병대",
    "벌레"
@@ -1012,11 +1076,11 @@
   "board": "점수",
   "briefing": [
    "해병 한 명과 미네랄 0원으로 시작합니다. 메딕 옆에서 저그를 잡으세요.",
-   "점수가 쌓이면 고스트에게 가서 미네랄로 바꾸고, 공업과 방업부터 올리세요.",
+   "점수가 쌓이면 환전 요원에게 가서 미네랄로 바꾸고, 공업과 방업부터 올리세요.",
    "맵에 흩어진 정신체 5기를 모두 부수면 여왕의 굴로 가는 길이 열립니다."
   ],
-  "objectives": "\\x03할 일\\x02: \\x04정신체 5기\\x02를 부수고 언덕 위 굴의 \\x04${nest}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n\\x03메딕\\x02: 옆에 서 있으면 체력이 다 찹니다. 밖에 있는 메딕은 점수 \\x04${field_score}\\x02점을 받습니다.\n\\x03고스트\\x02: 옆에 가면 점수 \\x04${points}\\x02점을 미네랄 \\x04${ore로}\\x02 바꿉니다.\n\\x03메딕 뽑기\\x02: 바로 사라지면서 내 부대 전체가 낫습니다. (미네랄 \\x04${healer_price}\\x02)\n\\x03짐 레이너\\x02: 정신체를 다 부순 뒤 해병을 고스트에게 데려가면 공짜로 바뀝니다.",
-  "start": "\\x03메딕 옆에서 저그를 잡으세요.\\x02 점수가 \\x04${points}\\x02점 모이면 \\x03고스트\\x02에게 가세요.",
+  "objectives": "\\x03할 일\\x02: \\x04정신체 5기\\x02를 부수고 언덕 위 굴의 \\x04${nest}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 부대가 없고 뽑을 돈도 없으면 패배\n\n\\x03메딕\\x02: 옆에 서 있으면 체력이 다 찹니다. 밖에 있는 메딕은 점수를 받습니다.\n\\x03환전 요원\\x02: 옆에 서 있으면 점수를 미네랄로 바꿉니다.\n\\x03메딕 뽑기\\x02: 바로 사라지면서 내 부대 전체가 낫습니다.\n\\x03짐 레이너\\x02: 정신체를 다 부순 뒤 해병을 환전 요원에게 데려가면 공짜로 바뀝니다.\n\\x03${worker}\\x02: 커맨드 센터에서 뽑아 서플라이, 터렛, 벙커를 짓습니다. \\x06돌밭에는 못 짓습니다.",
+  "start": "\\x03메딕 옆에서 저그를 잡으세요.\\x02 점수가 모이면 \\x03환전 요원\\x02에게 가세요.",
   "tips": [
    {
     "seconds": 40,
@@ -1025,15 +1089,23 @@
    {
     "seconds": 130,
     "text": "돈이 생기면 \\x03공업과 방업\\x02부터 하세요. 처음에는 몇십 원밖에 안 합니다."
+   },
+   {
+    "seconds": 240,
+    "text": "\\x03${worker}\\x02로 \\x04벙커\\x02와 \\x04터렛\\x02을 지어 두면 쳐들어오는 적을 막기 쉽습니다. 메딕과 환전 요원 둘레 \\x06돌밭에는 못 짓습니다."
    }
   ],
-  "arrived": "\\x07해병 도착!",
+  "arrived": "\\x07${unit} 도착!",
   "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
   "hero": "\\x07${unit} 합류!",
   "locked": "\\x06막혀 있습니다.\\x02 \\x04정신체 5기\\x02를 모두 부숴야 합니다.",
   "ambush": "\\x06매복이다!\\x02 땅속에서 저그가 튀어나옵니다.",
   "boss": "\\x06${boss가} 나타났습니다!",
   "victory": "\\x07${boss} 처치! 승리!",
-  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02을 더 하고 나가 보세요."
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다음에는 \\x03방업\\x02을 더 하고 나가 보세요.",
+  "healed": "\\x07체력이 다 찼습니다!",
+  "aided": "\\x07체력이 다 찼습니다!",
+  "cured": "\\x07메딕이 부대 전체를 치료했습니다!",
+  "traded": "\\x07미네랄 +${gain}!"
  }
 }

@@ -20,7 +20,7 @@ import land
 import plan as planner
 import rules
 import triggers
-from common import FOE, FRAMES, SIDE, TILESETS, RecipeError, install, scmap
+from common import FOE, FRAMES, TILESETS, RecipeError, install, scmap
 
 import fix_names      # noqa: E402
 import spawn_spots    # noqa: E402
@@ -51,12 +51,27 @@ def values(p):
     """유닛 번호 → 맵에 적을 능력치. 저장할 때 쓰고, 저장한 맵을 다시 읽어 견줄 때도 쓴다."""
     out = {}
     for u in [*p.ours.values(), *p.foes.values()]:
-        out[u["id"]] = {"hp": u["hp"], "shield": u["shield"], "armor": u["armor"], "ore": u.get("price") or 0, "seconds": u.get("seconds") or 1,
+        out[u["id"]] = {"hp": u["hp"], "shield": u["shield"], "armor": u["armor"], "ore": u.get("price") or 0, "seconds": u.get("seconds") or (p.stats[u["id"]]["build_time"] / FRAMES if p.towns else 1),
                         "guns": {g: (u["hit"], u.get("bonus") or 0) for g in p.guns(u["id"])}}
     for s in p.sites:
         out[p.number(s["unit"])] = {"hp": s["hp"], "shield": 0, "armor": s["armor"], "ore": 0, "seconds": 1, "guns": {}}
+    for unit, one in p.helpers.items():              # 능력으로 나오는 유닛. 안 적은 값은 게임 기본값
+        n, s = p.number(unit), p.stat(unit)
+        if one.get("hit") or one.get("hp"):
+            out[n] = {"hp": one.get("hp") or s["hp"], "shield": 0 if one.get("hp") else s["shields"], "armor": s["armor"], "ore": 0, "seconds": 1, "guns": {g: (one["hit"], 0) for g in p.guns(n)} if one.get("hit") else {}}
+    for t in p.towns:                                # 컴퓨터가 뽑을 유닛. foes 에 적은 것은 위에서 넣었다
+        taken = {g for u in out.values() for g in u["guns"]}
+        for n in sorted({n for b, units in bw.MADE_AT.items() if p.race(b) == t["race"] for n in units} - set(out)) if (t["hp"], t["hit"]) != (1, 1) else []:
+            s, guns = p.stats[n], {}
+            for part in p.parts(n):
+                guns.update({part[k + "_weapon"]: (max(1, round(part[k + "_damage"] * t["hit"])), part[k + "_bonus"]) for k in ("ground", "air") if part[k + "_weapon"] < 130 and part[k + "_weapon"] not in taken})
+            taken |= set(guns)
+            out[n] = {"hp": round(s["hp"] * t["hp"]), "shield": round(s["shields"] * t["hp"]), "armor": s["armor"], "ore": s["minerals"], "seconds": s["build_time"] / FRAMES, "guns": guns}
     if p.healer:
         out[p.number(p.healer["unit"])] = {"hp": 60, "shield": 0, "armor": 0, "ore": p.healer["price"], "seconds": p.healer["seconds"], "guns": {}}
+    for unit, one in [(planner.WORKER, p.build["worker"]), *((b["unit"], b) for b in p.build["list"])] if p.build else []:
+        n = p.number(unit)
+        out[n] = {"hp": one["hp"], "shield": 0, "armor": p.stats[n]["armor"], "ore": one["price"], "seconds": one["seconds"], "guns": {g: (one["hit"], 0) for g in p.guns(n)} if one.get("hit") else {}}
     return out
 
 
@@ -65,8 +80,13 @@ def buttons(p):
     guns = lambda n: {s[k] for s in p.parts(n) for k in ("ground_dmg_upgrade", "air_dmg_upgrade")}
     mine = {u["id"] for k, u in p.ours.items() if k not in p.heroes}
     open_ = bw.openings(p.kit, mine, {p.ours[k]["id"] for k in p.heroes}, {str(n): s for n, s in p.stats.items()}, guns, CLOSED)
+    if not p.towns and not any(p.stats[f["id"]]["mechanical"] for f in p.foes.values()):       # 기계 적이 없으면 락다운과 그 마나 업은 쓸 데가 없다
+        open_["learn"], open_["free"], open_["extra"] = open_["learn"] - {1}, open_["free"] - {1}, open_["extra"] - {21}
+    if not any(u["shield"] for u in p.ours.values()):        # 보호막이 없으면 보호막 업그레이드는 쓸 데가 없다
+        open_["fight"].pop(15, None)
     made = {p.ours[k]["id"] for k in (p.train or {}).get("units", [])} | ({p.number(p.healer["unit"])} if p.healer else set())
     made |= {bw.MORPH[n][0] for n in made if n in bw.MORPH}
+    made |= {p.number(u) for u in (planner.WORKER, *(b["unit"] for b in p.build["list"]))} if p.build else set()
     top = p.d["upgrade"]["max"]
     return made, {i: top if full else 1 for i, full in open_["fight"].items()}, open_["extra"], open_["learn"], open_["free"]
 
@@ -98,23 +118,51 @@ def fill_tables(sections, p):
     pupx[:] = bytes(61 * 26) + bytes(61 * 12)
     for i in [*fight, *extra]:
         first, step = (u["armor"] or (u["first"], u["step"])) if i in armor else (u["first"], u["step"])
-        row = (first, step, 0, 0, round(u["seconds"] * FRAMES), 0) if i in fight else (u["extra"], 0, 0, 0, round(10 * FRAMES), 0)
+        row = (first, step, 0, 0, round(u["seconds"] * FRAMES), 0) if i in fight else (u["extra"], 0, 0, 0, round(u["seconds"] * FRAMES), 0)
         upgx[i] = 0
         for column, value in enumerate(row):
             struct.pack_into("<H", upgx, 62 + column * 122 + i * 2, value)
         for s in range(seats):
             pupx[s * 61 + i] = fight.get(i, 1)
+            pupx[732 + s * 61 + i] = u["start"] if i in fight else 0      # 사람마다 시작하는 단계
     tecx, ptex = table["TECx"], table["PTEx"]
     ptex[:] = bytes(len(ptex))
+    for t in p.towns:                                # 막아 둔 것이 있으면 스크립트가 거기서 멈춘다
+        at = t["seat"] - 1
+        pupx[at * 61:at * 61 + 61] = bytes(3 if i < 16 else 1 for i in range(61))
+        ptex[at * 44:at * 44 + 44] = bytes([1]) * 44
     for i in learn | free:
         tecx[i] = 0
-        for column, value in enumerate((u["extra"], 0, round(10 * FRAMES))):
+        for column, value in enumerate((u["extra"], 0, round(u["seconds"] * FRAMES))):
             struct.pack_into("<H", tecx, 44 + column * 88 + i * 2, value)
         for s in range(seats):
             ptex[s * 44 + i] = 1
             ptex[528 + s * 44 + i] = int(i in free)
-    table["UNIT"][:] = b"".join(struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16, 3 if unit in (101, 214) else 7, owner - 1, 100, 100, 100, 0, 0, 16 * safe, 0, 0)
+    table["UNIT"][:] = b"".join(struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 16, 3 if unit in (101, 214) else 19 if unit in (176, 177, 178, 188) else 7, owner - 1, 100, 100, 100, 50000 if unit in (176, 177, 178, 188) else 0, 0, 16 * safe, 0, 0)
                                 for n, (unit, x, y, owner, safe) in enumerate(p.units()))
+
+
+def study_times(p, path):
+    """저장된 맵에서 사람이 누를 수 있는 업그레이드와 기술이 걸리는 초들."""
+    cli, chk = scmap.Cli(path, install()), path + ".read.chk"
+    cli.run("chk", path, chk)
+    with open(chk, "rb") as f:
+        table = {name: bytes(body) for name, body in read_sections(f.read())}
+    os.unlink(chk)
+    _made, fight, extra, learn, _free = buttons(p)
+    rows = [(table["UPGx"], i, 62 + 4 * 122) for i in [*fight, *extra]] + [(table["TECx"], i, 44 + 2 * 88) for i in learn]
+    return {round(struct.unpack_from("<H", body, at + i * 2)[0] / FRAMES) if not body[i] else None for body, i, at in rows}
+
+
+def study_steps(p, path):
+    """저장된 맵에서 사람마다 공·방업이 시작하는 단계와 끝 단계 {(시작, 끝)}."""
+    cli, chk = scmap.Cli(path, install()), path + ".read.chk"
+    cli.run("chk", path, chk)
+    with open(chk, "rb") as f:
+        pupx = next(bytes(body) for name, body in read_sections(f.read()) if name == "PUPx")
+    os.unlink(chk)
+    pick = lambda at, usual, s, i: pupx[usual + i] if pupx[1586 + s * 61 + i] else pupx[at + s * 61 + i]
+    return {(pick(732, 1525, s - 1, i), pick(0, 1464, s - 1, i)) for s in p.seats for i in buttons(p)[1]}
 
 
 def reread(p, path):
@@ -142,7 +190,7 @@ def reread(p, path):
     for what, got, name in (("보는", seen, r"(?<!Set )Switch"), ("켜는", turned, "Set Switch")):
         if got != [int(n) for n in re.findall(name + r'\("Switch (\d+)"', text)]:
             out.append(f"스위치를 {what} 번호가 다르다(splash-cli 를 새로 빌드하세요)")
-    alive = {FOE - 1, 13, *(s - 1 for s in p.seats)} | ({SIDE - 1} if p.trapped() else set())
+    alive = {13, *(s - 1 for s in [*p.seats, *p.computers()])}
     sets = [(t, struct.unpack_from("<I", trig, at + 16)[0], struct.unpack_from("<H", trig, at + 24)[0]) for t, at in acts if trig[at + 26] == 45]
     if any(who < 12 and who not in alive for _t, who, _u in sets):
         out.append(f"맵에 없는 자리의 죽음 수를 바꾸는 동작이 있다(게임이 무시한다. Player {FOE} 칸을 쓰세요)")
@@ -152,7 +200,18 @@ def reread(p, path):
     placed = [struct.unpack_from("<IHHH", table["UNIT"], i)[1:] for i in range(0, len(table["UNIT"]), 36)]
     if sorted(placed) != sorted((x, y, n) for n, x, y, *_ in p.units()):
         out.append("놓인 유닛이 다르다")
-    return out
+    return out + [f"P{who} 의 {p.stats[n]['name']} ({x // 32}, {y // 32}) 에 파일런의 힘이 안 닿는다" for n, x, y, who in dark(p, table["UNIT"])]
+
+
+def dark(p, body):
+    """저장된 유닛 가운데 꺼져 있으면 안 되는데 꺼진 프로토스 건물 [(번호, x, y, 주인)].
+
+    사람이 누르는 건물, 스스로 움직이는 적 기지의 건물, 쏘아야 하는 포토 캐논만 본다. 장식 건물은 꺼져 있어도 된다.
+    """
+    rows = [(*struct.unpack_from("<HHH", body, i + 4), body[i + 16] + 1) for i in range(0, len(body) - 35, 36)]
+    used = {*p.seats, *(t["seat"] for t in p.towns)}
+    return [(n, x, y, who) for x, y, n, who in rows if (n in bw.POWERED and who in used or n == bw.CANNON)
+            and not bw.lit((x, y), [(a, b) for a, b, k, own in rows if k == bw.PYLON and own == who])]
 
 
 # --- 만들기 ---
@@ -199,7 +258,9 @@ def furnish(p, path):
     race = lambda unit: p.race(p.number(unit))
     first = p.stats[p.kit[0]]["name"] if p.kit else "Terran Marine"
     cli.set_map_name(p.say("title"), p.say("description"))
-    scmap.setup_usemap_players(cli, len(p.seats), [FOE] + ([SIDE] if p.trapped() else []), race(first), race(p.sites[0]["unit"]))
+    scmap.setup_usemap_players(cli, len(p.seats), p.computers(), race(first), race(p.sites[0]["unit"]))
+    for t in p.towns:                            # AI 스크립트는 종족이 맞아야 돈다
+        cli.edit("player", "set", path, str(t["seat"]), "--race", t["race"], "--slot", "computer", "--force", "2")
     for number, name in enumerate([*texts["forces"], " ", " "], 1):
         cli.edit("force", "set", path, str(number), "--name", name, "--random-allies", "off")
     cli.edit("unitdef", "sync-weapons", path, install())

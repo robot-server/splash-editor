@@ -3,6 +3,7 @@ import collections
 import math
 import random
 
+import bw
 from common import RecipeError, TILESETS, scmap
 
 GROW, THREAD = 2, 1.1             # 붓이 둘레로 번지는 칸 / 길 한가운데 언제나 칠하는 굵기
@@ -67,6 +68,13 @@ def zones(d):
     return {k: z for k, z in (("base", d["base"]), ("desk", d["desk"]), ("hall", d["start"]["hall"])) if z}
 
 
+def barren(d):
+    """SCV 가 있는 설계에서 건물을 못 짓는 네모들: 회복하는 자리, 환전하는 자리, 밖에서 고쳐 주는 사람 둘레. 나머지 시작 구역에는 짓는다."""
+    if not d["build"]:
+        return []
+    return [{"at": list(at), "r": r, "corner": 60} for at, r in [(d["home"]["heal"], [5, 3.5]), (d["home"]["exchange"], [2.5, 2.5]), *((at, [3.5, 3]) for at in (d["heal"]["field"] or {}).get("at", []))]]
+
+
 def ripple(seed):
     rng = random.Random(seed)
     waves = [(rng.uniform(.12, .5), rng.uniform(.12, .5), rng.uniform(0, 6.3)) for _ in range(5)]
@@ -105,11 +113,14 @@ def layers(d):
                     spots.setdefault(hill["floor"], set()).add((x, y))
             if any(depth(z, x, y) > -3 for z in quiet):
                 continue
-            for (_n, least, off, up), noise, cells in blots:
+            for (name, least, off, up), noise, cells in blots:
+                if d["build"] and name == d["build"]["floor"] and depth(rooms[0], x, y) > -6:
+                    continue                            # 시작 구역에는 정한 자리 말고 못 짓는 얼룩이 없게 한다
                 if bool(up) == (deep <= 0) and (deep if deep > 0 else -deep - GROW) > off and noise(x, y) > least:
                     cells.add((x, y))
     paint = [(name, {(x, y) for y in range(h + 1) for x in range(w + 1) if depth(shape, x, y) + 1.2 * edge(x, y) > 0}) for name, shape in land["paint"]]
-    return [(land["floor"], floor)] + [(row[0], cells) for row, _n, cells in blots] + list(spots.items()) + paint
+    stone = [(d["build"]["floor"], {c for c in floor if any(depth(z, *c) >= GROW - .5 for z in barren(d))})] if barren(d) else []
+    return [(land["floor"], floor)] + [(row[0], cells) for row, _n, cells in blots] + list(spots.items()) + paint + stone
 
 
 def flat(tileset, name):
@@ -141,6 +152,8 @@ def tiled(d):
                         grid[y][x] = pair[x % 2]
                 if land["trim"] and 0 < deep <= 2 and road <= 0:
                     grid[y][x] = floor[land["trim"]][x % 2]
+                if any(depth(z, a, y + .5) > 0 for z in barren(d)):
+                    grid[y][x] = ids(d["build"]["floor"])[x % 2]
     if number in FRONTS:
         a, b, c, e = FRONTS[number]
         for x, y in open_:
@@ -217,6 +230,30 @@ class Ground:
         self.rooms = {r["id"]: r for r in d["rooms"]}
         self.where = {c: self.room_of(c) for c in self.far}
 
+    def bar(self):
+        """못 짓는 바닥이 벼랑 옆에 남긴 틈을 메운다. 붓은 벼랑에 붙은 한두 칸을 원래 바닥으로 두는데, 거기에 터렛이 들어간다."""
+        zone = {c for c in self.far if c in self.build and self.shut(c)}
+        if not zone:
+            return
+        name = self.d["build"]["floor"]
+        pair = flat(self.number, name)
+        if scmap.tileset_tiles(self.cli, self.number)[pair[0] << 4][2]:
+            raise RecipeError(f"build.floor 의 {name} 은 건물을 지을 수 있는 바닥입니다. 걸을 수는 있고 못 짓는 바닥을 적으세요(Badlands 는 Rocky Ground).")
+        gap = {(x + a, y + b) for x, y in {(x - i, y - j) for x, y in zone for i in (0, 1) for j in (0, 1)} if {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)} <= self.build for a in (0, 1) for b in (0, 1)} & zone
+        for x, y in gap:
+            self.cli.paste_tiles(x, y, [[(pair[x % 2] << 4) + self.rng.randrange(4)]])
+        self.build -= gap
+        self.cli._tile_grid = None
+
+    def shut(self, c):
+        """회복·환전 구역 안의 칸인가."""
+        return any(depth(z, c[0] + .5, c[1] + .5) > 0 for z in barren(self.d))
+
+    def room_to_build(self):
+        """회복·환전 구역에 걸쳐 지을 수 있는 자리 [(건물, 왼쪽 위 칸)]. 비어 있어야 한다."""
+        rows = [(b["unit"], self.plan.stat(b["unit"])) for b in (self.d["build"] or {}).get("list", [])]
+        return [(unit, c) for unit, s in rows for c in self.far for cells in [{(c[0] + i, c[1] + j) for i in range(s["place_w"]) for j in range(s["place_h"])}] if cells <= self.build and any(u in self.far and self.shut(u) for u in cells)]
+
     def gaps(self, mini, half):
         return {(x, y) for y in range(self.h * 2) for x in range(self.w * 2)
                 if all((2 * x + a, 2 * y + b) in mini for a in (-half, 0, half) for b in (-half, 0, half))}
@@ -266,8 +303,9 @@ class Ground:
         d, plan, bad = self.d, self.plan, []
         self.busy = {(a + i, b + j) for a, b in self.ramps for i in (-1, 0, 1) for j in (-1, 0, 1)}
         self.nudge()
+        self.bar()
         start = d["home"]["start"]
-        self.keep = [tuple(p) for p in ((d["heal"]["field"] or {}).get("at", []))] + [tuple(t["at"]) for t in d["traps"]] + [tuple(p) for w in d["warps"] for p in (w["at"], w["to"])]
+        self.keep = [tuple(p) for p in ((d["heal"]["field"] or {}).get("at", []))] + [tuple(t["at"]) for t in d["traps"]] + [tuple(p) for w in d["warps"] for p in (w["at"], w["to"])] + [tuple(t["at"]) for t in (d["jump"] or {}).get("to", [])]
         placed = []
         for s in plan.sites:
             x, y = s["at"]
@@ -280,8 +318,9 @@ class Ground:
             s["at"] = list(spot)
             placed.append(spot)
             self.busy |= self.foot(s["unit"], spot, 1)
-        self.goals = placed
-        block = set().union(*(self.foot(s["unit"], s["at"]) for s in plan.sites)) if placed else set()
+        bad += [x for t in plan.towns for x in [self.settle_town(t)] if x]
+        self.goals = placed + [t["at"] for t in plan.towns]
+        block = set().union(*(self.foot(s["unit"], s["at"]) for s in plan.sites), *(self.foot(u, at) for t in plan.towns for u, *at in t["placed"] if plan.stat(u)["place_w"] > 1)) if placed else set()
         # 지키는 적과 장식 건물은 벼랑에 붙인다. 길 가운데는 비운다
         plan.posts, plan.clutter, spread = [], [], []
         for r in d["rooms"]:
@@ -330,15 +369,53 @@ class Ground:
         plan.hordes.sort(key=lambda g: self.home.get((g["at"][0] * 2, g["at"][1] * 2), 0))
         return bad
 
+    def settle_town(self, t):
+        """적 기지: 벽 쪽에 미네랄, 사이에 일꾼, 나머지 둘레에 생산 건물. 못 놓으면 까닭."""
+        import plan as P
+        hall, (cx, cy), room = P.HALLS[t["race"]], t["at"], self.room_of((int(t["at"][0]), int(t["at"][1])))
+        core = self.foot(hall, t["at"])
+        if not self.fits(core) or core & self.busy:
+            return f"적 기지 {t['name']} 의 본진 건물을 {t['at']} 에 못 놓습니다. 지을 수 있는 넓은 바닥으로 옮기세요."
+        out, used = [(hall, cx, cy)], self.foot(hall, t["at"], 1)
+        x0, y0, x1, y1 = (f(c[i] for c in core) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1)))
+        gap = lambda cells: min(max(x0 - a, a - x1, y0 - b, b - y1, 0) for a, b in cells)
+        cells = [c for c in self.far if self.where[c] == room and math.dist(c, t["at"]) < 15]
+        back = max((c for c in cells if math.dist(c, t["at"]) < 9), key=lambda c: self.home.get((c[0] * 2 + 1, c[1] * 2 + 1), 0), default=(cx, cy))      # 들어오는 길의 반대쪽
+        turn = lambda c: abs(math.remainder(math.atan2(c[1] - cy, c[0] - cx) - math.atan2(back[1] - cy, back[0] - cx), math.tau))
+
+        def lay(unit, many, order, rule, pad=0):
+            n = 0
+            for c in order:
+                if n == many:
+                    break
+                f = self.foot(unit, c, pad)
+                if self.fits(f) and not f & (self.busy | used) and rule(self.foot(unit, c), c):
+                    out.append((unit, *c))
+                    used.update(self.foot(unit, c))
+                    n += 1
+            return n == many
+        kinds = [f"Mineral Field (Type {i})" for i in (1, 2, 3)]
+        ok = all([lay(kinds[i % 3], 1, sorted(cells, key=turn), lambda f, c: gap(f) == 4 and turn(c) < 1.4) or lay(kinds[i % 3], 1, sorted(cells, key=turn), lambda f, c: 4 <= gap(f) <= 6) for i in range(t["minerals"])])
+        ok &= lay("Vespene Geyser", 1, sorted(cells, key=turn), lambda f, c: 4 <= gap(f) <= 7)
+        ok &= lay(P.WORKERS[t["race"]], t["workers"], sorted(cells, key=turn), lambda f, c: 2 <= gap(f) <= 3)
+        front = sorted(cells, key=lambda c: (-round(turn(c)), math.dist(c, t["at"])))
+        for unit, n in t["buildings"].items():
+            needs = self.plan.stat(unit)["name"] != "Protoss Pylon" and t["race"] == "protoss"
+            ok &= lay(unit, int(n), [c for c in front if depth(self.rooms[room], *c) > 0], lambda f, c: gap(f) >= 3 and (not needs or any(u == "Protoss Pylon" and abs(c[0] - x) <= 5 and abs(c[1] - y) <= 3 for u, x, y in out)), 1)
+        t["placed"] = out
+        self.busy |= used | {c for c in cells if math.dist(c, t["at"]) < 11}        # 둘레에는 포탑과 장식을 안 놓는다. 컴퓨터가 지을 자리다
+        return None if ok else f"적 기지 {t['name']} 둘레가 좁아 미네랄, 일꾼, 건물이 다 안 들어갑니다. 방을 넓히거나 수를 줄이세요."
+
     def nudge(self):
         """서 있는 사람과 적이 나오는 자리가 벽에 걸리면 가까운 빈 땅으로 조금 옮긴다."""
         d = self.d
         spots = [(d["home"], k) for k in ("start", "heal", "exchange", "hero") if d["home"][k]] + [(d["recruit"][k], "at") for k in ("draw", "merge") if d["recruit"][k]]
         spots += [((d["heal"]["field"] or {})["at"], i) for i in range(len((d["heal"]["field"] or {}).get("at", [])))] + [(t, "at") for t in d["traps"] + d["raids"]]
+        spots += [(d["jump"], "at")] + [(t, "at") for t in d["jump"]["to"]] if d["jump"] else []
         spots += [(d["end"]["boss"], "at")] if d["end"]["boss"] else []
         for box_, key in spots:
             x, y = box_[key]
-            room = 1 if box_ is d["home"] or box_ in (d["recruit"]["draw"], d["recruit"]["merge"]) else 2
+            room = 1 if box_ is d["home"] or box_ in (d["recruit"]["draw"], d["recruit"]["merge"], d["jump"]) else 2
             if self.wall.get((int(x), int(y)), 0) > room:
                 continue
             near_ = [c for a in range(-5, 6) for b in range(-5, 6) if self.wall.get(c := (int(x) + a, int(y) + b), 0) > room]
@@ -366,6 +443,9 @@ class Ground:
                     kept.append(row)
                     shut |= cells(row)
         plan.posts, plan.clutter = ([q for k, q in kept if k == what] for what in "pc")
+        # 곁의 파일런이 빠진 포토 캐논은 쏘지 못하니 같이 뺀다
+        pylons = [(x * 32, y * 32) for u, x, y in plan.clutter if u == "Protoss Pylon"]
+        plan.posts = [q for q in plan.posts if plan.foes[q[0]]["unit"] != "Protoss Photon Cannon" or bw.lit((q[1] * 32, q[2] * 32), pylons)]
 
     def reaches(self, shut):
         """건물을 놓은 뒤에도 모든 목표 곁까지 갈 수 있는가."""
@@ -378,6 +458,9 @@ class Ground:
     def check(self):
         """걸어가는 거리 {이름: 타일, (건물, 건물): 타일} 와 잘못들."""
         d, plan, bad, far = self.d, self.plan, [], {}
+        cheap = self.room_to_build()
+        if cheap:
+            bad.append(f"회복·환전 구역에 {cheap[0][0]} 을 지을 자리가 남았습니다: {cheap[0][1]}. 벙커 뒤에서 거저 버틸 수 있습니다.")
         spots = {s["id"]: s["at"] for s in plan.sites}
         named = {**spots, "환전": d["home"]["exchange"], "회복": d["home"]["heal"], **{f"매복 {i}": t["at"] for i, t in enumerate(d["traps"], 1)},
                  **{f"밖의 회복 {i}": p for i, p in enumerate((d["heal"]["field"] or {}).get("at", []), 1)}, **{f"습격 {i}": r["at"] for i, r in enumerate(d["raids"], 1)}}
@@ -389,6 +472,8 @@ class Ground:
                 named[k] = d["recruit"][k]["at"]
         if d["end"]["boss"]:
             named["보스 자리"] = d["end"]["boss"]["at"]
+        named.update({"jump": d["jump"]["at"], **{f"순간이동 {t['name']}": t["at"] for t in d["jump"]["to"]}} if d["jump"] else {})
+        named.update({f"적 기지 {t['name']}": t["at"] for t in plan.towns})
         cells = {k: self.cell(at) for k, at in named.items()}
         for k, c in cells.items():
             if c in self.home:

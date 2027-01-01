@@ -5,11 +5,14 @@ import math
 import os
 import re
 
+import bw
 import design
-from common import HERE
+from common import HERE, SIDE
+from plan import BUILDS, WORKER, item
 
 COLORS = {2, 3, 4, 6, 7}
 COLOR = re.compile(r"\\x([0-9A-Fa-f]{2})|([\x01-\x08\x0b-\x1f])")
+PRICES = re.compile(r"\$\{(?:\w+_price|points|ore|field_score|gift)(?![a-z_])[^}]*\}")      # 값을 나타내는 자리표시
 LEVELS = {"쉬움": (.6, .6, None), "보통": (.8, .6, None), "어려움": (.95, .4, .6), "아주 어려움": (.98, .2, .8)}      # (솜씨, 이만큼은 이긴다, 이 솜씨로는 못 이긴다)
 
 
@@ -21,8 +24,9 @@ def structure(p):
             bad.append(text)
         return ok
     sites, ids, rooms = p.sites, [s["id"] for s in p.sites], p.rooms
-    need(1 <= d["players"] <= 6, "players 는 1~6 입니다.")
-    need(1 <= d["party"] <= d["players"], "party 는 1 부터 players 까지입니다. 적의 수와 난이도를 몇 명에 맞출지 적으세요.")
+    need(1 <= d["players"] <= p.most, f"players 는 1~{p.most} 입니다. 적(P8){', 함정에서 나온 적(P7)' if p.trapped() else ''}{f', 적 기지 {len(p.towns)}곳' if p.towns else ''}이 컴퓨터 자리를 씁니다.")
+    need(d["players"] >= p.most or d["few"], f"사람이 {p.most}명까지 앉을 수 있는데 {d['players']}명입니다. players 를 비우면 최대로 앉습니다. 사용자가 적게 하라고 했거나 컨셉에 꼭 필요하면 few 에 까닭을 적으세요.")
+    need(0 <= d["grow"] <= 2 and 0 <= d["grow_laid"] <= 2, "grow 와 grow_laid 는 0~2 입니다(한 사람이 늘 때 혼자일 때의 몇 배를 더하나).")
     need(all(v in (64, 96, 128, 192, 256) for v in d["size"]), "size 는 64·96·128·192·256 가운데서 고르세요.")
     need(d["difficulty"]["level"] in LEVELS, f"difficulty.level 은 {', '.join(LEVELS)} 가운데 하나입니다.")
     need(0 < d["difficulty"]["minutes"][0] < d["difficulty"]["minutes"][1], "difficulty.minutes 는 [짧게, 길게] 입니다.")
@@ -75,14 +79,24 @@ def people(p, need):
     for k in (p.train or {}).get("units", []):
         need(k in ours and ours[k]["price"], f"recruit.train.units 의 {k} 가 units 에 없거나 price 가 없습니다.")
     for name, pool in p.pools.items():
-        known(need, {**ours, "ticket": 1, "none": 1}, {w: 1 for w, *_ in pool}, name)
+        known(need, {**ours, "ticket": 1, "rare": 1, "none": 1}, {item(w)[0]: 1 for w, *_ in pool if not w.startswith("@")}, name)
+        need(all(1 <= item(w)[1] <= 9 for w, *_ in pool), f"{name}: * 뒤의 수는 1~9 입니다.")
+        need(any(not p.once(name, w) and hi - lo >= 7 for w, lo, hi in pool), f"{name} 에서 나오는 것이 모두 팀에 하나뿐인 유닛입니다. 다 가지고 있으면 끝없이 다시 굴립니다. 별이 {d['recruit']['unique']}보다 낮은 것이나 뽑기권을 6% 넘게 섞으세요.")
         need(pool and len(pool) <= 60, f"{name} 에서 나올 것을 적으세요(give, pool).")
+    if p.merge:
+        need(p.merge["sums"] or p.merge["rules"], "recruit.merge 에 sums(별 합계로, 원본 방식)나 rules(정한 것끼리)를 적으세요.")
+    if (p.merge or {}).get("sums"):
+        stars = {u["stars"] for u in ours.values() if u["stars"]}
+        want = {str(a + b) for a in stars for b in stars}
+        need(set(p.merge["sums"]) == want, f"recruit.merge.sums 에 나올 수 있는 별 합계를 모두, 그것만 적으세요: {', '.join(sorted(want, key=int))}")
+        need(not p.merge["rules"], "recruit.merge 의 sums 와 rules 는 같이 못 씁니다. 같은 자리에 세운 유닛을 두 가지로 읽게 됩니다.")
     for i, r in enumerate((p.merge or {}).get("rules", []), 1):
         where = f"recruit.merge.rules[{i - 1}]"
         if need(bool(r.get("of")) != bool(r.get("stars")), f"{where} 에는 of(정한 유닛들)나 stars(같은 별 아무나) 가운데 하나만 적으세요."):
             known(need, ours, r.get("of") or {}, where)
             need(not r.get("stars") or r.get("count", 0) >= 2 and any(u["stars"] == r["stars"] for u in ours.values()), f"{where}: count 는 2 이상이고, 그 별의 유닛이 있어야 합니다.")
-    need(not any(w == "ticket" for q in p.pools.values() for w, *_ in q) or p.draw, "뽑기권이 나오려면 recruit.draw 가 있어야 합니다.")
+    need(not any(item(w)[0] in ("ticket", "rare") for q in p.pools.values() for w, *_ in q) or p.draw, "뽑기권이 나오려면 recruit.draw 가 있어야 합니다.")
+    need(not p.uses_ticket("rare") or p.draw["rare"], "고급 뽑기권이 나오는데 recruit.draw.rare 가 비었습니다.")
     for i, h in enumerate(d["heroes"]):
         known(need, ours, {h["unit"]: 1, h["from"]: 1}, f"heroes[{i}]")
         need(h["by"] in ("ore", "goal"), f"heroes[{i}].by 는 ore 나 goal 입니다. 합쳐서 얻는 영웅은 recruit.merge 에, 뽑는 영웅은 recruit.draw.pool 에 적으세요.")
@@ -90,7 +104,10 @@ def people(p, need):
         need(h["by"] != "goal" or h["after"] and set(h["after"]) <= set(p.order), f"heroes[{i}].after 에 부숴야 하는 건물의 id 를 적으세요.")
     need(0 <= d["hero_limit"] <= 6, "hero_limit 은 0~6 입니다.")
     u = d["upgrade"]
-    need(1 <= u["max"] <= 255 and u["first"] >= 0 and u["step"] >= 0 and u["first"] + u["step"] * u["max"] <= 65535, "upgrade 는 max 1~255, first + step×max 가 65535 이하입니다.")
+    need(0 <= u["start"] < u["max"] <= 255, "upgrade 는 start 가 max 보다 작고 max 는 255 까지입니다.")
+    need((u["start"], u["max"]) == (0, 255) or u["cap"], f"공·방업이 {u['start']}~{u['max']}단계입니다. 기본은 0에서 시작해 255까지입니다. 너무 세지면 막지 말고 뒤쪽 적을 더 세게 하세요. 사용자가 그렇게 바랐거나 꼭 필요하면 upgrade.cap 에 까닭을 적으세요.")
+    need(u["first"] >= 0 and u["step"] >= 0 and u["first"] + u["step"] * u["max"] <= 65535, "upgrade 는 max 1~255, first + step×max 가 65535 이하입니다.")
+    need(0 <= u["seconds"] <= 1 or u["why"], f"upgrade.seconds 가 {u['seconds']}초입니다. 업그레이드는 누르면 바로 끝나는 것이 기본입니다. 0 으로 두세요. 기다리는 것이 이 맵의 컨셉이면 upgrade.why 에 까닭을 적으세요.")
     need(d["exchange"] and d["exchange"] == sorted(d["exchange"]) and all(a > 0 and b > 0 for a, b in d["exchange"]), "exchange 는 [[점수, 미네랄], …] 을 작은 점수부터 적습니다.")
     gun = {}
     for k, one in {**ours, **p.foes}.items():
@@ -103,9 +120,28 @@ def people(p, need):
         need(not one["price"] or one["price"] <= 65535, f"units.{k}.price 는 65535 이하입니다.")
         s = one["skill"]
         if s:
-            need(s.get("type") in ("summon", "shield", "heal", "energy") and s.get("every", 0) >= 3, f"units.{k}.skill 은 type(summon, shield, heal, energy)과 every(3초 이상)를 적습니다.")
-            need(s.get("type") != "summon" or s.get("unit") in p.ids and s.get("count") and s.get("cap", 0) >= s.get("count", 0), f"units.{k}.skill: 소환은 unit, count, cap(count 이상)이 있어야 합니다.")
-    need(not p.healer or p.train or p.healer, "")
+            where, kind = f"units.{k}.skill", s["type"]
+            if not need(kind in ("strike", "mine", "grow", "erase", "greed", "summon", "heal", "shield", "energy"), f"{where}.type 을 모릅니다: {kind}"):
+                continue
+            need(kind in ("erase", "greed") or s["every"] >= 3, f"{where}.every 는 3초 이상입니다.")
+            need(kind not in ("strike", "mine", "summon") or s["unit"] in p.ids, f"{where}.unit 에 나오는 유닛의 영문 이름을 적으세요.")
+            need(1 <= s["count"] <= 12 and s["cap"] >= s["count"], f"{where}: count 는 1~12, cap 은 count 이상입니다.")
+            need(kind != "mine" or 1 <= s["burst"] < s["cap"], f"{where}.burst 는 cap 보다 작아야 합니다. 아니면 옮겨 깐 함정을 곧바로 또 거둡니다.")
+            need(kind != "grow" or s["chain"] and len(s["chain"]) >= 2 and all(c.get("unit") in p.ids for c in s["chain"]) and s["need"] >= 2, f"{where}: grow 는 chain 에 병사 둘 넘게, need 는 2 이상입니다.")
+            need(kind != "erase" or s["foes"] and set(s["foes"]) <= set(p.foes), f"{where}.foes 에 지울 적의 이름표를 적으세요.")
+            need(kind != "greed" or s["percent"] > 100, f"{where}.percent 는 100 보다 커야 덤입니다.")
+    need(sum((u["skill"] or {}).get("type") == "greed" for u in ours.values()) <= 1, "greed 능력은 한 유닛에만 줍니다.")
+    used = {u["unit"]: k for k, u in [*ours.items(), *p.foes.items()]}
+    for unit, one in p.helpers.items():
+        need(unit not in used and unit not in {s["unit"] for s in p.sites}, f"능력으로 나오는 {unit} 을 units·foes·sites 에서도 씁니다. 세거나 지울 때 섞이니 다른 유닛을 쓰세요.")
+        for g in p.guns(p.ids[unit]) if unit in p.ids and one.get("hit") else ():
+            need(gun.setdefault(g, (unit, one["hit"], 0))[1] == one["hit"], f"능력으로 나오는 {unit} 과 {gun[g][0]} 이 같은 무기를 쓰는데 hit 이 다릅니다.")
+    if p.build:
+        rows, others = p.build["list"], {u["unit"] for u in [*ours.values(), *p.foes.values(), *p.sites]} | set(d["names"]["clutter"])
+        need(p.train and all(p.race(ours[k]["id"]) == "terran" for k in p.train["units"] if k in ours), "build 는 recruit.train 으로 테란 유닛을 뽑는 설계에서만 씁니다.")
+        need(rows and len({b["unit"] for b in rows}) == len(rows) and all(b["unit"] in BUILDS for b in rows), f"build.list 의 unit 은 {', '.join(BUILDS)} 가운데서 겹치지 않게 적으세요.")
+        need(not others & {WORKER, *(b["unit"] for b in rows)}, "build 의 일꾼과 건물은 units·foes·sites·names.clutter 에서 쓰지 않는 것이어야 합니다. 값과 이름이 같이 바뀝니다.")
+        need(all(0 < b["price"] <= 65535 and 0 < b["hp"] < 8_000_000 for b in [p.build["worker"], *rows]), "build 의 price 는 1~65535, hp 는 0 보다 커야 합니다.")
 
 
 def foes(p, need, under, ids):
@@ -132,7 +168,7 @@ def foes(p, need, under, ids):
         need(s["room"] in p.rooms, f"{where}: 없는 방입니다.")
         need(s["pay"] in ("broken", "cleared") and (s["pay"] == "broken" or s["burst"]), f"{where}: pay 가 cleared 면 burst 가 있어야 합니다.")
         known(need, {**p.ours}, (s["reward"] or {}).get("units") or {}, where + ".reward.units")
-        need(not (s["reward"] or {}).get("tickets") or p.draw, f"{where}: 뽑기권을 주려면 recruit.draw 가 있어야 합니다.")
+        need(not ((s["reward"] or {}).get("tickets") or (s["reward"] or {}).get("rare")) or p.draw, f"{where}: 뽑기권을 주려면 recruit.draw 가 있어야 합니다.")
         for g in s["burst"]:
             known(need, p.foes, g, where + ".burst")
         for w in s["spawn"]:
@@ -169,6 +205,19 @@ def finish(p, need, ids):
 
 def extras(p, need):
     d = p.d
+    if p.jump:
+        need(0 < p.jump["price"] <= 65535 and len(p.jump["to"]) >= 2 and all(t.get("name") and t.get("at") for t in p.jump["to"]), "jump 는 price 와, name·at 이 있는 to 둘 넘게가 있어야 합니다.")
+        need(all(math.dist(p.jump["at"], q) >= 4 for q in (d["home"]["start"], d["home"]["exchange"], d["home"]["heal"])), "jump.at 이 나오는 자리나 환전·회복 자리와 4타일보다 가깝습니다. 지나가다 날아갑니다.")
+    need(len(p.towns) <= sum(s > d["players"] for s in (SIDE, SIDE - 1)) - bool(p.trapped()), f"적 기지 {len(p.towns)}곳에 줄 컴퓨터 자리가 모자랍니다. 기지마다 하나가 드는데, 7번(함정 건물이 쓰면 빠짐)과, 사람이 5명 아래일 때 6번을 씁니다.")
+    for t in p.towns:
+        where = f"towns 의 {t['name']}"
+        if not need(t["race"] in ("terran", "protoss", "zerg"), f"{where}: race 는 terran, protoss, zerg 입니다."):
+            continue
+        lost = [s["id"] for s in p.sites if p.ids[s["unit"]] in buildable(p, t["race"])]
+        need(not lost, f"{where}: 컴퓨터도 짓는 건물을 sites({', '.join(lost)})에 썼습니다. 이름과 체력이 컴퓨터가 지은 것에도 붙습니다. Warp Gate, Power Generator, Protoss Temple 같은 특수 건물을 쓰세요.")
+        need(all(b in p.ids and p.stat(b)["place_w"] > 1 for b in t["buildings"]) and 1 <= t["workers"] <= 20 and 4 <= t["minerals"] <= 12, f"{where}: buildings 는 영문 건물 이름, workers 1~20, minerals 4~12 입니다.")
+        need(t["race"] != "protoss" or not any(p.ids[b] in bw.POWERED for b in t["buildings"]) or next(iter(t["buildings"])) == "Protoss Pylon", f"{where}: 프로토스 건물은 파일런이 있어야 돕니다. buildings 의 맨 앞에 Protoss Pylon 을 적으세요.")
+        need(t["hp"] > 0 and t["hit"] > 0 and (not t["script"] or len(t["script"]) == 4), f"{where}: hp 와 hit 은 0보다 크고, script 는 네 글자입니다.")
     if p.levels or p.gift:
         need(d["desk"], "options 의 levels 와 gift 는 desk(따로 떨어진 작은 구역)가 있어야 합니다.")
     if d["desk"]:                                    # 심부름꾼이 처음부터 그 앞에 서 있으면 저절로 골라지거나 돈이 간다
@@ -183,40 +232,62 @@ def extras(p, need):
             need(all(math.dist(a["at"], b["at"]) >= 3 for i, a in enumerate(rows) for b in rows[:i]) and len(set(names)) == len(names), "options.levels.rows 의 자리를 3타일 넘게 띄우고 이름을 다르게 하세요.")
             used = {u["unit"] for u in [*p.ours.values(), *p.foes.values(), *p.sites]}
             need(not used & {r["unit"] for r in rows} and len({r["unit"] for r in rows}) == len(rows), "options.levels.rows 의 unit 은 다른 데 안 쓰는, 저마다 다른 유닛이어야 합니다.")
-    if p.crowd:
-        need(len(p.crowd["percent"]) == d["players"] and all(10 <= v <= 500 for v in p.crowd["percent"]), "options.crowd.percent 는 사람 수만큼, 10~500 입니다.")
     if p.gift:
         need(d["players"] > 1 and len(p.gift["at"]) == d["players"] and 0 < p.gift["amount"] <= 65535, "options.gift 는 둘 넘게 앉는 맵에서, at 을 사람 수만큼 적습니다.")
+
+
+def buildable(p, race):
+    """그 종족의 일꾼이 짓는 건물 번호."""
+    low, high = {"terran": (106, 125), "zerg": (131, 149), "protoss": (154, 172)}[race]
+    return {n for n in range(low, high + 1) if n not in (161, 168)}
 
 
 def words(p, need):
     """꼭 있어야 하는 글과 이름, 자리표시, 조사, 색."""
     d, t, names = p.d, p.d["texts"], p.d["names"]
-    luck = [w for q in p.pools.values() for w, *_ in q]
+    luck = [item(w)[0] for q in p.pools.values() for w, *_ in q]
     froms = {h["from"] for h in d["heroes"] if h["by"] == "ore"}
-    on = {"": True, "train": p.train, "pick": d["start"]["how"] == "pick", "luck": any(w in p.ours for w in luck), "ticket": "ticket" in luck, "none": "none" in luck, "heroes": d["heroes"],
+    on = {"": True, "train": p.train, "home": d["heal"]["home"], "field": p.field, "healer": p.healer, "pick": d["start"]["how"] == "pick", "luck": any(w in p.ours for w in luck), "ticket": "ticket" in luck, "rare": "rare" in luck, "sums": (p.merge or {}).get("sums"), "jump": p.jump, "none": "none" in luck, "heroes": d["heroes"],
           "mixed": len(froms) > 1, "lock": any(r["lock"] for r in d["rooms"]), "traps": d["traps"], "optional": any(not s["need"] or s["pay"] == "cleared" for s in p.sites), "boss": d["end"]["win"] == "boss",
-          "warps": any(w["after"] for w in d["warps"]), "levels": p.levels, "crowd": p.crowd, "gift": p.gift, "revive": d["start"]["revive"], "feats": d["feats"]}
+          "warps": any(w["after"] for w in d["warps"]), "levels": p.levels, "gift": p.gift, "revive": d["start"]["revive"], "feats": d["feats"]}
     lost = [f"texts.{name}({what})" for name, what, when in design.WORDS if on[when] and not t.get(name)]
     unknown = [k for k in t if k not in {w[0] for w in design.WORDS} and not k.startswith("_")]
-    want = {"hero": bool(froms), "draw": p.draw, "merge": p.merge, "ticket": p.uses_ticket(), "runner": p.runners()}
+    want = {"hero": bool(froms), "draw": p.draw, "merge": p.merge, "ticket": p.uses_ticket(), "rare": p.uses_ticket("rare"), "jump": p.jump, "runner": p.runners()}
     lost += [f"names.{k}" for k, v in want.items() if v and not names[k]]
     if not need(not lost, "글이 비었습니다: " + ", ".join(lost)) or not need(not unknown, f"texts 에 모르는 칸이 있습니다: {', '.join(unknown)}"):
         return
     need(len(t["forces"]) == 2, "texts.forces 는 [우리 편, 적 편] 입니다.")
-    more = {k: "" for k in ("site", "prize", "unit", "stars", "note", "sites", "warp", "level", "to", "count", "foe", "kills")}
+    more = {k: "" for k in ("site", "prize", "unit", "stars", "note", "sites", "warp", "level", "to", "count", "foe", "kills", "place", "gain")}
     flat = [(k, v) for k, v in t.items() if isinstance(v, str)] + [("briefing", v) for v in t["briefing"]] + [("tips", v["text"]) for v in t.get("tips", [])] + [("raids", r["say"]) for r in d["raids"] if r["say"]]
+    off = {name for name, _what, when in design.WORDS if not on[when]}      # 끈 기능의 글이 남아 있는 것은 괜찮다
     for key, text in flat:
+        if key in off:
+            continue
         try:
             shown = design.say(text, {**p.values(), **more})
         except design.RecipeError as e:
             need(False, f"texts.{key}: {e}")
             continue
+        need(not PRICES.search(text), f"texts.{key} 에 값을 적었습니다: {(PRICES.search(text) or [''])[0]}. 값은 그 자리에 선 유닛의 이름에 저절로 붙습니다. 글에서는 빼세요.")
         used = {int(a, 16) if a else ord(b) for a, b in COLOR.findall(text)}
         need(used <= COLORS, f"texts.{key} 에 안 쓰는 색 코드가 있습니다. \\\\x02 기본, 03 노랑, 04 흰색, 06 빨강, 07 초록만 씁니다.")
         need(key not in ("title", "description", "briefing", "forces", "board") or not used, f"texts.{key} 에는 색을 넣지 않습니다. 화면마다 색이 다르게 나옵니다.")
         need(not re.search(r"을\(를\)|이\(가\)|은\(는\)|\(으\)로|\$\{\w+\}(을|를|이|가|은|는|으로|로)(?=[ ,.!?]|$)", text), f"texts.{key}: 조사는 ${{boss를}} 처럼 괄호 안에 적으세요: {text[:30]}")
         need(all(len(COLOR.sub("", line)) <= 90 for line in shown.split("\n")), f"texts.{key} 의 한 줄이 너무 깁니다(90자 아래로).")
+        if key == "objectives":
+            losing(p, need, " ".join(COLOR.sub("", line) for line in shown.split("\n") if "패배" in line))
+
+
+def losing(p, need, line):
+    """임무 창의 패배 줄이 저장되는 지는 조건과 같은가. 줄이 없으면 안 본다."""
+    if not line:
+        return
+    keep, money, names = p.lasting(), re.search("돈|미네랄", line), p.d["names"]
+    need("ore" in keep or not money, "texts.objectives 의 패배 줄에 돈이 나오지만, 이 설계는 돈이 남아 있어도 유닛이 없으면 집니다(돈만으로 유닛을 얻는 길인 recruit.train 이 없습니다). 돈 이야기를 빼세요.")
+    need("ore" not in keep or money, "texts.objectives 의 패배 줄에 돈이 없습니다. 이 설계는 유닛이 없어도 뽑을 돈이 남아 있으면 지지 않습니다. '유닛도 뽑을 돈도 없으면' 처럼 적으세요.")
+    cards = [k for k in ("ticket", "rare") if k in keep]
+    need(not cards or any(names[k] in line for k in cards), f"texts.objectives 의 패배 줄에 {' 이나 '.join(str(names[k]) for k in cards)} 이 없습니다. 유닛이 없어도 그것이 남아 있으면 지지 않습니다. ${{{cards[0] if cards else ''}}} 로 적으세요.")
+    need(cards or not any(names[k] and names[k] in line for k in ("ticket", "rare")), "texts.objectives 의 패배 줄에 뽑기권이 나오지만, 이 설계에는 뽑기권을 얻는 길이 없습니다.")
 
 
 def copied(p, need):
@@ -244,11 +315,20 @@ def notes(p):
     d, out = p.d, []
     if p.filled:                                     # 같은 칸은 한 번만 말한다
         short = (re.sub(r"^(units|foes)\.\w+", r"\1", re.sub(r"\[\d+\](\([^)]*\))?", "[]", f)) for f in p.filled)
-        out.append("안 적어서 이렇게 했습니다: " + ", ".join(dict.fromkeys(f for f in short if not f.endswith((".need = 1", ".width = 8", ".first = 6")))))
+        out.append("안 적어서 이렇게 했습니다: " + ", ".join(dict.fromkeys(f for f in short if ".skill." not in f and (not f.startswith("recruit.unique") or "rare" in p.pools or (p.merge or {}).get("sums")) and not f.endswith((".need = 1", ".width = 8", ".first = 6")))))
     if len({w["how"] for s in p.sites for w in s["spawn"]}) <= 1 and not any(r["laid"] for r in d["rooms"]) and not d["traps"]:
         out.append("적이 나오는 방식이 한 가지뿐입니다.")
-    if p.scale or p.crowd:
-        out.append("사람 수에 따라 적이나 돈이 달라지는 설계입니다. 사용자가 바란 것인지 확인하세요.")
+    unseen = [w for w, on in ((", ".join(u["name"] for u in p.ours.values() if u["skill"]) + " 의 능력", any(u["skill"] for u in p.ours.values())), ("순간이동", p.jump), ("사람이 지은 건물", p.build), ("스스로 움직이는 적 기지", p.towns)) if on]
+    if unseen:
+        out.append("난이도를 못 쟀다: " + ", ".join(unseen) + ". 모의는 이것을 빼고 셈했습니다. 게임에서 확인하세요.")
+    if any(w == "none" for q in p.pools.values() for w, *_ in q):
+        out.append("빈손 꽝(none)이 있습니다. 원본은 낮은 유닛이라도 나옵니다.")
+    if (p.merge or {}).get("rules"):
+        out.append("정한 것끼리만 합칩니다. 원본은 별이 달라도 아무나 둘을 합칩니다(merge.sums).")
+    if p.build and any(b["unit"] == "Terran Missile Turret" for b in p.build["list"]) and not any(f["flyer"] for f in p.foes.values()):
+        out.append("터렛을 지을 수 있는데 나는 적이 없습니다. 터렛은 땅의 적을 못 때립니다.")
+    rows = [f"{people}명 {p.many(10, people)}({p.laid(10, people)})" for people in sorted({1, p.half, d["players"]})]
+    out.append(f"인원 보정 {'켬' if p.scale else '끔'}: 혼자일 때 10기가 나오는 무리는 " + ", ".join(rows) + "기로 나온다. 괄호 안은 처음부터 깔린 떼.")
     colors = {int(a, 16) if a else ord(b) for a, b in COLOR.findall(d["texts"]["objectives"])}
     if not {3, 6, 7} <= colors:
         out.append("임무 창에 노랑(할 일), 초록(승리), 빨강(패배)이 다 있지는 않습니다.")

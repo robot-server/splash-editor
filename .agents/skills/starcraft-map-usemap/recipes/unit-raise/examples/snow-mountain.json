@@ -1,12 +1,11 @@
 {
  "concept": "눈보라 속에서 랜덤으로 불러낸 용사들을 합치고 키워, 제단 셋을 부수고 얼음 괴수를 잡는다.",
  "dilemmas": [
-  "둘을 합칠까, 머릿수를 지킬까. 합치면 꽝이 나올 수도 있다",
-  "미네랄로 더 뽑을까, 업그레이드를 할까",
+  "둘을 합칠까, 머릿수를 지킬까. 낮은 것이 나올 수도 있다",
+  "약한 것과 센 것을 섞어 합칠까, 센 것끼리 합칠까",
+  "미네랄로 더 뽑을까, 업그레이드를 할까, 위험한 곳으로 순간이동해 볼까",
   "어느 제단부터 갈까"
  ],
- "players": 5,
- "party": 3,
  "size": [
   128,
   96
@@ -18,11 +17,50 @@
    70
   ]
  },
+ "grow": 1.4,
+ "grow_laid": 0.6,
  "start": {
   "how": "draw",
   "ore": 0,
   "tickets": 3,
   "revive": 1
+ },
+ "jump": {
+  "at": [
+   64,
+   59.5
+  ],
+  "price": 100,
+  "to": [
+   {
+    "name": "호수",
+    "at": [
+     112,
+     45
+    ]
+   },
+   {
+    "name": "동굴",
+    "at": [
+     24,
+     16
+    ]
+   },
+   {
+    "name": "빙하",
+    "at": [
+     108,
+     86
+    ]
+   },
+   {
+    "name": "봉우리",
+    "at": [
+     114,
+     18
+    ]
+   }
+  ]
  },
  "recruit": {
   "draw": {
@@ -30,19 +68,30 @@
     56,
     57
    ],
-   "price": 800,
+   "price": 1500,
    "pool": {
-    "gunner": 16,
-    "blade": 16,
-    "rider": 14,
-    "torch": 14,
-    "walker": 9,
-    "strider": 9,
-    "eye": 8,
-    "storm": 3,
-    "hero2": 3,
-    "none": 4,
-    "ticket": 4
+    "gunner": 13.5,
+    "blade": 13.5,
+    "rider": 13.5,
+    "torch": 13.5,
+    "walker": 9.0,
+    "strider": 9.0,
+    "eye": 9.0,
+    "marine2": 3,
+    "rare": 8,
+    "ticket*2": 6
+   },
+   "rare": {
+    "walker": 6.0,
+    "strider": 6.0,
+    "eye": 6.0,
+    "storm": 12.0,
+    "hero2": 12.0,
+    "marine2": 12.0,
+    "fire2": 12.0,
+    "goon2": 12.0,
+    "zeal2": 12.0,
+    "ticket*3": 8
    }
   },
   "merge": {
@@ -50,48 +99,106 @@
     72,
     57
    ],
-   "price": 100,
-   "rules": [
-    {
-     "stars": 1,
-     "count": 2,
-     "give": {
-      "walker": 25,
-      "strider": 25,
-      "eye": 25,
-      "storm": 4,
-      "hero2": 4,
-      "none": 10,
-      "ticket": 7
-     }
+   "sums": {
+    "2": {
+     "gunner": 12.5,
+     "blade": 12.5,
+     "rider": 12.5,
+     "torch": 12.5,
+     "walker": 16.67,
+     "strider": 16.67,
+     "eye": 16.67
     },
-    {
-     "stars": 2,
-     "count": 2,
-     "give": {
-      "storm": 38,
-      "hero2": 38,
-      "legend1": 5,
-      "legend2": 4,
-      "none": 15
-     }
+    "3": {
+     "gunner": 9.5,
+     "blade": 9.5,
+     "rider": 9.5,
+     "torch": 9.5,
+     "walker": 4.0,
+     "strider": 4.0,
+     "eye": 4.0,
+     "storm": 8.33,
+     "hero2": 8.33,
+     "marine2": 8.33,
+     "fire2": 8.33,
+     "goon2": 8.33,
+     "zeal2": 8.33
     },
-    {
-     "stars": 3,
-     "count": 2,
-     "give": {
-      "legend1": 44,
-      "legend2": 44,
-      "none": 12
-     }
+    "4": {
+     "walker": 8.33,
+     "strider": 8.33,
+     "eye": 8.33,
+     "storm": 10.33,
+     "hero2": 10.33,
+     "marine2": 10.33,
+     "fire2": 10.33,
+     "goon2": 10.33,
+     "zeal2": 10.33,
+     "rare": 13
+    },
+    "5": {
+     "gunner": 3.0,
+     "blade": 3.0,
+     "rider": 3.0,
+     "torch": 3.0,
+     "storm": 4.17,
+     "hero2": 4.17,
+     "marine2": 4.17,
+     "fire2": 4.17,
+     "goon2": 4.17,
+     "zeal2": 4.17,
+     "legend1": 9.5,
+     "legend2": 9.5,
+     "legend3": 9.5,
+     "legend4": 9.5,
+     "rare": 12,
+     "rare*2": 13
+    },
+    "6": {
+     "gunner": 2.5,
+     "blade": 2.5,
+     "rider": 2.5,
+     "torch": 2.5,
+     "walker": 4.0,
+     "strider": 4.0,
+     "eye": 4.0,
+     "walker*2": 4.33,
+     "strider*2": 4.33,
+     "eye*2": 4.33,
+     "legend1": 9.5,
+     "legend2": 9.5,
+     "legend3": 9.5,
+     "legend4": 9.5,
+     "rare*2": 14,
+     "rare*3": 13
+    },
+    "7": {
+     "gunner*2": 3.0,
+     "blade*2": 3.0,
+     "rider*2": 3.0,
+     "torch*2": 3.0,
+     "walker": 4.33,
+     "strider": 4.33,
+     "eye": 4.33,
+     "legend1": 12.5,
+     "legend2": 12.5,
+     "legend3": 12.5,
+     "legend4": 12.5,
+     "rare*2": 25
+    },
+    "8": {
+     "legend1": 21.25,
+     "legend2": 21.25,
+     "legend3": 21.25,
+     "legend4": 21.25,
+     "rare*3": 15
     }
-   ]
+   }
   }
  },
  "upgrade": {
-  "first": 60,
-  "step": 14,
-  "max": 100
+  "first": 10,
+  "step": 3
  },
  "exchange": [
   [
@@ -144,7 +251,7 @@
    "unit": "Terran Vulture",
    "name": "오토바이",
    "stars": 1,
-   "hp": 950,
+   "hp": 1000,
    "armor": 1,
    "hit": 52,
    "bonus": 6,
@@ -194,11 +301,11 @@
    "unit": "Protoss Archon",
    "name": "아칸",
    "stars": 3,
-   "hp": 6400,
+   "hp": 11100,
    "armor": 8,
-   "hit": 150,
-   "bonus": 18,
-   "note": "둘레까지 함께 때립니다.",
+   "hit": 255,
+   "bonus": 32,
+   "note": "둘레까지 때리고 보호막이 저절로 찹니다.",
    "skill": {
     "type": "shield",
     "every": 15
@@ -209,32 +316,145 @@
    "unit": "Jim Raynor (Vulture)",
    "name": "질주하는 레이너",
    "stars": 3,
-   "hp": 5600,
+   "hp": 9600,
    "armor": 8,
-   "hit": 190,
+   "hit": 330,
+   "bonus": 38,
+   "note": "지뢰를 깔고 다닙니다. 모이면 적 발밑으로 옮깁니다.",
+   "skill": {
+    "type": "mine",
+    "every": 6,
+    "unit": "Spider Mine",
+    "name": "레이너의 지뢰",
+    "count": 1,
+    "cap": 5,
+    "burst": 3,
+    "hit": 900
+   }
+  },
+  "marine2": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "돌격하는 레이너",
+   "stars": 3,
+   "hp": 9000,
+   "armor": 8,
+   "hit": 180,
    "bonus": 22,
-   "note": "아주 빠르고 한 방이 셉니다."
+   "note": "멀리서 쏩니다. 공중도 때립니다."
+  },
+  "fire2": {
+   "unit": "Gui Montag (Firebat)",
+   "name": "구이 몬태그",
+   "stars": 3,
+   "hp": 13800,
+   "armor": 10,
+   "hit": 104,
+   "bonus": 14,
+   "note": "튼튼하고 여럿을 태웁니다."
+  },
+  "goon2": {
+   "unit": "Fenix (Dragoon)",
+   "name": "피닉스 드라군",
+   "stars": 3,
+   "hp": 11100,
+   "armor": 9,
+   "hit": 390,
+   "bonus": 48,
+   "note": "큰 적에게 아주 셉니다."
+  },
+  "zeal2": {
+   "unit": "Fenix (Zealot)",
+   "name": "피닉스 검사",
+   "stars": 3,
+   "hp": 14850,
+   "armor": 11,
+   "hit": 154,
+   "bonus": 20,
+   "note": "앞에서 잘 버팁니다."
   },
   "legend1": {
    "unit": "Tassadar/Zeratul (Archon)",
    "name": "빛의 아칸",
    "stars": 4,
-   "hp": 15000,
+   "hp": 29250,
    "armor": 14,
-   "hit": 340,
-   "bonus": 40,
-   "note": "혼자서도 떼를 막습니다.",
+   "hit": 660,
+   "bonus": 78,
+   "note": "혼자서도 떼를 막고 보호막이 금방 찹니다.",
+   "skill": {
+    "type": "shield",
+    "every": 8
+   },
    "shield": 2000
   },
   "legend2": {
    "unit": "Alan Schezar (Goliath)",
    "name": "앨런 셰자르",
    "stars": 4,
-   "hp": 13500,
+   "hp": 26400,
    "armor": 14,
-   "hit": 330,
-   "bonus": 40,
-   "note": "멀리서 다 부숩니다."
+   "hit": 645,
+   "bonus": 78,
+   "note": "가지고 있으면 환전할 때 절반을 더 받습니다.",
+   "skill": {
+    "type": "greed",
+    "percent": 150
+   }
+  },
+  "legend3": {
+   "unit": "Alexei Stukov (Ghost)",
+   "name": "스투코프",
+   "stars": 4,
+   "hp": 22500,
+   "armor": 12,
+   "hit": 645,
+   "bonus": 78,
+   "note": "전투기를 불러 둘레를 때립니다.",
+   "skill": {
+    "type": "strike",
+    "every": 7,
+    "unit": "Protoss Scout",
+    "name": "스투코프의 전투기",
+    "count": 3,
+    "hit": 400
+   }
+  },
+  "legend4": {
+   "unit": "Zeratul (Dark Templar)",
+   "name": "제라툴",
+   "stars": 4,
+   "hp": 24300,
+   "armor": 13,
+   "hit": 825,
+   "bonus": 98,
+   "note": "그림자 병사가 모여 점점 세집니다.",
+   "skill": {
+    "type": "grow",
+    "every": 5,
+    "count": 1,
+    "need": 5,
+    "cap": 4,
+    "chain": [
+     {
+      "unit": "Zerg Broodling",
+      "name": "그림자",
+      "hp": 900,
+      "hit": 70
+     },
+     {
+      "unit": "Protoss Dark Templar",
+      "name": "그림자 칼잡이",
+      "hp": 3000,
+      "hit": 260
+     },
+     {
+      "unit": "Infested Kerrigan (Infested Terran)",
+      "name": "그림자 대장",
+      "hp": 9000,
+      "hit": 500
+     }
+    ]
+   }
   }
  },
  "foes": {
@@ -255,9 +475,9 @@
   "fang": {
    "unit": "Devouring One (Zergling)",
    "name": "큰 늑대",
-   "hp": 800,
+   "hp": 1000,
    "armor": 6,
-   "hit": 46
+   "hit": 60
   },
   "bat": {
    "unit": "Zerg Mutalisk",
@@ -269,16 +489,16 @@
   "hunter": {
    "unit": "Hunter Killer (Hydralisk)",
    "name": "왕가시벌레",
-   "hp": 1900,
+   "hp": 3040,
    "armor": 12,
-   "hit": 210
+   "hit": 315
   },
   "horn": {
    "unit": "Zerg Ultralisk",
    "name": "뿔괴수",
-   "hp": 7000,
+   "hp": 11900,
    "armor": 18,
-   "hit": 260
+   "hit": 520
   },
   "spine": {
    "unit": "Zerg Sunken Colony",
@@ -290,9 +510,9 @@
   "beast": {
    "unit": "Torrasque (Ultralisk)",
    "name": "얼음 괴수",
-   "hp": 180000,
+   "hp": 252000,
    "armor": 40,
-   "hit": 900
+   "hit": 1170
   }
  },
  "land": {
@@ -391,7 +611,7 @@
      "foes": {
       "wolf": 5
      },
-     "groups": 5
+     "groups": 4
     }
    ],
    "guards": {
@@ -435,13 +655,13 @@
       "wolf": 5,
       "spit": 1
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "spit": 3
      },
-     "groups": 4
+     "groups": 3
     }
    ],
    "guards": {
@@ -484,14 +704,14 @@
      "foes": {
       "wolf": 6
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
       "spit": 2,
       "wolf": 2
      },
-     "groups": 4
+     "groups": 3
     }
    ],
    "guards": {
@@ -534,13 +754,13 @@
      "foes": {
       "fang": 3
      },
-     "groups": 5
+     "groups": 4
     },
     {
      "foes": {
       "spit": 3
      },
-     "groups": 5
+     "groups": 4
     }
    ],
    "guards": {
@@ -591,7 +811,7 @@
       "fang": 3,
       "spit": 1
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
@@ -640,7 +860,7 @@
      "foes": {
       "fang": 3
      },
-     "groups": 5
+     "groups": 4
     },
     {
      "foes": {
@@ -695,7 +915,7 @@
       "hunter": 2,
       "fang": 2
      },
-     "groups": 6
+     "groups": 5
     },
     {
      "foes": {
@@ -727,12 +947,12 @@
  },
  "base": {
   "at": [
-   23,
-   84
+   22.5,
+   83
   ],
   "r": [
-   20,
-   9
+   22.5,
+   13
   ],
   "high": 1
  },
@@ -884,7 +1104,8 @@
    "armor": 18,
    "reward": {
     "score": 18000,
-    "tickets": 3
+    "tickets": 1,
+    "rare": 1
    },
    "burst": [
     {
@@ -974,7 +1195,7 @@
    "foe": "fang",
    "kills": 40,
    "reward": {
-    "tickets": 2
+    "rare": 1
    }
   }
  ],
@@ -1025,6 +1246,8 @@
   "draw": "소환사",
   "merge": "합성술사",
   "ticket": "소환권",
+  "rare": "고급 소환권",
+  "jump": "차원술사",
   "clutter": {
    "Zerg Creep Colony": "얼음 혹",
    "Zerg Spore Colony": "얼음 버섯",
@@ -1034,7 +1257,7 @@
  },
  "texts": {
   "title": "뽑아 키우기 - 눈보라 산",
-  "description": "랜덤으로 뽑은 용사를 합치고 키워서 얼음 괴수를 잡으세요. 합치기는 꽝이 있습니다. 1~5인.",
+  "description": "랜덤으로 뽑은 용사를 합치고 키워서 얼음 괴수를 잡으세요. 별이 달라도 둘을 합칠 수 있습니다. 1~${players}인.",
   "forces": [
    "용사들",
    "얼음 괴물"
@@ -1042,15 +1265,15 @@
   "board": "점수",
   "briefing": [
    "소환권 3장으로 시작합니다. 소환사 앞에 세우면 랜덤으로 용사가 나옵니다.",
-   "별이 같은 용사 둘을 합성술사에게 데려가면 더 센 용사가 나옵니다. 꽝도 있습니다.",
+   "용사 둘을 합성술사에게 데려가면 하나로 합칩니다. 별 합계가 클수록 센 용사가 나오지만, 낮은 용사가 나올 때도 있습니다.",
    "제단 셋을 부수면 얼어붙은 심장으로 가는 길이 열립니다."
   ],
-  "objectives": "\\x03할 일\\x02: \\x04제단 3곳\\x02을 부수고 서쪽의 \\x04${gate}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 용사가 없고 뽑을 돈도 없으면 패배\n\n\\x03${draw}\\x02: 소환권을 세우거나, 용사를 데려가 미네랄 \\x04${draw_price}\\x02을 내면 하나 뽑습니다.\n\\x03${merge}\\x02: 별이 같은 용사 \\x04둘\\x02을 데려가면 합칩니다.\n\\x03${exchange}\\x02: 점수 \\x04${points}\\x02점을 미네랄 \\x04${ore로}\\x02 바꿉니다.\n\\x03${heal}\\x02: 옆에 있으면 다 낫습니다. 밖에서는 점수 \\x04${field_score}\\x02점이 듭니다.",
+  "objectives": "\\x03할 일\\x02: \\x04제단 3곳\\x02을 부수고 서쪽의 \\x04${gate}\\x02 부수기\n\\x07승리\\x02: 거기서 나온 \\x04${boss를}\\x02 잡으면 승리\n\\x06패배\\x02: 모두 용사도 ${ticket}도 없으면 패배\n\n\\x03${draw}\\x02: 소환권을 세우거나, 용사를 데려가 미네랄을 내면 하나 뽑습니다.\n\\x03${merge}\\x02: 용사를 아무나 \\x04둘\\x02 넣으면 \\x04별 합계\\x02에 따라 새 용사가 나옵니다.\n\\x03${exchange}\\x02: 옆에 서 있으면 점수를 미네랄로 바꿉니다.\n\\x03${heal}\\x02: 옆에 있으면 다 낫습니다. 밖에서는 점수가 듭니다.\n\\x03${jump}\\x02: 돈을 받고 한 명씩 \\x06위험한 곳\\x02 가운데 하나로 보냅니다.",
   "start": "\\x03소환권을 소환사 앞에 세우세요.\\x02 용사가 랜덤으로 나옵니다.",
   "tips": [
    {
     "seconds": 50,
-    "text": "별이 같은 용사 둘을 \\x03합성술사\\x02에게 데려가면 더 센 용사가 나옵니다."
+    "text": "용사 둘을 \\x03합성술사\\x02에게 데려가면 합칩니다. 별이 달라도 됩니다."
    },
    {
     "seconds": 150,
@@ -1059,7 +1282,9 @@
   ],
   "got": "\\x03${stars}\\x02 \\x04${unit}\\x02 등장! ${note}",
   "ticket": "\\x07소환권이 나왔습니다!\\x02",
-  "blank": "\\x06꽝!\\x02 아무것도 안 나왔습니다.",
+  "rare": "\\x07고급 소환권이 나왔습니다!\\x02 소환사 앞에 세우세요.",
+  "banked": "\\x03${stars}\\x02 하나를 넣었습니다. \\x03하나 더 넣으면 합칩니다.\\x02",
+  "jumped": "\\x06${place로} 떨어졌습니다!\\x02 둘레에 적이 많습니다.",
   "broken": "\\x07${site} 파괴!\\x02 모두 \\x04${prize}\\x02",
   "locked": "\\x06얼음에 막혀 있습니다.\\x02 제단 셋을 모두 부숴야 합니다.",
   "ambush": "\\x06눈 속에서 괴물이 튀어나옵니다!\\x02",
@@ -1067,6 +1292,9 @@
   "feat": "\\x07${foe} ${kills}마리!\\x02 \\x04${prize}\\x02",
   "boss": "\\x06${boss가} 깨어났습니다!\\x02",
   "victory": "\\x07${boss를} 잡았습니다. 승리!",
-  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다치면 바로 돌아오세요."
+  "defeat": "\\x06모두 쓰러졌습니다. 패배!\\x02 다치면 바로 돌아오세요.",
+  "healed": "\\x07용사들의 상처가 다 나았습니다!",
+  "aided": "\\x07용사들의 상처가 다 나았습니다!",
+  "traded": "\\x07미네랄 +${gain}!"
  }
 }
