@@ -9,13 +9,15 @@ import sys
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
 
-MOST_PEOPLE = 7              # P8 은 진행을 맡고 혼자일 때 상대가 되는 컴퓨터다
+# 아무 말이 없으면 배운 맵이 노는 방식이다 (NOTES.md 의 '배운 맵'). host 만 다르다: 혼자서도 시작되려면 컴퓨터 자리가 있어야 한다
+ORIGINAL = {"bracket": "knockout", "seeding": "fixed", "order": "listed", "swap": True, "after_last": "last", "fill": False,
+            "win": "wipe", "overtime": "none", "best_of": 1, "watch": "arenas", "host": "computer"}
 SIDES = ("left", "right")
 RING = 2                     # 경기장 밖으로 나간 유닛을 잡는 띠의 두께
 
 
 KINDS = ("knockout", "league", "ladder", "double")
-MOST_GAMES = 10              # 한 대회의 경기 수. 이보다 많으면 변수 자리가 모자라고 기다림도 길다
+MOST_GAMES = 28              # 한 대회의 경기 수. 여덟이 모두 한 번씩 붙는 만큼이다. 변수 자리는 engine.variables 가 따로 본다
 
 
 def schedule(kind, seats: int) -> list[tuple]:
@@ -51,12 +53,25 @@ def schedule(kind, seats: int) -> list[tuple]:
     return out
 
 
+def filled(design: dict) -> dict:
+    """설계가 안 적은 규칙을 원본 방식으로 채운다: 시간 제한 없음, 비기면 이길 때까지 다시, 목표 점수까지 계속, 받자마자 경기장으로."""
+    d = {"seats": 8, "draw_limit": None, "max_cups": None} | design
+    for key, usual in (("rules", ORIGINAL), ("seconds", {"ready": 0})):
+        if isinstance(d.get(key, {}), dict):
+            d[key] = usual | d.get(key, {})
+    if isinstance(d["rules"], dict) and d["rules"]["host"] == "player":     # 컴퓨터가 없으면 볼 일이 없는 칸
+        d = {"cpu_size": 1, "solo_cups": 1} | d
+    return d
+
+
 class Bracket:
     """대진표를 읽어 자리 번호로 바꾼다. 자리 번호는 경기 n 의 왼쪽이 2n-1, 오른쪽이 2n 이고 0 은 이번 대회가 끝난 것이다."""
 
     def __init__(self, design: dict):
         self.seats, rules = design["seats"], design["rules"]
-        self.people = min(self.seats, MOST_PEOPLE)
+        # 컴퓨터(P8)가 진행하면 사람은 7명까지, 사람이 진행하면 8명까지다
+        self.computer = rules["host"] == "computer"
+        self.people = min(self.seats, 7 if self.computer else 8)
         self.shuffle = rules["seeding"] == "shuffle"
         self.table = schedule(rules["bracket"], self.seats)
         self.count, self.games = len(self.table), range(1, len(self.table) + 1)
@@ -149,8 +164,11 @@ class Bracket:
 def cpu_army(card: dict, side: str, units: dict) -> dict:
     """빈자리를 채우는 컴퓨터가 쓸 부대. 카드에 cpu 가 없으면 컴퓨터가 못 쓰는 유닛만 뺀다."""
     facts = units["fighters"]
-    return card.get("cpu", {}).get(side) or {
-        u: n for u, n in card[side].items() if facts[u].get("cpu", True) or facts[u].get("detector")}
+    usable = lambda s: {u: n for u, n in card[s].items() if facts[u].get("cpu", True) or facts[u].get("detector")}
+    mine = card.get("cpu", {}).get(side) or usable(side)
+    if "leader" in card or any(not facts[u].get("support") for u in mine):
+        return mine
+    return usable(SIDES[1 - SIDES.index(side)])      # 쓸 유닛이 하나도 없으면 상대편 부대로 대신한다
 
 
 # --- 로케이션 이름. 맵에 남는 글이라 뜻만 담은 영문으로 둔다 ---

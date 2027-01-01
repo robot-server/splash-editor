@@ -14,14 +14,16 @@ import scmap
 import bracket
 import engine
 import fight
+import kinds
 import layout
+import unit_facts
 import spawn_spots
 from layout import SIDES, Bracket
 
 KEYS = {"concept", "choices", "aim", "seats", "rules", "map", "terrain", "decor", "arenas", "rooms", "board", "markers", "cards",
         "win_points", "goal", "max_cups", "solo_cups", "solo_goal", "draw_limit", "cpu_size", "seconds", "theme", "units", "bend"}
 OPTIONAL = {"decor", "units", "solo_goal", "bend"}
-# 규칙마다 고를 수 있는 것과 뜻. 안 적으면 이 글이 그대로 나와 무엇을 정해야 하는지 알려 준다
+# 규칙마다 고를 수 있는 것과 뜻. 안 적으면 원본 방식(layout.ORIGINAL)이다
 RULES = {
     "bracket": "대진: knockout(지면 끝) league(모두 한 번씩) ladder(이긴 사람이 남기) double(한 번 져도 다시) 또는 [[1, 2], [\"W1\", 3], …] 표",
     "seeding": "자리: fixed(늘 같은 상대) shuffle(대회마다 섞기)",
@@ -30,22 +32,19 @@ RULES = {
     "after_last": "조합이 다 나온 뒤: last(마지막 것을 되풀이) loop(처음부터 다시, 랜덤이면 새로 섞기)",
     "fill": "빈자리에 컴퓨터를 넣을지: true false(부전승). 혼자일 때는 늘 컴퓨터가 상대한다",
     "win": "이기는 법: wipe(다 잡기) leader(cards 의 leader 잡기) 또는 {\"hold\": 초, \"size\": [너비, 높이], \"marker\": 유닛}(가운데 차지하기. 다 잡아도 이긴다)",
-    "overtime": "시간이 다 되면: drain(하나씩 죽기) shrink(바깥부터 못 쓰게 되기) count(그 자리에서 많이 남은 쪽이 승리)",
+    "overtime": "시간이 다 되면: none(시간 제한 없음, 끝까지 싸우기) drain(하나씩 죽기) shrink(바깥부터 못 쓰게 되기) count(그 자리에서 많이 남은 쪽이 승리)",
     "best_of": "한 경기를 몇 판으로: 1, 3, 5, 7. 단계마다 다르면 [1, 1, 3]",
+    "host": "진행: computer(컴퓨터 P8. 사람 7명까지, 혼자서도 됨) player(사람 가운데 맨 앞 번호. 8명까지, 누가 나가도 이어지고 혼자서는 안 됨)",
     "watch": "처음부터 밝힐 곳: arenas(모든 경기장, 구경용) own(자기 경기만) all(맵 전체, bend.watch_all 에 까닭)"}
-CHOICE = {"seeding": ("fixed", "shuffle"), "after_last": ("last", "loop"), "overtime": ("drain", "shrink", "count"),
+CHOICE = {"seeding": ("fixed", "shuffle"), "after_last": ("last", "loop"), "overtime": ("none", "drain", "shrink", "count"), "host": ("computer", "player"),
           "watch": ("arenas", "own", "all"), "swap": (True, False), "fill": (True, False)}
-BEND = {"one_sided": "한쪽이 늘 이기는 조합", "hand": "손을 써도 나을 것이 없는 조합", "watch_all": "맵 전체 밝히기"}
+BEND = {"one_sided": "한쪽이 늘 이기는 조합", "hand": "손을 써도 나을 것이 없는 조합", "watch_all": "맵 전체 밝히기",
+        "fewer": "사람 자리를 다 안 쓰기"}
 COMMON = {"goal", "win", "last_win", "solo_cups", "solo_goal", "max_cups", "draws", "hold"}
 MARKERS = ("wait", "fight", "won", "lost")
-STAY = 2                                        # unit-stats 의 ai_human_idle: 시키지 않으면 제자리에 서 있다 (크리터는 166)
 STANDS = ("Terran Beacon", "Zerg Beacon", "Protoss Beacon", "Terran Flag Beacon", "Zerg Flag Beacon", "Protoss Flag Beacon",
           "Terran Supply Depot", "Protoss Pylon", "Power Generator", "Psi Disrupter", "Khaydarin Crystal Formation")
-NOT_MARKERS = {"Zerg Broodling": "조금 지나면 저절로 죽습니다", "Zerg Egg": "부화하려는 알입니다", "Lurker Egg": "부화하려는 알입니다",
-               "Infested Terran": "터집니다",
-               **dict.fromkeys(("Zerg Zergling", "Devouring One (Zergling)"), "버로우가 열린 맵에서는 땅에 숨어 표시가 안 보입니다"),
-               **dict.fromkeys(("Terran SCV", "Zerg Drone", "Protoss Probe"), "못 쓰는 건설 버튼이 뜹니다")}
-SECONDS = {"ready": (1, 30), "fight": (15, 600), "overtime": (.3, 10), "shrink": (2, 60), "result": (1, 15), "rest": (1, 30), "ending": (3, 20)}
+SECONDS = {"ready": (0, 30), "fight": (15, 600), "overtime": (.3, 10), "shrink": (2, 60), "result": (1, 15), "rest": (1, 30), "ending": (3, 20)}
 LONGEST_LINE = 45
 # 게임 안 글의 색: 기본, 노랑(제목·알림), 흰색(숫자·이름), 빨강(지는 것), 초록(이기는 것). 화면이 다른 글은 뺀다
 COLORS, PLAIN = "\x02\x03\x04\x06\x07\n", ("title", "description", "briefing", "forces")
@@ -68,9 +67,9 @@ FORMS = {
     "cards[]": ("left right", "cpu leader"),
     "cards[].cpu": ("", "left right"),
     "cards[].leader": ("left right", ""),
-    "seconds": ("ready fight result rest ending", "overtime shrink"),
+    "seconds": ("ready result rest ending", "fight overtime shrink"),
     "units": ("", "fighters stats levels"),
-    "units.fighters{}": ("", "tech upgrade speed reach body energy support stealth detector flyer cpu becomes"),
+    "units.fighters{}": ("", "tech upgrade speed reach body energy support spell stealth detector flyer cpu hangar becomes"),
     "units.stats{}": ("", "hp shields armor damage"),
     "units.levels": ("", "attack armor"),
     "bend": ("", " ".join(BEND)),
@@ -97,9 +96,11 @@ def note(text: str) -> str:
 def messages(d: dict) -> dict[str, set]:
     """이 규칙에서 나오는 글과 채워 넣을 수 있는 값."""
     b, rules = Bracket(d), d["rules"]
-    out = {"cup": {"cup"}, "solo": set(), "versus": {"color"}, "versus_computer": set(), "armies": {"mine", "foe"}, "my_army": {"mine"},
-           "go": set(), "overtime": set(), "win": set(), "lose": set(), "bye": set(), "draw": set(), "draw_out": set(),
-           "victory": set(), "defeat": set(), "solo_fail": set()}
+    out = {"cup": {"cup"}, "solo": set(), "versus": {"color"}, "armies": {"mine", "foe"}, "go": set(), "win": set(), "lose": set(),
+           "bye": set(), "draw": set(), "victory": set(), "defeat": set(), "solo_fail": set()}
+    out |= {"versus_computer": set(), "my_army": {"mine"}} if b.computer else {}
+    out |= {"overtime": set()} if rules["overtime"] != "none" else {}
+    out |= {"draw_out": set()} if d["draw_limit"] else {}
     out |= {"champion": set(), "champion_other": {"color"}} if b.final else {}
     out |= {"lose_next": set()} if any(b.down.values()) else {}
     out |= {"set_win": set(), "set_lose": set()} if "w0" in engine.node_vars(d) else {}
@@ -142,8 +143,6 @@ def forms(d: dict) -> list[str]:
 
 def shape(d: dict) -> list[str]:
     """빠진 칸, 값이 안 맞는 칸, 이어지지 않는 대진."""
-    if "rules" not in d:
-        return ["설계에 rules 가 없습니다. 놀이의 규칙을 하나씩 고르세요"] + [f"rules.{k} — {v}" for k, v in RULES.items()]
     bad = [f"설계에 {k} 이(가) 없습니다. NOTES.md 의 '설계 파일 형식' 을 보세요" for k in sorted(KEYS - OPTIONAL - set(d))]
     bad += [f"모르는 항목 {k}: 이 골격에 없는 규칙이면 --extra-triggers 로 얹으세요" for k in sorted(set(d) - KEYS)]
     bad = bad or forms(d)
@@ -157,7 +156,10 @@ def shape(d: dict) -> list[str]:
     if not (win in ("wipe", "leader") or isinstance(win, dict) and {"hold", "size"} <= set(win) <= {"hold", "size", "marker"} and 3 <= win["hold"] <= 120):
         bad.append(f"rules.win: {win!r} 는 안 됩니다. {RULES['win']}")
     if type(d["seats"]) is not int or not 2 <= d["seats"] <= 8:
-        return bad + ["seats 는 2~8 이어야 합니다. 사람은 7명까지이고 8이면 마지막 자리는 비어 있습니다"]
+        return bad + ["seats 는 2~8 이어야 합니다. rules.host 가 computer 면 사람은 7명까지라 8이면 마지막 자리는 비어 있습니다"]
+    full = 7 if rules["host"] == "computer" else 8
+    if d["seats"] < full and "fewer" not in d.get("bend", {}):
+        bad.append(f"사람이 {d['seats']}명까지입니다. {full}명까지 됩니다. seats 를 {full} 이상으로 늘리거나, 정말 적게 할 맵이면 bend.fewer 에 까닭(사용자가 한 말)을 적으세요")
     bad += tree(d)
     if bad:
         return bad
@@ -179,21 +181,24 @@ def shape(d: dict) -> list[str]:
         bad.append(f"rules.best_of: {RULES['best_of']}")
     if len(d["choices"]) < 2:
         bad.append("choices 에 플레이어가 계속 하는 고민을 두 가지 이상 적어 주세요")
-    need = {"overtime"} if rules["overtime"] != "count" else set()
-    need |= {"shrink"} if rules["overtime"] == "shrink" else set()
+    if rules["host"] == "player" and rules["fill"]:
+        bad.append("rules.host 가 player 면 컴퓨터가 없어 rules.fill 을 켤 수 없습니다")
+    need = {"none": set(), "count": {"fight"}, "drain": {"fight", "overtime"}, "shrink": {"fight", "overtime", "shrink"}}[rules["overtime"]]
     bad += [f"seconds.{k} 를 적으세요. rules.overtime 이 {rules['overtime']} 이면 씁니다" for k in sorted(need - set(d["seconds"]))]
     bad += [f"seconds.{k} 는 {lo}~{hi}초 안이어야 합니다. 지금 {d['seconds'][k]}"
             for k, (lo, hi) in SECONDS.items() if k in d["seconds"] and not lo <= d["seconds"][k] <= hi]
-    if not 2 <= d["draw_limit"] <= 5:
-        bad.append("draw_limit 는 2~5 여야 합니다. 1이면 재경기가 없고, 너무 크면 비기기만 하는 둘 때문에 모두가 기다립니다")
-    if not 1 <= d["solo_cups"] <= d["max_cups"] <= 60:
-        bad.append("solo_cups 는 1 이상 max_cups 이하, max_cups 는 60 이하여야 합니다")
+    if d["draw_limit"] is not None and not 2 <= d["draw_limit"] <= 5:
+        bad.append("draw_limit 는 2~5 이거나 안 적어야 합니다(안 적으면 이길 때까지 다시 붙습니다)")
+    if not 1 <= d["solo_cups"] <= (d["max_cups"] or 60) <= 60:
+        bad.append("solo_cups 는 1 이상 max_cups 이하, max_cups 는 60 이하이거나 안 적어야 합니다(안 적으면 goal 을 채울 때까지 계속합니다)")
+    if not d["goal"] and not d["max_cups"]:
+        bad.append("goal 과 max_cups 가 둘 다 없으면 끝나지 않습니다. 하나는 적으세요")
     if not d["goal"] and not d.get("solo_goal"):
         bad.append("goal 이 null 이면(대회를 다 치르고 1등이 승리) 혼자일 때의 목표 solo_goal 을 적으세요")
     if bad:
         return bad
     goal, most = d.get("solo_goal") or d["goal"], b.most(engine.per_round(d["win_points"], b.rounds), None, d["solo_cups"])
-    if goal > most:
+    if goal > most and b.computer:
         bad.append(f"혼자서는 대회 {d['solo_cups']}번을 다 이겨도 {most}점이라 {goal}점을 못 채웁니다. solo_cups 를 늘리거나 solo_goal 을 낮추세요")
     aim = d["aim"]
     if not 1 <= aim["people"] <= b.people or aim["difficulty"] not in LEVELS or not (len(aim["minutes"]) == 2 and 1 <= aim["minutes"][0] <= aim["minutes"][1] <= 180):
@@ -213,7 +218,7 @@ def tree(d: dict) -> list[str]:
         return ["rules.bracket: double 은 4자리만, league 는 3자리부터입니다. 다른 수면 표로 적으세요"]
     table, bad, used = layout.schedule(kind, seats), [], []
     if len(table) > layout.MOST_GAMES:
-        return [f"rules.bracket: 한 대회가 {len(table)}경기입니다. {layout.MOST_GAMES}경기까지만 됩니다. seats 를 줄이거나 표로 적으세요"]
+        return [f"rules.bracket: 한 대회가 {len(table)}경기입니다. {layout.MOST_GAMES}경기까지만 됩니다. 표로 적어 경기 수를 줄이세요"]
     for n, sides in enumerate(table, 1):
         for who in sides if len(sides) == 2 else ():
             ok = type(who) is int and 1 <= who <= seats or isinstance(who, str) and re.fullmatch(r"[WL]\d+", who) and 1 <= int(who[1:]) < n
@@ -254,12 +259,9 @@ def cards(d: dict, units: dict) -> list[str]:
             for u, n in army.items():
                 if u not in fighters:
                     known = False
-                    bad.append(f"{i}번 조합의 {u}: " + units["blocked"].get(
-                        u, "units.json 에 없습니다. 쓰려면 설계의 units.fighters 에 그 유닛의 사실을 한 줄 적으세요"))
+                    bad.append(f"{i}번 조합의 {u}: {kinds.trouble(u)}")
                 elif u not in names:
                     bad.append(f"theme.names 에 {u} 의 이름을 적어 주세요")
-                if u in engine.VAR_UNITS:
-                    bad.append(f"{i}번 조합의 {u}: 진행에 쓰는 변수 자리라 죽으면 대진이 깨집니다. 다른 유닛을 고르세요")
                 if not isinstance(n, int) or n < 1:
                     bad.append(f"{i}번 조합의 {u}: 수는 1 이상의 정수여야 합니다")
             if sum(army.values()) > 24:
@@ -269,29 +271,42 @@ def cards(d: dict, units: dict) -> list[str]:
         for (side, army), (other, foes) in (armies, armies[::-1]):
             fact = lambda u: fighters[u]
             killers = [u for u in army if not fact(u).get("support")]
+            if side == "left" and d["rules"]["overtime"] == "none":      # 둘만 남으면 서로 못 때려 안 끝나는 짝
+                stats = fight.table(units)
+                hits = lambda u, v: fact(u).get("spell") and (u != "Zerg Lurker" or not fact(v).get("flyer")) or stats[u]["guns"][bool(fact(v).get("flyer"))]
+                for u, v in [(u, v) for u in killers for v in foes if not fact(v).get("support") and not hits(u, v) and not hits(v, u)][:1]:
+                    bad.append(note(f"{i}번 조합: {u} 와 {v} 만 남으면 서로 못 때려 경기가 안 끝납니다. 유닛을 바꾸거나 rules.overtime 을 고르세요"))
             if not killers:
                 bad.append(f"{i}번 조합의 {side}: 상대를 잡을 수 있는 유닛이 없습니다")
                 continue
             if any(fact(u).get("stealth") for u in foes) and not any(fact(u).get("detector") for u in army):
                 bad.append(f"{i}번 조합: {other} 에 숨는 유닛이 있는데 {side} 에 볼 유닛이 없습니다. "
-                           "Protoss Observer 나 Zerg Overlord 를 넣으세요")
+                           f"숨은 유닛을 보는 유닛({', '.join(u for u, f in fighters.items() if f.get('detector'))} 따위)을 하나 넣으세요")
             stats = fight.table(units)
             for air in {bool(fact(u).get("flyer")) for u in foes if not fact(u).get("support")}:
-                if not any(stats[u]["guns"][air] or u in ("Protoss High Templar", "Zerg Lurker") and not air for u in killers):
+                if not any(stats[u]["guns"][air] or fact(u).get("spell") and not (air and u == "Zerg Lurker") for u in killers):
                     bad.append(f"{i}번 조합의 {side}: 상대의 {'공중' if air else '지상'} 유닛을 때릴 수 없습니다")
-        for side in SIDES:
+        for side in SIDES if d["rules"]["win"] == "leader" else ():
+            if card[side].get(chief := card.get("leader", {}).get(side)) != 1:
+                bad.append(f"cards[{i}].leader.{side}: 대장 {chief} 은 그 부대에 꼭 1기 있어야 합니다")
+        for side in SIDES if d["rules"]["host"] == "computer" else ():
             theirs = layout.cpu_army(card, side, units)
             gone = sorted(set(card[side]) - set(theirs)) if side not in cpu else []
+            if gone and not set(theirs) <= set(card[side]):
+                bad.append(note(f"{i}번 조합의 {side}: 컴퓨터가 쓸 유닛이 없어 상대편 부대로 대신합니다. 다르게 하려면 cards[{i}].cpu.{side} 에 적으세요"))
+                gone = []
             if gone:
                 weak.append(f"cards[{i}].cpu.{side}({', '.join(gone)})")
             chief = card.get("leader", {}).get(side)
-            if d["rules"]["win"] == "leader" and (chief not in card[side] or card[side].get(chief) != 1 or theirs.get(chief) != 1):
-                bad.append(f"cards[{i}].leader.{side}: 대장 {chief} 은 그 부대에 꼭 1기 있어야 하고 컴퓨터 부대에도 있어야 합니다")
+            if d["rules"]["win"] == "leader" and card[side].get(chief) == 1 != theirs.get(chief):
+                bad.append(f"cards[{i}].leader.{side}: 대장 {chief} 은 컴퓨터 부대에도 1기 있어야 합니다")
             if not any(not fighters[u].get("support") for u in theirs):
                 bad.append(f"{i}번 조합의 {side}: 컴퓨터가 쓸 수 있는 유닛이 하나도 없습니다. "
                            f"카드에 cpu.{side} 로 혼자 할 때 컴퓨터가 대신 쓸 부대를 적어 주세요")
             if any(fighters[u].get("cpu") is False and not fighters[u].get("detector") for u in cpu.get(side, {})):
                 bad.append(f"{i}번 조합의 cpu.{side}: 컴퓨터가 못 쓰는 유닛이 있습니다. units.json 의 cpu 를 보세요")
+    used = dict.fromkeys(u for c in d["cards"] for s in SIDES for u in c[s] if u in fighters)
+    bad += [note(f"{u}: {'. '.join(says)}") for u in used if (says := kinds.remarks(u))]
     if weak:
         bad.append(note(f"컴퓨터가 상대할 때는 못 쓰는 유닛이 빠져 부대가 작아집니다. 대신 쓸 부대를 적을 수 있는 곳: {', '.join(weak)}"))
     return bad
@@ -328,8 +343,9 @@ def texts(d: dict) -> list[str]:
             if re.search(r"[을이은와과으]\([를가는과와로]\)", v):
                 bad.append(f"theme.{path}: '을(를)' 같은 표기가 있습니다. 조사가 필요 없게 고쳐 쓰세요")
             fields = {f for _, f, _, _ in string.Formatter().parse(v) if f is not None}
-            if "goal" in fields and not d["goal"]:
-                bad.append(f"theme.{path}: goal 이 null 인데 {{goal}} 을 씁니다. {{max_cups}} 나 {{solo_goal}} 을 쓰세요")
+            for f, key in (("goal", "goal"), ("max_cups", "max_cups"), ("draws", "draw_limit")):
+                if f in fields and not d[key]:
+                    bad.append(f"theme.{path}: {key} 을(를) 안 정했는데 {{{f}}} 을 씁니다. 그 값을 적거나 글에서 빼세요".replace("을(를)", "를"))
             for f in fields - allowed.get(path, COMMON):
                 bad.append(f"theme.{path}: {{{f}}} 는 이 칸에 채워 넣을 수 없는 값입니다")
             if not path.startswith(PLAIN) and set(re.findall(r"[\x00-\x1f]", v)) - set(COLORS):
@@ -369,37 +385,29 @@ def looks(d: dict) -> list[str]:
                   for t in layout.used_types(d) if known and t not in known]
 
 
-def plan(d: dict) -> list[str]:
+def plan(d: dict, units: dict | None = None) -> list[str]:
     """구도: 겹치거나 맵 밖으로 나간 것, 표시 유닛."""
     bad, (w, h) = [], d["map"]["size"]
-    table = {r["name"]: r for r in fight.raw_table().values()}
+    boxes, techs = layout.boxes(d), kinds.opened(d, units or kinds.gather(d))
     for m in dict.fromkeys(u for u in d["markers"].values() if u) if d["board"] else ():
         names = {d["theme"].get("markers", {}).get(k) for k in MARKERS if d["markers"][k] == m}
-        row, why = table.get(m), None
+        why, near = None, min(apart(at, boxes[layout.field(n)]) for k, at in boxes.items() if k.startswith("mark ") for n in range(1, len(d["arenas"]) + 1))
         if len(names) > 1:
             bad.append(f"markers: {m} 을 여러 상태에 쓰면 theme.markers 의 이름도 같아야 합니다. 이름은 유닛 종류마다 하나뿐입니다")
         if any(m in c[s] for c in d["cards"] for s in SIDES):
             why = "조합에도 나와 전멸을 셀 때 섞입니다"
-        elif row is None:
-            why = "그런 유닛이 없습니다"
         elif m in engine.MINE_VARS.values():
             why = "사람마다 값을 적어 두는 자리입니다"
         elif m in STANDS:
             continue
-        elif row["ai_human_idle"] != STAY or row["staredit_group"] & 0x10:
-            why = ("크리터는 가만히 두면 저 혼자 돌아다녀 대진표가 흐트러집니다" if "Critter" in m
-                   else "제자리에 서 있기만 하는 것인지 알 수 없습니다. 건물이면 못 쓰는 버튼도 뜹니다")
-        elif row["flyer"] or row["spellcaster"] or row["permanent_cloak"] or any(
-                g["ground_weapon"] < 130 and g["ground_range"] > 32 for g in (row, table.get(fight.raw_table().get(str(row["subunit1"]), row)["name"]))):
-            why = "날거나, 마법을 쓰거나, 안 보이거나, 멀리 쏘는 유닛은 경기에 끼어듭니다"
-        elif m in NOT_MARKERS:
-            why = NOT_MARKERS[m]
+        else:
+            why, tell = kinds.mark_trouble(m, near, layout.pad_size(d), techs)
+            bad += [note(f"markers 의 {m}: {tell}")] if tell else []
         if why:
-            bad.append(f"markers 의 {m}: {why}. 제자리에 서 있는 지상 유닛(Terran Civilian, 근접 영웅)이나 {', '.join(STANDS)} 가운데서 고르거나 \"\" 로 비우세요")
+            bad.append(f"markers 의 {m}: {why}. 다른 유닛을 고르거나 \"\" 로 비우세요")
     win = d["rules"]["win"]
     if isinstance(win, dict) and win.get("marker") not in (None, *STANDS[:6]):
         bad.append(f"rules.win.marker: 밟고 설 수 있는 {', '.join(STANDS[:6])} 가운데서 고르세요")
-    boxes = layout.boxes(d)
     for name, (l, t, r, b) in boxes.items():
         if not (0 <= l < r <= w and 0 <= t < b <= h):
             bad.append(f"{layout.label(name)} 이 맵 밖으로 나갑니다: {l:g},{t:g} - {r:g},{b:g}")
@@ -429,6 +437,11 @@ def known_terrain(tileset: int) -> set[str]:
     return {v for v in scmap.group_terrain_name(tileset).values() if v}
 
 
+def apart(a, b) -> float:
+    """두 네모 사이의 거리(타일)."""
+    return max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3])
+
+
 def over(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
@@ -438,16 +451,25 @@ def balance(d: dict, units: dict, games: int = 8) -> tuple[list[str], dict]:
     rows, bad, bend, rules = fight.measure(d, units, games), [], d.get("bend", {}), d["rules"]
     if engine.hold(d):
         bad.append(note("승률은 다 잡는 싸움으로 어림한 값입니다. 가운데 자리를 지키는 것은 못 셉니다"))
+    magic = {i: sorted({u for s in SIDES for u in c[s] if units["fighters"][u].get("energy") or units["fighters"][u].get("spell")
+                        or u not in kinds.own_table() and unit_facts.rough(u)})
+             for i, c in enumerate(d["cards"], 1)}
+    if any(magic.values()):
+        bad.append(note(("마법은" if all(unit_facts.rough(u) in (None, "마법으로 싸웁니다", "땅에 묻혀 쏩니다") for v in magic.values() for u in v) else "마법과 탄, 자폭은")
+                        + " 아주 거칠게만 재거나 못 잽니다. 승률을 믿지 말고 게임에서 볼 조합: "
+                        + ", ".join(f"{i}번({', '.join(v)})" for i, v in magic.items() if v)))
     for r in rows:
         who = f"{r['card']}번 조합"
         if not EVEN[0] <= r["even"] <= EVEN[1]:
             strong, weak = SIDES if r["even"] > .5 else SIDES[::-1]
             text = f"{who}은 {strong} 가 {100 * max(r['even'], 1 - r['even']):.0f}% 이깁니다. {strong} 를 줄이거나 {weak} 를 늘리세요"
-            dead = r["even"] in (0, 1) and not rules["swap"] and not engine.hold(d) and "one_sided" not in bend
+            dead = r["even"] in (0, 1) and not rules["swap"] and not engine.hold(d) and "one_sided" not in bend and not magic[r["card"]]
             bad.append(text + ". 좌우를 바꾸지도 않아 늘 지는 쪽이 생깁니다. 바라면 bend.one_sided 에 까닭을 적으세요" if dead else note(text))
         if r["hand"] < HAND:
             text = f"{who}은 손을 써도 {100 * r['hand']:.0f}% 만 이깁니다. 사거리·속도·마법으로 차이를 낼 유닛을 넣으세요"
-            bad.append(text + ". 바라면 bend.hand 에 까닭을 적으세요" if r["hand"] < .5 and "hand" not in bend else note(text))
+            bad.append(text + ". 바라면 bend.hand 에 까닭을 적으세요" if r["hand"] < .5 and "hand" not in bend and not magic[r["card"]] else note(text))
+    if not Bracket(d).computer:                      # 컴퓨터가 없는 맵은 혼자 하는 난이도가 없다
+        return bad, {"cards": rows}
     solo = skilled, half, plain = tuple(fight.solo_chance(d, units, rows, x) for x in (1, .5, 0))
     if not skilled:
         bad.append("혼자 하면 손을 아무리 써도 목표를 못 채웁니다. solo_cups 를 늘리거나 cpu_size 나 solo_goal 을 낮추세요")
@@ -464,7 +486,9 @@ def flow(d: dict, units: dict, extra: str = "") -> tuple[list[str], dict]:
     """1명부터 끝까지 돌려 멈추지 않고 끝나는지. 길이는 설계가 정한 인원(aim)으로만 본다."""
     rules, bad, times, waits = bracket.Rules(d, units, extra), [], {}, {}
     people, aim = rules.b.people, d["aim"]
-    runs = [("보통", p) for p in range(1, people + 1)] + [("이탈", people), ("혼자 남음", min(3, people)), ("동시 전멸", 2), ("컴퓨터 압승", 1), ("모두 숨기", 2)]
+    runs = [("보통", p) for p in range(1, people + 1)] + [("이탈", people), ("혼자 남음", min(3, people)), ("동시 전멸", 2)]
+    runs += [("컴퓨터 압승", 1)] if rules.b.computer else []
+    runs += [("모두 숨기", 2)] if bracket.settles(d) else []                 # 아니면 안 싸우는 둘은 원본처럼 안 끝난다
     for case, p in runs:
         g = bracket.play(rules, case, p, 1)
         if not g.present <= set(g.result) or g.problems:
@@ -578,7 +602,7 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dic
         if armies_of(rows, p, lambda at: at == layout.room(p)) != want:
             bad.append(f"맵에서 P{p} 가 받는 부대가 cards 와 다릅니다")
     chief = lambda c, s: c.get("leader", {}).get(s)
-    for a in range(1, len(d["arenas"]) + 1):
+    for a in range(1, len(d["arenas"]) + 1) if b.computer else ():
         got = armies_of(rows, 8, lambda at: at in (layout.seat(a, 0), layout.seat(a, 1)))
         sizes = {script.size[b.round_of(n) - 1] for n in b.games if b.arena(n) == a}
         if got != {frozenset((u, n if u == chief(c, s) else max(1, round(n * k))) for u, n in layout.cpu_army(c, s, units).items())
@@ -595,7 +619,7 @@ def readback(cli, d: dict, units: dict, tables: dict, own: list[str], names: dic
         bad.append("맵에서 대진표에 서는 유닛이 markers 와 다릅니다")
     roam = {r["name"].split(" (")[0] for r in fight.raw_table().values() if "Critter" in r["name"]}
     bad += [f"사람에게 {u} 을 줍니다. 크리터는 저 혼자 돌아다닙니다" for u in sorted(
-        {a[1] for row in every if min(row["owners"], default=8) <= b.people for name, a in row["do"]
+        {a[1] for row in every if min(row["owners"], default=9) <= b.people for name, a in row["do"]
          if name == "Create Unit" and a[1].split(" (")[0] in roam})]
     calls = [(name, a) for row in rows for name, a in row["do"] + row["when"]]
     if {int(a[2]) for name, a in calls if name == "Set Score" and a[1] == "Add"} != set(script.points):

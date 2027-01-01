@@ -16,8 +16,10 @@ import random
 import subprocess
 
 import engine
+import kinds
 import layout
 import scmap
+import unit_facts
 
 DT = 4                                          # 한 걸음의 프레임 수 (가장 빠름에서 1초 = 23.8프레임)
 FPS = 23.8
@@ -49,6 +51,10 @@ def table(units: dict) -> dict:
             gun = next((g for g in (row, turret) if g[f"{kind}_weapon"] < 130 and g[f"{kind}_damage"]), None)
             guns.append(gun and (stats.get(name, {}).get("damage", gun[f"{kind}_damage"]) + attack * gun[f"{kind}_bonus"], max(1, gun[f"{kind}_hits"] or 1), gun[f"{kind}_dmg_type"],
                                  (AIR_COOLDOWN.get(name) if kind == "air" else None) or gun["ground_cooldown"] or 1, gun[f"{kind}_range"] + facts["reach"]))
+        if name not in kinds.own_table():         # 공용 표에서 온 유닛: 탄이 든 무기와 하늘 무기의 간격까지 안다
+            far = [unit_facts.gun(name, k) for k in ("ground", "air")]
+            guns = [new and (old[0] if old else new["damage"] + attack * new["bonus"], new["hits"] * (facts.get("hangar", 1) if "Carrier" in name else 1),
+                             new["type"], new["cooldown"], new["range"] + facts["reach"]) for new, old in zip(far, guns)]
         own = {k: stats.get(name, {}).get(k, row[k]) for k in ("hp", "shields", "armor")}
         out[name] = {"hp": own["hp"], "sh": own["shields"], "armor": own["armor"] + armor, "size": row["size"], "guns": guns,
                      "speed": facts["speed"], "radius": facts["body"], "flyer": facts.get("flyer", False)}
@@ -65,7 +71,8 @@ class One:
         self.name, self.kin = name, None
         self.x, self.y = x + rng.uniform(-90, 90), rng.uniform(-110, 110)
         self.full, self.ready, self.stim, self.locked = self.hp + self.sh, 0, 0, False
-        self.splash = SPLASH.get(name, 0)
+        self.splash = SPLASH.get(name, 0) if name in kinds.own_table() else max((g["splash"] for g in map(functools.partial(unit_facts.gun, name), ("ground", "air")) if g), default=0)
+        self.once = name in unit_facts.DIES       # 때리면 죽는다
         self.cast, self.juice = name in ("Protoss High Templar", "Zerg Defiler", "Terran Ghost"), 400
         self.drug = name in ("Terran Marine", "Terran Firebat")
         self.flesh = self.drug or name in ("Terran Medic", "Terran Ghost")
@@ -151,6 +158,8 @@ def turn(mine: list, foes: list, swarms: list, skilled: bool) -> None:
             damage, hits, kind, me.ready, _ = me.guns[aim.flyer]
             for _ in range(hits):
                 hurt(aim, damage, FACTOR[kind])
+            if me.once:
+                me.hp = 0
             if me.splash:
                 for f in foes:
                     if f is not aim and f.flyer == aim.flyer and gap(f, aim) < me.splash:
@@ -219,12 +228,17 @@ def grown(army: dict, k: float) -> dict:
     return {u: max(1, round(n * k)) for u, n in army.items()}
 
 
+def limit_of(design: dict) -> float:
+    """어림을 멈출 초. 시간 제한이 없는 맵이면 넉넉히 둔다."""
+    return 180 if design["rules"]["overtime"] == "none" else design["seconds"]["fight"]
+
+
 def measure(design: dict, units: dict, games: int = 8, only=None) -> list[dict]:
     """조합마다의 어림. even: 둘 다 손을 쓸 때 왼쪽 승률, hand: 같은 부대끼리 손 쓰는 쪽 승률,
     solo[손을 쓰나][단계][쪽]: 컴퓨터 상대 승률, seconds: 평균 시간."""
     stats, out = table(units), []
     a = design["arenas"][0]
-    ways = {"limit": design["seconds"]["fight"], "apart": abs(a["left"][0] - a["right"][0]) + abs(a["left"][1] - a["right"][1])}
+    ways = {"limit": limit_of(design), "apart": abs(a["left"][0] - a["right"][0]) + abs(a["left"][1] - a["right"][1])}
 
     def rate(l, r, skill, n, chiefs=(None, None)):
         got = [fight(l, r, stats, s, skill, chiefs=chiefs, **ways) for s in range(n)]
@@ -298,7 +312,7 @@ def tune(design: dict, units: dict, i: int) -> list[str]:
                 continue
             good = []
             for k in range(max(1, n - 4), n + 7):
-                win = sum(fight(real(card[side], units) | {unit: k}, foes, stats, s, limit=design["seconds"]["fight"], apart=apart,
+                win = sum(fight(real(card[side], units) | {unit: k}, foes, stats, s, limit=limit_of(design), apart=apart,
                                 chiefs=(chief.get(side), chief.get(other)))[0]
                           for s in range(8)) / 8
                 if .25 <= win <= .75:
@@ -326,7 +340,7 @@ def main():
     for r in rows:
         solo = " | ".join("  ".join("/".join(f"{100 * v:.0f}" for v in stage) for stage in way) for way in r["solo"])
         print(f"{r['card']:3}   {100 * r['even']:4.0f}%   {100 * r['hand']:4.0f}%   {solo}   {r['seconds']:4.0f}")
-    if not args.card:
+    if not args.card and layout.Bracket(design).computer:
         print("혼자 목표 달성: " + ", ".join(
             f"{name} {100 * solo_chance(design, units, rows, hand):.0f}%" for name, hand in (("손 씀", 1), ("반쯤", .5), ("어택땅만", 0))))
 

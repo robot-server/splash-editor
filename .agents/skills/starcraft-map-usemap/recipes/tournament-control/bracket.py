@@ -20,7 +20,7 @@ SECOND = scmap.GAME_TIME_UNIT            # 게임 시간 1 이 실제로 몇 초
 CALL = re.compile(r"^\t([A-Z][^(\n]*)\((.*)\);$", re.M)
 ARGS = re.compile(r'"(?:[^"\\]|\\.)*"|[^,]+')
 SKIP = {"Set Alliance Status", "Center View", "Set Mission Objectives", "Order", "Leaderboard Computer Players",
-        "Leader Board Points", "Modify Unit Energy", "Set Invincibility", "Preserve Trigger", "Play WAV", "Give Units to Player"}
+        "Leader Board Points", "Modify Unit Energy", "Modify Unit Hanger Count", "Set Invincibility", "Preserve Trigger", "Play WAV", "Give Units to Player"}
 
 
 def parse(text: str) -> list[dict]:
@@ -45,12 +45,16 @@ class Rules:
     def __init__(self, design: dict, units: dict, extra: str = ""):
         self.design = design
         self.b, script = Bracket(design), engine.Script(design, units)
-        self.vars, self.size = script.vars, script.size
+        self.vars, self.size, self.tables = script.vars, script.size, script.tables
         self.rows = parse(script.text(extra))
-        self.keys = [(int(o.split()[1]), u) for o, u in (self.vars[v] for v in ["main", *(f"st{n}" for n in self.b.games)])]
+        self.keys = [self.vars[v][1] for v in ["main", *(f"st{n}" for n in self.tables)]]
         self.mine = {p: [self.split(i, p) for i, r in enumerate(self.rows) if p in r["owners"]]
-                     for p in [*range(1, self.b.people + 1), 8]}
+                     for p in [*range(1, self.b.people + 1)] + [8] * self.b.computer}
         self.cache = {}
+
+    def board(self, me):
+        """함께 보는 값을 어느 칸에서 읽는지. 컴퓨터가 있으면 P8, 없으면 저마다 자기 칸이다."""
+        return 8 if self.b.computer else me
 
     def split(self, i, me):
         """죽음 수 조건은 (열쇠, 아래, 위) 로 미리 풀어 둔다. 거의 모든 시간이 여기에 든다."""
@@ -59,7 +63,7 @@ class Rules:
             if name == "Deaths":
                 n, who = int(a[3]), me if a[0] == engine.ME else int(a[0].split()[-1])
                 lo, hi = {"At least": (n, 1 << 30), "At most": (0, n), "Exactly": (n, n)}[a[2]]
-                (state if (who, a[1]) in self.keys else deaths).append(((who, a[1]), lo, hi))
+                (state if a[1] in self.keys and who == self.board(me) else deaths).append(((who, a[1]), lo, hi))
             elif name != "Always":
                 rest.append((name, a))
         return i, state, deaths, rest
@@ -67,7 +71,7 @@ class Rules:
     def todo(self, me, now):
         key = me, now
         if key not in self.cache:
-            at = dict(zip(self.keys, now))
+            at = {(self.board(me), u): v for u, v in zip(self.keys, now)}
             self.cache[key] = [r for r in self.mine[me] if all(lo <= at[k] <= hi for k, lo, hi in r[1])]
         return self.cache[key]
 
@@ -82,6 +86,8 @@ class Game:
         self.cpu = cpu if cpu is not None else [.4 + 1.4 * k / max(1, self.b.rounds - 1) for k in range(self.b.rounds)]
         self.switches, self.mids = set(), {}                                 # 가운데 자리에 서 있는 사람들
         self.leave, self.fight = leave or {}, fight
+        # 끝없이 비기기만 해도 끝나는 설계가 아니면 몇 번 비긴 뒤에는 승부를 낸다
+        self.ties = float("inf") if rules.design["draw_limit"] and rules.design["max_cups"] else 5
         self.deaths, self.score, self.army, self.marks = {}, {}, {}, {}
         self.time, self.result, self.done, self.said = 0.0, {}, set(), []
         self.matches, self.draws, self.problems = 0, 0, []
@@ -123,12 +129,11 @@ class Game:
 
     def act(self, me, name, a):
         if name == "Set Deaths":
-            key, n = (self.who(a[0], me), a[1]), int(a[3])
-            # P9~P12 의 죽음 수는 게임이 못 바꾼다. 비었거나 나간 사람의 칸도 바뀌는지 모르므로 안 바뀐다고 본다.
-            if key[0] > 8 or key[0] < 8 and key[0] not in self.present:
-                return
-            old = self.deaths.get(key, 0)
-            self.deaths[key] = n if a[2] == "Set To" else old + n if a[2] == "Add" else max(0, old - n)
+            # 게임은 P9~P12, 비었거나 나간 자리의 죽음 수를 안 바꾼다. "All players" 는 지금 있는 모두다 (OpenBW 의 trigger_players_pred)
+            active, n = self.present | ({8} if self.b.computer else set()), int(a[3])
+            for p in active if a[0] == "All players" else {self.who(a[0], me)} & active:
+                old = self.deaths.get((p, a[1]), 0)
+                self.deaths[p, a[1]] = n if a[2] == "Set To" else old + n if a[2] == "Add" else max(0, old - n)
             return
         if name == "Display Text Message":
             self.said.append((self.time, me, a[1]))
@@ -162,11 +167,11 @@ class Game:
             raise AssertionError(f"모르는 액션 {name}")
 
     def host(self, name):
-        owner, unit = self.r.vars[name]
-        return self.deaths.get((int(owner.split()[1]), unit), 0)
+        return self.deaths.get((self.r.board(min(self.present)), self.r.vars[name][1]), 0)
 
     def state(self):
-        return tuple(self.deaths.get(k, 0) for k in self.r.keys)
+        at = self.r.board(min(self.present))
+        return tuple(self.deaths.get((at, u), 0) for u in self.r.keys)
 
     def turn(self, me):
         deaths, now = self.deaths, self.state()
@@ -185,7 +190,7 @@ class Game:
                     self.act(me, *call)
                 if not row["keep"]:
                     self.done.add((me, i))
-                if me == 8 and self.state() != now:     # 상태를 바꾸는 것은 P8 뿐이다
+                if (me == 8 or not self.b.computer) and self.state() != now:     # 상태를 바꾸는 것은 진행자뿐이다
                     now = self.state()
                     todo = self.r.todo(me, now)
                     at = next((j for j, r in enumerate(todo) if r[0] > i), len(todo))
@@ -194,7 +199,7 @@ class Game:
         for p in self.present - set(self.result):
             self.idle[p] += self.step
             self.longest_idle = max(self.longest_idle, self.idle[p])
-        for game in self.b.games:
+        for game in self.r.tables:
             n = self.b.arena(game)
             if self.host(f"st{game}") != engine.FIGHT:
                 continue
@@ -206,12 +211,13 @@ class Game:
                 if p in self.busy:
                     self.busy[p] += self.step
                     self.idle[p] = 0.0
-            if self.fight == "both":                    # 양쪽이 같은 순간에 전멸한다
+            both = self.fight == "both" and self.draws < self.ties
+            if both:                                    # 양쪽이 같은 순간에 전멸한다
                 for k in [k for k in self.army if k[2] == n]:
                     del self.army[k]
-            if len(sides) != 2 or self.fight != "normal":
+            if len(sides) != 2 or both or self.fight == "hide":
                 continue
-            power = {p: (self.cpu[self.b.round_of(game) - 1] if p == 8 else self.skill[p])
+            power = {p: (self.cpu[self.b.round_of(self.host(f"cur{game}") if f"cur{game}" in self.r.vars else game) - 1] if p not in self.seats else self.skill[p])
                      * sum(v for k, v in self.army.items() if k[0] == p and k[2] == n) ** .5 for p in sides}
             for p, q in (sides, sides[::-1]):
                 for k in [k for k in self.army if k[0] == p and k[2] == n]:
@@ -226,13 +232,13 @@ class Game:
             self.longest = max(self.longest, self.time - self.since)
             return
         self.since = self.time
-        for n in self.b.games:
-            if now[n] == engine.FIGHT and before[n] == engine.ENTER:
+        for i, n in enumerate(self.r.tables, 1):
+            if now[i] == engine.FIGHT and before[i] == engine.ENTER:
                 self.matches += 1
                 owners = {k[0] for k in self.army if k[2] == self.b.arena(n)}
                 if len(owners) != 2 and self.present == self.seats:
                     self.problems.append(f"경기 {n} 에 {sorted(owners)} 만 있다")
-            self.draws += now[n] == engine.DRAW and before[n] != engine.DRAW
+            self.draws += now[i] == engine.DRAW and before[i] != engine.DRAW
 
     def run(self, limit=40000.0):
         while self.time < limit and self.present - set(self.result):
@@ -242,7 +248,8 @@ class Game:
             before = self.state()
             for p in sorted(self.present - set(self.result)):
                 self.turn(p)
-            self.turn(8)
+            if self.b.computer:
+                self.turn(8)
             self.watch(before)
             self.battle()
             self.time += self.step
@@ -256,6 +263,11 @@ class Game:
 def away(rng, seats, stay):
     """stay 명만 남기고 나머지가 아무 때나 나간다."""
     return {p: rng.uniform(1, 500) for p in rng.sample(seats, max(0, len(seats) - stay))}
+
+
+def settles(design: dict) -> bool:
+    """안 싸우고 숨기만 하는 둘도 끝이 나는 설계인지. 시간 제한, 비기는 횟수, 대회 수를 모두 정해야 그렇다. 원본은 셋 다 없다."""
+    return design["rules"]["overtime"] != "none" and bool(design["draw_limit"] and design["max_cups"])
 
 
 CASES = {
@@ -286,7 +298,7 @@ def main():
     design, units = recipe.load(args.design)
     rules = Rules(design, units)
     print("꼴  인원  끝난 판  멈춤  한 판(분)  대회  경기  재경기  상태가 안 바뀐 최장(초)  직접 싸운 시간  승자 수")
-    for case in args.case or CASES:
+    for case in args.case or [c for c in CASES if c != "모두 숨기" or settles(design)]:
         for people in args.people or range(1, rules.b.people + 1):
             rows = [play(rules, case, people, g) for g in range(args.games)]
             ok = [g for g in rows if g.present <= set(g.result) and not g.problems]

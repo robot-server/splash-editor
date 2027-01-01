@@ -1,14 +1,14 @@
 {
-  "concept": "다섯이 차례로 올라와 대장끼리 겨루고, 이긴 사람이 경기장에 남아 다음 사람을 받는 연전.",
+  "concept": "일곱이 경기장 두 곳에 차례로 올라와 대장끼리 겨루고, 이긴 사람이 남아 다음 사람을 받는 연전. 마지막에 두 승자가 붙는다.",
   "choices": [
     "대장을 앞에 세워 빨리 밀까, 뒤에 두고 졸병부터 정리할까. 대장이 세지만 죽으면 바로 진다.",
     "상대 대장만 노리고 파고들까, 졸병을 다 잡고 천천히 갈까.",
     "먼저 이긴 사람은 계속 싸울 수 있고, 늦게 나오는 사람은 한 번만 이겨도 점수가 크다. 언제 힘을 줄까."
   ],
-  "aim": {"people": 5, "minutes": [10, 22], "difficulty": "hard"},
-  "seats": 5,
+  "aim": {"people": 7, "minutes": [10, 22], "difficulty": "hard"},
+  "seats": 7,
   "rules": {
-    "bracket": "ladder",
+    "bracket": [[1, 2], [3, 4], ["W1", 5], ["W2", 6], ["W3", 7], ["W5", "W4"]],
     "seeding": "shuffle",
     "order": "random",
     "swap": false,
@@ -19,30 +19,35 @@
     "best_of": 1,
     "watch": "arenas"
   },
-  "map": {"size": [96, 64], "tileset": 1, "paint": "rect"},
+  "map": {"size": [128, 64], "tileset": 1, "paint": "rect"},
   "terrain": {
     "base": "없음",
     "path": "Platform",
     "pad": "Plating",
     "pad_size": [4, 3],
-    "shapes": [{"type": "Platform", "outline": "box", "box": [30, 55, 66, 61]}, {"type": "Dark Platform", "outline": "box", "box": [34, 56, 62, 60]}]
+    "shapes": [{"type": "Platform", "outline": "box", "box": [58, 19, 70, 47]}, {"type": "Dark Platform", "outline": "box", "box": [60, 22, 68, 44]}]
   },
-  "decor": [[30, 55, 66, 61]],
+  "decor": [[58, 19, 70, 47]],
   "arenas": [
-    {"games": [1, 2, 3, 4], "box": [26, 16, 70, 50], "left": [34, 33], "right": [62, 33], "look": {"shape": "octagon", "floor": "Platform", "rim": "Dark Platform", "rim_width": 2, "marks": [{"type": "Plating", "at": [0, 0], "size": [8, 5], "shape": "box"}, {"type": "없음", "at": [0, -10], "size": [3, 3], "shape": "box"}, {"type": "없음", "at": [0, 10], "size": [3, 3], "shape": "box"}, {"type": "없음", "at": [9, 6], "size": [2, 1.5], "shape": "box"}, {"type": "없음", "at": [9, -6], "size": [2, 1.5], "shape": "box"}, {"type": "Rusty Pit", "at": [0, 0], "size": [3, 2], "shape": "box"}]}}
+    {"games": [1, 3, 5, 6], "box": [12, 16, 56, 50], "left": [20, 33], "right": [48, 33], "look": {"shape": "octagon", "floor": "Platform", "rim": "Dark Platform", "rim_width": 2, "marks": [{"type": "Plating", "at": [0, 0], "size": [8, 5], "shape": "box"}, {"type": "없음", "at": [0, -10], "size": [3, 3], "shape": "box"}, {"type": "없음", "at": [0, 10], "size": [3, 3], "shape": "box"}, {"type": "없음", "at": [9, 6], "size": [2, 1.5], "shape": "box"}, {"type": "없음", "at": [9, -6], "size": [2, 1.5], "shape": "box"}, {"type": "Rusty Pit", "at": [0, 0], "size": [3, 2], "shape": "box"}]}},
+    {"games": [2, 4], "box": [72, 16, 116, 50], "left": [80, 33], "right": [108, 33], "look": {"shape": "round", "floor": "Platform", "rim": "Dark Platform", "rim_width": 2, "marks": [{"type": "Rusty Pit", "at": [0, 0], "size": [6, 9], "shape": "octagon"}, {"type": "없음", "at": [0, 0], "size": [3, 3], "shape": "box"}, {"type": "없음", "at": [5, -9], "size": [2, 2], "shape": "box"}, {"type": "없음", "at": [5, 9], "size": [2, 2], "shape": "box"}]}}
   ],
   "rooms": [
-    {"box": [4, 16, 18, 26], "spot": [11, 21], "shape": "box", "floor": "Plating"},
-    {"box": [4, 30, 18, 40], "spot": [11, 35], "shape": "box", "floor": "Plating"},
-    {"box": [4, 44, 18, 54], "spot": [11, 49], "shape": "box", "floor": "Plating"},
-    {"box": [78, 22, 92, 32], "spot": [85, 27], "shape": "box", "floor": "Plating"},
-    {"box": [78, 38, 92, 48], "spot": [85, 43], "shape": "box", "floor": "Plating"}
+    {"box": [4, 53, 18, 63], "spot": [11, 58], "shape": "box", "floor": "Plating"},
+    {"box": [22, 53, 36, 63], "spot": [29, 58], "shape": "box", "floor": "Plating"},
+    {"box": [40, 53, 54, 63], "spot": [47, 58], "shape": "box", "floor": "Plating"},
+    {"box": [58, 53, 72, 63], "spot": [65, 58], "shape": "box", "floor": "Plating"},
+    {"box": [76, 53, 90, 63], "spot": [83, 58], "shape": "box", "floor": "Plating"},
+    {"box": [94, 53, 108, 63], "spot": [101, 58], "shape": "box", "floor": "Plating"},
+    {"box": [112, 53, 126, 63], "spot": [119, 58], "shape": "box", "floor": "Plating"}
   ],
   "board": [
-    {"left": [10, 7], "right": [20, 7]},
-    {"left": [32, 7], "right": [42, 7]},
-    {"left": [54, 7], "right": [64, 7]},
-    {"left": [76, 7], "right": [86, 7]}
+    {"left": [8, 7], "right": [16, 7]},
+    {"left": [80, 7], "right": [88, 7]},
+    {"left": [24, 7], "right": [32, 7]},
+    {"left": [100, 7], "right": [108, 7]},
+    {"left": [40, 7], "right": [48, 7]},
+    {"left": [60, 7], "right": [68, 7]}
   ],
   "markers": {"wait": "Terran Beacon", "fight": "Terran Civilian", "won": "Protoss Flag Beacon", "lost": ""},
   "cards": [
@@ -64,13 +69,13 @@
   "cpu_size": [1, 1.1, 1.25, 1.4],
   "seconds": {"ready": 6, "fight": 45, "overtime": 1, "shrink": 6, "result": 3, "rest": 6, "ending": 10},
   "theme": {
-    "title": "대장전 5인 연전",
-    "description": "대장을 잃으면 집니다. 이긴 사람이 남아 다음 사람과 붙습니다. 1~5인용이고 혼자면 컴퓨터가 차례로 나옵니다.",
+    "title": "대장전 7인 연전",
+    "description": "대장을 잃으면 집니다. 이긴 사람이 남아 다음 사람과 붙습니다. 1~7인용이고 혼자면 컴퓨터가 차례로 나옵니다.",
     "forces": {"people": "도전자", "computer": "컴퓨터"},
     "objectives": "\u0003상대 대장을 먼저 잡으세요.\n\u0002대장은 부대에 하나뿐입니다. 이름에 \u0004대장\u0002이 붙어 있습니다.\n\u0002이긴 사람은 남아서 \u0004다음 사람\u0002과 바로 붙습니다.\n\u0007승리: \u0002대회 \u0004{max_cups}번\u0002을 마치고 점수가 제일 높은 사람\n\u0002점수는 1, 1, 2, 3점. 마지막 판이 \u0004{last_win}점\u0002입니다.\n\u0006혼자 할 때 패배: \u0002대회 \u0004{solo_cups}번\u0002에 \u0004{solo_goal}점\u0002을 못 모으면",
-    "briefing": ["다섯 명이 한 경기장에서 차례로 붙습니다.", "이기면 남고, 지면 다음 대회까지 구경합니다. 나오는 차례는 매번 바뀝니다.", "부대마다 대장이 하나 있습니다. 대장이 죽으면 졸병이 남아도 집니다.", "오래 끌면 경기장 바깥쪽 유닛부터 죽습니다. 가운데로 들어가세요."],
+    "briefing": ["일곱 명이 경기장 두 곳에서 차례로 붙습니다.", "이기면 남고, 지면 다음 대회까지 구경합니다. 나오는 차례는 매번 바뀝니다.", "마지막 판에서는 두 경기장에 남은 사람끼리 붙습니다.", "부대마다 대장이 하나 있습니다. 대장이 죽으면 졸병이 남아도 집니다.", "오래 끌면 경기장 바깥쪽 유닛부터 죽습니다. 가운데로 들어가세요."],
     "board": "점수 (대회 {max_cups}번)",
-    "colors": ["빨강", "파랑", "청록", "보라", "주황"],
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색", "하양"],
     "markers": {"wait": "다음 차례", "fight": "지금 싸우는 사람", "won": "이긴 자리", "lost": ""},
     "names": {
       "Jim Raynor (Marine)": "대장 마린",
@@ -95,14 +100,14 @@
     "sounds": {"go": "sound\\Misc\\Transmission.wav", "champion": "sound\\Misc\\TRescue.wav", "lose": "sound\\Misc\\Buzz.wav"},
     "messages": {
       "cup": "\u0003{cup}번째 연전입니다. \u0002나오는 차례를 새로 뽑았습니다.",
-      "solo": "\u0002혼자라서 \u0004컴퓨터 넷\u0002이 차례로 나옵니다. 뒤로 갈수록 많이 데려옵니다.",
+      "solo": "\u0002혼자라서 \u0004컴퓨터\u0002가 차례로 나옵니다. 뒤로 갈수록 많이 데려옵니다.",
       "versus": "\u0003이번에 붙는 사람: \u0004{color}",
       "versus_computer": "\u0003이번에 붙는 상대: \u0004컴퓨터",
       "armies": "\u0007우리: \u0004{mine}\n\u0006저쪽: \u0004{foe}",
       "my_army": "\u0007우리: \u0004{mine}\n\u0002대장이 누군지 \u0003눌러서 확인\u0002하세요.",
       "go": "\u0003나가세요! \u0002상대 \u0004대장\u0002을 잡으면 끝납니다.",
       "overtime": "\u0006경기장이 좁아집니다! \u0002바깥쪽 유닛부터 죽으니 \u0003가운데로\u0002 들어가세요.",
-      "win": "\u0007대장을 잡았습니다! \u0004+{win}점\u0002. 그대로 남아 다음 사람을 기다립니다.",
+      "win": "\u0007대장을 잡았습니다! \u0004+{win}점\u0002. 남아서 다음 사람을 기다립니다.",
       "lose": "\u0006대장을 잃었습니다. \u0002다음 연전까지 경기를 구경하세요.",
       "bye": "\u0003올라온 사람이 없습니다. \u0002이번 판은 그냥 넘어갑니다.",
       "draw": "\u0003두 대장이 같이 죽었습니다. \u0002한 번 더 붙습니다.",
@@ -114,5 +119,5 @@
       "solo_fail": "\u0006졌습니다. \u0002연전 \u0004{solo_cups}번\u0002 안에 \u0004{solo_goal}점\u0002을 못 채웠습니다."
     }
   },
-  "units": {"fighters": {"Jim Raynor (Marine)": {"tech": [0], "upgrade": [], "speed": 4, "reach": 0, "body": 9}, "Hunter Killer (Hydralisk)": {"tech": [], "upgrade": [], "speed": 5.5, "reach": 0, "body": 11}, "Fenix (Zealot)": {"tech": [], "upgrade": [], "speed": 5, "reach": 0, "body": 11}, "Fenix (Dragoon)": {"tech": [], "upgrade": [], "speed": 5, "reach": 0, "body": 16}, "Torrasque (Ultralisk)": {"tech": [], "upgrade": [], "speed": 6, "reach": 0, "body": 18}}}
+  "units": {"fighters": {"Zerg Zergling": {"tech": []}, "Zerg Hydralisk": {"tech": []}, "Jim Raynor (Marine)": {"tech": [0], "upgrade": [], "speed": 4, "reach": 0, "body": 9}, "Hunter Killer (Hydralisk)": {"tech": [], "upgrade": [], "speed": 5.5, "reach": 0, "body": 11}, "Fenix (Zealot)": {"tech": [], "upgrade": [], "speed": 5, "reach": 0, "body": 11}, "Fenix (Dragoon)": {"tech": [], "upgrade": [], "speed": 5, "reach": 0, "body": 16}, "Torrasque (Ultralisk)": {"tech": [], "upgrade": [], "speed": 6, "reach": 0, "body": 18}}}
 }

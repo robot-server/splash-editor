@@ -23,6 +23,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import scmap  # noqa: E402
 import engine  # noqa: E402
 import fight  # noqa: E402
+import kinds  # noqa: E402
 import layout  # noqa: E402
 import quality  # noqa: E402
 import spawn_spots  # noqa: E402
@@ -31,11 +32,11 @@ GUIDE = """설계가 필요합니다. 이 레시피는 정해진 맵을 만들�
 NOTES.md 의 '새 맵을 설계하는 순서' 대로 아래를 정해 JSON 파일 하나에 적으세요.
   1. 컨셉 한 문장과 고민 두세 가지      concept, choices
   2. 몇 명이 몇 분, 얼마나 어렵게       aim
-  3. 놀이의 규칙(대진, 이기는 법 …)      rules, seats
+  3. 원본과 다르게 할 규칙만             rules, seats
   4. 맵 크기, 타일셋, 구도               map, arenas, rooms, board
   5. 지형                                terrain, decor
   6. 경기 조합                           cards
-  7. 점수, 대회 수, 시간, 컴퓨터 크기    win_points, goal, max_cups, solo_cups, seconds, draw_limit, cpu_size
+  7. 점수, 시간, 컴퓨터 크기             win_points, goal, solo_cups, seconds, cpu_size
   8. 대진표 표시                         markers
   9. 모든 글                             theme
 그다음: python3 recipe.py --design 설계.json --check"""
@@ -74,20 +75,40 @@ def load_json(path: str):
         return json.load(f, object_pairs_hook=no_twins)
 
 
+def over(base: dict, part: dict) -> dict:
+    """base 에 part 의 칸만 덮은 설계. 목록은 통째로 바뀌고, 글을 null 로 적으면 뺀다."""
+    out = {k: v for k, v in base.items() if k not in part}
+    for k, v in part.items():
+        out[k] = over(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    if isinstance(out.get("messages"), dict):
+        out["messages"] = {k: v for k, v in out["messages"].items() if v is not None}
+    return out
+
+
+def load_design(path: str) -> dict:
+    """설계 파일. base 에 다른 설계의 파일 이름을 적으면 그것에서 바꿀 칸만 적은 것이다."""
+    design = load_json(path)
+    if "base" in design:
+        design = over(load_design(os.path.join(os.path.dirname(path), design.pop("base"))), design)
+    return layout.filled(design)
+
+
+def based(path: str) -> bool:
+    """다른 설계에서 몇 칸만 바꾼 것인지."""
+    return "base" in load_json(path)
+
+
 def examples() -> dict:
+    """처음부터 새로 짠 예시들. 다른 예시에서 몇 칸만 바꾼 것은 뺀다."""
     folder = os.path.join(HERE, "examples")
-    return {f: load_json(os.path.join(folder, f)) for f in sorted(os.listdir(folder)) if f.endswith(".json")}
+    paths = [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.endswith(".json")]
+    return {os.path.basename(p): load_design(p) for p in paths if not based(p)}
 
 
 def load(path: str) -> tuple[dict, dict]:
-    """설계를 읽는다. 유닛 자료는 설계의 units 로 덮어쓸 수 있다."""
-    design = load_json(path)
-    units = load_json(os.path.join(HERE, "units.json"))
-    for name, facts in design.get("units", {}).get("fighters", {}).items():
-        units["fighters"][name] = units["fighters"].get(name, {}) | facts
-        units["blocked"].pop(name, None)
-    units["stats"], units["levels"] = ({**design.get("units", {}).get(k, {})} for k in ("stats", "levels"))
-    return design, units
+    """설계를 읽는다. 안 적은 규칙은 원본 방식으로 채운다. 유닛 자료는 kinds.gather 가 모은다."""
+    design = load_design(path)
+    return design, kinds.gather(design)
 
 
 def examine(design: dict, units: dict, extra: str = "", games: int = 8, ground: str | None = None) -> dict:
@@ -100,7 +121,7 @@ def examine(design: dict, units: dict, extra: str = "", games: int = 8, ground: 
         raise Refused({FORM: form})
     bad, report = {CARDS: quality.cards(design, units), TEXTS: quality.texts(design)}, {}
     unknown = quality.looks(design)
-    bad[PLAN] = unknown + quality.plan(design)
+    bad[PLAN] = unknown + quality.plan(design, units)
     if ground and not refusals(unknown):
         bad[GROUND] = lay(ground, design)
     if not refusals(bad[CARDS]):
@@ -143,16 +164,18 @@ def furnish(path: str, design: dict) -> None:
         put_at("Start Location", room["spot"], p)
         for spot in spots:
             put_at("Map Revealer", spot, p)
-    put_at("Start Location", design["arenas"][-1]["left"], 8)
+    if layout.Bracket(design).computer:
+        put_at("Start Location", design["arenas"][-1]["left"], 8)
     win = design["rules"]["win"]
     for l, t, r, b in (a["box"] for a in design["arenas"]) if isinstance(win, dict) and win.get("marker") else ():
         put_at(win["marker"], ((l + r) / 2, (t + b) / 2), 12)
 
 
 def set_players(cli, design: dict) -> None:
-    people = layout.Bracket(design).people
-    scmap.setup_usemap_players(cli, people, [8], "terran", "zerg")
-    for force, key in ((1, "people"), (2, "computer")):
+    b = layout.Bracket(design)
+    people, computer = b.people, b.computer
+    scmap.setup_usemap_players(cli, people, [8] if computer else [], "terran", "zerg")
+    for force, key in ((1, "people"), (2, "computer"))[:1 + computer]:
         cli.edit("force", "set", cli.path, str(force), "--name", design["theme"]["forces"][key],
                  "--random-allies", "off", "--allied-victory", "off", "--shared-vision", "off")
     for p in range(1, people + 1):
@@ -297,10 +320,11 @@ def show(report: dict) -> None:
     for x in report.get("notes", []):
         print("알림:", x)
     if "cards" in report:
-        cards, (skilled, half, plain) = report["cards"], report["solo"]
+        cards = report["cards"]
         print("조합마다 왼쪽 승률:", " ".join(f"{100 * r['even']:.0f}%" for r in cards))
         print("손 쓰는 쪽 승률:", " ".join(f"{100 * r['hand']:.0f}%" for r in cards))
-        print(f"혼자 목표 달성: 손을 쓰면 {100 * skilled:.0f}%, 반쯤 쓰면 {100 * half:.0f}%, 어택땅만 하면 {100 * plain:.0f}%")
+        if "solo" in report:
+            print("혼자 목표 달성: 손을 쓰면 {:.0f}%, 반쯤 쓰면 {:.0f}%, 어택땅만 하면 {:.0f}%".format(*(100 * x for x in report["solo"])))
         print("한 판(가장 오래 기다린 시간):", ", ".join(
             f"{p}명 {m:.0f}분({report['waits'][p]:.0f}초)" for p, m in report["minutes"].items()))
 
@@ -331,7 +355,7 @@ def main(argv=None) -> int:
             form = quality.shape(design) or quality.looks(design)
             if form:
                 raise Refused({FORM: form})
-            bad = {PLAN: quality.plan(design), GROUND: lay(args.out, design)}
+            bad = {PLAN: quality.plan(design, units), GROUND: lay(args.out, design)}
             print("\n".join("알림: " + x for x in notes(bad)))
             if any(map(refusals, bad.values())):
                 os.replace(args.out, refused_name(args.out))
@@ -339,7 +363,7 @@ def main(argv=None) -> int:
                 return 1
             print(f"지형 통과: {args.out} (지형만 있는 맵입니다)")
             return 0
-        if not args.similar and not quality.shape(design) and (same := quality.copied(design, examples())):
+        if not args.similar and not based(args.design) and not quality.shape(design) and (same := quality.copied(design, examples())):
             raise Refused({"예시와 너무 같음": same})
         extra_triggers = ""
         if args.extra_triggers:

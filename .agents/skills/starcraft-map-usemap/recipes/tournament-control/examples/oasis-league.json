@@ -1,12 +1,12 @@
 {
-  "concept": "네 명이 돌아가며 모두와 한 번씩 붙고, 가운데 자리를 오래 지킨 쪽이 이기는 부대 싸움.",
+  "concept": "일곱 명이 돌아가며 모두와 한 번씩 붙고, 가운데 자리를 오래 지킨 쪽이 이기는 부대 싸움.",
   "choices": [
     "가운데로 먼저 달려가 자리를 잡을까, 바깥에서 사거리로 깎고 나중에 들어갈까.",
     "불리하면 싸우지 않고 자리만 빼앗아 시간을 벌까. 둘이 같이 서 있으면 시간이 안 간다.",
     "한 번 져도 떨어지지 않는다. 약한 조합을 받은 판은 버틸까, 뒤집기를 노릴까."
   ],
-  "aim": {"people": 4, "minutes": [14, 26], "difficulty": "normal"},
-  "seats": 4,
+  "aim": {"people": 7, "minutes": [14, 26], "difficulty": "normal"},
+  "seats": 7,
   "rules": {
     "bracket": "league",
     "seeding": "shuffle",
@@ -19,7 +19,7 @@
     "best_of": 1,
     "watch": "arenas"
   },
-  "map": {"size": [96, 64], "tileset": 5, "paint": "isom"},
+  "map": {"size": [128, 96], "tileset": 5, "paint": "isom"},
   "terrain": {
     "base": "Tar",
     "path": "Dirt",
@@ -28,14 +28,18 @@
   },
   "decor": [],
   "arenas": [
-    {"games": [1, 3, 5], "box": [3, 17, 45, 47], "left": [11, 32], "right": [37, 32], "look": {"shape": "leaf", "floor": "Dirt", "marks": [{"type": "Sand Dunes", "at": [0, 0], "size": [9, 6]}, {"type": "Tar", "at": [7, -6], "size": [2, 2]}, {"type": "Tar", "at": [7, 6], "size": [2, 2]}]}},
-    {"games": [2, 4, 6], "box": [51, 17, 93, 47], "left": [59, 32], "right": [85, 32], "look": {"shape": "round", "floor": "Dirt", "marks": [{"type": "Dried Mud", "at": [8, 0], "size": [4, 8]}, {"type": "High Dirt", "at": [0, -8], "size": [4, 2]}, {"type": "High Dirt", "at": [0, 8], "size": [4, 2]}]}}
+    {"games": [1, 4, 7, 10, 13, 16, 19], "box": [3, 3, 45, 33], "left": [11, 18], "right": [37, 18], "look": {"shape": "leaf", "floor": "Dirt", "marks": [{"type": "Sand Dunes", "at": [0, 0], "size": [9, 6]}, {"type": "Tar", "at": [6, -6], "size": [2, 2]}, {"type": "Tar", "at": [6, 6], "size": [2, 2]}]}},
+    {"games": [2, 5, 8, 11, 14, 17, 20], "box": [83, 3, 125, 33], "left": [91, 18], "right": [117, 18], "look": {"shape": "round", "floor": "Dirt", "marks": [{"type": "Dried Mud", "at": [8, 0], "size": [4, 8]}, {"type": "High Dirt", "at": [0, -8], "size": [4, 2]}, {"type": "High Dirt", "at": [0, 8], "size": [4, 2]}]}},
+    {"games": [3, 6, 9, 12, 15, 18, 21], "box": [43, 57, 85, 87], "left": [51, 72], "right": [77, 72], "look": {"shape": "octagon", "floor": "Dirt", "marks": [{"type": "Sand Dunes", "at": [0, 0], "size": [4, 9]}, {"type": "Tar", "at": [0, -8], "size": [4, 2]}, {"type": "Tar", "at": [0, 8], "size": [4, 2]}]}}
   ],
   "rooms": [
-    {"box": [4, 1, 20, 13], "spot": [12, 7]},
-    {"box": [76, 1, 92, 13], "spot": [84, 7]},
-    {"box": [4, 51, 20, 63], "spot": [12, 57]},
-    {"box": [76, 51, 92, 63], "spot": [84, 57]}
+    {"box": [56, 2, 72, 14], "spot": [64, 8]},
+    {"box": [56, 18, 72, 30], "spot": [64, 24]},
+    {"box": [4, 42, 20, 54], "spot": [12, 48]},
+    {"box": [4, 60, 20, 72], "spot": [12, 66]},
+    {"box": [108, 42, 124, 54], "spot": [116, 48]},
+    {"box": [108, 60, 124, 72], "spot": [116, 66]},
+    {"box": [56, 38, 72, 50], "spot": [64, 44]}
   ],
   "board": [
 
@@ -51,20 +55,20 @@
   ],
   "win_points": 3,
   "goal": null,
-  "max_cups": 8,
-  "solo_cups": 8,
+  "max_cups": 4,
+  "solo_cups": 4,
   "solo_goal": 33,
   "draw_limit": 3,
-  "cpu_size": [1, 1.1, 1.2],
+  "cpu_size": [1, 1, 1.1, 1.1, 1.1, 1.2, 1.2],
   "seconds": {"ready": 7, "fight": 75, "result": 3, "rest": 6, "ending": 10},
   "theme": {
-    "title": "모래섬 자리싸움 4인 리그",
-    "description": "네 명이 돌아가며 한 번씩 다 붙습니다. 가운데를 오래 지키면 이깁니다. 빈자리는 컴퓨터가 채웁니다.",
+    "title": "모래섬 자리싸움 7인 리그",
+    "description": "일곱 명이 돌아가며 한 번씩 다 붙습니다. 가운데를 오래 지키면 이깁니다. 빈자리는 컴퓨터가 채웁니다.",
     "forces": {"people": "리그 선수", "computer": "빈자리 컴퓨터"},
     "objectives": "\u0003가운데 비콘을 혼자 차지하세요.\n\u0007한 판 승리: \u0002비콘에서 모두 \u0004{hold}초\u0002를 버티거나 상대를 다 잡기\n\u0002둘이 같이 올라가 있으면 시간이 멈춥니다.\n\u0002져도 떨어지지 않습니다. 이기면 \u0004{win}점\u0002입니다.\n\u0007최종 승리: \u0002리그 \u0004{max_cups}번\u0002이 끝났을 때 점수 1등\n\u0006혼자 할 때 패배: \u0002리그 \u0004{solo_cups}번\u0002에 \u0004{solo_goal}점\u0002을 못 모으면",
-    "briefing": ["한 리그에 세 판씩, 나머지 세 명과 한 번씩 붙습니다.", "경기장 가운데 비콘에 혼자 서 있으면 시간이 쌓입니다. {hold}초를 먼저 채우면 이깁니다.", "상대를 다 잡아도 이깁니다. 시간이 다 되면 유닛이 많이 남은 쪽이 이깁니다.", "사람이 모자라면 컴퓨터가 대신 뜁니다."],
+    "briefing": ["한 리그에 여섯 판씩, 나머지 여섯 명과 한 번씩 붙습니다.", "경기장 가운데 비콘에 혼자 서 있으면 시간이 쌓입니다. {hold}초를 먼저 채우면 이깁니다.", "상대를 다 잡아도 이깁니다. 시간이 다 되면 유닛이 많이 남은 쪽이 이깁니다.", "사람이 모자라면 컴퓨터가 대신 뜁니다."],
     "board": "리그 점수",
-    "colors": ["빨강", "파랑", "청록", "보라"],
+    "colors": ["빨강", "파랑", "청록", "보라", "주황", "초록", "하양"],
     "markers": {},
     "names": {
       "Terran Marine": "마린",
@@ -83,8 +87,8 @@
     },
     "sounds": {"hold_foe": "sound\\Misc\\Buzz.wav", "win": "sound\\Misc\\PRescue.wav"},
     "messages": {
-      "cup": "\u0003{cup}번째 리그 시작. \u0002세 판을 합니다.",
-      "solo": "\u0002혼자라서 \u0004컴퓨터 셋\u0002과 한 번씩 붙습니다.",
+      "cup": "\u0003{cup}번째 리그 시작. \u0002여섯 판을 합니다.",
+      "solo": "\u0002혼자라서 \u0004컴퓨터 여섯\u0002과 한 번씩 붙습니다.",
       "versus": "\u0003지금 붙을 사람은 \u0004{color}",
       "versus_computer": "\u0003지금 붙을 상대는 \u0004컴퓨터",
       "armies": "\u0007받은 부대: \u0004{mine}\n\u0006상대가 받은 부대: \u0004{foe}",
@@ -103,5 +107,6 @@
       "defeat": "\u0006리그 점수에서 밀려 졌습니다.",
       "solo_fail": "\u0006졌습니다. \u0002리그 \u0004{solo_cups}번\u0002 동안 \u0004{solo_goal}점\u0002을 못 모았습니다."
     }
-  }
+  },
+  "units": {"fighters": {"Zerg Zergling": {"tech": []}, "Zerg Hydralisk": {"tech": []}}}
 }

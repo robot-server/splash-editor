@@ -1,12 +1,11 @@
 {
   "concept": "유닛 몇 기로 붙는 8강. 다음 대회에는 방금 상대가 쓰던 부대가 내 손에 들어온다.",
   "choices": [
-    "아껴서 치고 빠질까, 한 번에 들이받을까: 한 기만 잘못 잃어도 판이 기운다. 시간을 끌면 연장전에서 하나씩 죽는다.",
-    "마법과 특수 기술을 언제 쓸까: 스톰, 시즈, 러커, 마인은 자리를 먼저 잡은 쪽이 이득이다.",
+    "아껴서 치고 빠질까, 한 번에 들이받을까: 한 기만 잘못 잃어도 판이 기운다. 시간 제한이 없어 자리를 잡고 기다려도 된다.",
+    "마법과 특수 기술을 언제 쓸까: 스톰, 웹, 시즈, 러커, 마인은 자리를 먼저 잡은 쪽이 이득이다.",
     "가운데 장애물의 어느 쪽으로 돌까: 좁은 길은 근접이, 트인 쪽은 사거리가 긴 쪽이 편하다."
   ],
   "aim": {"people": 6, "minutes": [14, 26], "difficulty": "normal"},
-  "rules": {"bracket": "knockout", "seeding": "fixed", "order": "listed", "swap": true, "after_last": "last", "fill": false, "win": "wipe", "overtime": "drain", "best_of": 1, "watch": "arenas"},
   "seats": 8,
   "map": {"size": [128, 128], "tileset": 7, "paint": "isom"},
   "terrain": {
@@ -73,12 +72,13 @@
     {"left": {"Protoss Dark Templar": 1, "Protoss Dragoon": 3}, "right": {"Terran Goliath": 5, "Protoss Observer": 1}},
     {"left": {"Zerg Ultralisk": 2, "Zerg Zergling": 9}, "right": {"Protoss Archon": 2, "Protoss Zealot": 1}},
     {"left": {"Zerg Defiler": 1, "Zerg Zergling": 16}, "right": {"Terran Marine": 4, "Terran Medic": 1, "Terran Firebat": 2}},
+    {"left": {"Protoss Corsair": 2, "Protoss Zealot": 5}, "right": {"Terran Goliath": 3, "Terran Marine": 3}},
     {"left": {"Terran Dropship": 1, "Terran Siege Tank (Tank Mode)": 2, "Terran Goliath": 2}, "right": {"Zerg Hydralisk": 8}},
     {"left": {"Protoss Shuttle": 1, "Protoss High Templar": 1, "Protoss Dragoon": 3, "Protoss Zealot": 4},
      "right": {"Protoss Shuttle": 1, "Protoss High Templar": 1, "Protoss Dragoon": 3, "Protoss Zealot": 4}}
   ],
-  "win_points": 1, "goal": 16, "max_cups": 24, "solo_cups": 10, "draw_limit": 3, "cpu_size": [1, 1.1, 1.25],
-  "seconds": {"ready": 6, "fight": 90, "overtime": 1.5, "result": 3, "rest": 5, "ending": 8},
+  "win_points": 1, "goal": 16, "solo_cups": 10, "cpu_size": [1, 1.1, 1.25],
+  "seconds": {"result": 3, "rest": 5, "ending": 8},
   "theme": {
     "title": "\u0011바꿔 잡는 8강 컨트롤",
     "description": "주는 부대로 1:1 컨트롤 대결. 8강부터 결승까지 이어집니다. 1~7인용, 혼자 하면 컴퓨터와 붙습니다.",
@@ -86,10 +86,10 @@
     "objectives": "\u0003받은 부대로 상대 유닛을 다 잡으세요.\n\u0002이길 때마다 \u0004{win}점\u0002을 받습니다.\n\u0007승리: \u0004{goal}점\u0002을 먼저 모으면 이깁니다.\n\n\u0002다음 대회에는 상대가 쓰던 부대를 받습니다.\n\u0006혼자일 때 패배: \u0002대회 \u0004{solo_cups}번\u0002 안에 \u0004{goal}점\u0002을 못 모으면 집니다.",
     "briefing": [
       "8강, 4강, 결승으로 이어지는 1:1 컨트롤 대결입니다.",
-      "부대는 자동으로 나옵니다. 자기 방에서 부대 지정을 해 두세요.",
-      "잠시 뒤 경기장으로 옮겨집니다. 상대 유닛을 다 잡으면 이깁니다.",
+      "부대는 자동으로 나오고 바로 경기장으로 갑니다.",
+      "상대 유닛을 다 잡으면 이깁니다. 시간 제한은 없습니다.",
       "1승에 {win}점입니다. {goal}점을 먼저 모으면 승리합니다.",
-      "지면 다른 경기를 구경하세요. 맵이 다 보입니다."
+      "지면 다른 경기를 구경하세요. 경기장은 다 보입니다."
     ],
     "board": "점수 ({goal}점이면 승리)",
     "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색", "하양"],
@@ -100,7 +100,7 @@
       "Terran Dropship": "드랍십", "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라", "Zerg Lurker": "러커",
       "Zerg Mutalisk": "뮤탈", "Zerg Ultralisk": "울트라", "Zerg Defiler": "디파일러", "Protoss Zealot": "질럿",
       "Protoss Dragoon": "드라군", "Protoss High Templar": "하이템플러", "Protoss Archon": "아콘",
-      "Protoss Dark Templar": "다크템플러", "Protoss Observer": "옵저버", "Protoss Shuttle": "셔틀"
+      "Protoss Dark Templar": "다크템플러", "Protoss Observer": "옵저버", "Protoss Shuttle": "셔틀", "Protoss Corsair": "커세어"
     },
     "messages": {
       "cup": "\u0003{cup}번째 대회 시작!",
@@ -108,14 +108,12 @@
       "versus": "\u0003이번 상대는 \u0004{color}\u0003입니다.",
       "versus_computer": "\u0003이번 상대는 \u0004컴퓨터\u0003입니다.",
       "armies": "\u0007내 부대: \u0004{mine}\n\u0006상대 부대: \u0004{foe}",
-      "my_army": "\u0007내 부대: \u0004{mine}\n\u0002곧 경기장으로 갑니다. \u0003부대 지정\u0002을 해 두세요.",
+      "my_army": "\u0007내 부대: \u0004{mine}\n\u0002컴퓨터 유닛을 다 잡으면 이깁니다.",
       "go": "\u0003시작! \u0002상대 유닛을 다 잡으세요.",
-      "overtime": "\u0006연장전! \u0002지금부터 양쪽 유닛이 하나씩 죽습니다.",
       "win": "\u0007이겼습니다! \u0004+{win}점",
       "lose": "\u0006졌습니다. \u0002다음 대회까지 다른 경기를 구경하세요.",
       "bye": "\u0003상대가 없어서 그냥 올라갑니다. \u0002점수는 없습니다.",
-      "draw": "\u0003동시에 다 죽었습니다. \u0002다시 붙습니다.",
-      "draw_out": "\u0004{draws}번\u0002 연속 비겨서 \u0006둘 다 탈락\u0002입니다.",
+      "draw": "\u0003동시에 다 죽었습니다. \u0002같은 부대로 다시 붙습니다.",
       "champion": "\u0007결승 승리! \u0002이번 대회 우승입니다. \u0004+{win}점",
       "champion_other": "\u0003{color} 우승! \u0002다음 대회에는 부대가 바뀝니다.",
       "victory": "\u0007점수 1등! 승리했습니다.",
