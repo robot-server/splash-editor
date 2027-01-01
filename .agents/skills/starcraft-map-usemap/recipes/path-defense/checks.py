@@ -19,6 +19,10 @@ def check(plan):
     for part in (_frame, _get, _fight, _waves, _ends, _words):
         b, n = part(plan)
         bad, look = bad + b, look + n
+    if plan.build and not bad:
+        import base
+        bad, more = base.check(plan)
+        look += more
     return bad, look
 
 
@@ -93,7 +97,7 @@ def _get(p):
             bad.append(f"{where}: 땅을 걷는 유닛이어야 비콘을 밟습니다")
         elif "Critter" in unit:
             bad.append(f"{where}: 크리터는 저 혼자 돌아다니며 비콘을 밟습니다. 시민을 쓰세요")
-    made = collections.Counter(k for _w, g in p.gives() for k in g) + collections.Counter(p.build.get("arms", {}))
+    made = collections.Counter(k for _w, g in p.gives() for k in g) + collections.Counter(list(p.build.get("arms", {})))
     spent = set(pays) | {k for r in p.merge.get("rules", []) for k in r["needs"]} | set(p.sell.get("prices", {}))
     for k, v in p.units.items():
         if not made[k]:
@@ -192,7 +196,7 @@ def _fight(p):
             look.append("upgrade.keep: 건물 수만큼이라 없는 것과 같습니다")
     dead = [p.name(k) for k in p.units if k in p.fighters and not any(g["line"] in lines for g in p.guns(k))] if p.d["upgrade"] else []
     if dead:
-        look.append(f"{', '.join(dead)} 은 강화가 안 듣습니다")
+        look.append(f"강화가 안 듣는 유닛: {', '.join(dead)}")
     return bad, look
 
 

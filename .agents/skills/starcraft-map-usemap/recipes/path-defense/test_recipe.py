@@ -280,6 +280,37 @@ class Rules(Base):
             w.hand("Player 2", w.pick("Player 7", "Men", "L2 zone"))
         self.assertEqual({v[0] for v in w.ended.values()}, {"Victory"})
 
+    def test_mother(self):
+        """산란체가 길을 돌며 그 자리에 낳고, 지나가며 길 위의 유닛만 부순다."""
+        w = table(design("jungle-hive"), (1,))
+        queen = w.pick("Player 8", "Zerg Queen")[0]
+        self.step(w, 1)
+        b = w.places["L1 r0 c3"]
+        w.add("Player 1", "Terran Marine", 1, "L1 r0 c3")
+        w.add("Player 1", "Terran Marine", 1, "P1 drop")
+        seen = set()
+        for _ in range(int(150 / CYCLE)):
+            w.cycle()
+            for i in range(w.plan.corners(0)):
+                c = w.places[f"L1 r0 c{i}"]
+                if c[0] <= queen.x < c[2] and c[1] <= queen.y < c[3]:
+                    seen.add(i)
+        self.assertEqual(seen, set(range(w.plan.corners(0))))
+        self.assertEqual(len(w.pick("Player 1", "Terran Marine")), 1, "길가의 것은 남는다")
+        foes = w.pick("Player 7", "Men")
+        self.assertGreater(len(foes), 50)
+        self.assertTrue(all(u.goal for u in foes[:20]), "낳은 것이 모두 길을 걷는다")
+
+    def test_kills_next_and_win(self):
+        w = table(design("jungle-hive"), (1, 2))
+        self.step(w, w.plan.d["ready"] + 2)
+        w.kills["Player 1"]["Zerg Zergling"], w.kills["Player 2"]["Zerg Zergling"] = 50, 45
+        self.step(w, 3)
+        self.assertEqual(w.deaths[w.plan.slot(SYS, "wave")], 2, "둘이 잡은 것을 더해 다음 단계로 간다")
+        w.kills["Player 2"]["Zerg Zergling"] = 1700
+        self.step(w, 1)
+        self.assertEqual({v[0] for v in w.ended.values()}, {"Victory"})
+
     def test_no_lost_writes(self):
         """빈자리와 나간 사람의 칸에 쓰는 일이 없다. 게임은 그런 것을 조용히 버린다."""
         for name in EXAMPLES:

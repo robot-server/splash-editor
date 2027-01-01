@@ -68,7 +68,7 @@ def layout(plan, ground):
     put = lambda unit, at, owner, ore=0, safe=False: out.append((unit, at, owner, ore, safe))
     look = d["map"]["look"]
     for p in plan.humans:
-        home = plan.desk(p) if plan.halls else plan.drop(p)
+        home = plan.desk(p) if plan.halls else plan.place(plan.lane(p), *plan.build["bases"][p - 1]["at"]) if plan.build else plan.drop(p)
         put("Start Location", home, p)
         for unit, at in plan.props(p):
             put(unit, at, p)
@@ -80,19 +80,20 @@ def layout(plan, ground):
         for b in own:
             for at in spread(b, 9):
                 put("Map Revealer", at, p)
-        if not plan.each and p == 1:                      # 함께 보는 터는 저마다 밝힌다. 아래에서 한꺼번에
-            pass
         if plan.halls:
             n = plan.hall_of(p)
             for at in spread(plan.hall_box(n, [0, 0, *d["hall"]["size"]]), 10):
                 put("Map Revealer", at, p)
         if plan.arena and "arena" in look:
             put("Map Revealer", plan.arena_place(*plan.arena["boss"]), p)
-    if not plan.each:                                     # 길과 터가 하나면 그 둘레만 밝힌다
-        cells = {(int(x // 9), int(y // 9)) for n in plan.lanes for r in range(len(plan.roads)) for x, y in ground.track(n, r, 1)} | {(int(x // 9), int(y // 9)) for q in plan.humans for x, y in ground.seats.get(q, [])}
+    if not plan.each:                                     # 함께 쓰는 길은 그 둘레만 밝힌다. 리빌러도 맵의 유닛 수에 들어가 아껴 놓는다
+        spots = []
+        for x, y in (q for r in range(len(plan.roads)) for q in ground.track(1, r, 1)):
+            if all(math.dist((x, y), q) > 11 for q in spots):
+                spots.append((x, y))
         for p in plan.humans:
-            for x, y in sorted(cells):
-                put("Map Revealer", (min(ground.w - 1, x * 9 + 4.5), min(ground.h - 1, y * 9 + 4.5)), p)
+            for at in spots:
+                put("Map Revealer", at, p)
     for key, kind in plan.field_beacons().items():
         for n in plan.lanes:
             put(kind, mid(f"L{n} {'send' if key == 'arena' else key}"), NEUTRAL) if key != "arena" or plan.arena.get("send") else None
@@ -125,6 +126,10 @@ def layout(plan, ground):
             put(plan.mode_beacon, at, 8)
     for k, m in enumerate(plan.mothers):
         put(m["unit"], mid(f"nest{k}"), 8, 0, not m["hp"])
+    if plan.build:
+        import base
+        for unit, at, owner, ore in base.layout(plan):
+            put(unit, at, owner, ore)
     for p in (7, 8):                                      # 컴퓨터의 시작 자리도 걷는 땅이어야 한다
         put("Start Location", ground.track(plan.lanes[0], 0)[0], p)
     return out
@@ -148,6 +153,11 @@ def units(plan):
         put(m["unit"], m["name"], **({"hp": round(m["hp"]), "shields": 0, "armor": m["armor"]} if m["hp"] else {}))
     for b in plan.arena.get("bosses", []):
         put(b["unit"], b["name"], hp=round(b["hp"]), shields=0, armor=b.get("armor", 0))
+    if plan.build:
+        import base
+        roles = {v["unit"]: v["name"] for v in plan.units.values()}
+        for unit, (ore, gas, secs) in base.opened(plan).items():
+            put(unit, roles.get(unit), minerals=ore, gas=gas, build_time=max(1, round(secs * FPS)))
     price = {p["id"]: p for p in plan.pads}
     for key, (unit, n) in plan.signs().items():
         name = price[key]["name"] if key in price else ""
@@ -218,11 +228,18 @@ def bake(plan, cli, ground, extra=()):
 
 
 def opened(plan):
-    """사람이 만들 수 있는 유닛의 번호, 여는 업그레이드 {번호: 단계}, 여는 기술."""
+    """사람이 만들 수 있는 유닛의 번호, 여는 업그레이드 {번호: 단계}, 여는 기술, 처음부터 돼 있는 업그레이드."""
     makes = {plan.stats[x["unit"]]["id"] for x in plan.pressed().values()}
     ups = {n: x["levels"] for x in plan.lines.values() for n in x["numbers"]}
     techs = {BURROW} if any(u["unit"] == "Zerg Lurker" for u in plan.units.values()) else set()
-    return makes, ups, techs
+    ready = set()
+    if plan.build:
+        import base
+        makes |= {plan.stats[u]["id"] for u in base.opened(plan)}
+        for k in plan.build["arms"]:
+            techs |= set(base.TECHS.get(plan.units[k]["unit"], []))
+            ready |= set(base.READY.get(plan.units[k]["unit"], []))
+    return makes, ups, techs, ready
 
 
 def costs(plan):
@@ -247,11 +264,11 @@ def fill(plan, table, values, things):
             if "UNIS" in table and g["weapon"] < 100:
                 struct.pack_into("<H", table["UNIS"], 228 * 16 + g["weapon"] * 2, g["damage"])
                 struct.pack_into("<H", table["UNIS"], 228 * 16 + 200 + g["weapon"] * 2, plan.bonus(g))
-    makes, ups, techs = opened(plan)
+    makes, ups, techs, ready = opened(plan)
     table["PUNI"][:] = grid("PUNI", {i: {0: 1} for i in makes}, plan.people)
     for tag in ("UPGR", "PUPx"):
         if tag in table:
-            table[tag][:] = grid(tag, {i: {0: n, 12: 0} for i, n in ups.items()}, plan.people)
+            table[tag][:] = grid(tag, {**{i: {0: 1, 12: 1} for i in ready}, **{i: {0: n, 12: 0} for i, n in ups.items()}}, plan.people)
     for tag in ("PTEC", "PTEx"):
         if tag in table:
             table[tag][:] = grid(tag, {i: {0: 1, 12: 1} for i in techs}, plan.people)

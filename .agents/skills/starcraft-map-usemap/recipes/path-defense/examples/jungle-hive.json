@@ -1,0 +1,638 @@
+{
+ "concept": "밀림 한가운데 땅콩 모양 옛길을 여왕벌이 돌며 벌레를 낳는다. 네 기지가 길가에 진을 치고 여왕벌을 피해 가며 줄인다.",
+ "dilemmas": [
+  "일꾼을 더 늘릴까, 지금 병력을 뽑을까",
+  "길 위에서 센 유닛으로 쓸어 담을까, 여왕벌이 올 때마다 빼는 것이 귀찮으니 길가에 세울까",
+  "나는 벌레가 섞이기 전에 무엇을 갖출까"
+ ],
+ "players": 4,
+ "ready": 75,
+ "target": {
+  "people": 4,
+  "level": "normal",
+  "minutes": [
+   10,
+   18
+  ]
+ },
+ "map": {
+  "size": [
+   128,
+   128
+  ],
+  "tileset": "Jungle",
+  "base": "Jungle",
+  "seed": 33,
+  "dress": 0.05,
+  "paint": [
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     64,
+     10,
+     13,
+     7
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     64,
+     118,
+     13,
+     7
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     48,
+     64,
+     8,
+     5
+    ],
+    "wobble": 1
+   },
+   {
+    "how": "isom",
+    "terrain": "Water",
+    "oval": [
+     80,
+     64,
+     8,
+     5
+    ],
+    "wobble": 1
+   },
+   {
+    "how": "isom",
+    "terrain": "High Jungle",
+    "poly": [
+     [
+      2,
+      44
+     ],
+     [
+      11,
+      48
+     ],
+     [
+      11,
+      80
+     ],
+     [
+      2,
+      84
+     ]
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "High Jungle",
+    "poly": [
+     [
+      126,
+      44
+     ],
+     [
+      117,
+      48
+     ],
+     [
+      117,
+      80
+     ],
+     [
+      126,
+      84
+     ]
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     19,
+     17,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     109,
+     17,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     19,
+     111,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "oval": [
+     109,
+     111,
+     15,
+     12,
+     3
+    ],
+    "wobble": 1.5
+   },
+   {
+    "how": "isom",
+    "terrain": "Ruins",
+    "road": 8
+   }
+  ]
+ },
+ "field": {
+  "share": "all",
+  "size": [
+   128,
+   128
+  ],
+  "roads": [
+   {
+    "points": [
+     [
+      32,
+      36
+     ],
+     [
+      64,
+      47
+     ],
+     [
+      96,
+      36
+     ],
+     [
+      103,
+      64
+     ],
+     [
+      96,
+      92
+     ],
+     [
+      64,
+      81
+     ],
+     [
+      32,
+      92
+     ],
+     [
+      25,
+      64
+     ]
+    ],
+    "loop": 1,
+    "width": 7,
+    "doors": [
+     0
+    ]
+   }
+  ],
+  "open": 1,
+  "drop": [
+   [
+    19,
+    23
+   ],
+   [
+    109,
+    23
+   ],
+   [
+    19,
+    105
+   ],
+   [
+    109,
+    105
+   ]
+  ]
+ },
+ "units": {
+  "rifle": {
+   "unit": "Terran Marine",
+   "name": "소총수",
+   "power": 9
+  },
+  "flame": {
+   "unit": "Terran Firebat",
+   "name": "방역반",
+   "power": 22
+  },
+  "walker": {
+   "unit": "Terran Goliath",
+   "name": "보행 전차",
+   "power": 22,
+   "air": 26
+  },
+  "tank": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "전차",
+   "power": 34
+  },
+  "blade": {
+   "unit": "Protoss Zealot",
+   "name": "칼잡이",
+   "power": 24
+  },
+  "strider": {
+   "unit": "Protoss Dragoon",
+   "name": "네발 전차",
+   "power": 24
+  },
+  "mole": {
+   "unit": "Protoss Reaver",
+   "name": "폭탄벌레차",
+   "power": 30
+  },
+  "hawk": {
+   "unit": "Protoss Corsair",
+   "name": "매",
+   "power": 16
+  }
+ },
+ "build": {
+  "race": [
+   "terran",
+   "protoss",
+   "protoss",
+   "terran"
+  ],
+  "bases": [
+   {
+    "at": [
+     19,
+     15
+    ],
+    "back": [
+     0,
+     -1
+    ]
+   },
+   {
+    "at": [
+     109,
+     15
+    ],
+    "back": [
+     0,
+     -1
+    ]
+   },
+   {
+    "at": [
+     19,
+     113
+    ],
+    "back": [
+     0,
+     1
+    ]
+   },
+   {
+    "at": [
+     109,
+     113
+    ],
+    "back": [
+     0,
+     1
+    ]
+   }
+  ],
+  "mines": {
+   "patches": 8,
+   "gas": 1,
+   "ore": 50000
+  },
+  "price": 0.6,
+  "seconds": 6,
+  "train": 4,
+  "arms": {
+   "rifle": {
+    "ore": 50
+   },
+   "flame": {
+    "ore": 80,
+    "gas": 15
+   },
+   "walker": {
+    "ore": 110,
+    "gas": 40
+   },
+   "tank": {
+    "ore": 150,
+    "gas": 80
+   },
+   "blade": {
+    "ore": 90
+   },
+   "strider": {
+    "ore": 120,
+    "gas": 40
+   },
+   "mole": {
+    "ore": 190,
+    "gas": 90
+   },
+   "hawk": {
+    "ore": 130,
+    "gas": 80
+   }
+  }
+ },
+ "upgrade": {
+  "ore": 100,
+  "step": 50,
+  "percent": 15,
+  "levels": 12,
+  "seconds": 8
+ },
+ "income": {
+  "start": {
+   "ore": 150
+  },
+  "kills": [
+   {
+    "every": 100,
+    "give": {
+     "ore": 150
+    }
+   }
+  ]
+ },
+ "foes": {
+  "ant": {
+   "unit": "Zerg Zergling",
+   "name": "개미",
+   "hp": 64
+  },
+  "beetle": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "딱정벌레",
+   "hp": 524,
+   "armor": 1
+  },
+  "wasp": {
+   "unit": "Zerg Mutalisk",
+   "name": "말벌",
+   "hp": 330
+  },
+  "spider": {
+   "unit": "Infested Kerrigan (Infested Terran)",
+   "name": "사마귀",
+   "hp": 347,
+   "armor": 2
+  },
+  "scarab": {
+   "unit": "Zerg Ultralisk",
+   "name": "장수풍뎅이",
+   "hp": 728,
+   "armor": 4
+  }
+ },
+ "mothers": [
+  {
+   "id": "queen",
+   "unit": "Zerg Queen",
+   "name": "여왕벌",
+   "road": 1,
+   "from": 1,
+   "crush": 6
+  }
+ ],
+ "lose": {
+  "who": "all",
+  "pile": 260,
+  "warn": [
+   120,
+   190
+  ],
+  "grace": 4
+ },
+ "win": {
+  "by": [
+   "kills"
+  ],
+  "kills": 1700,
+  "last": 120
+ },
+ "text": {
+  "title": "밀림 옛길 벌레 떼",
+  "description": "1~4인 협동. 기지를 지어 병력을 뽑고, 옛길을 도는 벌레 떼를 줄이세요. 1700마리를 잡으면 이기고 260마리가 쌓이면 집니다.",
+  "forces": [
+   "개척단",
+   "벌레 떼"
+  ],
+  "briefing": [
+   "일꾼으로 캐고 건물을 지어 병력을 뽑습니다. 벌레는 우리를 때리지 않습니다.",
+   "여왕벌이 길을 돌며 벌레를 낳습니다. 가까이 오면 길 위의 유닛을 빼세요. 밟히면 부서집니다.",
+   "넷이 모두 1700마리를 잡으면 이깁니다."
+  ],
+  "objectives": [
+   "\u0003할 일\u0002: 기지를 짓고 병력을 뽑아 길가에 세우기. 길에는 건물을 못 짓습니다",
+   "\u0003조심\u0002: \u0004여왕벌\u0002이 지나가면 길 위의 유닛이 부서집니다",
+   "\u0003보상\u0002: 저마다 \u0004${every1}마리\u0002 잡을 때마다 미네랄",
+   "\u0007이기는 법\u0002: 모두 합쳐 \u0004${kills}마리\u0002 잡기",
+   "\u0006지는 법\u0002: 길에 \u0004${limit}마리\u0002가 쌓이면 다 같이 집니다"
+  ],
+  "board": "길 위의 벌레",
+  "start": [
+   "\u0003일꾼\u0002으로 미네랄을 캐고 건물을 지으세요.",
+   "벌레는 우리를 안 때립니다. \u0006여왕벌\u0002만 피하면 됩니다.",
+   "\u0003나는 벌레\u0002가 곧 섞이니 하늘을 쏘는 유닛도 준비하세요."
+  ],
+  "ore": "미네랄 ${n}",
+  "join": ", ",
+  "item": "${name} ${n}",
+  "wave": "\u0003${n}단계\u0002: \u0004${foes}\u0002",
+  "last": "\u0006마지막 단계!\u0002 \u0004${foes가}\u0002 한꺼번에 나옵니다",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
+  "income": "\u0007${what}\u0002 받았습니다",
+  "warn": "\u0006벌레가 ${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",
+  "grace": "\u0006${limit}마리를 넘었습니다!\u0002 바로 줄이지 못하면 집니다",
+  "won": "\u0007벌레 떼를 물리쳤습니다!\u0002",
+  "lost": "\u0006벌레가 길을 뒤덮었습니다.\u0002 첫 병력을 조금 더 일찍 뽑아 보세요",
+  "late": "\u0006시간 안에 다 못 잡았습니다.\u0002 병력을 길이 꺾이는 곳에 모아 보세요",
+  "sounds": {
+   "warn": "sound\\Misc\\Buzz.wav",
+   "grace": "sound\\Misc\\Buzz.wav"
+  }
+ },
+ "waves": [
+  {
+   "seconds": 100,
+   "next": {
+    "kills": 90
+   },
+   "press": 0.3,
+   "groups": [
+    {
+     "foe": "ant",
+     "gap": 1.2,
+     "burst": 2,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 100,
+   "next": {
+    "kills": 260
+   },
+   "press": 0.4,
+   "groups": [
+    {
+     "foe": "ant",
+     "gap": 1.0,
+     "burst": 2,
+     "door": "queen"
+    },
+    {
+     "foe": "beetle",
+     "gap": 2.4,
+     "burst": 1,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 110,
+   "next": {
+    "kills": 480
+   },
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "beetle",
+     "gap": 0.9,
+     "burst": 1,
+     "door": "queen"
+    },
+    {
+     "foe": "wasp",
+     "gap": 2.0,
+     "burst": 1,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 110,
+   "next": {
+    "kills": 720
+   },
+   "press": 0.45,
+   "groups": [
+    {
+     "foe": "ant",
+     "gap": 0.7,
+     "burst": 2,
+     "door": "queen"
+    },
+    {
+     "foe": "spider",
+     "gap": 2.2,
+     "burst": 1,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 110,
+   "next": {
+    "kills": 980
+   },
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "wasp",
+     "gap": 0.9,
+     "burst": 1,
+     "door": "queen"
+    },
+    {
+     "foe": "spider",
+     "gap": 1.5,
+     "burst": 1,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 120,
+   "next": {
+    "kills": 1280
+   },
+   "press": 0.65,
+   "groups": [
+    {
+     "foe": "scarab",
+     "gap": 3.0,
+     "burst": 1,
+     "door": "queen"
+    },
+    {
+     "foe": "ant",
+     "gap": 0.6,
+     "burst": 2,
+     "door": "queen"
+    }
+   ]
+  },
+  {
+   "seconds": 160,
+   "next": "clock",
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "scarab",
+     "gap": 2.4,
+     "burst": 1,
+     "door": "queen"
+    },
+    {
+     "foe": "spider",
+     "gap": 1.2,
+     "burst": 1,
+     "door": "queen"
+    },
+    {
+     "foe": "wasp",
+     "gap": 1.2,
+     "burst": 1,
+     "door": "queen"
+    }
+   ]
+  }
+ ]
+}

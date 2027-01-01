@@ -198,7 +198,7 @@ board|점수판 제목|
 start|시작하자마자 나오는 줄들|
 tips|[{seconds, text}] 때맞춰 한 번씩|-
 sign|비콘 옆 물건의 이름. ${name} ${price}|pads
-ore|미네랄 값을 적는 꼴. ${n}|pads
+ore|미네랄을 적는 꼴. ${n}|ore
 token|토큰 값을 적는 꼴. ${name} ${n}|tokens
 join|여러 개를 늘어놓을 때 사이에 넣는 말|
 item|받는 것 하나를 적는 꼴. ${name} ${n}|
@@ -228,6 +228,7 @@ grace|한도를 넘었을 때. ${limit}|grace
 leak|처음 놓쳤을 때|lives
 low|라이프가 얼마 안 남았을 때. ${left}|lives
 life|받는 것이 라이프일 때 적는 꼴. ${n}|give_lives
+gas|받는 것이 가스일 때 적는 꼴. ${n}|give_gas
 boss|보스가 나올 때. ${name}|boss
 boss_dead|보스를 잡았을 때. ${name} ${what}|boss
 boss_gone|시간 안에 못 잡았지만 안 질 때. ${name}|gone

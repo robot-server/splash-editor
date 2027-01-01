@@ -10,7 +10,7 @@ import form
 from common import (BEACONS, CYCLE, DAMAGE, FPS, LINES, SIGNS, SPARE, SPEED, SYS, FOE, TILESETS, WORKERS, RecipeError, by_id, cycles, deep, ticks,
                     unit_table)
 
-SPECIAL = ("ore", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
+SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
@@ -291,7 +291,7 @@ class Plan:
             s = self.stats[carry[0]]
         elif s["ground_weapon"] >= 130 and s["air_weapon"] >= 130 and s["subunit1"] != 228:
             s = by_id()[s["subunit1"]]
-        out, power = None, row["power"]
+        out, power, made = None, row["power"], self.build and role in self.build["arms"]
         if s[f"{side}_weapon"] < 130 and power:
             cooldown, hits, kind = (carry[2], carry[3], s[f"{side}_dmg_type"]) if carry else (s["ground_cooldown"] or 22, max(1, s[f"{side}_hits"]), s[f"{side}_dmg_type"])
             if air and row["air"] and s["air_weapon"] != s["ground_weapon"]:
@@ -300,8 +300,12 @@ class Plan:
             mean = sum(DAMAGE.get(kind, (1, 1, 1))) / 3
             # power 는 초당 피해의 평균이다. 유닛을 바꿔도 화력이 그대로이게 간격과 타수에서 한 발의 피해를 거꾸로 셈한다
             damage = max(1, round(power * cooldown / FPS / hits / mean))
+            reach = eud["range"] * 32 if eud.get("range") else carry[1] * 32 if carry else s[f"{side}_range"]
+            if made:                                  # 뽑는 유닛은 사거리 업그레이드가 처음부터 돼 있다
+                import base
+                reach = base.ARMS[row["unit"]][3 if air else 2] * 32
             splash = (s["splash_medium"] + s["splash_outer"]) / 2 if not air or s["air_weapon"] == s["ground_weapon"] else 0
-            out = {"weapon": s[f"{side}_weapon"], "damage": damage, "range": eud["range"] * 32 if eud.get("range") else carry[1] * 32 if carry else s[f"{side}_range"],
+            out = {"weapon": s[f"{side}_weapon"], "damage": damage, "range": reach,
                    "cooldown": eud.get("cooldown") or cooldown, "hits": hits, "type": kind, "line": s[f"{side}_dmg_upgrade"], "splash": splash}
         self._guns[key] = out
         return out
@@ -388,7 +392,8 @@ class Plan:
         """무리가 몇 번에 나눠 나오나. 끝없이 나오면 라운드의 길이에서 셈한다."""
         if g["count"]:
             return max(1, math.ceil(g["count"] * percent / 100 / g["burst"]))
-        return max(1, int((self.waves[i]["seconds"] - g["start"]) / g["gap"]) + 1)
+        long = self.waves[i]["seconds"] + (self.win["last"] if i == len(self.waves) - 1 and not {"clear", "boss"} & set(self.win["by"]) else 0)      # 치우는 판이 아니면 끝까지 나온다
+        return max(1, int((long - g["start"]) / g["gap"]) + 1)
 
     def born(self, i, g, percent=100):
         """이 무리의 모든 수(터 하나)."""
@@ -460,8 +465,8 @@ class Plan:
         for k, n in (give or {}).items():
             if k == "ore":
                 out.append(form.say(self.text.get("ore") or "${n}", {"n": n}))
-            elif k == "lives":
-                out.append(form.say(self.text["life"], {"n": n}))
+            elif k in ("lives", "gas"):
+                out.append(form.say(self.text["life" if k == "lives" else "gas"], {"n": n}))
             elif k not in SPECIAL:
                 out.append(form.say(self.text["item"], {"name": self.name(k), "n": n}))
         return self.text["join"].join(out) or spare
@@ -475,12 +480,12 @@ class Plan:
         """이 설계에서 나올 글의 갈래."""
         d, out, rows = self.d, set(), [x for p in self.pads for x in outcomes(p)] + [x for r in self.merge.get("rules", []) for x in outcomes(r)]
         put = lambda k, ok: out.add(k) if ok else None
-        put("pads", self.pads); put("tokens", self.tokens); put("stock", any(p["stock"] for p in self.pads)); put("blank", any(not g for _n, g, _b in rows))
+        put("ore", any("ore" in g for _w, g in self.gives()) or any("ore" in p["pay"] for p in self.pads)); put("pads", self.pads); put("tokens", self.tokens); put("stock", any(p["stock"] for p in self.pads)); put("blank", any(not g for _n, g, _b in rows))
         put("big", any(b for *_x, b in rows)); put("pity", any(p["pity"] for p in self.pads)); put("merge", self.merge); put("merge_pad", self.merge.get("at"))
         put("sell_pad", self.sell.get("at")); put("sell", self.sell); put("recipe", any(not r["hidden"] for r in self.merge.get("rules", [])))
         put("rest", any(not w["groups"] for w in self.waves)); put("given", any(w["give"] for w in self.waves)); put("idle", d["income"]["idle"])
         put("pile", self.lose["pile"]); put("grace", self.lose["pile"] and self.lose["grace"]); put("lives", self.lose["lives"])
-        put("give_lives", any("lives" in g for _w, g in self.gives()))
+        put("give_lives", any("lives" in g for _w, g in self.gives())); put("give_gas", any("gas" in g for _w, g in self.gives()))
         bosses = self.boss_groups()
         put("boss", bosses or self.arena); put("gone", any(g["must"] not in (None, "lose") for *_x, g, _f in bosses) or any(b.get("fail", "lose") != "lose" for b in self.arena.get("bosses", [])))
         put("keep", d["upgrade"] and d["upgrade"]["keep"]); put("modes", d["modes"]); put("send", d["options"].get("send")); put("mother_dead", any(m["hp"] for m in self.mothers))

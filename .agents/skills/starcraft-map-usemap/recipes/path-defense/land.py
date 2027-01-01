@@ -212,6 +212,7 @@ class Ground:
         self.grid = scmap.walk_grid(cli, ts, 0, 0, self.w, self.h)
         self.room = self.clear()
         self.names, self.faults, self.notes = scmap.group_terrain_name(ts), [], []
+        self.road = []                                        # 길로 나갈 수 있는 맵에서 길 위의 칸
         self.seats, self.air, self.cover = {}, {}, {}       # 사람마다 유닛이 설 칸, 나는 유닛이 뜰 칸 / 사거리마다 덮는 길의 몫
         self.measure()
 
@@ -299,6 +300,7 @@ class Ground:
                 if a < b and homes[a] & homes[b]:
                     bad.append(f"field.spots: {a}번과 {b}번의 터가 걸어서 이어집니다. 사이를 막으세요")
         self._halls(homes, ground)
+        self._bases(homes, ground)
         loc = p.locations()
         for key in ("mix", "sell", "hold", "send"):
             for n in p.lanes:
@@ -339,15 +341,53 @@ class Ground:
                 if self.cli.nearest_legal(b["unit"], *at, self.w, self.h) != at:
                     self.faults.append(f"arena.boss: 이 바닥에는 {b['unit']} 을 못 지어 보스가 안 나옵니다. 그 자리를 건물을 지을 수 있는 바닥으로 칠하세요")
 
+    def _bases(self, homes, ground):
+        """본건물과 자원이 설 자리인지, 건물로 길을 막을 수 있는지."""
+        p = self.p
+        if not p.build:
+            return
+        import base
+        for q in p.humans:
+            x, y = p.place(q, *p.build["bases"][q - 1]["at"])
+            cells = lambda w, h: [(i, j) for j in range(round(y - h / 2), round(y + h / 2)) for i in range(round(x - w / 2), round(x + w / 2))]
+            if not all(0 <= i < self.w and 0 <= j < self.h and self.can[j][i] for i, j in cells(4, 3)):
+                self.faults.append(f"build.bases[{q - 1}]: 본건물 자리({x:.0f}, {y:.0f})에 건물을 못 짓습니다. 지을 수 있는 바닥으로 칠하세요")
+            around = [(i, j) for i, j in cells(18, 14) if 0 <= i < self.w and 0 <= j < self.h]
+            if sum(self.can[j][i] for i, j in around) < 110:
+                self.faults.append(f"build.bases[{q - 1}]: 본건물 둘레에 지을 수 있는 칸이 {sum(self.can[j][i] for i, j in around)}칸뿐입니다. 건물이 열 채쯤 서게 바닥을 넓히세요")
+            ore, wells = base.mines(p, q)
+            for kind, rows, w, h in (("미네랄", ore, 2, 1), ("가스", wells, 4, 2)):
+                for a, b in rows:
+                    if not all(0 <= i < self.w and 0 <= j < self.h and self.grid[j * MINI + 1][i * MINI + 1] for j in range(round(b - h / 2), round(b + h / 2)) for i in range(round(a - w / 2), round(a + w / 2))):
+                        self.faults.append(f"build.bases[{q - 1}]: {kind} 자리({a:.0f}, {b:.0f})가 못 걷는 땅이나 맵 밖입니다. 본건물을 옮기거나 back 을 바꾸세요")
+                        break
+            if self.spot((x, y + 2.5)) not in homes[q] and self.spot((x, y - 2.5)) not in homes[q]:
+                self.faults.append(f"build.bases[{q - 1}]: 본건물에서 field.drop 으로 걸어갈 수 없습니다. drop 을 기지와 이어진 땅에 두세요")
+        if p.open:
+            way = {(int(x), int(y)) for n in p.lanes for r in range(len(p.roads)) for x, y in self.track(n, r, .5)}
+            soft = [c for c in way if self.can[c[1]][c[0]]]
+            if len(soft) > len(way) * .05:
+                self.faults.append(f"map.paint: 길에 건물을 지을 수 있습니다({soft[0]}). 적을 막아 세울 수 있으니 길은 못 짓는 지형으로 까세요")
+
     def _seats(self, homes):
         """사람마다 유닛이 설 수 있는 타일과, 사거리마다 길이 얼마나 덮이는지."""
         p, busy = self.p, self.busy()
         ranges = sorted({(g["range"] + 15) // 32 for k in p.fighters if not p.stat(k)["flyer"] for g in p.guns(k)})
         tracks = {n: [q for r in range(len(p.roads)) for q in self.track(n, r, 1)] for n in p.lanes}
         share = {t: [] for t in ranges}
+        done = {}
         for q in p.humans:
+            twin = next((a for a in done if done[a] is not None and not p.each and homes[a] == homes[q]), None)
+            if twin:                                       # 한 땅을 함께 쓰면 잰 것도 같다
+                self.seats[q], self.air[q], done[q] = self.seats[twin], self.air[twin], None
+                continue
+            done[q] = True
             cells = collections.Counter((x // MINI, y // MINI) for x, y in homes[q] if self.room[y][x] > 1)
             self.seats[q] = [(x + .5, y + .5) for (x, y), n in cells.items() if n >= 8 and not any(within(b, x + .5, y + .5) for b in busy)]
+            if p.open:                                     # 길 위의 칸은 짧은 무기만 쓴다
+                wide = max(r["width"] for r in p.roads) / 2 + .5
+                close = {c for c in self.seats[q] if min(along(*c, p.points(p.lane(q), r), p.roads[r]["loop"]) for r in range(len(p.roads))) <= wide}
+                self.road, self.seats[q] = sorted(close), [c for c in self.seats[q] if c not in close]
             if len(self.seats[q]) < STANDS:
                 self.faults.append(f"field: {q}번 사람의 유닛이 설 칸이 {len(self.seats[q])}개뿐입니다. {STANDS}개가 넘게 터를 넓히세요")
             way = tracks[p.lane(q)]
@@ -357,8 +397,9 @@ class Ground:
             if self.seats[q] and not p.sky and collections.Counter(self.high[int(y)][int(x)] for x, y in self.seats[q]).most_common(1)[0][0] < lows:
                 self.notes.append(f"{q}번 사람의 터가 길보다 낮습니다. 올려 쏘면 절반 가까이 빗나갑니다. 터를 같은 높이나 더 높은 땅에 두는 것이 좋습니다")
             for t in ranges:
-                hit = sorted((sum(math.dist(c, w) <= t + .4 for w in way) for c in self.seats[q]), reverse=True)
-                good = sum(h >= 3 for h in hit)
+                thin = max(1, len(self.seats[q]) // 1500)
+                hit = sorted((sum(math.dist(c, w) <= t + .4 for w in way) for c in self.seats[q][::thin]), reverse=True)
+                good = sum(h >= 3 for h in hit) * thin
                 share[t].append(sum(hit[:16]) / 16 / len(way))
                 who = lambda air: [p.name(k) for k in p.fighters if not p.stat(k)["flyer"] and p.weapon(k, air) and (p.weapon(k, air)["range"] + 15) // 32 == t and (not air or p.weapon(k))]
                 if good < FRONT and not (p.open and t < 3):

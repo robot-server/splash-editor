@@ -108,6 +108,8 @@ class Triggers:
         for k, n in (give or {}).items():
             if k == "ore":
                 out.append(ore("Add", n))
+            elif k == "gas":
+                out.append(f'Set Resources("{ME}", Add, {n}, gas)')
             elif k == "lives":
                 out += self.life("Add", n)
             elif k == "bomb":
