@@ -224,10 +224,10 @@ class Turns(unittest.TestCase):
     def test_rehearsal_random_turns(self):
         self.assertEqual(rehearse(LAVA), [])
 
-    def start(self, name: str, goal: int = 0, order: int = 0, foes: int = 2, change=lambda d: None) -> play.Game:
+    def start(self, name: str, goal: int = 0, order: int = 0, foes: int = 2, change=lambda d: None, flip: int = 0) -> play.Game:
         """고른 목표와 행동으로 막 싸움이 시작된 판."""
         game = at_make(name=name, change=change)
-        for button, times in (("goal", goal), ("order", order)):
+        for button, times in (("goal", goal), ("order", order), ("flip", flip)):
             for _ in range(times):
                 game.civilian("Player 1", f"button {button}")
                 game.step()
@@ -260,6 +260,21 @@ class Turns(unittest.TestCase):
         self.assertEqual(len(game.pick(HOST, target, game.field("Player 1"))), 1)
         game.units = [u for u in game.units if not (u[1] == target and game.inside(u, game.field("Player 1")))]
         self.until(game, rules.CLEARED, limit=2)
+
+    def test_building_stands_for_everyone(self):
+        """부술 건물은 유닛보다 먼저, 비콘을 피해 선다. 시작 자리에 세우던 옛 방식이면 하나도 안 선다."""
+        for name in (BLOCK, LAVA):
+            design, facts = load(name)
+            unit, text, real = design["goals"]["raze"]["unit"], script(design, facts), play.Game.__init__
+            for place, want in (("nest", 7), ("foe", 0)):
+                swap = text.replace(f'"{unit}", 1, "nest ', f'"{unit}", 1, "{place} ')
+                play.Game.__init__ = lambda g, d, f, u, here, t=None: real(g, d, f, u, range(1, 8), swap)
+                try:
+                    for flip in (0, 1) if "flip" in design["hall"]["buttons"] else (0,):
+                        game = self.start(name, goal=list(design["goals"]).index("raze"), flip=flip)
+                        self.assertEqual(sum(u[:2] == [HOST, unit] for u in game.units), want, (name, place, flip))
+                finally:
+                    play.Game.__init__ = real
 
     def test_pour_comes_little_by_little(self):
         game, seen = self.start(BLOCK, goal=2, order=1, foes=5), []
@@ -410,6 +425,9 @@ class Refusals(unittest.TestCase):
         self.bad(lambda d: d["rules"]["score"].update(nobody_rest=-1), "모두 같이 0이")
         self.bad(lambda d: d["rules"]["score"].update(clear=0, per_fail=0), "점수를 얻는 일이 없습니다", BLOCK)
         self.bad(lambda d: d["goals"]["raze"].update(unit="Zerg Hive"), "goals.raze.unit", LAVA)
+        self.bad(lambda d: d["goals"]["raze"].update(unit="Zerg Cerebrate"), "크립이 있어야", LAVA)
+        self.bad(lambda d: d["goals"]["raze"].update(unit="Protoss Forge"), "파일런이 있어야", LAVA)
+        self.bad(lambda d: d["grounds"][0].pop("nest"), "grounds[1].nest", BLOCK)
         self.bad(lambda d: d["rules"]["purse"].update(mine=20), "가장 싼 유닛도 못 삽니다", BLOCK)
         self.bad(lambda d: d["solo"]["boards"][0].update(order="guard"), "버티기(hold)인데", BLOCK)
 
@@ -477,6 +495,18 @@ class Refusals(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bad, _ = quality.terrain(ground.lay(os.path.join(tmp, "x.scx"), design, facts), design, facts, UNITS)
         self.says(bad, "걸어갈 수 없습니다")
+
+    def test_building_needs_free_ground(self):
+        """부술 건물이 비콘, 벽, 길목에 걸리면 되는 자리를 알려 주며 거절한다."""
+        design, facts = load(BLOCK)
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = ground.lay(os.path.join(tmp, "x.scx"), design, facts)
+            self.assertEqual(quality.terrain(cli, design, facts, UNITS)[0], [])
+            for spot, word in (([33, 13.5], "비콘과 겹칩니다"), ([21, 13.5], "못 짓는 땅"), ([39, 13.5], "밖으로")):
+                design["grounds"][0]["nest"][0] = spot
+                bad = quality.terrain(cli, design, facts, UNITS)[0]
+                self.says(bad, word)
+                self.says(bad, "되는 자리: [")
 
 
 ALL_TEXT = {k: "\u0003알림" for k in ("goal", "order", "over", "cleared_all", "bad_mix", "alone", "trapped", "too_easy", "not_mine", "not_foe")}
@@ -661,6 +691,7 @@ class Maps(unittest.TestCase):
                 s = sections(path)
             self.assertEqual(bool(s["FORC"][16] & 8), watch == "all")
             self.assertEqual(list(s["OWNR"][:8]), [6] * 7 + [5])
+            self.assertEqual({m & 0xff for m in s["MASK"]}, {0x7f})           # 사람 일곱은 검고 컴퓨터만 걷혀 있다
             units = [(*(int.from_bytes(s["UNIT"][o + i:o + i + 2], "little") for i in (4, 6, 8)), s["UNIT"][o + 16]) for o in range(0, len(s["UNIT"]) - 35, 36)]
             l, t, r, b = ground.boxes(design, facts, [])["seats"]
             self.assertEqual(sorted(p for x, y, u, p in units if u == 15 and l * 32 <= x <= r * 32 and t * 32 <= y <= b * 32), list(range(7)))      # 시민이 모두 제자리 안

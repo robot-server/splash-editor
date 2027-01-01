@@ -392,6 +392,8 @@ def build(out: str, design: dict, facts: dict, *, extra: dict | None = None, ext
         wrong = readback(cli, design["people"], stats, tables, hits, triggers)
         if wrong:
             raise RuntimeError("만든 맵을 다시 읽어 보니 설계와 다릅니다. 맵을 내보내지 않았습니다.\n  - " + "\n  - ".join(wrong[:12]))
+        # 컴퓨터가 안 가 본 검은 땅에는 트리거로 건물이 안 선다. 컴퓨터의 가리개만 걷는다. 사람 화면은 그대로 검다
+        cli.edit("fog", "all", tmp, "8", "off")
         for u in extra.get("units", []):
             cli.place(u["unit"], u["x"], u["y"], owner=u.get("owner", 12))
         os.replace(tmp, out)

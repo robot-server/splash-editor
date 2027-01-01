@@ -10,6 +10,7 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
+import unit_facts  # noqa: E402
 
 SIDES, KINDS = ("a", "b"), ("mine", "foe")
 RING = 2                     # 경기장 밖으로 나간 유닛을 잡는 띠의 두께
@@ -66,6 +67,14 @@ def start_spot(design: dict, g: int, p: int, side: str) -> tuple:
 
 def sides_of(design: dict) -> tuple:
     return SIDES + (("backa", "backb") if "flank" in design["orders"] else ())
+
+
+def nest_box(design: dict, g: int, p: int, side: str) -> tuple:
+    """부술 건물이 차지할 칸 (왼쪽, 위, 오른쪽, 아래). side 는 적이 시작하는 쪽. nest 의 앞은 우리가 a, 뒤는 b 에서 시작할 때다."""
+    row, ground = unit_facts.table()[design["goals"]["raze"]["unit"]], design["grounds"][g - 1]
+    (x, y), (ox, oy), w, h = ground["nest"][SIDES.index(side) ^ 1], ground["at"][p - 1], row["place_w"], row["place_h"]
+    l, t = ox + round(x - w / 2), oy + round(y - h / 2)
+    return l, t, l + w, t + h
 
 
 # --- 공방 ---
@@ -160,12 +169,16 @@ def boxes(design: dict, facts: dict, shop: list[dict]) -> dict[str, tuple]:
     for p in people:
         for kind, side in zip((*KINDS, "back"), sides_of(design)):       # 트리거가 판마다 옮긴다
             out[f"{kind} {p}"] = around(start_spot(design, 1, p, side), 6)
+        if "raze" in design["goals"]:
+            out[f"nest {p}"] = nest_box(design, 1, p, "b")
         out[f"aim {p}"] = around(start_spot(design, 1, p, "a"), 4)
     for g in range(1, len(design["grounds"]) + 1):
         for p in people:
             out[arena(g, p)] = box_of(design, g, p)
             for side in sides_of(design):
                 out[start(g, p, side)] = around(start_spot(design, g, p, side), 6)
+            for side in SIDES if "raze" in design["goals"] else ():
+                out[f"nest {g} {p} {side}"] = nest_box(design, g, p, side)
             out.update(ring_boxes(design, g, p))
     return out
 

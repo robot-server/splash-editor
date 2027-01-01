@@ -342,6 +342,9 @@ class Script:
         order = lambda o: var("order", self.orders.index(o))
         pour, flank = "pour" in self.orders, "flank" in self.orders
         for p, man in enumerate(self.men, 1):
+            if "raze" in self.goals:                     # 부술 건물이 맨 먼저다. 유닛이 서 있는 칸에는 게임이 건물을 안 세운다
+                target = make(HOST, self.d["goals"]["raze"]["unit"], 1, f"nest {p}")
+                add(man, [self.on(DEAL), var("left", cap + 1), var("goal", self.goals.index("raze"))], [target])
             for n, u in enumerate(self.roster):
                 add(man, [self.on(DEAL), var(f"m{n}", 1, AT_LEAST)], self.dealt(ME, u, f"mine {p}"))
                 if self.d["roster"][u]["side"] == "mine":
@@ -354,9 +357,6 @@ class Script:
                 add(man, [self.on(DEAL), left, *calm], foe)
                 if pour:
                     add(man, [self.on(FIGHT), left, var("pour", 2)], foe)
-            if "raze" in self.goals:
-                target = make(HOST, self.d["goals"]["raze"]["unit"], 1, f"foe {p}")
-                add(man, [self.on(DEAL), var("left", cap + 1), var("goal", self.goals.index("raze"))], [target])
             add(man, [self.on(DEAL), var("left", 1)], [f'Center View("mine {p}")'])
         for i, g in enumerate(self.goals):
             for j, o in enumerate(self.orders):
@@ -518,7 +518,8 @@ class Script:
             for f in (0, 1):
                 where = {"mine": SIDES[f], "foe": SIDES[1 - f], "back": "back" + SIDES[f]}
                 at([here, var("ground", g), var("flip", f)], [
-                    f'Move Location("{KEEPER}", "{self.mark}", "{start(g, p, where[kind])}", "{kind} {p}")' for p in range(1, len(self.men) + 1) for kind in spots])
+                    f'Move Location("{KEEPER}", "{self.mark}", "{start(g, p, where[kind])}", "{kind} {p}")' for p in range(1, len(self.men) + 1) for kind in spots]
+                    + ([f'Move Location("{KEEPER}", "{self.mark}", "nest {g} {p} {where["foe"]}", "nest {p}")' for p in range(1, len(self.men) + 1)] if "raze" in self.goals else []))
         at([here, var("play", 1)], [go(DEAL), put("left", max(self.r["cap"]) + 1), put("pour", 0), put("side", 0)])
         if "pour" in self.orders:
             at([here, var("play", 1), var("order", self.orders.index("pour"))], [put("pour", 1)])

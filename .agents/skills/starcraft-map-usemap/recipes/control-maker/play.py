@@ -12,6 +12,7 @@ import re
 
 import ground
 import rules
+import unit_facts
 from rules import HOST, KEEPER, LEFT
 
 NUMBER = re.compile(r"^-?\d+$")
@@ -123,6 +124,24 @@ class Game:
         l, t, r, b = self.box[at]
         return (l + r) / 2, (t + b) / 2
 
+    def stands(self, kind: str, x: float, y: float) -> bool:
+        """게임이 이 자리에 건물을 세워 주는가. 컴퓨터는 사람의 시야를 받고 사람은 공방이 늘 보이므로, 모두 보고 있는 땅이라고 본다.
+
+        크립·파일런이 필요한 건물은 안 서고, 땅 유닛이나 다른 건물(비콘도)이 한 칸이라도 걸치면 안 선다(OpenBW can_place_building)."""
+        row = unit_facts.table()[kind]
+        if row["flags"] & (0x20000 | 0x80000) and kind not in self.solid - {self.design["goals"].get("raze", {}).get("unit")}:
+            return False
+        box = lambda w, h, x, y: (int(x - w / 2), int(y - h / 2), int(x - w / 2) + w, int(y - h / 2) + h)
+        l, t, r, b = box(row["place_w"], row["place_h"], x, y)
+        for _, other, i, j in self.units:
+            it = unit_facts.table()[other]
+            if it["flyer"]:
+                continue
+            p, q, m, n = box(it["place_w"], it["place_h"], i, j) if unit_facts.building(other) else (i - .2, j - .2, i + .2, j + .2)
+            if l < m and p < r and t < n and q < b:
+                return False
+        return True
+
     def active(self, who: str) -> bool:
         """트리거가 값을 적고 유닛을 만들 수 있는 자리인가. P9~P12 와, 사람이 없거나 나간 자리는 게임이 무시한다."""
         return who in self.here or who == HOST
@@ -144,6 +163,8 @@ class Game:
         elif name == "Set Switch":
             self.switches[a[0]] = self.rng.random() < .5
         elif name == "Create Unit":
+            if unit_facts.building(a[1]) and not self.stands(a[1], *self.middle(a[3])):
+                return
             self.units += [[who(a[0]), a[1], *self.middle(a[3])] for _ in range(int(a[2]))]
         elif name in ("Remove Unit At Location", "Kill Unit At Location"):
             hit = self.pick(who(a[0]), a[1], a[3])

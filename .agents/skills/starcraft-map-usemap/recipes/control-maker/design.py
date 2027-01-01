@@ -124,12 +124,15 @@ def settle(raw: dict, units: dict) -> tuple[dict, dict, list[str]]:
     way = d["terrain"].get("way", "isom")
     for n, g in enumerate(d["grounds"], 1):
         at = f"grounds[{n}]"
-        if table(at, g, {"name": str, "size": list, "at": list, "a": list, "b": list, "look": dict}, {"back": list}):
+        if table(at, g, {"name": str, "size": list, "at": list, "a": list, "b": list, "look": dict}, {"back": list, "nest": list}):
             g["look"] = look(f"{at}.look", g["look"], {"way": way})
             for k in ("size", "a", "b"):
                 ints(f"{at}.{k}", g[k], 2)
             if "flank" in d["orders"] and (len(g.get("back", [])) != 2):
                 bad.append(f"{at}.back: 앞뒤로 나뉘어 오는 판(flank)이 있으니 a 에서 시작할 때와 b 에서 시작할 때 적이 나올 뒤쪽 자리 둘을 적으세요")
+
+            if "raze" in d["goals"] and (len(g.get("nest", [])) != 2 or any(not isinstance(s, list) or len(s) != 2 for s in g["nest"])):
+                bad.append(f"{at}.nest: 부술 건물(raze)이 있으니 a 에서 시작할 때와 b 에서 시작할 때 그 건물이 설 가운데 자리 둘을 적으세요. 적의 시작 자리 곁이되 비콘은 피합니다")
 
     # 고르는 것
     for k, all_ in (("goals", rules.GOALS), ("orders", rules.ORDERS)):

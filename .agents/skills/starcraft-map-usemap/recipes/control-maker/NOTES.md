@@ -59,7 +59,10 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 
 - 목록으로 적거나(`["kill", "raze"]`) 묶음으로 적는다: `{"hold": {"time": 70}, "raze": {"unit": "Power Generator", "hp": 1400}}`. `time` 을 빼면 `rules.fight`.
 - 둘 넘게 고르면 만드는 사람이 비콘으로 바꾼다. 처음 적은 것이 기본이다. 하나만 고르면 비콘이 없다.
-- `raze.unit` 은 스스로 싸우지 않고 공방에 없는 건물: Zerg Cerebrate, Power Generator, Protoss Temple, Psi Disrupter, Ion Cannon.
+- `raze.unit` 은 스스로 싸우지 않고 공방에 없는 건물: Infested Command Center, Power Generator, Protoss Temple, Psi Disrupter, Ion Cannon, Warp Gate.
+  크립이나 파일런이 있어야 서는 건물(Zerg Cerebrate, Protoss Forge 등)은 안 선다.
+- raze 를 쓰면 경기장마다 그 건물이 설 `nest` 두 자리가 있어야 한다. 앞의 것은 우리가 `a` 에서, 뒤의 것은 `b` 에서 시작할 때다. 적의 시작 자리 곁이되 비콘은 피한다.
+  안 되는 자리면 검사가 되는 자리를 알려 준다. 처음에는 아무 값이나 적고 `--terrain-only` 로 물어봐도 된다.
 - hold 와 guard 는 함께 못 낸다(아무도 안 온다). 게임에서는 `bad_mix` 로 막는다.
 - flank 를 쓰면 경기장마다 `back` 두 자리가 있어야 한다. 앞의 것은 우리가 `a` 에서, 뒤의 것은 `b` 에서 시작할 때 뒤쪽이다. 시작 자리에서 8칸 넘게 떼어야 놀라지 않는다.
 
@@ -115,7 +118,7 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 |---|---|---|
 | `grounds[].name`, `size` | 게임에서 보이는 이름, 상자 크기 | 짝수. 걸을 땅 200칸 이상. 벌처나 공중이 돌아다니면 크게, 버티기면 작게 |
 | `grounds[].at` | 사람마다 상자의 왼쪽 위. 첫째만 그리고 나머지는 베낀다 | 짝수, 서로와 공방에서 4칸 이상 |
-| `grounds[].a`, `b`, `back` | 두 편의 시작 자리, 뒤쪽 자리 둘. 상자 왼쪽 위에서 잰다 | `a` 와 `b` 는 14칸 이상, 끝에서 4칸 이상, 둘레 8x8칸이 정원의 1.3배만큼 비어 있게 |
+| `grounds[].a`, `b`, `back`, `nest` | 두 편의 시작 자리, 뒤쪽 자리 둘, 부술 건물의 자리 둘. 상자 왼쪽 위에서 잰다 | `a` 와 `b` 는 14칸 이상, 끝에서 4칸 이상, 둘레 8x8칸이 정원의 1.3배만큼 비어 있게 |
 | `hall.box` | 공방 전체 | 처음부터 보이는 자리다. 나머지는 가 보기 전에는 검다 |
 | `hall.shop`, `supply` | 건물 상자(왼쪽 위부터 저절로 채운다), 인구 건물 | 12종이면 40x8 |
 | `hall.shelf` | 진열대. 한 칸이 6x5, 줄은 상자 높이에 고르게 벌린다 | `console` 과 한 섬으로 그려진다. 두 줄이면 높이를 20쯤 주고 `console` 을 두 줄 사이에 둔다. 여러 번 사는 싼 유닛을 `roster` 차례로 가까운 칸에 |
@@ -212,6 +215,8 @@ python3 recipe.py --design 설계.json out.scx                     # 검사하�
 - `--extra 자리.json`(`{"locations": [{"name", "box"}], "units": [{"unit", "x", "y", "owner"}]}`)과 `--extra-triggers 글.txt`. EUD 는 사용자가 바랄 때 그 말을 `bend.eud` 에 적어야 받는다.
 - 이미 쓰는 것: P8 의 건물·장식 죽음 수(`rules.slots(설계)`), 사용자 점수, Countdown Timer, 미네랄, 랜덤이면 Switch1~3.
 - `Unused Zerg Building 2`(153)는 쓰지 않는다. CLI 가 145번으로 적어 `Unused Zerg Building 1` 과 섞인다. 저장본의 유닛 번호가 트리거 글과 다르면 맵을 내보내지 않는다(`recipe.swapped`).
+- **트리거로 건물을 세울 때의 조건**(OpenBW `can_place_building`. 게임에서 확인한 것은 아니다). 주인이 안 가 본 검은 땅에는 안 선다. 그래서 저장할 때 P8 의 가리개만 걷는다(`fog all 8 off`).
+  P8 은 사람의 시야를 받아 경기장을 늘 보고 있으므로, 땅 유닛이나 비콘이 걸친 칸, 못 짓는 땅, 크립 없는 땅의 저그 건물도 안 선다. 모의(`play.stands`)가 같은 조건으로 본다.
 - **값은 P8 칸에만 적는다.** P9~P12, 빈자리, 나간 사람의 칸에 `Set Deaths` 를 하면 게임이 말없이 무시한다. P9~P12 에는 유닛도 직접 못 만든다.
 - **공방과 견본은 중립 P12 것이다.** 그래서 P7 도 사람이 쓴다. P12 에는 넘겨주고 넘겨받기만 믿는다. 만들기, 지우기, 죽이기는 OpenBW 가 무시하고 옮기기도 믿을 근거가 없어 P8 을 거친다:
   P8 로 만들어 넘기고(`rules.sample`), P8 로 넘겨받아 지운다(`rules.sweep`). 근거: 받아 둔 맵 67장이 P12 건물을 트리거로 넘긴다(1530번). P12 해처리는 라바를 안 만든다(OpenBW).

@@ -101,8 +101,12 @@ def rules(d: dict, facts: dict) -> list[str]:
         if raze["unit"] in unit_facts.table() and unit_facts.limits(raze["unit"]):
             bad.append(f"goals.raze.unit: {raze['unit']}: {unit_facts.limits(raze['unit'])[0]}. 다른 건물로 바꾸세요")
         row = fight.by_name().get(raze["unit"])
+        # 컴퓨터는 사람의 시야를 받아 경기장을 늘 보고 있다. 보고 있는 땅에는 크립이나 파일런이 정말 있어야 선다
+        need = "크립" if row and row["flags"] & 0x20000 else "파일런" if row and row["flags"] & 0x80000 else None
+        if need:
+            bad.append(f"goals.raze.unit: {raze['unit']} 는 {need}이 있어야 서는 건물이라 경기장에 안 섭니다. Infested Command Center, Power Generator, Protoss Temple, Warp Gate 같은 것으로 바꾸세요")
         if not row or not row["flags"] & 1 or row["ground_weapon"] < 130 or raze["unit"] in {b.split("+")[0] for f in facts.values() for b in [f["from"], *f["needs"]]}:
-            bad.append("goals.raze.unit: 스스로 싸우지 않고 공방에도 없는 건물이어야 합니다 (예: Zerg Cerebrate, Power Generator, Protoss Temple)")
+            bad.append("goals.raze.unit: 스스로 싸우지 않고 공방에도 없는 건물이어야 합니다 (예: Infested Command Center, Power Generator, Protoss Temple)")
         if not 1 <= raze["hp"] <= 60000:
             bad.append("goals.raze.hp: 1~60000 입니다")
         if not any(stats[u]["guns"][0] for u in ours):
@@ -248,6 +252,46 @@ def flood(grid, spots) -> set:
     return seen
 
 
+def nest_trouble(cli, d: dict, grid, g: int, side: str, box: tuple) -> str | None:
+    """부술 건물이 이 칸에 안 서거나 길을 막는 까닭. 게임이 보는 것과 같다(OpenBW can_place_building): 짓는 땅, 비콘이나 벽이 없는 칸."""
+    l, t, r, b = box
+    al, at, ar, ab = box_of(d, g, 1)
+    if not (al + 1 <= l and at + 1 <= t and r <= ar - 1 and b <= ab - 1):
+        return "경기장 밖으로 나갑니다"
+    tiles = scmap.tileset_tiles(cli, d["map"]["tileset"])
+    if any(not (p := tiles.get(v)) or not p[2] or p[4] != 0xffff for row in cli.tiles(l, t, r - l, b - t) for v in row):
+        return "건물을 못 짓는 땅입니다"
+    for s in ground.sides_of(d):                         # 비콘은 세 칸에 두 칸을 차지한다
+        x, y = start_spot(d, g, 1, s)
+        bl, bt = int(x) - 1, int(y) - 1
+        if l < bl + 3 and bl < r and t < bt + 2 and bt < b:
+            return "시작 자리의 비콘과 겹칩니다"
+    spots = [start_spot(d, g, 1, s) for s in ground.sides_of(d)]
+    here = [[grid[y][x] and not (l * 4 <= x < r * 4 and t * 4 <= y < b * 4) for x in range(al * 4, ar * 4)] for y in range(at * 4, ab * 4)]
+    cell = lambda s: (int(s[0] * 4) - al * 4, int(s[1] * 4) - at * 4)
+    land = flood(here, [cell(start_spot(d, g, 1, SIDES[1 - SIDES.index(side)]))])
+    if any(cell(s) not in land for s in spots):
+        return "길을 막습니다"
+    if not any(0 <= y < len(here) and 0 <= x < len(here[0]) and (x, y) in land for x in range((l - al) * 4 - 1, (r - al) * 4 + 1) for y in range((t - at) * 4 - 1, (b - at) * 4 + 1)):
+        return "걸어서 닿을 수 없습니다"
+    return None
+
+
+def nests(cli, d: dict, grid) -> list[str]:
+    bad, n = [], len(d["grounds"])
+    for g in range(1, n + 1):
+        for i, side in enumerate(("b", "a")):
+            box = ground.nest_box(d, g, 1, side)
+            why = nest_trouble(cli, d, grid, g, side, box)
+            if why:
+                (ox, oy), foe, w, h = d["grounds"][g - 1]["at"][0], start_spot(d, g, 1, side), box[2] - box[0], box[3] - box[1]
+                al, at, ar, ab = box_of(d, g, 1)
+                near = sorted(((x + w / 2, y + h / 2) for x in range(al + 1, ar - w) for y in range(at + 1, ab - h)), key=lambda c: math.dist(c, foe))
+                fits = [[x - ox, y - oy] for x, y in near if 3 < math.dist((x, y), foe) < 12 and not nest_trouble(cli, d, grid, g, side, (int(x - w / 2), int(y - h / 2), int(x - w / 2) + w, int(y - h / 2) + h))]
+                bad.append(f"grounds[{g}].nest[{i + 1}]: {why}. 되는 자리: {', '.join(map(str, fits[:40:8])) or '없음. 경기장을 넓히거나 작은 건물로 바꾸세요'}")
+    return bad
+
+
 def terrain(cli, d: dict, facts: dict, units: dict) -> tuple[list[str], list[str]]:
     """깔린 땅을 걸어 본다. (거절할 것, 알릴 것)"""
     bad, notes, (w, h), hall = [], [], d["map"]["size"], d["hall"]
@@ -275,6 +319,8 @@ def terrain(cli, d: dict, facts: dict, units: dict) -> tuple[list[str], list[str
             bad.append(f"{at}: 걸을 수 있는 땅이 {size:.0f}칸입니다. 200칸은 있어야 움직일 자리가 나옵니다")
         if size > .85 * whole and not gr["look"].get("marks"):
             notes.append(f"{at}: 무늬도 장애물도 없는 벌판입니다. 일부러 그런 것이 아니면 marks 를 넣으세요")
+    if "raze" in d["goals"]:
+        bad += nests(cli, d, grid)
     yard, wide = hall["yard"], hall["pad_width"]
     mid = (yard[1] + yard[3]) / 2
     field = flood(grid, [cell(((yard[0] + yard[2]) / 2, mid))])
