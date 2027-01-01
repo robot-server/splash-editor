@@ -2,7 +2,7 @@
 """설계를 여러 번 놀아 보고 고른 난이도에 맞는지 잰다. 규칙은 진짜 트리거 글이 돌리고, 사람은 여기 적은 버릇대로 움직인다.
 
 버릇은 서툰 편이다. 거점은 돈이 되는 대로 뽑아 모아 보내고, 영웅은 다치면 여관으로 물러나고 가스가 모이면 강화한다.
-게임이 아니므로 숫자는 견주는 데만 쓴다. 난이도는 설계의 crew 가 하는 판으로만 맞춘다. 사람 수에 따라 적을 바꾸지 않는다.
+게임이 아니므로 숫자는 견주는 데만 쓴다. 난이도는 설계의 crew(자리의 절반쯤)로 맞추고, 혼자와 가득 찬 인원도 함께 잰다.
 """
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ class Player:
     def rest_at(self, key, spare):
         """낫는 곳: 나를 고쳐 주고 돈이 되는 여관. 없으면 spare."""
         w = self.w
-        good = [f"inn {i['id']}" for i in w.d["inns"] if key in i["for"] and w.ore.get(self.who, 0) >= i.get("price", 0)]
+        good = [f"inn {i['id']}" for n, i in enumerate(w.d["inns"], 1) if key in i["for"] and ("base" not in i or self.val(f"inn {n}")) and w.ore.get(self.who, 0) >= i.get("price", 0)]
         return good or [spare]
 
     def alarm(self, bases, air=True):
@@ -165,6 +165,11 @@ class Player:
                         break
                 if spent:
                     break
+        for inn in w.d["inns"]:                  # 여관이 없으면 짓는다
+            x = inn["unit"]
+            if not spent and inn.get("base") == i and x in makes and not self.have(x) and all(self.have(y, False) for y in D.wants(x)):
+                self.build(x, b["buildings"][x], f"yard {i}")
+                spent = True
         if not spent:
             for unit in sorted(troops, key=lambda u: -b["troops"][u]["ore"] * (w.rng.random() < .6)):
                 make = D.maker(unit)
@@ -189,7 +194,9 @@ class Player:
         if not body or self.plan.get("idle"):
             return
         part, level = (body.hp + body.sh) / (body.s.hp + body.s.sh), w.level[self.who]
-        ups = [(u, top) for u, top in zip(D.upgrades_of(w.stats, c["unit"]), (h["levels"]["attack"], h["levels"]["armor"])) if u is not None and level[u] < top]
+        ups = [(u, top) for u, top in zip(D.upgrades_of(w.stats, c["unit"]), (top for top, _ in D.levels(w.d).values())) if u is not None and level[u] < top]
+        if self.plan.get("only") == "armor":    # 방어만 올리는 사람
+            ups = [x for x in ups if x[0] == D.upgrades_of(w.stats, c["unit"])[1]]
         first = min(ups, key=lambda x: level[x[0]])[0] if ups else None
         price = h["cost"]["first"] + h["cost"]["step"] * level[first] if ups else 1e9
         rich, lab = w.gas.get(self.who, 0) >= (3 if self.state != "lab" else 1) * price and not self.plan.get("plain"), f"lab {c['id']}"
@@ -254,7 +261,8 @@ def play(design, stats, plan, text, var, roles, seed=0, style=None, limit=6000, 
             halls = [next((round(u.hp + u.sh) for u in w.units if u.s.name == D.hall(b)), 0) for b in D.bases(design) if D.has_hall(b)]
             print(f"{int(w.now) // 60:3}분 {z['id']} 우두머리{boss:6} 회관{halls} P7 {w.count(W.P7, 'Men'):3} P8 {w.count(W.P8, 'Men'):3} | "
                   + " ".join(f"{p.who[-1]}:{p.state[:6]} {w.count(p.who, 'Men')}명 {round(w.ore.get(p.who, 0))}/{round(w.gas.get(p.who, 0))} 킬{w.kills.get(p.who, 0)} L{max(w.level[p.who].values(), default=0)}" for p in people))
-    return {"won": any(v == "Victory" for v in w.over.values()), "ended": bool(w.over), "minutes": w.now / 60, "steps": steps, "over": dict(w.over), "world": w}
+    heroes = [p for p in people if p.role > rules.HERO]
+    return {"heroes": [sum(w.dead.get((p.who, var["fallen"]), 0) != rules.DEAD for p in heroes), len(heroes)], "won": any(v == "Victory" for v in w.over.values()), "ended": bool(w.over), "minutes": w.now / 60, "steps": steps, "over": dict(w.over), "world": w}
 
 
 def prepare(design, stats, without=()):
@@ -284,6 +292,8 @@ def groups(design) -> list:
 def table(design, tries) -> list:
     """잴 판의 목록: (묶음, 역할들, 버릇, 뺄 역할, 씨). 견줄 두 묶음은 같은 씨를 쓴다."""
     crew, out = design["difficulty"]["crew"], []
+    full = [*[b["id"] for b in D.bases(design)], *[c["id"] for c in D.heroes(design)["classes"]][:D.heroes(design)["seats"]]][:design["players"]]
+    idle = 2 * bool(design["lose"] or "survive" in design["win"])      # 지는 길이 없으면 가만히 있는 판은 안 끝난다. 이기지만 않나 본다
     solo = [b["id"] for b in D.bases(design)] + [c["id"] for c in D.heroes(design)["classes"][:1]]
     for t in range(tries):
         out += [("crew", crew, {}, (), 10 * t + s) for s in range(10)]
@@ -291,8 +301,9 @@ def table(design, tries) -> list:
             out += [(f"-{g}", [r for r in crew if r != g and (g != "heroes" or r in groups(design))], {}, (g,), 10 * t + s) for g in groups(design)]
             if D.heroes(design)["classes"]:
                 out.append(("plain", crew, {"plain": True}, (), 10 * t + s))
-        out += [("idle", crew[:1], {"idle": True}, (), 10 * t + s) for s in range(2)]
-        out += [(f"solo {who}", [who], {}, (), 10 * t) for who in solo]
+        out += [("idle", crew[:1], {"idle": True}, (), 10 * t + s) for s in range(idle or 1)]
+        out += [(f"solo {who}", [who], {}, (), 10 * t + s) for s in range(2) for who in solo]
+        out += [("full", full, {}, (), 10 * t + s) for s in range(6)]
     return [j for j in out if j[1]]
 
 
@@ -307,14 +318,14 @@ def _run(job):
         _shared["text"][without] = prepare(d, _shared["stats"], without)
     text, var = _shared["text"][without]
     r = play(d, _shared["stats"], _shared["plan"], text, var, {f"Player {i}": x for i, x in enumerate(roles, 1)}, seed,
-             {f"Player {i}": style for i in range(1, len(roles) + 1)}, limit=cap(d) * 60)
+             {f"Player {i}": style for i in range(1, len(roles) + 1)}, limit=60 * (cap(d) if name in ("crew", "plain", "full") or name.startswith("solo") or d["lose"] else d["difficulty"]["minutes"][1]))
     r.pop("world")
     return job, r
 
 
 def cap(design) -> float:
     """이만큼 지나도 안 끝나면 안 끝난 판으로 친다(분)."""
-    return max(design["difficulty"]["minutes"][1] * 2, 40)
+    return max(design["difficulty"]["minutes"][1] * (2 if design["lose"] else 1.3), 40)
 
 
 def measure(design, stats, plan, tries=1, workers=2):
@@ -328,26 +339,39 @@ def judge(design, stats, plan, tries=1, notes=None) -> tuple:
     notes, rows, bad = [] if notes is None else notes, {}, []
     for job, r in measure(design, stats, plan, tries):
         rows.setdefault(job[0], []).append(r)
+    alone = [r for k, v in rows.items() if k.startswith("solo") for r in v]
     d, long_ = design["difficulty"], cap(design)
     rate = {k: sum(r["won"] for r in v) / len(v) for k, v in rows.items()}
     cost = {k: sum(r["minutes"] if r["won"] else long_ for r in v) / max(.5, sum(r["won"] for r in v)) for k, v in rows.items()}      # 한 번 이기는 데 드는 분
-    label = {"crew": f"{len(d['crew'])}명({', '.join(d['crew'])})", "plain": "강화 없이", "idle": "가만히 있기", **{f"-{g}": f"{g} 없이" for g in groups(design)}}
+    label = {"crew": f"{len(d['crew'])}명({', '.join(d['crew'])})", "plain": "강화 없이", "full": f"{design['players']}명(가득)", "idle": "가만히 있기", **{f"-{g}": f"{g} 없이" for g in groups(design)}}
     lines = [f"난이도 {d['level']}: 서툰 사람들로 {D.LEVELS[d['level']][0]:.0%}~{D.LEVELS[d['level']][1]:.0%} 이겨야 합니다"]
     for k, v in rows.items():
         wins = [r for r in v if r["won"]]
         at = [f"{z['id']} {statistics.median(r['steps'][z['id']] for r in v if z['id'] in r['steps']):.0f}분({sum(z['id'] in r['steps'] for r in v)}판)" for z in design["zones"] if any(z["id"] in r["steps"] for r in v)]
         lines.append(f"{label.get(k, k.replace('solo ', '혼자 ')):<14} 이김 {len(wins)}/{len(v)}" + (f", 이긴 판 {statistics.median(r['minutes'] for r in wins):.0f}분" if wins else "") + (f" | 끝낸 때 {', '.join(at)}" if at else ""))
     low, high = D.LEVELS[d["level"]]
-    if not low <= rate["crew"] <= high:
+    if D.heroes(design)["classes"] and (not D.heroes(design)["revive"] or "lives" in D.heroes(design)["revive"]):
+        alive, all_ = (sum(r["heroes"][n] for r in rows["crew"]) for n in (0, 1))
+        lines.append(f"{label['crew']} 판에서 끝까지 산 영웅 {alive}/{all_}")
+    if rate["crew"] > high and not design["lose"]:      # 지는 길이 없으면 시간만 있으면 이긴다. AI 의 습격도 여기에는 없다
+        notes.append(f"difficulty: {d['level']} 인데 {rate['crew']:.0%} 이깁니다. 지는 길이 없고 적 본진의 습격도 못 재서 높게 나옵니다. 걸린 시간과 끝까지 산 영웅 수를 보고 맞추세요")
+    elif not low <= rate["crew"] <= high:
         way = "낮추" if rate["crew"] < low else "올리"
         bad.append(f"difficulty: {d['level']} 인데 {rate['crew']:.0%} 이깁니다({low:.0%}~{high:.0%} 이어야 함). 막히는 구역의 적과 우두머리, raids.waves 를 {way}거나 level 을 바꾸세요")
+    one, all_in = sum(r["won"] for r in alone) / len(alone), rate["full"]
+    lines.append(f"혼자 {one:.0%}, {len(d['crew'])}명 {rate['crew']:.0%}, {design['players']}명 {all_in:.0%}")
+    for who, x in (("혼자", one), (f"{design['players']}명", all_in)):      # 판 수가 적어 폭을 조금 넓게 본다
+        if x < low - .15 or x > high + .15 and design["lose"]:
+            bad.append(f"scale: {who} 하면 {x:.0%} 이깁니다({low:.0%}~{high:.0%} 이어야 함). scale.foes 로 나오는 적의 수를 {'줄' if x < low else '늘'}이세요")
+    if one > all_in + .25:
+        bad.append(f"scale: 혼자({one:.0%})가 {design['players']}명({all_in:.0%})보다 쉽습니다. scale.foes 의 앞쪽을 올리거나 뒤 구역의 수를 줄이세요")
     wins = [r["minutes"] for r in rows["crew"] if r["won"]] or [r["minutes"] for r in rows["crew"]]
     middle = statistics.median(wins)
     if not d["minutes"][0] * .85 <= middle <= d["minutes"][1] * 1.15:
         bad.append(f"difficulty.minutes: 보통 {middle:.0f}분 걸립니다. {d['minutes'][0]}~{d['minutes'][1]}분을 바랐습니다. 우두머리의 hp 나 goal.hold, 구역 수를 고치세요")
     if rate["idle"] > .34:
         bad.append("아무도 안 움직여도 이깁니다. 컴퓨터 부대(stand_in)를 줄이거나 survive 면 습격을 올리세요")
-    if any(not r["ended"] for r in rows["idle"]):
+    if design["lose"] and any(not r["ended"] for r in rows["idle"]):
         bad.append(f"아무도 안 움직이면 {long_:.0f}분이 지나도 판이 안 끝납니다. raids.waves 의 마지막 습격을 올리거나 allies.wait 를 줄이거나 lose 에 minutes 를 더하세요")
     if any(not r["ended"] for k, v in rows.items() if k.startswith("solo") for r in v):
         notes.append(f"혼자 하면 {long_:.0f}분 안에 안 끝나는 판이 있습니다")

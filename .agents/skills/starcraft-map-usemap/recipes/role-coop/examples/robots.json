@@ -1,8 +1,8 @@
 {
  "concept": "로봇이 고장 나 사람을 공격하는 도시에서, 대피소를 지키는 사람과 밖으로 나가 구역을 되찾는 사람들이 25분 뒤 올 구조선을 기다린다",
  "worries": ["대피소: 병사를 문 앞에 더 둘까, 돈을 모아 골리앗을 뽑을까", "영웅: 지금 나가서 구역을 되찾을까, 곧 올 습격을 막고 갈까"],
- "players": 5,
- "difficulty": {"level": "어려움", "crew": ["shelter", "cop", "fire", "dog"], "minutes": [24, 27]},
+ "players": 6,
+ "difficulty": {"level": "어려움", "crew": ["shelter", "cop", "fire"], "minutes": [24, 27]},
  "size": [128, 96],
  "terrain": {
   "tileset": 0,
@@ -19,8 +19,9 @@
    {"link": ["subway", "plant"], "by": [[90, 11], [90, 19]]},
    {"link": ["shelter", "market"], "by": [[90, 46], [90, 84]]},
    {"link": ["sewer", "shelter"], "by": [[20, 54], [52, 54]]},
-   {"link": ["tunnel", "shelter"], "by": [[63, 80]]},
-   {"link": ["roof", "shelter"], "by": [[90, 46]]}
+   {"link": ["tunnel", "shelter"], "by": [[73, 54]]},
+   {"link": ["roof", "shelter"], "by": [[90, 46]]},
+   {"link": ["shelter", "smith"], "by": [[52, 62]]}
   ],
   "bars": [
    {"line": [[104, 12], [104, 14]], "wide": 1.2},
@@ -38,11 +39,11 @@
   "paint": [
    {"paint": "Grass", "where": ["shelter", "market"], "patches": 0.45, "grain": [0.1, 0.3]},
    {"paint": "Rocky Ground", "where": ["plant", "subway", "road"], "patches": 0.5, "grain": [0.15, 0.4]},
-   {"paint": "Dirt", "where": ["shelter", "plant", "market", "clinic", "choose", "sewer", "tunnel", "roof"], "patches": 0.35, "grain": [0.2, 0.5]}
+   {"paint": "Dirt", "where": ["shelter", "plant", "market", "clinic", "choose", "sewer", "tunnel", "roof", "smith"], "patches": 0.35, "grain": [0.2, 0.5]}
   ],
   "doodads": 160
  },
- "choose": {"at": [21, 82], "radius": [14, 9], "shape": "rect", "seconds": 40, "unit": "Terran Civilian"},
+ "choose": {"at": [19, 82], "radius": [14, 9], "shape": "rect", "seconds": 40, "unit": "Terran Civilian"},
  "bases": [
   {
    "id": "shelter",
@@ -59,7 +60,8 @@
     ["Terran Supply Depot", 2, [76, 41]],
     ["Terran Bunker", 1, [48, 50]],
     ["Terran Bunker", 1, [77, 53]],
-    ["Terran Bunker", 1, [70, 66]]
+    ["Terran Bunker", 1, [70, 66]],
+    ["Terran Academy", 1, [60, 63]]
    ],
    "guards": {"Terran Marine": 8},
    "troops": {
@@ -67,13 +69,14 @@
     "Terran Goliath": {"name": "구조 골리앗", "hp": 260, "armor": 2, "damage": 26, "ore": 200, "gas": 50, "seconds": 24}
    },
    "buildings": {
-    "Terran Command Center": {"name": "대피소 본부", "hp": 5000, "armor": 2, "ore": 400, "seconds": 60},
+    "Terran Command Center": {"name": "대피소 본부", "hp": 7500, "armor": 2, "ore": 400, "seconds": 60},
     "Terran Supply Depot": {"name": "식량 창고", "hp": 500, "armor": 1, "ore": 75, "seconds": 18},
     "Terran Refinery": {"name": "주유소", "hp": 600, "armor": 1, "ore": 75, "seconds": 20},
     "Terran Barracks": {"name": "경비대 막사", "hp": 1200, "armor": 1, "ore": 150, "seconds": 30},
     "Terran Factory": {"name": "정비소", "hp": 1200, "armor": 1, "ore": 200, "gas": 50, "seconds": 35},
     "Terran Armory": {"name": "부품 창고", "hp": 900, "armor": 1, "ore": 100, "gas": 50, "seconds": 25},
-    "Terran Bunker": {"name": "초소", "hp": 700, "armor": 2, "ore": 100, "seconds": 18}
+    "Terran Bunker": {"name": "초소", "hp": 700, "armor": 2, "ore": 100, "seconds": 18},
+    "Terran Academy": {"name": "응급실", "hp": 900, "armor": 1, "ore": 200, "seconds": 25}
    },
    "stand_in": {
     "guards": [{"Terran Marine": 12}, {"Terran Marine": 14, "Terran Goliath": 3}, {"Terran Marine": 16, "Terran Goliath": 6}],
@@ -84,18 +87,19 @@
   }
  ],
  "heroes": {
-  "seats": 4,
+  "seats": 5,
   "classes": [
-   {"id": "cop", "name": "경찰", "unit": "Samir Duran (Ghost)", "hp": 700, "armor": 1, "damage": 36, "bonus": 8, "lab": [54, 65]},
-   {"id": "fire", "name": "소방관", "unit": "Gui Montag (Firebat)", "hp": 1300, "armor": 3, "damage": 22, "bonus": 5, "lab": [72, 63]},
-   {"id": "dog", "name": "구조견", "unit": "Devouring One (Zergling)", "hp": 850, "armor": 2, "damage": 20, "bonus": 5, "lab": [51, 41]},
-   {"id": "drill", "name": "드릴 로봇", "unit": "Fenix (Zealot)", "hp": 900, "shields": 400, "armor": 2, "damage": 30, "bonus": 7, "lab": [75, 49]}
+   {"id": "cop", "name": "경찰", "unit": "Samir Duran (Ghost)", "hp": 700, "armor": 1, "damage": 36, "bonus": 8},
+   {"id": "fire", "name": "소방관", "unit": "Gui Montag (Firebat)", "hp": 1300, "armor": 3, "damage": 22, "bonus": 5},
+   {"id": "dog", "name": "구조견", "unit": "Devouring One (Zergling)", "hp": 850, "armor": 2, "damage": 20, "bonus": 5},
+   {"id": "drill", "name": "드릴 로봇", "unit": "Fenix (Zealot)", "hp": 900, "shields": 400, "armor": 2, "damage": 30, "bonus": 7},
+   {"id": "guard", "name": "예비군", "unit": "Jim Raynor (Marine)", "hp": 800, "armor": 1, "damage": 30, "bonus": 7}
   ],
-  "home": "ward",
+  "home": "shelter",
+  "smith": {"at": [52, 82], "parts": [{"rect": [38, 72, 63, 92]}]},
   "score": 300,
   "gas": 40,
   "cost": {"first": 50, "step": 10},
-  "levels": {"attack": 30, "armor": 30},
   "revive": {"seconds": 20, "ore": 0, "lives": 6},
   "friends": [{"kills": 80, "unit": "Terran Marine", "count": 6}, {"kills": 250, "unit": "Terran Goliath", "count": 3}],
   "stand_in": {
@@ -104,8 +108,8 @@
   }
  },
  "inns": [
-  {"id": "ward", "name": "응급실", "unit": "Terran Starport", "at": [60, 63], "every": 10, "for": ["heroes"]},
-  {"id": "drug", "name": "약국", "unit": "Terran Academy", "at": [78, 9], "every": 15, "for": ["shelter"], "price": 60}
+  {"id": "ward", "base": "shelter", "unit": "Terran Academy", "every": 10, "for": ["heroes"]},
+  {"id": "drug", "name": "약국", "unit": "Terran Starport", "at": [78, 9], "every": 15, "for": ["shelter"], "price": 60}
  ],
  "zones": [
   {
@@ -115,10 +119,10 @@
    "parts": [{"rect": [7, 7, 30, 20]}, {"rect": [7, 20, 18, 33]}],
    "after": [],
    "goal": {"raze": "Psi Disrupter"},
-   "flow": {"kind": "turn", "every": 7, "cap": 16},
+   "flow": {"kind": "turn", "every": 7, "cap": 24},
    "spawns": [[10, 29], [12, 10], [26, 10]],
-   "packs": [{"foes": {"guard": 4}, "do": "patrol"}, {"foes": {"spider": 2}, "do": "patrol"}, {"foes": {"guard": 2, "spider": 1}, "do": "patrol"}],
-   "guards": {"guard": 8, "spider": 3},
+   "packs": [{"foes": {"guard": 6}, "do": "patrol"}, {"foes": {"spider": 3}, "do": "patrol"}, {"foes": {"guard": 3, "spider": 2}, "do": "patrol"}],
+   "guards": {"guard": 12, "spider": 4},
    "buildings": [["Psi Disrupter", 1, [12, 26]], ["Terran Missile Turret", 2]]
   },
   {
@@ -128,10 +132,10 @@
    "parts": [{"rect": [41, 5, 87, 17]}],
    "after": [],
    "goal": {"hold": 80},
-   "flow": {"kind": "burst", "every": 26, "cap": 18},
+   "flow": {"kind": "burst", "every": 26, "cap": 27},
    "spawns": [[45, 11], [83, 11]],
-   "packs": [{"foes": {"guard": 3}, "do": "patrol"}, {"foes": {"spider": 1}, "do": "hold"}],
-   "guards": {"guard": 6},
+   "packs": [{"foes": {"guard": 4}, "do": "patrol"}, {"foes": {"spider": 2}, "do": "hold"}],
+   "guards": {"guard": 9},
    "buildings": []
   },
   {
@@ -141,12 +145,12 @@
    "parts": [{"rect": [99, 6, 121, 31]}],
    "after": [],
    "goal": {"boss": true},
-   "flow": {"kind": "each", "every": 22, "cap": 14},
+   "flow": {"kind": "each", "every": 22, "cap": 24},
    "spawns": 4,
-   "packs": [{"foes": {"spider": 2}, "do": "patrol"}, {"foes": {"guard": 4}, "do": "patrol"}, {"foes": {"bomb": 1}, "do": "hold"}],
-   "guards": {"spider": 5, "bomb": 1},
+   "packs": [{"foes": {"spider": 3}, "do": "patrol"}, {"foes": {"guard": 7}, "do": "patrol"}, {"foes": {"bomb": 2}, "do": "hold"}],
+   "guards": {"spider": 8, "bomb": 2},
    "buildings": [["Power Generator", 2]],
-   "boss": {"unit": "Alan Schezar (Goliath)", "name": "발전소 경비 로봇", "hp": 14000, "armor": 8, "damage": 45, "tricks": [{"kind": "roam", "every": 15}]}
+   "boss": {"unit": "Alan Schezar (Goliath)", "name": "발전소 경비 로봇", "hp": 8400, "armor": 8, "damage": 45, "tricks": [{"kind": "roam", "every": 15}]}
   },
   {
    "id": "market",
@@ -155,12 +159,12 @@
    "parts": [{"rect": [97, 60, 105, 90]}, {"rect": [97, 76, 121, 90]}, {"rect": [112, 60, 121, 90]}],
    "after": [],
    "goal": {"boss": true},
-   "flow": {"kind": "turn", "every": 9, "cap": 16},
+   "flow": {"kind": "turn", "every": 9, "cap": 30},
    "spawns": [[101, 63], [116, 63], [118, 86]],
-   "packs": [{"foes": {"guard": 5}, "do": "patrol"}, {"foes": {"spider": 3}, "do": "patrol"}, {"foes": {"bomb": 1, "guard": 2}, "do": "hold"}],
-   "guards": {"guard": 6, "spider": 4},
+   "packs": [{"foes": {"guard": 10}, "do": "patrol"}, {"foes": {"spider": 6}, "do": "patrol"}, {"foes": {"bomb": 2, "guard": 4}, "do": "hold"}],
+   "guards": {"guard": 11, "spider": 8},
    "buildings": [["Terran Missile Turret", 2]],
-   "boss": {"unit": "Fenix (Dragoon)", "name": "폭주한 청소차", "hp": 20000, "armor": 10, "damage": 60, "tricks": [{"kind": "march", "after": 840, "to": "shelter"}]}
+   "boss": {"unit": "Fenix (Dragoon)", "name": "폭주한 청소차", "hp": 9000, "armor": 10, "damage": 60, "tricks": [{"kind": "march", "after": 840, "to": "shelter"}]}
   }
  ],
  "foes": {
@@ -177,44 +181,45 @@
  "raids": {
   "rifts": [
    {"id": "sewer", "at": [10, 50], "unit": "Warp Gate", "name": "하수도"},
-   {"id": "tunnel", "at": [63, 86], "unit": "Khaydarin Crystal Formation", "name": "무너진 지하도"},
+   {"id": "tunnel", "at": [73, 86], "unit": "Khaydarin Crystal Formation", "name": "무너진 지하도"},
    {"id": "roof", "at": [118, 46], "unit": "Stasis Cell/Prison", "name": "드론 창고"}
   ],
   "first": 120,
   "every": 75,
   "waves": [
-   {"to": "shelter", "from": "sewer", "foes": {"guard": 8}},
-   {"to": "shelter", "from": "tunnel", "foes": {"guard": 10}},
-   {"to": "shelter", "from": "roof", "foes": {"drone": 5}},
-   {"to": "shelter", "from": "sewer", "foes": {"guard": 8, "spider": 3}},
-   {"to": "shelter", "from": "tunnel", "foes": {"spider": 6}},
-   {"to": "shelter", "from": "roof", "foes": {"drone": 8}},
-   {"to": "shelter", "from": "sewer", "foes": {"guard": 14, "spider": 4}},
-   {"to": "shelter", "from": "tunnel", "foes": {"bomb": 2, "guard": 8}},
+   {"to": "shelter", "from": "sewer", "foes": {"guard": 12}},
+   {"to": "shelter", "from": "tunnel", "foes": {"guard": 14}},
+   {"to": "shelter", "from": "roof", "foes": {"drone": 7}},
+   {"to": "shelter", "from": "sewer", "foes": {"guard": 12, "spider": 4}},
+   {"to": "shelter", "from": "tunnel", "foes": {"spider": 9}},
    {"to": "shelter", "from": "roof", "foes": {"drone": 12}},
-   {"to": "shelter", "from": "sewer", "foes": {"spider": 10}},
-   {"to": "shelter", "from": "tunnel", "foes": {"guard": 22, "spider": 4}},
-   {"to": "shelter", "from": "roof", "foes": {"drone": 14, "spider": 4}},
-   {"to": "shelter", "from": "sewer", "foes": {"bomb": 3, "spider": 8}},
-   {"to": "shelter", "from": "tunnel", "foes": {"guard": 26, "spider": 8}},
-   {"to": "shelter", "from": "roof", "foes": {"drone": 13}},
-   {"to": "shelter", "from": "sewer", "foes": {"bomb": 2, "guard": 13}},
-   {"to": "shelter", "from": "tunnel", "foes": {"spider": 10, "bomb": 2}},
-   {"to": "shelter", "from": "roof", "foes": {"drone": 15, "guard": 9}},
-   {"to": "shelter", "from": "sewer", "foes": {"guard": 22, "spider": 9, "bomb": 2}}
+   {"to": "shelter", "from": "sewer", "foes": {"guard": 20, "spider": 5}},
+   {"to": "shelter", "from": "tunnel", "foes": {"bomb": 3, "guard": 12}},
+   {"to": "shelter", "from": "roof", "foes": {"drone": 17}},
+   {"to": "shelter", "from": "sewer", "foes": {"spider": 14}},
+   {"to": "shelter", "from": "tunnel", "foes": {"guard": 32, "spider": 5}},
+   {"to": "shelter", "from": "roof", "foes": {"drone": 20, "spider": 5}},
+   {"to": "shelter", "from": "sewer", "foes": {"bomb": 4, "spider": 12}},
+   {"to": "shelter", "from": "tunnel", "foes": {"guard": 38, "spider": 12}},
+   {"to": "shelter", "from": "roof", "foes": {"drone": 19}},
+   {"to": "shelter", "from": "sewer", "foes": {"bomb": 3, "guard": 19}},
+   {"to": "shelter", "from": "tunnel", "foes": {"spider": 14, "bomb": 3}},
+   {"to": "shelter", "from": "roof", "foes": {"drone": 22, "guard": 13}},
+   {"to": "shelter", "from": "sewer", "foes": {"guard": 32, "spider": 13, "bomb": 3}}
   ]
  },
  "win": {"survive": 25},
  "lose": [{"hall": "shelter"}],
  "reward": {"ore": 500, "gas": 300},
  "allies": {"cap": 60, "wait": 14},
+ "scale": {"foes": [0.25, 0.43, 0.6, 0.74, 0.87, 1]},
  "text": {
   "title": "{흰색}구조선이 올 때까지 {노랑}25분",
   "description": "고장 난 로봇이 도시를 덮쳤습니다.\n대피소를 지키면서 구조선이 올 때까지 25분을 버티세요.\n밖의 구역을 되찾으면 돈과 가스를 많이 받습니다.",
   "board": "부순 로봇",
   "briefing": [
    "{노랑}구조선{기본}은 {survive}분 뒤에 옵니다. 그때까지 {빨강}{hall_shelter|을}{기본} 지키세요.",
-   "한 명은 {흰색}대피소{기본}에서 경비대를 뽑고, 네 명은 {흰색}영웅{기본}으로 싸웁니다.\n병원, 지하철역, 발전소, 시장은 아무 곳이나 먼저 가도 됩니다. 되찾으면 미네랄과 가스를 많이 받습니다."
+   "한 명은 {흰색}대피소{기본}에서 경비대를 뽑고, 다섯 명은 {흰색}영웅{기본}으로 싸웁니다.\n병원, 지하철역, 발전소, 시장은 아무 곳이나 먼저 가도 됩니다. 되찾으면 미네랄과 가스를 많이 받습니다."
   ],
   "intro": "{노랑}비콘 하나를 밟아 역할을 고르세요.{기본}\n경비대원 옆이 대피소, 나머지는 영웅입니다.",
   "full": "{빨강}{role|은} 다른 사람이 맡았습니다.{기본} 다른 비콘을 밟으세요.",
@@ -226,15 +231,16 @@
   "forces": {"people": "살아남은 사람들", "foes": "고장 난 로봇"},
   "goal": {
    "choose": "{노랑}비콘 하나를 밟아 역할을 고르세요.{기본} {흰색}{seconds}초{기본}가 지나면 남은 역할을 받습니다.",
-   "shelter": "{노랑}{base_shelter}{기본}\n- 미네랄을 캐서 경비대원과 골리앗을 뽑으세요.\n- 습격은 {흰색}서쪽 하수도, 남쪽 지하도, 동쪽 드론 창고{기본}에서 옵니다. 드론은 날아옵니다.\n- 다친 병사는 지하철역 {흰색}{inn_drug}{기본} 앞에 세우면 미네랄 {흰색}{inn_price_drug|으로}{기본} 낫습니다.\n- {초록}{survive}분을 버티면{기본} 이깁니다. {빨강}{hall_shelter|이} 무너지면{기본} 모두 집니다.",
-   "hero": "{노랑}{role}{기본}\n- 로봇을 부수면 가스가 모입니다. 대피소 안 {흰색}내 작업대{기본} 앞에 서서 공격과 방어를 올리세요.\n- {흰색}병원, 지하철역, 발전소, 시장{기본}을 되찾으면 가스를 많이 받습니다.\n- 다치면 대피소 {흰색}{inn_ward}{기본}로 가세요. {빨강}여섯 번째 쓰러지면{기본} 다시 못 일어납니다.\n- {초록}{survive}분을 버티면{기본} 이깁니다. {빨강}{hall_shelter|이} 무너지면{기본} 모두 집니다."
+   "shelter": "{노랑}{base_shelter}{기본}\n- 미네랄을 캐서 경비대원과 골리앗을 뽑으세요.\n- 영웅은 {흰색}{inn_ward}{기본}에서 낫습니다. 부서지면 다시 지으세요.\n- 습격은 {흰색}서쪽 하수도, 남쪽 지하도, 동쪽 드론 창고{기본}에서 옵니다. 드론은 날아옵니다.\n- 다친 병사는 지하철역 {흰색}{inn_drug}{기본} 앞에 세우면 미네랄을 내고 낫습니다.\n- {초록}{survive}분을 버티면{기본} 이깁니다. {빨강}{hall_shelter|이} 무너지면{기본} 모두 집니다.",
+   "hero": "{노랑}{role}{기본}\n- 로봇을 부수면 가스가 모입니다. 대피소 남서쪽 작업실에서 {흰색}내 견본이 선 작업대{기본} 앞에 서서 공격과 방어를 올리세요.\n- {흰색}병원, 지하철역, 발전소, 시장{기본}을 되찾으면 가스를 많이 받습니다.\n- 다치면 대피소 {흰색}{inn_ward}{기본}로 가세요. {빨강}여섯 번째 쓰러지면{기본} 다시 못 일어나지만, 이기면 함께 이깁니다.\n- {초록}{survive}분을 버티면{기본} 이깁니다. {빨강}{hall_shelter|이} 무너지면{기본} 모두 집니다."
   },
   "picked": {
    "shelter": "{노랑}대피소{기본} 담당입니다. 정비원에게 미네랄을 캐게 하고 막사에서 경비대원을 뽑으세요.",
    "cop": "{노랑}경찰{기본}입니다. 멀리서 쏘고, 나는 드론도 잡습니다.",
    "fire": "{노랑}소방관{기본}입니다. 튼튼합니다. 몰려오는 경비 로봇을 맡으세요.",
    "dog": "{노랑}구조견{기본}입니다. 아주 빠릅니다. 습격이 오는 쪽으로 먼저 달려가세요.",
-   "drill": "{노랑}드릴 로봇{기본}입니다. 단단한 우두머리에게 강합니다."
+   "drill": "{노랑}드릴 로봇{기본}입니다. 단단한 우두머리에게 강합니다.",
+   "guard": "{노랑}예비군{기본}입니다. 총을 빠르게 쏩니다. 드론과 몰려오는 로봇을 멀리서 잡으세요."
   },
   "enter": {
    "clinic": "{흰색}병원{기본}\n안쪽 {노랑}로봇 조종탑{기본}을 부수면 되찾습니다.",
@@ -252,10 +258,9 @@
   "fallen": "{빨강}쓰러졌습니다.{기본} {흰색}{revive}초{기본} 뒤에 일어납니다.",
   "back": "{초록}일어났습니다.{기본} 대피소 응급실입니다.",
   "friend": "{초록}로봇 {kills}대를 부쉈습니다.{기본} {흰색}{friend} {count}명{기본}이 따라나섭니다.",
-  "hero_out": "{빨강}여섯 번 쓰러져 더는 일어나지 못합니다.",
+  "hero_out": "{빨강}여섯 번 쓰러져 더는 일어나지 못합니다.{기본} 남은 사람들이 버티면 함께 이깁니다.",
   "healed": "{초록}{name}에서 모두 나았습니다.",
   "inn_sign": "{name} ({price}원)",
-  "inn_poor": "{빨강}{name}에 낼 미네랄이 부족합니다.{기본} ({흰색}{price}{기본} 필요)",
   "raid": "{노랑}{rift}{기본}에서 {빨강}로봇{기본}이 몰려옵니다.",
   "left": "{노랑}구조선{기본}이 올 때까지 {흰색}{left}분{기본} 남았습니다."
  }

@@ -33,8 +33,10 @@ def wobble(seed, low=.12, high=.42):
 
 def rooms(design) -> dict:
     """방: 이름 -> 설계의 줄. 틈은 작은 둥근 방이다."""
-    out = {"choose": design["choose"], **{r["id"]: r for r in [*D.bases(design), *design["zones"], *[i for i in design["inns"] if set(i) & {"radius", "parts"}]]}}
+    out = {"choose": design["choose"], **{r["id"]: r for r in [*D.bases(design), *design["zones"], *D.lairs(design), *[i for i in design["inns"] if set(i) & {"radius", "parts"}]]}}
     out.update({r["id"]: {"at": r["at"], "radius": 6.5, "shape": "rect" if design["terrain"]["how"] == "rect" else "oval"} for r in D.raids(design)["rifts"]})
+    if "smith" in D.heroes(design):
+        out["smith"] = D.heroes(design)["smith"]
     return out
 
 
@@ -338,7 +340,7 @@ class Layout:
     def __init__(self, design, stats, grid, build):
         self.d, self.stats, self.grid = design, stats, grid
         self.wide, self.high = design["size"]
-        self.bad, self.units, self.boxes = [], [], {}
+        self.bad, self.units, self.boxes, self.ore = [], [], {}, {}
         self.rooms, self.links = rooms(design), links(design)
         self.rng = random.Random(design["terrain"].get("seed", 1))
         # 절벽 위도 평평하고 지을 수 있는 땅이다. 걸어서 닿는 땅에만 짓는다
@@ -374,11 +376,12 @@ class Layout:
     def walkers(self, unit, count, at, owner, step=36):
         """움직이는 유닛을 at(픽셀) 둘레에 늘어놓는다. 몸이 벽에 닿으면 시작할 때 안 나오므로 옆으로 옮긴다."""
         body, flyer = self.stats[unit]["body"], self.stats[unit]["flyer"]
+        clear = lambda x, y: not any(x - body[0] <= b[2] and b[0] <= x + body[2] and y - body[1] <= b[3] and b[1] <= y + body[3] for b in self.yard.blocks)
         for n in range(count):
             wide = max(1, math.ceil(math.sqrt(count)))
             x, y = int(at[0] + (n % wide - (wide - 1) / 2) * step), int(at[1] + (n // wide - (wide - 1) / 2) * step)
             spots = sorted(((i, j) for i in range(-160, 161, 16) for j in range(-160, 161, 16)), key=lambda c: c[0] ** 2 + c[1] ** 2)
-            spot = (x, y) if flyer else next(((x + i, y + j) for i, j in spots if ((x + i) // 32, (y + j) // 32) in self.dry and fits_body(self.grid, body, x + i, y + j)), None)
+            spot = (x, y) if flyer else next(((x + i, y + j) for i, j in spots if ((x + i) // 32, (y + j) // 32) in self.dry and fits_body(self.grid, body, x + i, y + j) and clear(x + i, y + j)), None)
             if not spot:
                 self.bad.append(f"{unit} 가 설 땅이 ({x // 32}, {y // 32}) 둘레에 없습니다")
                 return
@@ -417,18 +420,26 @@ class Layout:
     # -- 거점 -----------------------------------------------------------
     def houses(self, rows, around, what, owner=HELPER):
         """[[건물, 개수, 자리]] 를 가까운 데부터 흩어 놓는다. 전기가 드는 건물은 파일런 둘레에 둔다."""
-        pylons = []
-        for name, count, *at in sorted(rows, key=lambda r: r[0] != "Protoss Pylon"):
-            for n in range(count):
-                def make(name=name, n=n):
-                    spots = spiral(at[0], 5) if at else around()
-                    if name in POWERED:
-                        spots = [s for s in spots if any(abs(s[0] - p[0]) <= 5 and abs(s[1] - p[1]) <= 3 for p in pylons)]
-                    x, y = self.yard.near(name, spots)
-                    if name == "Protoss Pylon":
-                        pylons.append((x // 32, y // 32))
-                    self.units.append((name, x, y, owner, False))
-                self.attempt(what, make)
+        pylons, todo = [], [(name, *at) for name, count, *at in rows for _ in range(count)]
+        todo.sort(key=lambda t: (t[0] != "Protoss Pylon", t[0] not in POWERED))
+        spare = [t for t in todo if t[0] == "Protoss Pylon"]
+        if spare:                                # 파일런 하나, 전기가 드는 건물, 남은 파일런 차례. 몰아 놓은 파일런이 자리를 다 차지하지 않게
+            todo = [spare.pop(0), *[t for t in todo if t[0] in POWERED], *spare, *[t for t in todo if t[0] not in POWERED | {"Protoss Pylon"}]]
+        while todo:
+            name, *at = todo.pop(0)
+            spots = spiral(at[0], 5) if at else around()
+            if name in POWERED:
+                spots = [s for s in spots if any(abs(s[0] - p[0]) <= 6 and abs(s[1] - p[1]) <= 3 for p in pylons)]
+                more = next((t for t in todo if t[0] == "Protoss Pylon"), None)
+                if more and not any(self.yard.fits(name, *s) for s in spots):       # 둘레가 찼으면 파일런을 하나 더 세우고 다시 본다
+                    todo.remove(more)
+                    todo[:0] = [more, (name, *at)]
+                    continue
+            spot = self.attempt(what, lambda: self.yard.near(name, spots))
+            if spot:
+                self.units.append((name, *spot, owner, False))
+                if name == "Protoss Pylon":
+                    pylons.append((spot[0] // 32, spot[1] // 32))
 
     def exits(self, b):
         at, r, yard, lines = tuple(b["at"]), reach_of(b), self.yard, self.lines(b["id"])
@@ -455,10 +466,10 @@ class Layout:
                 self.units.append((D.hall(b), *spot, HELPER, False))
                 plaza = spot[0] / 32 - .5, spot[1] / 32 + 2.5
                 if "mine" in b:
-                    self.mine(b, spot, worker)
+                    self.mine(f"bases {i}.mine", b["mine"], spot, worker)
         yard.reserve(plaza[0] - 2, plaza[1] - 1, 5, 3)
         self.boxes[f"hall {i}"] = self.box(plaza, 5, 3)
-        self.houses([row for row in start if row[0] != "Zerg Overlord" and row[1] > 0], lambda: spiral(at, int(r) + 2, self.rng, 6), f"bases {i}.start")
+        self.quarters(b, [row for row in start if row[0] != "Zerg Overlord" and row[1] > 0], plaza)
         for name, count, *_ in b["start"]:
             if name == "Zerg Overlord":
                 for n in range(count):
@@ -467,9 +478,35 @@ class Layout:
         for unit, count in b["guards"].items():
             self.walkers(unit, count, self.px(toward(way, at, r * .6)), HELPER)
 
-    def mine(self, b, hall, worker):
-        m, yard = b["mine"], self.yard
-        hx, hy = hall[0] / 32, hall[1] / 32
+    def quarters(self, b, rows, plaza):
+        """거점의 건물. 기술과 강화 건물은 한쪽 구석에 모으고, 뽑는 건물과 집은 다른 쪽에 둔다."""
+        at, what, limit = tuple(b["at"]), f"bases {b['id']}.start", int(reach_of(b)) + 2
+        x0, y0, x1, y1 = bounds(b)
+        ring = [(at[0] + .3 * (x1 - x0) * math.cos(a), at[1] + .3 * (y1 - y0) * math.sin(a)) for a in (math.pi * k / 12 for k in range(24))]
+        clear = lambda c: min(math.dist(c, p) for p in busy)
+        busy = [plaza, *[toward(line, at, reach_of(b) * f) for line in self.lines(b["id"]) for f in (.5, 1)],
+                *[(x / 32, y / 32) for u, x, y, *_ in self.units if u.startswith("Mineral") and math.dist((x / 32, y / 32), at) < 2 * limit]]
+        makes = {D.maker(u) for u in b["troops"]} | {*D.RACES[b["race"]][:5]}
+        tech = [row for row in rows if len(row) == 2 and row[0] not in makes and not D.weapons(self.stats, row[0])]
+        rest, back = [row for row in rows if row not in tech], max(ring, key=clear)
+        spare = next((row for row in rest if row[0] == "Protoss Pylon" and row[1] > 1 and len(row) == 2), None)
+        if spare and any(u in POWERED for u, _ in tech):
+            tech, rest = [[spare[0], 1], *tech], [[u, n - (u == spare[0]), *more] for u, n, *more in rest]
+        elif any(u in POWERED for u, *_ in tech):        # 파일런이 하나뿐이면 나눌 수 없다
+            tech, rest = [], tech + rest
+        self.houses(tech, lambda: spiral(back, limit), what)
+        fronts = sorted(ring, key=lambda c: -min(math.dist(c, back), 2 * clear(c))) if tech else [at]      # 기술 건물에서 먼 쪽부터
+        before = len(self.units), len(self.bad), set(self.yard.used), list(self.yard.blocks)
+        for front in fronts:                     # 다 들어가는 첫 자리
+            self.houses(rest, lambda: spiral(front, limit + 4, self.rng, 3), what)
+            if len(self.bad) == before[1] or front == fronts[-1]:
+                return
+            del self.units[before[0]:], self.bad[before[1]:]
+            self.yard.used, self.yard.blocks = set(before[2]), list(before[3])
+
+    def mine(self, what, m, hall, worker=None, owner=HELPER):
+        """자원과 일꾼. hall 은 회관(또는 회관을 지을 자리)의 한가운데 픽셀이다."""
+        yard, hx, hy = self.yard, hall[0] / 32, hall[1] / 32
         side = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}[m["side"]]
         count, spots = m["patches"], []
         for n in range(count):
@@ -479,22 +516,72 @@ class Layout:
             else:
                 row, col = divmod(n, count // 2 + count % 2)
                 spots.append((hx + (col - count // 2 / 2) * 2 + 1, hy + side[1] * (5.5 + row)))
-        for n, spot in enumerate(spots):
-            put = self.attempt(f"bases {b['id']}.mine.patches {n + 1}번째", lambda: yard.near("Mineral Field (Type 1)", spiral(spot, 2), 0))
+        kinds = [("Mineral Field (Type 1)", s, 2, 0) for s in spots]
+        if m.get("gas"):
+            kinds.append(("Vespene Geyser", (hx + side[0], hy - 7) if side[0] else (hx - 8, hy + side[1] * 2), 6, 1))
+        for n, (kind, spot, far, gap) in enumerate(kinds, 1):
+            put = self.attempt(f"{what}.{'gas' if gap else f'patches {n}번째'}", lambda: yard.near(kind, spiral(spot, far), gap))
             if put:
-                self.units.append(("Mineral Field (Type 1)", *put, KEEP, False))
-                yard.reserve(put[0] / 32 - 1 - 2 * side[0], put[1] / 32 - 1 - 2 * side[1], 2, 1)
-        if m["gas"]:
-            x, y = (hx + side[0], hy - 7) if side[0] else (hx - 8, hy + side[1] * 2)
-            put = self.attempt(f"bases {b['id']}.mine.gas", lambda: yard.near("Vespene Geyser", spiral((x, y), 6)))
-            if put:
-                self.units.append(("Vespene Geyser", *put, KEEP, False))
-        self.walkers(worker, m["workers"], (hall[0] + side[0] * 100, hall[1] + side[1] * 100 + 20), HELPER, 26)
+                self.units.append((kind, *put, KEEP, False))
+                self.ore[put] = m["each"]
+                if not gap:
+                    yard.reserve(put[0] / 32 - 1 - 2 * side[0], put[1] / 32 - 1 - 2 * side[1], 2, 1)
+        if worker:
+            at = hall[0] + side[0] * 100, hall[1] + side[1] * 100 + 20
+            self.walkers(worker, m["workers"], at, owner, 26)
+            yard.reserve(at[0] // 32 - 1, at[1] // 32 - 1, 3, 4)
+
+    def lair(self, x):
+        """적의 본진: 회관과 자원, 건물, 일꾼. 깨어날 때까지 가만히 있다."""
+        at, r, what = tuple(x["at"]), reach_of(x), f"lairs {x['id']}"
+        hall, worker, *_ = D.RACES[x["race"]]
+        self.boxes[f"lair {x['id']}"] = self.room_box(x)
+        for line in self.lines(x["id"]):
+            for far in range(4, int(r) + 2):
+                p = toward(line, at, far)
+                self.yard.reserve(p[0] - 1, p[1] - 1, 3, 3)
+        spot = self.attempt(what, lambda: self.yard.near(hall, spiral(at, 4)))
+        if not spot:
+            return
+        self.units.append((hall, *spot, FOE, False))
+        self.mine(f"{what}.mine", x["mine"], spot, worker, FOE)
+        rows = [[u, n - (u == hall), *more] for u, n, *more in x["start"]]
+        self.houses([row for row in rows if row[0] != "Zerg Overlord" and row[1] > 0], lambda: spiral(at, int(r) + 2, self.rng, 6), what, FOE)
+        for n in range(sum(row[1] for row in rows if row[0] == "Zerg Overlord")):
+            self.units.append(("Zerg Overlord", *self.px((at[0] - 3 + 2 * n, at[1] - 2)), FOE, False))
+
+    def fields(self):
+        """새 거점을 세울 만한 자원 자리."""
+        for n, f in enumerate(D.fields(self.d), 1):
+            hall = self.px(f["at"])
+            self.mine(f"fields {n}", f, hall)
+            self.yard.reserve(f["at"][0] - 2, f["at"][1] - 1, 5, 4)      # 회관을 지을 자리는 비워 둔다
+
+    def built_inns(self):
+        """짓는 여관의 회복 자리. 트리거가 건물을 따라 옮기니 크기만 중요하다. 처음에 서 있으면 그 둘레다."""
+        for inn in self.d["inns"]:
+            if "base" in inn:
+                x, y = next(((x, y) for u, x, y, owner, _ in self.units if u == inn["unit"] and owner == HELPER), self.px(next(b["at"] for b in D.bases(self.d) if b["id"] == inn["base"])))
+                w, h = self.stats[inn["unit"]]["place_w"] * 16 + 48, self.stats[inn["unit"]]["place_h"] * 16 + 48
+                self.boxes[f"inn {inn['id']}"] = self.clip(x - w, y - h, x + w, y + h)
+
+    def home(self):
+        """영웅이 나오는 자리. 거점 안, 나가는 길 가까이의 빈 땅이다."""
+        b = next((b for b in D.bases(self.d) if b["id"] == D.heroes(self.d).get("home")), None)
+        if not b:
+            return
+        at, used = toward(self.lines(b["id"])[0], b["at"], reach_of(b) * .35), self.yard.used
+        spot = next((s for s in spiral(at, 9) if all((s[0] + i, s[1] + j) in self.dry and (s[0] + i, s[1] + j) not in used for i in range(-2, 3) for j in range(-1, 2))), None)
+        if not spot:
+            self.bad.append(f"heroes.home: {b['id']} 안에 영웅이 나올 빈 땅(5x3)이 없습니다. 방을 넓히세요")
+            return
+        self.yard.reserve(spot[0] - 2, spot[1] - 1, 5, 3)
+        self.boxes["home"] = self.box(spot, 4, 2)
 
     def inns(self):
         """여관과 영웅이 나오는 자리."""
         d, h, yard = self.d, D.heroes(self.d), self.yard
-        for inn in d["inns"]:
+        for inn in [i for i in d["inns"] if "base" not in i]:
             def make(inn=inn):
                 p = yard.near(inn["unit"], spiral(inn["at"], 6))
                 self.units.append((inn["unit"], *p, KEEP, True))
@@ -507,40 +594,59 @@ class Layout:
             self.attempt(f"inns {inn['id']}.at", make)
 
     def labs(self):
-        """직업마다 강화소."""
+        """직업마다 강화소 한 벌. 거점과 떨어진 제 방에 모으고, 벌마다 그 직업의 견본을 세워 누구 것인지 보인다."""
         d, h, yard = self.d, D.heroes(self.d), self.yard
-        rows, spread = h["classes"], len(h["classes"])
-        anchor = next((b for b in D.bases(d) if D.has_hall(b)), (D.bases(d) or [None])[0])
+        if not h["classes"]:
+            return
+        name = "smith" if "smith" in h else (next((b for b in D.bases(d) if D.has_hall(b)), None) or (D.bases(d) or [{"id": h["home"]}])[0])["id"]
+        room = self.rooms.get(name)
+        if not room:
+            self.bad.append("heroes.smith: 거점이 없는 맵에서는 강화소 방을 적으세요")
+            return
+        x0, y0, x1, y1 = bounds(room)
+        mid, tall = ((x0 + x1) / 2, (y0 + y1) / 2), y1 - y0 > x1 - x0
         inns = [((b[0] + b[2]) / 64, (b[1] + b[3]) / 64) for k, b in self.boxes.items() if k.startswith("inn")]
-        for n, c in enumerate(rows):
-            def make(c=c, n=n):
-                want = c.get("lab")
-                if not want:
-                    if not anchor:
-                        raise ValueError("거점이 없는 맵에서는 lab 에 자리를 적으세요")
-                    at, r, out = anchor["at"], reach_of(anchor), toward(self.lines(anchor["id"])[0], anchor["at"], 4)
-                    a = math.atan2(at[1] - out[1], at[0] - out[0]) + (n - (spread - 1) / 2) * 2 * math.pi / (spread + 1.2)
-                    want = at[0] + .66 * r * math.cos(a), at[1] + .66 * r * math.sin(a)
-                away = [s for s in spiral(want, 11) if all(math.dist(s, i) > 7 for i in inns)]      # 강화하면서 낫지 않게
-                names, put = D.labs_of(self.stats, c["unit"]), []
-                for u in names + ["Protoss Pylon"] * any(x in POWERED for x in names):
-                    near = [s for s in spiral((put[0][1] / 32, put[0][2] / 32), 6)] if put else away
-                    if u == "Protoss Pylon":     # 파일런은 두 건물 모두에 전기를 주는 자리에
-                        near = [s for s in near if all(abs(s[0] - q[1] / 32) <= 5 and abs(s[1] - q[2] / 32) <= 3 for q in put)]
-                    put.append((u, *yard.near(u, near)))
-                self.units += [(*q, HELPER, True) for q in put]
-                half = lambda q: (self.stats[q[0]]["place_w"] * 16, self.stats[q[0]]["place_h"] * 16)
-                self.boxes[f"lab {c['id']}"] = self.clip(min(q[1] - half(q)[0] for q in put) - 24, min(q[2] - half(q)[1] for q in put) - 24,
-                                                         max(q[1] + half(q)[0] for q in put) + 24, max(q[2] + half(q)[1] for q in put) + 72)
-                yard.reserve(put[0][1] // 32 - 2, put[0][2] // 32 + 1, 5, 2)
-            self.attempt(f"heroes.classes {c['id']} 의 강화소", make)
-        labs = {k: b for k, b in self.boxes.items() if k.startswith("lab")}
-        kinds = {b for pair in D.LABS.values() for b in pair}
-        for k, b in labs.items():
-            inside = [u for u, x, y, *_ in self.units if u in kinds and b[0] <= x <= b[2] and b[1] <= y <= b[3]]
-            mine = len(D.labs_of(self.stats, next(c["unit"] for c in rows if f"lab {c['id']}" == k)))
-            if len(inside) > mine:
-                self.bad.append(f"{k}: 다른 직업의 강화소와 붙어 있습니다. heroes.classes[].lab 으로 떼어 놓으세요")
+        if name == "smith":                      # 들어오는 길은 비운다
+            for line in self.lines(name):
+                for far in range(int(reach_of(room)) + 1):
+                    p = toward(line, room["at"], far)
+                    yard.reserve(p[0] - 1, p[1] - 1, 3, 3)
+            self.units += [("Map Revealer", *self.px(room["at"]), i, False) for i in range(1, d["players"] + 1)]
+        done = []
+        for c in h["classes"]:
+            names = D.labs_of(self.stats, c["unit"])
+            if any(u in POWERED for u in names):     # 파일런은 가운데. 두 건물 모두에 전기를 준다
+                names.insert(1, "Protoss Pylon")
+            size = {u: (self.stats[u]["place_w"], self.stats[u]["place_h"]) for u in names}
+            # 한 벌: 건물을 한 줄로 놓고, 영웅이 설 두 칸을 붙인다. 세로로 긴 방에서는 세로줄이다
+            long, deep = sum(size[u][tall] for u in names) + len(names) - 1, max(size[u][not tall] for u in names)
+            w, hi = (deep + 2, long) if tall else (long, deep + 2)
+            spots = []
+            for y in range(int(y0), int(y1) - hi + 2):
+                for x in range(int(x0), int(x1) - w + 2):
+                    cells = [(x + i, y + j) for j in range(hi) for i in range(w)]
+                    here = x + w / 2, y + hi / 2
+                    if all(q in self.dry and q not in yard.used for q in cells) and flat(yard.build, x, y, w, hi) and all(depth(room, *q) > 0 for q in cells[::3]) \
+                            and all(math.dist(here, i) > 7 for i in inns) and all(x >= q[2] + 2 or x + w + 2 <= q[0] or y >= q[3] + 2 or y + hi + 2 <= q[1] for q in done):
+                        spots.append((x, y, here))
+            if not spots:
+                self.bad.append(f"heroes.classes {c['id']} 의 강화소: 강화소 방에 한 벌({w}x{hi}칸)을 더 놓을 평평한 땅이 없습니다. heroes.smith 를 넓히세요")
+                continue
+            if "lab" in c:
+                x, y, here = min(spots, key=lambda s: math.dist(s[2], c["lab"]))
+            else:                                # 벽 쪽으로 붙이고 서로 벌린다
+                x, y, here = max(spots, key=lambda s: math.dist(s[2], mid) + min([math.dist(s[2], ((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)) for q in done], default=0))
+            done.append((x, y, x + w, y + hi))
+            left, step = tall and here[0] > mid[0], 0        # 설 자리는 방 가운데 쪽
+            for u in names:
+                bw, bh = size[u]
+                bx, by = (x + 2 + deep - bw if left else x, y + step) if tall else (x + step, y + deep - bh)
+                self.units.append((u, *yard.put(u, bx + bw // 2, by + bh // 2), HELPER, True))
+                step += size[u][tall] + 1
+            stand = (x + .5 if left else x + w - 1.5, y + .2) if tall else (x + .2, y + hi - 1.5)
+            self.units.append((c["unit"], *self.px(stand), KEEP, True))
+            yard.reserve(x, y, w, hi)
+            self.boxes[f"lab {c['id']}"] = self.clip(x * 32 - 16, y * 32 - 16, (x + w) * 32 + 16, (y + hi) * 32 + 16)
 
     # -- 구역과 문 -------------------------------------------------------
     def stand(self, what, want, limit=7):
@@ -607,7 +713,8 @@ class Layout:
                 yard.reserve(p[0] - 1, p[1] - 1, 3, 3)
         inside = [(x, y) for x in range(int(x0), int(x1) + 1) for y in range(int(y0), int(y1) + 1) if depth(room, x, y) > 1]
         self.houses(z["buildings"], lambda: self.rng.sample(inside, len(inside)), f"zones {i}.buildings", FOE)
-        for n, (foe, count) in enumerate(z["guards"].items()):
+        for n, (foe, count) in enumerate(z["guards"].items()):       # 혼자일 때의 수. 나머지는 시작할 때 사람 수를 세어 트리거가 더한다
+            count = D.crowd(self.d, count, 1)
             for part, p in enumerate(nests if n % 2 else [spot]):
                 share = count // len(nests) + (part < count % len(nests)) if n % 2 else count
                 self.walkers(self.d["foes"][foe]["unit"], share, (self.px(p)[0], self.px(p)[1] + 48 * (n % 3)), FOE, 44)
@@ -625,6 +732,8 @@ class Layout:
         self.inns()
         for b in D.bases(d):
             self.base(b)
+        self.built_inns()
+        self.home()
         self.labs()
         ours = list(yard.blocks)
         self.stop()
@@ -635,8 +744,11 @@ class Layout:
         self.whole = reach_map(self.grid, start, ours)
         if not self.whole:
             raise D.Rejected(["처음 병사가 모이는 자리에 설 수 없습니다. 거점을 넓히세요"])
+        self.fields()
         for z in d["zones"]:
             self.zone(z)
+        for x in D.lairs(d):
+            self.lair(x)
         for r in D.raids(d)["rifts"]:
             p = self.stand(f"raids.rifts {r['id']}", r["at"])
             self.boxes[f"rift {r['id']}"] = mine = self.box(p, 4)
@@ -660,8 +772,13 @@ class Layout:
         full = reach_map(grid, start, self.yard.blocks)
         inside = lambda key, area: any((x, y) in area for x in range(int(boxes[key][0]) // 8 + 1, int(boxes[key][2]) // 8) for y in range(int(boxes[key][1]) // 8 + 1, int(boxes[key][3]) // 8))
         for key in boxes:
-            if not key.startswith(("choose", "pad", "gate")) and not inside(key, full):
+            if not key.startswith(("choose", "pad", "gate", "lair")) and not inside(key, full):
                 bad.append(f"{key} 자리에 걸어갈 수 없습니다. 둘레의 건물이나 막는 땅을 줄이세요")
+        for k, a in boxes.items():               # 구역의 네모 안에서 강화하면 싸우는 중으로 세고 우두머리의 재주도 맞는다
+            for z in d["zones"] if k.startswith("lab") else ():
+                b = boxes[f"zone {z['id']}"]
+                if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
+                    bad.append(f"{k}: 강화소가 {z['id']} 구역의 네모에 걸칩니다. heroes.smith 를 더 떼세요")
         done, left = set(), [z for z in d["zones"]]
         while left:                              # 열리는 차례대로, 아직 안 열린 구역에 못 가고 열린 구역에는 갈 수 있는지 본다
             blocks = [b for g in D.gates(d) if any(not set(next(z for z in d["zones"] if z["id"] == i)["after"]) <= done for i in g["locks"]) for b in self.shut[g["n"]]]
@@ -671,6 +788,7 @@ class Layout:
             bad += [f"zones {z['id']}: 문이 닫혀 있어도 갈 수 있습니다. 구역 사이를 더 떼거나 길을 옮기세요" for z in left if z not in now and inside(f"boss {z['id']}", thin)]
             done |= {z["id"] for z in now}
             left = [z for z in left if z not in now]
+        bad += [f"lairs {x['id']}: 걸어갈 수 없습니다. 땅으로 쳐들어오지 못합니다. terrain.ways 로 구역과 이으세요" for x in D.lairs(d) if not inside(f"lair {x['id']}", full)]
         if inside("choose", full) or any(inside(k, full) for k in boxes if k.startswith("pad")):
             bad.append("choose.at: 고르는 방이 바깥과 이어져 있습니다. 다른 방과 길에서 더 떼세요")
         plan = floor(d)
@@ -702,7 +820,7 @@ class Layout:
                 busy |= {(x, y) for x in range(int(b[0]) // 32 - 1, int(b[2]) // 32 + 2) for y in range(int(b[1]) // 32 - 1, int(b[3]) // 32 + 2)}
         at = d["choose"]["at"]
         self.units += [("Start Location", *self.px((at[0] + i % 3 - 1, at[1] + i // 3 - 1)), p, False) for i, p in enumerate([*range(1, d["players"] + 1), HELPER, FOE])]
-        return {"boxes": boxes, "units": self.units, "walk": walk, "area": full, "busy": busy, "blocks": self.yard.blocks, "start": start,
+        return {"boxes": boxes, "units": self.units, "ore": self.ore, "walk": walk, "area": full, "busy": busy, "blocks": self.yard.blocks, "start": start,
                 "shut": [(min(b[0] for b in v) // 32, min(b[1] for b in v) // 32, max(b[2] for b in v) // 32, max(b[3] for b in v) // 32) for v in self.shut.values()]}
 
 

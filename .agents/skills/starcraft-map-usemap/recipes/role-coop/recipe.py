@@ -69,20 +69,21 @@ def buttons(design) -> set:
     return out
 
 
-def techs(design) -> set:
-    """여는 기술: 나오는 유닛이 쓰고, 숨거나 마법을 쓰는 것이 아닌 것."""
+def techs(design, stats) -> set:
+    """여는 기술: 나오는 유닛이 쓰고, 숨거나 마법을 쓰는 것이 아닌 것. 마법으로만 싸우는 병사의 마법은 연다."""
     ours = {stat for b in D.bases(design) for stat in b["troops"]} | {c["unit"] for c in D.heroes(design)["classes"]}
     ours |= {s["unit"] for b in D.bases(design) for s in (b.get("leader"), D.heir(b)) if s}
     ids = {D.NUMBER[u] for u in ours}
-    return {t for t in D.OPEN_TECH if ids & set(D.B.TFREE.get(t, []))} | ({5} if D.TANK in ours else set())
+    return {t for t in D.OPEN_TECH if ids & set(D.B.TFREE.get(t, []))} | ({5} if D.TANK in ours else set()) \
+        | {t for table in (D.B.TFREE, D.B.TUSE) for t, who in table.items() if t != 23 and {D.NUMBER[u] for u in D.casters(design, stats)} & set(who)}
 
 
 def upgrades(design, stats) -> dict:
-    """여는 업그레이드: 번호 -> (끝 단계, 시작 단계). 공격과 방어는 0단계에서 시작한다."""
+    """여는 업그레이드: 번호 -> (끝 단계, 시작 단계). 공격과 방어는 안 적으면 0단계에서 255단계까지다."""
     h, out = D.heroes(design), {}
     for c in h["classes"]:
         attack, armor = D.upgrades_of(stats, c["unit"])
-        out.update({u: (h["levels"][k], 0) for u, k in ((attack, "attack"), (armor, "armor")) if u is not None and h["levels"][k]})
+        out.update({u: D.levels(design)[k] for u, k in ((attack, "attack"), (armor, "armor")) if u is not None and D.levels(design)[k][0]})
     for unit in [*[c["unit"] for c in h["classes"]], *D.troops(design)]:
         out.update({up: (1, 1) for up in D.WITH.get(unit, [])})
     return out
@@ -92,6 +93,7 @@ def patch(cli, design, stats) -> None:
     """생산, 기술, 업그레이드를 모두 막고 쓰는 것만 연다. CLI 에 기본값 표와 피해를 정하는 명령이 없어 CHK 를 고친다."""
     raw = bytearray(chk_of(cli.path))
     where, everyone = sections(raw), range(design["players"])
+    stock = {name: bytes(raw[where[name] + at:where[name] + at + size]) for name, at, size in ((b"PTEx", 1056, 88), (b"PUPx", 1464, 122))}      # 새 맵의 기본값
     pos = where[b"PUNI"]
     raw[pos:pos + 2964] = bytes(2964)
     raw[pos + 2964:pos + 2964 + 2736] = b"\1" * 2736
@@ -99,10 +101,14 @@ def patch(cli, design, stats) -> None:
         for p in everyone:
             raw[pos + p * 228 + stats[unit]["id"]] = 1
             raw[pos + 2964 + p * 228 + stats[unit]["id"]] = 0
+    for side, seats in (("ours", [*everyone, 6]), ("foes", [7])):      # 탄이 막혀 있으면 트리거로도 안 채워진다
+        for unit in D.ammo(design, side):
+            for p in seats:
+                raw[pos + p * 228 + stats[D.F.AMMO[unit]]["id"]], raw[pos + 2964 + p * 228 + stats[D.F.AMMO[unit]]["id"]] = 1, 0
     pos = where[b"PTEx"]
     raw[pos:pos + 1144] = bytes(1144)
     raw[pos + 1144:pos + 1144 + 528] = b"\1" * 528
-    for tech in techs(design):
+    for tech in techs(design, stats):
         for p in [*everyone, 6]:
             raw[pos + p * 44 + tech] = raw[pos + 528 + p * 44 + tech] = 1
             raw[pos + 1144 + p * 44 + tech] = 0
@@ -112,6 +118,14 @@ def patch(cli, design, stats) -> None:
     for up, (top, now) in upgrades(design, stats).items():
         for p in [*everyone, 6]:                 # 빈자리를 맡는 P7 도 같은 단계에서 시작한다
             raw[pos + p * 61 + up], raw[pos + 732 + p * 61 + up], raw[pos + 1586 + p * 61 + up] = (top if p != 6 else now), now, 0
+    if D.lairs(design):                          # 적의 AI 는 제 종족의 것을 모두 뽑고 연구한다. 못 하는 것이 있으면 AI 가 거기서 멈출 수 있다
+        for x in D.lairs(design):
+            for unit in D.natives(stats, x["race"]):
+                raw[where[b"PUNI"] + 7 * 228 + stats[unit]["id"]], raw[where[b"PUNI"] + 2964 + 7 * 228 + stats[unit]["id"]] = 1, 0
+        pos = where[b"PTEx"]
+        raw[pos + 7 * 44:pos + 8 * 44], raw[pos + 528 + 7 * 44:pos + 528 + 8 * 44], raw[pos + 1144 + 7 * 44:pos + 1144 + 8 * 44] = stock[b"PTEx"][:44], stock[b"PTEx"][44:], bytes(44)
+        pos = where[b"PUPx"]
+        raw[pos + 7 * 61:pos + 8 * 61], raw[pos + 732 + 7 * 61:pos + 732 + 8 * 61], raw[pos + 1586 + 7 * 61:pos + 1586 + 8 * 61] = stock[b"PUPx"][:61], stock[b"PUPx"][61:], bytes(61)
     pos = where[b"UNIx"] + 228 * 16
     for weapon, (amount, bonus) in weapon_table(design, stats).items():
         struct.pack_into("<H", raw, pos + 2 * weapon, amount)
@@ -131,17 +145,24 @@ def patch(cli, design, stats) -> None:
 def inn_name(design, inn) -> str:
     """여관의 유닛 이름. 돈이 드는 것(회복, 부활)은 값이 이름에 보인다."""
     text, h, words = design["text"], D.heroes(design), D.names(design)
-    name = rules.plain(text["inn_sign"], **{**words, "name": inn["name"], "price": inn["price"]}) if inn.get("price") else inn["name"]
-    if inn["id"] == h.get("home") and h["revive"].get("ore"):
-        name = rules.plain(text["revive_sign"], **{**words, "name": name, "price": h["revive"]["ore"]})
-    return name
+    name = D.inn_name(design, inn)
+    if inn.get("price"):
+        name = rules.plain(text["inn_sign"], **{**words, "name": name, "price": inn["price"]})
+    return rules.plain(text["revive_sign"], **{**words, "name": name, "price": h["revive"]["ore"]}) if inn["id"] == h.get("home") and h["revive"].get("ore") else name
+
+
+def hall_name(design, unit, name) -> str:
+    """영웅이 거점에서 일어나면 부활 값은 그 거점의 회관 이름에 보인다."""
+    h = D.heroes(design)
+    home = next((b for b in D.bases(design) if b["id"] == h.get("home") and D.hall(b) == unit), None)
+    return rules.plain(design["text"]["revive_sign"], **{**D.names(design), "name": name, "price": h["revive"]["ore"]}) if home and h["revive"].get("ore") else name
 
 
 def set_units(cli, design, stats) -> None:
     text, h = design["text"], D.heroes(design)
 
     def unit(name, shown=None, **spec):
-        row = stats[name]
+        row, spec = stats[name], {**D.dues(design, stats, name), **spec}
         value = {k: spec.get(k, row[k]) for k in ("hp", "shields", "armor")}
         cost = {"minerals": spec.get("ore", 0), "gas": spec.get("gas", 0), "build-time": max(1, round(spec.get("seconds", 1) * FRAMES))}
         args = [x for k, v in {**value, **cost}.items() for x in (f"--{k}", str(v))]
@@ -149,7 +170,7 @@ def set_units(cli, design, stats) -> None:
 
     pick = lambda spec: {"shields": 0, **{k: v for k, v in spec.items() if k in ("hp", "shields", "armor", "ore", "gas", "seconds")}}
     for _, name, spec in D.fighters(design) + D.structures(design):
-        unit(name, spec["name"], **pick(spec))
+        unit(name, hall_name(design, name, spec["name"]), **pick(spec))
         if name == D.TANK:
             unit(D.SIEGE, spec["name"], hp=spec["hp"], shields=0, armor=spec["armor"])
     for b in D.bases(design):
@@ -157,7 +178,8 @@ def set_units(cli, design, stats) -> None:
             w = b["mine"]["worker"]
             unit(D.RACES[b["race"]][1], w["name"], **{k: v for k, v in w.items() if k != "name"})
     for inn in design["inns"]:
-        unit(inn["unit"], inn_name(design, inn))
+        if "base" not in inn:
+            unit(inn["unit"], inn_name(design, inn))
     for r in D.raids(design)["rifts"]:
         unit(r["unit"], r["name"])
     unit(design["choose"]["unit"], text["chooser"])
@@ -180,16 +202,19 @@ def read_back(path, design, stats) -> list:
     pos = sections(raw)[b"UNIx"]
     short = lambda at: struct.unpack_from("<H", raw, pos + at)[0]
     for where, name, spec in D.fighters(design) + D.structures(design):
-        n = stats[name]["id"]
+        n, due = stats[name]["id"], {**D.dues(design, stats, name), **spec}
         have = {"기본값 사용": raw[pos + n], "hp": struct.unpack_from("<I", raw, pos + 228 + 4 * n)[0] / 256, "shields": short(228 * 5 + 2 * n),
                 "armor": raw[pos + 228 * 7 + n], "build_time": short(228 * 8 + 2 * n), "ore": short(228 * 10 + 2 * n), "gas": short(228 * 12 + 2 * n)}
-        want = {"기본값 사용": 0, "hp": spec["hp"], "shields": spec.get("shields", 0), "armor": spec["armor"], "ore": spec.get("ore", 0), "gas": spec.get("gas", 0),
-                "build_time": max(1, round(spec.get("seconds", 1) * FRAMES))}
+        want = {"기본값 사용": 0, "hp": spec["hp"], "shields": spec.get("shields", 0), "armor": spec["armor"], "ore": due.get("ore", 0), "gas": due.get("gas", 0),
+                "build_time": max(1, round(due.get("seconds", 1) * FRAMES))}
         bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in want if have[k] != want[k]]
     for w, (amount, bonus) in weapon_table(design, stats).items():
         have = short(228 * 16 + 2 * w), short(228 * 16 + 260 + 2 * w)
         if have != (amount, bonus):
             bad.append(f"무기 {w}: 피해가 설계 {(amount, bonus)}, 맵 {have}")
+    pos = sections(raw)[b"PUNI"]
+    for side, seat in (("ours", 0), ("ours", 6), ("foes", 7)):
+        bad += [f"{u}: {seat + 1}번의 {D.F.AMMO[u]} 이 막혀 있어 쏘지 못합니다" for u in D.ammo(design, side) if not raw[pos + seat * 228 + stats[D.F.AMMO[u]]["id"]] or raw[pos + 2964 + seat * 228 + stats[D.F.AMMO[u]]["id"]]]
     for inn in design["inns"]:
         if inn_name(design, inn) not in scmap.Cli(path).run("unitdef", "get", path, str(stats[inn["unit"]]["id"])):
             bad.append(f"inns {inn['id']}: 이름이 맵에 안 들어갔습니다: {inn_name(design, inn)}")
@@ -245,9 +270,7 @@ def build(out, design, stats, extra_triggers="", extra_objects=None, tries=1, sa
         set_units(cli, design, stats)
         more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False)) for u in extra.get("units", [])]
         rows = list(plan["boxes"].items()) + [(row["name"], [int(v * 32) for v in row["box"]]) for row in extra.get("locations", [])]
-        each = max([b["mine"]["each"] for b in D.bases(design) if "mine" in b], default=0)
-        ore = lambda name: each if name.startswith(("Mineral", "Vespene")) else 0
-        terrain.paste(cli, [f"unit {x} {y} {stats[name]['id']} {owner - 1} 100 100 100 {ore(name)} 0 {16 if safe else 0} -1 nydus"
+        terrain.paste(cli, [f"unit {x} {y} {stats[name]['id']} {owner - 1} 100 100 100 {plan["ore"].get((x, y), 0)} 0 {16 if safe else 0} -1 nydus"
                             for name, x, y, owner, safe in plan["units"] + more]
                       + [f"location {int(b[0])} {int(b[1])} {int(b[2])} {int(b[3])} 0 {key}" for key, b in rows])
         script = rules.Script(design, stats, extra_triggers, [u["unit"] for u in extra.get("units", [])])

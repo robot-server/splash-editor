@@ -1,8 +1,8 @@
 {
- "concept": "얼어붙은 바다 한가운데 성을 세운 눈의 마녀를, 항구 마을과 썰매 부족과 사냥꾼들이 양쪽에서 돌아 들어가 잡는다",
- "worries": ["마을: 수정 거상을 기다릴까, 지금 기사를 더 뽑을까", "부족: 늑대로 빨리 몰아칠까, 작살꾼을 모아 천천히 갈까", "영웅: 앞줄에 설까, 가까운 여관에 먼저 들를까"],
+ "concept": "눈의 마녀가 바다를 얼렸다. 항구 마을과 썰매 부족이 캐고 지으며 여관을 열고, 사냥꾼들이 그 여관을 오가며 마녀의 성까지 길을 뚫는다",
+ "worries": ["마을: 거상을 기다릴까, 기사라도 먼저 보낼까", "부족: 모닥불을 싸움터 가까이 옮길까, 안전한 집에 둘까", "영웅: 남은 체력으로 한 무리만 더 잡을까, 지금 돌아갈까"],
  "players": 6,
- "difficulty": {"level": "보통", "crew": ["town", "camp", "knight", "harpoon"], "minutes": [20, 45]},
+ "difficulty": {"level": "보통", "crew": ["town", "knight", "harpoon"], "minutes": [20, 45]},
  "size": [128, 128],
  "terrain": {
   "tileset": 6,
@@ -19,7 +19,8 @@
    {"link": ["camp", "bay"]},
    {"link": ["bay", "graves"], "by": [[42, 88], [34, 48]]},
    {"link": ["graves", "keep"], "by": [[76, 34]]},
-   {"link": ["rift", "bay"]}
+   {"link": ["fort", "graves"]},
+   {"link": ["town", "smith"]}
   ],
   "bars": [
    {"line": [[49, 115], [55, 117]], "wide": 3.4},
@@ -43,12 +44,12 @@
    "at": [109, 86],
    "radius": [17, 16],
    "race": "protoss",
-   "ore": 300,
+   "ore": 500,
    "gas": 0,
    "mine": {"side": "right", "patches": 7, "each": 5000, "gas": true, "workers": 8, "worker": {"name": "주민", "ore": 50, "seconds": 12.6}},
    "bounty": {"score": 500, "ore": 15},
-   "leader": {"unit": "Aldaris (Templar)", "name": "항구 촌장", "hp": 200, "shields": 350, "armor": 3, "damage": 12, "then": {"exile": 50}},
-   "start": [["Protoss Pylon", 3], ["Protoss Gateway", 1]],
+   "leader": {"unit": "Tassadar (Templar)", "name": "항구 촌장", "hp": 200, "shields": 350, "armor": 3, "damage": 12, "then": {"lost": {"ore": 500, "gas": 500, "workers": 2}}},
+   "start": [["Protoss Pylon", 3], ["Protoss Gateway", 1], ["Protoss Cybernetics Core", 1], ["Protoss Citadel of Adun", 1]],
    "guards": {"Protoss Zealot": 7, "Protoss Dragoon": 2},
    "troops": {
     "Protoss Zealot": {"name": "마을 기사", "hp": 120, "shields": 50, "armor": 1, "damage": 10, "ore": 130, "seconds": 18},
@@ -62,7 +63,8 @@
     "Protoss Gateway": {"name": "기사 훈련소", "hp": 700, "shields": 500, "armor": 1, "ore": 150, "seconds": 35},
     "Protoss Cybernetics Core": {"name": "활 공방", "hp": 500, "shields": 400, "armor": 1, "ore": 150, "seconds": 30},
     "Protoss Robotics Facility": {"name": "수정 공방", "hp": 600, "shields": 500, "armor": 1, "ore": 200, "gas": 75, "seconds": 40},
-    "Protoss Robotics Support Bay": {"name": "거상 작업장", "hp": 500, "shields": 400, "armor": 1, "ore": 150, "gas": 75, "seconds": 25}
+    "Protoss Robotics Support Bay": {"name": "거상 작업장", "hp": 500, "shields": 400, "armor": 1, "ore": 150, "gas": 75, "seconds": 25},
+    "Protoss Citadel of Adun": {"name": "항구 여관", "hp": 600, "shields": 400, "armor": 1, "ore": 200, "seconds": 30}
    },
    "stand_in": {
     "guards": [{"Protoss Zealot": 8, "Protoss Dragoon": 3}, {"Protoss Zealot": 9, "Protoss Dragoon": 7}, {"Protoss Zealot": 10, "Protoss Dragoon": 10, "Protoss Reaver": 1}],
@@ -77,11 +79,9 @@
    "at": [17, 88],
    "radius": [14, 13],
    "race": "zerg",
-   "ore": 250,
+   "ore": 500,
    "gas": 0,
-   "bounty": {"score": 250, "ore": 55},
-   "plunder": {"every": 10, "men": 5, "ore": 25},
-   "relief": 4,
+   "bounty": {"score": 500, "ore": 15},
    "leader": {
     "unit": "Torrasque (Ultralisk)",
     "name": "매머드 족장",
@@ -90,19 +90,21 @@
     "damage": 28,
     "then": {"heir": {"unit": "Zerg Ultralisk", "name": "어린 매머드", "hp": 800, "armor": 2, "damage": 22}}
    },
-   "start": [["Zerg Hatchery", 1], ["Zerg Spawning Pool", 1], ["Zerg Hydralisk Den", 1], ["Zerg Overlord", 4]],
+   "start": [["Zerg Hatchery", 1], ["Zerg Spawning Pool", 1], ["Zerg Hydralisk Den", 1], ["Zerg Overlord", 4], ["Zerg Creep Colony", 1]],
    "guards": {"Zerg Zergling": 14, "Zerg Hydralisk": 4},
    "troops": {
     "Zerg Zergling": {"name": "썰매 늑대", "hp": 140, "armor": 2, "damage": 13, "ore": 50, "seconds": 10},
     "Zerg Hydralisk": {"name": "작살꾼", "hp": 230, "armor": 2, "damage": 32, "ore": 110, "seconds": 14}
    },
    "buildings": {
-    "Zerg Hatchery": {"name": "부족의 큰 집", "hp": 2200, "armor": 1},
-    "Zerg Spawning Pool": {"name": "늑대 우리", "hp": 900, "armor": 1},
-    "Zerg Hydralisk Den": {"name": "작살 창고", "hp": 900, "armor": 1},
-    "Zerg Overlord": {"name": "바람 연", "hp": 300, "armor": 1, "ore": 100, "seconds": 20}
+    "Zerg Hatchery": {"name": "부족의 큰 집", "hp": 2200, "armor": 1, "ore": 300, "seconds": 60},
+    "Zerg Spawning Pool": {"name": "늑대 우리", "hp": 900, "armor": 1, "ore": 150, "seconds": 35},
+    "Zerg Hydralisk Den": {"name": "작살 창고", "hp": 900, "armor": 1, "ore": 150, "seconds": 30},
+    "Zerg Overlord": {"name": "바람 연", "hp": 300, "armor": 1, "ore": 100, "seconds": 20},
+    "Zerg Creep Colony": {"name": "부족의 모닥불", "hp": 700, "armor": 1, "ore": 200, "seconds": 20}
    },
-   "stand_in": {"guards": [], "guard_every": 15, "squads": [{"Zerg Zergling": 4}, {"Zerg Zergling": 3, "Zerg Hydralisk": 2}, {"Zerg Zergling": 2, "Zerg Hydralisk": 4}], "every": 60}
+   "stand_in": {"guards": [], "guard_every": 15, "squads": [{"Zerg Zergling": 4}, {"Zerg Zergling": 3, "Zerg Hydralisk": 2}, {"Zerg Zergling": 2, "Zerg Hydralisk": 4}], "every": 60},
+   "mine": {"side": "left", "patches": 7, "each": 5000, "gas": false, "workers": 7, "worker": {"name": "부족 일꾼", "ore": 50, "seconds": 12.6}}
   }
  ],
  "heroes": {
@@ -113,12 +115,12 @@
    {"id": "wolf", "name": "은빛 늑대", "unit": "Devouring One (Zergling)", "hp": 1300, "armor": 4, "damage": 30, "bonus": 3},
    {"id": "harpoon", "name": "작살 명수", "unit": "Hunter Killer (Hydralisk)", "hp": 1050, "armor": 2, "damage": 78, "bonus": 8}
   ],
-  "home": "harbor",
+  "home": "town",
+  "smith": {"at": [114, 48], "radius": [11.5, 8], "shape": "rect"},
   "score": 250,
   "gas": 40,
   "cost": {"first": 60, "step": 8},
-  "levels": {"attack": 40, "armor": 40},
-  "revive": {"seconds": 25, "ore": 120},
+  "revive": {},
   "friends": [
    {"kills": 50, "unit": "Zerg Zergling", "count": 5},
    {"kills": 130, "unit": "Protoss Zealot", "count": 4},
@@ -134,8 +136,8 @@
   }
  },
  "inns": [
-  {"id": "harbor", "name": "항구 여관", "unit": "Protoss Arbiter Tribunal", "at": [114, 79], "every": 12, "for": ["camp", "heroes"]},
-  {"id": "fire", "name": "부족의 모닥불", "unit": "Power Generator", "at": [19, 95], "every": 12, "for": ["town", "heroes"]}
+  {"id": "harbor", "base": "town", "unit": "Protoss Citadel of Adun", "every": 12, "for": ["camp", "heroes"]},
+  {"id": "fire", "base": "camp", "unit": "Zerg Creep Colony", "every": 12, "for": ["town", "heroes"]}
  ],
  "zones": [
   {
@@ -145,18 +147,18 @@
    "radius": [23, 13],
    "after": [],
    "goal": {"boss": true},
-   "flow": {"kind": "each", "every": 18, "cap": 15},
+   "flow": {"kind": "each", "every": 14, "cap": 27},
    "spawns": 5,
    "packs": [
-    {"foes": {"soldier": 5}, "do": "patrol"},
-    {"foes": {"sled": 2}, "do": "patrol"},
-    {"foes": {"soldier": 3, "imp": 1}, "do": "patrol"},
-    {"foes": {"imp": 3}, "do": "patrol"},
-    {"foes": {"soldier": 4, "sled": 1}, "do": "patrol"}
+    {"foes": {"soldier": 8}, "do": "patrol"},
+    {"foes": {"sled": 3}, "do": "patrol"},
+    {"foes": {"soldier": 4, "imp": 2}, "do": "patrol"},
+    {"foes": {"imp": 4}, "do": "patrol"},
+    {"foes": {"soldier": 6, "sled": 2}, "do": "patrol"}
    ],
-   "guards": {"soldier": 8, "imp": 3},
+   "guards": {"soldier": 12, "imp": 4},
    "buildings": [["Zerg Sunken Colony", 4], ["Terran Barracks", 1]],
-   "boss": {"unit": "Gui Montag (Firebat)", "name": "서리 대장", "hp": 17000, "armor": 7, "damage": 26}
+   "boss": {"unit": "Gui Montag (Firebat)", "name": "서리 대장", "hp": 24000, "armor": 7, "damage": 34}
   },
   {
    "id": "graves",
@@ -165,18 +167,18 @@
    "radius": [23, 13],
    "after": ["bay"],
    "goal": {"boss": true},
-   "flow": {"kind": "each", "every": 20, "cap": 16},
+   "flow": {"kind": "each", "every": 14, "cap": 46},
    "spawns": 5,
    "packs": [
-    {"foes": {"golem": 2}, "do": "patrol"},
-    {"foes": {"imp": 4}, "do": "patrol"},
-    {"foes": {"soldier": 7}, "do": "patrol"},
-    {"foes": {"sled": 3}, "do": "patrol"},
-    {"foes": {"golem": 1, "soldier": 4}, "do": "patrol"}
+    {"foes": {"golem": 5}, "do": "patrol"},
+    {"foes": {"imp": 10}, "do": "patrol"},
+    {"foes": {"soldier": 16}, "do": "patrol"},
+    {"foes": {"sled": 7}, "do": "patrol"},
+    {"foes": {"golem": 2, "soldier": 10}, "do": "patrol"}
    ],
-   "guards": {"golem": 4, "sled": 4},
+   "guards": {"golem": 10, "sled": 10},
    "buildings": [["Zerg Sunken Colony", 6], ["Norad II (Crashed)", 2], ["Terran Factory", 1]],
-   "boss": {"unit": "Edmund Duke (Tank Mode)", "name": "얼음 거인", "hp": 27000, "armor": 13, "damage": 80}
+   "boss": {"unit": "Edmund Duke (Tank Mode)", "name": "얼음 거인", "hp": 30000, "armor": 9, "damage": 100}
   },
   {
    "id": "keep",
@@ -185,17 +187,17 @@
    "radius": [16, 14],
    "after": ["graves"],
    "goal": {"boss": true},
-   "flow": {"kind": "each", "every": 20, "cap": 16},
+   "flow": {"kind": "each", "every": 15, "cap": 60},
    "spawns": 4,
    "packs": [
-    {"foes": {"golem": 3}, "do": "patrol"},
-    {"foes": {"imp": 5}, "do": "patrol"},
-    {"foes": {"golem": 2, "sled": 2}, "do": "patrol"},
-    {"foes": {"soldier": 8}, "do": "patrol"}
+    {"foes": {"golem": 9}, "do": "patrol"},
+    {"foes": {"imp": 16}, "do": "patrol"},
+    {"foes": {"golem": 6, "sled": 6}, "do": "patrol"},
+    {"foes": {"soldier": 23}, "do": "patrol"}
    ],
-   "guards": {"golem": 5, "imp": 5},
+   "guards": {"golem": 16, "imp": 16},
    "buildings": [["Zerg Sunken Colony", 6]],
-   "boss": {"unit": "Infested Kerrigan (Infested Terran)", "name": "눈의 마녀", "hp": 34987, "armor": 23, "damage": 99}
+   "boss": {"unit": "Infested Kerrigan (Infested Terran)", "name": "눈의 마녀", "hp": 27000, "armor": 18, "damage": 125}
   }
  ],
  "gate": {"unit": "Zerg Nydus Canal"},
@@ -211,32 +213,11 @@
   "Norad II (Crashed)": {"name": "부서진 배", "hp": 1200, "armor": 2},
   "Terran Factory": {"name": "골렘 제단", "hp": 2000, "armor": 2}
  },
- "raids": {
-  "rifts": [{"id": "rift", "at": [104, 117], "unit": "Warp Gate", "name": "마녀의 문"}],
-  "first": 240,
-  "every": 180,
-  "waves": [
-   {"to": "town", "from": "rift", "foes": {"soldier": 10}},
-   {"to": "camp", "from": "rift", "foes": {"soldier": 8, "imp": 2}},
-   {"to": "town", "from": "rift", "foes": {"sled": 7, "soldier": 4}},
-   {"to": "town", "from": "rift", "foes": {"imp": 10}},
-   {"to": "camp", "from": "rift", "foes": {"sled": 4, "soldier": 8}},
-   {"to": "town", "from": "rift", "foes": {"golem": 7, "soldier": 10}},
-   {"to": "town", "from": "rift", "foes": {"sled": 10, "imp": 7}},
-   {"to": "camp", "from": "rift", "foes": {"golem": 7}},
-   {"to": "town", "from": "rift", "foes": {"imp": 17, "soldier": 8}},
-   {"to": "town", "from": "rift", "foes": {"golem": 10, "soldier": 13}},
-   {"to": "camp", "from": "rift", "foes": {"imp": 11, "sled": 4}},
-   {"to": "town", "from": "rift", "foes": {"golem": 10, "sled": 8}},
-   {"to": "town", "from": "rift", "foes": {"imp": 19, "soldier": 17}},
-   {"to": "town", "from": "rift", "foes": {"golem": 13, "imp": 10}},
-   {"to": "town", "from": "rift", "foes": {"golem": 23, "sled": 11, "soldier": 21}}
-  ]
- },
  "win": {"clear": ["keep"]},
- "lose": [{"hall": "town"}],
+ "lose": [],
  "reward": {"ore": 300, "gas": 150},
  "allies": {"cap": 78, "wait": 18},
+ "scale": {"foes": [0.27, 0.4, 0.52, 0.68, 0.84, 1]},
  "text": {
   "forces": {"people": "원정대", "foes": "눈의 마녀"},
   "board": "잡은 수",
@@ -246,19 +227,20 @@
   "lab": "대장간",
   "briefing": [
    "{노랑}눈의 마녀{기본} 때문에 바다가 얼고 배가 모두 갇혔습니다.\n마녀는 바다 한가운데 성에 있습니다.",
-   "{흰색}항구 마을{기본}은 수정을 캐서 기사와 궁수를 뽑습니다.\n{흰색}썰매 부족{기본}은 적을 잡아 번 돈으로 늑대와 작살꾼을 늘립니다.\n{흰색}영웅{기본}은 네 명까지 고르고, 싸울수록 강해집니다.",
-   "남쪽 얼음 만에서 서쪽 길로 북쪽 난파선 무덤까지 간 뒤 성으로 들어갑니다.\n{빨강}항구 회관을 잃으면 모두 집니다."
+   "{흰색}항구 마을{기본}과 {흰색}썰매 부족{기본}은 수정을 캐서 병사를 뽑고 여관을 짓습니다.\n{흰색}영웅{기본}은 네 명까지 고릅니다. 두 여관에서 낫고, {빨강}죽으면 끝입니다.",
+   "여관 자리를 바꾸려면 {흰색}새 여관을 짓고 옛 여관을 부수세요.{기본}\n남쪽 얼음 만을 끝내면 북서쪽 {빨강}얼어붙은 요새{기본}가 깨어나 병사를 보냅니다.",
+   "남쪽 얼음 만에서 서쪽 길로 북쪽 난파선 무덤까지 간 뒤 성으로 들어갑니다."
   ],
   "goal": {
    "choose": "{노랑}역할 비콘 하나를 밟으세요.{기본} {흰색}{seconds}초{기본}가 지나면 남은 역할을 받습니다.",
-   "town": "{노랑}{base_town}{기본}\n- 수정을 캐서 병사를 뽑으세요. 습격은 {흰색}남쪽{기본}에서 옵니다.\n- 쓰러진 영웅이 일어날 때 내 미네랄 {흰색}{price|을}{기본} 씁니다.\n- {leader_town|을} 잃으면 {흰색}{exile_town}초{기본} 동안 마을을 못 움직입니다.\n- 내 병사는 서쪽 {흰색}{inn_fire}{기본}에서 낫습니다.\n- {초록}{boss_keep|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|을} 잃으면{기본} 모두 집니다.",
-   "camp": "{노랑}{base_camp}{기본}\n- 전사 {흰색}{men_camp}명{기본} 이상을 데리고 싸우는 구역에 있으면 {every_camp}초마다 미네랄 {흰색}{plunder_camp|을}{기본} 법니다. 잡은 만큼 더 법니다.\n- {leader_camp|이} 쓰러지면 {heir_camp|이} 나옵니다. {빨강}{heir_camp}까지 잃으면{기본} 나만 집니다.\n- 내 전사는 동쪽 {흰색}{inn_harbor}{기본}에서 낫습니다.\n- {초록}{boss_keep|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|을} 잃으면{기본} 모두 집니다.",
-   "hero": "{노랑}{role}{기본}\n- 적을 잡아 가스를 모으고, 항구에 있는 {흰색}내 대장간{기본} 앞에 서서 공격과 방어를 올리세요.\n- 쓰러지면 {revive}초 뒤에 일어납니다. 마을 미네랄 {흰색}{price|이}{기본} 듭니다.\n- {inn_harbor|과} {inn_fire} 어디서나 낫습니다.\n- {초록}{boss_keep|을} 잡으면{기본} 이깁니다. {빨강}{hall_town|을} 잃으면{기본} 모두 집니다."
+   "town": "{노랑}{base_town}{기본}\n- 수정을 캐서 병사를 뽑으세요. {흰색}{inn_harbor|은}{기본} 영웅과 부족을 고쳐 줍니다. 부서지면 다시 지으세요.\n- 내 병사는 서쪽 {흰색}{inn_fire}{기본}에서 낫습니다.\n- {빨강}{leader_town|을} 잃으면{기본} 마을이 컴퓨터에게 넘어가고, 일꾼 둘로 다른 데서 시작합니다.\n- {초록}{boss_keep|을} 잡으면{기본} 모두 이깁니다.",
+   "camp": "{노랑}{base_camp}{기본}\n- 수정을 캐서 늑대와 작살꾼을 늘리세요. {흰색}{inn_fire|은}{기본} 영웅과 마을 병사를 고쳐 줍니다. 부서지면 다시 지으세요.\n- 내 전사는 동쪽 {흰색}{inn_harbor}{기본}에서 낫습니다.\n- {leader_camp|이} 쓰러지면 {heir_camp|이} 나옵니다. {빨강}{heir_camp}까지 잃으면{기본} 나만 집니다.\n- {초록}{boss_keep|을} 잡으면{기본} 모두 이깁니다.",
+   "hero": "{노랑}{role}{기본}\n- 적을 잡아 가스를 모으고, 항구 북쪽 대장간 방에서 {흰색}내 견본이 선 건물{기본} 앞에 서서 공격과 방어를 올리세요.\n- {흰색}{inn_harbor|과} {inn_fire}{기본} 어디서나 낫습니다.\n- {빨강}죽으면 끝입니다.{기본} 체력이 반 아래면 돌아가세요.\n- {초록}{boss_keep|을} 잡으면{기본} 먼저 죽은 영웅도 이깁니다."
   },
   "intro": "{노랑}역할 비콘 하나를 밟으세요.{기본}\n{흰색}{leader_town}{기본} 옆은 마을, {흰색}{leader_camp}{기본} 옆은 부족, 나머지는 영웅입니다.",
   "picked": {
-   "town": "{노랑}{base_town}{기본} 담당입니다. 주민에게 수정을 캐게 하고 기사를 뽑으세요.",
-   "camp": "{노랑}{base_camp}{기본} 담당입니다. 늑대를 이끌고 {흰색}얼음 만{기본}에 들어가세요. 그 안에 있어야 돈이 들어옵니다.",
+   "town": "{노랑}{base_town}{기본} 담당입니다. 주민에게 수정을 캐게 하고 기사를 뽑으세요. {흰색}{leader_town|은}{기본} 마을에 두세요.",
+   "camp": "{노랑}{base_camp}{기본} 담당입니다. 일꾼에게 수정을 캐게 하고 늑대를 늘려 {흰색}얼음 만{기본}으로 가세요.",
    "knight": "{노랑}쌍검 기사{기본}입니다. 튼튼합니다. 맨 앞에 서세요.",
    "hunter": "{노랑}사냥꾼{기본}입니다. 멀리서 쏘고 물러나세요.",
    "wolf": "{노랑}은빛 늑대{기본}입니다. 공격이 아주 빠릅니다. 단단한 적은 강화한 뒤에 치세요.",
@@ -266,27 +248,34 @@
   },
   "full": "{빨강}{role|은} 다른 사람이 맡았습니다.{기본} 다른 비콘을 밟으세요.",
   "begin": "{노랑}출발합니다.{기본} 첫 구역은 남쪽 {흰색}얼음 만{기본}입니다.\n남은 역할은 컴퓨터가 맡고, 구역에 들어간 사람을 따라갑니다.",
-  "fallen": "{빨강}쓰러졌습니다.{기본} {흰색}{revive}초{기본}만 기다리세요.",
-  "back": "{초록}일어났습니다.{기본} 항구 여관입니다.",
-  "poor": "{빨강}마을 미네랄이 부족합니다.{기본} ({흰색}{price}{기본} 필요)",
-  "owed": "{빨강}영웅을 살릴 미네랄이 부족합니다.{기본} ({흰색}{price}{기본} 필요)",
-  "friend": "{초록}{kills}마리 잡은 상으로{기본} {흰색}{friend} {count}마리{기본}가 항구 여관에 왔습니다.",
+  "friend": "{초록}{kills}마리 잡은 상으로{기본} {흰색}{friend} {count}마리{기본}가 항구에 왔습니다.",
   "enter": {
    "bay": "{흰색}얼음 만{기본}\n병사는 약하지만 많습니다. {노랑}도깨비{기본} 떼에 둘러싸이지 마세요.",
    "graves": "{흰색}난파선 무덤{기본}\n{노랑}골렘{기본}은 단단합니다. 궁수, 작살꾼, 강화한 영웅으로 잡으세요.",
    "keep": "{흰색}마녀의 성{기본}\n마녀는 {빨강}방어가 높습니다.{기본} 약한 병사는 졸개를 막고, 마녀는 영웅과 거상이 치세요."
   },
-  "raid": "{노랑}마녀의 문{기본}에서 {빨강}습격대{기본}가 나옵니다.",
   "won": "{초록}{boss_keep|이} 쓰러졌습니다.{기본} 바다가 다시 녹습니다.",
-  "lost": "{빨강}{hall_town|을} 잃었습니다.",
   "title": "{흰색}눈의 마녀{노랑} 원정대",
   "description": "항구 마을, 썰매 부족, 사냥꾼 넷이 힘을 모아\n얼음 바다 한가운데 있는 눈의 마녀를 잡습니다.\n사람이 적으면 컴퓨터가 남은 역할을 맡습니다.",
-  "exile": "{빨강}{name|을} 잃었습니다.{기본} {흰색}{wait}초{기본} 동안 컴퓨터가 마을을 돌봅니다.",
-  "returned": "{초록}새 {name|이} 도착했습니다.{기본} 다시 마을을 움직일 수 있습니다.",
   "heir": "{빨강}{name|을} 잃었습니다.{기본} {heir|이} 뒤를 잇습니다. 마지막 기회입니다.",
   "out": "{빨강}{name}까지 잃었습니다.{기본} 남은 전사는 컴퓨터가 이끕니다.",
   "healed": "{초록}{name}에서 모두 나았습니다.",
-  "revive_sign": "{name} (영웅 부활 {price}원)",
-  "cleared": {"bay": "{노랑}{boss_bay|을} 잡았습니다.{기본} 서쪽 얼음벽이 무너졌습니다. {흰색}난파선 무덤{기본}으로 가세요.", "graves": "{노랑}{boss_graves|을} 잡았습니다.{기본} {흰색}마녀의 성{기본} 앞 얼음벽이 무너졌습니다."}
- }
+  "cleared": {"bay": "{노랑}{boss_bay|을} 잡았습니다.{기본} 서쪽 얼음벽이 무너졌습니다. {흰색}난파선 무덤{기본}으로 가세요.", "graves": "{노랑}{boss_graves|을} 잡았습니다.{기본} {흰색}마녀의 성{기본} 앞 얼음벽이 무너졌습니다."},
+  "seized": "{빨강}{name|을} 잃어 마을이 컴퓨터에게 넘어갔습니다.{기본}\n일꾼 둘과 미네랄 {흰색}{refund_town|으로}{기본} 새로 시작하세요. {흰색}{inn_harbor}{기본}도 새로 지어야 합니다.",
+  "hero_out": "{빨강}죽었습니다.{기본} 여기서 끝입니다. 동료가 마녀를 잡으면 함께 이깁니다.",
+  "wake": {"fort": "{빨강}{lair|이} 깨어났습니다.{기본} 북서쪽 요새가 병사를 만들어 {흰색}마을과 부족{기본}을 치러 옵니다."}
+ },
+ "lairs": [
+  {
+   "id": "fort",
+   "name": "얼어붙은 요새",
+   "at": [16, 20],
+   "radius": [11.5, 11],
+   "race": "terran",
+   "start": [["Terran Command Center", 1], ["Terran Barracks", 1], ["Terran Supply Depot", 2]],
+   "mine": {"side": "left", "patches": 8, "each": 8000, "gas": true, "workers": 8},
+   "wakes": [{"after": "bay", "ai": "difficult"}, {"kills": 250, "ore": 20000, "gas": 20000}]
+  }
+ ],
+ "fields": [{"at": [70, 110], "side": "down", "patches": 6, "each": 3000}]
 }

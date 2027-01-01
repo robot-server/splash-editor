@@ -11,6 +11,7 @@ import re
 from collections import deque
 
 import design as D
+import unit_facts as F
 
 STEP = 0.5                    # 한 걸음의 초
 FPS = 23.81
@@ -66,9 +67,15 @@ class Kind:
             self.dmg, self.cd, self.range, self.type, self.splash = spec.get("damage", 100), 60 / FPS, 256, 3, 60
         if name == "Terran Bunker":              # 마린 넷이 들어 있다고 본다
             self.dmg = 0
+        far = not self.building and not self.down and (F.gun(name) or F.gun(name, "air"))
+        if far and not self.up:                  # 무기가 인터셉터에 들었다
+            self.dmg, self.hits, self.cd = spec.get("damage", far["damage"]), far["hits"] * D.SHELLS.get(D.F.AMMO.get(name), 1), far["cooldown"] / FPS
+            self.type, self.range, self.up, self.down, self.splash = far["type"], far["range"], bool(F.gun(name, "air")), bool(F.gun(name)), far["splash"]
+        elif far:                                # 하늘만 쏜다
+            self.cd = far["cooldown"] / FPS
         if not (self.up or self.down):
             self.dmg = 0
-        self.speed = 0 if self.building else SPEED.get(name, 4.0) * FPS * STEP
+        self.speed = 0 if self.building else (SPEED[name] if name in SPEED else 4.0 if F.pace(name) is None else F.pace(name)) * FPS * STEP
         self.melee = self.range < MELEE
         self.sight = max(self.range + 96, 7 * 32)
         self.score = row["destroy_score"]
@@ -91,8 +98,10 @@ class World:
         self.ignored = {}
         self.said, self.over, self.fields, self.orders, self.log = [], {}, {}, [], []
         self.steps, self.mute, self.peace = 0, False, False
-        opened = {u for c in D.heroes(design)["classes"] for u in D.upgrades_of(stats, c["unit"]) if u is not None}
-        self.level = {p: dict.fromkeys(opened, 0) for p in self.people} | {P7: {}, P8: {}, "Player 12": {}}
+        self.loaded = set()                      # 탄을 채워 준 (주인, 유닛). 안 채우면 못 쏜다
+        self.awake = []                          # 켜진 AI. 무엇을 하는지는 흉내 내지 않는다
+        opened = {u: D.levels(design)[k][1] for c in D.heroes(design)["classes"] for u, k in zip(D.upgrades_of(stats, c["unit"]), ("attack", "armor")) if u is not None}
+        self.level = {p: dict(opened) for p in self.people} | {P7: {}, P8: {}, "Player 12": {}}
         self.shut = set()
         for name, x, y, owner, safe in plan["units"]:
             if name in ("Start Location", "Map Revealer") or (owner <= design["players"] and owner not in humans):
@@ -292,7 +301,7 @@ class World:
             # 자리를 지키는 적은 멀리까지 쫓아가지 않고 돌아온다. 습격대(attack)는 끝까지 간다
             if u.owner == P8 and u.mode != "attack" and s.speed and abs(u.x - u.home[0]) + abs(u.y - u.home[1]) > (LEASH if u.goal is None else 2 * LEASH):
                 u.aim, u.mode, u.goal = None, "move", u.home
-            if s.dmg and u.mode != "move":
+            if s.dmg and u.mode != "move" and (s.name not in D.F.AMMO or (u.owner, s.name) in self.loaded):
                 v = u.aim
                 if v is not None and (not v.alive or (v.owner == P8) == (u.owner == P8) or math.hypot(v.x - u.x, v.y - u.y) > s.sight + 96 or v.safe):
                     v = u.aim = None
@@ -363,6 +372,8 @@ class World:
     def ask(self, name, a, me):
         who = me if a and a[0] == "Current Player" else a[0]
         how, n = a[-2], a[-1]
+        if name == "Kill" and who == "Foes":     # P8 이 묻는다. 사람과 P7 이 잡은 수를 더한다
+            return lambda: sum(self.kills.get(p, 0) for p in [*self.people, P7]) >= n
         if name in ("Deaths", "Accumulate", "Score", "Kill"):
             table, key = {"Deaths": self.dead, "Score": self.score, "Kill": self.kills}.get(name, self.ore), who
             if name == "Deaths":
@@ -414,7 +425,8 @@ class World:
                 and not self.active(who(a[0])):
             self.ignored[(name, who(a[0]))] = self.ignored.get((name, who(a[0])), 0) + 1
             return
-        if name == "Create Unit" and a[1] == "Scanner Sweep":
+        if name == "Create Unit" and not self.stats[a[1]]["staredit_avail"] & 2:
+            self.ignored[(name, a[1])] = self.ignored.get((name, a[1]), 0) + 1      # 게임이 못 만드는 유닛은 조용히 안 나온다
             return
         if name == "Set Deaths":
             self.change(self.dead, (who(a[0]), a[1]), a[2], a[3])
@@ -472,10 +484,15 @@ class World:
             self.block()
         elif name == "Display Text Message":
             self.said.append((round(self.steps * STEP), me, a[1]))
+        elif name == "Run AI Script At Location":
+            assert a[1] in self.boxes, a[1]
+            self.awake.append((me, *a))
+        elif name == "Modify Unit Hanger Count":
+            self.loaded.add((who(a[0]), a[1]))
         elif name in ("Victory", "Defeat"):
             self.over[me] = name
         elif name not in ("Center View", "Minimap Ping", "Set Alliance Status", "Set Mission Objectives", "Leaderboard Computer Players",
-                          "Leader Board Kills", "Modify Unit Energy", "Play WAV"):
+                          "Leader Board Kills", "Modify Unit Energy", "Play WAV", "Run AI Script"):
             raise AssertionError(f"해석기가 모르는 동작: {name}")
 
     # -- 진행 -----------------------------------------------------------
