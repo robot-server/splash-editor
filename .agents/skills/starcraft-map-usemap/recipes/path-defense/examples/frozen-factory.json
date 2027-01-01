@@ -1,0 +1,1018 @@
+{
+ "concept": "얼어붙은 공장 단지에서 뭐가 나올지 모르는 상자를 열어 로봇을 얻고, 합쳐 키워 창고를 도는 적을 막는다.",
+ "dilemmas": [
+  "지금 있는 것으로 막을까, 합쳐서 한동안 약해질까",
+  "꽝이 있는 폐품 조합에 걸어 볼까",
+  "약한 것을 팔아 상자를 더 열까"
+ ],
+ "players": 3,
+ "ready": 30,
+ "target": {
+  "people": 1,
+  "level": "hard",
+  "minutes": [
+   11,
+   17
+  ]
+ },
+ "map": {
+  "size": [
+   128,
+   96
+  ],
+  "tileset": "Ice",
+  "base": "Water",
+  "seed": 11,
+  "dress": 0.03,
+  "paint": [
+   {
+    "how": "flat",
+    "terrain": "Snow",
+    "on": "field",
+    "box": [
+     0,
+     0,
+     40,
+     48
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Ice",
+    "on": "field",
+    "road": 5
+   },
+   {
+    "how": "wall",
+    "on": "field",
+    "box": [
+     [
+      0,
+      0,
+      40,
+      1
+     ],
+     [
+      0,
+      47,
+      40,
+      48
+     ],
+     [
+      0,
+      1,
+      2,
+      47
+     ],
+     [
+      38,
+      1,
+      40,
+      47
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Outpost",
+    "on": "field",
+    "box": [
+     [
+      8,
+      8,
+      32,
+      15
+     ],
+     [
+      7,
+      8,
+      15,
+      41
+     ],
+     [
+      7,
+      34,
+      32,
+      41
+     ],
+     [
+      22,
+      22,
+      38,
+      26
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "없음",
+    "on": "field",
+    "box": [
+     [
+      7,
+      7,
+      33,
+      8
+     ],
+     [
+      32,
+      8,
+      33,
+      15
+     ],
+     [
+      15,
+      15,
+      33,
+      16
+     ],
+     [
+      15,
+      15,
+      16,
+      34
+     ],
+     [
+      15,
+      33,
+      33,
+      34
+     ],
+     [
+      32,
+      34,
+      33,
+      41
+     ],
+     [
+      6,
+      7,
+      7,
+      42
+     ],
+     [
+      7,
+      41,
+      33,
+      42
+     ]
+    ]
+   },
+   {
+    "how": "wall",
+    "on": "field",
+    "box": [
+     22,
+     22,
+     38,
+     26
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Snow",
+    "on": "hall",
+    "box": [
+     0,
+     0,
+     60,
+     24
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Dirt",
+    "on": "hall",
+    "box": [
+     [
+      2,
+      2,
+      18,
+      22
+     ],
+     [
+      42,
+      2,
+      58,
+      22
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Outpost",
+    "on": "hall",
+    "box": [
+     20,
+     8,
+     40,
+     16
+    ]
+   },
+   {
+    "how": "wall",
+    "on": "hall",
+    "box": [
+     [
+      0,
+      0,
+      60,
+      1
+     ],
+     [
+      0,
+      23,
+      60,
+      24
+     ],
+     [
+      0,
+      1,
+      2,
+      23
+     ],
+     [
+      58,
+      1,
+      60,
+      23
+     ]
+    ]
+   }
+  ]
+ },
+ "field": {
+  "share": "each",
+  "size": [
+   40,
+   48
+  ],
+  "spots": [
+   {
+    "at": [
+     2,
+     2
+    ]
+   },
+   {
+    "at": [
+     44,
+     2
+    ],
+    "flip": "h"
+   },
+   {
+    "at": [
+     86,
+     2
+    ]
+   }
+  ],
+  "roads": [
+   {
+    "points": [
+     [
+      4,
+      4
+     ],
+     [
+      35,
+      4
+     ],
+     [
+      35,
+      18
+     ],
+     [
+      18,
+      18
+     ],
+     [
+      18,
+      30
+     ],
+     [
+      35,
+      30
+     ],
+     [
+      35,
+      44
+     ],
+     [
+      4,
+      44
+     ]
+    ],
+    "loop": 1,
+    "width": 4,
+    "doors": [
+     0,
+     4
+    ]
+   }
+  ],
+  "drop": [
+   11,
+   20
+  ],
+  "yard": [
+   17,
+   35,
+   31,
+   40
+  ]
+ },
+ "hall": {
+  "size": [
+   60,
+   24
+  ],
+  "spots": [
+   {
+    "at": [
+     34,
+     62
+    ]
+   }
+  ],
+  "desk": [
+   22,
+   9,
+   38,
+   15
+  ]
+ },
+ "runner": {
+  "unit": "Terran Medic",
+  "name": "정비공"
+ },
+ "units": {
+  "bolt": {
+   "unit": "Zerg Zergling",
+   "name": "폐품"
+  },
+  "gunner": {
+   "unit": "Terran Marine",
+   "name": "경비 로봇",
+   "power": 9
+  },
+  "sniper": {
+   "unit": "Samir Duran (Ghost)",
+   "name": "조준 로봇",
+   "power": 12
+  },
+  "walker": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "박격 로봇",
+   "power": 14
+  },
+  "turret": {
+   "unit": "Terran Goliath",
+   "name": "이중 포탑",
+   "power": 40
+  },
+  "lancer": {
+   "unit": "Sarah Kerrigan (Ghost)",
+   "name": "광선 로봇",
+   "power": 52
+  },
+  "crawler": {
+   "unit": "Edmund Duke (Tank Mode)",
+   "name": "대형 박격",
+   "power": 62
+  },
+  "titan": {
+   "unit": "Hyperion (Battlecruiser)",
+   "name": "공중 포대",
+   "power": 220
+  },
+  "angel": {
+   "unit": "Norad II (Battlecruiser)",
+   "name": "모함",
+   "power": 640
+  }
+ },
+ "pads": [
+  {
+   "id": "box",
+   "at": [
+    9,
+    6
+   ],
+   "name": "상자 열기",
+   "pay": {
+    "ore": 50
+   },
+   "draw": [
+    [
+     4,
+     {
+      "gunner": 1
+     }
+    ],
+    [
+     4,
+     {
+      "sniper": 1
+     }
+    ],
+    [
+     4,
+     {
+      "walker": 1
+     }
+    ],
+    [
+     3,
+     {
+      "bolt": 2
+     }
+    ],
+    [
+     1,
+     {
+      "turret": 1
+     },
+     "big"
+    ]
+   ]
+  },
+  {
+   "id": "crate",
+   "at": [
+    9,
+    17
+   ],
+   "name": "큰 상자 열기",
+   "pay": {
+    "ore": 170
+   },
+   "draw": [
+    [
+     3,
+     {
+      "turret": 1
+     }
+    ],
+    [
+     2,
+     {
+      "lancer": 1
+     }
+    ],
+    [
+     2,
+     {
+      "crawler": 1
+     }
+    ],
+    [
+     1,
+     {
+      "titan": 1
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "pick",
+   "at": [
+    50,
+    6
+   ],
+   "name": "조준 로봇 1기",
+   "pay": {
+    "ore": 55
+   },
+   "give": {
+    "sniper": 1
+   }
+  },
+  {
+   "id": "pick2",
+   "at": [
+    50,
+    17
+   ],
+   "name": "박격 로봇 1기",
+   "pay": {
+    "ore": 55
+   },
+   "give": {
+    "walker": 1
+   }
+  }
+ ],
+ "merge": {
+  "at": [
+   11,
+   11.5
+  ],
+  "wait": 1.5,
+  "rules": [
+   {
+    "needs": {
+     "gunner": 3
+    },
+    "give": {
+     "turret": 1
+    }
+   },
+   {
+    "needs": {
+     "sniper": 3
+    },
+    "give": {
+     "lancer": 1
+    }
+   },
+   {
+    "needs": {
+     "walker": 3
+    },
+    "give": {
+     "crawler": 1
+    }
+   },
+   {
+    "needs": {
+     "turret": 1,
+     "lancer": 1,
+     "crawler": 1
+    },
+    "give": {
+     "titan": 1
+    }
+   },
+   {
+    "needs": {
+     "titan": 2
+    },
+    "give": {
+     "angel": 1
+    }
+   },
+   {
+    "needs": {
+     "bolt": 4
+    },
+    "draw": [
+     [
+      5,
+      {
+       "turret": 1
+      }
+     ],
+     [
+      6,
+      null
+     ],
+     [
+      3,
+      {
+       "crawler": 1
+      }
+     ],
+     [
+      2,
+      {
+       "titan": 1
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ "sell": {
+  "at": [
+   24,
+   11.5
+  ],
+  "prices": {
+   "bolt": {
+    "ore": 10
+   },
+   "gunner": {
+    "ore": 25
+   },
+   "sniper": {
+    "ore": 25
+   },
+   "walker": {
+    "ore": 25
+   }
+  }
+ },
+ "upgrade": {
+  "ore": 150,
+  "step": 50,
+  "percent": 15,
+  "levels": 15,
+  "seconds": 1
+ },
+ "income": {
+  "start": {
+   "ore": 250
+  },
+  "kills": [
+   {
+    "every": 25,
+    "give": {
+     "ore": 40
+    }
+   }
+  ]
+ },
+ "foes": {
+  "rat": {
+   "unit": "Devouring One (Zergling)",
+   "name": "생쥐",
+   "hp": 6
+  },
+  "thief": {
+   "unit": "Terran Ghost",
+   "name": "도둑",
+   "hp": 14
+  },
+  "wolf": {
+   "unit": "Zerg Hydralisk",
+   "name": "늑대",
+   "hp": 54
+  },
+  "bear": {
+   "unit": "Zerg Ultralisk",
+   "name": "곰",
+   "hp": 203,
+   "armor": 5
+  },
+  "bat": {
+   "unit": "Protoss Scout",
+   "name": "드론",
+   "hp": 57
+  },
+  "yeti": {
+   "unit": "Protoss Zealot",
+   "name": "설인",
+   "hp": 172
+  },
+  "truck": {
+   "unit": "Protoss Archon",
+   "name": "제설차",
+   "hp": 405,
+   "armor": 10
+  },
+  "boss1": {
+   "unit": "Alan Schezar (Goliath)",
+   "name": "해체반장",
+   "hp": 1828,
+   "armor": 5,
+   "boss": 1,
+   "prize": {
+    "ore": 200
+   }
+  },
+  "boss2": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "쇄빙기",
+   "hp": 4876,
+   "armor": 12,
+   "boss": 1,
+   "prize": {
+    "ore": 300
+   }
+  }
+ },
+ "lose": {
+  "who": "me",
+  "pile": 50,
+  "warn": [
+   25,
+   38
+  ]
+ },
+ "win": {
+  "by": [
+   "boss"
+  ],
+  "last": 30
+ },
+ "text": {
+  "title": "폐공장 로봇 뽑기",
+  "description": "1~3인. 상자를 열어 랜덤 로봇을 얻고, 합쳐서 키우세요. 창고를 도는 적이 50마리 쌓이면 집니다.",
+  "forces": [
+   "정비반",
+   "침입자"
+  ],
+  "briefing": [
+   "정비공을 비콘에 올리면 상자를 엽니다. 무엇이 나올지는 모릅니다.",
+   "같은 로봇 셋을 터의 합치기 비콘에 올리면 더 센 로봇 하나가 됩니다.",
+   "보스는 그 라운드 안에 잡아야 합니다. 마지막 보스를 잡으면 이깁니다."
+  ],
+  "objectives": [
+   "\u0003할 일\u0002: 정비공으로 상자를 열고, 나온 로봇을 창고 벽에 붙여 세우세요",
+   "\u0003합치기\u0002: 재료만 딱 맞게 비콘에 올리세요. 안 맞으면 돌아옵니다",
+   "\u0007이기는 법\u0002: 마지막 라운드의 \u0004${boss2}\u0002 잡기",
+   "\u0006지는 법\u0002: 적이 \u0004${limit}마리\u0002 쌓이거나, 보스를 그 라운드 안에 못 잡으면 집니다"
+  ],
+  "board": "쌓인 적",
+  "start": [
+   "\u0003정비공\u0002을 비콘에 올려 상자를 여세요. 값은 옆 물건을 누르면 나옵니다.",
+   "조합표는 \u0003임무 목표(F10)\u0002에 있습니다.",
+   "\u0004폐품\u0002 넷을 합치면 꽝도 있지만 \u0004공중 포대\u0002도 나옵니다."
+  ],
+  "sign": "${name}: ${price}",
+  "ore": "미네랄 ${n}",
+  "join": ", ",
+  "item": "${name} ${n}",
+  "beacon": "올라가면 삽니다",
+  "merge_pad": "합치기",
+  "sell_pad": "팔기",
+  "got": "\u0007${what}\u0002 나왔습니다",
+  "poor": "\u0006모자랍니다.\u0002 \u0004${price}\u0002 필요",
+  "crowded": "\u0006나올 자리가 꽉 찼습니다.\u0002 로봇을 옮기세요",
+  "blank": "\u0006꽝!\u0002 재료가 부서졌습니다",
+  "big": "\u0003누군가 대박!\u0002 \u0004${what}\u0002",
+  "merged": "\u0007합체!\u0002 \u0004${what}\u0002",
+  "not_merged": "\u0006맞는 조합이 아닙니다.\u0002 재료만 딱 맞게 올리세요",
+  "merge_rule": "${needs} = \u0004${result}\u0002",
+  "sold": "\u0004${name}\u0002 팔고 \u0007${what}\u0002",
+  "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
+  "last": "\u0006마지막 라운드!\u0002 \u0004${foes}\u0002",
+  "rest": "\u0007잠깐 쉽니다.\u0002 이 틈에 합치세요",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
+  "given": "\u0007${what}\u0002 들어왔습니다",
+  "warn": "\u0006${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",
+  "boss": "\u0006보스 ${name}!\u0002 시계가 0이 되기 전에 잡으세요",
+  "boss_dead": "\u0007${name를} 잡았습니다.\u0002 ${what}",
+  "won": "\u0007공장을 지켰습니다!\u0002",
+  "lost": "\u0006졌습니다.\u0002 다음에는 셋이 모이면 바로 합쳐 보세요",
+  "late": "\u0006시간 안에 보스를 못 잡았습니다.\u0002",
+  "sounds": {
+   "big": "sound\\Misc\\TRescue.wav",
+   "warn": "sound\\Misc\\Buzz.wav"
+  }
+ },
+ "waves": [
+  {
+   "seconds": 40,
+   "give": {
+    "ore": 100
+   },
+   "press": 0.25,
+   "groups": [
+    {
+     "foe": "rat",
+     "count": 24,
+     "gap": 1
+    }
+   ]
+  },
+  {
+   "seconds": 40,
+   "give": {
+    "ore": 110
+   },
+   "press": 0.4,
+   "groups": [
+    {
+     "foe": "thief",
+     "count": 22,
+     "gap": 1.1
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 120
+   },
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "rat",
+     "count": 20,
+     "gap": 1,
+     "burst": 2,
+     "start": 15,
+     "door": 2
+    },
+    {
+     "foe": "thief",
+     "count": 10,
+     "gap": 2
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 130
+   },
+   "press": 0.45,
+   "groups": [
+    {
+     "foe": "wolf",
+     "count": 26,
+     "gap": 1.2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 150
+   },
+   "press": 0.55,
+   "groups": [
+    {
+     "foe": "boss1",
+     "count": 1,
+     "gap": 1,
+     "must": "lose"
+    },
+    {
+     "foe": "rat",
+     "count": 30,
+     "gap": 1,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 25,
+   "give": {
+    "ore": 120
+   },
+   "press": 0.2,
+   "groups": []
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 150
+   },
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "bear",
+     "count": 16,
+     "gap": 1.8
+    },
+    {
+     "foe": "rat",
+     "count": 16,
+     "gap": 1,
+     "start": 20,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 160
+   },
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "bat",
+     "count": 26,
+     "gap": 1.3,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 170
+   },
+   "press": 0.75,
+   "groups": [
+    {
+     "foe": "yeti",
+     "count": 28,
+     "gap": 1,
+     "start": 18,
+     "burst": 2,
+     "door": 1
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 180
+   },
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "wolf",
+     "count": 26,
+     "gap": 1.2
+    },
+    {
+     "foe": "bat",
+     "count": 12,
+     "gap": 2.5,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 200
+   },
+   "press": 0.65,
+   "groups": [
+    {
+     "foe": "boss1",
+     "count": 1,
+     "gap": 1,
+     "must": "lose"
+    },
+    {
+     "foe": "truck",
+     "count": 14,
+     "gap": 2.5,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 25,
+   "give": {
+    "ore": 150
+   },
+   "press": 0.25,
+   "groups": []
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 200
+   },
+   "press": 0.7,
+   "groups": [
+    {
+     "foe": "truck",
+     "count": 12,
+     "gap": 2.5
+    },
+    {
+     "foe": "yeti",
+     "count": 22,
+     "gap": 1.6,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 220
+   },
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": [
+      "rat",
+      "bat",
+      "thief",
+      "wolf"
+     ],
+     "count": 60,
+     "gap": 0.6,
+     "burst": 1,
+     "door": "all",
+     "start": 5
+    }
+   ]
+  },
+  {
+   "seconds": 60,
+   "give": {
+    "ore": 240
+   },
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "boss2",
+     "count": 1,
+     "gap": 1,
+     "must": "lose"
+    },
+    {
+     "foe": "bear",
+     "count": 18,
+     "gap": 2,
+     "door": 2
+    }
+   ]
+  }
+ ]
+}

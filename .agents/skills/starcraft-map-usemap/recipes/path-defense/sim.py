@@ -175,7 +175,7 @@ class Player:
 
     def values(self, i):
         """지금 저마다의 값: 유닛은 싸우는 힘이나 합쳤을 때의 몫, 토큰과 돈은 그것으로 살 수 있는 가장 좋은 것."""
-        key = i, tuple(sorted(self.level.items()))
+        key = i, tuple(sorted(self.level.items())), len(self.army), sum(self.bought.values()) // 4
         if self.best.get("key") == key:
             return self.best
         f, p = self.f, self.p
@@ -188,6 +188,8 @@ class Player:
                 for k in needs:
                     unit[k] = max(unit[k], .9 * out / sum(needs.values()))
         ore, tok = 1e-9, collections.Counter()
+        for _house, num, cost, gain in self.raises(fight) if self.ups else ():       # 강화에 쓰는 것이 더 나으면 그것이 돈의 값이다
+            ore = max(ore, gain / cost)
         def worth(give):
             return sum(n * (ore if k == "ore" else tok[k] if k in p.tokens else unit.get(k, 0)) for k, n in (give or {}).items() if k not in ("lives", "bomb", "weaken"))
         for _ in range(3):
@@ -203,6 +205,17 @@ class Player:
                     tok[k] = max(tok[k], v / n)
         self.best = {"key": key, "fight": fight, "unit": unit, "ore": ore, "tok": tok, "worth": worth}
         return self.best
+
+    def raises(self, fight):
+        """올릴 수 있는 강화: [(건물, 번호, 값, 느는 힘)]."""
+        out = []
+        for house, x in self.p.lines.items():
+            for num in x["numbers"]:
+                level = self.level[num]
+                mine = sum(a[2] * fight[a[0]] for a in self.army if self.line(a[0]) == num)
+                if level < x["levels"] and mine:
+                    out.append((house, num, x["ore"] + x["step"] * level, mine * x["percent"] / 100 / (1 + level * x["percent"] / 100)))
+        return out
 
     def line(self, role):
         g = self.p.weapon(role) or self.p.weapon(role, True)
@@ -244,23 +257,19 @@ class Player:
                 if special:
                     gain += (danger > .6) * 3 * n * (v["ore"] if k == "ore" else v["tok"][k])
                 rows.append((gain / n * slack(), k, n, pad))
-        for house, x in p.lines.items() if self.ups and self.only is None or self.ups == "only" else ():
-            for num in x["numbers"]:
-                level = self.level[num]
-                if level >= x["levels"] or self.busy[house] > now:
-                    continue
-                cost = x["ore"] + x["step"] * level
-                mine = sum(a[2] * v["fight"][a[0]] for a in self.army if self.line(a[0]) == num)
-                rows.append((mine * x["percent"] / 100 / (1 + level * x["percent"] / 100) / cost * slack(), "ore", cost, (house, num)))
+        for house, num, cost, gain in self.raises(v["fight"]) if self.ups else ():
+            if self.busy[house] <= now:
+                rows.append((gain / cost * slack(), "ore", cost, (house, num)))
         for kind in {r[1] for r in rows}:
-            mine = sorted((r for r in rows if r[1] == kind and r[0] > 0), key=lambda r: -r[0])
             purse = self.ore if kind == "ore" else self.tok[kind]
+            hold = 1 if kind == "ore" else .04                # 토큰을 모으는 동안 아무도 안 늘어나는 것을 조금 깎는다
+            mine = sorted(((r[0] * (1 - hold * max(0, r[2] - purse) if kind != "ore" else 1), *r[1:]) for r in rows if r[1] == kind and r[0] > 0), key=lambda r: -r[0])
             for gain, _k, n, what in mine:
                 patient, floor = self.mood.setdefault(kind, (rng.random() < .25 + .6 * self.s, .85 if rng.random() < self.s else .3))
                 if gain < mine[0][0] * floor:
                     break
                 if purse < n:
-                    if patient and danger < .6:                # 한 번 마음먹으면 좋은 것을 살 때까지 모은다. 급하면 있는 것으로 산다
+                    if patient and danger < .4:                # 한 번 마음먹으면 좋은 것을 살 때까지 모은다. 급하면 있는 것으로 산다
                         break
                     continue
                 del self.mood[kind]
@@ -561,13 +570,21 @@ def judge(field, quick=False):
         if not alone:
             look.append("혼자서는 아주 잘해도 모의로는 못 깹니다. 시작과 진행은 되고 끝에는 집니다")
     for i in sorted({2, len(p.waves) // 2, len(p.waves) - 1}):
-        one, rows = Player(field, 1, 1, random.Random(0)), collections.defaultdict(list)
+        one, rows = good["crew"][0], collections.defaultdict(list)
         v = one.values(i)
         for pad in p.pads:
             (k, n), = pad["pay"].items()
             outs = outcomes(pad)
             rows[k].append((sum(m * v["worth"](g) for m, g, _b in outs) / sum(r[0] for r in outs) / n, pad["id"]))
         text.append(f"{i}라운드에 같은 값으로 얻는 힘(가장 나은 것이 100): " + " / ".join(f"{p.name(k) if k != 'ore' else '미네랄'} " + ", ".join(f"{name} {g / (max(x[0] for x in got) or 1) * 100:.0f}" for g, name in got) for k, got in rows.items()))
+    for needs, rows in field.recipes:                  # 합친 것이 재료보다 세야 합친다. 재료는 다음 조합까지 쳐 준다
+        v, last = Player(field, 1, 1, random.Random(0)).values(len(p.waves) - 1), " + ".join(f"{p.name(k)} {n}" for k, n in needs.items())
+        out = sum(n * v["worth"](g) for n, g, _b in rows) / sum(r[0] for r in rows)
+        have = sum(n * v["fight"].get(k, 0) for k, n in needs.items())
+        if out < have * .95:
+            bad.append(f"merge.rules: {last} 을 합치면 도리어 약해집니다(재료의 {out / have:.0%}). 결과의 power 를 올리거나 재료를 줄이세요")
+        elif have and out < have * 1.15:
+            look.append(f"merge.rules: {last} 을 합쳐도 재료의 {out / have:.0%} 라 잘 안 합칩니다")
     used = collections.Counter()
     for seed in seeds:
         for c in play(field, min(1, hard[0] + .15), seed, 0)["crew"]:
@@ -580,6 +597,8 @@ def judge(field, quick=False):
     for name, how in ways if not quick else ():
         v = needed(field, 0, (0,), **how)
         text.append(f"  {name}: {word(v)}")
+        if v < BANDS[p.levels[0]["level"]][0] - .1:
+            bad.append(f"{name}: 이것만 해도 바라는 난이도보다 훨씬 쉽습니다(필요한 솜씨 {word(v)}). 그 비콘이 주는 것을 줄이거나 값을 올리고, 안 듣는 적을 넣으세요")
         if v <= hard[0] + .04:
             look.append(f"{name}: 이것만으로도 똑같이 이깁니다({word(v)}). 고를 맛을 바라면 그것이 안 듣는 적을 넣거나 값을 올리세요")
     return bad, look, text
@@ -625,7 +644,8 @@ def tune(field, rounds=5, say=print):
             for k, rows in play(field, goal + .05, s, 0, immortal=True)["ages"].items():
                 boss[k] += [a / b for a, b in rows]
         for k, rows in boss.items():
-            put(k, p.foes[k]["hp"] * (max(.5, min(1.8, .8 / (sum(rows) / len(rows) + .01))) if rows else .5))
+            hold = .65 if any(g["must"] == "lose" for *_x, g, f in p.boss_groups() if f == k) else .8      # 못 잡으면 지는 보스는 조금 일찍 쓰러지게
+            put(k, p.foes[k]["hp"] * (max(.5, min(1.8, hold / (sum(rows) / len(rows) + .01))) if rows else .5))
         for i, w in enumerate(p.waves):
             total = sum(p.born(i, g) * p.foes[f]["hp"] * g["hp"] / len(g["foes"]) for g in w["groups"] for f in g["foes"]) or 1
             for g in w["groups"]:

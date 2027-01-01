@@ -125,8 +125,8 @@ def layout(plan, ground):
             put(plan.mode_beacon, at, 8)
     for k, m in enumerate(plan.mothers):
         put(m["unit"], mid(f"nest{k}"), 8, 0, not m["hp"])
-    for i, p in enumerate((7, 8)):
-        put("Start Location", (3 + 4 * i, 3), p)
+    for p in (7, 8):                                      # 컴퓨터의 시작 자리도 걷는 땅이어야 한다
+        put("Start Location", ground.track(plan.lanes[0], 0)[0], p)
     return out
 
 

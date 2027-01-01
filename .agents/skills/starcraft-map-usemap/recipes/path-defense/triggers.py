@@ -376,7 +376,7 @@ class Triggers:
             if button:
                 self.add(who, flag, [self.put("me", "sell", "Set To", 0)])
             elif set(plan.units) - set(plan.sell["prices"]):
-                self.add(who, [bring(ME, "Men", at, "At least", 1)], [move("Men", at, drop)])
+                self.add(who, [bring(ME, "Men", at, "At least", 1), *(bring(ME, unit(k), at, "At most", 0) for k in plan.sell["prices"])], [move("Men", at, drop)])      # 못 파는 것만 남으면 돌려보낸다
         for k, (u, _at) in enumerate(plan.lifting(p)):    # 떠난 건물을 데려온다. 길에 내려앉으면 적이 막힌다
             self.add(who, [bring(ME, u, f"P{p} lift{k}", "At most", 0), f'Command("{ME}", "{u}", At least, 1)'], [move(u, "Anywhere", f"P{p} lift{k}")])
         if "Zerg Hive" in plan.houses():

@@ -115,7 +115,8 @@ def _get(p):
         (k, n), = x["pay"].items()
         back = sum(m * (g or {}).get(k, 0) for m, g, _b in rows) / total
         if x["pity"] and k in x["pity"]["give"]:
-            back += x["pity"]["give"][k] / max(1, x["pity"]["blanks"])
+            dry, run = sum(m for m, g, _b in rows if not g) / total, x["pity"]["blanks"]
+            back += x["pity"]["give"][k] * dry ** run * (1 - dry) / (1 - dry ** run)          # 꽝이 run 번 이어질 몫
         if back >= n * .97:
             bad.append(f"pads.{x['id']}: {n}을 내고 평균 {back:.2f} 을 돌려받아 끝없이 늘어납니다. 꽝을 늘리거나 값을 올리세요")
         elif back > n * .85:
