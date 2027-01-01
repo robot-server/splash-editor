@@ -1,0 +1,1136 @@
+{
+ "concept": "사막 요새 일곱 곳에서 저마다 성벽 아래를 도는 약탈단을 막는다. 처음 산 유닛이 강화 계열을 정하고, 초반 떨이 판매와 훈장을 어디에 쓸지가 갈림길이다.",
+ "dilemmas": [
+  "판매가 끝나기 전에 어느 계열을 몰아 살까",
+  "훈장을 영웅으로 바꿀까, 돈으로 바꿀까, 아껴서 길가 포탑을 켤까",
+  "강화는 처음 산 계열만 남는다. 나중에 얻을 영웅까지 보고 고를까"
+ ],
+ "ready": 40,
+ "target": {
+  "people": 1,
+  "level": "normal",
+  "minutes": [
+   9,
+   15
+  ]
+ },
+ "map": {
+  "size": [
+   192,
+   192
+  ],
+  "tileset": "Desert",
+  "base": "Tar",
+  "seed": 7,
+  "dress": 0.04,
+  "paint": [
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "on": "field",
+    "box": [
+     1,
+     1,
+     47,
+     47
+    ],
+    "wobble": 0.6
+   },
+   {
+    "how": "isom",
+    "terrain": "Sand Dunes",
+    "on": "field",
+    "road": 4
+   },
+   {
+    "how": "isom",
+    "terrain": "Dried Mud",
+    "on": "field",
+    "poly": [
+     [
+      13,
+      12
+     ],
+     [
+      16,
+      12
+     ],
+     [
+      16,
+      28
+     ],
+     [
+      35,
+      28
+     ],
+     [
+      35,
+      12
+     ],
+     [
+      37,
+      12
+     ],
+     [
+      37,
+      35
+     ],
+     [
+      13,
+      35
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Tar",
+    "on": "field",
+    "line": [
+     [
+      9.5,
+      8.5
+     ],
+     [
+      19.5,
+      8.5
+     ],
+     [
+      19.5,
+      24.5
+     ],
+     [
+      31.5,
+      24.5
+     ],
+     [
+      31.5,
+      8.5
+     ],
+     [
+      40.5,
+      8.5
+     ],
+     [
+      40.5,
+      38.5
+     ],
+     [
+      9.5,
+      38.5
+     ]
+    ],
+    "closed": 1,
+    "width": 0.9
+   },
+   {
+    "how": "isom",
+    "terrain": "Dirt",
+    "on": "hall",
+    "oval": [
+     32,
+     13,
+     27,
+     12,
+     3.5
+    ],
+    "wobble": 0.6
+   },
+   {
+    "how": "isom",
+    "terrain": "Sand Dunes",
+    "on": "hall",
+    "oval": [
+     32,
+     13,
+     14,
+     3
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "Crags",
+    "on": "hall",
+    "oval": [
+     9,
+     13,
+     2,
+     1
+    ]
+   },
+   {
+    "how": "isom",
+    "terrain": "Crags",
+    "on": "hall",
+    "oval": [
+     55,
+     13,
+     2,
+     1
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Sand Dunes",
+    "on": "annex",
+    "box": [
+     0,
+     0,
+     99,
+     99
+    ]
+   }
+  ]
+ },
+ "field": {
+  "share": "each",
+  "size": [
+   48,
+   48
+  ],
+  "spots": [
+   {
+    "at": [
+     4,
+     2
+    ]
+   },
+   {
+    "at": [
+     72,
+     2
+    ]
+   },
+   {
+    "at": [
+     140,
+     2
+    ],
+    "flip": "h"
+   },
+   {
+    "at": [
+     4,
+     66
+    ]
+   },
+   {
+    "at": [
+     140,
+     66
+    ],
+    "flip": "h"
+   },
+   {
+    "at": [
+     36,
+     130
+    ],
+    "flip": "v"
+   },
+   {
+    "at": [
+     108,
+     130
+    ],
+    "flip": "hv"
+   }
+  ],
+  "roads": [
+   {
+    "points": [
+     [
+      7,
+      6
+     ],
+     [
+      22,
+      6
+     ],
+     [
+      22,
+      21.5
+     ],
+     [
+      28.5,
+      21.5
+     ],
+     [
+      28.5,
+      6
+     ],
+     [
+      43,
+      6
+     ],
+     [
+      43,
+      41.5
+     ],
+     [
+      7,
+      41.5
+     ]
+    ],
+    "loop": 1,
+    "width": 5,
+    "doors": [
+     0,
+     5
+    ]
+   }
+  ],
+  "drop": [
+   14.5,
+   29
+  ]
+ },
+ "hall": {
+  "size": [
+   64,
+   26
+  ],
+  "spots": [
+   {
+    "at": [
+     64,
+     77
+    ]
+   }
+  ],
+  "desk": [
+   24,
+   11,
+   40,
+   16
+  ]
+ },
+ "annex": [
+  [
+   14,
+   52,
+   42,
+   57
+  ],
+  [
+   82,
+   52,
+   110,
+   57
+  ],
+  [
+   150,
+   52,
+   178,
+   57
+  ],
+  [
+   14,
+   116,
+   42,
+   121
+  ],
+  [
+   150,
+   116,
+   178,
+   121
+  ],
+  [
+   46,
+   180,
+   74,
+   185
+  ],
+  [
+   118,
+   180,
+   146,
+   185
+  ]
+ ],
+ "runner": {
+  "unit": "Terran Civilian",
+  "name": "심부름꾼"
+ },
+ "tokens": {
+  "medal": {
+   "unit": "Terran Medic",
+   "name": "훈장"
+  }
+ },
+ "units": {
+  "sniper": {
+   "unit": "Terran Marine",
+   "name": "소총수",
+   "power": 17
+  },
+  "walker": {
+   "unit": "Terran Goliath",
+   "name": "기관포차",
+   "power": 24
+  },
+  "tank": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "전차",
+   "power": 37
+  },
+  "spit": {
+   "unit": "Zerg Hydralisk",
+   "name": "침벌레",
+   "power": 25
+  },
+  "spine": {
+   "unit": "Zerg Lurker",
+   "name": "가시벌레",
+   "power": 27
+  },
+  "strider": {
+   "unit": "Protoss Dragoon",
+   "name": "사막 거미",
+   "power": 32
+  },
+  "queen": {
+   "unit": "Jim Raynor (Marine)",
+   "name": "소총 대장",
+   "power": 100
+  },
+  "boss_w": {
+   "unit": "Alan Schezar (Goliath)",
+   "name": "기관포 대장",
+   "power": 116
+  },
+  "hunter": {
+   "unit": "Hunter Killer (Hydralisk)",
+   "name": "독침 사냥꾼",
+   "power": 98
+  },
+  "spirit": {
+   "unit": "Fenix (Dragoon)",
+   "name": "거미 기사",
+   "power": 125
+  },
+  "trap": {
+   "unit": "Floor Gun Trap",
+   "name": "길가 포탑",
+   "power": 420,
+   "posts": [
+    [
+     12,
+     12
+    ],
+    [
+     38,
+     12
+    ],
+    [
+     12,
+     24
+    ],
+    [
+     38,
+     24
+    ],
+    [
+     18,
+     36
+    ],
+    [
+     32,
+     36
+    ]
+   ]
+  }
+ },
+ "pads": [
+  {
+   "id": "walker",
+   "at": [
+    11,
+    5
+   ],
+   "name": "기관포차 1기",
+   "pay": {
+    "ore": 50
+   },
+   "give": {
+    "walker": 1
+   },
+   "waves": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "spit",
+   "at": [
+    18,
+    4.5
+   ],
+   "name": "침벌레 1기",
+   "pay": {
+    "ore": 50
+   },
+   "give": {
+    "spit": 1
+   },
+   "waves": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "strider",
+   "at": [
+    25,
+    4.5
+   ],
+   "name": "사막 거미 1기",
+   "pay": {
+    "ore": 50
+   },
+   "give": {
+    "strider": 1
+   },
+   "waves": [
+    1,
+    4
+   ]
+  },
+  {
+   "id": "sniper",
+   "at": [
+    33,
+    4.5
+   ],
+   "name": "소총수 1기",
+   "pay": {
+    "ore": 40
+   },
+   "give": {
+    "sniper": 1
+   },
+   "later": {
+    "from": 5,
+    "pay": {
+     "ore": 100
+    }
+   }
+  },
+  {
+   "id": "tank",
+   "at": [
+    40,
+    4.5
+   ],
+   "name": "전차 1기",
+   "pay": {
+    "ore": 60
+   },
+   "give": {
+    "tank": 1
+   },
+   "later": {
+    "from": 5,
+    "pay": {
+     "ore": 150
+    }
+   }
+  },
+  {
+   "id": "spine",
+   "at": [
+    47,
+    4.5
+   ],
+   "name": "가시벌레 1기",
+   "pay": {
+    "ore": 60
+   },
+   "give": {
+    "spine": 1
+   },
+   "later": {
+    "from": 5,
+    "pay": {
+     "ore": 150
+    }
+   }
+  },
+  {
+   "id": "medal",
+   "at": [
+    54,
+    5.5
+   ],
+   "name": "훈장 1개",
+   "pay": {
+    "ore": 300
+   },
+   "give": {
+    "medal": 1
+   },
+   "show": "none"
+  },
+  {
+   "id": "queen",
+   "at": [
+    11,
+    21
+   ],
+   "name": "소총 대장",
+   "pay": {
+    "medal": 1
+   },
+   "draw": [
+    [
+     3,
+     {
+      "queen": 1
+     }
+    ],
+    [
+     1,
+     {
+      "queen": 2
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "boss_w",
+   "at": [
+    18,
+    21.5
+   ],
+   "name": "기관포 대장",
+   "pay": {
+    "medal": 1
+   },
+   "draw": [
+    [
+     3,
+     {
+      "boss_w": 1
+     }
+    ],
+    [
+     1,
+     {
+      "boss_w": 2
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "hunter",
+   "at": [
+    25,
+    21.5
+   ],
+   "name": "독침 사냥꾼",
+   "pay": {
+    "medal": 1
+   },
+   "draw": [
+    [
+     3,
+     {
+      "hunter": 1
+     }
+    ],
+    [
+     1,
+     {
+      "hunter": 2
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "spirit",
+   "at": [
+    32,
+    21.5
+   ],
+   "name": "거미 기사",
+   "pay": {
+    "medal": 1
+   },
+   "draw": [
+    [
+     3,
+     {
+      "spirit": 1
+     }
+    ],
+    [
+     1,
+     {
+      "spirit": 2
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Protoss Beacon"
+  },
+  {
+   "id": "cash",
+   "at": [
+    39,
+    21.5
+   ],
+   "name": "돈 250",
+   "pay": {
+    "medal": 1
+   },
+   "give": {
+    "ore": 250
+   },
+   "beacon": "Protoss Beacon",
+   "show": "none"
+  },
+  {
+   "id": "trap",
+   "at": [
+    46,
+    21.5
+   ],
+   "name": "길가 포탑 켜기",
+   "pay": {
+    "medal": 1
+   },
+   "give": {
+    "trap": 1
+   },
+   "waves": [
+    7,
+    12
+   ],
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  },
+  {
+   "id": "swap",
+   "at": [
+    53,
+    21
+   ],
+   "name": "기관포 대장을 새것으로 바꾸기",
+   "pay": {
+    "ore": 0
+   },
+   "trade": {
+    "boss_w": 1
+   },
+   "give": {
+    "boss_w": 1
+   },
+   "waves": [
+    7,
+    12
+   ],
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  }
+ ],
+ "upgrade": {
+  "ore": 80,
+  "step": 0,
+  "percent": 18,
+  "keep": 1
+ },
+ "income": {
+  "start": {
+   "ore": 300
+  },
+  "kills": [
+   {
+    "every": 50,
+    "give": {
+     "ore": 20,
+     "medal": 1
+    }
+   }
+  ],
+  "packs": [
+   {
+    "foes": {
+     "king": 2,
+     "ogre": 2
+    },
+    "give": {
+     "ore": 400
+    }
+   }
+  ]
+ },
+ "foes": {
+  "dog": {
+   "unit": "Zerg Zergling",
+   "name": "들개",
+   "hp": 66
+  },
+  "raider": {
+   "unit": "Terran Firebat",
+   "name": "약탈병",
+   "hp": 229
+  },
+  "bike": {
+   "unit": "Terran Vulture",
+   "name": "오토바이",
+   "hp": 291
+  },
+  "ox": {
+   "unit": "Zerg Ultralisk",
+   "name": "황소",
+   "hp": 1457,
+   "armor": 4
+  },
+  "crow": {
+   "unit": "Zerg Mutalisk",
+   "name": "까마귀",
+   "hp": 174
+  },
+  "drum": {
+   "unit": "Protoss Zealot",
+   "name": "돌격대",
+   "hp": 1280,
+   "armor": 2
+  },
+  "crab": {
+   "unit": "Protoss Archon",
+   "name": "모래 귀신",
+   "hp": 3808,
+   "armor": 6
+  },
+  "king": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "두목",
+   "hp": 8775,
+   "armor": 8,
+   "boss": 1
+  },
+  "ogre": {
+   "unit": "Edmund Duke (Tank Mode)",
+   "name": "공성차",
+   "hp": 9319,
+   "armor": 8,
+   "boss": 1
+  }
+ },
+ "waves": [
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 60
+   },
+   "press": 0.25,
+   "groups": [
+    {
+     "foe": "dog",
+     "count": 26,
+     "gap": 1
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 60
+   },
+   "press": 0.35,
+   "groups": [
+    {
+     "foe": "raider",
+     "count": 28,
+     "gap": 1.1
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "give": {
+    "ore": 70
+   },
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "dog",
+     "count": 18,
+     "gap": 1,
+     "start": 18,
+     "burst": 2,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 70
+   },
+   "press": 0.45,
+   "groups": [
+    {
+     "foe": "bike",
+     "count": 32,
+     "gap": 1.2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 80
+   },
+   "press": 0.55,
+   "groups": [
+    {
+     "foe": "raider",
+     "count": 24,
+     "gap": 1.4
+    },
+    {
+     "foe": "crow",
+     "count": 14,
+     "gap": 2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 80
+   },
+   "press": 0.4,
+   "groups": [
+    {
+     "foe": "ox",
+     "count": 18,
+     "gap": 2.2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 90
+   },
+   "press": 0.75,
+   "groups": [
+    {
+     "foe": "drum",
+     "count": 22,
+     "gap": 1,
+     "start": 25,
+     "burst": 2,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "give": {
+    "ore": 90
+   },
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "crow",
+     "count": 34,
+     "gap": 1.2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 100
+   },
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "king",
+     "count": 1,
+     "gap": 1
+    },
+    {
+     "foe": "crab",
+     "count": 18,
+     "gap": 2
+    },
+    {
+     "foe": "dog",
+     "count": 32,
+     "gap": 0.8,
+     "start": 10,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 60,
+   "give": {
+    "ore": 100
+   },
+   "press": 0.7,
+   "groups": [
+    {
+     "foe": "ogre",
+     "count": 1,
+     "gap": 1
+    },
+    {
+     "foe": "bike",
+     "count": 34,
+     "gap": 1.2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 110
+   },
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "drum",
+     "count": 28,
+     "gap": 1.3
+    },
+    {
+     "foe": "crab",
+     "count": 14,
+     "gap": 2.5,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 55,
+   "give": {
+    "ore": 110
+   },
+   "press": 0.85,
+   "groups": [
+    {
+     "foe": "crab",
+     "count": 13,
+     "gap": 2.5,
+     "door": "all"
+    },
+    {
+     "foe": "king",
+     "count": 1,
+     "gap": 1,
+     "door": 2
+    },
+    {
+     "foe": "ogre",
+     "count": 1,
+     "gap": 1,
+     "start": 6
+    }
+   ]
+  }
+ ],
+ "options": {
+  "board": "kills"
+ },
+ "lose": {
+  "who": "me",
+  "pile": 70,
+  "warn": [
+   35,
+   52
+  ]
+ },
+ "win": {
+  "by": [
+   "clear"
+  ],
+  "last": 45
+ },
+ "text": {
+  "title": "사막 요새 막기",
+  "description": "1~7인. 저마다 자기 요새를 지킵니다. 비콘에서 유닛을 사서 언덕에 세우고, 길을 도는 적이 70마리 쌓이기 전에 잡으세요.",
+  "forces": [
+   "수비대",
+   "약탈단"
+  ],
+  "briefing": [
+   "비콘에서 유닛을 사면 내 언덕 위에 나옵니다. 4라운드까지는 싸게 팝니다.",
+   "처음 산 유닛에 맞는 강화 건물 하나만 남습니다.",
+   "적 50마리를 잡을 때마다 훈장이 하나 옵니다. 영웅이나 돈으로 바꾸고, 7라운드부터는 길가 포탑도 켭니다."
+  ],
+  "objectives": [
+   "\u0003할 일\u0002: 심부름꾼을 비콘에 올려 유닛을 사고, 언덕 끝에 세우세요",
+   "\u0003강화\u0002: 처음 산 유닛의 건물 하나만 남습니다. 한 단계에 늘 \u0004${upgrade}\u0002",
+   "\u0003훈장\u0002: 적 \u0004${every1}마리\u0002마다 하나. 영웅은 네 번에 한 번 둘이 나옵니다",
+   "\u0004${king}\u0002 둘과 \u0004${ogre}\u0002 둘을 모두 잡으면 \u0004미네랄 400\u0002",
+   "\u0007이기는 법\u0002: ${waves}라운드까지 나온 적을 모두 잡기",
+   "\u0006지는 법\u0002: 내 길에 \u0004${limit}마리\u0002가 쌓이면 나만 집니다"
+  ],
+  "board": "잡은 수",
+  "start": [
+   "강화 건물은 \u0003따로 떨어진 땅\u0002에 모여 있습니다. 미니맵에 반짝이는 곳입니다. 부대 지정해 두면 편합니다.",
+   "\u0003심부름꾼\u0002을 비콘에 올리면 유닛을 하나 삽니다. 돈이 모자라면 모일 때까지 그대로 두세요.",
+   "비콘 옆 물건을 누르면 \u0004값\u0002이 나옵니다.",
+   "길이 움푹 들어온 곳 둘레가 \u0003명당\u0002입니다."
+  ],
+  "tips": [
+   {
+    "seconds": 60,
+    "text": "기관포차, 침벌레, 사막 거미는 \u00064라운드까지만\u0002 팝니다. 나머지도 그때부터 비싸집니다."
+   },
+   {
+    "seconds": 330,
+    "text": "\u0004길가 포탑\u0002 여섯은 내 도랑 안쪽 모서리에 묻혀 있습니다. 훈장 하나에 하나씩 켜집니다."
+   }
+  ],
+  "sign": "${name}: ${price}",
+  "ore": "미네랄 ${n}",
+  "token": "${name} ${n}",
+  "join": ", ",
+  "item": "${name} ${n}",
+  "beacon": "올라가면 삽니다",
+  "got": "\u0007${what}\u0002 받았습니다",
+  "crowded": "\u0006유닛이 나올 자리가 꽉 찼습니다.\u0002 옮겨 세우세요",
+  "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
+  "last": "\u0006마지막 라운드!\u0002 \u0004${foes}\u0002. 시계가 끝나기 전에 모두 잡으세요",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
+  "later": ", ${n}라운드부터 ${price}",
+  "free": "거저",
+  "early": "\u0006${n}라운드부터\u0002 쓸 수 있습니다",
+  "opened": "\u0007${name}\u0002 비콘이 열렸습니다",
+  "closing": "\u0006이번 라운드까지만\u0002 팝니다: \u0004${name}\u0002",
+  "sold_out": "\u0006더는 안 됩니다\u0002",
+  "need_trade": "\u0006바꿀 유닛이 없습니다.\u0002 \u0004${what}\u0002 필요",
+  "keep": "\u0003${name}\u0002 만 남았습니다",
+  "pack": "\u0007두목과 공성차를 다 잡았습니다!\u0002 \u0004${what}\u0002",
+  "big": "\u0003누가 둘을 얻었습니다!\u0002 \u0004${what}\u0002",
+  "given": "\u0007${what}\u0002 들어왔습니다",
+  "income": "\u0007${what}\u0002 받았습니다",
+  "warn": "\u0006적이 ${count}마리 쌓였습니다!\u0002 ${limit}마리면 집니다",
+  "boss": "\u0006${name가}\u0002 나왔습니다!",
+  "boss_dead": "\u0007${name를} 잡았습니다.\u0002 ${what}",
+  "won": "\u0007요새를 지켜 냈습니다!\u0002",
+  "lost": "\u0006적이 너무 쌓여 졌습니다.\u0002 길이 굽은 곳에 더 모아 세워 보세요",
+  "late": "\u0006시간 안에 다 못 잡았습니다.\u0002 마지막 라운드 전에 강화를 더 해 보세요",
+  "sounds": {
+   "warn": "sound\\Misc\\Buzz.wav"
+  },
+  "since": " (${n}라운드부터)",
+  "till": " (${n}라운드까지)"
+ }
+}
