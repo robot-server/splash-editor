@@ -23,7 +23,9 @@ PALETTES = {
 }
 KINDS = {"언덕": "hill", "못": "pond", "풀밭": "grass", "벽": "wall"}
 SOLID = ("hill", "pond", "wall")
-ADDON = {"Terran Factory": 2, "Terran Starport": 2}         # 오른쪽에 애드온이 붙을 자리(타일)
+ADDON = {"Terran Factory": 2, "Terran Starport": 2, "Terran Science Facility": 2}         # 오른쪽에 애드온이 붙을 자리(타일)
+PARENT = {"Terran Covert Ops": "Terran Science Facility", "Terran Physics Lab": "Terran Science Facility", "Terran Control Tower": "Terran Starport",
+          "Terran Machine Shop": "Terran Factory"}                # 딸린 건물과 본체
 TIGHT = {"Terran Supply Depot", "Protoss Pylon"}             # 붙여 쌓아도 되는 건물
 # 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). zombie-survival 의 rooms.py 에서 가져왔다
 WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
@@ -57,7 +59,7 @@ class Land:
             raise LandError("tileset 은 " + ", ".join(PALETTES) + " 가운데서 고릅니다.")
         if spec["how"] not in ("isom", "rect"):
             raise LandError("how 는 isom(번지는 자연 지형)이나 rect(반듯한 네모)입니다. 섞으려면 isom 에 벽(box)을 더합니다.")
-        self.rect = spec["how"] == "rect"
+        self.rect, self.labs = spec["how"] == "rect", []
         self.tileset, *usual = PALETTES[spec["tileset"]]
         mine = spec.get("palette", {})
         if set(mine) - set(PARTS):
@@ -77,10 +79,14 @@ class Land:
         self.seats = len(self.bases)
         if not 1 <= self.seats <= 7:
             raise LandError("bases 는 1~7자리입니다(여덟째는 적입니다).")
+        self.spare = [tuple(p) for p in spec.get("spare", [])]      # 주인 없는 줄이 향하는 빈 자리
+        self.lanes = self.seats + len(self.spare)
+        if self.lanes > 8:
+            raise LandError("자리와 spare(주인 없는 줄)를 더해 여덟 줄까지입니다.")
         self.gates = {name: [tuple(p) for p in points] for name, points in spec["gates"].items()}
         for name, points in self.gates.items():
-            if len(points) != self.seats:
-                raise LandError(f"gates.{name}: 적이 나오는 곳을 자리마다 하나씩, {self.seats}개 적습니다.")
+            if len(points) != self.lanes:
+                raise LandError(f"gates.{name}: 적이 나오는 곳을 줄마다 하나씩, {self.lanes}개 적습니다(자리 {self.seats} + spare {len(self.spare)}).")
         if not 1 <= len(self.gates) <= 3:
             raise LandError("gates(적이 나오는 쪽)는 1~3가지입니다.")
         self.seed = spec.get("seed", 1)
@@ -98,13 +104,14 @@ class Land:
             if kind == "hill" and self.rect:
                 raise LandError(f"features 의 {i}번째: rect 에서는 언덕의 벼랑을 못 그립니다. 벽이나 못을 쓰세요.")
             self.features.append((kind, f.get("box"), [tuple(p) for p in f.get("line", [])], f.get("width", 0)))
-        for i, a in enumerate(self.bases):
-            for j, b in enumerate(self.bases[:i]):
+        goals = self.bases + self.spare
+        for i, a in enumerate(goals):
+            for j, b in enumerate(goals[:i]):
                 if max(abs(a[0] - b[0]), abs(a[1] - b[1])) < 13:
-                    raise LandError(f"{j + 1}번과 {i + 1}번 기지가 겹칩니다. 가로나 세로로 13타일 넘게 떼세요.")
+                    raise LandError(f"{j + 1}번과 {i + 1}번 기지(나 spare)가 겹칩니다. 가로나 세로로 13타일 넘게 떼세요.")
         for name, points in self.gates.items():
             for i, p in enumerate(points, 1):
-                far = math.dist(p, self.bases[i - 1])
+                far = math.dist(p, goals[i - 1])
                 if far < 25:
                     raise LandError(f"gates.{name} 의 {i}번째가 기지에서 {far:.0f}타일입니다. 25타일보다 가까우면 나오자마자 기지에 닿습니다.")
                 if far > 100:
@@ -130,6 +137,15 @@ class Land:
     def points(self):
         return [p for points in self.gates.values() for p in points]
 
+    def patch(self, seat, buildings, sizes):
+        """연구 건물을 모아 둔 네모 (x0, y0, x1, y1). 기지와 떨어진 바닥을 따로 깐다."""
+        spots = [(*self.at(seat, s, a), sizes[n], ADDON.get(n, 0)) for n, s, a in buildings]
+        return (min(x - w / 2 for x, _y, (w, _h), _r in spots) - 1, min(y - h / 2 for _x, y, (_w, h), _r in spots) - 1,
+                max(x + w / 2 + r for x, _y, (w, _h), r in spots) + 1, max(y + h / 2 for _x, y, (_w, h), _r in spots) + 1)
+
+    def from_labs(self, x, y):
+        return min((max(x0 - x, x - x1, y0 - y, y - y1) for x0, y0, x1, y1 in self.labs), default=99)
+
     def wave(self, x, y):
         return 0 if self.rect else sum(math.sin(a * x + b * y + c) for a, b, c in self.waves) / 5
 
@@ -149,8 +165,10 @@ class Land:
             for x in range(self.width + 1):
                 w = self.wave(x, y) * 2
                 yard_far = min(self._yard(i, x, y) for i in range(1, self.seats + 1))
+                spare_far = min((math.hypot(x - a, y - b) for a, b in self.spare), default=99)
                 nest_far = min(max(abs(x - a), abs(y - b)) if self.rect else math.hypot(x - a, y - b) for a, b in points)
-                if yard_far < 0:
+                lab_far = self.from_labs(x, y)
+                if yard_far < 0 or lab_far < 0:
                     sets["yard"].add((x, y))
                     continue
                 if nest_far < 5 + w:
@@ -158,7 +176,7 @@ class Land:
                     continue
                 for f in self.features:
                     far = self.apart(f, x, y) - w
-                    if far < 0 and f[0] != "wall" and (f[0] == "grass" or yard_far > (0 if self.rect else 3) and nest_far > 7):
+                    if far < 0 and f[0] != "wall" and (f[0] == "grass" or spare_far > 7 and lab_far > 3 and yard_far > (0 if self.rect else 3) and nest_far > 7):
                         sets[f[0]].add((x, y))
                         if f[0] == "hill" and far < -2.5:
                             sets["forest"].add((x, y))
@@ -231,7 +249,7 @@ def tight(land, x, y):
         if abs(side) < half + 2 and back - 3 < ahead < reach + 12:
             return True
     return any(f[0] in SOLID and land.apart(f, x, y) < 10 for f in land.features) \
-        or any(math.dist((x, y), p) < 7 for p in land.points())
+        or land.from_labs(x, y) < 3 or any(math.dist((x, y), p) < 7 for p in land.points() + land.spare)
 
 
 def dress(cli, land, taken, want):
@@ -311,9 +329,16 @@ def settle(cli, land, sizes, plan):
                         f"바닥 {land.ground['바닥']}, 기지 {land.ground['기지']} 이 지을 수 있는 지형인지도 보세요.")
     for seat in range(1, land.seats + 1):
         side = plan.side(seat)
-        mine = {"buildings": [], "troops": [], "mine": []}
-        for name, s, a in side["buildings"]:
-            mine["buildings"].append((name, *find(name, seat, land.at(seat, s, a), *sizes[name], 0 if name in TIGHT else 1, build,
+        mine = {"buildings": [], "troops": [], "mine": [], "base": len(side["buildings"])}
+        for name, s, a in side["buildings"] + side.get("lab", []):
+            if name in PARENT:          # 딸린 건물이라 본체 오른쪽에 붙는다. 본체 하나에 하나씩이다
+                full = sum(1 for n, _x, _y in mine["buildings"] if PARENT.get(n) == PARENT[name])
+                home = [(x, y) for n, x, y in mine["buildings"] if n == PARENT[name]][full:]
+                if not home:
+                    raise LandError(f"sides 의 buildings 나 lab 에서 {name} 는 {PARENT[name]} 뒤에 적습니다. 본체 하나에 하나씩만 붙습니다.")
+                mine["buildings"].append((name, home[0][0] + 3, home[0][1] + .5))
+                continue
+            mine["buildings"].append((name, *find(name, seat, land.at(seat, s, a), *sizes[name], 0 if name in TIGHT or [name, s, a] in side.get("lab", []) else 1, build,
                                                   ADDON.get(name, 0))))
         for s, a in side.get("mine", {}).get("fields", []):
             mine["mine"].append(find("미네랄", seat, land.at(seat, s, a), 2, 1, 0, ground))
@@ -345,11 +370,24 @@ def inspect(cli, land, sites, sizes, bend):
             blocked |= {(a, b) for a in range(left, left + w) for b in range(top, top + h)}
     free = ground - blocked
     wide = {(x, y) for x, y in free if all((x + i, y + j) in free for i in (-1, 0, 1) for j in (-1, 0, 1))}
+    def cells(name, x, y):
+        w, h = sizes[name]
+        return {(a, b) for a in range(round(x - w / 2), round(x + w / 2)) for b in range(round(y - h / 2), round(y + h / 2))}
+    base = set().union(*[cells(*b) for m in sites.values() for b in m["buildings"][:m["base"]]])
+    lab, road = {}, set()
+    for seat, m in sites.items():
+        for b in m["buildings"][m["base"]:]:
+            lab[seat, b[0]] = mine = cells(*b)
+            if b[0] not in TIGHT and any((x + i, y + j) in base for x, y in mine for i in range(-3, 4) for j in range(-3, 4)):
+                raise LandError(f"{seat}번 기지의 {b[0]} 이 기지 건물에서 3타일 안입니다. sides 의 lab 을 더 떼세요.")
+            # 걸어서 닿아야 적이 부술 수 있다. 못 부수는 건물이 남으면 모두의 건물이 없어질 수 없어 안 진다
+            if not any((x + i, y + j) in free for x, y in mine for i in (-1, 0, 1) for j in (-1, 0, 1)):
+                raise LandError(f"{seat}번 기지의 {b[0]} 에 걸어서 못 닿습니다. 적이 못 부수면 게임이 안 끝납니다.")
     lengths = {}
     for name, points in land.gates.items():
         for seat, nest in enumerate(points, 1):
-            back, reach, half = land.box[seat]
-            ring = [c for c in wide if (lambda s, a: -half - 5 <= s <= half + 5 and back - 5 <= a <= reach + 5
+            back, reach, half = land.box.get(seat, (0, 0, 0))
+            ring = [c for c in wide if math.dist(c, land.spare[seat - land.seats - 1]) < 3] if seat > land.seats else [c for c in wide if (lambda s, a: -half - 5 <= s <= half + 5 and back - 5 <= a <= reach + 5
                                         and not (abs(s) < half and back < a < reach))(*land.seen(seat, c))]
             start = min(wide, key=lambda c: math.dist(c, nest))
             if math.dist(start, nest) > 3 or not ring:
@@ -359,6 +397,13 @@ def inspect(cli, land, sites, sizes, bend):
             if not reached:
                 raise LandError(f"gates.{name} 의 {seat}번째에서 기지까지 걸어갈 수 없습니다. 막힌 지형에 6타일 넘는 틈을 내세요.")
             lengths.setdefault(name, []).append(round(min(reached), 1))
+            at = min((c for c in ring if c in far), key=far.get)
+            while at not in road:          # 떼가 걸어오는 길을 나온 곳까지 되짚는다
+                road.add(at)
+                at = min(((at[0] + i, at[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if (at[0] + i, at[1] + j) in far), key=far.get)
+    for (seat, name), mine in lab.items():
+        if "lab" not in bend and any((x + i, y + j) in road for x, y in mine for i in range(-3, 4) for j in range(-3, 4)):
+            raise LandError(f"{seat}번 기지의 {name} 이 떼가 걸어오는 길에서 3타일 안입니다. sides 의 lab 을 길에서 떼세요.")
     for name, row in lengths.items():
         if max(row) > min(row) * 1.4:
             notes.append(f"gates.{name}: 자리마다 적이 걸어오는 거리가 다릅니다 {row}. 고르게 하려면 틈을 넓히거나 자리를 옮기세요.")

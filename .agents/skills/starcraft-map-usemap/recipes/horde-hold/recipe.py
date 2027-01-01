@@ -11,15 +11,17 @@ import collections
 import contextlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 
-from design import LEVELS, Plan, RecipeError, install, load, scmap, unit_table
+from design import LEVELS, Plan, RecipeError, install, load, owned, scmap, unit_table
 import balance
 import land
+import roster
 import rules
 import waves
 
@@ -35,6 +37,12 @@ def read_sections(blob):
         out.append([name.decode("latin1"), bytearray(blob[at + 8:at + 8 + size])])
         at += 8 + size
     return out
+
+
+def foe_open(plan):
+    """적(P8)에게 열어 줄 (탄의 번호, 기술 번호). 그 적이 나올 때만 연다."""
+    ids = {f["id"] for f in plan.foes.values()}
+    return sorted({a for i in ids for a in plan.ammo(i)}), sorted({103: 11, 34: 34}[i] for i in ids & {103, 34})
 
 
 def fill_tables(sections, plan):
@@ -64,10 +72,17 @@ def fill_tables(sections, plan):
         puni[228 * (13 + p):228 * (14 + p)] = bytes(228)
         for i in range(61):
             u = load_["upgrades"].get(str(i))
-            pupx[61 * p + i], pupx[61 * (12 + p) + i], pupx[61 * (26 + p) + i] = u["levels"] if u else 0, 0, 0
+            pupx[61 * p + i], pupx[61 * (12 + p) + i], pupx[61 * (26 + p) + i] = u["levels"] if u else 0, u["start"] if u else 0, 0
         for i in range(44):
             t = load_["techs"].get(str(i))
             ptex[44 * p + i], ptex[44 * (12 + p) + i], ptex[44 * (26 + p) + i] = int(t is not None), int(t == "처음부터"), 0
+            if str(i) in load_["born"]:
+                ptex[44 * p + i], ptex[44 * (12 + p) + i] = 1, load_["born"][str(i)]
+    made, techs = foe_open(plan)
+    for i in made:                # 컴퓨터의 탄. 막아 두면 트리거로도 안 채워진다
+        puni[228 * 7 + i], puni[228 * (13 + 7) + i] = 1, 0
+    for i in techs:               # 컴퓨터가 연구 없이 쓰는 기술. 연구까지 켜면 다른 저그도 숨으므로 켜지 않는다
+        ptex[44 * 7 + i], ptex[44 * (12 + 7) + i], ptex[44 * (26 + 7) + i] = 1, 0, 0
     for key, u in plan.upgrades.items():
         upgx[int(key)] = 0
         for column, value in enumerate((u["minerals"], u["more"], 0, 0, round(u["seconds"] * frames), 0)):
@@ -77,9 +92,12 @@ def fill_tables(sections, plan):
             tecx[int(key)] = 0
             for column, value in enumerate((t["minerals"], 0, round(t["seconds"] * frames), plan.rules["techs"][key].get("energy", 0))):
                 struct.pack_into("<H", tecx, 44 + column * 88 + int(key) * 2, value)
+    units = plan.units()
+    link = {a: b for pair in plan.links for a, b in (pair, pair[::-1])}        # 딸린 건물과 그 본체. 관계 깃발 512
     table["UNIT"][:] = b"".join(
-        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 0, 0, 3 if unit == 214 else 16 if amount else 7, owner - 1, 100, 100, 100, amount, 0, 0, 0, 0)
-        for n, (unit, x, y, owner, amount) in enumerate(plan.units()))
+        struct.pack("<IHHHHHHBBBBIHHII", n + 1, x, y, unit, 512 if n in link else 0, 0, 3 if unit == 214 else 16 if amount else 7, owner - 1,
+                    100, 100, 100, amount, 0, 0, 0, link[n] + 1 if n in link else 0)
+        for n, (unit, x, y, owner, amount) in enumerate(units))
 
 
 def compare(plan, path):
@@ -120,13 +138,15 @@ def compare(plan, path):
     for key, row in d["upgrades"].items():
         same(f"upgrades.{key} 값과 시간", [row["minerals"], row["more"], round(row["seconds"] * waves.FRAMES)],
              [word(upgx, 62 + column * 122 + int(key) * 2) for column in (0, 1, 4)])
+    same("적에게 연 탄과 기술", foe_open(plan), ([i for i in range(228) if table["PUNI"][228 * 7 + i] and not table["PUNI"][228 * 20 + i]], [i for i in range(44) if table["PTEx"][44 * 7 + i] and not table["PTEx"][44 * 33 + i]]))
     want = collections.Counter({(214, 8): 1})
     for seat, name in enumerate(d["seats"], 1):
         s, load_, p = d["sides"][name], plan.loadout[name], seat - 1
-        same(f"{seat}번 자리의 열린 생산", sorted({plan.ids[n] for n in s["trains"] + s["builds"]}), [i for i in range(228) if table["PUNI"][228 * p + i]])
-        same(f"{seat}번 자리의 업그레이드", {k: u["levels"] for k, u in load_["upgrades"].items()}, {str(i): table["PUPx"][61 * p + i] for i in range(61) if table["PUPx"][61 * p + i]} )
-        same(f"{seat}번 자리의 기술", sorted(map(int, load_["techs"])), [i for i in range(44) if table["PTEx"][44 * p + i]])
-        want.update((plan.ids[n], seat) for n, _s, _a in s["buildings"])
+        same(f"{seat}번 자리의 열린 생산", sorted({plan.ids[n] for n in s["trains"] + s["builds"]} | {a for n in [*s["trains"], *s["start"]] for a in plan.ammo(plan.ids[n])}), [i for i in range(228) if table["PUNI"][228 * p + i]])
+        same(f"{seat}번 자리의 업그레이드", {k: (u["start"], u["levels"]) for k, u in load_["upgrades"].items()},
+             {str(i): (table["PUPx"][61 * (12 + p) + i], table["PUPx"][61 * p + i]) for i in range(61) if table["PUPx"][61 * p + i]})
+        same(f"{seat}번 자리의 기술", sorted(map(int, {**load_["techs"], **load_["born"]})), [i for i in range(44) if table["PTEx"][44 * p + i]])
+        want.update((plan.ids[n], seat) for n, _s, _a in owned(s))
         want.update({(plan.ids[n], seat): count for n, count in s["start"].items()})
         want[214, seat] += 1
         want[176, 12] += len(s.get("mine", {}).get("fields", []))
@@ -135,6 +155,12 @@ def compare(plan, path):
     body = table["UNIT"]
     got = collections.Counter((word(body, at + 8), body[at + 16] + 1) for at in range(0, len(body), 36))
     same("놓은 유닛", sorted((+want).items()), sorted(got.items()))
+    # 변수로 쓰는 칸이 저장될 때 다른 유닛 번호가 되지 않았는지. 트리거 글만 돌려 보면 모르는 일이다
+    trig, cells = table["TRIG"], set()
+    for at in range(0, len(trig) - 2399, 2400):
+        cells |= {word(trig, a + 24) for a in range(at + 320, at + 2368, 32) if trig[a + 26] == 45}
+    text = rules.triggers(plan)
+    same("변수로 쓰는 유닛 칸", sorted({plan.ids[n] for n in re.findall(r'Set Deaths\("[^"]+", "([^"]+)"', text)}), sorted(cells))
     if wrong:
         raise RecipeError("저장한 맵이 설계와 다릅니다. 맵을 남기지 않습니다.\n- " + "\n- ".join(wrong))
 
@@ -160,6 +186,7 @@ def shape_land(plan, work):
     sizes = {s["name"]: (s["place_w"], s["place_h"]) for s in plan.stats.values()}
     cli = scmap.new_map(work, ground.width, ground.height, ground.tileset, ground.ground["바닥"], melee=False, install=install())
     try:
+        ground.labs = [ground.patch(seat, plan.side(seat)["lab"], sizes) for seat in plan.seats if plan.side(seat).get("lab")]
         ground.draw(cli, {seat: land.template_box(plan.side(seat)["buildings"], sizes) for seat in plan.seats})
         plan.sites = land.settle(cli, ground, sizes, plan)
         taken = {(int(x) + i, int(y) + j) for mine in plan.sites.values() for _n, x, y in mine["buildings"] + mine["troops"] + [("", *p) for p in mine["mine"]]
@@ -235,6 +262,18 @@ def build(plan, out):
                 os.unlink(path)
 
 
+def list_units():
+    stats, known, kit = unit_table(), load("units.json"), load("kit.json")
+    called = {**known["names"], **{str(r["id"]): [r["label"]] for r in known["enemies"]}}
+    fighters = {**kit["fighters"], **kit["support"]}
+    for i, s in stats.items():
+        name = s["name"]
+        if i not in called:
+            continue
+        ways = [w for w, ok in (("뽑기", name in fighters), ("처음에 놓기", not roster.cannot(name)), ("적", not roster.cannot(name, "create"))) if ok]
+        print(i, called[i][0], name, ", ".join(ways) or f"못 씀: {roster.cannot(name)}", sep="\t")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("out", nargs="?", help="만들 .scx 경로")
@@ -248,12 +287,10 @@ def main():
     p.add_argument("--draft", action="store_true", help="거절돼도 땅만 그린 맵을 <이름>-NOT-PLAYABLE.scx 로 남긴다")
     p.add_argument("--check", action="store_true", help="맵을 만들지 않고 설계와 난이도만 잰다")
     p.add_argument("--tune", metavar="새설계.json", help="우리 유닛과 업그레이드의 값을 조금씩 옮겨 새 설계로 적는다")
-    p.add_argument("--list-units", action="store_true", help="고를 수 있는 적을 보여 준다")
+    p.add_argument("--list-units", action="store_true", help="유닛마다 우리 편으로 뽑기, 처음에 놓기, 적으로 쓰기가 되는지 보여 준다")
     args = p.parse_args()
     if args.list_units:
-        stats = unit_table()
-        for row in load("units.json")["enemies"]:
-            print(row["id"], row["label"], stats[str(row["id"])]["name"], sep="\t")
+        list_units()
         return
     if not args.design:
         raise RecipeError("설계가 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다.\n"

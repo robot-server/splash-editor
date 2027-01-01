@@ -45,8 +45,23 @@ def caps(stages, rows):
     return out
 
 
+# 탄을 채워야 때리는 유닛이 한 번에 담는 수. 캐리어는 담은 인터셉터가 모두 함께 쏜다
+HANGAR = {"Protoss Carrier": 4, "Gantrithor (Carrier)": 8, "Protoss Reaver": 5, "Warbringer (Reaver)": 10}
+
+
+def facts():
+    """값을 따로 적어 두지 않은 유닛의 속도, 무기, 막힌 까닭을 주는 공용 표(scripts/unit_facts.py)."""
+    import unit_facts
+    return unit_facts
+
+
 def weapon_of(stats, unit, air=False):
     """유닛이 땅(또는 하늘)을 때리는 무기의 (번호, 사거리, 쿨다운, 타격 수, 피해 형식, 튀는 범위)."""
+    name = stats[str(unit)]["name"]
+    if name in HANGAR or air and not stats[str(unit)]["ground_cooldown"] and stats[str(unit)]["air_weapon"] != 130 and not stats[str(unit)]["flags"] & 1:
+        gun = facts().gun(name, "air" if air else "ground")          # 인터셉터와 스캐럽, 하늘만 쏘는 유닛
+        if gun:
+            return (gun["weapon"], gun["range"], gun["cooldown"], gun["hits"] * (HANGAR[name] if "Carrier" in name else 1), gun["type"], gun["splash"])
     key, s = "air" if air else "ground", stats[str(unit)]
     if s[key + "_weapon"] == 130 and s["subunit1"] != 228:
         s = stats[str(s["subunit1"])]
@@ -55,12 +70,18 @@ def weapon_of(stats, unit, air=False):
             s[key + "_dmg_type"], s["splash_outer"])
 
 
+def main_gun(stats, unit):
+    """적의 세기를 재는 무기. 땅을 못 때리는 유닛이면 하늘 것이다."""
+    ground = weapon_of(stats, unit)
+    return ground if ground[0] != 130 else weapon_of(stats, unit, True)
+
+
 def enemy_stats(stats, unit, spec, strength=1.0):
     """설계의 세기(체력, 초당 피해)를 고른 유닛에 옮긴다: 체력과 한 번 타격의 피해.
 
     fixed 인 적은 적은 체력을 그대로 쓴다. 나머지는 모의가 맞춘 strength 만큼 바뀐다.
     """
-    _weapon, _reach, cooldown, hits, _kind, _splash = weapon_of(stats, unit)
+    weapon, _reach, cooldown, hits, _kind, _splash = main_gun(stats, unit)
     much = 1 if spec.get("fixed") else strength ** .6
-    return {"hp": max(1, round(spec["hp"] * much)), "damage": max(1, round(spec["dps"] * much * cooldown / FRAMES / hits)),
+    return {"hp": max(1, round(spec["hp"] * much)), "damage": max(1, round(spec["dps"] * much * cooldown / FRAMES / hits)) if weapon != 130 else 0,
             "armor": spec.get("armor", 0)}
