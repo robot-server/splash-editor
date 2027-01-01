@@ -642,6 +642,18 @@ class Rules(Base):
         queue = lambda x: x.deaths["Player 1", x.plan.slot("me", "queue0")[1]]
         self.assertLess(queue(alone), queue(w) * .7, "보정을 켰을 때만 적이 준다")
 
+    def test_annex(self):
+        """강화와 버튼 건물은 터 밖의 떨어진 땅에 겹치지 않게 모이고, 프로토스 건물은 모두 파일런 곁에 있다."""
+        for name in EXAMPLES:
+            p = planning.Plan(design(name))
+            for q in p.humans if p.lines and not p.build else ():
+                rows, b = p.props(q), p.d["annex"][q - 1]
+                self.assertEqual(p.dark(q), [], name)
+                self.assertTrue(set(p.houses()) <= {u for u, _at in rows}, name)
+                cells = [(round(x - p.stats[u]["place_w"] / 2) + i, round(y - p.stats[u]["place_h"] / 2) + j) for u, (x, y) in dict.fromkeys(rows) for i in range(p.stats[u]["place_w"]) for j in range(p.stats[u]["place_h"])]
+                self.assertEqual(len(cells), len(set(cells)), name)
+                self.assertTrue(all(b[0] <= x < b[2] and b[1] <= y < b[3] for x, y in cells), name)
+
     def test_no_lost_writes(self):
         """빈자리와 나간 사람의 칸에 쓰는 일이 없다. 게임은 그런 것을 조용히 버린다."""
         for name in EXAMPLES:
@@ -679,6 +691,9 @@ class Refuse(Base):
             ("desert-fort", lambda d: d["win"].update(by=["last"]), "혼자일 때 끝이 안 납니다"),
             ("desert-fort", lambda d: d.update(units={k: v for k, v in d["units"].items() if k in ("tank", "spine", "trap")}, pads=[p for p in d["pads"] if p["id"] in ("tank", "spine", "trap", "medal")]), "나는 적"),
             ("desert-fort", lambda d: d["upgrade"].update(seconds=8), "바로 끝나게"),
+            ("desert-fort", lambda d: d.update(annex=[]), "떨어진 땅에 사람마다"),
+            ("desert-fort", lambda d: d.update(annex=[]) or d["bend"].update(yard="시험") or d["field"].update(yard=[17, 27, 33, 34]), "파일런에서 멀어"),
+            ("frozen-factory", lambda d: d["annex"].pop(), "annex: 사람 수"),
             ("desert-fort", lambda d: d["units"]["trap"].pop("posts"), "못 움직입니다"),
             ("desert-fort", lambda d: d["pads"][4]["later"].update(pay={"medal": 1}), "종류는 pay 와 같아야"),
             ("desert-fort", lambda d: d["income"]["packs"][0]["foes"].update(king=9), "9마리를 잡으라고"),
@@ -710,7 +725,7 @@ class Refuse(Base):
     def test_copy(self):
         """예시에서 수치와 이름만 고친 것은 거절하고, 사용자가 바라면 푼다."""
         d = design("desert-fort", players=3)
-        d["field"]["spots"] = d["field"]["spots"][:3]
+        d["field"]["spots"], d["annex"] = d["field"]["spots"][:3], d["annex"][:3]
         d["foes"]["dog"]["hp"] = 99
         self.assertIn("너무 비슷합니다", self.faults(d)[0])
         d["bend"]["copy"] = "지난번이랑 비슷하게 해 달라고 함"
@@ -798,7 +813,8 @@ class Maps(Base):
         cases = [("frozen-factory", lambda d: d["map"]["paint"].append({"how": "flat", "terrain": "없음", "on": "field", "box": [20, 0, 22, 8]}), "막혔거나 좁습니다"),
                  ("desert-fort", lambda d: d["map"]["paint"].pop(3), "길로 걸어 나갈 수 있습니다"),
                  ("desert-fort", lambda d: d["field"].update(drop=[9.5, 20]), "좁거나 막혔"),
-                 ("casino-ring", lambda d: d["field"].update(yard=[[40, 14, 57, 24]] * 4), "못 걷는 땅에 걸칩니다"),
+                 ("casino-ring", lambda d: d["annex"].__setitem__(0, [0, 50, 38, 55]), "못 걷는 땅에 걸칩니다|걸어서 이어집니다"),
+                 ("desert-fort", lambda d: d["annex"].__setitem__(0, [1, 1, 29, 6]), "건물 땅이 터나 길"),
                  ("jungle-hive", lambda d: d["map"]["paint"].append({"how": "isom", "terrain": "Dirt", "road": 8}), "길에 건물을 지을 수")]
         for name, change, want in cases:
             with self.subTest(want):

@@ -14,6 +14,7 @@ DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네�
 COOLDOWN, MAX_RANGE, SEEK_RANGE, DEATHS = 0x656FB8, 0x657470, 0x662DB8, 0x58A364      # EUD 자리: 무기의 간격(1바이트)과 사거리(4바이트), 유닛이 적을 찾는 거리(1바이트), EPD 0 의 주소
 PICTURE = .3                                       # 나눠 올리는 그림을 상점의 이만큼으로 줄여 그린다
 NEAR = 7.5                                         # 비콘에서 이만큼(지름) 안에 들어서면 무엇을 얼마에 주는지 알린다
+FOOD = 10                                          # 버튼 건물 곁에 겹쳐 두는 인구 건물의 수
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
 CARRY = {"Protoss Carrier": ("Protoss Interceptor", 8, 37, 4, 4), "Gantrithor (Carrier)": ("Protoss Interceptor", 8, 37, 4, 4),
@@ -311,6 +312,8 @@ class Plan:
                     out[f"L{n} {key}"] = around(self.place(n, *at), PAD)
         for p in self.humans:
             out[f"P{p} drop"] = around(self.drop(p), DROP)
+            if self.d["annex"]:
+                out[f"P{p} annex"] = tuple(self.d["annex"][p - 1])
             if self.halls:
                 out[f"P{p} desk"] = around(self.desk(p), DESK)
             for k, (unit, at) in enumerate(self.lifting(p)):
@@ -465,6 +468,8 @@ class Plan:
 
     def props(self, p):
         """사람마다 놓는 건물 모두 [(유닛, (x, y))]: 강화 건물과 버튼 건물. 기지를 짓는 맵의 본건물은 base 가 놓는다."""
+        if self.d["annex"]:
+            return self.row(p)
         out = self.yard(p)
         if self.buttons:
             at = lambda q: self.place(self.lane(p), *q)
@@ -472,6 +477,38 @@ class Plan:
             out += [(food, at(self.buttons["food"]))] * 3 + [(self.buttons["house"]["unit"], at(self.buttons["house"]["at"]))]
             out += [(u, at(q)) for u, q in (self.buttons["needs"] or {}).items()]
         return out
+
+    def row(self, p):
+        """떨어진 건물 땅에 한 줄로 놓는다. 프로토스 건물은 둘마다 사이에 파일런을 끼워 모두 힘을 받게 한다."""
+        want = [h for h in self.houses() if h != "Protoss Pylon"]
+        if self.buttons:
+            want += [self.buttons["house"]["unit"], *(self.buttons["needs"] or [])]
+        want = list(dict.fromkeys(want))
+        toss = [h for h in want if h.startswith("Protoss")]
+        lots = [[h] for r in ("Terran", "Zerg") for h in want if h.startswith(r)]
+        lots += [[*toss[i:i + 1], "Protoss Pylon", *toss[i + 1:i + 2]] for i in range(0, len(toss), 2)]
+        b, size = self.d["annex"][p - 1], lambda u: (self.stats[u]["place_w"], self.stats[u]["place_h"])
+        left, right, x, y, out = math.ceil(b[0]) + 1, b[2] - 1, math.ceil(b[0]) + 1, math.ceil(b[1]) + 1, []
+        for lot in lots:
+            if x > left and x + sum(size(u)[0] for u in lot) > right:
+                x, y = left, y + 3
+            for u in lot:
+                w, h = size(u)
+                out.append((u, (x + w / 2, y + 3 - h / 2)))
+                x += w
+            if x > right or y + 3 > b[3] - 1 + .01:
+                raise RecipeError(f"annex[{p - 1}]: 건물 {len(want)}채가 다 안 들어갑니다. 한 줄이면 가로 {sum(size(u)[0] for v in lots for u in v) + 2}칸, 세로 5칸이 듭니다. 네모를 넓히거나 강화 계열을 줄이세요")
+        if self.buttons:                                   # 버튼 유닛도 인구를 먹는다. 싸우는 유닛이 많아도 눌리게 인구 건물을 겹쳐 둔다
+            kind = "Protoss Pylon" if toss and self.buttons["house"]["unit"] in toss else "Terran Supply Depot"
+            at = next((q for u, q in out if u == kind), out[0][1])
+            out += [(kind, at)] * FOOD
+        return out
+
+    def dark(self, p):
+        """파일런의 힘이 안 닿는 프로토스 건물."""
+        rows = self.props(p)
+        on = [q for u, q in rows if u == "Protoss Pylon"]
+        return [u for u, (x, y) in rows if u.startswith("Protoss") and u != "Protoss Pylon" and not any(abs(x - a) < 7 and abs(y - b) < 3 for a, b in on)]
 
     def lifting(self, p):
         """떠오를 수 있는 건물과 제자리. 벗어나면 데려온다."""

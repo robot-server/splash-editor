@@ -62,6 +62,20 @@ def _frame(p):
         bad.append("field.open: 0, 1, 2 가운데 하나입니다")
     if d["upgrade"] and d["upgrade"]["seconds"] > 1 and "slow" not in d["bend"]:
         bad.append("upgrade.seconds: 강화는 누르면 바로 끝나게 합니다(1초 안). 일부러 오래 걸리게 하려면 bend.slow 에 까닭을 적으세요")
+    if (p.lines and not p.build or p.buttons) and not d["annex"]:
+        if "yard" not in d["bend"]:
+            bad.append("annex: 강화 건물과 버튼 건물은 유닛이 서는 터가 아니라 떨어진 땅에 사람마다 모읍니다. annex 에 사람마다 네모 하나를 적고 map.paint 에서 on: annex 로 칠하세요. 컨셉에 꼭 필요해 터 안에 두려면 bend.yard 에 까닭을 적으세요")
+        elif p.buttons and (not p.buttons["food"] or "at" not in p.buttons["house"] or isinstance(p.buttons["needs"], list)):
+            bad.append("buttons: 건물을 터 안에 두면 house.at, food, needs 의 자리를 모두 적으세요")
+    if d["annex"] and (len(d["annex"]) != p.people or any(not isinstance(b, (list, tuple)) or len(b) != 4 for b in d["annex"])):
+        bad.append(f"annex: 사람 수({p.people})만큼 [왼, 위, 오른, 아래] 로 적으세요")
+    if not bad and not p.build:
+        try:
+            dark = {u for q in p.humans for u in p.dark(q)}
+        except Exception:                                  # 자리가 모자란 것은 뒤에서 까닭과 함께 거절한다
+            dark = set()
+        if dark:
+            bad.append(f"{', '.join(sorted(dark))}: 파일런에서 멀어 돌아가지 않습니다. 파일런을 가로 7칸, 세로 3칸 안에 두거나 annex 를 쓰세요")
     for on, rows in ((p.gift, [("gift.enter", p.gift.get("enter"))] + [(f"gift.pads[{i}]", q) for i, q in enumerate(p.gift.get("pads") or [])]),):
         if on and len(on["pads"]) != p.people:
             bad.append(f"gift.pads: 사람 수({p.people})만큼 적으세요")

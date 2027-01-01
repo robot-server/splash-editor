@@ -59,6 +59,8 @@ class Painter:
         if on in ("arena", "gift"):
             (ax, ay), (w, h) = p.d[on]["at"], p.d[on]["size"]
             return [(lambda x, y: (x - ax, y - ay), (ax, ay, ax + w, ay + h))]
+        if on == "annex":
+            return [(lambda x, y, ax=b[0], ay=b[1]: (x - ax, y - ay), tuple(b)) for b in p.d["annex"]]
         d = p.d[on]
         for s in d["spots"]:
             (ax, ay), size, how = s["at"], d["size"], s.get("flip", "")
@@ -67,7 +69,7 @@ class Painter:
 
     def rooms(self):
         """터, 상점, 보스 자리의 네모들. outside 가 비켜 간다."""
-        p, out = self.p, [p_box for on in (["field"] if self.p.each else []) + (["hall"] if self.p.halls else []) + (["arena"] if self.p.arena else []) + (["gift"] if self.p.gift else []) for _f, p_box in self.frames(on)]
+        p, out = self.p, [p_box for on in (["field"] if self.p.each else []) + (["hall"] if self.p.halls else []) + (["arena"] if self.p.arena else []) + (["gift"] if self.p.gift else []) + (["annex"] if self.p.d["annex"] else []) for _f, p_box in self.frames(on)]
         return out
 
     def shape(self, x):
@@ -112,8 +114,8 @@ class Painter:
 
     def paint(self):
         for i, x in enumerate(self.map["paint"]):
-            if x["on"] in ("hall", "arena", "gift") and not self.p.d[x["on"]] or x["on"] not in ("map", "field", "hall", "arena", "gift"):
-                raise RecipeError(f"map.paint[{i}].on: map, field, hall, arena, gift 가운데 이 설계에 있는 것을 적으세요")
+            if x["on"] in ("hall", "arena", "gift", "annex") and not self.p.d[x["on"]] or x["on"] not in ("map", "field", "hall", "arena", "gift", "annex"):
+                raise RecipeError(f"map.paint[{i}].on: map, field, hall, annex, arena, gift 가운데 이 설계에 있는 것을 적으세요")
             try:
                 {"isom": self.isom, "flat": self.flat, "wall": self.wall}[x["how"]](x)
             except KeyError:
@@ -313,7 +315,7 @@ class Ground:
             for u, (x, y) in p.props(q):
                 w, h = p.stats[u]["place_w"], p.stats[u]["place_h"]
                 if not all(self.grid[j * MINI + 1][i * MINI + 1] for j in range(math.floor(y - h / 2), math.ceil(y + h / 2)) for i in range(math.floor(x - w / 2), math.ceil(x + w / 2)) if 0 <= i < self.w and 0 <= j < self.h):
-                    bad.append(f"{u}: {q}번 사람의 건물이 ({x:.0f}, {y:.0f}) 에서 못 걷는 땅에 걸칩니다. field.yard 나 buttons 의 자리를 옮기세요")
+                    bad.append(f"{u}: {q}번 사람의 건물이 ({x:.0f}, {y:.0f}) 에서 못 걷는 땅에 걸칩니다. annex 의 네모나 칠한 땅을 고치세요")
         if not bad:
             self._seats(homes)
         self._looks()
@@ -331,6 +333,10 @@ class Ground:
                     at = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
                     if self.spot(at) not in floor or not self.fits(*at, 2):
                         self.faults.append(f"hall: {k} 자리({at[0]:.0f}, {at[1]:.0f})로 걸어갈 수 없거나 좁습니다. 상점의 바닥을 넓히거나 자리를 안쪽으로 옮기세요")
+        for q, b in enumerate(p.d["annex"], 1):            # 건물 땅은 어디와도 걸어서 안 이어진다
+            near = {(i, j) for j in range(int(b[1] * MINI), int(b[3] * MINI)) for i in range(int(b[0] * MINI), int(b[2] * MINI))}
+            if near & shut or any(near & self.flood(p.desk(who[0])) for who in p.halls):
+                self.faults.append(f"annex[{q - 1}]: 건물 땅이 터나 길, 상점과 걸어서 이어집니다. 사이를 비우거나 막으세요")
         if p.gift:
             (x, y), floor = p.gift["at"], self.flood((p.gift["at"][0] + p.gift["enter"][0], p.gift["at"][1] + p.gift["enter"][1]))
             if not floor or floor & shut:

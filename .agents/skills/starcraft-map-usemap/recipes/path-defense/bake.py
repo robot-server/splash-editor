@@ -75,6 +75,8 @@ def layout(plan, ground):
             put(unit, at, p)
         if d["runner"]:
             put(d["runner"]["unit"], plan.desk(p), p)
+        for at in spread(d["annex"][p - 1], 10) if d["annex"] else ():
+            put("Map Revealer", at, p)
         own = [rows[f"L{plan.lane(p)} zone"]] if plan.each else []
         if plan.each and "all" in look:
             own = [rows[f"L{n} zone"] for n in plan.lanes]

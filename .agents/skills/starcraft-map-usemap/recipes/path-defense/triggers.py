@@ -173,7 +173,7 @@ class Triggers:
             lives = self.life("Set To", d["lose"]["lives"]) if d["lose"]["lives"] and self.bank == "me" else [f'Set Score("{ME}", Set To, {d["lose"]["lives"] or 0}, Custom)']
             self.add(f"Player {q}", [], [
                 f'Set Mission Objectives("{self.objectives()}")', *self.board(), *lives, ore("Set To", 0), *self.gift(q, d["income"]["start"]),
-                f'Center View("{at}")', *([self.put(SYS, "crowd", "Add", 1)] if "last" in d["win"]["by"] or d["options"].get("headcount") else []), *self.tell("start")], once=True)
+                f'Center View("{at}")', *([f'Minimap Ping("P{q} annex")'] if d["annex"] else []), *([self.put(SYS, "crowd", "Add", 1)] if "last" in d["win"]["by"] or d["options"].get("headcount") else []), *self.tell("start")], once=True)
         sizes = [sum(n for n, *_x in outcomes(x)) for x in [*p.pads, *p.patterns, *p.merge.get("rules", [])]] + [len(g["foes"]) for _w, g in p.groups() if p.each]
         bits = max(sizes, default=1).bit_length() - 1
         for n in {x for x in sizes if x & (x - 1)}:
