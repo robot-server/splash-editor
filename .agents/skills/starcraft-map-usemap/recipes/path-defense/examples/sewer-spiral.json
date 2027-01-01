@@ -1,0 +1,810 @@
+{
+ "concept": "도시 밑 하수도. 소용돌이로 감긴 물길을 따라 괴물이 들어온다. 안쪽 정비실에서 사람들이 마지막 출구를 지킨다.",
+ "dilemmas": [
+  "코인으로 유닛을 살까, 미네랄로 바꿔 강화할까",
+  "라이프를 미리 사 둘까, 그 코인으로 막을까",
+  "긴 길로 오는 적과 뒷문으로 질러 오는 적 가운데 어디에 세울까"
+ ],
+ "players": 3,
+ "ready": 30,
+ "target": {
+  "people": 3,
+  "level": "normal",
+  "minutes": [
+   9,
+   15
+  ]
+ },
+ "map": {
+  "size": [
+   96,
+   96
+  ],
+  "tileset": "Badlands",
+  "base": "Water",
+  "seed": 21,
+  "dress": 0.03,
+  "paint": [
+   {
+    "how": "flat",
+    "terrain": "Dirt",
+    "on": "field",
+    "box": [
+     0,
+     0,
+     40,
+     40
+    ]
+   },
+   {
+    "how": "wall",
+    "on": "field",
+    "box": [
+     0,
+     0,
+     40,
+     40
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Asphalt",
+    "on": "field",
+    "road": 3
+   },
+   {
+    "how": "flat",
+    "terrain": "Mud",
+    "on": "field",
+    "box": [
+     10,
+     10,
+     30,
+     30
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Structure",
+    "on": "field",
+    "box": [
+     [
+      14,
+      14,
+      26,
+      26
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Grass",
+    "on": "hall",
+    "box": [
+     0,
+     0,
+     38,
+     38
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Asphalt",
+    "on": "hall",
+    "box": [
+     [
+      17,
+      0,
+      21,
+      38
+     ],
+     [
+      0,
+      17,
+      38,
+      21
+     ]
+    ]
+   },
+   {
+    "how": "flat",
+    "terrain": "Dirt",
+    "on": "hall",
+    "box": [
+     12,
+     12,
+     26,
+     26
+    ]
+   },
+   {
+    "how": "wall",
+    "on": "hall",
+    "box": [
+     [
+      0,
+      0,
+      38,
+      1
+     ],
+     [
+      0,
+      37,
+      38,
+      38
+     ],
+     [
+      0,
+      1,
+      2,
+      37
+     ],
+     [
+      36,
+      1,
+      38,
+      37
+     ]
+    ]
+   }
+  ]
+ },
+ "field": {
+  "share": "each",
+  "size": [
+   40,
+   40
+  ],
+  "spots": [
+   {
+    "at": [
+     2,
+     2
+    ]
+   },
+   {
+    "at": [
+     54,
+     2
+    ],
+    "flip": "h"
+   },
+   {
+    "at": [
+     2,
+     54
+    ],
+    "flip": "v"
+   }
+  ],
+  "roads": [
+   {
+    "points": [
+     [
+      2.5,
+      2.5
+     ],
+     [
+      37.5,
+      2.5
+     ],
+     [
+      37.5,
+      37.5
+     ],
+     [
+      2.5,
+      37.5
+     ],
+     [
+      2.5,
+      7.5
+     ],
+     [
+      32.5,
+      7.5
+     ],
+     [
+      32.5,
+      32.5
+     ],
+     [
+      7.5,
+      32.5
+     ],
+     [
+      7.5,
+      13
+     ]
+    ],
+    "loop": 0,
+    "width": 3,
+    "doors": [
+     0,
+     2
+    ]
+   }
+  ],
+  "drop": [
+   20,
+   14.5
+  ],
+  "yard": [
+   14,
+   19,
+   27,
+   26
+  ]
+ },
+ "hall": {
+  "size": [
+   38,
+   38
+  ],
+  "spots": [
+   {
+    "at": [
+     55,
+     55
+    ]
+   }
+  ],
+  "desk": [
+   13,
+   15,
+   25,
+   23
+  ]
+ },
+ "tokens": {
+  "coin": {
+   "unit": "Terran Firebat",
+   "name": "코인"
+  }
+ },
+ "units": {
+  "guard": {
+   "unit": "Terran Marine",
+   "name": "경비",
+   "power": 9
+  },
+  "scope": {
+   "unit": "Terran Ghost",
+   "name": "명사수",
+   "power": 14
+  },
+  "walker": {
+   "unit": "Terran Goliath",
+   "name": "보행기",
+   "power": 34
+  },
+  "tank": {
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "name": "포차",
+   "power": 56
+  },
+  "duke": {
+   "unit": "Edmund Duke (Tank Mode)",
+   "name": "대형 포차",
+   "power": 120
+  }
+ },
+ "pads": [
+  {
+   "id": "guard",
+   "at": [
+    6,
+    6
+   ],
+   "name": "경비 1기",
+   "pay": {
+    "coin": 1
+   },
+   "give": {
+    "guard": 1
+   }
+  },
+  {
+   "id": "scope",
+   "at": [
+    14,
+    5
+   ],
+   "name": "명사수 1기",
+   "pay": {
+    "coin": 2
+   },
+   "give": {
+    "scope": 1
+   }
+  },
+  {
+   "id": "walker",
+   "at": [
+    24,
+    5
+   ],
+   "name": "보행기 1기",
+   "pay": {
+    "coin": 3
+   },
+   "give": {
+    "walker": 1
+   }
+  },
+  {
+   "id": "tank",
+   "at": [
+    32,
+    6
+   ],
+   "name": "포차 1기",
+   "pay": {
+    "coin": 4
+   },
+   "give": {
+    "tank": 1
+   }
+  },
+  {
+   "id": "cash",
+   "at": [
+    32,
+    16
+   ],
+   "name": "미네랄 70",
+   "pay": {
+    "coin": 1
+   },
+   "give": {
+    "ore": 70
+   },
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  },
+  {
+   "id": "box",
+   "at": [
+    6,
+    16
+   ],
+   "name": "고물 상자",
+   "pay": {
+    "coin": 3
+   },
+   "draw": [
+    [
+     5,
+     null
+    ],
+    [
+     6,
+     {
+      "walker": 1
+     }
+    ],
+    [
+     4,
+     {
+      "tank": 1
+     }
+    ],
+    [
+     1,
+     {
+      "duke": 1
+     },
+     "big"
+    ]
+   ],
+   "beacon": "Zerg Beacon",
+   "show": "none"
+  },
+  {
+   "id": "life",
+   "at": [
+    6,
+    31
+   ],
+   "name": "라이프 3",
+   "pay": {
+    "coin": 4
+   },
+   "give": {
+    "lives": 3
+   },
+   "stock": 3,
+   "beacon": "Protoss Beacon",
+   "show": "none"
+  },
+  {
+   "id": "bomb",
+   "at": [
+    32,
+    31
+   ],
+   "name": "폭약: 내 길의 적 없애기",
+   "pay": {
+    "coin": 5
+   },
+   "give": {
+    "bomb": 1
+   },
+   "beacon": "Protoss Beacon",
+   "show": "none"
+  }
+ ],
+ "upgrade": {
+  "ore": 70,
+  "step": 15,
+  "percent": 14,
+  "levels": 30,
+  "seconds": 1
+ },
+ "income": {
+  "start": {
+   "coin": 6
+  },
+  "kills": [
+   {
+    "every": 8,
+    "give": {
+     "coin": 1
+    }
+   }
+  ]
+ },
+ "foes": {
+  "roach": {
+   "unit": "Zerg Zergling",
+   "name": "바퀴",
+   "hp": 6
+  },
+  "slug": {
+   "unit": "Zerg Defiler",
+   "name": "민달팽이",
+   "hp": 24
+  },
+  "mutant": {
+   "unit": "Infested Kerrigan (Infested Terran)",
+   "name": "감염자",
+   "hp": 7
+  },
+  "croc": {
+   "unit": "Zerg Hydralisk",
+   "name": "하수도 악어",
+   "hp": 94,
+   "armor": 2
+  },
+  "moth": {
+   "unit": "Zerg Mutalisk",
+   "name": "나방",
+   "hp": 47
+  },
+  "golem": {
+   "unit": "Protoss Dragoon",
+   "name": "쓰레기 골렘",
+   "hp": 245,
+   "armor": 6,
+   "leak": 2
+  },
+  "swarm": {
+   "unit": "Devouring One (Zergling)",
+   "name": "새끼 악어",
+   "hp": 66
+  },
+  "king": {
+   "unit": "Zerg Ultralisk",
+   "name": "악어 왕",
+   "hp": 94,
+   "armor": 8,
+   "leak": 5,
+   "again": 1,
+   "boss": 1,
+   "prize": {
+    "coin": 4
+   }
+  },
+  "queen": {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "하수도 여왕",
+   "hp": 2236,
+   "armor": 12,
+   "leak": 6,
+   "again": 1,
+   "boss": 1
+  }
+ },
+ "lose": {
+  "who": "all",
+  "lives": 30,
+  "warn": [
+   20,
+   10,
+   5
+  ]
+ },
+ "win": {
+  "by": [
+   "boss"
+  ],
+  "last": 60
+ },
+ "text": {
+  "title": "하수도 소용돌이 미로 막기",
+  "description": "1~3인 협동. 저마다 소용돌이 길 안쪽에서 괴물을 막습니다. 라이프 30을 다 같이 씁니다.",
+  "forces": [
+   "정비반",
+   "하수도 괴물"
+  ],
+  "briefing": [
+   "코인을 비콘에 값만큼 올리면 유닛을 삽니다. 유닛은 내 정비실에 나옵니다.",
+   "괴물은 소용돌이를 두 바퀴 돌아 출구로 갑니다. 닿으면 모두의 라이프가 줄어듭니다.",
+   "마지막 라운드의 하수도 여왕을 잡으면 이깁니다."
+  ],
+  "objectives": [
+   "\u0003할 일\u0002: 코인으로 유닛을 사서 정비실 벽에 붙여 세우기. 적 \u0004${every1}마리\u0002에 코인 하나",
+   "\u0003강화\u0002: 코인을 미네랄로 바꿔 정비실 건물에서. 처음 \u0004${upgrade}\u0002, 오를 때마다 \u0004${step}\u0002 더",
+   "\u0007이기는 법\u0002: 마지막 라운드의 \u0004${queen}\u0002 잡기",
+   "\u0006지는 법\u0002: 라이프 \u0004${lives가}\u0002 다 떨어지면 다 같이 집니다. 보스는 한 번에 여럿 깎고 다시 돕니다"
+  ],
+  "board": "라이프",
+  "start": [
+   "\u0003코인\u0002을 비콘에 값만큼 올리세요. 값은 옆 물건을 누르면 나옵니다.",
+   "안쪽 벽에 붙여 세우면 \u0003두 바퀴\u0002를 다 쏩니다.",
+   "\u0006뒷문\u0002으로 들어온 적은 한 바퀴만 돕니다."
+  ],
+  "tips": [
+   {
+    "seconds": 70,
+    "text": "\u0004${cash_price를}\u0002 미네랄로 바꾸면 정비실 건물에서 \u0003강화\u0002합니다."
+   }
+  ],
+  "sign": "${name} (${price})",
+  "ore": "미네랄 ${n}",
+  "token": "${name} ${n}개",
+  "join": ", ",
+  "item": "${name} ${n}",
+  "life": "라이프 ${n}",
+  "beacon": "코인을 올리는 곳",
+  "got": "\u0007${what}\u0002 받았습니다",
+  "poor": "\u0003${price를}\u0002 한꺼번에 올려야 합니다",
+  "crowded": "\u0006정비실이 꽉 찼습니다.\u0002 유닛을 옮기세요",
+  "sold_out": "\u0006다 팔렸습니다\u0002",
+  "blank": "\u0006꽝!\u0002 고물뿐입니다",
+  "big": "\u0003고물 상자에서\u0002 \u0004${what}\u0002 나왔습니다!",
+  "wave": "\u0003${n}라운드\u0002: \u0004${foes}\u0002",
+  "last": "\u0006마지막 라운드!\u0002 \u0004${queen가}\u0002 옵니다",
+  "next": "\u0003다음\u0002 \u0004${foes}\u0002",
+  "leak": "\u0006한 마리를 놓쳤습니다!\u0002 놓칠 때마다 라이프가 줄어듭니다",
+  "low": "\u0006라이프가 ${left} 아래로 떨어졌습니다!\u0002",
+  "boss": "\u0006${name} 등장!\u0002 출구에 닿아도 다시 돕니다",
+  "boss_dead": "\u0007${name를} 잡았습니다.\u0002 ${what}",
+  "given": "\u0007${what}\u0002 받았습니다",
+  "won": "\u0007하수도를 지켰습니다!\u0002",
+  "lost": "\u0006라이프가 다 떨어졌습니다.\u0002 첫 코인은 싼 유닛 여럿에 써 보세요",
+  "late": "\u0006여왕을 못 잡았습니다.\u0002 포차와 강화를 더 모아 보세요",
+  "sounds": {
+   "low": "sound\\Misc\\Buzz.wav",
+   "big": "sound\\Misc\\TRescue.wav"
+  }
+ },
+ "waves": [
+  {
+   "seconds": 40,
+   "press": 0.5,
+   "groups": [
+    {
+     "foe": "roach",
+     "count": 26,
+     "gap": 1
+    }
+   ]
+  },
+  {
+   "seconds": 40,
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "slug",
+     "count": 24,
+     "gap": 1.1
+    }
+   ]
+  },
+  {
+   "seconds": 40,
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "roach",
+     "count": 30,
+     "gap": 1,
+     "burst": 2,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.65,
+   "groups": [
+    {
+     "foe": "mutant",
+     "count": 26,
+     "gap": 1.2
+    },
+    {
+     "foe": "roach",
+     "count": 14,
+     "gap": 1,
+     "start": 20,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.6,
+   "groups": [
+    {
+     "foe": "moth",
+     "count": 28,
+     "gap": 1.1
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "swarm",
+     "count": 36,
+     "gap": 1,
+     "burst": 3,
+     "start": 12
+    }
+   ],
+   "give": {
+    "coin": 2
+   }
+  },
+  {
+   "seconds": 45,
+   "press": 0.7,
+   "groups": [
+    {
+     "foe": "croc",
+     "count": 26,
+     "gap": 1.3
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "press": 0.7,
+   "groups": [
+    {
+     "foe": "king",
+     "count": 1,
+     "gap": 1
+    },
+    {
+     "foe": "slug",
+     "count": 26,
+     "gap": 1.2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 45,
+   "press": 0.7,
+   "groups": [
+    {
+     "foe": "moth",
+     "count": 18,
+     "gap": 1.2
+    },
+    {
+     "foe": "mutant",
+     "count": 20,
+     "gap": 1.5,
+     "door": 2
+    }
+   ],
+   "give": {
+    "coin": 2
+   }
+  },
+  {
+   "seconds": 50,
+   "press": 0.75,
+   "groups": [
+    {
+     "foe": "golem",
+     "count": 16,
+     "gap": 2.2
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "press": 0.85,
+   "groups": [
+    {
+     "foe": "swarm",
+     "count": 48,
+     "gap": 1,
+     "burst": 4,
+     "start": 15,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "seconds": 50,
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "golem",
+     "count": 12,
+     "gap": 2.5
+    },
+    {
+     "foe": "croc",
+     "count": 20,
+     "gap": 1.6,
+     "door": 2
+    }
+   ],
+   "give": {
+    "coin": 3
+   }
+  },
+  {
+   "seconds": 50,
+   "press": 0.8,
+   "groups": [
+    {
+     "foe": "moth",
+     "count": 26,
+     "gap": 1.2
+    },
+    {
+     "foe": "king",
+     "count": 1,
+     "gap": 1,
+     "start": 10,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "seconds": 60,
+   "press": 0.9,
+   "groups": [
+    {
+     "foe": "queen",
+     "count": 1,
+     "gap": 1
+    },
+    {
+     "foe": "golem",
+     "count": 14,
+     "gap": 2.5,
+     "start": 6
+    },
+    {
+     "foe": "swarm",
+     "count": 40,
+     "gap": 1,
+     "burst": 2,
+     "start": 12,
+     "door": 2
+    }
+   ]
+  }
+ ]
+}

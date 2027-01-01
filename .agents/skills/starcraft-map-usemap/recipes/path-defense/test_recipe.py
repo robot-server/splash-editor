@@ -202,6 +202,84 @@ class Rules(Base):
         self.step(w, 5)
         self.assertEqual({k: v[0] for k, v in w.ended.items()}, {"Player 1": "Defeat", "Player 2": "Defeat"})
 
+    def test_leak_and_lives(self):
+        """출구에 닿으면 라이프가 준다. 보스는 여럿 깎고 다시 돈다. 라이프는 함께 쓴다."""
+        w = table(design("sewer-spiral"), (1, 2))
+        self.step(w, 1)
+        end = f"L2 r0 c{w.plan.corners(0) - 1}"
+        lives = lambda: w.deaths[w.plan.slot(SYS, "lives")]
+        w.add("Player 7", "Zerg Zergling", 3, end)
+        self.step(w, .5)
+        self.assertEqual((lives(), len(w.pick("Player 7", "Men")), self.said(w, 2, "leak")), (27, 0, 1))
+        w.add("Player 7", w.plan.foes["king"]["unit"], 1, end)
+        self.step(w, .15)
+        self.assertEqual((lives(), len(w.pick("Player 7", "Men", "L2 r0 c0"))), (22, 1))
+        for _ in range(23):
+            w.add("Player 7", "Zerg Zergling", 1, end)
+        self.step(w, 3)
+        self.assertEqual({v[0] for v in w.ended.values()}, {"Defeat"})
+        self.assertEqual(len(w.ended), 2)
+
+    def test_lives_stock_and_bomb(self):
+        w = table(design("sewer-spiral"), (1, 2))
+        self.step(w, 1)
+        for _ in range(4):
+            self.put(w, 1, "coin", 4, "H1 life")
+            self.step(w, .5)
+        self.assertEqual((w.deaths[w.plan.slot(SYS, "lives")], self.said(w, 1, "sold_out")), (39, 1))
+        w.units = [u for u in w.units if u.owner != "Player 1"]
+        w.add("Player 7", "Zerg Zergling", 9, "L1 r0 c3")
+        w.add("Player 7", w.plan.foes["king"]["unit"], 1, "L1 r0 c3")
+        w.add("Player 7", "Zerg Zergling", 2, "L2 r0 c3")
+        self.put(w, 1, "coin", 5, "H1 bomb")
+        self.step(w, .3)
+        self.assertEqual(len(w.pick("Player 7", "Men")), 3, "내 길의 작은 적만 없앤다")
+
+    def test_march(self):
+        """적이 모든 점을 차례로 지난다. 길 가운데서 멈춰도 다시 움직인다."""
+        for name in EXAMPLES:
+            w = table(design(name))
+            self.step(w, 1)
+            for r in range(len(w.plan.roads)):
+                w.add("Player 7", "Terran Vulture", 1, f"L1 r{r} c0")
+                u, seen = w.units[-1], []
+                for k in range(int(140 / CYCLE)):
+                    w.cycle()
+                    if k == 200:
+                        u.goal = None
+                    for i in range(w.plan.corners(r)):
+                        b = w.places[f"L1 r{r} c{i}"]
+                        if b[0] <= u.x < b[2] and b[1] <= u.y < b[3] and (not seen or seen[-1] != i):
+                            seen.append(i)
+                    if len(seen) >= w.plan.corners(r):
+                        break
+                self.assertEqual(seen[:w.plan.corners(r)], list(range(w.plan.corners(r))), f"{name} {r}번 길")
+
+    def test_last_one(self):
+        """마지막 한 사람이 이기는 판. 혼자 앉으면 시간까지 버텨 이긴다."""
+        d = design("desert-fort")
+        d["win"]["by"] = ["last", "time"]
+        w = table(d, (1, 2, 3))
+        self.step(w, 2)
+        for p in (1, 2):
+            w.add("Player 7", "Zerg Zergling", 60, f"L{p} r0 c0")
+        self.step(w, 1)
+        self.assertEqual({k: v[0] for k, v in w.ended.items()}, {"Player 1": "Defeat", "Player 2": "Defeat", "Player 3": "Victory"})
+
+    def test_clear_waits_for_everyone(self):
+        """저마다 다 잡는 판에서 먼저 비운 사람은 남을 기다렸다가 함께 이긴다."""
+        d = design("desert-fort")
+        d["waves"] = d["waves"][:1]
+        w = table(d, (1, 2))
+        for _ in range(int(75 / CYCLE)):
+            w.cycle()
+            w.hand("Player 1", w.pick("Player 7", "Men", "L1 zone"))
+        self.assertFalse(w.ended)
+        for _ in range(40):
+            w.cycle()
+            w.hand("Player 2", w.pick("Player 7", "Men", "L2 zone"))
+        self.assertEqual({v[0] for v in w.ended.values()}, {"Victory"})
+
     def test_no_lost_writes(self):
         """빈자리와 나간 사람의 칸에 쓰는 일이 없다. 게임은 그런 것을 조용히 버린다."""
         for name in EXAMPLES:

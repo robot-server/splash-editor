@@ -36,6 +36,9 @@ class Field:
                 at.append(at[-1] + max(1, round(math.dist(a, b) / .5)))
             self.door.update({(r, i): v for i, v in enumerate(at)})
         self.length = sum(map(len, self.tracks))
+        far = max((g["range"] for k in plan.fighters for g in plan.guns(k)), default=0) / 32 + .4
+        some = ground.seats[1][::7]
+        self.start = [next((i / len(t) for i, q in enumerate(t) if any(math.dist(c, q) <= far for c in some)), 0) for t in self.tracks]      # 길마다 유닛이 처음 닿는 곳
         self.near, self.rank, self.hits, self.worths = {}, {}, {}, {}
         self.kinds = {k: dict(hp=f["hp"], armor=f["armor"], size=plan.stats[f["unit"]]["size"], air=plan.flies(k), speed=speed(plan.stats[f["unit"]]), leak=f["leak"], again=f["again"], boss=f["boss"], prize=f["prize"]) for k, f in plan.foes.items()}
         self.marks = {n: collections.Counter() for n in ()}
@@ -188,7 +191,7 @@ class Player:
                 for k in needs:
                     unit[k] = max(unit[k], .9 * out / sum(needs.values()))
         ore, tok = 1e-9, collections.Counter()
-        for _house, num, cost, gain in self.raises(fight) if self.ups else ():       # 강화에 쓰는 것이 더 나으면 그것이 돈의 값이다
+        for _house, num, cost, gain in self.raises(i) if self.ups else ():       # 강화에 쓰는 것이 더 나으면 그것이 돈의 값이다
             ore = max(ore, gain / cost)
         def worth(give):
             return sum(n * (ore if k == "ore" else tok[k] if k in p.tokens else unit.get(k, 0)) for k, n in (give or {}).items() if k not in ("lives", "bomb", "weaken"))
@@ -206,15 +209,18 @@ class Player:
         self.best = {"key": key, "fight": fight, "unit": unit, "ore": ore, "tok": tok, "worth": worth}
         return self.best
 
-    def raises(self, fight):
+    def raises(self, i):
         """올릴 수 있는 강화: [(건물, 번호, 값, 느는 힘)]."""
         out = []
         for house, x in self.p.lines.items():
             for num in x["numbers"]:
                 level = self.level[num]
-                mine = sum(a[2] * fight[a[0]] for a in self.army if self.line(a[0]) == num)
-                if level < x["levels"] and mine:
-                    out.append((house, num, x["ore"] + x["step"] * level, mine * x["percent"] / 100 / (1 + level * x["percent"] / 100)))
+                if level >= x["levels"]:
+                    continue
+                # 한 단계로는 죽이는 발 수가 안 줄 수도 있어 네 단계를 올렸을 때의 평균으로 본다
+                mine = sum(a[2] * (self.f.power(a[0], i, level + 4) - self.f.power(a[0], i, level)) / 4 for a in self.army if self.line(a[0]) == num)
+                if mine > 0:
+                    out.append((house, num, x["ore"] + x["step"] * (level + 1.5), mine))
         return out
 
     def line(self, role):
@@ -247,17 +253,20 @@ class Player:
                     self.get(self.roll(rows))
                     return True
         slack = lambda: 1 - (1 - self.s) * .6 * rng.random()
-        rows = []
+        rows, ups = [], self.raises(i) if self.ups else []
+        cheap = min([c for _h, _n, c, _g in ups] + [pad["pay"]["ore"] for pad in p.pads if "ore" in pad["pay"]] or [1e9])
         for pad in p.pads:
             if self.open(pad, i):
                 (k, n), = pad["pay"].items()
                 outs = outcomes(pad)
                 special = {x for _n, g, _b in outs for x in g or {}} & {"lives", "bomb", "weaken"}
                 gain = sum(m * v["worth"](g) for m, g, _b in outs) / sum(r[0] for r in outs)
+                if k != "ore" and self.ore >= cheap and any("ore" in (g or {}) for _m, g, _b in outs):
+                    gain *= .15                                # 올릴 돈이 이미 있으면 더 바꿀 까닭이 없다
                 if special:
                     gain += (danger > .6) * 3 * n * (v["ore"] if k == "ore" else v["tok"][k])
                 rows.append((gain / n * slack(), k, n, pad))
-        for house, num, cost, gain in self.raises(v["fight"]) if self.ups else ():
+        for house, num, cost, gain in ups:
             if self.busy[house] <= now:
                 rows.append((gain / cost * slack(), "ore", cost, (house, num)))
         for kind in {r[1] for r in rows}:
@@ -440,7 +449,7 @@ def play(field, skill, seed=0, mode=None, people=None, immortal=False, log=None,
                 poor[j], c.tok[idle_["token"]] = 0, c.tok[idle_["token"]] + 1
         # 벅찬 정도
         alive = sum(q.n for q in packs)
-        ahead = max((q.at / len(field.tracks[q.road]) for q in packs if not plan.roads[q.road]["loop"]), default=0)
+        ahead = max((max(0, q.at / len(field.tracks[q.road]) - field.start[q.road]) / (1 - field.start[q.road]) for q in packs if not plan.roads[q.road]["loop"]), default=0)
         danger = max(alive / limit if limit else 0, ahead)
         if wave:
             peaks[wave - 1] = max(peaks[wave - 1], danger)
@@ -626,12 +635,16 @@ def tune(field, rounds=5, say=print):
         nonlocal big
         base, lo, hi = {k: f["hp"] for k, f in p.foes.items()}, .2, 5.0
         big = {m["id"]: m["hp"] for m in p.mothers if m["hp"]}
+        near = []                                   # 모의가 매끈하지 않아 마지막 값이 늘 가장 좋지는 않다
         for _ in range(7):
             mid = math.sqrt(lo * hi)
             scale(mid, base)
-            lo, hi = (mid, hi) if needed(field, 0, (0, 1)) < goal else (lo, mid)
-        scale(math.sqrt(lo * hi), base)
-        return math.sqrt(lo * hi)
+            v = needed(field, 0, (0, 1))
+            near.append((abs(v - goal), mid))
+            lo, hi = (mid, hi) if v < goal else (lo, mid)
+        best = min(near)[1]
+        scale(best, base)
+        return best
     times = fit()
     say(f"모두 x{times:.2f}")
     if all(w["press"] is None for w in p.waves):

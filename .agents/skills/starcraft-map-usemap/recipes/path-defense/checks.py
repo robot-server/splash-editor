@@ -240,9 +240,9 @@ def _waves(p):
         bad.append(f"waves: 서로 다른 체력 비율이 {len(p.presets)}가지입니다. 60가지까지입니다")
     if not any(len(w["groups"]) > 1 or any(g["burst"] > 1 or g["start"] for g in w["groups"]) for w in p.waves):
         look.append("적이 늘 한 종류씩 고르게 나옵니다. 섞기(groups 여럿), 몰려나오기(burst), 늦게 나오기(start)를 섞으면 덜 지루합니다")
-    most = max(sum(p.born(i, g) for g in w["groups"]) for i, w in enumerate(p.waves)) * len(p.lanes)
-    total = (p.lose["pile"] or most * 2) * len(p.lanes) + most
-    if total > 1300:
+    most = max(sum(p.born(i, g) for g in w["groups"]) for i, w in enumerate(p.waves))
+    total = ((p.lose["pile"] or 0) + 12 if p.lose["pile"] else round(most * 1.5)) * len(p.lanes) + 90 * p.people + 250     # 적, 사람마다의 부대, 비콘과 건물과 리빌러
+    if total > 1600:
         bad.append(f"맵의 유닛이 {total}기까지 늘 수 있어 게임의 한도(1700)에 가깝습니다. lose.pile 이나 적의 수를 줄이세요")
     return bad, look
 
