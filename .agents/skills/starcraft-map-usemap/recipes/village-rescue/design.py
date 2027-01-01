@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 import os
@@ -17,6 +18,7 @@ SCRIPTS = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "scripts"))
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 import scmap     # noqa: E402
+import unit_facts as U   # noqa: E402
 from scmap import CliError  # noqa: E402,F401
 
 KEEP, FOE = 7, 8              # 마을 쪽(건물·전시·맡긴 표식), 적
@@ -25,18 +27,33 @@ CLOCK = .672                  # 화면 시계의 1초가 실제로 걸리는 초
 # 업그레이드 번호 -> 연구 건물
 LABS = {7: "Terran Engineering Bay", 0: "Terran Engineering Bay", 8: "Terran Armory", 1: "Terran Armory",
         13: "Protoss Forge", 5: "Protoss Forge", 10: "Zerg Evolution Chamber", 11: "Zerg Evolution Chamber",
-        3: "Zerg Evolution Chamber"}
+        3: "Zerg Evolution Chamber", 9: "Terran Armory", 2: "Terran Armory", 12: "Zerg Spire", 4: "Zerg Spire",
+        14: "Protoss Cybernetics Core", 6: "Protoss Cybernetics Core", 35: "Protoss Robotics Support Bay"}
 # 2단계부터 있어야 하는 건물. 이것이 없으면 1단계에서 버튼이 멈춘다
 NEEDS = {"Terran Engineering Bay": ("Terran Science Facility",), "Terran Armory": ("Terran Science Facility",),
-         "Protoss Forge": ("Protoss Pylon", "Protoss Templar Archives"), "Zerg Evolution Chamber": ("Zerg Hive",)}
-HORDE = 24                    # 한 싸움터에 한꺼번에 나오는 부하의 상한. 더 많으면 꽉 차 영웅이 못 움직인다
-GATES = {"Mature Crysalis", "Terran Supply Depot", "Protoss Shield Battery", "Zerg Creep Colony"}      # 길을 막는 데 쓸 수 있는 건물
+         "Protoss Forge": ("Protoss Pylon", "Protoss Templar Archives"), "Zerg Evolution Chamber": ("Zerg Hive",),
+         "Zerg Spire": ("Zerg Hive",), "Protoss Cybernetics Core": ("Protoss Pylon", "Protoss Fleet Beacon"), "Protoss Robotics Support Bay": ("Protoss Pylon",)}
+HORDE = 24                    # 한 무리의 상한
+CROWD = 40                    # 보스전에 한꺼번에 나오는 부하의 상한. 좁은 싸움터는 다섯 칸에 하나까지. 더 많으면 꽉 차 영웅이 못 움직인다
+TOPS = 255                    # 공·방업의 최대 단계. 안 적으면 이 값이다
 BEACONS = {"Terran Beacon", "Protoss Beacon", "Zerg Beacon", "Terran Flag Beacon", "Protoss Flag Beacon", "Zerg Flag Beacon"}
 SIGNS = {"pad": "Terran Beacon", "inn": "Protoss Flag Beacon", "promote": "Protoss Beacon", "portal": "Zerg Beacon"}
 # 이름: (기술 번호, 쓰는 유닛)
 SKILLS = {"stim": (0, {"Terran Marine", "Jim Raynor (Marine)", "Terran Firebat", "Gui Montag (Firebat)"}),
           "lockdown": (1, {"Terran Ghost", "Samir Duran (Ghost)", "Sarah Kerrigan (Ghost)", "Alexei Stukov (Ghost)"}),
-          "mines": (3, {"Terran Vulture", "Jim Raynor (Vulture)"})}
+          "mines": (3, {"Terran Vulture", "Jim Raynor (Vulture)"}),
+          "siege": (5, {"Terran Siege Tank (Tank Mode)", "Edmund Duke (Tank Mode)"})}
+# 시즈 모드로 바꾸면 다른 유닛이 된다. 능력치를 함께 적고 죽은 것도 함께 센다
+SIEGE = {"Terran Siege Tank (Tank Mode)": "Terran Siege Tank (Siege Mode)", "Edmund Duke (Tank Mode)": "Edmund Duke (Siege Mode)"}
+AMMO = U.AMMO                 # 리버와 캐리어는 스캐럽과 인터셉터로 때린다. 트리거가 채워 준다
+FULL = {"Protoss Interceptor": 8, "Protoss Scarab": 10}      # 채우는 수. 격납고를 늘리는 업그레이드도 함께 붙인다
+HOLDS = {"Protoss Interceptor": 43, "Protoss Scarab": 36}
+LURKER, EYE, BROOD = "Zerg Lurker", "Protoss Observer", "Zerg Broodling"
+# 무기가 없는 영웅에게 여는 기술. 보스를 뺏거나(마인드 컨트롤) 한 번에 없애는(브루들링) 것, 표식까지 옮기는 리콜은 싸움이 안 끝나게 되어 뺐다
+CASTS = {"Terran Medic": (34, 24, 30), "Protoss High Templar": (19, 20), "Protoss Dark Archon": (29, 31), "Terran Science Vessel": (6, 7, 2),
+         "Magellan (Science Vessel)": (6, 7, 2), "Zerg Queen": (17, 18), "Matriarch (Queen)": (17, 18), "Zerg Defiler": (14, 15),
+         "Unclean One (Defiler)": (14, 15), "Protoss Corsair": (25,), LURKER: (11,)}
+GOLD = {"kill": 20, "most": 130}      # 원본: 잡을 때마다 20, 한 사람이 130마리까지
 ORDERS = ("first", "second", "third")
 SIDES = ("left", "right", "top", "bottom", "center")
 TRICKS = {"rise": {"hp"}, "summon": {"every", "times", "group"}, "leap": {"every"}, "guard": set()}
@@ -45,21 +62,21 @@ HARD = {"쉬움": (.85, 1.0), "보통": (.6, .97), "어려움": (.35, .85), "아
 FEEL = {"쉬움": .78, "보통": .6, "위험": .38}      # 그 지역 레벨로 한 번 싸우고 남는 체력
 CALLS = ("모두", "가까운 사람", "닿은 사람")
 MOVES = ("돌기", "버티기", "쫓기")
-BEND = {"similar", "solo", "no_lose", "terrain", "hard", "length", "upgrade", "gate", "same", "early", "hero", "chief", "trap"}
+BEND = {"players", "crowd", "rough", "air", "folk", "gold", "similar", "no_lose", "terrain", "hard", "length", "upgrade", "gate", "same", "early", "hero", "chief", "trap"}
 
 TOP = {"concept", "worries", "aim", "players", "size", "terrain", "roads", "token", "hall", "rooms", "party", "arenas",
        "home", "villages", "zones", "foes", "classes", "growth", "promote", "fall", "text"}
-OPEN = {"final", "lose", "gate_unit", "mates", "options", "signs", "sounds", "skills", "bend"}      # 빼도 되는 큰 칸
-INNER = {"aim": {"players", "hard", "minutes"}, "party": {"size"},
+OPEN = {"folk_unit", "headcount", "gold", "final", "lose", "gate_unit", "mates", "options", "signs", "sounds", "skills", "bend"}      # 빼도 되는 큰 칸
+INNER = {"aim": {"hard", "minutes"}, "party": {"size"},
          "hall": {"at", "size"}, "home": {"at", "radius", "heal", "houses"},
-         "final": {"at", "size", "ours", "foes", "portal", "level", "gather", "bosses", "escort", "retry"},
-         "villages": {"id", "at", "radius", "heal", "lair", "level", "arena", "houses", "boss", "escort", "exp", "gold", "gate", "gives"},
+         "final": {"at", "size", "ours", "foes", "portal", "level", "gather", "bosses", "escort", "crowd", "retry"},
+         "villages": {"id", "at", "radius", "heal", "lair", "level", "arena", "houses", "boss", "escort", "crowd", "exp", "gold", "gate", "gives"},
          "zones": {"id", "at", "radius", "level", "arena", "feel", "packs"}, "classes": {"id", "pad", "stages"},
-         "growth": {"levels", "attack", "armor", "start"}, "promote": {"village", "at", "exp", "gold"}, "fall": {"exp", "hp"},
-         "lose": {"clock", "falls"}}
-MAY = {"gate", "escort", "gives", "retry", "clock", "falls"}
+         "growth": {"levels", "attack", "armor", "start", "why"}, "promote": {"village", "at", "exp", "gold"}, "fall": {"exp", "hp"},
+         "lose": {"clock", "falls"}, "gold": {"kill", "most"}}
+MAY = {"crowd", "why", "gather", "gate", "escort", "gives", "retry", "clock", "falls"}
 SHOPS = {"charm": {"at", "village", "price", "max", "name", "sign", "text"}, "forge": {"at", "village", "price", "points", "name", "sign", "text"}}
-SHOP_TEXT = {"charm": ("shop", "cost", "bought", "poor", "full", "used"), "forge": ("shop", "cost", "bought", "poor")}
+SHOP_TEXT = {"charm": ("shop", "cost", "bought", "full", "used"), "forge": ("shop", "cost", "bought")}
 TEXT = ("title", "description", "forces", "names", "classes", "places", "foes", "briefing", "board", "goal_choose", "intro", "picked",
         "first", "goal", "zone", "battle", "win", "lose", "fallen", "heal", "level", "lair", "boss", "rescued", "wiped", "won", "lost")
 
@@ -102,19 +119,52 @@ def load(path: str) -> dict:
             raise ValueError(f"{os.path.basename(path)}: 같은 칸을 두 번 적었습니다: {', '.join(twice)}")
         return dict(pairs)
     with open(path, encoding="utf-8") as f:
-        return json.load(f, object_pairs_hook=once)
+        data = json.load(f, object_pairs_hook=once)
+    if isinstance(data, dict) and "growth" in data:         # 안 적은 설계는 사람 자리를 다 쓰고, 강화는 0에서 255까지다
+        data.setdefault("players", MOST)
+        for key, value in (("start", 0), ("attack", TOPS), ("armor", TOPS)):
+            data["growth"].setdefault(key, value)
+    return data
 
 
 _known: dict = {}
 
 
 def known_units() -> dict:
-    """이 놀이에 쓸 수 있는 유닛의 표. 이름은 네 칸 뒤에 역할이 붙는다."""
+    """유닛마다 [한국어 이름, 빠르기, 처음부터 붙일 업그레이드, 늘어나는 사거리]. 표에 없는 유닛은 공용 표(unit_facts)에서 가져온다."""
     if not _known:
         _known.update({k: v for k, v in load(os.path.join(HERE, "data", "units.json")).items() if k != "_"})
+        measured.update(_known)
+        for name in U.table():
+            if name not in _known and not useless(name):
+                _known[name] = [name, U.pace(name), [HOLDS[AMMO[name]]] if name in AMMO else [], 0]
     return _known
 
 
+measured: set = set()         # data/units.json 에 적힌 유닛. 나머지의 무기는 공용 표의 값으로 잰다
+
+
+def useless(name: str) -> str:
+    """싸우는 유닛으로 못 쓰는 까닭. 게임이 막는 것과 이 놀이에서 움직일 수 없는 것만 적는다. 비어 있으면 써도 된다."""
+    if name not in U.table():
+        return "없는 유닛입니다. python3 scripts/unit_facts.py 로 이름을 보세요"
+    if U.limits(name):
+        return " ".join(U.limits(name))
+    if U.building(name):
+        return "건물이라 싸움터로 옮길 수 없습니다"
+    if name.endswith("(Siege Mode)"):
+        return "시즈 모드의 몸입니다. Tank Mode 를 적으면 영웅은 시즈 모드도 됩니다"
+    if not U.table()[name]["staredit_group"] & 8 or not U.pace(name) or name in AMMO.values():
+        return "혼자 나와 움직이는 유닛이 아닙니다"
+    return ""
+
+
+def hides(name: str) -> bool:
+    """늘 숨어 있어 탐지가 없으면 안 보인다."""
+    return bool(U.table()[name]["permanent_cloak"])
+
+
+@functools.lru_cache(maxsize=None)
 def unit_stats() -> dict:
     proc = subprocess.run([scmap.find_cli(), "unit-stats", scmap.find_install(), "--json"],
                           capture_output=True, stdin=subprocess.DEVNULL)
@@ -124,8 +174,8 @@ def unit_stats() -> dict:
 
 
 def guns(stats: dict, name: str) -> dict:
-    """무기가 달린 줄. 골리앗은 포탑 쪽에 달려 있다."""
-    row = stats[name]
+    """무기가 달린 줄. 골리앗과 탱크는 포탑에, 리버는 스캐럽에, 캐리어는 인터셉터에 달려 있다."""
+    row = stats[AMMO.get(name, name)]
     if row["ground_weapon"] >= 130 and row["subunit1"] != 228:
         return next(r for r in stats.values() if r["id"] == row["subunit1"])
     return row
@@ -134,6 +184,10 @@ def guns(stats: dict, name: str) -> dict:
 def weapons(stats: dict, name: str) -> set[int]:
     gun = guns(stats, name)
     return {w for w in (gun["ground_weapon"], gun["air_weapon"]) if w < 130}
+
+
+def flies(stats: dict, name: str) -> bool:
+    return bool(stats[name]["flyer"])
 
 
 def fixed(stats: dict, name: str) -> bool:
@@ -146,6 +200,11 @@ def orders(design: dict) -> tuple[str, ...]:
     return ORDERS[:design["party"]["size"]]
 
 
+def folk_unit(design: dict) -> str:
+    """마을 주민의 유닛."""
+    return design.get("folk_unit") or design["text"]["names"].get("folk_unit", "Terran SCV")
+
+
 def signs(design: dict) -> dict[str, str]:
     return {**SIGNS, **design.get("signs", {})}
 
@@ -153,7 +212,18 @@ def signs(design: dict) -> dict[str, str]:
 def skills(design: dict) -> list[str]:
     """여는 기술. 안 적으면 쓰는 영웅이 있을 때 스팀팩만 연다."""
     names = {s["unit"] for c in design["classes"] for s in c["stages"]}
-    return [k for k in design.get("skills", ["stim"]) if SKILLS[k][1] & names]
+    return [k for k in design.get("skills", ["stim", "siege"]) if SKILLS[k][1] & names]
+
+
+def techs(design: dict) -> list[int]:
+    """사람에게 여는 기술 번호. 땅을 때릴 무기가 없는 영웅은 제 기술로 싸우니 저절로 연다."""
+    ours = {s["unit"] for where, s in fighters(design) if where.startswith(("classes", "mates"))}
+    return list(dict.fromkeys([SKILLS[k][0] for k in skills(design)] + [t for u in sorted(ours) for t in CASTS.get(u, ())]))
+
+
+def helpers(design: dict, stats: dict) -> list[str]:
+    """땅의 적을 때릴 무기가 없는 영웅의 id. 혼자서는 못 이긴다."""
+    return [c["id"] for c in design["classes"] if guns(stats, c["stages"][0]["unit"])["ground_weapon"] >= 130]
 
 
 def gives(village: dict, do: str) -> list[dict]:
@@ -194,6 +264,49 @@ def fields(design: dict) -> dict[str, dict]:
     return {**out, **({"final": design["final"]} if design.get("final") else {})}
 
 
+def cast(design: dict) -> dict[str, set[str]]:
+    """싸움터마다 나오는 적의 유닛: 로케이션 이름 -> 유닛들."""
+    foes, out = design["foes"], {k: set() for k in fields(design)}
+    fights = [(f"arena {v['arena']}", [v["boss"]], v.get("escort", [])) for v in design["villages"]]
+    fights += [("final", design["final"]["bosses"], design["final"].get("escort", []))] if design.get("final") else []
+    for where, bosses, escort in fights:
+        out[where] |= {b["unit"] for b in bosses}
+        out[where] |= {foes[k]["unit"] for g in [escort, *(t.get("group", []) for b in bosses for t in b.get("tricks", []))] for k, _ in g}
+    for z in design["zones"]:
+        out[f"arena {z['arena']}"] |= {foes[k]["unit"] for p in z["packs"] for k, _ in p["group"]}
+    return out
+
+
+def skies(design: dict, stats: dict) -> set[str]:
+    """나는 적이 나오는 싸움터. 벽 너머로 조금 나갈 수 있어 적을 셀 때 더 넓은 네모로 본다."""
+    return {where for where, units in cast(design).items() if any(flies(stats, u) for u in units)}
+
+
+def dim(design: dict) -> list[str]:
+    """숨는 적이 나와 사람 쪽에 탐지가 있어야 하는 싸움터."""
+    return sorted(where for where, units in cast(design).items() if any(hides(u) or u == LURKER for u in units))
+
+
+def shooters(design: dict, stats: dict) -> list[str]:
+    """하늘을 쏘는 영웅의 id."""
+    return [c["id"] for c in design["classes"] if guns(stats, c["stages"][0]["unit"])["air_weapon"] < 130]
+
+
+def rough(stats: dict, units) -> list[str]:
+    """점 모의로 난이도를 제대로 못 재는 유닛. 막지 않고 알려 주기만 한다."""
+    return sorted(u for u in units if flies(stats, u) or hides(u) or U.rough(u))
+
+
+def hunted(stats: dict, v: dict) -> list[str]:
+    """그 보스전의 보스 가운데 제대로 못 재는 것."""
+    return rough(stats, {b["unit"] for b in v.get("bosses", [v.get("boss")])})
+
+
+def purse(design: dict) -> dict | None:
+    """잡을 때마다 받는 골드. 아무것도 안 적으면 원본처럼 준다. 무리마다 gold 를 적으면 그것으로 바뀐다."""
+    return design.get("gold") or (None if any("gold" in p for z in design["zones"] for p in z["packs"]) else GOLD)
+
+
 def chiefs(design: dict) -> list[tuple[str, dict]]:
     out = [(f"villages {v['id']}.boss", v["boss"]) for v in design["villages"]]
     return out + [(f"final.bosses {n}", b) for n, b in enumerate((design.get("final") or {}).get("bosses", []), 1)]
@@ -206,6 +319,16 @@ def fighters(design: dict) -> list[tuple[str, dict]]:
     return out + [(f"foes {key}", s) for key, s in design["foes"].items()] + chiefs(design)
 
 
+def bodies(design: dict) -> list[tuple[str, dict]]:
+    """능력치를 적는 유닛 모두. 탱크 영웅은 시즈 모드의 몸이 하나 더 있다."""
+    out = []
+    for where, s in fighters(design):
+        out.append((where, s))
+        if where.startswith(("classes", "mates")) and s["unit"] in SIEGE:
+            out.append((where, {**s, "unit": SIEGE[s["unit"]], "damage": s.get("siege", 2 * s["damage"]), "bonus": 2 * s.get("bonus", 0)}))
+    return out
+
+
 def upgrades_of(stats: dict, cls: dict) -> tuple[int, int]:
     """그 영웅이 쓰는 (공격, 방어) 업그레이드 번호. 이것이 곧 계열이다."""
     attack = {guns(stats, s["unit"])["ground_dmg_upgrade"] for s in cls["stages"]}
@@ -215,15 +338,12 @@ def upgrades_of(stats: dict, cls: dict) -> tuple[int, int]:
     return attack.pop(), armor.pop()
 
 
-def lab_of(stats: dict, cls: dict) -> str:
-    return LABS[upgrades_of(stats, cls)[0]]
-
-
 def tools_of(design: dict, stats: dict, cls: dict) -> list[str]:
     """그 영웅을 고르면 받는 건물. 0단계에서 시작하면 2단계부터 요구하는 건물도 함께 준다."""
-    lab = lab_of(stats, cls)
-    need = NEEDS[lab] if design["growth"]["start"] < 3 else [n for n in NEEDS[lab] if n == "Protoss Pylon"]
-    return [*need, lab]
+    out = []
+    for lab in dict.fromkeys(LABS[u] for u in upgrades_of(stats, cls) if u in LABS):      # 공격과 방어를 다른 건물에서 올리는 유닛도 있다
+        out += [n for n in NEEDS[lab] if design["growth"]["start"] < 3 or n == "Protoss Pylon"] + [lab]
+    return list(dict.fromkeys(out))
 
 
 def yard_of(design: dict, stats: dict) -> list[str]:
@@ -235,13 +355,39 @@ def kinds(design: dict, stats: dict) -> list[tuple[int, int]]:
     return sorted({upgrades_of(stats, c) for c in design["classes"]})
 
 
-def scale(design: dict, what: str, heads: int) -> float:
-    """인원수 보정. 사용자가 바라서 options.scale 을 적었을 때만 1 이 아니다."""
-    return design.get("options", {}).get("scale", {}).get(what, [1] * MOST)[heads - 1]
+def counted(design: dict) -> bool:
+    """인원 보정이 켜졌나. 끄면 몇 명이 하든 가득 찼을 때의 수가 나온다."""
+    return design.get("headcount", "켬") == "켬"
 
 
-def crew(design: dict, group: list, heads: int) -> list[tuple[str, int]]:
-    return [(k, max(1, round(n * scale(design, "escort", heads)))) for k, n in group]
+def limit(design: dict, v: dict) -> int:
+    """그 싸움터에 한꺼번에 낼 수 있는 부하의 수."""
+    hall = design["arenas"][v["arena"]] if "arena" in v else design["final"]
+    return min(CROWD, hall["size"][0] * hall["size"][1] // 5, 30 * len(hall["foes"]))
+
+
+def crowd(design: dict, v: dict) -> list:
+    """사람이 늘면 보스전에 더 나오는 적: [적, 3명일 때, 6명일 때]. 안 적으면 그 레벨의 무리를 사람마다 절반쯤 보탠다."""
+    if "crowd" in v:
+        return v["crowd"]
+    zone = max(design["zones"], key=lambda z: (z["level"] <= v["level"], z["level"] if z["level"] <= v["level"] else -z["level"]))
+    group, space = zone["packs"][0]["group"], limit(design, v) - sum(n for _, n in v.get("escort", []))
+    full = min(2.5, space / sum(n for _, n in group))
+    return [[k, int(n * full * .4), int(n * full)] for k, n in group]
+
+
+def crew(design: dict, v: dict, heads: int) -> list[tuple[str, int]]:
+    """heads 명일 때 보스와 함께 나오는 적. 혼자일 때의 escort 에 crowd 를 보탠다. 1, 3, 6명 사이는 고르게 잇는다. 체력과 공격력은 그대로다."""
+    h = heads if counted(design) else design["players"]
+    out = {k: n for k, n in v.get("escort", [])}
+    for k, half, full in crowd(design, v):
+        out[k] = out.get(k, 0) + round((half * (h - 1) / 2 if h <= 3 else half + (full - half) * (h - 3) / 3) + 1e-6)
+    return [(k, n) for k, n in out.items() if n]
+
+
+def copies(design: dict) -> int:
+    """한 영웅을 고를 수 있는 사람 수. 원본은 한 명이고, 자리 수보다 영웅이 모자랄 때만 는다."""
+    return max(1, math.ceil(design["party"]["size"] * design["players"] / len(design["classes"])))
 
 
 def shown(design: dict, key: str) -> str:
@@ -255,9 +401,9 @@ def wanted_texts(design: dict) -> list[str]:
     """이 설계에서 화면에 나오는 글."""
     out, party = list(TEXT), design["party"]["size"]
     out += ["more", "same", "mixed"] if party > 1 else []
-    out += ["promoted", "poor"] if design["promote"] else []
+    out += ["promoted"] if design["promote"] else []
     final = design.get("final")
-    out += ["open", "gather", "last", "out"] if final else []
+    out += ["open", "last", "out"] + ["gather"] * bool(final.get("gather")) if final else []
     out += ["again"] if final and final.get("retry") else []
     out += ["few"] if design.get("lose", {}).get("falls") else []
     out += ["rise"] if any(trick(b, "rise") for _, b in chiefs(design)) else []
@@ -286,9 +432,9 @@ def shape(design: dict) -> list[str]:
         bad.append("terrain.style 은 isom(지형 붓)이나 rect(타일을 네모로 까는 것)입니다. 섞으려면 네모로 깔 층에 rect: true 를 적으세요")
     if more:
         bad.append(f"모르는 칸입니다: {', '.join(more)}. 새 규칙은 설계에 넣지 않고 --extra-triggers 로 얹습니다")
-    more = sorted(set(design.get("options", {})) - {*SHOPS, "scale"})
+    more = sorted(set(design.get("options", {})) - set(SHOPS))
     if more:
-        bad.append(f"options 에 모르는 항목이 있습니다: {', '.join(more)}. 있는 것: charm, forge, scale")
+        bad.append(f"options 에 모르는 항목이 있습니다: {', '.join(more)}. 있는 것: charm, forge. 인원 보정은 맨 위의 headcount 입니다")
     more = sorted(set(design.get("bend", {})) - BEND)
     if more:
         bad.append(f"bend 에 모르는 이름이 있습니다: {', '.join(more)}. 있는 것: {', '.join(sorted(BEND))}")
@@ -315,6 +461,11 @@ def shape(design: dict) -> list[str]:
 
 def words(design: dict, text: dict) -> list[str]:
     bad, final = [], design.get("final")
+    if "{gold}" in text.get("win", "") and not all("gold" in p for z in design["zones"] for p in z["packs"]):
+        bad.append("text.win 에 {gold} 가 있는데 packs 에 gold 가 없습니다. 골드는 잡을 때마다 받으니 그 말을 빼세요")
+    talk = text.get("folk", {})
+    if not isinstance(talk, dict) or set(talk) - {"home", *(v["id"] for v in design["villages"])} or any(not isinstance(x, list) or not 1 <= len(x) <= 4 or not all(x) for x in talk.values()):
+        bad.append("text.folk 는 마을(home 이나 villages 의 id)마다 주민이 해 주는 말 1~4개의 목록입니다. 말마다 주민이 한 명 섭니다")
     need = [("\x07", "초록(이기는 조건)"), ("\x03", "노랑(제목이나 할 일)")] + [("\x06", "빨강(지는 조건)")] * bool(final or design.get("lose"))
     need = [f"\\u{ord(c):04d} {what}" for c, what in need if text.get("goal") and c not in text["goal"]]
     if need:
@@ -357,10 +508,14 @@ def core(design: dict) -> list[str]:
         bad.append(f"players 는 1~{MOST} 입니다")
         return bad
     aim = design["aim"]
-    if not 1 <= aim["players"] <= n or aim["hard"] not in HARD or not 3 <= aim["minutes"] <= 180:
-        bad.append(f"aim 은 players(맞출 인원 1~{n}), hard({', '.join(HARD)}), minutes(3~180) 입니다")
-    if not party * n <= len(design["classes"]) <= 18:
-        bad.append(f"영웅이 {len(design['classes'])}명입니다. 겹치지 않게 {party}명씩 고르므로 {party * n}명 이상, 18명 이하여야 합니다")
+    if n < MOST and "players" not in design.get("bend", {}):
+        bad.append(f"사람 자리가 {n}개뿐입니다. 안 적으면 {MOST}명입니다. 사용자가 적게 하라고 했으면 그 말을 bend.players 에 적으세요")
+    if design.get("headcount", "켬") not in ("켬", "끔"):
+        bad.append("headcount(인원 보정)는 켬이나 끔입니다. 끄면 몇 명이 하든 가득 찼을 때의 적이 나옵니다")
+    if aim["hard"] not in HARD or not 3 <= aim["minutes"] <= 180:
+        bad.append(f"aim 은 hard({', '.join(HARD)}), minutes(3~180) 입니다")
+    if not party <= len(design["classes"]) <= 18 or copies(design) > 3:
+        bad.append(f"영웅이 {len(design['classes'])}명입니다. {n}명이 {party}명씩 고르니 {math.ceil(party * n / 3)}명 이상, 18명 이하여야 합니다")
     if len(design["rooms"]["at"]) != n:
         bad.append(f"대기실(rooms.at)이 {len(design['rooms']['at'])}개입니다. 사람 수({n})와 같게 하세요")
     if not 1 <= len(design["villages"]) <= 8:
@@ -379,8 +534,6 @@ def core(design: dict) -> list[str]:
     stuck = names - set(order(design))
     if stuck:
         bad.append(f"villages: {', '.join(sorted(stuck))} 로 가는 문이 영영 안 열립니다. gate.after 가 서로 물렸는지 보세요")
-    if any("gate" in v for v in design["villages"]) and design.get("gate_unit") not in GATES:
-        bad.append(f"gate_unit 은 {', '.join(sorted(GATES))} 가운데 하나입니다")
     where = places(design)
     for road in design["roads"]:
         if len(road) not in (2, 3) or any(p not in where for p in road[:2]):
@@ -392,12 +545,15 @@ def core(design: dict) -> list[str]:
         bad.append("마지막 싸움을 다시 할 수 있으면(final.retry) 지는 길이 없습니다. lose.clock 이나 lose.falls 를 함께 적으세요")
     if lose.get("clock") and not re.fullmatch(r"\d{1,3}:\d\d", lose["clock"]):
         bad.append('lose.clock 은 화면 시계의 시간 "40:00" 입니다')
-    if "falls" in lose and not 2 <= lose["falls"] <= 200:
-        bad.append("lose.falls 는 모두 합쳐 몇 번 쓰러지면 지는지 2~200 입니다")
+    if "falls" in lose and not 2 <= lose["falls"] <= 400:
+        bad.append("lose.falls 는 모두 합쳐 몇 번 쓰러지면 지는지 2~400 입니다")
     if final and not 1 <= len(final["bosses"]) <= 3:
         bad.append("final.bosses 는 1~3마리입니다")
-    if final and not 5 <= final["gather"] <= 60:
-        bad.append("final.gather 는 마지막 싸움까지 기다리는 5~60초입니다")
+    if final and "gather" in final and not 5 <= final["gather"] <= 60:
+        bad.append("final.gather 는 마지막 싸움까지 기다리는 5~60초입니다. 안 적으면 원본처럼 닿자마자 다친 몸 그대로 갑니다")
+    money = design.get("gold")
+    if money and (not 1 <= money["kill"] <= 1000 or not 1 <= money["most"] <= 400):
+        bad.append("gold 는 잡을 때마다 받는 골드 kill(1~1000)과 한 사람이 받는 마릿수 most(1~400)입니다")
     # 싸움터
     for key, a in fields(design).items():
         if a["ours"] not in SIDES or not a["foes"] or set(a["foes"]) - set(SIDES) or a["ours"] in a["foes"]:
@@ -413,8 +569,10 @@ def core(design: dict) -> list[str]:
     advice = [v["level"] for v in design["villages"]] + ([final["level"]] if final else [])
     if max(advice) > len(levels) or min(advice) < 1:
         bad.append(f"level 은 1~{len(levels)}(growth.levels 의 수)입니다")
-    if grow["start"] not in (0, 1, 2, 3) or grow["attack"] < 0 or grow["armor"] < 0 or max(grow["attack"], grow["armor"]) + grow["start"] > 60:
-        bad.append("growth.start 는 강화가 시작하는 단계 0~3, attack·armor 는 거기서 더 올릴 수 있는 수입니다")
+    if not 0 <= grow["start"] <= min(grow["attack"], grow["armor"]) or max(grow["attack"], grow["armor"]) > TOPS:
+        bad.append(f"growth.start 는 강화가 시작하는 단계, attack·armor 는 최대 단계(0~{TOPS})입니다")
+    if (grow["start"] or min(grow["attack"], grow["armor"]) < TOPS) and len(str(grow.get("why", "")).strip()) < 2:
+        bad.append(f"강화는 0단계에서 {TOPS}단계까지가 기본입니다. 다르게 하려면 사용자의 말이나 그래야 놀이가 되는 까닭을 growth.why 에 적으세요. 세질까 봐 막지 말고 적을 세게 하세요")
     if not any(z["level"] <= 1 for z in design["zones"]):
         bad.append("level 1 인 싸움 지역이 하나는 있어야 처음에 갈 곳이 있습니다")
     if not 1 <= design["fall"]["hp"] <= 100 or design["fall"]["exp"] < 0:
@@ -430,7 +588,7 @@ def core(design: dict) -> list[str]:
             bad.append(f"promote {k}번째의 at 은 데리고 다니는 영웅 수({party})만큼의 비콘 자리입니다")
     if len(ups) + len(set(SHOPS) & set(design.get("options", {}))) > 3:
         bad.append("값 표시(미네랄)는 종류가 셋뿐이라 승급과 가게를 합쳐 셋까지 됩니다. 하나를 빼거나 --extra-objects 로 놓으세요")
-    # 마을이 주는 것, 인원수 보정
+    # 마을이 주는 것, 승급 자리
     for v in design["villages"]:
         for g in v.get("gives", []):
             if g.get("do") not in GIVES or set(g) != {"do", *GIVES[g["do"]]}:
@@ -440,9 +598,6 @@ def core(design: dict) -> list[str]:
     lost = set(design.get("mates", {})) - {g["id"] for v in design["villages"] for g in gives(v, "mate")}
     if lost:
         bad.append(f"mates 의 {', '.join(sorted(lost))} 를 주는 마을이 없습니다")
-    by = design.get("options", {}).get("scale")
-    if by is not None and (set(by) - {"boss", "escort"} or any(len(x) != n or min(x) <= 0 for x in by.values())):
-        bad.append(f"options.scale 은 인원수 보정입니다. boss 와 escort 에 1인부터 {n}인까지의 배수를 적습니다. 사용자가 바랄 때만 켭니다")
     return bad
 
 
@@ -453,10 +608,13 @@ def parts(design: dict, stats: dict) -> list[str]:
     for where, s in fighters(design):
         name = s.get("unit")
         if name not in known:
-            bad.append(f"{where}: {name} 은 쓸 수 없습니다. data/units.json 에서 고르세요")
+            bad.append(f"{where}: {name} 은 쓸 수 없습니다. {useless(str(name))}")
             continue
-        if where.startswith("classes") and name in ("Terran Siege Tank (Tank Mode)", "Edmund Duke (Tank Mode)", "Terran SCV", "Zerg Drone"):
-            bad.append(f"{where}: {name} 은 적으로만 씁니다. 영웅으로 쓰면 못 쓰는 버튼(시즈모드, 건설)이 남습니다")
+        boss, role = ".boss" in where, where.split()[0]
+        if name == BROOD and role != "foes":
+            bad.append(f"{where}: {name} 은 75초쯤 지나면 저절로 사라집니다. 무리(group)에 섞어서만 쓰세요")
+        if name in U.DIES and boss:
+            bad.append(f"{where}: {name} 은 한 번 때리면 죽습니다. 보스로 두면 가만히 있어도 잡힙니다. 부하로 쓰세요")
         if name in seen:
             bad.append(f"{where} 과 {seen[name]} 이 같은 유닛({name})입니다. 능력치와 이름은 종류마다 하나뿐이라 한쪽을 바꿔야 합니다")
         seen[name] = where
@@ -468,9 +626,9 @@ def parts(design: dict, stats: dict) -> list[str]:
         if s.get("shields") and not stats[name]["shields"]:
             bad.append(f"{where}: {name} 은 실드가 없는 유닛입니다. shields 를 빼고 hp 에 더하세요")
         for w in weapons(stats, name):
-            if w in armed:
-                bad.append(f"{where}: {name} 과 {armed[w]} 이 같은 무기를 써서 피해를 따로 정할 수 없습니다. 한쪽을 바꾸세요")
-            armed[w] = name
+            if w in armed and armed[w][1:] != (s["damage"], s.get("bonus", 0)):
+                bad.append(f"{where}: {name} 과 {armed[w][0]} 이 같은 무기를 써서 피해를 따로 정할 수 없습니다. 피해를 같게 적거나 한쪽을 바꾸세요")
+            armed[w] = (name, s["damage"], s.get("bonus", 0))
     for c in design["classes"]:
         if not 1 <= len(c["stages"]) <= 1 + len(design["promote"]):
             bad.append(f"영웅 {c['id']}: stages 는 처음 모습과 승급한 모습을 합쳐 1~{1 + len(design['promote'])}개입니다")
@@ -490,12 +648,14 @@ def parts(design: dict, stats: dict) -> list[str]:
         if z["feel"] not in FEEL or not 1 <= len(z["packs"]) <= 4:
             bad.append(f"zones {z['id']}: feel 은 {', '.join(FEEL)} 가운데 하나, packs 는 1~4줄입니다")
         for p in z["packs"]:
-            gone = {k for k in ("mark", "roam", "group", "gold") if k not in p}
+            gone = {k for k in ("mark", "roam", "group") if k not in p}
             if gone or set(p) - {"mark", "roam", "group", "gold", "move", "trap"} or p.get("move", "돌기") not in MOVES:
-                bad.append(f"zones {z['id']}.packs: mark, roam, group, gold 를 적고, move({', '.join(MOVES)})와 trap 은 빼도 됩니다")
+                bad.append(f"zones {z['id']}.packs: mark, roam, group 을 적고, gold(이길 때마다 받는 골드)와 move({', '.join(MOVES)})와 trap 은 빼도 됩니다")
                 continue
             if any(k not in foes for k in [p["mark"], *dict(p["group"])]):
                 bad.append(f"zones {z['id']}.packs {p['mark']}: mark 와 group 은 foes 의 이름입니다")
+            elif foes[p["mark"]]["unit"] == BROOD:
+                bad.append(f"zones {z['id']}.packs {p['mark']}: {BROOD} 은 75초쯤 지나면 저절로 사라져 지도에서 돌아다닐 수 없습니다. mark 는 다른 적으로 하고 trap: true 를 적으세요")
             elif p["mark"] not in dict(p["group"]) and not p.get("trap"):
                 bad.append(f"zones {z['id']}.packs {p['mark']}: 밖에서 보이는 mark 가 group 에 없습니다. 보고 피할지 정하는 놀이라 다르면 속은 느낌이 듭니다. "
                            "일부러 놓은 함정이면 trap: true 를 적고 그 지역의 hint 에 함정이 있다고 알리세요")
@@ -523,9 +683,15 @@ def parts(design: dict, stats: dict) -> list[str]:
             bad.append(f"{v['id']}: escort 나 tricks 의 group 에 모르는 적이 있습니다")
             continue
         used |= {k for g in groups for k, _ in g}
-        most = max(scale(design, "escort", h) for h in range(1, design["players"] + 1))
-        if sum(n for _, n in v.get("escort", [])) * most > HORDE:
-            bad.append(f"{v['id']}.escort: 부하가 한꺼번에 {HORDE}마리 넘게 나옵니다. 줄이세요")
+        if any(x.get("do") == "guard" for x in called) and any(AMMO.get(u) == "Protoss Interceptor" for u in [b["unit"] for b in bosses] + [foes[k]["unit"] for g in groups for k, _ in g]):
+            bad.append(f"{v['id']}: guard 는 부하가 없어야 보스가 맞는 것인데, 캐리어의 인터셉터가 부하로 세어져 끝까지 안 맞습니다. guard 를 빼거나 캐리어를 바꾸세요")
+        if any(len(row) != 3 or row[0] not in foes or not 0 <= row[1] <= row[2] <= CROWD for row in v.get("crowd", [])):
+            bad.append(f"{v['id']}.crowd 는 사람이 늘면 더 나오는 [적, 3명일 때, 6명일 때]의 목록입니다. 여럿일수록 줄지 않아야 합니다")
+            continue
+        used |= {row[0] for row in v.get("crowd", [])}
+        most, most_here = sum(n for _, n in crew(design, v, design["players"])), limit(design, v)
+        if most > most_here:
+            bad.append(f"{v['id']}: {design['players']}명이면 부하가 한꺼번에 {most}마리 나옵니다. 이 싸움터에는 {most_here}마리까지입니다. escort 나 crowd 를 줄이거나 더 센 적으로 바꾸세요")
         for x in called:
             if x.get("do") == "summon" and (not 5 <= x.get("every", 0) <= 120 or not 1 <= x.get("times", 0) <= 8 or not 1 <= sum(n for _, n in x.get("group", [])) <= 12):
                 bad.append(f"{v['id']}: summon 은 every 5~120초, times 1~8번, group 의 합 1~12마리입니다")
@@ -540,12 +706,38 @@ def parts(design: dict, stats: dict) -> list[str]:
             bad.append(f"promote {k}번째에서 승급할 영웅이 없습니다. stages 를 늘리거나 그 줄을 지우세요")
     if set(foes) - used:
         bad.append(f"foes 의 {', '.join(sorted(set(foes) - used))} 가 아무 데도 안 나옵니다")
-    return bad + props(design, stats, seen)
+    return bad or duel(design, stats) + props(design, stats, seen)
+
+
+def duel(design: dict, stats: dict) -> list[str]:
+    """서로 때릴 수 있나. 한쪽이 못 때리면 깰 수 없거나, 가만히 있어도 이긴다."""
+    bad, foes, size = [], design["foes"], design["party"]["size"]
+    weak = helpers(design, stats)
+    if len(weak) >= size:
+        bad.append(f"classes {', '.join(weak)}: 땅의 적을 때릴 무기가 없습니다. {size}명씩 고르니 이런 영웅은 {size - 1}명까지입니다. 그래야 누구나 때리는 영웅을 하나는 데려갑니다")
+    wings = sorted({s["unit"] for where, s in fighters(design) if where.startswith(("classes", "mates")) and flies(stats, s["unit"]) and guns(stats, s["unit"])["ground_weapon"] < 130})
+    fights = [(f"zones {z['id']}.packs {p['mark']}", [foes[k]["unit"] for k in dict(p["group"])]) for z in design["zones"] for p in z["packs"]]
+    final = design.get("final")
+    for v in [*design["villages"], *([{"id": "final", **final}] if final else [])]:
+        bosses = v["bosses"] if "bosses" in v else [v["boss"]]
+        fights.append((v["id"], [b["unit"] for b in bosses] + [foes[k]["unit"] for g in [v.get("escort", []), *(x.get("group", []) for b in bosses for x in b.get("tricks", []))] for k, _ in g]))
+    for where, units in fights:
+        if not any(guns(stats, u)["ground_weapon"] < 130 for u in units):
+            bad.append(f"{where}: 땅을 때리는 적이 하나도 없어 질 수가 없습니다. 때리는 적을 섞으세요")
+        elif wings and not any(guns(stats, u)["air_weapon"] < 130 for u in units):
+            bad.append(f"{where}: 하늘을 쏘는 적이 없어 나는 영웅({', '.join(wings)})은 맞지 않고 이깁니다. 하늘을 쏘는 적을 섞거나 영웅을 바꾸세요")
+    return bad
 
 
 def props(design: dict, stats: dict, seen: dict) -> list[str]:
     """싸우지 않는 것들: 표식, 주민, 건물, 비콘, 기술. 원래 값을 쓰는 것들과 겹치면 이름과 능력치가 섞인다."""
-    bad, labs = [], {*LABS.values(), *(u for row in NEEDS.values() for u in row)}
+    bad, labs, gate = [], set(yard_of(design, stats)), design.get("gate_unit")
+    if any("gate" in v for v in design["villages"]):
+        solid = gate in stats and fixed(stats, gate) and U.building(gate) and min(stats[gate]["body"]) > 0
+        if not solid or U.limits(gate, "placed") or "Beacon" in gate or gate in labs:
+            bad.append(f"gate_unit {gate}: 길을 막을 건물이어야 합니다. 비콘, 강화 건물로 쓰는 것, 놓으면 튕기는 것은 안 됩니다")
+    if dim(design) and EYE in seen:
+        bad.append(f"{seen[EYE]}: {EYE} 는 숨는 적을 밝히는 데 씁니다. 다른 유닛으로 바꾸세요")
     for h in [design["home"], *design["villages"]]:
         for row in h["houses"]:
             if row[0] not in stats or not fixed(stats, row[0]):
@@ -554,9 +746,9 @@ def props(design: dict, stats: dict, seen: dict) -> list[str]:
                 bad.append(f"houses: {row[0]} 은 강화 건물이나 문으로 쓰입니다. 다른 건물로 바꾸세요")
             if len(row) not in (2, 3):
                 bad.append(f"houses {row}: [건물, 수] 나 [건물, 수, [x, y]] 입니다")
-    for name, where in {design["token"]: "token", design["text"]["names"].get("folk_unit", "Terran SCV"): "text.names.folk_unit"}.items():
-        if name not in stats:
-            bad.append(f"{where}: {name} 은 없는 유닛입니다")
+    for name, where in {design["token"]: "token", folk_unit(design): "folk_unit"}.items():
+        if useless(name):
+            bad.append(f"{where}: {name} 은 쓸 수 없습니다. {useless(name)}")
         elif name in seen:
             bad.append(f"{where} 과 {seen[name]} 이 같은 유닛({name})입니다")
         elif weapons(stats, name) and where == "token":
@@ -630,22 +822,52 @@ def remarks(design: dict, stats: dict) -> list[str]:
     """거절하지 않고 알려 주는 것: 채워 넣은 값, 취향일 수도 있는 것. bend 에 까닭이 있으면 그 알림은 뺀다."""
     out, bend, final = [], design.get("bend", {}), design.get("final")
     note = lambda key, line: key in bend or out.append(line)
-    filled = [f"text.names.folk_unit={design['text']['names'].get('folk_unit', 'Terran SCV')}"] * ("folk_unit" not in design["text"]["names"])
+    filled = [f"folk_unit={folk_unit(design)}"] * ("folk_unit" not in design and "folk_unit" not in design["text"]["names"])
     filled += [f"terrain.doodads={design['terrain'].get('doodads', 400)}"] * ("doodads" not in design["terrain"])
     filled += [f"signs.{k}={v}" for k, v in SIGNS.items() if k not in design.get("signs", {}) and (k not in ("promote", "portal") or design["promote"] and k == "promote" or final and k == "portal")]
     filled += [f"skills={','.join(skills(design)) or '없음'}"] * ("skills" not in design)
     filled += [f"{v['id']} 보스 call=모두" for v in design["villages"] if "call" not in v["boss"]]
     filled += ["sounds 없음"] * (not design.get("sounds"))
     out.append("안 적어서 채운 값: " + ", ".join(filled)) if filled else None
+    n = design["players"]
+    out.append("인원 보정: " + (f"켬. 보스전에 나오는 적의 수만 는다(1명 바탕, {n}명까지). 작은 싸움은 부딪친 사람마다 무리가 나와 이미 사람 수만큼이다" if counted(design) else f"끔. 몇 명이 하든 보스전에 {n}명 몫이 나온다"))
+    if copies(design) > 1:
+        out.append(f"영웅 {len(design['classes'])}명으로 {n}명이 {design['party']['size']}명씩 고르려면 한 영웅을 {copies(design)}명까지 골라야 합니다. 그만큼 견본이 섭니다")
+    text, air = design["text"], sorted({u for units in cast(design).values() for u in units if flies(stats, u)})
+    odd = rough(stats, {u for units in cast(design).values() for u in units})
+    if odd:
+        note("rough", f"{', '.join(odd)}: 난이도를 제대로 못 쟀습니다. 모의는 점이라 나는 유닛의 움직임, 스캐럽을 피하는 것, 숨는 것을 모릅니다. 이 적이 나오는 싸움의 수치는 게임에서 보고 고치세요")
+    ours = {s["unit"] for where, s in fighters(design) if where.startswith(("classes", "mates"))}
+    strange = sorted(u for u in ours if flies(stats, u) or hides(u) or U.rough(u) or U.gun(u) is None or stats[u]["ground_weapon"] in (13, 43) or u.endswith("Probe"))
+    if strange:
+        note("rough", f"영웅 {', '.join(strange)}: 난이도를 제대로 못 쟀습니다. 게임에서 확인하세요")
+    for where in dim(design):
+        note("rough", f"{where} 에 숨는 적이 나와 마을 쪽 감시 유닛({EYE})을 띄웁니다. 그 방에서는 숨은 적이 보입니다")
+    if air:
+        can = shooters(design, stats)
+        if len(can) * copies(design) < design["players"]:
+            note("air", f"나는 적이 있는데 하늘을 쏘는 영웅을 {len(can) * copies(design)}명만 고를 수 있습니다. 사람 수({design['players']})만큼은 두세요")
+        if "{air}" not in text["intro"] + text["goal_choose"]:
+            note("air", "나는 적이 있는데 고르기 전의 글(text.intro, goal_choose)에 {air}(하늘을 쏘는 영웅들의 이름)가 없습니다. 하늘을 못 쏘는 영웅만 고르면 그 보스를 못 잡습니다")
+        for v in design["villages"]:
+            if flies(stats, v["boss"]["unit"]) and not re.search("하늘|공중|날아|나는", text["places"][v["id"]]["hint"]):
+                note("air", f"text.places.{v['id']}.hint 에 보스가 난다는 말이 없습니다")
+    if not text.get("folk"):
+        note("folk", "주민이 말을 하지 않습니다. 원본은 마을마다 주민 여럿이 길과 요령을 말해 줍니다. text.folk 에 적으세요")
+    gold = purse(design)
+    if gold:
+        have, need = gold["kill"] * gold["most"] + sum(v["gold"] for v in design["villages"]), sum(up["gold"] for up in design["promote"]) * design["party"]["size"]
+        if have < need:
+            note("gold", f"한 사람이 받을 수 있는 골드가 {have}인데 모두 승급하는 데 {need}이 듭니다. 끝까지 못 올리는 영웅이 생깁니다")
+        if "{kill}" not in text["goal"]:
+            note("gold", "text.goal 에 {kill}(잡을 때마다 받는 골드)이 없습니다. {most} 는 한 사람이 받는 마릿수입니다")
     if not any("gate" in v for v in design["villages"]):
         note("gate", "문(gate)이 하나도 없습니다. 처음부터 어디든 갈 수 있으니 센 마을이 어디인지 글로 알려 주세요")
     if len(design["villages"]) > 1 and len({json.dumps(v.get("gives", []), sort_keys=True) + str(any(s["village"] == v["id"] for s in [*design["promote"], *[x for k, x in design.get("options", {}).items() if k in SHOPS]]))
                                            for v in design["villages"]}) == 1:
         note("same", "되찾은 마을이 주는 것이 모두 같습니다. gives, promote, options 로 마을마다 다르게 하면 어디부터 갈지 고민이 생깁니다")
-    if len(design["villages"]) > 1 and not any(b.get("tricks") for _, b in chiefs(design)):
-        note("same", "보스마다 싸우는 법이 같습니다. boss.tricks(rise, summon, leap, guard)를 마을마다 다르게 골라 보세요")
-    if design["growth"]["attack"] + design["growth"]["armor"] <= len(design["growth"]["levels"]):
-        note("upgrade", "growth.attack + armor 가 레벨 수보다 작아 무엇을 올릴지 고를 것이 없습니다")
+    if len(design["villages"]) > 1 and not any(b.get("tricks") for _, b in chiefs(design)) and not rough(stats, {v["boss"]["unit"] for v in design["villages"]}):
+        note("same", "보스마다 싸우는 법이 같습니다. 나는 보스나 리버를 섞거나 boss.tricks(rise, summon, leap, guard)를 골라 보세요")
     if final and final["level"] <= max(v["level"] for v in design["villages"]):
         note("hard", "final.level 이 어느 마을의 level 보다 높지 않습니다. 끝이 시시할 수 있습니다")
     for z in design["zones"]:

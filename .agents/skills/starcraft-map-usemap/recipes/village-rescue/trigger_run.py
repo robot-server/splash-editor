@@ -47,6 +47,7 @@ class Game:
         self.mine = {p: [r for r in self.rows if f"Player {p}" in r["who"] and r["do"][0][0] != "Wait"] for p in [*players, *COMPUTERS]}
         self.players, self.units = players, []              # units: [주인, 이름, x, y, 체력 %, 무적]
         self.deaths, self.score = collections.Counter(), collections.Counter()
+        self.kills, self.fed = collections.Counter(), 0     # fed: 리버를 채운 횟수
         self.ore, self.gas = collections.Counter(), collections.Counter()
         self.log, self.ended, self.view, self.time = collections.defaultdict(list), {}, {}, 0
         self.clock = 0                                      # 화면 시계(초). 한 바퀴를 1/12초로 보고 1.49배 빨리 준다
@@ -71,6 +72,7 @@ class Game:
         self.units.remove(unit)
         self.deaths[unit[0], unit[1]] += 1
         if by:
+            self.kills[by] += bool(self.stats[unit[1]]["staredit_group"] & 8)
             self.score[by] += self.stats[unit[1]]["destroy_score"]
 
     def put(self, unit, where):
@@ -110,6 +112,8 @@ class Game:
             return test(len(self.find(self.who(a[0], me), a[1], a[2])), a[3], int(a[4]))
         if kind == "Command":
             return test(len(self.find(self.who(a[0], me), a[1])), a[2], int(a[3]))
+        if kind == "Kill":
+            return test(self.kills[self.who(a[0], me)], a[2], int(a[3]))
         if kind == "Score":
             return test(self.score[self.who(a[0], me)], a[2], int(a[3]))
         if kind == "Countdown Timer":
@@ -129,6 +133,8 @@ class Game:
         if kind == "Set Deaths":
             key = self.who(a[0], me), a[1]
             self.deaths[key] = calc(self.deaths[key], a[2], int(a[3]))
+        elif kind == "Create Unit" and a[1] in self.stats and not self.stats[a[1]]["staredit_avail"] & 2:
+            pass                                            # 게임은 이런 유닛을 트리거로 만들지 않는다
         elif kind == "Create Unit":
             for _ in range(int(a[2])):
                 self.add(self.who(a[0], me), a[1], *spot(a[3]))
@@ -159,6 +165,8 @@ class Game:
         elif kind == "Modify Unit Hit Points":
             for u in self.find(self.who(a[0], me), a[1], a[4]):
                 u[4] = int(a[2])
+        elif kind == "Modify Unit Hanger Count":
+            self.fed += len(self.find(self.who(a[0], me), a[1], a[4]))
         elif kind == "Set Countdown Timer":
             self.clock = calc(self.clock, a[0], int(a[1]))
         elif kind == "Set Score":
