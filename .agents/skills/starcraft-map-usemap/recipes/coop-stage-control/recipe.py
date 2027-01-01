@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""거리를 벌리며 쏘는 단계별 컨트롤 맵을 설계 파일에서 만든다.
+"""협동 단계 컨트롤: 거리를 벌리며 쏘는 단계별 컨트롤 맵을 설계 파일에서 만든다.
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py --design my.json --check          # 품질만 잰다
@@ -28,18 +28,18 @@ import fix_names  # noqa: E402
 import land  # noqa: E402
 import scmap  # noqa: E402
 import spawn_spots  # noqa: E402
+import unit_facts  # noqa: E402
 from scmap import CliError  # noqa: E402
 
 SYSTEM = "Player 8"          # 적을 부리고 단계를 넘기는 컴퓨터. 판 전체의 값도 모두 여기에 둔다
-LAMP = "Player 7"            # 아직 안 간 경기장의 시야를 맡아 두는 컴퓨터. 경기장이 여럿일 때만 쓴다
 EYE = "Map Revealer"
 ORDER = """\
 설계 파일을 --design 으로 주세요. 정해진 맵은 없습니다. 이 차례로 정합니다 (자세한 것은 NOTES.md).
-  1. concept, dilemmas, goal   어떤 상황이고 무엇을 고민하는가. 몇 명이 얼마나 자주 깨는가
+  1. concept, dilemmas, goal   어떤 상황이고 무엇을 고민하는가. 얼마나 자주 깨는가
   2. rules                     목숨, 쉬는 시간, 체력을 채우는지, 죽은 사람이 돌아오는지
   3. roles, crew               무엇을 몇 기 모는가. 적의 종류와 능력치
   4. size, tileset, palette, terrain, places, decor   땅을 까는 법, 경기장 모양, 자리, 장식
-  5. stages                    단계마다 무엇이 어디서 언제 어떻게 오고, 무엇을 하면 깨는가
+  5. stages                    단계마다 무엇이 어디서 언제 어떻게 몇 마리 오고, 무엇을 하면 깨는가
   6. shop, reward              무엇을 얼마에 파는가. 깰 때마다 얼마를 받는가
   7. text, sounds              화면에 나오는 글과 소리
 examples/ 의 설계는 꼴을 보는 것이지 고쳐 쓰는 바탕이 아닙니다."""
@@ -49,13 +49,14 @@ RESET, READY, REST, SPAWN = 1, 2, 3, 4
 FIGHT = SPAWN + 2            # 적을 만든 바퀴에 바로 세면 아직 0 일 수 있어 한 바퀴 띄운다
 WON, LOST = 200, 201
 BEAT = balance.CYCLE / balance.FPS          # 트리거 한 바퀴의 초
-SLOTS = ("phase", "stage", "clock", "wave", "lives", "again", "turn", "bought1", "bought2", "bought3")
+SLOTS = ("phase", "stage", "clock", "wave", "lives", "again", "turn", "heads")
 FREE = ("free1", "free2", "free3", "free4")
 # 죽은 수를 변수로 쓰는 유닛. 이 놀이에서 태어날 일이 없는 건물이라 저절로 오르지 않는다
 SHELVES = ("Terran Comsat Station", "Terran Nuclear Silo", "Terran Covert Ops", "Terran Physics Lab", "Terran Refinery", "Terran Control Tower",
            "Protoss Robotics Support Bay", "Protoss Observatory", "Protoss Fleet Beacon", "Protoss Arbiter Tribunal", "Protoss Assimilator",
            "Zerg Defiler Mound", "Zerg Queen's Nest", "Zerg Ultralisk Cavern", "Zerg Nydus Canal", "Zerg Extractor")
 MINES, BURROW = 3, 11        # 기술 번호
+AMMO = 8                     # 한 번에 채우는 인터셉터·스캐럽 수. 게임이 그 유닛의 한도까지만 받는다
 
 
 # --- 자료 ---
@@ -68,40 +69,71 @@ def unit_stats() -> dict:
 
 
 def guns(stats: dict, uid: int) -> set:
-    """유닛과 포탑이 쓰는 무기 번호."""
+    """유닛과 포탑, 쏘아 보내는 탄이 쓰는 무기 번호."""
+    return {stats[str(i)][k] for i in holders(stats, uid) for k in ("ground_weapon", "air_weapon")} - {130}
+
+
+def holders(stats: dict, uid: int) -> list[int]:
+    """무기가 적힌 유닛들: 자기, 포탑, 인터셉터나 스캐럽."""
     row = stats[str(uid)]
-    return {stats[str(i)][k] for i in (uid, row["subunit1"]) if i != 228 for k in ("ground_weapon", "air_weapon")} - {130}
+    ammo = unit_facts.AMMO.get(row["name"])
+    return [uid] + [row["subunit1"]] * (row["subunit1"] != 228) + ([unit_facts.table()[ammo]["id"]] if ammo else [])
+
+
+def why_not(d: dict, role: str, row: dict) -> str | None:
+    """이 유닛을 이 역할로 못 쓰는 까닭. 게임이 막거나 놀이가 안 될 때만 있다. 이름이 아니라 유닛의 사실로 가른다."""
+    name, mine = row["name"], role in {c["role"] for c in d["crew"]}
+    ways = {f["how"] for s in d["stages"] for f in s["foes"] if f["role"] == role}
+    if unit_facts.limits(name):
+        return " ".join(unit_facts.limits(name))
+    if row["invincible"] or unit_facts.pace(name) is None:
+        return "죽지 않거나 움직이지 않는 물건입니다"
+    if not row["staredit_group"] & 8:
+        return "건물이라 몰 수도 없고, 다 잡았는지 세지도 못합니다"
+    if not unit_facts.pace(name) and (mine or ways != {"hold"}):
+        return "움직이지 못합니다" + ("" if mine else ". 그 자리에서 쏘는 적으로 쓰려면 foes 의 how 를 hold 로 하세요")
+    if mine and not (unit_facts.gun(name) or unit_facts.gun(name, "air")):
+        return "때리는 무기가 없어 쏘고 빠질 수 없습니다"
+    if mine and name in unit_facts.DIES:
+        return "한 번 공격하면 사라져 몰 수가 없습니다"
+    if mine and name == "Zerg Lurker":
+        return "묻혀야 공격해서 쏘고 빠질 수 없습니다"
+    return None
+
+
+def matches(d: dict) -> list[str]:
+    """단계마다 서로 때릴 수 있는가. 어느 자리에 혼자 앉아도 깰 수 있고, 가만히 있으면 져야 한다."""
+    out, unit = [], lambda role: d["roles"][role]["unit"]
+    fly = lambda role: unit_facts.table()[unit(role)]["flyer"]
+    hits = lambda a, b: unit_facts.gun(unit(a), "air" if fly(b) else "ground")
+    layer = lambda role: "하늘" if fly(role) else "땅"
+    crew = list(dict.fromkeys(c["role"] for c in d["crew"]))
+    for n, s in enumerate(d["stages"], 1):
+        foes = list(dict.fromkeys(f["role"] for f in s["foes"]))
+        must = {"kill": foes, "target": [s["goal"].get("role")], "survive": []}[s["goal"]["kind"]]
+        for me in crew:
+            for f in must:
+                if f in foes and not hits(me, f):
+                    out.append(f"{n}단계: {me}({unit(me)}) 는 {layer(f)}을 못 쏴서 {f}({unit(f)}) 를 못 잡습니다. "
+                               "그 자리에 혼자 앉으면 못 깹니다. 한쪽을 서로 때릴 수 있는 유닛으로 바꾸세요")
+            if not any(hits(f, me) for f in foes):
+                out.append(f"{n}단계: {layer(me)}에 있는 {me}({unit(me)}) 를 때릴 수 있는 적이 없어 가만히 있어도 안 집니다. "
+                           f"{layer(me)}을 쏘는 적을 넣으세요")
+    return out
 
 
 def resolve(d: dict, stats: dict) -> dict[str, int]:
-    """역할마다 유닛 번호를 찾고, 놀이가 깨지는 유닛을 막는다."""
+    """역할마다 유닛 번호를 찾고, 게임이 막거나 놀이가 깨지는 것만 거절한다. 챙길 것과 알릴 것은 d["_tell"] 에 더한다."""
     by_name = {row["name"]: int(n) for n, row in stats.items()}
     ids: dict[str, int] = {}
-    bad, ours, shot = [], {c["role"] for c in d["crew"]}, {}
+    bad, shot = [], {}
     for role, spec in d["roles"].items():
         name = spec["unit"]
         if name not in by_name:
             bad.append(f"{role}: 모르는 유닛입니다: {name} (splash-cli unit types 참고)")
             continue
         uid = by_name[name]
-        row, gun, mine = stats[str(uid)], balance.weapon(stats, uid), role in ours
-        why = None
-        if name in scmap.CRASHING_UNITS or row["invincible"] or "(Unused)" in name or name == "Spider Mine":
-            why = "포탑·소모품 같은 더미 유닛입니다"
-        elif row["flyer"]:
-            why = "공중 유닛입니다. 지상 무기로 못 잡는 짝이 생기고 벽이 뜻을 잃습니다"
-        elif row["speed"] == 0 or name.endswith("(Siege Mode)"):
-            why = "움직이지 못합니다"
-        elif mine and row["permanent_cloak"]:
-            why = "적이 못 봅니다"
-        elif gun is None:
-            why = "지상을 때리는 무기가 없습니다"
-        elif mine and name == "Zerg Lurker":
-            why = "묻혀야 공격해서 쏘고 빠질 수 없습니다"
-        elif name == "Infested Terran":
-            why = "한 번 공격하면 사라집니다. 맞고 버티거나 피하는 싸움이 되지 않습니다"
-        elif row["permanent_cloak"] and d["rules"]["sight"] == "own":
-            why = "늘 숨어 있어 rules.sight 가 arena 라야 보이고 맞습니다"
+        why = why_not(d, role, stats[str(uid)])
         if why:
             bad.append(f"{role}: {name} 은 쓸 수 없습니다 — {why}")
             continue
@@ -115,12 +147,35 @@ def resolve(d: dict, stats: dict) -> dict[str, int]:
                 bad.append(f"{role} 과 {shot[g]} 이 같은 무기를 써서 damage 를 따로 줄 수 없습니다")
             shot[g] = role
         ids[role] = uid
+    d["_air"] = {role for role, uid in ids.items() if stats[str(uid)]["flyer"]}
+    if not bad:
+        bad += matches(d)
     for row in d["shop"]["lines"]:
         if row["kind"] in ("attack", "armor") and not bad and not any(row["kind"] in v for v in labs(d, stats, ids)):
             bad.append(f"{plan.KINDS[row['kind']]}을 연구할 건물이 없는 유닛입니다. 테란·프로토스·저그의 보통 무기를 쓰는 유닛으로 바꾸거나 줄을 빼세요")
     if bad:
         raise plan.Rejected({"roles": bad})
+    for role in ids:
+        name = d["roles"][role]["unit"]
+        if unit_facts.rough(name) and not (name == "Zerg Lurker"):
+            d["_tell"].append(f"{role}({name}) 은 {unit_facts.rough(name)}. 난이도 모의가 힘을 잘 못 재니 게임에서 확인하세요")
+        elif not (unit_facts.gun(name) or unit_facts.gun(name, "air")):
+            d["_tell"].append(f"{role}({name}) 은 때리지 않는 적입니다. 길만 오갑니다")
+    if hidden(d) and d["rules"]["sight"] == "own":
+        d["_tell"].append("숨거나 묻힌 적이 있어, 적의 시야를 함께 받아 보이고 맞게 했습니다")
+    if sneaks(d):
+        d["_tell"].append("늘 숨어 있는 유닛을 모는 사람이 있어, 적이 사람들의 시야를 받아 보고 쏘게 했습니다")
     return ids
+
+
+def hidden(d: dict) -> bool:
+    """사람이 그냥은 못 보는 적이 있는가."""
+    return any(f["how"] == "burrow" or unit_facts.table()[d["roles"][f["role"]]["unit"]]["permanent_cloak"] for s in d["stages"] for f in s["foes"])
+
+
+def sneaks(d: dict) -> bool:
+    """적이 그냥은 못 보는 유닛을 모는 사람이 있는가."""
+    return any(unit_facts.table()[d["roles"][c["role"]]["unit"]]["permanent_cloak"] for c in d["crew"])
 
 
 def labs(d: dict, stats: dict, ids: dict) -> list[dict]:
@@ -128,7 +183,7 @@ def labs(d: dict, stats: dict, ids: dict) -> list[dict]:
     out = []
     for seat in d["crew"]:
         uid = ids[seat["role"]]
-        pair = {"attack": balance.weapon(stats, uid)["ground_dmg_upgrade"], "armor": stats[str(uid)]["armor_upgrade"]}
+        pair = {"attack": balance.gun_of(stats, uid)["upgrade"], "armor": stats[str(uid)]["armor_upgrade"]}
         out.append({k: v for k, v in pair.items() if v in plan.LABS})
     return out
 
@@ -226,9 +281,19 @@ def triggers(d: dict, slots: dict) -> str:
         board = [f'Leader Board Kills("{esc(fill(text.get("board", ""), **fixed))}", "Any unit")', "Leaderboard Computer Players(disabled)"]
         add([p], ["Always()"],
             [f'Set Alliance Status("{q}", Allied Victory)' for q in people if q != p]
-            + ['Run AI Script("+Vi7")'] * (rules["sight"] == "arena") + board * ("board" in text)
+            + ['Run AI Script("+Vi7")'] * (rules["sight"] == "arena" or hidden(d)) + board * ("board" in text)
             + ([f'Set Resources("Current Player", Set To, {rules["start_ore"]}, ore)'] if rules["start_ore"] else [])
             + [f'Set Mission Objectives("{esc(fill(text["objectives"], **fixed))}")', say(text["intro"])] + play("start"), keep=False)
+
+    if sneaks(d):                                               # 늘 숨어 있는 유닛도 적이 보고 쏘게 사람들의 시야를 준다
+        add([SYSTEM], ["Always()"], [f'Run AI Script("+Vi{i}")' for i in range(len(people))], keep=False)
+    full = lambda u: f'Modify Unit Hanger Count("Current Player", "{u}", {AMMO}, 0, "Anywhere")'
+    for (u, _), who in squads.items():                          # 인터셉터와 스캐럽은 버튼으로 못 만드니 늘 채워 준다
+        if u in unit_facts.AMMO:
+            add(who, ["Always()"], [full(u)])
+    loaded = sorted({name_of(f) for s in stages for f in s["foes"]} & set(unit_facts.AMMO))
+    if loaded:
+        add([SYSTEM], ["Always()"], [full(u) for u in loaded])
 
     # 사람 쪽. 실제로 들어온 사람의 트리거만 돌므로 빈자리는 따로 치우지 않아도 된다.
     births = [[]] if rules["revive"] else [[var("stage", "Exactly", 1)], [var("again", "Exactly", 1)]]
@@ -258,18 +323,15 @@ def triggers(d: dict, slots: dict) -> str:
     if rules["rest"]:
         add(people, [at(READY)], [say(text["resting"])])
     for i, p in enumerate(people):                              # 과학 시설을 띄워 경기장으로 몰고 오면 되돌린다
-        if any(b[0] == plan.FACILITY for b in plan.buildings(d, i)):
+        if not plan.flying(d) and any(b[0] == plan.FACILITY for b in plan.buildings(d, i)):
             for k in range(1, len(set(starts)) + 1):
                 add([p], [f'Bring("Current Player", "{plan.FACILITY}", "arena{k}", At least, 1)'],
                     [f'Move Unit("Current Player", "{plan.FACILITY}", All, "arena{k}", "shop{i + 1}")'])
     for n, stage in enumerate(stages, 1):
         here = [at(SPAWN), var("stage", "Exactly", n)]
         add(people, here, [say(text["stage_line"], number=n, title=fill(stage["title"], **fixed), tip=fill(stage["tip"], **fixed))] + play("stage"))
-        # 사람마다 한 번씩 돌기 때문에 들어온 사람 수만큼 더 나온다
-        more = [f'Create Unit("{SYSTEM}", "{name_of(f)}", {f["per_player"]}, "{a}")' for f in stage["foes"] if f.get("per_player") for a in f["at"]]
-        if more:
-            add(people, here, more)
-    shops_(d, slots, squads, add, say, var, put)
+    shops_(d, squads, add, say, put)
+    add(people, ["Always()"], [put("heads", "Add", 1)])         # 지금 남아 있는 사람 수. 8번이 바퀴 끝에 지운다
     hunted = any(f["how"] == "hunt" for s in stages for f in s["foes"])
     if hunted:                                                  # 쫓는 적은 돌아가며 한 사람을 노린다
         for i, p in enumerate(people, 1):
@@ -278,20 +340,31 @@ def triggers(d: dict, slots: dict) -> str:
     add(people, [at(LOST)], [say(text["failed"])] + play("failed") + ["Defeat()"], keep=False)
 
     # 진행 쪽. 사람 트리거가 모두 돈 다음에 돌아서, 박자마다 사람이 한 번씩 본다.
-    def make(rows):
-        return [f'Create Unit with Properties("{SYSTEM}", "{name_of(f)}", {f["count"]}, "{a}", 1)' if f["how"] == "burrow"
-                else f'Create Unit("{SYSTEM}", "{name_of(f)}", {f["count"]}, "{a}")' for f in rows for a in f["at"]]
+    def send(when, rows, then, sent):
+        """적을 내보낸다. 늘 나오는 수를 먼저 내보내고, 같은 바퀴에 사람 수만큼 더한다.
+        더한 것이 "몇 마리 남았을 때" 를 깨지 않게, 더하는 쪽은 then 이 적어 둔 sent 로 알아본다."""
+        plus: dict = {}
+        for f in rows:
+            for heads, n in plan.steps(d, f):
+                make = (lambda a: f'Create Unit with Properties("{SYSTEM}", "{name_of(f)}", {n}, "{a}", 1)') if f["how"] == "burrow" \
+                    else (lambda a: f'Create Unit("{SYSTEM}", "{name_of(f)}", {n}, "{a}")')
+                plus.setdefault(heads, []).extend(make(a) for a in f["at"])
+        add(sys_, when, plus.pop(1) + then)
+        for heads in sorted(plus):
+            add(sys_, sent + [var("heads", "At least", heads)], plus[heads])
 
-    lit = list(dict.fromkeys(starts))
+    lit, spots = list(dict.fromkeys(starts)), eyes(d)
     for n, stage in enumerate(stages, 1):
         flow, here = plan.waves(stage), var("stage", "Exactly", n)
-        dark = [f'Give Units to Player("{LAMP}", "{SYSTEM}", "{EYE}", All, "arena{lit.index(stage["start"]) + 1}")'] \
-            if rules["sight"] == "arena" and lit.index(stage["start"]) else []
+        lamps = [f'Create Unit("{SYSTEM}", "{EYE}", 1, "{e}")' for e in spots if e.startswith(f'eye{lit.index(stage["start"]) + 1}_')]
+        for k in range(0, len(lamps), 50):                      # 목숨을 쓰고 다시 하면 겹치니 먼저 치운다
+            add(sys_, [at(SPAWN), here], [f'Remove Unit("{SYSTEM}", "{EYE}")'] * (not k) + lamps[k:k + 50])
         timer = [f'Set Countdown Timer(Set To, {stage["goal"]["seconds"]})'] if stage["goal"]["kind"] == "survive" else []
-        add(sys_, [at(SPAWN), here], dark + make(flow[0][1]) + timer + [put("wave", "Set To", 1), put("clock", "Set To", 0)])
+        send([at(SPAWN), here], flow[0][1], timer + [put("wave", "Set To", 1), put("clock", "Set To", 0)], [at(SPAWN), here])
         for k, (when, rows) in enumerate(flow[1:], 1):          # 뒤에 오는 떼는 차례대로만 온다
             due = f'Command("{SYSTEM}", "Men", At most, {when["left"]})' if "left" in when else var("clock", "At least", max(1, round(when["seconds"] / BEAT)))
-            add(sys_, [at(FIGHT), here, var("wave", "Exactly", k), due], make(rows) + [put("wave", "Set To", k + 1), put("phase", "Set To", SPAWN + 1)])
+            send([at(FIGHT), here, var("wave", "Exactly", k), due], rows, [put("wave", "Set To", k + 1), put("phase", "Set To", SPAWN + 1)],
+                 [at(SPAWN + 1), here, var("wave", "Exactly", k + 1)])
     if any(len(plan.waves(s)) > 1 for s in stages):
         add(sys_, [var("phase", "At least", SPAWN + 1), var("phase", "At most", FIGHT)], [put("clock", "Add", 1)])
     # 적의 움직임. 순찰은 두 자리 사이를 끝없이 오가다가 가까운 사람을 스스로 문다.
@@ -342,6 +415,7 @@ def triggers(d: dict, slots: dict) -> str:
     wiped(d, people, unit, add, at, var, put, gone, [])
     add(sys_, ["Elapsed Time(At least, 3)"],
         [put("stage", "Set To", 1), put("lives", "Set To", rules["lives"]), put("phase", "Set To", RESET)], keep=False)
+    add(sys_, ["Always()"], [put("heads", "Set To", 0)])
     return scmap.TRIGGER_SEP.join(out)
 
 
@@ -354,19 +428,15 @@ def wiped(d, people, unit, add, at, var, put, gone, more) -> None:
             [gone, put("lives", "Subtract", 1), put("again", "Set To", 1), put("phase", "Set To", RESET)])
 
 
-def shops_(d, slots, squads, add, say, var, put) -> None:
-    """경기장 안의 비콘. 올라서면 한 번 사고, 내려갔다 다시 올라야 또 산다."""
+def shops_(d, squads, add, say, put) -> None:
+    """경기장 안의 비콘. 돈이 되면 하나 사고 그 경기장의 시작 자리로 돌아간다. 모자라면 그대로 서 있다가 돈이 모이는 순간 산다."""
     for k, b in enumerate(d["shop"]["beacons"], 1):
-        flag, spot, cost = f"bought{k}", f"spot{k}", b["price"]
+        spot, cost, home = f"spot{k}", b["price"], plan.home(d, b)
         for (u, _), who in squads.items():
-            on = f'Bring("Current Player", "{u}", "{spot}", At least, 1)'
             get = {"heal": [f'Modify Unit {x} Points("Current Player", "{u}", 100, 0, "Anywhere")' for x in ("Hit", "Shield")],
                    "life": [put("lives", "Add", 1)], "unit": [f'Create Unit("Current Player", "{u}", 1, "{spot}")']}[b["sell"]]
-            fresh, used = var(flag, "Exactly", 0, "Current Player"), put(flag, "Set To", 1, "Current Player")
-            add(who, [on, fresh, f'Accumulate("Current Player", At least, {cost}, ore)'],
-                [used, f'Set Resources("Current Player", Subtract, {cost}, ore)', *get, say(d["text"][f"sold_{b['sell']}"], price=cost)])
-            add(who, [on, fresh], [used, say(d["text"]["short"], price=cost)])
-            add(who, [f'Bring("Current Player", "{u}", "{spot}", Exactly, 0)'], [put(flag, "Set To", 0, "Current Player")])
+            add(who, [f'Bring("Current Player", "{u}", "{spot}", At least, 1)', f'Accumulate("Current Player", At least, {cost}, ore)'],
+                [f'Set Resources("Current Player", Subtract, {cost}, ore)', *get, f'Move Unit("Current Player", "{u}", All, "{spot}", "{home}")', say(d["text"][f"sold_{b['sell']}"])])
 
 
 def fill_extra(text: str, d: dict, slots: dict) -> str:
@@ -406,10 +476,29 @@ def parse_extra(triggers=(), locations=(), units=()) -> dict:
     return extra
 
 
+def arenas(d: dict) -> list:
+    """시작 자리마다 그 경기장을 두르는 칸 네모. 그려진 땅에서 잰다."""
+    ground = land.make(d)[1]
+    return [land.bounds(plan.field(d, ground, s)) for s in dict.fromkeys(s["start"] for s in d["stages"])]
+
+
+def eyes(d: dict) -> dict:
+    """뒤의 경기장을 밝힐 자리. 그 단계가 열릴 때 8번이 여기에 시야 유닛을 만든다. 미리 놓아 둘 컴퓨터 자리가 따로 필요 없다."""
+    if d["rules"]["sight"] != "arena" or len({s["start"] for s in d["stages"]}) < 2:
+        return {}
+    out = {}
+    for k, (x, y, w, h) in enumerate(arenas(d)[1:], 2):
+        spots = [(min(a, x + w - 1), min(b, y + h - 1)) for b in range(y + 7, y + h + 7, 14) for a in range(x + 7, x + w + 7, 14)]
+        out.update({f"eye{k}_{i}": (*at, 1, 1) for i, at in enumerate(dict.fromkeys(spots), 1)})
+    if len(out) > 150:
+        raise ValueError("뒤의 경기장이 너무 넓어 다 못 밝힙니다. 경기장을 줄이거나 rules.sight 를 own 으로 하세요")
+    return out
+
+
 def rooms(d: dict) -> dict:
     """레시피가 만드는 로케이션 이름과 칸 네모. arena1~ 은 땅을 그린 뒤에야 안다."""
     out = {**d["places"], **{f"shop{i}": (*at, *d["shop"]["size"]) for i, at in enumerate(d["shop"].get("at", [])[:d["players"]], 1)},
-           **{f"spot{k}": (b["at"][0] - 1, b["at"][1] - 1, 3, 3) for k, b in enumerate(d["shop"]["beacons"], 1)}}
+           **{f"spot{k}": (b["at"][0] - 1, b["at"][1] - 1, 3, 3) for k, b in enumerate(d["shop"]["beacons"], 1)}, **eyes(d)}
     if any(f["how"] == "hunt" for s in d["stages"] for f in s["foes"]):
         x, y, _, _ = d["places"][d["stages"][0]["start"]]
         out["hunt"] = (x, y, 3, 3)
@@ -484,11 +573,12 @@ def inspect(d: dict, stats: dict, others=()) -> tuple[dict, land.Ground]:
         d["_labs"] = labs(d, stats, ids)
     except plan.Rejected as e:
         why.update(e.why)
+        d.setdefault("_air", set())
         d["_labs"] = [{}] * d["players"]
     where = "palette, terrain, places, decor, shop"
     why[where] = land.faults(d)
     if not why[where] and not why["players, reward, shop, stages"]:
-        big = max([stats[str(i)]["body"][0] + stats[str(i)]["body"][2] for i in ids.values()], default=32)
+        big = max([stats[str(i)]["body"][0] + stats[str(i)]["body"][2] for role, i in ids.items() if role not in d["_air"]], default=32)
         ground = land.make(d)[1]
         why[where], more = plan.check_terrain(d, ground, 1 + big // 32, lambda x, y, name: scmap.footprint_cells(x, y, *plan.FEET[name]))
         tell += more
@@ -549,10 +639,10 @@ def set_damage(cli, d: dict, stats: dict, ids: dict) -> None:
         for at, key in ((3648, "damage"), (3908, "bonus")):
             if key in row:
                 struct.pack_into("<H", body, at + g * 2, row[key])
-    for role, uid in ids.items():               # 포탑의 기본값도 꺼야 포탑 무기의 피해가 먹는다
-        turret = stats[str(uid)]["subunit1"]
-        if turret != 228 and guns(stats, uid) & set(rows):
-            body[turret] = 0
+    for role, uid in ids.items():               # 포탑과 탄의 기본값도 꺼야 그 무기의 피해가 먹는다
+        if guns(stats, uid) & set(rows):
+            for part in holders(stats, uid)[1:]:
+                body[part] = 0
     raw, packed = cli.path + ".raw.chk", cli.path + ".packed.scx"
     try:
         cli.run("chk", cli.path, raw)
@@ -580,16 +670,17 @@ def differences(path: str, d: dict, stats: dict, ids: dict) -> list[str]:
             out.append(f"{what}: 설계는 {want}, 맵은 {got}")
 
     for role, spec in d["roles"].items():
-        uid, row, gun = ids[role], stats[str(ids[role])], balance.weapon(stats, ids[role])
+        uid, row, gun = ids[role], stats[str(ids[role])], balance.gun_of(stats, ids[role])
         want = balance.fighter(stats, uid, spec.get("stats"))
         if unix[uid]:                           # 기본값을 따르면 게임은 설치본 값을 쓴다
             got = row["hp"], row["shields"], row["armor"]
         else:
             got = (struct.unpack_from("<I", unix, 228 + uid * 4)[0] / 256,
                    struct.unpack_from("<H", unix, 1140 + uid * 2)[0], unix[1596 + uid])
-            arm = gun["ground_weapon"]
-            same(f"{role} 의 무기 피해와 강화마다 느는 피해", (want["dmg"], spec.get("stats", {}).get("bonus", gun["ground_bonus"])),
-                 tuple(struct.unpack_from("<H", unix, at + arm * 2)[0] for at in (3648, 3908)))
+            if gun:
+                own = spec.get("stats", {})
+                same(f"{role} 의 무기 피해와 강화마다 느는 피해", (own.get("damage", gun["damage"]), own.get("bonus", gun["bonus"])),
+                     tuple(struct.unpack_from("<H", unix, at + gun["number"] * 2)[0] for at in (3648, 3908)))
         for what, a, b in zip(("hp", "shields", "armor"), (want["hp"], want["sh"], want["armor"]), got):
             same(f"{role}({spec['unit']}) 의 {what}", a, b)
     for up, line in open_upgrades(d).items():
@@ -602,7 +693,7 @@ def differences(path: str, d: dict, stats: dict, ids: dict) -> list[str]:
             act = trig_[at + 320 + k * 32:at + 352 + k * 32]
             if act[26] in (11, 44) and struct.unpack_from("<I", act, 16)[0] == 7:
                 made[struct.unpack_from("<H", act, 24)[0], act[27]] += 1
-    want = Counter((ids[f["role"]], n) for s in d["stages"] for f in s["foes"] for _ in f["at"] for n in (f["count"], f.get("per_player")) if n)
+    want = Counter((ids[f["role"]], n) for s in d["stages"] for f in s["foes"] for _ in f["at"] for _, n in plan.steps(d, f))
     for (uid, count), n in (want - made).items():
         out.append(f"{stats[str(uid)]['name']} {count}마리를 만드는 트리거가 {n}개 모자랍니다")
     return out
@@ -635,8 +726,7 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None, others=()) 
     extra = extra or parse_extra()
     check_extra(extra, d, stats)
     roles, n, text, rules = d["roles"], d["players"], d["text"], d["rules"]
-    arenas = [land.bounds(ground.region(d["places"][s])) for s in dict.fromkeys(s["start"] for s in d["stages"])]
-    lamp = rules["sight"] == "arena" and len(arenas) > 1
+    boxes = arenas(d)
     tmp = out + ".part.scx"
     try:
         with open(tmp, "wb") as f:
@@ -645,10 +735,10 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None, others=()) 
         lock_everything(cli, d)
         cli.set_map_name(fill(text["title"], **values(d)),
                          fill(text["description"], **values(d)).replace("\n", "\r\n"))
-        scmap.setup_usemap_players(cli, n, [7, 8] if lamp else [8], "terran", "zerg")
+        scmap.setup_usemap_players(cli, n, [8], "terran", "zerg")
         for f, key in ((1, "players"), (2, "foes")):
             cli.edit("force", "set", tmp, str(f), "--name", fill(text["forces"][key], **values(d)))
-        for name, box in ((*[(f"arena{k}", b) for k, b in enumerate(arenas, 1)], *rooms(d).items(), *extra["locations"])):
+        for name, box in ((*[(f"arena{k}", b) for k, b in enumerate(boxes, 1)], *rooms(d).items(), *extra["locations"])):
             cli.edit("location", "add", tmp, *tiles_to_px(box), "--name", name)
         if any(f["how"] == "burrow" for s in d["stages"] for f in s["foes"]):
             cli.edit("preset", "set", tmp, "0", "--burrowed", "on")       # CLI 는 0부터, 트리거는 1부터 센다
@@ -672,13 +762,16 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None, others=()) 
                      "--minerals", str(line["price"]), "--mineral-factor", str(line["step"]), "--gas", "0",
                      "--gas-factor", "0", "--time", "0", "--time-factor", "0",
                      "--max-level", str(line["max"]), "--start-level", str(line["start"]))
+            for i in range(n):                  # 같은 건물을 쓰지만 이 강화가 안 듣는 유닛을 모는 사람에게는 버튼을 닫는다
+                lab = plan.LABS.get(up, ("",))[0]
+                if up not in plan.upgrades(d, i) and lab in {b[0] for b in plan.buildings(d, i)}:
+                    cli.edit("upgrade", "set", tmp, str(up), "--player", str(i + 1), "--max-level", "0", "--start-level", "0")
 
         x, y, w, h = d["places"][d["stages"][0]["start"]]
         for p in range(1, n + 1):
             cli.place("Start Location", x + w * p // (n + 1), y + h // 2, owner=p, check=False)
         x, y = land.cell(d["places"][d["stages"][0]["foes"][0]["at"][0]])
-        for p in (7, 8) if lamp else (8,):
-            cli.place("Start Location", x, y, owner=p, check=False)
+        cli.place("Start Location", x, y, owner=8, check=False)
         first = len(cli.units())
         for p in range(1, n + 1):
             for name, bx, by in plan.buildings(d, p - 1):
@@ -692,14 +785,12 @@ def build(out: str, d: dict, stats: dict, extra: dict | None = None, others=()) 
             if not scmap.place_price_mineral(cli, b["at"][0] + 3, b["at"][1], b["price"]):
                 raise plan.Rejected({"shop": [f"beacons {k}번째 옆에 값을 보여 줄 미네랄을 놓을 자리가 없습니다. 벽에서 더 떼세요"]})
         if rules["sight"] == "arena":           # 지금 싸우는 곳만 밝힌다. 뒤의 경기장은 그 단계가 열릴 때 밝아진다
-            scmap.reveal_rect(cli, n, *arenas[0])
-            for box in arenas[1:]:
-                scmap.reveal_rect(cli, 0, *box, owners=[7])
+            scmap.reveal_rect(cli, n, *boxes[0])
         for unit, x, y, owner in extra["units"]:
             cli.place(unit, x, y, owner=owner)
 
         # 얹은 것이 쓰는 유닛은 변수로 쓰지 않는다
-        taken = {unit for unit, *_ in extra["units"]} | set(re.findall(r'"([^"]+)"', "\n".join(extra["triggers"])))
+        taken = {unit for unit, *_ in extra["units"]} | {name for i in range(n) for name, _, _ in plan.buildings(d, i)} | set(re.findall(r'"([^"]+)"', "\n".join(extra["triggers"])))
         slots = dict(zip(SLOTS + FREE, (u for u in SHELVES if u not in taken)))
         parts = [triggers(d, slots)] + [fill_extra(x, d, slots) for x in extra["triggers"]]
         cli.apply_triggers(scmap.TRIGGER_SEP.join(parts))
@@ -746,7 +837,9 @@ def main(argv=None) -> int:
         if args.stage:
             if not 1 <= args.stage <= len(d["stages"]):
                 raise ValueError(f"단계는 1~{len(d['stages'])} 입니다")
-            print(balance.probe(ring(d, stats, ids, ground), args.stage - 1))
+            arena = ring(d, stats, ids, ground)
+            for arena.people in plan.sizes(d):
+                print(f"== {arena.people}명\n" + balance.probe(arena, args.stage - 1))
             return 0
         if not args.quick:
             found = measure(d, stats, ids, ground)

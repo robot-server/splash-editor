@@ -13,6 +13,7 @@ import re
 import balance
 import land
 
+SEATS = 7                    # 사람 자리. 여덟 가운데 적을 부리는 컴퓨터가 쓰는 8번만 뺀다
 SIZES = (64, 96, 128, 192, 256)
 TEXTS = ("title", "description", "objectives", "intro", "cleared", "failed", "victory", "stage_line")
 LENGTH = {"title": 30, "description": 160, "objectives": 400, "board": 30}
@@ -24,22 +25,27 @@ VIVID = {"objectives": (("\x03", "제목"), ("\x07", "이기는 조건"), ("\x06
          "failed": (("\x06", "졌다는 말"),), "victory": (("\x07", "이겼다는 말"),)}
 PLACEHOLDERS = {"reward", "stages", "players", "lives", "rest"}
 
-NEED = ("concept", "dilemmas", "size", "tileset", "palette", "terrain", "places", "players", "goal", "shop", "reward",
+NEED = ("concept", "dilemmas", "size", "tileset", "palette", "terrain", "places", "goal", "shop", "reward",
         "roles", "stages", "text")
 # 빼도 되는 칸: 이름 -> (안 적으면 들어가는 값, 그 뜻). 들어간 값은 만들 때 모두 알려 준다.
-RULES = {"lives": (0, "모두 죽으면 바로 끝난다"), "rest": (0, "깨면 바로 다음 적이 온다"), "heal": (True, "단계마다 체력을 채운다"),
+RULES = {"headcount": (.5, "사람이 한 명 늘 때마다 적이 혼자일 때 수의 절반씩 더 나온다"),
+         "lives": (0, "모두 죽으면 바로 끝난다"), "rest": (0, "깨면 바로 다음 적이 온다"), "heal": (True, "단계마다 체력을 채운다"),
          "revive": (True, "죽은 사람도 다음 단계에 돌아온다"), "regroup": (True, "단계마다 시작 자리로 옮긴다"),
          "sight": ("arena", "싸우는 곳을 처음부터 밝힌다"), "mines": (False, "마인을 못 쓴다"), "start_ore": (0, "빈손으로 시작한다")}
-MAY = {"crew": ([{"role": "player", "count": 1}], "모두 player 한 기를 몬다"), "decor": ([], "장식이 없다"),
+MAY = {"players": (SEATS, f"사람 자리를 가장 많은 {SEATS}개로 한다"),
+       "crew": ([{"role": "player", "count": 1}], "모두 player 한 기를 몬다"), "decor": ([], "장식이 없다"),
        "sounds": ({}, "소리가 없다"), "seed": (1, "바닥 무늬와 장식 자리의 번호")}
 SOUNDS = ("start", "stage", "cleared", "retry", "failed", "victory")
+SKY = 12                     # 나는 유닛의 경기장은 적이 오는 길에서 이만큼 안쪽이다(칸)
+TOP = 255                    # 공업과 방업의 끝 단계. 키우는 것을 막지 않고 적을 세게 해서 맞춘다
 LIMITS = {"hp": (1, 9999), "shields": (0, 9999), "armor": (0, 255), "damage": (1, 999), "bonus": (0, 99)}
 KINDS = {"attack": "공업", "armor": "방업", "speed": "속업", "range": "사거리업"}
 SELLS = {"heal": "체력 채우기", "life": "함께 쓰는 목숨 하나", "unit": "내 유닛 하나 더"}
 HOWS = ("patrol", "hunt", "hold", "burrow")
 GOALS = {"kill": (), "target": ("role",), "survive": ("seconds",)}
 # 뼈대이거나 최소 품질이라 막지만, 사용자가 바라면 까닭을 적고 풀 수 있는 것
-BEND = {"stand": "서서 쏘기만 해도 이긴다", "similar": "예시나 앞서 만든 맵과 닮았다", "plain": "아무것도 없는 빈 벌판이다"}
+BEND = {"stand": "서서 쏘기만 해도 이긴다", "similar": "예시나 앞서 만든 맵과 닮았다", "plain": "아무것도 없는 빈 벌판이다",
+        "few": "사람 자리를 남긴다", "cap": "공업이나 방업을 0단계에서 시작하지 않거나 255단계까지 안 연다"}
 
 
 class Rejected(ValueError):
@@ -76,16 +82,10 @@ def prepare(design: dict) -> dict:
     if len(d["crew"]) == 1:
         d["crew"] *= d["players"]
     d["shop"].setdefault("beacons", [])
-    ore = rules["start_ore"] + sum(rewards(d)[:-1])
     for row in d["shop"]["lines"]:
         row.setdefault("step", 0)
         row.setdefault("start", 0)
-        if "max" not in row:                    # 공업·방업은 받는 돈으로 살 수 있는 데까지. 그 위는 어차피 못 산다
-            top, left = row["start"], ore - balance.price(row, row["start"])
-            while row["kind"] in ("attack", "armor") and left >= 0 and top < 255 and balance.price(row, top):
-                top += 1
-                left -= balance.price(row, top)
-            row["max"] = max(top, 1)
+        row.setdefault("max", TOP if row["kind"] in ("attack", "armor") else 1)
     for s in d["stages"]:
         s.setdefault("start", "start")
         s.setdefault("goal", {"kind": "kill"})
@@ -119,13 +119,14 @@ def check_shape(d: dict) -> list[str]:
             out.append(f"{where} 는 {', '.join(map(str, allowed))} 가운데 하나입니다(지금 {v})")
 
     keys("설계", d, NEED, (*MAY, "rules", "bend"))
-    number("players", d["players"], 1, 6)
+    seats = d.get("players", SEATS)
+    number("players", seats, 1, SEATS)
     number("tileset", d["tileset"], 0, 7)
     number("reward", d["reward"], 0, 999)
     if len(d["size"]) != 2 or any(v not in SIZES for v in d["size"]):
         out.append(f"size 는 {SIZES} 가운데서 두 수를 고릅니다")
-    if keys("goal", d["goal"], ("people", "skill", "win"), ("minutes",)):
-        number("goal.people", d["goal"]["people"], 1, 6)
+    if keys("goal", d["goal"], ("skill", "win"), ("minutes", "people")):
+        number("goal.people", d["goal"].get("people", 1), 1, SEATS)
         one_of("goal.skill", d["goal"]["skill"], balance.SKILLS)
         win = d["goal"]["win"]
         pair = lambda v, top: isinstance(v, list) and len(v) == 2 and 0 <= v[0] < v[1] <= top
@@ -137,6 +138,9 @@ def check_shape(d: dict) -> list[str]:
     keys("rules", rules, (), RULES)
     for k, high in (("lives", 20), ("rest", 120), ("start_ore", 9999)):
         number(f"rules.{k}", rules.get(k, 0), 0, high)
+    more = rules.get("headcount", .5)
+    if more is not False and (type(more) not in (int, float) or not 0 < more <= 5):
+        out.append(f"rules.headcount 는 0 보다 크고 5 까지인 수(혼자일 때 수의 몇 배씩 느는지)나 false(끔)입니다(지금 {more})")
     for k in ("heal", "revive", "regroup", "mines"):
         one_of(f"rules.{k}", rules.get(k, True), (True, False))
     one_of("rules.sight", rules.get("sight", "arena"), ("arena", "own"))
@@ -150,8 +154,8 @@ def check_shape(d: dict) -> list[str]:
             if k in LIMITS:
                 number(f"roles.{role}.stats.{k}", v, *LIMITS[k])
     crew = d.get("crew", MAY["crew"][0])
-    if len(crew) not in (1, d["players"]):
-        out.append(f"crew 는 한 줄(모두 같게)이거나 사람 수만큼({d['players']}줄) 적습니다")
+    if len(crew) not in (1, seats):
+        out.append(f"crew 는 한 줄(모두 같게)이거나 사람 수만큼({seats}줄) 적습니다")
     for i, row in enumerate(crew, 1):
         if keys(f"crew {i}번째", row, ("role", "count")):
             one_of(f"crew {i}번째 role", row["role"], d["roles"])
@@ -190,10 +194,11 @@ def check_shape(d: dict) -> list[str]:
             continue
         number(f"{n}단계 reward", s.get("reward", 0), 0, 999)
         for f in s["foes"] or [{}]:
-            if not keys(f"{n}단계 foes", f, ("role", "count"), ("at", "how", "after", "per_player")):
+            if not keys(f"{n}단계 foes", f, ("role", "count"), ("at", "how", "after", "grow")):
                 continue
             number(f"{n}단계 {f['role']} count", f["count"], 1, 60)
-            number(f"{n}단계 {f['role']} per_player", f.get("per_player", 0), 0, 20)
+            if type(f.get("grow", 0)) not in (int, float) or not 0 <= f.get("grow", 0) <= 5:
+                out.append(f"{n}단계 {f['role']} grow 는 0~5 사이 수입니다(지금 {f['grow']})")
             one_of(f"{n}단계 {f['role']} how", f.get("how", "patrol"), HOWS)
             if f["role"] not in d["roles"]:
                 out.append(f"{n}단계: 모르는 적 역할입니다: {f['role']}")
@@ -225,8 +230,56 @@ def waves(stage: dict) -> list[tuple[dict | None, list[dict]]]:
     return out
 
 
-def crowd(stage: dict) -> int:
-    return sum(f["count"] * len(f["at"]) for f in stage["foes"])
+def amount(d: dict, f: dict, people: int) -> int:
+    """사람이 people 명일 때 한 자리에 나오는 수. count 는 혼자일 때 수다. 보정을 끄면 몇 명이든 가득 찼을 때 수다."""
+    rate = d["rules"]["headcount"]
+    if rate is False:
+        people, rate = d["players"], RULES["headcount"][0]
+    return max(1, int(f["count"] * (1 + f.get("grow", rate) * (people - 1)) + .5))
+
+
+def steps(d: dict, f: dict) -> list[tuple[int, int]]:
+    """[(몇 명부터, 한 자리에 더 나올 수)]. 첫 줄은 늘 나오는 수다."""
+    if d["rules"]["headcount"] is False:
+        return [(1, amount(d, f, 1))]
+    rows = [(1, amount(d, f, 1))] + [(n, amount(d, f, n) - amount(d, f, n - 1)) for n in range(2, d["players"] + 1)]
+    return [r for r in rows if r[1]]
+
+
+def field(d: dict, ground: land.Ground, start: str) -> set:
+    """start 에서 시작하는 단계들의 경기장 칸. 모두 나는 유닛을 몰면 벽이 없으니 적이 오는 길의 둘레로 본다."""
+    if not flying(d):
+        return ground.region(d["places"][start])
+    used = {start} | {a for s in d["stages"] if s["start"] == start for f in s["foes"] for a in f["at"]}
+    (w, h), (ax, ay), out = d["size"], land.cell(d["places"][start]), set()
+    for bx, by in (land.cell(d["places"][a]) for a in used if a in d["places"]):
+        far = max(abs(bx - ax), abs(by - ay), 1)
+        for k in range(0, far + 1, 2):
+            x, y = ax + (bx - ax) * k // far, ay + (by - ay) * k // far
+            out |= {(c, e) for c in range(max(0, x - SKY), min(w, x + SKY + 1)) for e in range(max(0, y - SKY), min(h, y + SKY + 1))}
+    return out
+
+
+def flying(d: dict) -> bool:
+    """모는 유닛이 모두 나는가."""
+    return all(c["role"] in d.get("_air", ()) for c in d["crew"])
+
+
+def home(d: dict, beacon: dict) -> str:
+    """비콘에서 산 유닛이 돌아갈 자리. 그 비콘이 있는 경기장의 시작 자리다."""
+    starts = list(dict.fromkeys(s["start"] for s in d["stages"]))
+    if len(starts) > 1:
+        ground = land.make(d)[1]
+        starts = [s for s in starts if tuple(beacon["at"]) in field(d, ground, s)] or starts
+    return starts[0]
+
+
+def sizes(d: dict) -> list[int]:
+    """난이도를 재는 인원. 보정이 켜져 있으면 혼자, 절반, 가득이다."""
+    full = d["players"]
+    if "people" in d["goal"]:
+        return [d["goal"]["people"]]
+    return [full] if d["rules"]["headcount"] is False else sorted({1, (full + 1) // 2, full})
 
 
 # --- 검사 ---
@@ -236,8 +289,17 @@ def check_rules(d: dict) -> list[str]:
     out, foes = [], {f["role"] for s in d["stages"] for f in s["foes"]}
     if foes & {c["role"] for c in d["crew"]}:
         out.append("사람이 모는 역할이 적으로도 나옵니다. 능력치와 이름이 유닛 종류마다 하나이니 다른 유닛을 쓰세요")
-    if d["goal"]["people"] > d["players"]:
+    if d["goal"].get("people", 1) > d["players"]:
         out.append("goal.people 이 players 보다 많습니다")
+    if d["players"] < SEATS and "few" not in d["bend"]:
+        out.append(f"사람 자리를 {SEATS - d['players']}개 남겼습니다. players 를 빼거나 {SEATS} 로 하고 shop.at 과 crew 도 그만큼 적으세요. "
+                   "사용자가 적은 인원을 바라거나 컨셉에 꼭 필요하면 bend.few 에 까닭을 적으세요")
+    for r in d["shop"]["lines"]:
+        if r["kind"] in ("attack", "armor") and (r["start"], r["max"]) != (0, TOP) and "cap" not in d["bend"]:
+            out.append(f"{KINDS[r['kind']]}을 {r['start']}~{r['max']}단계로 막았습니다. start 와 max 를 빼면 0~{TOP} 입니다. 세지는 만큼 뒤 적을 세게 하세요. "
+                       "사용자가 바라면 bend.cap 에 까닭을 적으세요")
+        if balance.price(r, r["max"]) > 65535:
+            out.append(f"{KINDS[r['kind']]} 값이 {r['max']}단계에서 65535 를 넘습니다. step 을 줄이세요")
     for n, s in enumerate(d["stages"], 1):
         for name in (s["start"], *[a for f in s["foes"] for a in f["at"]]):
             if name not in d["places"]:
@@ -245,22 +307,21 @@ def check_rules(d: dict) -> list[str]:
         flow = waves(s)
         if flow[0][0] is not None:
             out.append(f"{n}단계: 처음에 나오는 적이 없습니다. after 를 안 적은 줄이 하나는 있어야 합니다")
-        if any(f.get("per_player") for when, rows in flow if when for f in rows):
-            out.append(f"{n}단계: per_player 는 처음에 나오는 적에만 됩니다")
         for f in s["foes"]:
             if f["how"] == "burrow" and d["roles"].get(f["role"], {}).get("unit") != "Zerg Lurker":
                 out.append(f"{n}단계 {f['role']}: 묻힌 채 때리는 유닛은 Zerg Lurker 뿐입니다")
             if f["how"] != "burrow" and d["roles"].get(f["role"], {}).get("unit") == "Zerg Lurker":
                 out.append(f"{n}단계 {f['role']}: 러커는 묻혀야 공격합니다. how 를 burrow 로 하세요")
-        born = {}
-        for f in s["foes"]:
-            for a in f["at"]:
-                born[a] = born.get(a, 0) + f["count"]
+        born = {}                               # 떼마다, 자리마다. 뒤에 오는 떼는 앞의 떼가 걸어 나간 뒤에 나온다
+        for k, (_, rows) in enumerate(flow):
+            for f in rows:
+                for a in f["at"]:
+                    born[k, a] = born.get((k, a), 0) + amount(d, f, d["players"])
         if max(born.values()) > 40:
-            out.append(f"{n}단계: 한 자리에서 {max(born.values())}마리가 나옵니다. 40마리가 넘으면 다 못 나오니 자리를 나누세요")
+            out.append(f"{n}단계: {d['players']}명이면 한 자리에서 {max(born.values())}마리가 나옵니다. 40마리가 넘으면 다 못 나오니 자리를 나누세요")
         if s["goal"]["kind"] == "target" and s["goal"]["role"] not in {f["role"] for f in s["foes"]}:
             out.append(f"{n}단계: 잡아야 할 {s['goal']['role']} 이 이 단계에 안 나옵니다")
-    bad = [k for k in d["places"] if re.search(r'["\\]|^(hunt|Anywhere|(shop|spot|arena)\d*)$', k)]
+    bad = [k for k in d["places"] if re.search(r'["\\]|^(hunt|Anywhere|(shop|spot|arena|eye)[\d_]*)$', k)]
     if bad:
         out.append(f"places 에 쓸 수 없는 이름입니다: {', '.join(bad)}")
     money = sum(rewards(d)[:-1]) + d["rules"]["start_ore"]
@@ -283,8 +344,18 @@ def advice(d: dict) -> list[str]:
         out.append("비콘에서 산 것은 난이도 모의에 안 들어갑니다. 실제는 잰 것보다 조금 쉽습니다")
     if d["rules"]["mines"]:
         out.append("마인은 난이도 모의가 모릅니다. 실제는 잰 것보다 쉽습니다")
-    if any(f.get("per_player") for s in d["stages"] for f in s["foes"]):
-        out.append("사람이 많을수록 적이 늘어납니다(per_player). 사용자가 바랄 때만 켜세요")
+    if d["rules"]["headcount"] is False:
+        out.append("인원 보정이 꺼져 있습니다. 혼자여도 가득 찬 인원만큼 적이 나옵니다")
+    else:
+        out.append("인원 보정이 켜져 있습니다. 남아 있는 사람이 많을수록 적의 수만 늘어납니다. 1단계는 "
+                   + ", ".join(f"{n}명 {sum(amount(d, f, n) * len(f['at']) for f in d['stages'][0]['foes'])}마리" for n in range(1, d["players"] + 1)))
+    for n, s in enumerate(d["stages"], 1):
+        flow = waves(s)
+        first = sum(amount(d, f, 1) * len(f["at"]) for f in flow[0][1])
+        if len(flow) > 1 and "left" in flow[1][0] and flow[1][0]["left"] >= first:
+            out.append(f"{n}단계: 혼자면 처음에 {first}마리뿐이라 다음 떼가 바로 나옵니다(after.left {flow[1][0]['left']})")
+    if "people" in d["goal"]:
+        out.append(f"난이도를 {d['goal']['people']}명일 때만 쟀습니다(goal.people). 빼면 혼자, 절반, 가득 찬 인원을 모두 잽니다")
     return out
 
 
@@ -297,8 +368,7 @@ def need_text(d: dict) -> dict[str, set]:
     if d["rules"]["rest"]:
         out["resting"] = set()
     for b in d["shop"]["beacons"]:
-        out[f"sold_{b['sell']}"] = {"price"}
-        out["short"] = {"price"}
+        out[f"sold_{b['sell']}"] = set()
     return out
 
 
@@ -349,32 +419,36 @@ def check_text(d: dict) -> tuple[list[str], list[str]]:
 def check_terrain(d: dict, g: land.Ground, big: int, footprint) -> tuple[list[str], list[str]]:
     """(거절할 것, 알려 줄 것). big 은 가장 큰 유닛이 지나갈 너비(칸). footprint(칸 x, 칸 y, 건물) 은 건물이 덮는 칸이다."""
     out, tell, (w, h) = [], [], d["size"]
+    air, flown = d.get("_air", set()), flying(d)
+    walkers = {s["start"] for s in d["stages"] if not flown} | {a for s in d["stages"] for f in s["foes"] if f["role"] not in air for a in f["at"]}
+    walkers |= {k for k in d["places"] if k not in {s["start"] for s in d["stages"]} | {a for s in d["stages"] for f in s["foes"] for a in f["at"]}}
     for name, (x, y, bw, bh) in d["places"].items():
         if x < 0 or y < 0 or x + bw > w or y + bh > h:
             return [f"places.{name} 이 맵 밖입니다"], tell
-        if bw < 3 or bh < 3 or not all(g.walk[b][a] for a in range(x, x + bw) for b in range(y, y + bh)):
+        if bw < 3 or bh < 3 or name in walkers and not all(g.walk[b][a] for a in range(x, x + bw) for b in range(y, y + bh)):
             out.append(f"places.{name} 은 3x3 칸 넘게, 못 걷는 칸이 없어야 합니다. 유닛이 한꺼번에 나옵니다")
     if out:
         return out, tell
     regions, seen = {}, set()
     for s in d["stages"]:
         if s["start"] not in regions:
-            box = d["places"][s["start"]]
-            regions[s["start"]] = g.region(box)
+            regions[s["start"]] = field(d, g, s["start"])
     for n, s in enumerate(d["stages"], 1):
         region, a = regions[s["start"]], land.cell(d["places"][s["start"]])
         roomy = land.wide(region, big)
         near = lambda c: next(((x, y) for x in range(c[0] - big + 1, c[0] + 1) for y in range(c[1] - big + 1, c[1] + 1)
                                if (x, y) in roomy), None)
         reach = land.flood(roomy, near(a)) if near(a) else {}
+        # 걷는 적과 걷는 사람 사이에만 길이 있어야 한다. 어느 한쪽이 날면 만난다
+        on_foot = {p for f in s["foes"] if f["role"] not in air and any(c["role"] not in air for c in d["crew"]) for p in f["at"]}
         for name in dict.fromkeys(p for f in s["foes"] for p in f["at"]):
             if (s["start"], name) in seen:
                 continue
             seen.add((s["start"], name))
             b = land.cell(d["places"][name])
-            if b not in region:
+            if name in on_foot and b not in region:
                 out.append(f"{n}단계: {s['start']} 와 {name} 사이에 길이 없습니다. 적을 못 만나면 단계가 안 끝납니다")
-            elif near(b) not in reach:
+            elif name in on_foot and near(b) not in reach:
                 out.append(f"{n}단계: {s['start']} 와 {name} 사이의 길이 {big}칸보다 좁아 큰 유닛이 낍니다")
             elif math.dist(a, b) < 10:
                 out.append(f"{n}단계: {s['start']} 와 {name} 가 {math.dist(a, b):.0f}칸 떨어져 있어 나오자마자 맞습니다. 10칸 넘게 띄우세요")
@@ -392,17 +466,21 @@ def check_terrain(d: dict, g: land.Ground, big: int, footprint) -> tuple[list[st
             lump = set(land.flood(inner, next(iter(inner)), corners=True))
             inner -= lump
             holes = max(holes, len(lump))
+        if flown:                               # 나는 유닛에는 벽도 높이도 없다. 바닥이 단조로운지만 본다
+            holes = 0
         if max(kinds.values(), default=0) > .93 * len(region) and holes < 8:
             (tell if "plain" in d["bend"] else out).append(
                 f"{name} 의 경기장이 한 가지 바닥뿐인 빈 벌판입니다. 다른 바닥으로 길과 발판을 칠하거나 벽, 장식을 두세요. "
                 "사용자가 바라면 bend.plain 에 까닭을 적으세요")
         levels = [g.level[y][x] for x, y in region]
-        if len(levels) - max(map(levels.count, set(levels)), default=0) > .05 * len(levels):
+        if not flown and len(levels) - max(map(levels.count, set(levels)), default=0) > .05 * len(levels):
             tell.append(f"{name} 의 경기장에 높이가 다른 바닥이 있습니다. 낮은 데서 높은 데로 쏘면 절반쯤 빗나가는데 모의는 그것을 모릅니다")
         if holes >= 8:
             tell.append(f"{name} 의 경기장에 벽이나 기둥이 있습니다. 끼고 도는 싸움이라 모의가 덜 정확합니다")
     if g.shut > .8:
         out.append(f"못 걷는 칸이 {g.shut:.0%} 입니다. 너무 많으면 게임이 튕길 수 있으니 80% 밑으로 줄이세요")
+    if flown and {(x + a, y + b) for x, y in d["shop"].get("at", []) for a in range(d["shop"]["size"][0]) for b in range(d["shop"]["size"][1])} & set().union(*regions.values()):
+        out.append(f"shop.at 이 경기장과 겹칩니다. 나는 유닛의 경기장은 적이 오는 길에서 {SKY}칸까지입니다. 건물을 더 떼어 놓으세요")
     if d["decor"] and g.decor < sum(r["count"] for r in d["decor"]) * .6:
         tell.append(f"장식이 {g.decor}개만 놓였습니다. 그 바닥이 좁거나 max 가 작습니다")
     out += _check_shops(d, g, footprint)
@@ -411,6 +489,8 @@ def check_terrain(d: dict, g: land.Ground, big: int, footprint) -> tuple[list[st
         x, y = b["at"]
         if not {(x + a, y + c) for a in (-1, 0, 1) for c in (-1, 0, 1)} <= every:
             out.append(f"shop.beacons {i}번째: 경기장 안에 벽 없이 3x3 칸이 있어야 합니다")
+        elif max(abs(a - c) for a, c in zip((x, y), land.cell(d["places"][home(d, b)]))) < 5:
+            out.append(f"shop.beacons {i}번째: 시작 자리와 너무 가깝습니다. 사고 나서 돌아간 자리가 비콘에 닿으면 또 사집니다. 5칸 넘게 떼세요")
     return out, tell
 
 
@@ -420,16 +500,21 @@ LABS = {7: ("Terran Engineering Bay", "Terran Science Facility"), 0: ("Terran En
         8: ("Terran Armory", "Terran Science Facility"), 1: ("Terran Armory", "Terran Science Facility"),
         13: ("Protoss Forge", "Protoss Templar Archives"), 5: ("Protoss Forge", "Protoss Templar Archives"),
         10: ("Zerg Evolution Chamber", "Zerg Hive"), 11: ("Zerg Evolution Chamber", "Zerg Hive"),
-        3: ("Zerg Evolution Chamber", "Zerg Hive")}      # 강화 번호 -> (연구하는 건물, 둘째 단계부터 필요한 건물)
+        3: ("Zerg Evolution Chamber", "Zerg Hive"),
+        9: ("Terran Armory", "Terran Science Facility"), 2: ("Terran Armory", "Terran Science Facility"),
+        14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon"), 6: ("Protoss Cybernetics Core", "Protoss Fleet Beacon"),
+        12: ("Zerg Spire", "Zerg Hive"), 4: ("Zerg Spire", "Zerg Hive")}      # 강화 번호 -> (연구하는 건물, 둘째 단계부터 필요한 건물)
 # 유닛마다 듣는 속업·사거리업: (번호, 건물, 있어야 하는 건물, 속도 배 또는 늘어나는 사거리). OpenBW 의 표와 같다
 EXTRA = {("Terran Vulture", "speed"): (17, "Terran Machine Shop", None, 1.5), ("Jim Raynor (Vulture)", "speed"): (17, "Terran Machine Shop", None, 1.5),
          ("Terran Marine", "range"): (16, "Terran Academy", None, 32), ("Protoss Dragoon", "range"): (33, "Protoss Cybernetics Core", None, 64),
          ("Protoss Zealot", "speed"): (34, "Protoss Citadel of Adun", None, 1.5), ("Zerg Hydralisk", "speed"): (29, "Zerg Hydralisk Den", None, 1.5),
-         ("Zerg Hydralisk", "range"): (30, "Zerg Hydralisk Den", None, 32), ("Zerg Zergling", "speed"): (27, "Zerg Spawning Pool", None, 1.5)}
+         ("Zerg Hydralisk", "range"): (30, "Zerg Hydralisk Den", None, 32), ("Zerg Zergling", "speed"): (27, "Zerg Spawning Pool", None, 1.5),
+         ("Zerg Ultralisk", "speed"): (53, "Zerg Ultralisk Cavern", None, 1.5), ("Protoss Scout", "speed"): (42, "Protoss Fleet Beacon", None, 1.33)}
 FEET = {"Terran Engineering Bay": (4, 3), "Terran Science Facility": (4, 3), "Terran Armory": (3, 2), "Terran Machine Shop": (2, 2),
         "Terran Academy": (3, 2), "Protoss Forge": (3, 2), "Protoss Templar Archives": (3, 2), "Protoss Cybernetics Core": (3, 2),
         "Protoss Citadel of Adun": (3, 2), "Protoss Pylon": (2, 2), "Zerg Evolution Chamber": (3, 2), "Zerg Hive": (4, 3),
-        "Zerg Hydralisk Den": (3, 2), "Zerg Spawning Pool": (3, 2)}
+        "Zerg Hydralisk Den": (3, 2), "Zerg Spawning Pool": (3, 2),
+        "Protoss Fleet Beacon": (3, 2), "Zerg Spire": (2, 2), "Zerg Ultralisk Cavern": (3, 2)}
 FACILITY = "Terran Science Facility"      # 띄울 수 있어 경기장으로 몰고 올 수 있다
 
 
@@ -474,7 +559,7 @@ def _check_shops(d: dict, g: land.Ground, footprint) -> list[str]:
         return out
     if len(d["shop"]["at"]) < d["players"]:
         return [f"shop.at 이 {len(d['shop']['at'])}개로 사람 수보다 적습니다"]
-    walked = set().union(*(g.leaks(d["places"][s["start"]]) for s in {s["start"]: s for s in d["stages"]}.values()))
+    walked = set() if flying(d) else set().union(*(g.leaks(d["places"][s["start"]]) for s in {s["start"]: s for s in d["stages"]}.values()))
     sw, sh = d["shop"]["size"]
     for i, (x, y) in enumerate(d["shop"]["at"][:d["players"]], 1):
         box = {(a, b) for a in range(x, x + sw) for b in range(y, y + sh)}

@@ -1,12 +1,13 @@
 {
-  "concept": "벌처 한 대로 어디까지 갈 수 있을까. 갈수록 센 놈들이 한꺼번에 밀려오고, 마지막에는 드라군과 1대1이다.",
+  "concept": "벌처 한 대씩 몰고 어디까지 갈 수 있을까. 갈수록 센 놈들이 한꺼번에 밀려오고, 마지막에는 단단한 드라군들이 온다.",
   "dilemmas": [
     "깰 때마다 미네랄 1. 공업, 방업, 속업 가운데 하나만 고른다. 다음에 올 적에 맞출지, 더 뒤를 보고 모을지.",
     "공업을 하면 빨리 잡지만 한 번 물리면 죽고, 방업을 하면 버티지만 두꺼운 적을 못 뚫는다.",
     "떼를 끌고 크게 돌지, 앞에서 한 대씩 쏘며 물러날지. 구석에 몰리면 끝이다."
   ],
-  "goal": {"people": 1, "skill": "보통", "win": "쉬움"},
+  "goal": {"skill": "보통", "win": "쉬움"},
   "rules": {
+    "headcount": 0.5,
     "lives": 0,
     "rest": 0,
     "heal": true,
@@ -16,7 +17,7 @@
     "mines": false,
     "start_ore": 0
   },
-  "players": 6,
+  "players": 7,
   "crew": [{"role": "player", "count": 1}],
   "roles": {
     "player": {"unit": "Terran Vulture"},
@@ -27,13 +28,13 @@
     "tank": {"unit": "Zerg Ultralisk", "stats": {"hp": 35, "shields": 0, "armor": 13}},
     "fast": {"unit": "Devouring One (Zergling)", "stats": {"hp": 40, "shields": 0, "armor": 2}},
     "dark": {"unit": "Protoss Dark Templar"},
-    "boss": {"unit": "Protoss Dragoon", "stats": {"hp": 30, "shields": 0, "armor": 12}}
+    "boss": {"unit": "Protoss Dragoon", "stats": {"hp": 36, "shields": 0, "armor": 12}}
   },
   "size": [96, 64],
   "tileset": 1,
   "seed": 3,
   "palette": {"wall": "Space", "floor": "Platform", "path": "Plating", "pad": "Dark Platform", "rim": "Solar Array"},
-  "places": {"start": [68, 18, 8, 8], "foe": [14, 18, 8, 8]},
+  "places": {"start": [68, 18, 8, 8], "foe": [14, 12, 8, 8], "foe2": [14, 24, 8, 8]},
   "terrain": [
     {
       "draw": "poly",
@@ -47,51 +48,52 @@
     {"draw": "oval", "at": [48, 22], "size": [4, 3.2], "with": "pad"},
     {"draw": "oval", "at": [72, 22], "size": [7, 6.5], "with": "pad"},
     {"draw": "oval", "at": [18, 22], "size": [7, 6.5], "with": "pad"},
-    {"draw": "rect", "box": [4, 50, 13, 6], "with": "path"},
-    {"draw": "rect", "box": [19, 50, 13, 6], "with": "path"},
-    {"draw": "rect", "box": [34, 50, 13, 6], "with": "path"},
-    {"draw": "rect", "box": [49, 50, 13, 6], "with": "path"},
-    {"draw": "rect", "box": [64, 50, 13, 6], "with": "path"},
-    {"draw": "rect", "box": [79, 50, 13, 6], "with": "path"}
+    {"draw": "rect", "box": [4, 46, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [28, 46, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [52, 46, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [76, 46, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [16, 55, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [40, 55, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [64, 55, 13, 6], "with": "path"}
   ],
   "decor": [{"on": "Platform", "count": 14}, {"on": "Plating", "count": 4}],
   "shop": {
     "lines": [{"kind": "attack", "price": 1}, {"kind": "armor", "price": 1}, {"kind": "speed", "price": 1}],
-    "at": [[4, 50], [19, 50], [34, 50], [49, 50], [64, 50], [79, 50]],
+    "at": [[4, 46], [28, 46], [52, 46], [76, 46], [16, 55], [40, 55], [64, 55]],
     "size": [13, 6]
   },
   "reward": 1,
   "stages": [
-    {"title": "저글링 여섯", "tip": "멈추면 둘러싸입니다. 한 대 쏘고 바로 \u0003빠지세요\u0002.", "foes": [{"role": "ling", "count": 6}]},
-    {"title": "질럿", "tip": "느리지만 두 번 물리면 큽니다. \u0003거리\u0002를 두고 천천히 쏘세요.", "foes": [{"role": "zealot", "count": 5}]},
-    {"title": "마린", "tip": "처음으로 총을 쏘는 적입니다. \u0003방업\u0002을 하면 덜 아픕니다.", "foes": [{"role": "marine", "count": 5}]},
-    {"title": "저글링 떼", "tip": "느리면 따라잡힙니다. \u0003속업\u0002을 했다면 크게 돌며 줄이세요.", "foes": [{"role": "ling", "count": 18}]},
-    {"title": "히드라", "tip": "맞으면서 싸우는 단계입니다. \u0003방업\u0002이 듣습니다.", "foes": [{"role": "hydra", "count": 3}]},
-    {"title": "울트라", "tip": "껍질이 두꺼워 \u0003공업\u0002이 없으면 끝이 없습니다.", "foes": [{"role": "tank", "count": 5}]},
-    {"title": "정예 저글링", "tip": "더 빠르고 단단한 떼입니다. \u0006구석\u0002으로 들어가지 마세요.", "foes": [{"role": "fast", "count": 12}]},
-    {"title": "마린 부대", "tip": "한꺼번에 쏩니다. \u0003방업\u0002을 올리고 끝에서부터 한 명씩 잡으세요.", "foes": [{"role": "marine", "count": 8}]},
-    {"title": "다크템플러", "tip": "보이지만 \u0006두 방\u0002이면 죽습니다. 절대 붙지 마세요.", "foes": [{"role": "dark", "count": 4}]},
+    {"title": "저글링 떼", "tip": "멈추면 둘러싸입니다. 한 대 쏘고 바로 \u0003빠지세요\u0002.", "foes": [{"role": "ling", "count": 3, "grow": 0.4, "at": ["foe", "foe2"]}]},
+    {"title": "질럿", "tip": "느리지만 두 번 물리면 큽니다. \u0003거리\u0002를 두고 천천히 쏘세요.", "foes": [{"role": "zealot", "count": 3, "grow": 0.7, "at": ["foe", "foe2"]}]},
+    {"title": "마린", "tip": "처음으로 총을 쏘는 적입니다. \u0003방업\u0002을 하면 덜 아픕니다.", "foes": [{"role": "marine", "count": 3, "grow": 1.1, "at": ["foe", "foe2"]}]},
+    {"title": "저글링 대부대", "tip": "느리면 따라잡힙니다. \u0003속업\u0002을 했다면 크게 돌며 줄이세요.", "foes": [{"role": "ling", "count": 9, "grow": 0.4, "at": ["foe", "foe2"]}]},
+    {"title": "히드라", "tip": "맞으면서 싸우는 단계입니다. \u0003방업\u0002이 듣습니다.", "foes": [{"role": "hydra", "count": 2, "grow": 1.15, "at": ["foe", "foe2"]}]},
+    {"title": "울트라", "tip": "껍질이 두꺼워 \u0003공업\u0002이 없으면 끝이 없습니다.", "foes": [{"role": "tank", "count": 5, "grow": 0.6}]},
+    {"title": "정예 저글링", "tip": "더 빠르고 단단한 떼입니다. \u0006구석\u0002으로 들어가지 마세요.", "foes": [{"role": "fast", "count": 6, "grow": 0.7, "at": ["foe", "foe2"]}]},
+    {"title": "마린 부대", "tip": "한꺼번에 쏩니다. \u0003방업\u0002을 올리고 끝에서부터 한 명씩 잡으세요.", "foes": [{"role": "marine", "count": 4, "grow": 1.2, "at": ["foe", "foe2"]}]},
+    {"title": "다크템플러", "tip": "보이지만 \u0006두 방\u0002이면 죽습니다. 절대 붙지 마세요.", "foes": [{"role": "dark", "count": 2, "grow": 1.3, "at": ["foe", "foe2"]}]},
     {
-      "title": "\u0006드라군과 1대1",
-      "tip": "단단합니다. 실수 없이 \u0003쏘고 빠지기\u0002를 끝까지 되풀이하세요.",
-      "foes": [{"role": "boss", "count": 1}]
+      "title": "\u0006단단한 드라군",
+      "tip": "마지막입니다. 실수 없이 \u0003쏘고 빠지기\u0002를 되풀이하세요.",
+      "foes": [{"role": "boss", "count": 1, "grow": 1.3}]
     }
   ],
   "sounds": {"stage": "sound\\Misc\\TRescue.wav"},
   "text": {
     "title": "\u0004벌처 끝장 컨트롤",
-    "description": "벌처 한 대로 {stages}단계를 깨는 컨트롤 맵. 1~{players}인.\n깰 때마다 미네랄을 받아 강화합니다.",
+    "description": "벌처 한 대씩 몰고 {stages}단계를 깨는 컨트롤 맵. 1~{players}인.\n깰 때마다 미네랄을 받아 강화합니다.",
     "forces": {"players": "\u0004벌처", "foes": "\u0007적"},
     "objectives": "\u0003벌처 끝장 컨트롤\u0002\n\u0004{stages}단계\u0002를 모두 깨면 \u0007승리\u0002합니다.\n\n- 한 단계를 깰 때마다 미네랄 \u0004{reward}\u0002을 받고, 죽은 벌처도 살아납니다.\n- 공업, 방업, 속업이 모두 미네랄 \u00041\u0002입니다. 맵 아래 건물에서 합니다. 속업은 \u0004머신샵\u0002에 있습니다.\n- 쉬는 시간은 없습니다. 깨자마자 다음 적이 왼쪽에서 걸어옵니다.\n- 모두 죽으면 바로 \u0006패배\u0002합니다.",
     "briefing": [
-      "벌처 한 대로 몰려오는 적을 모두 잡는 맵입니다.",
+      "벌처 한 대씩 몰고 몰려오는 적을 모두 잡는 맵입니다.",
       "서서 싸우면 집니다.\n한 대 쏘고, 빠지고, 다시 쏘세요.",
       "깰 때마다 미네랄을 받습니다. 적이 걸어오는 동안 공업, 방업, 속업 가운데 골라 올리세요.\n속업은 머신샵에 있습니다."
     ],
     "intro": "벌처가 나오면 \u0003준비\u0002하세요. 적은 \u0003왼쪽 끝\u0002에서 걸어옵니다.",
     "cleared": "\u0007클리어! \u0002미네랄 \u0004+{reward}\u0002. 적이 오기 전에 \u0003강화\u0002하세요.",
     "failed": "\u0006모두 죽었습니다. \u0002다시 도전하세요.",
-    "victory": "\u0007{stages}단계를 모두 깼습니다! \u0002벌처 하나로 끝까지 왔습니다.",
+    "victory": "\u0007{stages}단계를 모두 깼습니다! \u0002끝까지 살아남았습니다.",
     "stage_line": "\u0003{number}단계 - \u0004{title}\u0002\n{tip}"
   }
 }
