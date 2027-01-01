@@ -1,0 +1,160 @@
+{
+  "concept": "밀림 속 옛 신전. 넷이 함께 짐승을 피하다가, 배가 오면 선착장까지 뛰어가 탄다. 우리 편끼리는 안 싸운다.",
+  "players": 4,
+  "difficulty": "어려움",
+  "goal": {
+    "kind": "escape",
+    "exits": {"unit": "Zerg Beacon", "name": "배 타는 곳", "at": [[47, 8], [13, 55]]},
+    "last": "1:10",
+    "enough": 1,
+    "text": {
+      "open": "{초록}배가 왔습니다! {기본}{탈출시간} 안에 {노랑}배 타는 곳{기본}으로 뛰세요.",
+      "hunt": "배가 왔습니다.",
+      "out": "{초록}배에 탔습니다! {기본}남은 사람을 기다립니다.",
+      "win": "{초록}배를 타고 섬을 떠났습니다!",
+      "late": "{빨강}배가 떠났습니다. 타지 못했습니다.",
+      "lose": "배가 떠났습니다."
+    }
+  },
+  "rules": {"first": 0, "caught": "out", "respawn": 0, "vision": "crew", "board": "crew"},
+  "events": [
+    {"at": "4:00", "do": "say", "say": "{노랑}배가 4분 뒤에 옵니다. {기본}{흰색}북쪽 폭포{기본}와 {흰색}남쪽 늪{기본}, 두 곳에 섭니다."},
+    {"at": "1:00", "do": "hunter", "form": 2, "say": "{빨강}거대한 짐승이 깨어났습니다! {기본}돌 거미로 막아도 금방 부숩니다."}
+  ],
+  "size": [64, 64],
+  "ground": {
+    "how": "mix",
+    "tileset": 4,
+    "wall": 2,
+    "floor": 16,
+    "mat": 11,
+    "block": "2210",
+    "patches": [{"rect": [27, 28, 10, 5], "terrain": 11}]
+  },
+  "rooms": [
+    {"name": "야영지", "rects": [[5, 5, 18, 12]], "cut": 3},
+    {"name": "북쪽 폭포", "rects": [[36, 5, 22, 11]], "cut": 2},
+    {"name": "신전", "rects": [[23, 25, 18, 14]], "how": "rect"},
+    {"name": "서쪽 무덤", "rects": [[5, 27, 9, 18]], "cut": 2},
+    {"name": "동쪽 절벽", "rects": [[50, 24, 9, 20]], "cut": 2},
+    {"name": "남쪽 늪", "rects": [[5, 50, 24, 9]], "cut": 2},
+    {"name": "짐승 굴", "rects": [[40, 50, 19, 9]], "cut": 2}
+  ],
+  "doors": [
+    {"a": {"at": [24, 10], "wall": "E"}, "b": {"at": [34, 10], "wall": "W"}, "walk": 3},
+    {"a": {"at": [9, 18], "wall": "S"}, "b": {"at": [9, 25], "wall": "N"}, "walk": 2},
+    {"a": {"at": [38, 17], "wall": "S"}, "b": {"at": [38, 23], "wall": "N"}, "walk": 2},
+    {"a": {"at": [53, 17], "wall": "S"}, "b": {"at": [53, 22], "wall": "N"}, "walk": 3},
+    {"a": {"at": [15, 34], "wall": "E"}, "b": {"at": [21, 34], "wall": "W"}, "walk": 2},
+    {"a": {"at": [42, 31], "wall": "E"}, "b": {"at": [48, 31], "wall": "W"}, "walk": 2},
+    {"a": {"at": [25, 40], "wall": "S"}, "b": {"at": [25, 48], "wall": "N"}, "walk": 2},
+    {"a": {"at": [9, 46], "wall": "S"}, "b": {"at": [9, 48], "wall": "N"}, "walk": 3},
+    {"a": {"at": [54, 45], "wall": "S"}, "b": {"at": [54, 48], "wall": "N"}, "walk": 2},
+    {"a": {"at": [30, 54], "wall": "E"}, "b": {"at": [38, 54], "wall": "W"}, "walk": 3},
+    {
+      "a": {"at": [3, 11], "wall": "W", "say": "덩굴 구멍을 지나 {흰색}야영지{기본}로 왔습니다."},
+      "b": {"at": [60, 54], "wall": "E", "say": "덩굴 구멍을 지나 {흰색}짐승 굴{기본}로 왔습니다."},
+      "for": "crew"
+    },
+    {
+      "a": {"at": [46, 3], "wall": "N", "say": "덩굴 구멍을 지나 {흰색}북쪽 폭포{기본}로 왔습니다."},
+      "b": {"at": [20, 60], "wall": "S", "say": "덩굴 구멍을 지나 {흰색}남쪽 늪{기본}로 왔습니다."},
+      "for": "crew"
+    },
+    {
+      "a": {"at": [60, 34], "wall": "E", "say": "덩굴 구멍을 지나 {흰색}동쪽 절벽{기본}로 왔습니다."},
+      "b": {"at": [3, 36], "wall": "W", "say": "덩굴 구멍을 지나 {흰색}서쪽 무덤{기본}로 왔습니다."},
+      "for": "crew"
+    }
+  ],
+  "starts": [[10, 13], [13, 13], [16, 13], [19, 12]],
+  "nest": [50, 55],
+  "scenery": [
+    {"unit": "Protoss Pylon", "at": [24, 26], "name": "빛바랜 돌기둥"},
+    {"unit": "Protoss Shield Battery", "at": [55, 8], "name": "이끼 낀 제단"}
+  ],
+  "runner": {"unit": "Terran Ghost", "name": "탐험가", "hp": 700, "damage": 70},
+  "forms": [
+    {"unit": "Protoss Zealot", "name": "신전 지기", "catches": 0, "hp": 2600, "damage": 120},
+    {
+      "unit": "Gui Montag (Firebat)",
+      "name": "불을 지르는 자",
+      "catches": 1,
+      "hp": 3600,
+      "damage": 70,
+      "armor": 5,
+      "say": "{노랑}한 명을 잡아 더 단단해졌습니다."
+    },
+    {
+      "unit": "Torrasque (Ultralisk)",
+      "name": "거대한 짐승",
+      "catches": 2,
+      "hp": 9000,
+      "damage": 400,
+      "armor": 10,
+      "say": "{노랑}두 명을 잡아 거대해졌습니다."
+    }
+  ],
+  "blockers": [{"unit": "Fenix (Dragoon)", "name": "돌 거미", "hp": 2600, "armor": 25}],
+  "props": [
+    {"unit": "Fenix (Dragoon)", "at": [19, 8]},
+    {"unit": "Fenix (Dragoon)", "at": [8, 8]},
+    {"unit": "Fenix (Dragoon)", "at": [40, 12]},
+    {"unit": "Fenix (Dragoon)", "at": [52, 12]},
+    {"unit": "Fenix (Dragoon)", "at": [27, 35]},
+    {"unit": "Fenix (Dragoon)", "at": [37, 27]},
+    {"unit": "Fenix (Dragoon)", "at": [8, 32]},
+    {"unit": "Fenix (Dragoon)", "at": [10, 40]},
+    {"unit": "Fenix (Dragoon)", "at": [54, 28]},
+    {"unit": "Fenix (Dragoon)", "at": [53, 39]},
+    {"unit": "Fenix (Dragoon)", "at": [20, 54]},
+    {"unit": "Fenix (Dragoon)", "at": [25, 56]},
+    {"unit": "Fenix (Dragoon)", "at": [44, 53]}
+  ],
+  "numbers": {"scatter": "0:25", "survive": "6:00"},
+  "computer": {"when": "always", "waves": [{"at": 0, "form": 0}, {"at": 70, "form": 1}]},
+  "hunter": {"remember": 2, "wander": 9, "clue": 4},
+  "text": {
+    "title": "{초록}밀림에서 배 타기",
+    "description": "넷이 함께 신전 지기를 피하다가 배가 오면 타고 떠나세요. 잡히면 그 판은 끝입니다. 1~4인.",
+    "crew": "탐험가",
+    "infected": "신전",
+    "leaderboard": "남은 탐험가",
+    "objectives": "{노랑}탐험가{기본}: 시계가 0이 되면 배가 옵니다. {초록}배 타는 곳에 닿으면 이깁니다.{기본}|돌길은 신전 지기도 지나지만 {흰색}덩굴 구멍{기본}은 탐험가만 지납니다.|배는 {흰색}북쪽 폭포{기본}와 {흰색}남쪽 늪{기본} 두 곳에 {흰색}{탈출시간}{기본} 동안 섭니다.|{빨강}신전 지기에게 닿으면 바로 끝입니다.{기본} 남은 사람이 배를 타면 함께 이깁니다.|{흰색}돌 거미{기본}는 가까이 가면 움직일 수 있습니다. 길에 세우면 쫓아오는 것이 막힙니다.|넷이 모여 쏘면 신전 지기를 잡을 수 있습니다.",
+    "briefing": [
+      "배가 올 때까지 신전 지기를 피해 다녀야 합니다. 사람끼리는 싸우지 않습니다.",
+      "{준비시간} 뒤 남동쪽 굴에서 신전 지기가 나옵니다.",
+      "길이 넓어 돌 거미 하나로는 다 막히지 않습니다. 둘을 나란히 세우세요.",
+      "배는 두 곳에 섭니다. 가까운 쪽으로 가세요."
+    ],
+    "messages": {
+      "start": "{노랑}{준비시간} 뒤 신전 지기가 나옵니다. {기본}남동쪽에서 멀어지세요.",
+      "hide": "벽에 난 {노랑}덩굴 구멍{기본}은 탐험가만 지날 수 있습니다. 쫓기면 들어가세요.",
+      "go": "{빨강}신전 지기가 나왔습니다! {기본}배가 올 때까지 {버틸시간} 버티세요.",
+      "picked": null,
+      "caught": "{빨강}잡혔습니다. {기본}남은 사람이 배를 타면 함께 이깁니다.",
+      "got": null,
+      "borrow": "이 방에 있는 동안 돌 거미를 움직일 수 있습니다. {노랑}길에 세워 막으세요.",
+      "left": "{노랑}탐험가가 {수}명 남았습니다.",
+      "last_one": "{빨강}혼자 남았습니다! {기본}배만 타면 모두 이깁니다.",
+      "minute": "{노랑}1분 뒤에 배가 옵니다. {기본}배 타는 곳 가까이로 가세요.",
+      "zombie_dead": null,
+      "more": "{빨강}불을 지르는 자가 나왔습니다!",
+      "win_time": null,
+      "win_kill": "{초록}신전 지기를 모두 잡았습니다!",
+      "win_infected": null,
+      "lose_time": null,
+      "lose_alone": null,
+      "lose_dead": "{빨강}모두 잡혔습니다."
+    }
+  },
+  "sounds": {
+    "door": ["sound\\Misc\\Button.wav", 300],
+    "caught": ["sound\\Misc\\Buzz.wav", 600],
+    "got": ["sound\\Misc\\TRescue.wav", 900],
+    "evolve": ["sound\\Zerg\\Ultra\\ZUlRdy00.wav", 1200],
+    "go": ["sound\\Misc\\PRescue.wav", 900],
+    "win": ["sound\\Protoss\\Zealot\\PZeYes00.wav", 1200],
+    "lose": ["sound\\Misc\\ZRescue.wav", 1500]
+  }
+}

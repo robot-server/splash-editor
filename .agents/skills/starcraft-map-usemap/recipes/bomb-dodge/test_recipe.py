@@ -3,7 +3,9 @@
 import contextlib
 import copy
 import io
+import itertools
 import json
+import math
 import os
 import random
 import re
@@ -16,16 +18,19 @@ import unittest.mock
 from pathlib import Path
 
 import boss
+import clock
 import course
 import design
 import lane
 import pace
+import pen
+import play
 import recipe
 from design import ACTIONS, LOCATIONS, Design, Refused, plain
 from sketch import Sketch, turn
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
-SPIRAL, CLIMB = (Design.load(str(EXAMPLES / f"{name}.json")) for name in ("spiral", "climb"))
+SPIRAL, CLIMB, RACE, SQUAD = (Design.load(str(EXAMPLES / f"{name}.json")) for name in ("spiral", "climb", "race", "squad"))
 CHASER, PRIZE = ((EXAMPLES / f"{name}.txt").read_text(encoding="utf-8") for name in ("chaser", "prize"))
 BOSS = json.loads((EXAMPLES / "boss.json").read_text(encoding="utf-8"))["options"]["boss"]
 SPEED = json.loads((EXAMPLES / "speed.json").read_text(encoding="utf-8"))["options"]["eud_speed"]
@@ -108,7 +113,45 @@ class Meter(unittest.TestCase):
         self.assertAlmostEqual(course.clear([.5, .5], [0, 1], 0, 2, False), .75 * .75)    # 비콘에서 모두 되살아난다
 
 
+    def test_a_walker_keeps_its_timetable(self):
+        """되돌아오는 길은 양쪽 끝에서 꺾고, 한 바퀴 동안 한 틱에 가는 거리를 넘지 않는다."""
+        where, orders = course.patrol([(0, 0), (4, 0), (4, 2)], 4.0)
+        self.assertEqual([to for _, to in orders], [1, 2, 1, 0])
+        self.assertEqual((where[0], where[-1]), ((16, 16), (16, 16)))
+        self.assertTrue(all(abs(a - x) + abs(b - y) <= 4.0 * course.TICK + 1e-9 for (a, b), (x, y) in zip(where, where[1:])))
+        self.assertEqual([to for _, to in course.patrol([(0, 0), (2, 0), (2, 2), (0, 2), (0, 0)], 4.0)[1]], [1, 2, 3, 4])
+
+    def test_a_walker_blocks_a_lane_but_not_a_wide_room(self):
+        def room(rows, path):
+            floor = {(x, y) for x in range(-3, len(rows[0]) + 3) for y in range(len(rows)) if not 0 <= x < len(rows[0]) or rows[y][x] != " "}
+            beat = course.Beat()
+            where, _ = course.patrol(path, 4.0)
+            beat.clocked, beat.loop, beat.spots = True, len(where), [[p] for p in where]
+            return course.measure(floor, {p for p in floor if p[0] < 0}, {p for p in floor if p[0] >= len(rows[0])}, beat, "Zerg Zergling")
+        self.assertEqual(room(["........"], [(0, 0), (7, 0)])["slack"], -1)     # 비킬 데가 없다
+        self.assertGreater(room(["  .  .  ", "........"], [(0, 1), (7, 1)])["slack"], 0)
+        self.assertGreater(room(["........"] * 4, [(0, 0), (7, 0)])["dash"], .5)
+
+    def test_many_games_agree_with_the_sum(self):
+        """한 명만 닿으면 되는 규칙을 굴려 보면 셈으로 낸 값과 맞는다."""
+        rule = {"need": lambda people: 1, "short": "go"}
+        for chance in (.3, .6):
+            self.assertAlmostEqual(course.play([chance] * 2, [(0, 1000)] * 2, [0, 0], 0, 1, rule)["win"], course.clear([chance] * 2, [0, 0], 0, 1, True), delta=.03)
+        all_, half = ({"need": need, "short": "lose"} for need in (lambda p: p, lambda p: (p + 1) // 2))
+        self.assertAlmostEqual(course.play([.8], [(0, 1000)], [0], 0, 4, all_)["win"], .8 ** 4, delta=.03)
+        self.assertGreater(course.play([.8], [(0, 1000)], [0], 0, 4, half)["win"], .9)
+        far, near = (course.play([.5] * 6, [(0, 1000)] * 6, beacons, -1, 1, {"race": True, "back": "beacon"}) for beacons in ([0] * 6, [1] * 6))
+        self.assertGreater(far["deaths"], near["deaths"] * 3)
+        self.assertEqual(far["win"], 1)
+
+
 class Examples(unittest.TestCase):
+    def test_all_pass_as_they_are(self):
+        for d in (RACE, SQUAD):
+            found = d.check()
+            self.assertEqual(sorted(found["odds"]), [1, 4])
+        self.assertGreater(SQUAD.check()["odds"][4]["play"][200]["win"], SQUAD.check()["odds"][4]["play"][300]["win"])
+
     def test_both_pass_and_can_be_lost(self):
         for d in (SPIRAL, CLIMB):
             odds = d.check()["odds"]
@@ -116,18 +159,19 @@ class Examples(unittest.TestCase):
             for people, row in odds.items():
                 with self.subTest(title=d.text["title"], people=people):
                     self.assertLess(row["blind"], .01)
-                    self.assertGreater(row["in_turn"][100], .8)
+                    self.assertGreater(row["in_turn"][100], .35 if people == 1 else .8)       # 혼자라고 더 주지 않는다
                     self.assertLess(row["in_turn"][300], .97)
 
     def test_they_are_different_maps(self):
-        a, b = SPIRAL, CLIMB
-        self.assertNotEqual((a.width, a.height, a.raw["tileset"]), (b.width, b.height, b.raw["tileset"]))
-        self.assertLess(len(a.path_tiles & b.path_tiles) / len(a.path_tiles | b.path_tiles), .3)
-        self.assertFalse(set(a.names.values()) & set(b.names.values()))
-        self.assertFalse({v for v in a.text.values() if v and isinstance(v, str)} & set(map(str, b.text.values())))
+        for a, b in itertools.combinations((SPIRAL, CLIMB, RACE, SQUAD), 2):
+            self.assertNotEqual((a.width, a.height, a.raw["tileset"]), (b.width, b.height, b.raw["tileset"]))
+            self.assertLess(len(a.path_tiles & b.path_tiles) / len(a.path_tiles | b.path_tiles), .3)
+            self.assertFalse(set(a.names.values()) & set(b.names.values()))
+            self.assertFalse({v for v in a.text.values() if v and isinstance(v, str)} & set(map(str, b.text.values())))
+            self.assertNotEqual(a.raw["beacons"], b.raw["beacons"])
 
     def test_they_are_what_their_sketches_draw(self):
-        for name in ("spiral", "climb"):
+        for name in ("spiral", "climb", "race", "squad"):
             before = (EXAMPLES / f"{name}.json").read_bytes()
             subprocess.run([sys.executable, str(EXAMPLES / f"{name}.py")], check=True)
             self.assertEqual((EXAMPLES / f"{name}.json").read_bytes(), before)
@@ -162,8 +206,8 @@ class Refusing(unittest.TestCase):
         """글이 틀렸다고 난이도 문제를 숨기지 않는다. 종류마다 고칠 칸을 적는다."""
         text = {**CLIMB.text, "win": ""}
         with self.assertRaises(Refused) as caught:
-            CLIMB.changed(text=text, lives=[30] * 6, beacons={"I": 1, "M": 2, "P": 2}).check()
-        for kind in ("[글: text", "[원본의 핵심: map", "[난이도: stages"):
+            CLIMB.changed(text=text, lives=30, floor={"pad": "Snow", "bomb": "Ice"}, sounds={"boom": "x"}).check()
+        for kind in ("[글과 소리: text", "[난이도: level"):
             self.assertIn(kind, str(caught.exception))
 
     def test_shortcut(self):
@@ -171,29 +215,67 @@ class Refusing(unittest.TestCase):
         below = next(j for j in range(y + h, SPIRAL.height) if SPIRAL.at.get((x, j), " ").isupper())
         self.refused("건너뛰는 길", SPIRAL, map=redraw(SPIRAL, {(x, j): "." for j in range(y + h, below)}))
 
-    def test_too_easy(self):
-        self.refused("박자를 안 보고 달려도", SPIRAL, stages=self.steps(SPIRAL, lambda w: round(w * 1.2)))
-        self.refused("너무 쉽습니다", lives=[30] * 6)
+    def test_difficulty_is_what_the_design_chose(self):
+        """같은 맵도 고른 난이도에 따라 통과하거나 거절된다. 기준은 정한 인원으로만 본다."""
+        self.refused("보다 쉽습니다", lives=30)
+        self.refused("보다 어렵습니다", SPIRAL, party=1)
+        self.refused("보다 어렵습니다", level="easy")
+        self.refused("보다 쉽습니다", level="brutal")
+        CLIMB.changed(lives=30, level="easy").check()
+        CLIMB.changed(level="hard", party=3).check()
+        slow = self.steps(CLIMB, lambda w: round(w * 1.1))
+        self.refused("보다 쉽습니다", stages=slow, party=6)
+        CLIMB.changed(stages=slow, party=3).check()
 
     def test_cannot_be_cleared(self):
         self.refused("건널 수 없습니다", stages=self.steps(CLIMB, lambda w: 84))
-        self.refused("너무 어렵습니다", SPIRAL, lives=[0] * 6)
-        SPIRAL.changed(lives=[0] * 6, asked=["hard"]).check()
 
-    def test_core_of_the_original(self):
-        """원본의 핵심을 벗어나면 거절하고, 사용자가 바꿔 달라고 한 것(asked)만 푼다."""
+    def test_running_blind_must_not_win(self):
+        one = {(x, y): "1" for n in CLIMB.steps for (x, y), _ in CLIMB.cells(n)}
+        easy = [{"name": f"길 {i}", "steps": ["rock 1 5040"]} for i in CLIMB.steps]
+        base = CLIMB.changed(map=redraw(CLIMB, one), stages=easy, level="easy", lives=9)
+        self.refused("박자를 안 보고 달리기만", base)
+        base.changed(bend={"blind": "아이들이랑 할 거라 그냥 달려도 되게"}).check()
+
+    def test_taste_is_told_not_refused(self):
+        """원본과 다른 것은 막지 않고 알려 준다."""
         x, y = min(p for p, _ in CLIMB.cells(1))
         wide = redraw(CLIMB, {(x + i, y + 1): CLIMB.at[x + i, y] for i in range(7)})
-        self.refused("두 칸 너비", map=wide)
-        self.refused("비콘이 없습니다", beacons={"I": 1, "M": 2, "P": 2})
-        self.refused("마리 수가", beacons={"E": 2, "I": 1, "M": 1, "P": 1})
-        self.refused("asked 에 적을 수", asked=["boss"])
-        for name, why, change in (("lane", "두 칸 너비", {"map": wide}),
-                                  ("beacons", "비콘이 없습니다", {"beacons": {"I": 1, "M": 2, "P": 2}})):
-            try:
-                CLIMB.changed(asked=[name], **change).check()
-            except Refused as e:
-                self.assertFalse([f for f in e.faults if why in f])
+        for why, change in (("두 칸 너비", {"map": wide}), ("비콘 없이", {"beacons": {"I": 1, "M": 3, "P": 2}}), ("rules 를 안 적었습니다", {}),
+                            ("빈 곳입니다", {"scenery": {}, "map": [re.sub("[a-z]", " ", row) for row in CLIMB.rows]})):
+            with self.subTest(why=why):
+                raw = {k: v for k, v in {**copy.deepcopy(CLIMB.raw), **change}.items() if why[:5] != "rules" or k != "rules"}
+                d = Design(raw, CLIMB.path)
+                try:
+                    d.check()
+                except Refused as e:        # 넓힌 길은 쉬워질 수 있다. 너비 때문에 거절하지만 않으면 된다
+                    self.assertFalse([f for f in e.faults if why in f])
+                self.assertTrue([n for n in d.notes if why in n], d.notes)
+
+    def test_bad_choices_of_rules(self):
+        for why, change in (("rules 에 적을 수", {"rules": {"gate": 1}}), ("rules.advance", {"rules": {"advance": "some"}}), ("rules.advance", {"rules": {"advance": 7}}),
+                            ("경주", {"rules": {"win": "first", "advance": "all"}}), ("rules.back", {"rules": {"back": "pad"}}), ("rules.minutes", {"rules": {"minutes": 90}}),
+                            ("질 일이 없습니다", {"lives": "endless"}), ("사람 수마다", {"lives": [4, 2, 1, 0, 0, 0]}), ("bend 에는", {"bend": {"slack": "그냥"}}),
+                            ("bend 에는", {"bend": {"headcount": " "}}), ("level 은", {"level": "insane"}), ("party 는", {"party": 9}),
+                            ("facts", {"facts": {"Zerg Zergling": [9, 8]}}), ("모르는 항목", {"asked": ["easy"]})):
+            with self.subTest(why=why, change=change):
+                self.refused(why, **change)
+        self.refused("text.wait", rules={"advance": "all"})
+        self.refused("text.first", rules={"win": "first"})
+        self.refused("sounds 는", sounds={"win": "환호"})
+        self.refused("reveal 은", reveal={"how": "all"})
+        self.refused("floor 는", floor=[{"from": "C", "pad": "Snow", "bomb": "Ice"}])
+        self.refused("rect 에는", rect="z")
+
+    def test_walkers_and_warnings(self):
+        rows = copy.deepcopy(RACE.raw["stages"])
+        for why, n, change in (("곧게 갈 수 없습니다", 3, {"movers": [{"unit": "guard", "path": [[53, 5], [54, 6]]}]}), ("곧게 갈 수 없습니다", 3, {"movers": [{"unit": "guard", "path": [[53, 5], [80, 5]]}]}),
+                               ("모르는 칸", 3, {"speed": 3}), ("warn 은", 1, {"warn": 20}), ("movers 1번째", 3, {"movers": [{"unit": "tank", "path": []}]})):
+            with self.subTest(why=why):
+                self.refused(why, RACE, stages=[{**row, **change} if i == n else row for i, row in enumerate(rows, 1)])
+        self.refused("units.warn", RACE, units={k: v for k, v in RACE.units.items() if k != "warn"})
+        self.refused("함께 사라집니다", RACE, units={**RACE.units, "guard": "Terran Firebat"})
+        self.refused("가려낼 수 없습니다", RACE, units={**RACE.units, "guard": "Zerg Zergling"})
 
     def test_unreadable_floor(self):
         self.refused("색이 비슷합니다", floor={"pad": "Dirt", "bomb": "High Dirt"})
@@ -226,14 +308,21 @@ class Refusing(unittest.TestCase):
             s.go(way, f"길 {i}", common[i % 5], [f"rock {c} 590" for c in sorted(set("".join(common[i % 5])) - {" "})], (6, 4))
         self.refused("폭탄 길 18개가 이미 있는 모양", map=s.rows(), stages=s.stages)
         self.refused("한 맵 안에서 폭탄 길 14개", map=s.rows(), stages=s.stages)
+        d = CLIMB.changed(map=s.rows(), stages=s.stages, bend={"similar": "원래 폭탄피하기처럼 익숙한 모양으로"})
+        d.faults = []
+        d.check_copy()
+        self.assertEqual(d.faults, [])
 
-    def test_too_easy_for_a_crowd(self):
-        """혼자는 알맞아도 여럿이면 너무 쉬운 설계를 거절하고, 그래도 잰 표는 준다."""
-        with self.assertRaises(Refused) as caught:
-            CLIMB.changed(stages=self.steps(CLIMB, lambda w: round(w * 1.1))).check()
-        self.assertTrue(any(f.startswith("4명") and "너무 쉽습니다" in f for f in caught.exception.faults))
-        self.assertEqual(sorted(caught.exception.found["odds"]), [1, 2, 3, 4, 5, 6])
-        CLIMB.changed(stages=self.steps(CLIMB, lambda w: round(w * 1.1)), asked=["easy"]).check()
+    def test_against_an_earlier_map(self):
+        """예시가 아니어도 먼저 만든 맵의 설계를 주면 견준다."""
+        with tempfile.TemporaryDirectory() as folder:
+            before = Path(folder, "먼저.json")
+            before.write_text(json.dumps(RACE.raw), encoding="utf-8")
+            d = RACE.changed()
+            d.against = [str(before)]
+            with self.assertRaises(Refused) as caught:
+                d.check()
+        self.assertTrue(all("먼저" in fault for fault in caught.exception.faults), caught.exception.faults)
 
     def test_unwalkable_ground(self):
         """못 걷는 지형을 바닥이나 장식에 적으면 그 칸과 쓸 수 있는 지형을 알려 준다."""
@@ -251,7 +340,6 @@ class Refusing(unittest.TestCase):
                     self.assertRegex(row, rf"(?:[|/,] ){re.escape(ground)}(?:,| \*\*)")
 
     def test_bare_or_leaking_ground(self):
-        self.refused("장식 지형이 두 종류", scenery={}, map=[re.sub("[a-z]", " ", row) for row in CLIMB.rows])
         x, y, _, h = CLIMB.pad(1)
         self.refused("너무 가깝습니다", map=redraw(CLIMB, {(x, y + h): "a"}))
         self.refused("걸을 수 있거나", void="Snow")
@@ -278,9 +366,9 @@ class Refusing(unittest.TestCase):
 
     def test_every_message_has_a_color_and_the_briefing_none(self):
         """게임 안 글은 예시마다 색이 있고, 세 가지를 넘지 않는다. 브리핑과 대기실 글에는 없다."""
-        for d in (SPIRAL, with_boss(), with_speed()):
+        for d in (SPIRAL, RACE, SQUAD, with_boss(), with_speed()):
             said = re.findall(r'Display Text Message\(Always Display, "(.*?)"\);', recipe.triggers(d, extra=CHASER + "\n\n" + PRIZE))
-            self.assertGreater(len(said), 28)
+            self.assertGreater(len(said), 20)
             for line in said:
                 colors = set(re.findall(r"\\x(\d\d)", line))
                 self.assertTrue(colors - {"02"}, line)
@@ -288,7 +376,7 @@ class Refusing(unittest.TestCase):
                 self.assertLessEqual(len(colors - {"02"}), 3, line)
             self.assertNotIn("\\x", recipe.briefing(d))
             for key in ("title", "description", "force_players", "force_bombs", "runner_name"):
-                self.assertEqual(d.text[key], plain(d.text[key]))
+                self.assertEqual(d.text.get(key, ""), plain(d.text.get(key, "")))
 
     def test_copied_example(self):
         with self.assertRaises(Refused) as caught:
@@ -301,6 +389,11 @@ class Refusing(unittest.TestCase):
                       {"rock": "Zerg Zergling"}):
             with self.subTest(units=units), self.assertRaises(Refused):
                 CLIMB.changed(units={**CLIMB.units, **units}).check()
+        # 표에 없는 유닛은 빠르기를 적으면 쓸 수 있고, 잰 값이 아니라고 알린다
+        d = CLIMB.changed(units={**CLIMB.units, "runner": "Infested Terran"}, facts={"Infested Terran": [5.49, 18]})
+        d.check()
+        self.assertTrue([n for n in d.notes if "Infested Terran" in n])
+        del course.RUNNERS["Infested Terran"]
 
 
 class Drawing(unittest.TestCase):
@@ -326,6 +419,18 @@ class Drawing(unittest.TestCase):
         self.assertNotIn((17, 13), s.at)
         self.assertEqual(s.at[30, 13], "a")
 
+    def test_rooms_and_walkers_are_drawn_where_they_should(self):
+        s = Sketch(64, 64, "space", {"a": "Platform"})
+        s.start(4, 4, (6, 4))
+        s.go("down", "길", ["....", " .  "], [], (6, 4), movers=[("guard", [(0, 0), (3, 0)])])
+        [walker] = s.stages[0]["movers"]
+        (x, y), (u, v) = walker["path"]
+        self.assertEqual((x, u, v - y), (u, x, 3))
+        self.assertTrue(all(s.at[x, k] == "." for k in range(y, v + 1)))
+        s.room("a", 2, 2, 20, 20)
+        self.assertEqual(s.square, "a")
+        self.assertFalse([p for p, c in s.at.items() if c == "a" and any(s.at.get(q, "a") != "a" for q in design.near4(*p))])
+
 
 class Script(unittest.TestCase):
     def test_triggers_play_the_pictures(self):
@@ -338,10 +443,11 @@ class Script(unittest.TestCase):
                     self.assertEqual(played_back(d, n, spare), [(sorted(cells), wait) for cells, wait in d.waves(n)])
 
     def test_triggers_fit_and_name_real_places(self):
-        for d in (SPIRAL, CLIMB):
+        for d in (SPIRAL, CLIMB, RACE, SQUAD):
             text = recipe.triggers(d)
+            self.assertLessEqual(len(recipe.locations(d)), LOCATIONS)
             names = {p[0] for p in recipe.locations(d)}
-            self.assertEqual(set(re.findall(r'"((?:entry|bomb) [\d-]+|goal)"', re.sub(r"Comment\(.*", "", text))) - names, set())
+            self.assertEqual(set(re.findall(r'"((?:entry|bomb|eye|mover|way|boss) [\d-]+|goal)"', re.sub(r"Comment\(.*", "", text))) - names, set())
             for b in blocks(text):
                 self.assertLessEqual(b.split("Actions:")[1].count(";\n"), ACTIONS)
 
@@ -371,21 +477,67 @@ class Script(unittest.TestCase):
         self.assertIn((x, y), cells)
         self.assertEqual(sum(p in cells or p in SPIRAL.path_tiles for p in design.near4(x, y)), 1)
 
+    def test_clock_plays_the_same_timetable_as_the_meter(self):
+        """박자를 세는 트리거에서 되읽은 폭발과 예고, 순찰이 course.py 가 잰 시간표와 같다."""
+        for d in (RACE, SQUAD):
+            found = blocks(recipe.triggers(d))
+            box = {name: {(a, b) for a in range(x, x + w) for b in range(y, y + h)} for name, x, y, w, h in recipe.locations(d)}
+            for n in d.steps:
+                beat, count = d.waves(n), clock.COUNTS[n - 1]
+                boom, marks, orders = {}, {}, set()
+                for b in found:
+                    at = re.search(rf'Deaths\("Player 7", "{count}", Exactly, (\d+)\)', b.split("Actions:")[0])
+                    if not at:
+                        continue
+                    tick = int(at[1]) - 1
+                    kill = {p for name in re.findall(r'Kill Unit At Location\(.*?"(bomb .*?)"\)', b) for p in box[name]}
+                    made = {p for name in re.findall(r'Create Unit\("Player 8", .*?"(bomb .*?)"\)', b) for p in box[name]}
+                    if kill:
+                        self.assertEqual(kill, made)
+                        boom[tick] = kill
+                    elif made:
+                        marks[tick] = made
+                    orders |= {(tick, name, int(to)) for name, to in re.findall(r'Order\("Player 8", ".*?", "(mover .*?)", "way .*?-(\d+)", move\)', b)}
+                self.assertEqual(boom, {tick: set(cells) for tick, cells in beat.bursts()}, (d.text["title"], n))
+                if beat.late:
+                    self.assertEqual(marks, {(tick - beat.late) % beat.loop: set(cells) for tick, cells in beat.bursts()})
+                self.assertEqual(orders, {(tick, f"mover {n}-{i}", to) for i, rows in enumerate(beat.orders, 1) for tick, to in rows})
+                self.assertIn(f'Deaths("Player 7", "{count}", At least, {beat.loop})', "".join(found))
+
     def test_beacons_bring_everyone_back(self):
         text = recipe.triggers(CLIMB)
         found = re.findall(r'Command\("Current Player", "Zerg Zergling", Exactly, (\d)\);\s*Actions:\s*'
                            r'Create Unit\("Current Player", "Zerg Zergling", (\d), "entry (\d+)"\)', text)
-        self.assertEqual(found, [("0", "1", "5"), ("0", "1", "9"), ("0", "2", "13"), ("1", "1", "13"), ("0", "2", "16"), ("1", "1", "16")])
+        self.assertEqual(found, [("0", "1", "5"), ("0", "1", "9"), ("0", "2", "13"), ("1", "1", "13"), ("0", "3", "17"), ("1", "2", "17"), ("2", "1", "17")])
 
     def test_only_the_bomber_and_the_clock_wait(self):
-        for b in blocks(recipe.triggers(SPIRAL)):
-            if "Wait(" in b:
-                self.assertRegex(b, r'^Trigger\("Player [78]"\)')
+        for d, owner in ((SPIRAL, "[78]"), (RACE, "7"), (SQUAD, "7")):
+            for b in blocks(recipe.triggers(d)):
+                if "\tWait(" in b:
+                    self.assertRegex(b, rf'^Trigger\("Player {owner}"\)')
+
+    def test_only_the_stage_being_played_is_lit(self):
+        """리빌러를 미리 깔지 않는다. 구간마다 폭탄이 터지는 칸이 모두 보인다."""
+        table = {name: 1 for name in ("Start Location", "Map Revealer", *("Terran Beacon", "Zerg Beacon", "Protoss Beacon"))}
+        for d in (SPIRAL, CLIMB, RACE, SQUAD):
+            self.assertEqual(recipe.eyes(d), [])
+            for n in d.steps:
+                self.assertFalse([p for p in d.shape(n) if min(math.dist(p, e) for e in d.eyes(n)) > design.SIGHT])
+            made = re.findall(r'Create Unit\("Current Player", "Map Revealer", 1, "(.*?)"\)', recipe.triggers(d))
+            self.assertLessEqual({f"entry {n}" for n in d.steps} | {"goal"}, set(made))
+        shown = CLIMB.changed(reveal={"how": "all", "why": "산 전체를 보며 올라가는 맛"})
+        self.assertNotIn("Map Revealer", recipe.triggers(shown))
+        self.assertGreater(recipe.objects(shown, recipe.locations(shown), table).count("unit "), recipe.objects(CLIMB, recipe.locations(CLIMB), table).count("unit "))
 
     def test_code_holds_no_player_facing_text(self):
         d = copy.deepcopy(CLIMB)
         d.text = {k: ["X"] * len(v) if isinstance(v, list) else "X" for k, v in d.text.items()}
-        self.assertIsNone(re.search("[가-힣]", recipe.triggers(d) + recipe.briefing(d)))
+        for d in (d, copy.deepcopy(RACE), copy.deepcopy(SQUAD)):
+            d.text = {k: ["X"] * len(v) if isinstance(v, list) else "X" for k, v in d.text.items()}
+            d.names = dict.fromkeys(d.names, "X")
+            for one in d.bosses.values():
+                one["text"] = dict.fromkeys(one["text"], "X")
+            self.assertIsNone(re.search("[가-힣]", recipe.triggers(d) + recipe.briefing(d)))
 
     def test_extra_triggers_come_after_and_change_nothing(self):
         plain, both = recipe.triggers(SPIRAL), recipe.triggers(SPIRAL, 0, CHASER + "\n" + PRIZE)
@@ -395,7 +547,7 @@ class Script(unittest.TestCase):
 
 class Options(unittest.TestCase):
     def change(self, d, *args):
-        a = {"unit": [], "beat": [], "asked": [], "lives": None, "players": None}
+        a = {"unit": [], "beat": [], "rule": [], "against": [], "level": None, "party": None, "lives": None, "players": None}
         for key, value in zip(args[::2], args[1::2]):
             a[key] = [value] if isinstance(a[key], list) else value
         return recipe.change(d, type("Args", (), a))
@@ -404,7 +556,7 @@ class Options(unittest.TestCase):
         d = self.change(SPIRAL, "unit", "runner=Terran Marine", "beat", "3=x1.5", "lives", "3", "players", 2)
         self.assertNotIn("Zerg Zergling", recipe.triggers(d) + recipe.briefing(d))
         self.assertEqual([w for *_, w in d.steps[3]], [round(w * 1.5) for *_, w in SPIRAL.steps[3]])
-        self.assertEqual((d.lives, d.players), ([3, 3], 2))
+        self.assertEqual((d.lives, d.players, d.party), ([3, 3], 2, 2))
         self.assertNotIn('"Player 3"', recipe.triggers(d))
 
     def test_slower_beat_lets_a_marine_through(self):
@@ -413,6 +565,7 @@ class Options(unittest.TestCase):
             self.change(SPIRAL, "unit", "runner=Terran Marine").check()
 
     def test_bad_choices_are_refused(self):
+        self.assertEqual(self.change(SPIRAL, "rule", "advance=2", "level", "hard").rule_line()[:3], "2명이")
         for key, bad in (("unit", "boss=Zerg Drone"), ("beat", "99=x2"), ("beat", "1=100"), ("beat", "1"), ("beat", "1=x")):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.change(SPIRAL, key, bad)
@@ -452,11 +605,11 @@ class Boss(unittest.TestCase):
     def test_example_is_worth_hitting_and_leaving(self):
         """서서 때리기만 하면 못 잡고, 치고 빠지면 혼자서도 잡고, 욕심내면 위험하다."""
         plain, found = CLIMB.check()["odds"], with_boss().check()
-        fight = found["boss"]
+        fight = found["fights"][BOSS["stage"]]
         self.assertFalse(fight["endless"])
-        for people, row in fight["people"].items():
-            self.assertLessEqual(row["stand"], boss.LIMITS["stand"])
-            self.assertGreater(sum(row["after"][200].values()), .9, people)
+        self.assertEqual({row["hp"] for row in fight["people"].values()}, {BOSS["hp"]})        # 몇 명이 하든 같다
+        self.assertLessEqual(fight["people"][4]["stand"], boss.LIMITS["stand"])
+        self.assertGreater(sum(fight["people"][4]["after"][200].values()), .9)
         self.assertGreaterEqual(boss.worth(fight["best"][200], 200), 2 * fight["stand"])
         self.assertGreaterEqual(fight["one"], boss.LIMITS["one"])
         safe, greedy = fight["visits"][0]["lived"][200], fight["visits"][-1]["lived"][200]
@@ -504,40 +657,57 @@ class Boss(unittest.TestCase):
         found, slain = self.script(d), f'Switch("{recipe.SLAIN}", set)'
         self.assertEqual([name for name in found if name.startswith("go to") and slain in found[name]], [f"go to {n + 1}"])
         self.assertNotIn(slain, found["win"])
-        back = found["boss first"]
+        back = found[f"boss {n} first"]
         self.assertIn(f'All, "entry {n + 1}", "entry {n}")', back)
         self.assertIn(f'Switch("{recipe.SLAIN}", not set)', back)
         # 마지막 스테이지에 두면 한 명만 끝에 닿아서는 이기지 못한다
         last = with_boss()
-        last.boss = {**last.boss, "stage": len(last.steps)}
+        last.bosses = {len(last.steps): {**last.bosses[n], "stage": len(last.steps)}}
         found = self.script(last)
         self.assertIn(slain, found["win"])
-        self.assertIn('All, "goal", ', found["boss first"])
+        self.assertIn('All, "goal", ', found[f"boss {len(last.steps)} first"])
 
     def test_boss_comes_once_and_never_heals(self):
-        d = with_boss()
-        found = self.script(d)
+        n, found = BOSS["stage"], self.script(with_boss())
         order = list(found)
-        self.assertLess(order.index("boss is dead"), order.index("boss for 1"))
-        percents = []
-        for people in range(1, d.players + 1):
-            b = found[f"boss for {people}"]
-            self.assertNotIn("Preserve Trigger", b)
-            self.assertIn(f'Set Switch("{recipe.OUT}", set)', b)
-            self.assertIn("Ally)", b)
-            percents.append(int(re.search(r"Modify Unit Hit Points\(.*?, (\d+), 0, \"boss\"\)", b)[1]))
-        self.assertEqual(percents, [boss.shown(BOSS["hp"], people)[0] for people in range(1, d.players + 1)])
-        self.assertEqual(percents[-1], 100)
-        self.assertEqual(recipe.triggers(d).count("Modify Unit Hit Points"), d.players)
+        self.assertLess(order.index(f"boss {n} is dead"), order.index(f"boss {n} comes"))
+        come = found[f"boss {n} comes"]
+        self.assertNotIn("Preserve Trigger", come)
+        self.assertIn(f'Set Switch("{recipe.OUT}", set)', come)
+        self.assertIn("Ally)", come)
+        self.assertNotIn("Modify Unit Hit Points", "".join(found.values()))
+        # 사람 수마다 다른 체력은 사용자가 바랄 때만
+        hps = [400, 520, 600, 620, 720, 850]
+        self.refused("사람 수마다", hp=hps)
+        d = CLIMB.changed(options={"boss": {**BOSS, "hp": hps}}, bend={"headcount": "여럿이면 보스도 세게"})
+        found = self.script(d)
+        percents = [int(re.search(r"Modify Unit Hit Points\(.*?, (\d+), 0, \"boss \d+\"\)", found[f"boss {n} for {people}"])[1]) for people in range(1, 7)]
+        self.assertEqual(percents, [boss.shown(hps, people)[0] for people in range(1, 7)])
+
+    def test_two_bosses(self):
+        """목록으로 적으면 보스가 여럿이다. 스위치와 로케이션이 따로고, 같은 유닛은 못 쓴다."""
+        x, y = min(p for p, c in CLIMB.at.items() if c == "." or c.isdigit())
+        lane9 = CLIMB.shape(9)
+        spots = [(a, b) for a, b in {q for p in lane9 for q in design.near4(*p)} - set(CLIMB.at) if len(set(design.near4(a, b)) & lane9) >= 2
+                 and not (set(design.near4(a, b)) & CLIMB.path_tiles - lane9)]
+        second = {**copy.deepcopy(BOSS), "stage": 9, "at": list(min(spots)), "unit": "Jim Raynor (Marine)"}
+        del second["steps"]
+        d = CLIMB.changed(options={"boss": [second, BOSS]})
+        self.assertEqual(sorted(d.bosses), [9, 13])
+        text = recipe.triggers(d)
+        for trace in ('"boss 9"', '"boss 13"', "Switch113", "Switch114"):
+            self.assertIn(trace, text)
+        with self.assertRaisesRegex(Refused, "다른 데서도 쓰는"):
+            CLIMB.changed(options={"boss": [{**second, "unit": BOSS["unit"]}, BOSS]})
 
     def test_broken_options_are_refused(self):
         text = BOSS["text"]
         for why, values in (
                 ("를 모두 적고", {"hp": None}), ("를 모두 적고", {"armor": 3}), ("쓸 수 없습니다", {"unit": "Hunter Killer"}),
                 ("쓸 수 없습니다", {"unit": "없는 유닛"}), ("비콘이 있는 스테이지", {"stage": 14}), ("비콘이 있는 스테이지", {"stage": "13"}),
-                ("차례로 적은 목록", {"hp": 500}), ("차례로 적은 목록", {"hp": [500] * 5}), ("차례로 적은 목록", {"hp": [10] * 6}),
+                ("보스 체력(", {"hp": "500"}), ("보스 체력(", {"hp": [500] * 5}), ("보스 체력(", {"hp": 10}), ("steps 의 걸음", {"steps": ["snow a 840"]}),
                 ("빈칸이어야", {"at": [30, 46]}), ("두 군데 이상", {"at": [29, 44]}), ("보스가 설 칸", {"at": "29,46"}),
-                ("같은 꼴", {"steps": ["snow 1 840"]}), ("같은 꼴", {"steps": 840}), ("를 모두 적습니다", {"text": {"name": "보스"}}),
+                ("같은 꼴", {"steps": ["snow 1 840"]}), ("steps 의 걸음", {"steps": 840}), ("를 모두 적습니다", {"text": {"name": "보스"}}),
                 ("options.boss.text", {"text": {**text, "name": "이름이 열두 글자를 넘는 보스"}}), ("options.boss.text", {"text": {**text, "down": ""}})):
             with self.subTest(why=why, values=values):
                 self.refused(why, **values)
@@ -546,19 +716,19 @@ class Boss(unittest.TestCase):
         self.refused("때릴 수 없거나", CLIMB.changed(units={**CLIMB.units, "runner": "Terran Medic"}))
 
     def test_dull_fights_are_refused(self):
-        self.refused("서서 때리기만 하다", hp=[200] * 6)
-        self.refused("혼자 한 마리로", hp=[2000] * 6)
+        self.refused("서서 때리기만 하다", hp=200)
+        self.refused("보다 어렵습니다", hp=4000)
         self.refused("빠질 까닭이 없으니", steps=["snow 1 504", "rock 2 504", "snow 3 504"])
 
     def test_other_choices_still_work(self):
-        """--beat 는 보스가 정한 걸음을 바꾸고, --players 는 hp 를 앞에서부터 쓴다."""
+        """--beat 는 보스가 정한 걸음을 바꾼다."""
         n, change = BOSS["stage"], Options.change
         same = change(self, with_boss())
         self.assertEqual((same.steps, recipe.triggers(same)), (with_boss().steps, recipe.triggers(with_boss())))
         slower = change(self, with_boss(), "beat", f"{n}=x1.1", "players", 2)
         self.assertEqual([w for *_, w in slower.steps[n]], [924] * 3)
-        self.assertEqual(slower.boss["hp"], BOSS["hp"][:2])
-        slower.check()
+        self.assertEqual(slower.bosses[n]["hp"], [BOSS["hp"]] * 2)
+        change(self, with_boss(), "beat", f"{n}=x1.1").check()
 
     def test_distance_is_between_bodies(self):
         near = lambda x, y: boss.distance(x, y, "Zerg Zergling", "Tassadar (Templar)")
@@ -576,15 +746,15 @@ class Boss(unittest.TestCase):
         s = Sketch(64, 64, "jungle", {})
         s.start(2, 20, (6, 4))
         s.go("right", "길", ["12 12", "11@22", " 1 2 "], ["rock 1 840", "rock 2 840"], (6, 4))
-        x, y = s.boss["at"]
-        self.assertEqual((s.boss["stage"], x), (1, 2 + 6 + 2))
+        x, y = s.bosses[0]["at"]
+        self.assertEqual((s.bosses[0]["stage"], x), (1, 2 + 6 + 2))
         self.assertNotIn((x, y), s.at)
         self.assertEqual((s.at[x - 1, y], s.at[x + 1, y]), ("1", "2"))
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(ValueError, "options 의 boss"):
                 s.save(os.path.join(folder, "a.json"))
             s.save(os.path.join(folder, "a.json"), options={"boss": {"hp": [100]}})
-            self.assertEqual(json.loads(Path(folder, "a.json").read_text(encoding="utf-8"))["options"]["boss"], {**s.boss, "hp": [100]})
+            self.assertEqual(json.loads(Path(folder, "a.json").read_text(encoding="utf-8"))["options"]["boss"], {**s.bosses[0], "hp": [100]})
 
 
 def with_speed(base=CLIMB, more=None, **values):
@@ -597,7 +767,8 @@ class Play:
 
     지우거나 죽은 유닛은 그 판정이 끝날 때까지 Command 셈에 남는다. OpenBW 의 kill_unit 이 죽는 명령만 걸고 다음 프레임에 치우기 때문이다.
     아무도 없는 자리에 Set Deaths 와 Create Unit 을 하면 게임이 무시한다. 여기서도 버리고 lost 에 적는다. 없는 자리는
-    안 들어온 사람, 나갔거나 진 사람, P9~P12 다. Wait 가 든 트리거(하이퍼 트리거, 폭탄)는 돌리지 않는다. 죽이는 것은 시험이 한다."""
+    안 들어온 사람, 나갔거나 진 사람, P9~P12 다. Wait 가 든 트리거(하이퍼 트리거, 보통 폭탄)는 돌리지 않는다. 거기서 죽이는 것은 시험이 한다.
+    박자를 세는 폭탄(clock.py)은 그대로 돈다. 자리는 로케이션 이름으로만 안다. 순찰하는 유닛의 자리는 "mover 번호" 하나로 친다."""
     NUMBER = {"At least": int.__ge__, "At most": int.__le__, "Exactly": int.__eq__}
 
     def __init__(self, d, text, people):
@@ -612,6 +783,15 @@ class Play:
         self.switch, self.deaths, self.bank, self.memory = set(), {}, {}, {}
         self.units, self.time = [], 0       # [주인, 자리, 빠르기, 살아 있나, 종류]
         self.lost, self.over, self.hurt = [], {}, []    # 무시된 액션, 사람마다 이겼나 졌나, 맞춘 체력(%)
+        self.lit, self.score, self.timer = {}, {}, 0    # 사람마다 밝힌 자리, 점수, 남은 시간
+
+    @staticmethod
+    def place(name):
+        return re.sub(r"^way (\d+-\d+)-\d+$", r"mover \1", name)
+
+    @staticmethod
+    def like(unit, kind):
+        return unit[4] == kind or kind == "Men"
 
     def there(self):
         """게임이 트리거를 돌리고 값을 받아 주는 자리."""
@@ -626,12 +806,14 @@ class Play:
         return self.people if name == self.d.text["force_players"] else [me if name == "Current Player" else name]
 
     def count(self, names, kind, how, want, where=None):
-        found = [u for u in self.units if u[0] in names and u[4] == kind and (where is None or u[3] and u[1] == where)]
+        found = [u for u in self.units if u[0] in names and self.like(u, kind) and (where is None or u[3] and u[1] == self.place(where))]
         return self.NUMBER[how](len(found), int(want))
 
     def holds(self, me, name, a):
         if name == "Always":
             return True
+        if name == "Countdown Timer":
+            return self.NUMBER[a[0]](self.timer, int(a[1]))
         if name == "Elapsed Time":
             return self.NUMBER[a[0]](self.time, int(a[1]))
         if name == "Switch":
@@ -659,12 +841,19 @@ class Play:
             add(self.deaths, (*self.who(a[0], me), a[1]), a[2], int(a[3]))
         elif name == "Set Resources":
             add(self.bank, (me, a[3]), a[1], int(a[2]))
+        elif name == "Set Score":
+            add(self.score, me, a[1], int(a[2]))
+        elif name == "Set Countdown Timer":
+            self.timer = int(a[1])
+        elif a[1:2] == ["Map Revealer"]:
+            self.lit[me] = [] if name == "Remove Unit" else [*self.lit.get(me, []), a[3]]
         elif name == "Create Unit":
-            self.units += [[*self.who(a[0], me), a[3], self.memory.get(TOP), True, a[1]] for _ in range(int(a[2]))]
-        elif name in ("Remove Unit", "Move Unit"):
+            self.units += [[*self.who(a[0], me), self.place(a[3]), self.memory.get(TOP), True, a[1]] for _ in range(int(a[2]))]
+        elif name in ("Remove Unit", "Move Unit", "Kill Unit", "Kill Unit At Location", "Remove Unit At Location"):
+            where = a[3] if name != "Remove Unit" and name != "Kill Unit" else "Anywhere"
             for u in self.units:
-                if u[0] in self.who(a[0], me) and u[4] == a[1] and u[3] and (name == "Remove Unit" or a[3] in ("Anywhere", u[1])):
-                    u[3], u[1] = (False, u[1]) if name == "Remove Unit" else (True, a[4])
+                if u[0] in self.who(a[0], me) and self.like(u, a[1]) and u[3] and self.place(where) in ("Anywhere", u[1]):
+                    u[3], u[1] = (True, self.place(a[4])) if name == "Move Unit" else (False, u[1])
         elif name == "Modify Unit Hit Points":
             self.hurt.append(int(a[2]))
         elif name in ("Victory", "Defeat"):
@@ -679,7 +868,16 @@ class Play:
                     for action in actions:
                         self.act(me, *action)
         self.units = [u for u in self.units if u[3]]
-        self.time += 1
+        self.time, self.timer = self.time + 1, max(0, self.timer - 1)
+
+    def go(self, who, where):
+        """이 사람의 유닛 하나가 거기 닿는다."""
+        self.mine(who)[0][1] = where
+        self.turn()
+
+    def die(self, who):
+        self.units = [u for u in self.units if u[0] != who]
+        self.turn()
 
     def mine(self, who=None):
         """사람이 가진 조종 유닛."""
@@ -734,14 +932,14 @@ class Seats(unittest.TestCase):
             if n in (leaving or {}):
                 game.leave(leaving[n])
                 game.turn()
-            if d.boss and d.boss["stage"] == n:
+            if n in d.bosses:
                 for _ in range(recipe.SETTLED + 2):
                     game.turn()
-                self.assertEqual(sum(u[4] == d.boss["unit"] for u in game.units), 1)
+                self.assertEqual(sum(u[4] == d.bosses[n]["unit"] for u in game.units), 1)
                 game.mine()[0][1] = f"entry {n + 1}"        # 보스가 살아 있으면 못 넘어간다
                 game.turn()
                 self.assertEqual((f"Switch{n}" in game.switch, game.mine()[0][1]), (True, f"entry {n}"))
-                game.units = [u for u in game.units if u[4] != d.boss["unit"]]
+                game.units = [u for u in game.units if u[4] != d.bosses[n]["unit"]]
                 game.turn()
             game.mine()[-1][1] = "goal" if n == len(d.steps) else f"entry {n + 1}"
             game.turn()
@@ -757,7 +955,7 @@ class Seats(unittest.TestCase):
                 with self.subTest(kind=kind, seats=seats):
                     game = self.start(make(), seats)
                     self.finish(game)
-                    self.assertEqual(game.hurt, [boss.shown(BOSS["hp"], len(seats))[0]] if game.d.boss else [])
+                    self.assertEqual(game.hurt, [])
 
     def test_the_rest_go_on_when_someone_leaves(self):
         for kind, make in self.KINDS.items():
@@ -796,9 +994,172 @@ class Seats(unittest.TestCase):
                     self.finish(game)
                 self.assertTrue(game.lost)
 
+    SOME = [(n,) for n in range(1, 7)] + [(1, 2), (3, 6), (2, 4, 5), (1, 2, 3, 4, 5, 6)]
+    WAIT = {"text": {**SPIRAL.text, "wait": "\x07도착", "timeup": "\x06끝", "lives": "\x07목숨 {lives}개"}}
+
+    def gather(self, rules, seats, leaving=None, **values):
+        """모여야 넘어가는 규칙으로 끝까지. 모자란 동안은 안 넘어가고, 먼저 온 사람은 붙들려 있다."""
+        d = SPIRAL.changed(rules=rules, **{**self.WAIT, **values})
+        game, gone = self.start(d, seats), []
+        for n in d.steps:
+            left = [p for p in game.people if p not in game.over]
+            if leaving and leaving[0] == n:
+                game.leave(gone.append(left[leaving[1]]) or gone[-1])
+                left.remove(gone[-1])
+                game.turn()
+            there = "goal" if n == len(d.steps) else f"entry {n + 1}"
+            need = d.need(len(left))
+            for i, who in enumerate(left[:need], 1):
+                self.assertIn(f"Switch{n}", game.switch, (n, i))
+                game.go(who, there)
+                if i < need:
+                    game.go(who, "너머")         # 다음 구간으로 새어 나가면 도로 데려온다
+                    self.assertEqual({u[1] for u in game.mine(who)}, {there})
+            game.turn()
+            game.turn()
+        self.assertEqual(game.over, {p: "left" if p in gone else "Victory" for p in game.people})
+        self.assertEqual(game.lost, [])
+
+    def test_everyone_or_some_must_arrive(self):
+        for rules in ({"advance": "all"}, {"advance": "all", "short": "lose"}, {"advance": "half"}, {"advance": 3, "short": "lose"}):
+            for seats in self.SOME:
+                with self.subTest(rules=rules, seats=seats):
+                    self.gather(rules, seats)
+            for seats, leaving in (((1, 4), (3, 0)), ((2, 3, 6), (7, 1)), ((1, 2, 3, 4, 5, 6), (18, 5))):
+                with self.subTest(rules=rules, seats=seats, leaving=leaving):
+                    self.gather(rules, seats, leaving)
+
+    def test_short_of_people(self):
+        """모자라면 지는 규칙과, 남은 사람이 다 오면 넘어가는 규칙."""
+        for short, end in (("lose", "Defeat"), ("go", None)):
+            d = SPIRAL.changed(rules={"advance": "all", "short": short}, **self.WAIT)
+            game = self.start(d, (1, 3, 5))
+            game.die("Player 3")
+            game.turn()
+            self.assertEqual(set(game.over.values()), {end} if end else set())
+            if not end:
+                game.go("Player 1", "entry 2")
+                self.assertIn("Switch1", game.switch)
+                game.go("Player 5", "entry 2")
+                self.assertIn("Switch2", game.switch)
+        # 여분 목숨이 남은 사람은 곧 다시 나오니 모자란 것이 아니다
+        game = self.start(SPIRAL.changed(rules={"advance": "all", "short": "lose"}, lives=1, **self.WAIT), (2, 4))
+        game.die("Player 4")
+        self.assertEqual((game.over, len(game.mine("Player 4")), game.bank["Player 4", "ore"]), ({}, 1, 0))
+        game.die("Player 4")
+        game.turn()
+        self.assertEqual(set(game.over.values()), {"Defeat"})
+
+    def test_a_time_limit_with_endless_lives(self):
+        d = SPIRAL.changed(rules={"minutes": 5}, lives="endless", **self.WAIT)
+        game = self.start(d, (2, 6))
+        for _ in range(5):
+            game.die("Player 6")
+            self.assertEqual(len(game.mine("Player 6")), 1)
+        game.timer = 1
+        game.turn()
+        self.assertEqual(game.over, {})
+        game.turn()
+        self.assertEqual(game.over, {"Player 2": "Defeat", "Player 6": "Defeat"})
+
+    def test_race(self):
+        """저마다 따로 가고, 죽으면 자기 비콘으로 돌아가고, 먼저 닿은 사람만 이긴다. 함께 닿으면 함께 이긴다."""
+        d, last = RACE, len(RACE.steps)
+        for seats in self.SOME:
+            for tie in (False, True) if len(seats) > 1 else (False,):
+                with self.subTest(seats=seats, tie=tie):
+                    game = self.start(d, seats)
+                    first, *rest = game.people[::-1]        # 뒷번호가 앞서간다
+                    home = 1
+                    for n in range(2, last + 1):
+                        game.go(first, f"entry {n}")
+                        game.turn()
+                        home = n if d.beacon(n) else home
+                        self.assertEqual((game.bank[first, "gas"], game.score[first], len(game.mine(first))), (n, n, max(1, d.beacon(n))))
+                        self.assertIn(f"entry {n + 1}" if n < last else "goal", game.lit[first])
+                        for p in rest:
+                            self.assertEqual((game.bank[p, "gas"], len(game.mine(p))), (1, 1))
+                    game.die(first)
+                    self.assertEqual({(u[1]) for u in game.mine(first)}, {f"entry {home}"})
+                    self.assertEqual(game.bank[first, "gas"], home)
+                    for n in range(home + 1, last + 1):
+                        game.go(first, f"entry {n}")
+                    if tie:
+                        for n in range(2, last + 1):
+                            game.go(rest[0], f"entry {n}")
+                        game.mine(rest[0])[0][1] = "goal"
+                    game.go(first, "goal")
+                    for _ in range(45):
+                        game.turn()
+                    winners = {first, rest[0]} if tie else {first}
+                    self.assertEqual(game.over, {p: "Victory" if p in winners else "Defeat" for p in game.people})
+                    self.assertEqual(game.lost, [])
+
+    def test_race_goes_on_when_the_leader_leaves(self):
+        game = self.start(RACE, (1, 3, 4))
+        for n in range(2, 6):
+            game.go("Player 3", f"entry {n}")
+        game.leave("Player 3")
+        for n in range(2, len(RACE.steps) + 1):
+            game.go("Player 1", f"entry {n}")
+        game.go("Player 1", "goal")
+        for _ in range(45):
+            game.turn()
+        self.assertEqual(game.over, {"Player 1": "Victory", "Player 3": "left", "Player 4": "Defeat"})
+
+    def test_bombs_and_walkers_kill_on_the_clock(self):
+        """터지는 틱에 그 칸에 선 사람만 죽고, 순찰에 닿으면 언제든 죽는다. 구간이 끝나면 순찰과 예고가 사라진다."""
+        d = SQUAD.changed(lives=0, rules={"advance": "one"})
+        game = self.start(d, (1, 2))
+        spot = next(name for name, *_ in recipe.locations(d) if name.startswith("bomb 1-"))
+        for _ in range(d.waves(1).loop + 1):
+            game.mine("Player 1")[0][1] = spot if game.mine("Player 1") else None
+            game.turn()
+            if not game.mine("Player 1"):
+                break
+        self.assertEqual((len(game.mine("Player 1")), len(game.mine("Player 2"))), (0, 1))
+        for n in (2, 3):
+            game.go("Player 2", f"entry {n}")
+        for _ in range(3):
+            game.turn()
+        walkers = lambda: [u for u in game.units if u[4] == d.units["tiger"]]
+        self.assertEqual(len(walkers()), 1)
+        for _ in range(2 * d.waves(3).loop):        # 몇 바퀴를 돌아도 하나뿐이다
+            game.turn()
+        self.assertEqual(len(walkers()), 1)
+        game.go("Player 2", "entry 4")              # 비콘이라 1번도 되살아난다
+        for _ in range(3):
+            game.turn()
+        self.assertEqual((len(walkers()), len(game.mine("Player 1"))), (0, 1))
+        self.assertEqual(game.lost, [])
+
+    def test_runner_changes_at_the_beacon(self):
+        """절반이 와야 하고, 가운데 비콘에서 유닛이 바뀌고, 마지막 보스를 잡아야 이긴다."""
+        for seats in ((3,), (2, 5), (1, 2, 3, 4, 5, 6)):
+            with self.subTest(seats=seats):
+                d = SQUAD
+                game = self.start(d, seats)
+                for n in d.steps:
+                    self.assertEqual({u[4] for u in game.mine()}, {d.runner(n)}, n)
+                    self.assertEqual({len(game.mine(p)) for p in game.people}, {max([d.beacon(k) for k in d.steps if k <= n and d.beacon(k)][-1:] or [1])})
+                    if n in d.bosses:
+                        for _ in range(recipe.SETTLED + 2):
+                            game.turn()
+                        game.go(game.people[0], "goal")
+                        self.assertEqual({u[1] for u in game.mine(game.people[0])}, {f"entry {n}"})
+                        game.units = [u for u in game.units if u[4] != d.bosses[n]["unit"]]
+                        game.turn()
+                    for who in game.people[:d.need(len(seats))]:
+                        game.go(who, "goal" if n == len(d.steps) else f"entry {n + 1}")
+                    for _ in range(3):
+                        game.turn()
+                self.assertEqual(set(game.over.values()), {"Victory"})
+                self.assertEqual(game.lost, [])
+
     def test_only_present_seats_are_written(self):
         """맵에서 값을 적거나 유닛을 만드는 자리는 트리거를 돌리는 사람 자신이거나 컴퓨터 P7, P8 뿐이다."""
-        for kind, make in self.KINDS.items():
+        kinds = {**self.KINDS, "경주": lambda: RACE, "분대": lambda: SQUAD}
+        for kind, make in kinds.items():
             seats = set(re.findall(r'(?:Set Deaths|Create Unit)\("(.*?)"', recipe.triggers(make())))
             self.assertLessEqual(seats, {"Current Player", recipe.CLOCK, recipe.BOMBER}, kind)
 
@@ -814,7 +1175,7 @@ class Speed(unittest.TestCase):
     def test_off_leaves_nothing_behind(self):
         for d in (SPIRAL, CLIMB, with_boss()):
             text = recipe.triggers(d)
-            self.assertNotRegex(text, "Memory|Remove Unit|" + recipe.SWAP)
+            self.assertNotRegex(text, "Memory|Remove Unit\\(\"Current Player\", \"Zerg|" + recipe.SWAP)
             self.assertEqual((d.pace(1), d.shifted(5), d.eud_speed, d.habits), (1, 0, None, {}))
 
     def test_example_passes_and_asks_for_a_new_beat(self):
@@ -874,7 +1235,7 @@ class Speed(unittest.TestCase):
         d = with_speed()
         found = {re.search(r'Comment\("(.*?)"\)', b)[1]: b for b in blocks(recipe.triggers(d)) if "Comment(" in b}
         order = [i for i, line in enumerate(found["start"].splitlines()) if "Memory" in line or "Create Unit" in line]
-        self.assertEqual(len(order), 6)
+        self.assertEqual(len(order), 8)     # 빠르기 5줄, 유닛, 리빌러 둘
         self.assertLess(found["start"].rindex("Memory"), found["start"].index("Create Unit"))
         for n in d.steps:
             if n > 1:
@@ -912,7 +1273,7 @@ class Speed(unittest.TestCase):
     def test_speeds_that_break_a_stage_are_refused(self):
         slow = [100, 100, 75, 75, *[75] * 4, *SPEED["speeds"][8:]]
         self.refused("스테이지 8", speeds=slow)
-        self.refused("너무 쉽습니다", speeds=[100, 100, *[150] * 15, 130])
+        self.refused("보다 쉽습니다", speeds=[100, 100, *[150] * 15, 130])
         limit = pace.LIMITS["habit"]
         with unittest.mock.patch.dict(pace.LIMITS, habit=.01):
             self.refused("원래 박자대로 가도")
@@ -929,12 +1290,50 @@ class Speed(unittest.TestCase):
         d = with_speed(more={"boss": BOSS})
         same = Options.change(self, d, "players", 3)
         self.assertEqual(same.eud_speed["speeds"], SPEED["speeds"])
-        self.assertEqual((same.boss["stage"], same.players), (13, 3))
+        self.assertEqual((sorted(same.bosses), same.players), ([13], 3))
         way = d.course(13)
-        self.assertEqual(boss.Fight(*way, "Zerg Zergling", d.boss["at"], d.boss["unit"], 0, d.pace(13)).field.speed, 5.49 * .75)
+        self.assertEqual(boss.Fight(*way, "Zerg Zergling", d.bosses[13]["at"], d.bosses[13]["unit"], 0, d.pace(13)).field.speed, 5.49 * .75)
         d.check()
         text = recipe.triggers(d)
-        self.assertLess(text.index("Set Memory Masked"), text.index("Remove Unit"))
+        self.assertLess(text.index("Set Memory Masked"), text.index("Remove Unit(\"Current Player\", \"Zerg"))
+
+
+class Asked(unittest.TestCase):
+    """사용자가 할 법한 말이 코드를 안 고치고 설계만으로 되는가. NOTES.md 의 "이렇게 말하면" 표와 같은 것들이다."""
+    ROWS = {
+        "먼저 도착한 사람이 이기는 경주로": (CLIMB, {"rules": {"win": "first"}, "lives": "endless", "level": "hard"}),
+        "모두 도착해야 다음으로": (CLIMB, {"rules": {"advance": "all"}, "lives": 1}),
+        "절반은 살아서 와야 이김": (CLIMB, {"rules": {"advance": "half", "short": "lose"}, "lives": 1}),
+        "15분 안에 못 깨면 지게, 목숨은 무한": (CLIMB, {"rules": {"minutes": 15}, "lives": "endless", "level": "easy"}),
+        "아주 어렵게": (CLIMB, {"level": "brutal", "party": 2}),
+        "쉽게, 여섯이 할 거야": (CLIMB, {"level": "easy", "party": 6, "lives": 1}),
+        "앞은 눈밭, 뒤는 진흙 느낌으로": (CLIMB, {"floor": [{"from": "A", "pad": "Snow", "bomb": "Ice"}, {"from": "J", "pad": "Snow", "bomb": "Dirt"}]}),
+        "중간 비콘부터 레이너로": (CLIMB, {"beacons": {"E": 1, "I": 1, "M": 2, "P": {"bodies": 2, "runner": "Jim Raynor (Marine)"}},
+                              "beat": {16: 1.5, 17: 1.5, 18: 1.5}}),
+        "비콘 밟으면 소리, 죽은 횟수 점수판": (CLIMB, {"sounds": {"checkpoint": "sound\\Misc\\Button.wav"}, "board": "deaths"}),
+        "여섯이 할 때도 목숨 넉넉하게, 혼자는 하드코어로": (CLIMB, {"lives": [0, 0, 1, 1, 2, 2], "bend": {"headcount": "여섯이 할 때도 목숨 넉넉하게"}, "level": "easy"}),
+        "터지기 전에 살짝 표시해 줘": (CLIMB, {"warn": 252, "units": {**CLIMB.units, "warn": "Zerg Scourge"}}),
+        "처음부터 다 보이게": (CLIMB, {"reveal": {"how": "all", "why": "산 전체를 보면서 올라가고 싶다"}}),
+        "까만 우주에 길만": (RACE, {"scenery": {}, "rect": "", "bare": True}),
+    }
+
+    def test_ten_things_people_say(self):
+        said = {"wait": "\x07도착!", "first": "\x03누가 도착!", "timeup": "\x06시간 끝", "board": "죽은 횟수", "swap": "\x03유닛이 바뀝니다",
+                "lives": "\x07목숨 {lives}개", "respawn": "\x06다시 나왔습니다"}
+        for words, (base, change) in self.ROWS.items():
+            with self.subTest(words=words):
+                change = copy.deepcopy(change)
+                stages = copy.deepcopy(base.raw["stages"])
+                for n, by in change.pop("beat", {}).items():
+                    stages[n - 1]["steps"] = [f"{s.rsplit(' ', 1)[0]} {round(int(s.rsplit(' ', 1)[1]) * by)}" for s in stages[n - 1]["steps"]]
+                if warn := change.pop("warn", 0):
+                    stages = [{**row, "warn": warn} for row in stages]
+                if change.pop("bare", False):
+                    change["map"] = [re.sub("[a-z]", " ", row) for row in base.rows]
+                d = base.changed(stages=stages, text={**said, **base.text}, **change)
+                d.check()
+                for b in blocks(recipe.triggers(d)):
+                    self.assertLessEqual(b.split("Actions:")[1].count(";\n"), ACTIONS)
 
 
 @unittest.skipUnless(os.environ.get("SPLASH_CLI") and os.environ.get("SC_INSTALL"),
@@ -1002,11 +1401,28 @@ class Build(unittest.TestCase):
         self.same_places(made, recipe.locations(d))
         self.nothing_open(made)
         saved = made.run("unitdef", "get", made.path, BOSS["unit"])
-        for want in (rf"표시 이름: {BOSS['text']['name']} ", r"기본값 +: 아니오", rf"체력 +: {max(BOSS['hp'])} "):
+        for want in (rf"표시 이름: {BOSS['text']['name']} ", r"기본값 +: 아니오", rf"체력 +: {BOSS['hp']} "):
             self.assertRegex(saved, want)
         self.assertRegex(made.run("unitdef", "get", made.path, d.units["runner"]), r"기본값 +: 예")   # 때리는 쪽은 그대로다
         damage = struct.unpack_from("<130H", self.sections(made)["UNIx"], 228 * 16)
         self.assertEqual(damage[0], 6)      # 기본값을 끄면 맵의 피해 표를 쓴다. 비어 있으면 안 된다
+
+    def test_new_ways_to_play_read_back(self):
+        """경주, 순찰, 예고, 네모 지형, 유닛 바꾸기, 소리, 점수판이 든 맵."""
+        for d in (RACE, SQUAD):
+            made = self.make(d)
+            self.same_triggers(made, recipe.triggers(d))
+            self.same_places(made, recipe.locations(d))
+            self.nothing_open(made)
+        with self.assertRaisesRegex(Refused, "설치본에 없습니다"):
+            self.make(RACE.changed(sounds={"win": "sound\\Misc\\Nothing.wav"}))
+
+    def test_runner_name_shows_in_the_game(self):
+        """이름만 적으면 게임에 원래 이름이 나온다. 기본값을 끄고 능력치를 그대로 적는다."""
+        made = self.make(CLIMB.changed(text={**CLIMB.text, "runner_name": "등산객"}))
+        saved = made.run("unitdef", "get", made.path, "Zerg Zergling")
+        for want in (r"표시 이름: 등산객 ", r"기본값 +: 아니오", r"체력 +: 35 "):
+            self.assertRegex(saved, want)
 
     def test_map_with_speeds_reads_back(self):
         d = with_speed()

@@ -1,0 +1,246 @@
+{
+ "concept": "우주 정거장 사육칸에서 빠져나온 쥐가 다른 표본을 잡아먹고 변해 가며, 정거장이 폐쇄되기 전에 완전체를 모은다",
+ "terrain": "land.py",
+ "seats": 4,
+ "party": 3,
+ "sides": "together",
+ "difficulty": "보통",
+ "minutes": [12, 25],
+ "goal": {"kind": "apex", "apex": 2},
+ "limit": 1440,
+ "zones": [
+  {
+   "id": "cage",
+   "box": [4, 4, 24, 20],
+   "births": [[8, 8], [24, 20], [8, 20], [24, 7]],
+   "line": 1,
+   "dens": [[16, 8], [16, 20]]
+  },
+  {
+   "id": "samples",
+   "box": [36, 4, 22, 16],
+   "dens": [[40, 14], [55, 7]]
+  },
+  {
+   "id": "cold",
+   "box": [66, 4, 26, 22],
+   "dens": [[70, 20], [88, 8]]
+  },
+  {
+   "id": "garden",
+   "box": [4, 32, 22, 22],
+   "dens": [[7, 43], [22, 43]]
+  },
+  {
+   "id": "drain",
+   "box": [68, 34, 24, 20],
+   "dens": [[72, 50], [88, 37]]
+  },
+  {
+   "id": "hangar",
+   "box": [40, 56, 34, 18],
+   "dens": [[44, 59], [71, 71]]
+  }
+ ],
+ "cell": {"unit": "Zerg Zergling", "hp": 22, "armor": 1, "damage": 5, "start_food": 3, "clone_how": "auto", "clone_food": 3, "clone_seconds": 9, "clones": 6},
+ "prey": [
+  {
+   "id": "bug",
+   "unit": "Rhynadon (Badlands)",
+   "hp": 8,
+   "food": 1,
+   "count": 26,
+   "every": 1.6,
+   "spots": [[10, 15], [17, 14], [25, 14], [39, 7], [47, 11], [14, 28], [22, 35], [8, 51], [30, 41], [37, 31], [47, 32]]
+  },
+  {
+   "id": "whiterat",
+   "unit": "Ragnasaur (Ash World)",
+   "hp": 45,
+   "food": 3,
+   "count": 12,
+   "every": 6,
+   "spots": [[56, 30], [37, 45], [63, 41], [71, 7], [88, 23], [48, 59], [70, 59], [7, 73], [30, 73]]
+  }
+ ],
+ "lines": [
+  {
+   "stages": [
+    {"id": "quill", "unit": "Terran Marine", "hp": 48, "armor": 0, "damage": 6, "bonus": 0, "food": 4},
+    {"id": "spitter", "unit": "Gui Montag (Firebat)", "hp": 130, "armor": 1, "damage": 10, "bonus": 0, "food": 9},
+    {"id": "stalker", "unit": "Jim Raynor (Marine)", "hp": 300, "armor": 2, "damage": 34, "bonus": 0, "food": 20},
+    {"id": "quillking", "unit": "Samir Duran (Ghost)", "hp": 640, "armor": 4, "damage": 150, "bonus": 0, "food": 45}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "shell", "unit": "Protoss Zealot", "hp": 60, "armor": 1, "damage": 5, "bonus": 0, "food": 4},
+    {"id": "snapper", "unit": "Protoss Dragoon", "hp": 210, "armor": 2, "damage": 40, "bonus": 0, "food": 11},
+    {"id": "glow", "unit": "Protoss Archon", "hp": 480, "armor": 3, "damage": 48, "bonus": 0, "food": 28}
+   ],
+   "fuse": {"id": "glowking", "unit": "Tassadar/Zeratul (Archon)", "hp": 820, "armor": 5, "damage": 90, "bonus": 0, "food": 50, "needs": [0, 1, 1]}
+  },
+  {
+   "stages": [
+    {"id": "roller", "unit": "Terran Vulture", "hp": 58, "armor": 0, "damage": 22, "bonus": 0, "food": 4},
+    {"id": "strider", "unit": "Terran Goliath", "hp": 190, "armor": 1, "damage": 27, "bonus": 0, "food": 9},
+    {"id": "cannon", "unit": "Terran Siege Tank (Tank Mode)", "hp": 360, "armor": 2, "damage": 115, "bonus": 0, "food": 20},
+    {"id": "cannonking", "unit": "Edmund Duke (Tank Mode)", "hp": 660, "armor": 4, "damage": 190, "bonus": 0, "food": 45}
+   ]
+  },
+  {
+   "stages": [
+    {"id": "fang", "unit": "Devouring One (Zergling)", "hp": 56, "armor": 0, "damage": 4, "bonus": 0, "food": 4},
+    {"id": "tusk", "unit": "Zerg Ultralisk", "hp": 330, "armor": 2, "damage": 26, "bonus": 0, "food": 16}
+   ],
+   "fuse": {"id": "tuskking", "unit": "Torrasque (Ultralisk)", "hp": 900, "armor": 5, "damage": 70, "bonus": 0, "food": 50, "needs": [2, 2]}
+  }
+ ],
+ "beasts": [
+  {"id": "robot", "unit": "Alan Schezar (Goliath)", "hp": 2600, "armor": 9, "damage": 70, "food": 160},
+  {"id": "failure", "unit": "Infested Kerrigan (Infested Terran)", "hp": 420, "armor": 2, "damage": 38, "food": 30}
+ ],
+ "grow": {
+  "how": "beacon",
+  "spots": {
+   "breed": [52, 31],
+   "evolve": [[56, 17], [8, 65], [81, 30]],
+   "fuse": [44, 71]
+  }
+ },
+ "prices": {"breed": 16, "evolve": [48, 140, 320], "fuse": 400},
+ "revive": {"lives": 3, "where": "spring"},
+ "wild": [
+  {"form": "quill", "zone": "samples", "count": 6, "every": 6, "yields": true},
+  {"form": "shell", "zone": "garden", "count": 6, "every": 6, "yields": true},
+  {"form": "roller", "zone": "drain", "count": 5, "every": 7, "yields": true},
+  {"form": "fang", "zone": "cage", "count": 6, "every": 8, "pack": 3},
+  {"form": "spitter", "zone": "garden", "count": 2, "every": 22},
+  {"form": "strider", "zone": "samples", "count": 2, "every": 22},
+  {"form": "failure", "zone": "cold", "count": 3, "every": 30},
+  {
+   "form": "tusk",
+   "zone": "cold",
+   "count": 2,
+   "every": 32,
+   "from": {"stage": 2}
+  },
+  {
+   "form": "snapper",
+   "zone": "drain",
+   "count": 4,
+   "every": 26,
+   "pack": 2,
+   "all_dens": true,
+   "from": {"stage": 2},
+   "say": "more"
+  },
+  {
+   "form": "cannon",
+   "zone": "hangar",
+   "count": 2,
+   "every": 45,
+   "from": {"stage": 3}
+  },
+  {
+   "form": "robot",
+   "zone": "hangar",
+   "count": 1,
+   "every": 200,
+   "from": {"seconds": 420},
+   "say": "robot"
+  }
+ ],
+ "springs": [[88, 49], [30, 12]],
+ "spring_price": 4,
+ "backstage": {
+  "start": [14, 87],
+  "nest": [36, 88],
+  "messengers": [[8, 91], [12, 91], [16, 91], [20, 91]]
+ },
+ "board": "food",
+ "theme": {
+  "title": "사육칸을 나온 쥐",
+  "description": "쥐 한 마리로 시작합니다. 잡아먹은 표본으로 변하면서\n24분 안에 다 자란 표본 {goal_apex}마리를 갖추세요. (1~4인 협동)",
+  "forces": {"people": "쥐들", "wild": "표본과 경비"},
+  "names": {
+   "cell": "쥐",
+   "bug": "알벌레",
+   "whiterat": "흰쥐",
+   "messenger": "관찰자",
+   "nest": "감시 카메라",
+   "altar": "변이 발판",
+   "fuse": "합체 발판 (빛 표본은 {need_snapper}+{need_glow}, 엄니 표본은 {need_fang}+{need_tusk})",
+   "well": "치료기",
+   "quill": "가시 표본",
+   "spitter": "불뿜는 표본",
+   "stalker": "사냥꾼 표본",
+   "quillking": "가시 완전체",
+   "shell": "껍질 표본",
+   "snapper": "집게 표본",
+   "glow": "빛 표본",
+   "glowking": "빛 완전체",
+   "roller": "바퀴 표본",
+   "strider": "두발 표본",
+   "cannon": "포 표본",
+   "cannonking": "포 완전체",
+   "fang": "엄니 표본",
+   "tusk": "큰엄니 표본",
+   "tuskking": "엄니 완전체",
+   "robot": "경비 로봇",
+   "failure": "실패작"
+  },
+  "zone_names": {"cage": "사육실", "samples": "표본실", "cold": "냉동실", "garden": "온실", "drain": "배수실", "hangar": "격납고"},
+  "picked": "\u0007{zone}에서 빠져나왔습니다.\u0002 다른 표본을 못 잡으면 나중에 \u0004{line|이}\u0002 됩니다.",
+  "hints": [
+   {
+    "when": "born",
+    "at": 4,
+    "text": "\u0003{bug|를} 잡으세요.\u0002 먹이(미네랄)가 \u0004{clone}\u0002 모일 때마다 쥐가 저절로 한 마리 늘어납니다."
+   },
+   {
+    "when": "born",
+    "at": 16,
+    "text": "\u0004{clones}번\u0002 늘어나면 모두 합쳐져서 \u0003마지막에 잡아먹은 표본\u0002이 됩니다.\n되고 싶은 표본을 하나 잡아 두세요."
+   },
+   {
+    "when": "born",
+    "at": 28,
+    "text": "\u0006{failure|은} 냉동실에 있습니다.\u0002 지금은 못 이깁니다. 들어가지 마세요."
+   },
+   {
+    "when": "grown",
+    "at": 5,
+    "text": "\u0003{altar}\u0002에 올라가면 먹이를 내고 변합니다. 값은 발판 위 미네랄에 나옵니다.\n가운데 복도: 새끼 치기. 표본실: 첫 변이",
+    "ping": "grow evolve 1"
+   },
+   {"when": "grown", "at": 30, "text": "두 번째 변이는 \u0003소각장\u0002, 세 번째는 \u0003냉동실 아래\u0002, 합체는 \u0003격납고\u0002입니다.", "ping": "grow evolve 2"}
+  ],
+  "last_meal": "\u0007+{food}\u0002 지금 합쳐지면 \u0004{name|이}\u0002 됩니다.",
+  "evolved_first": "\u0007{name|이} 됐습니다!\u0002 이제 쥐가 아닙니다. 발판을 찾아가세요.",
+  "evolved": "\u0007{name|로} 변했습니다!\u0002",
+  "bred": "\u0007{name|이}\u0002 한 마리 늘었습니다.",
+  "fused": "\u0007{name|이} 됐습니다!\u0002",
+  "no_fuse": "\u0006아직 못 합칩니다.\u0002 \u0004{needs|가}\u0002 있어야 합니다.",
+  "need_item": "{name} {count}마리",
+  "need_join": ", ",
+  "cannot_fuse": "\u0006이 표본은 합치지 않습니다.\u0002 변이 발판에서 끝까지 키우세요.",
+  "spring": "\u0007{well}입니다.\u0002 먹이 \u0004{spring_price}\u0002에 체력이 다 찹니다.",
+  "revived": "\u0007다시 태어났습니다.\u0002 세 번까지만 됩니다. 조심하세요.",
+  "half": "\u0006폐쇄까지 절반 남았습니다.\u0002 다 자란 표본 \u0004{goal_apex}마리\u0002가 있어야 합니다.",
+  "events": {
+   "more": "\u0006배수실에서 {snapper|이} 떼로 나옵니다!\u0002 새끼만 있으면 돌아가세요.",
+   "robot": "\u0006격납고에서 {robot|이} 나왔습니다!\u0002 절대 못 이깁니다. 보이면 \u0003다른 방으로 도망가세요.\u0002"
+  },
+  "win": "\u0007다 자란 표본을 모두 갖췄습니다!\u0002 이제 정거장은 우리 것입니다.",
+  "lost": "\u0006실패했습니다.\u0002 초반에 새끼를 두세 마리 만들어 두고 키우면 더 빠릅니다.",
+  "objectives": "\u0003폐쇄 전에 완전체 만들기\u0002\n\u0007한 사람이 다 자란 표본 {goal_apex}마리를 갖추면 모두 이깁니다.\u0002\n\u000624분이 지나거나 모두 죽으면 집니다.\u0002\n먹이 \u0004{clone}\u0002마다 쥐가 한 마리 늘고, \u0004{clones}번\u0002 늘면 마지막에 먹은 표본으로 변함\n변이 발판: 새끼 치기, 변이, 합체",
+  "board": "남은 먹이",
+  "briefing": [
+   "{cell} 한 마리로 시작합니다. 작은 벌레부터 잡아먹으세요.",
+   "{clones}번 늘어나면 마지막에 잡아먹은 표본이 됩니다.",
+   "그다음부터는 방마다 있는 발판에서 변합니다. 값은 발판 위에 적혀 있습니다.",
+   "24분 안에 다 자란 표본을 {goal_apex}마리 갖추면 이깁니다."
+  ]
+ }
+}

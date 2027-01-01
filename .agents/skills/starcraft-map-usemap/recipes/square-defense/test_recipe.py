@@ -20,6 +20,7 @@ import unittest
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import _build  # noqa: E402
+import alike  # noqa: E402
 import balance  # noqa: E402
 import core  # noqa: E402
 import design  # noqa: E402
@@ -29,7 +30,7 @@ from design import CliError, scmap  # noqa: E402
 
 READY = bool(os.environ.get("SPLASH_CLI") and os.environ.get("SC_INSTALL"))
 MAPS = "--maps" in sys.argv
-EXAMPLES = [os.path.join(HERE, "examples", f) for f in sorted(os.listdir(os.path.join(HERE, "examples"))) if f.endswith(".json")]
+EXAMPLES = [os.path.join(HERE, "examples", f"{f}.json") for f in ("desert-hill", "ruins-cross", "station-deck", "crescent-isle")]
 
 
 def load(change=None, which=0, units=(), sets=()):
@@ -79,8 +80,9 @@ class World:
         for c, s in enumerate(des.land["shops"], 1):
             for p in s["people"]:
                 self.units[f"Player {p}", des.crew["runner"], f"S{c}-home"] = 1
-                self.units[f"Player {p}", des.crew["broker"], f"S{c}-desk"] = 1
-                for b in des.buildings():
+                if "broker" in des.crew:
+                    self.units[f"Player {p}", des.crew["broker"], f"S{c}-desk"] = 1
+                for b in [*des.buildings(), *des.around(des.buildings())]:
                     self.units[f"Player {p}", b, "yard"] = 1
         self.deaths, self.ore, self.kills = collections.Counter(), collections.Counter(), collections.Counter()
         self.switch, self.timer, self.elapsed, self.changed = {}, 0, 0, []
@@ -240,8 +242,8 @@ class Rules(unittest.TestCase):
     def test_lines_are_up_to_the_design(self):
         """먼저 가진 계열부터 rules.upgrade.lines 개까지 강화 건물이 남는다. 1 이면 처음 산 것만, 모두면 하나도 안 없어진다."""
         for which in range(len(EXAMPLES)):
-            for keep in (1, 2, 3):
-                des = load(lambda d: d["text"].setdefault("line", "<w>{building}<d>만 <y>남았습니다."), which, sets=[f"rules.upgrade.lines={keep}"])
+            for keep in range(1, len(load(which=which).buildings()) + 1):
+                des = load(lambda d: d["text"].update(line="◆<w>{building}<d>만 <y>남았습니다."), which, sets=[f"rules.upgrade.lines={keep}"])
                 all_, roles = des.buildings(), list(des.shop)
                 for order in (roles, roles[::-1]):
                     w, picked = World(des), []
@@ -252,28 +254,10 @@ class Rules(unittest.TestCase):
                         if des.building(role) not in picked and len(picked) < keep:
                             picked.append(des.building(role))
                         full = len(picked) == keep
-                        self.assertEqual({b for b in all_ if w.count("Player 1", b)}, set(picked if full else all_), (keep, role))
-                    told = [s for t in core.triggers(des) for s in re.findall(r'"([^"]*남았습니다[^"]*)"', t)]
+                        stay = [*picked, *des.around(picked)] if full else [*all_, *des.around(all_)]
+                        self.assertEqual({b for b in [*all_, *des.around(all_)] if w.count("Player 1", b)}, set(stay), (keep, role))      # 요구 건물도 함께 남거나 없어진다
+                    told = [s for t in core.triggers(des) for s in re.findall(r'"(◆[^"]*)"', t)]
                     self.assertEqual(bool(told), keep < len(all_))
-
-    def test_users_word_goes_first(self):
-        """사용자가 바라면 설계의 bend 로 풀 수 있고, 까닭 없이는 거절한다. 놀 수 있는지를 재는 기준은 못 푼다."""
-        def ground(d):
-            for r in d["rounds"]:
-                r["foes"] = {k: n for k, n in r["foes"].items() if k[0] == "g"}
-            d["foes"] = {k: f for k, f in d["foes"].items() if k[0] != "a"}
-        def short(d):
-            d["rounds"] = d["rounds"][:5]
-            used = {f for r in d["rounds"] for f in (*r["foes"], r.get("boss"))}
-            d["foes"] = {k: f for k, f in d["foes"].items() if k in used}
-        for change, bend in ((ground, {"one_side": "지상만 나오게 해 줘"}), (short, {"length": "10분짜리로", "bosses": "마지막 보스는 빼 줘"})):
-            with self.assertRaises(CliError):
-                load(change)
-            des = load(lambda d: (change(d), d.update(bend=bend)))
-            w = World(des); w.seconds(des.rules["prep_seconds"] + 5)
-            self.assertGreater(w.foes(1), 0)
-        with self.assertRaises(CliError):
-            load(lambda d: d.update(bend={"difficulty": "그냥 만들어"}))
 
     def test_trades(self):
         for des in self.all:
@@ -281,6 +265,7 @@ class Rules(unittest.TestCase):
             for i, t in enumerate(des.trade, 1):
                 for seed in range(24):
                     w = World(des, seed=seed); w.cycle(2)
+                    w.take("Player 1", des.crew[t["ticket"]])         # 시작할 때 받은 것은 치우고 본다
                     need, before = t.get("need", 1), w.ore["Player 1"]
                     unit = des.crew[t["ticket"]]
                     if need > 1:                               # 모자라면 그대로 둔다
@@ -293,10 +278,10 @@ class Rules(unittest.TestCase):
                     w.cycle()
                     self.assertEqual(w.count("Player 1", unit), 0)
                     got = w.ore["Player 1"] - before if "ore" in t else w.count("Player 1", des.heroes[t["hero"]]["unit"])
-                    base, extra = (t["ore"], t["bonus"]) if "ore" in t else (t["count"], t.get("bonus", 1))
+                    base, extra = (t["ore"], t.get("bonus", 0)) if "ore" in t else (t["count"], t.get("bonus", 1))
                     self.assertIn(got, (base, base + extra))
                     lucky.add(got > base)
-            self.assertEqual(lucky, {False, True})
+            self.assertEqual(lucky, {False, True} if any(map(des.luck, des.trade)) else set())
 
     def test_vendor(self):
         des = self.all[0]
@@ -314,8 +299,8 @@ class Rules(unittest.TestCase):
             w.cycle(2)
             gifts = des.rewards().values()
             self.assertEqual(w.ore["Player 1"] - before, sum(g for g, _ in gifts))
-            for t in ("small", "big"):
-                self.assertEqual(w.count("Player 1", des.crew[t]), sum(ts.count(t) for _, ts in gifts))
+            for t in des.tickets:
+                self.assertEqual(w.count("Player 1", des.crew[t]), sum(ts.count(t) for _, ts in gifts) + des.rules.get("start_tickets", {}).get(t, 0))
 
     def test_whole_game(self):
         """잡으면 끝까지 가서 이기고, 안 잡으면 쌓여서 지고, 마지막에 남기면 진다."""
@@ -332,16 +317,16 @@ class Rules(unittest.TestCase):
                     w.clear(1); w.clear(2)
             w.cycle(3)
             self.assertEqual(w.ended, {"Player 1": "Victory", "Player 2": "Victory"})
-            self.assertEqual(came, sum(des.total(n) + ("boss" in des.round(n)) for n in range(1, last + 1)))
+            self.assertEqual(came, sum(des.total(n) + len(des.round(n)["bosses"]) for n in range(1, last + 1)))
             alone = World(des); alone.cycle(1)                       # 혼자, 아무것도 안 함
-            alone.seconds(des.rules["prep_seconds"] + sum(des.round(n)["seconds"] for n in range(1, 5)))
+            alone.seconds(des.rules["prep_seconds"] + sum(des.round(n)["seconds"] for n in range(1, 6)))
             self.assertEqual(alone.ended.get("Player 1"), "Defeat")
             late = World(des); late.cycle(1)
             late.deaths["Player 8", late.V["round"]] = last
             late.elapsed, late.timer = 99, 0
-            late.units["Player 8", "Zerg Zergling", "1-way0"] = 1
+            late.units["Player 8", des.foes[(des.round(last)["bosses"] or list(des.foes))[0]]["unit"], "1-way0"] = 1
             late.cycle(3)
-            self.assertEqual(late.ended.get("Player 1"), "Defeat")
+            self.assertEqual(late.ended.get("Player 1"), "Defeat" if des.rules["end"] in ("clear", "boss") else "Victory")
 
     def test_one_falls_other_plays_on(self):
         des = self.all[0]
@@ -389,7 +374,7 @@ class Rules(unittest.TestCase):
                 self.assertIn(price, des.tag(role))
                 self.assertTrue(price.startswith(str(d["price"])))
                 self.assertIn(str(des.cost(d)), start)
-                self.assertRegex(core.goals(des), rf"{des.name(role)} {d['price']}원")
+                self.assertRegex(re.sub("[\x02-\x07]", "", core.goals(des)), rf"{des.name(role)}:? {d['price']}원")
                 w.ore["Player 1"] = 500; w.go("shop", i)
                 self.assertEqual(500 - w.ore["Player 1"], d["price"])
                 self.assertIn(f"-{d['price']}원", w.said["Player 1"][-2] + w.said["Player 1"][-1])
@@ -404,7 +389,7 @@ class Rules(unittest.TestCase):
                 w.said.clear()
                 w.deaths["Player 8", w.V["round"]] = n; w.deaths["Player 1", w.V["seen"]] = n - 1
                 w.cycle()
-                self.assertEqual(des.price_list() in w.said["Player 1"], n in des.rules["price_rounds"], n)
+                self.assertEqual(des.price_list() in w.said["Player 1"], n in des.rules.get("price_rounds", []), n)
 
     def test_no_raw_particles(self):
         for des in self.all:
@@ -415,7 +400,8 @@ class Rules(unittest.TestCase):
         """여는 업그레이드는 파는 유닛이 쓰는 것뿐이고, 유닛을 바꾸면 따라 바뀐다."""
         self.assertEqual(self.all[0].upgrades(), [7, 8, 11])
         self.assertEqual(self.all[1].upgrades(), [8, 11, 13])
-        des = load(lambda d: d["foes"]["g10"].update(unit="Tassadar (Templar)"), units=["ghost=Protoss Dragoon"])
+        self.assertEqual(self.all[2].upgrades(), [8, 9, 12, 13])
+        des = load(lambda d: (d["foes"]["g10"].update(unit="Tassadar (Templar)"), d["land"]["arena"]["yard"].extend([[54, 40]] * 3)), units=["ghost=Protoss Dragoon"])
         self.assertIn(13, des.upgrades())
         self.assertIn("Protoss Forge", des.buildings())
 
@@ -686,8 +672,7 @@ class Deadline(unittest.TestCase):
         no(lambda o: o["bosses"]["boss1"].update(time=30), "모르는 칸")
         no(lambda o: o["bosses"]["boss1"].update(hp="많이"), "정수")
         no(lambda o: o["bosses"]["boss1"].update(hp=0), "체력")
-        no(lambda o: o["bosses"]["boss1"].update(seconds=20), "쉬는 시간")
-        no(lambda o: o["bosses"]["boss1"].update(seconds=200), "40~130초")
+        no(lambda o: o["bosses"]["boss1"].update(seconds=20), "덜 나온 채")
         no(lambda o: o.update(warn_at=[10, 60]), "큰 것부터")
         no(lambda o: o.update(warn_at=[600]), "작은 수")
         no(lambda o: o.pop("warn_at"), "warn_at")
@@ -713,7 +698,7 @@ class Deadline(unittest.TestCase):
         self.assertEqual(balance.judge(self.des, tab, got), [])
         for k, v in got.items():
             if k.startswith(("물량만", "보스만")):
-                self.assertLessEqual(v[0], balance.BLIND, k)
+                self.assertLessEqual(v[0], balance.BANDS["normal"][3], k)
         for n, (come, slain) in balance.fights(self.des, got).items():
             self.assertGreaterEqual(len(slain) / come, 1 - balance.MISS)
             self.assertLess(max(p for _, p in slain), self.des.rules["stack_limit"])
@@ -747,7 +732,7 @@ def grow(d):
     d["rounds"].insert(5, {"foes": {"extra": 1, "extra_air": 1}})
     d["shop"].append({"id": "ghost", "unit": "Sarah Kerrigan (Ghost)", "price": 90, "dps": 75})
     d["land"]["shop"]["pads"]["shop"].append([32, 24.5])
-    d["land"]["arena"]["yard"].append([59.5, 51])
+    d["land"]["arena"]["yard"].append([60, 57.5])
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
@@ -761,9 +746,11 @@ class Refuse(unittest.TestCase):
 
     def test_core_of_the_game(self):
         self.no(lambda d: d.pop("concept"), "concept")
-        self.no(lambda d: d["rounds"][3]["foes"].pop("a4"), "지상 적과 나는 적")
-        self.no(lambda d: d.update(rounds=d["rounds"][:8]), "라운드")
-        self.no(lambda d: d["rules"].update(kills=[{"every": 50, "ore": 20}]), "교환권")
+        self.no(lambda d: d["rules"].pop("difficulty"), "rules.difficulty")
+        self.no(lambda d: d["rules"].update(end="?"), "clear, survive, boss, last_one")
+        self.no(lambda d: (d["rules"].update(kills=[{"every": 50, "ore": 20}]), d["vendor"].pop()), "받을 길")
+        self.no(lambda d: d["rounds"][2]["foes"].update(g3={"count": 1, "from": [7]}), "from")
+        self.no(lambda d: d["land"]["arena"].update(yard=d["land"]["arena"]["yard"][:3]), "마당에 5채")
         self.no(lambda d: d["rules"].update(stack_limit=400), "1250")
 
     def test_texts(self):
@@ -773,7 +760,7 @@ class Refuse(unittest.TestCase):
 
     def test_units(self):
         self.no(lambda d: d["shop"][0].update(unit="Terran Medic"), "")
-        self.no(lambda d: d["shop"][0].update(unit="Terran Wraith"), "나는 유닛")
+        self.no(lambda d: d["shop"][0].update(unit="Protoss Carrier"), "무기가 없습니다")
         self.no(lambda d: d["foes"]["g1"].update(unit="Protoss Observer"), "")
 
     def test_silent_loss(self):
@@ -796,7 +783,7 @@ class Refuse(unittest.TestCase):
     def test_all_groups_shown(self):
         """잘못이 여러 묶음에 있으면 한 번에 다 알린다."""
         with self.assertRaises(CliError) as e:
-            load(lambda d: (d["shop"][0].update(unit="Terran Wraith"), d["rounds"][3]["foes"].pop("a4"), d["text"].update(won="")))
+            load(lambda d: (d["shop"][0].update(unit="Terran Medic"), d["rounds"][3].update(seconds=5), d["text"].update(won="")))
         for group in ("[shop]", "[rounds]", "[text]"):
             self.assertIn(group, str(e.exception))
 
@@ -811,7 +798,7 @@ class Refuse(unittest.TestCase):
 
     def test_colours(self):
         """임무 목표에 색이 없거나 모르는 태그를 쓰면 거절한다."""
-        self.no(lambda d: d["text"].update(goal=["{limit}마리 쌓이면 집니다.", "{rounds}라운드를 막으면 이깁니다."]), "이기는 조건(초록)")
+        self.assertTrue(any("이기는 조건(초록)" in s for s in load(lambda d: d["text"].update(goal=["{limit}마리 쌓이면 집니다."])).notes), "취향이라 알려 주기만 한다")
         self.no(lambda d: d["text"].update(won="<b>승리!"), "모르는 색 태그")
 
     def test_hidden_price(self):
@@ -833,7 +820,9 @@ class Refuse(unittest.TestCase):
         self.assertIn("깹니다", self.judged(scale(6)))
 
     def test_useless_item(self):
-        self.assertIn("한 번도 고르지 않는", self.judged(lambda d: d["shop"][3].update(price=2000), runs=2))
+        des = load(lambda d: d["shop"][3].update(price=2000))
+        balance.judge(des, *balance.measure(des, 2))
+        self.assertTrue(any("한 번도 고르지 않은" in s and "tank" in s for s in des.notes), "모의의 의견이라 알려 주기만 한다")
 
 
 @unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
@@ -1053,7 +1042,7 @@ class Items(unittest.TestCase):
         none, wise, now = balance.helped(got)
         self.assertGreaterEqual(wise, none + balance.HELP)
         self.assertGreater(wise, now, "언제 쓰는지가 차이를 만든다")
-        self.assertLessEqual(got["물건만 삼"][0], balance.BLIND)
+        self.assertLessEqual(got["물건만 삼"][0], balance.BANDS["normal"][3])
         def feeble(o):
             for k in o["kinds"]:
                 k.update({"weaken": {"radius": 3}, "clear": {"count": 1}, "storm": {"damage": 40}}.get(k["effect"], {}))
@@ -1063,6 +1052,172 @@ class Items(unittest.TestCase):
             self.assertIn(k, said)
         rich = {**got, "대충 하며 물건 씀": (.9, [])}
         self.assertIn("대충 하는 사람도", "\n".join(balance.judge_items(self.des, tab, rich)))
+
+
+@unittest.skipUnless(READY, "SPLASH_CLI 와 SC_INSTALL 이 필요합니다")
+class Said(unittest.TestCase):
+    """사용자가 할 법한 말. 코드를 고치지 않고 설계만으로 된다. NOTES.md 의 표와 같은 차례다."""
+
+    def bare(self, d):
+        """보스와 그 보스만의 적을 뺀다."""
+        for r in d["rounds"]:
+            for k in ("boss", "boss_ore", "boss_when"):
+                r.pop(k, None)
+        used = {f for r in d["rounds"] for f in r["foes"]}
+        d["foes"] = {k: f for k, f in d["foes"].items() if k in used}
+
+    def at(self, des, n, seated=(1,)):
+        """n 라운드가 막 열린 판."""
+        w = World(des, seated); w.cycle(2); w.elapsed = 9
+        w.deaths["Player 8", w.V["round"]], w.timer = n - 1, 0
+        for p in seated:
+            w.deaths[f"Player {p}", w.V["seen"]] = n - 1
+        w.said.clear(); w.cycle(2)
+        return w
+
+    def test_no_boss_just_hold(self):
+        """보스 없이, 끝까지 버티기만 하면 이기게."""
+        des = load(lambda d: (self.bare(d), d["rules"].update(end="survive")))
+        self.assertTrue(any("보스가 한 번도" in s for s in des.notes))
+        w = self.at(des, len(des.rounds)); w.seconds(3)
+        self.assertGreater(w.foes(1), 0)
+        w.timer = 0; w.cycle(3)
+        self.assertEqual(w.ended, {"Player 1": "Victory"}, "적이 남아도 이긴다")
+
+    def test_two_gates_different_foes(self):
+        """두 군데서 서로 다른 적이 오게."""
+        des = load(lambda d: d["rounds"][2].update(foes={"g3": {"count": 2, "from": [0]}, "a3": {"count": 1, "from": [5]}}))
+        w = self.at(des, 3)
+        self.assertEqual((w.count("Player 8", des.foes["g3"]["unit"], "1-way0"), w.count("Player 8", des.foes["g3"]["unit"], "1-way5"),
+                          w.count("Player 8", des.foes["a3"]["unit"], "1-way0"), w.count("Player 8", des.foes["a3"]["unit"], "1-way5")), (2, 0, 0, 1))
+
+    def test_ten_minutes(self):
+        """10분짜리로 짧게."""
+        def cut(d):
+            d["rounds"] = d["rounds"][:6]
+            used = {f for r in d["rounds"] for f in (*r["foes"], *design.listed(r))}
+            d["foes"] = {k: f for k, f in d["foes"].items() if k in used}
+        des = load(cut)
+        self.assertEqual(len(des.rounds), 6)
+        self.assertIn('"Player 8", "Terran', "".join(core.triggers(des)))
+
+    def test_no_tickets(self):
+        """교환권은 빼고 유닛이랑 강화만."""
+        def plain(d):
+            for k in ("small", "big", "broker"):
+                d["crew"].pop(k)
+            for k in ("trade", "vendor", "heroes"):
+                d.pop(k)
+            d["rules"]["kills"] = [k for k in d["rules"]["kills"] if "ticket" not in k]
+            d["text"]["prices"] = d["text"]["prices"][:-1]
+        des = load(plain)
+        self.assertEqual((des.tickets, set(des.beacons)), ([], {"shop"}))
+        self.assertFalse([k for k in land.places(des) if "wait" in k or "trade" in k or "desk" in k])
+        w = World(des); w.cycle(2); w.ore["Player 1"] = 1000; w.go("shop", 1)
+        self.assertEqual(w.count("Player 1", des.shop["marine"]["unit"]), 1)
+
+    def test_rush_at_the_end_with_two_bosses(self):
+        """라운드 끝에 몰려나오게, 보스 두 마리 같이."""
+        des = load(lambda d: d["rounds"][3].update(delay=30, spawn_seconds=10, gap=.4, seconds=60, boss=["boss1", "boss1"], boss_ore=[100, 250], boss_when="end"))
+        boss, w = des.foes["boss1"]["unit"], self.at(des, 4)
+        w.seconds(27)
+        self.assertEqual(w.foes(1), 0)
+        w.seconds(8)
+        self.assertGreater(w.foes(1), 30)
+        self.assertEqual(w.count("Player 8", boss), 0)
+        w.seconds(8)
+        self.assertEqual(w.count("Player 8", boss, "1-zone"), 2)
+        had = w.ore["Player 1"]
+        for k, prize in ((1, 100), (2, 350)):
+            w.kills["Player 1", boss] = k; w.cycle(2)
+            self.assertEqual(w.ore["Player 1"] - had, prize, "잡을 때마다 제 몫이 온다")
+
+    def test_upgrades_get_dearer(self):
+        """강화할수록 비싸지게, 메카닉은 더 비싸게."""
+        des = load(lambda d: d["rules"]["upgrade"].update(step=5, by={"Terran Armory": {"ore": 120, "step": 12}}))
+        me = balance.Player(balance.Table(des), random.Random(1))
+        self.assertEqual([me.toll("Terran Armory"), me.toll("Zerg Evolution Chamber")], [120, 80])
+        me.level["Terran Armory"] = 3
+        self.assertEqual(me.toll("Terran Armory"), 156)
+
+    def test_sell_battlecruisers(self):
+        """배틀크루저를 팔게. 길 위에 띄울 수 있고, 남의 구역에 가면 제 언덕으로 돌아온다."""
+        des = load(which=2)
+        bc = des.shop["cruiser"]["unit"]
+        w = World(des, (1, 2)); w.cycle(2)
+        w.units["Player 1", bc, "2-way1"] = 2; w.units["Player 1", bc, "1-way1"] = 1
+        w.cycle(2)
+        self.assertEqual((w.count("Player 1", bc, "1-in"), w.count("Player 1", bc, "1-way1"), w.count("Player 1", bc, "2-zone")), (2, 1, 0))
+
+    def test_no_luck_but_a_gift_at_the_start(self):
+        """덤은 없애고, 처음에 교환권 한 장과 마린 두 기를 주게."""
+        des = load(lambda d: d["rules"].update(luck_switches=0, start_tickets={"small": 1}, start_units={"marine": 2}))
+        w = World(des); w.cycle(3)
+        self.assertEqual((w.count("Player 1", des.crew["small"]), w.count("Player 1", des.shop["marine"]["unit"], "1-in")), (1, 2))
+        self.assertFalse([t for t in core.triggers(des) if 'Switch("Switch' in t])
+
+    def test_tell_the_next_wave_with_a_sound(self):
+        """다음 적을 미리 보여 주고, 보스가 나올 때 소리가 나게."""
+        def on(d):
+            d["text"]["next"] = "<y>다음<d> {wave}"
+            d["sounds"] = {"boss": "sound\\Misc\\Transmission.wav"}
+        des = load(on)
+        self.assertIn(des.say("next", n=4, wave=des.wave(4)), self.at(des, 3).said["Player 1"])
+        with_sound = [t for t in core.triggers(des) if "Play WAV" in t]
+        self.assertEqual(len(with_sound), sum(bool(design.listed(r)) for r in des.rounds))
+
+    def test_from_easy_to_brutal(self):
+        """초보도 편하게, 아주 어렵게. 모의는 고른 난이도에 맞는지만 본다."""
+        def made(level, k):
+            des = load(lambda d: (d["rules"].update(difficulty=level), [f.update(hp=max(1, round(f["hp"] * k))) for f in d["foes"].values()]))
+            return balance.judge(des, *balance.measure(des, 12))
+        self.assertEqual(made("easy", .35), [])
+        self.assertEqual(made("brutal", 1.4), [])
+        self.assertTrue(any("easy" in s or "대충" in s for s in made("easy", 1)))
+        self.assertTrue(any("brutal" in s for s in made("brutal", 1)))
+
+    def test_last_one_standing(self):
+        """마지막까지 남은 한 사람이 이기게. 혼자면 끝까지 버티면 이긴다."""
+        des = load(which=3)
+        for stale in (False, True):
+            w = World(des, (1, 2, 3), stale=stale); w.seconds(3)
+            w.leave(1); w.seconds(3)
+            self.assertEqual(w.ended, {})
+            w.units["Player 8", des.foes["m2"]["unit"], "3-way1"] = des.rules["stack_limit"]
+            w.cycle(4)
+            self.assertEqual(w.ended, {"Player 3": "Defeat", "Player 2": "Victory"})
+            alone = World(des, (2,), stale=stale); alone.seconds(20)
+            self.assertEqual(alone.ended, {}, "혼자라고 시작하자마자 이기지 않는다")
+        w = self.at(des, len(des.rounds), (1, 3))
+        w.timer = 0; w.cycle(3)
+        self.assertEqual(w.ended, {"Player 1": "Victory", "Player 3": "Victory"}, "다 버티면 함께 이긴다")
+
+    def test_final_boss_ends_it(self):
+        """마지막 보스 둘을 다 잡으면 졸개가 남아도 이긴다. 못 잡으면 진다."""
+        des = load(which=2)
+        last, names = len(des.rounds), [des.foes[b]["unit"] for b in des.round(len(des.rounds))["bosses"]]
+        w = self.at(des, last)
+        for _ in range(8):
+            w.seconds((des.round(last)["spawn_seconds"] + 3) / 8)
+            if w.deaths["Player 8", w.V["left"]]:
+                w.clear(1)
+        self.assertEqual([w.count("Player 8", b, "1-zone") for b in names], [1, 1])
+        w.take("Player 8", names[0]); w.seconds(2)
+        self.assertEqual(w.ended, {})
+        w.take("Player 8", names[1]); w.seconds(2)
+        self.assertEqual(w.ended, {"Player 1": "Victory"})
+
+    def test_not_another_copy(self):
+        """예시에서 글과 숫자만 바꾼 설계는 거절하고, 사용자가 비슷하게 해 달라고 하면 푼다."""
+        texts = lambda d: [d["text"].update({k: "새 글 " + v for k, v in d["text"].items() if isinstance(v, str) and k != "line"}), [s.update(price=s["price"] + 5) for s in d["shop"]]]
+        for i, path in enumerate(EXAMPLES):
+            self.assertEqual(list(alike.copied(load(which=i), path)), [], "예시끼리는 다르다")
+        near = load(texts)
+        self.assertIn("길 모양", " ".join(alike.copied(near)))
+        turned = load(lambda d: d["land"]["arena"].update(way=[[50 - x, y] for x, y in d["land"]["arena"]["way"][::-1]]))
+        self.assertIn("길 모양", " ".join(alike.copied(turned)), "뒤집어도 같은 길로 본다")
+        asked = load(lambda d: (texts(d), d.update(bend={"similar": "사막 맵이랑 똑같은데 글만 바꿔 줘"})))
+        self.assertEqual(list(alike.copied(asked)), [])
 
 
 @unittest.skipUnless(READY and MAPS, "--maps 를 붙이면 맵까지 만들어 본다")

@@ -9,6 +9,13 @@ import os
 import random
 from collections import deque
 
+VOID = "없음"                 # 아무것도 없는 검은 칸. 네모(rect) 지형에서만 쓰고, 못 걷는다
+
+
+def boxy(design, lay=None):
+    """타일을 네모로 바로 까는가. terrain.style 이 맵 전체를, 층의 rect 가 그 층만 정한다."""
+    return bool((lay or {}).get("rect", design["terrain"]["style"] == "rect"))
+
 
 # --- 칠하기 ---
 
@@ -39,6 +46,9 @@ def inside(shape, x, y):
         cx, cy, r, wide = shape["ring"]
         return wide - abs(math.hypot(x - cx, y - cy) - r)
     if "line" in shape:
+        if shape.get("square"):          # 가로나 세로로만 난 길. 모서리가 둥글지 않다
+            return max(min(shape["wide"] - max(min(ax, bx) - x, x - max(ax, bx), 0), shape["wide"] - max(min(ay, by) - y, y - max(ay, by), 0))
+                       for (ax, ay), (bx, by) in zip(shape["line"], shape["line"][1:]))
         return shape["wide"] - line_gap(x, y, shape["line"])
     if "box" in shape:
         cx, cy, wx, wy = shape["box"]
@@ -47,12 +57,19 @@ def inside(shape, x, y):
 
 
 def curves(design):
-    """roads 를 휜 선으로 푼다: (자리, 자리) -> 꺾인 점들. 길 모양과 걷는 시간이 같은 것을 본다."""
+    """roads 를 휜 선으로 푼다: (자리, 자리) -> 꺾인 점들. 길 모양과 걷는 시간이 같은 것을 본다.
+
+    네모 지형에서는 직각으로 한 번 꺾는다. 셋째 값이 0 이상이면 가로로 먼저, 음수면 세로로 먼저 간다.
+    """
     from design import places
     where, out = places(design), {}
     for a, b, *bend in design["roads"]:
         (ax, ay), (bx, by) = where[a], where[b]
         far, side = math.dist(where[a], where[b]) or 1, (bend or [0])[0]
+        if boxy(design):
+            corner = [bx, ay] if side >= 0 else [ax, by]
+            out[a, b] = [p for n, p in enumerate(([ax, ay], corner, [bx, by])) if n != 1 or corner not in ([ax, ay], [bx, by])]
+            continue
         out[a, b] = [[(ax + (bx - ax) * f) - (by - ay) / far * side * w, (ay + (by - ay) * f) + (bx - ax) / far * side * w]
                      for f, w in ((0, 0), (.2, .64), (.4, .96), (.6, .96), (.8, .64), (1, 0))]
     return out
@@ -63,28 +80,30 @@ def spread(design, shape, seed):
 
     {"roads": 반폭}     roads 에 적은 모든 길       {"places": 더할 칸}  마을·지역·출구마다 둥근 터
     {"halls": 더할 칸}  싸움터·대기실 같은 네모 방   {"villages": 더할 칸}  마을 터만   {"zones": 더할 칸}  싸움 지역만
-    halls 에 "only": ["final"] 을 붙이면 그 방만 칠한다(arena, final, hall, room)
+    halls 에 "only": ["final"] 을 붙이면 그 방만 칠한다(arena, final, hall, room, 싸움터 하나만이면 "arena 이름").
+    villages 와 zones 에도 "only": [id] 를 붙일 수 있다
     직접 그린 길은 {"line": ..., "wide": 반폭, "road": true} 로 적어야 막는 땅이 비켜 간다
     """
     from design import halls
-    towns = [design["home"], *design["villages"]]
+    towns, square = [design["home"], *design["villages"]], boxy(design)
+    spot = lambda at, r: {"box": [*at, r, r]} if square else {"circle": [*at, r]}
     if "roads" in shape:
-        return [{"line": line, "wide": shape["roads"], "road": True} for line in curves(design).values()]
+        return [{"line": line, "wide": shape["roads"], "road": True, "square": square} for line in curves(design).values()]
     if "places" in shape:
-        return [{"circle": [*p["at"], p["radius"] + shape["places"]]} for p in towns + design["zones"]] \
-            + [{"circle": [*design["final"]["portal"], 4 + shape["places"]]}]
+        return [spot(p["at"], p["radius"] + shape["places"]) for p in towns + design["zones"]] \
+            + ([spot(design["final"]["portal"], 4 + shape["places"])] if design.get("final") else [])
     if "villages" in shape:
-        return [{"circle": [*p["at"], p["radius"] + shape["villages"]]} for p in towns]
+        return [spot(p["at"], p["radius"] + shape["villages"]) for p in towns if p.get("id", "home") in shape.get("only", [p.get("id", "home")])]
     if "zones" in shape:
-        return [{"circle": [*p["at"], p["radius"] + shape["zones"]]} for p in design["zones"]]
+        return [spot(p["at"], p["radius"] + shape["zones"]) for p in design["zones"] if p["id"] in shape.get("only", [p["id"]])]
     if "halls" in shape:
         return [{"box": [*at, w / 2 + shape["halls"], h / 2 + shape["halls"]]} for name, at, (w, h) in halls(design)
-                if name.split()[0] in shape.get("only", ("arena", "final", "hall", "room"))]
+                if {name, name.split()[0]} & set(shape.get("only", ("arena", "final", "hall", "room")))]
     return [shape]
 
 
 def layers(design):
-    """칠할 차례대로 (지형 이름, 칸 집합).
+    """칠할 차례대로 (지형 이름, 칸 집합, 네모로 까는가).
 
     층마다 shapes(도형들) 또는 patches(무늬: 0~1, 클수록 많이)를 준다. rough 는 가장자리 물결,
     on 은 앞에서 칠한 어느 지형 위에만 칠할지, edge 는 그 지형의 가장자리에서 띄울 칸이다.
@@ -94,13 +113,13 @@ def layers(design):
     kind = [[ground["base"]] * size[0] for _ in range(size[1])]
     out = []
     keep = [(p["at"], p["radius"]) for p in [design["home"], *design["villages"]]]
-    keep += [(z["at"], 2.5) for z in design["zones"]] + [(design["final"]["portal"], 4)]
+    keep += [(z["at"], 2.5) for z in design["zones"]] + ([(design["final"]["portal"], 4)] if design.get("final") else [])
     boxes = [{"box": [*at, w / 2, h / 2]} for _, at, (w, h) in halls(design)]
     drawn = [[p for s in lay.get("shapes", []) for p in spread(design, s, ground.get("seed", 1))] for lay in ground["layers"]]
     roads = [s for shapes in drawn for s in shapes if s.get("road")]
     for n, lay in enumerate(ground["layers"]):
         wave = wobble(ground.get("seed", 1) * 31 + n, *lay.get("grain", (.12, .42)))
-        cells = set()
+        cells, square = set(), boxy(design, lay)
         for y in range(2, size[1] - 3):
             for x in range(2, size[0] - 2):
                 if "on" in lay and kind[y][x] not in lay["on"]:
@@ -108,7 +127,7 @@ def layers(design):
                 if "patches" in lay:
                     ok = wave(x, y) > .62 * (1 - 2 * lay["patches"])
                 else:
-                    ok = max(inside(s, x, y) for s in drawn[n]) + lay.get("rough", 0) * wave(x, y) > 0
+                    ok = max((inside(s, x, y) for s in drawn[n]), default=-99) + lay.get("rough", 0) * wave(x, y) > 0
                 if ok and lay.get("clear"):
                     # 막는 땅은 마을·지역 한가운데·방·길에서 비켜 놓는다
                     gap = lay["clear"]
@@ -119,22 +138,45 @@ def layers(design):
                     ok = all(0 <= y + j < size[1] and 0 <= x + i < size[0] and kind[y + j][x + i] == kind[y][x]
                              for i, j in ((e, 0), (-e, 0), (0, e), (0, -e)))
                 if ok:
-                    cells.add((x, y))
+                    cells |= {(x - x % 2, y), (x - x % 2 + 1, y)} if square else {(x, y)}      # 바닥 그림은 가로 두 칸이 한 짝이다
         for x, y in cells:
             kind[y][x] = lay["paint"]
-        out.append((lay["paint"], cells))
+        out.append((lay["paint"], cells, square))
     return out
 
 
 def draw(cli, design):
     types = cli.terrain_types()
-    for name in {design["terrain"]["base"]} | {lay["paint"] for lay in design["terrain"]["layers"]}:
-        if name not in types:
-            raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 쓸 수 있는 것: {', '.join(types)}")
-    for name, cells in layers(design):
+    for name, square in [(design["terrain"]["base"], False), *((lay["paint"], boxy(design, lay)) for lay in design["terrain"]["layers"])]:
+        if name not in types and not (square and name == VOID):
+            raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 쓸 수 있는 것: {', '.join(types)}" + f". 네모 층에는 {VOID} 도 됩니다" * square)
+    painted = layers(design)
+    for name, cells, square in painted:
+        if square:
+            continue
         # ISOM 마름모의 중심은 x 가 짝수이고 (x/2 + y) 가 짝수인 곳이다
         cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
                         if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+    if any(square for *_, square in painted):
+        tile(cli, design, [(name, cells) for name, cells, square in painted if square])
+
+
+def tile(cli, design, painted):
+    """네모 층을 타일로 바로 깐다. 붓(isom) 층을 다 칠한 다음이라 적은 차례와 상관없이 위에 온다."""
+    import scmap
+    ts, (wide, high), seed = design["terrain"]["tileset"], design["size"], design["terrain"].get("seed", 1)
+    known, groups = scmap.tileset_tiles(cli, ts), {}
+    for group, name in sorted(scmap.group_terrain_name(ts).items()):
+        groups.setdefault(name, []).append(group)
+    grid = cli.tiles(0, 0, wide, high)
+    for name, cells in painted:
+        pool = scmap._pair_variants(known, *groups[name][:2]) if name != VOID else []
+        plain = [v for v in pool if v < 5] or pool            # 뒤 번호는 얼룩이 있는 무늬다. 많으면 어지럽다
+        for x, y in cells:
+            rng = random.Random(f"{seed}:{x // 2}:{y}:{name}")
+            grid[y][x] = groups[name][x % 2] << 4 | rng.choice(plain if rng.random() < .93 else pool) if name != VOID else 0
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
 
 
 # --- 재기 ---
@@ -255,7 +297,7 @@ def spiral(at, limit, rng=None, loose=None):
 
 
 def looks(design, cli, area, busy):
-    """빈 벌판이나 네모 칸만으로 된 지형을 거른다. 문제를 글로 돌려준다."""
+    """(거절할 까닭, 알림). 네모라는 이유로는 거르지 않는다. 텅 빈 벌판만 막고, bend.terrain 에 까닭이 있으면 그것도 푼다."""
     import scmap
     wide, high = design["size"]
     names = scmap.group_terrain_name(design["terrain"]["tileset"])
@@ -265,15 +307,15 @@ def looks(design, cli, area, busy):
     for row in kind:
         for k in row:
             count[k] = count.get(k, 0) + 1
-    total, bad = wide * high, []
+    total, bad, notes = wide * high, [], []
     base = design["terrain"]["base"]
     land = sum(n for k, n in count.items() if k and k != base)      # 바탕과 경계 타일을 뺀 땅에서 눈에 띄는 것만 센다
     real = [k for k, n in count.items() if k and (k == base or n >= land * .025)]
     if len(real) < 4:
-        bad.append(f"terrain.layers: 지형 종류가 {len(real)}가지뿐입니다. 바닥 무늬나 막는 땅을 더해 4가지 이상으로 하세요")
+        notes.append(f"지형 종류가 {len(real)}가지뿐이라 밋밋할 수 있습니다. 그림으로 보세요")
     walked = len({(x // 4, y // 4) for x, y in area})
-    if not .15 <= walked / total <= .70:
-        bad.append(f"terrain.layers: 걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 15~70% 로 맞추세요")
+    if not .12 <= walked / total <= .70:
+        notes.append(f"걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 너무 휑하거나 좁지 않은지 그림으로 보세요")
     # 어디를 봐도 똑같은 바닥만 보이는 곳: 지형 경계나 건물에서 가장 먼 칸
     far = [[None] * wide for _ in range(high)]
     line = deque()
@@ -292,8 +334,10 @@ def looks(design, cli, area, busy):
                 line.append((x + i, y + j))
     worst = max((far[y][x] or 0, (x, y)) for x, y in {(x // 4, y // 4) for x, y in area})
     if worst[0] > 11:
-        bad.append(f"terrain.layers: {worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 기지를 더하세요")
-    return bad
+        bad.append(f"terrain.layers: {worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 막는 땅을 더하세요. 사용자가 휑한 땅을 바라면 그 말을 bend.terrain 에 적으세요")
+    if "terrain" in design.get("bend", {}):
+        return [], []
+    return bad, notes
 
 
 # --- 한 번에 놓기 ---
@@ -310,7 +354,8 @@ def paste(cli, lines):
             os.unlink(path)
 
 
-PALE = {4: {188, 189, 190}}      # 바탕 풀빛이 밝아 네모로 떠 보이는 정글의 해골 장식(렌더로 확인)
+# 뽑지 않는 장식(렌더로 확인): 바탕이 밝아 네모로 떠 보이는 정글의 해골, 글과 상표가 적힌 우주의 광고판
+SKIP = {4: {188, 189, 190}, 1: set(range(128, 136))}
 
 
 def decorate(cli, design, busy, want):
@@ -322,7 +367,7 @@ def decorate(cli, design, busy, want):
     rows = cli.tiles(0, 0, wide, high)
     kinds = {}
     for d in cli.doodad_catalogue():
-        if d["id"] not in PALE.get(tileset, ()) and safe.get(d["id"], {}).get("walk") and safe[d["id"]].get("tiles", 0) > 0 and d["h"] <= 3:      # 다섯 칸 높이는 절벽에 붙는 조각이다
+        if d["id"] not in SKIP.get(tileset, ()) and safe.get(d["id"], {}).get("walk") and safe[d["id"]].get("tiles", 0) > 0 and d["h"] <= 3:      # 다섯 칸 높이는 절벽에 붙는 조각이다
             kinds.setdefault(d["kind"], []).append(d)
     taken, out, area = set(busy), [], 0
     cells = [(x, y) for y in range(3, high - 3) for x in range(3, wide - 3)]

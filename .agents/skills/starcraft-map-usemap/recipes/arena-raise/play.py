@@ -68,9 +68,14 @@ class World:
     def put(self, unit, place):
         unit.x, unit.y = self.middle(place)
 
+    def fall(self, u):
+        """유닛이 죽는다. 그 주인의 죽음 수가 하나 는다."""
+        self.units.remove(u)
+        self.deaths[u.owner, u.kind] = self.deaths.get((u.owner, u.kind), 0) + 1
+
     def kill(self, killer, units):
         for u in units:
-            self.units.remove(u)
+            self.fall(u)
             self.score[killer] += self.d.score(u.kind)
 
     def leave(self, seat):
@@ -154,10 +159,10 @@ class World:
             return
         elif name in ("Remove Unit", "Kill Unit"):
             for u in self.find(self.who(a[0], me), a[1]):
-                self.units.remove(u)
+                (self.fall if name == "Kill Unit" else self.units.remove)(u)
         elif name in ("Remove Unit At Location", "Kill Unit At Location"):
             for u in self.find(self.who(a[0], me), a[1], a[3])[:None if a[2] == "All" else a[2]]:
-                self.units.remove(u)
+                (self.fall if name.startswith("Kill") else self.units.remove)(u)
         elif name == "Move Unit":
             for u in self.find(self.who(a[0], me), a[1], a[3])[:None if a[2] == "All" else a[2]]:
                 self.put(u, a[4])

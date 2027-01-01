@@ -1,4 +1,8 @@
-"""설계의 구도를 읽는다: 로케이션, 지형 붓질, 장식, 시야. 좌표는 모두 설계에서 오고 단위는 타일이다."""
+"""편 설계(plan.norm)의 구도를 읽는다: 로케이션, 지형, 장식, 시야. 좌표는 모두 설계에서 오고 단위는 타일이다.
+
+지형은 두 가지로 깐다. 에디터 붓(isom)은 절벽과 물가가 저절로 이어지고 비스듬하다. 타일을 네모로 바로 까는 것(rect)은 그린 모양
+그대로 나온다. terrain.rect 에 적은 지형만 rect 로 깔리므로 한 맵에서 섞을 수 있다.
+"""
 from __future__ import annotations
 
 import os
@@ -10,9 +14,24 @@ import scmap  # noqa: E402
 
 MOST_PEOPLE = 6              # P7 은 적이면서 진행을 맡는 컴퓨터다
 RING = 2                     # 경기장 네모 밖으로 이만큼까지는 봐준다. 더 나간 유닛은 죽는다
+EYE = 13                     # 시야 유닛 사이의 거리. 시야가 10칸이다
+WALL, VOID = "building", "void"                 # 지형 이름 말고 쓸 수 있는 것: 건물 벽, 검은 칸. 늘 rect 로 깔린다
+# 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 # --- 로케이션 이름. 맵에 남는 글이라 뜻만 담은 영문으로 둔다 ---
-ARENA, MINE, FOE, HUNT, LOBBY, BEACON = "arena", "mine", "foe", "hunt", "lobby", "beacon"
+ARENA, MINE, FOE, GOAL, HUNT, LOBBY, BEACON = "arena", "mine", "foe", "goal", "hunt", "lobby", "beacon"
+
+
+def loc(kind: str, a: int) -> str:
+    """a 번 경기장의 자리. 첫 경기장은 번호를 안 붙인다."""
+    return kind if a == 1 else f"{kind} {a}"
+
+
+def foe_at(d: dict, a: int, spot: str) -> str:
+    """a 번 경기장에서 이름이 spot 인 적 자리."""
+    k = list(d["arenas"][a - 1]["foes"]).index(spot)
+    return loc(FOE, a) + ("" if k == 0 else f" {'abcdefgh'[k]}")
 
 
 def pad(k: int) -> str:
@@ -20,13 +39,23 @@ def pad(k: int) -> str:
     return f"turn {k}"
 
 
-LABELS = {ARENA: "경기장(arena.box)", MINE: "사람 부대 자리(arena.mine)", FOE: "적 자리(arena.foe)", HUNT: "적이 쫓는 곳",
-          LOBBY: "대기실(lobby.box)", BEACON: "비콘(lobby.beacon)"}
-
-
 def label(name: str) -> str:
-    """검사 결과를 알릴 때 쓰는 우리말 이름과, 설계에서 고칠 칸. 번호는 1부터다."""
-    return LABELS.get(name) or name.replace("turn ", "차례 칸 line[") + "]"
+    """검사 결과를 알릴 때 쓰는 우리말 이름. 번호는 1부터다."""
+    for en, ko in ((ARENA, "경기장"), (MINE, "사람 부대 자리"), (FOE, "적 자리"), (GOAL, "닿을 곳"), (LOBBY, "대기실(lobby.box)"),
+                   (BEACON, "비콘(lobby.beacon)"), ("turn", "차례 칸 line")):
+        if name == en or name.startswith(en + " "):
+            return ko + name[len(en):]
+    return name
+
+
+def method(d: dict, terrain: str) -> str:
+    rect = d["terrain"].get("rect", [])
+    return "rect" if terrain in (WALL, VOID) or rect is True or rect is not False and terrain in rect else "isom"
+
+
+def pad_at(d: dict, spot) -> tuple:
+    """차례 칸의 가운데. 붓으로 그리면 붓이 닿는 점으로 당겨진다."""
+    return tuple(spot) if method(d, d["terrain"]["pad"]) == "rect" else snap(spot)
 
 
 def around(spot, w: float, h: float | None = None) -> tuple:
@@ -41,23 +70,35 @@ def snap(spot) -> tuple[int, int]:
     return round((spot[0] - y % 2 * 2) / 4) * 4 + y % 2 * 2, y
 
 
-def boxes(design: dict) -> dict[str, tuple[float, float, float, float]]:
+def field(d: dict, a: int) -> tuple:
+    (w, h), (l, t, r, b) = d["map"]["size"], d["arenas"][a - 1]["box"]
+    return max(0, l - RING), max(0, t - RING), min(w, r + RING), min(h, b + RING)
+
+
+def boxes(d: dict) -> dict[str, tuple[float, float, float, float]]:
     """로케이션 이름과 네모 (왼쪽, 위, 오른쪽, 아래)."""
-    a, room, (w, h) = design["arena"], design["lobby"], design["map"]["size"]
-    pw, ph = design["terrain"].get("pad_size", [1, 1])
-    l, t, r, b = a["box"]
-    field = (max(0, l - RING), max(0, t - RING), min(w, r + RING), min(h, b + RING))
-    out = {ARENA: field, MINE: around(a["mine"], 4), FOE: around(a["foe"], 4), HUNT: around(a["mine"], 3),
-           LOBBY: tuple(room["box"]), BEACON: around(room["beacon"], 3.5, 2.5)}
-    out |= {pad(k): around(snap(at), pw + 5, ph + 2.5) for k, at in enumerate(design["line"], 1)}
-    return out | fence(design, field)
+    pw, ph = d["terrain"].get("pad_size", [1, 1])
+    out = {}
+    for a, one in enumerate(d["arenas"], 1):
+        out |= {loc(ARENA, a): field(d, a), loc(MINE, a): around(one["mine"], 4)}
+        out |= {foe_at(d, a, name): around(at, 4) for name, at in one["foes"].items()}
+        if "goal" in one:
+            out[loc(GOAL, a)] = around(one["goal"], *one.get("goal_size", [5, 5]))
+        out |= fence(d, a)
+    out[HUNT] = around(d["arenas"][0]["mine"], 3)
+    if d["rules"]["order"] == "beacon":
+        out |= {LOBBY: tuple(d["lobby"]["box"]), BEACON: around(d["lobby"]["beacon"], 3.5, 2.5)}
+    out |= {pad(k): around(pad_at(d, at), pw + 5, ph + 2.5) for k, at in enumerate(d["line"], 1)}
+    for eyes in late_eyes(d).values():
+        out |= {name: around(at, 1) for name, at in eyes.items()}
+    return out
 
 
-def fence(design: dict, field: tuple) -> dict[str, tuple]:
-    """경기장 밖 전체를 덮는 네모 넷. 하늘로 빠져나간 유닛을 잡는다."""
-    (w, h), (l, t, r, b) = design["map"]["size"], field
-    out = {"out top": (0, 0, w, t), "out bottom": (0, b, w, h), "out west": (0, t, l, b), "out east": (r, t, w, b)}
-    return {k: v for k, v in out.items() if v[0] < v[2] and v[1] < v[3]}
+def fence(d: dict, a: int) -> dict[str, tuple]:
+    """a 번 경기장 밖 전체를 덮는 네모 넷. 하늘로 빠져나간 유닛을 잡는다."""
+    (w, h), (l, t, r, b) = d["map"]["size"], field(d, a)
+    out = {"top": (0, 0, w, t), "bottom": (0, b, w, h), "west": (0, t, l, b), "east": (r, t, w, b)}
+    return {f"out {k}" + ("" if a == 1 else f" {a}"): v for k, v in out.items() if v[0] < v[2] and v[1] < v[3]}
 
 
 # --- 지형 ---
@@ -95,65 +136,108 @@ def shrink(box, m: float) -> tuple:
     return box[0] + m, box[1] + m, box[2] - m, box[3] - m
 
 
-def drawn(box) -> tuple:
-    """붓질은 그린 것보다 가로 2칸, 세로 1칸쯤 번진다. 땅이 네모를 안 넘게 안쪽에 그린다."""
+def drawn(d: dict, box, terrain: str) -> tuple:
+    """붓질은 그린 것보다 가로 2칸, 세로 1칸쯤 번진다. 땅이 네모를 안 넘게 안쪽에 그린다. rect 는 번지지 않는다."""
+    if method(d, terrain) == "rect":
+        return tuple(box)
     return box[0] + 2.5, box[1] + 1.5, box[2] - 2.5, box[3] - 1.5
 
 
-def arena_shapes(a: dict) -> list[dict]:
+def arena_shapes(d: dict, a: dict) -> list[dict]:
     """경기장 하나의 그림: 테두리 땅, 바닥, 그 위의 무늬와 장애물.
 
     marks 는 가운데에서 잰 자리(at)와 반지름(size)으로 적는다. 뒤에 적은 것이 위에 덮인다.
-    못 걷는 지형을 쓰면 장애물이 된다. once 가 참이 아니면 두 자리를 가르는 줄의 건너편에 하나 더 생긴다.
+    못 걷는 지형을 쓰면 장애물이 된다. pair 가 참이면 두 자리를 가르는 줄의 건너편에 하나 더 생긴다.
     """
     look, box = a["look"], a["box"]
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    out = [outline(look["shape"], drawn(box), look["rim"])] if look.get("rim") else []
-    out.append(outline(look["shape"], shrink(drawn(box), look.get("rim_width", 5) if look.get("rim") else 0), look["floor"]))
-    across = abs(a["mine"][0] - a["foe"][0]) > abs(a["mine"][1] - a["foe"][1])
+    out = [outline(look["shape"], drawn(d, box, look["rim"]), look["rim"])] if look.get("rim") else []
+    out.append(outline(look["shape"], shrink(drawn(d, box, look["floor"]), look.get("rim_width", 5) if look.get("rim") else 0), look["floor"]))
+    foe = next(iter(a["foes"].values()))
+    across = abs(a["mine"][0] - foe[0]) > abs(a["mine"][1] - foe[1])
     for m in look.get("marks", []):
         (dx, dy), (hw, hh) = m["at"], m["size"]
-        for x, y in dict.fromkeys(((dx, dy), (dx, dy) if m.get("once") else (-dx, dy) if across else (dx, -dy))):
+        for x, y in dict.fromkeys(((dx, dy), (dx, dy) if not m.get("pair") else (-dx, dy) if across else (dx, -dy))):
             out.append(outline(m.get("shape", "oval"), (cx + x - hw, cy + y - hh, cx + x + hw, cy + y + hh), m["type"]))
     return out
 
 
-def drawing(design: dict) -> list[dict]:
+def drawing(d: dict) -> list[dict]:
     """설계가 그린 땅을 차례로. 뒤의 것이 앞의 것을 덮는다."""
-    land, room = design["terrain"], design["lobby"]
+    land = d["terrain"]
     out = list(land.get("shapes", []))
     out += [{"type": land["path"], "line": line} for line in land.get("links", [])]
-    out += [outline("box", around(snap(at), *land.get("pad_size", [1, 1])), land["pad"]) for at in design["line"]]
-    out.append(outline(room.get("shape", "round"), drawn(room["box"]), room.get("floor", land["path"])))
-    l, t, r, b = room["box"]
-    at = lambda m: ((l + r) / 2 + m["at"][0], (t + b) / 2 + m["at"][1])
-    out += [outline(m.get("shape", "oval"), around(at(m), 2 * m["size"][0], 2 * m["size"][1]), m["type"]) for m in room.get("marks", [])]
-    return out + arena_shapes(design["arena"])
+    out += [outline("box", around(pad_at(d, at), *land.get("pad_size", [1, 1])), land["pad"]) for at in d["line"]]
+    if d["rules"]["order"] == "beacon":
+        room = d["lobby"]
+        floor, (l, t, r, b) = room.get("floor", land["path"]), room["box"]
+        at = lambda m: ((l + r) / 2 + m["at"][0], (t + b) / 2 + m["at"][1])
+        out.append(outline(room.get("shape", "round"), drawn(d, room["box"], floor), floor))
+        out += [outline(m.get("shape", "oval"), around(at(m), 2 * m["size"][0], 2 * m["size"][1]), m["type"]) for m in room.get("marks", [])]
+    return out + [shape for a in d["arenas"] for shape in arena_shapes(d, a)]
 
 
-def ground(design: dict, shapes: list[dict], x: float, y: float) -> tuple[str, bool]:
-    """그 점의 지형 이름과, 그림이 덮은 곳인지."""
-    for shape in reversed(shapes):
-        if inside(shape, x, y):
-            return shape["type"], True
-    return design["terrain"]["base"], False
+def top(d: dict, shapes: list[dict], x: float, y: float) -> str | None:
+    """그 점을 맨 위에서 덮은 지형. 아무것도 안 그린 곳은 None."""
+    return next((shape["type"] for shape in reversed(shapes) if inside(shape, x, y)), None)
 
 
-def used_types(design: dict) -> list[str]:
-    return list(dict.fromkeys([design["terrain"]["base"], *design["terrain"].get("order", []), *(s["type"] for s in drawing(design))]))
+def used_types(d: dict) -> list[str]:
+    return list(dict.fromkeys([d["terrain"]["base"], *d["terrain"].get("order", []), *(s["type"] for s in drawing(d))]))
 
 
-def lay_terrain(cli, design: dict) -> None:
-    """바탕부터 한 겹씩 붓질한다. 붓은 이웃 지형을 바꾸므로 넓게 깔리는 것부터 칠한다(order)."""
-    land, (w, h), shapes = design["terrain"], design["map"]["size"], drawing(design)
+def names(tileset: int) -> dict[str, list[int]]:
+    """지형 이름 → 타일 그룹들."""
+    out: dict = {}
+    for group, name in sorted(scmap.group_terrain_name(tileset).items()):
+        if name:
+            out.setdefault(name, []).append(group)
+    return out
+
+
+def lay_terrain(cli, d: dict) -> None:
+    """붓으로 칠할 것을 먼저 칠하고, 네모로 깔 것을 그 위에 깐다. 붓은 이웃 지형을 바꾸므로 넓게 깔리는 것부터 칠한다(order)."""
+    land, (w, h), shapes = d["terrain"], d["map"]["size"], drawing(d)
     types, base = cli.terrain_types(), land["base"]
-    layers = [t for t in used_types(design) if t != base]
-    cells = [(x, y, *ground(design, shapes, x, y)) for y in range(h + 1) for x in range((y % 2) * 2, w + 1, 4)]
-    at = lambda x, y: (min(x, w - 1), min(y, h - 1))
-    strokes = [(*at(x, y), types[layer], 1) for layer in layers for x, y, here, _ in cells
-               if here == layer or (layer == land.get("under") and here != base)]
-    strokes += [(*at(x, y), types[base], 1) for x, y, here, drawn in cells if drawn and here == base]   # 다시 판 웅덩이
-    cli.isom_batch(strokes)
+    used = used_types(d)
+    brushed = [t for t in used if t != base and method(d, t) == "isom"]
+    if brushed:
+        cells = [(x, y, top(d, shapes, x, y)) for y in range(h + 1) for x in range((y % 2) * 2, w + 1, 4)]
+        at = lambda x, y: (min(x, w - 1), min(y, h - 1))
+        strokes = [(*at(x, y), types[layer], 1) for layer in brushed for x, y, here in cells
+                   if here == layer or (layer == land.get("under") and here not in (None, base))]
+        if method(d, base) == "isom":                                                  # 다시 판 웅덩이
+            strokes += [(*at(x, y), types[base], 1) for x, y, here in cells if here == base]
+        cli.isom_batch(strokes)
+    if any(method(d, t) == "rect" for t in used):
+        paste(cli, d, shapes)
+
+
+def paste(cli, d: dict, shapes: list[dict]) -> None:
+    """rect: 칸마다 그 지형의 타일을 바로 놓는다. 바닥 그림은 가로 두 칸이 한 짝이라 같은 번호를 쓴다."""
+    ts, (w, h), base = d["map"]["tileset"], d["map"]["size"], d["terrain"]["base"]
+    grid, tiles, have = cli.tiles(0, 0, w, h), scmap.tileset_tiles(cli, ts), names(ts)
+    pool = {n: scmap._pair_variants(tiles, g[0], g[1]) for n, g in have.items() if len(g) > 1}
+    left, right, low_l, low_r = WALLS.get(ts, (0, 0, 0, 0))
+    solid = [v for v in range(16) if all(tiles.get(g << 4 | v) and not tiles[g << 4 | v][4] for g in (left, right))
+             and all(tiles.get(g << 4 | v) for g in (low_l, low_r))] if left else []
+    plan = [[top(d, shapes, x + .5, y + .5) or base for x in range(w)] for y in range(h)]
+    for y in range(h):
+        for x in range(w):
+            what, rng = plan[y][x], random.Random(f"{x // 2}:{y}:{plan[y][x]}")
+            if method(d, what) != "rect":
+                continue
+            if what == VOID:
+                grid[y][x] = 0
+            elif what == WALL:
+                look = random.Random(x // 2).choice(solid[:4])
+                foot = y + 1 < h and plan[y + 1][x] != WALL
+                grid[y][x] = ((low_r if x % 2 else low_l) if foot else (right if x % 2 else left)) << 4 | look
+            else:
+                plain = [v for v in pool[what] if v < 5] or pool[what]                 # 뒤 번호는 얼룩이 있는 무늬다
+                grid[y][x] = have[what][x % 2] << 4 | rng.choice(plain if rng.random() < .94 else pool[what])
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
 
 
 def decorate(cli, design: dict) -> int:
@@ -170,7 +254,7 @@ def decorate(cli, design: dict) -> int:
         patchy = "Jungle" in d["kind"] and d["h"] == 1            # 정글의 납작한 장식은 바탕이 밝아 네모로 떠 보인다
         if d["w"] <= 4 and d["h"] <= 4 and not patchy:
             by_kind.setdefault(d["kind"], []).append(d)
-    taken = [shrink(b, -1) for k, b in boxes(design).items() if not k.startswith("out ")]
+    taken = [shrink(b, -1) for k, b in boxes(design).items() if not k.startswith(("out ", "eye "))]
     here = lambda x, y: kinds.get(tiles[y][x] >> 4) if 0 <= x < w and 0 <= y < h else None
     rows = []
     for l, t, r, b in design["decor"]:
@@ -200,12 +284,22 @@ def decorate(cli, design: dict) -> int:
     return len(rows)
 
 
-def lookouts(design: dict) -> list[tuple[float, float]]:
-    """누가 하든 모두가 경기장과 차례 칸을 보도록 시야 유닛을 놓을 자리."""
-    l, t, r, b = design["arena"]["box"]
-    nx, ny = max(1, round((r - l) / 13)), max(1, round((b - t) / 13))
-    out = [(l + (r - l) * (i + .5) / nx, t + (b - t) * (j + .5) / ny) for i in range(nx) for j in range(ny)]
-    for x, y in [snap(at) for at in design["line"]] + [tuple(design["lobby"]["beacon"])]:
+def grid_over(box) -> list[tuple[float, float]]:
+    l, t, r, b = box
+    nx, ny = max(1, round((r - l) / EYE)), max(1, round((b - t) / EYE))
+    return [(l + (r - l) * (i + .5) / nx, t + (b - t) * (j + .5) / ny) for i in range(nx) for j in range(ny)]
+
+
+def lookouts(d: dict) -> list[tuple[float, float]]:
+    """처음부터 밝힐 자리: 첫 판의 경기장, 차례 칸, 비콘. 나머지 땅은 검게 둔다."""
+    out = grid_over(d["arenas"][d["stages"][0]["arena"] - 1]["box"])
+    for x, y in [pad_at(d, at) for at in d["line"]] + ([tuple(d["lobby"]["beacon"])] if d["rules"]["order"] == "beacon" else []):
         if all((x - u) ** 2 + (y - v) ** 2 > 49 for u, v in out):
             out.append((x, y))
     return out
+
+
+def late_eyes(d: dict) -> dict[int, dict[str, tuple]]:
+    """첫 판에 안 쓰는 경기장은 처음 싸울 때 밝힌다. 경기장 번호 → {로케이션 이름: 자리}."""
+    first, used = d["stages"][0]["arena"], {s["arena"] for s in d["stages"]}
+    return {a: {f"eye {a} {k}": at for k, at in enumerate(grid_over(d["arenas"][a - 1]["box"]), 1)} for a in sorted(used - {first})}

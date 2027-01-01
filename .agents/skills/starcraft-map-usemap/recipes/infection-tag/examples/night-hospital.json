@@ -1,0 +1,201 @@
+{
+  "concept": "눈보라에 갇힌 밤의 병원. 긴 복도를 걸어 다니며 발전기를 켜야 문이 열린다. 총은 없다.",
+  "players": 5,
+  "difficulty": "보통",
+  "goal": {
+    "kind": "fix",
+    "sites": {"unit": "Terran Beacon", "name": "꺼진 발전기", "at": [[12, 8], [25, 7], [53, 8], [9, 56], [34, 54], [54, 53]]},
+    "need": 4,
+    "hold": 28,
+    "exits": {"unit": "Protoss Beacon", "name": "비상구", "at": [[8, 31], [55, 31]]},
+    "last": "1:00",
+    "enough": 1,
+    "text": {
+      "fixing": "발전기를 고치는 중입니다. {노랑}다 될 때까지 비콘 위에 서 있으세요.",
+      "fixed": "{초록}발전기를 켰습니다! {기본}앞으로 {흰색}{수}대{기본} 남았습니다.",
+      "open": "{초록}전기가 들어왔습니다! {기본}{탈출시간} 안에 복도 끝 비상구로 나가세요.",
+      "hunt": "{빨강}비상구가 열렸습니다! {기본}나가기 전에 잡으세요.",
+      "out": "{초록}병원에서 나왔습니다! {기본}남은 사람을 지켜보세요.",
+      "win": "{초록}살아서 병원을 나왔습니다!",
+      "late": "{빨강}병원에서 못 나왔습니다.",
+      "lose": "{빨강}사람들이 병원을 빠져나갔습니다."
+    }
+  },
+  "rules": {"first": 1, "caught": "infected", "respawn": 0, "vision": "crew", "board": "crew"},
+  "events": [
+    {"at": "6:00", "do": "vision", "vision": "none", "say": "{빨강}정전입니다! {기본}이제 다른 사람이 보는 곳이 안 보입니다."},
+    {
+      "at": "4:00",
+      "do": "props",
+      "props": [{"unit": "Jim Raynor (Vulture)", "at": [28, 21]}, {"unit": "Jim Raynor (Vulture)", "at": [36, 42]}],
+      "to": "crew",
+      "say": "복도에 {흰색}수레{기본}가 두 대 더 있습니다. {노랑}길을 막는 데 쓰세요."
+    },
+    {
+      "at": "3:00",
+      "do": "reveal",
+      "every": "1:00",
+      "to": "infected",
+      "say": "{노랑}발소리가 들립니다. {기본}미니맵에 사람들 자리가 찍혔습니다."
+    }
+  ],
+  "size": [64, 64],
+  "ground": {
+    "how": "rect",
+    "tileset": 6,
+    "wall": 2,
+    "floor": 16,
+    "mat": 8,
+    "patches": [
+      {"rect": [14, 29, 4, 3], "terrain": 8},
+      {"rect": [40, 29, 6, 3], "terrain": 8},
+      {"rect": [24, 50, 6, 3], "terrain": 8}
+    ]
+  },
+  "rooms": [
+    {"name": "응급실", "rects": [[6, 5, 12, 11]]},
+    {"name": "수술실", "rects": [[22, 5, 12, 11]]},
+    {"name": "검사실", "rects": [[38, 5, 20, 11]]},
+    {"name": "위층 복도", "rects": [[6, 20, 52, 4]], "floor": 8},
+    {"name": "왼쪽 비상구", "rects": [[6, 28, 4, 8]]},
+    {"name": "병실", "rects": [[14, 28, 12, 8]]},
+    {"name": "가운데 계단", "rects": [[30, 28, 4, 8]], "floor": 8},
+    {"name": "약국", "rects": [[38, 28, 10, 8]]},
+    {"name": "오른쪽 비상구", "rects": [[52, 28, 6, 8]]},
+    {"name": "아래층 복도", "rects": [[6, 40, 52, 4]], "floor": 8},
+    {"name": "식당", "rects": [[6, 48, 14, 11]]},
+    {"name": "세탁실", "rects": [[24, 48, 14, 11]]},
+    {"name": "보일러실", "rects": [[42, 48, 16, 11]]}
+  ],
+  "doors": [
+    {"a": {"at": [11, 17], "wall": "S"}, "b": {"at": [11, 18], "wall": "N"}, "walk": 1},
+    {"a": {"at": [28, 17], "wall": "S"}, "b": {"at": [28, 18], "wall": "N"}, "walk": 1},
+    {"a": {"at": [42, 17], "wall": "S"}, "b": {"at": [42, 18], "wall": "N"}, "walk": 1},
+    {"a": {"at": [54, 17], "wall": "S"}, "b": {"at": [54, 18], "wall": "N"}, "walk": 1},
+    {"a": {"at": [8, 25], "wall": "S"}, "b": {"at": [8, 26], "wall": "N"}, "walk": 1},
+    {"a": {"at": [20, 25], "wall": "S"}, "b": {"at": [20, 26], "wall": "N"}, "walk": 1},
+    {"a": {"at": [31, 25], "wall": "S"}, "b": {"at": [31, 26], "wall": "N"}, "walk": 2},
+    {"a": {"at": [42, 25], "wall": "S"}, "b": {"at": [42, 26], "wall": "N"}, "walk": 1},
+    {"a": {"at": [54, 25], "wall": "S"}, "b": {"at": [54, 26], "wall": "N"}, "walk": 1},
+    {"a": {"at": [8, 37], "wall": "S"}, "b": {"at": [8, 38], "wall": "N"}, "walk": 1},
+    {"a": {"at": [17, 37], "wall": "S"}, "b": {"at": [17, 38], "wall": "N"}, "walk": 1},
+    {"a": {"at": [31, 37], "wall": "S"}, "b": {"at": [31, 38], "wall": "N"}, "walk": 2},
+    {"a": {"at": [45, 37], "wall": "S"}, "b": {"at": [45, 38], "wall": "N"}, "walk": 1},
+    {"a": {"at": [54, 37], "wall": "S"}, "b": {"at": [54, 38], "wall": "N"}, "walk": 1},
+    {"a": {"at": [12, 45], "wall": "S"}, "b": {"at": [12, 46], "wall": "N"}, "walk": 1},
+    {"a": {"at": [28, 45], "wall": "S"}, "b": {"at": [28, 46], "wall": "N"}, "walk": 1},
+    {"a": {"at": [46, 45], "wall": "S"}, "b": {"at": [46, 46], "wall": "N"}, "walk": 1},
+    {"a": {"at": [56, 45], "wall": "S"}, "b": {"at": [56, 46], "wall": "N"}, "walk": 1},
+    {"a": {"at": [19, 10], "wall": "E"}, "b": {"at": [20, 10], "wall": "W"}, "walk": 1},
+    {"a": {"at": [35, 12], "wall": "E"}, "b": {"at": [36, 12], "wall": "W"}, "walk": 1},
+    {"a": {"at": [21, 51], "wall": "E"}, "b": {"at": [22, 51], "wall": "W"}, "walk": 1},
+    {"a": {"at": [39, 54], "wall": "E"}, "b": {"at": [40, 54], "wall": "W"}, "walk": 1},
+    {
+      "a": {"at": [4, 7], "wall": "W", "say": "환기구를 지나 {흰색}응급실{기본}로 왔습니다."},
+      "b": {"at": [59, 56], "wall": "E", "say": "환기구를 지나 {흰색}보일러실{기본}로 왔습니다."},
+      "for": "crew"
+    },
+    {
+      "a": {"at": [28, 3], "wall": "N", "say": "환기구를 지나 {흰색}수술실{기본}로 왔습니다."},
+      "b": {"at": [30, 60], "wall": "S", "say": "환기구를 지나 {흰색}세탁실{기본}로 왔습니다."},
+      "for": "crew"
+    },
+    {
+      "a": {"at": [59, 8], "wall": "E", "say": "환기구를 지나 {흰색}검사실{기본}로 왔습니다."},
+      "b": {"at": [4, 53], "wall": "W", "say": "환기구를 지나 {흰색}식당 뒤{기본}로 왔습니다."},
+      "for": "crew"
+    },
+    {
+      "a": {"at": [27, 33], "wall": "E", "say": "환기구를 지나 {흰색}병실{기본}로 왔습니다."},
+      "b": {"at": [36, 33], "wall": "W", "say": "환기구를 지나 {흰색}약국 쪽{기본}로 왔습니다."},
+      "for": "crew"
+    }
+  ],
+  "starts": [[24, 22], [27, 22], [30, 22], [33, 22], [36, 22], [39, 22]],
+  "nest": [50, 56],
+  "scenery": [
+    {"unit": "Terran Physics Lab", "at": [47, 6], "name": "고장 난 검사 기계"},
+    {"unit": "Terran Armory", "at": [15, 29], "name": "약 창고"},
+    {"unit": "Terran Supply Depot", "at": [7, 15], "name": "빈 침대"},
+    {"unit": "Terran Supply Depot", "at": [7, 58], "name": "빈 침대"},
+    {"unit": "Terran Supply Depot", "at": [36, 58], "name": "빈 침대"},
+    {"unit": "Terran Supply Depot", "at": [47, 58], "name": "빈 침대"},
+    {"unit": "Terran Comsat Station", "at": [33, 6], "name": "수술 기록 장치"}
+  ],
+  "runner": {"unit": "Terran Civilian", "name": "환자", "hp": 500, "damage": 0},
+  "forms": [
+    {"unit": "Infested Kerrigan (Infested Terran)", "name": "감염된 환자", "catches": 0, "hp": 3000, "damage": 120},
+    {
+      "unit": "Devouring One (Zergling)",
+      "name": "네 발로 뛰는 감염자",
+      "catches": 4,
+      "hp": 2500,
+      "damage": 60,
+      "say": "{노랑}네 명을 감염시켰습니다! {기본}이제 사람보다 훨씬 빠릅니다."
+    }
+  ],
+  "blockers": [
+    {"unit": "Jim Raynor (Vulture)", "name": "환자 수레", "hp": 2200, "armor": 20},
+    {"unit": "Alan Schezar (Goliath)", "name": "청소 로봇", "hp": 2800, "armor": 25}
+  ],
+  "props": [
+    {"unit": "Jim Raynor (Vulture)", "at": [9, 13]},
+    {"unit": "Alan Schezar (Goliath)", "at": [25, 13]},
+    {"unit": "Jim Raynor (Vulture)", "at": [45, 13]},
+    {"unit": "Jim Raynor (Vulture)", "at": [13, 21]},
+    {"unit": "Alan Schezar (Goliath)", "at": [48, 21]},
+    {"unit": "Jim Raynor (Vulture)", "at": [23, 33]},
+    {"unit": "Alan Schezar (Goliath)", "at": [41, 33]},
+    {"unit": "Jim Raynor (Vulture)", "at": [16, 41]},
+    {"unit": "Jim Raynor (Vulture)", "at": [50, 41]},
+    {"unit": "Alan Schezar (Goliath)", "at": [15, 50]},
+    {"unit": "Jim Raynor (Vulture)", "at": [34, 50]},
+    {"unit": "Jim Raynor (Vulture)", "at": [50, 50]}
+  ],
+  "numbers": {"scatter": "0:30", "survive": "8:00"},
+  "computer": {"when": "alone", "waves": [{"at": 0, "form": 0}, {"at": 200, "form": 1}]},
+  "hunter": {"remember": 2, "wander": 8, "clue": 4},
+  "text": {
+    "title": "{초록}눈보라 병원 탈출",
+    "description": "발전기 네 대를 켜고 비상구로 나가세요. 닿으면 감염됩니다. 1~6인.",
+    "crew": "환자",
+    "infected": "감염된 환자",
+    "leaderboard": "남은 환자",
+    "objectives": "{노랑}환자{기본}: {흰색}꺼진 발전기 여섯 대{기본} 가운데 {흰색}네 대{기본}를 켜고 {초록}비상구로 나가세요.{기본}|비콘 위에 서 있으면 고쳐집니다. 떠나도 고친 만큼은 남습니다. {흰색}환기구{기본}는 환자만 지납니다.|{흰색}수레{기본}와 {흰색}청소 로봇{기본}은 가까이 가면 움직일 수 있습니다. 좁은 길에 세우면 막힙니다.|{빨강}닿으면 감염됩니다.{기본} 시간 안에 못 나가도 집니다.||{노랑}감염된 환자{기본}: {초록}환자를 모두 감염시키세요.{기본}|{흰색}{진화1}명{기본}을 감염시키면 네 발로 빠르게 뜁니다.",
+    "briefing": [
+      "눈보라로 병원 전기가 나갔습니다. 발전기를 켜야 비상구가 열립니다.",
+      "{준비시간} 뒤 한 명이 감염됩니다. 흩어져서 발전기를 찾으세요.",
+      "총은 없습니다. 감염자가 보이면 다른 방으로 달아나세요.",
+      "길이 좁은 곳은 수레로 막을 수 있습니다."
+    ],
+    "messages": {
+      "start": "{노랑}{준비시간} 뒤 한 명이 감염됩니다. {기본}발전기를 찾아 흩어지세요.",
+      "hide": "벽에 난 {노랑}환기구{기본}는 환자만 지날 수 있습니다. 쫓기면 들어가세요.",
+      "go": "{빨강}감염된 환자가 나타났습니다! {기본}{버틸시간} 안에 발전기를 켜세요.",
+      "picked": "{빨강}당신이 감염됐습니다. {기본}발전기를 켜기 전에 모두 잡으세요.",
+      "caught": "{빨강}감염됐습니다! {기본}이제 남은 환자를 쫓으세요.",
+      "got": "{초록}한 명 감염시켰습니다!",
+      "borrow": "이 방에 있는 동안 움직일 수 있습니다. {노랑}좁은 길에 세워 막으세요.",
+      "left": "{노랑}환자가 {수}명 남았습니다.",
+      "last_one": "{빨강}마지막 환자입니다!",
+      "minute": "{빨강}1분 남았습니다. {기본}서두르세요.",
+      "zombie_dead": null,
+      "more": "{빨강}네 발로 뛰는 감염자가 나왔습니다!",
+      "win_time": null,
+      "win_kill": "{초록}쫓아오는 감염자가 없습니다. 환자가 이겼습니다!",
+      "win_infected": "{초록}모두 감염시켰습니다!",
+      "lose_time": null,
+      "lose_alone": "{빨강}감염됐습니다. 병원에서 못 나왔습니다.",
+      "lose_dead": null
+    }
+  },
+  "sounds": {
+    "door": ["sound\\Misc\\Button.wav", 300],
+    "caught": ["sound\\Zerg\\Drone\\ZDrErr00.wav", 1000],
+    "got": ["sound\\Misc\\Buzz.wav", 500],
+    "evolve": ["sound\\Zerg\\Zergling\\ZZeRdy00.wav", 900],
+    "go": ["sound\\Misc\\TRescue.wav", 900],
+    "win": ["sound\\Misc\\UTmWht00.wav", 1500],
+    "lose": ["sound\\Misc\\ZRescue.wav", 1500]
+  }
+}

@@ -9,9 +9,19 @@
     return [("High Dirt", where(w, h, lambda x, y: -걷는땅(x, y) - 3)), ("Dirt", where(w, h, 걷는땅))]
 
 나중에 적은 지형이 앞의 것을 덮는다. 바탕(map.base)을 못 걷는 땅으로 두고 걷는 땅을 파내는 것이 쉽다.
+
+위의 것은 지형 붓(ISOM)이라 가장자리가 비스듬하다. 이름 앞에 = 를 붙이면 타일을 네모 칸으로 바로 깐다. 붓으로 그린 뒤에 덮으므로 섞어 써도 된다.
+
+    방 = cells(10, 10, 30, 16)                              # 왼쪽 위 칸 x, y 와 가로, 세로
+    return [("=Plating", 방), ("=벽", frame(10, 10, 30, 16)), ("=벽", cells(24, 14, 2, 6)), ("=없음", cells(0, 40, 96, 4))]
+
+=벽 은 건물 앞면 그림의 못 걷는 벽(Badlands, Jungle, Desert, Ice, Twilight), =없음 은 아무것도 없는 검은 칸이다.
+Space Platform 과 Installation 에는 벽 그림이 없으니 바탕(Space, Bottomless Pit)이나 =없음 으로 방을 가른다.
 """
 import math
 import random
+
+import scmap
 
 
 def wobble(seed):
@@ -85,10 +95,60 @@ def patches(width, height, shape, deep, seed, more=0.0):
     return where(width, height, lambda x, y: shape(x, y) > deep and wave(x, y) + more > .1)
 
 
+def cells(x, y, w, h):
+    """네모 칸. 왼쪽 위 칸과 가로, 세로."""
+    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+
+
+def frame(x, y, w, h, thick=2):
+    """네모의 테두리. 벽을 두를 때 쓴다. 문을 내려면 그 칸을 빼면 된다."""
+    return cells(x, y, w, h) - cells(x + thick, y + thick, w - 2 * thick, h - 2 * thick)
+
+
+WALL, VOID = "벽", "없음"
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}      # 앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽 타일 그룹(zombie-survival 의 rooms.py 와 같다)
+
+
+def lay(cli, tileset, layers, seed, width, height):
+    """이름 앞에 = 가 붙은 층을 타일로 바로 깐다. 바닥은 가로 두 칸이 한 짝이라 같은 번호를 쓴다."""
+    layers = [(name[1:], spots) for name, spots in layers if name.startswith("=")]
+    if not layers:
+        return
+    grid, tiles, flat = cli.tiles(0, 0, width, height), scmap.tileset_tiles(cli, tileset), {}
+    for group, name in sorted(scmap.group_terrain_name(tileset).items()):
+        flat.setdefault(name, []).append(group)
+    odd = sorted({name for name, _s in layers} - set(flat) - {WALL, VOID})
+    if odd:
+        raise ValueError(f"이 타일셋에 없는 바닥입니다: {', '.join(odd)}. 쓸 수 있는 것: {', '.join(sorted(flat))}, {WALL}, {VOID}")
+    if any(name == WALL for name, _s in layers) and tileset not in WALLS:
+        raise ValueError(f"타일셋 {tileset} 에는 벽 그림이 없습니다. ={VOID} 이나 바탕 지형으로 방을 가르세요.")
+    pool = {name: [v for v in scmap._pair_variants(tiles, g[0], g[1]) if v < 5] or [0] for name, g in flat.items() if len(g) > 1}
+    if tileset in WALLS:
+        front, side, low, down = WALLS[tileset]
+        solid = lambda g, v: tiles.get(g << 4 | v) and not tiles[g << 4 | v][4]
+        looks = [v for v in range(16) if all(solid(g, v) for g in (front, side)) and tiles.get(low << 4 | v) and tiles.get(down << 4 | v)][:4]
+    for name, spots in layers:
+        for x, y in spots:
+            if not (0 <= x < width and 0 <= y < height):
+                continue
+            rng = random.Random(f"{seed}:{x // 2}:{y}:{name}")
+            if name == VOID:
+                grid[y][x] = 0
+            elif name == WALL:                   # 맨 아래 줄은 받침 그림이라야 벽이 서 있는 것처럼 보인다
+                foot = (x, y + 1) not in spots and (x, y - 1) in spots
+                grid[y][x] = ((down if foot else side) if x % 2 else (low if foot else front)) << 4 | looks[random.Random(f"{seed}:{x // 2}").randrange(len(looks))]
+            else:
+                grid[y][x] = flat[name][x % 2] << 4 | rng.choice(pool.get(name, [0]))
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
+
+
 def paint(cli, layers):
-    """[(지형 이름, 칸 집합)] 을 차례대로 그린다."""
+    """[(지형 이름, 칸 집합)] 을 차례대로 붓으로 그린다. = 가 붙은 것은 lay 가 깐다."""
     types = cli.terrain_types()
     for name, cells in layers:
+        if name.startswith("="):
+            continue
         if name not in types:
             raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 있는 지형: {', '.join(types)}")
         # ISOM 마름모의 중심은 (짝수 x, y) 이고 (x/2 + y) 가 짝수인 곳이다

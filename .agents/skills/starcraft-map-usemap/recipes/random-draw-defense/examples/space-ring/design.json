@@ -121,9 +121,9 @@
   "mine_kills": 2
  },
  "modes": [
-  {"name": "쉬움", "hp": 60, "ore": 100},
-  {"name": "보통", "hp": 80, "ore": 80},
-  {"name": "어려움", "hp": 100, "ore": 60}
+  {"name": "쉬움", "feel": "easy", "hp": 60, "ore": 100},
+  {"name": "보통", "feel": "normal", "hp": 80, "ore": 80},
+  {"name": "어려움", "feel": "hard", "hp": 100, "ore": 60}
  ],
  "rounds": [
   {"id": "r1", "unit": "Terran SCV", "count": 16, "hp": 130, "ore": 20},

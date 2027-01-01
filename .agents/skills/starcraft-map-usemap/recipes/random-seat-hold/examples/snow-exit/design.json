@@ -1,0 +1,192 @@
+{
+ "concept": "눈 골짜기 두 갈래로 총 든 떼가 내려와 한 길로 합쳐진다. 건물은 없고, 빠져나가는 수를 다섯이 줄인다",
+ "rules": {
+  "people": 5,
+  "picks": 1,
+  "party": 5,
+  "guard": "leaks",
+  "leaks": 110,
+  "sight": "lane",
+  "lobby": 18,
+  "prep_first": 75,
+  "prep": 45,
+  "rest": 4,
+  "usual": 2,
+  "modes": [
+   {"name": "느긋하게", "say": "\\x07느긋하게\\x02 갑니다. \\x04${leaks}마리\\x02까지 놓쳐도 됩니다.", "life": 100, "walls": [1], "more": 0.8, "target": "easy"},
+   {"name": "빠듯하게", "say": "\\x03빠듯하게\\x02 갑니다. 놓쳐도 되는 수가 \\x04${life}%\\x02로 줄어듭니다.", "life": 70, "walls": [1], "target": "normal"},
+   {"name": "독하게", "say": "\\x06독하게\\x02 갑니다. 놓쳐도 되는 수가 \\x04${life}%\\x02이고 길을 막는 고치가 없습니다.", "life": 58, "walls": [], "target": "hard"},
+   {"name": "끝장나게", "say": "\\x06끝장나게\\x02 갑니다. 놓쳐도 되는 수가 \\x04${life}%\\x02뿐이고 적이 더 많습니다.", "life": 55, "walls": [], "more": 1.1, "target": "brutal"}
+  ]
+ },
+ "map": {
+  "size": [96, 128],
+  "tileset": "ice",
+  "base": "High Snow",
+  "terrain": "terrain.py",
+  "seed": 31
+ },
+ "places": {
+  "cores": [[44, 119]],
+  "lanes": [
+   {"gate": [8, 8, 20, 18], "line": [[14, 13], [24, 40], [44, 56], [42, 80], [38, 100], [44, 120]], "via": [[44, 56], [42, 80]]},
+   {"gate": [78, 7, 90, 17], "line": [[84, 12], [72, 38], [44, 56], [42, 80], [38, 100], [44, 120]], "via": [[44, 56], [42, 80]]}
+  ],
+  "width": 10,
+  "seats": [
+   {"at": [22.3, 35.5], "lane": 1, "size": [8, 8], "name": "왼쪽 골짜기", "note": "왼쪽으로 오는 것만 막으면 됩니다."},
+   {"at": [72.5, 36.5], "lane": 2, "size": [8, 8], "name": "오른쪽 골짜기", "note": "오른쪽으로 오는 것만 막으면 됩니다."},
+   {"at": [42.5, 73.5], "lane": 1, "size": [8, 8], "name": "합쳐지는 길", "note": "두 갈래가 다 지나갑니다. 제일 많이 잡을 자리입니다."},
+   {"at": [40.3, 88.3], "lane": 1, "size": [7, 8], "name": "내리막", "note": "총이 멀리 닿는 부대면 여기서 오래 쏩니다."},
+   {"at": [38.8, 102.8], "lane": 1, "size": [8, 7], "name": "나가는 문", "note": "여기를 지나면 놓친 것입니다. 하나씩 끝까지 잡으세요."}
+  ],
+  "walls": [{"at": [[41.5, 65], [43, 65], [44.5, 65]]}],
+  "camp": [7, 85, 19, 92],
+  "board": [[88, 105], [91, 105], [88, 108], [91, 108], [88, 111]],
+  "host": {"start": [76, 112], "modes": [[69, 106], [74, 105], [79, 105], [84, 106]], "go": [69, 112]}
+ },
+ "units": {
+  "picker": {"id": 15, "hp": 60, "armor": 0},
+  "core": {"id": 175, "name": "나가는 문", "hp": 5000, "armor": 0},
+  "wall": {"id": 36, "name": "언 고치", "hp": 300, "armor": 1},
+  "gun": {"id": 20, "name": "무장 보병", "hp": 42, "armor": 0, "hit": 5},
+  "burner": {"id": 10, "name": "방화병", "hp": 70, "armor": 1, "hit": 8},
+  "walker": {"id": 17, "name": "큰 골리앗", "hp": 200, "armor": 2, "hit": 16},
+  "beast": {"id": 39, "name": "털 짐승", "hp": 700, "armor": 3, "hit": 28},
+  "wing": {"id": 43, "name": "눈 뮤탈", "hp": 70, "armor": 0, "hit": 7},
+  "zealot": {"id": 65, "hp": 150, "shields": 90, "armor": 3, "hit": 15},
+  "goon": {"id": 66, "hp": 120, "shields": 80, "armor": 1, "hit": 26},
+  "archon": {"id": 68, "hp": 30, "shields": 380, "armor": 0, "hit": 32},
+  "storm": {"id": 67, "hp": 50, "shields": 50, "armor": 0},
+  "hydra": {"id": 38, "hp": 95, "armor": 0, "hit": 12},
+  "lurker": {"id": 103, "hp": 140, "armor": 1, "hit": 18},
+  "torr": {"id": 48, "hp": 750, "armor": 4, "hit": 42},
+  "tank": {"id": 5, "hp": 180, "armor": 1, "hit": 32, "siege": 80}
+ },
+ "sets": {
+  "blades": {"units": {"zealot": 7, "goon": 1}, "note": "붙어서 벰. 총에 녹기 쉬움"},
+  "shots": {"units": {"goon": 7}, "note": "멀리서 셈. 하늘도 쏨"},
+  "balls": {"units": {"archon": 3}, "note": "뭉친 떼를 터뜨림. 하늘도 됨"},
+  "storms": {"units": {"storm": 2, "zealot": 3}, "note": "번개로 떼를 지짐. 손이 바쁨"},
+  "spit": {"units": {"hydra": 10}, "note": "골고루 됨. 하늘도 쏨"},
+  "spikes": {"units": {"lurker": 3, "hydra": 2}, "note": "버로우하면 한 줄을 뚫음"},
+  "wall": {"units": {"torr": 1, "tank": 1, "hydra": 2}, "note": "앞에서 막고 뒤에서 포를 쏨"}
+ },
+ "halls": [
+  {
+   "start": [80, 82],
+   "sets": ["spit", "blades", "shots", "balls", "storms", "spikes", "wall"],
+   "beacons": [[71, 84], [72, 78.5], [75.5, 74], [80, 72.5], [84.5, 74], [88, 78.5], [89, 84]],
+   "shows": [[72, 87.7], [70.6, 75.2], [73.3, 70.5], [80, 69], [86.7, 70.5], [91, 76], [89.5, 87.5]]
+  }
+ ],
+ "stages": [
+  {
+   "hall": 1,
+   "waves": [["gun", 10, 5, 0]],
+   "flow": "together",
+   "gap": 4,
+   "answer": ["spikes", "spikes", "spikes", "spikes", "balls"],
+   "tip": "양쪽 골짜기로 \\x04총 든 떼\\x02가 내려옵니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["beast", 3, 4, 2], ["gun", 8, 3, 1]],
+   "flow": "together",
+   "gap": 7,
+   "answer": ["blades", "spikes", "spikes", "spikes", "wall"],
+   "tip": "오른쪽은 \\x06덩치\\x02, 왼쪽은 \\x04총\\x02입니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["wing", 8, 5, 0]],
+   "flow": "order",
+   "gap": 5,
+   "answer": ["balls", "balls", "balls", "balls", "storms"],
+   "tip": "\\x06전부 날아옵니다.\\x02 붙는 부대는 손도 못 댑니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["burner", 14, 7, 1]],
+   "flow": "order",
+   "gap": 3,
+   "answer": ["spikes", "spikes", "wall", "wall", "wall"],
+   "tip": "\\x04왼쪽으로만\\x02 몰려옵니다. 붙으면 탑니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["walker", 3, 5, 0], ["gun", 6, 3, 0]],
+   "flow": "mix",
+   "gap": 5,
+   "answer": ["storms", "storms", "storms", "storms", "spikes"],
+   "tip": "\\x04골리앗\\x02은 멀리서 쏩니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["gun", 12, 1, 0], ["wing", 5, 1, 2]],
+   "flow": "mix",
+   "gap": 4,
+   "hold": 70,
+   "answer": ["balls", "balls", "shots", "shots", "shots"],
+   "tip": "다 못 잡아도 됩니다. \\x03덜 놓치며\\x02 시간을 버티세요."
+  },
+  {
+   "hall": 1,
+   "waves": [["beast", 4, 4, 1], ["burner", 8, 4, 2]],
+   "flow": "together",
+   "gap": 7,
+   "answer": ["wall", "wall", "wall", "balls", "balls"],
+   "tip": "왼쪽 \\x06덩치\\x02, 오른쪽 \\x04방화병\\x02입니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["gun", 9, 3, 0], ["walker", 3, 3, 1], ["beast", 2, 3, 2], ["wing", 5, 2, 0]],
+   "flow": "mix",
+   "gap": 5,
+   "answer": ["storms", "spikes", "spikes", "spikes", "wall"],
+   "tip": "\\x06모두 섞여\\x02 옵니다."
+  }
+ ],
+ "sounds": {
+  "leak": "sound\\Misc\\TRescue.wav"
+ },
+ "theme": {
+  "title": "눈 골짜기 막기 (놓치면 끝)",
+  "description": "부수는 게 아니라 빠져나가는 적입니다. 놓친 수가 다 차기 전에 ${stages}단계를 막으세요. 1~5인.",
+  "force_us": "골짜기 지킴이",
+  "force_life": "문",
+  "force_foe": "내려오는 떼",
+  "players": ["빨강", "파랑", "청록", "보라", "주황", "갈색"],
+  "kills": "잡은 수",
+  "lives": "놓쳐도 되는 수",
+  "objectives": "\\x03할 일\\x02\n골짜기로 내려오는 적이 \\x04나가는 문\\x02에 닿기 전에 잡으세요.\n\\x07${stages}단계까지 막으면 승리\\x02\n\\x06놓쳐도 되는 수가 0이 되면 패배\\x02\n\n* 남은 수는 오른쪽 위에 보입니다.\n* 세트를 고르면 \\x03골짜기 한쪽이나 아랫길\\x02 가운데 한 자리가 나옵니다.\n* 사람이 적으면 자리도 그만큼 빕니다.",
+  "briefing": ["골짜기 두 갈래로 적이 내려옵니다.", "아래에서 길이 하나로 합쳐집니다. 위에서 놓친 것은 아래에서 잡을 수 있습니다.", "문을 부수러 오는 게 아닙니다. 지나가면 놓친 것입니다."],
+  "name_set": "고르기 ${n}",
+  "name_host": "올라가는 비콘",
+  "name_go": "지금 시작",
+  "name_mark": "여기 뽑힘",
+  "start": "\\x03눈 골짜기\\x02입니다. 방장이 얼마나 어렵게 할지 고릅니다.",
+  "host": "\\x03얼마나 어렵게 할까요?\\x02 비콘에 올라가세요. 부대를 다 고르면 \\x03'지금 시작'\\x02을 밟아도 됩니다.",
+  "stage": "\\x03- ${stage}단계 -\\x02 ${foes}",
+  "last": "\\x06- 마지막 ${stage}단계 -\\x02 ${foes}",
+  "new_hall": "\\x03다른 방\\x02에서 고릅니다.",
+  "set_line": "\\x03${n}\\x02 ${set} / ${note}",
+  "box_line": "\\x03${n}\\x02 상자 / ${note}",
+  "count": "${name} \\x04${n}\\x02",
+  "choose": "\\x03한 부대를 고르세요.\\x02 남은 횟수 \\x04${left}\\x02",
+  "box": "\\x07${set}\\x02 나왔습니다.",
+  "seat": "\\x03${seat}\\x02 자리가 나왔습니다. ${note} \\x04${left}번\\x02 남음",
+  "seat_last": "\\x03${seat}\\x02 자리가 나왔습니다. ${note}",
+  "no_more": "\\x03이미 골랐습니다.\\x02 다음 단계에 또 고릅니다.",
+  "ready": "\\x07모두 준비됐습니다.\\x02 \\x03'지금 시작'\\x02을 밟거나 기다리면 내려옵니다.",
+  "not_ready": "\\x06아직 고르는 사람\\x02이 있습니다.",
+  "auto": "\\x06너무 늦어서\\x02 \\x04히드라\\x02가 나갔습니다.",
+  "fight": "\\x06내려옵니다!\\x02",
+  "lineup": "\\x03${seat}\\x02 \\x04${player}\\x02",
+  "leak": "\\x06문으로 빠져나갑니다!\\x02",
+  "clear": "\\x07${stage}단계 막음.\\x02 부대를 다시 고릅니다.",
+  "hold": "시계로 \\x03${seconds}\\x02만 버티면 넘어갑니다.",
+  "victory": "\\x07골짜기를 다 막았습니다.\\x02 승리!",
+  "defeat": "\\x06너무 많이 놓쳤습니다.\\x02 패배."
+ }
+}

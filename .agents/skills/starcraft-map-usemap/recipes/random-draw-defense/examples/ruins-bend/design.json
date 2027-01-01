@@ -121,9 +121,9 @@
   "mine_kills": 1
  },
  "modes": [
-  {"name": "초보", "hp": 55, "ore": 120},
-  {"name": "중수", "hp": 75, "ore": 105},
-  {"name": "고수", "hp": 100, "ore": 90}
+  {"name": "초보", "feel": "easy", "hp": 55, "ore": 120},
+  {"name": "중수", "feel": "normal", "hp": 75, "ore": 105},
+  {"name": "고수", "feel": "hard", "hp": 100, "ore": 90}
  ],
  "rounds": [
   {"id": "r1", "unit": "Bengalaas (Jungle Critter)", "count": 26, "hp": 150, "ore": 30},

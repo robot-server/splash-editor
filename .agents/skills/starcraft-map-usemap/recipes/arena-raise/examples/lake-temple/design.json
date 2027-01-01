@@ -1,0 +1,578 @@
+{
+ "concept": "정글 호수를 도는 고리 길에서 싸운다. 상대는 북쪽에서 나와 호수 양옆으로 갈라져 온다. 일곱 가운데 다섯을 이기면 신전이 열리고 수호신 셋이 하나씩 나온다. 고민: 하늘을 때리는 사냥꾼을 몇이나 둘까, 다섯만 이기고 일찍 신전으로 갈까 더 벌고 갈까, 합칠까 그대로 둘까.",
+ "map": {
+  "width": 128,
+  "height": 96,
+  "tileset": 4,
+  "base": "Water",
+  "terrain": "terrain.py",
+  "race": "zerg",
+  "foe_race": "protoss",
+  "doodads": 14
+ },
+ "seats": 5,
+ "rules": {
+  "party": 4,
+  "difficulty": "어려움",
+  "minutes": [
+   12,
+   24
+  ],
+  "time": 70,
+  "ready": 5,
+  "prep_time": 120,
+  "boss_time": 400,
+  "boss_bonus": 2000,
+  "boss_order": "in_turn",
+  "start_minerals": 1200,
+  "start_soldiers": 1,
+  "cap": 7,
+  "revives": 2,
+  "retries": 0,
+  "needs": 5,
+  "chooser": "first",
+  "share": "last_hit",
+  "heal_price": 0,
+  "repeats": 3,
+  "repeat_each": 3,
+  "repeat_pay": [
+   70,
+   40,
+   20
+  ]
+ },
+ "soldier": {
+  "unit": "Zerg Hydralisk",
+  "name": "새내기 사냥꾼",
+  "price": 450,
+  "hp": 700,
+  "armor": 3,
+  "damage": 14
+ },
+ "classes": [
+  {
+   "name": "맹수",
+   "tip": "빠르게 달려들어 문다. 하늘은 못 때린다",
+   "tiers": [
+    {
+     "unit": "Zerg Zergling",
+     "name": "표범",
+     "price": 700,
+     "hp": 2295,
+     "armor": 6,
+     "damage": 20
+    },
+    {
+     "unit": "Devouring One (Zergling)",
+     "name": "검은 표범",
+     "price": 2000,
+     "hp": 9450,
+     "armor": 14,
+     "damage": 58
+    }
+   ],
+   "fuse": {
+    "unit": "Zerg Ultralisk",
+    "name": "숲의 왕",
+    "price": 500,
+    "hp": 25650,
+    "armor": 26,
+    "damage": 338
+   }
+  },
+  {
+   "name": "활잡이",
+   "tip": "멀리서 쏘고 하늘도 맞힌다. 큰 상대에 약하다",
+   "tiers": [
+    {
+     "unit": "Terran Ghost",
+     "name": "활잡이",
+     "price": 700,
+     "hp": 860,
+     "armor": 3,
+     "damage": 61
+    },
+    {
+     "unit": "Infested Duran",
+     "name": "명궁",
+     "price": 2000,
+     "hp": 2980,
+     "armor": 7,
+     "damage": 158
+    }
+   ],
+   "fuse": {
+    "unit": "Sarah Kerrigan (Ghost)",
+    "name": "달의 궁수",
+    "price": 500,
+    "hp": 9810,
+    "armor": 18,
+    "damage": 446
+   }
+  },
+  {
+   "name": "주술사",
+   "tip": "여럿을 함께 때린다. 둘째부터 하늘도 맞힌다. 합치기는 없다",
+   "tiers": [
+    {
+     "unit": "Tassadar (Templar)",
+     "name": "견습 주술사",
+     "price": 700,
+     "hp": 1560,
+     "armor": 3,
+     "damage": 56
+    },
+    {
+     "unit": "Protoss Archon",
+     "name": "번개 주술사",
+     "price": 2000,
+     "hp": 5590,
+     "armor": 8,
+     "damage": 106
+    },
+    {
+     "unit": "Tassadar/Zeratul (Archon)",
+     "name": "폭풍 주술사",
+     "price": 3500,
+     "hp": 13650,
+     "armor": 15,
+     "damage": 238
+    }
+   ]
+  }
+ ],
+ "minions": [
+  {
+   "unit": "Zerg Broodling",
+   "name": "반딧불",
+   "hp": 43,
+   "armor": 0,
+   "damage": 10
+  },
+  {
+   "unit": "Gui Montag (Firebat)",
+   "name": "불춤 대장",
+   "hp": 12,
+   "armor": 7,
+   "damage": 2
+  }
+ ],
+ "foes": [
+  {
+   "name": "원숭이 떼",
+   "tip": "약하다. 문을 옮겨 다니며 나온다",
+   "unit": "Terran Marine",
+   "hp": 56,
+   "armor": 0,
+   "damage": 8,
+   "waves": [
+    {
+     "count": 6,
+     "gap": 3,
+     "gates": "turns"
+    }
+   ],
+   "time": 55,
+   "reward": 18,
+   "bonus": 300
+  },
+  {
+   "name": "불춤 부족",
+   "tip": "붙어서 태운다. 끝에 대장 둘이 온다",
+   "unit": "Terran Firebat",
+   "hp": 97,
+   "armor": 1,
+   "damage": 10,
+   "waves": [
+    {
+     "count": 5,
+     "gap": 3
+    },
+    {
+     "who": "불춤 대장",
+     "count": 2,
+     "from": 28,
+     "gates": [
+      1
+     ]
+    }
+   ],
+   "reward": 26,
+   "bonus": 400
+  },
+  {
+   "name": "박쥐 떼",
+   "tip": "날아온다. 맹수는 못 때린다",
+   "unit": "Zerg Mutalisk",
+   "hp": 136,
+   "armor": 1,
+   "damage": 15,
+   "waves": [
+    {
+     "count": 8,
+     "gap": 4,
+     "gates": [
+      2,
+      3
+     ]
+    }
+   ],
+   "time": 60,
+   "reward": 36,
+   "bonus": 550
+  },
+  {
+   "name": "돌 거인",
+   "tip": "네 번 나온다. 시간 안에 모두 부숴야 한다",
+   "unit": "Terran Goliath",
+   "hp": 340,
+   "armor": 9,
+   "damage": 27,
+   "waves": [
+    {
+     "count": 6,
+     "gap": 8,
+     "times": 4
+    }
+   ],
+   "goal": "clear",
+   "time": 90,
+   "reward": 130,
+   "bonus": 700
+  },
+  {
+   "name": "늪 사냥단",
+   "tip": "아주 많이 온다. 여럿을 때리는 주술사가 좋다",
+   "unit": "Hunter Killer (Hydralisk)",
+   "hp": 159,
+   "armor": 5,
+   "damage": 22,
+   "waves": [
+    {
+     "count": 9,
+     "gap": 4
+    },
+    {
+     "who": "반딧불",
+     "count": 14,
+     "gap": 6,
+     "from": 8,
+     "gates": "turns"
+    }
+   ],
+   "time": 80,
+   "reward": 44,
+   "bonus": 800
+  },
+  {
+   "name": "불새 둥지",
+   "tip": "아주 멀리서 땅만 쏜다. 하늘을 때려야 한다",
+   "unit": "Zerg Guardian",
+   "hp": 1117,
+   "armor": 5,
+   "damage": 111,
+   "waves": [
+    {
+     "count": 4,
+     "gap": 6,
+     "gates": [
+      1
+     ]
+    },
+    {
+     "who": "박쥐 떼",
+     "count": 3,
+     "gap": 9,
+     "from": 12,
+     "gates": [
+      2,
+      3
+     ]
+    }
+   ],
+   "time": 80,
+   "reward": 170,
+   "bonus": 1100
+  },
+  {
+   "name": "신전 수레",
+   "tip": "한 방이 크다. 붙어서 부수면 쉽다",
+   "unit": "Terran Siege Tank (Tank Mode)",
+   "hp": 2135,
+   "armor": 10,
+   "damage": 171,
+   "waves": [
+    {
+     "count": 8,
+     "gap": 4,
+     "to": 12
+    },
+    {
+     "count": 5,
+     "gap": 5,
+     "from": 22
+    }
+   ],
+   "time": 85,
+   "reward": 190,
+   "bonus": 1400
+  }
+ ],
+ "bosses": [
+  {
+   "unit": "Torrasque (Ultralisk)",
+   "name": "땅의 수호신",
+   "hp": 34600,
+   "armor": 34,
+   "damage": 1052
+  },
+  {
+   "unit": "Kukulza (Mutalisk)",
+   "name": "하늘의 수호신",
+   "hp": 17400,
+   "armor": 26,
+   "damage": 769
+  },
+  {
+   "unit": "Edmund Duke (Tank Mode)",
+   "name": "불의 수호신",
+   "hp": 34600,
+   "armor": 38,
+   "damage": 1700
+  }
+ ],
+ "boss_waves": [
+  {
+   "who": "반딧불",
+   "count": 8,
+   "gap": 10,
+   "from": 10,
+   "gates": "turns"
+  }
+ ],
+ "picker": {
+  "unit": "Terran Civilian",
+  "name": "길잡이"
+ },
+ "places": {
+  "prep": [
+   29,
+   26,
+   58,
+   42
+  ],
+  "yard": [
+   29,
+   23,
+   8,
+   8
+  ],
+  "fresh": [
+   38,
+   19,
+   4,
+   3
+  ],
+  "recruit": [
+   14,
+   17
+  ],
+  "heal": [
+   44,
+   17
+  ],
+  "classes": [
+   [
+    11,
+    32
+   ],
+   [
+    24,
+    38
+   ],
+   [
+    38,
+    38
+   ]
+  ],
+  "fuse": [
+   [
+    43,
+    29
+   ],
+   [
+    50,
+    29
+   ]
+  ],
+  "pickroom": [
+   29,
+   74,
+   56,
+   40
+  ],
+  "pick": [
+   29,
+   72
+  ],
+  "foes": [
+   [
+    11,
+    66
+   ],
+   [
+    18,
+    72
+   ],
+   [
+    11,
+    78
+   ],
+   [
+    21,
+    84
+   ],
+   [
+    37,
+    84
+   ],
+   [
+    47,
+    78
+   ],
+   [
+    40,
+    72
+   ]
+  ],
+  "boss": [
+   45,
+   65
+  ],
+  "arena": [
+   94,
+   47,
+   64,
+   90
+  ],
+  "ring": [
+   94,
+   79,
+   12,
+   8
+  ],
+  "gates": [
+   [
+    94,
+    10,
+    8,
+    5
+   ],
+   [
+    71,
+    30,
+    5,
+    5
+   ],
+   [
+    118,
+    30,
+    5,
+    5
+   ]
+  ],
+  "boss_gates": [
+   [
+    94,
+    10,
+    8,
+    5
+   ],
+   [
+    71,
+    30,
+    5,
+    5
+   ],
+   [
+    118,
+    30,
+    5,
+    5
+   ]
+  ],
+  "reveal": [
+   "pickroom",
+   "prep",
+   "ring"
+  ],
+  "style": {
+   "beacon": "Zerg Beacon",
+   "gate": "Protoss Beacon"
+  }
+ },
+ "decor": [
+  [
+   "Protoss Pylon",
+   89,
+   84
+  ],
+  [
+   "Protoss Pylon",
+   99,
+   84
+  ]
+ ],
+ "texts": {
+  "title": "호수의 수호신",
+  "description": "일곱 상대 가운데 다섯을 이기고 신전의 수호신 셋을 차례로 잡으세요. 1~5명 협동.",
+  "objectives": "\\x03신전을 열고 수호신을 잡으세요\n\\x07이기기\\x02: 상대 \\x04{needs}\\x02무리를 이기면 신전이 열립니다. 수호신 셋이 하나씩 나옵니다.\n\\x06지기\\x02: 모두 쓰러지거나, 수호신과 싸울 때 시계가 다 되면 집니다.\n다시 싸우면 한 마리 값이 점점 줄어듭니다. 모두 합쳐 \\x04{repeats}번\\x02까지입니다.\n맹수와 활잡이는 끝까지 올린 둘을 합칠 수 있습니다.\n가게 뒤 \\x03미네랄\\x02을 눌러 값을 보세요.",
+  "kills": "사냥한 수",
+  "start": "\\x03사냥꾼이 되어 호수를 지키세요.\n\\x02왼쪽 위 마당에서 사냥꾼을 키웁니다. 하늘을 나는 상대도 있으니 \\x04활잡이\\x02나 \\x04주술사\\x02를 챙기세요.",
+  "prep": "\\x03마당에 돌아왔습니다. \\x02다친 사냥꾼은 치료하세요.",
+  "leader": "\\x03당신이 길잡이를 맡았습니다. \\x02아래 마당에서 싸울 상대의 비콘에 올리세요.",
+  "fight": "\\x06{foe}\\x02가 몰려옵니다! 시계 \\x04{time}\\x02을 버티세요.",
+  "fight_clear": "\\x06{foe}\\x02 등장! 시계 \\x04{time}\\x02 안에 다 부수세요.",
+  "clear": "\\x07{foe}를 물리쳤습니다! \\x02저마다 미네랄 \\x04{bonus}",
+  "clear_again": "\\x07{foe}를 다시 물리쳤습니다!",
+  "late": "\\x06시간 안에 다 부수지 못했습니다.",
+  "auto": "\\x06해가 집니다. \\x02남은 상대가 먼저 쳐들어옵니다.",
+  "foe_new": "\\x03{foe}\\x02 (시계 {time})\n{tip}\n한 마리 \\x04{reward}\\x02, 처음 이기면 저마다 \\x04{bonus}",
+  "foe_again": "\\x03{foe}\\x02: 다시 싸우면 한 마리 \\x04{reward}\\x02\n다시 싸울 기회 \\x04{left}번\\x02 남음",
+  "foe_closed": "\\x03{foe}\\x02: \\x06이제 오지 않습니다.",
+  "boss_locked": "\\x06신전 문이 닫혀 있습니다. \\x02상대 \\x04{left}무리\\x02를 더 이기세요.",
+  "boss_look": "\\x06신전\\x02: {bosses}\n하나씩 나옵니다. 시계 \\x04{boss_time}\\x02 안에 셋을 다 잡으세요.",
+  "boss_open": "\\x07신전이 열렸습니다! \\x02저마다 미네랄 \\x04{boss_bonus}\n\\x02바로 가도 되고, 남은 상대와 더 싸워도 됩니다.",
+  "boss_fight": "\\x06수호신이 깨어났습니다! \\x02시계 \\x04{boss_time}\\x02 안에 끝내세요.",
+  "boss_next": "\\x06{boss}\\x02이 내려옵니다!",
+  "recruit_talk": "\\x03{soldier}\\x02: 미네랄 \\x04{price}\\x02, 한 사람이 {cap}명까지",
+  "recruit_done": "\\x07{soldier}가 왔습니다.",
+  "recruit_full": "\\x06{cap}명보다 많이 데리고 다닐 수 없습니다.",
+  "heal": "\\x07상처가 다 나았습니다.",
+  "poor": "\\x06돈이 부족합니다. \\x02미네랄 \\x04{price}\\x02 필요",
+  "class_talk": "\\x03{class}\\x02 - {tip}\n\\x04{to}\\x02까지 미네랄 \\x04{price}",
+  "class_done": "\\x07{to}가 되었습니다!",
+  "class_top": "\\x03같은 {from} 둘을 합치면 {fused}가 됩니다.",
+  "class_end": "\\x03{from}은 끝까지 올렸습니다.",
+  "class_other": "\\x06{class}이 될 수 없는 사냥꾼입니다. \\x02새내기부터 올리세요.",
+  "one_only": "\\x06비콘 하나에 사냥꾼 한 명만 서세요.",
+  "fuse_talk": "\\x03두 비콘에 같은 사냥꾼을 하나씩 세우면 합쳐집니다.\n\\x02{list}",
+  "fuse_done": "\\x07{to}가 깨어났습니다!",
+  "fuse_bad": "\\x06합칠 수 없는 짝입니다. \\x02끝까지 올린 같은 사냥꾼 둘을 세우세요.",
+  "revive": "\\x03다 잃어서 새내기 하나를 보내 드립니다. \\x02앞으로 \\x04{left}번\\x02 더",
+  "out": "\\x06남은 사냥꾼이 없습니다. \\x02동료가 이기면 받은 돈으로 다시 살 수 있습니다.",
+  "victory": "\\x07세 수호신이 모두 잠들었습니다. 승리!",
+  "defeat": "\\x06사냥꾼이 모두 쓰러졌습니다. \\x02하늘을 때릴 사냥꾼이 있었는지 돌아보세요.",
+  "timeout": "\\x06시계 {boss_time}이 다 되었습니다. \\x02신전에 가기 전에 상대를 더 이겨 두세요.",
+  "forces": [
+   "호수 사냥꾼",
+   "숲의 무리"
+  ],
+  "briefing": [
+   "호수를 도는 길에서 싸웁니다.",
+   "상대는 북쪽에서 나와 호수 양쪽으로 갈라져 옵니다.",
+   "다섯 무리를 이기면 신전이 열립니다.",
+   "수호신은 땅, 하늘, 불의 차례로 하나씩 나옵니다."
+  ]
+ }
+}

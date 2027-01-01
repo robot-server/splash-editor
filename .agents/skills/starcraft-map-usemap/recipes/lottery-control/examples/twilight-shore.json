@@ -7,6 +7,8 @@
  ],
  "players": 4,
  "skill": "보통",
+ "difficulty": {"people": 1, "win": [0.08, 0.32]},
+ "rules": {"fight": "together", "keep": "none", "lives": 2},
  "map": {
   "size": [96, 96],
   "tileset": "twilight",
@@ -96,9 +98,7 @@
   ]
  },
  "places": {
-  "start": [74, 15],
-  "foe": [75, 81],
-  "half": [50, 52, 46, 44],
+  "arenas": [{"name": "길목", "start": [74, 15], "foes": {"남쪽 끝": [75, 81]}}],
   "home": [25, 69],
   "ready": [37, 63],
   "scratch": [26, 77],
@@ -110,7 +110,7 @@
   "shows": [["Fenix (Dragoon)", 20, 61], ["Jim Raynor (Marine)", 25, 61], ["Protoss Reaver", 36, 75]]
  },
  "units": {"ticket": "Terran Civilian", "token": "Infested Duran", "starter": "Fenix (Zealot)"},
- "tickets": {"start": [10, 7, 6, 6], "each": [5, 4, 3, 3], "pity": 2},
+ "tickets": {"start": 8, "each": 5, "pity": 2},
  "pool": [
   {"unit": "Devouring One (Zergling)", "weight": 3},
   {"unit": "Zerg Hydralisk", "weight": 5},
@@ -128,41 +128,127 @@
   {"unit": "Fenix (Dragoon)", "weight": 1}
  ],
  "blank": 5,
- "bonus": {"kills": 8, "trades": [[1, 1], [3, 5]]},
- "pay": {"kills": 4, "ore": 15, "start": 0},
+ "bonus": {"kills": 15, "trades": [[1, 1], [3, 5]]},
+ "pay": {"kills": 6, "ore": 15, "start": 0},
  "upgrades": {"ids": [7, 8, 13, 14, 0, 1, 5, 6], "cost": 15, "step": 5, "max": 6},
  "prep": 75,
  "stages": [
-  {"foes": {"Protoss Zealot": 2}, "need": 2.6, "tip": "질럿 둘입니다. \u0003둘러싸거나 멀리서\u0002 쏘세요", "grow": 0.9},
-  {"foes": {"Terran Firebat": 4}, "need": 2.8, "tip": "파이어뱃은 \u0004큰 유닛\u0002을 잘 못 태웁니다", "grow": 1.38},
-  {"foes": {"Zerg Hydralisk": 5}, "need": 3.5, "tip": "히드라 무리에는 \u0004자폭 테란\u0002이 좋습니다", "grow": 0.9},
-  {"foes": {"Protoss Scout": 2}, "need": 4.4, "tip": "나는 적입니다. \u0004히드라와 고스트\u0002를 모으세요", "grow": 0.9},
-  {"foes": {"Zerg Zergling": 15}, "need": 4.5, "tip": "떼로 옵니다. \u0003좁은 허리\u0002에서 맞으면 한꺼번에 못 덤빕니다", "grow": 1.25},
-  {"foes": {"Terran Goliath": 5}, "need": 4.8, "tip": "골리앗은 하늘을 잘 잡습니다. \u0006나는 유닛\u0002은 아끼세요", "grow": 0.9},
+  {
+   "foes": {"Protoss Zealot": 2},
+   "need": 2.9,
+   "tip": "질럿 둘입니다. \u0003둘러싸거나 멀리서\u0002 쏘세요",
+   "from": "남쪽 끝",
+   "order": "patrol"
+  },
+  {
+   "foes": {"Terran Firebat": 6},
+   "need": 3.5,
+   "tip": "파이어뱃은 \u0004큰 유닛\u0002을 잘 못 태웁니다",
+   "from": "남쪽 끝",
+   "order": "attack"
+  },
+  {
+   "foes": {"Zerg Hydralisk": 6},
+   "need": 4.1,
+   "tip": "히드라 무리에는 \u0004자폭 테란\u0002이 좋습니다",
+   "from": "남쪽 끝",
+   "order": "attack"
+  },
+  {
+   "foes": {"Protoss Scout": 3},
+   "need": 5.3,
+   "tip": "나는 적입니다. \u0004히드라와 고스트\u0002를 모으세요",
+   "from": "남쪽 끝",
+   "order": "patrol"
+  },
+  {
+   "need": 5.3,
+   "tip": "계속 옵니다. \u0003좁은 허리\u0002에서 막고 버티세요",
+   "waves": [
+    {"foes": {"Zerg Zergling": 8}, "from": "남쪽 끝", "order": "attack"},
+    {"foes": {"Zerg Zergling": 9}, "after": 25, "from": "남쪽 끝", "order": "attack"},
+    {"foes": {"Zerg Zergling": 10}, "after": 50, "from": "남쪽 끝", "order": "attack"}
+   ],
+   "aim": {"hold": 150, "say": "\u0007시계가 0이 될 때까지 버티면 통과"}
+  },
+  {
+   "foes": {"Terran Goliath": 6},
+   "need": 5.6,
+   "tip": "골리앗은 하늘을 잘 잡습니다. \u0006나는 유닛\u0002은 아끼세요",
+   "from": "남쪽 끝",
+   "order": "patrol"
+  },
   {
    "foes": {"Protoss Dragoon": 3, "Protoss Zealot": 3},
-   "need": 5.5,
+   "need": 5.9,
    "tip": "앞의 \u0003질럿을 끌어내고\u0002 드라군을 나중에 잡으세요",
-   "grow": 1.43
+   "from": "남쪽 끝",
+   "order": "attack"
   },
-  {"foes": {"Zerg Guardian": 2}, "need": 5.8, "tip": "가디언은 멀리서 쏩니다. \u0003밑으로 파고드세요", "grow": 0.9},
-  {"foes": {"Zerg Ultralisk": 3}, "need": 5.5, "tip": "울트라는 \u0004다크 아콘\u0002으로 뺏으면 그대로 내 편입니다", "grow": 0.9},
-  {"foes": {"Terran Marine": 12}, "need": 5.8, "tip": "마린이 많습니다. \u0004리버와 러커\u0002가 있으면 편합니다", "grow": 1.16},
-  {"foes": {"Zerg Mutalisk": 3}, "need": 6.4, "tip": "뮤탈만 옵니다. \u0006땅만 때리는 유닛\u0002은 세지 마세요", "grow": 1.56},
   {
-   "foes": {"Protoss Reaver": 1, "Zerg Zergling": 12},
-   "need": 6.4,
+   "waves": [
+    {"foes": {"Zerg Hydralisk": 3}, "from": "남쪽 끝", "order": "attack"},
+    {"foes": {"Zerg Guardian": 1}, "after": 40, "from": "남쪽 끝", "order": "patrol"}
+   ],
+   "tip": "히드라를 치우고, 가디언은 \u0004하늘을 때리는 유닛\u0002으로 잡으세요",
+   "need": 6.5
+  },
+  {
+   "foes": {"Zerg Ultralisk": 2, "Zerg Hydralisk": 4},
+   "need": 6.5,
+   "tip": "히드라를 먼저 잡고, 울트라는 \u0004다크 아콘\u0002으로 뺏으세요",
+   "from": "남쪽 끝",
+   "order": "attack"
+  },
+  {
+   "need": 6.5,
+   "tip": "마린이 많습니다. \u0004리버와 러커\u0002가 있으면 편합니다",
+   "waves": [
+    {"foes": {"Terran Marine": 10}, "from": "남쪽 끝", "order": "attack"},
+    {"foes": {"Terran Marine": 10}, "after": 40, "from": "남쪽 끝", "order": "attack"}
+   ]
+  },
+  {
+   "foes": {"Zerg Mutalisk": 4},
+   "need": 7.0,
+   "tip": "뮤탈만 옵니다. \u0006땅만 때리는 유닛\u0002은 세지 마세요",
+   "from": "남쪽 끝",
+   "order": "patrol"
+  },
+  {
+   "need": 7.0,
    "tip": "리버가 쏠 때 뭉쳐 있으면 한 방에 다 갑니다. \u0003흩어지세요",
-   "grow": 0.9
+   "waves": [
+    {"foes": {"Zerg Zergling": 12}, "from": "남쪽 끝", "order": "attack"},
+    {"foes": {"Protoss Reaver": 2}, "after": 45, "from": "남쪽 끝", "order": "attack"}
+   ]
   },
-  {"foes": {"Protoss Carrier": 2}, "need": 7.5, "tip": "\u0003캐리어 본체\u0002를 쏘세요. 작은 것은 무시하세요", "grow": 1.25},
-  {"foes": {"Hunter Killer (Hydralisk)": 5}, "need": 7.0, "tip": "헌터 킬러는 히드라보다 \u0006두 배\u0002 셉니다", "grow": 1.43},
-  {"foes": {"Protoss Archon": 3}, "need": 8.1, "tip": "아콘 앞에서 \u0006작은 유닛\u0002을 뭉쳐 두지 마세요", "grow": 1.25},
   {
-   "foes": {"Torrasque (Ultralisk)": 1, "Zerg Hydralisk": 5},
+   "foes": {"Protoss Carrier": 1, "Protoss Zealot": 1},
+   "need": 7.6,
+   "tip": "앞의 질럿을 넘고 \u0003캐리어 본체\u0002를 쏘세요. 작은 것은 무시하세요",
+   "from": "남쪽 끝",
+   "order": "hold"
+  },
+  {
+   "foes": {"Hunter Killer (Hydralisk)": 5},
+   "need": 7.6,
+   "tip": "헌터 킬러는 히드라보다 \u0006두 배\u0002 셉니다",
+   "from": "남쪽 끝",
+   "order": "attack"
+  },
+  {
+   "foes": {"Protoss Archon": 2, "Zerg Zergling": 5},
+   "need": 8.2,
+   "tip": "아콘 앞에서 \u0006작은 유닛\u0002을 뭉쳐 두지 마세요. 저글링이 함께 옵니다",
+   "from": "남쪽 끝",
+   "order": "patrol"
+  },
+  {
    "need": 8.8,
-   "tip": "마지막 길목입니다. 토라스크를 끌고 다니며 \u0003히드라부터\u0002 잡으세요",
-   "grow": 1.38
+   "tip": "마지막 길목입니다. \u0003토라스크\u0002만 잡으면 끝납니다",
+   "waves": [{"foes": {"Torrasque (Ultralisk)": 1, "Zerg Hydralisk": 2}, "from": "남쪽 끝", "order": "attack"}],
+   "aim": {"leader": "Torrasque (Ultralisk)", "say": "\u0007토라스크만 잡으면 탈출"}
   }
  ],
  "text": {
@@ -204,6 +290,10 @@
   "out": "\u0006바다\u0002로 나간 용병은 돌아오지 않습니다",
   "board": "잡은 수 ({kills}마다 소개장)",
   "won": "\u0007길목 {stages}곳을 모두 뚫고 섬을 빠져나왔습니다!",
-  "lost": "\u0006남은 용병도 복권도 없습니다. \u0002나는 적이 올 때 쓸 복권을 남겨 두세요"
- }
+  "lost": "\u0006남은 용병도 복권도 없습니다. \u0002나는 적이 올 때 쓸 복권을 남겨 두세요",
+  "wave": "\u0006수비대가 더 옵니다: \u0004{foes}",
+  "life": "\u0006길목에서 밀렸습니다. \u0002남은 기회 \u0004{lives}번\u0002. 같은 길목을 다시 뚫으세요"
+ },
+ "sounds": {"stage": "sound\\Misc\\PRescue.wav"},
+ "stats": {"Torrasque (Ultralisk)": {"hp": 2500}}
 }

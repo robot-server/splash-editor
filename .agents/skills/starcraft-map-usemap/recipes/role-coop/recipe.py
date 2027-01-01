@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""마을, 야만족, 영웅으로 역할을 나눠 마법사를 잡는 협동 RPG 맵의 골격.
+"""거점을 맡는 사람과 영웅을 키우는 사람이 역할을 나눠 구역을 여는 협동 RPG 맵의 골격.
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
-    python3 recipe.py --design 설계.json out.scx [--extra-triggers 더할것.txt] [--extra-objects 더할것.json] [--draft]
+    python3 recipe.py --design 설계.json out.scx [--against 앞설계.json] [--extra-triggers 더할것.txt] [--extra-objects 더할것.json] [--draft]
     python3 recipe.py --design 설계.json --check [--tries 3]      # 재기만 하고 맵은 안 만든다
 
 정해진 맵은 없다. 구도, 지형, 배치, 글, 수치는 설계 파일에서 오고 여기에는 규칙과 검사만 있다.
@@ -21,6 +21,7 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import design as D   # noqa: E402  (scripts 를 찾아 둔다)
+import likeness  # noqa: E402
 import play      # noqa: E402
 import rules     # noqa: E402
 import scmap     # noqa: E402
@@ -29,7 +30,6 @@ import terrain   # noqa: E402
 from design import CliError, Rejected  # noqa: E402
 
 FRAMES = 23.81                # Fastest 의 1초
-SIEGE = "Terran Siege Tank (Siege Mode)"
 
 
 # --- CHK ---
@@ -51,40 +51,39 @@ def chk_of(path: str) -> bytes:
 
 
 def weapon_table(design, stats) -> dict:
-    """무기 번호 -> (0단계 피해, 한 단계의 몫). 3단계에서 시작하니 그만큼 빼 둔다."""
+    """무기 번호 -> (0단계 피해, 한 단계의 몫)."""
     out = {}
     for _, unit, spec in D.fighters(design):
         if "damage" in spec:
-            bonus = spec.get("bonus", 0)
             for w in D.weapons(stats, unit):
-                amount = spec["damage"] * 3 // 2 if w == 27 else spec["damage"]      # 시즈 모드는 반만큼 더 세다
-                out[w] = (amount - D.START_LEVEL * bonus, bonus)
+                out[w] = (spec["damage"] * 3 // 2 if w == 27 else spec["damage"], spec.get("bonus", 0))      # 시즈 모드는 반만큼 더 세다
     return out
 
 
 def buttons(design) -> set:
     """사람이 뽑거나 지을 수 있는 것."""
-    town, camp = design["town"], design["camp"]
-    kit, tribe = D.TOWNS[town["kit"]], D.CAMPS[camp["kit"]]
-    out = {kit["worker"], *town["troops"], *D.town_buildings(design), *camp["warriors"]} - {kit["hall"]}
-    if not town["gas_income"]:
-        out.discard(kit["gas"])
-    return out | ({"Zerg Overlord"} if tribe["house"] == "Zerg Overlord" else set())
+    out = set()
+    for b in D.bases(design):
+        out |= {*b["troops"], *D.built(b)} | ({D.RACES[b["race"]][1]} if "mine" in b else set())
+        out |= {u for u, s in b["buildings"].items() if u == "Zerg Overlord" and "ore" in s}
+    return out
 
 
 def techs(design) -> set:
-    units = [c["unit"] for c in design["heroes"]["classes"]] + [*design["town"]["troops"], *design["camp"]["warriors"], design["camp"]["chief"]["unit"], design["camp"]["heir"]["unit"]]
-    return {t for u in units for t in D.FREE_TECH.get(u, [])}
+    """여는 기술: 나오는 유닛이 쓰고, 숨거나 마법을 쓰는 것이 아닌 것."""
+    ours = {stat for b in D.bases(design) for stat in b["troops"]} | {c["unit"] for c in D.heroes(design)["classes"]}
+    ours |= {s["unit"] for b in D.bases(design) for s in (b.get("leader"), D.heir(b)) if s}
+    ids = {D.NUMBER[u] for u in ours}
+    return {t for t in D.OPEN_TECH if ids & set(D.B.TFREE.get(t, []))} | ({5} if D.TANK in ours else set())
 
 
 def upgrades(design, stats) -> dict:
-    """여는 업그레이드: 번호 -> (사람의 끝 단계, 시작 단계)."""
-    h, out = design["heroes"], {}
+    """여는 업그레이드: 번호 -> (끝 단계, 시작 단계). 공격과 방어는 0단계에서 시작한다."""
+    h, out = D.heroes(design), {}
     for c in h["classes"]:
-        attack, armor = D.upgrades_of(stats, c)
-        out[attack] = (D.START_LEVEL + h["levels"]["attack"], D.START_LEVEL)
-        out[armor] = (D.START_LEVEL + h["levels"]["armor"], D.START_LEVEL)
-    for unit in [*[c["unit"] for c in h["classes"]], *design["town"]["troops"], *design["camp"]["warriors"]]:
+        attack, armor = D.upgrades_of(stats, c["unit"])
+        out.update({u: (h["levels"][k], 0) for u, k in ((attack, "attack"), (armor, "armor")) if u is not None and h["levels"][k]})
+    for unit in [*[c["unit"] for c in h["classes"]], *D.troops(design)]:
         out.update({up: (1, 1) for up in D.WITH.get(unit, [])})
     return out
 
@@ -129,12 +128,17 @@ def patch(cli, design, stats) -> None:
                 os.unlink(path)
 
 
-def inn_sign(design) -> str:
-    return rules.plain(design["text"]["inn_sign"], **rules.words_of(design))
+def inn_name(design, inn) -> str:
+    """여관의 유닛 이름. 돈이 드는 것(회복, 부활)은 값이 이름에 보인다."""
+    text, h, words = design["text"], D.heroes(design), D.names(design)
+    name = rules.plain(text["inn_sign"], **{**words, "name": inn["name"], "price": inn["price"]}) if inn.get("price") else inn["name"]
+    if inn["id"] == h.get("home") and h["revive"].get("ore"):
+        name = rules.plain(text["revive_sign"], **{**words, "name": name, "price": h["revive"]["ore"]})
+    return name
 
 
 def set_units(cli, design, stats) -> None:
-    text = design["text"]
+    text, h = design["text"], D.heroes(design)
 
     def unit(name, shown=None, **spec):
         row = stats[name]
@@ -143,27 +147,30 @@ def set_units(cli, design, stats) -> None:
         args = [x for k, v in {**value, **cost}.items() for x in (f"--{k}", str(v))]
         cli.edit("unitdef", "set", cli.path, str(row["id"]), "--default", "off", *args, *(["--name", shown] if shown else []))
 
+    pick = lambda spec: {"shields": 0, **{k: v for k, v in spec.items() if k in ("hp", "shields", "armor", "ore", "gas", "seconds")}}
     for _, name, spec in D.fighters(design) + D.structures(design):
-        unit(name, spec["name"], **{"shields": 0, **{k: v for k, v in spec.items() if k in ("hp", "shields", "armor", "ore", "gas", "seconds")}})
-        if name == "Terran Siege Tank (Tank Mode)":
-            unit(SIEGE, spec["name"], hp=spec["hp"], shields=0, armor=spec["armor"])
-    kit = D.TOWNS[design["town"]["kit"]]
-    unit(kit["worker"], design["town"]["worker"], ore=50, seconds=12.6)
+        unit(name, spec["name"], **pick(spec))
+        if name == D.TANK:
+            unit(D.SIEGE, spec["name"], hp=spec["hp"], shields=0, armor=spec["armor"])
+    for b in D.bases(design):
+        if "mine" in b:
+            w = b["mine"]["worker"]
+            unit(D.RACES[b["race"]][1], w["name"], **{k: v for k, v in w.items() if k != "name"})
+    for inn in design["inns"]:
+        unit(inn["unit"], inn_name(design, inn))
+    for r in D.raids(design)["rifts"]:
+        unit(r["unit"], r["name"])
     unit(design["choose"]["unit"], text["chooser"])
-    unit(design["inns"]["town"]["unit"], inn_sign(design))      # 영웅이 돈을 내고 일어나는 곳이라 값이 이름에 보인다
-    unit(design["inns"]["camp"]["unit"], design["inns"]["camp"]["name"])
-    unit(design["raids"]["rift"], text["rift"])
     unit(D.BEACON, text["beacon"])
-    for z in design["zones"][:-1]:
-        unit(z["gate"]["unit"], text["gate"])
+    if "gate" in design:
+        unit(design["gate"]["unit"], text["gate"])
     known = {n for _, n, _ in D.structures(design) + D.fighters(design)}
-    for lab in sorted({u for c in design["heroes"]["classes"] for u in D.lab_gifts(stats, c)} - known):
+    for lab in sorted({u for c in h["classes"] for u in D.lab_gifts(stats, c["unit"])} - known):
         unit(lab, text["lab"])
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)      # 피해를 적기 전에만 돌린다
-    cost = design["heroes"]["cost"]
-    for up in sorted({u for c in design["heroes"]["classes"] for u in D.upgrades_of(stats, c)}):
+    for up in sorted({u for c in h["classes"] for u in D.upgrades_of(stats, c["unit"]) if u is not None}):
         cli.edit("upgrade", "set", cli.path, str(up), "--default-costs", "off", "--minerals", "0", "--mineral-factor", "0",
-                 "--gas", str(cost["first"] - D.START_LEVEL * cost["step"]), "--gas-factor", str(cost["step"]), "--time", "1", "--time-factor", "0")
+                 "--gas", str(h["cost"]["first"]), "--gas-factor", str(h["cost"]["step"]), "--time", "1", "--time-factor", "0")
     patch(cli, design, stats)
 
 
@@ -183,39 +190,37 @@ def read_back(path, design, stats) -> list:
         have = short(228 * 16 + 2 * w), short(228 * 16 + 260 + 2 * w)
         if have != (amount, bonus):
             bad.append(f"무기 {w}: 피해가 설계 {(amount, bonus)}, 맵 {have}")
-    inn = scmap.Cli(path).run("unitdef", "get", path, str(stats[design["inns"]["town"]["unit"]]["id"]))
-    if inn_sign(design) not in inn:
-        bad.append(f"마을 여관의 이름에 부활 값이 없습니다: {inn_sign(design)}")
+    for inn in design["inns"]:
+        if inn_name(design, inn) not in scmap.Cli(path).run("unitdef", "get", path, str(stats[inn["unit"]]["id"])):
+            bad.append(f"inns {inn['id']}: 이름이 맵에 안 들어갔습니다: {inn_name(design, inn)}")
     return bad
 
 
 # --- 조립 ---
 
-def build(out, design, stats, extra_triggers="", extra_objects=None, tries=1, say=lambda line: None, draft=None, measured=False) -> dict:
+def build(out, design, stats, extra_triggers="", extra_objects=None, tries=1, say=lambda line: None, draft=None, measured=False, notes=None) -> dict:
     """설계를 재고 맵을 만든다. measured 는 난이도를 이미 잰 설계일 때만 켠다.
 
     draft 를 주면 거절될 때 지형과 놓인 것만 그 경로에 남긴다. 놀 수 있는 맵이 아니다.
     """
     if not out.lower().endswith(".scx"):
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
-    extra, found = extra_objects or {}, {}
-    D.check(design, stats)
+    extra, found, notes = extra_objects or {}, {}, [] if notes is None else notes
+    D.check(design, stats, notes)
     tmp, n, ground, text = out + ".part.scx", design["players"], design["terrain"], design["text"]
     try:
         (wide, high), tileset = design["size"], ground["tileset"]
-        cli = scmap.new_map(tmp, wide, high, tileset, terrain=ground["base"], melee=False)
+        cli = scmap.new_map(tmp, wide, high, tileset, terrain=None if ground["base"] == terrain.VOID else ground["base"], melee=False)
         terrain.draw(cli, design)
-        scmap.settle_tile_variants(cli, tileset, ground.get("seed", 1))
-        grid, floor = scmap.walk_grid(cli, tileset, 0, 0, wide, high), terrain.build_grid(cli, tileset, (wide, high))
-        plan = None
+        grid, floor, plan = scmap.walk_grid(cli, tileset, 0, 0, wide, high), terrain.build_grid(cli, tileset, (wide, high)), None
         try:
             plan = terrain.layout(design, stats, grid, floor)
         except Rejected as e:
             found["자리"] = e.reasons
         if plan:
-            found["지형"] = terrain.looks(design, cli, plan["area"], plan["busy"])
+            found["지형"] = terrain.looks(design, cli, plan["area"], plan["busy"], notes)
             if not measured and not found["지형"]:
-                found["난이도"], lines = play.judge(design, stats, plan, tries)
+                found["난이도"], lines = play.judge(design, stats, plan, tries, notes)
                 for line in lines:
                     say(line)
         if any(found.values()):
@@ -226,9 +231,9 @@ def build(out, design, stats, extra_triggers="", extra_objects=None, tries=1, sa
                 os.replace(tmp, draft)
             raise Rejected(found)
         terrain.decorate(cli, design, plan["busy"], ground.get("doodads", 400))
-        words = rules.words_of(design)
+        words = D.names(design)
         shown = rules.fill(text["title"], **words)
-        for name, code in rules.COLORS.items():      # 맵 찾기 화면은 색 표가 다르다: 노랑과 초록 자리의 코드가 바뀐다
+        for name, code in rules.COLORS.items():      # 맵 찾기 화면은 색 표가 다르다
             shown = shown.replace("{%s}" % name, "" if name == "기본" else chr(code))
         cli.set_map_name(shown, rules.plain(text["description"], **words).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [7, 8], "terran", "zerg")
@@ -240,7 +245,8 @@ def build(out, design, stats, extra_triggers="", extra_objects=None, tries=1, sa
         set_units(cli, design, stats)
         more = [(u["unit"], int(u["at"][0] * 32 + 16), int(u["at"][1] * 32 + 16), u.get("owner", 12), u.get("invincible", False)) for u in extra.get("units", [])]
         rows = list(plan["boxes"].items()) + [(row["name"], [int(v * 32) for v in row["box"]]) for row in extra.get("locations", [])]
-        ore = lambda name: design["town"]["ore_each"] if name.startswith(("Mineral", "Vespene")) else 0
+        each = max([b["mine"]["each"] for b in D.bases(design) if "mine" in b], default=0)
+        ore = lambda name: each if name.startswith(("Mineral", "Vespene")) else 0
         terrain.paste(cli, [f"unit {x} {y} {stats[name]['id']} {owner - 1} 100 100 100 {ore(name)} 0 {16 if safe else 0} -1 nydus"
                             for name, x, y, owner, safe in plan["units"] + more]
                       + [f"location {int(b[0])} {int(b[1])} {int(b[2])} {int(b[3])} 0 {key}" for key, b in rows])
@@ -263,41 +269,47 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일. 없으면 무엇을 정해야 하는지 알려 준다")
+    ap.add_argument("--against", action="append", default=[], metavar="설계.json", help="닮았는지 함께 견줄, 앞서 만든 설계")
     ap.add_argument("--extra-triggers", help="골격 트리거 뒤에 붙일 트리거 글 파일")
     ap.add_argument("--extra-objects", help="더할 로케이션과 유닛 (NOTES.md 의 '더 얹을 때')")
     ap.add_argument("--tries", type=int, default=1, help="난이도를 잴 때 되풀이할 수. 기준 가까이에서 흔들리면 2~3으로 올려 다시 잰다")
     ap.add_argument("--check", action="store_true", help="재기만 하고 맵은 만들지 않는다")
+    ap.add_argument("--fast", action="store_true", help="난이도를 재지 않는다. 지형과 자리를 다듬을 때만 쓴다")
     ap.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 '<이름>-쓰지말것.scx' 를 남긴다")
     ap.add_argument("--show-names", action="store_true", help="추가 트리거에서 쓸 칸 이름과 로케이션을 보인다")
     args = ap.parse_args(argv)
     if not args.design:
         print(D.GUIDE, file=sys.stderr)
         return 2
+    notes = []
     try:
         design, stats = copy.deepcopy(D.load(args.design)), D.unit_stats()
         extra = open(args.extra_triggers, encoding="utf-8").read() if args.extra_triggers else ""
         things = D.load(args.extra_objects) if args.extra_objects else {}
+        D.check(design, stats)
         if args.show_names:
-            D.check(design, stats)
             for key, unit in rules.allot(design, stats, [u["unit"] for u in things.get("units", [])]).items():
                 print(f"{key:<12} {unit}")
             print("로케이션:", ", ".join(play.flat_plan(design, stats)["boxes"]))
             return 0
-        if args.check:
-            with tempfile.TemporaryDirectory() as d:
-                build(os.path.join(d, "check.scx"), design, stats, extra, things, args.tries, say=print)
-            print("기준에 모두 맞습니다")
-            return 0
-        if not args.out:
+        same = likeness.copied(design, args.design, args.against)
+        if same:
+            raise Rejected({"예시나 앞선 설계와 닮음": same})
+        if not args.out and not args.check:
             ap.error("만들 맵 경로가 필요합니다")
-        draft = re.sub(r"\.scx$", "-쓰지말것.scx", args.out) if args.draft else None
-        if draft and os.path.exists(draft):
-            os.unlink(draft)
-        build(args.out, design, stats, extra, things, args.tries, say=print, draft=draft)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "check.scx") if args.check else args.out
+            draft = re.sub(r"\.scx$", "-쓰지말것.scx", args.out) if args.draft and args.out else None
+            if draft and os.path.exists(draft):
+                os.unlink(draft)
+            build(out, design, stats, extra, things, args.tries, say=print, draft=draft, measured=args.fast, notes=notes)
     except (ValueError, KeyError, CliError) as e:
         print(f"실패: {e if not isinstance(e, KeyError) else f'설계에 {e} 가 없습니다'}", file=sys.stderr)
         return 1
-    print(f"만들었습니다: {args.out}")
+    finally:
+        for line in dict.fromkeys(notes):
+            print("알림:", line)
+    print("기준에 모두 맞습니다" if args.check else f"만들었습니다: {args.out}")
     return 0
 
 

@@ -1,5 +1,5 @@
 {
- "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), splash 는 한 번 때릴 때 곁의 몇 마리가 더 맞는 셈인지(가정, 모의에만 쓴다)다.",
+ "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), splash 는 한 번 때릴 때 곁의 몇 마리가 더 맞는 셈인지(가정, 모의에만 쓴다)다. tech 는 열 수 있는 기술과 번호다.",
  "labels": {
   "Terran Marine": "마린",
   "Terran Firebat": "파이어뱃",
@@ -32,7 +32,19 @@
   "Samir Duran (Ghost)": "듀란",
   "Tassadar (Templar)": "태사다르",
   "Zerg Broodling": "브루들링",
-  "Alexei Stukov (Ghost)": "스투코프"
+  "Alexei Stukov (Ghost)": "스투코프",
+  "Zerg Mutalisk": "뮤탈",
+  "Kukulza (Mutalisk)": "쿠쿨자",
+  "Zerg Guardian": "가디언",
+  "Kukulza (Guardian)": "쿠쿨자 가디언",
+  "Terran Wraith": "레이스",
+  "Tom Kazansky (Wraith)": "톰 카잔스키",
+  "Terran Battlecruiser": "배틀크루저",
+  "Norad II (Battlecruiser)": "노라드",
+  "Hyperion (Battlecruiser)": "히페리온",
+  "Protoss Scout": "스카우트",
+  "Mojo (Scout)": "모조",
+  "Artanis (Scout)": "아르타니스"
  },
  "speeds": {
   "Terran Marine": 4.0,
@@ -64,13 +76,27 @@
   "Samir Duran (Ghost)": 4.0,
   "Tassadar (Templar)": 3.2,
   "Zerg Broodling": 6.0,
-  "Alexei Stukov (Ghost)": 4.0
+  "Alexei Stukov (Ghost)": 4.0,
+  "Zerg Mutalisk": 6.67,
+  "Kukulza (Mutalisk)": 6.67,
+  "Zerg Guardian": 2.5,
+  "Kukulza (Guardian)": 2.5,
+  "Terran Wraith": 6.67,
+  "Tom Kazansky (Wraith)": 6.67,
+  "Terran Battlecruiser": 2.5,
+  "Norad II (Battlecruiser)": 2.5,
+  "Hyperion (Battlecruiser)": 2.5,
+  "Protoss Scout": 5.0,
+  "Mojo (Scout)": 5.0,
+  "Artanis (Scout)": 5.0
  },
  "splash": {
   "Terran Firebat": 0.7,
   "Gui Montag (Firebat)": 0.7,
   "Protoss Archon": 1.0,
-  "Tassadar/Zeratul (Archon)": 1.2
+  "Tassadar/Zeratul (Archon)": 1.2,
+  "Zerg Mutalisk": 0.5,
+  "Kukulza (Mutalisk)": 0.5
  },
  "blocked": [
   {
@@ -127,5 +153,10 @@
    ],
    "why": "일꾼은 적을 봐도 스스로 싸우지 않는다"
   }
- ]
+ ],
+ "tech": {
+  "스팀팩": 0,
+  "락다운": 1,
+  "마인": 3
+ }
 }

@@ -1,0 +1,83 @@
+{
+ "concept": "우주에 뜬 섬마다 뮤탈이 두 마리씩 끝없이 나온다. 모두 같은 뮤탈이라 킬로 받은 시민을 어디에 쓰느냐가 갈린다",
+ "dilemmas": [
+  "시민 하나짜리 영웅을 바로 부를까, 여럿 모아 센 영웅을 부를까. 모으는 1~2분 동안은 뮤탈만으로 버텨야 한다",
+  "가운데 큰 싸움에 낄까, 비어 있는 옆 섬에서 갓 나온 뮤탈을 잡을까. 옆 섬에 오래 있으면 주인이 뭉쳐서 돌아온다"
+ ],
+ "play": {"level": "보통", "people": 3, "minutes": [8, 25]},
+ "players": {"humans": 4, "computers": 3},
+ "map": {
+  "size": [128, 128], "tileset": 1, "base": "Space", "floor": "Platform",
+  "layers": ["Platform", "Dark Platform", "Plating", "Solar Array"],
+  "field": [0, 0, 98, 128], "center": [49, 64, 14],
+  "rooms": [[49, 22], [82, 38], [90, 73], [67, 102], [31, 102], [8, 73], [16, 38]],
+  "booths": {"attack": [115, 13], "hero": [114, 45]},
+  "sight": "center",
+  "ground": [
+   {"shape": "ring", "at": [49, 64], "size": [15, 13], "width": 5, "terrain": "Platform"},
+   {"shape": "box", "at": [49, 64], "size": [9, 7], "terrain": "Solar Array"},
+   {"shape": "path", "points": [[38, 55], [60, 73]], "width": 4, "terrain": "Plating"},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [7, 5.5], "terrain": "Platform"},
+   {"each": "room", "shape": "ellipse", "at": [0, 0], "size": [3.5, 3], "terrain": "Dark Platform"},
+   {"each": "room", "shape": "ellipse", "at": [0.38, 6], "size": [3.5, 2.5], "terrain": "Plating"},
+   {"shape": "ellipse", "at": [113, 104], "size": [11, 9], "terrain": "Platform"},
+   {"shape": "ring", "at": [113, 104], "size": [7, 5.5], "width": 3, "terrain": "Dark Platform"}
+  ]
+ },
+ "rules": {
+  "goal": 1500,
+  "spawn": {"kind": "one", "seconds": 2.6},
+  "tickets": {"every": 50},
+  "computer": {"think": 20, "rush": 5, "guard": 6, "tickets": 1, "each": [{"rush": 8}, {"rush": 2, "guard": 10}, {"rush": 5}]},
+  "times": {"tips": 60}
+ },
+ "units": {
+  "portrait": "대장",
+  "squads": {"뮤탈": {"unit": "Zerg Mutalisk", "name": "뮤탈", "count": 2, "hp": 70, "armor": 0, "damage": 11}},
+  "heroes": {
+   "정찰": {"price": 1, "unit": "Terran Wraith", "name": "레이스", "note": "싸고 빠릅니다", "hp": 520, "armor": 2, "damage": 34},
+   "그물": {"price": 1, "unit": "Protoss Corsair", "name": "커세어", "note": "뭉친 뮤탈을 한꺼번에 때립니다", "hp": 420, "armor": 2, "damage": 9},
+   "대장": {"price": 2, "unit": "Kukulza (Mutalisk)", "name": "여왕 뮤탈", "note": "세 번 튕기는 공격이 아픕니다", "hp": 1100, "armor": 3, "damage": 60},
+   "포대": {"price": 2, "unit": "Terran Valkyrie", "name": "발키리", "note": "넓게 터지는 미사일을 쏩니다", "hp": 900, "armor": 4, "damage": 14},
+   "기사": {"price": 3, "unit": "Protoss Scout", "name": "스카웃", "note": "튼튼해서 앞에 세우기 좋습니다", "hp": 2300, "armor": 5, "damage": 80},
+   "선장": {"price": 5, "unit": "Terran Battlecruiser", "name": "배틀크루저", "note": "체력이 아주 높습니다", "hp": 4800, "armor": 6, "damage": 120},
+   "왕": {"price": 7, "unit": "Hyperion (Battlecruiser)", "name": "히페리온", "note": "가장 센 배입니다. 한 방에 뮤탈이 죽습니다", "hp": 8000, "armor": 8, "damage": 200},
+   "함장": {"unit": "Mojo (Scout)", "name": "은빛 스카웃", "note": "가운데에서 데려가는 영웅입니다", "hp": 2600, "armor": 5, "damage": 95}
+  },
+  "merges": [],
+  "specials": [{"kills": 600, "hero": "함장", "at": "center"}],
+  "chooser": {"unit": "Terran Civilian", "name": "시민"},
+  "build": []
+ },
+ "text": {
+  "title": "\u0004뮤탈 블러드 하늘섬\u0002",
+  "description": "모두 뮤탈! 먼저 {goal}킬 하면 승리. 킬로 받은 시민으로 영웅을 골라 부르세요. 1~4인용",
+  "people": "사람", "computers": "컴퓨터",
+  "board": "먼저 {goal}킬",
+  "objectives": "\u0003이기는 법\u0002\n\u0007먼저 {goal}킬\u0002. 섬을 뺏겨도 탈락은 없습니다.\n\n\u0003지는 때\u0002\n\u0006다른 사람이 먼저 채우면 패배\u0002\n\n\u0003시민\u0002\n\u0004{every}킬\u0002마다 한 명. 모아서 비콘에 올리면 영웅으로 바뀝니다.\n\n\u0003영웅 값\u0002\n{prices}",
+  "price": "\u0004시민 {price}명\u0002: {names}",
+  "briefing": [
+   "모두 같은 뮤탈로 싸웁니다. 두 마리씩 계속 나옵니다.",
+   "먼저 {goal}킬을 하면 이깁니다. 지킬 건물은 없으니 마음껏 싸우세요.",
+   "{every}킬마다 시민이 한 명 나옵니다. 모아서 비콘에 올리면 영웅을 부릅니다.",
+   "비싼 영웅일수록 시민이 여럿 있어야 합니다. 비콘 옆에 어떤 영웅인지 서 있습니다."
+  ],
+  "intro": "\u0003뮤탈을 모아 싸우세요!\u0002 \u0004오른쪽 위 비콘\u0002에 시민을 올리면 새로 나오는 뮤탈도 그쪽으로 갑니다.",
+  "ticket": "\u0007{kills}킬!\u0002 시민 \u0004+{count}\u0002. 바로 쓸지 모을지 정하세요.",
+  "hired": "\u0007{name}\u0002 도착! {note}",
+  "few": "\u0006시민이 모자랍니다.\u0002 {name}: \u0004{price}명\u0002을 함께 올리세요.",
+  "special": "\u0003{kills}킬 선물!\u0002 가운데 섬에서 \u0004{name}\u0002 데려가세요.",
+  "won": "\u0004{goal}킬!\u0002 \u0007가장 먼저 채웠습니다. 승리!\u0002",
+  "lost": "\u0006다른 사람이 먼저 {goal}킬 했습니다.\u0002 다음에는 앞서가는 사람의 섬을 자주 찔러 보세요.",
+  "pad_attack": "이 섬으로 보내기", "pad_center": "가운데 섬으로", "pad_hero": "영웅 부르기 (시민을 올리세요)",
+  "tips": [
+   "뮤탈은 \u0004뭉쳐서\u0002 다니면 셉니다. 흩어지면 하나씩 잡힙니다.",
+   "비콘에 올린 시민을 \u0003내려놓으면\u0002 뮤탈을 직접 움직일 수 있습니다.",
+   "싼 영웅은 바로 도움이 되고, 비싼 영웅은 \u0004오래 삽니다\u0002.",
+   "다친 영웅은 \u0003섬으로 빼세요\u0002. 죽으면 시민은 안 돌아옵니다.",
+   "순위표 1등의 섬이 비었는지 가끔 보세요. 갓 나온 뮤탈은 \u0004두 마리뿐\u0002입니다."
+  ],
+  "unit_names": {}
+ },
+ "effects": {"hired": "sound\\Misc\\TPwrDown.wav"}
+}

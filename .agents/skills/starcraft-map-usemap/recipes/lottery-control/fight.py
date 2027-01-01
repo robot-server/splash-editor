@@ -1,6 +1,6 @@
 """싸움 어림: 복권에서 나온 유닛 하나가 단계마다 적의 몇 몫을 감당하는지 잰다.
 
-게임을 돌리는 것이 아니라 근사다. 두 부대를 빈 싸움터의 양 끝에 놓고 6프레임마다 한 번씩 움직인다. 길막·시야·
+게임을 돌리는 것이 아니라 근사다. 내 부대를 가운데에, 적을 나오는 자리에 놓고 6프레임마다 한 번씩 움직인다. 길막·시야·
 투사체가 나는 시간·저그 체력 회복은 넣지 않았고 마법은 거칠다. 능력치는 설치본(units.dat·weapons.dat)에서 읽는다.
 """
 from __future__ import annotations
@@ -22,6 +22,7 @@ LIMIT = 420 * FPS                               # 이보다 길어지면 거기�
 # 피해 종류(1 폭발형, 2 진동형, 3 일반형)와 상대 크기(1 작음, 2 중간, 3 큼)의 배율
 FACTOR = {0: (1, 1, 1, 1), 1: (1, .5, .75, 1), 2: (1, 1, .5, .25), 3: (1, 1, 1, 1), 4: (1, 1, 1, 1)}
 NOTICE = 288                                    # 순찰하던 적이 사람을 무는 거리(픽셀)
+CLOCK = 15.5                                    # 화면 시계의 숫자 1 이 줄어드는 프레임
 MOST = 14                                       # 한 종류를 이만큼 모아도 못 이기면 쓸모없는 것으로 본다
 
 
@@ -59,33 +60,48 @@ def upgrades_of(name: str) -> tuple[set, int]:
     return {u for u in out if u < 16}, row["armor_upgrade"]
 
 
+def shots(name: str, stats: dict) -> dict[int, tuple[int, int]]:
+    """그 유닛이 쓰는 무기 번호 → 맵에 적힐 (피해, 업그레이드마다 느는 피해)."""
+    own, out = stats.get(name, {}), {}
+    first, second = (weapon(dat()[name], k) for k in ("ground", "air"))
+    if first:
+        out[first["ground_weapon"]] = own.get("damage", first["ground_damage"]), own.get("bonus", first["ground_bonus"])
+    if second and second["air_weapon"] not in out:
+        pre = "air_" if first else ""
+        out[second["air_weapon"]] = own.get(pre + "damage", second["air_damage"]), own.get(pre + "bonus", second["air_bonus"])
+    return out
+
+
 class One:
-    """유닛 하나. mine 이면 사람 것이라 속업·사업이 끝나 있다."""
+    """유닛 하나. mine 이면 사람 것이라, 잠그지 않은(off) 속업·사업·기술이 끝나 있다."""
     __slots__ = ("name", "hp", "sh", "full", "armor", "size", "r", "flyer", "speed", "ground", "air", "melee", "x", "y",
                  "cd", "aim", "busy", "hot", "spell", "drug", "stim", "dig", "burst", "bounce", "locked", "worth", "reach", "mine")
 
-    def __init__(self, name: str, mine: bool, stats: dict, ups: dict):
-        row, f, side = dat()[name], facts()[name], int(mine)
+    def __init__(self, name: str, mine: bool, stats: dict, ups: dict, off: tuple = ((), ()), left: float = 1.):
+        row, f = dat()[name], facts()[name]
+        slow, dumb = not set(off[0]).isdisjoint(f.get("up", ())), not set(off[1]).isdisjoint(f.get("tech", ()))
+        side = int(mine and not slow)
         own, ups = stats.get(name, {}), ups if mine else {}
         self.name, self.mine = name, mine
         self.hp, self.sh = own.get("hp", row["hp"]), own.get("shields", row["shields"])
         self.full = self.hp + self.sh
+        self.hp, self.sh = self.hp * left, self.sh * left
         self.armor = own.get("armor", row["armor"]) + (f.get("plate", 0) if mine else 0) + ups.get(row["armor_upgrade"], 0)
         self.size, self.flyer = row["size"] or 1, row["flyer"]
         self.r = sum(row["body"]) / 4
         self.speed = f["speed"][side]
-        self.ground, self.air = self.guns(row, f, mine, ups)
+        self.ground, self.air = self.guns(row, f, mine and not slow, ups, shots(name, stats))
         self.reach = max((g[4] for g in (self.ground, self.air) if g), default=0)
         self.melee = self.reach <= 40
         self.cd, self.aim, self.busy, self.hot, self.locked = 0, None, 0, False, False
-        self.spell = f.get("spell") if mine else None
-        self.drug, self.stim = mine and f.get("drug", False), 0
-        self.dig = f.get("dig") if mine else None
+        self.spell = f.get("spell") if mine and not dumb else None
+        self.drug, self.stim = mine and not dumb and f.get("drug", False), 0
+        self.dig = f.get("dig") if mine and not dumb else None
         self.burst, self.bounce = f.get("burst", False), f.get("bounce", False)
         self.worth = max(row["destroy_score"], 25)
 
     @staticmethod
-    def guns(row, f, mine, ups):
+    def guns(row, f, quick, ups, hits_for):
         """땅과 하늘을 쏘는 무기: (피해, 횟수, 종류, 간격, 사거리, 번지는 반지름). 못 쏘면 None."""
         if "gun" in f:
             return tuple(f["gun"]), tuple(f["gun"]) if f.get("air") else None
@@ -97,11 +113,11 @@ class One:
                 continue
             cd = g["ground_cooldown"] if kind == "ground" else f.get("air_cd", g["ground_cooldown"])
             hits = f.get("air_hits", 1) if kind == "air" and "air_hits" in f else max(1, g[f"{kind}_hits"])
-            reach = g[f"{kind}_range"] + (f.get("reach", 0) + (f.get("air_reach", 0) if kind == "air" else 0) if mine else 0)
-            if mine and "fast" in f:
+            reach = g[f"{kind}_range"] + (f.get("reach", 0) + (f.get("air_reach", 0) if kind == "air" else 0) if quick else 0)
+            if quick and "fast" in f:
                 cd = f["fast"]
-            more = ups.get(g[f"{kind}_dmg_upgrade"], 0) * g[f"{kind}_bonus"]
-            out.append((g[f"{kind}_damage"] + more, hits, g[f"{kind}_dmg_type"], max(cd, 1), reach, g["splash_medium"]))
+            damage, bonus = hits_for[g[f"{kind}_weapon"]]
+            out.append((damage + ups.get(g[f"{kind}_dmg_upgrade"], 0) * bonus, hits, g[f"{kind}_dmg_type"], max(cd, 1), reach, g["splash_medium"]))
         return out
 
 
@@ -136,32 +152,60 @@ def magic(me: One, foes: list, mates: list) -> bool:
     return bool(near)
 
 
-def fight(mine: list[str], foes: list[str], seed: int, hand: float, apart: float = 1300, wide: float = 480,
-          stats: dict | None = None, ups: dict | None = None, more=None) -> tuple[float, float, float]:
-    """(적의 남은 몫, 내 것의 남은 몫, 걸린 초).
+def fight(mine: list, waves: list[dict], seed: int, hand: float, place: dict | None = None, aim: dict | None = None,
+          stats: dict | None = None, ups: dict | None = None, off: tuple = ((), ()), more=None) -> tuple[float, list, float]:
+    """(적의 남은 몫. 0 이면 이겼다, 살아남은 내 유닛 [(이름, 남은 체력의 몫)], 걸린 초).
 
+    mine 은 이름이나 (이름, 남은 체력의 몫). waves 는 {"foes": {유닛: 수}, "from": [자리], "order", "after"}, place 는 {"spots": {자리: (x, y)}, "wide"}
+    로 내 자리를 (0, 0) 으로 본 픽셀이다. aim 은 {"hold": 시계 숫자} 나 {"leader": 유닛}, 없으면 다 잡아야 이긴다.
     hand 는 손을 쓰는 정도다(0 어택땅만, 1 빈틈없이). 손을 쓰면 쏘고 빠지고, 약한 적부터 잡고, 기술을 쓴다.
     more(적의 남은 몫, 살아 있는 내 유닛) 은 트리거 한 바퀴마다 불려, 그때 새로 긁은 유닛 이름들을 돌려준다.
     """
-    rng, stats, ups = random.Random(seed), stats or {}, ups or {}
-    sides = [[One(n, True, stats, ups) for n in mine], [One(n, False, stats, ups) for n in foes]]
-    for side, x0 in zip(sides, (0., apart)):
-        spread = 12 * math.sqrt(len(side)) + 12
-        for u in side:
-            u.x, u.y = x0 + rng.uniform(-spread, spread), rng.uniform(-spread, spread)
-            u.cd = rng.randrange(12)
-    start = [sum(u.worth * u.full for u in side) or 1 for side in sides]
-    left, right, half, t = -160., apart + 160, wide / 2, 0
-    while t < LIMIT and sides[1] and (sides[0] or more):
+    rng, stats, ups, aim = random.Random(seed), stats or {}, ups or {}, aim or {}
+    place = place or {"spots": {}, "wide": 480}
+    spots, half = place["spots"], place["wide"] / 2
+    left, right = min([0, *(x for x, _ in spots.values())]) - 160., max([0, *(x for x, _ in spots.values())] or [1300]) + 160.
+    top, bottom = min([0, *(y for _, y in spots.values())]) - half, max([0, *(y for _, y in spots.values())]) + half
+
+    def enter(names, x0, y0, own):
+        out, room = [], 12 * math.sqrt(len(names)) + 12
+        for n in names:
+            n, part = (n, 1.) if isinstance(n, str) else n
+            u = One(n, own, stats, ups, off, part)
+            u.x, u.y, u.cd = x0 + rng.uniform(-room, room), y0 + rng.uniform(-room, room), rng.randrange(12)
+            out.append(u)
+        return out
+    todo, whole = [], 0.
+    for w in waves:
+        band = [(n, spots.get(w["from"][i % len(w["from"])], (1300., 0.))) for i, n in enumerate(u for u, k in w["foes"].items() for _ in range(k))]
+        todo.append((w["after"], band, w["order"]))
+        whole += sum(max(dat()[n]["destroy_score"], 25) * (stats.get(n, {}).get("hp", dat()[n]["hp"]) + stats.get(n, {}).get("shields", dat()[n]["shields"])) for n, _ in band)
+    sides, t, due, stay = [enter(mine, 0., 0., True), []], 0, 0., set()
+    chief, until = aim.get("leader"), aim.get("hold", 0) * CLOCK
+
+    def remains():
+        if until:
+            return max(0., 1 - t / until)
+        wait = sum(max(dat()[n]["destroy_score"], 25) * (dat()[n]["hp"] + dat()[n]["shields"]) for _, band, _ in todo for n, _ in band)
+        return min(1., (sum(u.worth * (u.hp + u.sh) for u in sides[1]) + wait) / (whole or 1))
+    while t < max(LIMIT, until):
+        if todo and (not sides[1] or todo[0][0] != "clear" and t >= todo[0][0] * CLOCK):
+            _, band, order = todo.pop(0)
+            for at in dict.fromkeys(p for _, p in band):
+                fresh = enter([n for n, p in band if p == at], *at, False)
+                sides[1] += fresh
+                stay.update(id(u) for u in fresh if order == "hold")
+        won = until and t >= until or not sides[1] and not todo or chief and not any(u.name == chief for u in sides[1]) and not any(n == chief for _, band, _ in todo for n, _ in band)
+        if won:
+            return 0., [(u.name, (u.hp + u.sh) / u.full) for u in sides[0]], t / FPS
+        if not (sides[0] or more):
+            break
         if t % 300 == 0 and not more and not any(u.reach or u.spell for u in sides[0]):
             break                               # 남은 것이 메딕뿐이다
         t += DT
         if more and t % 30 == 0:
-            fresh = more(sum(u.worth * (u.hp + u.sh) for u in sides[1]) / start[1], sides[0])
-            for name in fresh or ():
-                u = One(name, True, stats, ups)
-                u.x, u.y = rng.uniform(-30, 30), rng.uniform(-30, 30)
-                sides[0].append(u)
+            fresh = more(remains(), sides[0])
+            sides[0] += enter(fresh or (), 0., 0., True)
             if fresh is None and not sides[0]:
                 break                           # 유닛도 복권도 없다
         for k in (0, 1) if rng.random() < .5 else (1, 0):
@@ -194,7 +238,10 @@ def fight(mine: list[str], foes: list[str], seed: int, hand: float, apart: float
                             me.x, me.y = x + dx / d * me.speed * DT, y + dy / d * me.speed * DT
                         continue
                     if not can:                 # 못 때리는 적뿐이면 자리로 물러난다
-                        me.aim, me.x = None, max(0., x - me.speed * DT) if k == 0 else x
+                        me.aim = None
+                        if k == 0:
+                            far = math.hypot(x, y) or 1.
+                            me.x, me.y = x - x / far * min(far, me.speed * DT), y - y / far * min(far, me.speed * DT)
                         continue
                     if me.melee:                # 자리가 찬 적은 건너뛴다
                         free = [f for f in can if f.busy < 3.2 * (f.r + me.r) / me.r]
@@ -249,35 +296,39 @@ def fight(mine: list[str], foes: list[str], seed: int, hand: float, apart: float
                         bite = (aim.air if me.flyer else aim.ground)
                         if bite and bite[4] + 24 < gun[4] and gap < gun[4] * .85 + 8 and me.speed > .7 * aim.speed:
                             me.x = min(right, max(left, x - dx / d * me.speed * DT))    # 쏘고 빠진다
-                            me.y = min(half, max(-half, y - dy / d * me.speed * DT + rng.uniform(-6, 6)))
+                            me.y = min(bottom, max(top, y - dy / d * me.speed * DT + rng.uniform(-6, 6)))
                     continue
                 if k == 1 and not me.hot:       # 순찰하다가 가까워지면 문다
                     if gap > NOTICE:
-                        dx, dy, d = -1., 0., 1.
+                        dx, dy, d = -x, -y, math.hypot(x, y) or 1.
+                        if d < 60 or id(me) in stay:
+                            continue
                     else:
                         me.hot = True
                 step = min(me.speed * DT * (1.4 if me.stim > 0 else 1), max(gap, 4))
                 if step > 0 and me.speed:
                     me.x = min(right, max(left, x + dx / d * step))
-                    me.y = min(half, max(-half, y + dy / d * step + rng.uniform(-4, 4)))
+                    me.y = min(bottom, max(top, y + dy / d * step + rng.uniform(-4, 4)))
             sides = [[u for u in side if u.hp > 0] for side in sides]
-            if not sides[1] or not (sides[0] or more):
+            if not sides[1] or not sides[0]:
                 break
-    return (*(sum(u.worth * (u.hp + u.sh) for u in side) / s for side, s in ((sides[1], start[1]), (sides[0], start[0]))), t / FPS)
+    return max(remains(), .001), [], t / FPS
 
 
-def share(name: str, foes: list[str], hand: float, seeds=(1, 2, 3), stats: dict | None = None, **field) -> tuple[float, float]:
+def share(name: str, waves: list[dict], hand: float, seeds=(1, 2, 3), **kw) -> tuple[float, float]:
     """이 유닛 하나가 적 전체의 몇 몫인지와 싸움의 길이(초). 0.25 면 넷이 있어야 비긴다.
 
     힘은 머릿수의 제곱으로 겨룬다고 보고(란체스터), 남은 몫에서 비기는 수를 되짚는다.
     """
+    many = sum(sum(w["foes"].values()) for w in waves) > 1
+
     def battle(n):
         """n 기로 겨뤘을 때 (이겼나, 힘의 비, 초)."""
-        runs = [fight([name] * n, foes, s, hand, stats=stats, **field) for s in seeds]
-        q, r, t = (sum(x[i] for x in runs) / len(runs) for i in range(3))
+        runs = [fight([name] * n, waves, s, hand, **kw) for s in seeds]
+        q, r, t = (sum(v) / len(runs) for v in ([x[0] for x in runs], [sum(k for _, k in x[1]) / n for x in runs], [x[2] for x in runs]))
         if q < .02:
             return True, 1 / math.sqrt(max(.03, 1 - r * r)), t
-        return False, math.sqrt(max(.0004, 1 - q * q if len(foes) > 1 else 1 - q)), t
+        return False, math.sqrt(max(.0004, 1 - q * q if many else 1 - q)), t
 
     low, high, got = 0, None, {}
     for n in (1, 2, 4, 8, MOST):

@@ -1,10 +1,10 @@
 Trigger("Player @P@"){
 Conditions:
-	Deaths("Current Player", "Terran Science Facility", Exactly, 2);
+	Deaths("Current Player", "Protoss Observatory", Exactly, 2);
 	Bring("Player 7", "Ragnasaur (Ashworld Critter)", "P@P@ arena", Exactly, 0);
 
 Actions:
-	Set Deaths("Current Player", "Terran Science Facility", Set To, 3);
+	Set Deaths("Current Player", "Protoss Observatory", Set To, 3);
 	Set Resources("Current Player", Add, 40, ore);
 	Display Text Message(Always Display, "\x07보너스 적을 잡았습니다! 미네랄 +40");
 }
@@ -13,10 +13,10 @@ Actions:
 
 Trigger("Player @P@"){
 Conditions:
-	Deaths("Current Player", "Terran Science Facility", Exactly, 1);
+	Deaths("Current Player", "Protoss Observatory", Exactly, 1);
 
 Actions:
-	Set Deaths("Current Player", "Terran Science Facility", Set To, 2);
+	Set Deaths("Current Player", "Protoss Observatory", Set To, 2);
 }
 
 //-----------------------------------------------------------------//
@@ -25,10 +25,10 @@ Trigger("Player @P@"){
 Conditions:
 	Deaths("Player 8", "Terran Academy", Exactly, 6);
 	Deaths("Current Player", "Terran Control Tower", Exactly, 0);
-	Deaths("Current Player", "Terran Science Facility", Exactly, 0);
+	Deaths("Current Player", "Protoss Observatory", Exactly, 0);
 
 Actions:
 	Create Unit("Player 7", "Ragnasaur (Ashworld Critter)", 1, "P@P@ c0");
-	Set Deaths("Current Player", "Terran Science Facility", Set To, 1);
+	Set Deaths("Current Player", "Protoss Observatory", Set To, 1);
 	Display Text Message(Always Display, "\x03보너스 적이 나왔습니다.\x02 잡으면 \x04미네랄 40\x02을 줍니다.");
 }

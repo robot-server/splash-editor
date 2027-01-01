@@ -5,10 +5,19 @@
     "공업을 하면 빨리 잡지만 한 번 물리면 죽고, 방업을 하면 버티지만 두꺼운 적을 못 뚫는다.",
     "떼를 끌고 크게 돌지, 앞에서 한 대씩 쏘며 물러날지. 구석에 몰리면 끝이다."
   ],
-  "size": [96, 64],
-  "tileset": 1,
+  "goal": {"people": 1, "skill": "보통", "win": "쉬움"},
+  "rules": {
+    "lives": 0,
+    "rest": 0,
+    "heal": true,
+    "revive": true,
+    "regroup": true,
+    "sight": "arena",
+    "mines": false,
+    "start_ore": 0
+  },
   "players": 6,
-  "reward": 1,
+  "crew": [{"role": "player", "count": 1}],
   "roles": {
     "player": {"unit": "Terran Vulture"},
     "ling": {"unit": "Zerg Zergling"},
@@ -20,14 +29,11 @@
     "dark": {"unit": "Protoss Dark Templar"},
     "boss": {"unit": "Protoss Dragoon", "stats": {"hp": 30, "shields": 0, "armor": 12}}
   },
+  "size": [96, 64],
+  "tileset": 1,
+  "seed": 3,
+  "palette": {"wall": "Space", "floor": "Platform", "path": "Plating", "pad": "Dark Platform", "rim": "Solar Array"},
   "places": {"start": [68, 18, 8, 8], "foe": [14, 18, 8, 8]},
-  "shops": {
-    "at": [[4, 48], [19, 48], [34, 48], [49, 48], [64, 48], [79, 48]],
-    "size": [13, 11],
-    "attack": [3, 4],
-    "facility": [9, 4],
-    "speed": [6, 8]
-  },
   "terrain": [
     {
       "draw": "poly",
@@ -41,13 +47,20 @@
     {"draw": "oval", "at": [48, 22], "size": [4, 3.2], "with": "pad"},
     {"draw": "oval", "at": [72, 22], "size": [7, 6.5], "with": "pad"},
     {"draw": "oval", "at": [18, 22], "size": [7, 6.5], "with": "pad"},
-    {"draw": "rect", "box": [4, 48, 13, 11], "with": "path"},
-    {"draw": "rect", "box": [19, 48, 13, 11], "with": "path"},
-    {"draw": "rect", "box": [34, 48, 13, 11], "with": "path"},
-    {"draw": "rect", "box": [49, 48, 13, 11], "with": "path"},
-    {"draw": "rect", "box": [64, 48, 13, 11], "with": "path"},
-    {"draw": "rect", "box": [79, 48, 13, 11], "with": "path"}
+    {"draw": "rect", "box": [4, 50, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [19, 50, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [34, 50, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [49, 50, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [64, 50, 13, 6], "with": "path"},
+    {"draw": "rect", "box": [79, 50, 13, 6], "with": "path"}
   ],
+  "decor": [{"on": "Platform", "count": 14}, {"on": "Plating", "count": 4}],
+  "shop": {
+    "lines": [{"kind": "attack", "price": 1}, {"kind": "armor", "price": 1}, {"kind": "speed", "price": 1}],
+    "at": [[4, 50], [19, 50], [34, 50], [49, 50], [64, 50], [79, 50]],
+    "size": [13, 6]
+  },
+  "reward": 1,
   "stages": [
     {"title": "저글링 여섯", "tip": "멈추면 둘러싸입니다. 한 대 쏘고 바로 \u0003빠지세요\u0002.", "foes": [{"role": "ling", "count": 6}]},
     {"title": "질럿", "tip": "느리지만 두 번 물리면 큽니다. \u0003거리\u0002를 두고 천천히 쏘세요.", "foes": [{"role": "zealot", "count": 5}]},
@@ -58,8 +71,13 @@
     {"title": "정예 저글링", "tip": "더 빠르고 단단한 떼입니다. \u0006구석\u0002으로 들어가지 마세요.", "foes": [{"role": "fast", "count": 12}]},
     {"title": "마린 부대", "tip": "한꺼번에 쏩니다. \u0003방업\u0002을 올리고 끝에서부터 한 명씩 잡으세요.", "foes": [{"role": "marine", "count": 8}]},
     {"title": "다크템플러", "tip": "보이지만 \u0006두 방\u0002이면 죽습니다. 절대 붙지 마세요.", "foes": [{"role": "dark", "count": 4}]},
-    {"title": "\u0006드라군과 1대1", "tip": "단단합니다. 실수 없이 \u0003쏘고 빠지기\u0002를 끝까지 되풀이하세요.", "foes": [{"role": "boss", "count": 1}]}
+    {
+      "title": "\u0006드라군과 1대1",
+      "tip": "단단합니다. 실수 없이 \u0003쏘고 빠지기\u0002를 끝까지 되풀이하세요.",
+      "foes": [{"role": "boss", "count": 1}]
+    }
   ],
+  "sounds": {"stage": "sound\\Misc\\TRescue.wav"},
   "text": {
     "title": "\u0004벌처 끝장 컨트롤",
     "description": "벌처 한 대로 {stages}단계를 깨는 컨트롤 맵. 1~{players}인.\n깰 때마다 미네랄을 받아 강화합니다.",

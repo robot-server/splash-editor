@@ -1,0 +1,211 @@
+{
+ "concept": "우주 정거장 양쪽 끝에서 한꺼번에 들이닥친다. 셋이 두 부대씩 골라 두 복도를 나눠 막는다",
+ "rules": {
+  "people": 3,
+  "picks": 2,
+  "party": 3,
+  "guard": "building",
+  "lose": "all",
+  "sight": "rooms",
+  "lobby": 20,
+  "prep_first": 90,
+  "prep": 60,
+  "rest": 6,
+  "usual": 1,
+  "modes": [
+   {"name": "보통", "say": "\\x03보통\\x02입니다. 발전기 체력이 \\x04${life}%\\x02이고 복도마다 고치가 길을 늦춥니다.", "life": 100, "walls": [1, 2], "target": "normal"},
+   {
+    "name": "아주 어려움",
+    "say": "\\x06아주 어려움\\x02입니다. 적이 \\x04더 많고\\x02 발전기 체력이 \\x04${life}%\\x02뿐입니다.",
+    "life": 60,
+    "walls": [],
+    "more": 1.1,
+    "target": "brutal"
+   }
+  ]
+ },
+ "map": {
+  "size": [128, 96],
+  "tileset": "space",
+  "base": "Space",
+  "terrain": "terrain.py",
+  "seed": 5
+ },
+ "places": {
+  "cores": [[34, 83], [94, 13]],
+  "lanes": [
+   {"gate": [5, 5, 15, 15], "line": [[10, 10], [10, 50], [34, 50], [34, 84]], "to": 1, "via": [[10, 50], [34, 50]]},
+   {"gate": [113, 81, 123, 91], "line": [[118, 86], [118, 44], [94, 44], [94, 12]], "to": 2, "via": [[118, 44], [94, 44]]}
+  ],
+  "width": 8,
+  "seats": [
+   {"at": [10, 28.5], "lane": 1, "size": [7, 7], "name": "왼쪽 앞", "note": "왼쪽 복도에서 제일 먼저 부딪힙니다. 버텨 주세요."},
+   {"at": [22.5, 50], "lane": 1, "size": [7, 7], "name": "왼쪽 모퉁이", "note": "꺾인 데로 몰려옵니다. 한꺼번에 때리기 좋습니다."},
+   {"at": [34, 66], "lane": 1, "size": [7, 7], "name": "왼쪽 끝", "note": "뒤에 왼쪽 발전기가 있습니다. 새는 걸 잡으세요."},
+   {"at": [118, 67.5], "lane": 2, "size": [7, 7], "name": "오른쪽 앞", "note": "오른쪽 복도에서 제일 먼저 부딪힙니다. 버텨 주세요."},
+   {"at": [105.5, 44], "lane": 2, "size": [7, 7], "name": "오른쪽 모퉁이", "note": "앞에서 흘린 걸 여기서 많이 줄이세요."},
+   {"at": [94, 28], "lane": 2, "size": [7, 7], "name": "오른쪽 끝", "note": "뒤에 오른쪽 발전기가 있습니다. 새는 걸 잡으세요."}
+  ],
+  "walls": [{"at": [[7.5, 37], [9, 37], [10.5, 37], [12, 37]]}, {"at": [[116, 59], [117.5, 59], [119, 59], [120.5, 59]]}],
+  "camp": [58, 54, 70, 60],
+  "board": [[55, 40], [55, 43], [58, 43], [73, 40], [73, 43], [70, 43]],
+  "host": {"start": [64, 42], "modes": [[58, 38], [70, 38]], "go": [64, 38]}
+ },
+ "units": {
+  "picker": {"id": 15, "hp": 60, "armor": 0},
+  "core": {"id": 154, "name": "발전기", "hp": 2500, "shields": 0, "armor": 0},
+  "wall": {"id": 97, "name": "막힌 고치", "hp": 240, "armor": 1},
+  "zeal": {"id": 65, "name": "경비병", "hp": 110, "shields": 40, "armor": 1, "hit": 9},
+  "goon": {"id": 66, "name": "경비 드라군", "hp": 120, "shields": 60, "armor": 1, "hit": 16},
+  "archon": {"id": 68, "name": "번개 아콘", "hp": 60, "shields": 380, "armor": 0, "hit": 26},
+  "scout": {"id": 70, "name": "정찰기", "hp": 120, "shields": 50, "armor": 0, "hit": 9, "hit_air": 10},
+  "boss": {"id": 76, "name": "대장 아콘", "hp": 800, "shields": 900, "armor": 2, "hit": 40},
+  "marine": {"id": 0, "hp": 60, "armor": 0, "hit": 9},
+  "medic": {"id": 34, "hp": 70, "armor": 1},
+  "flame": {"id": 32, "hp": 90, "armor": 1, "hit": 11},
+  "goliath": {"id": 3, "hp": 170, "armor": 1, "hit": 17, "hit_air": 19},
+  "bike": {"id": 2, "hp": 110, "armor": 0, "hit": 24},
+  "tank": {"id": 5, "hp": 190, "armor": 1, "hit": 36, "siege": 95},
+  "hydra": {"id": 38, "hp": 110, "armor": 0, "hit": 13},
+  "lurker": {"id": 103, "hp": 150, "armor": 1, "hit": 20},
+  "ultra": {"id": 39, "hp": 520, "armor": 2, "hit": 26},
+  "storm": {"id": 67, "name": "번개 사제", "hp": 60, "shields": 60, "armor": 0}
+ },
+ "sets": {
+  "squad": {"units": {"marine": 9, "medic": 2}, "note": "땅도 하늘도 쏨. 몸이 약함"},
+  "walkers": {"units": {"goliath": 5}, "note": "하늘에 강함. 떼에는 느림"},
+  "burn": {"units": {"flame": 5, "medic": 2, "marine": 1}, "note": "붙는 적을 태움. 하늘은 못 쏨"},
+  "mines": {"units": {"bike": 3, "tank": 1}, "note": "마인을 깔고 멀리서 쏨"},
+  "spit": {"units": {"hydra": 10}, "note": "땅도 하늘도 고르게"},
+  "beasts": {"units": {"ultra": 2, "hydra": 3}, "note": "앞에서 버티고 뒤에서 쏨"},
+  "spikes": {"units": {"lurker": 3, "marine": 3}, "note": "버로우하면 한 줄을 뚫음"},
+  "storms": {"units": {"storm": 3, "goliath": 2}, "note": "뭉친 적에게 번개. 손이 바쁨"},
+  "crate": {"random": ["beasts", "beasts", "spikes", "storms", "-"], "note": "다섯에 하나는 꽝"}
+ },
+ "halls": [
+  {
+   "start": [64, 16],
+   "sets": ["squad", "walkers", "burn", "mines"],
+   "beacons": [[54, 14], [59, 11], [69, 11], [74, 14]],
+   "shows": [[53.5, 10], [59, 8.2], [69, 8.2], [74.5, 10]]
+  },
+  {
+   "start": [64, 81],
+   "sets": ["spit", "beasts", "spikes", "storms", "crate"],
+   "beacons": [[53, 81], [57, 76], [64, 75], [71, 76], [75, 81]],
+   "shows": [[52, 77.5], [57, 72.7], [64, 72], [71, 72.7], [76, 77.5]]
+  }
+ ],
+ "stages": [
+  {
+   "hall": 1,
+   "waves": [["zeal", 7, 7, 0]],
+   "flow": "together",
+   "gap": 5,
+   "answer": ["burn", "burn", "burn", "mines", "mines", "mines"],
+   "tip": "양쪽 복도로 \\x06똑같이\\x02 옵니다. 붙는 적뿐입니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["goon", 7, 6, 1], ["zeal", 10, 6, 2]],
+   "flow": "together",
+   "gap": 6,
+   "answer": ["squad", "squad", "burn", "burn", "burn", "mines"],
+   "tip": "왼쪽은 \\x04드라군\\x02, 오른쪽은 \\x04경비병\\x02입니다."
+  },
+  {
+   "hall": 2,
+   "waves": [["scout", 5, 4, 0], ["zeal", 5, 3, 0]],
+   "flow": "mix",
+   "gap": 5,
+   "answer": ["beasts", "beasts", "storms", "storms", "storms", "storms"],
+   "tip": "\\x04정찰기\\x02는 \\x06날아옵니다.\\x02 하늘을 쏘는 부대가 있어야 합니다."
+  },
+  {
+   "hall": 1,
+   "waves": [["scout", 4, 4, 0], ["archon", 2, 2, 1]],
+   "flow": "together",
+   "gap": 7,
+   "answer": ["squad", "squad", "squad", "squad", "squad", "walkers"],
+   "tip": "\\x04정찰기\\x02가 떼로 오고 왼쪽에는 \\x06아콘\\x02도 옵니다."
+  },
+  {
+   "hall": 2,
+   "waves": [["zeal", 6, 1, 0], ["goon", 3, 1, 0], ["scout", 2, 1, 0]],
+   "flow": "mix",
+   "gap": 5,
+   "hold": 80,
+   "answer": ["spit", "beasts", "beasts", "storms", "storms", "storms"],
+   "tip": "끝없이 옵니다. \\x03시간까지\\x02 버티면 됩니다."
+  },
+  {
+   "hall": 2,
+   "waves": [["zeal", 6, 3, 0], ["goon", 4, 2, 0], ["boss", 1, 1, 0]],
+   "flow": "order",
+   "gap": 7,
+   "answer": ["spit", "beasts", "beasts", "beasts", "beasts", "beasts"],
+   "tip": "양쪽에 \\x06대장\\x02이 하나씩 옵니다. 잡으면 끝입니다."
+  }
+ ],
+ "options": {
+  "shop": {
+   "start": 100,
+   "pay": 120,
+   "items": [
+    {"kind": "reroll", "name": "자리 다시 뽑기", "price": 60, "hall": 1, "beacon": [55, 21], "show": [55, 18], "tag": [58, 22]},
+    {"kind": "units", "name": "마린 넷", "price": 150, "units": {"marine": 4}, "hall": 1, "beacon": [73, 21], "show": [75, 18], "tag": [70, 22]},
+    {"kind": "reroll", "name": "자리 다시 뽑기", "price": 60, "hall": 2, "beacon": [55, 87], "show": [55, 84], "tag": [58, 88]},
+    {"kind": "units", "name": "히드라 셋", "price": 150, "units": {"hydra": 3}, "hall": 2, "beacon": [73, 87], "show": [76, 84], "tag": [70, 88]}
+   ],
+   "text": {
+    "bought": "\\x07${item}\\x02 샀습니다. \\x04${price}\\x02 냈습니다.",
+    "poor": "\\x06미네랄이 모자랍니다.\\x02 ${item} 값은 \\x04${price}\\x02입니다.",
+    "no_seat": "\\x06아직 자리가 없습니다.\\x02 세트부터 고르세요.",
+    "objective": "- 단계를 막으면 저마다 미네랄 \\x04${pay}\\x02을 받습니다. 고르는 방 아래쪽 비콘에서 쓰세요."
+   }
+  }
+ },
+ "sounds": {
+  "fight": "sound\\Misc\\TRescue.wav",
+  "clear": "sound\\Misc\\PRescue.wav"
+ },
+ "theme": {
+  "title": "양쪽에서 온다 (정거장)",
+  "description": "복도 둘, 발전기 둘. 둘 다 부서지기 전에 ${stages}단계를 막으세요. 1~3인.",
+  "force_us": "정거장 사람들",
+  "force_life": "발전기",
+  "force_foe": "침입자",
+  "players": ["빨강", "파랑", "청록", "보라", "주황", "갈색"],
+  "kills": "잡은 수",
+  "objectives": "\\x03이기려면\\x02\n\\x07${stages}단계를 모두 막기\\x02\n\\x03지는 때\\x02\n\\x06발전기 둘이 다 부서지면\\x02 집니다. 하나는 잃어도 됩니다.\n\n- 단계마다 \\x04${picks}번\\x02 고릅니다. 고를 때마다 자리가 \\x03랜덤\\x02으로 정해집니다.\n- 발전기가 부서진 복도로 온 적은 그냥 지나갑니다.",
+  "briefing": ["정거장 왼쪽과 오른쪽 문이 한꺼번에 열립니다.", "저마다 부대를 두 번 고릅니다. 어느 복도에 설지는 고른 뒤에 정해집니다.", "발전기 하나는 잃어도 되지만 둘 다 잃으면 집니다."],
+  "name_set": "${n}번 상자",
+  "name_host": "밟는 비콘",
+  "name_go": "문 열기",
+  "name_mark": "뽑힌 자리",
+  "start": "\\x03양쪽 문으로 한꺼번에\\x02 들어옵니다. 방장이 난이도를 정하는 중입니다.",
+  "host": "\\x03방장입니다.\\x02 비콘에 올라가 \\x03난이도\\x02를 정하세요. 다 고른 뒤 \\x03'문 열기'\\x02를 밟으면 바로 시작합니다.",
+  "stage": "\\x03${stage}단계\\x02 - ${foes}",
+  "last": "\\x06마지막 ${stage}단계\\x02 - ${foes}",
+  "new_hall": "\\x03고르는 방이 바뀌었습니다.\\x02 다른 세트가 있습니다.",
+  "set_line": "\\x03${n})\\x02 ${set}. ${note}",
+  "box_line": "\\x03${n})\\x02 \\x03모르는 상자\\x02. ${note}",
+  "count": "${name} \\x04${n}\\x02",
+  "choose": "\\x03부대를 고르세요.\\x02 \\x04${left}번\\x02 남았습니다.",
+  "box": "\\x07상자를 열었습니다:\\x02 ${set}",
+  "seat": "\\x03${seat}\\x02입니다. ${note} \\x04${left}번\\x02 더 고르세요.",
+  "seat_last": "\\x03${seat}\\x02입니다. ${note}",
+  "no_more": "이번에 고를 건 \\x03다 골랐습니다.\\x02",
+  "ready": "\\x07다 골랐습니다.\\x02 방장이 \\x03'문 열기'\\x02를 밟거나 시간이 되면 옵니다.",
+  "not_ready": "\\x06덜 고른 사람\\x02이 있습니다.",
+  "auto": "\\x06시간이 지나서\\x02 \\x041번\\x02이 나갔습니다.",
+  "fight": "\\x06문이 열렸습니다!\\x02",
+  "lineup": "\\x03${seat}\\x02: \\x04${player}\\x02",
+  "leak": "\\x06발전기 앞\\x02까지 왔습니다!",
+  "clear": "\\x07${stage}단계 끝!\\x02 다음 부대를 고르세요.",
+  "hold": "\\x03시계로 ${seconds}\\x02만 버티면 끝나는 단계입니다.",
+  "core_down": "\\x06발전기 하나가 부서졌습니다!\\x02 남은 하나는 꼭 지키세요.",
+  "victory": "\\x07정거장을 지켰습니다!\\x02",
+  "defeat": "\\x06발전기가 모두 부서졌습니다.\\x02 졌습니다."
+ }
+}

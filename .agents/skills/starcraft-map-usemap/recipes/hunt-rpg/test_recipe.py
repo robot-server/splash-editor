@@ -3,6 +3,7 @@
     export SPLASH_CLI=... SC_INSTALL=...
     python3 test_recipe.py            # 모두 (2~3분)
     python3 test_recipe.py Play       # 트리거를 돌려 보는 검사만 (맵을 만들지 않음)
+    python3 test_recipe.py Pieces     # 맵마다 고르는 규칙 조각만
     python3 test_recipe.py Reject     # 망친 설계가 거절되는지
     python3 test_recipe.py Maps       # 맵을 만들어 보는 검사만
     python3 test_recipe.py Options    # 선택 항목만 (1분 안쪽)
@@ -25,13 +26,15 @@ import unittest
 import balance
 import design as D
 import options as O
+import pieces as P
 import recipe
 import rules
 import scmap
-from rules import CHOOSING, CPS, HUNT, LOST, OUT, PLAYING, WON
+import terrain
+from rules import CHOOSING, CPS, DOWN, HUNT, LOST, OUT, PLAYING, WAITING, WON
 
 EXAMPLES = os.path.join(recipe.HERE, "examples")
-JUNGLE, FROST = (D.load(os.path.join(EXAMPLES, f"{n}.json")) for n in ("jungle", "frost"))
+JUNGLE, FROST, STATION, VILLAGE = (D.load(os.path.join(EXAMPLES, f"{n}.json")) for n in ("jungle", "frost", "station", "village"))
 STATS = D.unit_stats()
 
 
@@ -73,15 +76,20 @@ class World:
         hold = lambda u, *where: self.units.append([D.KEEP, u, self.near(*where)])
         for c in design["classes"]:
             hold(rules.beacon(c), f"pad {c['id']}")
-            hold(c["stages"][0]["unit"], f"show {c['id']}")
-            for lab in D.labs_of(STATS, c):
-                hold(lab, f"lab {c['id']}")
-                if lab in D.POWERED:
-                    hold("Protoss Pylon", f"lab {c['id']}")
+            for s in range(1, D.seats(c) + 1):
+                hold(c["stages"][0]["unit"], f"show {c['id']}")
+                for lab in D.labs_of(STATS, c):
+                    hold(lab, f"lab {c['id']} {s}")
+                    if lab in D.POWERED:
+                        hold("Protoss Pylon", f"lab {c['id']} {s}")
+                for need in D.techs_of(design, STATS, c):
+                    hold(need, f"tech {c['id']} {s}")
         for good in O.goods(design):
             hold(good["unit"], f"shop {good['id']}")
         for name in O.signs(design):
             hold(name)
+        if "flying" not in design["ship"]:
+            self.units.append([D.SHIP, design["ship"]["unit"], {"home", "wreck"}])
         for i, _ in enumerate(design["disks"], 1):
             hold(design["disk"]["unit"], f"disk {i}", f"air {i}")
         for g in design["ship"]["guards"]:
@@ -118,7 +126,7 @@ class World:
         out = set(names)
         for n in names:
             kind, _, rest = n.partition(" ")
-            if kind in ("start", "evolve", "upgrade", "store", "wreck", "pad", "show", "lab", "shop", "shelf", "use"):
+            if kind in ("start", "evolve", "upgrade", "store", "wreck", "pad", "show", "lab", "tech", "shop", "shelf", "use", "fork", "rescue", "heal"):
                 out.add("home")
             if kind in ("shelf", "use"):
                 out.add("bag")
@@ -207,7 +215,7 @@ class World:
                 u[2] = self.near(a[4])
         elif name == "Order":
             self.orders.append(tuple(a))
-            if a[4] == "move":
+            if a[4] == "move" or a[3].startswith("way "):
                 for u in self.find(who, a[1], a[2]):
                     u[2] = self.near(a[3])
         elif name == "Set Alliance Status":
@@ -277,11 +285,20 @@ class World:
         return any(all(b in line for b in bits) for line in self.seen[p])
 
 
-class Play(unittest.TestCase):
+class Hands(unittest.TestCase):
     def start(self, picks=None, design=JUNGLE, **kw):
         w = World(design, list(picks or {1: "gun"}), **kw).step(1)
         return w.choose(picks or {1: "gun"})
 
+    def collect(self, w, design, p=1):
+        for i in range(1, len(design["disks"]) + 1):
+            w.move(p, f"disk {i}")
+            if design["disk"].get("carry"):
+                w.move(p, "store")
+        return w.step(.5)
+
+
+class Play(Hands):
     def test_choosing_gives_the_unit_and_locks_the_class(self):
         w = World(JUNGLE, [1, 2]).step(1)
         self.assertEqual((w.have(1), w.my(1, "state")), (["Terran Civilian"], CHOOSING))
@@ -317,20 +334,24 @@ class Play(unittest.TestCase):
         self.assertFalse(w.find(6, ship["flying"]))
         self.assertIn(ship["unit"], w.safe)
 
-    def test_foes_grow_with_people(self):
-        for people in ((1,), (1, 2, 3, 4)):
-            w = self.start({p: c["id"] for p, c in zip(people, JUNGLE["classes"])})
+    def test_foes_do_not_follow_the_head_count(self):
+        """몇 명이 하든 적은 같다. crowd 를 적은 설계만 사람 수를 따라간다."""
+        for people, crowd in (((1,), None), ((1, 2, 3, 4), None), ((1, 2, 3, 4), [1, 1.5, 2, 2.4])):
+            JUNGLE = {**globals()["JUNGLE"], **({"crowd": crowd} if crowd else {})}
+            w = self.start({p: c["id"] for p, c in zip(people, JUNGLE["classes"])}, JUNGLE)
             for b in JUNGLE["bases"]:
                 for s in b["spawn"]:
                     have = len(w.find(8, JUNGLE["foes"][s["foe"]]["unit"], f"base {b['id']}"))
-                    self.assertEqual(have, D.crowd(JUNGLE, s["cap"], len(people)), b["id"])
+                    self.assertEqual(have, round(s["cap"] * (crowd or [1] * 4)[len(people) - 1]), b["id"])
 
     def test_labs_are_lent_only_at_the_upgrade_spot(self):
         for design in (JUNGLE, FROST):
             for c in design["classes"]:
                 w = self.start({1: c["id"]}, design)
                 want = sorted(D.labs_of(STATS, c))
-                mine = lambda: sorted(u[1] for u in w.units if u[0] == 1 and STATS[u[1]]["staredit_group"] & 16 and u[1] != "Protoss Pylon")
+                needs = D.techs_of(design, STATS, c)
+                self.assertEqual(len([u for u in w.units if u[0] == 1 and u[1] in needs]), len(needs))      # 요구 건물은 늘 가지고 있다
+                mine = lambda: sorted(u[1] for u in w.units if u[0] == 1 and STATS[u[1]]["staredit_group"] & 16 and u[1] not in ["Protoss Pylon", *needs])
                 self.assertEqual(mine(), [])
                 w.move(1, "upgrade")
                 self.assertEqual(mine(), want)
@@ -401,7 +422,7 @@ class Play(unittest.TestCase):
         self.assertEqual(w.our("done"), 1)
 
     def test_any_seat_can_be_empty(self):
-        for design in (JUNGLE, FROST, Options.SHOP, Options.SIGNAL):
+        for design in (JUNGLE, FROST, STATION, VILLAGE, Options.SHOP, Options.SIGNAL):
             top, ids = design["players"], [c["id"] for c in design["classes"] if not D.flies(STATS, c)]
             for seats in [(p,) for p in range(1, top + 1)] + [(2, top), tuple(range(2, top + 1))]:
                 w = self.start(dict(zip(seats, ids)), design)
@@ -409,17 +430,21 @@ class Play(unittest.TestCase):
                 for p in seats[1:]:
                     w.leave(p)
                 self.assertEqual(w.our("phase"), HUNT)
-                for i in range(1, len(design["disks"]) + 1):
-                    w.move(seats[0], f"disk {i}")
+                self.collect(w, design, seats[0])
+                if design["finale"]["kind"] == "boss":
+                    w.kill(8, design["finale"]["unit"])
+                w.move(seats[0], "start").step(design["finale"].get("seconds", 0))
                 self.assertEqual(w.step(rules.READ + 1).ended, {seats[0]: "Victory"}, seats)
                 w = self.start(dict(zip(seats, ids)), design)
-                for p in seats:
-                    w.kill(p, "Men")
+                for _ in range(design.get("lives", {}).get("count", 1)):
+                    for p in seats:
+                        w.kill(p, "Men")
+                    w.step(design.get("lives", {}).get("seconds", 0))
                 self.assertEqual(w.step(rules.READ + 1).ended, dict.fromkeys(seats, "Defeat"), seats)
 
     def test_values_about_everyone_live_in_a_computer_seat(self):
         # 남의 칸은 빈자리이거나 나간 사람일 수 있어 적어도 무시되고, 읽으면 옛 값이다
-        for design in (JUNGLE, FROST, Options.SHOP, Options.SIGNAL):
+        for design in (JUNGLE, FROST, STATION, VILLAGE, Options.SHOP, Options.SIGNAL):
             text = rules.triggers(design, STATS, rules.slots(design))
             self.assertEqual(set(re.findall(r'Deaths\("([^"]+)"', text)), {"Current Player", rules.SYS})
 
@@ -482,6 +507,192 @@ def trigger_print(design):
     return hashlib.sha256("\n".join(sorted(b.strip() for b in re.split(r"//-+//", text))).encode()).hexdigest()[:16]
 
 
+class Pieces(Hands):
+    """맵마다 고르는 규칙 조각이 트리거로 정말 도는지."""
+
+    def test_start_without_a_crash(self):
+        w = self.start({1: "claw"}, STATION)
+        self.assertEqual(len(w.find(6, STATION["ship"]["unit"])), 1)
+        self.assertFalse([r for r in w.rules[6] if any(a[0] == "Order" for a in r[1])])
+
+    def test_two_people_may_take_the_same_class(self):
+        w = World(VILLAGE, [1, 2, 3]).step(1)
+        for p in (1, 2, 3):
+            w.move(p, "pad gun")
+        self.assertEqual([w.have(p) for p in (1, 2, 3)], [["Terran Marine"], ["Terran Marine"], ["Terran Civilian"]])
+        self.assertFalse(w.find(7, "Terran Beacon", "pad gun"))
+        w.move(3, "pad fire").step(6)
+        for p in (1, 2):                                # 강화 건물도 저마다 하나씩이다
+            w.move(p, "upgrade")
+        self.assertEqual([len(w.find(p, "Terran Engineering Bay")) for p in (1, 2, 3)], [1, 1, 0])
+
+    def test_picking_a_branch(self):
+        for fork, unit in ((1, "Devouring One (Zergling)"), (2, "Zerg Ultralisk")):
+            w = self.start({1: "claw"}, STATION)
+            first, last = STATION["growth"]["evolve"]
+            w.score[1] = first
+            w.step(1)
+            self.assertEqual(w.have(1), ["Zerg Zergling"])      # 고르기 전에는 그대로다
+            self.assertTrue(w.said(1, "fork"))
+            w.move(1, f"fork {fork}").step(.5)
+            self.assertEqual(w.have(1), [unit])
+            w.score[1] = last
+            w.move(1, "start").step(.5)
+            self.assertEqual(w.have(1), ["Torrasque (Ultralisk)"])
+        w = self.start({1: "rider"}, STATION)                    # 갈래가 없는 직업은 저절로 진화한다
+        w.score[1] = first
+        self.assertEqual(w.step(.5).have(1), ["Jim Raynor (Vulture)"])
+
+    def test_lives_come_back_and_run_out(self):
+        wait = STATION["lives"]["seconds"]
+        w = self.start({1: "claw"}, STATION)
+        w.score[1] = STATION["growth"]["evolve"][0]
+        w.move(1, "fork 2").step(.5)
+        for left in (1, 0):
+            w.kill(1, "Men").step(1)
+            self.assertEqual((w.my(1, "state"), w.my(1, "lives"), w.our("phase")), (DOWN, left, HUNT))
+            w.step(wait)
+            self.assertEqual((w.my(1, "state"), w.have(1)), (PLAYING, ["Zerg Ultralisk"]))      # 진화한 몸 그대로 일어난다
+        w.kill(1, "Men").step(1)
+        self.assertEqual((w.my(1, "state"), w.our("phase")), (OUT, LOST))
+
+    def test_a_friend_raises_the_fallen(self):
+        w = self.start({1: "gun", 2: "fire"}, VILLAGE)
+        w.kill(2, "Men").step(20)
+        self.assertEqual((w.my(2, "state"), w.our("phase")), (WAITING, HUNT))
+        w.move(1, "rescue").step(3).move(1, "start").step(10)       # 자리를 뜨면 멈춘다
+        self.assertEqual(w.my(2, "state"), WAITING)
+        w.move(1, "rescue").step(VILLAGE["lives"]["rescue"]["seconds"])
+        self.assertEqual((w.my(2, "state"), w.have(2)), (PLAYING, ["Terran Firebat"]))
+        w.kill(1, "Men").kill(2, "Men").step(rules.READ + 1)
+        self.assertEqual(w.ended, {1: "Defeat", 2: "Defeat"})
+        w = self.start({3: "gun"}, VILLAGE)                          # 혼자면 살릴 사람이 없다
+        self.assertEqual(w.kill(3, "Men").step(rules.READ + 1).ended, {3: "Defeat"})
+
+    def test_carrying(self):
+        unit = VILLAGE["disk"]["unit"]
+        w = self.start({1: "gun", 2: "fire"}, VILLAGE)
+        w.move(1, "disk 1")
+        self.assertEqual((w.my(1, "bag"), w.our("done"), len(w.find(7, unit))), (1, 0, 1))
+        w.move(1, "disk 2")                                          # 한 번에 하나만 든다
+        self.assertEqual(w.my(1, "bag"), 1)
+        w.kill(1, "Men").step(1)
+        self.assertEqual((w.our("disk 1"), len(w.find(7, unit, "disk 1"))), (0, 1))      # 죽으면 제자리로
+        self.assertTrue(w.said(2, "dropped"))
+        w.move(2, "disk 1").leave(2)
+        self.assertEqual(len(w.find(7, unit, "disk 1")), 1)          # 들고 나가도 제자리로
+        w = self.start({1: "gun"}, VILLAGE)
+        w.move(1, "disk 1").move(1, "store")
+        self.assertEqual((w.my(1, "bag"), w.our("done"), len(w.find(7, unit, "store"))), (0, 1, 1))
+
+    def test_gates_take_turns(self):
+        w = self.start({1: "claw"}, STATION)
+        w.step(STATION["raid"]["gates"][1]["from"] + 4 * STATION["raid"]["every"])
+        came = [o[2] for o in w.orders if o[3] == "home"]
+        self.assertGreaterEqual({"gate 1", "gate 2"}, set(came) - {"Anywhere"})
+        self.assertIn("gate 2", came)
+        self.assertTrue(w.said(1, "raid"))
+
+    def test_raids_may_go_elsewhere(self):
+        design = copy.deepcopy(STATION)
+        design["raid"].update(to=[79, 104], gates=design["raid"]["gates"][:1], turn=False)
+        D.check(design, STATS)
+        w = self.start({1: "claw"}, design).step(design["raid"]["first"] + design["raid"]["every"])
+        self.assertIn(("Player 8", STATION["foes"]["guard"]["unit"], "gate 1", "raid to", "attack"), w.orders)
+
+    def test_healing_at_one_spot(self):
+        w = self.start({1: "gun"}, self.saying("정해진 자리에서만 낫게"))
+        rule = next(r for r in w.rules[1] if any(a[0] == "Modify Unit Hit Points" for a in r[1]))
+        self.assertFalse(all(w.holds(1, *c) for c in rule[0]))
+        w.step(4).send(1, "Terran Marine", "heal")
+        self.assertGreater(w.my(1, "rest"), 0)
+
+    def test_roamers_walk_and_stop(self):
+        row = STATION["roam"][0]
+        unit = STATION["foes"][row["foe"]]["unit"]
+        w = self.start({1: "claw"}, STATION)
+        self.assertEqual(len(w.find(8, unit)), row["cap"])
+        seen = set()
+        for _ in range(len(row["path"]) * 2):
+            seen |= {x for x in w.find(8, unit)[0][2] if x.startswith("way")}
+            w.step(row["leg"] / 2)
+        self.assertEqual(len(seen), len(row["path"]))
+        w.kill(8, unit).step(row["every"] * 1.5)
+        self.assertEqual(len(w.find(8, unit)), 1)
+        w.kill(8, "Terran Command Center", "base armory").kill(8, unit).step(row["every"] * 3)
+        self.assertEqual(len(w.find(8, unit)), 0)
+
+    def test_boss(self):
+        boss = STATION["finale"]["unit"]
+        w = self.collect(self.start({1: "claw"}, STATION), STATION)
+        self.assertEqual((w.our("phase"), len(w.find(8, boss, "final"))), (HUNT, 1))
+        self.assertTrue(w.said(1, "final"))
+        w.step(STATION["finale"]["comes"])
+        self.assertIn((f"Player 8", boss, "Anywhere", "home", "attack"), w.orders)
+        self.assertEqual(w.kill(8, boss).step(rules.READ + 1).ended, {1: "Victory"})
+
+    def test_hold(self):
+        f = VILLAGE["finale"]
+        w = self.collect(self.start({1: "gun"}, VILLAGE), VILLAGE)
+        w.move(1, "base hill").step(f["seconds"] + 10)               # 마을을 비우면 시간이 안 간다
+        self.assertEqual(w.our("phase"), HUNT)
+        self.assertGreater(len([o for o in w.orders if o[2].startswith("last")]), 3)
+        w.move(1, "start").step(f["seconds"] * .8)
+        self.assertEqual((w.our("phase"), w.said(1, "final_left")), (HUNT, True))
+        self.assertEqual(w.step(f["seconds"] * .3 + rules.READ).ended, {1: "Victory"})
+
+    def test_return(self):
+        design = {**JUNGLE, "finale": {"kind": "return"}, "text": {**JUNGLE["text"], "final": "\x03탐사선으로 돌아오세요."}}
+        D.check(design, STATS)
+        w = self.collect(self.start({1: "gun", 2: "blade"}, design), design)
+        w.move(2, "start").step(5)
+        self.assertEqual(w.our("phase"), HUNT)                        # 한 사람이 아직 밖에 있다
+        self.assertEqual(w.move(1, "start").step(rules.READ + 2).ended, {1: "Victory", 2: "Victory"})
+
+    def test_slow_healing(self):
+        w = self.start({1: "gun"}, VILLAGE)
+        rule = next(r for r in w.rules[1] if any(a[0] == "Modify Unit Hit Points" for a in r[1]))
+        w.step(1)
+        fired = 0
+        for _ in range(int(12 * CPS)):
+            fired += all(w.holds(1, *c) for c in rule[0])
+            w.step()
+        self.assertLessEqual(fired, 3)
+
+    # 사용자가 할 법한 말. 코드를 안 고치고 설계만 바꿔 되는지 본다. NOTES.md 의 표와 같은 차례다
+    SAYINGS = {
+        "보스 없이": (lambda d: d.update(finale={"kind": "instant"}), "STATION"),
+        "두 군데서 번갈아 쳐들어오게": (lambda d: (d["raid"].update(turn=True, gates=[{"at": [62, 40], "foes": {"small": 6}}, {"at": [64, 95], "foes": {"small": 6}}]),
+                                         [b.pop("raid", None) for b in d["bases"]]), "JUNGLE"),
+        "10분짜리로": (lambda d: (d["aim"].update(minutes=[7, 14]), d["growth"].update(evolve=[3000], points=8, attack=6, armor=6)), "VILLAGE"),
+        "아주 어렵게": (lambda d: (d["aim"].update(level="아주 어려움"), [r.update(damage=r["damage"] * 2) for r in d["foes"].values()]), "FROST"),
+        "목숨 세 개로": (lambda d: (d.update(lives={"count": 3, "seconds": 20}), d["text"].update(down="\x06쓰러졌습니다.", back="\x07일어났습니다.")), "JUNGLE"),
+        "친구랑 같은 직업을 고르게": (lambda d: d["classes"][0].update(seats=2), "FROST"),
+        "습격 없이 느긋하게": (lambda d: (d.pop("raid"), [b.pop("raid", None) for b in d["bases"]]), "FROST"),
+        "강화는 공격만": (lambda d: (d["growth"].update(armor=0, attack=24), d.update(bend={"upgrade": "강화는 공격만 있는 단순한 맵으로"})), "JUNGLE"),
+        "회로를 직접 들고 오게": (lambda d: (d["disk"].update(carry=True), d["text"].update(taken="\x07들었습니다.", dropped="\x06놓쳤습니다.")), "JUNGLE"),
+        "추락 장면 없이": (lambda d: (d["ship"].pop("flying"), d["ship"].pop("from")), "FROST"),
+        "뮤탈이 돌아다니게": (lambda d: (d["foes"].update(fly={"unit": "Zerg Mutalisk", "hp": 200, "armor": 0, "damage": 15}),
+                                 d.update(roam=[{"foe": "fly", "cap": 3, "every": 30, "leg": 20, "path": [[62, 30], [100, 64], [66, 100], [26, 62]]}])), "JUNGLE"),
+        "정해진 자리에서만 낫게": (lambda d: d["ship"].update(heal={"at": [64, 52], "every": 3}), "FROST"),
+        "몇 명이든 난이도가 맞게": (lambda d: d.update(crowd=[1, 1.5, 2, 2.4]), "JUNGLE"),
+    }
+
+    def saying(self, word):
+        change, base = self.SAYINGS[word]
+        design = copy.deepcopy(globals()[base])
+        change(design)
+        return design
+
+    def test_what_people_may_say(self):
+        for word in self.SAYINGS:
+            with self.subTest(word):
+                design = self.saying(word)
+                D.check(design, STATS)
+                w = self.start({2: design["classes"][0]["id"]}, design)
+                self.assertEqual(w.step(20).our("phase"), HUNT)
+
+
 class Options(unittest.TestCase):
     """선택 항목. 끄면 그대로이고, 켜면 뼈대를 건드리지 않고 하나씩 는다."""
 
@@ -495,7 +706,7 @@ class Options(unittest.TestCase):
 
     def test_off_is_the_same_as_before(self):
         # 선택 항목이 없던 때의 코드로 뽑은 지문이다. 뼈대나 예시를 일부러 고쳤을 때만 새로 적는다
-        for design, want in ((JUNGLE, "cc88c7238866e83f"), (FROST, "4acdde13f7f20ad2")):
+        for design, want in ((JUNGLE, "89c8eaa9d33e5698"), (FROST, "f7ae160a15d6a8d1")):
             self.assertEqual(trigger_print(design), want)
             self.assertFalse(O.slots(design) or O.units(design) or O.spots(design) or O.lines(design))
 
@@ -692,7 +903,7 @@ class Options(unittest.TestCase):
         design = copy.deepcopy(self.SHOP)
         change(design["options"])
         D.check(design, STATS)
-        mine = {h: balance.series(design, STATS, h, "섞어", 5) for h in (1, 2)}
+        mine = balance.series(design, STATS, design["aim"]["heads"], "섞어", 10)
         return " ".join(balance.judge_option(design, STATS, buy, mine)[0])
 
     def test_examples_are_worth_it_but_not_enough_alone(self):
@@ -735,18 +946,65 @@ class Reject(unittest.TestCase):
         self.assertIn("설계 파일이 필요합니다", err.getvalue())
         self.assertFalse(os.path.exists("x.scx"))
 
-    def test_leaving_the_original_core(self):
-        self.bad(lambda d: d["ship"].update(at=[20, 20]), "가운데")
-        self.bad(lambda d: d["disks"].__delitem__(slice(2, None)), "3~6개")
-        self.bad(lambda d: d["disks"][0].update(at=[60, 60]), "너무 가깝습니다")
-        self.bad(lambda d: d["classes"].__delitem__(slice(2, None)), "직업이 2개")
-        self.bad(lambda d: d["growth"].update(evolve=[5000]), "진화")
-        self.bad(lambda d: [b.pop("raid", None) for b in d["bases"]], "습격")
-        self.bad(lambda d: d["bases"].__delitem__(slice(0, 3)), "사냥터")
+    def test_the_frame_holds(self):
+        self.bad(lambda d: d.update(disks=[]), "disks 가 비었습니다")
+        self.bad(lambda d: d["classes"].__delitem__(slice(2, None)), "seats")
+        self.bad(lambda d: d["growth"].update(evolve=[]), "bend.evolve")
+        self.bad(lambda d: d["growth"].update(evolve=[5000]), "단계가 4개")
+        self.bad(lambda d: d["bases"].__delitem__(slice(0, 2)), "사냥터", STATION)
+        self.bad(lambda d: d["aim"].update(level="적당히"), "aim.level")
+        self.bad(lambda d: d["aim"].update(minutes=[50, 20]), "aim.minutes")
+        self.bad(lambda d: d["aim"].update(heads=9), "aim.heads")
+        self.bad(lambda d: d.update(shop=[]), "모르는 칸")
+        self.bad(lambda d: d.update(bend={"win": "그냥"}), "bend")
+        self.bad(lambda d: d.pop("finale"), "finale")
 
-    def test_rules_the_original_never_had(self):
-        self.bad(lambda d: d.update(lives=3), "없는 규칙")
-        self.bad(lambda d: d["ship"].update(shop=[]), "없는 규칙")
+    def test_taste_is_only_told(self):
+        """구도와 습격은 취향이다. 거절하지 않고 알려 주기만 한다."""
+        design = copy.deepcopy(JUNGLE)
+        design.pop("raid")
+        for b in design["bases"]:
+            b.pop("raid", None)
+        D.check(design, STATS)
+        told = " ".join(D.hints(design, STATS))
+        self.assertIn("습격이 없습니다", told)
+        self.assertIn("가장 흔한 구도", told)
+        self.assertNotIn("가장 흔한 구도", " ".join(D.hints(STATION, STATS)))
+
+    def test_pieces_need_all_their_parts(self):
+        f = lambda **k: lambda d: d["finale"].update(**k)
+        self.bad(f(kind="party"), "finale.kind")
+        self.bad(f(at=[31, 108]), "본거지 안", STATION)
+        self.bad(lambda d: d["finale"].pop("hp"), "finale: hp", STATION)
+        self.bad(lambda d: d["ship"].pop("heal"), "ship.heal.every", VILLAGE)
+        self.bad(lambda d: d["text"].pop("final"), "text.final", STATION)
+        self.bad(lambda d: d["text"].pop("fork"), "text.fork", STATION)
+        self.bad(lambda d: d["growth"].pop("fork"), "growth.fork", STATION)
+        self.bad(lambda d: d["growth"]["fork"].update(beacon="Terran Beacon"), "직업 비콘", STATION)
+        self.bad(lambda d: d["roam"][0].update(foe="guard"), "다른 데서도", STATION)
+        self.bad(lambda d: d["roam"][0].update(path=[[50, 50]]), "둘 이상", STATION)
+        self.bad(lambda d: d["raid"]["gates"][0].update(foes={"ghost": 3}), "적 이름", STATION)
+        self.bad(lambda d: d["raid"].pop("gates"), "올 적이 없습니다", STATION)
+        self.bad(lambda d: d["lives"].pop("seconds"), "lives.seconds", STATION)
+        self.bad(lambda d: d["lives"]["rescue"].update(at=[77, 53]), "4칸", VILLAGE)
+        self.bad(lambda d: d["ship"].pop("from"), "함께")
+        self.bad(lambda d: d["classes"][0]["stages"][1][1].update(after=9), "진화할 길이 없습니다", STATION)
+
+    def test_copies_are_refused(self):
+        for k in (0, 1, 2, 3):                          # 뒤집은 것도 같은 구도다
+            twin = copy.deepcopy(JUNGLE)
+            turn = lambda at: [127 - at[0] if k & 1 else at[0], 127 - at[1] if k & 2 else at[1]]
+            twin["ship"]["at"] = turn(twin["ship"]["at"])
+            for b in twin["bases"]:
+                b["at"] = turn(b["at"])
+            self.assertEqual(len(D.likeness(twin, JUNGLE, "정글")), 3, k)
+        twin["bend"] = {"copy": "정글 맵이랑 비슷하게 해 줘"}
+        self.assertEqual(D.likeness(twin, JUNGLE, "정글"), [])
+        all_four = [JUNGLE, FROST, STATION, VILLAGE]
+        for a in all_four:
+            for b in all_four:
+                if a is not b:
+                    self.assertEqual(D.likeness(a, b, "다른 예시"), [])
 
     def test_empty_or_careless_text(self):
         self.bad(lambda d: d["text"].update(goal=""), "text.goal")
@@ -760,9 +1018,9 @@ class Reject(unittest.TestCase):
             return lambda d: D.swap(d, list(pairs))
         self.bad(swap("small=히드라"), "같은 유닛")
         self.bad(swap("gun.1=드라군"), "업그레이드가 다릅니다")
-        self.bad(swap("small=뮤탈"), "지상 유닛")
-        self.bad(lambda d: d["classes"][0]["stages"][1].update(damage=5), "늘지 않습니다")
-        self.bad(lambda d: d["growth"].update(attack=5), "절반")
+        self.bad(lambda d: (d["classes"].__delitem__(2), d["classes"].__delitem__(0), d.update(players=2)), "하늘을 쏘는 직업", VILLAGE)
+        self.bad(lambda d: d["classes"][0]["stages"][1].update(damage=5), "약해집니다")
+        self.bad(lambda d: d["growth"].update(attack=5, armor=5), "bend.upgrade")
 
     def test_particles(self):
         self.assertEqual(rules.fill("{a|이} {b|이} {a|으로} {c|으로}", a="질럿", b="히드라", c="저글링들"),
@@ -783,7 +1041,6 @@ class Reject(unittest.TestCase):
             ["진화 1", "진화 2", "진화 3", "디스크 1", "디스크 2", "디스크 3", "디스크 4"], [m * 60 for m in minutes]))}))
         self.assertEqual(balance.steps(JUNGLE, [run(8, 18, 30, 40, 43, 46, 50)], 1)[0], [])
         self.assertIn("막힙니다", " ".join(balance.steps(JUNGLE, [run(8, 18, 30, 75, 76, 77, 78)], 1)[0]))
-        self.assertIn("지나갑니다", " ".join(balance.steps(JUNGLE, [run(8, 9, 20, 30, 33, 36, 40)], 1)[0]))
 
     def test_draft_shows_the_land(self):
         design = copy.deepcopy(JUNGLE)
@@ -813,7 +1070,7 @@ class Reject(unittest.TestCase):
         def hard(d):
             for row in d["foes"].values():
                 row["damage"] *= 5
-        self.judge(hard, ("판만 이깁니다",))
+        self.judge(hard, ("난이도 '보통' 에 안 맞습니다",))
 
     def build(self, change, word):
         design = copy.deepcopy(JUNGLE)
@@ -830,7 +1087,7 @@ class Reject(unittest.TestCase):
             {"paint": "Water", "shapes": [{"ring": [62, 66, 29, 2.5]}]}), "나올 자리")
 
     def test_bare_field(self):
-        self.build(lambda d: d["terrain"].update(layers=[]), "지형 종류")
+        self.build(lambda d: d["terrain"].update(layers=[]), "빈 벌판")
 
     def test_running_past_the_guards(self):
         def weak(d):
@@ -881,7 +1138,7 @@ class Maps(unittest.TestCase):
         ship = design["ship"]
         eyes = [([v * 32 + 16 for v in ship["start"]], STATS[ship["chooser"]]["sight"])]
         eyes += [((u["x"], u["y"]), STATS[u["type_name"]]["sight"]) for u in cli.units() if u["owner"] == D.SHIP]
-        for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()):
+        for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()) + list(P.home(design).values()):
             near = max(sight * 32 - math.dist(eye, [v * 32 + 16 for v in at]) for eye, sight in eyes)
             self.assertGreater(near, 48, f"{at} 이 시작할 때 안 보인다")
 
@@ -891,7 +1148,7 @@ class Maps(unittest.TestCase):
         with open(cli.path + ".chk", "rb") as f:
             raw = f.read()
         pos = recipe.sections(raw)[b"PUPx"]
-        mine = [s["unit"] for c in design["classes"] for s in c["stages"]] + [s["unit"] for _, s, _ in O.followers(design)]
+        mine = [s["unit"] for c in design["classes"] for s in D.bodies(c)] + [s["unit"] for _, s, _ in O.followers(design)]
         for name in mine:
             for up in gifts(name):
                 for p in range(design["players"]):       # 가장 높은 단계, 시작 단계, 기본값을 쓰는지
@@ -907,13 +1164,16 @@ class Maps(unittest.TestCase):
         mark = lambda v: ({k: mark(x) for k, x in v.items()} if isinstance(v, dict)
                           else [mark(x) for x in v] if isinstance(v, list)
                           else "\n".join("@" + ln if ln else ln for ln in v.split("\n")))
-        for design in (JUNGLE, FROST):
+        for design in (JUNGLE, FROST, STATION, VILLAGE):
             design = copy.deepcopy(design)
             design["text"] = mark(design["text"])
             for where, spec in D.fighters(design):
-                if where.split()[0] in ("classes", "foes"):
-                    spec["name"] = "@" + D.known_units()[spec["unit"]][0]
-            design["ship"]["posts"]["name"] = "@기지"
+                if where.split()[0] in ("classes", "foes", "finale"):
+                    spec["name"] = "@" + rules.shown(spec)
+            for _, row in P.signs(design):
+                row["sign"] = "@" + row["sign"]
+            if "posts" in design["ship"]:
+                design["ship"]["posts"]["name"] = "@기지"
             cli, info = self.make(design)
             lines = re.findall(r"^\s*\d+\s+(.*)$", cli.run("string", "list", cli.path), re.M)
             self.assertGreater(sum(bool(re.search("[가-힣]", ln)) for ln in lines), 60)
@@ -928,6 +1188,7 @@ class Maps(unittest.TestCase):
                                 else "\n".join("@" + ln for ln in v.split("\n")) if isinstance(v, str) and re.search("[가-힣]", v) else v)
         for name, plain in (("SHOP", JUNGLE), ("SIGNAL", FROST)):
             design = mark(getattr(Options, name))
+            design["aim"] = plain["aim"]
             for where, spec in D.fighters(design):
                 if where.split()[0] in ("classes", "foes"):
                     spec["name"] = "@" + D.known_units()[spec["unit"]][0]
@@ -996,6 +1257,40 @@ class Maps(unittest.TestCase):
         D.check(design, STATS)
         cli, _ = self.make(design)
         self.assertIn("Protoss Dragoon", {u["type_name"] for u in cli.units()})
+
+    def test_what_people_may_say_makes_maps(self):
+        """말대로 바꾼 설계가 맵까지 나오는지. 난이도는 여기서 안 본다."""
+        for word in ("두 군데서 번갈아 쳐들어오게", "정해진 자리에서만 낫게", "친구랑 같은 직업을 고르게", "추락 장면 없이", "뮤탈이 돌아다니게"):
+            with self.subTest(word):
+                self.make(Pieces().saying(word))
+
+    def test_square_rooms(self):
+        """네모난 방: 벽은 새지 않고, 틈으로만 드나든다."""
+        ground = {"tileset": 5, "base": "Dirt", "seed": 3, "rects": [
+            {"floor": "Dried Mud", "box": [0, 0, 64, 64]}, {"room": [10, 10, 20, 16], "floor": "Dirt", "gaps": [["s", 8, 4]]},
+            {"room": [34, 10, 20, 16], "floor": "Compound"}, {"wall": [10, 40, 12, 4]}, {"void": [40, 40, 6, 6]}]}
+        with tempfile.TemporaryDirectory() as folder:
+            cli = scmap.new_map(os.path.join(folder, "x.scx"), 64, 64, 5, terrain="Dirt", melee=False)
+            terrain.draw(cli, {"size": [64, 64], "terrain": ground, "ship": {"at": [5, 5], "radius": 2}, "bases": [], "disks": []}, 3)
+            grid = scmap.walk_grid(cli, 5, 0, 0, 64, 64)
+            area = terrain.reach_map(grid, (5, 5))
+            inside = lambda x, y: (4 * x + 2, 4 * y + 2) in area
+            self.assertTrue(inside(20, 16) and inside(5, 50))
+            self.assertFalse(inside(44, 16) or inside(14, 41) or inside(42, 42) or inside(11, 10))
+            for wrong, word in (({"room": [11, 10, 20, 16], "floor": "Dirt"}, "짝수"), ({"floor": "Lava", "box": [0, 0, 4, 4]}, "없습니다"), ({"pit": [0, 0, 2, 2]}, "하나의 꼴")):
+                with self.assertRaisesRegex(ValueError, word):
+                    terrain.draw(cli, {"size": [64, 64], "terrain": {**ground, "rects": [wrong]}, "ship": {"at": [5, 5], "radius": 2}, "bases": [], "disks": []}, 3)
+
+    def test_copying_an_example_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, err = os.path.join(folder, "mine.json"), io.StringIO()
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(JUNGLE, f, ensure_ascii=False)
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(recipe.main(["--design", path, os.path.join(folder, "x.scx")]), 1)
+            self.assertIn("[닮음]", err.getvalue())
+            self.assertFalse(os.path.exists(os.path.join(folder, "x.scx")))
+        self.assertEqual(recipe.alike(os.path.join(EXAMPLES, "jungle.json"), JUNGLE), [])
 
     def test_scouts_are_quick(self):
         # 스카웃의 강화 건물이 이 설계의 적 건물과 같아 적 건물을 바꿔 둔다

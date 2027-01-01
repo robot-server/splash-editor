@@ -1,4 +1,4 @@
-"""설계의 도형으로 지형을 칠하고, 이어질 곳이 이어지고 막힐 곳이 막혔는지 잰다.
+"""설계의 도형으로 지형을 칠하거나(붓, map.paint) 네모로 깔고(타일, map.tiles), 이어질 곳이 이어지고 막힐 곳이 막혔는지 잰다.
 
     python3 land.py --design 설계.json --show           # 구역을 글자 지도로
     python3 land.py --design 설계.json --map 지형.scx     # 지형만 담은 맵(놀 수 없다). 그려 보는 데 쓴다
@@ -25,6 +25,9 @@ from scmap import CliError
 
 RIM = 7                                         # 지형이 바뀌는 곳에서 이만큼 안쪽까지만 바탕을 다시 칠한다
 MARGIN = 3                                      # 싸움터 네모에서 이만큼 벗어나면 나간 것으로 본다
+VOID = "없음"                                   # 아무것도 없는 검은 칸. 못 걷는다
+# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). 왼쪽은 짝수 칸, 오른쪽은 홀수 칸에 온다
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 SHAPES = {"ellipse": ("at", "r"), "ring": ("at", "r", "width"), "line": ("points", "width"), "poly": ("points",)}
 
 
@@ -77,6 +80,49 @@ def paint(d: dict, cli) -> None:
         cli.isom_batch([(x, y, ids[name], 1) for x, y in cells])
 
 
+def tile(d: dict, cli) -> None:
+    """map.tiles 를 네모로 깐다: {"floor": [{"terrain", "box": [x, y, 너비, 높이]}], "wall": 둘레에 벽, "rest": 남는 칸의 지형}.
+
+    바닥 그림은 가로 두 칸이 한 짝이라 짝수 칸부터 함께 바꾼다. 벽은 바닥 둘레 두 칸이고, rest 를 안 적으면 붓 지형이 남는다.
+    """
+    spec, ts, (w, h) = d["map"]["tiles"], plan.TILESETS.index(d["map"]["tileset"]), d["map"]["size"]
+    grid, groups, tiles = cli.tiles(0, 0, w, h), {}, scmap.tileset_tiles(cli, ts)
+    for group, name in sorted(scmap.group_terrain_name(ts).items()):
+        groups.setdefault(name, []).append(group)
+    names = {f["terrain"] for f in spec["floor"]} | ({spec["rest"]} if "rest" in spec else set())
+    if missing := {n for n in names if n != VOID and len(groups.get(n, ())) < 2}:
+        raise plan.Rejected({"map": [f"tiles: {d['map']['tileset']} 에 없는 지형 {', '.join(sorted(missing))}. 있는 것: {', '.join(sorted(groups))}, 빈 칸은 {VOID}"]})
+    if spec.get("wall") and ts not in WALLS:
+        raise plan.Rejected({"map": [f"tiles.wall: {d['map']['tileset']} 에는 벽 그림이 없습니다. wall 을 빼고 rest 를 {VOID} 으로 두면 빈 칸이 벽이 됩니다. 벽이 되는 타일셋: {', '.join(plan.TILESETS[k] for k in WALLS)}"]})
+    if off := [f["box"] for f in spec["floor"] if f["box"][0] % 2 or f["box"][2] % 2 or min(f["box"]) < 0 or f["box"][0] + f["box"][2] > w or f["box"][1] + f["box"][3] > h]:
+        raise plan.Rejected({"map": [f"tiles.floor {off}: 왼쪽 끝과 너비는 짝수이고 맵 안이어야 합니다"]})
+
+    def fill(name, cells):
+        for x, y in cells:
+            plain = random.Random(f"{x}:{y}:{name}")
+            v = plain.choice([k for k in range(4) if name == VOID or tiles.get(groups[name][0] << 4 | k) and tiles.get(groups[name][1] << 4 | k)] or [0])
+            for i in (0, 1):
+                grid[y][x + i] = 0 if name == VOID else groups[name][i] << 4 | v
+    floors = [(f["terrain"], {(x, y) for x in range(f["box"][0], f["box"][0] + f["box"][2], 2) for y in range(f["box"][1], f["box"][1] + f["box"][3])}) for f in spec["floor"]]
+    top: dict = {}
+    for name, cells in floors:
+        top.update(dict.fromkeys(cells, name))
+    ground = {c for c, name in top.items() if name != VOID}
+    if "rest" in spec:
+        fill(spec["rest"], {(x, y) for x in range(0, w, 2) for y in range(h)} - set(top))
+    if spec.get("wall"):
+        left, right, foot_left, foot_right = WALLS[ts]
+        solid = [v for v in range(16) if all(tiles.get(g << 4 | v) for g in WALLS[ts]) and not tiles[left << 4 | v][4] and not tiles[right << 4 | v][4]][:4]
+        band = {(x + i * 2, y + j) for x, y in ground for i in (-1, 0, 1) for j in (-2, -1, 0, 1, 2)} - ground
+        for x, y in {c for c in band if 0 <= c[0] < w and 0 <= c[1] < h}:
+            foot, v = (x, y + 1) in ground, random.Random(x).choice(solid)          # 바닥에 닿는 맨 아랫줄은 받침이다
+            grid[y][x], grid[y][x + 1] = (foot_left if foot else left) << 4 | v, (foot_right if foot else right) << 4 | v
+    for name in dict.fromkeys(top.values()):
+        fill(name, [c for c, n in top.items() if n == name])
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
+
+
 def decorate(d: dict, cli) -> None:
     """두대드를 한꺼번에 붙인다. 하나씩 놓으면 자리를 판정하느라 오래 걸린다."""
     todo = d["map"].get("doodads", [])
@@ -98,11 +144,14 @@ def decorate(d: dict, cli) -> None:
 def lay(d: dict, path: str):
     """지형만 있는 맵."""
     bad = [f"paint {i}번째: shape 는 {', '.join(SHAPES)} 가운데 하나이고 {', '.join(SHAPES.get(op.get('shape'), ()))} 와 terrain 이 있어야 합니다"
-           for i, op in enumerate(d["map"]["paint"], 1) if op.get("shape") not in SHAPES or any(k not in op for k in ("terrain", *SHAPES[op["shape"]]))]
+           for i, op in enumerate(d["map"].get("paint", ()), 1) if op.get("shape") not in SHAPES or any(k not in op for k in ("terrain", *SHAPES[op["shape"]]))]
     if bad:
         raise plan.Rejected({"map": bad})
     cli = scmap.new_map(path, *d["map"]["size"], plan.TILESETS.index(d["map"]["tileset"]), terrain=d["map"]["ground"], melee=False)
-    paint(d, cli)
+    if d["map"].get("paint"):
+        paint(d, cli)
+    if d["map"].get("tiles"):
+        tile(d, cli)
     decorate(d, cli)
     return cli
 
@@ -179,27 +228,35 @@ def measure(d: dict, cli) -> list:
     return [w, h, rows, collections.Counter(names.get(c >> 4, "") for row in tiles for c in row), level]
 
 
-def zones(d: dict, land: Land) -> tuple[int, int]:
-    """(싸움터, 복권방) 덩어리 번호."""
-    return land.at(*d["places"]["foe"]), land.at(*d["places"]["home"])
+def zones(d: dict, land: Land) -> tuple[list[int], int]:
+    """([싸움터마다의 덩어리 번호], 복권방의 덩어리 번호). 복권방이 싸움터 안이면 번호가 같다."""
+    return [land.at(*a["start"]) for a in d["places"]["arenas"]], land.at(*d["places"]["home"])
 
 
-def field(d: dict, land: Land) -> dict:
-    """싸움 어림에 쓰는 싸움터의 길이와 폭(타일)."""
-    part = zones(d, land)[0]
-    a, b = ((int(p[0] * 4), int(p[1] * 4)) for p in (d["places"]["start"], d["places"]["foe"]))
-    far = land.flood(b).get(a, 0) / 4
-    straight = math.dist(d["places"]["start"], d["places"]["foe"])
-    length = max(straight, far * .8)            # 네 방향으로만 센 걸음이라 비스듬한 길은 길게 나온다
-    return {"apart": length, "wide": min(28., land.size(part) / (length + 8))}
+def fields(d: dict, land: Land) -> dict:
+    """싸움 어림에 쓰는 싸움터마다의 거리와 폭(타일)."""
+    out = {}
+    for k, a in enumerate(d["places"]["arenas"]):
+        steps, apart = land.flood((int(a["start"][0] * 4), int(a["start"][1] * 4))), {}
+        for name, (x, y) in a["foes"].items():      # 네 방향으로만 센 걸음이라 비스듬한 길은 길게 나온다
+            apart[name] = max(math.dist(a["start"], (x, y)), steps.get((int(x * 4), int(y * 4)), 0) / 4 * .8)
+        out[str(k)] = {"apart": apart, "wide": max(8., min(30., land.size(land.at(*a["start"])) / (max(apart.values()) + 8)))}
+    return out
+
+
+def rings(d: dict, land: Land) -> dict[str, tuple]:
+    """싸움터마다의 네모(로케이션 arena 1…). 벽 밖으로 조금 넘친다."""
+    out = {}
+    for k, part in enumerate(zones(d, land)[0], 1):
+        x0, y0, x1, y1 = land.rect(part)
+        out[f"arena {k}"] = (max(0, x0 - MARGIN), max(0, y0 - MARGIN), min(land.w, x1 + MARGIN), min(land.h, y1 + MARGIN))
+    return out
 
 
 def outside(d: dict, land: Land) -> list[tuple]:
     """싸움터와 복권방 밖을 빈틈없이 덮는 네모들. 나는 유닛이 여기 들어오면 죽는다."""
-    keep = []
-    for part, m in zip(zones(d, land), (MARGIN, 1)):
-        x0, y0, x1, y1 = land.rect(part)
-        keep.append((max(0, x0 - m), max(0, y0 - m), min(land.w, x1 + m), min(land.h, y1 + m)))
+    x0, y0, x1, y1 = land.rect(zones(d, land)[1])
+    keep = [*rings(d, land).values(), (max(0, x0 - 1), max(0, y0 - 1), min(land.w, x1 + 1), min(land.h, y1 + 1))]
     rows = sorted({0, land.h, *(v for k in keep for v in (k[1], k[3]))})
     out = []
     for top, bottom in zip(rows, rows[1:]):
@@ -228,109 +285,113 @@ def lights(box) -> list[tuple[int, int]]:
     return [(x, y) for y in row(box[1], box[3]) for x in row(box[0], box[2])]
 
 
-def problems(d: dict, land: Land):
-    """지형과 자리가 놀이를 깨는 곳."""
-    pl, n, names = d["places"], d["players"], plan.boxes(d)
-    ring, room = zones(d, land)
-    for key, part in (("foe", ring), ("home", room)):
+def problems(d: dict, land: Land) -> tuple[list[str], list[str]]:
+    """(지형과 자리가 놀이를 깨는 곳, 알릴 것)."""
+    bad, told, pl, n, names = [], [], d["places"], d["players"], plan.boxes(d)
+    parts, room = zones(d, land)
+    if not room:
+        return [f"places.home {pl['home']}: 걸을 수 없는 곳입니다. 자리를 옮기거나 그 아래 지형을 넓히세요"], []
+    need = [("home", room, .9), ("ready", room, .9), ("scratch", room, .95), ("go", room, .95), ("odds", room, .95)]
+    need += [(f"trade {i}", room, .95) for i in range(1, len(pl.get("trades", ())) + 1)] + ([("shop", room, .95)] if "shop" in pl else [])
+    for k, (a, part) in enumerate(zip(pl["arenas"], parts), 1):
+        who = f"places.arenas {a['name']}"
         if not part:
-            yield f"places.{key} {pl[key]}: 걸을 수 없는 곳입니다. 자리를 옮기거나 그 아래 지형을 넓히세요"
-    if not (ring and room):
-        return
-    if ring == room:
-        yield "map.paint: 싸움터와 복권방이 걸어서 이어집니다. 둘 사이를 물·빈 곳·절벽으로 끊으세요 (--show 로 볼 수 있습니다)"
-        return
-    if land.at(*pl["start"]) != ring:
-        yield f"places.start {pl['start']}: 적이 나오는 곳에서 걸어올 수 없습니다"
-        return
-    size = field(d, land)
-    if not 28 <= size["apart"] <= 90:
-        yield f"places: start 에서 foe 까지 {size['apart']:.0f}칸입니다. 28~90칸으로 두세요. 짧으면 준비할 틈이 없고, 길면 기다리기만 합니다"
-    if not 11 <= size["wide"]:
-        yield f"map.paint: 싸움터의 폭이 평균 {size['wide']:.0f}칸입니다. 11칸은 되어야 여럿이 함께 싸우고 옆으로 피할 수 있습니다"
-    if land.size(ring) < 420 + 45 * n:
-        yield f"map.paint: 싸움터가 {land.size(ring):.0f}칸입니다. {n}명이면 {420 + 45 * n}칸은 있어야 합니다"
-    for key, part, least in [("start", ring, .85), ("foe", ring, .85), ("home", room, .9), ("ready", room, .9),
-                             ("scratch", room, .95), ("go", room, .95), ("odds", room, .95)] + \
-            [(f"trade {i}", room, .95) for i in range(1, len(pl["trades"]) + 1)]:
+            bad.append(f"{who}: start {a['start']} 는 걸을 수 없는 곳입니다")
+            continue
+        if part in parts[:k - 1]:
+            bad.append(f"{who}: 앞의 싸움터와 걸어서 이어집니다. 사이를 막거나 하나로 합치세요")
+        need.append((f"start {k}", part, .85))
+        steps = land.flood((int(a["start"][0] * 4), int(a["start"][1] * 4)))
+        for j, (name, at) in enumerate(a["foes"].items(), 1):
+            far = steps.get((int(at[0] * 4), int(at[1] * 4)), 0) / 4
+            if land.at(*at) != part:
+                bad.append(f"{who}: {name} {at} 에서 start 로 걸어올 수 없습니다")
+                continue
+            need.append((f"foe {k}-{j}", part, .75))
+            if max(abs(at[0] - a["start"][0]), abs(at[1] - a["start"][1])) < 12:
+                bad.append(f"{who}: {name} 이 start 에서 12칸도 안 떨어져 있습니다. 준비하는 자리와 겹칩니다")
+            elif far > 130:
+                told.append(f"{who}: {name} 에서 start 까지 {far:.0f}칸입니다. 단계마다 기다리는 시간이 깁니다")
+        if land.size(part) < 160 + 30 * (n if d["rules"]["fight"] == "together" else 1):
+            bad.append(f"{who}: 싸움터가 {land.size(part):.0f}칸뿐이라 유닛이 다 못 나옵니다")
+    if bad:
+        return bad, told
+    for key, part, least in need:
         if land.share(names[key], part) < least:
-            yield f"places.{key.replace(' ', 's ')}: {'싸움터' if part == ring else '복권방'}의 트인 바닥에 다 들어가지 않습니다"
-    a, b = names["start"], names["half"]
-    if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
-        yield "places.half: 사람 자리(start)와 겹칩니다. 적 쪽 절반만 덮으세요"
-    near = land.flood((int(pl["foe"][0] * 4), int(pl["foe"][1] * 4)))
-    close = [(x / 4, y / 4) for (x, y), k in near.items() if k < .4 * near[int(pl["start"][0] * 4), int(pl["start"][1] * 4)]]
-    if sum(b[0] <= x < b[2] and b[1] <= y < b[3] for x, y in close) < .97 * len(close):
-        yield "places.half: 적이 나오는 쪽을 다 덮지 않습니다. 준비하는 동안 적 자리에 미리 가서 기다릴 수 있습니다"
-    spots = {"scratch": pl["scratch"], "go": pl["go"], "odds": pl["odds"], **{f"trades {i}": at for i, at in enumerate(pl["trades"], 1)}}
+            bad.append(f"places.{key}: 트인 바닥에 다 들어가지 않습니다")
+    beacons = {k: pl[k] for k in plan.BEACONS} | {f"trades {i}": at for i, at in enumerate(pl.get("trades", ()), 1)} | ({"shop": pl["shop"]} if "shop" in pl else {})
     if abs(pl["home"][0] - pl["scratch"][0]) > 16 or abs(pl["home"][1] - pl["scratch"][1]) > 8:
-        yield "places.scratch: 시작할 때 복권(home)과 긁는 비콘이 한 화면에 안 들어옵니다. 가로 16칸, 세로 8칸 안에 두세요"
-    for i, (k, at) in enumerate(spots.items()):
+        bad.append("places.scratch: 시작할 때 복권(home)과 긁는 비콘이 한 화면에 안 들어옵니다. 가로 16칸, 세로 8칸 안에 두세요")
+    for i, (k, at) in enumerate(beacons.items()):
         for born in ("home", "ready"):
             if math.dist(at, pl[born]) < 5 and (born, k) != ("ready", "go") or math.dist(at, pl[born]) < 3.5:
-                yield f"places.{k}: {born} 에 붙어 있어 새로 나온 유닛이 저절로 비콘을 밟습니다. 5칸 넘게 띄우세요"
-        for other, there in list(spots.items())[:i]:
+                bad.append(f"places.{k}: {born} 에 붙어 있어 새로 나온 유닛이 저절로 비콘을 밟습니다. 5칸 넘게 띄우세요")
+        for other, there in list(beacons.items())[:i]:
             if abs(at[0] - there[0]) < 5 and abs(at[1] - there[1]) < 4:
-                yield f"places.{k}, {other}: 비콘이 붙어 있어 엉뚱한 것을 밟습니다. 가로 5칸이나 세로 4칸을 띄우세요"
+                bad.append(f"places.{k}, {other}: 비콘이 붙어 있어 엉뚱한 것을 밟습니다. 가로 5칸이나 세로 4칸을 띄우세요")
+        for j, a in enumerate(pl["arenas"], 1):     # 복권방이 싸움터 안이면 싸우는 유닛이 비콘 위에 나온다
+            if math.dist(at, a["start"]) < 6:
+                bad.append(f"places.{k}: 싸움터의 start 에 붙어 있습니다. 6칸 넘게 띄우세요")
     if any(land.at(x, y) != room for x, y in plan.signs(d)):
-        yield "places.trades: 비콘 위쪽에 견본 복권이 설 자리가 없습니다. 위로 3칸을 비우세요"
+        bad.append("places.trades: 비콘 위쪽에 견본 복권이 설 자리가 없습니다. 위로 3칸을 비우세요")
+    if "shop" in pl and land.at(pl["shop"][0], pl["shop"][1] - 2.5) != room:
+        bad.append("places.shop: 비콘 위쪽에 값을 보여 줄 미네랄이 놓일 자리가 없습니다. 위로 3칸을 비우세요")
     if land.size(room) < 90 + 12 * n:
-        yield f"map.paint: 복권방이 {land.size(room):.0f}칸입니다. {90 + 12 * n}칸은 있어야 복권이 끼지 않습니다"
-    x, y = land.rect(ring), land.rect(room)
-    gap = max(x[0] - y[2], y[0] - x[2], x[1] - y[3], y[1] - x[3])
-    if gap < MARGIN + 5:
-        yield f"map.paint: 싸움터와 복권방을 덮는 네모가 {gap}칸 떨어져 있습니다. {MARGIN + 5}칸은 띄워야 나는 유닛이 복권방으로 넘어가지 못합니다"
-    if len(pl["yards"]) != n:
-        yield f"places.yards: {n}곳이어야 합니다 (지금 {len(pl['yards'])}곳)"
-    taken = []
-    for p in range(min(n, len(pl["yards"]))):
-        for b, cx, cy in plan.yard(d, p):
-            w, h = plan.FEET[b]
-            box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-            under = {land.level[j][i] if 0 <= j < land.h and 0 <= i < land.w else "x"
-                     for j in range(int(box[1]), int(box[3])) for i in range(int(box[0]), int(box[2]))}
-            if under != {min(under)} or "x" in under:
-                yield f"places.yards {p + 1}번: {b} 자리 ({cx:g}, {cy:g}) 에 건물을 지을 수 없습니다. 고른 바닥으로 옮기세요"
-            if land.at(cx, cy) in (ring, room):
-                yield f"places.yards {p + 1}번: 싸움터나 복권방 안입니다"
-            if any(box[0] < q[2] and q[0] < box[2] and box[1] < q[3] and q[1] < box[3] for q in taken):
-                yield f"places.yards {p + 1}번: {b} 이 다른 건물과 겹칩니다"
-            taken.append(box)
+        bad.append(f"복권방이 {land.size(room):.0f}칸입니다. {90 + 12 * n}칸은 있어야 복권이 끼지 않습니다")
+    if plan.buildings(d):
+        if len(pl["yards"]) != n:
+            bad.append(f"places.yards: {n}곳이어야 합니다 (지금 {len(pl['yards'])}곳)")
+        taken = []
+        for p in range(min(n, len(pl["yards"]))):
+            for b, cx, cy in plan.yard(d, p):
+                w, h = plan.FEET[b]
+                box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                under = {land.level[j][i] if 0 <= j < land.h and 0 <= i < land.w else "x"
+                         for j in range(int(box[1]), int(box[3])) for i in range(int(box[0]), int(box[2]))}
+                if under != {min(under)} or "x" in under:
+                    bad.append(f"places.yards {p + 1}번: {b} 자리 ({cx:g}, {cy:g}) 에 건물을 지을 수 없습니다. 고른 바닥으로 옮기세요")
+                if land.at(cx, cy) in parts:
+                    bad.append(f"places.yards {p + 1}번: 싸움터 안입니다")
+                if any(box[0] < q[2] and q[0] < box[2] and box[1] < q[3] and q[1] < box[3] for q in taken):
+                    bad.append(f"places.yards {p + 1}번: {b} 이 다른 건물과 겹칩니다")
+                taken.append(box)
     for i, (unit, x, y) in enumerate(pl.get("shows", []), 1):
         if unit not in fight.dat():
-            yield f"places.shows {i}번: 모르는 유닛입니다: {unit}"
-        elif any(b[0] - .5 <= x <= b[2] + .5 and b[1] - .5 <= y <= b[3] + .5 for b in (names[k] for k in names if k not in ("start", "foe", "half"))):
-            yield f"places.shows {i}번: {unit} 이 비콘이나 복권이 나오는 자리를 막습니다"
-    total = sum(land.tiles.values())
-    kinds = [k for k, v in land.tiles.items() if v >= total * .02]
-    if len(kinds) < 3 or max(land.tiles.values()) > total * .7:
-        yield f"map.paint: 지형이 {len(kinds)}가지이고 한 가지가 {max(land.tiles.values()) / total:.0%} 입니다. 세 가지 이상, 70% 아래로 하세요"
-    if not d["map"].get("wobble", [0])[0] and all(op["shape"] != "ellipse" for op in d["map"]["paint"]):
-        yield "map: 테두리가 자로 그은 네모뿐입니다. wobble 을 주거나 둥근 도형을 섞으세요"
+            bad.append(f"places.shows {i}번: 모르는 유닛입니다: {unit}")
+        elif any(b[0] - .5 <= x <= b[2] + .5 and b[1] - .5 <= y <= b[3] + .5 for b in (names[k] for k in ("home", "ready", "scratch", "go", "odds"))):
+            bad.append(f"places.shows {i}번: {unit} 이 비콘이나 복권이 나오는 자리를 막습니다")
+    floor = {k: v for k, v in land.tiles.items() if k}
+    total = sum(floor.values()) or 1
+    kinds = [k for k, v in floor.items() if v >= total * .02]
+    if len(kinds) < 3 or max(floor.values()) > total * .75:
+        told.append(f"map: 바닥이 {len(kinds)}가지이고 한 가지가 {max(floor.values()) / total:.0%} 입니다. 벌판으로 보이지 않는지 그림으로 확인하세요")
     if len(d["map"].get("doodads", [])) < land.w * land.h // 300:
-        yield f"map.doodads: {land.w * land.h // 300}개는 있어야 벌판으로 보이지 않습니다. `land.py --doodads` 로 뽑으세요"
+        told.append(f"map.doodads 가 {len(d['map'].get('doodads', []))}개입니다. 허전하면 `land.py --doodads {land.w * land.h // 230}` 로 뽑으세요")
+    if room in parts:
+        told.append("복권방이 싸움터 안에 있습니다. 복권은 무적이라 안 죽지만, 싸우면서 긁게 됩니다")
+    return bad, told
 
 
 def sketch(d: dict, land: Land) -> str:
     """구역을 글자로 그린 지도. 한 글자가 한 타일이다(가로 128 부터는 두 타일)."""
-    ring, room = zones(d, land)
+    parts, room = zones(d, land)
     step, marks = 2 if land.w >= 128 else 1, {}
-    for p in range(min(d["players"], len(d["places"]["yards"]))):
+    for p in range(min(d["players"], len(d["places"].get("yards", ())))):
         for b, cx, cy in plan.yard(d, p):
             w, h = plan.FEET[b]
             marks.update({(i, j): "U" for i in range(int(cx - w / 2), int(cx + w / 2)) for j in range(int(cy - h / 2), int(cy + h / 2))})
     pl = d["places"]
-    marks.update({(int(x), int(y)): c for c, x, y in [("S", *pl["start"]), ("E", *pl["foe"]), ("H", *pl["home"]), ("R", *pl["ready"]),
-                  ("B", *pl["scratch"]), ("G", *pl["go"]), ("O", *pl["odds"]), *((str(i), *at) for i, at in enumerate(pl["trades"], 1))]})
+    marks.update({(int(x), int(y)): c for c, x, y in [*(("S", *a["start"]) for a in pl["arenas"]), *(("E", *at) for a in pl["arenas"] for at in a["foes"].values()), ("H", *pl["home"]), ("R", *pl["ready"]),
+                  ("B", *pl["scratch"]), ("G", *pl["go"]), ("O", *pl["odds"]), *((str(i), *at) for i, at in enumerate(pl.get("trades", ()), 1)), *([("M", *pl["shop"])] if "shop" in pl else [])]})
     out = ["# 싸움터  $ 복권방  . 그 밖의 걷는 땅  빈칸 못 걷는 곳",
-           "S 사람 자리  E 적 자리  H home  R ready  B 긁는 곳  G 시작  O 확률  1~3 보너스  U 업그레이드 건물",
+           "S 사람 자리  E 적 자리  H home  R ready  B 긁는 곳  G 시작  O 확률  1~3 보너스  M 복권 가게  U 업그레이드 건물",
            "    " + "".join(f"{x:<10d}" for x in range(0, land.w, 10 * step))]
     for y in range(0, land.h, step):
         row = ""
         for x in range(0, land.w, step):
             got = next((marks[i, j] for j in range(y, y + step) for i in range(x, x + step) if (i, j) in marks), None)
             part = land.at(x + step / 2, y + step / 2)
-            row += got or (" " if not part else "#" if part == ring else "$" if part == room else ".")
+            row += got or (" " if not part else "$" if part == room else "#" if part in parts else ".")
         out.append(f"{y:3d} {row}".rstrip())
     return "\n".join(out)
 
@@ -341,8 +402,9 @@ def suggest(d: dict, count: int, seed: int) -> list:
     with tempfile.TemporaryDirectory() as tmp:
         cli = lay(bare, os.path.join(tmp, "land.scx"))
         land = Land(*measure(bare, cli))
-        play = set(zones(d, land)) - {0}
-        busy = [(x - 2.5, y - 2, x + 2.5, y + 2) for p in range(min(d["players"], len(d["places"]["yards"]))) for _, x, y in plan.yard(d, p)]
+        parts, room = zones(d, land)
+        play = {*parts, room} - {0}
+        busy = [(x - 2.5, y - 2, x + 2.5, y + 2) for p in range(min(d["players"], len(d["places"].get("yards", ())))) for _, x, y in plan.yard(d, p)]
         names, rows = scmap.group_terrain_name(plan.TILESETS.index(d["map"]["tileset"])), cli.tiles()
         out, rng, kinds = [], random.Random(seed), collections.defaultdict(list)
         for k in cli.doodad_catalogue():
@@ -389,11 +451,13 @@ def main() -> int:
     land = survey(d)
     if a.show:
         print(sketch(d, land))
-    bad = list(problems(d, land))
-    if all(zones(d, land)) and land.at(*d["places"]["start"]) == zones(d, land)[0]:
-        size = field(d, land)
-        print(f"싸움터 {land.size(zones(d, land)[0]):.0f}칸 (길이 {size['apart']:.0f}, 폭 {size['wide']:.0f}), 복권방 {land.size(zones(d, land)[1]):.0f}칸. 한 사람의 건물 {len(plan.buildings(d))}채: {', '.join(plan.buildings(d))}")
+    bad, told = problems(d, land)
+    if not bad:
+        for a_, got, part in zip(d["places"]["arenas"], fields(d, land).values(), zones(d, land)[0]):
+            print(f"{a_['name']}: {land.size(part):.0f}칸, 폭 {got['wide']:.0f}, 적까지 " + ", ".join(f"{k} {v:.0f}칸" for k, v in got["apart"].items()))
+        print(f"복권방 {land.size(zones(d, land)[1]):.0f}칸. 한 사람의 건물 {len(plan.buildings(d))}채: {', '.join(plan.buildings(d)) or '없음'}")
     print("\n".join(f"  - {b}" for b in bad) or "지형 검사 통과")
+    print("\n".join(f"  알림: {w}" for w in told))
     return int(bool(bad))
 
 

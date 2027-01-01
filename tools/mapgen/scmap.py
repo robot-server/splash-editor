@@ -3203,7 +3203,7 @@ COUNTER_SLOTS = [
                              "Terran Machine Shop")),
     ("Nuclear Missile",     ("Terran Ghost", "Sarah Kerrigan",
                              "Terran Nuclear Silo")),
-    ("Zerg Cocoon",         ("Zerg Mutalisk", "Kukulza (Mutalisk)",
+    ("Mutalisk Cocoon",     ("Zerg Mutalisk", "Kukulza (Mutalisk)",
                              "Zerg Greater Spire")),
     ("Zerg Lurker Egg",     ("Zerg Hydralisk", "Hunter Killer",
                              "Zerg Hydralisk Den")),

@@ -3,11 +3,11 @@
  "options": {
   "build": {
    "item": {"unit": "Young Chrysalis", "name": "벙커 설계도"},
-   "spots": [[107, 85], [52, 60]],
+   "spots": [[107, 84], [51, 62]],
    "builder": "robot",
    "free": 1,
-   "barracks": [[102, 48], [108, 48], [114, 48], [120, 48]],
-   "bunker": {"name": "벙커", "hp": 2000, "armor": 1, "cost": 150, "ammo": 15, "build": 25, "limit": 1},
+   "barracks": [[102, 47], [108, 47], [114, 47], [120, 47]],
+   "bunker": {"name": "벙커", "hp": 1800, "armor": 1, "cost": 200, "ammo": 20, "build": 25, "limit": 1},
    "tower": {"name": "감시탑", "hp": 200, "cost": 80, "build": 12, "limit": 2},
    "text": {
     "goal": "{흰색}벙커 설계도{기본}를 주우면 로봇으로 벙커와 감시탑을 지을 수 있습니다.",

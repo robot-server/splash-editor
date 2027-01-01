@@ -12,13 +12,14 @@ import unittest
 
 sys.dont_write_bytecode = True
 import recipe                                               # noqa: E402
+import likeness                                             # noqa: E402
 import quality                                              # noqa: E402
 import scmap                                                # noqa: E402
 from design import TEXTS, Design, RecipeError, read_json     # noqa: E402
 from simulate import Game, Ground                           # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-EXAMPLES = {n: os.path.join(HERE, "examples", n) for n in ("dusk-camp", "oasis-crossroad")}
+EXAMPLES = {n: os.path.join(HERE, "examples", n) for n in ("dusk-camp", "oasis-crossroad", "power-plant", "island-strait")}
 STATS = recipe.unit_table()
 SLOW = read_json(os.path.join(HERE, "examples", "eud-slow.json"))["options"]       # 켠 예. dusk-camp 에 얹는다
 MARK = "※"
@@ -86,7 +87,7 @@ class Refuse(Fixture):
 
     def test_empty_text(self):
         for key in TEXTS:
-            if not key.startswith("_"):
+            if not key.startswith("_") and design().flags & set(TEXTS[key].get("if", design().flags)):
                 self.refused(lambda d, k=key: d["texts"].update({k: " "}), key)
 
     def test_colors(self):
@@ -98,23 +99,31 @@ class Refuse(Fixture):
     def test_both_particles(self):
         self.refused(lambda d: d["texts"].update(clear="{mage}을(를) 지켰습니다."), "조사")
 
-    def test_far_from_the_original(self):
-        def few_rooms(d):
-            d["places"]["rooms"] = d["places"]["rooms"][:1]
-        self.refused(few_rooms, "랜덤 방")
-        self.refused(lambda d: d.update(spells=d["spells"][:3]), "4가지")
-        self.refused(lambda d: d.update(rounds=d["rounds"][:3]), "라운드")
+    def test_cannot_be_played(self):
+        """취향은 알려 주기만 하고, 놀 수 없는 것만 거절한다."""
+        self.refused(lambda d: d["places"].update(rooms=d["places"]["rooms"][:1]), "랜덤 방이 둘은")
+        self.refused(lambda d: d.update(spells=[]), "하나는")
+        self.refused(lambda d: d.update(rounds=d["rounds"][:2]), "3개는")
+        self.refused(lambda d: d["rounds"][0].update(foes={}), "적이 없는")
+        self.refused(lambda d: d["rules"].update(lose="time"), "rules.lose")
+        self.refused(lambda d: d["rules"].update(lose="lives"), "rules.lives")
+        self.refused(lambda d: d["difficulty"].update(level="보통"), "difficulty")
+        self.refused(lambda d: d.update(bend={"sword": "그냥"}), "bend.sword")
+        for change, word in ((lambda d: d.update(rounds=d["rounds"][:5]), None), (lambda d: d.update(spells=d["spells"][:2]), "마법 2가지")):
+            data = source()
+            change(data)
+            self.assertTrue(word is None or any(word in n for n in design(data).notes()))
 
-    def test_same_kind_of_spells(self):
-        def change(d):
-            for s in d["spells"]:
-                for k in ("tick_kill", "hold", "send", "mend", "summon", "charm"):
-                    s.pop(k, None)
-                s["kill"] = {"small": 5}
-        self.refused(change, "쓰임이 비슷")
+    def test_filled_blanks_are_told(self):
+        """안 적어서 채운 칸은 조용히 넘어가지 않는다."""
+        data = source()
+        del data["rules"]["keep"], data["rules"]["lose"]
+        self.assertTrue(any("rules.keep=False" in n and "rules.lose=wipe" in n for n in design(data).notes()))
+        self.assertFalse(any("rules.keep" in n for n in design().notes()))
 
     def test_units(self):
-        self.refused(lambda d: d["foes"]["biter"].update(unit="Zerg Mutalisk"), "하늘")
+        self.refused(lambda d: d["squads"]["rifles"]["units"].update({"Zerg Mutalisk": 1}), "하늘")
+        self.refused(lambda d: d["foes"]["biter"].update(unit="Zerg Mutalisk"), "하늘을 때리는 부대")
         self.refused(lambda d: d["foes"]["biter"].update(unit="Terran Marine"), "함께 나옵니다")
         self.refused(lambda d: d["foes"]["biter"].update(unit="Terran Medic"), "공격을 못")
         self.refused(lambda d: d["squads"]["rifles"]["units"].update({"Protoss Zealot": 1}), "마법 버튼")
@@ -143,7 +152,7 @@ class Refuse(Fixture):
     def test_every_group_is_told(self):
         def change(d):
             d["foes"]["biter"]["class"], d["texts"]["clear"] = "tiny", ""
-            d["foes"]["shade"]["unit"] = "Zerg Mutalisk"
+            d["foes"]["shade"]["unit"] = "Zerg Broodling"
             d["places"]["towers"].pop()
         for word in ("foes.shade.unit", "texts.clear", "towers", "class"):
             self.refused(change, word)
@@ -166,25 +175,66 @@ class Refuse(Fixture):
         self.assertIn("방과 방이", bad)
         self.assertIn("걸어 나갈 수", bad)
 
-    def test_too_easy_and_too_hard(self):
-        for scale, word in ((.05, "너무 자주 이깁니다"), (6, "이기기 어렵습니다")):
+    def test_level(self):
+        """고른 난이도와 다르면 거절한다. 같은 설계도 난이도를 바꿔 적으면 통과한다."""
+        def look(scale, level):
             data = source()
+            data["difficulty"].update(level=level, minutes=[1, 60])
             for f in data["foes"].values():
                 f.update(hp=max(1, round(f["hp"] * scale)), damage=max(1, round(f["damage"] * scale)))
-            bad = "\n".join(quality.look_at_games(design(data), self.ground(), quiet, {1: 4}))
-            self.assertIn(word, bad)
+            return "\n".join(b for b in quality.look_at_games(design(data), self.ground(), quiet, {3: 3}) if "difficulty.level" in b)
+        self.assertIn("난이도를 낮추세요", look(.4, "hard"))
+        self.assertEqual(look(.4, "easy"), "")
+        self.assertIn("난이도를 올리세요", look(3, "normal"))
 
     def test_useless_spell(self):
         data = source()
-        data["spells"][0].update(kill={"small": 1}, size=[1, 1], delay=6)
-        bad = "\n".join(quality.look_at_games(design(data), self.ground(), quiet, {1: 6}))
-        self.assertIn("별똥별", bad)
+        data["spells"][0].update(kill={"big": 1}, size=[1, 1], delay=6)
+        said = []
+        said += quality.look_at_games(design(data), self.ground(), said.append, {3: 2})
+        self.assertTrue(any("별똥별" in x and ("쓸모가" in x or "작습니다" in x) for x in said))
 
-    def test_uneven_squads(self):
-        data = source()
+    def test_uneven_squads_are_told(self):
+        data, said = source(), []
         data["squads"]["torch"]["units"] = {"Terran Firebat": 40}
-        self.assertIn("파이어뱃 돌격대", "\n".join(quality.look_at_path(design(data), self.ground())))
+        self.assertEqual(quality.look_at_path(design(data), self.ground(), said.append), [])
+        self.assertIn("파이어뱃 돌격대", "\n".join(said))
 
+    def test_likeness(self):
+        """예시를 그대로 옮기거나 글과 이름만 바꾼 설계는 거절한다. 사용자가 바라면 풀리고, 예시 자신과 서로 다른 맵은 지나간다."""
+        def judge(data, name="dusk-camp", path="/tmp/새맵/design.json", against=()):
+            likeness.refuse(design(data, name), path, against, quiet)
+        for name in EXAMPLES:
+            likeness.refuse(design(name=name), os.path.join(EXAMPLES[name], "design.json"), (), quiet)
+            with self.assertRaises(RecipeError):
+                judge(source(name), name)
+        data = source()
+        for f in data["foes"].values():
+            f["name"], f["hp"] = "다른 적", f["hp"] + 5
+        data["texts"].update({k: v + " 새로" for k, v in data["texts"].items() if isinstance(v, str)})
+        with self.assertRaises(RecipeError) as e:
+            judge(data)
+        self.assertIn("부대 100%", str(e.exception))
+        data["bend"] = {"similar": "저번 맵이랑 비슷하게 해 줘"}
+        judge(data)
+        with tempfile.TemporaryDirectory() as tmp:            # 먼저 만든 맵과도 견준다
+            path = os.path.join(tmp, "old.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({**source("island-strait"), "squads": {}}, f, ensure_ascii=False)
+            self.assertLess(max(likeness.compare(source(), read_json(path)).values()), .5)
+
+    def test_sight(self):
+        """처음부터 밝히는 곳은 고르는 곳과 지킬 곳뿐이다. 다 밝히려면 까닭이 있어야 한다."""
+        for name in EXAMPLES:
+            d = design(name=name)
+            seen = {(x, y) for u, px, py, owner, _s in d.units() if u == 101 and owner == 1 for x in range(0, d.width, 4) for y in range(0, d.height, 4)
+                    if (px / 32 - x) ** 2 + (py / 32 - y) ** 2 <= 100}
+            self.assertLess(len(seen) * 16, .75 * d.width * d.height, name)
+            self.assertTrue(any((x - d.places["camp"][0]) ** 2 + (y - d.places["camp"][1]) ** 2 < 16 for x, y in seen), name)
+        self.refused(lambda d: d["map"].update(sight="all"), "bend.sight")
+        data = source()
+        data["map"]["sight"], data["bend"] = "all", {"sight": "구경하는 맵이라 다 보이게"}
+        design(data)
 
 class Play(Fixture):
     """트리거를 돌려 진행을 본다."""
@@ -207,7 +257,7 @@ class Play(Fixture):
             for heads in range(1, len(design(name=name).seats) + 1):
                 g = self.game(heads, name, style="spam").run()
                 self.assertEqual(len(g.result), heads, (name, heads))
-                self.assertLess(g.longest, quality.IDLE)
+                self.assertLess(g.longest, quality.IDLE[1])
 
     def test_someone_leaves(self):
         g = self.game(3, leave={2: 20, 3: 60}).run()
@@ -232,15 +282,16 @@ class Play(Fixture):
                 self.assertEqual(set(g.result), seats)
                 self.assertFalse([u for p in range(1, 7) if p not in seats for u in g.units[p]])
 
-    def test_empty_seats_do_not_count(self):
-        """빈자리 몫의 적은 나오지 않고, 혼자면 어느 자리에 앉아도 혼자로 친다."""
-        first = []
-        for seats in ({1}, {4}, {2, 3}):
-            g = self.fight(self.game(seats=seats, style="none"))
-            self.assertEqual(g.value(8, "heads"), len(seats))
-            first.append(len(g.units[8]) / len(seats))
-        self.assertEqual(first[0], first[1])
-        self.assertLess(first[2], first[0])
+    def test_same_foes_for_everyone(self):
+        """적의 수는 몇 명이 하든, 어느 자리에 앉든 같다. headcount 를 켰을 때만 달라진다."""
+        def born(more=None, **who):
+            data = source()
+            data["rules"].update(more or {})
+            return len(self.fight(self.game(data=data, style="none", **who)).units[8])
+        self.assertEqual(len({born(seats=s) for s in ({1}, {4}, {2, 3}, {1, 2, 3, 4})}), 1)
+        scaled = {"headcount": {"base": 3, "foes": .3}}
+        self.assertLess(born(scaled, seats={2}), born())
+        self.assertGreater(born(scaled, seats={1, 2, 3, 4}), born())
 
     def test_leaving_any_time(self):
         """뽑는 중, 싸우는 중, 라운드 사이 언제 누가 나가도(첫 자리여도) 남은 사람끼리 이어지고 나간 사람 몫의 적은 그친다."""
@@ -261,8 +312,8 @@ class Play(Fixture):
                 self.assertTrue(g.value(8, "round") == was + 2 or g.result, (ghosts, phase))
                 self.assertTrue(set(g.run(limit=2400).result) >= {2, 3}, (ghosts, phase))
 
-    def test_share_of_the_gone(self):
-        """나간 사람 몫의 적은 다음 라운드부터 나오지 않는다."""
+    def test_gone_player_changes_nothing(self):
+        """한 명이 나가도 다음 라운드에 나오는 적은 그대로다."""
         def born(**more):
             g = self.game(3, style="none", **more)
             while g.value(8, "round") < 3:
@@ -271,7 +322,7 @@ class Play(Fixture):
             while not g.units[8]:
                 g.step()
             return len(g.units[8])
-        self.assertEqual(born(leave={1: 5}) * 3, born() * 2)
+        self.assertEqual(born(leave={1: 5}), born())
 
     def test_nobody_chooses(self):
         """아무도 안 움직여도 시간이 되면 부대가 정해지고 싸움이 시작된다."""
@@ -337,7 +388,7 @@ class Play(Fixture):
 
     def test_only_medics_left(self):
         """메딕만 여럿 남으면 서로 치료하며 끝없이 버틴다. 잠시 뒤 메딕을 치워 판이 끝난다."""
-        for name in EXAMPLES:
+        for name in ("dusk-camp", "oasis-crossroad"):
             g = self.last_foe(self.fight(self.game(1, name, style="none")))
             self.left_with(g, 1, medic=6)
             self.steps(g, 8)
@@ -346,9 +397,21 @@ class Play(Fixture):
             self.assertEqual(g.result, {1: "Defeat"}, name)
             self.assertEqual(sum(x == g.d.fill(g.d.texts["helpless"]).replace("\n", "\\r\\n") for _t, _m, x in g.said), 1)
 
+    def test_helpless_elsewhere(self):
+        """건물이나 목숨으로 지는 맵은 메딕만 남아도 전멸로 지지 않고, 적이 지나가며 판이 이어진다."""
+        for name, moved in (("power-plant", lambda g: g.result == {1: "Defeat"}), ("island-strait", lambda g: g.value(8, "round") == 2)):
+            g = self.last_foe(self.fight(self.game(1, name, style="none")))
+            g.think = lambda _me: None
+            self.left_with(g, 1, medic=6)
+            g.remove([u for u in g.units[1] if u.kind == g.d.mage["unit"]])
+            until = g.time + 240
+            while g.time < until and not moved(g):
+                g.step()
+            self.assertTrue(moved(g), (name, g.time, g.value(8, "round"), g.result))
+
     def test_only_a_hiding_mage_left(self):
         """마법사는 공격을 못 한다. 혼자 구석에 숨어 있어도 판이 끝난다."""
-        for name in EXAMPLES:
+        for name in ("dusk-camp", "oasis-crossroad"):
             g = self.last_foe(self.fight(self.game(2, name, style="none")))
             for me in (1, 2):
                 self.left_with(g, me)
@@ -424,6 +487,232 @@ class Play(Fixture):
             Game(design(extra_triggers=more.replace("@round@", "@rond@")), self.ground(), 1)
 
 
+class Choices(Fixture):
+    """rules 와 rounds 에서 고르는 것이 트리거로 정말 되는지."""
+
+    def play(self, change, name="dusk-camp", heads=2, style="none", **more):
+        data = source(name)
+        change(data)
+        d = design(data, name)
+        self.ground(name)
+        return Game(d, Ground(self.lands[name][0], d), heads, style, **more)          # 적이 가는 곳이 달라지면 길도 다시 구한다
+
+    def to_fight(self, g):
+        while not g.units[8]:
+            g.step()
+        return g
+
+    def steps(self, g, seconds):
+        until = g.time + seconds
+        while g.time < until and not g.result:
+            g.step()
+        return g
+
+    def test_every_mix_ends(self):
+        """뽑는 법, 마법, 지는 길, 끝나는 때를 섞어도 어느 자리에서든 시작해서 끝난다. 도중에 한 명이 나가도 그렇다."""
+        def goal(d):
+            d["rules"].update(lose="lives", lives=6)
+            d["places"]["goal"] = [48, 112, 5, 4]
+        def core(d):
+            d["rules"].update(lose="core", core={"unit": "Protoss Nexus", "name": "제단", "hp": 700})
+            d["places"]["core"] = [48, 112]
+        def auto(d):
+            d["rules"].update(draw="auto", hand=1, free_spell=False)
+        def choose(d):
+            d["rules"].update(pick="choose", free_spell=False)
+            d["spells"] = [{**s, "price": 6} for s in d["spells"][:3]]
+        def keep(d):
+            d["rules"].update(keep=True)
+            d["rounds"][1]["picks"], d["rounds"][2]["picks"] = 0, 2
+        def timed(d):
+            d["rules"].update(end="time", minutes=3, loop=2)
+        fits = {"lives": {"lives": "남은 목숨 {left}"}}
+        for picks in ((goal, auto), (core, choose), (keep, timed, auto), (goal, keep, choose), (core, timed)):
+            def change(d, picks=picks):
+                d["rounds"] = d["rounds"][:5]
+                d["texts"].update(fits["lives"])
+                d["texts"]["objectives"] += " {rounds}{seats}" + ("{lives}" if goal in picks else "") + ("{core}" if core in picks else "") + ("{minutes}" if timed in picks else "") \
+                    + ("{spells}" if choose in picks else "")
+                for f in picks:
+                    f(d)
+                if choose in picks or auto in picks:
+                    d["texts"]["objectives"] = re.sub(r"\{(cast_key|swap_key)\}|" + (r"\{(buy_key|price)\}" if choose in picks else "$^"), "", d["texts"]["objectives"])
+            for more in ({"seats": {3}}, {"seats": {1, 2, 4}, "leave": {1: 30}}):
+                g = self.play(change, style="spam", **more)
+                g.run(limit=1500)
+                self.assertTrue(g.seats <= set(g.result), ([f.__name__ for f in picks], more, g.time, g.value(8, "round")))
+
+    def test_two_places_at_once(self):
+        """after 0 인 무리는 앞 무리와 같은 때에 다른 문에서 나오고, 보스는 적은 무리에 나온다."""
+        def change(d):
+            d["rounds"][0] = {"waves": [{"foes": {"biter": 5}, "gate": 1}, {"foes": {"shade": 3}, "gate": 2, "after": 0}, {"foes": {"chief": 1}, "gate": 1, "after": 6}]}
+        g = self.to_fight(self.play(change))
+        self.assertEqual({(u.kind, u.gate) for u in g.units[8]}, {("Devouring One (Zergling)", 0), ("Hunter Killer (Hydralisk)", 1)})
+        self.steps(g, 5)
+        self.assertEqual(g.count(8, "Fenix (Dragoon)"), 0)
+        self.steps(g, 2)
+        self.assertEqual(g.count(8, "Fenix (Dragoon)"), 1)
+
+    def test_keep(self):
+        """부대를 남기는 맵이면 살아남은 유닛이 다음 라운드에도 있고 마법사는 한 명이다."""
+        for keep in (False, True):
+            g = self.to_fight(self.play(lambda d: d["rules"].update(keep=keep), heads=1))
+            mine = {u for u in g.units[1] if u.spec["men"] and u.kind != g.d.mage["unit"]}
+            g.deaths[8, g.trig.slot("left")] = 0
+            g.remove(list(g.units[8]))
+            while g.value(8, "round") == 1:
+                g.step()
+            self.steps(g, 1)
+            self.assertEqual(bool(mine & set(g.units[1])), keep)
+            self.assertEqual(g.count(1, g.d.mage["unit"]), 1)
+
+    def test_shop(self):
+        """돈이 있으면 빠지고 받는다. 모자라면 말만 한다. 밟고 서 있어도 한 번만 산다. 값은 견본 이름에 보인다."""
+        for ore, picks, left in ((30, 2, 6), (10, 1, 10)):
+            g = Game(design(name="island-strait"), self.ground("island-strait"), 1, "none")
+            g.walk_rooms = lambda *_a: None
+            while g.value(8, "phase") != 1 or not g.units[1] or not g.count(1, g.d.mage["unit"]):
+                g.step()
+            self.steps(g, 1)
+            g.ore[1], mage = ore, next(u for u in g.units[1] if u.kind == g.d.mage["unit"])
+            mage.x, mage.y = g.middle("shop1")
+            self.steps(g, 3)
+            self.assertEqual((g.value(1, "picks"), g.ore[1]), (picks, left))
+        self.assertIn("부대 하나 더 24원", recipe.shown_names(design(name="island-strait")).values())
+
+    def test_lives_and_reward(self):
+        """새면 적은 만큼 목숨이 깎이고 다 없어지면 진다. 상금은 잡은 적마다 모두가 받는다."""
+        g = self.to_fight(Game(design(name="island-strait"), self.ground("island-strait"), 2, "none"))
+        boss = g.d.foes["mate"]
+        was = g.value(8, "lives")
+        g.spawn(boss["unit"], 8, *g.middle("goal"))
+        self.steps(g, .5)
+        self.assertEqual(g.value(8, "lives"), was - boss["lives"])
+        self.assertTrue(any("남은 목숨" in x for _t, _m, x in g.said))
+        g.ore[1] = g.ore[2] = 0
+        g.spawn(boss["unit"], 8, *g.ground.posts[0])
+        g.remove([g.units[8][-1]], dead=True)
+        self.steps(g, .5)
+        self.assertEqual((g.ore[1], g.ore[2]), (boss["reward"],) * 2)
+        g.deaths[8, g.trig.slot("lives")] = 1
+        g.spawn(boss["unit"], 8, *g.middle("goal"))
+        self.steps(g, 1)
+        self.assertEqual(set(g.result.values()), {"Defeat"})
+
+    def test_core_and_time(self):
+        """발전기가 부서지면 부대가 있어도 지고, 시간까지 버티면 싸우는 중이어도 이긴다. 라운드는 loop 로 돌아간다."""
+        g = self.to_fight(Game(design(name="power-plant"), self.ground("power-plant"), 2, "none"))
+        g.remove(list(g.units[6]))
+        self.steps(g, 1)
+        self.assertEqual(set(g.result.values()), {"Defeat"})
+        g, rounds = Game(design(name="power-plant"), self.ground("power-plant"), 1, "none"), []
+        while not g.result:
+            for u in g.units[6]:
+                u.hp = u.max_hp
+            for u in g.units[8]:
+                u.hp = 1
+            g.step()
+            rounds.append(g.value(8, "round"))
+        self.assertEqual(g.result, {1: "Victory"})
+        self.assertAlmostEqual(g.time, g.d.rules["minutes"] * 60, delta=5)
+        self.assertEqual(max(rounds), 12)
+        self.assertIn(8, rounds[rounds.index(12):])
+
+    def test_new_effects(self):
+        """무적은 쓴 사람이 나가도 풀리고, 체력 깎기는 적은 만큼만 남기고, 고철은 돈이 된다."""
+        g = self.to_fight(Game(design(name="power-plant"), self.ground("power-plant"), 2, "none"))
+        for u in [u for p in (1, 2, 8) for u in g.units[p]]:
+            u.hp = u.max_hp = 1e6
+        def cast(me, spell):
+            g.deaths[me, g.trig.slot("now")] = [s["id"] for s in g.d.spells].index(spell) + 1
+            g.deaths[me, g.trig.slot("cast")] = 1
+            g.step()
+            g.step()
+        cast(2, "steel")
+        self.assertTrue(any(u.safe for p in (1, 2) for u in g.units[p]))
+        g.leave = {2: g.time}
+        self.steps(g, 4)
+        self.assertFalse(any(u.safe for u in g.units[1]))
+        mage = next(u for u in g.units[1] if u.kind == g.d.mage["unit"])
+        g.spawn("Zerg Ultralisk", 8, mage.x, mage.y)
+        cast(1, "acid")
+        self.assertAlmostEqual(g.units[8][-1].hp / g.units[8][-1].max_hp, .4, delta=.1)
+        g.ore[1] = 0
+        cast(1, "dud")
+        self.assertGreaterEqual(g.ore[1], 7)
+
+    def test_flyers(self):
+        """하늘을 나는 적은 물을 건너 곧장 오고, 하늘을 못 때리는 부대는 못 잡는다."""
+        g = self.to_fight(Game(design(name="island-strait"), self.ground("island-strait"), 1, "none"))
+        g.remove(list(g.units[8]))
+        g.remove([u for u in g.units[1] if u.spec["speed"]])
+        g.deaths[8, g.trig.slot("left")] = 0
+        x, y = g.ground.posts[0]
+        for kind, dies in (("Terran Firebat", False), ("Terran Goliath", True)):
+            g.spawn("Zerg Mutalisk", 8, x, y)
+            bat = g.units[8][-1]
+            for _ in range(5):
+                g.spawn(kind, 1, x, y)
+            for _ in range(16):
+                g.battle()
+            self.assertEqual(bat.hp <= 0, dies, kind)
+            g.remove(list(g.units[1]) + list(g.units[8]))
+
+    def test_what_people_ask(self):
+        """사용자가 할 법한 말 열 가지. 코드를 고치지 않고 설계만으로 된다."""
+        def no_boss(d):
+            for r in d["rounds"]:
+                r.pop("boss", None)
+        def both_sides(d):
+            d["rounds"] = [{"waves": [{"foes": r["foes"], "gate": 1}, {"foes": r["foes"], "gate": 2, "after": 0}]} for r in d["rounds"]]
+        def short(d):
+            d["rounds"], d["difficulty"]["minutes"] = d["rounds"][:12], [6, 10]
+        def boss_only(d):
+            d["rounds"] = [{"waves": [{"foes": {"chief": 1 + i // 3}, "gate": 1 + i % 2}]} for i in range(9)] + [{"waves": [{"foes": {"queen": 2}}]}]
+        def big_first(d):
+            d["rounds"] = [{"foes": {"giant": 2}, "waves": 2}, *d["rounds"][:9]]
+        def brutal(d):
+            d["difficulty"]["level"] = "brutal"
+            for f in d["foes"].values():
+                f["hp"] = round(f["hp"] * 1.4)
+        def no_rooms(d):
+            d["rules"].update(draw="auto")
+            d["rules"].pop("draw_time")
+            d["texts"]["round"] = "\x03{round}라운드\x02: \x06{foes}\x02"
+        def at_once(d):
+            d["rules"].update(hand=1, free_spell=False)
+            d["texts"]["objectives"] = re.sub(r"\{(cast|swap)_key\}", "", d["texts"]["objectives"])
+        def endure(d):
+            d["rules"].update(end="time", minutes=10, loop=20)
+            d["texts"]["objectives"] += " \x07{minutes}분을 버티면\x02 이깁니다."
+        def jackpot(d):
+            d["squads"]["beasts"] = {"name": "대박! 토라스크", "weight": 1, "units": {"Zerg Ultralisk": 6}}
+            d["places"]["rooms"][1]["pens"][0]["squads"].append("beasts")
+        for ask in (no_boss, both_sides, short, boss_only, big_first, brutal, no_rooms, at_once, endure, jackpot):
+            g = self.play(ask, heads=2, style="spam")
+            self.steps(g, 150)
+            self.assertTrue(g.value(8, "round") >= 1 and (g.units[8] or g.said), ask.__name__)
+
+    def test_tiles(self):
+        """타일로 깐 벽은 새지 않고, 틀린 지형 이름과 벽이 없는 타일셋은 거절한다."""
+        d = design(name="power-plant")
+        with tempfile.TemporaryDirectory() as tmp:
+            cli, grid = recipe.make_land(d, os.path.join(tmp, "a.scx"))
+            self.assertEqual(quality.look_at_ground(cli, d, grid, quiet), [])
+            field = quality.flood(grid, (48 * 4, 62 * 4))
+            towers = [quality.flood(grid, ((x + 5) * 4, (y + 6) * 4)) for x, y in d.places["towers"]]
+        self.assertFalse(any(field & area for area in towers) or towers[0] & towers[1])
+        for spec, word in (({"floor": [("없는 땅", {(0, 0)})]}, "없는 지형"), ({"floor": [("Asphalt", {(0, 0)})], "wall": True}, "벽으로 쓸")):
+            e = design(name="power-plant")
+            e.tiles = lambda s=spec: s
+            if "wall" in spec:
+                e.map = {**e.map, "tileset": 1, "base": "Platform"}
+                spec["floor"] = [("Platform", {(0, 0)})]
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaises(RecipeError) as err:
+                recipe.make_land(e, os.path.join(tmp, "a.scx"))
+            self.assertIn(word, str(err.exception))
+
+
 class Files(Fixture):
     """맵 파일까지 만들어 본다."""
 
@@ -460,7 +749,7 @@ class Files(Fixture):
         data["spells"].append(extra)
         data["squads"]["bigger"] = {"name": "큰 히드라 부대", "weight": 1, "units": {"Zerg Hydralisk": 6, "Terran Medic": 1}}
         data["places"]["rooms"][0]["pens"][0]["squads"].append("bigger")
-        data["foes"]["spear"] = {"name": "큰 창잡이", "unit": "Kukulza (Guardian)", "class": "mid", "hp": 60, "armor": 0, "damage": 7}
+        data["foes"]["spear"] = {"name": "큰 창잡이", "unit": "Zerg Broodling", "class": "mid", "hp": 60, "armor": 0, "damage": 7}
         with self.assertRaises(RecipeError):
             design(data)
         data["foes"]["spear"]["unit"] = "Protoss Dragoon"
@@ -510,11 +799,12 @@ class Files(Fixture):
 
     def test_draft(self):
         """거절된 설계도 눈으로 볼 맵은 남길 수 있고, 이름에 거절됨이 적힌다."""
-        data = source()
-        data["squads"]["torch"]["units"] = {"Terran Firebat": 60}
+        d = design()
+        whole = d.terrain()
+        d.terrain = lambda: [(n, {c for c in cells if not 72 <= c[1] <= 88}) for n, cells in whole if n != "Water"]
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(RecipeError):
-                recipe.build(design(data), os.path.join(tmp, "a.scx"), check=False, tell=quiet, draft=True)
+                recipe.build(d, os.path.join(tmp, "a.scx"), check=False, tell=quiet, draft=True)
             self.assertEqual(len(os.listdir(tmp)), 1)
             self.assertIn("거절됨", unicodedata.normalize("NFC", os.listdir(tmp)[0]))
 

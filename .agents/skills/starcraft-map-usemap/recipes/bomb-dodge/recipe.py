@@ -18,27 +18,26 @@ import os
 import random
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-import boss
+import clock
 import course
 import pace
-from design import ASKED, GUIDE, LIMITS, MISSES, TILESETS, Design, Refused, plain, scmap
+import play
+import race
+from design import GUIDE, MISSES, SIGHT, TILESETS, Design, Refused, plain, scmap
+from pen import (AGAIN, ALL, BOMBER, CLEARED, CLOCK, FAILED, FIRST, FRESH, HERE, HOLD, IDLE, LATE, ME, P7, READY, SWAP, TOLD, Pen, boss_percent, flip,
+                 mark, marked, off, on, quote, trigger)
 
-CLOCK, BOMBER = "Player 7", "Player 8"
-# 맵에 나오지 않는 유닛의 죽음 수를 셈에 쓴다.
-IDLE, FRESH, TOLD = "Psi Disrupter", "Ion Cannon", "Khaydarin Crystal Formation"
 LOSE_AFTER = 30                 # 전멸이 이만큼 이어지면 진다 (하이퍼 트리거로 약 2.5초)
 COUNT_AT, OPEN_AFTER = (2, 4), 5    # 사람 수를 세는 때와 첫 스테이지가 열리는 때 (Elapsed Time 초)
-HEADS = 100                     # Switch101~106: 시작할 때 몇 명이었나
-# 선택 항목 boss 가 쓰는 것. 켰을 때만 맵에 나온다. 죽음 수는 P7 것이라 위의 P1~P6 것과 따로다.
-OUT, SLAIN = "Switch111", "Switch112"           # 보스가 나왔다, 보스를 잡았다
-SETTLE, PARTY = IDLE, FRESH                     # 스테이지가 열린 뒤 지난 판정 수, 그때 있던 사람 수
-SWAP = "Protoss Marker"          # 선택 항목 eud_speed 가 쓴다. 1 이면 살아 있는 유닛을 새 빠르기로 바꿔 줘야 한다
+HEADS = 100                     # Switch101~106: 시작할 때 몇 명이었나. bend.headcount 일 때만 쓴다
+OUT, SLAIN = "Switch111", "Switch112"           # 첫 보스가 나왔다, 잡았다. 보스가 더 있으면 113 부터 이어 쓴다
+SETTLE, PARTY = IDLE, FRESH                     # P7: 보스 스테이지가 열린 뒤 지난 판정 수, 그때 있던 사람 수
 SETTLED = 4                     # 이만큼 기다리면 여섯 사람이 모두 PARTY 를 올렸다
-SIGHT = 9                       # Map Revealer 하나가 밝힌다고 치는 거리(타일)
 
 
 def humans(d: Design) -> list[str]:
@@ -55,172 +54,218 @@ def locations(d: Design, spare: int = 0) -> list[tuple[str, int, int, int, int]]
         for i, (_, box) in enumerate(found):
             xs, ys = zip(*box)
             out.append((f"bomb {n}-{i}", min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
-    if d.boss:
-        out.append(("boss", *d.boss["at"], 1, 1))
-    return out
+    out += [(f"boss {n}", *one["at"], 1, 1) for n, one in d.bosses.items()]
+    return out + d.others()
 
 
 # --- 트리거 ---
 
-def quote(text: str) -> str:
-    out = "".join({"\\": "\\\\", '"': '\\"', "\n": "\\r\\n"}.get(c, c if c >= " " else f"\\x{ord(c):02X}")
-                  for c in text)
-    return f'"{out}"'
-
-
-def trigger(owners, conditions: list[str], actions: list[str]) -> str:
-    names = ",".join(quote(o) for o in ([owners] if isinstance(owners, str) else owners))
-    return (f"Trigger({names}){{\nConditions:\n" + "".join(f"\t{c};\n" for c in conditions)
-            + "\nActions:\n" + "".join(f"\t{a};\n" for a in actions) + "}")
-
-
-def bomb_trigger(d: Design, n: int, boxes: list) -> str:
+def bomb_trigger(pen: Pen, n: int, boxes: list) -> str:
     """한 걸음은 만들기 전부 → 그 칸 죽이기 전부 → 남은 폭탄 치우기 → 기다리기."""
-    acts = [f'Comment("bombs {n}")', "Preserve Trigger()"]
-    here = d.boss and d.boss["stage"] == n
+    d, acts = pen.d, [f'Comment("bombs {n}")', AGAIN]
+    here = n in d.bosses
     # 보스 스테이지에서는 사람 편만 죽인다. 보스가 밀려나도 폭탄에 죽지 않는다. 폭탄 유닛은 아래에서 따로 치운다
-    hurt = quote(d.text["force_players"]) if here else '"All players"'
+    hurt = pen.team if here else '"All players"'
     for role, groups, wait in d.steps[n]:
         now = [(f"bomb {n}-{i}", len(box)) for i, (group, box) in enumerate(boxes) if group in groups]
         acts += [f'Create Unit("{BOMBER}", {quote(d.units[role])}, {count}, "{name}")' for name, count in now]
         acts += [f'Kill Unit At Location({hurt}, "Men", All, "{name}")' for name, _ in now]
         acts += [f'Kill Unit("{BOMBER}", "Men")', f"Wait({wait})"]
-    return trigger(BOMBER, [f'Switch("Switch{n}", set)', *([f'Switch("{SLAIN}", not set)'] if here else [])], acts)
+    return trigger(BOMBER, [on(f"Switch{n}"), *([off(pen.boss_switches(n)[1])] if here else [])], acts)
 
 
-def boss_triggers(d: Design, add, say) -> None:
+def boss_triggers(pen: Pen, n: int, one: dict) -> None:
     """선택 항목 boss. 스테이지가 열리면 나오고, 잡으면 폭탄이 멈추고 다음으로 갈 수 있다.
 
-    보스는 P7 이고 사람 편과 동맹이라 맞아도 때리지 않는다. 사람 쪽에서는 적이라 오른쪽 클릭으로 때린다. 체력은 그때 있는
-    사람 수로 한 번만 정하고 다시 채우지 않는다. 죽고 돌아와도 깎은 만큼 그대로다."""
-    n, unit, people = d.boss["stage"], quote(d.boss["unit"]), humans(d)
-    team, runner, me, again = quote(d.text["force_players"]), quote(d.units["runner"]), '"Current Player"', "Preserve Trigger()"
-    there = "goal" if n == len(d.steps) else f"entry {n + 1}"
-    open_, alive = f'Switch("Switch{n}", set)', f'Switch("{SLAIN}", not set)'
-    # 같은 세력이어도 세력 동맹을 꺼 두어 처음에는 서로 적이다. 폭탄이 나올 때 보스가 거기로 덤비지 않게 한다
-    for one, other in ((CLOCK, BOMBER), (BOMBER, CLOCK)):
-        add(one, ["Always()"], [f'Set Alliance Status("{other}", Ally)'], f"{other} is an ally")
+    보스는 P7 이고 사람 편과 동맹이라 맞아도 때리지 않는다. 사람 쪽에서는 적이라 오른쪽 클릭으로 때린다. 체력은 나올 때
+    한 번만 정하고 다시 채우지 않는다. 죽고 돌아와도 깎은 만큼 그대로다."""
+    d, add, unit, box, (out, slain) = pen.d, pen.add, quote(one["unit"]), f"boss {n}", pen.boss_switches(n)
+    open_, there = on(f"Switch{n}"), pen.spot(n + 1)
     # 죽었는지는 나오게 하기보다 먼저 본다. 나온 바로 그 판정에 잡은 것으로 치지 않는다
-    add(CLOCK, [f'Switch("{OUT}", set)', f'Command("{CLOCK}", {unit}, Exactly, 0)'], [
-        f'Set Switch("{OUT}", clear)', f'Set Switch("{SLAIN}", set)'], "boss is dead")
-    waiting = [open_, alive, f'Switch("{OUT}", not set)']
-    add(CLOCK, waiting, [f'Set Deaths("{CLOCK}", "{SETTLE}", Add, 1)', again], "boss waits")
-    for count in range(1, d.players + 1):
-        add(CLOCK, [*waiting, f'Deaths("{CLOCK}", "{SETTLE}", At least, {SETTLED})', f'Deaths("{CLOCK}", "{PARTY}", Exactly, {count})'], [
-            f"Set Alliance Status({team}, Ally)", f'Create Unit("{CLOCK}", {unit}, 1, "boss")',
-            f'Modify Unit Hit Points("{CLOCK}", {unit}, {boss.shown(d.boss["hp"], count)[0]}, 0, "boss")',
-            f'Set Switch("{OUT}", set)'], f"boss for {count}")
-    add(CLOCK, [f'Switch("{OUT}", set)', f'Command("{CLOCK}", {unit}, At least, 1)', f'Bring("{CLOCK}", {unit}, "boss", Exactly, 0)'], [
-        f'Move Unit("{CLOCK}", {unit}, All, "Anywhere", "boss")', again], "boss stays")
+    add(CLOCK, [on(out), f"Command({P7}, {unit}, Exactly, 0)"], [flip(out, "clear"), flip(slain, "set")], f"boss {n} is dead")
+    waiting = [open_, off(slain), off(out)]
+    add(CLOCK, waiting, [mark(SETTLE, 1, P7, "Add"), AGAIN], f"boss {n} waits")
+    ready = [*waiting, marked(SETTLE, SETTLED, P7, "At least")]
+    arrive = [f"Set Alliance Status({pen.team}, Ally)", f'Create Unit({P7}, {unit}, 1, "{box}")']
+    done = [flip(out, "set"), mark(SETTLE, 0, P7), mark(PARTY, 0, P7)]
+    if len(set(one["hp"])) == 1:
+        add(CLOCK, ready, [*arrive, *done], f"boss {n} comes")
+    else:                       # bend.headcount 일 때만. 트리거는 가장 큰 체력의 몇 % 로만 바꿀 수 있다
+        for count in range(1, d.players + 1):
+            add(CLOCK, [*ready, marked(PARTY, count, P7)], [
+                *arrive, f'Modify Unit Hit Points({P7}, {unit}, {boss_percent(one, count)}, 0, "{box}")', *done], f"boss {n} for {count}")
+    add(CLOCK, [on(out), f"Command({P7}, {unit}, At least, 1)", f'Bring({P7}, {unit}, "{box}", Exactly, 0)'], [
+        f'Move Unit({P7}, {unit}, All, "Anywhere", "{box}")', AGAIN], f"boss {n} stays")
     # 다음 구간의 폭탄은 아직 꺼져 있다. 돌려보내지 않으면 끝까지 걸어가 버린다
-    add(people, [open_, alive, f'Bring({me}, {runner}, "{there}", At least, 1)'], [
-        say("blocked"), f'Move Unit({me}, {runner}, All, "{there}", "entry {n}")', f'Center View("entry {n}")', again], "boss first")
-    add(people, [f'Switch("{SLAIN}", set)'], [say("down")], "boss down")
+    add(pen.people, [open_, off(slain), pen.at(there)], [
+        *pen.tell(one, "blocked"), f'Move Unit({ME}, {pen.kind}, All, "{there}", "entry {n}")', f'Center View("entry {n}")', AGAIN], f"boss {n} first")
+    add(pen.people, [on(slain)], pen.tell(one, "down"), f"boss {n} down")
 
 
-def triggers(d: Design, spare: int = 0, extra: str = "") -> str:
-    text, people = d.text, humans(d)
-    team, runner = quote(text["force_players"]), quote(d.units["runner"])
-    me = '"Current Player"'
-    say = lambda key, **kw: f"Display Text Message(Always Display, {quote(text[key].format(**kw))})"
-    tell = lambda key: f"Display Text Message(Always Display, {quote(d.boss['text'][key].format(name=d.boss['text']['name']))})"
-    alive = lambda where: f'Bring({team}, {runner}, "{where}", At least, 1)'
-    dead = f"Command({me}, {runner}, Exactly, 0)"
-    mark = lambda unit, value: f'Set Deaths({me}, "{unit}", Set To, {value})'
-    marked = lambda unit, value: f'Deaths({me}, "{unit}", Exactly, {value})'
-    fresh, again = f'Deaths({me}, "{FRESH}", At least, 1)', "Preserve Trigger()"
-    # 선택 항목 eud_speed. 빠르기는 유닛이 생길 때 정해진다. 그래서 표를 고친 다음에 유닛을 만든다
-    walk = lambda n: pace.writes(d.units["runner"], d.eud_speed["speeds"][n - 1], n == 1) if n == 1 and d.eud_speed or d.shifted(n) else []
-    fresh_unit = lambda n, count: [f"Remove Unit({me}, {runner})", f'Create Unit({me}, {runner}, {count}, "entry {n}")', f'Center View("entry {n}")']
-    out = scmap.hyper_triggers(CLOCK)
+def gather(pen: Pen) -> None:
+    """한 명이 아니라 여럿이 와야 넘어가는 규칙(rules.advance 가 one 이 아닐 때).
 
-    def add(owners, conditions, actions, name):
-        out.append(trigger(owners, conditions, [*actions, f'Comment("{name}")']))
+    닿은 사람은 다음 안전지대에 붙들어 둔다. 다음 구간의 폭탄이 아직 꺼져 있어서, 놓아두면 끝까지 걸어가 버린다. 사람마다 자기 칸(HOLD)에
+    닿았는지 적고, 판정마다 P7 칸에 도착한 사람, 오는 중인 사람, 판에 있는 사람을 새로 센다. 나간 사람은 저절로 빠진다."""
+    d, add, people = pen.d, pen.add, pen.people
+    bodies = max([1, *(d.beacon(n) for n in d.steps)])
+    for n in d.steps:
+        there, here = pen.spot(n + 1), on(f"Switch{n}")
+        come = [here, marked(HOLD, 0), pen.at(there), *pen.slain(n)]
+        if first := pen.score("first", "Add", 1):
+            add(people, [*come, off(FIRST)], [*first, flip(FIRST, "set"), AGAIN], f"first to {n + 1}")
+        add(people, come, [mark(HOLD, 1), f'Move Unit({ME}, {pen.kind}, All, "Anywhere", "{there}")', *pen.say("wait"), AGAIN], f"reach {n + 1}")
+        for have in range(1, bodies + 1):
+            add(people, [here, marked(HOLD, 1), f"Command({ME}, {pen.kind}, Exactly, {have})", f'Bring({ME}, {pen.kind}, "{there}", At most, {have - 1})'],
+                [f'Move Unit({ME}, {pen.kind}, All, "Anywhere", "{there}")', AGAIN], f"stay in {n + 1} with {have}")
+    count = lambda unit: [mark(unit, 1, P7, "Add"), AGAIN]
+    add(people, ["Always()"], count(ALL), "count all")
+    add(people, [marked(HOLD, 1), pen.alive], count(HERE), "count here")
+    add(people, [marked(HOLD, 0), pen.alive], count(LATE), "count late")
+    if d.endless or d.lives[0]:         # 곧 다시 나올 사람도 오는 중이다
+        add(people, [marked(HOLD, 0), pen.dead, *([] if d.endless else [f"Accumulate({ME}, At least, 1, ore)"])], count(LATE), "count back soon")
 
-    add(BOMBER, ["Always()"], [f"Set Alliance Status({team}, Ally)"], "bombs are allies")
-    # 첫 안내문을 읽을 틈을 두고 연다.
-    add(BOMBER, [f"Elapsed Time(At least, {OPEN_AFTER})"], ['Set Switch("Switch1", set)'], "open stage 1")
-    add(people, ["Always()"], [
-        f"Set Alliance Status({team}, Ally)", f'Set Alliance Status("{BOMBER}", Ally)',
-        f"Set Resources({me}, Set To, 0, ore)", f"Set Resources({me}, Set To, 1, gas)", *walk(1),
-        f'Create Unit({me}, {runner}, 1, "entry 1")', 'Center View("entry 1")',
-        say("welcome", title=text["title"]), f'Set Mission Objectives({quote(text["objectives"])})'], "start")
-    # 사람 수에 맞춘 여분 목숨. 첫 스테이지가 열리기 전이라 아직 아무도 안 죽었다.
-    for count, lives in enumerate(d.lives, 1):
-        if lives:
+    strict = d.rules["short"] == "lose"
+    if not strict:              # 모자라도 남은 사람이 다 왔으면 간다
+        add(CLOCK, [marked(HERE, 1, P7, "At least"), marked(LATE, 0, P7)], [flip(READY, "set"), AGAIN], "everyone left is here")
+    if strict or d.rules["advance"] != "all":
+        for there in range(1, d.players + 1):
+            add(CLOCK, [marked(ALL, there, P7), marked(HERE, d.need(there), P7, "At least")], [flip(READY, "set"), AGAIN], f"enough of {there}")
+    for n in d.steps:
+        last = n == pen.last
+        add(CLOCK, [on(READY), on(f"Switch{n}")], [flip(READY, "clear"), flip(FIRST, "clear"), flip(f"Switch{n}", "clear"),
+                                                 *([flip(CLEARED, "set")] if last else [flip(f"Switch{n + 1}", "set"), *walk(d, n + 1)])], f"go to {n + 1}")
+    if strict:
+        for there in range(1, d.players + 1):
+            for here in range(d.need(there)):
+                add(CLOCK, [marked(ALL, there, P7), marked(HERE, here, P7), marked(LATE, d.need(there) - 1 - here, P7, "At most"), off(CLEARED)],
+                    [flip(FAILED, "set")], f"too few of {there} with {here}")
+        add(people, [on(FAILED)], [*pen.say("lose"), "Defeat()"], "too few")
+    add(CLOCK, ["Always()"], [mark(ALL, 0, P7), mark(HERE, 0, P7), mark(LATE, 0, P7), AGAIN], "count again")
+
+
+def walk(d: Design, n: int) -> list[str]:
+    """선택 항목 eud_speed. 빠르기는 유닛이 생길 때 정해진다. 그래서 표를 고친 다음에 유닛을 만든다."""
+    return pace.writes(d.units["runner"], d.eud_speed["speeds"][n - 1], n == 1) if n == 1 and d.eud_speed or d.shifted(n) else []
+
+
+def together(pen: Pen) -> None:
+    """함께 가는 놀이. 한 구간씩 열리고, 비콘에서 모두 되살아난다."""
+    d, add, people, kind = pen.d, pen.add, pen.people, pen.kind
+    lives, scaled, one = d.lives[0], len(set(d.lives)) > 1, d.rules["advance"] == "one"
+    renew = lambda n, count: [f"Remove Unit({ME}, {kind})", *pen.make(n, count)]
+    # 사람 수에 맞춘 여분 목숨(bend.headcount). 첫 스테이지가 열리기 전이라 아직 아무도 안 죽었다.
+    for count, given in enumerate(d.lives, 1):
+        if scaled and given:
             add(people, [f"Elapsed Time(At least, {COUNT_AT[0]})", f"Elapsed Time(At most, {COUNT_AT[1]})",
-                         f"Command({team}, {runner}, Exactly, {count})"], [
-                f"Set Resources({me}, Set To, {lives}, ore)", f'Set Switch("Switch{HEADS + count}", set)',
-                say("lives", lives=lives)], f"{count} players")
+                         f"Command({pen.team}, {kind}, Exactly, {count})"], [
+                f"Set Resources({ME}, Set To, {given}, ore)", flip(f"Switch{HEADS + count}", "set"), *pen.say("lives", lives=given)], f"{count} players")
 
     # 도착은 부활이나 패배보다 먼저 본다. 같은 순간에 겹치면 이긴 쪽으로 친다.
-    slain = lambda n: [f'Switch("{SLAIN}", set)'] if d.boss and d.boss["stage"] == n else []
-    add(people, [alive("goal"), *slain(len(d.steps))], [say("win"), "Victory()"], "win")
+    goal = [pen.at("goal", pen.team), *pen.slain(pen.last)] if one else [on(CLEARED)]
+    add(people, goal, [*pen.say("win"), "Victory()"], "win")
 
-    # 넘어가는 트리거는 사람이 가진다. P8 은 늘 Wait 에 걸려 있다.
-    for n in d.steps:
+    # 넘어가는 트리거는 사람이 가진다. P8 은 늘 Wait 에 걸려 있다. 먼저 닿은 횟수를 세는 맵이면 닿은 그 사람이 넘긴다
+    first = pen.score("first", "Add", 1)
+    for n in d.steps if one else ():
         if n > 1:
-            add(people, [f'Switch("Switch{n - 1}", set)', alive(f"entry {n}"), *slain(n - 1)], [
-                f'Set Switch("Switch{n - 1}", clear)', f'Set Switch("Switch{n}", set)', *walk(n)], f"go to {n}")
+            add(people, [on(f"Switch{n - 1}"), pen.at(f"entry {n}", ME if first else pen.team), *pen.slain(n - 1)], [
+                flip(f"Switch{n - 1}", "clear"), flip(f"Switch{n}", "set"), *walk(d, n), *first], f"go to {n}")
     for n in d.steps:
-        acts = [say("stage", n=n, name=d.names[n]), f"Set Resources({me}, Set To, {n}, gas)"]
+        acts = [*pen.say("stage", n=n, name=d.names[n]), f"Set Resources({ME}, Set To, {n}, gas)", *(pen.see(n) if n > 1 else [])]
+        acts += [] if one else [mark(HOLD, 0)]
         if d.shifted(n):    # 옛 빠르기로 걷는 유닛이 남지 않게 모두 지우고 새로 준다. 표는 위의 go to 가 이미 고쳤다
-            acts.append(f"Display Text Message(Always Display, {quote(d.eud_speed['text']['faster' if d.shifted(n) > 0 else 'slower'])})")
-            acts += [say("checkpoint", bodies=d.beacon(n)), *fresh_unit(n, d.beacon(n)), mark(FRESH, 2)] if d.beacon(n) else [mark(SWAP, 1)]
+            acts += pen.show(d.eud_speed["text"]["faster" if d.shifted(n) > 0 else "slower"])
+        if d.beacon(n):
+            acts += pen.say("checkpoint", bodies=d.beacon(n))
+        if n in d.swaps:
+            acts += pen.say("swap")
+        if d.beacon(n) and (d.shifted(n) or n in d.swaps):
+            acts += [*renew(n, d.beacon(n)), mark(FRESH, 2)]
         elif d.beacon(n):   # 살아 있는 유닛은 불러오고, 모자란 만큼은 아래 revive 가 만든다
-            acts += [say("checkpoint", bodies=d.beacon(n)), f'Move Unit({me}, {runner}, All, "Anywhere", "entry {n}")',
-                     f'Center View("entry {n}")', mark(FRESH, 1)]
-        if slain(n):
-            acts += [tell("appear"), f'Set Deaths("{CLOCK}", "{PARTY}", Add, 1)']
-        add(people, [f'Switch("Switch{n}", set)'], acts, f"enter {n}")
+            acts += [f'Move Unit({ME}, {kind}, All, "Anywhere", "entry {n}")', f'Center View("entry {n}")', mark(FRESH, 1)]
+        elif d.shifted(n):
+            acts.append(mark(SWAP, 1))
+        if n in d.bosses:
+            acts += [*pen.tell(d.bosses[n], "appear"), mark(PARTY, 1, P7, "Add")]
+        add(people, [on(f"Switch{n}")], acts, f"enter {n}")
     # 비콘이 아닌 곳에서는 살아 있던 만큼만 새로 준다. 지운 유닛은 이번 판정이 끝나야 셈에서 빠지므로 SWAP 을 바로 내려 두 번 만들지 않는다
     for n in d.steps:
         if d.shifted(n) and not d.beacon(n):
             most = max([1, *(d.beacon(k) for k in d.steps if k < n)])
             for have in range(1, most + 1):
-                add(people, [marked(SWAP, 1), f'Switch("Switch{n}", set)', f"Command({me}, {runner}, {'At least' if have == most else 'Exactly'}, {have})"], [
-                    *fresh_unit(n, have), mark(SWAP, 0), again], f"new speed {n} for {have}")
+                add(people, [marked(SWAP, 1), on(f"Switch{n}"), f"Command({ME}, {kind}, {'At least' if have == most else 'Exactly'}, {have})"], [
+                    *renew(n, have), mark(SWAP, 0), AGAIN], f"new speed {n} for {have}")
     if any(d.shifted(n) and not d.beacon(n) for n in d.steps):
-        add(people, [marked(SWAP, 1)], [mark(SWAP, 0), again], "nobody to swap")
+        add(people, [marked(SWAP, 1)], [mark(SWAP, 0), AGAIN], "nobody to swap")
     for n in d.steps:
         for have in range(d.beacon(n)):     # 모자란 만큼 채운다. FRESH 를 바로 바꿔 두 번 만들지 않는다
-            add(people, [marked(FRESH, 1), f'Switch("Switch{n}", set)',
-                         f"Command({me}, {runner}, Exactly, {have})"], [
-                f'Create Unit({me}, {runner}, {d.beacon(n) - have}, "entry {n}")', mark(FRESH, 2), again],
-                f"revive {n} from {have}")
-    for count, lives in enumerate(d.lives, 1):
-        if lives:
-            add(people, [fresh, f'Switch("Switch{HEADS + count}", set)'], [
-                f"Set Resources({me}, Set To, {lives}, ore)", again], f"refill {count}")
-    add(people, [fresh], [mark(FRESH, 0), again], "revived")
-    for n in d.steps:
-        add(people, [f'Switch("Switch{n}", set)', dead, f"Accumulate({me}, At least, 1, ore)"], [
-            f"Set Resources({me}, Subtract, 1, ore)", f'Create Unit({me}, {runner}, 1, "entry {n}")',
-            f'Center View("entry {n}")', say("respawn"), again], f"respawn {n}")
-    add(people, [dead, f"Accumulate({me}, Exactly, 0, ore)", marked(TOLD, 0)], [
-        say("out"), mark(TOLD, 1), again], "out")
-    add(people, [f"Command({me}, {runner}, At least, 1)"], [mark(TOLD, 0), again], "back")
+            add(people, [marked(FRESH, 1), on(f"Switch{n}"), f"Command({ME}, {kind}, Exactly, {have})"], [
+                pen.make(n, d.beacon(n) - have)[0], mark(FRESH, 2), AGAIN], f"revive {n} from {have}")
+    fresh = marked(FRESH, 1, ME, "At least")
+    for count, given in enumerate(d.lives, 1):
+        if scaled and given:
+            add(people, [fresh, on(f"Switch{HEADS + count}")], [f"Set Resources({ME}, Set To, {given}, ore)", AGAIN], f"refill {count}")
+    add(people, [fresh], [*([f"Set Resources({ME}, Set To, {lives}, ore)"] if lives and not scaled else []), mark(FRESH, 0), AGAIN], "revived")
+    for n in d.steps if d.endless or max(d.lives) else ():
+        pay = ([f"Accumulate({ME}, At least, 1, ore)"], [f"Set Resources({ME}, Subtract, 1, ore)"]) if not d.endless else ([], [])
+        add(people, [on(f"Switch{n}"), pen.dead, *pay[0]], [*pay[1], *pen.make(n, 1), *pen.score("deaths", "Add", 1), *pen.say("respawn"), AGAIN], f"respawn {n}")
+    if not d.endless:
+        add(people, [pen.dead, f"Accumulate({ME}, Exactly, 0, ore)", marked(TOLD, 0)], [
+            *pen.score("deaths", "Add", 1), *pen.say("out"), mark(TOLD, 1), AGAIN], "out")
+        add(people, [pen.alive], [mark(TOLD, 0), AGAIN], "back")
+    if d.rules["minutes"]:
+        add(people, ["Countdown Timer(At most, 0)", "Elapsed Time(At least, 10)"], [*pen.say("timeup"), "Defeat()"], "time is up")
+    if not one:
+        gather(pen)
+    if d.bosses:
+        # 같은 세력이어도 세력 동맹을 꺼 두어 처음에는 서로 적이다. 폭탄이 나올 때 보스가 거기로 덤비지 않게 한다
+        for me, other in ((CLOCK, BOMBER), (BOMBER, CLOCK)):
+            add(me, ["Always()"], [f'Set Alliance Status("{other}", Ally)'], f"{other} is an ally")
+    for n, spec in d.bosses.items():
+        boss_triggers(pen, n, spec)
+
+
+def triggers(d: Design, spare: int = 0, extra: str = "") -> str:
+    pen, text = Pen(d), d.text
+    add, people, team, kind = pen.add, pen.people, pen.team, pen.kind
+    pen.out += scmap.hyper_triggers(CLOCK)
+    board = [f'Leader Board Points({quote(text["board"])}, Custom)', "Leaderboard Computer Players(disabled)"] if "board" in d.raw else []
+    timer = [f"Set Countdown Timer(Set To, {scmap.game_ticks(d.rules['minutes'] * 60)})"] if d.rules["minutes"] else []
+    add(BOMBER, ["Always()"], [f"Set Alliance Status({team}, Ally)", *board, *timer], "bombs are allies")
+    if not d.race:              # 첫 안내문을 읽을 틈을 두고 연다. 경주는 처음부터 모든 구간이 돈다
+        add(BOMBER, [f"Elapsed Time(At least, {OPEN_AFTER})"], [flip("Switch1", "set")], "open stage 1")
+    ore = 0 if len(set(d.lives)) > 1 else d.lives[0]
+    add(people, ["Always()"], [
+        f"Set Alliance Status({team}, Ally)", f'Set Alliance Status("{BOMBER}", Ally)',
+        f"Set Resources({ME}, Set To, {ore}, ore)", f"Set Resources({ME}, Set To, 1, gas)", *walk(d, 1), *pen.make(1, 1), *pen.see(1),
+        *([mark(HOLD, 1), mark(race.HOME, 1), *pen.score("stage", "Set To", 1)] if d.race else []),
+        *pen.say("welcome", title=text["title"]), *(pen.say("lives", lives=ore) if ore else []),
+        f'Set Mission Objectives({quote(text["objectives"])})'], "start")
+    (race.triggers if d.race else together)(pen)
 
     # 여분 목숨이 있으면 바로 되살아나므로 전멸이 이어질 때만 진다.
-    add(people, [f"Command({team}, {runner}, Exactly, 0)"], [
-        f'Set Deaths({me}, "{IDLE}", Add, 1)', again], "nobody alive")
-    add(people, [f"Command({team}, {runner}, At least, 1)"], [mark(IDLE, 0), again], "somebody alive")
-    add(people, [f'Deaths({me}, "{IDLE}", At least, {LOSE_AFTER})'], [say("lose"), "Defeat()"], "lose")
+    if not d.endless:
+        add(people, [f"Command({team}, {kind}, Exactly, 0)"], [mark(IDLE, 1, ME, "Add"), AGAIN], "nobody alive")
+        add(people, [f"Command({team}, {kind}, At least, 1)"], [mark(IDLE, 0), AGAIN], "somebody alive")
+        add(people, [marked(IDLE, LOSE_AFTER, ME, "At least")], [*pen.say("lose"), "Defeat()"], "all dead")
 
-    if d.boss:
-        boss_triggers(d, add, tell)
-    out += [bomb_trigger(d, n, boxes) for n, boxes in d.bombs(spare).items()]
+    bombs = d.bombs(spare)
+    if d.clocked:
+        clock.triggers(pen, bombs)
+    else:
+        pen.out += [bomb_trigger(pen, n, boxes) for n, boxes in bombs.items()]
     if extra.strip():
-        for hole, name in (("{players}", team), ("{bombs}", quote(text["force_bombs"])), ("{runner}", runner)):
+        for hole, name in (("{players}", team), ("{bombs}", quote(text["force_bombs"])), ("{runner}", quote(d.units["runner"]))):
             extra = extra.replace(hole, name[1:-1])
-        out.append(extra.strip())
-    return ("\n\n//" + "-" * 65 + "//\n\n").join(out) + "\n"
+        pen.out.append(extra.strip())
+    return ("\n\n//" + "-" * 65 + "//\n\n").join(pen.out) + "\n"
 
 
 def briefing(d: Design) -> str:
     lines = [f'\tShow Portrait({quote(d.units["runner"])}, 0);',
              f'\tMission Objectives({quote(plain(d.text["objectives"]))});']     # 브리핑에는 색을 넣지 않는다
-    for text in [*d.text["briefing"], *([d.boss["text"]["briefing"].format(name=d.boss["text"]["name"])] if d.boss else []),
+    for text in [*d.text["briefing"], *(one["text"]["briefing"].format(name=one["text"]["name"]) for one in d.bosses.values()),
                  *([d.eud_speed["text"]["briefing"]] if d.eud_speed else [])]:
         pause = 1500 + 90 * len(text)
         lines += [f"\tText Message({quote(text)}, {pause});", f"\tWait({pause});"]
@@ -246,21 +291,29 @@ class Map:
 
 
 def paint(m: Map, d: Design) -> None:
-    """장식 지형을 ISOM 으로 칠해 기슭을 살리고, 그 위에 길을 얹고, 장식 땅에만 두대드를 흩는다."""
+    """장식 지형을 ISOM 으로 칠해 기슭을 살리고, 그 위에 길과 네모로 까는 장식(rect)을 얹고, 장식 땅에만 두대드를 흩는다."""
     tileset, rng = TILESETS.index(d.raw["tileset"]), random.Random(json.dumps(d.rows))
     brush, grounds = m.cli.terrain_types(), scmap.terrain_types_table(tileset)
+    square = {c: g for c, g in d.raw["scenery"].items() if c in d.raw.get("rect", "")}
     for c, ground in d.raw["scenery"].items():
+        if c in square:
+            continue
         m.cli.isom_batch([(x, y, brush[ground], 1) for (x, y), v in d.at.items() if v == c and x % 2 == 0])
     grid, props = m.cli.tiles(), scmap.tileset_tiles(m.cli, tileset)
     whole = {}                  # (바닥, 짝홀) → 어디나 걸을 수 있는 변종들
-    for c, ground in d.raw["floor"].items():
+    for ground in {g for z in d.zones for c, g in z.items() if c != "from"} | set(square.values()):
         for side in (0, 1):
             group = int(grounds[ground]["groups"][side])
-            whole[c, side] = [t for t in range(group * 16, group * 16 + 16) if props.get(t, (0,) * 5)[4] == 0xFFFF]
+            whole[ground, side] = [t for t in range(group * 16, group * 16 + 16) if props.get(t, (0,) * 5)[4] == 0xFFFF]
     pick = {}
-    for x, y in d.path_tiles:
-        c = d.at[x, y]
-        c = "bomb" if c.isdigit() else "pad"
+    ground_at = {(x, y): square[c] for (x, y), c in d.at.items() if c in square}
+    ground_at |= {p: d.zones[0]["bomb" if d.at[p].isdigit() else "pad"] for p in d.path_tiles}      # 거절된 설계를 그릴 때는 끊긴 길도 있다
+    for n in range(1, len(d.letters) + 1):
+        ground_at |= dict.fromkeys(d.pad_tiles(n), d.zone(d.letters[n - 1])["pad"])
+    for n in d.lanes:
+        ground_at |= {p: d.zone(d.letters[n - 1])["bomb" if d.at[p].isdigit() else "pad"] for p in d.shape(n)}
+    ground_at |= {one["at"]: d.zone(d.letters[n - 1])["pad"] for n, one in d.bosses.items()}
+    for (x, y), c in sorted(ground_at.items()):
         if (c, x // 2, y) not in pick:      # 두 칸이 한 짝이라 변종 번호가 같아야 그림이 이어진다
             choice = [t & 15 for t in whole[c, 0] if t & 15 in {q & 15 for q in whole[c, 1]}]
             pick[c, x // 2, y] = rng.choice(choice[:4] * 5 + choice)    # 앞쪽 변종이 무늬가 고르다
@@ -306,7 +359,9 @@ def check_ground(cli, d: Design) -> None:
 
 
 def eyes(d: Design) -> list[tuple[int, int]]:
-    """길을 모두 밝힐 Map Revealer 자리. 아직 어두운 길을 가장 많이 밝히는 자리부터 고른다."""
+    """처음부터 다 보이는 맵(reveal 이 all)에서 길을 모두 밝힐 자리. 아직 어두운 길을 가장 많이 밝히는 자리부터 고른다."""
+    if d.raw.get("reveal", {}).get("how") != "all":
+        return []
     dark, out = set(d.path_tiles), []
     spots = [(x, y) for x, y in sorted(d.path_tiles) if x % 3 == 0 and y % 3 == 0]
     near = {s: {p for p in dark if (p[0] - s[0]) ** 2 + (p[1] - s[1]) ** 2 <= SIGHT ** 2} for s in spots}
@@ -334,8 +389,9 @@ def objects(d: Design, places, table: dict, more_units=()) -> str:
         if d.beacon(n):
             unit(d.units["beacon"], *middle(d.pad(n)), 12)
     unit(d.units["goal"], *middle(goal), 12)
-    for p in range(1, d.players + 1):       # 코스 전체가 판단 재료이고, 죽은 사람은 구경해야 한다
-        for tx, ty in eyes(d):
+    lit = eyes(d)
+    for p in range(1, d.players + 1):
+        for tx, ty in lit:
             unit("Map Revealer", tx, ty, p)
     for kind, tx, ty, owner in more_units:
         unit(kind, tx, ty, owner)
@@ -358,16 +414,34 @@ def close_all(m: Map) -> None:
         m.edit("unitdef", "set", m.cli.path, unit, "--buildable", "none", "--uses-default", "none")
 
 
-def dress_boss(m: Map, d: Design) -> None:
-    """보스의 이름과 체력. 이름만 적으면 게임에 안 나와서 기본값을 끈다. 끄면 무기 피해도 맵의 것을 쓰므로 함께 적는다."""
-    path, unit, name = m.cli.path, d.boss["unit"], d.boss["text"]["name"]
-    m.edit("unitdef", "set", path, unit, "--name", name, korean=True)
-    m.edit("unitdef", "set", path, unit, "--default", "off", "--hp", max(d.boss["hp"]), "--shields", 0, "--armor", 0)
+def dress(m: Map, d: Design) -> None:
+    """이름과 보스의 체력. 이름만 적으면 게임에 안 나와서 기본값을 끈다. 끄면 능력치도 맵의 것을 쓰므로 원래 값을 함께 적는다."""
+    path = m.cli.path
+    named = {one["unit"]: (one["text"]["name"], max(one["hp"])) for one in d.bosses.values()}
+    if d.text.get("runner_name"):
+        named[d.units["runner"]] = (d.text["runner_name"], None)
+    if not named:
+        return
+    stats = {v["name"]: v for v in json.loads(m.cli.run("unit-stats", m.cli.install, "--json")).values()}
+    for unit, (name, hp) in named.items():
+        now = stats[unit]
+        hp, shields, armor = (hp, 0, 0) if hp else (now["hp"], now["shields"], now["armor"])
+        m.edit("unitdef", "set", path, unit, "--name", name, korean=True)
+        m.edit("unitdef", "set", path, unit, "--default", "off", "--hp", hp, "--shields", shields, "--armor", armor)
     m.edit("unitdef", "sync-weapons", path, m.cli.install)
-    saved = m.cli.run("unitdef", "get", path, unit)
-    for want in (rf"표시 이름: {re.escape(name)} ", r"기본값 +: 아니오", rf"체력 +: {max(d.boss['hp'])} ", r"방패 +: 0\n", r"방어력 +: 0\n"):
-        if not re.search(want, saved):
-            raise ValueError(f"저장된 맵의 보스가 설계와 다릅니다: {want}\n{saved}")
+    for unit, (name, hp) in named.items():
+        saved = m.cli.run("unitdef", "get", path, unit)
+        for want in (rf"표시 이름: {re.escape(name)} ", r"기본값 +: 아니오", *([rf"체력 +: {hp} ", r"방패 +: 0\n", r"방어력 +: 0\n"] if hp else [])):
+            if not re.search(want, saved):
+                raise ValueError(f"저장된 맵의 {unit} 이 설계와 다릅니다: {want}\n{saved}")
+
+
+def check_sounds(m: Map, d: Design) -> None:
+    """설치본에 없는 소리를 적으면 게임에서 아무 소리도 안 난다."""
+    for key, path in d.raw.get("sounds", {}).items():
+        found = subprocess.run([m.cli.cli, "has-asset", m.cli.install, path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if "있음" not in found.stdout:
+            raise Refused([f"sounds.{key}: {path} 이 설치본에 없습니다. sound\\Misc\\Button.wav 처럼 있는 소리를 적으세요"])
 
 
 def check_speed_table(m: Map, d: Design, table: dict, more_units: list, extra: str) -> None:
@@ -376,7 +450,7 @@ def check_speed_table(m: Map, d: Design, table: dict, more_units: list, extra: s
     mine = stats[str(table[runner])]["flingy"]
     if mine != pace.WALK[runner][0]:
         raise ValueError(f"{runner} 의 flingy 번호가 {pace.WALK[runner][0]} 이 아니라 {mine} 입니다. pace.py 의 표를 고치세요")
-    named = {*d.units.values(), *(kind for kind, *_ in more_units), *re.findall(r'"([^"\n]+)"', extra), *([d.boss["unit"]] if d.boss else [])}
+    named = {*d.units.values(), *(kind for kind, *_ in more_units), *re.findall(r'"([^"\n]+)"', extra), *(b["unit"] for b in d.bosses.values())}
     if both := sorted(u for u in named - {runner} if str(table.get(u)) in stats and stats[str(table[u])]["flingy"] == mine):
         raise Refused([f"{', '.join(both)} 는 조종 유닛 {runner} 와 빠르기를 적는 자리(flingy {mine})가 같아 함께 바뀝니다. 다른 유닛을 쓰세요"])
 
@@ -454,6 +528,7 @@ def build(d: Design, out: str, install: str | None = None, extra: str = "", more
         more_places, more_units = extra_objects(d, table, more, {p[0] for p in places})
         if d.eud_speed:
             check_speed_table(m, d, table, more_units, extra)
+        check_sounds(m, d)
         paint(m, d)
         check_ground(m.cli, d)
         for p in range(1, 9):
@@ -461,15 +536,12 @@ def build(d: Design, out: str, install: str | None = None, extra: str = "", more
             m.edit("player", "set", path, p, "--race", "terran" if human else "zerg",
                    "--slot", "열림" if human else "컴퓨터" if p > 6 else "닫힘", "--force", 1 if p <= 6 else 2)
         for number, key in ((1, "force_players"), (2, "force_bombs")):
-            m.edit("force", "set", path, number, "--name", text[key], "--allied-victory", "on",
+            m.edit("force", "set", path, number, "--name", text[key], "--allied-victory", "off" if d.race else "on",
                    "--shared-vision", "on", "--random-allies", "off", "--randomize-start", "off", korean=True)
         m.edit("map", "name", path, text["title"], korean=True)
         m.edit("map", "description", path, about.replace("\n", "\r\n"), korean=True)
         m.file("object", "paste", objects(d, places + more_places, table, more_units), 0, 0)
-        if text["runner_name"]:
-            m.edit("unitdef", "set", path, d.units["runner"], "--name", text["runner_name"], korean=True)
-        if d.boss:
-            dress_boss(m, d)
+        dress(m, d)
         close_all(m)
         m.file("trigger", "apply", script)
         m.file("briefing", "apply", briefing(d))
@@ -490,8 +562,10 @@ def fit(d: Design, units: dict, stages: list) -> None:
     박자는 84ms 씩만 바뀌어 딱 맞지 않는다. 남은 차이는 다음 스테이지로 넘겨 끝까지 깰 확률을 맞춘다."""
     def lived(way, runner):
         m = course.measure(*way, runner, d.pace(n))
-        return m, course.survive(*way, runner, m["slack"], (200,), d.pace(n))[200] if m["slack"] >= LIMITS["slack"] else -1
+        return m, course.survive(*way, runner, m["slack"], (200,), d.pace(n))[200] if m["slack"] >= 1 else -1
 
+    if d.mixed:
+        raise ValueError("비콘에서 유닛이 바뀌는 맵에는 --beat fit 을 쓸 수 없습니다. 스테이지마다 박자를 적으세요")
     new, over = d.changed(units=units), 0.0
     new.faults = []
     new.check_plain()
@@ -499,6 +573,8 @@ def fit(d: Design, units: dict, stages: list) -> None:
         raise Refused(new.faults)
     ratio = new.lag() / d.lag()         # 느려진 만큼의 앞뒤만 살펴본다
     for n in d.steps:
+        if d.walks(n):          # 장애물의 빠르기는 그대로라 박자만으로 못 맞춘다
+            continue
         want, (floor, start, goal, waves) = lived(d.course(n), d.units["runner"])[1], new.course(n)
         tried, best = set(), None
         for part in range(round(14 * ratio), round(24 * ratio) + 1):
@@ -506,8 +582,10 @@ def fit(d: Design, units: dict, stages: list) -> None:
             if waits in tried:
                 continue
             tried.add(waits)
-            m, now = lived((floor, start, goal, [(cells, wait) for (cells, _), wait in zip(waves, waits)]), units["runner"])
-            if now > 0 and m["dash"] <= LIMITS["dash"]:
+            way = course.Beat((cells, wait) for (cells, _), wait in zip(waves, waits))
+            way.clocked, way.loop = waves.clocked, way.period()
+            m, now = lived((floor, start, goal, way), units["runner"])
+            if now > 0 and m["dash"] <= play.DASH:
                 off = over + math.log(now / want)
                 if best is None or abs(off) < abs(best[0]):
                     best = off, waits
@@ -515,17 +593,19 @@ def fit(d: Design, units: dict, stages: list) -> None:
                     break
         if best:
             over = best[0]
-            stages[n - 1]["steps"] = [f"{s.rsplit(' ', 1)[0]} {w}" for s, w in zip(stages[n - 1]["steps"], best[1])]
+            stages[n - 1]["steps"] = [f"{role} {groups} {w}" for (role, groups, _), w in zip(d.steps[n], best[1])]
 
 
 def change(d: Design, a) -> Design:
     """옵션을 설계에 얹는다. 얹은 설계도 처음부터 다시 잰다."""
     units, stages, more = dict(d.raw["units"]), json.loads(json.dumps(d.raw["stages"])), {}
-    if d.boss:      # 보스가 정한 걸음을 stages 로 옮긴다. 그래야 --beat 가 실제로 쓰는 걸음을 바꾼다
-        spec = dict(d.raw["options"]["boss"])
-        stages[spec["stage"] - 1]["steps"] = list(spec.pop("steps", stages[spec["stage"] - 1]["steps"]))
-        more["options"] = {**d.raw["options"], "boss": {**spec, "hp": spec["hp"][:a.players or d.players]}}
-        d = d.changed(stages=stages, options={**d.raw["options"], "boss": spec})
+    if d.bosses:    # 보스가 정한 걸음을 stages 로 옮긴다. 그래야 --beat 가 실제로 쓰는 걸음을 바꾼다
+        given = d.raw["options"]["boss"]
+        specs = [dict(one) for one in (given if isinstance(given, list) else [given])]
+        for spec in specs:
+            stages[spec["stage"] - 1]["steps"] = list(spec.pop("steps", stages[spec["stage"] - 1]["steps"]))
+        d = d.changed(stages=stages, options={**d.raw["options"], "boss": specs})
+        more["options"] = {**d.raw["options"], "boss": [{**one, "hp": one["hp"][:a.players] if isinstance(one["hp"], list) and a.players else one["hp"]} for one in specs]}
     for option in a.unit:
         role, eq, unit = option.partition("=")
         if not eq or role not in units:
@@ -546,12 +626,24 @@ def change(d: Design, a) -> Design:
             if len(new) != len(old):
                 raise ValueError(f"스테이지 {n} 은 기다리는 시간이 {len(old)}개 필요합니다")
             stages[n - 1]["steps"] = [f"{what} {wait}" for (what, _), wait in zip(old, new)]
-    players = a.players or d.players
-    lives = d.lives[:players] + [0] * (players - len(d.lives))
+    players, lives = a.players or d.players, d.raw["lives"]
     if a.lives:
-        given = [int(v) for v in a.lives.split(",")]
-        lives = given if len(given) > 1 else given * players
-    return d.changed(units=units, stages=stages, players=players, lives=lives, asked=sorted({*d.asked, *a.asked}), **more)
+        lives = a.lives if a.lives == "endless" else int(a.lives)
+    elif isinstance(lives, list):
+        lives = lives[:players] + [0] * (players - len(lives))
+    if a.level:
+        more["level"] = a.level
+    if a.party or "party" in d.raw:
+        more["party"] = min(a.party or d.party, players)
+    rules = dict(d.raw.get("rules", {}))
+    for option in a.rule:
+        key, _, value = option.partition("=")
+        rules[key] = int(value) if value.isdigit() else value
+    if rules:
+        more["rules"] = rules
+    new = d.changed(units=units, stages=stages, players=players, lives=lives, **more)
+    new.against = list(a.against)
+    return new
 
 
 def report(d: Design, found: dict) -> None:
@@ -563,8 +655,9 @@ def report(d: Design, found: dict) -> None:
               + (f"   빠르기 {d.pace(n):.0%}" if d.eud_speed else "") + (f" (원래 박자대로 가면 {d.habits[n]:.0%} 가 삶)" if d.eud_speed and n in d.habits else ""))
     if d.eud_speed:
         print(f"이 맵은 EUD 를 씁니다(eud_speed). 조종 유닛의 flingy.dat {pace.WALK[d.units['runner']][0]}번 자리를 게임 중에 바꿉니다. 게임 판본을 타니 대상 게임에서 해 보세요.")
-    if fight := found.get("boss"):
-        print(f"보스 {d.boss['text']['name']} ({d.boss['unit']}, 스테이지 {d.boss['stage']}, 때릴 수 있는 칸 {fight['spots']}개)\n"
+    for n, fight in sorted(found.get("fights", {}).items()):
+        one = d.bosses[n]
+        print(f"보스 {one['text']['name']} ({one['unit']}, 스테이지 {n}, 때릴 수 있는 칸 {fight['spots']}개)\n"
               f"가만히 서서 때리면 많아야 {fight['stand']}대를 때리고 죽는다 (한 대 {fight['damage']})\n"
               "한 번 들어가   때리는 수   있는 시간(ms)   살 확률 " + " / ".join(f"{miss}ms" for miss in MISSES) + " 틀림")
         for v in fight["visits"]:
@@ -576,14 +669,12 @@ def report(d: Design, found: dict) -> None:
             for people, row in fight["people"].items():
                 print(f"{people:>3}  {row['hp']:>5}  {row['bodies']:>2}   {row['stand']:>12.0%}                 "
                       + " / ".join(f"{sum(row['after'][m].values()):>4.0%}" for m in MISSES) + f"   {row['ms'][200] / 1000:>6.0f}초")
-    if not found["odds"]:
+    if found["odds"]:
+        print("\n".join(play.table(d, found)))
+    else:
         print("못 건너는 스테이지가 있어 끝까지 깰 확률은 재지 않았습니다")
-        return
-    print("끝까지 깰 확률 (한꺼번에 뛰어들 때 ~ 한 명씩 나갈 때)\n사람  여분 목숨  안 보고 달리기만"
-          + "".join(f"  {miss}ms 틀림 " for miss in MISSES))
-    for people, odds in found["odds"].items():
-        print(f"{people:>3}   {d.lives[people - 1]:>5}     {odds['blind'] * 100:>10.0f}%    " + "".join(
-            f"  {odds['together'][m] * 100:>3.0f}~{odds['in_turn'][m] * 100:.0f}%   " for m in MISSES))
+    for line in dict.fromkeys(d.notes):
+        print("알림: " + line)
 
 
 def main() -> int:
@@ -593,9 +684,11 @@ def main() -> int:
     p.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="설계의 units 에 있는 역할을 바꾼다")
     p.add_argument("--beat", action="append", default=[], metavar="fit|N=x배|N=ms,ms,…",
                    help="폭탄 박자 (N 대신 all). fit 은 바꾼 조종 유닛에 맞춰 스테이지마다 다시 잡는다")
-    p.add_argument("--lives", metavar="N|N,N,…", help="여분 목숨. 하나면 모두 같게, 여럿이면 1명일 때부터 차례로")
-    p.add_argument("--asked", action="append", default=[], metavar="이름",
-                   help="사용자가 직접 바꿔 달라고 한 기준만 푼다: " + ", ".join(ASKED))
+    p.add_argument("--lives", metavar="N|endless", help="여분 목숨. 몇 명이 하든 같다")
+    p.add_argument("--level", choices=play.LEVELS, help="난이도. 그 난이도에 맞는지만 본다")
+    p.add_argument("--party", type=int, metavar="N", help="난이도를 맞출 사람 수")
+    p.add_argument("--rule", action="append", default=[], metavar="이름=값", help="설계의 rules 를 바꾼다. 예) advance=all, win=first")
+    p.add_argument("--against", action="append", default=[], metavar="설계", help="먼저 만든 맵의 설계. 이것과 닮아도 거절한다")
     p.add_argument("--players", type=int, metavar="N", help="최대 사람 수 (1~6)")
     p.add_argument("--extra-triggers", action="append", default=[], metavar="파일",
                    help="골격 트리거 뒤에 붙일 트리거 글. {players} {bombs} {runner} 를 쓸 수 있다")

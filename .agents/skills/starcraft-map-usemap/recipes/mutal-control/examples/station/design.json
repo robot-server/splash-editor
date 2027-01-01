@@ -1,0 +1,55 @@
+{
+  "concept": "끊긴 기지로 들어가, 살아남은 레이스를 아껴 가며 정해진 열 구역을 차례로 뚫는다.",
+  "worries": [
+    "지금 한 기를 잃고 빨리 끝낼까, 오래 걸려도 안 잃고 갈까",
+    "갑판 어느 쪽부터 비울까. 뒤에 올 떼는 반대쪽에서 나온다",
+    "미네랄로 한 방을 키울까, 덜 아프게 할까"
+  ],
+  "difficulty": "보통",
+  "players": 4,
+  "goal": 10,
+  "lives": 4,
+  "rules": {
+    "order": ["patrol", "guns", "relay", "wall", "chased", "sniper", "pincer", "battery", "siege", "flagship"],
+    "finish": "all",
+    "last_one": "play",
+    "refill": "keep",
+    "view": "own",
+    "spin": "none",
+    "notice": 4,
+    "intro": 8,
+    "give_up": true,
+    "board": ["stage", "lives", "minerals"],
+    "boss_from": null,
+    "lives_cap": null
+  },
+  "squad": [["wing", 9]],
+  "stars": 0,
+  "upgrades": {"attack": 6, "armor": 4, "cost": 1, "step": 1},
+  "roles": {
+    "wing": {"unit": "Terran Wraith", "stats": {"damage": 12}},
+    "rifle": {"unit": "Terran Marine", "move": "roam"},
+    "ghost": {"unit": "Terran Ghost", "move": "roam", "path": ["nw", "n", "ne"]},
+    "shell": {"unit": "Terran Goliath", "move": "hold"},
+    "turret": {"unit": "Terran Missile Turret", "move": "hold"},
+    "valk": {"unit": "Terran Valkyrie", "move": "chase"},
+    "ship": {"unit": "Norad II (Battlecruiser)", "move": "roam", "stats": {"hp": 1600, "armor": 2}}
+  },
+  "gift": null,
+  "levels": [
+    {"id": "patrol", "foes": [["rifle", 18, "spread"]], "reward": {"ore": 1}},
+    {"id": "guns", "foes": [{"role": "turret", "count": 1, "at": ["nw", "ne", "hub"]}, ["rifle", 18, "spread"]], "win": {"kind": "target", "role": "turret"}, "reward": {"squad": 1}},
+    {"id": "relay", "foes": [["rifle", 11, "nw"], {"role": "rifle", "count": 11, "at": "e", "after": {"left": 2}}, {"role": "rifle", "count": 11, "at": "w", "after": {"left": 2}}], "reward": {"ore": 2}},
+    {"id": "wall", "foes": [["shell", 9, "spread"]], "reward": {"squad": 1}},
+    {"id": "chased", "foes": [["valk", 1, "n"], {"role": "valk", "count": 1, "at": ["nw", "ne"], "after": {"seconds": 14}}, {"role": "rifle", "count": 6, "at": "hub", "after": {"seconds": 14}}], "win": {"kind": "survive", "seconds": 35}, "reward": {"ore": 2}},
+    {"id": "sniper", "foes": [["ghost", 20, "spread"]], "limit": 90, "reward": {"squad": 2}},
+    {"id": "pincer", "foes": [{"role": "rifle", "count": 10, "at": ["w", "e"]}, {"role": "shell", "count": 3, "at": ["w", "e"], "after": {"seconds": 12}}], "reward": {"ore": 2}},
+    {"id": "battery", "foes": [{"role": "turret", "count": 1, "at": ["nw", "n", "ne", "hub"]}, ["shell", 8, "spread"]], "win": {"kind": "target", "role": "turret"}, "reward": {"squad": 2}},
+    {"id": "siege", "foes": [["rifle", 20, "spread"], {"role": "ghost", "count": 12, "at": "n", "after": {"seconds": 12}}, {"role": "valk", "count": 2, "at": ["nw", "ne"], "after": {"seconds": 24}}], "win": {"kind": "survive", "seconds": 45}, "reward": {"ore": 3, "squad": 1}}
+  ],
+  "bosses": [
+    {"id": "flagship", "role": "ship", "at": "hub", "gimmicks": [{"kind": "blink", "every": 9}, {"kind": "shield", "every": 12, "seconds": 3}], "guards": [["rifle", 12, "spread"]]}
+  ],
+  "boss_weight": 0,
+  "sounds": {"tick": "sound\\Misc\\Button.wav", "stop": "sound\\Misc\\Buzz.wav", "good": "sound\\Misc\\TRescue.wav"}
+}

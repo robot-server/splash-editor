@@ -31,6 +31,7 @@ EX = os.path.join(HERE, "examples")
 TOWN, MINE = os.path.join(EX, "old-town.json"), os.path.join(EX, "snow-mine.json")
 ON = [os.path.join(EX, "options-build.json"), os.path.join(EX, "options-core.json")]     # 선택 항목 둘 다
 NIGHT = os.path.join(EX, "options-night.json")                                           # EUD 를 쓰는 선택 항목
+GEAR = os.path.join(EX, "options-gear.json")                                             # 줍는 무기. EUD 를 쓴다
 P8, P12 = "Player 8", "Player 12"
 # 트리거로 못 만드는 유닛 (units.dat 의 staredit_avail 에 2 가 없다). 돈과 탄약으로 쓰는 조각이 여기 든다. 미리 놓은 것은 멀쩡하다
 UNBORN = re.compile("Mineral Cluster|Vespene Gas |Interceptor|Scarab|Raszagal|DuGalle|Mengsk|Aldaris")
@@ -184,6 +185,9 @@ class World:
             self.orders.append((self.clock, a[3]))
         elif name == "Set Deaths":
             self.deaths[a[0], a[1]] = change(self.deaths[a[0], a[1]], a[2], int(a[3]))
+        elif name == "Set Memory":
+            assert a[1] == "Add"
+            self.memory[int(a[0])] = self.memory.get(int(a[0]), 0) + int(a[2])
         elif name == "Set Memory Masked":
             epd, n, mask = int(a[0]), int(a[2]), int(a[3])
             self.memory[epd] = self.memory.get(epd, 0) & ~mask | n & mask
@@ -379,17 +383,21 @@ class Options(unittest.TestCase):
         w.run(50)
         self.assertGreater(w.foes(), 0, "벙커 안에 있어도 밤에는 떼가 온다")
 
-    def test_core_health_follows_people(self):
-        core = design(MINE, ON)["options"]["core"]
+    def test_core_health_follows_people_only_when_asked(self):
+        core, alone = design(MINE, ON)["options"]["core"], 3000
         for people in (1, 2, 4):
             w = self.world(people)
+            w.move("den 1 inside")
+            w.run(2)
+            self.assertEqual([n for u, n in w.shares if u == core["unit"]], [], "보정을 안 켜면 몇 명이든 체력이 같다")
+            w = self.world(people, scale__core_alone=alone)
             w.move("den 1 inside")
             w.run(2)
             got = [n for u, n in w.shares if u == core["unit"]]
             if people == 4:
                 self.assertEqual(got, [])
             else:
-                want = core["hp_alone"] + (core["hp"] - core["hp_alone"]) * (people - 1) / 3
+                want = alone + (core["hp"] - alone) * (people - 1) / 3
                 self.assertEqual(len(got), 1)
                 self.assertAlmostEqual(got[0] / 100 * core["hp"], want, delta=core["hp"] / 100)
 
@@ -438,6 +446,45 @@ class Options(unittest.TestCase):
         d["options"]["eud_night"]["units"] = ["hero", "goliath"]
         self.assertEqual(engine.night_memory(d, SIGHTS), [(222133, 5 << 8, 9 << 8, 0xFF << 8), (222133, 5 << 24, 8 << 24, 0xFF << 24), (222134, 5, 8, 0xFF)])
 
+    def test_gear_is_found_and_belongs_to_the_finder(self):
+        """총을 주우면 주운 사람의 공격만, 방탄복을 주우면 방어만 한 단계 오른다. 자리는 플레이어마다 46칸이다."""
+        level = lambda w, player, n: (w.memory.get((0x58D2B0 + 46 * (player - 1) + n - 0x58A364) // 4, 0) >> (0x58D2B0 + 46 * (player - 1) + n) % 4 * 8) & 0xFF
+        w = World(design(TOWN, [GEAR]), 3)
+        w.run(1)
+        for player, role in ((1, "weapon"), (2, "vest"), (2, "weapon"), (2, "weapon")):
+            w.place(P12, role, f"home {player}")
+            w.run(0.5)
+        self.assertEqual([[level(w, p, n) for n in (7, 0)] for p in (1, 2, 3)], [[1, 0], [2, 1], [0, 0]])
+        self.assertEqual(sum(w.memory.values()), sum(1 << (0x58D2B0 + 46 * (p - 1) + n) % 4 * 8 for p, n in ((1, 7), (2, 0), (2, 7), (2, 7))), "다른 자리는 안 건드린다")
+        self.assertEqual((w.heard("eud_gear_got_weapon", "Player 2"), w.heard("eud_gear_got_vest"), len(w.find(P12, w.u["weapon"], "home 2"))), (2, 1, 0))
+        self.assertEqual(len(w.find("Player 1", w.u["upgrader"])), 1, "둘 다 고르면 장비 건물도 있다")
+
+    def test_gear_may_replace_the_shop(self):
+        d = design(TOWN, [GEAR])
+        d["options"]["eud_gear"]["bay"] = False
+        w = World(d, 1)
+        w.run(1)
+        self.assertEqual(w.find("Player 1", w.u["upgrader"]), [])
+        self.assertNotIn("weapon", design(TOWN)["units"], "안 켜면 아무것도 안 바뀐다")
+        for change, word in ((lambda g: g["weapon"]["where"].update({"달나라": 1}), "없는 동네"), (lambda g: g["text"].pop("got_vest"), "got_vest"),
+                             (lambda g: g["text"].update(description="좋다"), "EUD 를 쓴다고"), (lambda g: (g.pop("weapon"), g.pop("vest")), "주울 것이 없습니다"),
+                             (lambda g: g["vest"].update(unit="Uraj Crystal"), "모두 보라색")):
+            d = recipe.read(GEAR)
+            change(d["options"]["eud_gear"])
+            with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False)
+                f.flush()
+                with self.assertRaisesRegex(SystemExit, word):
+                    quality.check_form(recipe.load(TOWN, [f.name]))
+
+    def test_robots_may_be_found(self):
+        """로봇은 상점에서 사도 되고 건물에서 만나도 된다. 설계가 고른다."""
+        w = World(design(), 1)
+        w.run(1)
+        w.place(P12, "robot", "home 1")
+        w.run(0.5)
+        self.assertEqual(len(w.find("Player 1", w.u["robot"])), 1)
+
     def test_no_eud_unless_asked(self):
         for path, more in ((TOWN, ()), (MINE, ()), (MINE, ON)):
             self.assertNotIn("Memory", engine.Script(design(path, more), {**STATS, **SIGHTS}).build())
@@ -479,11 +526,30 @@ class Options(unittest.TestCase):
             rep = quality.Report()
             with mock.patch.object(quality, "rate", lambda *_a, build=None, stay=None, **_k: (0 if stay else 50 + gain * (build == "use"), None)), \
                     mock.patch.object(quality, "one_night", lambda *a, **_k: 100 * a[-1]):
-                quality.play_build(design(MINE, ON), {}, rep, few, {1: (None, 0.2, 0), 4: (None, 0.2, 0)})
+                quality.play_build(design(MINE, ON), {}, rep, few, {3: (None, 0.2, 0)})
             return str(rep.bad), str(rep.notes)
         self.assertIn("판 전체 승률", said(quality.BUILD_HELP)[0])
         self.assertEqual(said(quality.BUILD_HELP + 1)[0], "{}")
         self.assertIn("가리지 않았습니다", said(0, 6)[1], "판 수가 적어 안 가렸으면 그렇다고 적는다")
+
+    def test_the_party_sets_the_difficulty(self):
+        """난이도는 설계가 정한 인원에서 본다. 혼자 다 져도 첫 밤만 넘기면 되고, 보정을 켰을 때만 혼자의 비율을 본다."""
+        def said(alone, party, full, first=100, **sets):
+            d, rep = design(**sets), quality.Report()
+            def rate(d, _stats, people, _games, box=None, skill=1.0, **how):
+                box = {} if box is None else box
+                box.update(why=Counter(), when=Counter(), left=Counter(), whole=Counter(), money=0, broke=[], first=first)
+                return (0 if how else {1: alone, d["party"]: party}.get(people, full)), None
+            with mock.patch.object(quality, "rate", rate):
+                quality.check_play(d, {}, rep)
+            return str(rep.bad)
+        self.assertEqual(said(0, 70, 100), "{}", "혼자는 지고 다 차면 늘 이겨도 된다")
+        self.assertIn("첫 밤을 넘기는 판", said(0, 70, 100, first=10))
+        self.assertIn("4명: 30%", said(0, 30, 70))
+        self.assertIn("4명: 100%", said(0, 100, 100))
+        self.assertIn("6명: 5%", said(0, 70, 5))
+        self.assertIn("1명: 0%", said(0, 70, 70, scale__horde="true"))
+        self.assertIn("차이는", said(50, 70, 79, scale__horde="true") + said(80, 50, 50, scale__horde="true"))
 
     def test_bad_options_are_refused(self):
         def said(change):
@@ -509,7 +575,9 @@ class Options(unittest.TestCase):
                 ("props 나 boxes", lambda o, d: d["props"][0].update(unit=engine.BUNKER)),
                 ("소굴이 없습니다", lambda o, d: o["core"].update(den="3번 갱도")),
                 ("options.core.guard.foes", lambda o, d: o["core"]["guard"].update(foes={"ghost": 1})),
-                ("hp_alone = 300", lambda o, d: o["core"].update(hp_alone=300))):
+                ("scale.core_alone = 300", lambda o, d: d.update(scale={"core_alone": 300})),
+                ("scale.loot = 0.5", lambda o, d: d.update(scale={"loot": 0.5})),
+                ("party = 5", lambda o, d: d.update(party=5))):
             with self.subTest(why):
                 self.assertIn(why, said(change))
 
@@ -651,6 +719,7 @@ class Form(unittest.TestCase):
                 (lambda m: m["rooms"][1].update(box=[8, 4, 10, 9]), "겹칩니다"),
                 (lambda m: m["rooms"][0].update(doors=[["n", 8]]), "벽을 벗어납니다"),
                 (lambda m: m["rooms"][0].update(floor="Snow"), "바닥 Snow 은 타일셋 0 에 없습니다"),
+                (lambda m: m["city"].pop("locked"), "map.city 에 locked 을 적으세요"),
                 (lambda m: m["doors"].pop("wide"), "map.doors.wide 에"),
                 (lambda m: m["doors"].update(hp=100), "40~100%"),
                 (lambda m: m["flat"].update({"=": "Snow"}), "map.flat 의 = = Snow"),
@@ -755,15 +824,16 @@ class Flow(unittest.TestCase):
         w.run(40)
         self.assertEqual(w.heard("prices", "Player 1"), 1, "비콘에는 글자가 없으니 값표를 알려 준다")
 
-    def test_goods_stay_and_empty_slots_only_shrink_what_you_get(self):
-        for people in range(1, 7):
-            w = World(design(absent_loot=0.14), people)
+    def test_goods_stay_and_only_the_asked_scale_shrinks_what_you_get(self):
+        """보정을 안 켜면 몇 명이 하든 동료 수와 줍는 양이 같다. scale.loot 을 켜면 빈자리만큼 준다. 어느 쪽이든 놓인 물건은 안 사라진다."""
+        for people, loot in ((n, x) for n in range(1, 7) for x in (0, 0.14)):
+            w = World(design(**({"scale__loot": loot} if loot else {})), people)
             goods = [w.u[k] for k in engine.ITEMS]
             helpers = [w.u[r] for r in w.d["recruits"]]
             w.units += [[P12, u, 5, 5] for u in goods for _ in range(20)] + [[P12, u, 5, 5] for u in helpers for _ in range(5)]
             w.cycle()
             left, lying = [len(w.find(P12, u)) for u in helpers], [20 + quality.stock(w.d).count(k) for k in engine.ITEMS]     # 거리에 스무 개씩, 나머지는 창고
-            self.assertEqual(left, [5 - round(5 * 0.14 * (6 - people))] * len(helpers))
+            self.assertEqual(left, [5 - round(5 * loot * (6 - people))] * len(helpers))
             w.run(60)
             self.assertEqual([len(w.find(P12, u)) for u in goods], lying, "놓인 물건이 저절로 사라지면 안 된다")
             self.assertEqual([len(w.find(P12, u)) for u in helpers], left, "첫 바퀴가 지난 뒤에 동료가 사라지면 안 된다")
@@ -771,6 +841,8 @@ class Flow(unittest.TestCase):
             w.place(P12, "cash", "home 1")
             w.run(0.5)
             self.assertEqual(w.money["Player 1", "ore"] - before, engine.portion(w.d, w.d["pickups"]["cash"][0], 6 - people))
+            if not loot:
+                self.assertEqual(w.money["Player 1", "ore"] - before, w.d["pickups"]["cash"][0])
             self.assertIn("Player 1", [who for who, _t in w.said])
 
     def test_pick_up(self):
@@ -871,6 +943,30 @@ class Flow(unittest.TestCase):
                     w.run(d["revive"]["grace"] + 2)
                     self.assertEqual(w.ended, {who: end for who in seats}, (path, seats, end))
 
+    def test_prices_are_seen_at_the_shop(self):
+        """사기 전에 값을 안다. 대기실을 나서면 값표가, 비콘 곁에서는 그 물건의 값이 한 번씩 뜬다. 살 때 빠지는 돈과 같다."""
+        for path in (TOWN, MINE):
+            w = self.world(path=path)
+            tags = lambda: [s for who, s in w.said if "#price_tag#" in s or "#revive_tag#" in s]
+            w.run(3)
+            self.assertEqual((w.heard("prices"), tags()), (0, []))
+            w.move("clinic", role="shopper")
+            for u in w.find("Player 1", w.u["shopper"]):
+                u[3] -= 50                                         # 비콘에 올라서지는 않고 곁에만
+            w.run(3)
+            self.assertEqual((w.heard("prices"), len(tags())), (1, 1))
+            for k, item in enumerate(w.d["shop"]["items"], 1):
+                w.money["Player 1", "ore"], before = 5000, len(tags())
+                w.move(f"look {k}", role="shopper")
+                for u in w.find("Player 1", w.u["shopper"]):
+                    u[3] -= 50
+                w.run(2)
+                self.assertEqual(len(tags()), before + 1, item["key"])
+                self.assertIn(engine.plain(item["label"]), tags()[-1])
+                self.assertIn(str(item["cost"]), tags()[-1])
+                self.assertEqual(w.money["Player 1", "ore"], 5000, "곁에 간 것만으로는 안 사진다")
+            self.assertLessEqual(w.heard("prices"), 2, "값표를 자꾸 되풀이하지 않는다")
+
     def test_ammo(self):
         w = self.world()
         w.money["Player 1", "Kills"] = 100
@@ -960,10 +1056,11 @@ class Flow(unittest.TestCase):
         w.run(0.2)
         self.assertEqual(len(w.find("Player 1", w.u["hero"], "outside")), 1)
 
-    def test_night_grows_with_people_and_dawn_clears(self):
-        seen = []
-        for people in (1, 3):
-            w = self.world(people=people, **{**SHORT, "clock.night": 90, "clock.timer": 5})
+    def test_night_is_the_same_for_any_number_and_dawn_clears(self):
+        """떼는 몇 명이 하든 party 명 몫이다. scale.horde 를 켰을 때만 살아 있는 사람 수를 따라간다."""
+        seen, party = [], design()["party"]
+        for people, more in ((1, {}), (3, {}), (6, {}), (1, {"scale.horde": "true"}), (3, {"scale.horde": "true"})):
+            w = self.world(people=people, **{**SHORT, "clock.night": 90, "clock.timer": 5, **more})
             self.assertEqual(w.foes(), 0, "첫 낮은 안전하다")
             w.run(8 + 88)
             seen.append(w.foes())
@@ -971,9 +1068,21 @@ class Flow(unittest.TestCase):
             w.run(3)
             self.assertEqual((w.foes(), w.foes("den 0")), (0, 1), "아침에는 거리의 적만 죽는다")
         cap = w.d["nights"][0]["cap"]
-        self.assertGreaterEqual(seen[0], cap)
-        self.assertGreaterEqual(seen[1], 3 * cap)
-        self.assertLess(seen[1], 3 * cap + 12)
+        for got, share in zip(seen, (party, party, party, 1, 3)):
+            self.assertGreaterEqual(got, share * cap)
+            self.assertLess(got, share * cap + 12)
+
+    def test_a_den_is_the_same_for_any_number(self):
+        """소굴에서 적이 나오는 빠르기도 몇 명이 들어가 있든 같다."""
+        seen = []
+        for people in (1, 3):
+            w = self.world(people=people, **{"dens.0.pack.cap": 60})
+            for who in w.people:
+                w.move("den 0 inside", who)
+            w.run(40)
+            seen.append(w.foes("den 0"))
+        self.assertGreater(seen[0], 0)
+        self.assertEqual(seen[0], seen[1])
 
     def test_escape_together(self):
         """둘 가운데 한 명이 죽어 있어도, 남은 사람이 타면 함께 이긴다."""
@@ -1070,7 +1179,7 @@ class Maps(unittest.TestCase):
             d["map"]["rooms"] = [r for r in d["map"]["rooms"] if r["box"][1] >= 80]
         code, said = self.make(self.spoil(field), "--check", games="6")
         self.assertNotEqual(code, 0)
-        for word in ("비어 있습니다", "방이 1?[0-9]개입니다", "트인 땅이 거리의 [0-9]+% 입니다"):
+        for word in ("비어 있습니다", "방이 1?[0-9]개입니다. 설계", "트인 땅이 거리의 [0-9]+% 입니다. 설계"):
             self.assertRegex(said, word)
 
     def test_shut_rooms(self):
@@ -1082,7 +1191,7 @@ class Maps(unittest.TestCase):
             d["boxes"], d["props"] = [x for x in d["boxes"] if x["at"][1] > 24], []
         code, said = self.make(self.spoil(shut), "--check", games="6")
         self.assertNotEqual(code, 0)
-        for word in ("들어갈 수 없는 방이 있습니다: 북쪽 집 1", "부수고 들어가는 방이 [0-3]개뿐"):
+        for word in ("들어갈 수 없는 방이 있습니다: 북쪽 집 1", "부숴야 들어가는 방이 [0-9]% 입니다. 설계"):
             self.assertRegex(said, word)
 
     def test_walls_hold_and_doors_open(self):
@@ -1101,20 +1210,30 @@ class Maps(unittest.TestCase):
                 self.assertEqual(way, bool(doors), (tileset, box, doors))
 
     def test_units_that_cannot_stand_are_refused(self):
-        """벽에 닿거나 겹친 유닛을 놓으면 게임이 시작하자마자 "놓을 수 없다" 고 알린다. 저장한 맵에서 몸 크기로 잰다."""
+        """걷는 유닛과 물건의 몸이 벽에 닿으면 게임이 시작하자마자 "놓을 수 없다" 고 알린다. 건물은 벽에 닿아도 그대로 선다."""
         d = recipe.load(TOWN)
         b = recipe.Builder(os.path.join(self.tmp.name, "fit.scx"), d)
         b.terrain()
         x, y, _w, _h = d["map"]["rooms"][0]["box"]
+        b.raw("Terran Physics Lab", (x + 2, y + 4), 12, 0, 0)          # 부속 건물의 몸은 왼쪽 벽에 닿지만 건물은 자리를 안 본다
         b.raw("Mineral Cluster Type 2", (x + 5, y + 5), 12, 0, 0)
-        b.raw("Terran Marine", (x + 5, y + 5), 12, 0, 0)               # 물건 위에 선 사람
-        with self.assertRaisesRegex(SystemExit, r"Terran Marine .*Mineral Cluster Type 2 과 겹칩니다"):
-            quality.check_fit(d, b)
-        b.c.edit("unit", "remove", b.c.path, "1")
+        b.raw("Terran Marine", (x + 5, y + 5), 12, 0, 0)               # 물건과 겹친 사람은 옆 빈 자리로 옮겨진다
         quality.check_fit(d, b)
-        b.raw("Terran Physics Lab", (x + 2, y + 4), 12, 0, 0)          # 칸은 비었지만 몸이 왼쪽 벽에 닿는다
-        with self.assertRaisesRegex(SystemExit, r"Terran Physics Lab .*벽이나 맵 끝에 닿습니다"):
-            quality.check_fit(d, b)
+        for unit in ("Mineral Cluster Type 2", "Terran Marine"):
+            b.raw(unit, (x, y + 6), 12, 0, 0)                          # 벽 속
+            with self.assertRaisesRegex(SystemExit, unit + r" .*벽이나 맵 끝에 닿습니다"):
+                quality.check_fit(d, b)
+            b.c.edit("unit", "remove", b.c.path, "3")
+
+    def test_the_design_picks_the_city(self):
+        """문이 다 열린 마을도, 큰 터가 있는 도시도 설계가 그렇게 적으면 된다."""
+        def loose(d):
+            for r in d["map"]["rooms"]:
+                r["doors"] = [[*o[:2], "open"] for o in r["doors"]]
+            d["map"]["city"] = {"rooms": 20, "locked": 0, "open": 1, "indoors": 0.1}
+        _code, said = self.make(self.spoil(loose), "--check", games="6")
+        self.assertNotIn("[방]", said)
+        self.assertIn("문을 부숴야 들어가는 방 0개", said)
 
     def test_doors_are_saved(self):
         code, said = self.make(TOWN, games="30")
@@ -1126,6 +1245,9 @@ class Maps(unittest.TestCase):
         unit = quality.compare_maps.load(c.path)["UNIT"]
         full = {(unit[o + 14] & 2, unit[o + 17]) for o in range(0, len(unit), 36) if unit[o + 8] == 109 and unit[o + 16] == 11}      # 체력을 쓴다는 표시, 체력 %
         self.assertEqual(full, {(2, round(100 * d["map"]["doors"]["hp"] / d["stats"]["barricade"]["hp"]))}, "새로 짓는 바리케이드보다 약한 문이다")
+        ore = {(u["x"] // 32, u["y"] // 32): u["index"] for u in c.units() if u["type_name"] == engine.PRICE}
+        amount = {o // 36: int.from_bytes(unit[o + 20:o + 24], "little") for o in range(0, len(unit), 36)}
+        self.assertEqual({at: amount[i] for at, i in ore.items()}, {tuple(at): cost for at, cost in quality.price_spots(d)}, "비콘 아래 미네랄의 양이 값이다")
         home, items = rooms.indoors(d), {d["units"][k] for k in engine.ITEMS}
         street = [u for u in c.units() if u["type_name"] in items and u["owner"] == 12 and u["y"] < 96 * 32]
         within = sum((u["x"] // 32, u["y"] // 32) in home for u in street)
@@ -1149,7 +1271,7 @@ class Maps(unittest.TestCase):
     def test_options_on(self):
         code, said = self.make(MINE, "--add", ON[0], "--add", ON[1], games="30")
         self.assertEqual(code, 0, said)
-        for word in ("모의 건설 익숙한 사람 1명", "벙커만 지키기", "모의 소굴 익숙한 사람 1명", "공격을 안 올리고"):
+        for word in ("모의 건설 익숙한 사람 3명", "벙커만 지키기", "모의 소굴 익숙한 사람 3명", "공격을 안 올리고"):
             self.assertIn(word, said)
         c, d = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx")), recipe.load(MINE, ON)
         quality.check_saved(d, c)
@@ -1175,9 +1297,23 @@ class Maps(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "끈 맵에는 하나도"):
             quality.check_saved(d, c)
 
+    def test_eud_gear_on(self):
+        code, said = self.make(TOWN, "--add", GEAR, games="30")
+        self.assertEqual(code, 0, said)
+        self.assertIn("이 맵은 EUD 를 씁니다(eud_gear)", said)
+        c, d = engine.scmap.Cli(os.path.join(self.tmp.name, "made.scx")), recipe.load(TOWN, [GEAR])
+        quality.check_saved(d, c)
+        self.assertRegex(c.run("eud", "check", c.path), r"안 되는 자리 : 0\n(.|\n)*막힌 자리 +: 0\n")
+        have = Counter(u["type_name"] for u in c.units() if u["owner"] == 12)
+        for k in ("weapon", "vest"):
+            self.assertEqual(have[d["units"][k]], sum(d["options"]["eud_gear"][k]["where"].values()))
+        del d["options"]["eud_gear"]
+        with self.assertRaisesRegex(SystemExit, "끈 맵에는 하나도"):
+            quality.check_saved(d, c)
+
     def test_bad_option_places_are_refused(self):
         def spots(d):
-            d["options"]["build"]["spots"][0] = [84, 30]                   # 절벽 위
+            d["options"]["build"]["spots"][0] = [84, 30]                   # 벽 속
             d["options"]["build"]["barracks"][0] = d["starts"][0]
             d["options"]["core"]["at"] = [106, 99]                         # 들어가는 자리 바로 옆
         d = recipe.load(MINE, ON)

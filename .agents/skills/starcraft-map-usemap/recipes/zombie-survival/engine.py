@@ -18,6 +18,7 @@ CYCLES = 8                  # 시계 1초(16프레임)에 도는 트리거 횟�
 FRAMES = 16                 # 시계 1초의 프레임 수. 건설·업그레이드 시간에 쓴다
 ALLY, FOE, NEUTRAL = "Player 7", "Player 8", "Player 12"
 BEACON = "Terran Beacon"
+PRICE = "Mineral Field (Type 1)"         # 비콘 옆에 놓는 값. 남은 양이 값이라 눌러 보면 숫자가 나온다
 GHOST = "Protoss Arbiter"   # 맵에 없는 유닛. 로케이션을 다른 로케이션 가운데로 옮길 때 쓴다.
 ME = "Current Player"
 SEP = "\n\n//" + "-" * 65 + "//\n\n"
@@ -25,12 +26,13 @@ COLORS = {"기본": 2, "노랑": 3, "흰색": 4, "빨강": 6, "초록": 7}     #
 ITEMS = ("cash", "ammo", "food", "heal", "cure")
 DAY, NIGHT = 1, 2
 WON, LOST = 1, 2
+LIST_AGAIN = 30                # 값표를 다시 띄우기까지 (시계 초). 살 때마다 뜨면 다른 글이 밀려난다
 SIGHT = 0x00663238             # units.dat 의 시야. 유닛마다 한 바이트, 한 칸이 1타일 (선택 항목 eud_night 만 쓴다)
 BARRACKS, BUNKER, TOWER = "Terran Barracks", "Terran Bunker", "Terran Missile Turret"   # 스타가 정해 둔 짝: 벙커는 배럭이 있어야 짓는다
 
 # 사람마다 쓰는 변수와 P8 이 쓰는 변수. 이름마다 맵에 안 나오는 유닛의 죽음 수 칸을 하나 준다.
 VARS = ["here", "absent", "cash", "ammo", "food", "meal", "bite", "sick", "alive", "saved", "empty", "hungry", "thin",
-        "nag", "served", "stipend", "pay", "revived",
+        "nag", "served", "look", "list", "stipend", "pay", "revived",
         "mode", "night", "tick", "wait", "who", "gate", "go", "first", "news", "people", "chase", "turn",
         "ship", "gone", "over"]
 
@@ -120,6 +122,21 @@ def night_memory(d, stats):
     return out
 
 
+GEAR = {"weapon": 7, "vest": 0}          # 줍는 장비 → 스타의 업그레이드 번호 (보병 공격, 보병 방어)
+LEVELS = 0x0058D2B0                      # 사람마다 업그레이드 46칸, 한 칸에 1바이트. 지금 단계다 (선택 항목 eud_gear 만 쓴다)
+
+
+def gear(d):
+    """켜 둔 줍는 장비의 역할들."""
+    return [k for k in GEAR if (option(d, "eud_gear") or {}).get(k)]
+
+
+def gear_memory(player, kind):
+    """player(1부터)의 장비 단계를 하나 올릴 자리: (EPD, 더할 값). scmscx id 3t6yxhfg 의 비콘 장비와 같은 자리다."""
+    at = LEVELS + (player - 1) * 46 + GEAR[kind]
+    return (at - at % 4 - 0x0058A364) // 4, 1 << at % 4 * 8
+
+
 def core_box(d):
     """핵 둘레. 여기 들어오면 지키는 적이 나온다. 소굴 밖으로는 안 나간다. (타일 x0, y0, x1, y1)"""
     core = option(d, "core")
@@ -127,16 +144,21 @@ def core_box(d):
     return max(box[0], x - r), max(box[1], y - r), min(box[2], x + r + 1), min(box[3], y + r + 1)
 
 
+def scale(d, key):
+    """사람 수에 맞춰 바꾸는 보정. 설계의 scale 에 적은 것만 켜진다. 안 적으면 몇 명이 하든 적도 물자도 같다."""
+    return (d.get("scale") or {}).get(key)
+
+
 def core_share(d, absent):
-    """빈자리가 absent 개일 때 핵의 체력이 몇 % 에서 시작하는가. 혼자일 때와 다 찼을 때 사이를 고르게 나눈다."""
-    core, empty = option(d, "core"), absent / (d["players"] - 1)
-    return max(1, round(100 * (core["hp"] - (core["hp"] - core["hp_alone"]) * empty) / core["hp"]))
+    """빈자리가 absent 개일 때 핵의 체력이 몇 % 에서 시작하는가. 보정(scale.core_alone)을 켰을 때만 줄고, 혼자일 때와 다 찼을 때 사이를 고르게 나눈다."""
+    core, empty, alone = option(d, "core"), absent / max(1, d["players"] - 1), scale(d, "core_alone")
+    return max(1, round(100 * (core["hp"] - (core["hp"] - alone) * empty) / core["hp"])) if alone else 100
 
 
 def used_units(d):
     """맵에 한 번이라도 나올 수 있는 유닛. 이들의 죽음 수는 변수로 못 쓴다."""
     return ({u for u, *_rest in option_units(d)} | ({BARRACKS} if option(d, "build") else set()) |
-            {*d["units"].values(), BEACON, GHOST, "Map Revealer", "Start Location"}
+            {*d["units"].values(), BEACON, PRICE, GHOST, "Map Revealer", "Start Location"}
             | {u for k, u in (d["map"].get("doors") or {}).items() if k in ("wide", "side")}
             | {sign(d, i) for i in d["shop"]["items"]} | {b["unit"] for b in d["boxes"]} | {p["unit"] for p in d["props"]}
             | {x["unit"] for x in d.get("extra_units", [])})
@@ -149,14 +171,16 @@ def sign(d, item):
 
 
 def portion(d, amount, absent):
-    """빈자리가 absent 개일 때 하나 주워서 얻는 양. 20 이 넘으면 5 단위로 맞춘다."""
-    v = amount * (1 - d["absent_loot"] * absent)
+    """하나 주워서 얻는 양. 보정(scale.loot)을 켰으면 빈자리 absent 개만큼 준다. 20 이 넘으면 5 단위로 맞춘다."""
+    if not scale(d, "loot"):
+        return amount
+    v = amount * (1 - scale(d, "loot") * absent)
     return max(1, round(v / 5) * 5 if v >= 20 else round(v))
 
 
 def leavers(d, count, absent):
-    """빈자리가 absent 개일 때 처음부터 없는 동료의 수."""
-    return {r: min(count[r], round(count[r] * d["absent_loot"] * absent)) for r in d["recruits"]}
+    """빈자리가 absent 개일 때 처음부터 없는 동료와 줍는 장비의 수. 보정(scale.loot)을 켰을 때만 있다. 반으로 쪼갤 수 없어 수를 줄인다."""
+    return {r: min(count[r], round(count[r] * (scale(d, "loot") or 0) * absent)) for r in [*d["recruits"], *gear(d)]}
 
 
 def allot(d, stats):
@@ -180,7 +204,9 @@ class Script:
         self.u, self.m = d["units"], dict(d["messages"])
         self.make, self.core = option(d, "build"), option(d, "core")
         self.dark = night_memory(d, stats)
-        for name in ("build", "core", "eud_night"):          # 선택 항목의 글은 build_got 처럼 부른다
+        self.gear = gear(d)
+        self.bay = (option(d, "eud_gear") or {}).get("bay", True)            # 돈으로 올리는 장비 건물을 두는가
+        for name in ("build", "core", "eud_night", "eud_gear"):          # 선택 항목의 글은 build_got 처럼 부른다
             self.m.update({f"{name}_{k}": v for k, v in (option(d, name) or {"text": {}})["text"].items()})
         self.humans = [f"Player {i}" for i in range(1, d["players"] + 1)]
         self.var, self.free = allot(d, stats)
@@ -215,7 +241,7 @@ class Script:
         return f'Move Unit("{ME}", "{self.u["shopper"]}", All, "Anywhere", "lobby")'
 
     def goals(self):
-        more = [self.m[k] for k in ("build_goal", "core_goal", "eud_night_goal") if k in self.m]
+        more = [self.m[k] for k in ("build_goal", "core_goal", "eud_night_goal", "eud_gear_goal") if k in self.m]
         return rich("|".join([self.d["objectives"], *more, self.m["prices"]]))
 
     # -- 벙커에 탄 사람 -----------------------------------------------
@@ -271,7 +297,7 @@ class Script:
         for i, h in enumerate(H, 1):
             self.add(h, [], [f'Create Unit("{ME}", "{self.u["hero"]}", 1, "home {i}")',
                              f'Create Unit("{ME}", "{self.u["shopper"]}", 1, "lobby")',
-                             f'Give Units to Player("{ALLY}", "{ME}", "{self.u["upgrader"]}", All, "desk {i}")',
+                             *[f'Give Units to Player("{ALLY}", "{ME}", "{self.u["upgrader"]}", All, "desk {i}")'] * self.bay,
                              f'Center View("home {i}")', 'Minimap Ping("rescue")'], keep=False, note=f"start {i}")
         for who, foe in ((ALLY, "Ally"), (FOE, "Enemy")):
             self.add(who, [], [f'Set Alliance Status("{h}", {foe})' for h in H]
@@ -327,12 +353,17 @@ class Script:
                              [self.put(ME, "nag", "Set To", cycles(8)), self.say("cure_later")])
                 else:
                     self.add(h, on, [gone, self.put(ME, kind, "Add", 1), self.play("pick")], note=kind)
+            for kind in self.gear:                          # 선택 항목 eud_gear: 주운 사람의 장비만 한 단계 오른다
+                unit, (epd, step) = self.u[kind], gear_memory(i, kind)
+                self.add(h, [self.hero("At least", 1), f'Bring("{NEUTRAL}", "{unit}", "body {i}", At least, 1)'],
+                         [f'Remove Unit At Location("{NEUTRAL}", "{unit}", 1, "body {i}")', f"Set Memory({epd}, Add, {step})",
+                          self.play("join"), self.say(f"eud_gear_got_{kind}")], note=f"gear {kind}")
         # 양은 스위치 둘로 네 가지 가운데 하나를 뽑는다.
         for kind in ("cash", "ammo", "food"):
-            for absent in range(len(self.humans)):
+            for absent in range(len(self.humans)) if scale(self.d, "loot") else [None]:
                 for n, amount in enumerate(self.d["pickups"][kind]):
-                    amount = portion(self.d, amount, absent)
-                    self.add(self.humans, [self.is_(ME, kind, "At least", 1), self.is_(FOE, "absent", "Exactly", absent),
+                    amount = portion(self.d, amount, absent or 0)
+                    self.add(self.humans, [self.is_(ME, kind, "At least", 1), *[self.is_(FOE, "absent", "Exactly", absent)] * (absent is not None),
                                            sw("luck 1", n & 1), sw("luck 2", n & 2)],
                              [self.put(ME, kind, "Subtract", 1), *self.gift({kind: amount}),
                               self.say(f"got_{kind}", 수=amount)], note=f"{kind} {n + 1}")
@@ -386,7 +417,7 @@ class Script:
         name, g = core["unit"], core["guard"]
         self.add(FOE, ["Elapsed Time(At least, 10)", self.is_(FOE, "over", "Exactly", 0), f'Bring("{FOE}", "{name}", "Anywhere", At most, 0)'],
                  [self.put(FOE, "over", "Set To", WON), self.put(FOE, "broke", "Set To", 1)], keep=False, note="core broken")
-        for absent in range(1, len(H)):          # 사람 수만큼만 체력을 남긴다. 저그 건물은 저절로 나으니 처음 들어갈 때 맞춘다
+        for absent in range(1, len(H)) if scale(self.d, "core_alone") else ():          # 사람 수만큼만 체력을 남긴다. 저그 건물은 저절로 나으니 처음 들어갈 때 맞춘다
             self.add(FOE, [self.is_(FOE, "absent", "Exactly", absent), self.is_(FOE, f"den {k}", "At least", 1)],
                      [f'Modify Unit Hit Points("{FOE}", "{name}", {core_share(self.d, absent)}, 0, "Anywhere")'], keep=False, note=f"core x{len(H) - absent}")
         self.add(H, [self.at("core area")], [self.say("core_found"), self.play("warn"), 'Minimap Ping("core area")'], keep=False, note="core found")
@@ -535,6 +566,15 @@ class Script:
                 self.add(H, ok, [*acts, *self.gift(give)], note=f"sale {item['key']}")
             self.refuse(on, [], "poor", cost)
         self.add(H, ["Elapsed Time(At least, 25)"], [self.say("prices")], keep=False, note="price list")
+        # 비콘에는 글자가 없다. 심부름꾼이 대기실을 나서면 값표를, 비콘 곁에 가면 그 물건의 이름과 값을 보여 준다. 값표는 자주 되풀이하지 않는다.
+        self.add(H, [self.is_(ME, "list", "At least", 1)], [self.put(ME, "list", "Subtract", 1)])
+        self.add(H, [f'Command("{ME}", "{self.u["shopper"]}", At least, 1)', self.at("lobby", "Exactly", 0, unit="shopper"), self.is_(ME, "list", "Exactly", 0)],
+                 [self.put(ME, "list", "Set To", cycles(LIST_AGAIN)), self.say("prices")], note="price list again")
+        self.add(H, [self.at("lobby", unit="shopper")], [self.put(ME, "look", "Set To", 0)])
+        tags = [("price_tag", {"이름": plain(i["label"]), "값": i["cost"]}) for i in self.d["shop"]["items"]] + [("revive_tag", {"값": self.d["revive"]["cost"]})]
+        for k, (key, values) in enumerate(tags, 1):
+            for how in (("At most", k - 1), ("At least", k + 1)):          # 마지막에 본 비콘이 아닐 때 한 번만
+                self.add(H, [self.at(f"look {k}", unit="shopper"), self.is_(ME, "look", *how)], [self.put(ME, "look", "Set To", k), self.say(key, **values)], note=f"tag {k}")
         # 지원금: 단계 x 금액을 때마다 받는다.
         self.add(H, [], [self.put(ME, "pay", "Add", 1)])
         due = self.is_(ME, "pay", "At least", cycles(st["every"]))
@@ -554,7 +594,8 @@ class Script:
                           f'Move Unit("{ME}", "Men", All, "{frm} area", "{to}")',
                           f'Center View("{to}")', self.say(key, 이름=plain(den["name"]))], note=key)
             pack, tick = den["pack"], f"den {k}"
-            self.add(self.humans, [self.in_den(k)], [self.put(FOE, tick, "Add", 1)])
+            self.add(self.humans, [self.in_den(k)], [self.put(ALLY, f"den {k}", "Set To", 1)])
+            self.add(FOE, [self.is_(ALLY, f"den {k}", "At least", 1)], [self.put(FOE, tick, "Add", 1), self.put(ALLY, f"den {k}", "Set To", 0)])     # 몇 명이 들어가 있든 같은 빠르기다
             stop = [self.is_(FOE, "broke", "Exactly", 0)] if self.core and self.core["den"] == den["name"] else []     # 핵이 부서진 소굴에서는 더 안 나온다
             self.add(FOE, [*stop, self.is_(FOE, tick, "At least", cycles(pack["every"])),
                            f'Bring("{FOE}", "Men", "den {k}", At most, {pack["cap"]})'],
@@ -616,22 +657,26 @@ class Script:
     def hordes(self):
         """밤마다 가장자리에서 떼가 나와 사람을 찾아간다.
 
-        한 바퀴에 한 사람씩 맡는다. gate 자리에 spawn 을, 그 사람 자리에 prey 를 옮기고
-        거리의 적이 상한 아래면 만든다. 상한은 살아 있는 사람 수만큼 곱한다.
+        때가 되면 party 무리가 나온다. 한 바퀴에 많아야 한 무리다. P7 의 who 칸이 사람을 돌아가며 가리키고, 살아서 거리에 있는 사람이면
+        gate 자리에 spawn 을, 그 사람 자리에 prey 를 옮겨 거기로 보낸다. 거리의 적은 모두 합쳐 cap x party 마리까지다.
+        몇 명이 하든 같다. 보정(scale.horde)을 켜면 party 대신 그때 살아 있는 사람 수를 쓴다.
         """
         d, P = self.d, self.d["players"]
-        G, N = len(d["gates"]), len(d["nights"])
+        G, N, live = len(d["gates"]), len(d["nights"]), scale(d, "horde")
         night = self.is_(FOE, "mode", "Exactly", NIGHT)
         self.add(FOE, [night], [self.put(FOE, "wait", "Add", 1)])
         for n, spec in enumerate(d["nights"], 1):
             which = self.is_(FOE, "night", "Exactly" if n < N else "At least", n)
-            self.add(FOE, [night, which, self.is_(FOE, "wait", "At least", cycles(spec["every"]))],
-                     [self.put(FOE, "wait", "Set To", 0), self.put(FOE, "who", "Set To", P + 1)], note=f"round {n}")
+            for k in range(1, P + 1) if live else [d["party"]]:
+                self.add(FOE, [night, which, self.is_(FOE, "wait", "At least", cycles(spec["every"])), *[self.is_(FOE, "people", "Exactly", k)] * bool(live)],
+                         [self.put(FOE, "wait", "Set To", 0), self.put(FOE, "who", "Set To", k)], note=f"round {n}")
         busy = [night, self.is_(FOE, "who", "At least", 1)]
         for g in range(G):
             self.add(FOE, [*busy, self.is_(FOE, "gate", "Exactly", g)], [f'Move Location("{FOE}", "{GHOST}", "gate {g}", "spawn")'])
+        self.add(FOE, busy, [self.put(ALLY, "who", "Add", 1)])
+        self.add(FOE, [self.is_(ALLY, "who", "At least", P + 1)], [self.put(ALLY, "who", "Set To", 1)])
         for i, h in enumerate(self.humans, 1):
-            self.add(FOE, [*busy, self.is_(FOE, "who", "Exactly", i), self.hero("At least", 1, h), self.street(h)],
+            self.add(FOE, [*busy, self.is_(ALLY, "who", "Exactly", i), self.hero("At least", 1, h), self.street(h)],
                      [f'Move Location("{FOE}", "{GHOST}", "body {i}", "prey")' if self.make else
                       f'Move Location("{h}", "{self.u["hero"]}", "Anywhere", "prey")', self.put(FOE, "go", "Set To", 1)])
         go = self.is_(FOE, "go", "Exactly", 1)
@@ -639,14 +684,14 @@ class Script:
             which = self.is_(FOE, "night", "Exactly" if n < N else "At least", n)
             if spec.get("special"):
                 self.add(FOE, [go, which, self.is_(FOE, "first", "Exactly", 1)], self.spawn(spec["special"]), note=f"special {n}")
-            for k in range(1, P + 1):
-                self.add(FOE, [go, which, self.is_(FOE, "people", "Exactly", k),
+            for k in range(1, P + 1) if live else [d["party"]]:
+                self.add(FOE, [go, which, *[self.is_(FOE, "people", "Exactly", k)] * bool(live),
                                f'Bring("{FOE}", "Men", "outside", At most, {spec["cap"] * k - 1})'],
                          self.spawn(spec["pack"]), note=f"pack {n} x{k}")
         self.add(FOE, [go], [f'Order("{FOE}", "Men", "spawn", "prey", attack)', self.put(FOE, "gate", "Add", 1)])
         self.add(FOE, [self.is_(FOE, "gate", "At least", G)], [self.put(FOE, "gate", "Set To", 0)])
-        self.add(FOE, [self.is_(FOE, "who", "Exactly", 1)], [self.put(FOE, "first", "Set To", 0)])
-        self.add(FOE, [self.is_(FOE, "who", "At least", 1)], [self.put(FOE, "who", "Subtract", 1), self.put(FOE, "go", "Set To", 0)])
+        self.add(FOE, [go, self.is_(FOE, "who", "Exactly", 1)], [self.put(FOE, "first", "Set To", 0)])
+        self.add(FOE, [go], [self.put(FOE, "who", "Subtract", 1), self.put(FOE, "go", "Set To", 0)])
         # 가까운 적은 곁 사람을 바로 쫓고, 헤매는 적은 네 번에 한 번만 한 사람에게 다시 보낸다.
         # 자주 부르면 무리가 갈팡질팡한다.
         hunt = self.is_(FOE, "chase", "At least", cycles(d["chase"]))

@@ -93,9 +93,56 @@ def decorate(c, cli):
                        + str(e)[-200:])
 
 
+# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽). zombie-survival 의 rooms.py 에서 확인한 것
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
+VOID = "없음"                        # 아무것도 없는 검은 칸. 못 걷는다
+
+
+def tiling(c, cli):
+    """map.blocks 와 map.walls: 타일을 네모로 바로 깐다. 붓(paint)으로 그린 것 위에 얹으므로 둘을 섞을 수 있다."""
+    blocks, walls = c.map.get("blocks", []), c.map.get("walls", [])
+    if not blocks and not walls:
+        return
+    prop, flat = scmap.tileset_tiles(cli, c.tileset), {}
+    for group, name in sorted(scmap.group_terrain_name(c.tileset).items()):
+        flat.setdefault(name, []).append(group)
+    odd = {b["terrain"] for b in blocks} - set(flat) - {VOID}
+    if odd:
+        raise CliError(f"map.blocks: {c.map['tileset']} 에 없는 지형 {', '.join(sorted(odd))}. 있는 것: {', '.join([*flat, VOID])}")
+    pool = {name: scmap._pair_variants(prop, g[0], g[1]) or [0] for name, g in flat.items()}
+
+    def pick(what, x, y):                                     # 바닥 그림은 가로 두 칸이 한 짝이라 같은 번호를 쓴다
+        rng = random.Random(f"{what}:{x // 2}:{y}")
+        plain = [v for v in pool[what] if v < 5] or pool[what]     # 뒤 번호는 얼룩이 있는 무늬다. 많으면 어지럽다
+        return rng.choice(plain if rng.random() < .92 else pool[what])
+    grid = cli.tiles(0, 0, c.w, c.h)
+    for b in blocks:
+        for x, y in cells(b["box"], c):
+            grid[y][x] = 0 if b["terrain"] == VOID else flat[b["terrain"]][x % 2] << 4 | pick(b["terrain"], x, y)
+    if walls:
+        if c.tileset not in WALLS:
+            raise CliError(f"map.walls: {c.map['tileset']} 에는 벽 타일이 없습니다. blocks 의 못 걷는 지형이나 '{VOID}' 으로 막으세요")
+        left, right, low_l, low_r = WALLS[c.tileset]
+        whole = lambda g, v: prop.get(g << 4 | v) and not prop[g << 4 | v][4]      # 조금도 못 걷는 그림만
+        looks = [v for v in range(16) if whole(left, v) and whole(right, v) and whole(low_l, v) and whole(low_r, v)][:4] or [0]
+        for box in walls:
+            for x, y in cells(box, c):
+                foot, v = y == box[1] + box[3] - 1, random.Random(f"벽:{x // 2}:{box}").choice(looks)
+                grid[y][x] = ((low_r if x % 2 else low_l) if foot else right if x % 2 else left) << 4 | v
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
+
+
+def cells(box, c):
+    x, y, w, h = box
+    return ((i, j) for j in range(max(0, y), min(c.h, y + h)) for i in range(max(0, x), min(c.w, x + w)))
+
+
 def base(c, path):
     cli = scmap.new_map(path, c.w, c.h, c.tileset, terrain=c.map["ground"], melee=False)
-    draw(c, cli)
+    if c.map.get("paint"):
+        draw(c, cli)
+    tiling(c, cli)
     decorate(c, cli)
     return cli
 
@@ -106,7 +153,7 @@ class Land:
     """미니타일 걷기 격자와 덩어리 번호."""
 
     def __init__(self, w, h, rows, tiles, level):
-        self.w, self.h, self.tiles, self.level = w, h, tiles, level      # level: 타일마다 높이. 건물을 못 짓는 칸은 x
+        self.w, self.h, self.tiles, self.level = w, h, tiles, level      # level: 타일마다 높이. 못 걷는 칸은 x
         self.grid = [[ch == "1" for ch in row] for row in rows]
         self.part = [[0] * (w * 4) for _ in range(h * 4)]
         self.size, n = {}, 0
@@ -192,7 +239,7 @@ def survey(c) -> Land:
     CLI 는 절벽 변종을 뽑기로 골라 같은 설계도 걷는 칸이 조금씩 다르다. 그래서 씨앗(SPLASH_SEED)이 다르면 다시 잰다.
     씨앗이 없으면 만드는 맵과 여기서 잰 지형이 다를 수 있으니, 다 만든 맵은 recipe.make 가 한 번 더 잰다.
     """
-    key = hashlib.sha256(json.dumps([c.map, 4, *filter(None, [os.environ.get("SPLASH_SEED")])], sort_keys=True).encode()).hexdigest()[:20]
+    key = hashlib.sha256(json.dumps([{k: v for k, v in c.map.items() if k != 'reveal'}, 5, *filter(None, [os.environ.get("SPLASH_SEED")])], sort_keys=True).encode()).hexdigest()[:20]
     cache = os.path.join(tempfile.gettempdir(), f"lottery-defense-land-{key}.json")
     if os.path.exists(cache):
         with open(cache, encoding="utf-8") as f:
@@ -209,7 +256,7 @@ def measure(c, cli):
     rows = ["".join("1" if v else "0" for v in row) for row in scmap.walk_grid(cli, c.tileset, 0, 0, c.w, c.h)]
     names = scmap.group_terrain_name(c.tileset)
     tiles, prop = cli.tiles(), scmap.tileset_tiles(cli, c.tileset)
-    level = ["".join(str(prop[t][0]) if t in prop and prop[t][1] and prop[t][2] else "x" for t in row) for row in tiles]
+    level = ["".join(str(prop[t][0]) if t in prop and prop[t][1] else "x" for t in row) for row in tiles]
     return [c.w, c.h, rows, collections.Counter(names.get(t >> 4, "") for row in tiles for t in row), level]
 
 
@@ -235,9 +282,9 @@ def problems(c, land):
         yield "places.path: 자리가 4곳은 되어야 한 바퀴 돕니다"
         return
     short = False
-    for key, want in (("homes", (n,)), ("drops", (1, n)), ("yards", (n,))):
-        if len(pl[key]) not in want:
-            yield f"places.{key}: {' 또는 '.join(map(str, want))}곳이어야 합니다 (지금 {len(pl[key])}곳)"
+    for key, want in (("homes", (n,)), ("drops", (1, n)), *([("yards", (n,))] if c.yard() else [])):
+        if len(pl.get(key, [])) not in want:
+            yield f"places.{key}: {' 또는 '.join(map(str, want))}곳이어야 합니다 (지금 {len(pl.get(key, []))}곳)"
             short = True
     if short:
         return
@@ -297,8 +344,8 @@ def problems(c, land):
                 yield f"복권 {o['id']}, {t['id']}: 비콘이 붙어 있어 엉뚱한 것을 삽니다 (가로 5칸이나 세로 4칸 이상)"
     yield from options.ground(c, land, arena, shop)
     room, floor = land.size[arena], land.size[shop]
-    if room < 40 * n:
-        yield f"지형: 유닛 자리가 {room:.0f}칸입니다. {n}명이면 {40 * n}칸은 있어야 후반 유닛이 다 섭니다"
+    if room < 20 * n:
+        yield f"지형: 유닛 자리가 {room:.0f}칸입니다. {n}명이면 {20 * n}칸은 있어야 후반 유닛이 다 섭니다"
     if floor < 15 * n + 12 * len(c.tickets):
         yield f"지형: 복권방이 {floor:.0f}칸입니다. {15 * n + 12 * len(c.tickets)}칸은 있어야 시민이 끼지 않습니다"
     for p in range(1, 1 if c.broken() else n + 1):
@@ -308,15 +355,42 @@ def problems(c, land):
                 continue
             under = {land.level[j][i] for j in range(int(y - 1.5), int(y + 1.5)) for i in range(int(x - 2), int(x + 2))}
             if len(under) > 1 or "x" in under:
-                yield f"yards {p}번: {b} 자리 ({x}, {y}) 바닥이 고르지 않아 건물이 절벽이나 물가에 걸칩니다"
-    all_tiles = sum(land.tiles.values())
-    kinds = [k for k, v in land.tiles.items() if v >= all_tiles * .02]
-    if len(kinds) < 3 or max(land.tiles.values()) > all_tiles * .7:
-        yield f"지형: 종류가 {len(kinds)}가지이고 한 지형이 {max(land.tiles.values()) / all_tiles:.0%} 입니다. 세 가지 이상, 70% 아래로 하세요"
-    if not c.map.get("wobble", [0])[0] and all(x["shape"] != "ellipse" for x in c.map["paint"]):
-        yield "지형: 테두리가 자로 그은 네모뿐입니다. wobble 을 주거나 둥근 도형을 섞으세요"
-    if len(c.map.get("doodads", [])) < c.w * c.h // 512:
-        yield f"map.doodads: {c.w * c.h // 512}개 이상 있어야 벌판으로 보이지 않습니다. `land.py --doodads` 로 뽑으세요"
+                yield f"yards {p}번: {b} 자리 ({x}, {y}) 바닥이 고르지 않아 건물이 절벽이나 물가, 벽에 걸칩니다"
+    for b in c.map.get("walls", []):
+        if len(b) != 4 or b[0] % 2 or b[2] % 2 or b[3] < 2:
+            yield f"map.walls {b}: [x, y, 너비, 높이] 이고 x 와 너비는 짝수, 높이는 2 이상이어야 벽 그림이 이어집니다"
+
+
+def notes(c, land):
+    """거절하지 않고 알려 주기만 하는 것."""
+    every = sum(land.tiles.values())
+    top, much = max(land.tiles.items(), key=lambda x: x[1])
+    if much > every * .7:
+        yield f"지형: '{top or '이름 없는 타일'}' 하나가 {much / every:.0%} 입니다. 놀이에 안 쓰는 넓은 벌판이면 맵을 줄이거나 다른 바닥을 섞으세요"
+    want = c.w * c.h // 512
+    if len(c.map.get("doodads", [])) < want:
+        yield f"map.doodads: {len(c.map.get('doodads', []))}개입니다. {want}개쯤이면 덜 비어 보입니다. `land.py --doodads` 로 뽑습니다"
+
+
+def lamps(c, land, sight):
+    """처음부터 보여야 하는 곳(map.reveal)을 다 덮는 리빌러 자리(타일). 가장 많이 덮는 곳부터 고른다."""
+    want = c.map["reveal"]
+    if "all" in want:
+        todo = {(x, y) for x in range(1, c.w, 2) for y in range(1, c.h, 2)}
+    else:
+        keep = {p for p, key in zip(parts(c, land), ("road", "arena", "shop")) if key in want}
+        todo = {(x, y) for x in range(1, c.w, 2) for y in range(1, c.h, 2) if land.at(x + .1, y + .1) in keep}
+        if "shop" in want:
+            todo |= {(int(t["at"][0]), int(t["at"][1])) for t in c.tickets}
+    grid, out = [(x, y) for x in range(2, c.w - 1, 3) for y in range(2, c.h - 1, 3)], []
+    near = {at: {q for q in todo if (q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2 <= sight ** 2} for at in grid}
+    while todo:
+        at = max(grid, key=lambda g: len(near[g] & todo))
+        if not near[at] & todo:
+            break
+        out.append(at)
+        todo -= near[at]
+    return out
 
 
 def sketch(c, land):
@@ -404,6 +478,7 @@ def main():
         print(sketch(c, land))
     if not c.broken():
         print(c.yard_note())
+        print("\n".join(f"  알림: {x}" for x in notes(c, land)))
     bad = [f"(값) {b}" for b in c.bad] + list(problems(c, land))
     print("\n".join(f"  - {b}" for b in bad) or "지형 검사 통과")
     raise SystemExit(bool(bad))

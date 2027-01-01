@@ -1,0 +1,142 @@
+{
+ "concept": "적이 도는 고리 한가운데에 복권방이 있다. 보스가 나오기 전에 바깥쪽 자기 자리를 얼마나 채울지, 언제 크게 걸지 정해야 한다.",
+ "choices": ["보스가 오기 전에 유닛을 더 뽑을까, 업그레이드로 세게 할까", "판돈 복권으로 시민을 불릴까, 확실한 복권을 살까", "내 자리만 지킬까, 보스를 따라 유닛을 옮길까"],
+ "players": 4,
+ "difficulty": {"level": "normal", "seats": 4},
+ "rules": {"win": "boss", "pace": "clock", "grace": 0},
+ "map": {
+  "size": [128, 96],
+  "tileset": "desert",
+  "ground": "Tar",
+  "wobble": [0.6, 15, 0.4],
+  "reveal": ["shop", "road", "arena"],
+  "paint": [
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [64, 48], "r": [60, 45], "power": 4, "wobble": 0.3},
+   {"terrain": "High Sand Dunes", "shape": "ellipse", "at": [25, 20], "r": [9, 5]},
+   {"terrain": "High Sand Dunes", "shape": "ellipse", "at": [103, 76], "r": [9, 5]},
+   {"terrain": "High Crags", "shape": "ellipse", "at": [103, 20], "r": [8, 5]},
+   {"terrain": "High Crags", "shape": "ellipse", "at": [25, 76], "r": [8, 5]},
+   {"terrain": "High Crags", "shape": "line", "points": [[44, 12], [54, 9]], "width": 5},
+   {"terrain": "High Crags", "shape": "line", "points": [[74, 87], [84, 84]], "width": 5},
+   {"terrain": "High Sand Dunes", "shape": "line", "points": [[12, 38], [18, 30]], "width": 5},
+   {"terrain": "High Sand Dunes", "shape": "line", "points": [[110, 66], [116, 58]], "width": 5},
+   {"terrain": "High Sandy Sunken Pit", "shape": "ellipse", "at": [36, 28], "r": [4, 3]},
+   {"terrain": "High Sandy Sunken Pit", "shape": "ellipse", "at": [92, 68], "r": [4, 3]},
+   {"terrain": "Dirt", "shape": "poly", "points": [[64, 15], [106.5, 48], [64, 81], [21.5, 48]], "wobble": 0},
+   {"terrain": "Dried Mud", "shape": "line", "points": [[64, 21], [100.5, 48], [64, 75], [27.5, 48]], "closed": true, "width": 4, "wobble": 0},
+   {"terrain": "Tar", "shape": "poly", "points": [[64, 25], [95.5, 48], [64, 71], [32.5, 48]], "wobble": 0},
+   {"terrain": "Dirt", "shape": "ellipse", "at": [64, 48], "r": [19.5, 8.5], "power": 3, "wobble": 0},
+   {"terrain": "Sand Dunes", "shape": "ellipse", "at": [64, 48], "r": [8, 5], "wobble": 0}
+  ],
+  "order": ["Dirt", "High Dirt", "High Sand Dunes", "High Crags", "High Sandy Sunken Pit", "Dried Mud", "Sand Dunes", "Tar"],
+  "blocks": [
+   {"terrain": "Dried Mud", "box": [0, 0, 14, 4]},
+   {"terrain": "Dried Mud", "box": [114, 0, 14, 4]},
+   {"terrain": "Dried Mud", "box": [0, 92, 14, 4]},
+   {"terrain": "Dried Mud", "box": [114, 92, 14, 4]}
+  ],
+  "doodads": [[174, 2080, 1872], [177, 2720, 1600], [176, 96, 1600], [172, 160, 2208], [176, 2016, 1056], [171, 2528, 3024], [174, 3936, 272], [177, 352, 384], [171, 2080, 1968], [175, 1888, 944], [177, 96, 2336], [175, 3424, 2928], [172, 1440, 1792], [171, 1440, 1424], [174, 3232, 2960], [177, 480, 224], [175, 1248, 80], [171, 2784, 80], [171, 2720, 1328], [171, 4000, 1296], [174, 1248, 1488], [172, 3936, 2784], [175, 480, 2928], [173, 288, 2880]]
+ },
+ "places": {
+  "path": [[64.0, 19.8], [73.5, 25.2], [81.8, 30.2], [90.3, 37.1], [104.5, 48.0], [90.9, 59.2], [82.5, 66.5], [73.9, 71.9], [64.0, 76.8], [54.0, 72.2], [45.6, 66.4], [37.1, 59.2], [23.5, 48.0], [37.4, 37.0], [46.2, 30.2], [54.3, 24.6]],
+  "way_size": [5, 5],
+  "spawns": [{"at": [68.8, 22.5], "to": 1}, {"at": [59.0, 74.5], "to": 9}],
+  "drops": [[102, 21], [102, 73], [26, 73], [26, 21]],
+  "homes": [[61, 48], [63, 48], [65, 48], [67, 48]],
+  "yards": [[1, 0.5], [115, 0.5], [1, 92.5], [115, 92.5]],
+  "yard_columns": 3
+ },
+ "units": {
+  "ghost": {"unit": "Terran Ghost", "power": 60},
+  "bike": {"unit": "Jim Raynor (Vulture)", "power": 80},
+  "wraith": {"unit": "Terran Wraith", "power": 135},
+  "duran": {"unit": "Samir Duran (Ghost)", "power": 150},
+  "dugal": {"unit": "Terran Battlecruiser", "power": 300},
+  "norad": {"unit": "Norad II (Battlecruiser)", "power": 850}
+ },
+ "start": {"citizens": 15, "unit": "Protoss Probe"},
+ "tickets": [
+  {
+   "id": "line",
+   "cost": 1,
+   "slots": ["ghost", "ghost", "ghost", "bike", "bike", "bike", "wraith", "none"],
+   "pad": "Terran Beacon",
+   "at": [51.5, 45],
+   "show": "ghost",
+   "show_at": [56.5, 43]
+  },
+  {
+   "id": "gold",
+   "cost": 2,
+   "slots": {"none": 2, "minerals:15": 3, "minerals:40": 2, "minerals:150": 1},
+   "pad": "Zerg Beacon",
+   "at": [51.5, 51],
+   "show": "Mineral Field (Type 3)",
+   "show_at": [56.5, 53]
+  },
+  {
+   "id": "stake",
+   "cost": 4,
+   "slots": ["none", "none", "none", "none", "none", "none", "citizens:8", "citizens:20"],
+   "pad": "Protoss Beacon",
+   "at": [76.5, 45],
+   "show": "citizen",
+   "show_at": [71.5, 43]
+  },
+  {
+   "id": "heavy",
+   "cost": 5,
+   "slots": {"none": 6, "duran*3": 5, "dugal*2": 2, "norad": 2, "norad*2": 1},
+   "pad": "Terran Flag Beacon",
+   "at": [76.5, 51],
+   "show": "norad",
+   "show_at": [71.5, 53]
+  }
+ ],
+ "jackpots": ["norad*2", "citizens:20"],
+ "pity": {"blanks": 4, "citizens": 2},
+ "aid": 25,
+ "upgrades": {"bonus": 0.2, "cost": 10, "step": 10, "max": 40},
+ "kills_per_citizen": 6,
+ "prep": 30,
+ "foes": {
+  "scv": {"unit": "Terran SCV", "hp": 1700},
+  "civ": {"unit": "Terran Medic", "hp": 4100},
+  "bat": {"unit": "Terran Firebat", "hp": 16000},
+  "vult": {"unit": "Terran Vulture", "hp": 7700},
+  "b1": {"unit": "Gui Montag (Firebat)", "hp": 17000, "boss": true, "prize": {"citizens": 4}},
+  "b2": {"unit": "Alan Schezar (Goliath)", "hp": 35000, "armor": 3, "boss": true, "prize": {"citizens": 5, "minerals": 30}},
+  "b3": {"unit": "Magellan (Science Vessel)", "hp": 30000, "boss": true, "prize": {"citizens": 6, "minerals": 50}},
+  "b4": {"unit": "Edmund Duke (Tank Mode)", "hp": 110000, "armor": 6, "boss": true}
+ },
+ "waves": [
+  {"send": [{"foe": "scv", "count": 200}], "seconds": 120, "press": 0.25},
+  {
+   "send": [{"foe": "b1", "count": 1, "start": 15, "caves": [1], "must": true, "hold": 0.3}, {"foe": "scv", "count": 160}],
+   "seconds": 130,
+   "rest": 20,
+   "press": 0.3
+  },
+  {"send": [{"foe": "civ", "count": 240, "pack": 12}], "seconds": 120, "press": 0.35},
+  {
+   "send": [{"foe": "b2", "count": 1, "start": 15, "caves": [2], "must": true, "hold": 0.45}, {"foe": "bat", "count": 160}],
+   "seconds": 140,
+   "rest": 20,
+   "press": 0.5
+  },
+  {"send": [{"foe": "b3", "count": 1, "start": 10, "caves": [1], "must": true}, {"foe": "vult", "count": 200}], "seconds": 140, "press": 0.5},
+  {
+   "send": [
+    {"foe": "b4", "count": 1, "start": 20, "hold": 0.7, "caves": [1]},
+    {"foe": "vult", "count": 120},
+    {"foe": "bat", "count": 150, "pack": 30, "start": 30}
+   ],
+   "seconds": 200,
+   "press": 0.7
+  }
+ ],
+ "limit": 160,
+ "warn": [0.5, 0.8],
+ "theme": "theme.json",
+ "screen": {"boss": ["ping", "view"]}
+}

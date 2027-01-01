@@ -199,30 +199,57 @@ def world(d, people=(1,), extra="", seed=0) -> World:
     import cast
     import recipe
     text = rules.Rules(d, recipe.Say(d)).build(extra)
-    solid = set(cast.GUARDS) | set(rules.MARKS.values()) | {d["units"][k] for k in ("wall", "find", "kit", "barrel")}
+    solid = set(rules.MARKS.values()) | {d["units"][k] for k in ("wall", "find", "kit", "barrel") if k in d["units"]}
+    solid |= {t[0] for s in d["sections"] for t in s["targets"]} | {s["guard"]["unit"] for s in d["sections"] if "guard" in s} | set(cast.ITEMS)
     return World(text, recipe.locations(d), recipe.fixed_units(d), solid, people, seed)
 
 
+def ours(w, d, p):
+    """그 사람이 움직이는 군인이나 차."""
+    kinds = {h["unit"] for h in d["heroes"]} | {d["units"].get("vehicle"), rules.CHOOSER}
+    return next((x for x in w.units if x.owner == p and x.kind in kinds), None)
+
+
 def scout(w, d):
-    """사람마다 할 일을 한다. 물건이 있으면 주우러 가고, 아니면 대장 곁에 선다. 가까운 적을 잡는다."""
-    n, u = w.var("stage"), d["units"]
-    boss = w.find(rules.ARMY, u["commander"])
-    if not n or not boss or n > len(d["sections"]):
+    """사람마다 할 일을 한다. 군인을 고르고, 구역의 할 일을 하고, 할 일이 없으면 부대 곁에 선다. 가까운 적을 잡는다."""
+    n, phase = w.var("stage"), w.var("phase")
+    me = {p: ours(w, d, p) for p in w.people}
+    if d["crew"] == "pick" and phase == rules.INTRO:
+        for i, p in enumerate(w.people):
+            if me[p] and me[p].kind == rules.CHOOSER:
+                me[p].goal = w.middle(f"pad{i % len(d['pick']['pads'])}")
         return
-    s, marks = d["sections"][n - 1], w.find(rules.PROPS, u["find"])
-    marks = [m for m in marks if any(w.inside(m, f"s{n} find{i}") for i in range(len(s.get("finds", []))))] if w.var("phase") == rules.FIGHT else []
-    fork = d.get("options", {}).get("fork")
+    if not n or n > len(d["sections"]) or phase not in (rules.MOVE, rules.FIGHT, rules.DONE):
+        return
+    s, hq = d["sections"][n - 1], w.middle("hq")
+    fighting = phase == rules.FIGHT
+    marks = [m for m in w.find(rules.PROPS, d["units"]["find"]) if any(w.inside(m, f"s{n} find{i}") for i in range(len(s["finds"])))] if s["finds"] and fighting else []
+    walls = [x for i, t in enumerate(s["targets"]) for x in w.find(rules.HORDE, t[0], f"s{n} target{i}")] if fighting else []
+    fork = next((f for f in d["options"]["forks"] if f["section"] == s["id"]), None)
+    army = any(u.owner == rules.ARMY and u.kind not in w.buildings for u in w.units)
     for i, p in enumerate(w.people):
-        me = next((x for x in w.units if x.owner == p and x.kind in (u["hero"], u["vehicle"])), None)
-        if not me:
+        x = me[p]
+        if not x:
             continue
-        me.goal = (marks[i % len(marks)].x, marks[i % len(marks)].y) if marks else (boss[0].x + 1, boss[0].y)
-        if fork and fork["section"] == s["id"] and w.var("way") == 0 and w.var("phase") == rules.MOVE:
-            me.goal = tuple(fork["ways"]["a"]["sign"])
-    for x in [x for x in w.units if x.owner == rules.HORDE]:
-        if math.dist((x.x, x.y), (boss[0].x, boss[0].y)) < 7 and w.people and w.rng.random() < .12:
-            if x.kind != d["foes"].get(s.get("boss", {}).get("foe")) or w.var("beat") > 300:
-                w.die(x, w.rng.choice(w.people))
+        todo = marks or walls
+        if fork and w.var("way") == 0 and phase == rules.MOVE:
+            x.goal = tuple(fork["ways"]["a"]["sign"])
+        elif todo:
+            x.goal = (todo[i % len(todo)].x, todo[i % len(todo)].y)
+        elif s["kind"] == "run" or not army:
+            x.goal = w.middle(f"s{n} stop")
+        elif "cargo" in s:
+            x.goal = w.middle("cargo")
+        else:
+            x.goal = (hq[0] + 1, hq[1])
+        for b in walls:
+            if not b.safe and math.dist((x.x, x.y), (b.x, b.y)) < 4 and w.rng.random() < .02 and b in w.units:
+                w.die(b, p)
+    bosses = {d["foes"][b["foe"]] for b in s["bosses"]}
+    spots = [hq] + [(x.x, x.y) for x in me.values() if x]
+    for x in [x for x in w.units if x.owner == rules.HORDE and x.kind not in w.buildings]:
+        if w.people and w.rng.random() < .12 and min(math.dist((x.x, x.y), q) for q in spots) < 7 and (x.kind not in bosses or w.var("beat") > 300):
+            w.die(x, w.rng.choice(w.people))
 
 
 def play(w, d, move=scout, limit=30000):
@@ -236,6 +263,17 @@ def play(w, d, move=scout, limit=30000):
     return w
 
 
+def dead_end(d) -> list[str]:
+    """맨 뒷자리에 혼자 앉아도 끝까지 이어지는지. 막히면 어느 구역인지 낸다."""
+    w = play(world(d, (d["players"],)), d, limit=16000)
+    if w.ignored:
+        return [f"게임이 무시하는 자리에 값을 적습니다: {w.ignored[0][2:]}"]
+    if list(w.ended.values()) == ["Victory"]:
+        return []
+    where = d["sections"][w.var("stage") - 1]["id"] if w.var("stage") else "시작"
+    return [f"sections[{where}]: {d['players']}번 자리에 혼자 앉으면 여기서 진행이 멈추거나 집니다(단계 {w.var('phase')}, 까닭 {w.var('why')}). 끝나는 조건을 채울 수 있는지 보세요"]
+
+
 def main():
     import sys
 
@@ -245,11 +283,10 @@ def main():
     d, n = recipe.form.expand(recipe.form.load(sys.argv[1])), int(sys.argv[2]) if len(sys.argv) > 2 else 1
     w = play(world(d, range(1, n + 1)), d)
     names = {v: k for k, v in vars(rules).items() if k in ("INTRO", "MOVE", "FIGHT", "DONE", "WON", "LOST")}
-    print(f"{n}명: {w.ended or '안 끝남'}  트리거 {len(parse(rules.Rules(d, recipe.Say(d)).build()))}개")
+    print(f"{n}명: {w.ended or '안 끝남'}  트리거 {len(parse(rules.Rules(d, recipe.Say(d)).build()))}개  무시된 것 {len(w.ignored)}개")
     for t, stage, phase in w.trail:
         print(f"  {t * rules.TICK:6.1f}초  구역 {stage}  {names.get(phase, phase)}")
-    mine = [m for m in w.said if m[1] == "Player 1"]
-    print(f"  1번에게 나온 글 {len(mine)}개")
+    print(f"  1번에게 나온 글 {len([m for m in w.said if m[1] == 'Player 1'])}개")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """한 판의 규칙을 트리거로 옮긴다. 값과 자리는 모두 설계에서 온다.
 
-흐름: 직업 고르기(CHOOSE) -> 사냥하고 디스크 모으기(HUNT) -> 모두 모으면 WON, 모두 죽으면 LOST.
+흐름: 직업 고르기(CHOOSE) -> 사냥하고 디스크 모으기(HUNT) -> 끝맺음(pieces.finale)을 넘기면 WON, 모두 죽으면 LOST.
+맵마다 갈리는 규칙은 pieces.py, 파는 것은 options.py 에 있다.
 값은 이 맵에 나오지 않는 건물의 죽음 수에 적는다.
 """
 from __future__ import annotations
@@ -8,15 +9,16 @@ from __future__ import annotations
 import re
 
 import options as O
+import pieces as P
 import scmap
-from design import crowd as crowd_of, FOE, KEEP, POWERED, SHIP, flies, known_units, labs_of
+from design import bodies, crowd as crowd_of, FOE, KEEP, NEEDS, POWERED, SHIP, flies, known_units, labs_of, nodes, seats, techs_of
 
 SYS, CREW, HOLD = f"Player {FOE}", f"Player {SHIP}", f"Player {KEEP}"
 ME = "Current Player"
 CPS = 12                      # 하이퍼 트리거에서 1초에 도는 바퀴 수(Fastest 어림값)
 TIMER = 0.672                 # Elapsed Time 한 칸의 실제 초
 HUNT, WON, LOST = 1, 2, 3     # phase (0 은 직업 고르는 때)
-CHOOSING, PLAYING, OUT = 1, 2, 3      # state (0 은 빈자리)
+CHOOSING, PLAYING, OUT, DOWN, WAITING = 1, 2, 3, 4, 5      # state (0 은 빈자리, 4 는 되살아나는 중, 5 는 동료를 기다림)
 READ = 5                      # 승패 글을 읽는 초
 STAY = 3                      # 고르는·살아 있는·걷는 사람이 있다는 표시가 남는 바퀴 수. 사람이 바퀴마다 다시 채운다
 AIRLESS = 56                  # 로케이션 높이 깃발: 공중 세 칸을 뺀다
@@ -63,13 +65,14 @@ def shown(spec: dict) -> str:
 def common(design: dict) -> dict:
     """어느 글에서나 쓸 수 있는 값."""
     text, g = design["text"], design["growth"]
-    raids = [b for b in design["bases"] if b.get("raid") is not None]
+    first = [b for b in design["bases"] if b.get("first")] or design["bases"][:2]
     return {"ship": text["names"]["ship"], "disk": text["names"]["disk"], "lab": text["names"]["lab"],
             "disks": len(design["disks"]), "every": g["point_every"], "evolve": " / ".join(map(str, g["evolve"])),
             "classes": ", ".join(text["classes"][c["id"]]["name"] for c in design["classes"]),
             "seconds": design["ship"]["choose_seconds"],
-            "easy": ", ".join(text["bases"][b["id"]]["name"] for b in design["bases"][:2]),
-            "raiders": ", ".join(text["bases"][b["id"]]["name"] for b in raids)}
+            "easy": ", ".join(text["bases"][b["id"]]["name"] for b in first),
+            "lives": design.get("lives", {}).get("count", 1), "heads": design["aim"]["heads"],
+            "raiders": ", ".join(text["bases"][b["id"]]["name"] for b in P.raiders(design))}
 
 
 def goal_text(design: dict) -> str:
@@ -97,10 +100,10 @@ def esc(text: str) -> str:
 
 def play_units(design: dict) -> set[str]:
     ship = design["ship"]
-    out = {s["unit"] for c in design["classes"] for s in c["stages"]} | {s["unit"] for s in design["foes"].values()}
+    out = {s["unit"] for c in design["classes"] for s in bodies(c)} | {s["unit"] for s in design["foes"].values()}
     out |= set(design["buildings"]) | {g["unit"] for g in ship["guards"]}
-    out |= {ship["unit"], ship["flying"], ship["chooser"], design["disk"]["unit"], "Start Location", "Protoss Pylon"}
-    out |= {beacon(c) for c in design["classes"]} | O.units(design)
+    out |= {ship["unit"], ship.get("flying", ship["unit"]), ship["chooser"], design["disk"]["unit"], "Start Location", "Protoss Pylon"}
+    out |= {beacon(c) for c in design["classes"]} | O.units(design) | P.units(design) | set(NEEDS.values())
     # 강화 건물은 직업에 따라 달라지니 될 수 있는 것을 모두 뺀다
     return out | {"Terran Engineering Bay", "Terran Armory", "Protoss Forge", "Protoss Cybernetics Core",
                   "Zerg Evolution Chamber", "Zerg Spire"}
@@ -112,12 +115,14 @@ def beacon(cls: dict) -> str:
 
 def slots(design: dict, extra_units=()) -> dict[str, str]:
     """값 이름 -> 죽음 수를 빌려 쓰는 유닛. 남는 칸은 더 얹을 때 쓴다."""
-    people = ["state", "class", "stage", "lab"] + O.slots(design)
-    ours = ["phase", "heads", "tick", "busy", "alive", "walkers", "wings", "done", "wait", "end", "raid", "raided"]
+    mine, extra = P.slots(design)
+    people = ["state", "class", "stage", "lab"] + ["seat"] * any(seats(c) > 1 for c in design["classes"]) + mine + O.slots(design)
+    ours = ["phase", "heads", "tick", "busy", "alive", "walkers", "wings", "done", "wait", "end", "raid", "raided"] + extra
     ours += [f"taken {c['id']}" for c in design["classes"]]
     ours += [f"disk {i}" for i in range(1, len(design["disks"]) + 1)]
     ours += [f"spawn {b['id']} {s['foe']}" for b in design["bases"] for s in b["spawn"]]
     free = [u for u in POOL if u not in play_units(design) | set(extra_units)]
+    assert not set(people) & set(ours), "사람 칸과 모두의 칸은 이름이 달라야 한다"
     # 사람 칸과 Player 8 칸은 같은 유닛을 써도 주인이 달라 섞이지 않는다
     over = max(len(ours), len(people)) - len(free)
     if over > 0:
@@ -153,237 +158,273 @@ def trig(owners, conditions, actions, keep=True) -> str:
             + "\nActions:\n" + "".join(f"\t{a};\n" for a in body) + "}")
 
 
-def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -> str:
-    people = [f"Player {i}" for i in range(1, design["players"] + 1)]
-    text, ship, grow = design["text"], design["ship"], design["growth"]
-    classes, bases, disks = design["classes"], design["bases"], design["disks"]
-    base, out = common(design), []
-    crowd = range(1, design["players"] + 1)
-    secs = lambda s: max(1, round(s * CPS))
-    clock = lambda s: round(s / TIMER)
+class Book:
+    """트리거를 모으는 공책. 조건과 동작을 적는 짧은 이름을 여기에 두고 rules·pieces·options 가 함께 쓴다."""
+    ME, SYS, CREW, HOLD = ME, SYS, CREW, HOLD
+    PLAYING, OUT, DOWN, WAITING, WON, STAY = PLAYING, OUT, DOWN, WAITING, WON, STAY
 
-    def add(owners, conditions, actions, keep=True):
-        out.append(trig(owners, conditions, actions, keep))
+    def __init__(self, design, stats, slot):
+        self.g, self.stats, self.slot, self.out = design, stats, slot, []
+        self.people = [f"Player {i}" for i in range(1, design["players"] + 1)]
+        self.base, self.marks = common(design), dict.fromkeys(["busy", "alive", "walkers"])
+        self.hunting, self.playing = self.our("phase", "Exactly", HUNT), self.my("state", "Exactly", PLAYING)
+        self.shop = O.Shop(design, self.add, self.people, self.tell, self.my, self.put, self.at, self.has, [self.hunting, self.playing], self.secs)
 
-    def my(key, how, n, who=ME):
-        return f'Deaths("{who}", "{slot[key]}", {how}, {n})'
+    secs = staticmethod(lambda s: max(1, round(s * CPS)))
+    clock = staticmethod(lambda s: round(s / TIMER))
 
-    def our(key, how, n):
-        return my(key, how, n, SYS)
+    def add(self, owners, conditions, actions, keep=True):
+        self.out.append(trig(owners, conditions, actions, keep))
 
-    def put(key, how, n, who=ME):
-        return f'Set Deaths("{who}", "{slot[key]}", {how}, {n})'
+    def my(self, key, how, n, who=ME):
+        return f'Deaths("{who}", "{self.slot[key]}", {how}, {n})'
 
-    def ours(key, how, n):
-        return put(key, how, n, SYS)
+    def our(self, key, how, n):
+        return self.my(key, how, n, SYS)
 
-    def say(key, **kw):
-        return f'Display Text Message(Always Display, "{esc(fill(text[key], **base, **kw))}")'
+    def put(self, key, how, n, who=ME):
+        return f'Set Deaths("{who}", "{self.slot[key]}", {how}, {n})'
 
-    def objectives(key, **kw):
-        return f'Set Mission Objectives("{esc(fill(text[key], **base, **kw))}")'
+    def ours(self, key, how, n):
+        return self.put(key, how, n, SYS)
 
-    def at(where, how="At least", n=1, who=ME, unit="Men"):
+    def mark(self, key):
+        """있는 사람이 바퀴마다 컴퓨터 칸에 다시 채우는 표시. 사람이 나가면 트리거가 멈춰 저절로 0 이 된다."""
+        self.marks.setdefault(key)
+        return self.ours(key, "Set To", STAY)
+
+    def tell(self, words, **kw):
+        return f'Display Text Message(Always Display, "{esc(fill(words, **{**self.base, **kw}))}")'
+
+    def say(self, key, **kw):
+        return self.tell(self.g["text"][key], **kw)
+
+    def at(self, where, how="At least", n=1, who=ME, unit="Men"):
         return f'Bring("{who}", "{unit}", "{where}", {how}, {n})'
 
-    def has(unit, how="At least", n=1, who=ME):
+    def has(self, unit, how="At least", n=1, who=ME):
         return f'Command("{who}", "{unit}", {how}, {n})'
 
-    def score(n):
+    def score(self, n):
         return f'Score("{ME}", Kills and razings, At least, {n})'
 
-    vision = [f'Run AI Script("+Vi{i - 1}")' for i in [*crowd, SHIP]]
-    choosing, hunting = our("phase", "Exactly", 0), our("phase", "Exactly", HUNT)
-    playing = my("state", "Exactly", PLAYING)
-    goal = lambda: f'Set Mission Objectives("{esc(goal_text(design))}")'
-    tell = lambda words, **kw: f'Display Text Message(Always Display, "{esc(fill(words, **base, **kw))}")'
-    shop = O.Shop(design, add, people, tell, my, put, at, has, [hunting, playing], secs)
-    here, away = shop.here, shop.away
+    def foe(self, key):
+        return self.g["foes"][key]["unit"]
 
-    # 1. 들어오기. 실제로 들어온 사람의 트리거만 돈다. 고르는 동안은 적과도 싸우지 않는다.
-    add(people, ["Always()"],
-        vision + [f'Set Alliance Status("{p}", Ally)' for p in people + [CREW, HOLD, SYS]]
-        + [put("state", "Set To", CHOOSING), ours("heads", "Add", 1), 'Center View("start")',
-           f'Create Unit("{ME}", "{ship["chooser"]}", 1, "start")',
-           f'Leader Board Points("{esc(fill(text["board"], **base))}", Kills and razings)',
-           objectives("goal_choose"), say("intro")], keep=False)
+    def order(self, foe, where, to):
+        return f'Order("{SYS}", "{self.foe(foe)}", "{where}", "{to}", attack)'
 
-    # 2. 직업 고르기. 비콘을 밟으면 거기 선 유닛을 넘겨받는다. 한 직업에 한 명이다.
-    for auto in (False, True):
-        for n, c in enumerate(classes, 1):
-            when = our("wait", "At least", secs(ship["choose_seconds"])) if auto else at(f"pad {c['id']}")
-            add(people, [choosing, my("state", "Exactly", CHOOSING), our(f"taken {c['id']}", "Exactly", 0), when],
-                [ours(f"taken {c['id']}", "Set To", 1), put("class", "Set To", n), put("stage", "Set To", 1),
-                 put("state", "Set To", PLAYING),
-                 f'Give Units to Player("{HOLD}", "{ME}", "{c["stages"][0]["unit"]}", 1, "show {c["id"]}")',
-                 f'Remove Unit("{ME}", "{ship["chooser"]}")',
-                 f'Remove Unit At Location("{HOLD}", "{beacon(c)}", All, "pad {c["id"]}")',
-                 say("picked", name=text["classes"][c["id"]]["name"], hint=text["classes"][c["id"]]["hint"])])
 
-    # 3. 출발. 모두 배 앞으로 모으고 적과 싸우기 시작한다.
-    add(people, [hunting, playing],
-        [f'Set Alliance Status("{SYS}", Enemy)', f'Move Unit("{ME}", "Men", All, "Anywhere", "start")',
-         'Center View("start")', goal(), say("first")]
-        + [f'Minimap Ping("base {b["id"]}")' for b in bases[:2]], keep=False)
+def sizes(b):
+    """사람 수에 따라 적이 달라지는 맵이면 인원마다 (조건, 인원), 아니면 하나."""
+    scaled = "crowd" in b.g or any(len(row) > 3 and (row[3] or 1) > 1 for q in b.g["bases"] for row in q["buildings"])
+    n = b.g["players"]
+    return [([b.our("heads", "Exactly", h)], h) for h in range(1, n + 1)] if scaled else [([], n)]
 
-    shop.start()
-    shop.track([(n, k, s["unit"], flies(stats, c)) for n, c in enumerate(classes, 1) for k, s in enumerate(c["stages"], 1)])
 
-    # 4. 배에서 회복, 강화하는 곳에 서 있는 동안만 강화 건물을 받는다.
-    add(people, [playing, at("home")],
-        [f'Modify Unit {what}("{ME}", "Men", 100, 0, "home")' for what in ("Hit Points", "Shield Points", "Energy")])
-    for n, c in enumerate(classes, 1):
-        mine, tools = my("class", "Exactly", n), labs_of(stats, c)
-        # 프로토스 건물은 제 파일런이 있어야 돌아가니 파일런부터 함께 넘긴다
-        tools = ["Protoss Pylon"] * bool(set(tools) & POWERED) + tools
-        add(people, [hunting, mine, my("lab", "Exactly", 0), here("upgrade")],
-            [put("lab", "Set To", 1)] + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "lab {c["id"]}")' for u in tools])
-        add(people, [mine, my("lab", "Exactly", 1), away("upgrade")],
-            [put("lab", "Set To", 0)] + [f'Give Units to Player("{ME}", "{HOLD}", "{u}", All, "lab {c["id"]}")' for u in tools])
-    add(people, [hunting, here("upgrade")], [say("upgrade")], keep=False)
-
-    # 5. 경험치(잡고 부순 점수)가 쌓이면 강화 점수 1, 정해진 점수마다 다음 유닛으로 진화.
-    for i in range(1, grow["points"] + 1):
-        add(people, [score(i * grow["point_every"])],
-            [f'Set Resources("{ME}", Add, 1, ore)', say("point", count=i, points=grow["points"])], keep=False)
-    for n, c in enumerate(classes, 1):
-        for k, (old, new) in enumerate(zip(c["stages"], c["stages"][1:]), 1):
-            due = [my("class", "Exactly", n), my("stage", "Exactly", k), playing, hunting, score(grow["evolve"][k - 1])]
-            # 새 유닛이 정말 선 다음에 앞 유닛을 치운다. 자리가 막히면 다음 바퀴에 다시 만든다
-            add(people, due + [has(old["unit"]), has(new["unit"], "Exactly", 0)],
-                [f'Create Unit("{ME}", "{new["unit"]}", 1, "evolve")'])
-            add(people, due + [has(new["unit"])],
-                [f'Remove Unit("{ME}", "{old["unit"]}")', put("stage", "Set To", k + 1), 'Center View("evolve")',
-                 say("evolved", name=shown(new))])
-
+def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -> str:
+    b = Book(design, stats, slot)
+    text, ship, classes = design["text"], design["ship"], design["classes"]
+    vision = [f'Run AI Script("+Vi{i - 1}")' for i in [*range(1, design["players"] + 1), SHIP]]
+    choosing(b, vision)
+    leaving(b)
+    P.heal(b)
+    labs(b)
+    growing(b)
     # 선택 항목: 사고, 쓰고, 동료를 곁에 붙들어 둔다. 켜지 않았으면 아무것도 안 더한다.
-    shop.sell()
-    shop.spend()
-    shop.follow()
-
-    # 6. 돕는 직업은 수비 건물이 남아 있는 동안 경험치가 저절로 오른다.
-    for n, c in enumerate(classes, 1):
-        if "support" in c:
-            keep, posts = c["support"], ship["posts"]
-            safe = has(posts["unit"], "At least", posts["least"], CREW)
-            for k in keep["stages"]:
-                add(people, [hunting, playing, my("class", "Exactly", n), my("stage", "Exactly", k), our("tick", "Exactly", 0), safe],
-                    [f'Set Score("{ME}", Add, {keep["xp"]}, Kills)'])
-            add(people, [hunting, my("class", "Exactly", n)],
-                [say("helper", xp=keep["xp"], post=posts["name"], least=posts["least"])], keep=False)
-
-    # 7. 디스크: 사람이 밟으면 바로 배로 옮겨진다. 공중은 못 집되, 걸을 사람이 없으면 집는다.
-    for i, d in enumerate(disks, 1):
-        for spot, need in ((f"disk {i}", []), (f"air {i}", [our("wings", "Exactly", 1)])):
-            add(people, [hunting, playing, our(f"disk {i}", "Exactly", 0), here(spot)] + need,
-                [ours(f"disk {i}", "Set To", 1), ours("done", "Add", 1),
-                 f'Move Unit("{HOLD}", "{design["disk"]["unit"]}", All, "air {i}", "store")'])
-    for n in range(1, len(disks)):
-        add(people, [hunting, our("done", "Exactly", n)], [say("disk", done=n, left=len(disks) - n)], keep=False)
-    add(people, [hunting, our("wings", "Exactly", 1)], [say("wings")], keep=False)
-
-    # 8. 죽으면 끝이다. 목숨은 하나다.
-    for n, c in enumerate(classes, 1):
-        for k, s in enumerate(c["stages"], 1):
-            add(people, [playing, my("class", "Exactly", n), my("stage", "Exactly", k), has(s["unit"], "Exactly", 0)],
-                [put("state", "Set To", OUT), say("out")] + shop.leave())
-
-    # 있는 사람이 바퀴마다 스스로 컴퓨터 칸에 알린다. 나간 사람은 트리거가 멈추니 저절로 빠진다.
+    b.shop.sell()
+    b.shop.spend()
+    b.shop.follow()
+    helping(b)
+    P.disks(b)
+    for n in range(1, len(design["disks"])):
+        b.add(b.people, [b.hunting, b.our("done", "Exactly", n)], [b.say("disk", done=n, left=len(design["disks"]) - n)], keep=False)
+    if any(flies(stats, c) for c in classes) and "wings" in text:
+        b.add(b.people, [b.hunting, b.our("wings", "Exactly", 1)], [b.say("wings")], keep=False)
+    P.death(b, [([b.my("class", "Exactly", n), b.my("stage", "Exactly", a["n"])], a["spec"]["unit"])
+                for n, c in enumerate(classes, 1) for a in nodes(c)])
     # 사람 칸을 컴퓨터가 읽거나 고치면 안 된다. 빈자리와 나간 사람 칸에 적는 것은 게임이 무시하고 옛 값이 남는다.
-    add(people, [my("state", "Exactly", CHOOSING)], [ours("busy", "Set To", STAY)])
-    add(people, [playing], [ours("alive", "Set To", STAY)])
+    b.add(b.people, [b.my("state", "Exactly", CHOOSING)], [b.mark("busy")])
+    b.add(b.people, [b.playing], [b.mark("alive")])
     for n, c in enumerate(classes, 1):
         if not flies(stats, c):
-            add(people, [playing, my("class", "Exactly", n)], [ours("walkers", "Set To", STAY)])
-
-    # 9. 그때그때 알려 주는 글과 승패.
-    for b in bases:
-        words = text["bases"][b["id"]]
-        kw = {"name": words["name"], "hint": words["hint"], "nest": text["names"].get(b["nest"], ""),
-              "foe": ", ".join(shown(design["foes"][s["foe"]]) for s in b["spawn"])}
-        add(people, [hunting, playing, at(f"base {b['id']}")], [say("enter", **kw)], keep=False)
-        add(people, [hunting, at(f"base {b['id']}", "Exactly", 0, SYS, b["nest"])], [say("nest_down", **kw)], keep=False)
-    add(people, [hunting, our("raided", "Exactly", 1)], [say("raid"), 'Minimap Ping("home")'])
-    for phase, key, end in ((WON, "won", "Victory()"), (LOST, "lost", "Defeat()")):
-        add(people, [our("phase", "Exactly", phase)], [say(key)], keep=False)
-        add(people, [our("phase", "Exactly", phase), our("end", "At least", secs(READ))], [end], keep=False)
-
-    # 10. 배와 수비대, 맡아 두는 쪽. 배가 날아와 떨어지는 장면도 여기서 만든다.
-    add([CREW], ["Always()"], vision + [f'Set Alliance Status("{p}", Ally)' for p in people + [HOLD, SYS]]
-        + [f'Create Unit("{CREW}", "{ship["flying"]}", 1, "arrive")',
-           f'Order("{CREW}", "{ship["flying"]}", "Anywhere", "wreck", move)'], keep=False)
-    add([CREW], [our("phase", "At most", HUNT), at("wreck", unit=ship["flying"])],
-        [f'Kill Unit("{CREW}", "{ship["flying"]}")'], keep=False)
-    # 못 오더라도 출발 전에는 반드시 세워 둔다
-    for when in ([has(ship["flying"], "Exactly", 0), "Elapsed Time(At least, 4)"], [hunting]):
-        add([CREW], when + [has(ship["unit"], "Exactly", 0)],
-            [f'Remove Unit("{CREW}", "{ship["flying"]}")',
-             f'Create Unit("{CREW}", "{ship["unit"]}", 1, "wreck")',
-             f'Set Invincibility("{CREW}", "{ship["unit"]}", "Anywhere", enable)'])
-    add([CREW], ["Always()"], ['Run AI Script At Location("EnBk", "home")'], keep=False)
-    add([CREW], [hunting], [f'Set Alliance Status("{SYS}", Enemy)'], keep=False)
-    add([HOLD], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people + [CREW, SYS]], keep=False)
-    add([HOLD], [hunting], [f'Remove Unit("{HOLD}", "{b}")' for b in sorted({beacon(c) for c in classes})]
-        + [f'Remove Unit At Location("{HOLD}", "Men", All, "show {c["id"]}")' for c in classes], keep=False)
-
-    # 11. 적 컴퓨터. 사람 트리거가 모두 돈 다음에 돈다.
-    add([SYS], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people + [CREW, HOLD]]
-        + ["Leaderboard Computer Players(disable)"], keep=False)
-    add([SYS], [hunting], [f'Set Alliance Status("{p}", Enemy)' for p in people + [CREW]], keep=False)
-    add([SYS], ["Always()"], [ours("tick", "Add", 1), ours("busy", "Subtract", 1), ours("alive", "Subtract", 1),
-                              ours("walkers", "Subtract", 1), ours("raided", "Set To", 0)])
-    add([SYS], [our("tick", "At least", CPS)], [ours("tick", "Set To", 0)])
-    add([SYS], [choosing], [ours("wait", "Add", 1)])
-    add([SYS], [hunting, our("done", "At least", len(disks))], [ours("phase", "Set To", WON)])
-    add([SYS], [hunting, our("alive", "Exactly", 0)], [ours("phase", "Set To", LOST)])
-    add([SYS], [our("walkers", "At least", 1)], [ours("wings", "Set To", 0)])
-    add([SYS], [hunting, our("walkers", "Exactly", 0)], [ours("wings", "Set To", 1)])
-    add([SYS], [our("phase", "At least", WON)], [ours("end", "Add", 1)])
-    spawns = [(b, s, f"spawn {b['id']} {s['foe']}", design["foes"][s["foe"]]["unit"]) for b in bases for s in b["spawn"]]
-    # 배가 떨어지는 장면을 볼 만큼은 기다렸다가 출발한다
-    ready = [choosing, f"Elapsed Time(At least, {clock(8)})", our("busy", "Exactly", 0), our("alive", "At least", 1)]
-    for h in crowd:
-        big = [(b, row, k) for b in bases for k, row in enumerate(b["buildings"], 1) if len(row) > 3 and row[3] > h]
-        add([SYS], ready + [our("heads", "Exactly", h)],
-            [f'Create Unit("{SYS}", "{unit}", {crowd_of(design, s["cap"], h)}, "spawn {b["id"]}")' for b, s, _, unit in spawns]
-            + [f'Remove Unit At Location("{SYS}", "Any unit", All, "more {b["id"]} {k}")' for b, _, k in big], keep=False)
-    add([SYS], ready, [ours("phase", "Set To", HUNT)], keep=False)
-
-    # 적이 나오는 건물이 서 있는 동안 정해진 수까지 다시 나온다. 부수면 멈춘다.
-    for b, s, key, unit in spawns:
-        # 같은 적이 나오는 기지가 여럿이면 함께 세어, 멀리 끌려 나간 적 때문에 끝없이 불어나지 않게 한다
-        for h in crowd:
-            total = sum(crowd_of(design, o["cap"], h) for q in bases for o in q["spawn"] if o["foe"] == s["foe"])
-            more = crowd_of(design, 1, h)
-            short = [hunting, our("heads", "Exactly", h), at(f"base {b['id']}", unit=b["nest"], who=SYS),
-                     at(f"base {b['id']}", "At most", crowd_of(design, s["cap"], h) - 1, SYS, unit),
-                     has(unit, "At most", total + 2 * h, SYS)]
-            add([SYS], short + [our(key, "At least", secs(s["every"]))],
-                [f'Create Unit("{SYS}", "{unit}", {more}, "spawn {b["id"]}")', ours(key, "Set To", 0)])
-            add([SYS], short, [ours(key, "Add", 1)])
-
-    # 습격: 때가 된 기지의 적이 배로 몰려온다.
-    raid, never = design["raid"], secs(design["raid"]["every"])
-    add([SYS], [hunting], [ours("raid", "Add", 1)])
-    lead = max(0, never - secs(raid["first"]))
-    if lead:
-        add([SYS], [hunting], [ours("raid", "Add", lead)], keep=False)
-    add([SYS], [hunting, our("raid", "At least", never)], [ours("raid", "Set To", 0)])
-    for b in bases:
-        if b.get("raid") is not None:
-            for foe in {s["foe"] for s in b["spawn"]}:
-                unit = design["foes"][foe]["unit"]
-                add([SYS], [hunting, our("raid", "Exactly", 0), f"Elapsed Time(At least, {clock(b['raid'])})"],
-                    [ours("raided", "Set To", 1), f'Order("{SYS}", "{unit}", "base {b["id"]}", "home", attack)'])
-
+            b.add(b.people, [b.playing, b.my("class", "Exactly", n)], [b.mark("walkers")])
+    telling(b)
+    crew(b, vision)
+    foes(b)
     extra = named(extra, slot, spare(design, slot, taken))
-    return scmap.TRIGGER_SEP.join(out + ([extra.strip()] if extra.strip() else []) + scmap.hyper_triggers(SYS))
+    return scmap.TRIGGER_SEP.join(b.out + ([extra.strip()] if extra.strip() else []) + scmap.hyper_triggers(SYS))
+
+
+def choosing(b, vision):
+    """들어오기와 직업 고르기. 실제로 들어온 사람의 트리거만 돈다. 고르는 동안은 적과도 싸우지 않는다."""
+    ship, text, life = b.g["ship"], b.g["text"], P.lives(b.g)
+    b.add(b.people, ["Always()"],
+          vision + [f'Set Alliance Status("{p}", Ally)' for p in b.people + [CREW, HOLD, SYS]]
+          + [b.put("state", "Set To", CHOOSING), b.ours("heads", "Add", 1), 'Center View("start")',
+             f'Create Unit("{ME}", "{ship["chooser"]}", 1, "start")',
+             f'Leader Board Points("{esc(fill(text["board"], **b.base))}", Kills and razings)',
+             f'Set Mission Objectives("{esc(fill(text["goal_choose"], **b.base))}")', b.say("intro")], keep=False)
+    many = any(seats(c) > 1 for c in b.g["classes"])
+    for auto in (False, True):
+        for n, c in enumerate(b.g["classes"], 1):
+            when = b.our("wait", "At least", b.secs(ship["choose_seconds"])) if auto else b.at(f"pad {c['id']}")
+            for s in range(1, seats(c) + 1):        # 자리마다 하나. 다 차면 비콘을 치운다
+                b.add(b.people, [b.our("phase", "Exactly", 0), b.my("state", "Exactly", CHOOSING), b.our(f"taken {c['id']}", "Exactly", s - 1), when],
+                      [b.ours(f"taken {c['id']}", "Set To", s), b.put("class", "Set To", n), b.put("stage", "Set To", 1), b.put("state", "Set To", PLAYING)]
+                      + ([b.put("seat", "Set To", s)] if many else []) + ([b.put("lives", "Set To", life.get("count", 1) - 1)] if life else [])
+                      + [f'Give Units to Player("{HOLD}", "{ME}", "{c["stages"][0]["unit"]}", 1, "show {c["id"]}")',
+                         f'Remove Unit("{ME}", "{ship["chooser"]}")']
+                      + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "tech {c["id"]} {s}")' for u in techs_of(b.g, b.stats, c)]
+                      + [f'Remove Unit At Location("{HOLD}", "{beacon(c)}", All, "pad {c["id"]}")'] * (s == seats(c))
+                      + [b.say("picked", name=text["classes"][c["id"]]["name"], hint=text["classes"][c["id"]]["hint"])])
+
+
+def leaving(b):
+    """출발. 모두 배 앞으로 모으고 적과 싸우기 시작한다."""
+    first = [q for q in b.g["bases"] if q.get("first")] or b.g["bases"][:2]
+    b.add(b.people, [b.hunting, b.playing],
+          [f'Set Alliance Status("{SYS}", Enemy)', f'Move Unit("{ME}", "Men", All, "Anywhere", "start")',
+           'Center View("start")', f'Set Mission Objectives("{esc(goal_text(b.g))}")', b.say("first")]
+          + [f'Minimap Ping("base {q["id"]}")' for q in first], keep=False)
+    b.shop.start()
+    b.shop.track([(n, a["n"], a["spec"]["unit"], flies(b.stats, c)) for n, c in enumerate(b.g["classes"], 1) for a in nodes(c)])
+
+
+def labs(b):
+    """강화하는 곳에 서 있는 동안만 강화 건물을 받는다."""
+    for n, c in enumerate(b.g["classes"], 1):
+        # 프로토스 건물은 제 파일런이 있어야 돌아가니 파일런부터 함께 넘긴다
+        tools = labs_of(b.stats, c)
+        tools = ["Protoss Pylon"] * bool(set(tools) & POWERED) + tools
+        for s in range(1, seats(c) + 1):
+            mine, lab = [b.my("class", "Exactly", n)] + ([b.my("seat", "Exactly", s)] if seats(c) > 1 else []), f"lab {c['id']} {s}"
+            b.add(b.people, [b.hunting, *mine, b.my("lab", "Exactly", 0), b.shop.here("upgrade")],
+                  [b.put("lab", "Set To", 1)] + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "{lab}")' for u in tools])
+            b.add(b.people, [*mine, b.my("lab", "Exactly", 1), b.shop.away("upgrade")],
+                  [b.put("lab", "Set To", 0)] + [f'Give Units to Player("{ME}", "{HOLD}", "{u}", All, "{lab}")' for u in tools])
+    if b.g["growth"]["points"]:
+        b.add(b.people, [b.hunting, b.shop.here("upgrade")], [b.say("upgrade")], keep=False)
+
+
+def growing(b):
+    """경험치(잡고 부순 점수)가 쌓이면 강화 점수 1, 정해진 점수마다 다음 몸으로 진화. 갈래가 있으면 비콘을 밟아 고른다."""
+    grow = b.g["growth"]
+    for i in range(1, grow["points"] + 1):
+        b.add(b.people, [b.score(i * grow["point_every"])],
+              [f'Set Resources("{ME}", Add, 1, ore)', b.say("point", count=i, points=grow["points"])], keep=False)
+    for n, c in enumerate(b.g["classes"], 1):
+        table = {a["n"]: a for a in nodes(c)}
+        for a in table.values():
+            ways = [table[m] for m in a["next"]]
+            old = a["spec"]["unit"]
+            due = [b.my("class", "Exactly", n), b.my("stage", "Exactly", a["n"]), b.playing, b.hunting] + ([b.score(grow["evolve"][a["level"]])] if ways else [])
+            if len(ways) > 1:
+                names = [shown(w["spec"]) for w in ways]
+                b.add(b.people, due, [b.say("fork", **{f"way{k}": x for k, x in enumerate(names, 1)}, ways=", ".join(names)),
+                                      *[f'Minimap Ping("fork {k}")' for k in range(1, len(ways) + 1)]], keep=False)
+            for k, w in enumerate(ways, 1):
+                new = w["spec"]["unit"]
+                when = due + [b.has(old)] + ([b.shop.here(f"fork {k}")] if len(ways) > 1 else [])
+                # 새 유닛이 정말 선 다음에 앞 유닛을 치운다. 자리가 막히면 다음 바퀴에 다시 만든다
+                b.add(b.people, when + [b.has(new, "Exactly", 0)], [f'Create Unit("{ME}", "{new}", 1, "evolve")'])
+                b.add(b.people, due + [b.has(new)],
+                      [f'Remove Unit("{ME}", "{old}")', b.put("stage", "Set To", w["n"]), 'Center View("evolve")', b.say("evolved", name=shown(w["spec"]))])
+
+
+def helping(b):
+    """돕는 직업은 수비 건물이 남아 있는 동안 경험치가 저절로 오른다."""
+    for n, c in enumerate(b.g["classes"], 1):
+        if "support" in c:
+            keep, posts = c["support"], b.g["ship"]["posts"]
+            safe = b.has(posts["unit"], "At least", posts["least"], CREW)
+            for a in nodes(c):
+                if a["level"] + 1 in keep["stages"]:
+                    b.add(b.people, [b.hunting, b.playing, b.my("class", "Exactly", n), b.my("stage", "Exactly", a["n"]), b.our("tick", "Exactly", 0), safe],
+                          [f'Set Score("{ME}", Add, {keep["xp"]}, Kills)'])
+            b.add(b.people, [b.hunting, b.my("class", "Exactly", n)],
+                  [b.say("helper", xp=keep["xp"], post=posts["name"], least=posts["least"])], keep=False)
+
+
+def telling(b):
+    """그때그때 알려 주는 글과 승패."""
+    text = b.g["text"]
+    for q in b.g["bases"]:
+        words = text["bases"][q["id"]]
+        kw = {"name": words["name"], "hint": words["hint"], "nest": text["names"].get(q["nest"], ""),
+              "foe": ", ".join(shown(b.g["foes"][s["foe"]]) for s in q["spawn"])}
+        b.add(b.people, [b.hunting, b.playing, b.at(f"base {q['id']}")], [b.say("enter", **kw)], keep=False)
+        b.add(b.people, [b.hunting, b.at(f"base {q['id']}", "Exactly", 0, SYS, q["nest"])], [b.say("nest_down", **kw)], keep=False)
+    if "raid" in b.g:
+        b.add(b.people, [b.hunting, b.our("raided", "Exactly", 1)], [b.say("raid"), 'Minimap Ping("home")'])
+    for phase, key, end in ((WON, "won", "Victory()"), (LOST, "lost", "Defeat()")):
+        b.add(b.people, [b.our("phase", "Exactly", phase)], [b.say(key)], keep=False)
+        b.add(b.people, [b.our("phase", "Exactly", phase), b.our("end", "At least", b.secs(READ))], [end], keep=False)
+
+
+def crew(b, vision):
+    """본거지와 수비대, 맡아 두는 쪽. flying 을 적은 맵이면 배가 날아와 떨어지는 장면도 여기서 만든다."""
+    ship = b.g["ship"]
+    fly = ship.get("flying")
+    b.add([CREW], ["Always()"], vision + [f'Set Alliance Status("{p}", Ally)' for p in b.people + [HOLD, SYS]]
+          + ([f'Create Unit("{CREW}", "{fly}", 1, "arrive")', f'Order("{CREW}", "{fly}", "Anywhere", "wreck", move)'] if fly else []), keep=False)
+    if fly:
+        b.add([CREW], [b.our("phase", "At most", HUNT), b.at("wreck", unit=fly)], [f'Kill Unit("{CREW}", "{fly}")'], keep=False)
+        # 못 오더라도 출발 전에는 반드시 세워 둔다
+        for when in ([b.has(fly, "Exactly", 0), "Elapsed Time(At least, 4)"], [b.hunting]):
+            b.add([CREW], when + [b.has(ship["unit"], "Exactly", 0)],
+                  [f'Remove Unit("{CREW}", "{fly}")', f'Create Unit("{CREW}", "{ship["unit"]}", 1, "wreck")',
+                   f'Set Invincibility("{CREW}", "{ship["unit"]}", "Anywhere", enable)'])
+    b.add([CREW], ["Always()"], ['Run AI Script At Location("EnBk", "home")'], keep=False)
+    b.add([CREW], [b.hunting], [f'Set Alliance Status("{SYS}", Enemy)'], keep=False)
+    b.add([HOLD], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in b.people + [CREW, SYS]], keep=False)
+    b.add([HOLD], [b.hunting], [f'Remove Unit("{HOLD}", "{u}")' for u in sorted({beacon(c) for c in b.g["classes"]})]
+          + [f'Remove Unit At Location("{HOLD}", "Men", All, "show {c["id"]}")' for c in b.g["classes"]], keep=False)
+
+
+def foes(b):
+    """적 컴퓨터. 사람 트리거가 모두 돈 다음에 돈다."""
+    b.add([SYS], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in b.people + [CREW, HOLD]]
+          + ["Leaderboard Computer Players(disable)"], keep=False)
+    b.add([SYS], [b.hunting], [f'Set Alliance Status("{p}", Enemy)' for p in b.people + [CREW]], keep=False)
+    spot = len(b.out)
+    b.add([SYS], [b.our("tick", "At least", CPS)], [b.ours("tick", "Set To", 0)])
+    b.add([SYS], [b.our("phase", "Exactly", 0)], [b.ours("wait", "Add", 1)])
+    P.finale(b)
+    b.add([SYS], [b.hunting, b.our("alive", "Exactly", 0)], [b.ours("phase", "Set To", LOST)])
+    b.add([SYS], [b.our("walkers", "At least", 1)], [b.ours("wings", "Set To", 0)])
+    b.add([SYS], [b.hunting, b.our("walkers", "Exactly", 0)], [b.ours("wings", "Set To", 1)])
+    b.add([SYS], [b.our("phase", "At least", WON)], [b.ours("end", "Add", 1)])
+    spawns = [(q, s, f"spawn {q['id']} {s['foe']}", b.foe(s["foe"])) for q in b.g["bases"] for s in q["spawn"]]
+    # 배가 떨어지는 장면을 볼 만큼은 기다렸다가 출발한다
+    ready = [b.our("phase", "Exactly", 0), f"Elapsed Time(At least, {b.clock(8 if 'flying' in b.g['ship'] else 3)})", b.our("busy", "Exactly", 0), b.our("alive", "At least", 1)]
+    for when, h in sizes(b):
+        big = [(q, row, k) for q in b.g["bases"] for k, row in enumerate(q["buildings"], 1) if len(row) > 3 and (row[3] or 1) > h]
+        b.add([SYS], ready + when,
+              [f'Create Unit("{SYS}", "{unit}", {crowd_of(b.g, s["cap"], h)}, "spawn {q["id"]}")' for q, s, _, unit in spawns]
+              + [f'Remove Unit At Location("{SYS}", "Any unit", All, "more {q["id"]} {k}")' for q, _, k in big], keep=False)
+    b.add([SYS], ready, [b.ours("phase", "Set To", HUNT)], keep=False)
+    # 적이 나오는 건물이 서 있는 동안 정해진 수까지 다시 나온다. 부수면 멈춘다.
+    for q, s, key, unit in spawns:
+        # 같은 적이 나오는 기지가 여럿이면 함께 세어, 멀리 끌려 나간 적 때문에 끝없이 불어나지 않게 한다
+        for when, h in sizes(b):
+            total = sum(crowd_of(b.g, o["cap"], h) for r in b.g["bases"] for o in r["spawn"] if o["foe"] == s["foe"])
+            short = [b.hunting, *when, b.at(f"base {q['id']}", unit=q["nest"], who=SYS),
+                     b.at(f"base {q['id']}", "At most", crowd_of(b.g, s["cap"], h) - 1, SYS, unit), b.has(unit, "At most", total + 6, SYS)]
+            b.add([SYS], short + [b.our(key, "At least", b.secs(s["every"]))],
+                  [f'Create Unit("{SYS}", "{unit}", {crowd_of(b.g, 1, h)}, "spawn {q["id"]}")', b.ours(key, "Set To", 0)])
+            b.add([SYS], short, [b.ours(key, "Add", 1)])
+    P.raids(b)
+    P.roaming(b)
+    # 표시를 하나씩 줄인다. 어떤 표시를 쓰는지는 조각을 다 만든 뒤에야 안다
+    b.add([SYS], ["Always()"], [b.ours("tick", "Add", 1), b.ours("raided", "Set To", 0)] + [b.ours(k, "Subtract", 1) for k in b.marks])
+    b.out.insert(spot, b.out.pop())
 
 
 def briefing(design: dict) -> str:
     base, text = common(design), design["text"]
     who = 'Briefing("All players"){\n'
-    body = [f'\tShow Portrait("{design["classes"][0]["stages"][-1]["unit"]}", 0);\n']
+    body = [f'\tShow Portrait("{bodies(design["classes"][0])[-1]["unit"]}", 0);\n']
     for line in text["briefing"]:
         line = fill(line, **base)
         ms = 2500 + 90 * len(line)          # 글자 수만큼 읽을 시간을 준다

@@ -1,0 +1,1079 @@
+{
+ "concept": "우주 해적이 정거장을 차지했다. 외계 경비대원 하나로 시계가 다 되기 전에 네 구역을 되찾는다.",
+ "worries": [
+  "시계가 줄어드는데 더 키울까, 지금 해적 간부에게 갈까",
+  "골드로 강화 점수를 살까, 싸워서 레벨을 올릴까",
+  "로봇을 주는 격납고부터 갈까, 회복이 쉬워지는 의무실부터 갈까"
+ ],
+ "aim": {
+  "players": 2,
+  "hard": "보통",
+  "minutes": 15
+ },
+ "players": 4,
+ "size": [
+  128,
+  96
+ ],
+ "terrain": {
+  "tileset": 1,
+  "style": "rect",
+  "base": "Space",
+  "seed": 21,
+  "doodads": 260,
+  "layers": [
+   {
+    "paint": "Plating",
+    "shapes": [
+     {
+      "roads": 2.5
+     }
+    ]
+   },
+   {
+    "paint": "Platform",
+    "shapes": [
+     {
+      "places": 1
+     }
+    ]
+   },
+   {
+    "paint": "Platform",
+    "shapes": [
+     {
+      "halls": 1
+     }
+    ]
+   },
+   {
+    "paint": "Dark Platform",
+    "shapes": [
+     {
+      "zones": -1
+     }
+    ]
+   },
+   {
+    "paint": "Dark Platform",
+    "shapes": [
+     {
+      "halls": -1,
+      "only": [
+       "hall",
+       "room"
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Plating",
+    "shapes": [
+     {
+      "halls": -1.5,
+      "only": [
+       "arena bay"
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Rusty Pit",
+    "shapes": [
+     {
+      "box": [
+       107,
+       46,
+       5,
+       2
+      ]
+     },
+     {
+      "box": [
+       99,
+       76,
+       2,
+       3
+      ]
+     },
+     {
+      "box": [
+       117,
+       76,
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Solar Array",
+    "shapes": [
+     {
+      "box": [
+       30,
+       29,
+       2,
+       2
+      ]
+     },
+     {
+      "box": [
+       72,
+       13,
+       3,
+       1
+      ]
+     },
+     {
+      "box": [
+       42,
+       57,
+       1,
+       3
+      ]
+     },
+     {
+      "box": [
+       74,
+       69,
+       3,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Rusty Pit",
+    "shapes": [
+     {
+      "box": [
+       35,
+       36,
+       1,
+       2
+      ]
+     },
+     {
+      "box": [
+       67,
+       19,
+       1,
+       1
+      ]
+     },
+     {
+      "box": [
+       37,
+       50,
+       2,
+       1
+      ]
+     },
+     {
+      "box": [
+       79,
+       62,
+       1,
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "paint": "Low Platform",
+    "shapes": [
+     {
+      "villages": -4
+     }
+    ]
+   }
+  ]
+ },
+ "roads": [
+  [
+   "home",
+   "lobby",
+   1
+  ],
+  [
+   "lobby",
+   "hangar",
+   -1
+  ],
+  [
+   "lobby",
+   "clinic",
+   -1
+  ],
+  [
+   "hangar",
+   "dock_e",
+   1
+  ],
+  [
+   "dock_e",
+   "control",
+   -1
+  ],
+  [
+   "clinic",
+   "store",
+   1
+  ],
+  [
+   "store",
+   "lobby",
+   -1
+  ],
+  [
+   "control",
+   "deck",
+   -1
+  ],
+  [
+   "deck",
+   "reactor",
+   -1
+  ]
+ ],
+ "token": "Terran Civilian",
+ "gate_unit": "Terran Supply Depot",
+ "hall": {
+  "at": [
+   13,
+   81
+  ],
+  "size": [
+   20,
+   16
+  ]
+ },
+ "rooms": {
+  "size": [
+   14,
+   11
+  ],
+  "at": [
+   [
+    97,
+    9
+   ],
+   [
+    117,
+    9
+   ],
+   [
+    97,
+    24
+   ],
+   [
+    117,
+    24
+   ]
+  ]
+ },
+ "party": {
+  "size": 1
+ },
+ "arenas": {
+  "bay": {
+   "at": [
+    107,
+    43
+   ],
+   "size": [
+    34,
+    14
+   ],
+   "ours": "left",
+   "foes": [
+    "right",
+    "top"
+   ]
+  },
+  "ward": {
+   "at": [
+    96,
+    61
+   ],
+   "size": [
+    14,
+    12
+   ],
+   "ours": "bottom",
+   "foes": [
+    "top"
+   ]
+  },
+  "core": {
+   "at": [
+    108,
+    80
+   ],
+   "size": [
+    30,
+    18
+   ],
+   "ours": "center",
+   "foes": [
+    "left",
+    "right"
+   ]
+  }
+ },
+ "home": {
+  "at": [
+   12,
+   13
+  ],
+  "radius": 7,
+  "heal": [
+   9,
+   16
+  ],
+  "houses": [
+   [
+    "Terran Starport",
+    1
+   ],
+   [
+    "Terran Refinery",
+    1
+   ]
+  ]
+ },
+ "villages": [
+  {
+   "id": "hangar",
+   "at": [
+    47,
+    13
+   ],
+   "radius": 7,
+   "heal": [
+    50,
+    16
+   ],
+   "lair": [
+    41,
+    14
+   ],
+   "level": 3,
+   "arena": "bay",
+   "houses": [
+    [
+     "Terran Starport",
+     1
+    ],
+    [
+     "Terran Factory",
+     1,
+     [
+      50,
+      9
+     ]
+    ]
+   ],
+   "boss": {
+    "unit": "Jim Raynor (Marine)",
+    "hp": 980,
+    "armor": 0,
+    "damage": 24,
+    "seconds": 18,
+    "call": "가까운 사람",
+    "tricks": [
+     {
+      "do": "summon",
+      "every": 7,
+      "times": 2,
+      "group": [
+       [
+        "thug",
+        3
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "thug",
+     3
+    ]
+   ],
+   "exp": 300,
+   "gold": 40,
+   "gives": [
+    {
+     "do": "mate",
+     "id": "bot"
+    }
+   ]
+  },
+  {
+   "id": "clinic",
+   "at": [
+    13,
+    51
+   ],
+   "radius": 7,
+   "heal": [
+    10,
+    54
+   ],
+   "lair": [
+    17,
+    45
+   ],
+   "level": 6,
+   "arena": "ward",
+   "houses": [
+    [
+     "Terran Academy",
+     1
+    ],
+    [
+     "Terran Refinery",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Gui Montag (Firebat)",
+    "hp": 2358,
+    "armor": 1,
+    "damage": 48,
+    "seconds": 18,
+    "tricks": [
+     {
+      "do": "leap",
+      "every": 5
+     }
+    ]
+   },
+   "exp": 600,
+   "gold": 50,
+   "gives": [
+    {
+     "do": "salve"
+    }
+   ]
+  },
+  {
+   "id": "control",
+   "at": [
+    72,
+    39
+   ],
+   "radius": 7,
+   "heal": [
+    75,
+    42
+   ],
+   "lair": [
+    72,
+    33
+   ],
+   "level": 9,
+   "arena": "core",
+   "houses": [
+    [
+     "Terran Command Center",
+     1
+    ]
+   ],
+   "boss": {
+    "unit": "Sarah Kerrigan (Ghost)",
+    "hp": 2143,
+    "armor": 1,
+    "damage": 79,
+    "seconds": 28,
+    "tricks": [
+     {
+      "do": "guard"
+     },
+     {
+      "do": "summon",
+      "every": 12,
+      "times": 2,
+      "group": [
+       [
+        "biker",
+        2
+       ]
+      ]
+     }
+    ]
+   },
+   "escort": [
+    [
+     "burner",
+     4
+    ]
+   ],
+   "exp": 1000,
+   "gold": 60,
+   "gate": {
+    "road": [
+     "dock_e",
+     "control"
+    ],
+    "after": [
+     "hangar"
+    ]
+   },
+   "gives": [
+    {
+     "do": "watch"
+    },
+    {
+     "do": "points",
+     "n": 1
+    }
+   ]
+  },
+  {
+   "id": "reactor",
+   "at": [
+    46,
+    81
+   ],
+   "radius": 7,
+   "heal": [
+    43,
+    84
+   ],
+   "lair": [
+    52,
+    80
+   ],
+   "level": 13,
+   "arena": "core",
+   "houses": [
+    [
+     "Terran Factory",
+     1
+    ],
+    [
+     "Terran Refinery",
+     2
+    ]
+   ],
+   "boss": {
+    "unit": "Alan Schezar (Goliath)",
+    "hp": 3766,
+    "armor": 2,
+    "damage": 43,
+    "seconds": 34,
+    "tricks": [
+     {
+      "do": "rise",
+      "hp": 50,
+      "group": [
+       [
+        "biker",
+        1
+       ],
+       [
+        "thug",
+        4
+       ]
+      ]
+     },
+     {
+      "do": "leap",
+      "every": 9
+     }
+    ]
+   },
+   "escort": [
+    [
+     "sniper",
+     1
+    ]
+   ],
+   "exp": 1500,
+   "gold": 100,
+   "gate": {
+    "road": [
+     "deck",
+     "reactor"
+    ],
+    "after": [
+     "clinic",
+     "control"
+    ]
+   }
+  }
+ ],
+ "zones": [
+  {
+   "id": "lobby",
+   "at": [
+    30,
+    31
+   ],
+   "radius": 7,
+   "level": 1,
+   "feel": "쉬움",
+   "arena": "bay",
+   "packs": [
+    {
+     "mark": "thug",
+     "roam": 3,
+     "group": [
+      [
+       "thug",
+       4
+      ]
+     ],
+     "gold": 10,
+     "move": "돌기"
+    },
+    {
+     "mark": "burner",
+     "roam": 1,
+     "group": [
+      [
+       "burner",
+       1
+      ],
+      [
+       "thug",
+       1
+      ]
+     ],
+     "gold": 14,
+     "move": "버티기"
+    }
+   ]
+  },
+  {
+   "id": "dock_e",
+   "at": [
+    72,
+    15
+   ],
+   "radius": 7,
+   "level": 5,
+   "feel": "보통",
+   "arena": "bay",
+   "packs": [
+    {
+     "mark": "biker",
+     "roam": 3,
+     "group": [
+      [
+       "biker",
+       3
+      ]
+     ],
+     "gold": 18,
+     "move": "쫓기"
+    }
+   ]
+  },
+  {
+   "id": "store",
+   "at": [
+    40,
+    53
+   ],
+   "radius": 7,
+   "level": 7,
+   "feel": "위험",
+   "arena": "ward",
+   "packs": [
+    {
+     "mark": "burner",
+     "roam": 3,
+     "group": [
+      [
+       "burner",
+       5
+      ]
+     ],
+     "gold": 26,
+     "move": "돌기"
+    }
+   ]
+  },
+  {
+   "id": "deck",
+   "at": [
+    74,
+    65
+   ],
+   "radius": 7,
+   "level": 11,
+   "feel": "보통",
+   "arena": "core",
+   "packs": [
+    {
+     "mark": "sniper",
+     "roam": 2,
+     "group": [
+      [
+       "sniper",
+       2
+      ],
+      [
+       "thug",
+       3
+      ]
+     ],
+     "gold": 30,
+     "move": "버티기"
+    },
+    {
+     "mark": "biker",
+     "roam": 2,
+     "group": [
+      [
+       "biker",
+       3
+      ],
+      [
+       "burner",
+       2
+      ]
+     ],
+     "gold": 30,
+     "move": "쫓기"
+    }
+   ]
+  }
+ ],
+ "foes": {
+  "thug": {
+   "unit": "Terran Marine",
+   "hp": 60,
+   "armor": 0,
+   "damage": 5
+  },
+  "burner": {
+   "unit": "Terran Firebat",
+   "hp": 170,
+   "armor": 0,
+   "damage": 11
+  },
+  "biker": {
+   "unit": "Terran Vulture",
+   "hp": 296,
+   "armor": 0,
+   "damage": 34
+  },
+  "sniper": {
+   "unit": "Terran Ghost",
+   "hp": 307,
+   "armor": 0,
+   "damage": 44
+  }
+ },
+ "mates": {
+  "bot": {
+   "unit": "Terran Goliath",
+   "hp": 450,
+   "armor": 1,
+   "damage": 16,
+   "bonus": 1
+  }
+ },
+ "classes": [
+  {
+   "id": "guard",
+   "pad": [
+    7,
+    77
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Zealot",
+     "hp": 520,
+     "shields": 260,
+     "armor": 0,
+     "damage": 15,
+     "bonus": 3
+    }
+   ]
+  },
+  {
+   "id": "gunner",
+   "pad": [
+    13,
+    77
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Dragoon",
+     "hp": 460,
+     "shields": 200,
+     "armor": 0,
+     "damage": 48,
+     "bonus": 8
+    }
+   ]
+  },
+  {
+   "id": "storm",
+   "pad": [
+    19,
+    77
+   ],
+   "stages": [
+    {
+     "unit": "Protoss Archon",
+     "hp": 120,
+     "shields": 640,
+     "armor": 0,
+     "damage": 32,
+     "bonus": 5
+    }
+   ]
+  },
+  {
+   "id": "fang",
+   "pad": [
+    7,
+    85
+   ],
+   "stages": [
+    {
+     "unit": "Zerg Zergling",
+     "hp": 760,
+     "armor": 0,
+     "damage": 14,
+     "bonus": 2
+    }
+   ]
+  },
+  {
+   "id": "needle",
+   "pad": [
+    13,
+    85
+   ],
+   "stages": [
+    {
+     "unit": "Zerg Hydralisk",
+     "hp": 660,
+     "armor": 0,
+     "damage": 30,
+     "bonus": 5
+    }
+   ]
+  },
+  {
+   "id": "horn",
+   "pad": [
+    19,
+    85
+   ],
+   "stages": [
+    {
+     "unit": "Zerg Ultralisk",
+     "hp": 1000,
+     "armor": 1,
+     "damage": 26,
+     "bonus": 4
+    }
+   ]
+  }
+ ],
+ "growth": {
+  "start": 0,
+  "levels": [
+   300,
+   700,
+   1250,
+   1950,
+   2800,
+   3800,
+   5000,
+   6400,
+   8000,
+   9800,
+   11800,
+   14000,
+   16500,
+   19300,
+   22400,
+   25800,
+   29500,
+   33500
+  ],
+  "attack": 9,
+  "armor": 11
+ },
+ "promote": [],
+ "fall": {
+  "exp": 60,
+  "hp": 30
+ },
+ "lose": {
+  "clock": "28:00"
+ },
+ "options": {
+  "forge": {
+   "at": [
+    44,
+    9
+   ],
+   "village": "hangar",
+   "price": 70,
+   "points": 1,
+   "name": "무기 상자",
+   "sign": "Terran Flag Beacon",
+   "text": {
+    "shop": "\u0003무기 상자\u0002: {shop}에서 \u0004{price}\u0002골드에 강화 점수 {points|을} 삽니다.",
+    "cost": "강화 점수 {points}: {price}골드",
+    "bought": "\u0007강화 점수 +{points}. \u0002대기실의 정비대에서 쓰세요.",
+    "poor": "\u0002강화 점수 {points|은} 골드 \u0004{price}\u0002입니다. 골드가 모자랍니다."
+   }
+  }
+ },
+ "sounds": {
+  "boss": "sound/Misc/Buzz.wav",
+  "level": "sound/Misc/Button.wav",
+  "rescued": "sound/Misc/TRescue.wav",
+  "lost": "sound/Misc/PError.wav"
+ },
+ "text": {
+  "title": "\u0004정거장 \u0003탈환",
+  "description": "우주 해적에게 빼앗긴 정거장.\n시계가 다 되기 전에 구역 {villages}곳을\n되찾으세요. 1~4인 협동",
+  "forces": {
+   "people": "경비대",
+   "foes": "우주 해적"
+  },
+  "names": {
+   "home": "도킹 구역",
+   "token": "경비대원",
+   "lab": "정비대",
+   "folk": "정비공",
+   "pad": "대원 고르기",
+   "beacon": "회복실",
+   "gate": "잠긴 격벽",
+   "houses": {
+    "Terran Starport": "격납 크레인",
+    "Terran Refinery": "연료 탱크",
+    "Terran Factory": "조립대",
+    "Terran Academy": "치료 캡슐",
+    "Terran Command Center": "통제탑"
+   }
+  },
+  "classes": {
+   "guard": {
+    "names": [
+     "돌격대원"
+    ],
+    "hint": "가까이서 벱니다. 실드는 저절로 다시 찹니다."
+   },
+   "gunner": {
+    "names": [
+     "포격 로봇"
+    ],
+    "hint": "멀리서 큰 적에게 셉니다. 해적 졸개에게는 약합니다."
+   },
+   "storm": {
+    "names": [
+     "전기 덩어리"
+    ],
+    "hint": "뭉친 적을 함께 때립니다. 거의 다 실드입니다."
+   },
+   "fang": {
+    "names": [
+     "사냥개"
+    ],
+    "hint": "가장 빠르게 물어뜯습니다."
+   },
+   "needle": {
+    "names": [
+     "가시 사수"
+    ],
+    "hint": "멀리서 쏩니다. 오토바이에게 셉니다."
+   },
+   "horn": {
+    "names": [
+     "뿔 거수"
+    ],
+    "hint": "가장 튼튼합니다. 앞에서 버티세요."
+   }
+  },
+  "mates": {
+   "bot": "수리 로봇"
+  },
+  "places": {
+   "hangar": {
+    "name": "격납고",
+    "boss": "해적 갑판장",
+    "hint": "졸개를 두 번 부릅니다. 갑판장부터 잡으세요. 가까이 있는 사람만 함께 싸웁니다.",
+    "next": "수리 로봇이 함께 싸웁니다. 동쪽 통로의 격벽도 열렸습니다."
+   },
+   "clinic": {
+    "name": "의무실",
+    "boss": "불붙은 방화광",
+    "hint": "자꾸 옆으로 뛰어들어 불을 뿜습니다.",
+    "next": "치료 캡슐을 켰습니다. 작은 싸움에서 이기면 체력이 다 찹니다."
+   },
+   "control": {
+    "name": "통제실",
+    "boss": "해적 저격대장",
+    "hint": "부하가 남아 있으면 안 맞습니다. 방화범부터 잡으세요.",
+    "next": "감시 화면에 남은 간부의 자리가 보입니다. 강화 점수도 1 받았습니다."
+   },
+   "reactor": {
+    "name": "동력실",
+    "boss": "해적 선장",
+    "hint": "한 번 쓰러져도 다시 일어나 부하를 부릅니다. 여기가 마지막입니다.",
+    "next": "정거장의 불이 모두 켜졌습니다."
+   },
+   "lobby": {
+    "name": "중앙 로비",
+    "hint": "레벨 {level}부터 싸울 만합니다. 졸개만 있습니다."
+   },
+   "dock_e": {
+    "name": "동쪽 통로",
+    "hint": "레벨 {level|은} 되어야 합니다. 오토바이가 보이면 쫓아옵니다."
+   },
+   "store": {
+    "name": "창고",
+    "hint": "레벨 {level|은} 되어야 합니다. 좁은 곳에서 방화범 다섯과 싸웁니다. 골드를 많이 줍니다."
+   },
+   "deck": {
+    "name": "아래 갑판",
+    "hint": "레벨 {level|은} 되어야 합니다. 양쪽에서 나옵니다."
+   }
+  },
+  "foes": {
+   "thug": "해적 졸개",
+   "burner": "방화범",
+   "biker": "해적 오토바이",
+   "sniper": "해적 저격수"
+  },
+  "briefing": [
+   "우주 해적이 정거장을 차지했습니다.\n남은 곳은 {home}뿐입니다.",
+   "대원 하나를 골라 구역을 하나씩 되찾으세요.\n해적에 닿으면 싸움이 시작됩니다.",
+   "구역마다 얻는 것이 다릅니다.\n시계가 다 되면 정거장이 폭발합니다."
+  ],
+  "board": "\u0003경험치",
+  "goal_choose": "\u0003비콘\u0002에 올라가 대원 \u0004하나\u0002를 고르세요\n한 대원은 한 사람만 고릅니다",
+  "intro": "\u0003대원 하나를 고르세요. \u0002비콘에 올라가면 됩니다.\n시계는 벌써 가고 있습니다.",
+  "picked": "\u0007{name|을} 골랐습니다. \u0002{hint}",
+  "first": "\u0003남쪽 중앙 로비로 가세요. \u0002해적에 닿으면 싸움이 시작됩니다.\n체력이 줄면 {home} 회복실에서 쉬세요.",
+  "goal": "\u0007승리\u0002: 구역 \u0004{villages}\u0002곳의 해적 간부를 모두 잡습니다.\n\u0006패배\u0002: 시계 \u0004{clock}\u0002 안에 못 끝내면 집니다.\n\u0003싸움\u0002: 해적에 닿으면 싸움터로 갑니다.\n\u0003회복\u0002: {home}, 되찾은 구역의 회복실에 서면 다 낫습니다.\n\u0003강화\u0002: 레벨이 오르면 가스로 정비대에서 공격과 방어를 올리세요.\n쓰러지면 경험치 \u0004{lose_exp|을}\u0002 잃습니다.",
+  "zone": "\u0003{name}\u0002  {hint}",
+  "battle": "\u0003해적 발견! \u0004{foes}",
+  "win": "\u0007처리했습니다. \u0004골드 +{gold}",
+  "lose": "\u0006당했습니다. \u0002마지막 회복실로 옮겨졌습니다.",
+  "fallen": "\u0006{name|이} 쓰러졌습니다. \u0002경험치 -{lose_exp}. 회복실에서 쉬세요.",
+  "heal": "\u0007다 나았습니다. \u0002지면 여기로 돌아옵니다.",
+  "level": "\u0003레벨 {level}! \u0002강화 점수 +{points}. 정비대에서 쓰세요.",
+  "lair": "\u0003{name} 앞에 {boss|이} 있습니다.\n\u0002레벨 \u0004{level}\u0002 이상이면 해볼 만합니다. {hint}",
+  "boss": "\u0006{boss|과} 싸웁니다! \u0002장소: {name}",
+  "rescued": "\u0007{name|을} 되찾았습니다! \u0004경험치 +{exp}, 골드 +{gold}\n\u0002{next}",
+  "wiped": "\u0006{boss}에게 졌습니다. \u0002{name} 앞에서 다시 기다립니다.",
+  "rise": "\u0006{boss|이} 다시 일어납니다! \u0002부하도 몰려옵니다.",
+  "won": "\u0007정거장을 되찾았습니다! \u0002해적이 모두 달아났습니다.",
+  "lost": "\u0006시간이 다 됐습니다. \u0002다음에는 격납고부터 빨리 되찾아 보세요."
+ }
+}

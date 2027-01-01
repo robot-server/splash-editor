@@ -4,7 +4,7 @@ Conditions:
 	Deaths({{stage}}, Exactly, 6);
 
 Actions:
-	Create Unit("Current Player", "{{ticket}}", 2, "home");
+	Create Unit with Properties("Current Player", "{{ticket}}", 2, "home", 1);
 	Display Text Message(Always Display, "\x07여섯째 단계까지 온 선물! 복권 2장을 더 드립니다");
 	Preserve Trigger();
 }

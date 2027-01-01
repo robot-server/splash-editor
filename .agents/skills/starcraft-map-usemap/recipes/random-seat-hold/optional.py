@@ -1,4 +1,4 @@
-"""설계의 `options` 에 적었을 때만 켜지는 요소: 일꾼과 개수가 정해진 건물(`build`).
+"""설계의 `options` 에 적었을 때만 켜지는 요소: 일꾼과 개수가 정해진 건물(`build`), 상점(`shop`).
 
 적지 않으면 여기 있는 것은 하나도 쓰이지 않고 맵은 예전과 같다. 칸의 뜻과 켤 때는 NOTES.md 의 "선택 항목" 에 있다.
 유닛, 값, 글은 모두 설계에서 오고, 어떤 일꾼이 무엇을 지을 수 있는지는 data/units.json 의 build 에 있다.
@@ -91,21 +91,21 @@ class Build:
         seconds = o["work"]["seconds"]
         build = self.limit * WALK + seconds if self.kind.get("together") else self.limit * (WALK + seconds)
         for i, st in enumerate(d.stages, 1):
-            have, need = d.rules["prep_first" if i == 1 else "prep"], READ + PICK * d.n + build
+            have, need = d.rules["prep_first" if i == 1 else "prep"], READ + PICK * (d.n if d.rules.get("fill") else d.picks) + build
             if st["hall"] in self.halls() and need > have:
-                f.add("선택 항목", "options.build.work.seconds", f"혼자 {d.n}번 고르고 {self.limit}채를 지으려면 {need}초쯤 드는데 {i}단계 준비 시간은 {have}초입니다. seconds 나 limit 를 줄이거나 rules.prep 을 늘리세요")
+                f.add("선택 항목", "options.build.work.seconds", f"{d.n if d.rules.get('fill') else d.picks}번 고르고 {self.limit}채를 지으려면 {need}초쯤 드는데 {i}단계 준비 시간은 {have}초입니다. seconds 나 limit 를 줄이거나 rules.prep 을 늘리세요")
                 break
 
     def body(self):
         """가장 큰 적이 지나가는 데 드는 가로와 세로(픽셀)."""
         from balance import WIDE
-        return max(BODY[2 if self.d.units[k]["id"] in WIDE else 1] for st in self.d.stages for k in self.d.foes(st))
+        return max(BODY[2 if self.d.units[k]["id"] in WIDE else 1] for st in self.d.stages for k in self.d.foes(st) if not self.d.flies(k))
 
     def locations(self, out):
         """사람마다 하나씩: 다 지은 건물을 따라가는 작은 네모와, 그 건물이 차지하는 네모."""
         if self.swaps:
-            for p in range(1, self.d.n + 1):
-                x, y = self.d.seats[p - 1]["at"]                # 처음 자리일 뿐이다. 쓰기 바로 전에 옮긴다
+            for p in range(1, self.d.people + 1):
+                x, y = self.d.seats[(p - 1) % self.d.n]["at"]                # 처음 자리일 뿐이다. 쓰기 바로 전에 옮긴다
                 out[f"site{p}"] = [x - .5, y - .5, x + .5, y + .5]
                 out[f"pad{p}"] = [x - self.w / 2, y - self.h / 2, x + self.w / 2, y + self.h / 2]
 
@@ -129,7 +129,7 @@ class Build:
         if not self.swaps:
             return
         frame, work = d.name("frame"), d.name("work")
-        for p in maker.men:
+        for p in maker.people:
             who, site, pad = f"Player {p}", f"site{p}", f"pad{p}"
             put = f'Create Unit("{me}", "{work}", 1, "{site}")'
             # 자리를 비우고 바꾼 뒤, 비켜 둔 유닛을 그 둘레로 돌려놓는다. 대기실에 새 부대가 있을 때는 섞이지 않게 기다린다
@@ -171,14 +171,17 @@ class Build:
             if len(found) < self.limit * SPOTS:
                 faults.add("선택 항목", where, f"{self.o['work']['name']} 을 놓을 데가 {len(found)}곳뿐입니다({self.limit * SPOTS}곳 넘게). 이 자리의 길을 건물을 지을 수 있는 바닥으로 칠하세요 (--list-floors)")
                 continue
-            need = self.blocks(found, inside, grid, eggs, body)
+            need = self.blocks(found, inside, grid, eggs, body, d.lane_of(k))
             if need <= self.limit:
                 faults.add("선택 항목", "options.build.limit", f"{k}번 자리는 {need}채로 길이 막힙니다(가장 큰 적의 몸 {body[0]}x{body[1]}픽셀). limit 를 줄이거나 길을 넓히세요")
-        for k, (a, b) in enumerate(zip(self.spots, self.spots[1:]), 1):
-            if any(max(abs(x - u) - w, 0) * 32 < body[0] and max(abs(y - v) - h, 0) * 32 < body[1] for x, y in a for u, v in b):
-                faults.add("선택 항목", f"places.seats.{k + 1}.at", f"{k}번 자리와 건물이 맞닿아 둘이 함께 길을 막을 수 있습니다. 자리 사이를 벌리세요")
+        for lane in range(1, len(d.lanes) + 1):
+            for j, k in zip(d.in_line(lane), d.in_line(lane)[1:]):
+                a, b = self.spots[j - 1], self.spots[k - 1]
+                if not any(max(abs(x - u) - w, 0) * 32 < body[0] and max(abs(y - v) - h, 0) * 32 < body[1] for x, y in a for u, v in b):
+                    continue
+                faults.add("선택 항목", f"places.seats.{k}.at", f"{j}번 자리와 건물이 맞닿아 둘이 함께 길을 막을 수 있습니다. 자리 사이를 벌리세요")
 
-    def blocks(self, spots, inside, grid, eggs, body):
+    def blocks(self, spots, inside, grid, eggs, body, lane):
         """길의 한쪽 가에서 다른 쪽 가까지 틈 없이 이으려면 몇 채가 드나. 틈은 적이 못 지나가는 간격이다. 바리케이드는 이미 있는 것으로 친다."""
         banks = {(x + a, y + b) for x, y in inside for a in (-1, 0, 1) for b in (-1, 0, 1) if 0 <= y + b < len(grid) and 0 <= x + a < len(grid[0]) and not grid[y + b][x + a]}
         near = lambda p, q: max(p[0] - q[2], q[0] - p[2], 0) < body[0] and max(p[1] - q[3], q[1] - p[3], 0) < body[1]
@@ -199,7 +202,7 @@ class Build:
         def side(g):
             total = 0
             for x, y in g[::4]:
-                (px, py), (dx, dy) = self.d.lane_point(self.d.arc(x / 4, y / 4)[0])
+                (px, py), (dx, dy) = self.d.lane_point(self.d.arc(x / 4, y / 4, lane)[0], lane)
                 total += (x / 4 - px) * dy - (y / 4 - py) * dx
             return total
         sides = [max((g for g in groups if side(g) * sign > 0), key=len, default=None) for sign in (1, -1)]
@@ -221,3 +224,100 @@ class Build:
                     best[j] = n + cost
                     heapq.heappush(todo, (n + cost, j))
         return math.inf
+
+
+class Shop:
+    """상점: 단계를 막을 때마다 받는 돈으로 부대를 더 받거나, 자리를 다시 뽑거나, 지킬 곳을 회복한다.
+
+    산 부대는 대기실에 나와 다음에 뽑힐 자리로, 이미 다 뽑았으면 마지막 자리로 간다(recipe.draw 의 늦게 나온 유닛 트리거).
+    """
+    KINDS = {"units": "units", "heal": "amount", "reroll": None}
+
+    def __init__(self, design):
+        self.d, f = design, design.faults
+        self.o, self.items = design.data["options"]["shop"], design.data["options"]["shop"]["items"]
+        if design.build:
+            f.add("선택 항목", "options.shop", "build 와 함께 못 씁니다. 둘 다 미네랄을 써서 건물 값과 상점 돈이 섞입니다")
+        for i, it in enumerate(self.items, 1):
+            where = f"options.shop.items.{i}"
+            if it["kind"] not in self.KINDS:
+                f.add("선택 항목", where + ".kind", "units, reroll, heal 가운데 하나입니다")
+                continue
+            for key in ("units", "amount"):
+                if (key in it) != (self.KINDS[it["kind"]] == key):
+                    f.add("선택 항목", f"{where}.{key}", "kind 가 units 면 units, heal 이면 amount 를 적고 다른 것은 지우세요")
+            if it["hall"] > len(design.halls):
+                f.add("선택 항목", where + ".hall", f"방은 {len(design.halls)}개뿐입니다")
+            for key in it.get("units", {}):
+                if key not in design.units:
+                    f.add("선택 항목", where + ".units", f"'{key}' 가 units 에 없습니다")
+            if math.dist(it["beacon"], it["tag"]) > 5:
+                f.add("선택 항목", where + ".tag", "비콘에서 5타일 안에 놓으세요. 멀면 값이 안 보입니다")
+        if any(it["kind"] == "reroll" for it in self.items) and "no_seat" not in self.o["text"]:
+            f.add("선택 항목", "options.shop.text.no_seat", "자리를 뽑기 전에 다시 뽑기를 밟았을 때의 글을 적으세요")
+        for key in ("bought", "poor"):
+            if "${item}" not in self.o["text"][key]:
+                f.add("선택 항목", f"options.shop.text.{key}", "${item} 이 빠졌습니다")
+        f.stop()
+        design.theme["objectives"] += "\n" + self.o["text"]["objective"]
+
+    def sold(self):
+        return {k for it in self.items for k in it.get("units", {})}
+
+    def spots(self, hall):
+        return [it[k] for it in self.items if self.d.halls[it["hall"] - 1] is hall for k in ("beacon", "show", "tag")]
+
+    def samples(self, hall):
+        return [(it["show"], it["units"]) for it in self.items if it["hall"] == hall and it["kind"] == "units"]
+
+    def values(self):
+        return {"pay": self.o["pay"], "start": self.o["start"]}
+
+    def texts(self):
+        return [(f"options.shop.text.{k}", v) for k, v in self.o["text"].items()] + [(f"options.shop.items.{i}.name", it["name"]) for i, it in enumerate(self.items, 1)]
+
+    def locations(self, out):
+        for i, it in enumerate(self.items, 1):
+            x, y = it["beacon"]
+            out[f"shop{i}"] = [x - 1.5, y - 1, x + 1.5, y + 1]
+
+    def check(self):
+        d, least = self.d, min(it["price"] for it in self.items)
+        if self.o["start"] + self.o["pay"] * (len(d.stages) - 1) < least:
+            d.faults.add("선택 항목", "options.shop.pay", f"끝까지 모아도 가장 싼 것({least})을 못 삽니다")
+
+    def spare(self, i):
+        """i 단계(0부터)까지 받은 돈을 가장 싼 부대에 바로바로 쓴다고 칠 때 그 단계에 더 받는 유닛. 모의가 쓴다."""
+        goods = [it for it in self.items if it["kind"] == "units" and it["hall"] == self.d.stages[i]["hall"]]
+        purse, count = self.o["start"], 0
+        if not goods:
+            return {}
+        it = min(goods, key=lambda x: x["price"])
+        for _turn in range(i + 1):
+            count = purse // it["price"]
+            purse = purse - count * it["price"] + self.o["pay"]
+        return {k: n * count for k, n in it["units"].items()}
+
+    def triggers(self, maker):
+        from recipe import DRAWN, FOE, LIFE, LIVES, ME, PHASE, PICK as CHOSE, PREP, QUOTA, atl, isd, owner, setd, share
+        d, add, man, me = self.d, maker.add, self.d.name("picker"), "Current Player"
+        for i, it in enumerate(self.items, 1):
+            here, back = f'Bring({ME}, "{man}", "shop{i}", At least, 1)', f'Move Unit({ME}, "{man}", All, "shop{i}", "hall{it["hall"]}")'
+            word = dict(item=it["name"], price=it["price"])
+            rich = [isd(FOE, PHASE, PREP), here, f'Accumulate({ME}, At least, {it["price"]}, ore)']
+            pay = [f'Set Resources({ME}, Subtract, {it["price"]}, ore)', maker.show(self.o["text"]["bought"], **word), back]
+            add(maker.all, [here, f'Accumulate({ME}, At most, {it["price"] - 1}, ore)'], [maker.show(self.o["text"]["poor"], **word), back])
+            if it["kind"] == "units":
+                add(maker.all, rich, pay + maker.create(it["units"]))
+            elif it["kind"] == "heal":
+                gain = [setd(FOE, LIVES, it["amount"], "Add")] + [f'Set Score("Player {p}", Add, {it["amount"]}, Custom)' for p in maker.people] if d.leaks else \
+                    [f'Modify Unit Hit Points("{LIFE}", "{d.name("core")}", {min(100, it["amount"])}, 0, "core{c}")' for c in range(1, len(d.cores) + 1)]
+                add(maker.all, rich, pay + gain)
+            else:
+                add(maker.all, [here, isd(me, DRAWN, 0)], [maker.show(self.o["text"]["no_seat"], **word), back])
+                for k in range(1, d.n + 1):              # 그 자리의 부대를 대기실로 되돌리고 한 번 더 뽑는다. 같은 자리가 또 나올 수도 있다
+                    for p in maker.people:
+                        add(f"Player {p}", rich + [isd(me, DRAWN, k), isd(me, CHOSE, 0), isd(*owner(k), p)],
+                            pay + [setd(*owner(k), 0), f'Move Unit({ME}, "Men", All, "seat{k}", "camp")', f'Remove Unit At Location({ME}, "Vulture Spider Mine", All, "board{k}")',
+                                   setd(me, DRAWN, 0), setd(me, CHOSE, 1)] + [setd(*x, 1, "Add") for x in ((me, QUOTA), share(p))])
+            add(maker.all, [here], [back])

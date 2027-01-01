@@ -83,7 +83,7 @@ def dress(design: dict) -> dict:
     design = copy.deepcopy(design)
     e, text, heroes = spec(design), design["text"], design["units"]["heroes"]
     for h in heroes.values():
-        g = of(design, h["tier"])
+        g = of(design, h.get("tier", 0)) if "tier" in h else None
         if g:
             h["damage"] = max(1, round(h["damage"] * g.get("damage", 100) / 100))
             h["bonus"] = round(h.get("bonus", 1) * g.get("damage", 100) / 100) or min(1, h.get("bonus", 1))
@@ -108,7 +108,7 @@ def fill(design: dict) -> dict:
 
 def hero_note(design: dict, stats: dict, uid: int, hero: dict) -> str:
     """영웅을 뽑았을 때 보일 설명. 사거리가 그대로인 영웅에게 사거리가 길다고 하지 않는다."""
-    g = of(design, hero["tier"])
+    g = of(design, hero["tier"]) if "tier" in hero else None
     if not g:
         return hero["note"]
     note = g["note"] if not g["range"] or reach(stats, uid) else g["note_close"]
@@ -137,7 +137,7 @@ def changes(design: dict, stats: dict, ids: dict) -> tuple[dict, dict, dict]:
     cool, far, seek = {}, {}, {}
     heroes = design["units"]["heroes"]
     for role, uid, _ in bodies(design["units"], ids):
-        g = of(design, heroes[role]["tier"]) if role in heroes else None
+        g = of(design, heroes[role]["tier"]) if role in heroes and "tier" in heroes[role] else None
         if not g:
             continue
         guns = [n for n in dict.fromkeys(guns_of(stats, uid)) if n is not None and base(stats, n)]
@@ -206,6 +206,10 @@ def check(design: dict, stats: dict, ids: dict) -> Problems:
     if not e:
         return p
     at, grades, heroes, names = "options.eud_grades.", e["grades"], design["units"]["heroes"], show_names(design)
+    lost = [r for r, h in heroes.items() if "tier" not in h]
+    if not p.need(heroes and not lost and "draw" in design["rules"], "options.eud_grades", "영웅 뽑기(rules.draw)가 있고 모든 영웅에 tier 가 있어야 합니다"
+                  + (f" (없는 것: {', '.join(lost)})" if lost else "")):
+        return p
     tiers = max(h["tier"] for h in heroes.values())
     if not p.need(len(grades) == tiers, at + "grades", f"영웅이 {tiers}등급까지 있으니 {tiers}개여야 합니다 (지금 {len(grades)}개)"):
         return p

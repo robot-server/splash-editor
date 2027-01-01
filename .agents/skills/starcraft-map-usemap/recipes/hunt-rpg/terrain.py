@@ -1,6 +1,7 @@
 """지형과 자리: 설계의 도형 목록으로 땅을 칠하고, 건물과 길이 맞는지 잰다. 좌표는 모두 타일이다.
 
-어떤 모양을 그릴지는 설계가 정한다. 여기에는 그리는 법과 재는 법만 있다.
+어떤 모양을 그릴지는 설계가 정한다. 여기에는 그리는 법과 재는 법만 있다. 둥근 땅은 지형 붓(layers)으로, 네모난
+방과 벽은 타일을 하나씩 놓아(rects) 그린다. 한 맵에 둘을 섞어도 된다.
 """
 from __future__ import annotations
 
@@ -8,6 +9,9 @@ import math
 import os
 import random
 from collections import deque
+
+# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽). 왼쪽 타일은 짝수 칸에 온다
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 # --- 칠하기 ---
@@ -70,7 +74,7 @@ def spread(design, shape, seed):
     return [shape]
 
 
-def layers(design):
+def layers(design, seed=1):
     """칠할 차례대로 (지형 이름, 칸 집합).
 
     층마다 shapes(도형들) 또는 patches(무늬: 0~1, 클수록 많이)를 준다. rough 는 가장자리 물결,
@@ -81,10 +85,10 @@ def layers(design):
     out = []
     keep = [(design["ship"]["at"], design["ship"]["radius"])]
     keep += [(b["at"], b["radius"] - 1) for b in design["bases"]] + [(d["at"], 3) for d in design["disks"]]
-    drawn = [[p for s in lay.get("shapes", []) for p in spread(design, s, ground.get("seed", 1))] for lay in ground["layers"]]
+    drawn = [[p for s in lay.get("shapes", []) for p in spread(design, s, seed)] for lay in ground.get("layers", [])]
     roads = [s for shapes in drawn for s in shapes if s.get("road")]
-    for n, lay in enumerate(ground["layers"]):
-        wave = wobble(ground.get("seed", 1) * 31 + n, *lay.get("grain", (.12, .42)))
+    for n, lay in enumerate(ground.get("layers", [])):
+        wave = wobble(seed * 31 + n, *lay.get("grain", (.12, .42)))
         cells = set()
         for y in range(3, size[1] - 3):
             for x in range(4, size[0] - 4):
@@ -111,15 +115,92 @@ def layers(design):
     return out
 
 
-def draw(cli, design):
+def draw(cli, design, seed=1):
     types = cli.terrain_types()
-    for name in {design["terrain"]["base"]} | {lay["paint"] for lay in design["terrain"]["layers"]}:
+    for name in {design["terrain"]["base"]} | {lay["paint"] for lay in design["terrain"].get("layers", [])}:
         if name not in types:
             raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 쓸 수 있는 것: {', '.join(types)}")
-    for name, cells in layers(design):
+    for name, cells in layers(design, seed):
         # ISOM 마름모의 중심은 x 가 짝수이고 (x/2 + y) 가 짝수인 곳이다
         cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
                         if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+    if design["terrain"].get("rects"):
+        tiles(cli, design, seed)
+
+
+SIDES = {"n": lambda x, y, w, h, k, n: (x + k, y, n, 1), "s": lambda x, y, w, h, k, n: (x + k, y + h - 2, n, 2),
+         "w": lambda x, y, w, h, k, n: (x, y + k, 1, n), "e": lambda x, y, w, h, k, n: (x + w - 1, y + k, 1, n)}
+
+
+def tiles(cli, design, seed):
+    """네모난 땅을 타일로 놓는다. 차례대로 덮어 그린다.
+
+    {"floor": 지형, "box": [x, y, 너비, 높이]}  평평한 바닥
+    {"wall": [x, y, 너비, 높이]}                 못 지나는 벽 덩어리
+    {"void": [x, y, 너비, 높이]}                 아무것도 없는 검은 칸. 못 지난다
+    {"room": [x, y, 너비, 높이], "floor": 지형, "gaps": [["n", 몇째 칸부터, 몇 칸], ...]}  벽으로 두른 방. gaps 는 드나드는 틈(n s w e)
+    벽은 가로 두 칸이 한 짝이라 벽과 방의 왼쪽 끝과 너비는 짝수다. 맨 아래 줄은 벽의 받침이다.
+    """
+    import scmap
+    (wide, high), ground, bad = design["size"], design["terrain"], []
+    ts, table = ground["tileset"], scmap.tileset_tiles(cli, ground["tileset"])
+    flat = {}
+    for group, name in sorted(scmap.group_terrain_name(ts).items()):
+        flat.setdefault(name, []).append(group)
+    L, R, bl, br = WALLS.get(ts, (0, 0, 0, 0))
+    shut = lambda g, v: g << 4 | v in table and not table[g << 4 | v][4]          # 조금도 못 걷는 그림만
+    look = [v for v in range(16) if shut(L, v) and shut(R, v) and bl << 4 | v in table and br << 4 | v in table][:4]
+    grid = cli.tiles(0, 0, wide, high)
+    pools = {}
+
+    def floor(name, x, y):
+        pool = pools.setdefault(name, scmap._pair_variants(table, *flat[name][:2]))
+        rng = random.Random(f"{seed}:{x // 2}:{y}:{name}")
+        plain = [v for v in pool if v < 5] or pool            # 뒤 번호는 얼룩이 있는 무늬라 드물게 쓴다
+        return flat[name][x % 2] << 4 | rng.choice(plain if rng.random() < .93 else pool)
+
+    def fill(box, paint):
+        x0, y0, w, h = box
+        for y in range(max(0, y0), min(high, y0 + h)):
+            for x in range(max(0, x0), min(wide, x0 + w)):
+                grid[y][x] = paint(x, y)
+
+    def wall(box):
+        x0, y0, w, h = box
+        pick = lambda x: look[random.Random(f"{seed}:{x0}:{y0}:{x // 2}").randrange(len(look))]
+        fill(box, lambda x, y: ((br if x % 2 else bl) if y == y0 + h - 1 and h > 1 else (R if x % 2 else L)) << 4 | pick(x))
+
+    for n, row in enumerate(ground["rects"]):
+        kind = next((k for k in ("room", "wall", "void", "box") if k in row), None)
+        where, box = f"terrain.rects[{n}]", row.get(kind)
+        if not kind or not (isinstance(box, list) and len(box) == 4) or set(row) - {"room", "wall", "void", "box", "floor", "gaps"}:
+            bad.append(f"{where}: floor 와 box, wall, void, room 가운데 하나의 꼴로 적으세요. 네모는 [x, y, 너비, 높이] 입니다")
+            continue
+        if kind in ("room", "box") and row.get("floor") not in flat:
+            bad.append(f"{where}: 바닥 {row.get('floor')} 은 타일셋 {ts} 에 없습니다. 쓸 수 있는 것: {', '.join(sorted(flat))}")
+            continue
+        if kind in ("room", "wall") and (not look or box[0] % 2 or box[2] % 2):
+            bad.append(f"{where}: 타일셋 {ts} 에는 벽으로 쓸 그림이 없습니다. {', '.join(map(str, WALLS))} 가운데서 고르거나 void 로 막으세요" if not look
+                       else f"{where}: 벽의 왼쪽 끝과 너비는 짝수여야 그림이 이어집니다")
+            continue
+        if kind == "void":
+            fill(box, lambda x, y: 0)
+        elif kind == "wall":
+            wall(box)
+        elif kind == "box":
+            fill(box, lambda x, y: floor(row["floor"], x, y))
+        else:
+            x, y, w, h = box
+            wall([x, y, w, 1]), wall([x, y + h - 2, w, 2])
+            fill([x + 1, y + 1, w - 2, h - 3], lambda i, j: floor(row["floor"], i, j))
+            for i in (x, x + w - 1):
+                fill([i, y, 1, h - 2], lambda a, b: (R if a % 2 else L) << 4 | look[0])
+            for side, k, wide_gap in row.get("gaps", []):
+                fill(SIDES[side](x, y, w, h, k, wide_gap), lambda i, j: floor(row["floor"], i, j))
+    if bad:
+        raise ValueError("\n".join(bad))
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
 
 
 # --- 재기 ---
@@ -239,11 +320,12 @@ def spiral(at, limit, rng=None, loose=None):
     return sorted(spots, key=lambda c: math.dist(c, at) + (rng.uniform(0, loose) if rng else 0))
 
 
-def looks(design, cli, area, busy):
-    """빈 벌판이나 네모 칸만으로 된 지형을 거른다. 문제를 글로 돌려준다."""
+def looks(design, cli, area, busy, say=lambda line: None):
+    """깨진 타일과 텅 빈 벌판을 거른다. 네모난지 둥근지는 안 본다. 취향은 say 로 알리기만 한다."""
     import scmap
     wide, high = design["size"]
-    names = scmap.group_terrain_name(design["terrain"]["tileset"])
+    tileset = design["terrain"]["tileset"]
+    names, table = scmap.group_terrain_name(tileset), scmap.tileset_tiles(cli, tileset)
     rows = cli.tiles(0, 0, wide, high)
     kind = [[names.get(v >> 4) for v in row] for row in rows]
     count = {}
@@ -251,12 +333,19 @@ def looks(design, cli, area, busy):
         for k in row:
             count[k] = count.get(k, 0) + 1
     total, bad = wide * high, []
+    broken = [(x, y) for y, row in enumerate(rows) for x, v in enumerate(row) if v and v not in table]
+    if broken:
+        bad.append(f"terrain: 타일셋에 없는 그림이 {len(broken)}칸 있습니다. 첫 자리 {broken[0]}")
     real = [k for k, n in count.items() if k and n >= total * .015]
-    if len(real) < 4:
-        bad.append(f"terrain.layers: 지형 종류가 {len(real)}가지뿐입니다. 바닥 무늬나 막는 땅을 더해 4가지 이상으로 하세요")
+    if len(real) < 3:
+        say(f"알림: 지형 종류가 {len(real)}가지뿐입니다. 밋밋하면 바닥 무늬를 더하세요")
     walked = len({(x // 4, y // 4) for x, y in area})
-    if not .22 <= walked / total <= .85:
-        bad.append(f"terrain.layers: 걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 22~85% 로 맞추세요")
+    if walked < total * .08:
+        bad.append(f"terrain: 걸어 다닐 수 있는 땅이 {walked * 100 // total}% 뿐입니다. 막힌 데가 없는지 보세요")
+    elif walked > total * .85:
+        say(f"알림: 걸어 다닐 수 있는 땅이 {walked * 100 // total}% 입니다. 막는 땅이 거의 없습니다")
+    if "terrain" in design.get("bend", {}):
+        return bad
     # 어디를 봐도 똑같은 바닥만 보이는 곳: 지형 경계나 건물에서 가장 먼 칸
     far = [[None] * wide for _ in range(high)]
     line = deque()
@@ -275,7 +364,7 @@ def looks(design, cli, area, busy):
                 line.append((x + i, y + j))
     worst = max((far[y][x] or 0, (x, y)) for x, y in {(x // 4, y // 4) for x, y in area})
     if worst[0] > 11:
-        bad.append(f"terrain.layers: {worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 기지를 더하세요")
+        bad.append(f"terrain: {worst[1]} 둘레가 빈 벌판입니다(가장 가까운 볼거리까지 {worst[0]}칸). 바닥 무늬나 벽, 기지를 더하세요. 사용자가 벌판을 바라면 bend.terrain 에 까닭을 적으세요")
     return bad
 
 
@@ -293,11 +382,11 @@ def paste(cli, lines):
             os.unlink(path)
 
 
-def decorate(cli, design, busy, want):
+def decorate(cli, design, busy, want, seed=1):
     """바닥과 같은 갈래의 잔해를 흩는다. 걷기를 막지 않는 것만 쓴다."""
     import scmap
     wide, high = design["size"]
-    tileset, rng = design["terrain"]["tileset"], random.Random(design["terrain"].get("seed", 1))
+    tileset, rng = design["terrain"]["tileset"], random.Random(seed)
     names, safe = scmap.group_terrain_name(tileset), scmap.doodad_walk_table(tileset)
     rows = cli.tiles(0, 0, wide, high)
     kinds = {}

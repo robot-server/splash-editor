@@ -27,11 +27,13 @@ def parse(text: str) -> list[tuple]:
 class Board:
     """units[주인][자리][유닛] = 수. 자리는 서로 떨어진 것(muster, front, shop, wait, go …)만 쓰고 field 는 그 합이다."""
     INSIDE = {"field": ("muster", "front", "foe", "hunt"), "front": ("front", "foe")}
+    NOTHING = ("Set Alliance Status", "Run AI Script", "Set Mission Objectives", "Leader Board Resources", "Leader Board Kills", "Leaderboard Computer Players",
+               "Center View", "Play WAV", "Move Location", "Order", "Modify Unit Hit Points", "Modify Unit Shield Points")
 
     def __init__(self, text: str, people: list[int], starter: str, overlords=0, stale=False):
         self.rows, self.done = parse(text), set()
         self.units = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
-        self.deaths, self.bank = collections.Counter(), collections.defaultdict(collections.Counter)
+        self.deaths, self.bank, self.score = collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter()
         self.result, self.said, self.people = {}, collections.defaultdict(list), people
         self.stale = stale                            # 없는 사람의 죽음 수를 옛 값으로 읽는가. 거짓이면 0 이다
         for p in people:
@@ -46,6 +48,8 @@ class Board:
             return list(self.units[owner])
         name, seat = place[:-1], place[-1]
         inner = self.INSIDE.get(name, (name,))
+        if name == "field":                           # 앞이 아닌 다른 나오는 자리도 싸움터 안이다
+            inner = (*inner, *{n[:-1] for n in self.units[owner] if n.startswith("gate ") and n[-1] == seat})
         if name == "shop":
             inner = ("shop", "wait", "go", "nest", "heal", "hire", "vault")
         return [n + seat for n in inner]
@@ -70,6 +74,8 @@ class Board:
         elif name == "Accumulate":
             got = self.bank[who(a[0])][a[-1]]
             a = a[:-1]
+        elif name == "Score":
+            got = self.score[who(a[0])]
         else:
             raise AssertionError(f"모르는 조건 {name}")
         if not self.here(who(a[0])) and not (name == "Deaths" and self.stale):
@@ -85,6 +91,8 @@ class Board:
             book, key = (self.deaths, (who(a[0]), a[1])) if name == "Set Deaths" else (self.bank[who(a[0])], a[-1])
             how, n = (a[2], int(a[3])) if name == "Set Deaths" else (a[1], int(a[2]))
             book[key] = n if how == "Set To" else book[key] + n if how == "Add" else max(0, book[key] - n)
+        elif name == "Set Score":
+            self.score[who(a[0])] = max(0, self.score[who(a[0])] - int(a[2])) if a[1] == "Subtract" else int(a[2])
         elif name == "Create Unit":
             self.units[who(a[0])][a[3]][a[1]] += int(a[2])
         elif name == "Move Unit":
@@ -101,6 +109,8 @@ class Board:
             self.said[me].append(a[1])
         elif name in ("Victory", "Defeat"):
             self.ending[me] = name
+        elif name not in self.NOTHING:
+            raise AssertionError(f"모르는 동작 {name}")
 
     def cycle(self, times=1) -> None:
         for _ in range(times):

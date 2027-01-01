@@ -2,8 +2,7 @@
 """evolve-raise 레시피 검사. 원본 맵 없이 돈다.
 
     export SPLASH_CLI=... SC_INSTALL=...
-    python3 test_recipe.py                    # 전부 (맵을 세 번 만든다. 5분쯤)
-    python3 test_recipe.py Rules Designs     # 맵을 만들지 않는 빠른 것만
+    python3 test_recipe.py                    # 전부. 나눠서 함께 돌려도 된다: Rules / Designs / Maps
 """
 from __future__ import annotations
 
@@ -17,10 +16,13 @@ import re
 import tempfile
 import unittest
 
+import checks
 import moves
 import quality
 import recipe
+import rules
 import scmap
+import simulate
 import spec
 
 ME = "Current Player"
@@ -29,6 +31,7 @@ EXAMPLES = os.path.join(recipe.HERE, "examples")
 NAMES = sorted(d for d in os.listdir(EXAMPLES) if os.path.exists(os.path.join(EXAMPLES, d, "design.json")))
 EGGS = {recipe.SPLITTING}
 BUILDINGS = {recipe.HIVE, "Protoss Pylon", *recipe.LAB_PLAN}
+KEEP = (*BUILDINGS, recipe.MESSENGER)
 
 
 def load(name="swamp"):
@@ -79,7 +82,8 @@ class World:
         return [where, re.sub(r" (den|birth) \d+$", "", where)]
 
     def who(self, name, me):
-        return [me] if name == ME else self.humans if name == self.folk else [name]
+        return [me] if name == ME else self.humans if name == self.folk else \
+            [p for p in (*self.humans, "Player 8") if p != me] if name == "Foes" else [name]
 
     def has(self, how, have, want):
         return {"At least": have >= want, "At most": have <= want, "Exactly": have == want}[how]
@@ -98,7 +102,7 @@ class World:
         if name == "Switch":
             return (a[0] in self.switch) == (a[1] == "set")
         if name == "Deaths":
-            return self.has(a[2], self.dead.get((*self.who(a[0], me), a[1]), 0), a[3])
+            return self.has(a[2], sum(self.dead.get((p, a[1]), 0) for p in self.who(a[0], me)), a[3])
         if name == "Kill":
             return self.has(a[2], self.kills.get((*self.who(a[0], me), a[1]), 0), a[3])
         if name == "Accumulate":
@@ -130,7 +134,8 @@ class World:
         if name in ("Set Deaths", "Create Unit") and not all(map(self.there, self.who(a[0], me))):
             self.ignored.append((me, name, *a))
         elif name == "Set Deaths":
-            self.change(self.dead, (*self.who(a[0], me), a[1]), a[2], a[3])
+            for p in self.who(a[0], me):
+                self.change(self.dead, (p, a[1]), a[2], a[3])
         elif name == "Set Resources":
             self.change(self.ore, me, a[1], a[2])
         elif name == "Set Score":
@@ -172,7 +177,7 @@ class World:
         elif name in ("Victory", "Defeat"):
             self.over[me] = name
         elif name not in ("Center View", "Minimap Ping", "Set Alliance Status", "Set Mission Objectives", "Wait",
-                          "Leaderboard Computer Players", "Leader Board Points", "Modify Unit Hanger Count"):
+                          "Leaderboard Computer Players", "Leader Board Points", "Leader Board Resources", "Modify Unit Hanger Count"):
             raise AssertionError(name)
 
     def loop(self, times=1):
@@ -190,6 +195,13 @@ class World:
             tick = 1 / recipe.LOOPS / scmap.GAME_TIME_UNIT
             self.time, self.clock = self.time + tick, max(0, self.clock - tick)
 
+    def at(self, who, name, value=None):
+        """이름으로 부르는 칸의 값. value 를 주면 적는다."""
+        key = (f"Player {who}" if isinstance(who, int) else who, self.slots.at("Player 8" if who == 8 else "Player 1", name))
+        if value is not None:
+            self.dead[key] = value
+        return self.dead.get(key, 0)
+
     def count(self, who, kind, where="Anywhere"):
         return sum(self.match(u, [who], kind, where) for u in self.units)
 
@@ -198,7 +210,7 @@ class World:
 
     def kill(self, killer, kind):
         """누가 한 마리를 잡았다. 게임이 저절로 적는 킬 점수와 킬 수를 흉내 낸다."""
-        u = next(u for u in self.units if u[1] == kind and u[0] in ("Player 7", "Player 8"))
+        u = next(u for u in self.units if u[1] == kind and u[0] != killer)
         self.units = [v for v in self.units if v is not u]
         self.dead[(u[0], kind)] = self.dead.get((u[0], kind), 0) + 1
         if killer:
@@ -209,21 +221,21 @@ class World:
 
 def world(humans=1, design=None, extra=(), pick=True):
     design = design or load()
-    recipe.check_design(design, STATS)
+    checks.check_design(design, STATS)
     slots = recipe.Slots()
-    text = recipe.triggers(design, STATS, slots)
+    text = rules.triggers(design, STATS, slots)
     text = scmap.TRIGGER_SEP.join([text, *recipe.extra_triggers(list(extra), design, STATS)])
     w = World(text, design["theme"]["forces"]["people"], humans)
-    w.slots, w.design, w.lines = slots.names, design, design["lines"]
-    w.unit = {k: recipe.body(STATS, f) for k, f in recipe.forms(design).items()}
-    w.unit |= {"boss": recipe.body(STATS, design["boss"]), "plankton": recipe.body(STATS, design["plankton"])}
-    w.units = [["Player 8", w.unit["boss"], ["island"]]]
+    w.slots, w.design, w.lines = slots, design, design["lines"]
+    w.unit = {form["id"]: recipe.body(STATS, form) for _path, form in recipe.roles(design)}
+    w.cell = w.unit["cell"]
+    w.units = [["Player 8", w.unit[b["id"]], ["island"]] for b in design.get("bosses", [])]
     for i in range(1, design["seats"] + 1):
         w.units += [["Player 7", u, [f"lab {i}"]] for u, _, _, own in recipe.lab_units(design, STATS) if not own]
         if i in seats_of(humans):
             w.units.append([f"Player {i}", recipe.MESSENGER, []])
     w.loop(3)
-    if pick:
+    if pick and len(recipe.births(design)) > 1:
         for i in seats_of(humans):
             go(w, i, recipe.MESSENGER, f"choose {(i - 1) % len(recipe.births(design)) + 1}")
         w.loop(2)
@@ -238,151 +250,189 @@ def go(w, i, kind, where):
 
 def hurry(w):
     """야생이 나오는 간격을 기다리지 않는다. 시계가 다 찬 것으로 만들고 몇 번 돌린다."""
-    for _ in range(max(max(r["count"]) for r in w.design["wild"])):
+    for _ in range(max(r["count"] for r in w.design["wild"])):
         for r in w.design["wild"]:
-            w.dead[("Player 8", w.slots[recipe.wild_id(r) + " clock"])] = 9999
+            w.at(8, recipe.wild_id(r) + " clock", 9999)
         w.loop(1)
 
 
 def grow(w, i=1, line=1):
-    """세포를 정한 만큼 갈라 그 갈래의 새끼로 만든다."""
-    me = f"Player {i}"
-    w.dead[(me, w.slots["line"])] = line
-    for _ in range(w.design["cell"]["clones"]):
-        next(u for u in w.units if u[0] == me and u[1] == recipe.CELL)[1] = recipe.SPLIT
-        w.loop(1)
+    """정한 만큼 늘려 그 갈래의 새끼로 만든다."""
+    me, c = f"Player {i}", w.design["cell"]
+    w.at(i, "line", line)
+    if c["clone_how"] == "morph":
+        for _ in range(c["clones"]):
+            u = next(u for u in w.units if u[0] == me and u[1] == w.cell)
+            u[1] = recipe.SPLIT
+            w.loop(1)
+    else:
+        w.ore[me] = c["clones"] * c["clone_food"]
+        for _ in range(c["clones"]):
+            if c["clone_how"] == "beacon":
+                go(w, i, w.cell, "grow clone")
+            w.at(i, "wait", 0)
+            w.loop(1)
+    w.at(i, "line", line)
     w.loop(1)
+    w.at(i, "wait", 0)
+
+
+def only(w, i, *units):
+    """i 번 사람의 동물을 이것만 남긴다."""
+    me = f"Player {i}"
+    w.units = [u for u in w.units if u[0] != me or u[1] in KEEP] + [[me, u, []] for u in units]
+
+
+def versus(d, goal):
+    """서로 적인 판으로 바꾼다."""
+    d = copy.deepcopy(d)
+    d["sides"], d["goal"] = "versus", goal
+    d["backstage"].pop("revives", None)
+    d["revive"] = {"lives": 1, "where": "home"}
+    for key in ("dead", "dead_ask"):
+        d["theme"].pop(key, None)
+    d["theme"]["revived"] = "다시"
+    if goal["kind"] == "food":
+        d["theme"]["half"] = "절반"
+    return d
 
 
 class Rules(unittest.TestCase):
-    """두 예시의 트리거를 해석기로 돌려 본다."""
+    """규칙을 트리거 해석기로 돌려 본다. 게임이 아니라서 유닛의 이동과 싸움은 손으로 옮긴다."""
 
-    def each(self):
-        for name in NAMES:
-            with self.subTest(name):
+    def each(self, *names):
+        for name in names or NAMES:
+            with self.subTest(design=name):
                 yield load(name)
 
-    def test_choose_where_to_be_born(self):
-        for d in self.each():
-            for n in (1, d["seats"]):
-                w = world(n, d, pick=False)
-                self.assertEqual(w.count("Player 1", recipe.CELL), 0)
-                for k, z in enumerate(recipe.births(d), 1):
-                    v = copy.deepcopy(w)
-                    go(v, 1, recipe.MESSENGER, f"choose {k}")
-                    v.loop(3)
-                    self.assertEqual(v.count("Player 1", recipe.CELL, z["id"]), 1)
-                    self.assertEqual(v.ore["Player 1"], d["cell"]["start_food"])
-                    self.assertEqual(v.count("Player 1", recipe.MESSENGER, "messenger 1"), 1)
-
-    def test_no_choice_falls_to_the_first(self):
-        w = world(2, pick=False)
-        w.loop((recipe.CHOOSE_SECONDS + 3) * recipe.LOOPS)
-        self.assertEqual([w.count(f"Player {i}", recipe.CELL) for i in (1, 2)], [1, 1])
-        self.assertFalse(w.over)
-
-    def test_food_goes_to_the_killer(self):
-        for d in self.each():
-            foods = {f["form"]: recipe.forms(d)[f["form"]]["food"] for f in d["wild"]} | {"plankton": d["plankton"]["food"]}
-            for kind, food in foods.items():
-                w = world(2, d)
-                w.units.append(["Player 8", w.unit[kind], []])
-                before = [w.ore[p] for p in w.humans]
-                w.kill("Player 2", w.unit[kind])
+    def test_choosing_home(self):
+        for d in self.each("swamp", "volcano", "glacier"):
+            homes = recipe.births(d)
+            for k, z in enumerate(homes, 1):
+                w = world(1, d, pick=False)
+                self.assertEqual(w.count("Player 1", w.cell), 0)
+                go(w, 1, recipe.MESSENGER, f"choose {k}")
                 w.loop(2)
-                self.assertEqual([w.ore[p] - b for p, b in zip(w.humans, before)], [0, food], kind)
+                self.assertEqual((w.count("Player 1", w.cell, f"{z['id']} birth 1"), w.at(1, "line"), w.ore["Player 1"]), (1, z["line"], d["cell"]["start_food"]))
+            w = world(1, d, pick=False)          # 안 고르면 첫 자리로 간다
+            w.time = scmap.game_ticks(recipe.CHOOSE_SECONDS) + 1
+            w.loop(3)
+            self.assertEqual(w.count("Player 1", w.cell, f"{homes[0]['id']} birth 1"), 1)
 
-    def test_two_kills_at_once(self):
-        w = world(2)
-        a, b = w.lines[0]["stages"][0]["id"], w.lines[1]["stages"][1]["id"]
-        w.units += [["Player 8", w.unit[a], []], ["Player 8", w.unit[b], []]]
-        before = [w.ore[p] for p in w.humans]
-        w.kill("Player 1", w.unit[a]), w.kill("Player 2", w.unit[b])
-        w.loop(2)
-        known = recipe.forms(w.design)
-        self.assertEqual([w.ore[p] - x for p, x in zip(w.humans, before)], [known[a]["food"], known[b]["food"]])
+    def test_one_home_starts_at_once(self):
+        d = load("station")
+        d["cell"]["start_food"] = 0
+        w = world([2, 4], d)
+        self.assertEqual([w.count(f"Player {i}", w.cell) for i in (1, 2, 3, 4)], [0, 1, 0, 1])
 
-    def test_leftover_score_is_cleared(self):
-        """섬의 경비를 잡은 점수로 동료의 먹이를 가로채지 않는다."""
-        w = world(2)
-        guard = recipe.body(STATS, w.design["boss"]["guards"])
-        w.units.append(["Player 8", guard, []])
-        w.kill("Player 1", guard)
-        w.loop(recipe.BEAT + 2)
-        before = [w.ore[p] for p in w.humans]
-        w.units.append(["Player 8", w.unit["plankton"], []])
-        w.kill("Player 2", w.unit["plankton"])
-        w.loop(2)
-        self.assertEqual([w.ore[p] - b for p, b in zip(w.humans, before)], [0, w.design["plankton"]["food"]])
-
-    def test_morphing_is_not_dying(self):
-        """하나뿐인 세포가 나뉘는 동안에도 살아 있는 것이다. 알이 깨지면 그때 진다."""
+    def test_food_goes_to_the_hunter(self):
         for d in self.each():
-            for humans in (1, 2):
-                w = world(humans, d)
-                me = next(u for u in w.units if u[:2] == ["Player 1", recipe.CELL])
-                me[1] = recipe.SPLITTING
-                w.loop(round((d["cell"]["clone_seconds"] + 10) * recipe.LOOPS))
-                self.assertFalse(w.over)
-                self.assertFalse(w.dead.get(("Player 1", w.slots["dead"]), 0))
-                hatched = copy.deepcopy(w)
-                next(u for u in hatched.units if u[:2] == ["Player 1", recipe.SPLITTING])[1] = recipe.SPLIT
-                hatched.loop(2)
-                self.assertEqual(hatched.count("Player 1", recipe.CELL), 2)
-                w.units = [u for u in w.units if u[1] != recipe.SPLITTING]
-                w.loop(10 * recipe.LOOPS)
-                self.assertEqual(bool(w.over), humans == 1)
-                self.assertEqual(w.dead[("Player 1", w.slots["dead"])], 1)
+            w = world(2, d)
+            for f in [*d["prey"], *recipe.creatures(d).values()]:
+                if not any(r["form"] == f["id"] for r in d["wild"]) and f not in d["prey"]:
+                    continue
+                w.units.append(["Player 8", w.unit[f["id"]], []])
+                before, all_ = [w.ore[p] for p in w.humans], w.at(8, "eaten")
+                w.at(1, "wait", 99), w.at(2, "wait", 99)
+                w.kill("Player 2", w.unit[f["id"]])
+                w.loop(1)
+                self.assertEqual([w.ore[p] - b for p, b in zip(w.humans, before)], [0, f["food"]], f["id"])
+                self.assertEqual(w.at(8, "eaten") - all_, f["food"])
 
-    def test_last_meal_decides_the_line(self):
+    def test_same_moment(self):
+        w = world(2)
+        d, a, b = w.design, w.design["lines"][0]["stages"][0], w.design["lines"][1]["stages"][0]
+        w.units += [["Player 8", w.unit[a["id"]], []], ["Player 8", w.unit[b["id"]], []]]
+        before = [w.ore[p] for p in w.humans]
+        w.kill("Player 1", w.unit[a["id"]])
+        w.kill("Player 2", w.unit[b["id"]])
+        w.loop(1)
+        self.assertEqual([w.ore[p] - x for p, x in zip(w.humans, before)], [a["food"], b["food"]])
+        self.assertEqual((w.at(1, "line"), w.at(2, "line")), (1, 2))
+
+    def test_last_meal_picks_the_line(self):
+        """갈래의 동물은 갈래를 바꾸고, 작은 먹이와 beasts 는 안 바꾼다."""
+        d = load("station")
+        w = world(1, d)
+        for f, line in (("shell", 2), ("roller", 3), ("bug", 3), ("failure", 3), ("quill", 1)):
+            w.units.append(["Player 8", w.unit[f], []])
+            w.kill("Player 1", w.unit[f])
+            w.loop(1)
+            self.assertEqual(w.at(1, "line"), line, f)
+
+    def test_first_growth(self):
         for d in self.each():
             for k, line in enumerate(d["lines"], 1):
                 w, pup = world(1, d), line["stages"][0]["id"]
-                w.units.append(["Player 8", w.unit[pup], []])
-                w.kill("Player 1", w.unit[pup])
-                w.loop(1)
-                for _ in range(d["cell"]["clones"]):
-                    self.assertEqual(w.count("Player 1", w.unit[pup]), 0)
-                    next(u for u in w.units if u[:2] == ["Player 1", recipe.CELL])[1] = recipe.SPLIT
-                    w.loop(1)
-                w.loop(1)
-                self.assertEqual((w.count("Player 1", w.unit[pup]), w.count("Player 1", recipe.CELL)), (1, 0))
-                self.assertEqual(w.count("Player 1", "Protoss Stargate"), 1)
-                shops = [b for b in set(recipe.FAMILIES.values()) if w.count("Player 1", b)]
-                self.assertEqual(shops, [recipe.FAMILIES[recipe.family(STATS, line["stages"][0])]])
+                grow(w, 1, k)
+                self.assertEqual((w.count("Player 1", w.unit[pup]), w.count("Player 1", w.cell), w.at(8, "stage 1")), (1, 0, 1), pup)
+                gifts = {u[1] for u in w.units if u[0] == "Player 1" and u[1] in BUILDINGS}
+                want = {u for u, *_ in recipe.lab_units(d, STATS)}
+                self.assertEqual("Protoss Stargate" in gifts, d["grow"]["how"] == "button")
+                self.assertTrue(gifts <= want)
+                if d.get("upgrades"):
+                    self.assertIn(recipe.FAMILIES[recipe.family(STATS, line["stages"][0])], gifts)
 
-    def test_grown_ones_keep_their_line(self):
-        w = world()
-        grow(w)
-        other = w.lines[1]["stages"][0]["id"]
-        w.units.append(["Player 8", w.unit[other], []])
-        w.kill("Player 1", w.unit[other])
+    def test_cloning_ways(self):
+        """저절로 늘기는 먹이와 쉬는 시간을 지키고, 정한 횟수에서 멈춘다. 발판은 올라가야만 된다."""
+        d = load("station")
+        d["cell"]["start_food"] = 0
+        w = world(1, d)
+        c, me = d["cell"], "Player 1"
+        w.ore[me] = c["clone_food"] - 1
+        w.loop(5)
+        self.assertEqual(w.count(me, w.cell), 1)
+        w.ore[me] = 3 * c["clone_food"]
         w.loop(2)
-        w.units.append(["Player 1", recipe.BUTTONS["breed"][0], []])
+        self.assertEqual((w.count(me, w.cell), w.ore[me]), (2, 2 * c["clone_food"]))
+        w.loop(round(c["clone_seconds"] * recipe.LOOPS))
+        self.assertEqual(w.count(me, w.cell), 3)
+        w = world(1, load("glacier"))
+        w.ore[me] = 50
+        w.loop(5)
+        self.assertEqual(w.count(me, w.cell), 1)
+        go(w, 1, w.cell, "grow clone")
         w.loop(1)
-        self.assertEqual(w.count("Player 1", w.unit[w.lines[0]["stages"][0]["id"]]), 2)
+        self.assertEqual((w.count(me, w.cell), w.ore[me]), (2, 50 - w.design["cell"]["clone_food"]))
+
+    def test_morphing_is_not_dying(self):
+        """하나뿐인 처음 모습이 알이 된 동안 전멸로 세지 않는다. 게임에서 처음 복제하자마자 지던 버그다."""
+        for d in self.each("swamp", "volcano"):
+            w = world(1, d)
+            only(w, 1, recipe.SPLITTING)
+            w.time = 60
+            w.loop(d["cell"]["clone_seconds"] * recipe.LOOPS + recipe.ENDING)
+            self.assertFalse(w.over)
+            only(w, 1)
+            w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+            self.assertEqual(w.over, {"Player 1": "Defeat"})
 
     def test_every_button(self):
-        for d in self.each():
+        for d in self.each("swamp", "volcano", "glacier"):
             for k, line in enumerate(d["lines"], 1):
                 w = world(1, d)
                 grow(w, 1, k)
                 ids, me = [s["id"] for s in line["stages"]], "Player 1"
-                self.assertEqual(w.count(me, w.unit[ids[0]]), 1)
                 w.ore[me] = 0
-                for s, price in enumerate(d["prices"]["evolve"]):
-                    w.units.append([me, recipe.BUTTONS["evolve"][s], []])
+                for s in range(len(ids) - 1):
+                    button = recipe.evolve_button(d, s)
+                    w.units.append([me, button, []])
                     w.loop(1)
-                    self.assertEqual((w.count(me, w.unit[ids[s]]), w.count(me, w.unit[ids[s + 1]])), (0, 1))
-                    w.units.append([me, recipe.BUTTONS["evolve"][s], []])      # 진화할 것이 없으면 돌려준다
-                    w.loop(1)
-                    self.assertEqual((w.ore[me], w.count(me, recipe.BUTTONS["evolve"][s])), (price, 0))
-                    w.ore[me] = 0
+                    self.assertEqual((w.count(me, w.unit[ids[s]]), w.count(me, w.unit[ids[s + 1]]), w.count(me, button)), (0, 1, 0))
+                    self.assertEqual(w.at(8, f"stage {s + 2}"), 1)
+                button = recipe.evolve_button(d, len(ids) - 2)      # 다 자랐으면 돌려준다
+                w.units.append([me, button, []])
+                w.loop(1)
+                self.assertEqual((w.ore[me], w.count(me, button)), (recipe.evolve_price(d, len(ids) - 2), 0))
+                w.units.append([me, recipe.BUTTONS["breed"][0], []])
+                w.loop(1)
+                self.assertEqual(w.count(me, w.unit[ids[0]]), 1)
                 if not line.get("fuse"):
                     continue
                 button, hero = recipe.BUTTONS["fuse"][0], w.unit[line["fuse"]["id"]]
-                w.units = [u for u in w.units if u[0] != me or u[1] in BUILDINGS]
-                w.units += [[me, w.unit[ids[-1]], []], [me, button, []]]
+                only(w, 1, w.unit[ids[-1]], button)
+                w.ore[me] = 0
+                w.units += [[me, u, [f"lab 1"]] for u in ()]
                 w.loop(1)
                 self.assertEqual((w.ore[me], w.count(me, hero)), (d["prices"]["fuse"], 0))
                 for i, n in zip(ids, line["fuse"]["needs"]):
@@ -392,165 +442,332 @@ class Rules(unittest.TestCase):
                 self.assertEqual((w.count(me, hero), w.count(me, button)), (1, 0))
                 self.assertEqual(sum(w.count(me, w.unit[i]) for i in ids), 1)    # 처음에 넣어 둔 한 마리만 남는다
 
-    def test_friend_revives(self):
-        for d in self.each():
-            ask = recipe.esc(recipe.fill(d["theme"]["dead_ask"], **recipe.text_values(d), seat=1))
-            for grown in (False, True):
-                w = world(2, d)
-                if grown:
-                    grow(w, 1, 2)
-                w.units = [u for u in w.units if u[0] != "Player 1" or u[1] in (*BUILDINGS, recipe.MESSENGER)]
-                w.loop(3 * recipe.LOOPS)
-                self.assertEqual(w.heard("Player 2", ask), 1)
-                self.assertFalse(w.over)
-                price = d["prices"]["revive"]
-                w.ore["Player 2"] = price - 1
-                go(w, 2, recipe.MESSENGER, "revive 1")
-                w.loop(3)
-                body = w.unit[d["lines"][1]["stages"][0]["id"]] if grown else recipe.CELL
-                self.assertEqual(w.count("Player 1", body), 0)
-                w.ore["Player 2"] = price + 2
-                w.loop(3)
-                self.assertEqual((w.count("Player 1", body), w.ore["Player 2"]), (1, 2))
-                self.assertEqual(w.count("Player 2", recipe.MESSENGER, "messenger 2"), 1)
+    def test_every_altar(self):
+        """발판: 값이 모자라면 안 되고, 자라고, 새끼 치고, 합치고, 합치기가 없는 갈래에는 까닭을 말한다."""
+        d, me = load("station"), "Player 1"
+        prices = d["prices"]
+        for k, line in enumerate(d["lines"], 1):
+            w = world(1, d)
+            grow(w, 1, k)
+            ids = [s["id"] for s in line["stages"]]
+            for s in range(len(ids) - 1):
+                only(w, 1, w.unit[ids[s]])
+                go(w, 1, w.unit[ids[s]], f"grow evolve {s + 1}")
+                w.ore[me] = recipe.evolve_price(d, s) - 1
+                w.at(1, "wait", 0)
+                w.loop(1)
+                self.assertEqual(w.count(me, w.unit[ids[s]]), 1)
+                w.ore[me] += 1
+                w.loop(1)
+                self.assertEqual((w.count(me, w.unit[ids[s + 1]], f"grow evolve {s + 1}"), w.count(me, w.unit[ids[s]]), w.ore[me]), (1, 0, 0))
+            only(w, 1, w.unit[ids[-1]])
+            go(w, 1, w.unit[ids[-1]], "grow breed")
+            w.ore[me] = prices["breed"]
+            w.at(1, "wait", 0)
+            w.loop(1)
+            self.assertEqual((w.count(me, w.unit[ids[0]]), w.ore[me]), (1, 0))
+            only(w, 1, w.unit[ids[-1]])
+            go(w, 1, w.unit[ids[-1]], "grow fuse")
+            w.ore[me] = prices["fuse"]
+            w.at(1, "wait", 0)
+            w.loop(1)
+            if not line.get("fuse"):
+                self.assertEqual((w.heard(me, recipe.esc(d["theme"]["cannot_fuse"])), w.ore[me]), (1, prices["fuse"]))
+                continue
+            only(w, 1, *(w.unit[i] for i, n in zip(ids, line["fuse"]["needs"]) for _ in range(n)))
+            go(w, 1, w.unit[ids[-1]], "grow fuse")
+            w.at(1, "wait", 0)
+            w.loop(1)
+            self.assertEqual((w.count(me, w.unit[line["fuse"]["id"]]), sum(w.count(me, w.unit[i]) for i in ids), w.ore[me]), (1, 0, 0))
 
-    def test_any_seat(self):
-        """P1 이 비어도, 가운데 자리가 비어도 처음부터 끝까지 된다."""
-        for d in self.each():
-            last = d["seats"]
-            for seats in ([last], [2, last], [1, 3, last]):
-                with self.subTest(seats=seats):
-                    w = world(seats, d)
-                    w.loop(60 * recipe.LOOPS)
-                    self.assertFalse(w.over)
-                    for i in seats:
-                        self.assertEqual(w.count(f"Player {i}", recipe.CELL), 1)
-                    now = {recipe.wild_id(r): w.count("Player 8", w.unit[r["form"]], r["zone"]) for r in d["wild"]
-                           if r.get("from", "start") == "start"}
-                    self.assertEqual(now, {recipe.wild_id(r): r["count"][len(seats) - 1] for r in d["wild"]
-                                           if r.get("from", "start") == "start"})
-                    grow(w, last, 1)
-                    self.assertEqual(w.count(f"Player {last}", w.unit[d["lines"][0]["stages"][0]["id"]]), 1)
-                    v = copy.deepcopy(w)
-                    v.kill(f"Player {last}", v.unit["boss"])
-                    v.loop(recipe.ENDING + 5)
-                    self.assertEqual(v.over, {f"Player {i}": "Victory" for i in seats})
-                    w.units = [u for u in w.units if u[0] in ("Player 7", "Player 8") or u[1] in (*BUILDINGS, recipe.MESSENGER)]
-                    w.loop(recipe.ENDING + 3 * recipe.LOOPS)
-                    self.assertEqual(w.over, {f"Player {i}": "Defeat" for i in seats})
-                    self.assertEqual((w.ignored, v.ignored), ([], []))
+    def test_five_stages_and_one_stage(self):
+        """갈래마다 단계 수가 달라도 된다. 다섯 단계도, 자라지 않는 갈래도."""
+        d = load("glacier")
+        d["lines"][0]["stages"].append({**d["lines"][0]["stages"][-1], "id": "giant", "unit": "Zerg Broodling", "hp": 2000, "damage": 200})
+        d["lines"][0]["stages"][-1]["unit"] = "Infested Kerrigan (Infested Terran)"
+        d["theme"]["names"]["giant"] = "거인"
+        d["lines"][4]["stages"] = d["lines"][4]["stages"][:1]
+        d["wild"] = [r for r in d["wild"] if r["form"] not in ("seal", "walrus")]
+        for k in ("seal", "walrus"):
+            d["theme"]["names"].pop(k)
+        w = world(1, d)
+        grow(w, 1, 1)
+        for _ in range(4):
+            w.units.append(["Player 1", recipe.BUTTONS["evolve"][0], []])
+            w.loop(1)
+        self.assertEqual((w.count("Player 1", w.unit["giant"]), w.at(8, "stage 5")), (1, 1))
+        grow(v := world(1, d), 1, 5)
+        v.ore["Player 1"] = 0
+        v.units.append(["Player 1", recipe.BUTTONS["evolve"][0], []])
+        v.loop(1)
+        self.assertEqual(v.ore["Player 1"], d["prices"]["evolve"][0])
 
-    def fallen(self, d, seats, out):
-        """out 번이 전멸해 동료를 기다리는 판."""
-        w = world(seats, d)
-        w.units = [u for u in w.units if u[0] != f"Player {out}" or u[1] in (*BUILDINGS, recipe.MESSENGER)]
-        w.loop(3 * recipe.LOOPS)
-        return w
+    def test_goals(self):
+        """이기는 길 넷과 시간 제한. 이기면 모두 한 바퀴에 이긴다."""
+        both = lambda end: {"Player 1": end, "Player 2": end}
+        d = load("glacier")                      # 주인 셋을 모두 잡아야 한다
+        w = world(2, d)
+        for k, b in enumerate(d["bosses"]):
+            self.assertFalse(w.over)
+            w.kill("Player 1", w.unit[b["id"]])
+            w.loop(recipe.ENDING + 5 if k == 2 else 5)
+        self.assertEqual(w.over, both("Victory"))
+        d = load("station")                      # 한 사람이 끝까지 자란 동물을 갖춘다
+        w = world(2, d)
+        for k in (1, 2):
+            grow(w, k, k)
+        only(w, 1, w.unit["quillking"])
+        only(w, 2, w.unit["glowking"])
+        w.loop(recipe.ENDING + 5)
+        self.assertFalse(w.over)
+        only(w, 2, *[w.unit["glowking"]] * d["goal"]["apex"])
+        w.loop(recipe.ENDING + 5)
+        self.assertEqual(w.over, both("Victory"))
+        w = world(2, d)                          # 시간이 다 되면 진다
+        w.loop(recipe.LOOPS * 8)
+        self.assertGreater(w.clock, 0)
+        w.clock = 0
+        w.loop(recipe.ENDING + 5)
+        self.assertEqual(w.over, both("Defeat"))
+        d = json.loads(json.dumps(load("station")).replace("{goal_apex}", "2"))
+        d.pop("limit")
+        d["goal"] = {"kind": "survive", "seconds": 600}
+        w = world(2, d)
+        w.loop(recipe.LOOPS * 8)
+        w.clock = scmap.game_ticks(600) // 2 - 1
+        w.loop(2)
+        self.assertEqual(w.heard("Player 2", "절반"), 1)
+        w.clock = 0
+        w.loop(recipe.ENDING + 5)
+        self.assertEqual(w.over, both("Victory"))
+        d["goal"] = {"kind": "food", "food": 40}
+        w = world(2, d)
+        w.at(8, "eaten", 38)
+        w.loop(recipe.ENDING + 5)
+        self.assertFalse(w.over)
+        w.units.append(["Player 8", w.unit["whiterat"], []])
+        w.kill("Player 2", w.unit["whiterat"])
+        w.loop(recipe.ENDING + 5)
+        self.assertEqual(w.over, both("Victory"))
 
-    def test_far_seats_revive_each_other(self):
-        for d in self.each():
-            last = d["seats"]
-            for payer, out in ((2, last), (last, 2)):
-                w = self.fallen(d, [2, last], out)
-                w.ore[f"Player {payer}"] = d["prices"]["revive"]
-                go(w, payer, recipe.MESSENGER, f"revive {out}")
-                w.loop(3)
-                self.assertEqual((w.count(f"Player {out}", recipe.CELL), w.ore[f"Player {payer}"], w.ignored), (1, 0, []))
-
-    def test_someone_leaves(self):
-        for d in self.each():
-            for units in (True, False):
-                # 전멸한 채 나간 사람을 살리려고 먹이를 내지 않는다. 살려 달라는 글도 더 안 나온다
-                w = self.fallen(d, 2, 1)
-                w.leave(1, units)
-                w.loop(2 * recipe.LOOPS)
-                said, w.ore["Player 2"] = len(w.said), 50
-                go(w, 2, recipe.MESSENGER, "revive 1")
-                w.loop(3 * recipe.LOOPS)
-                self.assertEqual((w.ore["Player 2"], w.ignored, len(w.said)), (50, [], said))
-                self.assertFalse(w.over)
-                # 글이 나가는 바로 그 바퀴에 나가도 되풀이하지 않는다
-                ask = recipe.esc(recipe.fill(d["theme"]["dead_ask"], **recipe.text_values(d), seat=1))
-                w = world(2, d)
-                w.units = [u for u in w.units if u[0] != "Player 1" or u[1] in (*BUILDINGS, recipe.MESSENGER)]
-                w.loop(2 * recipe.LOOPS - 2)
-                self.assertEqual(w.heard("Player 2", ask), 0)
-                for at in range(5):
-                    w.loop(1)
-                    v = copy.deepcopy(w)
-                    v.leave(1, units)
-                    v.loop(recipe.LOOPS)
-                    self.assertLessEqual(v.heard("Player 2", ask), 3, f"{at}바퀴 뒤에 나감")
-                self.assertEqual(w.heard("Player 2", ask), 1)
-                # 살아 있던 사람이 나가도 남은 사람은 그대로 하고, 남은 사람이 전멸하면 끝난다
-                w = world(3, d)
-                w.leave(1, units)
-                w.loop(10 * recipe.LOOPS)
-                self.assertFalse(w.over)
-                v = copy.deepcopy(w)
-                v.kill("Player 2", v.unit["boss"])
-                v.loop(recipe.ENDING + 5)
-                self.assertEqual(v.over, {"Player 2": "Victory", "Player 3": "Victory"})
-                w.units = [u for u in w.units if u[0] in ("Player 1", "Player 7", "Player 8") or u[1] in (*BUILDINGS, recipe.MESSENGER)]
-                w.loop(recipe.ENDING + 3 * recipe.LOOPS)
-                self.assertEqual((w.over, w.ignored), ({"Player 2": "Defeat", "Player 3": "Defeat"}, []))
-
-    def test_endings(self):
+    def test_all_dead(self):
         for d in self.each():
             w = world(2, d)
-            v = copy.deepcopy(w)
-            v.kill("Player 2", v.unit["boss"])
-            v.loop(recipe.ENDING + 5)
-            self.assertEqual(v.over, {"Player 1": "Victory", "Player 2": "Victory"})
             w.time = 60
-            w.units = [u for u in w.units if u[1] != recipe.CELL]
+            for i in (1, 2):
+                only(w, i)
+                w.at(i, "used", 99)
             w.loop(recipe.ENDING + 3 * recipe.LOOPS)
             self.assertEqual(w.over, {"Player 1": "Defeat", "Player 2": "Defeat"})
 
+    def test_versus(self):
+        """서로 적이면 남의 동물도 먹이고, 먼저 이룬 사람만 이긴다. 혼자 남아도 이긴다."""
+        for goal, win in (({"kind": "food", "food": 60}, lambda w: w.score.update({("Player 2", "Custom"): 60})),
+                          ({"kind": "boss"}, lambda w: w.kill("Player 2", w.unit["boss"]))):
+            d = versus(load("swamp"), goal)
+            if goal["kind"] == "food":
+                d.pop("bosses"), d.pop("gate")
+                for k in ("gate_in", "gate_out"):
+                    d["theme"].pop(k)
+                for k in ("boss", "guard"):
+                    d["theme"]["names"].pop(k)
+                for text in d["theme"]["hints"]:
+                    text["text"] = "말"
+                    text.pop("ping", None)
+                d["theme"].update(objectives="\x03\x07\x06말", win="말", briefing=["말"])
+            w = world(3, d)
+            w.units.append(["Player 1", w.unit["weasel"], []])
+            food = w.ore["Player 3"]
+            w.kill("Player 3", w.unit["weasel"])
+            w.loop(1)
+            self.assertEqual(w.ore["Player 3"] - food, d["lines"][0]["stages"][0]["food"])
+            v = copy.deepcopy(w)
+            win(w)
+            w.loop(recipe.ENDING + 5)
+            self.assertEqual(w.over, {"Player 1": "Defeat", "Player 2": "Victory", "Player 3": "Defeat"})
+            v.time = 60
+            for i in (1, 3):
+                only(v, i)
+                v.at(i, "used", 9)
+            v.loop(recipe.ENDING + 3 * recipe.LOOPS)
+            self.assertEqual(v.over, {"Player 1": "Defeat", "Player 2": "Victory", "Player 3": "Defeat"})
+            solo = world(1, d)                   # 혼자 앉아도 바로 끝나지 않는다
+            solo.loop(12 * recipe.LOOPS)
+            self.assertFalse(solo.over)
+
+    def test_any_seat(self):
+        """P1 이 비어도, 가운데 자리가 비어도 처음부터 끝까지 된다. 야생의 수는 몇 명이 하든 같다."""
+        for d in self.each():
+            last = d["seats"]
+            for seats in ([last], [1, 3, last]):
+                with self.subTest(seats=seats):
+                    w = world(seats, d)
+                    w.loop(30 * recipe.LOOPS)
+                    self.assertFalse(w.over)
+                    start = {recipe.wild_id(r): r["count"] - r["count"] % (r.get("pack", 1)) for r in d["wild"] if r.get("from", "start") == "start"}
+                    self.assertEqual({k: w.count("Player 8", w.unit[k.split(" in ")[0]], k.split(" in ")[1]) for k in start}, start)
+                    grow(w, last, 1)
+                    self.assertEqual(w.count(f"Player {last}", w.unit[d["lines"][0]["stages"][0]["id"]]), 1)
+                    for i in seats:
+                        only(w, i)
+                        w.at(i, "used", 99)
+                    w.time = max(w.time, 60)
+                    w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+                    self.assertEqual(w.over, {f"Player {i}": "Defeat" for i in seats})
+                    self.assertEqual(w.ignored, [])
+
+    def test_friend_revives(self):
+        for d in self.each("swamp", "volcano"):
+            price, last = d["revive"]["price"], d["seats"]
+            for payer, out, grown in ((2, last, False), (last, 2, True)):
+                w = world([2, last], d)
+                if grown:
+                    grow(w, out, 2)
+                only(w, out)
+                w.loop(3 * recipe.LOOPS)
+                ask = recipe.esc(recipe.fill(d["theme"]["dead_ask"], **recipe.text_values(d), seat=out))
+                self.assertEqual(w.heard(f"Player {payer}", ask), 1)
+                w.ore[f"Player {payer}"] = price - 1
+                go(w, payer, recipe.MESSENGER, f"revive {out}")
+                w.loop(3)
+                body = w.unit[d["lines"][1]["stages"][0]["id"]] if grown else w.cell
+                self.assertEqual(w.count(f"Player {out}", body), 0)
+                w.ore[f"Player {payer}"] = price + 2
+                w.loop(3)
+                home = recipe.births(d)[w.at(out, "home") - 1]["id"]      # 태어난 구역에서 살아난다
+                self.assertEqual((w.count(f"Player {out}", body, f"{home} birth 1"), w.ore[f"Player {payer}"], w.ignored), (1, 2, []))
+                self.assertEqual(w.count(f"Player {payer}", recipe.MESSENGER, f"messenger {payer}"), 1)
+
+    def test_own_lives(self):
+        for d in self.each("station", "glacier"):
+            w = world(1, d)
+            grow(w, 1, 1)
+            for n in range(d["revive"]["lives"]):
+                only(w, 1)
+                w.loop(6 * recipe.LOOPS + 5)
+                self.assertEqual((w.count("Player 1", w.unit[d["lines"][0]["stages"][0]["id"]]), w.at(1, "used")), (1, n + 1))
+                self.assertFalse(w.over)
+            only(w, 1)
+            w.time = 60
+            w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+            self.assertEqual(w.over, {"Player 1": "Defeat"})
+
+    def test_someone_leaves(self):
+        for d in self.each("swamp", "glacier"):
+            for units in (True, False):
+                w = world(3, d)
+                w.leave(1, units)
+                w.loop(8 * recipe.LOOPS)
+                self.assertFalse(w.over)
+                v = copy.deepcopy(w)
+                for b in d["bosses"]:
+                    v.kill("Player 2", v.unit[b["id"]])
+                v.loop(recipe.ENDING + 5)
+                self.assertEqual(v.over, {"Player 2": "Victory", "Player 3": "Victory"})
+                w.time = 60
+                for i in (2, 3):
+                    only(w, i)
+                    w.at(i, "used", 99)
+                w.loop(recipe.ENDING + 3 * recipe.LOOPS)
+                self.assertEqual((w.over, w.ignored), ({"Player 2": "Defeat", "Player 3": "Defeat"}, []))
+        # 전멸한 채 나간 사람을 살리려고 먹이를 내지 않는다
+        d = load()
+        w = world(2, d)
+        only(w, 1)
+        w.loop(3 * recipe.LOOPS)
+        w.leave(1)
+        w.loop(2)
+        w.ore["Player 2"] = 50
+        go(w, 2, recipe.MESSENGER, "revive 1")
+        w.loop(3 * recipe.LOOPS)
+        self.assertEqual((w.ore["Player 2"], w.ignored), (50, []))
+
     def test_wild_comes_and_yields(self):
         for d in self.each():
-            for n in (1, d["seats"]):
-                w = world(n, d)
-                w.loop(60 * recipe.LOOPS)
-                self.assertEqual(w.count("Player 8", w.unit["plankton"]), d["plankton"]["count"][n - 1])
-                now = lambda: {recipe.wild_id(r): w.count("Player 8", w.unit[r["form"]], r["zone"]) for r in d["wild"]}
-                want = lambda *on: {recipe.wild_id(r): r["count"][n - 1] if r.get("from", "start") == "start" or
-                                    next(iter(r["from"])) in on else 0 for r in d["wild"]}
-                self.assertEqual(now(), want())
-                self.assertEqual(w.roamed, {z["id"] for z in d["zones"]})
-                for s in range(1, recipe.stage_count(d) + 1):
-                    w.dead[("Player 8", w.slots[f"stage {s}"])] = 1
-                hurry(w)
-                w.loop(8 * recipe.LOOPS)
-                self.assertEqual(now(), want("stage"))
-                w.time = 9999
-                hurry(w)
-                w.loop(8 * recipe.LOOPS)
-                self.assertEqual(now(), want("stage", "seconds"))
-            row = next(r for r in d["wild"] if r.get("yields"))
             w = world(1, d)
-            w.units = [u for u in w.units if u[0] != "Player 8"] + [["Player 1", w.unit[row["form"]], []]]
-            w.loop(60 * recipe.LOOPS)
-            self.assertEqual(w.count("Player 8", w.unit[row["form"]]), 0)
+            w.loop(30 * recipe.LOOPS)
+            for p in d["prey"]:
+                hurried = [w.at(8, f"{p['id']} clock", 9999) and w.loop(2) for _ in range(p["count"])]
+                self.assertEqual(w.count("Player 8", w.unit[p["id"]]), p["count"], hurried)
+            zones = {z["id"]: z for z in d["zones"]}
+            size = lambda r: r.get("pack", 1) * (len(zones[r["zone"]]["dens"]) if r.get("all_dens") else 1)
+            now = lambda: {recipe.wild_id(r): w.count("Player 8", w.unit[r["form"]], r["zone"]) for r in d["wild"]}
+            want = lambda *on: {recipe.wild_id(r): r["count"] // size(r) * size(r) if r.get("from", "start") == "start" or
+                                next(iter(r["from"])) in on else 0 for r in d["wild"]}
+            self.assertEqual(now(), want())
+            self.assertEqual(w.roamed, {z["id"] for z in d["zones"]})
+            for s in range(1, 7):
+                w.at(8, f"stage {s}", 1)
+            hurry(w)
+            w.loop(5)
+            self.assertEqual(now(), want("stage"))
+            w.time = 9999
+            hurry(w)
+            w.loop(5)
+            self.assertEqual(now(), want("stage", "seconds"))
+            row = next((r for r in d["wild"] if r.get("yields")), None)
+            if row:
+                w = world(1, d)
+                w.units = [u for u in w.units if u[0] != "Player 8"]
+                w.units.append(["Player 1", w.unit[row["form"]], []])
+                hurry(w)
+                self.assertEqual(w.count("Player 8", w.unit[row["form"]]), 0)
 
     def test_blocked_den_uses_the_other(self):
         w = world()
         row = w.design["wild"][0]
         w.units = [u for u in w.units if u[1] != w.unit[row["form"]]]
-        go(w, 1, recipe.CELL, f"{row['zone']} den 1")
-        w.loop(30 * recipe.LOOPS)
+        go(w, 1, w.cell, f"{row['zone']} den 1")
+        hurry(w)
         self.assertEqual(w.count("Player 8", w.unit[row["form"]], f"{row['zone']} den 1"), 0)
         self.assertGreater(w.count("Player 8", w.unit[row["form"]], f"{row['zone']} den 2"), 0)
 
-    def test_gate_and_spring(self):
+    def test_bosses_wake_and_walk(self):
+        """때가 되면 알리고, 정한 구역을 차례로 돌며 친다."""
+        d = load("glacier")
+        w = world(2, d)
+        w.loop(5)
+        self.assertEqual(w.orders and [o for o in w.orders if o[0] == "Player 8"], [])
+        for b in d["bosses"]:
+            w.time, w.orders = scmap.game_ticks(b["wakes"]["from"]["seconds"]), []
+            w.loop(len(b["wakes"]["route"]) * b["wakes"]["every"] * recipe.LOOPS + 5)
+            walked = [o[3] for o in w.orders if o[:2] == ("Player 8", w.unit[b["id"]])]
+            self.assertEqual(walked[:len(b["wakes"]["route"])], b["wakes"]["route"])
+            self.assertEqual(w.heard("Player 2", recipe.esc(recipe.fill(d["theme"]["events"][b["wakes"]["say"]], **recipe.text_values(d)))), 1)
+        d = load("swamp")                        # 섬에 살던 주인이 일어나면 놀이터로 나온다
+        d["bosses"][0]["wakes"] = {"from": {"stage": 2}, "route": ["east", "north"], "every": 20, "say": "bigger"}
+        w = world(1, d)
+        w.at(8, "stage 2", 1)
+        w.loop(2)
+        self.assertEqual(w.count("Player 8", w.unit["boss"], "gate back"), 1)
+
+    def test_gate_and_springs(self):
         w = world()
-        go(w, 1, recipe.CELL, "gate in")
+        go(w, 1, w.cell, "gate in")
         w.loop(1)
-        self.assertEqual(w.count("Player 1", recipe.CELL, "island"), 1)
-        go(w, 1, recipe.CELL, "gate out")
+        self.assertEqual(w.count("Player 1", w.cell, "island"), 1)
+        go(w, 1, w.cell, "gate out")
         w.loop(recipe.BEAT)
-        self.assertEqual(w.count("Player 1", recipe.CELL, "gate back"), 1)
-        self.assertTrue(any(h[-1] == "spring" for h in w.hp))
+        self.assertEqual(w.count("Player 1", w.cell, "gate back"), 1)
+        self.assertTrue(any(h[-1] == "spring 1" for h in w.hp))
+        w = world(1, load("station"))            # 값을 받는 샘
+        grow(w, 1, 1)
+        w.ore["Player 1"] = 9
+        go(w, 1, w.unit["quill"], "spring 2")
+        w.loop(20)
+        self.assertEqual((w.ore["Player 1"], [h[-1] for h in w.hp]), (9 - w.design["spring_price"], ["spring 2"]))
+
+    def test_scale_is_off_unless_asked(self):
+        for d in self.each():
+            self.assertNotIn("scale", d)
+            self.assertNotIn("Modify Unit Hit Points(\"Player 8\"", rules.triggers(d, STATS, recipe.Slots()))
+        d = load()
+        d["scale"] = [50, 75, 100, 125]
+        row = d["wild"][0]
+        for n, want in ((1, round(row["count"] * .5)), (3, row["count"])):
+            w = world(n, d)
+            hurry(w)
+            self.assertEqual(w.count("Player 8", w.unit[row["form"]], row["zone"]), want)
 
     def test_more_on_top(self):
         """갈래를 한 줄 더하고 잔치 트리거를 얹어도 원래 규칙은 그대로다."""
@@ -558,13 +775,9 @@ class Rules(unittest.TestCase):
         w = world(2, d, extra=[f"{EXAMPLES}/more/feast.txt"])
         grow(w, 1, 5)
         self.assertEqual(w.count("Player 1", w.unit["snail"]), 1)
-        self.assertEqual(w.count("Player 8", w.unit["plankton"], "feast"), 0)
         w.time = 501
         w.loop(3)
-        self.assertEqual(w.count("Player 8", w.unit["plankton"], "feast"), 12)
-        self.assertEqual(w.heard("Player 2", "북쪽 샘에"), 1)
-        grow(w, 2, 1)
-        self.assertEqual(w.count("Player 2", w.unit["weasel"]), 1)
+        self.assertEqual((w.count("Player 8", w.unit["plankton"], "feast"), w.heard("Player 2", "북쪽 샘에")), (12, 1))
 
     def test_moves_are_written_before_anything_is_born(self):
         """속도는 유닛이 생길 때 베껴 가므로 동물이 하나라도 나오기 전에, 한 번만 적어야 한다."""
@@ -579,9 +792,6 @@ class Rules(unittest.TestCase):
         self.assertEqual(w.heard("Player 1", recipe.esc(recipe.fill(opt["how"], **recipe.text_values(d)))), 1)
         grow(w, 1, 1)
         self.assertEqual(w.heard("Player 1", opt["forms"][0]["say"]), 1)
-        w.units.append(["Player 1", recipe.BUTTONS["evolve"][0], []])
-        w.loop(1)
-        self.assertEqual(w.count("Player 1", w.unit["boar"]), 1)
 
     def test_moves_touch_only_their_own_cells(self):
         """적은 자리를 바이트로 풀어, 적은 모습의 칸에만 뜻한 값이 들어가는지 본다."""
@@ -618,55 +828,58 @@ class Rules(unittest.TestCase):
 
     def test_off_means_off(self):
         for d in self.each():
-            text = recipe.triggers(d, STATS, recipe.Slots())
+            text = rules.triggers(d, STATS, recipe.Slots())
             self.assertNotIn("Memory", text)
-            self.assertEqual((moves.triggers(d, STATS), moves.said(d, d["lines"][0]["stages"][0]["id"])), ([], ""))
             on = copy.deepcopy(d)              # 빈 options 도 꺼진 것이다
             on["options"] = {}
-            self.assertEqual(recipe.triggers(on, STATS, recipe.Slots()), text)
+            self.assertEqual(rules.triggers(on, STATS, recipe.Slots()), text)
 
-    def test_notes_name_the_right_slots(self):
-        with open(os.path.join(recipe.HERE, "NOTES.md"), encoding="utf-8") as f:
-            notes = f.read()
+    def test_slots_do_not_collide(self):
         for d in self.each():
             slots = recipe.Slots()
-            recipe.triggers(d, STATS, slots)
-            for name in ("state", "grown", "line"):
-                self.assertIn(f"`{name}`", notes)
-            self.assertLessEqual(len(slots.names), len(recipe.SLOTS) - 3)     # 얹을 자리를 남긴다
-            used = {recipe.body(STATS, f) for f in [*recipe.forms(d).values(), d["boss"], d["plankton"]]}
+            rules.triggers(d, STATS, slots)
+            used = {recipe.body(STATS, f) for _p, f in recipe.roles(d)}
             self.assertFalse(used & set(recipe.SLOTS))
+            for names in (slots.people, slots.world):
+                self.assertEqual(len(set(names.values())), len(names))
 
     def test_josa(self):
         self.assertEqual(recipe.fill("{a|이} {b|이} {a|을} {b|로} {c|로}", a="늑대", b="왕", c="알"), "늑대가 왕이 늑대를 왕으로 알로")
 
 
 class Designs(unittest.TestCase):
-    """기준에 못 미치는 설계는 까닭을 알려 주고 거절한다."""
+    """놀 수 없는 설계만 까닭을 알려 주고 거절한다."""
 
-    def refuse(self, words, change=None, land=None, play=False, units=()):
-        d = recipe.apply_units(load(), list(units))
+    def refuse(self, words, change=None, land=None, play=False, units=(), name="swamp"):
+        d = recipe.apply_units(load(name), list(units))
         if change:
             change(d)
-        spec.check_format(d)
-        ground = recipe.load_land(d, os.path.join(EXAMPLES, "swamp"))
+        ground = recipe.load_land(d, os.path.join(EXAMPLES, name))
         if land:
             old = ground.land
             ground.land = lambda x, y: land(x, y, old)
         with self.assertRaises(ValueError) as c:
-            quality.inspect(d, "", STATS, play, ground)
+            quality.inspect(d, os.path.join(EXAMPLES, name), STATS, play, ground)
         self.assertRegex(str(c.exception), words)
         return str(c.exception)
+
+    def accept(self, change, name="swamp", play=False):
+        d = load(name)
+        d["bend"] = {"copy": "시험이라 예시를 고쳐 쓴다"}
+        change(d)
+        return quality.inspect(d, os.path.join(EXAMPLES, name), STATS, play)
 
     def test_format(self):
         """빠진 칸, 모르는 칸, 틀린 종류를 한 번에 알려 준다."""
         d = load()
         d["wild"][0]["hp"] = 99
         d["cell"]["clones"] = "5"
+        d["goal"]["kind"] = "win"
+        d["bend"] = {"difficulty": "그냥"}
         del d["lines"][0]["stages"][1]["damage"]
         with self.assertRaises(spec.Faults) as c:
             spec.check_format(d)
-        for words in ("wild[0].hp: 야생에는 능력치를 따로", "cell.clones: 1~50", "lines[0].stages[1].damage: 빠졌습니다"):
+        for words in ("wild[0].hp: 야생에는 능력치를 따로", "cell.clones: 1~50", "lines[0].stages[1].damage: 빠졌습니다", "goal.kind: boss, food", "bend: 풀 수 있는 것은"):
             self.assertIn(words, str(c.exception))
 
     def test_notes_have_the_format(self):
@@ -676,28 +889,30 @@ class Designs(unittest.TestCase):
         for void, rims, build, walk in recipe.terrain.FLOORS.values():
             for name in (void, *rims, *build, *walk):
                 self.assertIn(name, notes)
+        for key in spec.BEND:
+            self.assertIn(f"`{key}`", notes)
+        for d in map(load, NAMES):
+            for key in checks.needed(d):
+                self.assertIn(f"`{key.split('.')[0]}`", notes)
 
     def test_every_fault_at_once(self):
         """규칙, 유닛, 글, 지형이 함께 틀려도 하나가 다른 것을 가리지 않는다."""
         def broken(d):
-            d["prices"]["breed"], d["theme"]["win"], d["spring"] = 90, "", [50, 45]
-            d["boss"]["unit"] = "Zerg Ultralisk"
+            d["party"], d["theme"]["win"], d["springs"] = 6, "", [[50, 45]]
+            d["bosses"][0]["unit"] = "Zerg Ultralisk"
         text = self.refuse("고칠 것이", broken)
-        for words in ("[규칙]", "[유닛]", "[글]", "[지형]", "prices:", "boss.unit", "theme.win", "spring:"):
+        for words in ("[규칙]", "[유닛]", "[글]", "[지형]", "party:", "lines[0].stages[2].unit", "theme.win", "springs[0]:"):
             self.assertIn(words, text)
 
     def test_one_body_for_one_unit(self):
         """유닛 능력치는 종류마다, 피해는 무기마다 맵에 하나뿐이다."""
-        self.refuse(r"boss\.unit.*이미 씁니다.*hp 260/11000", lambda d: d["boss"].update(unit="Zerg Ultralisk"))
-        self.refuse(r"boss\.guards.*이미 씁니다", lambda d: d["boss"]["guards"].update(unit="Zerg Zergling"))
-        self.refuse("같은 무기", lambda d: (d["boss"].update(unit="Tassadar (Templar)"),
-                                       d["boss"]["guards"].update(unit="Aldaris (Templar)")))
-        self.refuse("게임 기본 피해", lambda d: d["plankton"].update(unit="Hunter Killer (Hydralisk)"))
-        self.refuse("죽음 수에 값을", lambda d: d["boss"]["guards"].update(unit="Protoss Photon Cannon"))
-
-    def test_uneven_pace(self):
-        self.refuse(r"prices\.evolve\[1\].*걸립니다", lambda d: (d["prices"].update(evolve=[22, 400], fuse=401),
-                                                          d["boss"].update(hp=6000)), play=True)
+        boss = lambda **k: lambda d: d["bosses"][0].update(k)
+        guard = lambda **k: lambda d: d["bosses"][0]["guards"].update(k)
+        self.refuse(r"(lines\[0\]\.stages\[2\]|bosses\[0\])\.unit.*이미 씁니다.*hp ", boss(unit="Zerg Ultralisk"))
+        self.refuse("이미 씁니다", guard(unit="Zerg Zergling"))
+        self.refuse("같은 무기", lambda d: (boss(unit="Tassadar (Templar)")(d), guard(unit="Aldaris (Templar)")(d)))
+        self.refuse("게임 기본 피해", lambda d: d["prey"][0].update(unit="Hunter Killer (Hydralisk)"))
+        self.refuse("죽음 수에 값을", guard(unit="Protoss Photon Cannon"))
 
     def test_nothing_without_a_design(self):
         self.assertEqual(recipe.main(["x.scx"]), 2)
@@ -705,51 +920,139 @@ class Designs(unittest.TestCase):
 
     def test_examples_pass(self):
         for name in NAMES:
-            d, where = load(name), os.path.join(EXAMPLES, name)
-            recipe.check_design(d, STATS)
-            land = recipe.load_land(d, where)
-            quality.check_ground(d, land)
-            quality.check_play(d, land, STATS)
+            with self.subTest(design=name):
+                quality.inspect(load(name), os.path.join(EXAMPLES, name), STATS)
 
-    def test_rules_of_the_original_are_kept(self):
-        self.refuse("갈래가 3개", lambda d: d["lines"].pop())
-        self.refuse("태어날 곳", lambda d: [z.pop("births") for z in d["zones"][1:]])
-        self.refuse("복제는 3번", lambda d: d["cell"].update(clones=1))
-        self.refuse("나중에 나오는", lambda d: d.update(wild=[r for r in d["wild"] if "from" not in r]))
-        self.refuse("고를 수 없는 갈래", lambda d: d.update(wild=[r for r in d["wild"] if r["form"] != "stinger"]))
-        self.refuse("갈래에 없는 동물", lambda d: d["wild"][0].update(form="wolf"))
-        self.refuse("단계 수", lambda d: d["lines"][0]["stages"].pop())
-        self.refuse("값은 복제", lambda d: d["prices"].update(breed=99))
+    def test_things_people_say(self):
+        """사용자가 할 법한 말. 코드를 안 고치고 설계만 바꿔서 받아들여져야 한다."""
+        def no_boss(d):
+            d.pop("bosses"), d.pop("gate")
+            d["goal"] = {"kind": "food", "food": 900}
+            t = d["theme"]
+            for k in ("gate_in", "gate_out"):
+                t.pop(k)
+            for k in ("boss", "guard"):
+                t["names"].pop(k)
+            t["half"] = "절반 모았습니다."
+            t.update(objectives="\x03먹이 모으기\x02 \x07{goal}\x02 \x06전멸하면 짐\x02", win="이겼습니다", briefing=["시작"])
+            for h in t["hints"]:
+                h.pop("ping", None)
+                h["text"] = h["text"].replace("{boss|이}", "적이")
+        two = {**load()["bosses"][0], "id": "boss2", "unit": "Infested Kerrigan (Infested Terran)", "at": [46, 66]}
+        two.pop("guards")
+        no_birth = lambda d: [z.pop("births") and z.pop("line") for z in d["zones"][1:]] and (d["backstage"].pop("choices"), d["theme"].pop("choose"))
+        said = {
+            "보스 없이 먹이 모으기로": no_boss,
+            "보스를 둘로": lambda d: (d["bosses"].append(two), d["theme"]["names"].update(boss2="둘째 주인")),
+            "보스가 우리 쪽으로 쳐들어오게": lambda d: d["bosses"][0].update(wakes={"from": {"seconds": 900}, "route": ["north", "east"], "every": 40, "say": "bigger"}),
+            "두 굴에서 떼로 나오게": lambda d: d["wild"][8].update(pack=2, all_dens=True, count=4),
+            "못 이기는 공룡이 지나가게": lambda d: (d.update(beasts=[{"id": "dino", "unit": "Infested Kerrigan (Infested Terran)", "hp": 9000, "armor": 20, "damage": 200, "food": 500}]),
+                                       d["wild"].append({"form": "dino", "zone": "east", "count": 1, "every": 300, "from": {"seconds": 300}}), d["theme"]["names"].update(dino="공룡")),
+            "30분 안에 못 잡으면 지게": lambda d: (d.update(limit=1800), d["theme"].update(half="절반 남았습니다.")),
+            "저글링으로 시작해서 저절로 늘게": lambda d: (d["cell"].update(unit="Infested Kerrigan (Infested Terran)", clone_how="auto"),
+                                            d["theme"]["names"].pop("split"), d["theme"]["names"].pop("splitting")),
+            "처음엔 위험한 게 없게, 시작 자리는 하나로": lambda d: (d.update(wild=[r for r in d["wild"] if "from" in r or recipe.forms(d)[r["form"]]["stage"] == 0]), no_birth(d)),
+            "업그레이드는 빼고 값도 다 같게": lambda d: (d.pop("upgrades"), d["backstage"].pop("yard"), d["prices"].update(evolve=[40]), d["theme"]["names"].pop("evolve2"),
+                                          [h.update(text=h["text"]) for h in d["theme"]["hints"]]),
+            "샘은 두 군데, 돈 받고, 동료 부활은 없이": lambda d: (d.update(springs=[[50, 21], [84, 76]], spring_price=5), d.update(revive={"lives": 2, "where": "spring"}),
+                                                 d["backstage"].pop("revives"), [d["theme"].pop(k) for k in ("dead", "dead_ask")]),
+        }
+        for words, change in said.items():
+            with self.subTest(said=words):
+                self.accept(change)
+                d = load()
+                change(d)
+                rules.triggers(d, STATS, recipe.Slots())
+        self.accept(lambda d: d.update(sides="versus", revive={"lives": 2, "where": "home"}) or (d["backstage"].pop("revives"), [d["theme"].pop(k) for k in ("dead", "dead_ask")]))
+
+    def test_copies_are_refused(self):
+        """글과 숫자만 고치거나, 뒤집어 놓은 설계를 거른다. 사용자가 바라면 푼다."""
+        d = load("glacier")
+        where = os.path.join(EXAMPLES, "swamp")          # 다른 폴더에서 온 새 설계인 척한다
+        with self.assertRaisesRegex(ValueError, "examples/glacier 과 100%"):
+            checks.check_copy(d, where, (128, 128))
+        flip = lambda s: [128 - s[0], *s[1:]]
+        for z in d["zones"]:
+            z["box"][0] = 128 - z["box"][0] - z["box"][2]
+            z["dens"] = [flip(x) for x in z["dens"]]
+            z["births"] = [flip(x) for x in z.get("births", [])]
+        for p in d["prey"]:
+            p["spots"] = [flip(x) for x in p["spots"]]
+        with self.assertRaisesRegex(ValueError, "짜임: examples/glacier"):
+            checks.check_copy(d, where, (128, 128))
+        d["bend"] = {"copy": "D 를 뒤집은 맵으로 해 줘"}
+        checks.check_copy(d, where, (128, 128))
+
+    def test_rules_that_cannot_be_played(self):
+        self.refuse("잡을 주인이 없습니다", lambda d: d.pop("bosses"))
+        self.refuse("goal.food: goal.kind 가 food 면", lambda d: d.update(goal={"kind": "food"}))
+        self.refuse("태어날 구역이 하나는", lambda d: [z.pop("births") for z in d["zones"]])
+        self.refuse("고를 수 없는 갈래", lambda d: (d.update(wild=[r for r in d["wild"] if r["form"] != "stinger"]), d["zones"][3].update(line=1)))
+        self.refuse("lines 와 beasts 에 없는 동물", lambda d: d["wild"][0].update(form="wolf"))
+        self.refuse("값을 2개 적거나", lambda d: d["prices"].update(evolve=[1, 2, 3]))
+        self.refuse("진화 버튼은 둘뿐", lambda d: (d["prices"].update(evolve=[5, 6, 7]), d["lines"][0].pop("fuse"),
+                                           d["lines"][0]["stages"].append({**d["lines"][0]["stages"][2], "id": "x", "unit": "Torrasque (Ultralisk)", "hp": 999})))
+        self.refuse("돈을 내고 약해집니다", lambda d: d["lines"][0]["stages"][1].update(hp=5, damage=1))
+        self.refuse("morph 는 러커로", lambda d: d["cell"].update(unit="Terran Medic"))
+        self.refuse("grow.spots: 적을 것: breed, evolve, fuse", lambda d: d["grow"].update(how="beacon"))
+        self.refuse("살려 줄 동료가 없습니다", lambda d: d.update(sides="versus"))
+        self.refuse("한 번에 나오는 수", lambda d: d["wild"][0].update(pack=9))
+        self.refuse("너무 가깝습니다", lambda d: d["gate"].update(back=[79, 62]))
+        self.refuse("one_line", lambda d: d.update(lines=d["lines"][:1]))
 
     def test_bad_ground(self):
         self.refuse("끊겼습니다", land=lambda x, y, old: old(x, y) and not 34 < y < 38)
         self.refuse("끊긴 땅이어야", land=lambda x, y, old: old(x, y) or (60 < y < 66 and x < 102))
         self.refuse("벌판|끊긴 땅", land=lambda x, y, old: True)
-        self.refuse("곧습니다", land=lambda x, y, old: old(x, y) and not (x < 100 and y > 121))
-        self.refuse("설 수 없는 자리", lambda d: d.update(spring=[50, 45]))
-        self.refuse("첫 먹이 자리", lambda d: d["plankton"].update(spots=d["plankton"]["spots"][:8]))
+        self.refuse("설 수 없는 자리", lambda d: d.update(springs=[[50, 45]]))
+        self.refuse("시작하자마자 굶는", lambda d: d["prey"][0].update(spots=[[34, 20]]))
+        self.refuse("벽 그림은", land=None, name="station", change=lambda d: self.wall(True))
+        self.wall(False)
+
+    def wall(self, on):
+        """우주 정거장 지형에 벽을 켰다 끈다. 그 타일셋에는 벽 그림이 없다."""
+        old = recipe.load_land if not on else getattr(self, "loaded", recipe.load_land)
+        if on:
+            self.loaded = old
+
+            def load_land(d, where):
+                mod = old(d, where)
+                mod.wall = lambda x, y: x == 34 and 28 <= y < 34
+                return mod
+            recipe.load_land = load_land
+        else:
+            recipe.load_land = self.loaded
+
+    def test_straight_walls_are_only_noted(self):
+        """곧은 가장자리와 네모난 방은 거절하지 않는다."""
+        d = load()
+        ground = recipe.load_land(d, os.path.join(EXAMPLES, "swamp"))
+        old = ground.land
+        ground.land = lambda x, y: old(x, y) and not (x < 100 and y > 121)
+        self.assertRegex(" ".join(quality.check_ground(d, ground)), "곧습니다")
+        self.assertNotRegex(" ".join(quality.check_ground(load("station"), recipe.load_land(load("station"), os.path.join(EXAMPLES, "station")))), "곧습니다")
 
     def test_bad_balance(self):
-        def easy(d):
-            d["boss"].update(armor=0, hp=900)
-        self.refuse("이깁니다|너무 쉽|분입니다", easy, play=True)
-        self.refuse("깨기 어렵습니다", lambda d: d["boss"].update(armor=250, hp=60000), play=True)
-
-        def soft(d):
-            d["wild"] = [{**r, "count": [1] * 4} if not r.get("yields") else r for r in d["wild"]]
-            for f in recipe.forms(d).values():
-                f["damage"] = max(1, f["damage"] // 3) if f["stage"] == 1 else f["damage"]
-            d["boss"].update(armor=36, damage=20, hp=30000)
-        self.refuse("너무 쉽|이깁니다", soft, play=True)
-        self.refuse("나보다 센 동물이 없", lambda d: d.update(
-            wild=[r for r in d["wild"] if r.get("yields") or "from" in r]))
+        self.refuse("이깁니다", lambda d: (d["bosses"][0].update(armor=0, hp=300), d.update(difficulty="어려움")), play=True)
+        self.refuse("갈래면 승률이|이깁니다", lambda d: d["bosses"][0].update(armor=250, hp=60000), play=True)
+        self.refuse("바란 길이는", lambda d: d.update(minutes=[3, 6]), play=True)
+        self.refuse("막 해도 한 번도 안 집니다|이깁니다", lambda d: (d.update(difficulty="보통", wild=[{**r, "count": 1} for r in d["wild"] if r.get("yields")]),
+                                                    d["bosses"][0].update(damage=1, hp=500, armor=0)), play=True)
 
     def test_bad_units(self):
-        for pair, why in (("weasel=Zerg Mutalisk", "지상만"), ("weasel=Zerg Ultralisk", "이미"),
+        for pair, why in (("weasel=Zerg Mutalisk", "하늘을 나는 모습|업그레이드가 다릅"), ("weasel=Zerg Ultralisk", "이미"),
                           ("mantis=Protoss Dark Templar", "때리지 못"), ("rhino=Zerg Hatchery", "움직이지"),
                           ("boss=Warbringer (Reaver)", "스캐럽"), ("weasel=Terran Ghost", "업그레이드가 다릅"),
-                          ("weasel=Zerg Drone", "업그레이드를 둘 다"), ("boss=Protoss Scout", "다른 일에")):
+                          ("weasel=Zerg Drone", "업그레이드를 둘 다"), ("boss=Protoss Scout", "다른 일에"), ("boss=Zerg Guardian", "공중을 때리는 모습이 하나도")):
             self.refuse(why, units=[pair])
+        # 공중을 때리는 야생과 주인이 있으면 나는 갈래도 된다. 없으면 까닭을 말한다
+        self.accept(lambda d: None, "glacier")
+        self.refuse("못 때리는 것: gale", lambda d: d["bosses"][1].update(unit="Infested Kerrigan (Infested Terran)"), name="glacier")
+
+    def test_flyers_in_the_simulation(self):
+        d = load("glacier")
+        bird, wolf, fox = (simulate.Kind(STATS, recipe.forms(d)[k]) for k in ("owlet", "wolf", "fox"))
+        self.assertEqual((wolf.dps(bird), fox.dps(bird) > 0, bird.dps(wolf) > 0), (0, True, True))
 
     def test_bad_moves(self):
         """eud_forms: 함께 바뀌는 것, 있으나 마나 한 것, 놀이를 깨는 것을 거절한다."""
@@ -757,12 +1060,12 @@ class Designs(unittest.TestCase):
             d = moving(change)
             with self.assertRaises(ValueError) as c:
                 spec.check_format(d)
-                recipe.check_design(d, STATS)
+                checks.check_design(d, STATS)
             self.assertRegex(str(c.exception), words)
-        recipe.check_design(moving(), STATS)
+        checks.check_design(moving(), STATS)
         add = lambda d, **row: d["options"]["eud_forms"]["forms"].append({"say": "말", **row})
         opt = lambda d: d["options"]["eud_forms"]
-        no("boss 의 Zerg Ultralisk 도 함께", lambda f, d: add(d, id="boar", speed=5))
+        no(r"bosses\[0\] 의 Zerg Ultralisk 도 함께", lambda f, d: add(d, id="boar", speed=5))
         no(r"emberling .*함께 바뀝니다.*5\.40", lambda f, d: f["emberling"].update(speed=3.6))
         no("stormscorpion .*함께 바뀝니다", lambda f, d: add(d, id="scorpion", speed=2.5))
         no("보다 느려지지 않습니다", lambda f, d: (f["emberling"].update(speed=2.1), f["beetle"].update(speed=2.0)))
@@ -793,26 +1096,29 @@ class Designs(unittest.TestCase):
     def test_fuse_button_shows_what_it_takes(self):
         self.refuse(r"theme\.names\.fuse: 합치는 데 몇 마리.*need_weasel", lambda d: d["theme"]["names"].update(fuse="합치기"))
         self.refuse("모르는 칸.*need_wolf", lambda d: d["theme"]["names"].update(fuse="{need_weasel}+{need_wildcat}+{need_wolf}"))
-        d = load("volcano")
-        self.assertEqual(recipe.names_of(d)["fuse"], "모여서 전설 되기 (새끼 2+어른 2, 도깨비는 1+3)")
-        self.assertIn("도깨비는 1+3", recipe.triggers(d, STATS, recipe.Slots()))
+        self.assertEqual(recipe.names_of(load("volcano"))["fuse"], "모여서 전설 되기 (새끼 2+어른 2, 도깨비는 1+3)")
 
     def test_bad_words(self):
-        self.refuse("theme.win: 빈 글", lambda d: d["theme"].update(win=""))
-        self.refuse("모르는 칸", lambda d: d["theme"].update(win="{bosss|을} 잡았습니다"))
-        self.refuse("너무 깁니다", lambda d: d["theme"].update(win="가" * 300))
-        self.refuse("괄호", lambda d: d["theme"].update(win="왕을(를) 잡았습니다"))
-        self.refuse("theme.objectives: 색이 모자랍니다: 제목은 노랑, 이기는 조건은 초록, 지는 조건은 빨강", lambda d: d["theme"].update(
-            objectives="{boss|을} 잡으면 이깁니다. 모두 죽으면 집니다."))
-        self.refuse("0x11.*쓰는 것은", lambda d: d["theme"].update(win="\x11이겼습니다\x02"))
+        words = lambda **k: lambda d: d["theme"].update(k)
+        self.refuse("theme.win: 빈 글", words(win=""))
+        self.refuse("모르는 칸", words(win="{bosss|을} 잡았습니다"))
+        self.refuse("너무 깁니다", words(win="가" * 300))
+        self.refuse("괄호", words(win="왕을(를) 잡았습니다"))
+        self.refuse("theme.cannot_fuse: 이 설계에서는 화면에 안 나오는", words(cannot_fuse="못 합칩니다"))
+        self.refuse("첫 진화 뒤", words(hints=load()["theme"]["hints"][:2]))
+        self.refuse("theme.objectives: 색이 모자랍니다: 제목은 노랑, 이기는 조건은 초록, 지는 조건은 빨강",
+                    words(objectives="{boss|을} 잡으면 이깁니다. 모두 죽으면 집니다."))
+        self.refuse("0x11.*쓰는 것은", words(win="\x11이겼습니다\x02"))
         self.assertNotRegex(recipe.briefing(load()), r"\\x0[1-7]")       # 브리핑 화면은 색이 다르다
 
 
-def marked(value, tag="◆"):
+def marked(value, tag="◆", key=""):
+    if key in ("when", "ping") or not isinstance(value, (str, dict, list)):
+        return value
     if isinstance(value, str):
         return re.sub(r"\{[^}]*\}|[가-힣]+", lambda m: m[0] if m[0][0] == "{" else tag + tag.join(m[0]), value)
     if isinstance(value, dict):
-        return {k: marked(v) for k, v in value.items()}
+        return {k: marked(v, key=k) for k, v in value.items()}
     return [marked(v) for v in value]
 
 
@@ -831,11 +1137,11 @@ class Maps(unittest.TestCase):
     def test_every_word_comes_from_the_design(self):
         for name in NAMES:
             design = load(name)
-            quality_limit, recipe.TEXT_LIMIT = recipe.TEXT_LIMIT, 10 ** 6
+            limit, checks.TEXT_LIMIT = checks.TEXT_LIMIT, 10 ** 6
             try:
                 cli = self.make({**design, "theme": marked(design["theme"])}, name)
             finally:
-                recipe.TEXT_LIMIT = quality_limit
+                checks.TEXT_LIMIT = limit
             text = cli.run("string", "list", cli.path) + cli.trigger_text()
             body = "\n".join(line for line in text.splitlines() if not re.match(r"\s*문자열 \d+개", line))
             loose = {m[0] for m in re.finditer(r"(?<!◆)[가-힣]", body)}
@@ -846,7 +1152,7 @@ class Maps(unittest.TestCase):
     def test_swapped_and_added(self):
         d = recipe.merge(load(), recipe.load_json(f"{EXAMPLES}/more/otter.json"))
         d = recipe.apply_units(d, ["crayfish=Fenix (Zealot)", "plankton=Rhynadon (Badlands)"])
-        recipe.check_design(d, STATS)
+        checks.check_design(d, STATS)
         cli = self.make(d, more_triggers=[f"{EXAMPLES}/more/feast.txt"], more_objects=[f"{EXAMPLES}/more/feast.json"])
         text = cli.trigger_text()
         for word in ('"feast"', "Fenix (Zealot)", "Samir Duran", "Rhynadon"):
@@ -884,17 +1190,18 @@ class Maps(unittest.TestCase):
         moves.check_extra(d, STATS, "Jim Raynor (Vulture)")      # 타조는 사거리만 바꾸고 레이너 벌처의 무기는 다르다
 
     def test_no_unit_touches_a_wall(self):
-        """고르는 발판 위의 전시 동물이 바닥 이음매에 걸린 채 나간 적이 있다. 이제 저장하지 않는다."""
-        d = load()
-        d["backstage"]["choices"] = [[x, y - 1] for x, y in d["backstage"]["choices"]]
-        with self.assertRaisesRegex(ValueError, r"backstage\.choices\[1\]: Protoss Zealot 이 타일 \(115, 57\)"):
-            self.make(d)
-        self.assertEqual(os.listdir(self.dir.name), [])
+        """몸이 벽에 닿는 땅 유닛을 놓으면 저장하지 않는다. 게임에서는 시작하자마자 글이 뜨고 안 나온다."""
+        path = os.path.join(self.dir.name, "wall.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"units": [{"unit": "Zerg Drone", "at": [50, 45]}]}, f)
+        with self.assertRaisesRegex(ValueError, r"--extra-objects: Zerg Drone 이 타일 \(50, 45\)"):
+            self.make(load(), more_objects=[path])
+        self.assertEqual(os.listdir(self.dir.name), ["wall.json"])
 
     def test_prices_are_seen_before_paying(self):
         """부활 발판마다 남은 양이 값과 같은 미네랄이 있고, 고르는 발판은 처음부터 보인다. 값을 바꾸면 따라 바뀐다."""
         d = load()
-        d["prices"]["revive"] = 13
+        d["revive"]["price"] = 13
         cli = self.make(d)
         tags = [u for u in cli.units() if u["type"] == STATS[recipe.PRICE_TAG]["id"]]
         self.assertEqual(sorted((u["x"], u["y"]) for u in tags), sorted((32 * x, 32 * (y - 3) + 16) for x, y in d["backstage"]["revives"]))
@@ -912,7 +1219,7 @@ class Maps(unittest.TestCase):
         """거절된 설계도 지형은 볼 수 있다. 진짜 맵은 안 나온다."""
         path, out = os.path.join(self.dir.name, "d.json"), os.path.join(self.dir.name, "m.scx")
         d = load()
-        d["terrain"], d["boss"]["unit"] = os.path.join(EXAMPLES, "swamp", "land.py"), "Zerg Ultralisk"
+        d["terrain"], d["bosses"][0]["unit"] = os.path.join(EXAMPLES, "swamp", "land.py"), "Zerg Ultralisk"
         with open(path, "w", encoding="utf-8") as f:
             json.dump(d, f)
         with contextlib.redirect_stderr(io.StringIO()) as said:

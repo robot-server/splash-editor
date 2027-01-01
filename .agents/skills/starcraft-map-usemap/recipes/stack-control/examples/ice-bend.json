@@ -1,7 +1,10 @@
 {
   "concept": "얼음 바다 위 꺾인 섬에 한 사람씩 갇혔다. 싸고 약한 떼로 시작해 크고 단단한 것이 하늘과 땅에서 함께 온다.",
   "dilemmas": ["싼 저글링으로 이번 라운드를 넘길까, 비싸도 오래 살아남는 탱크와 드라군을 살까.", "하늘을 쏘는 유닛을 미리 사 둘까, 공중이 나온다고 할 때 몰아서 살까.", "한 종족만 강화해서 세게 갈까, 인구가 차기 전에 다른 종족 강화도 시작할까."],
+  "level": "보통",
   "players": 4,
+  "rules": {"win": "together", "lives": 1, "prep": 0, "limit": 0, "watch": "after", "light": "field", "board": "round"},
+  "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
     "size": [128, 128],
     "tileset": "ice",
@@ -162,6 +165,7 @@
       {"unit": "zealot", "price": 15},
       {"unit": "dragoon", "price": 19}
     ],
+    "extras": "ready",
     "upgrades": [
       {"line": 7, "name": "보병 공격", "price": 20, "more": 6, "max": 5},
       {"line": 0, "name": "보병 방어", "price": 20, "more": 6, "max": 5},

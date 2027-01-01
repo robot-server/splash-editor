@@ -7,10 +7,20 @@
     싸움터 = join(길, yard(70, 30, 14, 9))
     return [("Water", where(w, h, lambda x, y: -4 < 싸움터(x, y) <= 0)), ("Dirt", where(w, h, 싸움터)), ...]
 
+방, 기지, 도시처럼 반듯한 곳은 tiles(w, h) 로 타일을 네모로 깐다. 붓은 두꺼운 절벽만 그리지만 타일은 얇은 벽도 된다.
+    return {"floor": [("Asphalt", rect(10, 10, 30, 8)), ("Dirt", rect(16, 12, 4, 4))], "wall": True, "rest": VOID}
+    wall 이 참이면 바닥 둘레에 두 칸짜리 벽을 두르고, rest 는 바닥도 벽도 아닌 칸(적지 않으면 붓 지형이 그대로 남는다)이다.
+
 나중에 적은 지형이 앞의 것을 덮는다. 맵의 바탕(map.base)을 못 걷는 곳의 지형으로 두고 걷는 땅을 파내는 것이 쉽다.
 """
 import math
 import random
+
+import scmap
+
+VOID = "없음"                 # 아무것도 없는 검은 칸. 못 걷는다
+# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). 왼쪽은 짝수 칸, 오른쪽은 홀수 칸에 온다
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def near(x, y, line):
@@ -91,3 +101,40 @@ def paint(cli, layers):
         # ISOM 마름모의 중심은 (짝수 x, y) 이고 (x/2 + y) 가 짝수인 곳이다
         cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
                         if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+
+
+def rect(x, y, w, h):
+    """네모 칸들. 왼쪽 끝과 너비는 짝수로 적는다."""
+    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+
+
+def lay(cli, tileset, spec, width, height):
+    """tiles 가 돌려준 것을 타일로 깐다. 바닥 그림은 가로 두 칸이 한 짝이라 짝수 칸부터 함께 바꾼다."""
+    grid, groups, inside = cli.tiles(0, 0, width, height), {}, lambda x, y: 0 <= x < width and 0 <= y < height
+    for group, name in sorted(scmap.group_terrain_name(tileset).items()):
+        groups.setdefault(name, []).append(group)
+
+    def fill(name, cells):
+        if name != VOID and len(groups.get(name, [])) < 2:
+            raise ValueError(f"타일셋 {tileset} 에 없는 지형입니다: {name}. 있는 지형: {', '.join(sorted(groups))}, 빈 칸은 {VOID}")
+        for x, y in cells:
+            for i in (0, 1):
+                grid[y][x + i] = 0 if name == VOID else groups[name][i] << 4
+    floors = [(name, {(x - x % 2, y) for x, y in cells if inside(x, y)}) for name, cells in spec["floor"]]
+    ground = {c for _name, cells in floors for c in cells}                         # 가로 두 칸 짝의 왼쪽 칸들
+    if "rest" in spec:
+        fill(spec["rest"], {(x, y) for x in range(0, width, 2) for y in range(height)} - ground)
+    if spec.get("wall"):
+        if tileset not in WALLS:
+            raise ValueError(f"타일셋 {tileset} 에는 벽으로 쓸 건물 지형이 없습니다. wall 을 빼고 바닥 둘레를 {VOID} 칸으로 비우세요. 벽이 되는 타일셋: {', '.join(map(str, WALLS))}")
+        left, right, foot_left, foot_right = WALLS[tileset]
+        tiles = scmap.tileset_tiles(cli, tileset)
+        solid = [v for v in range(16) if all(tiles.get(g << 4 | v) for g in WALLS[tileset]) and not tiles[left << 4 | v][4] and not tiles[right << 4 | v][4]][:4]
+        band = {(x + i * 2, y + j) for x, y in ground for i in (-1, 0, 1) for j in (-2, -1, 0, 1, 2)}
+        for x, y in {c for c in band - ground if inside(*c)}:
+            foot, v = (x, y + 1) in ground, random.Random(x).choice(solid)          # 바닥에 닿는 맨 아랫줄은 받침이다
+            grid[y][x], grid[y][x + 1] = (foot_left if foot else left) << 4 | v, (foot_right if foot else right) << 4 | v
+    for name, cells in floors:
+        fill(name, cells)
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None

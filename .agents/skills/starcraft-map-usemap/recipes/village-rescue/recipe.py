@@ -29,24 +29,29 @@ import rules     # noqa: E402
 import scmap     # noqa: E402
 import spawn_spots   # noqa: E402
 import terrain   # noqa: E402
-from design import FOE, KEEP, START_LEVEL, Rejected  # noqa: E402
+from design import FOE, KEEP, Rejected  # noqa: E402
 from rules import fill  # noqa: E402
 from scmap import CliError  # noqa: E402
 
 BODY = 4                      # 길을 잴 때의 몸집(미니타일)
-PAD = "Terran Beacon"         # 영웅을 고르는 비콘
 # 값 표시: 비콘 옆에 놓는 미네랄. 남은 양이 값이고 이름에도 값이 나온다. 이름은 종류마다 하나라 승급과 부적을 나눈다
-TAGS = {"promote": "Mineral Field (Type 1)", "charm": "Mineral Field (Type 2)"}
+TAGS = [f"Mineral Field (Type {n})" for n in (1, 2, 3)]
 TAG_FAR = 4                   # 비콘 한가운데에서 값 표시까지 이 칸 안
-INN = "Protoss Flag Beacon"   # 마을의 쉬는 곳. 고르는 비콘과 이름이 달라야 해서 종류를 나눈다
 HURT = 40                     # 되찾기 전 마을 건물의 체력 %. 불은 붙어 보이고, 3분의 1 아래로 타서 무너지지는 않는다
 
 
 # --- 배치 ---
 
-def lab_units(design: dict, stats: dict) -> list[str]:
-    names = sorted({D.lab_of(stats, c) for c in design["classes"]})
-    return ["Protoss Pylon"] * ("Protoss Forge" in names) + names
+def tags(design: dict) -> dict[str, str]:
+    """돈을 쓰는 비콘 -> 옆에 놓을 미네랄 종류. 이름이 같은 것끼리 한 종류를 쓴다."""
+    rows = rules.shops(design)
+    kinds = list(dict.fromkeys(key.rsplit(" ", 1)[0] if key.startswith("promote") else key for key, *_ in rows))
+    return {key: TAGS[kinds.index(key.rsplit(" ", 1)[0] if key.startswith("promote") else key)] for key, *_ in rows}
+
+
+def shop_spots(design: dict) -> dict[str, list]:
+    out = {f"promote {n} {order}": at for n, up in enumerate(design["promote"], 1) for order, at in zip(D.orders(design), up["at"])}
+    return {**out, **{k: design["options"][k]["at"] for k in rules.stores(design)}}
 
 
 def gate_line(grid, line, body) -> tuple[list[tuple[int, int]], tuple[int, int]]:
@@ -106,22 +111,25 @@ def layout(design: dict, stats: dict, cli) -> dict:
         except ValueError as e:
             bad.append(f"{what}: {e}")
 
-    home, towns, zones, final = design["home"], design["villages"], design["zones"], design["final"]
+    home, towns, zones, final = design["home"], design["villages"], design["zones"], design.get("final")
+    signs, near_wall = D.signs(design), {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1), "center": (0, 0)}
     start = tuple(home["heal"])
 
     # 따로 떨어진 방들
-    for name in ("arena", "final"):
-        at, (w, h) = design[name]["at"], design[name]["size"]
+    for name, a in D.fields(design).items():
+        at, (w, h) = a["at"], a["size"]
         boxes[name] = box(at, w + 2, h + 2)
-        boxes[f"{name} ours"], boxes[f"{name} foes"] = box((at[0] - w * .33, at[1]), 4), box((at[0] + w * .33, at[1]), 4)
-    boxes["prey"] = box(design["arena"]["at"], 3)
+        side = lambda k: box((at[0] + near_wall[k][0] * w * .33, at[1] + near_wall[k][1] * h * .3), 4)
+        boxes[f"{name} ours"] = side(a["ours"])
+        boxes.update({f"{name} foes {n}": side(k) for n, k in enumerate(a["foes"], 1)})
+    boxes["prey"] = box(next(iter(design["arenas"].values()))["at"], 3)
     hx, hy = design["hall"]["at"]
     boxes["hall"] = box((hx, hy), 4, 3)
     for c in design["classes"]:
         x, y = c["pad"]
         up = -1 if y < hy else 1
         look = (x, y + up * 2)
-        units += [(PAD, *centre((x, y)), KEEP, False, 100), (c["stages"][0]["unit"], *centre(look), KEEP, True, 100)]
+        units += [(signs["pad"], *centre((x, y)), KEEP, False, 100), (c["stages"][0]["unit"], *centre(look), KEEP, True, 100)]
         boxes[f"pad {c['id']}"], boxes[f"show {c['id']}"] = box((x, y), 3, 2), box(look, 3, 2)
     for i, at in enumerate(design["rooms"]["at"], 1):
         w, h = design["rooms"]["size"]
@@ -129,24 +137,24 @@ def layout(design: dict, stats: dict, cli) -> dict:
         spot = (at[0], at[1] + h // 2 - 2)
         boxes[f"party {i}"], boxes[f"near {i}"] = box(spot, 4, 3), box(start, 3)
         yard.reserve(spot[0] - 3, spot[1] - 1, 7, 3)
+        used = D.yard_of(design, stats)
         def furnish(at=at):
             spots = sorted(((at[0] + a, at[1] + b) for a in range(-(w // 2) + 1, w // 2) for b in range(-(h // 2) + 1, h // 2)),
                            key=lambda s: (s[1], s[0]))
-            big_first = sorted(lab_units(design, stats), key=lambda n: -stats[n]["place_w"] * stats[n]["place_h"])
-            return [(n, *yard.near(n, spots, 0), KEEP, True, 100) for n in big_first]
-        units += attempt(f"rooms.at {at} 에 강화 건물({', '.join(lab_units(design, stats))})", furnish) or []
+            # 요구 건물은 누를 일이 없어 한자리에 겹쳐 놓는다. 고른 영웅의 것만 남는다
+            idle = [u for u in ("Zerg Hive", "Terran Science Facility", "Protoss Templar Archives") if u in used]
+            pile = yard.near(idle[0], spots, 0) if idle else None
+            labs = sorted((u for u in used if u not in idle), key=lambda n: -stats[n]["place_w"] * stats[n]["place_h"])
+            return [(u, *pile, KEEP, True, 100) for u in idle] + [(n, *yard.near(n, spots, 0), KEEP, True, 100) for n in labs]
+        units += attempt(f"rooms.at {at} 에 강화 건물({', '.join(used)})", furnish) or []
 
     # 마을: 회복하는 곳, 건물, 마을 사람, 앞을 막은 보스
-    spots = {"inn home": home["heal"], **{f"inn {v['id']}": v["heal"] for v in towns}, "portal": final["portal"],
-             "promote first": design["promote"]["at"][0], "promote second": design["promote"]["at"][1]}
-    charm = design.get("options", {}).get("charm")
-    if charm:
-        spots["charm"] = charm["at"]
+    spots = {"inn home": home["heal"], **{f"inn {v['id']}": v["heal"] for v in towns}, **({"portal": final["portal"]} if final else {}), **shop_spots(design)}
     for key, at in spots.items():
-        boxes[key] = box(at, 3, 2) if not key.startswith("inn") else box(at, 3)
+        boxes[key] = box(at, 3) if key.startswith("inn") else box(at, 3, 2)
         yard.reserve(at[0] - 1, at[1] - 1, 4, 4)
-        units.append((charm["sign"] if key == "charm" else "Zerg Beacon" if key == "portal" else "Protoss Beacon" if key.startswith("promote")
-                      else INN, *centre(at), KEEP, False, 100))
+        shop = design.get("options", {}).get(key)
+        units.append((shop["sign"] if shop else signs[key.split()[0]], *centre(at), KEEP, False, 100))
     for v in towns:
         yard.reserve(v["lair"][0] - 2, v["lair"][1] - 2, 5, 5)
         boxes[f"lair {v['id']}"], boxes[f"touch {v['id']}"], boxes[f"warn {v['id']}"] = box(v["lair"], 4), box(v["lair"], 6), box(v["lair"], 17)
@@ -160,24 +168,27 @@ def layout(design: dict, stats: dict, cli) -> dict:
         yard.reserve(fx - 1, fy - 1, 3, 3)
         def build_town(h=h, rng=rng, key=key):
             put = []
-            for name, count in h["houses"]:
-                near = [s for s in terrain.spiral(h["at"], h["radius"] + 1, rng) if all(terrain.line_gap(*s, line) > 2.4 for line in lines)]
-                put += [(name, *yard.near(name, near), KEEP, True, 100 if key == "home" else HURT) for _ in range(count)]
+            for name, count, *at in h["houses"]:         # 자리를 적은 건물은 그 둘레의 가까운 빈터에 선다
+                around = terrain.spiral(at[0], 5) if at else terrain.spiral(h["at"], h["radius"] + 1, rng)
+                near = [s for s in around if all(terrain.line_gap(*s, line) > 2.4 for line in lines)]
+                gap = int(any(yard.fits(name, *s) for s in near))      # 자리가 빠듯하면 건물끼리 붙인다. 표식은 작아서 돌아간다
+                put += [(name, *yard.near(name, near, gap), KEEP, True, 100 if key == "home" else HURT) for _ in range(count)]
             return put
         units += attempt(f"{key}.houses", build_town) or []
+    marks = tags(design)
     for key, price, _ in rules.shops(design):
         x, y = spots[key]
         # 표식이 오가는 남쪽보다 뒤쪽과 옆을 먼저 본다. 그림이 위로 솟아 비콘을 가리지 않는다
         beside = [(x, y - 2), (x + 1, y - 2), (x + 4, y), (x - 2, y), (x + 4, y + 1), (x - 2, y + 1), (x, y - 3), (x + 4, y - 1), (x - 2, y - 1), (x, y + 3), (x + 1, y + 3)]
         beside = [s for s in beside if all(terrain.line_gap(*s, line) > 2 for line in lines)] + beside
-        tag = attempt(f"{key} 비콘 옆의 값 표시", lambda: yard.near(TAGS[key.split()[0]], beside, 0))
+        tag = attempt(f"{key} 비콘 옆의 값 표시", lambda: yard.near(marks[key], beside, 0))
         if tag:
-            units.append((TAGS[key.split()[0]], *tag, 12, False, 100, price))
+            units.append((marks[key], *tag, 12, False, 100, price))
     if bad:
         raise Rejected(bad)
 
     # 문을 모두 닫았을 때와 모두 열었을 때 걸어서 닿는 곳
-    blocks, gates, post = list(yard.blocks), {}, stats[design["gate_unit"]]["body"]
+    blocks, gates, post = list(yard.blocks), {}, stats[design.get("gate_unit") or "Terran Supply Depot"]["body"]
     curve = terrain.curves(design)
     for v in towns:
         if "gate" in v:
@@ -264,6 +275,8 @@ def layout(design: dict, stats: dict, cli) -> dict:
     busy = set(yard.used)
     for u, x, y, *_ in units:
         busy |= {(x // 32 + a, y // 32 + b) for a in range(-1, 2) for b in range(-1, 2)}
+    # 검게 가려진 채 시작하니 고르는 방만 밝힌다
+    units += [("Map Revealer", *centre(design["hall"]["at"]), p, False, 100) for p in range(1, design["players"] + 1)]
     return {"grid": grid, "area": area, "boxes": boxes, "units": units, "busy": busy, "gates": gates}
 
 
@@ -285,7 +298,7 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
         scmap.Cli(path).run("chk", path, chk)
         with open(chk, "rb") as f:
             raw = f.read()
-    bad, pos = [], sections(raw)[b"UNIx"]
+    bad, pos, first = [], sections(raw)[b"UNIx"], design["growth"]["start"]
     short = lambda at: struct.unpack_from("<H", raw, pos + at)[0]
     for where, s in D.fighters(design):
         name, n, up = s["unit"], stats[s["unit"]]["id"], s.get("bonus", 0)
@@ -293,7 +306,7 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
                 "shields": short(228 * 5 + 2 * n), "armor": raw[pos + 228 * 7 + n]}
         want = {"기본값 사용": 0, "hp": s["hp"], "shields": s.get("shields", 0), "armor": s["armor"]}
         for w in D.weapons(stats, name):
-            have[f"damage {w}"], want[f"damage {w}"] = short(228 * 16 + 2 * w) + START_LEVEL * up, s["damage"]
+            have[f"damage {w}"], want[f"damage {w}"] = short(228 * 16 + 2 * w) + first * up, s["damage"]
             have[f"bonus {w}"], want[f"bonus {w}"] = short(228 * 16 + 260 + 2 * w), up
         bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in want if have[k] != want[k]]
     return bad + hidden_prices(path, design, raw)
@@ -301,9 +314,8 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
 
 def hidden_prices(path: str, design: dict, raw: bytes) -> list[str]:
     """저장한 맵에서 사기 전에 값이 안 보이는 비콘. 옆 미네랄의 남은 양을 다시 읽어 견준다."""
-    fields, bad, pos = [u for u in scmap.Cli(path).units() if u["type_name"] in TAGS.values()], [], sections(raw)[b"UNIx"]
-    spots = dict(zip(("promote first", "promote second"), design["promote"]["at"]))
-    spots.update({"charm": c["at"] for k, c in design.get("options", {}).items() if k == "charm"})
+    fields, bad, pos = [u for u in scmap.Cli(path).units() if u["type_name"] in TAGS], [], sections(raw)[b"UNIx"]
+    spots = shop_spots(design)
     for key, price, _ in rules.shops(design):
         x, y = (v * 32 + 16 for v in spots[key])
         if not any(u["resource"] == price and not raw[pos + u["type"]] and math.dist((x, y), (u["x"], u["y"])) <= TAG_FAR * 32 + 16 for u in fields):
@@ -318,7 +330,6 @@ def patch(cli, design: dict, stats: dict, damage: dict) -> None:
     """
     chk, packed = cli.path + ".chk", cli.path + ".fix.scx"
     known, grow = D.known_units(), design["growth"]
-    names = {s["unit"] for c in design["classes"] for s in c["stages"]}
     try:
         cli.run("chk", cli.path, chk)
         with open(chk, "rb") as f:
@@ -330,24 +341,24 @@ def patch(cli, design: dict, stats: dict, damage: dict) -> None:
         pos = where[b"PTEx"]
         raw[pos:pos + 1144] = bytes(1144)
         raw[pos + 1144:pos + 1144 + 528] = b"\1" * 528
-        if names & D.STIM:                          # 스팀팩만 연다. 클로킹은 적이 못 보게 되니 막는다
+        for tech in (D.SKILLS[k][0] for k in D.skills(design)):
             for p in range(design["players"]):
-                raw[pos + p * 44] = raw[pos + 528 + p * 44] = 1
-                raw[pos + 1144 + p * 44] = 0
+                raw[pos + p * 44 + tech] = raw[pos + 528 + p * 44 + tech] = 1
+                raw[pos + 1144 + p * 44 + tech] = 0
         pos = where[b"PUPx"]
         raw[pos:pos + 1586] = bytes(1586)
         raw[pos + 1586:pos + 1586 + 732] = b"\1" * 732
         opened = {}
         for c in design["classes"]:
             attack, armor = D.upgrades_of(stats, c)
-            opened[attack] = (START_LEVEL + grow["attack"], START_LEVEL)
-            opened[armor] = (START_LEVEL + grow["armor"], START_LEVEL)
+            opened[attack] = (grow["start"] + grow["attack"], grow["start"])
+            opened[armor] = (grow["start"] + grow["armor"], grow["start"])
         for _, s in D.fighters(design):
-            opened.update({up: (1, 1) for up in known[s["unit"]][2]})      # 속업·사업은 처음부터 붙인다
+            opened.update({up: (1, 1) for up in known.get(s["unit"], ["", 0, []])[2]})      # 속업·사업은 처음부터 붙인다
         for up, (top, now) in opened.items():
             for p in range(design["players"]):
                 raw[pos + p * 61 + up], raw[pos + 732 + p * 61 + up], raw[pos + 1586 + p * 61 + up] = top, now, 0
-            if now == 1:                            # 적으로 나올 때도 같은 몸이게 한다
+            if (top, now) == (1, 1):                # 적으로 나올 때도 같은 몸이게 한다
                 p = FOE - 1
                 raw[pos + p * 61 + up], raw[pos + 732 + p * 61 + up], raw[pos + 1586 + p * 61 + up] = 1, 1, 0
         pos = where[b"UNIx"] + 228 * 16
@@ -375,30 +386,31 @@ def set_units(cli, design: dict, stats: dict) -> None:
         cli.edit("unitdef", "set", cli.path, str(row["id"]), "--default", "off", *args,
                  "--minerals", "0", "--gas", "0", "--build-time", "1", "--name", shown)
 
-    called = {f"classes {c['id']} {k}단계": text["classes"][c["id"]]["up" if k == 2 else "name"] for c in design["classes"] for k in (1, 2)}
+    called = {f"classes {c['id']} {k}단계": name for c in design["classes"] for k, name in enumerate(text["classes"][c["id"]]["names"], 1)}
+    called.update({f"mates {k}": text["mates"][k] for k in design.get("mates", {})})
     called.update({f"foes {k}": text["foes"][k] for k in design["foes"]})
     called.update({f"villages {v['id']}.boss": text["places"][v["id"]]["boss"] for v in design["villages"]})
-    called.update({f"final.bosses {n}": name for n, name in enumerate(text["foes"]["last"], 1)})
+    called.update({f"final.bosses {n}": name for n, name in enumerate(text["foes"].get("last", []), 1)})
     for where, s in D.fighters(design):
-        # 3단계에서 시작하므로 그만큼을 빼 두면 시작 피해가 적은 값이 된다
+        # 시작 단계의 몫을 빼 두면 시작 피해가 적은 값이 된다
         bonus = s.get("bonus", 0)
         for w in D.weapons(stats, s["unit"]):
-            damage[w] = (s["damage"] - START_LEVEL * bonus, bonus)
+            damage[w] = (s["damage"] - design["growth"]["start"] * bonus, bonus)
         unit(s["unit"], called[where], hp=s["hp"], shields=s.get("shields", 0), armor=s["armor"])
     unit(design["token"], label["token"])
     unit(rules.folk(design), label["folk"])
-    for name in set(lab_units(design, stats)):
+    for name in D.yard_of(design, stats):
         unit(name, label["lab"])
-    unit(design["gate_unit"], label["gate"])
+    if design.get("gate_unit"):
+        unit(design["gate_unit"], label["gate"])
     houses = label.get("houses", {})
     for name in sorted({row[0] for h in [design["home"], *design["villages"]] for row in h["houses"]}):
         if name in houses:
             unit(name, houses[name])
-    signs = {PAD: label["pad"], INN: label["beacon"], "Protoss Beacon": label["promote"], "Zerg Beacon": label["portal"]}
-    charm = design.get("options", {}).get("charm")
-    if charm:
-        signs[charm["sign"]] = charm["name"]
-    signs.update({TAGS[key.split()[0]]: shown for key, _, shown in rules.shops(design)})
+    signs = {D.signs(design)[k]: label[n] for k, n in (("pad", "pad"), ("inn", "beacon"), ("promote", "promote"), ("portal", "portal"))
+             if k in ("pad", "inn") or k == "promote" and design["promote"] or k == "portal" and design.get("final")}
+    signs.update({design["options"][k]["sign"]: design["options"][k]["name"] for k in rules.stores(design)})
+    signs.update({tags(design)[key]: shown for key, _, shown in rules.shops(design)})
     for name, shown in signs.items():
         unit(name, shown)
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
@@ -411,7 +423,7 @@ def set_units(cli, design: dict, stats: dict) -> None:
 # --- 조립 ---
 
 def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_objects: dict | None = None,
-          measured: bool = False, say=lambda line: None, draft: str | None = None) -> dict:
+          measured: bool = False, say=lambda line: None, draft: str | None = None, origin: str | None = None, against=()) -> dict:
     """설계를 재고 맵을 만든다. measured 는 난이도를 이미 잰 설계일 때만 켠다.
 
     draft 를 주면 자리나 지형이나 난이도로 거절될 때 지형만 그 경로에 남긴다. 놀 수 있는 맵이 아니다.
@@ -420,7 +432,10 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
     extra = extra_objects or {}
     D.check(design, stats)
-    found = {"비슷함": likeness(design)}
+    for line in D.remarks(design, stats):
+        say("알림: " + line)
+    rules.triggers(design, stats, rules.slots(design, stats)), rules.briefing(design)      # 글의 모르는 값은 땅을 그리기 전에 알린다
+    found = {"비슷함": likeness(design, origin, against)}
     if not measured:
         found["난이도"], lines = balance.judge(design, stats)
         for line in lines:
@@ -439,7 +454,9 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         area = plan["area"] if plan else terrain.reach_map(scmap.walk_grid(cli, ground["tileset"], 0, 0, wide, high), start, (), BODY)
         busy = plan["busy"] if plan else {(x, y) for p in [design["home"], *design["villages"], *design["zones"]]
                                           for x in range(p["at"][0] - 3, p["at"][0] + 4) for y in range(p["at"][1] - 3, p["at"][1] + 4)}
-        found["지형"] = terrain.looks(design, cli, area, busy) if area else ["terrain: 시작 마을(home.heal)에 설 수 없습니다"]
+        found["지형"], notes = terrain.looks(design, cli, area, busy) if area else (["terrain: 시작 마을(home.heal)에 설 수 없습니다"], [])
+        for line in notes:
+            say("알림: " + line)
         put = lambda rows: [f"unit {x} {y} {stats[u]['id']} {p - 1} {hp} 100 100 {left[0] if left else 0} 0 {16 if safe else 0} -1 nydus"
                             for u, x, y, p, safe, hp, *left in rows]
         if any(found.values()):
@@ -479,8 +496,8 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
     return {"slots": slot, "plan": plan}
 
 
-def signature(design: dict) -> tuple[set, dict]:
-    """겹침을 볼 때 쓰는 것: 싸움 무리와 보스, 자리의 모양(뒤집고 돌린 것 여덟 가지)."""
+def signature(design: dict) -> dict:
+    """겹침을 볼 때 쓰는 것: 싸움 무리와 보스, 자리의 모양(뒤집고 돌린 것 여덟 가지), 영웅과 적의 유닛."""
     fights = {(design["foes"][p["mark"]]["unit"], tuple(sorted((design["foes"][k]["unit"], n) for k, n in p["group"])))
               for z in design["zones"] for p in z["packs"]} | {("boss", v["boss"]["unit"], v["boss"]["hp"]) for v in design["villages"]}
     wide, high = design["size"]
@@ -492,33 +509,39 @@ def signature(design: dict) -> tuple[set, dict]:
             for _ in range(turn):
                 row = [(-y, x) for x, y in row]
             views.append(row)
-    return fights, {"dots": dots, "views": views}
+    levels = [v["level"] for v in design["villages"]] + ([design["final"]["level"]] if design.get("final") else [])
+    return {"fights": fights, "dots": dots, "views": views, "cast": {(where.split()[0].split(".")[0], s["unit"]) for where, s in D.fighters(design)}, "levels": levels}
 
 
-def likeness(design: dict, folder: str | None = None) -> list[str]:
-    """예시와 싸움이나 구도가 많이 겹치면 까닭을 돌려준다. 예시 자신은 건너뛴다."""
-    bad, folder = [], folder or os.path.join(HERE, "examples")
-    fights, mine = signature(design)
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if not name.endswith(".json"):
+def likeness(design: dict, origin: str | None = None, against=(), folder: str | None = None) -> list[str]:
+    """예시나 먼저 만든 설계(against)와 많이 겹치면 까닭을 돌려준다. origin 은 이 설계의 파일이라 저 자신과는 견주지 않는다."""
+    if "similar" in design.get("bend", {}):
+        return []
+    bad, folder, mine = [], folder or os.path.join(HERE, "examples"), signature(design)
+    files = [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n.endswith(".json")] if os.path.isdir(folder) else []
+    for path in [*files, *against]:
+        if origin and os.path.realpath(origin) == os.path.realpath(path):
             continue
-        other = D.load(os.path.join(folder, name))
-        if other.get("concept") == design["concept"]:
-            continue
-        same, theirs = signature(other)
-        both = len(fights & same) / max(1, len(fights))
+        other, name = D.load(path), os.path.basename(path)
+        theirs = signature(other)
+        both = len(mine["fights"] & theirs["fights"]) / max(1, len(mine["fights"]))
         if both > .4:
-            bad.append(f"examples/{name} 과 싸움의 {both:.0%} 가 같습니다. zones.packs 와 보스를 이 맵의 것으로 새로 짜세요")
+            bad.append(f"{name} 과 싸움의 {both:.0%} 가 같습니다. zones.packs 와 보스를 이 맵의 것으로 새로 짜세요")
         if len(mine["dots"]) == len(theirs["dots"]):
             for view in theirs["views"]:
                 close = sum(min(math.dist(a, b) for b in view) < .06 for a in mine["dots"]) / len(mine["dots"])
                 if close > .6:
-                    bad.append(f"examples/{name} 과 마을·지역 자리의 {close:.0%} 가 겹칩니다(뒤집거나 돌린 것도 셉니다). 구도를 새로 짜세요")
+                    bad.append(f"{name} 과 마을·지역 자리의 {close:.0%} 가 겹칩니다(뒤집거나 돌린 것도 셉니다). 구도를 새로 짜세요")
                     break
+        cast = len(mine["cast"] & theirs["cast"]) / len(mine["cast"])
+        if cast > .85:
+            bad.append(f"{name} 과 영웅·적·보스에 쓴 유닛이 {cast:.0%} 같습니다. 유닛을 바꾸거나 맡는 자리를 바꾸세요")
+        if len(mine["levels"]) > 3 and mine["levels"] == theirs["levels"]:
+            bad.append(f"{name} 과 마을의 level 차례({mine['levels']})가 똑같습니다. 바라는 길이와 마을 수에서 새로 정하세요")
         for key in ("title", "description", "intro", "first", "goal"):
             if design["text"][key] == other["text"][key]:
-                bad.append(f"text.{key} 가 examples/{name} 과 똑같습니다. 이 맵에 맞게 새로 쓰세요")
-    return bad
+                bad.append(f"text.{key} 가 {name} 과 똑같습니다. 이 맵에 맞게 새로 쓰세요")
+    return [b + ". 사용자가 비슷하게 해 달라고 했으면 그 말을 bend.similar 에 적습니다" if n == 0 else b for n, b in enumerate(bad)]
 
 
 def main(argv=None) -> int:
@@ -526,9 +549,10 @@ def main(argv=None) -> int:
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
     ap.add_argument("--design", help="설계 파일. 없으면 무엇을 정해야 하는지 알려 준다")
     ap.add_argument("--unit", action="append", default=[], metavar="자리=유닛", help="예: 적이름=히드라, 영웅.1=고스트, 마을.boss=울트라")
-    ap.add_argument("--players", type=int, help="사람 자리 수 (1~4). 대기실과 crowd 는 앞에서부터 쓴다")
+    ap.add_argument("--players", type=int, help="사람 자리 수. 대기실은 앞에서부터 쓴다")
     ap.add_argument("--extra-triggers", help="골격 트리거 뒤에 붙일 트리거 글 파일")
     ap.add_argument("--extra-objects", help="더할 로케이션과 유닛 (NOTES.md 의 '더 얹을 때')")
+    ap.add_argument("--against", action="append", default=[], metavar="설계.json", help="먼저 만든 설계. 이것과도 비슷하면 거절한다")
     ap.add_argument("--check", action="store_true", help="기준에 맞는지 재기만 하고 맵은 만들지 않는다")
     ap.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 '<이름>-쓰지말것.scx' 를 남긴다")
     ap.add_argument("--show-names", action="store_true", help="추가 트리거에서 쓸 값 이름과 빈 칸을 보인다")
@@ -543,29 +567,29 @@ def main(argv=None) -> int:
                 raise ValueError(f"--players 는 1~{len(design['rooms']['at'])} 입니다(rooms.at 의 수)")
             design["players"] = args.players
             design["rooms"]["at"] = design["rooms"]["at"][:args.players]
-            design["swarm"] = design["swarm"][:args.players]
-            top = design["crowd"][args.players - 1]
-            design["crowd"] = design["crowd"][:args.players - 1] + [100]
-            for b in [v["boss"] for v in design["villages"]] + design["final"]["bosses"]:      # 1인의 보스 체력이 그대로이게 맞춘다
-                b["hp"] = round(b["hp"] * top / 100)
-            design["crowd"] = [round(c * 100 / top) for c in design["crowd"][:-1]] + [100]
+            design["aim"]["players"] = min(design["aim"]["players"], args.players)
+            by = design.get("options", {}).get("scale", {})
+            by.update({k: v[:args.players] for k, v in by.items()})
         D.swap(design, args.unit, stats)
         extra = ""
         if args.extra_triggers:
             with open(args.extra_triggers, encoding="utf-8") as f:
                 extra = f.read()
         things = D.load(args.extra_objects) if args.extra_objects else {}
+        if "seed" not in design["terrain"]:
+            design["terrain"]["seed"] = random.randrange(1, 10000)
+            print(f"알림: terrain.seed 가 없어 {design['terrain']['seed']} 로 뽑았습니다. 같은 지형을 다시 만들려면 설계에 적으세요")
         if args.show_names:
             D.check(design, stats)
             taken = [u["unit"] for u in things.get("units", [])]
             table = rules.slots(design, stats, taken)
             for key, unit in table.items():
                 print(f"{key:<20} {unit}")
-            print("빈 칸:", ", ".join(rules.spare(design, table, taken)))
+            print("빈 칸:", ", ".join(rules.spare(design, stats, table, taken)))
             return 0
         if args.check:
             with tempfile.TemporaryDirectory() as d:
-                build(os.path.join(d, "check.scx"), design, stats, extra, things, say=print)
+                build(os.path.join(d, "check.scx"), design, stats, extra, things, say=print, origin=args.design, against=args.against)
             print("기준에 모두 맞습니다")
             return 0
         if not args.out:
@@ -574,7 +598,7 @@ def main(argv=None) -> int:
         if draft and os.path.exists(draft):
             os.unlink(draft)
         try:
-            build(args.out, design, stats, extra, things, say=print, draft=draft)
+            build(args.out, design, stats, extra, things, say=print, draft=draft, origin=args.design, against=args.against)
         except Rejected:
             if draft and os.path.exists(draft):
                 print(f"지형만 남겼습니다(쓰면 안 되는 맵): {draft}", file=sys.stderr)

@@ -3,6 +3,7 @@
   "worries": ["어느 여울을 먼저 건널까", "캐논을 하나씩 부술까, 파일런을 노려 한꺼번에 끌까", "공격과 방어 가운데 무엇을 먼저 올릴까"],
   "players": 5,
   "size": [128, 128],
+  "aim": {"heads": 3, "level": "보통", "minutes": [20, 55]},
   "terrain": {
     "tileset": 6, "base": "Snow", "seed": 5,
     "layers": [
@@ -31,7 +32,6 @@
     ]
   },
   "growth": {"point_every": 1800, "points": 20, "evolve": [6000, 24000], "attack": 14, "armor": 14},
-  "crowd": [1, 1.5, 1.9, 2.3, 2.6],
   "raid": {"first": 300, "every": 210},
   "foes": {
     "blade": {"unit": "Protoss Zealot", "hp": 120, "shields": 40, "armor": 1, "damage": 14},
@@ -42,55 +42,56 @@
     "Protoss Gateway": {"hp": 1100, "shields": 300, "armor": 2},
     "Protoss Nexus": {"hp": 1800, "shields": 600, "armor": 3},
     "Protoss Pylon": {"hp": 300, "shields": 150, "armor": 1},
-    "Protoss Photon Cannon": {"hp": 280, "shields": 120, "armor": 1, "damage": 62},
+    "Protoss Photon Cannon": {"hp": 280, "shields": 120, "armor": 1, "damage": 66},
     "Protoss Cybernetics Core": {"hp": 600, "shields": 200, "armor": 1},
     "Protoss Assimilator": {"hp": 500, "shields": 200, "armor": 1}
   },
   "bases": [
-    {"id": "ford_w", "at": [18, 64], "radius": 9, "nest": "Protoss Gateway", "raid": 300,
-     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 1]], "spawn": [{"foe": "blade", "cap": 3, "every": 9}]},
-    {"id": "ford_s", "at": [64, 112], "radius": 10, "nest": "Protoss Gateway", "raid": 510,
-     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2], ["Protoss Assimilator", 1]], "spawn": [{"foe": "blade", "cap": 7, "every": 8}]},
-    {"id": "ford_e", "at": [110, 64], "radius": 9, "nest": "Protoss Gateway", "raid": 1100,
-     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2]], "spawn": [{"foe": "blade", "cap": 2, "every": 16}, {"foe": "walker", "cap": 3, "every": 17}]},
+    {"id": "ford_sw", "at": [31, 99], "radius": 9, "nest": "Protoss Gateway", "raid": 300, "first": true,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 1]], "spawn": [{"foe": "blade", "cap": 7, "every": 5}]},
+    {"id": "ford_ne", "at": [98, 30], "radius": 10, "nest": "Protoss Gateway", "raid": 510,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2], ["Protoss Assimilator", 1]], "spawn": [{"foe": "blade", "cap": 13, "every": 4}]},
+    {"id": "ford_se", "at": [98, 98], "radius": 9, "nest": "Protoss Gateway", "raid": 1100,
+     "buildings": [["Protoss Pylon", 1], ["Protoss Photon Cannon", 2]], "spawn": [{"foe": "blade", "cap": 4, "every": 8}, {"foe": "walker", "cap": 6, "every": 9}]},
     {"id": "north", "at": [64, 17], "radius": 12, "nest": "Protoss Nexus",
-     "buildings": [["Protoss Pylon", 4, [65, 11]], ["Protoss Photon Cannon", 9, [64, 12]]], "spawn": [{"foe": "blade", "cap": 6, "every": 10}, {"foe": "walker", "cap": 2, "every": 18}]},
+     "buildings": [["Protoss Pylon", 4, [65, 11]], ["Protoss Photon Cannon", 9, [64, 12]]], "spawn": [{"foe": "blade", "cap": 11, "every": 5}, {"foe": "walker", "cap": 4, "every": 9}]},
     {"id": "nw", "at": [22, 20], "radius": 12, "nest": "Protoss Nexus",
-     "buildings": [["Protoss Pylon", 4, [16, 15]], ["Protoss Photon Cannon", 9, [17, 16]]], "spawn": [{"foe": "walker", "cap": 5, "every": 16}]},
-    {"id": "sw", "at": [22, 108], "radius": 12, "nest": "Protoss Nexus",
-     "buildings": [["Protoss Pylon", 4, [16, 112]], ["Protoss Photon Cannon", 9, [17, 111]]], "spawn": [{"foe": "blade", "cap": 4, "every": 12}, {"foe": "walker", "cap": 4, "every": 16}]},
-    {"id": "ne", "at": [106, 20], "radius": 12, "nest": "Protoss Nexus",
-     "buildings": [["Protoss Pylon", 4, [112, 15]], ["Protoss Photon Cannon", 9, [111, 16]]], "spawn": [{"foe": "walker", "cap": 3, "every": 18}, {"foe": "spirit", "cap": 1, "every": 50}]},
-    {"id": "se", "at": [106, 108], "radius": 12, "nest": "Protoss Nexus",
-     "buildings": [["Protoss Pylon", 4, [112, 115]], ["Protoss Photon Cannon", 9, [112, 115]]], "spawn": [{"foe": "spirit", "cap": 3, "every": 45}]}
+     "buildings": [["Protoss Pylon", 4, [16, 15]], ["Protoss Photon Cannon", 9, [17, 16]]], "spawn": [{"foe": "walker", "cap": 10, "every": 8}]},
+    {"id": "west", "at": [18, 63], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [11, 64]], ["Protoss Photon Cannon", 11, [13, 63]]], "spawn": [{"foe": "blade", "cap": 8, "every": 6}, {"foe": "walker", "cap": 8, "every": 8}]},
+    {"id": "east", "at": [110, 63], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [116, 64]], ["Protoss Photon Cannon", 9, [116, 63]]], "spawn": [{"foe": "walker", "cap": 6, "every": 9}, {"foe": "spirit", "cap": 2, "every": 25}]},
+    {"id": "south", "at": [64, 110], "radius": 12, "nest": "Protoss Nexus",
+     "buildings": [["Protoss Pylon", 4, [65, 116]], ["Protoss Photon Cannon", 9, [64, 116]]], "spawn": [{"foe": "spirit", "cap": 6, "every": 23}]}
   ],
+  "finale": {"kind": "instant"},
   "disk": {"unit": "Khaydarin Crystal"},
-  "disks": [{"at": [64, 8], "base": "north"}, {"at": [13, 12], "base": "nw"}, {"at": [13, 116], "base": "sw"}, {"at": [115, 12], "base": "ne"}, {"at": [115, 116], "base": "se"}],
+  "disks": [{"at": [64, 8], "base": "north"}, {"at": [13, 12], "base": "nw"}, {"at": [8, 63], "base": "west"}, {"at": [119, 63], "base": "east"}, {"at": [64, 119], "base": "south"}],
   "classes": [
     {"id": "claw", "pad": [54, 60], "lab": [54, 53], "stages": [
-      {"unit": "Zerg Zergling", "hp": 760, "armor": 1, "damage": 16, "bonus": 1},
-      {"unit": "Devouring One (Zergling)", "hp": 1000, "armor": 3, "damage": 28, "bonus": 3},
-      {"unit": "Torrasque (Ultralisk)", "hp": 1900, "armor": 4, "damage": 85, "bonus": 6}]},
+      {"unit": "Zerg Zergling", "hp": 760, "armor": 4, "damage": 16, "bonus": 1},
+      {"unit": "Devouring One (Zergling)", "hp": 1000, "armor": 6, "damage": 28, "bonus": 3},
+      {"unit": "Torrasque (Ultralisk)", "hp": 1900, "armor": 7, "damage": 85, "bonus": 6}]},
     {"id": "gun", "pad": [59, 74], "lab": [51, 63], "stages": [
-      {"unit": "Terran Marine", "hp": 560, "armor": 0, "damage": 26, "bonus": 1},
-      {"unit": "Jim Raynor (Marine)", "hp": 850, "armor": 2, "damage": 40, "bonus": 3},
-      {"unit": "Samir Duran (Ghost)", "hp": 1500, "armor": 4, "damage": 320, "bonus": 15}]},
+      {"unit": "Terran Marine", "hp": 560, "armor": 3, "damage": 26, "bonus": 1},
+      {"unit": "Jim Raynor (Marine)", "hp": 850, "armor": 5, "damage": 40, "bonus": 3},
+      {"unit": "Samir Duran (Ghost)", "hp": 1500, "armor": 7, "damage": 320, "bonus": 15}]},
     {"id": "sniper", "pad": [69, 74], "lab": [77, 63], "stages": [
-      {"unit": "Terran Ghost", "hp": 400, "armor": 0, "damage": 52, "bonus": 4},
-      {"unit": "Sarah Kerrigan (Ghost)", "hp": 800, "armor": 1, "damage": 110, "bonus": 8},
-      {"unit": "Alexei Stukov (Ghost)", "hp": 1400, "armor": 3, "damage": 340, "bonus": 16}]},
+      {"unit": "Terran Ghost", "hp": 400, "armor": 3, "damage": 52, "bonus": 4},
+      {"unit": "Sarah Kerrigan (Ghost)", "hp": 800, "armor": 4, "damage": 110, "bonus": 8},
+      {"unit": "Alexei Stukov (Ghost)", "hp": 1400, "armor": 6, "damage": 340, "bonus": 16}]},
     {"id": "rider", "pad": [74, 60], "lab": [74, 53], "stages": [
-      {"unit": "Terran Vulture", "hp": 450, "armor": 0, "damage": 58, "bonus": 4},
-      {"unit": "Jim Raynor (Vulture)", "hp": 900, "armor": 2, "damage": 110, "bonus": 8},
-      {"unit": "Alan Schezar (Goliath)", "hp": 1700, "armor": 4, "damage": 100, "bonus": 7}]},
+      {"unit": "Terran Vulture", "hp": 450, "armor": 3, "damage": 58, "bonus": 4},
+      {"unit": "Jim Raynor (Vulture)", "hp": 900, "armor": 5, "damage": 110, "bonus": 8},
+      {"unit": "Alan Schezar (Goliath)", "hp": 1700, "armor": 7, "damage": 100, "bonus": 7}]},
     {"id": "medic", "pad": [70, 62], "lab": [71, 82], "support": {"xp": 16, "stages": [1]}, "stages": [
-      {"unit": "Terran Medic", "hp": 450, "armor": 1},
-      {"unit": "Terran Firebat", "hp": 1000, "armor": 3, "damage": 58, "bonus": 4},
-      {"unit": "Gui Montag (Firebat)", "hp": 1800, "armor": 5, "damage": 130, "bonus": 8}]},
+      {"unit": "Terran Medic", "hp": 450, "armor": 4},
+      {"unit": "Terran Firebat", "hp": 1000, "armor": 6, "damage": 58, "bonus": 4},
+      {"unit": "Gui Montag (Firebat)", "hp": 1800, "armor": 8, "damage": 130, "bonus": 8}]},
     {"id": "bat", "pad": [58, 62], "lab": [57, 82], "stages": [
-      {"unit": "Zerg Mutalisk", "hp": 420, "armor": 0, "damage": 34, "bonus": 3},
-      {"unit": "Kukulza (Mutalisk)", "hp": 850, "armor": 2, "damage": 70, "bonus": 6},
-      {"unit": "Kukulza (Guardian)", "hp": 1500, "armor": 4, "damage": 130, "bonus": 10}]}
+      {"unit": "Zerg Mutalisk", "hp": 420, "armor": 3, "damage": 34, "bonus": 3},
+      {"unit": "Kukulza (Mutalisk)", "hp": 850, "armor": 5, "damage": 70, "bonus": 6},
+      {"unit": "Kukulza (Guardian)", "hp": 1500, "armor": 7, "damage": 130, "bonus": 10}]}
   ],
   "text": {
     "title": "\u0004얼음강 \u000F탈출",
@@ -108,14 +109,14 @@
       "bat": {"name": "비행사", "hint": "강을 넘어 다닙니다. 캐논과 드라군을 조심하고, 배터리는 못 집습니다."}
     },
     "bases": {
-      "ford_w": {"name": "서쪽 여울", "hint": "질럿만 나옵니다. 첫 사냥은 여기서 하세요."},
-      "ford_s": {"name": "남쪽 여울", "hint": "질럿이 더 많습니다. 뒤로 빠지며 싸우세요."},
-      "ford_e": {"name": "동쪽 여울", "hint": "드라군이 섞여 있습니다. 진화하고 오면 편합니다."},
+      "ford_sw": {"name": "남서쪽 여울", "hint": "질럿만 나옵니다. 첫 사냥은 여기서 하세요."},
+      "ford_ne": {"name": "북동쪽 여울", "hint": "질럿이 더 많습니다. 뒤로 빠지며 싸우세요."},
+      "ford_se": {"name": "남동쪽 여울", "hint": "드라군이 섞여 있습니다. 진화하고 오면 편합니다."},
       "north": {"name": "북쪽 요새", "hint": "배터리가 있습니다. 파일런을 부수면 둘레 캐논이 꺼집니다."},
       "nw": {"name": "북서쪽 요새", "hint": "배터리가 있습니다. 드라군이 지킵니다. 방어를 올리고 오세요."},
-      "sw": {"name": "남서쪽 요새", "hint": "배터리가 있습니다. 질럿을 먼저 끌어내 잡으세요."},
-      "ne": {"name": "북동쪽 요새", "hint": "배터리가 있습니다. 아콘이 나옵니다."},
-      "se": {"name": "남동쪽 요새", "hint": "배터리가 있습니다. 아콘만 나오는 가장 센 곳입니다."}
+      "west": {"name": "서쪽 요새", "hint": "배터리가 있습니다. 질럿을 먼저 끌어내 잡으세요."},
+      "east": {"name": "동쪽 요새", "hint": "배터리가 있습니다. 아콘이 나옵니다."},
+      "south": {"name": "남쪽 요새", "hint": "배터리가 있습니다. 아콘만 나오는 가장 센 곳입니다."}
     },
     "board": "\u0007점수",
     "briefing": [

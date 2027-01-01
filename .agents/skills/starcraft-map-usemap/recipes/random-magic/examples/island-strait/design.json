@@ -1,0 +1,188 @@
+{
+ "concept": "섬 사이 뱃길에서 해적을 막는다. 라운드마다 보스가 있고, 놓치면 목숨이 깎인다. 우리를 고르고 남은 돈을 부대, 목숨, 마법 가운데 어디에 쓸지 고민한다.",
+ "map": {
+  "width": 128,
+  "height": 96,
+  "tileset": 4,
+  "base": "Water",
+  "terrain": "terrain.py",
+  "race": "terran",
+  "foe_race": "protoss"
+ },
+ "seats": 4,
+ "places": {
+  "hall": [108, 36],
+  "field": [40, 48, 80, 96],
+  "camp": [50, 47, 12, 8],
+  "goal": [75, 40, 5, 4],
+  "gates": [[9, 14, 8, 6], [12, 83, 8, 6]],
+  "rooms": [
+   {
+    "pens": [
+     {"name": "총잡이 막사", "at": [96, 24, 4, 3], "squads": ["rifles", "medics", "sharp"]},
+     {"name": "기계 창고", "at": [103, 20, 4, 3], "squads": ["walkers", "shells", "mixed"]},
+     {"name": "늪지 우리", "at": [110, 20, 4, 3], "squads": ["spit", "pack", "swarm"]},
+     {"name": "용병 천막", "at": [117, 24, 4, 3], "squads": ["ray", "alan", "vip"]}
+    ]
+   }
+  ],
+  "shop": [[100, 41], [116, 41]],
+  "towers": [[92, 61], [111, 61], [92, 80], [111, 80]]
+ },
+ "mage": {"name": "항해사", "unit": "Samir Duran (Ghost)", "hp": 120, "armor": 0, "damage": 6},
+ "tower": "robotics",
+ "difficulty": {"level": "hard", "players": 3, "minutes": [8, 16]},
+ "foes": {
+  "blade": {"name": "해적 칼잡이", "unit": "Protoss Zealot", "class": "small", "hp": 58, "shields": 0, "armor": 0, "damage": 6},
+  "gunner": {"name": "해적 포수", "unit": "Protoss Dragoon", "class": "mid", "hp": 102, "shields": 26, "armor": 0, "damage": 16},
+  "bat": {"name": "바다 박쥐", "unit": "Zerg Mutalisk", "class": "mid", "hp": 77, "armor": 0, "damage": 9},
+  "ogre": {"name": "닻 휘두르는 거인", "unit": "Protoss Archon", "class": "big", "hp": 154, "shields": 283, "armor": 1, "damage": 19, "lives": 2},
+  "mate": {"name": "갑판장", "unit": "Fenix (Zealot)", "class": "boss", "hp": 539, "shields": 102, "armor": 1, "damage": 18, "lives": 4, "reward": 4},
+  "bomber": {"name": "큰바다수리", "unit": "Kukulza (Guardian)", "class": "boss", "hp": 487, "armor": 1, "damage": 27, "lives": 4, "reward": 4},
+  "captain": {"name": "해적 선장", "unit": "Fenix (Dragoon)", "class": "boss", "hp": 1412, "shields": 385, "armor": 2, "damage": 48, "lives": 20, "reward": 8}
+ },
+ "rounds": [
+  {"waves": [{"foes": {"blade": 17}, "gate": 1}, {"foes": {"mate": 1}, "gate": 1, "after": 10}]},
+  {"waves": [{"foes": {"gunner": 8}, "gate": 2}, {"foes": {"mate": 1, "blade": 10}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"bat": 10}, "gate": 1}, {"foes": {"mate": 1}, "gate": 2, "after": 0}]},
+  {"waves": [{"foes": {"ogre": 1, "blade": 14}, "gate": 1}, {"foes": {"mate": 1, "gunner": 5}, "gate": 2, "after": 8}]},
+  {"waves": [{"foes": {"bomber": 1}}, {"foes": {"blade": 24}, "after": 5}]},
+  {"waves": [{"foes": {"gunner": 10}, "gate": 1}, {"foes": {"gunner": 10}, "gate": 2, "after": 0}, {"foes": {"mate": 2}, "gate": 1, "after": 8}]},
+  {"waves": [{"foes": {"bat": 15}, "gate": 2}, {"foes": {"ogre": 2}, "gate": 1, "after": 4}, {"foes": {"bomber": 1}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"mate": 2}, "gate": 1}, {"foes": {"mate": 2}, "gate": 2, "after": 0}, {"foes": {"blade": 20}, "gate": 1, "after": 6}]},
+  {"waves": [{"foes": {"ogre": 2, "gunner": 7}, "gate": 1}, {"foes": {"bomber": 2}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"blade": 20, "gunner": 8}, "gate": 2}, {"foes": {"bat": 14}, "gate": 1, "after": 4}, {"foes": {"captain": 1}, "gate": 1, "after": 8}], "picks": 2}
+ ],
+ "squads": {
+  "rifles": {"name": "마린 열 명", "weight": 2, "units": {"Terran Marine": 10}},
+  "medics": {"name": "마린과 메딕", "weight": 2, "units": {"Terran Marine": 7, "Terran Medic": 3}},
+  "sharp": {"name": "고스트 저격대", "weight": 2, "units": {"Terran Ghost": 7}},
+  "walkers": {"name": "골리앗 넷", "weight": 2, "units": {"Terran Goliath": 4}},
+  "shells": {"name": "탱크와 골리앗", "weight": 2, "units": {"Terran Siege Tank (Tank Mode)": 2, "Terran Goliath": 1}},
+  "mixed": {"name": "골리앗과 파이어뱃", "weight": 2, "units": {"Terran Goliath": 2, "Terran Firebat": 4}},
+  "spit": {"name": "히드라 일곱", "weight": 2, "units": {"Zerg Hydralisk": 7}},
+  "pack": {"name": "저글링 떼", "weight": 2, "units": {"Zerg Zergling": 16}},
+  "swarm": {"name": "히드라와 저글링", "weight": 2, "units": {"Zerg Hydralisk": 4, "Zerg Zergling": 7}},
+  "ray": {"name": "레이너 소총대", "weight": 2, "units": {"Jim Raynor (Marine)": 1, "Terran Marine": 4, "Terran Medic": 1}},
+  "alan": {"name": "셰자르 기갑대", "weight": 1, "units": {"Alan Schezar (Goliath)": 1, "Terran Goliath": 1}},
+  "vip": {"name": "대박! 케리건과 레이너", "weight": 1, "units": {"Sarah Kerrigan (Ghost)": 1, "Jim Raynor (Marine)": 1, "Terran Medic": 2}}
+ },
+ "spells": [
+  {
+   "id": "bolt",
+   "name": "벼락",
+   "tip": "{delay}초 뒤 뭉친 적을 칩니다.",
+   "weight": 3,
+   "size": [11, 10],
+   "delay": 0.5,
+   "kill": {"small": 7, "mid": 4, "big": 1},
+   "sign": "Protoss Scout",
+   "burst": true,
+   "sound": "sound\\Protoss\\Templar\\pteSto00.wav"
+  },
+  {"id": "net", "name": "그물", "tip": "{last}초 동안 묶습니다. 보스도 묶입니다.", "weight": 3, "size": [12, 10], "delay": 0, "last": 8, "hold": true, "sign": "Protoss Arbiter"},
+  {"id": "tide", "name": "썰물", "tip": "적을 바닷가로 돌려보냅니다.", "weight": 3, "size": [12, 10], "delay": 0, "send": true, "sign": "Protoss Corsair"},
+  {"id": "rum", "name": "럼주", "tip": "우리 편 체력을 다 채웁니다.", "weight": 2, "size": [12, 11], "delay": 0, "mend": 100, "sign": "Terran Valkyrie"},
+  {
+   "id": "shell",
+   "name": "조개 방패",
+   "tip": "{last}초 동안 우리 편이 안 다칩니다.",
+   "weight": 2,
+   "size": [12, 10],
+   "delay": 0,
+   "last": 6,
+   "guard": true,
+   "sign": "Terran Science Vessel"
+  },
+  {
+   "id": "venom",
+   "name": "해파리 독",
+   "tip": "큰 적과 보스의 체력을 깎습니다.",
+   "weight": 2,
+   "size": [11, 10],
+   "delay": 0,
+   "weaken": {"mid": 40, "big": 45, "boss": 70},
+   "sign": "Zerg Queen"
+  },
+  {
+   "id": "turtle",
+   "name": "바다거북",
+   "tip": "거북 {count}마리가 {last}초 막아 줍니다.",
+   "weight": 2,
+   "size": [8, 7],
+   "delay": 0,
+   "last": 20,
+   "summon": {"unit": "Zerg Ultralisk", "name": "바다거북", "count": 2, "hp": 350, "armor": 2, "damage": 12}
+  },
+  {
+   "id": "whale",
+   "name": "대박! 고래",
+   "tip": "보스 하나까지 삼킵니다!",
+   "weight": 1,
+   "size": [13, 11],
+   "delay": 0.4,
+   "kill": {"small": 10, "mid": 5, "big": 2, "boss": 1},
+   "sign": "Yggdrasill (Overlord)",
+   "burst": true,
+   "sound": "sound\\Misc\\TPwrDown.wav"
+  }
+ ],
+ "rules": {
+  "draw": "pens",
+  "keep": false,
+  "picks": 1,
+  "hand": 2,
+  "pick": "random",
+  "per_kill": 1,
+  "lose": "lives",
+  "lives": 20,
+  "end": "rounds",
+  "shop": [{"gives": "squad", "price": 24, "name": "부대 하나 더", "show": "Terran SCV"}, {"gives": "life", "price": 12, "name": "목숨 하나", "show": "Protoss Probe"}],
+  "price": 9,
+  "start_minerals": 24,
+  "round_minerals": 6,
+  "free_spell": true,
+  "draw_time": 50,
+  "warn": 4,
+  "wave_gap": 8,
+  "rest": 4,
+  "press_time": 0.5
+ },
+ "sounds": {
+  "boss": "sound\\Misc\\Transmission.wav",
+  "clear": "sound\\Misc\\TRescue.wav",
+  "lose": "sound\\Misc\\TPwrDown.wav"
+ },
+ "units": {},
+ "texts": {
+  "title": "\\x03랜덤 마법\\x02: 해적 뱃길",
+  "description": "라운드마다 보스! 해적이 나루로 빠져나가면 목숨이 깎입니다. 부대와 마법은 랜덤. 1~4명.",
+  "forces": ["섬 주민", "막사", "해적"],
+  "tower_name": "등대",
+  "buy_name": "마법 뽑기",
+  "cast_name": "마법 쓰기",
+  "swap_name": "마법 바꾸기",
+  "briefing": ["해적이 북쪽과 남쪽 바닷가로 들어와 동쪽 나루로 빠져나갑니다.", "막사 하나를 골라 들어가면 그 안의 부대가 랜덤으로 나옵니다. 돈이 있으면 먼저 부대나 목숨을 사세요.", "목숨 {lives}개가 다 없어지면 집니다. {rounds}라운드 끝에 해적 선장이 옵니다."],
+  "objectives": "\\x07{rounds}라운드의 해적 선장까지 막으면\\x02 이깁니다.\n적이 나루를 빠져나가면 목숨이 깎이고, \\x06목숨 {lives}개를 다 잃으면\\x02 집니다.\n\n\\x03[부대]\\x02 \\x04{mage}\\x02를 막사 앞 비콘에 올리면 그 막사의 부대가 랜덤으로 나옵니다.\n그 전에 상점 비콘에서 부대나 목숨을 살 수 있습니다.\n\n\\x03[등대]\\x02 적을 잡으면 미네랄 \\x04{per_kill}\\x02, 보스는 모두에게 더 줍니다.\n\\x04{buy_key}\\x02 마법 뽑기 (\\x04{price}원\\x02)\n\\x04{cast_key}\\x02 마법 쓰기, {mage} 자리에 나갑니다\n\\x04{swap_key}\\x02 두 마법 바꾸기",
+  "start": "\\x03등대\\x02를 \\x041번\\x02에 지정하세요.\n\\x04{mage}\\x02를 \\x03막사 앞 비콘\\x02에 올리면 부대가 나옵니다.",
+  "round": "\\x03{round}라운드\\x02 해적: \\x06{foes}\\x02\n\\x04{draw_time}초\\x02 안에 막사를 고르세요.",
+  "boss": "이번 보스: \\x06{boss}\\x02. 놓치면 목숨이 많이 깎입니다.",
+  "squad": "\\x07{squad}\\x02 합류!",
+  "late": "\\x06늦어서\\x02 아무 막사에서나 부대가 나왔습니다.",
+  "fight": "\\x06해적이 상륙했습니다!\\x02 미니맵에 찍힌 쪽을 보세요.",
+  "now": "\\x03쓸 마법: \\x04{spell}\\x02\n{tip}",
+  "next": "아껴 둔 마법: \\x04{spell}\\x02",
+  "hand_full": "\\x06두 개를 다 들고 있어서\\x02 더 못 뽑습니다. 돈은 \\x07돌려받았습니다.\\x02",
+  "hand_empty": "\\x06마법이 없습니다.\\x02 \\x04{buy_key}\\x02로 뽑으세요.",
+  "no_next": "\\x06바꿀 마법이\\x02 없습니다.",
+  "no_mage": "\\x06항해사가 쓰러져서\\x02 이번 라운드에는 마법을 못 씁니다.",
+  "helpless": "\\x06싸울 유닛이 없습니다!\\x02 마법으로 하나라도 더 막으세요.",
+  "clear": "\\x07라운드 끝!\\x02 다음 부대를 고르러 갑니다.",
+  "lives": "적이 빠져나갔습니다. 남은 목숨 \\x06{left}\\x02",
+  "bought": "\\x07{item}\\x02 샀습니다!",
+  "poor": "\\x06돈이 모자랍니다.\\x02 \\x04{cost}원\\x02이 필요합니다.",
+  "victory": "선장까지 잡았습니다. \\x07뱃길을 지켰습니다!\\x02",
+  "defeat": "\\x06해적이 다 빠져나갔습니다.\\x02 보스를 먼저 묶고, 하늘을 나는 적이 오면 마린이나 골리앗을 고르세요.",
+  "kills": "잡은 해적"
+ }
+}

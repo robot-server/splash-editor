@@ -19,7 +19,7 @@
     "mates": {
       "beacon": "Zerg Beacon", "sign": "용병 모집", "leash": 6,
       "kinds": [
-        {"id": "guard", "unit": "Protoss Dragoon", "name": "용병 드라군", "hp": 300, "shields": 100, "armor": 0, "damage": 34,
+        {"id": "guard", "unit": "Protoss Dragoon", "name": "용병 드라군", "hp": 220, "shields": 60, "armor": 3, "damage": 28,
          "price": 3, "max": 1, "pad": [55, 78]}
       ],
       "text": {

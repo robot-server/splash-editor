@@ -1,0 +1,444 @@
+{
+ "map": {
+  "size": [
+   128,
+   96
+  ],
+  "tileset": "Space",
+  "base": "Space",
+  "draw": "map.py",
+  "doodads": 30,
+  "seed": 7,
+  "reveal": [
+   "mine",
+   "hall"
+  ]
+ },
+ "difficulty": "보통",
+ "goal": {
+  "type": "hunt",
+  "foe": "queen"
+ },
+ "lanes": [
+  {
+   "spawn": [
+    [
+     24,
+     4
+    ],
+    [
+     40,
+     4
+    ]
+   ],
+   "exit": [
+    32,
+    44
+   ],
+   "court": [
+    32,
+    19
+   ],
+   "yard": [
+    10,
+    60
+   ],
+   "needs": [
+    22,
+    60
+   ]
+  },
+  {
+   "spawn": [
+    [
+     88,
+     4
+    ],
+    [
+     104,
+     4
+    ]
+   ],
+   "exit": [
+    96,
+    44
+   ],
+   "court": [
+    96,
+    19
+   ],
+   "yard": [
+    92,
+    60
+   ],
+   "needs": [
+    104,
+    60
+   ]
+  }
+ ],
+ "hall": {
+  "coins": [
+   64,
+   73
+  ],
+  "start": [
+   64,
+   85
+  ],
+  "sign": [
+   0,
+   -2.5
+  ],
+  "beacons": [
+   "zerg",
+   "terran"
+  ],
+  "starter": "질럿",
+  "pads": [
+   {
+    "at": [
+     53,
+     64
+    ],
+    "gives": "unit",
+    "unit": "trooper"
+   },
+   {
+    "at": [
+     64,
+     64
+    ],
+    "gives": "unit",
+    "unit": "marksman"
+   },
+   {
+    "at": [
+     75,
+     64
+    ],
+    "gives": "unit",
+    "unit": "cannon"
+   },
+   {
+    "at": [
+     51,
+     75
+    ],
+    "gives": "minerals",
+    "coins": 1
+   },
+   {
+    "at": [
+     77,
+     75
+    ],
+    "gives": "lives",
+    "coins": 4,
+    "amount": 3,
+    "stock": 30
+   },
+   {
+    "at": [
+     51,
+     85
+    ],
+    "gives": "draw",
+    "coins": 4,
+    "prizes": [
+     [
+      "trooper",
+      6
+     ],
+     [
+      "marksman",
+      4
+     ],
+     [
+      "cannon",
+      2
+     ],
+     [
+      "minerals",
+      60
+     ],
+     [
+      "cannon",
+      1
+     ],
+     [
+      "trooper",
+      3
+     ],
+     [
+      "lives",
+      3
+     ],
+     []
+    ]
+   },
+   {
+    "at": [
+     77,
+     85
+    ],
+    "gives": "bomb",
+    "coins": 6,
+    "show": "Psi Emitter"
+   }
+  ]
+ },
+ "coin": "민간인",
+ "units": {
+  "trooper": {
+   "unit": "마린",
+   "coins": 1,
+   "damage": 15,
+   "plus": 2
+  },
+  "marksman": {
+   "unit": "고스트",
+   "coins": 2,
+   "damage": 20,
+   "plus": 3
+  },
+  "cannon": {
+   "unit": "탱크",
+   "coins": 4,
+   "damage": 160,
+   "plus": 15
+  }
+ },
+ "upgrade": {
+  "minerals": 10,
+  "more": 2,
+  "start": 0,
+  "top": 60,
+  "lines": {
+   "cannon": {
+    "minerals": 14,
+    "more": 3
+   }
+  }
+ },
+ "economy": {
+  "start_coins": 10,
+  "kills_per_coin": 9,
+  "minerals_per_coin": 10,
+  "step_coins": 1,
+  "lives": 60,
+  "share": "함께",
+  "warn_at": [
+   30,
+   15,
+   5
+  ],
+  "ready_clock": 90
+ },
+ "stages": [
+  {
+   "id": "crawler",
+   "foe": "저글링",
+   "hp": 35,
+   "armor": 0,
+   "news": "{흰색}${crawler}{기본}: 두 문에서 무리 지어 옵니다. {노랑}${trooper로}{기본} 충분합니다."
+  },
+  {
+   "id": "spitter",
+   "foe": "히드라",
+   "hp": 122,
+   "armor": 4,
+   "news": "{흰색}${spitter}{기본}: 조금 단단합니다. {노랑}${cannon를}{기본} 섞기 시작하세요."
+  },
+  {
+   "id": "brute",
+   "foe": "울트라",
+   "hp": 355,
+   "armor": 36,
+   "leak": 3,
+   "news": "{흰색}${brute}{기본}: 느리지만 단단합니다. 놓치면 {빨강}라이프 ${brute_leak}{기본}이 깎입니다."
+  },
+  {
+   "id": "drone",
+   "foe": "드론",
+   "hp": 190,
+   "armor": 20,
+   "news": "{흰색}${drone}{기본}: 방어력이 있습니다. {노랑}업그레이드{기본}를 하세요."
+  },
+  {
+   "id": "queen",
+   "foe": "토라스크",
+   "hp": 5500,
+   "armor": 26,
+   "leak": 15,
+   "again": true,
+   "news": "{빨강}${queen}!{기본} 잡으면 이깁니다. 놓치면 {빨강}라이프 ${queen_leak}{기본}이 깎이고 다시 옵니다."
+  }
+ ],
+ "waves": [
+  {
+   "foe": "crawler",
+   "hp": 60,
+   "clock": 50,
+   "gap": 5,
+   "pack": 5,
+   "door": "all"
+  },
+  {
+   "foe": "crawler",
+   "hp": 75,
+   "clock": 50,
+   "gap": 5,
+   "pack": 5,
+   "door": "all"
+  },
+  {
+   "foe": "spitter",
+   "hp": 70,
+   "clock": 50,
+   "gap": 3,
+   "pack": 2,
+   "door": 1,
+   "with": [
+    {
+     "foe": "crawler",
+     "hp": 70,
+     "gap": 2,
+     "pack": 2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "foe": "spitter",
+   "hp": 100,
+   "clock": 50,
+   "gap": 3,
+   "pack": 2,
+   "door": 2,
+   "with": [
+    {
+     "foe": "crawler",
+     "hp": 100,
+     "gap": 2,
+     "pack": 2,
+     "door": 1
+    }
+   ]
+  },
+  {
+   "clock": 20
+  },
+  {
+   "foe": "brute",
+   "hp": 50,
+   "clock": 60,
+   "gap": 8,
+   "door": "all",
+   "with": [
+    {
+     "foe": "crawler",
+     "hp": 100,
+     "gap": 1.2,
+     "door": "all"
+    }
+   ]
+  },
+  {
+   "foe": "drone",
+   "hp": 80,
+   "clock": 50,
+   "gap": 1.24,
+   "door": "all"
+  },
+  {
+   "clock": 20
+  },
+  {
+   "foe": "crawler",
+   "hp": 100,
+   "clock": 40,
+   "gap": 3,
+   "pack": 6,
+   "door": "all",
+   "with": [
+    {
+     "foe": "spitter",
+     "hp": 100,
+     "gap": 3,
+     "pack": 2,
+     "door": 1,
+     "after": 6
+    }
+   ]
+  },
+  {
+   "foe": "drone",
+   "hp": 100,
+   "clock": 60,
+   "gap": 0.82,
+   "door": "all",
+   "with": [
+    {
+     "foe": "brute",
+     "hp": 60,
+     "gap": 10,
+     "door": 1,
+     "after": 5
+    }
+   ]
+  },
+  {
+   "foe": "brute",
+   "hp": 100,
+   "clock": 60,
+   "gap": 3,
+   "door": "all",
+   "with": [
+    {
+     "foe": "spitter",
+     "hp": 100,
+     "gap": 2,
+     "pack": 2,
+     "door": 2
+    }
+   ]
+  },
+  {
+   "clock": 30
+  },
+  {
+   "foe": "queen",
+   "hp": 100,
+   "clock": 120,
+   "gap": 10,
+   "count": 1,
+   "door": 1,
+   "with": [
+    {
+     "foe": "crawler",
+     "hp": 100,
+     "gap": 4,
+     "pack": 4,
+     "door": "all",
+     "after": 4
+    },
+    {
+     "foe": "drone",
+     "hp": 100,
+     "gap": 3,
+     "door": 2,
+     "after": 10
+    }
+   ]
+  }
+ ],
+ "plan": {
+  "guns": {
+   "trooper": 1,
+   "cannon": 1
+  },
+  "upgrade": 0.45
+ },
+ "text": "text.json"
+}

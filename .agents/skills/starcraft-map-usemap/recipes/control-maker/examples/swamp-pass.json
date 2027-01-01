@@ -1,49 +1,111 @@
 {
   "concept": "늪의 좁은 길목을 끼고 적은 수로 큰 무리를 받아치는 지상 컨트롤을 서로 내고 깬다.",
-  "choices": [
-    "내가 자신 있는 컨트롤을 낼까, 남이 못 하는 유닛을 낼까. 내가 못 깨면 나만 목숨을 잃을 수도 있다.",
-    "적을 한 기 더 넣을까 말까. 너무 세면 아무도 못 깨서 나만 손해, 너무 쉬우면 아무도 안 떨어진다.",
-    "늪길에서 입구를 막고 싸울까, 섬마당에서 넓게 돌며 쏠까."
-  ],
+  "choices": ["내가 자신 있는 컨트롤을 낼까, 남이 못 하는 유닛을 낼까. 내가 못 깨면 나만 목숨을 잃을 수도 있다.", "적을 한 기 더 넣을까 말까. 너무 세면 아무도 못 깨서 나만 손해, 너무 쉬우면 아무도 안 떨어진다.", "늪길에서 입구를 막고 싸울까, 섬마당에서 넓게 돌며 쏠까."],
   "people": 6,
+  "goals": ["kill"],
+  "orders": ["rush"],
+  "turn": "seat",
+  "watch": "all",
+  "rules": {
+    "win": {"by": "lives", "start": 3, "turns": 24},
+    "score": {"clear": 0, "fail": -1, "nobody": -1, "nobody_rest": 0, "all_clear": 0, "per_fail": 0, "late": -1},
+    "purse": null,
+    "cap": 24,
+    "make": 150,
+    "ready": 10,
+    "fight": 150,
+    "rest": 6
+  },
+  "roster": {
+    "Terran Marine": 50,
+    "Terran Firebat": 75,
+    "Terran Medic": 75,
+    "Terran Vulture": 90,
+    "Terran Siege Tank (Tank Mode)": 225,
+    "Zerg Zergling": 75,
+    "Zerg Hydralisk": 85,
+    "Zerg Lurker": 120,
+    "Zerg Ultralisk": 350,
+    "Protoss Zealot": 100,
+    "Protoss Dragoon": 160,
+    "Protoss High Templar": 200
+  },
   "map": {"size": [192, 192], "tileset": 4},
-  "terrain": {"base": "Water", "order": ["Dirt", "Mud", "Jungle", "Rocky Ground", "High Dirt"],
-    "shapes": [{"type": "Dirt", "shape": "oval", "box": [152, 24, 188, 38]}, {"type": "Jungle", "shape": "oval", "box": [160, 27, 182, 35]},
-      {"type": "Dirt", "shape": "oval", "box": [6, 24, 46, 38]}, {"type": "Rocky Ground", "shape": "oval", "box": [14, 27, 38, 35]}, {"type": "High Dirt", "shape": "oval", "box": [22, 29, 30, 33]}]},
+  "terrain": {
+    "base": "Water",
+    "order": ["Dirt", "Mud", "Jungle", "Rocky Ground", "High Dirt"],
+    "shapes": [
+      {"type": "Dirt", "shape": "oval", "box": [152, 24, 188, 38]},
+      {"type": "Jungle", "shape": "oval", "box": [160, 27, 182, 35]},
+      {"type": "Dirt", "shape": "oval", "box": [6, 24, 46, 38]},
+      {"type": "Rocky Ground", "shape": "oval", "box": [14, 27, 38, 35]},
+      {"type": "High Dirt", "shape": "oval", "box": [22, 29, 30, 33]}
+    ],
+    "way": "isom"
+  },
   "decor": [[0, 0, 192, 44], [0, 82, 192, 96], [0, 130, 192, 144], [0, 178, 192, 192]],
   "grounds": [
-    {"name": "늪길", "size": [44, 40], "a": [9, 20], "b": [35, 20],
-     "at": [[2, 46], [50, 46], [98, 46], [2, 94], [50, 94], [98, 94]],
-     "look": {"shape": "hourglass", "floor": "Dirt", "marks": [
-       {"type": "Mud", "at": [0, 0], "size": [6, 8]}, {"type": "Jungle", "at": [10, 8], "size": [3, 3]},
-       {"type": "Water", "at": [0, -3], "size": [2, 2]}]}},
-    {"name": "섬마당", "size": [44, 40], "a": [10, 28], "b": [34, 12],
-     "at": [[146, 46], [146, 94], [2, 142], [50, 142], [98, 142], [146, 142]],
-     "look": {"shape": "octagon", "floor": "Dirt", "marks": [
-       {"type": "Rocky Ground", "at": [0, 0], "size": [11, 9]}, {"type": "High Dirt", "at": [-6, -7], "size": [3, 2]},
-       {"type": "High Dirt", "at": [6, 7], "size": [3, 2]}]}}
+    {
+      "name": "늪길",
+      "size": [44, 40],
+      "a": [9, 20],
+      "b": [35, 20],
+      "at": [[2, 46], [50, 46], [98, 46], [2, 94], [50, 94], [98, 94]],
+      "look": {
+        "shape": "hourglass",
+        "floor": "Dirt",
+        "marks": [{"type": "Mud", "at": [0, 0], "size": [6, 8]}, {"type": "Jungle", "at": [10, 8], "size": [3, 3]}, {"type": "Water", "at": [0, -3], "size": [2, 2]}]
+      }
+    },
+    {
+      "name": "섬마당",
+      "size": [44, 40],
+      "a": [10, 28],
+      "b": [34, 12],
+      "at": [[146, 46], [146, 94], [2, 142], [50, 142], [98, 142], [146, 142]],
+      "look": {
+        "shape": "octagon",
+        "floor": "Dirt",
+        "marks": [
+          {"type": "Rocky Ground", "at": [0, 0], "size": [11, 9]},
+          {"type": "High Dirt", "at": [-6, -7], "size": [3, 2]},
+          {"type": "High Dirt", "at": [6, 7], "size": [3, 2]}
+        ]
+      }
+    }
   ],
-  "hall": {"box": [2, 2, 190, 38], "floor": "Dirt", "shop_floor": "Mud", "mine_floor": "Jungle", "foe_floor": "Rocky Ground",
-    "shop": [5, 6, 44, 18], "yard": [61, 6, 101, 18], "pen_mine": [56, 25, 74, 36], "pen_foe": [82, 25, 100, 36],
-    "supply": [152, 6, 170, 12], "console": [124, 12],
+  "hall": {
+    "box": [2, 2, 190, 38],
+    "floor": "Dirt",
+    "mine_floor": "Jungle",
+    "foe_floor": "Rocky Ground",
+    "shop": [5, 6, 44, 18],
+    "yard": [61, 6, 101, 18],
+    "pen_mine": [56, 25, 74, 36],
+    "pen_foe": [82, 25, 100, 36],
+    "supply": [152, 6, 170, 12],
+    "console": [124, 12],
     "buttons": {"start": [124, 6], "mine": [115, 12], "foe": [133, 12], "ground": [117, 19], "flip": [131, 19]},
-    "seats": [116, 32], "give_up": [130, 32]},
-  "roster": {
-    "Terran Marine": 50, "Terran Firebat": 75, "Terran Medic": 75, "Terran Vulture": 90, "Terran Siege Tank (Tank Mode)": 225,
-    "Zerg Zergling": 75, "Zerg Hydralisk": 85, "Zerg Lurker": 120, "Zerg Ultralisk": 350,
-    "Protoss Zealot": 100, "Protoss Dragoon": 160, "Protoss High Templar": 200
+    "seats": [116, 32],
+    "give_up": [130, 32],
+    "looks": {"shop": {"floor": "Mud"}}
   },
-  "rules": {"lives": 3, "cap": 24, "make": 150, "ready": 10, "fight": 150, "rest": 6, "max_turns": 24},
-  "solo": {"boards": [
-    {"name": "저글링 떼", "foe": {"Zerg Zergling": 14}, "purse": 500, "ground": 1},
-    {"name": "질럿 돌격", "foe": {"Protoss Zealot": 7}, "purse": 700, "ground": 2},
-    {"name": "불과 이빨", "foe": {"Terran Firebat": 5, "Zerg Zergling": 10}, "purse": 600, "ground": 1, "flip": 1},
-    {"name": "히드라 화망", "foe": {"Zerg Hydralisk": 11}, "purse": 775, "ground": 2},
-    {"name": "용기병 진격", "foe": {"Protoss Dragoon": 5, "Protoss Zealot": 3}, "purse": 950, "ground": 1},
-    {"name": "벌처와 탱크", "foe": {"Terran Vulture": 5, "Terran Siege Tank (Tank Mode)": 3}, "purse": 975, "ground": 2, "flip": 1},
-    {"name": "울트라 길 뚫기", "foe": {"Zerg Ultralisk": 2, "Zerg Zergling": 14}, "purse": 950, "ground": 1},
-    {"name": "총출동", "foe": {"Terran Marine": 8, "Zerg Hydralisk": 6, "Protoss Zealot": 5, "Terran Siege Tank (Tank Mode)": 2}, "purse": 1725, "ground": 2}
-  ]},
+  "solo": {
+    "lives": 3,
+    "level": "normal",
+    "order": "listed",
+    "retry": true,
+    "boards": [
+      {"name": "저글링 떼", "foe": {"Zerg Zergling": 14}, "purse": 500, "ground": 1},
+      {"name": "질럿 돌격", "foe": {"Protoss Zealot": 7}, "purse": 700, "ground": 2},
+      {"name": "불과 이빨", "foe": {"Terran Firebat": 5, "Zerg Zergling": 10}, "purse": 600, "ground": 1, "flip": 1},
+      {"name": "히드라 화망", "foe": {"Zerg Hydralisk": 11}, "purse": 775, "ground": 2},
+      {"name": "용기병 진격", "foe": {"Protoss Dragoon": 5, "Protoss Zealot": 3}, "purse": 950, "ground": 1},
+      {"name": "벌처와 탱크", "foe": {"Terran Vulture": 5, "Terran Siege Tank (Tank Mode)": 3}, "purse": 975, "ground": 2, "flip": 1},
+      {"name": "울트라 길 뚫기", "foe": {"Zerg Ultralisk": 2, "Zerg Zergling": 14}, "purse": 950, "ground": 1},
+      {"name": "총출동", "foe": {"Terran Marine": 8, "Zerg Hydralisk": 6, "Protoss Zealot": 5, "Terran Siege Tank (Tank Mode)": 2}, "purse": 1725, "ground": 2}
+    ]
+  },
   "text": {
     "title": "\u0003컨트롤 출제소: 늪길",
     "description": "돌아가며 컨트롤 판을 만들고 다 같이 깹니다. 1~6인용. 혼자 하면 컴퓨터가 판을 냅니다.",
@@ -58,11 +120,34 @@
     "board": "남은 목숨",
     "forces": {"people": "출제자들", "computer": "적"},
     "colors": ["빨강", "파랑", "청록", "보라", "주황", "갈색"],
-    "names": {"Terran Marine": "마린", "Terran Firebat": "파벳", "Terran Medic": "메딕", "Terran Vulture": "벌처", "Terran Siege Tank (Tank Mode)": "탱크",
-      "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라", "Zerg Lurker": "러커", "Zerg Ultralisk": "울트라",
-      "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss High Templar": "하템"},
-    "labels": {"civilian": "시민", "start_spot": "시작 자리", "button": "비콘", "to_mine": "우리 편 칸", "to_foe": "적 칸", "start": "판 시작", "clear_mine": "우리 편 비우기",
-      "clear_foe": "적 비우기", "ground": "맵 바꾸기", "flip": "자리 바꾸기", "give_up": "포기하기", "supply": "인구"},
+    "names": {
+      "Terran Marine": "마린",
+      "Terran Firebat": "파벳",
+      "Terran Medic": "메딕",
+      "Terran Vulture": "벌처",
+      "Terran Siege Tank (Tank Mode)": "탱크",
+      "Zerg Zergling": "저글링",
+      "Zerg Hydralisk": "히드라",
+      "Zerg Lurker": "러커",
+      "Zerg Ultralisk": "울트라",
+      "Protoss Zealot": "질럿",
+      "Protoss Dragoon": "드라군",
+      "Protoss High Templar": "하템"
+    },
+    "labels": {
+      "civilian": "시민",
+      "start_spot": "시작 자리",
+      "button": "비콘",
+      "to_mine": "우리 편 칸",
+      "to_foe": "적 칸",
+      "start": "판 시작",
+      "ground": "맵 바꾸기",
+      "flip": "자리 바꾸기",
+      "give_up": "포기하기",
+      "supply": "인구",
+      "mine": "우리 편 비우기",
+      "foe": "적 비우기"
+    },
     "messages": {
       "your_turn": "\u0003내가 만들 차례입니다!\n\u0002유닛을 뽑아서 \u0004왼쪽 칸\u0002(우리 편)이나 \u0004오른쪽 칸\u0002(적)으로 보내세요.\n\u0002다 됐으면 시민을 \u0003판 시작\u0002 비콘에 올리세요.",
       "their_turn": "\u0004{color}\u0002님이 판을 만드는 중입니다.\n\u0002무슨 유닛이 나올지 보고 부대 번호를 생각해 두세요.",
@@ -70,7 +155,7 @@
       "solo_board": "\u0003{n}번째 판: \u0004{name}\n\u0006적: \u0004{foe}\n\u0002쓸 수 있는 돈: \u0004{purse}",
       "foe_fixed": "\u0006그건 못 바꿉니다. \u0002혼자 할 때는 적과 맵이 정해져 있습니다.",
       "not_foe": "\u0006그 유닛은 컴퓨터가 못 씁니다.\n\u0004우리 편\u0002에만 넣을 수 있습니다.",
-      "full": "\u0006꽉 찼습니다. \u0002한쪽에 \u0004{cap}마리\u0002까지만 들어갑니다.",
+      "full": "\u0006꽉 찼습니다. \u0002한쪽에 \u0004{room}마리\u0002까지만 들어갑니다.",
       "not_ready": "\u0006아직 시작할 수 없습니다.\n\u0004우리 편\u0002과 \u0004적\u0002을 한 마리씩은 넣으세요.",
       "cleared_mine": "\u0004우리 편\u0002을 비웠습니다.",
       "cleared_foe": "\u0004적\u0002을 비웠습니다.",
@@ -80,7 +165,7 @@
       "late": "\u0006시간 안에 판을 못 만들었습니다. \u0004목숨 -1",
       "late_solo": "\u0006시간이 다 됐습니다. \u0004목숨 -1\n\u0002같은 판을 다시 합니다.",
       "late_other": "\u0004{color}\u0002님이 시간 안에 못 만들어서 다음 사람으로 넘어갑니다.",
-      "ready": "\u0003시계가 0이 되면 적이 달려듭니다!\n\u0002자리부터 잡으세요.",
+      "ready": "\u0003시계가 0이 되면 적이 달려듭니다!\n\u0002할 일: \u0004{task}\u0002. 자리부터 잡으세요.",
       "clear": "\u0007깼습니다!",
       "wiped": "\u0006전멸했습니다.",
       "time_up": "\u0006시간이 다 됐습니다.\n\u0002적이 남아서 못 깬 것으로 칩니다.",
@@ -88,7 +173,6 @@
       "solo_fail": "\u0006못 깼습니다. \u0004목숨 -1\n\u0002유닛을 바꿔서 다시 해 보세요.",
       "solo_clear": "\u0007통과! \u0002다음 판으로 넘어갑니다.",
       "kept": "\u0007목숨을 지켰습니다.",
-      "lost_life": "\u0006남은 깼는데 나는 못 깼습니다. \u0004목숨 -1",
       "own_trap": "\u0006내가 만든 판을 아무도 못 깼습니다.\n\u0002나만 \u0004목숨 -1",
       "nobody": "\u0003아무도 못 깼습니다.\n\u0002만든 사람만 목숨이 줄었습니다.",
       "out": "\u0006목숨이 다 떨어졌습니다.\n\u0002이제 판은 못 만들지만 남이 만든 판은 계속 할 수 있습니다.",
@@ -96,7 +180,10 @@
       "lose": "\u0006졌습니다. \u0002다른 사람이 끝까지 살아남았습니다.",
       "tie": "\u0003비겼습니다. \u0002차례가 다 끝났는데 목숨이 같습니다.",
       "solo_win": "\u0007승리! \u0004{boards}판\u0002을 다 깼습니다.",
-      "solo_lose": "\u0006졌습니다. \u0002목숨이 다 떨어졌습니다."
-    }
+      "solo_lose": "\u0006졌습니다. \u0002목숨이 다 떨어졌습니다.",
+      "lost": "\u0006남은 깼는데 나는 못 깼습니다. \u0004목숨 -1"
+    },
+    "goals": {"kill": "적을 모두 잡기"},
+    "orders": {"rush": "계속 달려듭니다"}
   }
 }

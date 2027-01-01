@@ -91,6 +91,21 @@ class City(Sketch):
     def room(self, x, y, w, h, doors, inner=(), name="집", **more):
         self.rooms.append({"name": name, "box": [x, y, w, h], "doors": [list(o) for o in doors], **({"inner": [list(i) for i in inner]} if inner else {}), **more})
 
+    def link(self, first, second, k, shut=True):
+        """맞닿은 두 방을 문으로 잇는다. 위아래로 붙었으면 왼쪽에서, 옆으로 붙었으면 위에서 k 칸 떨어진 데에 낸다(k 는 first 기준).
+        방은 room() 에 준 이름으로 부른다. shut 이면 first 쪽을 막는다."""
+        a, b = (next(r for r in self.rooms if r["name"] == n) for n in (first, second))
+        (ax, ay, aw, ah), (bx, by, _bw, bh) = a["box"], b["box"]
+        lock = [] if shut else ["open"]
+        if by == ay + ah:
+            sides, move = ("s", "n"), ax - bx
+        elif bx == ax + aw:
+            sides, move = ("e", "w"), ay - by
+        else:
+            raise SystemExit(f"{first} 의 아래나 오른쪽에 {second} 가 붙어 있지 않습니다: {a['box']} {b['box']}")
+        a["doors"].append([sides[0], k, *lock])
+        b["doors"].append([sides[1], k + move, "open"])
+
     def save(self, path, notes=()):
         """밑그림은 path 에, 방과 점선은 이름 뒤에 -rooms.json 을 붙인 파일에 적는다. 설계의 map.rows 와 map.rooms 에 두 이름을 적는다."""
         super().save(path, notes)

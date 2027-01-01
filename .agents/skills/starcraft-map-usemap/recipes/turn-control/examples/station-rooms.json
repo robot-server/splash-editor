@@ -1,0 +1,114 @@
+{
+  "concept": "우주 기지의 방 셋을 오가며 막고, 부수고, 데려다주는 협동 컨트롤. 잘하면 이어서 하고, 저마다 목숨이 둘이다.",
+  "choices": ["이겨서 한 판 더 하게 됐을 때 욕심낼까, 다음 사람을 믿을까", "목표만 노리고 달릴까, 지키는 적부터 치울까", "목숨이 하나 남은 사람 차례에 무엇을 알려 줄까"],
+  "people": 4,
+  "map": {"size": [96, 64], "tileset": 1},
+  "difficulty": "보통",
+  "rules": {"order": "random", "wins": 2, "tries": 1, "on_fail": "again", "lives": 2, "win": "together"},
+  "levels": {"mine": {"speed": true}, "foes": {}},
+  "stats": {"Torrasque (Ultralisk)": {"hp": 3000, "armor": 3, "damage": 50}},
+  "units": {"fighters": {"Torrasque (Ultralisk)": {"speed": 5.1, "body": 18}}},
+  "terrain": {"base": "void", "path": "Platform", "pad": "Plating", "pad_size": [6, 4], "rect": true},
+  "arenas": {
+    "격납고": {
+      "box": [2, 2, 48, 32],
+      "mine": [25, 25],
+      "foe": {"왼쪽": [7, 15], "오른쪽": [43, 15]},
+      "look": {
+        "shape": "cross",
+        "floor": "Platform",
+        "marks": [{"type": "Plating", "at": [0, 0], "size": [17, 9], "shape": "box"}, {"type": "Platform", "at": [0, 0], "size": [14, 6], "shape": "box"}, {"type": "Solar Array", "at": [-17, -1], "size": [3, 3], "shape": "box"}, {"type": "Solar Array", "at": [17, -1], "size": [3, 3], "shape": "box"}, {"type": "void", "at": [0, -10], "size": [4, 2], "shape": "box"}]
+      }
+    },
+    "복도": {
+      "box": [2, 37, 94, 51],
+      "mine": [8, 44],
+      "foe": {"가운데": [46, 44], "끝": [74, 44]},
+      "goal": [88, 44],
+      "goal_size": [7, 9],
+      "look": {
+        "shape": "box",
+        "floor": "Platform",
+        "marks": [
+          {"type": "Plating", "at": [0, 0], "size": [44, 2], "shape": "box"},
+          {"type": "Solar Array", "at": [40, 0], "size": [4, 5], "shape": "box"},
+          {"type": "void", "at": [-20, -6], "size": [3, 2], "shape": "box"},
+          {"type": "void", "at": [-8, 6], "size": [3, 2], "shape": "box"},
+          {"type": "void", "at": [8, -6], "size": [3, 2], "shape": "box"},
+          {"type": "void", "at": [20, 6], "size": [3, 2], "shape": "box"}
+        ]
+      }
+    },
+    "발전실": {
+      "box": [53, 2, 94, 32],
+      "mine": [73, 25],
+      "foe": {"안쪽": [73, 8], "왼문": [59, 14], "오른문": [88, 14]},
+      "look": {"shape": "box", "floor": "Plating", "marks": [{"type": "Platform", "at": [0, 3], "size": [16, 10], "shape": "box"}, {"type": "Dark Platform", "at": [0, 3], "size": [5, 4], "shape": "box"}, {"type": "void", "at": [-10, -1], "size": [2, 2], "shape": "box"}, {"type": "void", "at": [10, -1], "size": [2, 2], "shape": "box"}]}
+    }
+  },
+  "line": [[18, 58], [38, 58], [58, 58], [78, 58]],
+  "marker": "Terran Civilian",
+  "stages": [
+    {"title": "양쪽에서", "tip": "저글링이 두 군데서 옵니다. 벽 쪽에 붙어서 한쪽씩 막으세요.", "mine": {"Terran Marine": 8, "Terran Medic": 1}, "foes": [{"units": {"Zerg Zergling": 10}, "at": ["왼쪽", "오른쪽"]}], "arena": "격납고"},
+    {"title": "창고 부수기", "tip": "창고만 부수면 됩니다. 히드라가 가까이 가면 쏩니다.", "mine": {"Protoss Dragoon": 4}, "foes": [{"units": {"Terran Supply Depot": 1}, "at": "안쪽"}, {"units": {"Zerg Hydralisk": 6}, "at": ["왼문", "오른문"], "how": "hold"}], "goal": {"kind": "target", "unit": "Terran Supply Depot"}, "arena": "발전실"},
+    {"title": "시계 45 버티기", "tip": "시계가 0이 될 때까지 한 기라도 살아 있으면 됩니다.", "mine": {"Terran Firebat": 5, "Terran Medic": 2}, "foes": [{"units": {"Zerg Zergling": 16}, "at": "왼쪽"}, {"units": {"Zerg Zergling": 16}, "at": "오른쪽", "after": {"seconds": 12}}, {"units": {"Zerg Zergling": 12}, "at": ["왼쪽", "오른쪽"], "after": {"seconds": 26}}], "goal": {"kind": "survive", "seconds": 45}, "arena": "격납고"},
+    {"title": "하이템플러 모시기", "tip": "하이템플러를 오른쪽 끝까지 데려가세요. 죽으면 끝입니다.", "mine": {"Terran Marine": 8, "Protoss High Templar": 1}, "foes": [{"units": {"Zerg Hydralisk": 8}, "at": "가운데", "how": "hold"}, {"units": {"Zerg Hydralisk": 7}, "at": "끝", "how": "hold"}], "goal": {"kind": "reach", "unit": "Protoss High Templar", "need": 1}, "keep": "Protoss High Templar", "arena": "복도"},
+    {"title": "창고 지키는 아콘", "tip": "아콘을 끌어내고 창고를 부수세요. 다 잡을 필요는 없습니다.", "mine": {"Terran Marine": 12, "Terran Medic": 2}, "foes": [{"units": {"Terran Supply Depot": 1}, "at": "안쪽"}, {"units": {"Protoss Zealot": 3}, "at": ["왼문", "오른문"], "how": "hold"}, {"units": {"Protoss Archon": 3}, "at": "안쪽", "how": "hold"}], "goal": {"kind": "target", "unit": "Terran Supply Depot"}, "arena": "발전실"},
+    {"title": "복도 달리기", "tip": "오른쪽 끝에 두 대만 닿으면 됩니다. 멈추지 마세요.", "mine": {"Terran Vulture": 3}, "foes": [{"units": {"Protoss Zealot": 2}, "at": "가운데", "how": "hold"}, {"units": {"Protoss Zealot": 1}, "at": "끝", "how": "hold"}], "goal": {"kind": "reach", "unit": "Terran Vulture", "need": 2}, "arena": "복도"},
+    {"title": "쉬는 판! 울트라 셋", "tip": "마음껏 밟으세요.", "mine": {"Zerg Ultralisk": 3}, "foes": {"Terran Marine": 12}, "arena": "격납고", "role": "쉬는 판"},
+    {"title": "도망 다니기", "tip": "질럿 떼에 잡히지 않게 시계 45만큼만 도세요.", "mine": {"Terran Vulture": 3}, "foes": [{"units": {"Protoss Zealot": 2}, "at": ["왼문", "오른문"]}, {"units": {"Protoss Zealot": 2}, "at": "안쪽", "after": {"seconds": 18}}], "goal": {"kind": "survive", "seconds": 45}, "arena": "발전실"},
+    {"title": "한 번 더 옵니다", "tip": "질럿이 둘 남으면 다음 질럿이 나옵니다. 부대를 아끼세요.", "mine": {"Zerg Hydralisk": 8}, "foes": [{"units": {"Protoss Zealot": 4}, "at": "왼쪽"}, {"units": {"Protoss Zealot": 4}, "at": "오른쪽", "after": {"left": 2}}], "arena": "격납고"},
+    {"title": "마지막, 거대 울트라", "tip": "한 마리지만 아주 단단합니다. 드라군을 나눠서 번갈아 끌고 다니세요.", "mine": {"Protoss Dragoon": 10}, "foes": {"Torrasque (Ultralisk)": 1}, "arena": "격납고", "role": "고비"}
+  ],
+  "seconds": {"ready": 9, "fight": 200, "rest": 5, "ending": 10},
+  "theme": {
+    "title": "\u0004우주 기지 이어 막기",
+    "description": "한 명씩 방에 들어가 막고, 부수고, 데려다줍니다. 이기면 한 판 더 합니다. 1~4인용이고 혼자서도 됩니다.",
+    "forces": {"people": "기지 사람들", "computer": "쳐들어온 적"},
+    "objectives": "\u0003우주 기지 이어 막기\n\u0002판마다 할 일이 다릅니다. 글을 읽고 움직이세요.\n\u0002이기면 두 판까지 이어서 합니다.\n\u0007승리: \u0004{total}판\u0002을 다 깨기\n\u0006패배: \u0002모두 목숨 \u0004{lives}개\u0002를 다 쓰기",
+    "briefing": ["기지에 방이 셋 있습니다. 한 명씩 들어갑니다.", "다 잡는 판도 있고, 부수거나 버티거나 데려다주는 판도 있습니다.", "이기면 한 판 더 하고, 못 깨면 다음 사람에게 넘깁니다.", "목숨은 저마다 {lives}개입니다. 다 쓰면 구경만 합니다."],
+    "board": "깬 판",
+    "colors": ["빨강", "파랑", "청록", "보라"],
+    "marker": "기지 사람",
+    "names": {
+      "Terran Marine": "마린",
+      "Terran Medic": "메딕",
+      "Terran Firebat": "파이어뱃",
+      "Terran Vulture": "벌처",
+      "Terran Wraith": "레이스",
+      "Terran Goliath": "골리앗",
+      "Terran Supply Depot": "창고",
+      "Terran Missile Turret": "포탑",
+      "Zerg Zergling": "저글링",
+      "Zerg Hydralisk": "히드라",
+      "Zerg Ultralisk": "울트라",
+      "Torrasque (Ultralisk)": "거대 울트라",
+      "Protoss Zealot": "질럿",
+      "Protoss Dragoon": "드라군",
+      "Protoss High Templar": "하이템플러",
+      "Protoss Archon": "아콘"
+    },
+    "messages": {
+      "welcome": "\u0003차례를 섞고 있습니다. 잠깐 기다리세요.",
+      "place": "\u0007{place}번째\u0002로 들어갑니다.",
+      "stage": "\u0003{n}/{total}판. {title}\n\u0004{mine} \u0002대 \u0004{foe}",
+      "turn": "\u0007들어가세요! \u0003{n}/{total}판. {title}\n\u0004받은 유닛: \u0002{mine}\n\u0006적: \u0002{foe}\n\u0003{tip}",
+      "next": "\u0003다음은 나입니다. \u0002지금 판을 잘 봐 두세요.",
+      "go": "\u0006적이 움직입니다!",
+      "win": "\u0007해냈습니다!",
+      "win_other": "\u0007{color} 성공!",
+      "wiped": "\u0006다 잃었습니다. \u0002이 판은 다시 해야 합니다.",
+      "timeout": "\u0006시간이 다 됐습니다. \u0002이 판은 다시 해야 합니다.",
+      "keep_lost": "\u0006지켜야 할 유닛이 죽었습니다.",
+      "hand_over": "\u0003다음 사람\u0002이 들어갑니다.",
+      "lose_other": "\u0006{color} 실패. \u0002같은 판을 다시 합니다.",
+      "left": "\u0002내 목숨 \u0004{left}개\u0002 남음",
+      "last": "\u0006내 목숨이 하나 남았습니다!",
+      "out": "\u0006목숨을 다 썼습니다. \u0002남은 사람을 응원하세요.",
+      "wave": "\u0006적이 더 옵니다!",
+      "gone": "\u0003하던 사람이 나갔습니다. \u0002같은 판을 처음부터 다시 합니다.",
+      "victory": "\u0007기지를 지켰습니다! 모두 승리!",
+      "defeat": "\u0006모두 목숨을 다 썼습니다. 기지를 빼앗겼습니다."
+    }
+  }
+}

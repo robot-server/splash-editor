@@ -7,9 +7,20 @@
         land.paint("Snow", land.near(ROAD, 1.3))          # 길을 마지막에 판다
         land.done()
 
+네모난 방이나 곧은 길은 타일로 바로 깐다. ISOM 붓과 섞어도 된다.
+
+        land.lay("Plating", [(0, 0, 63, 63)])             # 네모 [왼, 위, 오른, 아래] 칸을 바닥으로
+        land.lay("Space", [(10, 10, 50, 12)])             # 못 걷는 바닥은 그대로 벽이나 도랑이 된다
+        land.block([(5, 5, 40, 6)])                       # 건물 벽. 높이 2칸이 가장 그럴듯하다
+
 좌표의 단위는 모두 타일이다. paint 는 차례대로 덮어쓴다. ISOM 은 마름모 하나가 가로 4칸, 세로 2칸쯤이라 가장자리가 비스듬해진다.
 """
 import math
+import random
+
+import scmap
+
+FACES = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}      # 건물 벽: 앞면 왼쪽·오른쪽, 받침 왼쪽·오른쪽. zombie-survival/rooms.py 에서 가져왔다
 
 
 def away(x, y, line):
@@ -27,7 +38,7 @@ class Land:
         self.cli, self.wide, self.high = cli, design.wide, design.high
         # ISOM 마름모의 중심. x 는 짝수이고 x/2+y 도 짝수다
         self.spots = [(x, y) for y in range(self.high + 1) for x in range(0, self.wide + 1, 2) if (x // 2 + y) % 2 == 0]
-        self.kinds, self.cells = cli.terrain_types(), []
+        self.kinds, self.cells, self.tileset, self.seed = cli.terrain_types(), [], design.tileset, design.data["map"].get("seed", 1)
 
     # --- 고르기: 마름모 중심의 목록을 돌려준다. 여러 개를 + 로 더해도 된다 ---
 
@@ -62,6 +73,43 @@ class Land:
         """칠한 것을 맵에 한꺼번에 넣는다. 벽은 이 뒤에 세운다."""
         self.cli.isom_batch(self.cells)
         self.cells = []
+
+    # --- 타일로 깔기 ---
+
+    def _grid(self):
+        self.done()
+        return [list(row) for row in self.cli.tiles(0, 0, self.wide, self.high)]
+
+    def _cells(self, boxes):
+        return [(x, y) for x0, y0, x1, y1 in boxes for y in range(max(0, y0), min(self.high - 1, y1) + 1) for x in range(max(0, x0), min(self.wide - 1, x1) + 1)]
+
+    def lay(self, kind, boxes, worn=.05):
+        """평평한 바닥을 네모로 깐다. 바닥 그림은 가로 두 칸이 한 짝이라 왼쪽 끝은 짝수, 오른쪽 끝은 홀수 칸이라야 이어진다. worn 은 얼룩진 그림의 몫이다."""
+        groups = sorted(g for g, name in scmap.group_terrain_name(self.tileset).items() if name == kind)[:2]
+        if len(groups) < 2:
+            raise ValueError(f"타일로 깔 수 없는 바닥입니다: {kind}")
+        info = scmap.tileset_tiles(self.cli, self.tileset)
+        pool = scmap._pair_variants(info, *groups)
+        plain, grid = [v for v in pool if v < 5] or pool, self._grid()
+        for x, y in self._cells(boxes):
+            rng = random.Random(f"{self.seed}:{x // 2}:{y}:{kind}")
+            grid[y][x] = groups[x % 2] << 4 | rng.choice(pool if rng.random() < worn else plain)
+        self.cli.paste_tiles(0, 0, grid)
+
+    def block(self, boxes):
+        """건물 벽을 세운다. 맨 아랫줄은 받침이다. 왼쪽 끝은 짝수, 오른쪽 끝은 홀수 칸으로 잡는다. Badlands, Jungle, Desert, Ice, Twilight 에 있다."""
+        if self.tileset not in FACES:
+            raise ValueError("이 타일셋에는 건물 벽이 없습니다. 못 걷는 바닥을 lay 로 깔아 벽을 만드세요")
+        left, right, foot_left, foot_right = FACES[self.tileset]
+        info = scmap.tileset_tiles(self.cli, self.tileset)
+        solid = [v for v in range(16) if all(info.get(g << 4 | v) and not info[g << 4 | v][4] for g in (left, right))
+                 and info.get(foot_left << 4 | v) and info.get(foot_right << 4 | v)][:4]
+        grid, own = self._grid(), set(self._cells(boxes))
+        for x, y in own:
+            look = random.Random(f"{self.seed}:{x // 2}").choice(solid)
+            foot = (x, y + 1) not in own and (x, y - 1) in own
+            grid[y][x] = ((foot_right if foot else right) if x % 2 else (foot_left if foot else left)) << 4 | look
+        self.cli.paste_tiles(0, 0, grid)
 
     def walls(self, tiles, lines, corners=((0, 0),)):
         """한 칸짜리 벽을 세운다. tiles 는 못 걷는 타일 번호들, lines 는 [(x0, y0, x1, y1)], corners 는 똑같이 되풀이할 왼쪽 위 자리들.

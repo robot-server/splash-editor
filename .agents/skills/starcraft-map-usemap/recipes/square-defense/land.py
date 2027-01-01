@@ -16,7 +16,10 @@ import random
 import shutil
 
 import items
-from design import CliError, scmap
+from design import NEED, PSI, CliError, scmap
+
+NEED_LAST = {b: 1 for b in NEED.values()}
+VOID = "없음"                    # 타일로 까는 바닥에서 아무것도 없는 검은 칸
 
 
 def put(piece, size, x, y):
@@ -53,21 +56,23 @@ def places(des):
     for c in range(1, len(des.land["shops"]) + 1):
         xy = lambda x, y, c=c: shop_xy(des, c, x, y)
         for kind, n in (("shop", len(des.shop)), ("trade", len(des.trade)), ("vendor", len(des.vendor))):
-            for i, (x, y) in enumerate(s["pads"][kind][:n], 1):
+            for i, (x, y) in enumerate(s["pads"].get(kind, [])[:n], 1):
                 out[f"S{c}-{kind}{i}"] = boxed(xy, (x - 1.5, y - 1, x + 1.5, y + 1))
         for i, d in enumerate(des.shop.values(), 1):            # 도중에 닫는 가게는 견본까지 치운다
             if "until" in d:
                 x, y = s["pads"]["shop"][i - 1]
-                out[f"S{c}-show{i}"] = boxed(xy, (x - 1.5, y - 3, x + 1.5, y + 1))
-        for key in ("home", "desk", "wait_small", "wait_big"):
-            out[f"S{c}-{key}"] = boxed(xy, around(*s[key]))
+                dx, dy = s.get("sample", (0, -2))
+                out[f"S{c}-show{i}"] = boxed(xy, (min(x, x + dx) - 1.5, min(y, y + dy) - 1, max(x, x + dx) + 1.5, max(y, y + dy) + 1))
+        stops = {"home": s["home"], **({"desk": s["desk"]} if "broker" in des.crew else {}), **{f"wait_{k}": s["wait"][k] for k in des.tickets}}
+        for key, xy_ in stops.items():
+            out[f"S{c}-{key}"] = boxed(xy, around(*xy_))
     return out | items.places(des)
 
 
 def yard(des, p):
-    """p 번 마당의 (강화 건물, 차지하는 칸). 건물은 칸에 맞춰 선다. 포지는 파일런이 있어야 돌아가 둘을 맨 앞에 붙여 놓는다."""
-    names = des.buildings()
-    names = ["Protoss Pylon"] * ("Protoss Forge" in names) + sorted(names, key=lambda b: b != "Protoss Forge")
+    """p 번 마당의 (강화 건물과 그 요구 건물, 차지하는 칸). 건물은 칸에 맞춰 선다. 파일런과 그것이 있어야 도는 건물을 맨 앞에 모은다."""
+    lines = des.buildings()
+    names = sorted([*des.around(lines), *lines], key=lambda b: (b != "Protoss Pylon", b not in PSI, NEED_LAST.get(b, 0)))
     out = []
     for b, xy in zip(names, des.land["arena"]["yard"]):
         X, Y = arena_xy(des, p, *xy)
@@ -93,24 +98,85 @@ def track(des):
 
 # --- 칠하기 -------------------------------------------------------------
 
+def to_segment(x, y, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0., min(1., ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy or 1)))
+    return math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)
+
+
+def inside(d, x, y, wave=0):
+    """(x, y) 가 도형 안인가. wave 는 가장자리를 흔드는 폭(타일)이다."""
+    grow = wave * d.get("wobble", 1)
+    if d["shape"] in ("ellipse", "ring"):
+        (cx, cy), (rx, ry), p = d["at"], d["r"], d.get("power", 2)
+        far = (abs((x - cx) / rx) ** p + abs((y - cy) / ry) ** p) ** (1 / p)
+        return far * min(rx, ry) < min(rx, ry) + grow if d["shape"] == "ellipse" else abs(far - 1) * min(rx, ry) < d["width"] / 2 + grow
+    pts = d["points"]
+    pairs = list(zip(pts, pts[1:] + pts[:1])) if d["shape"] == "poly" or d.get("closed") else list(zip(pts, pts[1:]))
+    near = min(to_segment(x, y, a, b) for a, b in pairs)
+    if d["shape"] == "line":
+        return near < d["width"] / 2 + grow
+    odd = sum((a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] for a, b in pairs) % 2
+    return near > -grow if odd else near < grow
+
+
+def layers(des, rows, size):
+    """칠하기 한 묶음 → (지형, 조각 안에서 칠할 칸). 네모 목록과 도형을 섞어 적을 수 있다."""
+    amp, step, phase = des.land.get("wobble", (0, 12, 0))
+    for d in rows:
+        if isinstance(d, list):
+            yield d[0], {(x, y) for x0, y0, x1, y1 in d[1] for y in range(y0, y1 + 1) for x in range(x0 + x0 % 2, x1 + 1, 2)}
+            continue
+        wave = lambda x, y: amp * (math.sin(x * 2 * math.pi / step + phase) + math.sin(y * 2 * math.pi / (step * .8) + phase * 1.7 + x * .08)) / 2
+        yield d["terrain"], {(x, y) for y in range(size[1]) for x in range(0, size[0], 2) if inside(d, x + 1, y + .5, wave(x, y) if amp else 0)}
+
+
 def paint(des, cli):
-    ids, land = cli.terrain_types(), des.land
-    jobs = [(land.get("ground", []), [({"at": [0, 0]}, land["size"])]),
-            (land["arena"]["paint"], [(a, land["arena"]["size"]) for a in land["arenas"]]),
-            (land["shop"]["paint"], [(s, land["shop"]["size"]) for s in land["shops"]])]
-    for layers, pieces in jobs:
-        for name, rects in layers:
+    """붓(ISOM)으로 칠하고, 그 위에 tiles 를 타일로 바로 깐다."""
+    ids, land, (w, h) = cli.terrain_types(), des.land, des.land["size"]
+    whole, arenas, shops = [({"at": [0, 0]}, land["size"])], [(a, land["arena"]["size"]) for a in land["arenas"]], [(s, land["shop"]["size"]) for s in land["shops"]]
+    for rows, pieces in ((land.get("ground", []), whole), (land["arena"].get("paint", []), arenas), (land["shop"].get("paint", []), shops)):
+        for name, spots in layers(des, rows, pieces[0][1]):
             if name not in ids:
                 raise CliError(f"land: 이 타일셋에 '{name}' 지형이 없습니다. 쓸 수 있는 지형: " + ", ".join(ids))
             cells = {}
             for piece, size in pieces:
-                for x0, y0, x1, y1 in rects:
-                    for y in range(y0, y1 + 1):
-                        for x in range(x0 + x0 % 2, x1 + 1, 2):      # ISOM 은 가로 두 칸이 한 걸음
-                            X, Y = put(piece, size, x, y)
-                            # 붓의 중심이 오른쪽으로 한 걸음 치우쳐, 뒤집을 때는 두 칸을 당겨야 좌우가 맞는다
-                            cells[X - 2 * bool(piece.get("flip")), Y] = None
-            cli.isom_batch([(x, y, ids[name], 1) for x, y in cells if 0 <= x < land["size"][0] and 0 <= y < land["size"][1]])
+                for x, y in sorted(spots, key=lambda c: (c[1], c[0])):
+                    X, Y = put(piece, size, x, y)
+                    # 붓의 중심이 오른쪽으로 한 걸음 치우쳐, 뒤집을 때는 두 칸을 당겨야 좌우가 맞는다
+                    cells[X - 2 * bool(piece.get("flip")), Y] = None
+            cli.isom_batch([(x, y, ids[name], 1) for x, y in cells if 0 <= x < w and 0 <= y < h])
+    if any("tiles" in land[k] for k in ("arena", "shop")):
+        floor, grid = Floor(des, cli), cli.tiles(0, 0, w, h)
+        for rows, pieces in ((land["arena"].get("tiles", []), arenas), (land["shop"].get("tiles", []), shops)):
+            for name, spots in layers(des, rows, pieces[0][1]):
+                for piece, size in pieces:
+                    for x, y in spots:
+                        X, Y = put(piece, size, x + 2 * bool(piece.get("flip")), y)
+                        for i in (0, 1):
+                            if 0 <= X + i < w and 0 <= Y < h:
+                                grid[Y][X + i] = floor.tile(name, X + i, Y)
+        cli.paste_tiles(0, 0, grid)
+
+
+class Floor:
+    """타일로 바로 까는 바닥. 가로 두 칸이 한 짝이라 같은 번호를 쓴다(zombie-survival 의 rooms.py 에서 배움)."""
+
+    def __init__(self, des, cli):
+        era, self.seed = des.land["tileset"], des.land["dress"]["seed"]
+        tiles, self.groups = scmap.tileset_tiles(cli, era), {}
+        for g, name in sorted(scmap.group_terrain_name(era).items()):
+            self.groups.setdefault(name, []).append(g)
+        self.pool = {name: scmap._pair_variants(tiles, *g[:2]) for name, g in self.groups.items() if len(g) > 1}
+
+    def tile(self, name, x, y):
+        if name == VOID:
+            return 0
+        if not self.pool.get(name):
+            raise CliError(f"land: '{name}' 은(는) 이 타일셋에서 타일로 깔 수 없습니다. 쓸 수 있는 것: {', '.join(k for k, v in self.pool.items() if v)}, {VOID}")
+        rng, pool = random.Random(f"{self.seed}:{x // 2}:{y}:{name}"), self.pool[name]
+        plain = [v for v in pool if v < 5] or pool                    # 뒤 번호는 얼룩이나 빗금 무늬라 가끔만 쓴다
+        return self.groups[name][x % 2] << 4 | rng.choice(plain if rng.random() < .94 else pool)
 
 
 def keep_flat(des):
@@ -241,6 +307,10 @@ def survey(des, cli) -> tuple[list[str], dict]:
             if any(c in taken for c in cells):
                 bad.append(f"{p}번 구역: {b} 와(과) {next(taken[c] for c in cells if c in taken)} 자리가 겹칩니다")
             taken |= {c: b for c in cells}
+        spots = {b: ((l + r) / 2, (t + b_) / 2) for b, (l, t, r, b_) in yard(des, p)}
+        dark = [b for b in PSI if b in spots and (abs(spots[b][0] - spots["Protoss Pylon"][0]) > 8 or abs(spots[b][1] - spots["Protoss Pylon"][1]) > 5)]
+        if dark:
+            bad.append(f"{p}번 구역: {', '.join(dark)} 에 파일런 힘이 안 닿습니다. yard 의 첫 자리(파일런)에서 가로 8칸, 세로 5칸 안에 두세요")
         roads.append(road); hills.append(hill); sizes.append((len(road), len(hill)))
     for i in range(des.people):
         for j in range(i + 1, des.people):
@@ -279,8 +349,10 @@ def survey(des, cli) -> tuple[list[str], dict]:
     top = kinds.most_common()
     share = top[0][1] / sum(kinds.values()) if top else 1
     note |= {"kinds": len(top), "share": share, "loop": len(track(des)) / 32, "seats": len(stand(des))}
-    if len(top) < 4 or share > .6:
-        bad.append(f"땅이 밋밋합니다: 바닥 말고 지형 {len(top)}종, 가장 많은 것이 {share:.0%}. 네 종류 이상 쓰고 한 종류를 60% 아래로 하세요")
+    if len(top) < 2 and not des.land["dress"]["area"]:
+        bad.append("land: 한 가지 바닥만 깔린 빈 벌판입니다. 다른 지형을 섞거나 dress.area 로 장식을 놓으세요")
+    elif len(top) < 3 or share > .7:
+        des.notes.append(f"바닥이 {len(top)}종이고 한 가지가 {share:.0%} 입니다. 밋밋하지 않은지 그림으로 보세요")
     return bad, note
 
 

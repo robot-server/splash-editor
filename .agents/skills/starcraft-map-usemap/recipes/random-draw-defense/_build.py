@@ -11,7 +11,7 @@ import _options
 import _terrain
 import fix_names  # _terrain 이 스킬의 scripts 폴더를 먼저 연다
 import scmap
-from _design import (BURROW, BUTTONS, CliError, plain, LOCKDOWN, PYLON, SPIDER, STIM, STIM_COST, read_json, unit_name)  # noqa: F401
+from _design import (BURROW, CliError, LOCKDOWN, SPIDER, STIM, STIM_COST, plain, read_json, unit_name)  # noqa: F401
 from _triggers import LOCATED, loc, objectives, triggers
 
 # units.dat 의 이름 → 트리거 글이 쓰는 이름. 맵을 다시 읽어 견줄 때만 쓴다.
@@ -51,7 +51,7 @@ def load_extra(d, triggers_path, objects_path):
                 raise CliError(f"추가 트리거는 Trigger( 로 시작해야 합니다: {t[:40]!r}")
             for p in d.humans if "@P@" in t else (0,):
                 trigs.append(fill_roles(d, t.replace("@P@", str(p))))
-    names = {loc(p, k) for p in d.humans for k in [*filter(LOCATED, d.zone_boxes()), *(["lift"] if _options.lifts(d) else [])]} | set(d.common_boxes())
+    names = {loc(p, k) for p in d.humans for k in [*filter(LOCATED, d.zone_boxes()), *(f"lift{i}" for i in range(len(d.floats())))]} | set(d.common_boxes())
     locations = []
     for x in objects["locations"]:
         # zone_box 는 구역 좌표라 사람마다 하나씩, box 는 맵 좌표라 하나만 생긴다.
@@ -92,9 +92,15 @@ def build(d, path, extra=((), None)):
 def finish(d, cli, extra_trigs, objects):
     """지형이 다 된 맵에 나머지를 넣는다."""
     path = cli.path
+    for key, sound in d.text.get("sounds", {}).items():
+        try:
+            cli.run("has-asset", cli.install, sound)          # 없는 소리는 게임에서 조용히 안 난다
+        except CliError:
+            raise CliError(f"text.sounds.{key}: 설치본에 {sound} 가 없습니다. `splash-cli has-asset` 으로 있는 소리를 찾아 적으세요")
     scmap.setup_usemap_players(cli, d.players, [7, 8], d.map.get("race", "terran"), "zerg")
     for i, name in enumerate(d.text["forces"], 1):
-        cli.edit("force", "set", path, str(i), "--name", name)
+        # 시야를 나누면 남의 구역까지 처음부터 다 보인다. 설계가 바랄 때만 켠다.
+        cli.edit("force", "set", path, str(i), "--name", name, "--shared-vision", "on" if i == 2 or d.map.get("share_vision") else "off")
     cli.set_map_name(d.text["title"], d.fill(d.text["description"]))
     px = lambda v: str(round(v * 32))
 
@@ -105,6 +111,7 @@ def finish(d, cli, extra_trigs, objects):
         cli.edit("location", "add", path, *map(px, box), "--name", name)
 
     mid, boxes, common = _terrain.center, d.zone_boxes(), d.common_boxes()
+    seen = [b for k, b in d.rooms().items() if k in d.map.get("reveal", ["draw", "pick"])]
     for k, b in common.items():
         area(k, b)
     zw, zh = d.zone["size"]
@@ -114,40 +121,47 @@ def finish(d, cli, extra_trigs, objects):
             at[k] = mid(d.box(p, b))
             if LOCATED(k):
                 area(loc(p, k), d.box(p, b))
-        put("Start Location", at["hold"], p)
+        put("Start Location", at[d.anchor], p)
         put(d.unit_of("core"), at["core"], p)
-        put(d.pads["hold"], at["hold"], 12)
-        # 버튼 건물. 파일런은 한자리에 겹쳐 놓는다. 인구 때문에 버튼이 막히면 팔기도 조합도 못 한다.
-        for _ in range(d.roles["buttons"]["pylons"]):
-            put(PYLON, at["pylon"], p)
-        put(d.button("house"), at["house"], p)
-        for i, unit in enumerate(d.button_needs()):
-            put(unit, at[f"need{i}"], p)
+        for k in d.pad_kinds():
+            if k == "hold":
+                put(d.pads[k], at[k], 12)
+            elif f"do {k}" in boxes:
+                put(d.pads[k], at[f"do {k}"], 12)
+        if d.presses:
+            # 버튼 건물. 인구를 주는 건물은 한자리에 겹쳐 놓는다. 인구 때문에 버튼이 막히면 팔기도 조합도 못 한다.
+            for _ in range(d.roles["buttons"]["pylons"]):
+                put(d.food, at["pylon"], p)
+            put(d.button("house"), at["house"], p)
+            for i, unit in enumerate(d.button_needs()):
+                put(unit, at[f"need{i}"], p)
         for unit in _options.houses(d):
             put(unit, at[f"up {unit}"], p)
-            if unit in _options.lifts(d):
-                x, y = at[f"up {unit}"]
-                area(loc(p, "lift"), [x - .5, y - .5, x + .5, y + .5])
+        for i, b in enumerate(d.floats().values()):
+            x, y = mid(d.box(p, b))
+            area(loc(p, f"lift{i}"), [x - .5, y - .5, x + .5, y + .5])
         # 뽑기 방의 조종 유닛. 이것은 쓰이지 않고 늘 그 방에 남아 비콘을 밟는다.
         x, y = mid(common["desk"])
         put(d.commander, (x + (p - (d.players + 1) / 2) * 1.2, y), p)
-        # 방어 유닛을 놓기 전에도 자기 길이 다 보이게 한다.
+        # 방어 유닛을 놓기 전에도 자기 길이 다 보이게 하고, 함께 쓰는 방은 설계가 밝히라고 한 것만 보이게 한다.
         for x, y in spread(zw, zh, 9):
             put("Map Revealer", d.place(p, x, y), p)
-        put(d.pads["move"], mid(common[f"gift{p}"]), p)
-        put(d.pads["move"], mid(common[f"send{p}"]), p)
-        # 함께 쓰는 방은 모두에게 보인다
-        for x0, y0, x1, y1 in d.common["rooms"].values():
+        for x0, y0, x1, y1 in seen:
             for x, y in spread(x1 - x0, y1 - y0, 10):
                 put("Map Revealer", (x0 + x, y0 + y), p)
+        for k in (f"gift{p}", f"send{p}"):
+            if k in common:
+                put(d.pads["move"], mid(common[k]), p)
     for k, b in common.items():
         kind = {"exit": "move"}.get(k, re.sub(r"\d+$", "", k))
         if kind in ("draw", "shop", "pick", "move"):
             put(d.pads[kind], mid(b), 12)
-    for x in d.common["picks"]:                          # 고르기 견본
-        put(d.owned()[x["role"]], x["sample"], 12)
-    for i in range(1, len(d.modes) + 1):
-        put(d.pads["mode"], mid(common[f"mode{i}"]), 8)
+    for unit, spot in _terrain.samples(d, cli):          # 고르기 견본
+        put(unit, spot, 12)
+    for k in common:
+        if k.startswith("mode"):
+            put(d.pads["mode"], mid(common[k]), 8)
+
     def sign(unit, at, amount):
         """남은 양이 값과 같은 미네랄. 눌러 보면 값이 나온다."""
         put(unit, at, 12)
@@ -158,31 +172,29 @@ def finish(d, cli, extra_trigs, objects):
     for i, p in enumerate((7, 8)):
         put("Start Location", (3 + 4 * i, 3), p)
 
-    for role, unit, hp, armor in unit_settings(d):
-        st, enemy = d.stats[unit], hp is not None
-        cli.edit("unitdef", "set", path, unit, "--default", "off",
-                 "--hp", str(hp if enemy else st["hp"]), "--shields", str(0 if enemy else st["shields"]),
-                 "--armor", str(armor), "--build-time", str(st["build_time"]),
-                 "--minerals", str(st["minerals"]), "--gas", str(st["gas"]), "--name", d.name(role))
-    # 버튼은 값도 시간도 들지 않는다.
-    for k in BUTTONS:
-        st = d.stats[d.button(k)]
-        cli.edit("unitdef", "set", path, d.button(k), "--default", "off", "--hp", str(st["hp"]),
-                 "--shields", str(st["shields"]), "--armor", str(st["armor"]), "--build-time", "1",
-                 "--minerals", "0", "--gas", "0", "--name", d.name(f"btn_{k}"))
-    for kind, unit in d.pads.items():
-        cli.edit("unitdef", "set", path, unit, "--name", d.name(f"pad_{kind}"))
-    for kind, unit in _design.SIGNS.items():
-        cli.edit("unitdef", "set", path, unit, "--name", d.name(f"sign_{kind}"))
-    for unit, x in _options.houses(d).items():
+    def settings(unit, name=None, **given):
+        """유닛 설정 한 줄. 안 준 값은 원래 능력치다. 기본값을 끄지 않으면 이름도 능력치도 게임에 안 나온다."""
         st = d.stats[unit]
-        cli.edit("unitdef", "set", path, unit, "--default", "off", "--hp", str(st["hp"]), "--shields", str(st["shields"]),
-                 "--armor", str(st["armor"]), "--build-time", str(st["build_time"]), "--minerals", str(st["minerals"]),
-                 "--gas", str(st["gas"]), "--name", d.fill(x["name"]))
+        row = {k: given.get(k, st[k]) for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")}
+        cli.edit("unitdef", "set", path, unit, "--default", "off", *(str(x) for k, v in row.items() for x in ("--" + k.replace("_", "-"), v)),
+                 *(("--name", name) if name else ()))
+
+    for role, unit, hp, armor in unit_settings(d):
+        settings(unit, d.name(role), armor=armor, **({"hp": hp, "shields": 0} if hp is not None else {}))
+    # 버튼은 값도 시간도 들지 않는다.
+    for k in ("house", *d.presses) if d.presses else ():
+        settings(d.button(k), d.name(f"btn_{k}"), build_time=1, minerals=0, gas=0)
+    for k in d.pad_kinds():
+        cli.edit("unitdef", "set", path, d.pads[k], "--name", d.name(f"pad_{k}"))
+    for kind, unit in _design.SIGNS.items():
+        if f"sign_{kind}" in d.text["names"]:
+            cli.edit("unitdef", "set", path, unit, "--name", d.name(f"sign_{kind}"))
+    for unit, x in _options.houses(d).items():
+        settings(unit, d.fill(x["name"]))
     for n, x in _options.upgrades(d).items():
         cli.edit("upgrade", "set", path, str(n), "--default-costs", "off", *map(str, (
-            "--minerals", upgrade_costs(x)[0], "--mineral-factor", x["step"], "--gas", 0, "--gas-factor", 0,
-            "--time", upgrade_costs(x)[4], "--time-factor", 0)))
+            "--minerals", x["cost"], "--mineral-factor", x["step"], "--gas", 0, "--gas-factor", 0,
+            "--time", x["time"] * _options.FRAMES, "--time-factor", 0)))
     for i, m in enumerate(d.modes, 1):
         # CLI 의 프리셋 번호는 0부터, 트리거의 번호는 1부터다. 트리거의 i 번이 읽는 자리는 i - 1 이다.
         cli.edit("preset", "set", path, str(i - 1), "--hp", str(m["hp"]))
@@ -194,35 +206,25 @@ def finish(d, cli, extra_trigs, objects):
         if "resource" in x:
             cli.set_resource(len(cli.units()) - 1, x["resource"])
     for x in objects["unit_settings"]:
-        st = d.stats[x["unit"]]
-        cli.edit("unitdef", "set", path, x["unit"], "--default", "off", "--hp", str(x.get("hp", st["hp"])),
-                 "--shields", str(x.get("shields", 0)), "--armor", str(x.get("armor", st["armor"])),
-                 "--build-time", str(st["build_time"]), "--minerals", str(st["minerals"]),
-                 "--gas", str(st["gas"]), *(("--name", x["name"]) if "name" in x else ()))
+        settings(x["unit"], x.get("name"), **{"shields": 0, **{k: x[k] for k in ("hp", "shields", "armor") if k in x}})
 
     cli.apply_triggers(scmap.TRIGGER_SEP.join([*triggers(d), *extra_trigs]))
     cli.apply_briefing(scmap.briefing_text([d.fill(s) for s in d.text["briefing"]],
                                            plain(d.fill(d.text["objectives"][0])),      # 브리핑은 색이 다르게 나온다
                                            portraits=[(d.commander, 0)]))
     cli.edit("unitdef", "sync-weapons", path, cli.install)
-    patch_chk(cli, {d.weapon(r)["weapon"]: saved_damage(d, r) for r in d.defenders}, d.open_techs(), d.players,
-              [d.stats[d.button(k)]["id"] for k in BUTTONS], tops(d))
+    patch_chk(cli, {w["weapon"]: (w["damage"], _options.gain(d, w) or None) for r in d.defenders for w in d.guns(r)}, d.open_techs(), d.players,
+              [d.stats[d.button(k)]["id"] for k in d.presses], tops(d))
 
 
 def upgrade_costs(x):
-    """UPGx 에 적을 여섯 값: 미네랄, 미네랄 증가, 가스, 가스 증가, 시간, 시간 증가. 값은 지금 단계만큼 늘어난다."""
-    return x["cost"] - _options.START * x["step"], x["step"], 0, 0, x["time"] * _options.FRAMES, 0
+    """UPGx 에 적힌 여섯 값: 미네랄, 미네랄 증가, 가스, 가스 증가, 시간, 시간 증가."""
+    return x["cost"], x["step"], 0, 0, x["time"] * _options.FRAMES, 0
 
 
 def tops(d):
     """여는 업그레이드 번호 → 가장 높은 단계."""
-    return {n: _options.START + x["levels"] for n, x in _options.upgrades(d).items()}
-
-
-def saved_damage(d, role):
-    """맵에 적을 (한 발 피해, 강화 한 번에 느는 피해). 안 여는 계열은 느는 피해를 건드리지 않는다."""
-    more = _options.bonus(d, role)
-    return d.weapon(role)["damage"] - _options.START * more, more or None
+    return {n: x["levels"] for n, x in _options.upgrades(d).items()}
 
 
 def sections(cli):
@@ -253,22 +255,22 @@ def differs(d, cli, extra_trigs=()):
     def same(where, unit, what, want, got):
         if want != got:
             bad.append(f"{where} ({unit}): 설계의 {what} 는 {want} 인데 맵에는 {got} 입니다. 같은 유닛을 다른 값으로 또 적은 곳이 없는지 보세요")
-    guards = [(f"bosses 의 {b['id']}.guard", b["guard"]) for b in d.bosses if "guard" in b]
-    for where, x in [*((f"rounds 의 {r['id']}", r) for r in d.rounds), *((f"bosses 의 {b['id']}", b) for b in d.bosses), *guards]:
+    for where, x in d.foes():
         u = d.stats[x["unit"]]["id"]
         same(where, x["unit"], "hp", x["hp"], struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256)
         same(where, x["unit"], "실드", 0, struct.unpack_from("<H", unix, 1140 + u * 2)[0])
         same(where, x["unit"], "armor", x.get("armor", 0), unix[1596 + u])
     for role in d.defenders:
-        w, where = d.weapon(role), f"roles.defenders 의 {role}"
-        now, more = (struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2 + 260 * i)[0] for i in (0, 1))
-        plus = _options.bonus(d, role)
-        same(where, w["name"], "한 발 피해", w["damage"], now + _options.START * plus)
-        if plus:
-            same(where, w["name"], "강화 한 번에 느는 피해", plus, more)
+        for w in d.guns(role):
+            where, more = f"roles.defenders 의 {role}", _options.gain(d, w)
+            got = [struct.unpack_from("<H", unix, 3648 + w["weapon"] * 2 + 260 * i)[0] for i in (0, 1)]
+            same(where, w["name"], "한 발 피해", w["damage"], got[0])
+            if more:
+                same(where, w["name"], "강화 한 번에 느는 피해", more, got[1])
         if d.stims(role):
-            u = d.stats[w["name"]]["id"]
-            same(where, w["name"], "스팀팩 체력", STIM_COST * (d.stims(role) + 1), struct.unpack_from("<I", unix, 228 + u * 4)[0] / 256)
+            unit = d.owned()[role]
+            same(f"roles.defenders 의 {role}", unit, "스팀팩 체력", STIM_COST * (d.stims(role) + 1),
+                 struct.unpack_from("<I", unix, 228 + d.stats[unit]["id"] * 4)[0] / 256)
     if _options.upgrades(d):
         got = sections(cli)
         for n, x in _options.upgrades(d).items():
@@ -299,12 +301,8 @@ def spread(w, h, gap):
 def unit_settings(d):
     """(역할, 유닛, 체력, 방어력). 같은 유닛을 적도 쓰면 적의 체력과 방어력을 따른다."""
     rows = {}
-    for x in d.rounds:
+    for x in [*(g for r in d.rounds for g in d.groups(r)), *(x for b in d.bosses for x in (b, b.get("guard")) if x)]:
         rows[x["unit"]] = (x["id"], x["unit"], x["hp"], x.get("armor", 0))
-    for b in d.bosses:
-        for x in (b, b.get("guard")):
-            if x:
-                rows[x["unit"]] = (x["id"], x["unit"], x["hp"], x.get("armor", 0))
     for role, unit in [*d.owned().items(), ("core", d.unit_of("core"))]:
         n = d.stims(role) if role in d.defenders else 0
         # 못 쓰는 스팀팩 버튼이 남지 않게, 쓸 수 있는 횟수만큼만 체력을 준다.
@@ -344,7 +342,7 @@ def locked(tag, techs=(), humans=0, makes=(), ups=()) -> bytes:
     for u in ups:
         for p in range(humans):
             if u < n:
-                out[p * n + u], out[(12 + p) * n + u] = ups[u], _options.START     # 가장 높은 단계, 시작 단계
+                out[p * n + u], out[(12 + p) * n + u] = ups[u], 0     # 가장 높은 단계, 시작 단계
                 out[off + p * n + u] = 0
     for unit in makes if tag == "PUNI" else ():
         for p in range(humans):

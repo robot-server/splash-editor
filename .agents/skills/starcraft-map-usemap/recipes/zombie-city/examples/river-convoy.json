@@ -1,0 +1,154 @@
+{
+  "title": "강 건너 대피소",
+  "description": "피난민과 구호 트럭을 강 건너 대피소까지 데려갑니다.\n죽은 사람은 좀비 편이 되어 막습니다. 끝까지 살아남으세요.\n1~5인.",
+  "concept": "무기 없는 피난민 열둘과 느린 구호 트럭을 데리고 다리 셋을 건넌다. 죽은 동료는 적이 되어 앞을 막는다.",
+  "dilemmas": [
+    "트럭을 밀까, 뒤에 처진 피난민을 지킬까. 트럭은 곁에 사람이 있어야 움직인다.",
+    "몰려오는 것을 다 잡고 갈까, 끌고서라도 계속 갈까.",
+    "위험하게 앞서면 빨리 가지만, 죽으면 내가 적이 된다."
+  ],
+  "players": 5,
+  "party": 5,
+  "level": "normal",
+  "minutes": [6, 14],
+  "map": {"tileset": 4, "size": [96, 192], "floor": "Dirt", "seed": 17},
+  "land": {
+    "rooms": {
+      "camp": ["i", 34, 172, 11, 12],
+      "wharf": ["i", 62, 140, 11, 10],
+      "island": ["o", 40, 110, 20, 12],
+      "rail": ["i", 30, 78, 11, 11],
+      "tower": ["o", 64, 52, 19, 12],
+      "gate": ["i", 44, 20, 12, 12],
+      "dockside": ["i", 22, 144, 7, 8],
+      "yard": ["i", 78, 96, 7, 8]
+    },
+    "streets": [
+      ["r", 6.5, 34, 172, 58, 160, 62, 140],
+      ["r", 5.5, 62, 140, 56, 126, 40, 110],
+      ["r", 5.5, 40, 110, 30, 96, 30, 78],
+      ["r", 6.5, 30, 78, 48, 66, 64, 52],
+      ["r", 6, 64, 52, 60, 36, 44, 20],
+      ["r", 5.5, 56, 146, 22, 144],
+      ["r", 5.5, 44, 108, 78, 96]
+    ],
+    "walls": [["Water", null]],
+    "marks": [["Jungle", 0.1], ["Mud", 0.5]],
+    "paint": [["Ruins", ["i", 30, 78, 7, 7]], ["Ruins", ["i", 62, 140, 7, 6]], ["Ruins", ["i", 44, 20, 8, 8]], ["Mud", ["o", 64, 52, 9, 6]]],
+    "decor": 0.08,
+    "ruins": {"units": ["Terran Barracks", "Terran Refinery", "Terran Bunker", "Terran Engineering Bay", "Terran Starport"], "count": 18}
+  },
+  "camp": {"start": [24, 172], "army": [34, 174]},
+  "heroes": [
+    {"unit": "Terran Marine"},
+    {"unit": "Terran Medic"},
+    {"unit": "Terran Vulture"}
+  ],
+  "crew": "seat",
+  "units": {"soldier": "Gui Montag (Firebat)", "risen": "Fenix (Zealot)", "civilian": "Terran SCV", "kit": "Uraj Crystal", "wall": "Terran Academy"},
+  "army": {"Terran Civilian": 12, "Gui Montag (Firebat)": 4},
+  "lose": {"below": ["Terran Civilian", 5]},
+  "foes": {"slow": "Infested Kerrigan (Infested Terran)", "drowned": "Protoss Zealot"},
+  "small": ["slow"],
+  "stats": {
+    "Terran Marine": {"hp": 405, "armor": 1, "damage": 30},
+    "Terran Medic": {"hp": 500, "armor": 1},
+    "Terran Vulture": {"hp": 495, "armor": 1, "damage": 75},
+    "Gui Montag (Firebat)": {"hp": 900, "armor": 2, "damage": 13},
+    "Terran Civilian": {"hp": 420, "armor": 0},
+    "Fenix (Zealot)": {"hp": 1400, "armor": 1, "damage": 30},
+    "Protoss Reaver": {"hp": 9000, "armor": 3},
+    "Infested Kerrigan (Infested Terran)": {"hp": 44, "armor": 0, "damage": 9},
+    "Protoss Zealot": {"hp": 420, "armor": 1, "damage": 16},
+    "Zerg Nydus Canal": {"hp": 5200, "armor": 2},
+    "Zerg Creep Colony": {"hp": 3600, "armor": 1}
+  },
+  "names": {
+    "Terran Marine": "의용군",
+    "Terran Medic": "간호사",
+    "Terran Vulture": "오토바이 정찰대",
+    "Gui Montag (Firebat)": "소방관",
+    "Terran Civilian": "피난민",
+    "Terran SCV": "숨은 소방관",
+    "Fenix (Zealot)": "돌아선 동료",
+    "Protoss Reaver": "구호 트럭",
+    "Uraj Crystal": "약 가방",
+    "Terran Academy": "무너진 검문소",
+    "Infested Kerrigan (Infested Terran)": "느린 시체",
+    "Protoss Zealot": "물에 불은 시체",
+    "Zerg Nydus Canal": "터진 하수구",
+    "Zerg Creep Colony": "시체 더미"
+  },
+  "death": {"as": "stay", "revive": "every"},
+  "skills": [
+    {"by": {"section": "road"}, "kind": "ally", "power": 1, "every": 0, "name": "지원자", "text": "\u0007피난민 하나가 소방관을 따라나섰습니다.\u0002"},
+    {"by": {"kills": 25}, "kind": "sweep", "every": 16, "power": 3, "name": "화염병", "text": "\u0007화염병\u0002을 얻었습니다. 가까운 시체 셋에게 저절로 던집니다."},
+    {"by": {"section": "crossing"}, "kind": "guard", "every": 30, "power": 3, "name": "방독면", "text": "\u0007방독면\u0002을 썼습니다. 가끔 잠깐 동안 안 물립니다."}
+  ],
+  "sections": [
+    {
+      "id": "road", "kind": "escort", "stop": [62, 140], "loop": 70, "hunt": "mix",
+      "cargo": {"unit": "Protoss Reaver", "at": [43, 170], "push": true},
+      "nests": {"w": [24, 144], "n": [54, 124]},
+      "sleepers": [["slow", 14, [58, 160]]],
+      "kits": [[28, 166]],
+      "people": [[20, 146, 3]],
+      "clear": false,
+      "mend": true,
+      "waves": [{"at": 4, "foes": {"slow": 30}, "from": "n"}, {"at": 24, "foes": {"slow": 26, "drowned": 3}, "from": "w"}, {"at": 46, "foes": {"slow": 36}, "from": "n"}],
+      "text": {"title": "강변길", "goal": "북쪽 \u0003부두 광장\u0002까지 \u0004{cargo|을}\u0002 끌고 갑니다. \u0003곁에 서 있어야\u0002 움직입니다.", "begin": "\u0006시체들이 몰려옵니다.\u0002 한 명은 꼭 트럭 곁에 있으세요.", "done": "\u0007광장에 닿았습니다.\u0002 트럭은 여기 두고 \u0003다리\u0002부터 뚫습니다."}
+    },
+    {
+      "id": "bridge", "kind": "hold", "stop": [40, 110], "trip": [54, 125], "seconds": 90, "hunt": "lead",
+      "nests": {"n": [30, 94], "e": [78, 96], "s": [60, 134]},
+      "kits": [[28, 112]],
+      "waves": [{"at": 2, "foes": {"slow": 20}, "from": ["n", "e"], "every": 22, "times": 4}, {"at": 14, "foes": {"drowned": 3}, "from": "e", "every": 24, "times": 3}, {"at": 60, "foes": {"slow": 33}, "from": "s"}],
+      "text": {"title": "가운데 섬", "goal": "다리 건너 \u0003가운데 섬\u0002을 먼저 차지합니다. \u0004피난민\u0002도 따라갑니다.", "begin": "\u0004{clock}\u0002 동안 섬을 지키세요. \u0006피난민이 {below}명 아래가 되면 집니다.\u0002", "done": "\u0007섬을 지켰습니다.\u0002 이제 \u0003부두 광장\u0002으로 돌아가 트럭을 데려오세요."}
+    },
+    {
+      "id": "crossing", "kind": "escort", "stop": [30, 78], "loop": 60, "hunt": "mix",
+      "cargo": {"unit": "Protoss Reaver", "push": true},
+      "nests": {"s": [62, 148], "e": [78, 96], "n": [46, 67]},
+      "kits": [[38, 103]],
+      "clear": false,
+      "mend": true,
+      "waves": [{"at": 5, "foes": {"slow": 33}, "from": "e"}, {"at": 22, "foes": {"slow": 23, "drowned": 4}, "from": "n"}, {"at": 42, "foes": {"slow": 33}, "from": "s"}],
+      "text": {"title": "다리 셋", "goal": "\u0004{cargo|을}\u0002 끌고 섬을 지나 \u0003기차역\u0002까지 갑니다.", "begin": "\u0006앞뒤에서 옵니다.\u0002 트럭을 멈추지 마세요.", "done": "\u0007기차역입니다.\u0002 북동쪽 \u0003송전탑\u0002 쪽에서 계속 나옵니다."}
+    },
+    {
+      "id": "tower", "kind": "raze", "stop": [57, 55], "trip": [45, 67], "loop": 54, "hunt": "mix",
+      "nests": {"n": [62, 43]},
+      "targets": [["Zerg Nydus Canal", 75, 51], ["Zerg Creep Colony", 63, 46]],
+      "kits": [[62, 60]],
+      "mend": true,
+      "gate": [[49, 34], [70, 34]],
+      "waves": [{"at": 2, "foes": {"slow": 22}, "from": ["#0", "#1"]}, {"at": 20, "foes": {"drowned": 4}, "from": "#0"}, {"at": 34, "foes": {"slow": 25}, "from": ["#0", "#1"]}],
+      "text": {"title": "송전탑", "goal": "북동쪽 \u0003송전탑\u0002으로 가서 \u0004{target|과}\u0002 \u0004{target1|을}\u0002 부수세요.", "begin": "\u0006거기서 끝없이 나옵니다.\u0002 부순 곳에서는 안 나옵니다.", "done": "\u0007길이 조용해졌습니다.\u0002 트럭만 데려오면 \u0003대피소\u0002입니다."}
+    },
+    {
+      "id": "shelter", "kind": "escort", "stop": [44, 20], "loop": 64, "hunt": "mix",
+      "cargo": {"unit": "Protoss Reaver", "push": true},
+      "nests": {"s": [30, 92], "m": [76, 54], "n": [58, 32]},
+      "kits": [[60, 42]],
+      "waves": [{"at": 4, "foes": {"slow": 40}, "from": "s"}, {"at": 20, "foes": {"slow": 30, "drowned": 4}, "from": "m"}, {"at": 40, "foes": {"slow": 43, "drowned": 3}, "from": "n"}],
+      "text": {"title": "대피소 앞", "goal": "마지막입니다. \u0004{cargo|을}\u0002 북쪽 \u0003대피소\u0002까지 끌고 가세요.", "begin": "\u0006남은 것이 모두 옵니다!\u0002", "done": "\u0007대피소 문이 열렸습니다!\u0002"}
+    }
+  ],
+  "text": {
+    "objectives": "\u0003강 건너 대피소\u0002\n\n\u0007이기는 법\u0002\n\u0004구호 트럭\u0002과 \u0004피난민\u0002을 데리고 대피소까지 갑니다.\n\n\u0006지는 법\u0002\n피난민이 \u0004{below}명\u0002 아래가 되거나, 트럭이 부서지거나, 산 사람이 없으면 집니다.\n\n\u0003알아 둘 것\u0002\n- 트럭은 \u0004사람이 곁에 있을 때만\u0002 움직입니다.\n- 죽으면 \u0006좀비 편\u0002이 됩니다. 그때부터는 대피소를 막아야 이깁니다.\n- \u0004{hero2|은}\u0002 곁에 있는 사람을 치료합니다.\n- \u0004{kit}\u0002: 한 사람이 한 번씩 씁니다.",
+    "briefing": ["강 이쪽은 이미 늦었습니다. 대피소는 강 건너에 있습니다.", "피난민 열둘과 구호 트럭 한 대를 데려가야 합니다.", "트럭은 느리고, 피난민은 싸우지 못합니다.", "죽은 사람은 시체들 편에 섭니다."],
+    "intro": "\u0003강 건너 대피소\u0002\n\u0004피난민\u0002과 \u0004트럭\u0002을 지키세요. 할 일은 \u0004F2\u0002 에 있습니다.",
+    "board": "처치 수",
+    "forces": ["피난 행렬", "시체들"],
+    "down": "\u0006쓰러졌습니다.\u0002 다음 구역에서 다시 나옵니다.",
+    "revived": "\u0006시체들 편에서 다시 일어났습니다.\u0002 행렬을 막으세요.",
+    "turned": "\u0006이제 시체들 편입니다.\u0002 \u0004피난민\u0002과 트럭을 막아야 이깁니다.",
+    "ally_turned": "\u0006동료 하나가 돌아섰습니다.\u0002 뒤를 조심하세요.",
+    "kit": "\u0007체력이 다 찼습니다.\u0002",
+    "rescued": "\u0007소방관 {n}명을 찾았습니다.\u0002 행렬에 합류합니다.",
+    "lost_below": "\u0006피난민을 너무 많이 잃었습니다.\u0002 뒤쪽에도 한 명은 남으세요.",
+    "lost_guard": "\u0006트럭이 부서졌습니다.\u0002 붙은 것부터 떼어 내세요.",
+    "lost_all": "\u0006산 사람이 없습니다.\u0002",
+    "won": "\u0007모두 강을 건넜습니다!\u0002"
+  }
+}

@@ -1,7 +1,7 @@
 Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
 Conditions:
 	Deaths("Player 8", "Terran Barracks", Exactly, 4);
-	Bring("Player 8", "Men", "core", At least, 12);
+	Bring("Player 8", "Men", "core1", At least, 12);
 	Switch("Switch 7", not set);
 
 Actions:
@@ -13,10 +13,10 @@ Actions:
 Trigger("Player 8"){
 Conditions:
 	Deaths("Player 8", "Terran Barracks", Exactly, 4);
-	Bring("Player 8", "Men", "core", At least, 12);
+	Bring("Player 8", "Men", "core1", At least, 12);
 	Switch("Switch 7", not set);
 
 Actions:
-	Kill Unit At Location("Player 8", "Men", All, "core");
+	Kill Unit At Location("Player 8", "Men", All, "core1");
 	Set Switch("Switch 7", set);
 }

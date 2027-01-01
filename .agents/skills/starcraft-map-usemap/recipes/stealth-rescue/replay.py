@@ -57,7 +57,7 @@ class World:
         self.present, self.rng, self.speed = [f"Player {n}" for n in (range(1, people + 1) if isinstance(people, int) else people)], random.Random(seed), speed
         self.units, self.deaths, self.switch, self.score = [], collections.Counter(), {}, {}
         self.mine, self.t, self.said, self.end = {}, 0.0, collections.defaultdict(list), {}
-        self.pings = collections.defaultdict(list)
+        self.pings, self.timer = collections.defaultdict(list), 0.0
 
     # -- 묶음과 자리 --
     def who(self, group, me):
@@ -93,6 +93,8 @@ class World:
             return self.test(len(self.find(a[0], a[1], me, a[2])), a[3], a[4])
         if name == "Elapsed Time":
             return self.test(int(self.t / .672), a[0], a[1])
+        if name == "Countdown Timer":
+            return self.test(math.ceil(max(0, self.timer - self.t) / .672), a[0], a[1])
         if name == "Switch":
             return self.switch.get(a[0], False) == (a[1] == "set")
         raise ValueError(f"모르는 조건 {name}")
@@ -130,10 +132,9 @@ class World:
                 u.at, u.goal = self.middle(a[4]), None
         elif name == "Move Location":
             rows = self.find(a[0], a[1], me, a[2])
-            if rows:
-                x, y = rows[0].at
-                box = self.places[a[3]]
-                box[0], box[1] = x - box[2] / 2, y - box[3] / 2
+            x, y = rows[0].at if rows else self.middle(a[2])          # 없으면 그 로케이션의 가운데로 옮긴다
+            box = self.places[a[3]]
+            box[0], box[1] = x - box[2] / 2, y - box[3] / 2
         elif name == "Give Units to Player":
             for u in self.find(a[0], a[2], me, a[4]):
                 u.who = me if a[1] == "Current Player" else a[1]
@@ -150,7 +151,9 @@ class World:
         elif name == "Minimap Ping":
             self.pings[me].append((round(self.t, 1), a[0]))
         elif name == "Set Score":
-            self.score[me] = int(a[2])
+            self.score[me] = int(a[2]) + (self.score.get(me, 0) if a[1] == "Add" else 0)
+        elif name == "Set Countdown Timer":
+            self.timer = self.t + int(a[1]) * .672
         elif name in ("Victory", "Defeat"):
             self.end.setdefault(me, name)
 

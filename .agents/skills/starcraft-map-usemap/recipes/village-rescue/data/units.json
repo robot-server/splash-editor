@@ -27,5 +27,9 @@
   "Zerg Ultralisk": ["울트라", 5.1, [], 0, "영웅 적", "Torrasque (Ultralisk)"],
   "Torrasque (Ultralisk)": ["토라스크", 7.6, [], 0, "승급 적", null],
   "Infested Kerrigan (Infested Terran)": ["감염된 케리건", 6.0, [], 0, "적", null],
-  "Infested Duran": ["감염된 듀란", 6.0, [], 0, "적", null]
+  "Infested Duran": ["감염된 듀란", 6.0, [], 0, "적", null],
+  "Terran Siege Tank (Tank Mode)": ["탱크", 4.0, [], 0, "적", null],
+  "Edmund Duke (Tank Mode)": ["듀크 탱크", 4.0, [], 0, "적", null],
+  "Terran SCV": ["SCV", 4.9, [], 0, "적", null],
+  "Zerg Drone": ["드론", 4.9, [], 0, "적", null]
 }

@@ -5,8 +5,10 @@
     "마법과 특수 기술을 언제 쓸까: 스톰, 시즈, 러커, 마인은 자리를 먼저 잡은 쪽이 이득이다.",
     "가운데 장애물의 어느 쪽으로 돌까: 좁은 길은 근접이, 트인 쪽은 사거리가 긴 쪽이 편하다."
   ],
+  "aim": {"people": 6, "minutes": [14, 26], "difficulty": "normal"},
+  "rules": {"bracket": "knockout", "seeding": "fixed", "order": "listed", "swap": true, "after_last": "last", "fill": false, "win": "wipe", "overtime": "drain", "best_of": 1, "watch": "arenas"},
   "seats": 8,
-  "map": {"size": [128, 128], "tileset": 7},
+  "map": {"size": [128, 128], "tileset": 7, "paint": "isom"},
   "terrain": {
     "base": "Water", "path": "Dirt", "pad": "Dirt", "pad_size": [4, 2],
     "order": ["Dirt", "Crushed Rock", "Flagstones"],

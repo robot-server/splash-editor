@@ -8,7 +8,8 @@
 - 폭탄이 없을 때보다 얼마나 오래 걸리는가
 - 박자를 안 보고 가장 짧은 길로 달리면 몇 %가 사는가
 
-이것으로 목숨 안에 끝까지 깰 확률(clear)도 어림한다.
+이것으로 목숨 안에 끝까지 깰 확률도 어림한다. 한 명만 닿으면 되는 규칙은 clear 가 셈으로, 나머지 규칙과 경주는
+play 가 여러 판을 굴려서 낸다.
 
 시간의 가정: 게임은 Fastest(1프레임 42ms)이고, 하이퍼 트리거가 있으면 트리거를
 2프레임마다 본다. Wait 는 다음에 트리거를 보는 때까지 늘어난다. 한 번 더
@@ -18,6 +19,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 TILE = 32
 FRAME_MS = 42
@@ -31,8 +33,53 @@ RUNNERS = {
     "Zerg Zergling": (5.49, 16), "Terran Marine": (4.0, 20), "Terran Firebat": (4.0, 23),
     "Terran Ghost": (4.0, 22), "Terran Medic": (4.0, 20), "Protoss Zealot": (4.0, 23),
     "Zerg Hydralisk": (3.66, 23), "Protoss High Templar": (3.2, 24),
+    # 아래는 위의 유닛과 flingy.dat 번호와 그림이 같아 빠르기도 같은 영웅
+    "Devouring One (Zergling)": (5.49, 16), "Jim Raynor (Marine)": (4.0, 20), "Gui Montag (Firebat)": (4.0, 27),
+    "Samir Duran (Ghost)": (4.0, 22), "Alexei Stukov (Ghost)": (4.0, 22), "Tassadar (Templar)": (3.2, 24),
 }
 COARSEST = 5.49     # 격자 한 칸이 이보다 크지 않게 한다(픽셀). 저글링이 한 프레임에 가는 거리
+
+
+class Beat(list):
+    """걸음 (터지는 타일들, 기다리는 ms) 목록에, 박자를 세는 방식으로 돌릴 때 드는 것을 더한 것.
+
+    clocked: P7 이 판정마다 수를 세어 돌린다. Wait 를 안 쓰니 밀리지 않는다. loop: 한 바퀴의 틱 수.
+    late: 첫 폭발이 나오는 틱. spots: 틱마다 돌아다니는 장애물들의 가운데(픽셀)."""
+    clocked, loop, late = False, 0, 0
+    spots: list = []
+
+    def bursts(self) -> list[tuple[int, list]]:
+        """(틱, 터지는 타일들). 한 바퀴 안에서 걸음을 되풀이한다."""
+        out, period = [], self.period()
+        for turn in range(self.loop // period if period else 0):
+            at = self.late + turn * period
+            for tiles, wait in self:
+                out.append((at % self.loop, tiles))
+                at += ticks(wait)
+        return out
+
+    def period(self) -> int:
+        return sum(ticks(wait) for _, wait in self)
+
+
+def ticks(wait: int) -> int:
+    return max(1, math.ceil(wait / TICK_MS))
+
+
+def patrol(points: list, speed: float) -> tuple[list, list]:
+    """points(타일)를 차례로 돌고 처음 자리로 오는 장애물. (틱마다의 자리(픽셀), [(명령하는 틱, 가는 곳의 번호)]).
+
+    끝 점이 첫 점과 다르면 온 길을 되돌아온다. 꺾을 때마다 두 틱을 더 준다. 게임의 유닛은 돌아서느라 조금 늦는다."""
+    order = [*range(len(points))] + ([*range(len(points) - 2, -1, -1)] if points[0] != points[-1] else [])
+    where, orders, step = [], [], speed * TICK
+    for a, b in zip(order, order[1:]):
+        (x, y), (u, v) = (((i + .5) * TILE, (j + .5) * TILE) for i, j in (points[a], points[b]))
+        far = abs(x - u) + abs(y - v)
+        orders.append((len(where), b))
+        for t in range(math.ceil(far / step) + 2):
+            part = min(1, t * step / far)
+            where.append((x + (u - x) * part, y + (v - y) * part))
+    return where, orders
 
 
 class Field:
@@ -68,11 +115,14 @@ class Field:
         self.stand = stand
         self.start = sum(at.get(t, 0) for t in start)
         self.goal = sum(at.get(t, 0) for t in goal)
-        self.bursts, frame = [], 0
+        self.spots = []
+        if getattr(steps, "clocked", False):
+            self.ticks, self.bursts, self.spots = steps.loop, steps.bursts(), steps.spots
+            return
+        self.bursts, self.ticks = [], 0
         for tiles, wait in steps:
-            self.bursts.append((frame // TICK, tiles))
-            frame += (max(1, math.ceil(wait / TICK_MS)) + slip) * TICK
-        self.ticks = frame // TICK
+            self.bursts.append((self.ticks, tiles))
+            self.ticks += ticks(wait) + slip
 
     def where(self, i: int, j: int) -> tuple[float, float]:
         return self.x0 + i * self.cell, self.y0 + j * self.cell
@@ -81,14 +131,18 @@ class Field:
         """이 칸들이 터질 때 죽는 자리."""
         h, out = self.body / 2 + margin, 0
         for tx, ty in tiles:
-            left, right = tx * TILE - h - self.x0, (tx + 1) * TILE + h - self.x0
-            top, bottom = ty * TILE - h - self.y0, (ty + 1) * TILE + h - self.y0
-            i0, i1 = max(0, math.floor(left / self.cell) + 1), min(self.nx - 1, math.ceil(right / self.cell) - 1)
-            j0, j1 = max(0, math.floor(top / self.cell) + 1), min(self.ny - 1, math.ceil(bottom / self.cell) - 1)
-            if i0 <= i1:
-                line = (1 << i1 + 1) - (1 << i0)
-                for j in range(j0, j1 + 1):
-                    out |= line << j * self.row
+            out |= self.zone(tx * TILE - h, ty * TILE - h, (tx + 1) * TILE + h, (ty + 1) * TILE + h)
+        return out
+
+    def zone(self, left: float, top: float, right: float, bottom: float) -> int:
+        """유닛 가운데가 이 네모(픽셀) 안에 있는 자리."""
+        out, left, right, top, bottom = 0, left - self.x0, right - self.x0, top - self.y0, bottom - self.y0
+        i0, i1 = max(0, math.floor(left / self.cell) + 1), min(self.nx - 1, math.ceil(right / self.cell) - 1)
+        j0, j1 = max(0, math.floor(top / self.cell) + 1), min(self.ny - 1, math.ceil(bottom / self.cell) - 1)
+        if i0 <= i1:
+            line = (1 << i1 + 1) - (1 << i0)
+            for j in range(j0, j1 + 1):
+                out |= line << j * self.row
         return out
 
     def safe(self, slack: int, margin: float) -> list[int]:
@@ -98,6 +152,13 @@ class Field:
             keep = ~self.hit(tiles, margin)
             for shift in range(-slack, slack + 1):
                 table[(tick + shift) % self.ticks] &= keep
+        # 돌아다니는 장애물은 따라다니는 한 칸짜리 로케이션에 닿으면 죽인다. 늦고 빠른 것까지 4픽셀 넉넉히 잡는다
+        h = TILE / 2 + self.body / 2 + margin + 4
+        for tick, spots in enumerate(self.spots):
+            for x, y in spots:
+                keep = ~self.zone(x - h, y - h, x + h, y + h)
+                for shift in range(-slack, slack + 1):
+                    table[(tick + shift) % self.ticks] &= keep
         return table
 
     def move(self, here: int) -> int:
@@ -187,7 +248,7 @@ class Field:
 def measure(floor: set, start: set, goal: set, steps: list, runner: str, pace: float = 1.0) -> dict:
     """스테이지 하나의 숫자. 못 건너면 slack 이 -1 이다."""
     worst, ratios, dashes, longest = 99, [], [], 0
-    for slip in (0, 1):
+    for slip in (0,) if getattr(steps, "clocked", False) else (0, 1):
         field = Field(floor, start, goal, steps, runner, slip, pace=pace)
         slow = Field(floor, start, goal, steps, runner, slip, 0.9, pace)
         slack = -1
@@ -247,3 +308,68 @@ def clear(chances: list[float], beacons: list[int], lives: int, people: int, tog
                 after[n - go + arrive] = after.get(n - go + arrive, 0) + p * q
         left = after
     return sum(left.values())
+
+
+def play(chances: list, times: list, beacons: list[int], lives: int, people: int, rule: dict, runs: int = 3000) -> dict:
+    """한 명만 닿으면 되는 규칙 말고 나머지. 여러 판을 굴려 (깬 몫, 걸린 분의 가운데 값, 한 사람이 죽은 수의 평균)을 낸다.
+
+    chances 는 스테이지마다 한 번에 건널 확률, times 는 (구경하는 ms, 건너는 ms). lives 가 -1 이면 끝없이 다시 나온다.
+    rule: need(사람 수) 는 와야 하는 사람 수(None 이면 살아 있는 사람 모두), short 는 모자랄 때 'go' 나 'lose',
+    race 면 저마다 따로 달린다, back 은 경주에서 죽었을 때 'beacon' 이나 'pad', limit 은 제한 시간(분, 없으면 0).
+    저마다 따로 시도하고, 몸이 여럿이면 하나씩 보낸다고 친다. 함께 갈 때 걸리는 시간은 가장 늦은 사람의 것이다."""
+    rng, won, minutes, deaths = random.Random(20270101), 0, [], 0
+    last = len(chances)
+    limit = rule.get("limit") or math.inf
+
+    def attempt(n: int, tries: float) -> tuple[bool, int, float]:
+        """(닿았나, 잃은 몸, 걸린 ms)"""
+        lost, spent = 0, times[n][0]
+        while tries > lost:
+            if rng.random() < chances[n]:
+                return True, lost, spent + times[n][1]
+            lost, spent = lost + 1, spent + times[n][1] * rng.random()
+        return False, lost, spent
+
+    for _ in range(runs):
+        if rule.get("race"):
+            best = math.inf
+            for _ in range(people):
+                n = home = lost = 0
+                spent, seen = 0.0, -1
+                while n < last:
+                    if n > seen:                    # 처음 보는 길만 구경한다
+                        spent, seen = spent + times[n][0], n
+                    if beacons[n] or rule["back"] == "pad":
+                        home = n
+                    if rng.random() < chances[n]:
+                        spent, n = spent + times[n][1], n + 1
+                        continue
+                    spent, n, lost = spent + times[n][1] * rng.random(), home, lost + 1
+                    if 0 <= lives < lost or lost > 2000:
+                        spent = math.inf
+                        break
+                deaths += lost
+                best = min(best, spent)
+            won += best / 60000 <= limit
+            minutes.append(best / 60000)
+            continue
+        body = [math.inf if lives < 0 else 1 + lives] * people
+        spent, ok = 0.0, True
+        for n in range(last):
+            if beacons[n]:
+                body = [math.inf if lives < 0 else beacons[n] + lives] * people
+            here, slow = 0, 0.0
+            for i, b in enumerate(body):
+                if b:
+                    done, lost, took = attempt(n, b)
+                    body[i], here, slow = b - lost, here + done, max(slow, took)
+                    deaths += lost
+            spent += slow
+            need = rule["need"](people) if rule.get("need") else 1
+            if not here or here < need and rule.get("short") == "lose" or spent / 60000 > limit:
+                ok = False
+                break
+        won += ok
+        minutes.append(spent / 60000)
+    minutes.sort()
+    return {"win": won / runs, "minutes": minutes[len(minutes) // 2], "deaths": deaths / runs / people}

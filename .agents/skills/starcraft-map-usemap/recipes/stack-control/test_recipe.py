@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""배운 맵 없이 도는 시험: python3 test_recipe.py [갈래 ...]   갈래: rules flow bad land build skill
+"""배운 맵 없이 도는 시험: python3 test_recipe.py [갈래 ...]   갈래: rules flow land build skill
 갈래마다 따로 돌 수 있다. 아무것도 안 주면 모두 돈다. SPLASH_CLI, SC_INSTALL 이 필요하다."""
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import flow  # noqa: E402
 import land  # noqa: E402
 
 ICE, POND = (os.path.join(HERE, "examples", n) for n in ("ice-bend.json", "jungle-pond.json"))
+DOORS, CANYON = (os.path.join(HERE, "examples", n) for n in ("space-doors.json", "desert-canyon.json"))
 PASSES = os.path.join(HERE, "examples", "options", "passes.json")
 SCRIPTS = os.path.join(HERE, "..", "..", "scripts")
 
@@ -44,27 +45,32 @@ def spoiled(change, path=ICE) -> str:
 # --- rules: 설계의 칸 ---
 
 def test_rules():
-    for path in (ICE, POND, PASSES):
+    for path in (ICE, POND, PASSES, DOORS, CANYON):
         assert not recipe.faults(plan.load(path)), path
     cases = {
-        "공중": lambda d: [r.update(foes=[f for f in r["foes"] if f["unit"] not in ("muta", "wraith", "guardian", "cruiser")] or [{"unit": "ling", "count": 7 + n}])
-                         for n, r in enumerate(d["rounds"])],
-        "세 종족": lambda d: d["shop"].update(goods=[g for g in d["shop"]["goods"] if g["unit"] not in ("zealot",)]),
+        "공중 적이 오는데": lambda d: d["shop"].update(goods=[g for g in d["shop"]["goods"] if g["unit"] in ("ling", "zealot", "ultra")], upgrades=d["shop"]["upgrades"][3:4], supply={"zerg": 32, "protoss": 32}),
         "8의 배수": lambda d: d["shop"]["supply"].update(terran=30),
-        "팔 수 없습니다": lambda d: d["shop"]["goods"].append({"unit": "wraith", "price": 20}),
-        "숨은 유닛": lambda d: d["units"]["boss"].update(unit="Protoss Dark Templar"),
+        "건물에서 못 뽑습니다": lambda d: d["shop"]["goods"].append({"unit": "cruiser", "price": 20}),
+        "서 있기만": lambda d: d["units"]["boss"].update(unit="Zerg Lurker"),
         "한 칸으로 합치세요": lambda d: d["units"].update(twin={"unit": "Terran Marine", "name": "쌍둥이"}),
         "모르는 칸": lambda d: d.update(speed=3),
-        "라운드는 12~30개": lambda d: d.update(rounds=d["rounds"][:5]),
+        "level 은": lambda d: d.update(level="아무거나"),
+        "라운드는 3~60개": lambda d: d.update(rounds=d["rounds"][:2]),
         "와 같습니다": lambda d: d["rounds"][4].update(foes=copy.deepcopy(d["rounds"][5]["foes"])),
-        "마리는 한곳에": lambda d: d["rounds"][4]["foes"][0].update(count=70),
+        "한꺼번에 못 나옵니다": lambda d: d["rounds"][4]["foes"][0].update(count=70),
+        "gates 에 없습니다": lambda d: d["rounds"][4]["foes"][0].update(gate="뒤"),
+        "text.wave 를 적어야": lambda d: d["rounds"][4].update(more=[{"after": 20, "foes": [{"unit": "ling", "count": 5}]}]),
+        "text.retry 를 적어야": lambda d: d["rules"].update(lives=3, retry_gas=50),
+        "가장 싼 유닛도 못": lambda d: d["rules"].update(lives=3, retry_gas=1),
+        "비콘 옆 자리": lambda d: d["shop"]["goods"][0].update(at=[10, 10]),
         "모르는 자리표": lambda d: d["text"].update(cleared="가스 {gas} {money}"),
         "지는 조건은 빨강": lambda d: d["text"].update(goal=d["text"]["goal"].replace("\x06", "")),
         "조사를 둘 다": lambda d: d["text"].update(lost="유닛을(를) 잃었습니다"),
         "파일런에서 멀어": lambda d: d["land"]["shop"].update(protoss={"at": [26, 12], "wide": 24}, zerg={"at": [27, 5], "wide": 12}),
         "겹칩니다": lambda d: d["land"]["shop"].update(zerg={"at": [8, 5], "wide": 13}),
         "x/2+y": lambda d: d["land"]["seats"].__setitem__(0, [0, 1]),
-        "절반을 넘습니다": lambda d: [u.pop(k, None) for u in d["units"].values() for k in ("hp", "damage", "shields", "armor", "siege", "bonus")],
+        "없는 지형입니다": lambda d: d["land"]["seat"].update(floor="tile:Lawn"),
+        "extras 는": lambda d: d["shop"].update(extras={"stim": 20}),
         "쓸모없는 버튼": lambda d: d["shop"]["upgrades"].append({"line": 5, "name": "방패", "price": 9, "more": 1, "max": 3})
         or d["shop"].update(goods=[g for g in d["shop"]["goods"] if g["unit"] not in ("zealot", "dragoon")]),
     }
@@ -73,7 +79,7 @@ def test_rules():
         assert need in got, f"'{need}' 로 거절되어야 하는데: {got or '통과했다'}"
     # 여러 잘못을 한 번에 모두 알려 준다
     both = spoiled(lambda d: (d["text"].update(lost=""), d["rounds"][3]["foes"][0].update(count=70)))
-    assert "text.lost" in both and "한곳에" in both, both
+    assert "text.lost" in both and "한꺼번에" in both, both
     # 예시를 베껴 이름만 고친 설계
     with tempfile.TemporaryDirectory() as folder:
         d = raw()
@@ -82,6 +88,83 @@ def test_rules():
         with open(path, "w", encoding="utf-8") as f:
             json.dump(d, f)
         assert "examples/ice-bend.json 과 같습니다" in str(plan.Rejected({"x": plan.fresh(plan.load(path))}))
+        d["bend"] = {"similar": "얼음 맵이랑 똑같은데 이름만 바꿔 줘"}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        assert not plan.fresh(plan.load(path)), "사용자가 바란 닮은 맵은 만들어야 한다"
+
+
+def test_asks():
+    """사용자가 할 법한 말이 코드를 안 고치고 설계만으로 된다. 글, 규칙, 땅의 칸과 트리거까지 본다(난이도는 수치를 새로 맞춰야 한다)."""
+    keep = lambda d, *names: d["shop"].update(goods=[g for g in d["shop"]["goods"] if g["unit"] in names])
+    say = lambda d, **kw: d["text"].update(kw)
+    drop = lambda d: [d["units"].pop(k) for k in list(d["units"]) if k not in {g["unit"] for g in d["shop"]["goods"]} | {f["unit"] for r in d["rounds"] for f in plan.every_foe(r)}]
+
+    def terran(d):                                    # "테란만 나오는 맵으로"
+        keep(d, "marine", "medic", "goliath", "tank")
+        d["shop"].update(upgrades=d["shop"]["upgrades"][:3], supply={"terran": 80})
+        [d["land"]["shop"].pop(k) for k in ("zerg", "protoss", "overlords")]
+        drop(d)
+
+    def ground(d):                                    # "지상전만, 보스 없이"
+        fly = {k for k, u in d["units"].items() if army.stats()[u["unit"]]["flyer"]} | {"boss"}
+        for n, r in enumerate(d["rounds"]):
+            r["foes"] = [f for f in r["foes"] if f["unit"] not in fly] or [{"unit": "ling", "count": 9 + n}]
+        drop(d)
+
+    def split(d):                                     # "두 번에 나눠서, 뒤에서도 오게"
+        d["land"]["seat"]["gates"] = {"뒤": [36, 16, 6, 6]}
+        d["rounds"][3]["more"] = [{"after": 25, "foes": [{"unit": "ling", "count": 6, "gate": "뒤"}]}]
+        say(d, then=", 이어서 {foes}", wave="\x06또 옵니다!\x02 {foes}")
+
+    def boss_last(d):                                 # "보스는 부하가 다 죽으면 나오게"
+        last = d["rounds"][-1]
+        boss = [f for f in last["foes"] if f["unit"] == "boss"]
+        last.update(foes=[f for f in last["foes"] if f not in boss], more=[{"after": "clear", "foes": boss}])
+        say(d, then=", 다 잡으면 {foes}", wave="\x06나왔습니다!\x02 {foes}")
+
+    def beacon(d):                                    # "비콘에 올라서 사게"
+        d["land"]["shop"].update(size=[58, 28], places={})
+        d["shop"]["goods"] = [{"unit": "marine", "price": 9, "at": [46, 22]}, *[g for g in d["shop"]["goods"] if g["unit"] != "marine"]]
+        d["text"]["beacons"]["buy"] = "소총병 사기"
+        say(d, short="\x06가스가 모자랍니다.\x02 {price} 필요", price="값")
+
+    def lives(d):                                     # "목숨 세 개 줘, 30초 지나면 저절로 시작하게"
+        d["rules"].update(lives=3, retry_gas=60, prep=30)
+        say(d, retry="\x06목숨이 줄었습니다.\x02 {left}번 남았습니다.", soon="\x03{seconds}초 뒤\x02 시작합니다.")
+
+    def reward(d):                                    # "킬마다 돈을 주고, 안 잃으면 보너스, 5라운드 깨면 영웅 하나"
+        d["pay"] = {"kills": {"points": 300, "gas": 1}, "flawless": 10}
+        d["units"]["hero"] = {"unit": "Fenix (Dragoon)", "name": "떠돌이 드라군"}
+        d["rounds"][4]["reward"] = {"units": [["hero", 1]], "heal": True}
+        say(d, reward="\x07{units}\x02 합류", flawless="\x07안 잃었습니다.\x02 가스 {gas}")
+
+    def short(d):                                     # "8라운드짜리 짧고 아주 쉽게"
+        d.update(level="쉬움", rounds=d["rounds"][:7] + d["rounds"][-1:])
+        drop(d)
+
+    def square(d):                                    # "우주 기지로 네모나게"
+        L, F = d["land"], "tile:Platform"
+        L.update(tileset="space", base="void")
+        L.pop("ground", None)
+        L["seat"].update(floor=F, shape=[{"rect": [2, 2, 58, 30]}], paint=[{"terrain": "tile:Plating", "shape": [{"rect": [20, 8, 20, 18]}]}])
+        L["seat"].pop("holes", None)
+        L["shop"].update(floor=F, paint=[])
+
+    def stealth(d):                                   # "다크 템플러랑 레이스도 팔아 줘", "유닛은 원래 스타 그대로"
+        for u in d["units"].values():
+            [u.pop(k, None) for k in ("hp", "shields", "armor", "damage", "bonus", "siege")]
+        d["units"].update(dark={"unit": "Protoss Dark Templar", "name": "다크"})
+        d["shop"]["goods"] += [{"unit": "dark", "price": 25}, {"unit": "wraith", "price": 25}]
+
+    for ask in (terran, ground, split, boss_last, beacon, lives, reward, short, square, stealth):
+        d = raw()
+        ask(d)
+        ready = plan.prepare(d, os.path.realpath(ICE))
+        why = recipe.faults(ready)
+        rest = {k: [x for x in v if "상점" not in x and "shop." not in x] if k == "land.shop" else v for k, v in why.items()}      # 건물이 늘면 자리는 새로 잡아야 한다
+        assert not any(rest.values()), (ask.__name__, why)
+        assert "Trigger(" in recipe.triggers(ready), ask.__name__
 
 
 def test_words():
@@ -249,6 +332,82 @@ def test_flow_leave():
     assert b.bank[4]["ore"] == 2 and not b.result, "남은 사람의 판이 이어지지 않는다"
 
 
+def test_flow_doors():
+    """비콘으로 사기, 나뉘어 오는 적, 목숨, 사는 시간, 시간 제한, 잡은 만큼 받는 가스."""
+    d, b = board(DOORS, (3,))
+    name = {k: u["unit"] for k, u in d["units"].items()}
+    first = next(iter(d["cost"].values()))
+    kind, many = name[first["units"][0][0]], first["units"][0][1]
+
+    def buy(k):
+        b.units[3]["wait3"][plan.STARTER], b.units[3][f"buy{k} 3"][plan.STARTER] = 0, 1
+        b.cycle()
+    buy(0)
+    assert b.bank[3]["gas"] == d["start_gas"] - first["price"] and b.units[3]["muster3"][kind] == many
+    assert b.units[3]["wait3"][plan.STARTER] == 1, "시민이 제자리로 안 돌아왔다"
+    b.bank[3]["gas"] = 0
+    buy(0)
+    assert b.units[3]["muster3"][kind] == many and b.bank[3]["gas"] == 0
+    # 사는 시간이 지나면 저절로 시작한다
+    b.cycle(recipe.ticks(d["rules"]["prep"]) + 4)
+    r = d["rounds"][0]
+    assert foes(b, 3) == sum(f["count"] for f in r["foes"]), "저절로 안 시작했다"
+    slay(b, 3)
+    b.cycle(2)
+    assert foes(b, 3) == sum(f["count"] for f in r["more"][0]["foes"]) and b.bank[3]["ore"] == 1, "앞을 다 잡으면 다음 무리가 와야 한다"
+    b.score[3] = d["pay"]["kills"]["points"] * 5
+    b.cycle(3)
+    assert b.bank[3]["gas"] == 5 * d["pay"]["kills"]["gas"]
+    slay(b, 3)
+    b.cycle(3)
+    assert b.bank[3]["ore"] == 2 and b.bank[3]["gas"] == 5 + r["gas"]
+    # 시간이 되면 앞 무리가 남아 있어도 온다
+    go(b, 3)
+    b.cycle(8)
+    before = foes(b, 3)
+    b.cycle(recipe.ticks(d["rounds"][1]["more"][0]["after"]))
+    assert foes(b, 3) > before
+    # 전멸하면 목숨이 줄고 같은 라운드를 다시 한다. 시간이 넘어도 그렇다. 셋째에는 진다
+    b.units[3]["muster3"][kind] = 0
+    gas = b.bank[3]["gas"]
+    b.cycle(8)
+    assert not b.result and b.bank[3]["ore"] == 2 and foes(b, 3) == 0 and b.bank[3]["gas"] == gas + d["rules"]["retry_gas"]
+    b.units[3]["muster3"][kind] = 4
+    go(b, 3)
+    b.cycle(recipe.ticks(d["rules"]["limit"]) + 6)
+    assert not b.result and b.deaths[3, recipe.slots(d)["life"]] == 0 and foes(b, 3) == 0, "시간이 넘으면 목숨이 준다"
+    go(b, 3)
+    b.cycle(recipe.ticks(d["rules"]["limit"]) + 6)
+    assert b.result == {3: "Defeat"}, b.result
+
+
+def test_flow_canyon():
+    """먼저 끝낸 사람이 이기는 판, 안 잃은 보너스, 보상 유닛, 서 있는 적."""
+    d, b = board(CANYON, (1, 3))
+    unit = d["units"][next(iter(d["value"]))]["unit"]
+    b.units[3]["muster3"][unit] = b.units[1]["muster1"][unit] = 4
+    gas = d["start_gas"]
+    ally = d["units"][d["rounds"][3]["reward"]["units"][0][0]]["unit"]
+    for n, r in enumerate(d["rounds"]):
+        go(b, 1)
+        b.cycle(7)
+        lost = n % 2                                  # 한 번 걸러 하나씩 잃는다
+        b.deaths[1, unit] += lost
+        for _ in plan.waves(r):
+            slay(b, 1)
+            b.cycle(2)
+        b.cycle(2)
+        gas += r.get("gas", 0) + (0 if lost or "gas" not in r else d["pay"]["flawless"])
+        assert b.bank[1]["gas"] == gas, (n + 1, b.bank[1]["gas"], gas)
+        assert b.units[1]["muster1"][ally] == int(n >= 3)
+    assert b.result == {1: "Victory", 3: "Defeat"}, b.result
+    # 서 있는 적은 움직이라는 명령을 안 받는다
+    rows = recipe.orders(d, "Player 1")
+    wait = {(n, d["units"][f["unit"]]["unit"]) for n, r in enumerate(d["rounds"], 1) for f in plan.every_foe(r) if f.get("move") == "stand"}
+    moved = {(int(c[0].split(", ")[2]), u) if c else (n, u) for c, u in rows for n in range(1, len(d["rounds"]) + 1)}
+    assert not wait & moved, wait & moved
+
+
 def test_flow_passes():
     d, b = board(PASSES)
     opt = d["options"]["passes"]
@@ -285,11 +444,11 @@ def test_land():
 # --- build ---
 
 def test_build():
-    """세 설계가 맵이 되고, 공통 검사를 통과하고, 서로 거의 안 겹친다."""
+    """다섯 설계가 맵이 되고, 공통 검사를 통과하고, 서로 거의 안 겹친다."""
     import scmap
     with tempfile.TemporaryDirectory() as folder:
         made = []
-        for path in (ICE, POND, PASSES):
+        for path in (ICE, POND, PASSES, DOORS, CANYON):
             out = os.path.join(folder, os.path.basename(path)[:-5] + ".scx")
             recipe.build(plan.load(path), out)
             made.append(out)
@@ -299,6 +458,18 @@ def test_build():
                 assert r.returncode == 0, f"{name} {path}\n{r.stdout}{r.stderr}"
             eud = subprocess.run([scmap.find_cli(), "eud", "list", out], capture_output=True, text=True, stdin=subprocess.DEVNULL)
             assert "Memory" not in eud.stdout and "EUD" not in recipe.triggers(plan.load(path)), eud.stdout
+            # 한 사람에게 처음부터 보이는 곳은 제 상점과 제 싸움터뿐이다. 남의 것까지 보는 것은 watch 가 always 인 설계만이다
+            d, seen = plan.load(path), recipe.seen(out)
+            L = d["land"]
+            mine = lambda p: [(*L["shops"][p - 1], *L["shop"]["size"])] + ([(*L["seats"][p - 1], *L["seat"]["size"])] if d["rules"]["light"] == "field" else [])
+            for p, share in seen.items():
+                # 리빌러는 제 칸의 가장자리에서 SIGHT 칸까지 넘겨 보인다
+                most = sum((w + 2 * recipe.SIGHT) * (h + 2 * recipe.SIGHT) for *_, w, h in mine(p)) / (L["size"][0] * L["size"][1])
+                assert (share > .1) and (d["rules"]["watch"] == "always" or share <= min(most, .35)), f"{path}: P{p} 에게 {share:.0%} 가 보인다"
+        # 세력이 시야를 나누면 잡아낸다
+        leak = os.path.join(folder, "leak.scx")
+        subprocess.run([scmap.find_cli(), "force", "set", made[0], "1", "--shared-vision", "on", "-o", leak], check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        assert min(recipe.seen(leak).values()) > .8 and any("시야" in w for w in recipe.differences(leak, plan.load(ICE)))
         # 같은 설계는 같은 맵이 된다
         again = os.path.join(folder, "again.scx")
         recipe.build(plan.load(ICE), again)
@@ -313,7 +484,7 @@ def test_build_extra():
     d = plan.load(ICE)
     with tempfile.TemporaryDirectory() as folder:
         out = os.path.join(folder, "more.scx")
-        recipe.build(d, out, [extra], recipe.more_places(["fountain=30,10,4,4"], d), recipe.more_units(["Protoss Shield Battery@32,12,12"], d))
+        recipe.build(d, out, [extra], recipe.more_places(["fountain=30,10,4,4"], d), recipe.more_units(["Protoss Shield Battery@32,8,12", "Vespene Geyser@36,8,12=10"], d))
         r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "check_map.py"), out], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout
     for bad in ("Zerg Zergling@3,3,8", "없는 유닛@3,3,1"):
@@ -333,7 +504,7 @@ def test_skill_easy_and_hard():
         for r in d["rounds"][:-1]:
             r["gas"] = round(r["gas"] * scale)
         ready = plan.prepare(d)
-        why = campaign.problems(ready, campaign.survey(ready, 8, again=0))
+        why, _ = campaign.problems(ready, campaign.survey(ready, 8, again=0))
         assert any(need in w for w in why), (scale, why)
 
 
@@ -344,7 +515,7 @@ def test_skill_one_unit():
     d["shop"]["supply"]["terran"] = 96
     d["units"]["marine"]["hp"] = 90
     ready = plan.prepare(d)
-    why = campaign.problems(ready, campaign.survey(ready, 8, again=0))
+    why, _ = campaign.problems(ready, campaign.survey(ready, 8, again=0))
     assert any("소총병만 사도" in w or "테란만 사도" in w for w in why), why
 
 
@@ -360,7 +531,7 @@ def test_skill_micro():
             side.gas = 10 ** 6
             for _ in range(20):
                 side.buy("marine")
-            foe = [army.One(army.spec("Protoss Zealot", d["units"]["zealot"], False)) for _ in range(9)]
+            foe = [(0, [(army.spec("Protoss Zealot", d["units"]["zealot"], False), 9, (d["field"][1], 0), False)])]
             army.fight(side.army, foe, *d["field"], hand, random.Random(seed))
             total += len(side.army)
         left.append(total)
@@ -374,7 +545,7 @@ def test_skill_damage():
     assert army.bite((9, 3, army.FACTOR[2]), small) == 24 and army.bite((9, 3, army.FACTOR[2]), big) == 6
 
 
-GROUPS = {"rules": "test_rules test_words", "flow": "test_flow_", "land": "test_land", "build": "test_build", "skill": "test_skill_"}
+GROUPS = {"rules": "test_rules test_words test_asks", "flow": "test_flow_", "land": "test_land", "build": "test_build", "skill": "test_skill_"}
 
 if __name__ == "__main__":
     want = sys.argv[1:] or list(GROUPS)

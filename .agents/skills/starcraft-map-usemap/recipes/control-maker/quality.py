@@ -1,4 +1,4 @@
-"""최소 품질 검사. 어긋난 것을 한꺼번에, 설계의 어느 칸을 고칠지까지 돌려준다. 기준의 근거는 NOTES.md 에 있다."""
+"""최소 품질 검사. 못 노는 것만 거절하고, 취향이나 난이도의 기울기는 알려 주기만 한다. 까닭은 NOTES.md 에 있다."""
 from __future__ import annotations
 
 import collections
@@ -6,84 +6,24 @@ import math
 import re
 import string
 
+import design as form
 import fight
 import ground
 from ground import SIDES, arena, box_of, scmap, start_spot
 
-MOST_PEOPLE, MOST_ROSTER, MOST_UNITS, MOST_PLACES = 6, 20, 1500, 254
+MOST_PEOPLE, MOST_ROSTER, MOST_UNITS, MOST_PLACES, MOST_SCORE = 6, 24, 1500, 254, 40
 LONGEST_LINE = 46
-BEST, SHARE, BLIND, SINGLE = .7, (.08, .75), .6, .3          # 판마다: 가장 나은 부대, 이기는 부대의 비율, 아무거나, 한 종류만
-RUN = (.45, .98)                                             # 잘하는 사람이 혼자 끝까지 갈 확률
-LAZY = .2                                                    # 아무거나 뽑아 어택땅으로 끝까지 갈 확률
-SOLO_MINUTES, PARTY_MINUTES, STALE = (10, 60), (5, 75), .4
-
-COMMON = {"lives", "cap", "make", "fight", "ready", "max_turns", "boards"}
-MESSAGES = {
-    "your_turn": set(), "their_turn": {"color"}, "solo_rule": set(), "solo_board": {"n", "name", "foe", "purse"},
-    "foe_fixed": set(), "not_foe": set(), "full": set(), "not_ready": set(), "cleared_mine": set(), "cleared_foe": set(),
-    "ground": {"name"}, "flip0": set(), "flip1": set(), "late": set(), "late_solo": set(), "late_other": {"color"}, "ready": set(),
-    "clear": set(), "wiped": set(), "time_up": set(), "gave_up": set(), "solo_fail": set(), "solo_clear": set(), "kept": set(),
-    "lost_life": set(), "own_trap": set(), "nobody": set(), "out": set(), "win": set(), "lose": set(), "tie": set(),
-    "solo_win": set(), "solo_lose": set()}
-LABELS = ("civilian", "start_spot", "button", "to_mine", "to_foe", "start", "clear_mine", "clear_foe", "ground", "flip", "give_up", "supply")
-SHAPE = {
-    "concept": str, "choices": list, "people": int, "map": {"size": list, "tileset": int},
-    "terrain": {"base": str}, "grounds": list, "roster": dict, "solo": {"boards": list},
-    "hall": {"box": list, "floor": str, "shop": list, "yard": list, "pen_mine": list, "pen_foe": list, "supply": list,
-             "console": list, "seats": list, "give_up": list, "buttons": {b: list for b in ground.BUTTONS}},
-    "rules": {k: int for k in ("lives", "cap", "make", "ready", "fight", "rest", "max_turns")},
-    "text": {"title": str, "description": str, "objectives": str, "briefing": list, "board": str, "colors": list,
-             "forces": {"people": str, "computer": str}, "names": dict, "labels": {k: str for k in LABELS},
-             "messages": {k: str for k in MESSAGES}}}
-MAY = {"": {"decor"}, "terrain": {"order", "under", "shapes"}, "hall": {"shop_floor", "pen_floor", "mine_floor", "foe_floor", "pad_width"}}
-GROUND = {"name": str, "size": list, "at": list, "a": list, "b": list, "look": {"shape": str, "floor": str}}
-BOARD = {"name": str, "foe": dict, "purse": int, "ground": int}
-
-
-def shape(d: dict) -> list[str]:
-    """칸이 다 있고 꼴이 맞는지."""
-    bad = []
-
-    def walk(at, want, got, may=()):
-        if isinstance(want, dict):
-            if not isinstance(got, dict):
-                bad.append(f"{at}: 묶음({{ }})이어야 합니다")
-                return
-            for k, v in want.items():
-                if k not in got:
-                    bad.append(f"{at + '.' if at else ''}{k}: 빠졌습니다")
-                else:
-                    walk(f"{at + '.' if at else ''}{k}", v, got[k], MAY.get(f"{at + '.' if at else ''}{k}", ()))
-            bad.extend(f"{at + '.' if at else ''}{k}: 모르는 칸입니다" for k in got if k not in want and k not in may)
-        elif not isinstance(got, want) or isinstance(got, bool):
-            bad.append(f"{at}: {want.__name__} 이어야 합니다")
-
-    walk("", SHAPE, d, MAY[""])
-    if bad:
-        return bad
-    for n, g in enumerate(d["grounds"], 1):
-        walk(f"grounds[{n}]", GROUND, {k: ({x: y for x, y in v.items() if x != "marks"} if k == "look" else v) for k, v in g.items()})
-    for n, b in enumerate(d["solo"]["boards"], 1):
-        walk(f"solo.boards[{n}]", BOARD, b, {"flip"})
-    hall = d["hall"]
-    for k, size in (("box", 4), ("shop", 4), ("yard", 4), ("pen_mine", 4), ("pen_foe", 4), ("supply", 4), ("console", 2), ("seats", 2), ("give_up", 2)):
-        if len(hall[k]) != size:
-            bad.append(f"hall.{k}: 숫자 {size}개여야 합니다")
-    return bad
 
 
 def texts(d: dict) -> list[str]:
-    bad, t = [], d["text"]
-    for u in d["roster"]:
-        if u not in t["names"]:
-            bad.append(f"text.names: {u} 의 이름이 없습니다")
+    bad, t, extra = [], d["text"], form.messages(d)
     if len(t["colors"]) != d["people"]:
         bad.append(f"text.colors: 사람 수({d['people']})만큼 적으세요")
 
-    def walk(at, v, allowed=COMMON):
+    def walk(at, v, allowed=form.COMMON):
         if isinstance(v, dict):
             for k, x in v.items():
-                walk(f"{at}.{k}", x, COMMON | MESSAGES[k] if at == "text.messages" else COMMON)
+                walk(f"{at}.{k}", x, form.COMMON | extra.get(k, set()) if at == "text.messages" else form.COMMON)
         elif isinstance(v, list):
             for i, x in enumerate(v, 1):
                 walk(f"{at}[{i}]", x)
@@ -99,146 +39,187 @@ def texts(d: dict) -> list[str]:
             if not at.startswith(("text.description", "text.briefing", "text.messages.solo_board")):
                 bad.extend(f"{at}: 한 줄이 {LONGEST_LINE}자를 넘습니다. 줄을 나누세요" for line in v.split("\n")
                            if len(re.sub(r"[\x00-\x1f]", "", line)) > LONGEST_LINE)
-    walk("text", t)
+    walk("text", t | {"messages": {k: t["messages"][k] for k in extra}})
     if bad:
         return bad
-    # 색: README 의 표에 있는 코드만 쓰고, 목표와 알림은 색으로 갈리게
     colors = lambda v: {ord(c) for c in v if ord(c) < 32 and c != "\n"}
-    shown = {"text.objectives": t["objectives"]} | {f"text.messages.{k}": v for k, v in t["messages"].items()}
+    shown = {"text.objectives": t["objectives"]} | {f"text.messages.{k}": t["messages"][k] for k in extra}
     bad += [f"{at}: 색은 \\u0002 기본, \\u0003 노랑, \\u0004 흰색, \\u0006 빨강, \\u0007 초록만 씁니다"
             for at, v in shown.items() if colors(v) - {2, 3, 4, 6, 7}]
     bad += [f"text.objectives: {what} 색으로 적으세요" for code, what in (
         (3, "제목은 노랑(\\u0003)"), (6, "지는 조건은 빨강(\\u0006)"), (7, "이기는 조건은 초록(\\u0007)")) if code not in colors(t["objectives"])]
-    plain = [at for at, v in shown.items() if not colors(v) & {3, 6, 7} and len(colors(v)) < 2]
-    if plain:
-        bad.append(f"색으로 띄운 낱말이 없는 글이 {len(plain)}개입니다: {', '.join(plain[:6])}. 눈에 먼저 들어올 낱말 하나를 칠하세요")
     return bad
 
 
-def roster(d: dict, units: dict) -> list[str]:
-    bad, facts, r = [], units["units"], d["rules"]
-    unknown = [u for u in d["roster"] if u not in facts]
-    if unknown:
-        return [f"roster: 쓸 수 없는 유닛입니다: {', '.join(unknown)}. units.json 의 이름을 쓰세요"]
-    if not 6 <= len(d["roster"]) <= MOST_ROSTER:
-        bad.append(f"roster: 6~{MOST_ROSTER}종이어야 합니다. 적으면 판이 다 비슷해집니다")
-    bad += [f"roster.{u}: 값은 1 이상의 정수여야 합니다" for u, p in d["roster"].items() if not isinstance(p, int) or p < 1]
-    bad += [f"roster: {u} 은(는) {facts[u]['from']} 에서 변태합니다. 그 유닛도 넣으세요".replace("은(는) ", "")
-            for u in d["roster"] if facts[u]["from"] in facts and facts[u]["from"] not in d["roster"]]
-    foes = [u for u in d["roster"] if facts[u]["foe"]]
-    if len(foes) < 4:
-        bad.append("roster: 적으로 넣을 수 있는 유닛이 4종은 있어야 합니다")
-    stats = fight.table({u: facts[u] for u in d["roster"]})
-    if any(facts[u].get("flyer") for u in foes) and sum(bool(stats[u]["guns"][1]) for u in d["roster"]) < 2:
-        bad.append("roster: 공중 유닛을 적으로 넣을 수 있는데 하늘을 쏘는 유닛이 2종이 안 됩니다")
-    for key, (low, high) in {"lives": (1, 9), "cap": (8, 40), "make": (45, 360), "ready": (5, 30), "fight": (45, 300), "rest": (3, 15),
-                             "max_turns": (6, 60)}.items():
+def rules(d: dict, facts: dict) -> list[str]:
+    """이 규칙으로 승패가 나고 끝까지 갈 수 있는지."""
+    bad, r = [], d["rules"]
+    side = lambda s: [u for u, e in d["roster"].items() if e["side"] in ("both", s)]
+    ours, foes, stats = side("mine"), side("foe"), fight.table(d["roster"], facts)
+    if not 2 <= len(d["roster"]) <= MOST_ROSTER:
+        bad.append(f"roster: 2~{MOST_ROSTER}종이어야 합니다")
+    if not any(not facts[u].get("support") for u in ours) or not foes:
+        bad.append("roster: 우리 편으로 싸울 유닛과 적으로 넣을 유닛이 하나씩은 있어야 합니다")
+    bad += [f"roster.{u}: {facts[u]['from']} 에서 변태합니다. 그 유닛도 넣으세요" for u in d["roster"]
+            if morphs(facts[u]["from"]) and facts[u]["from"] not in d["roster"]]
+    bad += [f"roster.{u}.price: 1 이상이어야 합니다" for u, e in d["roster"].items() if e["price"] < 1]
+    bad += [f"roster.{u}.{k}: {low}~{high} 사이여야 합니다" for u, e in d["roster"].items()
+            for k, low, high in (("hp", 1, 60000), ("shields", 0, 60000), ("armor", 0, 255), ("damage", 0, 60000)) if k in e and not low <= e[k] <= high]
+    shared = collections.defaultdict(set)                # 무기 하나를 두 유닛이 함께 쓰면 피해도 하나다
+    for u, e in d["roster"].items():
+        for w, (kind, gun) in fight.guns_of(u).items():
+            shared[w].add((e.get("damage", gun[f"{kind}_damage"]), u))
+    for who in shared.values():
+        if len({n for n, _ in who}) > 1:
+            bad.append(f"roster: {', '.join(sorted(u for _, u in who))} 는 같은 무기를 써서 피해를 따로 둘 수 없습니다. damage 를 같게 적으세요")
+    if any(facts[u].get("flyer") for u in foes) and not any(stats[u]["guns"][1] or facts[u].get("tech") == [19, 23] for u in ours):
+        bad.append("roster: 공중 유닛을 적으로 넣을 수 있는데 우리 편에 하늘을 쏘는 유닛이 하나도 없습니다")
+    for key, (low, high) in {"make": (20, 900), "ready": (3, 60), "fight": (20, 900), "rest": (2, 60)}.items():
         if not low <= r[key] <= high:
             bad.append(f"rules.{key}: {low}~{high} 사이로 정하세요")
-    for n, b in enumerate(d["solo"]["boards"], 1):
+    if not all(1 <= c <= 60 for c in r["cap"]):
+        bad.append("rules.cap: 한쪽에 1~60기입니다")
+    win, pay = r["win"], r["score"]
+    if win["by"] == "lives" and not (pay["fail"] < 0 or pay["nobody"] < 0 or pay["all_clear"] < 0):
+        bad.append("rules.score: 목숨으로 겨루는데 목숨이 줄어드는 일이 없습니다. fail 이나 nobody 를 음수로 적으세요")
+    if win["by"] == "lives" and pay["nobody_rest"] < 0:
+        bad.append("rules.score.nobody_rest: 음수면 모두 같이 0이 되어 이긴 사람이 없을 수 있습니다. 0 이상으로 적고 nobody 로 만든 사람만 깎으세요")
+    if win["by"] == "points" and not (pay["clear"] > 0 or pay["per_fail"] > 0):
+        bad.append("rules.score: 점수로 겨루는데 점수를 얻는 일이 없습니다. clear 나 per_fail 을 양수로 적으세요")
+    if win["by"] == "lives" and win["start"] < 1 or win["turns"] < 1 or win.get("goal", 1) < 1:
+        bad.append("rules.win: start, goal, turns 는 1 이상이어야 합니다")
+    gains = max(pay["clear"], 0) + max(pay["per_fail"], 0) * (d["people"] - 1)
+    top = win["goal"] + gains if win["by"] == "points" else win["start"] + (gains * win["turns"])
+    if top > MOST_SCORE:
+        bad.append(f"rules: 점수가 {top} 까지 갈 수 있습니다. 1등을 가리는 트리거가 너무 많아지니 {MOST_SCORE} 아래가 되게 goal 이나 score 를 줄이세요")
+    for g, v in d["goals"].items():
+        if not 20 <= v.get("time", 60) <= 900:
+            bad.append(f"goals.{g}.time: 20~900 사이로 정하세요")
+    raze = d["goals"].get("raze")
+    if raze:
+        row = fight.by_name().get(raze["unit"])
+        if not row or not row["flags"] & 1 or row["ground_weapon"] < 130 or raze["unit"] in {b.split("+")[0] for f in facts.values() for b in [f["from"], *f["needs"]]}:
+            bad.append("goals.raze.unit: 스스로 싸우지 않고 공방에도 없는 건물이어야 합니다 (예: Zerg Cerebrate, Power Generator, Protoss Temple)")
+        if not 1 <= raze["hp"] <= 60000:
+            bad.append("goals.raze.hp: 1~60000 입니다")
+        if not any(stats[u]["guns"][0] for u in ours):
+            bad.append("goals.raze: 우리 편에 땅을 칠 수 있는 유닛이 있어야 합니다")
+    if "reach" in d["goals"] and all(facts[u].get("flyer") for u in ours):
+        bad.append("goals.reach: 걸어서 닿아야 하는데 우리 편에 땅 유닛이 없습니다")
+    if set(d["goals"]) == {"hold"} and set(d["orders"]) == {"guard"}:
+        bad.append("goals, orders: 버티기만 있고 적은 제자리만 지키면 할 일이 없습니다")
+    if r["purse"]:
+        cheap = lambda us: min(d["roster"][u]["price"] for u in us)
+        for k, need in (("mine", cheap(ours)), ("foe", cheap(foes)), ("total", cheap(ours) + cheap(foes))):
+            if k in r["purse"] and r["purse"][k] < need:
+                bad.append(f"rules.purse.{k}: 가장 싼 유닛도 못 삽니다({need} 이상)")
+    for n, b in enumerate(d.get("solo", {}).get("boards", []), 1):
         at = f"solo.boards[{n}]"
         wrong = [u for u in b["foe"] if u not in foes]
         if wrong:
-            bad.append(f"{at}.foe: 적으로 못 넣는 유닛입니다: {', '.join(wrong)}. roster 에 있고 units.json 의 foe 가 true 여야 합니다")
-        if not 1 <= sum(b["foe"].values()) <= r["cap"]:
-            bad.append(f"{at}.foe: 1~{r['cap']}기여야 합니다 (rules.cap)")
-        if not 1 <= b["ground"] <= len(d["grounds"]):
-            bad.append(f"{at}.ground: 1~{len(d['grounds'])} 입니다")
-        if b.get("flip", 0) not in (0, 1):
-            bad.append(f"{at}.flip: 0 이나 1 입니다")
-    if len(d["solo"]["boards"]) < 6:
-        bad.append("solo.boards: 6판 이상 적으세요")
-    kinds = {tuple(sorted(b["foe"])) for b in d["solo"]["boards"]}
-    if len(kinds) < len(d["solo"]["boards"]) * .7:
-        bad.append("solo.boards: 적의 구성이 같은 판이 많습니다. 열 판에 일곱 판은 구성이 달라야 합니다")
+            bad.append(f"{at}.foe: 적으로 못 넣는 유닛입니다: {', '.join(wrong)}. roster 에 있고 side 가 both 나 foe 여야 합니다")
+        if not 1 <= sum(b["foe"].values()) <= r["cap"][1]:
+            bad.append(f"{at}.foe: 1~{r['cap'][1]}기여야 합니다 (rules.cap)")
+        if not 1 <= b["ground"] <= len(d["grounds"]) or b["flip"] not in (0, 1):
+            bad.append(f"{at}: ground 는 1~{len(d['grounds'])}, flip 은 0 이나 1 입니다")
+        if b["goal"] == "hold" and b["order"] == "guard":
+            bad.append(f"{at}: 버티기(hold)인데 적이 제자리만 지킵니다(guard)")
+        if b["order"] == "pour" and max(b["foe"].values()) * 5 > d["goals"][b["goal"]].get("time", r["fight"]) and b["goal"] == "kill":
+            bad.append(f"{at}: 적이 시계 5마다 종류마다 하나씩 나오는데 시간 안에 다 못 나옵니다. foe 를 줄이거나 시간을 늘리세요")
+    if "solo" in d and (not 1 <= len(d["solo"]["boards"]) <= 16 or not 1 <= d["solo"]["lives"] <= 20):
+        bad.append("solo: boards 는 1~16판, lives 는 1~20 입니다")
     return bad
 
 
-def looks(d: dict) -> list[str]:
-    bad, sizes = [], (64, 96, 128, 192, 256)
-    if d["map"]["tileset"] not in range(8):
+def morphs(source: str) -> bool:
+    """건물이나 진열대가 아니라 다른 유닛에서 변해 나오는가."""
+    row = fight.by_name().get(source)
+    return bool(row) and not row["flags"] & 1
+
+
+def looks(d: dict, facts: dict) -> list[str]:
+    bad, sizes, tileset = [], (64, 96, 128, 192, 256), d["map"]["tileset"]
+    if tileset not in range(8):
         return ["map.tileset 은 0~7 입니다"]
-    if any(v not in sizes for v in d["map"]["size"]):
+    if len(d["map"]["size"]) != 2 or any(v not in sizes for v in d["map"]["size"]):
         bad.append("map.size 는 64, 96, 128, 192, 256 가운데서 고르세요")
-    known = set(scmap.terrain_types_table(d["map"]["tileset"]))
-    bad += [f"map.tileset {d['map']['tileset']} 에 {t} 지형이 없습니다. 쓸 수 있는 것: {', '.join(sorted(known))}"
-            for t in ground.used_types(d) if t not in known]
-    shapes = [g["look"]["shape"] for g in d["grounds"]] + [m.get("shape", "oval") for g in d["grounds"] for m in g["look"].get("marks", [])]
-    return bad + [f"{s} 모양이 없습니다. {', '.join(ground.OUTLINES)} 가운데서 고르세요" for s in shapes if s not in ground.OUTLINES]
+    brush, flat = set(scmap.terrain_types_table(tileset)), set(scmap.group_terrain_name(tileset).values()) | {ground.VOID}
+    shapes = ground.drawing(d, facts)
+    for name in dict.fromkeys([d["terrain"]["base"], *d["terrain"].get("order", []), *(s["type"] for s in shapes if not s["rect"])]):
+        if name not in brush and not (name == ground.VOID == d["terrain"]["base"]):
+            bad.append(f"타일셋 {tileset} 의 붓(isom)에 {name} 지형이 없습니다. 쓸 수 있는 것: {', '.join(sorted(brush))}")
+    if d["terrain"]["base"] == ground.VOID and any(not s["rect"] for s in shapes):
+        bad.append(f"terrain.base 가 {ground.VOID} 이면 붓(isom)으로 못 그립니다. 모든 way 를 rect 로 하거나 base 를 정하세요")
+    for s in shapes:
+        if s["rect"] and s["type"] == ground.WALL or s.get("ring"):
+            if tileset not in ground.WALLS or not s["rect"]:
+                bad.append(f"벽은 way 가 rect 이고 타일셋이 {', '.join(map(str, ground.WALLS))} 일 때만 그릴 수 있습니다")
+        elif s["rect"] and s["type"] not in flat:
+            bad.append(f"타일셋 {tileset} 의 바닥 타일(rect)에 {s['type']} 이 없습니다. 쓸 수 있는 것: {', '.join(sorted(flat))}")
+    bad += [f"{s['shape']} 모양이 없습니다. {', '.join(ground.OUTLINES)} 가운데서 고르세요" for s in shapes if s.get("shape", "oval") not in ground.OUTLINES]
+    return list(dict.fromkeys(bad))
 
 
-def plan(d: dict, units: dict) -> list[str]:
+def plan(d: dict, facts: dict, units: dict) -> list[str]:
     """자리가 겹치지 않고 맵 안에 있는지."""
-    bad, (w, h), hall = [], d["map"]["size"], d["hall"]
-    if not 2 <= d["people"] <= MOST_PEOPLE:
-        return [f"people: 2~{MOST_PEOPLE} 입니다"]
-    if not 1 <= len(d["grounds"]) <= 3:
-        return ["grounds: 1~3개입니다"]
+    bad, (w, h), hall, r = [], d["map"]["size"], d["hall"], d["rules"]
+    if not 1 <= d["people"] <= MOST_PEOPLE:
+        return [f"people: 1~{MOST_PEOPLE} 입니다"]
+    if not 1 <= len(d["grounds"]) <= 4:
+        return ["grounds: 1~4개입니다"]
     areas = {"hall.box": tuple(hall["box"])}
     for g, gr in enumerate(d["grounds"], 1):
         if len(gr["at"]) < d["people"]:
             return [f"grounds[{g}].at: 사람 수({d['people']})만큼 적으세요"]
         if any(v % 2 for xy in gr["at"] for v in xy) or any(v % 2 for v in gr["size"]):
             bad.append(f"grounds[{g}]: at 과 size 는 짝수여야 합니다. 바닥 그림이 두 칸 한 짝입니다")
-        if gr["size"][0] < 28 or gr["size"][1] < 20:
-            bad.append(f"grounds[{g}].size: 28x20 이상이어야 컨트롤할 자리가 있습니다")
         far = math.dist(gr["a"], gr["b"])
-        if far < 18:
-            bad.append(f"grounds[{g}]: a 와 b 가 {far:.0f}칸입니다. 준비 시간에 싸움이 붙지 않게 18칸 이상 떼세요")
-        for side in SIDES:
-            if not (6 <= gr[side][0] <= gr["size"][0] - 6 and 5 <= gr[side][1] <= gr["size"][1] - 5):
-                bad.append(f"grounds[{g}].{side}: 경기장 끝에서 가로 6칸, 세로 5칸 안쪽이어야 합니다")
+        if far < 14:
+            bad.append(f"grounds[{g}]: a 와 b 가 {far:.0f}칸입니다. 준비 시간에 싸움이 붙지 않게 14칸 이상 떼세요")
+        for side, s in [(k, gr[k]) for k in SIDES] + [(f"back[{i}]", s) for i, s in enumerate(gr.get("back", []), 1)]:
+            if not (4 <= s[0] <= gr["size"][0] - 4 and 4 <= s[1] <= gr["size"][1] - 4):
+                bad.append(f"grounds[{g}].{side}: 경기장 끝에서 4칸 안쪽이어야 합니다")
         for p in range(1, d["people"] + 1):
             areas[f"grounds[{g}].at[{p}]"] = box_of(d, g, p)
-    names = list(areas)
-    for i, a in enumerate(names):
-        l, t, r, b = areas[a]
-        if l < 0 or t < 0 or r > w or b > h:
+
+    def apart(boxes: dict, gx: float, gy: float) -> list[str]:
+        names, out = list(boxes), []
+        for i, a in enumerate(names):
+            for c in names[i + 1:]:
+                x, y = boxes[a], boxes[c]
+                if x[0] - gx < y[2] and y[0] < x[2] + gx and x[1] - gy < y[3] and y[1] < x[3] + gy:
+                    out.append(f"{a} 와 {c} 사이는 가로 {gx}칸, 세로 {gy}칸 이상 띄우세요")
+        return out
+    for a, (l, t, rr, b) in areas.items():
+        if l < 0 or t < 0 or rr > w or b > h:
             bad.append(f"{a}: 맵 밖으로 나갑니다")
-        for c in names[i + 1:]:
-            x = areas[c]
-            if l - 4 < x[2] and x[0] < r + 4 and t - 4 < x[3] and x[1] < b + 4:
-                bad.append(f"{a} 와 {c} 사이는 4칸 이상 띄우세요")
-    l, t, r, b = hall["box"]
-    parts = {k: tuple(hall[k]) for k in ("shop", "yard", "pen_mine", "pen_foe", "supply")}
-    spots = [hall["console"], *hall["buttons"].values()]
-    parts["buttons"] = (min(s[0] for s in spots) - 2, min(s[1] for s in spots) - 1, max(s[0] for s in spots) + 2, max(s[1] for s in spots) + 1)
-    spots = [hall["seats"], hall["give_up"]]
-    parts["seats"] = (min(s[0] for s in spots) - 2, min(s[1] for s in spots) - 1, max(s[0] for s in spots) + 2, max(s[1] for s in spots) + 1)
-    names = list(parts)
-    for i, a in enumerate(names):
-        x = parts[a]
-        if x[0] < l or x[1] < t or x[2] > r or x[3] > b:
-            bad.append(f"hall.{a}: hall.box 밖으로 나갑니다")
-        for c in names[i + 1:]:
-            y = parts[c]
-            if x[0] - 3 < y[2] and y[0] < x[2] + 3 and x[1] - 2 < y[3] and y[1] < x[3] + 2:
-                bad.append(f"hall.{a} 와 hall.{c} 사이는 가로 3칸, 세로 2칸 이상 띄우세요")
+    bad += apart(areas, 4, 4)
+    l, t, rr, b = hall["box"]
+    parts = {f"hall.{k}": v for k, v in ground.zones(d, facts).items()}
+    bad += [f"{k}: hall.box 밖으로 나갑니다" for k, x in parts.items() if x[0] < l - 1 or x[1] < t - 1 or x[2] > rr + 1 or x[3] > b + 1]
+    bad += apart(parts, 2, 1)
     yard = hall["yard"]
-    if yard[2] - yard[0] < 2 * hall.get("pad_width", 5) + 10 or yard[3] - yard[1] < 6:
-        bad.append("hall.yard: 가운데 마당이 10칸은 남게 넓히세요. 양 끝 5칸씩은 내 편 칸과 적 칸입니다")
-    near = [(a, c) for i, a in enumerate(hall["buttons"]) for c in list(hall["buttons"])[i + 1:]
-            if abs(hall["buttons"][a][0] - hall["buttons"][c][0]) < 4 and abs(hall["buttons"][a][1] - hall["buttons"][c][1]) < 4]
-    bad += [f"hall.buttons.{a} 와 {c} 를 4칸 이상 떼세요. 시민이 엉뚱한 것을 밟습니다" for a, c in near]
-    bad += [f"hall.buttons.{k}: 시민이 서는 console 에서 4칸 이상 떼세요" for k, v in hall["buttons"].items() if math.dist(v, hall["console"]) < 4]
-    if math.dist(hall["seats"], hall["give_up"]) < 5:
-        bad.append("hall.give_up: seats 에서 5칸 이상 떼세요")
+    if yard[2] - yard[0] < 2 * hall["pad_width"] + 8 or yard[3] - yard[1] < 5:
+        bad.append("hall.yard: 양 끝의 두 칸 말고 가운데 마당이 8칸은 남게, 높이는 5칸 넘게 넓히세요")
+    spots = dict(hall["buttons"]) | ({"give_up": hall["give_up"]} if "give_up" in hall else {})
     try:
-        shop = ground.shop_of(d, units)
-        mid = lambda b: (b["x"] + b["w"] / 2, b["y"] + b["h"] / 2)
-        pylons = [mid(b) for b in shop if b["unit"] == "Protoss Pylon"]
-        dark = [b["unit"] for b in shop if b["unit"].startswith("Protoss") and not any(
-            abs(mid(b)[0] - x) <= 6 and abs(mid(b)[1] - y) <= 4 for x, y in pylons)]
-        if dark:
-            bad.append(f"hall.shop: {', '.join(dark)} 에 파일런 전기가 안 닿습니다. ground.shop_of 의 배치를 확인하세요")
-        count = len(ground.boxes(d, shop))
+        shelf = ground.shelf_spots(d, facts)
+        spots |= {f"shelf {u}": (x, y) for u, x, y in shelf}
+        shop = ground.shop_of(d, facts, units["size"])
+        count = len(ground.boxes(d, facts, shop)) + 1
         if count > MOST_PLACES:
-            bad.append(f"로케이션이 {count}개입니다. {MOST_PLACES}개까지입니다. grounds 를 줄이세요")
+            bad.append(f"로케이션이 {count}개입니다. {MOST_PLACES}개까지입니다. grounds 나 people 을 줄이세요")
     except ground.NoRoom as e:
-        bad.append(str(e))
-    most = d["people"] * (2 * d["rules"]["cap"] + len(ground.lookouts(d)) + 1) + 120
+        return bad + [str(e)]
+    names = list(spots)
+    bad += [f"비콘 {a} 와 {c} 를 4칸 이상 떼세요. 시민이 엉뚱한 것을 밟습니다" for i, a in enumerate(names) for c in names[i + 1:]
+            if abs(spots[a][0] - spots[c][0]) < 4 and abs(spots[a][1] - spots[c][1]) < 4]
+    bad += [f"비콘 {k}: 시민이 서는 console 에서 3칸 넘게 떼세요" for k, v in spots.items() if k != "give_up" and math.dist(v, hall["console"]) < 3.2]
+    if "give_up" in hall and math.dist(hall["seats"], hall["give_up"]) < 5:
+        bad.append("hall.give_up: seats 에서 5칸 이상 떼세요")
+    most = d["people"] * (sum(r["cap"]) + 1) + sum(len(ground.lookouts(d, p)) for p in range(1, d["people"] + 1)) + sum(r["cap"]) + 150
     if most > MOST_UNITS:
-        bad.append(f"한꺼번에 나올 유닛이 {most}기입니다. 게임이 못 만들 수 있으니 {MOST_UNITS}기 아래로 rules.cap 이나 grounds 를 줄이세요")
+        bad.append(f"한꺼번에 나올 유닛이 {most}기입니다. 게임이 못 만들 수 있으니 {MOST_UNITS}기 아래로 rules.cap, grounds, people 을 줄이거나 watch 를 own 으로 하세요")
     return bad
 
 
@@ -255,122 +236,113 @@ def flood(grid, spots) -> set:
     return seen
 
 
-def terrain(cli, d: dict, units: dict) -> list[str]:
-    """깔린 땅을 걸어 본다."""
-    bad, (w, h), hall = [], d["map"]["size"], d["hall"]
+def terrain(cli, d: dict, facts: dict, units: dict) -> tuple[list[str], list[str]]:
+    """깔린 땅을 걸어 본다. (거절할 것, 알릴 것)"""
+    bad, notes, (w, h), hall = [], [], d["map"]["size"], d["hall"]
     grid = scmap.walk_grid(cli, d["map"]["tileset"], 0, 0, w, h)
     cell = lambda s: (int(s[0] * 4), int(s[1] * 4))
     part = lambda b: [row[int(b[0] * 4):int(b[2] * 4)] for row in grid[int(b[1] * 4):int(b[3] * 4)]]
     near = lambda s, r: [(x, y) for y in range(int((s[1] - r) * 4), int((s[1] + r) * 4)) for x in range(int((s[0] - r) * 4), int((s[0] + r) * 4))]
-    lands = {}
+    lands, need = {}, max(d["rules"]["cap"]) * 1.3
     for g, gr in enumerate(d["grounds"], 1):
         at, first = f"grounds[{g}]", part(box_of(d, g, 1))
         bad += [f"{at}.at[{p}]: 베낀 땅이 첫 경기장과 다릅니다" for p in range(2, d["people"] + 1) if part(box_of(d, g, p)) != first]
-        spots = [start_spot(d, g, 1, s) for s in SIDES]
-        for side, s in zip(SIDES, spots):
-            free = sum(grid[y][x] for x, y in near(s, 4)) / 1024
-            if free < .9:
-                bad.append(f"{at}.{side}: 둘레 8x8칸의 {100 * free:.0f}% 만 걸을 수 있습니다. 90% 는 비워야 부대가 다 나옵니다. 자리를 옮기거나 장애물을 떼세요")
-        land = flood(grid, [cell(spots[0])])
-        lands[at] = land
-        if cell(spots[1]) not in land:
-            bad.append(f"{at}: a 에서 b 로 걸어갈 수 없습니다. 막는 marks 를 줄이세요")
+        spots = {s: start_spot(d, g, 1, s) for s in ground.sides_of(d)}
+        land = lands[at] = flood(grid, [cell(spots["a"])])
+        for side, s in spots.items():
+            free = sum(grid[y][x] for x, y in near(s, 4)) / 16
+            if cell(s) not in land:
+                bad.append(f"{at}: a 에서 {side} 로 걸어갈 수 없습니다. 막는 marks 를 줄이세요")
+            elif free < min(58, need):
+                bad.append(f"{at}.{side}: 둘레 8x8칸 가운데 {free:.0f}칸만 걸을 수 있습니다. 부대가 다 나오게 {min(58, need):.0f}칸은 비우세요")
         l, t, r, b = (4 * v for v in box_of(d, g, 1))
         if any(not (l <= x < r and t <= y < b) for x, y in land):
             bad.append(f"{at}: 땅이 경기장 상자 밖으로 이어집니다. size 를 키우거나 물가의 marks 를 안쪽으로 옮기세요")
-        size = len(land) / 16
-        if size < 380:
-            bad.append(f"{at}: 걸을 수 있는 땅이 {size:.0f}칸입니다. 380칸은 있어야 치고 빠질 자리가 나옵니다")
-        plain = sum(bool(v) for row in first for v in row) / (len(first) * len(first[0]))
-        if plain > .85:
-            bad.append(f"{at}: 상자의 {100 * plain:.0f}% 가 그냥 땅입니다. 모양이나 장애물을 넣어 싸울 자리를 고르게 하세요")
-    yard = hall["yard"]
+        size, whole = len(land) / 16, gr["size"][0] * gr["size"][1]
+        if size < 200:
+            bad.append(f"{at}: 걸을 수 있는 땅이 {size:.0f}칸입니다. 200칸은 있어야 움직일 자리가 나옵니다")
+        if size > .85 * whole and not gr["look"].get("marks"):
+            notes.append(f"{at}: 무늬도 장애물도 없는 벌판입니다. 일부러 그런 것이 아니면 marks 를 넣으세요")
+    yard, wide = hall["yard"], hall["pad_width"]
     mid = (yard[1] + yard[3]) / 2
     field = flood(grid, [cell(((yard[0] + yard[2]) / 2, mid))])
-    wide = hall.get("pad_width", 5)
     for name, x in (("왼쪽(내 편)", yard[0] + wide / 2), ("오른쪽(적)", yard[2] - wide / 2)):
         if cell((x, mid)) not in field:
             bad.append(f"hall.yard: 가운데에서 {name} 칸으로 걸어갈 수 없습니다")
-    desk = flood(grid, [cell(hall["console"])])
-    bad += [f"hall.buttons.{k}: console 에서 걸어갈 수 없습니다" for k, v in hall["buttons"].items() if cell(v) not in desk]
-    bench = flood(grid, [cell(hall["seats"])])
-    if cell(hall["give_up"]) not in bench:
-        bad.append("hall.give_up: seats 에서 걸어갈 수 없습니다")
-    for k in ("shop", "pen_mine", "pen_foe"):
+    shop = ground.shop_of(d, facts, units["size"])
+    for k in (["shop"] if shop else []) + ["pen_mine", "pen_foe"]:
         l, t, r, b = (int(v * 4) for v in hall[k])
         if any(l <= x < r and t <= y < b for x, y in field):
-            bad.append(f"hall.yard 의 땅이 hall.{k} 와 이어져 있습니다. 가로 12~16칸, 세로 6칸쯤 떼세요")
-    zones = {"hall.yard": field, "hall.console": desk, "hall.seats": bench} | lands
-    names = list(zones)
-    bad += [f"{a} 와 {b} 의 땅이 이어져 있습니다. 더 떼세요" for i, a in enumerate(names) for b in names[i + 1:] if zones[a] & zones[b]]
-    for k in ("pen_mine", "pen_foe"):
+            bad.append(f"hall.yard 의 땅이 hall.{k} 와 이어져 있습니다. isom 은 가로 12~16칸, 세로 6칸쯤, rect 는 2칸 넘게 떼세요")
+    desk = flood(grid, [cell(hall["console"])])
+    goals = dict(hall["buttons"]) | {f"shelf {u}": (x, y) for u, x, y in ground.shelf_spots(d, facts)}
+    bad += [f"비콘 {k}: console 에서 걸어갈 수 없습니다" for k, v in goals.items() if cell(v) not in desk]
+    bench = flood(grid, [cell(hall["seats"])])
+    if "give_up" in hall and cell(hall["give_up"]) not in bench:
+        bad.append("hall.give_up: seats 에서 걸어갈 수 없습니다")
+    islands = {"hall.yard": field, "hall.console": desk, "hall.seats": bench} | lands
+    names = list(islands)
+    bad += [f"{a} 와 {b} 의 땅이 이어져 있습니다. 더 떼세요" for i, a in enumerate(names) for b in names[i + 1:] if islands[a] & islands[b]]
+    for k, cap in zip(("pen_mine", "pen_foe"), d["rules"]["cap"]):
         open_ = sum(map(sum, part(hall[k]))) / 16
-        if open_ < d["rules"]["cap"] * 1.2:
-            bad.append(f"hall.{k}: 설 자리가 {open_:.0f}칸입니다. rules.cap 의 1.2배({d['rules']['cap'] * 1.2:.0f}칸)는 있어야 견본이 다 보입니다")
-    spots = [cell((b["x"] + b["w"] / 2, b["y"] + b["h"] + .5)) for b in ground.shop_of(d, units)]
-    if sum(not grid[y][x] for x, y in spots) > 0:
+        if open_ < cap * 1.2:
+            bad.append(f"hall.{k}: 설 자리가 {open_:.0f}칸입니다. 정원의 1.2배({cap * 1.2:.0f}칸)는 있어야 견본이 다 보입니다")
+    spots = [cell((b["x"] + b["w"] / 2, b["y"] + b["h"] + .5)) for b in shop]
+    if any(not grid[y][x] for x, y in spots):
         bad.append("hall.shop: 건물 아래가 막혀 유닛이 못 나올 수 있습니다. 상자를 넓히거나 바닥을 바꾸세요")
-    return bad
+    return bad, notes
 
 
-def balance(d: dict, units: dict) -> tuple[list[str], dict]:
-    rows, bad = fight.measure(d, units), []
-    boards, r = d["solo"]["boards"], d["rules"]
-    pct = lambda v: f"{100 * v:.0f}%"
-    for row, b in zip(rows, boards):
+def balance(d: dict, facts: dict) -> tuple[list[str], list[str], dict]:
+    """혼자 하는 판마다 깰 길이 있는지. 고른 난이도(solo.level)와 다르면 알린다. (거절할 것, 알릴 것, 잰 것)"""
+    if "solo" not in d:
+        return [], [], {}
+    rows, bad, notes = fight.measure(d, facts), [], []
+    pct, (low, high), names = lambda v: f"{100 * v:.0f}%", form.LEVELS[d["solo"]["level"]], d["text"]["names"]
+    for row, b in zip(rows, d["solo"]["boards"]):
         at = f"solo.boards[{row['board']}] ({b['name']})"
-        if row["best"] < BEST:
-            bad.append(f"{at}: 가장 나은 부대로도 {pct(row['best'])} 만 이깁니다. purse 를 올리거나 foe 를 줄이세요")
-        elif not SHARE[0] <= row["share"] <= SHARE[1]:
-            bad.append(f"{at}: 짤 수 있는 부대의 {pct(row['share'])} 가 이깁니다. {pct(SHARE[0])}~{pct(SHARE[1])} 여야 고르는 맛이 있습니다. "
-                       + ("purse 를 올리세요" if row["share"] < SHARE[0] else "purse 를 내리세요"))
-        if row["blind"] > BLIND:
-            bad.append(f"{at}: 아무거나 뽑아 어택땅만 해도 {pct(row['blind'])} 이깁니다. purse 를 내리거나 foe 를 섞으세요")
-    skill = [.8 * x["best"] + .2 * x["share"] for x in rows]
-    run, lazy = fight.clear_chance(skill, r["lives"]), fight.clear_chance([x["blind"] for x in rows], r["lives"])
-    names = d["text"]["names"]
-    single = {u: fight.clear_chance([x["single"].get(u, 0) for x in rows], r["lives"]) for u in rows[0]["single"]}
-    if not RUN[0] <= run <= RUN[1]:
-        bad.append(f"solo: 잘하는 사람이 {len(rows)}판을 다 깰 확률이 {pct(run)} 입니다. {pct(RUN[0])}~{pct(RUN[1])} 여야 합니다. purse 나 rules.lives 를 고치세요")
-    if lazy > LAZY:
-        bad.append(f"solo: 아무거나 뽑아 어택땅만 해도 {pct(lazy)} 는 끝까지 갑니다. {pct(LAZY)} 아래로 purse 를 줄이세요")
-    bad += [f"solo: {names[u]} 만 뽑아도 {pct(v)} 는 끝까지 갑니다. 이 유닛이 못 이기는 판을 넣거나 roster 의 값을 올리세요" for u, v in single.items() if v > SINGLE]
+        if row["best"] < .34:
+            bad.append(f"{at}: 가장 나은 부대로도 {pct(row['best'])} 만 이깁니다. 못 깨는 판입니다. purse 를 올리거나 foe 를 줄이세요")
+        elif not low <= row["share"] <= high:
+            notes.append(f"{at}: 이기는 부대가 {pct(row['share'])} 라 {d['solo']['level']}({pct(low)}~{pct(high)}) 보다 "
+                         + ("어렵습니다. 맞추려면 purse 를 올리세요" if row["share"] < low else "쉽습니다. 맞추려면 purse 를 내리세요"))
+        if row["blind"] > .7:
+            notes.append(f"{at}: 아무거나 뽑아 어택땅만 해도 {pct(row['blind'])} 이깁니다")
+    always = [names[u] for u in rows[0]["single"] if all(x["single"].get(u, 0) >= .5 for x in rows)]
+    if always and len(rows) > 2:
+        notes.append(f"solo: {', '.join(always)} 하나만 뽑아도 모든 판을 이깁니다. 다른 답을 찾게 하려면 못 이기는 판을 넣거나 값을 올리세요")
     used = {u for x in rows for a in x["winners"] for u in a}
-    bad += [f"roster.{u}: 어느 판에서도 이기는 부대에 안 들어갑니다. 값을 내리거나 빼세요" for u in d["roster"] if u not in used]
-    return bad, {"rows": rows, "run": run, "lazy": lazy, "single": max(single.values(), default=0)}
+    idle = [names[u] for u, e in d["roster"].items() if u not in used and e["side"] != "foe"]
+    if idle:
+        notes.append(f"roster: 혼자 하는 판에서 이기는 부대에 한 번도 안 드는 유닛: {', '.join(idle)}")
+    return bad, notes, {"rows": rows}
 
 
-def flow(d: dict, rows: list[dict]) -> tuple[list[str], dict]:
-    """한 판이 너무 짧거나 길지 않은지."""
-    bad, turn = [], fight.turn_minutes(d)
-    solo = turn * len(rows) * 1.3
-    if not SOLO_MINUTES[0] <= solo <= SOLO_MINUTES[1]:
-        bad.append(f"혼자 하면 {solo:.0f}분쯤입니다. {SOLO_MINUTES[0]}~{SOLO_MINUTES[1]}분이 되게 boards 수나 rules.make 를 고치세요")
-    party = {n: fight.party(d, n) for n in range(2, d["people"] + 1)}
-    for n, (turns, minutes, stale) in party.items():
-        if not PARTY_MINUTES[0] <= minutes <= PARTY_MINUTES[1]:
-            bad.append(f"{n}명이면 {minutes:.0f}분쯤입니다. {PARTY_MINUTES[0]}~{PARTY_MINUTES[1]}분이 되게 rules.lives 나 rules.make 를 고치세요")
-        if stale > STALE:
-            bad.append(f"{n}명이면 {100 * stale:.0f}% 는 차례를 다 써서 끝납니다. rules.max_turns 를 올리거나 rules.lives 를 줄이세요")
-    return bad, {"solo_minutes": solo, "party": party}
+def flow(d: dict) -> tuple[list[str], dict]:
+    """한 판의 길이. 알리기만 한다."""
+    party, notes = {n: fight.party(d, n) for n in range(2, d["people"] + 1)}, []
+    slow = [n for n, (_, _, stale) in party.items() if stale > .5]
+    if slow:
+        notes.append(f"{slow[0]}명 넘게 하면 절반 넘는 판이 정한 차례(turns)를 다 써서 끝납니다. 끝까지 가려내려면 turns 를 올리거나 목숨·목표를 줄이세요")
+    solo = fight.turn_minutes(d) * len(d["solo"]["boards"]) * 1.2 if "solo" in d else 0
+    return notes, {"solo_minutes": solo, "party": party}
 
 
 def copied(d: dict, others: dict[str, dict]) -> list[str]:
-    """예시를 조금 고친 설계인지."""
+    """예시를 조금 고친 설계인지. 글, 판, 경기장, 명단과 수치를 저마다 견준다."""
     bad = []
-    lines = lambda x: {v.strip() for k, v in x["text"]["messages"].items()} | set(x["text"]["briefing"]) | {x["text"]["objectives"]}
-    boards = lambda x: [tuple(sorted(b["foe"].items())) for b in x["solo"]["boards"]]
+    lines = lambda x: set(x["text"]["messages"].values()) | set(x["text"]["briefing"]) | {x["text"]["objectives"]}
+    boards = lambda x: [tuple(sorted(b["foe"].items())) for b in x.get("solo", {}).get("boards", [])]
     drawn = lambda x: {(tuple(g["size"]), g["look"]["shape"], tuple(tuple(m["at"]) for m in g["look"].get("marks", []))) for g in x["grounds"]}
     turned = lambda s: {(z, k, tuple((sx * x, sy * y) for x, y in m)) for z, k, m in s for sx in (1, -1) for sy in (1, -1)}
+    numbers = lambda x: {(u, e["price"]) for u, e in x["roster"].items()}
+    rule = lambda x: {(k, str(v)) for k, v in x["rules"].items()} | {("goals", *x["goals"]), ("orders", *x["orders"])}
+    spots = lambda x: {(k, str(x["hall"].get(k))) for k in ("shop", "yard", "pen_mine", "pen_foe", "console", "seats", "supply")}
     for name, x in others.items():
-        same = lines(d) & lines(x)
-        if len(same) > .3 * len(lines(d)):
-            bad.append(f"글 {len(same)}개가 {name} 과 똑같습니다. 이 맵의 컨셉에 맞게 새로 쓰세요")
-        same = [b for b in boards(d) if b in boards(x)]
-        if len(same) > .3 * len(boards(d)):
-            bad.append(f"solo.boards 의 {len(same)}판이 {name} 과 똑같습니다")
+        for what, a, b, most in (("글", lines(d), lines(x), .3), ("solo.boards", set(boards(d)), set(boards(x)), .3), ("roster 의 유닛과 값", numbers(d), numbers(x), .6),
+                                 ("rules, goals, orders", rule(d), rule(x), .7), ("hall 의 자리", spots(d), spots(x), .5)):
+            if len(a & b) > most * max(1, len(a)):
+                bad.append(f"{what}: {len(a)}개 가운데 {len(a & b)}개가 {name} 과 똑같습니다. 이 맵의 컨셉에 맞게 새로 정하세요")
         if drawn(d) & turned(drawn(x)):
             bad.append(f"grounds 가운데 {name} 과 모양이 같은 것이 있습니다(뒤집은 것도 같은 것으로 봅니다)")
-        if all(d["hall"][k] == x["hall"][k] for k in ("shop", "yard", "console")):
-            bad.append(f"hall 의 자리가 {name} 과 똑같습니다")
-    return bad
+    return [b + " 사용자가 일부러 비슷하게 해 달라고 했으면 그 말을 bend.similar 에 적으세요" for b in bad]

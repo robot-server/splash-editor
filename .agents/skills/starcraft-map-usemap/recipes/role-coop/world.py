@@ -15,15 +15,14 @@ import design as D
 STEP = 0.5                    # 한 걸음의 초
 FPS = 23.81
 FACTOR = {0: (1, 1, 1), 1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1), 4: (1, 1, 1)}      # 폭발형·진동형·일반형 x 작은·중간·큰
-# 한 프레임에 가는 픽셀. 속업이 붙는 유닛은 붙은 값이다 (BWAPI 의 속도 표)
-SPEED = {"Terran SCV": 4.9, "Protoss Probe": 4.9, "Terran Civilian": 4.0, "Terran Vulture": 9.6, "Jim Raynor (Vulture)": 9.6,
-         "Terran Siege Tank (Tank Mode)": 4.0, "Protoss Zealot": 6.0, "Fenix (Zealot)": 6.0, "Protoss Dragoon": 5.0, "Fenix (Dragoon)": 5.0,
-         "Protoss Archon": 4.9, "Tassadar/Zeratul (Archon)": 4.9, "Protoss Dark Templar": 4.9, "Protoss Dark Templar (Hero)": 4.9, "Zeratul (Dark Templar)": 4.9,
-         "Protoss Reaver": 3.5, "Warbringer (Reaver)": 3.5, "Zerg Zergling": 5.5, "Devouring One (Zergling)": 8.2, "Zerg Hydralisk": 3.7,
-         "Hunter Killer (Hydralisk)": 5.5, "Zerg Ultralisk": 5.1, "Torrasque (Ultralisk)": 7.6, "Infested Kerrigan (Infested Terran)": 6.0,
-         "Terran Goliath": 4.6, "Alan Schezar (Goliath)": 4.6}
-FASTER = {"Zerg Zergling": 8.2, "Zerg Hydralisk": 5.5}         # 야만족의 것만 속업이 붙는다
-REACH = {"Terran Marine": 32, "Protoss Dragoon": 64, "Zerg Hydralisk": 32, "Fenix (Dragoon)": 64}
+# 한 프레임에 가는 픽셀 (BWAPI 의 속도 표). 없는 것은 4.0 이다. FASTER 와 REACH 는 업그레이드가 붙은 값이라 적에게는 없다
+SPEED = {"Terran SCV": 4.9, "Protoss Probe": 4.9, "Zerg Drone": 4.9, "Terran Vulture": 6.4, "Jim Raynor (Vulture)": 6.4, "Protoss Zealot": 4.0, "Fenix (Zealot)": 6.0,
+         "Protoss Dragoon": 5.0, "Fenix (Dragoon)": 5.0, "Protoss Archon": 4.9, "Tassadar/Zeratul (Archon)": 4.9, "Protoss Reaver": 1.8, "Warbringer (Reaver)": 1.8,
+         "Zerg Zergling": 5.5, "Devouring One (Zergling)": 8.2, "Zerg Hydralisk": 3.7, "Hunter Killer (Hydralisk)": 5.5, "Zerg Ultralisk": 5.1, "Torrasque (Ultralisk)": 7.6,
+         "Infested Kerrigan (Infested Terran)": 6.0, "Terran Goliath": 4.6, "Alan Schezar (Goliath)": 4.6, "Zerg Mutalisk": 6.7, "Kukulza (Mutalisk)": 6.7, "Zerg Guardian": 2.5,
+         "Kukulza (Guardian)": 2.5, "Terran Wraith": 6.7, "Protoss Scout": 5.0, "Terran Battlecruiser": 2.5, "Zerg Overlord": .8}
+FASTER = {"Terran Vulture": 9.6, "Jim Raynor (Vulture)": 9.6, "Protoss Zealot": 6.0, "Zerg Zergling": 8.2, "Zerg Hydralisk": 5.5, "Zerg Ultralisk": 7.6}
+REACH = {"Terran Marine": 32, "Protoss Dragoon": 64, "Zerg Hydralisk": 32}
 LEASH = 14 * 32               # 적이 제자리에서 쫓아 나오는 거리(어림)
 MELEE = 40                    # 이 사거리(픽셀) 아래면 달라붙는 유닛이다
 P7, P8 = "Player 7", "Player 8"
@@ -44,7 +43,7 @@ def parse(text):
 
 
 class Unit:
-    __slots__ = ("kind", "owner", "x", "y", "hp", "sh", "wait", "aim", "goal", "mode", "look", "safe", "alive", "s", "biters", "home", "back")
+    __slots__ = ("kind", "owner", "x", "y", "hp", "sh", "wait", "aim", "goal", "mode", "look", "safe", "alive", "s", "biters", "home", "back", "step", "range")
 
 
 class Kind:
@@ -57,20 +56,21 @@ class Kind:
         self.armor, self.armor_up = spec.get("armor", row["armor"]), row["armor_upgrade"]
         self.men, self.building = bool(row["staredit_group"] & 8), bool(row["staredit_group"] & 16)
         self.size = max(1, row["size"]) - 1
-        self.dmg = spec.get("damage", gun["ground_damage"] if gun["ground_weapon"] < 130 else 0)
+        self.dmg = spec.get("damage", gun["ground_damage"] if gun["ground_weapon"] < 130 else gun["air_damage"] if gun["air_weapon"] < 130 else 0)
         self.bonus, self.dmg_up = spec.get("bonus", 0), gun["ground_dmg_upgrade"]
-        self.hits, self.cd = max(1, gun["ground_hits"]), max(8, gun["ground_cooldown"] or 30) / FPS
-        self.type, self.range = gun["ground_dmg_type"] or 3, max(20, gun["ground_range"] + REACH.get(name, 0))
+        self.hits, self.cd = max(1, gun["ground_hits"] or gun["air_hits"]), max(8, gun["ground_cooldown"] or 30) / FPS
+        self.type, self.range = gun["ground_dmg_type"] or 3, max(20, max(gun["ground_range"], gun["air_range"]) + (64 if name == "Fenix (Dragoon)" else 0))      # 이 영웅은 연구 없이도 길다
+        self.air, self.up, self.down = row["flyer"], gun["air_weapon"] < 130, gun["ground_weapon"] < 130 or name == "Protoss Reaver"
         self.splash = gun["splash_outer"]
         if name == "Protoss Reaver":
             self.dmg, self.cd, self.range, self.type, self.splash = spec.get("damage", 100), 60 / FPS, 256, 3, 60
         if name == "Terran Bunker":              # 마린 넷이 들어 있다고 본다
             self.dmg = 0
-        if gun["ground_weapon"] >= 130 and name != "Protoss Reaver":
+        if not (self.up or self.down):
             self.dmg = 0
         self.speed = 0 if self.building else SPEED.get(name, 4.0) * FPS * STEP
         self.melee = self.range < MELEE
-        self.sight = max(self.range + 64, 7 * 32)
+        self.sight = max(self.range + 96, 7 * 32)
         self.score = row["destroy_score"]
         self.slots = 9 if self.size == 2 else 6
         self.radius = 24 * max(row["place_w"], 1) / 2 if self.building else 10
@@ -91,11 +91,11 @@ class World:
         self.ignored = {}
         self.said, self.over, self.fields, self.orders, self.log = [], {}, {}, [], []
         self.steps, self.mute, self.peace = 0, False, False
-        opened = {u for c in design["heroes"]["classes"] for u in D.upgrades_of(stats, c)}
-        self.level = {p: {u: D.START_LEVEL for u in opened} for p in [*self.people, P7]} | {P8: {}, "Player 12": {}}
+        opened = {u for c in D.heroes(design)["classes"] for u in D.upgrades_of(stats, c["unit"]) if u is not None}
+        self.level = {p: dict.fromkeys(opened, 0) for p in self.people} | {P7: {}, P8: {}, "Player 12": {}}
         self.shut = set()
         for name, x, y, owner, safe in plan["units"]:
-            if name == "Start Location" or (owner <= design["players"] and owner not in humans):
+            if name in ("Start Location", "Map Revealer") or (owner <= design["players"] and owner not in humans):
                 continue
             self.make(f"Player {owner}", name, x, y, safe)
         self.block()
@@ -113,6 +113,8 @@ class World:
         u.kind = u.s = self.kind(name)
         u.owner, u.x, u.y, u.safe, u.alive = owner, float(x), float(y), safe, True
         u.hp, u.sh, u.wait, u.aim, u.goal, u.mode = u.s.hp, u.s.sh, 0.0, None, None, None
+        u.step = u.s.speed * (FASTER[name] / SPEED.get(name, 4.0) if name in FASTER and owner != P8 else 1)
+        u.range = u.s.range + (REACH.get(name, 0) if owner != P8 else 0)
         u.look, u.biters, u.home, u.back = self.rng.randrange(3), 0, (x, y), None
         self.units.append(u)
         return u
@@ -148,17 +150,15 @@ class World:
             self.block()
 
     def gates(self):
-        return {z["gate"]["unit"] for z in self.d["zones"][:-1]}
+        return {self.d["gate"]["unit"]} if "gate" in self.d else set()
 
     def block(self):
         """닫힌 문이 막는 칸."""
         self.shut, self.fields, self.nexts = set(), {}, {}
         for u in self.units:
-            if u.owner == P8 and u.s.name in self.gates() and u.safe:
-                row = self.stats[u.s.name]
-                w, h = row["place_w"], row["place_h"]
-                left, top = int(u.x / 32 - w / 2), int(u.y / 32 - h / 2)
-                self.shut |= {(left + i, top + j) for i in range(w) for j in range(h)}
+            if u.owner == P8 and u.safe and u.s.name in self.gates():
+                left, top, right, low = self.stats[u.s.name]["body"]
+                self.shut |= {(i, j) for i in range(int(u.x - left) // 32, int(u.x + right) // 32 + 1) for j in range(int(u.y - top) // 32, int(u.y + low) // 32 + 1)}
 
     # -- 길 -------------------------------------------------------------
     def open(self, x, y):
@@ -187,7 +187,11 @@ class World:
 
     def stride(self, u, x, y):
         """목적지로 한 걸음 걷는다. 닿았으면 True."""
-        left = u.s.speed * (FASTER[u.s.name] / SPEED[u.s.name] if u.s.name in FASTER and u.owner != P8 else 1)
+        left = u.step
+        if u.s.air:                              # 나는 유닛은 곧장 간다
+            d = math.hypot(x - u.x, y - u.y)
+            u.x, u.y = (float(x), float(y)) if d <= left else (u.x + (x - u.x) / d * left, u.y + (y - u.y) / d * left)
+            return d <= left
         far = self.field(x, y)
         while left > 0:
             d = math.hypot(x - u.x, y - u.y)
@@ -228,9 +232,9 @@ class World:
     def chase(self, u, v):
         """보이는 적에게는 곧장 간다. 길을 통째로 다시 구하지 않아도 된다."""
         d = math.hypot(v.x - u.x, v.y - u.y)
-        go = min(u.s.speed * (FASTER[u.s.name] / SPEED[u.s.name] if u.s.name in FASTER and u.owner != P8 else 1), max(0, d - v.s.radius - 8))
+        go = min(u.step, max(0, d - v.s.radius - 8))
         x, y = u.x + (v.x - u.x) / (d or 1) * go, u.y + (v.y - u.y) / (d or 1) * go
-        if self.open(int(x) // 32, int(y) // 32):
+        if u.s.air or self.open(int(x) // 32, int(y) // 32):
             u.x, u.y = x, y
         else:
             self.stride(u, v.x, v.y)
@@ -244,6 +248,8 @@ class World:
         if u.s.speed:
             u.mode, u.goal = mode, (x, y)
             u.back = (u.x, u.y) if mode == "patrol" else None
+            if u.owner == P8 and mode in ("patrol", "move"):
+                u.home = (x, y)                  # 옮겨 간 자리가 새 제자리다
 
     # -- 싸움 -----------------------------------------------------------
     def armor(self, v):
@@ -251,7 +257,7 @@ class World:
 
     def power(self, u):
         up = self.level.get(u.owner, {}).get(u.s.dmg_up)
-        return u.s.dmg + (u.s.bonus * (up - D.START_LEVEL) if up is not None else 0)
+        return u.s.dmg + u.s.bonus * (up or 0)
 
     def hit(self, u, v, part=1.0):
         armor, factor = self.armor(v), FACTOR[u.s.type][v.s.size]
@@ -300,14 +306,14 @@ class World:
                         u.aim = v
                 if v is not None:
                     d = math.hypot(v.x - u.x, v.y - u.y) - v.s.radius
-                    if d <= s.range + 6:
+                    if d <= u.range + 6:
                         fighting = True
                         while u.wait <= 0 and v.alive:
                             u.wait += s.cd
                             self.hit(u, v)
                             if s.splash:
                                 near = [w for w in sides[u.owner != P8].get((int(v.x) >> 8, int(v.y) >> 8), ())
-                                        if w.alive and w is not v and abs(w.x - v.x) + abs(w.y - v.y) < s.splash + 16][:4]
+                                        if w.alive and w is not v and w.s.air == v.s.air and abs(w.x - v.x) + abs(w.y - v.y) < s.splash + 16][:4]
                                 for w in near:
                                     self.hit(u, w, .5)
                     elif s.speed and u.mode != "hold":
@@ -329,7 +335,7 @@ class World:
             around = self.near[key] = [v for i in range(cx - r, cx + r + 1) for j in range(cy - r, cy + r + 1) for v in side.get((i, j), ())]
         sight, melee = s.sight, s.melee
         for v in around:
-            if not v.alive or v.safe:
+            if not v.alive or v.safe or not (s.up if v.s.air else s.down):
                 continue
             d = math.hypot(v.x - x, v.y - y) - v.s.radius
             if d > sight or d > bar:
@@ -337,7 +343,7 @@ class World:
             cost = d if v.s.dmg else d + 260
             if melee and v.biters >= v.s.slots and v is not u.aim:
                 cost += 200
-            if cost < bar and (d < 64 or self.seen(u, v)):
+            if cost < bar and (d < 64 or s.air or self.seen(u, v)):
                 best, bar = v, cost
         return best
 
@@ -408,6 +414,8 @@ class World:
                 and not self.active(who(a[0])):
             self.ignored[(name, who(a[0]))] = self.ignored.get((name, who(a[0])), 0) + 1
             return
+        if name == "Create Unit" and a[1] == "Scanner Sweep":
+            return
         if name == "Set Deaths":
             self.change(self.dead, (who(a[0]), a[1]), a[2], a[3])
         elif name == "Set Resources":
@@ -436,7 +444,7 @@ class World:
         elif name == "Move Unit":
             x, y = self.centre(a[4])
             for u in [u for u in self.units if u.owner == who(a[0]) and self.fits(u, a[1]) and self.inside(u, a[3])]:
-                u.x, u.y, u.goal = x, y, None
+                u.x, u.y, u.goal, u.home = x, y, None, (x, y)
         elif name == "Move Location":
             u = next((u for u in self.units if u.owner == who(a[0]) and self.fits(u, a[1]) and self.inside(u, a[2])), None)
             x, y = (u.x, u.y) if u else self.centre(a[2])

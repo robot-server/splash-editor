@@ -1,0 +1,111 @@
+{
+  "concept": "해 질 녘 산골 마을에 짐승 떼가 몰려온다. 숲에서 등불 두 개를 가져와 켜고, 날이 밝을 때까지 마을을 지켜야 한다.",
+  "worries": ["둘이 갈라져 하나씩 가져올까, 함께 갈까", "쓰러진 친구를 살리러 돌아갈까", "박쥐는 누가 맡을까"],
+  "players": 4,
+  "size": [96, 96],
+  "aim": {"heads": 2, "level": "쉬움", "minutes": [10, 26]},
+  "terrain": {
+    "tileset": 7, "base": "Dirt", "seed": 23, "doodads": 380,
+    "layers": [
+      {"paint": "Water", "rough": 1.2, "clear": 2, "shapes": [{"line": [[52, 2], [47, 24], [58, 40], [50, 60], [57, 93]], "wide": 5}]},
+      {"paint": "High Dirt", "patches": 0.36, "grain": [0.09, 0.26], "on": ["Dirt"], "clear": 2, "edge": 2},
+      {"paint": "Crushed Rock", "patches": 0.34, "grain": [0.18, 0.5], "on": ["Dirt"], "edge": 2},
+      {"paint": "Flagstones", "rough": 1.2, "on": ["Dirt", "Crushed Rock"], "edge": 1, "shapes": [{"ship": 11}]},
+      {"paint": "Mud", "rough": 1.5, "on": ["Dirt"], "edge": 1, "shapes": [{"roads": 2.2, "bend": 5}]},
+      {"paint": "Sunken Ground", "patches": 0.3, "grain": [0.2, 0.55], "on": ["Dirt"], "edge": 2, "clear": 2}
+    ]
+  },
+  "ship": {
+    "unit": "Terran Command Center", "at": [76, 50], "radius": 14,
+    "start": [76, 55], "evolve": [82, 55], "upgrade": [70, 55], "store": [76, 45],
+    "chooser": "Terran Civilian", "choose_seconds": 30,
+    "heal": {"every": 6},
+    "guards": [
+      {"unit": "Terran Bunker", "hp": 600, "armor": 2, "at": [[63, 43], [63, 58], [84, 39], [84, 62]]},
+      {"unit": "Terran Missile Turret", "hp": 350, "armor": 1, "damage": 40, "at": [[68, 42], [68, 60], [89, 50]]}
+    ]
+  },
+  "growth": {"point_every": 1000, "points": 12, "evolve": [6000], "attack": 8, "armor": 8},
+  "lives": {"rescue": {"at": [70, 45], "seconds": 6, "beacon": "Zerg Beacon", "sign": "친구 살리기"}},
+  "raid": {"first": 120, "every": 90, "gates": [{"at": [77, 12], "foes": {"dog": 4}}, {"at": [78, 86], "foes": {"dog": 3, "spit": 1}, "from": 240}]},
+  "foes": {
+    "dog": {"unit": "Zerg Zergling", "name": "들개", "hp": 70, "armor": 0, "damage": 10},
+    "spit": {"unit": "Zerg Hydralisk", "name": "독침", "hp": 150, "armor": 1, "damage": 20},
+    "bat": {"unit": "Zerg Mutalisk", "name": "박쥐", "hp": 160, "armor": 0, "damage": 18}
+  },
+  "buildings": {
+    "Zerg Spawning Pool": {"hp": 900, "armor": 1},
+    "Zerg Hive": {"hp": 1600, "armor": 2},
+    "Zerg Creep Colony": {"hp": 300, "armor": 0},
+    "Zerg Sunken Colony": {"hp": 350, "armor": 1, "damage": 80}
+  },
+  "bases": [
+    {"id": "hill", "at": [78, 18], "radius": 8, "nest": "Zerg Spawning Pool", "first": true,
+     "buildings": [["Zerg Creep Colony", 3]], "spawn": [{"foe": "dog", "cap": 9, "every": 4}, {"foe": "spit", "cap": 1, "every": 14}]},
+    {"id": "marsh", "at": [76, 82], "radius": 8, "nest": "Zerg Spawning Pool",
+     "buildings": [["Zerg Creep Colony", 2], ["Zerg Sunken Colony", 2]], "spawn": [{"foe": "dog", "cap": 5, "every": 6}, {"foe": "spit", "cap": 5, "every": 9}]},
+    {"id": "cave", "at": [24, 24], "radius": 11, "nest": "Zerg Hive",
+     "buildings": [["Zerg Sunken Colony", 9, [18, 19]], ["Zerg Creep Colony", 3]], "spawn": [{"foe": "spit", "cap": 13, "every": 8}, {"foe": "bat", "cap": 6, "every": 16}]},
+    {"id": "grove", "at": [24, 72], "radius": 11, "nest": "Zerg Hive",
+     "buildings": [["Zerg Sunken Colony", 9, [18, 77]], ["Zerg Creep Colony", 3]], "spawn": [{"foe": "dog", "cap": 26, "every": 3}, {"foe": "spit", "cap": 10, "every": 10}]}
+  ],
+  "finale": {"kind": "hold", "seconds": 100, "every": 20, "gates": [[77, 12], [78, 86], [44, 50]], "waves": {"dog": 4, "spit": 2}},
+  "disk": {"unit": "Khaydarin Crystal", "carry": true},
+  "disks": [{"at": [16, 16], "base": "cave"}, {"at": [15, 80], "base": "grove"}],
+  "classes": [
+    {"id": "gun", "pad": [69, 50], "lab": [73, 38], "seats": 2, "stages": [
+      {"unit": "Terran Marine", "hp": 480, "armor": 3, "damage": 24, "bonus": 2},
+      {"unit": "Jim Raynor (Marine)", "hp": 1000, "armor": 5, "damage": 56, "bonus": 4}]},
+    {"id": "fire", "pad": [83, 50], "lab": [77, 62], "seats": 2, "stages": [
+      {"unit": "Terran Firebat", "hp": 700, "armor": 5, "damage": 34, "bonus": 2},
+      {"unit": "Gui Montag (Firebat)", "hp": 1500, "armor": 7, "damage": 90, "bonus": 6}]},
+    {"id": "robot", "pad": [76, 60], "lab": [88, 44], "seats": 1, "stages": [
+      {"unit": "Terran Goliath", "hp": 640, "armor": 4, "damage": 44, "bonus": 2},
+      {"unit": "Alan Schezar (Goliath)", "hp": 1300, "armor": 6, "damage": 110, "bonus": 4}]}
+  ],
+  "text": {
+    "title": "\u0004등불 마을 \u0007지키기",
+    "description": "숲에서 등불을 가져와 마을을 지키세요\n쓰러진 친구는 살릴 수 있습니다\n1~4인 협동, 15분쯤",
+    "forces": {"people": "마을 사람", "foes": "짐승"},
+    "names": {"ship": "마을 회관", "chooser": "일꾼", "lab": "대장간", "disk": "등불", "Zerg Spawning Pool": "작은 굴", "Zerg Hive": "큰 굴", "Zerg Creep Colony": "알",
+              "Zerg Sunken Colony": "가시", "Terran Bunker": "초소", "Terran Missile Turret": "망루"},
+    "classes": {
+      "gun": {"name": "사냥꾼", "hint": "멀리서 쏘고 박쥐도 잡습니다. 두 명까지 고를 수 있습니다."},
+      "fire": {"name": "횃불", "hint": "앞에서 태웁니다. 박쥐는 못 잡으니 친구와 다니세요. 두 명까지 됩니다."},
+      "robot": {"name": "고철 로봇", "hint": "박쥐에게 가장 셉니다. 한 명만 고를 수 있습니다."}
+    },
+    "bases": {
+      "hill": {"name": "북쪽 언덕", "hint": "거의 들개뿐입니다. 가까우니 먼저 치우세요."},
+      "marsh": {"name": "남쪽 늪", "hint": "독침이 멀리서 쏩니다. 가시 옆에서 싸우지 마세요."},
+      "cave": {"name": "박쥐 동굴", "hint": "등불이 있습니다. 박쥐는 사냥꾼과 로봇이 맡으세요."},
+      "grove": {"name": "검은 숲", "hint": "등불이 있습니다. 들개가 떼로 나옵니다. 좁은 데서 싸우세요."}
+    },
+    "board": "\u0007사냥 점수",
+    "briefing": [
+      "밤마다 짐승이 마을로 내려옵니다.\n강 건너 숲에 등불 {disks}개가 있습니다.",
+      "등불은 손에 들고 마을까지 와야 합니다.\n들고 가다 쓰러지면 등불은 제자리로 돌아갑니다.",
+      "다 켜면 날이 밝을 때까지 마을에서 버티세요.\n모두 쓰러지면 집니다."
+    ],
+    "intro": "\u0003할 일을 고르세요. \u0004비콘에 올라가면 됩니다.\n{seconds}초 뒤에는 남은 것 중에서 정해집니다.",
+    "goal_choose": "\u0003할 일 고르기\n\u0002{classes}",
+    "picked": "\u0007{name}\u0004 준비 끝. {hint}",
+    "first": "\u0003짐승을 잡아 힘을 키우세요. \u0004{easy}이 가장 쉽습니다.\n마을에 있으면 6초마다 다 낫습니다.",
+    "goal": "\u0007등불 {disks}개를 켜고 날이 밝을 때까지 버티기\n\u0002- 등불은 강 건너 \u0004박쥐 동굴, 검은 숲\u0002에 있습니다.\n\u0002- 등불을 들고 \u0004마을 위쪽\u0002까지 와야 켜집니다.\n\u0002- 점수 \u0004{every}점\u0002마다 강화 1점, \u0004{evolve}점\u0002에 진화\n\u0002- 쓰러진 친구는 \u0004마을 왼쪽 비콘\u0002에 서 있으면 살아납니다.\n\u0006- 모두 쓰러지면 집니다.",
+    "upgrade": "\u0004대장간입니다. 서 있는 동안 공격이나 방어를 올리세요.",
+    "point": "\u0007강화 1점! \u0004({count}/{points}) 마을 왼쪽에서 쓰세요.",
+    "evolved": "\u0007힘이 넘칩니다. 이제 {name}입니다.",
+    "enter": "\u0004{name}입니다. {foe} 조심.\n{hint}",
+    "nest_down": "\u0007{name}의 {nest|을} 막았습니다. 이쪽에서는 더 안 태어납니다.",
+    "disk": "\u0007등불 {done}개를 켰습니다. \u0004{left}개 남았습니다.",
+    "taken": "\u0007등불을 들었습니다. \u0004마을 위쪽으로 가져가세요. 쓰러지면 제자리로 돌아갑니다.",
+    "dropped": "\u0006등불을 놓쳤습니다. \u0004원래 자리로 돌아갔습니다.",
+    "raid": "\u0006짐승들이 마을로 내려옵니다.",
+    "waiting": "\u0006쓰러졌습니다. \u0004친구가 마을 왼쪽 비콘에 {seconds}초 서 있으면 일어납니다.",
+    "back": "\u0007일어났습니다. 고맙다고 하세요.",
+    "final": "\u0006등불을 본 짐승이 세 군데에서 몰려옵니다. \u0004{seconds}초 동안 마을에서 버티세요. 마을이 비면 시간이 안 갑니다.",
+    "final_left": "\u0003{left}초만 더 버티세요.",
+    "out": "\u0006쓰러졌습니다.",
+    "won": "\u0007날이 밝았습니다. 마을을 지켰습니다!",
+    "lost": "\u0006모두 쓰러졌습니다. 둘이 같이 다니면 서로 살릴 수 있습니다."
+  }
+}

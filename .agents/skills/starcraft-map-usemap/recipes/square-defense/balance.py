@@ -22,13 +22,15 @@ import sys
 
 import land
 import items
-from design import BOX, FACTOR, FPS, START_LEVEL, CliError, add_options, load, refuse
+from design import BOX, FACTOR, FPS, CliError, add_options, load, refuse
 
 SKILL = (.6, .85)                 # 화력에서 실제로 쓰는 몫
 WASTE = (.3, 1)                   # 찍어 둔 보스가 사거리를 벗어난 동안 노는 몫. 잘하는 사람은 풀어 주고, 찍고 잊는 사람은 계속 논다
 BODY = 14                         # 사거리는 몸 가장자리끼리 잰다. 두 몸의 반지름 합을 작게 잡는다
 # 최소 품질의 기준. 근거는 NOTES.md 의 "난이도".
-GOOD, PLAIN, BLIND, LINE = .60, (.03, .75), .15, .25
+# 설계가 고른 난이도마다 (가장 나은 계열이 깨는 비율, 어느 계열이든 적어도, 계열만 맞춰 대충 하는 사람, 한 가지만 되풀이하는 사람의 한도)
+BANDS = {"easy": ((.9, 1), .6, (.4, 1), 1), "normal": ((.6, 1), .25, (.03, .75), .15), "hard": ((.25, .85), .08, (0, .3), .1), "brutal": ((.03, .45), 0, (0, .15), .05)}
+AIMS = {"easy": (.1, .25), "normal": (.22, .48), "hard": (.35, .65), "brutal": (.45, .85)}      # --suggest 가 처음과 끝에 쌓이게 하는 양(한도의 몇 배)
 ONE, ONESIDED = ("물량만 봄", "보스만 봄"), 48      # 한쪽만 보는 사람. 12판으로는 한두 판에 판정이 뒤집혀 더 많이 돌린다
 HEAVY, SLACK = .6, (1 / 3, .1)     # 노는 몫은 게임에서 재지 못한 값이다. 두 배로 잡아도 가장 나은 계열은 셋에 한 판, 어느 계열이든 열에 한 판은 깨야 한다
 SPARE = .7                        # --suggest 가 기한 있는 보스에 두는 여유. 겨우 잡히는 체력에 곱한다
@@ -49,14 +51,14 @@ class Table:
         self.line = {r: des.building(r) for r in des.guns}
 
     @functools.lru_cache(None)
-    def near(self, reach):
-        """자리마다 닿는 길의 비율. 좋은 자리부터."""
+    def near(self, reach, fly=False):
+        """자리마다 닿는 길의 비율. 좋은 자리부터. 나는 유닛은 길 위에도 선다."""
         pts = self.pts[::24]
-        return sorted((sum(math.dist(s, p) <= reach + BODY for p in pts) / len(pts) for s in self.seats), reverse=True)
+        return sorted((sum(math.dist(s, p) <= reach + BODY for p in pts) / len(pts) for s in self.seats + pts * fly), reverse=True)
 
     def _cover(self, role, air, count, good):
         g = self.des.gun(role, air)
-        c = self.near(g["range"]) if g else [0]
+        c = self.near(g["range"], bool(self.des.stats[self.des.guns[role]["unit"]]["flyer"])) if g else [0]
         c = c[:max(8, count)] if good else c
         return sum(c) / len(c)
 
@@ -67,7 +69,7 @@ class Table:
         g = self.des.gun(role, bool(st["flyer"]))
         if not g:
             return 0
-        hit = max(.5, (g["base"] + g["bonus"] * (START_LEVEL + level) - f.get("armor", 0)) * FACTOR[g["type"]][st["size"] - 1])
+        hit = max(.5, (g["base"] + g["bonus"] * (self.des.start + level) - f.get("armor", 0)) * FACTOR[g["type"]][st["size"] - 1])
         return FPS / g["cooldown"] / math.ceil(f["hp"] / (hit * g["hits"]))
 
 
@@ -90,6 +92,14 @@ class Player:
         self.gifts = list(self.des.rewards().items())
         self.used = collections.Counter()
         self.taste = {r: rng.lognormvariate(0, .15) for r in self.des.guns}      # 사람마다 어림이 조금씩 다르다
+        self.purse.update(self.des.rules.get("start_tickets", {}))
+        for r, n in self.des.rules.get("start_units", {}).items():
+            self.add(r, n)
+
+    def toll(self, line):
+        """그 계열을 한 단계 더 올리는 값."""
+        up = self.des.up(line)
+        return up["ore"] + up["step"] * (self.des.start + self.level[line])
 
     def lv(self, role):
         return self.level[self.t.line[role]]
@@ -105,8 +115,8 @@ class Player:
             if 1 <= k <= len(self.des.rounds):
                 r = self.des.round(k)
                 out += crowd * weight * math.log(sum(c / (.02 + self.power(f, units, up)) for f, c in r["foes"].items()))
-                if "boss" in r:
-                    out += self.eye[1] * weight * math.log(1 / (.0005 + self.power(r["boss"], units, up)))
+                for b in dict.fromkeys(r["bosses"]):
+                    out += self.eye[1] * weight * math.log(1 / (.0005 + self.power(b, units, up)))
         return out
 
     def add(self, role, count):
@@ -117,7 +127,7 @@ class Player:
 
     def spend_tickets(self, n):
         rules = self.des.rules
-        for i in ("big", "small"):
+        for i in reversed(self.des.tickets):
             while self.purse[i]:
                 ways = [t for t in self.des.trade if t["ticket"] == i and t.get("need", 1) <= self.purse[i]]
                 if not ways:
@@ -136,9 +146,9 @@ class Player:
                         return d * self.taste[t["hero"]] * (1.6 if self.t.line[t["hero"]] in ([self.want] if self.want else self.lines) else 1)
                     t = max(ways, key=worth)
                 self.purse[i] -= t.get("need", 1)
-                lucky = self.rng.random() < .5 ** rules["luck_switches"]
+                lucky = self.rng.random() < .5 ** self.des.luck(t) and self.des.luck(t) > 0
                 if "ore" in t:
-                    self.ore += t["ore"] + t["bonus"] * lucky
+                    self.ore += t["ore"] + t.get("bonus", 0) * lucky
                     self.used["ore"] += 1
                 else:
                     self.add(t["hero"], t["count"] + t.get("bonus", 1) * lucky)
@@ -152,8 +162,8 @@ class Player:
                 gain = base - self.strain(n, self.units + collections.Counter({r: 1}))
                 out.append((gain * self.taste[r] / cost, cost, r))
         for line in self.lines if self.upgrade else ():
-            if self.level[line] < up["levels"] - START_LEVEL:
-                out.append(((base - self.strain(n, self.units, line)) / up["ore"], up["ore"], ("up", line)))
+            if self.level[line] < up["levels"] - self.des.start:
+                out.append(((base - self.strain(n, self.units, line)) / self.toll(line), self.toll(line), ("up", line)))
         return max(out, key=lambda x: (x[0], x[1], str(x[2])), default=(0, 0, None))
 
     def shop(self, n):
@@ -168,7 +178,8 @@ class Player:
             if self.buy == "plan" and self.upgrade != "only":
                 gain, cost, what = self.best(n, self.strain(n, self.units))
             elif self.upgrade == "only" and sum(self.units.values()) >= 4:
-                cost, what = self.des.rules["upgrade"]["ore"], "up"
+                line = self.lines[0] if len(self.lines) == 1 else self.rng.choice(self.lines)
+                cost, what = self.toll(line), ("up", line)
             else:
                 pool = [r for r in self.des.shop if self.des.price(r, n) and (self.buy in ("any", "plan") or r == self.buy)]
                 pool = [r for r in pool if self.t.line[r] == self.want] or pool if self.want else pool
@@ -179,13 +190,14 @@ class Player:
                 if not pool:
                     return
                 what = self.rng.choice(pool)
-                cost = self.des.rules["upgrade"]["ore"] if what == "up" else self.des.price(what, n)
+                if what == "up":                                # 생각 없이 올리는 사람은 가진 계열 가운데 아무거나 올린다
+                    what = "up", self.lines[0] if len(self.lines) == 1 else self.rng.choice(self.lines)
+                cost = self.toll(what[1]) if isinstance(what, tuple) else self.des.price(what, n)
             if what is None or self.ore < cost:
                 return
             self.ore -= cost
-            if what == "up" or isinstance(what, tuple):        # 생각 없이 올리는 사람은 가진 계열 가운데 아무거나 올린다
-                line = what[1] if isinstance(what, tuple) else self.lines[0] if len(self.lines) == 1 else self.rng.choice(self.lines)
-                self.level[line] = min(self.level[line] + 1, self.des.rules["upgrade"]["levels"] - START_LEVEL); self.used["up"] += 1
+            if isinstance(what, tuple):
+                self.level[what[1]] = min(self.level[what[1]] + 1, self.des.rules["upgrade"]["levels"] - self.des.start); self.used["up"] += 1
             else:
                 self.add(what, 1)
 
@@ -220,17 +232,19 @@ class Game:
         des, rules, last = tab.des, tab.des.rules, len(tab.des.rounds)
         r, peak, loop = des.round(n), 0, len(tab.pts)
         me.ore += r["ore"]
-        rate = {f: c * len(des.land["arena"]["mouths"]) / rules["spawn_gap_seconds"] for f, c in r["foes"].items()}
-        bounty = {x["boss"]: x["boss_ore"] for x in des.rounds[:n] if "boss" in x}
-        if "boss" in r:
-            live[r["boss"]] += 1
+        rate = {f: c * len(des.mouths(n, f)) / r["gap"] for f, c in r["foes"].items()}
+        bounty, stop = {b: o for b, _, o, k in des.prizes() if k <= n}, r["delay"] + r["spawn_seconds"]
+        if r["boss_when"] == "start":
+            live.update(r["bosses"])
         if self.kit:
             self.kit.open(n)
         mark, long = self.due.get(n), int(r["seconds"] + (rules["final_seconds"] if n == last else 0))
         for t in range(long):
-            if t < r["spawn_seconds"]:
+            if r["delay"] <= t < stop:
                 for f, c in rate.items():
-                    live[f] += c
+                    live[f] += c * min(1, stop - t)
+            if r["boss_when"] == "end" and t == math.ceil(stop):
+                live.update(r["bosses"])
             if t % 12 == 0:
                 if self.kit:
                     self.kit.buy()                             # 급하면 유닛보다 상자를 먼저 산다
@@ -262,7 +276,7 @@ class Game:
                         hurt[f] += shots * tab.kps(role, f, me.lv(role)) if not self.kit else self.kit.hits(role, f, shots, me.lv(role))
             for f, k in list(hurt.items()):
                 have = live[f]
-                whole = have if have <= k or (have < 1 and k >= .5 and t >= r["spawn_seconds"]) else int(k)
+                whole = have if have <= k or (have < 1 and k >= .5 and t >= stop) else int(k)
                 live[f] -= whole
                 me.kills += whole
                 if f == BOX and me.boxes:
@@ -278,11 +292,11 @@ class Game:
             if total >= rules["stack_limit"]:
                 self.end = "쌓임"
                 break
-            if n == last and t >= r["spawn_seconds"] and total < .5:
+            if n == last and t > stop and (rules["end"] == "clear" and total < .5 or rules["end"] == "boss" and not any(b in live for b in r["bosses"])):
                 self.end = "승리"
                 break
         else:
-            self.end = "남음" if n == last else "보스" if mark in live else None
+            self.end = "보스" if mark in live else None if n < last else "승리" if rules["end"] in ("survive", "last_one") else "남음"
         self.peaks.append(round(peak))
         return peak
 
@@ -377,7 +391,7 @@ class Kit:
                 self.have = 9
                 self.spend(k)
             return self.cast(total)
-        hot = total >= WAIT * limit or mark in live and long - t < 35 or n == len(g.tab.des.rounds) and t > g.tab.des.round(n)["spawn_seconds"] and total > 1
+        hot = total >= WAIT * limit or mark in live and long - t < 35 or n == len(g.tab.des.rounds) and t > g.tab.des.round(n)["delay"] + g.tab.des.round(n)["spawn_seconds"] and total > 1
         if me.boxes and self.rest <= 0 and self.have and total > 10 and (hot or me.boxes == "now"):
             ways = [k for k in o["kinds"] if k.get("need", 1) <= self.have]
             if ways:
@@ -429,17 +443,25 @@ def suggest(des, low=.3, high=.6, say=print):
     guess = 1
     for turn in range(2):                                      # 다음 라운드를 보고 사므로 두 번 훑는다
         tab = Table(des)
-        games = [Game(tab, 50 + s, **st) for st in lines for s in range(2)]
+        games, done = [Game(tab, 50 + s, **st) for st in lines for s in range(2)], set()
         for n in range(1, last + 1):
-            r, goal = des.round(n), limit * (low + (high - low) * (n - 1) / (last - 1))
-            wave = {f: des.foes[f]["hp"] for f in r["foes"]}
-            boss = r.get("boss")
+            r = des.round(n)
+            goal = limit * r.get("press", low + (high - low) * (n - 1) / max(1, last - 1))
+            goal = min(goal, .7 * (des.total(n) + statistics.mean(sum(g.live.values()) for g in games)))      # 나오는 수보다 많이 쌓이게는 못 한다
+            wave = {f: des.foes[f]["hp"] for f in r["foes"] if f not in done}      # 앞 라운드에서 정한 적은 다시 건드리지 않는다
+            boss = [b for b in dict.fromkeys(r["bosses"]) if b not in done]        # 같이 나오는 보스는 체력을 같게 잡는다
+            done |= {*wave, *boss}
+            if not wave and not boss:
+                games = [g for g in games if not g.run(n) or True]
+                for g in games:
+                    g.end = None
+                continue
 
             def attempt(scale, big=None):
                 for f, hp in wave.items():
                     des.foes[f]["hp"] = max(5, round(hp * scale))
-                if boss:
-                    des.foes[boss]["hp"] = max(5, round(big or 1))
+                for b in boss:
+                    des.foes[b]["hp"] = max(5, round(big or 1))
                 tab.kps.cache_clear()
                 out = [g.copy() for g in games]
                 return statistics.mean(min(limit, g.run(n)) for g in out), out
@@ -453,14 +475,14 @@ def suggest(des, low=.3, high=.6, say=print):
                 lo, hi = (mid, hi) if attempt(mid)[0] < goal else (lo, mid)
             scale, big = lo, None
             if boss:                                           # 보스는 그 라운드가 끝날 때쯤 겨우 잡히게 한다
-                lo = max(des.foes[f]["hp"] for f in wave)
+                lo = max(des.foes[f]["hp"] for f in r["foes"])
                 hi = lo * 400
                 for _ in range(8):
                     big = (lo * hi) ** .5
                     out = attempt(scale, big)[1]                # 못 잡으면 지는 보스는 거의 다 잡히는 데까지만 올리고 여유를 둔다
-                    dead = sum(boss not in g.live for g in out) / len(out)
-                    lo, hi = (big, hi) if dead > (.95 if boss in due else .7) else (lo, big)
-                big = lo * (SPARE if boss in due else 1)
+                    dead = sum(not any(b in g.live for b in boss) for g in out) / len(out)
+                    lo, hi = (big, hi) if dead > (.95 if {*boss} & {*due} else .7) else (lo, big)
+                big = lo * (SPARE if {*boss} & {*due} else 1)
             peak, games = attempt(scale, big)
             for g in games:                                    # 여기서는 난이도의 흐름만 본다. 진 판도 이어 간다
                 g.end = None
@@ -468,7 +490,7 @@ def suggest(des, low=.3, high=.6, say=print):
                     g.live.clear(); g.hurt.clear()
             guess = scale if turn == 0 else 1
             if turn:
-                say(f"  {n}라운드 " + ", ".join(f"{f} {des.foes[f]['hp']}" for f in [*wave, *([boss] if boss else [])]) + f"  쌓임 {peak:.0f}")
+                say(f"  {n}라운드 " + ", ".join(f"{f} {des.foes[f]['hp']}" for f in [*wave, *boss]) + f"  쌓임 {peak:.0f}")
     for f in des.foes.values():                                # 끝자리를 다듬는다
         f["hp"] = float(f"{f['hp']:.2g}").__int__()
     for b in due:                                              # 기한이 있을 때의 체력은 options 에 적는다. foes 의 값은 그대로 둔다
@@ -476,7 +498,7 @@ def suggest(des, low=.3, high=.6, say=print):
 
 
 def styles(des):
-    first = next(iter(des.heroes))
+    first = next(iter(des.heroes), None)
     out = {"계열 " + b: dict(line=b) for b in des.buildings()}
     out |= {"계열만 맞춰 대충 함": dict(buy="any", line="?"), "아무거나 삼": dict(buy="any"), "잘 고르고 아무 자리": dict(good=False)}
     out |= {f"{r} 만 삼": dict(buy=r, upgrade=False, trade=first) for r in des.shop}
@@ -502,7 +524,8 @@ def measure(des, runs=12):
     """방식마다 여러 판을 돌린 (깬 비율, 결과들)."""
     tab, last, out = Table(des), len(des.rounds), {}
     for name, style in styles(des).items():
-        games = max(runs, ONESIDED) if name.startswith((*ONE, "찍은", "물건 ")) else runs
+        near = des.rules["difficulty"] != "normal" and name.startswith("계열")      # 폭이 좁은 난이도는 판을 늘려야 판정이 안 흔들린다
+        games = max(runs, ONESIDED) if near or name.startswith((*ONE, "찍은", "물건 ")) else runs
         rows = [play(tab, 1000 + s, **style) for s in range(games)]
         out[name] = (sum(r[0] == last for r in rows) / games, rows)
     return tab, out
@@ -510,11 +533,14 @@ def measure(des, runs=12):
 
 def judge(des, tab, got) -> list[str]:
     """난이도가 기준 안인지 본다. 어긋나면 무엇을 고칠지까지 적는다."""
-    bad = []
+    bad, level = [], des.rules["difficulty"]
+    (GOOD, MOST), LINE, PLAIN, BLIND = BANDS[level]
     lines = {k: v[0] for k, v in got.items() if k.startswith("계열 ")}
     top = max(lines.values())
+    if top > MOST:
+        bad.append(f"{level} 로 적었는데 잘하는 사람이 {top:.0%} 깹니다 ({MOST:.0%} 이하여야 함). 체력이나 물량을 올리거나 rules.difficulty 를 낮추세요")
     if top < GOOD:
-        bad.append(f"잘하는 사람도 {top:.0%} 만 깹니다 ({GOOD:.0%} 이상이어야 함). 막히는 라운드의 체력을 낮추거나 돈을 늘리세요: "
+        bad.append(f"{level} 인데 잘하는 사람도 {top:.0%} 만 깹니다 ({GOOD:.0%} 이상이어야 함). 막히는 라운드의 체력을 낮추거나 돈을 늘리세요: "
                    + where(max((v for k, v in got.items() if k in lines), key=lambda v: v[0])[1], len(des.rounds)))
     for k, v in lines.items():
         if v < LINE:
@@ -524,16 +550,17 @@ def judge(des, tab, got) -> list[str]:
     if not PLAIN[0] <= v <= PLAIN[1]:
         bad.append(f"계열만 맞춰 대충 하는 사람이 {v:.0%} 깹니다 ({PLAIN[0]:.0%}~{PLAIN[1]:.0%} 여야 함). 체력이나 물량을 {'올리' if v > PLAIN[1] else '내리'}세요")
     early = statistics.median(r[0] for r in got["계열만 맞춰 대충 함"][1])
-    if early < 3:
+    if early < min(3, len(des.rounds) / 3) and level in ("easy", "normal"):
         bad.append(f"대충 하는 사람의 절반이 {early:.0f}라운드까지만 버팁니다. 앞쪽 라운드의 spawn_seconds 를 줄이거나 체력을 낮추세요")
     for k, (v, rows) in got.items():
-        if k.endswith(("만 삼", "만 함", "아무거나 삼")) and v > BLIND:
-            bad.append(f"'{k}' 만 되풀이해도 {v:.0%} 깹니다 ({BLIND:.0%} 이하여야 함). 그 방법이 안 듣는 적을 뒤쪽 라운드에 넣으세요")
+        most = BLIND * (1 + k.endswith("아무거나 삼"))            # 이것저것 사는 것은 한 가지만 되풀이하는 것보다 낫다
+        if k.endswith(("만 삼", "만 함", "아무거나 삼")) and v > most:
+            bad.append(f"'{k}' 만 되풀이해도 {v:.0%} 깹니다 ({most:.0%} 이하여야 함). 그 방법이 안 듣는 적을 뒤쪽 라운드에 넣으세요")
         if k.startswith(ONE) and v > BLIND:
             bad.append(f"options.boss_deadline: '{k}' 이어도 {v:.0%} 깹니다 ({BLIND:.0%} 이하여야 함). "
                        + ("보스의 hp 를 올리거나 seconds 를 줄이세요" if k[0] == "물" else "보스의 hp 를 올리거나 보스 라운드의 물량을 늘리세요"))
     if des.items:
-        bad += judge_items(des, tab, got)
+        bad += judge_items(des, tab, got, PLAIN)
     slow = {k: v[0] for k, v in got.items() if k.startswith("찍은 유닛이 오래 놂")}
     if slow and (max(slow.values()) < SLACK[0] or min(slow.values()) < SLACK[1]):
         bad.append(f"options.boss_deadline: 보스를 찍은 유닛이 {HEAVY:.0%} 놀면 잘하는 사람도 계열마다 {' / '.join(f'{v:.0%}' for v in slow.values())} 만 깹니다"
@@ -545,10 +572,10 @@ def judge(des, tab, got) -> list[str]:
     used = sum((r[3] for k in lines for r in got[k][1]), collections.Counter())
     idle = [r for r in [*des.guns, "ore"] if not used[r] and (r != "ore" or any("ore" in t for t in des.trade))]
     if idle:
-        bad.append("잘하는 사람이 한 번도 고르지 않는 것이 있습니다: " + ", ".join(idle) + ". 값이나 화력을 고치거나 빼세요")
+        des.notes.append("모의에서 잘하는 사람이 한 번도 고르지 않은 것이 있습니다: " + ", ".join(idle) + ". 값이나 화력을 고치면 고를 까닭이 생깁니다")
     for role in des.guns:
         for a in (False, True):
-            if des.gun(role, a) and tab.near(des.gun(role, a)["range"])[0] < .04:
+            if des.gun(role, a) and tab.near(des.gun(role, a)["range"], bool(des.stats[des.guns[role]["unit"]]["flyer"]))[0] < .04:
                 bad.append(f"{role}: 가장 좋은 자리에서도 길의 4%가 안 닿습니다. 길을 언덕에 붙이거나 사거리가 긴 유닛을 쓰세요")
                 break
     return bad
@@ -559,7 +586,7 @@ def helped(got):
     return [statistics.mean(v[0] for k, v in got.items() if k.startswith(f"물건 {how}")) for how in ("안 씀", "때맞춰", "받는")]
 
 
-def judge_items(des, tab, got):
+def judge_items(des, tab, got, PLAIN=BANDS["normal"][2]):
     """안 써도 깰 수 있는지와 물건만 사서는 못 이기는지는 뼈대의 기준이 함께 본다. 여기서는 쓰면 나아지는지와 물건마다 쓸모를 본다."""
     bad, here = [], "options.items"
     none, wise, _ = helped(got)
@@ -646,7 +673,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", type=int, default=24)
     ap.add_argument("--suggest", metavar="새설계.json", help="적 체력을 찾아 넣은 설계를 쓴다")
-    ap.add_argument("--stack", default="30,60", metavar="처음,끝", help="잘하는 사람에게 쌓일 양(한도의 %%). 클수록 어렵다")
+    ap.add_argument("--stack", metavar="처음,끝", help="잘하는 사람에게 쌓일 양(한도의 %%). 클수록 어렵다. 안 적으면 rules.difficulty 를 따르고, rounds[].press 를 적은 라운드는 그 값을 쓴다")
     add_options(ap)
     args = ap.parse_args()
     if not args.design:
@@ -656,13 +683,15 @@ def main():
     except CliError as e:
         sys.exit(str(e))
     if args.suggest:
-        suggest(des, *(float(v) / 100 for v in args.stack.split(",")))
+        suggest(des, *([float(v) / 100 for v in args.stack.split(",")] if args.stack else AIMS[des.rules["difficulty"]]))
         with open(args.suggest, "w", encoding="utf-8") as f:
             json.dump(des.data, f, ensure_ascii=False, indent=1)
     tab, got = measure(des, args.runs)
     report(des, tab, got)
     bad = judge(des, tab, got)
-    print("\n" + (refuse(bad) if bad else "난이도 기준에 맞습니다"))
+    print("\n" + (refuse(bad) if bad else f"고른 난이도({des.rules['difficulty']})에 맞습니다"))
+    for s in des.notes:
+        print("  알림:", s)
 
 
 if __name__ == "__main__":

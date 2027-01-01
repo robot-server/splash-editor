@@ -1,0 +1,235 @@
+{
+ "title": "\u0003폐쇄 기지\u0002 탈출",
+ "description": "네모난 지하 기지에서 넷이 함께 빠져나갑니다. 목숨은 같이 씁니다. 마지막 방에 보스가 있습니다. 1~4명",
+ "concept": "지하 기지에 갇힌 넷이 목숨을 함께 쓰며 시험 네 개를 풀고, 마지막에 저마다 다른 유닛으로 보스를 같이 잡고 나간다",
+ "choices": ["목숨을 같이 쓰니 자신 없는 방은 누가 먼저 들어갈까", "발판 방을 빨리 끝내 시계를 벌까", "보스가 붙은 사람을 도와줄까, 졸개부터 치울까"],
+ "players": 4,
+ "party": 4,
+ "map": {"size": [128, 96], "tileset": 0, "seed": 7, "ground": [], "floor": "Asphalt", "walls": true, "dark": true},
+ "runner": "Terran Medic",
+ "gate": "Terran Physics Lab",
+ "mark": "Data Disc",
+ "modes": [{"id": "team", "fall": "pool", "lives": 10, "clock": 780, "difficulty": "hard", "board": "같이 쓰는 목숨"}],
+ "pads": {"door": "Terran Beacon", "spot": "Zerg Beacon", "goal": "Protoss Beacon"},
+ "sight": "room",
+ "goal": {"at": [4, 66], "size": [14, 10], "land": [["#", 0, 0, 14, 10], ["#", 4, 2, 6, 6, "Dirt"]], "spot": [6, 4]},
+ "store": {"at": [112, 42], "size": [14, 8], "land": [["#", 0, 0, 14, 8]], "build": [[2, 2], [8, 2]]},
+ "rooms": [
+  {
+   "id": "motor",
+   "kind": "order",
+   "at": [30, 8],
+   "size": [14, 12],
+   "land": [["#", 0, 0, 14, 12], ["#", 2, 2, 10, 8, "Dirt"]],
+   "back": [2, 5],
+   "doors": [[10, 2], [10, 8]],
+   "booths": [[2, 2], [2, 16]],
+   "arena": {"size": [26, 12], "land": [["#", 0, 0, 26, 9], ["#", 0, 9, 26, 3, "Dirt"]], "pad": [6, 4], "board": [18, 4], "walk": [[1, 10], [24, 10]]},
+   "mix": {"Terran Vulture": 6, "Terran Goliath": 4},
+   "units": {"maker": "Terran Factory", "types": ["Terran Vulture", "Terran Goliath"], "walker": "Zerg Hydralisk"},
+   "text": {
+    "title": "차고",
+    "goal": "벌처 여섯, 골리앗 넷을 뽑으세요",
+    "tip": "벌처 \u0003V\u0002, 골리앗 \u0003G\u0002. 늘 이대로 나옵니다. {walker|이} 끝까지 걸어가기 전에 맞춰 뽑으세요.",
+    "fail": "수가 다르거나 늦었습니다",
+    "story": "\u0002경보가 울리고 문이 다 잠겼습니다. 나가려면 방을 하나씩 열어야 합니다."
+   }
+  },
+  {
+   "id": "pipe",
+   "kind": "siege",
+   "at": [54, 8],
+   "size": [24, 10],
+   "land": [["#", 0, 3, 12, 4], ["#", 12, 0, 12, 10]],
+   "entry": [2, 4],
+   "gate": [7, 4],
+   "back": [14, 4],
+   "doors": [[20, 1], [20, 8]],
+   "booths": [[86, 2], [86, 20]],
+   "arena": {
+    "size": [36, 15],
+    "land": [
+     ["#", 0, 0, 36, 5], ["#", 30, 5, 6, 5], ["#", 0, 10, 36, 5], ["#", 14, 0, 8, 5, "Dirt"], ["#", 30, 0, 6, 5, "Dirt"], ["#", 22, 10, 8, 5, "Dirt"],
+     ["#", 8, 10, 6, 5, "Dirt"]
+    ],
+    "post": [2, 2],
+    "finish": [3, 12],
+    "zones": [[6, 0, 8, 5], [14, 0, 8, 5], [22, 0, 8, 5], [30, 0, 6, 5], [30, 5, 6, 5], [28, 10, 8, 5], [20, 10, 8, 5], [14, 10, 6, 5], [7, 10, 7, 5]]
+   },
+   "waves": [[1, 2], [3, 4], [5, 6], [7, 8], [9, 1]],
+   "pick": "order",
+   "warn": 16,
+   "period": 46,
+   "limit": 900,
+   "units": {"hero": "Edmund Duke (Tank Mode)", "bomb": "Terran Valkyrie"},
+   "text": {
+    "title": "배관",
+    "goal": "{mark|이} 있는 끝까지 가서 시즈하세요",
+    "tip": "{bomb|이} 두 칸씩 늘 같은 차례로 뜹니다. 외우세요. 터질 때는 \u0003O\u0002 로 시즈하면 삽니다.",
+    "fail": "터질 때 시즈를 안 했습니다"
+   }
+  },
+  {
+   "id": "hatch",
+   "kind": "gun",
+   "at": [86, 38],
+   "size": [24, 10],
+   "land": [["#", 0, 3, 12, 4], ["#", 12, 0, 12, 10]],
+   "entry": [2, 4],
+   "gate": [7, 4],
+   "back": [14, 4],
+   "doors": [[20, 1], [20, 8]],
+   "booths": [[84, 52], [84, 74]],
+   "arena": {
+    "size": [40, 20],
+    "land": [["#", 16, 12, 8, 6], ["#", 18, 13, 4, 4, "Dirt"]],
+    "post": [19, 14],
+    "paths": [[[2, 2], [10, 2], [10, 10], [14, 14]], [[37, 2], [30, 2], [30, 10], [26, 14]]]
+   },
+   "line": [[1, 1], [1, 2], [2, 1], [1, 2], [1, 1], [2, 2]],
+   "pick": "random",
+   "count": 10,
+   "gap": 26,
+   "units": {"hero": "Alan Schezar (Goliath)", "foe": ["Zerg Devourer", "Zerg Guardian"]},
+   "text": {
+    "title": "환기구",
+    "goal": "양쪽에서 오는 {count}마리를 모두 잡으세요",
+    "tip": "빠른 {foe1}, 튼튼한 {foe2|이} 섞여 옵니다. \u0003A\u0002 누르고 급한 것부터 클릭하세요.",
+    "fail": "머리 위까지 왔습니다"
+   }
+  },
+  {
+   "id": "grid",
+   "kind": "sync",
+   "at": [56, 68],
+   "size": [24, 10],
+   "land": [["#", 12, 3, 12, 4], ["#", 0, 0, 12, 10]],
+   "entry": [21, 4],
+   "gate": [16, 4],
+   "back": [9, 4],
+   "doors": [[2, 1], [2, 4], [2, 7], [6, 8]],
+   "booths": [[56, 80], [70, 80], [28, 80], [42, 80]],
+   "arena": {"size": [12, 13], "land": [["#", 0, 0, 12, 13], ["#", 4, 4, 4, 5, "Dirt"]], "pads": [[2, 2], [9, 2], [9, 10], [2, 10]]},
+   "pick": "random",
+   "slip": "keep",
+   "gaps": [54, 60, 66, 76],
+   "grace": 46,
+   "need": 300,
+   "units": {},
+   "reward": {"when": "pass", "clock": 120},
+   "text": {
+    "title": "센서실",
+    "goal": "{mark|이} 뜬 발판으로 바로 옮겨 서세요",
+    "tip": "\u0003네 군데\u0002 가운데 어디로 갈지 모릅니다. 늦으면 죽습니다. 죽은 사람이 돌아올 때까지 시간이 멈춥니다.",
+    "fail": "늦게 옮겼습니다"
+   }
+  },
+  {
+   "id": "core",
+   "kind": "raid",
+   "at": [20, 44],
+   "size": [24, 10],
+   "land": [["#", 0, 3, 12, 4], ["#", 12, 0, 12, 10]],
+   "entry": [2, 4],
+   "gate": [7, 4],
+   "back": [14, 4],
+   "doors": [[20, 1], [20, 8]],
+   "booths": [[46, 34]],
+   "arena": {
+    "size": [36, 30],
+    "land": [
+     ["#", 0, 0, 36, 30], ["#", 12, 10, 12, 10, "Dirt"], ["-", ["#", 8, 6, 4, 3]], ["-", ["#", 24, 6, 4, 3]], ["-", ["#", 8, 21, 4, 3]],
+     ["-", ["#", 24, 21, 4, 3]]
+    ],
+    "post": [3, 14],
+    "dens": [[32, 14], [32, 3], [32, 26], [18, 2], [18, 27]]
+   },
+   "waves": [
+    {"at": 0, "foes": [[1, 2, 4], [1, 3, 4]]}, {"at": "clear", "foes": [[2, 1, 1], [1, 4, 3], [1, 5, 3]]}, {"at": 420, "foes": [[1, 2, 5], [1, 3, 5]]},
+    {"at": "clear", "foes": [[3, 2, 2], [3, 3, 2]]}
+   ],
+   "win": "kill",
+   "limit": 2400,
+   "wipe": "keep",
+   "units": {
+    "hero": ["Jim Raynor (Marine)", "Gui Montag (Firebat)", "Fenix (Dragoon)", "Hunter Killer (Hydralisk)"],
+    "foe": ["Zerg Zergling", "Torrasque (Ultralisk)", "Zerg Ultralisk"]
+   },
+   "text": {
+    "title": "중앙 통제실",
+    "goal": "{foe2|을} 다 같이 잡으세요",
+    "tip": "사람마다 유닛이 다릅니다. {foe2|이} 붙으면 도망가고 나머지가 쏘세요. 죽으면 \u0003비콘\u0002을 다시 밟으세요.",
+    "fail": "다시 비콘을 밟고 들어가세요",
+    "story": "\u0006마지막 방입니다. \u0002출구 앞을 막고 있는 놈이 있습니다."
+   }
+  }
+ ],
+ "stats": {
+  "Zerg Devourer": {"hp": 20, "armor": 0},
+  "Zerg Guardian": {"hp": 40, "armor": 0},
+  "Zerg Zergling": {"hp": 35},
+  "Torrasque (Ultralisk)": {"hp": 2000, "armor": 1},
+  "Zerg Ultralisk": {"hp": 350, "armor": 1},
+  "Jim Raynor (Marine)": {"hp": 450},
+  "Gui Montag (Firebat)": {"hp": 700},
+  "Fenix (Dragoon)": {"hp": 300, "shields": 200},
+  "Hunter Killer (Hydralisk)": {"hp": 450},
+  "Edmund Duke (Tank Mode)": {"hp": 200},
+  "Terran Medic": {"hp": 60}
+ },
+ "names": {
+  "Terran Medic": "갇힌 사람",
+  "Terran Physics Lab": "잠긴 문",
+  "Data Disc": "센서",
+  "Terran Factory": "차고",
+  "Terran Vulture": "벌처",
+  "Terran Goliath": "골리앗",
+  "Zerg Hydralisk": "시계 히드라",
+  "Edmund Duke (Tank Mode)": "탱크",
+  "Edmund Duke (Siege Mode)": "시즈한 탱크",
+  "Terran Valkyrie": "폭탄",
+  "Alan Schezar (Goliath)": "대공 골리앗",
+  "Zerg Devourer": "디바우러",
+  "Zerg Guardian": "가디언",
+  "Jim Raynor (Marine)": "소총수",
+  "Gui Montag (Firebat)": "화염병",
+  "Fenix (Dragoon)": "드라군",
+  "Hunter Killer (Hydralisk)": "히드라",
+  "Zerg Zergling": "저글링",
+  "Torrasque (Ultralisk)": "문지기 울트라",
+  "Zerg Ultralisk": "울트라",
+  "Terran Supply Depot": "서플라이",
+  "Terran Armory": "아머리",
+  "Terran Beacon": "들어가는 곳",
+  "Zerg Beacon": "센서 자리",
+  "Protoss Beacon": "출구"
+ },
+ "text": {
+  "intro": "\u0003넷이 함께 목숨 {lives}개를 씁니다.\n\u0002칸에는 한 명씩 들어갑니다. 누가 먼저 할지 정하세요.",
+  "objectives": "\u0003폐쇄 기지 탈출\n\u0007방 \u0004{rooms}개\u0007를 열고 나가면 이깁니다.\n\u0006같이 쓰는 목숨 \u0004{lives}개\u0006가 떨어지거나 시계가 0이 되면 집니다.\n\u0002마지막 방에서는 다 같이 보스를 잡습니다.",
+  "stage": "\u0003{number}번 방. {title}\n\u0004{goal}\n\u0002{tip}",
+  "start": "\u0004{goal}\n\u0002{tip}",
+  "fail": "\u0006죽었습니다. \u0002{fail}",
+  "pass": "\u0007열었습니다! \u0002남은 사람을 기다리세요.",
+  "busy": "\u0006누가 쓰고 있습니다. \u0003다른 비콘\u0002으로 가세요.",
+  "clear": "\u0007다음 문이 열렸습니다.",
+  "life": "\u0006같이 쓰는 목숨이 하나 줄었습니다.",
+  "timeout": "\u0006시계가 0이 됐습니다. \u0002기지에 갇혔습니다.",
+  "wiped": "\u0006목숨을 다 썼습니다.",
+  "won": "\u0007기지를 빠져나왔습니다!",
+  "reward": "\u0007시계가 \u00042분\u0007 늘었습니다.",
+  "forces": ["갇힌 넷", "기지"],
+  "briefing": ["기지 안에서 방 다섯 개를 차례로 엽니다.", "목숨은 넷이 함께 씁니다. 한 명이 많이 죽으면 다 같이 집니다.", "마지막 방에는 넷이 함께 들어가 보스를 잡습니다."]
+ },
+ "sounds": {
+  "enter": "Transmission",
+  "go": "Button",
+  "hit": "Button",
+  "warn": "PPwrDown",
+  "pass": "TRescue",
+  "clear": "PRescue",
+  "fail": "PError",
+  "lose": "YouLose",
+  "win": "YouWin"
+ }
+}

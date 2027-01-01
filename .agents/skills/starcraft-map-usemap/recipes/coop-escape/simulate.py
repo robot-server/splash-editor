@@ -79,7 +79,7 @@ class World:
 
     def find(self, who, unit, where="Anywhere"):
         owners = [p for p in self.present if p not in self.ended] if who == rules.TEAM else [who]
-        return [u for u in self.units if u[0] in owners and (unit in (u[1], "Any unit") or unit == "Men" and u[1] not in self.buildings)
+        return [u for u in self.units if u[0] in owners and (unit in (u[1], "Any unit") or unit == "Men" and u[1] not in self.buildings and u[1] != "Map Revealer")
                 and self.inside(u, where)]
 
     def drop(self, *args, n=None):
@@ -118,7 +118,7 @@ class World:
 
     def act(self, me, kind, a):
         if kind == "Set Switch":
-            self.switch[a[0]] = self.rng.random() < .5
+            self.switch[a[0]] = self.rng.random() < .5 if a[1] == "randomize" else a[1] == "set"
         elif kind == "Set Memory Masked":
             epd, value, mask = (int(a[i], 0) for i in (0, 2, 3))
             self.memory[epd] = self.memory.get(epd, 0) & ~mask | value & mask
@@ -172,6 +172,9 @@ class World:
                     item[1] = t["keep"]
                     for k, a in t["do"]:
                         self.act(who, k, a)
+        now = (self.var("stage"), self.var("phase"))
+        if not self.trail or self.trail[-1][1:] != now:
+            self.trail.append((self.t, *now))
 
 
 GOAL = {"barrage": "target", "bait": "target", "chase": "target", "unseen": "foe", "bomber": "boss", "kite": "foe", "raid": "gun", "storm": "foe",
@@ -179,9 +182,15 @@ GOAL = {"barrage": "target", "bait": "target", "chase": "target", "unseen": "foe
 
 
 def clear(w, m):
-    """목표를 하나 없앤다. 무적이면 없애지 못한다. 풀렸는지도 함께 보는 셈이다."""
+    """목표를 하나 이룬다. 무적인 적은 없애지 못한다. 버티는 섬은 폭격이 안 닿는 구석에 서고, 달리는 섬은 끝으로 간다."""
+    if m["kind"] in ("shelling", "run"):
+        men, spot = w.find(rules.TEAM, "Men", f"s{w.var('stage')} zone"), f"s{w.var('stage')} {'exit' if m['kind'] == 'run' else 'zone'}"
+        x, y, *_ = w.boxes[spot]
+        for u in men[:1] if m["kind"] == "run" else men:
+            u[2:4] = x + .1, y + .1
+        return
     owner = rules.PROPS if m["kind"] == "bait" else rules.SYSTEM
-    left = [u for u in w.find(owner, m["units"][GOAL[m["kind"]]], f"s{w.var('stage')} zone") if not u[4]]
+    left = [u for r in (GOAL[m["kind"]], "mix") if r in m["units"] for u in w.find(owner, m["units"][r], f"s{w.var('stage')} zone") if not u[4]]
     if left:
         w.units.remove(left[0])
 
@@ -192,7 +201,4 @@ def play(w: World, d: dict, move=clear, limit=60000) -> World:
         if w.var("phase") == rules.FIGHT and w.t % 6 == 0 and w.var("beat") > 12:
             move(w, d["missions"][w.var("stage") - 1])
         w.step()
-        now = (w.var("stage"), w.var("phase"))
-        if not w.trail or w.trail[-1][1:] != now:
-            w.trail.append((w.t, *now))
     return w

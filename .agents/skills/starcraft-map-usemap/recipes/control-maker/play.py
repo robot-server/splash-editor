@@ -35,19 +35,20 @@ class Broken(RuntimeError):
 class Game:
     """유닛은 (주인, 종류, x, y) 로만 다룬다. 로케이션은 진짜 네모를 쓴다."""
 
-    def __init__(self, design: dict, units: dict, here, script: str | None = None):
-        shop = ground.shop_of(design, units)
+    def __init__(self, design: dict, facts: dict, units: dict, here, script: str | None = None):
+        shop = ground.shop_of(design, facts, units["size"])
+        self.slots, self.facts, self.switches, self.rng = rules.slots(design), facts, collections.Counter(), random.Random(5)
         self.design, self.shop = design, shop
         self.men = [f"Player {p}" for p in range(1, design["people"] + 1)]
         self.here = {f"Player {p}" for p in here}
-        self.box = {k: list(v) for k, v in ground.boxes(design, shop).items()} | {"Anywhere": [0, 0, *design["map"]["size"]]}
-        self.solid = {b["unit"] for b in shop} | {b["addon"] for b in shop if b["addon"]} | {"Terran Supply Depot", "Protoss Pylon"}
+        self.box = {k: list(v) for k, v in ground.boxes(design, facts, shop).items()} | {"Anywhere": [0, 0, *design["map"]["size"]]}
+        self.solid = {b["unit"] for b in shop} | {b["addon"] for b in shop if b["addon"]} | {"Terran Supply Depot", "Protoss Pylon", design["goals"].get("raze", {}).get("unit")}
         self.units: list[list] = []
         for b in shop:
             self.units.append([KEEPER, b["unit"], b["x"] + b["w"] / 2, b["y"] + b["h"] / 2])
         for g in range(1, len(design["grounds"]) + 1):
             for p in range(1, design["people"] + 1):
-                for side in ground.SIDES:
+                for side in ground.sides_of(design):
                     self.units.append([KEEPER, rules.MARK, *ground.start_spot(design, g, p, side)])
         for m in self.here:
             self.units.append([m, CIV, *design["hall"]["seats"]])
@@ -55,7 +56,7 @@ class Game:
         self.clock, self.elapsed, self.passes, self.ended, self.said = 0, 0, 0, {}, []
         self.alive_turn: list = []
         self.triggers = []
-        text = script if script is not None else rules.Script(design, units, shop).text()
+        text = script if script is not None else rules.Script(design, facts, shop).text()
         for block in re.split(r"^Trigger\(", text, flags=re.M)[1:]:
             owners = re.findall(r'"([^"]+)"', block.split("){", 1)[0])
             when, do = block.split("Conditions:", 1)[1].split("Actions:", 1)
@@ -64,14 +65,14 @@ class Game:
             if acts and acts[0][0] == "Wait":
                 continue
             checks = lines(when)
-            main = next((int(a[3]) for n, a in checks if n == "Deaths" and a[:2] == rules.slot("main") and a[2] == "Exactly"), None)
+            main = next((int(a[3]) for n, a in checks if n == "Deaths" and a[:2] == self.slots["main"] and a[2] == "Exactly"), None)
             self.triggers.append({"main": main, "owners": owners, "when": checks, "do": acts, "keep": ("Preserve Trigger", ()) in acts, "done": set()})
         self.lists = {who: [t for t in self.triggers if who in t["owners"]] for who in [*self.men, HOST]}
 
     # --- 값 읽기 ---
 
     def var(self, name: str, who: str | None = None) -> int:
-        owner, unit = rules.slot(name, who)
+        owner, unit = self.slots[f"{name} {who[-1]}" if who else name]
         return self.deaths[owner, unit]
 
     def state(self) -> int:
@@ -107,6 +108,10 @@ class Game:
             return self.compare(len(self.pick(who(a[0]), a[1], a[2])), a[3], a[4])
         if name == "Countdown Timer":
             return self.compare(self.clock, a[0], a[1])
+        if name == "Accumulate":
+            return self.compare(self.ore[who(a[0])], a[1], a[2])
+        if name == "Switch":
+            return bool(self.switches[a[0]]) == (a[1] == "set")
         if name == "Elapsed Time":
             return self.compare(self.elapsed, a[0], a[1])
         raise ValueError(f"모의가 모르는 조건: {name}")
@@ -133,7 +138,10 @@ class Game:
             key = who(a[0])
             self.score[key] = int(a[2]) if a[1] == "Set To" else self.score[key] + (-1 if a[1] == "Subtract" else 1) * int(a[2])
         elif name == "Set Resources":
-            self.ore[who(a[0])] = int(a[2])
+            n = int(a[2])
+            self.ore[who(a[0])] = n if a[1] == "Set To" else max(0, self.ore[who(a[0])] - n)
+        elif name == "Set Switch":
+            self.switches[a[0]] = self.rng.random() < .5
         elif name == "Create Unit":
             self.units += [[who(a[0]), a[1], *self.middle(a[3])] for _ in range(int(a[2]))]
         elif name in ("Remove Unit At Location", "Kill Unit At Location"):
@@ -158,7 +166,7 @@ class Game:
         elif name in ("Victory", "Defeat", "Draw"):
             self.ended.setdefault(me, name)
         elif name not in ("Preserve Trigger", "Center View", "Set Alliance Status", "Set Mission Objectives", "Modify Unit Energy", "Order",
-                          "Modify Unit Hanger Count", "Leader Board Points", "Leaderboard Computer Players"):
+                          "Modify Unit Hanger Count", "Play WAV", "Run AI Script", "Leader Board Points", "Leaderboard Computer Players"):
             raise ValueError(f"모의가 모르는 동작: {name}")
 
     def leave(self, who: str) -> None:
@@ -202,19 +210,23 @@ def inspect(game: Game) -> None:
         g, seen = game.var("ground"), {}
         for p, m in enumerate(game.men, 1):
             where = ground.arena(g, p)
-            seen[m] = [collections.Counter(u[1] for u in game.pick(who, "Men", where)) for who in (m, HOST)]
+            seen[m] = [collections.Counter(u[1] for u in game.pick(who, "Any unit", where)) for who in (m, HOST)]
         boards = [seen[m] for m in game.men if m in game.here]
-        if any(b != boards[0] for b in boards) or not all(boards[0]):
+        later = game.var("pour")                         # 나누어 오는 판에서는 싸움이 시작돼야 적이 나온다
+        want = sum(game.var(f"f{n}") for n in range(len(game.facts))) if later else 0
+        if any(b != boards[0] for b in boards) or not boards[0][0] or not (boards[0][1] or want):
             wrong.append("사람마다 판이 다르거나 비었습니다")
         if any(any(v) for m, v in seen.items() if m not in game.here):
             wrong.append("빈자리에 유닛이 나왔습니다")
-        if game.pick(HOST, "Men", "Anywhere") and sum(sum(v[1].values()) for v in seen.values()) != len(game.pick(HOST, "Men", "Anywhere")):
+        if sum(sum(v[1].values()) for v in seen.values()) != len(game.pick(HOST, "Any unit", "Anywhere")):
             wrong.append("경기장 밖에 적이 있습니다")
     if state in (rules.PICK, rules.JUDGE):
         for g in range(1, len(game.design["grounds"]) + 1):
             for p in range(1, len(game.men) + 1):
-                if any(game.pick(who, "Men", ground.arena(g, p)) for who in (*game.men, HOST, KEEPER, LEFT)):
+                if any(game.pick(who, "Men", ground.arena(g, p)) for who in (*game.men, HOST, LEFT)):
                     wrong.append("지난 판의 유닛이 남아 있습니다")
+        if any(game.pick(HOST, "Any unit", ground.arena(g, p)) for g in range(1, len(game.design["grounds"]) + 1) for p in range(1, len(game.men) + 1)):
+            wrong.append("부술 건물이 남아 있습니다")
         if any(u[1] in game.solid and u[0] != KEEPER for u in game.units):
             wrong.append("공방이 돌아오지 않았습니다")
         if any(not game.pick(m, CIV, "seats") for m in game.here):
@@ -225,86 +237,138 @@ def inspect(game: Game) -> None:
 
 def drive(game: Game, plan, limit: int = 60000) -> Game:
     """각본(plan)대로 끝날 때까지 돌린다. plan(game, 사람, 상태) 이 상태에 막 들어섰을 때 사람마다 불린다."""
-    last = None
+    last, game.makers = None, {}
     while game.passes < limit:
         now = (game.state(), game.var("turns"))
         if now != last:
             inspect(game)
+            if now[0] == rules.MAKE:
+                game.makers[now[1]] = f"Player {game.var('maker')}"
             for who in sorted(game.here):
                 plan(game, who, now[0])
             last = now
+        if game.state() == rules.FIGHT:
+            battle(game)
         game.step()
         if game.here <= set(game.ended):
             return game
     raise Stuck(f"{limit}바퀴를 돌아도 안 끝납니다 (상태 {rules.STATES[game.state()]}, 차례 {game.var('turns')})")
 
 
-def script(design: dict, units: dict, passes, *, idle=(), leave=None):
-    """보통 사람. passes(사람, 차례) 가 참이면 판을 깬다. idle 은 만들 차례에 아무것도 안 하는 사람, leave 는 {사람: (차례, 상태)}."""
-    facts = units["units"]
-    mine = next(u for u in design["roster"] if not facts[u].get("support") and facts[u]["from"] not in facts)
-    foe = next(u for u in design["roster"] if facts[u]["foe"])
+def script(game: Game, passes, *, idle=(), leave=None, choose=None):
+    """보통 사람. passes(사람, 차례) 가 참이면 판을 깬다. idle 은 만들 차례에 아무것도 안 하는 사람, leave 는 {사람: (차례, 상태)}.
+
+    choose(차례) 는 (목표 번호, 행동 번호, 맵 번호) 만큼 비콘을 밟게 한다. 깨는 방법은 목표마다 다르다.
+    """
+    d, facts = game.design, game.facts
+    pick = lambda side: next(u for u, e in d["roster"].items() if e["side"] in ("both", side) and not facts[u].get("support")
+                             and not facts[u].get("flyer") and facts[u]["from"] not in facts)
+    mine, foe = pick("mine"), pick("foe")
+    game.results, places = {}, d["hall"]["buttons"]
+
+    def press(who: str, name: str) -> None:
+        game.civilian(who, f"button {name}")
+        game.step()
+
+    def build(who: str, turn: int) -> None:
+        if not game.var("fixed"):
+            for name, times in zip(("goal", "order", "ground"), choose(turn) if choose else (0, 0, 0)):
+                for _ in range(times if name in places else 0):
+                    press(who, name)
+            if "hold" in d["goals"] and "guard" in d["orders"] and (game.var("goal"), game.var("order")) == (list(d["goals"]).index("hold"), list(d["orders"]).index("guard")):
+                press(who, "order")
+            game.send(who, foe, "pad foe", 2)
+        game.send(who, mine, "pad mine", 2)
+        for _ in range(12):
+            game.step()
+        press(who, "start")
 
     def plan(game: Game, who: str, state: int) -> None:
         turn = game.var("turns")
         if leave and leave.get(who) and turn >= leave[who][0] and state == leave[who][1]:
             game.leave(who)
-            return
-        if state == rules.MAKE and game.var("my", who) and who not in idle:
-            game.send(who, mine, "pad mine", 3)
-            if not game.var("lone"):
-                game.send(who, foe, "pad foe", 4)
-            while game.pick(who, "Men", "pads"):         # 보낸 유닛이 다 들어갈 때까지
-                game.step()
-            game.civilian(who, "button start")
-        if state == rules.FIGHT:
-            game.results = getattr(game, "results", {})
-            game.results.setdefault(turn, {})[who] = passes(who, turn) if turn not in game.results or who not in game.results[turn] else game.results[turn][who]
-            loser = HOST if game.results[turn][who] else who
-            game.units = [u for u in game.units if not (game.match(u, loser, "Men", game.field(who)))]
+        elif state == rules.MAKE and game.var("my", who) and who not in idle:
+            build(who, turn)
+        elif state == rules.FIGHT:
+            game.results.setdefault(turn, {}).setdefault(who, passes(who, turn))
     return plan
 
 
+def battle(game: Game) -> None:
+    """싸우는 동안 각본대로: 깰 사람은 목표를 이루고, 못 깰 사람은 전멸한다."""
+    goal, turn = list(game.design["goals"])[game.var("goal")], game.var("turns")
+    for who, wins in game.results.get(turn, {}).items():
+        if who not in game.here or game.var("done", who):
+            continue
+        field, gone = game.field(who), None
+        if not wins:
+            gone = who
+        elif goal in ("kill", "hold", "raze"):
+            gone = HOST
+        else:                                            # 적의 시작 자리까지 걸어간다
+            spot = ground.start(game.var("ground"), int(who[-1]), ground.SIDES[1 - game.var("flip")])
+            for u in game.pick(who, "Men", field)[:1]:
+                u[2:] = game.middle(spot)
+        if gone:
+            game.units = [u for u in game.units if not game.match(u, gone, "Any unit", field)]
+
+
 def recount(game: Game) -> dict[str, int]:
-    """각본의 결과만 보고 규칙대로 따로 센 목숨. 모든 사람이 끝까지 있었을 때만 쓴다."""
-    many, lives = len(game.here) > 1, dict.fromkeys(sorted(game.here), game.design["rules"]["lives"])
-    order, last = sorted(game.here), -1
-    for turn in sorted(getattr(game, "results", {})):
-        last = next(k % len(order) for k in range(last + 1, last + 1 + len(order)) if lives[order[k % len(order)]])
-        got = game.results[turn]
-        if not many or any(got[w] and lives[w] for w in order):
-            lives = {w: max(0, n - (not got[w])) for w, n in lives.items()}
-        else:
-            lives[order[last]] -= 1
-    return lives
+    """각본의 결과만 보고 규칙대로 따로 센 점수. 모든 사람이 끝까지 있었을 때만 쓴다."""
+    r, order = game.design["rules"], sorted(game.here)
+    win, pay, solo = r["win"], r["score"], game.var("fixed")
+    have = dict.fromkeys(order, game.design["solo"]["lives"] if solo else win["start"])
+    by_life = win["by"] == "lives"
+    for turn in sorted(game.results):
+        got, maker = game.results[turn], game.makers.get(turn)
+        if solo:
+            have = {w: max(0, n - (not got[w])) for w, n in have.items()}
+            continue
+        live = [w for w in order if have[w] or not by_life]
+        lost, some = sum(not got[w] for w in live), any(got[w] for w in live)
+        for w in live:
+            if got[w]:
+                n = have[w] + (pay["per_fail"] * lost if w == maker else 0)
+                n = max(0, n + (pay["all_clear"] if w == maker and not lost and len(order) > 1 and pay["all_clear"] else pay["clear"]))
+            else:
+                n = max(0, have[w] + (pay["fail"] if some else pay["nobody"] if w == maker else pay["nobody_rest"]))
+            have[w] = n
+    return have
 
 
-def rehearse(design: dict, units: dict) -> list[str]:
-    """꼭 끝나야 하는 경우들을 돌려 보고 어긋난 것을 돌려준다."""
-    text = rules.Script(design, units, ground.shop_of(design, units)).text()
-    bad, everyone = [], range(1, design["people"] + 1)
-    rng = random.Random(3)
+def rehearse(design: dict, facts: dict, units: dict) -> list[str]:
+    """꼭 끝나야 하는 경우들을 돌려 보고 어긋난 것을 돌려준다. 설계가 고른 목표와 적의 행동을 돌아가며 쓴다."""
+    text = rules.Script(design, facts, ground.shop_of(design, facts, units["size"])).text()
+    bad, n, rng = [], design["people"], random.Random(3)
+    everyone, lives, solo = range(1, n + 1), design["rules"]["win"]["by"] == "lives", "solo" in design
+    top = lambda g: [w for w in g.here if g.score[w] == max(g.score[x] for x in g.here)]
+    # 끝난 뒤의 승패가 점수와 맞는가
+    fair = lambda g: all(g.ended[w] == ("Victory" if top(g) == [w] and g.score[w] else "Draw" if w in top(g) else "Defeat") for w in g.here)
+    every = lambda turn: ((turn - 1) % len(design["goals"]), (turn - 1) // len(design["goals"]) % len(design["orders"]), turn % len(design["grounds"]))
     cases = {
-        "혼자서 다 깬다": ([1], lambda w, t: True, {}, lambda g: g.ended == {"Player 1": "Victory"}),
-        "혼자서 다 못 깬다": ([1], lambda w, t: False, {}, lambda g: g.ended == {"Player 1": "Defeat"}),
-        "혼자서 아무것도 안 한다": ([1], lambda w, t: True, {"idle": ("Player 1",)}, lambda g: g.ended == {"Player 1": "Defeat"}),
-        "꽉 찬 방에서 한 명만 깬다": (everyone, lambda w, t: w == "Player 2", {}, lambda g: g.ended["Player 2"] == "Victory"
-                            and list(g.ended.values()).count("Defeat") == design["people"] - 1),
-        "모두 늘 깬다": (everyone, lambda w, t: True, {}, lambda g: set(g.ended.values()) == {"Draw"}),
-        "아무도 못 깬다": (everyone, lambda w, t: False, {}, lambda g: len(g.ended) == design["people"] and "Victory" in g.ended.values()),
-        "자리가 듬성듬성한 두 명": ((2, design["people"]), lambda w, t: w == "Player 2", {}, lambda g: g.ended["Player 2"] == "Victory"),
-        "만들다가 나간다": ((1, 2), lambda w, t: True, {"leave": {"Player 1": (1, rules.MAKE)}}, lambda g: g.ended == {"Player 2": "Victory"}),
-        "싸우다가 나간다": ((1, 2), lambda w, t: True, {"leave": {"Player 2": (2, rules.FIGHT)}}, lambda g: g.ended == {"Player 1": "Victory"}),
-        "아무렇게나": (everyone, lambda w, t: rng.random() < .5, {}, lambda g: len(g.ended) == design["people"]),
+        "혼자서 다 깬다": ([1], lambda w, t: True, {}, lambda g: g.ended == {"Player 1": "Victory"} or not solo),
+        "혼자서 다 못 깬다": ([1], lambda w, t: False, {}, lambda g: g.ended == {"Player 1": "Defeat"} or not solo and not lives),
+        "혼자서 아무것도 안 한다": ([n], lambda w, t: True, {"idle": (f"Player {n}",)}, lambda g: len(g.ended) == 1),
     }
+    if n > 1:
+        cases |= {
+            "꽉 찬 방에서 한 명만 깬다": (everyone, lambda w, t: w == "Player 2", {}, lambda g: fair(g) and g.ended["Player 2"] != "Defeat"),
+            "모두 늘 깬다": (everyone, lambda w, t: True, {}, fair),
+            "아무도 못 깬다": (everyone, lambda w, t: False, {}, fair),
+            "자리가 듬성듬성한 두 명": ((max(1, n - 2), n), lambda w, t: w == f"Player {n}", {}, fair),
+            "만들다가 나간다": ((1, 2), lambda w, t: True, {"leave": {"Player 1": (1, rules.MAKE)}}, lambda g: g.ended == {"Player 2": "Victory"}),
+            "싸우다가 나간다": ((1, 2), lambda w, t: True, {"leave": {"Player 2": (1, rules.FIGHT)}}, lambda g: g.ended == {"Player 1": "Victory"}),
+            "아무렇게나": (everyone, lambda w, t: rng.random() < .5, {}, fair),
+        }
     for name, (here, passes, more, good) in cases.items():
+        game = Game(design, facts, units, here, text)
         try:
-            game = drive(Game(design, units, here, text), script(design, units, passes, **more))
+            drive(game, script(game, passes, choose=every, **more))
         except (Stuck, Broken) as e:
             bad.append(f"{name}: {e}")
             continue
         if not good(game):
-            bad.append(f"{name}: 끝이 다릅니다 {game.ended}")
-        if not more and (lives := {w: game.score[w] for w in game.here}) != recount(game):
-            bad.append(f"{name}: 목숨이 {lives} 인데 규칙대로 세면 {recount(game)} 입니다")
+            bad.append(f"{name}: 끝이 다릅니다 {game.ended} {dict(game.score)}")
+        if not more and (have := {w: game.score[w] for w in game.here}) != recount(game):
+            bad.append(f"{name}: 점수가 {have} 인데 규칙대로 세면 {recount(game)} 입니다")
     return bad

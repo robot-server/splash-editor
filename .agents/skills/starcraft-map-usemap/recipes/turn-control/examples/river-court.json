@@ -20,7 +20,7 @@
   "arena": {
     "box": [32, 4, 72, 62], "mine": [52, 48], "foe": [52, 18],
     "look": {"shape": "hourglass", "floor": "Dirt", "marks": [
-      {"type": "Mud", "at": [0, 0], "size": [9, 20]}, {"type": "Jungle", "at": [-10, 18], "size": [4, 5]}, {"type": "Jungle", "at": [10, 18], "size": [4, 5]},
+      {"type": "Mud", "at": [0, 0], "size": [9, 20]}, {"type": "Jungle", "at": [-10, 18], "size": [4, 5], "pair": true}, {"type": "Jungle", "at": [10, 18], "size": [4, 5], "pair": true},
       {"type": "Ruins", "at": [0, 0], "size": [3, 4]}, {"type": "High Dirt", "at": [-9, 0], "size": [2, 2]}, {"type": "High Dirt", "at": [9, 0], "size": [2, 2]}
     ]}
   },
@@ -37,7 +37,7 @@
     {"title": "드라군 셋", "tip": "저글링에 둘러싸이지 말고 계속 물러나면서 쏘세요.", "mine": {"Protoss Dragoon": 3}, "foes": {"Zerg Zergling": 7}},
     {"title": "스톰 두 방", "tip": "히드라가 뭉쳤을 때 스톰을 쓰세요.", "mine": {"Protoss High Templar": 2, "Terran Marine": 6}, "foes": {"Zerg Hydralisk": 12}},
     {"title": "질럿 끌고 다니기", "tip": "질럿이 느립니다. 한 대 쏘고 한 걸음 물러나세요.", "mine": {"Zerg Hydralisk": 8}, "foes": {"Protoss Zealot": 5}},
-    {"title": "락다운", "tip": "골리앗에 락다운을 걸고 안 걸린 것부터 잡으세요.", "mine": {"Terran Ghost": 6}, "foes": {"Terran Goliath": 5}, "fight": 230},
+    {"title": "락다운", "tip": "골리앗에 락다운을 걸고 안 걸린 것부터 잡으세요.", "mine": {"Terran Ghost": 6}, "foes": {"Terran Goliath": 5}, "fight": 250},
     {"title": "레이스 대 뮤탈", "tip": "레이스가 더 멀리서 쏩니다. 다친 레이스는 뒤로 빼세요.", "mine": {"Terran Wraith": 6}, "foes": {"Zerg Mutalisk": 8}},
     {"title": "불길 앞으로", "tip": "저글링이 뭉쳐서 올 때 한 줄로 서서 태우세요.", "mine": {"Terran Firebat": 5, "Terran Medic": 2}, "foes": {"Zerg Zergling": 22}},
     {"title": "리버 세 기", "tip": "스캐럽은 계속 채워집니다. 리버 셋을 붙여 두세요.", "mine": {"Protoss Reaver": 3}, "foes": {"Zerg Hydralisk": 23}},
@@ -47,7 +47,9 @@
     {"title": "스카웃 편대", "tip": "다섯 기를 뭉쳐서 뮤탈을 하나씩 줄이세요.", "mine": {"Protoss Scout": 5}, "foes": {"Zerg Mutalisk": 8}, "fight": 220},
     {"title": "마지막, 벌처 두 대", "tip": "질럿 셋입니다. 넓게 돌면서 한 대씩 쏘세요.", "mine": {"Terran Vulture": 2}, "foes": {"Protoss Zealot": 3}}
   ],
-  "chances": 4,
+  "difficulty": "보통",
+  "rules": {"order": "beacon", "wins": 1, "tries": 1, "on_fail": "again", "chances": 4, "win": "together"},
+  "levels": {"mine": {"speed": true}, "foes": {}},
   "seconds": {"line": 20, "ready": 6, "fight": 180, "rest": 4, "ending": 10},
   "sounds": {"stage": "sound\\Misc\\Transmission.wav", "win": "sound\\Misc\\TRescue.wav", "lose": "sound\\Misc\\Buzz.wav"},
   "theme": {

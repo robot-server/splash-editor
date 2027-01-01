@@ -48,6 +48,7 @@ class World:
         self.mine = {me: [t for t in self.triggers if me in t["owners"]]
                      for me in self.present + ["Player 7", "Player 8"]}
         self.texts, self.ended, self.now = [], {}, 0
+        self.won_now = False
         self.gone: set[str] = set()                     # 도중에 나간 사람
         self.ignored: list[tuple[str, str, str]] = []   # (트리거 주인, 동작, 무시된 자리)
 
@@ -138,8 +139,9 @@ class World:
             self.texts.append((self.now, me, a[1]))
         elif name in ("Victory", "Defeat"):
             self.ended[me] = name
+            self.won_now |= name == "Victory"
         elif name not in ("Preserve Trigger", "Wait", "Play WAV", "Minimap Ping", "Center View", "Order",
-                          "Move Location", "Set Alliance Status", "Set Mission Objectives",
+                          "Move Location", "Set Invincibility", "Set Alliance Status", "Set Mission Objectives",
                           "Modify Unit Hit Points", "Modify Unit Shield Points",
                           "Run AI Script", "Leader Board Points", "Leader Board Resources", "Leaderboard Computer Players"):
             raise ValueError(f"모르는 동작: {name}")
@@ -156,16 +158,18 @@ class World:
                         self.act(me, *c)
                     if not t["again"]:
                         t["spent"].add(me)
+        if self.won_now:                    # 한 사람이라도 이기면 게임이 승패가 안 난 사람을 모두 패배로 친다
+            self.ended |= {q: "Defeat" for q in self.present if q not in self.ended and q not in self.gone}
         self.now += 1
 
 
-def play(text: str, wing: str, nest: str, counters: dict, fight: int, present, seed=0, win=.7, late=False,
+def play(text: str, wing: list[str], nest: str, counters: dict, fight: int, present, seed=0, win=.7, late=False,
          limit=60000, watch=None, hold=40, leave=None) -> World:
     """승산 win 으로 싸움을 가르며 모두 끝날 때까지 돈다. 싸움은 hold 바퀴 걸린다. watch(world) 는 바퀴마다 불린다.
 
     win 은 수 하나이거나 {사람 번호: 승산} 이다. leave 는 {사람 번호: 나가는 바퀴} 다."""
     w = World(text, present, seed, late, [(f"Player {p}", nest, f"start {p}") for p in present])
-    dice, since = random.Random(seed + 1), dict.fromkeys(present, 0)
+    dice, since, fate = random.Random(seed + 1), dict.fromkeys(present, 0), {}
     leave = leave or {}
     while len(set(w.ended) | w.gone) < len(w.present) and w.now < limit:
         for p, when in leave.items():
@@ -179,11 +183,14 @@ def play(text: str, wing: str, nest: str, counters: dict, fight: int, present, s
             if me in w.ended or me in w.gone:
                 continue
             since[p] = since[p] + 1 if w.deaths.get((me, counters["phase"]), 0) == fight else 0
-            if since[p] != hold:
+            if since[p] < hold:
                 continue                     # 아직 싸우는 중으로 친다
-            if dice.random() > (win[p] if isinstance(win, dict) else win):
-                w.units[(me, wing)] = []
-            else:
+            if since[p] == hold:
+                fate[p] = dice.random() <= (win[p] if isinstance(win, dict) else win)
+            if not fate[p]:
+                for u in wing:
+                    w.units[(me, u)] = []
+            else:                            # 뒤에 또 오는 떼도 오는 대로 잡는다
                 for key in w.units:
                     if key[0] == "Player 8":
                         w.units[key] = [s for s in w.units[key] if s.split()[-1] != str(p)]

@@ -94,7 +94,7 @@ class Field:
         self.room = clearance(self.grid)
         self.props = scmap.tileset_tiles(cli, self.tileset)
         self.kinds = scmap.group_terrain_name(self.tileset)
-        self.faults, self.lines, self.courts, self.roads = [], [], [], []
+        self.faults, self.notes, self.lines, self.courts, self.roads = [], [], [], [], []      # lines 는 레인마다 입구 수만큼의 길
         self.body = max(f["wide"] for f in design.foes.values())
         self._lanes(design)
         self._hall(design)
@@ -126,12 +126,13 @@ class Field:
     def _lanes(self, design):
         grounds, open_courts = [], []
         for i, lane in enumerate(design.lanes, 1):
-            who, start, goal, home = f"{i}번 레인", *(self.snap(lane[k], w) for k, w in
-                                                     (("spawn", self.body), ("exit", self.body), ("court", 1)))
-            for spot, key, what in ((start, "spawn", "적이 나오는 자리"), (goal, "exit", "출구"), (home, "court", "유닛이 나오는 자리")):
+            who, gates = f"{i}번 레인", design.gates(lane)
+            starts = [self.snap(at, self.body) for at in gates]
+            start, goal, home = starts[0], self.snap(lane["exit"], self.body), self.snap(lane["court"], 1)
+            for spot, at, what in [*zip(starts, gates, ["적이 나오는 자리"] * len(gates)), (goal, lane["exit"], "출구"), (home, lane["court"], "유닛이 나오는 자리")]:
                 if spot is None:
-                    self.faults.append(f"{who}: {what} {lane[key]} 에 설 수 없습니다. 걷는 땅의 가운데로 옮기거나 길을 넓히세요")
-            if None in (start, goal, home):
+                    self.faults.append(f"{who}: {what} {at} 에 설 수 없습니다. 걷는 땅의 가운데로 옮기거나 길을 넓히세요")
+            if None in (*starts, goal, home):
                 self.lines.append([])
                 self.courts.append(set())
                 self.roads.append(set())
@@ -139,19 +140,21 @@ class Field:
                 open_courts.append(set())
                 continue
             road = flood(self.room, start, self.body)
-            line = walk(road, start, goal)
-            if not line:
-                x, y = self.tight(start, goal, road)
-                self.faults.append(f"{who}: 길이 끊겼습니다. 가장 큰 적이 ({x / 4:.0f}, {y / 4:.0f}) 를 지나지 못합니다. 그 자리를 "
-                                   f"{(2 * self.body + 1) / 4:.2f}타일보다 넓게 트세요")
+            routes = [walk(road, at, goal) if at in road else [] for at in starts]
+            for at, one in zip(starts, routes):
+                if not one:
+                    x, y = self.tight(at, goal, flood(self.room, at, self.body))
+                    self.faults.append(f"{who}: 길이 끊겼습니다. 가장 큰 적이 ({x / 4:.0f}, {y / 4:.0f}) 를 지나지 못합니다. 그 자리를 "
+                                       f"{(2 * self.body + 1) / 4:.2f}타일보다 넓게 트세요")
+            line = [c for one in routes for c in one] if all(routes) else []
             ground, court = flood(self.room, start, 0), flood(self.room, home, 0)
             if ground & court:
                 self.faults.append(f"{who}: 유닛이 서는 터와 적의 길이 걸어서 이어집니다. 사이를 못 걷는 땅으로 막으세요")
             stand = Counter((x // 4, y // 4) for x, y in flood(self.room, home, 1))
             cells = {c for c, n in stand.items() if n >= 8}
             if line and cells and self.level(cells) < self.level({(x // 4, y // 4) for x, y in line}):
-                self.faults.append(f"{who}: 터가 길보다 낮습니다. 올려 쏘면 절반 가까이 빗나가니 터를 같은 높이나 더 높은 땅에 두세요")
-            self.lines.append([(x / 4 + .125, y / 4 + .125) for x, y in line])
+                self.notes.append(f"{who}: 터가 길보다 낮습니다. 올려 쏘면 절반 가까이 빗나가니 터를 같은 높이나 더 높은 땅에 두세요")
+            self.lines.append([[(x / 4 + .125, y / 4 + .125) for x, y in one] for one in routes] if line else [])
             self.courts.append(cells)
             self.roads.append({(x // 4, y // 4) for x, y in ground})
             grounds.append(ground)
@@ -180,7 +183,7 @@ class Field:
                 for cx in range(math.floor(x), math.ceil(x + wide)):
                     if not (0 <= cx < self.wide and 0 <= cy < self.high) or not self.grid[cy * 4 + 1][cx * 4 + 1]:
                         self.faults.append(f"업그레이드 건물({number})이 ({cx}, {cy}) 의 못 걷는 땅에 걸립니다. "
-                                           f"lanes[].yard 를 옮기거나 자리를 넓히세요. 지금 유닛은 업그레이드 계열이 {len(design.labs)}가지라 레인마다 건물이 그만큼 늘어섭니다")
+                                           f"lanes[].yard 나 lanes[].needs 를 옮기거나 자리를 넓히세요. 지금 유닛은 업그레이드 계열이 {len(design.labs)}가지라 레인마다 건물이 그만큼 늘어섭니다")
                         return
 
     def look(self):

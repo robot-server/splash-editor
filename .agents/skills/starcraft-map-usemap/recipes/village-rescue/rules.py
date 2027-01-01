@@ -1,6 +1,7 @@
 """한 판의 규칙을 트리거로 옮긴다. 값과 자리는 모두 설계에서 온다.
 
 사람마다 상태가 있다: 고르기(CHOOSE) -> 지도(FIELD) <-> 싸움터(BATTLE) -> 마지막 싸움(LAST) -> 쓰러짐(OUT).
+싸움터는 여럿일 수 있고, 사람마다 지금 있는 싸움터의 번호를 my where 에 적는다. 보스가 있는 싸움터는 our busy 가 1 이다.
 값은 이 맵에 나오지 않는 건물의 죽음 수에 적는다. 표식을 맡아 두는 쪽은 KEEP, 적은 FOE 다.
 게임은 빈자리와 나간 사람 칸의 값을 바꾸는 액션을 무시한다. 그래서 접속 표시(here)와 표식을 맡겼는지(held)는
 적 컴퓨터 칸에 사람마다 따로 두고, 사람 칸의 값(state 따위)은 here 가 살아 있을 때만 믿는다.
@@ -11,7 +12,7 @@ import re
 
 import design as D
 import scmap
-from design import FOE, KEEP, LABS
+from design import CALLS, FOE, KEEP
 
 SYS, HOLD = f"Player {FOE}", f"Player {KEEP}"
 ME = "Current Player"
@@ -54,29 +55,43 @@ def fill(text: str, **values) -> str:
 
 def common(design: dict) -> dict:
     """어느 글에서나 쓸 수 있는 값."""
-    t, up = design["text"], design["promote"]
-    return {"home": t["names"]["home"], "token": t["names"]["token"], "lab": t["names"]["lab"], "portal": t["names"]["portal"],
-            "villages": len(design["villages"]), "boss_level": design["final"]["level"], "seconds": design["final"]["gather"],
-            "need_exp": up["exp"], "need_gold": up["gold"], "town": t["places"][up["village"]]["name"],
-            "lose_exp": design["fall"]["exp"], "last": ", ".join(t["foes"]["last"])}
+    t, final, lose = design["text"], design.get("final"), design.get("lose", {})
+    names = t["names"]
+    out = {"home": names["home"], "token": names["token"], "lab": names["lab"], "villages": len(design["villages"]),
+           "lose_exp": design["fall"]["exp"], "party": design["party"]["size"]}
+    if final:
+        out.update(portal=names["portal"], boss_level=final["level"], seconds=final["gather"], last=", ".join(t["foes"]["last"]))
+    if lose.get("clock"):
+        out["clock"] = lose["clock"]
+    if lose.get("falls"):
+        out["falls"] = lose["falls"]
+    for k, up in reversed(list(enumerate(design["promote"], 1))):      # 둘째 승급부터는 이름 뒤에 번호가 붙는다
+        tail = str(k) if k > 1 else ""
+        out.update({f"need_exp{tail}": up["exp"], f"need_gold{tail}": up["gold"], f"town{tail}": t["places"][up["village"]]["name"]})
+    return out
+
+
+def shop_words(design: dict, key: str) -> dict:
+    s = design["options"][key]
+    return {**common(design), key: s["name"], "price": s["price"], "max": s.get("max"), "points": s.get("points"), "shop": design["text"]["places"][s["village"]]["name"]}
+
+
+def stores(design: dict) -> list[str]:
+    return [k for k in D.SHOPS if k in design.get("options", {})]
 
 
 def goal_text(design: dict) -> str:
-    base, charm = common(design), design.get("options", {}).get("charm")
-    return fill(design["text"]["goal"], **base) + ("\n" + fill(charm["text"]["shop"], **base, **charm_words(design)) if charm else "")
-
-
-def charm_words(design: dict) -> dict:
-    c = design["options"]["charm"]
-    return {"charm": c["name"], "price": c["price"], "max": c["max"], "shop": design["text"]["places"][c["village"]]["name"]}
+    return "\n".join([fill(design["text"]["goal"], **common(design))]
+                     + [fill(design["options"][k]["text"]["shop"], **shop_words(design, k)) for k in stores(design)])
 
 
 def shops(design: dict) -> list[tuple[str, int, str]]:
     """돈을 쓰는 비콘마다 (로케이션, 값, 옆에 놓을 값 표시의 이름)."""
-    base, charm = common(design), design.get("options", {}).get("charm")
-    cost = fill(design["text"]["names"]["cost"], **base)
-    return [(f"promote {order}", design["promote"]["gold"], cost) for order in ("first", "second")] + (
-        [("charm", charm["price"], fill(charm["text"]["cost"], **base, **charm_words(design)))] if charm else [])
+    out = []
+    for n, up in enumerate(design["promote"], 1):
+        shown = fill(design["text"]["names"]["cost"], **{**common(design), "need_exp": up["exp"], "need_gold": up["gold"]})
+        out += [(f"promote {n} {order}", up["gold"], shown) for order in D.orders(design)]
+    return out + [(k, design["options"][k]["price"], fill(design["options"][k]["text"]["cost"], **shop_words(design, k))) for k in stores(design)]
 
 
 def group_text(design: dict, group) -> str:
@@ -103,10 +118,10 @@ def folk(design: dict) -> str:
     return design["text"]["names"].get("folk_unit", FOLK)
 
 
-def play_units(design: dict) -> set[str]:
-    out = {s["unit"] for _, s in D.fighters(design)} | set(LABS.values()) | {"Protoss Pylon", "Start Location", design["gate_unit"], design["token"], folk(design)}
-    out |= {row[0] for h in [design["home"], *design["villages"]] for row in h["houses"]}
-    return out
+def play_units(design: dict, stats: dict) -> set[str]:
+    out = {s["unit"] for _, s in D.fighters(design)} | set(D.yard_of(design, stats))
+    out |= {"Start Location", design.get("gate_unit"), design["token"], folk(design)}
+    return out | {row[0] for h in [design["home"], *design["villages"]] for row in h["houses"]}
 
 
 def packs(design: dict):
@@ -117,21 +132,21 @@ def packs(design: dict):
 
 def slots(design: dict, stats: dict, taken=()) -> dict[str, str]:
     """값 이름 -> 죽음 수를 빌려 쓰는 유닛. 남는 칸은 더 얹을 때 쓴다."""
-    people = ["state", "first", "second", "points", "save", "pack", "age", "calm", "rest", "told", "drawn", "charm"]
+    people = ["state", *D.orders(design), "points", "save", "pack", "age", "calm", "rest", "told", "drawn", "charm", "where", "down"]
     people += [f"kind {k}" for k in range(1, len(D.kinds(design, stats)) + 1)]
-    ours = ["phase", "tick", "second", "boss", "sized", "fighters", "crew", "saved", "wait", "final", "alive", "end", "round"]
-    ours += [f"saved {v['id']}" for v in design["villages"]] + [f"taken {c['id']}" for c in design["classes"]]
+    ours = ["phase", "tick", "second", "boss", "sized", "crew", "saved", "wait", "final", "alive", "end", "round", "falls", "trick", "leap", "turn", "risen"]
+    ours += [f"{k} {a}" for a in design["arenas"] for k in ("fighters", "busy")] + [f"saved {v['id']}" for v in design["villages"]]
     ours += [f"{k} {i}" for i in range(1, design["players"] + 1) for k in ("here", "held")]
-    free = [u for u in POOL if u not in play_units(design) | set(taken)]
+    free = [u for u in POOL if u not in play_units(design, stats) | set(taken)]
     # 사람 칸과 적 칸은 같은 유닛을 써도 주인이 달라 섞이지 않는다
     over = max(len(ours), len(people)) - len(free)
     if over > 0:
-        raise ValueError(f"영웅과 마을이 너무 많아 값을 적을 칸이 {over}개 모자랍니다")
+        raise ValueError(f"값을 적을 칸이 {over}개 모자랍니다. 싸움터나 마을을 줄이거나 houses 의 건물 종류를 줄이세요")
     return {**{f"my {k}": u for k, u in zip(people, free)}, **{f"our {k}": u for k, u in zip(ours, free)}}
 
 
-def spare(design: dict, slot: dict, taken=()) -> list[str]:
-    return [u for u in POOL if u not in slot.values() and u not in play_units(design) | set(taken)]
+def spare(design: dict, stats: dict, slot: dict, taken=()) -> list[str]:
+    return [u for u in POOL if u not in slot.values() and u not in play_units(design, stats) | set(taken)]
 
 
 def named(text: str, slot: dict, free: list[str]) -> str:
@@ -157,281 +172,438 @@ def trig(owners, conditions, actions, keep=True) -> str:
             + "\nActions:\n" + "".join(f"\t{a};\n" for a in body) + "}")
 
 
-def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -> str:
-    people = [f"Player {i}" for i in range(1, design["players"] + 1)]
-    text, grow, fall, final = design["text"], design["growth"], design["fall"], design["final"]
-    towns, classes, token = design["villages"], design["classes"], design["token"]
-    kinds, base, out = D.kinds(design, stats), common(design), []
-    charm = design.get("options", {}).get("charm")
-    secs = lambda s: max(1, round(s * CPS))
+def secs(s: float) -> int:
+    return max(1, round(s * CPS))
 
-    def add(owners, conditions, actions, keep=True):
-        out.append(trig(owners, conditions, actions, keep))
 
-    def my(key, how, n, who=ME):
-        return f'Deaths("{who}", "{slot["my " + key]}", {how}, {n})'
+class Script:
+    """트리거를 차례로 쌓는다. 사람 것이 먼저, 마을 쪽, 적 순서로 돈다."""
 
-    def our(key, how, n):
-        return f'Deaths("{SYS}", "{slot["our " + key]}", {how}, {n})'
+    def __init__(self, design: dict, stats: dict, slot: dict):
+        self.d, self.stats, self.slot, self.out = design, stats, slot, []
+        self.text, self.base = design["text"], common(design)
+        self.people = [f"Player {i}" for i in range(1, design["players"] + 1)]
+        self.orders, self.kinds = D.orders(design), D.kinds(design, stats)
+        self.final, self.lose = design.get("final"), design.get("lose", {})
+        self.arenas = {k: n for n, k in enumerate(design["arenas"], 1)}
+        self.token, self.towns, self.stores = design["token"], design["villages"], stores(design)
+        self.charm = design.get("options", {}).get("charm")
+        self.heroes = [(s["unit"], self.text["classes"][c["id"]]["names"][k]) for c in design["classes"] for k, s in enumerate(c["stages"])]
+        self.heroes += [(s["unit"], self.text["mates"][k]) for k, s in design.get("mates", {}).items()]
 
-    def put(key, how, n, who=ME):
-        return f'Set Deaths("{who}", "{slot["my " + key]}", {how}, {n})'
+    # 조건과 동작을 적는 짧은 말
+    def add(self, owners, conditions, actions, keep=True):
+        self.out.append(trig(owners, conditions, actions, keep))
 
-    def ours(key, how, n):
-        return f'Set Deaths("{SYS}", "{slot["our " + key]}", {how}, {n})'
+    def my(self, key, how, n, who=ME):
+        return f'Deaths("{who}", "{self.slot["my " + key]}", {how}, {n})'
 
-    tell = lambda words, **kw: f'Display Text Message(Always Display, "{esc(fill(words, **{**base, **kw}))}")'
-    say = lambda key, **kw: tell(text[key], **kw)
+    def our(self, key, how, n):
+        return f'Deaths("{SYS}", "{self.slot["our " + key]}", {how}, {n})'
 
-    def at(where, how="At least", n=1, who=ME, unit="Men"):
+    def put(self, key, how, n, who=ME):
+        return f'Set Deaths("{who}", "{self.slot["my " + key]}", {how}, {n})'
+
+    def ours(self, key, how, n):
+        return f'Set Deaths("{SYS}", "{self.slot["our " + key]}", {how}, {n})'
+
+    def state(self, n, how="Exactly", who=ME):
+        return self.my("state", how, n, who)
+
+    def phase(self, n, how="Exactly"):
+        return self.our("phase", how, n)
+
+    def saved(self, vid, n=1):
+        return self.our(f"saved {vid}", "Exactly", n)
+
+    def at(self, where, how="At least", n=1, who=ME, unit="Men"):
         return f'Bring("{who}", "{unit}", "{where}", {how}, {n})'
 
-    def heal(where, hp=100, unit="Men"):
-        return [f'Modify Unit {what}("{ME}", "{unit}", {hp if what != "Shield Points" or hp == 100 else 0}, 0, "{where}")'
+    def tell(self, words, sound=None, **kw):
+        path = self.d.get("sounds", {}).get(sound)
+        return [f'Display Text Message(Always Display, "{esc(fill(words, **{**self.base, **kw}))}")'] + (
+            [f'Play WAV("{scmap.wav_trigger_literal(path)}", 0)'] if path else [])
+
+    def say(self, key, **kw):
+        return self.tell(self.text[key], key, **kw)
+
+    def store(self, shop, key, **kw):
+        return self.tell(self.d["options"][shop]["text"][key], **{**shop_words(self.d, shop), **kw})
+
+    def heal(self, where, hp=100, unit="Men", who=ME):
+        return [f'Modify Unit {what}("{who}", "{unit}", {hp if what != "Shield Points" or hp == 100 else 0}, 0, "{where}")'
                 for what in ("Hit Points", "Shield Points")]
 
-    state = lambda n, how="Exactly", who=ME: my("state", how, n, who)
-    phase = lambda n, how="Exactly": our("phase", how, n)
-    place = lambda v: text["places"][v["id"]]
-    vision = [f'Run AI Script("+Vi{i - 1}")' for i in [*range(1, len(people) + 1), KEEP]]
+    def place(self, v):
+        return self.text["places"][v["id"]]
 
-    # 1. 들어오기. 실제로 들어온 사람의 트리거만 돈다.
-    add(people, ["Always()"],
-        vision + [f'Set Alliance Status("{p}", Ally)' for p in people + [HOLD]]
-        + [put("state", "Set To", CHOOSE), f'Set Resources("{ME}", Set To, 0, ore and gas)',
-           f'Create Unit("{ME}", "{token}", 1, "hall")', f'Set Invincibility("{ME}", "{token}", "hall", enable)', 'Center View("hall")',
-           f'Leader Board Points("{esc(fill(text["board"], **base))}", Kills)',
-           f'Set Mission Objectives("{esc(fill(text["goal_choose"], **base))}")', say("intro")], keep=False)
+    def spawn(self, field, group):
+        """무리를 그 싸움터의 적이 나오는 쪽들에 고루 나눠 낸다."""
+        sides, out, turn = len(D.fields(self.d)[field]["foes"]), [], 0
+        for f, m in group:
+            for j in range(sides):
+                k = m // sides + ((j - turn) % sides < m % sides)
+                out += [f'Create Unit("{SYS}", "{self.d["foes"][f]["unit"]}", {k}, "{field} foes {j + 1}")'] * (k > 0)
+            turn += m
+        return out
 
-    # 2. 영웅 둘 고르기. 비콘을 밟으면 대기실에 선다. 한 영웅은 한 사람만 쓴다.
-    for i, p in enumerate(people, 1):
-        add([p], ["Always()"], [ours(f"here {i}", "Set To", 3 * CPS)])
-        for n, c in enumerate(classes, 1):
-            words, kind = text["classes"][c["id"]], kinds.index(D.upgrades_of(stats, c)) + 1
-            lab = D.lab_of(stats, c)
-            tools = ["Protoss Pylon"] * (lab == "Protoss Forge") + [lab]
-            for order, before in (("first", [my("first", "Exactly", 0)]), ("second", [my("first", "At least", 1), my("second", "Exactly", 0)])):
-                add([p], [state(CHOOSE), our(f"taken {c['id']}", "Exactly", 0), at(f"pad {c['id']}", unit=token)] + before,
-                    [ours(f"taken {c['id']}", "Set To", 1), put(order, "Set To", n), put(f"kind {kind}", "Add", 1),
-                     f'Create Unit("{ME}", "{c["stages"][0]["unit"]}", 1, "party {i}")']
-                    + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "room {i}")' for u in tools]
-                    + [f'Remove Unit At Location("{HOLD}", "Any unit", All, "pad {c["id"]}")',
-                       f'Remove Unit At Location("{HOLD}", "Men", All, "show {c["id"]}")',
-                       say("picked", name=words["name"], hint=words["hint"], left="하나 더 고르세요." if order == "first" else "")])
-        ready = [state(CHOOSE), my("second", "At least", 1)]
-        # 같은 계열 둘은 강화 하나가 둘 다 듣는다. 다른 계열이면 레벨마다 강화 점수를 둘 받는다
-        for k in range(1, len(kinds) + 1):
-            add([p], ready + [my(f"kind {k}", "Exactly", 2)], [put("points", "Set To", 1), say("same")], keep=False)
-        add([p], ready + [my("points", "Exactly", 0)], [put("points", "Set To", 2), say("mixed")], keep=False)
-        add([p], ready, [put("state", "Set To", FIELD), put("calm", "Set To", secs(CALM)),
-                         f'Remove Unit At Location("{HOLD}", "Any unit", All, "room {i}")',
-                         f'Move Unit("{ME}", "{token}", All, "Anywhere", "inn home")', 'Center View("inn home")',
-                         f'Set Mission Objectives("{esc(goal_text(design))}")', say("first")]
-            + [f'Minimap Ping("zone {z["id"]}")' for z in design["zones"] if z["level"] <= 1], keep=False)
+    def sweep(self, field):
+        return f'Remove Unit At Location("{SYS}", "Men", All, "{field}")'
 
-        # 3. 지도: 표식을 따라다니는 칸, 회복, 무리와 부딪치기.
-        near, field = f"near {i}", [state(FIELD), phase(PLAY)]
-        add([p], [state(FIELD)], [f'Move Location("{ME}", "{token}", "Anywhere", "{near}")'])
-        for n, h in enumerate([{"id": "home"}, *towns]):
-            open_ = [our(f"saved {h['id']}", "Exactly", 1)] if n else []
-            here = [state(FIELD), at(f"inn {h['id']}", unit=token)] + open_
-            add([p], here, heal(f"room {i}") + [put("save", "Set To", n)])
-            add([p], here + [my("rest", "Exactly", 0)], [say("heal"), put("rest", "Set To", secs(20))])
-        enter = [put("state", "Set To", BATTLE), put("age", "Set To", 0), ours(f"held {i}", "Set To", 1),
-                 f'Give Units to Player("{ME}", "{HOLD}", "{token}", 1, "{near}")']
-        march = [f'Move Unit("{ME}", "Men", All, "room {i}", "arena ours")', 'Center View("arena")']
-        for n, z, k in packs(design):
-            mark = design["foes"][k["mark"]]["unit"]
-            add([p], field + [my("calm", "Exactly", 0), at(f"zone {z['id']}", unit=token), at(near, who=SYS, unit=mark)],
-                enter + [put("pack", "Set To", n), f'Move Unit("{SYS}", "{mark}", 1, "{near}", "den {z["id"]}")']
-                + [f'Create Unit("{SYS}", "{design["foes"][f]["unit"]}", {m}, "arena foes")' for f, m in k["group"]]
-                + march + [say("battle", foes=group_text(design, k["group"]))])
+    def heads(self):
+        """인원수 보정이 켜졌을 때만 사람 수로 갈라진다: (조건, 인원)."""
+        if "scale" in self.d.get("options", {}):
+            return [([self.our("crew", "Exactly", h)], h) for h in range(1, len(self.people) + 1)]
+        return [([], 1)]
 
-        # 4. 보스. 닿은 사람이 싸움을 열면 지도에 있는 사람이 모두 끌려간다.
-        for n, v in enumerate(towns, 1):
-            add([p], field + [my("calm", "Exactly", 0), our("boss", "Exactly", 0), our(f"saved {v['id']}", "Exactly", 0),
-                              at(f"touch {v['id']}", unit=token), at(f"lair {v['id']}", who=SYS, unit=v["boss"]["unit"])],
-                [ours("boss", "Set To", n), ours("sized", "Set To", 0),
-                 f'Remove Unit At Location("{SYS}", "{v["boss"]["unit"]}", All, "lair {v["id"]}")',
-                 f'Create Unit("{SYS}", "{v["boss"]["unit"]}", 1, "arena foes")'])
-            pulled = [our("boss", "Exactly", n), my("drawn", "Exactly", 0)]
-            add([p], [state(FIELD)] + pulled, enter + [put("drawn", "Set To", 1), put("pack", "Set To", 0)] + march
-                + [say("boss", boss=place(v)["boss"], name=place(v)["name"])])
-            add([p], [state(BATTLE)] + pulled, [put("drawn", "Set To", 1), say("boss", boss=place(v)["boss"], name=place(v)["name"])])
+    # --- 사람 ---
 
-            # 부하는 끌려온 사람마다 나온다. 사람이 많을수록 한 사람 몫도 는다
-            for h in range(1, len(people) + 1):
-                add([p], [our("boss", "Exactly", n), my("drawn", "Exactly", 1), our("crew", "Exactly", h)], [put("drawn", "Set To", 2)]
-                    + [f'Create Unit("{SYS}", "{design["foes"][f]["unit"]}", {m}, "arena foes")' for f, m in D.escort(design, v, h)])
+    def hello(self):
+        """들어오기. 실제로 들어온 사람의 트리거만 돈다."""
+        vision = [f'Run AI Script("+Vi{i - 1}")' for i in [*range(1, len(self.people) + 1), KEEP]]
+        self.add(self.people, ["Always()"],
+                 vision + [f'Set Alliance Status("{p}", Ally)' for p in self.people + [HOLD]]
+                 + [self.put("state", "Set To", CHOOSE), f'Set Resources("{ME}", Set To, 0, ore and gas)',
+                    f'Create Unit("{ME}", "{self.token}", 1, "hall")', f'Set Invincibility("{ME}", "{self.token}", "hall", enable)', 'Center View("hall")',
+                    f'Leader Board Points("{esc(fill(self.text["board"], **self.base))}", Kills)',
+                    f'Set Mission Objectives("{esc(fill(self.text["goal_choose"], **self.base))}")', *self.say("intro")], keep=False)
+        if "Zerg Hive" in D.yard_of(self.d, self.stats):         # 하이브가 라바를 낳는다. 쓸 데가 없으니 치운다
+            self.add(self.people, [f'Command("{ME}", "Zerg Larva", At least, 1)'], [f'Remove Unit("{ME}", "Zerg Larva")'])
 
-        # 5. 쓰러진 영웅은 조금 남은 체력으로 대기실에 돌아오고, 경험치를 잃는다. 마지막 싸움에서는 못 돌아온다.
-        for c in classes:
-            for k, s in enumerate(c["stages"]):
-                name = text["classes"][c["id"]]["up" if k else "name"]
-                dead = [f'Deaths("{ME}", "{s["unit"]}", At least, 1)']
-                clear = f'Set Deaths("{ME}", "{s["unit"]}", Set To, 0)'
-                if charm:
-                    # 보스와 싸울 때만 듣는다. 작은 싸움에서 저절로 닳으면 아껴 둘 수가 없다
-                    for now, where, chief in ((BATTLE, "arena", [our("boss", "At least", 1)]), (LAST, "final", [])):
-                        add([p], [state(now), my("charm", "At least", 1)] + chief + dead,
-                            [clear, put("charm", "Subtract", 1), f'Create Unit("{ME}", "{s["unit"]}", 1, "{where} ours")',
-                             tell(charm["text"]["used"], name=name, **charm_words(design))])
-                add([p], [state(FIELD, "At least"), state(BATTLE, "At most")] + dead,
-                    [clear, f'Create Unit("{ME}", "{s["unit"]}", 1, "party {i}")', *heal(f"party {i}", fall["hp"], s["unit"]),
-                     f'Set Score("{ME}", Subtract, {fall["exp"]}, Kills)', say("fallen", name=name)])
+    def choose(self, i, p):
+        """영웅 고르기. 비콘을 밟으면 대기실에 선다. 한 영웅은 한 사람만 쓴다: 전시된 영웅이 사라지면 못 고른다."""
+        d, party = self.d, len(self.orders)
+        self.add([p], ["Always()"], [self.ours(f"here {i}", "Set To", 3 * CPS)])
+        for n, c in enumerate(d["classes"], 1):
+            words, kind, first = self.text["classes"][c["id"]], self.kinds.index(D.upgrades_of(self.stats, c)) + 1, c["stages"][0]["unit"]
+            for k, order in enumerate(self.orders):
+                before = [self.my(order, "Exactly", 0)] + [self.my(self.orders[k - 1], "At least", 1)] * (k > 0)
+                left = self.text["more"] if k + 1 < party else ""
+                self.add([p], [self.state(CHOOSE), self.at(f"pad {c['id']}", unit=self.token), self.at(f"show {c['id']}", who=HOLD, unit=first)] + before,
+                         [self.put(order, "Set To", n), self.put(f"kind {kind}", "Add", 1), f'Create Unit("{ME}", "{first}", 1, "party {i}")']
+                         + [f'Give Units to Player("{HOLD}", "{ME}", "{u}", All, "room {i}")' for u in D.tools_of(d, self.stats, c)]
+                         + [f'Remove Unit At Location("{HOLD}", "Any unit", All, "pad {c["id"]}")',
+                            f'Remove Unit At Location("{HOLD}", "Men", All, "show {c["id"]}")',
+                            *self.say("picked", name=words["names"][0], hint=words["hint"], left=fill(left, **self.base, left=party - k - 1))])
+        ready = [self.state(CHOOSE), self.my(self.orders[-1], "At least", 1)]
+        # 같은 계열은 강화 하나가 모두 듣는다. 계열이 다르면 레벨마다 그 수만큼 강화 점수를 받는다
+        for k in range(1, len(self.kinds) + 1):
+            self.add([p], ready + [self.my(f"kind {k}", "At least", 1)], [self.put("points", "Add", 1)], keep=False)
+        for n in range(1, party + 1) if party > 1 else ():
+            self.add([p], ready + [self.my("points", "Exactly", n)], self.say("same" if n == 1 else "mixed", points=n), keep=False)
+        self.add([p], ready, [self.put("state", "Set To", FIELD), self.put("calm", "Set To", secs(CALM)),
+                              f'Remove Unit At Location("{HOLD}", "Any unit", All, "room {i}")',
+                              f'Move Unit("{ME}", "{self.token}", All, "Anywhere", "inn home")', 'Center View("inn home")',
+                              f'Set Mission Objectives("{esc(goal_text(d))}")', *self.say("first")]
+                 + [f'Minimap Ping("zone {z["id"]}")' for z in d["zones"] if z["level"] <= 1], keep=False)
 
-        # 6. 싸움의 끝. 적이 하나도 없으면 이기고, 내 영웅이 하나도 안 남으면 진다.
-        add([p], [state(BATTLE)], [put("age", "Add", 1)])
-        over = [state(BATTLE), my("age", "At least", CPS)]
-        won = over + [our("boss", "Exactly", 0), at("arena", "Exactly", 0, SYS), at("arena")]
-        for n, z, k in packs(design):
-            add([p], won + [my("pack", "Exactly", n)], [f'Set Resources("{ME}", Add, {k["gold"]}, ore)', put("pack", "Set To", 0),
-                                                        say("win", gold=k["gold"])])
-        back = [put("state", "Set To", FIELD), put("calm", "Set To", secs(CALM)), ours(f"held {i}", "Set To", 0),
-                f'Give Units to Player("{HOLD}", "{ME}", "{token}", 1, "{near}")']
-        add([p], won, back + [f'Move Unit("{ME}", "Men", All, "arena", "party {i}")', f'Center View("{near}")'])
-        for n, h in enumerate([{"id": "home"}, *towns]):
-            add([p], over + [at("arena", "Exactly", 0), my("save", "Exactly", n)],
-                back + [f'Move Unit("{ME}", "{token}", All, "Anywhere", "inn {h["id"]}")', f'Center View("inn {h["id"]}")', say("lose")])
+    def field(self, i, p):
+        """지도: 표식을 따라다니는 칸, 회복, 무리와 부딪치기, 보스."""
+        d, near = self.d, f"near {i}"
+        roam = [self.state(FIELD), self.phase(PLAY)]
+        self.add([p], [self.state(FIELD)], [f'Move Location("{ME}", "{self.token}", "Anywhere", "{near}")'])
+        for n, h in enumerate([{"id": "home"}, *self.towns]):
+            here = [self.state(FIELD), self.at(f"inn {h['id']}", unit=self.token)] + ([self.saved(h["id"])] if n else [])
+            self.add([p], here, self.heal(f"room {i}") + [self.put("save", "Set To", n)])
+            self.add([p], here + [self.my("rest", "Exactly", 0)], [*self.say("heal"), self.put("rest", "Set To", secs(20))])
+
+        def enter(a):
+            return [self.put("state", "Set To", BATTLE), self.put("age", "Set To", 0), self.put("where", "Set To", self.arenas[a]),
+                    self.ours(f"held {i}", "Set To", 1), f'Give Units to Player("{ME}", "{HOLD}", "{self.token}", 1, "{near}")',
+                    f'Move Unit("{ME}", "Men", All, "room {i}", "arena {a} ours")', f'Center View("arena {a}")']
+        for n, z, k in packs(d):
+            mark = d["foes"][k["mark"]]["unit"]
+            self.add([p], roam + [self.my("calm", "Exactly", 0), self.at(f"zone {z['id']}", unit=self.token), self.at(near, who=SYS, unit=mark)],
+                     [self.put("pack", "Set To", n), f'Move Unit("{SYS}", "{mark}", 1, "{near}", "den {z["id"]}")']
+                     + self.spawn(f"arena {z['arena']}", k["group"]) + enter(z["arena"]) + self.say("battle", foes=group_text(d, k["group"])))
+        # 닿은 사람이 보스와의 싸움을 열고, boss.call 에 맞는 사람이 함께 들어간다
+        for n, v in enumerate(self.towns, 1):
+            boss, a, call = v["boss"]["unit"], v["arena"], v["boss"].get("call", CALLS[0])
+            self.add([p], roam + [self.my("calm", "Exactly", 0), self.our("boss", "Exactly", 0), self.saved(v["id"], 0),
+                                  self.at(f"touch {v['id']}", unit=self.token), self.at(f"lair {v['id']}", who=SYS, unit=boss)],
+                     [self.ours("boss", "Set To", n), self.ours(f"busy {a}", "Set To", 1)]
+                     + [self.ours(k, "Set To", 0) for k in ("sized", "trick", "leap", "risen")]
+                     + [f'Remove Unit At Location("{SYS}", "{boss}", All, "lair {v["id"]}")', f'Create Unit("{SYS}", "{boss}", 1, "arena {a} foes 1")'])
+            pulled = [self.our("boss", "Exactly", n), self.my("drawn", "Exactly", 0)]
+            near_by = [] if call == CALLS[0] else [self.at(f"{'warn' if call == CALLS[1] else 'touch'} {v['id']}", unit=self.token)]
+            hail = self.say("boss", boss=self.place(v)["boss"], name=self.place(v)["name"])
+            self.add([p], [self.state(FIELD)] + pulled + near_by, enter(a) + [self.put("drawn", "Set To", 1), self.put("pack", "Set To", 0)] + hail)
+            self.add([p], [self.state(BATTLE), self.my("where", "Exactly", self.arenas[a])] + pulled, [self.put("drawn", "Set To", 1)] + hail)
+
+    def fallen(self, i, p):
+        """쓰러진 영웅은 조금 남은 체력으로 대기실에 돌아오고, 경험치를 잃는다. 한 번뿐인 마지막 싸움에서는 못 돌아온다."""
+        fall, back = self.d["fall"], BATTLE + bool(self.final and self.final.get("retry"))
+        fights = [(BATTLE, k, [self.my("drawn", "At least", 1), self.my("where", "Exactly", self.arenas[k[6:]])]) for k in D.fields(self.d) if k != "final"
+                  and any(f"arena {v['arena']}" == k for v in self.towns)] + [(LAST, "final", [])] * bool(self.final)
+        for unit, name in self.heroes:
+            dead, clear = [f'Deaths("{ME}", "{unit}", At least, 1)'], [f'Set Deaths("{ME}", "{unit}", Subtract, 1)']
+            count = [self.ours("falls", "Add", 1)] * bool(self.lose.get("falls"))
+            for now, where, chief in fights if self.charm else ():
+                # 보스와 싸울 때만 듣는다. 작은 싸움에서 저절로 닳으면 아껴 둘 수가 없다
+                self.add([p], [self.state(now), self.my("charm", "At least", 1)] + chief + dead,
+                         clear + [self.put("charm", "Subtract", 1), f'Create Unit("{ME}", "{unit}", 1, "{where} ours")', *self.store("charm", "used", name=name)])
+            self.add([p], [self.state(FIELD, "At least"), self.state(back, "At most")] + dead,
+                     clear + count + [f'Create Unit("{ME}", "{unit}", 1, "party {i}")', *self.heal(f"party {i}", fall["hp"], unit),
+                                      f'Set Score("{ME}", Subtract, {fall["exp"]}, Kills)', *self.say("fallen", name=name)])
+            if count and back == BATTLE and self.final:
+                self.add([p], [self.state(LAST)] + dead, clear + count)
+
+    def ending(self, i, p):
+        """싸움의 끝. 적이 하나도 없으면 이기고, 내 영웅이 하나도 안 남으면 진다."""
+        d, near = self.d, f"near {i}"
+        self.add([p], [self.state(BATTLE)], [self.put("age", "Add", 1)])
+        back = [self.put("state", "Set To", FIELD), self.put("calm", "Set To", secs(CALM)), self.ours(f"held {i}", "Set To", 0),
+                f'Give Units to Player("{HOLD}", "{ME}", "{self.token}", 1, "{near}")']
+        for a, k in self.arenas.items():
+            over = [self.state(BATTLE), self.my("where", "Exactly", k), self.my("age", "At least", CPS)]
+            won = over + [self.our(f"busy {a}", "Exactly", 0), self.at(f"arena {a}", "Exactly", 0, SYS), self.at(f"arena {a}")]
+            for n, z, one in packs(d):
+                if z["arena"] == a:
+                    self.add([p], won + [self.my("pack", "Exactly", n)], [f'Set Resources("{ME}", Add, {one["gold"]}, ore)', self.put("pack", "Set To", 0),
+                                                                          *self.say("win", gold=one["gold"])])
+            for v in self.towns:
+                if D.gives(v, "salve"):
+                    self.add([p], won + [self.saved(v["id"])], self.heal(f"arena {a}"))
+            self.add([p], won, back + [f'Move Unit("{ME}", "Men", All, "arena {a}", "party {i}")', f'Center View("{near}")'])
+            self.add([p], over + [self.at(f"arena {a}", "Exactly", 0)], [self.put("down", "Set To", 1)])
+        for n, h in enumerate([{"id": "home"}, *self.towns]):
+            self.add([p], [self.my("down", "Exactly", 1), self.my("save", "Exactly", n)],
+                     back + [self.put("down", "Set To", 0), f'Move Unit("{ME}", "{self.token}", All, "Anywhere", "inn {h["id"]}")',
+                             f'Center View("inn {h["id"]}")', *self.say("lose")])
         for t in ("calm", "rest", "told"):
-            add([p], [my(t, "At least", 1)], [put(t, "Subtract", 1)])
+            self.add([p], [self.my(t, "At least", 1)], [self.put(t, "Subtract", 1)])
 
-        # 7. 승급. 처음 고른 영웅과 두 번째 영웅의 비콘이 따로 있다.
-        up = design["promote"]
-        for order in ("first", "second"):
-            here = [state(FIELD), our(f"saved {up['village']}", "Exactly", 1), at(f"promote {order}", unit=token)]
+    def shopping(self, i, p):
+        """승급과 가게. 데리고 다니는 영웅마다 승급 비콘이 따로 있다."""
+        d, quiet = self.d, self.my("told", "Exactly", 0)
+        for u, up in enumerate(d["promote"]):
+            cost = {"need_exp": up["exp"], "need_gold": up["gold"]}
             enough = [f'Score("{ME}", Kills, At least, {up["exp"]})', f'Accumulate("{ME}", At least, {up["gold"]}, ore)']
-            for n, c in enumerate(classes, 1):
-                old, new = (s["unit"] for s in c["stages"])
-                add([p], here + [my(order, "Exactly", n), f'Command("{ME}", "{old}", At least, 1)'] + enough,
-                    [f'Remove Unit("{ME}", "{old}")', f'Create Unit("{ME}", "{new}", 1, "party {i}")',
-                     f'Set Resources("{ME}", Subtract, {up["gold"]}, ore)', put("told", "Set To", secs(20)),
-                     say("promoted", name=text["classes"][c["id"]]["name"], up=text["classes"][c["id"]]["up"])])
-                add([p], here + [my(order, "Exactly", n), f'Command("{ME}", "{old}", At least, 1)', my("told", "Exactly", 0)],
-                    [put("told", "Set To", secs(12)), say("poor")])
-        if charm:
-            here = [state(FIELD), our(f"saved {charm['village']}", "Exactly", 1), at("charm", unit=token), my("told", "Exactly", 0)]
-            rich, words = f'Accumulate("{ME}", At least, {charm["price"]}, ore)', charm_words(design)
-            for full in range(charm["max"], 0, -1):
-                add([p], here + [my("charm", "Exactly", full - 1), rich],
-                    [put("charm", "Set To", full), f'Set Resources("{ME}", Subtract, {charm["price"]}, ore)',
-                     put("told", "Set To", secs(3)), tell(charm["text"]["bought"], have=full, **words)])
-            add([p], here + [my("charm", "At least", charm["max"])], [put("told", "Set To", secs(8)), tell(charm["text"]["full"], **words)])
-            add([p], here + [my("charm", "At most", charm["max"] - 1)], [put("told", "Set To", secs(8)), tell(charm["text"]["poor"], **words)])
+            for order in self.orders:
+                here = [self.state(FIELD), self.saved(up["village"]), self.at(f"promote {u + 1} {order}", unit=self.token)]
+                for n, c in enumerate(d["classes"], 1):
+                    if u + 1 >= len(c["stages"]):         # 더 올라갈 모습이 없는 영웅
+                        continue
+                    names, old, new = self.text["classes"][c["id"]]["names"], c["stages"][u]["unit"], c["stages"][u + 1]["unit"]
+                    mine = here + [self.my(order, "Exactly", n), f'Command("{ME}", "{old}", At least, 1)']
+                    self.add([p], mine + enough,
+                             [f'Remove Unit("{ME}", "{old}")', f'Create Unit("{ME}", "{new}", 1, "party {i}")',
+                              f'Set Resources("{ME}", Subtract, {up["gold"]}, ore)', self.put("told", "Set To", secs(20)),
+                              *self.say("promoted", name=names[u], up=names[u + 1], **cost)])
+                    self.add([p], mine + [quiet], [self.put("told", "Set To", secs(12)), *self.say("poor", **cost)])
+        for key in self.stores:
+            shop = d["options"][key]
+            here = [self.state(FIELD), self.saved(shop["village"]), self.at(key, unit=self.token), quiet]
+            rich, pay = f'Accumulate("{ME}", At least, {shop["price"]}, ore)', f'Set Resources("{ME}", Subtract, {shop["price"]}, ore)'
+            if key == "forge":
+                self.add([p], here + [rich], [pay, f'Set Resources("{ME}", Add, {shop["points"]}, gas)', self.put("told", "Set To", secs(3)), *self.store(key, "bought")])
+                self.add([p], here, [self.put("told", "Set To", secs(8)), *self.store(key, "poor")])
+                continue
+            for full in range(shop["max"], 0, -1):
+                self.add([p], here + [self.my("charm", "Exactly", full - 1), rich],
+                         [self.put("charm", "Set To", full), pay, self.put("told", "Set To", secs(3)), *self.store(key, "bought", have=full)])
+            self.add([p], here + [self.my("charm", "At least", shop["max"])], [self.put("told", "Set To", secs(8)), *self.store(key, "full")])
+            self.add([p], here + [self.my("charm", "At most", shop["max"] - 1)], [self.put("told", "Set To", secs(8)), *self.store(key, "poor")])
 
-        # 8. 마지막 싸움으로. 모두 다 나은 몸으로 간다.
-        for n, where in ((FIELD, f"room {i}"), (BATTLE, "arena")):
-            add([p], [phase(END), state(n)],
-                [f'Move Unit("{ME}", "Men", All, "arena", "final ours")', f'Move Unit("{ME}", "Men", All, "room {i}", "final ours")',
-                 f'Remove Unit("{ME}", "{token}")', *([f'Remove Unit At Location("{HOLD}", "{token}", 1, "{near}")'] if n == BATTLE else []),
-                 *heal("final"), put("state", "Set To", LAST), put("age", "Set To", 0), ours(f"held {i}", "Set To", 0), 'Center View("final")', say("last")])
-        add([p], [state(LAST)], [put("age", "Add", 1)])
-        add([p], [state(LAST), my("age", "At least", 2 * CPS), at("final", "Exactly", 0), phase(END)], [put("state", "Set To", OUT), say("out")])
+    def last(self, i, p):
+        """마지막 싸움으로. 모두 다 나은 몸으로 간다."""
+        if not self.final:
+            return
+        for n, a in [(FIELD, None), *((BATTLE, a) for a in self.arenas)]:
+            self.add([p], [self.phase(END), self.state(n)] + ([self.my("where", "Exactly", self.arenas[a])] if a else []),
+                     ([f'Move Unit("{ME}", "Men", All, "arena {a}", "final ours")'] if a else [])
+                     + [f'Move Unit("{ME}", "Men", All, "room {i}", "final ours")', f'Remove Unit("{ME}", "{self.token}")']
+                     + ([f'Remove Unit At Location("{HOLD}", "{self.token}", 1, "near {i}")'] if a else [])
+                     + [*self.heal("final"), self.put("state", "Set To", LAST), self.put("age", "Set To", 0), self.put("down", "Set To", 0),
+                        self.ours(f"held {i}", "Set To", 0), 'Center View("final")', *self.say("last")])
+        self.add([p], [self.state(LAST)], [self.put("age", "Add", 1)])
+        self.add([p], [self.state(LAST), self.my("age", "At least", 2 * CPS), self.at("final", "Exactly", 0), self.phase(END)], [self.put("state", "Set To", OUT), *self.say("out")])
+        if self.final.get("retry"):
+            self.add([p], [self.phase(PLAY), self.state(OUT)],
+                     [self.put("state", "Set To", FIELD), self.put("calm", "Set To", secs(CALM)), f'Create Unit("{ME}", "{self.token}", 1, "inn home")',
+                      f'Set Invincibility("{ME}", "{self.token}", "inn home", enable)', 'Center View("inn home")', *self.say("again")])
 
-    # 9. 레벨. 경험치는 잡은 점수다. 한 번 오른 레벨은 안 내려간다.
-    for n, need in enumerate(grow["levels"], 1):
-        for pts in (1, 2):
-            add(people, [my("points", "Exactly", pts), f'Score("{ME}", Kills, At least, {need})'],
-                [f'Set Resources("{ME}", Add, {pts}, gas)', say("level", level=n, points=pts)], keep=False)
+    def news(self):
+        """레벨과 그때그때 알려 주는 글. 경험치는 잡은 점수다. 한 번 오른 레벨은 안 내려간다."""
+        d, everyone, ready = self.d, self.people, self.my(self.orders[-1], "At least", 1)
+        for n, need in enumerate(d["growth"]["levels"], 1):
+            for pts in range(1, len(self.orders) + 1):
+                self.add(everyone, [self.my("points", "Exactly", pts), f'Score("{ME}", Kills, At least, {need})'],
+                         [f'Set Resources("{ME}", Add, {pts}, gas)', *self.say("level", level=n, points=pts)], keep=False)
+        for z in d["zones"]:
+            self.add(everyone, [self.state(FIELD), self.at(f"zone {z['id']}", unit=self.token)],
+                     self.say("zone", name=self.place(z)["name"], level=z["level"], hint=fill(self.place(z)["hint"], **self.base, level=z["level"])), keep=False)
+        for n, v in enumerate(self.towns, 1):
+            kw = {"name": self.place(v)["name"], "boss": self.place(v)["boss"], "level": v["level"], "exp": v["exp"], "gold": v["gold"],
+                  "hint": fill(self.place(v)["hint"], **self.base, level=v["level"]), "next": fill(self.place(v)["next"], **self.base)}
+            done, points = [self.saved(v["id"]), ready], sum(g["n"] for g in D.gives(v, "points"))
+            self.add(everyone, [self.state(FIELD), self.saved(v["id"], 0), self.at(f"warn {v['id']}", unit=self.token)], self.say("lair", **kw), keep=False)
+            self.add(everyone, done, [f'Set Score("{ME}", Add, {v["exp"]}, Kills)', f'Set Resources("{ME}", Add, {v["gold"]}, ore)']
+                     + [f'Set Resources("{ME}", Add, {points}, gas)'] * bool(points) + self.say("rescued", **kw), keep=False)
+            for g in D.gives(v, "mate"):
+                for i, p in enumerate(self.people, 1):
+                    self.add([p], done, [f'Create Unit("{ME}", "{d["mates"][g["id"]]["unit"]}", 1, "party {i}")'], keep=False)
+            if D.gives(v, "watch"):                      # 남은 보스의 자리를 밝힌다
+                self.add(everyone, done, [f'Create Unit("{ME}", "Map Revealer", 1, "lair {w["id"]}")' for w in self.towns if w is not v]
+                         + [f'Minimap Ping("lair {w["id"]}")' for w in self.towns if w is not v], keep=False)
+            if "gate" in v:                              # 문이 정말 열렸을 때만 다음 보스를 가리킨다
+                self.add(everyone, [self.saved(a) for a in v["gate"]["after"]] + [ready], [f'Minimap Ping("lair {v["id"]}")'], keep=False)
+            self.add(everyone, [self.our("round", "Exactly", n), ready], self.say("wiped", **kw))
+            if D.trick(v["boss"], "rise"):
+                self.add(everyone, [self.our("boss", "Exactly", n), self.our("risen", "Exactly", 1), self.my("drawn", "At least", 1)], self.say("rise", **kw), keep=False)
+        if self.final:
+            whole = self.our("saved", "At least", len(self.towns))
+            if any(D.trick(b, "rise") for b in self.final["bosses"]):
+                self.add(everyone, [self.phase(END), self.our("risen", "Exactly", 1), self.state(LAST)], self.say("rise", boss=self.base["last"], name=self.base["portal"]), keep=False)
+            self.add(everyone, [whole], [*self.say("open"), 'Minimap Ping("portal")'], keep=False)
+            self.add(everyone, [self.phase(PLAY), whole, self.state(FIELD), self.at("portal", unit=self.token), self.my("calm", "Exactly", 0)],
+                     [self.ours("phase", "Set To", GATHER), self.ours("wait", "Set To", 0)])
+            self.add(everyone, [self.phase(GATHER), self.our("wait", "Exactly", 1)], self.say("gather"))
+        falls = self.lose.get("falls", 0)
+        for left in sorted({falls // 2, falls // 4, 1} - {0, falls}, reverse=True) if falls else ():
+            self.add(everyone, [self.our("falls", "Exactly", falls - left)], self.say("few", left=left), keep=False)
+        for n, key, end in ((WON, "won", "Victory()"), (LOST, "lost", "Defeat()")):
+            self.add(everyone, [self.phase(n)], self.say(key), keep=False)
+            self.add(everyone, [self.phase(n), self.our("end", "At least", secs(READ))], [end], keep=False)
 
-    # 10. 그때그때 알려 주는 글.
-    for z in design["zones"]:
-        add(people, [state(FIELD), at(f"zone {z['id']}", unit=token)],
-            [tell("\x03{name}\x02  {hint}", name=place(z)["name"], hint=fill(place(z)["hint"], **base, level=z["level"]))], keep=False)
-    for n, v in enumerate(towns, 1):
-        kw = {"name": place(v)["name"], "boss": place(v)["boss"], "level": v["level"], "exp": v["exp"], "gold": v["gold"],
-              "hint": fill(place(v)["hint"], **base, level=v["level"]), "next": fill(place(v)["next"], **base)}
-        add(people, [state(FIELD), our(f"saved {v['id']}", "Exactly", 0), at(f"warn {v['id']}", unit=token)], [say("lair", **kw)], keep=False)
-        add(people, [our(f"saved {v['id']}", "Exactly", 1), my("second", "At least", 1)],
-            [f'Set Score("{ME}", Add, {v["exp"]}, Kills)', f'Set Resources("{ME}", Add, {v["gold"]}, ore)', say("rescued", **kw)], keep=False)
-        if "gate" in v:                             # 문이 정말 열렸을 때만 다음 보스를 가리킨다
-            add(people, [our(f"saved {a}", "Exactly", 1) for a in v["gate"]["after"]] + [my("second", "At least", 1)],
-                [f'Minimap Ping("lair {v["id"]}")'], keep=False)
-        add(people, [our("round", "Exactly", n), my("second", "At least", 1)], [say("wiped", **kw)])
-    add(people, [our("saved", "At least", len(towns))], [say("open"), 'Minimap Ping("portal")'], keep=False)
-    add(people, [phase(PLAY), our("saved", "At least", len(towns)), state(FIELD), at("portal", unit=token)], [ours("phase", "Set To", GATHER)])
-    add(people, [phase(GATHER)], [say("gather")], keep=False)
-    for n, key, end in ((WON, "won", "Victory()"), (LOST, "lost", "Defeat()")):
-        add(people, [phase(n)], [say(key)], keep=False)
-        add(people, [phase(n), our("end", "At least", secs(READ))], [end], keep=False)
+    # --- 컴퓨터 ---
 
-    # 11. 마을 쪽 컴퓨터.
-    add([HOLD], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in people + [SYS]]
-        + [f'Create Unit("{HOLD}", "{folk(design)}", 2, "folk home")', f'Set Invincibility("{HOLD}", "Any unit", "Anywhere", enable)'], keep=False)
+    def keeper(self):
+        self.add([HOLD], ["Always()"], [f'Set Alliance Status("{p}", Ally)' for p in self.people + [SYS]]
+                 + [f'Create Unit("{HOLD}", "{folk(self.d)}", 2, "folk home")', f'Set Invincibility("{HOLD}", "Any unit", "Anywhere", enable)'], keep=False)
 
-    # 12. 적 컴퓨터. 사람 트리거가 모두 돈 다음에 돈다.
-    add([SYS], ["Always()"], [f'Set Alliance Status("{HOLD}", Ally)', "Leaderboard Computer Players(disable)"], keep=False)
-    add([SYS], ["Always()"], [ours("tick", "Add", 1), ours("fighters", "Set To", 0), ours("crew", "Set To", 0), ours("alive", "Set To", 0),
-                              ours("round", "Set To", 0)] + [ours(f"here {i}", "Subtract", 1) for i in range(1, len(people) + 1)])
-    for i, p in enumerate(people, 1):
-        # here 는 사람이 있으면 바퀴마다 다시 차고, 나가면 3초 만에 1 을 한 번 지나 0 이 된다. 빈자리는 처음부터 0 이다
-        gone, here = [our(f"here {i}", "Exactly", 1)], [our(f"here {i}", "At least", 2)]
-        add([SYS], gone + [our(f"held {i}", "Exactly", 1)], [f'Remove Unit At Location("{HOLD}", "{token}", 1, "near {i}")', ours(f"held {i}", "Set To", 0)])
-        # 남은 유닛 치우기. 게임이 무시해도 진행에는 상관없다
-        add([SYS], gone, [f'Remove Unit("{p}", "Any unit")'] + [f'Remove Unit At Location("Player 12", "Men", All, "{w}")' for w in ("arena", "final", f"room {i}")])
-        add([SYS], here + [state(FIELD, "At least", p), state(BATTLE, "At most", p)], [ours("crew", "Add", 1)])
-        add([SYS], here + [state(BATTLE, "Exactly", p)], [ours("fighters", "Add", 1)])
-        add([SYS], here + [state(LAST, "Exactly", p)], [ours("alive", "Add", 1)])
-    sweep = f'Remove Unit At Location("{SYS}", "Men", All, "arena")'
-    for n, v in enumerate(towns, 1):
-        boss, saved = v["boss"]["unit"], f"saved {v['id']}"
-        now = our("boss", "Exactly", n)
-        for h, part in enumerate(design["crowd"], 1):
-            # 보스의 체력은 지금 하는 사람 수에 맞춘다
-            add([SYS], [now, our("sized", "Exactly", 0), our("crew", "Exactly", h)],
-                [f'Modify Unit {what}("{SYS}", "{boss}", {part}, 0, "arena")' for what in ("Hit Points", "Shield Points")] + [ours("sized", "Set To", 1)])
-        add([SYS], [now, our(saved, "Exactly", 0), f'Deaths("{SYS}", "{boss}", At least, 1)'],
-            [ours(saved, "Set To", 1), ours("saved", "Add", 1), f'Modify Unit Hit Points("{HOLD}", "Buildings", 100, 0, "town {v["id"]}")',
-             f'Create Unit("{HOLD}", "{folk(design)}", 2, "folk {v["id"]}")', f'Set Invincibility("{HOLD}", "{folk(design)}", "Anywhere", enable)'])
-        add([SYS], [now, our(saved, "Exactly", 1), at("arena", "Exactly", 0, SYS)], [ours("boss", "Set To", 0)])
-        add([SYS], [now, our(saved, "Exactly", 1), our("fighters", "Exactly", 0)], [ours("boss", "Set To", 0)])
-        add([SYS], [now, our(saved, "Exactly", 0), our("fighters", "Exactly", 0)],
-            [sweep, f'Create Unit("{SYS}", "{boss}", 1, "lair {v["id"]}")', ours("boss", "Set To", 0), ours("round", "Set To", n)])
-        if "gate" in v:
-            add([SYS], [our(f"saved {a}", "Exactly", 1) for a in v["gate"]["after"]],
-                [f'Remove Unit At Location("{HOLD}", "{design["gate_unit"]}", All, "gate {v["id"]}")'], keep=False)
-    add([SYS], [our("boss", "Exactly", 0)], [put("drawn", "Set To", 0, p) for p in people])
-    add([SYS], [our("boss", "Exactly", 0), our("fighters", "Exactly", 0), at("arena", who=SYS)], [sweep])
+    def count(self):
+        """적 컴퓨터의 바퀴가 시작될 때 사람들을 센다. 사람 트리거가 모두 돈 다음이다."""
+        clock, fights = self.lose.get("clock"), [f"fighters {a}" for a in self.arenas]
+        self.add([SYS], ["Always()"], [f'Set Alliance Status("{HOLD}", Ally)', "Leaderboard Computer Players(disable)"]
+                 + ([f"Set Countdown Timer(Set To, {D.seconds(clock)})"] if clock else []), keep=False)
+        self.add([SYS], ["Always()"], [self.ours("tick", "Add", 1)] + [self.ours(k, "Set To", 0) for k in ("crew", "alive", "round", *fights)]
+                 + [self.ours(f"here {i}", "Subtract", 1) for i in range(1, len(self.people) + 1)])
+        for i, p in enumerate(self.people, 1):
+            # here 는 사람이 있으면 바퀴마다 다시 차고, 나가면 3초 만에 1 을 한 번 지나 0 이 된다. 빈자리는 처음부터 0 이다
+            gone, here = [self.our(f"here {i}", "Exactly", 1)], [self.our(f"here {i}", "At least", 2)]
+            self.add([SYS], gone + [self.our(f"held {i}", "Exactly", 1)], [f'Remove Unit At Location("{HOLD}", "{self.token}", 1, "near {i}")', self.ours(f"held {i}", "Set To", 0)])
+            # 남은 유닛 치우기. 게임이 무시해도 진행에는 상관없다
+            self.add([SYS], gone, [f'Remove Unit("{p}", "Any unit")'] + [f'Remove Unit At Location("Player 12", "Men", All, "{w}")' for w in (*D.fields(self.d), f"room {i}")])
+            self.add([SYS], here + [self.state(FIELD, "At least", p), self.state(BATTLE, "At most", p)], [self.ours("crew", "Add", 1)])
+            for a, k in self.arenas.items():
+                self.add([SYS], here + [self.state(BATTLE, "Exactly", p), self.my("where", "Exactly", k, p)], [self.ours(f"fighters {a}", "Add", 1)])
+            self.add([SYS], here + [self.state(LAST, "Exactly", p)], [self.ours("alive", "Add", 1)])
+        if clock:
+            self.add([SYS], [self.phase(GATHER, "At most"), "Countdown Timer(At most, 0)"], [self.ours("phase", "Set To", LOST)])
+        if self.lose.get("falls"):
+            self.add([SYS], [self.phase(END, "At most"), self.our("falls", "At least", self.lose["falls"])], [self.ours("phase", "Set To", LOST)])
 
-    # 돌아다니는 무리는 지역 안의 세 자리를 차례로 돈다. 길에서 멈춘 것은 가끔 첫 자리로 부른다.
-    beat = our("tick", "At least", 2 * CPS)
-    for n, z, k in packs(design):
-        mark, zid = design["foes"][k["mark"]]["unit"], z["id"]
-        ring = [1, 2, 3] if n % 2 else [3, 2, 1]
-        add([SYS], [beat], [f'Order("{SYS}", "{mark}", "walk {zid} {a}", "walk {zid} {b}", move)' for a, b in zip(ring, ring[1:] + ring[:1])]
-            + [f'Order("{SYS}", "{mark}", "den {zid}", "walk {zid} {ring[0]}", move)'])
-        add([SYS], [our("second", "At least", 25)], [f'Order("{SYS}", "{mark}", "zone {zid}", "walk {zid} {ring[0]}", move)'])
-    add([SYS], [our("second", "At least", 25)], [ours("second", "Set To", 0)])
-    # 싸움터의 적은 가까운 영웅에게 달려든다
-    for where in ("arena", "final"):
-        for i, p in enumerate(people, 1):
-            add([SYS], [beat, our(f"here {i}", "At least", 1), at(where, who=p), at(where, who=SYS)],
-                [f'Move Location("{p}", "Men", "{where}", "prey")', f'Order("{SYS}", "Men", "{where}", "prey", attack)'])
-    add([SYS], [beat], [ours("tick", "Set To", 0), ours("second", "Add", 1)])
+    def tricks(self, now, boss, field, timer, alone=1):
+        """보스의 요령. now 는 이 싸움이 벌어지고 있다는 조건, timer 는 싸움이 시작되고 센 바퀴 수다. 부르는 쪽이 이 다음에 timer 를 1 올린다."""
+        unit, here = boss["unit"], self.at(field, who=SYS, unit=boss["unit"])
+        for t in boss.get("tricks", []):
+            if t["do"] == "rise":                        # 한 번 쓰러지면 부하를 불러 다시 일어난다
+                self.add([SYS], now + [self.our("risen", "Exactly", 0), f'Deaths("{SYS}", "{unit}", At least, 1)'],
+                         [f'Set Deaths("{SYS}", "{unit}", Set To, 0)', self.ours("risen", "Set To", 1), f'Create Unit("{SYS}", "{unit}", 1, "{field} foes 1")',
+                          *self.heal(field, t["hp"], unit, SYS), *self.spawn(field, t.get("group", []))])
+            elif t["do"] == "summon":
+                for k in range(1, t["times"] + 1):
+                    self.add([SYS], now + [self.our(timer, "Exactly", secs(k * t["every"])), here], self.spawn(field, t["group"]))
+            elif t["do"] == "leap":                      # 사람을 돌아가며 골라 그 옆으로 옮겨 간다
+                ready = now + [self.our("leap", "At least", secs(t["every"])), here]
+                self.add([SYS], now, [self.ours("leap", "Add", 1)])
+                for i, p in enumerate(self.people, 1):
+                    self.add([SYS], ready + [self.our("turn", "At most", i - 1), self.our(f"here {i}", "At least", 1), self.at(field, who=p)],
+                             [f'Move Location("{p}", "Men", "{field}", "prey")', f'Move Unit("{SYS}", "{unit}", 1, "{field}", "prey")',
+                              self.ours("leap", "Set To", 0), self.ours("turn", "Set To", i)])
+                self.add([SYS], ready, [self.ours("turn", "Set To", 0)])
+            elif t["do"] == "guard":                     # 부하가 남아 있으면 보스가 안 맞는다
+                for how, n, on in (("At least", alone + 1, "enable"), ("At most", alone, "disable")):
+                    self.add([SYS], now + [f'Bring("{SYS}", "Men", "{field}", {how}, {n})'], [f'Set Invincibility("{SYS}", "{unit}", "{field}", {on})'])
 
-    # 마지막 싸움
-    add([SYS], [phase(GATHER)], [ours("wait", "Add", 1)])
-    add([SYS], [phase(GATHER), our("wait", "At least", secs(final["gather"])), our("boss", "Exactly", 0)],
-        [ours("phase", "Set To", END), ours("final", "Set To", 0)]
-        + [f'Create Unit("{SYS}", "{b["unit"]}", 1, "final foes")' for b in final["bosses"]])
-    for h, part in enumerate(design["crowd"], 1):
-        add([SYS], [phase(END), our("crew", "Exactly", h)],
-            [f'Modify Unit {what}("{SYS}", "{b["unit"]}", {part}, 0, "final")' for b in final["bosses"] for what in ("Hit Points", "Shield Points")]
-            + [f'Create Unit("{SYS}", "{design["foes"][f]["unit"]}", {m * h}, "final foes")' for f, m in D.escort(design, final, h)], keep=False)
-    add([SYS], [phase(END)], [ours("final", "Add", 1)])
-    late = our("final", "At least", 4 * CPS)
-    add([SYS], [phase(END), late, at("final", "Exactly", 0, SYS)], [ours("phase", "Set To", WON)])
-    add([SYS], [phase(END), late, our("alive", "Exactly", 0)], [ours("phase", "Set To", LOST)])
-    add([SYS], [phase(WON, "At least")], [ours("end", "Add", 1)])
+    def bosses(self):
+        for n, v in enumerate(self.towns, 1):
+            boss, a, vid = v["boss"]["unit"], v["arena"], v["id"]
+            field, now, open_ = f"arena {a}", [self.our("boss", "Exactly", n)], [self.ours("boss", "Set To", 0), self.ours(f"busy {a}", "Set To", 0)]
+            for only, h in self.heads():
+                life = max(1, round(100 * D.scale(self.d, "boss", h)))
+                self.add([SYS], now + [self.our("sized", "Exactly", 0)] + only,
+                         (self.heal(field, life, boss, SYS) if life < 100 else []) + self.spawn(field, D.crew(self.d, v.get("escort", []), h)) + [self.ours("sized", "Set To", 1)])
+            self.tricks(now, v["boss"], field, "trick")
+            self.add([SYS], now, [self.ours("trick", "Add", 1)])
+            self.add([SYS], now + [self.saved(vid, 0), f'Deaths("{SYS}", "{boss}", At least, 1)'],
+                     [self.ours(f"saved {vid}", "Set To", 1), self.ours("saved", "Add", 1), f'Modify Unit Hit Points("{HOLD}", "Buildings", 100, 0, "town {vid}")',
+                      f'Create Unit("{HOLD}", "{folk(self.d)}", 2, "folk {vid}")', f'Set Invincibility("{HOLD}", "{folk(self.d)}", "Anywhere", enable)'])
+            self.add([SYS], now + [self.saved(vid), self.at(field, "Exactly", 0, SYS)], open_)
+            self.add([SYS], now + [self.saved(vid), self.our(f"fighters {a}", "Exactly", 0)], open_)
+            self.add([SYS], now + [self.saved(vid, 0), self.our(f"fighters {a}", "Exactly", 0)],
+                     [self.sweep(field), f'Create Unit("{SYS}", "{boss}", 1, "lair {vid}")', *open_, self.ours("round", "Set To", n)])
+            if "gate" in v:
+                self.add([SYS], [self.saved(a) for a in v["gate"]["after"]],
+                         [f'Remove Unit At Location("{HOLD}", "{self.d["gate_unit"]}", All, "gate {vid}")'], keep=False)
+        self.add([SYS], [self.our("boss", "Exactly", 0)], [self.put("drawn", "Set To", 0, p) for p in self.people])
+        for a in self.arenas:
+            self.add([SYS], [self.our(f"busy {a}", "Exactly", 0), self.our(f"fighters {a}", "Exactly", 0), self.at(f"arena {a}", who=SYS)], [self.sweep(f"arena {a}")])
 
-    extra = named(extra, slot, spare(design, slot, taken))
-    return scmap.TRIGGER_SEP.join(out + ([extra.strip()] if extra.strip() else []) + scmap.hyper_triggers(SYS))
+    def orders_to_foes(self):
+        """지도의 무리는 돌거나, 버티거나, 쫓아온다. 싸움터의 적은 가까운 영웅에게 달려든다."""
+        d, beat = self.d, self.our("tick", "At least", 2 * CPS)
+        for n, z, k in packs(d):
+            mark, zid, move = d["foes"][k["mark"]]["unit"], z["id"], k.get("move", "돌기")
+            order = lambda a, b: f'Order("{SYS}", "{mark}", "{a}", "{b}", move)'
+            if move == "돌기":                            # 길에서 멈춘 것은 가끔 첫 자리로 부른다
+                ring = [1, 2, 3] if n % 2 else [3, 2, 1]
+                self.add([SYS], [beat], [order(f"walk {zid} {a}", f"walk {zid} {b}") for a, b in zip(ring, ring[1:] + ring[:1])] + [order(f"den {zid}", f"walk {zid} {ring[0]}")])
+                self.add([SYS], [self.our("second", "At least", 25)], [order(f"zone {zid}", f"walk {zid} {ring[0]}")])
+            elif move == "쫓기":
+                for i, p in enumerate(self.people, 1):
+                    self.add([SYS], [beat, self.our(f"here {i}", "At least", 1), self.state(FIELD, who=p), self.my("calm", "Exactly", 0, p), self.at(f"zone {zid}", who=p, unit=self.token)],
+                             [order(f"zone {zid}", f"near {i}")])
+        self.add([SYS], [self.our("second", "At least", 25)], [self.ours("second", "Set To", 0)])
+        for where in D.fields(d):
+            for i, p in enumerate(self.people, 1):
+                self.add([SYS], [beat, self.our(f"here {i}", "At least", 1), self.at(where, who=p), self.at(where, who=SYS)],
+                         [f'Move Location("{p}", "Men", "{where}", "prey")', f'Order("{SYS}", "Men", "{where}", "prey", attack)'])
+        self.add([SYS], [beat], [self.ours("tick", "Set To", 0), self.ours("second", "Add", 1)])
+
+    def finish(self):
+        final = self.final
+        if not final:                                    # 마을을 모두 구하면 이긴다
+            self.add([SYS], [self.phase(PLAY), self.our("saved", "At least", len(self.towns)), self.our("boss", "Exactly", 0)], [self.ours("phase", "Set To", WON)])
+        else:
+            start, late = [self.phase(END), self.our("final", "Exactly", 0)], self.our("final", "At least", 4 * CPS)
+            self.add([SYS], [self.phase(GATHER)], [self.ours("wait", "Add", 1)])
+            self.add([SYS], [self.phase(GATHER), self.our("wait", "At least", secs(final["gather"])), self.our("boss", "Exactly", 0)],
+                     [self.ours("phase", "Set To", END)] + [self.ours(k, "Set To", 0) for k in ("final", "leap", "risen")]
+                     + ["Set Countdown Timer(Set To, 0)"] * bool(self.lose.get("clock"))
+                     + [f'Set Deaths("{SYS}", "{b["unit"]}", Set To, 0)' for b in final["bosses"] if D.trick(b, "rise")]
+                     + [f'Create Unit("{SYS}", "{b["unit"]}", 1, "final foes {n % len(final["foes"]) + 1}")' for n, b in enumerate(final["bosses"])])
+            for only, h in self.heads():
+                life = max(1, round(100 * D.scale(self.d, "boss", h)))
+                self.add([SYS], start + only, [x for b in final["bosses"] if life < 100 for x in self.heal("final", life, b["unit"], SYS)]
+                         + self.spawn("final", D.crew(self.d, final.get("escort", []), h)) + [self.ours("final", "Add", 1)])
+            for b in final["bosses"]:
+                self.tricks([self.phase(END)], b, "final", "final", len(final["bosses"]))
+            self.add([SYS], [self.phase(END), self.our("final", "At least", 1)], [self.ours("final", "Add", 1)])
+            self.add([SYS], [self.phase(END), late, self.at("final", "Exactly", 0, SYS)], [self.ours("phase", "Set To", WON)])
+            self.add([SYS], [self.phase(END), late, self.our("alive", "Exactly", 0)],
+                     [self.sweep("final"), self.ours("phase", "Set To", PLAY)] if final.get("retry") else [self.ours("phase", "Set To", LOST)])
+        self.add([SYS], [self.phase(WON, "At least")], [self.ours("end", "Add", 1)])
+
+
+def triggers(design: dict, stats: dict, slot: dict, extra: str = "", taken=()) -> str:
+    s = Script(design, stats, slot)
+    s.hello()
+    for i, p in enumerate(s.people, 1):
+        for part in (s.choose, s.field, s.fallen, s.ending, s.shopping, s.last):
+            part(i, p)
+    s.news()
+    for part in (s.keeper, s.count, s.bosses, s.orders_to_foes, s.finish):
+        part()
+    extra = named(extra, slot, spare(design, stats, slot, taken))
+    return scmap.TRIGGER_SEP.join(s.out + ([extra.strip()] if extra.strip() else []) + scmap.hyper_triggers(SYS))
 
 
 def briefing(design: dict) -> str:
     base, text = common(design), design["text"]
     who = 'Briefing("All players"){\n'
-    body = [f'\tShow Portrait("{design["classes"][0]["stages"][1]["unit"]}", 0);\n']
+    body = [f'\tShow Portrait("{design["classes"][0]["stages"][-1]["unit"]}", 0);\n']
     for line in text["briefing"]:
         line = fill(line, **base)
         ms = 2500 + 90 * len(line)          # 글자 수만큼 읽을 시간을 준다

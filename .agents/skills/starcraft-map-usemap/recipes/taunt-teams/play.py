@@ -1,8 +1,8 @@
-"""사람을 흉내 낸 봇으로 판을 돌려 인원마다 어느 편이 이기는지 잰다. 게임이 아니라 어림이다.
+"""사람을 흉내 낸 봇으로 판을 돌려 어느 편이 이기는지, 얼마나 걸리는지 잰다. 게임이 아니라 어림이다.
 
-    python3 play.py 설계.json [--games 40] [--jobs 2] [--only 5:2 1:0] [--log]
+    python3 play.py 설계.json --walk walk.json [--games 16] [--only 5:2 1:0] [--style hide normal] [--set 칸=값 ...] [--log]
 
-규칙은 world.py 가 맵의 트리거로 돌린다. 여기 있는 것은 손뿐이다: 무엇을 사고, 어디로 가고, 언제 쏘고 빠지는가."""
+규칙은 world.py 가 맵의 트리거로 돌린다. 여기 있는 것은 손뿐이다: 무엇을 사고, 어디로 가고, 언제 쏘고 빠지는가. 봇도 가린 곳은 못 본다."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
-from design import BARRIERS, BUNKER, CITIZENS, CIVILIAN, PICKER, TAGGERS, TIMER_UNIT, Design, read  # noqa: E402
+from design import BARRIERS, TIMER_UNIT, UPGRADES, Design, read  # noqa: E402
 import rules  # noqa: E402
 from world import Ground, World, parse  # noqa: E402
 
@@ -44,262 +44,142 @@ class Arena:
     """설계 하나로 여러 판을 돌릴 준비. walk 를 주면 실제로 만든 지형의 걷는 타일을 쓴다."""
 
     def __init__(self, D, stats, walk=None, text=None):
-        self.D, self.stats = D, stats
-        self.walk = walk or {(x + i, y + j) for x, y, w, h in D.d["ground"]["areas"] for i in range(w) for j in range(h)}
+        self.D, self.stats, self.var = D, stats, rules.names(D)[0]
+        self.walk = walk or {(x + i, y + j) for x, y, w, h in D.areas for i in range(w) for j in range(h)}
         self.rows = parse(text or rules.Script(D).build())
         self.places = {k: (x * 32, y * 32, (x + w) * 32, (y + h) * 32) for k, (x, y, w, h) in D.places().items()}
         kinds = D.d["barrier_kinds"]
-        lines = [(row, row["kind"], True, k) for k, row in enumerate(D.d["barriers"])] + [(row, 0, False, None) for row in D.d["den_doors"]]
-        self.bars, tiles, self.line_of = [], [], []
-        for row, kind, soft, k in lines:
+        self.bars, tiles = [], []
+        for row, kind, soft in [(row, row["kind"], True) for row in D.barriers] + [(row, 0, False) for row in D.d["den_doors"]]:
             w, h = BARRIERS[kinds[kind]["unit"]]
             for x, y in D.line(row, kind):
                 self.bars.append((kinds[kind]["unit"], (x - w // 2 + w / 2) * 32, (y - h // 2 + h / 2) * 32, soft))
                 tiles.append({(x - w // 2 + i, y - h // 2 + j) for i in range(w) for j in range(h)})
-                self.line_of.append(k)
         self.ground = Ground(*D.size, self.walk, tiles)
-        self.spec = {u: s for _w, u, s, _n in D.specs()}
-        self.spec.update({k["unit"]: k for k in kinds})
-        self.spec[BUNKER] = D.people["bunker"]
-        self.spec[PICKER] = {"hp": 100}
-        self.pre = []
-        px = lambda t: (t[0] * 32 + 16, t[1] * 32 + 16)
+        self.spec = {**{u: s for _w, u, s, _n in D.specs()}, **{k["unit"]: k for k in kinds}, **({D.shelter["unit"]: D.shelter} if D.shelter else {})}
+        self.pre, px = [], lambda t: (t[0] * 32 + 16, t[1] * 32 + 16)
         for i, at in enumerate(D.d["homes"]):
-            self.pre += [(CIVILIAN, i + 1, px(at)[0] + 20 * n, px(at)[1] - 64) for n in range(D.people["civilian"]["start"])]
-            self.pre.append((BUNKER, i + 1, *px(at)))
-            self.pre.append((PICKER, i + 1, *px(D.shop_wait("citizen"))))
+            self.pre += [(D.civilian, i + 1, px(at)[0] + 20 * n, px(at)[1] - 64) for n in range(D.people["civilian"]["start"])] + [(D.picker, i + 1, *px(D.shop_wait("citizen")))]
+            if D.shelter:
+                self.pre.append((D.shelter["unit"], i + 1, *px(at)))
         x, y, w, h = D.d["den"]
-        for i in range(TAGGERS):
-            self.pre += [(D.people["tagger"]["unit"], CITIZENS + 1 + i, *px((x + w // 2 + i * 2 - 1, y + h // 2))), (PICKER, CITIZENS + 1 + i, *px(D.shop_wait("tagger")))]
+        for i, p in enumerate(D.seats("tagger")):
+            self.pre += [(D.hero, p, *px((x + w // 2 + i * 2 - 1, y + h // 2))), (D.picker, p, *px(D.shop_wait("tagger")))]
+        for g in D.goals:
+            if g["kind"] == "guard":
+                self.spec[g["unit"]] = g
+                self.pre.append((g["unit"], 12, *px(g["at"])))
 
     def world(self, here, rng, log=None):
-        W = World(self.rows, self.places, self.ground, self.stats, self.spec, self.pre, here, TIMER_UNIT, rng, log)
+        W = World(self.rows, self.places, self.ground, self.stats, self.spec, self.pre, here, TIMER_UNIT, rng, log, self.D.speeds(), self.D.C, self.D.picker)
         W.attach_barriers(self.bars, {b[0] for b in self.bars})
-        W.pc_side = "T" if not any(p > CITIZENS for p in here) else "C"
+        for g in self.D.goals:                       # 지킬 건물은 부술 수 있는 중립이다
+            if g["kind"] == "guard":
+                for u in W.mine(12, g["unit"]):
+                    u.safe = False
+        W.pc_side = "T" if not any(p > self.D.C for p in here) else "C"
         return W
 
     def middle(self, name):
         l, t, r, b = self.places[name]
         return self.ground.snap((int((l + r) / 64), int((t + b) / 64)))
 
+    def lit(self, side):
+        """처음부터 밝혀 둔 네모들(픽셀). 전부 보이면 None."""
+        d, on, out = self.D.d, self.D.rules["sight"][side], []
+        if "all" in on:
+            return None
+        if "home" in on:
+            out += [[x - 8, y - 8, 17, 17] for x, y in (d["homes"] if side == "citizen" else [])] + ([d["den"]] if side == "tagger" else [])
+        if "pads" in on:
+            out += [p["rect"] for p in d["pads"] if p["side"] == side]
+        if "traps" in on:
+            out += [t["nook"] for t in self.D.traps]
+        if "guard" in on:
+            out += [[g["at"][0] - 9, g["at"][1] - 9, 19, 19] for g in self.D.goals if g["kind"] == "guard"]
+        return [(x * 32, y * 32, (x + w) * 32, (y + h) * 32) for x, y, w, h in out]
+
 
 # ------------------------------------------------------------------ 봇
 
 class Bot:
+    side = ""
+
     def __init__(self, arena, W, me, rng, skill, style):
         self.A, self.D, self.W, self.me, self.rng, self.skill, self.style = arena, arena.D, W, me, rng, skill, style
-        self.side = "citizen" if me <= CITIZENS else "tagger"
         self.goods = {g["id"]: (i, g) for i, g in enumerate(self.D.goods[self.side])}
-        self.kinds = {g["kind"]: g["id"] for g in self.D.goods[self.side]}
-        self.want, self.save = None, 0
+        self.kinds = collections.defaultdict(list)
+        for g in self.D.goods[self.side]:
+            self.kinds[g["kind"]].append(g["id"])
+        self.want, self.lit = None, arena.lit(self.side)
         self.pads = [(f"pad {i}", self.D.pad_pay(p), arena.middle(f"pad {i}")) for i, p in enumerate(self.D.pads) if p["side"] == self.side]
+        self.barns = [g for g in self.D.goals if g["kind"] == "guard"]          # 지킬 건물
+        self.purse = any(g["kind"] == "money" and g["side"] == "citizen" for g in self.D.goals)      # 시민이 돈을 모으면 이긴다
+        self.guns = [g["unit"] for g in self.D.goods[self.side] if g["kind"] == "unit" and g["damage"]]
+        self.team = range(1, self.D.C + 1) if self.side == "citizen" else range(self.D.C + 1, 8)
 
     def steps(self, a, b, shut=None):
         """타일 a 에서 b 까지 걸음 수. 길막에 막혀 있으면 FAR."""
         g = self.A.ground
-        b = g.snap((b[0] & ~1, b[1] & ~1))
-        return g.field(b, self.W.shut() if shut is None else shut).get(g.snap(a), FAR)
+        return g.field(g.snap((b[0] & ~1, b[1] & ~1)), self.W.shut() if shut is None else shut).get(g.snap(a), FAR)
 
     def go(self, u, tile, fight=False):
         u.goal, u.fight, u.target = self.A.ground.snap(tile), fight, None
+
+    def foes(self, civs=False):
+        """보이는 적. 밝혀 둔 곳, 우리 편 유닛 여덟 칸 안, 빌린 눈만 본다."""
+        W, mine = self.W, "C" if self.side == "citizen" else "T"
+        side = lambda p: "C" if p <= self.D.C else "T" if p <= 7 else W.pc_side
+        units = [u for u in W.units if u.own <= 8 and side(u.own) != mine and u.kind != self.D.picker and (u.kind == self.D.civilian if civs else u.dmg and not u.inside)]
+        if self.lit is None:
+            return units
+        eyes, ours = W.eyes.get(self.me, ()), {(int(u.x) >> 7, int(u.y) >> 7) for p in self.team for u in W.units if u.own == p}
+        near = lambda u: any((int(u.x) >> 7) + a in xs for a in (-2, -1, 0, 1, 2) for xs in [rows.get((int(u.y) >> 7) + b, ()) for b in (-2, -1, 0, 1, 2)])
+        rows = collections.defaultdict(set)
+        for x, y in ours:
+            rows[y].add(x)
+        return [u for u in units if u.own in eyes or any(l <= u.x < r and t <= u.y < b for l, t, r, b in self.lit) or near(u)]
 
     def buy(self, name):
         i, g = self.goods[name]
         if self.W.ore[self.me] < g["price"]:
             return False
-        for u in self.W.mine(self.me, PICKER):       # 고르는 유닛을 비콘에 올린다. 다음 바퀴에 트리거가 판다
+        for u in self.W.mine(self.me, self.D.picker):         # 고르는 유닛을 비콘에 올린다. 다음 바퀴에 트리거가 판다
             l, t, r, b = self.A.places[f"{self.side} {i}"]
             u.x, u.y = (l + r) / 2, (t + b) / 2
         return True
 
     def level_up(self):
-        """업그레이드 건물의 버튼."""
-        W, u = self.W, self.D.d["upgrades"][self.side]
-        lv = W.level[self.me]
-        cost = u["price"] + u["step"] * lv
-        if lv < u["levels"] and not W.busy[self.me] and W.ore[self.me] >= cost:
-            W.ore[self.me] -= cost
-            W.busy[self.me] = W.time + u["seconds"]
-            return True
-        return False
+        """업그레이드 건물의 버튼. 살 것이 없으면 None, 돈이 모자라면 False."""
+        W = self.W
+        rows = [u for u in self.D.d["upgrades"][self.side] if W.level[self.me].get(UPGRADES[u["kind"]][0], 0) < u["levels"]]
+        if not rows or W.busy[self.me]:
+            return None
+        u = rows[int(W.time) // 60 % len(rows)]
+        n = UPGRADES[u["kind"]][0]
+        cost = u["price"] + u["step"] * W.level[self.me].get(n, 0)
+        if W.ore[self.me] < cost:
+            return False
+        W.ore[self.me] -= cost
+        W.busy[self.me] = (W.time + u["seconds"], n)
+        return True
 
-    def army(self, kinds):
-        return [u for k in kinds for u in self.W.mine(self.me, k)]
+    def army(self):
+        return [u for k in dict.fromkeys(self.guns) for u in self.W.mine(self.me, k)]
 
     def worth(self, g):
         """돈 값: 피해와 버티는 힘을 곱해 값으로 나눈다."""
         st, n = self.A.stats[g["unit"]], g.get("count", 1)
-        dps = (g["damage"] + g.get("bonus", 0) * self.W.level[self.me]) * max(1, st["ground_hits"]) / st["ground_cooldown"]
-        body = g["hp"] + g.get("shields", 0)
-        reach = 1 + st["ground_range"] / 160
-        return n * math.sqrt(dps * body) * reach / g["price"]
+        dps = (g["damage"] + g.get("bonus", 0) * self.W.level[self.me].get(st["ground_dmg_upgrade"], 0)) * max(1, st["ground_hits"]) / max(1, st["ground_cooldown"])
+        return n * math.sqrt(dps * (g["hp"] + g.get("shields", 0))) * (1 + st["ground_range"] / 160) / g["price"]
 
-
-class Citizen(Bot):
-    """돈줄에 시민을 걸치고, 총 쏘는 유닛을 모아 술래를 괴롭힌다. 술래가 오면 시민을 빼거나 벙커에 넣는다."""
-
-    def act(self):
-        W, D, rng = self.W, self.D, self.rng
-        civs = list(W.mine(self.me, CIVILIAN))
-        if not civs or rng.random() > self.skill:
-            return
-        shut = W.shut()
-        foes = [u for u in W.units if (u.own in (6, 7) or (u.own == 8 and W.pc_side == "T")) and u.dmg and not u.safe]
-        out = W.timer_left < D.release if W.timer else False
-        near = lambda u, r: [f for f in foes if abs(f.x - u.x) < r * 32 and abs(f.y - u.y) < r * 32]
-        danger = lambda tile, u: min((self.steps(tile, f.tile(), shut) for f in near(u, 16)), default=FAR) if out else FAR
-        homes = [b for p in range(1, 6) for b in W.mine(p, BUNKER) if p == self.me and b.done]
-        used = set()
-        self.scared = None
-        for c in civs:
-            here = c.tile()
-            d = danger(here, c)
-            if d < 13:
-                self.scared = c
-            if c.inside:
-                if d > 18 and not any(W.inbox(c, n) for n, _p, _m in self.pads):
-                    self.leave(c)
-                else:
-                    used |= {n for n, _p, _m in self.pads if W.inbox(c, n)}
-                continue
-            if d < 11:
-                shelter = [b for b in homes if len(b.load) < 4 and self.steps(here, b.tile(), shut) < d * .6]
-                if shelter:
-                    b = min(shelter, key=lambda b: self.steps(here, b.tile(), shut))
-                    if math.hypot(b.x - c.x, b.y - c.y) < 90:
-                        self.enter(c, b)
-                    else:
-                        self.go(c, b.tile())
-                    continue
-                if self.style != "stand":
-                    spots = [m for _n, _p, m in self.pads] + [self.A.middle("gate")]
-                    threat = min(near(c, 16), key=lambda f: self.steps(here, f.tile(), shut)).tile()
-                    self.go(c, max(spots, key=lambda m: min(40, self.steps(m, threat, shut)) - .6 * min(60, self.steps(here, m, shut)) - (99 if self.steps(here, m, shut) >= FAR else 0)))
-                continue
-            spot = next((n for n, _p, _m in self.pads if W.inbox(c, n) and n not in used), None)
-            if spot and (not c.goal or rng.random() < .9):
-                used.add(spot)
-                c.goal = None
-                b = next((b for b in homes if W.inbox(b, spot) and len(b.load) < 4), None)
-                if b:                                # 돈줄 옆 벙커에 넣어 두면 안전하게 번다
-                    self.enter(c, b) if math.hypot(b.x - c.x, b.y - c.y) < 90 else self.go(c, b.tile())
-                continue
-            if c.goal and rng.random() < .8:
-                continue
-            open_ = [(n, pay, m, s) for n, pay, m in self.pads if n not in used and (s := self.steps(here, m, shut)) < FAR]
-            if open_ and self.style != "gun":
-                den = self.A.middle("den")
-                n, _pay, m, _s = max(open_, key=lambda r: r[1] * 14 - .35 * r[3] + min(45, self.steps(r[2], den, ())) * (.5 if self.skill > .6 else .1) + rng.random() * 12)
-                used.add(n)
-                self.go(c, m)
-        self.guns(foes, civs, out, shut)
-        self.build(civs, homes)
-        self.shop(civs, homes, foes)
-
-    def enter(self, c, b):
-        c.inside, c.goal = b, None
-        b.load.append(c)
-
-    def leave(self, c):
-        c.inside.load.remove(c)
-        c.x, c.y, c.inside = c.x, c.y + 40, None
-
-    def guns(self, foes, civs, out, shut):
-        W = self.W
-        units = self.army([g["unit"] for g in self.D.goods["citizen"] if g["kind"] == "unit"])
-        if not units:
-            return
-        # 우리 편 시민 곁으로 온 적, 없으면 힘이 될 때 술래를 찾아간다
-        hot = []
-        if out:
-            for p in range(1, 6):
-                for c in W.mine(p, CIVILIAN):
-                    hot += [f for f in foes if abs(f.x - c.x) + abs(f.y - c.y) < 13 * 32]
-        mine = sum(u.dmg * u.hits / u.cool for u in units)
-        lead = min(units, key=lambda u: u.born)
-        prey = min(hot, key=lambda f: abs(f.x - lead.x) + abs(f.y - lead.y), default=None)
-        if prey is None and foes and out:
-            f = min(foes, key=lambda f: abs(f.x - lead.x) + abs(f.y - lead.y))
-            if mine * 24 * 25 > sum(x.hp + x.sh for x in foes if abs(x.x - f.x) + abs(x.y - f.y) < 400) or self.style == "gun":
-                prey = f
-        home = civs[0].tile()
-        for u in units:
-            if prey is None:
-                if abs(u.x - civs[0].x) + abs(u.y - civs[0].y) > 200:
-                    self.go(u, home, True)
-                continue
-            close = min((math.hypot(f.x - u.x, f.y - u.y) for f in foes if f.range < 100), default=9999)
-            if close < 90 and u.ready > 6 and self.rng.random() < self.skill * .7 and u.range > 100:      # 붙으면 한 대 쏘고 빠진다
-                f = min(foes, key=lambda f: math.hypot(f.x - u.x, f.y - u.y))
-                dx, dy = u.x - f.x, u.y - f.y
-                gap = max(1, math.hypot(dx, dy))
-                self.go(u, (int(u.x + dx / gap * 128) // 32, int(u.y + dy / gap * 128) // 32))
-            else:
-                self.go(u, prey.tile(), True)
-
-    def build(self, civs, homes):
-        W, B = self.W, self.D.people["bunker"]
-        for job in [j for j in getattr(self, "jobs", []) if W.time >= j[0]]:
-            job[1].done = True
-            self.jobs.remove(job)
-        self.jobs = getattr(self, "jobs", [])
-        if not W.mine(self.me, self.D.people["builder"]["unit"]) or W.ore[self.me] < B["price"] or self.jobs:
-            return
-        if W.timer_left <= self.D.crumble:
-            return
-        s = W.mine(self.me, self.D.people["builder"]["unit"])[0]
-        if self.style != "gun":
-            for k in range(len(self.D.d["traps"])):  # 술래가 구석에 있고 건축가가 가까우면 가둔다
-                for p in (6, 7):
-                    if any(W.inbox(h, f"nook {k}") for h in W.mine(p, self.D.people["tagger"]["unit"])):
-                        m = self.A.middle(f"mouth {k}")
-                        gap = self.steps(s.tile(), m)
-                        if gap < 3:
-                            self.place(s, m)
-                            return
-                        if gap < 22 and self.rng.random() < self.skill:
-                            self.go(s, m)
-                            return
-        need = [c for c in civs if not c.inside and any(W.inbox(c, n) for n, _p, _m in self.pads) and not any(abs(b.x - c.x) + abs(b.y - c.y) < 200 and len(b.load) < 4 for b in homes)]
-        if need and len(homes) < 4:
-            c = need[0]
-            if math.hypot(s.x - c.x, s.y - c.y) < 130:
-                self.place(s, c.tile())
-            else:
-                self.go(s, c.tile())
-
-    def place(self, s, tile):
-        W, B = self.W, self.D.people["bunker"]
-        W.ore[self.me] -= B["price"]
-        b = W.make(BUNKER, self.me, tile[0] * 32 + 16, tile[1] * 32 + 16)
-        b.done = False
-        self.jobs.append((W.time + B["seconds"], b))
-        s.goal = None
-
-    def shop(self, civs, homes, foes):
-        W, rng, ore = self.W, self.rng, self.W.ore[self.me]
-        price = lambda k: self.goods[k][1]["price"]
-        life, builder = self.kinds["life"], self.kinds["builder"]
-        guns = [g for _i, g in self.goods.values() if g["kind"] == "unit"]
-        have = self.army([g["unit"] for g in guns])
-        if self.style == "hide":
-            if not W.mine(self.me, self.D.people["builder"]["unit"]) and ore >= price(builder):
-                self.buy(builder)
-            elif len(civs) < self.goods[life][1].get("limit", 8) and ore >= price(life) and (len(homes) or len(civs) < 2):
-                self.buy(life)
-            return
-        if self.want is None:                        # 무엇을 모을지 정한다
-            pool = []
-            if not W.mine(self.me, self.D.people["builder"]["unit"]) and self.style != "gun":
-                pool.append((3 if len(have) > 1 else 1.2, builder))
-            if len(civs) < 3 and self.style != "gun":
-                pool.append((2.2 if len(civs) == 1 else 1.0, life))
-            best = max(self.worth(g) for g in guns)
-            pool += [((self.worth(g) / best) ** 2 * 3.5, g["id"]) for g in guns if g["price"] <= 250 + W.time * 1.2]
-            if len(have) >= 4:
-                pool.append((1.5, "upgrade"))
-            if len(have) >= 5 and foes:
-                pool += [(.35, self.kinds["guard"]), (.6, self.kinds["jam"])]
+    def shop(self, pool):
+        """pool: [(무게, 물건 id 나 "upgrade")]. 하나를 정해 두고 돈이 될 때까지 모은다."""
+        W, rng = self.W, self.rng
+        guns = [self.goods[k][1] for k in self.kinds["unit"] if self.goods[k][1]["damage"]]
+        if self.want is None:
+            best = max([self.worth(g) for g in guns], default=1)
+            pool = pool + [((self.worth(g) / best) ** 2 * 3.2, g["id"]) for g in guns if g["price"] <= 250 + W.time * 1.2]
             total = rng.random() * sum(w for w, _ in pool)
             for w, k in pool:
                 total -= w
@@ -307,27 +187,171 @@ class Citizen(Bot):
                     self.want = k
                     break
         if self.want == "upgrade":
-            if self.level_up() or W.busy[self.me] or W.level[self.me] >= self.D.d["upgrades"]["citizen"]["levels"]:
+            if self.level_up() is not False:
                 self.want = None
-        elif self.want and self.buy(self.want):
-            self.want = None
-        lim = self.goods.get(self.want, (0, {}))[1].get("limit")
-        if lim and len(W.mine(self.me, self.D.good_unit(self.side, self.goods[self.want][1]))) >= lim:       # 더는 못 사는 물건
-            self.want = None
+        elif self.want:
+            g = self.goods[self.want][1]
+            unit = self.D.good_unit(self.side, g)
+            if g.get("limit") and len(W.mine(self.me, unit)) >= g["limit"] or self.buy(self.want):
+                self.want = None
+
+    def toys(self, weight):
+        """유닛이 아닌 물건들. 봇은 좋고 나쁨을 모르고 가끔 산다."""
+        return [(weight, k) for kind in ("guard", "jam", "lock", "warp", "freeze", "shield", "gamble", "spy", "custom") for k in self.kinds[kind]] + [(2.0 if self.purse else weight, k) for k in self.kinds["steal"]]
 
 
-class Tagger(Bot):
-    """돈줄에서 돈을 모으고, 졸개를 데리고 시민을 찾아가 잡는다. 약해지면 물러나 회복한다."""
+class Citizen(Bot):
+    """돈줄에 시민을 걸치고, 쏘는 유닛을 모아 술래를 괴롭힌다. 술래가 오면 시민을 빼거나 은신처에 숨긴다."""
+    side = "citizen"
 
     def act(self):
         W, D, rng = self.W, self.D, self.rng
-        hero = next(iter(W.mine(self.me, D.people["tagger"]["unit"])), None)
+        civs = list(W.mine(self.me, D.civilian))
+        if not civs or rng.random() > self.skill:
+            return
+        shut, foes, out = W.shut(), [f for f in self.foes() if f.dmg > 2], W.timer is not None and W.timer_left < D.release
+        near = lambda u, r: [f for f in foes if abs(f.x - u.x) < r * 32 and abs(f.y - u.y) < r * 32]
+        danger = lambda tile, u: min((self.steps(tile, f.tile(), shut) for f in near(u, 16)), default=FAR) if out else FAR
+        homes = [b for b in W.mine(self.me, D.shelter["unit"]) if b.done] if D.shelter else []
+        used, den = set(), self.A.middle("den")
+        for c in civs:
+            here, d = c.tile(), danger(c.tile(), c)
+            if c.inside:
+                if d > 18 and not any(W.inbox(c, n) for n, _p, _m in self.pads):
+                    c.inside.load.remove(c)
+                    c.y, c.inside = c.y + 40, None
+                else:
+                    used |= {n for n, _p, _m in self.pads if W.inbox(c, n)}
+                continue
+            if d < 11 and not c.safe:
+                shelter = [b for b in homes if (len(b.load) < 4 or not D.inside) and self.steps(here, b.tile(), shut) < d * .6]
+                if shelter:
+                    self.hide(c, min(shelter, key=lambda b: self.steps(here, b.tile(), shut)))
+                elif self.style != "stand":
+                    threat = min(near(c, 16), key=lambda f: self.steps(here, f.tile(), shut)).tile()
+                    away = lambda m: min(40, self.steps(m, threat, shut)) - .6 * min(60, self.steps(here, m, shut)) - (99 if self.steps(here, m, shut) >= FAR else 0)
+                    self.go(c, max([*[m for _n, _p, m in self.pads], self.A.middle("gate")], key=away))
+                    save = [k for kind in ("recall", "shield", "freeze", "warp") for k in self.kinds[kind] if W.ore[self.me] >= self.goods[k][1]["price"]]
+                    if d < 5 and save and self.style == "normal" and rng.random() < self.skill * .5:
+                        self.buy(rng.choice(save))
+                continue
+            spot = next((n for n, _p, _m in self.pads if W.inbox(c, n) and n not in used), None)
+            if spot and (not c.goal or rng.random() < .9):
+                used.add(spot)
+                c.goal = None
+                b = next((b for b in homes if W.inbox(b, spot) and len(b.load) < 4), None) if D.inside else None
+                if b:                                # 돈줄 옆 은신처에 넣어 두면 안전하게 번다
+                    self.hide(c, b)
+                continue
+            if c.goal and rng.random() < .8:
+                continue
+            open_ = [(n, pay, m, s) for n, pay, m in self.pads if n not in used and (s := self.steps(here, m, shut)) < FAR]
+            if open_ and self.style != "gun":
+                n, _pay, m, _s = max(open_, key=lambda r: r[1] * 14 - .35 * r[3] + min(45, self.steps(r[2], den, ())) * (.5 if self.skill > .6 else .1) + rng.random() * 12)
+                used.add(n)
+                self.go(c, m)
+        self.shoot(foes, civs, out)
+        if D.shelter:
+            self.build(civs, homes)
+        self.spend(civs, homes, foes)
+
+    def hide(self, c, b):
+        if math.hypot(b.x - c.x, b.y - c.y) >= 90:
+            self.go(c, b.tile())
+        elif self.D.inside:
+            c.inside, c.goal = b, None
+            b.load.append(c)
+        else:
+            c.goal = None
+
+    def shoot(self, foes, civs, out):
+        W, units = self.W, self.army()
+        if not units:
+            return
+        hot = [f for f in foes for p in self.team for c in W.mine(p, self.D.civilian) if abs(f.x - c.x) + abs(f.y - c.y) < 13 * 32] if out else []
+        hot += [f for f in foes for g in self.barns if abs(f.x - g["at"][0] * 32) + abs(f.y - g["at"][1] * 32) < 12 * 32] if out else []
+        mine, lead = sum(u.dmg * u.hits / u.cool for u in units), min(units, key=lambda u: u.born)
+        prey = min(hot, key=lambda f: abs(f.x - lead.x) + abs(f.y - lead.y), default=None)
+        if prey is None and foes and out:
+            f = min(foes, key=lambda f: abs(f.x - lead.x) + abs(f.y - lead.y))
+            if mine * 24 * 25 > sum(x.hp + x.sh for x in foes if abs(x.x - f.x) + abs(x.y - f.y) < 400) or self.style == "gun":
+                prey = f
+        for u in units:
+            if prey is None:
+                if abs(u.x - civs[0].x) + abs(u.y - civs[0].y) > 200:
+                    self.go(u, civs[0].tile(), True)
+                continue
+            f = min(foes, key=lambda f: math.hypot(f.x - u.x, f.y - u.y) + (0 if f.range < 100 else 9999))
+            gap = math.hypot(f.x - u.x, f.y - u.y)
+            if gap < 90 and f.range < 100 and u.ready > 6 and self.rng.random() < self.skill * .7 and u.range > 100:      # 붙으면 한 대 쏘고 빠진다
+                self.go(u, (int(u.x + (u.x - f.x) / max(1, gap) * 128) // 32, int(u.y + (u.y - f.y) / max(1, gap) * 128) // 32))
+            else:
+                self.go(u, prey.tile(), True)
+
+    def build(self, civs, homes):
+        W, D, B = self.W, self.D, self.D.shelter
+        self.jobs = getattr(self, "jobs", [])
+        for job in [j for j in self.jobs if W.time >= j[0]]:
+            job[1].done = True
+            self.jobs.remove(job)
+        hands = W.mine(self.me, D.people["builder"]["unit"]) if self.kinds["builder"] else []
+        if not hands or W.ore[self.me] < B["price"] or self.jobs or W.timer_left <= D.crumble or self.style == "gun":
+            return
+        s = hands[0]
+        for k in range(len(D.traps)):                # 술래가 구석에 있고 짓는 유닛이 가까우면 가둔다
+            if any(W.inbox(h, f"nook {k}") for p in D.seats("tagger") for h in W.mine(p, D.hero)):
+                m = self.A.middle(f"mouth {k}")
+                gap = self.steps(s.tile(), m)
+                if gap < 3:
+                    return self.place(s, m)
+                if gap < 22 and self.rng.random() < self.skill:
+                    return self.go(s, m)
+        need = [c for c in civs if not c.inside and any(W.inbox(c, n) for n, _p, _m in self.pads) and not any(abs(b.x - c.x) + abs(b.y - c.y) < 200 and len(b.load) < 4 for b in homes)]
+        if need and len(homes) < 4:
+            self.place(s, need[0].tile()) if math.hypot(s.x - need[0].x, s.y - need[0].y) < 130 else self.go(s, need[0].tile())
+
+    def place(self, s, tile):
+        W, B = self.W, self.D.shelter
+        W.ore[self.me] -= B["price"]
+        b = W.make(B["unit"], self.me, tile[0] * 32 + 16, tile[1] * 32 + 16)
+        b.done, s.goal = False, None
+        self.jobs.append((W.time + B["seconds"], b))
+
+    def spend(self, civs, homes, foes):
+        W, have, pool = self.W, len(self.army()), []
+        lone = self.kinds["builder"] and not W.mine(self.me, self.D.people["builder"]["unit"])
+        life = self.kinds["life"]
+        if self.style == "hide":                     # 은신처와 목숨만 산다
+            ore, price = W.ore[self.me], lambda k: self.goods[k][1]["price"]
+            if lone and ore >= price(self.kinds["builder"][0]):
+                self.buy(self.kinds["builder"][0])
+            elif life and len(civs) < self.goods[life[0]][1].get("limit", 6) and ore >= price(life[0]) and (homes or len(civs) < 2 or not self.D.shelter):
+                self.buy(life[0])
+            return
+        if self.purse and have >= 3:
+            return                                   # 지킬 만큼 갖췄으면 모은다
+        if self.style != "gun":
+            pool += [(3 if have > 1 else 1.2, self.kinds["builder"][0])] if lone else []
+            pool += [(2.2 if len(civs) == 1 else 1.0, life[0])] if life and len(civs) < 3 else []
+        pool += [(1.5, "upgrade")] if have >= 4 else []
+        self.shop(pool + (self.toys(.4) if have >= 4 and foes or not self.guns else []))
+
+
+class Tagger(Bot):
+    """돈줄에서 돈을 모으고, 졸개를 데리고 시민을 찾아가 잡는다. 안 보이면 돈줄을 차례로 뒤진다. 약해지면 물러나 회복한다."""
+    side = "tagger"
+
+    def act(self):
+        W, D, rng = self.W, self.D, self.rng
+        hero = next(iter(W.mine(self.me, D.hero)), None)
         if hero is None or rng.random() > self.skill:
             return
-        self.shop(hero)
-        out = W.timer_left < D.release if W.timer else False
+        body = (hero.hp + hero.sh) / (hero.max + hero.smax)
+        self.spend(body)
+        if W.timer is None or W.timer_left >= D.release:
+            return
         shut = W.shut()
-        worker = W.mine(self.me, D.people["worker"]["unit"])
+        worker = W.mine(self.me, D.people["worker"]["unit"]) if self.kinds["worker"] else []
         taken = {n for u in worker for n, _p, _m in self.pads if W.inbox(u, n)}
         for u in worker:                             # 일꾼은 돈줄에 세워 둔다
             if not u.goal and not any(W.inbox(u, n) for n, _p, _m in self.pads):
@@ -336,48 +360,52 @@ class Tagger(Bot):
                     _s, n, m = max(spots)
                     taken.add(n)
                     self.go(u, m)
-        pack = self.army([g["unit"] for g in D.goods["tagger"] if g["kind"] == "unit"])
-        body = (hero.hp + hero.sh) / (hero.max + hero.smax)
-        guns = [u for u in W.units if (u.own <= 5 or (u.own == 8 and W.pc_side == "C")) and u.dmg and not u.inside]
-        farm = lambda: max(((p - .05 * self.steps(hero.tile(), m, shut), m) for n, p, m in self.pads if n not in taken and self.steps(hero.tile(), m, shut) < FAR), default=(0, self.A.middle("den")))[1]
-        if not out:
+        pack, last = self.army(), W.timer_left <= D.limit * .3
+        self.back = body < (.35 if self.skill > .6 else .2) or getattr(self, "back", False) and body <= .55 and rng.random() > .01
+        prey = self.foes(True)
+        gather = self.style != "rush" and len(pack) < min(4, W.time / 70) * self.skill and rng.random() < .97 and self.guns
+        if not last and (self.style == "farm" or self.back or gather):
+            here = hero.tile()
+            spot = max(((p - .05 * self.steps(here, m, shut), m) for n, p, m in self.pads if n not in taken and self.steps(here, m, shut) < FAR), default=(0, self.A.middle("den")))[1]
+            if math.hypot(spot[0] * 32 + 16 - hero.x, spot[1] * 32 + 16 - hero.y) > 80:
+                self.go(hero, spot, not self.back)
+            else:
+                hero.goal, hero.fight = None, True
+            for u in pack:
+                if abs(u.x - hero.x) + abs(u.y - hero.y) > 160:
+                    self.go(u, hero.tile(), True)
             return
-        self.back = getattr(self, "back", False)
-        if body < (.35 if self.skill > .6 else .2):
-            self.back = True
-        elif body > .55 or (self.back and rng.random() < .01):
-            self.back = False
-        prey = [c for p in (1, 2, 3, 4, 5, 8) for c in W.mine(p, CIVILIAN)]
-        if not prey:
-            return
-        last = W.timer_left <= D.crumble
-        if self.style == "farm" and not last or self.back and not last or not last and (len(pack) < min(4, W.time / 70) * self.skill and rng.random() < .97 and self.style != "rush"):
-            if not (self.back and self.style != "farm" and min((abs(c.x - hero.x) + abs(c.y - hero.y) for c in prey), default=9999) < 160):
-                spot = farm()
-                if math.hypot(spot[0] * 32 + 16 - hero.x, spot[1] * 32 + 16 - hero.y) > 80:
-                    self.go(hero, spot, self.style != "rush" and not self.back)
-                else:
-                    hero.goal, hero.fight = None, True
-                for u in pack:
-                    if abs(u.x - hero.x) + abs(u.y - hero.y) > 160:
-                        self.go(u, hero.tile(), True)
-                return
-        here = hero.tile()
+        self.hunt(hero, pack, prey, shut)
+
+    def hunt(self, hero, pack, prey, shut):
+        W, D, rng, here = self.W, self.D, self.rng, hero.tile()
+        guns = [u for u in self.foes() if u.dmg > 2]
 
         def cost(c):
             s = self.steps(here, c.tile(), shut)
-            if s >= FAR:                             # 길막 너머. 부수는 시간을 더한다
-                s = self.steps(here, c.tile(), ()) + 30
-            fire = sum(g.dmg * g.hits / g.cool for g in guns if abs(g.x - c.x) + abs(g.y - c.y) < 9 * 32) * 24
-            return s + fire * .12 + (8 if c.inside else 0)
+            s = s if s < FAR else self.steps(here, c.tile(), ()) + 30          # 길막 너머. 부수는 시간을 더한다
+            return s + sum(g.dmg * g.hits / g.cool for g in guns if abs(g.x - c.x) + abs(g.y - c.y) < 9 * 32) * 2.9 + (8 if c.inside or c.safe else 0)
         old = getattr(self, "aim", None)
-        if old is None or old.hp <= 0 or rng.random() < .12:
+        if prey and (old not in prey or rng.random() < .12):
             self.aim = old = min(prey, key=cost)
-        target = old.inside or old
+        elif not prey:                               # 안 보인다. 시민 돈줄을 차례로 뒤진다
+            self.aim = old = None
+            spots = [self.A.middle(f"pad {i}") for i, p in enumerate(D.pads) if p["side"] == "citizen"] + [self.A.middle("gate")]
+            self.been = getattr(self, "been", {})
+            self.been.update({m: W.time for m in spots if self.steps(here, m, shut) < 6})
+            if getattr(self, "look", None) in (None, *[m for m, t in self.been.items() if t == W.time]) or rng.random() < .02:
+                self.look = min(spots, key=lambda m: self.steps(here, m, shut) - .7 * min(120, W.time - self.been.get(m, 0)) + rng.random() * 30)
+        # 은신처 곁이라 안 맞는 시민은 은신처부터 부순다
+        barn = next((b for g in self.barns for b in W.mine(12, g["unit"])), None)
+        if barn and (len(pack) >= 5 and self.skill > .3 or not prey) and rng.random() > .02:
+            old = barn
+        cover = next((b for b in W.mine(old.own, D.shelter["unit"]) if abs(b.x - old.x) + abs(b.y - old.y) < 200), None) if old and old.safe and D.shelter else None
+        target = cover or (old.inside or old if old else None)
+        goal = target.tile() if target else getattr(self, "look", self.A.middle("gate"))
         near = [g for g in guns if math.hypot(g.x - hero.x, g.y - hero.y) < 110]
         wall = None
-        if self.steps(here, target.tile(), shut) >= FAR:
-            wall = min((u for k, u in W.bar_units.items() if u.hp > 0 and not u.safe), key=lambda u: self.steps(here, u.tile(), ()) + self.steps(u.tile(), target.tile(), ()), default=None)
+        if self.steps(here, goal, shut) >= FAR:
+            wall = min((u for u in W.bar_units.values() if u.hp > 0 and not u.safe), key=lambda u: self.steps(here, u.tile(), ()) + self.steps(u.tile(), goal, ()), default=None)
         for u in [hero, *pack]:
             u.fight = True
             if near and u is hero and rng.random() < .5:
@@ -386,76 +414,56 @@ class Tagger(Bot):
                 u.target, u.goal = wall, None
                 if math.hypot(wall.x - u.x, wall.y - u.y) > 130:
                     self.go(u, wall.tile(), True)
-            elif math.hypot(target.x - u.x, target.y - u.y) < 200:
+            elif target is not None and math.hypot(target.x - u.x, target.y - u.y) < 200:
                 u.target, u.goal = target, None
             else:
-                self.go(u, target.tile(), True)
+                self.go(u, goal, True)
 
-    def shop(self, hero):
-        W, rng, D = self.W, self.rng, self.D
-        ore = W.ore[self.me]
-        price = lambda k: self.goods[k][1]["price"]
+    def spend(self, body):
+        W, heal = self.W, self.kinds["heal"]
         if self.style == "rush":
             return
-        body = (hero.hp + hero.sh) / (hero.max + hero.smax)
-        heal = self.kinds["heal"]
-        if body < .45 and ore >= price(heal):
-            self.buy(heal)
+        if heal and body < .45 and W.ore[self.me] >= self.goods[heal[0]][1]["price"]:
+            self.buy(heal[0])
             return
-        units = [g for _i, g in self.goods.values() if g["kind"] == "unit"]
-        if self.want is None:
-            pool = []
-            if len(W.mine(self.me, D.people["worker"]["unit"])) < 2:
-                pool.append((2.0, self.kinds["worker"]))
-            best = max(self.worth(g) for g in units)
-            pool += [((self.worth(g) / best) ** 2 * 3, g["id"]) for g in units if g["price"] <= 250 + W.time * 1.2]
-            if W.time > 120:
-                pool += [(1.3, "upgrade"), *[(.25, k) for k, (_i, g) in self.goods.items() if g["kind"] == "lock"]]
-            if body < .7:
-                pool.append((2.5, heal))
-            total = rng.random() * sum(w for w, _ in pool)
-            for w, k in pool:
-                total -= w
-                if total <= 0:
-                    self.want = k
-                    break
-        if self.want == "upgrade":
-            if self.level_up() or W.busy[self.me] or W.level[self.me] >= D.d["upgrades"]["tagger"]["levels"]:
-                self.want = None
-        elif self.want and self.buy(self.want):
-            self.want = None
+        pool = [(2.0, self.kinds["worker"][0])] if self.kinds["worker"] and len(W.mine(self.me, self.D.people["worker"]["unit"])) < 2 else []
+        pool += [(1.3, "upgrade"), *self.toys(.3)] if W.time > 120 or not self.guns else []
+        self.shop(pool + ([(2.5, heal[0])] if heal and body < .7 else []))
 
 
 # ------------------------------------------------------------------ 판
 
-LEVELS = {"서투름": .3, "보통": .65, "잘함": .95}
+ENDS = {rules.KILL: "술래를 잡음", rules.TIME: "시계", rules.CATCH: "다 잡힘", rules.GOAL_C: "시민 목표", rules.GOAL_T: "술래 목표"}
 
 
-def game(arena, cits, tags, seed, skill=(.65, .65), style=("normal", "normal"), log=None):
-    rng = random.Random(f"{cits}:{tags}:{seed}:{skill}:{style}")
-    here = rng.sample(range(1, 6), cits) + rng.sample((6, 7), tags)
+def game(arena, cits, tags, seed, skill=(.65, .65), style=("normal", "normal"), log=None, leave=()):
+    """한 판. leave: [(초, 자리)] 그때 나가는 사람."""
+    D, rng = arena.D, random.Random(f"{cits}:{tags}:{seed}:{skill}:{style}")
+    here = rng.sample(list(D.seats("citizen")), cits) + rng.sample(list(D.seats("tagger")), tags)
     W = arena.world(here, rng, log)
-    bots = [(Citizen if p <= CITIZENS else Tagger)(arena, W, p, rng, min(1, max(.1, skill[p > CITIZENS] + rng.uniform(-.1, .1))), style[p > CITIZENS]) for p in here]
-    falls, before, first = [], len([u for u in W.units if u.kind == CIVILIAN]), None
-    while W.deaths[8, rules.VAR["phase"]] <= rules.PLAY and W.time < 60 * 60:
+    bots = {p: (Citizen if p <= D.C else Tagger)(arena, W, p, rng, min(1, max(.1, skill[p > D.C] + rng.uniform(-.1, .1))), style[p > D.C]) for p in here}
+    phase, falls, leave = (8, arena.var["phase"]), [], sorted(leave)
+    while W.deaths[phase] <= rules.PLAY and W.time < 100 * 60:
         W.advance()
-        for b in bots:
+        while leave and W.time >= leave[0][0]:
+            p = leave.pop(0)[1]
+            W.leave(p)
+            bots.pop(p, None)
+        for b in bots.values():
             b.act()
-        dead = sum(v for (p, k), v in W.deaths.items() if k == CIVILIAN)
-        if dead > len(falls):
-            falls += [W.time] * (dead - len(falls))
-    end = W.deaths[8, rules.VAR["phase"]]
-    alive = sum(1 for p in here if p <= CITIZENS and W.mine(p, CIVILIAN))
-    return {"end": {rules.KILL: "잡음", rules.TIME: "버팀", rules.CATCH: "잡힘"}.get(end, "안 끝남"), "citizens": end in (rules.KILL, rules.TIME), "time": W.time, "falls": falls,
-            "alive": alive, "said": dict(W.said), "bars": sum(u.hp > 0 for u in W.bar_units.values()), "ore": W.ore[:9], "kills": dict(W.kills)}
+        dead = sum(v for (p, k), v in W.deaths.items() if k == D.civilian)
+        falls += [W.time] * (dead - len(falls))
+    end = W.deaths[phase]
+    won = end in (rules.KILL, rules.GOAL_C) or end == rules.TIME and D.rules["timeout"] == "citizen"
+    return {"end": ENDS.get(end, "안 끝남"), "citizens": won, "time": W.time, "falls": falls, "said": dict(W.said), "ore": W.ore[:9], "kills": dict(W.kills)}
 
 
 _ARENA = None
 
 
-def _start(path, walk, stats):
+def _start(design, walk, stats):
     global _ARENA
-    _ARENA = Arena(Design(read(path)) if isinstance(path, str) else Design(path), stats, walk)
+    _ARENA = Arena(Design(design), stats, walk)
 
 
 def _one(job):
@@ -464,45 +472,56 @@ def _one(job):
 
 def measure(design, stats, jobs, walk=None, workers=2):
     """jobs: [(시민 수, 술래 수, 씨앗, (시민 실력, 술래 실력), (시민 버릇, 술래 버릇))]. 같은 조건끼리 묶어 돌려준다."""
+    out = collections.defaultdict(list)
+    rules.Script(Design(design)).build()             # 못 만드는 설계면 여기서 멈춘다. 일꾼이 시작하다 죽으면 풀이 끝없이 되살린다
     with multiprocessing.get_context("spawn").Pool(workers, _start, (design, walk, stats)) as pool:
-        out = collections.defaultdict(list)
         for job, r in pool.imap_unordered(_one, jobs, 2):
             out[job[0], job[1], job[3], job[4]].append(r)
     return out
 
 
 def line(rows):
-    n = len(rows)
-    ends = collections.Counter(r["end"] for r in rows)
+    n, ends = len(rows), collections.Counter(r["end"] for r in rows)
     first = statistics.median([r["falls"][0] for r in rows if r["falls"]] or [0])
-    return (f"시민 승 {sum(r['citizens'] for r in rows) / n:4.0%}  길이 {statistics.median(r['time'] for r in rows) / 60:4.1f}분  첫 잡힘(잡힌 판만) {first / 60:4.1f}분  술래를 잡음/다 잡힘/버팀: "
-            + "/".join(str(ends[k]) for k in ("잡음", "잡힘", "버팀")) + (f" 안 끝남 {ends['안 끝남']}" if ends["안 끝남"] else ""))
+    return (f"시민 승 {sum(r['citizens'] for r in rows) / n:4.0%} ({n}판)  길이 {statistics.median(r['time'] for r in rows) / 60:4.1f}분  첫 잡힘(잡힌 판만) {first / 60:4.1f}분  "
+            + ", ".join(f"{k} {v}" for k, v in ends.most_common()))
+
+
+def put(data, pair):
+    """'people.tagger.hp=3000' 을 설계에 적는다. 목록은 번호나 id 로 고른다."""
+    path, value = pair.split("=", 1)
+    *way, last = path.split(".")
+    for k in way:
+        data = (data[int(k)] if k.isdigit() else next(g for g in data if g.get("id") == k)) if isinstance(data, list) else data[k]
+    data[int(last) if isinstance(data, list) else last] = json.loads(value)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("design")
-    ap.add_argument("--games", type=int, default=20)
+    ap.add_argument("--games", type=int, default=16)
     ap.add_argument("--jobs", type=int, default=2)
-    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--only", nargs="*", metavar="시민:술래", help="0 은 컴퓨터")
     ap.add_argument("--skill", nargs=2, type=float, default=(.65, .65))
-    ap.add_argument("--style", nargs=2, default=("normal", "normal"))
+    ap.add_argument("--style", nargs=2, default=("normal", "normal"), help="시민: normal hide gun stand, 술래: normal farm rush")
+    ap.add_argument("--set", nargs="*", default=[], metavar="칸=값", help="설계를 안 고치고 칸을 바꿔 재 본다. 예: people.tagger.hp=3000 goods.citizen.life.price=100")
     ap.add_argument("--walk", help="recipe.py --dump-walk 이 남긴 파일. 없으면 설계의 네모를 땅으로 본다")
     ap.add_argument("--log", action="store_true")
     a = ap.parse_args()
-    stats = load_stats()
-    walk = {tuple(t) for t in read(a.walk)} if a.walk else None
-    pairs = [tuple(map(int, s.split(":"))) for s in a.only] if a.only else [(c, t) for t in (1, 2, 0) for c in (1, 2, 3, 4, 5)] + [(0, 1), (0, 2)]
+    data, stats, walk = read(a.design), load_stats(), {tuple(t) for t in read(a.walk)} if a.walk else None
+    for pair in a.set:
+        put(data, pair)
+    D = Design(data)
+    pairs = [tuple(map(int, s.split(":"))) for s in a.only] if a.only else [(D.C, D.T), (D.d["aim"]["against_computer"][0], 0), (0, D.d["aim"]["against_computer"][1])]
     if a.log:
         log = []
-        r = game(Arena(Design(read(a.design)), stats, walk), *pairs[0], 1, tuple(a.skill), tuple(a.style), log)
+        r = game(Arena(D, stats, walk), *pairs[0], 1, tuple(a.skill), tuple(a.style), log)
         for row in log:
             print(*row)
-        print(r)
-        return
-    got = measure(a.design, stats, [(c, t, s, tuple(a.skill), tuple(a.style)) for c, t in pairs for s in range(a.games)], walk, min(2, a.jobs))
+        return print({k: r[k] for k in ("end", "time", "falls", "ore")})
+    got = measure(data, stats, [(c, t, s, tuple(a.skill), tuple(a.style)) for c, t in pairs for s in range(a.games)], walk, min(2, a.jobs))
     for c, t in pairs:
-        print(f"{c}:{t}  {line(got[c, t, tuple(a.skill), tuple(a.style)])}")
+        print(f"{c}:{t}  {line(got[c, t, tuple(a.skill), tuple(a.style)])}", flush=True)
 
 
 if __name__ == "__main__":

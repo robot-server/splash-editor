@@ -42,7 +42,8 @@ class Sketch:
         self.width, self.height, self.tileset, self.scenery = width, height, tileset, scenery
         self.at: dict[tuple[int, int], str] = {}
         self.stages: list[dict] = []
-        self.boss: dict | None = None           # 폭탄 길 그림에 @ 를 그리면 그 스테이지와 칸
+        self.bosses: list[dict] = []            # 폭탄 길 그림에 @ 를 그리면 그 스테이지와 칸
+        self.square = ""                        # 네모로 깐 장식 지형의 글자
 
     def put(self, x: int, y: int, rows: list[str]) -> None:
         for j, row in enumerate(rows):
@@ -60,12 +61,15 @@ class Sketch:
         self.pad("A", *self.last)
 
     def go(self, way: str, name: str, rows: list[str], steps: list[str], size: tuple[int, int],
-           slide: int = 0, enter: int = 0) -> None:
+           slide: int = 0, enter: int = 0, warn: int = 0, movers: list | None = None) -> None:
         """마지막 안전지대에서 way 쪽으로 폭탄 길을 잇고, 그 끝에 크기 size 의 안전지대를 놓는다.
 
         rows 는 왼쪽에서 오른쪽으로 가는 그림이다. 첫 열이 앞 안전지대에, 끝 열이 다음 안전지대에 닿는다. 가운데를 맞춰 붙이고, enter 는 폭탄 길을, slide 는
-        다음 안전지대를 옆으로 민다(오른쪽이나 아래가 +).
+        다음 안전지대를 옆으로 민다(오른쪽이나 아래가 +). warn 은 터지기 몇 ms 앞에서 알릴지, movers 는 돌아다니는 장애물
+        [("역할", [(열, 줄), …])] 이다. 열과 줄은 돌리기 전 rows 의 칸이고 0 부터 센다.
         """
+        wide = len(rows[0]) - 1
+        put = {"right": lambda c, r: (c, r), "left": lambda c, r: (wide - c, r), "down": lambda c, r: (r, c), "up": lambda c, r: (r, wide - c)}[way]
         rows = turn(rows, way)
         x, y, w, h = self.last
         long, tall = len(rows[0]), len(rows)
@@ -75,7 +79,10 @@ class Sketch:
         else:
             at = (x + (w - long) // 2 + enter, y + h if way == "down" else y - tall)
             to = (at[0] + (long - size[0]) // 2 + slide, at[1] + tall if way == "down" else at[1] - size[1])
-        self.stage(name, *at, rows, steps)
+        extra = {"warn": warn} if warn else {}
+        if movers:
+            extra["movers"] = [{"unit": role, "path": [[at[0] + a, at[1] + b] for a, b in (put(*p) for p in path)]} for role, path in movers]
+        self.stage(name, *at, rows, steps, **extra)
         self.last = (*to, *size)
         self.pad(chr(ord("A") + len(self.stages)), *self.last)
 
@@ -83,14 +90,14 @@ class Sketch:
         """안전지대."""
         self.put(x, y, [letter * w] * h)
 
-    def stage(self, name: str, x: int, y: int, rows: list[str], steps: list[str]) -> None:
+    def stage(self, name: str, x: int, y: int, rows: list[str], steps: list[str], **extra) -> None:
         """폭탄 구간. (x, y) 는 그림의 왼쪽 위다. 갈림길 사이는 빈칸으로 둔다. @ 는 보스가 설 칸이다(선택 항목 boss)."""
         for j, row in enumerate(rows):
             if "@" in row:
-                self.boss = {"stage": len(self.stages) + 1, "at": [x + row.index("@"), y + j]}
+                self.bosses.append({"stage": len(self.stages) + 1, "at": [x + row.index("@"), y + j]})
         rows = [row.replace("@", " ") for row in rows]
         self.put(x, y, rows)
-        self.stages.append({"name": name, "steps": steps})
+        self.stages.append({"name": name, "steps": steps, **extra})
 
     def land(self, letter: str, cx: float, cy: float, rx: float, ry: float, rough: float = .25) -> None:
         """울퉁불퉁한 장식 땅. 다른 장식 땅 위에 겹쳐 그리면 덮는다. 길을 다 그린 뒤에 부른다."""
@@ -106,14 +113,27 @@ class Sketch:
                 if math.hypot((x - cx) / rx, (y - cy) / ry) < edge and (x, y) not in near:
                     self.at[x, y] = letter
 
+    def room(self, letter: str, x: int, y: int, w: int, h: int) -> None:
+        """네모로 까는 장식 땅. 기슭이 없어 길에서 한 칸만 띄우면 된다. 길에 닿는 칸은 비우고, 다른 장식 땅 위에 겹치면 덮는다."""
+        near = {(a + i, b + j) for (a, b), c in self.at.items() if not c.islower() for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        self.square += "" if letter in self.square else letter
+        for spot in ((a, b) for a in range(x, x + w) for b in range(y, y + h)):
+            if spot not in near and 0 <= spot[0] < self.width and 0 <= spot[1] < self.height:
+                self.at[spot] = letter
+
     def rows(self) -> list[str]:
         return ["".join(self.at.get((x, y), " ") for x in range(self.width)) for y in range(self.height)]
 
     def save(self, path: str, **rest) -> None:
         """그림과 스테이지에 나머지 항목(concept, units, text …)을 붙여 설계 파일로 쓴다."""
-        if self.boss:
-            if "boss" not in rest.get("options", {}):
-                raise ValueError("그림에 @ 를 그렸으면 options 의 boss 에 나머지(unit, hp, text)를 적으세요")
-            rest["options"] = {**rest["options"], "boss": {**self.boss, **rest["options"]["boss"]}}
+        if self.bosses:
+            given = rest.get("options", {}).get("boss")
+            given = given if isinstance(given, list) else [given] if given else []
+            if len(given) != len(self.bosses):
+                raise ValueError(f"그림에 @ 를 {len(self.bosses)}개 그렸으면 options 의 boss 에 나머지(unit, hp, text)를 그만큼 적으세요")
+            made = [{**spot, **one} for spot, one in zip(self.bosses, given)]
+            rest["options"] = {**rest["options"], "boss": made if len(made) > 1 else made[0]}
+        if self.square:
+            rest["rect"] = self.square
         design = {**rest, "tileset": self.tileset, "scenery": self.scenery, "map": self.rows(), "stages": self.stages}
         Path(path).write_text(json.dumps(design, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

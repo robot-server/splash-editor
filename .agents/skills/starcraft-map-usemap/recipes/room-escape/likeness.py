@@ -32,7 +32,7 @@ def alike(a: dict, b: dict) -> bool:
 
 
 def lands(d: dict) -> dict:
-    out = {"lobby": d["lobby"]}
+    out = {"lobby": d["lobby"]} if "lobby" in d else {}
     for m in d["rooms"]:
         out[m["id"]] = m
         if "arena" in m:
@@ -41,7 +41,7 @@ def lands(d: dict) -> dict:
 
 
 def numbers(m: dict) -> tuple:
-    return tuple((k, str(m[k])) for k, row in form.own(m["kind"])[0].items() if row[0] in ("int", "ints", "both") and k in m)
+    return tuple((k, str(m[k])) for k, row in form.own(m["kind"])[0].items() if row[0] in ("int", "ints", "both", "groups", "pairs", "waves", "mix") and k in m)
 
 
 def judge(d: dict, other: dict, name: str) -> list[str]:

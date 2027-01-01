@@ -1,4 +1,6 @@
-"""땅을 칠하고 재는 법. 좌표는 모두 타일이고 설계에서만 온다. 싸움터와 상점은 저마다 왼쪽 위를 (0, 0) 으로 적고,
+"""땅을 칠하고 재는 법. 지형 이름을 그냥 적으면 에디터의 지형 붓(isom)으로 칠해 절벽과 물가가 저절로 이어지고,
+"tile:이름" 은 그 타일을 칸마다 네모로 깐다(rect). "wall" 은 건물 벽, "void" 는 검은 빈칸이다. 맵마다 고르거나 섞는다.
+좌표는 모두 타일이고 설계에서만 온다. 싸움터와 상점은 저마다 왼쪽 위를 (0, 0) 으로 적고,
 seats 와 shops 에 적은 자리마다 똑같이 찍는다. 그래서 누구나 같은 조건이다."""
 from __future__ import annotations
 
@@ -10,8 +12,10 @@ import tempfile
 import army
 import scmap
 
-TILESETS = {"badlands": (0, ("Water",)), "ashworld": (3, ("Magma",)), "jungle": (4, ("Water",)), "desert": (5, ("Tar",)),
-            "ice": (6, ("Water",)), "twilight": (7, ("Water",)), "space": (1, ("Space",))}
+TILESETS = {"badlands": 0, "space": 1, "installation": 2, "ashworld": 3, "jungle": 4, "desert": 5, "ice": 6, "twilight": 7}
+# 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
+WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
+GAP = {"void": "검은 빈칸", "wall": "건물 벽"}      # 지형 이름 자리에 쓸 수 있는 못 걷는 것
 SIZES = (64, 96, 128, 192, 256)
 
 
@@ -56,13 +60,31 @@ def cells(shape: list, size, seed: int) -> set:
     return out
 
 
+def boxes(shape: list, size, seed: int) -> set:
+    """cells 와 같지만 네모로 까는 타일의 칸이다. 칸의 가운데가 그림 안에 들면 덮는다."""
+    out = set()
+    for p in shape:
+        out |= {(x, y) for y in range(size[1]) for x in range(size[0]) if depth(p, x + .5, y + .5) > 0}
+    return out
+
+
+def flat(terrain: str) -> bool:
+    return terrain in GAP or terrain.startswith("tile:")
+
+
 def faults(d: dict) -> list[str]:
     """칠하기 전에 알 수 있는 잘못."""
     out, L = [], d["land"]
     if L["tileset"] not in TILESETS:
         return [f"tileset 은 {', '.join(TILESETS)} 가운데 하나입니다"]
-    if L["base"] not in TILESETS[L["tileset"]][1]:
-        out.append(f"base 는 걸을 수 없는 땅이어야 합니다. {L['tileset']} 에서는 {', '.join(TILESETS[L['tileset']][1])}")
+    era, have = TILESETS[L["tileset"]], set(scmap.group_terrain_name(TILESETS[L["tileset"]]).values())
+    used = [L["base"], *[g["terrain"] for g in L.get("ground", [])], *[t for p in (L["seat"], L["shop"]) for t in
+            (p["floor"], *[g["terrain"] for g in p.get("paint", [])], *([p["holes"]["terrain"]] if p.get("holes") else []))]]
+    for name in dict.fromkeys(used):
+        if name == "wall" and era not in WALLS:
+            out.append(f"wall(건물 벽)은 {L['tileset']} 에 없습니다. {', '.join(k for k, n in TILESETS.items() if n in WALLS)} 에서 됩니다. void 나 못 걷는 지형을 쓰세요")
+        elif name not in GAP and name.removeprefix("tile:") not in have:
+            out.append(f"{L['tileset']} 에 없는 지형입니다: {name}. 있는 것: {', '.join(sorted(have))} (앞에 tile: 을 붙이면 네모로 깝니다), void" + (", wall" if era in WALLS else ""))
     w, h = L["size"]
     if w not in SIZES or h not in SIZES:
         return out + [f"size 는 {SIZES} 가운데서 고릅니다"]
@@ -83,9 +105,18 @@ def faults(d: dict) -> list[str]:
     seat = L["seat"]
     inside = lambda a, b: b[0] <= a[0] and b[1] <= a[1] and a[0] + a[2] <= b[0] + b[2] and a[1] + a[3] <= b[1] + b[3]
     whole = (0, 0, *seat["size"])
-    for name in ("muster", "front", "foe"):
-        if not inside(seat[name], whole):
+    gates = seat.get("gates", {})
+    for name, box in {**{k: seat[k] for k in ("muster", "front", "foe")}, **{f"gates.{k}": v for k, v in gates.items()}}.items():
+        if not inside(box, whole):
             out.append(f"seat.{name} 이 싸움터 칸 밖입니다")
+    if len(gates) > 6 or "foe" in gates:
+        out.append("seat.gates 는 여섯 곳까지이고 foe 라는 이름은 못 씁니다")
+    for name, box in gates.items():
+        m = seat["muster"]
+        if box[2] < 5 or box[3] < 5:
+            out.append(f"seat.gates.{name} 은 5x5칸보다 커야 합니다")
+        if box[0] < m[0] + m[2] and m[0] < box[0] + box[2] and box[1] < m[1] + m[3] and m[1] < box[1] + box[3]:
+            out.append(f"seat.gates.{name} 가 muster 와 겹칩니다")
     if seat["muster"][2] < 6 or seat["muster"][3] < 4 or seat["foe"][2] < 6 or seat["foe"][3] < 6:
         out.append("seat.muster 는 6x4칸, seat.foe 는 6x6칸보다 커야 합니다. 부대가 한꺼번에 나옵니다")
     if not inside(seat["foe"], seat["front"]):
@@ -101,45 +132,68 @@ def faults(d: dict) -> list[str]:
 
 # --- 상점의 건물 ---
 
-LIFT = ("Terran Barracks", "Terran Factory", "Terran Science Facility", "Terran Engineering Bay")
+LIFT = ("Terran Barracks", "Terran Factory", "Terran Starport", "Terran Science Facility", "Terran Engineering Bay")
 ADDON = {"Terran Factory": "Terran Machine Shop", "Terran Science Facility": "Terran Covert Ops"}
 
 
 def buildings(d: dict) -> dict[str, list[str]]:
-    """종족마다 필요한 건물. 파는 유닛과 강화에서 나온다. 딸린 건물은 본 건물이 데려온다."""
+    """종족마다 필요한 건물. 건물에서 뽑는 유닛, 강화, 값을 매긴 업그레이드에서 나온다. 딸린 건물은 본 건물이 데려온다."""
     need: dict = {r: [] for r in army.RACES}
     add = lambda race, name: name and name not in need[race] and name not in ADDON.values() and need[race].append(name)
-    for key, c in d["cost"].items():
+    for key in d["made"]:
         fact = army.GOODS[d["units"][key]["unit"]]
         for b in (fact["maker"], *fact["needs"]):
             add(fact["race"], b)
     for line, up in d["lines"].items():
         lab, more = army.LINES[line]
-        race = next(r for r in army.RACES if lab.lower().startswith(r))
+        race = army.race_of(lab)
         add(race, lab)
         if up["max"] > 1:
             add(race, more)
-    need["terran"].append("Terran Supply Depot")
-    need["zerg"] = ["Zerg Hive"] * 3 + [b for b in need["zerg"] if b != "Zerg Hive"]
-    need["protoss"].insert(1, "Protoss Pylon")
-    return need
+    for name, price in d["extras"].items():
+        if price:
+            lab = army.EXTRAS[name][3]
+            add(army.race_of(lab), "Terran Factory" if lab == "Terran Machine Shop" else lab)
+            if name == "goliath_range":
+                add("terran", "Terran Armory")
+    if d["room"]["terran"]:
+        need["terran"].append("Terran Supply Depot")
+    if need["zerg"]:
+        need["zerg"] = ["Zerg Hive"] * plan_hives(d) + [b for b in need["zerg"] if b != "Zerg Hive"]
+    if need["protoss"]:
+        need["protoss"].insert(min(1, len(need["protoss"])), "Protoss Pylon")
+    return {r: v for r, v in need.items() if v}
+
+
+def plan_hives(d: dict) -> int:
+    import design
+    return design.hives(d)
 
 
 def addons(d: dict) -> dict[str, str]:
-    needs = {b for k in d["cost"] for b in army.GOODS[d["units"][k]["unit"]]["needs"]}
+    needs = {b for k in d["made"] for b in army.GOODS[d["units"][k]["unit"]]["needs"]} | {army.EXTRAS[x][3] for x, price in d["extras"].items() if price}
     return {main: extra for main, extra in ADDON.items() if extra in needs}
 
 
 def layout(d: dict) -> list[tuple[str, int, int, int, int]]:
-    """상점 안 건물의 (이름, 왼쪽, 위, 너비, 높이). 종족마다 at 에서 wide 칸 안에 왼쪽부터 놓고, 넘치면 다음 줄로 간다."""
-    out, extra = [], addons(d)
+    """상점 안 건물의 (이름, 왼쪽, 위, 너비, 높이). 종족마다 at 에서 wide 칸 안에 왼쪽부터 놓고, 넘치면 다음 줄로 간다.
+    shop.places 에 [x, y] 를 적은 건물은 그 자리에 놓는다."""
+    out, extra, fixed = [], addons(d), {k: list(v) for k, v in d["land"]["shop"].get("places", {}).items()}
     for race, names in buildings(d).items():
+        if race not in d["land"]["shop"]:
+            continue                                 # shop_faults 가 알려 준다
         (x0, y0), wide = d["land"]["shop"][race]["at"], d["land"]["shop"][race]["wide"]
         x, y, tall = x0, y0, 0
         for name in names:
             row = army.stats()[name]
             w, h = row["place_w"], row["place_h"]
             full = w + 2 if name in extra else w
+            if name in fixed:
+                X, Y = fixed[name] if type(fixed[name][0]) is not list else fixed[name].pop(0) if len(fixed[name]) > 1 else fixed[name][0]
+                out.append((name, X, Y, w, h))
+                if name in extra:
+                    out.append((extra[name], X + w, Y + 1, 2, 2))
+                continue
             if x > x0 and x + full > x0 + wide:
                 x, y, tall = x0, y + tall + 1, 0
             out.append((name, x, y, w, h))
@@ -153,7 +207,13 @@ def shop_faults(d: dict) -> list[str]:
     out, S = [], d["land"]["shop"]
     w, h = S["size"]
     foot = {}
-    floor = cells(S["shape"], S["size"], d["land"]["seed"])
+    need = buildings(d)
+    out += [f"shop.{r} 에 {{at, wide}} 를 적으세요. {army.RACES[r]} 건물({', '.join(v)})을 놓을 자리입니다" for r, v in need.items() if r not in S]
+    out += [f"shop.{r} 는 놓을 건물이 없습니다. 빼세요" for r in army.RACES if r in S and r not in need]
+    out += [f"shop.places 의 {b} 은 이 상점에 안 놓는 건물입니다" for b in S.get("places", {}) if b not in {n for n, *_ in layout(d)}]
+    if ("overlords" in S) != bool(d["room"]["zerg"]):
+        out.append("shop.overlords 는 저그 유닛을 건물에서 뽑을 때만, 그때는 꼭 적습니다")
+    floor = (boxes if flat(S["floor"]) else cells)(S["shape"], S["size"], d["land"]["seed"])
     safe = {(x, y) for x, y in floor if all((x + a, y + b) in floor for a, b in ((2, 0), (-2, 0), (0, 2), (0, -2)))}   # 물가 두 칸에는 못 짓는다
     edge: list[str] = []
     for name, x, y, bw, bh in layout(d):
@@ -172,15 +232,20 @@ def shop_faults(d: dict) -> list[str]:
         if name.startswith("Protoss") and name != "Protoss Pylon" and not any(abs(x + bw / 2 - a) <= 6.5 and abs(y + bh / 2 - b) <= 4 for a, b in poles):
             out.append(f"{name} 가 파일런에서 멀어 돌아가지 않습니다. shop.protoss.wide 를 줄이세요")
     marks = {k: S[k] for k in ("go", "wait", *(("heal", "hire", "vault") if d["options"].get("passes") else ()))}
+    for c in d["cost"].values():                     # 비콘 위로 값을 보여 주는 가스통과 견본이 선다
+        if c["at"]:
+            marks[c["name"]] = c["at"]
+            marks[c["name"] + " 의 가스통"] = (c["at"][0], c["at"][1] - 3)
+            marks[c["name"] + " 의 견본"] = (c["at"][0], c["at"][1] - 5.5)
     for k, (x, y) in marks.items():
         rx, ry = (3, 2) if k == "vault" else (2, 1)
         room = {(int(x) + a, int(y) + b) for a in range(-rx, rx + 1) for b in range(-ry, ry + 1)}
         if room & set(foot) or room - floor:
             out.append(f"shop.{k} [{x}, {y}] 둘레가 건물이나 벽에 걸립니다. 옮기세요")
         for q, (X, Y) in marks.items():
-            if q < k and abs(X - x) < 4 and abs(Y - y) < 3:
+            if q < k and abs(X - x) < 4 and abs(Y - y) < (2 if " 의 " in k + q else 3):
                 out.append(f"shop.{k} 와 {q} 가 붙어 있습니다. 가로 4칸이나 세로 3칸 넘게 띄우세요")
-    x, y = S["overlords"]
+    x, y = S.get("overlords", (1, 1))
     if not (1 <= x <= w - 1 and 1 <= y <= h - 1):
         out.append("shop.overlords 가 상점 칸 밖입니다")
     return sorted(set(out))
@@ -195,32 +260,68 @@ def deep(shape: set) -> set:
 
 
 def paint(d: dict, cli) -> None:
-    L, types = d["land"], cli.terrain_types()
+    L, types, era = d["land"], cli.terrain_types(), TILESETS[d["land"]["tileset"]]
     w, h = L["size"]
     seat, shop, seed = L["seat"], L["shop"], L["seed"]
-    jobs = [(g["terrain"], cells(g["shape"], (w, h), seed), [(0, 0)]) for g in L.get("ground", [])]
+    jobs = [(g["terrain"], g["shape"], (w, h), [(0, 0)], None) for g in L.get("ground", [])]
     for piece, at in ((seat, L["seats"]), (shop, L["shops"])):
-        floor = cells(piece["shape"], piece["size"], seed)
-        inside = deep(floor)
-        jobs.append((piece["floor"], floor, at))
-        jobs += [(g["terrain"], cells(g["shape"], piece["size"], seed) & inside, at) for g in piece.get("paint", [])]
-        if piece.get("holes"):
-            jobs.append((piece["holes"]["terrain"], cells(piece["holes"]["shape"], piece["size"], seed) & inside, at))
-    lost = sorted({t for t, *_ in jobs} - set(types))
+        jobs.append((piece["floor"], piece["shape"], piece["size"], at, None))
+        jobs += [(g["terrain"], g["shape"], piece["size"], at, piece["shape"]) for g in (*piece.get("paint", []), *([piece["holes"]] if piece.get("holes") else []))]
+    lost = sorted({t for t, *_ in jobs if not flat(t)} - set(types))
     if lost:
-        raise scmap.CliError(f"이 타일셋에 없는 지형입니다: {', '.join(lost)}. 있는 지형: {', '.join(types)}")
-    for terrain, shape, at in jobs:
+        raise scmap.CliError(f"지형 붓으로 못 칠하는 지형입니다: {', '.join(lost)}. 앞에 tile: 을 붙이거나 여기서 고르세요: {', '.join(types)}")
+    for terrain, shape, size, at, within in jobs:
+        if flat(terrain):
+            continue
+        shape = cells(shape, size, seed) & (deep(cells(within, size, seed)) if within else cells(shape, size, seed))
         spots = [(x + ox, y + oy) for ox, oy in at for x, y in shape]
         cli.isom_batch([(x, y, types[terrain], 1) for x, y in sorted(spots, key=lambda c: (c[1], c[0]))
                         if x % 2 == 0 and (x // 2 + y) % 2 == 0 and x <= w and y <= h])
-    scmap.settle_tile_variants(cli, TILESETS[L["tileset"]][0], seed)
+    if any(not flat(t) for t, *_ in jobs) or not flat(L["base"]):
+        scmap.settle_tile_variants(cli, era, seed)
+    plan = {(x, y): L["base"] for y in range(h) for x in range(w)} if flat(L["base"]) else {}
+    for terrain, shape, size, at, within in jobs:
+        here = boxes(shape, size, seed) & (boxes(within, size, seed) if within else boxes(shape, size, seed))
+        spots = {(x + ox, y + oy) for x, y in here for ox, oy in at}
+        if flat(terrain):
+            plan.update({c: terrain for c in spots if c[0] < w and c[1] < h})
+        else:                                        # 붓으로 칠한 곳은 그대로 둔다
+            plan = {c: v for c, v in plan.items() if c not in spots}
+    if plan:
+        lay(cli, era, seed, plan, (w, h))
+
+
+def lay(cli, era: int, seed: int, plan: dict, size) -> None:
+    """칸마다 정한 타일을 네모로 깐다. 바닥은 가로 두 칸이 한 짝이라 같은 번호를 쓴다."""
+    w, h = size
+    grid, tiles, have = cli.tiles(0, 0, w, h), scmap.tileset_tiles(cli, era), {}
+    for group, name in sorted(scmap.group_terrain_name(era).items()):
+        have.setdefault(name, []).append(group)
+    pool = {n: scmap._pair_variants(tiles, g[0], g[1]) for n, g in have.items()}
+    left, right, low_l, low_r = WALLS.get(era, (0, 0, 0, 0))
+    solid = [v for v in range(16) if all(tiles.get(g << 4 | v) and not tiles[g << 4 | v][4] for g in (left, right))
+             and all(tiles.get(g << 4 | v) for g in (low_l, low_r))][:4] if left else []
+    for (x, y), what in plan.items():
+        rng = random.Random(f"{seed}:{x // 2}:{y}:{what}")
+        if what == "void":
+            grid[y][x] = 0
+        elif what == "wall":
+            look = random.Random(f"{seed}:{x // 2}").choice(solid)
+            foot = plan.get((x, y + 1), "wall") != "wall"
+            grid[y][x] = ((low_r if x % 2 else low_l) if foot else (right if x % 2 else left)) << 4 | look
+        else:
+            name = what[5:]
+            plain = [v for v in pool[name] if v < 5] or pool[name]           # 뒤 번호는 얼룩이 있는 무늬다
+            grid[y][x] = have[name][x % 2] << 4 | rng.choice(plain if rng.random() < .94 else pool[name])
+    cli.paste_tiles(0, 0, grid)
+    cli._tile_grid = None
 
 
 def dress(d: dict, cli) -> int:
     """두대드를 흩는다. 밑의 지형이 모두 같은 자리에만 놓고, 싸움터에는 걷기를 막지 않는 것만 자리마다 똑같이
     놓는다. 상점에는 놓지 않는다. 건물처럼 생긴 것이 많아 헷갈린다."""
     L = d["land"]
-    want, (w, h), era = L.get("dress", 120), L["size"], TILESETS[L["tileset"]][0]
+    want, (w, h), era = L.get("dress", 120), L["size"], TILESETS[L["tileset"]]
     rng, walk = random.Random(L["seed"]), scmap.doodad_walk_table(era)
     names, props = scmap.group_terrain_name(era), scmap.tileset_tiles(cli, era)
     tiles, soft, hard = cli.tiles(0, 0, w, h), collections.defaultdict(list), collections.defaultdict(list)
@@ -232,7 +333,7 @@ def dress(d: dict, cli) -> int:
     kind = [[names.get(v >> 4) if props.get(v, (0,) * 5)[4] == 0xFFFF else None for v in row] for row in tiles]
     # 부대가 지나는 길과 나오는 자리는 비운다. 걸을 수 있다는 두대드도 귀퉁이를 조금 막는다
     keep = lane(d, scmap.walk_grid(cli, era, 0, 0, w, h))
-    for x, y, bw, bh in (L["seat"]["muster"], L["seat"]["foe"]):
+    for x, y, bw, bh in (L["seat"]["muster"], L["seat"]["foe"], *L["seat"].get("gates", {}).values()):
         keep |= {(a, b) for a in range(x, x + bw) for b in range(y, y + bh)}
     busy, inner = {(ox + x, oy + y) for ox, oy in L["seats"] for x, y in keep}, set()
     for at, size in ((L["seats"], L["seat"]["size"]), (L["shops"], L["shop"]["size"])):
@@ -282,8 +383,8 @@ def flood(grid, start) -> set:
 
 def survey(d: dict, cli) -> tuple[list[str], dict]:
     """칠한 땅을 재서 (잘못, 숫자)."""
-    bad, L = [], d["land"]
-    (w, h), era = L["size"], TILESETS[L["tileset"]][0]
+    bad, look, L = [], [], d["land"]
+    (w, h), era = L["size"], TILESETS[L["tileset"]]
     grid, props, tiles = scmap.walk_grid(cli, era, 0, 0, w, h), scmap.tileset_tiles(cli, era), cli.tiles(0, 0, w, h)
     seat, shop = L["seat"], L["shop"]
     mid = lambda at, b: scmap.nearest_walkable(grid, int((at[0] + b[0] + b[2] / 2) * 4), int((at[1] + b[1] + b[3] / 2) * 4), 6)
@@ -298,8 +399,9 @@ def survey(d: dict, cli) -> tuple[list[str], dict]:
         fields.append(field)
         if mid(at, seat["foe"]) not in field:
             once(f"{i}번 싸움터: 적이 나오는 곳에서 우리 자리까지 길이 없습니다. shape 를 잇거나 holes 를 줄이세요")
-        for name in ("muster", "foe"):
-            x, y, bw, bh = seat[name]
+        for name, (x, y, bw, bh) in {"muster": seat["muster"], "foe": seat["foe"], **seat.get("gates", {})}.items():
+            if mid(at, (x, y, bw, bh)) not in field:
+                once(f"{i}번 싸움터: {name} 에서 우리 자리까지 길이 없습니다")
             box = [(a, b) for a in range((at[0] + x) * 4, (at[0] + x + bw) * 4) for b in range((at[1] + y) * 4, (at[1] + y + bh) * 4)]
             shut = sum(c not in field for c in box) / len(box)
             if shut > .04:
@@ -314,8 +416,8 @@ def survey(d: dict, cli) -> tuple[list[str], dict]:
         x, y = shop["wait"]
         room = flood(grid, scmap.nearest_walkable(grid, int((at[0] + x) * 4), int((at[1] + y) * 4), 4))
         rooms.append(room)
-        for k in ("go", "heal", "hire"):
-            if k in shop and scmap.nearest_walkable(grid, int((at[0] + shop[k][0]) * 4), int((at[1] + shop[k][1]) * 4), 4) not in room:
+        for k, spot in {**{k: shop[k] for k in ("go", "heal", "hire") if k in shop}, **{c["name"]: c["at"] for c in d["cost"].values() if c["at"]}}.items():
+            if scmap.nearest_walkable(grid, int((at[0] + spot[0]) * 4), int((at[1] + spot[1]) * 4), 4) not in room:
                 once(f"{i}번 상점: {k} 비콘에 걸어서 갈 수 없습니다")
         for name, x, y, bw, bh in layout(d):
             ground = [props.get(tiles[at[1] + b][at[0] + a], (0, 0, 0)) for a in range(x, x + bw) for b in range(y, y + bh)]
@@ -331,8 +433,10 @@ def survey(d: dict, cli) -> tuple[list[str], dict]:
     if sizes and min(sizes) < .95 * max(sizes):
         bad.append(f"싸움터 넓이가 자리마다 다릅니다({min(sizes) // 16}~{max(sizes) // 16}칸). 자리를 맵 가장자리에서 두 칸 넘게 떼세요")
     area = sizes[0] / 16 if sizes else 0
-    if not 550 <= area <= 2600:
-        bad.append(f"싸움터가 {area:.0f}칸입니다(550~2600칸). 좁으면 빠질 곳이 없고 넓으면 적을 찾아다닙니다")
+    if not 250 <= area <= 4000:
+        bad.append(f"싸움터가 {area:.0f}칸입니다(250~4000칸). 좁으면 부대가 다 못 서고 넓으면 적을 찾아다니기만 합니다")
+    elif not 550 <= area <= 2600:
+        look.append(f"싸움터가 {area:.0f}칸입니다. " + ("빠지며 쏠 곳이 적습니다" if area < 550 else "적을 찾아다닐 수 있습니다"))
     # 겉모습
     names, kinds = scmap.group_terrain_name(era), collections.Counter()
     ox, oy = L["seats"][0]
@@ -343,13 +447,15 @@ def survey(d: dict, cli) -> tuple[list[str], dict]:
     kinds.pop(None, None)
     top = kinds.most_common()
     share = top[0][1] / sum(kinds.values()) if top else 1
-    if len([k for k, n in top if n > .03 * sum(kinds.values())]) < 3 or share > .75:
-        bad.append(f"싸움터 바닥이 밋밋합니다(걷는 지형 {len(top)}종, 가장 많은 것이 {share:.0%}). seat.paint 에 다른 바닥을 넣어 "
-                   "세 가지가 3% 넘고 한 가지가 75% 이하가 되게 하세요")
-    empty = sum(names.get(v >> 4) == L["base"] for row in tiles for v in row) / (w * h)
+    if share > .92 and "bare" not in d["bend"]:
+        bad.append(f"싸움터 바닥이 한 가지입니다({share:.0%}). seat.paint 에 다른 바닥을 넣으세요. 사용자가 그런 맵을 바라면 그 말을 bend.bare 에 적으세요")
+    elif share > .75:
+        look.append(f"싸움터 바닥의 {share:.0%} 가 한 가지라 밋밋해 보일 수 있습니다")
+    base = L["base"].removeprefix("tile:")
+    empty = sum(not v if base == "void" else names.get(v >> 4) == base for row in tiles for v in row) / (w * h)
     if empty > .55:
-        bad.append(f"맵의 {empty:.0%} 가 빈 {L['base']} 입니다(55% 이하). 맵을 줄이거나 ground 로 섬과 바위를 그리세요")
-    return bad, {"area": area, "kinds": top, "empty": empty}
+        look.append(f"맵의 {empty:.0%} 가 빈 {GAP.get(base, base)} 입니다. 맵을 줄이거나 ground 로 꾸밀 수 있습니다")
+    return bad, {"area": area, "kinds": top, "empty": empty, "look": look}
 
 
 def _roomy(grid, n) -> set:

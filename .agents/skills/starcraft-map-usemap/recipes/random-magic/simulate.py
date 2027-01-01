@@ -14,7 +14,7 @@ import random
 import re
 
 import scmap
-from design import COOLDOWN
+from design import COOLDOWN, CORE
 from triggers import ME, Triggers
 
 DT = .25
@@ -29,7 +29,7 @@ class Ground:
         w, h = design.width, design.height
         self.open = {(x, y) for y in range(h) for x in range(w)
                      if sum(grid[y * 4 + b][x * 4 + a] for a in range(4) for b in range(4)) >= 14}
-        cx, cy = (int(v) for v in design.places["camp"][:2])
+        cx, cy = (int(v) for v in design.places[design.aim][:2])          # 적이 가는 곳
         self.camp, self.far, todo = (cx, cy), {(cx, cy): 0}, [(cx, cy)]
         for x, y in todo:
             for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
@@ -38,6 +38,7 @@ class Ground:
                     self.far[near] = self.far[x, y] + math.hypot(a, b)
                     todo.append(near)
         self.next = {}
+        self.front = tuple(design.places["camp"][:2]) if design.aim == "goal" else None
         self.posts = [self.post(gate) for gate in design.places["gates"]]
 
     def step(self, cell):
@@ -52,20 +53,20 @@ class Ground:
         return cell if cell in self.far else min(self.far, key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2)
 
     def post(self, gate):
-        """그 문에서 오는 적을 맞을 자리: 길 위에서 진지까지 7칸 남은 곳."""
+        """그 문에서 오는 적을 맞을 자리: 길 위에서 진지까지 7칸 남은 곳. 적이 지나가는 맵이면 길이 진지에 닿는 곳이다."""
         cell = self.snap(gate[0], gate[1])
-        while self.far[cell] > 7:
+        near = lambda c: self.far[c] <= 7 if not self.front else math.hypot(c[0] - self.front[0], c[1] - self.front[1]) <= 5 or self.far[c] <= 7
+        while not near(cell):
             cell = self.step(cell)
         return cell[0] + .5, cell[1] + .5
 
-
 class Unit:
-    __slots__ = ("kind", "owner", "x", "y", "hp", "shield", "max_hp", "max_shield", "order", "off", "vx", "vy", "spec", "still", "energy")
+    __slots__ = ("kind", "owner", "x", "y", "hp", "shield", "max_hp", "max_shield", "order", "off", "vx", "vy", "spec", "still", "energy", "gate", "safe")
 
     def __init__(self, kind, owner, x, y, spec, off):
         self.kind, self.owner, self.x, self.y, self.spec, self.off = kind, owner, x, y, spec, off
         self.hp, self.shield = self.max_hp, self.max_shield = spec["hp"], spec["shield"]
-        self.order, self.vx, self.vy, self.still, self.energy = None, 0.0, 0.0, False, 50.0
+        self.order, self.vx, self.vy, self.still, self.energy, self.gate, self.safe = None, 0.0, 0.0, False, 50.0, 0, False
 
 
 def parse(text):
@@ -98,11 +99,12 @@ class Game:
         self.box["Anywhere"] = [0, 0, design.width, design.height]
         self.deaths, self.switch, self.ore, self.score = {}, {}, dict.fromkeys(range(1, 9), 0), dict.fromkeys(range(1, 9), 0)
         self.countdown, self.time, self.result, self.said = 0, 0.0, {}, []
-        self.spec, self.units, self.boxes_done = {}, {p: [] for p in range(1, 9)}, 0
-        self.rows = {p: self.group(p, rows) for p in [*self.seats, 7, 8]}
+        self.spec, self.units, self.gate = {}, {p: [] for p in range(1, 9)}, 0
+        self.core = self.trig.core
+        self.rows = {p: self.group(p, rows) for p in [*self.seats, *([CORE] if self.core else []), 7, 8]}
         names = {int(i): s["name"] for i, s in design.stats.items()}
         for unit, x, y, owner, _safe in design.units():
-            if unit not in (101, 214) and (owner > 6 or owner in self.seats):
+            if unit not in (101, 214) and (owner > 6 or owner in self.seats or self.core and owner == CORE):
                 self.spawn(names[unit], owner, x / 32, y / 32)
         self.queue, self.held = dict.fromkeys(self.seats), dict.fromkeys(self.seats, 0.0)
         self.goal = dict.fromkeys(self.seats)            # 포탈이나 우리로 걸어가 닿는 때
@@ -112,6 +114,7 @@ class Game:
         self.guns, self.pace = design.slow_guns(), {}      # pace 는 느려진 유닛 → 원래 빠르기에 견준 비율
         self.memory = {gun: now for gun, (now, _late) in self.guns.items()}
         self.users = {gun: [n for i, n in names.items() if design.ground_gun(n) == gun] for gun in self.guns}
+        self.prize = {r["unit"] for r in design.foes.values() if r.get("reward")}
         self.spells, self.kinds = {s["id"]: s for s in design.spells}, {r["unit"]: r["class"] for r in design.foes.values()}
 
     def group(self, me, rows):
@@ -157,6 +160,8 @@ class Game:
             if u in self.units[u.owner]:
                 self.units[u.owner].remove(u)
                 u.hp = 0
+                if dead and u.owner == 8 and u.kind in self.prize:
+                    self.deaths[8, u.kind] = self.deaths.get((8, u.kind), 0) + 1
 
     # --- 트리거 ---
 
@@ -179,6 +184,9 @@ class Game:
         if name == "Bring":
             p, f = self.who(a[0], me), op[a[3]]
             return lambda: f(len(self.find(p, a[1], a[2])), a[4])
+        if name == "Accumulate":
+            f = op[a[1]]
+            return lambda: f(self.ore[self.who(a[0], me)], a[2])
         if name == "Score":
             return lambda: self.score[me] >= 1
         if name == "Countdown Timer":
@@ -210,7 +218,7 @@ class Game:
 
     def present(self, player):
         """맵에 있는 컴퓨터이거나 지금 앉아 있는 사람. 빈자리와 나간 사람 자리에 하는 일은 게임이 무시한다."""
-        return player > 6 or player in self.seats
+        return player > 6 or player in self.seats or self.core is not None and player == CORE
 
     def act(self, me, name, a):
         if name in ("Set Deaths", "Set Resources", "Create Unit") and not self.present(self.who(a[0], me)):
@@ -233,20 +241,24 @@ class Game:
             x, y = self.middle(a[3])
             for _ in range(a[2]):
                 self.spawn(a[1], self.who(a[0], me), x, y, 1.6 if a[2] > 1 else .3)
+                if a[3] == "spawn":
+                    self.units[8][-1].gate = self.gate
         elif name in ("Kill Unit At Location", "Remove Unit At Location"):
             hit = self.find(self.who(a[0], me), a[1], a[3], None if a[2] == "All" else a[2])
             self.note(a[3], self.price(hit) if a[0] == "Player 8" else 0)
-            self.remove(hit)
+            self.remove(hit, dead=name.startswith("Kill"))
         elif name in ("Kill Unit", "Remove Unit"):
             self.remove(self.find(self.who(a[0], me), a[1], "Anywhere"))
         elif name == "Move Location":
             hit = self.find(self.who(a[0], me), a[1], a[2], 1)
             x, y = (hit[0].x, hit[0].y) if hit else self.middle(a[2])
+            if self.spell_of(a[3]):
+                self.cast[a[3][:-1]] = self.cast.get(a[3][:-1], 0) + 1
             x0, y0, x1, y1 = self.box[a[3]]
             w, h = (x1 - x0) / 2, (y1 - y0) / 2
             self.box[a[3]] = [x - w, y - h, x + w, y + h]
             if a[3] == "spawn":
-                self.post = self.ground.posts[int(a[2][4:]) - 1]
+                self.gate = int(a[2][4:]) - 1
         elif name == "Move Unit":
             x, y = self.middle(a[4])
             hit = self.find(self.who(a[0], me), a[1], a[3])
@@ -269,7 +281,7 @@ class Game:
         elif name.startswith("Modify Unit"):
             for u in self.find(self.who(a[0], me), a[1], a[4]):
                 if "Hit" in name:
-                    self.note(a[4], (u.max_hp - u.hp) / 40)
+                    self.note(a[4], (u.max_hp - u.hp if u.owner < 8 else max(0, u.hp - u.max_hp * a[2] / 100)) / 40)
                     u.hp = u.max_hp * a[2] / 100
                 else:
                     u.shield = u.max_shield * a[2] / 100
@@ -282,16 +294,19 @@ class Game:
                     self.pace[kind] = share
                     if share == 1:
                         del self.pace[kind]
+        elif name == "Set Invincibility":
+            for u in self.find(self.who(a[0], me), a[1], a[2]):
+                u.safe = a[3] == "enabled"
         elif name in ("Victory", "Defeat"):
             self.result[me] = name
         elif name == "Display Text Message":
             self.said.append((round(self.time), me, a[1]))
-        elif name not in ("Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Minimap Ping", "Leader Board Kills",
+        elif name not in ("Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Minimap Ping", "Play WAV", "Leader Board Kills",
                           "Leaderboard Computer Players"):
             raise ValueError(f"모의가 모르는 액션입니다: {name}")
 
     def run_triggers(self):
-        for me in [*sorted(self.seats), 7, 8]:
+        for me in [p for p in sorted(self.rows) if self.present(p)]:
             for guards, members in self.rows[me]:
                 if me in self.result:
                     break
@@ -312,7 +327,13 @@ class Game:
 
     def hit(self, a, t):
         s, d = a.spec, t.spec
-        harm = max(.5, s["shot"] - d["armor"]) * FACTOR.get(s["type"], {}).get(d["size"], 1) * s["rate"] * DT
+        shot, kind = (s["up_shot"], s["up_type"]) if d["fly"] else (s["shot"], s["type"])
+        harm = max(.5, shot - d["armor"]) * FACTOR.get(kind, {}).get(d["size"], 1) * s["rate"] * DT
+        if t.safe:                       # 무적인 동안 안 맞은 양이 효과다
+            for one in self.d.spells:
+                if one.get("guard"):
+                    self.effect[one["id"]] = self.effect.get(one["id"], 0) + harm / 40
+            return
         if a.kind in self.pace:          # 같은 무기를 쓰면 주인이 누구든 느려진다. 덜 맞은 양이 효과다
             if a.owner == 8:
                 slow = self.d.slow["id"]
@@ -325,7 +346,7 @@ class Game:
         if t.shield < 0:
             t.hp, t.shield = t.hp + t.shield, 0
         if t.hp <= 0:
-            self.remove([t])
+            self.remove([t], dead=True)
             if a.owner < 7:
                 self.score[a.owner] += 1
 
@@ -357,7 +378,9 @@ class Game:
         u.x, u.y = u.x + (x - u.x) * k, u.y + (y - u.y) * k
 
     def walk(self, u):
-        """길을 따라 진지 쪽으로 간다."""
+        """길을 따라 적이 가는 곳으로 간다. 나는 것은 곧장 간다."""
+        if u.spec["fly"]:
+            return self.step_to(u, *self.middle(self.d.aim))
         left = u.spec["speed"] * DT
         while left > .01:
             x, y = self.ground.step(self.ground.snap(u.x - u.off[0] * .5, u.y - u.off[1] * .5))
@@ -378,7 +401,12 @@ class Game:
         was = {u: (u.x, u.y) for u in foes}
         left = self.value(8, "left")
         stuck = next((u for u in foes if u.still), None) if not left and all(u.still for u in foes) else None
+        if self.core:                    # 지킬 건물도 적이 때린다
+            ours = ours + self.units[CORE]
         near_us, near_foes = self.cells(ours, 6), self.cells(foes, 9)
+        near_ground = self.cells([u for u in foes if not u.spec["fly"]], 9) if any(u.spec["fly"] for u in foes) else near_foes
+        lead = min(foes, key=lambda u: self.ground.far.get(self.ground.snap(u.x, u.y), 0)) if len(self.ground.posts) > 1 else foes[0]
+        self.post = self.ground.posts[lead.gate]           # 가장 가까이 온 무리를 맞으러 간다
         for u in foes:
             u.still = True
             if u.order and u.order[0] == "pull":
@@ -394,7 +422,7 @@ class Game:
                 u.still = False
                 self.walk(u)
         for u in ours:
-            if u.hp <= 0 or u.kind == mage:
+            if u.hp <= 0 or u.kind == mage or not u.spec["speed"]:
                 continue
             if u.kind == "Terran Medic":
                 t, d = self.nearest(u, self.cells([t for t in ours if t.hp < t.max_hp and t.hp > 0 and t is not u], 6), 6)
@@ -404,8 +432,8 @@ class Game:
                 elif t:
                     self.step_to(u, t.x, t.y)
                 continue
-            t, d = self.nearest(u, near_foes, 9)
-            if t and d <= u.spec["reach"]:
+            t, d = self.nearest(u, near_foes if u.spec["up_reach"] else near_ground, 9)
+            if t and d <= (u.spec["up_reach"] if t.spec["fly"] else u.spec["reach"]):
                 self.hit(u, t)
             elif t and math.hypot(t.x - self.post[0], t.y - self.post[1]) < 12:
                 self.step_to(u, t.x, t.y)
@@ -426,13 +454,14 @@ class Game:
 
     def fit(self, squad, row):
         """이번에 오는 적을 상대로 한 부대의 힘. 상성과 부대 힘을 함께 본다."""
-        foes = [(self.d.foes[f]["unit"], n) for f, n in row["foes"].items() if n] + ([(self.d.foes[row["boss"]]["unit"], 1)] if row.get("boss") else [])
+        foes = [(self.d.foes[f]["unit"], n) for f, n in self.d.roster(row).items()]
         total = 0
         for unit, count in squad["units"].items():
             s = self.d.details(unit)
             for foe, n in foes:
                 t = self.d.details(foe)
-                deal = max(.5, s["shot"] - t["armor"]) * FACTOR.get(s["type"], {}).get(t["size"], 1) * s["rate"]
+                shot, kind = (s["up_shot"], s["up_type"]) if t["fly"] else (s["shot"], s["type"])
+                deal = max(.5, shot - t["armor"]) * FACTOR.get(kind, {}).get(t["size"], 1) * s["rate"] if shot else 0
                 total += count * deal * n * t["hp"] ** .5 * (1 + s["reach"] / 12)
         return total * sum(self.d.details(u)["hp"] * n for u, n in squad["units"].items()) ** .5
 
@@ -476,6 +505,14 @@ class Game:
             best = max(best, save / 260)
         if spell.get("hold") or spell.get("send"):
             best = max(best, cover(PRICE, foes) / 11)
+        if spell.get("weaken"):
+            gone = sum(max(0, u.hp - u.max_hp * spell["weaken"][cls[u.kind]] / 100) for u in foes if spell["weaken"].get(cls.get(u.kind)) and there(u))
+            best = max(best, gone / 260)
+        if spell.get("guard"):
+            close = sum(u.spec["shot"] * u.spec["rate"] * max(0, spell["last"] - stop[u]) for u in foes if there(u, 4))
+            best = max(best, close / 260)
+        if spell.get("mint") and foes:
+            best = max(best, 1)
         if spell.get("summon"):
             best = max(best, cover(PRICE, foes, 4) / 12)
         return best
@@ -519,11 +556,13 @@ class Game:
                     self.deaths[me, self.trig.slots[hand]] = slow
         now, later, foes = self.value(me, "now"), self.value(me, "next"), self.units[8]
         self.held[me] = self.held[me] + DT if now and later and foes else 0
-        if self.value(me, "wait") or any(self.value(me, b) for b in ("buy", "cast", "swap")) or self.style == "none" or not mage:
+        if self.value(me, "wait") or any(self.value(me, b) for b in ("cast", *self.d.buttons)) or self.style == "none" or not mage:
             return
         if self.style == "skip" and now and self.d.spells[now - 1] is self.d.slow:
             return self.use(me, now)
-        price = self.d.rules["price"]
+        price = self.d.rules.get("price", 0)
+        if not self.trig.stack:
+            return self.fire(me, mage, foes)
         if not (now and later) and self.ore[me] >= price:
             self.ore[me] -= price
             return self.press(me, "buy")
@@ -550,12 +589,35 @@ class Game:
         else:
             self.step_to(mage, *back)
 
+    def fire(self, me, mage, foes):
+        """누르는 대로 나가는 마법. 생각하는 사람은 값이 될 때를 기다리고, 막 쓰는 사람은 돈이 되면 바로 누른다."""
+        d, r = self.d, self.d.rules
+        back, spots = self.spots(me, mage)
+        kinds = [(f"pick{i}", s["price"], [s]) for i, s in enumerate(d.spells, 1)] if d.choose else [("buy", r["price"], d.spells)]
+        can = [k for k in kinds if self.ore[me] >= k[1]]
+        self.step_to(mage, *back)
+        if not foes or not can:
+            return
+        if self.style == "spam":
+            name, price, some = self.rng.choice(can)
+        else:
+            value = lambda some, at: sum(self.worth(me, s, at) * s.get("weight", 1) for s in some) / sum(s.get("weight", 1) for s in some)
+            good, at, (name, price, some) = max(((value(k[2], s), s, k) for k in can for s in spots), key=lambda g: g[0])
+            rich = min(1, self.ore[me] / (price * 3))
+            if good < (.8 if len(some) == 1 else .6) - .3 * rich:
+                return
+            mage.x, mage.y = mage.x + (at[0] - mage.x) * .6, mage.y + (at[1] - mage.y) * .6
+        self.ore[me] -= price
+        self.press(me, name)
+
     def walk_rooms(self, me, mage):
-        """모이는 곳 → 포탈 → 랜덤 방 → 고른 우리. 걷는 시간만 흉내 낸다."""
+        """모이는 곳 → (상점) → 포탈 → 랜덤 방 → 고른 우리. 걷는 시간만 흉내 낸다."""
         if not mage or self.value(me, "pen"):
             return
+        rooms, shop = self.d.rules["draw"] == "rooms", self.d.rules.get("shop", [])
         if self.goal[me] is None:
-            self.goal[me] = (self.time + 3, "portal")
+            want = next((n for n, item in enumerate(shop, 1) if self.style in ("smart", "skip") and item["gives"] != "spell" and self.ore[me] >= item["price"]), None)
+            self.goal[me] = (self.time + 2, f"shop{want}") if want else (self.time + 3, "portal" if rooms else "room")
         when, place = self.goal[me]
         if self.time < when:
             return
@@ -563,17 +625,19 @@ class Game:
             mage.x, mage.y = self.middle("portal")
             self.goal[me] = (self.time + .5, "room")
         elif place == "room":
-            room = next((r for r in range(1, len(self.d.places["rooms"]) + 1) if self.find(me, mage.kind, f"room{r}")), None)
+            room = next((r for r in range(1, len(self.d.places["rooms"]) + 1) if self.find(me, mage.kind, f"room{r}")), None) if rooms else 1
             if room:
                 k = self.choose_pen(me, room)
                 self.goal[me] = (self.time + 3, f"pen{room}{k}")
         else:
             mage.x, mage.y = self.middle(place)
+            if place.startswith("shop"):
+                self.goal[me] = (self.time + 2, "portal" if rooms else "room")
+                return
             self.pens[place] = self.pens.get(place, 0) + 1
-            self.goal[me] = (self.time + 5, "portal")
+            self.goal[me] = (self.time + 5, "portal" if rooms else "room")
 
     def use(self, me, number):
-        self.cast[self.d.spells[number - 1]["id"]] = self.cast.get(self.d.spells[number - 1]["id"], 0) + 1
         self.press(me, "cast")
 
     def press(self, me, name):

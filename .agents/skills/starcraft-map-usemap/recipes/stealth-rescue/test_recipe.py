@@ -27,6 +27,7 @@ import scmap  # noqa: E402
 import watch  # noqa: E402
 
 EXAMPLES = ("lab", "jungle")
+ALL = (*EXAMPLES, "prison", "castle")
 SCRIPTS = os.path.join(HERE, "..", "..", "scripts")
 STATS = recipe.unit_stats()
 _lands = {}
@@ -95,6 +96,8 @@ class Player:
             self.W.run(.4)
         if "pickup" in a:
             self.go(f"spot {i}.{self.get(f'spot {i}') - 1}", who)
+        if a["kind"] == "steal":
+            self.go(f"loot {i}.{self.get(f'loot {i}') - 1}", who)
 
     def leave(self, i, who=1):
         self.go(f"out {i}", who, sum(self.d["lift"]) + 1)
@@ -170,7 +173,7 @@ class Rules(unittest.TestCase):
 
     def test_death_return_and_defeat(self):
         p = Player("lab")
-        lives = p.d["lives"][0]
+        lives = p.d["lives"]
         for left in range(lives, 0, -1):
             self.assertEqual(p.my("lives"), left)
             p.W.kill(p.units())
@@ -190,7 +193,7 @@ class Rules(unittest.TestCase):
 
     def test_one_dead_player_does_not_end_it_for_others(self):
         p = Player("lab", 2)
-        for _ in range(p.d["lives"][1] + 1):
+        for _ in range(p.d["lives"] + 1):
             p.W.kill(p.units(1))
             p.W.run(5)
         self.assertEqual((p.my("out", 1), p.W.end), (1, {}))
@@ -232,7 +235,7 @@ class Rules(unittest.TestCase):
             for seats in ((3,), (6,), (2, 5), (1, 4, 6)):
                 with self.subTest(name=name, seats=seats):
                     p = Player(name, seats)
-                    self.assertEqual({p.my("lives", s) for s in seats}, {p.d["lives"][len(seats) - 1]})
+                    self.assertEqual({p.my("lives", s) for s in seats}, {p.d["lives"]})
                     p.W.run(40)
                     self.assertEqual(p.W.end, {})
                     for s in seats:
@@ -243,7 +246,7 @@ class Rules(unittest.TestCase):
     def test_everyone_down_ends_it_without_the_empty_seats(self):
         p = Player("lab", (3, 5))
         p.W.leave("Player 3")
-        for _ in range(p.d["lives"][1] + 1):
+        for _ in range(p.d["lives"] + 1):
             p.W.kill(p.units(5))
             p.W.run(5)
         self.assertEqual(p.W.end, {"Player 5": "Defeat"})
@@ -342,15 +345,19 @@ class Rules(unittest.TestCase):
             trails.append(tuple(trail))
         self.assertEqual(len(set(trails)), 3)
 
-    def test_strength_follows_the_number_of_people(self):
-        def crowd(n):
-            p = Player("lab", n)
-            p.until(len(p.P.areas) - 1)
+    def test_same_foes_whatever_the_crowd(self):
+        """인원수 보정은 꺼져 있다. scale 을 적고 표를 주면 켜진다."""
+        def crowd(n, change=None):
+            p = Player("lab", n, change=change)
             p.W.run(1)
-            return len([u for u in p.W.units if u.who == "Player 7"]), p.W.find("Player 7", p.P.boss[len(p.P.areas) - 1].type, "")[0].hp
-        one, six = crowd(1), crowd(6)
-        self.assertLess(one[0], six[0])
-        self.assertLess(one[1], six[1])
+            return len([u for u in p.W.units if u.who == "Player 7"]), p.my("lives")
+        self.assertEqual(crowd(1), crowd(6))
+
+        def scaled(d):
+            d.update(scale="사람이 많으면 적도 많게", lives=[5, 4, 3, 2, 1, 0])
+            d["areas"][0]["guards"][0]["count"] = [1, 1, 2, 2, 3, 3]
+        one, six = crowd(1, scaled), crowd(6, scaled)
+        self.assertEqual((six[0] - one[0], one[1], six[1]), (2, 5, 0))
 
     def test_variables_never_overlap(self):
         for name in EXAMPLES:
@@ -366,7 +373,7 @@ class Rules(unittest.TestCase):
                 with self.subTest(name=name, people=people):
                     p = Player(name, people)
                     p.W.run(120)
-                    self.assertEqual((p.W.end, len(p.units()), p.my("lives")), ({}, 1, p.d["lives"][people - 1]))
+                    self.assertEqual((p.W.end, len(p.units()), p.my("lives")), ({}, 1, p.d["lives"]))
 
     def test_refuses_variables_in_empty_seats(self):
         extra = 'Trigger("Player 1"){\nConditions:\n\tDeaths("Player 10", "Terran Academy", Exactly, 0);\n\nActions:\n\tVictory();\n}'
@@ -381,6 +388,198 @@ class Rules(unittest.TestCase):
         self.assertEqual(p.my("lives"), before + 1)
         with self.assertRaises(ValueError):
             Player("lab", extra="{칸:없는것}")
+
+
+class Paths(unittest.TestCase):
+    """갈림길, 경보, 드론, 시간 제한 같은 고르는 규칙."""
+
+    def ride(self, p, name, who=1):
+        p.go(name, who, sum(p.d["lift"]) + 1)
+
+    def test_fork_and_back(self):
+        """숙소 쪽 갈림길로 가고, 카드를 가지러 갔다가 운동장으로 돌아와 앞으로 간다."""
+        p = Player("prison", (2,), change=lambda d: d["alarm"].update(near=1))
+        n, me = p.P.no, 2
+        area = lambda: p.P.areas[p.my("area", me) - 1]["id"]
+        self.ride(p, f"out {n['cell']}", me)
+        self.ride(p, f"door {n['block']}.0", me)
+        self.assertEqual(area(), "bunk")
+        self.ride(p, f"out {n['bunk']}", me)
+        self.ride(p, f"out {n['yard']}", me)
+        self.assertEqual(area(), "yard")                         # 카드 없이는 못 간다
+        self.assertIn(rules.esc(p.d["text"]["locked"]), p.W.said["Player 2"])
+        self.ride(p, f"door {n['yard']}.0", me)
+        self.assertEqual(area(), "control")
+        p.solve(n["control"], me)
+        self.assertEqual(p.get(f"done {n['control']}"), 1)
+        self.ride(p, f"out {n['control']}", me)
+        self.assertEqual(area(), "yard")
+        self.ride(p, f"out {n['yard']}", me)
+        self.assertEqual(area(), "ward")
+
+    def test_hub_takes_any_order(self):
+        for order in (["dungeon", "library"], ["library", "chapel", "dungeon"]):
+            with self.subTest(order=order):
+                p = Player("castle", (4,))
+                n, me = p.P.no, 4
+                hall, doors = n["hall"], {x["to"]: x["name"] for x in p.P.exits(n["hall"])}
+                p.solve(n["moat"], me); self.ride(p, f"out {n['moat']}", me)
+                p.solve(n["armory"], me); self.ride(p, f"out {n['armory']}", me)
+                for k in order:
+                    self.assertEqual(p.my("area", me), hall + 1)
+                    self.ride(p, doors[n[k]], me)
+                    self.assertEqual(p.my("area", me), n[k] + 1)
+                    p.solve(n[k], me)
+                    self.ride(p, f"out {n[k]}", me)
+                self.ride(p, f"out {hall}", me)
+                for k in ("vault", "sewer"):
+                    self.assertEqual(p.my("area", me), n[k] + 1, k)
+                    p.solve(n[k], me)
+                    self.ride(p, f"out {n[k]}", me)
+                p.W.run(6)
+                self.assertEqual(p.W.end, {"Player 4": "Victory"})
+
+    def test_all_aboard(self):
+        """모두 타야 이기는 맵. 재투입이 끝난 사람과 나간 사람은 안 기다린다."""
+        def solo(d):
+            d["areas"] = [d["areas"][0], d["areas"][-1]]
+            d.pop("need"), d.pop("hostage")
+        p = Player("prison", (1, 2, 3), change=solo)
+        for who in (1, 2, 3):
+            self.ride(p, "out 0", who)
+        self.ride(p, "out 1", 1)
+        self.assertEqual(p.W.end, {})
+        self.assertIn(rules.esc(p.d["text"]["team"]), p.W.said["Player 1"])
+        p.W.leave("Player 3")
+        self.ride(p, "out 1", 2)
+        for who in (1, 2):
+            p.go("out 1", who, .1)
+        p.W.run(sum(p.d["lift"]) + 7)
+        self.assertEqual(p.W.end, {"Player 1": "Victory", "Player 2": "Victory"})
+
+    def near(self, p, i, who=1):
+        """경비 하나를 사람 곁에 붙인다."""
+        guard = next(u for u in p.W.units if u.who == "Player 7" and p.W.inside(u, f"zone {i}"))
+        guard.at, guard.goal = p.units(who)[0].at, None
+        return guard
+
+    def test_alarm_brings_backup_and_calms_down(self):
+        p = Player("prison", (1,))
+        p.go("out 0", seconds=0)
+        p.W.units = [u for u in p.W.units if u.who != "Player 7" or u is self.near(p, 0)][:]
+        p.W.cycle(); p.W.cycle()
+        self.assertEqual((p.get("rings"), len(p.W.find("Player 7", p.P.backup.type, ""))), (1, 1))
+        self.assertIn(rules.esc(p.d["text"]["alarm"].replace("{수}", str(p.d["alarm"]["limit"] - 1))), p.W.said["Player 1"])
+        self.assertGreater(p.get("alert 0"), 0)
+        for u in p.units():
+            u.at = p.W.middle("in 0")
+        p.W.units = [u for u in p.W.units if u.who != "Player 7" or u.kind == p.P.backup.type]
+        p.W.run(p.d["alarm"]["last"] + 14)
+        self.assertEqual((p.get("alert 0"), len(p.W.find("Player 7", p.P.backup.type, ""))), (0, 0))      # 돌아가 사라진다
+        self.assertIn(rules.esc(p.d["text"]["calm"]), p.W.said["Player 1"])
+
+    def test_alarm_locks_the_lift_and_counts_to_defeat(self):
+        p = Player("prison", (1,), change=lambda d: d["alarm"].update(limit=2))
+        i = 0
+        p.W.deaths[p.R.slot("alert 0")] = 999                    # 울리는 중에는 못 탄다
+        p.go("out 0", seconds=sum(p.d["lift"]) + 1)
+        self.assertEqual(p.my("area"), 1)
+        p.W.deaths[p.R.slot("alert 0")] = 0
+        for _ in range(2):
+            p.W.deaths[p.R.slot("alert 0")] = 0
+            for u in p.units():
+                u.at = p.W.middle("in 0")
+            self.near(p, i)
+            p.W.cycle(); p.W.cycle()
+        p.W.run(6)
+        self.assertEqual(p.W.end, {"Player 1": "Defeat"})
+        self.assertIn(rules.esc(p.d["text"]["lose_alarm"]), p.W.said["Player 1"])
+
+    def test_alarm_when_a_guard_or_a_friend_falls(self):
+        p = Player("castle", (1,))
+        guard = next(u for u in p.W.units if u.kind == p.P.guards["watch"].type)
+        p.W.kill([guard])
+        p.W.run(.5)
+        self.assertEqual(p.get("rings"), 1)
+        p.W.deaths[p.R.slot("alert 0")] = 0
+        p.W.kill(p.units())
+        p.W.run(.5)
+        self.assertEqual(p.get("rings"), 2)
+
+    def test_drone_rings_only_while_it_hovers(self):
+        p = Player("prison", (1,))
+        i = p.P.no["vent"]
+        self.ride(p, "out 0"); self.ride(p, "out 1")
+        self.assertEqual(p.my("area"), i + 1)
+        e, seen = p.P.areas[i]["eyes"][0], set()
+        for _ in range(round((e["on"] + e["off"]) * 2 / replay.STEP)):
+            p.W.cycle()
+            up = bool(p.W.find("Player 8", p.d["props"]["drone"], "", f"eye {i}.0"))
+            lit = 2 <= p.get(f"eye {i}.0") <= rules.cyc(e["on"])
+            seen.add((up, lit))
+            if lit:
+                self.assertTrue(up)                              # 걸릴 때는 늘 눈에 보인다
+        self.assertIn((False, False), seen)
+        while p.get(f"eye {i}.0") <= rules.cyc(e["on"]) + 1:
+            p.W.cycle()
+        before = p.get("rings")
+        p.go(f"eye {i}.0", seconds=.2)
+        self.assertEqual(p.get("rings"), before)
+        p.W.run(e["off"] + 1)
+        self.assertGreater(p.get("rings"), before)
+
+    def test_deadly_drone(self):
+        def deadly(d):
+            d["text"]["eye"] = "{빨강}탔습니다."
+            next(a for a in d["areas"] if a["id"] == "vent")["eyes"][0]["does"] = "죽음"
+        p = Player("prison", (1,), change=deadly)
+        i = p.P.no["vent"]
+        self.ride(p, "out 0"); self.ride(p, "out 1")
+        p.go(f"eye {i}.0", seconds=7)
+        self.assertEqual(p.my("lives"), p.d["lives"] - 1)
+
+    def test_lure_and_extra_life(self):
+        p = Player("castle", (1,), change=lambda d: (d["areas"][0].update(lures=[[9, 27]], extra=[[31, 27]]), d["props"].update(lure="Zerg Beacon", lure_name="종"), d["text"].update(lure="{노랑}종")))
+        lives = p.my("lives")
+        p.go("extra 0.0")
+        self.assertEqual(p.my("lives"), lives + 1)
+        p.go("in 0"); p.go("extra 0.0")
+        self.assertEqual(p.my("lives"), lives + 1)               # 한 사람이 한 번
+        p.go("lure 0.0", seconds=.1)
+        p.go("in 0", seconds=.1)
+        guards = [u for u in p.W.units if u.who == "Player 7"]
+        self.assertTrue(guards and all(u.goal == p.W.middle("lure 0.0") for u in guards))
+
+    def test_escape_clock(self):
+        p = Player("prison", (1,), change=lambda d: d["escape"].update({"from": "cell", "clock": 30}))
+        self.assertIn(rules.esc(p.d["escape"]["say"]), p.W.said["Player 1"])
+        p.W.run(12)
+        self.assertEqual(p.W.end, {})
+        p.W.run(12)
+        self.assertEqual(p.W.end, {"Player 1": "Defeat"})
+        self.assertIn(rules.esc(p.d["text"]["lose_time"]), p.W.said["Player 1"])
+
+    def test_boss_gets_angry_with_time(self):
+        p = Player("castle", (1,))
+        i, r = p.P.no["vault"], p.P.areas[p.P.no["vault"]]["boss"]["rage"]
+        p.W.deaths[p.R.slot(f"reach {i}")] = 1
+        p.W.run(r["after"] - 5)
+        self.assertEqual(len(p.W.find("Player 7", p.P.dog.type, "", f"zone {i}")), 0)
+        p.W.run(6)
+        self.assertEqual(len(p.W.find("Player 7", p.P.dog.type, "", f"zone {i}")), r["call"])
+
+    def test_steady_patrol_keeps_its_order(self):
+        p = Player("prison", (1,))
+        k = next(k for k, row in enumerate(p.P.patrols) if row[5] and row[0] == p.P.no["yard"] or row[5])
+        u = next(u for u in p.W.units if u.kind == p.P.patrols[k][1].type and p.W.inside(u, f"zone {p.P.patrols[k][0]}"))
+        stops = []
+        for _ in range(900):
+            p.W.cycle()
+            here = [j for j in range(len(p.P.patrols[k][2])) if p.W.inside(u, f"node {k}.{j}")]
+            if here and (not stops or stops[-1] != here[0]):
+                stops.append(here[0])
+        n = len(p.P.patrols[k][2])
+        self.assertTrue(len(stops) > 3 and all((b - a) % n == 1 for a, b in zip(stops, stops[1:])), stops)
 
 
 class Design(unittest.TestCase):
@@ -417,18 +616,21 @@ class Design(unittest.TestCase):
 
     def test_wrong_cast(self):
         self.bad(lambda d: d["dog"].update(unit="Terran Marine"), "이미 씁니다")
-        self.bad(lambda d: d["guards"]["watch"].update(unit="Terran Goliath"), "guards.watch", "알아채는 거리")
-        self.bad(lambda d: d["forms"][0].update(unit="Infested Duran"), "무기가 없는 유닛")
-        self.bad(lambda d: d["forms"][4].update(unit="Aldaris (Templar)"), "하늘을 못 쏩니다")
-        self.bad(lambda d: d["forms"][3].update(unit="Hunter Killer (Hydralisk)"), "저격수의", "길어야")
+        self.bad(lambda d: d["guards"]["watch"].update(unit="Terran Ghost"), "guards.watch", "알아챕니다")
+        self.bad(lambda d: d["forms"][0].update(unit="Infested Duran"), "damage 를 적고")
+        self.bad(lambda d: d["forms"][4].update(unit="Aldaris (Templar)"), "하늘을 쏘는 무기")
+        self.bad(lambda d: d["hostage"].update(unit="Terran SCV"), "일꾼")
         self.bad(lambda d: next(a for a in d["areas"] if a.get("boss", {}).get("style") == "fake")["boss"].update(fake="Terran Ghost"), "그림이 같은 짝", name="jungle")
 
     def test_boss_that_dies_at_once(self):
-        self.bad(lambda d: d["areas"][-1]["boss"].update(share=[16, 16, 16, 16, 16, 16]), "만에 죽습니다", "6명")
+        self.bad(lambda d: d["areas"][-1]["boss"].update(hp=100), "만에 죽습니다", "3명")
 
     def test_wrong_flow(self):
-        self.bad(lambda d: d["areas"].pop(0), "areas[0]", name="jungle")
-        self.bad(lambda d: d["areas"].append(d["areas"].pop(0)), "areas 의 마지막")
+        self.bad(lambda d: d["areas"][3].update(need=["roof"]), "갇히는 길")
+        self.bad(lambda d: next(a for a in d["areas"] if a["id"] == "yard").pop("doors"), "못 들어가는 구역", name="prison")
+        self.bad(lambda d: next(a for a in d["areas"] if a["id"] == "hall").pop("need"), "갇히는 길", name="castle")     # 동료를 안 구하고 앞으로 가 버릴 수 있다
+        self.bad(lambda d: d.update(lives=[4, 3, 2, 1, 1, 1]), "보정은 사용자가 바랄 때만")
+        self.bad(lambda d: d["areas"][-1].update(next="gate"), "나가는 승강기가 없습니다")
         self.bad(lambda d: d["areas"][1]["guards"][1].update(who="watch"), "who 가 저마다 달라야")
         self.bad(lambda d: d["areas"][0]["guards"][0].update(nodes=[[5, 20], [9, 8]]), "들어오자마자")
         self.bad(lambda d: d["areas"][0].update(at=[40, 98]), "겹칩니다")
@@ -466,11 +668,90 @@ class Design(unittest.TestCase):
         self.assertFalse(re.findall("[가-힣]+", R.build() + recipe.briefing(d, R)))
 
 
+def cut(d, *drop):
+    """구역을 빼고 앞뒤를 잇는다."""
+    d["areas"] = [a for a in d["areas"] if a["id"] not in drop and a["kind"] not in drop]
+    rescue = sum(a["kind"] == "hostage" for a in d["areas"])
+    d.pop("need", None)
+    if rescue:
+        d["need"] = rescue
+
+
+def three_strikes(d):
+    d["alarm"] = {"near": 1, "last": 10, "limit": 3, "count": 2, "backup": {"unit": "Terran Ghost", "name": "증원", "hp": 60, "damage": 8}}
+    d["text"].update(alarm="{빨강}경보!{기본} {흰색}{수}번{기본} 남았습니다.", calm="{초록}조용해졌습니다.", lose_alarm="{빨강}너무 많이 들켰습니다.")
+
+
+def twice(d):
+    wire = next(a for a in d["areas"] if a["kind"] == "missile")
+    cut(d, "hostage", "boss", "mines")
+    d["areas"].insert(1, {**copy.deepcopy(wire), "id": "wire2", "at": [0, 0]})
+
+
+def puzzle(d):
+    for a in d["areas"]:
+        for g in a.get("guards", []):
+            g.update(order="차례", beat=3)
+    d["bend"] = {"memorize": "정해진 길을 도는 경비를 보고 외우는 퍼즐로"}
+
+
+def caught(d):
+    cut(d, *[a["id"] for a in d["areas"][:7]])
+    d["areas"][0].pop("strip")
+
+
+def easy(d):
+    d.update(difficulty="쉬움", lives=6)
+    for g in [*d["guards"].values(), d["dog"], *(a["boss"] for a in d["areas"] if "boss" in a)]:
+        g["damage"] = round(g["damage"] * .7)
+
+
+def brutal(d):
+    d.update(difficulty="아주 어려움", lives=0)
+
+
+REQUESTS = {                                       # 사용자가 할 법한 말 → (바탕 설계, 고치는 것). 코드는 안 고친다
+    "보스 없이 숨기만 하게": ("jungle", lambda d: cut(d, "boss")),
+    "지뢰밭은 빼 줘": ("lab", lambda d: cut(d, "mines")),
+    "미사일은 두 번 나오게": ("lab", twice),
+    "세 번 들키면 지게": ("jungle", three_strikes),
+    "정해진 길을 도는 경비를 보고 외우는 퍼즐로": ("jungle", puzzle),
+    "붙잡힌 채 지뢰밭에서 시작하게": ("lab", caught),
+    "둘이서만 하는 짧은 맵으로": ("jungle", lambda d: (cut(d, *[a["id"] for a in d["areas"][5:]]), d.update(players=2, crew=2, minutes=3))),
+    "길 안내 없이 스스로 찾게": ("prison", lambda d: d.update(lead=[0, 0])),
+    "은신을 쓰게 해 줘": ("lab", lambda d: (d["forms"][1].update(unit="Sarah Kerrigan (Ghost)"), next(a for a in d["areas"] if a["id"] == "hall")["boss"].update(unit="Infested Duran"), d.update(skills=["은신"]))),
+    "보스가 오래 끌면 사나워지게": ("lab", lambda d: d["areas"][-1]["boss"].update(rage={"after": 40, "pace": 1.5, "call": 2})),
+    "모두 모여야 끝나게": ("lab", lambda d: (d.update(win="모두"), d["text"].update(team="{노랑}동료를 기다립니다."))),
+    "사람이 많으면 적도 늘게": ("lab", lambda d: (d.update(scale="여럿이면 더 어렵게"), d["areas"][0]["guards"][0].update(count=[1, 1, 1, 2, 2, 3]))),
+    "누구나 깨는 쉬운 맵으로": ("lab", easy),
+    "아주 어렵게": ("prison", brutal),
+}
+
+
+class Requests(unittest.TestCase):
+    """말로 부탁한 것이 설계만 고쳐서 되고, 끝까지 가진다."""
+
+    def test_design_alone_is_enough(self):
+        for say, (name, change) in REQUESTS.items():
+            with self.subTest(say):
+                d = design(name)
+                change(d)
+                self.assertEqual(form.shape(d) or form.judge(d, STATS), [])
+                P = form.Plan(d, STATS)
+                self.assertLess(len(rules.places(P)), recipe.PLACES)
+                self.assertTrue(replay.parse(rules.Rules(P).build()))
+                if name != "prison":                             # 갈림길이 없는 설계는 처음부터 끝까지 가 본다
+                    p = Player(name, (2,), change=change)
+                    p.until(len(P.areas), 2)
+                    p.W.run(6)
+                    self.assertEqual(p.W.end, {"Player 2": "Victory"})
+
+
 class Ground(unittest.TestCase):
     def test_examples(self):
-        for name in EXAMPLES:
+        for name in ALL:
             P, land, W = survey(design(name))
-            self.assertEqual(recipe.terrain_faults(P, land, W), [])
+            self.assertEqual(recipe.terrain_faults(P, land, W)[0], [])
 
     def test_walls_hide(self):
         P, land, W = survey(design("lab"))
@@ -482,13 +763,27 @@ class Ground(unittest.TestCase):
     def test_every_tileset_keeps_rooms_apart(self):
         """타일셋 여덟 가지에서 방이 새지 않고 벽이 시야를 가린다. 셋씩만 본다."""
         for t in (0, 3, 6):
-            d = {"map": {"size": [64, 64], "tileset": t, "seed": 2, "ground": [[ground.SETS[t][3][0], .3]]},
+            d = {"map": {"size": [64, 64], "tileset": t, "style": "붓", "seed": 2, "ground": [[ground.SETS[t][3][0], .3]]},
                  "areas": [{"at": [2, 2], "size": [28, 28], "floor": [["b", 2, 2, 24, 24]], "cover": [[11, 12, 6, 4]]}, {"at": [32, 2], "size": [30, 28], "floor": [["o", 16, 14, 11, 10]]}]}
             with tempfile.TemporaryDirectory() as tmp:
                 land = ground.Land(recipe.dig(os.path.join(tmp, os.path.basename(tmp) + ".scx"), d), scmap, d)
             a, b = land.pool(8, 16), land.pool(48, 16)
             self.assertTrue(a and b and not a & b, ground.SETS[t][0])
             self.assertFalse(land.sees((8, 16), (24, 16)), ground.SETS[t][0])
+
+
+    def test_square_rooms_in_every_tileset(self):
+        """네모 방. 벽이 새지 않고 시야를 가리며, 구덩이는 막되 가리지 않는다."""
+        for t in sorted(ground.WALLS):
+            d = {"map": {"size": [64, 64], "tileset": t, "style": "네모", "outside": "검정", "seed": 3, "ground": [[ground.SETS[t][3][0], .4]]},
+                 "areas": [{"at": [2, 2], "size": [28, 28], "floor": [["b", 2, 2, 24, 22]], "cover": [[12, 4, 2, 6]], "pit": [[10, 14, 8, 4]]}, {"at": [32, 2], "size": [28, 28], "floor": [["b", 2, 2, 24, 22]]}]}
+            with tempfile.TemporaryDirectory() as tmp:
+                land = ground.Land(recipe.dig(os.path.join(tmp, os.path.basename(tmp) + ".scx"), d), scmap, d)
+            a, b = land.pool(6, 8), land.pool(38, 8)
+            self.assertEqual((len(a), len(b)), (24 * 22 - 2 * 6 - 8 * 4, 24 * 22), ground.SETS[t][0])
+            self.assertFalse(land.sees((8, 8), (24, 8)), ground.SETS[t][0])          # 벽 너머
+            self.assertTrue(land.sees((8, 18), (24, 18)), ground.SETS[t][0])         # 구덩이 너머
+            self.assertFalse((14, 17) in a)
 
 
 class Refuse(unittest.TestCase):
@@ -498,7 +793,7 @@ class Refuse(unittest.TestCase):
         d = design(name)
         change(d)
         P, land, W = survey(d)
-        return "\n".join(recipe.terrain_faults(P, land, W))
+        return "\n".join(sum(recipe.terrain_faults(P, land, W), []))
 
     def test_blocked_road(self):
         self.assertIn("걸어서 못 갑니다", self.faults(lambda d: area(d, "sneak").update(cover=[[18, 2, 4, 12]])))
@@ -530,7 +825,7 @@ class Refuse(unittest.TestCase):
         d = design(name)
         change(d)
         P, land, W = survey(d)
-        games, low, high = watch.GOALS[key]
+        games, low, high = watch.goals(d)[key]
         won = watch.rate(watch.measure(P, W, key[1], key[0], 16))
         return won, low, high
 
@@ -538,14 +833,14 @@ class Refuse(unittest.TestCase):
         def soft(d):
             for g in [*d["guards"].values(), d["dog"], *(a["boss"] for a in d["areas"] if "boss" in a)]:
                 g["damage"] = 1
-        won, _low, high = self.judge(soft, (1, "careful"))
+        won, _low, high = self.judge(soft, (3, "careful"))
         self.assertGreater(won, high)
 
     def test_too_hard(self):
         def cruel(d):
             for g in d["guards"].values():
                 g["damage"] *= 5
-        won, low, _high = self.judge(cruel, (1, "careful"))
+        won, low, _high = self.judge(cruel, (3, "careful"))
         self.assertLess(won, low)
 
     def test_command_line_refuses_and_leaves_no_map(self):
@@ -564,15 +859,19 @@ class Refuse(unittest.TestCase):
 
 class Level(unittest.TestCase):
     def test_examples(self):
-        for name in EXAMPLES:
+        for name in ALL:
             P, _land, W = survey(design(name))
-            report, bad = watch.judge(P, W)
+            report, bad, _tips = watch.judge(P, W)
             self.assertEqual(bad, [], f"{name}\n{report}")
 
 
 class Map(unittest.TestCase):
     def test_build_and_reread(self):
-        name = "jungle"
+        for name in ("jungle", "prison"):
+            with self.subTest(name=name):
+                self.build(name)
+
+    def build(self, name):
         d = design(name)
         P = form.Plan(d, STATS)
         with tempfile.TemporaryDirectory() as tmp:
@@ -585,6 +884,7 @@ class Map(unittest.TestCase):
             self.assertNotIn("Memory", cli.trigger_text())         # EUD 를 쓰지 않는다
             self.assertEqual(len(replay.parse(cli.trigger_text().replace("\r", ""))), len(replay.parse(rules.Rules(P).build())))
             have = collections.Counter(u["owner"] for u in cli.units() if u["type_name"] != "Start Location")
+            self.assertEqual(len([u for u in cli.units() if u["type_name"] == "Start Location"]), d["players"] + 2)
             self.assertEqual(set(have), {8})                       # 요원과 적은 모두 트리거가 만든다. 없는 사람의 유닛이 남지 않는다
 
     def test_other_units_and_extras(self):

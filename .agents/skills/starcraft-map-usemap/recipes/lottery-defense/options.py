@@ -22,8 +22,8 @@ RESALE = .5                          # 복권을 긁어 되판 돈은 미네랄 
 
 # (빼도 되는가, 꼴). NOTES.md 의 "선택 항목" 표와 같아야 한다(테스트가 본다)
 FIELDS = {
-    "cut": {"cost": (0, list), "percent": (0, int), "uses": (0, int), "rest": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)},
-    "eud_haste": {"cost": (0, list), "cooldown": (0, list), "rest": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)},
+    "cut": {"cost": (0, int), "percent": (0, int), "uses": (0, int), "rest": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)},
+    "eud_haste": {"cost": (0, int), "cooldown": (0, list), "rest": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)},
     "sell": {"prices": (0, dict), "keep": (0, int), "stay": (0, int), "unit": (0, str), "at": (0, list), "text": (0, dict)}}
 # 글 → 쓸 수 있는 칸
 TEXTS = {
@@ -67,9 +67,8 @@ def shape(options):
             yield f"{here}.{k}: 모르는 칸입니다. 쓸 수 있는 칸: {', '.join(FIELDS[name])}"
         if isinstance(x.get("at"), list) and not (len(x["at"]) == 2 and all(map(number, x["at"]))):
             yield f"{here}.at: [x, y] 로 적습니다"
-        for k in ("cost", "cooldown"):
-            if isinstance(x.get(k), list) and any(type(v) is not int for v in x[k]):
-                yield f"{here}.{k}: 정수의 목록이어야 합니다"
+        if isinstance(x.get("cooldown"), list) and any(type(v) is not int for v in x["cooldown"]):
+            yield f"{here}.cooldown: 정수의 목록이어야 합니다"
         if isinstance(x.get("prices"), dict) and any(type(v) is not int for v in x["prices"].values()):
             yield f"{here}.prices: 역할마다 값(정수)을 적습니다"
         if isinstance(x.get("text"), dict):
@@ -93,7 +92,7 @@ def box(x):
 
 def say(c, name, key, /, **kw):
     x = c.options[name]
-    costs = lambda: "·".join(map(str, x["cost"]))                # 사람 수마다의 값. 중립 미네랄의 양은 트리거로 못 바꿔서 이름에 모두 적는다
+    costs = lambda: "·".join(map(str, dict.fromkeys(c.price(name, k) for k in c.cases())))     # 보정을 켜면 사람 수마다의 값을 모두 적는다
     base = {"cut": lambda: {"costs": costs(), "percent": x["percent"], "uses": x["uses"]},
             "sell": lambda: {"keep": x["keep"], "range": "~".join(map(str, sorted({min(x["prices"].values()), max(x["prices"].values())})))},
             "eud_haste": lambda: {"costs": costs(), "levels": len(x["cooldown"]), "faster": faster(x["cooldown"][-1])}}[name]()
@@ -101,9 +100,9 @@ def say(c, name, key, /, **kw):
 
 
 def start_lines(c, seats):
-    """시작하자마자 더 알릴 글. 깎기 값은 사람 수마다 다르다."""
+    """시작하자마자 더 알릴 글."""
     if "cut" in c.options:
-        yield say(c, "cut", "start", cost=c.options["cut"]["cost"][seats - 1])
+        yield say(c, "cut", "start", cost=c.price("cut", seats))
         yield say(c, "cut", "heal")
     if "eud_haste" in c.options:
         yield say(c, "eud_haste", "start", cost=price(c, seats, 0))
@@ -137,7 +136,7 @@ def faster(percent):
 
 def price(c, seats, level):
     """level 단계에서 다음 단계를 살 때의 미네랄. n번째는 첫 값의 n배다."""
-    return c.options["eud_haste"]["cost"][seats - 1] * (level + 1)
+    return c.price("eud_haste", seats) * (level + 1)
 
 
 def base_cooldowns(c):
@@ -192,12 +191,12 @@ def by_price(c):
 def resale(c, t):
     """복권 t 를 긁어 나온 유닛을 모두 되팔 때 시민 한 명당 받는 미네랄."""
     prices = c.options["sell"]["prices"]
-    return sum(prices.get(role, 0) * n for what, role, n in map(design.prize, t["slots"]) if what == "unit") / len(t["slots"]) / t["cost"]
+    return sum(prices.get(role, 0) * n * m for k, m in design.slots(t).items() for what, role, n in [design.prize(k)] if what == "unit") / design.size(t) / t["cost"]
 
 
 def ore(t):
     """복권 t 에서 시민 한 명당 나오는 미네랄."""
-    return sum(n for what, _, n in map(design.prize, t["slots"]) if what == "minerals") / len(t["slots"]) / t["cost"]
+    return sum(n * m for k, m in design.slots(t).items() for what, _, n in [design.prize(k)] if what == "minerals") / design.size(t) / t["cost"]
 
 
 # --- 값과 글 ---
@@ -236,9 +235,8 @@ def _marker(c, name):
 
 
 def _cut(c, x):
-    cost = x["cost"]
-    if len(cost) != c.players or sorted(cost) != cost or not all(1 <= v <= 5000 for v in cost):
-        yield f"options.cut.cost: 1명~{c.players}명일 때의 미네랄 {c.players}개입니다 (1~5000, 사람이 늘 때 줄지 않게)"
+    if not 1 <= x["cost"] <= 5000:
+        yield "options.cut.cost: 미네랄 1~5000 입니다"
     if not 20 <= x["percent"] <= 40:
         yield "options.cut.percent: 20~40 입니다. 이 체력으로 맞추는 것이라 높으면 많이 맞은 적이 도리어 회복되고, 낮으면 한 번에 다 잡힙니다"
     if not 1 <= x["uses"] <= 5:
@@ -248,9 +246,9 @@ def _cut(c, x):
 
 
 def _haste(c, x):
-    cost, cool = x["cost"], x["cooldown"]
-    if len(cost) != c.players or sorted(cost) != cost or not all(1 <= v <= 5000 for v in cost):
-        yield f"options.eud_haste.cost: 1명~{c.players}명일 때 첫 단계의 미네랄 {c.players}개입니다 (1~5000, 사람이 늘 때 줄지 않게)"
+    cool = x["cooldown"]
+    if not 1 <= x["cost"] <= 5000:
+        yield "options.eud_haste.cost: 첫 단계의 미네랄 1~5000 입니다. n번째 단계는 n배입니다"
     if not 5 <= x["rest"] <= 60:
         yield "options.eud_haste.rest: 5~60 입니다. 둘이 한꺼번에 사서 두 번 내는 일을 막고, 모두에게 알릴 틈을 둡니다"
     if "EUD" not in x["text"]["about"]:
@@ -267,10 +265,10 @@ def _haste(c, x):
             if not base or seen[-1] < SHORTEST or len(set(seen)) < len(seen):
                 yield (f"options.eud_haste.cooldown: {role}({c.unit(role)}) 의 무기 {w} 는 공격 간격이 {' → '.join(map(str, seen))} 입니다. 단계마다 줄고 "
                        f"{SHORTEST} 이상이어야 합니다")
-    for w in c.waves:
+    for name, w in c.foes.items():
         if clash(c, w["unit"]):
             who = [r for r in c.units if held(c, c.unit(r)) & clash(c, w["unit"])]
-            yield (f"options.eud_haste: 웨이브 {w['id']}({w['unit']}) 가 {', '.join(who) or '시즈 모드'} 와 같은 무기를 씁니다. 공격 간격은 무기마다 "
+            yield (f"options.eud_haste: 적 {name}({w['unit']}) 가 {', '.join(who) or '시즈 모드'} 와 같은 무기를 씁니다. 공격 간격은 무기마다 "
                    "하나라 적도 함께 빨라집니다. 둘 중 하나의 유닛을 바꾸세요")
 
 
@@ -297,7 +295,7 @@ def _sell(c, x):
     if not 2 <= x["stay"] <= 10:
         yield "options.sell.stay: 2~10 입니다. 짧으면 지나가던 유닛이 팔리고, 길면 여러 기를 팔 때 답답합니다"
     best = max(map(ore, c.tickets))
-    for t in c.tickets:
+    for t in c.tickets if best else ():
         got = resale(c, t)
         if got > best * RESALE:
             yield (f"options.sell.prices: 복권 {t['id']} 를 긁어 나온 유닛을 다 팔면 시민 한 명당 미네랄 {got:.1f} 입니다. 미네랄 복권({best:.1f})의 "

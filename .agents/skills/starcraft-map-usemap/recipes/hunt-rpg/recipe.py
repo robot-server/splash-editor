@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""사냥하며 진화하고, 구석의 디스크를 모아 탈출하는 협동 RPG 맵의 골격.
+"""사냥하며 진화하고, 지키는 것을 뚫어 모으는 협동 RPG 맵의 골격.
 
     export SPLASH_CLI=/path/to/splash-cli SC_INSTALL=/path/to/StarCraft
     python3 recipe.py --design 설계.json out.scx [--players N] [--unit gun.1=고스트]
-                      [--extra-triggers 더할트리거.txt] [--extra-objects 더할것.json] [--options 선택항목.json]
+                      [--extra-triggers 더할트리거.txt] [--extra-objects 더할것.json] [--options 선택항목.json] [--against 앞서만든설계폴더]
     python3 recipe.py --design 설계.json --check       # 재기만 하고 맵은 안 만든다
 
 정해진 맵은 없다. 구도·지형·배치·글·수치는 설계 파일에서 오고, 여기에는 규칙과 검사만 있다.
@@ -26,10 +26,11 @@ sys.path.insert(0, HERE)
 import balance   # noqa: E402
 import design as D   # noqa: E402  (tools/mapgen 을 찾아 둔다)
 import options as O   # noqa: E402
+import pieces as P    # noqa: E402
 import scmap     # noqa: E402
 import rules     # noqa: E402
 import terrain   # noqa: E402
-from design import FOE, KEEP, SHIP, START_LEVEL, Rejected  # noqa: E402
+from design import FOE, KEEP, SHIP, Rejected  # noqa: E402
 from rules import fill  # noqa: E402
 from scmap import CliError  # noqa: E402
 
@@ -42,7 +43,7 @@ def dark(design: dict, stats: dict) -> list:
     """시작하자마자 봐야 하는데 안 보이는 자리. 맵은 안 가 본 곳이 검은 채 시작한다. 사람은 배와 시야를 나눈다."""
     ship, out = design["ship"], []
     eyes = [(ship["start"], stats[ship["chooser"]]["sight"])] + [(at, stats[g["unit"]]["sight"]) for g in ship["guards"] for at in g["at"]]
-    for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()) + [ship["at"]]:
+    for at in [c["pad"] for c in design["classes"]] + list(O.spots(design).values()) + list(P.home(design).values()) + [ship["at"]]:
         if all(math.dist(at, eye) > sight - 2 for eye, sight in eyes):       # 비콘은 세 칸이라 가장자리까지 들어와야 한다
             out.append(at)
             eyes.append((at, stats["Map Revealer"]["sight"]))
@@ -70,7 +71,7 @@ def layout(design: dict, stats: dict, cli) -> dict:
         except ValueError as e:
             bad.append(f"{what}: {e}")
 
-    # 가운데 기지
+    # 본거지
     keep = {"start": (5, 4), "evolve": (4, 4), "upgrade": (4, 3)}
     for key, (w, h) in keep.items():
         yard.reserve(ship[key][0] - w // 2, ship[key][1] - h // 2, w, h)
@@ -78,7 +79,14 @@ def layout(design: dict, stats: dict, cli) -> dict:
     boxes["home"] = box(ship["at"], ship["radius"] * 1.3)
     boxes["store"] = box(ship["store"], 3)
     yard.reserve(ship["store"][0] - 1, ship["store"][1] - 1, 3, 3)
-    boxes["arrive"] = box(ship["from"], 4)
+    if "from" in ship:
+        boxes["arrive"] = box(ship["from"], 4)
+    beacons = {"fork": design["growth"].get("fork", {}).get("beacon"), "rescue": P.lives(design).get("rescue", {}).get("beacon")}
+    for key, at in P.home(design).items():
+        boxes[key] = box(at, *((5, 5) if key == "heal" else (3, 2)))
+        if beacons.get(key.split()[0]):
+            yard.reserve(at[0] - 1, at[1] - 1, 3, 3)
+            units.append((beacons[key.split()[0]], *centre(at), KEEP, False))
     for c in design["classes"]:
         yard.reserve(c["pad"][0] - 1, c["pad"][1] - 1, 3, 3)
     put, more = O.lay(design, yard, box, centre, KEEP)
@@ -88,22 +96,25 @@ def layout(design: dict, stats: dict, cli) -> dict:
     spot = attempt("ship.at", lambda: yard.near(ship["unit"], terrain.spiral(ship["at"], 3)))
     if spot:
         boxes["wreck"] = (spot[0] - 48, spot[1] - 48, spot[0] + 48, spot[1] + 48)
+        if "flying" not in ship:
+            units.append((ship["unit"], *spot, SHIP, True))
     labs = {}
     for c in design["classes"]:
-        def place(c=c):
-            names = D.labs_of(stats, c)
-            put = [(n, *yard.near(n, terrain.spiral(c["lab"], 4))) for n in names]
-            if any(n in D.POWERED for n in names):
-                put.append(("Protoss Pylon", *yard.near("Protoss Pylon", terrain.spiral(c["lab"], 5))))
-            labs[c["id"]] = put
-        attempt(f"classes {c['id']}.lab {c['lab']}", place)
+        for s in range(1, D.seats(c) + 1):
+            def place(c=c, key=f"{c['id']} {s}"):
+                names = D.labs_of(stats, c)
+                put = [(n, *yard.near(n, terrain.spiral(c["lab"], 4 + 3 * (D.seats(c) > 1)))) for n in names]
+                if any(n in D.POWERED for n in names):
+                    put.append(("Protoss Pylon", *yard.near("Protoss Pylon", terrain.spiral([put[0][1] // 32, put[0][2] // 32], 5))))
+                labs[key] = put
+            attempt(f"classes {c['id']}.lab {c['lab']}", place)
         x, y = c["pad"]
         away = math.atan2(y - ship["at"][1], x - ship["at"][0])
         look = (x + round(2.2 * math.cos(away)), y + round(2.2 * math.sin(away)))
         px, py = centre((x, y))
         units.append((rules.beacon(c), px, py, KEEP, False))
         boxes[f"pad {c['id']}"], boxes[f"show {c['id']}"] = box((x, y), 3, 2), box(look, 2)
-        units.append((c["stages"][0]["unit"], *centre(look), KEEP, False))
+        units += [(c["stages"][0]["unit"], *centre(look), KEEP, False)] * D.seats(c)
     for cid, put in labs.items():
         units += [(n, x, y, KEEP, True) for n, x, y in put]
         boxes[f"lab {cid}"] = (min(p[1] for p in put) - 24, min(p[2] for p in put) - 24,
@@ -112,6 +123,15 @@ def layout(design: dict, stats: dict, cli) -> dict:
             b = boxes[f"lab {cid}"]
             if other != cid and any(b[0] - 64 < x < b[2] + 64 and b[1] - 48 < y < b[3] + 48 for _, x, y in rest):
                 bad.append(f"직업 {cid} 와 {other} 의 강화 건물(lab)이 겹칩니다. 6칸 넘게 띄우세요")
+    # 요구 건물은 고를 때 넘겨주고 끝이라 강화 건물 옆이 아니어도 된다
+    for c in design["classes"]:
+        for s in range(1, D.seats(c) + 1):
+            for name in D.techs_of(design, stats, c):
+                spot = attempt(f"classes {c['id']} 의 요구 건물({name}). 본거지를 넓히거나 growth.start_level 을 3으로 하면 필요 없습니다",
+                               lambda: yard.near(name, terrain.spiral(c["lab"], 6) + terrain.spiral(ship["at"], int(ship["radius"] * 1.3))))
+                if spot:
+                    units.append((name, *spot, KEEP, True))
+                    boxes[f"tech {c['id']} {s}"] = (spot[0] - 8, spot[1] - 8, spot[0] + 8, spot[1] + 8)
     for g in ship["guards"]:
         for at in g["at"]:
             if D.fixed(stats, g["unit"]):
@@ -125,19 +145,23 @@ def layout(design: dict, stats: dict, cli) -> dict:
     # 적 기지: 파일런과 적이 나오는 건물을 먼저 놓고 나머지를 둘레에 흩는다
     guns = []
     for b in design["bases"]:
-        rng = random.Random(f"{design['terrain'].get('seed', 1)} {b['id']}")
+        rng = random.Random(f"{D.seed(design)} {b['id']}")
         disks = [d["at"] for d in design["disks"] if d["base"] == b["id"]]
         for d in disks:
             yard.reserve(d[0] - 1, d[1] - 1, 3, 3)
         boxes[f"base {b['id']}"] = box(b["at"], 2 * b["radius"] + 2)
-        yard.reserve(b["at"][0] - 1, b["at"][1] + 3, 4, 4)      # 적이 나올 자리
+        out = b.get("spawn_at", [b["at"][0] + 1, b["at"][1] + 5])
+        yard.reserve(out[0] - 2, out[1] - 2, 4, 4)      # 적이 나올 자리
         def settle_base(b=b, rng=rng):
-            put = [(b["nest"], *yard.near(b["nest"], terrain.spiral(b["at"], b["radius"])))]
+            put = [(b["nest"], *yard.near(b["nest"], terrain.spiral(b.get("nest_at", b["at"]), b["radius"])))]
             pylons = []
             for k, line in sorted(enumerate(b["buildings"], 1), key=lambda r: r[1][0] != "Protoss Pylon"):
                 name, count, at, least = (list(line) + [None, 1])[:4] if len(line) < 4 else line
-                spots = terrain.spiral(at, b["radius"], rng, 3) if at else terrain.spiral(b["at"], b["radius"] - 1, rng)
-                for _ in range(count):
+                exact = at if at and isinstance(at[0], list) else None      # 자리를 하나씩 적었으면 그대로 줄 세운다
+                spots = terrain.spiral(at, b["radius"], rng, 3) if at and not exact else terrain.spiral(b["at"], b["radius"] - 1, rng)
+                for k_th in range(count):
+                    if exact:
+                        spots = terrain.spiral(exact[k_th], 2)
                     if name in D.POWERED:
                         spots = [s for s in spots if any(abs(s[0] - p[0]) <= 6 and abs(s[1] - p[1]) <= 4 for p in pylons)]
                     x, y = yard.near(name, spots)
@@ -166,10 +190,14 @@ def layout(design: dict, stats: dict, cli) -> dict:
             units.append((design["disk"]["unit"], *centre(spot), KEEP, True))
     for b in design["bases"]:
         spot = attempt(f"bases {b['id']}.at: 적이 나올 자리(배까지 걸어 나올 길이 있는 곳). terrain 의 막는 층이 길을 끊었는지 보세요",
-                       lambda: terrain.settle(full, (b["at"][0], b["at"][1] + 4), 3, b["radius"]))
+                       lambda: terrain.settle(full, b.get("spawn_at", (b["at"][0], b["at"][1] + 4)), 3, b["radius"]))
         if spot:
             boxes[f"spawn {b['id']}"] = box(spot, 4)
-    for key in [k for k in keep] + [f"pad {c['id']}" for c in design["classes"]] + list(O.spots(design)):
+    for key, (at, wide_box) in P.field(design).items():
+        spot = attempt(f"{key} {at}", lambda: terrain.settle(area, at, 2, 4))
+        if spot:
+            boxes[key] = box(spot, wide_box)
+    for key in [k for k in keep] + [f"pad {c['id']}" for c in design["classes"]] + list(O.spots(design)) + list(P.home(design)):
         b = boxes[key]
         if ((b[0] + b[2]) // 16, (b[1] + b[3]) // 16) not in full:
             bad.append(f"{key} 자리에 걸어갈 수 없습니다. 둘레를 비우거나 옮기세요")
@@ -208,9 +236,9 @@ def dash(design: dict, stats: dict, plan: dict) -> list[str]:
         fly = [(plan["start"][0] * 4 + (goal[0] - plan["start"][0] * 4) * i / 200,
                 plan["start"][1] * 4 + (goal[1] - plan["start"][1] * 4) * i / 200) for i in range(201)]
         for c in design["classes"]:
-            s = c["stages"][0]
+            s = D.bodies(c)[0]
             _, speed, _, _, plate = known[s["unit"]]
-            h = balance.Fighter(stats, s, 0, 0, START_LEVEL + plate)
+            h = balance.Fighter(stats, s, 0, 0, D.start_level(design) + plate)
             path, step = (fly, math.dist(fly[0], fly[1]) * 8) if h.air else (walk, 8 * .8)
             whole = h.hp + h.sh
             shots_at = []
@@ -281,7 +309,7 @@ def read_back(path: str, design: dict, stats: dict) -> list[str]:
                 "armor": raw[pos + 228 * 7 + n]}
         want = {"기본값 사용": 0, "hp + shields": spec["hp"] + shield, "armor": spec["armor"]}
         for w in D.weapons(stats, name):
-            have["damage"], want["damage"] = short(228 * 16 + 2 * w) + START_LEVEL * up, spec["damage"]
+            have["damage"], want["damage"] = short(228 * 16 + 2 * w) + D.start_level(design) * up, spec["damage"]
             have["bonus"], want["bonus"] = short(228 * 16 + 260 + 2 * w), up
             bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("damage", "bonus") if have[k] != want[k]]
         bad += [f"{where} {name}: {k} 가 설계 {want[k]}, 맵 {have[k]}" for k in ("기본값 사용", "hp + shields", "armor") if have[k] != want[k]]
@@ -330,7 +358,7 @@ def no_room(stats: dict, grid, units: list) -> list[tuple[str, int, int]]:
 
 def techs(design: dict) -> set[int]:
     """여는 기술: 나오는 유닛이 연구 없이 쓰는 것."""
-    names = [s["unit"] for c in design["classes"] for s in c["stages"]] + [s["unit"] for _, s, _ in O.followers(design)]
+    names = [s["unit"] for c in design["classes"] for s in D.bodies(c)] + [s["unit"] for _, s, _ in O.followers(design)]
     return {t for name in names for t in D.FREE_TECH.get(name, [])}
 
 
@@ -363,9 +391,10 @@ def patch(cli, design: dict, stats: dict, damage: dict) -> None:
         opened = {}
         for c in design["classes"]:
             attack, armor = D.upgrades_of(stats, c)
-            opened[attack] = (START_LEVEL + grow["attack"], START_LEVEL)
-            opened[armor] = (START_LEVEL + grow["armor"], START_LEVEL)
-            for s in c["stages"]:
+            level = D.start_level(design)
+            opened[attack] = (level + grow["attack"], level)
+            opened[armor] = (level + grow["armor"], level)
+            for s in D.bodies(c):
                 opened.update({up: (1, 1) for up in known[s["unit"]][2]})      # 속업·사업은 처음부터 붙인다
         for _, s, _ in O.followers(design):
             opened.update({up: (1, 1) for up in known[s["unit"]][2]})
@@ -398,25 +427,26 @@ def set_units(cli, design: dict, stats: dict) -> None:
                  "--minerals", "0", "--gas", "0", "--build-time", "1", *(["--name", shown] if shown else []))
 
     for where, spec in D.fighters(design):
-        # 3단계에서 시작하므로 그만큼을 빼 두면 시작 피해가 적은 값이 된다
+        # 시작 단계만큼을 빼 두면 시작 피해가 적은 값이 된다
         bonus = spec.get("bonus", 0)
         for w in D.weapons(stats, spec["unit"]):
-            damage[w] = (spec["damage"] - START_LEVEL * bonus, bonus)
+            damage[w] = (spec["damage"] - D.start_level(design) * bonus, bonus)
         # 파는 것은 이름에 값을 붙인다. 이름은 종류마다 하나라 산 뒤에도 그대로 보인다
-        shown = O.tag(spec) if "price" in spec else rules.shown(spec) if re.split(r"[ .]", where)[0] in ("classes", "foes", "options") else label.get(spec["unit"])
+        shown = O.tag(spec) if "price" in spec else rules.shown(spec) if re.split(r"[ .]", where)[0] in ("classes", "foes", "options", "finale") else label.get(spec["unit"])
         # 실드가 없는 유닛으로 바꾸면 그만큼을 체력에 얹는다
         shields = spec.get("shields", 0)
         bare = shields if not stats[spec["unit"]]["shields"] else 0
         unit(spec["unit"], shown, hp=spec["hp"] + bare, shields=shields - bare, armor=spec["armor"])
     unit(design["ship"]["unit"], label["ship"])
-    unit(design["ship"]["flying"], label["ship"])
+    if "flying" in design["ship"]:
+        unit(design["ship"]["flying"], label["ship"])
     unit(design["ship"]["chooser"], label["chooser"])
     unit(design["disk"]["unit"], label["disk"])
-    for name in sorted({n for c in design["classes"] for n in D.labs_of(stats, c)}):
+    for name in sorted({n for c in design["classes"] for n in D.labs_of(stats, c) + D.techs_of(design, stats, c)}):
         unit(name, label["lab"])
     for good in O.items(design):
         unit(good["unit"], O.tag(good))
-    for name, sign in O.signs(design).items():
+    for name, sign in {**O.signs(design), **{row["beacon"]: row["sign"] for _, row in P.signs(design)}}.items():
         unit(name, sign)
     cli.edit("unitdef", "sync-weapons", cli.path, cli.install)
     for up in sorted({u for c in design["classes"] for u in D.upgrades_of(stats, c)}):
@@ -437,6 +467,8 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         raise ValueError("브루드워 맵이라 출력은 .scx 여야 합니다")
     extra = extra_objects or {}
     D.check(design, stats)
+    for line in D.hints(design, stats):
+        say("알림: " + line)
     found = {}
     if not measured:
         found["난이도"], lines = balance.judge(design, stats)
@@ -446,7 +478,7 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
     try:
         (wide, high), ground = design["size"], design["terrain"]
         cli = scmap.new_map(tmp, wide, high, ground["tileset"], terrain=ground["base"], melee=False)
-        terrain.draw(cli, design)
+        terrain.draw(cli, design, D.seed(design))
         # 한 가지에서 걸려도 나머지를 마저 재어 한 번에 알린다
         try:
             plan = layout(design, stats, cli)
@@ -455,7 +487,7 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         area = plan["area"] if plan else terrain.reach_map(scmap.walk_grid(cli, ground["tileset"], 0, 0, wide, high), tuple(ship["start"]), (), BODY)
         busy = plan["busy"] if plan else {(x, y) for b in design["bases"] for x in range(b["at"][0] - 3, b["at"][0] + 4)
                                           for y in range(b["at"][1] - 3, b["at"][1] + 4)}
-        found["지형"] = terrain.looks(design, cli, area, busy) if area else ["terrain: 시작 자리(ship.start)에 설 수 없습니다"]
+        found["지형"] = terrain.looks(design, cli, area, busy, say) if area else ["terrain: 시작 자리(ship.start)에 설 수 없습니다"]
         if any(found.values()):
             if draft:
                 cli.set_map_name("쓰면 안 되는 맵 (지형만)", "설계가 거절됐습니다. 지형을 보는 용도입니다")
@@ -469,7 +501,9 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
         # 장식에도 못 걷는 조각이 있다. 걸어 다니는 유닛이 설 자리와 그 둘레 한 칸에는 놓지 않는다
         stand = {(x // 32 + i, y // 32 + j) for name, x, y, *_ in plan["units"] + more if not D.fixed(stats, name)
                  for j in (-1, 0, 1) for i in (-1, 0, 1)}
-        terrain.decorate(cli, design, plan["busy"] | stand, want=ground.get("doodads", 500))
+        # 싸우는 도중에 적이 나오는 자리도 비운다
+        stand |= {(x, y) for key in P.field(design) for l, t, r, b in [plan["boxes"][key]] for x in range(l // 32, r // 32 + 1) for y in range(t // 32, b // 32 + 1)}
+        terrain.decorate(cli, design, plan["busy"] | stand, want=ground.get("doodads", 500), seed=D.seed(design))
         base, text = rules.common(design), design["text"]
         cli.set_map_name(fill(text["title"], **base), fill(text["description"], **base).replace("\n", "\r\n"))
         scmap.setup_usemap_players(cli, n, [SHIP, KEEP, FOE], "terran", "zerg")
@@ -506,6 +540,19 @@ def build(out: str, design: dict, stats: dict, extra_triggers: str = "", extra_o
     return {"slots": slot, "plan": plan}
 
 
+def alike(path: str, design: dict, folders=()) -> list[str]:
+    """예시와, folders 에 모아 둔 앞서 만든 설계를 베꼈는지. 그 파일 자신을 만들 때는 견주지 않는다."""
+    bad = []
+    for folder in [os.path.join(HERE, "examples"), *folders]:
+        for name in sorted(os.listdir(folder)):
+            other = os.path.join(folder, name)
+            if name.endswith(".json") and not (os.path.exists(path) and os.path.samefile(path, other)):
+                row = D.load(other)
+                if D.TOP <= set(row):
+                    bad += D.likeness(design, row, name)
+    return bad
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", nargs="?", help="만들 맵 (.scx)")
@@ -515,6 +562,7 @@ def main(argv=None) -> int:
     ap.add_argument("--extra-triggers", help="골격 트리거 뒤에 붙일 트리거 글 파일")
     ap.add_argument("--extra-objects", help="더할 로케이션과 유닛 (NOTES.md 의 '더 얹을 때')")
     ap.add_argument("--options", help="설계에 얹을 선택 항목 파일. {\"options\": {...}} 만 담는다")
+    ap.add_argument("--against", action="append", default=[], metavar="폴더", help="앞서 만든 설계가 있는 폴더. 예시와 함께 닮았는지 견준다")
     ap.add_argument("--check", action="store_true", help="기준에 맞는지 재기만 하고 맵은 만들지 않는다")
     ap.add_argument("--draft", action="store_true", help="거절돼도 지형을 볼 수 있게 '<이름>-쓰지말것.scx' 를 남긴다")
     ap.add_argument("--show-names", action="store_true", help="추가 트리거에서 쓸 값 이름과 빈 칸을 보인다")
@@ -534,6 +582,10 @@ def main(argv=None) -> int:
             with open(args.extra_triggers, encoding="utf-8") as f:
                 extra = f.read()
         things = D.load(args.extra_objects) if args.extra_objects else {}
+        if not D.shape(design):
+            twin = alike(args.design, design, args.against)
+            if twin:
+                raise Rejected({"닮음": twin + ["사용자가 일부러 비슷하게 해 달라고 했으면 bend.copy 에 그 말을 적으세요"]})
         if args.show_names:
             D.check(design, stats)
             taken = [u["unit"] for u in things.get("units", [])]

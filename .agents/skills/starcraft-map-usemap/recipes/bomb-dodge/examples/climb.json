@@ -18,19 +18,18 @@
     "goal": "Terran Beacon"
   },
   "players": 6,
-  "lives": [
-    4,
-    2,
-    1,
-    0,
-    0,
-    0
-  ],
+  "lives": 0,
+  "level": "normal",
+  "party": 4,
+  "rules": {
+    "win": "together",
+    "advance": "one"
+  },
   "beacons": {
     "E": 1,
     "I": 1,
     "M": 2,
-    "P": 2
+    "Q": 3
   },
   "text": {
     "title": "눈산 오르기",

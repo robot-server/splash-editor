@@ -1,5 +1,5 @@
 {
- "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, max 는 글자 수다.",
+ "_설명": "맵에 나오는 글 칸. 문장은 설계의 texts 에 새로 쓴다. when 은 나오는 때와 알려야 할 것, must 는 꼭 넣을 자리표시, may 는 넣어도 되는 자리표시, max 는 글자 수다. if 는 이 글이 나오는 조건(design.py 의 shown), blank 는 비우면 안 띄우는 글이다.",
  "title": {
   "when": "방 목록과 로딩 화면",
   "max": 30
@@ -9,11 +9,7 @@
   "max": 120
  },
  "objectives": {
-  "when": "임무 목표(F10). 이기는 법과 규칙 전체",
-  "must": [
-   "foes",
-   "repeats"
-  ],
+  "when": "임무 목표(F10). 이기는 법과 지는 법, 규칙 전체",
   "max": 600
  },
  "kills": {
@@ -26,18 +22,29 @@
  },
  "prep": {
   "when": "준비실로 돌아올 때마다 모두에게",
-  "max": 100
+  "max": 100,
+  "blank": true
  },
  "leader": {
   "when": "상대를 고르는 사람에게만. 시민으로 고른다는 것",
   "max": 120
  },
  "fight": {
-  "when": "투기장에 들어갈 때",
+  "if": "hold",
+  "when": "버티기 싸움에 들어갈 때(상대마다 time 이 다르면 {time} 으로 알린다)",
   "must": [
    "foe"
   ],
   "may": [
+   "time"
+  ],
+  "max": 120
+ },
+ "fight_clear": {
+  "if": "clear",
+  "when": "다 잡기 싸움에 들어갈 때. 시간 안에 모두 잡아야 한다는 것",
+  "must": [
+   "foe",
    "time"
   ],
   "max": 120
@@ -57,11 +64,27 @@
   "must": [
    "foe"
   ],
+  "max": 120,
+  "if": "repeats",
+  "blank": true
+ },
+ "late": {
+  "if": "clear",
+  "when": "다 잡기 싸움에서 시간 안에 다 못 잡았을 때",
   "max": 120
+ },
+ "retry": {
+  "if": "retries",
+  "when": "졌지만 다시 할 수 있을 때. 준비실로 돌아가고 병사를 새로 받는다는 것",
+  "must": [
+   "left"
+  ],
+  "max": 140
  },
  "auto": {
   "when": "준비 시간이 다 되어 상대가 저절로 정해질 때(prep_time 이 0 이면 안 나온다)",
-  "max": 80
+  "max": 80,
+  "if": "auto"
  },
  "foe_new": {
   "when": "시민이 아직 안 깬 상대 앞에 섰을 때. 힘을 가늠할 정보",
@@ -71,7 +94,10 @@
    "reward",
    "bonus"
   ],
-  "max": 160
+  "max": 160,
+  "may": [
+   "time"
+  ]
  },
  "foe_again": {
   "when": "깬 상대 앞에 섰고 재도전이 남았을 때",
@@ -80,21 +106,27 @@
    "reward",
    "left"
   ],
-  "max": 160
+  "max": 160,
+  "if": "repeats",
+  "may": [
+   "time"
+  ]
  },
  "foe_closed": {
   "when": "더 고를 수 없는 상대 앞에 섰을 때",
   "must": [
    "foe"
   ],
-  "max": 100
+  "max": 100,
+  "blank": true
  },
  "boss_locked": {
-  "when": "아직 다 못 깼는데 보스를 고르려 할 때",
+  "when": "아직 정한 수만큼 못 이겼는데 보스를 고르려 할 때",
   "must": [
    "left"
   ],
-  "max": 100
+  "max": 100,
+  "if": "boss"
  },
  "boss_look": {
   "when": "시민이 보스 앞에 섰을 때",
@@ -104,14 +136,16 @@
   "may": [
    "boss_time"
   ],
-  "max": 160
+  "max": 160,
+  "if": "boss"
  },
  "boss_open": {
-  "when": "상대를 모두 깼을 때. 보너스와 할 일",
+  "when": "보스가 열렸을 때. 보너스와 할 일",
   "must": [
    "boss_bonus"
   ],
-  "max": 160
+  "max": 160,
+  "if": "boss"
  },
  "boss_fight": {
   "when": "보스와 싸우기 시작할 때",
@@ -121,7 +155,16 @@
   "may": [
    "bosses"
   ],
-  "max": 120
+  "max": 120,
+  "if": "boss"
+ },
+ "boss_next": {
+  "if": "in_turn",
+  "when": "보스 하나를 잡아 다음 보스가 나올 때",
+  "must": [
+   "boss"
+  ],
+  "max": 100
  },
  "recruit_talk": {
   "when": "새 병사 비콘에 다가갔을 때",
@@ -139,7 +182,8 @@
   "must": [
    "soldier"
   ],
-  "max": 80
+  "max": 80,
+  "blank": true
  },
  "recruit_full": {
   "when": "더 못 살 때",
@@ -150,7 +194,8 @@
  },
  "heal": {
   "when": "회복 비콘을 밟았을 때",
-  "max": 80
+  "max": 80,
+  "blank": true
  },
  "poor": {
   "when": "돈이 모자랄 때",
@@ -177,7 +222,8 @@
   "must": [
    "to"
   ],
-  "max": 80
+  "max": 80,
+  "blank": true
  },
  "class_top": {
   "when": "끝까지 키운 병사를 또 올렸을 때",
@@ -187,6 +233,17 @@
   "may": [
    "fused"
   ],
+  "max": 120,
+  "if": "fuse",
+  "blank": true
+ },
+ "class_end": {
+  "if": "no_fuse",
+  "when": "합치기가 없는 갈래에서 끝까지 키운 병사를 또 올렸을 때",
+  "must": [
+   "from"
+  ],
+  "blank": true,
   "max": 120
  },
  "class_other": {
@@ -198,25 +255,29 @@
  },
  "one_only": {
   "when": "비콘에 둘 이상 올라갔을 때",
-  "max": 80
+  "max": 80,
+  "blank": true
  },
  "fuse_talk": {
   "when": "합치기 자리에 다가갔을 때. 무엇 둘이 무엇이 되는지",
   "must": [
    "list"
   ],
-  "max": 400
+  "max": 400,
+  "if": "fuse"
  },
  "fuse_done": {
   "when": "합쳤을 때",
   "must": [
    "to"
   ],
-  "max": 80
+  "max": 80,
+  "if": "fuse"
  },
  "fuse_bad": {
   "when": "두 비콘의 병사가 달라서 못 합칠 때",
-  "max": 100
+  "max": 100,
+  "if": "fuse"
  },
  "revive": {
   "when": "다 잃은 사람이 새 병사를 받을 때",
@@ -226,14 +287,15 @@
   "may": [
    "soldier"
   ],
-  "max": 120
+  "max": 120,
+  "if": "revives"
  },
  "out": {
   "when": "다 잃었고 받을 병사도 없을 때",
   "max": 100
  },
  "victory": {
-  "when": "보스를 다 잡았을 때",
+  "when": "이겼을 때",
   "max": 100
  },
  "defeat": {
@@ -245,6 +307,7 @@
   "must": [
    "boss_time"
   ],
-  "max": 120
+  "max": 120,
+  "if": "boss"
  }
 }

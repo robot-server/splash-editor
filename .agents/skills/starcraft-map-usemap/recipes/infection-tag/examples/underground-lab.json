@@ -1,7 +1,13 @@
 {
   "concept": "불 꺼진 지하 연구소. 방마다 문이 셋 넘게 나 있어 어디로든 새지만 어디서든 들이닥친다.",
+  "players": 5,
+  "difficulty": "쉬움",
+  "goal": {"kind": "survive"},
+  "rules": {"first": 1, "caught": "infected", "respawn": 0, "vision": "none", "board": "crew"},
+  "events": [],
   "size": [64, 64],
   "ground": {
+    "how": "isom",
     "tileset": 2,
     "wall": 6,
     "floor": 3,
@@ -39,8 +45,14 @@
     {"a": {"at": [31, 37], "wall": "S"}, "b": {"at": [31, 41], "wall": "N"}},
     {"a": {"at": [42, 50], "wall": "E"}, "b": {"at": [46, 50], "wall": "W"}},
     {"a": {"at": [53, 36], "wall": "S"}, "b": {"at": [53, 41], "wall": "N"}},
-    {"a": {"at": [3, 10], "wall": "W", "say": "비상 통로를 지나 {흰색}창고{기본}로 왔습니다."}, "b": {"at": [3, 55], "wall": "W", "say": "비상 통로를 지나 {흰색}전산실{기본}로 왔습니다."}},
-    {"a": {"at": [59, 10], "wall": "E", "say": "비상 통로를 지나 {흰색}발전실{기본}로 왔습니다."}, "b": {"at": [60, 50], "wall": "E", "say": "비상 통로를 지나 {흰색}격납고{기본}로 왔습니다."}},
+    {
+      "a": {"at": [3, 10], "wall": "W", "say": "비상 통로를 지나 {흰색}창고{기본}로 왔습니다."},
+      "b": {"at": [3, 55], "wall": "W", "say": "비상 통로를 지나 {흰색}전산실{기본}로 왔습니다."}
+    },
+    {
+      "a": {"at": [59, 10], "wall": "E", "say": "비상 통로를 지나 {흰색}발전실{기본}로 왔습니다."},
+      "b": {"at": [60, 50], "wall": "E", "say": "비상 통로를 지나 {흰색}격납고{기본}로 왔습니다."}
+    },
     {"a": {"at": [20, 40], "wall": "E"}, "b": {"at": [25, 46], "wall": "W"}}
   ],
   "starts": [[14, 26], [16, 26], [18, 26], [20, 26], [22, 26], [24, 26]],
@@ -62,7 +74,14 @@
       "damage": 150,
       "say": "{노랑}두 명을 감염시켜 변이했습니다! {기본}막아 둔 유닛을 훨씬 빨리 부숩니다."
     },
-    {"unit": "Zerg Zergling", "name": "질주 변이체", "catches": 4, "hp": 5500, "damage": 90, "say": "{노랑}네 명을 감염시켜 질주 변이체가 됐습니다! {기본}이제 대원보다 빠릅니다."}
+    {
+      "unit": "Zerg Zergling",
+      "name": "질주 변이체",
+      "catches": 4,
+      "hp": 5500,
+      "damage": 90,
+      "say": "{노랑}네 명을 감염시켜 질주 변이체가 됐습니다! {기본}이제 대원보다 빠릅니다."
+    }
   ],
   "blockers": [
     {"unit": "Terran Siege Tank (Tank Mode)", "name": "고장 난 전차", "hp": 2000, "armor": 35},
@@ -90,10 +109,7 @@
     {"unit": "Terran Siege Tank (Tank Mode)", "at": [58, 49]}
   ],
   "numbers": {"scatter": "0:40", "survive": "7:30"},
-  "alone": [
-    {"at": 0, "form": 0},
-    {"at": 165, "form": 1}
-  ],
+  "computer": {"when": "alone", "waves": [{"at": 0, "form": 0}, {"at": 165, "form": 1}]},
   "hunter": {"remember": 0.5, "wander": 11, "clue": 10},
   "text": {
     "title": "{빨강}지하 연구소 감염 술래잡기",
@@ -137,6 +153,5 @@
     "go": ["sound\\Misc\\Buzz.wav", 800],
     "win": ["sound\\Misc\\TRescue.wav", 2000],
     "lose": ["sound\\Misc\\PRescue.wav", 2000]
-  },
-  "alone_upto": 2
+  }
 }

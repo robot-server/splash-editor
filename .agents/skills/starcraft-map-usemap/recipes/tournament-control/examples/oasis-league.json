@@ -1,0 +1,107 @@
+{
+  "concept": "네 명이 돌아가며 모두와 한 번씩 붙고, 가운데 자리를 오래 지킨 쪽이 이기는 부대 싸움.",
+  "choices": [
+    "가운데로 먼저 달려가 자리를 잡을까, 바깥에서 사거리로 깎고 나중에 들어갈까.",
+    "불리하면 싸우지 않고 자리만 빼앗아 시간을 벌까. 둘이 같이 서 있으면 시간이 안 간다.",
+    "한 번 져도 떨어지지 않는다. 약한 조합을 받은 판은 버틸까, 뒤집기를 노릴까."
+  ],
+  "aim": {"people": 4, "minutes": [14, 26], "difficulty": "normal"},
+  "seats": 4,
+  "rules": {
+    "bracket": "league",
+    "seeding": "shuffle",
+    "order": "random",
+    "swap": true,
+    "after_last": "loop",
+    "fill": true,
+    "win": {"hold": 20, "size": [7, 5], "marker": "Terran Beacon"},
+    "overtime": "count",
+    "best_of": 1,
+    "watch": "arenas"
+  },
+  "map": {"size": [96, 64], "tileset": 5, "paint": "isom"},
+  "terrain": {
+    "base": "Tar",
+    "path": "Dirt",
+    "pad": "Dirt",
+    "order": ["Dirt", "Sand Dunes", "Dried Mud"]
+  },
+  "decor": [],
+  "arenas": [
+    {"games": [1, 3, 5], "box": [3, 17, 45, 47], "left": [11, 32], "right": [37, 32], "look": {"shape": "leaf", "floor": "Dirt", "marks": [{"type": "Sand Dunes", "at": [0, 0], "size": [9, 6]}, {"type": "Tar", "at": [7, -6], "size": [2, 2]}, {"type": "Tar", "at": [7, 6], "size": [2, 2]}]}},
+    {"games": [2, 4, 6], "box": [51, 17, 93, 47], "left": [59, 32], "right": [85, 32], "look": {"shape": "round", "floor": "Dirt", "marks": [{"type": "Dried Mud", "at": [8, 0], "size": [4, 8]}, {"type": "High Dirt", "at": [0, -8], "size": [4, 2]}, {"type": "High Dirt", "at": [0, 8], "size": [4, 2]}]}}
+  ],
+  "rooms": [
+    {"box": [4, 1, 20, 13], "spot": [12, 7]},
+    {"box": [76, 1, 92, 13], "spot": [84, 7]},
+    {"box": [4, 51, 20, 63], "spot": [12, 57]},
+    {"box": [76, 51, 92, 63], "spot": [84, 57]}
+  ],
+  "board": [
+
+  ],
+  "markers": {"wait": "", "fight": "", "won": "", "lost": ""},
+  "cards": [
+    {"left": {"Terran Marine": 7, "Terran Medic": 2}, "right": {"Zerg Hydralisk": 10}},
+    {"left": {"Protoss Zealot": 9}, "right": {"Zerg Zergling": 18, "Zerg Ultralisk": 1}},
+    {"left": {"Terran Goliath": 9}, "right": {"Protoss Dragoon": 6}},
+    {"left": {"Protoss High Templar": 1, "Protoss Dragoon": 3, "Protoss Zealot": 3}, "right": {"Terran Siege Tank (Tank Mode)": 2, "Terran Marine": 7}},
+    {"left": {"Zerg Mutalisk": 8}, "right": {"Protoss Corsair": 2, "Protoss Dragoon": 3}},
+    {"left": {"Zerg Hydralisk": 7, "Zerg Zergling": 8}, "right": {"Zerg Hydralisk": 7, "Zerg Zergling": 8}}
+  ],
+  "win_points": 3,
+  "goal": null,
+  "max_cups": 8,
+  "solo_cups": 8,
+  "solo_goal": 33,
+  "draw_limit": 3,
+  "cpu_size": [1, 1.1, 1.2],
+  "seconds": {"ready": 7, "fight": 75, "result": 3, "rest": 6, "ending": 10},
+  "theme": {
+    "title": "모래섬 자리싸움 4인 리그",
+    "description": "네 명이 돌아가며 한 번씩 다 붙습니다. 가운데를 오래 지키면 이깁니다. 빈자리는 컴퓨터가 채웁니다.",
+    "forces": {"people": "리그 선수", "computer": "빈자리 컴퓨터"},
+    "objectives": "\u0003가운데 비콘을 혼자 차지하세요.\n\u0007한 판 승리: \u0002비콘에서 모두 \u0004{hold}초\u0002를 버티거나 상대를 다 잡기\n\u0002둘이 같이 올라가 있으면 시간이 멈춥니다.\n\u0002져도 떨어지지 않습니다. 이기면 \u0004{win}점\u0002입니다.\n\u0007최종 승리: \u0002리그 \u0004{max_cups}번\u0002이 끝났을 때 점수 1등\n\u0006혼자 할 때 패배: \u0002리그 \u0004{solo_cups}번\u0002에 \u0004{solo_goal}점\u0002을 못 모으면",
+    "briefing": ["한 리그에 세 판씩, 나머지 세 명과 한 번씩 붙습니다.", "경기장 가운데 비콘에 혼자 서 있으면 시간이 쌓입니다. {hold}초를 먼저 채우면 이깁니다.", "상대를 다 잡아도 이깁니다. 시간이 다 되면 유닛이 많이 남은 쪽이 이깁니다.", "사람이 모자라면 컴퓨터가 대신 뜁니다."],
+    "board": "리그 점수",
+    "colors": ["빨강", "파랑", "청록", "보라"],
+    "markers": {},
+    "names": {
+      "Terran Marine": "마린",
+      "Terran Medic": "메딕",
+      "Terran Goliath": "골리앗",
+      "Terran Siege Tank (Tank Mode)": "시즈",
+      "Zerg Hydralisk": "히드라",
+      "Zerg Zergling": "저글링",
+      "Zerg Ultralisk": "울트라",
+      "Zerg Mutalisk": "뮤탈",
+      "Protoss Zealot": "질럿",
+      "Protoss Dragoon": "드라군",
+      "Protoss High Templar": "하템",
+      "Protoss Corsair": "커세어",
+      "Protoss Archon": "아콘"
+    },
+    "sounds": {"hold_foe": "sound\\Misc\\Buzz.wav", "win": "sound\\Misc\\PRescue.wav"},
+    "messages": {
+      "cup": "\u0003{cup}번째 리그 시작. \u0002세 판을 합니다.",
+      "solo": "\u0002혼자라서 \u0004컴퓨터 셋\u0002과 한 번씩 붙습니다.",
+      "versus": "\u0003지금 붙을 사람은 \u0004{color}",
+      "versus_computer": "\u0003지금 붙을 상대는 \u0004컴퓨터",
+      "armies": "\u0007받은 부대: \u0004{mine}\n\u0006상대가 받은 부대: \u0004{foe}",
+      "my_army": "\u0007받은 부대: \u0004{mine}\n\u0002나가면 \u0003가운데 비콘\u0002으로 가세요.",
+      "go": "\u0003비콘을 차지하세요! \u0002혼자 서 있어야 시간이 쌓입니다.",
+      "hold_mine": "\u0007자리를 반쯤 지켰습니다. \u0002조금만 더 버티세요.",
+      "hold_foe": "\u0006상대가 자리를 반쯤 채웠습니다! \u0002비콘에 유닛을 올리세요.",
+      "overtime": "\u0006시간 끝! \u0002유닛이 많이 남은 쪽이 이깁니다.",
+      "win": "\u0007이 판을 이겼습니다. \u0004+{win}점",
+      "lose": "\u0006이 판은 졌습니다. \u0002이번 리그가 끝났습니다.",
+      "lose_next": "\u0006이 판은 졌습니다. \u0002다음 상대가 기다립니다.",
+      "bye": "\u0003붙을 상대가 나갔습니다. \u0002점수 없이 넘어갑니다.",
+      "draw": "\u0003같이 전멸했습니다. \u0002이 판을 다시 합니다.",
+      "draw_out": "\u0006승부 없이 끝냅니다. \u0004{draws}번\u0002이나 비겼습니다.",
+      "victory": "\u0007리그 점수 1등! 이겼습니다.",
+      "defeat": "\u0006리그 점수에서 밀려 졌습니다.",
+      "solo_fail": "\u0006졌습니다. \u0002리그 \u0004{solo_cups}번\u0002 동안 \u0004{solo_goal}점\u0002을 못 모았습니다."
+    }
+  }
+}

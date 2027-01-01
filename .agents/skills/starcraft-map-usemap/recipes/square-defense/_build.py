@@ -10,7 +10,7 @@ import balance
 import core
 import items
 import land
-from design import BOX, FPS, CliError, Design, PADS, REACH, SIEGED, SKILLS, START_LEVEL, STIM, read, refuse, scmap
+from design import BOX, FPS, CliError, Design, REACH, SIEGED, SKILLS, STIM, LINES, read, refuse, scmap
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import fix_names     # noqa: E402
@@ -80,22 +80,23 @@ def furnish(des, cli):
         cli.edit("location", "add", path, *map(px, rect), "--name", key)
 
     s = des.land["shop"]
+    dx, dy = s.get("sample", (0, -2))
     for c, copy in enumerate(des.land["shops"], 1):
         for k, p in enumerate(copy["people"]):                    # 여럿이 한 상점을 쓰면 나란히 세운다
             shift = (k % 4 - min(3, len(copy["people"]) - 1) / 2, k // 4)
             put("Start Location", land.shop_xy(des, c, *s["home"]), p)
-            for role, key in (("runner", "home"), ("broker", "desk")):
+            for role, key in (("runner", "home"), ("broker", "desk"))[:1 + ("broker" in des.crew)]:
                 put(des.crew[role], land.shop_xy(des, c, s[key][0] + shift[0], s[key][1] + shift[1]), p)
             for xy in s["reveal"]:
                 put("Map Revealer", land.shop_xy(des, c, *xy), p)
         pads = [("shop", d["unit"], xy) for d, xy in zip(des.shop.values(), s["pads"]["shop"])]
         pads += [("trade", des.heroes[t["hero"]]["unit"], xy) if "hero" in t else ("cash", None, xy)
-                 for t, xy in zip(des.trade, s["pads"]["trade"])]
-        pads += [("vendor", des.crew[v["ticket"]], xy) for v, xy in zip(des.vendor, s["pads"]["vendor"])]
+                 for t, xy in zip(des.trade, s["pads"].get("trade", []))]
+        pads += [("vendor", des.crew[v["ticket"]], xy) for v, xy in zip(des.vendor, s["pads"].get("vendor", []))]
         for kind, sample, (x, y) in pads:
-            put(PADS[kind], land.shop_xy(des, c, x, y), 12)
+            put(des.beacons[kind], land.shop_xy(des, c, x, y), 12)
             if sample:
-                put(sample, land.shop_xy(des, c, x, y - 2), 12)     # 견본
+                put(sample, land.shop_xy(des, c, x + dx, y + dy), 12)     # 견본
     for p in range(1, des.people + 1):
         for xy in des.land["arena"]["reveal"]:
             put("Map Revealer", land.arena_xy(des, p, *xy), p)
@@ -121,8 +122,10 @@ def furnish(des, cli):
                 define(des.by_id[des.stats[unit]["subunit1"]]["name"], None)
     for role, f in des.foes.items():
         define(f["unit"], des.name(role), f["hp"], f.get("armor", 0))
-    for unit, key in [(PADS[k], f"pad_{k}") for k in PADS] + [(b, b) for b in des.buildings()]:
-        cli.edit("unitdef", "set", path, unit, "--name", des.name(key))
+    named = des.texts["names"]
+    for unit, key in [(b, f"pad_{k}") for k, b in des.beacons.items()] + [(b, b) for b in [*des.buildings(), *des.around(des.buildings())]]:
+        if key in named:
+            cli.edit("unitdef", "set", path, unit, "--name", des.name(key))
 
     items.furnish(des, put, define)
 
@@ -132,12 +135,13 @@ def furnish(des, cli):
         on = "all" if t in free else "none"
         cli.edit("tech", "set", path, str(t), "--uses-default", "none", "--available", on, "--researched", on)
     # 업그레이드는 파는 유닛이 쓰는 공격력만 연다.
-    up, reach = des.rules["upgrade"], {REACH[d["unit"]][0] for d in des.guns.values() if d["unit"] in REACH}
+    top, reach = des.rules["upgrade"]["levels"], {REACH[d["unit"]][0] for d in des.guns.values() if d["unit"] in REACH}
     for n in range(61):
         if n in des.upgrades():
-            cli.edit("upgrade", "set", path, str(n), "--default-costs", "off", "--minerals", str(up["ore"]), "--mineral-factor", "0",
+            up = des.up(next(b for b, ups in LINES.items() if n in ups))
+            cli.edit("upgrade", "set", path, str(n), "--default-costs", "off", "--minerals", str(up["ore"]), "--mineral-factor", str(up["step"]),
                      "--gas", "0", "--gas-factor", "0", "--time", "15", "--time-factor", "0",
-                     "--start-level", str(START_LEVEL), "--max-level", str(up["levels"]))
+                     "--start-level", str(des.start), "--max-level", str(top))
         else:
             lv = "1" if n in reach else "0"
             cli.edit("upgrade", "set", path, str(n), "--start-level", lv, "--max-level", lv)
@@ -229,24 +233,25 @@ def compare(des, cli, text) -> list[str]:
                     continue
                 want = g.get("air_dps") or g["dps"] if air else g["dps"]
                 per, i = w["hits"] * FPS / w["cooldown"], w["weapon"]          # 피해 1 이 초당 얼마인지. 반올림한 몫만큼은 봐준다
-                have = (base[i] + START_LEVEL * bonus[i]) * per
+                have = (base[i] + des.start * bonus[i]) * per
                 if abs(have - want) > per:
                     say(f"{part}.{role}.{'air_dps' if air else 'dps'}", want, round(have, 1))
-                step = des.rules["upgrade"]["percent"] / 100 * want
+                step = des.up(des.building(role))["percent"] / 100 * want
                 if abs(bonus[i] * per - step) > per:
                     say(f"rules.upgrade.percent ({part}.{role})", f"한 번에 {step:.1f}", round(bonus[i] * per, 1))
         for w, (want, _) in items.weapons(des).items():
             if w < count and base[w] != want:
                 say("options.items.kinds.damage", want, base[w])
-    d, up, open_ = got[b"UPGx"], des.rules["upgrade"], des.upgrades()
+    d, open_ = got[b"UPGx"], des.upgrades()
     cost = [struct.unpack_from("<61H", d, 62 + 122 * i) for i in range(6)]     # 값, 값이 느는 폭, 가스, 폭, 시간, 폭
     d = got[b"PUPx"]
     top, start, stock = d[61 * 24:61 * 25], d[61 * 25:61 * 26], d[61 * 26:]
     for n in open_:
-        if (cost[0][n], cost[1][n], cost[2][n]) != (up["ore"], 0, 0) or got[b"UPGx"][n]:
-            say(f"rules.upgrade.ore (업그레이드 {n}번)", up["ore"], cost[0][n])
-        if (start[n], top[n]) != (START_LEVEL, up["levels"]):
-            say(f"rules.upgrade.levels (업그레이드 {n}번)", (START_LEVEL, up["levels"]), (start[n], top[n]))
+        up = des.up(next(b for b, ups in LINES.items() if n in ups))
+        if (cost[0][n], cost[1][n], cost[2][n]) != (up["ore"], up["step"], 0) or got[b"UPGx"][n]:
+            say(f"rules.upgrade.ore, step (업그레이드 {n}번)", (up["ore"], up["step"]), (cost[0][n], cost[1][n]))
+        if (start[n], top[n]) != (des.start, up["levels"]):
+            say(f"rules.upgrade.levels (업그레이드 {n}번)", (des.start, up["levels"]), (start[n], top[n]))
     for n in range(61):
         for p in range(des.people):
             lo, hi = (start[n], top[n]) if stock[p * 61 + n] else (d[61 * 12 + p * 61 + n], d[p * 61 + n])
@@ -298,5 +303,6 @@ def add_triggers(des, path):
     slots = core.slots(des)
     text = re.sub(r'"@([\w-]+)"', lambda m: f'"{slots[m[1]] if m[1] in slots else unit_of(des, "@" + m[1])}"', text)
     if re.search(r"Memory|EUD", text):
-        raise CliError("더 얹기: EUD 는 쓰지 않습니다")
+        if "eud" not in des.data.get("bend", {}) or "EUD" not in des.texts["description"]:
+            raise CliError("더 얹기: EUD 는 사용자가 바랄 때만 씁니다. bend.eud 에 사용자가 한 말을 적고, text.description 에 EUD 를 쓴다고 알리세요")
     return text

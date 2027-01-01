@@ -28,6 +28,12 @@
    "_": "Structure",
    "#": "없음"
   },
+  "city": {
+   "rooms": 60,
+   "locked": 0.85,
+   "open": 0.06,
+   "indoors": 0.8
+  },
   "floor": "Mud",
   "step": "Grass",
   "doors": {
@@ -299,6 +305,7 @@
   }
  },
  "players": 6,
+ "party": 4,
  "sight": 24,
  "chase": 7,
  "units": {
@@ -353,7 +360,8 @@
   "police",
   "firefighter",
   "nurse",
-  "hunter"
+  "hunter",
+  "robot"
  ],
  "foes": [
   "walker",
@@ -443,7 +451,6 @@
   "food_warn": 120
  },
  "hunger": 0.8,
- "absent_loot": 0.13,
  "pickups": {
   "cash": [
    80,
@@ -523,6 +530,7 @@
   "items": [
    {
     "key": "food",
+    "label": "식량 180",
     "at": [
      92,
      111
@@ -535,6 +543,7 @@
    },
    {
     "key": "ammo",
+    "label": "탄약 45발",
     "at": [
      97,
      111
@@ -547,6 +556,7 @@
    },
    {
     "key": "heal",
+    "label": "동료까지 모두 치료",
     "at": [
      102,
      111
@@ -559,6 +569,7 @@
    },
    {
     "key": "cure",
+    "label": "치료제",
     "at": [
      107,
      111
@@ -571,6 +582,7 @@
    },
    {
     "key": "stipend",
+    "label": "지원금 한 단계",
     "at": [
      112,
      111
@@ -583,7 +595,8 @@
    },
    {
     "key": "mine",
-    "sign": "Psi Emitter",
+    "label": "지뢰 3개",
+    "sign": "Terran Vulture",
     "at": [
      92,
      119
@@ -596,6 +609,7 @@
    },
    {
     "key": "robot",
+    "label": "수리 로봇",
     "at": [
      98,
      119
@@ -609,6 +623,7 @@
    },
    {
     "key": "turret",
+    "label": "자동 포탑",
     "at": [
      104,
      119
@@ -924,7 +939,8 @@
     "cure": 1
    },
    "recruits": {
-    "firefighter": 1
+    "firefighter": 1,
+    "robot": 1
    }
   },
   {
@@ -992,7 +1008,8 @@
     "food": 8
    },
    "recruits": {
-    "police": 1
+    "police": 1,
+    "robot": 1
    }
   },
   {
@@ -1372,6 +1389,7 @@
   }
  ],
  "prop_names": {
+  "Mineral Field (Type 1)": "값",
   "Terran Beacon": "밟는 곳",
   "Terran Academy": "학교 강단",
   "Terran Science Facility": "병원 접수대",
@@ -1395,13 +1413,13 @@
    120
   ],
   "Terran Nuclear Silo": [
-   "무기 상자",
+   "탄약 보관함",
    300
   ]
  },
  "nights": [
   {
-   "cap": 7,
+   "cap": 8,
    "every": 13,
    "pack": {
     "walker": 2
@@ -1409,7 +1427,7 @@
    "warn": "{노랑}첫 떼는 작습니다. 탄약을 아끼세요."
   },
   {
-   "cap": 10,
+   "cap": 11,
    "every": 13,
    "pack": {
     "walker": 2,
@@ -1417,7 +1435,7 @@
    }
   },
   {
-   "cap": 13,
+   "cap": 14,
    "every": 12,
    "pack": {
     "walker": 2,
@@ -1429,7 +1447,7 @@
    "warn": "{노랑}좀비 개가 많습니다. 뛰어서는 못 따돌립니다."
   },
   {
-   "cap": 15,
+   "cap": 16,
    "every": 12,
    "pack": {
     "walker": 3,
@@ -1437,7 +1455,7 @@
    }
   },
   {
-   "cap": 19,
+   "cap": 20,
    "every": 12,
    "pack": {
     "walker": 3,
@@ -1446,12 +1464,12 @@
    }
   },
   {
-   "cap": 22,
+   "cap": 24,
    "every": 10,
    "pack": {
-    "walker": 3,
+    "walker": 4,
     "dog": 1,
-    "spitter": 1
+    "spitter": 2
    },
    "special": {
     "giant": 1
@@ -1459,69 +1477,69 @@
    "warn": "{빨강}거대 좀비가 옵니다. 붙지 말고 멀리서 쏘세요."
   },
   {
-   "cap": 25,
+   "cap": 27,
+   "every": 10,
+   "pack": {
+    "walker": 6,
+    "dog": 2,
+    "spitter": 2
+   }
+  },
+  {
+   "cap": 30,
    "every": 10,
    "pack": {
     "walker": 5,
     "dog": 2,
-    "spitter": 1
-   }
-  },
-  {
-   "cap": 28,
-   "every": 10,
-   "pack": {
-    "walker": 4,
-    "dog": 2,
-    "spitter": 2
+    "spitter": 3
    },
    "special": {
     "mutant": 1
    }
   },
   {
-   "cap": 31,
+   "cap": 33,
    "every": 10,
    "pack": {
-    "walker": 4,
+    "walker": 5,
     "dog": 3,
-    "spitter": 2
+    "spitter": 3
    },
    "special": {
     "dog": 10
    }
   },
   {
-   "cap": 34,
+   "cap": 36,
    "every": 9,
    "pack": {
-    "walker": 5,
+    "walker": 6,
     "dog": 3,
-    "spitter": 2
+    "spitter": 3
    },
    "special": {
     "giant": 1
    }
   },
   {
-   "cap": 37,
+   "cap": 40,
    "every": 9,
    "pack": {
-    "walker": 6,
+    "walker": 7,
     "dog": 3,
-    "spitter": 2
+    "spitter": 3
    },
    "special": {
     "mutant": 2
    }
   },
   {
-   "cap": 40,
+   "cap": 43,
    "every": 9,
    "pack": {
-    "walker": 6,
+    "walker": 7,
     "dog": 4,
-    "spitter": 3
+    "spitter": 4
    },
    "special": {
     "giant": 1,
@@ -1581,7 +1599,7 @@
   "infected": "좀비"
  },
  "leaderboard": "남은 식량",
- "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건은 대부분 건물 안에 있고 다가가면 줍습니다. {흰색}막힌 문, 금고, 자판기, 무기 상자{기본}는 A로 찍어 부수세요.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 집니다.",
+ "objectives": "{노랑}목표  {초록}60분을 버티고 가운데 광장에서 구조선을 타세요.|{기본}미네랄은 {흰색}돈{기본}, 가스는 {흰색}탄약{기본}, 순위표 점수는 {흰색}식량{기본}입니다.|물건은 대부분 건물 안에 있고 다가가면 줍습니다. {흰색}막힌 문, 금고, 자판기, 탄약 보관함{기본}은 A로 찍어 부수세요.|좀비를 하나 잡을 때마다 탄약이 {흰색}1{기본} 줄어듭니다.|{빨강}식량이 0이 되면 굶어 죽습니다. 모두 죽으면 집니다.",
  "briefing": [
   "{노랑}도시에 좀비가 퍼졌습니다.|{기본}60분 뒤 가운데 광장으로 구조선이 옵니다.",
   "각자 탈출자 한 명으로 시작합니다.|건물의 문을 부수고 들어가 돈, 탄약, 식량을 주우세요.",
@@ -1592,7 +1610,7 @@
  ],
  "settings": [
   {
-   "unit": "Psi Emitter",
+   "unit": "Terran Vulture",
    "name": "지뢰 3개",
    "hp": 100
   }
@@ -1619,6 +1637,8 @@
   "turned": "{빨강}치료가 늦어 변이 좀비가 됐습니다.",
   "dead": "{빨강}죽었습니다. 심부름꾼을 부활 비콘에 올리세요.",
   "revived": "{초록}살아났습니다. 식량 {수}도 받았습니다.",
+  "price_tag": "{노랑}{이름}{기본}은 {흰색}{값}원{기본}입니다. 비콘에 올리면 삽니다.",
+  "revive_tag": "{노랑}부활{기본}은 {흰색}{값}원{기본}입니다. 첫 번째는 공짜입니다.",
   "poor": "{빨강}돈이 부족합니다. {흰색}{값}원{기본}이 필요합니다.",
   "no_need": "지금은 필요 없습니다.",
   "sold_out": "{빨강}더 살 수 없습니다.",
