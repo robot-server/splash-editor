@@ -11,7 +11,7 @@ import math
 import random
 import types
 
-from design import GAS_LABELS, Seats, labs, mixes, scmap, stats
+from design import YARD, GAS_LABELS, Seats, labs, mixes, scmap, stats
 
 WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}     # 건물 앞면 왼쪽·오른쪽, 받침 왼쪽·오른쪽
 VOID = "없음"
@@ -115,23 +115,27 @@ class Lobby:
 
     def __init__(self, d):
         shape, seats = d["land"]["room_shape"], Seats(d)
-        self.rooms, self.halls = {}, {}
+        self.rooms, self.halls, self.helps = {}, {}, {}
         want = []
         if len(d["styles"]) > 1:
             want.append(("styles", "", len(d["styles"])))
         want += [("hall", h, len(x["pads"])) for h, x in d["halls"].items()]
         want += [("room", r, len(rows)) for r, rows in d["rooms"].items()]
+        want += [("help", h, len(rows)) for h, rows in (d.get("helps") or {}).items()]
         todo = [(kind, name, *room_plan(n, shape)) for kind, name, n in want]
-        items = labs(d)
-        self.items = items
-        if items:
-            cols = min(len(items), 14)
-            lines = math.ceil(len(items) / cols)
-            self.per, self.lines = cols, lines
-            todo.append(("yard", "", cols * 5 + 1, lines * 4 * len(seats.people) + 1, [], (0, 0)))
+        self.items, wide = [], 1                                                # 공방 한 줄: [(건물, 왼쪽에서, 위에서)]. 종족 사이만 한 칸 띄운다
+        for race in YARD:
+            mine = [b for b in labs(d) if b in race]
+            for b in mine:
+                w, h = stats()[b]["place_w"], stats()[b]["place_h"]
+                self.items.append((b, wide + w / 2, 4 - h / 2))
+                wide += w
+            wide += bool(mine)
+        if self.items:
+            todo.append(("yard", "", wide, 4 * len(seats.people) + 1, [], (0, 0)))
         todo.append(("stage", "", 12, 10, [], (6, 5)))
         # 넣는 차례에 따라 들어가기도 안 들어가기도 한다. 몇 가지를 해 보고 가장 많이 들어간 것을 쓴다
-        orders = [lambda t: (-t[3], -t[2]), lambda t: (t[0] == "yard", -t[3], -t[2]), lambda t: (t[0] in ("yard", "styles", "hall", "stage"), -t[3], -t[2]), lambda t: (-t[2] * t[3],)]
+        orders = [lambda t: (-t[3], -t[2]), lambda t: (t[0] == "yard", -t[3], -t[2]), lambda t: (t[0] in ("yard", "styles", "hall", "help", "stage"), -t[3], -t[2]), lambda t: (-t[2] * t[3],)]
         tries = [self.pack(sorted(todo, key=k), areas) for k in orders for areas in itertools.permutations(d["land"]["lobby"][:4])]
         spots, self.lost = min(tries, key=lambda r: len(r[1]))
         self.styles = self.yard = self.stage = None
@@ -140,8 +144,8 @@ class Lobby:
                 continue
             sx, sy = spots[kind, name]
             got = Room(name or kind, (sx, sy, w, h), [(sx + a, sy + b, sx + c, sy + e) for a, b, c, e in pads], (sx + mid[0], sy + mid[1]))
-            if kind in ("hall", "room"):
-                (self.halls if kind == "hall" else self.rooms)[name] = got
+            if kind in ("hall", "room", "help"):
+                {"hall": self.halls, "room": self.rooms, "help": self.helps}[kind][name] = got
             else:
                 setattr(self, kind, got)
 
@@ -167,12 +171,32 @@ class Lobby:
         return spots, lost
 
     def boxes(self):
-        return [r.box for r in [self.styles, *self.halls.values(), *self.rooms.values(), self.yard, self.stage] if r]
+        return [r.box for r in [*self.choosing(), self.yard, self.stage] if r]
+
+    def choosing(self):
+        """비콘이 있는 방들."""
+        return [r for r in [self.styles, *self.halls.values(), *self.rooms.values(), *self.helps.values()] if r]
 
 
 def gas_labels(d):
     """가스 값 → 값표로 세울 유닛 번호."""
-    return dict(zip(sorted({q["gas"] for q in d["squads"].values() if q["gas"]}), GAS_LABELS))
+    return dict(zip(sorted({q["gas"] for q in [*d["squads"].values(), *(x for r in (d.get("helps") or {}).values() for x in r)] if q["gas"]}), GAS_LABELS))
+
+
+def gear(d):
+    """본진에 더 세우는 것 [(팀, 로케이션 이름, 유닛, 자리)]."""
+    return [(t, f"gear {t + 1} {i}", u["unit"], image(d, t, u["at"]), u["invincible"]) for t in range(len(d["teams"])) for i, u in enumerate(d.get("team_units") or [], 1)]
+
+
+def eyes(d, lobby):
+    """숨는 유닛의 견본이 보이게 옵저버를 띄울 자리들. 중립 것은 사람 눈에 안 보인다."""
+    out = []
+    for r, room in [*lobby.rooms.items(), *lobby.halls.items()]:
+        rows = [d["squads"][q].get("units", {}) for q in d["rooms"][r]] if r in lobby.rooms else [p["gives"].get("units", {}) for p in d["halls"][r]["pads"]]
+        for units, (_, _, c, e) in zip(rows, room.pads):
+            if any(stats()[u]["permanent_cloak"] for u in units):
+                out.append((c + 2.5, e + 1.5))
+    return list(dict.fromkeys(out))
 
 
 # --------------------------------------------------------------- 로케이션
@@ -211,10 +235,17 @@ def spots(d, lobby):
     if lobby.styles:
         out["style home"] = (*lobby.styles.middle, 2, 2)
         out.update({f"style {i}": (a, b, 2.2, 1.6) for i, (a, b, _, _) in enumerate(lobby.styles.pads, 1)})
-    for kind, rows in (("hall", lobby.halls), ("room", lobby.rooms)):
+    for kind, rows in (("hall", lobby.halls), ("room", lobby.rooms), ("help", lobby.helps)):
         for name, r in rows.items():
             out[f"{kind} {name}"] = (*r.middle, 2, 2)
             out.update({f"{kind} {name} {i}": (a, b, 2.2, 1.6) for i, (a, b, _, _) in enumerate(r.pads, 1)})
+    if not Seats(d).bots:                                                     # 컴퓨터가 없으면 중립에 놓고 여기서 팀원에게 준다
+        out.update({name: (*s, 3, 3) for _, name, _, s, _ in gear(d)})
+        out.update({f"eye {i}": (a, b, 6, 6) for i, (a, b) in enumerate(eyes(d, lobby), 1)})
+    if lobby.yard:
+        x, y, w, _ = lobby.yard.box
+        tall = 4
+        out.update({f"yard {n}": (x + w / 2, y + i * tall + tall / 2 + .5, w, tall) for i, n in enumerate(Seats(d).people)})
     if lobby.stage:
         x, y, w, h = lobby.stage.box
         out["stage"] = (x + w / 2, y + h / 2, w, h)
@@ -351,7 +382,7 @@ class Painter:
             for k, r in enumerate(one["rooms"]):
                 order.setdefault(r, k)
         floors = land["room_floor"]
-        for room in [lobby.styles, *lobby.halls.values(), *lobby.rooms.values(), lobby.yard, lobby.stage]:
+        for room in [*lobby.choosing(), lobby.yard, lobby.stage]:
             if room:
                 x0, y0, w, h = (int(v) for v in room.box)
                 name = floors[order.get(room.name, len(floors) - 1) % len(floors)]
@@ -526,7 +557,7 @@ class Ground:
             bx, by = (int(v) for v in b["at"])
             bad.need((bx, by) in reach, f"bounty[{i}].at", f"({bx}, {by}) 는 벽에 닿거나 걸어갈 수 없는 곳입니다. 유닛을 놓을 수 없다는 글이 뜹니다")
         for n, (t, f, i) in posts(d).items():
-            x1, y1 = spots(d, types.SimpleNamespace(styles=None, halls={}, rooms={}, stage=None))[f"post {n}"][:2]
+            x1, y1 = spots(d, types.SimpleNamespace(styles=None, halls={}, rooms={}, helps={}, yard=None, stage=None))[f"post {n}"][:2]
             bad.need(self.wide[int(y1)][int(x1)], f"land.place.fronts.{f}[{i}]", f"{n}번 자리의 부대가 나올 곳({x1:.0f}, {y1:.0f})이 막혔습니다. 전진기지에서 본진 쪽으로 다섯 칸 떨어진 곳을 비우세요")
         whole = sum(self.wide[b][a] for b in range(int(y), int(y + h)) for a in range(int(x), int(x + w)))
         names = scmap.group_terrain_name(d["land"]["tileset"])

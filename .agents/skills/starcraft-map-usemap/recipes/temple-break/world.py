@@ -344,7 +344,8 @@ class World:
         self.active = {*people, *bots}
         self.people, self.bots = set(people), set(bots)
         size = 13
-        self.f = Force([[a in team and b in team and team[a] != team[b] for b in range(size)] for a in range(size)], self.rng)
+        # 중립(12)에 놓인 건물은 아무 팀이나 칠 수 있다고 본다. 게임에서는 어택으로 직접 찍어야 한다
+        self.f = Force([[a in team and (b == 12 or b in team and team[a] != team[b]) for b in range(size)] for a in range(size)], self.rng)
         self.f.shift = self.shift
         self.deaths, self.switch = collections.Counter(), collections.defaultdict(bool)
         self.ore, self.gas, self.score, self.custom, self.kills = [0] * size, [0] * size, [0.0] * size, [0] * size, collections.Counter()
@@ -452,7 +453,7 @@ class World:
                     u.alive = False
                 self.count_cache.clear()
             return gone
-        if k == "Kill Unit":
+        if k in ("Kill Unit", "Remove Unit"):
             def fell():
                 for u in self.pick(a[1], self.who(a[0], me)[0]):
                     u.alive = False
@@ -482,19 +483,29 @@ class World:
             how, n, box = a[1], int(a[2]), self.gas if a[3] == "gas" else self.ore
             return lambda: box.__setitem__(me, self.change(box[me], how, n))
         if k == "Modify Unit Hit Points":
-            who, unit, pct = self.who(a[0], me)[0], a[1], int(a[2])
+            who, unit, pct, box = self.who(a[0], me)[0], a[1], int(a[2]), self.box[a[4]]
 
             def mend():
-                for u in self.pick(unit, who):
+                for u in self.pick(unit, who, box):
                     u.hp = u.maxhp * pct / 100
             return mend
         if k == "Set Invincibility":
-            who, unit, on = self.who(a[0], me)[0], a[1], a[3].startswith("enable")
+            who, unit, box, on = self.who(a[0], me)[0], a[1], self.box[a[2]], a[3].startswith("enable")
 
             def shell():
-                for u in self.pick(unit, who):
+                for u in self.pick(unit, who, box):
                     u.safe = on
             return shell
+        if k == "Give Units to Player":
+            src, unit, n, box = self.who(a[0], me)[0], a[2], a[3], self.box[a[4]]
+
+            def give():
+                got = list(self.pick(unit, src, box))[:None if n == "All" else int(n)]
+                for u in got:
+                    u.own = me
+                if got:
+                    self.count_cache.clear()
+            return give
         if k in ("Victory", "Defeat"):
             return lambda: self.result.setdefault(me, (k, self.time))
         raise ValueError(f"모르는 동작: {c}")
@@ -555,8 +566,11 @@ class World:
         self.time += BEAT
 
     def leave(self, n):
-        """사람이 나간다. 유닛은 중립이 되어 사라지고 칸은 읽어도 0 이다."""
+        """사람이 나간다. 유닛은 중립이 되고(움직이는 것은 안 싸우니 없앤다) 칸은 읽어도 0 이다."""
         for u in self.pick("Any unit", n):
-            u.alive = False
+            if u.building:
+                u.own = 12
+            else:
+                u.alive = False
         self.active.discard(n)
         self.count_cache.clear()
