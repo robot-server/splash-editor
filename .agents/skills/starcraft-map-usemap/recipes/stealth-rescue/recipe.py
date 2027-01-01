@@ -85,24 +85,28 @@ def dig(path: str, d: dict):
     return cli
 
 
-def door(P: form.Plan, i: int) -> list[tuple[int, int]]:
-    """잠긴 문을 이루는 건물의 가운데 픽셀. 틈이 없게 겹쳐 놓는다."""
-    x, y, w, h = P.areas[i]["gate"]
-    ox, oy = P.at(i, (x, y))
-    bw, bh = form.GATES[P.d["props"]["gate"]]
-    xs = sorted({min(ox + k, ox + w - bw) for k in range(0, max(1, int(w - bw) + 1), 2)} | {ox + w - bw})
+def gates(P: form.Plan, i: int) -> list[tuple]:
+    """구역에 있는 문짝의 상자(맵 타일). 미사일로 여는 것과 사람이 여는 것."""
+    a = P.areas[i]
+    return ([(*P.at(i, a["gate"][:2]), *a["gate"][2:])] if "gate" in a else []) + [box for k, _j, _n, box in P.leaves if k == i]
+
+
+def door(P: form.Plan, box) -> list[tuple[int, int]]:
+    """문짝을 이루는 건물의 가운데 픽셀. 틈이 없게 겹쳐 놓는다."""
+    ox, oy, w, h = box
+    bw, bh = form.gate_size(P.d["props"]["gate"])
+    xs = sorted({min(ox + k, ox + w - bw) for k in range(0, max(1, int(w - bw) + 1), max(1, bw - 1))} | {ox + w - bw})
     ys = sorted({min(oy + k, oy + h - bh) for k in range(0, max(1, int(h - bh) + 1))} | {oy + h - bh})
     return [(int((a + bw / 2) * 32), int((b + bh / 2) * 32)) for b in ys for a in xs]
 
 
-def slips(P: form.Plan, land, i: int) -> bool:
-    """문이 닫혔을 때 가장 작은 요원이 몸으로 비집고 나갈 수 있는가."""
-    a = P.areas[i]
+def slips(P: form.Plan, land, leaf, here, there, room) -> bool:
+    """문짝(leaf)이 닫혔을 때 가장 작은 요원이 here 에서 there 로 비집고 나갈 수 있는가. room 은 살펴볼 상자. 모두 맵 타일이다."""
     l, t, r, b = P.stats[P.d["props"]["gate"]]["body"]
-    (ox, oy), (w, h) = a["at"], a["size"]
+    ox, oy, w, h = map(int, room)
     body = min((f.row["body"] for f in P.forms), key=lambda b: b[0] + b[2])
     shut = [[not land.fine[y][x] for x in range(int(ox) * 4, int(ox + w) * 4)] for y in range(int(oy) * 4, int(oy + h) * 4)]
-    for cx, cy in door(P, i):
+    for cx, cy in door(P, leaf):
         for y in range((cy - t) // 8, (cy + b) // 8 + 1):
             for x in range((cx - l) // 8, (cx + r) // 8 + 1):
                 if 0 <= y - oy * 4 < h * 4 and 0 <= x - ox * 4 < w * 4:
@@ -112,7 +116,7 @@ def slips(P: form.Plan, land, i: int) -> bool:
         px, py = x * 8 + 4, y * 8 + 4
         x0, y0, x1, y1 = (px - body[0]) // 8, (py - body[1]) // 8, (px + body[2]) // 8, (py + body[3]) // 8
         return 0 <= x0 and 0 <= y0 and x1 < w * 4 and y1 < h * 4 and not any(shut[v][u] for v in range(y0, y1 + 1) for u in range(x0, x1 + 1))
-    start, goal = (tuple(int(v * 4 + 2) for v in a[k]) for k in ("in", "out"))
+    start, goal = ((int((q[0] - ox) * 4 + 2), int((q[1] - oy) * 4 + 2)) for q in (here, there))
     seen, todo = {start}, [start]
     while todo:
         x, y = todo.pop()
@@ -125,11 +129,44 @@ def slips(P: form.Plan, land, i: int) -> bool:
     return False
 
 
+def squeezed(P: form.Plan, land, i: int) -> list[str]:
+    """몸이 한 타일보다 큰 유닛이 이 구역에서 못 가는 자리. 모의는 몸을 한 타일로 본다."""
+    a, out = P.areas[i], []
+    spots = {k: P.at(i, p) for k, p in form.spots_of(a)}
+    mine = {k: p for k, p in spots.items() if not k.startswith(("guards", "launch", "target", "boss", "dogs.from"))}
+    mine |= {f"{name} 의 문": (x + w / 2 - .5, y + h / 2 - .5) for k, _j, name, (x, y, w, h) in P.leaves if k == i}
+    jobs = [(f"forms[{P.d['forms'][f]['id']}]", P.forms[f], mine) for f in P.bodies(i)]
+    jobs += [(f"guards[{g['who']}]", P.guards[g["who"]], {k: p for k, p in spots.items() if k.startswith(f"guards[{n}]")}) for n, g in enumerate(a.get("guards", []))]
+    jobs += [("boss", P.boss[i], {k: p for k, p in spots.items() if k.startswith("boss")})] if i in P.boss else []
+    jobs += [("dog", P.dog, {k: p for k, p in spots.items() if k.startswith("dogs")})] if "dogs" in a else []
+    jobs += [("alarm.backup", P.backup, {"나오는 자리": P.at(i, a["out"] if P.den(i).startswith("out") else a["in"]), "in": spots["in"]})] if i in P.loud else []
+    for who, u, goals in jobs:
+        l, t, r, b = u.row["body"]
+        if u.flies or not u.speed or l + r < 32 and t + b < 32 or len(goals) < 2:
+            continue
+        x0, y0, w, h = (int(v) * 4 for v in (*a["at"], *a["size"]))
+        fits = lambda x, y: all(0 <= q < land.h * 4 and 0 <= p < land.w * 4 and land.fine[q][p] for q in range((y * 8 + 4 - t) // 8, (y * 8 + 4 + b) // 8 + 1) for p in range((x * 8 + 4 - l) // 8, (x * 8 + 4 + r) // 8 + 1))
+        near = lambda p: next((q for q in sorted(((int(p[0] * 4 + 2) + m, int(p[1] * 4 + 2) + n) for m in range(-6, 7) for n in range(-6, 7)), key=lambda q: abs(q[0] - p[0] * 4 - 2) + abs(q[1] - p[1] * 4 - 2)) if fits(*q)), None)
+        at = {k: near(p) for k, p in goals.items()}
+        start = at["in"] if "in" in at else next(iter(at.values()))
+        seen, todo = {start}, [start] if start else []
+        while todo:
+            x, y = todo.pop()
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if q not in seen and x0 <= q[0] < x0 + w and y0 <= q[1] < y0 + h and fits(*q):
+                    seen.add(q)
+                    todo.append(q)
+        lost = [k for k, q in at.items() if q is None or q not in seen]
+        if lost:
+            out.append(f"areas[{a['id']}]: {who} 의 {u.type} 은 몸이 {l + r + 1}x{t + b + 1}픽셀이라 {', '.join(lost[:4])} 에 못 갑니다. 통로를 두 타일 넘게 넓히거나 작은 유닛으로 바꾸세요")
+    return out
+
+
 def watched(P: form.Plan, F, land, i: int) -> set:
     """이 구역의 순찰이 한 번이라도 볼 수 있는 칸."""
     out = set()
     for at, u, nodes, count, *_r in P.patrols:
-        if at != i or u.flies or not form.by(count, P.d["crew"]):
+        if at != i or u.flies or not form.by(count, P.d["players"]):
             continue
         beat = set()
         for a in nodes:
@@ -141,7 +178,7 @@ def watched(P: form.Plan, F, land, i: int) -> set:
                         break
                     q = F.step(q, goal)
         for q in F.pools[0] - out:
-            if any(watch.far(q, b) <= u.notice + watch.REACH and land.sees(b, q) for b in beat):
+            if any(watch.far(q, b) <= u.notice + watch.REACH and (P.bare or land.sees(b, q)) for b in beat):
                 out.add(q)
     return out
 
@@ -149,6 +186,7 @@ def watched(P: form.Plan, F, land, i: int) -> set:
 def terrain_faults(P: form.Plan, land, W) -> tuple[list[str], list[str]]:
     """그린 땅을 다시 읽어 설계대로인지 본다. (못 노는 것, 알아 둘 것)."""
     bad, tips, owner = [], [], {}
+    leaf = {(x, y) for *_r, (bx, by_, bw, bh) in P.leaves for x in range(int(bx), int(bx + bw)) for y in range(int(by_), int(by_ + bh))}
     for i, a in enumerate(P.areas):
         who, F = f"areas[{a['id']}]", W[i]
         pool, track = F.pools[0], F.pools[2]
@@ -167,21 +205,36 @@ def terrain_faults(P: form.Plan, land, W) -> tuple[list[str], list[str]]:
                     ring = {(u, v) for u in range(int(x) - 4, int(x + w) + 5) for v in range(int(y) - 3, int(y + h) + 4)}
                     if ring & far_side and ring & pool:
                         cut.add(name)
-            elif key in ("out", "panel", "target") or key.startswith(("pickup", "loot", "doors", "lures")):
+            elif key in {"panel", "target", *({"out"} if "door" not in a else ()), *(f"doors[{k}]" for k, x in enumerate(a.get("doors", [])) if "door" not in x)} or key.startswith(("pickup", "loot", "lures")):
                 over = [c for c in scmap.footprint_cells(*t, 3, 2) if not (0 <= c[0] < land.w and 0 <= c[1] < land.h and land.free[c[1]][c[0]])]
                 if over:
                     bad.append(f"{who}.{key}: {p} 의 비콘(3x2타일)이 벽에 걸립니다. 벽에서 1~2타일 더 떼세요")
         if lost:
             bad.append(f"{who}: 들어오는 자리 in {a['in']} 에서 걸어서 못 갑니다: {', '.join(lost)}. " + (f"길을 막은 것 같은 벽 조각은 {', '.join(sorted(cut))} 입니다. 벽이나 다른 조각에서 가로 5, 세로 3타일 넘게 떼세요" if cut else
                        "벽 속이거나 복도가 끊겼습니다. 복도 반폭은 3 이상으로 하고, 도형끼리 넉넉히 겹치세요"))
+        bad += squeezed(P, land, i)
         for q in pool | track:
             if owner.setdefault(q, i) != i:
                 bad.append(f"{who}.at: {P.areas[owner[q]]['id']} 과 땅이 이어졌습니다. 두 구역의 floor 를 가로 8, 세로 5타일 넘게 떼세요")
                 break
+        whole = land.pool(*watch.tile(P.at(i, a["in"])), leaf)
+        out = next((k for k in range(len(P.areas)) if k != i and W[k].pools[0] & whole), None)
+        if out is not None:
+            bad.append(f"{who}: 문을 다 닫아도 {P.areas[out]['id']} 까지 걸어갑니다. 문짝(door)이 통로를 다 막게 늘리거나 두 구역의 바닥을 떼세요")
+        for k, j, name, box in P.leaves:
+            if k != i or not W[j].pools[0]:
+                continue
+            x = next(x for x in P.exits(i) if x["name"] == name)
+            here, there = watch.tile(P.at(i, x["at"])), W[j].near((box[0] + box[2] / 2 - .5, box[1] + box[3] / 2 - .5))
+            room = (max(0, box[0] - 8), max(0, box[1] - 8), box[2] + 16, box[3] + 16)
+            if there not in land.pool(*here, (), room):
+                bad.append(f"{who}.{name}: 문을 열어도 {P.areas[j]['id']} 로 못 갑니다. 두 구역의 상자를 붙이고 통로 바닥(floor)을 상자 끝까지 내세요")
+            elif slips(P, land, box, here, there, (room[0], room[1], min(room[2], land.w - room[0]), min(room[3], land.h - room[1]))):
+                bad.append(f"{who}.{name}: 문이 닫혀도 비집고 지나갑니다. 문짝(door)이 통로를 위아래 벽까지 다 막게 늘리세요")
         if "launch" in a:
             if pool & track:
                 bad.append(f"{who}.launch: 요원이 걸어갈 수 있는 땅입니다. 미사일 길은 요원 방과 벽으로 4타일 넘게 갈라 놓으세요. 걸어가면 조종할 까닭이 없습니다")
-            if watch.tile(P.at(i, a["out"])) in F.pools[1] or slips(P, land, i):
+            if watch.tile(P.at(i, a["out"])) in F.pools[1] or slips(P, land, gates(P, i)[0], P.at(i, a["in"]), P.at(i, a["out"]), (*a["at"], *a["size"])):
                 bad.append(f"{who}.gate: 문을 닫아도 승강기까지 갑니다. 문 상자가 복도를 위아래 벽까지 다 막게 늘리세요")
         if "field" in a:
             f = a["field"]
@@ -196,7 +249,7 @@ def terrain_faults(P: form.Plan, land, W) -> tuple[list[str], list[str]]:
                     bad.append(f"{who}.field: {r + 1}째 줄 {stuck[0] + 1}째 칸이 벽에 걸립니다. floor 를 넓히거나 field.at 을 옮기세요")
         if a["kind"] in ("sneak", "hostage", "steal"):
             seen = watched(P, F, land, i)
-            here, goals = watch.tile(P.at(i, a["in"])), [watch.tile(P.at(i, p)) for p in [a["out"], *a.get("pickup", {}).get("spots", []), *a.get("loot", {}).get("spots", []), *a.get("cells", [])]]
+            here, goals = watch.tile(P.at(i, a["in"])), [watch.tile(P.at(i, p)) for p in [*(x["at"] for x in P.exits(i)), *a.get("pickup", {}).get("spots", []), *a.get("loot", {}).get("spots", []), *a.get("cells", [])]]
             free, todo = {here}, [here]
             while todo:
                 x, y = todo.pop()
@@ -262,18 +315,20 @@ def placed(P: form.Plan) -> list[tuple]:
         def put(unit, at, safe=True):
             x, y = P.at(i, at)
             out.append((unit, int(x * 32 + 16), int(y * 32 + 16), safe))
-        put(p["out"], a["out"])
+        if "out" in a and "door" not in a:
+            put(p["out"], a["out"])
+        if "meet" in a:
+            put(a["meet"]["unit"], a["meet"]["at"])
         for q in (*a.get("pickup", {}).get("spots", []), *a.get("loot", {}).get("spots", [])):
             put(p["spot"], q)
-        for key, rows in (("door", [x["at"] for x in a.get("doors", [])]), ("food", a.get("food", [])), ("extra", a.get("extra", [])), ("lure", a.get("lures", []))):
+        for key, rows in (("door", [x["at"] for x in a.get("doors", []) if "door" not in x]), ("food", a.get("food", [])), ("extra", a.get("extra", [])), ("lure", a.get("lures", []))):
             for q in rows:
                 put(p[key], q)
         for key in ("panel", "target"):
             if key in a:
                 put(p[key], a[key])
-        if "gate" in a:
-            out += [(p["gate"], x, y, True) for x, y in door(P, i)]
-        if "field" in a:
+        out += [(p["gate"], x, y, True) for box in gates(P, i) for x, y in door(P, box)]
+        if a.get("field", {}).get("draw"):
             for r in range(a["field"]["rows"]):
                 for c in range(a["field"]["columns"]):
                     x, y = P.step(i, r, c)
@@ -300,6 +355,10 @@ def settings(cli, P: form.Plan, stats: dict, hits: dict[int, int]) -> None:
     zero = ["--shields", "0", "--minerals", "0", "--gas", "0", "--build-time", "1"]
     for unit, v in P.units().items():
         cli.edit("unitdef", "set", path, unit, "--default", "off", "--name", v["name"], "--hp", str(v["hp"]), "--armor", str(v["armor"]), *zero, *base)
+    made = {t for u in P.forms if u.type in form.AMMO for t in (form.facts.AMMO[u.type],)}                 # 요원이 뽑거나 지을 수 있는 것을 막는다. 일꾼은 건물, 리버는 탄
+    made |= {n for u in P.forms if u.type in form.WORKERS for n in stats if n.startswith(u.type.split()[0] + " ") and form.facts.building(n) and n not in form.PADS and "Marker" not in n}
+    for unit in sorted(made - set(d["props"].values())):
+        cli.edit("unitdef", "set", path, unit, *base)
     for key in form.PROPS:
         if key not in d["props"]:
             continue
@@ -307,7 +366,7 @@ def settings(cli, P: form.Plan, stats: dict, hits: dict[int, int]) -> None:
         cli.edit("unitdef", "set", path, d["props"][key], "--default", "off", "--name", d["props"][key + "_name"], *(x for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")
                  for x in ("--" + k.replace("_", "-"), str(row[k]))), *base)
     cli.edit("unitdef", "sync-weapons", path, cli.install)   # 피해를 모두 원래 값으로 덮는다. 바꾼 피해는 이 뒤에 적는다
-    people, skills = ",".join(map(str, range(1, d["players"] + 1))), {form.SKILLS[k] for k in d.get("skills", [])}
+    people, skills = ",".join(map(str, range(1, d["players"] + 1))), {form.SKILLS[k] for k in d.get("skills", [])} | ({11} if any(u.type == "Zerg Lurker" for u in P.forms) else set())     # 11 은 땅에 묻기
     for t in range(44):
         who = people if t in skills else "none"
         cli.edit("tech", "set", path, str(t), "--uses-default", "none", "--available", who, "--researched", who)
@@ -342,7 +401,7 @@ def hurt(cli, hits: dict[int, int]) -> None:
         shutil.copyfile(new, cli.path)
 
 
-def reread(cli, P: form.Plan, hits, where) -> list[str]:
+def reread(cli, P: form.Plan, hits, where, text: str) -> list[str]:
     """저장한 맵을 다시 읽어 설계와 견준다. 모의가 본 수치와 게임이 볼 수치가 같아야 한다."""
     bad = []
     for unit, v in P.units().items():
@@ -360,6 +419,10 @@ def reread(cli, P: form.Plan, hits, where) -> list[str]:
         if name == b"TRIG":                                  # 조건 종류 15 가 Deaths, 7~11 이 P8~P12 다
             rows = [raw[a:a + 20] for t in range(at, at + _size, 2400) for a in range(t, t + 320, 20)]
             seats = {struct.unpack_from("<I", r, 4)[0] + 1 for r in rows if r[15] == 15 and 7 <= struct.unpack_from("<I", r, 4)[0] < 12}
+            sets = [raw[a:a + 32] for t in range(at, at + _size, 2400) for a in range(t + 320, t + 320 + 2048, 32)]
+            want = {P.stats[n]["id"]: n for n in re.findall(r'Deaths\("[^"]*", "([^"]+)"', text) if n in P.stats}
+            have = {struct.unpack_from("<H", r, 12)[0] for r in rows if r[15] == 15} | {struct.unpack_from("<H", r, 24)[0] for r in sets if r[26] == 45}
+            bad += [f"변수로 쓰는 유닛 {n}({i}번)이 다른 번호로 저장됐습니다. 두 변수가 한 칸을 쓰게 됩니다. rules.py 의 NEVER 에 넣으세요" for i, n in sorted(want.items()) if i not in have]
             bad += [f"P{n} 의 죽은 수를 읽는 트리거가 있습니다. P9~P12 에는 Set Deaths 가 먹히지 않고 P8 은 중립입니다. P7 이나 사람 칸을 쓰세요" for n in sorted(seats)]
     have = collections.Counter((u["type_name"], u["x"], u["y"]) for u in cli.units())
     bad += [f"미리 놓은 유닛이 빠졌습니다: {n} ({x}, {y})" for n, x, y, _s in placed(P) if not have[n, x, y]]
@@ -403,7 +466,7 @@ def build(out: str, P: form.Plan, stats: dict, extra: str = "", more: dict | Non
         fix_names.apply(path)
         if not cli.roundtrip():
             raise CliError("다시 저장했더니 CHK 가 달라졌습니다")
-        wrong = reread(cli, P, hits, where)
+        wrong = reread(cli, P, hits, where, text)
         if wrong:
             raise CliError("저장한 맵이 설계와 다릅니다:\n  - " + "\n  - ".join(wrong))
         for line in spawn_spots.nudge(path):
@@ -424,14 +487,17 @@ def guide() -> str:
 
 
 def units(stats: dict) -> str:
+    T = form.facts.table()
+    walkers = [n for n, r in T.items() if not form.facts.building(n) and not form.missing(n) and form.stays(n) and (form.facts.pace(n) or n in form.SIEGE) and (not r["flyer"] or form.facts.gun(n))]
     out = ["쓸 수 있는 유닛. 체력·피해·방어는 설계에서 정한다. 사거리·간격·알아채는 거리·속도는 못 바꾼다.",
            "피해 종류: 일반은 그대로, 폭발은 소형 절반·중형 3/4, 진동은 중형 절반·대형 1/4", ""]
     kinds = {1: "폭발", 2: "진동", 3: "일반", 4: "일반", 0: "-"}
-    for name in form.SPEED:
+    for name in sorted(walkers, key=lambda n: (n not in form.SPEED, T[n]["id"])):
         u = form.Unit({"unit": name, "name": name, "hp": 1, "damage": 1}, stats)
         out.append(f"{name:32s} {['', '소형', '중형', '대형'][u.size]} 속도 {u.speed:.1f}타일/초  시야 {u.sight}  알아챔 {u.notice}  사거리 땅 {u.range:.1f} 하늘 {u.up:.1f}"
-                   f"  간격 {u.gap:.2f}초 x{u.hits}  {kinds[u.gun['ground_dmg_type']]}/{kinds[u.gun['air_dmg_type']]}" + ("  (무기 없음)" if not u.notice else ""))
-    return "\n".join([*out, "", "그림이 같은 짝(fake 보스): " + " / ".join(" = ".join(sorted(t)) for t in form.TWINS)])
+                   f"  간격 {u.gap:.2f}초 x{u.hits}  {kinds[u.gun['ground_dmg_type']]}/{kinds[u.gun['air_dmg_type']]}" + ("  (무기 없음)" if not u.notice else "") + ("  (요원으로만. 적이 되면 먼저 볼 수 없다)" if form.unseen(u) else "") + (f"  (모의가 잘 못 잼: {form.facts.rough(name)})" if form.facts.rough(name) else ""))
+    return "\n".join([*out, "", "그림이 같은 짝(fake 보스): " + " / ".join(" = ".join(g) for g in form.alike()), "감시 드론(props.drone): " + ", ".join(form.drones()),
+                      "문(props.gate): " + ", ".join(f"{n} {w}x{h}" for n in T if not form.gate_fault(n) for w, h in [form.gate_size(n)])])
 
 
 def parser():
@@ -478,7 +544,8 @@ def make(args) -> None:
         with open(args.extra_triggers, encoding="utf-8") as f:
             extra = f.read()
     try:
-        rules.Rules(P, busy(extra, more)).build(extra)
+        if not groups["구성"]:
+            rules.Rules(P, busy(extra, more)).build(extra)
     except ValueError as e:
         groups["구성"].append(str(e))
     with tempfile.TemporaryDirectory() as tmp:

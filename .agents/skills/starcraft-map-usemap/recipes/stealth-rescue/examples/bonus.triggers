@@ -5,6 +5,6 @@ Conditions:
 Actions:
 	Set Deaths("Current Player", {내칸:lives}, Add, 1);
 	Set Score("Current Player", Add, 1, Custom);
-	Display Text Message(Always Display, "\x07숨겨 둔 무전기를 찾았습니다.\x02 한 번 더 들어올 수 있습니다.");
+	Display Text Message(Always Display, "\x07숨겨 둔 밧줄을 찾았습니다.\x02 한 번 더 들어올 수 있습니다.");
 	Play WAV("sound\\Misc\\Button.wav", 1000);
 }

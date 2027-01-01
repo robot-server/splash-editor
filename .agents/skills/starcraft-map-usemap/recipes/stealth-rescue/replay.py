@@ -125,7 +125,7 @@ class World:
             rows = self.find(a[0], a[1], me)
             self.kill(rows) if name[0] == "K" else [self.units.remove(u) for u in rows]
         elif name in ("Remove Unit At Location", "Kill Unit At Location"):
-            rows = self.find(a[0], a[1], me, a[3])
+            rows = self.find(a[0], a[1], me, a[3])[:None if a[2] == "All" else int(a[2])]
             self.kill(rows) if name[0] == "K" else [self.units.remove(u) for u in rows]
         elif name == "Move Unit":
             for u in self.find(a[0], a[1], me, a[3]):

@@ -150,10 +150,9 @@ def stamp(cli, scmap, d: dict) -> None:
             for x in range(w):
                 if not any(a["at"][0] - 6 <= x < a["at"][0] + a["size"][0] + 6 and a["at"][1] - 4 <= y < a["at"][1] + a["size"][1] + 4 for a in soft):
                     grid[y][x] = 0
-    for a in d["areas"]:
-        if not square(d, a):
-            continue
-        (ox, oy), (ground, wall, pit) = map(int, a["at"]), cells(a)
+    rooms = [(a, *map(int, a["at"]), *cells(a)) for a in d["areas"] if square(d, a)]
+    taken = {(ox + x, oy + y) for _a, ox, oy, ground, _w, pit in rooms for x, y in ground | pit}          # 문으로 이어진 옆 구역의 바닥에는 벽을 안 세운다
+    for a, ox, oy, ground, wall, pit in rooms:
         base = a.get("tile", SETS[t][2])
         for x, y in ground:
             name = base
@@ -166,8 +165,10 @@ def stamp(cli, scmap, d: dict) -> None:
             grid[oy + y][ox + x] = plain(PITS[t], ox + x, oy + y)
         put = lambda x, y, g: grid[oy + y].__setitem__(ox + x, g[(ox + x) % 2] << 4 | looks[dice((ox + x) // 2, (oy + y) if not low_left else 0).randrange(len(looks))]) if 0 <= oy + y < h and 0 <= ox + x < w else None
         for x, y in wall:
+            if (ox + x, oy + y) in taken:
+                continue
             put(x, y, (left, right))
-            if low_left and (x, y + 1) not in wall | ground | pit and (x, y - 1) in ground | pit | wall:
+            if low_left and (ox + x, oy + y + 1) not in taken and (x, y + 1) not in wall | ground | pit and (x, y - 1) in ground | pit | wall:
                 put(x, y + 1, (low_left, low_right))
     cli.paste_tiles(0, 0, grid)
     cli._tile_grid = None
@@ -226,15 +227,16 @@ class Land:
         self.free = [[all(self.fine[y * 4 + j][x * 4 + i] for j in range(4) for i in range(4)) for x in range(self.w)] for y in range(self.h)]
         self.names, self.tiles, self.seen = scmap.group_terrain_name(t), tiles, {}
 
-    def pool(self, x: int, y: int, shut=()) -> set:
-        """(x, y) 타일에서 걸어서 닿는 타일. shut 은 막힌 타일."""
-        if not (0 <= x < self.w and 0 <= y < self.h and self.free[y][x]):
+    def pool(self, x: int, y: int, shut=(), box=None) -> set:
+        """(x, y) 타일에서 걸어서 닿는 타일. shut 은 막힌 타일, box 는 벗어나지 않을 상자 (x, y, 너비, 높이)."""
+        x0, y0, x1, y1 = (0, 0, self.w, self.h) if box is None else (box[0], box[1], box[0] + box[2], box[1] + box[3])
+        if not (x0 <= x < x1 and y0 <= y < y1 and self.free[y][x]) or (x, y) in shut:
             return set()
         out, todo = {(x, y)}, [(x, y)]
         while todo:
             x, y = todo.pop()
             for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if p not in out and p not in shut and 0 <= p[0] < self.w and 0 <= p[1] < self.h and self.free[p[1]][p[0]]:
+                if p not in out and p not in shut and x0 <= p[0] < x1 and y0 <= p[1] < y1 and self.free[p[1]][p[0]]:
                     out.add(p)
                     todo.append(p)
         return out
