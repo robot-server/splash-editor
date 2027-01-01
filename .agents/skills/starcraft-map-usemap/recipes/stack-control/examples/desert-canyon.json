@@ -2,24 +2,30 @@
   "concept": "벼랑 사이로 굽이치는 모래 골짜기를 부대로 훑는다. 적은 굽이마다 자리를 잡고 기다리니 내가 가서 친다. 먼저 끝까지 훑은 사람이 이긴다.",
   "dilemmas": ["다음 굽이까지 바로 밀까, 실드와 체력이 찰 때까지 쉴까. 쉬는 동안 옆 사람은 앞서간다.", "속도와 사거리 업그레이드를 먼저 살까, 유닛 수를 늘릴까.", "한 기도 안 잃으면 보너스를 받는다. 조심할까 빨리 갈까."],
   "level": "어려움",
-  "players": 3,
   "rules": {"win": "race", "lives": 1, "prep": 0, "limit": 0, "watch": "always", "light": "none", "board": "round"},
   "pay": {"flawless": 12},
   "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
-    "size": [128, 128],
+    "size": [256, 192],
     "tileset": "desert",
     "base": "High Dirt",
     "seed": 12,
-    "dress": 420,
+    "dress": 980,
     "ground": [
       {
         "terrain": "High Sand Dunes",
         "shape": [
-          {"oval": [30, 64, 26, 3], "rough": 1},
-          {"oval": [63, 28, 2.5, 20], "rough": 1},
-          {"oval": [94, 62, 24, 3], "rough": 1},
-          {"oval": [63, 100, 2.5, 20], "rough": 1}
+          {"oval": [70, 92, 40, 2.5], "rough": 1},
+          {"oval": [186, 92, 40, 2.5], "rough": 1},
+          {"oval": [15, 128, 11, 26], "rough": 1},
+          {"oval": [241, 128, 10, 26], "rough": 1},
+          {"oval": [32, 184, 24, 3], "rough": 1},
+          {"oval": [224, 184, 24, 3], "rough": 1},
+          {"oval": [65, 30, 2, 20], "rough": 1},
+          {"oval": [129, 30, 2, 20], "rough": 1},
+          {"oval": [193, 30, 2, 20], "rough": 1},
+          {"oval": [97, 128, 2, 20], "rough": 1},
+          {"oval": [161, 128, 2, 20], "rough": 1}
         ]
       }
     ],
@@ -40,26 +46,27 @@
       "foe": [42, 48, 8, 7],
       "gates": {"첫 굽이": [41, 9, 8, 6], "둘째 굽이": [20, 29, 8, 6]}
     },
-    "seats": [[2, 1], [2, 65], [64, 66]],
+    "seats": [[2, 1], [66, 1], [130, 1], [194, 1], [34, 97], [98, 97], [162, 97]],
     "shop": {
       "size": [60, 20],
       "floor": "Dirt",
       "shape": [{"rect": [3, 2, 54, 16]}],
       "paint": [
-        {"terrain": "Dried Mud", "shape": [{"oval": [47, 12, 6, 3.5], "rough": 1}]},
-        {"terrain": "Sand Dunes", "shape": [{"oval": [17, 14, 11, 3], "rough": 1}]}
+        {"terrain": "Sand Dunes", "shape": [{"oval": [28, 9, 6, 4], "rough": 1}]},
+        {"terrain": "Dried Mud", "shape": [{"rect": [34, 2, 23, 16]}]}
       ],
-      "zerg": {"at": [6, 5], "wide": 18, "hives": 3},
-      "protoss": {"at": [26, 5], "wide": 13},
-      "overlords": [43, 5],
-      "wait": [45, 13],
-      "go": [52, 13]
+      "zerg": {"at": [6, 5], "wide": 14, "hives": 3},
+      "protoss": {"at": [6, 10], "wide": 14},
+      "labs": {"zerg": {"at": [36, 5], "wide": 18}, "protoss": {"at": [36, 10], "wide": 18}},
+      "overlords": [28, 4],
+      "wait": [24.5, 11],
+      "go": [31, 11]
     },
-    "shops": [[66, 1], [66, 21], [66, 41]]
+    "shops": [[2, 67], [66, 67], [130, 67], [194, 67], [34, 163], [98, 163], [162, 163]]
   },
   "units": {
     "ling": {"unit": "Zerg Zergling", "name": "저글링", "hp": 45},
-    "hyd": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 80, "damage": 10},
+    "hyd": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 70, "damage": 10},
     "muta": {"unit": "Zerg Mutalisk", "name": "뮤탈", "hp": 110, "damage": 9},
     "zeal": {"unit": "Protoss Zealot", "name": "질럿", "hp": 90, "shields": 80},
     "goon": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 85, "shields": 60, "damage": 17},
@@ -70,23 +77,23 @@
     "tank": {"unit": "Terran Siege Tank (Tank Mode)", "name": "초소 탱크", "hp": 170, "damage": 32},
     "car": {"unit": "Terran Vulture", "name": "순찰 벌처", "hp": 90, "damage": 22},
     "wrath": {"unit": "Terran Wraith", "name": "순찰 레이스", "hp": 110, "damage": 10},
-    "vet": {"unit": "Gui Montag (Firebat)", "name": "초소 대장", "hp": 240, "armor": 3, "damage": 18},
+    "vet": {"unit": "Gui Montag (Firebat)", "name": "초소 대장", "hp": 270, "armor": 3, "damage": 22},
     "ally": {"unit": "Fenix (Zealot)", "name": "떠돌이 검사", "hp": 180, "shields": 180, "damage": 24}
   },
   "shop": {
     "goods": [
       {"unit": "ling", "price": 10},
-      {"unit": "hyd", "price": 18},
-      {"unit": "muta", "price": 24},
-      {"unit": "zeal", "price": 16},
-      {"unit": "goon", "price": 29},
-      {"unit": "dark", "price": 26}
+      {"unit": "hyd", "price": 20},
+      {"unit": "muta", "price": 22},
+      {"unit": "zeal", "price": 15},
+      {"unit": "goon", "price": 32},
+      {"unit": "dark", "price": 24}
     ],
     "supply": {"zerg": 8, "protoss": 16},
     "upgrades": [
-      {"line": 11, "name": "저그 원거리 공격", "price": 26, "more": 4, "max": 4},
-      {"line": 3, "name": "저그 방어", "price": 26, "more": 4, "max": 3},
-      {"line": 13, "name": "프로토스 공격", "price": 30, "more": 4, "max": 4}
+      {"line": 11, "name": "저그 원거리 공격", "price": 26},
+      {"line": 3, "name": "저그 방어", "price": 26},
+      {"line": 13, "name": "프로토스 공격", "price": 30}
     ],
     "extras": {"zergling_speed": 18, "zergling_attack": 25, "hydra_speed": 20, "hydra_range": 25, "zealot_speed": 25, "dragoon_range": 30}
   },
@@ -167,7 +174,7 @@
   ],
   "text": {
     "title": "모래 골짜기 훑기",
-    "description": "골짜기 굽이마다 기다리는 적을 부대로 훑습니다. {last}번을 먼저 다 훑은 사람이 이깁니다. 1~3명.",
+    "description": "골짜기 굽이마다 기다리는 적을 부대로 훑습니다. {last}번을 먼저 다 훑은 사람이 이깁니다. 1~7명.",
     "forces": {"players": "골짜기 부대", "foes": "초소를 차린 적"},
     "briefing": ["골짜기를 하나씩 맡습니다. 적은 오지 않고 굽이마다 서서 기다립니다.", "라운드를 깰 때마다 가스를 받아 저그와 프로토스 유닛을 삽니다. 한 기도 안 잃으면 더 받습니다.", "옆 골짜기가 보입니다. 먼저 {last}라운드를 끝낸 사람이 이깁니다."],
     "goal": "\u0003골짜기 훑기\u0002\n- 가스로 유닛을 뽑고 시민을 비콘에 올리면 적이 자리를 잡습니다.\n- 적을 찾아가 다 잡으면 다음 라운드입니다.\n- \u0007{last}라운드를 가장 먼저 끝내면\u0002 이깁니다.\n- \u0006부대가 전멸하거나 남이 먼저 끝내면\u0002 집니다.",

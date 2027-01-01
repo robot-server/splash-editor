@@ -28,9 +28,9 @@ class Board:
     """units[주인][자리][유닛] = 수. 자리는 서로 떨어진 것(muster, front, shop, wait, go …)만 쓰고 field 는 그 합이다."""
     INSIDE = {"field": ("muster", "front", "foe", "hunt"), "front": ("front", "foe")}
     NOTHING = ("Set Alliance Status", "Run AI Script", "Set Mission Objectives", "Leader Board Resources", "Leader Board Kills", "Leaderboard Computer Players",
-               "Center View", "Play WAV", "Move Location", "Order", "Modify Unit Hit Points", "Modify Unit Shield Points")
+               "Center View", "Play WAV", "Move Location", "Order", "Modify Unit Hanger Count", "Modify Unit Hit Points", "Modify Unit Shield Points")
 
-    def __init__(self, text: str, people: list[int], starter: str, overlords=0, stale=False):
+    def __init__(self, text: str, people: list[int], starter: str, lords=("Zerg Overlord", 0), stale=False):
         self.rows, self.done = parse(text), set()
         self.units = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
         self.deaths, self.bank, self.score = collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter()
@@ -38,7 +38,7 @@ class Board:
         self.stale = stale                            # 없는 사람의 죽음 수를 옛 값으로 읽는가. 거짓이면 0 이다
         for p in people:
             self.units[p][f"wait{p}"][starter] = 1
-            self.units[p][f"nest{p}"]["Zerg Overlord"] = overlords
+            self.units[p][f"nest{p}"][lords[0]] = lords[1]
 
     def here(self, owner: int) -> bool:
         return owner == 8 or owner in self.people and self.result.get(owner) != "Defeat"
@@ -58,8 +58,9 @@ class Board:
         out = []
         for spot in self.spots(place, owner):
             for kind, n in list(self.units[owner][spot].items()):
-                men = kind not in ("Data Disc",) and not re.search("Beacon|Barracks|Factory|Facility|Bay", kind)
-                if n > 0 and (kind == unit or unit == "Any unit" or unit == "Men" and men):
+                house = bool(re.search("Barracks|Factory|Facility|Bay|Bunker|Turret|Cannon|Pylon|Colony|Hatchery", kind))
+                men = not house and kind not in ("Data Disc", "Spider Mine", "Lurker Egg", "Zerg Egg") and "Beacon" not in kind
+                if n > 0 and (kind == unit or unit == "Any unit" or unit == "Men" and men or unit == "Buildings" and house):
                     out.append((spot, kind, n))
         return out
 
@@ -93,12 +94,15 @@ class Board:
             book[key] = n if how == "Set To" else book[key] + n if how == "Add" else max(0, book[key] - n)
         elif name == "Set Score":
             self.score[who(a[0])] = max(0, self.score[who(a[0])] - int(a[2])) if a[1] == "Subtract" else int(a[2])
-        elif name == "Create Unit":
+        elif name in ("Create Unit", "Create Unit with Properties"):
             self.units[who(a[0])][a[3]][a[1]] += int(a[2])
         elif name == "Move Unit":
             for spot, kind, n in self.find(who(a[0]), a[1], a[3]):
                 self.units[who(a[0])][spot][kind] -= n
                 self.units[who(a[0])][a[4]][kind] += n
+        elif name == "Remove Unit":
+            for spot, kind, n in self.find(who(a[0]), a[1]):
+                self.units[who(a[0])][spot][kind] = 0
         elif name in ("Kill Unit At Location", "Remove Unit At Location"):
             left = 10 ** 6 if a[2] == "All" else int(a[2])
             for spot, kind, n in self.find(who(a[0]), a[1], a[3]):

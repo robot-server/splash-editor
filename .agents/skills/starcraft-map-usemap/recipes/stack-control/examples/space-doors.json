@@ -2,16 +2,15 @@
   "concept": "문이 셋인 우주 기지 홀을 용병 부대로 지킨다. 적이 어느 문으로 나뉘어 올지 보고 세트로 사람을 모은다.",
   "dilemmas": ["싼 소총 세트를 여럿 부를까, 비싼 정예를 하나 부를까.", "홀 가운데에 서서 세 문을 다 볼까, 우리 복도로 물러나 한쪽만 볼까.", "목숨이 남았으니 모아 두었다가 다음 라운드에 크게 살까."],
   "level": "보통",
-  "players": 4,
   "rules": {"win": "together", "lives": 3, "retry_gas": 60, "prep": 75, "limit": 180, "watch": "after", "light": "field", "board": "kills"},
   "pay": {"kills": {"points": 400, "gas": 1}},
   "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
-    "size": [128, 128],
+    "size": [256, 128],
     "tileset": "space",
     "base": "Space",
     "seed": 31,
-    "dress": 160,
+    "dress": 280,
     "seat": {
       "size": [62, 40],
       "floor": "tile:Platform",
@@ -27,17 +26,17 @@
       "foe": [50, 16, 8, 7],
       "gates": {"위": [27, 2, 8, 6], "아래": [27, 32, 8, 6]}
     },
-    "seats": [[2, 1], [64, 0], [2, 63], [64, 62]],
+    "seats": [[2, 1], [66, 1], [130, 1], [194, 1], [34, 63], [98, 63], [162, 63]],
     "shop": {
       "size": [62, 20],
       "floor": "tile:Platform",
       "shape": [{"rect": [1, 1, 60, 18]}],
       "paint": [{"terrain": "tile:Plating", "shape": [{"rect": [3, 8, 40, 4]}]}, {"terrain": "tile:Dark Platform", "shape": [{"rect": [3, 13, 40, 5]}]}],
-      "terran": {"at": [47, 3], "wide": 12},
+      "labs": {"terran": {"at": [47, 3], "wide": 12, "gap": 0}},
       "wait": [23, 15],
       "go": [33, 15]
     },
-    "shops": [[2, 41], [64, 40], [2, 103], [64, 102]]
+    "shops": [[2, 41], [66, 41], [130, 41], [194, 41], [34, 103], [98, 103], [162, 103]]
   },
   "units": {
     "gun": {"unit": "Terran Marine", "name": "소총병", "hp": 50, "damage": 7},
@@ -62,7 +61,7 @@
       {"unit": "walker", "price": 24, "at": [34, 9]},
       {"unit": "cap", "price": 50, "at": [41, 9]}
     ],
-    "upgrades": [{"line": 7, "name": "보병 무기", "price": 30, "more": 10, "max": 3}, {"line": 0, "name": "보병 갑옷", "price": 30, "more": 10, "max": 3}],
+    "upgrades": [{"line": 7, "name": "보병 무기", "price": 30}, {"line": 0, "name": "보병 갑옷", "price": 30}],
     "extras": {"stim": "ready", "marine_range": "ready", "goliath_range": "none"}
   },
   "start_gas": 100,
@@ -119,7 +118,7 @@
   ],
   "text": {
     "title": "우주 기지 용병 부르기",
-    "description": "비콘에서 용병을 세트로 사서 문 셋으로 오는 적을 {last}번 막습니다. 목숨은 셋입니다. 1~4명, 저마다 따로 싸웁니다.",
+    "description": "비콘에서 용병을 세트로 사서 문 셋으로 오는 적을 {last}번 막습니다. 목숨은 셋입니다. 1~7명, 저마다 따로 싸웁니다.",
     "forces": {"players": "기지 경비", "foes": "침입자"},
     "briefing": [
       "기지 홀에는 문이 셋 있습니다. 적은 그 문으로 나뉘어 옵니다.",
@@ -143,7 +142,6 @@
     "hurry": "\u0006{seconds}초 안에\u0002 다 잡지 못하면 목숨을 잃습니다.",
     "late": "\u0006시간이 다 됐습니다.",
     "soon": "\u0003{seconds}초 뒤\u0002 적이 들어옵니다.",
-    "short": "\u0006가스가 모자랍니다.\u0002 {name} 값은 \u0004{price}\u0002입니다.",
     "price": "용병 값",
     "won": "\u0007기지를 지켰습니다!\u0002 \u0004{last}라운드\u0002를 다 막았습니다.",
     "wait": "다른 홀에서 아직 싸웁니다. \u0003끝날 때까지\u0002 지켜보세요. 모두 끝나면 이깁니다.",

@@ -12,6 +12,7 @@ import random
 import subprocess
 
 import scmap
+import unit_facts
 
 FPS, DT = 23.8, 6                    # 가장 빠름의 초당 프레임, 모의의 한 걸음(프레임)
 REST = 75                            # 라운드 사이에 쉬는 초. 실제로는 얼마든지 쉴 수 있어 어려운 쪽으로 잡는다
@@ -19,7 +20,8 @@ FACTOR = {1: (1, .5, .75, 1), 2: (1, 1, .5, .25), 3: (1, 1, 1, 1), 0: (1, 1, 1, 
 
 # 건물에서 뽑아 파는 유닛. maker: 나오는 건물, needs: 더 있어야 하는 건물. 나머지는 업그레이드가 끝났을 때의 값이다:
 # fast 걷는 속도(픽셀/프레임), reach 는 사거리(픽셀), air_reach 하늘 사거리, cooldown, armor.
-# 비콘으로 파는 유닛은 여기 없어도 된다(영웅, 배틀크루저, 아콘 따위)
+# from 은 그 유닛이 변해서 되는 것이고 값은 변하는 값이다. 요구 건물은 OpenBW 의 unit_can_build 대로다.
+# 비콘으로 파는 유닛은 여기 없어도 된다. 영웅과 합쳐서 되는 아콘은 게임이 건물에서 뽑아 주지 않는다
 GOODS = {
     "Terran Marine": {"race": "terran", "maker": "Terran Barracks", "needs": [], "reach": 32},
     "Terran Firebat": {"race": "terran", "maker": "Terran Barracks", "needs": ["Terran Academy"]},
@@ -35,9 +37,44 @@ GOODS = {
     "Zerg Mutalisk": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Spire"]},
     "Protoss Zealot": {"race": "protoss", "maker": "Protoss Gateway", "needs": [], "fast": 6},
     "Protoss Dragoon": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Cybernetics Core"], "reach": 64},
-    "Protoss Dark Templar": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Citadel of Adun", "Protoss Templar Archives"]},
+    "Protoss Dark Templar": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Templar Archives"]},
     "Protoss Scout": {"race": "protoss", "maker": "Protoss Stargate", "needs": ["Protoss Cybernetics Core"]},
+    # 마법과 특수 유닛, 일꾼. 원본이 판다. 모의는 이들의 힘을 못 잰다(unmeasured)
+    "Protoss High Templar": {"race": "protoss", "maker": "Protoss Gateway", "needs": ["Protoss Templar Archives"]},
+    "Protoss Reaver": {"race": "protoss", "maker": "Protoss Robotics Facility", "needs": ["Protoss Robotics Support Bay"]},
+    "Protoss Observer": {"race": "protoss", "maker": "Protoss Robotics Facility", "needs": ["Protoss Observatory"]},
+    "Zerg Defiler": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Defiler Mound"]},
+    "Zerg Lurker": {"race": "zerg", "maker": "Zerg Hydralisk Den", "needs": [], "from": "Zerg Hydralisk"},      # 히드라가 변한다. 값은 변하는 값
+    "Terran SCV": {"race": "terran", "maker": "Terran Command Center", "needs": []},
+    "Zerg Drone": {"race": "zerg", "maker": "Zerg Hive", "needs": []},
+    "Protoss Probe": {"race": "protoss", "maker": "Protoss Nexus", "needs": []},
+    # 원본이 안 파는 나머지. 이것으로 건물에서 나오는 유닛은 모두다(인구를 주는 오버로드만 빠졌다)
+    "Terran Battlecruiser": {"race": "terran", "maker": "Terran Starport", "needs": ["Terran Control Tower", "Terran Science Facility", "Terran Physics Lab"]},
+    "Terran Valkyrie": {"race": "terran", "maker": "Terran Starport", "needs": ["Terran Control Tower", "Terran Armory"]},
+    "Terran Science Vessel": {"race": "terran", "maker": "Terran Starport", "needs": ["Terran Control Tower", "Terran Science Facility"]},
+    "Terran Dropship": {"race": "terran", "maker": "Terran Starport", "needs": ["Terran Control Tower"]},
+    "Zerg Queen": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Queen's Nest"]},
+    "Zerg Scourge": {"race": "zerg", "maker": "Zerg Hive", "needs": ["Zerg Spire"], "pair": 2},
+    "Zerg Guardian": {"race": "zerg", "maker": "Zerg Greater Spire", "needs": [], "from": "Zerg Mutalisk"},
+    "Zerg Devourer": {"race": "zerg", "maker": "Zerg Greater Spire", "needs": [], "from": "Zerg Mutalisk"},
+    "Protoss Carrier": {"race": "protoss", "maker": "Protoss Stargate", "needs": ["Protoss Fleet Beacon"]},
+    "Protoss Corsair": {"race": "protoss", "maker": "Protoss Stargate", "needs": []},
+    "Protoss Arbiter": {"race": "protoss", "maker": "Protoss Stargate", "needs": ["Protoss Arbiter Tribunal"]},
+    "Protoss Shuttle": {"race": "protoss", "maker": "Protoss Robotics Facility", "needs": []},
 }
+# 일꾼이 싸움터에 짓는 것: 건물 -> (상점에 있어야 하는 건물, 가스, 체력. 없으면 원래 값). 값은 원본 G8B764TV 의 것이다.
+# 부화장은 크립을 까는 것이라 원본이 체력을 100 으로 낮췄다. 그대로 1250 이면 싼 벽이 된다
+WORKERS = {
+    "Terran SCV": {"Terran Bunker": ("Terran Barracks", 15, None), "Terran Missile Turret": ("Terran Engineering Bay", 10, None)},
+    "Protoss Probe": {"Protoss Pylon": (None, 25, None), "Protoss Photon Cannon": ("Protoss Forge", 15, None)},
+    "Zerg Drone": {"Zerg Hatchery": (None, 10, 100), "Zerg Creep Colony": (None, 15, None),
+                   "Zerg Sunken Colony": ("Zerg Spawning Pool", 0, None), "Zerg Spore Colony": ("Zerg Evolution Chamber", 0, None)},
+}
+NUKE, SCARAB, INTERCEPTOR = "Nuclear Missile", "Protoss Scarab", "Protoss Interceptor"
+AMMO = {"Protoss Reaver": (SCARAB, 2), "Protoss Carrier": (INTERCEPTOR, 5),
+        "Warbringer (Reaver)": (SCARAB, 2), "Gantrithor (Carrier)": (INTERCEPTOR, 5)}       # 쏘는 것을 따로 만드는 유닛 -> (탄, 아무 말이 없을 때의 가스)
+HANGAR = {"Protoss Reaver": 10, "Protoss Carrier": 6, "Warbringer (Reaver)": 10, "Gantrithor (Carrier)": 6}                            # 적의 탄은 트리거가 늘 이만큼 채운다(원본 #51, #52)
+MERGE = {"Protoss High Templar": "Protoss Archon", "Protoss Dark Templar": "Protoss Dark Archon"}
 # 한 번 하면 끝나는 업그레이드: 종류, 번호, 받는 유닛, 연구 건물, GOODS 의 어느 값을 켜는가
 EXTRAS = {
     "stim": ("tech", 0, ("Terran Marine", "Terran Firebat"), "Terran Academy", "drug"),
@@ -53,8 +90,41 @@ EXTRAS = {
     "ultra_speed": ("up", 53, ("Zerg Ultralisk",), "Zerg Ultralisk Cavern", "fast"),
     "dragoon_range": ("up", 33, ("Protoss Dragoon",), "Protoss Cybernetics Core", "reach"),
     "zealot_speed": ("up", 34, ("Protoss Zealot",), "Protoss Citadel of Adun", "fast"),
+    # 마법과 특수 기술. 안 적으면 처음부터 된다(원본은 모두 연구된 채로 시작한다). 건물이 None 이면 값을 매길 수 없다
+    "lockdown": ("tech", 1, ("Terran Ghost",), "Terran Covert Ops", "magic"),
+    "ghost_sight": ("up", 20, ("Terran Ghost",), "Terran Covert Ops", "magic"),
+    "ghost_energy": ("up", 21, ("Terran Ghost",), "Terran Covert Ops", "magic"),
+    "mines": ("tech", 3, ("Terran Vulture",), "Terran Machine Shop", "magic"),
+    "restoration": ("tech", 24, ("Terran Medic",), "Terran Academy", "magic"),
+    "flare": ("tech", 30, ("Terran Medic",), "Terran Academy", "magic"),
+    "medic_energy": ("up", 51, ("Terran Medic",), "Terran Academy", "magic"),
+    "burrow": ("tech", 11, ("Zerg Zergling", "Zerg Hydralisk", "Zerg Defiler", "Zerg Drone", "Zerg Lurker"), "Zerg Hive", "magic"),
+    "plague": ("tech", 15, ("Zerg Defiler",), "Zerg Defiler Mound", "magic"),
+    "consume": ("tech", 16, ("Zerg Defiler",), "Zerg Defiler Mound", "magic"),
+    "defiler_energy": ("up", 32, ("Zerg Defiler",), "Zerg Defiler Mound", "magic"),
+    "storm": ("tech", 19, ("Protoss High Templar",), "Protoss Templar Archives", "magic"),
+    "hallucination": ("tech", 20, ("Protoss High Templar",), "Protoss Templar Archives", "magic"),
+    "templar_energy": ("up", 40, ("Protoss High Templar",), "Protoss Templar Archives", "magic"),
+    "maelstrom": ("tech", 31, ("Protoss Dark Templar", "Protoss Dark Archon"), "Protoss Templar Archives", "magic"),
+    "mind_control": ("tech", 27, ("Protoss Dark Templar", "Protoss Dark Archon"), "Protoss Templar Archives", "magic"),
+    "scarab_damage": ("up", 35, ("Protoss Reaver",), "Protoss Robotics Support Bay", "magic"),
+    "scarab_room": ("up", 36, ("Protoss Reaver",), "Protoss Robotics Support Bay", "magic"),
+    "carrier_room": ("up", 43, ("Protoss Carrier",), None, "magic"),
+    "yamato": ("tech", 8, ("Terran Battlecruiser",), None, "magic"),
+    "emp": ("tech", 2, ("Terran Science Vessel",), None, "magic"),
+    "irradiate": ("tech", 7, ("Terran Science Vessel",), None, "magic"),
+    "broodling": ("tech", 13, ("Zerg Queen",), None, "magic"),
+    "ensnare": ("tech", 17, ("Zerg Queen",), None, "magic"),
+    "recall": ("tech", 21, ("Protoss Arbiter",), None, "magic"),
+    "stasis": ("tech", 22, ("Protoss Arbiter",), None, "magic"),
+    "web": ("tech", 25, ("Protoss Corsair",), None, "magic"),
 }
-HEAL = 34                            # 메딕의 치료. 늘 켠다
+# 연구 없이 쓰는 기술. 막으면 못 쓰므로 그 유닛이 있으면 연다
+BORN = {"Terran Medic": (34,), "Zerg Defiler": (14,), "Zerg Lurker": (11, 32), "Protoss High Templar": (23,), "Protoss Dark Templar": (28, 29),
+        "Protoss Dark Archon": (29,), "Tassadar (Templar)": (19, 20), "Aldaris (Templar)": (), "Terran Science Vessel": (6,), "Zerg Queen": (12, 18),
+        "Magellan (Science Vessel)": (2, 6, 7), "Sarah Kerrigan (Ghost)": (1,), "Gerard DuGalle (Ghost)": (1,), "Infested Duran": (1, 16),
+        "Infested Kerrigan (Infested Terran)": (16, 17, 19), "Unclean One (Defiler)": (14, 15), "Danimoth (Arbiter)": (21, 22)}
+SCAN, BURROW = 4, 11
 RACES = {"terran": "테란", "zerg": "저그", "protoss": "프로토스"}
 # 유닛 강화: 번호 -> (연구 건물, 2단계부터 있어야 하는 건물)
 LINES = {7: ("Terran Engineering Bay", "Terran Science Facility"), 0: ("Terran Engineering Bay", "Terran Science Facility"),
@@ -62,8 +132,11 @@ LINES = {7: ("Terran Engineering Bay", "Terran Science Facility"), 0: ("Terran E
          9: ("Terran Armory", "Terran Science Facility"), 2: ("Terran Armory", "Terran Science Facility"),
          10: ("Zerg Evolution Chamber", None), 11: ("Zerg Evolution Chamber", None), 3: ("Zerg Evolution Chamber", None),
          12: ("Zerg Spire", None), 4: ("Zerg Spire", None),
+         15: ("Protoss Forge", "Protoss Cybernetics Core"),
          13: ("Protoss Forge", "Protoss Templar Archives"), 5: ("Protoss Forge", "Protoss Templar Archives"),
          14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon"), 6: ("Protoss Cybernetics Core", "Protoss Fleet Beacon")}
+
+GUARD = (0, 1, 2, 3, 4, 5, 6, 15)      # 이 가운데 방어와 실드
 
 
 def race_of(name: str) -> str:
@@ -71,8 +144,11 @@ def race_of(name: str) -> str:
 
 
 # 걷는 속도(픽셀/프레임). units.dat 에 값이 없는 몸(flingy)만 적는다
-SPEED = {78: 4, 73: 4, 74: 4, 77: 4, 9: 4, 75: 4.6, 82: 4, 15: 5.5, 8: 3.7, 14: 5.1, 1: 6, 49: 4, 40: 5, 188: 4.9}
-SPLASH = {"Terran Firebat": 28, "Gui Montag (Firebat)": 28, "Protoss Archon": 26, "Tassadar/Zeratul (Archon)": 26}
+SPEED = {78: 4, 73: 4, 74: 4, 77: 4, 9: 4, 75: 4.6, 82: 4, 15: 5.5, 8: 3.7, 14: 5.1, 1: 6, 49: 4, 40: 5, 188: 4.9, 186: 5.8, 47: 1.8}
+# 무기가 탄에 있는 유닛의 어림값 (피해, 몇 번, 피해 종류, 공격 사이, 사거리)
+GUESS = {**dict.fromkeys(("Protoss Reaver", "Warbringer (Reaver)"), ((100, 1, FACTOR[3], 60, 256), None)),
+         **dict.fromkeys(("Protoss Carrier", "Gantrithor (Carrier)"), ((6, 6, FACTOR[3], 40, 256),) * 2)}
+SPLASH = {"Protoss Reaver": 40, "Warbringer (Reaver)": 40, "Zerg Lurker": 24, "Terran Firebat": 28, "Gui Montag (Firebat)": 28, "Protoss Archon": 26, "Tassadar/Zeratul (Archon)": 26}
 FLESH = {"Terran Marine", "Terran Firebat", "Terran Medic", "Terran Ghost"}
 SIEGE = 30                           # 시즈 모드의 유닛 번호
 
@@ -101,36 +177,93 @@ def guns(name: str) -> dict:
     return out
 
 
-def foe_fault(name: str) -> str | None:
-    """적으로 쓸 수 없는 까닭."""
+def dummy(name: str) -> str | None:
+    """트리거로 내보낼 수 없는 까닭. 재기 어렵거나 챙길 것이 있다는 것은 까닭이 아니다."""
     row = stats().get(name)
     if row is None:
         return "모르는 유닛입니다(splash-cli unit types 의 영어 이름)"
     if name in scmap.CRASHING_UNITS or "Turret" in name or row["invincible"] or "Unused" in name or not row["size"]:
         return "더미 유닛입니다"
+    if unit_facts.building(name):
+        return "건물이라 움직이지 않고, 트리거는 겹친 자리에 건물을 못 세워 한 번에 하나밖에 안 나옵니다"
     if row["id"] > 104:
-        return "움직이지 않습니다. 적은 스스로 걸어와야 합니다"
-    if name == "Zerg Lurker":
-        return "컴퓨터가 스스로 땅에 묻지 않아 서 있기만 합니다"
-    if not guns(name).get("ground"):
-        return "땅에 있는 유닛을 때리지 못합니다. 라운드가 안 끝나거나 공짜 라운드가 됩니다"
-    if name.endswith("(Siege Mode)") or name in ("Spider Mine", "Protoss Scarab", "Protoss Interceptor", "Infested Terran"):
-        return "걸어와서 계속 싸우는 유닛이 아닙니다"
-    if row["flingy"] not in SPEED and row["speed"] <= 1:
-        return "걷는 속도를 몰라 난이도를 잴 수 없습니다"
+        return "움직이지 않습니다"
+    if name.endswith("(Siege Mode)") or name in ("Spider Mine", NUKE, SCARAB, INTERCEPTOR):
+        return "혼자 나와서 싸우는 유닛이 아닙니다"
+    return "; ".join(unit_facts.limits(name)) or None
+
+
+def bulk(name: str, foe=False) -> int:
+    """게임의 유닛 칸을 몇 개 쓰는가. 탱크와 골리앗은 포탑이 한 칸을 더 쓰고, 캐리어의 인터셉터와 날아가는 스캐럽도 유닛이다."""
+    return 1 + (stats()[name]["subunit1"] != 228) + ((HANGAR[name] if foe else 8) if AMMO.get(name, ("",))[0] == INTERCEPTOR else name in AMMO)
+
+
+def harmless(name: str) -> bool:
+    """땅에 있는 유닛에게 아무것도 못 하는가. 이런 적만 나오는 라운드는 공짜다."""
+    return not guns(name).get("ground") and not stats()[name]["spellcaster"] and name not in GUESS and name != "Terran Medic"
+
+
+def sees(name: str) -> bool:
+    """숨은 유닛을 찾아내는가."""
+    return stats()[name]["detector"]
+
+
+def pace(name: str) -> float:
+    """걷거나 나는 속도. 위의 표에 있는 유닛은 그 값을 쓰고, 없는 유닛만 공용 표(unit_facts)에서 가져온다."""
+    row = stats()[name]
+    if name in GOODS or row["speed"] <= 1 and row["flingy"] in SPEED:
+        return row["speed"] / 256 if row["speed"] > 1 else SPEED.get(row["flingy"], 4)
+    return unit_facts.pace(name) or 4
+
+
+def reach(name: str) -> float:
+    """가장 멀리 때리는 사거리(타일). 못 때리면 0."""
+    return max((g["range"] / 32 for k in ("ground", "air") if (g := unit_facts.gun(name, k))), default=0)
+
+
+def posts(name: str) -> str | None:
+    """비콘에 올리는 유닛, 쌓이는 물건, 견본으로 세울 수 없는 까닭. 맵에 미리 놓는 것이 기준이다."""
+    if name not in stats():
+        return "모르는 유닛입니다(splash-cli unit types 의 영어 이름)"
+    why = unit_facts.limits(name, "placed")
+    if name in (NUKE, SCARAB, INTERCEPTOR, "Spider Mine", "Scanner Sweep", "Map Revealer", "Start Location") or "Unused" in name:
+        why.append("혼자 서 있는 유닛이 아닙니다")
+    if any(w in name for w in unit_facts.STRAY):
+        why.append("시키지 않아도 저 혼자 돌아다닙니다")
+    return "; ".join(why) or None
+
+
+def hides(name: str) -> bool:
+    """탐지기 없이는 안 보이는가."""
+    return stats()[name]["permanent_cloak"] or name == "Zerg Lurker"
+
+
+def unmeasured(name: str) -> str | None:
+    """모의가 힘을 못 재는 까닭. 재는 유닛이면 None. 막는 데 쓰지 않는다. 알려 주기만 한다."""
+    row = stats()[name]
+    if name in WORKERS:
+        return "일꾼"
+    if name in GUESS:
+        return "탄을 쏘는 유닛"
+    if name.endswith("Lurker"):
+        return "땅에 묻혀 쏘는 유닛"
+    if name in ("Infested Terran", "Zerg Scourge"):
+        return "자폭하는 유닛"
+    if not guns(name) and name != "Terran Medic":
+        return "마법을 쓰는 유닛" if row["spellcaster"] else "싸우지 않는 유닛"
     return None
 
 
-def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0, got=frozenset()) -> dict:
+def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0, got=frozenset(), guard=0) -> dict:
     """싸움에 쓰는 값. got 은 끝난 업그레이드(EXTRAS 의 이름)다. 적에게는 아무것도 안 붙는다."""
     on = {what for x, (*_, who, _lab, what) in EXTRAS.items() if x in got and name in who} if mine else set()
     row, fact = stats()[name], {k: v for k, v in GOODS.get(name, {}).items() if k in on}
     out = {"name": name, "hp": own["hp"], "sh": own["shields"], "size": row["size"], "fly": row["flyer"],
-           "armor": own["armor"] + fact.get("armor", 0) + armor_up,
-           "speed": fact.get("fast") or (row["speed"] / 256 if row["speed"] > 1 else SPEED.get(row["flingy"], 4)),
+           "armor": own["armor"] + fact.get("armor", 0) + armor_up, "guard": guard,
+           "speed": fact.get("fast") or pace(name),
            "r": 7 + 4 * row["size"], "splash": SPLASH.get(name, 0), "heal": name == "Terran Medic", "guns": [None, None],
            "zerg": row["regenerates_hp"], "flesh": name in FLESH, "drug": "drug" in on,
-           "lack": sum(name in who for _, _, who, _, what in EXTRAS.values() if what != "siege") - len(on - {"siege"}) if mine else 0,
+           "lack": sum(name in who for _, _, who, _, what in EXTRAS.values() if what not in ("siege", "magic")) - len(on - {"siege", "magic"}) if mine else 0,
            "siege": None}
     for k, kind in enumerate(("ground", "air")):
         g = guns(name).get(kind)
@@ -138,7 +271,9 @@ def spec(name: str, own: dict, mine: bool, weapon_up=0, armor_up=0, got=frozense
             damage, bonus = own[f"{kind}_damage"]
             reach = g[f"{kind}_range"] + fact.get("reach", 0) + (fact.get("air_reach", 0) if kind == "air" else 0)
             out["guns"][k] = (damage + bonus * weapon_up, max(1, g[f"{kind}_hits"] or 1), FACTOR[g[f"{kind}_dmg_type"]],
-                              fact.get("cooldown") or g["ground_cooldown"] or 22, reach)
+                              fact.get("cooldown") or kind == "air" and unit_facts.AIR_COOLDOWN.get(name) or g["ground_cooldown"] or 22, reach)
+    if name in GUESS:
+        out["guns"] = list(GUESS[name])
     if "siege" in on:
         damage, bonus = own["siege"]
         out["siege"] = (damage + bonus * weapon_up, 1, FACTOR[1], 75, 384)
@@ -164,10 +299,14 @@ class One:
 def hurt(to: One, gun, share=1.) -> None:
     s, raw = to.s, gun[0] * share
     for _ in range(gun[1]):
-        if to.sh >= raw:
-            to.sh -= raw
-            continue
-        rest, to.sh = raw - to.sh, 0.
+        if to.sh > 0:
+            soft = max(.5, raw - s["guard"])
+            if to.sh >= soft:
+                to.sh -= soft
+                continue
+            rest, to.sh = soft - to.sh, 0.
+        else:
+            rest = raw
         to.hp -= max(.5, (rest - s["armor"]) * gun[2][s["size"]])
 
 
