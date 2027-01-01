@@ -27,8 +27,7 @@ TICK = 2           # 하이퍼 트리거가 도는 간격(프레임)
 TICK_MS = TICK * FRAME_MS
 
 # 조종 유닛의 빠르기(픽셀/프레임)와 몸집(픽셀). 업그레이드하지 않은 값이다.
-# 속업이 처음부터 붙은 영웅(헌터 킬러, 페닉스 질럿)은 이 값과 달라 넣지 않았다.
-# 몸집이 32인 Dragoon 은 한 칸짜리 틈에 들어가지 못한다.
+# 여기 없는 유닛은 kinds.learn 이 공용 표에서 읽어 더한다. 몸집이 32인 Dragoon 은 한 칸짜리 틈에 들어가지 못한다.
 RUNNERS = {
     "Zerg Zergling": (5.49, 16), "Terran Marine": (4.0, 20), "Terran Firebat": (4.0, 23),
     "Terran Ghost": (4.0, 22), "Terran Medic": (4.0, 20), "Protoss Zealot": (4.0, 23),
@@ -94,7 +93,9 @@ class Field:
         """floor 는 걸을 수 있는 타일, steps 는 (터지는 타일들, 기다리는 ms) 목록. pace 는 원래의 몇 배로 걷는가."""
         speed, self.body = RUNNERS[runner]
         self.speed = speed * slow * pace
-        parts = max(1, math.ceil(self.speed / COARSEST - 1e-9))
+        # 큰 유닛은 한 칸 안에서 비킬 틈(양쪽 2픽셀씩 뺀 것)이 좁다. 격자가 그보다 성기면 설 자리를 놓친다
+        room = TILE - self.body - 4
+        parts = max(1, math.ceil(self.speed / (room if 0 < room < 4 else COARSEST) - 1e-9))
         self.cell, self.reach = self.speed / parts, TICK * parts       # 한 칸의 크기와 한 틱에 가는 칸 수
         xs, ys = [x for x, _ in floor], [y for _, y in floor]
         self.x0, self.y0 = min(xs) * TILE + TILE / 2, min(ys) * TILE + TILE / 2

@@ -98,6 +98,9 @@ def judge(d) -> tuple[dict, list[str], list[str]]:
     alone = found["odds"][1]
     if (skilled := alone["together"][100] if simple else alone["play"][100]["win"]) < .01:
         note.append(f"혼자서는 100ms 만 틀려도 깰 확률이 {skilled:.1%} 입니다. 시작과 진행은 되지만 거의 못 깹니다")
+    solo = alone["together"][200] if simple else alone["play"][200]["win"]
+    if d.party > 1 and solo < low:
+        note.append(f"혼자 200ms 쯤 틀리면 깰 확률이 {solo:.0%} 입니다. {name}({low:.0%} 이상)보다 어렵습니다. lives 의 첫 값을 늘리세요")
     third = max(1, len(rows) // 3)
     early, late = (sum(lived[200][s]) / third for s in (slice(third), slice(-third, None)))
     if late > early:

@@ -75,7 +75,7 @@ s.save(str(HERE / "climb.json"),
        floor={"pad": "Snow", "bomb": "Ice"},
        units={"runner": "Zerg Zergling", "snow": "Protoss High Templar", "rock": "Terran Firebat",
               "beacon": "Protoss Beacon", "goal": "Terran Beacon"},
-       players=6, lives=0, level="normal", party=4, rules={"win": "together", "advance": "one"},
+       players=6, lives=[4, 2, 1, 0, 0, 0], level="normal", party=4, rules={"win": "together", "advance": "one"},
        beacons={"E": 1, "I": 1, "M": 2, "Q": 3},
        text={
            "title": "눈산 오르기",

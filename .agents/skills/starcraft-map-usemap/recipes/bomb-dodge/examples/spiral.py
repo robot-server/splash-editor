@@ -72,7 +72,7 @@ s.save(str(HERE / "spiral.json"),
        floor={"pad": "Sand Dunes", "bomb": "Dried Mud"},
        units={"runner": "Zerg Zergling", "spark": "Zerg Scourge", "wall": "Terran Firebat",
               "last": "Protoss Zealot", "beacon": "Terran Beacon", "goal": "Zerg Beacon"},
-       players=6, lives=0, level="normal", party=4, rules={"win": "together", "advance": "one"},
+       players=6, lives=[4, 2, 1, 0, 0, 0], level="normal", party=4, rules={"win": "together", "advance": "one"},
        beacons={"E": 1, "I": 1, "M": 2, "P": 2},
        text={
            "title": "폭탄피하기",

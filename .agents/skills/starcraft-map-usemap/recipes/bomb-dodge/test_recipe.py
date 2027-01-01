@@ -21,6 +21,7 @@ import boss
 import clock
 import course
 import design
+import kinds
 import lane
 import pace
 import pen
@@ -93,6 +94,13 @@ class Meter(unittest.TestCase):
         m = strip(["........"], [("1", 1000)])
         self.assertEqual(m["dash"], 1)
         self.assertLess(m["ratio"], 1.1)
+
+    def test_a_big_body_still_finds_its_narrow_spot(self):
+        """몸집이 크면 한 칸 안에서 비킬 틈이 몇 픽셀뿐이다. 격자가 성기면 그 틈을 놓쳐 못 건넌다고 한다."""
+        kinds.learn("Protoss Dark Templar")
+        floor, start, goal, steps = SPIRAL.course(10)
+        slow = course.Beat((tiles, wait * 1.3) for tiles, wait in steps)
+        self.assertGreaterEqual(course.measure(floor, start, goal, slow, "Protoss Dark Templar")["slack"], 1)
 
     def test_wall_that_never_stops_cannot_be_crossed(self):
         self.assertEqual(strip(["...11..."], [("1", 84)])["slack"], -1)
@@ -218,14 +226,29 @@ class Refusing(unittest.TestCase):
     def test_difficulty_is_what_the_design_chose(self):
         """같은 맵도 고른 난이도에 따라 통과하거나 거절된다. 기준은 정한 인원으로만 본다."""
         self.refused("보다 쉽습니다", lives=30)
-        self.refused("보다 어렵습니다", SPIRAL, party=1)
+        self.refused("보다 어렵습니다", SPIRAL, party=1, lives=0)
         self.refused("보다 어렵습니다", level="easy")
         self.refused("보다 쉽습니다", level="brutal")
         CLIMB.changed(lives=30, level="easy").check()
-        CLIMB.changed(level="hard", party=3).check()
+        CLIMB.changed(level="hard", party=3, lives=0).check()
         slow = self.steps(CLIMB, lambda w: round(w * 1.1))
         self.refused("보다 쉽습니다", stages=slow, party=6)
-        CLIMB.changed(stages=slow, party=3).check()
+        CLIMB.changed(stages=slow, party=3, lives=0).check()
+
+    def test_lives_make_up_for_few_people(self):
+        """인원 보정: 사람이 적을수록 목숨을 더 준다. 몇 명이 하든 고른 난이도에 들고, 끄면 혼자는 어렵다고 알린다."""
+        low, high = play.LEVELS["normal"]
+        for d in (SPIRAL, CLIMB):
+            self.assertGreater(d.lives[0], d.lives[-1])
+            for people, row in d.check()["odds"].items():
+                with self.subTest(design=d.text["title"], people=people):
+                    self.assertTrue(low <= row["together"][200] and row["in_turn"][200] <= high, row)
+        alone = SQUAD.check()["odds"][1]["play"][200]["win"]
+        self.assertTrue(low <= alone <= high, alone)
+        off = CLIMB.changed(lives=0)
+        off.check()
+        self.assertTrue([n for n in off.notes if "인원 보정이 꺼졌습니다" in n])
+        self.assertTrue([n for n in off.notes if n.startswith("혼자 200ms")])
 
     def test_cannot_be_cleared(self):
         self.refused("건널 수 없습니다", stages=self.steps(CLIMB, lambda w: 84))
@@ -255,13 +278,14 @@ class Refusing(unittest.TestCase):
     def test_bad_choices_of_rules(self):
         for why, change in (("rules 에 적을 수", {"rules": {"gate": 1}}), ("rules.advance", {"rules": {"advance": "some"}}), ("rules.advance", {"rules": {"advance": 7}}),
                             ("경주", {"rules": {"win": "first", "advance": "all"}}), ("rules.back", {"rules": {"back": "pad"}}), ("rules.minutes", {"rules": {"minutes": 90}}),
-                            ("질 일이 없습니다", {"lives": "endless"}), ("사람 수마다", {"lives": [4, 2, 1, 0, 0, 0]}), ("bend 에는", {"bend": {"slack": "그냥"}}),
+                            ("질 일이 없습니다", {"lives": "endless"}), ("더 많습니다", {"lives": [0, 0, 1, 1, 2, 2]}), ("1명일 때부터", {"lives": [4, 2]}), ("1명일 때부터", {"lives": [4, 2, 1, 0, 0, "x"]}),
+                            ("서로 겨루", {"rules": {"win": "first"}, "lives": [4, 2, 1, 0, 0, 0]}), ("bend 에는", {"bend": {"slack": "그냥"}}),
                             ("bend 에는", {"bend": {"headcount": " "}}), ("level 은", {"level": "insane"}), ("party 는", {"party": 9}),
                             ("facts", {"facts": {"Zerg Zergling": [9, 8]}}), ("모르는 항목", {"asked": ["easy"]})):
             with self.subTest(why=why, change=change):
                 self.refused(why, **change)
         self.refused("text.wait", rules={"advance": "all"})
-        self.refused("text.first", rules={"win": "first"})
+        self.refused("text.first", rules={"win": "first"}, lives="endless")
         self.refused("sounds 는", sounds={"win": "환호"})
         self.refused("reveal 은", reveal={"how": "all"})
         self.refused("floor 는", floor=[{"from": "C", "pad": "Snow", "bomb": "Ice"}])
@@ -385,15 +409,69 @@ class Refusing(unittest.TestCase):
         self.assertGreaterEqual(len(caught.exception.faults), 3)
 
     def test_units(self):
-        for units in ({"runner": "Protoss Dragoon"}, {"runner": "Fenix (Zealot)"}, {"rock": "Terran Bunker"},
-                      {"rock": "Zerg Zergling"}):
-            with self.subTest(units=units), self.assertRaises(Refused):
-                CLIMB.changed(units={**CLIMB.units, **units}).check()
+        """놀이가 안 되는 유닛만 까닭과 함께 거절한다."""
+        for why, units in (("들어가지 않습니다", {"runner": "Protoss Dragoon"}), ("날아다녀서", {"runner": "Mojo (Scout)"}), ("터져도 안 죽고", {"runner": "Zerg Beacon"}),
+                           ("들어가지 않습니다", {"rock": "Terran Bunker"}), ("들어가지 않습니다", {"rock": "Zerg Ultralisk"}), ("트리거로 만들 수 없습니다", {"rock": "Zerg Egg"}),
+                           ("안 보이는", {"rock": "Map Revealer"}), ("가려낼 수 없습니다", {"rock": "Zerg Zergling"}), ("모르는 유닛", {"runner": "없는 유닛"}),
+                           ("facts 에", {"runner": "Spider Mine"})):
+            with self.subTest(units=units):
+                self.refused(why, units={**CLIMB.units, **units})
         # 표에 없는 유닛은 빠르기를 적으면 쓸 수 있고, 잰 값이 아니라고 알린다
         d = CLIMB.changed(units={**CLIMB.units, "runner": "Infested Terran"}, facts={"Infested Terran": [5.49, 18]})
         d.check()
         self.assertTrue([n for n in d.notes if "Infested Terran" in n])
-        del course.RUNNERS["Infested Terran"]
+        self.assertEqual(course.RUNNERS["Infested Terran"], (5.49, 18))
+        CLIMB.changed(units={**CLIMB.units, "runner": "Infested Terran"})       # 안 적으면 공용 표의 값으로 돌아온다
+        self.assertEqual(course.RUNNERS["Infested Terran"], (5.82, 20))
+
+    def test_any_unit_that_can_play_is_welcome(self):
+        """전에는 이름 목록에 없어 거절하던 유닛. 폭탄, 예고, 장애물, 조종 유닛 자리마다 본다."""
+        def faults(**roles):
+            d = CLIMB.changed(units={**CLIMB.units, **roles})
+            d.faults = []
+            d.check_plain()
+            return d.faults, d.notes
+        for unit in ("Terran Ghost", "Terran Civilian", "Protoss Dark Templar", "Infested Terran", "Zerg Defiler", "Spider Mine", "Zerg Overlord"):
+            bad, notes = faults(rock=unit)
+            self.assertEqual(bad, [], unit)
+            self.assertTrue([n for n in notes if unit in n])
+        self.assertTrue([n for n in faults(rock="Terran Battlecruiser")[1] if "한 칸보다 큽니다" in n])
+        for unit in ("Terran Civilian", "Protoss Dark Templar", "Fenix (Zealot)", "Hunter Killer (Hydralisk)", "Terran SCV", "Unclean One (Defiler)"):
+            self.assertEqual(faults(runner=unit)[0], [], unit)
+        self.assertTrue([n for n in faults(runner="Terran SCV")[1] if "미끄러지듯" in n])
+        self.assertEqual((course.RUNNERS["Fenix (Zealot)"], course.RUNNERS["Hunter Killer (Hydralisk)"]), ((6.0, 23), (5.49, 23)))
+        for unit, why in (("Protoss Observer", ""), ("Zerg Overlord", ""), ("Terran Battlecruiser", ""), ("Terran Marine", "길을 막습니다"), ("Kakaru (Twilight Critter)", "혼자 돌아다녀")):
+            self.assertEqual(" ".join(kinds.warning(unit)[0]).count(why) if why else len(kinds.warning(unit)[0]), 1 if why else 0, unit)
+        for unit, why in (("Protoss Dark Templar", ""), ("Infested Terran", ""), ("Zerg Mutalisk", ""), ("Protoss Dragoon", "들어가지"), ("Spider Mine", "빠르기를")):
+            self.assertEqual(" ".join(kinds.walker(unit)[0]).count(why) if why else len(kinds.walker(unit)[0]), 1 if why else 0, unit)
+
+    def test_a_body_that_sticks_out_of_its_cell(self):
+        """다크 템플러는 가운데에서 아래로 19픽셀이다. 아래가 막힌 칸에 만들면 벽에 걸려 안 나온다."""
+        self.assertEqual(kinds.spills("Protoss Dark Templar"), ((0, 1),))
+        for unit in (*course.RUNNERS, *boss.BODIES, "Terran SCV", "Protoss Probe", "Zerg Drone", "Zerg Broodling"):
+            if unit not in kinds.KNOWN and "Dark Templar" in unit:
+                continue
+            left, up, right, down = kinds.row(unit)["body"]
+            self.assertTrue(left <= 16 and up <= 16 and right <= 15 and down <= 15, unit)
+        self.refused("벽에 걸려 안 나오니", units={**CLIMB.units, "rock": "Protoss Dark Templar"})
+        self.refused("벽에 걸려 안 나오니", RACE, units={**RACE.units, "guard": "Protoss Dark Templar"})
+
+    def test_shared_table_agrees_with_ours(self):
+        """오래 써 온 유닛은 손으로 적은 값을 쓴다. 공용 표에서 읽어도 같아야, 표에 없는 유닛도 같은 자로 잰 것이다."""
+        for unit in boss.BODIES:
+            self.assertEqual(tuple(kinds.row(unit)["body"]), boss.BODIES[unit])
+            with unittest.mock.patch.dict(boss.GUNS, clear=True):
+                found = boss.gun(unit)
+            self.assertEqual(found, boss.GUNS[unit])
+        for unit in boss.ARMS:
+            self.assertEqual(boss.arms(unit, "Infested Duran"), (*boss.ARMS[unit], boss.ARMS[unit][0]))
+            with unittest.mock.patch.dict(boss.TOUGH, clear=True):
+                found = boss.tough(unit)
+            self.assertEqual(found, boss.TOUGH[unit])
+        for unit, (number, turn, others) in pace.WALK.items():
+            with unittest.mock.patch.dict(pace.WALK, clear=True):
+                found = pace.walk(unit)
+            self.assertEqual((found[:2], set(found[2])), ((number, turn), set(others)))
 
 
 class Drawing(unittest.TestCase):
@@ -504,8 +582,28 @@ class Script(unittest.TestCase):
                 self.assertEqual(orders, {(tick, f"mover {n}-{i}", to) for i, rows in enumerate(beat.orders, 1) for tick, to in rows})
                 self.assertIn(f'Deaths("Player 7", "{count}", At least, {beat.loop})', "".join(found))
 
-    def test_beacons_bring_everyone_back(self):
-        text = recipe.triggers(CLIMB)
+    def test_everyone_starts_over_at_a_beacon(self):
+        """원본대로 비콘에서는 살아 있던 사람까지 모두 죽고, 정한 마리 수로 새로 시작한다. 남은 몸이 더 많아도 그 수만 받는다."""
+        for rule, left in (("all", 3), ("missing", 5)):
+            d = CLIMB.changed(rules={"revive": rule})
+            n, game = 17, Play(d, recipe.triggers(d), ["Player 1", "Player 2", "Player 4"])
+            for _ in range(recipe.OPEN_AFTER + 2):
+                game.turn()
+            for k in range(2, n):
+                game.go("Player 1", f"entry {k}")
+            old = [["Player 1", f"entry {n - 1}", None, True, "Zerg Zergling"] for _ in range(5)]
+            game.units = [*old, ["Player 2", f"entry {n - 1}", None, True, "Zerg Zergling"]]       # 한 명은 다섯, 한 명은 하나, 한 명은 죽었다
+            game.go("Player 1", f"entry {n}")
+            game.turn()
+            self.assertEqual({p: len(game.mine(p)) for p in game.people}, {"Player 1": left, "Player 2": 3, "Player 4": 3}, rule)
+            self.assertEqual({u[1] for u in game.units}, {f"entry {n}"})
+            self.assertEqual(any(u is v for u in old for v in game.units), rule == "missing")
+            self.assertEqual(game.over, {})
+        with self.assertRaisesRegex(Refused, "rules.revive"):
+            CLIMB.changed(rules={"revive": "some"})
+
+    def test_beacons_can_fill_only_what_is_missing(self):
+        text = recipe.triggers(CLIMB.changed(rules={"revive": "missing"}))
         found = re.findall(r'Command\("Current Player", "Zerg Zergling", Exactly, (\d)\);\s*Actions:\s*'
                            r'Create Unit\("Current Player", "Zerg Zergling", (\d), "entry (\d+)"\)', text)
         self.assertEqual(found, [("0", "1", "5"), ("0", "1", "9"), ("0", "2", "13"), ("1", "1", "13"), ("0", "3", "17"), ("1", "2", "17"), ("2", "1", "17")])
@@ -559,6 +657,11 @@ class Options(unittest.TestCase):
         self.assertEqual((d.lives, d.players, d.party), ([3, 3], 2, 2))
         self.assertNotIn('"Player 3"', recipe.triggers(d))
 
+    def test_lives_for_each_headcount(self):
+        d = self.change(SPIRAL, "lives", "8,2,1,0,0,0")
+        self.assertEqual(d.lives, [8, 2, 1, 0, 0, 0])
+        self.assertEqual(self.change(SPIRAL, "players", 2).lives, SPIRAL.lives[:2])
+
     def test_slower_beat_lets_a_marine_through(self):
         self.change(SPIRAL, "unit", "runner=Terran Marine", "beat", "fit").check()
         with self.assertRaises(Refused):
@@ -603,15 +706,20 @@ class Boss(unittest.TestCase):
                              (text, recipe.locations(d), recipe.briefing(d), d.at, d.steps))
 
     def test_example_is_worth_hitting_and_leaving(self):
-        """서서 때리기만 하면 못 잡고, 치고 빠지면 혼자서도 잡고, 욕심내면 위험하다."""
+        """서서 때리기만 하면 못 잡고, 치고 빠지면 잡고, 욕심내면 위험하다. 반격하는 보스는 나눠 맞을 사람이 있어야 잡는다."""
         plain, found = CLIMB.check()["odds"], with_boss().check()
         fight = found["fights"][BOSS["stage"]]
         self.assertFalse(fight["endless"])
         self.assertEqual({row["hp"] for row in fight["people"].values()}, {BOSS["hp"]})        # 몇 명이 하든 같다
         self.assertLessEqual(fight["people"][4]["stand"], boss.LIMITS["stand"])
         self.assertGreater(sum(fight["people"][4]["after"][200].values()), .9)
-        self.assertGreaterEqual(boss.worth(fight["best"][200], 200), 2 * fight["stand"])
-        self.assertGreaterEqual(fight["one"], boss.LIMITS["one"])
+        self.assertGreaterEqual(boss.worth(fight["best"][200], 200, fight["body"]), 2 * fight["stand"])
+        self.assertGreaterEqual(fight["one"], boss.LIMITS["one"])                                  # 인원 보정으로 받은 목숨 덕분이다
+        none = with_boss(CLIMB.changed(lives=0)).check()["fights"][BOSS["stage"]]
+        self.assertLess(none["one"], boss.LIMITS["one"])
+        quiet = with_boss(fights=False, blows=None, hp=620).check()["fights"][BOSS["stage"]]
+        self.assertGreaterEqual(quiet["one"], boss.LIMITS["one"])
+        self.assertEqual(quiet["body"], 0)
         safe, greedy = fight["visits"][0]["lived"][200], fight["visits"][-1]["lived"][200]
         self.assertGreater(safe, greedy + .1)
         self.assertEqual(plain.keys(), found["odds"].keys())
@@ -674,7 +782,9 @@ class Boss(unittest.TestCase):
         come = found[f"boss {n} comes"]
         self.assertNotIn("Preserve Trigger", come)
         self.assertIn(f'Set Switch("{recipe.OUT}", set)', come)
-        self.assertIn("Ally)", come)
+        self.assertIn(f'Set Alliance Status("{CLIMB.text["force_players"]}", Enemy)', come)        # 원본대로 반격한다
+        quiet = self.script(with_boss(fights=False, blows=None))[f"boss {n} comes"]
+        self.assertEqual(come.replace("Enemy)", "Ally)"), quiet)
         self.assertNotIn("Modify Unit Hit Points", "".join(found.values()))
         # 사람 수마다 다른 체력은 사용자가 바랄 때만
         hps = [400, 520, 600, 620, 720, 850]
@@ -713,12 +823,83 @@ class Boss(unittest.TestCase):
                 self.refused(why, **values)
         with self.assertRaisesRegex(Refused, "options 에 적을 수 있는 것"):
             CLIMB.changed(options={"bos": BOSS})
-        self.refused("때릴 수 없거나", CLIMB.changed(units={**CLIMB.units, "runner": "Terran Medic"}))
+        self.refused("때리는 무기가 없습니다", CLIMB.changed(units={**CLIMB.units, "runner": "Terran Medic"}))
 
     def test_dull_fights_are_refused(self):
         self.refused("서서 때리기만 하다", hp=200)
         self.refused("보다 어렵습니다", hp=4000)
-        self.refused("빠질 까닭이 없으니", steps=["snow 1 504", "rock 2 504", "snow 3 504"])
+        fast = {"steps": ["snow 1 504", "rock 2 504", "snow 3 504"], "hp": 620}
+        self.refused("빠질 까닭이 적으니", fights=False, blows=None, **fast)
+        d = with_boss(blows=8)                      # 반격하는 보스는 놀 수는 있으니 알리기만 한다
+        d.check()
+        self.assertTrue(any("빠질 까닭이 적으니" in line for line in d.notes), d.notes)
+
+    def test_how_many_blows_a_runner_takes(self):
+        """원본의 저글링(체력 15, 방어력 3)은 보스의 피해 5 를 여덟 대 맞으면 죽는다. 그 대수가 blows 의 기본값이다."""
+        with unittest.mock.patch.dict(boss.TOUGH, {"원본": (15, 0, 3, 1)}):
+            self.assertEqual(boss.endures(5, "원본", BOSS["unit"]), boss.BLOWS)
+        self.assertEqual(boss.endures(20, "Zerg Zergling", "Fenix (Zealot)"), 1)        # 한 번에 두 발
+        self.assertEqual(boss.endures(20, "Protoss Zealot", BOSS["unit"]), 3 + 6)       # 방패 60, 그다음 방어력 1
+        self.assertEqual(boss.endures(20, "Zerg Hydralisk", "Sarah Kerrigan (Ghost)"), 8)       # 진동형은 중형에게 반
+        for runner in boss.TOUGH:
+            for unit in boss.GUNS:
+                for blows in (1, 8, 20):
+                    damage, body = boss.strength({"unit": unit, "blows": blows}, runner)
+                    self.assertEqual(body, boss.endures(damage, runner, unit))
+                    self.assertTrue(damage == 1 or body >= blows, (runner, unit, blows))
+                    self.assertFalse(any(body > boss.endures(v, runner, unit) >= blows for v in range(1, 256)), (runner, unit, blows))
+        self.refused("blows 는", fights=False)
+        self.refused("blows 는", blows=0)
+        self.refused("blows 는", fights="yes")
+
+    def test_a_boss_that_reaches_the_safe_ground_is_refused(self):
+        self.refused("쉬는 사람까지 맞으니", unit="Sarah Kerrigan (Ghost)")
+        d = with_boss(unit="Sarah Kerrigan (Ghost)", fights=False, blows=None, hp=620)
+        d.check_boss()
+        self.assertFalse(any("쉬는 사람까지" in fault for fault in d.faults), d.faults)
+
+    def test_bosses_outside_our_table(self):
+        """표에 없는 보스도 같은 자로 잰다. 숨은 보스는 사람에게 보이고, 숨은 사람은 보스에게 보인다."""
+        d = with_boss(unit="Zeratul (Dark Templar)")
+        fight = d.check()["fights"][BOSS["stage"]]
+        self.assertEqual(d.bosses[BOSS["stage"]]["body"], 12)
+        self.assertGreater(sum(fight["people"][4]["after"][200].values()), .9)
+        self.assertIn('Run AI Script("+Vi6")', self.script(d)["see what is hidden"])
+        self.assertNotIn("see what is hidden", self.script(with_boss()))
+        d = with_boss(CLIMB.changed(units={**CLIMB.units, "runner": "Protoss Dark Templar"}), hp=4000)
+        self.assertEqual(re.findall(r"\+Vi(\d)", self.script(d)["the boss sees everyone"]), list("012345"))
+        # 못 때리는 보스는 막지 않고 맞기만 하게 한다. 때리면 죽는 보스는 저절로 잡히니 막는다
+        d = with_boss(unit="Zerg Defiler")
+        self.assertEqual((d.bosses[BOSS["stage"]]["damage"], d.bosses[BOSS["stage"]]["body"]), (0, 0))
+        self.assertTrue([n for n in d.notes if "맞기만 합니다" in n])
+        self.assertIn("Ally)", self.script(d)[f"boss {BOSS['stage']} comes"])
+        self.refused("저절로 잡힙니다", unit="Infested Terran")
+        with_boss(unit="Infested Terran", fights=False, blows=None, hp=620)
+        self.refused("들어가지 않습니다", unit="Protoss Dragoon")
+        self.refused("하늘을 때리는 무기가 없습니다", unit="Zerg Mutalisk")
+        with_boss(CLIMB.changed(units={**CLIMB.units, "runner": "Terran Ghost"}), unit="Zerg Mutalisk")
+
+    def test_zerg_bosses_heal(self):
+        """저그 보스는 체력이 저절로 찬다. 그만큼 덜 깎이고, 오래 걸릴수록 더 그렇다."""
+        visit = {"hits": 10, "ms": 4200, "blows": 0, "lived": {200: 1.0}}
+        self.assertEqual(boss.net(5, visit, 0), 5)
+        self.assertAlmostEqual(boss.net(5, visit, boss.HEAL), 5 - 4 / 256 * 100 * 2 / 10)
+        self.assertGreater(boss.net(5, visit, boss.HEAL, 4), boss.net(5, visit, boss.HEAL))
+        self.assertEqual(boss.finish(500, 2, 0, visit, 200), ({}, 0.0))
+        self.assertEqual(with_boss(unit="Zerg Defiler").bosses[BOSS["stage"]]["heal"], boss.HEAL)
+        self.assertEqual(with_boss().bosses[BOSS["stage"]]["heal"], 0)
+
+    def test_damage_follows_size_and_kind(self):
+        self.assertEqual(boss.arms("Zerg Hydralisk", "Zerg Defiler")[0], 7)             # 폭발형은 중형에게 3/4
+        self.assertEqual(boss.arms("Terran Firebat", "Zerg Zergling")[::5], (8, 24))    # 불은 적게 들어가는 셈과 많이 들어가는 셈을 따로 둔다
+        self.assertEqual(boss.arms("Devouring One (Zergling)", "Zerg Zergling")[:2], (10, 4))
+        self.assertEqual(boss.arms("Terran Ghost", "Zerg Mutalisk")[3], 7)
+
+    def test_sharing_the_blows_helps(self):
+        visit = {"hits": 10, "blows": 5, "lived": {200: 1.0}}
+        self.assertEqual(boss.finish(500, 2, 5, visit, 200), ({2: 1.0}, 10.0))             # 안 맞으면 안 죽는다
+        self.assertEqual(boss.finish(500, 2, 5, visit, 200, 10)[0], {})                     # 한 몸이 15대, 두 몸이면 30대
+        self.assertEqual(boss.finish(500, 2, 5, visit, 200, 51)[0], {2: 1.0})
 
     def test_other_choices_still_work(self):
         """--beat 는 보스가 정한 걸음을 바꾼다."""
@@ -1032,7 +1213,7 @@ class Seats(unittest.TestCase):
     def test_short_of_people(self):
         """모자라면 지는 규칙과, 남은 사람이 다 오면 넘어가는 규칙."""
         for short, end in (("lose", "Defeat"), ("go", None)):
-            d = SPIRAL.changed(rules={"advance": "all", "short": short}, **self.WAIT)
+            d = SPIRAL.changed(rules={"advance": "all", "short": short}, lives=0, **self.WAIT)
             game = self.start(d, (1, 3, 5))
             game.die("Player 3")
             game.turn()
@@ -1049,6 +1230,14 @@ class Seats(unittest.TestCase):
         game.die("Player 4")
         game.turn()
         self.assertEqual(set(game.over.values()), {"Defeat"})
+
+    def test_more_lives_for_more_people_are_still_waited_for(self):
+        """혼자일 때 목숨이 0 이어도, 여럿일 때 받은 목숨으로 곧 나올 사람을 모자란 사람으로 세지 않는다."""
+        d = SPIRAL.changed(rules={"advance": "all", "short": "lose"}, lives=[0, 2, 2, 2, 2, 2], bend={"headcount": "여럿이면 넉넉하게"}, **self.WAIT)
+        game = self.start(d, (2, 4, 5))
+        game.die("Player 4")
+        game.turn()
+        self.assertEqual((game.over, len(game.mine("Player 4")), game.bank["Player 4", "ore"]), ({}, 1, 1))
 
     def test_a_time_limit_with_endless_lives(self):
         d = SPIRAL.changed(rules={"minutes": 5}, lives="endless", **self.WAIT)
@@ -1279,6 +1468,16 @@ class Speed(unittest.TestCase):
             self.refused("원래 박자대로 가도")
         self.assertEqual(pace.LIMITS["habit"], limit)
 
+    def test_any_runner_can_change_speed(self):
+        """표에 없던 유닛. 속업을 타고난 영웅은 게임이 1.5배 하므로 그만큼 나눠 적고, 미끄러지는 유닛의 회전은 그대로 둔다."""
+        top = lambda runner: int(re.search(r"Set To, (\d+)", pace.writes(runner, 100, True)[0])[1])
+        for runner in ("Infested Terran", "Terran SCV", "Hunter Killer (Hydralisk)", "Devouring One (Zergling)"):
+            kinds.learn(runner)
+            self.assertEqual(len(pace.writes(runner, 130, True)), 3 if runner == "Terran SCV" else 5)
+        self.assertEqual(top("Hunter Killer (Hydralisk)"), round(3.66 * 256))
+        self.assertEqual(top("Terran SCV"), 1280)
+        with_speed(CLIMB.changed(units={**CLIMB.units, "runner": "Infested Terran"})).check()
+
     def test_same_table_row_is_refused(self):
         boss_spec = {**BOSS, "unit": "Fenix (Zealot)"}
         with self.assertRaisesRegex(Refused, "flingy"):
@@ -1305,7 +1504,7 @@ class Asked(unittest.TestCase):
         "모두 도착해야 다음으로": (CLIMB, {"rules": {"advance": "all"}, "lives": 1}),
         "절반은 살아서 와야 이김": (CLIMB, {"rules": {"advance": "half", "short": "lose"}, "lives": 1}),
         "15분 안에 못 깨면 지게, 목숨은 무한": (CLIMB, {"rules": {"minutes": 15}, "lives": "endless", "level": "easy"}),
-        "아주 어렵게": (CLIMB, {"level": "brutal", "party": 2}),
+        "아주 어렵게": (CLIMB, {"level": "brutal", "party": 2, "lives": 0}),
         "쉽게, 여섯이 할 거야": (CLIMB, {"level": "easy", "party": 6, "lives": 1}),
         "앞은 눈밭, 뒤는 진흙 느낌으로": (CLIMB, {"floor": [{"from": "A", "pad": "Snow", "bomb": "Ice"}, {"from": "J", "pad": "Snow", "bomb": "Dirt"}]}),
         "중간 비콘부터 레이너로": (CLIMB, {"beacons": {"E": 1, "I": 1, "M": 2, "P": {"bodies": 2, "runner": "Jim Raynor (Marine)"}},
@@ -1406,6 +1605,16 @@ class Build(unittest.TestCase):
         self.assertRegex(made.run("unitdef", "get", made.path, d.units["runner"]), r"기본값 +: 예")   # 때리는 쪽은 그대로다
         damage = struct.unpack_from("<130H", self.sections(made)["UNIx"], 228 * 16)
         self.assertEqual(damage[0], 6)      # 기본값을 끄면 맵의 피해 표를 쓴다. 비어 있으면 안 된다
+        quiet = self.make(with_boss(fights=False, blows=None, hp=620))
+        usual = struct.unpack_from("<130H", self.sections(quiet)["UNIx"], 228 * 16)
+        self.assertEqual({i: v for i, (v, was) in enumerate(zip(damage, usual)) if v != was}, {boss.GUNS[BOSS["unit"]][0]: d.bosses[BOSS["stage"]]["damage"]})
+        stats = {v["name"]: v for v in json.loads(made.run("unit-stats", made.install, "--json")).values()}
+        for unit, (gun, shots, cool, reach, kind) in boss.GUNS.items():
+            row = stats[unit]
+            self.assertEqual([row[f"ground_{k}"] for k in ("weapon", "hits", "cooldown", "range", "dmg_factor", "dmg_type")], [gun, shots, cool, reach, 1, kind], unit)
+        for unit, (hp, shields, armor, size) in boss.TOUGH.items():
+            row = stats[unit]
+            self.assertEqual((row["hp"], row["shields"], row["armor"], row["size"]), (hp, shields, armor, size), unit)
 
     def test_new_ways_to_play_read_back(self):
         """경주, 순찰, 예고, 네모 지형, 유닛 바꾸기, 소리, 점수판이 든 맵."""
@@ -1416,6 +1625,36 @@ class Build(unittest.TestCase):
             self.nothing_open(made)
         with self.assertRaisesRegex(Refused, "설치본에 없습니다"):
             self.make(RACE.changed(sounds={"win": "sound\\Misc\\Nothing.wav"}))
+
+    def test_new_bomb_and_boss_read_back(self):
+        """전에는 거절하던 유닛을 폭탄과 보스로 쓴 맵. 저장본에 그 유닛이 있고, 보스의 이름, 체력, 무기 피해가 맞다."""
+        unit = "Zeratul (Dark Templar)"
+        d = with_boss(CLIMB.changed(units={**CLIMB.units, "rock": "Terran Ghost", "snow": "Infested Terran"}), unit=unit)
+        made = self.make(d)
+        self.same_triggers(made, text := recipe.triggers(d))
+        for kind in ("Terran Ghost", "Infested Terran", unit):
+            self.assertIn(f'"{kind}"', made.trigger_text())
+        self.assertIn("+Vi6", text)
+        self.nothing_open(made)
+        self.assertRegex(made.run("unitdef", "get", made.path, unit), rf"(?s)기본값 +: 아니오.*체력 +: {BOSS['hp']} ")
+        damage = struct.unpack_from("<130H", self.sections(made)["UNIx"], 228 * 16)
+        self.assertEqual((damage[85], damage[86]), (d.bosses[BOSS["stage"]]["damage"], 45))       # 다른 다크 템플러의 무기는 그대로다
+
+    def test_new_runner_with_speeds_reads_back(self):
+        d = with_speed(CLIMB.changed(units={**CLIMB.units, "runner": "Infested Terran"}))
+        made = self.make(d)
+        self.same_triggers(made, recipe.triggers(d))
+        self.assertIn('Create Unit("Current Player", "Infested Terran"', made.trigger_text())
+        self.assertRegex(made.run("eud", "check", made.path), rf"모두 +: {5 + 3 * sum(bool(d.shifted(n)) for n in d.steps)}군데")
+
+    def test_new_warning_and_walker_read_back(self):
+        d = RACE.changed(units={**RACE.units, "warn": "Protoss Observer", "guard": "Infested Kerrigan (Infested Terran)"})
+        made = self.make(d)
+        self.same_triggers(made, recipe.triggers(d))
+        self.same_places(made, recipe.locations(d))
+        self.assertIn("+Vi7", made.trigger_text())          # 옵저버는 늘 숨어 있어 시야를 나눠 보여 준다
+        for kind in ("Protoss Observer", "Infested Kerrigan (Infested Terran)"):
+            self.assertIn(f'"{kind}"', made.trigger_text())
 
     def test_runner_name_shows_in_the_game(self):
         """이름만 적으면 게임에 원래 이름이 나온다. 기본값을 끄고 능력치를 그대로 적는다."""

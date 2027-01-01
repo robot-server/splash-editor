@@ -18,7 +18,14 @@
     "goal": "Terran Beacon"
   },
   "players": 6,
-  "lives": 0,
+  "lives": [
+    4,
+    2,
+    1,
+    0,
+    0,
+    0
+  ],
   "level": "normal",
   "party": 4,
   "rules": {

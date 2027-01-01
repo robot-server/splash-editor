@@ -15,6 +15,7 @@ import re
 import sys
 
 import course
+import kinds
 
 # 너무 자주 나오는 모양. 처음 만든 맵들이 모두 이 모양을 골라 써서 서로 비슷해졌다. 고르라고 둔 것이 아니라 피하라고 둔 것이다.
 COMMON = {
@@ -76,8 +77,11 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("rows", help="그림. 줄은 / 로 나눈다")
     p.add_argument("steps", help="걸음마다 터지는 무리. 뒤에 *배수 를 붙일 수 있다")
-    p.add_argument("--unit", default="Zerg Zergling", choices=course.RUNNERS)
+    p.add_argument("--unit", default="Zerg Zergling", help="조종 유닛")
     a = p.parse_args()
+    if faults := kinds.runner(a.unit)[0]:
+        p.error(f"{a.unit} 는 쓸 수 없습니다: {'. '.join(faults)}")
+    kinds.learn(a.unit)
     rows = a.rows.split("/")
     if any(len(r) != len(rows[0]) for r in rows) or not all(re.fullmatch(r"[1-9]+(\*[\d.]+)?", s) for s in a.steps.split()):
         p.error("그림의 줄 길이가 모두 같아야 하고, 걸음은 '1 23 1*2' 처럼 적습니다")
@@ -88,15 +92,15 @@ def main() -> int:
     start, goal = ({q for q, c in s.at.items() if c == letter} for letter in "AB")
     at = {q: c for q, c in s.at.items() if c not in "AB"}
     print("\n".join("  " + r.replace(" ", "·") for r in rows))
-    if s.bosses and a.unit not in boss.ARMS:
-        p.error(f"{a.unit} 로는 보스를 잴 수 없습니다. 고를 수 있는 것: {', '.join(boss.ARMS)}")
+    if s.bosses and a.unit not in boss.ARMS and (faults := kinds.striker(a.unit, next(iter(boss.BODIES)))[0]):
+        p.error(f"{a.unit} 로는 보스를 잴 수 없습니다: {'. '.join(faults)}")
     for text in lane_notes(set(at), sum(c != "." for c in at.values())):
         print("알림: " + text)
     same = alike(shape, {k: drawn(v) for k, v in COMMON.items()})
     print(f"흔한 모양입니다: {same}. 두 칸 넘게 바꾸세요" if same else "흔한 모양이 아닙니다")
     if s.bosses:
         far = boss.apart((20, 28, 6, 4), s.bosses[0]["at"], a.unit, next(iter(boss.BODIES)))
-        print(f"안전지대에서 보스까지 {far:.1f}타일 ({boss.ARMS[a.unit][3]}타일보다 멀어야 저절로 달려들지 않는다). 괄호는 (들어가 있는 시간, 200ms 틀릴 때 살 확률)")
+        print(f"안전지대에서 보스까지 {far:.1f}타일 ({boss.arms(a.unit, next(iter(boss.BODIES)))[3]}타일보다 멀어야 저절로 달려들지 않는다). 괄호는 (들어가 있는 시간, 200ms 틀릴 때 살 확률)")
     print("기다리는 ms   여유(ms)   안 보고 달려 살 확률   200ms 틀릴 때 살 확률")
     slow = max(1, course.RUNNERS["Zerg Zergling"][0] / course.RUNNERS[a.unit][0])
     for wait in range(252, round(1100 * slow), 84):

@@ -17,14 +17,17 @@ import math
 import os
 import random
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+import boss
 import clock
 import course
+import kinds
 import pace
 import play
 import race
@@ -34,7 +37,7 @@ from pen import (AGAIN, ALL, BOMBER, CLEARED, CLOCK, FAILED, FIRST, FRESH, HERE,
 
 LOSE_AFTER = 30                 # 전멸이 이만큼 이어지면 진다 (하이퍼 트리거로 약 2.5초)
 COUNT_AT, OPEN_AFTER = (2, 4), 5    # 사람 수를 세는 때와 첫 스테이지가 열리는 때 (Elapsed Time 초)
-HEADS = 100                     # Switch101~106: 시작할 때 몇 명이었나. bend.headcount 일 때만 쓴다
+HEADS = 100                     # Switch101~106: 시작할 때 몇 명이었나. lives 가 사람 수마다 다를 때만 쓴다
 OUT, SLAIN = "Switch111", "Switch112"           # 첫 보스가 나왔다, 잡았다. 보스가 더 있으면 113 부터 이어 쓴다
 SETTLE, PARTY = IDLE, FRESH                     # P7: 보스 스테이지가 열린 뒤 지난 판정 수, 그때 있던 사람 수
 SETTLED = 4                     # 이만큼 기다리면 여섯 사람이 모두 PARTY 를 올렸다
@@ -77,7 +80,7 @@ def bomb_trigger(pen: Pen, n: int, boxes: list) -> str:
 def boss_triggers(pen: Pen, n: int, one: dict) -> None:
     """선택 항목 boss. 스테이지가 열리면 나오고, 잡으면 폭탄이 멈추고 다음으로 갈 수 있다.
 
-    보스는 P7 이고 사람 편과 동맹이라 맞아도 때리지 않는다. 사람 쪽에서는 적이라 오른쪽 클릭으로 때린다. 체력은 나올 때
+    보스는 P7 이고 사람 편의 적이라 가까이 온 사람을 때린다. fights 가 false 면 P7 쪽만 동맹으로 두어 맞아도 가만히 있는다. 체력은 나올 때
     한 번만 정하고 다시 채우지 않는다. 죽고 돌아와도 깎은 만큼 그대로다."""
     d, add, unit, box, (out, slain) = pen.d, pen.add, quote(one["unit"]), f"boss {n}", pen.boss_switches(n)
     open_, there = on(f"Switch{n}"), pen.spot(n + 1)
@@ -86,7 +89,7 @@ def boss_triggers(pen: Pen, n: int, one: dict) -> None:
     waiting = [open_, off(slain), off(out)]
     add(CLOCK, waiting, [mark(SETTLE, 1, P7, "Add"), AGAIN], f"boss {n} waits")
     ready = [*waiting, marked(SETTLE, SETTLED, P7, "At least")]
-    arrive = [f"Set Alliance Status({pen.team}, Ally)", f'Create Unit({P7}, {unit}, 1, "{box}")']
+    arrive = [f"Set Alliance Status({pen.team}, {'Enemy' if one['body'] else 'Ally'})", f'Create Unit({P7}, {unit}, 1, "{box}")']
     done = [flip(out, "set"), mark(SETTLE, 0, P7), mark(PARTY, 0, P7)]
     if len(set(one["hp"])) == 1:
         add(CLOCK, ready, [*arrive, *done], f"boss {n} comes")
@@ -122,7 +125,7 @@ def gather(pen: Pen) -> None:
     add(people, ["Always()"], count(ALL), "count all")
     add(people, [marked(HOLD, 1), pen.alive], count(HERE), "count here")
     add(people, [marked(HOLD, 0), pen.alive], count(LATE), "count late")
-    if d.endless or d.lives[0]:         # 곧 다시 나올 사람도 오는 중이다
+    if d.endless or max(d.lives):       # 곧 다시 나올 사람도 오는 중이다
         add(people, [marked(HOLD, 0), pen.dead, *([] if d.endless else [f"Accumulate({ME}, At least, 1, ore)"])], count(LATE), "count back soon")
 
     strict = d.rules["short"] == "lose"
@@ -154,7 +157,7 @@ def together(pen: Pen) -> None:
     d, add, people, kind = pen.d, pen.add, pen.people, pen.kind
     lives, scaled, one = d.lives[0], len(set(d.lives)) > 1, d.rules["advance"] == "one"
     renew = lambda n, count: [f"Remove Unit({ME}, {kind})", *pen.make(n, count)]
-    # 사람 수에 맞춘 여분 목숨(bend.headcount). 첫 스테이지가 열리기 전이라 아직 아무도 안 죽었다.
+    # 사람 수에 맞춘 여분 목숨(인원 보정). 첫 스테이지가 열리기 전이라 아직 아무도 안 죽었다.
     for count, given in enumerate(d.lives, 1):
         if scaled and given:
             add(people, [f"Elapsed Time(At least, {COUNT_AT[0]})", f"Elapsed Time(At most, {COUNT_AT[1]})",
@@ -180,7 +183,9 @@ def together(pen: Pen) -> None:
             acts += pen.say("checkpoint", bodies=d.beacon(n))
         if n in d.swaps:
             acts += pen.say("swap")
-        if d.beacon(n) and (d.shifted(n) or n in d.swaps):
+        if d.beacon(n) and d.rules["revive"] == "all":      # 원본대로 살아 있던 사람까지 모두 죽고, 다친 데 없는 새 몸으로 함께 시작한다
+            acts += [f"Kill Unit({ME}, {kind})", *pen.make(n, d.beacon(n)), mark(FRESH, 2)]
+        elif d.beacon(n) and (d.shifted(n) or n in d.swaps):
             acts += [*renew(n, d.beacon(n)), mark(FRESH, 2)]
         elif d.beacon(n):   # 살아 있는 유닛은 불러오고, 모자란 만큼은 아래 revive 가 만든다
             acts += [f'Move Unit({ME}, {kind}, All, "Anywhere", "entry {n}")', f'Center View("entry {n}")', mark(FRESH, 1)]
@@ -199,7 +204,7 @@ def together(pen: Pen) -> None:
     if any(d.shifted(n) and not d.beacon(n) for n in d.steps):
         add(people, [marked(SWAP, 1)], [mark(SWAP, 0), AGAIN], "nobody to swap")
     for n in d.steps:
-        for have in range(d.beacon(n)):     # 모자란 만큼 채운다. FRESH 를 바로 바꿔 두 번 만들지 않는다
+        for have in range(d.beacon(n) if d.rules["revive"] == "missing" else 0):     # 모자란 만큼 채운다. FRESH 를 바로 바꿔 두 번 만들지 않는다
             add(people, [marked(FRESH, 1), on(f"Switch{n}"), f"Command({ME}, {kind}, Exactly, {have})"], [
                 pen.make(n, d.beacon(n) - have)[0], mark(FRESH, 2), AGAIN], f"revive {n} from {have}")
     fresh = marked(FRESH, 1, ME, "At least")
@@ -226,6 +231,18 @@ def together(pen: Pen) -> None:
         boss_triggers(pen, n, spec)
 
 
+def sights(pen: Pen) -> None:
+    """늘 숨어 있는 유닛은 시야를 나눠 받은 쪽에게 보인다. 폭탄, 예고, 장애물, 보스는 사람에게, 조종 유닛은 때려야 하는 보스에게 보여야 한다."""
+    d, fights = pen.d, any(one["body"] for one in pen.d.bosses.values())
+    used = {*(role for rows in d.steps.values() for role, _, _ in rows), *(one["unit"] for rows in d.movers.values() for one in rows), *(["warn"] if d.warn else [])}
+    look = [f'Run AI Script("+Vi{n}")' for n, hidden in ((6, any(kinds.cloaked(one["unit"]) for one in d.bosses.values())),
+                                                         (7, any(kinds.cloaked(d.units[role]) for role in used))) if hidden]
+    if look:
+        pen.add(pen.people, ["Always()"], look, "see what is hidden")
+    if fights and any(kinds.cloaked(unit) for unit in {d.units["runner"], *d.swaps.values()}):
+        pen.add(CLOCK, ["Always()"], [f'Run AI Script("+Vi{n}")' for n in range(d.players)], "the boss sees everyone")
+
+
 def triggers(d: Design, spare: int = 0, extra: str = "") -> str:
     pen, text = Pen(d), d.text
     add, people, team, kind = pen.add, pen.people, pen.team, pen.kind
@@ -242,6 +259,7 @@ def triggers(d: Design, spare: int = 0, extra: str = "") -> str:
         *([mark(HOLD, 1), mark(race.HOME, 1), *pen.score("stage", "Set To", 1)] if d.race else []),
         *pen.say("welcome", title=text["title"]), *(pen.say("lives", lives=ore) if ore else []),
         f'Set Mission Objectives({quote(text["objectives"])})'], "start")
+    sights(pen)
     (race.triggers if d.race else together)(pen)
 
     # 여분 목숨이 있으면 바로 되살아나므로 전멸이 이어질 때만 진다.
@@ -414,10 +432,26 @@ def close_all(m: Map) -> None:
         m.edit("unitdef", "set", m.cli.path, unit, "--buildable", "none", "--uses-default", "none")
 
 
+def set_damage(m: Map, hits: dict[int, int]) -> None:
+    """무기의 피해를 적는다. CLI 에 이 명령이 없어 CHK 의 UNIx 에서 그 자리만 고친다."""
+    with tempfile.TemporaryDirectory() as folder:
+        chk, packed = Path(folder) / "a.chk", Path(folder) / "a.scx"
+        m.cli.run("chk", m.cli.path, str(chk))
+        raw, at = bytearray(chk.read_bytes()), 0
+        while raw[at:at + 4] != b"UNIx":
+            at += 8 + struct.unpack_from("<I", raw, at + 4)[0]
+        for gun, hit in hits.items():           # 유닛 228 종의 능력치(종마다 16바이트) 다음이 무기 피해다
+            struct.pack_into("<H", raw, at + 8 + 228 * 16 + 2 * gun, hit)
+        chk.write_bytes(raw)
+        m.cli.run("roundtrip", str(chk), str(packed))
+        shutil.move(packed, m.cli.path)
+
+
 def dress(m: Map, d: Design) -> None:
     """이름과 보스의 체력. 이름만 적으면 게임에 안 나와서 기본값을 끈다. 끄면 능력치도 맵의 것을 쓰므로 원래 값을 함께 적는다."""
     path = m.cli.path
     named = {one["unit"]: (one["text"]["name"], max(one["hp"])) for one in d.bosses.values()}
+    hits = {boss.gun(one["unit"])[0]: one["damage"] for one in d.bosses.values() if one["damage"]}
     if d.text.get("runner_name"):
         named[d.units["runner"]] = (d.text["runner_name"], None)
     if not named:
@@ -429,6 +463,11 @@ def dress(m: Map, d: Design) -> None:
         m.edit("unitdef", "set", path, unit, "--name", name, korean=True)
         m.edit("unitdef", "set", path, unit, "--default", "off", "--hp", hp, "--shields", shields, "--armor", armor)
     m.edit("unitdef", "sync-weapons", path, m.cli.install)
+    if hits:
+        set_damage(m, hits)
+    guns = {int(gun): int(hit) for gun, hit in re.findall(r"(?m)^weapon (\d+) (\d+) ", m.cli.run("unitdef", "weapons", path))}
+    if any(guns[gun] != hit for gun, hit in hits.items()):
+        raise ValueError(f"저장된 맵의 보스 무기 피해가 설계와 다릅니다: {hits}")
     for unit, (name, hp) in named.items():
         saved = m.cli.run("unitdef", "get", path, unit)
         for want in (rf"표시 이름: {re.escape(name)} ", r"기본값 +: 아니오", *([rf"체력 +: {hp} ", r"방패 +: 0\n", r"방어력 +: 0\n"] if hp else [])):
@@ -448,8 +487,8 @@ def check_speed_table(m: Map, d: Design, table: dict, more_units: list, extra: s
     """eud_speed 가 고치는 자리를 다른 유닛이 함께 쓰지 않는지 설치본의 표로 본다."""
     stats, runner = json.loads(m.cli.run("unit-stats", m.cli.install, "--json")), d.units["runner"]
     mine = stats[str(table[runner])]["flingy"]
-    if mine != pace.WALK[runner][0]:
-        raise ValueError(f"{runner} 의 flingy 번호가 {pace.WALK[runner][0]} 이 아니라 {mine} 입니다. pace.py 의 표를 고치세요")
+    if mine != pace.walk(runner)[0]:
+        raise ValueError(f"{runner} 의 flingy 번호가 {pace.walk(runner)[0]} 이 아니라 {mine} 입니다. pace.py 의 표를 고치세요")
     named = {*d.units.values(), *(kind for kind, *_ in more_units), *re.findall(r'"([^"\n]+)"', extra), *(b["unit"] for b in d.bosses.values())}
     if both := sorted(u for u in named - {runner} if str(table.get(u)) in stats and stats[str(table[u])]["flingy"] == mine):
         raise Refused([f"{', '.join(both)} 는 조종 유닛 {runner} 와 빠르기를 적는 자리(flingy {mine})가 같아 함께 바뀝니다. 다른 유닛을 쓰세요"])
@@ -577,7 +616,9 @@ def fit(d: Design, units: dict, stages: list) -> None:
             continue
         want, (floor, start, goal, waves) = lived(d.course(n), d.units["runner"])[1], new.course(n)
         tried, best = set(), None
-        for part in range(round(14 * ratio), round(24 * ratio) + 1):
+        for part in range(round(14 * ratio), round(48 * ratio) + 1):
+            if best and part > round(24 * ratio):       # 몸집이 커져서 그 안에 건널 박자가 없을 때만 더 늦춰 본다
+                break
             waits = tuple(round(wait * part / 20 / course.TICK_MS) * course.TICK_MS for _, wait in waves)
             if waits in tried:
                 continue
@@ -628,7 +669,7 @@ def change(d: Design, a) -> Design:
             stages[n - 1]["steps"] = [f"{what} {wait}" for (what, _), wait in zip(old, new)]
     players, lives = a.players or d.players, d.raw["lives"]
     if a.lives:
-        lives = a.lives if a.lives == "endless" else int(a.lives)
+        lives = a.lives if a.lives == "endless" else [int(v) for v in a.lives.split(",")] if "," in a.lives else int(a.lives)
     elif isinstance(lives, list):
         lives = lives[:players] + [0] * (players - len(lives))
     if a.level:
@@ -654,17 +695,18 @@ def report(d: Design, found: dict) -> None:
               f"{m['period_ms']:>10}{'   비콘' if d.beacon(n) else ''}"
               + (f"   빠르기 {d.pace(n):.0%}" if d.eud_speed else "") + (f" (원래 박자대로 가면 {d.habits[n]:.0%} 가 삶)" if d.eud_speed and n in d.habits else ""))
     if d.eud_speed:
-        print(f"이 맵은 EUD 를 씁니다(eud_speed). 조종 유닛의 flingy.dat {pace.WALK[d.units['runner']][0]}번 자리를 게임 중에 바꿉니다. 게임 판본을 타니 대상 게임에서 해 보세요.")
+        print(f"이 맵은 EUD 를 씁니다(eud_speed). 조종 유닛의 flingy.dat {pace.walk(d.units['runner'])[0]}번 자리를 게임 중에 바꿉니다. 게임 판본을 타니 대상 게임에서 해 보세요.")
     for n, fight in sorted(found.get("fights", {}).items()):
         one = d.bosses[n]
         print(f"보스 {one['text']['name']} ({one['unit']}, 스테이지 {n}, 때릴 수 있는 칸 {fight['spots']}개)\n"
-              f"가만히 서서 때리면 많아야 {fight['stand']}대를 때리고 죽는다 (한 대 {fight['damage']})\n"
-              "한 번 들어가   때리는 수   있는 시간(ms)   살 확률 " + " / ".join(f"{miss}ms" for miss in MISSES) + " 틀림")
+              + (f"보스가 반격한다: 무기 피해 {one['damage']}, {one['runner']} 한 마리가 {one['body']}대째에 죽는다\n" if one["body"] else "보스는 맞아도 가만히 있는다\n")
+              + f"가만히 서서 때리면 많아야 {fight['stand']}대를 때리고 죽는다 (한 대 {fight['damage']})\n"
+              "한 번 들어가   때리는 수   맞는 수   있는 시간(ms)   살 확률 " + " / ".join(f"{miss}ms" for miss in MISSES) + " 틀림")
         for v in fight["visits"]:
-            print(f"   폭발을 {v['slack'] * course.TICK_MS:>3}ms 피해   {v['hits']:>3}대     {v['ms']:>6}        "
+            print(f"   폭발을 {v['slack'] * course.TICK_MS:>3}ms 피해   {v['hits']:>3}대   {v['blows'] if one['body'] else 0:>3}대     {v['ms']:>6}        "
                   + " / ".join(f"{p:>4.0%}" for p in v["lived"].values()))
         if fight.get("people"):
-            print(f"혼자 한 마리로 안 틀리면 {fight['solo_ms'] / 1000:.0f}초, 100ms 틀리는 사람이 한 마리로 잡을 확률 {fight['one']:.0%}\n"
+            print(f"혼자 한 마리로 안 틀리면 {fight['solo_ms'] / 1000:.0f}초, 100ms 틀리는 사람이 혼자서 잡을 확률 {fight['one']:.0%}\n"
                   "사람  체력  몸   서서 때리다 다 죽으면 깎는 몫   잡을 확률 " + " / ".join(f"{miss}ms" for miss in MISSES) + "   걸리는 시간(200ms)")
             for people, row in fight["people"].items():
                 print(f"{people:>3}  {row['hp']:>5}  {row['bodies']:>2}   {row['stand']:>12.0%}                 "
@@ -684,7 +726,7 @@ def main() -> int:
     p.add_argument("--unit", action="append", default=[], metavar="역할=유닛", help="설계의 units 에 있는 역할을 바꾼다")
     p.add_argument("--beat", action="append", default=[], metavar="fit|N=x배|N=ms,ms,…",
                    help="폭탄 박자 (N 대신 all). fit 은 바꾼 조종 유닛에 맞춰 스테이지마다 다시 잡는다")
-    p.add_argument("--lives", metavar="N|endless", help="여분 목숨. 몇 명이 하든 같다")
+    p.add_argument("--lives", metavar="N,N,…|N|endless", help="1명일 때부터 차례로 여분 목숨. 하나만 적으면 몇 명이 하든 같다(인원 보정 끔)")
     p.add_argument("--level", choices=play.LEVELS, help="난이도. 그 난이도에 맞는지만 본다")
     p.add_argument("--party", type=int, metavar="N", help="난이도를 맞출 사람 수")
     p.add_argument("--rule", action="append", default=[], metavar="이름=값", help="설계의 rules 를 바꾼다. 예) advance=all, win=first")

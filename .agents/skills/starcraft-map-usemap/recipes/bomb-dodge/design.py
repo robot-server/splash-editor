@@ -15,6 +15,7 @@ import scmap  # noqa: E402
 
 import boss  # noqa: E402
 import course  # noqa: E402
+import kinds  # noqa: E402
 import lane  # noqa: E402
 import pace  # noqa: E402
 import play  # noqa: E402
@@ -29,13 +30,6 @@ SIGHT = 9                       # Map Revealer 하나가 밝힌다고 치는 거
 # 타일셋마다 걸을 수 없어서 길 바깥을 덮을 수 있는 지형
 VOIDS = {"badlands": ("Water",), "space": ("Space",), "installation": ("Bottomless Pit",), "ashworld": ("Magma",),
          "jungle": ("Water",), "desert": ("Tar",), "ice": ("Water",), "twilight": ("Water",)}
-
-# 폭탄은 32x32 칸에 서야 하고 "Men" 으로 죽어야 한다. 건물·대형 유닛은 안 된다.
-BOMBS = ("Zerg Scourge", "Terran Firebat", "Protoss Zealot", "Terran Marine", "Terran Medic",
-         "Terran SCV", "Protoss Probe", "Zerg Drone", "Zerg Zergling", "Zerg Hydralisk",
-         "Zerg Broodling", "Protoss High Templar", "Kakaru (Twilight)")
-# 터지기 전에 자리를 알려 주는 유닛. 떠 있어서 길을 막지 않는다.
-MARKS = ("Zerg Scourge", "Terran Wraith", "Protoss Corsair", "Protoss Scout", "Zerg Mutalisk")
 
 # 글 칸: (가장 긴 길이, 꼭 들어갈 값, 넣어도 되는 값)
 TEXT = {
@@ -59,15 +53,15 @@ def plain(text: str) -> str:
 
 # 못 노는 것만 거절한다. 근거는 NOTES.md "거절하는 것과 알려 주는 것" 절에 있다. usual 은 벗어나면 알려 주기만 하는 폭이다.
 LIMITS = {
-    "stages": (3, 25), "wait": (30, 6000), "period": 12000, "color": 8, "same": 1 / 4, "body": 24, "minutes": (2, 60),
+    "stages": (3, 25), "wait": (30, 6000), "period": 12000, "color": 8, "same": 1 / 4, "minutes": (2, 60),
     "usual": {"stages": (8, 20), "wait": 1500, "period": 4500, "cells": (4, 14), "gap": 4, "spread": .4, "void": .75, "cross": 8000},
 }
 # 폭탄 길이 못 가는 곳에 묻히지 않을 색 차이. 무늬가 센 void 는 길이 무늬를 끊어 더 잘 보인다.
 SINK = dict.fromkeys(TILESETS, 15) | {"installation": 9.5, "ashworld": 9.5}
 # 뼈대의 검사 가운데 사용자가 말했을 때만 푸는 것. 설계의 bend 에 이름과 까닭(사용자가 한 말)을 적는다.
-BEND = {"similar": "예시나 먼저 만든 맵과 닮아도 된다", "headcount": "사람 수에 따라 목숨이나 보스 체력을 다르게 한다",
+BEND = {"similar": "예시나 먼저 만든 맵과 닮아도 된다", "headcount": "사람이 많을수록 목숨을 더 주거나, 사람 수에 따라 보스 체력을 다르게 한다",
         "blind": "순서를 안 외우고 달리기만 해도 깰 수 있다"}
-RULES = {"win": "together", "advance": "one", "short": "go", "back": "beacon", "minutes": 0}
+RULES = {"win": "together", "advance": "one", "short": "go", "back": "beacon", "revive": "all", "minutes": 0}
 SOUNDS = ("stage", "checkpoint", "respawn", "out", "arrive", "win", "lose")
 BOARDS = ("stage", "first", "deaths")   # 점수판: 어디까지 왔나, 먼저 닿은 횟수, 죽은 횟수
 MISSES = play.MISSES
@@ -183,6 +177,8 @@ class Design:
             bad.append("rules.short 는 올 사람이 모자랄 때 go(남은 사람이 다 오면 넘어간다)나 lose(진다)입니다")
         if self.rules["back"] not in ("beacon", "pad"):
             bad.append("rules.back 은 경주에서 죽었을 때 beacon(마지막 비콘부터)이나 pad(방금 떠난 안전지대부터)입니다")
+        if self.rules["revive"] not in ("all", "missing"):
+            bad.append("rules.revive 는 비콘에 닿았을 때 all(살아 있던 사람까지 모두 죽고 정한 마리 수로 새로 시작)이나 missing(살아 있던 유닛은 그대로 부르고 모자란 만큼만 채운다)입니다")
         if self.rules["minutes"] and not (whole(self.rules["minutes"]) and low <= self.rules["minutes"] <= high):
             bad.append(f"rules.minutes 는 제한 시간(분, {low}~{high})입니다. 없으면 0 입니다")
         self.race = self.rules["win"] == "first"
@@ -203,22 +199,32 @@ class Design:
                 self.notes.append(f"{key} 를 안 적었습니다. {text}")
         lives = raw["lives"]
         self.endless = lives == "endless"
-        if isinstance(lives, list):
-            if "headcount" not in self.bend:
-                bad.append("lives 는 몇 명이 하든 같은 여분 목숨(0~30)이나 endless 입니다. 사람 수마다 다르게 하는 것은 사용자가 바랄 때만 bend.headcount 에 까닭을 적고 목록으로 적습니다")
+        if isinstance(lives, list):     # 인원 보정: 1명일 때부터 차례로. 사람이 적을수록 많이 준다
+            if not all(map(whole, lives)):
+                bad.append("lives 목록에는 1명일 때부터 차례로 여분 목숨 수를 적습니다")
+                lives = [0]
+            elif any(a < b for a, b in zip(lives, lives[1:])) and "headcount" not in self.bend:
+                bad.append("사람이 늘었는데 여분 목숨이 더 많습니다. 여분 목숨은 사람이 적을 때를 위한 것입니다. 사용자가 거꾸로 바라면 bend.headcount 에 까닭을 적으세요")
+            if self.race and len(set(lives)) > 1:
+                bad.append("경주(rules.win 이 first)는 서로 겨루므로 lives 가 몇 명이 하든 같습니다. 수 하나나 endless 를 적으세요")
             self.lives = lives
         else:
             self.lives = [0 if self.endless else lives] * (self.players if whole(self.players) else 1)
+            if not self.race and not self.endless and self.players != 1:
+                self.notes.append(f"lives 가 수 하나라 인원 보정이 꺼졌습니다. 몇 명이 하든 {lives}개입니다")
         if self.endless and not self.race and not self.rules["minutes"]:
             bad.append("lives 가 endless 면 질 일이 없습니다. rules.minutes 에 제한 시간을 적으세요")
         for unit, fact in raw.get("facts", {}).items():     # 표에 없는 조종 유닛. 재지 않은 값이라 알린다
-            if unit in course.RUNNERS and course.RUNNERS[unit] != tuple(fact):
+            if unit in kinds.KNOWN and course.RUNNERS[unit] != tuple(fact):
                 bad.append(f"facts.{unit} 은 이미 빠르기를 아는 유닛입니다. 지우세요")
             elif len(fact) != 2 or not 1 <= fact[0] <= 9 or not 8 <= fact[1] <= 31:
                 bad.append(f"facts.{unit} 은 [한 프레임에 가는 픽셀(1~9), 몸집(픽셀, 31 까지)] 입니다")
             else:
                 course.RUNNERS[unit] = tuple(fact)
                 self.notes.append(f"{unit} 의 빠르기 {fact[0]} 는 설계가 적은 값입니다. 다르면 난이도도 다르니 게임에서 한 번 걸어 보세요")
+        for unit in {self.units.get("runner"), *(v["runner"] for v in raw["beacons"].values() if isinstance(v, dict) and "runner" in v)} - {None, *raw.get("facts", {})}:
+            if not kinds.runner(unit)[0]:
+                kinds.learn(unit)
         if bad and not loose:
             raise Refused({"고른 것: rules, level, party, lives, bend, facts": bad})
 
@@ -300,8 +306,10 @@ class Design:
         self.clocked = self.race or bool(self.warn or self.movers) or any(">" in s for row in rows for s in row.get("steps", []))
         if any(not isinstance(v, int) or not 84 <= v <= 3000 for v in self.warn.values()):
             bad("warn 은 터지기 몇 ms 앞에서 알릴지(84~3000)입니다")
-        if self.warn and self.units.get("warn") not in MARKS:
-            bad(f"warn 을 쓰려면 units.warn 에 미리 떠 있을 유닛을 적으세요: {', '.join(MARKS)}")
+        if self.warn and "warn" not in self.units:
+            bad(f"warn 을 쓰려면 units.warn 에 미리 떠 있을 유닛을 적으세요. 예: {', '.join(kinds.MARKS)}")
+        elif self.warn:
+            self.cast(f"예고 'warn={self.units['warn']}'", kinds.warning(self.units["warn"]))
         if self.faults or torn:
             return
         for n in self.movers:
@@ -337,14 +345,22 @@ class Design:
                 bad(f"{who} 에는 unit(units 의 역할)과 path(꺾이는 칸 [x, y] 의 목록)를 적습니다")
                 continue
             unit, path = self.units[one["unit"]], [tuple(p) for p in one["path"]]
-            if unit not in course.RUNNERS or course.RUNNERS[unit][1] > LIMITS["body"]:
-                bad(f"{who}: {unit} 는 빠르기를 모르거나 한 칸 길에 큽니다. 고를 수 있는 것: {', '.join(u for u, (_, size) in course.RUNNERS.items() if size <= LIMITS['body'])}")
+            if self.cast(f"{who}: 돌아다니는 장애물 {unit}", kinds.walker(unit)) and unit not in self.raw.get("facts", {}):
+                kinds.learn(unit)
             if len(path) < 2:
                 bad(f"{who}: path 에 두 칸 넘게 적으세요")
             for (x, y), (u, v) in zip(path, path[1:]):
                 between = {(a, b) for a in range(min(x, u), max(x, u) + 1) for b in range(min(y, v), max(y, v) + 1)}
                 if (x, y) == (u, v) or x != u and y != v or not between <= shape:
                     bad(f"{who}: {[x, y]} 에서 {[u, v]} 로 곧게 갈 수 없습니다. 가로나 세로로, 그 스테이지의 길 안에서만 다닙니다")
+
+    def cast(self, who: str, found: tuple[list[str], list[str]]) -> bool:
+        """유닛을 본 결과를 거절과 알림에 나눠 적는다. 쓸 수 있으면 True."""
+        faults, notes = found
+        if faults:
+            self.faults.append(f"{who} 는 쓸 수 없습니다: {'. '.join(faults)}")
+        self.notes += [note for note in notes if note not in self.notes]
+        return not faults
 
     def read_options(self, torn: bool) -> None:
         """선택 항목. 적지 않으면 아무것도 하지 않는다. torn 이면 스테이지와 맞대는 것은 건너뛴다."""
@@ -378,34 +394,41 @@ class Design:
                 bad(f"options.eud_speed.speeds 가 {len(steps)}번 바뀝니다. {pace.LIMITS['changes']}번은 바뀌어야 켠 보람이 있습니다")
         if not isinstance(text, dict) or set(text) != set(pace.TEXT):
             bad(f"options.eud_speed.text 에는 {', '.join(pace.TEXT)} 를 모두 적습니다")
-        if self.race or self.mixed or self.units.get("runner") not in pace.WALK:
-            bad(f"eud_speed 는 유닛 종류마다 하나뿐인 빠르기를 바꿉니다. 저마다 다른 구간을 달리는 경주, 비콘에서 유닛을 바꾸는 맵, {', '.join(pace.WALK)} 말고 다른 유닛에는 못 씁니다")
-        for unit in [b["unit"] for b in self.bosses.values() if b["unit"] in pace.WALK.get(self.units.get("runner"), (0, 0, ()))[2]]:
+        if self.race or self.mixed:
+            bad("eud_speed 는 유닛 종류마다 하나뿐인 빠르기를 바꿉니다. 저마다 다른 구간을 달리는 경주와 비콘에서 유닛을 바꾸는 맵에는 못 씁니다")
+        if self.units.get("runner") not in course.RUNNERS:      # 까닭은 check_plain 이 적는다
+            bad("eud_speed 를 쓰려면 조종 유닛부터 쓸 수 있는 것이어야 합니다")
+            return
+        for unit in [b["unit"] for b in self.bosses.values() if b["unit"] in pace.walk(self.units["runner"])[2]]:
             bad(f"보스 {unit} 는 조종 유닛 {self.units['runner']} 와 빠르기를 적는 자리(flingy)가 같아 함께 바뀝니다. 한쪽을 다른 유닛으로 바꾸세요")
         if len(self.faults) == before and not torn:
             self.eud_speed = spec
 
     def read_boss(self, spec, torn: bool) -> None:
         bad, need = self.faults.append, {"stage", "at", "unit", "hp", "text"}
-        if not isinstance(spec, dict) or not need <= set(spec) <= need | {"steps"}:
-            bad(f"options.boss 에는 {', '.join(sorted(need))} 를 모두 적고 steps 를 더 적을 수 있습니다. 지금은 {', '.join(sorted(spec)) if isinstance(spec, dict) else spec}")
+        if not isinstance(spec, dict) or not need <= set(spec) <= need | {"steps", "fights", "blows"}:
+            bad(f"options.boss 에는 {', '.join(sorted(need))} 를 모두 적고 steps, fights, blows 를 더 적을 수 있습니다. 지금은 {', '.join(sorted(spec)) if isinstance(spec, dict) else spec}")
             return
         whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
         n, at, hp, (low, high) = spec["stage"], spec["at"], spec["hp"], boss.LIMITS["hp"]
-        if spec["unit"] not in boss.BODIES:
-            bad(f"options.boss.unit '{spec['unit']}' 는 쓸 수 없습니다. 고를 수 있는 것: {', '.join(boss.BODIES)}")
-        elif spec["unit"] in {*self.units.values(), *self.swaps.values(), *(b["unit"] for b in self.bosses.values())}:
+        fights = spec.get("fights", True)
+        usable = spec["unit"] in boss.BODIES or self.cast(f"options.boss.unit '{spec['unit']}'", kinds.boss(spec["unit"], fights is True))
+        if usable and spec["unit"] in {*self.units.values(), *self.swaps.values(), *(b["unit"] for b in self.bosses.values())}:
             bad(f"options.boss.unit 이 다른 데서도 쓰는 {spec['unit']} 입니다. 이름과 체력은 유닛 종류마다 하나라 폭탄이나 조종 유닛, 다른 보스까지 바뀝니다")
         if self.race:
             bad("경주에는 보스를 못 둡니다. 보스는 모두 함께 한 구간에 있을 때만 잡습니다")
         runner = self.runner(n) if not torn and whole(n) and n in self.steps else self.units.get("runner")
-        if runner not in boss.ARMS and not (torn and self.mixed):
-            bad(f"조종 유닛 '{runner}' 로는 보스를 때릴 수 없거나 셈할 수 없습니다. 고를 수 있는 것: {', '.join(boss.ARMS)}")
+        if usable and not (torn and self.mixed) and not (runner in boss.ARMS and spec["unit"] in boss.BODIES):
+            found = kinds.striker(runner, spec["unit"])
+            self.cast(f"보스 {spec['unit']} 를 때릴 조종 유닛으로 '{runner}'", found)
         hps = [hp] * self.players if whole(hp) else hp
         if not isinstance(hps, list) or len(hps) != self.players or not all(whole(v) and low <= v <= high for v in hps):
             bad(f"options.boss.hp 는 보스 체력({low}~{high})입니다")
         elif isinstance(hp, list) and "headcount" not in self.bend:
             bad("options.boss.hp 는 몇 명이 하든 같습니다. 사람 수마다 다르게 하는 것은 사용자가 바랄 때만 bend.headcount 에 까닭을 적고 목록으로 적습니다")
+        few, many = boss.LIMITS["blows"]
+        if not isinstance(fights, bool) or "blows" in spec and not (fights and whole(spec["blows"]) and few <= spec["blows"] <= many):
+            bad(f"options.boss.fights 는 보스가 반격하는지(true, false)이고, blows 는 반격할 때 한 마리가 버티는 대수({few}~{many})입니다")
         if not isinstance(spec["text"], dict) or set(spec["text"]) != set(boss.TEXT):
             bad(f"options.boss.text 에는 {', '.join(boss.TEXT)} 를 모두 적습니다")
         if not isinstance(at, (list, tuple)) or len(at) != 2 or not all(map(whole, at)):
@@ -433,7 +456,9 @@ class Design:
         if n in self.bosses:
             bad(f"스테이지 {n} 에 보스가 둘입니다. 한 스테이지에 하나만 둡니다")
         if not self.faults:
-            self.bosses[n] = {**spec, "at": spot, "hp": hps}
+            damage, body = boss.strength(spec, runner)
+            self.bosses[n] = {**spec, "at": spot, "hp": hps, "runner": runner, "damage": damage, "body": body,
+                              "heal": boss.HEAL if spec["unit"] not in boss.BODIES and kinds.row(spec["unit"])["regenerates_hp"] else 0}
             self.at[spot] = FLOOR
             self.path_tiles.add(spot)
 
@@ -607,22 +632,23 @@ class Design:
 
     def check(self) -> dict:
         """기준에 못 미치면 까닭을 모두 모아 Refused 를 낸다. 통과하면 잰 숫자를 준다."""
-        kinds, found = {}, {}
+        wrong, found = {}, {}
         for kind, step in (("고른 것: tileset, void, floor, scenery, units, players, lives, concept, dilemmas", self.check_plain),
                            ("글과 소리: text, stages 의 name, sounds, board", self.check_text),
                            ("예시와 겹침: map, stages 의 steps, text", self.check_copy),
                            ("모양과 박자: map, stages, scenery", self.check_shape),
+                           ("유닛이 나오는 칸: units, map, stages 의 movers, options.boss.at", self.check_spots),
                            ("선택 항목: options.boss", self.check_boss),
                            ("선택 항목: options.eud_speed", self.check_speed),
                            ("난이도: level, party, stages 의 steps, lives, beacons", self.check_play)):
-            if step in (self.check_shape, self.check_boss, self.check_speed, self.check_play) and any(k.startswith("고른 것") for k in kinds):
+            if step in (self.check_shape, self.check_spots, self.check_boss, self.check_speed, self.check_play) and any(k.startswith("고른 것") for k in wrong):
                 continue        # 유닛이나 지형을 모르면 잴 수 없다
             self.faults = []
             found = step() or found
             if self.faults:
-                kinds[kind] = self.faults
-        if kinds:
-            raise Refused(kinds, found)
+                wrong[kind] = self.faults
+        if wrong:
+            raise Refused(wrong, found)
         return found
 
     def check_plain(self) -> None:
@@ -638,9 +664,9 @@ class Design:
         if self.players not in range(1, 7):
             bad("players 는 1~6 입니다")
         elif len(self.lives) != self.players or any(v not in range(31) for v in self.lives):
-            bad(f"lives 는 여분 목숨(0~30)이나 endless 입니다. 사람 수마다 다르게 적을 때는 {self.players}개를 적습니다")
-        for unit in {self.units.get("runner"), *self.swaps.values()} - set(course.RUNNERS):
-            bad(f"조종 유닛 '{unit}' 의 빠르기와 몸집을 모릅니다. 고를 수 있는 것: {', '.join(course.RUNNERS)}. 다른 유닛은 facts 에 [한 프레임에 가는 픽셀, 몸집] 을 적으세요")
+            bad(f"lives 는 1명일 때부터 {self.players}명일 때까지 여분 목숨(0~30)을 차례로 적은 목록입니다. 인원 보정을 끄면 수 하나, 끝없이 주면 endless 입니다")
+        for unit in sorted({self.units.get("runner", "(units.runner 가 비었음)"), *self.swaps.values()}):
+            self.cast(f"조종 유닛 '{unit}'", kinds.runner(unit, unit in self.raw.get("facts", {})))
         runners = {self.units.get("runner"), *self.swaps.values()}
         walkers = {one["unit"] for rows in self.movers.values() for one in rows}
         bombs = {role for rows in self.steps.values() for role, _, _ in rows}
@@ -649,8 +675,8 @@ class Design:
                 if unit not in ("Terran Beacon", "Zerg Beacon", "Protoss Beacon"):
                     bad(f"{role} 은 Terran/Zerg/Protoss Beacon 가운데 하나입니다")
             elif role not in ("runner", "warn"):
-                if role not in walkers and unit not in BOMBS:
-                    bad(f"폭탄 '{role}={unit}' 는 쓸 수 없습니다. 고를 수 있는 것: {', '.join(BOMBS)}")
+                if role not in walkers:
+                    self.cast(f"폭탄 '{role}={unit}'", kinds.bomb(unit))
                 if unit in runners:
                     bad(f"'{role}' 이 조종 유닛과 같은 {unit} 입니다. 화면에서 가려낼 수 없습니다")
         for role in walkers & set(self.units):       # 폭탄은 종류째로 치우므로 함께 지워진다
@@ -850,15 +876,35 @@ class Design:
                     bad(f"장식 지형 {c} ({ground}) 가 ({x}, {y}) 에서 길에 너무 가깝습니다. 가로 {far_x}칸, 세로 {far_y}칸 "
                         "넘게 띄우세요(sketch.py 의 land 는 알아서 띄웁니다). 기슭이 번져 길과 이어지면 옆으로 빠져나갑니다")
                     break
+    def check_spots(self) -> None:
+        """트리거가 유닛을 만드는 칸에 몸이 다 들어가나."""
+        made = {}
+        for n, rows in self.steps.items():
+            for role, groups, _ in rows:
+                made.setdefault(self.units[role], []).extend(p for p, c in self.cells(n) if c in groups)
+        for rows in self.movers.values():
+            for one in rows:
+                made.setdefault(self.units[one["unit"]], []).append(tuple(one["path"][0]))
+        for one in self.bosses.values():
+            made.setdefault(one["unit"], []).append(one["at"])
+        for unit, spots in made.items():
+            stuck = sorted({(x, y) for x, y in spots for a, b in kinds.spills(unit) if (x + a, y + b) not in self.path_tiles})
+            if stuck:
+                self.faults.append(f"{unit} 는 몸이 한쪽으로 치우쳐 옆 칸까지 나옵니다. 그쪽이 막힌 칸 {len(stuck)}곳(예: {stuck[0]})에서는 벽에 걸려 안 나오니 "
+                                   "다른 유닛을 쓰거나 그 칸을 옮기세요")
+
     def check_boss(self) -> None:
         """보스를 켰을 때만. 치고 빠져야 이기는지 기준 인원으로 잰다."""
         for n, one in self.bosses.items():
             runner, at, unit = self.runner(n), one["at"], one["unit"]
-            reach = boss.ARMS[runner][3]
+            reach = boss.arms(runner, unit)[3]
             for k in range(1, n + 1):
                 if (far := boss.apart(self.pad(k), at, runner, unit)) <= reach:
                     self.faults.append(f"안전지대 {self.letters[k - 1]} 에서 보스까지 {far:.1f}타일입니다. {runner} 는 {reach}타일 안의 적에게 저절로 달려들어 폭탄에 죽습니다. "
                                        "at 을 더 멀리 잡으세요")
+            if one["body"] and (far := boss.apart(self.pad(n), at, runner, unit) * course.TILE) <= (need := boss.gun(unit)[3]):
+                self.faults.append(f"{unit} 는 {need / course.TILE:.1f}타일까지 때리는데 안전지대 {self.letters[n - 1]} 까지 {far / course.TILE:.1f}타일입니다. 쉬는 사람까지 맞으니 "
+                                   "at 을 더 멀리 잡거나 사거리가 짧은 보스를 쓰세요")
             for k in range(1, n):       # 지나온 길은 폭탄이 꺼져 있어 거기서 때리면 피할 일이 없다
                 if (far := min(boss.apart((*p, 1, 1), at, runner, unit) for p in self.shape(k))) <= reach:
                     self.faults.append(f"폭탄이 꺼진 스테이지 {k} 의 길에서 보스까지 {far:.1f}타일입니다. {runner} 가 거기 서서 때릴 수 있습니다({reach}타일보다 멀어야 합니다). "
