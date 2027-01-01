@@ -13,7 +13,7 @@ def draw(g):
         (x, y), (w, h) = seat["at"], seat["size"]
         g.tile("Dark Platform", [x - w / 2, y - h / 2, x + w / 2, y + h / 2])
     camp = g.place["camp"]
-    for floor, box in (("Plating", [48, 5, 80, 27]), ("Dark Platform", [48, 70, 80, 92]), ("Platform", [52, 34, 76, 45]), ("Platform", [camp[0] - 2, camp[1] - 2, camp[2] + 2, camp[3] + 2])):
+    for floor, box in (("Plating", [48, 5, 80, 27]), ("Dark Platform", [48, 102, 80, 124]), ("Platform", [52, 34, 76, 51]), ("Platform", [camp[0] - 2, camp[1] - 2, camp[2] + 2, camp[3] + 2])):
         g.tile(floor, box)
         g.tile("Low Platform", [box[0] + 3, box[1] + 3, box[2] - 3, box[3] - 3])
     g.decorate(20)

@@ -217,11 +217,18 @@ def fixtures(design):
     """미리 놓는 것 가운데 걸을 수 있는 땅에 있어야 하는 것: (이름, 타일 x, y, 넓이)."""
     p, out = design.place, []
     out += [(f"places.cores.{i}", *at, 2) for i, at in enumerate(design.cores, 1)]
+    # 유닛을 만드는 네모의 한가운데. 장식이나 벽이 걸치면 유닛이 안 나온다
+    out += [("places.camp", *middle(p["camp"]), 1.5)] + [(f"places.lanes.{j}.gate", *middle(row["gate"]), 1.5) for j, row in enumerate(design.lanes, 1)]
     out += [(f"places.walls.{i}", *at, .5) for i, w in enumerate(p["walls"], 1) for at in w["at"]]
     out += [(f"places.host.{k}", *p["host"][k], 1) for k in ("start", "go")] + [(f"places.host.modes.{i}", *v, 1) for i, v in enumerate(p["host"].get("modes", []), 1)] + [(f"places.board.{i}", *v, .5) for i, v in enumerate(p["board"], 1)]
     for i, hall in enumerate(design.halls, 1):
         out += [(f"halls.{i}.start", *hall["start"], .5)] + [(f"halls.{i}.beacons.{j}", *b, 1) for j, b in enumerate(hall["beacons"], 1)]
         out += [(f"halls.{i}.shows.{j}", *b, 1.8) for j, b in enumerate(hall["shows"], 1)]
+    for i, rows in enumerate(design.samples(), 1):       # 견본 하나하나. 몸이 벽에 닿으면 시작하자마자 "유닛을 놓을 수 없다" 는 글이 뜬다
+        out += [(f"halls.{i}.shows", x, y, max(design.body(u)["body"]) / 32 + .25) for u, x, y in rows if not design.body(u)["flyer"]]
+    out += [(f"places.silos.{i}", x + .5, y + 1, 2) for i, (x, y) in enumerate(design.silos, 1)]
+    for i, (_hall, x, y) in enumerate(design.dodge.o["doors"] if design.dodge else [], 1):
+        out.append((f"dodge.doors.{i}", x, y, 1))
     for i, it in enumerate(design.shop.items if design.shop else [], 1):
         out += [(f"options.shop.items.{i}.beacon", *it["beacon"], 1), (f"options.shop.items.{i}.tag", *it["tag"], 1)] + ([(f"options.shop.items.{i}.show", *it["show"], 1.8)] if it["kind"] == "units" else [])
     return out
@@ -277,7 +284,7 @@ def astray(grid, design, lane):
 def reach_cells(cli, design):
     """유닛이 실제로 다니는 타일."""
     grid, out = steady_grid(cli, design), set()
-    starts = [*design.cores, *(middle(row["gate"]) for row in design.lanes), design.place["host"]["start"], design.place["board"][0], middle(design.place["camp"])] + [h["start"] for h in design.halls]
+    starts = [*design.cores, *(middle(row["gate"]) for row in design.lanes), design.place["host"]["start"], design.place["board"][0], middle(design.place["camp"])] + ([design.dodge.o["start"]] if design.dodge else []) + [h["start"] for h in design.halls]
     for at in starts:
         if (int(at[0]), int(at[1])) not in out:
             out |= {(x // 4, y // 4) for x, y in flood(grid, at)}
@@ -304,6 +311,9 @@ def check(cli, design, trims, faults):
         under = cli.tiles(round(at[0] - wide["place_w"] / 2), round(at[1] - wide["place_h"] / 2), wide["place_w"], wide["place_h"])
         if not all(each.get(v, (0,) * 5)[2] for row in under for v in row):
             faults.add("좁은 곳", f"places.cores.{i}", "건물이 지을 수 없는 땅에 걸쳤습니다. 그 아래는 지형 파일에서 '건물은 못 짓는 땅' 이 아닌 바닥으로 칠하세요 (--list-floors)")
+    for i, (x, y) in enumerate(design.silos, 1):           # 사일로 2x2 와 그 아래 서플라이 3x2
+        if not all(each.get(v, (0,) * 5)[2] for row in cli.tiles(int(x) - 1, int(y) - 1, 3, 4) for v in row):
+            faults.add("좁은 곳", f"places.silos.{i}", "핵 사일로나 그 아래 서플라이가 지을 수 없는 땅에 걸쳤습니다. 정수 점에 놓고, 왼쪽·위로 1, 오른쪽·아래로 3타일은 지을 수 있는 바닥으로 칠하세요")
     home = set().union(*reach.values())
     for j, row in enumerate(design.lanes, 1):
         if tuple(int(v * 4) for v in middle(row["gate"])) not in reach[row.get("to", 1)]:
@@ -333,12 +343,16 @@ def check(cli, design, trims, faults):
     for name in ["camp"] + [f"seat{k}" for k in range(1, design.n + 1)]:
         if room(name) < most * 2:
             faults.add("좁은 곳", name, f"유닛 {most}마리가 서기에 좁습니다. {most * 2}타일 넘게 넓히세요 (지금 {room(name):.0f})")
+    if design.legs() and "give_up" not in design.rules:
+        faults.tell("rules.give_up", "길이 여럿이거나 중간 점이 있어, 멈춘 적을 다시 보내는 네모가 길을 다 못 덮습니다. 게임에서 마지막 적이 안 와서 단계가 안 끝나면 240쯤 적으세요")
     for name, x, y, r in fixtures(design):
         if not clear(x, y, r):
-            faults.add("좁은 곳", name, f"걸을 수 없는 땅에 걸쳤습니다 (타일 {x}, {y}). 자리를 옮기거나 지형을 넓히세요")
+            faults.add("좁은 곳", name, f"걸을 수 없는 땅에 걸쳤습니다 (타일 {x:.4g}, {y:.4g}). 자리를 옮기거나 지형을 넓히세요")
     # 막힐 곳: 길, 고르는 방들, 방장 방, 자리판, 대기실은 서로 못 건너간다
     parts = {**{f"길({i}번 지킬 곳)": at for i, at in enumerate(design.cores, 1)}, "방장 자리": p["host"]["start"], "대기실": middle(p["camp"])}
     parts.update({f"{i}번 방": h["start"] for i, h in enumerate(design.halls, 1)})
+    if design.dodge:
+        parts["폭탄 길"] = design.dodge.o["start"]
     seen = {n: flood(grid, at) for n, at in parts.items()}
     names = list(parts)
     for i, a in enumerate(names):
@@ -389,6 +403,8 @@ def check(cli, design, trims, faults):
     if trims < L["tell_doodads"]:
         faults.tell("지형 파일", f"장식이 {trims}개입니다. {L['tell_doodads']}개 넘게 놓이게 decorate 의 수를 늘리거나 넓은 바닥을 두세요")
     grid = steady_grid(cli, design)
+    if design.dodge:
+        design.dodge.ground(grid, faults)
     if design.build:
         design.build.ground(cli, grid, each, faults)
     return grid

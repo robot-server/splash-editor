@@ -5,7 +5,9 @@ def draw(g):
     bridge = g.join(g.road(g.lanes[0]["line"], g.width - 2, .4), g.blob([g.lanes[0]["gate"][0] + 6, g.lanes[0]["gate"][1] + 4], 9, 6), g.blob(g.cores[0], 9, 6.5))
     halls = [g.room([3, 28, 28, 54]), g.room([68, 66, 93, 92])]
     host, camp = g.room([70, 14, 93, 27]), g.room([5, 78, 25, 90])
-    rooms = g.join(*halls, host, camp)
+    run = g.road([[6, 99], [28, 99], [28, 110], [6, 110]], 2.5, .2)     # ㄷ자로 도는 폭탄 길
+    silos = g.room([68, 98, 93, 110])
+    rooms = g.join(*halls, host, camp, run, silos)
     far = g.both(g.outside(bridge, 9), g.outside(rooms, 5))
     g.paint("Dirt", g.join(bridge, rooms))
     # 구석마다 솟은 바위산

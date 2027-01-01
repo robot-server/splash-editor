@@ -7,8 +7,8 @@
    "price": 100,
    "repair": 50,
    "sets": {
-    "siege": {"units": {"tank": 2, "marine": 6}, "note": "벙커로 버티고 탱크로 쏨"},
-    "cannon": {"units": {"duke": 1, "raynor": 4}, "note": "벙커를 지어야 제값을 함"}
+    "siege": {"units": {"tank": 1, "marine": 6}, "note": "벙커로 버티고 탱크로 쏨"},
+    "cannon": {"units": {"duke": 1, "raynor": 5}, "note": "벙커를 지어야 제값을 함"}
    },
    "text": {
     "start": "\\x03${worker}가 있습니다.\\x02 ${work}를 \\x04${limit}채\\x02까지 지을 수 있습니다. \\x03서플라이\\x02를 지으면 ${work}로 바뀝니다. 시작하면 더 못 짓습니다.",

@@ -8,6 +8,7 @@ import heapq
 import math
 
 import plan as P
+import roles
 
 KEYS = ("worker", "work", "frame")     # 설계의 units 에 끼워 넣는 이름: 일꾼, 건물, 짓는 동안의 건물
 READ, PICK, WALK = 15, 4, 4            # 안내를 읽고, 세트를 하나 고르고, 일꾼이 한 자리로 걸어가는 데 드는 초(어림)
@@ -28,8 +29,11 @@ class Build:
         where = "options.build."
         if not self.kind:
             f.add("선택 항목", where + "worker.id", "일꾼으로 쓸 수 있는 것: " + ", ".join(f"{i} {w['name']}" for i, w in crew.items()))
-        elif o["work"]["id"] not in self.kind["makes"]:
-            f.add("선택 항목", where + "work.id", f"{self.kind['name']} 로 지을 수 있는 것: " + ", ".join(f"{i} {works[str(i)]['name']}" for i in self.kind["makes"]))
+        else:
+            for text in self.cannot(o["work"]["id"]):
+                f.add("선택 항목", where + "work.id", f"{self.kind['name']} 로 {P.with_particle(design.stats[str(o['work']['id'])]['name'], '을')} 지을 수 없습니다. {text}. 재 본 것: " + ", ".join(f"{i} {w['name']}" for i, w in works.items()))
+            if self.kind.get("once") and o["limit"] > 1:
+                f.add("선택 항목", where + "limit", f"{self.kind['name']}은 건물로 변합니다. 세트에 하나뿐이라 한 채만 짓습니다. 1 로 적으세요")
         if self.repair and self.kind and not self.kind.get("repairs"):
             f.add("선택 항목", where + "repair", f"{self.kind['name']} 는 수리를 못 합니다. 이 칸을 지우세요")
         if self.repair >= self.price:
@@ -45,15 +49,15 @@ class Build:
                     f.add("선택 항목", where + f"sets.{sid}.units.{key}", "units 에 없는 이름입니다. 일꾼은 적지 않아도 하나 붙습니다")
         for i, hall in enumerate(data["halls"], 1):
             plain = [s for s in hall["sets"] if "units" in data["sets"].get(s, {})]
-            if hall["sets"] and hall["sets"][0] in self.sets:
+            if data["rules"].get("start") == "timer" and hall["sets"] and hall["sets"][0] in self.sets:
                 f.add("선택 항목", where + f"sets.{hall['sets'][0]}", f"{i}번 방의 첫 세트입니다. 시간이 다 됐을 때 나가는 세트라 지을 틈이 없습니다. 다른 세트에 일꾼을 넣으세요")
             if plain and set(plain) <= set(self.sets):
                 f.add("선택 항목", where + "sets", f"{i}번 방의 세트에 모두 일꾼이 있습니다. 일꾼을 고를지 말지 정할 것이 없어집니다")
         f.stop()
-        first = works[str(o["work"]["id"])]
-        self.holds, self.room, self.swaps = set(first.get("holds", [])), first.get("room", 0), first["from"] != o["work"]["id"]
+        first, base = works.get(str(o["work"]["id"]), {}), self.kind["base"]
+        self.holds, self.room, self.swaps = set(first.get("holds", [])), first.get("room", 0), base != o["work"]["id"]
         work = {k: v for k, v in o["work"].items() if k != "seconds"}
-        self.added = {"worker": o["worker"], "work": work, **({"frame": {**work, "id": first["from"]}} if self.swaps else {})}
+        self.added = {"worker": o["worker"], "work": work, **({"frame": {**{k: v for k, v in work.items() if k not in ("hit", "hit_air")}, "id": base}} if self.swaps else {})}
         self.made = "frame" if self.swaps else "work"          # 일꾼이 버튼을 눌러 짓는 것
         data["units"].update(self.added)
         used = lambda: {k for s in data["sets"].values() for k in s.get("units", {})}
@@ -63,8 +67,39 @@ class Build:
         for key in before - used() - {k for st in data["stages"] for k, _n, _t in st["waves"]}:
             del data["units"][key]                             # 바뀐 세트에만 있던 유닛
         data["theme"]["objectives"] += "\n" + o["text"]["objective"]
-        size = design.stats[str(first["from"])]
-        self.w, self.h = size["place_w"], size["place_h"]
+        sizes = [design.stats[str(i)] for i in (base, o["work"]["id"])]
+        self.w, self.h = max(x["place_w"] for x in sizes), max(x["place_h"] for x in sizes)
+
+    def cannot(self, unit):
+        """이 건물을 못 짓는 까닭."""
+        who, base = self.d.roles, self.kind["base"]
+        if unit == base:
+            return []
+        if not who.has(unit, roles.BUILDING) or unit == roles.START or who.has(unit, roles.HARD):
+            return ["플레이어가 지을 건물이 아닙니다"]
+        out = roles.facts().limits(who.name(unit))
+        if who.has(unit, roles.PSI):
+            out.append("파일런 힘이 있어야 켜지는데, 지은 파일런이 이 건물로 바뀌면서 힘이 끊깁니다")
+        if who.has(unit, roles.GAS) or who.has(unit, roles.ADDON):
+            out.append("가스나 다른 건물 옆에만 섭니다")
+        return out
+
+    def check_units(self, used, guns):
+        """일꾼과 건물이 다른 유닛과 종류나 무기가 겹치지 않는지, 쏘는 건물에 피해를 적었는지."""
+        d, f = self.d, self.d.faults
+        for key, spec in self.added.items():
+            where, body = f"options.build.{'worker' if key == 'worker' else 'work'}", d.body(spec["id"])
+            if spec["id"] in used:
+                f.add("선택 항목", where + ".id", f"units.{used[spec['id']]} 와 같은 유닛입니다. 능력치는 종류마다 하나뿐이라 다른 것으로 바꾸세요")
+            if body["ground_weapon"] != P.NONE and body["ground_weapon"] in guns:
+                f.add("선택 항목", where + ".id", f"units.{guns[body['ground_weapon']]} 와 같은 무기를 씁니다. 다른 것으로 바꾸세요")
+            if key != "work":
+                continue
+            for field, gun, what in (("hit", body["ground_weapon"], "땅"), ("hit_air", P.NONE if body["air_weapon"] == body["ground_weapon"] else body["air_weapon"], "공중")):
+                if (gun != P.NONE) != (field in spec):
+                    f.add("선택 항목", f"{where}.{field}", f"{what}을 쏘는 건물이라 피해를 적어야 합니다" if gun != P.NONE else f"{what}을 쏘지 않는 건물입니다. 이 칸을 지우세요")
+            if str(spec["id"]) not in P.CATALOG["build"]["works"]:
+                f.tell(where + ".id", "재 보지 않은 건물입니다. 지은 뒤 제대로 바뀌어 서는지 게임에서 확인하세요" + (". 크립이 있어야 서는 건물입니다" if d.roles.has(spec["id"], roles.CREEP) else ""))
 
     def values(self):
         """글에 쓸 수 있는 값. 유닛 이름은 ${worker} 와 ${work} 로 나온다."""
@@ -90,10 +125,10 @@ class Build:
                     f.add("선택 항목", f"options.build.sets.{sid}.units", f"{o['work']['name']} 에 들어갈 유닛이 {n}기뿐입니다. {self.room}기는 넣으세요 ({names})")
         seconds = o["work"]["seconds"]
         build = self.limit * WALK + seconds if self.kind.get("together") else self.limit * (WALK + seconds)
-        for i, st in enumerate(d.stages, 1):
-            have, need = d.rules["prep_first" if i == 1 else "prep"], READ + PICK * (d.n if d.rules.get("fill") else d.picks) + build
+        for i, st in enumerate(d.stages if "prep" in d.rules else [], 1):
+            have, need = d.rules["prep_first" if i == 1 else "prep"], READ + PICK * d.picks + build
             if st["hall"] in self.halls() and need > have:
-                f.add("선택 항목", "options.build.work.seconds", f"{d.n if d.rules.get('fill') else d.picks}번 고르고 {self.limit}채를 지으려면 {need}초쯤 드는데 {i}단계 준비 시간은 {have}초입니다. seconds 나 limit 를 줄이거나 rules.prep 을 늘리세요")
+                f.add("선택 항목", "options.build.work.seconds", f"{d.picks}번 고르고 {self.limit}채를 지으려면 {need}초쯤 드는데 {i}단계 준비 시간은 {have}초입니다. seconds 나 limit 를 줄이거나 rules.prep 을 늘리세요")
                 break
 
     def body(self):
@@ -255,9 +290,8 @@ class Shop:
                 f.add("선택 항목", where + ".tag", "비콘에서 5타일 안에 놓으세요. 멀면 값이 안 보입니다")
         if any(it["kind"] == "reroll" for it in self.items) and "no_seat" not in self.o["text"]:
             f.add("선택 항목", "options.shop.text.no_seat", "자리를 뽑기 전에 다시 뽑기를 밟았을 때의 글을 적으세요")
-        for key in ("bought", "poor"):
-            if "${item}" not in self.o["text"][key]:
-                f.add("선택 항목", f"options.shop.text.{key}", "${item} 이 빠졌습니다")
+        if "${item}" not in self.o["text"]["bought"]:
+            f.add("선택 항목", "options.shop.text.bought", "${item} 이 빠졌습니다")
         f.stop()
         design.theme["objectives"] += "\n" + self.o["text"]["objective"]
 
@@ -299,14 +333,13 @@ class Shop:
         return {k: n * count for k, n in it["units"].items()}
 
     def triggers(self, maker):
-        from recipe import DRAWN, FOE, LIFE, LIVES, ME, PHASE, PICK as CHOSE, PREP, QUOTA, atl, isd, owner, setd, share
+        from recipe import DRAWN, FOE, LIFE, LIVES, ME, PHASE, PICK as CHOSE, PREP, QUOTA, atl, atm, isd, owner, setd, share
         d, add, man, me = self.d, maker.add, self.d.name("picker"), "Current Player"
         for i, it in enumerate(self.items, 1):
             here, back = f'Bring({ME}, "{man}", "shop{i}", At least, 1)', f'Move Unit({ME}, "{man}", All, "shop{i}", "hall{it["hall"]}")'
             word = dict(item=it["name"], price=it["price"])
             rich = [isd(FOE, PHASE, PREP), here, f'Accumulate({ME}, At least, {it["price"]}, ore)']
             pay = [f'Set Resources({ME}, Subtract, {it["price"]}, ore)', maker.show(self.o["text"]["bought"], **word), back]
-            add(maker.all, [here, f'Accumulate({ME}, At most, {it["price"] - 1}, ore)'], [maker.show(self.o["text"]["poor"], **word), back])
             if it["kind"] == "units":
                 add(maker.all, rich, pay + maker.create(it["units"]))
             elif it["kind"] == "heal":
@@ -318,6 +351,8 @@ class Shop:
                 for k in range(1, d.n + 1):              # 그 자리의 부대를 대기실로 되돌리고 한 번 더 뽑는다. 같은 자리가 또 나올 수도 있다
                     for p in maker.people:
                         add(f"Player {p}", rich + [isd(me, DRAWN, k), isd(me, CHOSE, 0), isd(*owner(k), p)],
-                            pay + [setd(*owner(k), 0), f'Move Unit({ME}, "Men", All, "seat{k}", "camp")', f'Remove Unit At Location({ME}, "Vulture Spider Mine", All, "board{k}")',
+                            pay + [setd(*owner(k), 0), f'Move Unit({ME}, "Men", All, "seat{k}", "camp")', f'Remove Unit At Location({ME}, "{d.stats[str(d.mark)]["name"]}", All, "board{k}")',
                                    setd(me, DRAWN, 0), setd(me, CHOSE, 1)] + [setd(*x, 1, "Add") for x in ((me, QUOTA), share(p))])
-            add(maker.all, [here], [back])
+            # 돈이 모자라면 그대로 세워 둔다. 모이면 바로 사진다. 고르는 시간이 아닐 때만 돌려보낸다
+            for other in (atm(FOE, PHASE, PREP - 1), atl(FOE, PHASE, PREP + 1)):
+                add(maker.all, [here, other], [back])

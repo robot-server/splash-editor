@@ -4,22 +4,32 @@ import math
 import os
 import re
 
+import roles
+
 HERE = os.path.dirname(os.path.realpath(__file__))
 FRAMES = 1000 / 42                  # Fastest 1초의 프레임 수
 NONE = 130                          # 무기 없음
 FIXED = ("picker", "core", "wall")
 SIEGE = {5: 30, 23: 25}             # 탱크 → 편 모습
 MINE = 13
+# 스스로 무기가 없고 속에서 나오는 것이 때리는 유닛 → (그것, 모의에 쓸 사거리·주기·한 번에 때리는 수)
+CHILD = {83: (85, 256, 60, 1), 81: (85, 256, 60, 1), 72: (73, 256, 37, 8), 82: (73, 256, 37, 8)}
+MERGE = {67: 68, 79: 68, 87: 68, 61: 63, 74: 63}      # 둘이 합쳐 되는 유닛. 단계가 끝날 때 함께 거둔다
+GHOSTS = (1, 16, 99, 100, 104)                        # 핵을 쏘는 유닛
+UNMEASURED = {**{i: "락다운과 핵" for i in GHOSTS}, 79: "스톰 말고 다른 마법", 87: "스톰 말고 다른 마법", 63: "마법", 46: "마법", 52: "마법", 45: "마법", 49: "마법", 9: "마법", 22: "마법", 60: "디스럽션 웹", 98: "디스럽션 웹",
+              71: "마법", 86: "마법", 12: "야마토", 27: "야마토", 28: "야마토", 29: "야마토", 102: "야마토", 72: "인터셉터", 82: "인터셉터", 83: "스캐럽", 81: "스캐럽", 40: "저절로 죽는 것"}
+ROOMS = "@"                                            # 상자가 다른 방으로 보내는 것: "@2"
 ROOM = 2                            # 처음부터 중립인 유닛 둘레로 비워 두는 타일
+PEOPLE = 6                          # 사람 자리. Player 7(지킬 편)과 Player 8(적)을 빼고 남는 것을 모두 쓴다
 SIDES = (64, 96, 128, 192, 256)
-BEND = {"choice": "단계마다 고를 까닭(아무 세트나, 한 세트만으로도 이겨도 됨)", "copy": "예시와 닮은 것", "difficulty": "난이도가 고른 것과 다른 것", "sight": "처음부터 맵을 다 보여 주는 것"}
+BEND = {"choice": "단계마다 고를 까닭(아무 세트나, 한 세트만으로도 이겨도 됨)", "copy": "예시와 닮은 것", "difficulty": "난이도가 고른 것과 다른 것", "sight": "처음부터 맵을 다 보여 주는 것", "dodge": "원본에 있는 폭탄 피하기를 빼는 것", "people": "앉을 수 있는 자리를 남기는 것"}
 TARGETS = {"easy": (.85, 1), "normal": (.55, 1), "hard": (.2, .92), "brutal": (.03, .65)}     # 설계한 인원이 정답을 쓸 때 이길 확률
 LEVELS = {"easy": "쉬움", "normal": "보통", "hard": "어려움", "brutal": "아주 어려움"}
 NOTHING = "-"                       # 랜덤 상자의 꽝
 COLOR = re.compile(r"\\x([01][0-9a-fA-F])|([\x01-\x08\x0b\x0c\x0e-\x1f])")        # 글 안의 색 코드
 COLORS = {2: "기본색", 3: "노랑", 4: "흰색", 6: "빨강", 7: "초록"}
 # 색으로 띄워야 하는 글. 나머지(이름, 대기실, 브리핑)에는 색이 없어도 된다
-LIT = ("start", "host", "stage", "last", "new_hall", "choose", "box", "seat", "seat_last", "ready", "not_ready", "auto", "fight", "leak", "clear", "victory", "defeat", "hold", "core_down")
+LIT = ("start", "host", "stage", "last", "new_hall", "choose", "box", "box_none", "seat", "seat_last", "ready", "not_ready", "auto", "fight", "leak", "clear", "victory", "defeat", "hold", "core_down", "missed", "dodge_door", "dodge_early", "dodge_go", "dodge_die", "dodge_prize", "dodge_none", "nuke", "moved")
 PARTICLES = {"을": ("을", "를"), "를": ("을", "를"), "이": ("이", "가"), "가": ("이", "가"), "은": ("은", "는"), "는": ("은", "는"),
              "으로": ("으로", "로"), "로": ("으로", "로")}
 ADDABLE = {"sets", "halls", "stages", "units", "theme", "locations", "place", "triggers", "options"}
@@ -127,6 +137,10 @@ def shape_fault(kind, v, lo, hi):
     if kind == "네모":
         good = isinstance(v, list) and len(v) == 4 and all(number(x) for x in v) and v[0] < v[2] and v[1] < v[3]
         return None if good else f"[왼쪽, 위, 오른쪽, 아래] 꼴이어야 합니다 (지금 {v})"
+    if kind == "묶음들" and isinstance(v, list) and v and all(isinstance(x, list) and len(x) == 3 and all(map(number, x)) for x in v) and inside(len(v)):
+        return None                                         # [방 번호, x, y] 들
+    if kind == "수들":
+        return None if isinstance(v, list) and v and all(number(n) and inside(n) for n in v) else f"{size} 사이의 수 목록이어야 합니다"
     if kind in ("점들", "낱말들", "글들", "묶음들"):
         if not isinstance(v, list) or not inside(len(v)):
             return f"{size}개짜리 목록이어야 합니다"
@@ -138,6 +152,12 @@ def shape_fault(kind, v, lo, hi):
     if kind == "수표":
         good = isinstance(v, dict) and v and all(number(n, True) and inside(n) for n in v.values())
         return None if good else f"{{유닛: 수}} 꼴이어야 하고 수는 {size}입니다"
+    if kind == "네모들":
+        bad = [x for x in v if shape_fault("네모", x, None, None)] if isinstance(v, list) else None
+        return f"{size}개짜리 네모 목록이어야 합니다" if bad is None or not inside(len(v)) else f"[왼쪽, 위, 오른쪽, 아래] 꼴이 아닌 것이 있습니다: {bad[0]}" if bad else None
+    if kind == "번호줄들":
+        good = isinstance(v, list) and inside(len(v)) and all(isinstance(x, list) and all(number(n, True) for n in x) for x in v)
+        return None if good else f"번호 목록 {size}개의 목록이어야 합니다. 예: [[1], [2, 3], []]"
     if kind == "참거짓":
         return None if isinstance(v, bool) else "true 나 false 여야 합니다"
     if kind == "번호들":
@@ -178,7 +198,7 @@ def check_format(design, faults):
         if not many and isinstance(value, dict):
             for kid in sorted(kids - set(value) - {"*"}):
                 p = path + (kid,)
-                if p[0] == "options" and len(p) < 3:         # 선택 항목은 적은 것만 켜진다
+                if p[0] in ("options", "dodge") and len(p) < 2 + (p[0] == "options"):         # 선택 항목은 적은 것만 켜진다
                     continue
                 need = [r for q, r in rows.items() if fits(q[:len(p)], p)]
                 if any(not r[4] for r in need):
@@ -188,13 +208,21 @@ def check_format(design, faults):
     walk(design, ())
     try:                                                      # 그 규칙을 켰을 때만 있어야 하는 글
         rules = design["rules"]
-        when = {"hold": any("hold" in st for st in design["stages"]), "core_down": rules.get("lose") == "all", "lives": rules["guard"] == "leaks"}
+        when = {"hold": any("hold" in st for st in design["stages"]), "core_down": rules.get("lose") == "all", "lives": rules["guard"] == "leaks", **needs(design)}
     except (KeyError, TypeError, AttributeError):
         when = {}
     for key, text in {**FORMAT["theme"], **{k: v for k, v in FORMAT["theme_when"].items() if when.get(k)}}.items():
         if isinstance(design.get("theme"), dict) and key not in design["theme"]:
             faults.add("빠진 칸", f"theme.{key}", text)
     return exact
+
+
+def needs(d):
+    """켜진 규칙에 따라 있어야 하는 글."""
+    timer, run = d["rules"].get("start", "host") == "timer", "dodge" in d
+    ghost = any(d["units"].get(k, {}).get("id") in GHOSTS for s in d["sets"].values() for k in s.get("units", {}))
+    return {"missed": not timer, "not_ready": timer, "auto": timer, "nuke": ghost and d["rules"].get("nuke", True), **{k: run for k in ("dodge_door", "dodge_early", "dodge_go", "dodge_die", "dodge_prize")},
+            "dodge_none": run and NOTHING in d["dodge"]["prizes"], "box_none": any(x == NOTHING for s in d["sets"].values() for x in s.get("random", [])), "moved": any(str(x).startswith(ROOMS) for s in d["sets"].values() for x in s.get("random", []))}
 
 
 # --- 설계 ---
@@ -258,23 +286,34 @@ class Design:
         self.units, self.sets, self.stages, self.halls, self.rules, self.theme = (d[k] for k in ("units", "sets", "stages", "halls", "rules", "theme"))
         self.place, self.map = d["places"], d["map"]
         self.w, self.h = self.map["size"]
+        self.roles, self.mark = roles.Roles(stats), self.place.get("marker", MINE)
         self.tileset = TILESETS.index(self.map["tileset"])
         self.seats, self.n = self.place["seats"], len(self.place["seats"])
         self.lanes, self.cores, r = self.place["lanes"], self.place["cores"], self.rules
+        r.setdefault("people", PEOPLE)                          # 안 적으면 앉을 수 있는 만큼 모두
+        r.setdefault("party", max(1, r["people"] // 2))
         self.people, self.picks, self.party, self.modes, self.usual = r["people"], r["picks"], r["party"], r["modes"], r["usual"]
-        self.full = min(self.n, self.party * self.picks) if not r.get("fill") else self.n       # 설계한 인원이 모두 골랐을 때 차는 자리 수
+        self.full = min(self.n, self.party * self.picks)      # 설계한 인원이 모두 골랐을 때 차는 자리 수
+        # 사람 수마다 나오는 적의 비율. waves 는 모두 왔을 때의 수다. 꺼 두면 None
+        self.crowd = None if r.get("headcount") is False else r.get("crowd") or [round((c / self.people) ** .7, 2) for c in range(1, self.people + 1)]
         self.leaks, self.lose = r.get("leaks", 0) if r["guard"] == "leaks" else 0, r.get("lose", "any")
         self._check_rules()
         self.faults.stop()
-        self.build = self.shop = None
+        self.build = self.shop = self.dodge = None
         if d.get("options", {}).get("build"):
             import optional
             self.build = optional.Build(self)
         if d.get("options", {}).get("shop"):
             import optional
             self.shop = optional.Shop(self)
+        if "dodge" in d:
+            import dodge
+            self.dodge = dodge.Dodge(self)
+        else:
+            self.faults.add("원본", "dodge", "원본에 있는 폭탄 피하기가 없습니다. 칸은 NOTES.md 의 '폭탄 피하기' 에 있습니다.", "dodge")
         for key, unit in (cast or {}).items():
             self._swap(key, unit)
+        self._check_nuke()
         self._check_units()
         self.faults.stop()
         self._check_core()
@@ -319,10 +358,9 @@ class Design:
         if key not in self.units:
             raise RecipeError(f"units 에 '{key}' 가 없습니다. 바꿀 수 있는 것: {', '.join(self.units)}")
         word, plain = str(word).replace(" ", ""), lambda s: s.replace(" ", "").lower()
-        found = [i for i, row in CATALOG["units"].items() if plain(word) in (i, plain(row["name"]), plain(self.stats[i]["name"]))]
+        found = [i for i, row in CATALOG["units"].items() if plain(word) == plain(row["name"])] or [i for i, row in self.stats.items() if plain(word) in (i, plain(row["name"]))]
         if not found:
-            why = [g["why"] for g in CATALOG["blocked"] if any(plain(word) in (str(i), plain(self.stats[str(i)]["name"])) for i in g["ids"])]
-            raise RecipeError(f"--cast {key}={word}: " + (f"쓸 수 없는 유닛입니다. {why[0]}." if why else "모르는 유닛입니다. --list-units 로 보세요."))
+            raise RecipeError(f"--cast {key}={word}: 모르는 유닛입니다. 번호나 영문 이름으로 적거나 --list-units 로 보세요.")
         spec, old = self.units[key], self.body(self.units[key]["id"])
         spec["id"] = int(found[0])
         spec.pop("name", None)
@@ -339,6 +377,10 @@ class Design:
     def body(self, unit):
         """무기를 든 몸. 골리앗과 탱크는 포탑이 무기를 든다."""
         s = self.stats[str(unit)]
+        if unit in CHILD:
+            kid, far, cool, hits = CHILD[unit]
+            kid = self.stats[str(kid)]
+            return {**kid, "ground_range": far, "air_range": far, "ground_cooldown": cool, "ground_hits": hits, "air_hits": hits}
         return self.stats[str(s["subunit1"])] if s["subunit1"] != 228 else s
 
     def name(self, key):
@@ -350,10 +392,10 @@ class Design:
         return CATALOG["units"].get(str(unit)) or more["workers"].get(str(unit)) or more["works"].get(str(unit)) or {}
 
     def label(self, key):
-        return self.units[key].get("name") or CATALOG["units"][str(self.units[key]["id"])]["name"]
+        return self.units[key].get("name") or self.row(self.units[key]["id"]).get("name") or self.name(key)
 
     def group(self, set_id):
-        return self.sets[set_id].get("units", {}) if set_id != NOTHING else {}
+        return self.sets[set_id].get("units", {}) if set_id != NOTHING and not set_id.startswith(ROOMS) else {}
 
     def outcomes(self, set_id):
         return self.sets[set_id].get("random") or [set_id]
@@ -368,7 +410,10 @@ class Design:
                 if key not in self.units:
                     f.add("세트", f"sets.{sid}.units.{key}", "units 에 없는 이름입니다. units 에 능력치를 적거나 이름을 고치세요")
             for other in spec.get("random", []):
-                if other != NOTHING and (other not in self.sets or "random" in self.sets[other]):
+                if other.startswith(ROOMS):
+                    if other[1:] not in [str(i) for i in range(1, len(self.halls) + 1)]:
+                        f.add("세트", f"sets.{sid}.random", f"'{other}' 에 맞는 방이 없습니다. 방은 {len(self.halls)}개입니다")
+                elif other != NOTHING and (other not in self.sets or "random" in self.sets[other]):
                     f.add("세트", f"sets.{sid}.random", f"'{other}' 는 유닛이 적힌 세트가 아닙니다. 꽝은 \"{NOTHING}\" 로 적습니다")
         for i, st in enumerate(self.stages, 1):
             for key, _size, _times, *_lane in st["waves"]:
@@ -384,12 +429,18 @@ class Design:
                 continue
             if self.shop and key in self.shop.sold():
                 us.add(key)
-            where, unit = f"units.{key}", str(spec["id"])
-            row = CATALOG["units"].get(unit)
-            why = [g["why"] for g in CATALOG["blocked"] if spec["id"] in g["ids"]]
-            if not row:
-                f.add("유닛", where + ".id", f"{self.stats[unit]['name']}({unit}) 은 쓸 수 없습니다. " + (why[0] if why else "이 놀이에서 재 보지 않은 유닛입니다") + ". --list-units 에서 고르세요")
+            if self.dodge and key == self.dodge.o["runner"]:
+                used[spec["id"]], where = key, f"units.{key}"
+                for text in self.roles.refuse("runner", spec["id"]):
+                    f.add("유닛", where + ".id", f"달리는 유닛으로 쓸 수 없습니다. {text}")
+                gun = self.body(spec["id"])["ground_weapon"]
+                if gun != NONE:
+                    f.add("유닛", where, f"units.{guns[gun]} 와 같은 무기를 씁니다. 다른 유닛으로 바꾸세요") if gun in guns else guns.setdefault(gun, key)
+                if "hit" not in spec and gun != NONE:
+                    f.add("유닛", where + ".hit", "때리는 유닛이라 피해를 적어야 합니다")
                 continue
+            where, unit = f"units.{key}", str(spec["id"])
+            row = {"name": self.label(key), "side": [], **CATALOG["units"].get(unit, {})}
             want = {"picker": "picker", "core": "core", "wall": "wall"}.get(key)
             side = [want] if want else (["us"] if key in us else []) + (["foe"] if key in foes else [])
             if not side:
@@ -397,8 +448,15 @@ class Design:
             if len(side) == 2:
                 f.add("유닛", where, "막는 쪽과 적이 같은 유닛을 쓰면 능력치를 따로 줄 수 없습니다. 유닛을 나누세요")
             for s in side:
-                if s not in row["side"]:
-                    f.add("유닛", where + ".id", f"{row['name']} 은 " + {"us": "막는 쪽", "foe": "적", "picker": "고르는 유닛", "core": "라이프 건물", "wall": "바리케이드"}[s] + "으로 쓸 수 없습니다. --list-units 에서 고르세요")
+                if s in row["side"]:                     # 재 본 추천
+                    continue
+                why = self.roles.refuse(s, spec["id"], leaks=self.rules["guard"] == "leaks", shop=bool(self.shop))
+                for text in why:
+                    f.add("유닛", where + ".id", f"{with_particle(row['name'], '은')} {with_particle(roles.WORDS[s], '으로')} 쓸 수 없습니다. {text}")
+                for text in () if why else self.roles.notes(s, spec["id"]):
+                    f.tell(where, f"{row['name']}: {text}. 게임에서 확인하세요")
+            if "name" not in spec and not CATALOG["units"].get(unit):
+                f.tell(where + ".name", f"추천 목록에 없는 유닛이라 이름이 '{row['name']}' 로 나옵니다. 맵에 보일 이름을 적으세요")
             if spec["id"] in used:
                 f.add("유닛", where, f"units.{used[spec['id']]} 와 같은 유닛입니다. 능력치는 유닛 종류마다 하나뿐이라 나중 값만 남습니다. 하나로 합치거나 다른 유닛으로 바꾸세요")
             used[spec["id"]] = key
@@ -416,6 +474,18 @@ class Design:
             if gun != NONE and gun in guns:
                 f.add("유닛", where, f"units.{guns[gun]} 와 같은 무기를 씁니다. 피해는 무기마다 하나뿐이라 다른 유닛으로 바꾸세요")
             guns[gun] = key
+            if "us" in side and spec["id"] in UNMEASURED:
+                f.tell(where, f"{row['name']}의 {UNMEASURED[spec['id']]}은 모의가 셈하지 않아 난이도를 다 못 쟀습니다. 잘 쓰면 표보다 쉽습니다")
+        if self.build:                                       # 일꾼과 건물도 유닛 종류와 무기를 함께 쓸 수 없다
+            self.build.check_units(used, guns)
+        why = self.roles.refuse("mark", self.mark) + (["세트나 단계에도 나오는 유닛입니다. 이름과 거두는 때가 섞입니다"] if self.mark in used else [])
+        for text in why:
+            f.add("자리", "places.marker", f"{with_particle(self.stats[str(self.mark)]['name'], '은')} 표시로 쓸 수 없습니다. {text}")
+        for text in () if why else self.roles.notes("mark", self.mark):
+            f.tell("places.marker", text)
+        if self.dodge:
+            for text in self.roles.refuse("bomb", self.dodge.o["bomb"]):
+                f.add("폭탄 피하기", "dodge.bomb", text)
         for i, hall in enumerate(self.halls, 1):
             for sid in hall["sets"]:
                 if sid not in self.sets:
@@ -439,8 +509,39 @@ class Design:
 
     # --- 단계와 규칙 ---
 
+    def _check_nuke(self):
+        """고스트가 있으면 사람마다 핵 사일로를 둔다. 미사일이 인구를 먹어서 서플라이도 함께 놓는다."""
+        f, r = self.faults, self.rules
+        ghost = any(self.units[k]["id"] in GHOSTS for s in self.sets.values() for k in s.get("units", {}) if k in self.units)
+        self.silos = self.place.get("silos", []) if ghost and r.get("nuke", True) else []
+        if ghost and r.get("nuke", True):
+            if len(self.silos) != self.people:
+                f.add("핵", "places.silos", f"고스트가 있는 맵입니다. 사람마다 핵 사일로 자리를 하나씩({self.people}개) 적으세요. 핵 없이 하려면 rules.nuke 를 false 로")
+            if "nuke_seconds" not in r:
+                f.tell("rules.nuke_seconds", "안 적어서 핵 하나에 20초입니다")
+            if self.build:
+                f.add("핵", "options.build", "핵의 인구를 대는 서플라이와 짓는 서플라이가 섞입니다. 고스트가 든 세트를 빼거나 rules.nuke 를 false 로 하세요")
+        elif self.place.get("silos"):
+            f.add("핵", "places.silos", "핵을 쏠 고스트가 없습니다. 지우세요")
+        self.nuke_seconds = r.get("nuke_seconds", 20)
+
+    def depots(self):
+        """한 사람에게 놓을 서플라이 수. 가진 테란 유닛의 인구에 핵 하나(8)를 더한 만큼이다."""
+        need = lambda group: sum(n * self.stats[str(self.units[k]["id"])]["supply"] / 2 for k, n in group.items() if self.units[k]["id"] < 35)
+        most = max(need(self.group(s)) for s in self.sets) * (self.picks + bool(self.dodge)) + (sum(need(it["units"]) for it in self.shop.items if "units" in it) if self.shop else 0)
+        return math.ceil((most + 8) / 8)
+
     def flies(self, key):
         return key in self.units and bool(self.stats[str(self.units[key]["id"])]["flyer"])
+
+    def core_hits(self, key):
+        """라이프 건물이 이 적을 쏘는가."""
+        core = self.body(self.units["core"]["id"])
+        return core["air_weapon" if self.flies(key) else "ground_weapon"] != NONE and not self.roles.dark(self.units["core"]["id"])
+
+    def hidden(self):
+        """늘 숨어 있는 적이 나오나. 그러면 사람들이 적의 시야를 나눠 받아야 쏠 수 있다."""
+        return any(self.stats[str(self.units[w[0]]["id"])]["permanent_cloak"] for st in self.stages for w in st["waves"])
 
     def shoots_up(self, key):
         return self.body(self.units[key]["id"])["air_weapon"] != NONE
@@ -457,6 +558,10 @@ class Design:
         turns = [[row for row, n in zip(rows, times) if t < n] for t in range(max(times))]
         return [sum(turn, []) for turn in turns] if flow == "together" else [row for turn in turns for row in turn]
 
+    def portion(self, heads):
+        """이만큼 왔을 때 나오는 적의 비율."""
+        return self.crowd[max(1, min(heads, self.people)) - 1] if self.crowd else 1
+
     def foes(self, st, more=1):
         """유닛 → 마릿수. 시간을 버티는 단계는 그동안 나오는 수를 어림한다."""
         out, beats = {}, self.beats(st, more)
@@ -472,8 +577,18 @@ class Design:
         for key, reason in self.data.get("bend", {}).items():
             if key not in self.faults.bend:
                 f.add("값", f"bend.{key}", f"풀 수 있는 검사는 {', '.join(f'{k}({v})' for k, v in BEND.items())} 이고, 까닭을 4자 넘게 적어야 합니다 (지금 {reason!r})")
-        if self.people * self.picks > self.n and not r.get("fill"):
+        timer = r.get("start", "host") == "timer"
+        if r.get("start", "host") not in ("host", "timer"):
+            f.add("규칙", "rules.start", "host(방장이 시작 비콘을 밟을 때까지 기다림)나 timer(시간이 되면 시작) 가운데 하나입니다")
+        for k in ("prep_first", "prep"):
+            if (k in r) != timer:
+                f.add("규칙", f"rules.{k}", "start 가 timer 면 준비 시간(초)을 적으세요" if timer else "start 가 host 면 준비 시간이 없습니다. 지우세요")
+        if self.people * self.picks > self.n:
             f.add("규칙", "rules.people", f"{self.people}명이 {self.picks}번씩 고르면 자리가 {self.people * self.picks}개 있어야 합니다 (지금 {self.n}개). 자리를 늘리거나 people, picks 를 줄이세요")
+        elif self.people * self.picks == self.n:
+            f.tell("places.seats", "모두 오면 빈 자리가 하나도 없습니다. 자리를 더 두면 어디가 빌지 모르는 맛이 늘어납니다")
+        if self.people < PEOPLE:
+            f.add("규칙", "rules.people", f"사람 자리를 {PEOPLE - self.people}개 남깁니다. 이 칸을 지우면 {PEOPLE}명까지 앉습니다.", "people")
         if self.party > self.people:
             f.add("규칙", "rules.party", f"난이도를 맞추는 인원입니다. people({self.people})을 넘을 수 없습니다")
         if r["guard"] not in ("building", "leaks"):
@@ -502,8 +617,14 @@ class Design:
             f.add("규칙", "rules.sight", "처음부터 보이는 곳입니다. rooms(고르는 방과 지킬 곳), seats(자리까지), lane(길 전체), all(맵 전체) 가운데 하나입니다")
         elif r["sight"] == "all":
             f.add("규칙", "rules.sight", "맵을 처음부터 다 보여 줍니다. 꼭 다 보여야 하는 놀이일 때만 합니다.", "sight")
-        if r.get("fill"):
-            f.tell("rules.fill", "사람이 적으면 남은 자리를 나눠 맡습니다(인원 보정). 사용자가 바랄 때만 켭니다")
+        if self.crowd:
+            f.tell("rules.headcount", "인원 보정이 켜져 있습니다. 적의 수만 바뀝니다: " + ", ".join(f"{c}명 {k * 100:.0f}%" for c, k in enumerate(self.crowd, 1)))
+            if len(self.crowd) != self.people or any(a > b for a, b in zip(self.crowd, self.crowd[1:])) or self.crowd[-1] != 1:
+                f.add("규칙", "rules.crowd", f"사람 수({self.people})만큼, 적은 것부터, 마지막은 1 로 적으세요. 예: 0.3, 0.45, 0.6, 0.75, 0.9, 1")
+        else:
+            f.tell("rules.headcount", "인원 보정이 꺼져 있습니다. 몇 명이 하든 가득 찼을 때의 적이 나옵니다")
+            if "crowd" in r:
+                f.add("규칙", "rules.crowd", "headcount 가 false 면 쓰이지 않습니다. 지우세요")
         for i, lane in enumerate(self.lanes, 1):
             if not 1 <= lane.get("to", 1) <= len(self.cores):
                 f.add("규칙", f"places.lanes.{i}.to", f"지킬 곳 번호 1~{len(self.cores)} 가운데 하나입니다")
@@ -541,6 +662,12 @@ class Design:
                     if size * 1.6 > (g[2] - g[0]) * (g[3] - g[1]):
                         f.add("좁은 곳", f"places.lanes.{lane}.gate", f"{i}단계에 한 번에 {size}마리가 나오기에 좁습니다. {size * 1.6:.0f}타일 넘게 넓히세요")
                         break
+            weak = [k for k in dict.fromkeys(row[0] for row in st["waves"]) if not self.roles.armed(self.units[k]["id"])] if self.rules["guard"] == "building" else []
+            stuck = [k for k in weak if not self.core_hits(k)]
+            if stuck and "hold" not in st:
+                f.add("못 끝남", where, f"{', '.join(map(self.label, stuck))}: 라이프를 못 때리고 라이프도 이것을 못 잡습니다. 새어 나가면 단계가 영영 안 끝납니다. 쏘는 라이프(성큰)로 바꾸거나, rules.guard 를 leaks 로 하거나, 때리는 적으로 바꾸세요")
+            if len(weak) == len({row[0] for row in st["waves"]}):
+                f.add("질 수 없음", where, "라이프를 때리는 적이 하나도 없어 가만히 있어도 넘어갑니다. 때리는 적을 섞거나 rules.guard 를 leaks 로 하세요")
             if any(self.flies(k) for k, *_x in st["waves"]):
                 hall = self.halls[st["hall"] - 1]["sets"]
                 if not any(self.shoots_up(k) for s in hall for k in self.group(s)):
@@ -556,7 +683,7 @@ class Design:
         for i, hall in enumerate(self.halls, 1):
             for sid in hall["sets"]:
                 if "random" in self.sets[sid]:
-                    if sid == hall["sets"][0]:
+                    if sid == hall["sets"][0] and self.rules.get("start") == "timer":
                         f.add("세트", f"halls.{i}.sets", "첫 세트는 시간이 다 됐을 때 나가므로 랜덤 상자를 두지 마세요")
                 elif not any(st["hall"] == i and sid in st["answer"] for st in self.stages):
                     f.tell(f"halls.{i}.sets", f"'{sid}' 는 이 방의 어느 정답에도 없습니다. 고르면 손해만 보는 세트인지 보세요")
@@ -642,7 +769,7 @@ class Design:
     def room(self, hall):
         """고르는 방 하나를 통째로 덮는 네모. 방장 자리는 뺀다. 방을 정말 다 덮는지는 ground.check 가 본다."""
         box = lambda pts, r: [min(x for x, _y in pts) - r, min(y for _x, y in pts) - r, max(x for x, _y in pts) + r, max(y for _x, y in pts) + r]
-        a, b = box([hall["start"]] + hall["beacons"] + hall["shows"] + (self.shop.spots(hall) if self.shop else []), 10), box([self.place["host"][k] for k in ("start", "go")] + self.place["host"].get("modes", []), 3)
+        a, b = box([hall["start"]] + hall["beacons"] + hall["shows"] + [x for job in (self.shop, self.dodge) if job for x in job.spots(hall)], 10), box([self.place["host"][k] for k in ("start", "go")] + self.place["host"].get("modes", []), 3)
         if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
             # 겹치면 가장 덜 깎이는 쪽을 당긴다
             cut = min((abs(a[i] - b[(i + 2) % 4]), i) for i in range(4))[1]
@@ -651,8 +778,10 @@ class Design:
 
     def troops(self):
         """세트에서 나오는 유닛 번호. 시즈 모드로 바뀐 것과 자리 표시도 넣는다."""
-        ids = {self.units[k]["id"] for s in self.sets.values() for k in s.get("units", {})} | {self.units[k]["id"] for k in (self.shop.sold() if self.shop else [])}
-        return sorted(ids | {SIEGE[i] for i in ids if i in SIEGE} | {MINE})
+        ids = {self.units[k]["id"] for s in self.sets.values() for k in s.get("units", {})}
+        ids |= {MERGE[i] for i in ids if i in MERGE} | ({self.units[w[0]]["id"] for st in self.stages for w in st["waves"]} if 63 in ids else set()) | ({40} if ids & {45, 49} else set())
+        ids |= {self.units[k]["id"] for k in (self.shop.sold() if self.shop else [])}
+        return sorted(ids | {SIEGE[i] for i in ids if i in SIEGE} | {self.mark} | ({MINE} if ids & {2, 19} else set()))
 
     def samples(self):
         """비콘 옆에 세우는 견본: 방마다 [(유닛 번호, x, y)]."""
@@ -672,7 +801,7 @@ class Design:
         나간 사람의 유닛은 중립이 되어 견본과 주인이 같아진다. 그래서 처음부터 중립인 유닛의 둘레를 뺀 나머지 땅을 네모로 나눈다.
         """
         works = [self.units[k]["id"] for k in ("work", "frame") if self.build and k in self.build.added]
-        ids = works + self.troops() + [self.units["picker"]["id"]]
+        ids = works + self.troops() + [self.units["picker"]["id"]] + ([self.units[self.dodge.o["runner"]]["id"]] if self.dodge else []) + ([108, 109] if self.silos else [])
         still = self.samples() + [[(u, x, y)] for u, x, y, owner in self.extra_units if owner == 12]
         still = [rows for rows in ([r for r in rows if r[0] in ids] for rows in still) if rows]
         shared = {u for rows in still for u, _x, _y in rows}
@@ -708,7 +837,7 @@ class Design:
             out[f"room{i}"] = self.room(hall)
             for j, b in enumerate(hall["beacons"], 1):
                 out[f"pick{i}_{j}"] = around(b, 1.5, 1)
-        for job in (self.build, self.shop):
+        for job in (self.build, self.shop, self.dodge):
             if job:
                 job.locations(out)
         out.update({f"free{i}": box for i, box in enumerate(self.left_behind()[2], 1)})
@@ -726,6 +855,10 @@ class Design:
         for i, hall in enumerate(self.halls, 1):
             points += [(f"halls.{i}.start", hall["start"], 2)]
             points += [(f"halls.{i}.{k}.{j}", v, 2) for k in ("beacons", "shows") for j, v in enumerate(hall[k], 1)]
+        points += [(f"places.silos.{i}", v, 2) for i, v in enumerate(self.silos, 1)]
+        if self.dodge:
+            o = self.dodge.o
+            points += [("dodge.start", o["start"], 1)] + [(f"dodge.doors.{i}", v[1:], 2) for i, v in enumerate(o["doors"], 1)] + [(f"dodge.zones.{i}", v, 0) for i, b in enumerate(o["zones"], 1) for v in (b[:2], b[2:])] + [("dodge.goal", v, 0) for v in (o["goal"][:2], o["goal"][2:])]
         points += [("places.camp", v, 1) for v in (p["camp"][:2], p["camp"][2:])] + [(f"places.lanes.{j}.gate", v, 1) for j, row in enumerate(self.lanes, 1) for v in (row["gate"][:2], row["gate"][2:])]
         for where, pt, edge in points:
             if not inside(pt, edge):
@@ -782,7 +915,7 @@ class Design:
 
     def say(self, text, /, **extra):
         text = self.theme[text] if isinstance(self.theme.get(text), str) else text
-        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "picks": self.picks, "leaks": self.leaks, "life": self.modes[self.usual - 1]["life"], **(self.build.values() if self.build else {}), **(self.shop.values() if self.shop else {}), **extra}
+        values = {**{k: self.label(k) for k in self.units}, "stages": len(self.stages), "seats": self.n, "picks": self.picks, "leaks": self.leaks, "life": self.modes[self.usual - 1]["life"], "from": self.dodge.o["from"] if self.dodge else 0, "nuke_seconds": self.nuke_seconds, **(self.build.values() if self.build else {}), **(self.shop.values() if self.shop else {}), **extra}
 
         def fill(m):
             word, tail = m[1], m[2] or ""
@@ -813,6 +946,12 @@ class Design:
                 f.add("글", where, "아직 안 쓴 글 같습니다. 맵에 맞는 문장을 쓰세요")
             if '"' in text:
                 f.add("글", where, "큰따옴표는 쓸 수 없습니다")
+        for key in sorted({k for s in self.sets.values() for k in s.get("units", {})} | {k for st in self.stages for k, *_x in st["waves"]}):
+            if not COLOR.sub("", self.label(key)).strip():
+                f.add("글", f"units.{key}.name", "이름이 비어 있습니다. 상자에서 나온 것이나 상을 알리는 글이 빈칸이 됩니다. 이름을 적거나 칸을 지우세요")
+        for sid, spec in self.sets.items():
+            if "units" in spec and not any(n > 0 for n in spec["units"].values()):
+                f.add("세트", f"sets.{sid}.units", f"유닛이 하나도 없어 무엇이 나왔는지 알릴 말이 없습니다. 꽝은 랜덤 상자나 상에 \"{NOTHING}\" 로 적으세요")
         for where, text in texts:
             odd = colors(text) - set(COLORS)
             if odd:
@@ -823,7 +962,7 @@ class Design:
             if key in self.theme and not {3, 6, 7} & colors(self.theme[key]):
                 f.add("글", f"theme.{key}", "알리는 글인데 색이 없습니다. 중요한 말에 \\x03(알림), \\x06(경고, 실패), \\x07(성공) 가운데 하나를 쓰고 \\x02 로 돌아오세요")
         need = {"stage": ("foes",), "last": ("foes",), "set_line": ("n", "set", "note"), "box_line": ("n", "note"), "count": ("name", "n"), "choose": ("left",),
-                "box": ("set",), "seat": ("seat", "left"), "seat_last": ("seat",), "lineup": ("seat", "player"), "name_set": ("n",), "hold": ("seconds",)}
+                "box": ("set",), "seat": ("seat", "left"), "seat_last": ("seat",), "lineup": ("seat", "player"), "name_set": ("n",), "hold": ("seconds",), "dodge_prize": ("set",)}
         for key, words in need.items():
             for w in words:
                 if key in self.theme and f"${{{w}}}" not in self.theme[key]:

@@ -1,4 +1,4 @@
-Trigger("Player 1", "Player 2", "Player 3", "Player 4"){
+Trigger("Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6"){
 Conditions:
 	Deaths("Player 8", "Terran Barracks", Exactly, 4);
 	Bring("Player 8", "Men", "core1", At least, 12);

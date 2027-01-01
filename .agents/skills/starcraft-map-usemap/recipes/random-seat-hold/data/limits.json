@@ -8,6 +8,8 @@
  "random_win": 0.5,
  "single_win": 0.35,
  "stale_gain": 1.25,
+ "solo_harder": 0.2,
+ "solo_easier": 0.15,
  "build_gain": 0.1,
  "tell_terrain_kinds": 4,
  "tell_biggest_patch": 0.6,
