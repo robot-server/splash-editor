@@ -7,7 +7,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import scmap
-import check_buttons, check_names, check_play, spawn_spots
+import check_buttons, check_names, check_play, spawn_spots, unit_facts
 from compare_maps import load, table
 
 VERIFY = Path(scmap.__file__).resolve().parent / "verify_map.py"
@@ -186,6 +186,21 @@ def turned_away(s):
     return out
 
 
+def never_made(s):
+    """트리거로 만들라고 했지만 게임이 만들지 않는 유닛들: {이름: 트리거 액션 수}.
+
+    units.dat 의 staredit_avail 에 2 가 없으면 Create Unit 이 아무 일도 하지 않는다(OpenBW trigger_create_unit, docs/unit/heroes.md).
+    알, 라바, 멩스크, 알다리스 등이 그렇다. 미리 놓은 것은 된다."""
+    t, out = s.get("TRIG", b""), {}
+    no = {row["id"]: name for name, row in unit_facts.table().items() if not row["staredit_avail"] & 2}
+    for o in range(0, len(t) - 2399, 2400):
+        for a in range(o + 320, o + 2368, 32):
+            unit = struct.unpack_from("<H", t, a + 24)[0]
+            if t[a + 26] in (11, 44) and not t[a + 28] & 2 and unit in no:
+                out[no[unit]] = out.get(no[unit], 0) + 1
+    return out
+
+
 def check(path):
     """나쁜 것과 사람이 볼 것을 나눠 돌려준다."""
     bad, look = [], []
@@ -210,6 +225,9 @@ def check(path):
                    + ". 견본 유닛 이름에 값을 넣거나(파이어뱃 250원) 비콘 옆에 남은 양이 값과 같은 미네랄을 놓는다")
     if unseen:
         look.append(f"빠져나가는 돈인데 이름에도 미네랄 양에도 안 보이는 값: {', '.join(map(str, unseen[:8]))}. 사는 값이면 그 자리에서 보이게 한다")
+    never = never_made(s)
+    if never:
+        bad.append("트리거로 만들어도 게임에 안 나오는 유닛(미리 놓고 옮기거나 다른 유닛을 쓴다): " + ", ".join(f"{n} {k}번" for n, k in never.items()))
     away = turned_away(s)
     if away:
         bad.append(f"돈이 모자라면 돌려보내는 상점 {len(away)}곳: {', '.join(away[:6])}. 그대로 세워 두고 돈이 모이면 바로 사지게 한다")
