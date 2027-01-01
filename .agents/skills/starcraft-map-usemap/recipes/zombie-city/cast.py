@@ -1,6 +1,7 @@
 """누가 무엇을 맡나. 역할마다 될 수 있는 조건, 유닛끼리 겹치면 안 되는 것, 구역 종류마다 있어야 하는 칸.
 
-쓸 수 있는 유닛은 목록이 아니라 조건으로 가른다(걷나, 땅을 때리나, 숨지 않나, 속도를 아나). GOOD 은 처음 떠올릴 만한 것일 뿐이다.
+쓸 수 있는 유닛은 목록이 아니라 조건으로 가른다. 게임이 막는 것과 놀이가 안 되는 것만 거절한다(why_not). GOOD 은 처음 떠올릴 만한 것일 뿐이다.
+여기 표에 없는 유닛의 속도와 탄, 챙길 것은 공용 표(scripts/unit_facts.py)에서 읽는다.
 """
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ import math
 
 import form
 import rules
+import unit_facts
 
 HUMANS = ("Terran Marine", "Jim Raynor (Marine)", "Terran Firebat", "Gui Montag (Firebat)", "Terran Ghost", "Terran Medic")
 GOOD = {
@@ -24,18 +26,15 @@ GOOD = {
 ITEMS = ("Data Disc", "Khaydarin Crystal", "Psi Emitter", "Flag", "Uraj Crystal", "Khalis Crystal", "Young Chrysalis")
 TANKS = ("Terran Vespene Gas Tank Type 1", "Terran Vespene Gas Tank Type 2", "Protoss Vespene Gas Orb Type 1", "Protoss Vespene Gas Orb Type 2",
          "Zerg Vespene Gas Sac Type 1", "Zerg Vespene Gas Sac Type 2")
-WALLS = ("Terran Supply Depot", "Terran Academy", "Terran Armory")
+PLACED = {"barrel", "find", "kit", "wall", "guard", "target", "commander", "cargo", "vehicle", "civilian", "army"}      # 만들지 않고 처음부터 놓는 역할
 ROLES = {
     "soldier": "부대의 병사. muster 와 ally 로 채워지고, 좀비가 된 사람이 문다", "commander": "부대를 이끄는 대장", "risen": "죽은 사람이 되는 좀비. 붙어서 때리는 유닛",
     "vehicle": "올라타는 차. 작은 적을 밟는다", "barrel": "터지는 연료통", "civilian": "숨어 있는 시민", "find": "seek 와 item 의 물건", "kit": "구급상자", "wall": "길을 막는 바리케이드",
 }
-FIXED = {"barrel": TANKS, "find": ITEMS, "kit": ITEMS, "wall": WALLS}
-NEVER = {"Zerg Broodling": "저절로 죽는다", "Infested Terran": "한 번 터지고 끝나 수를 잴 수 없다", "Zerg Lurker": "땅에 묻혀야 쏜다", "Protoss Dark Templar": "안 보여서 못 막는다",
-         "Protoss Dark Templar (Hero)": "안 보여서 못 막는다", "Zeratul (Dark Templar)": "안 보여서 못 막는다", "Zerg Larva": "라바는 혼자 살지 못한다", "Zerg Egg": "안 움직인다",
-         "Lurker Egg": "안 움직인다", "Mutalisk Cocoon": "안 움직인다", "Protoss Scarab": "탄이다", "Protoss Interceptor": "탄이다", "Spider Mine": "벌처가 깔아야 나온다",
-         "Nuclear Missile": "더미 유닛", "Map Revealer": "더미 유닛", "Disruption Web": "더미 유닛", "Scanner Sweep": "더미 유닛", "Cargo Ship (Unused)": "더미 유닛",
-         "Mercenary Gunship (Unused)": "더미 유닛", "Protoss Carrier": "공격이 인터셉터에서 나와 채워 줘야 한다", "Gantrithor (Carrier)": "공격이 인터셉터에서 나와 채워 줘야 한다",
-         "Terran Siege Tank (Siege Mode)": "안 움직인다", "Edmund Duke (Siege Mode)": "안 움직인다"}
+LIFE = {"Zerg Broodling": "75초쯤 뒤에 저절로 죽을 수 있습니다"}
+# 총은 없고 마법으로 싸우는 사람에게 열어 줄 기술. 기운을 쓰는 만큼만 나간다
+SPELLS = {"Protoss High Templar": (19,), "Protoss Dark Archon": (29, 31), "Zerg Defiler": (14, 15), "Unclean One (Defiler)": (14, 15), "Zerg Queen": (13, 17), "Matriarch (Queen)": (13, 17),
+          "Terran Science Vessel": (6, 7), "Magellan (Science Vessel)": (6, 7)}
 # 달리는 속도(픽셀/프레임). units.dat 에 없는 걷는 유닛은 널리 알려진 값이다. 게임에서 재지는 않았다
 SPEED = {**dict.fromkeys((*HUMANS, "Terran Civilian", "Infested Kerrigan (Infested Terran)", "Infested Duran", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)",
                           "Sarah Kerrigan (Ghost)", "Protoss Zealot", "Fenix (Zealot)", "Terran Siege Tank (Tank Mode)", "Edmund Duke (Tank Mode)"), 4),
@@ -61,12 +60,17 @@ FACTOR = {1: {"small": .5, "medium": .75, "large": 1}, 2: {"small": 1, "medium":
 
 def pace(stats, name) -> float:
     row = stats[name]
-    return SPEED.get(name) or (row["speed"] / 256 if row["speed"] > 10 else 0)
+    return SPEED.get(name) or unit_facts.pace(name) or 0
 
 
 def gun_of(stats, name) -> dict:
-    """쏘는 몸. 골리앗과 탱크는 포탑이 쏜다."""
+    """쏘는 몸. 골리앗과 탱크는 포탑이, 캐리어와 리버는 탄이 쏜다."""
     row = stats[name]
+    if name in unit_facts.AMMO:
+        own = stats[unit_facts.AMMO[name]]
+        every = unit_facts.gun(name)["cooldown"]
+        # 캐리어는 여러 기가 함께 쏜다. 간격을 그만큼 줄여 어림한다
+        return {**own, "ground_cooldown": every / (rules.AMMO.get(name, 5) if "Carrier" in name else 1), "ground_range": row["target_range"] * 32, "air_range": row["target_range"] * 32}
     return stats["#"][row["subunit1"]] if row["ground_weapon"] >= 130 and row["subunit1"] != 228 else row
 
 
@@ -107,6 +111,11 @@ def rate(stats, a) -> float:
     return 23.81 / max(1, row["ground_cooldown"] or row.get("air_cooldown") or 30)
 
 
+def touches(stats, a, b) -> bool:
+    """a 가 b 를 때릴 수 있나. 나는 것은 하늘을 때리는 유닛만 잡는다."""
+    return hits_air(stats, a) if stats[b]["flyer"] else hits_ground(stats, a)
+
+
 def reach(stats, a) -> int:
     return gun_of(stats, a)["ground_range"]
 
@@ -114,7 +123,7 @@ def reach(stats, a) -> int:
 def techs(d) -> set[int]:
     """열어 둘 기술. 스팀팩과 치료는 원래 쓰는 것이라 연구된 채로 준다. 시즈 모드, 마인, 버로우, 클로킹, 락다운은 이 놀이에 쓸모가 없어 닫는다."""
     mine = {h["unit"] for h in d["heroes"]}
-    return ({0} if mine & set(STIM) else set()) | ({34} if "Terran Medic" in mine | set(d["army"]) | gifts(d) else set())
+    return ({0} if mine & set(STIM) else set()) | ({34} if "Terran Medic" in mine | set(d["army"]) | gifts(d) else set()) | {t for n in mine for t in SPELLS.get(n, ())}
 
 
 def gifts(d) -> set[str]:
@@ -148,39 +157,68 @@ def marks(d) -> set[str]:
 
 def seen(d) -> set[str]:
     out = fighters(d) | {d["units"][r] for r in ("civilian", "find", "kit", "wall") if r in d["units"]} | marks(d)
-    return out | ({rules.CHOOSER} if d["crew"] == "pick" else set())
+    return out | ({rules.chooser(d)} if d["crew"] == "pick" else set())
 
 
 def why_not(stats, role, name) -> str:
-    """그 역할을 못 맡는 까닭. 맡을 수 있으면 빈 글."""
+    """그 역할을 못 맡는 까닭. 맡을 수 있으면 빈 글. 게임이 막는 것과 놀이가 안 되는 것만 막고, 나머지는 remarks 가 알린다."""
     row = stats.get(name)
     if row is None or name == "#":
         return "없는 유닛입니다. 이름은 splash-cli unit types 로 보세요"
-    if role in FIXED:
-        return "" if name in FIXED[role] else "고를 것: " + ", ".join(FIXED[role])
-    if role in ("guard", "target"):
-        if not 106 <= row["id"] <= 175 or row["hp"] < 1 or name in rules.VARS.values() and role == "target" or "Mineral" in name or "(Unused)" in name:
-            return "건물이어야 하고, 셈에 쓰는 건물(--units 의 끝)이 아니어야 합니다"
+    stop = unit_facts.limits(name, "placed" if role in PLACED else "create")
+    if stop:
+        return stop[0]
+    house = 106 <= row["id"] <= 175 and row["hp"] >= 1 and "nused" not in name
+    if role == "wall":
+        return "" if house else "건물이어야 길을 막습니다"
+    if role == "target":
+        return "" if house else "건물이어야 합니다. 움직이는 적은 bosses 로 하세요"
+    if role == "barrel":
+        return "" if house or name in TANKS else "건물이나 가스통이어야 합니다. 그 자리에 서 있다가 부서져야 터집니다"
+    if role in ("find", "kit", "guard") and (house or name in ITEMS and role != "guard"):
         return ""
-    if name in NEVER:
-        return NEVER[name]
     if row["id"] > 105 or row["invincible"]:
-        return "움직이는 유닛이어야 합니다"
-    if row["id"] in CRITTERS and role in ("hero", "civilian", "chooser", "troop"):
-        return "저 혼자 돌아다닌다"
-    if not pace(stats, name):
-        return "움직이는 속도를 몰라 모의할 수 없습니다"
-    if row["flyer"] and role in ("hero", "commander", "risen", "cargo", "troop", "soldier", "civilian"):
-        return "날아다녀서 벽과 바리케이드가 뜻이 없어집니다"
-    if role in ("foes", "risen", "soldier", "commander") and not hits_ground(stats, name) and not (role == "commander"):
+        return "움직이는 유닛이어야 합니다" if role not in ("find", "kit", "guard") else "건물이나 유닛, 바닥에 놓는 물건이어야 합니다"
+    if row["id"] in CRITTERS and role in ("hero", "civilian", "chooser", "find", "kit", "guard"):
+        return "저 혼자 돌아다녀 정한 자리를 벗어납니다"
+    if role in ("find", "kit", "guard", "civilian"):
+        return ""
+    if role != "foes" and not pace(stats, name):
+        return "안 움직입니다"
+    if name in unit_facts.DIES and role != "foes":
+        return "한 번 때리면 죽습니다. 적(foes)으로만 쓸 수 있습니다"
+    if role in ("foes", "risen", "soldier") and not hits_ground(stats, name):
         return "땅을 못 때립니다"
-    if role == "risen" and reach(stats, name) > 64:
-        return "붙어서 때리는 유닛이어야 합니다"
-    if role == "hero" and not hits_ground(stats, name) and name != "Terran Medic":
-        return "땅을 못 때립니다"
-    if role in ("foes", "risen") and row["permanent_cloak"]:
-        return "안 보여서 못 막는다"
+    if role == "hero" and not hits_ground(stats, name) and name != "Terran Medic" and name not in SPELLS:
+        return "땅을 못 때리고 쓸 마법도 없습니다"
     return ""
+
+
+def remarks(d, stats) -> list[str]:
+    """쓸 수는 있지만 알아 둘 것. 맵이 챙긴 것과 모의가 잘 못 재는 것."""
+    out, who = [], rules.cast_of(d)
+    ours, foes = who[rules.ME] + who[rules.ARMY], who[rules.HORDE]
+    call = lambda n: f"{d['names'].get(n, n)}({n})"
+    for n in dict.fromkeys(ours + foes):
+        if n in unit_facts.AMMO:
+            out.append(f"{call(n)}: 탄은 맵이 계속 채워 줍니다. 모의가 힘을 잘 못 재니 게임에서 확인하세요")
+        elif unit_facts.rough(n) and n != "Terran Medic":
+            out.append(f"{call(n)}: {unit_facts.rough(n)}. 모의가 힘을 잘 못 재니 게임에서 확인하세요")
+        if n in LIFE:
+            out.append(f"{call(n)}: {LIFE[n]}. 게임에서 확인하세요")
+        if rules.hidden(n):
+            out.append(f"{call(n)}: 숨어 있는 유닛입니다. 서로 시야를 나눠 보이게 했습니다" + (". 대신 좀비 둘레가 사람에게 밝게 보입니다" if n in foes else ""))
+    if "Zerg Lurker" in foes + who[rules.ARMY]:
+        out.append("Zerg Lurker: 땅에 묻혀야 때립니다. 컴퓨터가 스스로 묻는지 게임에서 확인하세요")
+    out += [f"{call(n)}: 날아다녀 벽과 바리케이드가 안 막습니다" for n in dict.fromkeys(ours) if stats[n]["flyer"] and n != d["units"].get("vehicle")]
+    if "risen" in d["units"] and reach(stats, d["units"]["risen"]) > 64:
+        out.append(f"{call(d['units']['risen'])}: 멀리서 쏘는 좀비입니다. 물러 다가가는 긴장이 줄어듭니다")
+    out += [f"{call(n)}: 저 혼자 조금씩 돌아다닙니다" for n in [*who[rules.ARMY], *(s["cargo"]["unit"] for s in d["sections"] if "cargo" in s)] if stats[n]["id"] in CRITTERS]
+    out += [f"{call(n)}: 크립 위가 아니어도 서는지 게임에서 확인하세요" for n in dict.fromkeys(d["units"][r] for r in ("wall", "barrel", "find", "kit") if r in d["units"]) if stats[n]["flags"] & 0x20000]
+    moved = [f"{a} 대신 {b}" for a, b in ((v, rules.slots(d)[k]) for k, v in rules.VARS.items()) if a != b]
+    if moved:
+        out.append(f"맵에 나오는 건물과 겹쳐 셈하는 칸을 옮겼습니다({', '.join(moved)}). 얹는 트리거에서 이 칸을 쓰면 바꾼 이름으로 적으세요")
+    return out
 
 
 def judge(d, stats) -> list[str]:
@@ -197,9 +235,10 @@ def judge(d, stats) -> list[str]:
         elif why_not(stats, role, name):
             bad.append(f"units.{role}: {name} 을 쓸 수 없습니다. {why_not(stats, role, name)}")
     jobs = [(f"heroes[{i}]", "hero", h["unit"]) for i, h in enumerate(d["heroes"])] + [(f"foes.{f}", "foes", n) for f, n in d["foes"].items()]
-    jobs += [(f"army.{n}", "troop", n) for n in d["army"]] + [("합류하는 유닛(people, gift)", "troop", n) for n in gifts(d)]
+    jobs += [(f"army.{n}", "army", n) for n in d["army"]] + [("합류하는 유닛(people, gift)", "troop", n) for n in gifts(d)]
     for s in d["sections"]:
         jobs += [(f"sections[{s['id']}].{k}", k, s[k]["unit"]) for k in ("guard", "cargo") if k in s] + [(f"sections[{s['id']}].targets", "target", t[0]) for t in s["targets"]]
+    jobs += [("pick.unit", "chooser", rules.chooser(d))] if d["crew"] == "pick" else []
     bad += [f"{where}: {name} 을 쓸 수 없습니다. {why_not(stats, role, name)}" for where, role, name in jobs if why_not(stats, role, name)]
     ruins = {*d["land"]["ruins"]["units"], *(r[0] for r in d["land"]["ruins"]["at"])}
     bad += [f"land.ruins: {n} 은 건물이 아니거나 없는 유닛입니다" for n in ruins if n not in stats or not (106 <= stats[n]["id"] <= 187)]
@@ -209,16 +248,19 @@ def judge(d, stats) -> list[str]:
     used: dict[str, str] = {}
     mine = [(w, n) for w, r, n in jobs if r in ("hero", "foes")] + [(f"units.{r}", n) for r, n in u.items() if r != "soldier"] + [("부대", n) for n in dict.fromkeys([*troop(d), *([u["soldier"]] if "soldier" in u else [])])]
     mine += list(dict.fromkeys((r, n) for _w, r, n in jobs if r in ("guard", "cargo", "target")))
+    if d["crew"] == "pick" and rules.chooser(d) in {*rules.cast_of(d)[rules.ME], *d["foes"].values()}:
+        mine.append(("pick.unit", rules.chooser(d)))
     for where, name in mine + [(f"{m} 표시", m) for m in marks(d)]:
         if name in used:
             bad.append(f"{where}: {name} 은 {used[name]} 에서도 씁니다. 능력치와 이름은 유닛 종류마다 하나뿐이니 다른 유닛으로 바꾸세요")
         used.setdefault(name, where)
     bad += [f"land.ruins: {n} 은 {used[n]} 에서도 씁니다. 폐건물이 {d['names'].get(n, n)} 으로 보입니다" for n in ruins if n in used and used[n] != "units.wall"]
     bad += [f"small: {f} 은 foes 에 없습니다" for f in d["small"] if f not in d["foes"]]
+    truck = {s["cargo"]["unit"] for s in d["sections"] if "cargo" in s}
     for name in sorted(fighters(d)):
         if name not in d["stats"]:
             bad.append(f"stats.{name}: 빠졌습니다. 맵에 나와 싸우거나 맞는 유닛입니다")
-        elif guns(stats, name) and "damage" not in d["stats"][name]:
+        elif guns(stats, name) and "damage" not in d["stats"][name] and not (name in unit_facts.AMMO and name in truck):      # 짐으로 가는 리버는 탄이 없어 안 쏜다
             bad.append(f"stats.{name}.damage: 빠졌습니다. 원래 피해는 {gun_of(stats, name)['ground_damage'] or gun_of(stats, name)['air_damage']} 입니다")
     bad += [f"stats.{n}: 맵에 안 나오는 유닛입니다. 지우거나 이름을 확인하세요" for n in d["stats"] if n not in fighters(d)]
     bad += [f"names.{n}: 빠졌습니다. 맵에 나오는 유닛입니다" for n in sorted(seen(d)) if n not in d["names"]]
@@ -289,12 +331,14 @@ def people(d, stats) -> list[str]:
     if len(offers) > 4:
         bad.append("offers: 네 구역까지입니다")
     death, below = d["death"], d["lose"]["below"]
-    if death["as"] == "turn":
-        for k, low, high in (("seconds", 25, 180), ("bites", 1, 8), ("returns", 1, 5)):
+    if death["as"] != "stay":
+        for k, low, high in (("seconds", 25, 180), ("bites", 1, 8), ("returns", 1, 5)) if death["as"] == "turn" else (("seconds", 5, 60), ("lives", 0, 9)):
+            if k == "seconds" and death["as"] == "turn" and death[k] == 0:
+                continue
             if not low <= death[k] <= high:
                 bad.append(f"death.{k}: {low}~{high} 입니다")
-        if u.get("soldier") not in troop(d):
-            bad.append("death.as: turn 은 물 병사가 있어야 합니다. army 에 soldier 를 넣거나 wait, stay 로 바꾸세요")
+        if death["as"] == "turn" and u.get("soldier") not in troop(d):
+            bad.append("death.as: turn(기본) 은 물 병사가 있어야 합니다. army 에 soldier 를 넣거나 wait, stay 로 바꾸세요")
     if d["lose"]["commander"] and "commander" not in u:
         bad.append("units.commander: lose.commander 를 켰으니 대장이 있어야 합니다")
     if below and (below[0] not in d["army"] or d["army"].get(below[0], 0) < below[1]):
@@ -321,6 +365,8 @@ def section(d, s, i, stats) -> list[str]:
     for t, foe, n, spot, _way in s["waves"]:
         if foe not in foes:
             bad.append(f"{who}.waves: {foe} 은 foes 에 없습니다")
+        elif not pace(stats, foes[foe]):
+            bad.append(f"{who}.waves: {foe}({foes[foe]}) 는 안 움직여 떼로 못 옵니다. sleepers 나 bosses 에 두세요")
         if spot not in names and spot not in ("@lead", "@people") and not (spot[:1] == "#" and spot[1:].isdigit() and int(spot[1:]) < len(s["targets"])):
             bad.append(f"{who}.waves: 나오는 곳 {spot} 이 nests 에 없습니다. @lead, @people 이나 부술 건물 #0 도 됩니다")
         if span and t >= span:
@@ -330,7 +376,7 @@ def section(d, s, i, stats) -> list[str]:
     if kind == "march" and s["loop"] and s["end"] == "clear":
         bad.append(f"{who}.loop: 떼가 끝없이 나오면 다 잡을 수 없습니다. end 를 arrive 로 하거나 loop 를 지우세요")
     bad += [f"{who}.sleepers: {f} 은 foes 에 없습니다" for f, _n, _p in s["sleepers"] if f not in foes]
-    if kind == "seek" and not (1 <= s["need"][0] and s["need"][0] + s["need"][1] * d["players"] <= len(s["finds"]) <= 6):
+    if kind == "seek" and not 1 <= s["need"] <= len(s["finds"]) <= 6:
         bad.append(f"{who}.need: 1 이상이고 finds 의 수({len(s['finds'])}, 6까지)를 넘지 않아야 합니다")
     if "seconds" in s and not 30 <= s["seconds"] <= 600:
         bad.append(f"{who}.seconds: 30~600 입니다")
@@ -339,8 +385,8 @@ def section(d, s, i, stats) -> list[str]:
             bad.append(f"{who}.bosses: {b['foe']} 은 foes 에 없습니다")
         elif any(w[1] == b["foe"] for w in s["waves"]) or any(x[0] == b["foe"] for x in s["sleepers"]):
             bad.append(f"{who}.bosses: {b['foe']} 가 이 구역의 떼로도 나옵니다. 떼로 나온 것이 죽어도 보스를 잡은 것으로 셉니다. 다른 유닛으로 하세요")
-        if not 10 <= b.get("alone", 100) <= 100:
-            bad.append(f"{who}.bosses.alone: 10~100 퍼센트입니다")
+    if s["bosses"] and (min(b["from"] for b in s["bosses"]) != 1 or max(b["from"] for b in s["bosses"]) > d["players"]):
+        bad.append(f"{who}.bosses.from: 혼자여도 나오는 보스(1)가 하나는 있어야 하고, 1~{d['players']} 안이어야 합니다")
     if len({b["foe"] for b in s["bosses"]}) != len(s["bosses"]):
         bad.append(f"{who}.bosses: 보스끼리 다른 유닛이어야 저마다 죽었는지 셉니다")
     if len(s["targets"]) > 6:
@@ -378,12 +424,13 @@ def kinds() -> str:
 
 def units(stats) -> str:
     out = ["조건만 맞으면 표에 없는 유닛도 된다. 아래는 처음 떠올릴 만한 것이다."]
-    out += [f"{r}: {', '.join(v)}" for r, v in GOOD.items()] + [f"{r}: {', '.join(v)} 가운데서만" for r, v in FIXED.items()]
+    out += [f"{r}: {', '.join(v)}" for r, v in GOOD.items()] + ["barrel: 가스통 " + ", ".join(TANKS) + " 이나 아무 건물", "find, kit: " + ", ".join(ITEMS) + " 이나 건물, 저 혼자 안 돌아다니는 유닛", "wall: 아무 건물. 3칸 너비(Terran Supply Depot, Terran Academy, Terran Armory)가 무난하다"]
     kind = {1: "폭발형(작은 적 50%, 중간 75%)", 2: "진동형(중간 적 50%, 큰 적 25%)", 3: "일반형"}
     out += ["", "유닛마다 (속도 픽셀/프레임, 사거리 타일, 때리는 간격 프레임. 셋은 맵에서 못 바꾼다)"]
     for n in sorted({x for v in GOOD.values() for x in v}):
         r, g = stats[n], gun_of(stats, n)
         fire = f"{kind.get(g['ground_dmg_type'], '')} 사거리 {g['ground_range'] / 32:.0f} 간격 {g['ground_cooldown']} 피해 {g['ground_damage']}" if hits_ground(stats, n) else "땅을 못 때림"
         out.append(f"    {n:38s} 크기 {size(stats, n):6s} 속도 {pace(stats, n):.1f}{' 날아다님' if r['flyer'] else ''} 하늘 {'침' if hits_air(stats, n) else '못 침'}  {fire}")
-    out += ["", "못 쓰는 것"] + [f"    {k}: {v}" for k, v in NEVER.items()] + ["", "셈에 쓰여 부술 건물(targets)로 못 쓰는 것: " + ", ".join(sorted(set(rules.VARS.values())))]
+    out += ["", "어느 역할이든 표에 없는 유닛도 된다. 못 쓰는 것은 게임이 막는 것과 그 일을 못 하는 것뿐이다"]
+    out += [f"    {n}: {unit_facts.limits(n)[0]}" for n in unit_facts.table() if unit_facts.limits(n) and stats[n]["id"] < 176]
     return "\n".join(out)

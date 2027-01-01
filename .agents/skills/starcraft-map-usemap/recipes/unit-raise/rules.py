@@ -7,8 +7,9 @@ import re
 
 import bw
 import design
-from common import HERE, SIDE
-from plan import BUILDS, WORKER, item
+from common import HERE, SIDE, unit_facts
+import bw
+from plan import item
 
 COLORS = {2, 3, 4, 6, 7}
 COLOR = re.compile(r"\\x([0-9A-Fa-f]{2})|([\x01-\x08\x0b-\x1f])")
@@ -53,6 +54,8 @@ def structure(p):
     foes(p, need, under, ids)
     finish(p, need, ids)
     extras(p, need)
+    staff(p, need)
+    game(p, need)
     words(p, need)
     copied(p, need)
     return bad
@@ -138,10 +141,53 @@ def people(p, need):
             need(gun.setdefault(g, (unit, one["hit"], 0))[1] == one["hit"], f"능력으로 나오는 {unit} 과 {gun[g][0]} 이 같은 무기를 쓰는데 hit 이 다릅니다.")
     if p.build:
         rows, others = p.build["list"], {u["unit"] for u in [*ours.values(), *p.foes.values(), *p.sites]} | set(d["names"]["clutter"])
-        need(p.train and all(p.race(ours[k]["id"]) == "terran" for k in p.train["units"] if k in ours), "build 는 recruit.train 으로 테란 유닛을 뽑는 설계에서만 씁니다.")
-        need(rows and len({b["unit"] for b in rows}) == len(rows) and all(b["unit"] in BUILDS for b in rows), f"build.list 의 unit 은 {', '.join(BUILDS)} 가운데서 겹치지 않게 적으세요.")
-        need(not others & {WORKER, *(b["unit"] for b in rows)}, "build 의 일꾼과 건물은 units·foes·sites·names.clutter 에서 쓰지 않는 것이어야 합니다. 값과 이름이 같이 바뀝니다.")
+        builder(p, need, rows, gun)
+        need(not others & {p.worker, *(b["unit"] for b in rows)}, f"build 의 {', '.join(sorted(others & {p.worker, *(b['unit'] for b in rows)}))} 을 units·foes·sites·names.clutter 에서도 씁니다. 한쪽에서만 쓰세요. 쓰지 않는 것이어야 값과 이름이 안 섞입니다.")
         need(all(0 < b["price"] <= 65535 and 0 < b["hp"] < 8_000_000 for b in [p.build["worker"], *rows]), "build 의 price 는 1~65535, hp 는 0 보다 커야 합니다.")
+
+
+def builder(p, need, rows, gun):
+    """일꾼이 그 건물을 정말 지을 수 있는가. 요구 건물은 놓아 주고, 파일런과 크립은 지을 수 있게 적었는지 본다."""
+    makers = [n for units in bw.WORKERS_AT.values() for n in units]
+    if not need(p.ids.get(p.worker) in makers, f"build.worker.unit 은 {', '.join(p.stats[n]['name'] for n in makers)} 가운데 하나입니다. 건물을 짓는 유닛은 이 셋뿐입니다."):
+        return
+    menu, ids = bw.BUILDS[p.ids[p.worker]], {p.ids.get(b["unit"]) for b in rows}
+    need(rows and len(ids) == len(rows), "build.list 에 지을 건물을 겹치지 않게 적으세요.")
+    for b in rows:
+        n = p.ids.get(b["unit"])
+        if need(n in menu, f"{p.worker} 은 {b['unit']} 을 못 짓습니다. 지을 수 있는 것: {', '.join(p.stats[m]['name'] for m in menu if m not in bw.ON_GAS)}"):
+            need(n not in bw.ON_GAS, f"{b['unit']} 은 가스 간헐천 위에만 짓는데 이 맵에는 없습니다. build.list 에서 빼세요.")
+            need(n not in bw.GROWN or bw.GROWN[n] in ids, f"{b['unit']} 은 지은 콜로니가 변한 것입니다. build.list 에 {p.stats[bw.GROWN.get(n, n)]['name']} 도 적으세요.")
+            for g in p.guns(n):                      # 무기의 피해는 맵에 하나뿐이다
+                other = gun.get(g)
+                need(not b.get("hit") or not other or other[1] == b["hit"], f"{b['unit']} 과 {other and other[0]} 이 같은 무기를 쓰는데 hit 이 다릅니다. 비우거나 같게 적으세요.")
+    need(not ids & bw.POWERED or bw.PYLON in ids, "프로토스 건물은 파일런이 가까이 있어야 지어집니다. build.list 에 Protoss Pylon 도 적으세요.")
+    need(not ids & bw.CREEP or 131 in ids, "저그 건물은 크립 위에만 지어집니다. 크립을 깔 Zerg Hatchery 도 build.list 에 적으세요.")
+
+
+def staff(p, need):
+    """서 있는 유닛과 심부름꾼, 뽑기권: 게임이 막는 것과, 그 일을 못 하는 것만 거절한다."""
+    d, seen = p.d, {}
+    mine = {u["unit"]: f"units.{k}" for k, u in p.ours.items()} | {u["unit"]: f"foes.{k}" for k, u in p.foes.items()} | {s["unit"]: f"sites 의 {s['id']}" for s in p.sites}
+    mine |= {u: "능력으로 나오는 유닛" for u in p.helpers} | {u: "names.clutter" for u in d["names"]["clutter"]} | {r["unit"]: "options.levels" for r in (p.levels or {}).get("rows", []) if r.get("unit")}
+    mine |= {u: "build" for u in (p.worker, *(b["unit"] for b in p.build["list"]))} if p.build else {}
+    for key, unit in d["staff"].items():
+        if not unit:
+            continue
+        where, walks = f"staff.{key}", key in ("runner", "ticket", "rare")
+        if not need(unit in p.ids, f"{where}: 없는 유닛입니다: {unit}. 영문 이름을 그대로 적으세요."):
+            continue
+        stuck = unit_facts.limits(unit, "create" if walks else "placed")
+        need(not stuck, f"{where} 의 {unit} 은 {'. '.join(stuck)}.")
+        healing = {p.healer["unit"]: "heal.healer"} if p.healer and key != "heal" else {}       # 뽑는 메딕과 서 있는 메딕은 같은 것이어도 된다
+        need(unit not in {**mine, **healing}, f"{where} 의 {unit} 을 {({**mine, **healing}).get(unit)} 에서도 씁니다. 이름이 유닛 종류마다 하나뿐이라 값이 붙은 이름이 그쪽에도 나옵니다. 다른 유닛을 적으세요.")
+        need(seen.setdefault(unit, key) == key, f"{where} 와 staff.{seen.get(unit)} 이 같은 {unit} 입니다. 이름이 겹치니 다른 유닛을 적으세요.")
+        need(not any("저 혼자 돌아다닙니다" in x for x in unit_facts.needs(unit)), f"{where} 의 {unit} 은 저 혼자 돌아다녀 자리를 떠납니다. 가만히 서 있는 유닛을 적으세요.")
+        if walks:
+            need(unit_facts.pace(unit), f"{where} 의 {unit} 은 못 움직입니다. {'비콘까지' if key == 'runner' else '뽑아 주는 사람 앞까지'} 데려갈 수 있는 유닛을 적으세요.")
+        if key == "runner":
+            need(not p.stat(unit)["flyer"], f"{where} 의 {unit} 은 날아서 갇힌 구역을 빠져나갑니다. 무적이라 맵을 다 돌아다닙니다. 걷는 유닛을 적으세요.")
+        need(walks or not p.stat(unit)["permanent_cloak"], f"{where} 의 {unit} 은 늘 숨어 있어 사람들 눈에 안 보입니다. 보이는 유닛을 적으세요.")
 
 
 def foes(p, need, under, ids):
@@ -236,6 +282,20 @@ def extras(p, need):
         need(d["players"] > 1 and len(p.gift["at"]) == d["players"] and 0 < p.gift["amount"] <= 65535, "options.gift 는 둘 넘게 앉는 맵에서, at 을 사람 수만큼 적습니다.")
 
 
+def game(p, need):
+    """게임이 막는 유닛과, 못 잡는 적."""
+    d = p.d
+    made = {u["unit"]: f"units.{k}" for k, u in p.ours.items()} | {u["unit"]: f"foes.{k}" for k, u in p.foes.items()} | {u: "능력으로 나오는 유닛" for u in p.helpers}
+    placed = {s["unit"]: f"sites 의 {s['id']}" for s in p.sites} | {u: "names.clutter" for u in d["names"]["clutter"]} | {r["unit"]: "options.levels" for r in (p.levels or {}).get("rows", []) if r.get("unit")}
+    for rows, by in ((made, "create"), (placed, "placed")):
+        for unit, where in rows.items():
+            stuck = unit_facts.limits(unit, by) if unit in p.ids else []
+            need(not stuck, f"{where} 의 {unit} 은 {'. '.join(stuck)}. 다른 유닛을 적으세요.")
+    hidden = [u["unit"] for u in p.foes.values() if u["unit"] in p.ids and (p.stat(u["unit"])["permanent_cloak"] or u["unit"] == "Zerg Lurker")]
+    eyes = {u["unit"] for u in p.ours.values()} | ({b["unit"] for b in p.build["list"]} if p.build else set())
+    need(not hidden or any(p.stat(u)["detector"] for u in eyes if u in p.ids), f"적의 {', '.join(hidden)} 은 숨어 있는데 우리 쪽에 볼 수 있는 것이 없어 못 잡습니다. units 에 Terran Science Vessel, Protoss Observer, Zerg Overlord 가운데 하나를 더하거나, build.list 에 터렛·캐논·스포어를 더하세요.")
+
+
 def buildable(p, race):
     """그 종족의 일꾼이 짓는 건물 번호."""
     low, high = {"terran": (106, 125), "zerg": (131, 149), "protoss": (154, 172)}[race]
@@ -325,8 +385,15 @@ def notes(p):
         out.append("빈손 꽝(none)이 있습니다. 원본은 낮은 유닛이라도 나옵니다.")
     if (p.merge or {}).get("rules"):
         out.append("정한 것끼리만 합칩니다. 원본은 별이 달라도 아무나 둘을 합칩니다(merge.sums).")
-    if p.build and any(b["unit"] == "Terran Missile Turret" for b in p.build["list"]) and not any(f["flyer"] for f in p.foes.values()):
-        out.append("터렛을 지을 수 있는데 나는 적이 없습니다. 터렛은 땅의 적을 못 때립니다.")
+    only_air = [b["name"] for b in p.build["list"] if unit_facts.gun(b["unit"], "air") and not unit_facts.gun(b["unit"])] if p.build else []
+    if only_air and not any(f["flyer"] for f in p.foes.values()):
+        out.append(f"{', '.join(only_air)} 은 땅의 적을 못 때리는데 나는 적이 없습니다.")
+    hard = {u["unit"]: unit_facts.rough(u["unit"]) for u in [*p.ours.values(), *p.foes.values()] if unit_facts.rough(u["unit"])}
+    if hard:
+        out.append("모의가 힘을 잘 못 재는 유닛입니다. 게임에서 확인하세요: " + ", ".join(f"{u}({why})" for u, why in hard.items()))
+    armed = [u for k, u in d["staff"].items() if u and k in ("runner", "ticket", "rare") and (unit_facts.gun(u) or unit_facts.gun(u, "air"))]
+    if armed:
+        out.append(f"심부름꾼이나 뽑기권이 무기를 가졌습니다({', '.join(armed)}). 싸움에 데려갈 수도 있습니다.")
     rows = [f"{people}명 {p.many(10, people)}({p.laid(10, people)})" for people in sorted({1, p.half, d["players"]})]
     out.append(f"인원 보정 {'켬' if p.scale else '끔'}: 혼자일 때 10기가 나오는 무리는 " + ", ".join(rows) + "기로 나온다. 괄호 안은 처음부터 깔린 떼.")
     colors = {int(a, 16) if a else ord(b) for a, b in COLOR.findall(d["texts"]["objectives"])}

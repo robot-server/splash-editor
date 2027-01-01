@@ -10,14 +10,15 @@ ROOT = os.path.abspath(os.path.join(HERE, *[".."] * 5))
 sys.path[:0] = [os.path.join(ROOT, "tools", "mapgen"), HERE]
 sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
 import scmap     # noqa: E402
+import unit_facts     # noqa: E402
 
 FOE, SIDE, NEUTRAL = 8, 7, 12     # 적, 함정에서 나온 적(다 잡았는지 따로 센다), 서 있는 사람들
 CYCLE = 1.26                      # 하이퍼 트리거 없이 트리거가 한 바퀴 도는 초
 FRAMES = 1000 / 42                # 1초의 프레임 수(Fastest)
 MULTIPLY = {1: (.5, .75, 1), 2: (1, .5, .25), 3: (1, 1, 1), 4: (1, 1, 1), 0: (1, 1, 1)}   # 공격 형태 → 소·중·대형
 TILESETS = ("Badlands", "Space Platform", "Installation", "Ashworld", "Jungle", "Desert", "Ice", "Twilight")
-# 초에 가는 타일. 표에 없으면 3
-SPEED = {2: 6.6, 3: 3.4, 19: 6.6, 17: 3.4, 32: 3, 37: 4.1, 38: 2.7, 53: 3.4, 54: 4.9, 39: 3.8, 43: 5, 47: 3.7, 65: 3, 77: 4.5, 66: 3.8, 78: 3.8, 67: 2.4, 68: 3.7, 70: 3.7, 72: 1.9, 8: 5, 11: 5, 12: 1.9, 49: 5, 51: 3, 75: 3.7, 61: 3.7}
+# 초에 가는 타일. 표에 없으면 공용 표(unit_facts.pace)에서 읽는다
+SPEED = {2: 6.6, 3: 3.4, 19: 6.6, 17: 3.4, 32: 3, 37: 4.1, 38: 2.7, 53: 3.4, 54: 4.9, 39: 3.8, 43: 5, 47: 3.7, 65: 3, 77: 4.5, 66: 3.8, 78: 3.8, 67: 2.4, 68: 3.7, 70: 3.7, 72: 1.9, 8: 5, 11: 5, 12: 1.9, 49: 5, 51: 3, 75: 3.7, 61: 3.7, 76: 3, 48: 3}
 
 
 class RecipeError(Exception):

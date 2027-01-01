@@ -1,11 +1,13 @@
 """설계를 맵에 들어갈 것으로 바꾼다: 유닛과 값, 생산 구역의 건물, 이름과 글, 로케이션, 놓을 유닛."""
+import itertools
 import math
 
 import bw
 import design
 import land
-from common import CYCLE, FOE, NEUTRAL, SIDE, SPEED, TILESETS, RecipeError, scmap, unit_table
+from common import CYCLE, FOE, FRAMES, NEUTRAL, SIDE, SPEED, TILESETS, RecipeError, scmap, unit_facts, unit_table
 
+# 설계의 staff 에 안 적은 자리에 세우는 유닛. 다른 데서 쓰는 것은 건너뛴다
 KEEPERS = {"exchange": ("Terran Ghost", "Samir Duran (Ghost)", "Terran Firebat"), "heal": ("Terran Medic", "Protoss High Templar", "Terran SCV"),
            "hero": ("Alexei Stukov (Ghost)", "Infested Duran", "Sarah Kerrigan (Ghost)"), "draw": ("Tassadar (Templar)", "Protoss High Templar", "Zeratul (Dark Templar)"),
            "merge": ("Protoss High Templar", "Infested Kerrigan (Infested Terran)", "Protoss Dark Templar"),
@@ -20,7 +22,6 @@ COUNTERS = ("Disruption Web", "Scanner Sweep", "Cantina (Unused)", "Dark Swarm",
             "Terran Marker", "Protoss Marker", "Young Chrysalis", "Psi Emitter", "Data Disc", "Khaydarin Crystal", "Mineral Cluster Type 1", "Mineral Cluster Type 2",
             "Protoss Vespene Gas Orb Type 1", "Protoss Vespene Gas Orb Type 2", "Zerg Vespene Gas Sac Type 1", "Zerg Vespene Gas Sac Type 2",
             "Terran Vespene Gas Tank Type 1", "Terran Vespene Gas Tank Type 2")
-WORKER, BUILDS = "Terran SCV", {"Terran Supply Depot": 106, "Terran Missile Turret": 122, "Terran Bunker": 111}      # 지을 건물: 있어야 하는 건물
 SUPPLY = {"terran": 109, "protoss": 156, "zerg": 42}
 HALLS = {"terran": "Terran Command Center", "protoss": "Protoss Nexus", "zerg": "Zerg Hatchery"}
 WORKERS = {"terran": "Terran SCV", "protoss": "Protoss Probe", "zerg": "Zerg Drone"}
@@ -62,6 +63,8 @@ class Plan:
         self.heroes = {h["unit"] for h in d["heroes"]}
         self.helpers = self.summoned()
         self.build = d["build"]
+        self.worker = self.build["worker"]["unit"] if self.build else None
+        self.runner = d["staff"].get("runner") or RUNNER
         self.pools = self.lots()
         import rules
         bad = rules.structure(self)
@@ -86,7 +89,12 @@ class Plan:
 
     def parts(self, n):
         s = self.stats[n]
-        return [s] + ([self.stats[s["subunit1"]]] if s["subunit1"] != 228 else [])
+        return [s] + ([self.stats[s["subunit1"]]] if s["subunit1"] != 228 else []) + ([self.stat(unit_facts.AMMO[s["name"]])] if s["name"] in unit_facts.AMMO else [])
+
+    def loads(self):
+        """탄을 채워 주어야 때리는 유닛들 {영문 이름: 탄 수}. 우리 것이든 적의 것이든 트리거가 채운다."""
+        used = [u["unit"] for u in [*self.ours.values(), *self.foes.values()]] + list(self.helpers)
+        return {u: 4 if "Interceptor" in unit_facts.AMMO[u] else 5 for u in dict.fromkeys(used) if u in unit_facts.AMMO}
 
     def guns(self, n):
         return {p[k + "_weapon"] for p in self.parts(n) for k in ("ground", "air")} - {130}
@@ -96,13 +104,14 @@ class Plan:
         n, s = self.number(u["unit"]), self.stat(u["unit"])
         ground = next((p for p in self.parts(n) if p["ground_weapon"] < 130), None)
         air = next((p for p in self.parts(n) if p["air_weapon"] < 130), None)
-        gun = ground or air
+        gun, load = ground or air, unit_facts.gun(u["unit"]) if s["name"] in unit_facts.AMMO else None
+        shot = {"hits": 2 if "Carrier" in s["name"] else 1, "gap": load["cooldown"] / FRAMES, "far": True} if load else {}
         return {**u, "key": key, "id": n, "size": s["size"] - 1, "flyer": s["flyer"], "body": s["place_w"] * s["place_h"], "score": s["destroy_score"],
                 "ground": bool(ground), "air": bool(air), "type": gun["ground_dmg_type" if ground else "air_dmg_type"] if gun else 0,
                 "hits": min(2, max(1, gun["ground_hits" if ground else "air_hits"])) if gun else 1,
                 "gap": gun["ground_cooldown" if ground else "air_cooldown" if "air_cooldown" in gun else "ground_cooldown"] / (1000 / 42) if gun else 1,
                 "far": gun["ground_range" if ground else "air_range"] >= 64 if gun else False, "wide": bool(gun and gun["splash_outer"]),
-                "speed": SPEED.get(n, 3), "supply": s["supply"]}
+                "speed": SPEED.get(n) or round((unit_facts.pace(s["name"]) or 4) * FRAMES / 32, 1), "supply": s["supply"], **shot}
 
     def summoned(self):
         """능력으로 나오는 유닛들 {영문 이름: 줄}."""
@@ -140,15 +149,18 @@ class Plan:
         made = [self.ours[k]["id"] for k in (self.train or {}).get("units", [])] + ([self.number(self.healer["unit"])] if self.healer else [])
         for n in made:
             base = bw.MORPH.get(n, (n,))[0]
-            maker = next((b for b, units in bw.MADE_AT.items() if base in units), None)
+            maker = next((b for table in (bw.MADE_AT, bw.WORKERS_AT) for b, units in table.items() if base in units), None)
             if maker is None or n == 5:
                 raise RecipeError(f"{self.stats[n]['name']} 은 건물에서 뽑을 수 없습니다. 뽑기권이나 영웅으로 쓰거나 다른 유닛을 적으세요.")
             add(maker)
             for alt in (*bw.UNIT_NEEDS.get(base, []), *bw.UNIT_NEEDS.get(n, [])):
                 add(next((b for b in alt if b in need), alt[0]))
         if self.build:
-            for b in (106, *(BUILDS[x["unit"]] for x in self.build["list"])):
-                add(b)
+            home, rows = self.number(self.worker), [self.number(x["unit"]) for x in self.build["list"]]
+            add(next(b for b, units in bw.WORKERS_AT.items() if home in units))
+            for n in rows:                               # 지을 것이 요구하는 건물도 처음부터 놓는다
+                for alt in bw.BUILDS[home][n]:
+                    add(next((b for b in alt if b in need), alt[0]))
         lines = sorted({s[k] for u in self.ours.values() for s in self.parts(u["id"]) for k in ("armor_upgrade", "ground_dmg_upgrade", "air_dmg_upgrade")} & set(range(16)) - {15})
         for i in lines:
             add(next((b for b in need if i in bw.UPGRADES_AT.get(b, ())), None) or next(b for b, ups in bw.UPGRADES_AT.items() if i in ups))
@@ -165,10 +177,11 @@ class Plan:
     def sheds(self):
         """인구 건물 {번호: 수}. 종족마다 인구가 따로다."""
         out = {}
-        for race in {self.race(self.ours[k]["id"]) for k in (self.train or {}).get("units", [])}:
+        races = {self.race(self.ours[k]["id"]) for k in (self.train or {}).get("units", [])}
+        for race in races | ({self.race(self.number(self.worker))} if self.build else set()):
             given = sum(self.stats[b]["supply_provided"] for b in self.kit if self.race(b) == race and b != bw.PYLON)
             each = self.stats[SUPPLY[race]]["supply_provided"]
-            out[SUPPLY[race]] = max(0, math.ceil((self.d["supply"] * 2 - given) / each))
+            out[SUPPLY[race]] = max(0, math.ceil(((self.d["supply"] if race in races else 4) * 2 - given) / each))
         return out
 
     def room_for(self, race="terran"):
@@ -180,13 +193,35 @@ class Plan:
         """마당 하나의 건물 자리들과, 사람마다의 마당 자리."""
         shed = [b for b, n in self.sheds().items() if n and b not in self.kit and not self.stats[b]["flyer"]]
         sizes = sorted(((self.stats[b]["place_h"], self.stats[b]["place_w"], b) for b in [*self.kit, *shed]), reverse=True)
-        bx, by = self.d["base"]["at"]
         rx, ry = self.d["base"]["r"]
-        best, dim, count = None, False, len(self.seats)
-        orders = [sizes]
-        if any(b in bw.POWERED for b in self.kit):       # 파일런을 끝에 두면 힘이 안 닿는 건물이 생긴다. 모두 켜지는 차례를 찾는다
+        powered = any(b in bw.POWERED for b in self.kit)
+        best, dim = self.pack([sizes], sizes) if not powered else (None, False)
+        for many in (1, 2, 3) if powered else ():        # 파일런을 끝에 두면 힘이 안 닿는 건물이 생긴다. 모두 켜지는 차례를 찾고, 하나로 모자라면 더 놓는다
             pylon, rest = next(s for s in sizes if s[2] == bw.PYLON), [s for s in sizes if s[2] != bw.PYLON]
-            orders = [rest[:i] + [pylon] + rest[i:] for i in range(len(rest), -1, -1)]
+            orders = []
+            for at in itertools.combinations_with_replacement(range(len(rest), -1, -1), many):
+                order = list(rest)
+                for i in at:                             # 뒤에서부터 끼워 앞자리가 안 밀린다
+                    order.insert(i, pylon)
+                orders.append(order)
+            best, blind = self.pack(orders, sizes)
+            dim |= blind
+            if best:
+                break
+        if dim and not best:
+            raise RecipeError(f"생산 구역(base)이 너무 길쭉해 파일런의 힘이 안 닿는 건물이 생깁니다. 꺼진 건물은 버튼이 안 눌립니다. 파일런에서 가로 6칸, 세로 2칸 안에 들게 base.r 을 네모에 가깝게 바꾸거나 키우세요(지금 {rx * 2:.0f}×{ry * 2:.0f}).")
+        if not best:
+            area = sum((h_ + 1) * (w_ + 1) for h_, w_, _b in sizes) * len(self.seats)
+            raise RecipeError(f"생산 구역(base)이 좁아 건물이 안 들어갑니다. 한 사람에 건물 {len(sizes)}채, 모두 {area}칸쯤 듭니다. base.r 을 키우세요(지금 {rx * 2:.0f}×{ry * 2:.0f}).")
+        (bx, by), (_a, rows, w, h, across, down, gap) = self.d["base"]["at"], best
+        left, top = bx - (across * (w + gap) - gap) / 2, by - (down * (h + 1) - 1) / 2
+        self.yard_size = (w, h)
+        self.plot = rows
+        return {p: (round(left + (i % across) * (w + gap)), round(top + (i // across) * (h + 1))) for i, p in enumerate(self.seats)}
+
+    def pack(self, orders, sizes):
+        """건물 차례들 가운데 가장 작게 들어가고 모두 켜지는 것. (그것, 자리는 나는데 꺼지는 것이 있었나)"""
+        (rx, ry), best, dim, count = self.d["base"]["r"], None, False, len(self.seats)
         for gap, width, order in ((g, w, o) for g in (2, 1) for w in range(4, int(rx * 2) + 1) for o in orders):
             if best and gap != best[6]:                  # 마당 사이는 두 칸. 모자랄 때만 한 칸으로 붙인다
                 break
@@ -200,39 +235,36 @@ class Plan:
             across = min(count, max(1, int((rx * 2 - 2 + gap) // (w + gap))))
             down = math.ceil(count / across)
             if w <= rx * 2 - 2 and down * (h + 1) <= ry * 2 - 1 and (best is None or w * h < best[0]):
-                mid = {b: ((x + self.stats[b]["place_w"] / 2) * 32, (y + self.stats[b]["place_h"] / 2) * 32) for b, x, y in rows}
-                if all(bw.lit(at, [mid[bw.PYLON]]) for b, at in mid.items() if b in bw.POWERED):
+                mid = [(b, ((x + self.stats[b]["place_w"] / 2) * 32, (y + self.stats[b]["place_h"] / 2) * 32)) for b, x, y in rows]
+                pylons = [at for b, at in mid if b == bw.PYLON]
+                if all(bw.lit(at, pylons) for b, at in mid if b in bw.POWERED):
                     best = (w * h, rows, w, h, across, down, gap)
                 else:
                     dim = True
-        if dim and not best:
-            raise RecipeError(f"생산 구역(base)이 너무 길쭉해 파일런의 힘이 안 닿는 건물이 생깁니다. 꺼진 건물은 버튼이 안 눌립니다. 파일런에서 가로 6칸, 세로 2칸 안에 들게 base.r 을 네모에 가깝게 바꾸세요(지금 {rx * 2:.0f}×{ry * 2:.0f}).")
-        if not best:
-            area = sum((h_ + 1) * (w_ + 1) for h_, w_, _b in sizes) * len(self.seats)
-            raise RecipeError(f"생산 구역(base)이 좁아 건물이 안 들어갑니다. 한 사람에 건물 {len(sizes)}채, 모두 {area}칸쯤 듭니다. base.r 을 키우세요(지금 {rx * 2:.0f}×{ry * 2:.0f}).")
-        _a, rows, w, h, across, down, gap = best
-        left, top = bx - (across * (w + gap) - gap) / 2, by - (down * (h + 1) - 1) / 2
-        self.yard_size = (w, h)
-        self.plot = rows
-        return {p: (round(left + (i % across) * (w + gap)), round(top + (i // across) * (h + 1))) for i, p in enumerate(self.seats)}
+        return best, dim
 
     def staff(self):
-        """서 있는 사람들의 유닛. 우리 유닛이나 적과 겹치면 다른 것으로 바꾼다."""
+        """서 있는 사람들의 유닛. 설계의 staff 에 적은 것을 세우고, 안 적은 자리는 우리 유닛이나 적과 안 겹치는 것을 고른다."""
+        picked = {k: v for k, v in self.d["staff"].items() if v}
         used = {u["id"] for u in [*self.ours.values(), *self.foes.values()]} | {self.number(s["unit"]) for s in self.sites}
-        used |= {self.number(WORKER)} if self.build else set()
+        used |= {self.number(u) for u in (self.worker, *(b["unit"] for b in self.build["list"]))} if self.build else set()
+        used |= {self.number(u) for u in picked.values()}
         used |= {self.number(r["unit"]) for r in (self.levels or {}).get("rows", [])} | {self.number(u) for u in self.helpers}
         out = {}
         want = ["exchange", "heal"] + [k for k, on in (("hero", any(h["by"] == "ore" for h in self.d["heroes"])), ("draw", self.draw), ("merge", self.merge), ("jump", self.jump)) if on]
         for key in want:
+            if picked.get(key):
+                out[key] = picked[key]
+                continue
             same = KEEPERS[key]
-            unit = next((u for u in same if u in self.ids and self.ids[u] not in used and self.stat(u)["place_w"] == 1), None)
+            unit = next((u for u in same if u in self.ids and self.ids[u] not in used and self.stat(u)["place_w"] == 1 and not self.stat(u)["permanent_cloak"]), None)      # 늘 숨은 유닛은 사람들 눈에 안 보인다
             if not unit:
-                raise RecipeError(f"{key} 자리에 세울 유닛이 남지 않았습니다. {', '.join(same)} 가운데 하나는 units 와 foes 에서 쓰지 마세요.")
+                raise RecipeError(f"{key} 자리에 세울 유닛이 남지 않았습니다. {', '.join(same)} 가 모두 다른 데 쓰입니다. staff.{key} 에 세울 유닛을 적으세요.")
             out[key] = unit
             used.add(self.ids[unit])
         free = [u for u in TICKETS if self.ids[u] not in used and u != (self.healer or {}).get("unit")]
-        self.ticket, self.rare = (free + [None, None])[:2]
-        self.sight = [self.ids[RUNNER]]
+        for key in ("ticket", "rare"):
+            setattr(self, key, picked.get(key) or (free.pop(0) if free else None))
         return out
 
     # --- 뽑기 ---
@@ -324,7 +356,7 @@ class Plan:
         if self.healer:
             out[self.healer["unit"]] = self.healer["name"]
         if self.build:
-            out.update({WORKER: self.build["worker"]["name"], **{b["unit"]: b["name"] for b in self.build["list"]}})
+            out.update({self.worker: self.build["worker"]["name"], **{b["unit"]: b["name"] for b in self.build["list"]}})
         for key, unit in self.keeper.items():
             out[unit] = f"{d['names'][key]} ({self.price_of(key)})"
         out.update({k: v for k, v in d["names"]["clutter"].items() if any(k == c[0] for c in self.clutter)})
@@ -334,7 +366,7 @@ class Plan:
             out[self.rare] = d["names"]["rare"]
         out.update({unit: one["name"] for unit, one in self.helpers.items() if one.get("name")})
         if self.runners():
-            out[RUNNER] = d["names"]["runner"] + (f" ({self.gift['amount']}원 보내기)" if self.gift else "")
+            out[self.runner] = d["names"]["runner"] + (f" ({self.gift['amount']}원 보내기)" if self.gift else "")
         for i, w in enumerate(d["warps"]):
             out[("Warp Gate", "Protoss Temple")[i % 2]] = w["name"]
         return out
@@ -407,7 +439,7 @@ class Plan:
             for k, _n, at in stands:
                 put(self.ours[k]["unit"], *at, NEUTRAL, True)
             for p, at in zip(self.seats, seats):
-                put(RUNNER, *at, p, True)
+                put(self.runner, *at, p, True)
         cards = [self.ticket] * d["start"]["tickets"] + [self.rare] * d["start"]["rare"]
         stand = self.line(len(cards) * 1.3)
         for i, card in enumerate(cards):
@@ -415,12 +447,12 @@ class Plan:
                     out.append((self.ids[card], round((sx + stand[p][0] + (i - (len(cards) - 1) / 2) * 1.3) * 32), round((sy + stand[p][1]) * 32), p, True))
         if d["desk"]:
             for p, at in zip(self.seats, self.desk_seats()):
-                put(RUNNER, *at, p, True)
+                put(self.runner, *at, p, True)
             for r in (self.levels or {}).get("rows", []):
                 put(r["unit"], *r["at"], NEUTRAL, True)
             for p, at in zip(self.seats, (self.gift or {}).get("at", [])):
                 put("Terran Beacon", *at, p, True)
-        spot = {**{k: d["home"][k] for k in ("exchange", "heal", "hero")}, **{k: d["recruit"][k]["at"] for k in ("draw", "merge") if d["recruit"][k]}, "jump": (self.jump or {}).get("at")}
+        spot = self.spots()
         for key, unit in self.keeper.items():
             put(unit, *spot[key], NEUTRAL, True)
         for at in (self.field or {}).get("at", []):
@@ -451,6 +483,11 @@ class Plan:
         """쏟아진 적을 다 잡아야 받는 건물들."""
         return [s for s in self.sites if s["pay"] == "cleared"]
 
+    def spots(self):
+        """서 있는 사람들의 자리."""
+        d = self.d
+        return {**{k: d["home"][k] for k in ("exchange", "heal", "hero")}, **{k: d["recruit"][k]["at"] for k in ("draw", "merge") if d["recruit"][k]}, "jump": (self.jump or {}).get("at")}
+
     def places(self):
         """로케이션 이름 → 픽셀 상자."""
         d, (w, h) = self.d, self.size
@@ -462,15 +499,19 @@ class Plan:
         def over(shape):
             x0, y0, x1, y1 = land.box(shape)
             return tuple(round(max(0, min(m, v)) * 32) for v, m in ((x0, w), (y0, h), (x1, w), (y1, h)))
+
+        def stall(key, at, a, b):                        # 선 것이 건물이면 그 둘레까지 넓힌다
+            s = self.stat(self.keeper[key])
+            return near(at, max(a, s["place_w"] + 3) if s["place_w"] > 1 else a, max(b, s["place_h"] + 3) if s["place_h"] > 1 else b)
         home, out = d["home"], {"home": over(self.rooms["home"]), "base": over(d["base"])}
-        out.update(heal=near(home["heal"], 9, 6), exchange=near(home["exchange"], 3, 2.4), arrive=near(home["start"], 5, 4))
+        out.update(heal=stall("heal", home["heal"], 9, 6), exchange=stall("exchange", home["exchange"], 3, 2.4), arrive=near(home["start"], 5, 4))
         if "hero" in self.keeper:
-            out["hero"] = near(home["hero"], 3, 2.4)
+            out["hero"] = stall("hero", home["hero"], 3, 2.4)
         for k in ("draw", "merge"):
             if d["recruit"][k]:
-                out[k] = near(d["recruit"][k]["at"], 4, 3)
+                out[k] = stall(k, d["recruit"][k]["at"], 4, 3)
         if self.jump:
-            out["jump"] = near(self.jump["at"], 3, 2.4)
+            out["jump"] = stall("jump", self.jump["at"], 3, 2.4)
             out.update({f"jump{i}": near(t["at"], 3) for i, t in enumerate(self.jump["to"], 1)})
         out.update({f"town{i}": near(t["at"], 22, 18) for i, t in enumerate(self.towns, 1)})
         if d["start"]["how"] == "pick":

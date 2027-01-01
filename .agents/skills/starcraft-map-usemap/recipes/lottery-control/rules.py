@@ -1,6 +1,6 @@
 """트리거. 값과 자리와 글은 모두 설계에서 받는다.
 
-한 바퀴에서 사람(P1~P6)의 트리거가 먼저, 진행을 맡은 P8 의 트리거가 나중에 돈다. 단계를 여는 OPEN 은 꼭 한 바퀴만
+한 바퀴에서 사람(P1~P7)의 트리거가 먼저, 진행을 맡은 P8 의 트리거가 나중에 돈다. 단계를 여는 OPEN 은 꼭 한 바퀴만
 머물러, 그 바퀴에 사람마다 복권을 받고 싸움터가 치워진다. P8 이 박자를 바꾸면 사람은 다음 바퀴에 그것을 본다.
 """
 from __future__ import annotations
@@ -19,10 +19,11 @@ TICK = 2                                        # 트리거 한 바퀴에 화면
 # 거기에 두면 컴파일은 되지만 값이 늘 0 이다. 유닛은 맵에 안 나오는 건물로 골랐다.
 SHARED = {"phase": "Protoss Temple", "stage": "Xel'Naga Temple", "size": "Zerg Overmind", "crew": "Zerg Overmind (With Shell)",
           "host": "Psi Disrupter", "alive": "Ion Cannon", "quiet": "Khaydarin Crystal Formation", "wave": "Zerg Cerebrate",
-          "call": "Zerg Cerebrate Daggoth", "clock": "Warp Gate", "lives": "Power Generator", "again": "Overmind Cocoon"}
+          "call": "Zerg Cerebrate Daggoth", "clock": "Warp Gate", "lives": "Power Generator", "again": "Overmind Cocoon",
+          "news": "Zerg Extractor"}
 # 사람마다의 값. 그 사람의 트리거만 자기 칸에 적으니 빈자리나 나간 사람의 칸을 건드리지 않는다. 역시 맵에 안 나오는 것이다.
 MINE = {"roll": "Uraj Crystal", "blanks": "Khalis Crystal", "seen": "Young Chrysalis", "ok": "Stasis Cell/Prison", "idle": "Infested Command Center",
-        "out": "Terran Refinery", "life": "Protoss Assimilator", "broke": "Zerg Extractor"}
+        "out": "Terran Refinery", "life": "Protoss Assimilator"}
 OUTSIDE = "out {}"
 
 
@@ -90,7 +91,7 @@ class Rules:
         self.out.append(trig(owners, conditions, actions, keep))
 
     def spawn(self, who: str, unit: str, n: int, where: str) -> str:
-        if who == ME and unit in self.presets:
+        if unit in self.presets and (who == ME or isinstance(fight.facts()[unit].get("foe"), str)):   # 적은 마법을 쓰는 것만 마나를 채워 준다
             return f'Create Unit with Properties("{who}", "{unit}", {n}, "{where}", {self.presets[unit]})'
         return f'Create Unit("{who}", "{unit}", {n}, "{where}")'
 
@@ -143,17 +144,21 @@ class Rules:
         d, people, r = self.d, self.people, self.d["rules"]
         inside = [var("out", "Exactly", 0)] if self.each else []
         # 싸우던 유닛은 종류마다 지운다. "Any unit" 이나 "Men" 으로 치우면 리빌러나 복권까지 사라진다.
-        gone = [u for u in dict.fromkeys([*(p["unit"] for p in plan.fighters(d)), *plan.pulled(d)]) if r["keep"] == "none" or r["keep"] != "all" and u not in r["keep"]]
+        gone = [u for u in plan.men(d) if r["keep"] == "none" or r["keep"] != "all" and u not in r["keep"]]
         if any("Vulture" in p["unit"] for p in plan.fighters(d)):
             gone.append("Vulture Spider Mine")
+        for b in plan.made(d):                  # 지은 건물도 단계가 바뀌면 사라진다. 마당의 파일런은 남겨야 해서 파일런은 싸움터에서만 치운다
+            if b == plan.PYLON:
+                self.add(people, [at(OPEN)], [f'Remove Unit At Location("{ME}", "{plan.PYLON}", All, "arena {k}")' for k in range(1, len(d["places"]["arenas"]) + 1)])
+            else:
+                gone.insert(0 if b == "Terran Bunker" else len(gone), b)        # 벙커를 먼저 치워야 안에 탄 유닛까지 사라진다
         for i in range(0, len(gone), 40):
             self.add(people, [at(OPEN)], [f'Remove Unit("{ME}", "{u}")' for u in gone[i:i + 40]])
-        self.add(people, [at(OPEN)], [f'Remove Unit("{ME}", "{d["units"]["starter"]}")', put("seen", "Set To", 0), put("idle", "Set To", 0)])
+        self.add(people, [at(OPEN)], [f'Remove Unit("{ME}", "{d["units"]["starter"]}")', put("idle", "Set To", 0)])
         self.add(people, [at(OPEN), var("out", "Exactly", 1)], [put("out", "Set To", 0)])
         for s, stage in enumerate(d["stages"]):
-            for low, high, n in self.merge(lambda k: balance.handout(d, s, k)):
-                if n:
-                    self.add(people, [at(OPEN), self.stage_is(s), *self.sized(low, high), *inside], [self.spawn(ME, d["units"]["ticket"], n, "home")])
+            if n := balance.handout(d, s):
+                self.add(people, [at(OPEN), self.stage_is(s), *inside], [self.spawn(ME, d["units"]["ticket"], n, "home")])
             k, before = plan.arena_of(d, s) + 1, plan.arena_of(d, s - 1) + 1 if s else None
             if not self.each and k != before:   # 싸움터를 옮긴다
                 if s:
@@ -162,9 +167,10 @@ class Rules:
                         self.add(people, [at(OPEN), self.stage_is(s)], [self.spawn(ME, "Map Revealer", 1, x) for x in self.lights[k - 1]], keep=False)
                 if s and r["keep"] != "none":
                     self.add(people, [at(OPEN), self.stage_is(s)], [f'Move Unit("{ME}", "{u}", All, "arena {before}", "start {k}")' for u in self.kept()])
-            self.add(people, [at(OPEN), self.stage_is(s)], [show(plan.fill(d, stage["tip"]))])
+            for low, high, text in self.merge(lambda n: plan.fill(d, stage["tip"], **plan.headed(d, s, n))):
+                self.add(people, [at(OPEN), self.stage_is(s), *self.sized(low, high)], [show(text)])
             for low, high, text in self.merge(lambda n: self.board(s, n)):
-                self.add(people, [at(OPEN), self.stage_is(s), *self.sized(low, high)],
+                self.add(people, [var("news", "Exactly", 1), self.stage_is(s), *self.sized(low, high)],       # 준비하다 사람이 나가도 줄어든 수로 다시 알린다
                          [f'Set Mission Objectives("{esc(text + chr(10) + chr(10) + plan.fill(d, d["text"]["goal"]))}")', show(text), *self.play("stage", stage.get("sound"))])
         if r.get("heal"):
             for u in self.kept():
@@ -179,10 +185,10 @@ class Rules:
 
     def kept(self) -> list[str]:
         keep = self.d["rules"]["keep"]
-        return [] if keep == "none" else plan.pulled(self.d) + [p["unit"] for p in plan.fighters(self.d) if p["unit"] in balance.SUPPORT] if keep == "all" else keep
+        return [] if keep == "none" else plan.men(self.d) if keep == "all" else keep
 
     def merge(self, value) -> list[tuple[int, int, object]]:
-        """사람 수마다의 값. 같은 값은 하나로 묶는다. headcount 를 안 켜면 늘 하나다."""
+        """사람 수마다의 값. 같은 값은 하나로 묶는다. 인원 보정이 없으면 늘 하나다."""
         out = []
         for n in range(1, self.d["players"] + 1):
             got = value(n)
@@ -200,7 +206,7 @@ class Rules:
         d = self.d
         after = plan.listing(d, plan.foes_of(d, s + 1, n)) if s + 1 < len(d["stages"]) else plan.fill(d, d["text"]["last"])
         aim = d["stages"][s].get("aim")
-        return plan.fill(d, d["text"]["stage"], n=s + 1, foes=plan.listing(d, plan.foes_of(d, s, n)), next=after) + ("\n" + plan.fill(d, aim["say"]) if aim else "")
+        return plan.fill(d, d["text"]["stage"], n=s + 1, foes=plan.listing(d, plan.foes_of(d, s, n)), next=after) + ("\n" + plan.fill(d, aim["say"], **plan.headed(d, s, n)) if aim else "")
 
     def scratch(self) -> None:
         """한 바퀴에 한 장. 스위치로 칸을 뽑고 그 칸의 것을 준다."""
@@ -243,10 +249,10 @@ class Rules:
                      [f'Remove Unit At Location("{ME}", "{u["token"]}", {cost}, "trade {i}")', self.gift("ticket", gain), self.say("trade", cost=cost, gain=gain)])
         if shop := d.get("shop"):
             there = f'Bring("{ME}", "{u["buyer"]}", "shop", At least, 1)'
-            self.add(people, [there, f'Accumulate("{ME}", At most, {shop["ore"] - 1}, ore)', var("broke", "Exactly", 0)], [self.say("short", cost=shop["ore"]), put("broke", "Set To", 1)])
+            # 돈이 모자라면 아무 말 없이 그대로 둔다. 값은 비콘 옆 미네랄에 보이고, 돈이 모이면 바로 사진다.
             self.add(people, [there, f'Accumulate("{ME}", At least, {shop["ore"]}, ore)'],
-                     [f'Set Resources("{ME}", Subtract, {shop["ore"]}, ore)', self.gift("ticket", shop["tickets"]), self.say("buy", cost=shop["ore"], gain=shop["tickets"]), put("broke", "Set To", 1)])
-            self.add(people, [f'Bring("{ME}", "{u["buyer"]}", "shop", Exactly, 0)'], [put("broke", "Set To", 0)])
+                     [f'Set Resources("{ME}", Subtract, {shop["ore"]}, ore)', self.gift("ticket", shop["tickets"]), self.say("buy", cost=shop["ore"], gain=shop["tickets"]),
+                      f'Move Unit("{ME}", "{u["buyer"]}", All, "shop", "home")'])      # 한 번 올리면 한 번만 산다
         for s, stage in enumerate(d["stages"][:-1]):    # 깬 단계의 상. 마지막 단계의 상은 쓸 데가 없다
             if got := stage.get("reward"):
                 told = ", ".join(f"{plan.GIVES[k] if k == 'ore' else plan.fill(d, d['text']['names'][k])} {n}" + ("장" if k == "ticket" else "개" if k == "token" else "") for k, n in got.items())
@@ -268,13 +274,18 @@ class Rules:
         for i in range(1, self.outs + 1):
             self.add(people, [f'Bring("{ME}", "Men", "{OUTSIDE.format(i)}", At least, 1)'],
                      [f'Kill Unit At Location("{ME}", "Men", All, "{OUTSIDE.format(i)}")', self.say("out")])
+        if set(plan.NESTS) & set(plan.buildings(d)):        # 해처리와 하이브가 낳는 라바. 뽑을 것이 없으니 치운다
+            self.add(people, [f'Command("{ME}", "Zerg Larva", At least, 1)'], [f'Remove Unit("{ME}", "Zerg Larva")'])
         for b in plan.buildings(d):
             if b in plan.LIFTS:                 # 띄워서 싸움터를 가리지 못하게 한다
                 for i, p in enumerate(self.people, 1):
                     for k in range(1, len(d["places"]["arenas"]) + 1):
                         self.add([p], [f'Bring("{ME}", "{b}", "arena {k}", At least, 1)'], [f'Move Unit("{ME}", "{b}", All, "arena {k}", "yard {i}")'])
-        # 아직 할 것이 남았는지. 혼자서 못 싸우는 유닛은 세지 않는다.
-        left = [f'Command("{ME}", "{x}", At least, 1)' for x in [*plan.pulled(d), u["ticket"]]]
+        # 아직 할 것이 남았는지. 유닛과 복권만 센다. 지은 포토 캐논만 남으면 진다.
+        own = {x for p in plan.fighters(d) for x in (p["unit"], *f[p["unit"]].get("forms", ()))}      # 뺏은 적은 빼고 본다
+        odd = [x for x in plan.men(d) if x in own and any(not fight.touch(x, y) for s in range(len(d["stages"])) for y in plan.foes_of(d, s))]
+        self.stalled(odd)
+        left = [f'Command("{ME}", "{x}", At least, 1)' for x in [*(m for m in plan.men(d) if m not in odd), u["ticket"]]]
         if d.get("bonus"):
             left.append(f'Command("{ME}", "{u["token"]}", At least, {min(c for c, _ in plan.trades(d))})')
         if d.get("shop"):
@@ -295,6 +306,20 @@ class Rules:
         else:
             self.add(people, [at(WON)], [self.say("won"), *self.play("won"), "Victory()"], keep=False)
         self.add(people, [at(LOST)], [self.say("lost"), *self.play("lost"), "Defeat()"], keep=False)
+
+    def stalled(self, units: list[str]) -> None:
+        """적과 서로 못 때리는 유닛(땅만 때리는 적 앞의 발키리 등)은 그런 적만 남으면 안 센다. 세면 이기지도 지지도 않고 멈춘다."""
+        d = self.d
+        for x in units:
+            have = f'Command("{ME}", "{x}", At least, 1)'
+            self.add(self.people, [have, var("phase", "At most", START)], [put("ok", "Set To", 1)])
+            for s in range(len(d["stages"])):
+                here, last = [have, at(FIGHT), self.stage_is(s)], len(plan.waves(d, s))
+                self.add(self.people, [*here, var("wave", "At most", last - 1)], [put("ok", "Set To", 1)])       # 아직 덜 나왔다
+                for y in plan.foes_of(d, s):
+                    if fight.touch(x, y):
+                        for who, k, _ in self.fronts(s):
+                            self.add(who, [*here, f'Bring("{BOSS}", "{y}", "arena {k}", At least, 1)'], [put("ok", "Set To", 1)])
 
     def comeback(self) -> list[str]:
         n = balance.comeback(self.d)
@@ -330,7 +355,7 @@ class Rules:
             for name, m in zip(wave["from"], share):
                 foe = f"foe {k}-{spots.index(name) + 1}"
                 if m:
-                    make.append(f'Create Unit("{BOSS}", "{u}", {m}, "{foe}")')
+                    make.append(self.spawn(BOSS, u, m, foe))
                 if m and wave["order"] != "hold" and fight.facts()[u]["speed"][0]:
                     move.append(f'Order("{BOSS}", "{u}", "{foe}", "start {k}", {wave["order"]})')
         live = [var("out", "Exactly", 0)] if self.each else []
@@ -338,9 +363,8 @@ class Rules:
 
     def foes(self) -> None:
         d = self.d
-        scaled = bool((d.get("headcount") or {}).get("foes"))
         for s in range(len(d["stages"])):
-            for low, high, group in self.merge(lambda n: plan.waves(d, s, n)) if scaled else [(1, d["players"], plan.waves(d, s))]:
+            for low, high, group in plan.variants(d, s):
                 for j, w in enumerate(group, 1):
                     for front in self.fronts(s):
                         owners, live, make, move = self.enter(w, front)
@@ -374,13 +398,20 @@ class Rules:
         d, me = self.d, [BOSS]
         arenas = range(1, len(d["places"]["arenas"]) + 1)
         wipe = [f'Remove Unit At Location("{BOSS}", "Men", All, "arena {k}")' for k in arenas]
+        self.add(me, [var("news", "At least", 1)], [put("news", "Set To", 0)])
+        # 인원 보정은 적이 나올 때 남아 있는 사람을 센다. 떨어져서 구경하는 사람도 세고, 나간 사람은 뺀다. 저마다 싸우면 쓰지 않는다.
+        for n in range(1, d["players"]) if not self.each else ():
+            left = [var("crew", "Exactly", n), var("size", "At least", n + 1)]
+            self.add(me, [at(PREP), *left], [put("size", "Set To", n), put("news", "Set To", 1)])
+            self.add(me, [var("phase", "At least", START), var("phase", "At most", FIGHT), *left], [put("size", "Set To", n)])
         # 앞의 것을 받아 넘기는 트리거가 먼저, 새 박자를 만드는 트리거가 나중이다. 그래야 사람이 박자마다 한 바퀴씩 본다.
-        self.add(me, [at(OPEN)], [go(PREP), f'Set Countdown Timer(Set To, {d["prep"]})', put("quiet", "Set To", 0)]
+        self.add(me, [at(OPEN)], [go(PREP), *([f'Set Countdown Timer(Set To, {d["prep"]})'] if d.get("prep") else []), put("quiet", "Set To", 0)]
                  + [f'Remove Unit At Location("Player 12", "Men", All, "arena {k}")' for k in arenas if self.apart(k)] + [f'Remove Unit("Player 12", "{d["units"]["starter"]}")'])
         for n in range(1, d["players"] + 1):
-            self.add(me, [at(NEXT), var("crew", "Exactly", n)], [put("size", "Set To", n), put("stage", "Add", 1), go(OPEN)])
-        self.add(me, [at(RETRY)], [*wipe, go(OPEN)])
-        self.add(me, [at(PREP), "Countdown Timer(At most, 0)"], [go(START)])
+            self.add(me, [at(NEXT), var("crew", "Exactly", n)], [put("size", "Set To", n), put("stage", "Add", 1), go(OPEN), put("news", "Set To", 1)])
+        self.add(me, [at(RETRY)], [*wipe, go(OPEN), put("news", "Set To", 1)])
+        if d.get("prep"):                       # 안 적으면 방장이 시작 유닛을 올릴 때까지 기다린다
+            self.add(me, [at(PREP), "Countdown Timer(At most, 0)"], [go(START)])
         for s, stage in enumerate(d["stages"]):
             if hold := (stage.get("aim") or {}).get("hold"):
                 self.add(me, [at(START), self.stage_is(s)], [go(FIGHT), f"Set Countdown Timer(Set To, {hold})", put("call", "Set To", 1), put("wave", "Set To", 0), put("clock", "Set To", 0)])

@@ -3,15 +3,15 @@
   "eud_slow": {
    "id": "fog",
    "name": "밤안개",
-   "tip": "{last}초 동안 모든 적이 {times}배 느리게 때립니다. 보스도 느려집니다.",
-   "weight": 2,
+   "tip": "{last}초 동안 모든 적이 {times}배 느리게 때립니다.",
    "last": 6,
    "times": 2,
    "sign": "Terran Science Vessel",
-   "instead": "tame",
    "on": "\\x07적 공격이 느려졌습니다.\\x02 지금 밀어붙이세요!",
    "off": "적 공격이 \\x04원래대로\\x02 돌아왔습니다.",
-   "notice": "EUD를 쓰는 맵입니다."
+   "notice": "EUD를 쓰는 맵입니다.",
+   "price": 14,
+   "instead": "star"
   }
  }
 }

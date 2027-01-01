@@ -11,36 +11,36 @@
   "sight": ["camp", "towers", "gates"],
   "decor": 0.4
  },
- "seats": 4,
+ "seats": 6,
  "places": {
   "field": [48, 40, 96, 80],
   "camp": [48, 62, 10, 8],
   "core": [48, 57],
   "gates": [[10, 8, 6, 5], [84, 11, 8, 6], [10, 71, 8, 6]],
-  "towers": [[6, 85], [30, 85], [54, 85], [78, 85]]
+  "towers": [[5, 85], [19, 85], [33, 85], [47, 85], [61, 85], [75, 85]]
  },
  "mage": {"name": "정비공", "unit": "Terran Civilian", "hp": 140, "armor": 1},
  "tower": "robotics",
- "difficulty": {"level": "normal", "players": 3, "minutes": [6, 11]},
+ "difficulty": {"level": "normal", "minutes": [6, 11]},
  "foes": {
   "rat": {"name": "쥐 떼", "unit": "Zerg Zergling", "class": "small", "hp": 48, "armor": 0, "damage": 7},
   "spit": {"name": "산성 벌레", "unit": "Hunter Killer (Hydralisk)", "class": "mid", "hp": 105, "armor": 0, "damage": 14},
   "bull": {"name": "강철 멧돼지", "unit": "Zerg Ultralisk", "class": "big", "hp": 588, "armor": 1, "damage": 27},
-  "queen": {"name": "굴 파는 여왕", "unit": "Infested Kerrigan (Infested Terran)", "class": "boss", "hp": 1260, "armor": 2, "damage": 41, "reward": 6}
+  "queen": {"name": "굴 파는 여왕", "unit": "Infested Kerrigan (Infested Terran)", "class": "boss", "hp": 756, "armor": 2, "damage": 33, "reward": 6}
  },
  "rounds": [
-  {"waves": [{"foes": {"rat": 17}, "gate": 3}], "picks": 2},
-  {"waves": [{"foes": {"rat": 12}, "gate": 1}, {"foes": {"rat": 12}, "gate": 2, "after": 0}]},
-  {"waves": [{"foes": {"spit": 9}, "gate": 2}, {"foes": {"rat": 21}, "gate": 3, "after": 6}]},
-  {"waves": [{"foes": {"rat": 19}, "gate": 1}, {"foes": {"rat": 19}, "gate": 2, "after": 0}, {"foes": {"rat": 19}, "gate": 3, "after": 0}], "picks": 0},
-  {"waves": [{"foes": {"bull": 1}, "gate": 1}, {"foes": {"spit": 14}, "gate": 2, "after": 8}]},
-  {"waves": [{"foes": {"queen": 1}}, {"foes": {"rat": 28}, "gate": 3, "after": 4}]},
-  {"foes": {"rat": 21}, "waves": 5},
-  {"waves": [{"foes": {"spit": 19}, "gate": 1}, {"foes": {"spit": 19}, "gate": 2, "after": 0}]},
-  {"waves": [{"foes": {"bull": 2}, "gate": 3}, {"foes": {"rat": 33}, "gate": 1, "after": 5}, {"foes": {"rat": 33}, "gate": 2, "after": 0}]},
+  {"waves": [{"foes": {"rat": 5}, "gate": 3}], "picks": 2},
+  {"waves": [{"foes": {"rat": 4}, "gate": 1}, {"foes": {"rat": 4}, "gate": 2, "after": 0}]},
+  {"waves": [{"foes": {"spit": 3}, "gate": 2}, {"foes": {"rat": 6}, "gate": 3, "after": 6}]},
+  {"waves": [{"foes": {"rat": 6}, "gate": 1}, {"foes": {"rat": 6}, "gate": 2, "after": 0}, {"foes": {"rat": 6}, "gate": 3, "after": 0}], "picks": 0},
+  {"waves": [{"foes": {"bull": 1}, "gate": 1}, {"foes": {"spit": 4}, "gate": 2, "after": 8}]},
+  {"waves": [{"foes": {"queen": 1}}, {"foes": {"rat": 8}, "gate": 3, "after": 4}]},
+  {"foes": {"rat": 6}, "waves": 5},
+  {"waves": [{"foes": {"spit": 6}, "gate": 1}, {"foes": {"spit": 6}, "gate": 2, "after": 0}]},
+  {"waves": [{"foes": {"bull": 1}, "gate": 3}, {"foes": {"rat": 10}, "gate": 1, "after": 5}, {"foes": {"rat": 10}, "gate": 2, "after": 0}]},
   {"waves": [{"foes": {"queen": 1}, "gate": 1}, {"foes": {"queen": 1}, "gate": 2, "after": 0}]},
-  {"waves": [{"foes": {"spit": 16}, "gate": 1}, {"foes": {"spit": 16}, "gate": 2, "after": 0}, {"foes": {"spit": 16}, "gate": 3, "after": 0}]},
-  {"waves": [{"foes": {"bull": 2}, "gate": 1}, {"foes": {"bull": 1}, "gate": 2, "after": 0}, {"foes": {"queen": 1, "rat": 24}, "gate": 3, "after": 6}]}
+  {"waves": [{"foes": {"spit": 5}, "gate": 1}, {"foes": {"spit": 5}, "gate": 2, "after": 0}, {"foes": {"spit": 5}, "gate": 3, "after": 0}]},
+  {"waves": [{"foes": {"bull": 1}, "gate": 1}, {"foes": {"bull": 1}, "gate": 2, "after": 0}, {"foes": {"queen": 1, "rat": 7}, "gate": 3, "after": 6}]}
  ],
  "squads": {
   "patrol": {"name": "마린 순찰대", "weight": 3, "units": {"Terran Marine": 6, "Terran Medic": 1}},
@@ -65,7 +65,6 @@
    "delay": 0.4,
    "kill": {"small": 9, "mid": 4, "big": 1},
    "sign": "Protoss Scout",
-   "burst": true,
    "sound": "sound\\Protoss\\Templar\\pteSto00.wav"
   },
   {
@@ -107,6 +106,10 @@
  ],
  "rules": {
   "draw": "auto",
+  "magic": "caster",
+  "late": "pick",
+  "start": "ready",
+  "see_foes": true,
   "keep": true,
   "picks": 1,
   "hand": 1,
@@ -124,7 +127,9 @@
   "warn": 4,
   "wave_gap": 5,
   "rest": 4,
-  "press_time": 0.5
+  "press_time": 0.5,
+  "nuke": false,
+  "headcount": {"foes": 1.1, "boss": 1}
  },
  "sounds": {
   "boss": "sound\\Zerg\\Ultra\\ZUlRdy00.wav",
@@ -134,8 +139,8 @@
  "units": {},
  "texts": {
   "title": "\\x03랜덤 마법\\x02: 발전소 8분",
-  "description": "발전기를 8분 동안 지키세요. 부대도 마법도 랜덤, 살아남은 부대는 계속 씁니다. 1~4명.",
-  "forces": ["발전소 직원", "안내판", "지하 괴물"],
+  "description": "발전기를 8분 동안 지키세요. 부대도 마법도 랜덤, 살아남은 부대는 계속 씁니다. 1~6명.",
+  "forces": ["발전소 직원", "발전소", "지하 괴물"],
   "tower_name": "비상 장치",
   "buy_name": "랜덤 마법",
   "briefing": ["지하에서 괴물이 올라옵니다. 문은 북서쪽, 북동쪽, 서쪽 셋이고 한꺼번에 열리기도 합니다.", "라운드마다 부대가 랜덤으로 나옵니다. 살아남으면 다음 라운드에도 씁니다.", "발전기가 부서지면 집니다. {minutes}분만 버티세요."],

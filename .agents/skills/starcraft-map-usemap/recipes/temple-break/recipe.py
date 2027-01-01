@@ -32,7 +32,7 @@ import design as form  # noqa: E402
 import land  # noqa: E402
 import rules  # noqa: E402
 import world  # noqa: E402
-from design import CASTS, WALKER_FIX, Bad, Refused, Seats, gun, labs, load, mixes, named_units, scmap, stats, upgrades, used_units  # noqa: E402
+from design import CASTS, WALKER_FIX, Bad, Refused, Seats, gun, labs, load, mixes, named_units, scmap, signs, stats, upgrades, used_units  # noqa: E402
 
 import fix_names  # noqa: E402
 import spawn_spots  # noqa: E402
@@ -42,7 +42,6 @@ OWN_TECH = {10: [0], 20: [0], 19: [3], 23: [5], 25: [5], 9: [6, 7], 22: [2, 6, 7
 # 연구해야 쓰는 기술 {기술: 유닛들}. 부대에 있으면 연구된 채로 연다. 겐세이가 되는 합체(27, 31)와 버로우(러커만)는 뺀다
 TECH = {0: (0, 32), 1: (1,), 3: (2,), 5: (5,), 7: (9,), 2: (9,), 8: (12,), 9: (8,), 10: (1,), 13: (45,), 17: (45,), 15: (46,), 16: (46,), 19: (67,), 20: (67,), 21: (71,), 22: (71,),
         24: (34,), 30: (34,), 25: (60,), 11: (103,)}
-FREE_LEVEL = 3                   # 2, 3단계 요구 건물에 걸리지 않게 3단계에서 시작한다
 
 
 # --------------------------------------------------------------- CHK 고치기
@@ -85,6 +84,8 @@ def body_specs(d):
         out[u] = {"hp": max(1, v["hp"]), "shields": v["shields"], "armor": v["armor"], "time": 1, **one, **more, "name": name or d["names"].get(u)}
     for u in named_units(d):
         put(u)
+    for _, u, name in signs(d):
+        put(u, name)
     for a, b in WALKER_FIX.items():
         if a in out:                                                           # 시즈 모드는 다른 유닛 번호다. 능력치를 따로 넣어야 한다
             one = (d.get("stats") or {}).get(a, {})
@@ -102,7 +103,7 @@ def body_specs(d):
 
 def patch(cli, d):
     """무기 피해, 생산, 업그레이드, 기술을 한 번에 고친다. 모두 막고 이 맵이 쓰는 것만 연다."""
-    s, up = stats(), d["upgrade"]
+    s, up = stats(), form.ups(d)
     raw, body = read_chk(cli)
 
     def fill(name, at, size, v):
@@ -128,11 +129,11 @@ def patch(cli, d):
     fill("PUPx", 25 * 61 + 16, 45, 1)                                           # 속도, 사거리 업그레이드는 다 된 채로 시작한다
     fill("PUPx", 26 * 61, 12 * 61, 1)
     for n in upgrades(d):
-        fill("PUPx", 24 * 61 + n, 1, FREE_LEVEL + up["levels"])
-        fill("PUPx", 25 * 61 + n, 1, FREE_LEVEL)
+        fill("PUPx", 24 * 61 + n, 1, up["levels"])
+        fill("PUPx", 25 * 61 + n, 1, up["start"])
         fill("UPGx", n, 1, 0)
-        # 게임은 이미 세 번 오른 값에서 받는다. 첫 값이 ore 가 되게 뺀다
-        for k, v in enumerate((max(0, up["ore"] - FREE_LEVEL * up["step"]), up["step"], 0, 0, 30, 0)):
+        # 게임은 이미 오른 단계만큼 더한 값을 받는다. 첫 값이 ore 가 되게 시작 단계만큼 뺀다
+        for k, v in enumerate((max(0, up["ore"] - up["start"] * up["step"]), up["step"], 0, 0, 30, 0)):
             word("UPGx", 62 + k * 122 + 2 * n, v)
     fill("PTEx", 0, 26 * 44, 0)
     fill("PTEx", 26 * 44, 12 * 44, 1)
@@ -183,9 +184,8 @@ def layout(d, lobby):
         rows.append((pads["scrap"], *p["scrap"], 12, False))
         if "altar" in p and d.get("merges"):
             rows.append((pads["altar"], *p["altar"], 12, False))
-        for u in d.get("team_units") or []:
-            spot = land.image(d, t, u["at"])
-            rows.append((u["unit"], *(middle(u["unit"], *spot) if stats()[u["unit"]]["flags"] & 1 else spot), own, u["invincible"]))
+    for t, _, u, spot, safe in land.gear(d):
+        rows.append((u, *middle(u, *spot), seats.owner[t], safe))
     everyone = seats.people + seats.bots
     for n in everyone:
         x, y = where[seats.team[n]]["home"]
@@ -195,13 +195,9 @@ def layout(d, lobby):
     for b in d.get("bounty") or []:
         rows.append((b["unit"], *b["at"], 12, False))
 
-    cloaked = []
-
     def show(units, left, top):
         for u, a, b in land.group_size(units)[1]:
             rows.append((u, left + a, top + b, 12, True))
-            if stats()[u]["permanent_cloak"]:
-                cloaked.append((left + 2.5, top + 1.5))
     if lobby.styles:
         for x, (a, b, c, e) in zip(d["styles"], lobby.styles.pads):
             rows.append((pads["hall"], a, b, 12, False))
@@ -209,30 +205,33 @@ def layout(d, lobby):
     for h, room in lobby.halls.items():
         for pad, (a, b, c, e) in zip(d["halls"][h]["pads"], room.pads):
             rows.append((pads["hall"], a, b, 12, False))
-            show(pad["gives"].get("units") or {pad["show"]: 1}, c, e)
+            show(pad["gives"]["units"] if "units" in pad["gives"] else {pad["show"]: 1}, c, e)
     for r, room in lobby.rooms.items():
         for q, (a, b, c, e) in zip(d["rooms"][r], room.pads):
             sq = d["squads"][q]
             rows.append((pads["squad"], a, b, 12, False))
-            show(sq["units"] if "units" in sq else {next(iter(u)): 1 for _, u in sq["any"]}, c, e)
+            show(sq["units"] if "units" in sq else {sq["show"]: 1}, c, e)
             if sq["gas"]:
                 rows.append((labels[sq["gas"]], a + 2.2, b + .3, 12, False))
-    # 숨는 유닛의 견본이 보이게 팀마다 디텍터를 하나 띄운다. 중립 것은 사람 눈에 안 보인다
-    for x, y in dict.fromkeys(cloaked):
+    for h, room in lobby.helps.items():
+        for one, (a, b, c, e) in zip(d["helps"][h], room.pads):
+            rows.append((pads["squad"], a, b, 12, False))
+            show(one["units"], c, e)
+            rows.append((labels[one["gas"]], a + 2.2, b + .3, 12, False))
+    for x, y in land.eyes(d, lobby):
         for t in range(len(d["teams"])):
-            rows.append(("Protoss Observer", x + t * .4, y, seats.owner[t], True))
+            rows.append((form.eye(d), x + t * .4, y, seats.owner[t], True))
     if lobby.yard:
         x0, y0, _, _ = lobby.yard.box
         for i, n in enumerate(seats.people):
-            for k, u in enumerate(lobby.items):
-                rows.append((u, *middle(u, x0 + k % lobby.per * 5 + 3, y0 + (i * lobby.lines + k // lobby.per) * 4 + 2), n, True))
+            for u, x, y in lobby.items:
+                rows.append((u, x0 + x, y0 + i * 4 + y, n, True))
     # 고르는 방만 처음부터 보이게 한다. 나머지는 가 봐야 보인다
-    for room in [lobby.styles, *lobby.halls.values(), *lobby.rooms.values()]:
-        if room:
-            x, y, w, h = room.box
-            cols = max(1, round(w / 18))
-            for n in seats.people:
-                rows += [("Map Revealer", x + w * (k + .5) / cols, y + h / 2, n, False) for k in range(cols)]
+    for room in lobby.choosing():
+        x, y, w, h = room.box
+        cols = max(1, round(w / 18))
+        for n in seats.people:
+            rows += [("Map Revealer", x + w * (k + .5) / cols, y + h / 2, n, False) for k in range(cols)]
     return rows
 
 
@@ -249,7 +248,7 @@ def print_of(d):
             for i in range(24):
                 if land.covers(d, op, x0 + (i + .5) * w / 24, y0 + (j + .5) * h / 24):
                     grid.add((i, j, op["shape"] == "wall" or op.get("terrain") in (land.VOID, d["land"]["base"])))
-    flow = (len(d["teams"]), len(d["styles"]), len(d["styles"][0]["rooms"]), d["break"].get("need", 0), bool(d.get("gas")), bool(d.get("merges")), any(f["outpost"] for f in (d["break"].get("fronts") or {}).values()),
+    flow = (len(d["teams"]), len(d["styles"]), len(d["styles"][0]["rooms"]), d["break"].get("need", 0), bool(d.get("gas")), form.battles(d), bool(d.get("merges")), any(f["outpost"] for f in (d["break"].get("fronts") or {}).values()),
             tuple(sorted(k for hall in d["halls"].values() for p in hall["pads"] for k in p["gives"])))
     return texts, squads, grid, flow
 
@@ -285,7 +284,7 @@ def alike(d, paths, bad):
 
 def ground_of(cli, d, lobby, bad):
     """지형을 그리고 길을 잰다. 장식을 놓는 명령이 느려서, 같은 설계의 지형은 임시 폴더에 두었다가 다시 쓴다."""
-    parts = [d["land"], d["teams"], d["break"], d["rooms"], d["styles"], {h: len(x["pads"]) for h, x in d["halls"].items()}, labs(d)]
+    parts = [d["land"], d["teams"], d["break"], d["rooms"], d["styles"], {h: len(x["pads"]) for h, x in d["halls"].items()}, {h: len(x) for h, x in (d.get("helps") or {}).items()}, labs(d)]
     code = "".join(open(os.path.join(HERE, f), encoding="utf-8").read() for f in ("land.py",))
     kept = os.path.join(tempfile.gettempdir(), "temple-break-" + hashlib.sha1((json.dumps(parts, sort_keys=True) + code).encode()).hexdigest()[:20] + ".scx")
     if os.path.exists(kept):
@@ -431,11 +430,11 @@ def check_saved(cli, d, lobby):
 GUIDE = """설계 파일이 없습니다. 이 레시피는 정해진 맵을 만들지 않습니다. NOTES.md 의 "새 맵을 설계하는 순서" 를 따라 설계를 쓰세요. 정할 것:
   concept, dilemmas   컨셉 한 문장과 플레이어가 계속 하는 고민 두세 가지
   land                맵 크기, 타일셋, 싸움터의 길과 벽, 1팀 자리(다른 팀은 저절로 돌려 놓는다), 고르는 방이 들어갈 자리
-  teams, fill         팀 수와 자리, 컴퓨터가 빈자리만 채우는지 늘 함께 싸우는지
+  teams, fill         팀 수와 자리, 컴퓨터 없이 사람끼리인지, 컴퓨터가 빈자리를 채우는지
   break               먼저 부술 건물(없음, 앞 신전, 전진기지, 문지기)과 마지막 건물
   squads, rooms       비콘마다 나오는 부대와 그것을 놓을 방
   styles              처음에 고르는 것(경기 방식, 종족). 하나면 고르지 않는다
-  start, late, gas, halls, levels, merges, upgrade   물량, 가스, 점수로 크는 법, 합치기, 업그레이드
+  start, late, gas, helps, halls, levels, merges, upgrade   물량, 가스와 지원 유닛, 점수로 크는 법, 합치기, 업그레이드
   computer            컴퓨터의 난이도와 버릇
   names, text         모든 이름과 글
 빠진 칸이 있으면 무엇을 정해야 하는지 하나씩 알려 줍니다. examples/ 는 적는 법을 보는 곳이지 기본값이 아닙니다."""

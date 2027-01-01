@@ -17,6 +17,7 @@ import collections
 import contextlib
 import os
 import re
+import statistics
 import struct
 import sys
 
@@ -32,9 +33,7 @@ import spawn_spots  # noqa: E402
 import compare_maps  # noqa: E402
 
 FOE = "Player 8"
-STARTER, TOKEN = plan.STARTER, plan.TOKEN
 BEACONS = {"go": "Terran Beacon", "heal": "Protoss Beacon", "hire": "Zerg Beacon", "buy": "Zerg Beacon"}     # 비콘 이름은 종류마다 하나다
-OVERLORD = "Zerg Overlord"
 GEYSER = "Vespene Geyser"            # 비콘으로 파는 것의 값. 남은 양이 값이다
 ORDER = """\
 설계 파일을 --design 으로 주세요. 정해진 맵은 없습니다. 이 차례로 정합니다 (자세한 것은 NOTES.md).
@@ -76,6 +75,29 @@ def show(text: str) -> str:
 
 
 ME = '"Current Player"'
+MINE, LURKER_EGG, EGG, COCOON = "Spider Mine", "Lurker Egg", "Zerg Egg", "Mutalisk Cocoon"
+
+
+def bodies(d: dict) -> list[str]:
+    """싸움터에 하나라도 있으면 진 것이 아닌 것. 원본은 Any unit 으로 센다. 우리는 싸움터를 밝히는 리빌러도 제 것이라 갈라서 센다."""
+    sold = {d["units"][k]["unit"] for k in plan.owned(d)}
+    return ["Men"] + ["Buildings"] * bool(d["builds"]) + [MINE] * ("mines" in d["extras"]) + [LURKER_EGG] * ("Zerg Lurker" in sold) + [COCOON] * cocoons(d)
+
+
+def cocoons(d: dict) -> bool:
+    """뮤탈을 변하게 해서 파는 것이 있는가. 변하는 동안은 고치라서 Men 으로 안 세진다."""
+    return bool({d["units"][k]["unit"] for k in d["made"]} & {"Zerg Guardian", "Zerg Devourer"})
+
+
+def presets(d: dict) -> dict[tuple, int]:
+    """적이 나올 때의 (마나 퍼센트, 묻혀 있는가) -> 트리거에 적는 프리셋 번호. 디파일러는 원본처럼 마나가 가득 찬 채로 나온다."""
+    rows = sorted({look(d, f) for r in d["rounds"] for f in plan.every_foe(r)} - {(0, False)})
+    return {row: n for n, row in enumerate(rows, 1)}
+
+
+def look(d: dict, f: dict) -> tuple:
+    unit = d["units"][f["unit"]]["unit"]
+    return f.get("energy", 100 if unit.endswith("Defiler") or "(Defiler)" in unit else 0), unit == "Zerg Lurker" and f.get("move") == "stand"
 
 
 SPARE = ("free1", "free2")
@@ -90,7 +112,9 @@ def ticks(seconds: float) -> int:
 def slots(d: dict, extra_text: str = "") -> dict:
     """죽음 수를 변수로 쓰는 칸. 맵에서 태어나거나 죽을 수 있는 유닛은 피한다. 사람 칸은 그 사람의 값이고, P8 칸은 이렇게 쓴다:
     tick 아직 싸우는 사람 수, clock 순찰 박자."""
-    play = {u["unit"] for u in d["units"].values()} | {STARTER, OVERLORD, *BEACONS.values(), "Zerg Larva", "Terran Machine Shop"}
+    play = {u["unit"] for u in d["units"].values()} | {d["starter"], plan.LORD, plan.BIG_LORD, *BEACONS.values(), "Zerg Larva", "Terran Machine Shop"}
+    play |= {*d["builds"], *d["ammo"], *army.MERGE.values(), army.NUKE, army.SCARAB, army.INTERCEPTOR, "Dark Swarm", "Disruption Web", MINE, LURKER_EGG, EGG, "Terran Supply Depot", "Zerg Broodling", "Scanner Sweep"}
+    play |= {d["token"], d["sign"]} - {None, plan.TOKEN, *plan.SIGNS} | ({COCOON} if cocoons(d) else set())
     play |= {n for n, *_ in land.layout(d)} | set(re.findall(r'"([^"]+)"', extra_text))
     pool, rest, out = scmap.MapResources(in_play=play), [n for n in NEVER if n in army.stats() and n not in play], {}
     for k in ("phase", "tick", "clock", "step", "gap", "life", *SPARE):
@@ -145,6 +169,9 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
     board = {"round": lambda: f'Leader Board Resources("{esc(plan.fill(text["board"], last=last))}", ore)',
              "gas": lambda: f'Leader Board Resources("{esc(plan.fill(text["board"], last=last))}", gas)',
              "kills": lambda: f'Leader Board Kills("{esc(plan.fill(text["board"], last=last))}", "Any unit")'}
+    kinds = bodies(d)
+    first = d["start_units"]
+    STARTER, TOKEN = d["starter"], d["token"]
     see = lambda p: [f'Run AI Script("+Vi{i}")' for i in range(d["players"]) if people[i] != p]        # 트리거 주인이 그 사람의 시야를 받는다. watch 가 always 면 세력 설정이 처음부터 나눈다(build)
     foes = {f["unit"] for r in rounds for f in plan.every_foe(r)}
     out = []
@@ -153,30 +180,35 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
     for p in people:
         out.append(trig([p], ["Always()"],
                         [f'Set Alliance Status("{q}", Ally)' for q in people if q != p]
-                        + (['Run AI Script("+Vi7")'] if unseen(foes) else [])       # 숨는 적도 보인다
+                        + (['Run AI Script("+Vi7")'] if R["cloak"] == "shown" and unseen(foes) else [])       # 숨는 적도 보인다
                         + [f"Set Resources({ME}, Set To, 1, ore)", f'Set Resources({ME}, Set To, {d["start_gas"]}, gas)', goal(0)]
                         + ([board[R["board"]](), "Leaderboard Computer Players(disabled)"] if R["board"] != "none" else [])
                         + ([put("life", "Set To", R["lives"] - 1)] if R["lives"] > 1 else [])
+                        + [f'Create Unit({ME}, "{name[k]}", {n}, "muster{p[-1]}")' for k, n in first]
                         + [f'Center View("shop{p[-1]}")', say("intro", gas=d["start_gas"], last=last), show(news(0))], keep=False))
-    if unseen(plan.owned(d)):
-        out.append(trig([FOE], ["Always()"], [f'Run AI Script("+Vi{i}")' for i in range(d["players"])], keep=False))
+    # 적은 사람의 시야를 함께 본다(원본 #15). 그래서 묻힌 러커와 마인, 다크 템플러도 때린다
+    out.append(trig([FOE], ["Always()"], [f'Run AI Script("+Vi{i}")' for i in range(d["players"])], keep=False))
+    for u in sorted({name[k] for k in foes} & set(army.HANGAR)):
+        out.append(trig([FOE], ["Always()"], [f'Modify Unit Hanger Count("{FOE}", "{u}", {army.HANGAR[u]}, 0, "Anywhere")']))
 
-    lifts = [b for b in land.LIFT if b in {n for n, *_ in land.layout(d)}]
+    houses = collections.Counter(n for n, *_ in land.layout(d))
+    lifts = [b for b in land.LIFT if b in houses]
+    spell = presets(d)
     cheap = min(c["price"] for c in d["cost"].values())
-    overlords = d["room"]["zerg"] // 8
+    gone = [f'Remove Unit({ME}, "Any unit")', "Defeat()"]        # 진 사람의 건물과 부대를 치워 남은 사람에게 유닛 칸을 돌려준다
+    lord, overlords = d["homes"].get("zerg", ("", 0))
     for p in people:
         i = p[-1]
-        me, mine = [p], f'Bring({ME}, "Men", "field{i}", At least, 1)'
-        none = f'Bring({ME}, "Men", "field{i}", At most, 0)'
+        me = [p]
+        alive = [f'Bring({ME}, "{k}", "field{i}", At least, 1)' for k in kinds]         # 이 가운데 하나
+        none = [f'Bring({ME}, "{k}", "field{i}", At most, 0)' for k in kinds]           # 모두
         go = f'Bring({ME}, "{STARTER}", "go{i}", At least, 1)'
         home = f'Move Unit({ME}, "{STARTER}", All, "go{i}", "wait{i}")'
         clear = f'Bring("{FOE}", "Any unit", "field{i}", At most, 0)'
-        # 비콘으로 사기. 시민을 제자리로 보내니 한 번 밟으면 하나를 산다
+        # 비콘으로 사기. 사면 시민을 제자리로 보내니 한 번 올리면 하나만 산다. 모자라면 아무 말 없이 그대로 두고, 가스가 모이는 순간 사진다
         for k, c in enumerate(c for c in d["cost"].values() if c["at"]):
-            on, back = f'Bring({ME}, "{STARTER}", "buy{k} {i}", At least, 1)', f'Move Unit({ME}, "{STARTER}", All, "buy{k} {i}", "wait{i}")'
-            out.append(trig(me, [on, f'Accumulate({ME}, At least, {c["price"]}, gas)'],
-                            [f'Set Resources({ME}, Subtract, {c["price"]}, gas)', back] + [f'Create Unit({ME}, "{name[u]}", {n}, "muster{i}")' for u, n in c["units"]]))
-            out.append(trig(me, [on], [back, say("short", name=c["name"], price=c["price"])]))
+            out.append(trig(me, [f'Bring({ME}, "{STARTER}", "buy{k} {i}", At least, 1)', f'Accumulate({ME}, At least, {c["price"]}, gas)'],
+                            [f'Set Resources({ME}, Subtract, {c["price"]}, gas)', f'Move Unit({ME}, "{STARTER}", All, "buy{k} {i}", "wait{i}")'] + [f'Create Unit({ME}, "{name[u]}", {n}, "muster{i}")' for u, n in c["units"]]))
         # 산 유닛은 싸움터로 간다. 나는 유닛은 남의 자리로 못 간다
         if d["made"]:
             out.append(trig(me, ["Always()"], [f'Move Unit({ME}, "{name[k]}", All, "shop{i}", "muster{i}")' for k in d["made"]]))
@@ -184,18 +216,27 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
             away = [f'Move Unit({ME}, "{g}", All, "{where}{j}", "muster{i}")' for j in range(1, d["players"] + 1) if str(j) != i for where in ("field", "shop")]
             if away:
                 out.append(trig(me, ["Always()"], away))
+        # 비콘에 올리는 유닛이나 치료권이 나는 유닛이면 싸움터로 못 나가게 한다. 나가면 안 죽는 유닛이 부대로 세져 지지 않는다
+        for g, back in ((STARTER, "wait"), (TOKEN, "vault")):
+            if g and army.stats()[g]["flyer"]:
+                out.append(trig(me, ["Always()"], [f'Move Unit({ME}, "{g}", All, "{where}{j}", "{back}{i}")' for j in range(1, d["players"] + 1) for where in ("field", "shop") if str(j) != i or where == "field"]))
         # 띄운 건물과 멋대로 나간 오버로드는 제자리로
         for b in lifts:
-            out.append(trig(me, [f'Bring({ME}, "{b}", "shop{i}", At most, 0)'], [f'Move Unit({ME}, "{b}", All, "Anywhere", "shop{i}")']))
+            out.append(trig(me, [f'Bring({ME}, "{b}", "shop{i}", At most, {houses[b] - 1})'], [f'Move Unit({ME}, "{b}", All, "Anywhere", "shop{i}")']))
         if overlords:
-            out.append(trig(me, [f'Bring({ME}, "{OVERLORD}", "nest{i}", At most, {overlords - 1})'],
-                            [f'Move Unit({ME}, "{OVERLORD}", All, "Anywhere", "nest{i}")']))
+            out.append(trig(me, [f'Bring({ME}, "{lord}", "nest{i}", At most, {overlords - 1})'],
+                            [f'Move Unit({ME}, "{lord}", All, "Anywhere", "nest{i}")']))
         # 출전 전에는 앞쪽으로 못 넘어간다
         out.append(trig(me, [phase(SHOP), f'Bring({ME}, "Men", "front{i}", At least, 1)'], [say("no_cross")], keep=False))
         out.append(trig(me, [phase(SHOP)], [f'Move Unit({ME}, "Men", All, "front{i}", "muster{i}")',
                                              f'Kill Unit At Location("{FOE}", "Any unit", All, "field{i}")']))
         # 적을 만든다. SPAWN 은 한 바퀴만 간다
-        born = lambda group: [f'Create Unit("{FOE}", "{name[f["unit"]]}", {f["count"]}, "{gate(f.get("gate", "foe"), i)}")' for f in group]
+        def born(group):
+            make = lambda f: f'"{FOE}", "{name[f["unit"]]}", {f["count"]}, "{gate(f.get("gate", "foe"), i)}"'
+            return [f"Create Unit with Properties({make(f)}, {spell[look(d, f)]})" if look(d, f) in spell else f"Create Unit({make(f)})" for f in group]
+
+        # 유닛 한도가 꽉 차 하나도 못 나왔으면 깬 것으로 치지 않고 자리가 날 때까지 다시 부른다
+        out.append(trig(me, [phase(SPAWN + 1), clear], [put("phase", "Set To", SPAWN)]))
         for n, r in enumerate(rounds):
             out.append(trig(me, [phase(SPAWN), ore(n + 1)], born(r["foes"]) + sound("start")))
         out.append(trig(me, [var("phase", "At least", SPAWN), var("phase", "At most", FIGHT - 1)], [put("phase", "Add", 1)]))
@@ -212,8 +253,10 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
         out.append(trig(me, [phase(FIGHT), clear, ore(last), *all_in(last - 1)],
                         [say("won", last=last), put("phase", "Set To", DONE)] + sound("win") + (["Victory()"] if R["win"] == "race" else []), keep=False))
         if "flawless" in d["pay"]:
+            for g in goods[10:]:                     # 조건은 열여섯까지라 나머지 유닛의 죽음은 첫 유닛의 칸에 모은다
+                out.append(trig(me, [phase(FIGHT), f'Deaths({ME}, "{g}", At least, 1)'], [f'Set Deaths({ME}, "{g}", Set To, 0)', f'Set Deaths({ME}, "{goods[0]}", Add, 1)']))
             for when in [[ore(n + 1), *all_in(n)] for n in range(last - 1)] if any(late) else [[f"Accumulate({ME}, At most, {last - 1}, ore)"]]:
-                out.append(trig(me, [phase(FIGHT), clear, *when, *[f'Deaths({ME}, "{g}", Exactly, 0)' for g in goods]], [f'Set Resources({ME}, Add, {d["pay"]["flawless"]}, gas)', say("flawless", gas=d["pay"]["flawless"])]))
+                out.append(trig(me, [phase(FIGHT), clear, *when, *[f'Deaths({ME}, "{g}", Exactly, 0)' for g in goods[:10]]], [f'Set Resources({ME}, Add, {d["pay"]["flawless"]}, gas)', say("flawless", gas=d["pay"]["flawless"])]))
         for n, r in enumerate(rounds[:-1]):
             gift = r.get("reward", {})
             out.append(trig(me, [phase(FIGHT), clear, ore(n + 1), *all_in(n)],
@@ -236,9 +279,9 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
         if any(late):
             out.append(trig(me, [phase(FIGHT)], [put("gap", "Add", 1)]))
         # 전멸. 잠깐 틈을 줘서, 남겨 둔 가스로 급히 뽑은 유닛이 닿을 수 있게 한다
-        out.append(trig(me, [phase(FIGHT), mine], [put("tick", "Set To", 0)]))
-        out.append(trig(me, [phase(FIGHT), none, var("tick", "Exactly", 0)], [say("empty")]))
-        out.append(trig(me, [phase(FIGHT), none], [put("tick", "Add", 1)]))
+        out += [trig(me, [phase(FIGHT), one], [put("tick", "Set To", 0)]) for one in alive]
+        out.append(trig(me, [phase(FIGHT), *none, var("tick", "Exactly", 0)], [say("empty")]))
+        out.append(trig(me, [phase(FIGHT), *none], [put("tick", "Add", 1)]))
         fail = [("lost", [var("tick", "At least", 4)])]
         if R["limit"]:
             out.append(trig(me, [phase(FIGHT)], [put("clock", "Add", 1)]))
@@ -250,17 +293,16 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
                 out.append(trig(me, [phase(FIGHT), *when, var("life", "Exactly", left)],
                                 [f'Remove Unit At Location("{FOE}", "Any unit", All, "field{i}")', put("life", "Subtract", 1), put("phase", "Set To", SHOP),
                                  f'Set Resources({ME}, Add, {R["retry_gas"]}, gas)'] + fresh + [say(key)] * (key == "late") + [say("retry", left=left, gas=R["retry_gas"])]))
-            out.append(trig(me, [phase(FIGHT), *when], [say(key)] + sound("lose") + ["Defeat()"], keep=False))
+            out.append(trig(me, [phase(FIGHT), *when], [say(key)] + sound("lose") + gone, keep=False))
         # 유닛도 가스도 없으면 기다려도 소용없다. 만드는 중인 것까지 없을 때만 진다
-        out.append(trig(me, [phase(SHOP), mine], [put("tick", "Set To", 0)]))
-        out.append(trig(me, [phase(SHOP), f"Accumulate({ME}, At least, {cheap}, gas)"], [put("tick", "Set To", 0)]))
-        out.append(trig(me, [phase(SHOP), none, f"Accumulate({ME}, At most, {cheap - 1}, gas)", f'Command({ME}, "Zerg Egg", At most, 0)']
-                        + [f'Command({ME}, "{name[k]}", At most, 0)' for k in d["made"]][:12], [put("tick", "Add", 1)]))
-        out.append(trig(me, [phase(SHOP), var("tick", "At least", 8)], [say("broke")] + sound("lose") + ["Defeat()"], keep=False))
+        out.append(trig(me, [phase(SHOP), *none, f"Accumulate({ME}, At most, {cheap - 1}, gas)", f'Command({ME}, "{EGG}", At most, 0)'], [put("tick", "Add", 1)]))
+        out += [trig(me, [phase(SHOP), one], [put("tick", "Set To", 0)])
+                for one in (*alive, f"Accumulate({ME}, At least, {cheap}, gas)", *[f'Command({ME}, "{name[k]}", At least, 1)' for k in d["made"]])]
+        out.append(trig(me, [phase(SHOP), var("tick", "At least", 8)], [say("broke")] + sound("lose") + gone, keep=False))
         # 출전. 맨 뒤에 있어야 적이 다음 바퀴에 나온다
         start = [put("phase", "Set To", SPAWN)] + fresh + [f'Center View("muster{i}")'] + ([f'Set Deaths({ME}, "{g}", Set To, 0)' for g in goods] if "flawless" in d["pay"] else [])
-        out.append(trig(me, [phase(SHOP), go, none], [home, say("no_army")]))
-        out.append(trig(me, [phase(SHOP), go, mine], start))
+        out.append(trig(me, [phase(SHOP), go, *none], [home, say("no_army")]))
+        out += [trig(me, [phase(SHOP), go, one], start) for one in alive]
         if R["prep"]:                                 # 사는 시간이 다 되면 부대가 없어도 시작한다
             out.append(trig(me, [phase(SHOP)], [put("clock", "Add", 1)]))
             if R["prep"] > 25:
@@ -276,18 +318,21 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
                                         f'Modify Unit Shield Points({ME}, "Men", 100, 0, "field{i}")', say("healed", heal=opt["heal"])]),
                               ("hire", [f'Create Unit({ME}, "{name[opt["unit"]]}", 1, "muster{i}")',
                                         say("hired", hire=opt["hire"], name=d["units"][opt["unit"]]["name"])])):
-                on, back = f'Bring({ME}, "{STARTER}", "{kind}{i}", At least, 1)', f'Move Unit({ME}, "{STARTER}", All, "{kind}{i}", "wait{i}")'
-                out.append(trig(me, [on, f'Bring({ME}, "{TOKEN}", "vault{i}", At most, {opt[kind] - 1})'],
-                                [back, say("pass_short", heal=opt["heal"], hire=opt["hire"])]))
-                out.append(trig(me, [on], [f'Remove Unit At Location({ME}, "{TOKEN}", {opt[kind]}, "vault{i}")', back] + act))
+                # 비콘 상점과 같다. 쓰면 시민을 제자리로 보내고, 모자라면 그대로 둔다
+                out.append(trig(me, [f'Bring({ME}, "{STARTER}", "{kind}{i}", At least, 1)', f'Bring({ME}, "{TOKEN}", "vault{i}", At least, {opt[kind]})'],
+                                [f'Remove Unit At Location({ME}, "{TOKEN}", {opt[kind]}, "vault{i}")', f'Move Unit({ME}, "{STARTER}", All, "{kind}{i}", "wait{i}")'] + act))
 
     # 적 쪽. 세 바퀴마다 우리 유닛이 있는 곳으로 순찰시킨다. 순찰이라 가는 길에 만나는 것을 문다
     out.append(trig([FOE], ["Always()"], [put("clock", "Add", 1)]))
     for p in people:
         i = p[-1]
+        # 유닛이 하나도 없으면 남은 건물이나 마인으로 간다. 원본은 Any unit 의 자리로 간다
+        for k, kind in enumerate(kinds):
+            out.append(trig([FOE], [var("clock", "At least", 3), f'Bring("{p}", "{kind}", "field{i}", At least, 1)',
+                                    *[f'Bring("{p}", "{one}", "field{i}", At most, 0)' for one in kinds[:k]]], [f'Move Location("{p}", "{kind}", "field{i}", "hunt{i}")']))
         for when, unit in orders(d, p):
-            out.append(trig([FOE], [var("clock", "At least", 3), *when, f'Bring("{FOE}", "{unit}", "field{i}", At least, 1)', f'Bring("{p}", "Men", "field{i}", At least, 1)'],
-                            [f'Move Location("{p}", "Men", "field{i}", "hunt{i}")', f'Order("{FOE}", "{unit}", "field{i}", "hunt{i}", patrol)']))
+            out.append(trig([FOE], [var("clock", "At least", 3), *when, f'Bring("{FOE}", "{unit}", "field{i}", At least, 1)'],
+                            [f'Order("{FOE}", "{unit}", "field{i}", "hunt{i}", patrol)']))
         # 진 사람, 나간 사람, 처음부터 없는 사람의 자리를 치운다. 출전 시민은 사람마다 늘 하나 있다
         out.append(trig([FOE], [f'Command("{p}", "{STARTER}", At most, 0)'],
                         [f'Remove Unit At Location("{FOE}", "Any unit", All, "field{i}")', f'Remove Unit At Location("Player 12", "Men", All, "field{i}")']))
@@ -302,7 +347,7 @@ def triggers(d: dict, extra: list[str] = ()) -> str:
 
 def fill_extra(text: str, d: dict, s: dict) -> str:
     """얹는 트리거 글의 {{이름}} 을 이 맵의 값으로 바꾼다. 이름은 NOTES 의 '더 얹을 때' 에 있다."""
-    known = dict(s, foe=FOE, starter=STARTER, SHOP=SHOP, FIGHT=FIGHT, DONE=DONE, last=len(d["rounds"]),
+    known = dict(s, foe=FOE, starter=d["starter"], SHOP=SHOP, FIGHT=FIGHT, DONE=DONE, last=len(d["rounds"]),
                  people=",".join(f'"Player {i}"' for i in range(1, d["players"] + 1)))
     known.update({"unit:" + k: u["unit"] for k, u in d["units"].items()})
 
@@ -354,19 +399,43 @@ def places(d: dict) -> dict[str, tuple]:
     return out
 
 
+def lights(piece: dict, seed: int, eyes: list) -> list[tuple[int, int]]:
+    """바닥을 모두 밝히는 리빌러 자리. 아직 어두운 칸을 가장 많이 밝히는 곳부터 놓는다. 리빌러도 유닛 한도를 먹으니 적게 쓴다."""
+    dark = land.cells(piece["shape"], piece["size"], seed)
+    dark = {(a, b) for a, b in dark if a < piece["size"][0] and b < piece["size"][1]}
+    lit = lambda x, y, r: {(a, b) for a, b in dark if (a + .5 - x) ** 2 + (b + .5 - y) ** 2 <= (r - 1) ** 2}
+    for x, y, r in eyes:
+        dark -= lit(x, y, r)
+    out, spots = [], [(x, y) for y in range(2, piece["size"][1], 3) for x in range(2, piece["size"][0], 3)]
+    while len(dark) > 4:
+        best = max(spots, key=lambda c: (len(lit(*c, SIGHT)), -abs(c[0] * 2 - piece["size"][0]) - abs(c[1] * 2 - piece["size"][1])))
+        got = lit(*best, SIGHT)
+        if len(got) < 15:                            # 가장자리 몇 칸만 남았다
+            break
+        out.append(best)
+        dark -= got
+    return out
+
+
 def placed(d: dict) -> list[tuple[str, int, int, int, bool]]:
     """처음부터 놓는 유닛 (이름, 픽셀 x, y, 주인, 무적, 남은 양)."""
     out, L = [], d["land"]
+    near = [(x + w / 2, y + h / 2, army.stats()[n]["sight"]) for n, x, y, w, h in land.layout(d)]       # 상점은 건물이 제 둘레를 밝힌다
+    lamps = [lights(L["seat"], L["seed"], []) if d["rules"]["light"] == "field" else [], lights(L["shop"], L["seed"], near)]
     add = lambda name, x, y, who, safe=True, amount=0: out.append((name, round(x * 32), round(y * 32), who, safe, amount))
     for p, ((sx, sy), (ox, oy)) in enumerate(zip(L["seats"], L["shops"]), 1):
         S, seat = L["shop"], L["seat"]
-        for name, x, y, w, h in land.layout(d):
-            many = d["room"]["terran"] // 8 if name == "Terran Supply Depot" else d["room"]["protoss"] // 8 if name == "Protoss Pylon" else 1
+        yard = land.layout(d)
+        poles = [k for k, (name, *_) in enumerate(yard) if name == "Protoss Pylon"]
+        for k, (name, x, y, w, h) in enumerate(yard):
+            # 파일런이 두 구역에 서면 인구는 첫 자리에 몰고 나머지는 전기만 댄다
+            many = d["homes"]["terran"][1] if name == "Terran Supply Depot" else max(1, d["homes"].get("protoss", ("", 1))[1] - len(poles) + 1) if poles[:1] == [k] else 1
             for _ in range(many):                    # 인구 건물은 필요한 만큼 한자리에 겹쳐 놓는다
                 add(name, ox + x + w / 2, oy + y + h / 2, p)
-        for _ in range(d["room"]["zerg"] // 8):
-            add(OVERLORD, ox + S["overlords"][0], oy + S["overlords"][1], p)
-        add(STARTER, ox + S["wait"][0], oy + S["wait"][1], p)
+        lord, count = d["homes"].get("zerg", ("", 0))
+        for _ in range(count):
+            add(lord, ox + S["overlords"][0], oy + S["overlords"][1], p)
+        add(d["starter"], ox + S["wait"][0], oy + S["wait"][1], p)
         for c in d["cost"].values():                 # 비콘, 값을 보여 주는 가스통, 견본
             if c["at"]:
                 x, y = ox + c["at"][0], oy + c["at"][1]
@@ -376,17 +445,13 @@ def placed(d: dict) -> list[tuple[str, int, int, int, bool]]:
         for k in ("go", *(("heal", "hire") if d["options"].get("passes") else ())):
             add(BEACONS[k], ox + S[k][0], oy + S[k][1], p)
         if d["options"].get("passes"):               # 무엇을 하는 비콘인지 옆에 견본을 세운다
-            add("Terran Medic" if "Terran Medic" not in d["_ids"] else "Protoss Shield Battery", ox + S["heal"][0], oy + S["heal"][1] - 3, 12)
+            add(d["sign"], ox + S["heal"][0], oy + S["heal"][1] - 3, 12)
             add(d["units"][d["options"]["passes"]["unit"]]["unit"], ox + S["hire"][0], oy + S["hire"][1] - 3, 12)
         add("Start Location", ox + S["wait"][0], oy + S["wait"][1], p, False)
         # 제 상점과 제 싸움터만 밝힌다. 남의 자리와 맵의 나머지는 검게 남는다
-        for piece, at, floor in ((seat, (sx, sy), d["rules"]["light"] == "field"), (S, (ox, oy), True)):
-            shape = land.cells(piece["shape"], piece["size"], L["seed"])
-            for y in range(4, piece["size"][1] + 3, 9) if floor else ():
-                for x in range(5, piece["size"][0] + 4, 11):
-                    x_, y_ = min(x, piece["size"][0] - 1), min(y, piece["size"][1] - 1)
-                    if any((x_ + a, y_ + b) in shape for a in (-3, 0, 3) for b in (-3, 0, 3)):
-                        add("Map Revealer", at[0] + x_, at[1] + y_, p, False)
+        for at, eyes in zip(((sx, sy), (ox, oy)), lamps):
+            for x, y in eyes:
+                add("Map Revealer", at[0] + x, at[1] + y, p, False)
     x, y = L["seats"][0]
     f = L["seat"]["foe"]
     add("Start Location", x + f[0] + f[2] / 2, y + f[1] + f[3] / 2, 8, False)
@@ -395,6 +460,7 @@ def placed(d: dict) -> list[tuple[str, int, int, int, bool]]:
 
 # --- 능력치와 단추 ---
 
+QUICK = 45                            # 싸움터에 짓는 건물과 핵이 끝나는 프레임(2초쯤). 원본과 같다
 FIELDS = {"hp": 228, "shields": 228 * 5, "armor": 228 * 7, "build_time": 228 * 8, "minerals": 228 * 10, "gas": 228 * 12}
 GUNS = 228 * 16
 
@@ -406,7 +472,7 @@ def definitions(d: dict) -> dict[int, dict]:
         row = army.stats()[u["unit"]]
         c = d["made"].get(key)
         value = {"hp": u["hp"], "shields": u["shields"], "armor": u["armor"], "build_time": 15 if c else row["build_time"],
-                 "minerals": 0 if c else row["minerals"], "gas": c["price"] if c else row["gas"], "name": u["name"], "guns": {}}
+                 "minerals": 0, "gas": c["price"] if c else 0, "name": u["name"], "guns": {}}      # 미네랄은 라운드 번호라 수리에도 쓰면 안 된다
         for kind, g in army.guns(u["unit"]).items():
             value["guns"][g[f"{kind}_weapon"]] = u[f"{kind}_damage"]
         out[row["id"]] = value
@@ -414,11 +480,16 @@ def definitions(d: dict) -> dict[int, dict]:
             far = army.by_id(army.SIEGE + 1)
             out[army.SIEGE] = dict(value, guns={far["ground_weapon"]: u["siege"]})
     row = army.stats()
-    label = {STARTER: d["text"]["starter"], **{BEACONS[k]: v for k, v in d["text"]["beacons"].items()}}     # 고르면 이름이 보인다
+    for name, v in d["builds"].items():
+        out[row[name]["id"]] = {"hp": v["hp"], "shields": row[name]["shields"], "armor": row[name]["armor"], "build_time": QUICK, "minerals": 0, "gas": v["price"], "name": v["name"], "guns": {}}
+    for name, price in {**d["ammo"], **({army.NUKE: d["nuke"]} if d["nuke"] else {})}.items():
+        out[row[name]["id"]] = {"hp": row[name]["hp"], "shields": row[name]["shields"], "armor": row[name]["armor"], "build_time": QUICK if name == army.NUKE else 15,
+                                "minerals": 0, "gas": price, "name": None, "guns": {}}
+    label = {d["starter"]: d["text"]["starter"], **{BEACONS[k]: v for k, v in d["text"]["beacons"].items()}}     # 고르면 이름이 보인다
     if "price" in d["text"]:
         label[GEYSER] = d["text"]["price"]
     if d["options"].get("passes"):
-        label[TOKEN] = d["text"]["token"]
+        label[d["token"]] = d["text"]["token"]
     for name, shown in label.items():
         r = row[name]
         out[r["id"]] = {**{k: r[k] for k in ("hp", "shields", "armor", "build_time", "minerals", "gas")}, "name": shown, "guns": {}}
@@ -426,9 +497,17 @@ def definitions(d: dict) -> dict[int, dict]:
 
 
 def buttons(d: dict) -> tuple[set, dict]:
-    """(뽑을 수 있는 유닛, 한 번 하면 끝나는 업그레이드 -> (종류, 번호, 값)). 값 0 은 처음부터 끝나 있다."""
-    made = {army.stats()[d["units"][k]["unit"]]["id"] for k in d["made"]}
+    """(뽑거나 지을 수 있는 것, 한 번 하면 끝나는 업그레이드 -> (종류, 번호, 값)). 값 0 은 처음부터 끝나 있다."""
+    have = {d["units"][k]["unit"] for k in plan.owned(d)}
+    names = {d["units"][k]["unit"] for k in d["made"]} | set(d["builds"]) | set(d["ammo"]) | {v for k, v in army.MERGE.items() if k in have}
+    made = {army.stats()[n]["id"] for n in names | ({army.NUKE} if d["nuke"] else set())}
     return made, {x: (*army.EXTRAS[x][:2], price) for x, price in d["extras"].items()}
+
+
+def born(d: dict, keys) -> set[int]:
+    """그 유닛들이 연구 없이 쓰는 기술의 번호."""
+    names = {d["units"][k]["unit"] for k in keys}
+    return {n for u in names | {army.MERGE.get(u) for u in names} for n in army.BORN.get(u, ())}
 
 
 def fill_tables(table: dict, d: dict) -> None:
@@ -460,12 +539,24 @@ def fill_tables(table: dict, d: dict) -> None:
             word(upgx, 62 + column * 122 + line * 2, value)
     for p in humans:
         for line, up in lines.items():
-            pupx[p * 61 + line] = up["max"]
+            pupx[p * 61 + line], pupx[12 * 61 + p * 61 + line] = up["max"], up["start"]
         for kind, n, price in extras.values():
             book, wide_ = (ptex, 44) if kind == "tech" else (pupx, 61)
             book[p * wide_ + n], book[12 * wide_ + p * wide_ + n] = 1, int(not price)
-        if any(d["units"][k]["unit"] == "Terran Medic" for k in plan.owned(d)):
-            ptex[p * 44 + army.HEAL] = ptex[528 + p * 44 + army.HEAL] = 1
+        for n in born(d, plan.owned(d)) | ({army.SCAN} if d["comsat"] else set()):
+            ptex[p * 44 + n] = 1
+            ptex[528 + p * 44 + n] |= int(n != army.BURROW)      # 러커는 연구 없이 묻힌다. 다른 저그의 버로우는 extras.burrow 가 연다
+    # 적의 마법과 탄. 원본은 적도 모두 연구돼 있다
+    foes = {f["unit"] for r in d["rounds"] for f in plan.every_foe(r)}
+    kinds, foe = {d["units"][k]["unit"] for k in foes}, int(FOE[-1]) - 1
+    for n in born(d, foes) | {row[1] for row in army.EXTRAS.values() if row[0] == "tech" and row[4] == "magic" and kinds & set(row[2])} - {army.BURROW}:
+        ptex[foe * 44 + n] = 1
+        ptex[528 + foe * 44 + n] = int(n != army.BURROW)         # 연구까지 켜면 히드라와 저글링이 스스로 숨어 라운드가 안 끝날 수 있다
+    if kinds & set(army.HANGAR):
+        for u in kinds & set(army.HANGAR):                       # 탄을 못 만드는 주인의 리버는 트리거로도 안 채워진다(coop-escape 가 게임에서 겪었다)
+            puni[foe * 228 + army.stats()[army.AMMO[u][0]]["id"]] = 1
+        for n in (36, 43):
+            pupx[foe * 61 + n] = pupx[12 * 61 + foe * 61 + n] = 1
     for kind, n, price in extras.values():
         if price:
             book, wide_, start = (tecx, 44, 44) if kind == "tech" else (upgx, 61, 62)
@@ -483,22 +574,23 @@ def sections(blob: bytes) -> list:
     return out
 
 
-REVEALER, SIGHT = 101, 10             # Map Revealer 의 유닛 번호와 보이는 반지름(타일)
+SIGHT = 10                            # Map Revealer 가 보이는 반지름(타일)
 
 
 def seen(path: str) -> dict[int, float]:
-    """저장된 맵에서 사람마다 처음부터 리빌러로 보이는 넓이의 비율. 세력(FORC)이 시야를 나누면 같은 편의 것도 본다."""
+    """저장된 맵에서 사람마다 처음부터 리빌러와 제 건물로 보이는 넓이의 비율. 세력(FORC)이 시야를 나누면 같은 편의 것도 본다."""
     t = compare_maps.load(path)
     w, h = struct.unpack("<HH", t["DIM "][:4])
     people = [p for p in range(8) if t["OWNR"][p] == 6]
-    own: dict = {p: set() for p in people}
+    own, done = {p: set() for p in people}, set()
     for at in range(0, len(t["UNIT"]) - 35, 36):
         x, y, unit = struct.unpack_from("<HHH", t["UNIT"], at + 4)
         who = t["UNIT"][at + 16]
-        if unit == REVEALER and who in own:
-            X, Y = x // 32, y // 32
-            own[who] |= {(a, b) for a in range(max(0, X - SIGHT), min(w, X + SIGHT + 1)) for b in range(max(0, Y - SIGHT), min(h, Y + SIGHT + 1))
-                         if (a - X) ** 2 + (b - Y) ** 2 <= SIGHT ** 2}
+        if who in own and (who, x, y) not in done:
+            X, Y, R = x // 32, y // 32, army.by_id(unit)["sight"]
+            done.add((who, x, y))
+            own[who] |= {(a, b) for a in range(max(0, X - R), min(w, X + R + 1)) for b in range(max(0, Y - R), min(h, Y + R + 1))
+                         if (a - X) ** 2 + (b - Y) ** 2 <= R ** 2}
     side, flags = t["FORC"][:8], t["FORC"][16:20]
     friends = lambda p: [q for q in people if q == p or side[q] == side[p] and flags[side[p]] & 8]
     return {p + 1: len(set().union(*(own[q] for q in friends(p)))) / (w * h) for p in people}
@@ -512,6 +604,7 @@ def differences(path: str, d: dict) -> list[str]:
     def same(what, want, got):
         if want != got:
             out.append(f"{what}: 설계 {want}, 맵 {got}")
+    same("동맹 승리(먼저 깬 사람이 이기면 꺼야 한다)", d["rules"]["win"] != "race", bool(t["FORC"][16 + t["FORC"][0]] & 4))
     same("남의 시야를 처음부터 봄(watch)", d["rules"]["watch"] == "always", bool(t["FORC"][16 + t["FORC"][0]] & 8))
     for key, u in d["units"].items():
         n = army.stats()[u["unit"]]["id"]
@@ -524,17 +617,17 @@ def differences(path: str, d: dict) -> list[str]:
         if key in d["made"]:
             same(f"{key} 값", (0, d["made"][key]["price"]), (word(unix, 2280 + n * 2), word(unix, 2736 + n * 2)))
     for p in range(d["players"]):
-        same(f"{p + 1}번 사람이 뽑는 유닛", {army.stats()[d["units"][k]["unit"]]["id"] for k in d["made"]},
+        same(f"{p + 1}번 사람이 뽑는 유닛", buttons(d)[0],
              {n for n in range(228) if t["PUNI"][p * 228 + n]})
         for line, up in d["lines"].items():
-            same(f"강화 {line} 끝 단계", up["max"], t["PUPx"][p * 61 + line])
+            same(f"강화 {line} 시작과 끝 단계", (up["start"], up["max"]), (t["PUPx"][12 * 61 + p * 61 + line], t["PUPx"][p * 61 + line]))
     for line, up in d["lines"].items():
         same(f"강화 {line} 값", (0, up["price"], up["more"]), (upx := t["UPGx"], (upx[line], word(upx, 62 + 244 + line * 2), word(upx, 62 + 366 + line * 2)))[1])
     made: collections.Counter = collections.Counter()
     for at in range(0, len(t["TRIG"]) - 2399, 2400):
         for k in range(64):
             act = t["TRIG"][at + 320 + k * 32:at + 352 + k * 32]
-            if act[26] == 44 and struct.unpack_from("<I", act, 16)[0] == 7:
+            if act[26] in (44, 11) and struct.unpack_from("<I", act, 16)[0] == 7:
                 made[struct.unpack_from("<H", act, 24)[0], act[27]] += 1
     want: collections.Counter = collections.Counter()
     for r in d["rounds"]:
@@ -607,7 +700,7 @@ def more_places(rows: list[str], d: dict) -> dict:
 
 
 def more_units(rows: list[str], d: dict) -> list[tuple]:
-    """--extra-unit 유닛@x,y,주인 (타일, 주인은 1~6 이나 12). 가스통이나 미네랄은 뒤에 =남은양 을 붙인다"""
+    """--extra-unit 유닛@x,y,주인 (타일, 주인은 1~7 이나 12). 가스통이나 미네랄은 뒤에 =남은양 을 붙인다"""
     out = []
     for row in rows:
         m = re.fullmatch(r"(.+)@(\d+),(\d+),(\d+)(?:=(\d+))?", row)
@@ -617,6 +710,21 @@ def more_units(rows: list[str], d: dict) -> list[tuple]:
     return out
 
 
+ROOM = 1700                           # 게임이 한꺼번에 담는 유닛. 넘으면 적도 산 유닛도 안 나온다
+FULL = .95
+
+
+def packed(d: dict, got: dict) -> tuple[list[str], str]:
+    """(거절할 것, 잰 값). 자리가 다 찬 판에서 모두 살아 같은 라운드를 한꺼번에 싸우면 유닛이 몇이 되는가. 가장 많이 쌓는 방식의 가장 많은 라운드로 본다."""
+    fixed = sum(army.bulk(n) + 3 * (n == "Zerg Hive") for n, *_ in placed(d) if n != "Start Location")
+    # 몇 판밖에 못 간 라운드는 잘된 판만 남아 부풀려지니 네 판 넘게 간 것만 본다
+    most = {(k, n): statistics.mean(here) for k, rows in got.items() for n in range(len(d["rounds"])) if len(here := [r["crowd"][n] for r in rows if n in r["crowd"]]) >= 4}
+    way = max(most, key=most.get)
+    whole = fixed + d["players"] * most[way]
+    line = f"유닛 수: 처음에 {fixed}, {d['players']}명이 모두 살아 {way[1] + 1}라운드를 함께 싸울 때 {whole:.0f} (한 사람의 부대와 적 {most[way]:.0f}, '{way[0]}'). 게임 한도 {ROOM}"
+    return [f"{line}. 한도의 {FULL:.0%} 를 넘습니다. 싼 유닛의 값을 올리거나, 적의 수나 supply 를 줄이세요"] if whole > FULL * ROOM else [], line
+
+
 def build(d: dict, out: str, extra: list[str] = (), spots: dict | None = None, units_more: list = ()) -> dict:
     """검사를 거친 설계로 맵을 만든다. 난이도는 부르는 쪽이 먼저 잰다."""
     if not out.lower().endswith(".scx"):
@@ -624,7 +732,6 @@ def build(d: dict, out: str, extra: list[str] = (), spots: dict | None = None, u
     why = faults(d)
     if why:
         raise plan.Rejected(why)
-    d["_ids"] = {u["unit"] for u in d["units"].values()}
     work, chk = out + ".making.scx", out + ".making.chk"
     n, last = d["players"], len(d["rounds"])
     try:
@@ -636,12 +743,16 @@ def build(d: dict, out: str, extra: list[str] = (), spots: dict | None = None, u
         for f, key in ((1, "players"), (2, "foes")):
             # 새 맵은 세력끼리 시야를 나눈다. 처음부터 남의 싸움을 보여 주기로 한 설계만 켜 둔다
             see = "on" if f == 1 and d["rules"]["watch"] == "always" else "off"
-            cli.edit("force", "set", work, str(f), "--name", d["text"]["forces"][key], "--random-allies", "off", "--shared-vision", see)
+            cli.edit("force", "set", work, str(f), "--name", d["text"]["forces"][key], "--random-allies", "off", "--shared-vision", see,
+                     "--allied-victory", "off" if d["rules"]["win"] == "race" else "on")
         for name, box in {**places(d), **(spots or {})}.items():
             cli.edit("location", "add", work, *map(str, box), "--name", name)
         cli.edit("unitdef", "sync-weapons", work, cli.install)
         for number, v in definitions(d).items():
-            cli.edit("unitdef", "set", work, str(number), "--name", v["name"])
+            if v["name"]:
+                cli.edit("unitdef", "set", work, str(number), "--name", v["name"])
+        for (energy, dug), n in presets(d).items():             # CLI 는 0부터, 트리거는 1부터 센다
+            cli.edit("preset", "set", work, str(n - 1), "--clear", *(("--energy", str(energy)) if energy else ()), *(("--burrowed", "on") if dug else ()))
         cli.run("chk", work, chk)
         with open(chk, "rb") as f:
             parts = sections(f.read())
@@ -657,11 +768,9 @@ def build(d: dict, out: str, extra: list[str] = (), spots: dict | None = None, u
                 f.write(name.encode("latin1") + struct.pack("<i", len(body)) + body)
         os.unlink(work)
         cli.run("roundtrip", chk, work)
-        extras = set(land.addons(d).items())
         for k, (u, x, y, who, *_) in enumerate(units):       # 애드온은 본 건물에 이어야 쓸 수 있다
-            for main_, more in extras:
-                if u == main_ and units[k + 1][0] == more:
-                    cli.edit("unit", "link", work, str(k), str(k + 1), "--addon")
+            if u in land.ADDON and k + 1 < len(units) and units[k + 1][0] in land.ADDON[u]:
+                cli.edit("unit", "link", work, str(k), str(k + 1), "--addon")
         cli.apply_triggers(triggers(d, extra))
         cli.apply_briefing(briefing(d))
         moved = spawn_spots.nudge(work)
@@ -740,10 +849,12 @@ def main(argv=None) -> int:
         got = campaign.survey(d)
         print(campaign.table(d, got))
         why, look = campaign.problems(d, got)
+        over, line = packed(d, got)
+        print(line)
         for line in look:
             print("알림:", line)
-        if why:
-            raise plan.Rejected({"난이도와 고르는 재미": why})
+        if why or over:
+            raise plan.Rejected({"난이도와 고르는 재미": why, "유닛 한도": over})
         print("걸리는 것이 없습니다.")
         if args.out:
             note = build(d, args.out, extra, spots, units_more)

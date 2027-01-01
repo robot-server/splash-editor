@@ -14,7 +14,7 @@
  "land": {
   "size": [
    128,
-   96
+   128
   ],
   "tileset": 4,
   "base": "Water",
@@ -164,16 +164,16 @@
   ],
   "place": {
    "core": [
-    9,
-    68
+    14,
+    56
    ],
    "home": [
-    20,
-    68
+    10,
+    80
    ],
    "scrap": [
-    8,
-    86
+    7,
+    68
    ],
    "altar": [
     24,
@@ -218,6 +218,12 @@
     0,
     128,
     38
+   ],
+   [
+    0,
+    96,
+    128,
+    32
    ]
   ],
   "lobby_base": "없음",
@@ -230,28 +236,28 @@
  "teams": [
   {
    "name": "표범 부대",
-   "humans": 3,
-   "computers": 1
+   "humans": 4,
+   "computers": 0
   },
   {
    "name": "악어 부대",
-   "humans": 3,
-   "computers": 1
+   "humans": 4,
+   "computers": 0
   }
  ],
- "fill": "always",
+ "fill": "none",
  "break": {
   "core": {
    "unit": "Xel'Naga Temple",
-   "hp": 45000,
+   "hp": 12000,
    "shields": 0,
    "armor": 2
   },
   "fronts": {
    "tower": {
     "unit": "Protoss Photon Cannon",
-    "hp": 4000,
-    "shields": 2000,
+    "hp": 2500,
+    "shields": 800,
     "armor": 1,
     "damage": 25,
     "outpost": false,
@@ -260,7 +266,7 @@
    },
    "thorn": {
     "unit": "Zerg Sunken Colony",
-    "hp": 7000,
+    "hp": 4000,
     "shields": 0,
     "armor": 2,
     "damage": 35,
@@ -277,8 +283,7 @@
    "units": {
     "Zerg Zergling": 9
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "g_2": {
    "name": "질럿 2, 히드라 1",
@@ -286,8 +291,7 @@
     "Protoss Zealot": 2,
     "Zerg Hydralisk": 1
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "g_3": {
    "name": "마린 4, 메딕 1",
@@ -295,8 +299,7 @@
     "Terran Marine": 4,
     "Terran Medic": 1
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "g_4": {
    "name": "골리앗 2, 벌처 1",
@@ -304,24 +307,21 @@
     "Terran Goliath": 2,
     "Terran Vulture": 1
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "g_5": {
    "name": "드라군 3",
    "units": {
     "Protoss Dragoon": 3
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "k_1": {
    "name": "뮤탈 3",
    "units": {
     "Zerg Mutalisk": 3
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "k_2": {
    "name": "레이스 2, 마린 2",
@@ -329,8 +329,7 @@
     "Terran Wraith": 2,
     "Terran Marine": 2
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "k_3": {
    "name": "스카우트 1, 드라군 1",
@@ -338,8 +337,7 @@
     "Protoss Scout": 1,
     "Protoss Dragoon": 1
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "k_4": {
    "name": "커세어 2, 저글링 5",
@@ -347,8 +345,7 @@
     "Protoss Corsair": 2,
     "Zerg Zergling": 5
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "k_5": {
    "name": "뮤탈 1, 히드라 3",
@@ -356,8 +353,7 @@
     "Zerg Mutalisk": 1,
     "Zerg Hydralisk": 3
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "gg_1": {
    "name": "울트라 3, 저글링 4",
@@ -365,8 +361,7 @@
     "Zerg Ultralisk": 3,
     "Zerg Zergling": 4
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "gg_2": {
    "name": "질럿 3, 아칸 1",
@@ -374,8 +369,7 @@
     "Protoss Zealot": 3,
     "Protoss Archon": 1
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "gg_3": {
    "name": "마린 10, 메딕 3",
@@ -383,8 +377,7 @@
     "Terran Marine": 10,
     "Terran Medic": 3
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "gg_4": {
    "name": "탱크 3, 골리앗 2",
@@ -392,32 +385,28 @@
     "Terran Siege Tank (Tank Mode)": 3,
     "Terran Goliath": 2
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "gg_5": {
    "name": "드라군 7",
    "units": {
     "Protoss Dragoon": 7
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "kk_1": {
    "name": "뮤탈 8",
    "units": {
     "Zerg Mutalisk": 8
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "kk_2": {
    "name": "배틀크루저 2",
    "units": {
     "Terran Battlecruiser": 2
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "kk_3": {
    "name": "캐리어 1, 질럿 2",
@@ -425,8 +414,7 @@
     "Protoss Carrier": 1,
     "Protoss Zealot": 2
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "kk_4": {
    "name": "가디언 3, 저글링 6",
@@ -434,8 +422,7 @@
     "Zerg Guardian": 3,
     "Zerg Zergling": 6
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   },
   "kk_5": {
    "name": "스카우트 3, 히드라 3",
@@ -443,8 +430,7 @@
     "Protoss Scout": 3,
     "Zerg Hydralisk": 3
    },
-   "gas": 0,
-   "computer": true
+   "gas": 0
   }
  },
  "rooms": {
@@ -481,7 +467,7 @@
   {
    "name": "지상군",
    "note": "문지기를 몸으로 뚫습니다",
-   "show": "Zerg Ultralisk",
+   "show": "Devouring One (Zergling)",
    "rooms": [
     "ground1",
     "ground2"
@@ -490,7 +476,7 @@
   {
    "name": "공중군",
    "note": "길을 무시하고 옆을 칩니다",
-   "show": "Protoss Scout",
+   "show": "Mojo (Scout)",
    "rooms": [
     "air1",
     "air2"
@@ -498,41 +484,42 @@
   }
  ],
  "start": {
-  "count": 2,
-  "max": 6,
-  "respawn": 4
+  "count": 1,
+  "max": 7
  },
  "halls": {
   "camp": {
    "name": "막사",
    "pads": [
     {
-     "name": "물량",
-     "show": "Terran Marine",
+     "name": "부대 하나 더",
+     "show": "Jim Raynor (Marine)",
      "gives": {
       "count": 1
-     }
+     },
+     "note": "한 번에 고르는 수가 늘어납니다"
     },
     {
      "name": "업그레이드 돈 250",
-     "show": "Terran SCV",
+     "show": "Zerg Drone",
      "gives": {
       "ore": 250
-     }
+     },
+     "note": "공격이나 방어를 올릴 돈입니다"
     }
    ]
   }
  },
  "levels": [
   {
-   "points": 2000,
+   "points": 4000,
    "times": 3,
    "halls": [
     "camp"
    ]
   },
   {
-   "points": 4000,
+   "points": 8000,
    "times": 1,
    "halls": [
     "camp"
@@ -542,14 +529,14 @@
    }
   },
   {
-   "points": 7000,
+   "points": 14000,
    "times": 5,
    "halls": [
     "camp"
    ]
   },
   {
-   "points": 12000,
+   "points": 24000,
    "times": 20,
    "halls": [
     "camp"
@@ -569,7 +556,6 @@
   }
  ],
  "upgrade": {
-  "levels": 8,
   "ore": 125,
   "step": 25
  },
@@ -582,23 +568,6 @@
    "scrap": "Terran Flag Beacon",
    "altar": "Protoss Flag Beacon"
   }
- },
- "computer": {
-  "level": "보통",
-  "smart": 0.8,
-  "delay": 0,
-  "gather": 4,
-  "think": 4,
-  "defend": 4,
-  "retreat": [
-   [
-    2,
-    6
-   ]
-  ],
-  "hold": 10,
-  "regroup": 3,
-  "extra": 0
  },
  "names": {
   "Zerg Zergling": "저글링",
@@ -639,13 +608,18 @@
   "Terran Armory": "테란 기계 공방",
   "Zerg Evolution Chamber": "저그 지상 공방",
   "Zerg Spire": "저그 공중 공방",
-  "Protoss Photon Cannon": "문지기 포탑"
+  "Protoss Photon Cannon": "문지기 포탑",
+  "Protoss Templar Archives": "템플러 아카이브",
+  "Protoss Fleet Beacon": "플릿 비콘",
+  "Terran Science Facility": "사이언스 퍼실리티",
+  "Zerg Hive": "하이브"
  },
  "text": {
   "goal": "\u0003밀림 문지기\u0002\n문지기 \u0004{need}개\u0002를 부수면 \u0004{core}\u0002의 무적이 풀립니다.\n\u0007상대 {core}을 부수면 승리\n\u0006우리 {core}이 부서지면 패배",
   "briefing": [
    "지상군과 공중군 가운데 하나를 맡습니다. 팀원과 나눠 맡으면 좋습니다.",
-   "문지기는 가까이 온 적을 쏩니다. 넷 가운데 셋만 부수면 됩니다."
+   "문지기는 가까이 온 적을 쏩니다. 넷 가운데 셋만 부수면 됩니다.",
+   "네 명씩 두 편이 겨룹니다. 컴퓨터는 없습니다."
   ],
   "start": "\u0004{team}\u0002입니다. \u0003문지기\u0002부터 뚫으세요.",
   "pick_style": "\u0003맡을 부대를 고르세요.",
@@ -661,7 +635,6 @@
   "points": "\u0007문지기 점수 +{points}",
   "unlocked": "\u0003{team} {core}의 무적이 풀렸습니다!",
   "merged": "\u0007{name}\u0002로 합쳤습니다.",
-  "seat": "\u0004{seat}번\u0002 자리는 컴퓨터가 맡습니다.",
   "out": "\u0006{team}의 신전이 무너졌습니다.",
   "win": "\u0007승리!",
   "lose": "\u0006패배.",
@@ -669,10 +642,8 @@
   "tips": [
    "\u0003도움말\u0002: 저글링 \u0004여섯\u0002이나 뮤탈 \u0004셋\u0002을 합치는 곳에 모으면 영웅이 됩니다."
   ],
-  "late": "\u0006해가 집니다.\u0002 부대를 잃으면 \u0004{seconds}초\u0002 뒤에 다시 짭니다."
- },
- "late": {
-  "minutes": 14,
-  "respawn": 30
+  "left": "보급병이 \u0003{hall}\u0002에서 기다립니다.",
+  "ore": "\u0007보급 돈\u0002을 받았습니다. 화면에 보이는 \u0003내 건물\u0002에서 쓰세요.",
+  "alone": "\u0004{team}\u0002가 비어 있습니다. 사람이 들어와야 싸움이 됩니다."
  }
 }

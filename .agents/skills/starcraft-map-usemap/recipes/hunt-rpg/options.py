@@ -3,10 +3,9 @@
 supplies  사 두고 쓰는 소모품. 강화 점수로 사서 배에 두었다가, 쓰는 자리로 보내면 어디에 있든 듣는다
 mates     동료 고용. 강화 점수로 사고, 영웅 곁을 못 떠나며, 영웅이 죽으면 함께 사라진다
 
-값을 치르는 돈은 강화 점수(미네랄)다. 번 점수는 경험치로 세고, 여기서 쓴 점수는 owed 에 따로 센다. 살 때
-경험치를 빼지 않으므로 강화 점수가 두 번 나오거나 진화가 늦어지지 않는다. 강화 점수를 다 받고 진화도 끝난 뒤에
-더 번 경험치는 owed 만큼만 강화 점수로 되돌려 준다. 그래서 강화를 모두 더한 수는 뼈대와 같고, 많이 샀다고 판이
-막히지도 않는다. 되돌릴 때는 경험치를 빼지만 어느 문턱보다도 높은 데서만 빼서 이미 센 것이 달라지지 않는다.
+값을 치르는 돈은 강화 점수(미네랄)다. 살 때 경험치를 빼지 않으므로 진화가 늦어지지 않는다. 강화 점수는 경험치가
+오르는 동안 끝없이 나오니 많이 샀다고 판이 막히지도 않는다.
+비콘에 서 있는데 점수가 모자라면 아무 일도 안 하고 그대로 둔다. 모이는 순간 사지고, 사면 배 앞으로 돌려보낸다.
 """
 from __future__ import annotations
 
@@ -17,15 +16,13 @@ import re
 import pieces as P
 
 ME = "Current Player"
-# 소모품을 나타내는 유닛. 무기도 일꾼 단추도 합체도 없고, 두면 제자리에 서 있는 것만 골랐다
-CARRIERS = ("Protoss Dark Archon", "Zerg Defiler", "Unclean One (Defiler)", "Terran Civilian")
 BEACONS = ("Zerg Beacon", "Terran Beacon", "Protoss Beacon")
 ROOM = 4                      # 쓰는 자리와 보관하는 자리 둘레로 소모품이 돌아다닐 칸
-DONE = 9                      # order 의 끝자리: 샀거나 거절당했다. 자리를 벗어나야 다시 산다
+DONE = 9                      # order 의 끝자리: 샀거나 다 차서 못 샀다. 자리를 벗어나야 다시 산다
 
 KINDS = {
-    "supplies": ({"bag", "use", "beacon", "sign", "max", "rest", "items", "text"}, ("guide", "goal", "bought", "poor", "full", "back", "rest")),
-    "mates": ({"beacon", "sign", "leash", "kinds", "text"}, ("guide", "goal", "bought", "poor", "full", "back"))}
+    "supplies": ({"bag", "use", "beacon", "sign", "max", "rest", "items", "text"}, ("guide", "goal", "bought", "full", "rest")),
+    "mates": ({"beacon", "sign", "leash", "kinds", "text"}, ("guide", "goal", "bought", "full"))}
 ITEM = {"id", "effect", "unit", "name", "price", "pad", "used"}
 CALL = {"unit", "name", "hp", "armor", "damage", "shields", "count", "seconds", "over"}
 KIND = {"id", "unit", "name", "hp", "armor", "damage", "shields", "price", "max", "pad"}
@@ -91,16 +88,11 @@ def places(design: dict) -> list[str]:
     return out + ["store"] * bool(design["disk"].get("carry")) + ["home"] * (design["finale"]["kind"] in ("return", "hold"))
 
 
-def full(design: dict) -> int:
-    """강화 점수도 다 받고 진화도 끝난 경험치. 이보다 더 번 것만 되돌려 주는 데 쓴다."""
-    return max(design["growth"]["points"] * design["growth"]["point_every"], *design["growth"]["evolve"], 0)
-
-
 def slots(design: dict) -> list[str]:
     """사람마다 따로 적는 값의 이름."""
     if not on(design):
         return []
-    return (["order", "owed"] + ["quiet"] * bool(items(design)) + [f"called {i['id']}" for i in calls(design)]
+    return (["order"] + ["quiet"] * bool(items(design)) + [f"called {i['id']}" for i in calls(design)]
             + [f"on {p}" for p in places(design)])
 
 
@@ -209,9 +201,10 @@ def shape(design: dict) -> list[str]:
                 words(at, item, ("name", "used"))
                 if item["effect"] not in ("heal", "call"):
                     bad.append(f"{at}.effect: heal(다 낫는다)이나 call(잠깐 싸울 병력이 곁에 나온다)로 적으세요")
-                if item["unit"] not in CARRIERS:
-                    bad.append(f"{at}.unit: {item['unit']} 은 소모품을 나타낼 유닛으로 못 씁니다. 무기나 일꾼 단추가 있거나 저 혼자 "
-                               f"돌아다닙니다. 쓸 수 있는 것: {', '.join(CARRIERS)}")
+                import design as D        # design 이 이 파일을 먼저 읽으니 쓸 때 가져온다
+                why = D.barred(item["unit"], "token")
+                if why:
+                    bad.append(f"{at}.unit: {item['unit']} 은 소모품을 나타낼 유닛으로 못 씁니다. {why}. 대신 쓸 만한 것: {D.nearest('token')}")
                 if called and fields(f"{at}.call", item["call"], CALL, ("damage", "shields")):
                     body(f"{at}.call", item["call"])
                     number(f"{at}.call", item["call"], "count", 1, 4)
@@ -252,7 +245,7 @@ def bag(design: dict) -> tuple[int, int, int, int]:
     return min(a[0], b[0]) - ROOM + 1, min(a[1], b[1]) - ROOM + 1, max(a[0], b[0]) + ROOM, max(a[1], b[1]) + ROOM
 
 
-def clash(design: dict, stats: dict, known: dict) -> list[str]:
+def clash(design: dict, stats: dict) -> list[str]:
     """뼈대나 다른 항목과 부딪치는 것. 유닛 종류와 무기가 겹치는지는 design.parts 가 함께 본다."""
     opt, bad, ship, grow = on(design), [], design["ship"], design["growth"]
     if not opt:
@@ -263,10 +256,6 @@ def clash(design: dict, stats: dict, known: dict) -> list[str]:
             if row["price"] > grow["points"] / 3:
                 bad.append(f"{ways[key]} {row['id']}: 값이 {row['price']}점인데 한 판에 받는 강화 점수가 {grow['points']}점뿐입니다. "
                            "3분의 1 아래로 낮추세요")
-    for where, spec, _ in followers(design):
-        name = spec["unit"]
-        if name in stats and (name not in known or stats[name]["flyer"]):
-            bad.append(f"{where}: {name} 은 못 씁니다. data/units.json 의 지상 유닛에서 고르세요. 나는 동료는 성큰이 못 때려 혼자 다 부숩니다")
     if sum(k["max"] for k in kinds(design)) > 3:
         bad.append("options.mates: 한 사람이 거느리는 동료는 모두 더해 3명까지입니다")
     for i in calls(design):
@@ -358,11 +347,12 @@ class Shop:
         for text, kw in lines(self.g):
             self.add(self.people, self.ready, [self.tell(text["guide"], **kw)], keep=False)
 
-    def track(self, bodies):
+    def track(self, bodies, clear=True):
         """영웅만 골라 어디 있는지 적고, near 로케이션을 영웅에게 붙인다. bodies: (직업 번호, 단계, 유닛, 나는가)."""
         if not self.watched:
             return
-        self.add(self.people, ["Always()"], [self.put(f"on {p}", "Set To", 0) for p in places(self.g)])
+        if clear:
+            self.add(self.people, ["Always()"], [self.put(f"on {p}", "Set To", 0) for p in places(self.g)])
         for n, k, unit, flyer in bodies:
             mine = [*self.ready, self.my("class", "Exactly", n), self.my("stage", "Exactly", k)]
             if followers(self.g):
@@ -391,18 +381,11 @@ class Shop:
                 self.add(self.people, stand + [coins("At least", g["price"]), self.has(unit, "Exactly", j)],
                          [f'Create Unit("{ME}", "{unit}", 1, "{g["spot"]}")', self.put("order", "Set To", 10 * m + j)])
                 self.add(self.people, [order(10 * m + j), self.has(unit, "At least", j + 1)],
-                         [f'Set Resources("{ME}", Subtract, {g["price"]}, ore)', self.put("owed", "Add", g["price"]), self.put("order", "Set To", 10 * m + DONE)]
+                         [f'Set Resources("{ME}", Subtract, {g["price"]}, ore)', f'Move Unit("{ME}", "Men", All, "{shop}", "start")', self.put("order", "Set To", 10 * m + DONE)]
                          + [f'Set Invincibility("{ME}", "{unit}", "Anywhere", enable)'] * g["safe"] + [self.tell(g["text"]["bought"], **kw)])
                 self.add(self.people, [order(10 * m + j), self.away(shop), self.has(unit, "At most", j)], [self.put("order", "Set To", 0)])
-            for when, key in ((self.has(unit, "At least", g["max"]), "full"), (coins("At most", g["price"] - 1), "poor")):
-                self.add(self.people, stand + [when], [self.put("order", "Set To", 10 * m + DONE), self.tell(g["text"][key], **kw)])
+            self.add(self.people, stand + [self.has(unit, "At least", g["max"])], [self.put("order", "Set To", 10 * m + DONE), self.tell(g["text"]["full"], **kw)])
             self.add(self.people, [order(10 * m + DONE), self.away(shop)], [self.put("order", "Set To", 0)])
-        if on(self.g):
-            every, text = self.g["growth"]["point_every"], lines(self.g)[0][0]["back"]
-            self.add(self.people, [*self.ready, self.my("owed", "At least", 1),
-                                   f'Score("{ME}", Kills and razings, At least, {full(self.g) + every})'],
-                     [f'Set Score("{ME}", Subtract, {every}, Kills)', self.put("owed", "Subtract", 1),
-                      f'Set Resources("{ME}", Add, 1, ore)', self.tell(text)])
 
     def spend(self):
         """쓰는 자리에 넣은 소모품이 듣는다. 한 번 쓰면 rest 초 동안은 도로 내보낸다."""

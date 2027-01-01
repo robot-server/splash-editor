@@ -25,9 +25,10 @@ from common import CYCLE, FOE, HERE, SIDE, RecipeError, install, scmap, unit_tab
 
 EXAMPLES = {os.path.basename(p)[:-5]: p for p in sorted(glob.glob(os.path.join(HERE, "examples", "*.json")))}
 MINE, STATION, SNOW, SWARM = (EXAMPLES[k] for k in ("mine-town", "space-station", "snow-mountain", "desert-swarm"))
-QUIET = {"Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points", "Minimap Ping", "Preserve Trigger", "Play WAV", "Order", "Set Invincibility", "Run AI Script At Location"}
+QUIET = {"Set Alliance Status", "Run AI Script", "Center View", "Set Mission Objectives", "Leaderboard Computer Players", "Leader Board Points", "Minimap Ping", "Preserve Trigger", "Play WAV", "Order", "Set Invincibility", "Run AI Script At Location", "Modify Unit Hanger Count"}
 HOME = {"arrive", "exchange", "heal", "hero", "draw", "merge", "jump"}
 MARK = "※"
+HUTS = ("Terran Supply Depot", "Terran Missile Turret", "Terran Bunker")
 
 
 def plan_of(path, change=None, **more):
@@ -581,16 +582,16 @@ class Parts(unittest.TestCase):
         """SCV 는 시작 구역으로 나오고, 지을 수 있는 것은 적은 건물뿐이다. 요구 건물은 처음부터 있다."""
         p = self.mine
         g = Game(p, [1], kill=0).until(3)
-        g.give(1, planner.WORKER, 1, "base")
+        g.give(1, "Terran SCV", 1, "base")
         g.cycle(2)
-        self.assertEqual(g.count(1, planner.WORKER, "arrive"), 1)
+        self.assertEqual(g.count(1, "Terran SCV", "arrive"), 1)
         self.assertEqual(sum("SCV 도착" in t for *_x, t in g.said), 1)
         made = {p.stats[n]["name"] for n in recipe.buttons(p)[0]}
-        self.assertEqual(made, {"Terran Marine", "Terran Firebat", "Terran Ghost", "Terran Medic", planner.WORKER, *planner.BUILDS})
+        self.assertEqual(made, {"Terran Marine", "Terran Firebat", "Terran Ghost", "Terran Medic", "Terran SCV", *HUTS})
         self.assertLessEqual({106, 111, 122}, set(p.kit))
         self.assertNotIn(1, recipe.buttons(p)[3] | recipe.buttons(p)[4])     # 저그뿐이라 락다운은 안 연다
-        self.assertEqual([n for n in recipe.buttons(self.station)[0] if p.stats[n]["name"] in (planner.WORKER, *planner.BUILDS)], [])
-        for why, change in (("가운데서 겹치지 않게", lambda d: d["build"]["list"][0].update(unit="Terran Factory")), ("쓰지 않는 것이어야", lambda d: d["names"]["clutter"].update({"Terran Bunker": "빈 벙커"}))):
+        self.assertEqual([n for n in recipe.buttons(self.station)[0] if p.stats[n]["name"] in ("Terran SCV", *HUTS)], [])
+        for why, change in (("은 Protoss Gateway 을 못 짓습니다", lambda d: d["build"]["list"][0].update(unit="Protoss Gateway")), ("Terran Bunker 을 units·foes·sites·names.clutter 에서도", lambda d: d["names"]["clutter"].update({"Terran Bunker": "빈 벙커"}))):
             with self.assertRaisesRegex(RecipeError, why):
                 plan_of(MINE, change)
 
@@ -983,6 +984,104 @@ def marked(path):
         r["say"] = mark(r["say"])
     d["bend"] = {"same": "시험"}
     return d
+
+
+def protoss(d):
+    """마린 키우기를 프로토스로: 프로브가 파일런과 캐논을 짓고, 리버를 뽑고, 서 있는 유닛도 바꾼다."""
+    d.update(players=4, few="시험")
+    d["build"] = {"worker": {"unit": "Protoss Probe", "name": "프로브", "hp": 1600, "price": 500}, "floor": "Rocky Ground",
+                  "list": [{"unit": "Protoss Pylon", "name": "파일런", "hp": 9000, "price": 1500}, {"unit": "Protoss Photon Cannon", "name": "포토 캐논", "hp": 9000, "shield": 3000, "price": 3000, "hit": 160},
+                           {"unit": "Protoss Shield Battery", "name": "배터리", "hp": 6000, "price": 1500}]}
+    d["staff"] = {"exchange": "Protoss Scout", "heal": "Mojo (Scout)"}
+    units = d["units"]
+    d["units"] = {"marine": {**units["marine"], "unit": "Protoss Dragoon", "name": "드라군"}, "flame": {**units["flame"], "unit": "Protoss Reaver", "name": "리버"}, "ace": {**units["ace"], "unit": "Fenix (Dragoon)"}}
+    d["recruit"]["train"]["units"], d["heal"]["healer"] = ["marine", "flame"], None
+
+
+def zerg(d):
+    """드론이 해처리와 스포어를 짓고, 환전은 건물이 해 주고, 적은 캐리어와 다크 템플러다."""
+    d.update(players=3, few="시험")
+    d["build"] = {"worker": {"unit": "Zerg Drone", "name": "드론", "hp": 1200, "price": 500}, "floor": "Rocky Ground",
+                  "list": [{"unit": u, "name": n, "hp": 9000, "price": 2000} for u, n in (("Zerg Hatchery", "해처리"), ("Zerg Creep Colony", "콜로니"), ("Zerg Spore Colony", "스포어"))]}
+    d["staff"] = {"exchange": "Terran Command Center", "heal": "Zerg Queen"}
+    next(s for s in d["sites"] if s["id"] == "mine3")["unit"] = "Zerg Spawning Pool"
+    for k in ("Zerg Creep Colony", "Zerg Spore Colony"):
+        d["names"]["clutter"].pop(k)
+    d["foes"]["spit"]["unit"], d["foes"]["ultra"]["unit"] = "Protoss Carrier", "Protoss Dark Templar"
+
+
+def cards(d):
+    """심부름꾼, 뽑기권, 뽑아 주는 것, 합쳐 주는 것을 바꾼다."""
+    d["staff"] = {"runner": "Protoss High Templar", "ticket": "Zerg Overlord", "draw": "Zerg Defiler", "merge": "Protoss Archon", "heal": "Terran Science Vessel"}
+
+
+class Units(unittest.TestCase):
+    """전에는 못 쓰던 유닛으로 바꾼 설계가 맵으로 나오고, 게임이 막는 것만 거절된다."""
+
+    def read(self, change, path):
+        """그 설계로 맵을 만들어 다시 읽는다. (설계, {주인: 놓인 유닛들}, 사람이 뽑을 수 있는 번호들, 트리거 글)"""
+        d = design.load(path)
+        change(d)
+        d["bend"] = {"same": "시험"}
+        p = planner.Plan(d)
+        with tempfile.TemporaryDirectory() as temp:
+            out = os.path.join(temp, "new.scx")
+            recipe.build(p, out, gate=False)                 # 저장본을 다시 읽어 견주는 것까지 들어 있다
+            scmap.Cli(out, install()).run("chk", out, out + ".chk")
+            with open(out + ".chk", "rb") as f:
+                table = {n: bytes(b) for n, b in recipe.read_sections(f.read())}
+        put, body = {}, table["UNIT"]
+        for i in range(0, len(body), 36):
+            put.setdefault(body[i + 16] + 1, []).append(p.stats[int.from_bytes(body[i + 8:i + 10], "little")]["name"])
+        return p, put, {p.stats[n]["name"] for n in range(228) if table["PUNI"][n]}, triggers.Script(p).text()
+
+    def test_protoss(self):
+        p, put, made, text = self.read(protoss, MINE)
+        self.assertLessEqual({"Protoss Scout", "Mojo (Scout)"}, set(put[12]))
+        self.assertEqual(made, {"Protoss Dragoon", "Protoss Reaver", "Protoss Scarab", "Protoss Probe", "Protoss Pylon", "Protoss Photon Cannon", "Protoss Shield Battery"})
+        self.assertLessEqual({"Protoss Nexus", "Protoss Forge", "Protoss Gateway", "Protoss Robotics Support Bay", "Protoss Pylon"}, set(put[1]))      # 뽑고 짓는 데 있어야 하는 건물
+        self.assertIn('Modify Unit Hanger Count("Current Player", "Protoss Reaver", 5, 0, "Anywhere")', text)
+        self.assertTrue(p.ours["flame"]["ground"])
+        g = Game(p, [1], kill=0).until(3)
+        g.give(1, "Protoss Probe", 1, "base")
+        self.assertEqual(g.cycle(2).count(1, "Protoss Probe", "arrive"), 1)
+
+    def test_zerg(self):
+        p, put, made, text = self.read(zerg, MINE)
+        self.assertLessEqual({"Terran Command Center", "Zerg Queen"}, set(put[12]))
+        self.assertLessEqual({"Zerg Drone", "Zerg Hatchery", "Zerg Creep Colony", "Zerg Spore Colony"}, made)
+        self.assertLessEqual({"Zerg Hive", "Zerg Evolution Chamber"}, set(put[1]))
+        self.assertIn('"Player 8"){\nConditions:\n\tAlways();\n\nActions:\n\tModify Unit Hanger Count("Current Player", "Protoss Carrier", 4', text)
+        x0, y0, x1, y1 = p.places()["exchange"]
+        self.assertGreaterEqual(((x1 - x0) // 32, (y1 - y0) // 32), (7, 6))      # 건물 앞에도 설 자리가 있다
+
+    def test_cards(self):
+        p, put, _made, text = self.read(cards, SWARM)
+        self.assertLessEqual({"Zerg Defiler", "Protoss Archon", "Terran Science Vessel", "Terran Ghost"}, set(put[12]))
+        self.assertTrue(all(put[s].count("Protoss High Templar") == 2 and "Terran Civilian" not in put[s] for s in p.seats))
+        self.assertIn('Bring("Current Player", "Zerg Overlord", "draw", At least, 1)', text)
+        self.assertNotIn("Terran Civilian", text)
+
+    def test_only_what_cannot_work_is_refused(self):
+        """게임이 막거나 그 일을 못 하는 것만, 고칠 것과 함께."""
+        for why, change, path in (
+                ("트리거로 만들 수 없습니다", lambda d: d["foes"]["dog"].update(unit="Arcturus Mengsk (Battlecruiser)"), MINE),
+                ("놓으면 게임이 튕기거나", lambda d: d.update(staff={"exchange": "Goliath Turret"}), MINE),
+                ("저 혼자 돌아다녀", lambda d: d.update(staff={"runner": "Rhynadon (Badlands Critter)"}), SWARM),
+                ("못 움직입니다", lambda d: d.update(staff={"ticket": "Terran Bunker"}), SWARM),
+                ("날아서 갇힌 구역을", lambda d: d.update(staff={"runner": "Zerg Overlord"}), SWARM),
+                ("늘 숨어 있어", lambda d: d.update(staff={"heal": "Protoss Observer"}), MINE),
+                ("foes.dog 에서도 씁니다", lambda d: d.update(staff={"heal": "Zerg Zergling"}), MINE),
+                ("같은 Zerg Queen 입니다", lambda d: d.update(staff={"heal": "Zerg Queen", "exchange": "Zerg Queen"}), MINE),
+                ("볼 수 있는 것이 없어", lambda d: (d["foes"]["ultra"].update(unit="Protoss Dark Templar"), d["build"]["list"].pop(1)), MINE),
+                ("Protoss Pylon 도 적으세요", lambda d: (protoss(d), d["build"]["list"].pop(0)), MINE),
+                ("Zerg Hatchery 도", lambda d: (zerg(d), d["build"]["list"].pop(0)), MINE),
+                ("Zerg Creep Colony 도 적으세요", lambda d: (zerg(d), d["build"]["list"].pop(1)), MINE),
+                ("가스 간헐천", lambda d: d["build"]["list"].append({"unit": "Terran Refinery", "name": "가스", "hp": 100, "price": 100}), MINE),
+                ("건물을 짓는 유닛은 이 셋뿐", lambda d: d["build"]["worker"].update(unit="Terran Marine"), MINE)):
+            with self.subTest(why=why), self.assertRaisesRegex(RecipeError, why):
+                plan_of(path, change)
+        plan_of(MINE, lambda d: (d["units"].update(scv={"unit": "Terran SCV", "name": "일꾼 부대", "hp": 900, "hit": 30, "bonus": 3, "price": 900}), d["recruit"]["train"]["units"].append("scv"), d.pop("build"), d["texts"].update(tips=[{"seconds": 9, "text": "싸우세요."}], objectives="\\x06패배\\x02: 모두 유닛도 뽑을 돈도 없으면 패배")))
 
 
 class Built(unittest.TestCase):

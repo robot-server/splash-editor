@@ -44,7 +44,10 @@ def inside(shape, x, y):
         return wide - abs(math.hypot(x - cx, y - cy) - r)
     if "line" in shape:
         return shape["wide"] - line_gap(x, y, shape["line"])
-    raise ValueError(f"모르는 도형입니다: {shape}. circle, oval, ring, line 을 씁니다")
+    if "box" in shape:
+        bx, by, w, h = shape["box"]
+        return min(x - bx + 1, bx + w - x, y - by + 1, by + h - y)
+    raise ValueError(f"모르는 도형입니다: {shape}. circle, oval, ring, line, box 를 씁니다")
 
 
 def spread(design, shape, seed):
@@ -52,7 +55,7 @@ def spread(design, shape, seed):
 
     {"roads": 폭, "bend": 휘는 칸}  배에서 모든 기지까지 휜 길
     {"bases": 더할 칸}  기지마다 둥근 터      {"disks": 반지름}  디스크 둘레
-    {"ship": 반지름}    가운데 터
+    {"ship": 반지름}    가운데 터      {"labs": 더할 칸}  강화 구역. 높은 지형을 칠하면 아무도 못 걸어 들어간다
     직접 그린 길은 {"line": ..., "wide": 폭, "road": true} 로 적어야 막는 땅이 비켜 간다
     """
     ship = design["ship"]["at"]
@@ -71,6 +74,9 @@ def spread(design, shape, seed):
         return [{"circle": [*d["at"], shape["disks"]]} for d in design["disks"]]
     if "ship" in shape:
         return [{"circle": [*ship, shape["ship"]]}]
+    if "labs" in shape:
+        (x, y, w, h), m = design["labs"], shape["labs"]
+        return [{"box": [x - m, y - m, w + 2 * m, h + 2 * m], "rim": True}]
     return [shape]
 
 
@@ -85,13 +91,16 @@ def layers(design, seed=1):
     out = []
     keep = [(design["ship"]["at"], design["ship"]["radius"])]
     keep += [(b["at"], b["radius"] - 1) for b in design["bases"]] + [(d["at"], 3) for d in design["disks"]]
+    zone = spread(design, {"labs": 3}, seed)[0] if "labs" in design else None
     drawn = [[p for s in lay.get("shapes", []) for p in spread(design, s, seed)] for lay in ground.get("layers", [])]
     roads = [s for shapes in drawn for s in shapes if s.get("road")]
     for n, lay in enumerate(ground.get("layers", [])):
-        wave = wobble(seed * 31 + n, *lay.get("grain", (.12, .42)))
+        # 강화 구역 층은 세지 않는다. 더하거나 빼도 나머지 무늬가 그대로다
+        wave = wobble(seed * 31 + n - sum(any("labs" in s for s in low.get("shapes", [])) for low in ground["layers"][:n]), *lay.get("grain", (.12, .42)))
         cells = set()
-        for y in range(3, size[1] - 3):
-            for x in range(4, size[0] - 4):
+        rim = any(s.get("rim") for s in drawn[n])       # 강화 구역은 맵 끝까지 칠해 뒤로 도는 길을 안 남긴다
+        for y in range(size[1]) if rim else range(3, size[1] - 3):
+            for x in range(size[0]) if rim else range(4, size[0] - 4):
                 if "on" in lay and kind[y][x] not in lay["on"]:
                     continue
                 if "patches" in lay:
@@ -101,7 +110,7 @@ def layers(design, seed=1):
                 if ok and lay.get("clear"):
                     # 막는 땅은 기지·배·디스크·길에서 비켜 놓는다
                     gap = lay["clear"]
-                    ok = (all(math.dist((x, y), at) > r + gap for at, r in keep)
+                    ok = (all(math.dist((x, y), at) > r + gap for at, r in keep) and not (zone and inside(zone, x, y) > -gap)
                           and all(inside(s, x, y) < -gap for s in roads))
                 if ok and lay.get("edge"):
                     e = lay["edge"]

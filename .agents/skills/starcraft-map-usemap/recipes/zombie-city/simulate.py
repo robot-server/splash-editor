@@ -15,9 +15,8 @@ import rules
 
 COMPARE = {"Exactly": lambda a, b: a == b, "At least": lambda a, b: a >= b, "At most": lambda a, b: a <= b}
 LINE = re.compile(r"^\t([A-Z][A-Za-z ]+?)\((.*)\);$", re.M)
-QUIET = {"Center View", "Play WAV", "Wait", "Set Mission Objectives", "Preserve Trigger", "Run AI Script",
+QUIET = {"Center View", "Play WAV", "Wait", "Set Mission Objectives", "Preserve Trigger", "Run AI Script", "Modify Unit Hanger Count",
          "Leaderboard Computer Players", "Leader Board Kills"}
-STAGE, PHASE = rules.VARS["stage"], rules.VARS["phase"]
 STEP = 2 * 4 / 32                            # 한 바퀴에 걷는 타일
 
 
@@ -45,16 +44,18 @@ class Unit:
 class World:
     """boxes 는 recipe.locations, fixed 는 recipe.fixed_units 가 준 것. 좌표는 타일이다. people 은 게임에 있는 사람 번호."""
 
-    def __init__(self, text, boxes, fixed, buildings, people=(1,), seed=0):
+    def __init__(self, text, boxes, fixed, buildings, people=(1,), seed=0, machines=(rules.ARMY, rules.HORDE), slots=None):
         self.rng, self.people = random.Random(seed), [f"Player {p}" for p in people]
-        self.triggers, self.shelf = {}, {}
+        self.machines = machines
+        self.triggers, self.shelf, self.slots = {}, {}, slots or rules.VARS
+        stage, phase = self.slots["stage"], self.slots["phase"]
         for t in parse(text):
             key = [None, None]
             for k, a in t["if"]:
-                if k == "Deaths" and a[0] == rules.HORDE and a[2] == "Exactly" and a[1] in (STAGE, PHASE):
-                    key[a[1] == PHASE] = int(a[3])
+                if k == "Deaths" and a[0] == rules.HORDE and a[2] == "Exactly" and a[1] in (stage, phase):
+                    key[a[1] == phase] = int(a[3])
             for p in t["who"]:
-                if p in self.people or p in (rules.PROPS, rules.ARMY, rules.HORDE):
+                if p in self.people or p in self.machines:
                     self.triggers.setdefault(p, []).append([t, True, tuple(key)])
         self.boxes = {k: list(v) for k, v in boxes.items()}
         self.buildings, self.deaths, self.killed, self.switch = set(buildings), {}, {}, {}
@@ -64,7 +65,7 @@ class World:
         self.ignored, self.pings = [], []
 
     def var(self, name):
-        return self.deaths.get((rules.HORDE, rules.VARS[name]), 0)
+        return self.deaths.get((rules.HORDE, self.slots[name]), 0)
 
     def mine(self, p, name):
         return self.deaths.get((f"Player {p}", rules.MINE[name]), 0)
@@ -95,8 +96,8 @@ class World:
                 u.owner = "Player 12"
 
     def seated(self, who) -> bool:
-        """게임이 살아 있다고 보는 자리인가. 앉아 있고 아직 안 끝난 사람과 컴퓨터 셋뿐이다."""
-        return who in (rules.PROPS, rules.ARMY, rules.HORDE) or who in self.people and who not in self.ended
+        """게임이 살아 있다고 보는 자리인가. 앉아 있고 아직 안 끝난 사람과 컴퓨터뿐이다."""
+        return who in self.machines or who in self.people and who not in self.ended
 
     def test(self, me, kind, a):
         if kind == "Always":
@@ -138,7 +139,7 @@ class World:
                 self.ignored.append((self.t, me, kind, a))
             elif kind == "Set Deaths":
                 old = self.deaths.get((who, a[1]), 0)
-                self.deaths[who, a[1]] = int(a[3]) if a[2] == "Set To" else old + int(a[3])
+                self.deaths[who, a[1]] = int(a[3]) if a[2] == "Set To" else max(0, old - int(a[3])) if a[2] == "Subtract" else old + int(a[3])
             elif kind == "Set Alliance Status":
                 for p in [f"Player {i}" for i in range(1, 8)] if who == "Force 1" else [who]:
                     self.ally[me, p] = a[1] != "Enemy"
@@ -152,7 +153,7 @@ class World:
                     self.die(u) if kind[0] == "K" else self.units.remove(u)
             elif kind == "Give Units to Player":
                 to = me if a[1] == rules.ME else a[1]
-                for u in self.find(who, a[2], a[4])[:int(a[3])]:
+                for u in self.find(who, a[2], a[4])[:None if a[3] == "All" else int(a[3])]:
                     u.owner = to
             elif kind == "Move Location":
                 spot = self.find(who, a[1], a[2])
@@ -181,7 +182,7 @@ class World:
                 q = math.dist((u.x, u.y), u.goal)
                 if q > .6:
                     u.x, u.y = u.x + (u.goal[0] - u.x) * min(1, STEP / q), u.y + (u.goal[1] - u.y) * min(1, STEP / q)
-        for who in [*self.people, rules.PROPS, rules.ARMY, rules.HORDE]:
+        for who in [*self.people, *self.machines]:
             if who in self.ended:
                 continue
             here = (self.var("stage"), self.var("phase"))
@@ -201,12 +202,12 @@ def world(d, people=(1,), extra="", seed=0) -> World:
     text = rules.Rules(d, recipe.Say(d)).build(extra)
     solid = set(rules.MARKS.values()) | {d["units"][k] for k in ("wall", "find", "kit", "barrel") if k in d["units"]}
     solid |= {t[0] for s in d["sections"] for t in s["targets"]} | {s["guard"]["unit"] for s in d["sections"] if "guard" in s} | set(cast.ITEMS)
-    return World(text, recipe.locations(d), recipe.fixed_units(d), solid, people, seed)
+    return World(text, recipe.locations(d), recipe.fixed_units(d), solid, people, seed, (rules.ARMY, rules.HORDE) if rules.helper(d) else (rules.HORDE,), rules.slots(d))
 
 
 def ours(w, d, p):
     """그 사람이 움직이는 군인이나 차."""
-    kinds = {h["unit"] for h in d["heroes"]} | {d["units"].get("vehicle"), rules.CHOOSER}
+    kinds = {h["unit"] for h in d["heroes"]} | {d["units"].get("vehicle"), rules.chooser(d)}
     return next((x for x in w.units if x.owner == p and x.kind in kinds), None)
 
 
@@ -216,17 +217,17 @@ def scout(w, d):
     me = {p: ours(w, d, p) for p in w.people}
     if d["crew"] == "pick" and phase == rules.INTRO:
         for i, p in enumerate(w.people):
-            if me[p] and me[p].kind == rules.CHOOSER:
+            if me[p] and me[p].kind == rules.chooser(d):
                 me[p].goal = w.middle(f"pad{i % len(d['pick']['pads'])}")
         return
     if not n or n > len(d["sections"]) or phase not in (rules.MOVE, rules.FIGHT, rules.DONE):
         return
     s, hq = d["sections"][n - 1], w.middle("hq")
     fighting = phase == rules.FIGHT
-    marks = [m for m in w.find(rules.PROPS, d["units"]["find"]) if any(w.inside(m, f"s{n} find{i}") for i in range(len(s["finds"])))] if s["finds"] and fighting else []
+    marks = [m for m in w.find(rules.keeper(d, d["units"]["find"]), d["units"]["find"]) if any(w.inside(m, f"s{n} find{i}") for i in range(len(s["finds"])))] if s["finds"] and fighting else []
     walls = [x for i, t in enumerate(s["targets"]) for x in w.find(rules.HORDE, t[0], f"s{n} target{i}")] if fighting else []
     fork = next((f for f in d["options"]["forks"] if f["section"] == s["id"]), None)
-    army = any(u.owner == rules.ARMY and u.kind not in w.buildings for u in w.units)
+    army = rules.helper(d) and any(u.owner == rules.ARMY and u.kind not in w.buildings for u in w.units)
     for i, p in enumerate(w.people):
         x = me[p]
         if not x:

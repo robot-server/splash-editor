@@ -8,7 +8,7 @@ Actions:
 	Order("Player 8", "Zerg Ultralisk", "base se", "home", attack);
 }
 //-----------------------------------------------------------------//
-Trigger("Player 1","Player 2","Player 3","Player 4"){
+Trigger("Player 1","Player 2","Player 3","Player 4","Player 5","Player 6"){
 Conditions:
 	Deaths("Player 8", "{phase}", Exactly, 1);
 	Deaths("Player 8", "{done}", At least, 3);

@@ -285,6 +285,25 @@ def lights(box) -> list[tuple[int, int]]:
     return [(x, y) for y in row(box[1], box[3]) for x in row(box[0], box[2])]
 
 
+def creep(d: dict, land: Land) -> list[tuple[int, int]]:
+    """드론이 나오는 맵에서 싸움터마다 크립을 깔아 줄 중립 콜로니(2x2)의 가운데. 내 자리 가까이에서 크립이 넓게 깔리는 곳을 고른다."""
+    if plan.COLONY not in plan.made(d):
+        return []
+    out = []
+    for a in d["places"]["arenas"]:
+        (sx, sy), part, foes = a["start"], land.at(*a["start"]), list(a["foes"].values())
+        fits = [(x, y) for x in range(int(sx) - 10, int(sx) + 11) for y in range(int(sy) - 8, int(sy) + 9)
+                if 4.5 <= max(abs(x - sx), abs(y - sy)) and 2 <= x < land.w - 2 and 2 <= y < land.h - 2
+                and len({land.level[j][i] for i in (x - 1, x) for j in (y - 1, y)}) == 1 and land.level[y][x] != "x"
+                and all(land.at(i + .5, j + .5) == part for i in range(x - 2, x + 2) for j in range(y - 2, y + 2))]
+        ring = [(i, j) for i in range(-5, 5) for j in range(-4, 4) if ((i + .5) / 5) ** 2 + ((j + .5) / 3.7) ** 2 <= 1]      # 콜로니 하나가 까는 크립
+        wide = lambda p: sum(0 <= p[0] + i < land.w and 0 <= p[1] + j < land.h and land.level[p[1] + j][p[0] + i] == land.level[p[1]][p[0]]
+                             and land.at(p[0] + i + .5, p[1] + j + .5) == part for i, j in ring)
+        if fits:
+            out.append(max(fits, key=lambda p: (min(wide(p), .9 * len(ring)), min(math.dist(p, f) for f in foes) - 2 * math.dist(p, (sx, sy)), p)))
+    return out
+
+
 def problems(d: dict, land: Land) -> tuple[list[str], list[str]]:
     """(지형과 자리가 놀이를 깨는 곳, 알릴 것)."""
     bad, told, pl, n, names = [], [], d["places"], d["players"], plan.boxes(d)
@@ -319,6 +338,17 @@ def problems(d: dict, land: Land) -> tuple[list[str], list[str]]:
     for key, part, least in need:
         if land.share(names[key], part) < least:
             bad.append(f"places.{key}: 트인 바닥에 다 들어가지 않습니다")
+    if plan.works(d):                           # 포토 캐논은 건물을 지을 수 있는 바닥에만 선다
+        for a in pl["arenas"]:
+            x, y = map(int, a["start"])
+            near = [land.level[j][i] != "x" for j in range(max(0, y - 7), min(land.h, y + 8)) for i in range(max(0, x - 9), min(land.w, x + 10)) if land.at(i + .5, j + .5)]
+            if sum(near) < 60:
+                bad.append(f"places.arenas {a['name']}: start 둘레에 건물을 지을 수 있는 바닥이 {sum(near)}칸뿐이라 일꾼({', '.join(plan.called(d, w) for w in plan.works(d))})이 나와도 쓸모가 없습니다")
+        for k, ring in rings(d, land).items():
+            if "Protoss Pylon" in plan.buildings(d) and any(ring[0] < x < ring[2] and ring[1] < y < ring[3] for p in range(min(n, len(pl["yards"]))) for b, x, y in plan.yard(d, p) if b == "Protoss Pylon"):
+                bad.append(f"places.yards: 마당의 파일런이 {k} 네모 안입니다. 단계가 바뀔 때 함께 치워집니다")
+        if plan.COLONY in plan.made(d) and len(creep(d, land)) < len(pl["arenas"]):
+            bad.append("places.arenas: 드론이 콜로니를 지을 크립을 깔 자리(2x2, 건물을 지을 수 있는 바닥)가 start 에서 5~10칸 사이에 없습니다. 바닥을 넓히거나 일꾼을 바꾸세요")
     beacons = {k: pl[k] for k in plan.BEACONS} | {f"trades {i}": at for i, at in enumerate(pl.get("trades", ()), 1)} | ({"shop": pl["shop"]} if "shop" in pl else {})
     if abs(pl["home"][0] - pl["scratch"][0]) > 16 or abs(pl["home"][1] - pl["scratch"][1]) > 8:
         bad.append("places.scratch: 시작할 때 복권(home)과 긁는 비콘이 한 화면에 안 들어옵니다. 가로 16칸, 세로 8칸 안에 두세요")
@@ -384,7 +414,7 @@ def sketch(d: dict, land: Land) -> str:
     marks.update({(int(x), int(y)): c for c, x, y in [*(("S", *a["start"]) for a in pl["arenas"]), *(("E", *at) for a in pl["arenas"] for at in a["foes"].values()), ("H", *pl["home"]), ("R", *pl["ready"]),
                   ("B", *pl["scratch"]), ("G", *pl["go"]), ("O", *pl["odds"]), *((str(i), *at) for i, at in enumerate(pl.get("trades", ()), 1)), *([("M", *pl["shop"])] if "shop" in pl else [])]})
     out = ["# 싸움터  $ 복권방  . 그 밖의 걷는 땅  빈칸 못 걷는 곳",
-           "S 사람 자리  E 적 자리  H home  R ready  B 긁는 곳  G 시작  O 확률  1~3 보너스  M 복권 가게  U 업그레이드 건물",
+           "S 사람 자리  E 적 자리  H home  R ready  B 긁는 곳  G 시작  O 확률  1~3 보너스  M 복권 가게  U 마당의 건물",
            "    " + "".join(f"{x:<10d}" for x in range(0, land.w, 10 * step))]
     for y in range(0, land.h, step):
         row = ""

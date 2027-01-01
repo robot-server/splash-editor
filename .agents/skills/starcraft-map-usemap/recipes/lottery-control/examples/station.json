@@ -5,9 +5,8 @@
   "대원이 다음 방까지 따라오니, 이기는 것보다 덜 잃는 것이 중요하다",
   "돈으로 복권을 살 수 있는 만큼만 산다. 지금 사서 이 방을 살릴까, 모아 둘까"
  ],
- "players": 4,
  "skill": "보통",
- "difficulty": {"people": 1, "win": [0.08, 0.32]},
+ "difficulty": {"level": "보통"},
  "rules": {"fight": "together", "keep": "all", "lives": 1},
  "map": {
   "size": [96, 96],
@@ -98,8 +97,7 @@
  "blank": 0,
  "pay": {"kills": 10, "ore": 20, "start": 60},
  "shop": {"ore": 60, "tickets": 1},
- "stats": {"Infested Kerrigan (Infested Terran)": {"hp": 7000, "shields": 0, "armor": 4, "damage": 60}},
- "prep": 45,
+ "stats": {"Infested Kerrigan (Infested Terran)": {"hp": 6000, "shields": 0, "armor": 4, "damage": 60}},
  "board": "tickets",
  "bend": {"economy": "처음에 몰아 받고 돈으로 사는 맵이라 보너스가 없다", "upgrades": "업그레이드 없이 대원과 복권만으로 하는 맵"},
  "sounds": {
@@ -111,45 +109,46 @@
  },
  "stages": [
   {
-   "foes": {"Zerg Zergling": 10},
+   "foes": {"Zerg Zergling": 8},
    "from": "오른쪽 문",
    "order": "attack",
-   "need": 2.8,
+   "need": 2.1,
    "arena": "격납고",
    "tip": "저글링입니다. \u0003방 왼쪽 벽\u0002을 등지고 쏘세요"
   },
   {
-   "foes": {"Zerg Hydralisk": 6, "Zerg Zergling": 6},
+   "foes": {"Zerg Hydralisk": 5, "Zerg Zergling": 5},
    "from": ["오른쪽 문", "아래 문"],
    "order": "attack",
-   "need": 3.7,
+   "need": 2.9,
    "tip": "\u0004두 문\u0002으로 나뉘어 옵니다. 한쪽을 먼저 끝내세요"
   },
   {
    "waves": [
-    {"foes": {"Zerg Broodling": 12}, "from": "아래 문", "order": "attack"},
-    {"foes": {"Zerg Zergling": 10}, "after": 30, "from": "오른쪽 문", "order": "attack"},
-    {"foes": {"Zerg Broodling": 12}, "after": 60, "from": ["오른쪽 문", "아래 문"], "order": "attack"},
-    {"foes": {"Zerg Hydralisk": 5}, "after": 90, "from": "오른쪽 문", "order": "attack"}
+    {"foes": {"Zerg Broodling": 6}, "from": "아래 문", "order": "attack"},
+    {"foes": {"Zerg Zergling": 6}, "after": 30, "from": "오른쪽 문", "order": "attack"},
+    {"foes": {"Zerg Broodling": 6}, "after": 60, "from": ["오른쪽 문", "아래 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 3}, "after": 90, "from": "오른쪽 문", "order": "attack"}
    ],
    "aim": {"hold": 150, "say": "\u0007시계가 0이 될 때까지 살아남기"},
-   "need": 5.1,
+   "need": 2.8,
    "reward": {"ticket": 2},
-   "tip": "문이 열릴 때까지 \u0003버티기만\u0002 하면 됩니다. 쫓아가지 마세요"
+   "tip": "문이 열릴 때까지 \u0003버티기만\u0002 하면 됩니다. 쫓아가지 마세요",
+   "grow": 0.9
   },
   {
-   "foes": {"Zerg Hydralisk": 17},
+   "foes": {"Zerg Hydralisk": 14},
    "from": ["안쪽 끝", "꺾인 곳"],
    "order": "hold",
-   "need": 6.1,
+   "need": 5.2,
    "arena": "복도",
    "tip": "자리를 지키는 히드라입니다. \u0004탱크\u0002로 멀리서 하나씩 치우세요"
   },
   {
-   "foes": {"Zerg Mutalisk": 5},
+   "foes": {"Zerg Mutalisk": 4},
    "from": "안쪽 끝",
    "order": "attack",
-   "need": 7.5,
+   "need": 6.8,
    "tip": "날아옵니다. \u0004마린과 골리앗\u0002을 앞에 세우세요"
   },
   {
@@ -163,41 +162,41 @@
      "say": "\u0006바닥이 울립니다. \u0004{foes}"
     }
    ],
-   "need": 9.4,
+   "need": 6.9,
    "reward": {"ore": 60},
    "tip": "저글링을 잡으면 \u0006큰 놈\u0002이 나옵니다. 넓게 벌려 두세요"
   },
   {
    "waves": [
-    {"foes": {"Zerg Zergling": 18}, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
-    {"foes": {"Zerg Hydralisk": 11}, "after": 35, "from": "앞문", "order": "attack"}
+    {"foes": {"Zerg Zergling": 12}, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 7}, "after": 35, "from": "앞문", "order": "attack"}
    ],
-   "need": 11.2,
+   "need": 5.2,
    "arena": "함교",
    "tip": "세 문이 다 열려 있습니다. \u0003기둥 사이\u0002에 서면 덜 둘러싸입니다"
   },
   {
-   "foes": {"Zerg Guardian": 3, "Zerg Hydralisk": 11},
+   "foes": {"Zerg Guardian": 2, "Zerg Hydralisk": 7},
    "from": "앞문",
    "order": "patrol",
-   "need": 13.1,
+   "need": 10.7,
    "tip": "가디언은 멀리서 땅을 쏩니다. \u0004골리앗과 레이스\u0002로 먼저 떨어뜨리세요"
   },
   {
    "waves": [
     {"foes": {"Infested Kerrigan (Infested Terran)": 1}, "from": "앞문", "order": "attack"},
-    {"foes": {"Zerg Zergling": 4}, "after": 30, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
-    {"foes": {"Zerg Hydralisk": 4}, "after": 70, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
-    {"foes": {"Zerg Zergling": 7}, "after": 110, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"}
+    {"foes": {"Zerg Zergling": 3}, "after": 30, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Hydralisk": 2}, "after": 70, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"},
+    {"foes": {"Zerg Zergling": 4}, "after": 110, "from": ["왼쪽 문", "오른쪽 문"], "order": "attack"}
    ],
    "aim": {"leader": "Infested Kerrigan (Infested Terran)", "say": "\u0006케리건\u0007만 잡으면 끝납니다"},
-   "need": 15.0,
+   "need": 15.5,
    "tip": "부하는 계속 옵니다. \u0006케리건\u0002부터 몰아서 쏘세요"
   }
  ],
  "text": {
   "title": "\u0004정거장 탈환 \u0002- 구조대 복권",
-  "description": "살아남은 대원을 데리고 방 세 곳을 되찾아 케리건을 잡는 복권 컨트롤입니다. 1~{players}인용, {stages}단계.",
+  "description": "살아남은 대원을 데리고 방 세 곳을 되찾아 케리건을 잡는 복권 컨트롤입니다. 1~{players}인용, {stages}단계. 사람이 많으면 저그도 많이 나옵니다.",
   "forces": {"players": "구조대", "foes": "저그"},
   "names": {
    "ticket": "구조대 복권",
@@ -224,9 +223,8 @@
   "prize": "\u0007{name}\u0002 상자를 찾았습니다",
   "pay": "\u0007+{ore}",
   "buy": "\u0002미네랄 {cost}으로 \u0007복권 {gain}장\u0002 구입",
-  "short": "\u0006미네랄이 부족합니다 \u0004({cost} 필요)",
   "odds_head": "\u0003{slots}칸 가운데 (괄호 안이 칸 수)",
-  "call": "\u0004선발대\u0002를 \u0003오른쪽 아래 비콘\u0002에 올리면 문이 열립니다. 시계가 0이 돼도 열립니다",
+  "call": "\u0004선발대\u0002를 \u0003오른쪽 아래 비콘\u0002에 올리면 문이 열립니다. 준비가 끝나면 올리세요",
   "fight": "\u0006문이 열렸습니다!",
   "wave": "\u0006또 들어옵니다: \u0004{foes}",
   "reward": "\u0002보급품 도착: \u0007{gift}",
@@ -236,5 +234,6 @@
   "board": "남은 복권",
   "won": "\u0007정거장을 되찾았습니다!\u0002 수고했습니다",
   "lost": "\u0006구조대가 전멸했습니다. \u0002첫 방에서 피해를 줄이면 뒤가 편합니다"
- }
+ },
+ "headcount": {"grow": [1, 2.71, 4.43, 6.14, 8.14, 10.14, 12.14]}
 }

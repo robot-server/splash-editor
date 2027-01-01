@@ -1,14 +1,18 @@
 {
- "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), skills 는 그 유닛이 나올 때 배운 채로 여는 기술 번호, towers 는 마법 버튼이 되는 생산 건물이다.",
+ "_설명": "설계가 아니라 스타 유닛에 관한 지식이다. labels 는 화면에 쓰는 이름, speeds 는 픽셀/프레임(널리 알려진 값, 모의에만 쓴다), skills 는 그 유닛이 나올 때 배운 채로 여는 기술 번호, makers 는 마법 버튼이 되는 생산 건물과 그 버튼(유닛, 화면 이름, 있어야 하는 건물)이다. speeds 에 없는 유닛은 scripts/unit_facts.py 에서 읽는다.",
  "labels": {
   "Terran Marine": "마린", "Terran Firebat": "파이어뱃", "Terran Medic": "메딕", "Terran Ghost": "고스트", "Terran Vulture": "벌처",
-  "Terran Goliath": "골리앗", "Terran Siege Tank (Tank Mode)": "탱크", "Terran Civilian": "시민", "Zerg Zergling": "저글링",
-  "Zerg Hydralisk": "히드라", "Zerg Ultralisk": "울트라", "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss Archon": "아칸",
-  "Gui Montag (Firebat)": "구이 몬탁", "Alan Schezar (Goliath)": "알란 셰자르", "Jim Raynor (Marine)": "짐 레이너",
-  "Jim Raynor (Vulture)": "레이너 벌처", "Edmund Duke (Tank Mode)": "듀크 탱크", "Torrasque (Ultralisk)": "토라스크",
-  "Infested Kerrigan (Infested Terran)": "감염된 케리건", "Hunter Killer (Hydralisk)": "헌터 킬러",
-  "Devouring One (Zergling)": "디바우링 원", "Fenix (Zealot)": "피닉스 질럿", "Fenix (Dragoon)": "피닉스 드라군",
-  "Tassadar/Zeratul (Archon)": "큰 아칸", "Infested Duran": "감염된 듀란", "Sarah Kerrigan (Ghost)": "케리건", "Samir Duran (Ghost)": "듀란", "Tassadar (Templar)": "태사다르"
+  "Terran Goliath": "골리앗", "Terran Siege Tank (Tank Mode)": "탱크", "Terran Civilian": "시민", "Zerg Zergling": "저글링", "Zerg Hydralisk": "히드라",
+  "Zerg Ultralisk": "울트라", "Protoss Zealot": "질럿", "Protoss Dragoon": "드라군", "Protoss Archon": "아칸", "Gui Montag (Firebat)": "구이 몬탁",
+  "Alan Schezar (Goliath)": "알란 셰자르", "Jim Raynor (Marine)": "짐 레이너", "Jim Raynor (Vulture)": "레이너 벌처", "Edmund Duke (Tank Mode)": "듀크 탱크",
+  "Torrasque (Ultralisk)": "토라스크", "Infested Kerrigan (Infested Terran)": "감염된 케리건", "Hunter Killer (Hydralisk)": "헌터 킬러",
+  "Devouring One (Zergling)": "디바우링 원", "Fenix (Zealot)": "피닉스 질럿", "Fenix (Dragoon)": "피닉스 드라군", "Tassadar/Zeratul (Archon)": "큰 아칸",
+  "Infested Duran": "감염된 듀란", "Sarah Kerrigan (Ghost)": "케리건", "Samir Duran (Ghost)": "듀란", "Tassadar (Templar)": "태사다르",
+  "Terran SCV": "SCV", "Protoss Probe": "프로브", "Zerg Drone": "드론", "Protoss High Templar": "하이 템플러", "Protoss Dark Templar": "다크 템플러",
+  "Zeratul (Dark Templar)": "제라툴", "Zerg Lurker": "러커", "Protoss Reaver": "리버", "Protoss Carrier": "캐리어", "Terran Science Vessel": "베슬",
+  "Zerg Queen": "퀸", "Zerg Defiler": "디파일러", "Protoss Dark Archon": "다크 아칸", "Protoss Arbiter": "아비터", "Infested Terran": "감염된 테란",
+  "Protoss Corsair": "커세어", "Terran Dropship": "드랍십", "Terran Wraith": "레이스", "Protoss Scout": "스카우트", "Terran Battlecruiser": "배틀크루저",
+  "Zerg Mutalisk": "뮤탈", "Zerg Guardian": "가디언"
  },
  "speeds": {
   "Terran Marine": 4.0, "Terran Firebat": 4.0, "Terran Medic": 4.0, "Terran Ghost": 4.0, "Terran Vulture": 6.4, "Terran Goliath": 4.6,
@@ -16,29 +20,79 @@
   "Protoss Zealot": 4.0, "Protoss Dragoon": 5.0, "Protoss Archon": 4.9, "Gui Montag (Firebat)": 4.0, "Alan Schezar (Goliath)": 4.6,
   "Jim Raynor (Marine)": 4.0, "Jim Raynor (Vulture)": 6.4, "Edmund Duke (Tank Mode)": 4.0, "Torrasque (Ultralisk)": 5.1,
   "Infested Kerrigan (Infested Terran)": 4.0, "Hunter Killer (Hydralisk)": 3.7, "Devouring One (Zergling)": 5.5, "Fenix (Zealot)": 4.0,
-  "Fenix (Dragoon)": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Infested Duran": 4.0, "Sarah Kerrigan (Ghost)": 4.0, "Samir Duran (Ghost)": 4.0, "Tassadar (Templar)": 3.2,
-  "Zerg Mutalisk": 6.7, "Zerg Guardian": 2.5, "Terran Wraith": 6.7, "Protoss Scout": 5.0, "Terran Battlecruiser": 2.5,
-  "Kukulza (Mutalisk)": 6.7, "Kukulza (Guardian)": 2.5, "Artanis (Scout)": 5.0, "Tom Kazansky (Wraith)": 6.7, "Norad II (Battlecruiser)": 2.5
+  "Fenix (Dragoon)": 5.0, "Tassadar/Zeratul (Archon)": 5.0, "Infested Duran": 4.0, "Sarah Kerrigan (Ghost)": 4.0,
+  "Samir Duran (Ghost)": 4.0, "Tassadar (Templar)": 3.2, "Zerg Mutalisk": 6.7, "Zerg Guardian": 2.5, "Terran Wraith": 6.7,
+  "Protoss Scout": 5.0, "Terran Battlecruiser": 2.5, "Kukulza (Mutalisk)": 6.7, "Kukulza (Guardian)": 2.5, "Artanis (Scout)": 5.0,
+  "Tom Kazansky (Wraith)": 6.7, "Norad II (Battlecruiser)": 2.5, "Terran SCV": 5.0, "Protoss Probe": 4.9, "Zerg Drone": 4.9,
+  "Protoss High Templar": 3.2, "Protoss Dark Templar": 4.9, "Protoss Dark Templar (Hero)": 4.9, "Zeratul (Dark Templar)": 4.9,
+  "Zerg Lurker": 5.8, "Protoss Reaver": 1.8, "Warbringer (Reaver)": 1.8, "Protoss Carrier": 3.3, "Terran Science Vessel": 5.0,
+  "Zerg Queen": 6.7, "Zerg Defiler": 4.0, "Protoss Dark Archon": 4.9, "Protoss Arbiter": 5.0, "Infested Terran": 5.8,
+  "Protoss Corsair": 6.7, "Terran Dropship": 5.5, "Zerg Broodling": 6.0, "Zerg Scourge": 6.7, "Zerg Overlord": 0.8,
+  "Yggdrasill (Overlord)": 0.8, "Terran Valkyrie": 6.6
  },
  "splash": {
-  "_설명": "모의에서 한 발이 평균 몇 마리에게 맞는 셈인지(가정)",
-  "Terran Firebat": 1.5, "Gui Montag (Firebat)": 1.5, "Protoss Archon": 1.6, "Tassadar/Zeratul (Archon)": 2,
-  "Terran Siege Tank (Tank Mode)": 1.3, "Edmund Duke (Tank Mode)": 1.3
+  "_설명": "모의에서 한 발이 평균 몇 마리에게 맞는 셈인지(가정)", "Terran Firebat": 1.5, "Gui Montag (Firebat)": 1.5, "Protoss Archon": 1.6,
+  "Tassadar/Zeratul (Archon)": 2, "Terran Siege Tank (Tank Mode)": 1.3, "Edmund Duke (Tank Mode)": 1.3
  },
  "skills": {
-  "Terran Marine": [0], "Terran Firebat": [0], "Terran Medic": [34], "Terran Siege Tank (Tank Mode)": [5],
-  "Jim Raynor (Marine)": [0], "Gui Montag (Firebat)": [0], "Edmund Duke (Tank Mode)": [5], "Terran Vulture": [3], "Jim Raynor (Vulture)": [3]
+  "Terran Marine": [0], "Terran Firebat": [0], "Terran Medic": [34, 24, 30], "Terran Siege Tank (Tank Mode)": [5],
+  "Jim Raynor (Marine)": [0], "Gui Montag (Firebat)": [0], "Edmund Duke (Tank Mode)": [5], "Terran Vulture": [3],
+  "Jim Raynor (Vulture)": [3], "Terran Ghost": [1], "Sarah Kerrigan (Ghost)": [1], "Samir Duran (Ghost)": [1],
+  "Terran Science Vessel": [2, 6, 7], "Terran Battlecruiser": [8], "Zerg Hydralisk": [11], "Zerg Zergling": [11], "Zerg Lurker": [11],
+  "Zerg Drone": [11], "Zerg Defiler": [11, 14, 15, 16], "Zerg Queen": [13, 17, 18], "Infested Terran": [11],
+  "Protoss High Templar": [19, 20, 23], "Protoss Arbiter": [22], "Protoss Corsair": [25], "Protoss Dark Archon": [27, 29, 31],
+  "Protoss Dark Templar": [28], "Hunter Killer (Hydralisk)": [11], "Devouring One (Zergling)": [11], "Alexei Stukov (Ghost)": [1],
+  "Magellan (Science Vessel)": [2, 6, 7], "Hyperion (Battlecruiser)": [8], "Danimoth (Arbiter)": [22], "Matriarch (Queen)": [13, 17, 18],
+  "Unclean One (Defiler)": [11, 14, 15, 16]
  },
  "blocked": [
-  {"names": ["Zerg Mutalisk", "Zerg Guardian", "Terran Wraith", "Protoss Scout", "Terran Battlecruiser", "Protoss Carrier", "Protoss Corsair"], "roles": ["ours", "mage"], "why": "우리 편이 하늘을 날면 땅만 때리는 적이 못 잡아 라운드가 끝나지 않습니다"},
-  {"names": ["Zerg Lurker", "Terran Siege Tank (Siege Mode)"], "why": "버로우나 시즈를 해야 싸우는데 트리거로 시킬 수 없습니다"},
-  {"names": ["Protoss Reaver", "Warbringer (Reaver)"], "why": "트리거로 만들면 스캐럽이 없어 공격하지 못합니다"},
-  {"names": ["Zerg Broodling", "Infested Terran", "Zerg Scourge"], "why": "스스로 죽는 유닛입니다"},
-  {"names": ["Protoss Dark Templar", "Zeratul (Dark Templar)", "Protoss Observer"], "why": "안 보이는 유닛이라 디텍터가 없는 쪽이 이길 길이 없습니다"},
-  {"names": ["Terran Vulture"], "roles": ["foe"], "why": "컴퓨터가 마인을 쓰면 사람 쪽에 디텍터가 없어 막을 길이 없습니다"}
+  {"names": ["Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)"], "why": "탱크 모드로 적으면 사람이 시즈를 합니다"},
+  {"names": ["Ursadon (Ice World Critter)", "Bengalaas (Jungle Critter)", "Ragnasaur (Ashworld Critter)", "Rhynadon (Badlands Critter)", "Scantid (Desert Critter)", "Kakaru (Twilight Critter)"], "roles": ["ours", "mage"], "why": "크리터는 저 혼자 돌아다닙니다"}
  ],
- "towers": {
-  "gateway": {"unit": "Protoss Gateway", "buttons": [["Protoss Zealot", "질럿(Z)", null], ["Protoss Dragoon", "드라군(D)", "Protoss Cybernetics Core"], ["Protoss High Templar", "하이 템플러(T)", "Protoss Templar Archives"]]},
-  "robotics": {"unit": "Protoss Robotics Facility", "buttons": [["Protoss Shuttle", "셔틀(S)", null], ["Protoss Reaver", "리버(V)", "Protoss Robotics Support Bay"], ["Protoss Observer", "옵저버(O)", "Protoss Observatory"]]}
+ "ghosts": ["Terran Ghost", "Sarah Kerrigan (Ghost)", "Samir Duran (Ghost)", "Alexei Stukov (Ghost)", "Infested Duran"],
+ "hangar": ["Protoss Reaver", "Warbringer (Reaver)", "Protoss Carrier", "Gantrithor (Carrier)"],
+ "casters": ["Protoss High Templar", "Terran Science Vessel", "Zerg Queen", "Protoss Dark Archon", "Zerg Defiler"],
+ "sim": {
+  "_설명": "무기 번호가 표에 없어 모의에 따로 적는 것(가정)",
+  "Protoss Reaver": {"shot": 130, "rate": 0.4, "reach": 8.6, "type": 3},
+  "Warbringer (Reaver)": {"shot": 200, "rate": 0.4, "reach": 8.6, "type": 3},
+  "Protoss Carrier": {"shot": 48, "rate": 0.8, "reach": 8.6, "type": 3, "up_shot": 48, "up_type": 3, "up_reach": 8.6}
+ },
+ "watch": {
+  "_설명": "써도 되지만 알아 둘 것. 모의로는 못 잰다",
+  "Zerg Lurker": "적으로 나오면 컴퓨터가 버로우를 안 해서 거의 못 때린다",
+  "Zerg Broodling": "가만히 있어도 얼마 뒤 죽는다",
+  "Zerg Scourge": "하늘 유닛에게만 부딪친다",
+  "Infested Terran": "부딪쳐 터지며 둘레를 크게 다치게 한다",
+  "Protoss Dark Templar": "안 보이지만 시야를 함께 쓰므로 서로 보인다(rules.see_foes)",
+  "Zeratul (Dark Templar)": "안 보이지만 시야를 함께 쓰므로 서로 보인다(rules.see_foes)",
+  "Terran Vulture": "적으로 나오면 마인을 깔 수 있다"
+ },
+ "makers": {
+  "Protoss Gateway": [["Protoss Zealot", "질럿(Z)", []], ["Protoss Dragoon", "드라군(D)", ["Protoss Cybernetics Core"]], ["Protoss High Templar", "하이 템플러(T)", ["Protoss Templar Archives"]], ["Protoss Dark Templar", "다크 템플러(K)", ["Protoss Templar Archives"]]],
+  "Protoss Robotics Facility": [["Protoss Shuttle", "셔틀(S)", []], ["Protoss Reaver", "리버(V)", ["Protoss Robotics Support Bay"]], ["Protoss Observer", "옵저버(O)", ["Protoss Observatory"]]],
+  "Protoss Stargate": [["Protoss Scout", "스카우트(S)", []], ["Protoss Corsair", "커세어(O)", []], ["Protoss Carrier", "캐리어(C)", ["Protoss Fleet Beacon"]], ["Protoss Arbiter", "아비터(A)", ["Protoss Arbiter Tribunal"]]],
+  "Protoss Nexus": [["Protoss Probe", "프로브(P)", []]],
+  "Terran Barracks": [["Terran Marine", "마린(M)", []], ["Terran Firebat", "파이어뱃(F)", ["Terran Academy"]], ["Terran Medic", "메딕(C)", ["Terran Academy"]], ["Terran Ghost", "고스트(G)", ["Terran Academy", "Terran Covert Ops"]]],
+  "Terran Factory": [["Terran Vulture", "벌처(V)", []], ["Terran Goliath", "골리앗(G)", ["Terran Armory"]]],
+  "Terran Starport": [["Terran Wraith", "레이스(W)", []]],
+  "Terran Command Center": [["Terran SCV", "SCV(S)", []]],
+  "Zerg Hatchery": [["Zerg Drone", "드론(D)", []], ["Zerg Zergling", "저글링(Z)", ["Zerg Spawning Pool"]], ["Zerg Hydralisk", "히드라(H)", ["Zerg Hydralisk Den"]], ["Zerg Mutalisk", "뮤탈(M)", ["Zerg Spire"]], ["Zerg Scourge", "스커지(S)", ["Zerg Spire"]], ["Zerg Queen", "퀸(Q)", ["Zerg Queen's Nest"]], ["Zerg Ultralisk", "울트라(U)", ["Zerg Ultralisk Cavern"]], ["Zerg Defiler", "디파일러(F)", ["Zerg Defiler Mound"]]],
+  "Infested Command Center": [["Infested Terran", "감염된 테란(I)", []]]
+ },
+ "builders": {
+  "_설명": "일꾼 → 지을 수 있는 건물과 그러려면 있어야 하는 건물. null 이면 없어도 된다",
+  "Terran SCV": {"Terran Bunker": "Terran Barracks", "Terran Missile Turret": "Terran Engineering Bay"},
+  "Protoss Probe": {"Protoss Photon Cannon": "Protoss Forge", "Protoss Pylon": null, "Protoss Shield Battery": "Protoss Gateway"},
+  "Zerg Drone": {"Zerg Creep Colony": null, "Zerg Sunken Colony": "Zerg Spawning Pool", "Zerg Spore Colony": "Zerg Evolution Chamber"}
+ },
+ "houses": {
+  "_설명": "건물을 짧게 적는 말. 앞의 다섯은 예전 설계의 이름이다", "gateway": "Protoss Gateway", "robotics": "Protoss Robotics Facility",
+  "bunker": "Terran Bunker", "cannon": "Protoss Photon Cannon", "pylon": "Protoss Pylon", "벙커": "Terran Bunker",
+  "터렛": "Terran Missile Turret", "캐논": "Protoss Photon Cannon", "파일런": "Protoss Pylon", "실드 배터리": "Protoss Shield Battery",
+  "크립 콜로니": "Zerg Creep Colony", "성큰": "Zerg Sunken Colony", "스포어": "Zerg Spore Colony", "게이트웨이": "Protoss Gateway",
+  "로보틱스": "Protoss Robotics Facility", "스타게이트": "Protoss Stargate", "넥서스": "Protoss Nexus", "배럭": "Terran Barracks",
+  "팩토리": "Terran Factory", "스타포트": "Terran Starport", "커맨드 센터": "Terran Command Center", "해처리": "Zerg Hatchery",
+  "감염된 커맨드 센터": "Infested Command Center"
  }
 }

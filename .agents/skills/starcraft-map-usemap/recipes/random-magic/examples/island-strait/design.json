@@ -9,7 +9,7 @@
   "race": "terran",
   "foe_race": "protoss"
  },
- "seats": 4,
+ "seats": 7,
  "places": {
   "hall": [108, 36],
   "field": [40, 48, 80, 96],
@@ -27,31 +27,31 @@
    }
   ],
   "shop": [[100, 41], [116, 41]],
-  "towers": [[92, 61], [111, 61], [92, 80], [111, 80]]
+  "towers": [[88, 59], [101, 59], [114, 59], [88, 71], [101, 71], [114, 71], [101, 83]]
  },
  "mage": {"name": "항해사", "unit": "Samir Duran (Ghost)", "hp": 120, "armor": 0, "damage": 6},
  "tower": "robotics",
- "difficulty": {"level": "hard", "players": 3, "minutes": [8, 16]},
+ "difficulty": {"level": "hard", "minutes": [8, 16]},
  "foes": {
-  "blade": {"name": "해적 칼잡이", "unit": "Protoss Zealot", "class": "small", "hp": 58, "shields": 0, "armor": 0, "damage": 6},
-  "gunner": {"name": "해적 포수", "unit": "Protoss Dragoon", "class": "mid", "hp": 102, "shields": 26, "armor": 0, "damage": 16},
-  "bat": {"name": "바다 박쥐", "unit": "Zerg Mutalisk", "class": "mid", "hp": 77, "armor": 0, "damage": 9},
-  "ogre": {"name": "닻 휘두르는 거인", "unit": "Protoss Archon", "class": "big", "hp": 154, "shields": 283, "armor": 1, "damage": 19, "lives": 2},
-  "mate": {"name": "갑판장", "unit": "Fenix (Zealot)", "class": "boss", "hp": 539, "shields": 102, "armor": 1, "damage": 18, "lives": 4, "reward": 4},
-  "bomber": {"name": "큰바다수리", "unit": "Kukulza (Guardian)", "class": "boss", "hp": 487, "armor": 1, "damage": 27, "lives": 4, "reward": 4},
-  "captain": {"name": "해적 선장", "unit": "Fenix (Dragoon)", "class": "boss", "hp": 1412, "shields": 385, "armor": 2, "damage": 48, "lives": 20, "reward": 8}
+  "blade": {"name": "해적 칼잡이", "unit": "Protoss Zealot", "class": "small", "hp": 61, "shields": 0, "armor": 0, "damage": 6},
+  "gunner": {"name": "해적 포수", "unit": "Protoss Dragoon", "class": "mid", "hp": 108, "shields": 28, "armor": 0, "damage": 16},
+  "bat": {"name": "바다 박쥐", "unit": "Zerg Mutalisk", "class": "mid", "hp": 82, "armor": 0, "damage": 9},
+  "ogre": {"name": "닻 휘두르는 거인", "unit": "Protoss Archon", "class": "big", "hp": 163, "shields": 300, "armor": 1, "damage": 19, "lives": 2},
+  "mate": {"name": "갑판장", "unit": "Fenix (Zealot)", "class": "boss", "hp": 286, "shields": 54, "armor": 1, "damage": 14, "lives": 4},
+  "bomber": {"name": "큰바다수리", "unit": "Kukulza (Guardian)", "class": "boss", "hp": 259, "armor": 1, "damage": 20, "lives": 4},
+  "captain": {"name": "해적 선장", "unit": "Fenix (Dragoon)", "class": "boss", "hp": 748, "shields": 204, "armor": 2, "damage": 36, "lives": 20}
  },
  "rounds": [
-  {"waves": [{"foes": {"blade": 17}, "gate": 1}, {"foes": {"mate": 1}, "gate": 1, "after": 10}]},
-  {"waves": [{"foes": {"gunner": 8}, "gate": 2}, {"foes": {"mate": 1, "blade": 10}, "gate": 2, "after": 6}]},
-  {"waves": [{"foes": {"bat": 10}, "gate": 1}, {"foes": {"mate": 1}, "gate": 2, "after": 0}]},
-  {"waves": [{"foes": {"ogre": 1, "blade": 14}, "gate": 1}, {"foes": {"mate": 1, "gunner": 5}, "gate": 2, "after": 8}]},
-  {"waves": [{"foes": {"bomber": 1}}, {"foes": {"blade": 24}, "after": 5}]},
-  {"waves": [{"foes": {"gunner": 10}, "gate": 1}, {"foes": {"gunner": 10}, "gate": 2, "after": 0}, {"foes": {"mate": 2}, "gate": 1, "after": 8}]},
-  {"waves": [{"foes": {"bat": 15}, "gate": 2}, {"foes": {"ogre": 2}, "gate": 1, "after": 4}, {"foes": {"bomber": 1}, "gate": 2, "after": 6}]},
-  {"waves": [{"foes": {"mate": 2}, "gate": 1}, {"foes": {"mate": 2}, "gate": 2, "after": 0}, {"foes": {"blade": 20}, "gate": 1, "after": 6}]},
-  {"waves": [{"foes": {"ogre": 2, "gunner": 7}, "gate": 1}, {"foes": {"bomber": 2}, "gate": 2, "after": 6}]},
-  {"waves": [{"foes": {"blade": 20, "gunner": 8}, "gate": 2}, {"foes": {"bat": 14}, "gate": 1, "after": 4}, {"foes": {"captain": 1}, "gate": 1, "after": 8}], "picks": 2}
+  {"waves": [{"foes": {"blade": 5}, "gate": 1}, {"foes": {"mate": 1}, "gate": 1, "after": 10}]},
+  {"waves": [{"foes": {"gunner": 2}, "gate": 2}, {"foes": {"mate": 1, "blade": 3}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"bat": 3}, "gate": 1}, {"foes": {"mate": 1}, "gate": 2, "after": 0}]},
+  {"waves": [{"foes": {"ogre": 1, "blade": 4}, "gate": 1}, {"foes": {"mate": 1, "gunner": 1}, "gate": 2, "after": 8}]},
+  {"waves": [{"foes": {"bomber": 1}}, {"foes": {"blade": 6}, "after": 5}]},
+  {"waves": [{"foes": {"gunner": 3}, "gate": 1}, {"foes": {"gunner": 3}, "gate": 2, "after": 0}, {"foes": {"mate": 1}, "gate": 1, "after": 8}]},
+  {"waves": [{"foes": {"bat": 4}, "gate": 2}, {"foes": {"ogre": 1}, "gate": 1, "after": 4}, {"foes": {"bomber": 1}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"mate": 1}, "gate": 1}, {"foes": {"mate": 1}, "gate": 2, "after": 0}, {"foes": {"blade": 5}, "gate": 1, "after": 6}]},
+  {"waves": [{"foes": {"ogre": 1, "gunner": 2}, "gate": 1}, {"foes": {"bomber": 1}, "gate": 2, "after": 6}]},
+  {"waves": [{"foes": {"blade": 5, "gunner": 2}, "gate": 2}, {"foes": {"bat": 4}, "gate": 1, "after": 4}, {"foes": {"captain": 1}, "gate": 1, "after": 8}], "picks": 2}
  ],
  "squads": {
   "rifles": {"name": "마린 열 명", "weight": 2, "units": {"Terran Marine": 10}},
@@ -77,7 +77,6 @@
    "delay": 0.5,
    "kill": {"small": 7, "mid": 4, "big": 1},
    "sign": "Protoss Scout",
-   "burst": true,
    "sound": "sound\\Protoss\\Templar\\pteSto00.wav"
   },
   {"id": "net", "name": "그물", "tip": "{last}초 동안 묶습니다. 보스도 묶입니다.", "weight": 3, "size": [12, 10], "delay": 0, "last": 8, "hold": true, "sign": "Protoss Arbiter"},
@@ -123,12 +122,15 @@
    "delay": 0.4,
    "kill": {"small": 10, "mid": 5, "big": 2, "boss": 1},
    "sign": "Yggdrasill (Overlord)",
-   "burst": true,
    "sound": "sound\\Misc\\TPwrDown.wav"
   }
  ],
  "rules": {
   "draw": "pens",
+  "magic": "caster",
+  "late": "pick",
+  "start": "ready",
+  "see_foes": true,
   "keep": false,
   "picks": 1,
   "hand": 2,
@@ -140,13 +142,15 @@
   "shop": [{"gives": "squad", "price": 24, "name": "부대 하나 더", "show": "Terran SCV"}, {"gives": "life", "price": 12, "name": "목숨 하나", "show": "Protoss Probe"}],
   "price": 9,
   "start_minerals": 24,
-  "round_minerals": 6,
+  "round_minerals": 10,
   "free_spell": true,
   "draw_time": 50,
   "warn": 4,
   "wave_gap": 8,
   "rest": 4,
-  "press_time": 0.5
+  "press_time": 0.5,
+  "nuke": false,
+  "headcount": {"foes": 1, "boss": 1}
  },
  "sounds": {
   "boss": "sound\\Misc\\Transmission.wav",
@@ -156,14 +160,14 @@
  "units": {},
  "texts": {
   "title": "\\x03랜덤 마법\\x02: 해적 뱃길",
-  "description": "라운드마다 보스! 해적이 나루로 빠져나가면 목숨이 깎입니다. 부대와 마법은 랜덤. 1~4명.",
-  "forces": ["섬 주민", "막사", "해적"],
+  "description": "라운드마다 보스! 해적이 나루로 빠져나가면 목숨이 깎입니다. 부대와 마법은 랜덤. 1~7명.",
+  "forces": ["섬 주민", "해적"],
   "tower_name": "등대",
   "buy_name": "마법 뽑기",
   "cast_name": "마법 쓰기",
   "swap_name": "마법 바꾸기",
   "briefing": ["해적이 북쪽과 남쪽 바닷가로 들어와 동쪽 나루로 빠져나갑니다.", "막사 하나를 골라 들어가면 그 안의 부대가 랜덤으로 나옵니다. 돈이 있으면 먼저 부대나 목숨을 사세요.", "목숨 {lives}개가 다 없어지면 집니다. {rounds}라운드 끝에 해적 선장이 옵니다."],
-  "objectives": "\\x07{rounds}라운드의 해적 선장까지 막으면\\x02 이깁니다.\n적이 나루를 빠져나가면 목숨이 깎이고, \\x06목숨 {lives}개를 다 잃으면\\x02 집니다.\n\n\\x03[부대]\\x02 \\x04{mage}\\x02를 막사 앞 비콘에 올리면 그 막사의 부대가 랜덤으로 나옵니다.\n그 전에 상점 비콘에서 부대나 목숨을 살 수 있습니다.\n\n\\x03[등대]\\x02 적을 잡으면 미네랄 \\x04{per_kill}\\x02, 보스는 모두에게 더 줍니다.\n\\x04{buy_key}\\x02 마법 뽑기 (\\x04{price}원\\x02)\n\\x04{cast_key}\\x02 마법 쓰기, {mage} 자리에 나갑니다\n\\x04{swap_key}\\x02 두 마법 바꾸기",
+  "objectives": "\\x07{rounds}라운드의 해적 선장까지 막으면\\x02 이깁니다.\n적이 나루를 빠져나가면 목숨이 깎이고, \\x06목숨 {lives}개를 다 잃으면\\x02 집니다.\n\n\\x03[부대]\\x02 \\x04{mage}\\x02를 막사 앞 비콘에 올리면 그 막사의 부대가 랜덤으로 나옵니다.\n그 전에 상점 비콘에서 부대나 목숨을 살 수 있습니다.\n\n\\x03[등대]\\x02 적을 잡으면 미네랄 \\x04{per_kill}\\x02, 라운드마다 모두가 조금씩 받습니다.\n\\x04{buy_key}\\x02 마법 뽑기 (\\x04{price}원\\x02)\n\\x04{cast_key}\\x02 마법 쓰기, {mage} 자리에 나갑니다\n\\x04{swap_key}\\x02 두 마법 바꾸기",
   "start": "\\x03등대\\x02를 \\x041번\\x02에 지정하세요.\n\\x04{mage}\\x02를 \\x03막사 앞 비콘\\x02에 올리면 부대가 나옵니다.",
   "round": "\\x03{round}라운드\\x02 해적: \\x06{foes}\\x02\n\\x04{draw_time}초\\x02 안에 막사를 고르세요.",
   "boss": "이번 보스: \\x06{boss}\\x02. 놓치면 목숨이 많이 깎입니다.",
@@ -180,9 +184,9 @@
   "clear": "\\x07라운드 끝!\\x02 다음 부대를 고르러 갑니다.",
   "lives": "적이 빠져나갔습니다. 남은 목숨 \\x06{left}\\x02",
   "bought": "\\x07{item}\\x02 샀습니다!",
-  "poor": "\\x06돈이 모자랍니다.\\x02 \\x04{cost}원\\x02이 필요합니다.",
   "victory": "선장까지 잡았습니다. \\x07뱃길을 지켰습니다!\\x02",
   "defeat": "\\x06해적이 다 빠져나갔습니다.\\x02 보스를 먼저 묶고, 하늘을 나는 적이 오면 마린이나 골리앗을 고르세요.",
-  "kills": "잡은 해적"
+  "kills": "잡은 해적",
+  "room": "막사마다 나올 수 있는 부대\n\\x04{pens}\\x02"
  }
 }

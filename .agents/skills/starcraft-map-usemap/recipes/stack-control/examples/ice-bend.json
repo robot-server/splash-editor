@@ -1,323 +1,169 @@
 {
-  "concept": "얼음 바다 위 꺾인 섬에 한 사람씩 갇혔다. 싸고 약한 떼로 시작해 크고 단단한 것이 하늘과 땅에서 함께 온다.",
-  "dilemmas": ["싼 저글링으로 이번 라운드를 넘길까, 비싸도 오래 살아남는 탱크와 드라군을 살까.", "하늘을 쏘는 유닛을 미리 사 둘까, 공중이 나온다고 할 때 몰아서 살까.", "한 종족만 강화해서 세게 갈까, 인구가 차기 전에 다른 종족 강화도 시작할까."],
+  "concept": "얼음 바다 위 꺾인 섬에 한 사람씩 갇혔다. 싸고 약한 떼로 시작해, 크고 단단한 것과 마법을 쓰는 것이 하늘과 땅에서 함께 온다.",
+  "dilemmas": [
+    "이번 가스로 싼 저글링을 살까, 한 방에 떼를 녹이는 템플러를 살까.",
+    "하늘을 쏘는 유닛을 미리 사 둘까, 공중이 나온다고 할 때 몰아서 살까.",
+    "벙커와 성큰으로 목을 막을까, 그 가스로 유닛을 더 살까. 건물은 못 데리고 나간다.",
+    "유닛을 늘릴까, 끝없이 오르는 강화에 계속 부을까."
+  ],
   "level": "보통",
-  "players": 4,
-  "rules": {"win": "together", "lives": 1, "prep": 0, "limit": 0, "watch": "after", "light": "field", "board": "round"},
+  "rules": {"win": "race"},
   "sounds": {"clear": "staredit\\wav\\unit win.wav"},
   "land": {
-    "size": [128, 128],
+    "size": [256, 128],
     "tileset": "ice",
     "base": "Water",
     "seed": 11,
-    "dress": 260,
+    "dress": 450,
     "ground": [],
     "seat": {
       "size": [62, 34],
       "floor": "Snow",
-      "shape": [
-        {
-          "line": [
-            [17, 12],
-            [32, 12],
-            [46, 19]
-          ],
-          "wide": 12.5,
-          "rough": 1
-        },
-        {
-          "oval": [46, 20, 8, 7.5],
-          "rough": 1
-        },
-        {
-          "oval": [15, 13, 8, 8]
-        }
-      ],
+      "shape": [{"line": [[17, 12], [32, 12], [46, 19]], "wide": 12.5, "rough": 1}, {"oval": [46, 20, 8, 7.5], "rough": 1}, {"oval": [15, 13, 8, 8]}],
       "paint": [
-        {
-          "terrain": "Ice",
-          "shape": [
-            {
-              "oval": [33, 15, 3, 1.5]
-            }
-          ]
-        },
-        {
-          "terrain": "Dirt",
-          "shape": [
-            {
-              "oval": [46, 20, 8, 6],
-              "rough": 1
-            },
-            {
-              "oval": [27, 10, 6, 2.5],
-              "rough": 1
-            }
-          ]
-        },
-        {
-          "terrain": "Moguls",
-          "shape": [
-            {
-              "oval": [38, 13, 6, 3],
-              "rough": 1
-            }
-          ]
-        },
-        {
-          "terrain": "Rocky Snow",
-          "shape": [
-            {
-              "oval": [15, 13, 8, 6],
-              "rough": 1
-            }
-          ]
-        }
+        {"terrain": "Ice", "shape": [{"oval": [33, 15, 3, 1.5]}]},
+        {"terrain": "Dirt", "shape": [{"oval": [46, 20, 8, 6], "rough": 1}, {"oval": [27, 10, 6, 2.5], "rough": 1}]},
+        {"terrain": "Moguls", "shape": [{"oval": [38, 13, 6, 3], "rough": 1}]},
+        {"terrain": "Rocky Snow", "shape": [{"oval": [15, 13, 8, 6], "rough": 1}]}
       ],
       "muster": [10, 10, 8, 6],
       "front": [23, 0, 39, 34],
       "foe": [43, 16, 9, 8]
     },
-    "seats": [
-      [0, 0],
-      [64, 0],
-      [0, 64],
-      [64, 64]
-    ],
+    "seats": [[0, 0], [64, 0], [128, 0], [192, 0], [32, 64], [96, 64], [160, 64]],
     "shop": {
-      "size": [58, 28],
+      "size": [62, 28],
       "floor": "Snow",
-      "shape": [
-        {
-          "rect": [4, 2, 50, 18]
-        },
-        {
-          "oval": [29, 19, 17, 4],
-          "rough": 1
-        }
-      ],
-      "paint": [
-        {
-          "terrain": "Grass",
-          "shape": [
-            {
-              "oval": [29, 19, 11, 2.5],
-              "rough": 1
-            }
-          ]
-        }
-      ],
-      "terran": {
-        "at": [7, 5],
-        "wide": 17
+      "shape": [{"rect": [2, 1, 51, 21]}],
+      "paint": [{"terrain": "Dirt", "shape": [{"rect": [30, 1, 23, 21]}]}],
+      "terran": {"at": [5, 4], "wide": 17},
+      "zerg": {"at": [5, 12], "wide": 17, "hives": 3},
+      "protoss": {"at": [5, 16], "wide": 17},
+      "labs": {
+        "terran": {"at": [31, 4], "wide": 12},
+        "zerg": {"at": [31, 12], "wide": 20},
+        "protoss": {"at": [31, 16], "wide": 20}
       },
-      "zerg": {
-        "at": [25, 5],
-        "wide": 13
-      },
-      "protoss": {
-        "at": [40, 5],
-        "wide": 11
-      },
-      "overlords": [51, 18],
-      "wait": [25, 19],
-      "go": [33, 19]
+      "overlords": [56, 11],
+      "wait": [26.5, 8],
+      "go": [26.5, 15]
     },
-    "shops": [
-      [2, 35],
-      [66, 35],
-      [2, 99],
-      [66, 99]
-    ]
+    "shops": [[0, 36], [64, 36], [128, 36], [192, 36], [32, 100], [96, 100], [160, 100]]
   },
   "units": {
     "marine": {"unit": "Terran Marine", "name": "소총병", "hp": 50, "damage": 7},
     "medic": {"unit": "Terran Medic", "name": "의무병", "hp": 70},
     "goliath": {"unit": "Terran Goliath", "name": "골리앗", "hp": 140, "damage": 13, "air_damage": 14},
-    "tank": {
-      "unit": "Terran Siege Tank (Tank Mode)",
-      "name": "포격 탱크",
-      "hp": 160,
-      "siege": [65, 5]
-    },
+    "tank": {"unit": "Terran Siege Tank (Tank Mode)", "name": "포격 탱크", "hp": 160, "siege": [65, 5]},
     "ling": {"unit": "Zerg Zergling", "name": "저글링", "hp": 40},
     "hydra": {"unit": "Zerg Hydralisk", "name": "히드라", "hp": 90, "damage": 11},
     "ultra": {"unit": "Zerg Ultralisk", "name": "울트라", "hp": 420, "armor": 2},
     "zealot": {"unit": "Protoss Zealot", "name": "질럿", "hp": 110},
     "dragoon": {"unit": "Protoss Dragoon", "name": "드라군", "hp": 110, "damage": 21},
     "firebat": {"unit": "Terran Firebat", "name": "화염병", "hp": 60},
-    "archon": {"unit": "Protoss Archon", "name": "아칸", "hp": 40, "shields": 320, "damage": 28},
+    "archon": {"unit": "Protoss Archon", "name": "아칸", "hp": 40, "shields": 320, "damage": 32},
     "muta": {"unit": "Zerg Mutalisk", "name": "뮤탈리스크", "hp": 110, "damage": 8},
-    "guardian": {"unit": "Zerg Guardian", "name": "가디언", "hp": 170, "damage": 18},
+    "guardian": {"unit": "Zerg Guardian", "name": "가디언", "hp": 170, "damage": 22, "armor": 1},
     "wraith": {"unit": "Terran Wraith", "name": "레이스", "hp": 110, "damage": 9},
-    "cruiser": {"unit": "Terran Battlecruiser", "name": "배틀크루저", "hp": 460, "damage": 22, "air_damage": 22},
-    "boss": {"unit": "Torrasque (Ultralisk)", "name": "대왕 울트라", "hp": 1500, "armor": 5, "damage": 45}
+    "cruiser": {"unit": "Terran Battlecruiser", "name": "배틀크루저", "hp": 460, "damage": 26, "air_damage": 26, "armor": 2},
+    "boss": {"unit": "Torrasque (Ultralisk)", "name": "대왕 울트라", "hp": 1500, "armor": 6, "damage": 55},
+    "vulture": {"unit": "Terran Vulture", "name": "벌처", "hp": 90},
+    "ghost": {"unit": "Terran Ghost", "name": "고스트", "hp": 50, "damage": 12},
+    "scv": {"unit": "Terran SCV", "name": "SCV"},
+    "drone": {"unit": "Zerg Drone", "name": "드론"},
+    "probe": {"unit": "Protoss Probe", "name": "프로브"},
+    "lurker": {"unit": "Zerg Lurker", "name": "러커", "hp": 130},
+    "defiler": {"unit": "Zerg Defiler", "name": "디파일러", "hp": 90},
+    "templar": {"unit": "Protoss High Templar", "name": "하이 템플러", "hp": 45},
+    "dark": {"unit": "Protoss Dark Templar", "name": "다크 템플러", "hp": 80},
+    "reaver": {"unit": "Protoss Reaver", "name": "리버", "hp": 110},
+    "saint": {"unit": "Tassadar (Templar)", "name": "첫 템플러", "hp": 60, "shields": 60, "armor": 0}
   },
   "shop": {
     "goods": [
-      {"unit": "marine", "price": 8},
+      {"unit": "marine", "price": 10},
       {"unit": "medic", "price": 14},
-      {"unit": "goliath", "price": 16},
-      {"unit": "tank", "price": 25},
+      {"unit": "ghost", "price": 14},
+      {"unit": "vulture", "price": 12},
+      {"unit": "goliath", "price": 21},
+      {"unit": "tank", "price": 27},
+      {"unit": "scv", "price": 5},
       {"unit": "ling", "price": 11},
-      {"unit": "hydra", "price": 12},
+      {"unit": "hydra", "price": 14},
+      {"unit": "lurker", "price": 18},
       {"unit": "ultra", "price": 42},
-      {"unit": "zealot", "price": 15},
-      {"unit": "dragoon", "price": 19}
+      {"unit": "defiler", "price": 60},
+      {"unit": "drone", "price": 5},
+      {"unit": "zealot", "price": 13},
+      {"unit": "dragoon", "price": 24},
+      {"unit": "templar", "price": 32},
+      {"unit": "dark", "price": 19},
+      {"unit": "reaver", "price": 40},
+      {"unit": "probe", "price": 5}
     ],
-    "extras": "ready",
     "upgrades": [
-      {"line": 7, "name": "보병 공격", "price": 20, "more": 6, "max": 5},
-      {"line": 0, "name": "보병 방어", "price": 20, "more": 6, "max": 5},
-      {"line": 8, "name": "기계 공격", "price": 20, "more": 6, "max": 5},
-      {"line": 10, "name": "저그 근접 공격", "price": 20, "more": 6, "max": 5},
-      {"line": 11, "name": "저그 원거리 공격", "price": 20, "more": 6, "max": 5},
-      {"line": 3, "name": "저그 방어", "price": 20, "more": 6, "max": 5},
-      {"line": 13, "name": "프로토스 공격", "price": 20, "more": 6, "max": 5}
-    ],
-    "supply": {"terran": 32, "zerg": 24, "protoss": 24}
+      {"line": 7, "name": "보병 공격", "price": 39},
+      {"line": 0, "name": "보병 방어", "price": 45},
+      {"line": 8, "name": "기계 공격", "price": 51},
+      {"line": 1, "name": "기계 방어", "price": 45},
+      {"line": 10, "name": "저그 근접 공격", "price": 39},
+      {"line": 11, "name": "저그 원거리 공격", "price": 39},
+      {"line": 3, "name": "저그 방어", "price": 45},
+      {"line": 13, "name": "프로토스 공격", "price": 39},
+      {"line": 5, "name": "프로토스 방어", "price": 45},
+      {"line": 15, "name": "프로토스 실드", "price": 39}
+    ]
   },
-  "start_gas": 90,
+  "start_gas": 100,
   "rounds": [
+    {"gas": 75, "foes": [{"unit": "ling", "count": 10}], "hint": "싼 유닛 몇 기면 됩니다"},
+    {"gas": 80, "foes": [{"unit": "zealot", "count": 8}], "hint": "느리니 쏘고 빠지세요"},
+    {"gas": 90, "foes": [{"unit": "marine", "count": 13}, {"unit": "firebat", "count": 4}], "hint": "붙어서 싸울 유닛이 있으면 편합니다"},
+    {"gas": 95, "foes": [{"unit": "muta", "count": 7}], "hint": "하늘을 쏘는 유닛이 있어야 합니다"},
+    {"gas": 175, "foes": [{"unit": "hydra", "count": 15}, {"unit": "ling", "count": 12}], "hint": "이번에 깨면 가스를 더 줍니다"},
+    {"gas": 105, "foes": [{"unit": "goliath", "count": 10}], "hint": "사거리가 깁니다. 빨리 붙으세요"},
+    {"gas": 110, "foes": [{"unit": "templar", "count": 4}, {"unit": "zealot", "count": 12}], "hint": "템플러가 사이오닉 스톰을 씁니다. 뭉치지 마세요"},
+    {"gas": 120, "foes": [{"unit": "wraith", "count": 10}, {"unit": "marine", "count": 22}], "hint": "하늘과 땅에서 같이 옵니다"},
     {
-      "gas": 70,
-      "foes": [
-        {"unit": "ling", "count": 10}
-      ],
-      "hint": "싼 유닛 몇 기면 됩니다"
+      "gas": 120,
+      "foes": [{"unit": "lurker", "count": 5}, {"unit": "hydra", "count": 16}, {"unit": "defiler", "count": 1}],
+      "hint": "러커는 땅에 숨습니다. 스캔이나 터렛을 준비하세요"
     },
+    {"gas": 220, "foes": [{"unit": "dragoon", "count": 18}], "hint": "이번에 깨면 가스를 더 줍니다"},
+    {"gas": 125, "foes": [{"unit": "guardian", "count": 9}, {"unit": "ling", "count": 31}], "hint": "가디언은 멀리서 쏩니다. 먼저 잡으세요"},
+    {"gas": 140, "foes": [{"unit": "dark", "count": 10}, {"unit": "archon", "count": 4}], "hint": "다크 템플러는 안 보입니다. 스캔이나 터렛, 캐논이 있어야 때립니다"},
+    {"gas": 145, "foes": [{"unit": "reaver", "count": 5}, {"unit": "dragoon", "count": 14}], "hint": "리버는 한 발이 큽니다. 흩어져서 먼저 잡으세요"},
+    {"gas": 155, "foes": [{"unit": "cruiser", "count": 8}, {"unit": "goliath", "count": 13}], "hint": "배틀크루저를 모아 쏘세요"},
     {
-      "gas": 75,
-      "foes": [
-        {"unit": "zealot", "count": 6}
-      ],
-      "hint": "느리니 쏘고 빠지세요"
-    },
-    {
-      "gas": 80,
-      "foes": [
-        {"unit": "marine", "count": 12},
-        {"unit": "firebat", "count": 3}
-      ],
-      "hint": "붙어서 싸울 유닛이 있으면 편합니다"
-    },
-    {
-      "gas": 85,
-      "foes": [
-        {"unit": "muta", "count": 6}
-      ],
-      "hint": "하늘을 쏘는 유닛이 있어야 합니다"
-    },
-    {
-      "gas": 160,
-      "foes": [
-        {"unit": "hydra", "count": 14},
-        {"unit": "ling", "count": 10}
-      ],
-      "hint": "이번에 깨면 가스를 더 줍니다"
-    },
-    {
-      "gas": 95,
-      "foes": [
-        {"unit": "goliath", "count": 9}
-      ],
-      "hint": "사거리가 깁니다. 빨리 붙으세요"
-    },
-    {
-      "gas": 100,
-      "foes": [
-        {"unit": "archon", "count": 2},
-        {"unit": "zealot", "count": 8}
-      ],
-      "hint": "뭉쳐 있으면 한꺼번에 맞습니다"
-    },
-    {
-      "gas": 110,
-      "foes": [
-        {"unit": "wraith", "count": 9},
-        {"unit": "marine", "count": 20}
-      ],
-      "hint": "하늘과 땅에서 같이 옵니다"
-    },
-    {
-      "gas": 110,
-      "foes": [
-        {"unit": "ultra", "count": 7}
-      ],
-      "hint": "단단합니다. 한 방이 센 유닛이 좋습니다"
-    },
-    {
-      "gas": 200,
-      "foes": [
-        {"unit": "dragoon", "count": 16}
-      ],
-      "hint": "이번에 깨면 가스를 더 줍니다"
-    },
-    {
-      "gas": 115,
-      "foes": [
-        {"unit": "guardian", "count": 8},
-        {"unit": "ling", "count": 24}
-      ],
-      "hint": "가디언은 멀리서 쏩니다. 먼저 잡으세요"
-    },
-    {
-      "gas": 125,
-      "foes": [
-        {"unit": "tank", "count": 9},
-        {"unit": "firebat", "count": 20}
-      ],
-      "hint": "탱크에게 빨리 붙으세요"
-    },
-    {
-      "gas": 130,
-      "foes": [
-        {"unit": "archon", "count": 7},
-        {"unit": "hydra", "count": 20}
-      ],
-      "hint": "앞을 막을 단단한 유닛이 필요합니다"
-    },
-    {
-      "gas": 140,
-      "foes": [
-        {"unit": "cruiser", "count": 7},
-        {"unit": "goliath", "count": 11}
-      ],
-      "hint": "배틀크루저를 모아 쏘세요"
-    },
-    {
-      "foes": [
-        {"unit": "boss", "count": 4},
-        {"unit": "hydra", "count": 18},
-        {"unit": "muta", "count": 8}
-      ],
-      "hint": "대왕 울트라 둘을 잡으면 끝입니다"
+      "foes": [{"unit": "boss", "count": 3}, {"unit": "hydra", "count": 16}, {"unit": "muta", "count": 7}, {"unit": "defiler", "count": 2}],
+      "hint": "대왕 울트라까지 모두 잡으면 이깁니다"
     }
   ],
   "text": {
     "title": "얼음섬 부대 쌓기",
-    "description": "가스로 세 종족의 유닛을 사서 {last}라운드까지 버팁니다. 잃은 유닛은 돌아오지 않습니다. 혼자서도 할 수 있습니다.",
+    "description": "가스로 세 종족의 유닛을 사서 {last}라운드까지 먼저 깨면 이깁니다. 마법 유닛과 방어 건물도 쓸 수 있습니다. 혼자서도 할 수 있습니다.",
     "forces": {"players": "섬에 갇힌 부대", "foes": "몰려오는 적"},
     "briefing": [
       "섬마다 한 사람씩 싸웁니다. 남의 싸움은 도울 수 없습니다.",
       "라운드를 깰 때마다 가스를 받습니다. 그 가스로 세 종족의 유닛을 삽니다.",
-      "산 유닛은 다음 라운드에도 그대로 남습니다. 죽은 유닛은 돌아오지 않습니다.",
-      "다음에 오는 적을 미리 알려 줍니다. 보고 나서 고르세요."
+      "템플러, 디파일러, 러커, 리버도 팝니다. 기술은 처음부터 모두 쓸 수 있습니다.",
+      "일꾼을 사면 싸움터에 벙커, 터렛, 캐논, 성큰을 지을 수 있습니다.",
+      "산 유닛은 다음 라운드에도 그대로 남습니다. 가장 먼저 끝까지 깬 사람이 이깁니다."
     ],
-    "goal": "\u0003할 일\u0002\n- 가스로 유닛을 사서 \u0007{last}라운드까지 깨면\u0002 이깁니다.\n- 준비가 끝나면 시민을 출전 비콘에 올립니다.\n- \u0006유닛이 다 죽으면\u0002 집니다.\n- 인구는 종족마다 따로 셉니다.",
+    "goal": "\u0003할 일\u0002\n- 가스로 유닛을 사서 \u0007{last}라운드까지 먼저 깨면\u0002 이깁니다.\n- 준비가 끝나면 시민을 출전 비콘에 올립니다.\n- 싸움터에 \u0006유닛도 건물도 없으면\u0002 집니다.\n- 일꾼은 싸움터에 벙커, 터렛, 캐논, 성큰을 짓습니다.",
     "intro": "가스 \u0004{gas}\u0002으로 유닛을 사세요.\n산 유닛은 싸움터로 바로 갑니다.\n준비가 끝나면 \u0003시민을 출전 비콘에\u0002 올리세요.",
     "next": "\u0003{number}라운드\u0002: {foes}\n{hint}",
     "foe": "{name} \u0004{count}\u0002",
     "cleared": "\u0007{number}라운드를 깼습니다!\u0002 가스 \u0004+{gas}",
     "no_cross": "\u0006출전하기 전\u0002에는 더 나갈 수 없습니다.",
     "no_army": "\u0006싸움터에 유닛이 없습니다.\u0002 먼저 유닛을 사세요.",
-    "empty": "\u0006유닛이 다 죽었습니다!\u0002 지금 못 뽑으면 집니다.",
-    "lost": "유닛이 하나도 남지 않아 \u0006졌습니다.",
+    "empty": "\u0006싸움터가 비었습니다!\u0002 지금 못 뽑으면 집니다.",
+    "lost": "싸움터에 아무것도 남지 않아 \u0006졌습니다.",
     "broke": "유닛도 없고 살 가스도 없어서 \u0006졌습니다.",
-    "won": "\u0004{last}라운드\u0002를 \u0007모두 깼습니다!",
-    "wait": "아직 싸우는 사람이 있습니다. \u0003모두 끝나면\u0002 이깁니다. 그때까지 구경하세요.",
+    "won": "\u0004{last}라운드\u0002를 \u0007가장 먼저 깼습니다!",
     "board": "라운드 (끝 {last})",
     "starter": "출전 시민",
     "beacons": {"go": "출전"}
-  }
+  },
+  "start_units": [["saint", 1]]
 }

@@ -22,8 +22,8 @@ import tempfile
 
 import land
 import world
-from design import BEAT, LEVELS, Bad, Seats, fights, gun, hits_ground, load, mixes, stats
-from rules import Rules
+from design import BEAT, LEVELS, Bad, Seats, battles, fights, foe, gun, hits_ground, load, mixes, stats, ups
+from rules import WIN, Rules
 
 WORKERS = 3                      # 한꺼번에 돌리는 모의 수. 다른 일도 함께 도는 컴퓨터라 적게 쓴다
 EDGE = 1.0                       # 사람이 컴퓨터보다 잘 때리는 몫. 1 이면 똑같이 붙여 놓기만 한다. 시즈와 마법은 따로 친다
@@ -136,8 +136,8 @@ def kind_of(d, q):
 
 def tables(d, seed=0):
     """컴퓨터가 고르는 표: [단계][상대 꼴] = 부대 여덟. smart 몫만큼은 그 꼴에 강한 것, 나머지는 골고루."""
-    out, smart = [], d["computer"]["smart"]
-    for pool in tiers(d):
+    out, smart = [], foe(d)["smart"]
+    for pool in tiers(d) if battles(d) else ():
         mine = [q for q in pool if d["squads"][q]["computer"]]
         got = matrix(d, pool, (False, True))
         rows = []
@@ -193,8 +193,8 @@ class Hand:
         self.w, self.r, self.d, self.n, self.got = w, rules, rules.d, n, got
         self.team = rules.s.team[n]
         self.rng, self.plan = random.Random(seed * 97 + n), plan
-        self.wait, self.order, self.aim, self.ore = 3.0, 0.0, None, 0
-        self.picked = collections.Counter()
+        self.wait, self.order, self.aim, self.ore, self.keep = 3.0, 0.0, None, 0, False
+        self.picked, self.aided = collections.Counter(), collections.Counter()
 
     def value(self, name):
         return self.w.deaths.get((self.n, self.r.slot.get(name, "")), 0)
@@ -238,11 +238,24 @@ class Hand:
                 w.perk[self.n] = self.level()
                 self.on(here[0], f"hall {h} {i + 1}")
                 self.wait = 1.0
+        self.aid()
         self.lead(men)
 
+    def aid(self):
+        """싸우는 중에 가스가 넉넉하면 이따금 지원 유닛을 부른다."""
+        w, r, h = self.w, self.r, None
+        if r.helps and self.value("style") and self.value("alive") and self.rng.random() < .01:
+            h = self.d["styles"][self.value("style") - 1].get("help")
+        men = w.pick(self.d["crew"]["helper"], self.n) if h else ()
+        can = [i for i, one in enumerate(r.helps[h], 1) if one["gas"] <= w.gas[self.n]] if men else ()
+        if can:
+            i = self.rng.choice(can)
+            self.aided[i] += 1
+            self.on(men[0], f"help {h} {i}")
+
     def level(self):
-        up, left, n = self.d["upgrade"], self.ore / 4, 0                     # 공격과 방어, 그리고 두어 갈래 공방에 나눠 쓴다고 친다
-        while n < up["levels"] and left >= up["ore"] + up["step"] * n:
+        up, left, n = ups(self.d), self.ore / 4, 0                     # 공격과 방어, 그리고 두어 갈래 공방에 나눠 쓴다고 친다
+        while n < up["levels"] - up["start"] and left >= up["ore"] + up["step"] * n:
             left -= up["ore"] + up["step"] * n
             n += 1
         return n
@@ -274,9 +287,10 @@ class Hand:
         mine = [u for u in w.pick("Men", self.n) if u.armed or u.heal]
         mine = [u for u in mine if x0 <= u.x <= x1 and y0 <= u.y <= y1]
         if not mine or men:
+            self.keep = self.rng.random() < .5                                   # 부대마다 막으러 갈지 밀지 하나로 정한다. 그때그때 돌아서면 오가다 만다
             return
         for k, (t, f, _, _) in enumerate(r.goals, 1):
-            if t == self.team and len(w.pick_foes(self.n, f"zone {k}")) >= 4 and self.rng.random() < .6:
+            if self.keep and t == self.team and len(w.pick_foes(self.n, f"zone {k}")) >= 4:
                 return self.go(mine, k)
         if self.aim is None or not self.stands(self.aim):
             self.aim = self.target()
@@ -284,20 +298,19 @@ class Hand:
             self.go(mine, self.aim)
 
     def stands(self, k):
-        t, f, _, _ = self.r.goals[k - 1]
-        unit = (self.r.fronts[f] if f else self.d["break"]["core"])["unit"]
-        return self.w.pick(unit, self.r.s.owner[t], self.w.box[f"aim {k}"])
+        return self.w.standing(self.r, k)
 
     def target(self):
         r, can = self.r, []
         for k, (t, f, _, _) in enumerate(r.goals, 1):
             if t == self.team or not self.stands(k):
                 continue
-            broken = self.w.deaths.get((r.s.owner[t], r.slot.get("broken", "")), 0)
+            broken = self.value(f"broken{t}")
             if f or broken >= r.need:
                 can.append((k, f))
         cores = [k for k, f in can if not f]
-        return self.rng.choice(cores or [k for k, _ in can]) if can else None
+        together = random.Random(f"{self.team}:{int(self.w.time // 60)}")           # 팀은 1분마다 한 곳을 정해 함께 민다
+        return together.choice(cores or [k for k, _ in can]) if can else None
 
     def go(self, mine, k):
         l, t, r, b = self.w.box[f"aim {k}"]
@@ -316,9 +329,7 @@ def setup(d, ground, lobby, got, table, people, seed, edge=1.0):
         spec = fronts[f] if f else core
         over[spec["unit"]] = {k: spec[k] for k in ("hp", "shields", "armor", "damage") if k in spec}
         rows.append((spec["unit"], r.s.owner[t], x, y, not f and bool(r.need)))
-    for t in range(len(d["teams"])):
-        for u in d.get("team_units") or []:
-            rows.append((u["unit"], r.s.owner[t], *land.image(d, t, u["at"]), u["invincible"]))
+    rows += [(u, r.s.owner[t], *at, safe) for t, _, u, at, safe in land.gear(d)]
     w = World(text, places, ground, r.s.team, people, rows, seed, over, r.s.bots)
     w.edge = edge
     return r, w
@@ -342,6 +353,10 @@ class World(world.World):
             u.armor += n
         return u
 
+    def standing(self, r, k):
+        """k 번째로 부술 건물. 누가 가지고 있든 찾는다."""
+        return [u for o in {*r.s.owner, *r.s.of(r.goals[k - 1][0]), 12} for u in self.pick(r.what(k), o, self.box[f"aim {k}"])]
+
     def pick_foes(self, n, place):
         l, t, r, b = self.box[place]
         mine = self.team[n]
@@ -352,8 +367,9 @@ def play(job):
     """한 판. winner 는 이긴 팀(0부터), 사람이 모두 탈락했으면 -1, 안 끝났으면 None"""
     d, ground, lobby, got, table, people, seed, edge, plan, limit, quits = job
     r, w = setup(d, ground, lobby, got, table, people, seed, edge)
-    hands = [Hand(w, r, n, got, plan, seed) for n in people]
-    fell, seen = {}, 0
+    # 사람끼리 하는 맵에서 '하나만' 을 재면 첫 팀만 그렇게 한다. 모두 그러면 잴 것이 없다
+    hands = [Hand(w, r, n, got, plan if r.bots or r.s.team[n] == r.s.team[people[0]] else {"smart": .5}, seed) for n in people]
+    fell, seen, over = {}, 0, 0
     while w.time < limit * 60:
         w.turn()
         for h in hands:
@@ -361,15 +377,16 @@ def play(job):
         if quits and w.time >= quits[1] and quits[0] in w.active:
             w.leave(quits[0])
         for k in range(1, len(r.goals) + 1):
-            if k not in fell and w.time > 8 and not w.pick((r.fronts[r.goals[k - 1][1]] if r.goals[k - 1][1] else d["break"]["core"])["unit"], r.s.owner[r.goals[k - 1][0]], w.box[f"aim {k}"]):
+            if k not in fell and w.time > 8 and not w.standing(r, k):
                 fell[k] = w.time / 60
         seen = max(seen, len(w.f.units))
-        if w.deaths.get((r.s.master, r.slot["end"]), 0) >= 20 or all(n not in w.active or n in w.result for n in people) and w.result:
+        won = next((t + 1 for t in range(len(d["teams"])) if w.switch[f"Switch {WIN + t}"]), 0)
+        over += bool(won)
+        if over >= 20 or all(n not in w.active or n in w.result for n in people) and w.result:
             break
-    won = w.deaths.get((r.s.master, r.slot["win"]), 0)
     out = bool(people) and all(w.result.get(n, ("", 0))[0] == "Defeat" or n not in w.active for n in people)
     return dict(winner=won - 1 if won else -1 if out else None, minutes=w.time / 60, levels={n: w.custom[n] for n in r.s.team}, fell=fell, most=seen, result={n: v[0] for n, v in w.result.items()},
-                when={n: v[1] for n, v in w.result.items()}, picks=sum((h.picked for h in hands), collections.Counter()), said={k[1] for k in w.said}, seat=people)
+                when={n: v[1] for n, v in w.result.items()}, picks=sum((h.picked for h in hands), collections.Counter()), aided=sum(sum(h.aided.values()) for h in hands), said={k[1] for k in w.said}, seat=people)
 
 
 def counters(d):
@@ -388,14 +405,17 @@ def counters(d):
 def games(d, maze, lobby, table, got, n=8):
     """설계가 정한 인원이 첫 팀에 다 앉고 나머지는 컴퓨터인 판들과, 혼자 앉은 판, 도중에 나가는 판."""
     s, limit = Seats(d), d["minutes"][1] * 1.6
-    full = s.of(0, "people")
+    full = s.of(0, "people") if battles(d) else s.people                       # 컴퓨터가 안 싸우면 두 팀 모두 사람이 앉아야 싸움이 된다
     jobs = [("팀", (d, maze, lobby, got, table, full, i, EDGE, {"smart": .5}, limit, None)) for i in range(n)]
     alone = [s.people[0], s.people[-1]] if len(s.people) > 1 else s.people
-    jobs += [("혼자", (d, maze, lobby, got, table, [p], 50 + p, EDGE, {"smart": .5}, limit, None)) for p in alone]
+    jobs += [("혼자", (d, maze, lobby, got, table, [p], 50 + p, EDGE, {"smart": .5}, limit if battles(d) else 3, None)) for p in alone]       # 사람끼리 하는 맵은 혼자면 상대가 없다. 바로 안 끝나는지만 본다
+    if not battles(d):
+        pair = [s.of(t, "people")[-1] for t in range(len(d["teams"]))]
+        jobs.append(("한 명씩", (d, maze, lobby, got, table, pair, 60, EDGE, {"smart": .5}, limit, None)))
     if len(s.people) > 1:
         jobs.append(("나감", (d, maze, lobby, got, table, s.people, 90, EDGE, {"smart": .5}, limit, (s.people[1], 100))))
     jobs += [("하나만", (d, maze, lobby, got, table, full, 70 + i, EDGE, {"only": i, "smart": 0}, limit, None)) for i in range(2)]
-    order = sorted(range(len(jobs)), key=lambda i: ("혼자", "나감", "하나만", "팀").index(jobs[i][0]))       # 오래 걸리는 판부터 돌린다
+    order = sorted(range(len(jobs)), key=lambda i: ("혼자", "한 명씩", "나감", "하나만", "팀").index(jobs[i][0]))       # 오래 걸리는 판부터 돌린다
     with concurrent.futures.ProcessPoolExecutor(WORKERS) as ex:
         done = dict(zip(order, ex.map(play, [jobs[i][1] for i in order])))
     return [(jobs[i][0], done[i]) for i in range(len(jobs))]
@@ -409,13 +429,21 @@ def judge(d, maze, lobby, bad, look, n=8):
     table, got = tables(d), counters(d)
     rows = games(d, maze, lobby, table, got, n)
     team = [r for k, r in rows if k == "팀"]
-    wins = sum(r["winner"] == 0 for r in team) / len(team)
+    wins, fight = sum(r["winner"] == 0 for r in team) / len(team), battles(d)
     times = sorted(r["minutes"] for r in team)
     mid = statistics.median(times)
-    lines.append(f"{len(team)}판: 사람 팀이 {wins:.0%} 이김, {times[0]:.0f}~{times[-1]:.0f}분 (가운데 {mid:.0f}분), 한꺼번에 가장 많은 유닛 {max(r['most'] for r in team)}기")
-    lines.append(f"레벨: 사람 {statistics.mean(r['levels'][p] for r in team for p in r['seat']):.1f}, 컴퓨터 {statistics.mean(r['levels'][b] for r in team for b in Seats(d).bots):.1f}")
+    lines.append(f"{len(team)}판: {'사람' if fight else '첫'} 팀이 {wins:.0%} 이김, {times[0]:.0f}~{times[-1]:.0f}분 (가운데 {mid:.0f}분), 한꺼번에 가장 많은 유닛 {max(r['most'] for r in team)}기")
+    lines.append(f"레벨: 사람 {statistics.mean(r['levels'][p] for r in team for p in r['seat']):.1f}" + (f", 컴퓨터 {statistics.mean(r['levels'][b] for r in team for b in Seats(d).bots):.1f}" if fight else ""))
+    if d.get("helps"):
+        lines.append(f"싸우는 중에 부른 지원 유닛: 판마다 {statistics.mean(r['aided'] for r in team):.0f}번")
+    if not fight:
+        look.append("컴퓨터가 안 싸우는 맵입니다. 난이도는 잴 것이 없고, 혼자 들어가면 상대 없이 건물만 부숩니다")
     for k, r in rows:
         who = f"{k}({','.join(map(str, r['seat']))}번)"
+        if k == "혼자" and not fight:
+            bad.need(r["winner"] is None or r["minutes"] > 2, "teams", f"{who} 판이 들어가자마자 끝났습니다")
+            lines.append(f"{who}: 상대 없이 {r['minutes']:.0f}분 지나도 판이 이어집니다")
+            continue
         bad.need(r["winner"] is not None, "minutes", f"{who} 판이 {r['minutes']:.0f}분이 지나도 안 끝났습니다. 건물 체력을 낮추거나 late 로 후반에 다시 짜는 시간을 늘리세요. 상대 본진까지 걷는 시간과 비슷해야 이긴 쪽이 건물을 칩니다")
         if k != "팀":
             lines.append(f"{who}: {r['minutes']:.0f}분, {'사람 팀 승리' if r['winner'] == Seats(d).team[r['seat'][0]] else '패배' if r['winner'] is not None else '안 끝남'}")
@@ -424,12 +452,12 @@ def judge(d, maze, lobby, bad, look, n=8):
             left = [p for p in r["seat"] if Seats(d).team[p] == r["winner"]]
             gone = {r["seat"][1]} if k == "나감" else set()
             bad.need(set(here) >= set(left) - gone and len({r["when"][p] for p in here}) <= 1, "teams", f"{who} 판에서 이긴 사람 모두가 한 바퀴에 승리를 못 받았습니다")
-    lo, hi = LEVELS[d["computer"]["level"]]
+    lo, hi = LEVELS[d["computer"]["level"]] if fight else (0, 1)
     slack = .5 / math.sqrt(len(team)) * .7
     n_team = len(d["teams"])
     if n_team > 2:                                                             # 팀이 많으면 고르게 겨뤄도 이기는 몫이 준다
         lo, hi = lo * 2 / n_team, min(1, hi * 2.4 / n_team)
-    if "level" not in allow:
+    if fight and "level" not in allow:
         bad.need(lo - slack <= wins <= hi + slack, "computer", f"난이도는 {d['computer']['level']} 인데 사람 팀이 {wins:.0%} 이깁니다 ({lo:.0%}~{hi:.0%}). smart, delay, extra, gather 를 고치세요")
     a, b = d["minutes"]
     if "length" not in allow:

@@ -1,6 +1,7 @@
 """설계 파일을 읽고, 셈하지 않고도 알 수 있는 잘못을 한꺼번에 걸러 낸다. 칸의 뜻은 NOTES.md 에 있다.
 
 놀 수 없는 것만 거절하고(Rejected), 취향은 알리기만 한다(notes). 알림은 bend 에 까닭을 적으면 멎는다.
+아무 말이 없는 칸은 배운 맵의 방식이 나온다(load 와 strays).
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import re
 
 import balance
 import fight
+import unit_facts
 
 SYSTEM, NEUTRAL = 8, 12
 TILESETS = ("badlands", "space", "installation", "ash", "jungle", "desert", "ice", "twilight")
@@ -17,7 +19,7 @@ SIZES = (64, 96, 128, 192, 256)
 SLOTS = (16, 32, 64)                            # 복권 칸의 합. 스위치로 고르므로 2의 거듭제곱이어야 확률이 정확하다
 BEACONS = {"scratch": "Terran Beacon", "go": "Zerg Beacon", "odds": "Protoss Beacon"}
 FLAGS = ("Terran Flag Beacon", "Zerg Flag Beacon", "Protoss Flag Beacon")      # 보너스 비콘은 앞에서부터, 복권 가게는 맨 뒤
-# 업그레이드 번호 → (건물, 2단계부터 있어야 하는 건물, 부르는 이름). 저그 것은 해처리에서 라바가 나와 넣지 않는다.
+# 업그레이드 번호 → (건물, 2단계부터 있어야 하는 건물, 부르는 이름). 저그 건물에서 나오는 라바는 트리거가 치운다.
 LABS = {7: ("Terran Engineering Bay", "Terran Science Facility", "보병 공업"),
         0: ("Terran Engineering Bay", "Terran Science Facility", "보병 방업"),
         8: ("Terran Armory", "Terran Science Facility", "차량 공업"),
@@ -29,22 +31,43 @@ LABS = {7: ("Terran Engineering Bay", "Terran Science Facility", "보병 공업"
         14: ("Protoss Cybernetics Core", "Protoss Fleet Beacon", "프로토스 공중 공업"),
         6: ("Protoss Cybernetics Core", "Protoss Fleet Beacon", "프로토스 공중 방업"),
         16: ("Terran Academy", None, "마린 사업"), 33: ("Protoss Cybernetics Core", None, "드라군 사업"),
-        34: ("Protoss Citadel of Adun", None, "질럿 발업")}
-ONCE = (16, 33, 34)                             # 한 번만 사는 것. 팔지 않으면 처음부터 끝나 있다
-LIFTS = ("Terran Engineering Bay", "Terran Science Facility")
+        34: ("Protoss Citadel of Adun", None, "질럿 발업"),
+        10: ("Zerg Evolution Chamber", "Zerg Hive", "저그 근접 공업"), 11: ("Zerg Evolution Chamber", "Zerg Hive", "저그 원거리 공업"),
+        3: ("Zerg Evolution Chamber", "Zerg Hive", "저그 지상 방업"),
+        12: ("Zerg Spire", "Zerg Hive", "저그 공중 공업"), 4: ("Zerg Spire", "Zerg Hive", "저그 공중 방업"),
+        27: ("Zerg Spawning Pool", None, "저글링 발업"), 29: ("Zerg Hydralisk Den", None, "히드라 발업"), 30: ("Zerg Hydralisk Den", None, "히드라 사업"),
+        53: ("Zerg Ultralisk Cavern", None, "울트라 발업"), 52: ("Zerg Ultralisk Cavern", None, "울트라 방어 강화")}
+ONCE = (16, 33, 34, 27, 29, 30, 52, 53)         # 한 번만 사는 것. 팔지 않으면 처음부터 끝나 있다
+SWARM = (10, 11, 3, 12, 4)                      # 저그 공·방업. 하나라도 팔면 나오는 저그 유닛 것을 모두 팔아야 하고, 안 팔면 없다고 알린다
+LIFTS = ("Terran Engineering Bay", "Terran Science Facility", "Terran Barracks")
+NESTS = ("Zerg Hatchery", "Zerg Hive")          # 라바를 낳는다
 FEET = {"Terran Engineering Bay": (4, 3), "Terran Science Facility": (4, 3), "Terran Armory": (3, 2), "Terran Academy": (3, 2),
         "Protoss Forge": (3, 2), "Protoss Templar Archives": (3, 2), "Protoss Cybernetics Core": (3, 2), "Protoss Fleet Beacon": (3, 2),
-        "Protoss Citadel of Adun": (3, 2), "Protoss Pylon": (2, 2)}
+        "Protoss Citadel of Adun": (3, 2), "Protoss Pylon": (2, 2), "Protoss Gateway": (4, 3), "Terran Barracks": (4, 3),
+        "Zerg Hatchery": (4, 3), "Zerg Hive": (4, 3), "Zerg Evolution Chamber": (3, 2), "Zerg Spire": (2, 2), "Zerg Spawning Pool": (3, 2),
+        "Zerg Hydralisk Den": (3, 2), "Zerg Ultralisk Cavern": (3, 2)}
+PROBE, PYLON, CANNON, COLONY = "Protoss Probe", "Protoss Pylon", "Protoss Photon Cannon", "Zerg Creep Colony"
+# 복권에서 나오는 일꾼 → {지을 수 있는 것: (값(미네랄), 마당에 있어야 하는 건물, 먼저 지어야 하는 것)}. 짓는 데는 1초다
+WORKS = {PROBE: {PYLON: (3, None, None), CANNON: (4, "Protoss Forge", PYLON), "Protoss Shield Battery": (4, "Protoss Gateway", PYLON)},
+         "Terran SCV": {"Terran Bunker": (5, "Terran Barracks", None), "Terran Missile Turret": (3, "Terran Engineering Bay", None),
+                        "Terran Supply Depot": (2, "Terran Barracks", None)},
+         "Zerg Drone": {COLONY: (2, "Zerg Hatchery", None), "Zerg Sunken Colony": (3, "Zerg Spawning Pool", COLONY), "Zerg Spore Colony": (3, "Zerg Evolution Chamber", COLONY)}}
+USUAL = {PROBE: (PYLON, CANNON), "Terran SCV": ("Terran Bunker", "Terran Missile Turret"), "Zerg Drone": (COLONY, "Zerg Sunken Colony")}     # 안 적었을 때 짓는 것
+EYES = 0x8000                                   # units.dat 의 탐지기 깃발
+TOP = 255                                       # 공·방업의 끝 단계. 안 적으면 이것이고, 낮추려면 까닭이 있어야 한다
+CROWD = 240                                     # 한 단계에 나오는 적의 끝. 복권을 잔뜩 아낀 일곱 명(600기쯤)과 더해도 게임의 유닛 한도 1700 에 한참 못 미친다
+SEATS = 7                                       # 사람 자리의 끝. 컴퓨터는 P8 하나뿐이라 나머지를 모두 사람이 쓴다
 GIVES = {"ore": "미네랄", "ticket": "복권", "token": "보너스"}      # 유닛 말고 복권에서 나올 수 있는 것
 ORDERS = ("attack", "patrol", "hold")
 LEVELS = {"쉬움": (.75, 1.), "보통": (.5, .8), "어려움": (.25, .55), "아주 어려움": (.05, .3), "지옥": (.005, .08)}
 SOUNDS = {"unit": "sound\\Misc\\Button.wav", "blank": "sound\\Misc\\Buzz.wav", "stage": "sound\\Misc\\Transmission.wav", "wave": "", "gift": "",
           "won": "", "lost": ""}
-BEND = {"similar": "예시나 먼저 만든 맵과 닮아도 만든다", "upgrades": "나오는 유닛의 공업과 방업을 일부만 판다",
+BEND = {"similar": "예시나 먼저 만든 맵과 닮아도 만든다", "players": "사람 자리를 남긴다", "upgrades": "나오는 유닛의 공업과 방업을 일부만 판다",
+        "levels": "공·방업을 0단계보다 높게 시작하거나 255단계보다 낮게 막는다",
         "mix": "단계의 섞임 알림을 끈다", "pool": "복권의 짜임 알림을 끈다", "economy": "보너스와 돈 알림을 끈다", "habits": "버릇마다의 승률 알림을 끈다"}
 
-NEED = ("concept", "dilemmas", "players", "difficulty", "rules", "map", "places", "units", "tickets", "pool", "blank", "prep", "stages", "text")
-MAY = ("skill", "bonus", "pay", "shop", "upgrades", "locked", "stats", "sounds", "board", "headcount", "minutes", "bend", "options")
+NEED = ("concept", "dilemmas", "difficulty", "rules", "map", "places", "units", "tickets", "pool", "blank", "stages", "text")
+MAY = ("players", "skill", "build", "prep", "bonus", "pay", "shop", "upgrades", "locked", "stats", "sounds", "board", "headcount", "minutes", "bend", "options")
 # 글 칸마다 (쓸 수 있는 자리표, 길이, 언제 꼭 있어야 하나)
 HAS = {"blank": lambda d: d["blank"] > 0, "pity": lambda d: d["tickets"].get("pity"), "bonus": lambda d: d.get("bonus"),
        "pay": lambda d: d.get("pay"), "shop": lambda d: d.get("shop"), "each": lambda d: d["rules"]["fight"] == "each",
@@ -55,7 +78,7 @@ TEXT = {
     "title": ((), 30, None), "description": ((), 160, None), "intro": ((), 120, None), "first": ((), 80, None), "goal": ((), 120, None),
     "stage": (("n", "foes", "next"), 60, None), "last": ((), 20, None), "won_unit": (("name",), 30, None), "prize": (("name",), 40, "prize"),
     "blank": ((), 30, "blank"), "pity": ((), 60, "pity"), "bonus": ((), 80, "bonus"), "pay": (("ore",), 40, "pay"),
-    "trade": (("cost", "gain"), 40, "bonus"), "buy": (("cost", "gain"), 40, "shop"), "short": (("cost",), 40, "shop"),
+    "trade": (("cost", "gain"), 40, "bonus"), "buy": (("cost", "gain"), 40, "shop"),
     "odds_head": ((), 60, None), "odds_blank": (("part",), 30, "blank"), "call": ((), 80, None), "fight": ((), 40, None),
     "wave": (("foes",), 40, "wave"), "reward": (("gift",), 60, "reward"), "moved": ((), 60, "moved"), "half": ((), 60, None), "out": ((), 60, None),
     "life": (("lives",), 80, "lives"), "gone": ((), 80, "each"), "board": ((), 30, None), "won": ((), 80, None), "lost": ((), 120, None)}
@@ -73,13 +96,37 @@ class Rejected(ValueError):
 
 
 def load(path: str) -> dict:
+    """설계를 읽고, 안 적은 인원은 가장 많게, 안 적은 규칙은 배운 맵의 방식으로 채운다."""
+    d = read(path)
+    d.setdefault("players", SEATS)
+    d["rules"] = {"fight": "together", "keep": "none", "lives": 1, **(d.get("rules") or {})}
+    return equip(d)
+
+
+def equip(d: dict) -> dict:
+    """복권에서 나오는 일꾼마다 짓는 것을 채운다: {일꾼: {건물: 값}}. {"pylon", "cannon"} 은 프로브의 것을 줄여 적은 꼴이다."""
+    raw, short = dict(d.get("build") or {}), {"pylon": PYLON, "cannon": CANNON}
+    mine = [w for w in WORKS if any(isinstance(p, dict) and p.get("unit") == w for p in d.get("pool", ()))]
+    if PROBE in mine and (own := {short[k]: raw.pop(k) for k in short if k in raw}):
+        raw[PROBE] = {PYLON: WORKS[PROBE][PYLON][0], CANNON: WORKS[PROBE][CANNON][0], **own}
+    for w in mine:
+        raw.setdefault(w, {b: WORKS[w][b][0] for b in USUAL[w]})
+        if isinstance(raw[w], dict):            # 파일런이나 크립 콜로니처럼 먼저 지어야 하는 것은 알아서 넣는다
+            for first in {WORKS[w][b][2] for b in raw[w] if b in WORKS[w]} - {None} - set(raw[w]):
+                raw[w] = {first: WORKS[w][first][0], **raw[w]}
+    if raw:
+        d["build"] = raw
+    return d
+
+
+def read(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
 def write(path: str, change) -> None:
     """설계 파일을 고쳐 다시 적는다. 짧은 목록과 묶음은 한 줄에 둔다."""
-    d = load(path)
+    d = read(path)
     change(d)
 
     def lay(v, deep=0):
@@ -104,6 +151,11 @@ def slots(d: dict) -> int:
 def called(d: dict, unit: str) -> str:
     """그 유닛을 부르는 이름."""
     return d["text"].get("unit_names", {}).get(unit) or fight.facts()[unit]["ko"]
+
+
+def handle(d: dict, unit: str) -> str:
+    """글의 자리표에 쓰는 이름. 띄어쓰기와 기호는 뺀다."""
+    return re.sub(r"\W", "", called(d, unit))
 
 
 def label(d: dict, p: dict) -> str:
@@ -135,6 +187,18 @@ def waves(d: dict, s: int, people: int = 1) -> list[dict]:
     return out
 
 
+def variants(d: dict, s: int) -> list[tuple[int, int, list[dict]]]:
+    """(사람 수가 몇부터, 몇까지, 그때 나오는 묶음들). 인원 보정이 꺼졌거나 저마다 싸우면 하나다."""
+    out = []
+    for n in range(1, d["players"] + 1):
+        got = waves(d, s, n)
+        if out and out[-1][2] == got:
+            out[-1] = out[-1][0], n, got
+        else:
+            out.append((n, n, got))
+    return out
+
+
 def foes_of(d: dict, s: int, people: int = 1) -> dict[str, int]:
     """s 번째 단계의 적을 모두 합친 것."""
     out: dict[str, int] = {}
@@ -148,11 +212,32 @@ def pulled(d: dict) -> list[str]:
     """사람이 가질 수 있는 싸우는 유닛. 바뀐 뒤의 모습도 넣는다. 혼자서 못 싸우는 것은 뺀다."""
     f, out = fight.facts(), []
     for p in fighters(d):
-        if not f[p["unit"]].get("support"):
+        if not f[p["unit"]].get("support") and not f[p["unit"]].get("builder"):
             out += [p["unit"], *f[p["unit"]].get("forms", ())]
         if f[p["unit"]].get("spell") == "mind":     # 뺏은 적도 싸운다
             out += [u for s in range(len(d["stages"])) for u in foes_of(d, s)]
     return list(dict.fromkeys(out))
+
+
+def men(d: dict) -> list[str]:
+    """하나라도 남아 있으면 아직 지지 않은 유닛. 메딕과 일꾼도 센다. 지은 건물은 안 센다."""
+    return list(dict.fromkeys([*pulled(d), *(p["unit"] for p in fighters(d))]))
+
+
+def works(d: dict) -> dict[str, dict[str, int]]:
+    """복권에서 나오는 일꾼 → {미네랄로 짓는 건물: 값}."""
+    return {w: got for w, row in (d.get("build") or {}).items() if w in WORKS and isinstance(row, dict) and any(p["unit"] == w for p in fighters(d))
+            if (got := {b: n for b, n in row.items() if b in WORKS[w]})}
+
+
+def made(d: dict) -> dict[str, int]:
+    """일꾼이 짓는 건물 → 값."""
+    return {b: n for row in works(d).values() for b, n in row.items()}
+
+
+def spotters(d: dict) -> list[str]:
+    """숨은 적을 보게 해 주는 것: 복권에서 나오거나 일꾼이 짓는 탐지기."""
+    return [u for u in dict.fromkeys([*(p["unit"] for p in fighters(d)), *made(d)]) if fight.dat()[u]["flags"] & EYES]
 
 
 def lines(d: dict) -> dict[int, tuple[int, int, int]]:
@@ -160,9 +245,15 @@ def lines(d: dict) -> dict[int, tuple[int, int, int]]:
     up, own = d.get("upgrades") or {"ids": []}, (d.get("upgrades") or {}).get("lines", {})
     out = {}
     for u in up["ids"]:
-        row = {k: own.get(str(u), {}).get(k, up[k]) for k in ("cost", "step", "max")}
+        row = {k: own.get(str(u), {}).get(k, up.get(k, TOP)) for k in ("cost", "step", "max")}
         out[u] = (row["cost"], row["step"], 1 if u in ONCE else row["max"])
     return out
+
+
+def starts(d: dict) -> dict[int, int]:
+    """파는 업그레이드 번호 → 처음 단계. 안 적으면 0."""
+    up = d.get("upgrades") or {}
+    return {u: 0 if u in ONCE else up.get("lines", {}).get(str(u), {}).get("start", up.get("start", 0)) for u in lines(d)}
 
 
 def locked(d: dict) -> tuple[set[int], set[int]]:
@@ -178,11 +269,14 @@ def buildings(d: dict) -> list[str]:
         lab, deep, _ = LABS[u]
         out += [lab] + ([deep] if top > 1 and deep else [])
     out = list(dict.fromkeys(out))
-    ours, theirs = [b for b in out if b.startswith("Terran")], [b for b in out if b.startswith("Protoss")]
+    ours, theirs = [b for b in out if not b.startswith("Protoss")], [b for b in out if b.startswith("Protoss")]
     if theirs:                                  # 파일런에서 멀면 전기가 안 들어온다. 다른 건물과 가장 가까운 칸에 세운다
         wide, n = d["places"].get("yard_columns", 2), len(ours)
         far = lambda i: max(max(abs(k % wide - i % wide) * 4 / 6, abs(k // wide - i // wide) * 3 / 3.5) for k in range(n, n + len(theirs) + 1))
         theirs.insert(min(range(n, n + len(theirs) + 1), key=far) - n, "Protoss Pylon")
+    for need in dict.fromkeys(WORKS[w][b][1] for w, row in works(d).items() for b in row):     # 짓는 버튼이 켜지려면 있어야 한다. 배운 맵처럼 전기는 없어도 된다
+        if need and need not in ours + theirs and not (need in NESTS and set(NESTS) & set(ours)):
+            ours.append(need)
     return ours + theirs
 
 
@@ -251,7 +345,11 @@ def josa(text: str) -> str:
 
 def fixed(d: dict) -> dict:
     """어느 글에서나 쓸 수 있는 자리표. 없는 규칙의 것은 못 쓴다."""
-    out = {"stages": len(d["stages"]), "players": d["players"], "prep": d["prep"], "slots": slots(d), "lives": d["rules"]["lives"]}
+    out = {"stages": len(d["stages"]), "players": d["players"], "slots": slots(d), "lives": d["rules"]["lives"]}
+    if d.get("prep"):
+        out["prep"] = d["prep"]
+    for b, n in made(d).items():                # {파일런} 처럼 건물 이름을 적으면 값이 된다
+        out.update({handle(d, b): n, **({"pylon": n} if b == PYLON else {"cannon": n} if b == CANNON else {})})
     if d["blank"]:
         out["blank_part"] = d["blank"]
     if d["tickets"].get("pity"):
@@ -260,6 +358,8 @@ def fixed(d: dict) -> dict:
         out["kills"] = d["bonus"]["kills"]
     if d.get("pay"):
         out.update(pay_kills=d["pay"]["kills"], ore=d["pay"]["ore"])
+    if lines(d):
+        out["top"] = max(top for _, _, top in lines(d).values())
     if d.get("shop"):
         out.update(shop_cost=d["shop"]["ore"], shop_gain=d["shop"]["tickets"])
     return out
@@ -272,6 +372,26 @@ def fill(d: dict, text: str, **kw) -> str:
 def listing(d: dict, foes: dict[str, int]) -> str:
     """적의 이름과 수를 한 줄로."""
     return ", ".join(f"{called(d, u)} {n}" for u, n in foes.items())
+
+
+def headed(d: dict, s: int, people: int = 1) -> dict[str, int]:
+    """그 단계의 tip 과 aim.say 에 쓰는 자리표: {질럿} 은 질럿의 수. 이름의 띄어쓰기와 기호는 뺀다."""
+    return {handle(d, u): n for u, n in foes_of(d, s, people).items()}
+
+
+COUNTS = {w: n for n, words in enumerate(("하나 한", "둘 두", "셋 세", "넷 네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"), 1) for w in words.split()}
+
+
+def miscounted(d: dict, s: int, text: str) -> list[str]:
+    """적 이름 바로 뒤에 적은 수가 실제와 다른 곳. --fit 이 수를 고치면 손으로 적은 수가 틀어진다."""
+    plain, out = re.sub(r"[\x00-\x1f]", "", text), []
+    for u in foes_of(d, s):
+        real = {foes_of(d, s, n)[u] for n in range(1, d["players"] + 1)}
+        name = re.escape(called(d, u))
+        for m in re.finditer(rf"{name}[이가은는]?\s*(?:(\d+)|({'|'.join(COUNTS)})(?=\s*(?:마리|기|대|명)(?!씩)|입니다|이서|뿐|[,.]|$))", plain):
+            if real != {int(m[1]) if m[1] else COUNTS[m[2]]}:
+                out.append(f"'{m[0]}' 이라고 적었는데 {'~'.join(map(str, sorted({min(real), max(real)})))}마리가 나옵니다. 수는 {{{re.sub(chr(92) + 'W', '', called(d, u))}}} 로 적으면 늘 맞습니다")
+    return out
 
 
 def odds(d: dict) -> list[str]:
@@ -292,8 +412,7 @@ def number(why, where, value, low, high, whole=True) -> bool:
 
 def shape(d: dict) -> list[str]:
     """칸이 다 있고 모르는 칸이 없는가. 여기서 걸리면 나머지를 볼 수 없다."""
-    ask = {"difficulty": '누구에게 맞출지: {"level": "보통", "people": 3}. 잘하는 사람이 깨는 비율은 win 으로 직접 적어도 됩니다',
-           "rules": '싸우는 법: {"fight": "together|each", "keep": "none|all|[유닛]", "lives": 1}'}
+    ask = {"difficulty": '얼마나 어렵게: {"level": "보통"}. 잘하는 사람이 깨는 비율은 win 으로 직접 적어도 됩니다'}
     out = [f"{k} 칸이 없습니다" + (f". {ask[k]}" if k in ask else "") for k in NEED if k not in d]
     out += [f"{k} 는 모르는 칸입니다" for k in d if k not in NEED + MAY and k[0] != "_"]
 
@@ -306,7 +425,7 @@ def shape(d: dict) -> list[str]:
         return True
     if out:
         return out
-    keys("difficulty", d["difficulty"], ("people",), ("level", "win"))
+    keys("difficulty", d["difficulty"], (), ("level", "win"))
     keys("rules", d["rules"], ("fight", "keep", "lives"), ("heal", "win"))
     keys("map", d["map"], ("size", "tileset", "ground"), ("paint", "wobble", "order", "doodads", "tiles"))
     keys("places", d["places"], ("arenas", "home", "ready", "scratch", "go", "odds"), ("trades", "shop", "yards", "yard_columns", "shows"))
@@ -316,9 +435,9 @@ def shape(d: dict) -> list[str]:
     keys("units", d["units"], ("ticket", "starter"), ("token", "buyer"))
     keys("tickets", d["tickets"], ("start", "each"), ("pity",))
     for name, must, may in (("bonus", ("kills", "trades"), ()), ("pay", ("kills", "ore"), ("start",)), ("shop", ("ore", "tickets"), ()),
-                            ("upgrades", ("ids", "cost", "step", "max"), ("lines",)), ("locked", (), ("upgrades", "techs")),
-                            ("headcount", (), ("start", "each", "foes")), ("sounds", (), tuple(SOUNDS)), ("bend", (), tuple(BEND))):
-        if d.get(name) is not None:
+                            ("upgrades", ("ids", "cost", "step"), ("max", "start", "lines")), ("locked", (), ("upgrades", "techs")), ("build", (), tuple(d["build"] or ()) if isinstance(d.get("build"), dict) else ()),
+                            ("headcount", (), ("on", "grow", "boss")), ("sounds", (), tuple(SOUNDS)), ("bend", (), tuple(BEND))):
+        if d.get(name) is not None and not (name == "headcount" and isinstance(d[name], bool)):
             keys(name, d[name], must, may)
     for i, p in enumerate(d["pool"], 1):
         keys(f"pool {i}번째", p, ("weight", "gives", "amount") if "gives" in p else ("weight", "unit"), ("say", "sound", "name") if "gives" in p else ("count", "say", "sound"))
@@ -342,7 +461,7 @@ def shape(d: dict) -> list[str]:
     for name, key, when in (("units.token", "token", d.get("bonus") or any(p.get("gives") == "token" for p in d["pool"])), ("units.buyer", "buyer", d.get("shop"))):
         if bool(when) != (key in d["units"]):
             out.append(f"{name}: " + ("규칙에 쓰니 유닛을 정하세요" if when else "쓰는 규칙이 없습니다. 지우세요"))
-    for key, when in (("trades", bool(d.get("bonus"))), ("shop", bool(d.get("shop"))), ("yards", bool(lines(d)))):
+    for key, when in (("trades", bool(d.get("bonus"))), ("shop", bool(d.get("shop"))), ("yards", bool(buildings(d)))):
         if when != (key in d["places"]):
             out.append(f"places.{key}: " + ("자리를 정하세요" if when else "쓰는 규칙이 없습니다. 지우세요"))
     return out
@@ -354,9 +473,9 @@ def check_rules(d: dict) -> dict[str, list[str]]:
     put = lambda k: why.setdefault(k, [])
     if not str(d["concept"]).strip() or len(d["dilemmas"]) < 2:
         put("concept, dilemmas").append("컨셉 한 문장과 고민 두 가지 이상을 먼저 적으세요")
-    number(put("players"), "players", d["players"], 1, 6)
+    if number(put("players"), "players", d["players"], 1, SEATS) and d["players"] < SEATS and "players" not in d.get("bend", {}):
+        put("players").append(f"{SEATS - d['players']}자리가 남습니다. players 를 빼면 {SEATS}명입니다. 사용자가 바랐거나 컨셉에 꼭 필요하면 bend.players 에 그 까닭을 적으세요")
     rows, aim = put("difficulty"), d["difficulty"]
-    number(rows, "people", aim["people"], 1, d["players"])
     if ("level" in aim) == ("win" in aim) or aim.get("level", "보통") not in LEVELS:
         rows.append(f"level({', '.join(LEVELS)})이나 win([낮은, 높은] 비율) 가운데 하나를 적으세요")
     elif "win" in aim and not (len(aim["win"]) == 2 and 0 < aim["win"][0] < aim["win"][1] <= 1):
@@ -381,23 +500,31 @@ def check_rules(d: dict) -> dict[str, list[str]]:
         put("places").append("arenas 의 이름이 겹칩니다")
     if r["fight"] == "each" and (len(arenas) != d["players"] or len({tuple(a["foes"]) for a in arenas}) > 1):
         put("places").append(f"저마다 싸우면 arenas 가 사람 수({d['players']})만큼 있고, 적 자리의 이름이 모두 같아야 합니다")
-    if max(len(a["foes"]) for a in arenas) > 4 or len(arenas) > 6:
-        put("places").append("싸움터는 6곳, 한 싸움터에 적이 나오는 자리는 4곳까지입니다")
+    if max(len(a["foes"]) for a in arenas) > 4 or len(arenas) > SEATS:
+        put("places").append(f"싸움터는 {SEATS}곳, 한 싸움터에 적이 나오는 자리는 4곳까지입니다")
 
     t, rows = d["tickets"], put("tickets")
     number(rows, "start (한 사람이 처음 받는 장수)", t["start"], 1, 60)
     number(rows, "each (둘째 단계부터 받는 장수)", t["each"], 0, 30)
     if t.get("pity"):
         number(rows, "pity", t["pity"], 2, 9)
-    for key in ("start", "each"):
-        if (row := (d.get("headcount") or {}).get(key)) is not None and (not isinstance(row, list) or len(row) != d["players"]):
-            put("headcount").append(f"{key} 는 1명, 2명… 차례로 {d['players']}개를 적은 목록입니다")
+    for key, row in (d["headcount"] if isinstance(d.get("headcount"), dict) else {}).items():
+        if key == "on":
+            if not isinstance(row, bool):
+                put("headcount").append("on 은 true 나 false 입니다")
+        elif not isinstance(row, list) or len(row) < d["players"] or row[0] != 1 or sorted(row) != row or key == "boss" and any(not isinstance(v, int) for v in row):
+            put("headcount").append(f"{key} 는 1명, 2명… 차례로 적의 수가 혼자일 때의 몇 배인지 {d['players']}개를 적은 목록입니다. 1 에서 시작해 줄지 않아야 합니다" + (". boss 는 정수입니다" if key == "boss" else ""))
 
     rows, known = put("pool, blank"), [p for p in fighters(d) if p["unit"] in f]
     for p in fighters(d):
-        if p["unit"] not in f or f[p["unit"]].get("pull") is False:
-            rows.append(f"{p['unit']} 은 복권에 넣을 수 없습니다. NOTES 의 유닛 표에서 고르세요")
+        if p["unit"] not in f:
+            rows.append(f"{p['unit']}: 모르는 유닛입니다. `python3 ../../scripts/unit_facts.py` 로 이름을 보세요")
+        elif f[p["unit"]].get("pull") is False:
+            rows.append(f"{p['unit']} 은 복권에 넣을 수 없습니다: {f[p['unit']]['why']}")
         number(rows, f"{p['unit']} 의 count", p.get("count", 1), 1, 12)
+    if len(known) < len(fighters(d)) or any(u not in f for s in range(len(d["stages"])) for w in waves_raw(d, s) for u in w["foes"]):
+        check_stages(d, put("stages"), arenas)  # 모르는 유닛이 있으면 나머지를 셀 수 없다
+        return {k: v for k, v in why.items() if v}
     seen = [(p["unit"], p.get("count", 1)) for p in fighters(d)]
     if len(set(seen)) < len(seen):
         rows.append("같은 유닛이 같은 수로 두 번 있습니다. weight 를 더해 한 줄로 적으세요")
@@ -422,9 +549,9 @@ def check_rules(d: dict) -> dict[str, list[str]]:
         elif len(d["places"]["trades"]) != len(trades(d)):
             rows.append(f"places.trades 가 {len(d['places']['trades'])}곳인데 trades 는 {len(trades(d))}개입니다")
     rows = put("pay, shop, upgrades")
-    spent, earned = bool(d.get("shop") or lines(d)), bool(d.get("pay") or any(p.get("gives") == "ore" for p in d["pool"]) or any((s.get("reward") or {}).get("ore") for s in d["stages"]))
+    spent, earned = bool(d.get("shop") or lines(d) or works(d)), bool(d.get("pay") or any(p.get("gives") == "ore" for p in d["pool"]) or any((s.get("reward") or {}).get("ore") for s in d["stages"]))
     if spent != earned:
-        rows.append("돈을 쓸 곳(shop, upgrades)이 없는데 돈을 줍니다" if earned else "돈을 쓸 곳은 있는데 버는 길(pay, 복권의 ore, reward.ore)이 없습니다")
+        rows.append("돈을 쓸 곳(복권의 일꾼, shop, upgrades)이 없는데 돈을 줍니다" if earned else "돈을 쓸 곳은 있는데 버는 길(pay, 복권의 ore, reward.ore)이 없습니다")
     if d.get("pay"):
         number(rows, "pay.kills", d["pay"]["kills"], 1, 50)
         number(rows, "pay.ore", d["pay"]["ore"], 1, 5000)
@@ -432,8 +559,20 @@ def check_rules(d: dict) -> dict[str, list[str]]:
     if d.get("shop"):
         number(rows, "shop.ore", d["shop"]["ore"], 2, 5000)
         number(rows, "shop.tickets", d["shop"]["tickets"], 1, 9)
+    for w, row in (d.get("build") or {}).items():
+        if w not in WORKS or all(p["unit"] != w for p in fighters(d)):
+            rows.append(f"build 는 복권에 있는 일꾼의 것만 적습니다: {w}. 일꾼은 {', '.join(WORKS)} 입니다")
+        elif not isinstance(row, dict):
+            rows.append(f'build.{w} 는 {{"건물": 값}} 입니다')
+        else:
+            for b, n in row.items():
+                if b not in WORKS[w]:
+                    rows.append(f"build.{w}: {b} 은 싸움에 쓸모가 없거나 이 일꾼이 못 짓습니다. {', '.join(WORKS[w])} 가운데서 고르세요")
+                else:
+                    number(rows, f"build.{b}", n, 1, 1000)
     check_upgrades(d, known, rows)
-    number(rows, "prep", d["prep"], 20, 400)
+    if "prep" in d:
+        number(rows, "prep", d["prep"], 20, 400)
     if d.get("skill", "보통") not in balance.HANDS:
         put("skill").append(f"skill 은 {', '.join(balance.HANDS)} 가운데 하나입니다")
 
@@ -443,15 +582,16 @@ def check_rules(d: dict) -> dict[str, list[str]]:
         row = dat.get(u)
         if row is None:
             rows.append(f"{role}: 모르는 유닛입니다: {u}")
+        elif stop := unit_facts.limits(u):      # 이런 유닛은 만드는 동작이 아무 일도 안 해서, 게임에서만 안 나온다
+            rows.append(f"{role}: {u} 은 쓸 수 없습니다: {'. '.join(stop)}. 다른 유닛으로 바꾸세요")
         elif row["flyer"] or row["speed"] == 0 or row["ai_human_idle"] != 2 or row["build_time"] == 0 and not row["hero"] and u != "Terran Civilian":
             rows.append(f"{role}: {u} 은 비콘까지 걸어가 가만히 서 있는 땅 유닛이 아닙니다")
         elif u in fights:
             rows.append(f"{role}: {u} 은 복권이나 적으로도 나옵니다. 이름이 섞이고 지는 때를 셀 수 없으니 다른 유닛으로 바꾸세요")
-        elif u in ("Terran SCV", "Zerg Drone", "Protoss Probe"):
-            rows.append(f"{role}: 일꾼은 쓸모없는 건물 짓기 버튼이 뜹니다")
     if len(set(mine.values())) < len(mine):
         rows.append(f"{', '.join(mine)} 는 서로 다른 유닛이어야 합니다")
-    check_stages(d, put("stages"), arenas)
+    if not why.get("headcount"):                # 배수가 틀리면 적의 수를 셀 수 없다
+        check_stages(d, put("stages"), arenas)
     check_stats(d, put("stats"))
     return {k: v for k, v in why.items() if v}
 
@@ -467,18 +607,25 @@ def check_upgrades(d: dict, known: list, rows: list) -> None:
     if not up["ids"] or len(set(up["ids"])) < len(up["ids"]) or set(up["ids"]) - set(LABS):
         rows.append("upgrades.ids 는 서로 다른 번호입니다: " + ", ".join(f"{k} {v[2]}" for k, v in LABS.items()) + ". 업그레이드가 없는 맵이면 upgrades 를 통째로 빼세요")
         return
-    if set(up.get("lines", {})) - {str(u) for u in up["ids"]} or any(set(v) - {"cost", "step", "max"} for v in up.get("lines", {}).values()):
-        rows.append('upgrades.lines 는 {"번호": {"cost", "step", "max"}} 이고 번호는 ids 에 있어야 합니다')
+    if set(up.get("lines", {})) - {str(u) for u in up["ids"]} or any(set(v) - {"cost", "step", "max", "start"} for v in up.get("lines", {}).values()):
+        rows.append('upgrades.lines 는 {"번호": {"cost", "step", "max", "start"}} 이고 번호는 ids 에 있어야 합니다')
         return
     for u, (cost, step, top) in lines(d).items():
         number(rows, f"{LABS[u][2]} cost", cost, 1, 9999)
         number(rows, f"{LABS[u][2]} step", step, 0, 9999)
-        number(rows, f"{LABS[u][2]} max", top, 1, 50)
+        if number(rows, f"{LABS[u][2]} max", top, 1, TOP) and number(rows, f"{LABS[u][2]} start", starts(d)[u], 0, top):
+            if cost + step * top > 65535:
+                rows.append(f"{LABS[u][2]}: {top}단계의 값이 65535 를 넘습니다. step 을 줄이세요")
+            if u not in ONCE and (top < TOP or starts(d)[u]) and "levels" not in d.get("bend", {}):
+                rows.append(f"{LABS[u][2]}: 공·방업은 0단계에서 {TOP}단계까지입니다 (지금 {starts(d)[u]}~{top}). max 와 start 를 빼세요. 사용자가 바랐거나 낮게 막아야 놀이가 되면 bend.levels 에 그 까닭을 적으세요."
+                            " 세지는 것이 걱정이면 뒤 단계의 적을 더 세게 만드세요")
         if not balance.takers(d, u):
             rows.append(f"{LABS[u][2]}({u}): 받는 유닛이 하나도 안 나옵니다. 빼세요")
     if "upgrades" not in d.get("bend", {}):
         for u, (_, _, name) in LABS.items():        # 나온 유닛의 공업이나 방업이 안 되면 고장으로 보인다
-            who = [called(d, p["unit"]) for p in known if u < 16 and (u in fight.upgrades_of(p["unit"])[0] or u == fight.upgrades_of(p["unit"])[1])]
+            if u in SWARM and not set(SWARM) & set(up["ids"]):
+                continue
+            who = [called(d, p["unit"]) for p in known if u < 16 and not fight.facts()[p["unit"]].get("builder") and (u in fight.upgrades_of(p["unit"])[0] or u == fight.upgrades_of(p["unit"])[1])]
             if who and u not in up["ids"]:
                 rows.append(f"{name}({u}): {', '.join(dict.fromkeys(who))} 이 나오는데 살 수 없습니다. ids 에 {u} 을 넣거나, 사용자가 일부만 팔라고 했으면 bend.upgrades 에 까닭을 적으세요")
     spots = yard({**d, "places": {**d["places"], "yards": [[0, 0]]}}, 0)       # 파일런에서 멀면 전기가 끊겨 못 산다
@@ -502,8 +649,10 @@ def check_stages(d: dict, rows: list, arenas: list) -> None:
                 rows.append(f"{where}: 적이 없습니다")
             for u, n in w["foes"].items():
                 kinds.add(u)
-                if u not in f or f[u].get("foe") is False:
-                    rows.append(f"{where}: {u} 은 적으로 쓸 수 없습니다. NOTES 의 유닛 표에서 고르세요")
+                if u not in f:
+                    rows.append(f"{where}: {u} 은 모르는 유닛입니다. `python3 ../../scripts/unit_facts.py` 로 이름을 보세요")
+                elif f[u].get("foe") is False:
+                    rows.append(f"{where}: {u} 은 적으로 쓸 수 없습니다: {f[u]['why']}")
                 number(rows, f"{where} {u}", n, 1, 80)
             at = w.get("from", list(spots)[:1])
             if missing := set([at] if isinstance(at, str) else at) - set(spots):
@@ -519,8 +668,15 @@ def check_stages(d: dict, rows: list, arenas: list) -> None:
             rows.append(f"{i}단계 aim.leader: 이 단계에 나오는 적이어야 합니다")
         if "hold" in goal:
             number(rows, f"{i}단계 aim.hold", goal["hold"], 20, 900)
-        if any(f.get(u, {}).get("foe") is not False and u in f for u in kinds) and (most := max(sum(foes_of(d, i - 1, k).values()) for k in (1, d["players"]))) > 160:
-            rows.append(f"{i}단계: 적이 {most}마리입니다. 유닛 수 한계 때문에 160마리까지입니다")
+        fair = [u for u in kinds if u in f and f[u].get("foe") is not False]
+        if fair and not any(fight.hits(u, k) for u in fair for k in (0, 1)):
+            rows.append(f"{i}단계: 아무도 못 때리는 적뿐이라 질 수가 없습니다. 때리는 적을 섞으세요")
+        unseen = [u for u in fair if f[u].get("hidden") and ("leader" not in goal or u == goal["leader"])]
+        if unseen and "hold" not in goal and not spotters(d):
+            rows.append(f"{i}단계: 숨은 적({', '.join(called(d, u) for u in unseen)})을 볼 길이 없어 못 잡습니다. 복권에 탐지기(Protoss Observer, Zerg Overlord, Terran Science Vessel)나"
+                        " 탐지하는 건물을 짓는 일꾼(프로브의 포토 캐논, SCV 의 터렛, 드론의 스포어)을 넣으세요")
+        if any(f.get(u, {}).get("foe") is not False and u in f for u in kinds) and (most := max(sum(foes_of(d, i - 1, k).values()) for k in (1, d["players"]))) > CROWD:
+            rows.append(f"{i}단계: 적이 {most}마리입니다. 유닛 수 한계 때문에 {CROWD}마리까지입니다. 수로 밀어붙이는 단계면 더 센 적으로 바꾸세요")
         for key, high in (("tickets", 30), ("grow", 3)):
             if key in s:
                 number(rows, f"{i}단계 {key}", s[key], 0, high, whole=key == "tickets")
@@ -554,7 +710,9 @@ def check_text(d: dict) -> list[str]:
     rows += [(f"briefing[{i}]", v, (), 160) for i, v in enumerate(t["briefing"])]
     rows += [(f"unit_names.{k}", v, (), 16) for k, v in t.get("unit_names", {}).items()]
     for i, s in enumerate(d["stages"], 1):
-        rows += [(f"{i}단계 tip", s["tip"], (), 60)] + ([(f"{i}단계 aim.say", s["aim"]["say"], (), 40)] if s.get("aim") else [])
+        told = [(f"{i}단계 tip", s["tip"], 60)] + ([(f"{i}단계 aim.say", s["aim"]["say"], 40)] if s.get("aim") else [])
+        rows += [(key, v, tuple(headed(d, i - 1)), top) for key, v, top in told]
+        out += [f"{key}: {bad}" for key, v, _ in told for bad in miscounted(d, i - 1, str(v))]
         rows += [(f"{i}단계 묶음 say", w["say"], ("foes",), 60) for w in s.get("waves", ()) if "say" in w]
     rows += [(f"pool {label(d, p)} say", p["say"], ("name",), 40) for p in d["pool"] if "say" in p]
     for key, value, may, top in rows:
@@ -566,7 +724,7 @@ def check_text(d: dict) -> list[str]:
         if any(ord(c) < 32 and c not in COLORS for c in value):
             out.append(f"{key}: 쓸 수 없는 색 글자가 있습니다. \\u0002 \\u0003 \\u0004 \\u0006 \\u0007 만 됩니다")
         if left := set(re.findall(r"\{(\w*)\}", value)) - set(may) - set(fixed(d)):
-            out.append(f"{key}: 모르는 자리표 {', '.join(sorted(left))}")
+            out.append(f"{key}: 모르는 자리표 {', '.join(sorted(left))}" + (". 적의 이름은 그 단계에 나오는 것만 됩니다" if "단계" in key else ""))
         if (n := len(re.sub(r"[\x00-\x1f]|\{\w*\}", "", value))) > top:
             out.append(f"{key}: {n}자입니다. {top}자까지로 줄이세요")
         if re.search(r"\d\s*(초|분)(?![가-힣])", value) and key != "description":
@@ -582,6 +740,9 @@ def check_text(d: dict) -> list[str]:
         out.append("tip 에 색이 거의 없습니다. 좋은 유닛은 흰색(\\u0004), 할 일은 노랑(\\u0003)으로 한 곳만 띄우고 \\u0002 로 돌아오세요")
     if not 2 <= len(t["briefing"]) <= 8:
         out.append("briefing 은 2~8칸입니다")
+    for w, row in works(d).items():
+        if (who := called(d, w)) not in " ".join([*map(str, t["briefing"]), str(t["intro"])]):
+            out.append(f"briefing 이나 intro 에 {who} 안내가 없습니다. 이 일꾼이 나오면 미네랄로 짓는 것({', '.join(called(d, b) for b in row)})을 적으세요")
     if lines(d) and not re.search("업그레이드|강화|공업|방업", " ".join([*map(str, t["briefing"]), str(t["intro"])])):
         out.append("briefing 이나 intro 에 업그레이드 안내가 없습니다. 무엇으로 어디서 사는지, 끝까지 남는다는 것을 적으세요")
     tips = [s["tip"] for s in d["stages"]]
@@ -604,25 +765,54 @@ def notes(d: dict) -> list[str]:
     kinds = [frozenset(foes_of(d, i)) for i in range(len(d["stages"]))]
     if len(set(kinds)) < len(kinds) * .7:
         note("mix", f"적의 종류 조합이 {len(kinds)}단계에 {len(set(kinds))}가지입니다. 다음 적을 미리 보는 뜻이 옅어집니다")
-    ways = {(w["order"], len(w["from"]), len(waves(d, i))) for i in range(len(d["stages"])) for w in waves(d, i)}
-    if len(ways) == 1:
-        note("mix", "모든 단계의 적이 같은 방식으로 나옵니다. from(여러 곳), order(어택땅·순찰·제자리), waves(나눠 오기), aim(버티기·대장 잡기)으로 바꿀 수 있습니다")
     if len(d["pool"]) < 8:
         note("pool", f"복권에서 나오는 것이 {len(d['pool'])}가지입니다. 단계마다 답이 뻔할 수 있습니다")
     if not .05 <= d["blank"] / slots(d) <= .35:
         note("pool", f"꽝이 {d['blank'] / slots(d):.0%} 입니다. 없으면 긁을 때 두근거림이 덜하고, 많으면 운에 끌려다닙니다")
     weak = sum(p["weight"] for p in fight_ones if f[p["unit"]].get("support"))
     if weak > slots(d) * .1:
-        note("pool", f"메딕과 디파일러는 혼자 못 싸워 꽝이나 같은데 {weak / slots(d):.0%} 나옵니다")
+        note("pool", f"혼자 못 싸워 꽝이나 같은 유닛({', '.join(dict.fromkeys(called(d, p['unit']) for p in fight_ones if f[p['unit']].get('support')))})이 {weak / slots(d):.0%} 나옵니다")
     rates = [gain / cost for cost, gain in trades(d)]
     if rates != sorted(set(rates)):
         note("economy", "보너스를 모아서 바꿔도 이득이 없습니다. 모을지 말지가 고민이 안 됩니다")
-    if d.get("headcount"):
-        out.append("headcount 가 켜져 있습니다. 사람 수에 따라 달라지는 맵은 사용자가 바랄 때만 만듭니다")
-    for key, text in (("order", "order 를 안 적은 단계는 왕복 순찰입니다"), ("from", "from 을 안 적은 단계는 첫 자리에서 나옵니다")):
-        if missing := [str(i + 1) for i in range(len(d["stages"])) if any(key not in w for w in waves_raw(d, i))]:
-            out.append(f"{text}: {', '.join(missing)}단계")
+    if d["rules"]["fight"] == "each":
+        out.append("인원 보정: 저마다 제 줄에서 싸우는 맵이라 쓰지 않습니다. 지금 있는 사람의 줄에만 똑같은 적이 나옵니다")
+    elif not balance.scaled(d):
+        out.append(f"인원 보정이 꺼져 있습니다. 몇 명이 하든 {d['players']}명일 때의 적이 나옵니다")
+    else:
+        row = [sum(sum(foes_of(d, s, n).values()) for s in range(len(d["stages"]))) for n in range(1, d["players"] + 1)]
+        out.append("인원 보정이 켜져 있습니다. 바뀌는 것은 적의 수뿐입니다. 1명부터 모두 합쳐 " + ", ".join(map(str, row)) + "마리")
+    if unsure := {u: f[u]["foe"] for i in range(len(d["stages"])) for u in foes_of(d, i) if isinstance(f[u].get("foe"), str)}:
+        out.append("난이도를 못 쟀습니다. 게임에서 확인하세요: " + " / ".join(f"적 {called(d, u)}: {w}" for u, w in unsure.items()))
+    if weakly := [called(d, u) for u in dict.fromkeys(p["unit"] for p in fight_ones) if u in by_hand(d)]:
+        out.append("모의가 힘을 잘 못 재는 유닛입니다. 게임에서 확인하세요: " + ", ".join(weakly))
+    if any(w in works(d) for w in WORKS if w != PROBE) and (dull := [called(d, b) for b in made(d) if not (fight.hits(b, 0) or fight.hits(b, 1)) and b not in (PYLON, COLONY)]):
+        out.append(f"모의에 안 들어가는 건물: {', '.join(dull)}. 실제로는 잰 것보다 조금 쉽습니다")
+    if lines(d) and not set(SWARM) & set(lines(d)) and any(u in SWARM for p in fight_ones for u in fight.upgrades_of(p["unit"])[0]):
+        out.append("저그 유닛은 공·방업이 없습니다. 팔려면 upgrades.ids 에 " + ", ".join(f"{u}({LABS[u][2]})" for u in SWARM) + " 을 넣고, 안 팔면 briefing 에 적어 주세요")
+    if other := strays(d):
+        out.append("배운 맵과 다르게 고른 것: " + ", ".join(other) + ". 사용자가 바란 것이 아니면 그 칸을 빼세요")
     return out
+
+
+def by_hand(d: dict) -> set[str]:
+    """공용 표에서 가져온 유닛 가운데 어림이 거친 것: 마법으로 싸우거나, 탄을 쏘거나, 때리면 죽는 것."""
+    f = fight.facts()
+    return {p["unit"] for p in fighters(d) if f[p["unit"]].get("loaned") and (unit_facts.rough(p["unit"]) or fight.dat()[p["unit"]]["spellcaster"])}
+
+
+def strays(d: dict) -> list[str]:
+    """노는 방식이 배운 맵과 다른 곳. 모두 고를 수 있는 것이지만, 아무 말이 없으면 비어 있어야 한다."""
+    r, stages = d["rules"], d["stages"]
+    every = [w for i in range(len(stages)) for w in waves(d, i)]
+    return [text for text, hit in (
+        ("저마다 싸우기", r["fight"] == "each"), ("유닛 데려가기", r["keep"] != "none"), ("목숨", r["lives"] > 1),
+        ("프로브가 안 나옴", not works(d)), ("프로브가 아닌 일꾼", any(w != PROBE for w in works(d))), ("공·방업", lines(d)), ("복권 가게", d.get("shop")), ("킬 보너스 없음", not d.get("bonus")),
+        ("저절로 시작하는 시계", d.get("prep")), ("꽝이 이어지면 돌려주기", d["tickets"].get("pity")), ("꽝 없음", not d["blank"]),
+        ("복권에서 나오는 돈이나 복권", any("gives" in p for p in d["pool"])), ("단계의 상", any(s.get("reward") for s in stages)),
+        ("나눠 오기", any(len(s.get("waves", ())) > 1 for s in stages)), ("여러 곳에서 한꺼번에 오기", any(len(w["from"]) > 1 for w in every)),
+        ("곧장 오거나 제자리를 지키는 적", any(w["order"] != "patrol" for w in every)), ("버티기나 대장 잡기", any(s.get("aim") for s in stages)),
+        ("싸움터 옮기기", len({arena_of(d, i) for i in range(len(stages))}) > 1)) if hit]
 
 
 # --- 예시나 먼저 만든 맵을 베꼈는가 ---
@@ -640,7 +830,7 @@ def trace(d: dict) -> dict[str, set]:
             "복권": {(label(d, p), p["weight"]) for p in d["pool"]},
             "글": {re.sub(r"[\W\x00-\x1f]|\{\w*\}", "", v) for v in text if len(v) > 8},
             "규칙": {f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in {**d["rules"], **d["tickets"], "bonus": d.get("bonus"), "pay": d.get("pay"), "shop": d.get("shop"),
-                                                                           "upgrades": d.get("upgrades") and {k: d["upgrades"][k] for k in ("cost", "step", "max")}}.items()}}
+                                                                           "upgrades": d.get("upgrades") and {k: d["upgrades"].get(k) for k in ("cost", "step", "max")}}.items()}}
 
 
 def check_fresh(d: dict, paths: list[str]) -> tuple[list[str], list[str]]:
@@ -674,7 +864,7 @@ def check(d: dict, against: list[str] = ()) -> list[str]:
         raise Rejected({"칸": bad})
     why = check_rules(d)
     if any(why.values()):                       # 유닛이나 번호가 틀리면 나머지를 셀 수 없다
-        raise Rejected(why | {"text": [] if {"pool, blank", "stages"} & set(why) else check_text(d)})
+        raise Rejected(why | {"text": [] if {"pool, blank", "stages", "headcount"} & set(why) else check_text(d)})
     why["text"] = check_text(d)
     close, told = check_fresh(d, against)
     if "similar" not in d.get("bend", {}):

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+import town as T
+
 BEACONS = ("Zerg Beacon", "Terran Beacon", "Protoss Beacon")
 FINALES = {"instant": set(), "return": set(), "boss": {"unit", "hp", "armor", "damage", "at"}, "hold": {"seconds", "every", "gates", "waves"}}
 SPARE = {"boss": {"name", "shields", "with", "comes"}}
@@ -47,7 +49,7 @@ def words(design: dict) -> list[str]:
     return (["raid"] * ("raid" in design) + ["fork"] * bool(forks(design)) + ["down", "back"] * (lives(design).get("count", 1) > 1)
             + ["waiting", "back"] * ("rescue" in lives(design)) + ["taken", "dropped"] * bool(design["disk"].get("carry"))
             + ["final"] * (kind != "instant") + ["final_left"] * (kind == "hold")
-            + ["helper"] * any("support" in c for c in design["classes"]))
+            + ["helper"] * any("support" in c or any(s.get("xp") for row in c["stages"] for s in (row if isinstance(row, list) else [row])) for c in design["classes"]))
 
 
 def units(design: dict) -> set[str]:
@@ -262,12 +264,20 @@ def heal(b):
         b.add(b.people, [b.playing, b.at(spot)], does)
 
 
+def ride(b, spec: dict, off=False) -> list[str]:
+    """그 몸이 함께 받는 수송선을 주거나 거둔다."""
+    unit = spec.get("ride", {}).get("unit")
+    return [] if not unit else [f'Remove Unit("{b.ME}", "{unit}")' if off else f'Create Unit("{b.ME}", "{unit}", 1, "evolve")']
+
+
 def death(b, dead):
-    """영웅이 죽었을 때. dead: (조건, 그 몸의 유닛) 들. 남은 목숨이 있으면 되살아나고, 없으면 동료를 기다리거나 끝이다."""
-    life, gone = lives(b.g), b.shop.leave() + ([b.put("bag", "Set To", 0)] if b.g["disk"].get("carry") else [])
+    """영웅이 죽었을 때. dead: (조건, 그 몸의 유닛, 함께 받은 수송선) 들. 남은 목숨이 있으면 되살아나고, 없으면 동료를 기다리거나 끝이다."""
+    import design as D        # design 이 이 파일을 먼저 읽으니 쓸 때 가져온다
+    life, base = lives(b.g), b.shop.leave() + ([b.put("bag", "Set To", 0)] if b.g["disk"].get("carry") else [])
     again = life.get("count", 1) > 1
-    for when, unit in dead:
-        fell = [b.playing, *when, b.has(unit, "Exactly", 0)]
+    for when, unit, ship in dead:
+        fell = [b.playing, *when, *(b.has(body, "Exactly", 0) for body in D.forms(unit))]
+        gone = base + ([f'Remove Unit("{b.ME}", "{ship}")'] if ship else [])
         if again:
             b.add(b.people, fell + [b.my("lives", "At least", 1)],
                   [b.put("state", "Set To", b.DOWN), b.put("lives", "Subtract", 1), b.put("rise", "Set To", b.secs(life["seconds"])),
@@ -287,10 +297,11 @@ def death(b, dead):
         b.add(b.people, [waiting, b.our("call", "At least", 1), b.my("rise", "At least", 1)], [b.put("rise", "Subtract", 1)])
         b.add(b.people, [waiting, b.my("rise", "Exactly", 0)], [b.put("state", "Set To", b.DOWN)])
     b.add(b.people, [down, b.my("rise", "At least", 1)], [b.put("rise", "Subtract", 1)])
-    for when, unit in dead:
+    for when, unit, ship in dead:
         up = [b.hunting, down, b.my("rise", "Exactly", 0), *when]
         b.add(b.people, up + [b.has(unit, "Exactly", 0)], [f'Create Unit("{b.ME}", "{unit}", 1, "evolve")'])
-        b.add(b.people, up + [b.has(unit)], [b.put("state", "Set To", b.PLAYING), 'Center View("evolve")', b.say("back")])
+        b.add(b.people, up + [b.has(unit)], [b.put("state", "Set To", b.PLAYING), 'Center View("evolve")', b.say("back")]
+              + ([f'Create Unit("{b.ME}", "{ship}", 1, "evolve")'] if ship else []))
     b.add(b.people, [down], [b.mark("alive")])
 
 
@@ -312,10 +323,10 @@ def disks(b):
             mine = [b.hunting, b.playing, b.my("bag", "Exactly", i)]
             b.add(b.people, mine, [b.mark(f"held {i}")])
             b.add(b.people, mine + [b.shop.here("store")],
-                  [b.put("bag", "Set To", 0), b.ours(f"disk {i}", "Set To", 1), b.ours("done", "Add", 1), f'Create Unit("{b.HOLD}", "{unit}", 1, "store")'])
+                  [b.put("bag", "Set To", 0), b.ours(f"disk {i}", "Set To", 1), b.ours("done", "Add", 1), *b.keep(unit, "store")])
             lost = [b.our(f"disk {i}", "Exactly", 2), b.our(f"held {i}", "Exactly", 0)]
             b.add(b.people, lost, [b.say("dropped"), f'Minimap Ping("air {i}")'])
-            b.add([b.SYS], lost, [b.ours(f"disk {i}", "Set To", 0), f'Create Unit("{b.HOLD}", "{unit}", 1, "air {i}")'])
+            b.add([b.SYS], lost, [b.ours(f"disk {i}", "Set To", 0), *b.keep(unit, f"air {i}")])
 
 
 def raids(b):
@@ -338,23 +349,29 @@ def raids(b):
     for k, g in enumerate(gates(b.g), 1):
         when = now + [f"Elapsed Time(At least, {b.clock(max(g.get('from', 0), raid['first']))})"] + ([b.our("turn", "Exactly", k - 1)] if turn else [])
         for foe, n in g["foes"].items():
-            b.add([b.SYS], when + [b.has(b.foe(foe), "At most", HERD, b.SYS)],
-                  [b.ours("raided", "Set To", 1), f'Create Unit("{b.SYS}", "{b.foe(foe)}", {n}, "gate {k}")', b.order(foe, f"gate {k}", target)])
+            for who, h in b.sizes():
+                b.add([b.SYS], when + who + [b.has(b.foe(foe), "At most", HERD, b.SYS)],
+                      [b.ours("raided", "Set To", 1), f'Create Unit("{b.SYS}", "{b.foe(foe)}", {b.crowd(n, h)}, "gate {k}")', b.order(foe, f"gate {k}", target)])
     if turn:
         b.add([b.SYS], now, [b.ours("turn", "Add", 1)])
         b.add([b.SYS], [b.our("turn", "At least", len(gates(b.g)))], [b.ours("turn", "Set To", 0)])
+
+
+def begin(b, heads: int) -> list[str]:
+    """출발할 때 나와 있는 떠돌이 무리."""
+    return [f'Create Unit("{b.SYS}", "{b.foe(row["foe"])}", {b.crowd(row["cap"], heads)}, "way {r} 1")' for r, row in enumerate(roams(b.g), 1)]
 
 
 def roaming(b):
     """떠돌이 적. 한 무리가 정한 자리를 돌며 만나는 것을 친다. 죽으면 처음 자리에서 다시 나온다."""
     for r, row in enumerate(roams(b.g), 1):
         unit, base = b.foe(row["foe"]), next((q for q in b.g["bases"] if q["id"] == row.get("until")), None)
-        stands = [b.at(f"base {base['id']}", unit=base["nest"], who=b.SYS)] if base else []
-        b.add([b.SYS], [b.hunting], [f'Create Unit("{b.SYS}", "{unit}", {row["cap"]}, "way {r} 1")'], keep=False)
-        few = [b.hunting, *stands, b.has(unit, "At most", row["cap"] - 1, b.SYS)]
-        b.add([b.SYS], few + [b.our(f"roam {r}", "At least", b.secs(row["every"]))],
-              [f'Create Unit("{b.SYS}", "{unit}", 1, "way {r} 1")', b.ours(f"roam {r}", "Set To", 0)])
-        b.add([b.SYS], few, [b.ours(f"roam {r}", "Add", 1)])
+        stands = [T.stands(b, base)] if base else []
+        for who, h in b.sizes():
+            few = [b.hunting, *who, *stands, b.has(unit, "At most", b.crowd(row["cap"], h) - 1, b.SYS)]
+            b.add([b.SYS], few + [b.our(f"roam {r}", "At least", b.secs(row["every"] / b.swell(h)))],
+                  [f'Create Unit("{b.SYS}", "{unit}", 1, "way {r} 1")', b.ours(f"roam {r}", "Set To", 0)])
+            b.add([b.SYS], few, [b.ours(f"roam {r}", "Add", 1)])
         leg, n = b.secs(row["leg"]), len(row["path"])
         for k in range(n):
             b.add([b.SYS], [b.hunting, b.our(f"leg {r}", "Exactly", k * leg)], [b.order(row["foe"], "Anywhere", f"way {r} {(k + 1) % n + 1}")])
@@ -369,7 +386,9 @@ def finale(b):
     if f["kind"] == "instant":
         return b.add([b.SYS], full, won)
     on = [b.hunting, b.our("final", "At least", 1)]
-    b.add([b.SYS], full + [b.our("final", "Exactly", 0)], [b.ours("final", "Set To", 1)])
+    for who, h in b.sizes() if f.get("with") else [([], 1)]:        # 보스는 하나뿐이라 함께 나오는 부하의 수로 맞춘다
+        b.add([b.SYS], full + who + [b.our("final", "Exactly", 0)],
+              [b.ours("final", "Set To", 1)] + [f'Create Unit("{b.SYS}", "{b.foe(foe)}", {b.crowd(n, h)}, "final")' for foe, n in f.get("with", {}).items()])
     ping = {"boss": ["final"], "hold": [f"last {k}" for k in range(1, len(f.get("gates", [])) + 1)], "return": ["home"]}[f["kind"]]
     b.add(b.people, on, [b.say("final", seconds=f.get("seconds", 0))] + [f'Minimap Ping("{p}")' for p in ping], keep=False)
     if f["kind"] == "return":
@@ -379,7 +398,6 @@ def finale(b):
         b.add([b.SYS], on + [b.our("clock", "At least", 2 * b.STAY), b.our("outside", "Exactly", 0), b.our("alive", "At least", 1)], won)
     if f["kind"] == "boss":
         here = [b.has(f["unit"], "At least", 1, b.SYS)]
-        b.add([b.SYS], on, [f'Create Unit("{b.SYS}", "{b.foe(foe)}", {n}, "final")' for foe, n in f.get("with", {}).items()], keep=False)
         b.add([b.SYS], on + [b.our("final", "Exactly", 1), b.has(f["unit"], "Exactly", 0, b.SYS)], [f'Create Unit("{b.SYS}", "{f["unit"]}", 1, "final")'])
         b.add([b.SYS], on + [b.our("final", "Exactly", 1), *here], [b.ours("final", "Set To", 2)])
         b.add([b.SYS], on + [b.our("final", "Exactly", 2), b.has(f["unit"], "Exactly", 0, b.SYS)], won)
@@ -394,8 +412,9 @@ def finale(b):
         b.add([b.SYS], on + [inside], [b.ours("clock", "Add", 1)])
         for k in range(1, len(f["gates"]) + 1):
             for foe, n in f["waves"].items():
-                b.add([b.SYS], on + [b.our("wave", "Exactly", 0), b.has(b.foe(foe), "At most", HERD, b.SYS)],
-                      [f'Create Unit("{b.SYS}", "{b.foe(foe)}", {n}, "last {k}")', b.order(foe, f"last {k}", "home")])
+                for who, h in b.sizes():
+                    b.add([b.SYS], on + who + [b.our("wave", "Exactly", 0), b.has(b.foe(foe), "At most", HERD, b.SYS)],
+                          [f'Create Unit("{b.SYS}", "{b.foe(foe)}", {b.crowd(n, h)}, "last {k}")', b.order(foe, f"last {k}", "home")])
         b.add([b.SYS], on, [b.ours("wave", "Add", 1)])
         b.add([b.SYS], [b.our("wave", "At least", every)], [b.ours("wave", "Set To", 0)])
         for part in (.5, .75):

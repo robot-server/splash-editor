@@ -132,18 +132,29 @@ def faults(d: dict) -> list[str]:
 
 # --- 상점의 건물 ---
 
-LIFT = ("Terran Barracks", "Terran Factory", "Terran Starport", "Terran Science Facility", "Terran Engineering Bay")
-ADDON = {"Terran Factory": "Terran Machine Shop", "Terran Science Facility": "Terran Covert Ops"}
+LIFT = ("Terran Command Center", "Terran Barracks", "Terran Factory", "Terran Starport", "Terran Science Facility", "Terran Engineering Bay")
+ADDON = {"Terran Factory": ("Terran Machine Shop",), "Terran Science Facility": ("Terran Covert Ops", "Terran Physics Lab"),
+         "Terran Starport": ("Terran Control Tower",),
+         "Terran Command Center": ("Terran Comsat Station", "Terran Nuclear Silo")}
+ADDONS = {a for more in ADDON.values() for a in more}
 
 
 def buildings(d: dict) -> dict[str, list[str]]:
     """종족마다 필요한 건물. 건물에서 뽑는 유닛, 강화, 값을 매긴 업그레이드에서 나온다. 딸린 건물은 본 건물이 데려온다."""
     need: dict = {r: [] for r in army.RACES}
-    add = lambda race, name: name and name not in need[race] and name not in ADDON.values() and need[race].append(name)
+    add = lambda race, name: name and name not in need[race] and name not in ADDONS and need[race].append(name)
     for key in d["made"]:
         fact = army.GOODS[d["units"][key]["unit"]]
         for b in (fact["maker"], *fact["needs"]):
             add(fact["race"], b)
+    for b in d["builds"]:                             # 일꾼이 지으려면 상점에 있어야 하는 건물
+        lab = next(row[b][0] for row in army.WORKERS.values() if b in row)
+        if lab:
+            add(army.race_of(lab), lab)
+    if d["nuke"]:
+        add("terran", "Terran Science Facility")
+    if d["comsat"] or d["nuke"]:
+        add("terran", "Terran Command Center")
     for line, up in d["lines"].items():
         lab, more = army.LINES[line]
         race = army.race_of(lab)
@@ -153,9 +164,13 @@ def buildings(d: dict) -> dict[str, list[str]]:
     for name, price in d["extras"].items():
         if price:
             lab = army.EXTRAS[name][3]
-            add(army.race_of(lab), "Terran Factory" if lab == "Terran Machine Shop" else lab)
+            add(army.race_of(lab), next((main for main, more in ADDON.items() if lab in more), lab))
             if name == "goliath_range":
                 add("terran", "Terran Armory")
+    for main, more in addons(d).items():              # 애드온은 본 건물 하나에 하나만 붙는다
+        if main in need["terran"]:
+            at = need["terran"].index(main)
+            need["terran"][at:at] = [main] * (len(more) - 1)
     if d["room"]["terran"]:
         need["terran"].append("Terran Supply Depot")
     if need["zerg"]:
@@ -170,46 +185,117 @@ def plan_hives(d: dict) -> int:
     return design.hives(d)
 
 
-def addons(d: dict) -> dict[str, str]:
+def addons(d: dict) -> dict[str, list]:
+    """본 건물 -> 차례로 붙일 애드온."""
     needs = {b for k in d["made"] for b in army.GOODS[d["units"][k]["unit"]]["needs"]} | {army.EXTRAS[x][3] for x, price in d["extras"].items() if price}
-    return {main: extra for main, extra in ADDON.items() if extra in needs}
+    needs |= {"Terran Comsat Station"} if d["comsat"] else set()
+    needs |= {"Terran Nuclear Silo", "Terran Covert Ops"} if d["nuke"] else set()
+    return {main: got for main, more in ADDON.items() if (got := [a for a in more if a in needs])}
+
+
+# 유닛과 핵을 뽑거나 인구를 늘리는 건물. 나머지는 강화하거나 기술을 여는 건물이라 labs 에 따로 모은다
+# 히드라리스크 덴과 그레이터 스파이어는 러커나 가디언으로 변하게 해 줄 뿐 누를 일이 없으니 기술 쪽이다
+MAKERS = {fact["maker"] for fact in army.GOODS.values() if "from" not in fact} | {"Terran Command Center", "Terran Supply Depot", "Protoss Pylon"}
+APART = 4                             # 뽑는 건물과 업그레이드 건물 사이에 비워 둘 칸
+
+
+def halls(d: dict) -> dict[tuple[str, str], list[str]]:
+    """(구역, 종족) -> 건물. 구역은 shop(유닛을 뽑는 곳)과 labs(업그레이드하는 곳). 파일런은 두 구역에 다 선다."""
+    out = {}
+    for race, names in buildings(d).items():
+        sold = any(c["race"] == race for c in d["made"].values())
+        make, lab = ([b for b in names if (b in MAKERS and (sold or b != "Zerg Hive")) == side] for side in (True, False))
+        if lab and race == "protoss":
+            lab.insert(len(lab) // 2, "Protoss Pylon")
+        if make == ["Protoss Pylon"] and not d["room"]["protoss"]:      # 강화만 하는 종족
+            make = []
+        out.update({key: row for key, row in {("shop", race): make, ("labs", race): lab}.items() if row})
+    return out
+
+
+def spot(d: dict, hall: str, race: str) -> dict | None:
+    return (d["land"]["shop"] if hall == "shop" else d["land"]["shop"].get("labs", {})).get(race)
 
 
 def layout(d: dict) -> list[tuple[str, int, int, int, int]]:
-    """상점 안 건물의 (이름, 왼쪽, 위, 너비, 높이). 종족마다 at 에서 wide 칸 안에 왼쪽부터 놓고, 넘치면 다음 줄로 간다.
+    """상점 안 건물의 (이름, 왼쪽, 위, 너비, 높이). 두 구역을 이어 붙인 것이다."""
+    return [row for rows in yard(d).values() for row in rows]
+
+
+def apart(d: dict, flying=False) -> float:
+    """상점 바닥과 가장 가까운 싸움터 바닥 사이의 칸 수. flying 이면 상점 칸의 끝에서 잰다(나는 유닛은 거기까지 간다)."""
+    L, best = d["land"], 1e9
+
+    def edge(piece):
+        c = cells(piece["shape"], piece["size"], L["seed"])
+        return [(x, y) for x, y in c if not {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} <= c]
+    seat, shop, (w, h) = edge(L["seat"]), edge(L["shop"]), L["shop"]["size"]
+    for ox, oy in L["shops"]:
+        for sx, sy in L["seats"]:
+            if abs(ox - sx) > 130 or abs(oy - sy) > 130:
+                continue
+            for x, y in seat:
+                X, Y = x + sx - ox, y + sy - oy
+                if flying:
+                    best = min(best, math.hypot(max(0, -X, X - w), max(0, -Y, Y - h)))
+                elif -20 < X < w + 20 and -20 < Y < h + 20:
+                    best = min(best, min(math.hypot(X - a, Y - b) for a, b in shop))
+    return best
+
+
+def yard(d: dict) -> dict[str, list[tuple[str, int, int, int, int]]]:
+    """구역마다 종족별로 at 에서 wide 칸 안에 왼쪽부터 gap 칸씩 띄워 놓고, 넘치면 다음 줄로 간다.
     shop.places 에 [x, y] 를 적은 건물은 그 자리에 놓는다."""
-    out, extra, fixed = [], addons(d), {k: list(v) for k, v in d["land"]["shop"].get("places", {}).items()}
-    for race, names in buildings(d).items():
-        if race not in d["land"]["shop"]:
+    every, extra, fixed = {"shop": [], "labs": []}, addons(d), {k: list(v) for k, v in d["land"]["shop"].get("places", {}).items()}
+    for (hall, race), names in halls(d).items():
+        here, out = spot(d, hall, race), every[hall]
+        if not here:
             continue                                 # shop_faults 가 알려 준다
-        (x0, y0), wide = d["land"]["shop"][race]["at"], d["land"]["shop"][race]["wide"]
+        (x0, y0), wide, gap = here["at"], here["wide"], here.get("gap", 1)
         x, y, tall = x0, y0, 0
         for name in names:
             row = army.stats()[name]
             w, h = row["place_w"], row["place_h"]
-            full = w + 2 if name in extra else w
+            tail = extra[name].pop(0) if extra.get(name) else None
+            full = w + 2 if tail else w
             if name in fixed:
                 X, Y = fixed[name] if type(fixed[name][0]) is not list else fixed[name].pop(0) if len(fixed[name]) > 1 else fixed[name][0]
                 out.append((name, X, Y, w, h))
-                if name in extra:
-                    out.append((extra[name], X + w, Y + 1, 2, 2))
+                if tail:
+                    out.append((tail, X + w, Y + 1, 2, 2))
                 continue
             if x > x0 and x + full > x0 + wide:
                 x, y, tall = x0, y + tall + 1, 0
             out.append((name, x, y, w, h))
-            if name in extra:
-                out.append((extra[name], x + w, y + 1, 2, 2))
-            x, tall = x + full, max(tall, h)
-    return out
+            if tail:
+                out.append((tail, x + w, y + 1, 2, 2))
+            x, tall = x + full + gap, max(tall, h)
+    return every
+
+
+def mixed(d: dict) -> list[str]:
+    """뽑는 건물 가까이에 선 업그레이드 건물."""
+    near = lambda a, b: max(a[1] - b[1] - b[3], b[1] - a[1] - a[3], a[2] - b[2] - b[4], b[2] - a[2] - a[4]) < APART
+    rows = yard(d)
+    return sorted({b[0] for b in rows["labs"] if any(near(a, b) for a in rows["shop"])})
 
 
 def shop_faults(d: dict) -> list[str]:
     out, S = [], d["land"]["shop"]
     w, h = S["size"]
     foot = {}
-    need = buildings(d)
-    out += [f"shop.{r} 에 {{at, wide}} 를 적으세요. {army.RACES[r]} 건물({', '.join(v)})을 놓을 자리입니다" for r, v in need.items() if r not in S]
-    out += [f"shop.{r} 는 놓을 건물이 없습니다. 빼세요" for r in army.RACES if r in S and r not in need]
+    need = halls(d)
+    out += [f"shop.labs 에 모르는 칸이 있습니다: {k}. {', '.join(army.RACES)} 만 적습니다" for k in S.get("labs", {}) if k not in army.RACES]
+    what = {"shop": "유닛을 뽑는", "labs": "업그레이드하는"}
+    for hall, label in (("shop", "shop"), ("labs", "shop.labs")):
+        for r in army.RACES:
+            if (hall, r) in need and not spot(d, hall, r):
+                out.append(f"{label}.{r} 에 {{at, wide}} 를 적으세요. {what[hall]} {army.RACES[r]} 건물({', '.join(need[hall, r])})을 놓을 자리입니다")
+            if spot(d, hall, r) and (hall, r) not in need:
+                out.append(f"{label}.{r} 는 놓을 건물이 없습니다. 빼세요")
+    if "mixed" not in d["bend"] and (near := mixed(d)):
+        out.append(f"업그레이드 건물이 유닛을 뽑는 건물과 섞여 있습니다: {', '.join(near)}. shop.labs 를 {APART}칸 넘게 떼거나 떨어진 땅에 두세요. "
+                   "사용자가 섞인 기지를 바라면 그 말을 bend.mixed 에 적으세요")
     out += [f"shop.places 의 {b} 은 이 상점에 안 놓는 건물입니다" for b in S.get("places", {}) if b not in {n for n, *_ in layout(d)}]
     if ("overlords" in S) != bool(d["room"]["zerg"]):
         out.append("shop.overlords 는 저그 유닛을 건물에서 뽑을 때만, 그때는 꼭 적습니다")
@@ -229,8 +315,10 @@ def shop_faults(d: dict) -> list[str]:
         out.append(f"상점 건물이 바닥 가장자리에 걸립니다: {', '.join(edge)}. 건물 둘레로 두 칸은 바닥이어야 합니다. shop.shape 를 넓히거나 그 종족의 at, wide 를 옮기세요")
     poles = [(x + 1, y + 1) for n, x, y, *_ in layout(d) if n == "Protoss Pylon"]
     for name, x, y, bw, bh in layout(d):
-        if name.startswith("Protoss") and name != "Protoss Pylon" and not any(abs(x + bw / 2 - a) <= 6.5 and abs(y + bh / 2 - b) <= 4 for a, b in poles):
-            out.append(f"{name} 가 파일런에서 멀어 돌아가지 않습니다. shop.protoss.wide 를 줄이세요")
+        # 전기가 닿는 곳은 가로 16칸, 세로 10칸의 둥근 모양이라 파일런과 같은 줄에서는 더 멀리 간다. 넥서스는 전기 없이 돈다
+        lit = lambda a, b: (a <= 6.5 and b <= 4) or (a <= 7.5 and b <= 1.5)
+        if name.startswith("Protoss") and name not in ("Protoss Pylon", "Protoss Nexus") and not any(lit(abs(x + bw / 2 - a), abs(y + bh / 2 - b)) for a, b in poles):
+            out.append(f"{name} 가 파일런에서 멀어 돌아가지 않습니다. protoss 의 wide 나 gap 을 줄이세요")
     marks = {k: S[k] for k in ("go", "wait", *(("heal", "hire", "vault") if d["options"].get("passes") else ()))}
     for c in d["cost"].values():                     # 비콘 위로 값을 보여 주는 가스통과 견본이 선다
         if c["at"]:
@@ -446,6 +534,14 @@ def survey(d: dict, cli) -> tuple[list[str], dict]:
                 kinds[names.get(tiles[oy + y][ox + x] >> 4)] += 1
     kinds.pop(None, None)
     top = kinds.most_common()
+    if d["builds"] and fields:                        # 일꾼이 지을 수 있는 바닥
+        ox, oy = L["seats"][0]
+        inside = [(x, y) for y in range(seat["size"][1]) for x in range(seat["size"][0]) if (int((ox + x) * 4 + 1), int((oy + y) * 4 + 1)) in fields[0]]
+        can = sum(props.get(tiles[oy + y][ox + x], (0, 0, 0))[2] for x, y in inside)
+        if can < 40:
+            bad.append(f"일꾼을 파는데 싸움터에 지을 수 있는 바닥이 {can}칸뿐입니다. NOTES 의 표에서 지을 수 있는 바닥을 고르세요")
+        elif can < .4 * len(inside):
+            look.append(f"싸움터에서 지을 수 있는 바닥이 {can / len(inside):.0%} 입니다")
     share = top[0][1] / sum(kinds.values()) if top else 1
     if share > .92 and "bare" not in d["bend"]:
         bad.append(f"싸움터 바닥이 한 가지입니다({share:.0%}). seat.paint 에 다른 바닥을 넣으세요. 사용자가 그런 맵을 바라면 그 말을 bend.bare 에 적으세요")

@@ -34,11 +34,12 @@ import spawn_spots  # noqa: E402
 ORDER = """\
 설계 파일을 --design 으로 주세요. 정해진 맵은 없습니다. 이 차례로 정합니다 (자세한 것은 NOTES.md).
   1. concept, dilemmas, difficulty   어떤 상황이고 무엇을 고민하며, 몇 명이 얼마나 어렵게 하는가
+  안 적은 칸은 배운 맵의 방식이 나온다: 함께 싸우고, 유닛은 단계마다 사라지고, 준비되면 직접 시작한다.
   2. rules               함께 싸우나 저마다 싸우나, 유닛이 다음 단계로 가나, 목숨은 몇 개인가
-  3. pool, blank         복권에서 무엇이 얼마나 나오는가
+  3. pool, blank         복권에서 무엇이 얼마나 나오는가. 일꾼(프로브, SCV, 드론)이 있으면 미네랄로 건물을 짓는다
   4. stages              단계마다 어떤 적이 어디서 어떻게 오고, 무엇을 하면 끝나는가. balance.py --fit 이 수를 맞춘다
-  5. tickets 와 bonus, pay, shop, upgrades   복권과 돈. 안 쓰는 것은 칸을 뺀다
-  6. map, places         싸움터(한 곳이나 여러 곳), 복권방, 업그레이드 마당. 붓이나 네모 타일
+  5. tickets 와 bonus, pay   복권과 돈. shop(복권 가게)과 upgrades(공·방업)는 사용자가 바랄 때만
+  6. map, places         싸움터, 복권방, 포지가 설 마당. 붓이나 네모 타일
   7. text, sounds        화면에 나오는 글과 소리 전부
 examples/ 의 설계는 보고 배우는 것이지 고쳐 쓰는 바탕이 아닙니다."""
 
@@ -93,8 +94,19 @@ def opened(d: dict) -> tuple[set, dict]:
     for p in plan.fighters(d):
         techs |= set(f[p["unit"]].get("tech", ())) - no_tech
         ups.update({u: (1, 1) for u in f[p["unit"]].get("up", ()) if u not in no_up})
-    ups.update({u: (0, top) for u, (_, _, top) in plan.lines(d).items()})
+    ups.update({u: (plan.starts(d)[u], top) for u, (_, _, top) in plan.lines(d).items()})
     return techs, ups
+
+
+def learned(d: dict) -> set[int]:
+    """적에게 열어 줄 기술. 마법을 쓰는 적과 버로우하는 러커만 받는다."""
+    f = fight.facts()
+    return {t for s in range(len(d["stages"])) for u in plan.foes_of(d, s) if isinstance(f[u].get("foe"), str) for t in f[u].get("tech", ())}
+
+
+def values(d: dict) -> dict[str, dict]:
+    """맵에 적을 능력치와 값: 설계의 stats 와, 일꾼이 짓는 건물의 값과 시간."""
+    return {**(d.get("stats") or {}), **{u: {"minerals": n, "gas": 0, "build_time": 15} for u, n in plan.made(d).items()}}
 
 
 def used(d: dict) -> list[str]:
@@ -105,18 +117,20 @@ def used(d: dict) -> list[str]:
 def patch(cli, d: dict) -> None:
     """생산·업그레이드·기술·능력치 구역을 CHK 바이트로 적는다. 쓰는 것만 열고 나머지는 화면에 안 뜨게 모두 막는다.
 
-    사람 칸에만 열고 적의 칸은 닫아 둔다. 그래서 속업·사업이 끝난 것은 사람 유닛뿐이다.
+    사람 칸에만 열고 적의 칸은 닫아 둔다. 그래서 속업·사업이 끝난 것은 사람 유닛뿐이다. 마법을 쓰는 적만 그 기술을 받는다.
     """
     techs, ups = opened(d)
     men = range(d["players"])
 
     def grid(n, value):
         return b"".join(bytes(value(i) if p in men else 0 for i in range(n)) for p in range(12))
-    want = {"PUNI": bytes(228 * 13) + bytes(228 * 12)}
+    may = {fight.dat()[u]["id"] for u in plan.made(d)}
+    want = {"PUNI": grid(228, lambda i: int(i in may)) + bytes(228) + bytes(228 * 12)}
     for tag, n in (("UPGR", 46), ("PUPx", 61)):
         want[tag] = grid(n, lambda i: ups.get(i, (0, 0))[1]) + grid(n, lambda i: ups.get(i, (0, 0))[0]) + bytes(n * 2) + bytes(n * 12)
     for tag, n in (("PTEC", 24), ("PTEx", 44)):
-        want[tag] = grid(n, lambda i: int(i in techs)) * 2 + bytes(n * 2) + bytes(n * 12)
+        rows = [techs if p in men else learned(d) if p == plan.SYSTEM - 1 else () for p in range(12)]
+        want[tag] = b"".join(bytes(int(i in row) for i in range(n)) for row in rows) * 2 + bytes(n * 2) + bytes(n * 12)
     chk, out = cli.path + ".chk", cli.path + ".tmp.scx"
     try:
         cli.run("chk", cli.path, chk)
@@ -131,7 +145,7 @@ def patch(cli, d: dict) -> None:
                     raise CliError(f"{tag} 크기가 {size} 입니다 ({len(want[tag])} 이어야 합니다)")
                 raw[pos:pos + size] = want[tag]
                 seen.add(tag)
-            if tag == "UNIx" and d.get("stats"):
+            if tag == "UNIx" and values(d):
                 body = raw[pos:pos + size]
                 stat_bytes(d, body)
                 raw[pos:pos + size] = body
@@ -152,8 +166,8 @@ GUNS = 228 * 16                                 # UNIx 에서 무기 피해가 �
 
 
 def stat_bytes(d: dict, unix: bytearray) -> None:
-    """바꾼 능력치와 무기 피해. 기본값을 꺼야 게임이 이 값을 읽는다. 쓸 수 있는 유닛끼리는 같은 무기를 함께 쓰는 짝이 없다."""
-    stats, dat = d["stats"], fight.dat()
+    """바꾼 능력치와 무기 피해. 기본값을 꺼야 게임이 이 값을 읽는다. 쓸 수 있는 유닛끼리는 같은 무기를 함께 쓰는 짝이 없다(모든 유닛을 세어 봤다)."""
+    stats, dat = values(d), fight.dat()
     for u in stats:
         row = {**dat[u], **stats[u]}
         i = row["id"]
@@ -227,6 +241,8 @@ def build(d: dict, out: str, extra: dict | None = None) -> list[str]:
             cli.edit("unit", "place", tmp, unit, px(x), px(y), "--owner", str(owner))
             if solid:
                 cli.edit("unit", "set", tmp, str(len(cli.units()) - 1), "--invincible", "on")
+        for x, y in land.creep(d, ground):      # 드론이 콜로니를 지으려면 크립이 있어야 한다. 중립 콜로니가 깔아 둔다
+            put(plan.COLONY, x, y, plan.NEUTRAL, True)
         for p in range(1, n + 1):
             put("Start Location", *pl["home"], p)
             for b, x, y in plan.yard(d, p - 1):
@@ -254,10 +270,10 @@ def build(d: dict, out: str, extra: dict | None = None) -> list[str]:
                      "--gas", "0", "--gas-factor", "0", "--time", "0", "--time-factor", "0")
         presets = dict.fromkeys(d["units"].values(), 1)        # 복권과 비콘에 올리는 유닛은 무적이라 싸움에 휘말려도 안 죽는다
         cli.edit("preset", "set", tmp, "0", "--invincible", "on")
-        for p in plan.fighters(d):
-            if (e := fight.facts()[p["unit"]].get("energy")) and p["unit"] not in presets:
-                presets[p["unit"]] = len(set(presets.values())) + 1
-                cli.edit("preset", "set", tmp, str(presets[p["unit"]] - 1), "--energy", str(e))
+        for p in used(d):
+            if (e := fight.facts()[p].get("energy")) and p not in presets:
+                presets[p] = len(set(presets.values())) + 1
+                cli.edit("preset", "set", tmp, str(presets[p] - 1), "--energy", str(e))
 
         text = [rules.Rules(d, presets, len(outs), lights).text(), *(fill_extra(x, d, free(d, extra)) for x in extra["triggers"])]
         bad = dead_cells("\n".join(text)) + [f"{u}: 레시피가 변수로 쓰는 유닛입니다. 맵에 두지 마세요" for u in in_play(d, extra) & {*rules.SHARED.values(), *rules.MINE.values()}]
@@ -297,7 +313,7 @@ def dead_cells(text: str) -> list[str]:
 
 def in_play(d: dict, extra: dict) -> set[str]:
     """맵에 나올 수 있는 유닛 이름. 이것과 얽힌 죽음 수 칸은 변수로 쓰지 않는다."""
-    out = {*plan.pulled(d), *used(d), *d["units"].values(), *names(d), *plan.buildings(d), *(u for u, *_ in d["places"].get("shows", [])), *(u for u, *_ in extra["units"])}
+    out = {*plan.pulled(d), *used(d), *d["units"].values(), *names(d), *plan.buildings(d), *(u for u, *_ in d["places"].get("shows", [])), *(u for u, *_ in extra["units"]), *plan.made(d), *(("Zerg Larva", "Zerg Egg") if set(plan.NESTS) & set(plan.buildings(d)) else ())}
     kin = {"Sarah Kerrigan (Ghost)": "Sarah Kerrigan", "Hunter Killer (Hydralisk)": "Hunter Killer", "Gantrithor (Carrier)": "Gantrithor"}
     return out | {kin[u] for u in out if u in kin} | ({"Terran Ghost"} if any("(Ghost)" in u for u in out) else set())
 
@@ -323,41 +339,51 @@ def chunks(path: str) -> dict[str, bytes]:
 
 def differences(path: str, d: dict) -> list[str]:
     """설계와 모의가 쓴 값이 맵에 그대로 들어갔는지. 적었다고 믿지 않고 맵의 바이트를 본다."""
-    c, dat, stats, out = chunks(path), fight.dat(), d.get("stats") or {}, []
+    c, dat, stats, out = chunks(path), fight.dat(), values(d), []
     unix, tops, tech, trig, upx = c["UNIx"], c["PUPx"], c["PTEx"], c["TRIG"], c["UPGx"]
 
     def same(what, want, got):
         if want != got:
             out.append(f"{what}: 설계는 {want}, 맵은 {got}")
     word = lambda body, at: struct.unpack_from("<H", body, at)[0]
-    for u in used(d):
+    for u in dict.fromkeys([*used(d), *values(d)]):
         row = {**dat[u], **stats.get(u, {})}
         i = row["id"]
         if unix[i]:                             # 기본값을 쓰는 유닛은 게임의 원래 값이 나온다
             same(f"{u} 의 능력치", False, u in stats)
             continue
         same(f"{u} 의 체력·실드·방어력", (row["hp"], row["shields"], row["armor"]), (struct.unpack_from("<I", unix, 228 + i * 4)[0] / 256, word(unix, 1140 + i * 2), unix[1596 + i]))
+        if "minerals" in stats.get(u, {}):
+            same(f"{u} 의 값과 짓는 시간", (row["minerals"], 0, row["build_time"]), tuple(word(unix, 228 * at + i * 2) for at in (10, 12, 8)))
         for w, hit in fight.shots(u, stats).items():
             same(f"{u} 의 피해", tuple(hit), (word(unix, GUNS + w * 2), word(unix, GUNS + 260 + w * 2)))
     techs, ups = opened(d)
+    built = {dat[u]["id"] for u in plan.made(d)}
+    same("적의 기술", learned(d), {t for t in range(44) if tech[528 + (plan.SYSTEM - 1) * 44 + t]})
     for p in range(d["players"]):
+        same(f"{p + 1}번이 지을 수 있는 것", built, {i for i in range(228) if c["PUNI"][p * 228 + i]})
         same(f"{p + 1}번의 업그레이드", dict(ups), {u: (tops[732 + p * 61 + u], tops[p * 61 + u]) for u in range(61) if tops[p * 61 + u] or tops[732 + p * 61 + u]})
         same(f"{p + 1}번의 기술", techs, {t for t in range(44) if tech[528 + p * 44 + t]})
     for u, (cost, step, _) in plan.lines(d).items():
         same(f"업그레이드 {u} 의 값과 시간", (0, cost, step, 0, 0, 0, 0), (upx[u], *(word(upx, 62 + 122 * k + u * 2) for k in range(6))))
-    want, got, scaled = {}, {}, (d.get("headcount") or {}).get("foes")
+    want, got = {}, {}
     lanes = d["players"] if d["rules"]["fight"] == "each" else 1
-    if not scaled:
-        for s in range(len(d["stages"])):
-            for u, n in plan.foes_of(d, s).items():
-                want[dat[u]["id"]] = want.get(dat[u]["id"], 0) + n * lanes
-        for at in range(0, len(trig) - 2399, 2400):
-            for k in range(64):
-                a = trig[at + 320 + k * 32:at + 352 + k * 32]
-                if a[26] == 44 and struct.unpack_from("<I", a, 16)[0] == plan.SYSTEM - 1:
-                    u = word(a, 24)
-                    got[u] = got.get(u, 0) + a[27]
-        same("만드는 적", dict(sorted(want.items())), dict(sorted(got.items())))
+    for s in range(len(d["stages"])):           # 사람 수마다의 트리거가 따로 있으니 모두 더해 견준다
+        for _, _, group in plan.variants(d, s):
+            for w in group:
+                for u, n in w["foes"].items():
+                    want[dat[u]["id"]] = want.get(dat[u]["id"], 0) + n * lanes
+    for at in range(0, len(trig) - 2399, 2400):
+        for k in range(64):
+            a = trig[at + 320 + k * 32:at + 352 + k * 32]
+            if a[26] in (44, 11) and struct.unpack_from("<I", a, 16)[0] == plan.SYSTEM - 1:
+                u = word(a, 24)
+                got[u] = got.get(u, 0) + a[27]
+    ghosts = {word(trig, at + 320 + k * 32 + 24) for at in range(0, len(trig) - 2399, 2400) for k in range(64) if trig[at + 320 + k * 32 + 26] in (44, 11)}
+    for u, row in dat.items():                  # 얹은 트리거가 만드는 것까지 본다
+        if row["id"] in ghosts and not row["staredit_avail"] & 2:
+            out.append(f"{u}: 트리거로 만들어도 게임에 안 나오는 유닛입니다. 다른 유닛으로 바꾸거나 미리 놓고 옮기세요")
+    same("만드는 적", dict(sorted(want.items())), dict(sorted(got.items())))
     return out
 
 
@@ -372,7 +398,7 @@ def inspect(d: dict, against: list[str]) -> tuple[land.Land, list[str]]:
         told = plan.check(d, against)
     except plan.Rejected as e:
         why.update(e.why)
-    if not {"map", "players", "places", "pay, shop, upgrades"} & {k for k, v in why.items() if v}:
+    if not {"map", "players", "places", "pay, shop, upgrades", "pool, blank"} & {k for k, v in why.items() if v}:
         try:
             ground = land.survey(d)
             why["map, places"], more = land.problems(d, ground)

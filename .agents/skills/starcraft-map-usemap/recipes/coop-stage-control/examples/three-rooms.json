@@ -1,0 +1,204 @@
+{
+  "concept": "폐허가 된 건물 안, 방 셋을 차례로 뚫고 나간다. 문마다 적이 들어온다.",
+  "dilemmas": [
+    "문이 둘이라 한쪽을 막으면 다른 쪽이 뒤로 온다. 벌처가 끌고 다니는 동안 골리앗이 어디를 쏠지.",
+    "공업이면 떼를 빨리 치우고 방업이면 오래 끈다. 벌처는 속업도 미뤄 둘 수 없다.",
+    "목숨이 두 개뿐이다. 앞 방에서 아낄지, 급하게 밀고 나갈지."
+  ],
+  "goal": {"skill": "보통", "win": "보통"},
+  "rules": {
+    "headcount": 0.5,
+    "lives": 2,
+    "rest": 10,
+    "heal": true,
+    "revive": true,
+    "regroup": true,
+    "sight": "arena",
+    "mines": false,
+    "start_ore": 2
+  },
+  "players": 7,
+  "crew": [
+    {"role": "car", "count": 1},
+    {"role": "walker", "count": 1},
+    {"role": "car", "count": 1},
+    {"role": "walker", "count": 1},
+    {"role": "car", "count": 1},
+    {"role": "walker", "count": 1},
+    {"role": "car", "count": 1}
+  ],
+  "roles": {
+    "car": {"unit": "Terran Vulture"},
+    "walker": {"unit": "Terran Goliath", "stats": {"hp": 110}},
+    "ling": {"unit": "Zerg Zergling"},
+    "zealot": {"unit": "Protoss Zealot", "stats": {"shields": 20}},
+    "marine": {"unit": "Terran Marine"},
+    "hydra": {"unit": "Zerg Hydralisk", "stats": {"hp": 70, "armor": 2}},
+    "runner": {"unit": "Zerg Drone", "stats": {"hp": 50, "armor": 2}},
+    "beast": {"unit": "Torrasque (Ultralisk)", "stats": {"hp": 350, "armor": 3, "damage": 35}}
+  },
+  "size": [128, 64],
+  "tileset": 7,
+  "seed": 11,
+  "palette": {
+    "out": "void",
+    "house": "building",
+    "stone": "Flagstones",
+    "rock": "Crushed Rock",
+    "dirt": "Dirt",
+    "mark": "Crevices"
+  },
+  "places": {
+    "start": [19, 34, 8, 6],
+    "r1a": [7, 9, 6, 5],
+    "r1b": [33, 9, 6, 5],
+    "second": [50, 21, 6, 8],
+    "r2a": [73, 10, 6, 6],
+    "r2b": [73, 34, 6, 6],
+    "third": [101, 20, 8, 8],
+    "r3a": [89, 9, 5, 5],
+    "r3b": [116, 9, 5, 5],
+    "r3c": [89, 35, 5, 5],
+    "r3d": [116, 35, 5, 5]
+  },
+  "terrain": [
+    {"draw": "rect", "box": [4, 6, 38, 38], "with": "stone"},
+    {"draw": "frame", "box": [4, 6, 38, 38], "width": 2, "with": "house"},
+    {"draw": "rect", "box": [46, 6, 36, 38], "with": "rock"},
+    {"draw": "frame", "box": [46, 6, 36, 38], "width": 2, "with": "house"},
+    {"draw": "rect", "box": [86, 6, 38, 38], "with": "dirt"},
+    {"draw": "frame", "box": [86, 6, 38, 38], "width": 2, "with": "house"},
+    {"draw": "line", "points": [[10, 12], [10, 37], [36, 37], [36, 12]], "width": 6, "with": "rock"},
+    {"draw": "rect", "box": [18, 33, 10, 8], "with": "mark"},
+    {"draw": "rect", "box": [14, 18, 4, 2], "with": "house"},
+    {"draw": "rect", "box": [28, 18, 4, 2], "with": "house"},
+    {"draw": "rect", "box": [20, 11, 6, 2], "with": "house"},
+    {"draw": "line", "points": [[52, 25], [76, 13]], "width": 6, "with": "dirt"},
+    {"draw": "line", "points": [[52, 25], [76, 37]], "width": 6, "with": "dirt"},
+    {"draw": "rect", "box": [49, 20, 8, 10], "with": "mark"},
+    {"draw": "rect", "box": [64, 24, 8, 2], "with": "house"},
+    {"draw": "rect", "box": [60, 11, 2, 6], "with": "house"},
+    {"draw": "rect", "box": [60, 33, 2, 6], "with": "house"},
+    {"draw": "line", "points": [[91, 11], [118, 37]], "width": 5, "with": "stone"},
+    {"draw": "line", "points": [[118, 11], [91, 37]], "width": 5, "with": "stone"},
+    {"draw": "oval", "at": [105, 24], "size": [7, 6], "with": "mark"},
+    {"draw": "rect", "box": [96, 23, 2, 4], "with": "house"},
+    {"draw": "rect", "box": [112, 23, 2, 4], "with": "house"},
+    {"draw": "rect", "box": [2, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [20, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [38, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [56, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [74, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [92, 50, 14, 6], "with": "stone"},
+    {"draw": "rect", "box": [110, 50, 14, 6], "with": "stone"}
+  ],
+  "decor": [{"on": "Dirt", "count": 14, "max": 6}, {"on": "Flagstones", "count": 5}, {"on": "Crushed Rock", "count": 5}],
+  "shop": {
+    "lines": [
+      {"kind": "attack", "price": 2},
+      {"kind": "armor", "price": 2},
+      {"kind": "speed", "price": 3}
+    ],
+    "at": [[2, 50], [20, 50], [38, 50], [56, 50], [74, 50], [92, 50], [110, 50]],
+    "size": [14, 6],
+    "beacons": []
+  },
+  "reward": 2,
+  "stages": [
+    {
+      "title": "양쪽 문의 저글링",
+      "tip": "문 두 개로 들어옵니다. 벌처가 \u0003끌고 돌면\u0002 골리앗이 쏘세요.",
+      "foes": [{"role": "ling", "count": 3, "grow": 0.9, "at": ["r1a", "r1b"]}]
+    },
+    {
+      "title": "질럿 뒤에 저글링",
+      "tip": "질럿이 하나 남으면 \u0006저글링이 뒤로\u0002 들어옵니다.",
+      "foes": [
+        {"role": "zealot", "count": 1, "grow": 0.8, "at": ["r1a", "r1b"]},
+        {"role": "ling", "count": 3, "grow": 0.77, "at": ["r1a", "r1b"], "after": {"left": 1}}
+      ]
+    },
+    {
+      "title": "마린",
+      "tip": "벽 뒤에서 하나씩 끊으세요. \u0003방업\u0002이 듣습니다.",
+      "reward": 3,
+      "foes": [{"role": "marine", "count": 2, "grow": 1.6, "at": ["r1a", "r1b"]}]
+    },
+    {
+      "title": "옆방의 히드라",
+      "tip": "가운데 벽을 끼고 \u0003한쪽부터\u0002 잡으세요.",
+      "start": "second",
+      "foes": [{"role": "hydra", "count": 1, "grow": 1.35, "at": ["r2a", "r2b"]}]
+    },
+    {
+      "title": "40초 버티기",
+      "tip": "다 잡지 않아도 됩니다. \u000340초\u0002만 버티세요.",
+      "start": "second",
+      "goal": {"kind": "survive", "seconds": 40},
+      "foes": [
+        {"role": "runner", "count": 2, "grow": 0.85, "at": ["r2a", "r2b"], "how": "hunt"},
+        {"role": "ling", "count": 3, "grow": 0.8, "at": ["r2a", "r2b"], "how": "hunt", "after": {"seconds": 14}},
+        {"role": "runner", "count": 3, "grow": 0.45, "at": ["r2a", "r2b"], "how": "hunt", "after": {"seconds": 27}}
+      ]
+    },
+    {
+      "title": "\u0006토라스크",
+      "tip": "히드라는 두고 \u0006토라스크\u0002만 잡으면 끝납니다.",
+      "start": "second",
+      "goal": {"kind": "target", "role": "beast"},
+      "reward": 4,
+      "foes": [
+        {"role": "beast", "count": 1, "grow": 0.1, "at": ["r2a"], "how": "hunt"},
+        {"role": "hydra", "count": 1, "grow": 1.2, "at": ["r2a", "r2b"], "how": "hold"}
+      ]
+    },
+    {
+      "title": "네 구석의 질럿",
+      "tip": "가운데서 시작합니다. \u0003한쪽을 뚫고\u0002 나가세요.",
+      "start": "third",
+      "foes": [{"role": "zealot", "count": 1, "grow": 1, "at": ["r3a", "r3b", "r3c", "r3d"]}]
+    },
+    {
+      "title": "네 구석의 마린",
+      "tip": "가만히 있으면 \u0006사방에서\u0002 맞습니다. 구석을 하나씩 치우세요.",
+      "start": "third",
+      "foes": [{"role": "marine", "count": 2, "grow": 0.55, "at": ["r3a", "r3b", "r3c", "r3d"]}]
+    },
+    {
+      "title": "\u0006마지막 떼",
+      "tip": "저글링이 \u0006세 번\u0002 몰려옵니다. 벽을 끼고 도세요.",
+      "start": "third",
+      "foes": [
+        {"role": "ling", "count": 2, "grow": 1, "at": ["r3a", "r3b", "r3c", "r3d"]},
+        {"role": "ling", "count": 2, "grow": 1, "at": ["r3a", "r3b", "r3c", "r3d"], "after": {"left": 6}},
+        {"role": "runner", "count": 2, "grow": 1, "at": ["r3a", "r3b", "r3c", "r3d"], "after": {"left": 4}}
+      ]
+    }
+  ],
+  "sounds": {
+    "start": "sound\\Misc\\TRescue.wav",
+    "stage": "sound\\Misc\\Buzz.wav",
+    "cleared": "sound\\Misc\\PRescue.wav",
+    "failed": "sound\\Misc\\TPwrDown.wav"
+  },
+  "text": {
+    "title": "세 방 탈출 컨트롤",
+    "description": "벌처와 골리앗이 방 셋을 뚫고 나가는 협동 컨트롤. 1~{players}인, 목숨 {lives}개.",
+    "forces": {"players": "탈출조", "foes": "침입자"},
+    "names": {"car": "벌처", "walker": "골리앗", "beast": "토라스크"},
+    "objectives": "\u0003세 방 탈출 컨트롤\u0002\n\u0004{stages}단계\u0002를 모두 깨면 \u0007승리\u0002합니다.\n\n- 1·3·5·7번 자리는 벌처, 2·4·6번 자리는 골리앗입니다.\n- 깰 때마다 미네랄을 받습니다. 맵 아래 건물에서 강화하세요. 속업은 벌처만 됩니다.\n- 단계 사이에 \u0004{rest}초\u0002 쉽니다.\n- 모두 죽으면 목숨이 하나 줄고 그 단계를 다시 합니다. 목숨이 없으면 \u0006패배\u0002합니다.",
+    "briefing": [
+      "건물 안에 갇혔습니다. 방 셋을 뚫고 나가세요.",
+      "적이 문 여러 개로 들어옵니다.\n벌처는 끌고 다니고 골리앗은 뒤에서 쏘세요.",
+      "깰 때마다 받은 미네랄로 맵 아래 건물에서 강화합니다.\n속업은 벌처만 됩니다."
+    ],
+    "intro": "잠시 뒤 \u0003문 두 개\u0002로 적이 들어옵니다.",
+    "cleared": "\u0007방어 성공! \u0002미네랄 \u0004+{reward}\u0002. 쉬는 동안 \u0003강화\u0002하세요.",
+    "resting": "\u0004{rest}초\u0002 뒤에 다음 적이 옵니다.",
+    "retry": "\u0006모두 쓰러졌습니다. \u0002남은 목숨 \u0004{left}개\u0002. 이 단계를 다시 합니다.",
+    "failed": "\u0006탈출하지 못했습니다. \u0002목숨을 다 썼습니다.",
+    "victory": "\u0007세 방을 모두 뚫었습니다! \u0002밖으로 나갑니다.",
+    "stage_line": "\u0003{number}단계 \u0004{title}\u0002\n{tip}",
+    "board": "잡은 적"
+  }
+}

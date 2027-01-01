@@ -23,7 +23,7 @@ TABLE = """
 |bend|표|={}|검사를 푸는 까닭(사용자가 한 말). 지금 풀 수 있는 것은 same(예시와 닮기) 하나다. 취향은 거절하지 않고 알려 주기만 한다
 |start|표|*|무엇으로 시작하나
 |recruit|표|*|유닛을 늘리는 방법. train, draw, merge 를 하나 넘게. 섞어도 된다
-|build|표|=null|일꾼(SCV)을 뽑아 건물을 직접 짓기
+|build|표|=null|일꾼(SCV, 프로브, 드론)을 뽑아 건물을 직접 짓기
 |heroes|목록|=[]|영웅을 얻는 방법들. 비우면 영웅이 없다
 |hero_limit|정수|=0|한 사람이 가질 수 있는 영웅 수. 0 이면 제한 없음
 |supply|정수|=24|뽑을 수 있는 인구. 뽑기권과 합치기로 나온 유닛에는 걸리지 않는다
@@ -46,6 +46,7 @@ TABLE = """
 |towns|목록|=[]|살아 있는 적 기지. 컴퓨터가 일꾼과 생산 건물을 가지고 스스로 짓고 뽑고 쳐들어온다. 모의는 이것을 못 잰다
 |end|표|*|끝맺음
 |options|표|={}|선택 항목. levels, gift
+|staff|표|={}|서 있는 사람, 심부름꾼, 뽑기권으로 쓸 유닛. 안 적은 자리는 알아서 고른다
 |names|표|*|서 있는 사람과 장식 건물의 이름
 |texts|표|*|글
 difficulty|level|글|*|쉬움, 보통, 어려움, 아주 어려움
@@ -64,19 +65,21 @@ recruit|merge|표|=null|유닛을 합치기
 recruit|unique|정수|=3|이 별부터는 고급 뽑기권과 별 합계가 큰 합치기에서 팀에 하나뿐이다. 누가 가지고 있으면 다시 굴린다. 0 이면 끈다
 recruit|unique_sum|정수|=0|별 합계가 얼마부터 하나뿐인 것을 따지나. 0 이면 가장 높은 별 둘의 합계보다 하나 작은 것부터
 recruit.train|units|목록|*|건물에서 뽑는 유닛의 이름표들. 필요한 건물은 저절로 놓인다
-build|worker|표|*|일꾼 {"name", "hp", "price", "seconds"}. 커맨드 센터가 저절로 놓이고, 뽑으면 시작 구역으로 나온다
+build|worker|표|*|일꾼 {"unit", "name", "hp", "price", "seconds"}. 뽑는 건물이 저절로 놓이고, 뽑으면 시작 구역으로 나온다
 build|floor|글|*|고쳐 주는 사람과 환전해 주는 사람 둘레에만 까는, 걷지만 못 짓는 바닥. Badlands 는 Rocky Ground. 회복하면서 벙커로 거저 버티지 못하게 한다
-build|list|목록|*|지을 수 있는 건물들. 서플라이, 미사일 터렛, 벙커만 된다
+build|list|목록|*|지을 수 있는 건물들. 그 일꾼이 짓는 것이면 된다. 요구 건물은 저절로 놓인다. 프로토스는 파일런, 저그는 해처리도 함께 적는다
+build.worker|unit|글|="Terran SCV"|Terran SCV, Protoss Probe, Zerg Drone. 드론은 지으면서 사라진다
 build.worker|name|글|*|이름
 build.worker|hp|수|*|체력
 build.worker|price|수|*|값
 build.worker|seconds|수|=1|뽑는 초
-build.list[]|unit|글|*|Terran Supply Depot, Terran Missile Turret, Terran Bunker
+build.list[]|unit|글|*|건물의 영문 이름. 성큰과 스포어는 크립 콜로니도 함께 적는다
 build.list[]|name|글|*|이름
 build.list[]|hp|수|*|체력
+build.list[]|shield|수|=0|보호막
 build.list[]|price|수|*|값
 build.list[]|seconds|수|=10|짓는 초
-build.list[]|hit|수|=null|터렛의 한 방 피해. 비우면 게임 기본값
+build.list[]|hit|수|=null|쏘는 건물의 한 방 피해. 비우면 게임 기본값
 recruit.draw|at|자리|*|뽑아 주는 사람 자리
 recruit.draw|price|수|*|한 번 값. 0 이면 돈으로는 못 뽑고 뽑기권으로만
 recruit.draw|pool|무리|*|{유닛 이름표나 ticket, rare, none: 몫}. 뒤에 *2 를 붙이면 둘. none 은 빈손 꽝이고 원본에는 없다
@@ -237,6 +240,15 @@ options.levels|usual|글|*|안 고르면 되는 난이도. percent 100, laid 0
 options.levels|wait|수|*|기다리는 초
 options.gift|amount|수|*|한 번에 보내는 미네랄
 options.gift|at|목록|*|사람마다 받는 자리
+staff|exchange|글|=null|환전해 주는 유닛. 비우면 Terran Ghost
+staff|heal|글|=null|고쳐 주는 유닛(시작 구역과 밖). 비우면 Terran Medic
+staff|hero|글|=null|돈으로 영웅을 만들어 주는 유닛. 비우면 Alexei Stukov (Ghost)
+staff|draw|글|=null|뽑아 주는 유닛. 비우면 Tassadar (Templar)
+staff|merge|글|=null|합쳐 주는 유닛. 비우면 Protoss High Templar
+staff|jump|글|=null|순간이동해 주는 유닛. 비우면 Infested Duran
+staff|runner|글|=null|심부름꾼(고르기, 난이도, 돈 보내기). 비우면 Terran Civilian
+staff|ticket|글|=null|뽑기권. 비우면 Protoss Dark Archon
+staff|rare|글|=null|고급 뽑기권. 비우면 Terran SCV
 names|exchange|글|*|환전해 주는 사람
 names|heal|글|*|고쳐 주는 사람
 names|hero|글|=null|영웅 만드는 사람

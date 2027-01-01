@@ -1,14 +1,13 @@
 {
   "title": "강 건너 대피소",
-  "description": "피난민과 구호 트럭을 강 건너 대피소까지 데려갑니다.\n죽은 사람은 좀비 편이 되어 막습니다. 끝까지 살아남으세요.\n1~5인.",
+  "description": "피난민과 구호 트럭을 강 건너 대피소까지 데려갑니다.\n죽은 사람은 좀비 편이 되어 막습니다. 끝까지 살아남으세요.\n1~6인.",
   "concept": "무기 없는 피난민 열둘과 느린 구호 트럭을 데리고 다리 셋을 건넌다. 죽은 동료는 적이 되어 앞을 막는다.",
   "dilemmas": [
     "트럭을 밀까, 뒤에 처진 피난민을 지킬까. 트럭은 곁에 사람이 있어야 움직인다.",
     "몰려오는 것을 다 잡고 갈까, 끌고서라도 계속 갈까.",
     "위험하게 앞서면 빨리 가지만, 죽으면 내가 적이 된다."
   ],
-  "players": 5,
-  "party": 5,
+  "headcount": {"on": true, "grow": [1, 1.1, 1.45, 1.75, 1.95, 2.15]},
   "level": "normal",
   "minutes": [6, 14],
   "map": {"tileset": 4, "size": [96, 192], "floor": "Dirt", "seed": 17},
@@ -90,19 +89,19 @@
       "id": "road", "kind": "escort", "stop": [62, 140], "loop": 70, "hunt": "mix",
       "cargo": {"unit": "Protoss Reaver", "at": [43, 170], "push": true},
       "nests": {"w": [24, 144], "n": [54, 124]},
-      "sleepers": [["slow", 14, [58, 160]]],
+      "sleepers": [["slow", [7, 16], [58, 160]]],
       "kits": [[28, 166]],
       "people": [[20, 146, 3]],
       "clear": false,
       "mend": true,
-      "waves": [{"at": 4, "foes": {"slow": 30}, "from": "n"}, {"at": 24, "foes": {"slow": 26, "drowned": 3}, "from": "w"}, {"at": 46, "foes": {"slow": 36}, "from": "n"}],
+      "waves": [{"at": 4, "foes": {"slow": 16}, "from": "n"}, {"at": 24, "foes": {"slow": 14, "drowned": [2, 3]}, "from": "w"}, {"at": 46, "foes": {"slow": 19}, "from": "n"}],
       "text": {"title": "강변길", "goal": "북쪽 \u0003부두 광장\u0002까지 \u0004{cargo|을}\u0002 끌고 갑니다. \u0003곁에 서 있어야\u0002 움직입니다.", "begin": "\u0006시체들이 몰려옵니다.\u0002 한 명은 꼭 트럭 곁에 있으세요.", "done": "\u0007광장에 닿았습니다.\u0002 트럭은 여기 두고 \u0003다리\u0002부터 뚫습니다."}
     },
     {
       "id": "bridge", "kind": "hold", "stop": [40, 110], "trip": [54, 125], "seconds": 90, "hunt": "lead",
       "nests": {"n": [30, 94], "e": [78, 96], "s": [60, 134]},
       "kits": [[28, 112]],
-      "waves": [{"at": 2, "foes": {"slow": 20}, "from": ["n", "e"], "every": 22, "times": 4}, {"at": 14, "foes": {"drowned": 3}, "from": "e", "every": 24, "times": 3}, {"at": 60, "foes": {"slow": 33}, "from": "s"}],
+      "waves": [{"at": 2, "foes": {"slow": [11, 23]}, "from": ["n", "e"], "every": 22, "times": 4}, {"at": 14, "foes": {"drowned": [2, 3]}, "from": "e", "every": 24, "times": 3}, {"at": 60, "foes": {"slow": [17, 38]}, "from": "s"}],
       "text": {"title": "가운데 섬", "goal": "다리 건너 \u0003가운데 섬\u0002을 먼저 차지합니다. \u0004피난민\u0002도 따라갑니다.", "begin": "\u0004{clock}\u0002 동안 섬을 지키세요. \u0006피난민이 {below}명 아래가 되면 집니다.\u0002", "done": "\u0007섬을 지켰습니다.\u0002 이제 \u0003부두 광장\u0002으로 돌아가 트럭을 데려오세요."}
     },
     {
@@ -112,7 +111,7 @@
       "kits": [[38, 103]],
       "clear": false,
       "mend": true,
-      "waves": [{"at": 5, "foes": {"slow": 33}, "from": "e"}, {"at": 22, "foes": {"slow": 23, "drowned": 4}, "from": "n"}, {"at": 42, "foes": {"slow": 33}, "from": "s"}],
+      "waves": [{"at": 5, "foes": {"slow": [17, 38]}, "from": "e"}, {"at": 22, "foes": {"slow": 12, "drowned": [2, 5]}, "from": "n"}, {"at": 42, "foes": {"slow": [17, 38]}, "from": "s"}],
       "text": {"title": "다리 셋", "goal": "\u0004{cargo|을}\u0002 끌고 섬을 지나 \u0003기차역\u0002까지 갑니다.", "begin": "\u0006앞뒤에서 옵니다.\u0002 트럭을 멈추지 마세요.", "done": "\u0007기차역입니다.\u0002 북동쪽 \u0003송전탑\u0002 쪽에서 계속 나옵니다."}
     },
     {
@@ -122,7 +121,7 @@
       "kits": [[62, 60]],
       "mend": true,
       "gate": [[49, 34], [70, 34]],
-      "waves": [{"at": 2, "foes": {"slow": 22}, "from": ["#0", "#1"]}, {"at": 20, "foes": {"drowned": 4}, "from": "#0"}, {"at": 34, "foes": {"slow": 25}, "from": ["#0", "#1"]}],
+      "waves": [{"at": 2, "foes": {"slow": [12, 25]}, "from": ["#0", "#1"]}, {"at": 20, "foes": {"drowned": [2, 5]}, "from": "#0"}, {"at": 34, "foes": {"slow": 13}, "from": ["#0", "#1"]}],
       "text": {"title": "송전탑", "goal": "북동쪽 \u0003송전탑\u0002으로 가서 \u0004{target|과}\u0002 \u0004{target1|을}\u0002 부수세요.", "begin": "\u0006거기서 끝없이 나옵니다.\u0002 부순 곳에서는 안 나옵니다.", "done": "\u0007길이 조용해졌습니다.\u0002 트럭만 데려오면 \u0003대피소\u0002입니다."}
     },
     {
@@ -130,7 +129,7 @@
       "cargo": {"unit": "Protoss Reaver", "push": true},
       "nests": {"s": [30, 92], "m": [76, 54], "n": [58, 32]},
       "kits": [[60, 42]],
-      "waves": [{"at": 4, "foes": {"slow": 40}, "from": "s"}, {"at": 20, "foes": {"slow": 30, "drowned": 4}, "from": "m"}, {"at": 40, "foes": {"slow": 43, "drowned": 3}, "from": "n"}],
+      "waves": [{"at": 4, "foes": {"slow": [21, 46]}, "from": "s"}, {"at": 20, "foes": {"slow": 16, "drowned": [2, 5]}, "from": "m"}, {"at": 40, "foes": {"slow": 23, "drowned": [2, 3]}, "from": "n"}],
       "text": {"title": "대피소 앞", "goal": "마지막입니다. \u0004{cargo|을}\u0002 북쪽 \u0003대피소\u0002까지 끌고 가세요.", "begin": "\u0006남은 것이 모두 옵니다!\u0002", "done": "\u0007대피소 문이 열렸습니다!\u0002"}
     }
   ],

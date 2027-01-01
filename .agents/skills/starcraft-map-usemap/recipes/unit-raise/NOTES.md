@@ -82,7 +82,7 @@ python3 recipe.py --design 설계.json 새맵.scx
 | 늘리기 `recruit` | `train` 건물에서 뽑는다. 몇 종류든 | 계획을 세우는 맛. 인구(`supply`)가 고민을 만든다 |
 | | `draw` 뽑기권이나 돈으로 랜덤 | 다음 것이 궁금한 맛 |
 | | `merge` 합친다. 기본은 `sums`: 별이 달라도 아무나 둘, 별 합계로 결과가 나온다. `rules` 는 정한 유닛끼리(`of`)나 같은 별끼리(`stars`) | 머릿수를 포기할지, 약한 것과 센 것을 섞을지 고민하는 맛 |
-| 짓기 `build` | SCV 를 뽑아 서플라이, 터렛, 벙커를 짓는다. 고쳐 주는 사람과 환전해 주는 사람 둘레에는 못 짓는 바닥(`build.floor`)이 저절로 깔린다. 시작 구역 전체를 막는 것은 과하다고 했다 | 진지를 세워 버티는 맵. 회복하는 자리 바로 위에는 못 짓는다. 서플라이는 인구를 8씩 늘린다. 터렛은 나는 적이 있어야 쓸모가 있다. 모의는 지은 건물을 못 센다 |
+| 짓기 `build` | 일꾼(SCV, 프로브, 드론)을 뽑아 그 일꾼이 짓는 건물을 짓는다. 예시는 SCV 로 서플라이, 터렛, 벙커다. 고쳐 주는 사람과 환전해 주는 사람 둘레에는 못 짓는 바닥(`build.floor`)이 저절로 깔린다. 시작 구역 전체를 막는 것은 과하다고 했다 | 진지를 세워 버티는 맵. 회복하는 자리 바로 위에는 못 짓는다. 서플라이는 인구를 8씩 늘린다. 터렛은 나는 적이 있어야 쓸모가 있다. 모의는 지은 건물을 못 센다 |
 | 영웅 `heroes` | `ore` 돈으로, `goal` 건물을 다 부수면 공짜로. 합쳐서는 `recruit.merge`, 뽑아서는 `draw.pool` 에 적는다 | 영웅에서 더 센 영웅으로도 이어진다. `hero_limit` 1 이면 누구를 영웅으로 할지 고민한다 |
 | 적이 나오는 법 | `spawn.how: march` 본진으로 쳐들어온다 | 본진 옆에서 버티며 번다. 0원 시작에 맞는다 |
 | | `spawn.how: inside` 우리가 방에 있을 때만 나온다 | "살려 두고 벌까, 부술까" 가 생긴다. 이것만 쓰면 첫 방을 본진 가까이 둔다 |
@@ -138,7 +138,9 @@ python3 recipe.py --design 설계.json 새맵.scx
 | 말 | 고칠 칸 |
 |---|---|
 | "마린이랑 고스트랑 같이 뽑게" | `units` 에 더하고 `recruit.train.units` 에 적는다. 필요한 건물은 저절로 놓인다 |
-| "SCV 로 건물도 짓게" | `build` 를 적는다. 커맨드 센터와 요구 건물은 저절로 놓인다 |
+| "SCV 로 건물도 짓게" | `build` 를 적는다. 일꾼을 뽑는 건물과 요구 건물은 저절로 놓인다 |
+| "프로브(드론)로 짓게" | `build.worker.unit` 과 `build.list`. 프로토스는 `Protoss Pylon`, 저그는 `Zerg Hatchery`(크립)도 `list` 에 적는다 |
+| "환전은 ○○ 이 해 주게", "심부름꾼을 ○○ 으로" | `staff` 에 그 자리의 유닛을 적는다. 이름과 값은 따라간다 |
 | "영웅 없이" | `heroes` 를 비운다 |
 | "싼 마린 떼로 쓸어버리게" | `units.*.price·hp` 를 낮추고 `supply` 를 올린다 |
 | "보스 없이" | `end.win` 을 `sites` 나 `wipe` 로 |
@@ -178,7 +180,7 @@ python3 recipe.py --design 설계.json 새맵.scx
 | `bend` | 표 |  | 검사를 푸는 까닭(사용자가 한 말). 지금 풀 수 있는 것은 same(예시와 닮기) 하나다. 취향은 거절하지 않고 알려 주기만 한다 |
 | `start` | 표 | 꼭 | 무엇으로 시작하나 |
 | `recruit` | 표 | 꼭 | 유닛을 늘리는 방법. train, draw, merge 를 하나 넘게. 섞어도 된다 |
-| `build` | 표 |  | 일꾼(SCV)을 뽑아 건물을 직접 짓기 |
+| `build` | 표 |  | 일꾼(SCV, 프로브, 드론)을 뽑아 건물을 직접 짓기 |
 | `heroes` | 목록 |  | 영웅을 얻는 방법들. 비우면 영웅이 없다 |
 | `hero_limit` | 정수 | 기본 0 | 한 사람이 가질 수 있는 영웅 수. 0 이면 제한 없음 |
 | `supply` | 정수 | 기본 24 | 뽑을 수 있는 인구. 뽑기권과 합치기로 나온 유닛에는 걸리지 않는다 |
@@ -201,6 +203,7 @@ python3 recipe.py --design 설계.json 새맵.scx
 | `towns` | 목록 |  | 살아 있는 적 기지. 컴퓨터가 일꾼과 생산 건물을 가지고 스스로 짓고 뽑고 쳐들어온다. 모의는 이것을 못 잰다 |
 | `end` | 표 | 꼭 | 끝맺음 |
 | `options` | 표 |  | 선택 항목. levels, gift |
+| `staff` | 표 |  | 서 있는 사람, 심부름꾼, 뽑기권으로 쓸 유닛. 안 적은 자리는 알아서 고른다 |
 | `names` | 표 | 꼭 | 서 있는 사람과 장식 건물의 이름 |
 | `texts` | 표 | 꼭 | 글 |
 | `difficulty.level` | 글 | 꼭 | 쉬움, 보통, 어려움, 아주 어려움 |
@@ -219,19 +222,21 @@ python3 recipe.py --design 설계.json 새맵.scx
 | `recruit.unique` | 정수 | 기본 3 | 이 별부터는 고급 뽑기권과 별 합계가 큰 합치기에서 팀에 하나뿐이다. 누가 가지고 있으면 다시 굴린다. 0 이면 끈다 |
 | `recruit.unique_sum` | 정수 | 기본 0 | 별 합계가 얼마부터 하나뿐인 것을 따지나. 0 이면 가장 높은 별 둘의 합계보다 하나 작은 것부터 |
 | `recruit.train.units` | 목록 | 꼭 | 건물에서 뽑는 유닛의 이름표들. 필요한 건물은 저절로 놓인다 |
-| `build.worker` | 표 | 꼭 | 일꾼 {"name", "hp", "price", "seconds"}. 커맨드 센터가 저절로 놓이고, 뽑으면 시작 구역으로 나온다 |
+| `build.worker` | 표 | 꼭 | 일꾼 {"unit", "name", "hp", "price", "seconds"}. 뽑는 건물이 저절로 놓이고, 뽑으면 시작 구역으로 나온다 |
 | `build.floor` | 글 | 꼭 | 고쳐 주는 사람과 환전해 주는 사람 둘레에만 까는, 걷지만 못 짓는 바닥. Badlands 는 Rocky Ground. 회복하면서 벙커로 거저 버티지 못하게 한다 |
-| `build.list` | 목록 | 꼭 | 지을 수 있는 건물들. 서플라이, 미사일 터렛, 벙커만 된다 |
+| `build.list` | 목록 | 꼭 | 지을 수 있는 건물들. 그 일꾼이 짓는 것이면 된다. 요구 건물은 저절로 놓인다. 프로토스는 파일런, 저그는 해처리도 함께 적는다 |
+| `build.worker.unit` | 글 | 기본 "Terran SCV" | Terran SCV, Protoss Probe, Zerg Drone. 드론은 지으면서 사라진다 |
 | `build.worker.name` | 글 | 꼭 | 이름 |
 | `build.worker.hp` | 수 | 꼭 | 체력 |
 | `build.worker.price` | 수 | 꼭 | 값 |
 | `build.worker.seconds` | 수 | 기본 1 | 뽑는 초 |
-| `build.list[].unit` | 글 | 꼭 | Terran Supply Depot, Terran Missile Turret, Terran Bunker |
+| `build.list[].unit` | 글 | 꼭 | 건물의 영문 이름. 성큰과 스포어는 크립 콜로니도 함께 적는다 |
 | `build.list[].name` | 글 | 꼭 | 이름 |
 | `build.list[].hp` | 수 | 꼭 | 체력 |
+| `build.list[].shield` | 수 | 기본 0 | 보호막 |
 | `build.list[].price` | 수 | 꼭 | 값 |
 | `build.list[].seconds` | 수 | 기본 10 | 짓는 초 |
-| `build.list[].hit` | 수 |  | 터렛의 한 방 피해. 비우면 게임 기본값 |
+| `build.list[].hit` | 수 |  | 쏘는 건물의 한 방 피해. 비우면 게임 기본값 |
 | `recruit.draw.at` | 자리 | 꼭 | 뽑아 주는 사람 자리 |
 | `recruit.draw.price` | 수 | 꼭 | 한 번 값. 0 이면 돈으로는 못 뽑고 뽑기권으로만 |
 | `recruit.draw.pool` | 무리 | 꼭 | {유닛 이름표나 ticket, rare, none: 몫}. 뒤에 *2 를 붙이면 둘. none 은 빈손 꽝이고 원본에는 없다 |
@@ -392,6 +397,15 @@ python3 recipe.py --design 설계.json 새맵.scx
 | `options.levels.wait` | 수 | 꼭 | 기다리는 초 |
 | `options.gift.amount` | 수 | 꼭 | 한 번에 보내는 미네랄 |
 | `options.gift.at` | 목록 | 꼭 | 사람마다 받는 자리 |
+| `staff.exchange` | 글 |  | 환전해 주는 유닛. 비우면 Terran Ghost |
+| `staff.heal` | 글 |  | 고쳐 주는 유닛(시작 구역과 밖). 비우면 Terran Medic |
+| `staff.hero` | 글 |  | 돈으로 영웅을 만들어 주는 유닛. 비우면 Alexei Stukov (Ghost) |
+| `staff.draw` | 글 |  | 뽑아 주는 유닛. 비우면 Tassadar (Templar) |
+| `staff.merge` | 글 |  | 합쳐 주는 유닛. 비우면 Protoss High Templar |
+| `staff.jump` | 글 |  | 순간이동해 주는 유닛. 비우면 Infested Duran |
+| `staff.runner` | 글 |  | 심부름꾼(고르기, 난이도, 돈 보내기). 비우면 Terran Civilian |
+| `staff.ticket` | 글 |  | 뽑기권. 비우면 Protoss Dark Archon |
+| `staff.rare` | 글 |  | 고급 뽑기권. 비우면 Terran SCV |
 | `names.exchange` | 글 | 꼭 | 환전해 주는 사람 |
 | `names.heal` | 글 | 꼭 | 고쳐 주는 사람 |
 | `names.hero` | 글 |  | 영웅 만드는 사람 |
@@ -462,6 +476,26 @@ python3 recipe.py --design 설계.json 새맵.scx
 | `marine-raise` | `examples/mine-town.json` 의 꼴 | `--unit` 으로 병종을 한꺼번에 바꾸기(설계의 `units` 를 새로 적는다), 둘째 병종의 쓸모를 병종마다 따져 거절하기 |
 | `pick-and-raise` | `examples/space-station.json` 의 꼴 | 수치를 저절로 맞추는 `tune.py`, 공중 유닛용 생산 건물 자리 고르기(건물은 저절로 놓인다) |
 | `lottery-raise` | `examples/snow-mountain.json` 의 꼴 | EUD 로 모습을 바꾸는 캐릭터, 버튼으로 쓰는 스킬 |
+
+## 유닛 고르기
+
+어느 자리든 유닛 이름으로 막지 않는다. 키우는 유닛, 적, 보스, 부술 건물, 고를 유닛은 꼭 적는 칸이고, 서 있는 사람과 심부름꾼, 뽑기권은 `staff` 에 적으면 바뀐다(안 적으면 저절로 고른다).
+예시의 유닛은 추천일 뿐이다. 유닛의 사실은 `scripts/unit_facts.py` 로 본다.
+
+맵이 챙기는 것: 리버와 캐리어의 탄(트리거가 계속 채운다), 뽑고 짓는 데 있어야 하는 건물, 마당의 파일런(모자라면 둘, 셋), 서 있는 것이 건물이면 그만큼 넓힌 자리.
+
+**못 쓰는 것**
+
+| 자리 | 안 되는 것 | 까닭 |
+|---|---|---|
+| 모두 | 포탑 더미, 아크튜러스 맹스크·제라드 듀갈의 배틀크루저, 알다리스, 라자갈, 알과 애벌레처럼 트리거로 못 만드는 유닛 | 게임이 튕기거나 안 나온다. 서 있기만 하는 것은 알다리스도 된다 |
+| 건물에서 뽑기 `recruit.train` | 영웅, 시즈 탱크 | 건물이 만드는 유닛은 게임이 정한다. 시즈 탱크는 머신샵이 붙어 있어야 한다. 뽑기권, 합치기, 영웅으로 준다 |
+| 적 | 땅을 못 때리는 것. 숨는 적(다크 템플러, 러커)은 우리 쪽에 탐지가 하나도 없을 때만 | 걷는 부대가 지거나 이길 수 없다 |
+| 서 있는 사람 | 크리터, 늘 숨어 있는 것, 다른 데서 쓰는 유닛 | 자리를 떠나거나, 안 보이거나, 값이 붙은 이름이 그쪽에도 나온다 |
+| 심부름꾼 | 못 움직이는 것, 나는 것, 크리터 | 비콘까지 못 가거나, 갇힌 구역을 날아서 빠져나간다 |
+| 짓는 일꾼 | SCV, 프로브, 드론 말고 모두. 가스 건물 | 게임에서 건물을 짓는 유닛은 셋뿐이다. 맵에 가스 간헐천이 없다 |
+
+모의가 힘을 잘 못 재는 유닛(리버, 캐리어, 러커, 마법사, 때리면 죽는 것)은 막지 않고 "게임에서 확인하세요" 라고 알린다.
 
 ## 고르고 막은 것
 

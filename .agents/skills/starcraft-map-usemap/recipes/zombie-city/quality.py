@@ -20,8 +20,6 @@ def between(bad, where, v, low, high, why=""):
 
 def design(d, stats, cast_ok=True) -> list[str]:
     bad, note, size, secs = [], d["notes"], d["map"]["size"], d["sections"]
-    between(bad, "players", d["players"], 1, 5)
-    between(bad, "party", d["party"], 1, d["players"])
     low, high = d["minutes"]
     if not 1 <= low < high <= 120:
         bad.append("minutes: [가장 짧게, 가장 길게] 를 1~120 분 안에서 적으세요")
@@ -67,7 +65,11 @@ def design(d, stats, cast_ok=True) -> list[str]:
     if not foes:
         bad.append("sections: 적이 하나도 안 나옵니다")
     for s in secs:
-        most = sum(cast.rules.amount(w[2], d["players"]) for w in s["waves"])
+        most = sum(w[2][1] for w in s["waves"])
+        if any(w[2][1] > 250 for w in s["waves"]):
+            bad.append(f"sections[{s['id']}].waves: 가득 찼을 때 한 무리가 250마리를 넘습니다. 나오는 곳이나 때를 나누거나 headcount.grow 를 줄이세요")
+        if s["waves"] and not any(w[2][0] for w in s["waves"]):
+            bad.append(f"sections[{s['id']}].waves: 혼자일 때 떼가 하나도 안 나옵니다. 적어도 하나는 1 이상으로 하세요")
         if most > 700:
             bad.append(f"sections[{s['id']}].waves: 한 번에 도는 떼가 모두 {most}마리입니다. 700 아래로 줄이세요. 화면이 느려지고 안 나오는 적이 생깁니다")
         if s["kind"] == "march" and s["end"] == "clear" and not s["waves"] and not s["sleepers"]:
@@ -78,6 +80,7 @@ def design(d, stats, cast_ok=True) -> list[str]:
             note.append(f"{s['id']}: nests 가 없어 좀비가 된 사람이 이 구역에서 다시 안 나옵니다")
     if not cast_ok or bad:
         return bad
+    note += cast.remarks(d, stats)
     air = [f for f, n in d["foes"].items() if stats[n]["flyer"]]
     ours = [h["unit"] for h in d["heroes"]] + cast.troop(d) + [d["units"][r] for r in ("commander", "vehicle") if r in d["units"]]
     if air and not any(cast.hits_air(stats, n) for n in ours):
@@ -93,9 +96,10 @@ def design(d, stats, cast_ok=True) -> list[str]:
         bx, by = d["barrel"]["blast"]
         if not (4 <= bx <= 20 and 3 <= by <= 16):
             bad.append(f"barrel.blast: [{bx}, {by}]. 너비 4~20, 높이 3~16 으로 하세요")
-        shots = math.ceil(d["stats"][d["units"]["barrel"]]["hp"] / .5)
+        barrel = d["units"]["barrel"]
+        shots = math.ceil(d["stats"][barrel]["hp"] / max([cast.hit(d, stats, h["unit"], barrel) for h in d["heroes"] if cast.hits_ground(stats, h["unit"])], default=.5))
         if shots > 6:
-            bad.append(f"stats.{d['units']['barrel']}.hp: 연료통을 터뜨리는 데 {shots}발이 듭니다. 가스통은 무엇으로 때려도 한 발에 0.5 만 깎이니 1(두 발)이나 2(네 발)로 하세요")
+            bad.append(f"stats.{d['units']['barrel']}.hp: 연료통을 터뜨리는 데 {shots}발이 듭니다. 여섯 발 안에 터지게 낮추세요. 가스통은 무엇으로 때려도 한 발에 0.5 만 깎이니 1(두 발)이나 2(네 발)로 하세요")
     import recipe
     # 체감은 설계가 정한다. 여기서는 숫자를 말로 바꿔 알려 준다
     for h in d["heroes"]:
@@ -148,6 +152,10 @@ def words(d) -> list[str]:
         bad.append("text.objectives 나 처음 연료통이 나오는 구역의 goal: 연료통은 A 를 누르고 찍어야 때린다는 것을 알려 주세요. 모르면 못 합니다")
     if d["death"]["as"] == "turn" and d["names"][d["units"]["soldier"]] not in say("turned"):
         bad.append("text.turned: 누구를 몇 명 물어야 돌아오는지 {soldier} 와 {bites} 로 알려 주세요")
+    if d["death"]["out"] == "defeat" and not re.search(r"끝|집니다|졌|진다|탈락", say("down")):
+        note.append("text.down: 이 사람은 여기서 집니다. 그 말이 글에 있는지 보세요")
+    if d["death"]["revive"] == "chapter" and not any(s["revive"] for s in d["sections"]):
+        note.append("sections.revive: 켠 구역이 없어 새 군인을 받는 대목이 없습니다. 배운 맵은 큰 대목이 바뀔 때마다 줍니다")
     if len(d["title"]) > 28:
         bad.append("title: 28자를 넘습니다")
     dull = [w for w, t in texts if w.split("[")[0].split(".")[0] in ("sections", "skills", "offers", "options", "text") and not w.endswith((".title", "board")) and "forces" not in w and "briefing" not in w

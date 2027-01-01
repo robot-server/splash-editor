@@ -1,0 +1,224 @@
+{
+ "concept": "밤마다 처음 보는 부대를 떠맡아, 마법사 한 명을 지키며 야영지를 지킨다.",
+ "seats": 4,
+ "map": {
+  "width": 96,
+  "height": 128,
+  "tileset": 7,
+  "base": "High Dirt",
+  "terrain": "terrain.py",
+  "race": "terran",
+  "foe_race": "zerg"
+ },
+ "places": {
+  "hall": [48, 31],
+  "portal": [48, 25.5, 4, 3],
+  "rooms": [
+   {
+    "enter": [12, 13.5],
+    "pens": [
+     {"name": "총잡이 우리", "at": [7, 8, 4, 3], "squads": ["rifles", "rifle_line", "hero_ray"]},
+     {"name": "불쟁이 우리", "at": [12, 8, 4, 3], "squads": ["burners", "torch", "hero_montag"]},
+     {"name": "기계 우리", "at": [17, 8, 4, 3], "squads": ["walkers", "tank_pair", "hero_duke"]}
+    ]
+   },
+   {
+    "enter": [36, 13.5],
+    "pens": [
+     {"name": "저그 우리", "at": [31, 8, 4, 3], "squads": ["pups", "spitters", "stampede"]},
+     {"name": "사냥꾼 우리", "at": [36, 8, 4, 3], "squads": ["snipers", "ambush", "rifle_line"]},
+     {"name": "오토바이 우리", "at": [41, 8, 4, 3], "squads": ["bikes", "bike_guard", "tank_pair"]}
+    ]
+   },
+   {
+    "enter": [60, 13.5],
+    "pens": [
+     {"name": "보병 우리", "at": [55, 8, 4, 3], "squads": ["rifles", "mixed", "burners"]},
+     {"name": "대포 우리", "at": [60, 8, 4, 3], "squads": ["tank_pair", "tank_line", "hero_duke"]},
+     {"name": "영혼 우리", "at": [65, 8, 4, 3], "squads": ["ghost_ball", "spirit", "pups"]}
+    ]
+   },
+   {
+    "enter": [84, 13.5],
+    "pens": [
+     {"name": "구급 우리", "at": [79, 8, 4, 3], "squads": ["clinic", "rifles", "mixed"]},
+     {"name": "침 뱉는 우리", "at": [84, 8, 4, 3], "squads": ["spitters", "ambush", "swarm_mix"]},
+     {"name": "영웅 우리", "at": [89, 8, 4, 3], "squads": ["hero_ray", "hero_schezar", "rookies"]}
+    ]
+   }
+  ],
+  "field": [48, 86, 96, 84],
+  "camp": [48, 109, 12, 8],
+  "gates": [[13, 54, 8, 6], [83, 54, 8, 6]],
+  "towers": [[3, 22], [17, 22], [67, 22], [81, 22]]
+ },
+ "mage": {"name": "마법사", "unit": "Terran Civilian", "hp": 90, "armor": 0},
+ "tower": "gateway",
+ "foes": {
+  "biter": {"name": "늑대 떼", "unit": "Devouring One (Zergling)", "class": "small", "hp": 30, "armor": 0, "damage": 4},
+  "shade": {"name": "창잡이", "unit": "Hunter Killer (Hydralisk)", "class": "mid", "hp": 58, "armor": 0, "damage": 8},
+  "brute": {"name": "활잡이", "unit": "Infested Duran", "class": "mid", "hp": 72, "armor": 1, "damage": 7},
+  "giant": {"name": "바위 괴수", "unit": "Torrasque (Ultralisk)", "class": "big", "hp": 300, "armor": 1, "damage": 14},
+  "chief": {"name": "무리 대장", "unit": "Fenix (Dragoon)", "class": "boss", "hp": 340, "shields": 120, "armor": 1, "damage": 21},
+  "queen": {"name": "밤의 여왕", "unit": "Infested Kerrigan (Infested Terran)", "class": "boss", "hp": 1000, "armor": 2, "damage": 28}
+ },
+ "rounds": [
+  {"foes": {"biter": 6}, "waves": 1},
+  {"foes": {"biter": 4}, "waves": 2},
+  {"foes": {"biter": 8}, "waves": 1},
+  {"foes": {"biter": 3, "shade": 1}, "waves": 2},
+  {"foes": {"biter": 4}, "waves": 1, "boss": "chief"},
+  {"foes": {"shade": 4}, "waves": 1},
+  {"foes": {"biter": 6}, "waves": 2},
+  {"foes": {"biter": 4, "shade": 1}, "waves": 2},
+  {"foes": {"biter": 4}, "waves": 3},
+  {"foes": {"shade": 1, "biter": 2}, "waves": 2, "boss": "chief"},
+  {"foes": {"brute": 3}, "waves": 1},
+  {"foes": {"biter": 5, "shade": 1}, "waves": 2},
+  {"foes": {"brute": 1, "biter": 4}, "waves": 2},
+  {"foes": {"shade": 3}, "waves": 2},
+  {"foes": {"brute": 1, "biter": 3}, "waves": 2, "boss": "chief"},
+  {"foes": {"biter": 6, "giant": 1}, "waves": 1},
+  {"foes": {"brute": 2, "shade": 1}, "waves": 2},
+  {"foes": {"shade": 2, "biter": 3}, "waves": 3},
+  {"foes": {"giant": 1, "brute": 2}, "waves": 1},
+  {"foes": {"brute": 2, "biter": 2}, "waves": 2, "boss": "chief"},
+  {"foes": {"biter": 6}, "waves": 3},
+  {"foes": {"brute": 2, "shade": 1}, "waves": 2},
+  {"foes": {"shade": 3, "biter": 3}, "waves": 2},
+  {"foes": {"giant": 2, "biter": 4}, "waves": 1},
+  {"foes": {"shade": 2, "biter": 3}, "waves": 2, "boss": "chief"},
+  {"foes": {"biter": 8}, "waves": 3},
+  {"foes": {"shade": 3, "brute": 2}, "waves": 2},
+  {"foes": {"giant": 1, "shade": 2, "biter": 3}, "waves": 2},
+  {"foes": {"brute": 2, "biter": 5}, "waves": 2},
+  {"foes": {"biter": 3, "shade": 1}, "waves": 2, "boss": "queen"}
+ ],
+ "squads": {
+  "rifles": {"name": "마린 중대", "weight": 2, "units": {"Terran Marine": 9, "Terran Medic": 1}},
+  "rifle_line": {"name": "마린 소대", "weight": 2, "units": {"Terran Marine": 7, "Terran Medic": 2}},
+  "clinic": {"name": "메딕 부대", "weight": 2, "units": {"Terran Marine": 6, "Terran Medic": 3}},
+  "mixed": {"name": "마린·파이어뱃 부대", "weight": 2, "units": {"Terran Marine": 5, "Terran Firebat": 3, "Terran Medic": 1}},
+  "burners": {"name": "파이어뱃 부대", "weight": 2, "units": {"Terran Firebat": 6, "Terran Medic": 1}},
+  "torch": {"name": "파이어뱃 돌격대", "weight": 2, "units": {"Terran Firebat": 8}},
+  "hero_montag": {"name": "구이 몬탁 부대", "weight": 1, "units": {"Gui Montag (Firebat)": 1, "Terran Firebat": 3, "Terran Medic": 1}},
+  "walkers": {"name": "골리앗 부대", "weight": 2, "units": {"Terran Goliath": 4}},
+  "tank_pair": {"name": "탱크 둘과 마린", "weight": 2, "units": {"Terran Siege Tank (Tank Mode)": 2, "Terran Marine": 4}},
+  "tank_line": {"name": "탱크 부대", "weight": 2, "units": {"Terran Siege Tank (Tank Mode)": 4}},
+  "hero_duke": {"name": "듀크 탱크 부대", "weight": 1, "units": {"Edmund Duke (Tank Mode)": 1, "Terran Marine": 3}},
+  "hero_schezar": {"name": "알란 셰자르 부대", "weight": 1, "units": {"Alan Schezar (Goliath)": 1, "Terran Goliath": 1, "Terran Marine": 2}},
+  "hero_ray": {"name": "짐 레이너 부대", "weight": 1, "units": {"Jim Raynor (Marine)": 1, "Terran Marine": 5, "Terran Medic": 1}},
+  "bikes": {"name": "벌처 부대", "weight": 2, "units": {"Terran Vulture": 6}},
+  "bike_guard": {"name": "벌처와 골리앗", "weight": 2, "units": {"Terran Vulture": 3, "Terran Goliath": 2}},
+  "snipers": {"name": "고스트 부대", "weight": 2, "units": {"Terran Ghost": 7}},
+  "ambush": {"name": "고스트와 히드라", "weight": 2, "units": {"Terran Ghost": 3, "Zerg Hydralisk": 4}},
+  "pups": {"name": "저글링 떼", "weight": 2, "units": {"Zerg Zergling": 14}},
+  "spitters": {"name": "히드라 부대", "weight": 2, "units": {"Zerg Hydralisk": 7}},
+  "swarm_mix": {"name": "저글링과 히드라", "weight": 2, "units": {"Zerg Zergling": 7, "Zerg Hydralisk": 4}},
+  "stampede": {"name": "울트라 돌격대", "weight": 2, "units": {"Zerg Ultralisk": 1, "Zerg Zergling": 6}},
+  "ghost_ball": {"name": "아칸 하나", "weight": 2, "units": {"Protoss Archon": 1, "Zerg Zergling": 4}},
+  "spirit": {"name": "아칸 둘", "weight": 1, "units": {"Protoss Archon": 2}},
+  "rookies": {"name": "꽝! 시민군", "weight": 1, "units": {"Terran Marine": 6}}
+ },
+ "spells": [
+  {
+   "id": "meteor",
+   "name": "별똥별",
+   "tip": "{delay}초 뒤 떨어집니다. 뭉친 적에게 쓰세요.",
+   "weight": 2,
+   "size": [12, 12],
+   "delay": 0.7,
+   "kill": {"small": 12, "mid": 5, "big": 1},
+   "sign": "Protoss Carrier"
+  },
+  {
+   "id": "fire",
+   "name": "모닥불",
+   "tip": "{last}초 동안 1초마다 태웁니다. 길목에 까세요.",
+   "weight": 2,
+   "size": [10, 10],
+   "delay": 0,
+   "last": 10,
+   "tick_kill": {"small": 2, "mid": 1},
+   "sign": "Tom Kazansky (Wraith)"
+  },
+  {"id": "snare", "name": "덩굴", "tip": "{last}초 동안 묶습니다. 보스도 묶입니다.", "weight": 2, "size": [12, 12], "delay": 0, "last": 8, "hold": true, "sign": "Raszagal (Corsair)"},
+  {"id": "gust", "name": "돌풍", "tip": "적을 나온 곳으로 날립니다. 밀릴 때 쓰세요.", "weight": 2, "size": [12, 12], "delay": 0, "send": true, "sign": "Artanis (Scout)"},
+  {"id": "mend", "name": "약초", "tip": "근처 우리 편 체력을 채웁니다.", "weight": 2, "size": [13, 13], "delay": 0, "mend": 100, "sign": "Terran Dropship"},
+  {
+   "id": "golem",
+   "name": "돌 골렘",
+   "tip": "튼튼한 골렘 {count}마리가 {last}초 막아 줍니다.",
+   "weight": 2,
+   "size": [4, 4],
+   "delay": 0,
+   "last": 18,
+   "summon": {"unit": "Fenix (Zealot)", "name": "돌 골렘", "count": 2, "hp": 600, "armor": 3, "damage": 12}
+  },
+  {"id": "tame", "name": "길들이기", "tip": "큰 적부터 우리 편으로 만듭니다.", "weight": 2, "size": [12, 12], "delay": 0, "charm": {"big": 1, "mid": 3, "small": 3}, "sign": "Zerg Queen"}
+ ],
+ "difficulty": {"level": "normal", "minutes": [15, 30]},
+ "rules": {
+  "draw": "rooms",
+  "magic": "caster",
+  "late": "pick",
+  "start": "ready",
+  "see_foes": true,
+  "keep": false,
+  "picks": 1,
+  "hand": 2,
+  "pick": "random",
+  "lose": "wipe",
+  "end": "rounds",
+  "per_kill": 1,
+  "price": 9,
+  "start_minerals": 10,
+  "round_minerals": 3,
+  "free_spell": true,
+  "draw_time": 60,
+  "warn": 3,
+  "wave_gap": 9,
+  "rest": 3,
+  "press_time": 0.5,
+  "nuke": false
+ },
+ "units": {
+  "Terran Marine": {"hp": 50},
+  "Terran Firebat": {"hp": 65},
+  "Terran Medic": {"hp": 70},
+  "Terran Ghost": {"hp": 60, "damage": 13},
+  "Terran Vulture": {"hp": 95},
+  "Zerg Zergling": {"hp": 40},
+  "Protoss Archon": {"hp": 40, "shields": 320}
+ },
+ "texts": {
+  "title": "\\x03랜덤 매직\\x02: 밤의 야영지",
+  "description": "라운드마다 랜덤 부대, 마법도 랜덤! 뽑은 것으로 야영지를 지키세요. 1~4명, 혼자서도 됩니다.",
+  "forces": ["야영지", "밤손님"],
+  "tower_name": "마법 제단",
+  "buy_name": "마법 뽑기",
+  "cast_name": "마법 쓰기",
+  "swap_name": "순서 바꾸기",
+  "briefing": ["밤마다 적이 야영지로 몰려옵니다.", "라운드마다 부대를 랜덤으로 새로 뽑습니다. 마음에 안 들어도 그걸로 막아야 합니다.", "적을 잡아 번 미네랄로 마법을 뽑으세요. 무엇이 나올지는 모릅니다.", "모두 죽으면 집니다. {rounds}라운드까지 막으면 이깁니다."],
+  "objectives": "\\x07{rounds}라운드까지 막으면\\x02 이깁니다. \\x06모두 죽으면\\x02 집니다.\n\n\\x03[부대 뽑기]\\x02 \\x04{mage}\\x02로 비콘에 올라가면 랜덤 방으로 갑니다. 방에서 우리 하나에 들어가면 그 우리의 부대 중 하나가 나옵니다.\n\n\\x03[마법]\\x02 적을 한 마리 잡으면 \\x04미네랄 1\\x02. 마법 제단에서\n\\x04{buy_key}\\x02: 랜덤 마법 뽑기 (미네랄 \\x04{price}\\x02)\n\\x04{cast_key}\\x02: 마법 쓰기. {mage}가 서 있는 자리에 나갑니다.\n\\x04{swap_key}\\x02: 지금 마법과 다음 마법 바꾸기\n마법은 \\x04두 개\\x02까지 들 수 있고 다음 라운드에도 남습니다.\n\n\\x06{mage}가 죽으면\\x02 그 라운드에는 마법을 못 씁니다.",
+  "start": "\\x03마법 제단\\x02을 \\x041번\\x02에 지정해 두세요.\n조작은 \\x04임무 목표(F10)\\x02에 있습니다.",
+  "round": "\\x03{round}라운드\\x02 / 오는 적: \\x06{foes}\\x02\n\\x04{draw_time}초\\x02 안에 부대를 뽑으세요.",
+  "boss": "\\x06보스 {boss} 등장!\\x02 \\x04별똥별\\x02과 \\x04모닥불\\x02은 보스에게 안 통합니다.",
+  "room": "이 방의 우리: \\x04{pens}\\x02\n\\x03하나를 골라\\x02 들어가세요.",
+  "squad": "\\x07{squad}\\x02 합류!",
+  "late": "\\x06시간이 다 돼서\\x02 아무 우리나 골랐습니다.",
+  "fight": "\\x06적이 옵니다!\\x02 미니맵에 표시한 곳을 보세요.",
+  "now": "\\x03지금 마법: \\x04{spell}\\x02\n{tip}",
+  "next": "다음 마법: \\x04{spell}\\x02",
+  "hand_full": "\\x06마법은 두 개까지만\\x02 들 수 있습니다. 미네랄은 \\x07돌려받았습니다.\\x02",
+  "hand_empty": "\\x06들고 있는 마법이 없습니다.\\x02 \\x04{buy_key}\\x02로 뽑으세요.",
+  "no_next": "\\x06다음 마법이 없어서\\x02 바꿀 수 없습니다.",
+  "no_mage": "\\x06마법사가 죽어서\\x02 이번 라운드에는 마법을 못 씁니다.",
+  "helpless": "\\x06싸울 유닛이 모두 죽었습니다!\\x02 마법을 쓰지 않으면 남은 유닛도 곧 사라집니다.",
+  "clear": "\\x07막았습니다!\\x02 잠시 뒤 부대를 새로 뽑습니다.",
+  "victory": "야영지를 끝까지 지켰습니다. \\x07승리!\\x02",
+  "defeat": "\\x06모두 쓰러졌습니다.\\x02 보스 라운드 전에 덩굴이나 돌풍을 남겨 두면 버티기 쉽습니다.",
+  "kills": "잡은 수"
+ },
+ "bend": {"seats": "시험용 설계라 네 자리만 쓴다"}
+}

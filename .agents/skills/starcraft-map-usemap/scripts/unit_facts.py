@@ -117,6 +117,8 @@ def needs(name: str) -> list[str]:
         out.append("늘 숨어 있습니다. 상대에게 탐지 수단을 주세요")
     if name in DIES:
         out.append("때리면 죽습니다")
+    if name == "Zerg Broodling":
+        out.append("나온 지 75초쯤(1800프레임) 지나면 저절로 죽습니다")
     if any(w in name for w in STRAY):
         out.append("저 혼자 돌아다닙니다. 비콘에 올려 고르는 유닛으로는 못 씁니다")
     if building(name) and row["flags"] & 0x80000:
