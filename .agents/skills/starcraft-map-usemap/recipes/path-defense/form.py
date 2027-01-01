@@ -5,7 +5,6 @@
 """
 import copy
 import json
-import os
 import re
 
 from common import RecipeError

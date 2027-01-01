@@ -6,8 +6,8 @@ import os
 import re
 
 import form
-from common import FLOATS, HERE, SIZES, WORKERS, cycles
-from plan import SPECIAL, outcomes
+from common import HERE, SIZES, WORKERS
+from plan import outcomes
 
 NO_FOE = {"Protoss Arbiter", "Danimoth (Arbiter)", "Protoss Observer", "Protoss Dark Templar", "Protoss Dark Templar (Hero)", "Zeratul (Dark Templar)", "Zerg Broodling",
           "Zerg Scourge", "Terran Siege Tank (Siege Mode)", "Edmund Duke (Siege Mode)", "Spider Mine", "Protoss Interceptor", "Protoss Scarab", "Map Revealer", "Zerg Larva", "Zerg Egg"}

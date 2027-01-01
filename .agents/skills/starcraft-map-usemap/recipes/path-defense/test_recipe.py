@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""python3 test_recipe.py            모두 (3분쯤)
+"""python3 test_recipe.py            모두 (10분쯤)
 python3 test_recipe.py Rules     맵을 굽지 않고 트리거만 돌리는 것 (빠르다)
-python3 test_recipe.py Refuse Maps  거절하는 것 / 예시로 맵을 굽는 것"""
+python3 test_recipe.py Refuse Maps  거절하는 것 / 예시로 맵을 굽는 것 (8분쯤)"""
 import copy
 import glob
 import json
 import os
 import re
-import sys
 import tempfile
 import unittest
 
-from common import CYCLE, ME, SYS, RecipeError, scmap
+from common import CYCLE, SYS, RecipeError, scmap
 import checks
 import form
 import plan as planning
@@ -90,6 +89,19 @@ class Rules(Base):
         self.put(w, 1, "runner", 1, "H1 tank")
         self.step(w, .5)
         self.assertEqual((self.have(w, 1, "tank"), w.ore["Player 1"], self.said(w, 1, "poor")), (0, 10, 1))
+
+    def test_tells_before_stepping(self):
+        """밟기 전에, 가까이만 가도 무엇을 얼마에 주는지 뜬다. 같은 비콘이면 한 번만."""
+        w = table(design("desert-fort"))
+        self.step(w, 1)
+        unit, b = w.pick("Player 1", w.plan.d["runner"]["unit"])[0], w.places["H1 tank"]
+        count = lambda: sum("전차 1기" in s and "220" in s for s in w.said["Player 1"])
+        for _ in range(2):
+            unit.x, unit.y = b[0] - 30, (b[1] + b[3]) / 2
+            self.step(w, 1)
+            unit.x, unit.y = [(c[0] + c[2]) / 2 for c in [w.places["P1 desk"]]][0], 0
+            self.step(w, .5)
+        self.assertEqual((count(), self.have(w, 1, "tank")), (1, 0))
 
     def test_token_pad(self):
         w = table(design("desert-fort"))
@@ -486,6 +498,12 @@ class Refuse(Base):
         bad, look = self.faults(d)
         self.assertEqual(bad, "")
         self.assertIn("한 종류씩", look)
+
+    def test_format_page(self):
+        """FORMAT.md 가 코드의 칸 표와 같다."""
+        with open(os.path.join(HERE, "FORMAT.md"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertEqual([r for r in form.table() if r not in page], [], "form.py 를 고쳤으면 FORMAT.md 도 다시 뽑는다")
 
     def test_no_words_in_code(self):
         """글에 모두 표시를 붙이면, 표시 없는 한글이 맵에 하나도 없다."""

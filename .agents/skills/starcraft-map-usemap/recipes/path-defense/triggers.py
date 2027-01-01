@@ -269,10 +269,14 @@ class Triggers:
             return
         desk, quiet, hush = f"P{p} desk", self.has("me", "quiet", "Exactly", 0), self.put("me", "quiet", "Set To", cycles(5))
         self.add(who, [self.has("me", "quiet", "At least", 1)], [self.put("me", "quiet", "Subtract", 1)])
-        for pad in plan.pads:
+        for number, pad in enumerate(plan.pads, 1):
             (k, n), spot = next(iter(pad["pay"].items())), f"H{hall} {pad['id']}"
             rows = outcomes(pad)
             unit = self.d["runner"]["unit"] if k == "ore" else plan.tokens[k]["unit"]
+            # 밟기 전에 무엇인지 알린다. 같은 비콘을 되풀이해 쓰는 동안은 한 번만 뜬다
+            for other in (self.has("me", "near", "At most", number - 1), self.has("me", "near", "At least", number + 1)):
+                self.add(who, [bring(ME, unit, f"H{hall} ~{pad['id']}", "At least", 1), other],
+                         [self.put("me", "near", "Set To", number), f'Display Text Message(Always Display, "\x03{pad["name"]}\x02  {plan.price(pad["pay"])}")'])
             back = move(unit, spot, desk)
             on = bring(ME, unit, spot, "At least", 1 if k == "ore" else n)
             pay = [back, ore("Subtract", n)] if k == "ore" else [remove(ME, unit, n, spot)]

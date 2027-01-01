@@ -4,7 +4,7 @@
 """
 import functools
 
-from common import FPS, LINES, RecipeError
+from common import FPS
 
 WORKER = {"terran": "Terran SCV", "zerg": "Zerg Drone", "protoss": "Protoss Probe"}
 HALL = {"terran": "Terran Command Center", "zerg": "Zerg Hatchery", "protoss": "Protoss Nexus"}

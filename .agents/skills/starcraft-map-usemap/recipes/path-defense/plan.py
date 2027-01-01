@@ -7,12 +7,12 @@ import functools
 import math
 
 import form
-from common import (BEACONS, CYCLE, DAMAGE, FPS, LINES, SIGNS, SPARE, SPEED, SYS, FOE, TILESETS, WORKERS, RecipeError, by_id, cycles, deep, ticks,
-                    unit_table)
+from common import BEACONS, DAMAGE, FLOATS, FOE, FPS, LINES, SIGNS, SPARE, SYS, TILESETS, RecipeError, by_id, deep, ticks, unit_table
 
 SPECIAL = ("ore", "gas", "lives", "bomb", "weaken")       # 받는 것 가운데 유닛이 아닌 것. bomb 내 길의 적을 없앤다(보스는 남는다), weaken 체력을 이 %로 맞춘다
 DROP, DESK, PAD = 5, 3, 3                             # 유닛이 나오는 네모, 토큰이 서는 네모, 비콘에서 밟은 것으로 보는 네모의 크기
 COOLDOWN, MAX_RANGE, SEEK_RANGE, DEATHS = 0x656FB8, 0x657470, 0x662DB8, 0x58A364      # EUD 자리: 무기의 간격(1바이트)과 사거리(4바이트), 유닛이 적을 찾는 거리(1바이트), EPD 0 의 주소
+NEAR = 7.5                                         # 비콘에서 이만큼(지름) 안에 들어서면 무엇을 얼마에 주는지 알린다
 CROWD = 14                                         # 나오는 곳에 이만큼 서 있으면 더 내주지 않는다. 설 자리가 없으면 값만 빠진다
 # 무기가 딸린 유닛에 있는 것: 딸린 유닛, 사거리(칸), 간격(프레임), 한 번에 나가는 수, 안에 든 수
 CARRY = {"Protoss Carrier": ("Protoss Interceptor", 8, 37, 4, 4), "Gantrithor (Carrier)": ("Protoss Interceptor", 8, 37, 4, 4),
@@ -267,6 +267,7 @@ class Plan:
                 out[f"P{p} lift{k}"] = around(at, 1)
         for n, p in self.pairs:
             out[f"H{n} {p['id']}"] = around(self.hall_place(n, *p["at"]), PAD)
+            out[f"H{n} ~{p['id']}"] = around(self.hall_place(n, *p["at"]), NEAR)
         for n in range(1, len(self.halls) + 1):
             out.update({f"H{n} mode{i}": around(self.hall_place(n, *m["at"]), PAD) for i, m in enumerate(self.d["modes"], 1)})
             if self.d["options"].get("send"):
@@ -406,7 +407,6 @@ class Plan:
 
     def lifting(self, p):
         """떠오를 수 있는 건물과 제자리. 벗어나면 데려온다."""
-        from common import FLOATS
         return list({u: (u, at) for u, at in self.props(p) if u in FLOATS}.values())
 
     # --- 라운드 ---

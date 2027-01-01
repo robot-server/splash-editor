@@ -4,13 +4,12 @@
 좌표를 믿지 않고 실제 타일을 다시 재므로, 그림만 그럴듯하고 길이 막힌 맵은 여기서 걸린다.
 """
 import collections
-import functools
 import json
 import math
 import os
 import random
 
-from common import DAMAGE, HERE, TILESETS, RecipeError, scmap  # noqa: F401
+from common import HERE, TILESETS, RecipeError, scmap
 
 MINI = 4                                # 타일 하나는 걷기 칸 4x4
 VOID = "없음"

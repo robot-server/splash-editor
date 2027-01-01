@@ -5,8 +5,7 @@ import os
 import re
 import struct
 
-from common import FPS, LINES, NEUTRAL, RecipeError, scmap
-from plan import CARRY
+from common import FPS, NEUTRAL, RecipeError, scmap
 from triggers import triggers
 import form
 import fix_names     # noqa: E402  common 이 스킬의 scripts 폴더를 연다
