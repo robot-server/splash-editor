@@ -63,6 +63,7 @@ class Play:
         self.time, self.clock, self.turn = 0.0, 0.0, 0
         self.speed = {kit.name(f["id"]): f["speed"] * 32 for f in d.foes.values()}
         self.late = []
+        self.eyes = collections.defaultdict(set, {p: {p - 1} for p in here})      # 누구의 시야를 받나(Player 번호 - 1)
 
     # --- 시험이 쓰는 것 ---
 
@@ -160,12 +161,13 @@ class Play:
             p = self.who(a[0], me)[0]
             if self.live(p):
                 self.units += [Unit(p, a[1], *middle(a[3])) for _ in range(int(a[2]))]
-        elif kind in ("Remove Unit At Location", "Move Unit"):
+        elif kind in ("Remove Unit At Location", "Kill Unit At Location", "Move Unit"):
             where, some = a[3], [u for p in self.who(a[0], me) for u in self.of(p, a[1], a[3])]
             some = some if a[2] == "All" else some[:int(a[2])]
             for u in some:
                 if kind == "Move Unit":
-                    self.put(u, a[4])
+                    if middle(a[4])[0] < self.d.wide * 32:      # 맵 바깥으로는 못 옮기고 그 자리에 남는다
+                        self.put(u, a[4])
                 else:
                     self.units.remove(u)
         elif kind == "Move Location":
@@ -177,6 +179,8 @@ class Play:
         elif kind == "Order":
             for u in self.of(self.who(a[0], me)[0], a[1], a[2]):
                 u.to = middle(a[3])
+        elif kind == "Run AI Script" and a[0][1:3] == "Vi":
+            (self.eyes[me].add if a[0][0] == "+" else self.eyes[me].discard)(int(a[0][3]))
         elif kind == "Set Countdown Timer":
             self.clock = float(a[1])
         elif kind == "Set Switch":

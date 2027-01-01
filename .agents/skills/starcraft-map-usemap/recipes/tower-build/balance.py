@@ -31,7 +31,9 @@ class Field:
                 pts += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
             self.roads.append(pts + [stops[-1]])
         self.length = [sum(math.dist(a, b) for a, b in zip(p, p[1:])) for p in self.roads]
-        self.cache, self.piles, self.best = {}, ground.piles, {}
+        self.cache, self.best = {}, {}
+        # 길 위에 짓는 저그 맵은 크립이 길가에서 시작한다. 가운데의 좋은 자리는 크립을 넓혀 가야 얻는다
+        self.creep = {c for x, y in d.d["land"]["creep"] for c in land.creep_reach(x, y)} if d.race == "저그" else None
 
     def lanes_of(self, p):
         """이 자리의 사람이 지키는 길."""
@@ -105,19 +107,20 @@ class Game:
         self.life = self.limit + d.d["pay"]["start"].get("lives", 0) if by in ("닿으면", "목숨", "시간 안에") else 1
         for w in self.people:
             w["life"] = self.life
+        self.hurt = 0.0
         self.full, self.peak, self.leaks, self.idle_time, self.waited = self.life, 0, 0, 0, 0
         self.stock = {j: g.get("stock", 10 ** 6) for j, g in enumerate(d.goods)}
-        self.used, self.layers = set(), {}
+        self.used, self.pile = set(), bool(d.stack or d.eud)      # pile 이면 같은 자리에 몇 개든 겹친다
+        self.creep = set(field.creep) if field.creep is not None else None
         self.thick = [[0] * (int(n / BIN) + 1) for n in field.length]        # 길의 토막마다 몇 기가 덮고 있나
         self.speed = {}
-        opens = d.opens[heads - 1] if d.rules["open"] != "자기 길" else None
-        self.open = [i for i, l in enumerate(d.lanes) if (l.get("seat", 99) <= heads if opens is None else i < opens)]
+        self.open = [i for i, l in enumerate(d.lanes) if d.together or l.get("seat", 99) <= heads]
         for w in self.people:
             self.give(w, d.d["pay"]["start"])
 
     def person(self, p):
         d = self.d
-        return {"p": p, "ore": 0, "gas": 0, "token": 0, "worker": d.d["builder"]["start"], "free": [], "owed": 0, "next": self.rng.random() * 4, "kills": 0, "level": {}, "spent": 0, "life": 0, "out": False, "dry": 0, "pylons": [tuple(x[:2]) for x in d.d["land"].get("pylons", []) if x[2] == p]}
+        return {"p": p, "ore": 0, "gas": 0, "token": 0, "worker": d.d["builder"]["start"], "free": [], "owed": 0, "next": self.rng.random() * 4, "kills": 0, "level": {u["id"]: u["start"] for u in d.d.get("upgrades", [])}, "spent": 0, "life": 0, "out": False, "dry": 0, "pylons": [tuple(x[:2]) for x in d.d["land"].get("pylons", []) if x[2] == p]}
 
     def give(self, w, bag):
         for k, n in (bag or {}).items():
@@ -306,13 +309,14 @@ class Game:
         d, spots = self.d, self.f.ground.spots[w["p"] - 1]
         looks = 1 + int(self.eye ** 1.5 * 40)
         best, spot = -1, None
-        for _ in range(looks * 3 if spots else 0):
+        for _ in range(looks * (8 if self.creep is not None else 3) if spots else 0):
             if looks <= 0:
                 break
             s = self.rng.choice(spots)
-            pile = s in self.f.piles and t["way"] == "becomes"
-            foot = {s} if d.eud else {(s[0] + a, s[1] + b) for a in (0, 1) for b in (0, 1)}
-            if pile and self.layers.get(s, 0) >= d.stack["layers"] or not pile and foot & self.used or not pile and s in self.f.piles:
+            foot = {(s[0] + a, s[1] + b) for a in (0, 1) for b in (0, 1)}
+            if foot & self.used and not (self.pile and t["way"] == "becomes"):
+                continue
+            if self.creep is not None and not {(s[0] + a, s[1] + b) for a in (0, 1) for b in (0, 1)} <= self.creep:
                 continue
             looks -= 1
             got = self.cover_worth(w, key, (s[0] + 1, s[1] + 1))
@@ -330,16 +334,15 @@ class Game:
         if d.race == "저그":
             w["worker"] -= 1
         at = (spot[0] + 1, spot[1] + 1)
-        if d.arms[key]["id"] == 162 and not any(land.powered(*p, *at) for p in w["pylons"]):      # 힘이 없으면 파일런부터
+        if self.creep is not None:
+            self.creep.update(land.creep_reach(*at))
+        if d.arms[key]["id"] == 162 and not d.eud and not any(land.powered(*p, *at) for p in w["pylons"]):      # 힘이 없으면 파일런부터
             p = d.d["builder"].get("pylon")
             if p:
                 w["ore"] -= p["ore"]
                 w["gas"] -= p["gas"]
                 w["pylons"].append(at)
-        if spot in self.f.piles:
-            self.layers[spot] = self.layers.get(spot, 0) + 1
-        else:
-            self.used |= {spot} if d.eud else {(spot[0] + a, spot[1] + b) for a in (0, 1) for b in (0, 1)}
+        self.used |= {(spot[0] + a, spot[1] + b) for a in (0, 1) for b in (0, 1)}
         if t["way"] == "roll":
             r = self.pick(t["roll"])
             if "arm" in r:
@@ -397,7 +400,7 @@ class Game:
                 continue
             f = d.foes[g["foe"]]
             for _ in range(n):
-                self.foes[lane].append({"f": f, "born": self.time, "hp": f["hp"] * (self.hp[g["foe"]] if isinstance(self.hp, dict) else self.hp) * d.rate(g, self.heads) / 100, "key": g["foe"], "x": 0.0, "lane": lane, "on": True})
+                self.foes[lane].append({"f": f, "born": self.time, "hp": f["hp"] * (self.hp[g["foe"]] if isinstance(self.hp, dict) else self.hp) * g.get("hp", 100) / 100, "key": g["foe"], "x": 0.0, "lane": lane, "on": True})
                 self.total += 1
                 if self.watch:
                     self.log.setdefault(g["foe"], [0, 0])[0] += 1
@@ -407,9 +410,8 @@ class Game:
         d = self.d
         self.step, self.rest = w, False
         for g in d.waves[w - 1]["foes"]:
-            n = g["batch"] if g.get("same") else max(1, min(16, round(g["batch"] * self.crowd[self.heads - 1])))
             for k in range(math.ceil(g["count"] / g["batch"])):
-                self.queue += [(self.time + g["after"] + k * g["gap"], i, g, n) for i in self.open if i + 1 in g.get("lanes", [i + 1])]
+                self.queue += [(self.time + g["after"] + k * g["gap"], i, g, d.pulse(g, self.heads, k % 4, self.crowd)) for i in self.open if i + 1 in g.get("lanes", [i + 1])]
         for p in self.people:
             self.give(p, d.d["pay"].get("wave"))
         self.clock = 0 if d.rules["next"]["by"] == "다 잡으면" else d.gap(w)
@@ -419,6 +421,7 @@ class Game:
     def fire(self):
         if not any(self.foes):
             return
+        spent = []
         for g in self.guns:
             if g["ready"] > self.time:
                 continue
@@ -455,11 +458,15 @@ class Game:
             lv = g["who"]["level"].get(gun["lab"], 0)
             foe["hp"] -= hit(g["arm"], gun, side, foe["f"], lv)
             foe["by"] = g["who"]
+            if g["arm"].get("once"):                       # 한 번 때리면 죽는 유닛
+                spent.append(g)
             if gun.get("splash"):
                 near = [o for o in self.foes[lane] if o is not foe and o["hp"] > 0 and abs(o["x"] - foe["x"]) < gun["splash"] and o["f"]["flies"] == foe["f"]["flies"]][:5]
                 for o in near:
                     o["hp"] -= hit(g["arm"], gun, side, o["f"], lv) * .5
                     o["by"] = g["who"]
+        if spent:
+            self.guns = [g for g in self.guns if not any(g is x for x in spent)]
 
     def stayed(self, foe):
         """이 적이 얼마나 오래 살았나. 도는 길에서는 이것이 압박이다."""
@@ -500,6 +507,9 @@ class Game:
                                     self.give(w, pay["gives"])
                         elif by["kills"] % pay["every"] == 0:
                             self.give(by, pay["gives"])
+                    for m in d.d["pay"].get("milestones", []):
+                        if by["kills"] == m["kills"]:
+                            self.give(by, m["gives"])
                     if foe["f"]["boss"]:
                         for w in self.people:
                             self.give(w, foe["f"].get("gives"))
@@ -518,6 +528,14 @@ class Game:
                         foe["x"] = 0
                 left.append(foe)
             self.foes[lane] = left
+
+    def strike(self):
+        """총공격 웨이브의 적이 포탑을 부순다. 길에 들어선 적이 시간의 반을 때린다고 본다."""
+        here = sum(f["x"] > 8 for row in self.foes for f in row)
+        self.hurt += here * .5 * STEP / self.d.rules.get("smash", 10)
+        while self.hurt >= 1 and self.guns:
+            self.hurt -= 1
+            self.guns.pop(self.rng.randrange(len(self.guns)))
 
     def alive(self):
         return sum(map(len, self.foes))
@@ -568,6 +586,8 @@ class Game:
                         w["dry"] = 0 if done else w["dry"] + 1
             self.fire()
             self.bury()
+            if d.assault and self.step >= d.assault:
+                self.strike()
             if d.late and self.step == last and self.clock <= 0 and quiet and self.alive():
                 return False
             if self.own and not self.watch:
@@ -675,6 +695,8 @@ def judge(d, ground, workers=WORKERS):
         row = field.spread(fixed, p)
         top, mid = statistics.mean(row[-max(1, len(row) // 10):]), statistics.median(row)
         if p == 1:
+            if not d.apart:
+                lines.append(f"길 위: 적이 걷는 너비의 {ground.planted:.0%} 에 포탑을 지을 수 있다")
             lines.append(f"자리: {len(ground._pack(ground.spots[0]))}곳, 좋은 자리는 길을 {top:.0f}타일, 보통 자리는 {mid:.0f}타일 덮는다")
         if top < 3:
             bad.append(f"seats[{p}]: 어디에 지어도 길이 거의 안 닿습니다(가장 좋은 자리가 {top:.0f}타일). 짓는 땅을 길 가까이로 옮기세요")
@@ -690,11 +712,15 @@ def judge(d, ground, workers=WORKERS):
         if m["units"] > 1100:
             bad.append(f"{h}명이면 적과 포탑이 한꺼번에 {m['units']}개까지 갑니다(탱크와 골리앗은 둘로 셉니다). 맵 전체가 1700개를 넘으면 아무것도 안 나옵니다. "
                        "pay 를 줄이거나 towers 의 값을 올리세요")
-        if h != aim:                                       # 다른 인원은 알려 주기만 한다. 적으면 어렵고 많으면 쉬운 것이 맞다
+        if h != aim:                                       # 혼자와 가득 찼을 때도 고른 난이도여야 한다. 혼자가 조금 어려운 것은 괜찮고, 더 쉬우면 안 된다
+            fix = "--tune 이 적의 수(options.by_people)를 맞춰 줍니다" if d.scaled else "함께 쓰는 목숨(rules.lose.count)이나 목숨을 파는 수(stock)를 고치세요" if not d.together and d.rules["lose"]["who"] != "저마다" else "적의 수를 고치세요"
             if h < aim and line < ends[0][1] - .1:
-                notes.append(f"{h}명이 정한 인원 {aim}명보다 쉽습니다(솜씨 {line:.2f}, {ends[0][1]:.2f}). 함께 쓰는 목숨을 혼자 다 쓰는 맵에서 그렇습니다. rules.lose.count 를 줄여 보세요")
-            if line > 1 and h < aim:
-                notes.append(f"{h}명이면 모의에서는 가장 잘해도 거의 못 깹니다({max(r for _s, r in rows):.0%}). 아주 어려운 것은 괜찮지만, 깰 길이 아예 없는지는 보세요")
+                bad.append(f"{h}명이 정한 인원 {aim}명보다 쉽습니다(솜씨 {line:.2f}, {ends[0][1]:.2f}). {fix}")
+            elif d.scaled or not d.together:
+                if line > high + (.25 if h < aim else .15):
+                    bad.append(f"{h}명이면 '{word(line) if line <= 1 else '못 깬다'}' 쯤입니다(솜씨 {line:.2f}). difficulty 는 '{d.d['difficulty']}' 입니다. {fix}")
+                elif line < low - .1:
+                    bad.append(f"{h}명이면 너무 쉽습니다(솜씨 {line:.2f}). difficulty 는 '{d.d['difficulty']}' 입니다. {fix}")
         elif line > 1:
             bad.append(f"정한 인원 {h}명이 잘해도 못 깹니다. foes 의 hp 를 낮추거나 pay 를 늘리세요. --tune 이 맞춰 줍니다")
         elif not low - .1 <= line <= high + .1:
@@ -757,6 +783,22 @@ def meet(args):
     return (a * b) ** .5
 
 
+def gather(field, h, want, hp, start):
+    """h 명이 솜씨 want 로 절반쯤 이기는 적의 수 배수."""
+    rate = lambda c: statistics.mean(wins(field, h, s, 2, hp=hp, crowd=[c] * field.d.people)[0] for s in (max(.05, want - .15), want, min(.95, want + .15)))
+    a = b = start
+    if rate(start) >= .5:
+        while rate(b) >= .5 and b < 20:
+            a, b = b, b * 1.4
+    else:
+        while rate(a) < .5 and a > .3:
+            a, b = a / 1.4, a
+    for _ in range(4):
+        mid = (a * b) ** .5
+        a, b = (mid, b) if rate(mid) >= .5 else (a, mid)
+    return (a * b) ** .5
+
+
 def even(field, want):
     """(정한 인원으로) 적 종류마다 체력을 따로 조인다. 놓치는 목숨이 한 종류에 몰리지 않고 고르게 나오게. {적: 배수}."""
     d = field.d
@@ -807,19 +849,20 @@ def tune(d, ground, workers=WORKERS, say=print):
     for k, x in rate.items():
         out["foes"][k]["hp"] = d.foes[k]["hp"] = max(1, round(out["foes"][k]["hp"] * x))
     aim = d.d["aim"]
-    hp = meet((field, aim, want, 1.0))
-    say(f"체력({aim}명에 맞춤): " + ", ".join(f"{d.foes[k]['name']} x{x * hp:.2f}" for k, x in rate.items()))
-    top = hp
-    if "tough" in d.by_people:                             # 인원 보정을 켠 맵만 다른 인원도 맞춘다
-        some = [h for h in range(1, d.people + 1) if h in (1, d.people) and h != aim]
-        got = {aim: hp, **dict(zip(some, spread([(field, h, want, hp) for h in some], workers)))}
-        known, real = sorted(got), []                      # 재지 않은 사람 수는 양옆 사이로
-        for h in range(1, d.people + 1):
+    hp = top = meet((field, 1 if d.scaled else aim, min(.9, want + .05) if d.scaled else want, 1.0))      # 적의 수를 늘리는 맵은 혼자일 때가 바탕이다
+    say(f"체력({1 if d.scaled else aim}명에 맞춤): " + ", ".join(f"{d.foes[k]['name']} x{x * hp:.2f}" for k, x in rate.items()))
+    if d.scaled:                                           # 체력은 그대로 두고 적의 수만 늘린다
+        got = {1: 1.0}
+        for h in sorted({aim, d.people} - {1}):
+            got[h] = max(max(got.values()), gather(field, h, want, hp, d.crowd[h - 1]))
+        known = sorted(got)
+        curve = []
+        for h in range(1, d.people + 1):                   # 재지 않은 사람 수는 양옆 사이로
             l, r = max(k for k in known if k <= h), min(k for k in known if k >= h)
-            real.append((got[l] if l == r else got[l] + (got[r] - got[l]) * (h - l) / (r - l)) * d.tough[h - 1] / 100)
-        top = max(real)
-        out["options"]["by_people"]["tough"] = [max(1, round(100 * x / top)) for x in real]
-        say(f"사람 수마다 적 체력(%) {out['options']['by_people']['tough']}")
+            curve.append(round(got[l] if l == r else got[l] + (got[r] - got[l]) * (h - l) / (r - l), 2))
+        curve[0] = 1
+        out.setdefault("options", {})["by_people"] = curve
+        say(f"사람 수마다 적의 수 배수 {curve}")
     for f in out["foes"].values():
         f["hp"] = max(1, round(f["hp"] * top))
     return out

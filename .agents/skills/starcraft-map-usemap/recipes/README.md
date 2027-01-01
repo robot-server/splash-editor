@@ -29,7 +29,7 @@
 | [lottery-defense](lottery-defense/NOTES.md) | 시민으로 복권을 긁어 나온 유닛으로 길을 도는 적을 막는다 | 1~6 | 모의로 15~30분, 보스는 얹기 |
 | [random-draw-defense](random-draw-defense/NOTES.md) | 랜덤으로 뽑은 유닛을 합쳐 키우며 길을 도는 적을 막는다 | 1~6 | 12~75분, 보스는 설계 |
 | [maze-defense](maze-defense/NOTES.md) | 미로를 돌아오는 적을 안쪽 터에서 막는다. 섞여 오는 떼, 보스, 시간 버티기, 라이프를 함께 쓰나 따로 쓰나를 설계가 고른다 | 1~4 | 예시 8~11분(3~60분) |
-| [tower-build](tower-build/NOTES.md) | 일꾼으로 자리를 골라 못 옮기는 포탑(성큰, 포토, 랜덤 탑)을 짓고 길을 따라오는 적을 막는다 | 1~7 | 예시 11~19분(모의), 보스는 설계 |
+| [tower-build](tower-build/NOTES.md) | 적이 지나가는 길 위에 일꾼으로 못 옮기는 포탑을 지어 떼로 오는 적을 막는다(성큰, 포토, 터렛, 랜덤 탑, 마린 탑 등). 꽉 막으면 적이 포탑을 부순다 | 1~7 | 예시 9~14분(모의), 보스는 설계 |
 | [swarm-defense](swarm-defense/NOTES.md) | 종족을 골라 기지를 짓고, 고리 길을 도는 떼가 쌓이기 전에 정해진 수를 잡는다 | 1~6 | 예시 10~16분(모의), 큰 것 잡기는 고르기 |
 | [unit-raise](unit-raise/NOTES.md) | 유닛을 받아(정해 주기, 골라서, 랜덤) 뽑고 합치고 키우며 적 건물을 부수고 끝까지 민다. 아래 키우기 셋(marine, pick, lottery)을 합친 것이라 키우기는 여기부터 본다 | 1~7 | 설계가 정함(예시 모의로 20~70분) |
 | [marine-raise](marine-raise/NOTES.md) | 약한 마린 몇 기로 적 건물을 부수며 마지막 보스까지 민다 | 1~5 | 15~60분, 마지막 보스 |

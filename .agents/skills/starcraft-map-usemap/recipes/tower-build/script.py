@@ -12,6 +12,8 @@ from kit import RecipeError, scmap
 
 HOST, ME = "Player 8", "Current Player"
 TURN, SWEEP, GRACE = 4, 28, 30        # 길 명령을 다시 내리는 바퀴, 멈춘 적을 다시 보내고 무적을 거는 바퀴, 나간 것으로 보는 바퀴
+DOOR = 3                              # 길 위에 짓는 맵에서 적이 나오는 곳과 지키는 곳의 반쪽(타일). 여기에는 못 짓는다
+SLOW = 16                             # 길을 막을 수 있는 맵에서 꺾이는 곳의 명령을 다시 내리는 바퀴. 원본의 트리거 한 바퀴(31프레임)와 같다
 CROWD = 24                            # 나오는 자리에 이만큼 서 있으면 더 팔지 않는다
 
 
@@ -37,7 +39,7 @@ class Script:
     def __init__(self, d):
         self.d, self.out, self.vars = d, [], {}
         busy = set(d.used) | {t["id"] for t in d.towers} | {kit.COLONY, kit.PYLON} | {g["show"] for g in d.goods}
-        busy |= set(d.need) | {kit.LABS[u["id"]][1] for u in d.d.get("upgrades", [])}        # 맵에 서 있는 건물의 칸은 비워 둔다
+        busy |= set(d.need) | {n for u in d.d.get("upgrades", []) for n in (kit.LABS[u["id"]][1], kit.REQUIRED[u["id"]])}        # 맵에 서 있는 건물의 칸은 비워 둔다
         self.cells = [n for n in kit.CELLS if n not in busy]
         self.seats = range(1, d.people + 1)
         self.last = len(d.waves)
@@ -58,18 +60,35 @@ class Script:
         for p, seat in enumerate(d.seats, 1):
             box(f"seat {p}", *seat["at"], 3)
             box(f"site {p}", *seat["at"], .5)
-        for n, (x, y) in enumerate(d.stack["spots"] if d.stack else [], 1):
-            box(f"pile {n}", x, y, .5)
+        for n, r in enumerate(d.stack["places"] if d.stack else [], 1):
+            box(f"eyes off {n}", *r["off"], 1.5, 1)
+            box(f"eyes on {n}", *r["on"], 1.5, 1)
+            box(f"eyes {n}", *r["wait"], 1.5)
+        if any(a.get("pinned") for a in d.arms.values()):
+            out["nowhere"] = (d.wide * 32 + 128, 64, d.wide * 32 + 224, 160)      # 맵 바깥. 여기로 옮기라고 하면 그 자리에 묶인다
         for i, lane in enumerate(d.lanes, 1):
             for k, (x, y) in enumerate(lane["path"]):
-                box(f"way {i}-{k}", x, y, 1.5)
+                box(f"way {i}-{k}", x, y, self.half(lane, k))
         for i, k, (a, b), _to in self.sweeps():
             l, r, t, u = *sorted((a[0], b[0])), *sorted((a[1], b[1]))
-            box(f"leg {i}-{k}", (l + r) / 2, (t + u) / 2, (r - l) / 2 + 1.5, (u - t) / 2 + 1.5)
+            by = self.beside(d.lanes[i - 1])
+            box(f"leg {i}-{k}", (l + r) / 2, (t + u) / 2, (r - l) / 2 + by, (u - t) / 2 + by)
         for i, lane in enumerate(d.lanes, 1):
             if "seat" in lane:
                 box_ = lane.get("zone") or self.around(lane)
                 out[f"zone {i}"] = tuple(round(max(0, v) * 32) for v in (box_[0], box_[1], min(d.wide, box_[2]), min(d.high, box_[3])))
+        if not d.together and not self.own and not any(l["loop"] for l in d.lanes):
+            half = {}
+            for i, lane in enumerate(d.lanes, 1):     # 나온 곳에서 둥지까지의 절반. 거기까지는 다른 길과 안 겹친다
+                a, b = lane["path"][:2]
+                m, by = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), lane["wide"] / 2
+                half[i] = (min(a[0], m[0]) - by, min(a[1], m[1]) - by, max(a[0], m[0]) + by, max(a[1], m[1]) + by)
+            for i, p in half.items():
+                if not any(j != i and p[0] < q[2] and q[0] < p[2] and p[1] < q[3] and q[1] < p[3] for j, q in half.items()):
+                    box(f"gone {i}", (p[0] + p[2]) / 2, (p[1] + p[3]) / 2, (p[2] - p[0]) / 2, (p[3] - p[1]) / 2)
+        if d.hearts:
+            xs, ys = [p[0] for p in d.hearts["at"]], [p[1] for p in d.hearts["at"]]
+            box("hearts", (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2 + 2, (max(ys) - min(ys)) / 2 + 2)
         for i, room in enumerate(d.rooms, 1):
             box(f"wait {i}", *room["wait"], 2.5)
             for j, p in enumerate(room["pads"], 1):
@@ -81,8 +100,18 @@ class Script:
         return out
 
     def around(self, lane):
-        xs, ys = [p[0] for p in lane["path"]], [p[1] for p in lane["path"]]
-        return [min(xs) - 3, min(ys) - 3, max(xs) + 3, max(ys) + 3]
+        xs, ys, by = [p[0] for p in lane["path"]], [p[1] for p in lane["path"]], max(3, self.beside(lane))
+        return [min(xs) - by, min(ys) - by, max(xs) + by, max(ys) + by]
+
+    def beside(self, lane):
+        """길 가운데에서 이만큼까지가 이 길이다."""
+        return 1.5 if self.d.apart else lane["wide"] / 2
+
+    def half(self, lane, k):
+        """꺾이는 곳 로케이션의 반쪽. 길 위에 짓는 맵은 그 자리에 포탑이 서도 적이 옆으로 지나가며 닿게 넓게 잡는다."""
+        if self.d.apart:
+            return 1.5
+        return DOOR if k in (0, len(lane["path"]) - 1) and not lane["loop"] else lane["wide"] / 2 - 1
 
     def legs(self):
         """모든 길의 토막: (길, 번째, 앞, 뒤)."""
@@ -97,7 +126,7 @@ class Script:
         fat = lambda a, b, by: (min(a[0], b[0]) - by, min(a[1], b[1]) - by, max(a[0], b[0]) + by, max(a[1], b[1]) + by)
         hit = lambda p, q: p[0] < q[2] and q[0] < p[2] and p[1] < q[3] and q[1] < p[3]
         for i, k, (a, b) in all_legs:
-            mine = fat(a, b, 1.5)
+            mine = fat(a, b, self.beside(self.d.lanes[i - 1]))
             near = {(j, m) for j, m, (u, v) in all_legs if (j, m) != (i, k) and hit(mine, fat(u, v, .5)) and v != b}
             loop, n = self.d.lanes[i - 1]["loop"], sum(1 for x in all_legs if x[0] == i)
             beside = {(i, k + 1), (i, k - 1)} | ({(i, (k + 1) % n), (i, (k - 1) % n)} if loop else set())
@@ -108,14 +137,19 @@ class Script:
     def clashes(self):
         """꺾이는 곳의 로케이션을 다른 길이 지나가면, 그 길의 적이 엉뚱한 데로 간다."""
         bad, all_legs = [], list(self.legs())
+        if not self.d.apart:
+            ends = {tuple(l["path"][-1]) for l in self.d.lanes}
+            swept = {(i, k) for i, k, _p, _t in self.sweeps()}
+            if not (len(ends) == 1 and all(len(l["path"]) == 2 for l in self.d.lanes)):
+                bad += [f"lanes[{i}].path {list(p[0])} → {list(p[1])}: 멈춘 적을 다시 보낼 수 없는 토막입니다. 길 위에 짓는 맵에서 꺾이는 길은 가로세로로 그리고 다른 길과 떼세요" for i, k, p in all_legs if (i, k) not in swept]
         for i, k, (a, b) in all_legs:
             for j, m, (u, v) in all_legs:
                 if (i, k) == (j, m) or v == a or u == a and v == b or v == b and land.away(*a, [u, v]) < .1:
                     continue
                 if u == a and (i, k) != (j, m):
                     bad.append(f"lanes[{i}].path {a}: 여기서 길이 둘로 갈립니다. 적은 한쪽으로만 갑니다. 나오는 곳을 따로 두세요")
-                elif land.away(*a, [u, v]) < 2.5:
-                    bad.append(f"lanes[{i}].path {a}: {j}번 길의 {u} → {v} 토막이 이 꺾이는 곳을 지나갑니다. 꺾이는 곳을 3타일 넘게 떼세요")
+                elif land.away(*a, [u, v]) < self.half(self.d.lanes[i - 1], k) + 1:
+                    bad.append(f"lanes[{i}].path {a}: {j}번 길의 {u} → {v} 토막이 이 꺾이는 곳을 지나갑니다. 꺾이는 곳을 {self.half(self.d.lanes[i - 1], k) + 1.5:g}타일 넘게 떼세요")
         if self.d.rules["lose"]["who"] == "저마다" or self.d.rules["open"] == "자기 길" and any(l["loop"] for l in self.d.lanes):
             zones = [(i, self.boxes[f"zone {i}"]) for i, l in enumerate(self.d.lanes, 1) if "seat" in l]
             bad += [f"lanes[{i}].zone 과 lanes[{j}].zone 이 겹칩니다. 남의 적까지 세게 되니 zone 을 따로 적거나 길을 떼세요" for n, (i, p) in enumerate(zones) for j, q in zones[n + 1:]
@@ -135,9 +169,11 @@ class Script:
         put(214, *d.lanes[0]["path"][0], 8, False)
         for number, x, y, owner in land.fixtures(d):
             put(number, x, y, owner)
-        for x, y in d.stack["spots"] if d.stack else []:
-            for _ in range(d.stack["layers"] - 1):
-                put(d.dummy()[0], x, y, d.dummy()[1])
+        for r in d.stack["places"] if d.stack else []:
+            put(d.lamps[0], *r["off"], 8)      # 컴퓨터의 비콘이라, 시야를 끄고 컴퓨터의 시야를 받는 동안에도 여기는 보인다
+            put(d.lamps[1], *r["on"], 8)
+            for k, p in enumerate(r["seats"]):
+                put(d.switch, r["wait"][0] + (k % 3 - 1) * 1.2, r["wait"][1] + (k // 3 - .5) * 1.2, p)
         for p in self.seats:
             for x, y in self.lit(p):
                 put(101, x, y, p, False)
@@ -170,9 +206,14 @@ class Script:
                 for a, b in zip(stops, stops[1:]):
                     n = max(1, round(math.dist(a, b) / 9))
                     spots += [(round(a[0] + (b[0] - a[0]) * k / n), round(a[1] + (b[1] - a[1]) * k / n)) for k in range(n + 1)]
+        if d.hearts:
+            spots += [tuple(d.hearts["at"][0]), tuple(d.hearts["at"][-1])]
         for room in d.rooms:
             if p in room["seats"]:
                 spots += [tuple(room["wait"]), *(tuple(x) for x in room["pads"][::2])]
+        for r in d.stack["places"] if d.stack else []:
+            if p in r["seats"]:
+                spots.append(tuple(r["wait"]))
         keep = []
         for s in spots:
             if all(math.dist(s, k) >= 5 for k in keep):
@@ -224,7 +265,8 @@ class Script:
 
     def lives_act(self, p, how, n):
         who = [p] if self.own else self.seats
-        return [self.put(self.life(p), how, n)] + ([f'Set Score("Player {q}", {how}, {n}, Custom)' for q in who] if self.shown else [])
+        pop = [f'Kill Unit At Location("Player 12", "{kit.name(self.d.hearts["id"])}", {n}, "hearts")'] if self.d.hearts and how == "Subtract" else []
+        return [self.put(self.life(p), how, n)] + pop + ([f'Set Score("Player {q}", {how}, {n}, Custom)' for q in who] if self.shown else [])
 
     def grant(self, bag, p, where=None):
         """p 번 자리에 주는 동작. where 를 주면 유닛이 그 로케이션에 나온다."""
@@ -244,8 +286,11 @@ class Script:
 
     def text(self):
         d = self.d
+        self.out, self.waves_out = [], []      # 두 번 불러도 같은 글이 나온다
         self.starts()
+        self.reviving()
         self.building()
+        self.pinning()
         self.paying()
         self.selling()
         self.telling()
@@ -271,6 +316,8 @@ class Script:
             acts = [f'Set Alliance Status("Player {q}", Allied Victory)' for q in others] + [f'Set Alliance Status("{HOST}", Enemy)']
             if d.share:
                 acts += [f'Run AI Script("+Vi{q - 1}")' for q in others]
+            if d.hidden:               # 숨은 적의 주인이 보는 것을 함께 보면 그 적이 보이고 맞는다
+                acts.append('Run AI Script("+Vi7")')
             acts.append(f'Center View("seat {p}")')
             start = dict(d.d["pay"]["start"])
             start["worker"] = start.get("worker", 0) + d.d["builder"]["start"]
@@ -282,8 +329,21 @@ class Script:
                 acts.append(f'Leader Board Points("{d.line(d.text["board"])}", Custom)' if r["board"] == "목숨" else f'Leader Board Kills("{d.line(d.text["board"])}", "Men")')
             self.add([p], [], acts + self.show("start"))
         self.add(self.seats, [f"Elapsed Time(At least, {max(6, ticks(r['ready'] / 2))})", self.has("step", "Exactly", 0)], self.show("tip"))
-        # 지은 것도 산 것도 무적이다. 적이 때리는 놀이가 아니다
-        self.add(self.seats, [self.has("sweep", "Exactly", 0)], [f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)'], keep=True)
+        if d.sealed:               # 길이 막힐 일이 없는 맵은 모두 무적이다. 길을 막을 수 있는 맵은 원본처럼 아무것도 무적이 아니다
+            calm = [self.has("step", "At most", d.assault - 1)] if d.assault else []
+            self.add(self.seats, [self.has("sweep", "Exactly", 0), *calm], [f'Set Invincibility("{ME}", "Any unit", "Anywhere", enabled)'], keep=True)
+            if d.assault:          # 총공격이 시작되면 지은 것과 유닛만 풀린다. 버튼을 열어 주는 건물은 그대로 무적이다
+                soft = dict.fromkeys([d.worker, *(t["id"] for t in d.towers), *(a["id"] for a in d.arms.values())])
+                self.add(self.seats, [self.has("sweep", "Exactly", 0), self.has("step", "At least", d.assault)], [f'Set Invincibility("{ME}", "{kit.name(n)}", "Anywhere", disabled)' for n in soft], keep=True)
+
+    def reviving(self):
+        """일꾼이 다 죽으면 시작 자리에 하나를 다시 준다. 안 주면 그 판 내내 못 짓는다. 자리가 막혀 못 나왔으면 잠시 뒤 또 해 본다."""
+        d = self.d
+        if d.revives:
+            hush, hold = self.quiet("worker")
+            self.add(self.seats, [self.has("quiet worker", "At least", 1, ME)], [self.put("quiet worker", "Subtract", 1, ME)], keep=True)
+            for p in self.seats:
+                self.add([p], [f'Command("{ME}", "{kit.name(d.worker)}", Exactly, 0)', "Elapsed Time(At least, 3)", hush], self.grant({"worker": 1}, p) + self.show("worker_back") + [hold], keep=True)
 
     def building(self):
         """다 지은 건물을 포탑으로 바꾼다. 로케이션을 건물에 옮기고, 건물을 없애고, 그 자리에 포탑을 세운다."""
@@ -300,6 +360,18 @@ class Script:
                 elif t["way"] == "crew":
                     for k in range(1, 41):         # 벙커가 하나 늘 때마다 한 번. 무적이라 줄지 않는다
                         self.add([p], [f'Command("{ME}", "{house}", At least, {k})'], [f'Create Unit("{ME}", "{kit.name(d.arms[t["crew"]["arm"]]["id"])}", {t["crew"]["n"]}, "seat {p}")'])
+
+    def pinning(self):
+        """포탑으로 쓰는 걷는 유닛을 그 자리에 묶는다. 맵 바깥으로 옮기라고 하면 자리는 못 옮기고 걷던 것만 멈춘다. 쏘는 것은 그대로다. 원본 랜덤 탑의 방법이다."""
+        rows = [f'Move Unit("{ME}", "{kit.name(a["id"])}", All, "Anywhere", "nowhere")' for a in self.d.arms.values() if a.get("pinned")]
+        for at in range(0, len(rows), 60):
+            self.add(self.seats, [], rows[at:at + 60], keep=True)
+        for a in self.d.arms.values():         # 리버는 탄이 줄어드니 다시 채운다. 캐리어는 늘 때마다 한 번씩 채운다
+            if a.get("ammo") == 5:
+                self.add(self.seats, [self.has("sweep", "Exactly", 0), f'Command("{ME}", "{kit.name(a["id"])}", At least, 1)'], [f'Modify Unit Hanger Count("{ME}", "{kit.name(a["id"])}", 5, 0, "Anywhere")'], keep=True)
+            elif a.get("ammo"):
+                for k in range(1, 41):
+                    self.add(self.seats, [f'Command("{ME}", "{kit.name(a["id"])}", At least, {k})'], [f'Modify Unit Hanger Count("{ME}", "{kit.name(a["id"])}", 8, 0, "Anywhere")'])
 
     def roll(self, owners, conds, acts, rows, code, p, where=None):
         """랜덤. 스위치를 흩고 바로 뒤 트리거들이 결과를 준다. 한 사람의 트리거가 다 돌고 다음 사람이 돌므로 섞이지 않는다."""
@@ -331,6 +403,10 @@ class Script:
                     self.add(self.seats, [f'Kill("{ME}", "Men", At least, {k * kills["every"]})'], [self.put("owed", "Add", 1, ME)])
             for p in self.seats:
                 self.add([p], [self.has("owed", "At least", 1, ME)], [self.put("owed", "Subtract", 1, ME)] + self.grant(kills["gives"], p) + self.show("paid") + self.play("paid"), keep=True)
+        for m in pay.get("milestones", []):
+            for p in self.seats:
+                name = ", ".join(self.called(k, n) for k, n in m["gives"].items())
+                self.add([p], [f'Kill("{ME}", "Men", At least, {m["kills"]})'], self.grant(m["gives"], p) + self.show("hero", name=name, kills=m["kills"]) + self.play("bought"))
         for var, bag in (("gift", pay.get("wave")), ("hourly", (pay.get("time") or {}).get("gives"))):
             if bag:
                 for p in self.seats:
@@ -345,12 +421,9 @@ class Script:
         """한 사람이 가장 많이 잡을 수 있는 수. 웨이브가 되풀이되면 넉넉히 잡는다."""
         d, best = self.d, 0
         for h in range(1, d.people + 1):
-            open_ = h if d.rules["open"] == "자기 길" else d.opens[h - 1]
-            best = max(best, sum(math.ceil(g["count"] / g["batch"]) * self.batch(g, h) * sum(n <= open_ for n in g.get("lanes", range(1, len(d.lanes) + 1))) for w in d.waves for g in w["foes"]))
+            open_ = len(d.lanes) if d.together else h
+            best = max(best, sum(d.horde(g, h) * sum(n <= open_ for n in g.get("lanes", range(1, len(d.lanes) + 1))) for w in d.waves for g in w["foes"]))
         return best * (3 if d.repeats() else 1)
-
-    def batch(self, g, heads):
-        return g["batch"] if g.get("same") else max(1, min(16, round(g["batch"] * self.d.crowd[heads - 1])))
 
     def selling(self):
         d = self.d
@@ -411,7 +484,10 @@ class Script:
             hush, hold = self.quiet("pile")
             self.add(self.seats, [self.has("quiet pile", "At least", 1, ME)], [self.put("quiet pile", "Subtract", 1, ME)], keep=True)
             for p in self.seats:
-                self.add([p], [self.has(f"pile {p}" if self.own else "pile", "At least", 1), hush], self.show("piling", left=d.limit[0]) + [hold] + self.play("leak"), keep=True)
+                for h in range(1, d.people + 1):
+                    if h == 1 or len(set(d.limit)) > 1:
+                        size = [self.has("crew", "Exactly", h)] if len(set(d.limit)) > 1 else []
+                        self.add([p], [*size, self.has(f"pile {p}" if self.own else "pile", "At least", 1), hush], self.show("piling", left=d.limit[h - 1]) + [hold] + self.play("leak"), keep=True)
 
     def ending(self):
         """이긴 사람은 한 바퀴에 모두 Victory 를 받는다. 한 사람이라도 먼저 이기면 나머지가 지기 때문이다."""
@@ -449,7 +525,7 @@ class Script:
             elif self.own:
                 acts += [self.put(self.life(p), "Set To", 1) for p in self.seats]
             self.host([self.has("on", "Exactly", 0), "Elapsed Time(At least, 2)", self.has("heads", "Exactly", h)], acts, keep=False)
-        for var, n in (("turn", TURN), ("sweep", SWEEP)):
+        for var, n in (("turn", TURN if d.sealed else SLOW), ("sweep", SWEEP)):
             self.host([self.has(var, "Exactly", 0)], [self.put(var, "Set To", n)])
             self.host([self.has(var, "At least", 1)], [self.put(var, "Subtract", 1)])
         time = d.d["pay"].get("time")
@@ -474,7 +550,7 @@ class Script:
                 clock = ticks(d.late)
             acts = [self.put("step", "Set To", w), self.put("rest", "Set To", 0), f"Set Countdown Timer(Set To, {clock})"]
             for k, g in enumerate(wave["foes"]):
-                acts += [self.put(f"left {k}", "Set To", math.ceil(g["count"] / g["batch"])), self.put(f"wait {k}", "Set To", max(1, round(g["after"] / kit.CYCLE)))]
+                acts += [self.put(f"left {k}", "Set To", math.ceil(g["count"] / g["batch"])), self.put(f"wait {k}", "Set To", max(1, round(g["after"] / kit.CYCLE))), *([self.put(f"beat {k}", "Set To", 0)] if d.scaled else [])]
             # 바로 앞 웨이브를 연 바퀴에 또 열리지 않게, 뒤 웨이브부터 적는다
             conds = ["Elapsed Time(At least, 4)", self.has("on", "At least", 1), "Countdown Timer(At most, 0)", *spawned, *([clear] if late else [])]
             self.waves_out = getattr(self, "waves_out", [])
@@ -486,22 +562,27 @@ class Script:
             self.host(conds, acts, keep)
 
     def piling(self):
-        """겹쳐 짓기. 겹쳐 둔 건물 하나를 없애면 남은 건물은 그대로인데 게임은 그 칸을 빈 땅으로 본다. 포탑이 하나 설 때마다 하나씩 없애 다시 짓게 한다."""
+        """겹쳐 짓기.
+
+        EUD 없이: 게임은 안 보이는 칸이 찼는지 안 본다. 시야를 끄면 미리 부대로 지정한 일꾼이 포토를 같은 자리에 또 짓는다. 원본 포토 겹치기 맵의 방법이다.
+        시야를 끈 동안은 컴퓨터의 시야를 받는다. 안 그러면 포탑이 적을 못 봐서 안 쏜다. 비콘이 컴퓨터 것이라 스위치 자리도 계속 보인다.
+        EUD 로: 포탑이 차지하는 칸을 1픽셀로 줄여 선 자리에 또 짓고, 파일런 필요를 끈다. 몸은 반대로 2x2 칸을 꽉 채운다.
+        지을 때는 몸끼리 부딪치는지 안 보므로 그대로 겹치고, 나란히 지으면 틈이 없어 길이 막힌다. 막힌 적은 다른 맵처럼 포탑을 부순다."""
         d = self.d
-        if d.stack:
-            dummy, owner = kit.name(d.dummy()[0]), d.dummy()[1]
-            made = sorted({kit.name(d.arms[t["becomes"]]["id"]) for t in d.towers if t["way"] == "becomes" and d.arms[t["becomes"]]["id"] in kit.FIXED})
-            for n in range(1, len(d.stack["spots"]) + 1):
-                off = f'Remove Unit At Location("Player {owner}", "{dummy}", 1, "pile {n}")'
-                self.host(["Elapsed Time(At least, 1)"], [off], keep=False)
-                for unit in made:
-                    for k in range(1, d.stack["layers"]):
-                        self.host([self.bring("All players", unit, f"pile {n}", "At least", k)], [off], keep=False)
-        if d.eud:                  # units.dat 의 건물 자리 크기(가로, 세로 2바이트씩)를 32x32 로
+        for n, r in enumerate(d.stack["places"] if d.stack else [], 1):
+            unit = kit.name(d.switch)
+            for p in r["seats"]:
+                mine = self.seats if d.share else [p]
+                back = lambda k: f'Move Unit("{ME}", "{unit}", All, "eyes {k} {n}", "eyes {n}")'
+                self.add([p], [self.bring(ME, unit, f"eyes off {n}", "At least", 1)], [f'Run AI Script("-Vi{q - 1}")' for q in mine] + ['Run AI Script("+Vi7")', back("off"), *self.show("eyes_off")], keep=True)
+                self.add([p], [self.bring(ME, unit, f"eyes on {n}", "At least", 1)], [f'Run AI Script("+Vi{q - 1}")' for q in mine] + [*([] if d.hidden else ['Run AI Script("-Vi7")']), back("on"), *self.show("eyes_on")], keep=True)
+        if d.eud:
             self.host([], [f"Set Memory({at}, Set To, {value})" for at, value in self.memory()], keep=False)
 
     def memory(self):
-        return [((0x662860 - 0x58A364) // 4 + n, 32 | 32 << 16) for n in self.d.shrunk] if self.d.eud else []
+        d, epd = self.d, lambda at: (at - 0x58A364) // 4
+        one, body = 1 | 1 << 16, (32 | 32 << 16, 31 | 31 << 16)        # 차지하는 칸 1x1 픽셀, 몸 (왼 위 32, 오른 아래 31) = 64x64 픽셀
+        return [(epd(0x662860) + n, one) for n in d.flat] + [(epd(0x6617C8) + 2 * n + k, body[k]) for n in d.flat for k in (0, 1)] + [(epd(0x664080) + n, kit.stats()[n]["flags"] & ~kit.PSI) for n in d.free] if d.eud else []
 
     def opened(self, lane):
         """이 길에서 적이 나오는 조건."""
@@ -509,8 +590,7 @@ class Script:
         if d.rules["open"] == "자기 길":
             p = d.lanes[lane - 1]["seat"]
             return [self.has(f"here {p}", "At least", 1)] + ([self.has(self.life(p), "At least", 1)] if self.own else [])
-        first = next((h for h, n in enumerate(d.opens, 1) if n >= lane), None)
-        return None if first is None else [self.has("heads", "At least", first)]
+        return [self.has("heads", "At least", 1)]
 
     def spawning(self):
         d = self.d
@@ -518,32 +598,46 @@ class Script:
             for k, g in enumerate(wave["foes"]):
                 now = [self.has("step", "Exactly", w), self.has(f"wait {k}", "Exactly", 0), self.has(f"left {k}", "At least", 1)]
                 for i in g.get("lanes") or range(1, len(d.lanes) + 1):
-                    door = self.opened(i)
-                    if door is None:
-                        continue
-                    runs = []                       # 사람 수마다 마릿수와 체력이 같으면 한 트리거로 묶는다
-                    for h in range(1, d.people + 1):
-                        n = self.batch(g, h), d.rate(g, h)
-                        if runs and runs[-1][2] == n:
-                            runs[-1][1] = h
-                        else:
-                            runs.append([h, h, n])
-                    for low, high, (n, hp) in runs:
-                        size = ([self.has("heads", "At least", low)] if low > 1 else []) + ([self.has("heads", "At most", high)] if high < d.people else [])
-                        self.host(now + door + size, [f'Create Unit with Properties("{HOST}", "{kit.name(d.foes[g["foe"]]["id"])}", {n}, "way {i}-0", {d.slots[hp]})'])
-                self.host(now, [self.put(f"left {k}", "Subtract", 1), self.put(f"wait {k}", "Set To", max(1, round(g["gap"] / kit.CYCLE)))])
+                    # 나올 때마다 지금 남은 사람 수로 마릿수를 정한다. 같은 마릿수는 한 트리거로 묶는다
+                    beats = range(4) if len({d.pulse(g, h, b) for h in range(1, d.people + 1) for b in range(4)}) > 1 else [None]
+                    for b in beats:
+                        runs = []
+                        for h in range(1, d.people + 1):
+                            n = d.pulse(g, h, b or 0)
+                            if runs and runs[-1][2] == n:
+                                runs[-1][1] = h
+                            else:
+                                runs.append([h, h, n])
+                        for low, high, n in runs:
+                            size = ([self.has("heads", "At least", low)] if low > 1 else []) + ([self.has("heads", "At most", high)] if high < d.people else []) + ([self.has(f"beat {k}", "Exactly", b)] if b is not None else [])
+                            self.host(now + self.opened(i) + size, [f'Create Unit with Properties("{HOST}", "{kit.name(d.foes[g["foe"]]["id"])}", {n}, "way {i}-0", {d.slots[g.get("hp", 100)]})'])
+                self.host(now, [self.put(f"left {k}", "Subtract", 1), self.put(f"wait {k}", "Set To", max(1, round(g["gap"] / kit.CYCLE))), *([self.put(f"beat {k}", "Add", 1)] if d.scaled else [])])
         for k in range(self.slots):
             self.host([self.has(f"wait {k}", "At least", 1)], [self.put(f"wait {k}", "Subtract", 1)])
+            if d.scaled:
+                self.host([self.has(f"beat {k}", "At least", 4)], [self.put(f"beat {k}", "Set To", 0)])
 
     def walking(self):
+        """적에게는 걷기 명령만 내린다.
+
+        길이 꽉 막히면 길 찾기에 실패한 적의 걷기 명령이 저절로 끝나고, 다음 명령이 올 때까지 옆의 포탑을 때린다(OpenBW 의 movement_UM_RetryPath → order_done → Guard).
+        원본 성큰 맵과 포토 겹치기 맵이 그렇다. 포탑이 무적이 아니고 적의 무기가 살아 있다. 그래서 명령을 너무 자주 다시 내리지 않는다."""
         order = lambda a, b: f'Order("{HOST}", "Men", "{a}", "{b}", move)'
+
+        def send(turn, rows):
+            for at in range(0, len(rows), 60):
+                self.host([self.has(turn, "Exactly", 0), *([self.has("step", "At most", self.d.assault - 1)] if self.d.assault else [])], rows[at:at + 60])
+                if self.d.assault:          # 총공격: 같은 길을 공격하며 간다
+                    self.host([self.has("sweep", "Exactly", 0), self.has("step", "At least", self.d.assault)], [r.replace(", move)", ", attack)") for r in rows[at:at + 60]])
         name = lambda i, k: f"way {i}-{k % len(self.d.lanes[i - 1]['path'])}"
-        rows = [order(f"leg {i}-{k}", name(i, k + 1)) for i, k, _pair, _to in self.sweeps()]
-        for at in range(0, len(rows), 60):
-            self.host([self.has("sweep", "Exactly", 0)], rows[at:at + 60])
+        ends = {tuple(l["path"][-1]) for l in self.d.lanes}
+        if len(ends) == 1 and all(len(l["path"]) == 2 for l in self.d.lanes):      # 모두 한곳으로 곧게 가면 어디에 멈춰 있든 그리로 보낸다
+            rows = [order("Anywhere", name(1, 1))]
+        else:
+            rows = [order(f"leg {i}-{k}", name(i, k + 1)) for i, k, _pair, _to in self.sweeps()]
+        send("sweep", rows)
         rows = [order(name(i, k), name(i, k + 1)) for i, k, _pair in self.legs()]
-        for at in range(0, len(rows), 60):
-            self.host([self.has("turn", "Exactly", 0)], rows[at:at + 60])
+        send("turn", rows)
 
     def judging(self):
         d, r = self.d, self.d.rules
@@ -589,6 +683,8 @@ class Script:
                         self.host([self.has("on", "At least", 1), *full, self.bring(HOST, "Men", f"zone {i}", "At least", d.limit[h - 1])], [self.put(self.life(p), "Set To", 0)])
                         self.host([*full, self.bring(HOST, "Men", f"zone {i}", "At least", max(1, d.limit[h - 1] * 3 // 4))], [self.put(f"pile {p}", "Set To", 12)])
                 self.host([self.has(f"pile {p}", "At least", 1)], [self.put(f"pile {p}", "Subtract", 1)])
+            if f"gone {i}" in self.boxes:          # 끝이 모이는 맵에서 나간 사람의 길. 가운데로 모이기 전까지만 비운다
+                self.host([self.has("on", "At least", 1), self.has(f"here {p}", "Exactly", 0)], [f'Remove Unit At Location("{HOST}", "Men", All, "gone {i}")'])
             if d.rules["open"] == "자기 길" and (lane["loop"] or self.own):
                 # 사람이 나가거나 진 길은 비운다. 안 비우면 계속 돌아서 다음 웨이브가 막힌다. 끝이 있는 길은 걸어서 빠지므로 두고 본다.
                 # 끝이 모이는 구도에서 비우면 남의 적까지 지운다

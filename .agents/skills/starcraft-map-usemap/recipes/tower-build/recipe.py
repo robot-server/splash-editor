@@ -34,7 +34,7 @@ ASK = """설계 파일(--design)이 없습니다. 이 레시피는 정해진 맵
 고를 폭은 NOTES.md 의 '새 맵을 설계하는 순서' 에, 모든 칸은 --format 에 있습니다.
 
  1. 컨셉과 고민: 어디에서 무엇을 막는가, 플레이어가 계속 무엇을 고민하는가, 난이도
- 2. 구도: 다 함께 지키는 길 여럿 / 저마다 자기 길 / 한 줄 길 / 가운데로 모이는 길. 끝이 있는가, 도는가
+ 2. 사람 수는 최대인 7명이 기본이다. 자리를 남기려면 까닭(fewer)을 적는다. 구도: 다 함께 지키는 길 여럿 / 저마다 자기 길 / 한 줄 길 / 가운데로 모이는 길. 끝이 있는가, 도는가
  3. 땅: 타일셋, isom 과 tile 을 어떻게 섞나, 길(걷지만 못 짓는 땅)과 짓는 땅
  4. 포탑: 종족, 무엇을 지으면 무엇이 되나(그대로, 정해진 포탑, 키우기, 랜덤, 벙커)
  5. 살림: 무엇을 받고(표, 미네랄, 가스) 무엇으로 바꾸나(일꾼, 영웅, 목숨, 뽑기, 바꿔 달기, 강화), 상점이 있는가
@@ -61,7 +61,7 @@ def definitions(d):
     out = {}
 
     def put(n, **more):
-        out.setdefault(n, {"hp": 1000, "armor": 0, "ore": 0, "gas": 0, "seconds": 1, "weapons": {}}).update(more)
+        out.setdefault(n, {"hp": design.TOUGH, "armor": 0, "ore": 0, "gas": 0, "seconds": 1, "weapons": {}}).update(more)
     put(d.worker)
     for a in d.arms.values():
         for n in kit.parts(a["id"]):
@@ -80,8 +80,8 @@ def definitions(d):
     for f in d.foes.values():
         for n in kit.parts(f["id"]):
             put(n, hp=f["hp"], armor=f["armor"])
-        for g in kit.guns(f["id"]).values():       # 적은 걷기만 한다
-            out[kit.parts(f["id"])[-1]]["weapons"][g["weapon"]] = (1, 0)
+        for side, g in kit.guns(f["id"]).items():  # 걷는 동안은 안 때린다. 길이 막혀 멈추면 땅 무기로 포탑을 때린다
+            out[kit.parts(f["id"])[-1]]["weapons"][g["weapon"]] = (d.smash(f) if side == "땅" else 1, 0)
     return out
 
 
@@ -105,22 +105,22 @@ def fill_tables(sections, d, units):
     puni[228 * 12:228 * 13] = bytes(int(n in allowed) for n in range(228))
     puni[228 * 13:] = b"\1" * (228 * 12)
     labs = {u["id"]: u for u in d.d.get("upgrades", [])}
-    for i in range(61):                    # 2단계부터 다른 건물을 찾지 않게 3단계에서 시작한다
-        pupx[61 * 24 + i] = 3 + labs[i]["levels"] if i in labs else 0
-        pupx[61 * 25 + i] = 3 if i in labs else 0
+    for i in range(61):                    # 설계가 안 적으면 0~255 단계. 2단계부터 찾는 건물은 land.fixtures 가 사람마다 놓는다
+        pupx[61 * 24 + i] = labs[i]["levels"] if i in labs else 0
+        pupx[61 * 25 + i] = labs[i]["start"] if i in labs else 0
     pupx[61 * 26:] = b"\1" * (61 * 12)
     for i, u in labs.items():
         upgx[i] = 0
         more_ore, more_gas = (u["more"] if u[k] else 0 for k in ("ore", "gas"))
-        for k, v in enumerate((max(0, u["ore"] - 3 * more_ore), more_ore, max(0, u["gas"] - 3 * more_gas), more_gas, 1, 0)):      # 값은 기본 + 단계 x 오름
+        for k, v in enumerate((u["ore"], more_ore, u["gas"], more_gas, 1, 0)):      # 값은 기본 + 단계 x 오름
             struct.pack_into("<H", upgx, 62 + 122 * k + i * 2, v)
     for i in range(44):                    # 시즈 모드까지 모두 막는다. 그래야 시즈 탱크가 제자리에 선다
-        ptex[44 * 24 + i] = ptex[44 * 25 + i] = 0
+        ptex[44 * 24 + i] = ptex[44 * 25 + i] = int(i == 11 and any(a["id"] == 103 for a in d.arms.values()))      # 러커만 묻기를 연다. 묻혀야 쏜다
     ptex[44 * 26:] = b"\1" * (44 * 12)
     for hp, slot in d.slots.items():
         struct.pack_into("<HHBBBBIHHI", table["UPRP"], (slot - 1) * 20, 0, 2, 0, hp, 100, 100, 0, 0, 0, 0)
         table["UPUS"][slot - 1] = 1
-    table["UNIT"][:] = b"".join(struct.pack("<IHHHHHHBBBBIHHII", k + 1, x, y, n, 0, 16 * still, 3 if n in (214, 101) else 19 if ore else 7, owner - 1, 100, 100, 100, ore[0] if ore else 0, 0, 0, 16 * still, 0)
+    table["UNIT"][:] = b"".join(struct.pack("<IHHHHHHBBBBIHHII", k + 1, x, y, n, 0, 16 * still, 3 if n in (214, 101) else 19 if ore else 7, owner - 1, 100, 100, 100, ore[0] if ore else 0, 0, 16 * still, 0, 0)
                                 for k, (n, x, y, owner, still, *ore) in enumerate(units))
 
 
@@ -141,8 +141,10 @@ def names(d):
         for g in d.goods:                  # 이미 이름이 있는 유닛을 세웠으면 그 이름을 그대로 둔다
             out.setdefault(g["show"], g["name"])
         out[kit.TAG] = d.text["price_tag"]
+    if d.hearts:
+        out[d.hearts["id"]] = d.hearts["name"]
     if d.stack:
-        out.setdefault(d.dummy()[0], d.stack["name"])
+        out.update({d.switch: d.stack["name"], d.lamps[0]: d.text["off_pad"], d.lamps[1]: d.text["on_pad"]})
     for u in d.d.get("upgrades", []):
         out[kit.LABS[u["id"]][1]] = u["name"]
     return out
@@ -161,6 +163,13 @@ def compare(d, sections, s):
             got = cell(unix, 228 * 16 + gun * 2, 2), cell(unix, 228 * 16 + 260 + gun * 2, 2)
             if got != (damage, plus):
                 bad.append(f"{kit.name(n)} 의 무기 피해가 {got} 로 저장됐습니다. 설계는 {(damage, plus)} 입니다. 같은 무기를 쓰는 다른 유닛이 있는지 보세요")
+    raw, soft = table["UNIT"], {}
+    for o in range(0, len(raw) - 35, 36):      # 무적은 상태 칸(26)에 적어야 듣는다. 옆 칸에 적으면 저장은 되고 게임에서만 안 듣는다
+        n, owner = cell(raw, o + 8, 2), raw[o + 16] + 1
+        if (n in {143, kit.PYLON, *d.need, *kit.REQUIRED.values()} or owner == 12) and not cell(raw, o + 26, 2) & 16:
+            soft[kit.name(n)] = soft.get(kit.name(n), 0) + 1
+    if soft:
+        bad.append(f"미리 놓은 것이 무적이 아닙니다: {soft}")
     trig = table["TRIG"]
     memory = [struct.unpack_from("<II", trig, a + 16) for t in range(0, len(trig) - 2399, 2400) for a in range(t + 320, t + 2368, 32) if trig[a + 26] == 45 and struct.unpack_from("<I", trig, a + 16)[0] > 26]
     if sorted(memory) != sorted(s.memory()):
@@ -279,7 +288,7 @@ def finish(d, cli, s, out, sketch=False):
             cli.edit("unitdef", "set", work, str(n), "--name", shown)
         cli.apply_triggers(s.text())
         plain = design.TAG.sub("", d.text["objectives"])
-        face = next((kit.name(f["id"]) for f in d.foes.values() if f["boss"]), kit.name(next(iter(d.foes.values()))["id"]))
+        face = kit.name(d.worker)          # 말하는 얼굴은 플레이어의 일꾼. 적의 얼굴이 나오면 무슨 맵인지 헷갈린다
         clean = lambda x: re.sub(r"\\x[0-9A-F]{2}", "", d.line(x))
         cli.apply_briefing(scmap.briefing_text([clean(x) for x in d.text["briefing"]], clean(plain), 6500, [(face, 0)]))
         fix_names.apply(work)
@@ -345,6 +354,7 @@ def main():
         print(design.tables(), "\n땅 칠하기 (land.paint)\n", land.PAINT, sep="\n")
         return
     if a.list_units:
+        print("아래는 자주 쓰는 것의 우리말 이름입니다. 여기 없는 유닛도 영문 이름으로 적으면 됩니다. 게임이 막는 것만 거절합니다.\n")
         for what, table in (("쏘는 유닛 (arms)", kit.ARMS), ("길을 걷는 적 (foes)", kit.FOES), ("짓는 건물 (towers.build)", kit.BUILDS), ("비콘에 올릴 유닛 (shop.clerk)", kit.CLERKS), ("진열품 (sign). 쏘는 유닛도 된다", kit.SIGNS)):
             print(f"{what}: {', '.join(table)}\n")
         return
