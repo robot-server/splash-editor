@@ -1,7 +1,7 @@
 """트리거 글을 그대로 읽어 바퀴마다 돌려 본다. 진행, 승패, 점수, 안내가 도배되지 않는지를 본다.
 
 게임이 무시하는 것도 따라 한다: 안 쓰는 자리, 빈 사람 자리, 나갔거나 끝난 사람, P9~P12 를 가리킨 동작은 아무 일도 하지
-않고 읽으면 0 이다. 그런 줄은 lost 에 모은다. 지형과 전투는 없다. 유닛은 자리만 있고, 적을 잡는 일은 play 의 각본이 대신한다. 난이도는 balance.py 가 본다.
+않고 읽으면 0 이다. 트리거로 못 만드는 유닛(unmade)은 안 나온다. 그런 줄은 lost 에 모은다. 지형과 전투는 없다. 유닛은 자리만 있고, 적을 잡는 일은 play 의 각본이 대신한다. 난이도는 balance.py 가 본다.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def parse(text: str) -> list[dict]:
 class World:
     """boxes 는 recipe.locations, fixed 는 recipe.fixed_units 가 준 것. 좌표는 타일이다."""
 
-    def __init__(self, text, boxes, fixed, buildings, present=(1,), seed=0):
+    def __init__(self, text, boxes, fixed, buildings, present=(1,), seed=0, unmade=()):
         self.rng, self.present = random.Random(seed), [f"Player {p}" for p in present]
         self.order = {p: [] for p in [*self.present, rules.PROPS, rules.SYSTEM]}
         for t in parse(text):
@@ -42,7 +42,7 @@ class World:
                 if p in self.order:
                     self.order[p].append([t, True])
         self.boxes = {k: list(v) for k, v in boxes.items()}
-        self.buildings = buildings
+        self.buildings, self.unmade = buildings, unmade
         self.deaths, self.switch, self.score, self.stock = {}, {}, {}, {}
         self.memory = {}                     # EPD → 네 바이트. 적은 자리만 있다
         # [주인, 종류, x, y, 무적]
@@ -139,6 +139,9 @@ class World:
             elif kind == "Set Resources":
                 self.stock[who, a[3]] = int(a[2])
             elif kind in ("Create Unit", "Create Unit with Properties"):
+                if a[1] in self.unmade:      # 게임은 아무것도 안 만든다
+                    self.lost.add((kind, who, a[1]))
+                    return
                 new = [[who, a[1], 0, 0, False] for _ in range(int(a[2]))]
                 self.units += new
                 self.put(new, a[3])
@@ -178,7 +181,7 @@ class World:
 
 
 GOAL = {"barrage": "target", "bait": "target", "chase": "target", "unseen": "foe", "bomber": "boss", "kite": "foe", "raid": "gun", "storm": "foe",
-        "minelay": "foe", "towers": "boss", "brood": "boss", "recall": "target", "ace": "foe"}
+        "minelay": "foe", "sweep": "foe", "towers": "boss", "brood": "boss", "recall": "target", "ace": "foe"}
 
 
 def clear(w, m):

@@ -54,7 +54,12 @@ def pick(d, ident):
 
 def world(d, present=(1,), seed=0, extra="", boxes=None):
     text = rules.Rules(d, recipe.Say(d)).build(extra)
-    return simulate.World(text, {**recipe.locations(d), **(boxes or {})}, recipe.fixed_units(d), BUILDINGS, present, seed)
+    return simulate.World(text, {**recipe.locations(d), **(boxes or {})}, recipe.fixed_units(d), BUILDINGS, present, seed, recipe.unmade(STATS))
+
+
+def timed(d, limit=360):
+    """제한 시간을 켠 설계. 선택 항목이라 적어야만 켜진다."""
+    return changed(d, lambda d: ([m.update(limit=limit) for m in d["missions"]], d["text"].update(timeout="\u0006{title}에서 시간 끝\n\u0002{lost}")))
 
 
 def heard(w, who, text):
@@ -95,8 +100,8 @@ class Form(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "d.json")
             with open(path, "w", encoding="utf-8") as f:
-                f.write(read("lava-islands.json").replace("{", '{"players": 3,', 1))
-            with self.assertRaisesRegex(ValueError, "players 을 두 번"):
+                f.write(read("lava-islands.json").replace("{", '{"difficulty": "hard",', 1))
+            with self.assertRaisesRegex(ValueError, "difficulty 을 두 번"):
                 form.load(path)
 
     def test_form_faults_name_the_field(self):
@@ -132,14 +137,25 @@ class Form(unittest.TestCase):
             bad = recipe.shape(changed(LAVA, edit), STATS)
             self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
 
+    def test_clock_without_its_text_is_explained(self):
+        """시계만 켜고 글을 빠뜨리면, 초안을 바라더라도 무엇이 빠졌는지 말한다."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "d.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(changed(only(LAVA, "nest", "biker"), lambda d: d["missions"][0].update(limit=360)), f)
+            for more in ([], [os.path.join(tmp, "o.scx"), "--draft"]):
+                r = run("--design", path, "--games", "1", *more)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("text.timeout", r.stderr)
+
     def test_clock_and_text_agree(self):
         """시계는 딱 떨어지는 값에서 시작하고, 글에는 화면 시계의 숫자만 나온다."""
         first = LAVA["missions"][0]["id"]
-        bad = recipe.shape(changed(LAVA, lambda d: d["missions"][0].update(limit=357)), STATS)
+        bad = recipe.shape(changed(timed(LAVA), lambda d: d["missions"][0].update(limit=357)), STATS)
         self.assertTrue([b for b in bad if f"missions[{first}].limit" in b and "30 단위" in b], bad)
         tips = recipe.taste(changed(LAVA, lambda d: d["missions"][0]["text"].update(tip="4분 안에 깨세요.")))
         self.assertTrue([b for b in tips if f"missions[{first}].text.tip" in b and "{clock}" in b], tips)
-        d = changed(LAVA, lambda d: (d["missions"][0].update(limit=390), d["missions"][0]["text"].update(tip="시계 {clock} 안에 깨세요.")))
+        d = changed(timed(LAVA), lambda d: (d["missions"][0].update(limit=390), d["missions"][0]["text"].update(tip="시계 {clock} 안에 깨세요.")))
         text = rules.Rules(d, recipe.Say(d)).build()
         self.assertIn("시계 6:30 안에", text)
         self.assertIn("Set Countdown Timer(Set To, 390)", text)
@@ -286,10 +302,21 @@ class Flow(unittest.TestCase):
             said = [s for s in said if s != rules.esc(d["text"]["room"])]
             self.assertEqual(len(said), len(d["missions"]) + 2)        # 시작, 섬마다 하나, 탈출
 
-    def test_doing_nothing_ends_in_defeat(self):
-        w = simulate.play(world(LAVA), LAVA, lambda w, m: None)
-        self.assertEqual((w.ended, w.trail[-1][1]), ({"Player 1": "Defeat"}, 1))
-        self.assertLess(w.t * rules.TICK, LAVA["missions"][0]["limit"] + 40)
+    def test_no_clock_unless_asked(self):
+        """원본에는 시계가 없다. 버티는 동안은 아무리 오래 걸려도 지지 않고, 늦게 깨도 다음 섬으로 간다."""
+        for d in (LAVA, ICE, DRAW):
+            text = rules.Rules(d, recipe.Say(d)).build()
+            self.assertEqual(set(re.findall(r"Countdown Timer\((.*?)\)", text)), {"Set To, 0"})
+        w = simulate.play(world(LAVA), LAVA, lambda w, m: None, limit=20000)
+        self.assertEqual((w.ended, w.trail[-1][1:]), ({}, (1, rules.FIGHT)))
+        w = simulate.play(w, LAVA, limit=60000)
+        self.assertEqual(w.ended, {"Player 1": "Victory"})
+
+    def test_clock_can_be_turned_on(self):
+        d = timed(LAVA)
+        w = simulate.play(world(d), d, lambda w, m: None)
+        self.assertEqual((w.ended, w.trail[-1][1], w.var("why")), ({"Player 1": "Defeat"}, 1, 2))
+        self.assertLess(w.t * rules.TICK, 360 + 40)
 
     def test_wiped_out_ends_the_game_on_any_island(self):
         for ident in range(len(LAVA["missions"])):
@@ -313,7 +340,7 @@ class Flow(unittest.TestCase):
             simulate.clear(w, m)
         w = simulate.play(world(LAVA, (1, 2)), LAVA, move)
         self.assertEqual(set(w.ended.values()), {"Victory"})
-        self.assertEqual(got["n"], [rules.squad(LAVA["missions"][1], LAVA["players"])[1]] * 2)
+        self.assertEqual(got["n"], [LAVA["missions"][1].get("squad", 1)] * 2)
 
     def test_nothing_is_left_behind(self):
         """섬을 떠나면 그 섬의 유닛이 남지 않는다. 방의 유닛과 표시는 그대로다."""
@@ -410,7 +437,7 @@ class Open(unittest.TestCase):
         return w
 
     def test_failing_an_island_starts_it_over(self):
-        d, fails = only(ICE, "harbor", "hatchery"), []
+        d, fails = only(ICE, "harbor", "hatchery", retry={"times": 2}, text={**ICE["text"], "again": "남은 기회 \u0004{left}번"}), []
 
         def step(w, m):
             if m["id"] == "hatchery" and len(fails) < 2:
@@ -421,7 +448,7 @@ class Open(unittest.TestCase):
         w = self.fight(d, step)
         self.assertEqual(set(w.ended.values()), {"Victory"})
         self.assertEqual(collections.Counter(s for _t, s, p in w.trail if p == rules.FIGHT), {1: 1, 2: 3})
-        self.assertEqual(fails, [len(pick(ICE, "hatchery")["eggs"])] * 2)         # 다시 하면 알도 처음 수대로 선다
+        self.assertEqual(fails, [sum(len(p) < 3 or p[2] <= 2 for p in pick(ICE, "hatchery")["eggs"])] * 2)         # 다시 하면 알도 처음 수대로 선다
         self.assertEqual((told(w, "Player 1", "남은 기회 \\x041번"), told(w, "Player 1", "남은 기회 \\x040번")), (1, 1))
         w = self.fight(d, lambda w, m: w.drop(rules.TEAM, m["units"]["hero"]))
         self.assertEqual((set(w.ended.values()), sum(p == rules.FIGHT for _t, _s, p in w.trail)), ({"Defeat"}, d["retry"]["times"] + 1))
@@ -490,6 +517,8 @@ class Open(unittest.TestCase):
         self.assertEqual((log[:2], told(w, "Player 2", "샀다")), ([0, 1], 1))
 
         def strike(w, m, log):
+            if w.var("beat") == 50:
+                w.units += [[rules.SYSTEM, m["units"]["foe"], *w.boxes["s1 zone"][:2], False] for _ in range(6)]
             if w.var("beat") in (59, 62):
                 log.append(len(w.find(rules.SYSTEM, m["units"]["foe"])))
             if w.var("beat") > 90:
@@ -512,6 +541,102 @@ class Open(unittest.TestCase):
         w, log = self.buy("shield", mine, ticks=20, who="me")
         self.assertIn([True, False], log)
         self.assertEqual((told(w, "Player 1", "샀다"), told(w, "Player 2", "샀다")), (1, 0))
+
+    def test_mine_field(self):
+        """마인은 적의 것으로 적은 자리마다 하나씩 선다. 쏴서 없애든 밟아서 터지든 모두 없어지면 깨진다. 다시 하면 새로 깔린다."""
+        d, seen = only(LAVA, "mines", "dropship", retry={"times": 1}, text={**LAVA["text"], "again": "{left}"}), []
+        mines_ = [p[:2] for p in pick(d, "mines")["mines"] if len(p) < 3 or p[2] <= 2]      # 둘이 한다
+        want = len(mines_)
+
+        def step(w, m):
+            mines = w.find(rules.SYSTEM, "Spider Mine", "s1 zone")
+            if m["id"] != "mines":
+                return simulate.clear(w, m)
+            if len(mines) == want:
+                seen.append({(round(u[2], 2), round(u[3], 2)) for u in mines})
+            if len(seen) == 1:
+                w.drop(rules.TEAM, m["units"]["hero"])
+            elif mines:
+                w.units.remove(mines[0])
+        w = self.fight(d, step)
+        self.assertEqual((set(w.ended.values()), w.find(rules.SYSTEM, "Spider Mine")), ({"Victory"}, []))
+        self.assertEqual([len(s) for s in seen], [want] * 2)
+        ox, oy = pick(d, "mines")["at"]
+        self.assertEqual(seen[0], {(ox + x + .5, oy + y + .5) for x, y in mines_})
+        w = self.fight({k: v for k, v in d.items() if k != "retry"}, lambda w, m: w.drop(rules.TEAM, m["units"]["hero"]))
+        self.assertEqual((set(w.ended.values()), w.var("why")), ({"Defeat"}, 1))
+
+    def test_enemies_follow_the_people_still_here(self):
+        """나올 때마다 남아 있는 사람을 센다. 죽어서 구경하는 사람은 세고, 나간 사람은 안 센다."""
+        d = only(LAVA, "stampede")
+        want, foe = missions.heads(d, d["missions"][0], "count"), d["missions"][0]["units"]["foe"]
+        hero = d["missions"][0]["units"]["hero"]
+        for present in ((1,), (2, 5, 6), (1, 2, 3, 4, 5, 6)):
+            for who in ("산 채로", "하나만 남고 죽음", "둘이 나감"):
+                if len(present) < 3 and who != "산 채로":
+                    continue
+                w, sizes = world(d, present), []
+
+                def step(w, m):
+                    now = len(w.find(rules.SYSTEM, foe))
+                    if now > 1:
+                        sizes.append(now)
+                        w.drop(rules.SYSTEM, foe)
+                        if len(sizes) == 1 and who == "하나만 남고 죽음":
+                            for p in list(w.present)[1:]:
+                                w.drop(p, hero)
+                        if len(sizes) == 1 and who == "둘이 나감":
+                            for p in list(w.present)[1:3]:
+                                w.leave(p)
+                while len(w.ended) < len(w.present) and w.t < 3000:
+                    if w.var("phase") == rules.FIGHT and w.var("beat") > 8:
+                        step(w, d["missions"][0])
+                    w.step()
+                n = len(present)
+                self.assertEqual(sizes, [want[n - 1], want[n - 1 - 2 * (who == "둘이 나감")]], (present, who))
+                self.assertEqual(w.lost, set())
+
+    def test_more_places_and_bosses_for_more_people(self):
+        for ident, role, key in (("mines", "foe", "mines"), ("spores", "gun", "guns"), ("dropship", "target", None)):
+            d = only(LAVA, ident)
+            m = d["missions"][0]
+            want = [sum(least <= n for _p, least in missions.stands(d, m[key])) for n in range(1, 7)] if key else missions.heads(d, m, "bosses")
+            self.assertGreater(want[-1], want[0])
+            for n in (1, 3, 6):
+                w = world(d, range(1, n + 1))
+                while w.var("phase") != rules.FIGHT:
+                    w.step()
+                self.assertEqual(len(w.find(rules.SYSTEM, m["units"][role])), want[n - 1], (ident, n))
+
+    def test_eggs_are_laid_on_the_map(self):
+        """알과 건물은 트리거로 만들면 게임에 안 나온다. 미리 놓고, 모자란 인원이면 남는 알만 치운다. 깨진 알은 다시 해도 깨진 채다."""
+        for d in EVERY.values():
+            ghosts, text = recipe.unmade(STATS), rules.Rules(d, recipe.Say(d)).build()
+            self.assertEqual({u for u in re.findall(r'Create Unit[^(]*\("[^"]+", "([^"]+)"', text)} & ghosts, set())
+            fixed = collections.Counter((n, f"Player {o}", s) for n, _x, _y, o, s in recipe.fixed_units(d))
+            for m in d["missions"]:
+                if missions.laid(m):
+                    _role, key, owner = missions.LAID[m["kind"]]
+                    self.assertEqual(fixed[missions.laid(m), owner, owner == rules.SYSTEM], sum(len(o[key]) for o in d["missions"] if missions.laid(o) == missions.laid(m) and key in o))
+        d, seen = only(LAVA, "nest", "biker", retry={"times": 1}, text={**LAVA["text"], "again": "{left}"}), []
+
+        def step(w, m):
+            if m["id"] != "nest":
+                return simulate.clear(w, m)
+            eggs = w.find(rules.PROPS, "Zerg Egg", "s1 zone")
+            if w.var("beat") == 13:
+                seen.append(len(eggs))
+            if len(seen) == 1 and len(eggs) > 2:
+                w.units.remove(eggs[0])
+            elif len(seen) == 1:
+                w.drop(rules.TEAM, m["units"]["hero"])
+            else:
+                simulate.clear(w, m)
+        w = self.fight(d, step)
+        self.assertEqual((set(w.ended.values()), seen, w.lost), ({"Victory"}, [5, 2], set()))
+        w = world(d)
+        w.act(rules.SYSTEM, "Create Unit", [rules.SYSTEM, "Zerg Egg", "1", "s1 zone"])
+        self.assertTrue(w.lost)
 
     def test_people_get_different_units(self):
         d, seen = only(LAB, "kennel", "corridor"), {}
@@ -641,10 +766,13 @@ class Open(unittest.TestCase):
             "점수로 죽은 사람을 살리게": (LAVA, lambda d: d["skills"]["pads"][1].update(effect="revive")),
             "신호 기능은 빼 줘": (LAVA, lambda d: ([d["room"].pop(k) for k in ("signal", "caller")], d["room"]["units"].pop("signal"), d["names"].pop("Jim Raynor (Marine)"), d["text"]["marks"].pop("signal"),
                                                  [d["text"].pop(k) for k in ("three", "two", "one", "go")], d["sounds"].pop("count"), d["text"].update(objectives="\u0007이기고 \u0006진다"))),
-            "시간 제한은 없애 줘": (LAVA, lambda d: ([m.update(limit=None) for m in d["missions"]], d["text"].pop("timeout"))),
+            "섬마다 시간 제한을 걸어 줘": (timed(LAVA), lambda d: None),
+            "마인 없애는 섬만 두 번": (LAVA, lambda d: d.update(missions=[pick(d, "mines"), {**copy.deepcopy(pick(d, "mines")), "id": "again", "at": [60, 26], "units": {"hero": "Terran Ghost", "foe": "Spider Mine"}}], names={**d["names"], "Terran Ghost": "고스트"}, bend={"kinds": "마인 섬만"})),
             "우주 기지 말고 네모난 방으로": (LAB, lambda d: d["map"].update(tileset=6, ground=[["Dirt", 0.3]])),
             "처음부터 다 보이게": (LAVA, lambda d: d.update(sight={"mode": "all", "why": "처음 하는 사람이 길을 미리 보고 싶어 한다"})),
-            "사람 수에 맞춰 적을 바꿔 줘": (LAVA, lambda d: (d.update(scaling="혼자 할 때는 적게 나오게 해 줘"), pick(d, "stampede").update(count=[3, 12]))),
+            "인원 보정은 꺼 줘": (LAVA, lambda d: d.update(scaling=False)),
+            "넷이서만 할 거야": (LAVA, lambda d: (d.update(players=4, bend={"players": "친구 넷이 한다"}), [m.update({k: [m[k][0], m[k][-1]]}) for m in d["missions"] for k in missions.PARTY.get(m["kind"], {}) if isinstance(m.get(k), list) and k != "relief"],
+                                            [m.update({k: [p for p in m[k] if len(p) < 3 or p[2] < 5]}) for m in d["missions"] for k in ("eggs", "guns", "mines") if isinstance(m.get(k), list) and isinstance(m[k][0], list)])),
         }
         for ask, (base, edit) in asks.items():
             d = changed(base, edit)
@@ -657,7 +785,12 @@ class Open(unittest.TestCase):
 
     def test_wrong_choices_are_refused(self):
         for base, edit, words in (
-                (LAVA, lambda d: pick(d, "stampede").update(count=[3, 12]), ("missions[stampede].count", "scaling")),
+                (LAVA, lambda d: pick(d, "stampede").update(count=[12, 3]), ("missions[stampede].count", "줄면 안 됩니다")),
+                (LAVA, lambda d: pick(d, "stampede").update(count=[3, 4, 5]), ("missions[stampede].count", "1명부터 6명까지")),
+                (LAVA, lambda d: pick(d, "stampede").update(count=3, mix_count=1), ("missions[stampede].mix_count", "units.mix")),
+                (LAVA, lambda d: pick(d, "embers")["eggs"][0].append(2), ("missions[embers].eggs", "없애야 하는 것")),
+                (LAVA, lambda d: d.update(players=4), ("players", "bend.players")),
+                (LAVA, lambda d: d.update(players=7), ("players", "리빌러")),
                 (LAVA, lambda d: d.update(sight={"mode": "all"}), ("sight.mode", "sight.why")),
                 (LAVA, lambda d: d.update(difficulty="쉬움"), ("difficulty", "easy")),
                 (LAVA, lambda d: d["skills"]["pads"][0].update(name="모두 무적"), ("skills.pads[1].name", "{cost}")),
@@ -673,6 +806,12 @@ class Open(unittest.TestCase):
                 (LAB, lambda d: pick(d, "corridor")["lanes"].extend([[10, 5], [18, 5]]), ("missions[corridor].lanes", "겹칩니다")),
                 (LAB, lambda d: pick(d, "kennel").update(support=["Terran Marine"]), ("missions[kennel].support", "첫째")),
                 (LAB, lambda d: pick(d, "kennel").update(flow="drip"), ("missions[kennel].flow", "gap")),
+                (LAVA, lambda d: pick(d, "mines")["units"].update(hero="Terran Vulture"), ("missions[mines].units.hero", "못 알아챈다")),
+                (LAVA, lambda d: pick(d, "mines")["mines"].append([12, 8]), ("missions[mines].mines", "7타일 넘게")),
+                (LAVA, lambda d: pick(d, "nest")["units"].update(target="Zerg Larva"), ("missions[nest].units.target", "쓸 수 없습니다")),
+                (LAVA, lambda d: pick(d, "stampede")["units"].update(hero="Aldaris (Templar)"), ("missions[stampede].units.hero", "게임에 안 나온다")),
+                (LAVA, lambda d: pick(d, "stampede")["units"].update(foe="Spider Mine"), ("missions[stampede].units.foe", "sweep")),
+                (LAVA, lambda d: pick(d, "stampede")["units"].update(hero="Terran Siege Tank (Siege Mode)"), ("missions[stampede].units.hero", "걷지 못한다")),
                 (LAB, lambda d: d["map"].update(tileset=3), ("map.paint", "rect"))):
             bad = recipe.shape(changed(base, edit), STATS)
             self.assertTrue([b for b in bad if words[0] in b and words[1] in b], (words, bad))
@@ -687,7 +826,7 @@ class Quality(unittest.TestCase):
     def one(self, ident, edit, base=LAVA):
         d = copy.deepcopy(only(base, ident))
         edit(d, d["missions"][0])
-        return self.judge(d, (("보통", d["aim"]), ("외길", d["aim"])))
+        return self.judge(d, (("보통", 3), ("외길", 3)))
 
     def test_too_hard(self):
         bad, _ = self.one("stampede", lambda d, m: m.update(count=40))
@@ -701,8 +840,31 @@ class Quality(unittest.TestCase):
         self.assertEqual(bad, [])                         # 쉬운 맵을 바라면 그대로 만든다
 
     def test_drags_on(self):
-        bad, tips = self.one("dropship", lambda d, m: d["stats"].setdefault(m["units"]["target"], {}).update(hp=9000))
+        """시계를 켠 섬에서 시간이 모자라면 거절하고, 시계가 없으면 오래 걸린다고 알려 주기만 한다."""
+        bad, tips = self.one("dropship", lambda d, m: (m.update(limit=360), d["stats"].setdefault(m["units"]["target"], {}).update(hp=9000)))
         self.assertTrue([b for b in bad if "제한 시간" in b], bad)
+        bad, tips = self.one("dropship", lambda d, m: None)
+        self.assertFalse([b for b in bad + tips if "limit" in b], (bad, tips))
+
+    def test_mines_are_not_measured_but_allowed(self):
+        """모의로 못 재는 섬은 막지 않는다. 못 쟀다고 알려 준다."""
+        d = only(LAVA, "mines", "dropship")
+        table = balance.measure(d, STATS, 2)
+        self.assertTrue(table["보통", 3][0]["blind"])
+        self.assertIn("못 잼", balance.report(d, table))
+        self.assertFalse([x for x in sum(balance.judge(d, table), []) if "missions[mines]" in x])
+        self.assertTrue([t for t in recipe.unsure(d, STATS) if "missions[mines]" in t and "못 쟀습니다" in t])
+        weak = changed(d, lambda d: pick(d, "mines")["units"].update(hero="Protoss Dragoon"))
+        self.assertTrue([t for t in recipe.unsure(weak, STATS) if "한 발에 못 잡습니다" in t])
+        self.assertEqual([b for b in recipe.one_mission(weak, pick(weak, "mines"), STATS)], [])
+        slow = changed(LAVA, lambda d: pick(d, "stampede")["units"].update(hero="Terran Siege Tank (Tank Mode)"))
+        self.assertEqual(recipe.one_mission(slow, pick(slow, "stampede"), STATS), [])
+        self.assertEqual(recipe.pace("Terran Siege Tank (Tank Mode)", STATS["Terran Siege Tank (Tank Mode)"]), 4)
+
+    def test_choices_unlike_the_original_are_told(self):
+        """원본과 같은 것은 말이 없고, 다르게 고른 것만 알려 준다."""
+        for d, words in ((LAVA, ()), (ICE, ()), (LAB, ("limit", "retry", "units.hero", "skills 없음")), (DRAW, ("revive", "route", "units.hero", "skills.pads"))):
+            self.assertEqual([next((w for w in words if w in t), t) for t in recipe.strays(d)], list(words))
 
     def test_unbeatable_run(self):
         d = changed(LAVA, lambda d: [d["stats"].setdefault(missions.heroes(m)[0], {}).update(hp=5, shields=0) for m in d["missions"]])
@@ -717,18 +879,55 @@ class Quality(unittest.TestCase):
         d = {**DRAW, "retry": {"times": 0}}
         self.assertAlmostEqual(balance.chance(d, [{"rate": .5}] + [{"rate": 1}] * 8 + [{"rate": .5}]), .25)
 
-    def test_heads_do_not_change_the_enemy(self):
-        """보정을 안 켜면 몇 명이 하든 트리거가 사람 수를 보지 않는다."""
-        party = f'"{rules.VARS["party"]}", Exactly'
+    def test_only_the_number_of_enemies_changes_with_heads(self):
+        """사람 수를 보는 트리거끼리 견주면 다른 것은 적을 만드는 수뿐이다. 받는 것, 체력, 시간은 사람 수를 안 본다."""
+        party = re.compile(rf'Deaths\("{rules.SYSTEM}", "{rules.VARS["party"]}", (At least|At most|Exactly), \d+\);')
         for d in EVERY.values():
-            text = rules.Rules(d, recipe.Say(d)).build()
-            self.assertEqual({b.split("{")[0] for b in text.split("Trigger(") if party in b and f'"{rules.VARS["phase"]}", Exactly, {rules.COUNT})' not in b}, set())
-        self.assertIn(party, rules.Rules(changed(LAVA, lambda d: pick(d, "stampede").update(count=[3, 12])), recipe.Say(LAVA)).build().replace(f'"{rules.VARS["phase"]}", Exactly, {rules.COUNT})', ""))
+            groups = collections.defaultdict(set)
+            for t in rules.Rules(d, recipe.Say(d)).build().split("Trigger(")[1:]:
+                if not party.search(t):
+                    continue
+                self.assertTrue(t.startswith(f'"{rules.SYSTEM}"'), t[:60])
+                enemy = re.sub(rf'(Create Unit(?: with Properties)?\("(?:{rules.SYSTEM}|{rules.PROPS})", "[^"]+"), \d+', r"\1, N", party.sub("", t))
+                groups[enemy].add(t)
+            self.assertGreater(len(groups), 2)
+            solo = [g for g, ts in groups.items() if len(ts) < 2 and "egg" not in g and "gun" not in g and "mine" not in g and "gate" not in g and "Shuttle" not in g]
+            self.assertEqual([g[:400] for g in solo if "Deaths" not in g], [])
+            self.assertNotIn("Create Unit(\"Current Player\"", "".join(groups))
+
+    def test_scaling_can_be_turned_off(self):
+        """끄면 몇 명이 하든 가득 찼을 때의 수가 나오고, 사람 수를 보는 적이 없다."""
+        for d in EVERY.values():
+            off = {**d, "scaling": False}
+            for m in d["missions"]:
+                for key in missions.PARTY.get(m["kind"], {}):
+                    for value in [r["count"] for r in m["relief"]] if key == "relief" else [None]:
+                        self.assertEqual(missions.heads(off, m, key, value), [missions.heads(d, m, key, value)[-1]] * 6)
+            text = rules.Rules(off, recipe.Say(off)).build()
+            self.assertEqual(text.count(f'Deaths("{rules.SYSTEM}", "{rules.VARS["party"]}"'), text.count(f'Set Deaths("{rules.SYSTEM}", "{rules.VARS["party"]}"'))
+            self.assertIn("꺼짐", recipe.tally(off))
+            self.assertIn("켜짐", recipe.tally(d))
+
+    def test_plain_number_grows_by_itself(self):
+        d = only(LAVA, "stampede")
+        m = d["missions"][0]
+        m["count"] = 5
+        rows = missions.heads(d, m, "count")
+        self.assertEqual((rows[0], rows[-1], rows), (5, 15, sorted(rows)))
+        m["count"] = [5, 5]
+        self.assertEqual(missions.heads(d, m, "count"), [5] * 6)
+
+    def test_solo_must_not_be_easier(self):
+        d = only(LAVA, "stampede", "nest")
+        rows = lambda p: [{"rate": p, "sec": 30, "slow": 0, "wait": 0}] * 2
+        bad, _ = balance.judge(d, {("보통", 1): rows(.9), ("보통", 3): rows(.75), ("보통", 6): rows(.9)})
+        self.assertTrue([b for b in bad if "혼자가 여럿보다 쉽습니다" in b], bad)
 
     def test_no_single_trick_wins(self):
         for d in DESIGNS.values():
-            rows = balance.measure(d, STATS, 10, (("외길", d["aim"]),))
-            self.assertLess(balance.chance(d, rows["외길", d["aim"]]), .02)
+            for n in (1, 3, 6):
+                rows = balance.measure(d, STATS, 6, (("외길", n),))
+                self.assertLess(balance.chance(d, rows["외길", n]), .02)
 
     def ground(self, edit, base=LAVA):
         return recipe.survey(changed(base, edit))
@@ -759,7 +958,7 @@ class Quality(unittest.TestCase):
 # 설치본의 arr\\weapons.dat 를 따로 읽어 옮긴 원래 값: 무기 번호 → (사거리 픽셀, 공격 간격 프레임)
 WEAPONS = {0: (128, 15), 1: (160, 15), 2: (224, 22), 3: (192, 22), 4: (160, 30), 5: (160, 22), 16: (160, 30), 18: (160, 30), 19: (192, 30), 21: (192, 30),
            23: (192, 22), 29: (224, 15), 38: (128, 15), 39: (160, 15), 46: (256, 30), 47: (256, 30), 48: (96, 30), 49: (96, 30), 52: (224, 15), 66: (128, 30),
-           69: (96, 22), 70: (64, 20), 71: (64, 20), 73: (128, 30), 75: (128, 30), 77: (160, 45), 78: (160, 45), 112: (192, 22), 113: (192, 22), 114: (128, 30), 116: (192, 22)}
+           69: (96, 22), 70: (64, 20), 71: (64, 20), 73: (128, 30), 75: (128, 30), 77: (160, 45), 78: (160, 45), 81: (224, 22), 112: (192, 22), 113: (192, 22), 114: (128, 30), 116: (192, 22)}
 PIECES = {n: json.loads(read(f"options/eud-islands-{n.split('-')[0]}.json")) for n in NAMES}
 
 
@@ -965,13 +1164,13 @@ class Maps(unittest.TestCase):
                     may, done = ({t for t in range(44) if tech[(k + p) * 44 + t]} for k in (0, 12))
                     want = recipe.techs(d, STATS) if p in people else set()
                     self.assertEqual((may, done), (want | {11 for owner, _m, _u in made if owner == p}, want), f"{name}: P{p + 1}")
-                self.assertEqual(recipe.armed(path), [])
+                self.assertEqual(recipe.armed(path, STATS), [])
             cli = scmap.Cli(path)
             for may, done, words in (("1", "1", "열려 있지 않습니다"), ("1,8", "1,8", "스스로 땅에 숨을")):
                 cli.edit("tech", "set", path, "11", "--available", may, "--researched", done)
-                self.assertTrue([b for b in recipe.armed(path) if "P8" in b and words in b], recipe.armed(path))
+                self.assertTrue([b for b in recipe.armed(path, STATS) if "P8" in b and words in b], recipe.armed(path, STATS))
             cli.edit("preset", "set", path, "0", "--clear")
-            self.assertTrue([b for b in recipe.armed(path) if "UPRP 0번" in b])
+            self.assertTrue([b for b in recipe.armed(path, STATS) if "UPRP 0번" in b])
 
     def test_guns_can_be_loaded(self):
         """리버를 채우는 주인에게 스캐럽이 열려 있어야 트리거가 채운다. 사람의 생산 버튼은 늘지 않는다."""
@@ -988,7 +1187,7 @@ class Maps(unittest.TestCase):
                 self.assertEqual({u for u in range(228) if puni[p * 228 + u]}, can if p < LAVA["players"] else {85} if p in fed else set(), p + 1)
                 self.assertFalse(any(puni[(13 + p) * 228:(14 + p) * 228]))
             scmap.Cli(path).edit("unitdef", "set", path, "85", "--buildable", "none")
-            self.assertTrue([b for b in recipe.armed(path) if "스캐럽" in b and "P8" in b])
+            self.assertTrue([b for b in recipe.armed(path, STATS) if "스캐럽" in b and "P8" in b])
 
     def test_eud_islands_map(self):
         """켠 맵에 EUD 가 적기로 한 만큼만 들어가고, 맵 설명에서 알린다. 끈 맵에는 한 줄도 없다."""
@@ -1045,6 +1244,47 @@ class Maps(unittest.TestCase):
         self.assertEqual([r for r in rows if mark not in r], [])
         self.assertIn(mark, info.split("이름")[1].split("\n")[0])
 
+    def test_units_that_used_to_be_refused(self):
+        """전에는 목록에 없어 거절하던 유닛. 맵이 나오고, 저장본에 그 유닛이 그대로 있고, 탄이 채워진다."""
+        def swap(d):
+            pick(d, "embers")["units"].update(hero="Protoss Reaver")
+            pick(d, "embers")["units"].pop("helper")
+            pick(d, "caverns")["units"].update(target="Zerg Hatchery", omen="Zerg Queen")
+            pick(d, "caverns")["nests"] = [[6, 7], [31, 8], [6, 29], [32, 28]]
+            m = pick(d, "spores")
+            m["units"].update(hero="Protoss Carrier", gun="Protoss Photon Cannon")
+            m.pop("morph")
+            m.update(guns=[[10, 13], [13, 20], [13, 31], [9, 24, 2], [10, 30, 3]], power=[[12, 16], [11, 22], [13, 28]])
+            pick(d, "ghosts")["units"].update(hero="Infested Kerrigan (Infested Terran)")
+        d = changed(only(LAVA, "embers", "caverns", "spores", "ghosts"), swap)
+        new = {"Protoss Reaver": "리버", "Zerg Hatchery": "해처리", "Zerg Queen": "퀸", "Protoss Carrier": "캐리어", "Protoss Photon Cannon": "캐논", "Protoss Pylon": "파일런", "Infested Kerrigan (Infested Terran)": "케리건"}
+        team = recipe.cast(d)
+        d["names"] = {k: v for k, v in {**d["names"], **new}.items() if k in team}
+        d["stats"] = {k: v for k, v in {**d["stats"], "Zerg Hatchery": {"hp": 1000}}.items() if k in team}
+        self.assertEqual(form.check(d) + recipe.shape(d, STATS), [])
+        self.assertTrue([t for t in recipe.unsure(d, STATS) if "Protoss Carrier" in t and "게임에서 확인" in t])
+        for present in ((1,), (1, 2, 3, 4, 5, 6)):
+            w = simulate.play(world(d, present), d)
+            self.assertEqual((set(w.ended.values()), w.lost), ({"Victory"}, set()))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "swap.scx")
+            self.assertEqual(recipe.build(path, d, STATS), [])
+            there = collections.Counter((u["type_name"], u["owner"]) for u in scmap.Cli(path).units())
+            self.assertEqual([there[k] for k in (("Zerg Hatchery", 8), ("Protoss Photon Cannon", 8), ("Protoss Pylon", 8))], [4, 5, 3])
+            text = scmap.Cli(path).trigger_text()
+            self.assertIn('Kill Unit("Player 7", "Zerg Queen")', text)
+            self.assertRegex(text, r'Modify Unit Hanger Count\("[^"]+", "Protoss Carrier", 8')
+            self.assertEqual(recipe.armed(path, STATS), [])
+            subprocess.run([scmap.find_cli(), "unitdef", "set", path, "Protoss Interceptor", "--buildable", "none", "--in-place"], check=True, capture_output=True)
+            self.assertTrue([b for b in recipe.armed(path, STATS) if "인터셉터" in b])
+
+    def test_units_the_game_cannot_use_are_still_refused(self):
+        for ident, units, word in (("caverns", {"target": "Terran Comsat Station"}, "붙어야"), ("caverns", {"target": "Terran Academy"}, "수를 세는"), ("embers", {"hero": "Terran Marine"}, "둘레"),
+                                   ("spores", {"gun": "Protoss Photon Cannon"}, "파일런"), ("stampede", {"foe": "Protoss Dark Templar"}, "unseen"), ("stampede", {"foe": "Raszagal (Corsair)"}, "쓸 수 없습니다"),
+                                   ("dropship", {"target": "Protoss Interceptor"}, "쓸 수 없습니다")):
+            bad = recipe.shape(changed(LAVA, lambda d: pick(d, ident)["units"].update(units)), STATS)
+            self.assertTrue([b for b in bad if f"missions[{ident}]" in b and word in b], (ident, units, bad))
+
     def test_changed_units_and_extras_build(self):
         """유닛을 바꾸고 트리거와 자리를 얹어도 만들어지고, 바꾼 유닛의 버튼과 이름이 따라온다."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -1056,7 +1296,7 @@ class Maps(unittest.TestCase):
 
     def test_draft_shows_a_refused_design(self):
         with tempfile.TemporaryDirectory() as tmp:
-            bad = changed(LAVA, lambda d: d["missions"][0].update(limit=20))
+            bad = changed(timed(LAVA), lambda d: d["missions"][0].update(limit=20))
             path = os.path.join(tmp, "bad.json")
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(bad, f, ensure_ascii=False)

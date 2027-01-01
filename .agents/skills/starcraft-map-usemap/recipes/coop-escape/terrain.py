@@ -116,7 +116,8 @@ def buildings(spot: dict, d: dict) -> list[tuple]:
     if "kind" not in spot:
         return [(*at, *missions.FOOT[name]) for name, _p, at in missions.halls(d) if at]
     key = {"raid": "guns", "recall": "nests"}.get(spot.get("kind"))
-    return [(*p, 2, 2) for p, _ in placed(spot[key])] if key else []
+    import recipe
+    return [(*p, *recipe.foot(spot)) for p, _ in placed(spot[key])] + [(*p, 2, 2) for p in spot.get("power", [])] if key else []
 
 
 def paint(cli, d: dict) -> None:
@@ -276,7 +277,7 @@ def spots(m: dict) -> tuple[list, list]:
     if k == "run":
         return [m["start"], m["exit"]], []
     out = [m["start"]] + [m[x] for x in ("den", "nest") if x in m] + m.get("runs", []) + m.get("gates", [])
-    return out + [p for p, _ in placed(m.get("eggs", []))], []
+    return out + [p for key in ("eggs", "mines") for p, _ in placed(m.get(key, []))], []
 
 
 def check(cli, scmap, d: dict) -> list[str]:

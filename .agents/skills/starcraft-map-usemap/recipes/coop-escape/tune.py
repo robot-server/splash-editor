@@ -21,7 +21,7 @@ NO_GUN, NO_SUBUNIT = 130, 228
 ROLE = {"raid": ("gun", "air"), "minelay": ("foe", "ground"), "towers": ("guard", "ground"), "brood": ("foe", "ground")}
 MELEE = "근접 무기는 쏘는 유닛 자리에서 맞는 것을 가려서, 사거리를 늘려도 안 맞거나 안 닿았는데 맞는 것처럼 보입니다"
 WHY_NOT = {"barrage": "포는 스캐럽이 때려서 포의 무기가 없습니다", "bait": "가시의 길이와 박자에 맞춰 알을 놓아서, 바꾸면 알이 안 깨집니다",
-           "bomber": "부딪쳐 터지는 적이라 사거리와 간격이 없습니다", "ace": "부딪쳐 터지는 적이라 사거리와 간격이 없습니다",
+           "sweep": "부딪쳐 터지는 마인이라 사거리와 간격이 없습니다", "bomber": "부딪쳐 터지는 적이라 사거리와 간격이 없습니다", "ace": "부딪쳐 터지는 적이라 사거리와 간격이 없습니다",
            "storm": "공격하지 않는 적입니다", "chase": "다 같이 붙기만 하면 깨지는 섬이라 무엇을 바꿔도 요령이 그대로입니다", "kite": MELEE, "unseen": MELEE, "recall": MELEE}
 HIDDEN = ("Fenix (Dragoon)",)                # 표에 없는 사거리를 게임이 따로 더한다(OpenBW 의 weapon_max_range)
 SHORT, STRETCH = 64, 96                      # 사거리의 바닥과, 원래 값에서 바꿀 수 있는 폭(픽셀)

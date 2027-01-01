@@ -1,7 +1,7 @@
 """한 판의 규칙을 트리거 글로 옮긴다. 섬마다 다른 과제는 missions.py 에 있다.
 
 흐름: 다음 섬을 고름(PICK) → 섬에 들어감(모두 새 유닛을 받는다) → 잠깐 묶어 두고 할 일을 알림 → 목표를 이루면 다음 섬.
-한 섬에서 모두 죽거나 시간이 다 되면 진다. 다시 할 횟수(retry)가 남았으면 그 섬부터 다시 한다.
+한 섬에서 모두 죽으면 진다. 설계가 적으면 시간이 다 돼도 지고(limit), 지면 그 섬부터 다시 한다(retry).
 섬의 차례는 적은 대로거나, 섞거나, 몇 개만 뽑는다. 되살리기(revive)와 점수로 사는 것(skills)은 설계가 고른다.
 
 한 바퀴(약 0.08초)는 사람 → P8 차례로 돈다. 단계는 P8 의 맨 뒤에서 한 바퀴에 한 번만 넘어가므로
@@ -9,13 +9,13 @@
 """
 from __future__ import annotations
 
-import math
 import re
 
 SYSTEM, PROPS, TEAM, ME = "Player 8", "Player 7", "Force 1", "Current Player"
 SEP = "\n\n//-----------------------------------------------------------------//\n\n"
 INTRO, ENTER, COUNT, SPAWN, HOLD, FIGHT, DEAD, WON, LOST, PICK, AGAIN = range(11)
 PHASES = {"INTRO": INTRO, "ENTER": ENTER, "SPAWN": SPAWN, "HOLD": HOLD, "FIGHT": FIGHT, "DEAD": DEAD, "WON": WON, "LOST": LOST, "PICK": PICK, "AGAIN": AGAIN}
+MOST = 6                                     # 사람 자리. 8번은 적, 7번은 가시에 맞는 알과 리빌러의 주인이라 둘을 뺀 나머지다
 TICK = 2 / 23.81                             # 한 바퀴의 초. 화면 시계 1 은 8바퀴다
 CLOCK = 8
 
@@ -26,7 +26,7 @@ VARS = {
     "news": "Zerg Defiler Mound", "show": "Zerg Queen's Nest", "why": "Zerg Evolution Chamber", "ai": "Warp Gate",
     "m1": "Protoss Fleet Beacon", "m2": "Protoss Observatory", "m3": "Protoss Arbiter Tribunal",
     "lead": "Terran Armory", "step": "Terran Science Facility", "tries": "Terran Factory", "lives": "Terran Starport", "blast": "Protoss Robotics Facility",
-    "down": "Protoss Cybernetics Core", "fallen": "Protoss Templar Archives", "raise": "Protoss Citadel of Adun", "calm": "Protoss Shield Battery",
+    "down": "Protoss Cybernetics Core", "fallen": "Protoss Templar Archives", "raise": "Protoss Citadel of Adun", "tally": "Terran Command Center", "feed": "Protoss Robotics Support Bay", "calm": "Protoss Shield Battery",
 }
 # 사람마다 제 칸(제 죽은 수)에 두는 값: 무적이 남은 바퀴, 몇 번째 사람인가, 죽고 지난 바퀴, 이 섬에서 유닛을 바꿨나
 GUARD, RANK, FALL, SWAP = "Zerg Spawning Pool", "Zerg Hydralisk Den", "Zerg Ultralisk Cavern", "Zerg Spire"
@@ -53,21 +53,13 @@ def trig(owners, conditions, actions, keep=True) -> str:
 
 
 def scale(value, players: int) -> list[int]:
-    """사람 수마다 쓸 값. [혼자, 모두] 로 적으면 사이를 고르게 채운다."""
+    """사람 수마다 쓸 수. 하나면 늘 같고, [혼자, 가득] 이면 사이를 고르게 채우고, 사람 수만큼 적었으면 그대로다."""
     if isinstance(value, (int, float)):
         return [int(value)] * players
+    if len(value) == players:
+        return list(value)
     low, high = value
     return [round(low + (high - low) * i / max(1, players - 1)) for i in range(players)]
-
-
-def squad(mission: dict, players: int) -> list[int]:
-    """한 사람이 받는 유닛 수. [혼자, 모두] 면 적이 느는 만큼 합도 늘게 나눠 받고, 절반 넘게 모이면 모두일 때와 같다."""
-    value = mission.get("squad", 1)
-    if isinstance(value, int):
-        return [value] * players
-    alone, all_ = value
-    grow = (all_ * players - alone) / max(1, players - 1)
-    return [max(all_, math.ceil((alone + grow * i) / (i + 1))) if i == 0 or (i + 1) * 2 <= players else all_ for i in range(players)]
 
 
 def trio(m: dict) -> list[str]:
@@ -154,9 +146,6 @@ class Rules:
     def pick(bits, k):
         return [f'Switch("Switch{i + 1}", {"set" if k >> i & 1 else "not set"})' for i in range(bits)]
 
-    def scale(self, value):
-        return scale(value, len(self.people))
-
     def party(self, p, q=None):
         """p~q 명일 때"""
         q, top = q or p, len(self.people)
@@ -165,22 +154,22 @@ class Rules:
         return [self.var("party", "At least", p)] if q == top else [self.is_("party", p)] if p == q else \
             [self.var("party", "At least", p), self.var("party", "At most", q)]
 
-    def cases(self, value, *others):
-        """값이 하나면 조건 없이 한 번. [혼자, 모두] 면 같은 수를 쓰는 사람 수끼리 묶는다. others 도 함께 갈리는 값이다."""
-        rows = list(zip(*[v if isinstance(v, tuple) else self.scale(v) for v in (value, *others)]))
+    def cases(self, *columns):
+        """사람 수마다의 값들(1명부터 차례로)을, 같은 값을 쓰는 사람 수끼리 묶는다. [(사람 수 조건, 값들)]"""
+        rows = list(zip(*columns))
         out, p = [], 1
         while p <= len(rows):
             q = p
             while q < len(rows) and rows[q] == rows[p - 1]:
                 q += 1
-            out.append((self.party(p, q), rows[p - 1][0]))
+            out.append((self.party(p, q), rows[p - 1]))
             p = q + 1
         return out
 
-    def by_party(self, conds, value, make, add=None, **kw):
-        """사람 수마다 다른 수를 쓰는 트리거. add 가 없으면 P8 이 돈다."""
-        for size, v in self.cases(value):
-            (add or self.sys)(conds + size, make(v), **kw)
+    def by_party(self, conds, column, make, **kw):
+        """나오는 적의 수가 사람 수마다 다른 트리거"""
+        for size, (v,) in self.cases(column):
+            self.sys(conds + size, make(v), **kw)
 
     # --- 전체 ---
     def build(self, extra: str = "") -> str:
@@ -218,6 +207,10 @@ class Rules:
     def common(self):
         """섬과 상관없이 늘 도는 것: 무적 시간, 점수로 사는 것, 신호."""
         d, room = self.d, self.d.get("room", {})
+        # 지금 남아 있는 사람(죽어서 기다리는 사람도). 바퀴마다 사람이 하나씩 더하고 P8 이 맨 먼저 옮겨 적는다. 나가면 다음 바퀴부터 준다
+        for k in range(1, len(self.people) + 1):
+            self.sys([self.is_("tally", k)], [self.set_("party", k)])
+        self.sys([], [self.set_("tally", 0)])
         self.people_([self.own(GUARD, "At least", 2)], [f'Set Invincibility("{ME}", "Men", "Anywhere", enabled)'])
         self.people_([self.own(GUARD, "Exactly", 1)], [f'Set Invincibility("{ME}", "Men", "Anywhere", disabled)'])
         self.people_([], [self.mine(GUARD, "Subtract", 1)])
@@ -287,8 +280,7 @@ class Rules:
         for i, hero in enumerate(men):
             turns = [k for k in range(1, len(self.people) + 1) if (k - 1) % len(men) == i] if len(men) > 1 and m.get("share") != "pick" else [None] if i == 0 else []
             for k in turns:
-                self.by_party(conds + ([self.own(RANK, "Exactly", k)] if k else []), tuple(squad(m, len(self.people))),
-                              lambda c: [f'Create Unit("{ME}", "{hero}", {c}, "s{n} start")', *more], self.people_)
+                self.people_(conds + ([self.own(RANK, "Exactly", k)] if k else []), [f'Create Unit("{ME}", "{hero}", {m.get("squad", 1)}, "s{n} start")', *more])
 
     def enter(self, n, m, missions):
         """섬에 들어설 때 사람마다 유닛을 받고 할 일을 듣는다."""
@@ -358,9 +350,10 @@ class Rules:
         self.people_([self.is_("phase", WON), self.is_("wait", 48)], [self.text("won"), self.wav("win")])
         self.people_([self.is_("phase", WON), self.is_("wait", 0)], ["Victory()"], keep=False)
         self.people_([self.is_("phase", LOST)], ["Defeat()"], keep=False)
-        # 앞사람부터 차례로 센다. 센 순서가 이 섬에서 몇 번째 사람인지다. 큰 수부터 보아 한 번만 걸린다
-        for k in range(len(self.people), 0, -1):
-            self.people_([self.is_("phase", COUNT), self.is_("party", k - 1)], [self.put("party", "Add", 1), self.mine(RANK, "Set To", k)])
+        # 앞사람부터 차례로 센다. 섬에 들어갈 때 센 순서가 이 섬에서 몇 번째 사람인지다
+        for k in range(1, len(self.people) + 1):
+            self.people_([self.is_("phase", COUNT), self.is_("tally", k - 1)], [self.mine(RANK, "Set To", k)])
+        self.people_([], [self.put("tally", "Add", 1)])
         if self.d.get("route"):              # 차례를 섞으면 몇 번째인지는 글로 따로 알린다
             for k in range(1, length(self.d) + 1):
                 self.people_([self.is_("phase", COUNT), self.is_("step", k - 1)], [self.show(self.say("step", number=k))])
@@ -402,7 +395,7 @@ class Rules:
                 move(F + here + why, [self.set_("phase", DEAD), self.set_("why", code), self.set_("wait", 49)])
             move([self.is_("phase", HOLD), self.is_("wait", 0)] + here,
                  [self.set_("phase", FIGHT), self.set_("beat", 0), f'Set Invincibility("{TEAM}", "Men", "s{n} zone", disabled)']
-                 + ([f'Set Countdown Timer(Set To, {m["limit"]})'] if m.get("limit") else []))
+                 + ([f'Set Countdown Timer(Set To, {m.get("limit")})'] if m.get("limit") else []))
             self.sys([self.is_("phase", HOLD)] + here, [f'Move Unit("{TEAM}", "Men", All, "s{n} zone", "s{n} start")',
                                                               f'Set Invincibility("{TEAM}", "Men", "s{n} zone", enabled)'])
         move([self.is_("phase", DEAD), self.is_("wait", 0)], [self.set_("phase", LOST)])
@@ -418,7 +411,7 @@ class Rules:
             for k, n in enumerate(pool):
                 move([self.is_("phase", PICK), self.var("step", "At least", len(first)), *self.pick(bits, k), f'Switch("Switch{DONE + n}", not set)'],
                      [self.set_("stage", n), self.set_("phase", ENTER)])
-        move([self.is_("phase", ENTER)], [self.set_("phase", COUNT), self.set_("party", 0)])
+        move([self.is_("phase", ENTER)], [self.set_("phase", COUNT)])
         move([self.is_("phase", COUNT)], [self.set_("phase", SPAWN)])
         move([self.is_("phase", SPAWN)], [self.set_("phase", HOLD), self.set_("wait", d["hold_ticks"]), self.set_("beat", 0)]
              + [self.set_(v, 0) for v in ("m1", "m2", "m3", "ai", "blast", "raise", "fallen")]

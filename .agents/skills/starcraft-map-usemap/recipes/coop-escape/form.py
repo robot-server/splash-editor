@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import json
 
-from missions import SPEC
+from missions import PARTY, SPEC
+from rules import MOST
 
 # 꼴: (맞는지 보는 함수, 사람에게 보이는 말)
 def _int(v):
@@ -34,7 +35,7 @@ TYPES = {
     "수": (_int, "정수"),
     "글": (lambda v: isinstance(v, str), "글"),
     "글들": (lambda v: isinstance(v, list) and v and all(isinstance(x, str) for x in v), "글 목록"),
-    "인원수": (lambda v: _int(v) or isinstance(v, list) and len(v) == 2 and all(map(_int, v)), "정수. scaling 을 켰을 때만 [혼자일 때, 모두일 때]"),
+    "인원수": (lambda v: _int(v) or isinstance(v, list) and 2 <= len(v) <= MOST and all(map(_int, v)), "정수(혼자일 때의 수. 여럿이면 저절로 는다), 또는 [혼자일 때, 가득 찼을 때], 또는 1명부터 차례로 모두"),
     "수나 없음": (lambda v: v is None or _int(v), "정수, 또는 null"),
     "묶음들": (lambda v: isinstance(v, list) and v and all(isinstance(x, list) and x and all(map(_int, x)) for x in v), "[칸 번호, …] 목록"),
     "자리": (_xy, "[x, y] 타일"),
@@ -57,9 +58,8 @@ TOP = {
     "description": ("글", 1, "", "로비에서 보이는 설명"),
     "concept": ("글", 1, "", "컨셉 한 문장. 맵에는 안 나온다"),
     "choices": ("글들", 1, "2~3개", "플레이어가 계속 하는 고민. 맵에는 안 나온다"),
-    "players": ("수", 1, "1~6", "들어올 수 있는 사람 수"),
-    "aim": ("수", 1, "1~players", "난이도를 맞출 사람 수. 적과 받는 것은 몇 명이 하든 같으니 이보다 적으면 어렵고 많으면 쉽다"),
-    "difficulty": ("글", 1, "easy normal hard brutal", "얼마나 어려운 맵인가. 모의는 이 난이도에 맞는지만 본다"),
+    "players": ("수", 0, "1~6", "들어올 수 있는 사람 수. 안 적으면 가장 많은 6명이다. 더 적게 하려면 bend.players 에 까닭을 적는다"),
+    "difficulty": ("글", 1, "easy normal hard brutal", "얼마나 어려운 맵인가. 혼자, 절반, 가득 찬 인원이 모두 이 난이도에 맞는지 본다"),
     "map": ("표", 1, "", "맵 크기와 타일셋"),
     "map.size": ("크기", 1, "64 96 128 192 256", "맵 크기"),
     "map.tileset": ("수", 1, "0 1 3 4 5 6 7", "타일셋. 바닥 이름은 --tilesets"),
@@ -99,9 +99,10 @@ TOP = {
     "sight": ("표", 1, "", "무엇이 보이나"),
     "sight.mode": ("글", 1, "now been all", "지금 하는 섬만(now), 지나온 섬도(been), 처음부터 모두(all). 죽은 사람도 지금 하는 섬은 본다"),
     "sight.why": ("글", 0, "all 이면 꼭", "처음부터 다 보여야 하는 까닭"),
-    "scaling": ("글", 0, "", "사람 수에 따라 적과 받는 것을 바꾸고 싶을 때만, 사용자가 한 말을 적는다. 적으면 수를 [혼자, 모두] 로, 자리를 [x, y, 몇 명부터] 로 쓸 수 있다"),
+    "scaling": ("참", 0, "true false", "인원 보정. 안 적으면 켜져 있어 사람이 늘수록 나오는 적의 수만 는다. false 면 몇 명이 하든 가득 찼을 때의 수가 나온다"),
     "bend": ("표", 0, "", "뼈대의 검사 가운데 풀 것 → 까닭(사용자가 한 말)"),
     "bend.kinds": ("글", 0, "", "같은 과제가 대부분인 맵"),
+    "bend.players": ("글", 0, "", "사람 자리를 6명보다 적게 두는 까닭"),
     "bend.similar": ("글", 0, "", "예시나 앞서 만든 맵과 일부러 비슷하게"),
     "text": ("표", 1, "", "섬과 상관없는 글"),
     "sounds": ("표", 1, "", "때마다 부를 소리"),
@@ -146,26 +147,30 @@ MISSION = {
     "share": ("글", 0, "seat pick", "hero 가 여럿일 때. 앞사람부터 차례로(seat, 안 적으면 이것), 첫째 것을 받고 발판에서 한 번 바꾸기(pick)"),
     "swaps": ("자리들", 0, "pick 이면 hero 수만큼", "바꾸는 발판. hero 와 같은 차례. 옆에 견본이 선다"),
     "support": ("유닛들", 0, "", "hero 가운데 혼자서는 못 깨는 유닛(메딕 따위). 이것만 남으면 전멸로 본다"),
-    "limit": ("수나 없음", 1, "60~900, 30 단위. null 이면 없음", "제한 시간. shelling 은 버틸 시간. 화면 시계의 숫자다(450 이면 7:30). 시계는 실제보다 1.5배 빨리 줄어 450 이 실제 5분쯤이다. 숨어 버티는 것만 막으니 넉넉히"),
+    "limit": ("수나 없음", 0, "60~900, 30 단위. shelling 이면 꼭", "선택 항목인 제한 시간. 빼면 원본처럼 시계가 없고 모두 죽어야만 진다. 시간에 쫓기는 맵을 바랄 때만 적는다. shelling 은 버틸 시간이라 꼭 적는다. 화면 시계의 숫자다(450 이면 7:30). 시계는 실제보다 1.5배 빨리 줄어 450 이 실제 5분쯤이다"),
     "score": ("표", 0, "skills 가 있으면 꼭", "활약 점수"),
     "score.kill": ("점수", 0, "", "킬 점수가 앞 숫자만큼 쌓일 때마다 뒤 숫자를 받는다. 앞은 적의 destroy_score 에 맞춘다"),
     "score.risk": ("수", 0, "0~3 점", "danger 안에서 버티는 동안 바퀴마다 받는 점수. 잡을 적이 없는 섬은 이것으로만 번다"),
     "danger": ("상자", 0, "", "risk 를 주는 곳. chase·bomber·towers 는 적을 따라다녀 안 적는다"),
-    "squad": ("인원수", 0, "1~4", "한 사람이 받는 유닛 수. 안 적으면 하나"),
-    "target_hp": ("인원수", 0, "10~100 퍼센트", "barrage·chase·raid·recall 에서 목표의 체력. 빼면 100"),
+    "squad": ("수", 0, "1~4", "한 사람이 받는 유닛 수. 안 적으면 하나"),
+    "target_hp": ("수", 0, "10~100 퍼센트", "barrage·chase·raid·recall 에서 목표의 체력. 빼면 100"),
     "text": ("표", 1, "", "섬에 들어갈 때와 졌을 때의 글"),
     "text.title": ("글", 1, "14자까지", "섬 이름"),
     "text.goal": ("글", 1, "34자까지", "할 일 한 줄"),
     "text.tip": ("글", 1, "90자까지", "요령 한두 줄"),
     "text.lost": ("글", 1, "60자까지", "졌을 때, 왜 졌고 다음에 뭘 할지"),
 }
+BOSSES = ("인원수", 0, "1~4", "큰 적의 수. 체력은 사람 수에 따라 안 바뀌고, 여럿이면 하나 더 나온다. 안 적으면 혼자일 때 하나")
 # 종류에만 있는 칸
 EXTRA = {
-    "raid": {"relief": ("표들", 1, "1~4개", "{left: 남은 건물 수, unit: 공중 지원군, count: 수}. 없으면 []"),
+    "raid": {"power": ("자리들", 0, "포토 캐논이면 꼭", "파일런 자리(왼쪽 위). 무적이고, 캐논마다 가로 5, 세로 3타일 안에 하나는 있어야 쏜다"),
+             "relief": ("표들", 1, "1~4개", "{left: 남은 건물 수, unit: 공중 지원군, count: 수}. 없으면 []"),
              "morph": ("유닛들", 0, "Zerg Guardian, Zerg Devourer", "뮤탈리스크가 변태할 수 있는 것")},
-    "towers": {"cost": ("수", 1, "", "터렛 값. 미네랄을 바퀴마다 이만큼으로 채운다")},
-    "kite": {"flow": ("글", 1, "burst drip turns", "적이 나오는 방식. 한꺼번에(burst), 쉬지 않고 하나씩(drip), 물결마다 다른 문에서(turns)"),
-             "gap": ("수", 0, "4~120. drip 이면 꼭", "drip 에서 하나가 나오는 간격(바퀴)"), "mix_count": ("수", 0, "1~20. mix 가 있으면 꼭", "섞여 나오는 적의 수. drip 은 모두 합쳐서, 나머지는 물결마다")},
+    **{k: {"bosses": BOSSES} for k in ("barrage", "brood")},
+    "bomber": {"bosses": BOSSES, "bombs": ("인원수", 0, "1~6", "한 번에 떨구는 수. 안 적으면 혼자일 때 하나")},
+    "towers": {"bosses": BOSSES, "cost": ("수", 1, "", "터렛 값. 미네랄을 바퀴마다 이만큼으로 채운다")},
+    "kite": {"flow": ("글", 0, "burst drip turns", "적이 나오는 방식. 한꺼번에(burst, 안 적으면 이것), 쉬지 않고 하나씩(drip), 물결마다 다른 문에서(turns)"),
+             "gap": ("수", 0, "4~120. drip 이면 꼭", "drip 에서 하나가 나오는 간격(바퀴)"), "mix_count": ("인원수", 0, "1~20. mix 가 있으면 꼭", "섞여 나오는 적의 수. drip 은 모두 합쳐서, 나머지는 물결마다")},
     "shelling": {"drops": ("묶음들", 1, "", "한 번에 터질 칸들(cells 의 번호, 1부터)의 목록. 한 묶음씩 떨어진다"),
                  "order": ("글", 1, "turn random", "묶음을 적은 차례로(turn), 아무거나(random. 8묶음까지)")},
 }
@@ -189,6 +194,8 @@ def load(path: str):
         data = json.load(f, object_pairs_hook=pairs)
     if twice:
         raise ValueError("설계 파일의 형식이 틀렸습니다:\n  - " + "\n  - ".join(twice))
+    if isinstance(data, dict) and "missions" in data:
+        data.setdefault("players", MOST)
     return data
 
 
@@ -217,18 +224,14 @@ def mission_fields(kind: str) -> dict:
     """그 종류의 섬에 적는 칸 전부"""
     spec, out = SPEC[kind], dict(MISSION)
     for k, (least, why) in spec["spots"].items():
-        many = k in ("eggs", "runs", "gates", "guns", "nests", "mouths", "route", "cells", "lanes")
+        many = k in ("eggs", "runs", "gates", "mines", "guns", "nests", "mouths", "route", "cells", "lanes")
         out[k] = ("자리들" if many else "자리", 1, f"{least}개 이상" if many else "", why)
     for k, (low, high, why) in spec["numbers"].items():
-        out[k] = ("인원수" if k in PARTY else "수", 1, f"{low}~{high}", why)
+        out[k] = ("인원수" if k in PARTY.get(kind, {}) else "수", 1, f"{low}~{high}", why)
     out.update(EXTRA.get(kind, {}))
     if kind not in TARGET_HP:
         out.pop("target_hp")
     return out
-
-
-# 사람 수마다 다르게 줄 수 있는 수
-PARTY = ("guns", "spikes", "flee", "count", "foe_hp", "boss_hp", "guards", "shield", "total", "alive")
 
 
 def check(d: dict) -> list[str]:

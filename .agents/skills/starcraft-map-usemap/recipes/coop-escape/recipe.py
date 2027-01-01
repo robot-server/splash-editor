@@ -34,6 +34,7 @@ import likeness  # noqa: E402
 import missions  # noqa: E402
 import rules  # noqa: E402
 import scmap  # noqa: E402
+import unit_facts  # noqa: E402
 import terrain  # noqa: E402
 import tune  # noqa: E402
 from missions import SPEC, placed  # noqa: E402
@@ -90,14 +91,33 @@ def unit_stats() -> dict:
         gun = next((r for r in out.values() if r["id"] == row.get("subunit1") != 228), None)
         if gun:
             row.update({k: gun[k] for k in gun if k.startswith(("ground_", "air_")) and not row[k]})
+    for name in missions.AMMO:               # 캐리어와 리버는 탄에 무기가 있다
+        for kind in ("ground", "air"):
+            gun = unit_facts.gun(name, kind)
+            if gun:
+                out[name].update({f"{kind}_damage": gun["damage"], f"{kind}_hits": gun["hits"], f"{kind}_range": gun["range"], f"{kind}_dmg_type": gun["type"],
+                                  "ground_cooldown": gun["cooldown"], "splash_outer": gun["splash"]})
     for row in out.values():
         row["armed"] = bool(row["ground_damage"] or row["air_damage"])
     return out
 
 
+def unmade(stats: dict) -> set[str]:
+    """트리거의 Create Unit 으로는 안 나오는 유닛. staredit_avail 에 2 가 없는 것과, 이 맵의 검은 땅에는 못 서는 건물
+    (OpenBW 의 trigger_create_unit, can_place_building)."""
+    return {n for n, r in stats.items() if not r["staredit_avail"] & 2 or r["flags"] & 1}
+
+
 def pace(name: str, row: dict) -> float:
     """실제로 달리는 속도(픽셀/프레임). 표에 없는 걷는 유닛은 따로 재어 둔 값을 쓴다."""
-    return UNITS["speed"].get(name, row["speed"] / 256)
+    if name in UNITS["speed"] or row["speed"] > 1:
+        return UNITS["speed"].get(name, row["speed"] / 256)
+    return unit_facts.pace(name) or 0        # 여기 표에 없는 유닛만 공용 표에서 가져온다
+
+
+def rooted(name: str, row: dict) -> bool:
+    """아예 못 걷는 유닛. 설치본 표의 속도 1 은 못 걷는다는 말이 아니라 표에 없다는 말이다."""
+    return not row["speed"] or unit_facts.pace(name) == 0
 
 
 def stuck(kind: str, role: str, name: str, row: dict) -> bool:
@@ -112,13 +132,18 @@ def fits(row: dict, need: dict) -> str:
     if "any" in need:
         return "" if row["name"] in need["any"] else "쓸 수 있는 것은 " + ", ".join(need["any"])
     if row["name"] in need.get("not", []):
-        return "땅에 묻혀야 쏠 수 있다"
-    label = {"flyer": "나는 유닛", "armed": "공격하는 유닛", "ground_range": "지상 사거리", "air_range": "공중 사거리", "ground_damage": "지상 피해", "air_damage": "공중 피해"}
+        name = row["name"]
+        return "떠서 다녀 마인이 못 알아챈다" if name in missions.HOVER else "다른 건물이나 가스에 붙어야 선다" if name in missions.ATTACHED else "땅에 묻혀야 쏠 수 있다" if name == missions.LURKER else "때리면 죽는다"
+    label = {"flyer": "나는 유닛", "armed": "공격하는 유닛", "ground_range": "지상 사거리", "air_range": "공중 사거리", "ground_damage": "지상 피해", "air_damage": "공중 피해", "building": "건물"}
     for key, want in need.items():
         if key == "not":
             continue
         base = key[4:] if key[:4] in ("min_", "max_") else key
-        have = row.get(base) or 0
+        have = row["flags"] & 1 if key == "building" else row.get(base) or 0
+        if key == "splash":                  # 때릴 때 둘레까지 맞나
+            if not row["splash_outer"]:
+                return "둘레를 함께 때리지 않아서"
+            continue
         if key.startswith("min_") and have < want or key.startswith("max_") and have > want:
             return f"{label[base]} {have} (필요: {want} {'이상' if key[1] == 'i' else '이하'})"
         if key == base and bool(have) != want:
@@ -145,11 +170,22 @@ def needs(d: dict) -> set[str]:
     return out
 
 
-def flat(m: dict):
-    """사람 수에 따라 달라지게 적은 칸"""
-    out = [k for k in ("squad", "target_hp", *form.PARTY) if isinstance(m.get(k), list) and k != "guns"]
-    out += ["guns"] * (m["kind"] == "barrage" and isinstance(m.get("guns"), list)) + ["relief.count"] * any(isinstance(w.get("count"), list) for w in m.get("relief", []))
-    return out + [k for k in ("eggs", "guns", "nests") if isinstance(m.get(k), list) and any(isinstance(p, list) and len(p) > 2 for p in m[k])]
+def crowds(d: dict, m: dict) -> list[str]:
+    """사람 수에 따라 바뀌는 것은 나오는 적의 수뿐이고, 사람이 늘 때 줄지 않는다."""
+    who, out = f"missions[{m['id']}]", []
+    rows = [(k, m[k]) for k in missions.PARTY.get(m["kind"], {}) if k in m and k != "relief"] + [("relief", r["count"]) for r in m.get("relief", [])]
+    for key, value in rows:
+        low, high = missions.LIMITS.get(key) or SPEC[m["kind"]]["numbers"][key][:2]
+        counts = [value] if isinstance(value, int) else value
+        if len(counts) not in (1, 2, d["players"]) or any(not low <= v <= high for v in counts) or any(a > b for a, b in zip(counts, counts[1:])):
+            out.append(f"{who}.{key}: {value}. {low}~{high} 의 수 하나, [혼자, 가득], 또는 1명부터 {d['players']}명까지 차례로 적습니다. 사람이 늘 때 줄면 안 됩니다")
+    for key in ("eggs", "guns", "nests", "mines"):
+        extra = [p for p in m.get(key, []) if isinstance(p, list) and len(p) > 2] if isinstance(m.get(key), list) else []
+        if extra and missions.CROWD.get(m["kind"]) != key or any(not 2 <= p[2] <= d["players"] for p in extra):
+            out.append(f"{who}.{key}: [x, y, 몇 명부터] 는 없애야 하는 것({', '.join(f'{k} 의 {v}' for k, v in missions.CROWD.items())})에만 쓰고, 2~{d['players']} 를 적습니다")
+        elif extra and len(m[key]) - len(extra) < SPEC[m["kind"]]["spots"][key][0]:
+            out.append(f"{who}.{key}: 혼자일 때도 {SPEC[m['kind']]['spots'][key][0]}개 이상이어야 합니다")
+    return out
 
 
 def shape(d: dict, stats: dict) -> list[str]:
@@ -171,8 +207,10 @@ def shape(d: dict, stats: dict) -> list[str]:
         bad.append("text.forces: 서로 다른 이름 셋(사람, 표시, 적)을 적으세요")
     bad += [f"sounds.{k}: {v} 는 스타에 없습니다. 쓸 수 있는 것: {', '.join(UNITS['sounds'])}" for k, v in d["sounds"].items() if v not in UNITS["sounds"]]
     bad += [f"keep_closed.{k}: 기술 번호(0~43)와 까닭을 적으세요" for k, v in d["keep_closed"].items() if not k.isdigit() or int(k) > 43 or not v]
-    if not 1 <= d["players"] <= 6 or not 1 <= d["aim"] <= d["players"]:
-        bad.append("players, aim: players 는 1~6(7, 8번은 표시와 적이 씁니다), aim 은 1~players 입니다")
+    if not 1 <= d["players"] <= rules.MOST:
+        bad.append(f"players: 1~{rules.MOST} 입니다. 8번은 적이고, 7번은 적의 가시에 맞아야 하는 알과 섬을 밝히는 리빌러의 주인이라 사람이 못 앉습니다")
+    elif d["players"] < rules.MOST and not d.get("bend", {}).get("players"):
+        bad.append(f"players: {d['players']}명이라 사람 자리가 {rules.MOST - d['players']}개 남습니다. 칸을 지우면 {rules.MOST}명이 됩니다. 사용자가 바라거나 컨셉에 꼭 필요하면 bend.players 에 까닭을 적으세요")
     if len(d["choices"]) < 2 or not d["concept"].strip():
         bad.append("concept, choices: 컨셉과 고민 두 가지 이상을 먼저 적으세요. 넣는 것마다 여기에 비춰 봅니다")
     bad += choices(d) + workshop(d, stats)
@@ -204,6 +242,11 @@ def shape(d: dict, stats: dict) -> list[str]:
         if twin:
             bad.append(f"missions[{m['id']}]: {twin} 과 과제, 유닛, 수가 모두 같습니다. 하나는 바꾸세요")
         bad += one_mission(d, m, stats)
+    still = {missions.laid(m): m["id"] for m in d["missions"] if missions.laid(m)}
+    bad += [f"missions[{m['id']}].units: {u} 은 missions[{still[u]}] 에 미리 놓인 것이라, 이 섬을 떠날 때 함께 지워집니다. 둘 가운데 하나를 바꾸세요"
+            for m in d["missions"] for u in missions.theirs(m) if u in still]
+    counters = {*rules.VARS.values(), *rules.SPARE, rules.GUARD, rules.RANK, rules.FALL, rules.SWAP}
+    bad += [f"missions[{m['id']}].units: {missions.laid(m)} 은 트리거가 수를 세는 데 써서, 부서지면 판이 어긋납니다. 다른 건물을 쓰세요" for m in d["missions"] if missions.laid(m) in counters]
     team = cast(d)
     bad += [f"names.{u}: 빠졌습니다. 맵에 나오는 유닛이라 이름이 필요합니다" for u in sorted(team) if not d["names"].get(u)]
     for part in ("stats", "names"):
@@ -236,12 +279,8 @@ def choices(d: dict) -> list[str]:
         bad.append("revive: ticks 는 24~960 바퀴, lives 는 0~99 입니다")
     if d["sight"]["mode"] not in ("now", "been", "all") or d["sight"]["mode"] == "all" and not d["sight"].get("why"):
         bad.append("sight.mode: now, been, all 가운데 하나입니다. all 은 처음부터 다 보여야 하는 까닭을 sight.why 에 적으세요")
-    if set(d.get("bend", {})) - {"kinds", "similar"}:
-        bad.append("bend: 풀 수 있는 것은 kinds, similar 입니다. 나머지는 놀 수 있는지를 재는 것이거나 이미 칸이 있습니다")
-    if not d.get("scaling"):
-        for m in d["missions"]:
-            if flat(m):
-                bad.append(f"missions[{m['id']}].{', '.join(flat(m))}: 사람 수에 따라 다르게 적었습니다. 몇 명이 하든 같은 것이 기본이니 수 하나만 적으세요. 사용자가 맞춰 달라고 했을 때만 scaling 에 그 말을 적으세요")
+    if set(d.get("bend", {})) - {"kinds", "similar", "players"}:
+        bad.append("bend: 풀 수 있는 것은 kinds, similar, players 입니다. 나머지는 놀 수 있는지를 재는 것이거나 이미 칸이 있습니다")
     return bad
 
 
@@ -259,7 +298,7 @@ def workshop(d: dict, stats: dict) -> list[str]:
             bad += [f"room.units.{role}: 이 맵에서는 쓰이지 않습니다. 지우세요"] * bool(unit)
             continue
         row = stats.get(unit)
-        if not row or row["flyer"] or role == "token" and row["armed"]:
+        if not row or row["flyer"] or role == "token" and row["armed"] or unit in unmade(stats):
             bad.append(f"room.units.{role}: {unit} 은 쓸 수 없습니다. {form.TOP['room.units.' + role][2]} 이어야 합니다")
         elif any(unit in missions.ours(m) + missions.names(m) for m in d["missions"]):
             bad.append(f"room.units.{role}: {unit} 이 섬에도 나옵니다. 섬을 떠날 때 같이 지워지니 다른 유닛을 쓰세요")
@@ -301,15 +340,55 @@ def taste(d: dict) -> list[str]:
     for where, text in [(f"text.{k}", str(v)) for k, v in d["text"].items()] + [(f"missions[{m['id']}].text.{k}", v) for m in d["missions"] for k, v in m["text"].items()]:
         if CLOCKS.search(text):
             tips.append(f"{where}: '{CLOCKS.search(text)[0]}' 는 실제 시간인지 보세요. 화면 시계는 1.5배 빨리 줄어, 제한 시간이면 {{clock}} 으로 적어야 맞습니다")
-    tips += [f"missions[{m['id']}].limit: 제한 시간이 없습니다. 숨어 있으면 판이 안 끝날 수 있습니다" for m in d["missions"] if not m["limit"]]
     if len({tuple(m["size"]) for m in d["missions"]}) * 2 < len(kinds):
         tips.append("missions 의 size: 섬 크기가 거의 같습니다. 일부러 그런 것이 아니면 과제에 맞게 나누세요")
-    if d.get("skills") and not d.get("revive") and not any(p["effect"] == "revive" for p in d["skills"]["pads"]) and not d.get("retry"):
-        tips.append("retry, revive: 안 적어서 한 섬에서 모두 죽으면 바로 끝납니다")
-    for key in ("skills", "retry", "revive", "route"):
-        if key not in d:
-            tips.append(f"{key}: 안 적었습니다. {form.TOP[key][3]}")
-    return tips
+    return tips + strays(d)
+
+
+def strays(d: dict) -> list[str]:
+    """원본과 다르게 고른 것. 사용자가 바랐거나 컨셉에 꼭 필요한지 다시 보라고 알려 준다."""
+    clock = [m["id"] for m in d["missions"] if rules.Rules.timed(m)]
+    rows = [(clock, f"missions 의 limit({', '.join(clock)}): 원본은 시계가 없고 모두 죽어야만 집니다"),
+            (d.get("retry"), "retry: 원본은 한 섬에서 모두 죽으면 그대로 끝입니다"),
+            (d.get("revive"), "revive: 원본은 죽으면 다음 섬까지 구경합니다"),
+            (d.get("route"), "route: 원본은 섬의 차례가 늘 같습니다"),
+            (any(len(missions.heroes(m)) > 1 for m in d["missions"]), "units.hero 목록: 원본은 모두가 같은 유닛을 받습니다"),
+            (not d.get("skills"), "skills 없음: 원본은 점수를 모아 모두 무적과 모두 회복을 삽니다"),
+            (d.get("skills") and {p["effect"] for p in d["skills"]["pads"]} - {"shield", "heal"}, "skills.pads: 원본에서 파는 것은 모두 무적과 모두 회복 둘입니다")]
+    return [f"원본과 다르게 고른 것: {text}" for on, text in rows if on]
+
+
+def tally(d: dict) -> str:
+    """인원 보정이 켜졌는지와, 섬마다 나오는 적의 수"""
+    n, out = d["players"], []
+    for m in d["missions"]:
+        rows = [(k, missions.heads(d, m, k)) for k in missions.PARTY.get(m["kind"], {}) if k != "relief" and (k != "mix_count" or "mix" in m["units"])]
+        rows += [(r["unit"], missions.heads(d, m, "relief", r["count"])) for r in m.get("relief", [])]
+        key = missions.CROWD.get(m["kind"])
+        if key and any(least > 1 for _p, least in missions.stands(d, m[key])):
+            rows.append((key, [sum(least <= k for _p, least in missions.stands(d, m[key])) for k in range(1, n + 1)]))
+        if rows:
+            out.append(f"  {m['id']:<10} " + ", ".join(f"{k} {'·'.join(map(str, v))}" for k, v in rows))
+    head = "켜짐. 사람이 늘면 나오는 적의 수만 늡니다(1명부터 차례로)" if d.get("scaling", True) else "꺼짐. 몇 명이 하든 가득 찼을 때의 수가 나옵니다"
+    return "\n".join([f"인원 보정: {head}", *out])
+
+
+def unsure(d: dict, stats: dict) -> list[str]:
+    """막지는 않지만 모의가 못 재는 것."""
+    out = [f"missions[{m['id']}]({m['kind']}): 난이도를 못 쟀습니다. {missions.UNMEASURED[m['kind']]}. 게임에서 해 보고 {missions.KNOBS[m['kind']][0]} 을 고치세요" for m in d["missions"] if m["kind"] in missions.UNMEASURED]
+    for m in d["missions"]:
+        for role, units_ in m["units"].items():
+            for name in units_ if isinstance(units_, list) else [units_]:
+                if stuck(m["kind"], role, name, stats[name]) and not rooted(name, stats[name]):
+                    out.append(f"missions[{m['id']}].units.{role}: {name} 은 걷는 속도가 표에 없어 난이도를 못 쟀습니다. 마린만큼 걷는다고 보았습니다")
+        for name in {u for _o, u in missions.loaded(m)} | ({missions.LURKER} & set(missions.heroes(m))):
+            out.append(f"missions[{m['id']}]: {name} 은 {unit_facts.rough(name)}. 모의가 힘을 잘 못 재니 게임에서 확인하세요")
+        for name in missions.heroes(m) if m["kind"] == "sweep" else []:
+            row, mine = stats[name], {**stats[missions.MINE], **d["stats"].get(missions.MINE, {})}
+            hit = (row["ground_damage"] * {1: .5}.get(row["ground_dmg_type"], 1) - mine["armor"] / 2) * max(1, row["ground_hits"])
+            if hit < mine["hp"]:
+                out.append(f"missions[{m['id']}].units.hero: {name} 은 마인을 한 발에 못 잡습니다(작은 몸에 {hit:.0f}, 마인 체력 {mine['hp']}). 둘이 함께 쏴야 합니다")
+    return out
 
 
 def one_mission(d: dict, m: dict, stats: dict) -> list[str]:
@@ -325,32 +404,34 @@ def one_mission(d: dict, m: dict, stats: dict) -> list[str]:
         bad.append(f"{who}.support: hero 목록 가운데 첫째가 아닌 것만 적습니다. 첫째는 혼자서도 깰 수 있는 유닛이어야 합니다(혼자 하면 그것을 받습니다)")
     if len(men) > 1 and m["kind"] in ("storm", "brood", "recall", "minelay", "towers"):
         bad.append(f"{who}.units.hero: {m['kind']} 는 그 유닛의 기술로 푸는 과제라 한 가지만 됩니다")
-    if m.get("share", "seat") not in ("seat", "pick") or m.get("share") == "pick" and (len(set(men)) != len(men) or len(m.get("swaps", [])) != len(men) or rules.squad(m, 2) != [1, 1]):
+    if m.get("share", "seat") not in ("seat", "pick") or m.get("share") == "pick" and (len(set(men)) != len(men) or len(m.get("swaps", [])) != len(men) or m.get("squad", 1) != 1):
         bad.append(f"{who}.share: pick 이면 서로 다른 hero 를 적고, swaps 를 hero 수만큼, squad 는 1 로 두세요")
     for role, row in spec["roles"].items():
         want, what = row[:2]
         for name in men if role == "hero" else [m["units"][role]] if role in m["units"] else []:
             why = "" if name in aides and name in stats else fits(stats[name], want) if name in stats else "없는 유닛"
-            if name in UNITS["never"]:
+            if name in UNITS["never"] and name not in want.get("any", []):
                 why = UNITS["never"][name]
-            elif not why and stuck(m["kind"], role, name, stats[name]):
-                why = "움직이는 속도가 표에 없어 난이도를 못 잰다"
+            elif not why and stuck(m["kind"], role, name, stats[name]) and rooted(name, stats[name]):
+                why = "걷지 못한다"
+            if not why and name in unmade(stats) and name != missions.laid(m):
+                why = "트리거로 만들어도 게임에 안 나온다"
             if why:
                 bad.append(f"{who}.units.{role}: {name} 을 쓸 수 없습니다({why}). 이 자리는 {what} 입니다. 고를 것은 --units {m['kind']}")
     mine = {*men, *([m["units"]["helper"]] if "helper" in m["units"] else [])}
     if mine & set(missions.theirs(m)):
         bad.append(f"{who}.units: 사람과 적이 같은 유닛이면 구별이 안 되고 섬을 떠날 때 함께 지워집니다")
     for name, (low, high, what) in spec["numbers"].items():
-        for v in m[name] if isinstance(m[name], list) else [m[name]]:
-            if not low <= v <= high:
-                bad.append(f"{who}.{name}: {v}. {low}~{high} 로 하세요 ({what})")
-    for v in m["target_hp"] if isinstance(m.get("target_hp"), list) else [m.get("target_hp", 100)]:
+        if name not in missions.PARTY.get(m["kind"], {}) and not low <= m[name] <= high:
+            bad.append(f"{who}.{name}: {m[name]}. {low}~{high} 로 하세요 ({what})")
+    bad += crowds(d, m)
+    for v in [m.get("target_hp", 100)]:
         if not 10 <= v <= 100:
             bad.append(f"{who}.target_hp: {v}. 10~100 퍼센트입니다. 더 단단하게 하려면 stats 의 hp 를 올리세요")
     for k, most in (("title", 14), ("goal", 34), ("tip", 90), ("lost", 60)):
         if not m["text"][k].strip() or len(m["text"][k]) > most:
             bad.append(f"{who}.text.{k}: 비었거나 {most}자를 넘습니다({len(m['text'][k])}자). 싸우면서 읽을 글이라 짧아야 합니다")
-    if not all(1 <= v <= 4 for v in rules.squad(m, d["players"])):
+    if not 1 <= m.get("squad", 1) <= 4:
         bad.append(f"{who}.squad: 한 사람이 받는 유닛 수는 1~4 입니다")
     cw, ch = m["size"]
     keys = [(k, *row) for k, row in spec["spots"].items()] + ([("swaps", 1, "바꾸는 발판")] if "swaps" in m else [])
@@ -361,8 +442,8 @@ def one_mission(d: dict, m: dict, stats: dict) -> list[str]:
         for p in m[key] if many else [m[key]]:
             if not (1 <= p[0] <= cw - 2 and 1 <= p[1] <= ch - 2):
                 bad.append(f"{who}.{key}: {p} 가 섬 상자({cw}x{ch}) 밖입니다. 좌표는 섬의 왼쪽 위에서 잽니다")
-    if m["limit"] is None and m["kind"] == "shelling" or m["limit"] and (not 60 <= m["limit"] <= 900 or m["limit"] % 30):
-        bad.append(f"{who}.limit: {m['limit']}. 화면 시계의 숫자로 60~900, 30 단위입니다(360 은 6:00, 실제로는 4분쯤). 없애려면 null, shelling 은 버틸 시간이라 꼭 적습니다")
+    if m.get("limit") is None and m["kind"] == "shelling" or m.get("limit") and (not 60 <= m.get("limit") <= 900 or m.get("limit") % 30):
+        bad.append(f"{who}.limit: {m.get('limit')}. 화면 시계의 숫자로 60~900, 30 단위입니다(360 은 6:00, 실제로는 4분쯤). 없애려면 칸을 지우세요. shelling 은 버틸 시간이라 꼭 적습니다")
     if d.get("skills"):
         s = m.get("score", {})
         if not ("kill" in s and s["kill"][1] > 0 or s.get("risk")) or m["kind"] in ("shelling", "run", "bait") and not s.get("risk"):
@@ -382,12 +463,15 @@ def special(m: dict, who: str, stats: dict, d: dict) -> list[str]:
 
     def hp(name):
         return {**stats[name], **d["stats"].get(name, {})}["hp"]
+    for p, _ in placed(m["mines"]) if k == "sweep" else ():
+        if far(p, m["start"]) < 7:
+            bad.append(f"{who}.mines: {p} 가 시작 자리에서 {far(p, m['start']):.0f}타일입니다. 7타일 넘게 떼세요. 나오는 자리에서 가만히 있어도 튀어나옵니다")
     foes = [m[x] for x in ("den", "nest") if x in m] + [p[:2] for x in ("gates",) for p in m.get(x, [])]
     for p in foes:
         if far(p, m["start"]) < 6:
             bad.append(f"{who}.start: 적 자리 {p} 가 시작 자리에서 {far(p, m['start']):.0f}타일입니다. 6타일 넘게 떼세요. 풀리자마자 맞습니다")
     if k == "bait":
-        low = min(rules.scale(m["spikes"], d["players"])) * 20
+        low = missions.heads(d, m, "spikes")[0] * 20
         if low < hp(m["units"]["target"]):
             bad.append(f"{who}.spikes: 가시 피해가 {low} 인데 알 체력은 {hp(m['units']['target'])} 입니다. 알이 매 바퀴 회복하므로 한 번에 깨져야 합니다")
         for p, _ in placed(m["eggs"]):
@@ -403,14 +487,24 @@ def special(m: dict, who: str, stats: dict, d: dict) -> list[str]:
         relief = m.get("relief", [])
         if any(r["left"] >= len(m["guns"]) or not stats.get(r["unit"], {}).get("flyer") for r in relief):
             bad.append(f"{who}.relief: unit 은 공중 유닛이고, left 는 건물 수보다 작아야 합니다")
+        bad += [f"{who}.relief: {r['unit']} 은 트리거로 만들어도 게임에 안 나옵니다" for r in relief if r["unit"] in unmade(stats)]
         if set(m.get("morph", [])) - set(missions.MORPHS) or m.get("morph") and missions.heroes(m) != ["Zerg Mutalisk"]:
             bad.append(f"{who}.morph: 뮤탈리스크일 때 {', '.join(missions.MORPHS)} 중에서 고릅니다")
+    cannons = k == "raid" and m["units"]["gun"] == "Protoss Photon Cannon"
+    if cannons and any(not any(abs(p[0] - q[0]) <= 5 and abs(p[1] - q[1]) <= 3 for q in m.get("power", [])) for p, _ in placed(m["guns"])):
+        bad.append(f"{who}.power: 포토 캐논은 파일런이 가까이 있어야 쏩니다. 캐논마다 가로 5, 세로 3타일 안에 파일런 자리를 적으세요")
+    if "power" in m and not cannons:
+        bad.append(f"{who}.power: units.gun 이 Protoss Photon Cannon 일 때만 적습니다")
+    for role in ("foe", "mix", "bomb", "boss", "target") if k not in ("unseen", "storm") else ():
+        if role in m["units"] and stats[m["units"][role]].get("permanent_cloak"):
+            bad.append(f"{who}.units.{role}: {m['units'][role]} 은 늘 숨어 있는데 볼 수단이 없어 못 잡습니다. 숨은 적을 잡는 섬은 unseen 입니다")
     if k == "towers" and far(*m["route"]) < 12:
         bad.append(f"{who}.route: 두 끝은 12타일 넘게 떼세요. 앞질러 지을 거리가 있어야 합니다")
     if k == "kite":
-        if m["flow"] not in missions.FLOWS or (m["flow"] == "drip") != ("gap" in m) or not 4 <= m.get("gap", 4) <= 120:
+        flow = m.get("flow", "burst")
+        if flow not in missions.FLOWS or (flow == "drip") != ("gap" in m) or not 4 <= m.get("gap", 4) <= 120:
             bad.append(f"{who}.flow: {', '.join(missions.FLOWS)} 가운데 하나입니다. drip 이면 gap(4~120 바퀴)을 적고, 아니면 지우세요")
-        if ("mix" in m["units"]) != ("mix_count" in m) or not 1 <= m.get("mix_count", 1) <= 20:
+        if ("mix" in m["units"]) != ("mix_count" in m):
             bad.append(f"{who}.mix_count: units.mix 와 함께 적습니다. 1~20 입니다")
     for role in ("mark", "foe") if k in ("shelling", "run") else ():
         if role in m["units"] and stats[m["units"][role]].get("permanent_cloak"):
@@ -455,6 +549,7 @@ def cast(d: dict) -> set[str]:
         out |= set(missions.names(m)) | set(missions.makes(m)) | {r["unit"] for r in m.get("relief", [])}
         if m["kind"] in missions.BUILDINGS and (m["kind"] != "raid" or m.get("morph")):
             out.add(missions.BUILDINGS[m["kind"]])
+        out |= {missions.PYLON} if m.get("power") else set()
         out |= {"brood": {missions.LURKER_EGG}, "minelay": {missions.MINE}, "raid": {missions.COCOON} if m.get("morph") else set()}.get(m["kind"], set())
     return out
 
@@ -510,9 +605,10 @@ class Say:
         table = {**self.base, "number": number, "left": left}
         if mission:
             table.update({r: "·".join(self.d["names"][x] for x in dict.fromkeys(u if isinstance(u, list) else [u])) for r, u in mission["units"].items()})
-            table.update({k: v for k, v in mission.items() if isinstance(v, int) and k != "limit"})
-            if mission["limit"]:
-                table["clock"] = f"{mission['limit'] // 60}:{mission['limit'] % 60:02d}"
+            # 사람 수마다 다른 적의 수는 글에 못 적는다. {count} 는 늘 섬의 수다
+            table.update({k: v for k, v in mission.items() if isinstance(v, int) and k != "limit" and k not in missions.PARTY.get(mission["kind"], {})})
+            if mission.get("limit"):
+                table["clock"] = f"{mission.get('limit') // 60}:{mission.get('limit') % 60:02d}"
             table.update({k: self.fill(v, table, f"{mission['id']}.{k}") for k, v in {**mission["text"], **tune.words(self.d, mission)}.items()})
         more = tune.option(self.d) if key == "objectives" else None
         return self.fill(self.d["text"][key] + ("\n\n" + more["objectives"] if more else ""), table, key)
@@ -547,10 +643,10 @@ def mission_boxes(m: dict, players: int) -> dict[str, tuple]:
     for key, size in (("den", 3), ("nest", 3), ("well", 2), ("gate", 3)):
         if key in m:
             out[key] = box(m[key], size)
-    for key, name, size in (("eggs", "egg", 2), ("runs", "run", 3), ("gates", "gate", 3), ("route", "route", 3), ("mouths", "mouth", 3)):
+    for key, name, size in (("eggs", "egg", 2), ("runs", "run", 3), ("gates", "gate", 3), ("mines", "mine", 1), ("route", "route", 3), ("mouths", "mouth", 3)):
         out.update({f"{name}{i}": box(p, size) for i, (p, _) in enumerate(placed(m.get(key, [])), 1)})
     for key, name in (("guns", "gun"),) if k == "raid" else (("nests", "nest"),):
-        out.update({f"{name}{i}": (p[0], p[1], 2, 2) for i, (p, _) in enumerate(placed(m.get(key, [])), 1)})
+        out.update({f"{name}{i}": (p[0], p[1], *foot(m)) for i, (p, _) in enumerate(placed(m.get(key, [])), 1)})
     out.update({f"eye{i}": (x - .5, y - .5, 1, 1) for i, (x, y) in enumerate(missions.eyes(m), 1)})
     out.update({f"swap{i}": box(p, 3, 2) for i, p in enumerate(m.get("swaps", []) if m.get("share") == "pick" else [], 1)})
     if k == "shelling":
@@ -591,8 +687,16 @@ def locations(d: dict) -> dict[str, tuple]:
     return out
 
 
+def foot(m: dict) -> tuple[int, int]:
+    """미리 놓는 것이 차지하는 타일"""
+    if missions.LAID[m["kind"]][1] == "eggs":
+        return 1, 1
+    row = unit_facts.table()[missions.laid(m)]
+    return row["place_w"], row["place_h"]
+
+
 def fixed_units(d: dict) -> list[tuple[str, float, float, int, bool]]:
-    """미리 놓는 것: (유닛, 픽셀 x, y, 주인, 무적). 좌표는 가운데다. 알, 굴, 방공 건물은 섬에 들어갈 때 트리거가 세운다."""
+    """미리 놓는 것: (유닛, 픽셀 x, y, 주인, 무적). 좌표는 가운데다. 알, 굴, 방공 건물은 트리거로 못 만드는 것이라 여기서 놓는다."""
     out, room, sign = [], d.get("room", {}), dict(zip(marks(d), BEACONS))
 
     def put(name, origin, p, owner, safe=True, w=1, h=1):
@@ -607,6 +711,12 @@ def fixed_units(d: dict) -> list[tuple[str, float, float, int, bool]]:
     for name, p, spot in halls:
         put(name, room["at"], spot, p, True, *missions.FOOT[name])
     for m in d["missions"]:
+        if missions.laid(m):                 # 알은 가시에 맞아야 하니 처음부터 무적이 아니다. 건물은 섬에 들어갈 때 푼다
+            _role, key, owner = missions.LAID[m["kind"]]
+            for p, _least in placed(m[key]):
+                put(missions.laid(m), m["at"], p, int(owner[-1]), owner == rules.SYSTEM, *foot(m))
+            for spot in m.get("power", []):
+                put(missions.PYLON, m["at"], spot, 8, True, 2, 2)
         for key, mark in (("well", "well"), ("exit", "exit")):
             if key in m and mark in sign:
                 put(sign[mark], m["at"], m[key], 7)
@@ -655,9 +765,10 @@ def buttons(cli, d: dict, stats: dict) -> None:
         cli.edit("upgrade", "set", cli.path, str(u), "--start-level", "0", "--max-level", "0")
     can = {stats[u]["id"] for m in d["missions"] for u in missions.makes(m)}
     # 스캐럽이 막힌 주인의 리버는 게임에서 트리거로 채워지지 않았다. 리버 자체는 막혀 있어도 된다.
-    feeds = [rules.SYSTEM.split()[-1]] if any(m["kind"] == "barrage" for m in d["missions"]) else []
+    need = {(rules.SYSTEM, missions.AMMO[m["units"]["gun"]][0]) for m in d["missions"] if m["kind"] == "barrage"} | {(o, missions.AMMO[u][0]) for m in d["missions"] for o, u in missions.loaded(m)}
     for u in range(228):
-        who = ",".join([people] * (u in can) + feeds * (u == SCARAB)) or "none"
+        balls = [people if o == rules.TEAM else o.split()[-1] for o, ball in sorted(need) if stats[ball]["id"] == u]
+        who = ",".join([people] * (u in can) + balls) or "none"
         cli.edit("unitdef", "set", cli.path, str(u), "--buildable", who, "--uses-default", "none")
 
 
@@ -685,18 +796,26 @@ def survey(d: dict) -> tuple[list[str], list[str]]:
         return faults, terrain.looks(cli, scmap, d)
 
 
-def armed(path: str) -> list[str]:
-    """저장한 맵에서 러커를 만드는 트리거와 리버를 채우는 트리거를 찾아, 게임에서 정말 쏠지 바이트로 본다.
+def armed(path: str, stats: dict) -> list[str]:
+    """저장한 맵에서 안 나오는 유닛을 만드는 트리거, 러커를 만드는 트리거와 리버를 채우는 트리거를 찾아, 게임에서 정말 쏠지 바이트로 본다.
 
     트리거의 프리셋 번호 M 은 1부터라 게임은 UPRP 의 M-1 자리를 읽는다."""
     chk = compare_maps.load(path)
     trig, uprp, tech, bad = chk["TRIG"], chk["UPRP"], chk["PTEx"], set()
+    load_ = {stats[n]["id"]: stats[ball]["id"] for n, (ball, _k) in missions.AMMO.items()}
+    ghosts = {stats[n]["id"]: n for n in unmade(stats)}
     may_make = chk["PUNI"]                                 # 플레이어마다 228칸 x 12, 기본값 228칸, 기본값을 쓰는지 228칸 x 12
     for a in (t + 320 + 32 * i for t in range(0, len(trig), 2400) for i in range(64)):
         owner, m, unit, kind = struct.unpack_from("<IIHB", trig, a + 16)
-        if kind == 53 and unit in (81, 83):                # Modify Unit Hanger Count, 리버
-            if owner > 11 or not may_make[(13 + owner) * 228 + SCARAB] and not may_make[owner * 228 + SCARAB]:
-                bad.add(f"리버를 채우는 P{owner + 1} 에게 스캐럽 생산이 막혀 있습니다. 리버가 채워지지 않아 쏘지 못합니다")
+        if kind in (11, 44) and unit in ghosts:            # Create Unit. 건물은 크립이 없거나 주인이 안 가 본 땅이면 못 선다
+            bad.add(f"{ghosts[unit]} 은 트리거로 만들어도 게임에 안 나옵니다. 미리 놓아야 합니다")
+        if kind == 53 and unit in load_:                   # Modify Unit Hanger Count
+            word, ball = ("리버", "스캐럽") if load_[unit] == SCARAB else ("캐리어", "인터셉터")
+            for p in range(12) if owner > 11 else [owner]:      # 세력이면 사람마다 본다
+                if owner > 11 and chk["OWNR"][p] != 6:
+                    continue
+                if not may_make[(13 + p) * 228 + load_[unit]] and not may_make[p * 228 + load_[unit]]:
+                    bad.add(f"{word}를 채우는 P{p + 1} 에게 {ball} 생산이 막혀 있습니다. {word}가 채워지지 않아 쏘지 못합니다")
         if (kind, unit) != (11, 103):                      # Create Unit with Properties, 러커
             continue
         valid, on = (struct.unpack_from("<H", uprp, 20 * (m - 1) + k)[0] & 2 if 1 <= m <= 64 else 0 for k in (0, 14))
@@ -732,7 +851,7 @@ def reread(cli, d: dict, stats: dict, where: dict, fixed: list, extra: str = "")
     want, have = [row for rows in tune.memory(d, stats) for row in rows] + tune.read(rules.fill(extra, d)), tune.read(cli.trigger_text())
     if sorted(want) != sorted(have):
         bad.append(f"options: EUD 로 적을 칸은 {len(want)}개인데 맵에는 {len(have)}개이거나 값이 다릅니다")
-    return bad + armed(cli.path)
+    return bad + armed(cli.path, stats)
 
 
 def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_objects: dict | None = None, draft_only: bool = False) -> list[str]:
@@ -851,10 +970,11 @@ def units(kind: str) -> str:
     if kind not in SPEC:
         raise ValueError(f"모르는 과제 {kind}. 쓸 수 있는 것: {', '.join(SPEC)}")
     out = [f"{kind}: {SPEC[kind]['what']}", "    (속도 픽셀/프레임, 사거리 타일, 간격 프레임. 피해·속도는 바꿀 수 없다. 사거리와 간격은 선택 항목 eud_islands 로만 바꾼다)"]
+    ghosts = unmade(unit_stats())
     for role, (want, what, *_free) in SPEC[kind]["roles"].items():
         out.append(f"  {role}: {what}")
         for name, row in unit_stats().items():
-            if fits(row, want) or name in UNITS["never"] or row["id"] > 105 and "any" not in want or not row["hp"] or stuck(kind, role, name, row):
+            if fits(row, want) or name in UNITS["never"] and "any" not in want or row["id"] > 105 and not {"any", "building"} & set(want) or name in ghosts and missions.LAID.get(kind, ("",))[0] != role or not row["hp"] or stuck(kind, role, name, row) and rooted(name, row):
                 continue
             speed = pace(name, row)
             guns = [f"{ko} {row[k + '_damage']}x{max(1, row[k + '_hits'])} 사거리 {row[k + '_range'] / 32:.0f}" for k, ko in (("ground", "지상"), ("air", "공중")) if row[k + "_damage"]]
@@ -942,7 +1062,7 @@ def make(args) -> None:
         table = balance.measure(d, stats, args.games or 24)
         print(balance.report(d, table), flush=True)
         groups["난이도"], more = balance.judge(d, table)
-        tips = (taste(d) if not groups["구성"] else []) + more
+        tips = (taste(d) + unsure(d, stats) if not groups["구성"] else []) + more
     except (KeyError, TypeError, IndexError, ZeroDivisionError, StopIteration, ValueError) as e:
         if not groups["구성"] and not groups["선택 항목"]:
             raise
@@ -956,6 +1076,8 @@ def make(args) -> None:
         groups["지형"] = [f"구성이 틀려 재지 못했습니다({e})"]
     if tips:
         print("알림 (거절은 아닙니다)\n  - " + "\n  - ".join(tips), flush=True)
+    if not groups["구성"]:
+        print(tally(d))
     failed = Refused(groups)
     extra = ""
     if args.extra_triggers:
@@ -965,8 +1087,11 @@ def make(args) -> None:
     if failed.faults:
         if args.draft and args.out:
             path = args.out[:-4] + "-draft.scx"
-            build(path, d, stats, extra, more, draft_only=True)
-            print(f"검사에 떨어졌습니다. 눈으로만 볼 맵: {path}")
+            try:
+                build(path, d, stats, extra, more, draft_only=True)
+                print(f"검사에 떨어졌습니다. 눈으로만 볼 맵: {path}")
+            except (KeyError, TypeError, IndexError) as e:      # 빠진 칸이 있으면 초안도 못 만든다. 무엇이 빠졌는지는 거절에 있다
+                print(f"빠진 칸이 있어 볼 맵도 만들지 못했습니다({e})", file=sys.stderr)
         raise failed
     if args.check or not args.out:
         print("모두 통과했습니다")
