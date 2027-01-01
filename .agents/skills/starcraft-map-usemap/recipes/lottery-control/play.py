@@ -6,10 +6,19 @@ P1 부터 P8 까지, 저마다 위에서 아래로 트리거를 돌린다.
 from __future__ import annotations
 
 import collections
+import functools
 import random
 import re
 
+import fight
+
 CYCLE = 31 / 23.8                               # 트리거가 한 바퀴 도는 초
+
+
+@functools.lru_cache(maxsize=1)
+def never() -> set[str]:
+    """트리거로 만들어도 안 나오는 유닛."""
+    return {u for u, row in fight.dat().items() if not row["staredit_avail"] & 2}
 
 
 def inside(spot: str, where: str) -> bool:
@@ -45,7 +54,7 @@ class World:
         self.switches, self.spent, self.done = {}, set(), {}
         self.now, self.timer, self.says, self.goal = 0., 0, [], {}
         self.order = [*self.humans, 8]
-        self.buildings = {*buildings, "Map Revealer"}       # "Men" 에 안 드는 것
+        self.buildings = {*buildings, "Map Revealer", "Protoss Pylon", "Protoss Photon Cannon", "Terran Bunker", "Terran Missile Turret", "Zerg Creep Colony", "Zerg Sunken Colony"}       # "Men" 에 안 드는 것
         for p in self.humans:
             self.units[p].append(["Map Revealer", f"start {p if lanes else 1}"])
 
@@ -89,6 +98,8 @@ class World:
     # --- 하기 ---
     def do(self, name, a, me) -> None:
         change = lambda old, how, n: max(0, {"Set To": n, "Add": old + n, "Subtract": old - n}[how])
+        if name.startswith("Create Unit") and a[1] in never():
+            return                              # 게임은 이런 유닛을 만들라는 동작을 그냥 넘긴다
         if name in ("Create Unit", "Create Unit with Properties"):
             for p in self.who(a[0], me):
                 self.units[p] += [[a[1], a[3]] for _ in range(int(a[2]))]

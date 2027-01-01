@@ -10,12 +10,14 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.append(os.path.join(HERE, "..", "..", "scripts"))
 import scmap  # noqa: E402
+import unit_facts  # noqa: E402
 
 DT, FPS = 6, 23.8                               # 한 걸음의 프레임 수. 가장 빠름에서 1초 = 23.8프레임
 LIMIT = 420 * FPS                               # 이보다 길어지면 거기서 끊고 남은 것으로 센다
@@ -23,13 +25,64 @@ LIMIT = 420 * FPS                               # 이보다 길어지면 거기�
 FACTOR = {0: (1, 1, 1, 1), 1: (1, .5, .75, 1), 2: (1, 1, .5, .25), 3: (1, 1, 1, 1), 4: (1, 1, 1, 1)}
 NOTICE = 288                                    # 순찰하던 적이 사람을 무는 거리(픽셀)
 CLOCK = 15.5                                    # 화면 시계의 숫자 1 이 줄어드는 프레임
-MOST = 14                                       # 한 종류를 이만큼 모아도 못 이기면 쓸모없는 것으로 본다
+MOST = 64                                       # 한 유닛을 몇 기까지 모아 재나. 네 명에 맞춘 적은 16기로는 못 재는 유닛이 많다
 
 
 @functools.lru_cache(maxsize=1)
 def facts() -> dict:
+    """모든 유닛의 사실. 표에 적은 유닛은 적은 값 그대로, 없는 유닛은 공용 표(unit_facts)에서 가져온다."""
     with open(os.path.join(HERE, "data", "units.json"), encoding="utf-8") as f:
-        return json.load(f)["units"]
+        got = json.load(f)
+    return {**got["units"], **{u: derive(u, got["more"].get(u, {})) for u in dat() if u not in got["units"]}}
+
+
+def derive(name: str, more: dict) -> dict:
+    """표에 없는 유닛 하나. pull 이나 foe 가 False 면 why 가 그 까닭이다."""
+    row, walk, arms = dat()[name], unit_facts.pace(name), [unit_facts.gun(name, k) for k in ("ground", "air")]
+    out = {"ko": re.sub(r"^(Terran|Zerg|Protoss) ", "", name), "speed": [walk or 0, unit_facts.pace(name, True) or 0], "loaned": True, **more}
+    why = unit_facts.limits(name)
+    if unit_facts.building(name):
+        out["building"] = True
+        why.append("트리거로 만든 건물은 그 자리에 유닛이 있거나 크립이나 힘이 없으면 안 나옵니다. 일꾼이 짓게 하세요(build)")
+    elif walk is None:
+        why.append("움직이거나 싸우는 유닛이 아닙니다")
+    if why:
+        return {**out, "pull": False, "foe": False, "why": ". ".join(why)}
+    if not walk:
+        out.update(pull=False, why="제자리에서 못 움직입니다")
+    if name in unit_facts.FASTER:
+        out["up"] = [unit_facts.FASTER[name]]
+    if arms[1]:
+        out["air_cd"] = arms[1]["cooldown"]
+    if name in unit_facts.AMMO:                 # 탄은 트리거가 채운다. 인터셉터는 여덟 대가 함께 쏘는 것으로 본다
+        g, child = arms[0], unit_facts.AMMO[name]
+        flock = child == "Protoss Interceptor"
+        out.update(child=child, hangar=8 if flock else 5, air=flock, gun=[g["damage"], 8 if flock else 1, g["type"], g["cooldown"], g["range"], 0 if flock else 40])
+    if name in unit_facts.DIES:
+        out["burst"] = True
+    if row["spellcaster"]:
+        out["energy"] = 80
+    if not any(arms) and "spell" not in out and not out.get("builder"):
+        out["support"] = True                   # 혼자서는 적을 못 잡는다
+    if row["permanent_cloak"]:
+        out["hidden"] = True
+    if "foe" not in out and (told := "탐지기가 있어야 보입니다" if row["permanent_cloak"] else "마법이 어림에 없습니다" if row["spellcaster"] and not any(arms)
+                             else unit_facts.rough(name) if name in unit_facts.DIES else None):
+        out["foe"] = told
+    return out
+
+
+def hits(name: str, flyer: int, mine: bool = False) -> bool:
+    """이 유닛이 땅(0)이나 하늘(1)에 있는 것을 때릴 수 있나. 피해를 주거나 뺏는 마법(7 이레디에잇, 13 브루들링, 15 플레이그, 19 스톰, 27 마인드 컨트롤)도 친다."""
+    if {7, 13, 15, 19, 27}.intersection(facts()[name].get("tech", ())):
+        return True
+    return not (mine and facts()[name].get("builder")) and unit_facts.gun(name, "air" if flyer else "ground") is not None
+
+
+def touch(mine: str, foe: str) -> bool:
+    """둘 가운데 하나라도 상대를 때릴 수 있나. 아니면 둘만 남았을 때 싸움이 안 끝난다."""
+    air = lambda u: bool(dat()[u]["flyer"])
+    return hits(mine, air(foe), True) or hits(foe, air(mine))
 
 
 @functools.lru_cache(maxsize=1)
@@ -75,7 +128,7 @@ def shots(name: str, stats: dict) -> dict[int, tuple[int, int]]:
 class One:
     """유닛 하나. mine 이면 사람 것이라, 잠그지 않은(off) 속업·사업·기술이 끝나 있다."""
     __slots__ = ("name", "hp", "sh", "full", "armor", "size", "r", "flyer", "speed", "ground", "air", "melee", "x", "y",
-                 "cd", "aim", "busy", "hot", "spell", "drug", "stim", "dig", "burst", "bounce", "locked", "worth", "reach", "mine")
+                 "cd", "aim", "busy", "hot", "spell", "drug", "stim", "dig", "burst", "bounce", "locked", "worth", "reach", "mine", "built")
 
     def __init__(self, name: str, mine: bool, stats: dict, ups: dict, off: tuple = ((), ()), left: float = 1.):
         row, f = dat()[name], facts()[name]
@@ -91,9 +144,12 @@ class One:
         self.r = sum(row["body"]) / 4
         self.speed = f["speed"][side]
         self.ground, self.air = self.guns(row, f, mine and not slow, ups, shots(name, stats))
+        self.built = f.get("building", False)   # 지은 건물. 이것만 남으면 진 것이다
+        if f.get("builder") and mine:                    # 일꾼은 싸우지 않고 뒤에 있는 것으로 본다
+            self.ground = self.air = None
         self.reach = max((g[4] for g in (self.ground, self.air) if g), default=0)
         self.melee = self.reach <= 40
-        self.cd, self.aim, self.busy, self.hot, self.locked = 0, None, 0, False, False
+        self.cd, self.aim, self.busy, self.hot, self.locked = 0, None, 0, False, 0
         self.spell = f.get("spell") if mine and not dumb else None
         self.drug, self.stim = mine and not dumb and f.get("drug", False), 0
         self.dig = f.get("dig") if mine and not dumb else None
@@ -132,11 +188,11 @@ def hurt(foe: One, damage: float, kind: int, times: int = 1) -> None:
 
 def magic(me: One, foes: list, mates: list) -> bool:
     """마법 한 번. 썼으면 참."""
-    near = [f for f in foes if math.hypot(f.x - me.x, f.y - me.y) < 288 and not f.locked]
+    near = [f for f in foes if math.hypot(f.x - me.x, f.y - me.y) < 288 and f.locked <= 0]
     if me.spell == "lock":
         near = [f for f in near if dat()[f.name]["mechanical"]]
         if near:
-            max(near, key=lambda f: f.worth).locked = True
+            max(near, key=lambda f: f.worth).locked = 1048     # 프레임. 44초쯤 뒤에 풀린다
     elif near and me.spell == "mind":
         prey = max(near, key=lambda f: f.worth)
         foes.remove(prey)
@@ -202,18 +258,24 @@ def fight(mine: list, waves: list[dict], seed: int, hand: float, place: dict | N
             break
         if t % 300 == 0 and not more and not any(u.reach or u.spell for u in sides[0]):
             break                               # 남은 것이 메딕뿐이다
+        if not more and sides[1] and not todo and all(u.built for u in sides[0]) and all(id(u) in stay or not u.speed for u in sides[1]) and t > 300 \
+                and not any(u.hot for u in sides[1]):
+            break                               # 포토 캐논뿐인데 적이 다가오지 않는다
         t += DT
         if more and t % 30 == 0:
             fresh = more(remains(), sides[0])
             sides[0] += enter(fresh or (), 0., 0., True)
-            if fresh is None and not sides[0]:
-                break                           # 유닛도 복권도 없다
+            if fresh is None and all(u.built or not todo and not u.spell and not any((u.air if f.flyer else u.ground) or (f.air if u.flyer else f.ground) for f in sides[1]) for u in sides[0]):
+                break                           # 유닛도 복권도 없다. 건물이나, 적과 서로 못 때리는 유닛만 남아도 진다
         for k in (0, 1) if rng.random() < .5 else (1, 0):
             army, others = sides[k], sides[1 - k]
             for u in others:
                 u.busy = 0
             for me in tuple(army):
-                if me.hp <= 0 or me.locked:
+                if me.hp <= 0:
+                    continue
+                if me.locked > 0:
+                    me.locked -= DT
                     continue
                 if not others:
                     break
@@ -227,7 +289,7 @@ def fight(mine: list, waves: list[dict], seed: int, hand: float, place: dict | N
                 aim = me.aim
                 x, y = me.x, me.y
                 if aim is None or aim.hp <= 0 or aim not in others or (t // DT) % 4 == 0:
-                    can = [f for f in others if (me.air if f.flyer else me.ground)]
+                    can = [f for f in others if f.hp > 0 and (me.air if f.flyer else me.ground)]    # 방금 죽은 적은 이 순간이 끝나야 빠진다
                     if me.name.endswith("(Siege Mode)"):
                         can = [f for f in can if abs(f.x - x) + abs(f.y - y) > 80] or can
                     if not can and me.spell:    # 마법을 쓸 거리까지는 따라간다
@@ -251,7 +313,7 @@ def fight(mine: list, waves: list[dict], seed: int, hand: float, place: dict | N
                         reach = (me.air if aim.flyer else me.ground)[4]
                         close = [f for f in can if math.hypot(f.x - x, f.y - y) - f.r - me.r <= reach]
                         if close:
-                            aim = min(close, key=lambda f: f.hp + f.sh + 1000 * f.locked)
+                            aim = min(close, key=lambda f: f.hp + f.sh + 1000 * (f.locked > 0))
                     me.aim = aim
                 gun = me.air if aim.flyer else me.ground
                 if gun is None:
@@ -331,7 +393,7 @@ def share(name: str, waves: list[dict], hand: float, seeds=(1, 2, 3), **kw) -> t
         return False, math.sqrt(max(.0004, 1 - q * q if many else 1 - q)), t
 
     low, high, got = 0, None, {}
-    for n in (1, 2, 4, 8, MOST):
+    for n in (1, 2, 4, 8, 16, 32, MOST):
         got[n] = battle(n)
         if got[n][0]:
             high = n

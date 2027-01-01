@@ -3,12 +3,10 @@
  "dilemmas": [
   "이번 적은 셋이면 이길 것 같은데, 하나 더 긁어 안전하게 갈까 다음 단계를 위해 남길까",
   "보너스 하나를 지금 복권 한 장으로 바꿀까, 셋을 모아 다섯 장으로 바꿀까",
-  "공중 적이 다음인데 지금 나온 골리앗은 이번 단계가 끝나면 사라진다. 복권을 얼마나 남겨 둘까"
+  "프로브가 나왔다. 모아 둔 미네랄을 지금 포토로 다 바꿀까, 다음 프로브를 믿고 남길까"
  ],
- "players": 6,
  "skill": "보통",
- "difficulty": {"people": 1, "win": [0.05, 0.3]},
- "rules": {"fight": "together", "keep": "none", "lives": 1},
+ "difficulty": {"level": "보통"},
  "map": {
   "size": [96, 96],
   "tileset": "ice",
@@ -48,71 +46,75 @@
    {"terrain": "Snow", "shape": "ellipse", "at": [23, 25], "r": [18, 17], "power": 3, "wobble": 0.6},
    {"terrain": "Dirt", "shape": "ellipse", "at": [23, 24], "r": [10, 7], "wobble": 0.5},
    {"terrain": "Grass", "shape": "ellipse", "at": [23, 24], "r": [4, 3], "wobble": 0.2},
-   {"terrain": "High Dirt", "shape": "ellipse", "at": [71, 26], "r": [21, 19], "power": 4, "wobble": 0.7},
+   {"terrain": "High Dirt", "shape": "ellipse", "at": [71.5, 24.5], "r": [18, 6], "power": 4, "wobble": 0.7},
    {"terrain": "High Grass", "shape": "line", "points": [[52, 52], [60, 49], [74, 51], [90, 54]], "width": 4},
    {"terrain": "High Grass", "shape": "ellipse", "at": [6, 50], "r": [8, 4]},
+   {"terrain": "High Grass", "shape": "ellipse", "at": [55, 9], "r": [8, 4]},
+   {"terrain": "High Grass", "shape": "ellipse", "at": [88, 38], "r": [6, 5]},
+   {"terrain": "High Water", "shape": "ellipse", "at": [83, 8], "r": [8, 4]},
    {"terrain": "High Water", "shape": "ellipse", "at": [34, 51], "r": [9, 3.5]}
   ],
   "order": ["Snow", "Dirt", "Grass", "Moguls", "High Snow", "High Dirt", "High Grass", "High Water"],
   "doodads": [
    [27, 2112, 1872],
    [185, 160, 1616],
-   [34, 2528, 48],
    [12, 160, 128],
-   [195, 2784, 752],
-   [39, 1344, 2944],
+   [202, 2208, 944],
+   [35, 2016, 1040],
    [29, 96, 864],
-   [203, 2144, 1456],
-   [197, 2400, 1488],
    [39, 320, 2016],
+   [19, 96, 1168],
+   [21, 800, 1472],
    [28, 1888, 2944],
-   [39, 1344, 352],
    [31, 736, 2928],
-   [15, 864, 1456],
-   [197, 2464, 816],
-   [24, 480, 2800],
-   [22, 2080, 128],
    [25, 640, 1440],
    [27, 2880, 2224],
    [15, 1440, 1424],
    [27, 2560, 2960],
    [181, 352, 1584],
    [31, 1248, 80],
-   [14, 2784, 80],
-   [191, 1760, 688],
-   [200, 1888, 736],
-   [24, 480, 1840],
-   [190, 2720, 1328],
+   [22, 2976, 2016],
+   [31, 1248, 2992],
    [17, 1504, 1120],
-   [22, 1312, 224],
+   [13, 1632, 1312],
+   [22, 1376, 800],
    [14, 352, 3024],
+   [34, 1312, 464],
+   [13, 2272, 3008],
    [19, 2976, 2768],
    [39, 2304, 1856],
-   [13, 2400, 128],
+   [23, 288, 2880],
    [33, 2720, 1840],
+   [201, 2016, 944],
    [34, 1312, 1264],
-   [198, 2144, 720],
-   [16, 1376, 1840],
-   [18, 2592, 2032],
-   [19, 1248, 1168]
+   [37, 2240, 416],
+   [19, 1248, 1168],
+   [31, 160, 2608],
+   [30, 160, 528],
+   [21, 96, 2272],
+   [12, 2208, 1376],
+   [34, 544, 1840],
+   [37, 1728, 1440],
+   [32, 2080, 496],
+   [179, 2720, 1232],
+   [20, 2976, 2336]
   ]
  },
  "places": {
-  "arenas": [{"name": "눈골짜기", "start": [15, 75], "foes": {"동쪽 끝": [80, 75], "북쪽 비탈": [66, 66]}}],
+  "arenas": [{"name": "눈골짜기", "start": [15, 75], "foes": {"동쪽 끝": [80, 75]}}],
   "home": [23, 24],
   "ready": [35, 33],
   "scratch": [13, 20],
   "go": [28, 35],
   "odds": [33, 16],
   "trades": [[13, 28], [19, 34], [23, 14]],
-  "yards": [[53, 11], [63, 11], [73, 11], [53, 29], [63, 29], [73, 29]],
-  "yard_columns": 2,
+  "yards": [[58, 23], [62, 23], [66, 23], [70, 23], [74, 23], [78, 23], [82, 23]],
   "shows": [["Protoss Archon", 18, 13], ["Zerg Ultralisk", 29, 13]]
  },
  "units": {"ticket": "Terran Civilian", "token": "Tassadar (Templar)", "starter": "Sarah Kerrigan (Ghost)"},
- "tickets": {"start": 8, "each": 4, "pity": 2},
+ "tickets": {"start": 8, "each": 4},
  "pool": [
-  {"unit": "Terran Marine", "weight": 3},
+  {"unit": "Terran Marine", "weight": 2},
   {"unit": "Terran Firebat", "weight": 2},
   {"unit": "Terran Vulture", "weight": 2},
   {"unit": "Terran Goliath", "weight": 3},
@@ -125,154 +127,58 @@
   {"unit": "Protoss Dark Templar", "weight": 1},
   {"unit": "Protoss Archon", "weight": 1},
   {"unit": "Zerg Hydralisk", "weight": 2},
-  {"unit": "Zerg Ultralisk", "weight": 1}
+  {"unit": "Zerg Ultralisk", "weight": 1},
+  {"unit": "Protoss Probe", "weight": 1, "say": "\u0007프로브! \u0002미네랄로 \u0003파일런과 포토\u0002를 지으세요"}
  ],
  "blank": 7,
  "bonus": {"kills": 10, "trades": [[1, 1], [2, 3], [3, 5]]},
- "pay": {"kills": 5, "ore": 15, "start": 0},
- "upgrades": {"ids": [7, 8, 9, 13, 0, 1, 2, 5], "cost": 15, "step": 5, "max": 6},
- "prep": 90,
+ "pay": {"kills": 5, "ore": 15, "start": 60},
  "stages": [
+  {"foes": {"Zerg Zergling": 3}, "need": 1.5, "tip": "저글링은 \u0003붙기 전에 쏘면\u0002 쉽습니다"},
+  {"foes": {"Terran Marine": 3}, "need": 1.8, "tip": "마린은 \u0003몸으로 붙는 유닛\u0002에 약합니다"},
+  {"foes": {"Protoss Zealot": 2}, "need": 3.2, "tip": "질럿은 느립니다. \u0003쏘고 뒤로 빠지세요"},
+  {"foes": {"Zerg Mutalisk": 1}, "need": 3.8, "tip": "\u0006하늘을 못 때리는 유닛\u0002은 도망치게 두세요"},
+  {"foes": {"Terran Firebat": 3, "Terran Marine": 2}, "need": 3.2, "tip": "파이어뱃은 \u0003붙기 전에 떨어져서\u0002 쏘세요"},
+  {"foes": {"Zerg Hydralisk": 4}, "need": 3.6, "tip": "히드라는 모여 있을 때 \u0004스톰\u0002이 잘 듣습니다"},
+  {"foes": {"Terran Vulture": 3}, "need": 2.9, "tip": "벌처는 \u0004큰 유닛\u0002을 잘 못 잡습니다"},
+  {"foes": {"Terran Wraith": 2}, "need": 4.3, "tip": "레이스입니다. \u0004마린, 골리앗, 드라군\u0002으로 잡으세요"},
+  {"foes": {"Zerg Zergling": 8}, "need": 3.6, "tip": "저글링 떼입니다. \u0003벽에 붙어 싸우면\u0002 덜 둘러싸입니다"},
+  {"foes": {"Protoss Dragoon": 2}, "need": 3.5, "tip": "드라군에는 \u0004질럿과 저그 근접\u0002이 좋습니다"},
+  {"foes": {"Zerg Zergling": 3, "Zerg Ultralisk": 1}, "need": 4.7, "tip": "\u0003저글링부터\u0002 잡고 울트라는 끌고 다니세요"},
   {
-   "foes": {"Zerg Zergling": 3},
-   "need": 1.8,
-   "tip": "저글링은 \u0003붙기 전에 쏘면\u0002 쉽습니다",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "foes": {"Terran Marine": 4},
-   "need": 2.3,
-   "tip": "마린은 \u0003몸으로 붙는 유닛\u0002에 약합니다",
-   "from": "동쪽 끝",
-   "order": "attack"
-  },
-  {
-   "foes": {"Protoss Zealot": 2},
-   "need": 3.4,
-   "tip": "질럿은 느립니다. \u0003쏘고 뒤로 빠지세요",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "foes": {"Zerg Mutalisk": 1},
-   "need": 3.4,
-   "tip": "\u0006하늘을 못 때리는 유닛\u0002은 도망치게 두세요",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "foes": {"Terran Firebat": 6, "Terran Marine": 4},
-   "need": 5.0,
-   "tip": "이번엔 \u0004두 군데\u0002에서 옵니다. 붙기 전에 \u0003떨어져서 쏘세요",
-   "from": ["동쪽 끝", "북쪽 비탈"],
-   "order": "attack"
-  },
-  {
-   "foes": {"Zerg Hydralisk": 5},
-   "need": 4.5,
-   "tip": "히드라는 모여 있을 때 \u0004스톰\u0002이 잘 듣습니다",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "foes": {"Terran Vulture": 4},
-   "need": 3.9,
-   "tip": "벌처는 \u0004큰 유닛\u0002을 잘 못 잡습니다",
-   "from": "동쪽 끝",
-   "order": "attack"
-  },
-  {
-   "foes": {"Terran Wraith": 3},
-   "need": 6.3,
-   "tip": "레이스입니다. \u0004마린, 골리앗, 드라군\u0002으로 잡으세요",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "foes": {"Zerg Zergling": 15},
-   "need": 5.6,
-   "tip": "저글링 떼입니다. \u0003벽에 붙어 싸우면\u0002 덜 둘러싸입니다",
-   "from": ["동쪽 끝", "북쪽 비탈"],
-   "order": "attack"
-  },
-  {
-   "foes": {"Protoss Dragoon": 4},
-   "need": 6.1,
-   "tip": "드라군에는 \u0004질럿과 저그 근접\u0002이 좋습니다",
-   "from": "동쪽 끝",
-   "order": "patrol"
-  },
-  {
-   "need": 6.1,
-   "tip": "\u0003저글링부터\u0002 잡고 울트라는 끌고 다니세요",
-   "waves": [
-    {"foes": {"Zerg Zergling": 8}, "from": "북쪽 비탈", "order": "attack"},
-    {"foes": {"Zerg Ultralisk": 1}, "after": 30, "from": "동쪽 끝", "order": "attack", "say": "\u0006울트라\u0002가 뒤따라옵니다"}
-   ]
-  },
-  {
-   "foes": {"Terran Siege Tank (Siege Mode)": 3},
-   "need": 6.3,
+   "foes": {"Terran Siege Tank (Siege Mode)": 2},
+   "need": 5.3,
    "tip": "시즈 모드 탱크는 안 움직입니다. \u0003한꺼번에 달려들어 붙으세요",
-   "from": "동쪽 끝",
-   "order": "hold"
+   "grow": 0.7
   },
+  {"foes": {"Zerg Mutalisk": 2}, "need": 5.5, "tip": "뮤탈은 \u0003모여서 한 마리씩\u0002 잡으세요"},
   {
-   "foes": {"Zerg Mutalisk": 3},
-   "need": 7.9,
-   "tip": "뮤탈은 \u0003모여서 한 마리씩\u0002 잡으세요",
-   "from": "동쪽 끝",
-   "order": "patrol"
+   "foes": {"Protoss Zealot": 1, "Protoss Reaver": 1},
+   "need": 5.9,
+   "tip": "질럿 뒤에 리버가 있습니다. \u0006뭉치지 마세요",
+   "grow": 0.6
   },
-  {
-   "need": 6.8,
-   "tip": "리버 앞에서 \u0006뭉치지 마세요",
-   "waves": [
-    {"foes": {"Protoss Zealot": 3}, "from": "동쪽 끝", "order": "attack"},
-    {"foes": {"Protoss Reaver": 1}, "after": 40, "from": "동쪽 끝", "order": "attack"}
-   ]
-  },
-  {
-   "foes": {"Terran Goliath": 5},
-   "need": 7.3,
-   "tip": "골리앗은 \u0004땅 유닛\u0002으로 붙어서 잡는 게 낫습니다",
-   "from": "동쪽 끝",
-   "order": "attack"
-  },
+  {"foes": {"Terran Goliath": 3}, "need": 4.2, "tip": "골리앗은 \u0004땅 유닛\u0002으로 붙어서 잡는 게 낫습니다"},
   {
    "foes": {"Terran Battlecruiser": 1},
-   "need": 8.4,
-   "tip": "배틀크루저 한 대입니다. \u0004하늘을 때리는 유닛\u0002만 모으세요",
-   "from": "동쪽 끝",
-   "order": "patrol"
+   "need": 9.0,
+   "tip": "배틀크루저 {배틀크루저}대입니다. \u0004하늘을 때리는 유닛\u0002만 모으세요",
+   "grow": 0.8
   },
   {
-   "need": 8.6,
-   "tip": "마린이 먼저 옵니다. 탱크가 오기 전에 \u0003빨리 치우세요",
-   "waves": [
-    {"foes": {"Terran Marine": 14}, "from": ["동쪽 끝", "북쪽 비탈"], "order": "attack"},
-    {"foes": {"Terran Siege Tank (Tank Mode)": 3}, "after": 50, "from": "동쪽 끝", "order": "patrol"}
-   ]
+   "foes": {"Terran Marine": 5, "Terran Siege Tank (Tank Mode)": 1},
+   "need": 4.3,
+   "tip": "탱크가 마린 뒤에서 쏩니다. \u0003옆으로 돌아\u0002 탱크부터 잡으세요"
   },
   {
-   "need": 9.5,
-   "tip": "마지막 단계입니다. \u0003남은 복권과 보너스\u0002를 다 쓰세요",
-   "waves": [
-    {"foes": {"Protoss Dragoon": 2}, "from": ["동쪽 끝", "북쪽 비탈"], "order": "attack"},
-    {
-     "foes": {"Protoss Archon": 2},
-     "after": "clear",
-     "from": "동쪽 끝",
-     "order": "attack",
-     "say": "\u0006아콘\u0002이 나왔습니다. 남은 복권을 다 쓰세요!"
-    }
-   ]
+   "foes": {"Protoss Dragoon": 1, "Protoss Archon": 1},
+   "need": 5.7,
+   "tip": "마지막 단계입니다. \u0003남은 복권과 보너스\u0002를 다 쓰세요"
   }
  ],
  "text": {
   "title": "\u0004눈골짜기 복권 부대",
-  "description": "복권으로 뽑은 유닛으로 {stages}단계를 버티는 컨트롤 맵입니다. 1~{players}인용.",
+  "description": "복권으로 뽑은 유닛으로 {stages}단계를 버티는 컨트롤 맵입니다. 혼자서도 되고 {players}명까지 함께 합니다. 사람이 많으면 적도 많이 나옵니다.",
   "forces": {"players": "복권 부대", "foes": "침입자"},
   "names": {
    "ticket": "복권",
@@ -288,8 +194,8 @@
    "그 유닛으로 단계마다 오는 적을 다 잡으면 다음 단계로 갑니다.",
    "단계가 끝나면 싸우던 유닛은 모두 사라집니다. 안 쓴 복권은 남습니다.",
    "{kills}킬마다 보너스를 받습니다. 모아서 바꾸면 복권을 더 많이 줍니다.",
-   "{pay_kills}킬마다 미네랄을 받습니다. 오른쪽 위 건물에서 공업과 방업을 사면 끝까지 남습니다.",
-   "유닛도 복권도 없으면 집니다."
+   "{pay_kills}킬마다 미네랄을 받습니다. 프로브가 나오면 파일런 {pylon}원, 포토 {cannon}원으로 바로 지을 수 있습니다.",
+   "지은 건물도 단계가 끝나면 사라집니다. 유닛도 복권도 없으면 포토가 남아 있어도 집니다."
   ],
   "intro": "\u0003F10, J\u0002를 누르면 \u0004이번 적과 다음 적\u0002이 보입니다.\n\u0002적을 보고 필요한 만큼만 긁으세요.",
   "first": "\u0002지금 나온 시민이 \u0004복권\u0002입니다. 왼쪽 위 \u0003복권 긁는 곳\u0002에 올리면 유닛이 나옵니다",
@@ -298,20 +204,21 @@
   "last": "없음 (마지막)",
   "won_unit": "\u0007{name}\u0002 나왔습니다!",
   "blank": "\u0006꽝!",
-  "pity": "\u0002꽝이 {pity}번 이어져 \u0007복권 한 장\u0002을 돌려받았습니다",
   "bonus": "\u0003{kills}킬! \u0002보너스를 받았습니다. 바로 바꿀지 모을지 정하세요",
   "pay": "\u0007미네랄 +{ore}",
   "trade": "\u0002보너스 {cost}개로 \u0007복권 {gain}장",
   "odds_head": "\u0003복권 {slots}칸에 든 것",
   "odds_blank": "\u0006꽝 {part}",
-  "call": "\u0002준비가 되면 \u0004신호병\u0002을 \u0003싸움 시작\u0002 비콘에 올리세요. 시계가 0이 되면 저절로 시작합니다",
+  "call": "\u0002준비가 되면 \u0004신호병\u0002을 \u0003싸움 시작\u0002 비콘에 올리세요. 올리기 전에는 적이 안 옵니다",
   "fight": "\u0006적이 나왔습니다!",
   "half": "\u0002시작하기 전에는 \u0006적 쪽\u0002으로 갈 수 없습니다",
   "out": "\u0006싸움터 밖\u0002으로 나간 유닛은 죽습니다",
   "board": "킬 ({kills}킬마다 보너스)",
   "won": "\u0007{stages}단계를 모두 깼습니다!",
   "lost": "\u0006유닛도 복권도 없습니다. \u0002쉬운 단계에서 복권을 더 아껴 보세요",
-  "wave": "\u0006더 옵니다: \u0004{foes}"
+  "unit_names": {"Protoss Forge": "포토용 포지"}
  },
- "sounds": {"won": "sound\\Misc\\YouWin.wav", "wave": "sound\\Misc\\TRescue.wav"}
+ "sounds": {"won": "sound\\Misc\\YouWin.wav"},
+ "build": {"pylon": 3, "cannon": 4},
+ "headcount": {"grow": [1, 2.55, 4.4, 6.48, 8.3, 10.3, 11.4]}
 }
