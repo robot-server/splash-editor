@@ -1,15 +1,14 @@
 {
  "title": "\u0003폐쇄 기지\u0002 탈출",
- "description": "네모난 지하 기지에서 넷이 함께 빠져나갑니다. 목숨은 같이 씁니다. 마지막 방에 보스가 있습니다. 1~4명",
- "concept": "지하 기지에 갇힌 넷이 목숨을 함께 쓰며 시험 네 개를 풀고, 마지막에 저마다 다른 유닛으로 보스를 같이 잡고 나간다",
+ "description": "네모난 지하 기지에서 일곱이 함께 빠져나갑니다. 목숨은 같이 씁니다. 마지막 방에 보스가 있습니다. 1~7명",
+ "concept": "지하 기지에 갇힌 일곱이 목숨을 함께 쓰며 시험 네 개를 풀고, 마지막에 저마다 다른 유닛으로 보스를 같이 잡고 나간다",
  "choices": ["목숨을 같이 쓰니 자신 없는 방은 누가 먼저 들어갈까", "발판 방을 빨리 끝내 시계를 벌까", "보스가 붙은 사람을 도와줄까, 졸개부터 치울까"],
- "players": 4,
- "party": 4,
+ "players": 7,
  "map": {"size": [128, 96], "tileset": 0, "seed": 7, "ground": [], "floor": "Asphalt", "walls": true, "dark": true},
  "runner": "Terran Medic",
  "gate": "Terran Physics Lab",
  "mark": "Data Disc",
- "modes": [{"id": "team", "fall": "pool", "lives": 10, "clock": 780, "difficulty": "hard", "board": "같이 쓰는 목숨"}],
+ "modes": [{"id": "team", "fall": "pool", "lives": 10, "clock": 900, "difficulty": "hard", "board": "같이 쓰는 목숨"}],
  "pads": {"door": "Terran Beacon", "spot": "Zerg Beacon", "goal": "Protoss Beacon"},
  "sight": "room",
  "goal": {"at": [4, 66], "size": [14, 10], "land": [["#", 0, 0, 14, 10], ["#", 4, 2, 6, 6, "Dirt"]], "spot": [6, 4]},
@@ -29,7 +28,7 @@
    "units": {"maker": "Terran Factory", "types": ["Terran Vulture", "Terran Goliath"], "walker": "Zerg Hydralisk"},
    "text": {
     "title": "차고",
-    "goal": "벌처 여섯, 골리앗 넷을 뽑으세요",
+    "goal": "벌처 여섯, 골리앗 일곱을 뽑으세요",
     "tip": "벌처 \u0003V\u0002, 골리앗 \u0003G\u0002. 늘 이대로 나옵니다. {walker|이} 끝까지 걸어가기 전에 맞춰 뽑으세요.",
     "fail": "수가 다르거나 늦었습니다",
     "story": "\u0002경보가 울리고 문이 다 잠겼습니다. 나가려면 방을 하나씩 열어야 합니다."
@@ -67,7 +66,8 @@
     "goal": "{mark|이} 있는 끝까지 가서 시즈하세요",
     "tip": "{bomb|이} 두 칸씩 늘 같은 차례로 뜹니다. 외우세요. 터질 때는 \u0003O\u0002 로 시즈하면 삽니다.",
     "fail": "터질 때 시즈를 안 했습니다"
-   }
+   },
+   "queue": true
   },
   {
    "id": "hatch",
@@ -88,8 +88,8 @@
    },
    "line": [[1, 1], [1, 2], [2, 1], [1, 2], [1, 1], [2, 2]],
    "pick": "random",
-   "count": 10,
-   "gap": 26,
+   "count": 6,
+   "gap": 30,
    "units": {"hero": "Alan Schezar (Goliath)", "foe": ["Zerg Devourer", "Zerg Guardian"]},
    "text": {
     "title": "환기구",
@@ -106,9 +106,9 @@
    "land": [["#", 12, 3, 12, 4], ["#", 0, 0, 12, 10]],
    "entry": [21, 4],
    "gate": [16, 4],
-   "back": [9, 4],
-   "doors": [[2, 1], [2, 4], [2, 7], [6, 8]],
-   "booths": [[56, 80], [70, 80], [28, 80], [42, 80]],
+   "back": [10, 4],
+   "doors": [[1, 1], [1, 4], [1, 7], [4, 8], [4, 1], [7, 1], [7, 8]],
+   "booths": [[56, 80], [70, 80], [28, 80], [42, 80], [14, 80], [4, 32], [4, 49]],
    "arena": {"size": [12, 13], "land": [["#", 0, 0, 12, 13], ["#", 4, 4, 4, 5, "Dirt"]], "pads": [[2, 2], [9, 2], [9, 10], [2, 10]]},
    "pick": "random",
    "slip": "keep",
@@ -145,8 +145,10 @@
     "dens": [[32, 14], [32, 3], [32, 26], [18, 2], [18, 27]]
    },
    "waves": [
-    {"at": 0, "foes": [[1, 2, 4], [1, 3, 4]]}, {"at": "clear", "foes": [[2, 1, 1], [1, 4, 3], [1, 5, 3]]}, {"at": 420, "foes": [[1, 2, 5], [1, 3, 5]]},
-    {"at": "clear", "foes": [[3, 2, 2], [3, 3, 2]]}
+    {"at": 0, "foes": [[1, 2, [2, 5]], [1, 3, [2, 5]]]},
+    {"at": "clear", "foes": [[2, 1, [1, 3]], [1, 4, [1, 2]], [1, 5, [1, 3]]]},
+    {"at": 420, "foes": [[1, 2, [2, 6]], [1, 3, [2, 6]]]},
+    {"at": "clear", "foes": [[3, 2, [1, 2]]]}
    ],
    "win": "kill",
    "limit": 2400,
@@ -168,8 +170,8 @@
   "Zerg Devourer": {"hp": 20, "armor": 0},
   "Zerg Guardian": {"hp": 40, "armor": 0},
   "Zerg Zergling": {"hp": 35},
-  "Torrasque (Ultralisk)": {"hp": 2000, "armor": 1},
-  "Zerg Ultralisk": {"hp": 350, "armor": 1},
+  "Torrasque (Ultralisk)": {"hp": 950, "armor": 1},
+  "Zerg Ultralisk": {"hp": 300, "armor": 1},
   "Jim Raynor (Marine)": {"hp": 450},
   "Gui Montag (Firebat)": {"hp": 700},
   "Fenix (Dragoon)": {"hp": 300, "shields": 200},
@@ -205,7 +207,7 @@
   "Protoss Beacon": "출구"
  },
  "text": {
-  "intro": "\u0003넷이 함께 목숨 {lives}개를 씁니다.\n\u0002칸에는 한 명씩 들어갑니다. 누가 먼저 할지 정하세요.",
+  "intro": "\u0003일곱이 함께 목숨 {lives}개를 씁니다.\n\u0002칸에는 한 명씩 들어갑니다. 누가 먼저 할지 정하세요.",
   "objectives": "\u0003폐쇄 기지 탈출\n\u0007방 \u0004{rooms}개\u0007를 열고 나가면 이깁니다.\n\u0006같이 쓰는 목숨 \u0004{lives}개\u0006가 떨어지거나 시계가 0이 되면 집니다.\n\u0002마지막 방에서는 다 같이 보스를 잡습니다.",
   "stage": "\u0003{number}번 방. {title}\n\u0004{goal}\n\u0002{tip}",
   "start": "\u0004{goal}\n\u0002{tip}",
@@ -218,8 +220,8 @@
   "wiped": "\u0006목숨을 다 썼습니다.",
   "won": "\u0007기지를 빠져나왔습니다!",
   "reward": "\u0007시계가 \u00042분\u0007 늘었습니다.",
-  "forces": ["갇힌 넷", "기지"],
-  "briefing": ["기지 안에서 방 다섯 개를 차례로 엽니다.", "목숨은 넷이 함께 씁니다. 한 명이 많이 죽으면 다 같이 집니다.", "마지막 방에는 넷이 함께 들어가 보스를 잡습니다."]
+  "forces": ["갇힌 일곱", "기지"],
+  "briefing": ["기지 안에서 방 다섯 개를 차례로 엽니다.", "목숨은 일곱이 함께 씁니다. 한 명이 많이 죽으면 다 같이 집니다.", "마지막 방에는 일곱이 함께 들어가 보스를 잡습니다."]
  },
  "sounds": {
   "enter": "Transmission",

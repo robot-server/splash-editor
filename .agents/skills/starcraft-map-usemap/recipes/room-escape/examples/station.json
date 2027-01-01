@@ -1,18 +1,17 @@
 {
  "title": "\u0003정거장\u0002 탈출 시험 7",
- "description": "정거장에 갇혔습니다. 방마다 컨트롤 시험을 하나씩 깨고 다 같이 나가세요. 1~7명",
- "concept": "고장 난 정거장에서 문마다 걸린 컨트롤 시험을 한 명씩 깨고, 마지막에 다 같이 버텨 나간다",
- "choices": ["지금 내가 들어갈까, 남이 하는 걸 한 번 더 보고 들어갈까", "빨리 끝낼까, 안 틀리게 천천히 할까", "남은 목숨이 적은 사람을 쉬운 때 먼저 보낼까"],
+ "description": "정거장에 갇힌 저글링입니다. 방마다 컨트롤 시험을 하나씩 깨고 다 같이 나가세요. 1~7명",
+ "concept": "고장 난 정거장에서 문마다 걸린 컨트롤 시험을 한 명씩 깨고, 마지막에 저마다 마인을 달고 뛰며 다 같이 버텨 나간다",
+ "choices": ["지금 내가 들어갈까, 남이 하는 걸 한 번 더 보고 들어갈까", "빨리 끝낼까, 안 틀리게 천천히 할까", "목숨이 적은 사람을 누가 어떻게 챙길까"],
  "players": 7,
- "party": 4,
  "map": {"size": [128, 128], "tileset": 1, "seed": 11, "ground": [["Plating", 0.15], ["Dark Platform", 0.1], ["Solar Array", 0.6]]},
- "runner": "Terran Civilian",
+ "runner": "Zerg Zergling",
  "gate": "Terran Machine Shop",
  "mark": "Psi Emitter",
  "modes": [
-  {"id": "lives", "fall": "lives", "lives": 4, "clock": 1150, "difficulty": "normal", "board": "남은 목숨", "at": [5, 7], "pad": "Terran Beacon"},
-  {"id": "crew", "fall": "crew", "clock": 1400, "difficulty": "easy", "board": "죽은 횟수", "at": [13, 4], "pad": "Protoss Beacon"},
-  {"id": "over", "fall": "over", "clock": 1150, "difficulty": "brutal", "board": "한 번도 안 죽음", "at": [21, 7], "pad": "Zerg Beacon"}
+  {"id": "lives", "fall": "lives", "lives": 7, "clock": 1200, "difficulty": "normal", "board": "남은 목숨", "at": [5, 7], "pad": "Terran Beacon"},
+  {"id": "crew", "fall": "crew", "clock": 2000, "difficulty": "easy", "board": "죽은 횟수", "at": [13, 4], "pad": "Protoss Beacon"},
+  {"id": "over", "fall": "over", "clock": 1200, "difficulty": "brutal", "board": "한 번도 안 죽음", "at": [21, 7], "pad": "Zerg Beacon"}
  ],
  "pads": {"door": "Terran Flag Beacon", "spot": "Protoss Flag Beacon", "goal": "Zerg Flag Beacon"},
  "sight": "room",
@@ -29,10 +28,9 @@
    "back": [14, 15],
    "bays": [[4, 11], [24, 11], [8, 5], [20, 5], [14, 3], [8, 16], [20, 16]],
    "nest": [14, 9],
-   "period": 33,
-   "need": 70,
+   "period": 6,
    "units": {"raider": "Terran Wraith"},
-   "text": {"title": "격납고", "goal": "표시가 뜬 자리에 한 명씩 서세요", "tip": "{raider|이} 내 자리로 오면 비켰다가 돌아오세요. 모두 서 있는 동안 가스가 오릅니다.", "fail": "-"}
+   "text": {"title": "격납고", "goal": "일곱 자리에 한순간 모두 서세요", "tip": "자리 수는 지금 있는 사람 수만큼입니다. {raider|이} 내 자리로 오면 비켰다가 돌아오세요. 모두 서 있는 순간 바로 끝납니다.", "fail": "-"}
   },
   {
    "id": "range",
@@ -65,8 +63,8 @@
    "entry": [6, 8],
    "gate": [11, 7],
    "back": [16, 7],
-   "doors": [[20, 3], [22, 11]],
-   "booths": [[67, 1], [67, 19, "x"]],
+   "doors": [[20, 3]],
+   "booths": [[67, 1]],
    "arena": {
     "size": [26, 17],
     "land": [["o", 9.5, 8.5, 7.5, 7], ["o", 17, 8.5, 7.5, 7]],
@@ -88,8 +86,8 @@
    "entry": [6, 7],
    "gate": [11, 7],
    "back": [16, 7],
-   "doors": [[20, 4], [22, 10]],
-   "booths": [[100, 1], [100, 19, "x"]],
+   "doors": [[20, 4]],
+   "booths": [[100, 1]],
    "arena": {
     "size": [27, 16],
     "land": [["o", 8, 6.5, 6.5, 6], ["o", 18.5, 6.5, 6.5, 6], ["r", 2.6, 5, 12, 22, 12]],
@@ -116,18 +114,24 @@
    "entry": [22.5, 7],
    "gate": [17.5, 7],
    "back": [12.5, 7],
-   "doors": [[7, 3], [7, 10]],
-   "booths": [[99, 75], [99, 101, "x"]],
-   "arena": {"size": [28, 25], "land": [["o", 14, 20, 7.5, 4.5]], "post": [13, 19], "paths": [[[2, 2], [25, 3], [25, 9], [3, 10], [6, 15]]]},
+   "doors": [[7, 3]],
+   "booths": [[99, 75]],
+   "arena": {
+    "size": [28, 25],
+    "land": [["o", 14, 20, 7.5, 4.5]],
+    "post": [13, 19],
+    "paths": [[[2, 2], [25, 3], [25, 9], [3, 10], [6, 15]]],
+    "walk": [[2, 23], [25, 23]]
+   },
    "count": 9,
    "gap": 13,
    "energy": 65,
-   "units": {"hero": "Sarah Kerrigan (Ghost)", "foe": ["Protoss Shuttle"]},
+   "units": {"hero": "Sarah Kerrigan (Ghost)", "foe": ["Protoss Shuttle"], "walker": "Zerg Overlord"},
    "text": {
     "title": "포대",
     "goal": "날아오는 {foe} {count}대를 모두 떨어뜨리세요",
-    "tip": "저절로 안 쏩니다. \u0003A\u0002 누르고 하나씩 클릭하세요. 급하면 \u0003L\u0002 로 락다운을 거세요.",
-    "fail": "{foe|을} 놓쳤습니다"
+    "tip": "저절로 안 쏩니다. \u0003A\u0002 누르고 하나씩 클릭하세요. 급하면 \u0003L\u0002 로 락다운. {walker|이} 끝까지 가면 늦은 겁니다.",
+    "fail": "{foe|을} 놓쳤거나 늦었습니다"
    },
    "line": [[1, 1]],
    "pick": "order"
@@ -142,7 +146,7 @@
    "gate": [17.5, 7],
    "back": [12.5, 8],
    "doors": [[7, 4], [7, 11]],
-   "booths": [[34, 86], [34, 102, "x"]],
+   "booths": [[34, 86]],
    "arena": {
     "size": [61, 10],
     "land": [["o", 5, 5, 4.5, 4], ["r", 2.8, 5, 5, 20, 4, 40, 6, 56, 5], ["o", 55.5, 5, 4.5, 4]],
@@ -157,7 +161,7 @@
    "text": {
     "title": "선로",
     "goal": "{mark|이} 있는 끝까지 가서 시즈하세요",
-    "tip": "{bomb|이} 뜬 칸은 곧 터집니다. \u0003O\u0002 를 눌러 시즈하면 안 죽습니다. 터지면 다시 \u0003O\u0002 로 풀고 달리세요.",
+    "tip": "여럿이 같이 건너도 됩니다. {bomb|이} 뜬 칸은 곧 터집니다. \u0003O\u0002 로 시즈하면 안 죽습니다. 터지면 \u0003O\u0002 로 풀고 달리세요.",
     "fail": "시즈가 늦었습니다"
    },
    "waves": [[1, 3, 5], [2, 4], [1, 2, 3, 4, 5]],
@@ -165,7 +169,7 @@
   },
   {
    "id": "airlock",
-   "kind": "sync",
+   "kind": "mine",
    "at": [33, 56],
    "size": [29, 27],
    "land": [["o", 22, 6, 4, 3.8], ["r", 2.7, 22.5, 6, 13, 8], ["o", 12, 14, 10.5, 11.5]],
@@ -173,20 +177,27 @@
    "gate": [17.5, 6],
    "back": [12, 12],
    "doors": [[6, 8], [5, 13], [6, 18], [10, 21], [15, 21], [17, 16.5], [17.5, 12]],
-   "booths": [[2, 61], [2, 72], [2, 83], [2, 94], [34, 117], [56, 117], [78, 117]],
-   "arena": {"size": [16, 9], "land": [["o", 8, 4.5, 7.5, 4]], "pads": [[4, 4], [10.5, 4]]},
-   "gaps": [40, 48, 58, 72],
-   "grace": 31,
-   "need": 230,
-   "units": {},
+   "booths": [[1, 60], [1, 75], [1, 90], [32, 104], [64, 104], [98, 107], [98, 21]],
+   "arena": {
+    "size": [22, 11],
+    "land": [["b", 0.5, 0.5, 21, 10]],
+    "post": [10.5, 5],
+    "dens": [[10.5, 3.5]],
+    "sides": [[1.5, 1, 8, 9], [12.5, 1, 8, 9]],
+    "flags": [[3, 5], [18, 5]],
+    "exit": [10.5, 7.5]
+   },
+   "units": {"walker": "Zerg Overlord"},
    "text": {
     "title": "에어록",
-    "goal": "모두 들어와서 다 같이 버티세요",
-    "tip": "\u0003{mark|이} 있는 쪽\u0002 발판에 서세요. 옮겨 가면 바로 따라가세요. 한 명이라도 죽으면 처음부터 다시 셉니다.",
-    "fail": "늦게 옮겨 갔습니다"
+    "goal": "마인을 달고 {mark|이} 뜬 쪽에서 버티세요",
+    "tip": "\u0003멈추면 터집니다.\u0002 원을 그리며 계속 뛰세요. 모두 맞는 쪽이면 {walker|이} 나아가고 틀리면 되돌아갑니다. 가운데 발판은 나가는 곳.",
+    "fail": "마인이 터졌습니다. 멈추지 마세요"
    },
-   "pick": "order",
-   "slip": "reset"
+   "bar": [[5, 2], [12, 2]],
+   "calm": 25,
+   "gaps": [72, 84, 96, 114],
+   "count": 9
   }
  ],
  "stats": {
@@ -195,13 +206,11 @@
   "Protoss Zealot": {"hp": 10, "shields": 0, "armor": 0},
   "Terran Vulture": {"hp": 15, "armor": 0},
   "Protoss Shuttle": {"hp": 5, "shields": 0, "armor": 0},
-  "Terran Civilian": {"hp": 100},
   "Terran Siege Tank (Tank Mode)": {"hp": 200},
   "Jim Raynor (Marine)": {"hp": 60},
   "Sarah Kerrigan (Ghost)": {"hp": 60}
  },
  "names": {
-  "Terran Civilian": "갇힌 사람",
   "Terran Machine Shop": "잠긴 문",
   "Psi Emitter": "신호기",
   "Terran Wraith": "무인기",
@@ -227,13 +236,16 @@
   "Terran Beacon": "목숨제",
   "Protoss Beacon": "한 명만 살면 됨",
   "Zerg Beacon": "아무도 안 죽기",
-  "Terran Flag Beacon": "시험 칸",
+  "Terran Flag Beacon": "시험 칸 드나드는 곳",
   "Protoss Flag Beacon": "서는 자리",
-  "Zerg Flag Beacon": "출구"
+  "Zerg Flag Beacon": "출구",
+  "Zerg Zergling": "갇힌 저글링",
+  "Spider Mine": "달라붙는 마인",
+  "Zerg Overlord": "느린 수송선"
  },
  "text": {
-  "intro": "\u0003한 발판에 절반 넘게 올라가면 시작합니다.\n\u0004왼쪽\u0002 목숨 {lives}개\n\u0004위\u0002 한 명이라도 살아 있으면 계속 되살아남\n\u0004오른쪽\u0002 한 명이라도 죽으면 끝",
-  "objectives": "\u0003정거장에서 나가기\n\u0007방 \u0004{rooms}개\u0007를 모두 깨고 나가면 이깁니다.\n\u0006시계가 0이 되면 집니다.\n\u0002칸에 한 명씩 들어가 시험을 봅니다. 모두 깨야 다음 문이 열립니다.\n\n\u0004목숨제\u0002: 목숨이 다 떨어진 사람만 집니다.\n\u0004한 명만\u0002: 모두 한꺼번에 죽어 있으면 집니다.\n\u0004아무도 안 죽기\u0002: 누구든 한 번 죽으면 집니다.",
+  "intro": "\u0003한 발판에 절반 넘게 올라가면 시작합니다.\n\u0004왼쪽\u0002 저마다 목숨 {lives}개. 한 명이라도 다 쓰면 끝\n\u0004위\u0002 한 명이라도 살아 있으면 계속 되살아남\n\u0004오른쪽\u0002 한 명이라도 죽으면 끝",
+  "objectives": "\u0003정거장에서 나가기\n\u0007방 \u0004{rooms}개\u0007를 모두 깨고 나가면 이깁니다.\n\u0006시계가 0이 되면 집니다.\n\u0002칸에 한 명씩 들어가 시험을 봅니다. 모두 깨야 다음 문이 열립니다.\n\n\u0004목숨제\u0002: 누구든 목숨을 다 쓰면 모두 집니다. 서로 챙기세요.\n\u0004한 명만\u0002: 모두 한꺼번에 죽어 있으면 집니다.\n\u0004아무도 안 죽기\u0002: 누구든 한 번 죽으면 집니다.",
   "stage": "\u0003{number}/{rooms} {title}\n\u0004{goal}\n\u0002{tip}",
   "start": "\u0003시작!\n\u0002{tip}",
   "fail": "\u0006실패. \u0002{fail}",
@@ -241,7 +253,7 @@
   "busy": "\u0006다른 사람이 하고 있습니다. \u0003빈 칸\u0002으로 가세요.",
   "clear": "\u0007모두 통과했습니다. \u0002문이 열립니다.",
   "life": "\u0006목숨이 하나 줄었습니다.",
-  "out": "\u0006목숨이 다 떨어졌습니다.",
+  "out": "\u0006한 명이 목숨을 다 썼습니다. \u0002여기서 끝입니다.",
   "timeout": "\u0006시간이 다 됐습니다.",
   "wiped": "\u0006살아 있는 사람이 없습니다.",
   "fell": "\u0006누가 죽었습니다. \u0002여기서 끝입니다.",
@@ -258,6 +270,8 @@
   "clear": "TRescue",
   "fail": "PError",
   "lose": "YouLose",
-  "win": "YouWin"
- }
+  "win": "YouWin",
+  "count": "Button"
+ },
+ "swift": true
 }

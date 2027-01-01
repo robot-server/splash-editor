@@ -12,11 +12,11 @@ import re
 
 import rules
 import skill
-from kinds import SIEGED, several
+from kinds import NESTS, SIEGED, several
 
 COMPARE = {"Exactly": lambda a, b: a == b, "At least": lambda a, b: a >= b, "At most": lambda a, b: a <= b}
 LINE = re.compile(r"^\t([A-Z][A-Za-z ]+?)\((.*)\);$", re.M)
-QUIET = {"Center View", "Set Invincibility", "Play WAV", "Set Alliance Status", "Wait", "Set Mission Objectives", "Preserve Trigger", "Leaderboard Computer Players", "Leader Board Points", "Leader Board Control"}
+QUIET = {"Center View", "Set Invincibility", "Play WAV", "Set Alliance Status", "Wait", "Set Mission Objectives", "Preserve Trigger", "Leaderboard Computer Players", "Leader Board Points", "Leader Board Control", "Run AI Script", "Modify Unit Hanger Count"}
 
 
 def parse(text: str) -> list[dict]:
@@ -38,6 +38,8 @@ class World:
     def __init__(self, d, stats, text, boxes, fixed, present=(1,), seed=0, neutral=True):
         self.neutral, self.ignored = neutral, []
         self.d, self.stats, self.rng = d, stats, random.Random(seed)
+        import recipe
+        self.vars = dict(rules.claim(recipe.cast(d), recipe.unit_stats()))
         self.present = [f"Player {p}" for p in present]
         self.rows = {p: [[t, True] for t in parse(text) if p in t["who"]] for p in [*self.present, rules.SYSTEM]}
         self.boxes = {k: list(v) for k, v in boxes.items()}
@@ -46,7 +48,7 @@ class World:
         self.switch, self.clock, self.t, self.ended, self.said, self.trail = {}, 0, 0, {}, [], []
 
     def var(self, name, who=rules.SYSTEM):
-        return self.deaths[who, rules.VARS[name]]
+        return self.deaths[who, self.vars[name]]
 
     def owners(self, who):
         return [p for p in self.present if p not in self.ended] if who == rules.TEAM else [who]
@@ -123,6 +125,9 @@ class World:
                 self.stock[p, a[3]] = self.change(self.stock[p, a[3]], a[1], int(a[2]))
         elif kind in ("Create Unit", "Create Unit with Properties"):
             self.units += [[who, a[1], *self.middle(a[3]), None] for _ in range(int(a[2]))]
+        elif kind == "Give Units to Player":
+            for u in self.find(who, a[2], a[4]):
+                u[0] = me if a[1] == rules.ME else a[1]
         elif kind in ("Kill Unit", "Remove Unit"):
             self.drop(self.find(who, a[1]))
         elif kind in ("Kill Unit At Location", "Remove Unit At Location"):
@@ -148,6 +153,11 @@ class World:
             if u[4]:
                 v, gap = skill.pace(u[1], self.stats) / 16, math.dist(u[2:4], u[4])
                 u[2:] = [*u[4], None] if gap <= v else [u[2] + (u[4][0] - u[2]) / gap * v, u[3] + (u[4][1] - u[3]) / gap * v, u[4]]
+        if self.t % 20 == 0:                 # 둥지 하나에 라바가 셋까지 찬다. 게임보다 빨리 채운다
+            nests = collections.Counter((u[0], u[2], u[3]) for u in self.units if u[1] in NESTS)
+            for (who, x, y), n in nests.items():
+                have = sum(u[1] == "Zerg Larva" and math.dist(u[2:4], (x, y)) < 5 for u in self.units)
+                self.units += [[who, "Zerg Larva", x, y + 2, None] for _ in range(min(n, 3 * n - have))]
         for who, rows in self.rows.items():
             for row in rows:
                 t, live = row
@@ -210,6 +220,8 @@ class Bot:
         if w.var("step", who) == 1 and w.find(who, u["maker"], at + "arena"):
             left = [t for t in several(u["types"]) if w.find(rules.SYSTEM, t, at + "board")]
             none = [t for t in several(u["types"]) if t not in left]
+            if left and (good or none) and u["maker"] in NESTS:
+                w.drop(w.find(who, "Zerg Larva", at + "yard")[:1])
             if left and (good or none):
                 w.units.append([who, left[0] if good else none[0], *w.middle(at + "yard"), None])
 
@@ -238,6 +250,14 @@ class Bot:
     def gun(self, who, n, b, m, u, good):
         if good:
             self.w.drop([x for f in several(u["foe"]) for x in self.w.find(rules.SYSTEM, f, f"r{n}b{b} arena")][:2])
+
+    def mine(self, who, n, b, m, u, good):
+        w = self.w
+        if w.var("clock", who) > m["calm"] + 1:
+            if not good:                     # 마인이 터졌다
+                w.drop(w.find(who, w.d["runner"]))
+            elif w.var("aux", who):
+                self.go(who, f"r{n}b{b} side{w.var('aux', who)}")
 
     def sync(self, who, n, b, m, u, good):
         if good:

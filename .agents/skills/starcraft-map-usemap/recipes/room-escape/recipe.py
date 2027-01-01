@@ -34,7 +34,8 @@ import scmap  # noqa: E402
 import skill  # noqa: E402
 import spawn_spots  # noqa: E402
 import terrain  # noqa: E402
-from kinds import FOOT, KINDS, MAKERS, SIEGED, box, several  # noqa: E402
+import unit_facts  # noqa: E402
+from kinds import KINDS, MAKERS, MINE, SIEGED, WIDE, box, several  # noqa: E402
 from scmap import CliError  # noqa: E402
 from skill import UNITS, pace  # noqa: E402
 
@@ -42,6 +43,7 @@ PAD_WHAT = {"door": "칸 문", "spot": "서야 하는 자리", "goal": "도착�
 BEACONS = ("Terran Beacon", "Protoss Beacon", "Zerg Beacon", "Terran Flag Beacon", "Protoss Flag Beacon", "Zerg Flag Beacon")
 JOSA = {"을": ("을", "를"), "를": ("을", "를"), "이": ("이", "가"), "가": ("이", "가"), "은": ("은", "는"), "는": ("은", "는"), "과": ("과", "와"), "와": ("과", "와"), "으로": ("으로", "로"), "로": ("으로", "로")}
 _STATS = None
+SEATS = 7                                    # 사람 자리. 여덟 가운데 8번만 방해하는 컴퓨터가 쓴다
 
 
 class Refused(ValueError):
@@ -68,6 +70,8 @@ def load(path: str) -> dict:
         return dict(pairs)
     with open(path, encoding="utf-8") as f:
         d = json.load(f, object_pairs_hook=once)
+    if isinstance(d, dict):
+        d.setdefault("players", SEATS)
     for m in d.get("rooms", []) if isinstance(d, dict) else []:
         if isinstance(m, dict) and isinstance(m.get("mix"), dict) and "count" not in m:
             m["count"] = sum(v for v in m["mix"].values() if isinstance(v, int))
@@ -76,34 +80,57 @@ def load(path: str) -> dict:
 
 # --- 유닛 ---
 
+# 게임이 만들어 주기는 하지만 혼자서는 유닛 노릇을 못 하는 것
+ODD = {"Map Revealer": "화면에 안 보이는 것입니다", "Spider Mine": "mine 방이 스스로 놓는 것입니다. 마인을 피하는 방은 mine 으로 하세요"}
+
+
 def fits(want: str, name: str, stats: dict) -> str | None:
-    """이 역할에 못 쓰면 까닭."""
+    """이 역할에 못 쓰면 까닭. 게임이 막는 것과 그 역할이 안 되는 것만 거절한다. 힘이 모자란지는 난이도를 재서 본다."""
     r = stats.get(name)
     if r is None:
         return "그런 유닛이 없습니다"
-    if name in UNITS["never"]:
-        return "혼자 돌아다니거나 트리거가 어긋나는 유닛입니다"
     if want == "maker":
-        return None if name in MAKERS else f"쓸 수 있는 것: {', '.join(MAKERS)}"
+        return None if name in MAKERS else f"트리거로 놓아 바로 뽑을 수 있는 건물은 {', '.join(MAKERS)} 입니다"
     if want == "tank":
-        return None if name in SIEGED else f"쓸 수 있는 것: {', '.join(SIEGED)}"
-    if r["id"] > 105 or not r["hp"] or name in SIEGED.values() or name == "Infested Duran":
+        return None if name in SIEGED else f"시즈할 수 있는 유닛은 {', '.join(SIEGED)} 뿐입니다"
+    no = unit_facts.limits(name) or [v for k, v in ODD.items() if k == name]
+    if no:
+        return no[0].rstrip(".")
+    still, flies = unit_facts.building(name), r["flyer"]
+    moves = not still and pace(name, stats) > 0
+    if want in ("prey", "fighters") and still and r["flags"] & 0x80000:
+        return "파일런이 있어야 켜지는 건물이라 시험장에서는 안 움직이고 안 쏩니다"
+    if want == "prey":
+        return "때릴 수 없는 물건입니다" if r["invincible"] or not r["hp"] or 128 <= r["id"] <= 129 or 215 <= r["id"] <= 227 else None
+    if want == "fighters":
+        return None if moves or still else "제자리에서 움직이지 않습니다"
+    if not moves:
         return "움직이는 유닛이 아닙니다"
-    if r["permanent_cloak"] and want != "shooter":
+    if want in ("hero", "heroes"):
+        return None
+    if r["permanent_cloak"] and want in ("flyer", "pacer", "mover"):
         return "투명해서 안 보입니다"
-    if want in ("fighters", "heroes"):
-        return None if skill.gun(name, stats)[0] and not r["flyer"] else "땅에서 싸우는 유닛이어야 합니다"
     if want in ("flyer", "flyers"):
-        return None if r["flyer"] and pace(name, stats) > .5 else "나는 유닛이어야 합니다"
+        return None if flies and pace(name, stats) > .5 else "나는 유닛이어야 합니다"
+    if want == "pacer":
+        return None if pace(name, stats) > .5 else "너무 느립니다"
     if want == "gunner":
         dmg, reach, _c, _k = skill.gun(name, stats, True)
-        return None if dmg and reach >= 128 and not r["flyer"] else "공중을 쏘는 사거리 4 이상의 지상 유닛이어야 합니다"
-    if r["flyer"]:
+        return None if dmg and reach >= 128 and not flies else "공중을 쏘는 사거리 4 이상의 지상 유닛이어야 합니다"
+    if flies:
         return "지상 유닛이어야 합니다"
     dmg, reach, _c, _k = skill.gun(name, stats)
     if want == "shooter":
-        return None if dmg and reach >= 32 and not r["splash_outer"] else "멀리서 쏘고 옆으로 안 튀는 유닛이어야 합니다"
-    return None if pace(name, stats) > 1 or name in UNITS["speed"] else "걷는 유닛이어야 합니다"
+        return None if dmg and reach >= 32 and not r["splash_outer"] and name not in unit_facts.AMMO else "멀리서 쏘고 옆으로 안 튀는 유닛이어야 합니다"
+    return None
+
+
+def eye(d: dict) -> str | None:
+    """숨은 적이 나오는 방에서 사람에게 주는 탐지 유닛. 설계가 안 쓰는 것으로 고른다."""
+    if not any(kinds.hidden(m) for m in d["rooms"]):
+        return None
+    used = {d["runner"]} | {u for m in d["rooms"] for us in m["units"].values() for u in several(us)}
+    return next(u for u in ("Protoss Observer", "Terran Science Vessel", "Magellan (Science Vessel)", "Zerg Overlord", "Yggdrasill (Overlord)") if u not in used)
 
 
 def store_units(d: dict) -> list[str]:
@@ -122,11 +149,17 @@ def cast(d: dict) -> dict[str, str]:
     """맵에 나오는 유닛 → 어디에 쓰나."""
     out = {d["runner"]: "runner", d["gate"]: "gate", d["mark"]: "mark", **{d["pads"][k]: v for k, v in PAD_WHAT.items() if k != "spot" or any(m["kind"] in ("bays", "sync") for m in d["rooms"])}}
     out.update({m["pad"]: f"modes[{m['id']}] 의 발판" for m in d["modes"] if "pad" in m})
-    if not any(m["kind"] in ("bays", "sync", "siege") for m in d["rooms"]):
+    if not any(m["kind"] in ("bays", "mine", "sync", "siege") for m in d["rooms"]):
         out.pop(d["mark"])
     for u in store_units(d):
         out[u] = "store 의 건물"
     for m in d["rooms"]:
+        if kinds.hidden(m):
+            out[eye(d)] = f"rooms[{m['id']}] 의 탐지 유닛(숨은 적을 보라고 레시피가 준다)"
+        if m["kind"] == "order" and m["units"]["maker"] in kinds.NESTS:
+            out.update({u: f"rooms[{m['id']}] 의 둥지" for u in ("Zerg Larva", "Zerg Egg")})
+        if m["kind"] == "mine":
+            out[MINE] = f"rooms[{m['id']}] 의 마인"
         for r, us in m["units"].items():
             for u in several(us):
                 out[u] = f"rooms[{m['id']}] 의 {r}"
@@ -143,8 +176,11 @@ def shape(d: dict, stats: dict, notes: list | None = None) -> list[str]:
     (w, h), rooms, bend = d["map"]["size"], d["rooms"], d.get("bend", {})
     if not 1 <= n <= 7:
         bad.append("players: 1~7 명입니다. 8번 자리는 방해하는 컴퓨터가 씁니다")
-    if not 1 <= d["party"] <= n:
-        bad.append(f"party: 1~{n} 으로 하세요. 이 인원에 난이도를 맞춥니다")
+    if n < SEATS and "seats" not in bend:
+        bad.append(f"players: {n}명이면 {SEATS - n}자리가 빕니다. {SEATS} 로 하거나, 꼭 적어야 하면 까닭을 bend.seats 에 적으세요")
+    for m in (m for m in d["rooms"] if m["kind"] == "raid"):
+        many = [sum(f[2] for w in m["waves"] for f in kinds.squad({**d, "headcount": True}, m, w, k)) for k in (1, n)]
+        notes.append(f"rooms[{m['id']}]: 인원 보정 " + (f"켬. 나오는 적이 혼자면 {many[0]}마리, {n}명이면 {many[1]}마리입니다" if d.get("headcount", True) else f"끔. 몇 명이 하든 {many[1]}마리가 나옵니다"))
     if w not in terrain.SIZES or h not in terrain.SIZES or d["map"]["tileset"] not in terrain.SETS:
         return bad + [f"map: 크기는 가로세로 {terrain.SIZES}, 타일셋은 {sorted(terrain.SETS)} 가운데 고르세요"]
     t = d["map"]["tileset"]
@@ -186,25 +222,49 @@ def shape(d: dict, stats: dict, notes: list | None = None) -> list[str]:
     # 유닛
     if fits("ground", d["runner"], stats):
         bad.append(f"runner: {d['runner']}. {fits('ground', d['runner'], stats)}")
-    if d["runner"] in UNITS["workers"]:
+    elif unit_facts.STRAY[0] in d["runner"]:
+        bad.append(f"runner: {d['runner']} 은 저 혼자 돌아다녀 발판을 밟습니다. 다른 유닛으로 하세요")
+    elif pace(d["runner"], stats) < 2.5:
+        notes.append(f"runner: {d['runner']} 은 느립니다({pace(d['runner'], stats):.1f}픽셀/프레임). 문까지 걷는 데 오래 걸립니다")
+    elif kinds.cloaked(d["runner"]):
+        notes.append(f"runner: {d['runner']} 은 늘 숨어 있어 남의 말이 안 보입니다")
+    if d["runner"] in UNITS["workers"] and {"bays", "mine", "sync"} & set(ks):
         bad.append(f"runner: {d['runner']} 은 일꾼이라 표시로 쓰는 물건을 집어 들고 다닙니다. 다른 유닛으로 하세요")
-    if d["gate"] not in UNITS["gates"]:
-        bad.append(f"gate: {', '.join(UNITS['gates'])} 가운데 고르세요")
+    if d.get("swift") and d["runner"] not in unit_facts.FASTER:
+        bad.append(f"swift: {d['runner']} 에는 이동 속도 업그레이드가 없습니다. {', '.join(u for u in unit_facts.FASTER if not stats[u]['flyer'])} 만 됩니다")
+    if "mine" in ks and d["runner"] in kinds.HOVER:
+        bad.append(f"runner: {d['runner']} 은 떠서 다녀 마인이 안 달려듭니다. mine 방에서 가만히 서 있어도 됩니다. 다른 유닛으로 하거나 mine 방을 빼세요")
+    elif "mine" in ks and not fits("ground", d["runner"], stats):
+        last = skill.dodge(d, stats)
+        if last < 5:
+            notes.append(f"runner: mine 방에서 {d['runner']} 로는 마인을 달고 {last:.0f}초쯤 버팁니다(OpenBW 규칙으로 어림). 마인은 9프레임마다 따라붙습니다. 저글링에 swift 를 켜면 오래 버팁니다")
+    if d["gate"] not in stats or not unit_facts.building(d["gate"]) or unit_facts.limits(d["gate"], "placed"):
+        bad.append("gate: 건물이어야 합니다. Terran Machine Shop, Protoss Pylon, Zerg Spore Colony 처럼 작은 것이 어울립니다")
+    elif stats[d["gate"]]["place_w"] > 4 or stats[d["gate"]]["place_h"] > 3:
+        bad.append(f"gate: {d['gate']} 은 {stats[d['gate']]['place_w']}x{stats[d['gate']]['place_h']}타일이라 문 앞뒤의 자리까지 덮습니다. 4x3 까지로 하세요")
+    elif unit_facts.gun(d["gate"]) and not stats[d["gate"]]["flags"] & 0x80000:
+        notes.append(f"gate: {d['gate']} 은 쏘는 건물입니다. 말은 무적이지만 적이 나오는 방에서는 가까운 시험장의 유닛을 쏠 수 있습니다")
     if d["mark"] not in UNITS["marks"]:
         bad.append(f"mark: {', '.join(UNITS['marks'])} 가운데 고르세요. 겹쳐도 생기고 길을 안 막는 것이어야 합니다")
     for m in rooms:
         where, seen, before = f"rooms[{m['id']}]", [], len(bad)
         for r, (want, why) in KINDS[m["kind"]].ROLES.items():
-            for u in several(m["units"][r]):
+            for u in several(m["units"].get(r, [])):
                 if want != "types":
                     no = fits(want if want != "mover" else "ground", u, stats)
                     if no:
                         bad.append(f"{where}.units.{r}: {u}. {no}. {why}")
-                if u in seen or u in (d["runner"], d["gate"], d["mark"]) or u in rules.VARS.values():
+                if u in seen or u in (d["runner"], d["gate"], d["mark"]):
                     bad.append(f"{where}.units.{r}: {u} 은 이 방의 다른 역할이나 runner 와 겹칩니다. 지울 때 함께 지워집니다")
                 seen.append(u)
+                if want not in ("maker", "types", "tank") and len(bad) == before and want != "mover":
+                    what = unit_facts.rough(u) if want in ("hero", "heroes", "fighters") else None
+                    if what:
+                        notes.append(f"{where}.units.{r}: {u} 은 {what}. 난이도 모의가 힘을 잘 못 잽니다. 게임에서 확인하세요")
+        if kinds.hidden(m) and len(bad) == before:
+            notes.append(f"{where}: 숨은 적이 있어 들어간 사람에게 탐지 유닛({eye(d)})을 하나씩 줍니다")
         if len(bad) == before:               # 유닛이 맞아야 나머지를 잴 수 있다
-            bad += [f"{where}: {x}" for x in kind_check(d, m, stats)]
+            bad += [f"{where}: {x}" for x in kind_check(d, m, stats, notes)]
     if any(k == "order" for k in ks):
         need = store_units(d)
         if "store" not in d or len(d["store"]["build"]) < len(need):
@@ -220,8 +280,7 @@ def shape(d: dict, stats: dict, notes: list | None = None) -> list[str]:
         if v not in UNITS["sounds"] and not has_sound(v):
             bad.append(f"sounds.{k}: {v} 가 설치본에 없습니다. {', '.join(UNITS['sounds'])} 가운데 고르거나 sound\\Terran\\Marine\\TMaDth00.wav 처럼 있는 경로를 적으세요")
     for m in d["modes"]:
-        lives, clock = rules.scale(m.get("lives", 1), n), rules.scale(m["clock"], n)
-        if not all(1 <= v <= 99 for v in lives) or not all(v == 0 or 60 <= v <= 9000 for v in clock):
+        if not 1 <= m.get("lives", 1) <= 99 or not (m["clock"] == 0 or 60 <= m["clock"] <= 9000):
             bad.append(f"modes[{m['id']}]: lives 는 1~99, clock 은 0(없음)이나 60~9000 입니다")
     gifts = [(m["id"], m["reward"]) for m in rooms if "reward" in m]
     bad += [f"rooms[{i}].reward.lives: 목숨을 세는 방식이 없어 아무도 못 받습니다" for i, g in gifts if g.get("lives") and not any(m["fall"] in rules.COUNTED for m in d["modes"])]
@@ -241,7 +300,50 @@ def shape(d: dict, stats: dict, notes: list | None = None) -> list[str]:
     return bad
 
 
-def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
+def mine_check(d: dict, m: dict, notes: list, stats: dict) -> list[str]:
+    bad, a, where = [], m["arena"], f"rooms[{m['id']}]"
+    near = lambda p, z: math.hypot(max(0, z[0] - p[0] - .5, p[0] + .5 - z[0] - z[2]), max(0, z[1] - p[1] - .5, p[1] + .5 - z[1] - z[3]))
+    if any(math.dist(p, a["post"]) > WIDE for p in a["dens"]):
+        bad.append(f"arena.dens: post 에서 {WIDE}타일 안에 두세요. 더 멀면 마인이 안 깨어나 피할 것이 없습니다")
+    p, q = a["sides"]
+    if p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3]:
+        bad.append("arena.sides: 두 쪽이 겹칩니다. 어디 서 있어도 맞습니다")
+    for s, f in zip(a["sides"], a["flags"]):
+        if near(f, s) > 3:
+            bad.append("arena.flags: 저마다 제 쪽(sides) 안이나 바로 옆에 두세요. 어느 쪽인지 헷갈립니다")
+        if min(s[2:]) < 4:
+            notes.append(f"{where}.arena.sides: 한쪽이 {s[2]}x{s[3]}타일입니다. 마인을 달고 원을 그리며 돌려면 5타일 넘게 하세요")
+    if "exit" in a and any(near(a["exit"], s) < .1 for s in a["sides"]):
+        bad.append("arena.exit: sides 밖에 두세요. 피하다가 밟아 저절로 나갑니다")
+    areas = [(o[0], o[1], *a["size"]) for o in m["booths"]]
+    if any(max(p[0] - q[0] - q[2], q[0] - p[0] - p[2], p[1] - q[1] - q[3], q[1] - p[1] - p[3]) < 1 for i, p in enumerate(areas) for q in areas[:i]):
+        notes.append(f"{where}.booths: 시험장 상자가 붙어 있습니다. 옆 줄의 마인은 {WIDE}타일 안을 알아챕니다. 땅끼리 4타일 넘게 떨어졌는지 보세요")
+    sec = math.dist(*m["bar"]) * 32 / (pace(m["units"]["walker"], stats) * skill.FPS)
+    if not 3 <= sec <= 40:
+        notes.append(f"{where}.bar: 막대가 끝까지 가는 데 {sec:.0f}초입니다. 원본은 길이로 보아 20초 안팎입니다")
+    return bad
+
+
+def clash(k: str, m: dict, heroes: list, foes: list, stats: dict, notes: list) -> list[str]:
+    """싸움이 되는 짝인가. 못 때리는 사이면 이길 수도 질 수도 없다."""
+    bad, can = [], lambda a, b: bool(skill.gun(a, stats, stats[b]["flyer"])[0])
+    for h in heroes:
+        if not any(can(f, h) for f in foes):
+            bad.append(f"units: 적 가운데 {h} 을 때릴 수 있는 것이 없습니다. 가만히 있어도 안 집니다. {'공중' if stats[h]['flyer'] else '땅'}을 때리는 적을 넣거나 hero 를 바꾸세요")
+        if stats[h]["flyer"]:
+            notes.append(f"rooms[{m['id']}].units.hero: {h} 은 날아서 시험장 밖으로 나갈 수 있습니다. 나가면 실패로 칩니다. 글에 적어 주세요")
+    if m["win"] == "kill":
+        for f in foes:
+            if not any(can(h, f) for h in heroes):
+                bad.append(f"units: {f} 을 때릴 수 있는 유닛이 없어 다 잡을 수 없습니다. {'공중' if stats[f]['flyer'] else '땅'}을 때리는 hero 로 하거나 win 을 hold 로 하세요")
+            elif not all(can(h, f) for h in heroes):
+                notes.append(f"rooms[{m['id']}]: {', '.join(h for h in heroes if not can(h, f))} 은 {f} 을 못 때립니다. 그 유닛을 받은 사람만 있으면 못 깹니다")
+    elif all(f == kinds.LURKER or unit_facts.building(f) for f in foes):
+        bad.append("units.foe: 모두 제자리에서만 때려, 멀리 서 있으면 저절로 버텨집니다. 쫓아오는 적을 섞거나 win 을 kill 로 하세요")
+    return bad
+
+
+def kind_check(d: dict, m: dict, stats: dict, notes: list) -> list[str]:
     """그 종류의 놀이가 되는 조건."""
     bad, k, u, a, n = [], m["kind"], m["units"], m.get("arena", {}), d["players"]
     spots = m.get("doors", []) + m.get("bays", [])
@@ -249,7 +351,7 @@ def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
         bad.append("doors, bays, back: 서로 3타일, back 에서는 4타일 넘게 띄우세요. 되돌려 보낸 말이 다시 문을 밟습니다")
     if "gate" in m and (math.dist(m["gate"], m["back"]) < 5 or math.dist(m["gate"], m["entry"]) < 5):
         bad.append("gate: entry 와 back 에서 5타일 넘게 띄우세요")
-    if k in ("bays", "sync") and len(spots) < n:
+    if k in ("bays", "mine", "sync") and len(spots) < n:
         bad.append(f"{'bays' if k == 'bays' else 'doors'}: {len(spots)}개입니다. 사람 수({n})만큼 있어야 모두 들어갑니다")
     if k == "bays":
         v = pace(u["raider"], stats) * skill.FPS / 32
@@ -267,14 +369,24 @@ def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
             bad.append(f"units.types: {u['maker']} 이 만드는 {', '.join(makes)} 가운데 1~4종을 고르세요")
         if isinstance(m["mix"], dict) and (set(m["mix"]) != set(types) or not 2 <= m["count"] <= 20 or m["count"] != sum(m["mix"].values())):
             bad.append("mix: units.types 의 유닛마다 수를 적고 모두 2~20기로 하세요. count 는 빼도 됩니다")
+        twins = [t for t in types if t in kinds.TWINS]
+        if twins and (m["mix"] == "random" and len(twins) == len(types) and m.get("count", 2) % 2 or isinstance(m["mix"], dict) and any(m["mix"].get(t, 2) % 2 for t in twins)):
+            bad.append(f"mix, count: {', '.join(twins)} 은 알 하나에서 둘이 나옵니다. 짝수로 하세요")
         if "count" not in m:
             bad.append("count: mix 가 random 이면 몇 기를 뽑을지 적으세요")
         if math.dist(a["pad"], a["board"]) < 9:
             bad.append("arena: pad 와 board 를 9타일 넘게 띄우세요. 뽑은 유닛이 전시 유닛 사이에 섞입니다")
-    if k == "pick" and skill.hits(u["hero"], u["target"], d, stats) > 6:
-        bad.append(f"stats.{u['target']}: {u['hero']} 이 {skill.hits(u['hero'], u['target'], d, stats)}대 때려야 잡습니다. 고르는 방인데 때리느라 시간이 다 갑니다. 6대 안에 죽게 하세요")
+    fly = k == "pick" and stats[u["target"]]["flyer"]
     if k == "pick":
-        reach = skill.gun(u["hero"], stats)[1] / 32
+        for p in (u["target"], u["decoy"]):
+            if not skill.gun(u["hero"], stats, stats[p]["flyer"])[0]:
+                bad.append(f"units: {u['hero']} 은 {p} 을 못 때립니다. {'공중' if stats[p]['flyer'] else '땅'}을 쏘는 유닛으로 하거나 다른 것을 세우세요")
+            if unit_facts.building(p) and min((math.dist(x, y) for i, x in enumerate(a["marks"]) for y in a["marks"][:i]), default=9) < max(stats[p]["place_w"], stats[p]["place_h"]) + 1:
+                bad.append(f"arena.marks: {p} 은 {stats[p]['place_w']}x{stats[p]['place_h']}타일 건물이라 서로 더 띄워야 다 섭니다")
+    if k == "pick" and not bad and skill.hits(u["hero"], u["target"], d, stats, fly) > 6:
+        bad.append(f"stats.{u['target']}: {u['hero']} 이 {skill.hits(u['hero'], u['target'], d, stats, fly)}대 때려야 잡습니다. 고르는 방인데 때리느라 시간이 다 갑니다. 6대 안에 죽게 하세요")
+    if k == "pick":
+        reach = skill.gun(u["hero"], stats, fly)[1] / 32
         if reach < 4:
             bad.append("units.hero: 사거리가 4 이상이어야 서서 고릅니다")
         for i, p in enumerate(a["marks"]):
@@ -286,6 +398,7 @@ def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
             bad.append("units: 적은 kite 4종, raid 6종까지, 내 유닛은 kite 1종, raid 7종까지입니다")
         if top != len(foes) or max(f[1] for w in m["waves"] for f in w["foes"]) > len(a["dens"]):
             bad.append("waves: foe 번호와 den 번호는 1부터 적은 수까지입니다. 적은 foe 는 모두 한 번은 나와야 합니다")
+        bad += clash(k, m, several(u["hero"]), foes, stats, notes)
         ats = [w["at"] for w in m["waves"] if w["at"] != "clear"]
         if ats != sorted(ats) or ats and max(ats) >= m["limit"] > 0:
             bad.append("waves: at 은 앞에서부터 커지고 limit 보다 작아야 합니다")
@@ -293,8 +406,10 @@ def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
             bad.append("limit: hold 면 버틸 시간입니다. 60바퀴(5초)는 넘기세요")
         if any(math.dist(p, a["post"]) < 6 for p in a["dens"]):
             bad.append("arena.dens: post 에서 6타일 넘게 띄우세요. 화면을 보기도 전에 맞습니다")
-        if sum(f[2] for w in m["waves"] for f in w["foes"]) > 200:
-            bad.append("waves: 한 방에 200마리까지입니다")
+        if any(not kinds.squad({**d, "headcount": True}, m, w, 1) for w in m["waves"]):
+            bad.append("waves: 혼자일 때 아무도 안 나오는 물결이 있습니다. 적어도 하나는 나오게 하세요")
+        if sum(f[2] for w in m["waves"] for f in kinds.squad(d, m, w, n)) > 200:
+            bad.append(f"waves: 한 방에 200마리까지입니다. {n}명일 때의 수로 셉니다")
     if k == "siege":
         if any(not 1 <= z <= len(a["zones"]) for g in m["waves"] for z in g):
             bad.append(f"waves: 칸 번호는 1~{len(a['zones'])} 입니다")
@@ -321,11 +436,17 @@ def kind_check(d: dict, m: dict, stats: dict) -> list[str]:
             bad.append("line: foe 와 paths 를 모두 한 번은 쓰고, 없는 번호는 쓰지 마세요. foe 는 4종까지입니다")
         if any(math.dist(p[-1], a["post"]) > 12 or math.dist(p[0], a["post"]) < 8 for p in a["paths"]):
             bad.append("arena.paths: 첫 점은 post 에서 8타일 넘게, 마지막 점은 12타일 안에 두세요")
+    if k == "mine":
+        bad += mine_check(d, m, notes, stats)
+    if k == "gun" and ("walker" in u) != ("walk" in a):
+        bad.append("walker, walk: 둘을 함께 적거나 함께 빼세요")
+    if k == "gun" and "walker" not in u:
+        notes.append(f"rooms[{m['id']}]: 시계 유닛(walker, walk)이 없습니다. 원본은 시계가 다 걸어오기 전에 모두 잡아야 합니다")
     if k == "sync":
         gaps = [math.dist(p, q) for i, p in enumerate(a["pads"]) for q in a["pads"][:i]]
         if not 4 <= min(gaps) or max(gaps) > 16:
             bad.append(f"arena.pads: 발판 사이가 {min(gaps):.0f}~{max(gaps):.0f}타일입니다. 4~16타일로 하세요")
-        walk = (max(gaps if m["pick"] == "random" else [math.dist(p, q) for p, q in zip(a["pads"], a["pads"][1:] + a["pads"][:1])]) * 32 - 64) / (pace(d["runner"], stats) * skill.FPS)
+        walk = (max(gaps if m["pick"] == "random" else [math.dist(p, q) for p, q in zip(a["pads"], a["pads"][1:] + a["pads"][:1])]) * 32 - 64) / (skill.gait(d, stats) * skill.FPS)
         if m["grace"] * rules.TICK < walk + .55:
             bad.append(f"grace: 가장 먼 발판까지 걷는 데만 {walk:.1f}초인데 {m['grace'] * rules.TICK:.1f}초를 줍니다. {math.ceil((walk + .8) / rules.TICK)} 넘게 하거나 발판을 모으세요")
         if min(m["gaps"]) < m["grace"] + 6:
@@ -346,11 +467,9 @@ class Say:
 
     def __init__(self, d: dict):
         self.d = d
-        show = lambda v, f=str: f(v[0]) if v[0] == v[-1] else f"{f(min(v))}~{f(max(v))}"
         self.base = {"rooms": len(d["rooms"]), "players": d["players"], "runner": d["names"].get(d["runner"], ""), "mark": d["names"].get(d["mark"], "")}
         for m in reversed(d["modes"]):       # 번호 없이 쓰면 첫 방식의 것
-            for k, v in (("lives", show(rules.scale(m.get("lives", 0), max(1, d["players"])))),
-                         ("clock", show(rules.scale(m["clock"], max(1, d["players"])), lambda c: f"{c // 60}:{c % 60:02d}"))):
+            for k, v in (("lives", str(m.get("lives", 0))), ("clock", f"{m['clock'] // 60}:{m['clock'] % 60:02d}")):
                 if k != "lives" or "lives" in m:
                     self.base[k] = self.base[f"{k}:{m['id']}"] = v
 
@@ -420,6 +539,8 @@ def locations(d: dict) -> dict[str, tuple]:
             put(f"r{n} gate", m["at"], box(m["gate"], 4))
         for b, p in enumerate(m.get("doors", []), 1):
             put(f"r{n} door{b}", m["at"], box(p, 2))
+        for k, b in K.hub(m).items():
+            put(f"r{n} {k}", m["at"], b)
         if "arena" not in m:
             for k, b in K.boxes(m).items():
                 put(f"r{n} {k}", m["at"], b)
@@ -463,17 +584,24 @@ def halls(d: dict) -> list[tuple]:
     out = []
     if "store" in d:
         ox, oy = d["store"]["at"]
-        out += [(u, int(ox + p[0]), int(oy + p[1]), *FOOT[u]) for u, p in zip(store_units(d), d["store"]["build"])]
+        out += [(u, int(ox + p[0]), int(oy + p[1]), unit_stats()[u]["place_w"], unit_stats()[u]["place_h"]) for u, p in zip(store_units(d), d["store"]["build"])]
     where = locations(d)
     for n, m in enumerate(d["rooms"], 1):
         if m["kind"] == "order":
             for b in range(1, len(m["booths"]) + 1):
                 x, y = map(int, where[f"r{n}b{b} post"][:2])
-                out.append((m["units"]["maker"], x, y, 4, 3))
+                out.append((m["units"]["maker"], x, y, *MAKERS[m["units"]["maker"]][4]))
                 if MAKERS[m["units"]["maker"]][3]:
                     flip = "x" in "".join(map(str, m["booths"][b - 1][2:]))
                     out.append(("Protoss Pylon", x + 5 if flip else x - 3, y, 2, 2))
     return out
+
+
+def supply(d: dict, unit: str) -> int:
+    """그 건물을 몇 개 겹쳐 두나. 알은 한꺼번에 여럿이 인구를 먹어 오버로드가 여럿 있어야 한다."""
+    if unit != "Zerg Overlord":
+        return 1
+    return max(math.ceil(m["count"] * max(unit_stats()[t]["supply"] for t in several(m["units"]["types"])) / 16) for m in d["rooms"] if m["kind"] == "order" and m["units"]["maker"] in kinds.NESTS) + 1
 
 
 def fixed_units(d: dict) -> list[tuple]:
@@ -491,6 +619,8 @@ def fixed_units(d: dict) -> list[tuple]:
         tail = key.split(" ")[-1]
         if tail == "finish":                 # 발판은 건물이라 그 위에서 시즈하면 탱크가 죽을 수 있다(OpenBW). 물건을 둔다
             mid(d["mark"], key)
+        elif tail == "exit":
+            mid(d["pads"]["door"], key)
         elif tail.startswith(("door", "bay", "pad")):
             mid(d["pads"]["door" if tail.startswith("door") else "spot"], key)
         elif tail == "gate":                 # 열 때 트리거로 부순다. P12 것은 게임이 안 부술 수 있어(OpenBW) P8 것으로 둔다
@@ -498,7 +628,12 @@ def fixed_units(d: dict) -> list[tuple]:
     makers = {m["units"]["maker"] for m in d["rooms"] if m["kind"] == "order"}
     for u, x, y, w, h in halls(d):
         if u not in makers:                  # 사람마다 하나씩 같은 자리에 겹쳐 둔다. 없는 사람의 것은 게임이 안 만든다
-            out += [(u, x * 32 + w * 16, y * 32 + h * 16, p, True) for p in range(1, d["players"] + 1)]
+            out += [(u, x * 32 + w * 16, y * 32 + h * 16, p, True) for p in range(1, d["players"] + 1) for _ in range(supply(d, u))]
+    for n, m in enumerate(d["rooms"], 1):    # 라바는 트리거로 못 만든다. P8 의 둥지를 겹쳐 두고 시험 볼 때마다 라바째 빌려준다
+        if m["kind"] == "order" and m["units"]["maker"] in kinds.NESTS:
+            for b in range(1, len(m["booths"]) + 1):
+                x, y = map(int, where[f"r{n}b{b} post"][:2])
+                out += [(m["units"]["maker"], x * 32 + 64, y * 32 + 48, 8, True)] * kinds.stack(m)
     return out
 
 
@@ -515,19 +650,31 @@ def check_extra(extra: dict, taken, w: int, h: int) -> None:
 
 # --- 만들기 ---
 
+def sunk(d: dict) -> bool:
+    """묻힌 채 나오는 적(러커)이 있나."""
+    return any(m["kind"] in ("kite", "raid") and kinds.LURKER in several(m["units"]["foe"]) for m in d["rooms"])
+
+
 def buttons(cli, d: dict, stats: dict) -> None:
     """모두 닫고, 방에서 쓰는 것만 연다."""
     people, on = ",".join(str(p) for p in range(1, d["players"] + 1)), {}
     for m in d["rooms"]:
         if m["kind"] == "siege":
             on[5] = []
+        if m["kind"] in ("kite", "raid") and kinds.LURKER in several(m["units"]["hero"]):
+            on[11] = []                      # 러커를 모는 사람은 묻을 수 있어야 때린다
         if "energy" in m:
             on[1] = ["--default-costs", "off", "--minerals", "0", "--gas", "0", "--energy", str(m["energy"])]
     for t in range(44):
         who = people if t in on else "none"
         cli.edit("tech", "set", cli.path, str(t), *on.get(t, []), "--available", who, "--researched", who, "--uses-default", "none")
+    if sunk(d) and 11 not in on:             # 묻힌 러커는 P8 이 버로우를 쓸 수 있어야 나온다. 연구까지 켜면 히드라와 저글링도 묻힌다
+        cli.edit("tech", "set", cli.path, "11", "--available", "8", "--researched", "none", "--uses-default", "none")
     for u in range(61):
         cli.edit("upgrade", "set", cli.path, str(u), "--start-level", "0", "--max-level", "0")
+    if d.get("swift"):                       # 말만 빠르다. 적으로 나오는 같은 유닛은 그대로다
+        for p in range(1, d["players"] + 1):
+            cli.edit("upgrade", "set", cli.path, str(unit_facts.FASTER[d["runner"]]), "--start-level", "1", "--max-level", "1", "--player", str(p))
     can = {stats[t]["id"] for m in d["rooms"] if m["kind"] == "order" for t in several(m["units"]["types"])}
     for u in range(228):
         cli.edit("unitdef", "set", cli.path, str(u), "--buildable", people if u in can else "none", "--uses-default", "none")
@@ -537,16 +684,17 @@ def ground(draft: str, d: dict, notes: list | None = None):
     """빈 맵에 땅을 그리고 잰다. (맵, 어긋난 것)."""
     notes = notes if notes is not None else []
     (w, h), tileset, where = d["map"]["size"], d["map"]["tileset"], locations(d)
+    air = lambda unit: unit_stats()[unit]["flyer"]
     cli = scmap.new_map(draft, w, h, tileset, terrain=terrain.SETS[tileset][1], melee=False)
     terrain.paint(cli, d)
     scmap.settle_tile_variants(cli, tileset, d["map"]["seed"])
     terrain.tile(cli, scmap, d)
-    faults = terrain.check(cli, scmap, d, where, halls(d), notes)
+    faults = terrain.check(cli, scmap, d, where, halls(d), notes, air)
     if not faults:
         keep = [(x - 1, y - 1, a + 2, b + 2) for name, (x, y, a, b) in where.items() if not name.endswith(("arena", "air")) and " zone" not in name]
         keep += [b for name, b in where.items() for n, m in enumerate(d["rooms"], 1) if m["kind"] == "siege" and name.startswith(f"r{n}b") and name.endswith("arena")]
         terrain.decorate(cli, scmap, d, keep + [(x - 1, y - 1, a + 2, b + 2) for _u, x, y, a, b in halls(d)])
-        faults = terrain.check(cli, scmap, d, where, halls(d), [])   # 장식이 길을 막지 않았는지 다시 잰다
+        faults = terrain.check(cli, scmap, d, where, halls(d), [], air)   # 장식이 길을 막지 않았는지 다시 잰다
     return cli, faults
 
 
@@ -555,6 +703,11 @@ def full_stats(d: dict, stats: dict, unit: str) -> dict:
     row = {k: stats[unit][k] for k in form.STAT}
     if any(m["kind"] == "order" and unit in (m["units"]["maker"], *several(m["units"]["types"])) for m in d["rooms"]):
         row.update(minerals=0, gas=0, build_time=1)      # 0 이면 체력이 10% 로 나온다(OpenBW)
+    if any(m["kind"] == "mine" for m in d["rooms"]):
+        if unit == MINE:                     # 말이 물어 죽이지 못하게 한다
+            row.update(hp=5000)
+        if unit == d["runner"]:              # 평소에는 무적이라 체력을 안 쓴다. 마인은 작은 유닛에 반만 아프고 멀면 더 약해지므로, 스치면 죽게 낮춘다
+            row.update(hp=10, shields=0, armor=0)
     tank = next((k for k, v in SIEGED.items() if v == unit), unit)
     return {**row, **d["stats"].get(tank, {}), **d["stats"].get(unit, {})}
 
@@ -620,6 +773,8 @@ def build(out: str, d: dict, stats: dict, extra_triggers: str = "", extra_object
         cli.edit("unitdef", "sync-weapons", draft, cli.install)
         # preset 의 자리는 0부터, 트리거의 번호는 1부터다. 트리거의 M 은 자리 M-1 을 읽는다
         cli.edit("preset", "set", draft, str(rules.FULL - 1), "--energy", "100")
+        if sunk(d):
+            cli.edit("preset", "set", draft, str(rules.SUNK - 1), "--burrowed", "on")
         buttons(cli, d, stats)
         for loc in more.get("locations", []):
             cli.edit("location", "add", draft, *(str(v * 32) for v in (loc["x"], loc["y"], loc["x"] + loc["w"], loc["y"] + loc["h"])), "--name", loc["name"])

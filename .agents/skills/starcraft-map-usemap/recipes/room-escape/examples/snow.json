@@ -1,18 +1,17 @@
 {
  "title": "\u0003눈밭\u0002 사냥 시험",
- "description": "눈밭에서 몰려오는 것들을 치고 빠지며 잡습니다. 쉬움, 보통, 어려움을 고릅니다. 다음 방은 가 봐야 압니다. 1~6명",
+ "description": "눈밭에서 몰려오는 것들을 치고 빠지며 잡습니다. 쉬움, 보통, 어려움을 고릅니다. 다음 방은 가 봐야 압니다. 1~7명",
  "concept": "앞이 안 보이는 눈밭에서 사냥 시험 셋을 보고, 마지막 호숫가에서 다 같이 밀려오는 적을 버틴다",
  "choices": ["지금 쏠까, 한 바퀴 더 돌고 쏠까", "큰 놈을 피하면서 작은 놈부터 잡을까", "호수 어느 쪽을 누가 막을까"],
- "players": 6,
- "party": 3,
+ "players": 7,
  "map": {"size": [128, 128], "tileset": 6, "seed": 23, "ground": [["Moguls", 0.2], ["Grass", 0.45], ["Rocky Snow", 0.55]]},
  "runner": "Terran Firebat",
  "gate": "Zerg Creep Colony",
  "mark": "Young Chrysalis",
  "modes": [
-  {"id": "easy", "fall": "lives", "lives": 18, "clock": 0, "difficulty": "easy", "board": "남은 목숨 (쉬움)", "at": [6, 9], "pad": "Protoss Beacon"},
-  {"id": "normal", "fall": "lives", "lives": 4, "clock": 0, "difficulty": "normal", "board": "남은 목숨 (보통)", "at": [14, 4], "pad": "Terran Beacon"},
-  {"id": "hard", "fall": "lives", "lives": 2, "clock": 640, "difficulty": "hard", "board": "남은 목숨 (어려움)", "at": [22, 9], "pad": "Zerg Beacon"}
+  {"id": "easy", "fall": "alone", "lives": 18, "clock": 0, "difficulty": "easy", "board": "남은 목숨 (쉬움)", "at": [6, 9], "pad": "Protoss Beacon"},
+  {"id": "normal", "fall": "alone", "lives": 3, "clock": 0, "difficulty": "normal", "board": "남은 목숨 (보통)", "at": [14, 4], "pad": "Terran Beacon"},
+  {"id": "hard", "fall": "alone", "lives": 1, "clock": 560, "difficulty": "hard", "board": "남은 목숨 (어려움)", "at": [22, 9], "pad": "Zerg Beacon"}
  ],
  "pads": {"door": "Protoss Flag Beacon", "spot": "Terran Flag Beacon", "goal": "Zerg Flag Beacon"},
  "sight": "self",
@@ -45,9 +44,9 @@
    "entry": [24, 20],
    "gate": [19, 20],
    "back": [14, 20],
-   "bays": [[8, 9], [23, 8], [16, 4], [8, 15], [25, 13], [11, 5]],
+   "bays": [[8, 9], [23, 8], [16, 4], [8, 15], [25, 13], [11, 5], [20, 4.5]],
    "nest": [16, 11],
-   "period": 36,
+   "period": 32,
    "need": 80,
    "units": {"raider": "Zerg Scourge"},
    "text": {
@@ -104,8 +103,12 @@
     "dens": [[7, 22], [45, 22], [26, 8], [13, 12], [39, 12]]
    },
    "waves": [
-    {"at": 0, "foes": [[1, 1, 4], [1, 2, 4]]}, {"at": 130, "foes": [[1, 3, 5], [2, 4, 1]]}, {"at": 280, "foes": [[1, 1, 6], [2, 5, 2]]},
-    {"at": 430, "foes": [[3, 3, 1], [1, 2, 4]]}, {"at": 580, "foes": [[2, 4, 2], [2, 5, 2]]}, {"at": 730, "foes": [[3, 1, 1], [1, 3, 6]]}
+    {"at": 0, "foes": [[1, 1, [3, 11]]]},
+    {"at": 130, "foes": [[1, 3, [3, 9]], [1, 2, [0, 4]], [2, 4, [0, 2]]]},
+    {"at": 280, "foes": [[1, 1, [3, 11]], [2, 5, [0, 5]]]},
+    {"at": 430, "foes": [[3, 3, [0, 4]], [1, 2, [1, 9]]]},
+    {"at": 580, "foes": [[2, 4, [1, 4]], [2, 5, [0, 4]]]},
+    {"at": 730, "foes": [[3, 1, [0, 4]], [1, 3, [3, 15]]]}
    ],
    "win": "hold",
    "limit": 900,

@@ -244,7 +244,7 @@ def islands(grid) -> list[list[int]]:
     return out
 
 
-def check(cli, scmap, d: dict, boxes: dict, halls: list, notes: list) -> list[str]:
+def check(cli, scmap, d: dict, boxes: dict, halls: list, notes: list, air=lambda unit: False) -> list[str]:
     """그린 땅을 다시 읽어 설계대로인지 본다. 취향은 notes 에 적기만 한다. boxes 는 recipe.locations 가 준 타일 상자다."""
     w, h = d["map"]["size"]
     tileset, bad, owner = d["map"]["tileset"], [], {}
@@ -285,8 +285,10 @@ def check(cli, scmap, d: dict, boxes: dict, halls: list, notes: list) -> list[st
             a = f"{r}b{b} "
             many = lambda key, name: [f"{name}{i}" for i in range(1, len(m["arena"].get(key, [])) + 1)]
             here = {"order": ["board", "from", "to"], "pick": many("marks", "mark"), "siege": ["finish"] + many("zones", "zone"),
-                    "kite": many("dens", "den"), "raid": many("dens", "den"), "sync": many("pads", "pad")}.get(m["kind"], [])
+                    "kite": many("dens", "den"), "raid": many("dens", "den"), "sync": many("pads", "pad"), "mine": many("dens", "den") + many("sides", "side") + many("flags", "flag") + ["exit"] * ("exit" in m["arena"])}.get(m["kind"], [])
             joined(f"{where}.arena({b}째 칸)", [a + k for k in here], a + ("pad1" if m["kind"] == "sync" else "post"))
+            if "walker" in m["units"] and m["kind"] == "gun" and not air(m["units"]["walker"]):
+                joined(f"{where}.arena({b}째 칸)", [a + "to"], a + "from")
             if m["kind"] == "gun" and dry(a + "post") < .7:
                 bad.append(f"{where}.arena({b}째 칸): post 가 땅 밖입니다")
     for unit, x, y, bw, bh in halls:
