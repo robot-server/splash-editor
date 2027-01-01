@@ -9,7 +9,8 @@
 본 뒤 remember 초 동안 옆방까지 쫓는다. 사람은 '서투름·보통·잘함' 세 가지로 흉내 낸다. 총에 맞아 줄어든 체력은 차오르지 않는다.
 걷는 길은 지나는 데 길이만큼 시간이 드는 문으로 친다. 폭이 2 이상이면 막을 수 없다고 본다. 목표(버티기, 빠져나가기, 고치기)와
 사건(막을 유닛, 문 여닫기, 위치 드러남, 술래)은 그대로 넣었고, 시야 나누기와 빌린 유닛의 공격은 넣지 않았다.
-난이도는 설계가 정한 인원(players)일 때만 맞추고, 나머지 인원은 숫자만 보여 준다. 사람 수에 따라 봐주지 않는다.
+난이도는 설계가 정한 인원(players)에서 맞추고, 나머지 인원은 숫자만 보여 준다. 컴퓨터 술래가 늘 나오는 맵은 사람이 늘수록 술래가 더 나오고(인원 보정),
+혼자, 절반, 가득 찬 인원에서도 모두 맞아야 한다.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ SKILL = {                                          # 알아채는 데 걸리는 
     "서투름": (1.3, 0.40, 0.25, 0.25), "보통": (0.7, 0.18, 0.60, 0.55), "잘함": (0.35, 0.04, 0.90, 0.85)}
 ONE_WAY = ["숨기만", "막기만", "쏘기만", "도망만"]
 GAMES = 160
+ENDLESS = 1200                                     # 시계가 없는 맵에서 이만큼(실제 초) 안에 안 끝나면 이긴 것으로 치지 않는다
 LASTS = 40                                         # 서투른 사람도 이만큼은 버티다 잡혀야 한다(초)
 FIRST, EARLY, EARLY_MAX, QUIET_MAX = (8, 150), 30, 0.7, 90       # 첫 감염이 나는 때, 처음에 몰리는 비율, 아무도 안 만나는 시간. 벗어나면 알려만 준다
 SEED = 20
@@ -73,7 +75,11 @@ class World:
         self.long = [max(0, abs(s["in"][0] - o["in"][0]) + abs(s["in"][1] - o["in"][1]) + 1) if s["walk"] else 0
                      for i, s in enumerate(D.sides) for o in [D.sides[i ^ 1]]]                 # 걷는 길의 길이. 순간이동 문은 0
         self.crew = {i for i in range(len(D.sides)) if D.usable(i, "crew")}
-        self.infected = {i for i in range(len(D.sides)) if D.usable(i, "infected")}
+        inside = lambda i: D.room_of[D.sides[i]["cell"]] != D.outside
+        self.infected = {i for i in range(len(D.sides)) if D.usable(i, "infected") and inside(i ^ 1)}
+        # vaccine: 출구가 있는 방에 감염자가 못 들어가면, 그리로 나가는 문의 안쪽에 서서 지킨다
+        gates = [D.sides[i] for i in sorted(self.crew) if D.outside is not None and inside(i) and not inside(i ^ 1)]
+        self.gateways, self.ways_out = [s["mouth"] for s in gates], [s["in"] for s in gates]
 
     def field(self, goal):
         """맵의 모든 칸에서 goal 까지 문을 지나 몇 타일인지. 문은 들어선 순간 건너편 나오는 칸이다."""
@@ -96,7 +102,7 @@ class World:
 
     def soonest(self):
         """물건이 놓이는 순간 바로 그 자리에 있던 사람이 가장 가까운 출구로 곧장 뛰는 데 걸리는 초. 자리마다."""
-        v, speed = self.D.vaccine, recipe.FACTS[self.D.runner["unit"]][0] * TILE_SPEED
+        v, speed = self.D.vaccine, recipe.pace(self.D.runner["unit"]) * TILE_SPEED
         return [min(self.field(tuple(e)).get(tuple(at), 9999) for e in v["exit"]["at"]) / speed for at in v["spots"]]
 
     def leads(self, at, room, shut):
@@ -174,10 +180,12 @@ class Body:
 
 class Runner(Body):
     def __init__(self, W, at, how, rng):
-        super().__init__(at, recipe.FACTS[W.D.runner["unit"]][0])
+        super().__init__(at, recipe.pace(W.D.runner["unit"]))
+        self.hp = W.D.runner["hp"]                 # 멀리서 쏘는 술래에게 맞을 때만 준다
         self.how, self.alive, self.notice, self.exit = how, True, 0.0, None
         self.came, self.wary = None, 0.0          # 방금 지나온 문과, 아직 뒤를 조심하는 시간
-        self.job = None                            # 막으러 가는 중: (유닛, 문)
+        self.job, self.pull = None, False          # 막으러 가는 중: (유닛, 문). pull 은 곁에 붙여 끌고 가는 중인지
+        self.safe = 0.0                            # rules.gap: 이때까지는 안 옮는다
         self.react, self.err, self.block, self.shoot = SKILL.get(how, SKILL["보통"])
         if how in ONE_WAY:
             self.block = float(how == "막기만")
@@ -214,7 +222,7 @@ class Game:
         self.W, self.rng, D = W, rng, W.D
         cells = list(W.near)
         # 흩어지는 시간 동안 아무 방에나 가 있다고 본다. 걸어서 갈 수 있는 거리만 고른다.
-        reach = D.n["scatter"] * recipe.FACTS[D.runner["unit"]][0] * TILE_SPEED * 0.7
+        reach = D.n["scatter"] * recipe.pace(D.runner["unit"]) * TILE_SPEED * 0.7
         self.runners = []
         for p in range(people):
             home = tuple(D.d["starts"][p])
@@ -230,14 +238,17 @@ class Game:
         self.solo = people == 1
         self.stage, self.closed, self.gate, self.fixed = 0, D.shut[0], None, set()      # 문의 차례, 닫힌 문, 나가는 곳이 닫히는 때, 고친 곳
         self.fix = [0.0] * len(D.sites["at"]) if D.sites else []
-        self.end, self.dead, self.down = D.n["survive"], [], 0                          # 끝나는 때, 되살아날 사람들, 빠진 대원
+        self.end, self.dead, self.down = D.n["survive"] if D.timed else ENDLESS, [], 0                          # 끝나는 때, 되살아날 사람들, 빠진 대원
         self.plot = sorted((D.reality(at), n, e) for n, e in enumerate(D.events) for at in D.moments(e))
-        for _ in range(min(D.rules["first"], people - 1)):
+        for _ in range(D.picked(people) if D.rules["first"] else 0):
             first = self.runners.pop(rng.randrange(len(self.runners)))
-            self.zombies.append(Zombie(W, first.at, 0, True))
-        when, upto = D.computer["when"], D.computer.get("upto", 1)
-        if when == "alone" and not self.solo:       # 혼자가 아니면 컴퓨터 술래는 없다. upto(보정)를 켰을 때만 둘째부터 거든다
-            self.waves = 1 if people <= upto else len(D.computer["waves"])
+            out = W.room[first.at] == D.outside
+            self.zombies.append(Zombie(W, tuple(D.vaccine["exit"]["back"]) if out else first.at, 0, True))
+        for r in self.runners:
+            r.safe = 2 * D.rules["gap"]
+        self.people = people                       # 인원 보정: 나올 때마다 지금 있는 사람을 센다. 모의에서는 아무도 안 나간다
+        if D.computer["when"] == "alone" and not self.solo:       # 혼자가 아니면 컴퓨터 술래는 없다
+            self.waves = len(D.computer["waves"])
         for r in self.runners:
             r.work = r.how not in ONE_WAY and rng.random() < SEEKS.get(r.how, 0)
         self.guard, self.item, self.holder = guard, None, None
@@ -245,7 +256,8 @@ class Game:
         self.exits = [tuple(x) for x in D.gates["at"]] if D.gates else []
         if self.on:
             v = D.vaccine
-            self.out = D.n["survive"] - D.appear * recipe.TIMER_UNIT           # 물건이 놓이는 때(실제 초)
+            self.out = D.reality(D.appear) if D.appear else 0.0                # 물건이 놓이는 때(실제 초)
+            self.places = [D.middle(D.room_of.index(r)) for r in range(len(D.d["rooms"])) if r != D.outside]      # 어디 있는지 모르니 방을 하나씩 뒤진다
             self.spots, self.exits = [tuple(x) for x in v["spots"]], [tuple(x) for x in v["exit"]["at"]]
             for r in self.runners:
                 r.seek = rng.random() < seek
@@ -271,10 +283,16 @@ class Game:
                 self.stage += 1
                 self.closed = D.shut[self.stage]
             elif e["do"] == "hunter":
-                self.zombies.append(Zombie(W, tuple(D.d["nest"]), e["form"]))
-                self.zombies[-1].lead = False
+                if "instead" in e:                 # 컴퓨터 술래 하나가 그 자리에서 바뀐다
+                    for z in self.zombies:
+                        if not z.human and z.form == e["instead"]:
+                            z.form, z.hp, z.speed = e["form"], D.forms[e["form"]]["hp"], W.D.speed(e["form"]) * TILE_SPEED
+                            z.lead = False
+                elif self.people >= D.from_[id(e)]:
+                    self.zombies.append(Zombie(W, tuple(D.d["nest"]), e["form"]))
+                    self.zombies[-1].lead = False
             elif e["do"] == "reveal":
-                prey = [r for r in self.runners if r.alive]
+                prey = [r for r in self.runners if r.alive and W.room[r.at] != D.outside]
                 for z in self.zombies:
                     if prey and not any(W.room[r.at] == W.room[z.at] for r in prey):
                         z.goal, z.think = W.cell[min(prey, key=lambda r: gap(r.at, z.at)).at], 0.0
@@ -286,8 +304,9 @@ class Game:
         while True:
             self.happen()
             if self.waves < len(waves) and (self.t >= waves[self.waves]["at"] or self.waves and not self.zombies and not self.dead):
-                self.zombies.append(Zombie(W, tuple(D.d["nest"]), waves[self.waves]["form"]))
-                self.zombies[-1].lead = not self.waves     # 뒤에 나온 술래는 꽁무니를 쫓지 않고 다른 길로 돈다
+                if self.people >= D.from_[id(waves[self.waves])]:
+                    self.zombies.append(Zombie(W, tuple(D.d["nest"]), waves[self.waves]["form"]))
+                    self.zombies[-1].lead = not self.waves     # 뒤에 나온 술래는 꽁무니를 쫓지 않고 다른 길로 돈다
                 self.waves += 1
             for when, z in [x for x in self.dead if x[0] <= self.t]:
                 self.dead.remove((when, z))
@@ -320,7 +339,7 @@ class Game:
             self.t += STEP
             if self.t >= self.end and self.gate is None:
                 if kind == "survive":
-                    return "버팀", self.t
+                    return "버팀" if D.timed else "안 끝남", self.t
                 if kind == "fix":
                     return "못 고침", self.t
                 self.gate = self.t + D.last * recipe.TIMER_UNIT
@@ -347,9 +366,12 @@ class Game:
     # -- 선택 항목 vaccine ----------------------------------------------
     def carried(self):
         """물건을 놓고, 줍고, 잃는다. 든 사람이 출구에 닿으면 참."""
+        D = self.W.D
         if self.t < self.out:
             return False
         if self.holder and not self.holder.alive:
+            if D.vaccine.get("lost", "here") == "here":                         # 그 자리에 떨어진다. 어디인지는 아무도 안 알려 준다
+                self.item = self.holder.at
             self.holder = None
             for r in self.runners:
                 r.seen.clear()
@@ -372,18 +394,20 @@ class Game:
             return min(free or left, key=far, default=None)
         if self.holder is r or self.gate is not None:
             here = [z for z in self.zombies if W.room[z.at] == W.room[r.at]]
-            r.shun.update({e: self.t for e in self.exits if W.room[e] == W.room[r.at] and any(
+            # 출구가 감염자가 못 들어가는 방에 있으면 그리로 나가는 문까지만 가면 된다. 지키는 사람이 있으면 다른 문으로 돌아간다
+            exits = self.exits if self.gate is not None or D.outside in (None, W.room[r.at]) else W.ways_out
+            r.shun.update({e: self.t for e in exits if W.room[e] == W.room[r.at] and any(
                 W.dist(e).get(z.at, 99) / z.speed < W.dist(e).get(r.at, 99) / r.speed + 0.3 for z in here)})
-            open_ = [e for e in self.exits if self.t - r.shun.get(e, -99) > 15]
+            open_ = [e for e in exits if self.t - r.shun.get(e, -99) > 15]
             return min(open_, key=far, default=None)
         if self.item and W.room[self.item] == W.room[r.at]:
             return self.item                       # 같은 방이면 보인다
         if self.holder or not r.seek or self.t < self.out and r.how != "찾기만":
             return None
-        r.seen |= {t for t in self.spots if W.room[t] == W.room[r.at]}
-        if len(r.seen) == len(self.spots):
+        r.seen |= {t for t in self.places if W.room[t] == W.room[r.at]}
+        if r.seen >= set(self.places):
             r.seen.clear()
-        return min((t for t in self.spots if t not in r.seen and W.room[t] != W.room[r.at]), key=far, default=None)
+        return min((t for t in self.places if t not in r.seen and W.room[t] != W.room[r.at]), key=far, default=None)
 
     def toward(self, r, goal):
         """goal 로 가는 다음 칸. 다른 방이면 가장 빠른 문이다. 막아 둔 문과 술래가 따라올 문은 그만큼 멀다고 친다."""
@@ -398,14 +422,16 @@ class Game:
 
     def post_at(self, z):
         """감염된 사람이 지키러 갈 출구. 둘 이상이면 물건을 누가 들었을 때 한 명은 출구로 간다."""
+        W = self.W
         if self.gate is not None and z.human:       # 나가는 곳이 열리면 가까운 데부터 나눠 지킨다
             return self.exits[[x for x in self.zombies if x.human].index(z) % len(self.exits)]
         if not self.on or self.t < self.out:
             return None
         humans = [x for x in self.zombies if x.human]
         n = humans.index(z)
-        if self.guard or self.holder and len(humans) > 1 and n == 0:
-            return self.exits[n % len(self.exits)]
+        posts = W.gateways if W.D.outside is not None else self.exits
+        if posts and (self.guard or self.holder and len(humans) > 1 and n == 0):
+            return posts[n % len(posts)]
         return None
 
     # -- 움직임 -------------------------------------------------------
@@ -440,16 +466,20 @@ class Game:
             else:
                 i = self.shut[z.stuck]
                 form = D.forms[z.form]
-                self.hp[i] -= max(1, form["damage"] - self.blocks[i][1]["armor"]) * STEP / (recipe.FACTS[form["unit"]][1] / recipe.FPS)
+                self.hp[i] -= max(1, form["damage"] - self.blocks[i][1]["armor"]) * STEP / (recipe.fact(form["unit"])[1] / recipe.FPS)
                 if self.hp[i] <= 0:
                     del self.shut[z.stuck]
                 return
-        prey = [r for r in self.runners if r.alive]
+        prey = [r for r in self.runners if r.alive and W.room[r.at] != D.outside]      # 감염자가 못 들어가는 방에 있으면 쫓지 못한다
         here = [r for r in prey if W.room[r.at] == W.room[z.at] and r.lag <= 0]
         ai = D.d["hunter"]
         if here:
             who = min(here, key=lambda r: gap(r.at, z.at))
             z.mem, z.goal, z.think = 5.0 if z.human else ai["remember"] if z.lead else 0.0, W.cell[who.at], 0.0 if z.lead else 99.0
+            _pace, swing, range_, _small = recipe.fact(D.forms[z.form]["unit"])
+            if z.human and swing and 32 < range_ and gap(who.at, z.at) * 32 <= range_:       # 사람 술래는 멀리서도 쏜다. 쏘는 동안은 반만 걷는다고 본다
+                who.hp -= max(1, D.forms[z.form]["damage"] - D.runner.get("armor", 0)) * STEP / (swing / recipe.FPS)
+                z.left -= z.speed * STEP / 2
             if z.human or self.t >= z.look:        # 컴퓨터 술래는 0.5초마다 대원이 있던 자리로 다시 간다
                 z.aim, z.look = who.at, self.t + 0.5
             z.stuck = self.walk(z, z.aim if z.aim in W.dist(z.at) else who.at)
@@ -480,7 +510,8 @@ class Game:
             z.think += STEP * (4 if gap(z.at, D.middle(z.goal)) < 1.5 and not z.human else 1)
             if z.think >= ai["wander"]:
                 z.think, z.clue = 0.0, z.clue + 1
-                z.goal = rng.randrange(1 << max(1, (len(D.cells) - 1).bit_length())) % len(D.cells)
+                cells = D.inner()
+                z.goal = cells[rng.randrange(1 << max(1, (len(cells) - 1).bit_length())) % len(cells)]
                 if z.clue >= ai["clue"] and prey:
                     z.goal, z.clue = W.cell[rng.choice(prey).at], 0
                 if gap(z.at, D.middle(z.goal)) < 1.5:  # 서 있는 방이 또 뽑혔으면 바로 다시 고른다
@@ -505,7 +536,7 @@ class Game:
         r.wary -= STEP
         foes = [z for z in self.zombies if W.room[z.at] == room and z.stuck not in self.shut and z.lag <= 0]
         jammed = [z for z in self.zombies if W.room[z.at] == room and z.stuck in self.shut]
-        far = recipe.FACTS[D.runner["unit"]][2] // 32
+        far = recipe.fact(D.runner["unit"])[2] // 32
         gun = lambda z: setattr(z, "hp", z.hp - max(1, D.runner["damage"] - D.forms[z.form].get("armor", 0))
                                 * STEP / recipe.shot_seconds(D.runner["unit"]))
         if not D.armed():
@@ -523,7 +554,7 @@ class Game:
             if r.notice < r.react:
                 return
             if r.job and min(gap(z.at, r.at) for z in foes) < 6:
-                r.job = None
+                r.job, r.pull = None, False
             if r.job is None:
                 return self.flee(r, room, foes)
         else:
@@ -599,26 +630,37 @@ class Game:
                 self.plan(r, W.room[r.at], came)
                 if r.job:
                     at, mouth = self.blocks[r.job[0]][0], D.sides[came]["mouth"]
-                    need = 0.4 + max(0, gap(r.at, at) - 1.5) / r.speed + gap(at, mouth) / (recipe.BLOCKERS[self.blocks[r.job[0]][1]["unit"]] * TILE_SPEED)
-                    if need + r.react / 4 > r.lead:
+                    need = 0.4 + max(0, gap(r.at, at) - 1.5) / r.speed + gap(at, mouth) / (recipe.pace(self.blocks[r.job[0]][1]["unit"]) * TILE_SPEED)
+                    # 끌고 가면 문 앞까지 같이 가야 하니, 세우기 전에 술래가 오면 바로 잡힌다. 그만큼 더 앞서 있을 때만 한다
+                    if need + r.react / 4 + (1.0 + r.react if D.rules["borrow"] == "near" else 0) > r.lead:
                         r.job = None
 
     def plan(self, r, room, door):
         free = [i for i, (at, _b) in enumerate(self.blocks) if self.hp[i] > 0 and i not in self.shut.values() and i not in self.sent and self.W.room.get(at) == room]
         if free and door not in self.shut and all(row[0] != door for row in self.sent.values()):
-            r.job = (min(free, key=lambda i: gap(self.blocks[i][0], r.at)), door)
+            r.job, r.pull = (min(free, key=lambda i: gap(self.blocks[i][0], r.at)), door), False
 
     def carry(self, r):
-        """막을 유닛에 다가가 내 것으로 만들고 문 앞으로 보낸다. 같은 방에 있는 동안은 떨어져 있어도 말을 듣는다."""
+        """막을 유닛에 다가가 내 것으로 만들고 문 앞에 세운다. 곁에 있는 동안만 말을 들으니 끌고 간다.
+        rules.borrow 가 "room" 이면 보내 놓고 떨어져 있어도 된다."""
         i, door = r.job
         mouth = self.W.D.sides[door]["mouth"]
         if self.hp[i] <= 0 or door in self.shut or i in self.shut.values() or i in self.sent:
-            r.job = None
+            r.job, r.pull = None, False
+        elif r.pull:                               # 나란히 걷는다. 느린 쪽에 맞추고, 문 앞에 닿으면 세워 둔다
+            self.go(r, mouth)
+            r.left -= max(0.0, r.speed - recipe.pace(self.blocks[i][1]["unit"]) * TILE_SPEED) * STEP
+            self.blocks[i][0] = r.at
+            if gap(r.at, mouth) <= 1.5:
+                self.blocks[i][0], self.shut[door], r.job, r.pull = mouth, i, None, False
         elif gap(self.blocks[i][0], r.at) > 1.5:
             self.go(r, self.blocks[i][0])
         else:
+            if self.W.D.rules["borrow"] == "near":
+                r.pull, r.left = True, -0.4 * r.speed
+                return
             at, kind = self.blocks[i]
-            self.sent[i] = [door, r, self.W.room[r.at], 0.4 + gap(at, mouth) / (recipe.BLOCKERS[kind["unit"]] * TILE_SPEED)]
+            self.sent[i] = [door, r, self.W.room[r.at], 0.4 + gap(at, mouth) / (recipe.pace(kind["unit"]) * TILE_SPEED)]
             r.job = None
 
     def send(self):
@@ -634,7 +676,13 @@ class Game:
 
     def touch(self):
         for r in self.runners:
-            if not r.alive:
+            if not r.alive or self.t < r.safe:
+                continue
+            if r.hp <= 0:                          # 쏘아 죽인 것은 잡은 수에 안 들어가고, 술래가 되면 시작한 곳에서 나온다
+                r.alive = False
+                self.caught.append(self.t)
+                if not self.solo and self.W.D.rules["caught"] == "infected":
+                    self.zombies.append(Zombie(self.W, tuple(self.W.D.d["starts"][0]), 0, True))
                 continue
             for z in self.zombies:
                 # 걷는 길에서는 마주 오던 사람끼리만 닿는다
@@ -642,6 +690,8 @@ class Game:
                 if close and z.hp > 0 and z.stuck not in self.shut:
                     r.alive = False
                     self.caught.append(self.t)
+                    for o in self.runners:
+                        o.safe = max(o.safe, self.t + self.W.D.rules["gap"] if self.W.D.rules["gap"] else 0.0)
                     if z.human:
                         z.catches += 1
                         z.grow(self.W)
@@ -677,6 +727,7 @@ def judge(D, grid, games=GAMES):
     한 가지만 되풀이해도 그 난이도를 넘게 이길 때, 뽑아 놓은 목표에 닿을 수 없을 때뿐이다. 나머지는 "알림" 이다."""
     W, bad, aim, mix = World(D, grid), [], D.d["players"], ["보통", "잘함", "서투름"]
     low, high = recipe.DIFFICULTY[D.d["difficulty"]]
+    hunt = {} if D.timed else {"seek": 1.0}        # 시계가 없으면 백신을 가지고 나가야만 이기니 모두 찾아다닌다
     say = lambda where, why, kind="난이도": bad.append((kind, where, why))
     for where, _u, _n, rows, _l in D.pads() if D.goal["kind"] != "survive" else ():
         lost = [at for at in rows if W.field(tuple(at)).get(tuple(D.d["starts"][0]), 9999) > 999]
@@ -685,18 +736,25 @@ def judge(D, grid, games=GAMES):
     if bad:
         return "", bad
     line, result = [f"[{aim}명, 난이도 {D.d['difficulty']}] 대원이 이긴 판 (기준 {low:.0%}~{high:.0%})"], {}
-    for people in range(1, len(D.humans) + 1):
-        rows = weigh(W, mix, people, games if people == aim else games // 3, low, high) if people == aim else measure(W, mix, people, games // 3)
+    full = len(D.humans)
+    coop = D.computer["when"] == "always" and D.scaled
+    sure = {aim, 1, (full + 1) // 2, full} if coop else {aim}             # 컴퓨터가 늘 쫓는 맵은 혼자, 절반, 가득 찬 인원에서 모두 맞아야 한다
+    for people in range(1, full + 1):
+        rows = weigh(W, mix, people, games, low, high, **hunt) if people in sure else measure(W, mix, people, games // 3, **hunt)
         result[people] = rows
         ends = "·".join(f"{k} {sum(r['끝'] == k for r in rows) / len(rows):.0%}" for k in dict.fromkeys(r["끝"] for r in rows))
-        line.append(f"  {people}명 {rate(rows):.0%}{' <- 맞출 인원' if people == aim else ''} ({ends}, 걸린 시간 가운뎃값 {statistics.median(r['초'] for r in rows):.0f}초)")
+        line.append(f"  {people}명 {rate(rows):.0%}{' <- 맞출 인원' if people == aim else ''}{f' [술래 사람 {D.picked(people) if D.rules["first"] else 0}, 컴퓨터 {D.foes(people)}]'} ({ends}, 걸린 시간 가운뎃값 {statistics.median(r['초'] for r in rows):.0f}초)")
     rows, got = result[aim], rate(result[aim])
     if got < low:
         say("difficulty", f"{aim}명일 때 대원이 {got:.0%} 만 이깁니다. 정한 난이도({D.d['difficulty']})보다 어렵습니다. 막는 유닛의 hp 나 수, 문을 늘리거나 "
             "hunter.clue·rules.respawn·goal.last 를 키우고, rules.first·goal.need·goal.hold 를 줄이세요. 일부러 어렵게 한 것이면 difficulty 를 바꾸세요.")
     if got > high:
-        say("difficulty", f"{aim}명일 때 대원이 {got:.0%} 나 이깁니다. 정한 난이도({D.d['difficulty']})보다 쉽습니다. numbers.survive 를 늘리거나 문과 막는 유닛을 줄이고, "
+        say("difficulty", f"{aim}명일 때 대원이 {got:.0%} 나 이깁니다. 정한 난이도({D.d['difficulty']})보다 쉽습니다. " + ("numbers.survive 를 늘리거나 " if D.timed else "물건 자리를 출구에서 멀리 두거나 ") + "문과 막는 유닛을 줄이고, "
             "forms[].hp 와 rules.first 를 올리고 rules.respawn 을 켜거나 줄이세요. 일부러 쉽게 한 것이면 difficulty 를 바꾸세요.")
+    for people in sorted(sure - {aim}):
+        if not low - (0.10 if people == 1 else 0) <= rate(result[people]) <= high:     # 혼자는 조금 더 어려워도 된다
+            say("computer.waves[].people", f"{people}명일 때 대원이 {rate(result[people]):.0%} 이깁니다. 정한 난이도({low:.0%}~{high:.0%}) 밖입니다. 술래가 몇 명부터 나오는지(people)를 "
+                + ("올려 그 인원에서 수를 줄이세요." if rate(result[people]) < low else "내려 그 인원에서 수를 늘리세요."))
     line.append(f"[{aim}명] 모두 한 가지만 되풀이할 때 (정한 난이도의 위쪽 {high:.0%} 를 넘으면 거절)")
     for how in ONE_WAY:
         if how == "쏘기만" and not D.armed() or how == "막기만" and not D.blockers:
@@ -708,7 +766,7 @@ def judge(D, grid, games=GAMES):
             say(where, f"'{how}' 되풀이해도 {only:.0%} 이깁니다. 다른 것을 할 까닭이 없습니다.")
         elif only > got:
             say("", f"'{how}' 되풀이하는 것({only:.0%})이 섞어 하는 것({got:.0%})보다 낫습니다.", "알림")
-    times, end = [t for r in rows for t in r["감염"]], D.n["survive"]
+    times, end = [t for r in rows for t in r["감염"]], D.n["survive"] if D.timed else ENDLESS
     first = statistics.median([r["감염"][0] if r["감염"] else end for r in rows])
     early, calm = sum(t < EARLY for t in times) / max(1, len(times)), statistics.mean(r["조용"] for r in rows)
     line.append(f"[{aim}명] 첫 감염 {first:.0f}초, 처음 {EARLY}초에 몰린 감염 {early:.0%}, 아무도 안 만나는 가장 긴 시간 평균 {calm:.0f}초")
@@ -724,7 +782,7 @@ def judge(D, grid, games=GAMES):
     if fell < LASTS:
         say("nest", f"혼자 하면 {fell:.0f}초 만에 잡힙니다. nest 가 starts 와 가깝습니다.", "알림")
     if D.vaccine:
-        more, worse = judge_vaccine(D, W, games, got)
+        more, worse = (judge_vaccine if D.timed else judge_carry)(D, W, games, got)
         line += more
         bad += worse
     return "\n".join(line), bad
@@ -735,7 +793,7 @@ def judge_vaccine(D, W, games, never):
     bad, line, aim, mix = [], ["[선택 항목 vaccine]"], D.d["players"], ["보통", "잘함", "서투름"]
     low, high = recipe.DIFFICULTY[D.d["difficulty"]]
     say = lambda where, why, kind="난이도": bad.append((kind, f"options.vaccine.{where}", why))
-    end, out = D.n["survive"], D.n["survive"] - D.appear * recipe.TIMER_UNIT
+    end, out = D.n["survive"], D.reality(D.appear) if D.appear else 0.0
     runs = W.soonest()
     if max(runs) > 999:
         say("spots", f"{D.vaccine['spots'][runs.index(max(runs))]} 에서 출구까지 갈 수 없습니다.")
@@ -761,6 +819,24 @@ def judge_vaccine(D, W, games, never):
     return line, bad
 
 
+def judge_carry(D, W, games, got):
+    """선택 항목 vaccine 을 원본처럼 켰을 때(시계 없음, 감염자는 출구 방에 못 들어감). 승률은 judge 가 이미 이 규칙으로 쟀다."""
+    bad, line, aim = [], ["[선택 항목 vaccine]"], D.d["players"]
+    runs = W.soonest()
+    if max(runs) > 999:
+        bad.append(("난이도", "options.vaccine.spots", f"{D.vaccine['spots'][runs.index(max(runs))]} 에서 출구까지 갈 수 없습니다."))
+        return line, bad
+    line.append(f"  처음부터 놓여 있고, 출구까지 뛰는 데 {min(runs):.0f}~{max(runs):.0f}초. 그보다 빨리는 안 끝납니다")
+    camp = measure(W, ["보통", "잘함", "서투름"], aim, games, seek=1.0, guard=True)
+    gone = sum(r["끝"] == "탈출" for r in camp) / len(camp)
+    line.append(f"  {aim}명: 감염자가 모두 출구로 나가는 문만 지키면 {rate(camp):.0%} (탈출 {gone:.0%})")
+    if gone < ESCAPES:
+        bad.append(("난이도", "options.vaccine.exit.at", f"감염자가 문만 지키면 탈출이 {gone:.0%} 뿐입니다. 출구 방으로 가는 문을 서로 먼 방에 더 내세요."))
+    elif rate(camp) < got - CAMP:
+        bad.append(("알림", "options.vaccine.exit.at", f"감염자는 쫓는 것보다 문을 지키는 것이 낫습니다(대원 승률 {got:.0%} → {rate(camp):.0%})."))
+    return line, bad
+
+
 def main():
     import argparse
     import os
@@ -772,7 +848,7 @@ def main():
     args = ap.parse_args()
     data = recipe.read(args.design)
     if args.options:
-        data["options"] = recipe.read(args.options)["options"]
+        recipe.overlay(data, recipe.read(args.options), args.options)
     D = recipe.Design(data)
     with tempfile.TemporaryDirectory() as tmp:
         b = recipe.Builder(os.path.join(tmp, "w.scx"), D)

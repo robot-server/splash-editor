@@ -1,4 +1,5 @@
 {
+  "difficulty": "보통",
   "options": {
     "eud_rush": {
       "speeds": [110, 125],
