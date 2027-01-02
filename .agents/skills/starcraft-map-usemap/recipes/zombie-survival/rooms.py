@@ -8,9 +8,8 @@ from __future__ import annotations
 import random
 
 from engine import scmap
+from terrain_common import WALLS
 
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽)
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 LANE = {0: 1652 << 4 | 5}                       # 길 가운데 노란 점선. Badlands 에만 있다
 VOID = "없음"                                   # 아무것도 없는 검은 칸. 못 걷는다
 DOOR = {"n": (3, 2), "s": (3, 2), "w": (2, 2), "e": (2, 2)}      # 문 자리의 크기. 위아래 문은 3x2, 옆문은 2x2 건물이 막는다

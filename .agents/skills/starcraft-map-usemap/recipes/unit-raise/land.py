@@ -5,9 +5,11 @@ import random
 
 import bw
 from common import RecipeError, TILESETS, scmap
+from terrain_common import (WALLS as FRONTS, doodad_center_pixels, doodad_fits, doodad_footprint,
+                            expand_cells, flood_distances as flood, ordered_isom_strokes, ramp_footprint,
+                            reachable_cells)
 
 GROW, THREAD = 2, 1.1             # 붓이 둘레로 번지는 칸 / 길 한가운데 언제나 칠하는 굵기
-FRONTS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}      # rect: 방 위쪽 벽의 앞면 타일 그룹
 NEAR8 = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
 
 
@@ -178,7 +180,7 @@ def draw(path, d, install):
     for name, cells in layers(d):
         if name not in types:
             raise RecipeError(f"{land['tileset']} 에 없는 지형입니다: {name} (있는 것: {', '.join(types)})")
-        strokes += [(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0])) if x % 2 == 0 and (x // 2 + y) % 2 == 0 and 0 <= x < w and 0 <= y < h]
+        strokes += ordered_isom_strokes(((x, y) for x, y in cells if 0 <= x < w and 0 <= y < h), types[name])
     cli.isom_batch(strokes)
     scmap.settle_tile_variants(cli, number, land["seed"])
     cli._tile_grid = None
@@ -188,25 +190,12 @@ def draw(path, d, install):
             got = scmap.place_slope_ramp(cli, *map(round, r["ramp"]["at"]), r["ramp"]["down"], number)
             if not got:
                 raise RecipeError(f"방 {r['id']} 의 램프를 놓지 못했습니다. ramp.at 을 옮기세요. 그 자리 좌우로 9칸은 비어 있어야 하고, wall 과 floor 는 램프가 있는 짝(보통 High Dirt 와 Dirt)이어야 합니다.")
-            out |= {(a, b) for a in range(got["x"] - 1, got["x"] + got["w"] + 1) for b in range(got["y"] - 1, got["y"] + got["h"] + 1)}
+            out |= ramp_footprint(got, padding=1)
     cli._tile_grid = None
     return cli, out
 
 
 # --- 그려진 땅 ---
-
-def flood(open_, start):
-    """걸어가는 거리. 칸 집합 위에서 네 방향으로."""
-    far, todo = {start: 0}, collections.deque([start])
-    while todo:
-        c = todo.popleft()
-        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            n = (c[0] + a, c[1] + b)
-            if n in open_ and n not in far:
-                far[n] = far[c] + 1
-                todo.append(n)
-    return far
-
 
 class Ground:
     """그려진 땅을 재고, 설계의 자리를 놓을 수 있는 자리로 옮기고, 떼와 건물을 고르게 깐다."""
@@ -311,7 +300,7 @@ class Ground:
     def settle(self):
         """건물, 떼, 지키는 적, 장식 건물의 자리. plan 에 적어 넣고, 못 놓은 것을 글로 돌려준다."""
         d, plan, bad = self.d, self.plan, []
-        self.busy = {(a + i, b + j) for a, b in self.ramps for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        self.busy = expand_cells(self.ramps, 1)
         self.nudge()
         self.bar()
         start = d["home"]["start"]
@@ -502,7 +491,8 @@ class Ground:
             if not r["lock"]:
                 continue
             x0, y0, x1, y1 = (v / 16 for v in plan.places()[f"lock-{r['id']}"])
-            got = flood({c for c in self.thin if not (x0 <= c[0] <= x1 and y0 <= c[1] <= y1)}, self.cell(d["home"]["start"]))
+            blocked = {c for c in self.thin if x0 <= c[0] <= x1 and y0 <= c[1] <= y1}
+            got = reachable_cells(self.thin, self.cell(d["home"]["start"]), blocked)
             inside = [s["id"] for s in plan.sites if s["room"] == r["id"] and self.cell(s["at"]) in got]
             if inside or self.cell(middle(r)) in got:
                 bad.append(f"방 {r['id']} 앞을 막아도 돌아서 들어갈 수 있습니다. 그 방으로 가는 길을 좁히거나 옆길을 없애세요.")
@@ -549,6 +539,10 @@ def dress(ground, plan):
     cli, d, w, h = ground.cli, plan.d, ground.w, ground.h
     kinds, walk, tiles = scmap.group_terrain_name(ground.number), scmap.doodad_walk_table(ground.number), scmap.tileset_tiles(cli, ground.number)
     grid, pool, rows, rng = cli.tiles(0, 0, w, h), {}, [], ground.rng
+
+    def terrain_at(x, y):
+        return kinds.get(grid[y][x] >> 4)
+
     for one in cli.doodad_catalogue():
         if one["w"] * one["h"] <= 30:
             pool.setdefault((one["kind"], bool(walk.get(one["id"], {}).get("walk"))), []).append(one)
@@ -568,9 +562,12 @@ def dress(ground, plan):
         if not choice or not calm and any(near((x, y), line) < 2 for line in lines):
             continue
         for one in rng.sample(choice, min(4, len(choice))):
-            cells = {(x + i, y + j) for i in range(one["w"]) for j in range(one["h"])}
-            if not cells & used and not (not walk.get(one["id"], {}).get("walk") and cells & births) and all(b < h and a < w and kinds.get(grid[b][a] >> 4) == kind for a, b in cells):
-                rows.append(f"doodad {x * 32 + one['w'] * 16} {y * 32 + one['h'] * 16} {one['id']} 0 1")
-                used |= {(a + i, b + j) for a, b in cells for i in (-1, 0, 1) for j in (-1, 0, 1)}
+            cells = doodad_footprint(x, y, one)
+            if not walk.get(one["id"], {}).get("walk") and cells & births:
+                continue
+            if doodad_fits(cells, w, h, terrain_at, kind, used):
+                px, py = doodad_center_pixels(x, y, one)
+                rows.append(f"doodad {px} {py} {one['id']} 0 1")
+                used |= expand_cells(cells, 1)
                 break
     return rows

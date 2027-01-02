@@ -17,10 +17,10 @@ import math
 import random
 
 import scmap
-
-VOID = "없음"                 # 아무것도 없는 검은 칸. 못 걷는다
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). 왼쪽은 짝수 칸, 오른쪽은 홀수 칸에 온다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
+from terrain_common import (VOID, WALLS, ordered_isom_strokes, patches, rectangle as block,
+                            rough, shape_wave as wobble, union_shapes as join, wall_variants, where)
+from terrain_common import ellipse as yard
+from terrain_common import rect_cells as rect
 
 
 def near(x, y, line):
@@ -33,13 +33,6 @@ def near(x, y, line):
     return best
 
 
-def wobble(seed):
-    """-1~1 사이에서 부드럽게 흔들리는 함수."""
-    rng = random.Random(seed)
-    waves = [(rng.uniform(.15, .45), rng.uniform(.15, .45), rng.uniform(0, 6.3)) for _ in range(5)]
-    return lambda x, y: sum(math.sin(a * x + b * y + c) for a, b, c in waves) / 5
-
-
 # --- 모양 ---
 
 def road(line, half):
@@ -47,49 +40,12 @@ def road(line, half):
     return lambda x, y: half - near(x, y, line)
 
 
-def yard(cx, cy, rx, ry):
-    """타원 마당. 진지, 적이 나오는 곳, 모이는 곳에 쓴다."""
-    return lambda x, y: (1 - math.hypot((x - cx) / rx, (y - cy) / ry)) * min(rx, ry)
-
-
-def block(cx, cy, w, h):
-    """네모 땅. 뽑는 방이나 마법 건물 자리에 쓴다."""
-    return lambda x, y: min(w / 2 - abs(x - cx), h / 2 - abs(y - cy))
-
-
-def join(*shapes):
-    return lambda x, y: max(s(x, y) for s in shapes)
-
-
-def rough(shape, seed, by=1.5):
-    """가장자리를 by 타일까지 들쭉날쭉하게 흔든다. 곧은 길이나 네모 칸으로 보이지 않게 한다."""
-    wave = wobble(seed)
-    return lambda x, y: shape(x, y) + by * wave(x, y)
-
-
 # --- 칸 고르기 ---
-
-def where(width, height, test):
-    """test 가 참이거나 0 보다 큰 칸."""
-    out = set()
-    for y in range(height + 1):
-        for x in range(width + 1):
-            v = test(x, y)
-            if v is True or v is not False and v > 0:
-                out.add((x, y))
-    return out
-
 
 def shore(width, height, shape, start, end, seed):
     """모양 밖 start~end 타일 사이의 띠. 군데군데 끊어진다. 물가, 낭떠러지, 바위 띠에 쓴다."""
     wave = wobble(seed)
     return where(width, height, lambda x, y: start <= -shape(x, y) <= end and wave(x, y) > -.35)
-
-
-def patches(width, height, shape, deep, seed, more=0.0):
-    """모양 안쪽 deep 타일보다 깊은 곳의 얼룩. 넓은 땅이 한 가지 색으로 밋밋하지 않게 한다. more 를 올리면 얼룩이 늘어난다."""
-    wave = wobble(seed)
-    return where(width, height, lambda x, y: shape(x, y) > deep and wave(x, y) + more > .1)
 
 
 def paint(cli, layers):
@@ -99,13 +55,7 @@ def paint(cli, layers):
         if name not in types:
             raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 있는 지형: {', '.join(types)}")
         # ISOM 마름모의 중심은 (짝수 x, y) 이고 (x/2 + y) 가 짝수인 곳이다
-        cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
-                        if x % 2 == 0 and (x // 2 + y) % 2 == 0])
-
-
-def rect(x, y, w, h):
-    """네모 칸들. 왼쪽 끝과 너비는 짝수로 적는다."""
-    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
+        cli.isom_batch(ordered_isom_strokes(cells, types[name]))
 
 
 def lay(cli, tileset, spec, width, height):
@@ -129,7 +79,7 @@ def lay(cli, tileset, spec, width, height):
             raise ValueError(f"타일셋 {tileset} 에는 벽으로 쓸 건물 지형이 없습니다. wall 을 빼고 바닥 둘레를 {VOID} 칸으로 비우세요. 벽이 되는 타일셋: {', '.join(map(str, WALLS))}")
         left, right, foot_left, foot_right = WALLS[tileset]
         tiles = scmap.tileset_tiles(cli, tileset)
-        solid = [v for v in range(16) if all(tiles.get(g << 4 | v) for g in WALLS[tileset]) and not tiles[left << 4 | v][4] and not tiles[right << 4 | v][4]][:4]
+        solid = wall_variants(tiles, WALLS[tileset])
         band = {(x + i * 2, y + j) for x, y in ground for i in (-1, 0, 1) for j in (-2, -1, 0, 1, 2)}
         for x, y in {c for c in band - ground if inside(*c)}:
             foot, v = (x, y + 1) in ground, random.Random(x).choice(solid)          # 바닥에 닿는 맨 아랫줄은 받침이다

@@ -16,6 +16,7 @@ import os
 import random
 
 import scmap
+from terrain_common import WALLS
 
 
 # 타일셋마다: 못 걷는 바닥, 물가에 닿는 땅, 건물을 지을 수 있는 바닥, 걷기만 되는 바닥. 하나씩 칠해 놓고 타일 속성을 읽어 확인했다.
@@ -52,9 +53,6 @@ def road(x: float, y: float, points: list[tuple[float, float]], half: float) -> 
         best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
     return half - best
 
-
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽). 왼쪽 그림은 짝수 칸에 온다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def is_rect(land, x: int, y: int) -> bool:

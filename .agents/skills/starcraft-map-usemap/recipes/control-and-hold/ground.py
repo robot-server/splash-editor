@@ -9,14 +9,15 @@ import tempfile
 import scmap
 from fight import Land
 from plan import Refused
+from terrain_common import (WALLS, doodad_center_pixels, doodad_fits, doodad_footprint, expand_cells,
+                            line_gap as near, ordered_isom_strokes, passage_routes, ramp_footprint,
+                            reachable_cells, rect_cells)
 
 AIR, LINE = 3, 3                          # 판 밖으로 날아도 되는 폭, 그 밖에 두른 라인의 두께
 EYE = 12.5                                # 시야 유닛 사이의 간격. 시야가 10칸이라 귀퉁이까지 겹친다
 CALM = 8                                  # 벼랑에서 이만큼은 무늬를 안 섞는다. 섞으면 램프가 맞물릴 자리가 없어진다
 SHORE = 4                                 # 언덕과 바탕 사이에 남기는 낮은 땅의 폭
 EDGE = 2                                  # rect 로 깐 자리의 둘레에 두르는 벽의 두께
-# 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 GAUGE = {                                 # 가운데 0, 가장자리 1
     "oval": lambda u, v: math.hypot(u, v),
     "round": lambda u, v: (u ** 4 + v ** 4) ** .25,
@@ -30,15 +31,6 @@ def wobble(seed):
     rng = random.Random(seed)
     waves = [(rng.uniform(.15, .5), rng.uniform(.15, .5), rng.uniform(0, 6.3)) for _ in range(5)]
     return lambda x, y: sum(math.sin(a * x + b * y + c) for a, b, c in waves) / 5
-
-
-def near(x, y, line):
-    best = 1e9
-    for (ax, ay), (bx, by) in zip(line, line[1:]):
-        dx, dy = bx - ax, by - ay
-        t = max(0., min(1., ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1)))
-        best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
-    return best
 
 
 class Place:
@@ -138,6 +130,9 @@ def dress(cli, plan, spots, grid):
     for item in cli.doodad_catalogue():
         if item["w"] * item["h"] <= 24:
             pool.setdefault(item["kind"], []).append(item)
+    def terrain_at(x, y):
+        return kinds.get(tiles[y][x] >> 4)
+
     solid = lambda x, y: not any(grid[y * 4 + b][x * 4 + a] for a in range(4) for b in range(4))
     clear = [(x + a, y + b) for p in spots.values() for x, y in (p.raw["mine"], *p.gates.values(), *([p.raw["guard"]] if "guard" in p.raw else [])) for a in range(-5, 6) for b in range(-4, 5)]
     clear += [(g["at"][0] + a, g["at"][1] + b) for p in spots.values() for g in [*p.gaps, *(p.hill or {"ramps": []})["ramps"]] for a in range(-9, 10) for b in range(-9, 10)]
@@ -154,15 +149,16 @@ def dress(cli, plan, spots, grid):
         if kind not in pool:
             continue
         item = rng.choice(pool[kind])
-        cells = {(x + i, y + j) for i in range(item["w"]) for j in range(item["h"])}
-        if cells & used or any(a >= w or b >= h or kinds.get(tiles[b][a] >> 4) != kind for a, b in cells):
+        cells = doodad_footprint(x, y, item)
+        if not doodad_fits(cells, w, h, terrain_at, kind, used):
             continue
         if not all(solid(a, b) for a, b in cells):
             if few <= 0 or kind not in floors or item["h"] > 2 or item["w"] > 3 or not walk.get(item["id"], {}).get("walk"):
                 continue
             few -= 1
-        rows.append(f"doodad {x * 32 + item['w'] * 16} {y * 32 + item['h'] * 16} {item['id']} 0 1")
-        used |= {(a + i, b + j) for a, b in cells for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        px, py = doodad_center_pixels(x, y, item)
+        rows.append(f"doodad {px} {py} {item['id']} 0 1")
+        used |= expand_cells(cells, 1)
     paste(cli, plan, rows)
 
 
@@ -230,7 +226,7 @@ def stairs(cli, plan, spots):
                 wrong.append(f"places.{n}.hill.ramps[{i}].at: 램프를 놓지 못했습니다. 둘레 9칸 안에 벼랑 말고 다른 것(물가, holes, 다른 램프)이 없게 옮기세요")
                 continue
             p.stairs.append([spot[k] for k in ("x", "y", "w", "h")])
-            used |= {(spot["x"] + a, spot["y"] + b) for a in range(spot["w"]) for b in range(spot["h"])}
+            used |= ramp_footprint(spot)
     cli._tile_grid = None
     plan.stairs = {n: p.stairs for n, p in spots.items()}
     if wrong:
@@ -275,7 +271,7 @@ def draw(plan, path):
         raise Refused(wrong)
     for p in spots.values():
         for name, cells in [] if p.rect else p.layers():
-            strokes = [(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0])) if x % 2 == 0 and (x // 2 + y) % 2 == 0]
+            strokes = ordered_isom_strokes(cells, types[name])
             if strokes:
                 cli.isom_batch(strokes)
     # 그림마다 걷는 칸이 조금씩 다르다. 같은 설계에서 늘 같은 땅이 나오게 0번으로 맞춘 뒤 정해진 난수로 흩는다
@@ -312,13 +308,7 @@ def unbuildable(plan, cli):
 
 
 def flood(tiles, start):
-    seen, todo = {start}, [start]
-    for x, y in todo:
-        for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if c in tiles and c not in seen:
-                seen.add(c)
-                todo.append(c)
-    return seen
+    return reachable_cells(tiles, start)
 
 
 def flood_fine(grid, start):
@@ -390,19 +380,19 @@ def survey(plan, grid):
             bad += climb(plan, p, room, mine, gates, at, lands[name])
         if not p.gaps:
             continue
-        shut = {c for c in room if all(math.dist(c, g["at"]) > g["width"] / 2 + 2 for g in p.gaps)}
-        side, home = flood(shut, mine), p.inside()
+        home = p.inside()
         outer = {k: q for k, q in gates.items() if q not in home}           # 벽 안쪽에서 나오는 적(기습)은 길목을 안 지난다
+        footprints = [{c for c in room if math.dist(c, g["at"]) <= g["width"] / 2 + 2} for g in p.gaps]
+        side, routes = passage_routes(room, mine, footprints, outer.values())
         if not outer:
             bad.append(f"{at}.foe: 길목을 닫아도 우리 자리와 이어집니다. 벽 끝이 box 밖까지 안 닿아 새거나, 적이 모두 벽 안쪽에서 나옵니다")
         leak = [k for k, q in outer.items() if q in side]
         if leak:
             bad.append(f"{at}.wall: 길목 말고도 새는 곳이 있습니다({', '.join(leak)}). wall.line 의 양 끝을 box 밖까지 늘리거나 wall.width 를 키우세요")
-        for i, g in enumerate(p.gaps, 1):
+        for i, (g, reaches_outer) in enumerate(zip(p.gaps, routes), 1):
             if near(*g["at"], p.raw["wall"]["line"]) > 2:
                 bad.append(f"{at}.gaps[{i}].at: wall.line 위에 있어야 합니다")
-            others = {c for c in room if all(math.dist(c, q["at"]) > q["width"] / 2 + 2 for q in p.gaps if q is not g)}
-            if outer and not any(q in flood(others, mine) for q in outer.values()):
+            if outer and not reaches_outer:
                 bad.append(f"{at}.gaps[{i}]: 이 길목으로는 지나갈 수 없습니다. width 를 키우세요")
         if len(side) < 40:
             bad.append(f"{at}: 길목 안쪽이 {len(side)}칸뿐입니다. 40칸 넘게 넓히세요")
@@ -419,14 +409,12 @@ def climb(plan, p, room, mine, gates, at, land):
     for k, (x, y) in gates.items():
         if plan.levels[y][x] >= high:
             bad.append(f"{at}.foe.{k}: 우리 자리보다 낮은 땅이 아닙니다. 벼랑 아래로 옮기세요")
-    near_ = lambda c, q: q[0] - 2 <= c[0] < q[0] + q[2] + 2 and q[1] - 2 <= c[1] < q[1] + q[3] + 2
-    stairs = plan.stairs[p.name]
-    top = flood({c for c in room if not any(near_(c, q) for q in stairs)}, mine)
+    footprints = [rect_cells(x - 2, y - 2, w + 4, h + 4) for x, y, w, h in plan.stairs[p.name]]
+    top, routes = passage_routes(room, mine, footprints, gates.values())
     if any(q in top for q in gates.values()):
         bad.append(f"{at}.hill: 램프 말고도 올라오는 길이 있습니다. 램프를 벼랑 안쪽으로 옮기거나 seed 를 바꾸세요")
-    for i, q in enumerate(stairs, 1):
-        others = {c for c in room if not any(near_(c, o) for o in stairs if o is not q)}
-        if not any(g in flood(others, mine) for g in gates.values()):
+    for i, reaches_gate in enumerate(routes, 1):
+        if not reaches_gate:
             bad.append(f"{at}.hill.ramps[{i}]: 이 램프로는 못 올라옵니다. 자리를 옮기세요")
     if len(top) < 110:
         bad.append(f"{at}.hill: 언덕 위가 {len(top)}칸뿐입니다. 110칸 넘게 넓히세요")

@@ -17,8 +17,8 @@
 from __future__ import annotations
 
 import argparse
-import json
 import math
+import itertools
 import os
 import random
 import re
@@ -28,6 +28,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import melee_shape
 import scmap
+import terrain_common
+from bridges import place_bridge, plan_bridge
 from scmap import TILE, Cli, CliError
 
 # 타일셋 이름 → 번호, 그리고 그 타일셋에서 쓸 저지대·고지대 ISOM 지형 이름.
@@ -182,7 +184,7 @@ def _foot_ok(grid, tiles, px: int, py: int, w: int, h: int) -> bool:
 
 
 def recolor_floor(strokes, width, height, low_terrain, alts, rng,
-                  starts, symmetry, players):
+                  starts, symmetry, players, protected=()):
     """저지대 마름모를 큰 얼룩으로 다른 바닥 지형에 나눠 준다.
 
     흙 한 가지로만 칠하면 4x4 창이 그룹 두 개짜리 체커라 맵 대부분이
@@ -211,7 +213,7 @@ def recolor_floor(strokes, width, height, low_terrain, alts, rng,
     for st in strokes:
         x, y, terrain = st[0], st[1], st[2]
         brush = st[3] if len(st) > 3 else 1
-        if terrain == low_terrain and not any(
+        if terrain == low_terrain and (x, y) not in protected and not any(
                 (x - gx) * (x - gx) + (y - gy) * (y - gy) <= gr * gr
                 for gx, gy, gr in guard):
             best = None
@@ -322,7 +324,7 @@ def _terrain_prop(cli, tileset_id: int, width: int, height: int):
 
 
 def _paint_floor_under(cli, tileset_id: int, width: int, height: int,
-                       items: list[dict], terrain_id: int) -> int:
+                       items: list[dict], terrain_id: int, protected=()) -> int:
     """불법 발자국은 합법 칸으로 옮기거나 isometric 붓으로 다시 칠한다."""
     import verify_map
     props = scmap.tileset_tiles(cli, tileset_id)
@@ -416,8 +418,8 @@ def _paint_floor_under(cli, tileset_id: int, width: int, height: int,
             else:
                 continue
             break
-    if strokes:
-        cli.isom_batch(strokes)
+    strokes = [stroke for stroke in strokes if stroke[:2] not in protected]
+    cli.isom_batch(strokes)
     if moved or strokes:
         print(f"  불법 발자국 {moved}기를 옮기고 isometric {len(strokes)}붓을 쳤습니다")
     return moved + len(strokes)
@@ -475,36 +477,111 @@ def place_legal_critters(cli, tileset_id: int, count: int, unit: str,
         raise CliError(f"요청한 중립 크리쳐 {count}개 중 {placed}개만 걸을 수 있는 칸에 놓였습니다")
 
 
-def _restamp_broken_ramps(cli, ramp_at):
-    """타일과 어긋난 램프 두대드를 지우고 같은 자리에 다시 찍는다.
+def isom_floor(cells, terrain, width, height):
+    """정확한 ISOM 마름모 중심에만 붓을 놓는다."""
+    bounded = {(x, y) for x, y in cells if 0 <= x < width and 0 <= y < height}
+    return terrain_common.ordered_isom_strokes(bounded, terrain)
 
-    램프 옆을 다른 붓이 지나가면 램프 밑 타일이 바뀌어 `doodad check`가
-    어긋남으로 잡는다. 그걸 그냥 지우면 램프째 사라져 본진이 갇히므로,
-    두대드만 다시 찍어 타일과 맞춘다.
-    """
+
+def around(cells, x_margin=2, y_margin=1):
+    return {(x + dx, y + dy) for x, y in cells
+            for dx in range(-x_margin, x_margin + 1)
+            for dy in range(-y_margin, y_margin + 1)}
+
+
+def paint_clear(cli, strokes, protected):
+    cli.isom_batch(stroke for stroke in strokes if stroke[:2] not in protected)
+
+
+def doodad_faults(cli):
     proc = subprocess.run(
         [cli.cli, "doodad", "check", cli.path, "--install", cli.install],
         capture_output=True, text=True)
     broken = [int(m.group(1)) for line in proc.stdout.splitlines()
               if (m := re.match(r"^\s*(\d+)\s+타일", line))]
-    if os.environ.get("ELEV_DEBUG"):
-        print(f"    [ramp-restamp] broken={broken} ramp_at={dict(ramp_at)} out={proc.stdout[-120:]!r}")
-    if not broken:
-        return 0
-    # `doodad list` 의 x,y 는 왼위가 아니라 **중심**(왼위 + 폭/2, 높이/2)이다.
-    size = {(rx + rw // 2, ry + rh // 2): (rw, rh, rx, ry)
-            for (rx, ry, _d, rw, rh) in ramp_at.values()}
-    by_index = {d["index"]: d for d in cli.doodads()}
-    fixed = 0
-    for idx in sorted(broken, reverse=True):
-        d = by_index.get(idx)
-        if not d or (d["x"], d["y"]) not in size:
-            continue
-        rw, rh, rx, ry = size[(d["x"], d["y"])]
-        cli.edit("doodad", "remove", cli.path, str(idx), "--install", cli.install)
-        scmap.place_doodad(cli, d["id"], rx, ry, rw, rh)
-        fixed += 1
-    return fixed
+    if proc.returncode and not broken:
+        raise CliError(proc.stderr.strip() or proc.stdout.strip() or "doodad check 실행 실패")
+    return broken
+
+
+def ramp_terrains(tileset_id, low, high):
+    """타일셋의 네 방향에서 검증된 배치표의 지형 쌍을 고른다."""
+    pairs = set.intersection(*(
+        {(e["low"], e["high"]) for e in scmap.slope_ramps(tileset_id, way)}
+        for way in scmap.SLOPE_WAYS
+    ))
+    for pair in ((low, high), ("Dirt", "High Dirt"), ("Snow", "High Snow")):
+        if pair in pairs:
+            return pair
+    raise CliError(f"{scmap.TILESET_NAMES[tileset_id]}: 네 방향의 램프에 맞는 지형 쌍을 찾지 못했습니다")
+
+
+def paint_entrance_routes(cli, starts, targets, entrances, center,
+                          width, height, low, high, keep, *, bridge):
+    """본진 쪽과 바깥쪽의 접근로를 서로 다른 고도에서 잇는다."""
+    inside, outside = set(), set()
+    for start, target, entrance in zip(starts, targets, entrances):
+        a, b = entrance.ends
+        inside.update(scmap.segment_corridor(*start, *a, half=6))
+        outside.update(scmap.segment_corridor(*b, *target, half=6))
+        outside.update(scmap.segment_corridor(*target, *center, half=6))
+    reserved = around({c for entry in entrances for c in entry.protected})
+    paint_clear(cli, isom_floor(inside, low if bridge else high, width, height), reserved)
+    paint_clear(cli, isom_floor(outside, low, width, height), reserved | around(keep))
+
+
+def check_approaches(cli, tileset_id, width, height, starts, entrances, *, connected):
+    """각 본진과 입구 바깥쪽 착지부 사이에 지상 경로가 있는지 확인한다."""
+    grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
+    for start, entrance in zip(starts, entrances):
+        first, last = [scmap.nearest_walkable(grid, x * 4 + 2, y * 4 + 2, radius=8)
+                       for x, y in (start, entrance.ends[1])]
+        if first is None or last is None:
+            raise CliError(f"본진 {start}의 시작 칸 또는 입구 바깥 착지부를 걸을 수 없습니다")
+        if scmap.walk_reachable(grid, first, last) != connected:
+            reason = "입구를 놓기 전 우회로가 열려 있습니다" if not connected else "입구 바깥까지 길이 끊겼습니다"
+            raise CliError(f"본진 {start}: {reason}")
+
+
+def check_connected(cli, tileset_id, width, height, starts, sites=()):
+    grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
+    points = [scmap.nearest_walkable(grid, sx * 4 + 2, sy * 4 + 2, radius=8)
+              for sx, sy in starts + list(sites)]
+    if any(p is None for p in points):
+        raise CliError("최종 지형에서 본진·확장 바로 옆의 보행 가능한 칸을 찾지 못했습니다")
+    unreachable = [site for site, pt in zip(starts + list(sites), points)
+                   if not scmap.walk_reachable(grid, points[0], pt)]
+    if unreachable:
+        raise CliError(f"최종 지형에서 본진·확장의 지상 경로가 끊겼습니다: {unreachable}")
+    print(f"  스타팅 {len(starts)}곳이 모두 이어집니다"
+          + (f" (확장 {len(sites)}곳 포함)" if sites else ""))
+
+
+def place_main_ramps(cli, starts, ramps, tileset_id, low_name, high_name, avoid):
+    """필수 램프 DD2를 놓고 저장본에서 확인할 목록을 모은다."""
+    required = []
+    for start, ramp in zip(starts, ramps):
+        ids = [e["id"] for e in scmap.slope_ramps(tileset_id, ramp.way)
+               if (e["low"], e["high"]) == (low_name, high_name)]
+        placed = scmap.place_slope_ramp(cli, *ramp.center, ramp.way, tileset_id,
+                                        ids=ids, reach=5, avoid=avoid)
+        if not placed:
+            raise CliError(f"본진 {start}의 {ramp.way} 램프가 배치 표 또는 국소 보행 검사를 통과하지 못했습니다")
+        if not terrain_common.ramp_footprint(placed) <= ramp.protected:
+            raise CliError(f"본진 {start}의 램프가 예약한 벼랑을 벗어났습니다")
+        anchor = scmap.doodad_anchor(placed["x"], placed["y"], placed["w"], placed["h"])
+        required.append((placed["id"], *anchor))
+        print(f"  본진 {start} {ramp.way} 램프 {placed['id']} 배치 및 국소 보행 확인")
+    return required
+
+
+def check_saved_entrances(cli, required):
+    """저장된 필수 DD2를 확인한다."""
+    saved = {(d["id"], d["x"], d["y"]) for d in cli.doodads()}
+    missing = set(required) - saved
+    broken = doodad_faults(cli) if saved else []
+    if missing or broken:
+        raise CliError(f"입구 저장 검사 실패: 누락 {sorted(missing)}, 두대드 정렬 오류 {broken}")
 
 
 def _conn_debug(cli, tileset_id, width, height, start0, label):
@@ -526,6 +603,67 @@ def _conn_debug(cli, tileset_id, width, height, start0, label):
             if 0<=nx<W and 0<=ny<H and g[ny][nx] and (nx,ny) not in seen:
                 seen.add((nx,ny)); q.append((nx,ny))
     print(f"  [conn-dbg] {label}: base1 도달가능 미니타일수={len(seen)} (전체 {W*H})")
+
+
+def plan_naturals(args, starts, width, height):
+    cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
+    # 정면(맵 중심)으로만 두면 3인 앞마당이 가운데에서 한 덩이가 된다.
+    # 모든 스타팅에 같은 부호 각도를 더하면 회전 대칭은 유지된다.
+    # 자원이 다 들어가는 자리를 고르고, 절벽이라 빠진 개수로 나머지
+    # 앞마당을 깎지 않는다. 한 자리의 짧은 거리로 맞추지도 않는다.
+    def natural_sites(ang: float, extra: int):
+        """앞마당 후보를 순수 기하로만 고른다 — 지형을 한 칸도 보지 않는다.
+
+        좌표는 본진 각·거리에서 바로 계산하고, 서로/본진/맵 가장자리와
+        `scmap.TARGET_BASE_RADIUS`만큼 떨어졌는지만 확인한다. 실제
+        건설 가능은 뒤에서 이 칸에 확정 도장을 찍어 보장된다 —
+        여기서 지형을 뒤져 맞는 자리를 찾지 않는다.
+        """
+        sites = []
+        margin = scmap.TARGET_BASE_RADIUS + 1
+        for (sx, sy) in starts:
+            base = math.atan2(cy - sy, cx - sx) + ang
+            dist = args.natural_distance + extra
+            tx = int(round(sx + dist * math.cos(base)))
+            ty = int(round(sy + dist * math.sin(base)))
+            if not (margin <= tx < width - margin and margin <= ty < height - margin):
+                return None
+            if math.hypot(tx - sx, ty - sy) < scmap.TARGET_BASE_RADIUS * 2:
+                return None
+            ox = 1 if tx >= sx else -1
+            oy = 1 if ty >= sy else -1
+            sites.append((tx, ty, ox, oy))
+        for i in range(len(sites)):
+            for j in range(i + 1, len(sites)):
+                if math.hypot(sites[i][0] - sites[j][0],
+                              sites[i][1] - sites[j][1]) < scmap.TARGET_BASE_RADIUS * 2:
+                    return None
+        return sites
+
+    sites = None
+    angs = ((0.65, -0.65, 0.95, -0.95, 0.4, -0.4, 1.2, -1.2)
+            if args.players == 3 else
+            (0.35, -0.35, 0.55, -0.55, 0.8, -0.8))
+    if args.main_entry == "bridge":
+        angs = (0, 0.18, -0.18) + angs
+    for ang in angs:
+        for extra in (6, 10, 0, 14, -6, 18):
+            sites = natural_sites(ang, extra)
+            if sites:
+                break
+        if sites:
+            break
+    if sites is None:
+        sites = []
+        for (sx, sy) in starts:
+            base = math.atan2(cy - sy, cx - sx) + 0.65
+            dist = float(args.natural_distance)
+            tx = int(round(sx + dist * math.cos(base)))
+            ty = int(round(sy + dist * math.sin(base)))
+            tx = max(10, min(width - 11, tx))
+            ty = max(10, min(height - 11, ty))
+            sites.append((tx, ty, 1 if tx >= sx else -1, 1 if ty >= sy else -1))
+    return sites
 
 
 def main(argv=None):
@@ -550,8 +688,7 @@ def main(argv=None):
                     help="본진에서 앞마당까지 타일 거리")
     ap.add_argument("--main-entry", choices=["ramp", "flat", "bridge"],
                     default="ramp",
-                    help="(기본 ramp) 본진(고지대)-앞마당(평지) 사이 입구. "
-                         "고리로 막지 않는다 — 램프 자체가 좁은 통로다")
+                    help="본진 입구. ramp는 고저차를, bridge는 Jungle 물길을 건넌다 (기본 ramp)")
     ap.add_argument("--expansions", type=int, default=None,
                     help="스타팅마다 놓을 바깥 멀티 수")
     ap.add_argument("--expansion-minerals", type=int, default=7)
@@ -644,32 +781,27 @@ def main(argv=None):
     symmetry = args.symmetry or DEFAULT_SYMMETRY[args.players]
     if symmetry == "rot90" and width != height:
         symmetry = "radial"
-    # 다리 템플릿은 본진과 다리 사이에 앞마당을 두지 못한다.
-    # 앞마당·가스·좁은 입구가 필요하므로 그 템플릿 대신 평지 고리를 쓴다.
-    if args.main_entry == "bridge":
-        print("  다리 템플릿은 앞마당을 넣을 수 없어 좁은 고리 입구로 바꿉니다.")
-        args.main_entry = "flat"
     if args.main_gas < 1:
         args.main_gas = 1
-    if args.natural_minerals < 1:
-        args.natural_minerals = max(6, args.main_minerals - 1)
-    if args.natural_gas < 1:
-        args.natural_gas = 1
+    if args.natural_minerals or args.natural_gas:
+        if args.natural_minerals < 1:
+            args.natural_minerals = max(6, args.main_minerals - 1)
+        if args.natural_gas < 1:
+            args.natural_gas = 1
     if args.expansions and args.expansion_minerals < 1:
         args.expansion_minerals = 6
     if args.expansions and args.expansion_gas < 1:
         args.expansion_gas = 1
     if args.main_entry == "bridge":
-        if args.tileset != "jungle" or args.players not in (2, 4) or symmetry not in ("rot180", "rot90"):
-            ap.error("검증된 Bridge 패턴은 Jungle 2인 rot180 또는 4인 rot90 맵에서만 지원됩니다")
-        if args.natural_minerals > 0:
-            ap.error("검증된 Jungle Bridge 진입은 본진-앞마당 사이 공간을 쓰므로 --natural-minerals 0으로 선택하세요")
-        if args.doodads:
-            ap.error("Bridge 진입 템플릿은 진입 주변을 차지하므로 --doodads 0이어야 합니다")
+        if args.tileset != "jungle" or (args.players, symmetry) not in ((2, "rot180"), (4, "rot90")):
+            ap.error("Bridge 입구는 Jungle 2인 rot180 또는 4인 rot90 맵에서만 지원됩니다")
     # 본진 미네랄은 스타팅에서 7타일 바깥이다. inset 10 이면 그 줄이
     # 맵 테두리와 절벽에 걸친다.
-    if args.plateau and not args.no_plateau and args.inset < 25:
-        args.inset = 25
+    if args.main_entry == "bridge":
+        # 본진은 저지대에 두고, 물길 밖에 앞마당과 바깥 멀티가 들어갈 공간을 남긴다.
+        args.inset = max(args.inset, 18)
+    elif args.plateau and not args.no_plateau:
+        args.inset = max(args.inset, 25)
 
     # Plan 단계 반경 게이트 — 지형을 한 칸도 칠하기 전에 확인한다.
     # scmap.MIN_BASE_RADIUS 는 기지 4×3+애드온 2×2 가 겹치지 않는
@@ -687,6 +819,10 @@ def main(argv=None):
           f"본진 inset {args.inset}칸, 앞마당 거리 {args.natural_distance}칸으로 계획합니다")
 
     tileset_id, low_name, high_name = TILESETS[args.tileset]
+    if args.main_entry == "ramp":
+        low_name, high_name = ramp_terrains(tileset_id, low_name, high_name)
+    elif args.main_entry == "bridge":
+        low_name = "Dirt"
 
     print(f"맵 {width}x{height} {args.tileset}, 스타팅 {args.players}개, 대칭 {symmetry}")
     cli = scmap.new_map(args.out, width, height, tileset_id,
@@ -696,6 +832,8 @@ def main(argv=None):
     if high_name not in types:
         # 타일셋마다 이름이 조금씩 다르다. "High" 로 시작하는 것을 쓴다.
         highs = [n for n in types if n.lower().startswith("high")]
+        if args.main_entry == "ramp":
+            raise CliError(f"램프 배치표의 고지대 {high_name}이 설치 타일셋에 없습니다")
         if not highs:
             print(f"  경고: {args.tileset} 에 고지대 지형이 없어 평지로 만듭니다.")
             args.no_plateau = True
@@ -704,10 +842,37 @@ def main(argv=None):
             high_name = highs[0]
             print(f"  고지대 지형을 {high_name} 로 잡습니다.")
     high_terrain = types.get(high_name, 0)
+    if low_name not in types and args.main_entry in ("ramp", "bridge"):
+        raise CliError(f"입구에 필요한 저지대 {low_name}이 설치 타일셋에 없습니다")
     low_terrain = types.get(low_name, 0)
 
     starts = start_positions(args.players, symmetry, width, height, args.inset)
     print("스타팅 자리:", starts)
+
+    center = (width // 2, height // 2)
+    sites = plan_naturals(args, starts, width, height) if args.natural_minerals else []
+    targets = [(nx, ny) for nx, ny, _ox, _oy in sites] or [center] * len(starts)
+    ramps = []
+    bridges = []
+    bridge_water = []
+    if args.main_entry == "ramp":
+        ramps = [melee_shape.slope_entrance(start, target)
+                 for start, target in zip(starts, targets)]
+    elif args.main_entry == "bridge":
+        if "Water" not in types:
+            raise CliError("Jungle Bridge 입구에 필요한 Water 지형이 없습니다")
+        for sx, sy in starts:
+            dx = 1 if sx < center[0] else -1
+            dy = 1 if sy < center[1] else -1
+            bridge = plan_bridge(sx + dx * 10, sy + dy * 10, dx, dy)
+            if not bridge.fits_map(width, height):
+                raise CliError(f"본진 ({sx}, {sy})의 Bridge 제방이 맵 밖에 걸칩니다")
+            bridges.append(bridge)
+        bridge_water = [stroke for entry in bridges
+                        for stroke in entry.water_strokes(width, height, types["Water"])]
+    entrances = ramps or bridges
+    entry_protected = around({c for entry in entrances for c in entry.protected})
+    water_margin = around({stroke[:2] for stroke in bridge_water}, 5, 3)
 
     # 1) 고도. --plateau 일 때만. 고른 각도의 고리(design)는 지표는
     #    맞는데 그림이 눈송이라 쓰지 않는다. 본진·센터 능선·변 확장만
@@ -718,7 +883,7 @@ def main(argv=None):
         print("본진·능선·확장 고도를 칠합니다...")
         shape = melee_shape.design_lanes(
             width, height, args.players, symmetry, starts,
-            random.Random(args.seed))
+            random.Random(args.seed), entrances=ramps, main_high=not bridges)
         print(melee_shape.report(shape))
         # Recolor broad low-ground regions using this tileset's actual
         # walkable low-elevation terrain classes. A short Badlands/Jungle name
@@ -736,7 +901,7 @@ def main(argv=None):
         strokes = recolor_floor(
             shape.strokes(low_terrain, high_terrain),
             width, height, low_terrain, alts, random.Random(args.seed + 3),
-            starts, symmetry, args.players)
+            starts, symmetry, args.players, entry_protected)
         cli.isom_batch(strokes)
         _conn_debug(cli, tileset_id, width, height, starts[0], "recolor_floor 직후")
 
@@ -748,7 +913,7 @@ def main(argv=None):
     # 뒤 그 칸만 isom 붓으로 확정 도장을 찍는다.
     cx_mid, cy_mid = (width - 1) / 2.0, (height - 1) / 2.0
     original_starts = starts[:]
-    main_pad_elev = high_terrain if (args.plateau and not args.no_plateau) else low_terrain
+    main_pad_elev = high_terrain if not args.no_plateau and not bridges else low_terrain
     main_pads = []
     for (sx, sy) in original_starts:
         out_x = -1 if sx <= cx_mid else 1
@@ -756,6 +921,8 @@ def main(argv=None):
         main_pads.append(scmap.base_pad_cells(sx, sy, args.main_minerals,
                                               args.main_gas, out_x, out_y))
     main_pad_cells = {c for pad in main_pads for c in pad}
+    if main_pad_cells & water_margin:
+        raise CliError("Bridge 물길과 본진의 건설 예약 칸이 겹칩니다")
     print("본진 자리를 확정 도장으로 굳힙니다...")
     guarantee = [(x - x % 2, y, main_pad_elev, 1) for (x, y) in main_pad_cells
                 if 0 <= x < width and 0 <= y < height]
@@ -789,61 +956,6 @@ def main(argv=None):
     nat_pad_cells: set[tuple[int, int]] = set()
     if args.natural_minerals > 0:
         print("앞마당을 놓습니다...")
-        cx, cy = (width - 1) / 2.0, (height - 1) / 2.0
-        # 정면(맵 중심)으로만 두면 3인 앞마당이 가운데에서 한 덩이가 된다.
-        # 모든 스타팅에 같은 부호 각도를 더하면 회전 대칭은 유지된다.
-        # 자원이 다 들어가는 자리를 고르고, 절벽이라 빠진 개수로 나머지
-        # 앞마당을 깎지 않는다. 한 자리의 짧은 거리로 맞추지도 않는다.
-        def natural_sites(ang: float, extra: int):
-            """앞마당 후보를 순수 기하로만 고른다 — 지형을 한 칸도 보지 않는다.
-
-            좌표는 본진 각·거리에서 바로 계산하고, 서로/본진/맵 가장자리와
-            `scmap.TARGET_BASE_RADIUS`만큼 떨어졌는지만 확인한다. 실제
-            건설 가능은 뒤에서 이 칸에 확정 도장을 찍어 보장된다 —
-            여기서 지형을 뒤져 맞는 자리를 찾지 않는다.
-            """
-            sites = []
-            margin = scmap.TARGET_BASE_RADIUS + 1
-            for (sx, sy) in starts:
-                base = math.atan2(cy - sy, cx - sx) + ang
-                dist = args.natural_distance + extra
-                tx = int(round(sx + dist * math.cos(base)))
-                ty = int(round(sy + dist * math.sin(base)))
-                if not (margin <= tx < width - margin and margin <= ty < height - margin):
-                    return None
-                if math.hypot(tx - sx, ty - sy) < scmap.TARGET_BASE_RADIUS * 2:
-                    return None
-                ox = 1 if tx >= sx else -1
-                oy = 1 if ty >= sy else -1
-                sites.append((tx, ty, ox, oy))
-            for i in range(len(sites)):
-                for j in range(i + 1, len(sites)):
-                    if math.hypot(sites[i][0] - sites[j][0],
-                                  sites[i][1] - sites[j][1]) < scmap.TARGET_BASE_RADIUS * 2:
-                        return None
-            return sites
-
-        sites = None
-        angs = ((0.65, -0.65, 0.95, -0.95, 0.4, -0.4, 1.2, -1.2)
-                if args.players == 3 else
-                (0.35, -0.35, 0.55, -0.55, 0.8, -0.8))
-        for ang in angs:
-            for extra in (6, 10, 0, 14, -6, 18):
-                sites = natural_sites(ang, extra)
-                if sites:
-                    break
-            if sites:
-                break
-        if sites is None:
-            sites = []
-            for (sx, sy) in starts:
-                base = math.atan2(cy - sy, cx - sx) + 0.65
-                dist = float(args.natural_distance)
-                tx = int(round(sx + dist * math.cos(base)))
-                ty = int(round(sy + dist * math.sin(base)))
-                tx = max(10, min(width - 11, tx))
-                ty = max(10, min(height - 11, ty))
-                sites.append((tx, ty, 1 if tx >= sx else -1, 1 if ty >= sy else -1))
         natural_sites_coords = [(nx,ny) for nx,ny,_ox,_oy in sites]
 
         # Keep natural resource footprints on the low center. A broad raised
@@ -861,13 +973,11 @@ def main(argv=None):
                         dx,dy=tx-nx,ty-ny
                         d=math.hypot(dx,dy)
                         da=abs((math.atan2(dy,dx)-gate+math.pi)%(2*math.pi)-math.pi)
-                        # 13~16칸: `verify_map.choke_faults`가 실제로 재는
-                        # 반지름 창(6~17)에 들어와야 좁은 입구로 인정된다.
-                        # 이전 18~21은 그 창 밖이라 아무리 막아도 "안 좁음"
-                        # 판정을 받았다 — 실제로 겪은 버그다.
+                        # 자원 주변의 보행 가능 면적을 측정하는 창 안에
+                        # 능선을 두어 자리의 공간감을 조절한다.
                         if 13 <= d <= 16 and da > 0.42:
                             rim.append((tx,ty,high_terrain,1))
-            cli.isom_batch(rim)
+            paint_clear(cli, rim, entry_protected | around(main_pad_cells) if entrances else ())
             gates=[]
             for i,(nx,ny,_ox,_oy) in enumerate(sites):
                 sx,sy=starts[i]
@@ -880,7 +990,7 @@ def main(argv=None):
                         tx,ty=(px,py+off) if abs(ux)>abs(uy) else (px+off,py)
                         if 2<=tx<width-2 and 2<=ty<height-2:
                             gates.append((tx-tx%2,ty,low_terrain,1))
-            cli.isom_batch(gates)
+            paint_clear(cli, gates, entry_protected | around(main_pad_cells) if entrances else ())
 
         # Keep each resource footprint and its town-hall pad on one buildable
         # low level. Rounded base hills can otherwise overlap a pocket found
@@ -891,7 +1001,7 @@ def main(argv=None):
                 for tx in range(max(2,nx-12),min(width-2,nx+13),2):
                     if (tx-nx)**2+(ty-ny)**2 <= 12*12:
                         pocket_floors.append((tx-tx%2,ty,low_terrain))
-        cli.isom_batch(pocket_floors)
+        paint_clear(cli, pocket_floors, entry_protected | around(main_pad_cells) if entrances else ())
 
         # 확정 도장 — 앞마당 앵커가 실제로 자원 9덩이+가스+기지+애드온을
         # 받아들이도록, 좌표만으로 계산한 칸에 마지막으로 저지대를 굳힌다.
@@ -899,6 +1009,8 @@ def main(argv=None):
         for (nx, ny, ox, oy) in sites:
             nat_pad_cells.update(scmap.base_pad_cells(
                 nx, ny, args.natural_minerals, args.natural_gas, ox, oy))
+        if nat_pad_cells & water_margin:
+            raise CliError("Bridge 물길과 앞마당의 건설 예약 칸이 겹칩니다")
         nat_guarantee = [(x - x % 2, y, low_terrain, 1) for (x, y) in nat_pad_cells
                         if 0 <= x < width and 0 <= y < height]
         cli.isom_batch(nat_guarantee)
@@ -949,38 +1061,39 @@ def main(argv=None):
                     for idx in sorted(drop, reverse=True)[:have - lo]:
                         cli.edit("unit", "remove", cli.path, str(idx))
 
-            # 무게중심을 목표 거리로 민다. 짧은 자리의 거리로 나머지를
-            # 당기지 않고, 유닛은 가장 가까운 앞마당 앵커에만 속한다.
-            pools = [[] for _ in nat_placed]
-            for u in cli.units():
-                if "Mineral Field" not in u["type_name"] and "Vespene Geyser" not in u["type_name"]:
-                    continue
-                ux, uy = u["x"] / 32, u["y"] / 32
-                best_i, best_d = None, 12.0
-                for i, (nx, ny, _c, _s) in enumerate(nat_placed):
-                    d = math.hypot(ux - nx, uy - ny)
-                    if d < best_d:
-                        best_i, best_d = i, d
-                if best_i is not None:
-                    pools[best_i].append(u)
-            for (sx, sy), pool in zip(starts, pools):
-                if not pool:
-                    continue
-                gx = sum(u["x"] / 32 for u in pool) / len(pool)
-                gy = sum(u["y"] / 32 for u in pool) / len(pool)
-                d = math.dist((sx, sy), (gx, gy))
-                shift = args.natural_distance - d
-                if abs(shift) < 1.5:
-                    continue
-                vx, vy = gx - sx, gy - sy
-                L = math.hypot(vx, vy) or 1.0
-                dx, dy = round(vx / L * shift), round(vy / L * shift)
-                if dx == 0 and dy == 0:
-                    continue
-                for u in pool:
-                    cli.edit("unit", "move", cli.path, str(u["index"]),
-                             str(u["x"] // 32 + dx), str(u["y"] // 32 + dy),
-                             "--tiles")
+            if not entrances:
+                # 고저차나 물길이 없는 입구에서는 무게중심을 목표 거리로 민다. 짧은 자리의 거리로 나머지를
+                # 당기지 않고, 유닛은 가장 가까운 앞마당 앵커에만 속한다.
+                pools = [[] for _ in nat_placed]
+                for u in cli.units():
+                    if "Mineral Field" not in u["type_name"] and "Vespene Geyser" not in u["type_name"]:
+                        continue
+                    ux, uy = u["x"] / 32, u["y"] / 32
+                    best_i, best_d = None, 12.0
+                    for i, (nx, ny, _c, _s) in enumerate(nat_placed):
+                        d = math.hypot(ux - nx, uy - ny)
+                        if d < best_d:
+                            best_i, best_d = i, d
+                    if best_i is not None:
+                        pools[best_i].append(u)
+                for (sx, sy), pool in zip(starts, pools):
+                    if not pool:
+                        continue
+                    gx = sum(u["x"] / 32 for u in pool) / len(pool)
+                    gy = sum(u["y"] / 32 for u in pool) / len(pool)
+                    d = math.dist((sx, sy), (gx, gy))
+                    shift = args.natural_distance - d
+                    if abs(shift) < 1.5:
+                        continue
+                    vx, vy = gx - sx, gy - sy
+                    L = math.hypot(vx, vy) or 1.0
+                    dx, dy = round(vx / L * shift), round(vy / L * shift)
+                    if dx == 0 and dy == 0:
+                        continue
+                    for u in pool:
+                        cli.edit("unit", "move", cli.path, str(u["index"]),
+                                 str(u["x"] // 32 + dx), str(u["y"] // 32 + dy),
+                                 "--tiles")
 
     _conn_debug(cli, tileset_id, width, height, starts[0], "앞마당 배치 직후")
 
@@ -1024,6 +1137,11 @@ def main(argv=None):
             if any(math.hypot(ex - px, ey - py) < SPACING for (px, py) in exp_pts):
                 snap_why["exp"] += 1
                 return None
+            if entrances and scmap.base_pad_cells(
+                    ex, ey, args.expansion_minerals, args.expansion_gas,
+                    eox, eoy, pack=0.875) & (entry_protected | water_margin):
+                snap_why["near"] += 1
+                return None
             snap_why["ok"] += 1
             return ex, ey, eox, eoy
 
@@ -1038,41 +1156,38 @@ def main(argv=None):
             # 독립으로 고르면 반올림 한두 타일 차이로 바깥 멀티가 비대칭이
             # 된다. 회전한 좌표가 모든 시작지에서 유효하지 않으면 다음
             # 후보를 본다 — 지형은 아직 한 칸도 보지 않는다.
-            for extra in (45, 50, -25, -50, -125, 55, -15, -40, 15):
-                if chosen:
-                    break
-                for dist in (32, 34, 36, 40, 44, 48, 56, 64, 72):
-                    if dist < far:
-                        continue
-                    ang = (math.atan2(cy - sy0, cx - sx0)
-                           + math.radians(deg0 + extra))
-                    seed_x = sx0 + dist * math.cos(ang)
-                    seed_y = sy0 + dist * math.sin(ang)
-                    images = scmap.symmetric_points(
-                        seed_x, seed_y, symmetry, len(starts), width, height)
-                    first = snap_expansion(int(round(images[0][0])),
-                                           int(round(images[0][1])),
-                                           starts[0][0], starts[0][1])
-                    if first is None:
-                        continue
-                    spots = [((starts[0][0], starts[0][1]), first)]
-                    for i in range(1, len(starts)):
-                        sx, sy = starts[i]
-                        ix, iy = (int(round(v)) for v in images[i])
-                        hit = snap_expansion(ix, iy, sx, sy)
-                        if hit is None:
-                            spots = []
-                            break
-                        spots.append(((sx, sy), hit))
-                    if len(spots) != len(starts):
-                        continue
-                    pts = [(ax, ay) for (_s, (ax, ay, _ox, _oy)) in spots]
-                    if any(math.hypot(pts[a][0] - pts[b][0],
-                                      pts[a][1] - pts[b][1]) < SPACING
-                           for a in range(len(pts)) for b in range(a)):
-                        continue
-                    chosen = spots
-                    break
+            angles = (45, 50, -25, -50, -125, 55, -15, -40, 15)
+            distances = (32, 34, 36, 40, 44, 48, 56, 64, 72)
+            angle0 = math.atan2(cy - sy0, cx - sx0)
+            preferred = [(sx0 + dist * math.cos(angle0 + math.radians(deg0 + extra)),
+                          sy0 + dist * math.sin(angle0 + math.radians(deg0 + extra)))
+                         for extra in angles for dist in distances if dist >= far]
+            # 성긴 각도 표가 놓친 자리는 첫 선호 좌표와 가까운 순서로
+            # 정수 격자를 탐색한다. 모든 대칭상에 같은 검증을 적용한다.
+            margin = scmap.TARGET_BASE_RADIUS + 1
+            origin = preferred[0] if preferred else (sx0, sy0)
+            fallback = sorted(((x, y) for y in range(margin, height - margin)
+                               for x in range(margin, width - margin)),
+                              key=lambda p: (p[0] - origin[0]) ** 2
+                                            + (p[1] - origin[1]) ** 2)
+            for seed_x, seed_y in itertools.chain(preferred, fallback):
+                images = scmap.symmetric_points(
+                    seed_x, seed_y, symmetry, len(starts), width, height)
+                spots = []
+                for (sx, sy), (ix, iy) in zip(starts, images):
+                    hit = snap_expansion(int(round(ix)), int(round(iy)), sx, sy)
+                    if hit is None:
+                        break
+                    spots.append(((sx, sy), hit))
+                if len(spots) != len(starts):
+                    continue
+                pts = [(ax, ay) for (_s, (ax, ay, _ox, _oy)) in spots]
+                if any(math.hypot(pts[a][0] - pts[b][0],
+                                  pts[a][1] - pts[b][1]) < SPACING
+                       for a in range(len(pts)) for b in range(a)):
+                    continue
+                chosen = spots
+                break
             if not chosen:
                 raise CliError(f"요청한 바깥 멀티 {k+1}/{args.expansions} 링을 모든 시작지에 공평하게 놓을 자리가 없습니다. snap {snap_why}. 맵 크기/멀티 수를 조정하세요.")
 
@@ -1086,7 +1201,13 @@ def main(argv=None):
             exp_pad_cells.update(ring_pads)
             exp_guarantee = [(x - x % 2, y, low_terrain, 1) for (x, y) in ring_pads
                             if 0 <= x < width and 0 <= y < height]
-            cli.isom_batch(exp_guarantee)
+            if args.tileset == "space" and ramps:
+                # Platform 절벽 끝의 마름모가 부지까지 번질 수 있다.
+                # 가로 두 칸·세로 한 칸 더 칠하면 같은 높이의 본부 자리가 남는다.
+                exp_guarantee = isom_floor(around(ring_pads), low_terrain, width, height)
+                paint_clear(cli, exp_guarantee, entry_protected | around(main_pad_cells))
+            else:
+                cli.isom_batch(exp_guarantee)
             for (sx, sy), (ax, ay, eox, eoy) in chosen:
                 _placed, _skip = scmap.place_base(
                     cli, ax, ay, owner=12,
@@ -1127,7 +1248,7 @@ def main(argv=None):
                     wst.append((x - (x % 2), y, water, 1))
         if wst:
             print(f"물을 {len(ponds)}곳에 놓습니다.")
-            cli.isom_batch(wst)
+            paint_clear(cli, wst, entry_protected | water_margin)
 
     # 6) 가운데 지형 — 본진 언덕만 있으면 맵이 아니라 벌판이다.
     if shape is None and not args.no_center and not args.no_plateau:
@@ -1152,6 +1273,165 @@ def main(argv=None):
                     if 2 <= tx + d < width - 2 and 2 <= ty < height - 2:
                         cli.isom(tx + d - ((tx + d) % 2), ty, high_terrain)
 
+    site_points = starts + natural_sites_coords
+    if entrances:
+        paint_entrance_routes(cli, starts, targets, entrances, center, width, height,
+                              low_terrain, high_terrain, main_pad_cells, bridge=bool(bridges))
+        if ramps:
+            for ramp in ramps:
+                cli.isom_batch(isom_floor(ramp.low, low_terrain, width, height)
+                               + isom_floor(ramp.high, high_terrain, width, height))
+        else:
+            for bridge in bridges:
+                cli.isom_batch(bridge.bank_strokes(width, height, low_terrain))
+            cli.isom_batch(bridge_water)
+    else:
+        if not args.no_plateau:
+            for sx, sy in starts:
+                vx, vy = center[0] - sx, center[1] - sy
+                length = math.hypot(vx, vy) or 1
+                ux, uy = vx / length, vy / length
+                cuts=[]
+                for d in range(7,22):
+                    px,py=round(sx + ux * d), round(sy + uy * d)
+                    for o in range(-7,8,2):
+                        tx,ty=(px,py+o) if abs(ux)>abs(uy) else (px+o,py)
+                        if 2<=tx<width-2 and 2<=ty<height-2:
+                            cuts.append((tx-tx%2,ty,low_terrain))
+                cli.isom_batch(cuts)
+                print(f"  본진 ({sx},{sy}) 설정한 평지 입구")
+        if natural_sites_coords and not args.no_plateau:
+            # **본진 좌표까지 그대로 곧장 긋는다.** 램프 출구만 겨냥해 예약칸을
+            # 지키는 방식도 시도해 봤는데, 이 넓은 통로(자연 지점→본진, 폭
+            # 21칸)가 실제로는 지도 전체 연결성의 유일한 버팀목이었다 — 뒤의
+            # "8) 연결성 복구" `carve`는 이것 없이는 스스로 못 뚫는다(재시도
+            # 4번이 매번 똑같은 칸만 찍고 진전이 없는 것으로 실제 확인했다).
+            # 본진이 저지대로 남는 건 감수하고, 뒤에서 예약칸만 다시 확정
+            # 도장을 찍어 복구를 시도한다.
+            pocket_cuts = []
+            for (nx, ny), (tgt_x, tgt_y) in zip(natural_sites_coords, starts):
+                over = 5
+                vx,vy=tgt_x-nx,tgt_y-ny
+                length=math.hypot(vx,vy) or 1.0
+                ux,uy=vx/length,vy/length
+                for d in range(0,int(length)+over):
+                    px,py=int(round(nx+ux*d)),int(round(ny+uy*d))
+                    for off in range(-10,11):
+                        tx,ty=int(round(px-uy*off)),int(round(py+ux*off))
+                        if 2<=tx<width-2 and 2<=ty<height-2:
+                            ex=tx-tx%2
+                            pocket_cuts.append((ex,ty,low_terrain))
+            cli.isom_batch(pocket_cuts)
+
+        for attempt in range(4):
+            grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
+            pts = [scmap.nearest_walkable(grid, sx * 4 + 2, sy * 4 + 2, radius=48)
+                   for (sx, sy) in starts]
+            if any(p is None for p in pts):
+                print("  스타팅 자리에 걸을 땅이 없습니다")
+                break
+            bad = [i for i in range(1, len(pts))
+                   if not scmap.walk_reachable(grid, pts[0], pts[i])]
+            if not bad:
+                print(f"  스타팅 {len(starts)}곳이 모두 이어집니다")
+                break
+            print(f"  {[i + 1 for i in bad]} 번이 갇혀 길을 냅니다 ({attempt + 1}번째)")
+            # 갇힌 본진에서 가운데로 낮은 땅 띠를 낸다. 대칭을 지키려고
+            # 모든 스타팅에 같은 붓질을 되풀이한다.
+            # 자원과 그 앞 4×3 기지는 건드리지 않는다. 길을 내다 높이가
+            # 갈라지면 미네랄은 Dirt, 가스는 High Dirt 가 된다.
+            keep = set()
+            for u in cli.units():
+                if ("Mineral" not in u["type_name"]
+                        and "Vespene" not in u["type_name"]
+                        and u["type"] != scmap.START_LOCATION):
+                    continue
+                ux, uy = u["x"] // 32, u["y"] // 32
+                for dy in range(-3, 4):
+                    for dx in range(-3, 4):
+                        keep.add((ux + dx, uy + dy))
+            carve = []
+            cx_m, cy_m = (width - 1) / 2.0, (height - 1) / 2.0
+            for _si, (sx, sy) in enumerate(starts):
+                # 이미 이어진 본진은 건드리지 않는다 — 전부 다시 파면 멀쩡하던
+                # 램프 주변까지 깨져 [갇힘] 이 오히려 늘었다(실측).
+                if _si != 0 and _si not in bad:
+                    continue
+                ox, oy = sx, sy
+                vx, vy = cx_m - ox, cy_m - oy
+                length = math.hypot(vx, vy) or 1.0
+                ux, uy = vx / length, vy / length
+                for step in range(2, int(length) + 1):
+                    tx = int(round(ox + ux * step))
+                    ty = int(round(oy + uy * step))
+                    for d in (-4, -2, 0, 2, 4):
+                        px = tx + d
+                        if not (3 <= px < width - 3 and 3 <= ty < height - 3):
+                            continue
+                        if (px, ty) in keep:
+                            continue
+                        carve.append((px - (px % 2), ty, low_terrain))
+            cli.isom_batch(carve)
+            if os.environ.get("ELEV_DEBUG"):
+                chk_props5 = scmap.tileset_tiles(cli, tileset_id)
+                for (sx, sy) in starts:
+                    tid = cli.tiles(sx, sy, 1, 1)[0][0]
+                    print(f"  [elev-dbg] carve(시도{attempt}) 후 ({sx},{sy}) tid={tid:#06x} prop={chk_props5.get(tid)}")
+
+        if main_pad_elev == high_terrain:
+            guarantee2 = [(x - x % 2, y, high_terrain, 1) for (x, y) in main_pad_cells
+                         if 0 <= x < width and 0 <= y < height]
+            cli.isom_batch(guarantee2)
+            check_grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
+            check_pts = [scmap.nearest_walkable(check_grid, sx * 4 + 2, sy * 4 + 2, radius=8)
+                        for sx, sy in starts]
+            if any(p is None for p in check_pts) or any(
+                    not scmap.walk_reachable(check_grid, check_pts[0], p) for p in check_pts[1:]):
+                undo = [(x - x % 2, y, low_terrain, 1) for (x, y) in main_pad_cells
+                       if 0 <= x < width and 0 <= y < height]
+                cli.isom_batch(undo)
+                print("  [주의] 본진 언덕을 다시 확정하면 연결이 끊겨 이번엔 포기합니다"
+                      "(본진이 저지대로 남습니다 — 지형/입구 선택을 바꿔 다시 만드는 편이 낫습니다)")
+            else:
+                print("  본진 언덕을 다시 확정했습니다")
+
+        restore_illegal_floors(cli, tileset_id, low_terrain, width, height)
+        def _starts_connected() -> bool:
+            grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
+            points = [scmap.nearest_walkable(grid, sx * 4 + 2, sy * 4 + 2, radius=24)
+                      for sx, sy in starts]
+            if any(point is None for point in points):
+                return False
+            return all(scmap.walk_reachable(grid, points[0], point) for point in points[1:])
+
+        if not _starts_connected():
+            # 고리 틈이 미니타일로 안 이어지면, 가운데로 폭 3칸을 ISOM 붓질로 뚫는다.
+            # (raw 타일을 직접 찍지 않는다 — 밀리 지형은 ISOM 만 허용한다.)
+            props = scmap.tileset_tiles(cli, tileset_id)
+            grid = cli.tiles(0, 0, width, height)
+            cx_mid_i, cy_mid_i = width // 2, height // 2
+            corridor = set()
+            for sx, sy in starts:
+                for x, y in scmap.segment_corridor(int(sx), int(sy), cx_mid_i, cy_mid_i, 2):
+                    if not (0 <= y < height and 0 <= x < width):
+                        continue
+                    prop = props.get(grid[y][x])
+                    mask = (prop[4] & 0xFFFF) if prop is not None and len(prop) > 4 else 0
+                    if mask != 0xFFFF:
+                        corridor.add((x - x % 2, y, low_terrain))
+            cli.isom_batch(sorted(corridor))
+            if not _starts_connected():
+                raise CliError("입구 고리를 두른 뒤 스타팅 지상 경로가 끊겼습니다")
+
+
+    avoid = [(u["x"] // 32, u["y"] // 32) for u in cli.units()]
+    avoid.extend(entry_protected)
+    place_legal_critters(cli, tileset_id, args.critters, args.critter_unit or "",
+                         width, height, avoid)
+    _paint_floor_under(cli, tileset_id, width, height, _placed_items(cli),
+                       low_terrain, entry_protected | water_margin)
+
+    # 이 시점 이후 지형에는 붓질하지 않는다.
     # 7) 지형지물 — 두대드는 의도적으로 지정된 경우에만 검토한다.
     #
     # **세 가지를 지킨다. 셋 다 지적받고 고친 것이다.**
@@ -1219,6 +1499,8 @@ def main(argv=None):
                 # 두대드를 고른다. 자리들의 지형 이름이 다르다고 세트 전체를
                 # 버리지 않는다.
                 for (px, py) in spots:
+                    if placed >= args.doodads:
+                        break
                     # 갈래 이름이 비어 있으면 그 칸과 짝을 못 짓는다.
                     # 절벽·물 갈래는 램프가 따로 놓으므로 여기서 쓰지 않는다.
                     kind = gname.get(tile_rows[py][px] >> 4)
@@ -1237,10 +1519,14 @@ def main(argv=None):
                     if blocked(px, py, d["w"], d["h"]):
                         skipped_res += 1
                         continue
-                    foot = [(px + dx, py + dy)
-                            for dy in range(d["h"]) for dx in range(d["w"])]
-                    if any(cell in occupied for cell in foot):
+                    foot = terrain_common.doodad_footprint(px, py, d)
+                    if any(cell in occupied or cell in entry_protected or cell in water_margin
+                           for cell in foot):
                         skipped_res += 1
+                        continue
+                    center_x, center_y = scmap.doodad_anchor(px, py, d["w"], d["h"])
+                    if not cli.doodad_fits(d["id"], center_x, center_y):
+                        skipped_kind += 1
                         continue
                     try:
                         # 두대드는 **가운데 기준**으로 놓인다 — 왼위로 주면
@@ -1254,383 +1540,26 @@ def main(argv=None):
             print(f"  두대드 {placed}개 (자원 둘레라 건너뜀 {skipped_res}, "
                   f"지형이 안 맞아 건너뜀 {skipped_kind})")
 
-    # 7b) 본진 램프 — AI 선택값과 맞는 실제 배치 후보만 쓴다.
-    #
-    #      먼저 내면 나중에 얹은 지형 덩이가 램프 바깥을 막아 본진이
-    #      섬이 된다. 실제로 그렇게 갇힌 맵이 나왔다.
-    #
-    # 절벽 줄은 **높이**로 찾고, 찍은 뒤에는 **미니타일 길찾기**로 실제로
-    # 통하는지 확인한다. 눈으로만 보고 판단하면 막힌 램프를 놓게 된다.
-    ramp_at = {}
-    bridge_at = {}
-    bridge_plan = []
-    bridge_patterns={}
-    if args.main_entry == "bridge":
-        pattern_path=os.path.normpath(os.path.join(os.path.dirname(__file__),"..","..","..","..","tools","mapgen","data","bridge-patterns.json"))
-        with open(pattern_path,encoding="utf-8") as f:
-            bridge_patterns={p["doodad_id"]:p for p in json.load(f)["patterns"]}
+    # 한 입구라도 배치표를 통과하지 못하면 작업을 중단한다.
+    if entrances:
+        check_approaches(cli, tileset_id, width, height, starts, entrances, connected=False)
+    required = place_main_ramps(
+        cli, starts, ramps, tileset_id, low_name, high_name,
+        main_pad_cells | nat_pad_cells | exp_pad_cells)
+    if bridges:
+        for start, bridge in zip(starts, bridges):
+            if not place_bridge(cli, bridge):
+                raise CliError(f"본진 {start}의 Jungle Bridge가 배치 표 또는 국소 보행 검사를 통과하지 못했습니다")
+            required.append((bridge.doodad_id, *bridge.center))
+            print(f"  본진 {start} Jungle Bridge {bridge.doodad_id} 배치 및 국소 보행 확인")
 
-    if not args.no_plateau:
-        cx0,cy0=(width-1)/2,(height-1)/2
-        for _start_i,(sx,sy) in enumerate(starts):
-            vx,vy=cx0-sx,cy0-sy
-            length=math.hypot(vx,vy) or 1
-            ux,uy=vx/length,vy/length
-            direction = ("right" if ux > 0 else "left") if abs(ux)>abs(uy) else ("down" if uy > 0 else "up")
-            horizontal = direction in ("left","right")
-            if args.main_entry == "bridge":
-                # The verified 14x10 Jungle template has diagonal land/water
-                # endpoints. Orient its near end toward the start and its far
-                # end toward the central low ground.
-                px,py=int(round(sx+ux*12)),int(round(sy+uy*12))
-                if ux>0 and uy>0:
-                    did=269; pattern=bridge_patterns[did]; ox,oy=px,py
-                elif ux<0 and uy<0:
-                    did=268; pattern=bridge_patterns[did]; ox,oy=px-13,py-9
-                elif ux<0 and uy>0:
-                    did=268; pattern=bridge_patterns[did]; ox,oy=px-13,py
-                else:
-                    did=269; pattern=bridge_patterns[did]; ox,oy=px,py-9
-                bw,bh=pattern["width"],pattern["height"]
-                if not (1<=ox<width-bw-1 and 1<=oy<height-bh-1):
-                    raise CliError(f"Bridge {did} placement for start ({sx},{sy}) is outside map")
-                footprint={(ox+x,oy+y) for y in range(bh) for x in range(bw)}
-                def touches_resource(u):
-                    if u["type"]==scmap.START_LOCATION:
-                        return (u["x"]//32,u["y"]//32) in footprint
-                    if u["type"] in scmap.MINERALS:
-                        fw,fh=2,1
-                    elif u["type"]==scmap.VESPENE_GEYSER:
-                        fw,fh=4,2
-                    else:
-                        return False
-                    return any(cell in footprint for cell in scmap._foot_cells(u["x"],u["y"],fw,fh))
-                if any(touches_resource(u) for u in cli.units()):
-                    raise CliError(f"Bridge {did} overlaps a start or resource site")
-                bridge_plan.append((sx,sy,ox,oy,bw,bh,did,pattern,ux,uy))
-                bridge_at[(sx,sy)]=(ox,oy,bw,bh,did)
-                # Open only the near approach; the template supplies the bank
-                # and bridge deck across the water gap.
-                approach=[]
-                for dist in range(3,11):
-                    qx,qy=int(round(sx+ux*dist)),int(round(sy+uy*dist))
-                    for off in range(-5,6):
-                        tx,ty=int(round(qx-uy*off)),int(round(qy+ux*off))
-                        bridge_margin = 2
-                        if (2<=tx<width-2 and 2<=ty<height-2
-                                and not (ox-bridge_margin<=tx<ox+bw+bridge_margin
-                                         and oy-bridge_margin<=ty<oy+bh+bridge_margin)):
-                            approach.append((tx-tx%2,ty,low_terrain))
-                cli.isom_batch(approach)
-                print(f"  본진 ({sx},{sy}) Jungle Bridge {did} fits+보행 템플릿 적용")
-                continue
-            # 램프 자리는 여기서 다시 찾지 않는다 — Plan 단계
-            # (`melee_shape.design_lanes`)가 이미 `reserve_ramp`로 이
-            # 시작의 램프 칸을 얼려 두었고, 그 좌표·방향이 `shape.ramps`에
-            # 그대로 있다. Implement 단계는 그 계획을 그대로 실행만 한다.
-            ramp_placed = None
-            ramp_direction = direction
-            if args.main_entry == "ramp":
-                planned = shape.ramps[_start_i] if shape is not None else None
-                if planned is None:
-                    raise CliError(f"본진 ({sx},{sy})은 Plan 단계에서 램프 자리를 "
-                                   f"얼리지 못했습니다(가장자리에 너무 가깝습니다).")
-                rtx, rty, ramp_direction = planned
-                if os.environ.get("ELEV_DEBUG"):
-                    print(f"    [elev-dbg] 램프계획 start=({sx},{sy}) rtx={rtx} rty={rty} dir={ramp_direction}")
-                horizontal_r = ramp_direction in ("left", "right")
-                edge = rtx if horizontal_r else rty
-                fixed = rty if horizontal_r else rtx
-                # 붙이기 직전, `reserve_ramp`가 Plan 단계에서 얼렸던 것과
-                # 같은 자리를 순정 고지/저지로 다시 확정 도장한다. 이걸
-                # 빼 봤더니(더 "이론적으로 맞는" 접근이라 시도했다) 원래
-                # 되던 조합까지 전부 램프가 안 붙었다 — 정확한 이유는
-                # 못 밝혔지만, 실제로 이게 있어야 붙는다는 것만 확인했다.
-                band = 16
-                # 교차축 띠는 rtx/rty 하나만 기준으로 재지 않는다 — 각도로
-                # 계산한 램프 앵커는 시작 지점(sx,sy)과 같은 줄에 있다는
-                # 보장이 없다(예: (25,102)처럼 13칸 차이 나는 경우가 실제로
-                # 있었다). 시작 지점까지 반드시 덮도록 띠를 늘린다 —
-                # 안 늘리면 그 시작 지점 자체가 이 확정 도장 밖에 남아
-                # 뒤에 다른 저지 변종으로 덮인다(실제로 겪은 버그다).
-                if horizontal_r:
-                    cross0 = min(sy, rty) - 8
-                    cross_len = abs(sy - rty) + 16
-                else:
-                    cross0 = min(sx, rtx) - 8
-                    cross_len = abs(sx - rtx) + 16
-                if ramp_direction == "right":
-                    hi_rect = (rtx-band, cross0, band, cross_len)
-                    lo_rect = (rtx+6, cross0, band, cross_len)
-                elif ramp_direction == "left":
-                    hi_rect = (rtx+6, cross0, band, cross_len)
-                    lo_rect = (rtx-band, cross0, band, cross_len)
-                elif ramp_direction == "down":
-                    hi_rect = (cross0, rty-band, cross_len, band)
-                    lo_rect = (cross0, rty+6, cross_len, band)
-                else:  # up
-                    hi_rect = (cross0, rty+6, cross_len, band)
-                    lo_rect = (cross0, rty-band, cross_len, band)
-                clean = []
-                for (rx0,ry0,rw,rh),terrain_id in ((hi_rect,high_terrain),(lo_rect,low_terrain)):
-                    for yy in range(max(0,ry0),min(height,ry0+rh)):
-                        for xx in range(max(0,rx0),min(width,rx0+rw),2):
-                            clean.append((xx,yy,terrain_id,1))
-                cli.isom_batch(clean)
-                high_point=(sx, sy)
-                low_point=(int(round(sx+ux*20)), int(round(sy+uy*20)))
-                ramp_placed=scmap.place_ramp_checked(
-                    cli,tileset_id,edge,fixed,high_point,low_point,ramp_direction,
-                    candidates=[r for r in scmap.ramp_candidates(tileset_id,ramp_direction)
-                                if r.get("walks") and r.get("kind")=="Cliff"
-                                and r.get("walks_with")==high_name],
-                    shifts=range(-8,9), avoid=main_pad_cells)
-            if ramp_placed:
-                did,rx,ry=ramp_placed
-                meta=next(r for r in scmap.ramp_candidates(tileset_id,ramp_direction) if r["id"]==did)
-                ramp_at[(sx,sy)]=(rx,ry,ramp_direction,meta["w"],meta["h"])
-                print(f"  본진 ({sx},{sy}) {ramp_direction} 램프 {did} 배치 및 국소 보행 확인")
-            elif args.main_entry != "ramp":
-                # A flat passage is a valid entrance where no compatible ramp
-                # can be placed and connected. Reopen a broad low-ground gate.
-                cuts=[]
-                for d in range(7,22):
-                    px,py=int(round(sx+ux*d)),int(round(sy+uy*d))
-                    for o in range(-7,8,2):
-                        tx,ty=(px,py+o) if abs(ux)>abs(uy) else (px+o,py)
-                        if 2<=tx<width-2 and 2<=ty<height-2:
-                            cuts.append((tx-tx%2,ty,low_terrain))
-                cli.isom_batch(cuts)
-                reason = "설정한 평지 입구" if args.main_entry == "flat" else "검증된 램프가 없어 선택한 평지 대체 입구"
-                print(f"  본진 ({sx},{sy}) {reason}")
-            else:
-                raise CliError(f"본진 ({sx},{sy})에 검증된 램프를 놓을 수 없습니다.")
-    if os.environ.get("ELEV_DEBUG"):
-        chk_props = scmap.tileset_tiles(cli, tileset_id)
-        for (sx, sy) in starts:
-            tid = cli.tiles(sx, sy, 1, 1)[0][0]
-            print(f"  [elev-dbg] 램프 배치 직후 ({sx},{sy}) tid={tid:#06x} prop={chk_props.get(tid)}")
-    _conn_debug(cli, tileset_id, width, height, starts[0], "램프 배치 직후")
-
-    # Reopen each natural-pocket gate after center features, water, and doodad
-    # decoration have been laid. Its endpoint is the nearest main ramp/causeway;
-    # verify the tile-level walk graph instead of assuming the painted line works.
-    if natural_sites_coords and not args.no_plateau:
-        # **본진 좌표까지 그대로 곧장 긋는다.** 램프 출구만 겨냥해 예약칸을
-        # 지키는 방식도 시도해 봤는데, 이 넓은 통로(자연 지점→본진, 폭
-        # 21칸)가 실제로는 지도 전체 연결성의 유일한 버팀목이었다 — 뒤의
-        # "8) 연결성 복구" `carve`는 이것 없이는 스스로 못 뚫는다(재시도
-        # 4번이 매번 똑같은 칸만 찍고 진전이 없는 것으로 실제 확인했다).
-        # 본진이 저지대로 남는 건 감수하고, 뒤에서 예약칸만 다시 확정
-        # 도장을 찍어 복구를 시도한다.
-        pocket_cuts=[]
-        for i,(nx,ny) in enumerate(natural_sites_coords):
-            sx,sy=starts[i]
-            # 통로는 램프 출구에서 끝낸다. 본진 좌표까지 관통시키면 램프
-            # 두대드와 본진 언덕이 저지대로 덮여 본진이 평지가 된다.
-            spot=ramp_at.get((sx,sy))
-            keep_ramp=set()
-            tgt_x,tgt_y,over=sx,sy,5
-            if spot:
-                rx,ry,rdir,rw,rh=spot
-                tgt_x,tgt_y=rx+rw//2,ry+rh//2
-                if rdir=="down":    tgt_y=ry+rh+1
-                elif rdir=="up":    tgt_y=ry-2
-                elif rdir=="right": tgt_x=rx+rw+1
-                else:               tgt_x=rx-2
-                over=0
-                keep_ramp={(x,y) for x in range(rx-2,rx+rw+2) for y in range(ry-2,ry+rh+2)}
-            vx,vy=tgt_x-nx,tgt_y-ny
-            length=math.hypot(vx,vy) or 1.0
-            ux,uy=vx/length,vy/length
-            for d in range(0,int(length)+over):
-                px,py=int(round(nx+ux*d)),int(round(ny+uy*d))
-                for off in range(-10,11):
-                    tx,ty=int(round(px-uy*off)),int(round(py+ux*off))
-                    if 2<=tx<width-2 and 2<=ty<height-2:
-                        ex=tx-tx%2
-                        if spot:
-                            if (ex,ty) in keep_ramp or (ex+1,ty) in keep_ramp:
-                                continue
-                            if (ex,ty) in main_pad_cells or (ex+1,ty) in main_pad_cells:
-                                continue
-                            if math.hypot(tx-sx,ty-sy)<=15:
-                                continue
-                        pocket_cuts.append((ex,ty,low_terrain))
-        cli.isom_batch(pocket_cuts)
-
-    # **실제로 확인한 사실**: 이 지형에서 전체 지도를 잇는 유일한 통로가
-    # 본진 예약칸 그 자체를 지나가는 경우가 있다(연결성 복구 전에
-    # 본진을 먼저 고지대로 막아 두면 carve를 아무리 넓혀도 연결이
-    # 전혀 안 됐다). 그래서 여기서 미리 막지 않는다 — 연결이 확정된
-    # 뒤에 본진만 되돌리는 시도를 한다(아래).
-
-    # 8) 연결성 복구 — 갇힌 본진이 있으면 길을 낸다.
-    #
-    # 램프가 통해도 그 바깥을 지형 덩이가 막으면 본진이 섬이 된다.
-    # 램프 하나만 보지 말고 **맵 전체에서** 스타팅끼리 닿는지 봐야 한다.
-    if os.environ.get("ELEV_DEBUG"):
-        chk_props_pk = scmap.tileset_tiles(cli, tileset_id)
-        for (sx, sy) in starts:
-            tid = cli.tiles(sx, sy, 1, 1)[0][0]
-            print(f"  [elev-dbg] pocket_cuts 후 ({sx},{sy}) tid={tid:#06x} prop={chk_props_pk.get(tid)}")
-    _conn_debug(cli, tileset_id, width, height, starts[0], "pocket_cuts 후")
-    _n = _restamp_broken_ramps(cli, ramp_at)
-    if _n:
-        print(f"  통로를 낸 뒤 어긋난 램프 {_n}개를 다시 찍었습니다")
-    print("연결성을 확인합니다...")
-    if os.environ.get("SNAP_DIR"):
-        import shutil
-        shutil.copy(cli.path, os.path.join(os.environ["SNAP_DIR"], "precarve.scx"))
-    for attempt in range(4):
-        grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
-        pts = [scmap.nearest_walkable(grid, sx * 4 + 2, sy * 4 + 2, radius=48)
-               for (sx, sy) in starts]
-        if any(p is None for p in pts):
-            print("  스타팅 자리에 걸을 땅이 없습니다")
-            break
-        bad = [i for i in range(1, len(pts))
-               if not scmap.walk_reachable(grid, pts[0], pts[i])]
-        if not bad:
-            print(f"  스타팅 {len(starts)}곳이 모두 이어집니다")
-            break
-        print(f"  {[i + 1 for i in bad]} 번이 갇혀 길을 냅니다 ({attempt + 1}번째)")
-        # 갇힌 본진에서 가운데로 낮은 땅 띠를 낸다. 대칭을 지키려고
-        # 모든 스타팅에 같은 붓질을 되풀이한다.
-        # 자원과 그 앞 4×3 기지는 건드리지 않는다. 길을 내다 높이가
-        # 갈라지면 미네랄은 Dirt, 가스는 High Dirt 가 된다.
-        keep = set()
-        for u in cli.units():
-            if ("Mineral" not in u["type_name"]
-                    and "Vespene" not in u["type_name"]
-                    and u["type"] != scmap.START_LOCATION):
-                continue
-            ux, uy = u["x"] // 32, u["y"] // 32
-            for dy in range(-3, 4):
-                for dx in range(-3, 4):
-                    keep.add((ux + dx, uy + dy))
-        carve = []
-        cx_m, cy_m = (width - 1) / 2.0, (height - 1) / 2.0
-        for _si, (sx, sy) in enumerate(starts):
-            # 이미 이어진 본진은 건드리지 않는다 — 전부 다시 파면 멀쩡하던
-            # 램프 주변까지 깨져 [갇힘] 이 오히려 늘었다(실측).
-            if _si != 0 and _si not in bad:
-                continue
-            # **램프 출구**에서 시작한다. 본진에서 몇 칸 떨어진 자리를 잡으면
-            # 병목(언덕 바로 아래)을 건너뛰어 길이 이어지지 않는다.
-            spot = ramp_at.get((sx, sy))
-            if spot:
-                rx, ry, direction = spot[0], spot[1], spot[2]
-                ox, oy = rx + 3, ry + 3
-                if direction == "down":    oy = ry + 7
-                elif direction == "up":    oy = ry - 2
-                elif direction == "right": ox = rx + 7
-                else:                      ox = rx - 2
-            else:
-                ox, oy = sx, sy
-            vx, vy = cx_m - ox, cy_m - oy
-            length = math.hypot(vx, vy) or 1.0
-            ux, uy = vx / length, vy / length
-            for step in range(2, int(length) + 1):
-                tx = int(round(ox + ux * step))
-                ty = int(round(oy + uy * step))
-                for d in (-4, -2, 0, 2, 4):
-                    px = tx + d
-                    if not (3 <= px < width - 3 and 3 <= ty < height - 3):
-                        continue
-                    if (px, ty) in keep:
-                        continue
-                    # **램프 위는 절대 칠하지 않는다.** 칠하면 램프가 지워져
-                    # 본진이 다시 갇힌다 — 길을 낼수록 더 막히는 꼴이 된다.
-                    if any(rx0 - 1 <= px <= rx0 + 6 and ry0 - 1 <= ty <= ry0 + 6
-                           for (rx0, ry0, *_rest) in ramp_at.values()):
-                        continue
-                    if any(ox0 - 2 <= px <= ox0 + bw0 + 1 and
-                           oy0 - 2 <= ty <= oy0 + bh0 + 1
-                           for (ox0, oy0, bw0, bh0, _did) in bridge_at.values()):
-                        continue
-                    carve.append((px - (px % 2), ty, low_terrain))
-        cli.isom_batch(carve)
-        if os.environ.get("ELEV_DEBUG"):
-            chk_props5 = scmap.tileset_tiles(cli, tileset_id)
-            for (sx, sy) in starts:
-                tid = cli.tiles(sx, sy, 1, 1)[0][0]
-                print(f"  [elev-dbg] carve(시도{attempt}) 후 ({sx},{sy}) tid={tid:#06x} prop={chk_props5.get(tid)}")
-
-    # 길을 내며 덮인 장식은 그림이 칸과 어긋난다. 램프는 남긴다.
-    if args.doodads > 0 or bridge_at:
-        proc = subprocess.run(
-            [cli.cli, "doodad", "check", cli.path, "--install", cli.install],
-            capture_output=True, text=True)
-        broken = [int(m.group(1)) for line in proc.stdout.splitlines()
-                  if (m := re.match(r"^\s*(\d+)\s+타일", line))]
-        if bridge_at and broken:
-            raise CliError(f"Bridge/두대드 정렬 검사가 {len(broken)}개 오류를 찾았습니다")
-        if broken:
-            ramp_ids = {e["id"] for direction in ("left", "right", "up", "down")
-                        for e in scmap.ramp_candidates(tileset_id, direction)}
-            by_index = {d["index"]: d["id"] for d in cli.doodads()}
-            drop = [i for i in broken if by_index.get(i) not in ramp_ids]
-            for idx in sorted(drop, reverse=True):
-                cli.edit("doodad", "remove", cli.path, str(idx),
-                         "--install", cli.install)
-            if drop:
-                print(f"  칸과 어긋난 두대드 {len(drop)}개를 뺐습니다")
-
-    # 램프·길이 자원 발자국을 못 짓게 만들면, 한 장 타일로 덮지 않는다.
-    # 같은 높이의 합법 칸으로 옮기거나 isometric 붓으로 다시 칠한다.
-    _paint_floor_under(cli, tileset_id, width, height, _placed_items(cli), low_terrain)
-    print("  짓기 불가 자원 칸 terrain set 복구 0")
-
-    # 램프 양옆 절벽에는 코퍼스의 걷는 절벽 두대드를 칸마다 붙인다.
-    # 램프 두대드와 절벽 선이 떨어져 보이지 않게 하는 자리다.
-    walk_tab = scmap.doodad_walk_table(tileset_id)
-    cliff_ids = [i for i, meta in walk_tab.items()
-                 if meta.get("kind") == "Cliff" and meta.get("walk")
-                 and meta.get("w", 9) <= 4 and meta.get("h", 9) <= 4]
-    if cliff_ids and ramp_at:
-        cid = cliff_ids[0]
-        cw, ch = walk_tab[cid]["w"], walk_tab[cid]["h"]
-        for (rx, ry, direction, rw, rh) in ramp_at.values():
-            # 램프 칸 바로 옆에서 절벽 선을 이어 입구에 붙인다.
-            flanks = []
-            if direction in ("left", "right"):
-                for s in range(0, 8, 2):
-                    flanks.append((rx, ry - 2 - s))
-                    flanks.append((rx, ry + rh + s))
-            else:
-                for s in range(0, 8, 2):
-                    flanks.append((rx - 2 - s, ry))
-                    flanks.append((rx + rw + s, ry))
-            for (px, py) in flanks:
-                if not (2 <= px < width - 6 and 2 <= py < height - 6):
-                    continue
-                try:
-                    scmap.place_doodad(cli, cid, px, py, cw, ch)
-                except CliError:
-                    pass
-
-    # The fight-zone terrain is applied after entrance and decorative DD2s.
-    # Confirm their rendered cells still match; remove only optional decor.
-    if cli.doodads():
-        _n = _restamp_broken_ramps(cli, ramp_at)
-        if _n:
-            print(f"  마무리 전에 어긋난 램프 {_n}개를 다시 찍었습니다")
-        proc=subprocess.run([cli.cli,"doodad","check",cli.path,"--install",cli.install],
-                            capture_output=True,text=True)
-        broken=[int(m.group(1)) for line in proc.stdout.splitlines()
-                if (m:=re.match(r"^\s*(\d+)\s+타일",line))]
-        if broken:
-            # 교전 지형이 입구 램프 정렬을 깨면 그 두대드를 빼고, 고리 입구가 길을 남긴다.
-            for idx in sorted(broken, reverse=True):
-                cli.edit("doodad", "remove", cli.path, str(idx), "--install", cli.install)
-            checked=subprocess.run([cli.cli,"doodad","check",cli.path,"--install",cli.install],
-                                   capture_output=True,text=True)
-            if checked.returncode:
-                raise CliError("장식 두대드를 제거한 뒤에도 doodad check가 통과하지 않았습니다")
-
-    # The cap applies to the entire map, including the pre-existing terrain,
-    # rather than only to the optional fight-zone strokes.
+    # 실제 저장된 MTXM과 DD2에서 최종 정렬과 경로를 확인한다.
+    cli = Cli(cli.path, install=cli.install)
+    check_saved_entrances(cli, required)
+    if entrances:
+        check_approaches(cli, tileset_id, width, height, starts, entrances, connected=True)
+    check_connected(cli, tileset_id, width, height, starts,
+                    natural_sites_coords + exp_pts if entrances else ())
     final_tiles = cli.tiles(0, 0, width, height)
     final_props = scmap.tileset_tiles(cli, tileset_id)
     unbuildable = sum(1 for row in final_tiles for tile in row
@@ -1640,153 +1569,6 @@ def main(argv=None):
     if pct > args.max_unbuildable_pct:
         raise CliError(f"전체 맵의 걷기 가능·건축 불가 지형 {pct:.1f}%가 상한 {args.max_unbuildable_pct}%를 넘습니다")
     print(f"  전체 맵 걷기 가능·건축 불가 지형 {pct:.1f}% / 상한 {args.max_unbuildable_pct}%")
-
-    # Recheck the final saved terrain from each actual start tile. Earlier
-    # checks run before resource-footprint repairs and decorative cliff DDs,
-    # which can alter a connection after it was reported as open.
-    # Bridge templates are painted after terrain sculpting, since even a later
-    # connectivity stroke can repaint a few MTXM cells under a valid DD2.
-    for sx,sy,ox,oy,bw,bh,did,pattern,ux,uy in bridge_plan:
-        cli.paste_tiles(ox,oy,pattern["tile_values"])
-        bridge_cx,bridge_cy=scmap.doodad_anchor(ox,oy,bw,bh)
-        if not cli.doodad_fits(did,bridge_cx,bridge_cy):
-            raise CliError(f"Jungle Bridge {did} fails doodad fits at ({bridge_cx},{bridge_cy})")
-        cli.paste_tiles(ox,oy,pattern["surface_values"])
-        scmap.place_doodad(cli,did,ox,oy,bw,bh)
-    if bridge_at:
-        proc = subprocess.run(
-            [cli.cli, "doodad", "check", cli.path, "--install", cli.install],
-            capture_output=True, text=True)
-        broken = [int(m.group(1)) for line in proc.stdout.splitlines()
-                  if (m := re.match(r"^\s*(\d+)\s+타일", line))]
-        if broken:
-            raise CliError(f"Bridge 템플릿 정렬 검사가 {len(broken)}개 오류를 찾았습니다")
-
-    if os.environ.get("SNAP_DIR"):
-        import shutil
-        shutil.copy(cli.path, os.path.join(os.environ["SNAP_DIR"], "prefinal.scx"))
-    final_grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
-    final_starts = [scmap.nearest_walkable(final_grid, sx * 4 + 2, sy * 4 + 2,
-                                           radius=8) for sx, sy in starts]
-    if any(p is None for p in final_starts):
-        raise CliError("최종 지형에서 스타팅 바로 옆의 보행 가능한 칸을 찾지 못했습니다")
-    stranded = [(starts[i], p) for i, p in enumerate(final_starts)
-                if not scmap.walk_reachable(final_grid, final_starts[0], p)]
-    if stranded:
-        if args.main_entry=="bridge":
-            raise CliError("Bridge 템플릿 적용 뒤 최종 시작지 지상 경로가 끊겼습니다")
-        # A locally valid ramp can still leave its base cut off after resource
-        # tile repair. Drop only those failed ramp DDs and reopen that main's
-        # entrance as a broad low-ground gate, then check the saved geometry.
-        for (sx, sy), _point in stranded:
-            ramp = ramp_at.get((sx, sy))
-            if ramp:
-                rx, ry, _direction, _rw, _rh = ramp
-                doodad = next((d for d in cli.doodads()
-                               if d["x"] == rx + _rw // 2 and d["y"] == ry + _rh // 2), None)
-                if doodad:
-                    cli.edit("doodad", "remove", cli.path, str(doodad["index"]),
-                             "--install", cli.install)
-                ramp_at.pop((sx, sy), None)
-            cx0, cy0 = (width - 1) / 2, (height - 1) / 2
-            vx, vy = cx0 - sx, cy0 - sy
-            length = math.hypot(vx, vy) or 1
-            ux, uy = vx / length, vy / length
-            cuts = []
-            for dist in range(5, 24):
-                px, py = int(round(sx + ux * dist)), int(round(sy + uy * dist))
-                for off in range(-1, 2):
-                    tx, ty = ((px, py + off) if abs(ux) > abs(uy)
-                              else (px + off, py))
-                    if 2 <= tx < width - 2 and 2 <= ty < height - 2:
-                        cuts.append((tx - tx % 2, ty, low_terrain))
-            cli.isom_batch(cuts)
-            print(f"  최종 경로가 끊긴 본진 ({sx},{sy})은 램프를 빼고 평지 입구로 복구")
-        final_grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
-        final_starts = [scmap.nearest_walkable(final_grid, sx * 4 + 2, sy * 4 + 2,
-                                               radius=8) for sx, sy in starts]
-    if any(p is None for p in final_starts) or any(
-            not scmap.walk_reachable(final_grid, final_starts[0], p)
-            for p in final_starts[1:]):
-        raise CliError("최종 자원/장식 적용 뒤 스타팅 지상 경로가 끊겼습니다. 이 맵을 사용하지 말고 지형/입구 선택을 바꾸세요.")
-
-    # 여기까지 오는 동안(자연 게이트 재개통·연결성 복구 폴백이 몇 차례고
-    # 지나가며) 본진 자리 자체가 저지대로 깎였을 수 있다 — 실제로 겪은
-    # 사고다("본진 뒤편이 아니라 본진 자체가 고지대여야 한다"). 연결이
-    # 이미 확인된 지금, 본진 예약 칸만 다시 고지대로 확정 도장하고 한
-    # 번 더 연결을 검사한다. **이 지형에서는 지도 전체를 잇는 유일한
-    # 통로가 본진 예약칸 자체를 지나가는 경우가 실제로 있다** — 그럴
-    # 때만(드물지 않다) 이 도장이 방금 뚫어 둔 길목을 막으므로, isom
-    # 붓으로 반대 방향(저지대)으로 다시 찍어 되돌리고 조용히 넘어가지
-    # 않고 알린다.
-    if main_pad_elev == high_terrain:
-        guarantee2 = [(x - x % 2, y, high_terrain, 1) for (x, y) in main_pad_cells
-                     if 0 <= x < width and 0 <= y < height]
-        cli.isom_batch(guarantee2)
-        check_grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
-        check_pts = [scmap.nearest_walkable(check_grid, sx * 4 + 2, sy * 4 + 2, radius=8)
-                    for sx, sy in starts]
-        if any(p is None for p in check_pts) or any(
-                not scmap.walk_reachable(check_grid, check_pts[0], p) for p in check_pts[1:]):
-            undo = [(x - x % 2, y, low_terrain, 1) for (x, y) in main_pad_cells
-                   if 0 <= x < width and 0 <= y < height]
-            cli.isom_batch(undo)
-            print("  [주의] 본진 언덕을 다시 확정하면 연결이 끊겨 이번엔 포기합니다"
-                  "(본진이 저지대로 남습니다 — 지형/입구 선택을 바꿔 다시 만드는 편이 낫습니다)")
-        else:
-            print("  본진 언덕을 다시 확정했습니다")
-
-    # 입구를 고리로 막지 않는다. 본진은 고지대, 앞마당은 평지이고 그
-    # 둘 사이에 놓은 램프 자체가 좁은 통로다 — 그 위에 또 벽 고리를
-    # 두르는 건 이중 잠금이자 `why-procedural-fails.md`가 지적한 "지어낸
-    # 벽"이다. `site_points`는 본진·앞마당 좌표로, 아래 좁은 입구 검사
-    # 범위를 여기로만 좁히는 데 쓴다(바깥 멀티는 원래 트여 있다).
-    site_points = [(int(sx), int(sy)) for sx, sy in starts]
-    site_points += [(int(nx), int(ny)) for nx, ny, _c, _s in nat_placed]
-    if os.environ.get("ELEV_DEBUG"):
-        chk_props3 = scmap.tileset_tiles(cli, tileset_id)
-        for (sx, sy) in starts:
-            tid = cli.tiles(sx, sy, 1, 1)[0][0]
-            print(f"  [elev-dbg] restore_illegal_floors 전 ({sx},{sy}) tid={tid:#06x} prop={chk_props3.get(tid)}")
-    print("자원 발자국을 다시 맞춥니다...")
-    restore_illegal_floors(cli, tileset_id, low_terrain, width, height)
-    if os.environ.get("ELEV_DEBUG"):
-        chk_props4 = scmap.tileset_tiles(cli, tileset_id)
-        for (sx, sy) in starts:
-            tid = cli.tiles(sx, sy, 1, 1)[0][0]
-            print(f"  [elev-dbg] restore_illegal_floors 후 ({sx},{sy}) tid={tid:#06x} prop={chk_props4.get(tid)}")
-
-    def _starts_connected() -> bool:
-        grid = scmap.walk_grid(cli, tileset_id, 0, 0, width, height)
-        points = [scmap.nearest_walkable(grid, sx * 4 + 2, sy * 4 + 2, radius=24)
-                  for sx, sy in starts]
-        if any(point is None for point in points):
-            return False
-        return all(scmap.walk_reachable(grid, points[0], point) for point in points[1:])
-
-    if not _starts_connected():
-        # 고리 틈이 미니타일로 안 이어지면, 가운데로 폭 3칸을 ISOM 붓질로 뚫는다.
-        # (raw 타일을 직접 찍지 않는다 — 밀리 지형은 ISOM 만 허용한다.)
-        props = scmap.tileset_tiles(cli, tileset_id)
-        grid = cli.tiles(0, 0, width, height)
-        cx_mid_i, cy_mid_i = width // 2, height // 2
-        corridor = set()
-        for sx, sy in starts:
-            for x, y in scmap.segment_corridor(int(sx), int(sy), cx_mid_i, cy_mid_i, 2):
-                if not (0 <= y < height and 0 <= x < width):
-                    continue
-                prop = props.get(grid[y][x])
-                mask = (prop[4] & 0xFFFF) if prop is not None and len(prop) > 4 else 0
-                if mask != 0xFFFF:
-                    corridor.add((x - x % 2, y, low_terrain))
-        cli.isom_batch(sorted(corridor))
-        if not _starts_connected():
-            raise CliError("입구 고리를 두른 뒤 스타팅 지상 경로가 끊겼습니다")
-
-    avoid = [(u["x"] // 32, u["y"] // 32) for u in cli.units()]
-    place_legal_critters(cli, tileset_id, args.critters, args.critter_unit or "",
-                         width, height, avoid)
-    _paint_floor_under(cli, tileset_id, width, height, _placed_items(cli), low_terrain)
     assert_placed_terrain(cli, tileset_id, width, height)
     import verify_map
     tile_grid = cli.tiles(0, 0, width, height)
@@ -1812,7 +1594,7 @@ def main(argv=None):
     # 지점 없이 바로 패배하는 실제 사고가 났다. 좁은 입구 문제는 지형
     # 품질 경고로만 남기고, 맵을 쓸 수 없게 만들지는 않는다.
     if chokes:
-        print("  [주의] 좁은 입구가 아닙니다: " + ", ".join(chokes[:3]))
+        print("  [참고] 자원 주변 보행 면적을 확인하세요. " + ", ".join(chokes[:3]))
     if os.environ.get("ELEV_DEBUG"):
         chk_props2 = scmap.tileset_tiles(cli, tileset_id)
         for (sx, sy) in starts:
@@ -1830,6 +1612,8 @@ def main(argv=None):
     if args.name:
         cli.set_map_name(args.name)
 
+    cli = Cli(cli.path, install=cli.install)
+    check_saved_entrances(cli, required)
     info = cli.info()
     print(f"\n만들었습니다: {args.out}")
     print(f"  {info['width']}x{info['height']} {info['tileset']}  "

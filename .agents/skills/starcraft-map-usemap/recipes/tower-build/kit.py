@@ -14,6 +14,7 @@ ROOT = os.path.normpath(os.path.join(HERE, *[os.pardir] * 5))
 sys.path[:0] = [p for p in (HERE, os.path.join(HERE, "..", "..", "scripts")) if p not in sys.path]
 import scmap     # noqa: E402
 import unit_facts     # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 
 FPS = 1000 / 42                    # Fastest 1초의 프레임 수
 CYCLE = 2 / FPS                    # 하이퍼 트리거를 깔았을 때 트리거가 한 바퀴 도는 초
@@ -93,8 +94,6 @@ CELLS = [106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 120, 1
 
 PSI = 0x80000                      # units.dat baseProperty 의 "파일런 필요"
 VOID = "없음"                      # 검은 칸. 못 걷는다
-# 두 타일을 번갈아 놓는 얇은 벽: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽) 타일 묶음. zombie-survival/rooms.py 와 같은 표다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 WALL = "벽"
 
 

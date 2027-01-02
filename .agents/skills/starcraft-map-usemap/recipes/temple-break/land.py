@@ -12,8 +12,8 @@ import random
 import types
 
 from design import YARD, GAS_LABELS, Seats, labs, mixes, scmap, stats
+from terrain_common import WALLS
 
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}     # 건물 앞면 왼쪽·오른쪽, 받침 왼쪽·오른쪽
 VOID = "없음"
 
 

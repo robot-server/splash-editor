@@ -22,23 +22,10 @@ import math
 import random
 
 import scmap
-
-
-def wobble(seed):
-    """-1~1 사이에서 부드럽게 흔들리는 함수."""
-    rng = random.Random(seed)
-    waves = [(rng.uniform(.15, .45), rng.uniform(.15, .45), rng.uniform(0, 6.3)) for _ in range(5)]
-    return lambda x, y: sum(math.sin(a * x + b * y + c) for a, b, c in waves) / 5
-
-
-def disc(cx, cy, rx, ry):
-    """타원. 둥근 투기장이나 마당."""
-    return lambda x, y: (1 - math.hypot((x - cx) / rx, (y - cy) / ry)) * min(rx, ry)
-
-
-def block(cx, cy, w, h):
-    """네모 방."""
-    return lambda x, y: min(w / 2 - abs(x - cx), h / 2 - abs(y - cy))
+from terrain_common import (VOID, WALLS, ordered_isom_strokes, patches, rectangle as block,
+                            rough, shape_wave as wobble, union_shapes as join, wall_variants, where)
+from terrain_common import ellipse as disc
+from terrain_common import rect_cells as cells
 
 
 def eight(cx, cy, w, h, corner):
@@ -58,30 +45,9 @@ def road(line, half):
     return near
 
 
-def join(*shapes):
-    return lambda x, y: max(s(x, y) for s in shapes)
-
-
 def cut(shape, *holes):
     """shape 에서 holes 를 파낸다. 기둥이나 웅덩이를 둘 때 쓴다."""
     return lambda x, y: min(shape(x, y), *(-h(x, y) for h in holes))
-
-
-def rough(shape, seed, by=1.5):
-    """가장자리를 by 타일까지 들쭉날쭉하게 흔든다."""
-    wave = wobble(seed)
-    return lambda x, y: shape(x, y) + by * wave(x, y)
-
-
-def where(width, height, test):
-    """test 가 참이거나 0 보다 큰 칸."""
-    out = set()
-    for y in range(height + 1):
-        for x in range(width + 1):
-            v = test(x, y)
-            if v is True or v is not False and v > 0:
-                out.add((x, y))
-    return out
 
 
 def ring(width, height, shape, start, end):
@@ -89,24 +55,12 @@ def ring(width, height, shape, start, end):
     return where(width, height, lambda x, y: start < shape(x, y) <= end)
 
 
-def patches(width, height, shape, deep, seed, more=0.0):
-    """모양 안쪽 deep 타일보다 깊은 곳의 얼룩. more 를 올리면 늘어난다."""
-    wave = wobble(seed)
-    return where(width, height, lambda x, y: shape(x, y) > deep and wave(x, y) + more > .1)
-
-
-def cells(x, y, w, h):
-    """네모 칸. 왼쪽 위 칸과 가로, 세로."""
-    return {(i, j) for i in range(x, x + w) for j in range(y, y + h)}
-
-
 def frame(x, y, w, h, thick=2):
     """네모의 테두리. 벽을 두를 때 쓴다. 문을 내려면 그 칸을 빼면 된다."""
     return cells(x, y, w, h) - cells(x + thick, y + thick, w - 2 * thick, h - 2 * thick)
 
 
-WALL, VOID = "벽", "없음"
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}      # 앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽 타일 그룹(zombie-survival 의 rooms.py 와 같다)
+WALL = "벽"
 
 
 def lay(cli, tileset, layers, seed, width, height):
@@ -125,8 +79,7 @@ def lay(cli, tileset, layers, seed, width, height):
     pool = {name: [v for v in scmap._pair_variants(tiles, g[0], g[1]) if v < 5] or [0] for name, g in flat.items() if len(g) > 1}
     if tileset in WALLS:
         front, side, low, down = WALLS[tileset]
-        solid = lambda g, v: tiles.get(g << 4 | v) and not tiles[g << 4 | v][4]
-        looks = [v for v in range(16) if all(solid(g, v) for g in (front, side)) and tiles.get(low << 4 | v) and tiles.get(down << 4 | v)][:4]
+        looks = wall_variants(tiles, WALLS[tileset])
     for name, spots in layers:
         for x, y in spots:
             if not (0 <= x < width and 0 <= y < height):
@@ -152,5 +105,4 @@ def paint(cli, layers):
         if name not in types:
             raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 있는 지형: {', '.join(types)}")
         # ISOM 마름모의 중심은 (짝수 x, y) 이고 (x/2 + y) 가 짝수인 곳이다
-        cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
-                        if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+        cli.isom_batch(ordered_isom_strokes(cells, types[name]))

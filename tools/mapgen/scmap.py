@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 
 # --- 유닛 번호 (자주 쓰는 것만) ---
 START_LOCATION = 214
@@ -1882,12 +1883,11 @@ def place_slope_ramp(cli: Cli, tile_x: int, tile_y: int, way: str,
         if not cli.doodad_fits(e["id"], *doodad_anchor(x, y, w, h)):
             refused.add(same)
             continue
-        before, n_before = cli.tiles(x, y, w, h), len(cli.doodads())
-        place_doodad(cli, e["id"], x, y, w, h)
-        cli._tile_grid = None
-        if _slope_ramp_walks(cli, tileset_id, way, x, y, w, h, mw, mh):
+        if try_place_doodad(
+            cli, e["id"], x, y, w, h,
+            lambda candidate: _slope_ramp_walks(candidate, tileset_id, way, x, y, w, h, mw, mh),
+        ):
             return {"id": e["id"], "x": x, "y": y, "w": w, "h": h}
-        _undo_doodad(cli, x, y, before, n_before)
     return None
 
 
@@ -2958,6 +2958,23 @@ def place_doodad(cli: Cli, doodad_id: int, tile_x: int, tile_y: int,
         args += ["--owner", str(owner)]
     args += ["--install", cli.install]
     cli.edit(*args)
+
+
+def try_place_doodad(cli: Cli, doodad_id: int, tile_x: int, tile_y: int,
+                     w: int, h: int, accept: Callable[[Cli], bool]) -> bool:
+    """별도 맵에서 DD2를 놓고 검사를 통과한 저장본만 반영한다."""
+    path = os.path.realpath(cli.path)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(path)) as directory:
+        candidate_path = os.path.join(directory, os.path.basename(path))
+        shutil.copy2(path, candidate_path)
+        candidate = Cli(candidate_path, cli.install, cli.quiet)
+        place_doodad(candidate, doodad_id, tile_x, tile_y, w, h)
+        if not accept(candidate):
+            return False
+        os.replace(candidate_path, path)
+    cli._tile_grid = None
+    return True
+
 
 _DOODAD_WALK: dict | None = None
 

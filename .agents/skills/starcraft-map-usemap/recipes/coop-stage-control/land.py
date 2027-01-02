@@ -22,12 +22,11 @@ from collections import deque
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 
 TILESETS = ("Badlands", "Space", "Installation", "Ashworld", "Jungle", "Desert", "Ice", "Twilight")
 SHAPES = {"rect": ("box",), "oval": ("at", "size"), "poly": ("points",), "line": ("points", "width"),
           "checker": ("box", "cell"), "frame": ("box", "width")}
-# 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def names(tileset: int) -> dict[str, list[int]]:

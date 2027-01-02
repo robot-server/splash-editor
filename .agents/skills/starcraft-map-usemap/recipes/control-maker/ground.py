@@ -10,6 +10,7 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 import unit_facts  # noqa: E402
 
 SIDES, KINDS = ("a", "b"), ("mine", "foe")
@@ -21,8 +22,6 @@ ZONES = ("shop", "yard", "pen_mine", "pen_foe", "supply", "desk", "seats")      
 SHELF = (6, 5)               # 진열대 한 칸의 크기
 VOID = "없음"                # 아무것도 없는 검은 칸. 못 걷는다
 WALL = "벽"                  # rect 로 그릴 때만 쓰는 건물 벽
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽). 좀비 생존 레시피에서 가져왔다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def arena(g: int, p: int) -> str:

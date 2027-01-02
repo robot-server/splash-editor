@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import math
+from dataclasses import dataclass
 import os
 import sys
 
@@ -165,14 +166,13 @@ class Field:
             if 0 <= y < self.h and 0 <= x < self.w:
                 self.g[y][x] = v
 
-    def freeze_rect(self, x: int, y: int, w: int, h: int, val: int | None = None):
-        """이 네모를 형태 연산에서 지킨다. `val` 을 주면 그 값으로 못 박는다."""
-        for ty in range(max(0, y), min(self.h, y + h)):
-            for tx in range(max(0, x), min(self.w, x + w)):
-                if val is not None:
-                    self.g[ty][tx] = val
+    def freeze_cells(self, cells, val: int):
+        """형태 연산 뒤에도 예약한 마름모의 고도를 유지한다."""
+        for tx, ty in cells:
+            if 0 <= tx < self.w and 0 <= ty < self.h:
+                self.g[ty][tx] = val
                 self.frozen[ty][tx] = True
-                self._snap.append((tx, ty, self.g[ty][tx]))
+                self._snap.append((tx, ty, val))
 
     def clear_border(self):
         """맵 테두리는 저지대로 둔다. 절벽이 맵 밖으로 나가면 깨진다."""
@@ -334,37 +334,38 @@ class Field:
 
 # ------------------------------------------------------------------ 램프
 
-def reserve_ramp(field: Field, tx: int, ty: int, direction: str,
-                 pad: int = 2) -> tuple[int, int]:
-    """램프 자리를 예약한다. 돌려주는 것은 실제로 쓸 왼위 좌표.
+@dataclass
+class SlopeEntrance:
+    center: tuple[int, int]
+    way: str
+    low: set[tuple[int, int]]
+    high: set[tuple[int, int]]
+    ends: tuple[tuple[int, int], tuple[int, int]]
 
-    램프는 6x6 강체이고 **위아래 고도가 달라야** 한다. 다 만든 뒤 끼워
-    넣으면 한쪽이 이미 저지대가 되어 터진다. 여기서 먼저:
+    @property
+    def protected(self) -> set[tuple[int, int]]:
+        return self.low | self.high
 
-      - 램프 네모를 저지대로 비워 둔다 (램프 타일이 그 자리를 채운다)
-      - 램프 위쪽(고지대 쪽)을 고지대로 못 박는다
-      - 램프 아래쪽(저지대 쪽)을 저지대로 못 박는다
-      - 그 셋을 모두 **얼려** 형태 연산이 건드리지 못하게 한다
 
-    `direction` 은 "down"(고지대가 위) · "up" · "left" · "right".
-    """
-    if direction not in ("down", "up", "left", "right"):
-        raise CliError(f"램프 방향은 down·up·left·right 입니다: {direction!r}")
-    # 램프 자체
-    field.freeze_rect(tx, ty, 6, 6, LOW)
-    if direction == "down":
-        field.freeze_rect(tx - pad, ty - 4, 6 + 2 * pad, 4, HIGH)
-        field.freeze_rect(tx - pad, ty + 6, 6 + 2 * pad, 4, LOW)
-    elif direction == "up":
-        field.freeze_rect(tx - pad, ty + 6, 6 + 2 * pad, 4, HIGH)
-        field.freeze_rect(tx - pad, ty - 4, 6 + 2 * pad, 4, LOW)
-    elif direction == "right":
-        field.freeze_rect(tx - 4, ty - pad, 4, 6 + 2 * pad, HIGH)
-        field.freeze_rect(tx + 6, ty - pad, 4, 6 + 2 * pad, LOW)
-    else:
-        field.freeze_rect(tx + 6, ty - pad, 4, 6 + 2 * pad, HIGH)
-        field.freeze_rect(tx - 4, ty - pad, 4, 6 + 2 * pad, LOW)
-    return tx, ty
+def slope_entrance(start, target, distance: int = 16) -> SlopeEntrance:
+    """본진에서 앞마당(또는 센터)으로 내려가는 ISOM 벼랑을 예약한다."""
+    sx, sy = start
+    dx, dy = target[0] - sx, target[1] - sy
+    length = math.hypot(dx, dy) or 1
+    x = round(sx + distance * dx / length)
+    y = round(sy + distance * dy / length)
+    way = ("up_" if dy < 0 else "") + ("left" if dx < 0 else "right")
+    low, high = scmap.slope_bank(way, x, y, half=12, depth=11)
+    vx = -1 if dx < 0 else 1
+    vy = scmap.SLOPE_WAYS[way][1]
+    return SlopeEntrance((x, y), way, low, high,
+                         ((x - 5 * vx, y - 7 * vy), (x + 5 * vx, y + 7 * vy)))
+
+
+def reserve_slopes(field: Field, entrances):
+    for entrance in entrances:
+        field.freeze_cells(entrance.low, LOW)
+        field.freeze_cells(entrance.high, HIGH)
 
 
 # ------------------------------------------------------------------ 설계
@@ -427,20 +428,9 @@ def design(width: int, height: int, players: int, symmetry: str,
                     (cx + R * 0.50 * math.cos(ang),
                      cy + R * 0.50 * math.sin(ang))], notch, LOW)
 
-    # 5) 램프 — **형태 연산보다 먼저** 예약한다
-    ramps = []
-    for (sx, sy) in starts:
-        ang = math.atan2(cy - sy, cx - sx)
-        rx = int(sx + 12 * math.cos(ang)) - 3
-        ry = int(sy + 12 * math.sin(ang)) - 3
-        vertical = abs(math.sin(ang)) > abs(math.cos(ang))
-        d = ("down" if vertical and sy < cy else
-             "up" if vertical else
-             "right" if sx < cx else "left")
-        if 8 <= rx < width - 14 and 8 <= ry < height - 14:
-            ramps.append(reserve_ramp(f, rx, ry, d))
-
-    # 6) 곡률 불변식 — 열고 닫아 얇은 돌출과 홈을 없앤다
+    # 비스듬한 벼랑은 형태 연산 뒤에도 그 기울기를 유지한다.
+    ramps = [slope_entrance(start, (cx, cy)) for start in starts]
+    reserve_slopes(f, ramps)
     f.open_close(min_radius)
     f.clear_border()
     f._restore()
@@ -553,7 +543,8 @@ if __name__ == "__main__":
 # 언덕, 앞마당, 센터, 확장. 아래는 그걸 그대로 적은 것이다.
 
 def design_lanes(width: int, height: int, players: int, symmetry: str,
-                 starts, rng, min_radius: float = 3.0) -> Field:
+                 starts, rng, min_radius: float = 3.0, entrances=(),
+                 main_high: bool = True) -> Field:
     """이름 있는 자리로만 만든다 — 본진·앞마당·센터 능선·확장.
 
     덩이 스물 몇 개가 아니라 **자리 여섯 개**다. 지표는 나빠질 수 있다
@@ -568,18 +559,19 @@ def design_lanes(width: int, height: int, players: int, symmetry: str,
     #    둘 다 덮는다. 미네랄은 스타팅에서 7타일 바깥에 서므로, 그 줄이
     #    절벽 띠에 걸리면 일꾼이 못 붙는다. 반지름 13 만으로는 그 줄이
     #    언덕 끝에 걸린다.
-    for (sx, sy) in starts:
-        ang = math.atan2(cy - sy, cx - sx)
-        ox = -1.0 if sx < cx else 1.0
-        oy = -1.0 if sy < cy else 1.0
-        # A fixed 16-tile plateau shrinks in relative area as a larger map is
-        # chosen for six/eight players. Scale the base footprint once maps are
-        # larger than the common 128-tile board, while preserving the measured
-        # smaller-map geometry.
-        base_radius = 18.0 if players == 3 or (players >= 6 and min(width, height) >= 144) else 16.0
-        f.disk(sx, sy, base_radius)
-        f.disk(sx + ox * 9, sy + oy * 6, 13.0 if base_radius > 16 else 12.0)
-        f.disk(sx + 8 * math.cos(ang), sy + 8 * math.sin(ang), 10.0)
+    if main_high:
+        for (sx, sy) in starts:
+            ang = math.atan2(cy - sy, cx - sx)
+            ox = -1.0 if sx < cx else 1.0
+            oy = -1.0 if sy < cy else 1.0
+            # A fixed 16-tile plateau shrinks in relative area as a larger map is
+            # chosen for six/eight players. Scale the base footprint once maps are
+            # larger than the common 128-tile board, while preserving the measured
+            # smaller-map geometry.
+            base_radius = 18.0 if players == 3 or (players >= 6 and min(width, height) >= 144) else 16.0
+            f.disk(sx, sy, base_radius)
+            f.disk(sx + ox * 9, sy + oy * 6, 13.0 if base_radius > 16 else 12.0)
+            f.disk(sx + 8 * math.cos(ang), sy + 8 * math.sin(ang), 10.0)
 
     # 2) 센터 능선 — 스타팅을 잇는 선의 **수직** 방향으로 가로지른다.
     #    이게 있어야 지상군이 돌아가야 하고 고지 점령 싸움이 생긴다.
@@ -618,45 +610,8 @@ def design_lanes(width: int, height: int, players: int, symmetry: str,
         f.disk(bx, by, 9.0)
         f.disk(bx + 6, by + 3, 7.0)
 
-    # 5) 램프 — 형태 연산보다 먼저. (tx, ty, direction)으로 기록해 둔다 —
-    # 이게 이 맵의 램프 자리를 Plan 단계에서 확정한 유일한 값이다.
-    # Implement 단계(make_melee.py)는 이 자리를 다시 찾지 않고 그대로
-    # 쓴다. 한 시작이라도 자리를 못 잡으면(가장자리에 너무 가까우면)
-    # `f.ramps`가 그 시작 몫을 비워 두므로, 쓰는 쪽에서 반드시
-    # `len(ramps) == len(starts)`를 확인해야 한다.
-    ramps = []
-    for (sx, sy) in starts:
-        ang = math.atan2(cy - sy, cx - sx)
-        vertical = abs(math.sin(ang)) > abs(math.cos(ang))
-        # 대각선 각도의 sin/cos로 교차축까지 계산하면 대칭 반대쪽에서
-        # 시작 지점과 다른 줄에 놓인다는 것을 확인했지만, 교차축을
-        # 시작 지점에 못 박거나(고정 거리든 자연 경계 스캔이든) 여러
-        # 방식으로 바꿔 봐도 `place_ramp_checked`의 미니타일 길찾기가
-        # 전부 실패했다 — 이 각도 기반 자리가 실제로 램프가 붙는 유일한
-        # 조합이었다(원래 있던 형태다). 회전 대칭 어긋남(칸 수 차이)은
-        # `docs`에 남기고, 실제로 작동을 검증한 이 계산으로 되돌린다.
-        # 교차축은 시작 지점과 같은 줄/열에 맞춘다. sin/cos 로 교차축까지
-        # 계산하면 대각선 시작에서 최대 13칸 어긋나 램프가 본진 언덕
-        # 모서리 밖에 붙고 그 본진만 섬이 된다(실측: 4곳 중 1곳).
-        if vertical:
-            rx = sx - 3
-            ry = int(sy + 13 * math.sin(ang)) - 3
-        else:
-            rx = int(sx + 13 * math.cos(ang)) - 3
-            # 가로 램프는 본진 예약칸(시작점 기준 세로 -6~+3 위쪽 본진,
-            # -4~+8 아래쪽 본진)을 비켜 그 옆 줄에 붙인다 — 같은 줄에
-            # 놓으면 램프(8×5)가 기지·애드온 칸을 덮는다(실측).
-            ry = sy + 4 if sy < cy else sy - 9
-        d = ("down" if vertical and sy < cy else "up" if vertical
-             else "right" if sx < cx else "left")
-        if 8 <= rx < width - 14 and 8 <= ry < height - 14:
-            tx, ty = reserve_ramp(f, rx, ry, d)
-            ramps.append((tx, ty, d))
-        else:
-            ramps.append(None)
-
+    reserve_slopes(f, entrances)
     f.open_close(min_radius)
     f.clear_border()
     f._restore()
-    f.ramps = ramps
     return f

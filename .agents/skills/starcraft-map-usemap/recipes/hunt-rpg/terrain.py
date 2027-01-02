@@ -6,30 +6,22 @@
 from __future__ import annotations
 
 import math
-import os
 import random
+import sys
 from collections import deque
+from pathlib import Path
 
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽). 왼쪽 타일은 짝수 칸에 온다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
+_SCRIPTS = str(Path(__file__).resolve().parents[2] / "scripts")
+if _SCRIPTS not in sys.path:
+    sys.path.append(_SCRIPTS)
+from terrain_common import (  # noqa: E402
+    WALLS, Yard as BuildingYard, build_grid, decorate_and_flatten_all,
+    flat, line_gap, ordered_isom_strokes, paired_floor_tile, paste_objects as paste,
+    reach_map, settle, spiral, wall_variants, wobble
+)
 
 
 # --- 칠하기 ---
-
-def line_gap(x, y, line):
-    best = 1e9
-    for (ax, ay), (bx, by) in zip(line, line[1:]):
-        dx, dy = bx - ax, by - ay
-        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1)))
-        best = min(best, math.hypot(x - ax - t * dx, y - ay - t * dy))
-    return best
-
-
-def wobble(seed, low=.12, high=.42):
-    rng = random.Random(seed)
-    waves = [(rng.uniform(low, high), rng.uniform(low, high) * rng.choice((1, -1)), rng.uniform(0, 6.3)) for _ in range(6)]
-    return lambda x, y: sum(math.sin(a * x + b * y + c) for a, b, c in waves) / 6
-
 
 def inside(shape, x, y):
     """도형 안으로 얼마나 들어왔나(타일). 음수면 밖이다."""
@@ -131,8 +123,7 @@ def draw(cli, design, seed=1):
             raise ValueError(f"이 타일셋에 없는 지형입니다: {name}. 쓸 수 있는 것: {', '.join(types)}")
     for name, cells in layers(design, seed):
         # ISOM 마름모의 중심은 x 가 짝수이고 (x/2 + y) 가 짝수인 곳이다
-        cli.isom_batch([(x, y, types[name], 1) for x, y in sorted(cells, key=lambda c: (c[1], c[0]))
-                        if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+        cli.isom_batch(ordered_isom_strokes(cells, types[name]))
     if design["terrain"].get("rects"):
         tiles(cli, design, seed)
 
@@ -157,16 +148,13 @@ def tiles(cli, design, seed):
     for group, name in sorted(scmap.group_terrain_name(ts).items()):
         flat.setdefault(name, []).append(group)
     L, R, bl, br = WALLS.get(ts, (0, 0, 0, 0))
-    shut = lambda g, v: g << 4 | v in table and not table[g << 4 | v][4]          # 조금도 못 걷는 그림만
-    look = [v for v in range(16) if shut(L, v) and shut(R, v) and bl << 4 | v in table and br << 4 | v in table][:4]
+    look = wall_variants(table, (L, R, bl, br))
     grid = cli.tiles(0, 0, wide, high)
     pools = {}
 
     def floor(name, x, y):
         pool = pools.setdefault(name, scmap._pair_variants(table, *flat[name][:2]))
-        rng = random.Random(f"{seed}:{x // 2}:{y}:{name}")
-        plain = [v for v in pool if v < 5] or pool            # 뒤 번호는 얼룩이 있는 무늬라 드물게 쓴다
-        return flat[name][x % 2] << 4 | rng.choice(plain if rng.random() < .93 else pool)
+        return paired_floor_tile(name, flat[name], pool, seed, x, y, 5, .93)
 
     def fill(box, paint):
         x0, y0, w, h = box
@@ -214,119 +202,9 @@ def tiles(cli, design, seed):
 
 # --- 재기 ---
 
-def build_grid(cli, tileset, size):
-    """타일마다 지을 수 있으면 높이, 아니면 None."""
-    import scmap
-    props = scmap.tileset_tiles(cli, tileset)
-    rows = cli.tiles(0, 0, *size)
-    return [[(props[v][0] if v in props and props[v][1] and props[v][2] else None) for v in row] for row in rows]
-
-
-def flat(build, x, y, wide, high):
-    """왼쪽 위 타일이 (x, y) 인 네모가 한 높이의 지을 수 있는 땅인가."""
-    if x < 0 or y < 0 or y + high > len(build) or x + wide > len(build[0]):
-        return False
-    seen = {build[y + j][x + i] for j in range(high) for i in range(wide)}
-    return len(seen) == 1 and None not in seen
-
-
-def reach_map(grid, start, blocks=(), body=4):
-    """body x body 미니타일(8픽셀) 몸집이 start(타일)에서 갈 수 있는 칸들. blocks 는 픽셀 네모다."""
-    high, wide = len(grid), len(grid[0])
-    free = [bytearray(1 if v else 0 for v in row) for row in grid]
-    for left, top, right, bottom in blocks:
-        for y in range(max(0, top // 8), min(high, (bottom + 7) // 8)):
-            for x in range(max(0, left // 8), min(wide, (right + 7) // 8)):
-                free[y][x] = 0
-    # 몸집만큼 줄여 두면 한 칸씩만 보면 된다
-    across = [bytearray(wide) for _ in range(high)]
-    for y in range(high):
-        run = 0
-        for x in range(wide):
-            run = run + 1 if free[y][x] else 0
-            across[y][x] = run >= body
-    fit = [bytearray(wide) for _ in range(high)]
-    for x in range(wide):
-        run = 0
-        for y in range(high):
-            run = run + 1 if across[y][x] else 0
-            fit[y][x] = run >= body
-    first = (start[0] * 4 + 2 + body // 2, start[1] * 4 + 2 + body // 2)
-    near = [(first[0] + i, first[1] + j) for j in range(-8, 9) for i in range(-8, 9)]
-    near = [c for c in near if 0 <= c[0] < wide and 0 <= c[1] < high and fit[c[1]][c[0]]]
-    if not near:
-        return {}
-    first = min(near, key=lambda c: math.dist(c, first))
-    half, seen, line = body // 2, {first: 0}, deque([first])
-    while line:
-        x, y = line.popleft()
-        d = seen[x, y] + 1
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < wide and 0 <= ny < high and fit[ny][nx] and (nx, ny) not in seen:
-                seen[nx, ny] = d
-                line.append((nx, ny))
-    # 몸집의 오른쪽 아래 모서리로 셌으니 가운데로 옮긴다
-    return {(x - half, y - half): d for (x, y), d in seen.items()}
-
-
-def settle(area, at, room, limit=9, away=()):
-    """at 가까이에서 room x room 타일이 통째로 닿는 곳의 가운데 타일."""
-    best = None
-    for dy in range(-limit, limit + 1):
-        for dx in range(-limit, limit + 1):
-            far = math.hypot(dx, dy)
-            x, y = at[0] + dx, at[1] + dy
-            if (best and far >= best[0]) or any(math.dist((x, y), a) < gap for a, gap in away):
-                continue
-            left, top = int(4 * (x + .5 - room / 2)), int(4 * (y + .5 - room / 2))
-            if all((left + i, top + j) in area for j in range(2, 4 * room - 1) for i in range(2, 4 * room - 1)):
-                best = (far, [x, y])
-    if not best:
-        raise ValueError(f"{at} 둘레에 {room}x{room} 타일만큼 걸어갈 수 있는 빈 땅이 없습니다")
-    return best[1]
-
-
-class Yard:
-    """건물을 겹치지 않게 놓는다. 건물 사이는 한 칸 넘게 띄워 큰 유닛도 지나가게 한다."""
-
-    def __init__(self, build, stats):
-        self.build, self.stats, self.used, self.blocks = build, stats, set(), []
-
-    def reserve(self, x, y, wide, high):
-        self.used |= {(x + i, y + j) for j in range(high) for i in range(wide)}
-
-    def fits(self, name, x, y, gap=1):
-        row = self.stats[name]
-        w, h = row["place_w"], row["place_h"]
-        left, top = x - w // 2, y - h // 2
-        return flat(self.build, left, top, w, h) and not any(
-            (left + i, top + j) in self.used for j in range(-gap, h + gap) for i in range(-gap, w + gap))
-
-    def put(self, name, x, y):
-        """가운데 타일 (x, y) 에 놓고 유닛 좌표(픽셀)를 준다."""
-        row = self.stats[name]
-        w, h = row["place_w"], row["place_h"]
-        left, top = x - w // 2, y - h // 2
-        self.reserve(left, top, w, h)
-        self.blocks.append((left * 32 + 4, top * 32 + 4, (left + w) * 32 - 4, (top + h) * 32 - 4))
-        return left * 32 + w * 16, top * 32 + h * 16
-
+class Yard(BuildingYard):
     def near(self, name, spots):
-        for x, y in spots:
-            if self.fits(name, x, y):
-                return self.put(name, x, y)
-        raise ValueError(f"평평한 땅이 모자라 {name} 자리가 없습니다. "
-                         "못 짓는 바닥(NOTES.md 의 타일 표)을 칠했는지 보고, radius 를 넓히거나 건물을 줄이세요")
-
-
-def spiral(at, limit, rng=None, loose=None):
-    """at 가까운 데부터의 자리들. rng 를 주면 고르게 섞고, loose 도 주면 그만큼만 흩뜨린다."""
-    spots = [(at[0] + i, at[1] + j) for j in range(-limit, limit + 1) for i in range(-limit, limit + 1)
-             if math.hypot(i, j) <= limit]
-    if rng and loose is None:
-        rng.shuffle(spots)
-        return spots
-    return sorted(spots, key=lambda c: math.dist(c, at) + (rng.uniform(0, loose) if rng else 0))
+        return super().near(name, spots)
 
 
 def looks(design, cli, area, busy, say=lambda line: None):
@@ -377,49 +255,6 @@ def looks(design, cli, area, busy, say=lambda line: None):
     return bad
 
 
-# --- 한 번에 놓기 ---
-
-def paste(cli, lines):
-    """유닛·두대드·로케이션을 한 번에 붙인다. 하나씩 부르면 맵을 백 번 넘게 여닫는다."""
-    path = cli.path + ".objects"
-    try:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(f"splash-objects 1\n{cli.info()['width']} {cli.info()['height']}\n" + "\n".join(lines) + "\n")
-        cli.edit("object", "paste", cli.path, "0", "0", path, "--install", cli.install)
-    finally:
-        if os.path.exists(path):
-            os.unlink(path)
-
-
 def decorate(cli, design, busy, want, seed=1):
     """바닥과 같은 갈래의 잔해를 흩는다. 걷기를 막지 않는 것만 쓴다."""
-    import scmap
-    wide, high = design["size"]
-    tileset, rng = design["terrain"]["tileset"], random.Random(seed)
-    names, safe = scmap.group_terrain_name(tileset), scmap.doodad_walk_table(tileset)
-    rows = cli.tiles(0, 0, wide, high)
-    kinds = {}
-    for d in cli.doodad_catalogue():
-        if safe.get(d["id"], {}).get("walk") and safe[d["id"]].get("tiles", 0) > 0 and d["h"] <= 3:      # 다섯 칸 높이는 절벽에 붙는 조각이다
-            kinds.setdefault(d["kind"], []).append(d)
-    taken, out, area = set(busy), [], 0
-    cells = [(x, y) for y in range(3, high - 3) for x in range(3, wide - 3)]
-    rng.shuffle(cells)
-    for x, y in cells:
-        kind = names.get(rows[y][x] >> 4)
-        # 못 가는 높은 땅에는 성기게 놓아 다니는 길이 먼저 눈에 띄게 한다
-        if not kinds.get(kind) or (kind.startswith("High") and rng.random() < .8):
-            continue
-        d = rng.choice(kinds[kind])
-        under = [(x + i, y + j) for j in range(d["h"]) for i in range(d["w"])]
-        if any(c in taken or c[0] >= wide or c[1] >= high or names.get(rows[c[1]][c[0]] >> 4) != kind for c in under):
-            continue
-        taken |= set(under)
-        out.append(f"doodad {(2 * x + d['w']) * 16} {(2 * y + d['h']) * 16} {d['id']} 11 1")
-        area += len(under)
-        if area >= want:
-            break
-    if out:
-        paste(cli, out)
-        cli.edit("doodad", "to-terrain", cli.path, "--install", cli.install)
-    return len(out)
+    return decorate_and_flatten_all(cli, design["terrain"]["tileset"], design["size"], busy, want, seed)

@@ -7,6 +7,7 @@ import random
 from collections import deque
 
 import scmap
+from terrain_common import WALLS
 
 SIZES = (64, 96, 128, 192, 256)
 FRONTS = {"아래": (0, 1), "위": (0, -1), "오른쪽": (1, 0), "왼쪽": (-1, 0)}
@@ -27,8 +28,6 @@ ADDON = {"Terran Factory": 2, "Terran Starport": 2, "Terran Science Facility": 2
 PARENT = {"Terran Covert Ops": "Terran Science Facility", "Terran Physics Lab": "Terran Science Facility", "Terran Control Tower": "Terran Starport",
           "Terran Machine Shop": "Terran Factory"}                # 딸린 건물과 본체
 TIGHT = {"Terran Supply Depot", "Protoss Pylon"}             # 붙여 쌓아도 되는 건물
-# 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). zombie-survival 의 rooms.py 에서 가져왔다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 class LandError(Exception):

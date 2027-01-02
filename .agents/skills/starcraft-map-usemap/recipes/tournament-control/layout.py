@@ -8,6 +8,7 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 
 # 아무 말이 없으면 배운 맵이 노는 방식이다 (NOTES.md 의 '배운 맵'). host 만 다르다: 혼자서도 시작되려면 컴퓨터 자리가 있어야 한다
 ORIGINAL = {"bracket": "knockout", "seeding": "fixed", "order": "listed", "swap": True, "after_last": "last", "fill": False,
@@ -362,8 +363,6 @@ def used_types(design: dict) -> list[str]:
 
 
 VOID, WALL = "없음", "벽"     # 타일로 까는 맵에서만 쓰는 지형: 아무것도 없는 검은 칸, 건물 벽
-# 벽으로 쓰는 타일 그룹 (앞면 왼쪽, 앞면 오른쪽, 맨 아랫줄 왼쪽, 오른쪽). 그런 그림이 있는 타일셋만
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def first_ground(design: dict) -> str:

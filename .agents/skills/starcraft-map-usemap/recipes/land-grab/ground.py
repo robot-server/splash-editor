@@ -14,10 +14,9 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "scripts")]
 import play  # noqa: E402
 import scmap  # noqa: E402
 from design import CREEP_HELP, rects_touch  # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 
 VOID = "없음"                                    # 아무것도 없는 검은 칸. 못 걷는다
-# 타일셋마다 얇은 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 그 아래 받침 왼쪽, 받침 오른쪽)
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 
 
 def box(r):

@@ -10,7 +10,7 @@
 - 밀리맵 시작 자원·승패 트리거와 자리 밸런스: [melee/balance.md](melee/balance.md)
 - 유즈맵의 상호작용·비콘·브리핑·스폰: [usemap/functional-design.md](usemap/functional-design.md)
 - 유닛 이름·전투 역할·예외 동작: [unit/settings.md](unit/settings.md), [unit/damage.md](unit/damage.md), [unit/quirks.md](unit/quirks.md)
-- 지형·이동·배치 제약 진단: [tileset/isom.md](tileset/isom.md), [tileset/ramps.md](tileset/ramps.md), [usemap/terrain.md](usemap/terrain.md)
+- 지형과 이동 경로를 설계할 때는 [공통 지형 도구](tileset/shared-terrain.md), [ISOM](tileset/isom.md), [경사로](tileset/ramps.md), [다리](tileset/bridges.md), [유즈맵 지형](usemap/terrain.md)을 참고한다.
 - 트리거 조건·액션 실행 순서와 실제 기능 조립: [trigger/execution.md](trigger/execution.md), [trigger/recipes.md](trigger/recipes.md), [trigger/api.md](trigger/api.md)
 
 ## 출처 원칙

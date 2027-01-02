@@ -1273,15 +1273,11 @@ def melee_base_faults(clusters: list[list[dict]], prop_at,
     못 미치면 "여유 부족"을 보고한다.
 
     목표 미달은 **정보로만 출력**하고 실패로 넣지 않는다.
-    `base_site_radius`는 고리 전체가 막히면 그 반지름에서 측정을
-    멈추는데, 이 생성기는 모든 자리에 `seal_base_rings`로 좁은 입구
-    고리를 두르는 게 설계다 — 즉 "여유 반경"과 "의도한 좁은 입구"가
-    같은 잣대에서 부딪힌다(실측: 고리를 두른 뒤 본진 반경이 8~9칸으로
-    나오는 정상 맵이 있었다). 입구가 실제로 좁은지는 `choke_faults`가
-    따로 본다. 반경 측정을 고리 통과까지 반영하는 flood-fill로 바꾸기
-    전까지는 이 미달을 실패 사유로 쓰지 않는다 — 남은 과제다.
+    `base_site_radius`는 고리 전체가 막히면 그 반지름에서 측정을 멈춘다.
+    본진에 입구 고리를 두른 뒤 반경이 8~9칸으로 측정된 정상 맵이 있었다.
+    반경 측정에 고리 통과를 반영하기 전까지는 이 미달을 실패 사유로 쓰지 않는다.
     """
-    del main_centers  # 아직 쓰지 않는다 — 위 docstring의 flood-fill 과제 참고.
+    del main_centers  # 아직 반경 검사에 스타팅 좌표를 쓰지 않는다.
     faults = []
     for cluster in clusters:
         names = " ".join(unit["name"] for unit in cluster)
@@ -1333,20 +1329,19 @@ def melee_base_faults(clusters: list[list[dict]], prop_at,
 
 def choke_faults(walk: list[list[int]], sites: list[tuple[int, int]],
                  lo: int = 4, hi: int = 110) -> list[str]:
-    """자원 자리 주변 고리 중 좁은 입구가 하나라도 있는지.
+    """자원 자리 둘레의 최소 보행 가능 면적을 타일²로 보고한다.
 
-    walk 는 타일 격자, 1 이 걸을 수 있음. 지도 밖은 벽으로 친다.
-    개활지는 어느 반지름에서도 고리가 넓다. 본진 쪽과 맵 쪽으로 입구가
-    하나씩 있어도 고리 전체가 이 폭 안이면 좁은 입구로 본다.
+    안쪽 반경 6~14타일에 두께 4타일인 사각 고리를 대고, 맵 안에서
+    걸을 수 있는 타일 수를 센다. 참고 범위 안의 고리가 있으면 보고를
+    생략한다. 입구의 실제 폭과 연결성에는 별도의 경로 검사가 필요하다.
     """
     if not walk or not walk[0]:
         return []
     height, width = len(walk), len(walk[0])
-    faults = []
+    areas = []
     for cx, cy in sites:
-        saw = False
-        narrow = False
-        narrowest = None
+        within_range = False
+        min_area = None
         for inner in range(6, 15):
             outer = inner + 3
             total = 0
@@ -1363,14 +1358,13 @@ def choke_faults(walk: list[list[int]], sites: list[tuple[int, int]],
                         count += 1
             if total < 24:
                 continue
-            saw = True
-            narrowest = count if narrowest is None else min(narrowest, count)
+            min_area = count if min_area is None else min(min_area, count)
             if lo <= count <= hi:
-                narrow = True
+                within_range = True
                 break
-        if saw and not narrow:
-            faults.append(f"({cx},{cy}) 입구 폭 {narrowest}칸")
-    return faults
+        if min_area is not None and not within_range:
+            areas.append(f"({cx},{cy}) 최소 {min_area}타일²")
+    return areas
 
 
 def weapon_zero_faults(dat_damage: dict[int, int], map_damage: dict[int, int],
@@ -1531,7 +1525,7 @@ def _load_roles(cli: Cli) -> tuple[dict[str, str], dict[str, tuple[int, int]]]:
 
 
 def terrain_placement_findings(cli: Cli, m: dict) -> list[tuple[str, str]]:
-    """자원·크리쳐·최초 유닛·건물 발자국과, 밀리 입구."""
+    """자원·크리쳐·최초 유닛·건물 발자국과 밀리 자원 자리 둘레 면적."""
     out = []
     roles, feet = _load_roles(cli)
     props = scmap.tileset_tiles(cli, m["tileset_id"])
@@ -1569,9 +1563,9 @@ def terrain_placement_findings(cli: Cli, m: dict) -> list[tuple[str, str]]:
         for cluster in clusters:
             sites.append((sum(u["tx"] for u in cluster) // len(cluster),
                           sum(u["ty"] for u in cluster) // len(cluster)))
-        chokes = choke_faults(walk, sites)
-        if chokes:
-            out.append(("!!", "좁은 입구가 아닙니다: " + ", ".join(chokes[:3])))
+        areas = choke_faults(walk, sites)
+        if areas:
+            out.append(("?", "자원 자리 둘레 보행 가능 면적 " + ", ".join(areas[:3])))
     if classify(m) != "melee":
         try:
             text = cli.trigger_text()

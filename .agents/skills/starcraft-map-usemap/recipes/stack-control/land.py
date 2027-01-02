@@ -11,10 +11,9 @@ import tempfile
 
 import army
 import scmap
+from terrain_common import WALLS
 
 TILESETS = {"badlands": 0, "space": 1, "installation": 2, "ashworld": 3, "jungle": 4, "desert": 5, "ice": 6, "twilight": 7}
-# 건물 벽: 앞면 왼쪽·오른쪽, 그 아래 받침 왼쪽·오른쪽 타일 그룹. ../zombie-survival/rooms.py 와 같은 표다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 GAP = {"void": "검은 빈칸", "wall": "건물 벽"}      # 지형 이름 자리에 쓸 수 있는 못 걷는 것
 SIZES = (64, 96, 128, 192, 256)
 

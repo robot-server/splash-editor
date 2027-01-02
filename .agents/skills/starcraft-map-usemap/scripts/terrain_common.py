@@ -1,0 +1,1 @@
+../../../../tools/mapgen/terrain_common.py

@@ -2,6 +2,7 @@
 
 import inspect
 import unittest
+from unittest.mock import Mock, patch
 
 import verify_map
 
@@ -236,9 +237,9 @@ Actions:
         })
         self.assertGreater(verify_map.failure_count(findings), 0)
 
-    def test_open_ring_is_not_a_choke(self):
-        walk = [[1] * 30 for _ in range(30)]
-        self.assertTrue(verify_map.choke_faults(walk, [(15, 15)]))
+    def test_open_ring_reports_walkable_area(self):
+        walk = [[1] * 40 for _ in range(40)]
+        self.assertEqual(verify_map.choke_faults(walk, [(20, 20)]), ["(20,20) 최소 240타일²"])
         walled = [[1] * 30 for _ in range(30)]
         for y in range(30):
             for x in range(30):
@@ -246,6 +247,45 @@ Actions:
                 if 8 <= dist <= 12 and not (abs(y - 15) <= 1 and x >= 15):
                     walled[y][x] = 0
         self.assertEqual(verify_map.choke_faults(walled, [(15, 15)]), [])
+
+    def test_open_expansion_area_is_advisory_and_invalid_terrain_still_fails(self):
+        cli = Mock()
+        mineral, gas = "Mineral Field (Type 1)", "Vespene Geyser"
+        cli.units.return_value = [
+            {"type_name": mineral, "x": 20 * 32, "y": 18 * 32},
+            {"type_name": gas, "x": 20 * 32, "y": 22 * 32},
+        ]
+        info = dict(width=40, height=40, tileset_id=4, n_triggers=0, n_units=2)
+        roles = {mineral: "resource", gas: "resource"}
+        props = {1: (0, 1, 1), 2: (0, 1, 0), 3: (0, 0, 0)}
+        resource_cells = (verify_map.footprint_cells(20, 18, 2, 1)
+                          + verify_map.footprint_cells(20, 22, 4, 2))
+
+        with patch.object(verify_map, "_load_roles", return_value=(roles, {})), \
+                patch.object(verify_map.scmap, "tileset_tiles", return_value=props):
+            cli.tiles.return_value = [[1] * 40 for _ in range(40)]
+            findings = verify_map.terrain_placement_findings(cli, info)
+            area = ("?", "자원 자리 둘레 보행 가능 면적 (20,20) 최소 240타일²")
+            self.assertIn(area, findings)
+            self.assertEqual(verify_map.failure_count(findings), 0)
+
+            # 자원 칸만 건설 가능해도 기지·애드온 자리가 없으면 실패한다.
+            grid = [[2] * 40 for _ in range(40)]
+            for x, y in resource_cells:
+                grid[y][x] = 1
+            cli.tiles.return_value = grid
+            findings = verify_map.terrain_placement_findings(cli, info)
+            self.assertIn(area, findings)
+            self.assertEqual(verify_map.failure_count(findings), 1)
+            self.assertTrue(any(level == "!!" and "기지·애드온 자리가 없습니다" in message
+                                for level, message in findings))
+
+            x, y = resource_cells[0]
+            grid[y][x] = 3
+            findings = verify_map.terrain_placement_findings(cli, info)
+            self.assertIn(area, findings)
+            self.assertTrue(any(level == "!!" and "불법 지형 위 배치" in message
+                                for level, message in findings))
 
     def test_building_footprint_checks_every_cell(self):
         def prop_at(tx, ty):
@@ -440,6 +480,13 @@ class AssessSplit(unittest.TestCase):
         self.assertIn("Elapsed Time 45", text)
         self.assertIn("통째로 0", text)
         self.assertNotIn("Null", text)
+
+    def test_unwalkable_start_is_a_failure_even_without_other_defects(self):
+        snapshot = _concept()
+        snapshot["starts_unwalkable"] = True
+        findings = verify_map.assess(snapshot)
+        self.assertEqual(verify_map.failure_count(findings), 1)
+        self.assertIn(("!!", "스타팅 자리에 걸을 수 있는 땅이 없습니다."), findings)
 
     def test_timer_number_alone_is_not_a_failure(self):
         findings = verify_map.assess({"timers": [("Countdown Timer", 11)]})

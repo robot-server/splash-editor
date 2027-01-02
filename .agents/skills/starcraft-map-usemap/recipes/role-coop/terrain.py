@@ -13,12 +13,11 @@ from collections import deque
 import design as D
 import scmap
 from spawn_spots import stands as fits_body
+from terrain_common import WALLS
 
 BODY = 5                      # 길을 잴 때의 몸집(8픽셀 칸). 울트라가 지나갈 만큼
 KEEP, HELPER, FOE = 12, 7, 8
 VOID = "없음"                 # 아무것도 없는 검은 칸. 못 걷는다
-# 타일로 세우는 벽: 타일셋 -> (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽) 타일 그룹. zombie-survival/rooms.py 에서 옮겼다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 # 둘레에 턱이 생겨 걸어 들어가지 못하는 바닥(칠해 보고 쟀다). 구역 안에서 엄폐물이 된다
 BLOCKS = {"Ice", "Outpost", "Compound", "Sandy Sunken Pit", "Raised Jungle", "Temple", "Sunken Ground", "Basilica", "Structure", "Water", "Tar", "Magma", "Space"}
 

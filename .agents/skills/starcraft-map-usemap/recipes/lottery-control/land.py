@@ -22,12 +22,11 @@ import design as plan
 import fight
 import scmap
 from scmap import CliError
+from terrain_common import WALLS, doodad_center_pixels, doodad_fits, doodad_footprint
 
 RIM = 7                                         # 지형이 바뀌는 곳에서 이만큼 안쪽까지만 바탕을 다시 칠한다
 MARGIN = 3                                      # 싸움터 네모에서 이만큼 벗어나면 나간 것으로 본다
 VOID = "없음"                                   # 아무것도 없는 검은 칸. 못 걷는다
-# 타일셋마다 벽으로 쓰는 타일 그룹: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). 왼쪽은 짝수 칸, 오른쪽은 홀수 칸에 온다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 SHAPES = {"ellipse": ("at", "r"), "ring": ("at", "r", "width"), "line": ("points", "width"), "poly": ("points",)}
 
 
@@ -436,6 +435,10 @@ def suggest(d: dict, count: int, seed: int) -> list:
         play = {*parts, room} - {0}
         busy = [(x - 2.5, y - 2, x + 2.5, y + 2) for p in range(min(d["players"], len(d["places"].get("yards", ())))) for _, x, y in plan.yard(d, p)]
         names, rows = scmap.group_terrain_name(plan.TILESETS.index(d["map"]["tileset"])), cli.tiles()
+
+        def terrain_at(x, y):
+            return names.get(rows[y][x] >> 4)
+
         out, rng, kinds = [], random.Random(seed), collections.defaultdict(list)
         for k in cli.doodad_catalogue():
             kinds[k["kind"]].append(k)
@@ -447,8 +450,8 @@ def suggest(d: dict, count: int, seed: int) -> list:
             if not kinds.get(here):
                 continue
             k = rng.choice(kinds[here])         # 두대드 갈래 이름이 바닥 지형 이름과 같다
-            if x + k["w"] >= land.w or y + k["h"] >= land.h or any(
-                    names.get(rows[b][a] >> 4) != here for a in range(x, x + k["w"]) for b in range(y, y + k["h"])):
+            cells = doodad_footprint(x, y, k)
+            if not doodad_fits(cells, land.w - 1, land.h - 1, terrain_at, here):
                 continue
             box = (x - .5, y - .5, x + k["w"] + .5, y + k["h"] + .5)
             if any(land.at(a / 2, b / 2) in play for a in range(int(box[0] * 2), int(box[2] * 2) + 1) for b in range(int(box[1] * 2), int(box[3] * 2) + 1)):
@@ -456,7 +459,7 @@ def suggest(d: dict, count: int, seed: int) -> list:
             if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in busy):
                 continue
             if cli.doodad_fits(k["id"], *scmap.doodad_anchor(x, y, k["w"], k["h"])):
-                out.append([k["id"], x * 32 + k["w"] * 16, y * 32 + k["h"] * 16])
+                out.append([k["id"], *doodad_center_pixels(x, y, k)])
                 busy.append((box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1))
     return out
 

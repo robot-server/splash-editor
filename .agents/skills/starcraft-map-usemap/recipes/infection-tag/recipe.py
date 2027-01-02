@@ -29,6 +29,7 @@ import scmap  # noqa: E402
 import spawn_spots  # noqa: E402
 import unit_facts  # noqa: E402
 from scmap import Cli, CliError  # noqa: E402
+from terrain_common import WALLS  # noqa: E402
 
 TIMER_UNIT = scmap.GAME_TIME_UNIT      # Countdown·Elapsed 한 단위의 실제 초
 CYCLES = 12                            # 하이퍼 트리거에서 1초에 도는 횟수
@@ -101,8 +102,6 @@ FLINGY = {"Zerg Ultralisk": (14, 1.0), "Torrasque (Ultralisk)": (14, 1.0), "Devo
           "Gui Montag (Firebat)": (73, 1.0), "Protoss Zealot": (49, 1.0), "Infested Kerrigan (Infested Terran)": (9, 1.0), "Zerg Zergling": (15, 1.0), "Fenix (Zealot)": (49, 1.5)}
 FLINGY_DAT = {"movementControl": (0x006C9858, 1), "haltDistance": (0x006C9930, 4), "acceleration": (0x006C9C78, 2), "topSpeed": (0x006C9EF8, 4)}
 PAD = (3, 2)                           # 비콘이 차지하는 타일
-# 타일로 까는 방의 벽 그림: 타일셋마다 (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽) 타일 그룹. zombie-survival/rooms.py 와 같다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
 SIZES = (64, 96, 128, 192, 256)        # docs/limits.md 의 표준 크기
 PLACES = 254                           # 새 로케이션을 만들 수 있는 수. Anywhere 는 뺀다
 

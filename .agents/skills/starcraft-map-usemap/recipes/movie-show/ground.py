@@ -10,35 +10,11 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "scripts"))
 import scmap  # noqa: E402
+from terrain_common import (VOID, WALLS, doodad_center_pixels, doodad_fits, doodad_footprint, expand_cells,
+                            isom_strokes, paint_wall, paired_floor_tile, shape_depth as inside,
+                            shape_piece_depth as one, terrain_names as names, wall_variants)  # noqa: E402
 
 SIZES = (64, 96, 128, 192, 256)
-VOID = "없음"                                 # 아무것도 없는 검은 칸. 못 걷는다
-# 건물 벽으로 쓰는 타일 묶음: (앞면 왼쪽, 앞면 오른쪽, 받침 왼쪽, 받침 오른쪽). 왼쪽 타일은 짝수 칸에 온다
-WALLS = {0: (377, 370, 379, 372), **{n: (433, 426, 435, 428) for n in (4, 5, 6, 7)}}
-
-
-def one(s, x: float, y: float) -> float:
-    if s[0] == "o":
-        return (1 - math.hypot((x - s[1]) / s[3], (y - s[2]) / s[4])) * min(s[3], s[4])
-    if s[0] == "b":
-        return min(x - s[1], s[1] + s[3] - x, y - s[2], s[2] + s[4] - y)
-    half, best = s[1], -99.0
-    pts = list(zip(s[2::2], s[3::2]))
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-        dx, dy = bx - ax, by - ay
-        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1)))
-        best = max(best, half - math.hypot(x - ax - t * dx, y - ay - t * dy))
-    return best
-
-
-def inside(shapes, x: float, y: float) -> float:
-    """도형 안쪽이면 양수. 단위는 대략 타일."""
-    best = max((one(s, x, y) for s in shapes if s[0] != "-"), default=-99.0)
-    return min([best] + [-one(s[1], x, y) for s in shapes if s[0] == "-"])
-
-
-def names(tileset: int) -> list[str]:
-    return list(scmap.terrain_types_table(tileset))
 
 
 def origin(d: dict, row: dict) -> tuple[float, float]:
@@ -57,10 +33,7 @@ class Painter:
     def floor(self, name, x, y):
         if name == VOID:
             return 0
-        rng = random.Random(f"{self.seed}:{x // 2}:{y}:{name}")
-        pool = self.pool[name]
-        plain = [v for v in pool if v < 6] or pool   # 뒤 번호는 드문 무늬다. 많으면 어지럽다
-        return self.flat[name][x % 2] << 4 | rng.choice(plain if rng.random() < .95 else pool)
+        return paired_floor_tile(name, self.flat[name], self.pool[name], self.seed, x, y, 6, .95)
 
     def cells(self, row):
         ox, oy = origin(self.d, row)
@@ -75,7 +48,7 @@ class Painter:
         if brush:
             ids = self.cli.terrain_types()
             for row in brush:
-                self.cli.isom_batch([(x, y, ids[row["terrain"]], 1) for x, y in self.cells(row) if x % 2 == 0 and (x // 2 + y) % 2 == 0])
+                self.cli.isom_batch(isom_strokes(self.cells(row), ids[row["terrain"]]))
             scmap.settle_tile_variants(self.cli, self.ts, self.seed)
         grid = self.cli.tiles(0, 0, self.w, self.h)
         if not brush:
@@ -90,14 +63,10 @@ class Painter:
     def walls(self, grid, rows):
         if not rows:
             return
-        L, R, bl, br = WALLS[self.ts]
-        whole = lambda g, v: self.tiles.get(g << 4 | v) and not self.tiles[g << 4 | v][4]
-        good = [v for v in range(16) if whole(L, v) and whole(R, v) and self.tiles.get(bl << 4 | v) and self.tiles.get(br << 4 | v)][:4]
+        groups = WALLS[self.ts]
+        good = wall_variants(self.tiles, groups)
         solid = {c for r in rows for c in self.cells(r)}
-        for x, y in solid:
-            v = random.Random(f"{self.seed}:wall:{x // 2}").choice(good)
-            last = (x, y + 1) not in solid and (x, y - 1) in solid
-            grid[y][x] = ((br if x % 2 else bl) if last else (R if x % 2 else L)) << 4 | v
+        paint_wall(grid, solid, groups, good, self.seed)
 
     def decorate(self, keep):
         """장식을 흩는다. keep(연기하는 상자들)에는 밟고 지나갈 수 있는 작은 것만, 그 밖에는 나무나 바위 같은 큰 것도 놓는다."""
@@ -115,6 +84,10 @@ class Painter:
                 big.setdefault(row["kind"], []).append(row)
         name = scmap.group_terrain_name(self.ts)
         rows, used, lines = [[name.get(v >> 4) for v in r] for r in self.cli.tiles(0, 0, self.w, self.h)], set(), []
+
+        def terrain_at(x, y):
+            return rows[y][x]
+
         rng = random.Random(f"{self.seed}:장식")
         feet = [(s["box"][0] + x, s["box"][1] + y) for s in self.d["stages"].values() for x, y in s["marks"].values()]
         seen = [s["box"] for s in self.d["stages"].values()]
@@ -127,15 +100,16 @@ class Painter:
                     if not any(bx - 6 <= x <= bx + bw + 6 and by - 5 <= y <= by + bh + 5 for bx, by, bw, bh in seen):
                         continue                                             # 아무도 못 볼 데는 비워 둔다
                     row = rng.choice(pool)
-                    cells = [(x + i, y + j) for i in range(row["w"]) for j in range(row["h"])]
-                    if any(b >= self.h or a >= self.w or rows[b][a] != row["kind"] or (a, b) in used for a, b in cells):
+                    cells = doodad_footprint(x, y, row)
+                    if not doodad_fits(cells, self.w, self.h, terrain_at, row["kind"], used):
                         continue
                     if (kinds is big or len(cells) > 2) and any(bx - 2 <= a < bx + bw + 2 and by - 2 <= b < by + bh + 2 for bx, by, bw, bh in keep for a, b in cells):
                         continue
                     if any(abs(a + .5 - fx) < 2.5 and -1.5 < b + .5 - fy < 3.5 for fx, fy in feet for a, b in cells):
                         continue                                             # 서는 자리 둘레. 돌기둥은 그림이 위로 솟아 아래쪽을 더 비운다
-                    lines.append(f"doodad {x * 32 + row['w'] * 16} {y * 32 + row['h'] * 16} {row['id']} 11 1")
-                    used.update((a + i, b + j) for a, b in cells for i in range(-1, 2) for j in range(-1, 2))
+                    px, py = doodad_center_pixels(x, y, row)
+                    lines.append(f"doodad {px} {py} {row['id']} 11 1")
+                    used.update(expand_cells(cells, 1))
         if lines:
             with tempfile.TemporaryDirectory() as tmp:
                 path = os.path.join(tmp, "decor.objects")
