@@ -217,6 +217,8 @@ int main(int argc, char ** argv)
 
     io::GameGraphics graphics;
     const char * install = std::getenv("SPLASH_STARCRAFT_PATH");
+    if (install == nullptr)
+        install = std::getenv("SC_INSTALL");
     const bool haveAssets = install != nullptr && graphics.load(install);
 
     ui::MapView view;
@@ -225,6 +227,48 @@ int main(int argc, char ** argv)
     if (haveAssets)
         view.setTileset(&graphics);
     view.show();
+
+    if (haveAssets)
+    {
+        // 두대드 미리보기는 첫 칸이 아니라 덮는 칸 전체를 이어 그려야 한다.
+        bool checked = false;
+        for (const auto & doodad : graphics.doodads(0))
+        {
+            if (doodad.tileWidth * doodad.tileHeight < 2)
+                continue;
+            const auto tiles = graphics.doodadTiles(0, doodad.id);
+            int filled = 0;
+            for (const auto tile : tiles)
+            {
+                if (tile != 0)
+                    ++filled;
+            }
+            if (filled < 2)
+                continue;
+
+            const auto image = graphics.renderDoodad(0, doodad.id);
+            SPLASH_CHECK_EQ(image.width, doodad.tileWidth * io::kTilePixels);
+            SPLASH_CHECK_EQ(image.height, doodad.tileHeight * io::kTilePixels);
+
+            int opaqueRest = 0;
+            for (int y = 0; y < image.height; ++y)
+            {
+                for (int x = 0; x < image.width; ++x)
+                {
+                    if (x < io::kTilePixels && y < io::kTilePixels)
+                        continue;
+                    const std::size_t at =
+                        (static_cast<std::size_t>(y) * image.width + x) * 4 + 3;
+                    if (at < image.rgba.size() && image.rgba[at] != 0)
+                        ++opaqueRest;
+                }
+            }
+            SPLASH_CHECK(opaqueRest > 0);
+            checked = true;
+            break;
+        }
+        SPLASH_CHECK(checked);
+    }
 
     // --- 문자열 편집기 ---
     checkStringEditor(document);

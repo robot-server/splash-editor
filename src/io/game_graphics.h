@@ -316,6 +316,13 @@ public:
     /// 두대드가 덮는 타일 값들 (왼쪽 위부터 가로 순서).
     std::vector<std::uint16_t> doodadTiles(std::uint16_t tilesetId, std::uint16_t doodadId) const;
 
+    /// 두대드가 덮는 칸을 한데 이어 그린다.
+    ///
+    /// 가로 = tileWidth * 32, 세로 = tileHeight * 32. 두대드에 속하지 않는
+    /// 칸(바위 귀퉁이처럼 뚫린 자리)은 투명으로 둔다. 팔레트에서 전체 모습을
+    /// 보여 줄 때 쓴다.
+    UnitImage renderDoodad(std::uint16_t tilesetId, std::uint16_t doodadId) const;
+
     /// 두대드가 덮는 칸들의 메가타일 번호 (왼쪽 위부터 가로 순서).
     ///
     /// 타일 값은 에디터마다 다르게 적히지만 — StarEdit 는 두대드를 일반 타일로

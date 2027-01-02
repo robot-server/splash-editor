@@ -8,6 +8,7 @@
 #include <QAbstractScrollArea>
 #include <QHash>
 #include <QPixmap>
+#include <QSize>
 
 #include <cstdint>
 #include <utility>
@@ -64,20 +65,6 @@ protected:
     void mousePressEvent(QMouseEvent * event) override;
 
 private:
-    bool listMode() const; ///< 이름을 줄줄이 보여 주는 모드인지
-    void rebuild();
-    void updateScrollRange();
-
-    int columns() const;
-    const QPixmap * tilePixmap(std::uint16_t tileId);
-
-    const io::GameGraphics * tileset_ = nullptr;
-    std::uint16_t tilesetId_ = 0;
-    std::uint16_t selectedTile_ = 0;
-
-    bool terrainTypeMode_ = false;
-    bool doodadMode_ = false;
-    int selectedTerrainRow_ = 0;
     struct TerrainEntry
     {
         std::size_t brushIndex = 0;
@@ -86,10 +73,33 @@ private:
         bool hasPreview = false;
         std::uint16_t doodadId = 0; ///< 두대드 모드에서 쓴다
         QString detail;             ///< "3 x 2" 처럼 크기를 적어 둔다
+        int tileWidth = 0;
+        int tileHeight = 0;
     };
+
+    bool listMode() const; ///< 이름을 줄줄이 보여 주는 모드인지
+    void rebuild();
+    void updateScrollRange();
+
+    int columns() const;
+    const QPixmap * tilePixmap(std::uint16_t tileId);
+    const QPixmap * doodadPixmap(std::uint16_t doodadId);
+    QSize doodadPreviewSize(const TerrainEntry & entry) const;
+    int doodadRowHeight(const TerrainEntry & entry) const;
+    int doodadIndexAtY(int contentY) const;
+    int doodadContentHeight() const;
+
+    const io::GameGraphics * tileset_ = nullptr;
+    std::uint16_t tilesetId_ = 0;
+    std::uint16_t selectedTile_ = 0;
+
+    bool terrainTypeMode_ = false;
+    bool doodadMode_ = false;
+    int selectedTerrainRow_ = 0;
     std::vector<TerrainEntry> terrainTypes_;
     std::vector<std::uint16_t> tiles_;
     QHash<std::uint16_t, QPixmap> cache_;
+    QHash<std::uint16_t, QPixmap> doodadCache_;
 };
 
 } // namespace splash::ui

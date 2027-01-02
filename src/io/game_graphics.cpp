@@ -789,7 +789,7 @@ GameGraphics::doodads(std::uint16_t tilesetId) const
         info.overlayIndex = doodad.overlayIndex;
         info.spriteOverlay = (doodad.flags & 0x1000) != 0;
 
-        // 팔레트에는 두대드의 첫 타일을 보여 준다.
+        // 첫 칸 타일. 전체 모습은 renderDoodad 가 이어 그린다.
         info.previewTileId = static_cast<std::uint16_t>(tileGroupIndex * 16);
 
         // 이름은 stat_txt.tbl 에서 온다. 묶음 목록에 이름이 들어 있다.
@@ -973,6 +973,60 @@ std::vector<std::uint16_t> GameGraphics::doodadMegaTiles(std::uint16_t tilesetId
         }
     }
     return out;
+}
+
+UnitImage GameGraphics::renderDoodad(std::uint16_t tilesetId, std::uint16_t doodadId) const
+{
+    UnitImage image;
+    if (!impl_->loaded)
+        return image;
+
+    const auto & list = doodads(tilesetId);
+    const auto found = std::find_if(list.begin(), list.end(),
+        [doodadId](const DoodadInfo & entry) { return entry.id == doodadId; });
+    if (found == list.end())
+        return image;
+
+    const int width = found->tileWidth;
+    const int height = found->tileHeight;
+    if (width <= 0 || height <= 0)
+        return image;
+
+    const auto tiles = doodadTiles(tilesetId, doodadId);
+    if (static_cast<int>(tiles.size()) < width * height)
+        return image;
+
+    image.width = width * kTilePixels;
+    image.height = height * kTilePixels;
+    image.anchorX = image.width / 2;
+    image.anchorY = image.height / 2;
+    image.rgba.assign(static_cast<std::size_t>(image.width) * image.height * 4, 0);
+
+    std::vector<std::uint8_t> tileRgba(kTileRgbaBytes);
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; ++x)
+        {
+            const std::uint16_t tileId = tiles[static_cast<std::size_t>(y) * width + x];
+            if (tileId == 0)
+                continue;
+            if (!renderTile(tilesetId, tileId, tileRgba.data()))
+                continue;
+
+            for (int py = 0; py < kTilePixels; ++py)
+            {
+                const int dstY = y * kTilePixels + py;
+                std::uint8_t * dst =
+                    image.rgba.data() +
+                    (static_cast<std::size_t>(dstY) * image.width +
+                     static_cast<std::size_t>(x) * kTilePixels) * 4;
+                const std::uint8_t * src =
+                    tileRgba.data() + static_cast<std::size_t>(py) * kTilePixels * 4;
+                std::memcpy(dst, src, static_cast<std::size_t>(kTilePixels) * 4);
+            }
+        }
+    }
+    return image;
 }
 
 std::uint16_t GameGraphics::tileMegaTile(std::uint16_t tilesetId, std::uint16_t tileId) const
