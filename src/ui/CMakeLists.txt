@@ -74,9 +74,41 @@ qt_add_executable(splash-editor
 target_link_libraries(splash-editor PRIVATE splash_ui_lib)
 
 set_target_properties(splash-editor PROPERTIES
-  MACOSX_BUNDLE FALSE
   WIN32_EXECUTABLE TRUE
 )
+
+if(APPLE)
+  # macOS 상단바·Dock 이름은 실행 파일이 아니라 번들의 CFBundleName 이다.
+  set_target_properties(splash-editor PROPERTIES
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_BUNDLE_NAME "Splash Editor"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "dev.splasheditor.SplashEditor"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_INFO_STRING "StarCraft: Brood War / Remastered map editor"
+    MACOSX_BUNDLE_COPYRIGHT "MIT License"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+  )
+
+  # README 의 ./build/src/ui/splash-editor 경로가 그대로 먹히게 한다.
+  # 심볼릭 링크로 띄우면 번들 Info.plist 를 못 찾아 상단바가 splash-editor 로
+  # 남으므로, .app 안 실행 파일을 절대 경로로 띄우는 래퍼를 둔다.
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/splash-editor.wrapper"
+"#!/bin/sh
+dir=\$(cd \"\$(dirname \"\$0\")\" && pwd)
+exec \"\$dir/splash-editor.app/Contents/MacOS/splash-editor\" \"\$@\"
+")
+  add_custom_command(TARGET splash-editor POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E rm -f
+      "$<TARGET_BUNDLE_DIR:splash-editor>/../splash-editor"
+    COMMAND "${CMAKE_COMMAND}" -E copy
+      "${CMAKE_CURRENT_BINARY_DIR}/splash-editor.wrapper"
+      "$<TARGET_BUNDLE_DIR:splash-editor>/../splash-editor"
+    COMMAND /bin/chmod +x
+      "$<TARGET_BUNDLE_DIR:splash-editor>/../splash-editor"
+    COMMENT "개발용 splash-editor 래퍼를 번들 실행 파일에 맞춥니다"
+  )
+endif()
 
 if(NOT MSVC)
   target_compile_options(splash-editor PRIVATE -Wall -Wextra)

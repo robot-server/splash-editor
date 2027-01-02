@@ -3,14 +3,19 @@
 #include "ui/main_window.h"
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QGuiApplication>
 
 int main(int argc, char ** argv)
 {
-    QApplication app(argc, argv);
-
+    // 앱 이름은 QApplication 보다 먼저 정한다. macOS 상단바는 실행 파일
+    // 이름(splash-editor)이 아니라 이 값과 Info.plist 의 CFBundleName 을 본다.
     QCoreApplication::setApplicationName(QStringLiteral("Splash Editor"));
     QCoreApplication::setApplicationVersion(QStringLiteral(SPLASH_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Splash Editor"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Splash Editor"));
+
+    QApplication app(argc, argv);
 
     // 사용법: splash-editor [맵파일] [--install <StarCraft 설치폴더>]
     //

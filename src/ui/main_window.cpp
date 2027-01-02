@@ -54,6 +54,7 @@
 #include <QSpinBox>
 #include <QFormLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QMenuBar>
 #include <QDialog>
 #include <QDockWidget>
@@ -592,6 +593,10 @@ void MainWindow::buildCentralWidget()
 
 void MainWindow::buildMenus()
 {
+#if defined(Q_OS_MACOS)
+    menuBar()->setNativeMenuBar(true);
+#endif
+
     QMenu * fileMenu = menuBar()->addMenu(tr("파일(&F)"));
 
     QAction * newAction = fileMenu->addAction(tr("새 맵(&N)…"));
@@ -721,6 +726,9 @@ void MainWindow::buildMenus()
 
     QAction * quitAction = fileMenu->addAction(tr("종료(&Q)"));
     quitAction->setShortcut(QKeySequence::Quit);
+    // 한글 제목이라 Qt 가 Quit 역할을 짐작하지 못한다. 붙이지 않으면
+    // macOS 상단바 앱 메뉴가 아니라 파일 메뉴에 남는다.
+    quitAction->setMenuRole(QAction::QuitRole);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
     QMenu * editMenu = menuBar()->addMenu(tr("편집(&E)"));
@@ -1583,6 +1591,22 @@ void MainWindow::buildMenus()
 
     QMenu * windowMenu = menuBar()->addMenu(tr("창(&W)"));
 
+#if defined(Q_OS_MACOS)
+    QAction * minimize = windowMenu->addAction(tr("최소화"));
+    minimize->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
+    connect(minimize, &QAction::triggered, this, &QWidget::showMinimized);
+
+    QAction * zoomWindow = windowMenu->addAction(tr("확대/축소"));
+    zoomWindow->setToolTip(tr("창을 최대화하거나 원래 크기로 되돌립니다."));
+    connect(zoomWindow, &QAction::triggered, this, [this] {
+        if (isMaximized())
+            showNormal();
+        else
+            showMaximized();
+    });
+    windowMenu->addSeparator();
+#endif
+
     QMenu * startMenu = windowMenu->addMenu(tr("시작 위치로 가기"));
     for (int player = 0; player < 8; ++player)
     {
@@ -1891,6 +1915,32 @@ void MainWindow::buildMenus()
     showCreep->setChecked(mapView_->creepVisible());
     showCreep->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_3));
     connect(showCreep, &QAction::toggled, mapView_, &MapView::setCreepVisible);
+
+    QAction * aboutAction = new QAction(
+        tr("%1 정보").arg(QString::fromLatin1(kAppName)), this);
+    aboutAction->setMenuRole(QAction::AboutRole);
+    connect(aboutAction, &QAction::triggered, this, [this] {
+        QMessageBox::about(
+            this,
+            tr("%1 정보").arg(QString::fromLatin1(kAppName)),
+            tr("<h3>%1 %2</h3>"
+               "<p>StarCraft: Brood War / Remastered 맵 에디터.</p>"
+               "<p>이 프로그램은 MIT 라이선스입니다. Qt 는 LGPLv3 조건으로 "
+               "동적 링크합니다.</p>")
+                .arg(QString::fromLatin1(kAppName),
+                     QStringLiteral(SPLASH_VERSION)));
+    });
+
+#if defined(Q_OS_MACOS)
+    // AboutRole 이면 상단바 앱 메뉴로 옮겨진다. 도움말 메뉴는 비우지 않는다.
+    fileMenu->addAction(aboutAction);
+    // 상단바 관례: 파일 · 편집 · 보기 · (앱 메뉴) · 창
+    menuBar()->removeAction(viewMenu->menuAction());
+    menuBar()->insertMenu(toolMenu->menuAction(), viewMenu);
+#else
+    QMenu * helpMenu = menuBar()->addMenu(tr("도움말(&H)"));
+    helpMenu->addAction(aboutAction);
+#endif
 }
 
 void MainWindow::onUndo()
@@ -3602,14 +3652,21 @@ void MainWindow::updateWindowTitle()
     if (!document().isOpen())
     {
         setWindowTitle(QString::fromLatin1(kAppName));
+        setWindowModified(false);
         return;
     }
 
     const QString fileName = QString::fromStdString(document().fileName());
+#if defined(Q_OS_MACOS)
+    // 상단바에 앱 이름이 있으므로 창 제목은 맵 이름만 둔다.
+    setWindowTitle(fileName);
+    setWindowModified(document().isModified());
+#else
     setWindowTitle(QStringLiteral("%1%2 — %3")
         .arg(fileName)
         .arg(document().isModified() ? QStringLiteral("*") : QString())
         .arg(QString::fromLatin1(kAppName)));
+#endif
 }
 
 } // namespace splash::ui

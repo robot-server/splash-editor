@@ -590,6 +590,7 @@ int main(int argc, char ** argv)
             QStringLiteral("모드 자료"), QStringLiteral("종료"),
             QStringLiteral("맵을 그림으로"), QStringLiteral("쌓아 둔 사본"),
             QStringLiteral("격자 색"),
+            QStringLiteral("Splash Editor 정보"),
         };
 
         // 어떤 항목은 누르면 메뉴를 다시 만든다(최근 파일 목록 따위).
