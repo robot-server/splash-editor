@@ -329,6 +329,15 @@ public:
     Visibility spriteVisibility() const { return spriteVisibility_; }
     void setSpriteVisibility(Visibility visibility);
 
+    /// 맵 위의 유닛·스프라이트를 iscript 대로 움직일지.
+    ///
+    /// 기본은 끈다. 움직이면 좌표를 찍기 불편하다. SCMDraft 2 도 정지 화면이다.
+    bool unitAnimation() const { return unitAnimation_; }
+    void setUnitAnimation(bool enabled);
+
+    /// 유닛·스프라이트 그림만 다시 만든다. 지형 캐시는 그대로 둔다.
+    void refreshUnitGraphics();
+
     bool unitsVisible() const { return unitVisibility_ != Visibility::Hidden; }
     bool locationsVisible() const { return showLocations_; }
     bool creepVisible() const { return showCreep_; }
@@ -537,6 +546,7 @@ private:
     bool copyDoodadTiles_ = true;
     Visibility unitVisibility_ = Visibility::Shown;
     Visibility spriteVisibility_ = Visibility::Shown;
+    bool unitAnimation_ = false; ///< 보기 메뉴. 기본은 정지 자세.
     bool showLocations_ = false; ///< 로케이션은 겹쳐 보이면 지형을 가려 기본은 꺼 둔다
     bool showCreep_ = true;
     bool showGrid_ = false;

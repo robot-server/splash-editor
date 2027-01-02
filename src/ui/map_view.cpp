@@ -90,6 +90,21 @@ void MapView::refresh()
     viewport()->update();
 }
 
+void MapView::refreshUnitGraphics()
+{
+    unitCache_.clear();
+    spriteCache_.clear();
+    viewport()->update();
+}
+
+void MapView::setUnitAnimation(bool enabled)
+{
+    if (unitAnimation_ == enabled)
+        return;
+    unitAnimation_ = enabled;
+    refreshUnitGraphics();
+}
+
 void MapView::refreshUnits()
 {
     fogPreviewReady_ = false;
@@ -662,7 +677,8 @@ const MapView::UnitSprite * MapView::unitSprite(std::uint16_t type, std::uint8_t
 
     const io::UnitImage image =
         tileset_->renderUnit(type, owner, document_->info().tilesetId, resourceAmount,
-                             stateFlags, relationFlags, unitColorIndex(owner));
+                             stateFlags, relationFlags, unitColorIndex(owner),
+                             unitAnimation_);
 
     UnitSprite sprite;
     if (image.width > 0 && image.height > 0)
@@ -702,7 +718,7 @@ const MapView::UnitSprite * MapView::mapSprite(std::uint16_t type, std::uint8_t 
 
     const io::UnitImage image =
         tileset_->renderSprite(type, owner, document_->info().tilesetId, drawnAsSprite,
-                               unitColorIndex(owner));
+                               unitColorIndex(owner), unitAnimation_);
 
     UnitSprite sprite;
     if (image.width > 0 && image.height > 0)

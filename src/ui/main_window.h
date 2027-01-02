@@ -18,6 +18,7 @@ class QTabBar;
 class QDockWidget;
 class QMenu;
 class QLabel;
+class QTimer;
 
 namespace splash::ui {
 
@@ -86,6 +87,7 @@ private:
     void pruneBackups();
 
     QTimer * autosaveTimer_ = nullptr;
+    QTimer * animationTimer_ = nullptr;
     void updateWindowTitle();
 
     /// 저장된 설치 경로로 타일셋을 읽는다. 경로가 없거나 실패하면 조용히 넘어간다

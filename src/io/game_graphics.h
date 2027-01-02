@@ -79,7 +79,8 @@ public:
                            std::uint8_t owner,
                            std::uint16_t tilesetId,
                            bool drawnAsSprite,
-                           std::uint8_t colorIndex = 0xFF) const;
+                           std::uint8_t colorIndex = 0xFF,
+                           bool animated = false) const;
 
     /// ISOM 브러시로 놓을 수 있는 지형 종류.
     struct TerrainType
@@ -464,13 +465,23 @@ public:
     /// stateFlags 는 은폐·버로우·환영·떠 있음을, relationFlags 는 애드온이
     /// 붙었는지를 알려 준다 (Chk::Unit 의 같은 이름 필드). 그대로 넘기면
     /// 게임과 같은 모습으로 그린다.
+    ///
+    /// animated 가 참이면 iscript 액터를 살려 두고 현재 틱의 자세를 그린다.
+    /// 보기 타이머가 advanceAnimation 을 부른 뒤에 다시 그리면 움직인다.
     UnitImage renderUnit(std::uint16_t unitType,
                          std::uint8_t owner,
                          std::uint16_t tilesetId,
                          std::uint32_t resourceAmount = 0,
                          std::uint16_t stateFlags = 0,
                          std::uint16_t relationFlags = 0,
-                         std::uint8_t colorIndex = 0xFF) const;
+                         std::uint8_t colorIndex = 0xFF,
+                         bool animated = false) const;
+
+    /// iscript 를 한 틱 진행한다. 게임 Fastest(약 42ms)에 맞춰 보기 타이머가 부른다.
+    void advanceAnimation();
+
+    /// 살아 있는 액터를 버린다. 애니메이션을 끄면 부른다.
+    void clearAnimationActors();
 
 private:
     struct Impl;

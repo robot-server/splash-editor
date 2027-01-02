@@ -1828,6 +1828,35 @@ void MainWindow::buildMenus()
     showGrid->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_G));
     connect(showGrid, &QAction::toggled, mapView_, &MapView::setGridVisible);
 
+    QAction * animateUnits = viewMenu->addAction(tr("유닛 애니메이션"));
+    animateUnits->setCheckable(true);
+    animateUnits->setChecked(false);
+    animateUnits->setToolTip(
+        tr("맵 위의 유닛·스프라이트를 게임처럼 움직입니다. "
+           "좌표를 찍기 불편해질 수 있어 기본은 꺼 둡니다."));
+    animationTimer_ = new QTimer(this);
+    // 게임 Fastest 속도. MappingCore GameClock 과 같다.
+    animationTimer_->setInterval(42);
+    connect(animationTimer_, &QTimer::timeout, this, [this] {
+        tileset_.advanceAnimation();
+        forEachView([](MapView * view) { view->refreshUnitGraphics(); });
+    });
+    connect(animateUnits, &QAction::toggled, this, [this](bool on) {
+        forEachView([on](MapView * view) { view->setUnitAnimation(on); });
+        if (on)
+        {
+            animationTimer_->start();
+            statusBar()->showMessage(tr("유닛 애니메이션을 켰습니다"), 2500);
+        }
+        else
+        {
+            animationTimer_->stop();
+            tileset_.clearAnimationActors();
+            forEachView([](MapView * view) { view->refreshUnitGraphics(); });
+            statusBar()->showMessage(tr("유닛 애니메이션을 껐습니다"), 2500);
+        }
+    });
+
     // 지형 성질을 색으로 겹쳐 본다 — 지형을 맞추거나 길목을 살필 때 쓴다.
     QMenu * overlayMenu = viewMenu->addMenu(tr("지형 겹쳐 보기"));
     auto * overlayGroup = new QActionGroup(this);
@@ -2041,6 +2070,8 @@ void MainWindow::addViewport()
     auto * view = new MapView(this);
     view->setTileset(&tileset_);
     view->setDocument(document().isOpen() ? &document() : nullptr);
+    if (mapView_ != nullptr)
+        view->setUnitAnimation(mapView_->unitAnimation());
 
     // 새 창에서 고친 것도 다른 창에 곧바로 비친다.
     connect(view, &MapView::documentEdited, this, &MainWindow::onDocumentEdited);

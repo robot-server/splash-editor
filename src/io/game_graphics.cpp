@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 namespace splash::io {
@@ -46,6 +47,67 @@ public:
     ScopedRandSeed & operator=(const ScopedRandSeed &) = delete;
 };
 
+/// 맵 보기 캐시와 같은 구간. 양 자체를 키로 쓰면 액터가 흩어진다.
+std::uint32_t resourceBucket(std::uint32_t amount)
+{
+    if (amount == 0)
+        return 0;
+    if (amount < 250)
+        return 1;
+    if (amount < 500)
+        return 2;
+    return 3;
+}
+
+/// 살아 있는 iscript 액터의 키. 같은 종류·소유자·상태는 자세를 공유한다.
+struct ActorKey
+{
+    std::uint16_t type = 0;
+    std::uint16_t tilesetId = 0;
+    std::uint16_t stateFlags = 0;
+    std::uint16_t relationFlags = 0;
+    std::uint32_t resourceAmount = 0;
+    std::uint8_t owner = 0;
+    std::uint8_t colorIndex = 0;
+    bool isSprite = false;
+    bool drawnAsSprite = false;
+
+    bool operator<(const ActorKey & other) const
+    {
+        return std::tie(isSprite, drawnAsSprite, type, tilesetId, owner, colorIndex,
+                        stateFlags, relationFlags, resourceAmount)
+             < std::tie(other.isSprite, other.drawnAsSprite, other.type, other.tilesetId,
+                        other.owner, other.colorIndex, other.stateFlags,
+                        other.relationFlags, other.resourceAmount);
+    }
+};
+
+struct LiveActor
+{
+    MapActor actor;
+    std::uint64_t tick = 0;
+    bool isUnit = true;
+};
+
+void settleActor(MapActor & actor, AnimContext & anim, bool isUnit,
+                 std::uint16_t stateFlags, std::uint16_t relationFlags,
+                 std::uint64_t & tick)
+{
+    // 버로우·이륙은 "움직이는 동작"이라 첫 프레임은 아직 서 있는
+    // 모습이다. iscript 를 몇 틱 돌려 자세가 자리를 잡게 한다. 건물이
+    // 뜰 때 그림자가 아래로 밀리는 것도 이 틱 동안 일어난다.
+    const bool settles =
+        (stateFlags & (0x02 /*버로우*/ | 0x04 /*떠 있음*/)) != 0 ||
+        (relationFlags & 0x0400 /*애드온 붙음*/) != 0;
+    if (!settles)
+        return;
+
+    // 한 동작이 끝나기에 넉넉한 만큼 돌린다. 동작이 끝나면 그 자리에
+    // 머무르므로 더 돌려도 모습은 그대로다.
+    for (int step = 0; step < 150; ++step)
+        actor.animate(++tick, isUnit, anim);
+}
+
 } // namespace
 
 
@@ -69,6 +131,10 @@ struct GameGraphics::Impl
     // 는 iscript 가 정하므로, 그것을 돌려야 그림자와 방향이 맞는다.
     std::unique_ptr<GameClock> clock;
     std::unique_ptr<AnimContext> anim;
+
+    // 애니메이션이 켜져 있는 동안 액터를 살려 둔다. 매 틱 처음부터 돌리면
+    // 시간이 갈수록 느려진다. 그리기만 다시 하면 된다.
+    mutable std::map<ActorKey, LiveActor> liveActors;
 
     bool loaded = false;
     bool unitsLoaded = false;
@@ -1431,11 +1497,14 @@ namespace {
 
 /// 초기화된 액터가 가리키는 이미지 레이어들을 하나의 RGBA 이미지로 합성한다.
 /// 유닛과 스프라이트가 같은 경로를 쓴다 — 차이는 액터를 어떻게 초기화하느냐뿐이다.
+/// consumeActor 가 참이면 합성 뒤 이미지 슬롯을 돌려 준다. 애니메이션처럼
+/// 액터를 다음 틱에도 쓰면 거짓으로 둔다.
 UnitImage composeActor(Sc::Data & sc,
                        AnimContext & anim,
                        MapActor & actor,
                        const Sc::Terrain::Tiles & tiles,
-                       std::uint8_t colorIndex)
+                       std::uint8_t colorIndex,
+                       bool consumeActor = true)
 {
     UnitImage out;
     // --- 팔레트 두 벌 ---
@@ -1565,7 +1634,8 @@ UnitImage composeActor(Sc::Data & sc,
         layers.push_back(layer);
     }
 
-    anim.clearActor(actor); // 다음 호출을 위해 이미지 슬롯을 돌려준다
+    if (consumeActor)
+        anim.clearActor(actor); // 다음 호출을 위해 이미지 슬롯을 돌려준다
 
     if (layers.empty())
         return out;
@@ -1947,19 +2017,50 @@ std::uint16_t GameGraphics::techIcon(std::uint16_t techType) const
     return 0;
 }
 
+void GameGraphics::advanceAnimation()
+{
+    if (!hasUnitGraphics() || impl_->anim == nullptr || impl_->clock == nullptr)
+        return;
+
+    for (auto & [key, live] : impl_->liveActors)
+    {
+        ++live.tick;
+        // 스프라이트 자동 재시작이 gameClock 의 틱을 읽으므로 맞춰 둔다.
+        impl_->clock->setTickCount(live.tick);
+        live.actor.animate(live.tick, live.isUnit, *impl_->anim);
+    }
+}
+
+void GameGraphics::clearAnimationActors()
+{
+    if (impl_->anim == nullptr)
+    {
+        impl_->liveActors.clear();
+        return;
+    }
+
+    for (auto & [key, live] : impl_->liveActors)
+        impl_->anim->clearActor(live.actor);
+    impl_->liveActors.clear();
+}
+
 UnitImage GameGraphics::renderUnit(std::uint16_t unitType,
                                    std::uint8_t owner,
                                    std::uint16_t tilesetId,
                                    std::uint32_t resourceAmount,
                                    std::uint16_t stateFlags,
                                    std::uint16_t relationFlags,
-                                   std::uint8_t colorIndex) const
+                                   std::uint8_t colorIndex,
+                                   bool animated) const
 {
     if (!hasUnitGraphics())
         return UnitImage{};
 
     try
     {
+        const std::uint8_t resolvedColor =
+            tilesetPlayerColor(tilesetId, colorIndex == 0xFF ? owner : colorIndex);
+
         Chk::Unit chkUnit {};
         chkUnit.type = Sc::Unit::Type(unitType);
         chkUnit.owner = owner;
@@ -1983,29 +2084,45 @@ UnitImage GameGraphics::renderUnit(std::uint16_t unitType,
             static_cast<unsigned>(unitType) * 2654435761u +
             static_cast<unsigned>(owner));
 
+        if (animated)
+        {
+            ActorKey key;
+            key.type = unitType;
+            key.tilesetId = tilesetId;
+            key.stateFlags = stateFlags;
+            key.relationFlags = relationFlags;
+            key.resourceAmount = resourceBucket(resourceAmount);
+            key.owner = owner;
+            key.colorIndex = resolvedColor;
+            key.isSprite = false;
+
+            auto found = impl_->liveActors.find(key);
+            if (found == impl_->liveActors.end())
+            {
+                LiveActor live;
+                live.isUnit = true;
+                impl_->clock->setTickCount(0);
+                impl_->anim->initializeUnitActor(live.actor, /*isClipboard*/ false,
+                                                 /*unitIndex*/ 0, chkUnit, 0, 0);
+                settleActor(live.actor, *impl_->anim, /*isUnit*/ true,
+                            stateFlags, relationFlags, live.tick);
+                found = impl_->liveActors.emplace(key, std::move(live)).first;
+            }
+
+            return composeActor(*impl_->scData, *impl_->anim, found->second.actor,
+                                impl_->tiles(tilesetId), resolvedColor,
+                                /*consumeActor*/ false);
+        }
+
         MapActor actor {};
         impl_->anim->initializeUnitActor(actor, /*isClipboard*/ false, /*unitIndex*/ 0,
                                          chkUnit, 0, 0);
-
-        // 버로우·이륙은 "움직이는 동작"이라 첫 프레임은 아직 서 있는
-        // 모습이다. iscript 를 몇 틱 돌려 자세가 자리를 잡게 한다. 건물이
-        // 뜰 때 그림자가 아래로 밀리는 것도 이 틱 동안 일어난다.
-        const bool settles =
-            (stateFlags & (0x02 /*버로우*/ | 0x04 /*떠 있음*/)) != 0 ||
-            (relationFlags & 0x0400 /*애드온 붙음*/) != 0;
-
-        if (settles)
-        {
-            // 한 동작이 끝나기에 넉넉한 만큼 돌린다. 동작이 끝나면 그 자리에
-            // 머무르므로 더 돌려도 모습은 그대로다.
-            std::uint64_t tick = impl_->clock->currentTick();
-            for (int step = 0; step < 150; ++step)
-                actor.animate(++tick, /*isUnit*/ true, *impl_->anim);
-        }
+        std::uint64_t tick = impl_->clock->currentTick();
+        settleActor(actor, *impl_->anim, /*isUnit*/ true,
+                    stateFlags, relationFlags, tick);
 
         return composeActor(*impl_->scData, *impl_->anim, actor, impl_->tiles(tilesetId),
-                            tilesetPlayerColor(tilesetId,
-                                               colorIndex == 0xFF ? owner : colorIndex));
+                            resolvedColor);
     }
     catch (const std::exception &)
     {
@@ -2017,13 +2134,17 @@ UnitImage GameGraphics::renderSprite(std::uint16_t spriteType,
                                      std::uint8_t owner,
                                      std::uint16_t tilesetId,
                                      bool drawnAsSprite,
-                                     std::uint8_t colorIndex) const
+                                     std::uint8_t colorIndex,
+                                     bool animated) const
 {
     if (!hasUnitGraphics())
         return UnitImage{};
 
     try
     {
+        const std::uint8_t resolvedColor =
+            tilesetPlayerColor(tilesetId, colorIndex == 0xFF ? owner : colorIndex);
+
         Chk::Sprite chkSprite {};
         chkSprite.type = Sc::Sprite::Type(spriteType);
         chkSprite.owner = owner;
@@ -2039,13 +2160,38 @@ UnitImage GameGraphics::renderSprite(std::uint16_t spriteType,
             static_cast<unsigned>(spriteType) * 2654435761u +
             static_cast<unsigned>(owner));
 
+        if (animated)
+        {
+            ActorKey key;
+            key.type = spriteType;
+            key.tilesetId = tilesetId;
+            key.owner = owner;
+            key.colorIndex = resolvedColor;
+            key.isSprite = true;
+            key.drawnAsSprite = drawnAsSprite;
+
+            auto found = impl_->liveActors.find(key);
+            if (found == impl_->liveActors.end())
+            {
+                LiveActor live;
+                live.isUnit = false;
+                impl_->clock->setTickCount(0);
+                impl_->anim->initializeSpriteActor(live.actor, /*isClipboard*/ false,
+                                                   /*spriteIndex*/ 0, chkSprite, 0, 0);
+                found = impl_->liveActors.emplace(key, std::move(live)).first;
+            }
+
+            return composeActor(*impl_->scData, *impl_->anim, found->second.actor,
+                                impl_->tiles(tilesetId), resolvedColor,
+                                /*consumeActor*/ false);
+        }
+
         MapActor actor {};
         impl_->anim->initializeSpriteActor(actor, /*isClipboard*/ false, /*spriteIndex*/ 0,
                                            chkSprite, 0, 0);
 
         return composeActor(*impl_->scData, *impl_->anim, actor, impl_->tiles(tilesetId),
-                            tilesetPlayerColor(tilesetId,
-                                               colorIndex == 0xFF ? owner : colorIndex));
+                            resolvedColor);
     }
     catch (const std::exception &)
     {
