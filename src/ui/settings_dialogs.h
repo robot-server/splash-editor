@@ -46,6 +46,7 @@ private:
     QLineEdit * filter_ = nullptr;
     QListWidget * list_ = nullptr;
     QCheckBox * useDefault_ = nullptr;
+    QLineEdit * name_ = nullptr;
     QSpinBox * hitpoints_ = nullptr;
     QSpinBox * shields_ = nullptr;
     QSpinBox * armor_ = nullptr;

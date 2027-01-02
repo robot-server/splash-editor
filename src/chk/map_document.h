@@ -253,6 +253,10 @@ public:
     std::optional<io::UnitStats> unitStats(std::uint16_t unitType) const;
     bool setUnitStats(std::uint16_t unitType, const io::UnitStats & stats);
 
+    /// 유닛 타입 전체에 적용되는 게임 표시 이름. 기본 이름이면 nullopt.
+    std::optional<std::string> unitName(std::uint16_t unitType) const;
+    bool setUnitName(std::uint16_t unitType, const std::optional<std::string> & name);
+
     // --- 업그레이드·기술 설정 ---
 
     std::optional<io::UpgradeSettings> upgradeSettings(std::uint16_t upgradeType) const;

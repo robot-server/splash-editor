@@ -602,6 +602,7 @@ void testGameplaySettings()
     stats->playerUsesDefault[0] = false;
     stats->buildable[0] = true;
     SPLASH_CHECK(doc.setUnitStats(0, *stats));
+    SPLASH_CHECK(doc.setUnitName(0, std::string("테스트해병")));
 
     auto upgrade = doc.upgradeSettings(0);
     SPLASH_CHECK(upgrade.has_value());
@@ -648,6 +649,11 @@ void testGameplaySettings()
         SPLASH_CHECK_EQ(savedStats->mineralCost, std::uint16_t(77));
         SPLASH_CHECK(savedStats->buildable[0]);
     }
+
+    const auto savedName = again.unitName(0);
+    SPLASH_CHECK(savedName.has_value());
+    if (savedName)
+        SPLASH_CHECK_EQ(*savedName, std::string("테스트해병"));
 
     const auto savedUpgrade = again.upgradeSettings(0);
     SPLASH_CHECK(savedUpgrade.has_value());

@@ -19,6 +19,9 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <optional>
+#include <string>
+
 namespace splash::ui {
 namespace {
 
@@ -98,6 +101,20 @@ QIcon toIcon(const io::UnitImage & image, int box = 32)
     return QIcon(pixmap);
 }
 
+/// 목록에 쓸 줄. 맵이 지은 이름이 있으면 뒤에 붙인다.
+QString unitListLabel(chk::MapDocument & document, std::uint16_t type)
+{
+    const QString vanilla = QString::fromStdString(io::unitTypeName(type));
+    QString label = QStringLiteral("%1  %2").arg(type, 3).arg(vanilla);
+    if (const auto custom = document.unitName(type))
+    {
+        const QString shown = QString::fromStdString(*custom);
+        if (!shown.isEmpty() && shown != vanilla)
+            label += QStringLiteral("  —  %1").arg(shown);
+    }
+    return label;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- 유닛
@@ -127,10 +144,15 @@ UnitSettingsDialog::UnitSettingsDialog(chk::MapDocument & document, io::GameGrap
     auto * right = new QVBoxLayout;
 
     useDefault_ = new QCheckBox(tr("게임 기본값 사용"), this);
+    useDefault_->setToolTip(tr("켜 두면 체력·비용과 표시 이름 모두 게임 기본값을 씁니다."));
     right->addWidget(useDefault_);
 
     auto * statsBox = new QGroupBox(tr("능력치"), this);
     auto * form = new QFormLayout(statsBox);
+
+    name_ = new QLineEdit(statsBox);
+    name_->setPlaceholderText(tr("비우면 게임 기본 이름"));
+    form->addRow(tr("표시 이름"), name_);
 
     hitpoints_ = new QSpinBox(statsBox);
     hitpoints_->setRange(0, 16777215);
@@ -191,6 +213,7 @@ UnitSettingsDialog::UnitSettingsDialog(chk::MapDocument & document, io::GameGrap
     };
     for (QSpinBox * box : {hitpoints_, shields_, armor_, buildTime_, minerals_, gas_})
         connect(box, &QSpinBox::valueChanged, this, touched);
+    connect(name_, &QLineEdit::textEdited, this, touched);
     connect(defaultBuildable_, &QCheckBox::toggled, this, touched);
     connect(players_, &QTableWidget::itemChanged, this, touched);
 
@@ -205,11 +228,15 @@ void UnitSettingsDialog::reloadList()
     list_->clear();
     for (std::uint16_t type = 0; type < 228; ++type)
     {
-        const QString name = QString::fromStdString(io::unitTypeName(type));
-        if (!needle.isEmpty() && !name.contains(needle, Qt::CaseInsensitive))
+        const QString vanilla = QString::fromStdString(io::unitTypeName(type));
+        const auto custom = document_.unitName(type);
+        const QString shown = custom ? QString::fromStdString(*custom) : QString();
+        if (!needle.isEmpty()
+            && !vanilla.contains(needle, Qt::CaseInsensitive)
+            && !shown.contains(needle, Qt::CaseInsensitive))
             continue;
 
-        auto * item = new QListWidgetItem(QStringLiteral("%1  %2").arg(type, 3).arg(name));
+        auto * item = new QListWidgetItem(unitListLabel(document_, type));
         item->setData(Qt::UserRole, type);
 
         // 실제 유닛 그림을 보여 준다 — 아이콘보다 알아보기 쉽다.
@@ -237,6 +264,9 @@ void UnitSettingsDialog::loadSelected()
 
     loading_ = true;
     useDefault_->setChecked(stats->useDefault);
+    const auto customName = document_.unitName(type);
+    name_->setText(customName ? QString::fromStdString(*customName) : QString());
+    name_->setPlaceholderText(QString::fromStdString(io::unitTypeName(type)));
     hitpoints_->setValue(static_cast<int>(stats->hitpoints / kHitpointScale));
     shields_->setValue(stats->shields);
     armor_->setValue(stats->armor);
@@ -259,6 +289,7 @@ void UnitSettingsDialog::loadSelected()
 void UnitSettingsDialog::updateEnabled()
 {
     const bool custom = !useDefault_->isChecked();
+    name_->setEnabled(custom);
     for (QSpinBox * box : {hitpoints_, shields_, armor_, buildTime_, minerals_, gas_})
         box->setEnabled(custom);
 }
@@ -287,7 +318,21 @@ void UnitSettingsDialog::commitPending()
         stats.buildable[player] = isChecked(players_, player, 1);
     }
 
-    if (document_.setUnitStats(type, stats))
+    bool edited = document_.setUnitStats(type, stats);
+
+    // 게임이 지은 이름을 쓰려면 기본값도 꺼져 있어야 한다.
+    const QString typed = name_->text().trimmed();
+    const std::optional<std::string> nextName = typed.isEmpty()
+        ? std::nullopt
+        : std::optional<std::string>(typed.toStdString());
+    const auto currentName = document_.unitName(type);
+    if (currentName != nextName)
+        edited = document_.setUnitName(type, nextName) || edited;
+
+    if (auto * item = list_->currentItem())
+        item->setText(unitListLabel(document_, type));
+
+    if (edited)
         emit documentEdited();
 }
 

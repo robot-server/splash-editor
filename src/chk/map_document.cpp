@@ -726,6 +726,21 @@ bool MapDocument::setUnitStats(std::uint16_t unitType, const io::UnitStats & sta
     return true;
 }
 
+std::optional<std::string> MapDocument::unitName(std::uint16_t unitType) const
+{
+    return archive_.unitName(unitType);
+}
+
+bool MapDocument::setUnitName(std::uint16_t unitType, const std::optional<std::string> & name)
+{
+    const io::Result result = archive_.setUnitName(unitType, name);
+    if (!result) { lastError_ = result.message; return false; }
+    modified_ = true;
+    undoDepth_ = 0; redoDepth_ = 0; savedDepth_ = -1;
+    refreshInfo();
+    return true;
+}
+
 std::optional<io::UpgradeSettings> MapDocument::upgradeSettings(std::uint16_t upgradeType) const
 {
     return archive_.upgradeSettings(upgradeType);
