@@ -27,6 +27,7 @@ class BrushPalette;
 class UnitPalette;
 class MiniMap;
 class ObjectTree;
+class LogPanel;
 class SoundPlayer;
 
 class MainWindow : public QMainWindow
@@ -137,8 +138,18 @@ private:
     void announceSaveWarning();
     void applyOnLoadFixes();
     void forEachView(const std::function<void(MapView *)> & apply);
+
+    /// 하단 로그에 남긴다. alsoStatus 가 참이면 상태 줄에도 잠깐 띄운다.
+    void recordInfo(const QString & text, bool alsoStatus = true);
+    void recordWarning(const QString & text, bool alsoStatus = true);
+    void recordError(const QString & text, bool alsoStatus = true);
+
+    /// 지금 맵의 어긋난 두대드를 문제 목록에 올린다.
+    void refreshProblemList();
+
     MiniMap * miniMap_ = nullptr;
     SoundPlayer * soundPlayer_ = nullptr;
+    LogPanel * logPanel_ = nullptr;
 
     QLabel * nameValue_ = nullptr;
     QLabel * sizeValue_ = nullptr;

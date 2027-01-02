@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QMouseEvent>
 #include <QAction>
+#include <QDockWidget>
 #include <QSettings>
 #include <QPointer>
 #include <QPlainTextEdit>
@@ -611,6 +612,10 @@ int main(int argc, char ** argv)
         window.resize(800, 600);
         window.show();
 
+        auto * logDock = window.findChild<QDockWidget *>(QStringLiteral("logDock"));
+        SPLASH_CHECK(logDock != nullptr);
+        SPLASH_CHECK(logDock->isVisible());
+
         QTimer closer;
         closer.setInterval(10);
         QObject::connect(&closer, &QTimer::timeout, [] {
@@ -675,6 +680,11 @@ int main(int argc, char ** argv)
         // 맵을 연 뒤에도 한 바퀴 — 이쪽이 더 위험하다. 문서를 실제로
         // 만지는 길이 열리기 때문이다.
         window.openPath(QString::fromStdString(path.string()));
+        QApplication::processEvents();
+
+        auto * logOutput = window.findChild<QPlainTextEdit *>(QStringLiteral("logOutput"));
+        SPLASH_CHECK(logOutput != nullptr);
+        SPLASH_CHECK(logOutput->toPlainText().contains(QStringLiteral("열었습니다")));
 
         const int pressedOpen = pressAll(window);
 

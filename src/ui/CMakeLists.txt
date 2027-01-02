@@ -37,6 +37,8 @@ qt_add_library(splash_ui_lib STATIC
   briefing_editor.h
   location_editor.cpp
   location_editor.h
+  log_panel.cpp
+  log_panel.h
   preset_editor.cpp
   preset_editor.h
   settings_dialogs.cpp

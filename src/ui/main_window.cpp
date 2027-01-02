@@ -8,6 +8,7 @@
 #include "ui/eud_build_dialog.h"
 #include "ui/eud_calculator.h"
 #include "ui/object_tree.h"
+#include "ui/log_panel.h"
 #include "ui/sound_player.h"
 #include "ui/briefing_editor.h"
 #include "ui/brush_palette.h"
@@ -23,6 +24,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QKeySequence>
 #include <QApplication>
 #include <QGridLayout>
 #include <QInputDialog>
@@ -107,6 +109,10 @@ MainWindow::MainWindow(QWidget * parent) : QMainWindow(parent)
     refreshFromDocument();
     resize(960, 640);
 
+    // 하단 로그가 맵을 너무 많이 먹지 않게, 처음 높이는 짧게 둔다.
+    if (logPanel_ != nullptr)
+        resizeDocks({logPanel_}, {140}, Qt::Vertical);
+
     // 지난번에 지정한 설치 폴더가 있으면 조용히 읽는다.
     loadTilesetFrom(QSettings().value(kInstallPathKey).toString(), /*announce*/ false);
 
@@ -161,6 +167,7 @@ void MainWindow::switchToDocument(int index)
     mapView_->refresh();
     miniMap_->setDocument(&document());
     refreshFromDocument();
+    refreshProblemList();
 }
 
 void MainWindow::closeDocumentTab(int index)
@@ -460,6 +467,30 @@ void MainWindow::buildCentralWidget()
     });
     connect(objectTree_, &ObjectTree::locationPicked, this, [this](std::size_t index) {
         mapView_->focusLocation(index);
+    });
+
+    // 아래쪽은 로그가 가로로 길게 앉게 — 좌우 팔레트가 모서리를 먹이지 않는다.
+    setCorner(Qt::BottomLeftCorner, Qt::BottomDockWidgetArea);
+    setCorner(Qt::BottomRightCorner, Qt::BottomDockWidgetArea);
+
+    logPanel_ = new LogPanel(this);
+    addDockWidget(Qt::BottomDockWidgetArea, logPanel_);
+    logPanel_->show();
+
+    connect(logPanel_, &LogPanel::inspectRequested, this, [this] {
+        refreshProblemList();
+        if (logPanel_ == nullptr)
+            return;
+        if (logPanel_->problemCount() == 0)
+            recordInfo(tr("어긋난 두대드가 없습니다"));
+        else
+            recordWarning(tr("어긋난 두대드 %1개").arg(logPanel_->problemCount()),
+                          /*alsoStatus*/ true);
+        logPanel_->focusProblems();
+    });
+    connect(logPanel_, &LogPanel::problemActivated, this, [this](int doodadIndex) {
+        if (doodadIndex >= 0 && mapView_ != nullptr)
+            mapView_->focusDoodad(static_cast<std::size_t>(doodadIndex));
     });
 
     unitDock_ = new QDockWidget(tr("유닛 팔레트"), this);
@@ -1354,12 +1385,17 @@ void MainWindow::buildMenus()
             return;
         }
 
+        refreshProblemList();
         const auto broken = document().findBrokenDoodads(tileset_);
         if (broken.empty())
         {
-            statusBar()->showMessage(tr("어긋난 두대드가 없습니다"), 2500);
+            recordInfo(tr("어긋난 두대드가 없습니다"));
             return;
         }
+
+        if (logPanel_ != nullptr)
+            logPanel_->focusProblems();
+        recordWarning(tr("두대드 %1개가 자리와 맞지 않습니다").arg(broken.size()));
 
         const auto answer = QMessageBox::question(this, tr("어긋난 두대드"),
             tr("두대드 %1개가 자리와 맞지 않습니다. 타일을 다시 깔까요?\n\n"
@@ -1373,13 +1409,14 @@ void MainWindow::buildMenus()
         std::size_t repaired = 0;
         if (!document().repairDoodads(tileset_, &repaired))
         {
-            statusBar()->showMessage(QString::fromStdString(document().lastError()), 3000);
+            recordError(QString::fromStdString(document().lastError()));
             return;
         }
 
         mapView_->refresh();
         onDocumentEdited();
-        statusBar()->showMessage(tr("두대드 %1개를 고쳤습니다").arg(repaired), 3000);
+        refreshProblemList();
+        recordInfo(tr("두대드 %1개를 고쳤습니다").arg(repaired));
     });
 
     QAction * cleanBounds = batchMenu->addAction(tr("맵 밖으로 나간 것 치우기"));
@@ -1716,6 +1753,16 @@ void MainWindow::buildMenus()
         toggleTree->setToolTip(
             tr("맵에 놓인 유닛·스프라이트·두대드·로케이션을 목록에서 짚어 갑니다."));
         viewMenu->addAction(toggleTree);
+    }
+
+    if (logPanel_ != nullptr)
+    {
+        QAction * toggleLog = logPanel_->toggleViewAction();
+        toggleLog->setText(tr("로그(&L)"));
+        toggleLog->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_QuoteLeft));
+        toggleLog->setToolTip(
+            tr("열기·저장·검사에서 나온 글과 자리 있는 문제를 아래에 둡니다."));
+        viewMenu->addAction(toggleLog);
     }
 
     viewMenu->addSeparator();
@@ -2418,6 +2465,9 @@ void MainWindow::onNewMap()
                              tileset_.isLoaded() ? &tileset_ : nullptr,
                              static_cast<std::size_t>(terrainBox->currentData().toULongLong())))
     {
+        recordError(tr("새 맵을 만들지 못했습니다: %1")
+                        .arg(QString::fromStdString(document().lastError())),
+                    /*alsoStatus*/ false);
         QMessageBox::warning(this, tr("새 맵 실패"),
                              QString::fromStdString(document().lastError()));
         return;
@@ -2436,7 +2486,8 @@ void MainWindow::onNewMap()
     mapView_->clearSelection();
     mapView_->refresh();
     refreshFromDocument();
-    statusBar()->showMessage(tr("새 맵을 만들었습니다"), 3000);
+    refreshProblemList();
+    recordInfo(tr("새 맵을 만들었습니다"));
 }
 
 void MainWindow::onMapProperties()
@@ -3285,6 +3336,9 @@ void MainWindow::loadTilesetFrom(const QString & installPath, bool announce)
     {
         if (announce)
         {
+            recordError(tr("타일셋을 읽지 못했습니다: %1")
+                            .arg(QString::fromStdString(error)),
+                        /*alsoStatus*/ false);
             QMessageBox::warning(this, tr("타일셋 로드 실패"),
                                  QString::fromStdString(error));
         }
@@ -3308,8 +3362,10 @@ void MainWindow::loadTilesetFrom(const QString & installPath, bool announce)
             unitPalette_->setTilesetId(document().info().tilesetId);
     }
 
+    refreshProblemList();
+
     if (announce)
-        statusBar()->showMessage(tr("타일셋을 읽었습니다: %1").arg(installPath), 4000);
+        recordInfo(tr("타일셋을 읽었습니다: %1").arg(installPath));
 }
 
 void MainWindow::applyOnLoadFixes()
@@ -3342,7 +3398,7 @@ void MainWindow::applyOnLoadFixes()
 
     // 맵을 바꿨으면 반드시 알린다 — 연 것만으로 달라졌다는 것을 모르면
     // 안 된다.
-    statusBar()->showMessage(tr("열면서 손봤습니다: %1").arg(done.join(tr(", "))), 6000);
+    recordWarning(tr("열면서 손봤습니다: %1").arg(done.join(tr(", "))));
 }
 
 void MainWindow::openPath(const QString & path)
@@ -3359,6 +3415,9 @@ void MainWindow::openPath(const QString & path)
 
     if (!document().open(path.toStdString()))
     {
+        recordError(tr("열지 못했습니다: %1")
+                        .arg(QString::fromStdString(document().lastError())),
+                    /*alsoStatus*/ false);
         QMessageBox::warning(this, tr("열기 실패"),
                              QString::fromStdString(document().lastError()));
         refreshFromDocument();
@@ -3378,7 +3437,13 @@ void MainWindow::openPath(const QString & path)
     mapView_->refresh();
     miniMap_->setDocument(&document());
     refreshFromDocument();
-    statusBar()->showMessage(tr("열었습니다: %1").arg(path), 4000);
+    refreshProblemList();
+    recordInfo(tr("열었습니다: %1").arg(path));
+    if (logPanel_ != nullptr && logPanel_->problemCount() > 0)
+    {
+        recordWarning(tr("어긋난 두대드 %1개").arg(logPanel_->problemCount()));
+        logPanel_->focusProblems();
+    }
 }
 
 void MainWindow::onOpen()
@@ -3394,6 +3459,7 @@ void MainWindow::announceSaveWarning()
     if (warning.isEmpty())
         return;
 
+    recordWarning(warning, /*alsoStatus*/ false);
     QMessageBox::information(this, tr("저장했습니다"), warning);
 }
 
@@ -3411,6 +3477,9 @@ void MainWindow::onSave()
 
     if (!document().save())
     {
+        recordError(tr("저장하지 못했습니다: %1")
+                        .arg(QString::fromStdString(document().lastError())),
+                    /*alsoStatus*/ false);
         QMessageBox::warning(this, tr("저장 실패"),
                              QString::fromStdString(document().lastError()));
         return;
@@ -3418,8 +3487,7 @@ void MainWindow::onSave()
 
     refreshFromDocument();
     announceSaveWarning();
-    statusBar()->showMessage(
-        tr("저장했습니다: %1").arg(QString::fromStdString(document().filePath())), 4000);
+    recordInfo(tr("저장했습니다: %1").arg(QString::fromStdString(document().filePath())));
 }
 
 void MainWindow::onSaveAs()
@@ -3435,6 +3503,9 @@ void MainWindow::onSaveAs()
 
     if (!document().saveAs(path.toStdString()))
     {
+        recordError(tr("저장하지 못했습니다: %1")
+                        .arg(QString::fromStdString(document().lastError())),
+                    /*alsoStatus*/ false);
         QMessageBox::warning(this, tr("저장 실패"),
                              QString::fromStdString(document().lastError()));
         return;
@@ -3442,7 +3513,7 @@ void MainWindow::onSaveAs()
 
     refreshFromDocument();
     announceSaveWarning();
-    statusBar()->showMessage(tr("저장했습니다: %1").arg(path), 4000);
+    recordInfo(tr("저장했습니다: %1").arg(path));
 }
 
 void MainWindow::onClose()
@@ -3583,6 +3654,93 @@ void MainWindow::refreshPaletteColor()
     const auto settings = document().playerSettings();
     const std::uint8_t color = owner < settings.size() ? settings[owner].color : owner;
     unitPalette_->setPlayerColor(color);
+}
+
+void MainWindow::recordInfo(const QString & text, bool alsoStatus)
+{
+    if (logPanel_ != nullptr)
+        logPanel_->append(LogPanel::Level::Info, text);
+    if (alsoStatus)
+        statusBar()->showMessage(text, 4000);
+}
+
+void MainWindow::recordWarning(const QString & text, bool alsoStatus)
+{
+    if (logPanel_ != nullptr)
+    {
+        logPanel_->show();
+        logPanel_->append(LogPanel::Level::Warning, text);
+        logPanel_->focusLog();
+    }
+    if (alsoStatus)
+        statusBar()->showMessage(text, 5000);
+}
+
+void MainWindow::recordError(const QString & text, bool alsoStatus)
+{
+    if (logPanel_ != nullptr)
+    {
+        logPanel_->show();
+        logPanel_->append(LogPanel::Level::Error, text);
+        logPanel_->focusLog();
+    }
+    if (alsoStatus)
+        statusBar()->showMessage(text, 6000);
+}
+
+void MainWindow::refreshProblemList()
+{
+    if (logPanel_ == nullptr)
+        return;
+
+    if (!document().isOpen() || !tileset_.isLoaded())
+    {
+        logPanel_->setProblems({}, {});
+        return;
+    }
+
+    const auto broken = document().findBrokenDoodads(tileset_);
+    const auto & doodads = document().doodads();
+    const auto known = tileset_.doodads(document().info().tilesetId);
+
+    QStringList lines;
+    QList<int> indices;
+    lines.reserve(static_cast<int>(broken.size()));
+    indices.reserve(static_cast<int>(broken.size()));
+
+    for (const std::size_t index : broken)
+    {
+        QString name = tr("두대드");
+        int tileX = -1;
+        int tileY = -1;
+        if (index < doodads.size())
+        {
+            const auto & doodad = doodads[index];
+            tileX = doodad.x / 32;
+            tileY = doodad.y / 32;
+            const auto info = std::find_if(known.begin(), known.end(),
+                [&doodad](const auto & entry) { return entry.id == doodad.type; });
+            if (info != known.end())
+                name = QString::fromStdString(info->name);
+            else
+                name = tr("두대드 %1").arg(doodad.type);
+        }
+
+        if (tileX >= 0)
+        {
+            lines << tr("%1 — 자리와 맞지 않음 (%2, %3)")
+                         .arg(name)
+                         .arg(tileX)
+                         .arg(tileY);
+        }
+        else
+        {
+            lines << tr("%1 — 자리와 맞지 않음").arg(name);
+        }
+        indices << static_cast<int>(index);
+    }
+
+    logPanel_->setProblems(lines, indices);
 }
 
 void MainWindow::refreshFromDocument()
